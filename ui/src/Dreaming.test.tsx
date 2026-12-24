@@ -765,3 +765,12 @@ it('says a proposal waits for the card of the check, with its link, and never th
   expect(document.body.textContent).not.toMatch(/stale|Reject it to clear/)
   expect(within(p).queryByRole('button', { name: 'Accept' })).not.toBeInTheDocument()
 })
+
+// F-0736 crit. 4
+it('says a check warns and shows each case apart', async () => {
+  vi.mocked(fetchDreamProposals).mockResolvedValue([{ ...check, check: { ...check.check!, warns: true, passes: 'keep one\n\nkeep two', fails: 'bad one' } }])
+  open('en', '8')
+  const p = await panel()
+  expect(p.textContent).toContain('Warns and lets the work go on; it does not refuse.')
+  expect([...p.querySelectorAll('pre')].map((x) => x.textContent)).toEqual(['keep one', 'keep two', 'bad one'])
+})

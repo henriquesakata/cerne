@@ -83,3 +83,13 @@ func TestPrintDreamNote_WaitsForTheCard(t *testing.T) {
 		t.Errorf("%s", got)
 	}
 }
+
+// F-0736 crit. 4: pending says a check warns, and shows one case per line.
+func TestPrintDreamNote_CheckThatWarns(t *testing.T) {
+	var b strings.Builder
+	printDreamNote(&b, app.DreamView{DreamProposal: store.DreamProposal{N: 4, Kind: "check", Target: "N-0001", From: store.DreamFromNotes, Scope: "project",
+		Check: &store.DreamCheck{Rule: "r", How: "hook", Where: "scripts", Message: "m", Passes: "one\n\ntwo", Fails: "three", Warns: true}}})
+	if got := b.String(); !strings.Contains(got, "a hook in scripts that warns and lets the work go on") || !strings.Contains(got, "passes:\n      | one\n      | two\n") {
+		t.Errorf("%s", got)
+	}
+}

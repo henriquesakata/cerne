@@ -556,11 +556,12 @@ function Check({ p }: { p: DreamProposal }) {
   return (
     <>
       <p>{t.dream.checkAccept(p.target ?? '')}</p>
+      {k.warns && <p>{t.dream.checkWarns}</p>}
       <div className="dream-compare">
         {([[t.dream.passes, k.passes], [t.dream.fails, k.fails]] as const).map(([label, code]) => (
           <div key={label}>
             <h3>{label}</h3>
-            <pre className="dream-diff">{code}</pre>
+            {code.split('\n').filter((c) => c.trim()).map((c, i) => <pre key={i} className="dream-diff">{c}</pre>)}
           </div>
         ))}
       </div>

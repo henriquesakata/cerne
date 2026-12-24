@@ -3209,7 +3209,7 @@ export interface DreamProposal {
   sides?: { id: string; quote: string; other: string; gist?: string; removed?: string[] }[]
   sides_seen?: { title?: string; current?: string; line?: number }[]
   // kind 'check' (F-0736): a verificação que o card vai pedir
-  check?: { rule: string; how: 'test' | 'lint' | 'hook'; where: string; message: string; passes: string; fails: string }
+  check?: { rule: string; how: 'test' | 'lint' | 'hook'; where: string; warns?: boolean; message: string; passes: string; fails: string }
   stale_note?: string
   stale_why?: 'inactive' | 'changed' | 'helped' | 'check-open' // set: a note it depends on is not what the pass read, or a card of a check holds it
   // helped, noise and feedback are what the cards answered about the note (F-0730), in cards;
