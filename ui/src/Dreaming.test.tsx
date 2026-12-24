@@ -648,3 +648,59 @@ describe('Dreaming', () => {
     expect(rows()[0]).toHaveTextContent('Runbook · em 4 fontes (2 sessões, 1 PR, 1 card)')
   })
 })
+
+const conflict: DreamProposal = {
+  ...base, n: 7, kind: 'conflict', from: 'notes', target: 'N-0001', target_title: 'Deploy day', text: '', current: '', count: 0, sessions: [], excerpts: [],
+  question: 'Is Tuesday the only deploy day?', reason: 'They give different days.',
+  sides: [
+    { id: 'N-0001', quote: 'Deploy only on Tuesdays.', other: 'Deploy when the pipeline is green, on Tuesdays.' },
+    { id: 'CLAUDE.md', quote: 'Deploy when green.', other: 'Any day is fine.', gist: 'Any day.', removed: ['Tuesdays only'] },
+  ],
+  sides_seen: [{ title: 'Deploy day', current: 'Deploy only on Tuesdays.' }, { line: 12 }],
+}
+
+// F-0735 crit. 5
+it('shows a contradiction with the question, both quotes side by side and three answers, none preselected', async () => {
+  vi.mocked(fetchDreamProposals).mockResolvedValue([conflict])
+  open('en', '7')
+  const p = await panel()
+  expect(rows().map((r) => r.textContent)).toEqual(['Contradiction · N-0001 × CLAUDE.mdIs Tuesday the only deploy day?'])
+  expect(within(p).getByRole('heading', { level: 2 })).toHaveTextContent('Is Tuesday the only deploy day?')
+  expect(within(p).getByText('Deploy only on Tuesdays.', { selector: 'q' })).toBeInTheDocument()
+  expect(within(p).getByText('Deploy when green.', { selector: 'q' })).toBeInTheDocument()
+  expect(p).toHaveTextContent('CLAUDE.md does not change: edit line 12 yourself')
+  expect(p).toHaveTextContent('N-0001 would then say')
+  expect(p).toHaveTextContent('Tuesdays only')
+  const answers = within(p).getAllByRole('button')
+  expect(answers.map((b) => b.getAttribute('aria-label') ?? b.textContent)).toEqual(['Both hold', 'N-0001 holds', 'CLAUDE.md holds'])
+  expect(answers.map((b) => b.className)).toEqual(['queue-btn', 'queue-btn', 'queue-btn'])
+  expect(screen.queryByRole('checkbox')).not.toBeInTheDocument()
+})
+
+// F-0735 crit. 5, 6
+it('sends the side that holds, and says what the person still edits', async () => {
+  vi.mocked(fetchDreamProposals).mockResolvedValue([conflict])
+  vi.mocked(decideDream).mockResolvedValue({ ok: true, id: '', diff: '', memory_dir: '' })
+  open('pt-BR', '7')
+  fireEvent.click(await screen.findByRole('button', { name: 'Vale N-0001' }))
+  await screen.findByText('Aceita: vale N-0001.')
+  expect(decideDream).toHaveBeenCalledWith('7', 'accept', '', 'N-0001')
+  expect(screen.getByText(/CLAUDE\.md não muda: edite a linha 12/)).toBeInTheDocument()
+  expect(screen.getByText('Deploy when the pipeline is green, on Tuesdays.')).toBeInTheDocument()
+})
+
+// F-0735 crit. 5
+it('rejects with a ready reason when both hold, and offers no side of a stale one', async () => {
+  vi.mocked(fetchDreamProposals).mockResolvedValue([conflict])
+  vi.mocked(decideDream).mockResolvedValue({ ok: true, id: '', diff: '', memory_dir: '' })
+  open('en', '7')
+  fireEvent.click(await screen.findByRole('button', { name: 'Both hold' }))
+  await screen.findByText('Rejected.')
+  expect(decideDream).toHaveBeenCalledWith('7', 'reject', 'both hold', undefined)
+  cleanup()
+  vi.mocked(fetchDreamProposals).mockResolvedValue([{ ...conflict, stale_why: 'changed', stale_note: 'CLAUDE.md' }])
+  open('en', '7')
+  const p = await panel()
+  expect(p).toHaveTextContent('CLAUDE.md changed or left after the pass.')
+  expect(within(p).getAllByRole('button').map((b) => b.textContent)).toEqual(['Reject'])
+})

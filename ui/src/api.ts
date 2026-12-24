@@ -556,6 +556,10 @@ export type DreamResult = {
   runs?: number
   runs_ok?: number
   runs_failed?: number
+  // F-0735: as contradições que as passadas acharam e o que se fez com elas.
+  conflicts?: number
+  conflicts_resolved?: number
+  conflicts_rejected?: number
 }
 export type UsageReport = {
   dream?: DreamReport | null // nenhuma passada ainda (F-0731)
@@ -3167,7 +3171,7 @@ export async function decideGateProposal(id: string, decision: 'accepted' | 'dis
 // cache desta máquina.
 export interface DreamProposal {
   n: number
-  kind: 'new' | 'errata' | 'supersede' | 'merge' | 'retire' | 'instruction' | 'trigger' | 'runbook'
+  kind: 'new' | 'errata' | 'supersede' | 'merge' | 'retire' | 'instruction' | 'trigger' | 'runbook' | 'conflict'
   scope: 'project' | 'personal'
   title?: string
   target?: string
@@ -3195,6 +3199,11 @@ export interface DreamProposal {
   when_before?: string[]
   components_before?: string[]
   lost?: { when?: string[]; components?: string[]; links?: string[] } // what the note that stays does not have
+  // kind 'conflict' (F-0735): a pergunta e os dois lados; other é o que o OUTRO
+  // lado passa a dizer se este valer. sides_seen acompanha sides, um a um.
+  question?: string
+  sides?: { id: string; quote: string; other: string; gist?: string; removed?: string[] }[]
+  sides_seen?: { title?: string; current?: string; line?: number }[]
   stale_note?: string
   stale_why?: 'inactive' | 'changed' | 'helped' // set: a note it depends on is not what the pass read
   // helped, noise and feedback are what the cards answered about the note (F-0730), in cards;
@@ -3231,11 +3240,12 @@ export async function decideDream(
   ref: string,
   action: 'accept' | 'reject',
   reason = '',
+  keep?: string, // só numa contradição: o lado que vale (F-0735)
 ): Promise<({ ok: true } & DreamDecision) | { ok: false; error: string }> {
   const r = await fetch(`${base()}/dream/proposals/${ref}/${action}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ reason }),
+    body: JSON.stringify({ reason, keep }),
   })
   if (!r.ok) return { ok: false, error: await errorMessage(r) }
   const body = (await r.json()) as Partial<DreamDecision>

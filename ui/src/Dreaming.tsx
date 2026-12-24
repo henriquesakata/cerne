@@ -10,7 +10,7 @@ export const isDreaming = (hash: string) => hash === DREAMING || hash.startsWith
 
 // A decision made on this screen: the proposal as it was, since the reread
 // drops it from the queue, and the ones that came after it in the list.
-type Done = { p: DreamProposal; after: string[]; res?: DreamDecision }
+type Done = { p: DreamProposal; after: string[]; res?: DreamDecision; keep?: string }
 
 // A decision asked for and not taken yet: on its way, or refused with a reason.
 type Asked = { p: DreamProposal; error?: string }
@@ -18,7 +18,8 @@ type Asked = { p: DreamProposal; error?: string }
 // Several at once (F-0724) is for the notes of the project: a personal proposal
 // or an instruction gives back something the person must read, and a stale one
 // can only be rejected.
-const canMark = (p: DreamProposal) => p.scope === 'project' && p.kind !== 'instruction' && !p.stale_why
+// A contradiction waits for a side, so it is never in a batch (F-0735).
+const canMark = (p: DreamProposal) => p.scope === 'project' && p.kind !== 'instruction' && p.kind !== 'conflict' && !p.stale_why
 
 // Dreaming (F-0723) is where a person decides what the pass over the sessions
 // proposed (F-0618), or the one over the notes (F-0724): the open proposals on one side, a line each, and the
@@ -73,18 +74,19 @@ export default function Dreaming({ hash }: { hash: string }) {
   // The server commits before it answers, and the queue is reread on that
   // commit: a decision on its way keeps its proposal on the panel (crit. 18).
   const p = open.find((o) => dreamRef(o) === ref) ?? (busy ? ask.p : undefined)
-  const send = async (proposal: DreamProposal, action: 'accept' | 'reject', after: string[]) => {
+  const send = async (proposal: DreamProposal, action: 'accept' | 'reject', after: string[], keep?: string) => {
     const at = dreamRef(proposal)
     setAsked((a) => ({ ...a, [at]: { p: proposal } }))
-    const r = await decideDream(at, action)
-    if (r.ok) setDone((d) => ({ ...d, [at]: { p: proposal, after, res: action === 'accept' ? r : undefined } }))
+    // A contradiction takes the side that holds, or, both holding, a ready reason.
+    const r = await (proposal.kind === 'conflict' ? decideDream(at, action, action === 'reject' ? 'both hold' : '', keep) : decideDream(at, action))
+    if (r.ok) setDone((d) => ({ ...d, [at]: { p: proposal, after, res: action === 'accept' ? r : undefined, keep } }))
     else setAsked((a) => ({ ...a, [at]: { p: proposal, error: r.error } }))
     return r
   }
-  const decide = async (proposal: DreamProposal, action: 'accept' | 'reject') => {
+  const decide = async (proposal: DreamProposal, action: 'accept' | 'reject', keep?: string) => {
     if (busy || batch) return
     const refs = open.map(dreamRef)
-    await send(proposal, action, refs.slice(refs.indexOf(ref) + 1))
+    await send(proposal, action, refs.slice(refs.indexOf(ref) + 1), keep)
     void load.reload()
   }
   const chosen = open.filter((o) => canMark(o) && marked.includes(dreamRef(o)))
@@ -120,6 +122,7 @@ export default function Dreaming({ hash }: { hash: string }) {
             </button>
           </p>
         )}
+        {batch === null && open.some(canMark) && open.some((o) => o.kind === 'conflict') && <p className="muted">{t.dream.oneByOne}</p>}
         {report && (
           <div role="status" className="dreaming-report" ref={said} tabIndex={-1}>
             {report.ok > 0 && <p>{t.dream.acceptedMany(report.ok)}</p>}
@@ -178,7 +181,7 @@ export default function Dreaming({ hash }: { hash: string }) {
           {decided ? (
             <Decided d={decided} next={next} heading={panel} />
           ) : p ? (
-            <Proposal key={ref} p={p} heading={panel} busy={busy || !!batch} error={ask?.error} decide={(action) => void decide(p, action)} />
+            <Proposal key={ref} p={p} heading={panel} busy={busy || !!batch} error={ask?.error} decide={(action, keep) => void decide(p, action, keep)} />
           ) : ref ? (
             <>
               <h2 ref={panel} tabIndex={-1}>{t.dream.gone(ref)}</h2>
@@ -198,7 +201,7 @@ function Meta({ p }: { p: DreamProposal }) {
   const from = (kind: string) => p.sessions.filter((id) => id.startsWith(kind)).length
   return (
     <>
-      <strong>{t.dream.kind[p.kind]}</strong> · {p.stale_why ? <strong className="dreaming-stale">{t.dream.stale}</strong> : p.kind === 'trigger' ? <PlaceLine p={p} /> : p.kind === 'runbook' && p.target ? (p.keeps ? t.dream.splitsRunbook : t.dream.becomesRunbook) : onRunbook(p) ? t.dream.addsToRunbook(p.target ?? '') : p.from === 'notes' ? <Use p={p} /> : t.dream.sessions(p.count, from('pr:'), from('card:'))}
+      <strong>{t.dream.kind[p.kind]}</strong> · {p.stale_why ? <strong className="dreaming-stale">{t.dream.stale}</strong> : p.kind === 'conflict' ? (p.sides ?? []).map((s) => s.id).join(' × ') : p.kind === 'trigger' ? <PlaceLine p={p} /> : p.kind === 'runbook' && p.target ? (p.keeps ? t.dream.splitsRunbook : t.dream.becomesRunbook) : onRunbook(p) ? t.dream.addsToRunbook(p.target ?? '') : p.from === 'notes' ? <Use p={p} /> : t.dream.sessions(p.count, from('pr:'), from('card:'))}
       {p.scope === 'personal' && <> · {t.dream.machineOnly}</>}
     </>
   )
@@ -222,11 +225,12 @@ const firstLine = (p: DreamProposal) => p.text.trim().split('\n')[0].replace(/^[
 const joins = (p: DreamProposal) => p.from === 'notes' && !!p.title && !!p.target
 
 // titleText is a row's title where no element fits: a label, a sentence.
-const titleText = (p: DreamProposal) => p.title ? (joins(p) ? `${targets(p)} ${p.title}` : p.title) : (p.target ? `${targets(p)} ${p.target_title ?? ''}`.trim() : firstLine(p))
+const titleText = (p: DreamProposal) => p.kind === 'conflict' ? (p.question ?? '') : p.title ? (joins(p) ? `${targets(p)} ${p.title}` : p.title) : (p.target ? `${targets(p)} ${p.target_title ?? ''}`.trim() : firstLine(p))
 
 // Title is the proposal in one line: its own title, else what it changes, else
 // the first line of its text (the title the note would get).
 function Title({ p }: { p: DreamProposal }) {
+  if (p.kind === 'conflict') return <>{p.question}</>
   if (p.title) return <>{p.title}</>
   if (p.target)
     return (
@@ -240,7 +244,9 @@ function Title({ p }: { p: DreamProposal }) {
 type Heading = React.RefObject<HTMLHeadingElement | null>
 
 // The buttons lock with aria-disabled, which keeps the focus on the pressed one (F-0302).
-function Proposal({ p, heading, busy, error, decide }: { p: DreamProposal; heading: Heading; busy: boolean; error?: string; decide: (action: 'accept' | 'reject') => void }) {
+type Decide = (action: 'accept' | 'reject', keep?: string) => void
+
+function Proposal({ p, heading, busy, error, decide }: { p: DreamProposal; heading: Heading; busy: boolean; error?: string; decide: Decide }) {
   const { t } = useT()
   return (
     <>
@@ -248,11 +254,14 @@ function Proposal({ p, heading, busy, error, decide }: { p: DreamProposal; headi
         <p className="dreaming-row-meta"><Meta p={p} /></p>
         <h2 ref={heading} tabIndex={-1}><Title p={p} /></h2>
         <p className="dream-actions">
-          {!p.stale_why && <button type="button" className="queue-btn-primary" aria-disabled={busy || undefined} onClick={() => decide('accept')}>{t.dream.accept}</button>}
-          <button type="button" className="queue-btn" aria-disabled={busy || undefined} onClick={() => decide('reject')}>{t.dream.reject}</button>
+          {!p.stale_why && p.kind !== 'conflict' && <button type="button" className="queue-btn-primary" aria-disabled={busy || undefined} onClick={() => decide('accept')}>{t.dream.accept}</button>}
+          <button type="button" className="queue-btn" aria-disabled={busy || undefined} onClick={() => decide('reject')}>{p.kind === 'conflict' && !p.stale_why && p.sides ? t.dream.bothHold : t.dream.reject}</button>
         </p>
         {error && <p role="alert" className="form-error">{error}</p>}
       </header>
+      {p.kind === 'conflict' ? (
+        <Conflict p={p} busy={busy} decide={decide} />
+      ) : (
       <div className="dream-item">
         {p.stale_why && <p>{onRunbook(p) && p.stale_note === p.target ? t.dream.runbookGone(p.stale_note ?? '') : t.dream.staleWhy[p.kind === 'trigger' && p.stale_why === 'changed' ? 'moved' : p.stale_why](p.stale_note ?? '')} {t.dream.staleHint}</p>}
         {p.source_note && <p>{t.dream.fromNote} <Entity id={p.source_note} /></p>}
@@ -293,6 +302,76 @@ function Proposal({ p, heading, busy, error, decide }: { p: DreamProposal; headi
         )}
         {p.from === 'notes' ? <Evidence p={p} /> : <Excerpts p={p} />}
       </div>
+      )}
+    </>
+  )
+}
+
+// Conflict is the two sides of a contradiction, side by side (F-0735): what
+// each says and what follows from choosing it. None is marked nor recommended.
+function Conflict({ p, busy, decide }: { p: DreamProposal; busy: boolean; decide: Decide }) {
+  const { t } = useT()
+  const sides = p.sides ?? []
+  return (
+    <div className="dream-item">
+      {p.stale_why && <p>{t.dream.conflictStale(p.stale_note ?? '')} {t.dream.staleHint}</p>}
+      {!p.sides && <p>{t.dream.conflictIncomplete} {t.dream.staleHint}</p>}
+      <div className="dream-compare">
+        {sides.map((s, i) => (
+          <div key={s.id}>
+            <h3><Entity id={s.id} /> {p.sides_seen?.[i]?.title}</h3>
+            <p><q>{s.quote}</q></p>
+            {!p.stale_why && (
+              <p className="dream-actions">
+                <button type="button" className="queue-btn" aria-label={t.dream.holdsLabel(s.id)} aria-disabled={busy || undefined} onClick={() => decide('accept', s.id)}>{t.dream.holds}</button>
+              </p>
+            )}
+            <h4>{t.dream.ifHolds}</h4>
+            <Outcome p={p} keep={s.id} />
+          </div>
+        ))}
+      </div>
+      {p.reason && (
+        <>
+          <h3>{t.dream.reason}</h3>
+          <p>{p.reason}</p>
+        </>
+      )}
+    </div>
+  )
+}
+
+// Outcome is what happens to the other side when keep holds: a note is
+// rewritten; a decision or an instruction file stays for the person to edit.
+function Outcome({ p, keep }: { p: DreamProposal; keep: string }) {
+  const { t } = useT()
+  const i = p.sides?.findIndex((s) => s.id === keep) ?? -1
+  const won = p.sides?.[i]
+  const lost = p.sides?.[1 - i]
+  if (!won || !lost) return null
+  const seen = p.sides_seen?.[1 - i]
+  const note = lost.id.startsWith('N-')
+  return (
+    <>
+      <p>{note ? t.dream.wouldSay(lost.id) : lost.id.startsWith('D-') ? t.dream.keptDecision(lost.id) : t.dream.keptFile(lost.id, seen?.line ?? 0)}</p>
+      <div className="doc"><Markdown>{won.other}</Markdown></div>
+      {lost.id.startsWith('D-') && <p><code>cerne decision supersede {lost.id} --by D-NNNN --reason "{keep} holds"</code></p>}
+      {note && (
+        <>
+          {!!won.removed?.length && (
+            <>
+              <p>{t.dream.removed}</p>
+              <ul className="dream-excerpts">{won.removed.map((x) => <li key={x}>{x}</li>)}</ul>
+            </>
+          )}
+          {seen?.current && (
+            <details className="dream-more">
+              <summary>{t.dream.saysNow(lost.id)}</summary>
+              <div className="doc"><Markdown>{seen.current}</Markdown></div>
+            </details>
+          )}
+        </>
+      )}
     </>
   )
 }
@@ -497,7 +576,7 @@ function Excerpts({ p }: { p: DreamProposal }) {
 }
 
 // Decided says what the decision did and offers the next proposal.
-function Decided({ d: { p, res }, next, heading }: { d: Done; next?: DreamProposal; heading: Heading }) {
+function Decided({ d: { p, res, keep }, next, heading }: { d: Done; next?: DreamProposal; heading: Heading }) {
   const { t } = useT()
   return (
     <>
@@ -505,6 +584,11 @@ function Decided({ d: { p, res }, next, heading }: { d: Done; next?: DreamPropos
       <div role="status">
         {!res ? (
           <p>{t.dream.rejected}</p>
+        ) : p.kind === 'conflict' && keep ? (
+          <>
+            <p>{t.dream.conflictHeld(keep)}</p>
+            {res.id ? <p>{t.dream.appliedNote} <a href={`#/n/${res.id}`}>{res.id}</a>.</p> : <Outcome p={p} keep={keep} />}
+          </>
         ) : p.scope === 'personal' ? (
           <>
             <p>{t.dream.appliedPersonal}</p>

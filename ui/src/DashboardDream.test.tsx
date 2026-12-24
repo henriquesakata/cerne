@@ -73,3 +73,9 @@ describe('Dashboard — cartão do dreaming', () => {
     expect(container).toBeEmptyDOMElement()
   })
 })
+
+// F-0735 crit. 8
+it('counts the contradictions found, resolved and rejected', () => {
+  render(<DashboardDream dream={{ ...result, conflicts: 3, conflicts_resolved: 2, conflicts_rejected: 1 }} />)
+  expect(screen.getByText('Contradições: 3 achadas, 2 resolvidas, 1 rejeitadas.')).toBeInTheDocument()
+})

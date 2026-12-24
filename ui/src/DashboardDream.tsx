@@ -42,6 +42,9 @@ export default function DashboardDream({ dream }: { dream: DreamResult | null | 
           {dream.moved_answered ? m.movedAfter(dream.moved_after_helped ?? 0, dream.moved_after_noise ?? 0) : m.movedNoAnswer}
         </p>
       )}
+      {!!(dream.conflicts || dream.conflicts_resolved || dream.conflicts_rejected) && (
+        <p className="dash-foot">{m.conflicts(dream.conflicts ?? 0, dream.conflicts_resolved ?? 0, dream.conflicts_rejected ?? 0)}</p>
+      )}
       <p className="dash-foot">{dream.answered ? m.answers(dream.helped, dream.noise) : m.noAnswer}</p>
     </section>
   )
