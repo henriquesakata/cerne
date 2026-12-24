@@ -198,7 +198,7 @@ function Meta({ p }: { p: DreamProposal }) {
   const from = (kind: string) => p.sessions.filter((id) => id.startsWith(kind)).length
   return (
     <>
-      <strong>{t.dream.kind[p.kind]}</strong> · {p.stale_why ? <strong className="dreaming-stale">{t.dream.stale}</strong> : p.from === 'notes' ? <Use p={p} /> : t.dream.sessions(p.count, from('pr:'), from('card:'))}
+      <strong>{t.dream.kind[p.kind]}</strong> · {p.stale_why ? <strong className="dreaming-stale">{t.dream.stale}</strong> : p.kind === 'trigger' ? <PlaceLine p={p} /> : p.from === 'notes' ? <Use p={p} /> : t.dream.sessions(p.count, from('pr:'), from('card:'))}
       {p.scope === 'personal' && <> · {t.dream.machineOnly}</>}
     </>
   )
@@ -280,20 +280,38 @@ function Proposal({ p, heading, busy, error, decide }: { p: DreamProposal; headi
   )
 }
 
+type PlaceList = { key: 'when' | 'components'; was: string[]; now: string[] }
+
+const placeLists = (p: DreamProposal): PlaceList[] => [
+  { key: 'when', was: p.when_before ?? [], now: p.new_when ?? p.when_before ?? [] },
+  { key: 'components', was: p.components_before ?? [], now: p.new_components ?? p.components_before ?? [] },
+]
+const left = (l: PlaceList) => l.was.filter((x) => !l.now.includes(x))
+const came = (l: PlaceList) => l.now.filter((x) => !l.was.includes(x))
+const changes = (l: PlaceList) => left(l).length + came(l).length > 0
+
+// PlaceLine says in the list what a "trigger" proposal changes, two names a side.
+function PlaceLine({ p }: { p: DreamProposal }) {
+  const { t } = useT()
+  const some = (xs: string[]) => xs.slice(0, 2).join(', ') + (xs.length > 2 ? ` +${xs.length - 2}` : '')
+  const goes = placeLists(p).flatMap(left)
+  const comes = placeLists(p).flatMap(came)
+  return <>{[goes.length && `${t.dream.goes}: ${some(goes)}`, comes.length && `${t.dream.comes}: ${some(comes)}`].filter(Boolean).join(' · ')}</>
+}
+
 // Place is what a "trigger" proposal changes (F-0732): the triggers and the
 // components before and after. What leaves and what enters is said in words.
 function Place({ p }: { p: DreamProposal }) {
   const { t } = useT()
-  const lists = [
-    { key: 'when', was: p.when_before ?? [], now: p.new_when ?? p.when_before ?? [] },
-    { key: 'components', was: p.components_before ?? [], now: p.new_components ?? p.components_before ?? [] },
-  ] as const
+  const lists = placeLists(p)
+  const same = lists.filter((l) => !changes(l))
   return (
+    <>
     <div className="dream-compare">
       {[false, true].map((after) => (
         <div key={String(after)}>
           <h3>{after ? t.dream.after : t.dream.before}</h3>
-          {lists.map(({ key, was, now }) => {
+          {lists.filter(changes).map(({ key, was, now }) => {
             const [shown, other] = after ? [now, was] : [was, now]
             return (
               <Fragment key={key}>
@@ -311,6 +329,10 @@ function Place({ p }: { p: DreamProposal }) {
         </div>
       ))}
     </div>
+    {same.map(({ key, now }) => (
+      <p key={key} className="muted">{t.dream.lostKind[key]}, {t.dream.unchanged}: {now.length ? <code>{now.join(', ')}</code> : t.dream.nothing}</p>
+    ))}
+    </>
   )
 }
 
