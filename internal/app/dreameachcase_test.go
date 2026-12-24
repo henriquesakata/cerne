@@ -86,6 +86,9 @@ func TestFilterDreamNotes_ConflictEachInItsCase(t *testing.T) {
 		{"secret text", eachCondition, []map[string]any{n1, own(n2, "text", "password = hunter2hunter2")}},
 		{"secret gist", eachCondition, []map[string]any{own(n1, "gist", "token = hunter2hunter2"), n2}},
 		{"secret line of a decision", eachCondition, []map[string]any{n1, own(dec, "text", "password = hunter2hunter2")}},
+		// copies of what is there, or of each other, are not each in its case
+		{"own text is the current one", eachCondition, []map[string]any{n1, own(n2, "text", "Deploy on any day of  the week,\nFriday included.")}},
+		{"the two texts are the same", eachCondition, []map[string]any{n1, own(n2, "text", "Trains go out  on Tuesdays.")}},
 	} {
 		kept, dropped := triggerFilter(t, repo, proj, pass, nil, eachRaw(t, c.condition, c.sides...))
 		if len(kept) != 1 {
