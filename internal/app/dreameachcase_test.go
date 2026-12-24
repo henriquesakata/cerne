@@ -214,8 +214,19 @@ func TestAcceptDream_ConflictEachInItsCaseIsAllOrNothing(t *testing.T) {
 	dreamNote(t, repo, proj, "Hotfix deploy window")
 	head, bodies, notes := headOf(t, repo), activeNoteBodies(t, repo), noteStates(t, repo)
 	var similar *SimilarExistsError // the second note's write is what refused
-	if _, err := AcceptDream(repo, proj, cache, nil, "1", "both"); !errors.As(err, &similar) || !strings.Contains(err.Error(), "nothing was changed") {
+	_, err := AcceptDream(repo, proj, cache, nil, "1", "both")
+	if !errors.As(err, &similar) {
 		t.Fatalf("err = %v", err)
+	}
+	// F-0740 crit. 6: rejecting would bury a real contradiction, so the refusal
+	// names the note in the way and the answers still open
+	for _, w := range []string{"nothing was changed", similar.Live[0].ID, "'cerne dream accept 1 --keep N-0001'", "'cerne dream accept 1 --keep N-0002'"} {
+		if !strings.Contains(err.Error(), w) {
+			t.Errorf("%q lacks %q", err, w)
+		}
+	}
+	if strings.Contains(err.Error(), "reject") {
+		t.Errorf("advises to reject: %q", err)
 	}
 	if headOf(t, repo) != head || !slices.Equal(activeNoteBodies(t, repo), bodies) || !slices.Equal(noteStates(t, repo), notes) {
 		t.Errorf("something changed: %v", noteStates(t, repo))

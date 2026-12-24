@@ -292,7 +292,11 @@ func findOpenDream(repoDir, cacheDir, ref string) (p store.DreamProposal, person
 func AcceptDream(repoDir, projDir, cacheDir string, instr []lint.InstructionFile, ref, keep string) (DreamAccepted, error) {
 	got, err := acceptDream(repoDir, projDir, cacheDir, instr, ref, keep)
 	if err != nil {
-		return got, dreamAcceptError(err, strings.TrimPrefix(strings.TrimSpace(ref), "#"), got.Proposal.Kind)
+		var each []string // the sides of an "each in its case" that did not apply
+		if p := got.Proposal; p.Kind == dreamKindConflict && keep == dreamKeepBoth && len(p.Sides) == 2 {
+			each = []string{p.Sides[0].ID, p.Sides[1].ID}
+		}
+		return got, dreamAcceptError(err, strings.TrimPrefix(strings.TrimSpace(ref), "#"), got.Proposal.Kind, each...)
 	}
 	return got, nil
 }
@@ -755,8 +759,9 @@ type dreamRefused struct {
 func (e *dreamRefused) Error() string { return e.msg }
 func (e *dreamRefused) Unwrap() error { return e.err }
 
-// dreamAcceptError is err as the accept of proposal ref says it.
-func dreamAcceptError(err error, ref, kind string) error {
+// dreamAcceptError is err as the accept of proposal ref says it. each is the two
+// sides of a contradiction answered "both" (F-0740).
+func dreamAcceptError(err error, ref, kind string, each ...string) error {
 	var similar *SimilarExistsError
 	var why, taken string // taken: the live items whose title the accept ran into
 	switch {
@@ -774,8 +779,15 @@ func dreamAcceptError(err error, ref, kind string) error {
 		why = "a component it writes is close to one the project already uses (see 'cerne tags')"
 	case errors.Is(err, domain.ErrForbidNotGlossary):
 		why = "the note it writes would hold forbidden words without being a glossary term"
+	case each != nil && errors.Is(err, domain.ErrForbidOtherTerm):
+		why = err.Error()
 	default:
 		return err
+	}
+	// A rejected contradiction does not come back, and the other answers may
+	// still apply (F-0740).
+	if each != nil {
+		return &dreamRefused{fmt.Sprintf("proposal %s cannot be applied with --keep both: %s; nothing was changed — 'cerne dream accept %s --keep %s' and 'cerne dream accept %s --keep %s' are still open", ref, why, ref, each[0], ref, each[1]), err}
 	}
 	// The other item closes some day, and a reject of a check is for good.
 	if kind == dreamKindCheck && taken != "" {
