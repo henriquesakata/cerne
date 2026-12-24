@@ -152,7 +152,8 @@ func TestBuildDreamNotes_TheRequestAsksWhenEachSideHolds(t *testing.T) {
 	}
 	for _, want := range []string{
 		`"condition": ""`, `"own": {"text": "", "gist": "", "removed": [""]}`, `"own": {"text": ""}`,
-		`"condition" is one sentence`, "the case in which it holds", "written in the two texts or in a file you opened",
+		`"condition" is one sentence`, "the case in which it holds", "written in a text of this request or in a file you opened", "with its id or path",
+		"texts that themselves say they are about different versions", "both speak as if they always held, while the case that separates them is written elsewhere, are a contradiction with a condition",
 		"where it comes from", `leave "condition" and "own" out`, "never a way out of the question",
 		`then "settle" does not repeat what each text would say`,
 	} {
