@@ -11,17 +11,98 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
 
 ### Added
 
-- What `cerne dream` cost and changed (F-0731): each pass records the cerne
-  version, the LLM mode and, in an API mode, the tokens; in delegation an
-  agent's pass opens a work that carries its cost. `cerne ui` marks and filters
-  those works on Costs, shows each pass and its decisions on Agent usage, and
-  adds a Dashboard card with what the accepted proposals did to the notes.
 - Arch Linux: the `cerne-bin` package on the AUR, with the release binary
   checked against `SHA256SUMS`, updated by each stable release. `cerne update`
   leaves a binary in `/usr/bin` to the system package manager and prints
   `yay -Syu cerne-bin`. The publishing job is in place but stays off until
   the AUR reopens account registration.
   ([#201](https://github.com/henriquesakata/cerne/pull/201))
+
+## [0.21.3] - 2026-12-24
+
+### Added
+
+- `cerne dream --notes` points out texts that contradict each other: two notes,
+  or a note against an active decision or an instruction file such as
+  `CLAUDE.md`. It quotes both sides, says what follows from each choice and
+  recommends none. A person picks the side with
+  `cerne dream accept <n> --keep <id or file>` or on the Dreaming screen. When
+  each text is right in its own case and the proposal says which, `--keep both`
+  rewrites both notes, each with its case. cerne never changes a decision or an
+  instruction file: it says what to edit or record there.
+  ([#579](https://github.com/henriquesakata/cerne/pull/579),
+  [#583](https://github.com/henriquesakata/cerne/pull/583))
+- `cerne dream` and `cerne dream --notes` can turn a procedure into a runbook.
+  Accepting creates the runbook and retires or shortens the note it came from,
+  in one step. When an active runbook already covers the case, the proposal is
+  an erratum to it.
+  ([#578](https://github.com/henriquesakata/cerne/pull/578))
+- `cerne dream --notes` can propose where a note should show up: new triggers,
+  components or both, for a note that was noise on a card. The text, the id and
+  the history of the note stay.
+  ([#577](https://github.com/henriquesakata/cerne/pull/577))
+- `cerne dream --notes` points at a note whose rule a test, a lint rule or a
+  hook could confirm. Accepting opens a candidate card for the check, linked to
+  the note, which stays active. cerne does not write the check.
+  ([#580](https://github.com/henriquesakata/cerne/pull/580))
+- What each dreaming pass cost and changed. `cerne ui` marks and filters the
+  passes on Costs, lists each one with its decisions on Agent usage, and adds a
+  Dashboard card with what the accepted proposals did to the notes. A pass from
+  before this version shows its cost as not measured.
+  ([#575](https://github.com/henriquesakata/cerne/pull/575))
+- `cerne ui`: the Dreaming screen counts the pending, accepted and rejected
+  proposals and keeps the decided ones, with who decided, when, and what the
+  accept changed.
+  ([#581](https://github.com/henriquesakata/cerne/pull/581))
+- `cerne ui`: the Dashboard shows the notes week by week: how many are active,
+  the size of their text, and on how many cards they helped or were noise, with
+  the dreaming passes marked.
+  ([#576](https://github.com/henriquesakata/cerne/pull/576))
+
+### Changed
+
+- `cerne ui`: a dreaming proposal opens with its reason, then what changes, what
+  is lost and the text, which you can read as proposed, current or side by side.
+  The proof and the citations are folded, with their count.
+  ([#582](https://github.com/henriquesakata/cerne/pull/582))
+
+### Fixed
+
+- A `cerne dream` proposal about a note that already left is marked stale and
+  no longer counts as waiting for you. Accepting it used to fail with
+  `invalid transition: cannot supersede from superseded`.
+  ([#574](https://github.com/henriquesakata/cerne/pull/574))
+- The `cerne settings set` commands that cerne prints, in refusals, help, the
+  guide and the docs, carry the required `--scope`. Copying one used to end in
+  `required flag(s) "scope" not set`.
+  ([#572](https://github.com/henriquesakata/cerne/pull/572))
+
+### Upgrading
+
+Everything not listed here needs no action.
+
+- **Update the binary.** Run `cerne update` in a project, or
+  `brew upgrade henriquesakata/tap/cerne`, or run the install script again, or
+  `go install github.com/henriquesakata/cerne/cmd/cerne@v0.21.3` (details in
+  INSTALL.md, *Updating*). `cerne --version` then prints `cerne 0.21.3`. A
+  `cerne ui` that is already open offers to restart into the new binary.
+- **If your team uses `cerne dream`, update every machine.** An older cerne that
+  writes the queue of proposals erases what the new kinds carry. Such a proposal
+  can then only be rejected, and the pass run again.
+- **A dreaming pass run by an agent with no open work now opens one**, to record
+  its cost, and the `--ingest` that concludes the pass closes it.
+- **The authoring guide changed.** It renews on its own at the next agent
+  session start, unless your git tracks it or you edited it: then run
+  `cerne skill install` and commit what changed. The hooks did not change.
+
+### Known limitations
+
+- When a decision or an instruction file is the side to correct, accepting
+  closes the proposal, and cerne does not remind you if nobody makes the edit.
+- The cost of a dreaming pass is not measured when the agent redirects the
+  output of `cerne dream` to a file.
+
+**Full changelog:** [v0.21.2...v0.21.3](https://github.com/henriquesakata/cerne/compare/v0.21.2...v0.21.3)
 
 ## [0.21.2] - 2026-12-23
 
@@ -3769,7 +3850,8 @@ Everything not listed here needs no action.
 First release published on GitHub. Versions 0.1.0 to 0.12.0 were released
 before the move and have no public release notes.
 
-[Unreleased]: https://github.com/henriquesakata/cerne/compare/v0.21.2...HEAD
+[Unreleased]: https://github.com/henriquesakata/cerne/compare/v0.21.3...HEAD
+[0.21.3]: https://github.com/henriquesakata/cerne/compare/v0.21.2...v0.21.3
 [0.21.2]: https://github.com/henriquesakata/cerne/compare/v0.21.1...v0.21.2
 [0.21.1]: https://github.com/henriquesakata/cerne/compare/v0.21.0...v0.21.1
 [0.21.0]: https://github.com/henriquesakata/cerne/compare/v0.20.6...v0.21.0
