@@ -132,6 +132,57 @@ func TestAcceptDream_EachKindUsesTheOperationThatExistsAndLeavesItsProvenance(t 
 	}
 }
 
+// B-0166: a proposal of the sessions whose note left by another way is stale
+// too: it says so, and accepting it is refused with nothing written. An erratum
+// still applies to a note that left.
+func TestDreamStale_AProposalOfTheSessionsWhoseNoteLeft(t *testing.T) {
+	repo, proj, _ := newFeatureBackend(t)
+	cache := t.TempDir()
+	stays, gone := dreamNote(t, repo, proj, "Alpha vocabulary").ID, dreamNote(t, repo, proj, "Bravo vocabulary").ID
+	dreamQueued(t, repo, proj, cache,
+		store.DreamProposal{Kind: "retire", Target: gone, Text: "Not true any more.", Reason: "r"},
+		store.DreamProposal{Kind: "supersede", Target: gone, Title: "Bravo, corrected", Text: "A new body.", Reason: "r"},
+		store.DreamProposal{Kind: "merge", Target: stays + "," + gone, Title: "Both", Text: "One note.", Reason: "r"},
+		store.DreamProposal{Kind: "errata", Target: gone, Text: "It was the CI.", Reason: "r"},
+		store.DreamProposal{Kind: "new", Title: "Use go test", Text: "Run go test.", Reason: "r"})
+	stale := func() (out []int) {
+		views, err := DreamViews(repo, proj, cache, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, v := range views {
+			if v.Stale() {
+				if v.StaleNote != gone || v.StaleWhy != DreamStaleInactive {
+					t.Errorf("#%d stale = %q, %q; want %s inactive", v.N, v.StaleNote, v.StaleWhy, gone)
+				}
+				out = append(out, v.N)
+			}
+		}
+		return out
+	}
+	if got := stale(); got != nil {
+		t.Fatalf("stale before any change: %v", got)
+	}
+	if _, err := TransitionNote(repo, proj, gone, "", "gone"); err != nil {
+		t.Fatal(err)
+	}
+	if got := stale(); !reflect.DeepEqual(got, []int{1, 2, 3}) {
+		t.Errorf("stale = %v, want 1, 2 and 3", got)
+	}
+	head, _ := gitback.HeadSHA(repo)
+	for _, ref := range []string{"1", "2", "3"} {
+		if _, err := AcceptDream(repo, proj, cache, nil, ref); !errors.Is(err, ErrDreamStale) {
+			t.Errorf("accept %s = %v, want ErrDreamStale", ref, err)
+		}
+	}
+	if now, _ := gitback.HeadSHA(repo); now != head {
+		t.Errorf("a refused accept wrote %s", now)
+	}
+	if _, err := AcceptDream(repo, proj, cache, nil, "4"); err != nil {
+		t.Errorf("an erratum on a note that left: %v", err)
+	}
+}
+
 // F-0618 crit. 7
 func TestRejectDream_ClosesTheProposalAndChangesNothing(t *testing.T) {
 	repo, proj, _ := newFeatureBackend(t)
