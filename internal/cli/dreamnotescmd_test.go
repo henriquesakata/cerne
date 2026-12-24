@@ -366,3 +366,49 @@ func TestDreamPending_ShowsWhatTheCardsAnswered(t *testing.T) {
 		t.Errorf("unread: %v\n%s", err, out)
 	}
 }
+
+// F-0734 crit. 6, 7
+func TestPrintDreamNote_Runbook(t *testing.T) {
+	p := store.DreamProposal{N: 1, Kind: "runbook", Title: "Cut a release", Target: "N-0002", From: store.DreamFromNotes, Why: "mixed", Reason: "steps", Text: "## Procedure\nS1. go", Keeps: "Only the owner tags.", Gist: "Ask the owner."}
+	var b strings.Builder
+	printDreamNote(&b, app.DreamView{DreamProposal: p, Current: "the old note", CitedFiles: []string{"a.go"}})
+	for _, w := range []string{"splits into a note and a runbook", "files that cite it: a.go", "the old note", "| Only the owner tags.", "| S1. go", "gist: Ask the owner."} {
+		if !strings.Contains(b.String(), w) {
+			t.Errorf("mixed lacks %q:\n%s", w, b.String())
+		}
+	}
+	p.Keeps, p.Why = "", "procedure"
+	b.Reset()
+	printDreamNote(&b, app.DreamView{DreamProposal: p, NoteTriggers: []string{"bash:git tag"}})
+	for _, w := range []string{"becomes a runbook", "stops showing up", "bash:git tag", "the note leaves"} {
+		if !strings.Contains(b.String(), w) {
+			t.Errorf("whole lacks %q:\n%s", w, b.String())
+		}
+	}
+	b.Reset()
+	printDreamNote(&b, app.DreamView{DreamProposal: store.DreamProposal{N: 2, Kind: "errata", Target: "RB-0001", From: store.DreamFromNotes, Text: "One more step."}, Current: "the runbook"})
+	if got := b.String(); !strings.Contains(got, "| One more step.") || strings.Contains(got, "cite") || strings.Contains(got, "use:") || strings.Contains(got, "left out") {
+		t.Errorf("errata:\n%s", got)
+	}
+}
+
+// F-0734 crit. 5
+func TestPrintDreamAccepted_Runbook(t *testing.T) {
+	p := store.DreamProposal{N: 1, Kind: "runbook", Target: "N-0002"}
+	for _, c := range []struct{ note, want string }{
+		{"", "#1 accepted: created the runbook RB-0003; N-0002 left and points at it\n"},
+		{"N-0009", "#1 accepted: created the runbook RB-0003; N-0002 shortened into N-0009\n"},
+	} {
+		var b strings.Builder
+		printDreamAccepted(&b, app.DreamAccepted{Proposal: p, ID: "RB-0003", Note: c.note})
+		if b.String() != c.want {
+			t.Errorf("got %q, want %q", b.String(), c.want)
+		}
+	}
+	var b strings.Builder
+	p.Target = ""
+	printDreamAccepted(&b, app.DreamAccepted{Proposal: p, ID: "RB-0003"})
+	if b.String() != "#1 accepted: created the runbook RB-0003\n" {
+		t.Errorf("sessions: %q", b.String())
+	}
+}

@@ -330,7 +330,7 @@ func newDreamPendingCmd(dir *string) *cobra.Command {
 		Short: "List the open dream proposals with their count",
 		Long: "Lists the open proposals of the project's queue and of this machine's personal one: number, kind, target, in how many sessions " +
 			"the pattern showed up, and the start of the text. One of the pass over the notes (cerne dream --notes) shows its reason, its proof, what the new text leaves out, the use of the note, who still cites it, and the text before and after; " +
-			"one of kind trigger shows its triggers and components before and after instead of text; the sums of that pass open the list. A proposal of that pass whose note changed since, or any that would take out a note no longer active, is marked stale and goes last. A personal proposal is marked: it lives only in this project's local cache. --json for structured output.",
+			"one of kind trigger shows its triggers and components before and after instead of text; one of kind runbook shows the procedure it creates and what stays as a note; the sums of that pass open the list. A proposal of that pass whose note changed since, or any that would take out a note no longer active, is marked stale and goes last. A personal proposal is marked: it lives only in this project's local cache. --json for structured output.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			ctx, err := resolvePaths(*dir)
@@ -371,6 +371,9 @@ func newDreamPendingCmd(dir *string) *cobra.Command {
 					target = "  " + p.Target
 				}
 				fmt.Fprintf(out, "#%s  %s%s%s  %s  %s\n", app.DreamLabel(p), p.Kind, target, scope, dreamSources(p), dreamStart(p.Text))
+				if p.Kind == "runbook" { // the whole procedure is what a person decides
+					fmt.Fprintf(out, "    %s\n      | %s\n", p.Title, strings.ReplaceAll(p.Text, "\n", "\n      | "))
+				}
 				for _, e := range p.Excerpts {
 					switch {
 					case e.URL != "":
@@ -433,7 +436,7 @@ func newDreamAcceptCmd(dir *string) *cobra.Command {
 	return &cobra.Command{
 		Use:   "accept <n|pN>...",
 		Short: "Accept dream proposals: apply each by the operation of its kind (a person decides)",
-		Long: "Applies proposal <n> (p<N> for a personal one: the two queues number apart) by the operation that already exists for its kind: a new note, an erratum, a replacement, a merge, a retirement or a trigger change. " +
+		Long: "Applies proposal <n> (p<N> for a personal one: the two queues number apart) by the operation that already exists for its kind: a new note, an erratum, a replacement, a merge, a retirement, a trigger change or a runbook. " +
 			"The note it makes or changes records the proposal and the sessions it came from. A personal proposal creates nothing: " +
 			"it prints the text to keep in your agent's memory and the folder of that memory. An out-of-date instruction proposal replaces " +
 			"only the quoted line of the instruction file in the working tree, prints the diff and commits nothing; it refuses when the line is gone. " +
@@ -477,6 +480,15 @@ func printDreamAccepted(out io.Writer, got app.DreamAccepted) {
 		}
 	case p.Kind == "instruction":
 		fmt.Fprintf(out, "#%s accepted: the line was replaced in %s; nothing was committed. Review the change and commit it yourself.\n\n%s", app.DreamLabel(p), p.Target, got.Diff)
+	case p.Kind == "runbook":
+		fmt.Fprintf(out, "#%s accepted: created the runbook %s", app.DreamLabel(p), got.ID)
+		switch {
+		case got.Note != "":
+			fmt.Fprintf(out, "; %s shortened into %s", p.Target, got.Note)
+		case p.Target != "":
+			fmt.Fprintf(out, "; %s left and points at it", p.Target)
+		}
+		fmt.Fprintln(out)
 	case p.Kind == "trigger":
 		fmt.Fprintf(out, "#%s accepted: changed where %s shows up\n", app.DreamLabel(p), got.ID)
 	default:

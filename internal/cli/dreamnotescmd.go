@@ -190,6 +190,22 @@ func printDreamNote(out io.Writer, v app.DreamView) {
 	} else {
 		line("why", v.Reason)
 	}
+	if v.Kind == "errata" { // of a runbook (F-0734): no note changes
+		block("runbook now", v.Current)
+		block("add to it", v.Text)
+		return
+	}
+	splits := v.Keeps != ""
+	if v.Kind == "runbook" {
+		if splits {
+			line("accepting", "the note splits into a note and a runbook")
+		} else {
+			line("accepting", "the note becomes a runbook")
+		}
+		if len(v.NoteTriggers) > 0 {
+			line("warning", "the note stops showing up on "+strings.Join(v.NoteTriggers, ", ")+": a runbook has no trigger")
+		}
+	}
 	moves := v.Kind == "trigger" // the note changes place: no text, nothing leaves
 	if moves {
 		printDreamPlace(out, "triggers", v.WhenBefore, v.NewWhen)
@@ -249,12 +265,21 @@ func printDreamNote(out io.Writer, v app.DreamView) {
 		line("documents that cite it", dreamList(v.CitedDocs, ", "))
 	}
 	block("before", v.Current)
-	if v.Kind == "retire" {
+	switch {
+	case v.Kind == "retire":
 		line("after", "the note leaves")
 		return
+	case v.Kind != "runbook":
+		line("gist", v.Gist)
+		block("after", v.Text)
+		return
+	case splits:
+		line("gist", v.Gist)
+		block("stays as a note", v.Keeps)
+	default:
+		line("after", "the note leaves and points at the runbook")
 	}
-	line("gist", v.Gist)
-	block("after", v.Text)
+	block("runbook", v.Text)
 }
 
 // printDreamPlace is one list of a "trigger" proposal, before and after, with
