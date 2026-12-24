@@ -3,8 +3,8 @@ package app
 import (
 	"errors"
 	"os"
-	"os/exec"
 	"path/filepath"
+	"os/exec"
 	"slices"
 	"strconv"
 	"strings"
@@ -62,7 +62,7 @@ func TestNoteFromIdeaInherits(t *testing.T) {
 		t.Fatalf("from_idea = %q / %q, want %s", n.FromIdea, loaded.FromIdea, i.ID)
 	}
 	body, _ := store.LoadNoteContent(repoDir, n.ID)
-	want := "**Origem:** ideia [[" + i.ID + "]] (capturada em " + i.CreatedAt.Format("2006-01-02") + ")"
+	want :="**Origem:** ideia [[" + i.ID + "]] (capturada em " + i.CreatedAt.Format("2006-01-02") + ")"
 	if !strings.Contains(body, want) || !strings.Contains(body, "O cache expira em 5 min.") {
 		t.Fatalf("body = %q", body)
 	}

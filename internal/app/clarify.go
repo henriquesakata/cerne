@@ -40,18 +40,18 @@ var ErrEntityNotLive = errors.New("entity is not live")
 // entity's document, with the anchor (Doc+Offset+Raw) needed to answer it and
 // the 1-based Index that `cerne clarify answer <id> <n>` addresses.
 type OpenClarification struct {
-	Entity   string `json:"entity"`
-	Doc      string `json:"doc"` // backend-relative path, e.g. content/features/F-0001/spec.md
-	Index    int    `json:"index"`
-	Question string `json:"question"`
+	Entity   string   `json:"entity"`
+	Doc      string   `json:"doc"` // backend-relative path, e.g. content/features/F-0001/spec.md
+	Index    int      `json:"index"`
+	Question string   `json:"question"`
 	// Options are in display order: the recommended one first, then the rest as
 	// written, suffix stripped. --pick <k> and the UI follow this order (F-0517).
 	Options []string `json:"options,omitempty"`
 	// Recommended is the 1-based position (in Options) of the recommended
 	// option; 0 when the author marked none.
-	Recommended int    `json:"recommended,omitempty"`
-	Offset      int    `json:"offset"`
-	Raw         string `json:"raw"`
+	Recommended int `json:"recommended,omitempty"`
+	Offset  int      `json:"offset"`
+	Raw      string   `json:"raw"`
 }
 
 // Answered reports one resolved clarification back to the caller, for the
@@ -317,8 +317,8 @@ func listClarifications(repoDir, id string, resolved bool) ([]OpenClarification,
 				Question:    c.Question,
 				Options:     opts,
 				Recommended: min(c.Recommended, 1),
-				Offset:      c.Offset,
-				Raw:         c.Raw,
+				Offset:   c.Offset,
+				Raw:      c.Raw,
 			})
 		}
 	}

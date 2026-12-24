@@ -105,9 +105,7 @@ func TestFilterDreamProposals_PRsCountAsSourcesAndKeepTheLink(t *testing.T) {
 	kept, dropped, err := FilterDreamProposals(repo, pass, nil, []RawDreamProposal{
 		dreamRaw(func(r *RawDreamProposal) { r.Excerpts = ex }),
 		dreamRaw(func(r *RawDreamProposal) { r.Excerpts = ex[1:] }),
-		dreamRaw(func(r *RawDreamProposal) {
-			r.Excerpts = []RawDreamExcerpt{ex[0], ex[1], {"pr:4", "not in the summary"}}
-		}),
+		dreamRaw(func(r *RawDreamProposal) { r.Excerpts = []RawDreamExcerpt{ex[0], ex[1], {"pr:4", "not in the summary"}} }),
 	})
 	if err != nil || len(kept) != 1 || dropped[DreamDropFewSessions] != 1 || dropped[DreamDropExcerpt] != 1 {
 		t.Fatalf("kept %d, dropped %v, err %v; want 1 kept (2 PRs + 1 session), one too-few (2 PRs), one bad excerpt", len(kept), dropped, err)
@@ -187,7 +185,6 @@ func TestAddDreamPRs_AFailedListIsReportedEvenWhenADeliveredPRWasRead(t *testing
 		t.Fatalf("pass = %+v", pass)
 	}
 }
-
 // F-0632 crit. 6: a delivery outside the window is neither asked about nor
 // counted as left out, however the forge answers.
 func TestAddDreamPRs_ADeliveryOutsideTheWindowCostsNoCall(t *testing.T) {

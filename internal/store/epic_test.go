@@ -8,7 +8,7 @@ import (
 
 func TestChildrenByParentAndProgress(t *testing.T) {
 	features := []Feature{
-		{ID: "F-0001", State: domain.StateInDevelopment}, // epic
+		{ID: "F-0001", State: domain.StateInDevelopment},                // epic
 		{ID: "F-0002", Parent: "F-0001", State: domain.StateImplemented},
 		{ID: "F-0003", Parent: "F-0001", State: domain.StateCandidate},
 		{ID: "F-0005", Parent: "F-0001", State: domain.StateDone},

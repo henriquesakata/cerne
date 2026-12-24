@@ -248,9 +248,9 @@ func TestCerneUseCountsNotesDeliveredAndUsed(t *testing.T) {
 		t.Fatalf("no delivery log: %+v", got)
 	}
 	RecordNoteDeliveries(cache, ccAt(1), DeliveryEdit, "a.go", "s2", []string{"N-0001", "N-0002"}) // F-0001
-	RecordNoteDeliveries(cache, ccAt(5), DeliveryContext, "F-0001", "s1", []string{"N-0001"})      // before the bind: F-0001
-	RecordNoteDeliveries(cache, ccAt(22), DeliveryEdit, "a.go", "s1", []string{"N-0003"})          // F-0002
-	RecordNoteDeliveries(cache, ccAt(2), DeliveryEdit, "a.go", "other", []string{"N-0009"})        // no card
+	RecordNoteDeliveries(cache, ccAt(5), DeliveryContext, "F-0001", "s1", []string{"N-0001"})     // before the bind: F-0001
+	RecordNoteDeliveries(cache, ccAt(22), DeliveryEdit, "a.go", "s1", []string{"N-0003"})         // F-0002
+	RecordNoteDeliveries(cache, ccAt(2), DeliveryEdit, "a.go", "other", []string{"N-0009"})       // no card
 	got, _ := CerneUseOf(cache, repo, "F-0001")
 	if got.NotesDelivered == nil || *got.NotesDelivered != 3 || got.NotesUsed != nil {
 		t.Fatalf("delivered without a use line: %+v", got)
