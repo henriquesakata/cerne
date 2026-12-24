@@ -12,7 +12,7 @@ import (
 // entry that teaches how to read the Dashboard's block.
 func TestGuideAnswersWhetherTheNotesAreGettingBetter(t *testing.T) {
 	corpus := guide.Corpus(cli.Root())
-	for _, q := range []string{"o acervo de notas está melhorando?", "is the notes base improving?", "are the notes better week after week?"} {
+	for _, q := range []string{"o acervo de notas está melhorando?", "is the notes base improving?", "is the notes base getting better?", "are the notes better week after week?"} {
 		got := guide.Search(corpus, q, 1)
 		if len(got) == 0 || got[0].Source != "faq" || !strings.Contains(got[0].Title, "notes base improving") {
 			t.Errorf("%q: first result is %+v", q, got)
