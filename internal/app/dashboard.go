@@ -151,6 +151,9 @@ type DashboardReport struct {
 	// Cards with the feature flow on, Base with it off; the other is null.
 	Cards *DashboardCards `json:"cards"`
 	Base  *DashboardBase  `json:"base"`
+	// Dream is what the accepted dreaming proposals did, null with none
+	// accepted in the period (F-0731).
+	Dream *DreamResult `json:"dream"`
 }
 
 const (
@@ -195,6 +198,7 @@ func Dashboard(repoDir, projDir string, now time.Time, days int) (DashboardRepor
 		gauntlet = cfg.Gates.GauntletEnabled()
 	}
 	rep.MinSample = stats.ComputeProcess(nil, nil, now).MinSample
+	rep.Dream = DreamResultOf(events, since, end)
 	if project.FeaturesEnabled(projDir) {
 		err = dashCards(&rep, p, repoDir, events, feats, now, gauntlet)
 	} else {
