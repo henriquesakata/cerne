@@ -61,7 +61,7 @@ export default function DreamBlock({ dream }: { dream: DreamReport | null | unde
                       ))}
                       {Object.keys(p.dropped).length === 0 && '—'}
                     </td>
-                    <td>
+                    <td className="usage-lines">
                       {p.accepted > 0 && <div>{m.accepted(p.accepted)}</div>}
                       {p.rejected > 0 && <div>{m.rejected(p.rejected)}</div>}
                       {p.open > 0 && <div className="muted">{m.open(p.open)}</div>}

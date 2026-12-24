@@ -5424,6 +5424,9 @@ a.usage-id { color: var(--link); }
    on a wide card. */
 .dash-dream { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(15rem, 100%), 1fr)); gap: 0 2.5rem; }
 
+/* F-0731: one decision per line, its number never apart from its word. */
+.usage-lines { white-space: nowrap; }
+
 /* F-0731: the dreaming mark takes its own line under a work title, so it never
    breaks the title, and the filter's box keeps its size beside its label. */
 .costs-title .costs-dream { display: block; width: fit-content; margin-top: 0.2rem; white-space: nowrap; }
