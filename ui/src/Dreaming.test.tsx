@@ -5,7 +5,7 @@ import '@testing-library/jest-dom/vitest'
 import Dreaming from './Dreaming'
 import { DreamQueueProvider } from './dreamQueue'
 import { I18nProvider } from './i18n'
-import { decideDream, fetchDreamProposals, type DreamProposal, type DreamQueue } from './api'
+import { decideDream, fetchDreamDecided, fetchDreamProposals, type DreamProposal, type DreamQueue } from './api'
 import { queueOf } from './testDreamQueue'
 
 const base: DreamProposal = {
@@ -19,6 +19,7 @@ const instruction: DreamProposal = { ...base, n: 2, kind: 'instruction', target:
 vi.mock('./api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./api')>()),
   fetchDreamProposals: vi.fn(),
+  fetchDreamDecided: vi.fn(),
   decideDream: vi.fn(),
 }))
 
@@ -33,6 +34,7 @@ beforeEach(() => {
   localStorage.clear()
   vi.mocked(fetchDreamProposals).mockReset()
   vi.mocked(decideDream).mockReset()
+  vi.mocked(fetchDreamDecided).mockReset().mockResolvedValue([])
 })
 
 // Screen follows the address the way App does.
@@ -190,7 +192,7 @@ describe('Dreaming', () => {
     live.version = 1
     view.rerender(ui())
     await waitFor(() => expect(rows()).toHaveLength(1))
-    expect(screen.queryByText(/no longer open/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/was not found/)).not.toBeInTheDocument()
     expect(accept).toHaveFocus()
     // another line and back: still locked, one request only
     fireEvent.click(rows()[0])
@@ -232,7 +234,7 @@ describe('Dreaming', () => {
     vi.mocked(fetchDreamProposals).mockResolvedValue(queueOf([base]))
     open('en', ref)
     const p = await panel()
-    expect(within(p).getByRole('heading', { level: 2 })).toHaveTextContent(`Proposal ${ref} is no longer open`)
+    expect(await within(p).findByRole('heading', { level: 2 })).toHaveTextContent(`Proposal ${ref} was not found`)
     expect(within(p).getByRole('link', { name: 'See the open proposals' })).toHaveAttribute('href', '#/notes/dreaming')
   })
 
@@ -241,13 +243,14 @@ describe('Dreaming', () => {
     let land = (_: DreamQueue) => {}
     vi.mocked(fetchDreamProposals).mockReturnValueOnce(new Promise((r) => { land = r })).mockResolvedValue(queueOf([errata]))
     const { rerender } = open('en', '1')
-    expect(screen.queryByText(/no longer open/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/was not found/)).not.toBeInTheDocument()
     await act(async () => land(queueOf([base, errata])))
     expect(screen.getByRole('button', { name: 'Accept' })).toBeInTheDocument()
+    vi.mocked(fetchDreamDecided).mockResolvedValue([{ ...base, current: '', status: 'accepted', decided_at: '2026-12-24T12:00:00Z', decided_by: 'local', result: 'N-0050' }])
     live.version = 1 // accepted in the terminal
     rerender(ui())
-    expect(await screen.findByText('Proposal 1 is no longer open')).toBeInTheDocument()
-    expect(rows()).toHaveLength(1)
+    expect(await screen.findByRole('link', { name: 'N-0050' })).toBeInTheDocument() // F-0738 crit. 9
+    expect(screen.queryByRole('button', { name: 'Accept' })).not.toBeInTheDocument()
   })
 
   it('a list that cannot be read says so, with a retry, instead of an empty queue', async () => {

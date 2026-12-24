@@ -1,16 +1,26 @@
 import { Fragment, useEffect, useRef, useState } from 'react'
-import { decideDream, dreamRef, type DreamDecision, type DreamProposal } from './api'
+import { decideDream, dreamRef, fetchDreamDecided, type DreamDecision, type DreamProposal } from './api'
 import { useDreamQueue } from './dreamQueue'
 import { DREAMING, entityHref } from './entityRoute'
 import { useT } from './i18n'
-import { LoadNotice, LoadPending } from './liveLoad'
+import { LoadNotice, LoadPending, useLiveLoad } from './liveLoad'
 import Markdown from './Markdown'
 
 export const isDreaming = (hash: string) => hash === DREAMING || hash.startsWith(`${DREAMING}/`)
 
 // A decision made on this screen: the proposal as it was, since the reread
 // drops it from the queue, and the ones that came after it in the list.
-type Done = { p: DreamProposal; after: string[]; res?: DreamDecision; keep?: string }
+// Once the person leaves it, it opens as any other decided one (F-0738).
+type Done = { p: DreamProposal; after: string[]; res?: DreamDecision; keep?: string; left?: boolean }
+
+// The states of the filter (F-0738). In the address the pending ones are the
+// screen itself; a reference is always a number, so it is never one of these.
+const STATES = ['open', 'accepted', 'rejected'] as const
+type State = (typeof STATES)[number]
+const stateHref = (s: State) => (s === 'open' ? DREAMING : `${DREAMING}/${s}`)
+
+const isPast = (p: DreamProposal) => p.status === 'accepted' || p.status === 'rejected'
+const noneDecided = async (): Promise<DreamProposal[]> => []
 
 // A decision asked for and not taken yet: on its way, or refused with a reason.
 type Asked = { p: DreamProposal; error?: string }
@@ -24,7 +34,8 @@ const canMark = (p: DreamProposal) => p.scope === 'project' && p.kind !== 'instr
 // Dreaming (F-0723) is where a person decides what the pass over the sessions
 // proposed (F-0618), or the one over the notes (F-0724): the open proposals on one side, a line each, and the
 // chosen one on the other. Nothing here writes until a click. The chosen one is
-// in the address, so Back closes it and a link opens it.
+// in the address, so Back closes it and a link opens it. The filter above the
+// list counts each state and leads to what was already decided (F-0738).
 export default function Dreaming({ hash }: { hash: string }) {
   const { t } = useT()
   const load = useDreamQueue()
@@ -37,11 +48,13 @@ export default function Dreaming({ hash }: { hash: string }) {
   useEffect(() => {
     if (report) said.current?.focus() // the rows that had the focus are gone
   }, [report])
-  const ref = hash.slice(DREAMING.length + 1)
+  const path = hash.slice(DREAMING.length + 1)
+  const tab = STATES.find((s) => s !== 'open' && s === path)
+  const ref = tab ? '' : path
   const title = useRef<HTMLHeadingElement>(null)
   const panel = useRef<HTMLHeadingElement>(null)
   const row = useRef<HTMLAnchorElement>(null)
-  const decided = done[ref]
+  const decided = done[ref]?.left ? undefined : done[ref]
 
   // The chosen line, or the button just pressed, may leave the page (one column,
   // a decision): the focus follows what the person opened, and goes back to the
@@ -52,12 +65,21 @@ export default function Dreaming({ hash }: { hash: string }) {
     const prev = last.current
     if (prev.at === at) return
     last.current = { at, ref }
+    if (prev.ref !== ref) setDone((d) => (d[prev.ref] ? { ...d, [prev.ref]: { ...d[prev.ref], left: true } } : d))
     if (ref) {
       panel.current?.focus()
       const box = panel.current?.closest('.dreaming-panel')
       if (box) box.scrollTop = 0
     } else (row.current ?? title.current)?.focus()
   }, [at, ref])
+
+  // The decided ones are read only for who asks for them: a state of the
+  // filter, or an address that is neither open nor on its way (F-0738).
+  const open = (load?.data?.proposals ?? []).filter((p) => !done[dreamRef(p)])
+  const ask = asked[ref]
+  const busy = !!ask && ask.error === undefined
+  const wantsPast = !!tab || (!!ref && !!load?.data && !decided && !busy && !open.some((o) => dreamRef(o) === ref))
+  const history = useLiveLoad(wantsPast ? fetchDreamDecided : noneDecided, [wantsPast])
 
   if (!load) return null
   if (load.data === null)
@@ -68,9 +90,19 @@ export default function Dreaming({ hash }: { hash: string }) {
       </main>
     )
 
-  const open = load.data.proposals.filter((p) => !done[dreamRef(p)])
-  const ask = asked[ref]
-  const busy = !!ask && ask.error === undefined
+  const past = wantsPast ? (history.data ?? []) : []
+  const pastOne = past.find((o) => dreamRef(o) === ref)
+  const state: State = tab ?? pastOne?.status ?? 'open'
+  const shown = state === 'open' ? open : past.filter((o) => o.status === state)
+  // A decision made here counts at once: until the reread drops it from the
+  // queue, it is added to what the server had counted.
+  const mine = load.data.proposals.flatMap((o) => done[dreamRef(o)] ?? [])
+  const waiting = open.filter((o) => !o.stale_why).length
+  const counts: Record<State, number> = {
+    open: waiting,
+    accepted: load.data.accepted + mine.filter((d) => d.res).length,
+    rejected: load.data.rejected + mine.filter((d) => !d.res).length,
+  }
   // The server commits before it answers, and the queue is reread on that
   // commit: a decision on its way keeps its proposal on the panel (crit. 18).
   const p = open.find((o) => dreamRef(o) === ref) ?? (busy ? ask.p : undefined)
@@ -79,8 +111,10 @@ export default function Dreaming({ hash }: { hash: string }) {
     setAsked((a) => ({ ...a, [at]: { p: proposal } }))
     // Only what the person said goes: the side that holds, or that both do.
     const r = await (keep ? decideDream(at, action, '', keep) : reason ? decideDream(at, action, reason) : decideDream(at, action))
-    if (r.ok) setDone((d) => ({ ...d, [at]: { p: proposal, after, res: action === 'accept' ? r : undefined, keep } }))
-    else setAsked((a) => ({ ...a, [at]: { p: proposal, error: r.error } }))
+    if (r.ok) {
+      setDone((d) => ({ ...d, [at]: { p: proposal, after, res: action === 'accept' ? r : undefined, keep, left: at !== ref } }))
+      setAsked(({ [at]: _, ...rest }) => rest)
+    } else setAsked((a) => ({ ...a, [at]: { p: proposal, error: r.error } }))
     return r
   }
   const decide = async (proposal: DreamProposal, action: 'accept' | 'reject', keep?: string, reason?: string) => {
@@ -114,16 +148,26 @@ export default function Dreaming({ hash }: { hash: string }) {
         <h1 ref={title} tabIndex={-1}>{t.dream.screen}</h1>
         <p>{t.dream.intro}</p>
       </header>
-      <section className="dreaming-list" aria-label={t.dream.listLabel(open.length)}>
-        {(batch || open.some(canMark)) && (
-          <p className="dreaming-batch dream-actions">
-            <button type="button" className="queue-btn" aria-disabled={!!batch || busy || chosen.length === 0 || undefined} onClick={() => void acceptMarked()}>
-              {batch ? t.dream.accepting(batch.i, batch.n) : t.dream.acceptMany(chosen.length)}
-            </button>
-          </p>
-        )}
-        {batch === null && open.some(canMark) && open.some((o) => o.kind === 'conflict') && <p className="muted">{t.dream.oneByOne}</p>}
-        {report && (
+      <section className="dreaming-list" aria-label={t.dream.listLabel[state](shown.length)}>
+        <div className="dreaming-tools">
+          <div className="filters" role="group" aria-label={t.dream.stateFilter}>
+            {STATES.map((s) => (
+              <button key={s} type="button" className={s === state ? 'filter active' : 'filter'} aria-pressed={s === state} onClick={() => { window.location.hash = stateHref(s) }}>
+                {t.dream.states[s]} <span className="column-count">{counts[s]}</span>
+              </button>
+            ))}
+          </div>
+          {state === 'open' && open.length > waiting && <p className="muted">{t.dream.blocked(open.length - waiting)}</p>}
+          {state === 'open' && (batch || open.some(canMark)) && (
+            <p className="dream-actions">
+              <button type="button" className="queue-btn" aria-disabled={!!batch || busy || chosen.length === 0 || undefined} onClick={() => void acceptMarked()}>
+                {batch ? t.dream.accepting(batch.i, batch.n) : t.dream.acceptMany(chosen.length)}
+              </button>
+            </p>
+          )}
+        </div>
+        {state === 'open' && batch === null && open.some(canMark) && open.some((o) => o.kind === 'conflict') && <p className="muted">{t.dream.oneByOne}</p>}
+        {state === 'open' && report && (
           <div role="status" className="dreaming-report" ref={said} tabIndex={-1}>
             {report.ok > 0 && <p>{t.dream.acceptedMany(report.ok)}</p>}
             {report.failed.length > 0 && (
@@ -136,7 +180,12 @@ export default function Dreaming({ hash }: { hash: string }) {
             )}
           </div>
         )}
-        {open.length === 0 ? (
+        {state !== 'open' && history.data !== null && <LoadNotice load={history} />}
+        {state !== 'open' && history.data === null ? (
+          <LoadPending load={history} message={t.dream.loadError} />
+        ) : shown.length === 0 && state !== 'open' ? (
+          <p className="dreaming-empty">{t.dream.emptyState[state]}</p>
+        ) : shown.length === 0 ? (
           <div className="dreaming-empty">
             <p>{t.dream.empty}</p>
             <p>
@@ -145,11 +194,11 @@ export default function Dreaming({ hash }: { hash: string }) {
           </div>
         ) : (
           <ul>
-            {open.map((o) => {
+            {shown.map((o) => {
               const r = dreamRef(o)
               return (
                 <li key={r}>
-                  {canMark(o) && (
+                  {state === 'open' && canMark(o) && (
                     <label className="dreaming-mark">
                       <input
                         type="checkbox"
@@ -175,13 +224,17 @@ export default function Dreaming({ hash }: { hash: string }) {
           </ul>
         )}
       </section>
-      {(ref || open.length > 0) && (
+      {(ref || shown.length > 0) && (
         <section className="dreaming-panel" aria-label={t.dream.panelLabel}>
-          {ref && <a className="dreaming-back" href={DREAMING}>{t.dream.back}</a>}
+          {ref && <a className="dreaming-back" href={stateHref(state)}>{t.dream.back}</a>}
           {decided ? (
             <Decided d={decided} next={next} heading={panel} />
           ) : p ? (
             <Proposal key={ref} p={p} heading={panel} busy={busy || !!batch} error={ask?.error} decide={(action, keep, reason) => void decide(p, action, keep, reason)} />
+          ) : pastOne ? (
+            <Past key={ref} p={pastOne} heading={panel} />
+          ) : ref && history.data === null ? (
+            <LoadPending load={history} message={t.dream.loadError} />
           ) : ref ? (
             <>
               <h2 ref={panel} tabIndex={-1}>{t.dream.gone(ref)}</h2>
@@ -197,11 +250,11 @@ export default function Dreaming({ hash }: { hash: string }) {
 }
 
 function Meta({ p }: { p: DreamProposal }) {
-  const { t } = useT()
+  const { t, lang } = useT()
   const from = (kind: string) => p.sessions.filter((id) => id.startsWith(kind)).length
   return (
     <>
-      <strong>{t.dream.kind[p.kind]}</strong> · {p.stale_why === 'check-open' ? t.dream.waitsFor(p.stale_note ?? '') : p.stale_why === 'flow-off' ? t.dream.waitsForFlow : p.stale_why ? <strong className="dreaming-stale">{t.dream.stale}</strong> : p.kind === 'conflict' ? (p.sides ?? []).map((s) => s.id).join(' × ') : p.kind === 'trigger' ? <PlaceLine p={p} /> : p.kind === 'check' && p.check ? t.dream.checkAt(t.dream.checkHow[p.check.how], p.check.where) : p.kind === 'runbook' && p.target ? (p.keeps ? t.dream.splitsRunbook : t.dream.becomesRunbook) : onRunbook(p) ? t.dream.addsToRunbook(p.target ?? '') : p.from === 'notes' ? <Use p={p} /> : t.dream.sessions(p.count, from('pr:'), from('card:'))}
+      <strong>{t.dream.kind[p.kind]}</strong> · {isPast(p) ? new Date(p.decided_at ?? '').toLocaleDateString(lang) : p.stale_why === 'check-open' ? t.dream.waitsFor(p.stale_note ?? '') : p.stale_why === 'flow-off' ? t.dream.waitsForFlow : p.stale_why ? <strong className="dreaming-stale">{t.dream.stale}</strong> : p.kind === 'conflict' ? (p.sides ?? []).map((s) => s.id).join(' × ') : p.kind === 'trigger' ? <PlaceLine p={p} /> : p.kind === 'check' && p.check ? t.dream.checkAt(t.dream.checkHow[p.check.how], p.check.where) : p.kind === 'runbook' && p.target ? (p.keeps ? t.dream.splitsRunbook : t.dream.becomesRunbook) : onRunbook(p) ? t.dream.addsToRunbook(p.target ?? '') : p.from === 'notes' ? <Use p={p} /> : t.dream.sessions(p.count, from('pr:'), from('card:'))}
       {p.scope === 'personal' && <> · {t.dream.machineOnly}</>}
     </>
   )
@@ -310,6 +363,9 @@ function Proposal({ p, heading, busy, error, decide }: { p: DreamProposal; headi
   )
 }
 
+// BOTH_HOLD is the reason written for the answer that both sides hold.
+const BOTH_HOLD = 'both hold'
+
 // Conflict is the two sides of a contradiction (F-0735): the two quotes side by
 // side with the three answers, and below, what follows from each. None is
 // marked nor recommended.
@@ -335,7 +391,7 @@ function Conflict({ p, busy, decide }: { p: DreamProposal; busy: boolean; decide
       </div>
       {!p.stale_why && p.sides && (
         <p className="dream-actions">
-          <button type="button" className="queue-btn" aria-disabled={busy || undefined} onClick={() => decide('reject', undefined, 'both hold')}>{t.dream.bothHold}</button>
+          <button type="button" className="queue-btn" aria-disabled={busy || undefined} onClick={() => decide('reject', undefined, BOTH_HOLD)}>{t.dream.bothHold}</button>
         </p>
       )}
       {p.reason && (
@@ -502,7 +558,7 @@ function Evidence({ p }: { p: DreamProposal }) {
           )}
         </>
       )}
-      {!p.stale_why && p.kind !== 'trigger' && !onRunbook(p) && (
+      {!isPast(p) && !p.stale_why && p.kind !== 'trigger' && !onRunbook(p) && (
         <>
           <h3>{t.dream.cites}</h3>
           {p.cites_unread ? (
@@ -569,10 +625,10 @@ function caseGroups(text: string): { head: string; cases: string[] }[] {
 function Check({ p }: { p: DreamProposal }) {
   const { t } = useT()
   const k = p.check
-  if (!k) return <p>{t.dream.checkGone} {t.dream.staleHint}</p>
+  if (!k) return <p>{t.dream.checkGone} {!isPast(p) && t.dream.staleHint}</p>
   return (
     <>
-      <p>{t.dream.checkAccept(p.target ?? '')}</p>
+      {!isPast(p) && <p>{t.dream.checkAccept(p.target ?? '')}</p>}
       {k.warns && <p>{t.dream.checkWarns}</p>}
       <h3>{t.dream.checkRule}</h3>
       <p>{k.rule}</p>
@@ -640,6 +696,85 @@ function Excerpts({ p }: { p: DreamProposal }) {
           )
         })}
       </ul>
+    </>
+  )
+}
+
+// Past is a proposal already decided (F-0738): the decision, what it made or
+// changed, and what was proposed. Nothing in it is read from today's notes, for
+// they may have changed since, and there is nothing to press.
+function Past({ p, heading }: { p: DreamProposal; heading: Heading }) {
+  const { t, lang } = useT()
+  const accepted = p.status === 'accepted'
+  const lost = p.kind === 'conflict' ? (p.sides ?? []).filter((s) => p.result && s.id !== p.kept).map((s) => s.id) : (p.target ?? '').split(',').filter((id) => id && id !== p.result)
+  const swapped = !!p.result && ['supersede', 'merge', 'runbook', 'conflict'].includes(p.kind)
+  return (
+    <>
+      <header className="dreaming-panel-head">
+        <p className="dreaming-row-meta"><strong>{t.dream.kind[p.kind]}</strong>{p.scope === 'personal' && <> · {t.dream.machineOnly}</>}</p>
+        <h2 ref={heading} tabIndex={-1}><Title p={p} /></h2>
+        <p>
+          <strong>{accepted ? t.dream.wasAccepted : t.dream.wasRejected}</strong>{' '}
+          {t.dream.decidedBy(new Date(p.decided_at ?? '').toLocaleDateString(lang, { dateStyle: 'long' }), HUMAN.includes(p.decided_by ?? '') ? t.dream.aPerson : p.decided_by ?? '')}
+        </p>
+      </header>
+      <div className="dream-item">
+        {p.reject_reason && <p>{t.dream.rejectedWhy}: {p.kind === 'conflict' && p.reject_reason === BOTH_HOLD ? t.dream.bothHold : p.reject_reason}</p>}
+        {p.kept && <p>{t.dream.holds(p.kept)}.</p>}
+        {p.result && <p>{onRunbook(p) ? t.dream.runbookCorrected : t.dream.made[p.kind]}: <Entity id={p.result} /></p>}
+        {p.result_note && <p>{t.dream.keeps}: <Entity id={p.result_note} /></p>}
+        {lost.length > 0 && (
+          <p>{swapped ? t.dream.insteadOf : t.dream.about}: {lost.map((id, i) => <Fragment key={id}>{i > 0 && ', '}<Entity id={id} /></Fragment>)} {lost.length === 1 && p.target_title}</p>
+        )}
+        {p.kind === 'conflict' ? <PastSides p={p} /> : p.kind === 'check' ? <Check p={p} /> : p.kind === 'trigger' ? <Place p={p} /> : p.text && (
+          <>
+            <h3>{p.kind === 'runbook' ? t.dream.runbookProposed : t.dream.proposed}</h3>
+            <div className="doc"><Markdown>{p.text}</Markdown></div>
+          </>
+        )}
+        {p.keeps && (
+          <>
+            <h3>{t.dream.keeps}</h3>
+            <div className="doc"><Markdown>{p.keeps}</Markdown></div>
+          </>
+        )}
+        {p.reason && (
+          <>
+            <h3>{t.dream.reason}</h3>
+            <p>{p.why && `${t.dream.why[p.why]}: `}{p.reason}</p>
+          </>
+        )}
+        {p.kind === 'conflict' ? null : p.kind === 'check' ? <Proof p={p} /> : p.from === 'notes' ? <Evidence p={p} /> : <Excerpts p={p} />}
+      </div>
+    </>
+  )
+}
+
+// HUMAN is how the log names who decides without an actor of their own: only a
+// person decides a proposal.
+const HUMAN = ['', 'local', 'human']
+
+// PastSides is a contradiction already decided: both quotes, and what the side
+// that held said of the other one. With both holding, what each said.
+function PastSides({ p }: { p: DreamProposal }) {
+  const { t } = useT()
+  const sides = p.sides ?? []
+  return (
+    <>
+      <div className="dream-compare dream-sides">
+        {sides.map((s) => (
+          <div key={s.id}>
+            <h3><Entity id={s.id} /></h3>
+            <p><q>{s.quote}</q></p>
+          </div>
+        ))}
+      </div>
+      {sides.filter((s) => !p.kept || s.id === p.kept).map((s) => (
+        <section key={s.id}>
+          <h3>{p.kept ? t.dream.proposed : t.dream.ifHolds(s.id)}</h3>
+          <div className="doc"><Markdown>{s.other}</Markdown></div>
+        </section>
+      ))}
     </>
   )
 }
