@@ -449,3 +449,19 @@ func TestAcceptDream_ConflictEachInItsCaseWholeDecision(t *testing.T) {
 		}
 	}
 }
+
+// F-0740 crit. 3, 4: text cerne hid from the request would be written back into
+// a decision or a file.
+func TestFilterDreamNotes_ConflictEachInItsCaseRedactedSide(t *testing.T) {
+	repo, proj, _, pass := conflictFixture(t)
+	n1 := eachSide("N-0001", conflictN1, "Say Tuesdays there.", "Trains go out on Tuesdays.")
+	for _, other := range []map[string]any{
+		eachSide("D-0001", conflictD, "Say Mondays there.", "The token is "+redacted+" on Mondays."),
+		eachSide("CLAUDE.md", conflictClaud, "Say green there.", "The token is "+redacted+" when green."),
+	} {
+		kept, dropped := triggerFilter(t, repo, proj, pass, nil, eachRaw(t, eachCondition, n1, other))
+		if len(kept) != 1 || kept[0].When != "" || kept[0].Sides[1].Own != nil {
+			t.Errorf("%s: kept %+v, dropped %v", other["id"], kept, dropped)
+		}
+	}
+}

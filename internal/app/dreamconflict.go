@@ -189,7 +189,8 @@ func (c dreamNotesCheck) eachCase(p *store.DreamProposal, r RawDreamNote) {
 		}
 		text := strings.TrimSpace(s.Own.Text)
 		if !dreamNoteID.MatchString(s.ID) {
-			if text == "" || RedactSecrets(text) != text {
+			was, _ := dreamSideText(c.repoDir, c.projDir, s.ID)
+			if text == "" || RedactSecrets(text) != text || strings.Contains(text, redacted) && !strings.Contains(was, redacted) {
 				return
 			}
 			own[i] = &store.DreamOwn{Text: text}
