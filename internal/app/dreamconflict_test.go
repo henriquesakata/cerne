@@ -98,12 +98,16 @@ func TestBuildDreamNotes_TheRequestOffersTheConflictKind(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if strings.Contains(parts[0], `\n`) || strings.Contains(parts[0], "deduced:") {
+		t.Error("the request holds an escaped line break, or an English mark for a text in another language")
+	}
 	for _, want := range []string{
 		`{"kind": "conflict", "question": "", "sides": [{"id": "N-0001", "quote": ""`, `"other"`,
 		"exception", "different versions", "platforms", "scopes", "erratum of a note that corrects its own body", `"supersede"`,
 		"In doubt, stay silent", "Do not say which side you think is right",
 		`"other": ""}], "reason": "", "settle": ""}`, `"stake": ""`, "Measure both sides the same way", "only a person's decision settles it",
 		`In "reason", "stake" and "settle", mark as a deduction what no text says`, "give the id of any third text",
+		"prefer neither.\n  - In ", "in the language you are answering in",
 		"quote that sentence too", `with " […] " between them; 600 characters at most`,
 	} {
 		if !strings.Contains(parts[0], want) {
