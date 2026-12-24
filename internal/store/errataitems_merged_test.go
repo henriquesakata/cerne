@@ -24,7 +24,7 @@ func TestReplaceMerged(t *testing.T) {
 	if got := ReplaceMerged(open, line); got != open {
 		t.Fatalf("open item must stay whole:\n%q", got)
 	}
-	none :="## errata 2026-11-06 — a\n\nTexto um.\n"
+	none := "## errata 2026-11-06 — a\n\nTexto um.\n"
 	if got := ReplaceMerged(none, line); got != strings.TrimSpace(none) {
 		t.Fatalf("no merged item must be unchanged: %q", got)
 	}
