@@ -82,6 +82,8 @@ func TestFilterDreamNotes_Runbook(t *testing.T) {
 		{"no title", DreamDropText, with("title", " ")},
 		{"no body", DreamDropText, with("text", "")},
 		{"format", DreamDropFormat, with("text", "S1. a\nS2. b\nS3. c\n")},
+		{"its own frontmatter", DreamDropFormat, with("text", "---\ncerne_id: RB-0009\n---\n\n"+body)},
+		{"its own title", DreamDropFormat, with("text", "\n# Retry a call\n\n"+body)},
 		{"two steps", DreamDropFewSteps, with("text", runbookBody(repo, 2))},
 		{"secret", DreamDropSecret, with("text", body+"password = hunter2hunter2\n")},
 		{"title taken", DreamDropTitleTaken, with("title", "deploy the api")},

@@ -70,6 +70,10 @@ func dreamRunbookDrop(repoDir, title, body string) string {
 		return DreamDropText
 	case RedactSecrets(title) != title || RedactSecrets(body) != body || strings.Contains(body, redacted):
 		return DreamDropSecret
+	// cerne writes the frontmatter and the title: a body with its own would
+	// carry them twice.
+	case strings.HasPrefix(body, "---"), strings.HasPrefix(body, "# "):
+		return DreamDropFormat
 	case len(doccheck.CheckBody([]byte(body), doclang.Runbook, store.DocsLanguage(repoDir), true)) > 0:
 		return DreamDropFormat
 	case dreamStepCount(body) < dreamMinSteps:
