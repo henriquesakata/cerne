@@ -140,9 +140,10 @@ func TestDemo_FirstCommandPrintsNoWarning(t *testing.T) {
 	if berr != nil {
 		t.Fatalf("cerne brief: %v\n%s", berr, out)
 	}
-	want := "cerne: cloning the backend from " + filepath.Join(abs, "taskflow-docs.git") + " into the local cache...\n"
-	if stderr.String() != want {
-		t.Errorf("stderr = %q, want only %q", stderr.String(), want)
+	phase := "cerne: cloning the backend from " + filepath.Join(abs, "taskflow-docs.git") + " into the local cache"
+	want := []string{phase + "...\n", phase + ": done ("} // B-0163: the phase closes
+	if got := stderr.String(); !strings.HasPrefix(got, want[0]+want[1]) || strings.Count(got, "\n") != 2 {
+		t.Errorf("stderr = %q, want only %q", got, want)
 	}
 	if !strings.Contains(out, "F-0001") {
 		t.Errorf("brief printed no features:\n%s", out)

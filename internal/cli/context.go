@@ -165,8 +165,11 @@ func recreateCache(cacheDir, repoDir, projDir, backend, branch string) error {
 	if err := os.MkdirAll(cacheDir, 0o755); err != nil {
 		return err
 	}
-	fmt.Fprintf(os.Stderr, "cerne: cloning the backend from %s into the local cache...\n", backend)
-	if err := gitback.CloneBranch(backend, repoDir, branch); err != nil {
+	shown := gitback.RedactURL(backend)
+	stop := startPhase(os.Stderr, "cloning the backend from "+shown+" into the local cache")
+	err := gitback.CloneBranch(backend, repoDir, branch)
+	stop(err == nil)
+	if err != nil {
 		// F-0643: a project cloned on another machine carries a .cernerc path
 		// that exists only where the project was created.
 		if p, ok := gitback.LocalBackendPath(backend, projDir); ok {
@@ -175,7 +178,7 @@ func recreateCache(cacheDir, repoDir, projDir, backend, branch string) error {
 					"to move a backend to a remote, ask: cerne guide \"move a local backend to a remote\" (%w)", p, err)
 			}
 		}
-		return fmt.Errorf("cloning the backend from %s into the local cache failed: %w", backend, err)
+		return fmt.Errorf("cloning the backend from %s into the local cache failed: %w", shown, err)
 	}
 	return nil
 }
