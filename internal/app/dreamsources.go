@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/henriquesakata/cerne/internal/doccheck"
 	"github.com/henriquesakata/cerne/internal/doclang"
 	"github.com/henriquesakata/cerne/internal/domain"
 	"github.com/henriquesakata/cerne/internal/lint"
@@ -51,8 +52,10 @@ func dreamDecisionText(repoDir, id string) (string, bool) {
 	}
 	var out []string
 	in := false
+	var fence doccheck.Fence
 	for _, l := range strings.Split(strings.ReplaceAll(string(doc), "\r\n", "\n"), "\n") {
-		if h, ok := strings.CutPrefix(l, "## "); ok || strings.HasPrefix(l, "# ") {
+		fenced := fence.Line(l) // a "# " in a code block is not a heading
+		if h, ok := strings.CutPrefix(l, "## "); !fenced && (ok || strings.HasPrefix(l, "# ")) {
 			in = slices.ContainsFunc([]doclang.Lang{doclang.PT, doclang.EN}, func(lang doclang.Lang) bool {
 				return strings.TrimSpace(h) == doclang.Section(doclang.Decision, "Decision", lang)
 			})
@@ -85,9 +88,13 @@ func dreamNotesSources(repoDir string, instr []lint.InstructionFile) (string, []
 		}
 		return strings.Compare(b.ID, a.ID)
 	})
+	var silent []string // active, with nothing this request can read
 	for _, d := range all {
 		text, ok := dreamDecisionText(repoDir, d.ID)
 		if !ok {
+			if d.State == domain.DecisionActive {
+				silent = append(silent, d.ID)
+			}
 			continue
 		}
 		text = RedactSecrets(text)
@@ -103,6 +110,9 @@ func dreamNotesSources(repoDir string, instr []lint.InstructionFile) (string, []
 	}
 	if len(out) > 0 {
 		fmt.Fprintf(&b, "Left out for size, not shown: %s\n", strings.Join(out, ", "))
+	}
+	if len(silent) > 0 {
+		fmt.Fprintf(&b, "No Decision section, not shown: %s\n", strings.Join(silent, ", "))
 	}
 	return b.String(), shown, nil
 }

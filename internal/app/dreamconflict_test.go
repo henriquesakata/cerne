@@ -108,3 +108,27 @@ func TestBuildDreamNotes_TheRequestOffersTheConflictKind(t *testing.T) {
 		}
 	}
 }
+
+// F-0735 crit. 1: a "# " inside a code block does not end the Decision section,
+// and an active decision without one is named as not shown.
+func TestDreamNotesSources_FencedHeadingsAndNoDecisionSection(t *testing.T) {
+	repo, proj, _ := notesProject(t, nil)
+	at := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	conflictDecision(t, repo, proj, "D-0001", "active", "## Decision\n\nRun this.\n\n```sh\n# a shell comment\n## not a heading\nmake deploy\n```\n\nAfter the block.\n\n## Consequences\n\nNot shown.\n", at)
+	conflictDecision(t, repo, proj, "D-0002", "active", "# Title\n\nWritten freely, no such section.\n", at)
+	conflictDecision(t, repo, proj, "D-0003", "retired", "Gone.\n", at)
+	got, _, err := dreamNotesSources(repo, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"# a shell comment", "make deploy", "After the block.", "No Decision section, not shown: D-0002\n"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("the sources lack %q:\n%s", want, got)
+		}
+	}
+	for _, not := range []string{"Not shown.", "Written freely", "D-0003"} {
+		if strings.Contains(got, not) {
+			t.Errorf("the sources hold %q", not)
+		}
+	}
+}
