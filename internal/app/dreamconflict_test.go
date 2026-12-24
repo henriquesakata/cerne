@@ -1,0 +1,91 @@
+package app
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/henriquesakata/cerne/internal/doclang"
+	"github.com/henriquesakata/cerne/internal/domain"
+	"github.com/henriquesakata/cerne/internal/lint"
+	"github.com/henriquesakata/cerne/internal/store"
+)
+
+// F-0735 crit. 1: the pass over the sessions still writes its instruction
+// files as before, now that both passes share the code.
+func TestBuildDreamPrompt_InstructionSectionUnchanged(t *testing.T) {
+	instr := []lint.InstructionFile{{Path: "CLAUDE.md", Text: "Run `make test`.\n"}, {Path: "link/AGENTS.md", Text: "x", Symlink: true}, {Path: "GEMINI.md", Text: strings.Repeat("a", dreamInstructionBudget)}, {Path: "z/CLAUDE.md", Text: "late"}}
+	got := BuildDreamPrompt(doclang.EN, DreamPass{}, instr, nil, "", "out.json")
+	want := "Instruction files of the project (read them to find an instruction the sessions contradict):\n=== CLAUDE.md ===\nRun `make test`.\n=== GEMINI.md ===\n" +
+		strings.Repeat("a", dreamInstructionBudget-len("Run `make test`.\n")) + "\n[cut]\n\nActive notes"
+	if !strings.Contains(got, want) {
+		t.Errorf("the section changed:\n%.600s", got[strings.Index(got, "Instruction files"):])
+	}
+}
+
+// conflictDecision writes an active decision with its document.
+func conflictDecision(t *testing.T, repo, proj, id, state, doc string, at time.Time) {
+	t.Helper()
+	err := MutateAndSnapshot(repo, proj, func() (string, error) {
+		if err := store.SaveDecision(repo, store.Decision{ID: id, Title: "Title of " + id, State: domain.DecisionState(state), CreatedAt: at}); err != nil {
+			return "", err
+		}
+		p := filepath.Join(repo, "content", "decisions", id+".md")
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			return "", err
+		}
+		return "cerne: seed decision", os.WriteFile(p, []byte(doc), 0o644)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
+// F-0735 crit. 1
+func TestBuildDreamNotes_InstructionsAndDecisions(t *testing.T) {
+	repo, proj, cache := notesProject(t, nil)
+	seedNotes(t, repo, proj, store.Note{ID: "N-0001", Title: "Alpha", Reason: "Alpha body."})
+	at := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	conflictDecision(t, repo, proj, "D-0001", "active", "## Contexto\n\nOld context.\n\n## Decisão\n\nWe deploy any day.\n\n### Detail\n\nAlso on holidays.\n\n## Consequências\n\nNone of this.\n", at)
+	conflictDecision(t, repo, proj, "D-0002", "active", "## Context\n\nc\n\n## Decision\n\nWe use tabs.\npassword = hunter2hunter2\n", at.AddDate(0, 0, 1))
+	conflictDecision(t, repo, proj, "D-0003", "retired", "## Decision\n\nRetired words.\n", at.AddDate(0, 0, 2))
+	conflictDecision(t, repo, proj, "D-0004", "active", "## Decision\n\n"+strings.Repeat("b", dreamInstructionBudget)+"\n", at.AddDate(0, 0, -1))
+	instr := []lint.InstructionFile{{Path: "CLAUDE.md", Text: "Run `make test`.\n"}}
+
+	pass, parts, err := BuildDreamNotes(repo, proj, cache, "", notesFile, at, instr...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := parts[0]
+	for _, want := range []string{"=== CLAUDE.md ===\nRun `make test`.", "=== Decision D-0001: Title of D-0001 ===", "We deploy any day.", "Also on holidays.", "We use tabs.", "[redacted]", "D-0004"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("the request lacks %q", want)
+		}
+	}
+	for _, not := range []string{"Old context.", "None of this.", "hunter2", "Retired words.", "D-0003", "bbbb"} {
+		if strings.Contains(got, not) {
+			t.Errorf("the request holds %q", not)
+		}
+	}
+	claude, d2, d1 := strings.Index(got, "=== CLAUDE.md"), strings.Index(got, "=== Decision D-0002"), strings.Index(got, "=== Decision D-0001")
+	if !(claude < d2 && d2 < d1) {
+		t.Errorf("order: CLAUDE.md %d, D-0002 %d, D-0001 %d; want the files, then the newest decision first", claude, d2, d1)
+	}
+	if !strings.Contains(got, "Left out for size, not shown: D-0004") {
+		t.Error("what was cut is not named")
+	}
+	if len(pass.Instructions) != 1 || pass.Instructions[0] != "CLAUDE.md" {
+		t.Errorf("pass.Instructions = %v", pass.Instructions)
+	}
+
+	big := []lint.InstructionFile{{Path: "CLAUDE.md", Text: strings.Repeat("c", dreamInstructionBudget+1)}, {Path: "AGENTS.md", Text: "never shown"}}
+	_, parts, err = BuildDreamNotes(repo, proj, cache, "", notesFile, at, big...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(parts[0], "[cut]") || !strings.Contains(parts[0], "Left out for size, not shown: AGENTS.md, D-0002") || strings.Contains(parts[0], "never shown") {
+		t.Errorf("a file over the budget: the cut is not said")
+	}
+}

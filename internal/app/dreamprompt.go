@@ -79,21 +79,7 @@ func BuildDreamPrompt(l doclang.Lang, pass DreamPass, instr []lint.InstructionFi
 	}
 
 	b.WriteString("Instruction files of the project (read them to find an instruction the sessions contradict):\n")
-	left := dreamInstructionBudget
-	hasFile := false
-	for _, f := range instr {
-		if f.Symlink || strings.TrimSpace(f.Text) == "" || left <= 0 {
-			continue
-		}
-		text := RedactSecrets(f.Text)
-		if r := []rune(text); len(r) > left {
-			text = string(r[:left]) + "\n[cut]"
-		}
-		left -= len([]rune(text))
-		hasFile = true
-		fmt.Fprintf(&b, "=== %s ===\n%s\n", f.Path, strings.TrimRight(text, "\n"))
-	}
-	if !hasFile {
+	if _, shown, _ := writeDreamInstructions(&b, instr); len(shown) == 0 {
 		b.WriteString("(none)\n")
 	}
 

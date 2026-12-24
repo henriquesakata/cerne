@@ -15,6 +15,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/henriquesakata/cerne/internal/app"
+	"github.com/henriquesakata/cerne/internal/harness"
 	"github.com/henriquesakata/cerne/internal/llm"
 	"github.com/henriquesakata/cerne/internal/project"
 	"github.com/henriquesakata/cerne/internal/store"
@@ -49,7 +50,11 @@ func runDreamNotes(cmd *cobra.Command, dir string, ingest bool) error {
 	if mode := llm.ResolveMode(ctx.cfg.LLM.Mode); mode != llm.ModeDelegation && !linksCLIAgent(mode) {
 		return fmt.Errorf("%w, and the mode %s sends the request to a model through an API: run 'cerne settings set llm.mode delegation --scope project', then ask your agent to run 'cerne dream --notes'", errDreamNotesMode, mode)
 	}
-	pass, parts, err := app.BuildDreamNotes(ctx.repoDir, ctx.projDir, filepath.Dir(ctx.repoDir), project.DreamFocus(ctx.projDir), dreamNotesRel, time.Now())
+	instr, err := harness.ProjectInstructionFiles(ctx.projDir)
+	if err != nil {
+		return err
+	}
+	pass, parts, err := app.BuildDreamNotes(ctx.repoDir, ctx.projDir, filepath.Dir(ctx.repoDir), project.DreamFocus(ctx.projDir), dreamNotesRel, time.Now(), instr...)
 	if err != nil {
 		return err
 	}

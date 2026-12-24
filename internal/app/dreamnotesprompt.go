@@ -119,7 +119,7 @@ cerne checks every quote before a person sees the proposal, and drops the ones t
 `
 
 // dreamNotesPrompts is the request of each part.
-func dreamNotesPrompts(l doclang.Lang, parts [][]dreamNoteBlock, cardsUnread bool, components, runbooks []string, focus string, file func(int, string) string) []string {
+func dreamNotesPrompts(l doclang.Lang, parts [][]dreamNoteBlock, cardsUnread bool, components, runbooks []string, sources, focus string, file func(int, string) string) []string {
 	var catalog strings.Builder
 	total := 0
 	partOf := map[string]int{}
@@ -162,6 +162,7 @@ Use left_out for the notes you seriously considered and kept, 20 at most; it goe
 
 `, file(i+1, "json"))
 		fmt.Fprintf(&b, "All the active notes, to recognize the same subject in another part. A note of another part may be a target or the one that stays, but read it whole in that part first (%s, for part 1):\n%s\n", file(1, "md"), catalog.String())
+		fmt.Fprintf(&b, "The instruction files of the project and what each active decision decides, the newest first. Nothing here changes: they are only for the \"conflict\" kind.\n%s\n", sources)
 		b.WriteString("The notes of this part:\n\n")
 		for _, n := range part {
 			b.WriteString(n.block)

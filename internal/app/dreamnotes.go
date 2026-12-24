@@ -19,6 +19,7 @@ import (
 
 	"github.com/henriquesakata/cerne/internal/doccheck"
 	"github.com/henriquesakata/cerne/internal/domain"
+	"github.com/henriquesakata/cerne/internal/lint"
 	"github.com/henriquesakata/cerne/internal/skills"
 	"github.com/henriquesakata/cerne/internal/store"
 )
@@ -34,6 +35,9 @@ type DreamNotesPass struct {
 	// Where each note shows up, for a "trigger" proposal (F-0732).
 	When       map[string][]string `json:"when,omitempty"`
 	Components map[string][]string `json:"components,omitempty"`
+	// The instruction files the request showed (F-0735): the only ones a side of
+	// a "conflict" proposal may be.
+	Instructions []string `json:"instructions,omitempty"`
 }
 
 // dreamNotesPartChars is the most characters of notes one part of the request
@@ -263,7 +267,7 @@ func dreamNoteParts(notes []dreamNoteBlock, limit int) [][]dreamNoteBlock {
 // active note once, whole, with its use on this machine and the files that cite
 // it, in as many parts as they need. file is the path of a part's request
 // ("md") or answer ("json"). Nothing is written and no session is read.
-func BuildDreamNotes(repoDir, projDir, cacheDir, focus string, file func(part int, ext string) string, now time.Time) (DreamNotesPass, []string, error) {
+func BuildDreamNotes(repoDir, projDir, cacheDir, focus string, file func(part int, ext string) string, now time.Time, instr ...lint.InstructionFile) (DreamNotesPass, []string, error) {
 	pass := DreamNotesPass{At: now.UTC(), Hashes: map[string]string{}, When: map[string][]string{}, Components: map[string][]string{}}
 	all, err := store.LoadAllNotes(repoDir)
 	if err != nil {
@@ -303,9 +307,14 @@ func BuildDreamNotes(repoDir, projDir, cacheDir, focus string, file func(part in
 	if err != nil {
 		return pass, nil, err
 	}
+	sources, shown, err := dreamNotesSources(repoDir, instr)
+	if err != nil {
+		return pass, nil, err
+	}
+	pass.Instructions = shown
 	parts := dreamNoteParts(blocks, dreamNotesPartChars)
 	pass.Parts = len(parts)
-	return pass, dreamNotesPrompts(store.DocsLanguage(repoDir), parts, cardsErr != nil, slices.Sorted(maps.Keys(use)), DreamRunbookLines(repoDir), focus, file), nil
+	return pass, dreamNotesPrompts(store.DocsLanguage(repoDir), parts, cardsErr != nil, slices.Sorted(maps.Keys(use)), DreamRunbookLines(repoDir), sources, focus, file), nil
 }
 
 // dreamNotesDecided is, per note, the proposals of an earlier pass over the
