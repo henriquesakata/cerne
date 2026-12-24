@@ -470,8 +470,15 @@ func DreamCurrent(repoDir string, instr []lint.InstructionFile, p store.DreamPro
 	if p.From == store.DreamFromNotes {
 		note = dreamNoteText
 	}
+	if dreamRunbookErrata(p) {
+		body, _ := store.LoadRunbookContent(repoDir, p.Target)
+		return body
+	}
 	switch p.Kind {
-	case "errata", "supersede", "retire":
+	case "errata", "supersede", "retire", dreamKindRunbook:
+		if p.Target == "" {
+			return "" // a runbook of the sessions replaces nothing
+		}
 		body, _ := note(repoDir, p.Target)
 		return body
 	case "merge":
