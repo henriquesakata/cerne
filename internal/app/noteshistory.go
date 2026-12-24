@@ -2,8 +2,6 @@ package app
 
 import (
 	"cmp"
-	"errors"
-	"io/fs"
 	"maps"
 	"slices"
 	"strings"
@@ -172,7 +170,7 @@ type noteText struct{ body, errata string }
 
 func readNoteText(repoDir, id string) *noteText {
 	body, err := store.LoadNoteContent(repoDir, id)
-	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+	if err != nil {
 		return nil
 	}
 	errata, err := store.LoadErrata(repoDir, id)

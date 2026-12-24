@@ -212,3 +212,13 @@ func TestNotesHistory_ErrataCountFromTheirDate(t *testing.T) {
 		t.Errorf("weeks = %q, want %q", got, want)
 	}
 }
+
+// F-0737 crit. 2: a note whose text is gone is not one of 0 characters.
+func TestNotesHistory_MissingTextLeavesItsWeeksUnsized(t *testing.T) {
+	k := twoWeeksOfNotes(t)
+	k.ok(os.Remove(filepath.Join(k.repo, "content", "notes", "N-0002.md")))
+	h := k.report(28).NotesHistory
+	if h == nil || h.Weeks[0].Chars != nil || h.Weeks[1].Chars == nil {
+		t.Errorf("weeks = %q", weeksText(h))
+	}
+}
