@@ -1,0 +1,415 @@
+package app
+
+import (
+	"cmp"
+	"maps"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/henriquesakata/cerne/internal/cost"
+	"github.com/henriquesakata/cerne/internal/domain"
+	"github.com/henriquesakata/cerne/internal/llm"
+	"github.com/henriquesakata/cerne/internal/store"
+)
+
+// The one reader of the dreaming passes (F-0731), for the three screens: the
+// backend's event log, its proposal queue and the works that carried the cost.
+// What an older event does not have is not measured, never zero.
+
+// The types of a pass.
+const (
+	dreamOfSessions = "sessions"
+	dreamOfNotes    = "notes"
+)
+
+// The states of a pass's cost.
+const (
+	dreamMeasured   = "measured"
+	dreamShared     = "shared" // on a work that was open before the pass
+	dreamOnCard     = "card"   // on the card the session was bound to
+	dreamUnmeasured = "unmeasured"
+)
+
+// DreamCost is where a pass's cost is and, when it is its own and was
+// measured, how much.
+type DreamCost struct {
+	State    string  `json:"state"`
+	On       string  `json:"on,omitempty"` // the work or card that carries it
+	Reason   string  `json:"reason,omitempty"`
+	Model    string  `json:"model,omitempty"` // API mode
+	Weighted float64 `json:"weighted"`
+	Tokens   int64   `json:"tokens"`
+}
+
+// DreamPassRun is one pass, its collections added up.
+type DreamPassRun struct {
+	At       time.Time      `json:"at"`
+	Type     string         `json:"type"`
+	Version  string         `json:"version"` // "" not recorded
+	Mode     string         `json:"mode"`
+	Read     int            `json:"read"` // sessions, or active notes
+	Received int            `json:"received"`
+	Queued   int            `json:"queued"` // into the project's queue
+	Personal int            `json:"personal"`
+	Dropped  map[string]int `json:"dropped"`
+	Accepted int            `json:"accepted"`
+	Rejected int            `json:"rejected"`
+	Open     int            `json:"open"`
+	Cost     DreamCost      `json:"cost"`
+}
+
+// DreamRate is what was decided of one kind of proposal. Rate is null under
+// dreamRateMin decided.
+type DreamRate struct {
+	Kind     string   `json:"kind"`
+	Accepted int      `json:"accepted"`
+	Rejected int      `json:"rejected"`
+	Open     int      `json:"open"`
+	Rate     *float64 `json:"rate"`
+}
+
+const dreamRateMin = 5
+
+// DreamReason is why a person rejected one proposal.
+type DreamReason struct {
+	N      int    `json:"n"`
+	Kind   string `json:"kind"`
+	Reason string `json:"reason"`
+}
+
+// DreamReport is the passes of a period.
+type DreamReport struct {
+	Passes  []DreamPassRun `json:"passes"` // newest first
+	Rates   []DreamRate    `json:"rates"`
+	Reasons []DreamReason  `json:"reasons"`
+	// PerAccepted is the weighted cost of the measured passes divided by their
+	// accepted proposals; CostLeftOut is how many passes are not in it.
+	PerAccepted *float64 `json:"per_accepted"`
+	CostLeftOut int      `json:"cost_left_out"`
+}
+
+// DreamResult is what the proposals accepted in a period did to the notes.
+type DreamResult struct {
+	Retired      int `json:"retired"`
+	Merged       int `json:"merged"` // notes that left by a merge
+	MergedInto   int `json:"merged_into"`
+	Shortened    int `json:"shortened"`
+	Errata       int `json:"errata"`
+	New          int `json:"new"`
+	Instructions int `json:"instructions"`
+	// The active text of the accepts that recorded it; Unsized did not.
+	CharsBefore int `json:"chars_before"`
+	CharsAfter  int `json:"chars_after"`
+	Unsized     int `json:"unsized"`
+	// The cards that answered, after the accept, about a note it created or
+	// rewrote. Answered is false while none did.
+	Answered bool `json:"answered"`
+	Helped   int  `json:"helped"`
+	Noise    int  `json:"noise"`
+}
+
+// dreamCollections is the collections of one pass, oldest first.
+type dreamCollections []domain.Event
+
+func (c dreamCollections) kind() string {
+	if c[0].Type == "dream.notes_ingested" {
+		return dreamOfNotes
+	}
+	return dreamOfSessions
+}
+
+// dreamGroups is the passes of the log, oldest first: a collection of the pass
+// over the notes repeats its "pass"; any other event is a pass of its own.
+func dreamGroups(events []domain.Event) []dreamCollections {
+	var ingests []domain.Event
+	for _, e := range events {
+		if e.Type == "dream.ingested" || e.Type == "dream.notes_ingested" {
+			ingests = append(ingests, e)
+		}
+	}
+	slices.SortStableFunc(ingests, func(a, b domain.Event) int { return a.At.Compare(b.At) })
+	var out []dreamCollections
+	at := map[string]int{}
+	for _, e := range ingests {
+		if pass := e.Payload["pass"]; pass != "" {
+			if i, ok := at[pass]; ok {
+				out[i] = append(out[i], e)
+				continue
+			}
+			at[pass] = len(out)
+		}
+		out = append(out, dreamCollections{e})
+	}
+	return out
+}
+
+func payloadInt(e domain.Event, key string) int {
+	n, _ := strconv.Atoi(e.Payload[key])
+	return n
+}
+
+// run is the counts of the collections. Each one reads the whole answer again,
+// so only the queued ones add up and the rest is the last's, less what it only
+// found already queued by the earlier ones.
+func (c dreamCollections) run() DreamPassRun {
+	first, last := c[0], c[len(c)-1]
+	r := DreamPassRun{At: first.At, Type: c.kind(), Version: last.Payload["version"], Mode: last.Payload["mode"],
+		Read: payloadInt(last, "read") + payloadInt(last, "notes"), Dropped: map[string]int{}}
+	earlier := 0
+	for _, e := range c[:len(c)-1] {
+		earlier += payloadInt(e, "accepted")
+	}
+	for _, e := range c {
+		r.Queued += payloadInt(e, "accepted")
+	}
+	r.Received = payloadInt(last, "received")
+	r.Personal = payloadInt(last, "personal")
+	for _, part := range strings.Split(last.Payload["dropped"], ", ") {
+		reason, n, ok := strings.Cut(part, ": ")
+		count, err := strconv.Atoi(n)
+		if !ok || err != nil {
+			continue
+		}
+		if reason == DreamDropAlready {
+			count -= earlier
+		}
+		if count > 0 {
+			r.Dropped[reason] += count
+		}
+	}
+	return r
+}
+
+// apiCost is the cost of a pass an API answered, from its own event.
+func apiCost(e domain.Event) (DreamCost, bool) {
+	if mode := e.Payload["mode"]; mode == "" || mode == string(llm.ModeDelegation) {
+		return DreamCost{}, false
+	}
+	c := cost.Counters{Input: int64(payloadInt(e, "input_tokens")), Output: int64(payloadInt(e, "output_tokens"))}
+	if c == (cost.Counters{}) {
+		return DreamCost{State: dreamUnmeasured, Reason: e.Payload["unmeasured"]}, true
+	}
+	return DreamCost{State: dreamMeasured, Model: e.Payload["model"], Weighted: cost.Weighted(c), Tokens: c.Input + c.Output}, true
+}
+
+func (c dreamCollections) cost(repoDir string) DreamCost {
+	last := c[len(c)-1]
+	if got, ok := apiCost(last); ok {
+		return got
+	}
+	on := last.Payload["work"]
+	switch {
+	case on == "":
+		return DreamCost{State: dreamUnmeasured}
+	case domain.IsFeatureID(on):
+		return DreamCost{State: dreamOnCard, On: on}
+	}
+	w, err := store.LoadWork(repoDir, on)
+	switch {
+	case err != nil:
+		return DreamCost{State: dreamUnmeasured, On: on, Reason: err.Error()}
+	case !costStaysOnWork(w):
+		i := slices.IndexFunc(w.Refs, domain.IsFeatureID)
+		return DreamCost{State: dreamOnCard, On: w.Refs[i]}
+	case last.Payload["shared"] == "true":
+		return DreamCost{State: dreamShared, On: on}
+	case w.Cost == nil && w.State != domain.WorkActive:
+		return DreamCost{State: dreamUnmeasured, On: on, Reason: on + " was closed with no cost recorded"}
+	case w.Cost == nil:
+		return DreamCost{State: dreamUnmeasured, On: on, Reason: on + " is still open"}
+	case w.Cost.Unmeasured != "":
+		return DreamCost{State: dreamUnmeasured, On: on, Reason: w.Cost.Unmeasured}
+	}
+	return DreamCost{State: dreamMeasured, On: on, Weighted: w.Cost.Weighted,
+		Tokens: w.Cost.Input + w.Cost.CacheCreation + w.Cost.CacheRead + w.Cost.Output}
+}
+
+// ownWork is the work the pass was opened on, "" when it has none of its own.
+func (c dreamCollections) ownWork() string {
+	if last := c[len(c)-1]; last.Payload["shared"] != "true" {
+		return last.Payload["work"]
+	}
+	return ""
+}
+
+// dreamCharged is, per work opened for passes, the index of the one that shows
+// its cost: the latest, so a work redone or collected again is charged once.
+func dreamCharged(groups []dreamCollections) map[string]int {
+	out := map[string]int{}
+	for i, c := range groups {
+		if w := c.ownWork(); w != "" {
+			out[w] = i
+		}
+	}
+	return out
+}
+
+// dreamProposalPass is, per proposal of the queue, the index in groups of the
+// pass that queued it: the collection whose "created_at" it carries, else, for
+// the older events, the first one of its type recorded at or after it.
+func dreamProposalPass(groups []dreamCollections, queue []store.DreamProposal) map[int]int {
+	exact := map[string]int{}
+	for i, c := range groups {
+		for _, e := range c {
+			if at, err := time.Parse(time.RFC3339Nano, e.Payload["created_at"]); err == nil {
+				exact[c.kind()+at.UTC().Format(time.RFC3339Nano)] = i
+			}
+		}
+	}
+	out := map[int]int{}
+	for _, p := range queue {
+		kind := dreamOfSessions
+		if p.From == store.DreamFromNotes {
+			kind = dreamOfNotes
+		}
+		if i, ok := exact[kind+p.CreatedAt.UTC().Format(time.RFC3339Nano)]; ok {
+			out[p.N] = i
+			continue
+		}
+		for i, c := range groups { // oldest first
+			if c.kind() == kind && c[0].Payload["created_at"] == "" && !c[0].At.Before(p.CreatedAt) {
+				out[p.N] = i
+				break
+			}
+		}
+	}
+	return out
+}
+
+// DreamPasses is the passes that ran in [since, until), with what a person
+// decided of their proposals and what they cost. The personal proposals live
+// in each machine's cache: only their count is known.
+func DreamPasses(repoDir string, events []domain.Event, since, until time.Time) (DreamReport, error) {
+	rep := DreamReport{Passes: []DreamPassRun{}, Rates: []DreamRate{}, Reasons: []DreamReason{}}
+	groups := dreamGroups(events)
+	queue, err := store.LoadDreamProposals(repoDir)
+	if err != nil {
+		return rep, err
+	}
+	passOf := dreamProposalPass(groups, queue)
+	charged := dreamCharged(groups)
+	inPeriod := func(i int) bool { return !groups[i][0].At.Before(since) && groups[i][0].At.Before(until) }
+	spent, accepted := 0.0, 0
+	for i, c := range groups {
+		if !inPeriod(i) {
+			continue
+		}
+		r := c.run()
+		for _, p := range queue {
+			if at, ok := passOf[p.N]; !ok || at != i {
+				continue
+			}
+			j := slices.IndexFunc(rep.Rates, func(x DreamRate) bool { return x.Kind == p.Kind })
+			if j < 0 {
+				j = len(rep.Rates)
+				rep.Rates = append(rep.Rates, DreamRate{Kind: p.Kind})
+			}
+			switch p.Status {
+			case store.DreamAccepted:
+				r.Accepted++
+				rep.Rates[j].Accepted++
+			case store.DreamRejected:
+				r.Rejected++
+				rep.Rates[j].Rejected++
+				if p.RejectReason != "" {
+					rep.Reasons = append(rep.Reasons, DreamReason{N: p.N, Kind: p.Kind, Reason: p.RejectReason})
+				}
+			default:
+				r.Open++
+				rep.Rates[j].Open++
+			}
+		}
+		r.Cost = c.cost(repoDir)
+		owner, twice := charged[c.ownWork()]
+		switch twice = twice && owner != i && r.Cost.State == dreamMeasured; {
+		case twice:
+			// its accepts are paid by the work, so they count when it does
+			r.Cost = DreamCost{State: dreamShared, On: r.Cost.On}
+			if inPeriod(owner) {
+				accepted += r.Accepted
+			} else {
+				rep.CostLeftOut++
+			}
+		case r.Cost.State == dreamMeasured:
+			spent, accepted = spent+r.Cost.Weighted, accepted+r.Accepted
+		default:
+			rep.CostLeftOut++
+		}
+		rep.Passes = append(rep.Passes, r)
+	}
+	slices.Reverse(rep.Passes)
+	for i := range rep.Rates {
+		if x := &rep.Rates[i]; x.Accepted+x.Rejected >= dreamRateMin {
+			x.Rate = floatp(float64(x.Accepted) / float64(x.Accepted+x.Rejected))
+		}
+	}
+	slices.SortFunc(rep.Rates, func(a, b DreamRate) int { return cmp.Compare(a.Kind, b.Kind) })
+	slices.SortFunc(rep.Reasons, func(a, b DreamReason) int { return cmp.Compare(a.N, b.N) })
+	if accepted > 0 {
+		rep.PerAccepted = floatp(spent / float64(accepted))
+	}
+	return rep, nil
+}
+
+// DreamResultOf is what the accepts of [since, until) did, nil with none.
+func DreamResultOf(events []domain.Event, since, until time.Time) *DreamResult {
+	var r DreamResult
+	written := map[string]time.Time{} // note created or rewritten -> its first accept
+	found := false
+	for _, e := range events {
+		if e.Type != "dream.accepted" || e.At.Before(since) || !e.At.Before(until) {
+			continue
+		}
+		found = true
+		kind := e.Payload["kind"]
+		switch kind {
+		case "retire":
+			r.Retired++
+		case "merge":
+			r.Merged += len(strings.Split(e.Payload["target"], ","))
+			r.MergedInto++
+		case "supersede":
+			r.Shortened++
+		case "errata":
+			r.Errata++
+		case "new":
+			r.New++
+		case "instruction":
+			r.Instructions++
+			continue // no note, no text
+		}
+		if _, sized := e.Payload["chars_before"]; sized {
+			r.CharsBefore += payloadInt(e, "chars_before")
+			r.CharsAfter += payloadInt(e, "chars_after")
+		} else {
+			r.Unsized++
+		}
+		if at, ok := written[e.EntityID]; kind != "retire" && (!ok || e.At.Before(at)) {
+			written[e.EntityID] = e.At
+		}
+	}
+	if !found {
+		return nil
+	}
+	helped, noise := map[string]bool{}, map[string]bool{}
+	for _, note := range slices.Sorted(maps.Keys(written)) {
+		var later []domain.Event
+		for _, e := range events {
+			if e.Type == eventNoteFeedback && e.At.After(written[note]) {
+				later = append(later, e)
+			}
+		}
+		c := countCards(cardAnswers(later))[note]
+		for _, card := range c.HelpedCards {
+			helped[card] = true
+		}
+		for _, card := range c.NoiseCards {
+			noise[card] = true
+		}
+	}
+	r.Helped, r.Noise = len(helped), len(noise)
+	r.Answered = r.Helped+r.Noise > 0
+	return &r
+}

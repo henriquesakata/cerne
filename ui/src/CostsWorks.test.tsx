@@ -500,3 +500,76 @@ describe('Custos — aba Trabalhos com o fluxo de features desligado (F-0706)', 
     expect(within(screen.getByRole('list', { name: 'Trabalhos mais caros' })).getByRole('link', { name: 'F-0001' })).toHaveAttribute('href', '#/f/F-0001')
   })
 })
+
+describe('Custos — trabalhos de dreaming', () => {
+  const rows = [
+    work('W-0001'),
+    work('W-0007', { dream: 'notes', weighted: 1_000_000, tokens: 1_100_000, active_seconds: 60 }),
+    work('', { title: '', dream: 'sessions', weighted: 500_000, tokens: 600_000, active_seconds: null, weighted_by_model: { 'm-1': 500_000 } }),
+  ]
+  const withDreams = () => api.fetchWorkCosts.mockResolvedValue(report({ works: rows, closed: 2, measured: 2, weighted: 4_000_000, tokens: 4_700_000 }))
+  const table = () => screen.findByRole('table', { name: 'Trabalhos fechados no período' })
+  const compact = (n: number) => n.toLocaleString('pt-BR', { notation: 'compact', maximumFractionDigits: 1 })
+
+  // F-0731 crit. 6
+  it('marca o trabalho de dreaming e lista a passada de API sem id', async () => {
+    withDreams()
+    view('#/costs?view=work')
+    const t = await table()
+    expect(t.textContent).toContain('dreaming: notas')
+    expect(t.textContent).toContain('dreaming: sessões')
+    expect(rowIds()).toContain('—')
+    expect(rowIds()).toHaveLength(3)
+  })
+
+  // F-0731 crit. 6
+  it('o filtro vai para a hash e o total segue o filtro', async () => {
+    withDreams()
+    view('#/costs?view=work')
+    await table()
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Só dreaming' }))
+    expect(window.location.hash).toBe('#/costs?view=work&dream=1')
+    cleanup()
+    view('#/costs?view=work&dream=1')
+    await table()
+    expect(rowIds()).toHaveLength(2)
+    expect(rowIds()).not.toContain('W-0001')
+    const totals = screen.getByRole('group', { name: 'Total do período' })
+    expect(totals.textContent).toContain(compact(1_500_000))
+    expect(screen.getByText('2 registro(s) com dreaming no período, 2 com custo')).toBeInTheDocument()
+  })
+
+  // F-0731 crit. 6
+  it('com passada de API entre as linhas, a cobertura não a chama de trabalho fechado', async () => {
+    withDreams()
+    view('#/costs?view=work')
+    await table()
+    expect(screen.getByText('2 trabalho(s) fechado(s) ou passada(s) de API no período, 2 com custo')).toBeInTheDocument()
+  })
+
+  it('sem passada de dreaming, o filtro não aparece', async () => {
+    view('#/costs?view=work')
+    await table()
+    expect(screen.queryByRole('checkbox', { name: 'Só dreaming' })).toBeNull()
+  })
+})
+
+describe('Custos — modelo da passada de API e trabalho compartilhado', () => {
+  const table = () => screen.findByRole('table', { name: 'Trabalhos fechados no período' })
+
+  // F-0731 crit. 6
+  it('a linha de API mostra o modelo, e o trabalho compartilhado diz que não é só dreaming', async () => {
+    api.fetchWorkCosts.mockResolvedValue(
+      report({
+        works: [work('W-0007', { dream: 'notes', dream_shared: true }), work('', { title: '', dream: 'sessions', model: 'claude-x-1', weighted_by_model: { 'claude-x-1': 1 } })],
+        closed: 2,
+        measured: 2,
+      }),
+    )
+    view('#/costs?view=work&dream=1')
+    const t = await table()
+    expect(t.textContent).toContain('dreaming: notas e outro trabalho')
+    expect(t.querySelector('.costs-title')!.parentElement!.parentElement!.textContent).toContain('claude-x-1')
+    expect(screen.getByText('2 registro(s) com dreaming no período, 2 com custo')).toBeInTheDocument()
+  })
+})

@@ -27,9 +27,9 @@ import Detail from './UsageDetail'
 // valor é calculado sem dado: o que falta aparece como desconhecido.
 
 // Os parâmetros que a hash carrega, na ordem em que vão para a busca.
-const KEYS = ['since', 'until', 'level', 'model', 'vendor', 'effort', 'view', 'sort', 'dir', 'page', 'marker'] as const
+const KEYS = ['since', 'until', 'level', 'model', 'vendor', 'effort', 'view', 'sort', 'dir', 'page', 'marker', 'dream'] as const
 type Key = (typeof KEYS)[number]
-type Filter = Exclude<Key, 'since' | 'until' | 'view' | 'sort' | 'dir' | 'page' | 'marker'>
+type Filter = Exclude<Key, 'since' | 'until' | 'view' | 'sort' | 'dir' | 'page' | 'marker' | 'dream'>
 
 export const COUNTERS = ['input', 'cache_creation', 'cache_read', 'output'] as const
 // Segment colours are theme tokens (app.css, .costs-seg-N); "unknown" is not a
@@ -41,7 +41,7 @@ function parseParams(hash: string): URLSearchParams {
   const out = new URLSearchParams()
   for (const k of KEYS) {
     const v = raw.get(k)
-    const ok = k === 'view' ? v === 'work' : k === 'dir' ? v === 'asc' || v === 'desc' : k === 'page' ? /^\d+$/.test(v ?? '') && Number(v) > 1 : k === 'marker' ? /^D-\d+$/.test(v ?? '') : true // F-0614/F-0616: closed value sets
+    const ok = k === 'view' ? v === 'work' : k === 'dir' ? v === 'asc' || v === 'desc' : k === 'page' ? /^\d+$/.test(v ?? '') && Number(v) > 1 : k === 'marker' ? /^D-\d+$/.test(v ?? '') : k === 'dream' ? v === '1' : true // F-0614/F-0616: closed value sets
     if (v && ok) out.set(k, v)
   }
   return out

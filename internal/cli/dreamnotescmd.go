@@ -42,7 +42,7 @@ func runDreamNotes(cmd *cobra.Command, dir string, ingest bool) error {
 		return err
 	}
 	if ingest {
-		return ingestDreamNotes(cmd.OutOrStdout(), ctx)
+		return ingestDreamNotes(cmd, ctx)
 	}
 	// A CLI agent's mode is the detected default of who works with one: the
 	// request goes to files all the same, and the agent at hand answers it.
@@ -62,6 +62,7 @@ func runDreamNotes(cmd *cobra.Command, dir string, ingest bool) error {
 	if err := os.MkdirAll(pending, 0o755); err != nil {
 		return err
 	}
+	prev, _ := app.LoadDreamNotesPass(pending) // none yet: nothing to reuse
 	// Only this pass's files: an earlier review's part would be read as an answer.
 	old, _ := filepath.Glob(filepath.Join(pending, "notes-*"))
 	for _, f := range old {
@@ -74,6 +75,8 @@ func runDreamNotes(cmd *cobra.Command, dir string, ingest bool) error {
 			return err
 		}
 	}
+	carrier, line := carryDreamPass(cmd, ctx, true, prev.DreamCarrier)
+	pass.DreamCarrier = carrier
 	if err := app.SaveDreamNotesPass(pending, pass); err != nil {
 		return err
 	}
@@ -82,10 +85,14 @@ func runDreamNotes(cmd *cobra.Command, dir string, ingest bool) error {
 		fmt.Fprintf(out, "  answer %s into %s\n", dreamNotesRel(i+1, "md"), dreamNotesRel(i+1, "json"))
 	}
 	fmt.Fprintln(out, "Answer every part, opening the code each note talks about (one subagent per part, when your harness has them), then run 'cerne dream --notes --ingest'.")
+	if line != "" {
+		fmt.Fprintln(out, line) // last: a cut output keeps it for the bind hook
+	}
 	return nil
 }
 
-func ingestDreamNotes(out io.Writer, ctx projCtx) error {
+func ingestDreamNotes(cmd *cobra.Command, ctx projCtx) error {
+	out := cmd.OutOrStdout()
 	pass, err := app.LoadDreamNotesPass(dreamNotesDir(ctx.projDir))
 	if err != nil {
 		return fmt.Errorf("%w — run 'cerne dream --notes' first", err)
@@ -118,7 +125,7 @@ func ingestDreamNotes(out io.Writer, ctx projCtx) error {
 		}
 		return fmt.Errorf("no part has an answer yet: answer %s into %s, then run 'cerne dream --notes --ingest'", dreamNotesRel(1, "md"), dreamNotesRel(1, "json"))
 	}
-	got, err := app.IngestDreamNotes(ctx.repoDir, ctx.projDir, pass, answered, raw, time.Now())
+	got, err := app.IngestDreamNotes(ctx.repoDir, ctx.projDir, pass, answered, raw, delegatedRun(pass.DreamCarrier, pass.At.UTC().Format(time.RFC3339Nano)), time.Now())
 	if err != nil {
 		return err
 	}
@@ -143,6 +150,9 @@ func ingestDreamNotes(out io.Writer, ctx projCtx) error {
 		fmt.Fprintln(out, "A person reviews them with 'cerne dream pending' or on the Dreaming screen of cerne ui.")
 	}
 	printDreamLeftOut(out, got.LeftOut, got.LeftOutTotal)
+	if len(missing)+len(unreadable) == 0 {
+		closeDreamWork(cmd, ctx, pass.DreamCarrier)
+	}
 	return nil
 }
 

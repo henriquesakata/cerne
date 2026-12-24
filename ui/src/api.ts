@@ -506,7 +506,47 @@ export type HookStats = {
   parts: HookStat[]
   log_since: string | null
 }
+// F-0731: espelho de app.DreamReport e app.DreamResult. O que um evento antigo
+// não tem vem como não medido, nunca 0.
+export type DreamPass = {
+  at: string
+  type: string // sessions | notes
+  version: string
+  mode: string
+  read: number
+  received: number
+  queued: number
+  personal: number
+  dropped: Record<string, number>
+  accepted: number
+  rejected: number
+  open: number
+  cost: { state: string; on?: string; reason?: string; model?: string; weighted: number; tokens: number }
+}
+export type DreamReport = {
+  passes: DreamPass[]
+  rates: { kind: string; accepted: number; rejected: number; open: number; rate: number | null }[]
+  reasons: { n: number; kind: string; reason: string }[]
+  per_accepted: number | null
+  cost_left_out: number
+}
+export type DreamResult = {
+  retired: number
+  merged: number
+  merged_into: number
+  shortened: number
+  errata: number
+  new: number
+  instructions: number
+  chars_before: number
+  chars_after: number
+  unsized: number
+  answered: boolean
+  helped: number
+  noise: number
+}
 export type UsageReport = {
+  dream?: DreamReport | null // nenhuma passada ainda (F-0731)
   days: number
   since: string
   knowledge: {
@@ -866,6 +906,11 @@ export type WorkCostRow = {
   tokens: number
   unmeasured?: string
   weighted_by_model?: Record<string, number> | null // absent from an older server (F-0706)
+  // F-0731: os tipos de passada de dreaming que o trabalho carregou ("notes",
+  // "sessions" ou os dois com vírgula); uma passada no modo de API vem sem id.
+  dream?: string
+  dream_shared?: boolean // o trabalho já estava aberto: não é só dreaming
+  model?: string // passada no modo de API
 }
 export type WorkCostsReport = {
   since: string
@@ -3229,6 +3274,7 @@ export type DashboardReport = {
   indicators: Record<string, DashboardIndicator>
   cards: DashboardCards | null
   base: DashboardBase | null
+  dream?: DreamResult | null // sem aceite no período; ausente num servidor antigo (F-0731)
 }
 
 export async function fetchDashboard(days: number): Promise<DashboardReport> {

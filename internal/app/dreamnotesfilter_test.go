@@ -225,7 +225,7 @@ func TestIngestDreamNotes_TheNoteThatStaysStaysAcrossIngestions(t *testing.T) {
 			repo, proj, pass := notesFilterFixture(t)
 			ingest := func(answer string) DreamNotesIngest {
 				t.Helper()
-				got, err := IngestDreamNotes(repo, proj, pass, 1, rawNotes(t, answer), time.Now())
+				got, err := IngestDreamNotes(repo, proj, pass, 1, rawNotes(t, answer), DreamRun{}, time.Now())
 				if err != nil {
 					t.Fatal(err)
 				}
@@ -279,7 +279,7 @@ func TestDreamStale_WhatTheProofQuotes(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			repo, proj, pass := notesFilterFixture(t)
-			got, err := IngestDreamNotes(repo, proj, pass, 1, rawNotes(t, `[{"kind":"retire","target":"N-0003","why":"outdated","proof":[`+tc.proof+`],"reason":"r"}]`), time.Now())
+			got, err := IngestDreamNotes(repo, proj, pass, 1, rawNotes(t, `[{"kind":"retire","target":"N-0003","why":"outdated","proof":[`+tc.proof+`],"reason":"r"}]`), DreamRun{}, time.Now())
 			if err != nil || len(got.Queued) != 1 {
 				t.Fatalf("queued %+v, %v", got, err)
 			}
@@ -311,7 +311,7 @@ func TestIngestDreamNotes_ARejectedProposalDoesNotComeBackForTheSameText(t *test
 		{"kind":"left_out","text":"N-0003: the owner's rule","reason":"the code does not say it"}]`)
 	ingest := func(pass DreamNotesPass) DreamNotesIngest {
 		t.Helper()
-		got, err := IngestDreamNotes(repo, proj, pass, 1, answer, time.Now())
+		got, err := IngestDreamNotes(repo, proj, pass, 1, answer, DreamRun{}, time.Now())
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -351,7 +351,7 @@ func TestIngestDreamNotes_ItsOwnEventAndNoNoteChanges(t *testing.T) {
 	repo, proj, pass := notesFilterFixture(t)
 	before, _ := store.LoadAllNotes(repo)
 	answer := rawNotes(t, `[{"kind":"retire","target":"N-0001","why":"in-code","proof":[{"file":"a.go","text":"func Retry() { backoff(3) }"}],"reason":"r"},{"kind":"retire","target":"N-0002","why":"in-code","reason":"r"}]`)
-	if _, err := IngestDreamNotes(repo, proj, pass, 1, answer, time.Now()); err != nil {
+	if _, err := IngestDreamNotes(repo, proj, pass, 1, answer, DreamRun{}, time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	if after, _ := store.LoadAllNotes(repo); !reflect.DeepEqual(before, after) {

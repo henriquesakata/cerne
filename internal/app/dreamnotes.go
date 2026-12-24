@@ -26,6 +26,7 @@ import (
 // active note's text, which its answer is checked against, and in how many
 // parts the request went out.
 type DreamNotesPass struct {
+	DreamCarrier
 	At     time.Time         `json:"at"`
 	Parts  int               `json:"parts"`
 	Hashes map[string]string `json:"hashes"`

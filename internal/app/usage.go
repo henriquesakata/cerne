@@ -65,6 +65,9 @@ type UsageReport struct {
 	Hooks     HookStats      `json:"hooks"`
 	Skills    SkillStats     `json:"skills"`
 	Tools     ToolStats      `json:"tools"`
+	// Dream is the dreaming passes of the period, null while none ever ran
+	// (F-0731).
+	Dream *DreamReport `json:"dream"`
 }
 
 // Usage reports the last days of agent use of the knowledge base: the
@@ -118,7 +121,16 @@ func Usage(repoDir, cacheDir string, now time.Time, days int) (UsageReport, erro
 	top, tot := deliveredSince(cacheDir, since, notes)
 	calls := CallUsage(cacheDir, since)
 	calls.Daily = periodDays(calls.Daily, calls.LogSince, since, days)
+	var dream *DreamReport
+	if len(dreamGroups(events)) > 0 {
+		got, err := DreamPasses(repoDir, events, since, time.Date(y, m, d+1, 0, 0, 0, 0, now.Location()))
+		if err != nil {
+			return UsageReport{}, err
+		}
+		dream = &got
+	}
 	return UsageReport{
+		Dream:     dream,
 		Days:      days,
 		Since:     since,
 		Knowledge: k,

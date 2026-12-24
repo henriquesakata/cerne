@@ -1,0 +1,39 @@
+import type { DreamResult } from './api'
+import { DREAMING } from './entityRoute'
+import { useT } from './i18n'
+
+// Cartão do dreaming no Dashboard (F-0731): o que as propostas aceitas no
+// período fizeram no acervo, ao lado de se o que saiu dele serve.
+export default function DashboardDream({ dream }: { dream: DreamResult | null | undefined }) {
+  const { t, lang } = useT()
+  if (!dream) return null
+  const m = t.dashboard.dream
+  const delta = dream.chars_after - dream.chars_before
+  const sized = dream.chars_before + dream.chars_after > 0 || dream.unsized === 0
+  const lines: [string, string | number][] = [
+    [m.retired, dream.retired],
+    [m.merged, dream.merged ? `${dream.merged} → ${dream.merged_into}` : 0],
+    [m.shortened, dream.shortened],
+    [m.errata, dream.errata],
+    [m.new, dream.new],
+    [m.instructions, dream.instructions],
+    [m.text, sized ? m.chars(`${delta > 0 ? '+' : delta < 0 ? '−' : ''}${new Intl.NumberFormat(lang).format(Math.abs(delta))}`) : m.unmeasured],
+  ]
+  return (
+    <section className="dash-card">
+      <h2>
+        <a href={DREAMING}>{m.title}</a>
+      </h2>
+      <ul className="dash-list dash-dream">
+        {lines.map(([label, value]) => (
+          <li key={label}>
+            <span>{label}</span>
+            <span className="dash-num">{value}</span>
+          </li>
+        ))}
+      </ul>
+      {sized && dream.unsized > 0 && <p className="dash-foot">{m.unsized(dream.unsized)}</p>}
+      <p className="dash-foot">{dream.answered ? m.answers(dream.helped, dream.noise) : m.noAnswer}</p>
+    </section>
+  )
+}

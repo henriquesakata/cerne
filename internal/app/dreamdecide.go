@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/henriquesakata/cerne/internal/domain"
 	"github.com/henriquesakata/cerne/internal/lint"
@@ -206,6 +207,7 @@ func AcceptDream(repoDir, projDir, cacheDir string, instr []lint.InstructionFile
 	}
 	reason := firstNonEmpty(p.Reason, fmt.Sprintf("dream proposal %s", DreamLabel(p)))
 	check := checkDreamStale(repoDir, p)
+	size := dreamSizeBefore(repoDir, p)
 	switch {
 	case personal:
 		got.MemoryDir, _ = HarvestMemoryDir(projDir, "")
@@ -249,7 +251,7 @@ func AcceptDream(repoDir, projDir, cacheDir string, instr []lint.InstructionFile
 	default:
 		return got, fmt.Errorf("proposal %s has the kind %q, which this cerne does not apply", ref, p.Kind)
 	}
-	if err := closeDream(repoDir, projDir, cacheDir, p, personal, store.DreamAccepted, "", got.ID); err != nil {
+	if err := closeDream(repoDir, projDir, cacheDir, p, personal, store.DreamAccepted, "", got.ID, size.after(repoDir, p.Kind, got.ID)); err != nil {
 		return got, fmt.Errorf("proposal %s was applied, but closing it failed: %w", ref, err)
 	}
 	got.Proposal.Status = store.DreamAccepted
@@ -262,7 +264,7 @@ func RejectDream(repoDir, projDir, cacheDir string, ref, reason string) (store.D
 	if err != nil {
 		return p, err
 	}
-	if err := closeDream(repoDir, projDir, cacheDir, p, personal, store.DreamRejected, strings.TrimSpace(reason), ""); err != nil {
+	if err := closeDream(repoDir, projDir, cacheDir, p, personal, store.DreamRejected, strings.TrimSpace(reason), "", nil); err != nil {
 		return p, err
 	}
 	p.Status, p.RejectReason = store.DreamRejected, strings.TrimSpace(reason)
@@ -272,7 +274,7 @@ func RejectDream(repoDir, projDir, cacheDir string, ref, reason string) (store.D
 
 // closeDream records the decision: in the cache for a personal proposal, with
 // no backend write; otherwise in the backend's queue and event log.
-func closeDream(repoDir, projDir, cacheDir string, p store.DreamProposal, personal bool, status, reason, entity string) error {
+func closeDream(repoDir, projDir, cacheDir string, p store.DreamProposal, personal bool, status, reason, entity string, size map[string]string) error {
 	decide := func(list []store.DreamProposal) {
 		for i := range list {
 			if list[i].N == p.N {
@@ -300,6 +302,7 @@ func closeDream(repoDir, projDir, cacheDir string, p store.DreamProposal, person
 		payload := map[string]string{"dream_proposal": strconv.Itoa(p.N), "kind": p.Kind}
 		if status == store.DreamAccepted {
 			payload["dream_sessions"] = strings.Join(p.Sessions, ",")
+			maps.Copy(payload, size)
 		} else if reason != "" {
 			payload["reason"] = reason
 		}
@@ -314,6 +317,52 @@ func closeDream(repoDir, projDir, cacheDir string, p store.DreamProposal, person
 		}
 		return fmt.Sprintf("cerne: dream #%d %s", p.N, status), nil
 	})
+}
+
+// dreamSize is what an accept does to the active notes (F-0731): how many
+// leave and enter, and the characters of their text before and after.
+type dreamSize struct {
+	out, in, before int
+	unread          bool // a text did not open: no size is written, never 0
+}
+
+// dreamSizeBefore is read before the accept changes anything.
+func dreamSizeBefore(repoDir string, p store.DreamProposal) dreamSize {
+	var z dreamSize
+	switch p.Kind {
+	case "new":
+		z.in = 1
+		return z
+	case "supersede", "merge":
+		z.in = 1
+	case "errata", "retire":
+	default:
+		return z // an instruction touches no note
+	}
+	for _, id := range strings.Split(p.Target, ",") {
+		text, err := dreamNoteText(repoDir, id)
+		z.unread = z.unread || err != nil
+		z.before += utf8.RuneCountInString(text)
+		if p.Kind != "errata" {
+			z.out++
+		}
+	}
+	return z
+}
+
+// after is the fields of the accept's event: id is the note made or changed.
+func (z dreamSize) after(repoDir, kind, id string) map[string]string {
+	n := 0
+	if kind != "retire" && kind != "instruction" {
+		text, err := dreamNoteText(repoDir, id)
+		z.unread = z.unread || err != nil
+		n = utf8.RuneCountInString(text)
+	}
+	fields := map[string]string{"notes_out": strconv.Itoa(z.out), "notes_in": strconv.Itoa(z.in)}
+	if !z.unread {
+		fields["chars_before"], fields["chars_after"] = strconv.Itoa(z.before), strconv.Itoa(n)
+	}
+	return fields
 }
 
 // dreamTitle is the first line of text, cut to a title's length.

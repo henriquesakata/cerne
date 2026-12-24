@@ -52,7 +52,8 @@ func newDreamCmd() *cobra.Command {
 			"A proposal reaches the queue only if it cites at least 3 sessions, PRs or cards and every excerpt is literally in the digest of its session. Nothing changes until a person " +
 			"runs 'cerne dream accept <n>'. It spends tokens, so the project owner turns it on (cerne settings set dream.enabled true --scope project).\n\n" +
 			"--notes cleans up the project's notes: it writes every active note, whole, with its use on this machine and the files that cite it, in as many .docs/dream/.pending/notes-<i>.md parts as they need, " +
-			"for the host agent to open the code and answer each into notes-<i>.json with the notes to retire, merge or shorten; 'cerne dream --notes --ingest' then checks every quoted proof and queues what holds. It reads no session.",
+			"for the host agent to open the code and answer each into notes-<i>.json with the notes to retire, merge or shorten; 'cerne dream --notes --ingest' then checks every quoted proof and queues what holds. It reads no session.\n\n" +
+			"In delegation, a pass run by an agent whose session has no open work opens one for its cost, and the --ingest that concludes it closes it; cerne ui shows what each pass cost and changed (Costs, Agent usage, Dashboard).",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if notes {
@@ -125,7 +126,11 @@ func runDream(cmd *cobra.Command, dir string, days int, ingest bool, from, cards
 		if err != nil {
 			return err
 		}
-		return ingestDream(cmd, ctx, cacheDir, pass, instr, string(data))
+		if err := ingestDream(cmd, ctx, cacheDir, pass, instr, string(data), delegatedRun(pass.DreamCarrier, pass.Until.UTC().Format(time.RFC3339Nano))); err != nil {
+			return err
+		}
+		closeDreamWork(cmd, ctx, pass.DreamCarrier)
+		return nil
 	}
 
 	pass, err := app.BuildDreamPass(cacheDir, ctx.projDir, cost.ClaudeRoots(), time.Now(), days)
@@ -183,6 +188,7 @@ func runDream(cmd *cobra.Command, dir string, days int, ingest bool, from, cards
 		// no event in the backend: the local cache remembers it, so 'cerne next' stops reminding
 		return app.RecordEmptyDreamPass(cacheDir, time.Now())
 	}
+	prev, _ := app.LoadDreamPass(cacheDir) // none yet: nothing to reuse
 	if err := app.SaveDreamPass(cacheDir, pass); err != nil {
 		return err
 	}
@@ -202,6 +208,17 @@ func runDream(cmd *cobra.Command, dir string, days int, ingest bool, from, cards
 		}
 		fmt.Fprintf(out, "%d session(s) read, %d digested. Prompt at %s.\n", pass.Read, len(pass.Sessions), dreamPromptRel)
 		fmt.Fprintf(out, "Answer it into %s and run 'cerne dream --ingest'.\n", dreamAnswerRel)
+		carrier, line := carryDreamPass(cmd, ctx, false, prev.DreamCarrier)
+		if carrier.Work == "" {
+			return nil
+		}
+		pass.DreamCarrier = carrier
+		if err := app.SaveDreamPass(cacheDir, pass); err != nil {
+			return err
+		}
+		if line != "" {
+			fmt.Fprintln(out, line) // last: a cut output keeps it for the bind hook
+		}
 		return nil
 	}
 
@@ -227,11 +244,11 @@ func runDream(cmd *cobra.Command, dir string, days int, ingest bool, from, cards
 	if err != nil {
 		return err
 	}
-	reply, err := prov.Complete(cmd.Context(), prompt)
+	reply, run, err := completeDream(cmd.Context(), prov, mode, prompt)
 	if err != nil {
 		return err
 	}
-	return ingestDream(cmd, ctx, cacheDir, pass, instr, reply)
+	return ingestDream(cmd, ctx, cacheDir, pass, instr, reply, run)
 }
 
 // dreamPRLine says how many PRs the pass read and, when the forge left some
@@ -264,12 +281,12 @@ func readDreamAnswer(cmd *cobra.Command, projDir, from string) ([]byte, error) {
 
 // ingestDream parses the answer, queues what passes every check and prints
 // the outcome.
-func ingestDream(cmd *cobra.Command, ctx projCtx, cacheDir string, pass app.DreamPass, instr []lint.InstructionFile, reply string) error {
+func ingestDream(cmd *cobra.Command, ctx projCtx, cacheDir string, pass app.DreamPass, instr []lint.InstructionFile, reply string, run app.DreamRun) error {
 	raw, err := app.ParseDreamProposals(reply)
 	if err != nil {
 		return err
 	}
-	got, err := app.IngestDream(ctx.repoDir, ctx.projDir, cacheDir, pass, instr, raw, time.Now())
+	got, err := app.IngestDream(ctx.repoDir, ctx.projDir, cacheDir, pass, instr, raw, run, time.Now())
 	if err != nil {
 		return err
 	}
