@@ -26,6 +26,9 @@ var (
 	ErrDreamLineGone = errors.New("the quoted line is no longer in the instruction file")
 	// ErrDreamStale: a note the proposal depends on is not what the pass read.
 	ErrDreamStale = errors.New("stale dream proposal")
+	// ErrDreamKeep: a contradiction is accepted by saying which side holds, and
+	// no other proposal takes a side (F-0735).
+	ErrDreamKeep = errors.New("which side holds")
 )
 
 // Why a proposal is stale (F-0724): the note left, or its text changed.
@@ -70,6 +73,20 @@ func DreamStale(repoDir, projDir string, p store.DreamProposal) (id, why string)
 		}
 		if moveTakesHelped(repoDir, projDir, p) {
 			return p.Target, DreamStaleHelped
+		}
+	}
+	if p.Kind == dreamKindConflict {
+		for _, s := range p.Sides {
+			if dreamNoteID.MatchString(s.ID) {
+				continue // its hash was checked above
+			}
+			text, ok := dreamSideText(repoDir, projDir, s.ID)
+			if !ok {
+				return s.ID, DreamStaleInactive
+			}
+			if !dreamQuoted(text, s.Quote) {
+				return s.ID, DreamStaleChanged
+			}
 		}
 	}
 	for _, e := range p.Proof {
@@ -173,6 +190,7 @@ type DreamAccepted struct {
 	ID        string // the note created, changed or retired, or the runbook
 	Note      string // a runbook of a note that mixed: the shorter note it left (F-0734)
 	Diff      string // an instruction proposal: the change made to the file
+	Edit      string // a contradiction a decision or a file lost: what the person changes there (F-0735)
 	MemoryDir string // a personal proposal: where the agent's memory lives, "" when not found
 }
 
@@ -211,27 +229,40 @@ func findOpenDream(repoDir, cacheDir, ref string) (p store.DreamProposal, person
 // the caller prints with the agent's memory folder (F-0618). The decision is a
 // dream.accepted event on the note it made or changed, carrying the proposal
 // number and the sessions it came from.
-func AcceptDream(repoDir, projDir, cacheDir string, instr []lint.InstructionFile, ref string) (DreamAccepted, error) {
-	got, err := acceptDream(repoDir, projDir, cacheDir, instr, ref)
+func AcceptDream(repoDir, projDir, cacheDir string, instr []lint.InstructionFile, ref, keep string) (DreamAccepted, error) {
+	got, err := acceptDream(repoDir, projDir, cacheDir, instr, ref, keep)
 	if err != nil {
 		return got, dreamAcceptError(err, strings.TrimPrefix(strings.TrimSpace(ref), "#"))
 	}
 	return got, nil
 }
 
-func acceptDream(repoDir, projDir, cacheDir string, instr []lint.InstructionFile, ref string) (DreamAccepted, error) {
+func acceptDream(repoDir, projDir, cacheDir string, instr []lint.InstructionFile, ref, keep string) (DreamAccepted, error) {
 	p, personal, err := findOpenDream(repoDir, cacheDir, ref)
 	if err != nil {
 		return DreamAccepted{}, err
 	}
 	got := DreamAccepted{Proposal: p}
+	var winner, loser store.DreamSide // the two sides of a contradiction
+	sized := p                        // what the accept does to the notes
+	if p.Kind == dreamKindConflict {
+		if winner, loser, err = dreamKept(p, keep); err != nil {
+			return got, err
+		}
+		if dreamNoteID.MatchString(loser.ID) {
+			sized.Kind, sized.Target = "supersede", loser.ID
+		}
+	} else if keep != "" {
+		return got, fmt.Errorf("%w: --keep takes a side of a contradiction and proposal %s is of kind %q; nothing was changed", ErrDreamKeep, ref, p.Kind)
+	}
 	var cards, comps []string // a proposal that retires or edits an instruction links nothing
 	if p.Kind != "retire" && p.Kind != "instruction" && !dreamRunbookErrata(p) && !personal {
 		cards, comps = dreamCardsOf(repoDir, p)
 	}
 	reason := firstNonEmpty(p.Reason, fmt.Sprintf("dream proposal %s", DreamLabel(p)))
 	check := checkDreamStale(repoDir, projDir, p)
-	size := dreamSizeBefore(repoDir, p)
+	size := dreamSizeBefore(repoDir, sized)
+	var inLock func() error // what closing checks when the accept wrote nothing else
 	switch {
 	case personal:
 		got.MemoryDir, _ = HarvestMemoryDir(projDir, "")
@@ -281,6 +312,15 @@ func acceptDream(repoDir, projDir, cacheDir string, instr []lint.InstructionFile
 			return got, err
 		}
 		got.ID = p.Target
+	case p.Kind == dreamKindConflict && dreamNoteID.MatchString(loser.ID):
+		// The note that lost becomes what the side that holds says of it.
+		_, succ, err := supersedeNotes(repoDir, projDir, []string{loser.ID}, "", winner.Other, winner.Gist, winner.ID+" holds: "+reason, false, false, nil, check, false)
+		if err != nil {
+			return got, err
+		}
+		got.ID = succ.ID
+	case p.Kind == dreamKindConflict:
+		got.Edit, inLock = dreamConflictEdit(repoDir, projDir, winner, loser), check
 	case p.Kind == "instruction":
 		if got.Diff, err = replaceInstructionLine(projDir, instr, p); err != nil {
 			return got, err
@@ -293,11 +333,20 @@ func acceptDream(repoDir, projDir, cacheDir string, instr []lint.InstructionFile
 	if p.Kind == dreamKindRunbook || dreamRunbookErrata(p) {
 		wrote = got.Note
 	}
-	fields := size.after(repoDir, p.Kind, wrote)
+	fields := size.after(repoDir, sized.Kind, wrote)
+	if p.Kind == dreamKindConflict {
+		if fields == nil {
+			fields = map[string]string{}
+		}
+		fields["keep"] = keep
+	}
 	if got.Note != "" {
 		fields["note"] = got.Note
 	}
-	if err := closeDream(repoDir, projDir, cacheDir, p, personal, store.DreamAccepted, "", got.ID, fields); err != nil {
+	if err := closeDream(repoDir, projDir, cacheDir, p, personal, store.DreamAccepted, "", got.ID, fields, inLock); err != nil {
+		if errors.Is(err, ErrDreamStale) {
+			return got, err // nothing was applied
+		}
 		return got, fmt.Errorf("proposal %s was applied, but closing it failed: %w", ref, err)
 	}
 	got.Proposal.Status = store.DreamAccepted
@@ -310,7 +359,7 @@ func RejectDream(repoDir, projDir, cacheDir string, ref, reason string) (store.D
 	if err != nil {
 		return p, err
 	}
-	if err := closeDream(repoDir, projDir, cacheDir, p, personal, store.DreamRejected, strings.TrimSpace(reason), "", nil); err != nil {
+	if err := closeDream(repoDir, projDir, cacheDir, p, personal, store.DreamRejected, strings.TrimSpace(reason), "", nil, nil); err != nil {
 		return p, err
 	}
 	p.Status, p.RejectReason = store.DreamRejected, strings.TrimSpace(reason)
@@ -320,7 +369,7 @@ func RejectDream(repoDir, projDir, cacheDir string, ref, reason string) (store.D
 
 // closeDream records the decision: in the cache for a personal proposal, with
 // no backend write; otherwise in the backend's queue and event log.
-func closeDream(repoDir, projDir, cacheDir string, p store.DreamProposal, personal bool, status, reason, entity string, size map[string]string) error {
+func closeDream(repoDir, projDir, cacheDir string, p store.DreamProposal, personal bool, status, reason, entity string, size map[string]string, check func() error) error {
 	decide := func(list []store.DreamProposal) {
 		for i := range list {
 			if list[i].N == p.N {
@@ -336,7 +385,12 @@ func closeDream(repoDir, projDir, cacheDir string, p store.DreamProposal, person
 		decide(list)
 		return store.SavePersonalDream(cacheDir, list)
 	}
-	return MutateAndSnapshot(repoDir, projDir, func() (string, error) {
+	return mutateAndSnapshot(repoDir, projDir, check != nil, func() (string, error) {
+		if check != nil {
+			if err := check(); err != nil {
+				return "", err
+			}
+		}
 		list, err := store.LoadDreamProposals(repoDir)
 		if err != nil {
 			return "", err
@@ -410,7 +464,7 @@ func dreamSizeBefore(repoDir string, p store.DreamProposal) dreamSize {
 // after is the fields of the accept's event: id is the note made or changed. A
 // move changes no text, so it has no size.
 func (z dreamSize) after(repoDir, kind, id string) map[string]string {
-	if kind == dreamKindTrigger {
+	if kind == dreamKindTrigger || kind == dreamKindConflict {
 		return nil
 	}
 	n := 0

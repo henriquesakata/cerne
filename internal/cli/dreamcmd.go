@@ -460,7 +460,7 @@ func newDreamAcceptCmd(dir *string) *cobra.Command {
 				return err
 			}
 			return acceptDreams(cmd.OutOrStdout(), refs, func(ref string) (app.DreamAccepted, error) {
-				return app.AcceptDream(ctx.repoDir, ctx.projDir, filepath.Dir(ctx.repoDir), instr, ref)
+				return app.AcceptDream(ctx.repoDir, ctx.projDir, filepath.Dir(ctx.repoDir), instr, ref, "")
 			})
 		},
 	}

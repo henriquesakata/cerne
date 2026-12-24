@@ -52,7 +52,7 @@ func handleDreamAccept(w http.ResponseWriter, repoDir, projDir, num string) {
 		writeJSON(w, http.StatusInternalServerError, errorBody(err.Error()))
 		return
 	}
-	got, err := app.AcceptDream(repoDir, projDir, filepath.Dir(repoDir), instr, num)
+	got, err := app.AcceptDream(repoDir, projDir, filepath.Dir(repoDir), instr, num, "")
 	if err != nil {
 		writeJSON(w, dreamDecisionStatus(err), errorBody(err.Error()))
 		return

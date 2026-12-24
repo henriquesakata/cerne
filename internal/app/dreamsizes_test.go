@@ -37,7 +37,7 @@ func TestAcceptDream_RecordsWhatItDidToTheNotes(t *testing.T) {
 		kind    string
 		out, in int
 	}{{"retire", 1, 0}, {"merge", 3, 1}, {"supersede", 1, 1}, {"new", 0, 1}, {"errata", 0, 0}} {
-		got, err := AcceptDream(repo, proj, cache, nil, strconv.Itoa(i+1))
+		got, err := AcceptDream(repo, proj, cache, nil, strconv.Itoa(i+1), "")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -66,7 +66,7 @@ func TestAcceptDream_AnInstructionChangesNoNote(t *testing.T) {
 		t.Fatal(err)
 	}
 	dreamQueued(t, repo, proj, cache, store.DreamProposal{Kind: "instruction", Target: "AGENTS.md", Line: "Run `make test`.", Text: "Run `go test`.", Reason: "r"})
-	if _, err := AcceptDream(repo, proj, cache, []lint.InstructionFile{{Path: "AGENTS.md", Text: text}}, "1"); err != nil {
+	if _, err := AcceptDream(repo, proj, cache, []lint.InstructionFile{{Path: "AGENTS.md", Text: text}}, "1", ""); err != nil {
 		t.Fatal(err)
 	}
 	p := dreamEvent(t, repo, "dream.accepted").Payload
@@ -87,7 +87,7 @@ func TestAcceptDream_AnUnreadableTextWritesNoSize(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(repo, "content", "errata", a.ID+".md"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := AcceptDream(repo, proj, cache, nil, "1"); err != nil {
+	if _, err := AcceptDream(repo, proj, cache, nil, "1", ""); err != nil {
 		t.Fatal(err)
 	}
 	p := dreamEvent(t, repo, "dream.accepted").Payload

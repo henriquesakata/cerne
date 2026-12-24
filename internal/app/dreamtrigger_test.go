@@ -180,7 +180,7 @@ func TestAcceptDream_ATriggerChangesThePlaceInOneCommitAndNothingElse(t *testing
 	repo, proj, cache := triggerQueued(t)
 	body, _ := store.LoadNoteContent(repo, "N-0001")
 	before := headCommits(t, repo)
-	got, err := AcceptDream(repo, proj, cache, nil, "1")
+	got, err := AcceptDream(repo, proj, cache, nil, "1", "")
 	if err != nil || got.ID != "N-0001" {
 		t.Fatalf("accept = %+v, %v", got, err)
 	}
@@ -229,7 +229,7 @@ func TestDreamStale_ANoteThatMovedAfterThePass(t *testing.T) {
 			t.Errorf("%s: views = %+v, %v", name, views, err)
 		}
 		before := headCommits(t, repo)
-		if _, err := AcceptDream(repo, proj, cache, nil, "1"); !errors.Is(err, ErrDreamStale) || headCommits(t, repo) != before {
+		if _, err := AcceptDream(repo, proj, cache, nil, "1", ""); !errors.Is(err, ErrDreamStale) || headCommits(t, repo) != before {
 			t.Errorf("%s: accept = %v", name, err)
 		}
 	}
@@ -259,7 +259,7 @@ func TestAcceptDream_ATriggerDoesNotOrphanTheForbiddenWords(t *testing.T) {
 	h := noteHashes(t, repo, "N-0001")
 	dreamQueued(t, repo, proj, cache, store.DreamProposal{Kind: "trigger", Target: "N-0001", From: store.DreamFromNotes, NoteHashes: h,
 		NewComponents: &[]string{}, ComponentsBefore: []string{domain.GlossaryComponent}})
-	if _, err := AcceptDream(repo, proj, cache, nil, "1"); !errors.Is(err, domain.ErrForbidNotGlossary) {
+	if _, err := AcceptDream(repo, proj, cache, nil, "1", ""); !errors.Is(err, domain.ErrForbidNotGlossary) {
 		t.Fatalf("accept = %v", err)
 	}
 }
@@ -330,7 +330,7 @@ func TestDreamStale_ACardSaidItHelpedAfterTheIngest(t *testing.T) {
 		t.Fatalf("views = %+v, %v", views, err)
 	}
 	before := headCommits(t, repo)
-	_, err = AcceptDream(repo, proj, cache, nil, "1")
+	_, err = AcceptDream(repo, proj, cache, nil, "1", "")
 	if !errors.Is(err, ErrDreamStale) || !strings.Contains(err.Error(), "helped in a context") || headCommits(t, repo) != before {
 		t.Errorf("accept = %v", err)
 	}
@@ -345,7 +345,7 @@ func TestAcceptDream_ATriggerNeedsTheAnswers(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := AcceptDream(repo, proj, cache, nil, "1"); err == nil {
+	if _, err := AcceptDream(repo, proj, cache, nil, "1", ""); err == nil {
 		t.Fatal("accepted with the answers unread")
 	}
 	if n, _ := store.LoadNote(repo, "N-0001"); len(n.Components) != 2 {
@@ -363,7 +363,7 @@ func TestAcceptDream_ATriggerWithoutItsNewListsIsRefused(t *testing.T) {
 	dreamQueued(t, repo, proj, cache, store.DreamProposal{Kind: "trigger", Target: "N-0001", From: store.DreamFromNotes,
 		NoteHashes: noteHashes(t, repo, "N-0001"), WhenBefore: n.When, ComponentsBefore: n.Components})
 	before := headCommits(t, repo)
-	if _, err := AcceptDream(repo, proj, cache, nil, "1"); !errors.Is(err, ErrDreamStale) || !strings.Contains(err.Error(), "cerne dream reject 1") || headCommits(t, repo) != before {
+	if _, err := AcceptDream(repo, proj, cache, nil, "1", ""); !errors.Is(err, ErrDreamStale) || !strings.Contains(err.Error(), "cerne dream reject 1") || headCommits(t, repo) != before {
 		t.Errorf("accept = %v", err)
 	}
 }

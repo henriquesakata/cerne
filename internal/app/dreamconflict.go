@@ -1,6 +1,7 @@
 package app
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -157,4 +158,44 @@ func dreamConflictStands(repoDir, projDir string, p store.DreamProposal, hashes 
 		}
 	}
 	return len(p.Sides) > 0
+}
+
+// dreamKept is the side of p that keep names and the one that loses to it.
+// Without one of the two it refuses, showing both.
+func dreamKept(p store.DreamProposal, keep string) (winner, loser store.DreamSide, err error) {
+	ref := DreamLabel(p)
+	if len(p.Sides) != 2 {
+		return winner, loser, fmt.Errorf("%w: proposal %s carries no two sides, as after an older cerne rewrote the queue; nothing was changed — reject it with 'cerne dream reject %s'", ErrDreamStale, ref, ref)
+	}
+	a, b := p.Sides[0], p.Sides[1]
+	switch keep {
+	case a.ID:
+		return a, b, nil
+	case b.ID:
+		return b, a, nil
+	}
+	return winner, loser, fmt.Errorf("%w: proposal %s is a contradiction: %s\n  %s says: %q\n  %s says: %q\nnothing was changed — run 'cerne dream accept %s --keep %s' or 'cerne dream accept %s --keep %s', or, when both hold, 'cerne dream reject %s --reason \"both hold\"'",
+		ErrDreamKeep, ref, p.Question, a.ID, a.Quote, b.ID, b.Quote, ref, a.ID, ref, b.ID, ref)
+}
+
+// dreamQuoteLine is the line of the instruction file where the quote starts, 0
+// when it is not there.
+func dreamQuoteLine(repoDir, projDir string, s store.DreamSide) int {
+	text, _ := dreamSideText(repoDir, projDir, s.ID)
+	before, _, found := strings.Cut(strings.ReplaceAll(text, "\r\n", "\n"), s.Quote)
+	if !found {
+		return 0
+	}
+	return strings.Count(before, "\n") + 1
+}
+
+// dreamConflictEdit is what a person does about the side that lost when it is
+// not a note: cerne changes neither a decision nor an instruction file.
+func dreamConflictEdit(repoDir, projDir string, winner, loser store.DreamSide) string {
+	if dreamDecisionID.MatchString(loser.ID) {
+		return fmt.Sprintf("%s was not changed: a decision has its own cycle. If it no longer holds, record what holds now with 'cerne decision new' and run 'cerne decision supersede %s --by D-NNNN --reason \"%s holds\"'. What it would say:\n%s",
+			loser.ID, loser.ID, winner.ID, winner.Other)
+	}
+	return fmt.Sprintf("%s was not changed: edit line %d, which says %q, and commit it yourself. What it would say:\n%s",
+		loser.ID, dreamQuoteLine(repoDir, projDir, loser), loser.Quote, winner.Other)
 }
