@@ -94,6 +94,17 @@ func TestPrintDreamNote_CheckThatWarns(t *testing.T) {
 	}
 }
 
+// F-0736: a comment line heads the cases below it in pending, one line, no
+// case of its own.
+func TestPrintDreamNote_CheckCommentHeadsTheCases(t *testing.T) {
+	var b strings.Builder
+	printDreamNote(&b, app.DreamView{DreamProposal: store.DreamProposal{N: 4, Kind: "check", Target: "N-0001", From: store.DreamFromNotes, Scope: "project",
+		Check: &store.DreamCheck{Rule: "r", How: "lint", Where: "scripts", Message: "m", Passes: "// a.go\none\ntwo", Fails: "// a.go\nthree"}}})
+	if got := b.String(); !strings.Contains(got, "passes:\n      // a.go\n      | one\n      | two\n") || !strings.Contains(got, "fails:\n      // a.go\n      | three\n") {
+		t.Errorf("%s", got)
+	}
+}
+
 // F-0736 crit. 5: with the flow off a check waits; it is not called stale.
 func TestPrintDreamNote_WaitsForTheFlow(t *testing.T) {
 	var b strings.Builder

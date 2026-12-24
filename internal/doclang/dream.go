@@ -91,17 +91,20 @@ var dreamCheckText = map[Lang]struct {
 	},
 }
 
-// dreamCheckCases shows each line of text as a case of its own, and returns
-// the labels the criteria cite them by.
+// dreamCheckCases shows each case of text as one of its own, and returns the
+// labels the criteria cite them by. A comment line heads the cases below it
+// and has no label.
 func dreamCheckCases(prefix, text string) (shown, labels string) {
 	var blocks, names []string
-	for _, line := range strings.Split(text, "\n") {
-		if strings.TrimSpace(line) == "" {
-			continue
+	for _, g := range DreamExampleGroups(text) {
+		if g.Head != "" {
+			blocks = append(blocks, fenced(g.Head))
 		}
-		name := fmt.Sprintf("%s%d", prefix, len(names)+1)
-		names = append(names, name)
-		blocks = append(blocks, "**"+name+"**\n"+fenced(line))
+		for _, c := range g.Cases {
+			name := fmt.Sprintf("%s%d", prefix, len(names)+1)
+			names = append(names, name)
+			blocks = append(blocks, "**"+name+"**\n"+fenced(c))
+		}
 	}
 	return strings.Join(blocks, "\n\n"), strings.Join(names, ", ")
 }

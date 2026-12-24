@@ -11,7 +11,7 @@ func TestDreamExampleGroups(t *testing.T) {
 		in   string
 		want []DreamCaseGroup
 	}{
-		"plain lines":        {"a\n\n  b  ", []DreamCaseGroup{{Cases: []string{"a", "b"}}}},
+		"plain lines":        {"a\n\n  b  ", []DreamCaseGroup{{Cases: []string{"a", "  b  "}}}},
 		"a heading":          {"// internal/x/a.go\nvar ask = canAsk\nother", []DreamCaseGroup{{Head: "// internal/x/a.go", Cases: []string{"var ask = canAsk", "other"}}}},
 		"two headings":       {"# one\na\n-- two\nb", []DreamCaseGroup{{Head: "# one", Cases: []string{"a"}}, {Head: "-- two", Cases: []string{"b"}}}},
 		"cases then heading": {"a\n/* x */\nb", []DreamCaseGroup{{Cases: []string{"a"}}, {Head: "/* x */", Cases: []string{"b"}}}},

@@ -645,6 +645,35 @@ func TestAcceptDream_CheckThatWarnsWithCases(t *testing.T) {
 	}
 }
 
+// F-0736: a comment line heads the cases below it in the card; it has no
+// number and the criteria count the cases only.
+func TestAcceptDream_CheckCommentLinesHeadTheCases(t *testing.T) {
+	repo, proj, cache, pass := checkFixture(t)
+	answer := checkAnswer(t, map[string]any{"passes": "// a.go\nkeep one\nkeep two\n# b.go\nkeep three", "fails": "// a.go\nbad one"})
+	if _, err := IngestDreamNotes(repo, proj, pass, 1, rawNotes(t, answer), DreamRun{}, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	accepted, err := AcceptDream(repo, proj, cache, nil, "1", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	spec, err := os.ReadFile(FeatureDocPath(repo, accepted.ID, "spec.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"(F1)", "(P1, P2, P3)", "```\n// a.go\n```\n\n**P1**\n```\nkeep one\n```", "**P2**\n```\nkeep two\n```",
+		"```\n# b.go\n```\n\n**P3**\n```\nkeep three\n```", "```\n// a.go\n```\n\n**F1**\n```\nbad one\n```",
+	} {
+		if !strings.Contains(string(spec), want) {
+			t.Errorf("the spec lacks %q:\n%s", want, spec)
+		}
+	}
+	if strings.Contains(string(spec), "**P4**") || strings.Contains(string(spec), "**F2**") {
+		t.Errorf("a comment line is numbered:\n%s", spec)
+	}
+}
+
 // F-0736 crit. 2, 6: two rules of one note in one answer are both queued; the
 // second waits for the card of the first and is accepted after it.
 func TestDreamCheck_TwoRulesOfOneNote(t *testing.T) {

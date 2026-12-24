@@ -15,6 +15,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/henriquesakata/cerne/internal/app"
+	"github.com/henriquesakata/cerne/internal/doclang"
 	"github.com/henriquesakata/cerne/internal/harness"
 	"github.com/henriquesakata/cerne/internal/llm"
 	"github.com/henriquesakata/cerne/internal/project"
@@ -224,8 +225,11 @@ func printDreamNote(out io.Writer, v app.DreamView) {
 		// not block: it trims, and the indentation of an example is part of it
 		for _, x := range [][2]string{{"passes", k.Passes}, {"fails", k.Fails}} {
 			fmt.Fprintf(out, "    %s:\n", x[0])
-			for _, c := range strings.Split(x[1], "\n") { // one case per line
-				if strings.TrimSpace(c) != "" {
+			for _, g := range doclang.DreamExampleGroups(x[1]) { // one case per line
+				if g.Head != "" {
+					fmt.Fprintf(out, "      %s\n", strings.ReplaceAll(g.Head, "\n", "\n      "))
+				}
+				for _, c := range g.Cases {
 					fmt.Fprintf(out, "      | %s\n", c)
 				}
 			}
