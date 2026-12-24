@@ -170,7 +170,8 @@ func DreamPending(repoDir, cacheDir string) ([]store.DreamProposal, error) {
 // DreamAccepted is what accepting a proposal did.
 type DreamAccepted struct {
 	Proposal  store.DreamProposal
-	ID        string // the note created, changed or retired
+	ID        string // the note created, changed or retired, or the runbook
+	Note      string // a runbook of a note that mixed: the shorter note it left (F-0734)
 	Diff      string // an instruction proposal: the change made to the file
 	MemoryDir string // a personal proposal: where the agent's memory lives, "" when not found
 }
@@ -217,7 +218,7 @@ func AcceptDream(repoDir, projDir, cacheDir string, instr []lint.InstructionFile
 	}
 	got := DreamAccepted{Proposal: p}
 	var cards, comps []string // a proposal that retires or edits an instruction links nothing
-	if p.Kind != "retire" && p.Kind != "instruction" && !personal {
+	if p.Kind != "retire" && p.Kind != "instruction" && !dreamRunbookErrata(p) && !personal {
 		cards, comps = dreamCardsOf(repoDir, p)
 	}
 	reason := firstNonEmpty(p.Reason, fmt.Sprintf("dream proposal %s", DreamLabel(p)))
@@ -234,7 +235,11 @@ func AcceptDream(repoDir, projDir, cacheDir string, instr []lint.InstructionFile
 		}
 		got.ID = note.ID
 	case p.Kind == "errata":
-		if _, err := addErrataLinked(repoDir, projDir, p.Target, p.Text, EventActor(), nil, false, cards); err != nil {
+		var inLock func() error // a note's erratum is refused by its link alone
+		if dreamRunbookErrata(p) {
+			inLock = check
+		}
+		if _, err := addErrataLinked(repoDir, projDir, p.Target, p.Text, EventActor(), nil, false, cards, inLock); err != nil {
 			return got, err
 		}
 		got.ID = p.Target
@@ -259,6 +264,10 @@ func AcceptDream(repoDir, projDir, cacheDir string, instr []lint.InstructionFile
 			return got, err
 		}
 		got.ID = p.Target
+	case p.Kind == dreamKindRunbook:
+		if got.ID, got.Note, err = acceptDreamRunbook(repoDir, projDir, p, check, cards, comps); err != nil {
+			return got, err
+		}
 	case p.Kind == dreamKindTrigger:
 		if err := moveNote(repoDir, projDir, p, check); err != nil {
 			return got, err
@@ -271,7 +280,16 @@ func AcceptDream(repoDir, projDir, cacheDir string, instr []lint.InstructionFile
 	default:
 		return got, fmt.Errorf("proposal %s has the kind %q, which this cerne does not apply", ref, p.Kind)
 	}
-	if err := closeDream(repoDir, projDir, cacheDir, p, personal, store.DreamAccepted, "", got.ID, size.after(repoDir, p.Kind, got.ID)); err != nil {
+	// The size is of the notes: of a runbook proposal, the shorter note it left.
+	wrote := got.ID
+	if p.Kind == dreamKindRunbook || dreamRunbookErrata(p) {
+		wrote = got.Note
+	}
+	fields := size.after(repoDir, p.Kind, wrote)
+	if got.Note != "" {
+		fields["note"] = got.Note
+	}
+	if err := closeDream(repoDir, projDir, cacheDir, p, personal, store.DreamAccepted, "", got.ID, fields); err != nil {
 		return got, fmt.Errorf("proposal %s was applied, but closing it failed: %w", ref, err)
 	}
 	got.Proposal.Status = store.DreamAccepted
@@ -355,7 +373,18 @@ func dreamSizeBefore(repoDir string, p store.DreamProposal) dreamSize {
 		return z
 	case "supersede", "merge":
 		z.in = 1
-	case "errata", "retire":
+	case dreamKindRunbook:
+		if p.Target == "" {
+			return z // no note left or changed
+		}
+		if p.Keeps != "" {
+			z.in = 1
+		}
+	case "errata":
+		if dreamRunbookErrata(p) {
+			return z // no note changes
+		}
+	case "retire":
 	default:
 		return z // an instruction touches no note
 	}
@@ -377,7 +406,7 @@ func (z dreamSize) after(repoDir, kind, id string) map[string]string {
 		return nil
 	}
 	n := 0
-	if kind != "retire" && kind != "instruction" {
+	if kind != "retire" && kind != "instruction" && id != "" {
 		text, err := dreamNoteText(repoDir, id)
 		z.unread = z.unread || err != nil
 		n = utf8.RuneCountInString(text)

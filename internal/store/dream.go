@@ -75,8 +75,8 @@ type DreamProposal struct {
 	// A "trigger" proposal of the pass over the notes (F-0732): the whole new
 	// lists, nil for one that stays and empty for one that is cleared, and the
 	// lists the pass read.
-	NewWhen          *[]string `json:"new_when,omitempty"`
-	NewComponents    *[]string `json:"new_components,omitempty"`
+	NewWhen       *[]string `json:"new_when,omitempty"`
+	NewComponents *[]string `json:"new_components,omitempty"`
 	// A "runbook" proposal of a note that mixes a decision with a procedure
 	// (F-0734): the text that stays as a note, shortened, with Gist its gist.
 	// Title and Text are the runbook's.

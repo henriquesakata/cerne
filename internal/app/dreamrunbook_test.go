@@ -2,12 +2,18 @@ package app
 
 import (
 	"encoding/json"
+	"errors"
+	"os/exec"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/henriquesakata/cerne/internal/doclang"
 	"github.com/henriquesakata/cerne/internal/domain"
+	"github.com/henriquesakata/cerne/internal/gitback"
 	"github.com/henriquesakata/cerne/internal/store"
 )
 
@@ -158,7 +164,6 @@ func TestFilterDreamProposals_Runbook(t *testing.T) {
 			break
 		}
 	}
-	_ = domain.RunbookActive
 }
 
 // F-0734 crit. 1, 3, 7
@@ -199,5 +204,180 @@ func TestBuildDreamPrompt_OffersTheRunbookKind(t *testing.T) {
 		if !strings.Contains(got, w) {
 			t.Errorf("the prompt lacks %q", w)
 		}
+	}
+}
+
+// runbookQueued is a project with a tagged, linked and triggered note and a
+// "runbook" proposal of it in the queue, as an ingestion queues it.
+func runbookQueued(t *testing.T, keeps string) (repo, proj, cache string, note store.Note) {
+	t.Helper()
+	repo, proj, cache = notesProject(t, map[string]string{"a.go": "package a\n"})
+	seedNotes(t, repo, proj, store.Note{ID: "N-0001", Title: "Release by hand", Reason: "Tag, push, check.", Informs: []string{"D-0001"}, Facets: []string{"infra"}, Components: []string{"cli"}, When: []string{"bash:git tag"}})
+	seedRunbook(t, repo, proj, "Something else entirely")
+	pass, _, err := BuildDreamNotes(repo, proj, cache, "", notesFile, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	fields := map[string]any{"target": "N-0001", "title": "Cut a release", "text": runbookBody(repo, 3), "removed": []string{}}
+	if keeps != "" {
+		fields["keeps"], fields["gist"] = keeps, "Releases are cut by hand."
+	}
+	kept, dropped := triggerFilter(t, repo, proj, pass, nil, runbookRaw(t, fields))
+	if len(kept) != 1 {
+		t.Fatalf("dropped %v", dropped)
+	}
+	note, err = store.LoadNote(repo, "N-0001")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dreamQueued(t, repo, proj, cache, kept[0])
+	return repo, proj, cache, note
+}
+
+func headOf(t *testing.T, repo string) string {
+	t.Helper()
+	sha, err := gitback.HeadSHA(repo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return sha
+}
+
+// F-0734 crit. 5
+func TestAcceptDream_ARunbookTakesTheNoteOutInOneCommit(t *testing.T) {
+	repo, proj, cache, note := runbookQueued(t, "")
+	before := headOf(t, repo)
+	got, err := AcceptDream(repo, proj, cache, nil, "1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	rb, err := store.LoadRunbook(repo, got.ID)
+	if err != nil || rb.State != domain.RunbookActive || rb.Title != "Cut a release" || !slices.Equal(rb.Components, note.Components) || !slices.Equal(rb.Facets, note.Facets) {
+		t.Fatalf("runbook %+v, %v", rb, err)
+	}
+	body, _ := store.LoadRunbookContent(repo, rb.ID)
+	for _, w := range []string{"S3.", "[[N-0001]]", "[[D-0001]]", "lint:ok-superseded N-0001"} {
+		if !strings.Contains(body, w) {
+			t.Errorf("the runbook lacks %q:\n%s", w, body)
+		}
+	}
+	n, _ := store.LoadNote(repo, "N-0001")
+	if n.State != domain.NoteSuperseded || n.SupersededBy != rb.ID || got.Note != "" {
+		t.Errorf("note %+v, got %+v", n, got)
+	}
+	// two commits: the accept and the closing of the proposal
+	out, err := exec.Command("git", "-C", repo, "rev-list", "--count", before+"..HEAD").Output()
+	if err != nil || strings.TrimSpace(string(out)) != "2" {
+		t.Errorf("commits = %s, %v", out, err)
+	}
+	e := dreamEvent(t, repo, "dream.accepted")
+	if e == nil || e.EntityID != rb.ID || e.Payload["kind"] != "runbook" || e.Payload["notes_out"] != "1" || e.Payload["notes_in"] != "0" || e.Payload["chars_after"] != "0" || e.Payload["chars_before"] == "0" {
+		t.Errorf("event %+v", e)
+	}
+}
+
+// F-0734 crit. 7
+func TestAcceptDream_AMixedNoteShortensAndPointsAtTheRunbook(t *testing.T) {
+	repo, proj, cache, note := runbookQueued(t, "A release is cut by hand, never by CI: the owner's call.")
+	got, err := AcceptDream(repo, proj, cache, nil, "1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	old, _ := store.LoadNote(repo, "N-0001")
+	succ, err := store.LoadNote(repo, got.Note)
+	if err != nil || old.State != domain.NoteSuperseded || old.SupersededBy != succ.ID || succ.Title != note.Title || succ.Gist != "Releases are cut by hand." || !slices.Equal(succ.When, note.When) || !slices.Equal(succ.Informs, note.Informs) {
+		t.Fatalf("old %+v, succ %+v, %v", old, succ, err)
+	}
+	text, _ := dreamNoteText(repo, succ.ID)
+	if !strings.HasPrefix(text, "A release is cut by hand") || !strings.HasSuffix(text, "[["+got.ID+"]]") {
+		t.Errorf("successor = %q", text)
+	}
+	e := dreamEvent(t, repo, "dream.accepted")
+	if e == nil || e.Payload["note"] != succ.ID || e.Payload["notes_in"] != "1" || e.Payload["chars_after"] != strconv.Itoa(utf8.RuneCountInString(text)) {
+		t.Errorf("event %+v", e)
+	}
+}
+
+// F-0734 crit. 4, 5: what the accept refuses, it refuses with nothing written.
+func TestAcceptDream_ARunbookRefusedChangesNothing(t *testing.T) {
+	for name, c := range map[string]struct {
+		keeps  string
+		breaks func(t *testing.T, repo, proj string)
+		want   error
+	}{
+		"the note changed": {"", func(t *testing.T, repo, proj string) {
+			if _, err := AddErrata(repo, proj, "N-0001", "One more step.", "human"); err != nil {
+				t.Fatal(err)
+			}
+		}, ErrDreamStale},
+		"the title was taken": {"", func(t *testing.T, repo, proj string) { seedRunbook(t, repo, proj, "cut a release") }, ErrDreamStale},
+		"an older cerne lost what stays": {"Kept.", func(t *testing.T, repo, proj string) {
+			rewriteQueue(t, repo, proj, func(p *store.DreamProposal) { p.Keeps = "" })
+		}, ErrDreamStale},
+		// fails after the runbook is written: a twin of the note refuses the successor
+		"the successor is refused": {"Kept.", func(t *testing.T, repo, proj string) {
+			if _, err := CreateNote(repo, proj, "Release by hand", "a twin", nil, nil, nil, nil, "", nil, false, true); err != nil {
+				t.Fatal(err)
+			}
+		}, ErrSimilarExists},
+	} {
+		repo, proj, cache, _ := runbookQueued(t, c.keeps)
+		c.breaks(t, repo, proj)
+		head := headOf(t, repo)
+		if _, err := AcceptDream(repo, proj, cache, nil, "1"); !errors.Is(err, c.want) {
+			t.Errorf("%s: %v", name, err)
+		}
+		n, _ := store.LoadNote(repo, "N-0001")
+		all, _ := store.LoadAllRunbooks(repo)
+		if n.State != domain.NoteActive || headOf(t, repo) != head || len(all) > 2 || (name != "the title was taken" && len(all) != 1) {
+			t.Errorf("%s: note %s, %d runbooks, head moved %v", name, n.State, len(all), headOf(t, repo) != head)
+		}
+	}
+}
+
+func rewriteQueue(t *testing.T, repo, proj string, f func(*store.DreamProposal)) {
+	t.Helper()
+	if err := MutateAndSnapshot(repo, proj, func() (string, error) {
+		q, err := store.LoadDreamProposals(repo)
+		if err != nil {
+			return "", err
+		}
+		f(&q[0])
+		return "cerne: queue", store.SaveDreamProposals(repo, q)
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// F-0734 crit. 2, 5
+func TestAcceptDream_ARunbookOfTheSessionsAndTheErratumOfOne(t *testing.T) {
+	repo, proj, _ := newFeatureBackend(t)
+	cache := t.TempDir()
+	old := seedRunbook(t, repo, proj, "Deploy the API")
+	dreamQueued(t, repo, proj, cache,
+		store.DreamProposal{Kind: "runbook", Title: "Run the tests", Text: runbookBody(repo, 3), Reason: "r"},
+		store.DreamProposal{Kind: "errata", Target: old.ID, Text: "S2 takes a flag now.", Reason: "r"},
+		store.DreamProposal{Kind: "errata", Target: old.ID, Text: "Another one.", Reason: "r"})
+	got, err := AcceptDream(repo, proj, cache, nil, "1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if rb, err := store.LoadRunbook(repo, got.ID); err != nil || rb.Title != "Run the tests" {
+		t.Fatalf("%+v, %v", rb, err)
+	}
+	if got, err := AcceptDream(repo, proj, cache, nil, "2"); err != nil || got.ID != old.ID {
+		t.Fatalf("errata = %+v, %v", got, err)
+	}
+	if doc, _ := store.LoadErrata(repo, old.ID); !strings.Contains(doc, "S2 takes a flag now.") {
+		t.Errorf("errata = %q", doc)
+	}
+	if e := dreamEvent(t, repo, "dream.accepted"); e.Payload["chars_before"] != "0" || e.Payload["notes_out"] != "0" {
+		t.Errorf("event %+v", e)
+	}
+	if _, err := TransitionRunbook(repo, proj, old.ID, "", "gone"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := AcceptDream(repo, proj, cache, nil, "3"); !errors.Is(err, ErrDreamStale) {
+		t.Errorf("errata of a retired runbook = %v", err)
 	}
 }

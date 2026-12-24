@@ -276,15 +276,7 @@ func transitionNote(repoDir, projDir, id, by, reason string, check func() error,
 			return "", errDryRun
 		}
 		oldState := n.State
-		n.State = newState
-		n.SupersededBy = by
-		n.Reason = reason
-		n.UpdatedAt = time.Now().UTC()
-		if err := store.SaveNote(repoDir, n); err != nil {
-			return "", err
-		}
-		ev := domain.NewEvent(id, "note.superseded", map[string]string{"by": by, "reason": reason}, EventActor())
-		if err := store.AppendEvent(repoDir, ev); err != nil {
+		if err := retireNote(repoDir, n, newState, by, reason); err != nil {
 			return "", err
 		}
 		out = NoteOutcome{ID: id, From: oldState, To: newState}
@@ -294,6 +286,16 @@ func transitionNote(repoDir, projDir, id, by, reason string, check func() error,
 		return NoteOutcome{}, err
 	}
 	return out, nil
+}
+
+// retireNote writes n out of the active notes into state, pointing at by, with
+// its event. It runs inside the caller's commit.
+func retireNote(repoDir string, n store.Note, state domain.NoteState, by, reason string) error {
+	n.State, n.SupersededBy, n.Reason, n.UpdatedAt = state, by, reason, time.Now().UTC()
+	if err := store.SaveNote(repoDir, n); err != nil {
+		return err
+	}
+	return store.AppendEvent(repoDir, domain.NewEvent(n.ID, "note.superseded", map[string]string{"by": by, "reason": reason}, EventActor()))
 }
 
 // SupersedeNoteWithContent corrects note id with new content (F-0530): in one
@@ -338,106 +340,115 @@ func supersedeNotes(repoDir, projDir string, ids []string, title, body, gist, re
 				return "", err
 			}
 		}
-		outs = nil // the closure reruns after a lost id race
-		var olds []store.Note
-		var facets, comps, informs, when, forbidAll []string
-		union := func(dst *[]string, src []string) {
-			for _, s := range src {
-				if !slices.Contains(*dst, s) {
-					*dst = append(*dst, s)
-				}
-			}
-		}
-		for _, id := range ids {
-			old, err := store.LoadNote(repoDir, id)
-			if errors.Is(err, store.ErrNotFound) {
-				return "", fmt.Errorf("note %s not found in backend", id)
-			}
-			if err != nil {
-				return "", err
-			}
-			if _, err := domain.TransitionNote(old.State, domain.ActionSupersede); err != nil {
-				if merge {
-					return "", fmt.Errorf("note %s is not active (it is %s): %w", id, old.State, err)
-				}
-				return "", err
-			}
-			olds = append(olds, old)
-			union(&facets, old.Facets)
-			union(&comps, old.Components)
-			union(&informs, old.Informs)
-			union(&when, old.When)
-			union(&forbidAll, old.Forbid)
-		}
-		if len(link) > 0 { // the successor also informs these (F-0698), in this commit
-			cleaned, err := validateInforms(repoDir, link)
-			if err != nil {
-				return "", err
-			}
-			union(&informs, cleaned)
-		}
-		t := strings.TrimSpace(title)
-		if t == "" {
-			t = strings.TrimSpace(doccheck.BodyTitle([]byte(body)))
-		}
-		if t == "" {
-			t = olds[0].Title
-		}
-		if _, err := guardNote(repoDir, t, ids, tagSet{facets, comps, informs}, force); err != nil {
-			return "", err
-		}
-		newID, err := store.NextID(repoDir, "N")
-		if err != nil {
-			return "", err
-		}
-		now := time.Now().UTC()
-		var forbid []string // F-0550: the words carry over, minus the one that is now the term
-		for _, w := range forbidAll {
-			if !strings.EqualFold(w, t) {
-				forbid = append(forbid, w)
-			}
-		}
-		if slices.Contains(comps, domain.GlossaryComponent) { // the successor is a term like a new one
-			if err := checkGlossaryCollision(repoDir, ids, t, forbid); err != nil {
-				return "", err
-			}
-		}
-		if dry {
-			return "", errDryRun
-		}
-		succ = store.Note{ID: newID, Title: t, State: domain.NoteActive, Informs: informs, Facets: facets,
-			Components: comps, When: when, Gist: gist, Forbid: forbid, CreatedAt: now, UpdatedAt: now}
-		if err := store.SaveNote(repoDir, succ); err != nil {
-			return "", err
-		}
-		if err := writeNoteBody(repoDir, newID, t, body); err != nil {
-			return "", err
-		}
-		if err := store.AppendEvent(repoDir, domain.NewEvent(newID, "note.created", withAuthor(map[string]string{"title": t}, by), EventActor())); err != nil {
-			return "", err
-		}
-		for _, old := range olds {
-			oldState := old.State
-			old.State, old.SupersededBy, old.Reason, old.UpdatedAt = domain.NoteSuperseded, newID, reason, now
-			if err := store.SaveNote(repoDir, old); err != nil {
-				return "", err
-			}
-			if err := store.AppendEvent(repoDir, domain.NewEvent(old.ID, "note.superseded", map[string]string{"by": newID, "reason": reason}, EventActor())); err != nil {
-				return "", err
-			}
-			if merge {
-				if err := carryReferenceLinks(repoDir, old.ID, newID); err != nil {
-					return "", err
-				}
-			}
-			outs = append(outs, NoteOutcome{ID: old.ID, From: oldState, To: domain.NoteSuperseded})
-		}
-		return fmt.Sprintf("cerne: supersede %s by %s (%s)", strings.Join(ids, ", "), newID, t), nil
+		var msg string
+		var err error
+		outs, succ, msg, err = writeSuccessor(repoDir, ids, title, body, gist, reason, merge, force, link, by, dry)
+		return msg, err
 	})
 	if err != nil {
 		return nil, store.Note{}, err
 	}
 	return outs, succ, nil
+}
+
+// writeSuccessor is the writes of supersedeNotes, inside the caller's commit,
+// with the commit's message.
+func writeSuccessor(repoDir string, ids []string, title, body, gist, reason string, merge, force bool, link []string, by DocAuthor, dry bool) ([]NoteOutcome, store.Note, string, error) {
+	var outs []NoteOutcome
+	var olds []store.Note
+	var facets, comps, informs, when, forbidAll []string
+	union := func(dst *[]string, src []string) {
+		for _, s := range src {
+			if !slices.Contains(*dst, s) {
+				*dst = append(*dst, s)
+			}
+		}
+	}
+	for _, id := range ids {
+		old, err := store.LoadNote(repoDir, id)
+		if errors.Is(err, store.ErrNotFound) {
+			return nil, store.Note{}, "", fmt.Errorf("note %s not found in backend", id)
+		}
+		if err != nil {
+			return nil, store.Note{}, "", err
+		}
+		if _, err := domain.TransitionNote(old.State, domain.ActionSupersede); err != nil {
+			if merge {
+				return nil, store.Note{}, "", fmt.Errorf("note %s is not active (it is %s): %w", id, old.State, err)
+			}
+			return nil, store.Note{}, "", err
+		}
+		olds = append(olds, old)
+		union(&facets, old.Facets)
+		union(&comps, old.Components)
+		union(&informs, old.Informs)
+		union(&when, old.When)
+		union(&forbidAll, old.Forbid)
+	}
+	if len(link) > 0 { // the successor also informs these (F-0698), in this commit
+		cleaned, err := validateInforms(repoDir, link)
+		if err != nil {
+			return nil, store.Note{}, "", err
+		}
+		union(&informs, cleaned)
+	}
+	t := strings.TrimSpace(title)
+	if t == "" {
+		t = strings.TrimSpace(doccheck.BodyTitle([]byte(body)))
+	}
+	if t == "" {
+		t = olds[0].Title
+	}
+	if _, err := guardNote(repoDir, t, ids, tagSet{facets, comps, informs}, force); err != nil {
+		return nil, store.Note{}, "", err
+	}
+	newID, err := store.NextID(repoDir, "N")
+	if err != nil {
+		return nil, store.Note{}, "", err
+	}
+	now := time.Now().UTC()
+	var forbid []string // F-0550: the words carry over, minus the one that is now the term
+	for _, w := range forbidAll {
+		if !strings.EqualFold(w, t) {
+			forbid = append(forbid, w)
+		}
+	}
+	if slices.Contains(comps, domain.GlossaryComponent) { // the successor is a term like a new one
+		if err := checkGlossaryCollision(repoDir, ids, t, forbid); err != nil {
+			return nil, store.Note{}, "", err
+		}
+	}
+	if dry {
+		return nil, store.Note{}, "", errDryRun
+	}
+	succ := store.Note{ID: newID, Title: t, State: domain.NoteActive, Informs: informs, Facets: facets,
+		Components: comps, When: when, Gist: gist, Forbid: forbid, CreatedAt: now, UpdatedAt: now}
+	if err := store.SaveNote(repoDir, succ); err != nil {
+		return nil, store.Note{}, "", err
+	}
+	if err := writeNoteBody(repoDir, newID, t, body); err != nil {
+		return nil, store.Note{}, "", err
+	}
+	if err := store.AppendEvent(repoDir, domain.NewEvent(newID, "note.created", withAuthor(map[string]string{"title": t}, by), EventActor())); err != nil {
+		return nil, store.Note{}, "", err
+	}
+	for _, old := range olds {
+		oldState := old.State
+		old.State, old.SupersededBy, old.Reason, old.UpdatedAt = domain.NoteSuperseded, newID, reason, now
+		if err := store.SaveNote(repoDir, old); err != nil {
+			return nil, store.Note{}, "", err
+		}
+		if err := store.AppendEvent(repoDir, domain.NewEvent(old.ID, "note.superseded", map[string]string{"by": newID, "reason": reason}, EventActor())); err != nil {
+			return nil, store.Note{}, "", err
+		}
+		if merge {
+			if err := carryReferenceLinks(repoDir, old.ID, newID); err != nil {
+				return nil, store.Note{}, "", err
+			}
+		}
+		outs = append(outs, NoteOutcome{ID: old.ID, From: oldState, To: domain.NoteSuperseded})
+	}
+	return outs, succ, fmt.Sprintf("cerne: supersede %s by %s (%s)", strings.Join(ids, ", "), newID, t), nil
 }
 
 // KeepNote marks note id as durable in the backend clone at repoDir: the note

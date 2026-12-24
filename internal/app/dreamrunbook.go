@@ -135,3 +135,77 @@ Active runbooks of the project:
 When one of them already covers the case, do not propose another: propose {"kind": "errata", "target": "RB-0001", "text": "what to add to it", "reason": ""}, with the id of that runbook.
 `, strings.Join(headings, ", "), doclang.Section(doclang.Runbook, "Procedure", l), dreamMinSteps, listed)
 }
+
+// acceptDreamRunbook creates the runbook of p and, for one of a note, takes the
+// note out or leaves a shorter one that points at it, all in one commit: a part
+// that fails writes nothing. noteID is that shorter note.
+func acceptDreamRunbook(repoDir, projDir string, p store.DreamProposal, check func() error, cards, comps []string) (rbID, noteID string, err error) {
+	by := docAuthor(projDir) // outside the backend lock (F-0621)
+	reason := firstNonEmpty(p.Reason, fmt.Sprintf("dream proposal %s", DreamLabel(p)))
+	refuse := func(why string) error {
+		return fmt.Errorf("%w: %s; nothing was changed — reject it with 'cerne dream reject %s'", ErrDreamStale, why, DreamLabel(p))
+	}
+	err = mutateAndSnapshot(repoDir, projDir, true, func() (string, error) {
+		rbID, noteID = "", ""
+		if err := check(); err != nil {
+			return "", err
+		}
+		// An older cerne that rewrites the queue drops Keeps, and with it the
+		// part of the note that stays: Why says whether there was one.
+		if p.Target != "" && (p.NoteHashes[p.Target] == "" || !(p.Why == dreamWhyProcedure && p.Keeps == "" || p.Why == dreamWhyMixed && p.Keeps != "")) {
+			return "", refuse("proposal " + DreamLabel(p) + " lost a field, as after an older cerne rewrote the queue")
+		}
+		if drop := dreamRunbookDrop(repoDir, p.Title, p.Text); drop != "" {
+			return "", refuse("the runbook cannot be created (" + drop + ")")
+		}
+		rb := store.Runbook{Title: p.Title, Components: comps}
+		links := cards
+		var note store.Note
+		if p.Target != "" {
+			var err error
+			if note, err = store.LoadNote(repoDir, p.Target); err != nil {
+				return "", err
+			}
+			rb.Facets, rb.Components = note.Facets, note.Components
+			links = append([]string{note.ID}, note.Informs...)
+		}
+		rb, err := writeRunbook(repoDir, rb, p.Text+dreamRunbookSource(store.DocsLanguage(repoDir), note.ID, links), by)
+		if err != nil {
+			return "", err
+		}
+		rbID = rb.ID
+		switch {
+		case p.Target == "":
+		case p.Keeps == "":
+			state, err := domain.TransitionNote(note.State, domain.ActionSupersede)
+			if err != nil {
+				return "", err
+			}
+			if err := retireNote(repoDir, note, state, rb.ID, reason); err != nil {
+				return "", err
+			}
+		default:
+			_, succ, _, err := writeSuccessor(repoDir, []string{note.ID}, "", p.Keeps+"\n\nRunbook: [["+rb.ID+"]]", p.Gist, reason, false, false, nil, by, false)
+			if err != nil {
+				return "", err
+			}
+			noteID = succ.ID
+		}
+		return fmt.Sprintf("cerne: create %s (%s) from dream proposal %s", rb.ID, p.Title, DreamLabel(p)), nil
+	})
+	return rbID, noteID, err
+}
+
+// dreamRunbookSource is the line that ends a runbook of the dreaming: what it
+// came from, as links the graph reads (a runbook has no link field). The note
+// it replaces is marked as a mention on purpose.
+func dreamRunbookSource(l doclang.Lang, replaced string, ids []string) string {
+	if len(ids) == 0 {
+		return ""
+	}
+	line := "\n\n" + doclang.Display(doclang.SourceLabel, l) + ": [[" + strings.Join(ids, "]], [[") + "]]"
+	if replaced != "" {
+		line += " <!-- lint:ok-superseded " + replaced + " -->"
+	}
+	return line
+}
