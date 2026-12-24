@@ -305,4 +305,6 @@ func TestFilterDreamNotes_TriggerChecksWhatIsAdded(t *testing.T) {
 	}
 	triggerDrop(t, repo, proj, cache, "N-0001", `"when":["edit:internal/**","edit:other-repo/**"],`, "")
 	triggerDrop(t, repo, proj, cache, "N-0001", `"when":["edit:internal/**","edit:gone/**"],`, DreamDropDeadTrigger)
+	triggerDrop(t, repo, proj, cache, "N-0001", `"when":[""],`, DreamDropTrigger)
+	triggerDrop(t, repo, proj, cache, "N-0001", `"components":["???"],`, DreamDropComponent)
 }

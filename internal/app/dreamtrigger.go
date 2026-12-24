@@ -34,7 +34,8 @@ func (c dreamNotesCheck) place(p *store.DreamProposal, r RawDreamNote, id string
 	when, comps := n.When, n.Components
 	if r.When != nil {
 		norm, err := domain.NormalizeTriggers(r.When)
-		if err != nil {
+		if err != nil || len(norm) == 0 && len(r.When) > 0 { // only [] clears
+
 			return DreamDropTrigger
 		}
 		if !sameItems(norm, when) {
@@ -43,7 +44,11 @@ func (c dreamNotesCheck) place(p *store.DreamProposal, r RawDreamNote, id string
 		}
 	}
 	if r.Components != nil {
-		if norm := domain.NormalizeComponents(r.Components); !sameItems(norm, comps) {
+		norm := domain.NormalizeComponents(r.Components)
+		if len(norm) == 0 && len(r.Components) > 0 {
+			return DreamDropComponent
+		}
+		if !sameItems(norm, comps) {
 			comps = append([]string{}, norm...)
 			p.NewComponents = &comps
 		}
