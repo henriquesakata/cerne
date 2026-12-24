@@ -132,6 +132,18 @@ describe('the decided proposals (F-0738)', () => {
     await waitFor(() => expect(rows()).toHaveLength(3))
   })
 
+  // F-0738 crit. 14
+  it('the keyboard stays on the filter it just used, also with a proposal open', async () => {
+    open('en', '11')
+    await waitFor(() => expect(pressed()).toEqual(['Accepted 2']))
+    for (const i of [2, 0, 1]) {
+      filter()[i].focus()
+      fireEvent.click(filter()[i])
+      await waitFor(() => expect(filter()[i]).toHaveAttribute('aria-pressed', 'true'))
+      expect(filter()[i]).toHaveFocus()
+    }
+  })
+
   // F-0738 crit. 6, F-0738 crit. 7, F-0738 crit. 8, F-0738 crit. 9
   it('opens an accepted one by its address: the decision, the links and the proposed text, and no button', async () => {
     open('en', '11')

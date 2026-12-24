@@ -70,7 +70,7 @@ export default function Dreaming({ hash }: { hash: string }) {
       panel.current?.focus()
       const box = panel.current?.closest('.dreaming-panel')
       if (box) box.scrollTop = 0
-    } else (row.current ?? title.current)?.focus()
+    } else if (!document.activeElement?.closest('.dreaming-tools .filters')) (row.current ?? title.current)?.focus() // the filter keeps the focus it has
   }, [at, ref])
 
   // The decided ones are read only for who asks for them: a state of the
@@ -241,7 +241,7 @@ export default function Dreaming({ hash }: { hash: string }) {
               <p>{t.dream.goneWhy} <a href={DREAMING}>{t.dream.goneList}</a></p>
             </>
           ) : (
-            <p className="dreaming-pick">{t.dream.pick}</p>
+            <p className="dreaming-pick">{state === 'open' ? t.dream.pick : t.dream.pickPast}</p>
           )}
         </section>
       )}
@@ -724,7 +724,7 @@ function Past({ p, heading }: { p: DreamProposal; heading: Heading }) {
         {p.result && <p>{onRunbook(p) ? t.dream.runbookCorrected : t.dream.made[p.kind]}: <Entity id={p.result} /></p>}
         {p.result_note && <p>{t.dream.keeps}: <Entity id={p.result_note} /></p>}
         {lost.length > 0 && (
-          <p>{swapped ? t.dream.insteadOf : t.dream.about}: {lost.map((id, i) => <Fragment key={id}>{i > 0 && ', '}<Entity id={id} /></Fragment>)} {lost.length === 1 && p.target_title}</p>
+          <p>{swapped ? t.dream.insteadOf : t.dream.about}: {lost.map((id, i) => <Fragment key={id}>{i > 0 && ', '}<Entity id={id} /></Fragment>)} {lost.length === 1 && p.title && p.target_title}</p>
         )}
         {p.kind === 'conflict' ? <PastSides p={p} /> : p.kind === 'check' ? <Check p={p} /> : p.kind === 'trigger' ? <Place p={p} /> : p.text && (
           <>
