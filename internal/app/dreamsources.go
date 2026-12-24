@@ -50,26 +50,33 @@ func dreamDecisionText(repoDir, id string) (string, bool) {
 	if err != nil {
 		return "", false
 	}
+	text, _ := decisionSection(string(doc))
+	if errata, _ := store.LoadErrata(repoDir, id); text != "" && errata != "" {
+		text += "\n\n" + withoutFrontmatter(errata)
+	}
+	return text, text != ""
+}
+
+// decisionSection is what doc says under its Decision heading, in either
+// language and outside code blocks; found is false when it has none.
+func decisionSection(doc string) (text string, found bool) {
 	var out []string
 	in := false
 	var fence doccheck.Fence
-	for _, l := range strings.Split(strings.ReplaceAll(string(doc), "\r\n", "\n"), "\n") {
+	for _, l := range strings.Split(strings.ReplaceAll(doc, "\r\n", "\n"), "\n") {
 		fenced := fence.Line(l) // a "# " in a code block is not a heading
 		if h, ok := strings.CutPrefix(l, "## "); !fenced && (ok || strings.HasPrefix(l, "# ")) {
 			in = slices.ContainsFunc([]doclang.Lang{doclang.PT, doclang.EN}, func(lang doclang.Lang) bool {
 				return strings.TrimSpace(h) == doclang.Section(doclang.Decision, "Decision", lang)
 			})
+			found = found || in
 			continue
 		}
 		if in {
 			out = append(out, l)
 		}
 	}
-	text := strings.TrimSpace(strings.Join(out, "\n"))
-	if errata, _ := store.LoadErrata(repoDir, id); text != "" && errata != "" {
-		text += "\n\n" + withoutFrontmatter(errata)
-	}
-	return text, text != ""
+	return strings.TrimSpace(strings.Join(out, "\n")), found
 }
 
 // dreamNotesSources is the instruction files and the decisions of the request

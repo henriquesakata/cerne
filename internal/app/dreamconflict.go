@@ -329,11 +329,11 @@ func dreamConflictEdit(repoDir, projDir string, winner, loser store.DreamSide) s
 
 // dreamDecisionRecord is the commands that put text, a whole new decision, in
 // the place of decision id, titled old; nil when text is only a fragment: a "# "
-// title and at least one section make it whole (F-0740).
+// title and a Decision section make it whole (F-0740).
 func dreamDecisionRecord(id, old, text string) []string {
 	first, rest, _ := strings.Cut(strings.TrimSpace(text), "\n")
 	title, ok := strings.CutPrefix(strings.TrimSpace(first), "# ")
-	if !ok || !strings.Contains("\n"+rest, "\n## ") {
+	if _, decides := decisionSection(rest); !ok || !decides {
 		return nil
 	}
 	record := "cerne decision new"
