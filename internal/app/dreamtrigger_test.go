@@ -295,3 +295,14 @@ func TestFilterDreamNotes_TriggerKeepsAGlobThatHelped(t *testing.T) {
 	triggerDrop(t, repo, proj, cache, "N-0001", `"when":["edit:internal/cli/a.go","edit:internal/cli/b.go","edit:internal/app/c.go"],`, DreamDropHelped)
 	triggerDrop(t, repo, proj, cache, "N-0001", `"when":["edit:internal/**"],`, "")
 }
+
+// F-0732 crit. 2: a trigger the note already had may be dead, only the added
+// ones are checked; a list that normalizes to nothing clears nothing.
+func TestFilterDreamNotes_TriggerChecksWhatIsAdded(t *testing.T) {
+	repo, proj, cache := triggerFixture(t)
+	if _, err := SetNoteWhen(repo, proj, "N-0001", []string{"edit:internal/cli/**", "edit:other-repo/**"}); err != nil {
+		t.Fatal(err)
+	}
+	triggerDrop(t, repo, proj, cache, "N-0001", `"when":["edit:internal/**","edit:other-repo/**"],`, "")
+	triggerDrop(t, repo, proj, cache, "N-0001", `"when":["edit:internal/**","edit:gone/**"],`, DreamDropDeadTrigger)
+}

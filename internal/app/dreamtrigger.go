@@ -52,7 +52,9 @@ func (c dreamNotesCheck) place(p *store.DreamProposal, r RawDreamNote, id string
 		return DreamDropNothing
 	}
 	if p.NewWhen != nil {
-		added := []store.Note{{State: domain.NoteActive, When: when}}
+		// Only what enters: a dead one the note had may live in another repository.
+		enters := slices.DeleteFunc(slices.Clone(when), func(t string) bool { return slices.Contains(n.When, t) })
+		added := []store.Note{{State: domain.NoteActive, When: enters}}
 		if len(lint.DeadTriggerFindings(added, nil, slices.Collect(maps.Keys(c.versioned)))) > 0 {
 			return DreamDropDeadTrigger
 		}
