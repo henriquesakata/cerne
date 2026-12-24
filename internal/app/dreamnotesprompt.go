@@ -141,6 +141,25 @@ const dreamConflictAnswer = `- conflict: two texts in force say opposite things,
   In doubt, stay silent: a false alarm takes a person's attention for nothing. Name the pair in left_out if it deserves a look.
 `
 
+// dreamCheckAnswer is the "check" kind (F-0736). A card nobody should write
+// costs more than a note that stays, so most of it says what does not qualify.
+const dreamCheckAnswer = `- check: the note states a rule that a machine could confirm, and nothing confirms it yet: it is only obeyed by whoever reads the note in time. Accepting opens a card for the check to be written; the note does not change. "target" is that one note.
+  - "rule": what the check confirms, in one sentence, something that is true or false of the files or of a command.
+  - "how": "test", "lint" or "hook". A hook runs on the machine of the person or agent before the mistake goes on: before a command, an edit or a commit.
+  - "where": the versioned file the check would go into or, for a new file, the versioned folder it would go in, as 'git ls-files' prints it.
+  - "message": what the check says to whoever breaks the rule: what is wrong and what to do instead.
+  - "passes" and "fails": one example each, written as the code or the command would be, that the check lets through and that it refuses.
+  - "title": the title of the card, one line.
+  - "proof": the words of the note that state the rule, {"note": "its id", "text": "..."}.
+  Take everything from the note and from the code you opened. Do not invent a name, a path, a command or a behavior, and let the examples follow from the rule without adding to it. These do NOT qualify:
+  - a rule of judgement: whether something was well chosen, clear enough, worth it or safe to do without asking;
+  - a fact about an external system (a service, a tool or a platform the project does not own), which no file of the project can confirm;
+  - a procedure, something executed step by step: that is "runbook";
+  - a check that could only fail after the push, or in production;
+  - a rule that a test or a lint rule of the project already enforces: that is "retire" with "in-code" and its proof.
+  Of a note that mixes such a rule with judgement, propose the check only for the part a machine confirms, when that part stands alone. In doubt, stay silent; name the note in left_out if it deserves a look.
+`
+
 // dreamNotesPrompts is the request of each part.
 func dreamNotesPrompts(l doclang.Lang, parts [][]dreamNoteBlock, cardsUnread bool, components, runbooks []string, sources, focus string, file func(int, string) string) []string {
 	var catalog strings.Builder
@@ -165,12 +184,12 @@ func dreamNotesPrompts(l doclang.Lang, parts [][]dreamNoteBlock, cardsUnread boo
 	out := make([]string, len(parts))
 	for i, part := range parts {
 		var b strings.Builder
-		fmt.Fprintf(&b, "You are reviewing the notes of one project. A note is durable knowledge every agent of the project is shown when it matters. The project has %d active notes; this is part %d of %d, with %d of them whole below. Propose the ones to retire, merge or shorten, the ones that should show up somewhere else, and the texts that contradict each other. A person accepts or rejects each proposal, and no note changes before that.\n\n", total, i+1, len(parts), len(part))
+		fmt.Fprintf(&b, "You are reviewing the notes of one project. A note is durable knowledge every agent of the project is shown when it matters. The project has %d active notes; this is part %d of %d, with %d of them whole below. Propose the ones to retire, merge or shorten, the ones that should show up somewhere else, the rules a check could confirm, and the texts that contradict each other. A person accepts or rejects each proposal, and no note changes before that.\n\n", total, i+1, len(parts), len(part))
 		b.WriteString(dreamNotesCriterion + dreamCardsCriterion(cardsUnread))
 		if focus = strings.TrimSpace(focus); focus != "" {
 			fmt.Fprintf(&b, "\nFocus of this project, from its owner:\n%s\n", focus)
 		}
-		b.WriteString("\n" + dreamNotesAnswer + dreamConflictAnswer + "\n" + dreamRunbookFormat(l, runbooks) + "In this pass that errata also takes \"note\": the id of the note it comes from, which stays as it is.\n")
+		b.WriteString("\n" + dreamNotesAnswer + dreamCheckAnswer + dreamConflictAnswer + "\n" + dreamRunbookFormat(l, runbooks) + "In this pass that errata also takes \"note\": the id of the note it comes from, which stays as it is.\n")
 		fmt.Fprintf(&b, "\nComponents the project uses: %s\n", orNone(strings.Join(components, ", ")))
 		fmt.Fprintf(&b, `
 Answer with ONE JSON array, written to %s, and nothing else in it. Each element is one of:
@@ -180,6 +199,7 @@ Answer with ONE JSON array, written to %s, and nothing else in it. Each element 
 {"kind": "trigger", "target": "N-0001", "when": ["edit:path/from/the/root/**"], "components": ["name"], "reason": ""}
 {"kind": "runbook", "target": "N-0001", "title": "", "text": "", "removed": [""], "keeps": "", "gist": "", "reason": ""}
 {"kind": "errata", "target": "RB-0001", "note": "N-0001", "text": "", "reason": ""}
+{"kind": "check", "target": "N-0001", "title": "", "rule": "", "how": "test|lint|hook", "where": "path/from/the/root", "message": "", "passes": "", "fails": "", "proof": [{"note": "N-0001", "text": ""}], "reason": ""}
 {"kind": "conflict", "question": "", "sides": [{"id": "N-0001", "quote": "", "other": "", "gist": "", "removed": [""]}, {"id": "CLAUDE.md", "quote": "", "other": ""}], "reason": ""}
 {"kind": "left_out", "text": "N-0001: what you considered", "reason": "why it stays"}
 Use left_out for the notes you seriously considered and kept, 20 at most; it goes nowhere, no note and no queue. An empty array [] is the answer when nothing should change.
