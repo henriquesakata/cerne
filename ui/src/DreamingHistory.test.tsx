@@ -265,6 +265,7 @@ describe('the decided proposals (F-0738)', () => {
     expect(p).toHaveTextContent('In place of: N-0001, N-0002')
     expect(p).toHaveTextContent('Releases or hotfixes.')
     expect(p).toHaveTextContent('Releases on Tuesdays, unlike N-0004.')
+    expect(p).toHaveTextContent('If it depends on the case: Releases or hotfixes.')
     expect(p).toHaveTextContent('Hotfixes any day.')
     expect(p).not.toHaveTextContent('Loser')
     expect(within(p).queryByRole('button')).not.toBeInTheDocument()

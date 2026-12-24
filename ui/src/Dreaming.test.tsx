@@ -701,7 +701,7 @@ it('puts the reason first, each stake above its answer, then how to find out', a
   const columns = p.querySelectorAll('.dream-sides > div')
   expect(columns[0]).toHaveTextContent(/Deploy only on Tuesdays\..*If it holds: The Tuesday job stays\..*N-0001 holds/)
   expect(columns[1]).toHaveTextContent(/Deploy when green\..*If it holds: The Tuesday job is turned off\..*CLAUDE\.md holds/)
-  expect(p).toHaveTextContent('Both hold: there is no contradiction, the proposal leaves the queue and both texts stay as they are.')
+  expect(p).toHaveTextContent('There is no contradiction: the proposal leaves the queue and both texts stay as they are.')
   const order = p.textContent ?? ''
   const at = ['They give different days.', 'The Tuesday job is turned off.', 'Both hold', 'How to find out', 'Read the deploy job.', 'If N-0001 holdsCLAUDE.md does not change'].map((s) => order.indexOf(s)) // F-0739 crit. 1, 3
   expect(at).toEqual([...at].sort((a, b) => a - b))
@@ -787,6 +787,25 @@ it('offers each in its case only with the field, with the condition and the two 
   const q = await panel()
   expect(within(q).getAllByRole('button').map((b) => b.textContent)).toEqual(['Vale N-0001', 'Vale N-0002', 'Os dois valem'])
   expect(q).not.toHaveTextContent('Cada um no seu caso')
+})
+
+// F-0740 crit. 5, 9: what is read to choose is a full paragraph above its button
+it('puts the case and the no-contradiction sentence in their own paragraphs above the buttons', async () => {
+  vi.mocked(fetchDreamProposals).mockResolvedValue(queueOf([eachCase]))
+  open('pt-BR', '7')
+  const p = await panel()
+  for (const [button, sentence] of [
+    ['Cada um no seu caso', 'Se depender do caso: Releases or hotfixes, as N-0001 says.'],
+    ['Os dois valem', 'Não há contradição: a proposta sai da fila e os dois textos ficam como estão.'],
+  ]) {
+    const row = within(p).getByRole('button', { name: button }).parentElement!
+    expect(row.textContent).toBe(button)
+    const said = row.previousElementSibling as HTMLElement
+    expect(said.textContent).toBe(sentence)
+    expect(said.tagName).toBe('P')
+    expect(said.querySelector('.muted')).toBeNull()
+  }
+  expect(within(p).getByText('Se depender do caso:').tagName).toBe('STRONG')
 })
 
 // F-0740 crit. 5, 6

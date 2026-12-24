@@ -597,16 +597,20 @@ function Answers({ p, busy, decide }: { p: DreamProposal; busy: boolean; decide:
           ))}
         </div>
         {!p.stale_why && eachCase(p) && (
-          <p className="dream-actions">
-            <button type="button" className="queue-btn" aria-disabled={busy || undefined} onClick={() => decide('accept', EACH)}>{t.dream.eachCase}</button>
-            <span className="muted">{t.dream.caseIs} <Linked>{p.when!}</Linked></span>
-          </p>
+          <>
+            <p><strong>{t.dream.ifDepends}</strong> <Linked>{p.when!}</Linked></p>
+            <p className="dream-actions">
+              <button type="button" className="queue-btn" aria-disabled={busy || undefined} onClick={() => decide('accept', EACH)}>{t.dream.eachCase}</button>
+            </p>
+          </>
         )}
         {!p.stale_why && (
-          <p className="dream-actions">
-            <button type="button" className="queue-btn" aria-disabled={busy || undefined} onClick={() => decide('reject', undefined, BOTH_HOLD)}>{t.dream.bothHold}</button>
-            <span className="muted">{t.dream.bothHoldDoes}</span>
-          </p>
+          <>
+            <p>{t.dream.bothHoldDoes}</p>
+            <p className="dream-actions">
+              <button type="button" className="queue-btn" aria-disabled={busy || undefined} onClick={() => decide('reject', undefined, BOTH_HOLD)}>{t.dream.bothHold}</button>
+            </p>
+          </>
         )}
         {settle}
       </Block>
@@ -947,7 +951,7 @@ function PastSides({ p }: { p: DreamProposal }) {
       </Block>
       {p.kept === EACH ? eachCase(p) && ( // an older cerne that rewrote the queue dropped the texts
         <Block title={t.dream.eachCaseTexts}>
-          <p>{t.dream.caseIs} <Linked>{p.when ?? ''}</Linked></p>
+          <p><strong>{t.dream.ifDepends}</strong> <Linked>{p.when!}</Linked></p>
           {sides.map((s) => <Fragment key={s.id}><h4><Entity id={s.id} /></h4><Doc>{cited(p, s.own?.text ?? '', [p.result, p.result_also])}</Doc></Fragment>)}
         </Block>
       ) : sides.filter((s) => !p.kept || s.id === p.kept).map((s) => (
