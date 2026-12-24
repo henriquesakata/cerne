@@ -339,6 +339,41 @@ func TestDreamRoutes_Conflict(t *testing.T) {
 	}
 }
 
+// F-0740 crit. 5, 6: the list carries the condition and the two texts, and the
+// accept of "both" answers with the two notes it created.
+func TestDreamRoutes_ConflictEachInItsCase(t *testing.T) {
+	h, repoDir, projDir, note := dreamServer(t)
+	other, err := app.CreateNote(repoDir, projDir, "Release command", "Run make release.", nil, nil, nil, nil, "", nil, false, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := store.DreamProposal{N: 3, Kind: "conflict", Scope: "project", From: store.DreamFromNotes, Status: store.DreamOpen, Target: note.ID + "," + other.ID,
+		Question: "Which command?", Reason: "Two commands.", When: "CI or a laptop.", Sessions: []string{}, Excerpts: []store.DreamExcerpt{}, NoteHashes: map[string]string{}}
+	for _, id := range []string{note.ID, other.ID} {
+		hash, err := store.ReviewContentHash(repoDir, "note", id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		p.NoteHashes[id] = hash
+		p.Sides = append(p.Sides, store.DreamSide{ID: id, Quote: "q", Other: "o", Own: &store.DreamOwn{Text: id + " in its case."}})
+	}
+	if err := app.MutateAndSnapshot(repoDir, projDir, func() (string, error) {
+		return "cerne: dream queue", store.SaveDreamProposals(repoDir, []store.DreamProposal{p})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if rec := doJSON(t, h, http.MethodGet, "/api/dream/proposals", "", &struct{}{}); !strings.Contains(rec.Body.String(), `"when": "CI or a laptop."`) || !strings.Contains(rec.Body.String(), `"own": {`) {
+		t.Fatalf("list = %s", rec.Body)
+	}
+	var out struct {
+		ID   string `json:"id"`
+		Also string `json:"also"`
+	}
+	if rec := doJSON(t, h, http.MethodPost, "/api/dream/proposals/3/accept", `{"keep":"both"}`, &out); rec.Code != http.StatusOK || out.ID == "" || out.Also == "" || out.ID == out.Also {
+		t.Fatalf("accept = %d %s", rec.Code, rec.Body)
+	}
+}
+
 // F-0736 crit. 4, 5: the list carries the check, the accept answers with the
 // card it opened, and a second check of the note waits for it (409).
 func TestDreamRoutes_Check(t *testing.T) {
