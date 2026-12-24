@@ -306,3 +306,16 @@ func TestDream_ASubagentOnACardKeepsIt(t *testing.T) {
 		t.Errorf("work %q = %+v, %v; want done and unmeasured", id, w, err)
 	}
 }
+
+// F-0731 crit. 3: a collection closes only the work this session opened.
+func TestDream_ACollectionOfAnotherSessionLeavesTheWorkOpen(t *testing.T) {
+	projDir, repoDir, _ := dreamWorkProject(t, "Retry backs off.")
+	dreamRun1(t, projDir, "--notes")
+	id := allWorks(t, repoDir)[0].ID
+	t.Setenv("CERNE_SESSION", "sess-other")
+	writeDreamNotesAnswer(t, projDir, "1", "[]")
+	out := dreamRun1(t, projDir, "--notes", "--ingest")
+	if w, _ := store.LoadWork(repoDir, id); w.State != domain.WorkActive || !strings.Contains(out, id+" was opened by another session") {
+		t.Errorf("work = %+v\n%s", w, out)
+	}
+}

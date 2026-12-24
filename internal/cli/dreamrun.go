@@ -50,6 +50,11 @@ func closeDreamWork(cmd *cobra.Command, ctx projCtx, c app.DreamCarrier) {
 	if c.Work == "" || c.Shared {
 		return
 	}
+	// The pass file is the project's: another session may be collecting.
+	if owner, err := app.StartedSession(ctx.repoDir, c.Work); err != nil || owner != app.CurrentSession() {
+		fmt.Fprintf(cmd.OutOrStdout(), "%s was opened by another session and stays open: 'cerne work done %s' records its cost.\n", c.Work, c.Work)
+		return
+	}
 	got, err := app.FinishWork(ctx.repoDir, ctx.projDir, c.Work, "", false, "")
 	switch {
 	case err != nil:
