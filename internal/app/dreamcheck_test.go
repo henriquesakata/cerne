@@ -524,8 +524,12 @@ func holds(t *testing.T, repo, proj, cache, name, id, card string) {
 // accept refuses.
 func TestDreamCheck_AnUnreadCardHolds(t *testing.T) {
 	for name, spoil := range map[string]func(repo, card string) (string, string){
-		"the card":      func(repo, card string) (string, string) { return filepath.Join(repo, "entities", "features", card+".json"), "{torn" },
-		"the event log": func(repo, _ string) (string, string) { return filepath.Join(repo, "events", "zz-torn.ndjson"), "{torn\n" },
+		"the card": func(repo, card string) (string, string) {
+			return filepath.Join(repo, "entities", "features", card+".json"), "{torn"
+		},
+		"the event log": func(repo, _ string) (string, string) {
+			return filepath.Join(repo, "events", "zz-torn.ndjson"), "{torn\n"
+		},
 	} {
 		repo, proj, cache, pass := checkFixture(t)
 		other := checkAnswer(t, map[string]any{"title": "Check the server import", "rule": "cmd/ does not import the server.", "proof": []any{map[string]any{"note": "N-0001", "text": checkOther}}})
