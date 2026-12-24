@@ -128,6 +128,11 @@ type DreamResult struct {
 	Conflicts         int `json:"conflicts"`
 	ConflictsResolved int `json:"conflicts_resolved"`
 	ConflictsRejected int `json:"conflicts_rejected"`
+	// The cards the accepted checks opened (F-0736), the ones delivered, and
+	// the notes that then left as in-code.
+	Checks        int `json:"checks"`
+	ChecksDone    int `json:"checks_done"`
+	ChecksRetired int `json:"checks_retired"`
 }
 
 // dreamCollections is the collections of one pass, oldest first.
@@ -380,6 +385,24 @@ func DreamResultOf(events []domain.Event, since, until time.Time) *DreamResult {
 	moved := map[string]time.Time{}    // note that changed place -> its first accept
 	runbooks := map[string]time.Time{} // runbook the dreaming created -> its accept
 	found := false
+	cardNote := map[string]string{}     // card of a check -> its note
+	delivered := map[string]time.Time{} // note -> when a card of its check was first accepted
+	done := map[string]bool{}           // the cards of a check accepted in the period
+	for _, e := range slices.SortedStableFunc(slices.Values(events), func(a, b domain.Event) int { return a.At.Compare(b.At) }) {
+		if e.Type == "dream.accepted" && e.Payload["kind"] == dreamKindCheck {
+			cardNote[e.EntityID] = e.Payload["target"]
+		}
+		note, mine := cardNote[e.EntityID]
+		if e.Type != "feature.accepted" || !mine || !e.At.Before(until) {
+			continue
+		}
+		if _, ok := delivered[note]; !ok {
+			delivered[note] = e.At
+		}
+		if !e.At.Before(since) {
+			done[e.EntityID] = true
+		}
+	}
 	for _, e := range events {
 		if e.At.Before(since) || !e.At.Before(until) {
 			continue
@@ -400,6 +423,9 @@ func DreamResultOf(events []domain.Event, since, until time.Time) *DreamResult {
 		switch kind {
 		case "retire":
 			r.Retired++
+			if at, ok := delivered[e.Payload["target"]]; ok && e.Payload["why"] == dreamWhyInCode && at.Before(e.At) {
+				r.ChecksRetired++
+			}
 		case "merge":
 			r.Merged += len(strings.Split(e.Payload["target"], ","))
 			r.MergedInto++
@@ -423,6 +449,9 @@ func DreamResultOf(events []domain.Event, since, until time.Time) *DreamResult {
 			if !strings.HasPrefix(e.EntityID, "N-") {
 				continue // a decision or a file lost: no note changed
 			}
+		case dreamKindCheck: // a card was opened: no note changed
+			r.Checks++
+			continue
 		case dreamKindTrigger: // the text stays: no size
 			if at, ok := moved[e.EntityID]; !ok || e.At.Before(at) {
 				moved[e.EntityID] = e.At
@@ -443,7 +472,8 @@ func DreamResultOf(events []domain.Event, since, until time.Time) *DreamResult {
 			written[note] = e.At
 		}
 	}
-	if !found {
+	r.ChecksDone = len(done)
+	if !found && len(done) == 0 {
 		return nil
 	}
 	r.Helped, r.Noise = answersAbout(events, written, true)

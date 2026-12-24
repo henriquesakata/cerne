@@ -297,3 +297,38 @@ func TestDreamResultOf_NotesThatMoved(t *testing.T) {
 		t.Fatalf("result = %+v, want %+v", got, want)
 	}
 }
+
+// F-0736 crit. 7: the cards the checks opened, the ones delivered, and the notes
+// that left because the check exists. A check changes no note: it has no size.
+func TestDreamResultOf_Checks(t *testing.T) {
+	since, until := dreamT0, dreamT0.Add(48*time.Hour)
+	ev := func(h int, id, typ string, p map[string]string) domain.Event {
+		return dreamEv(dreamT0.Add(time.Duration(h)*time.Hour), id, typ, p)
+	}
+	opened := func(h int, card, note string) domain.Event {
+		return ev(h, card, "dream.accepted", map[string]string{"kind": "check", "target": note})
+	}
+	retired := func(h int, note, why string) domain.Event {
+		return ev(h, note, "dream.accepted", map[string]string{"kind": "retire", "target": note, "why": why})
+	}
+	events := []domain.Event{
+		opened(1, "F-0001", "N-0001"),
+		opened(2, "F-0002", "N-0002"),
+		retired(3, "N-0001", "in-code"), // before the card is done: not its doing
+		ev(4, "F-0001", "feature.accepted", nil),
+		ev(5, "F-0009", "feature.accepted", nil), // another card
+		retired(6, "N-0001", "in-code"),
+		retired(7, "N-0002", "in-code"),  // its card is not done
+		retired(8, "N-0001", "outdated"), // not because of the check
+	}
+	got := DreamResultOf(events, since, until)
+	want := DreamResult{Checks: 2, ChecksDone: 1, ChecksRetired: 1, Retired: 4, Unsized: 4}
+	if got == nil || !reflect.DeepEqual(*got, want) {
+		t.Fatalf("result = %+v, want %+v", got, want)
+	}
+	// Delivered in a period with no accept still shows; the card was opened before it.
+	got = DreamResultOf(events[:4], dreamT0.Add(3*time.Hour+time.Minute), until)
+	if want = (DreamResult{ChecksDone: 1}); got == nil || !reflect.DeepEqual(*got, want) {
+		t.Fatalf("a later period = %+v, want %+v", got, want)
+	}
+}

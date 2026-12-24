@@ -390,4 +390,7 @@ func TestAcceptDream_WaitsForTheCard(t *testing.T) {
 	if _, err := AcceptDream(repo, proj, cache, nil, "3", ""); err != nil {
 		t.Errorf("the retirement after done: %v", err)
 	}
+	if ev := dreamEvent(t, repo, "dream.accepted"); ev.Payload["why"] != "in-code" {
+		t.Errorf("the retirement does not say why: %+v", ev.Payload)
+	}
 }

@@ -398,6 +398,9 @@ func acceptDream(repoDir, projDir, cacheDir string, instr []lint.InstructionFile
 	if got.Note != "" {
 		fields["note"] = got.Note
 	}
+	if p.Kind == "retire" && p.Why != "" {
+		fields["why"] = p.Why // the results count the notes a check made leave (F-0736)
+	}
 	if err := closeDream(repoDir, projDir, cacheDir, p, personal, store.DreamAccepted, "", got.ID, fields, inLock); err != nil {
 		if inLock != nil && got.Diff == "" {
 			return got, err // nothing was applied
