@@ -6,6 +6,7 @@ import { useInstant, useT } from './i18n'
 import { useProjects } from './live'
 import { LoadNotice, LoadPending, useLiveLoad } from './liveLoad'
 import Detail from './UsageDetail'
+import DreamBlock from './UsageDream'
 import GuideBlock, { GuideGaps, guideGaps, GuideMisses, guideMisses } from './UsageGuide'
 import HooksBlock from './UsageHooks'
 import { Charts, Indicators } from './UsageOverview'
@@ -100,6 +101,7 @@ export default function Usage() {
           <HooksBlock rep={rep} />
           <SkillsBlock rep={rep} />
           <ToolsBlock rep={rep} />
+          <DreamBlock dream={rep.dream} />
         </>
       )}
     </main>

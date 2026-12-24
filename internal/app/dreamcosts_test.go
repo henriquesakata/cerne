@@ -53,3 +53,22 @@ func TestWorkCosts_MarksTheDreamingPassesAndListsTheAPIOnes(t *testing.T) {
 		t.Errorf("totals = %+v", got)
 	}
 }
+
+// F-0731 crit. 7, 12
+func TestUsage_HasADreamingBlockOnceAPassRan(t *testing.T) {
+	repo, _, _ := newFeatureBackend(t)
+	got, err := Usage(repo, t.TempDir(), dreamT0, 7)
+	if err != nil || got.Dream != nil {
+		t.Fatalf("no pass ever: %+v, %v", got.Dream, err)
+	}
+	if err := store.AppendEvent(repo, dreamEv(dreamT0.Add(-time.Hour), "dream", "dream.ingested", map[string]string{"read": "3"})); err != nil {
+		t.Fatal(err)
+	}
+	if got, err = Usage(repo, t.TempDir(), dreamT0, 7); err != nil || got.Dream == nil || len(got.Dream.Passes) != 1 {
+		t.Fatalf("one pass in the period: %+v, %v", got.Dream, err)
+	}
+	// it ran before the period: the block stays, with nothing in it
+	if got, err = Usage(repo, t.TempDir(), dreamT0.AddDate(0, 1, 0), 7); err != nil || got.Dream == nil || len(got.Dream.Passes) != 0 {
+		t.Fatalf("a pass before the period: %+v, %v", got.Dream, err)
+	}
+}

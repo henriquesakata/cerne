@@ -1,0 +1,116 @@
+import type { DreamPass, DreamReport } from './api'
+import { fmtTok } from './costFormat'
+import { entityHref } from './entityRoute'
+import { useInstant, useT } from './i18n'
+import Detail from './UsageDetail'
+
+// Bloco Dreaming de #/usage (F-0731): como cada passada se saiu. O que o
+// evento não tem aparece como não medido, nunca como zero.
+export default function DreamBlock({ dream }: { dream: DreamReport | null | undefined }) {
+  const { t, lang } = useT()
+  const instant = useInstant()
+  if (!dream) return null
+  const m = t.usage.dream
+  const kind = (k: string) => (t.dream.kind as Record<string, string>)[k] ?? k
+  const cost = (c: DreamPass['cost']) => {
+    if (c.state === 'measured') return fmtTok(c.weighted, lang)
+    if (c.state === 'unmeasured') return <span className="muted">{c.reason ? m.unmeasuredWhy(c.reason) : m.unmeasured}</span>
+    const on = c.on ?? ''
+    return (
+      <span className="muted">
+        {c.state === 'card' ? m.onCard : m.shared} <a href={entityHref(on) ?? '#/activity'}>{on}</a>
+      </span>
+    )
+  }
+  return (
+    <Detail id="usage-dream" title={m.title} count={dream.passes.length}>
+      {dream.passes.length === 0 ? (
+        <p className="muted">{m.none}</p>
+      ) : (
+        <>
+          <p>
+            {dream.per_accepted === null ? m.perAcceptedNone : m.perAccepted(fmtTok(dream.per_accepted, lang))}
+            {dream.cost_left_out > 0 && <span className="muted"> · {m.leftOut(dream.cost_left_out)}</span>}
+          </p>
+          <div className="dash-process-scroll">
+            <table className="manage-table" aria-label={m.passes}>
+              <thead>
+                <tr>
+                  {m.cols.map((c) => (
+                    <th key={c}>{c}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {dream.passes.map((p) => (
+                  <tr key={`${p.at} ${p.type}`}>
+                    <td>{instant(p.at, 'datetime')}</td>
+                    <td>{m.types[p.type] ?? p.type}</td>
+                    <td>{p.version || <span className="muted">{m.unmeasured}</span>}</td>
+                    <td className="usage-num">{p.read}</td>
+                    <td className="usage-num">{p.received}</td>
+                    <td className="usage-num">
+                      {p.queued}
+                      {p.personal > 0 && <div className="muted">{m.personal(p.personal)}</div>}
+                    </td>
+                    <td>
+                      {Object.entries(p.dropped).map(([reason, n]) => (
+                        <div key={reason}>{`${reason}: ${n}`}</div>
+                      ))}
+                      {Object.keys(p.dropped).length === 0 && '—'}
+                    </td>
+                    <td>
+                      <div>{m.accepted(p.accepted)}</div>
+                      <div>{m.rejected(p.rejected)}</div>
+                      <div>{m.open(p.open)}</div>
+                    </td>
+                    <td>{cost(p.cost)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
+      )}
+      {dream.rates.length > 0 && (
+        <>
+          <h3>{m.rates}</h3>
+          <table className="manage-table" aria-label={m.rates}>
+            <thead>
+              <tr>
+                {m.rateCols.map((c) => (
+                  <th key={c}>{c}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {dream.rates.map((r) => (
+                <tr key={r.kind}>
+                  <td>{kind(r.kind)}</td>
+                  <td className="usage-num">{r.accepted}</td>
+                  <td className="usage-num">{r.rejected}</td>
+                  <td className="usage-num">{r.open}</td>
+                  <td className="usage-num">{r.rate === null ? '—' : `${Math.round(r.rate * 100)}%`}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <p className="muted">{m.rateNote}</p>
+        </>
+      )}
+      {dream.reasons.length > 0 && (
+        <>
+          <h3>{m.reasons}</h3>
+          <ul className="dash-list">
+            {dream.reasons.map((r) => (
+              <li key={r.n}>
+                <span className="muted">{`#${r.n} ${kind(r.kind)}`}</span>
+                <span>{r.reason}</span>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </Detail>
+  )
+}
