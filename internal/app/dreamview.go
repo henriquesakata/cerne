@@ -54,6 +54,9 @@ type DreamView struct {
 	StaleNote   string          `json:"stale_note,omitempty"`
 	StaleWhy    string          `json:"stale_why,omitempty"` // DreamStaleInactive or DreamStaleChanged
 	Notes       []DreamNoteSeen `json:"notes,omitempty"`
+	// CharsBefore is the text of the notes it changes, whatever pass it came
+	// from (F-0739): as the accept measures it. 0 when none changes or opens.
+	CharsBefore int `json:"chars_before,omitempty"`
 	// Lost is set only for a repeated note that has something of its own.
 	Lost *DreamLost `json:"lost,omitempty"`
 	// SidesSeen goes with Sides, one for one.
@@ -122,6 +125,9 @@ func dreamOpenViews(repoDir, projDir, cacheDir string, instr []lint.InstructionF
 	var ids []string // the notes the live proposals of the pass over the notes change
 	for _, p := range open {
 		v := DreamView{DreamProposal: p, Current: DreamCurrent(repoDir, instr, p), TargetTitle: dreamTargetTitle(repoDir, p), SourceNote: dreamSourceNote(p)}
+		if size := dreamSizeBefore(repoDir, p); !size.unread {
+			v.CharsBefore = size.before
+		}
 		if p.Kind == dreamKindRunbook && p.Keeps == "" && p.Target != "" {
 			n, _ := store.LoadNote(repoDir, p.Target)
 			v.NoteTriggers = n.When

@@ -61,6 +61,11 @@ func TestDreamViews_WhatThePersonDecidesWith(t *testing.T) {
 		t.Errorf("stale = %+v", stale)
 	}
 	text := func(id string) int { s, _ := dreamNoteText(repo, id); return len([]rune(s)) }
+	// F-0739 crit. 2: the size of every proposal that changes a note's text,
+	// errata included and frontmatter not, whatever pass it came from.
+	if merge.CharsBefore != text("N-0001")+text("N-0002") || sessions.CharsBefore != text("N-0001") || stale.CharsBefore != text("N-0004") {
+		t.Errorf("sizes = %d, %d, %d", merge.CharsBefore, sessions.CharsBefore, stale.CharsBefore)
+	}
 	if got, want := SumDreamNotes(views), (DreamNotesTotals{Leave: 2, Enter: 1, Before: text("N-0001") + text("N-0002"), After: 3}); got != want {
 		t.Errorf("totals = %+v, want %+v: N-0002 counts once, the stale and the sessions' ones not at all", got, want)
 	}

@@ -421,6 +421,17 @@ function MarkdownLink({ href, children: label, ...rest }: ComponentProps<'a'>) {
   )
 }
 
+// remarkUnder moves the doc's own headings so that its highest one is an h<under>,
+// below the heading of the screen that holds it (F-0739).
+function remarkUnder(under?: number) {
+  return (tree: { children: { type: string; depth?: number }[] }) => {
+    const heads = tree.children.filter((n) => n.type === 'heading')
+    if (!under || !heads.length) return
+    const by = under - Math.min(...heads.map((h) => h.depth!))
+    for (const h of heads) h.depth = Math.min(6, h.depth! + by)
+  }
+}
+
 const components = { pre: CodeBlock, a: MarkdownLink }
 
 // Markdown renderiza o conteúdo dos docs (spec/plan/result, decisões e
@@ -436,8 +447,10 @@ export default function Markdown({
   wikiHref = entityHref,
   knownIds,
   chipNote,
+  under,
 }: {
   children: string
+  under?: number
   onAnswer?: AnswerHandler
   onCorrect?: AnswerHandler
   // F-0556: a line shown right after the chip at offset — what an answer did
@@ -458,6 +471,7 @@ export default function Markdown({
         // off the text nodes, which the wiki-link split would drop.
         remarkPlugins={[
           remarkGfm,
+          [remarkUnder, under],
           [remarkClarify, { base, source: stripped }],
           [remarkWikiLink, { resolve: wikiHref, known: knownIds, brokenTitle: t.vault.brokenLink }],
         ]}

@@ -5251,11 +5251,8 @@ a.usage-id { color: var(--link); }
   background: var(--surface);
   border-bottom: 1px solid var(--border-soft);
 }
-.dreaming-panel-head > p { margin: 0; }
+.dreaming-panel-head > p { margin: 0; line-height: 1.4; }
 .dreaming-panel .muted { color: var(--muted); }
-.dreaming .dream-item { padding-top: 0.6rem; }
-.dreaming .dream-item > p { line-height: 1.45; }
-.dreaming .dream-item > h3 { margin-top: 1rem; }
 .dreaming .dream-compare { row-gap: 0.5rem; }
 /* Accept and reject are two answers to one question: the same size, and only
    the fill says which one the screen expects. */
@@ -5274,27 +5271,56 @@ a.usage-id { color: var(--link); }
   .dreaming-back { display: inline-block; margin: 0.8rem 0 0; }
 }
 
-/* F-0618: a proposal's body. The proposed and the current text are prose, so
-   they render as a doc, side by side when the column allows and stacked when
-   it does not. */
-.dream-item > p { margin: 0 0 0.4rem; max-width: 75ch; }
-.dream-item h3 { margin: 0.5rem 0 0.2rem; font-size: 0.85rem; font-weight: 600; color: var(--muted); }
+/* F-0739: a proposal's body is a run of blocks, told apart by a rule and by a
+   heading in the label voice; the reason is the one block set larger. */
+.dream-block { padding: 0.9rem 0 1rem; border-top: 1px solid var(--border-soft); }
+.dream-block:first-child { border-top: 0; }
+.dream-block h3 { margin: 0 0 0.45rem; font-size: 0.85rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
+.dream-block h4 { margin: 0.9rem 0 0.2rem; font-size: 0.9rem; font-weight: 600; line-height: 1.4; }
+/* 52ch is at most 75 characters of this sans, measured on real proposals. */
+.dream-block p, .dream-lost li, .dream-block .doc :is(p, blockquote, li:not(:has(pre, table))) { max-width: 52ch; }
+.dream-block p { margin: 0 0 0.4rem; font-size: 0.95rem; line-height: 1.45; }
+:where(.dream-block) code { font-size: 0.9em; }
+.dream-block a { text-decoration: none; }
+.dream-block a:hover { text-decoration: underline; }
+.dream-block > :last-child { margin-bottom: 0; }
+.dream-block .dream-reason { font-size: 1.1rem; line-height: 1.5; }
+/* A text's own headings stay below the reason: weight, not size. */
+.dream-compare > div > h4:first-child { margin-top: 0; }
+.dream-block .doc { padding: 0; }
+.dream-block .doc :is(h4, h5, h6) { margin: 1em 0 0.35em; padding: 0; border: 0; font-size: 0.95rem; color: var(--fg); }
+.dream-block .doc > :first-child { margin-top: 0; }
+.dream-facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 0.2rem 1rem; margin: 0.5rem 0 0; font-size: 0.9rem; line-height: 1.45; }
+.dream-facts > div { display: contents; }
+.dream-facts dt { color: var(--muted); }
+.dream-facts dd { margin: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.dream-lost { list-style: none; margin: 0; padding: 0; font-size: 0.9rem; line-height: 1.45; }
+.dream-lost li { position: relative; margin: 0.25rem 0; padding-left: 1.25rem; overflow-wrap: anywhere; }
+.dream-lost li::before { content: '−'; content: '−' / ''; position: absolute; left: 0; font-weight: 600; color: var(--danger); }
+.dream-views { margin: 0 0 0.7rem; }
+.dream-views .lang-option { font-size: 0.9rem; padding: 0.4rem 0.8rem; }
+.dream-views .lang-option:focus-visible { outline: 2px solid var(--fg); outline-offset: -2px; }
+.dream-views .lang-option.active:focus-visible { outline-color: var(--bg); }
+details.dream-block { padding: 0; }
+details.dream-block > summary { padding: 0.8rem 0; cursor: pointer; }
+details.dream-block > summary > h3 { display: inline; margin: 0; }
+details.dream-block > summary:hover > h3 { color: var(--fg); }
+details.dream-block > summary:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }
+details.dream-block[open] { padding-bottom: 1rem; }
+/* F-0618: two texts side by side when the column allows, stacked when not. */
 .dream-compare { display: grid; grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr)); gap: 0 1.25rem; }
-.dream-compare .doc { padding: 0; }
 /* F-0735: the two quotes of a contradiction stay side by side in the panel, and
    their answers line up whatever the length of each quote. */
 .dream-sides { grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); }
 .dream-sides > div { display: flex; flex-direction: column; }
-.dream-sides h3 { font-weight: 400; }
+.dream-block .dream-sides h4 { margin-top: 0; font-weight: 400; }
 .dream-sides q { line-height: 1.45; overflow-wrap: anywhere; }
 .dream-sides > div > p { margin: 0 0 0.6rem; line-height: 1.45; }
 .dream-sides > div > .dream-actions { margin-top: auto; }
-.dream-item > .dream-actions > .queue-btn { flex: none; }
+.dream-block > .dream-actions > .queue-btn { flex: none; }
 /* One case per line: a long one wraps with a hanging indent, never cut on a phone. */
 .dream-item .dream-case { margin: 0; padding-block: 0.1rem; padding-left: 1.5em; text-indent: -1.5em; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5; }
-.dream-item > section { margin-top: 1.25rem; }
-.dream-item > section > p { margin: 0 0 0.4rem; line-height: 1.45; }
-.dream-compare h4 { margin: 0.4rem 0 0.1rem; font-size: 0.8rem; color: var(--muted); white-space: pre-line; overflow-wrap: anywhere; } /* F-0732 */
+.dream-compare h5 { margin: 0.4rem 0 0.1rem; font-size: 0.8rem; color: var(--muted); white-space: pre-line; overflow-wrap: anywhere; } /* F-0732 */
 .dream-excerpts { margin: 0 0 0.5rem; padding-left: 1.25rem; font-size: 0.9rem; }
 .dream-excerpts li { margin: 0.15rem 0; }
 .dream-excerpts a { white-space: nowrap; } /* an id never breaks at its hyphen */

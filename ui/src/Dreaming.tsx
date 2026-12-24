@@ -2,7 +2,7 @@ import { Fragment, useEffect, useRef, useState } from 'react'
 import { decideDream, dreamRef, fetchDreamDecided, type DreamDecision, type DreamProposal } from './api'
 import { useDreamQueue } from './dreamQueue'
 import { DREAMING, entityHref } from './entityRoute'
-import { useInstant, useT } from './i18n'
+import { useInstant, useT, type Messages } from './i18n'
 import { LoadNotice, LoadPending, useLiveLoad } from './liveLoad'
 import Markdown from './Markdown'
 
@@ -249,13 +249,18 @@ export default function Dreaming({ hash }: { hash: string }) {
   )
 }
 
-function Meta({ p }: { p: DreamProposal }) {
+// Meta is the kind and what tells two proposals apart in the list. The panel
+// says the use in its own block (F-0739), so its head leaves it out.
+function Meta({ p, head }: { p: DreamProposal; head?: boolean }) {
   const { t } = useT()
   const instant = useInstant()
   const from = (kind: string) => p.sessions.filter((id) => id.startsWith(kind)).length
+  const more = (
+    isPast(p) ? instant(p.decided_at ?? '', 'date') : p.stale_why === 'check-open' ? t.dream.waitsFor(p.stale_note ?? '') : p.stale_why === 'flow-off' ? t.dream.waitsForFlow : p.stale_why ? <strong className="dreaming-stale">{t.dream.stale}</strong> : p.kind === 'conflict' ? (p.sides ?? []).map((s) => s.id).join(' × ') : p.kind === 'trigger' ? <PlaceLine p={p} /> : p.kind === 'check' && p.check ? t.dream.checkAt(t.dream.checkHow[p.check.how], p.check.where) : p.kind === 'runbook' && p.target ? (p.keeps ? t.dream.splitsRunbook : t.dream.becomesRunbook) : onRunbook(p) ? t.dream.addsToRunbook(p.target ?? '') : p.from === 'notes' ? (head ? null : <Use p={p} />) : t.dream.sessions(p.count, from('pr:'), from('card:'))
+  )
   return (
     <>
-      <strong>{t.dream.kind[p.kind]}</strong> · {isPast(p) ? instant(p.decided_at ?? '', 'date') : p.stale_why === 'check-open' ? t.dream.waitsFor(p.stale_note ?? '') : p.stale_why === 'flow-off' ? t.dream.waitsForFlow : p.stale_why ? <strong className="dreaming-stale">{t.dream.stale}</strong> : p.kind === 'conflict' ? (p.sides ?? []).map((s) => s.id).join(' × ') : p.kind === 'trigger' ? <PlaceLine p={p} /> : p.kind === 'check' && p.check ? t.dream.checkAt(t.dream.checkHow[p.check.how], p.check.where) : p.kind === 'runbook' && p.target ? (p.keeps ? t.dream.splitsRunbook : t.dream.becomesRunbook) : onRunbook(p) ? t.dream.addsToRunbook(p.target ?? '') : p.from === 'notes' ? <Use p={p} /> : t.dream.sessions(p.count, from('pr:'), from('card:'))}
+      <strong>{t.dream.kind[p.kind]}</strong>{more && <> · {more}</>}
       {p.scope === 'personal' && <> · {t.dream.machineOnly}</>}
     </>
   )
@@ -306,116 +311,285 @@ function Proposal({ p, heading, busy, error, decide }: { p: DreamProposal; headi
   return (
     <>
       <header className="dreaming-panel-head">
-        <p className="dreaming-row-meta"><Meta p={p} /></p>
+        <p className="dreaming-row-meta"><Meta p={p} head /></p>
         <h2 ref={heading} tabIndex={-1}><Title p={p} /></h2>
+        <Blocked p={p} />
         {!bothHold && <p className="dream-actions">
           {!p.stale_why && p.kind !== 'conflict' && <button type="button" className="queue-btn-primary" aria-disabled={busy || undefined} onClick={() => decide('accept')}>{t.dream.accept}</button>}
           <button type="button" className="queue-btn" aria-disabled={busy || undefined} onClick={() => decide('reject')}>{t.dream.reject}</button>
         </p>}
         {error && <p role="alert" className="form-error">{error}</p>}
       </header>
-      {p.kind === 'conflict' ? (
-        <Conflict p={p} busy={busy} decide={decide} />
-      ) : (
-      <div className="dream-item">
-        {p.stale_why === 'check-open' && <p>{t.dream.waitsForCard} <Entity id={p.stale_note ?? ''} />{t.dream.waitsForWhy}</p>}
-        {p.stale_why === 'flow-off' && <p>{t.dream.flowOff}</p>}
-        {p.stale_why && p.stale_why !== 'check-open' && p.stale_why !== 'flow-off' && <p>{onRunbook(p) && p.stale_note === p.target ? t.dream.runbookGone(p.stale_note ?? '') : t.dream.staleWhy[p.kind === 'trigger' && p.stale_why === 'changed' ? 'moved' : p.stale_why](p.stale_note ?? '')} {t.dream.staleHint}</p>}
-        {p.source_note && <p>{t.dream.fromNote} <Entity id={p.source_note} /></p>}
-        {p.title && p.target && <p><code>{targets(p)}</code> {p.target_title}</p>}
-        {p.scope === 'personal' && <p>{t.dream.personalNote}</p>}
-        {p.kind === 'check' ? <Check p={p} /> : p.kind === 'trigger' ? <Place p={p} /> : (
-          <div className="dream-compare">
-            <div>
-              <h3>{p.kind === 'runbook' ? t.dream.runbookProposed : t.dream.proposed}</h3>
-              {p.from === 'notes' && p.kind === 'retire' ? <p>{t.dream.leaves}</p> : <div className="doc"><Markdown>{p.text}</Markdown></div>}
-            </div>
-            {p.current && (
-              <div>
-                <h3>{p.kind === 'instruction' ? t.dream.currentLine : onRunbook(p) ? t.dream.runbookCurrent : t.dream.current}</h3>
-                <div className="doc"><Markdown>{p.current}</Markdown></div>
-              </div>
-            )}
+      <Body p={p} change={<Change p={p} />} own={p.kind === 'conflict' && <Answers p={p} busy={busy} decide={decide} />} />
+    </>
+  )
+}
+
+// Blocked is why the proposal cannot be accepted now, beside the button that is missing.
+function Blocked({ p }: { p: DreamProposal }) {
+  const { t } = useT()
+  const id = p.stale_note ?? ''
+  if (p.kind === 'conflict') {
+    if (!p.stale_why && p.sides) return null
+    return <p>{p.stale_why && `${t.dream.conflictStale(id)} `}{!p.sides && `${t.dream.conflictIncomplete} `}{t.dream.staleHint}</p>
+  }
+  if (!p.stale_why) return null
+  if (p.stale_why === 'check-open') return <p>{t.dream.waitsForCard} <Entity id={id} />{t.dream.waitsForWhy}</p>
+  if (p.stale_why === 'flow-off') return <p>{t.dream.flowOff}</p>
+  return <p>{onRunbook(p) && id === p.target ? t.dream.runbookGone(id) : t.dream.staleWhy[p.kind === 'trigger' && p.stale_why === 'changed' ? 'moved' : p.stale_why](id)} {t.dream.staleHint}</p>
+}
+
+// Body is a proposal in blocks (F-0739), the same order for every kind: why,
+// what changes, what is lost, the text or what the kind has in its place, and
+// what it stands on.
+function Body({ p, change, own }: { p: DreamProposal; change: React.ReactNode; own?: React.ReactNode }) {
+  return (
+    <div className="dream-item">
+      <Reason p={p} />
+      {change}
+      <Losses p={p} />
+      {own || (p.kind === 'trigger' ? <Place p={p} /> : p.kind === 'check' ? <Check p={p} /> : <Texts p={p} />)}
+      <Proof p={p} />
+      <Excerpts p={p} />
+      <Cites p={p} />
+      <CardAnswers p={p} />
+    </div>
+  )
+}
+
+function Block({ title, children }: { title: React.ReactNode; children: React.ReactNode }) {
+  return (
+    <section className="dream-block">
+      <h3>{title}</h3>
+      {children}
+    </section>
+  )
+}
+
+// Fold is a block closed to its title, whose count says whether it is worth opening.
+function Fold({ title, count, open, children }: { title: string; count: number; open?: boolean; children: React.ReactNode }) {
+  return (
+    <details className="dream-block" open={open}>
+      <summary><h3>{title} ({count})</h3></summary>
+      {children}
+    </details>
+  )
+}
+
+// Linked is a sentence with its ids as links and its `names` in mono.
+function Linked({ children }: { children: string }) {
+  return <>{children.split(/(`[^`]+`|\b[A-Z]{1,2}-\d{4,}\b)/).map((x, i) => (i % 2 === 0 ? x : x[0] === '`' ? <code key={i}>{x.slice(1, -1)}</code> : <Entity key={i} id={x} />))}</>
+}
+
+// Reason comes first: it is what weighs most in the decision. The retirement of
+// a pass over the sessions says why in its text, having no new one to propose.
+function Reason({ p }: { p: DreamProposal }) {
+  const { t } = useT()
+  const more = p.kind === 'retire' && p.from !== 'notes' ? p.text : ''
+  if (!p.reason && !p.why && !more) return null
+  return (
+    <Block title={t.dream.reason}>
+      <p className="dream-reason">{p.why && <strong>{t.dream.why[p.why]}: </strong>}<Linked>{p.reason}</Linked></p>
+      {more && <Doc>{more}</Doc>}
+    </Block>
+  )
+}
+
+const chars = (s = '') => [...s].length
+
+// noteSize is the characters of the notes' text before and after the accept, by
+// the rule of 'cerne dream pending' (SumDreamNotes): a runbook is no note. Null
+// when no note's text changes, or when it did not open. An erratum also gets a
+// heading with its date, left out here.
+function noteSize(p: DreamProposal): [number, number] | null {
+  if (p.scope === 'personal' || onRunbook(p) || ['trigger', 'instruction', 'check', 'conflict'].includes(p.kind) || (p.kind === 'runbook' && !p.target)) return null
+  if (p.kind === 'new') return [0, chars(p.text)]
+  const was = p.chars_before
+  if (!was) return null
+  if (p.kind === 'errata') return [was, was + chars(p.text)]
+  return [was, p.kind === 'retire' ? 0 : chars(p.kind === 'runbook' ? p.keeps : p.text)]
+}
+
+function useSize() {
+  const { t, lang } = useT()
+  const num = (n: number, sign?: 'exceptZero') => new Intl.NumberFormat(lang, { signDisplay: sign }).format(n).replace('-', '−')
+  return ([was, now]: [number, number]) => (was ? t.dream.sizeChange(num(was), num(now), num(Math.round(((now - was) / was) * 100), 'exceptZero')) : t.dream.sizeNew(num(now)))
+}
+
+// Change is what the accept does, in one line, then the figures of it.
+function Change({ p }: { p: DreamProposal }) {
+  const { t } = useT()
+  const sizeText = useSize()
+  const size = noteSize(p)
+  const facts: [string, React.ReactNode][] = []
+  if (p.title && p.target_title && p.title !== p.target_title) facts.push([onRunbook(p) ? t.dream.runbookCurrent : t.dream.current, p.kind === 'merge' ? <><Entity id={p.target!.split(',')[0]} /> {p.target_title}</> : p.target_title])
+  if (p.source_note) facts.push([t.dream.fromNote, <Entity id={p.source_note} />])
+  if (size) facts.push([t.dream.size, sizeText(size)])
+  if (p.notes?.length || p.unmeasured) facts.push([t.dream.usage, p.unmeasured ? t.dream.usageUnmeasured : <Use p={p} />])
+  return (
+    <Block title={t.dream.changes}>
+      {p.kind === 'conflict' ? <Outcomes p={p} /> : <p><Linked>{effect(p, t)}</Linked></p>}
+      {facts.length > 0 && (
+        <dl className="dream-facts">
+          {facts.map(([name, value]) => <div key={name}><dt>{name}</dt><dd>{value}</dd></div>)}
+        </dl>
+      )}
+    </Block>
+  )
+}
+
+function effect(p: DreamProposal, t: Messages): string {
+  const e = t.dream.effect
+  const id = targets(p)
+  if (p.scope === 'personal') return t.dream.personalNote
+  switch (p.kind) {
+    case 'errata': return e.errata(id)
+    case 'supersede': return e.supersede(id)
+    case 'merge': return e.merge(id)
+    case 'retire': return p.why === 'duplicate' && p.proof?.[0]?.note ? e.repeated(id, p.proof[0].note) : e.retire(id)
+    case 'instruction': return e.instruction(id)
+    case 'trigger': return e.trigger(id)
+    case 'check': return t.dream.checkAccept(id)
+    case 'runbook': return !p.target ? e.newRunbook : p.keeps ? e.split(id) : e.toRunbook(id)
+    default: return e.new
+  }
+}
+
+// Outcomes is what each answer to a contradiction does to the other side.
+function Outcomes({ p }: { p: DreamProposal }) {
+  const { t } = useT()
+  const sizeText = useSize()
+  return (
+    <ul className="dream-excerpts">
+      {(p.sides ?? []).map((s, i) => {
+        const other = p.sides![1 - i]
+        if (!other) return null
+        const was = chars(p.sides_seen?.[1 - i]?.current)
+        const e = t.dream.effect
+        return (
+          <li key={s.id}>
+            {t.dream.ifHolds(s.id)}, <Linked>{isNote(other.id) ? e.supersede(other.id) : e.yours(other.id)}</Linked>
+            {isNote(other.id) && was > 0 && <> {sizeText([was, chars(s.other)])}.</>}
+          </li>
+        )
+      })}
+    </ul>
+  )
+}
+
+const isNote = (id: string) => id.startsWith('N-')
+
+// losses is what the accept takes away, an item each; null when the kind does not say.
+function losses(p: DreamProposal, t: Messages): React.ReactNode[] | null {
+  const item = (k: 'when' | 'components' | 'links', x: string) => <>{t.dream.lostItem[k]}: {k === 'links' ? <Entity id={x} /> : <code>{x}</code>}</>
+  if (p.kind === 'conflict') {
+    if (isPast(p) || !p.sides?.some((s) => isNote(s.id))) return null
+    return p.sides.flatMap((s, i) => (isNote(p.sides![1 - i]?.id ?? '') ? (s.removed ?? []).map((x) => <>{t.dream.ifHolds(s.id)}: <Linked>{x}</Linked></>) : []))
+  }
+  if (p.kind === 'trigger') return placeLists(p).flatMap((l) => left(l).map((x) => item(l.key, x)))
+  if (p.lost) return (['when', 'components', 'links'] as const).flatMap((k) => (p.lost?.[k] ?? []).map((x) => item(k, x)))
+  // a decided one does not bring the triggers that went with its note
+  if (isPast(p) && p.kind === 'runbook' && !p.keeps && !p.removed?.length) return null
+  if (p.from !== 'notes' || p.kind === 'retire' || p.kind === 'check' || onRunbook(p)) return null
+  return [...(p.removed ?? []), ...(p.keeps ? [] : p.note_triggers ?? []).map(t.dream.triggerGoes)].map((x) => <Linked>{x}</Linked>)
+}
+
+function Losses({ p }: { p: DreamProposal }) {
+  const { t } = useT()
+  const items = losses(p, t)
+  if (!items) return null
+  return (
+    <Block title={items.length ? `${t.dream.lost} (${items.length})` : t.dream.lost}>
+      {p.lost && <p><Linked>{t.dream.lostStays(p.proof?.[0]?.note ?? '')}</Linked></p>}
+      {items.length ? <ul className="dream-lost">{items.map((x, i) => <li key={i}>{x}</li>)}</ul> : <p>{t.dream.lostNone}</p>}
+    </Block>
+  )
+}
+
+// Doc puts a text's own headings below the h3 of the block that holds it.
+const Doc = ({ children }: { children: string }) => <div className="doc"><Markdown under={4}>{children}</Markdown></div>
+
+const VIEWS = ['proposed', 'current', 'side'] as const
+
+// Texts shows one text at a time, the proposed one first. A decided proposal
+// has no current one: the notes may have changed since.
+function Texts({ p }: { p: DreamProposal }) {
+  const { t } = useT()
+  const [view, setView] = useState<(typeof VIEWS)[number]>('proposed')
+  const next = p.kind === 'retire' ? '' : p.text
+  const now = isPast(p) ? '' : p.current
+  if (!next && !now) return null
+  const shown = next && now ? view : next ? 'proposed' : 'current'
+  // the choice already names the one text on screen, but not that it is a
+  // runbook, nor that a retired note shows today's
+  const named = shown === 'side' || p.kind === 'runbook' || !next
+  return (
+    <Block title={t.dream.text}>
+      {next && now && (
+        <span className="lang-toggle dream-views" role="group" aria-label={t.dream.textShown}>
+          {VIEWS.map((v) => (
+            <button key={v} type="button" className={v === shown ? 'lang-option active' : 'lang-option'} aria-pressed={v === shown} onClick={() => setView(v)}>{t.dream.views[v]}</button>
+          ))}
+        </span>
+      )}
+      <div className={shown === 'side' ? 'dream-compare' : undefined}>
+        {shown !== 'current' && (
+          <div>
+            {named && <h4>{p.kind === 'runbook' ? t.dream.runbookProposed : t.dream.proposed}</h4>}
+            <Doc>{next}</Doc>
+            {p.keeps && <><h4>{t.dream.keeps}</h4><Doc>{p.keeps}</Doc></>}
+            {p.gist && <><h4>{t.dream.gist}</h4><p>{p.gist}</p></>}
           </div>
         )}
-        {p.kind === 'runbook' && p.target && (
-          p.keeps ? (
-            <div>
-              <h3>{t.dream.keeps}</h3>
-              <div className="doc"><Markdown>{p.keeps}</Markdown></div>
-            </div>
-          ) : (
-            <>
-              <p>{t.dream.leavesToRunbook}</p>
-              {!!p.note_triggers?.length && <p>{t.dream.triggersGo(p.note_triggers.join(', '))}</p>}
-            </>
-          )
+        {shown !== 'proposed' && (
+          <div>
+            {named && <h4>{p.kind === 'instruction' ? t.dream.currentLine : onRunbook(p) ? t.dream.runbookCurrent : t.dream.current}</h4>}
+            <Doc>{now}</Doc>
+          </div>
         )}
-        {p.reason && (
-          <>
-            <h3>{t.dream.reason}</h3>
-            <p>{p.why && `${t.dream.why[p.why]}: `}{p.reason}</p>
-          </>
-        )}
-        {p.kind === 'check' ? <Proof p={p} /> : p.from === 'notes' ? <Evidence p={p} /> : <Excerpts p={p} />}
       </div>
-      )}
-    </>
+    </Block>
   )
 }
 
 // BOTH_HOLD is the reason written for the answer that both sides hold.
 const BOTH_HOLD = 'both hold'
 
-// Conflict is the two sides of a contradiction (F-0735): each quote with its
-// stake above its answer, side by side; then how to find out, the reason and
-// the texts each answer writes. None is marked nor recommended.
-function Conflict({ p, busy, decide }: { p: DreamProposal; busy: boolean; decide: Decide }) {
+// Answers is the two sides of a contradiction (F-0735): each quote with its
+// stake above its answer, side by side; then how to find out and the texts each
+// answer writes. None is marked nor recommended.
+function Answers({ p, busy, decide }: { p: DreamProposal; busy: boolean; decide: Decide }) {
   const { t } = useT()
-  const sides = p.sides ?? []
+  const sides = p.sides
+  const settle = p.settle && <><h4>{t.dream.settle}</h4><p>{p.settle}</p></>
+  if (!sides) return settle && <Block title={t.dream.answers}>{settle}</Block>
   return (
-    <div className="dream-item">
-      {p.stale_why && <p>{t.dream.conflictStale(p.stale_note ?? '')} {t.dream.staleHint}</p>}
-      {!p.sides && <p>{t.dream.conflictIncomplete} {t.dream.staleHint}</p>}
-      <div className="dream-compare dream-sides">
-        {sides.map((s, i) => (
-          <div key={s.id}>
-            <h3><Entity id={s.id} /> {p.sides_seen?.[i]?.title}</h3>
-            <p><q>{s.quote}</q></p>
-            {s.stake && <p><strong>{t.dream.ifItHolds}</strong> {s.stake}</p>}
-            {!p.stale_why && (
-              <p className="dream-actions">
-                <button type="button" className="queue-btn" aria-disabled={busy || undefined} onClick={() => decide('accept', s.id)}>{t.dream.holds(s.id)}</button>
-              </p>
-            )}
-          </div>
-        ))}
-      </div>
-      {!p.stale_why && p.sides && (
-        <p className="dream-actions">
-          <button type="button" className="queue-btn" aria-disabled={busy || undefined} onClick={() => decide('reject', undefined, BOTH_HOLD)}>{t.dream.bothHold}</button>
-          <span className="muted">{t.dream.bothHoldDoes}</span>
-        </p>
-      )}
-      {p.settle && (
-        <>
-          <h3>{t.dream.settle}</h3>
-          <p>{p.settle}</p>
-        </>
-      )}
-      {p.reason && (
-        <>
-          <h3>{t.dream.reason}</h3>
-          <p>{p.reason}</p>
-        </>
-      )}
-      {sides.map((s) => (
-        <section key={s.id}>
-          <h3>{t.dream.ifHolds(s.id)}</h3>
-          <Outcome p={p} keep={s.id} />
-        </section>
-      ))}
-    </div>
+    <>
+      <Block title={t.dream.answers}>
+        <div className="dream-compare dream-sides">
+          {sides.map((s, i) => (
+            <div key={s.id}>
+              <h4><Entity id={s.id} /> {p.sides_seen?.[i]?.title}</h4>
+              <p><q>{s.quote}</q></p>
+              {s.stake && <p><strong>{t.dream.ifItHolds}</strong> {s.stake}</p>}
+              {!p.stale_why && (
+                <p className="dream-actions">
+                  <button type="button" className="queue-btn" aria-disabled={busy || undefined} onClick={() => decide('accept', s.id)}>{t.dream.holds(s.id)}</button>
+                </p>
+              )}
+            </div>
+          ))}
+        </div>
+        {!p.stale_why && (
+          <p className="dream-actions">
+            <button type="button" className="queue-btn" aria-disabled={busy || undefined} onClick={() => decide('reject', undefined, BOTH_HOLD)}>{t.dream.bothHold}</button>
+            <span className="muted">{t.dream.bothHoldDoes}</span>
+          </p>
+        )}
+        {settle}
+      </Block>
+      {sides.map((s) => <Block key={s.id} title={t.dream.ifHolds(s.id)}><Outcome p={p} keep={s.id} /></Block>)}
+    </>
   )
 }
 
@@ -428,27 +602,17 @@ function Outcome({ p, keep }: { p: DreamProposal; keep: string }) {
   const lost = p.sides?.[1 - i]
   if (!won || !lost) return null
   const seen = p.sides_seen?.[1 - i]
-  const note = lost.id.startsWith('N-')
+  const note = isNote(lost.id)
   return (
     <>
       <p>{note ? t.dream.wouldSay(lost.id) : lost.id.startsWith('D-') ? t.dream.keptDecision(lost.id) : t.dream.keptFile(lost.id, seen?.line ?? 0)}</p>
-      <div className="doc"><Markdown>{won.other}</Markdown></div>
+      <Doc>{won.other}</Doc>
       {lost.id.startsWith('D-') && <p><code>cerne decision supersede {lost.id} --by D-NNNN --reason "{keep} holds"</code></p>}
-      {note && (
-        <>
-          {!!won.removed?.length && (
-            <>
-              <p>{t.dream.removed}</p>
-              <ul className="dream-excerpts">{won.removed.map((x) => <li key={x}>{x}</li>)}</ul>
-            </>
-          )}
-          {seen?.current && (
-            <details className="dream-more">
-              <summary>{t.dream.saysNow(lost.id)}</summary>
-              <div className="doc"><Markdown>{seen.current}</Markdown></div>
-            </details>
-          )}
-        </>
+      {note && seen?.current && (
+        <details className="dream-more">
+          <summary>{t.dream.saysNow(lost.id)}</summary>
+          <Doc>{seen.current}</Doc>
+        </details>
       )}
     </>
   )
@@ -480,16 +644,16 @@ function Place({ p }: { p: DreamProposal }) {
   const lists = placeLists(p)
   const same = lists.filter((l) => !changes(l))
   return (
-    <>
+    <Block title={t.dream.kind.trigger}>
     <div className="dream-compare">
       {[false, true].map((after) => (
         <div key={String(after)}>
-          <h3>{after ? t.dream.after : t.dream.before}</h3>
+          <h4>{after ? t.dream.after : t.dream.before}</h4>
           {lists.filter(changes).map(({ key, was, now }) => {
             const [shown, other] = after ? [now, was] : [was, now]
             return (
               <Fragment key={key}>
-                <h4>{t.dream.lostKind[key]}</h4>
+                <h5>{t.dream.lostKind[key]}</h5>
                 {shown.length ? (
                   <ul className="dream-excerpts">
                     {shown.map((x) => <li key={x}><code>{x}</code>{!other.includes(x) && ` (${after ? t.dream.comes : t.dream.goes})`}</li>)}
@@ -506,7 +670,7 @@ function Place({ p }: { p: DreamProposal }) {
     {same.map(({ key, now }) => (
       <p key={key} className="muted">{t.dream.lostKind[key]}, {t.dream.unchanged}: {now.length ? <code>{now.join(', ')}</code> : t.dream.nothing}</p>
     ))}
-    </>
+    </Block>
   )
 }
 
@@ -514,93 +678,63 @@ function Place({ p }: { p: DreamProposal }) {
 // in 'cerne dream pending' (dreamCitedFilesMax).
 const citedFilesMax = 5
 
-// Evidence is what a proposal of the pass over the notes stands on (F-0724):
-// the quotes cerne checked, what the new text drops and who cites the old id.
-function Evidence({ p }: { p: DreamProposal }) {
+// Cites is who still points at a note that leaves or changes.
+function Cites({ p }: { p: DreamProposal }) {
   const { t } = useT()
+  if (p.from !== 'notes' || isPast(p) || p.stale_why || p.kind === 'trigger' || p.kind === 'check' || p.kind === 'conflict' || onRunbook(p)) return null
   const files = p.cited_files ?? []
   const docs = p.cited_docs ?? []
+  const count = files.length + docs.length
   const file = (f: string) => <li key={f}><code>{f}</code></li>
-  const answered = (p.notes ?? []).filter((n) => n.helped + n.noise > 0)
+  if (p.cites_unread) return <Block title={t.dream.cites}><p>{t.dream.citesUnread}</p></Block>
+  if (!count) return <Block title={`${t.dream.cites} (0)`}><p>{t.dream.citesNone}</p></Block>
   return (
-    <>
-      {p.gist && (
-        <>
-          <h3>{t.dream.gist}</h3>
-          <p>{p.gist}</p>
-        </>
+    <Fold title={t.dream.cites} count={count}>
+      <ul className="dream-excerpts">
+        {docs.map((id) => <li key={id}><Entity id={id} /></li>)}
+        {files.slice(0, citedFilesMax).map(file)}
+      </ul>
+      {files.length > citedFilesMax && (
+        <details className="dream-more">
+          <summary>{t.dream.citesMore(files.length - citedFilesMax)}</summary>
+          <ul className="dream-excerpts">{files.slice(citedFilesMax).map(file)}</ul>
+        </details>
       )}
-      <Proof p={p} />
-      {p.lost && (
-        <>
-          <h3>{t.dream.lost}</h3>
-          <p>{t.dream.lostStays(p.proof?.[0]?.note ?? '')}</p>
-          <ul className="dream-excerpts">
-            {(['when', 'components', 'links'] as const).map((k) => !!p.lost?.[k]?.length && <li key={k}>{t.dream.lostKind[k]}: {p.lost[k].join(', ')}</li>)}
-          </ul>
-        </>
-      )}
-      {p.kind !== 'retire' && p.kind !== 'trigger' && !onRunbook(p) && (
-        <>
-          <h3>{t.dream.removed}</h3>
-          {p.removed?.length ? <ul className="dream-excerpts">{p.removed.map((x, i) => <li key={i}>{x}</li>)}</ul> : <p>{t.dream.removedNone}</p>}
-        </>
-      )}
-      {(p.feedback_unread || answered.length > 0) && (
-        <>
-          <h3>{t.dream.cards}</h3>
-          {p.feedback_unread ? (
-            <p>{t.dream.cardsUnread}</p>
-          ) : (
-            <ul className="dream-excerpts">
-              {answered.map((n) => (
-                <li key={n.id}>
-                  <Entity id={n.id} />: {t.dream.cardsHelped(n.helped)}<Cards ids={n.helped_cards} />, {t.dream.cardsNoise(n.noise)}<Cards ids={n.noise_cards} />
-                  {!!n.feedback?.length && (
-                    <ul className="dream-contexts">
-                      {n.feedback.map((f) => <li key={f.context}><Where context={f.context} />: {t.dream.cardsContext(f.helped, f.noise)}</li>)}
-                    </ul>
-                  )}
-                </li>
-              ))}
-            </ul>
-          )}
-        </>
-      )}
-      {!isPast(p) && !p.stale_why && p.kind !== 'trigger' && !onRunbook(p) && (
-        <>
-          <h3>{t.dream.cites}</h3>
-          {p.cites_unread ? (
-            <p>{t.dream.citesUnread}</p>
-          ) : files.length + docs.length === 0 ? (
-            <p>{t.dream.citesNone}</p>
-          ) : (
-            <>
-              <ul className="dream-excerpts">
-                {docs.map((id) => <li key={id}><Entity id={id} /></li>)}
-                {files.slice(0, citedFilesMax).map(file)}
-              </ul>
-              {files.length > citedFilesMax && (
-                <details className="dream-more">
-                  <summary>{t.dream.citesMore(files.length - citedFilesMax)}</summary>
-                  <ul className="dream-excerpts">{files.slice(citedFilesMax).map(file)}</ul>
-                </details>
-              )}
-            </>
-          )}
-        </>
-      )}
-    </>
+    </Fold>
   )
 }
 
-// Proof is the quotes a proposal of the pass over the notes stands on.
+// CardAnswers is what the cards said of each note (F-0730), counted in cards.
+function CardAnswers({ p }: { p: DreamProposal }) {
+  const { t } = useT()
+  const answered = (p.notes ?? []).filter((n) => n.helped + n.noise > 0)
+  if (p.feedback_unread) return <Block title={t.dream.cards}><p>{t.dream.cardsUnread}</p></Block>
+  if (!answered.length) return null
+  return (
+    <Fold title={t.dream.cards} count={new Set(answered.flatMap((n) => [...(n.helped_cards ?? []), ...(n.noise_cards ?? [])])).size}>
+      <ul className="dream-excerpts">
+        {answered.map((n) => (
+          <li key={n.id}>
+            <Entity id={n.id} />: {t.dream.cardsHelped(n.helped)}<Cards ids={n.helped_cards} />, {t.dream.cardsNoise(n.noise)}<Cards ids={n.noise_cards} />
+            {!!n.feedback?.length && (
+              <ul className="dream-contexts">
+                {n.feedback.map((f) => <li key={f.context}><Where context={f.context} />: {t.dream.cardsContext(f.helped, f.noise)}</li>)}
+              </ul>
+            )}
+          </li>
+        ))}
+      </ul>
+    </Fold>
+  )
+}
+
+// Proof is the quotes a proposal of the pass over the notes stands on, open on
+// a retirement, which has nothing else to show for it.
 function Proof({ p }: { p: DreamProposal }) {
   const { t } = useT()
   if (!p.proof?.length) return null
   return (
-    <>
-      <h3>{t.dream.proof}</h3>
+    <Fold title={t.dream.proof} count={p.proof.length} open={p.kind === 'retire'}>
       <ul className="dream-excerpts">
         {p.proof.map((e, i) => (
           <li key={i}>
@@ -609,7 +743,7 @@ function Proof({ p }: { p: DreamProposal }) {
           </li>
         ))}
       </ul>
-    </>
+    </Fold>
   )
 }
 
@@ -634,31 +768,30 @@ function caseGroups(text: string): { head: string; cases: string[] }[] {
 function Check({ p }: { p: DreamProposal }) {
   const { t } = useT()
   const k = p.check
-  if (!k) return <p>{t.dream.checkGone} {!isPast(p) && t.dream.staleHint}</p>
+  if (!k) return <Block title={t.dream.kind.check}><p>{t.dream.checkGone} {!isPast(p) && t.dream.staleHint}</p></Block>
   return (
-    <>
-      {!isPast(p) && <p>{t.dream.checkAccept(p.target ?? '')}</p>}
+    <Block title={t.dream.kind.check}>
       {k.warns && <p>{t.dream.checkWarns}</p>}
-      <h3>{t.dream.checkRule}</h3>
+      <h4>{t.dream.checkRule}</h4>
       <p>{k.rule}</p>
       <div className="dream-compare">
         {([[t.dream.passes, k.passes], [t.dream.fails, k.fails]] as const).map(([label, code]) => (
           <div key={label}>
-            <h3>{label}</h3>
+            <h4>{label}</h4>
             {caseGroups(code).map((g, i) => (
               <div key={i}>
-                {g.head && <h4>{g.head}</h4>}
+                {g.head && <h5>{g.head}</h5>}
                 {g.cases.map((c, j) => <pre key={j} className="dream-diff dream-case">{c}</pre>)}
               </div>
             ))}
           </div>
         ))}
       </div>
-      <h3>{t.dream.checkWhere}</h3>
+      <h4>{t.dream.checkWhere}</h4>
       <p>{t.dream.checkHow[k.how]}: <code>{k.where}</code></p>
-      <h3>{t.dream.checkMessage}</h3>
+      <h4>{t.dream.checkMessage}</h4>
       <p>{k.message}</p>
-    </>
+    </Block>
   )
 }
 
@@ -680,12 +813,13 @@ function Where({ context }: { context: string }) {
   return labels[context] ? <>{labels[context]}</> : <code>{context.replace(/^path:/, '')}</code>
 }
 
-// Excerpts is where a proposal of the pass over the sessions came from.
+// Excerpts is where a proposal of the pass over the sessions came from, open:
+// it is what justifies the accept.
 function Excerpts({ p }: { p: DreamProposal }) {
   const { t } = useT()
+  if (p.from === 'notes') return null
   return (
-    <>
-      <h3>{t.dream.excerpts}</h3>
+    <Fold title={t.dream.excerpts} count={p.excerpts.length} open>
       <ul className="dream-excerpts">
         {p.excerpts.map((e, i) => {
           const cardId = e.session.startsWith('card:') ? e.session.slice(5) : ''
@@ -705,7 +839,7 @@ function Excerpts({ p }: { p: DreamProposal }) {
           )
         })}
       </ul>
-    </>
+    </Fold>
   )
 }
 
@@ -728,35 +862,22 @@ function Past({ p, heading }: { p: DreamProposal; heading: Heading }) {
           {t.dream.decidedBy(instant(p.decided_at ?? '', 'datetime'), HUMAN.includes(p.decided_by ?? '') ? t.dream.aPerson : p.decided_by ?? '')}
         </p>
       </header>
-      <div className="dream-item">
-        {p.reject_reason && <p>{t.dream.rejectedWhy}: {p.kind === 'conflict' && p.reject_reason === BOTH_HOLD ? t.dream.bothHold : p.reject_reason}</p>}
-        {p.kept && <p>{t.dream.holds(p.kept)}.</p>}
-        {p.result && <p>{onRunbook(p) ? t.dream.runbookCorrected : t.dream.made[p.kind]}: <Entity id={p.result} /></p>}
-        {p.result_note && <p>{t.dream.keeps}: <Entity id={p.result_note} /></p>}
-        {lost.length > 0 && (
-          <p>{swapped ? t.dream.insteadOf : t.dream.about}: {lost.map((id, i) => <Fragment key={id}>{i > 0 && ', '}<Entity id={id} /></Fragment>)} {lost.length === 1 && p.title && p.target_title}</p>
+      <Body
+        p={p}
+        change={(p.reject_reason || p.kept || p.result || p.source_note || lost.length > 0) && (
+          <Block title={t.dream.decision}>
+            {p.reject_reason && <p>{t.dream.rejectedWhy}: {p.kind === 'conflict' && p.reject_reason === BOTH_HOLD ? t.dream.bothHold : p.reject_reason}</p>}
+            {p.kept && <p>{t.dream.holds(p.kept)}.</p>}
+            {p.result && <p>{onRunbook(p) ? t.dream.runbookCorrected : t.dream.made[p.kind]}: <Entity id={p.result} /></p>}
+            {p.result_note && <p>{t.dream.keeps}: <Entity id={p.result_note} /></p>}
+            {lost.length > 0 && (
+              <p>{swapped ? t.dream.insteadOf : t.dream.about}: {lost.map((id, i) => <Fragment key={id}>{i > 0 && ', '}<Entity id={id} /></Fragment>)} {lost.length === 1 && p.title && p.target_title}</p>
+            )}
+            {p.source_note && <p>{t.dream.fromNote} <Entity id={p.source_note} /></p>}
+          </Block>
         )}
-        {p.source_note && <p>{t.dream.fromNote} <Entity id={p.source_note} /></p>}
-        {p.kind === 'conflict' ? <PastSides p={p} /> : p.kind === 'check' ? <Check p={p} /> : p.kind === 'trigger' ? <Place p={p} /> : p.text && (
-          <>
-            <h3>{p.kind === 'runbook' ? t.dream.runbookProposed : t.dream.proposed}</h3>
-            <div className="doc"><Markdown>{p.text}</Markdown></div>
-          </>
-        )}
-        {p.keeps && (
-          <>
-            <h3>{t.dream.keeps}</h3>
-            <div className="doc"><Markdown>{p.keeps}</Markdown></div>
-          </>
-        )}
-        {p.reason && (
-          <>
-            <h3>{t.dream.reason}</h3>
-            <p>{p.why && `${t.dream.why[p.why]}: `}{p.reason}</p>
-          </>
-        )}
-        {p.kind === 'conflict' ? null : p.kind === 'check' ? <Proof p={p} /> : p.from === 'notes' ? <Evidence p={p} /> : <Excerpts p={p} />}
-      </div>
+        own={p.kind === 'conflict' && <PastSides p={p} />}
+      />
     </>
   )
 }
@@ -772,26 +893,20 @@ function PastSides({ p }: { p: DreamProposal }) {
   const sides = p.sides ?? []
   return (
     <>
-      <div className="dream-compare dream-sides">
-        {sides.map((s) => (
-          <div key={s.id}>
-            <h3><Entity id={s.id} /></h3>
-            <p><q>{s.quote}</q></p>
-            {s.stake && <p><strong>{t.dream.ifItHolds}</strong> {s.stake}</p>}
-          </div>
-        ))}
-      </div>
-      {p.settle && (
-        <>
-          <h3>{t.dream.settle}</h3>
-          <p>{p.settle}</p>
-        </>
-      )}
+      <Block title={t.dream.answers}>
+        <div className="dream-compare dream-sides">
+          {sides.map((s) => (
+            <div key={s.id}>
+              <h4><Entity id={s.id} /></h4>
+              <p><q>{s.quote}</q></p>
+              {s.stake && <p><strong>{t.dream.ifItHolds}</strong> {s.stake}</p>}
+            </div>
+          ))}
+        </div>
+        {p.settle && <><h4>{t.dream.settle}</h4><p>{p.settle}</p></>}
+      </Block>
       {sides.filter((s) => !p.kept || s.id === p.kept).map((s) => (
-        <section key={s.id}>
-          <h3>{p.kept ? t.dream.proposed : t.dream.ifHolds(s.id)}</h3>
-          <div className="doc"><Markdown>{s.other}</Markdown></div>
-        </section>
+        <Block key={s.id} title={p.kept ? t.dream.proposed : t.dream.ifHolds(s.id)}><Doc>{s.other}</Doc></Block>
       ))}
     </>
   )

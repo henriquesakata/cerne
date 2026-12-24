@@ -196,6 +196,7 @@ describe('the decided proposals (F-0738)', () => {
       past(20, '20', { from: 'notes', removed: ['the old step'], gist: 'Use go.', sessions: [], excerpts: [] }),
       past(21, '19', { from: 'notes', kind: 'retire', why: 'in-code', text: '', result: 'N-0007', proof: [{ file: 'a.go', text: 'func x' }], sessions: [], excerpts: [] }),
       past(22, '18', { from: 'notes', kind: 'check', result: 'F-0042', check: { rule: 'r', how: 'test', where: 'a_test.go', message: 'm', passes: 'ok', fails: 'no' }, sessions: [], excerpts: [] }),
+      past(24, '16', { from: 'notes', kind: 'runbook', title: 'Tag it', result: 'RB-0004', removed: [] }),
       past(23, '17', { kind: 'runbook', title: 'Cut a release', result: 'RB-0003', result_note: 'N-0060', keeps: 'By hand.', source_note: 'N-0070' }),
     ])
     const at = async (ref: string) => {
@@ -214,6 +215,8 @@ describe('the decided proposals (F-0738)', () => {
     p = await at('22')
     expect(within(p).getByRole('link', { name: 'F-0042' })).toHaveAttribute('href', '#/f/F-0042')
     expect(p).not.toHaveTextContent(/Accepting opens/)
+    p = await at('24')
+    expect(p).not.toHaveTextContent('Nothing is lost') // F-0739: the history does not say which triggers went
     p = await at('23')
     expect(within(p).getByRole('link', { name: 'RB-0003' })).toBeInTheDocument()
     expect(within(p).getByRole('link', { name: 'N-0060' })).toBeInTheDocument()

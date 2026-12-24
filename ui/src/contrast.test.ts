@@ -130,3 +130,15 @@ describe('the pending sign (F-0723)', () => {
     }
   })
 })
+
+// F-0739 crit. 4, F-0739 crit. 8: the mark of what a proposal takes away.
+describe('removal mark of the Dreaming panel (F-0739)', () => {
+  it.each([
+    ['light', ':root'],
+    ['dark', "[data-theme='dark']"],
+  ])('%s: --danger reaches 4.5:1 on the panel', (_, selector) => {
+    const b = block(selector)
+    expect(ratio(token(b, 'danger'), token(b, 'surface'))).toBeGreaterThanOrEqual(4.5)
+    expect(css).toMatch(/\.dream-lost li::before \{[^}]*color: var\(--danger\)/)
+  })
+})
