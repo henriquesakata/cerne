@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { useEffect, useState } from 'react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
@@ -92,7 +93,7 @@ describe('Dreaming', () => {
     fireEvent.click(rows()[0])
     await waitFor(() => expect(window.location.hash).toBe('#/notes/dreaming/1'))
     const p = await panel()
-    for (const text of ['Run go test.', 'Run make test.', 'the sessions use go test', 'always run go test', 'sess-a']) {
+    for (const text of ['Run go test.', 'the sessions use go test', 'always run go test', 'sess-a']) {
       expect(within(p).getByText(text)).toBeInTheDocument()
     }
     expect(rows().map((r) => r.getAttribute('aria-current'))).toEqual(['true', null, null])
@@ -102,7 +103,9 @@ describe('Dreaming', () => {
     // F-0723 crit. 17: the keyboard follows what was opened
     await waitFor(() => expect(within(p).getByRole('heading', { level: 2 })).toHaveFocus())
     fireEvent.click(rows()[1])
-    expect(await within(p).findByText('Linha atual do arquivo')).toBeInTheDocument()
+    await within(p).findByRole('heading', { level: 2, name: 'AGENTS.md' })
+    fireEvent.click(within(p).getByRole('button', { name: 'Lado a lado' })) // F-0739 crit. 5
+    expect(within(p).getByText('Linha atual do arquivo')).toBeInTheDocument()
     fireEvent.click(rows()[2])
     expect(await within(p).findByText(/não vai para o backend/)).toBeInTheDocument()
   })
@@ -302,7 +305,7 @@ describe('Dreaming', () => {
     vi.mocked(fetchDreamProposals).mockResolvedValue(queueOf([bad]))
     open('en', '1')
     const card = await panel()
-    expect(within(card).getAllByRole('link').map((a) => a.getAttribute('href'))).toEqual(['#/notes/dreaming'])
+    expect(within(card).getAllByRole('link').map((a) => a.getAttribute('href'))).toEqual(['#/notes/dreaming', '#/n/N-0007']) // the note it changes, F-0739 crit. 2
     expect(within(card).getByText('pr:12')).toBeInTheDocument()
   })
 
@@ -382,25 +385,26 @@ describe('Dreaming', () => {
       'Aposentadoria · uso não medido nesta máquinaN-0003 Terceira',
       'Substituição · em 3 sessõesN-0007 ',
     ])
-    for (const text of ['Um texto só.', 'O texto velho.', 'usadas no mesmo momento', 'o trecho da primeira', 'o trecho da segunda', 'a história da nota', 'Faça os dois.', 'internal/app/dream.go']) {
+    for (const text of ['Um texto só.', 'usadas no mesmo momento', 'o trecho da primeira', 'o trecho da segunda', 'a história da nota', 'Faça os dois.', 'internal/app/dream.go']) {
       expect(within(p).getByText(text)).toBeInTheDocument()
     }
     expect(within(p).getByRole('link', { name: 'D-0010' })).toHaveAttribute('href', '#/d/D-0010')
-    expect(within(p).queryByRole('heading', { name: 'Trechos' })).not.toBeInTheDocument()
+    expect(within(p).queryByRole('heading', { name: /^Trechos/ })).not.toBeInTheDocument()
     fireEvent.click(rows()[1])
-    expect(await within(p).findByText(/A nota sai/)).toBeInTheDocument()
+    expect(await within(p).findByText(/Ela continua na busca/)).toBeInTheDocument()
+    expect(within(p).getByText('O texto velho.')).toBeInTheDocument()
     expect(within(p).getByText(/O código já mostra/)).toBeInTheDocument()
     expect(within(p).getByText('func Retry()').closest('li')).toHaveTextContent('a.go')
     expect(within(p).getByText('Nenhum arquivo do projeto nem documento vivo.')).toBeInTheDocument()
-    expect(within(p).queryByRole('heading', { name: 'O que saiu do texto' })).not.toBeInTheDocument()
+    expect(within(p).queryByRole('heading', { name: /^O que se perde/ })).not.toBeInTheDocument()
     cleanup()
     vi.mocked(fetchDreamProposals).mockResolvedValue(queueOf([{ ...review, removed: undefined, cites_unread: true }, { ...retire, why: 'duplicate', proof: [{ note: 'N-0009' }] }]))
     open('en', '6')
     const en = await panel()
-    expect(within(en).getByText('Nothing left.')).toBeInTheDocument()
+    expect(within(en).getByText('Nothing is lost.')).toBeInTheDocument()
     expect(within(en).getByText(/could not be read/)).toBeInTheDocument()
     fireEvent.click(rows()[1])
-    expect((await within(en).findByRole('link', { name: 'N-0009' })).closest('li')).toHaveTextContent('N-0009 says the same and stays')
+    expect((await within(en).findAllByRole('link', { name: 'N-0009' })).at(-1)!.closest('li')).toHaveTextContent('N-0009 says the same and stays')
   })
 
   // F-0724 crit. 10
@@ -412,7 +416,7 @@ describe('Dreaming', () => {
     expect(rows()[0]).not.toHaveTextContent('vencida')
     expect(within(p).getByText(/O texto de N-0004 mudou depois da passada/)).toBeInTheDocument()
     expect(within(p).queryByRole('button', { name: 'Aceitar' })).not.toBeInTheDocument()
-    expect(within(p).queryByRole('heading', { name: 'Quem ainda cita' })).not.toBeInTheDocument()
+    expect(within(p).queryByRole('heading', { name: /^Quem ainda cita/ })).not.toBeInTheDocument()
     vi.mocked(decideDream).mockResolvedValue({ ok: true, id: '', diff: '', memory_dir: '' })
     fireEvent.click(within(p).getByRole('button', { name: 'Rejeitar' }))
     await waitFor(() => expect(decideDream).toHaveBeenCalledWith('8', 'reject'))
@@ -481,7 +485,7 @@ describe('Dreaming', () => {
     expect(details).toContainElement(within(p).getByText('f6.go'))
     expect(details).not.toContainElement(within(p).getByText('D-0010'))
     fireEvent.click(rows()[1])
-    await waitFor(() => expect(p.querySelector('details')).toBeNull())
+    await waitFor(() => expect(p.querySelector('.dream-more')).toBeNull())
     expect(within(p).getByText('f5.go')).toBeInTheDocument()
     cleanup()
     open('en', '9')
@@ -494,14 +498,14 @@ describe('Dreaming', () => {
     vi.mocked(fetchDreamProposals).mockResolvedValue(queueOf([{ ...dup, lost: { when: ['edit:a/**', 'bash:make'], links: ['F-0001'] } }, { ...dup, n: 9 }]))
     open('pt-BR', '7')
     const p = await panel()
-    const lost = within(p).getByRole('heading', { name: 'O que se perde com a nota' })
+    const lost = within(p).getByRole('heading', { name: 'O que se perde (3)' })
     expect(lost.nextElementSibling).toHaveTextContent('N-0001 fica como está, sem estes:')
-    expect(lost.nextElementSibling!.nextElementSibling).toHaveTextContent('Gatilhos: edit:a/**, bash:makeLigações: F-0001')
+    expect(lost.nextElementSibling!.nextElementSibling).toHaveTextContent('Gatilho: edit:a/**Gatilho: bash:makeLigação: F-0001')
     fireEvent.click(rows()[1])
-    await waitFor(() => expect(within(p).queryByRole('heading', { name: 'O que se perde com a nota' })).not.toBeInTheDocument())
+    await waitFor(() => expect(within(p).queryByRole('heading', { name: /^O que se perde/ })).not.toBeInTheDocument())
     cleanup()
     open('en', '7')
-    expect(within(await panel()).getByRole('heading', { name: 'What is lost with the note' })).toBeInTheDocument()
+    expect(within(await panel()).getByRole('heading', { name: 'What is lost (3)' })).toBeInTheDocument()
   })
 
   // F-0730 crit. 4, 5, 6
@@ -519,8 +523,8 @@ describe('Dreaming', () => {
     vi.mocked(fetchDreamProposals).mockResolvedValue(queueOf([answered, silent, unread]))
     open('pt-BR', '9')
     const p = await panel()
-    const h = within(p).getByRole('heading', { name: 'O que os cards responderam' })
-    expect(h.compareDocumentPosition(within(p).getByRole('heading', { name: 'Quem ainda cita' })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    const h = within(p).getByRole('heading', { name: 'O que os cards responderam (4)' }).closest('summary')!
+    expect(h.compareDocumentPosition(within(p).getByRole('heading', { name: /^Quem ainda cita/ })) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy() // F-0739 crit. 1
     const contexts = within(h.nextElementSibling as HTMLElement).getByRole('list')
     expect(Array.from(contexts.children, (li) => li.textContent)).toEqual([
       'component:ui: ajudou 1, ruído 1',
@@ -536,13 +540,13 @@ describe('Dreaming', () => {
     expect(within(h.nextElementSibling as HTMLElement).getByRole('link', { name: 'N-0001' })).toHaveAttribute('href', '#/n/N-0001')
     expect(within(h.nextElementSibling as HTMLElement).getByRole('link', { name: 'B-0002' })).toHaveAttribute('href', '#/f/B-0002')
     fireEvent.click(rows()[1])
-    await waitFor(() => expect(within(p).queryByRole('heading', { name: 'O que os cards responderam' })).not.toBeInTheDocument())
+    await waitFor(() => expect(within(p).queryByRole('heading', { name: /^O que os cards responderam/ })).not.toBeInTheDocument())
     fireEvent.click(rows()[2])
     expect(await within(p).findByText(/As respostas dos cards não foram lidas/)).toBeInTheDocument()
     cleanup()
     open('en', '9')
     const en = await panel()
-    const eh = within(en).getByRole('heading', { name: 'What the cards answered' })
+    const eh = within(en).getByRole('heading', { name: 'What the cards answered (4)' }).closest('summary')!
     expect(eh.nextElementSibling).toHaveTextContent('N-0001: helped on 3 cards (B-0002, F-0004, F-0005), noise on 1 card (F-0006)')
     expect(eh.nextElementSibling).toHaveTextContent('link to the card: helped 1, noise 0')
     expect(eh.nextElementSibling).toHaveTextContent('prompt reminder: helped 2, noise 0')
@@ -578,8 +582,8 @@ describe('Dreaming', () => {
     expect(column('Antes')).toHaveTextContent(/^AntesComponentescli \(sai\)testing \(sai\)$/)
     expect(column('Depois')).toHaveTextContent(/^DepoisComponentesapp \(entra\)$/)
     expect(within(p).getByText(/^Gatilhos, sem mudança:/)).toHaveTextContent('Gatilhos, sem mudança: edit:internal/cli/**')
-    expect(within(p).getByRole('heading', { name: 'O que os cards responderam' }).nextElementSibling).toHaveTextContent('component:cli: ajudou 0, ruído 1')
-    for (const name of ['O que saiu do texto', 'Quem ainda cita', 'Nota atual', 'Proposta']) expect(within(p).queryByRole('heading', { name })).not.toBeInTheDocument()
+    expect(within(p).getByRole('heading', { name: /^O que os cards responderam/ }).closest('details')).toHaveTextContent('component:cli: ajudou 0, ruído 1')
+    for (const name of [/^Quem ainda cita/, /^Nota atual/, /^Proposta/, /^Texto/]) expect(within(p).queryByRole('heading', { name })).not.toBeInTheDocument()
     expect(rows()[0]).toHaveTextContent('Lugar da nota · sai: cli, testing · entra: appN-0162 Testes do cli')
     expect(screen.getAllByRole('checkbox')).toHaveLength(1) // accepting several takes a move
     fireEvent.click(rows()[1])
@@ -612,10 +616,11 @@ describe('Dreaming', () => {
     expect(rows()[1]).toHaveTextContent('Runbook · a nota fica, mais curta')
     expect(rows()[0]).not.toHaveTextContent('uso não medido')
     expect(within(p).getByRole('heading', { name: 'Runbook proposto' }).parentElement).toHaveTextContent('S1. taguear')
+    fireEvent.click(within(p).getByRole('button', { name: 'Atual' })) // F-0739 crit. 5
     expect(within(p).getByRole('heading', { name: 'Nota atual' }).parentElement).toHaveTextContent('Taguear e empurrar.')
-    expect(within(p).getByText(/deixa de aparecer em bash:git tag/)).toBeInTheDocument()
-    expect(within(p).getByText(/A nota sai e aponta para o runbook/)).toBeInTheDocument()
-    expect(within(p).getByRole('heading', { name: 'Quem ainda cita' }).nextElementSibling).toHaveTextContent('internal/a.go')
+    expect(p).toHaveTextContent('deixa de aparecer em bash:git tag')
+    expect(within(p).getByText(/sai e aponta para um runbook novo/)).toBeInTheDocument()
+    expect(within(p).getByRole('heading', { name: /^Quem ainda cita/ }).closest('details')).toHaveTextContent('internal/a.go')
     fireEvent.click(rows()[1])
     expect((await within(p).findByRole('heading', { name: 'O que fica como nota' })).parentElement).toHaveTextContent('Só o dono tagueia.')
     expect(within(p).queryByText(/deixa de aparecer/)).not.toBeInTheDocument()
@@ -637,9 +642,10 @@ describe('Dreaming', () => {
     open('pt-BR', '22')
     const p = await panel()
     expect(rows()[0]).toHaveTextContent('Errata · soma ao runbook RB-0001')
+    fireEvent.click(within(p).getByRole('button', { name: 'Lado a lado' })) // F-0739 crit. 5
     expect(within(p).getByRole('heading', { name: 'Runbook atual' })).toBeInTheDocument()
     expect(within(p).getByRole('link', { name: 'N-0007' })).toHaveAttribute('href', '#/n/N-0007')
-    for (const name of ['O que saiu do texto', 'Quem ainda cita']) expect(within(p).queryByRole('heading', { name })).not.toBeInTheDocument()
+    for (const name of [/^O que se perde/, /^Quem ainda cita/]) expect(within(p).queryByRole('heading', { name })).not.toBeInTheDocument()
     fireEvent.click(within(p).getByRole('button', { name: 'Aceitar' }))
     expect(await within(p).findByRole('link', { name: 'RB-0001' })).toHaveAttribute('href', '#/rb/RB-0001')
   })
@@ -681,13 +687,14 @@ it('shows a contradiction with the question, both quotes side by side and three 
   expect(screen.queryByRole('checkbox')).not.toBeInTheDocument()
   // both quotes come before any of the long texts, so they are read together
   const order = p.textContent ?? ''
-  expect(order.indexOf('Deploy when green.')).toBeLessThan(order.indexOf('If N-0001 holds'))
-  expect(order.indexOf('Both hold')).toBeLessThan(order.indexOf('If N-0001 holds'))
-  expect(order).toContain('If CLAUDE.md holds')
+  const texts = order.indexOf('Deploy when the pipeline is green') // F-0739: each effect is also said above, in a line
+  expect(order.indexOf('Deploy when green.')).toBeLessThan(texts)
+  expect(order.indexOf('Both hold')).toBeLessThan(texts)
+  expect(within(p).getByRole('heading', { name: 'If CLAUDE.md holds' })).toBeInTheDocument()
 })
 
 // F-0735 crit. 5
-it('puts each stake above its answer, then how to find out before the reason', async () => {
+it('puts the reason first, each stake above its answer, then how to find out', async () => {
   vi.mocked(fetchDreamProposals).mockResolvedValue(queueOf([conflict]))
   open('en', '7')
   const p = await panel()
@@ -696,7 +703,7 @@ it('puts each stake above its answer, then how to find out before the reason', a
   expect(columns[1]).toHaveTextContent(/Deploy when green\..*If it holds: The Tuesday job is turned off\..*CLAUDE\.md holds/)
   expect(p).toHaveTextContent('Both hold: the proposal leaves the queue and both texts stay as they are.')
   const order = p.textContent ?? ''
-  const at = ['CLAUDE.md holds', 'Both hold', 'How to find out', 'Read the deploy job.', 'They give different days.', 'If N-0001 holds'].map((s) => order.indexOf(s))
+  const at = ['They give different days.', 'The Tuesday job is turned off.', 'Both hold', 'How to find out', 'Read the deploy job.', 'If N-0001 holdsCLAUDE.md does not change'].map((s) => order.indexOf(s)) // F-0739 crit. 1, 3
   expect(at).toEqual([...at].sort((a, b) => a - b))
   expect(at).not.toContain(-1)
 })
@@ -763,13 +770,14 @@ it('shows a check with its two examples together, and says the note does not cha
   open('en', '8')
   const p = await panel()
   expect(rows()[0].textContent).toBe('Check · test in cmdN-0001 Check the package line')
-  expect(within(p).getByText('Accepting opens a card for the check. N-0001 does not change.')).toBeInTheDocument()
+  expect(p).toHaveTextContent('Accepting opens a card for the check. N-0001 does not change.')
   const text = p.textContent ?? ''
-  const order = ['Every file under cmd/ opens with a package line.', 'Passes', 'package cmd', 'Fails', 'func main() {}', 'Add the package line.', 'A test can read the files.'].map((s) => text.indexOf(s))
+  const order = ['A test can read the files.', 'Every file under cmd/ opens with a package line.', 'Passes', 'package cmd', 'Fails', 'func main() {}', 'Add the package line.'] // F-0739 crit. 1
+   .map((s) => text.indexOf(s))
   expect(order).toEqual([...order].sort((a, b) => a - b))
   expect(order[0]).toBeGreaterThan(-1)
   expect(within(p).getByText('Every command file starts with a package line.')).toBeInTheDocument()
-  expect(text).not.toMatch(/What is left out|Who cites/)
+  expect(text).not.toMatch(/What is lost|Who still cites/)
   expect(screen.getByRole('checkbox')).toBeInTheDocument() // accepts in a batch like the others of the notes
 })
 
@@ -810,7 +818,7 @@ it('shows a comment line as the heading of the cases below it, not as a case', a
   open('en', '8')
   const p = await panel()
   expect([...p.querySelectorAll('pre')].map((x) => x.textContent)).toEqual(['var ask = canAsk', '  --flag value', '#include <x.h>', 'ask := 1'])
-  expect([...p.querySelectorAll('.dream-compare h4')].map((x) => x.textContent)).toEqual(['// internal/x/a.go', '# only\n// a.go'])
+  expect([...p.querySelectorAll('.dream-compare h5')].map((x) => x.textContent)).toEqual(['// internal/x/a.go', '# only\n// a.go'])
 })
 
 // F-0736 crit. 5
@@ -822,4 +830,161 @@ it('says a check waits for the feature flow, and never that it is stale', async 
   expect(p.textContent).toContain('The feature flow is off: this can be accepted once it is turned on.')
   expect(document.body.textContent).not.toMatch(/stale|Reject it to clear/)
   expect(within(p).queryByRole('button', { name: 'Accept' })).not.toBeInTheDocument()
+})
+
+// The panel in blocks (F-0739). One proposal of each kind, with every piece the
+// panel showed before the blocks, so nothing leaves it unnoticed.
+describe('the panel in blocks (F-0739)', () => {
+  const none = { excerpts: [], sessions: [], count: 0 }
+  const seen = { deliveries: 0, uses: 0, helped: 0, noise: 0 }
+  const swap: DreamProposal = {
+    ...base, ...none, n: 41, from: 'notes', title: 'Texto curto', target_title: 'Título de hoje', text: '## Regra\n\nUse o curto.', current: 'O texto longo de hoje.', reason: 'a história já está no card', why: 'outdated',
+    gist: 'Use o curto.', removed: ['a história da mudança', 'o exemplo repetido'], proof: [{ file: 'a.go', text: 'func Curto()' }], cited_files: ['b.go'], cited_docs: ['D-0010'],
+    notes: [{ ...seen, id: 'N-0007', chars: 3200, deliveries: 12, uses: 3, helped: 1, helped_cards: ['F-0001'], noise: 2, noise_cards: ['F-0001', 'F-0002'] }],
+  }
+  const merge: DreamProposal = { ...swap, n: 42, kind: 'merge', target: 'N-0001,N-0002', removed: [], cited_files: undefined, cited_docs: undefined, unmeasured: true, notes: [{ ...seen, id: 'N-0001', chars: 40 }, { ...seen, id: 'N-0002', chars: 20 }] }
+  const repeated: DreamProposal = { ...swap, n: 43, kind: 'retire', title: undefined, text: '', gist: undefined, removed: undefined, why: 'duplicate', proof: [{ note: 'N-0009' }], lost: { when: ['edit:a/**', 'bash:make'], links: ['F-0001'] }, cites_unread: true, feedback_unread: true }
+  const fresh: DreamProposal = { ...base, n: 44, kind: 'new', target: undefined, title: 'Rodar os testes', current: '' }
+  const erratum: DreamProposal = { ...errata, n: 45, current: 'Doze letras.', text: 'Mais seis' }
+  const gone: DreamProposal = { ...base, n: 46, kind: 'retire', text: 'O comando saiu do Makefile.' }
+  const move: DreamProposal = { ...swap, n: 47, kind: 'trigger', title: undefined, text: '', current: '', gist: undefined, removed: undefined, when_before: ['edit:a.go'], new_when: ['edit:b.go'], components_before: ['cli'] }
+  const book: DreamProposal = { ...swap, n: 48, kind: 'runbook', title: 'Cortar um release', removed: ['um aviso'], note_triggers: ['bash:git tag'], why: 'procedure', gist: undefined }
+  const split: DreamProposal = { ...book, n: 49, keeps: 'Só o dono tagueia.', note_triggers: undefined, why: 'mixed' }
+  const addition: DreamProposal = { ...swap, n: 50, kind: 'errata', target: 'RB-0001', title: undefined, source_note: 'N-0007', removed: undefined, gist: undefined, notes: undefined, proof: undefined, cited_docs: undefined, cited_files: undefined }
+
+  const at = async (p: DreamProposal, lang: 'pt-BR' | 'en' = 'pt-BR') => {
+    cleanup()
+    vi.mocked(fetchDreamProposals).mockResolvedValue(queueOf([p]))
+    open(lang, p.scope === 'personal' ? `p${p.n}` : String(p.n))
+    const el = await panel()
+    await within(el).findByRole('heading', { level: 2 })
+    return el
+  }
+  const titles = (p: HTMLElement) => within(p).queryAllByRole('heading', { level: 3 }).map((h) => h.textContent)
+  const block = (p: HTMLElement, name: RegExp) => within(p).getByRole('heading', { level: 3, name }).closest<HTMLElement>('.dream-block')!
+
+  // F-0739 crit. 1, F-0739 crit. 3, F-0739 crit. 9, F-0739 crit. 12
+  it.each<[string, DreamProposal, string[], string[], string[]]>([
+    ['swap', swap, ['Motivo', 'O que muda', 'O que se perde (2)', 'Texto', 'Prova (1)', 'Quem ainda cita (2)', 'O que os cards responderam (2)'], ['Reason', 'What changes', 'What is lost (2)', 'Text', 'Proof (1)', 'Who still cites it (2)', 'What the cards answered (2)'],
+      ['Desatualizada: a história já está no card', 'N-0007 sai e uma nota nova entra no lugar.', 'Título de hoje', '12 entregas, 3 usos', 'Use o curto.', 'Resumo da nota nova', 'func Curto()', 'b.go', 'D-0010', 'ajudou em 1 card (F-0001), foi ruído em 2 cards (F-0001, F-0002)']],
+    ['merge', merge, ['Motivo', 'O que muda', 'O que se perde', 'Texto', 'Prova (1)', 'Quem ainda cita (0)'], ['Reason', 'What changes', 'What is lost', 'Text', 'Proof (1)', 'Who still cites it (0)'],
+      ['N-0001, N-0002 saem e uma nota nova entra no lugar.', 'Nada se perde.', 'uso não medido nesta máquina', 'Nenhum arquivo do projeto nem documento vivo.']],
+    ['repeated', repeated, ['Motivo', 'O que muda', 'O que se perde (3)', 'Texto', 'Prova (1)', 'Quem ainda cita', 'O que os cards responderam'], ['Reason', 'What changes', 'What is lost (3)', 'Text', 'Proof (1)', 'Who still cites it', 'What the cards answered'],
+      ['Repetida: ', 'N-0007 sai e N-0009 fica. A que sai continua na busca, como histórico.', 'N-0009 fica como está, sem estes:', 'O texto longo de hoje.', 'diz o mesmo e fica', 'Não foi possível ler quem cita', 'As respostas dos cards não foram lidas']],
+    ['new', fresh, ['Motivo', 'O que muda', 'Texto', 'Trechos (2)'], ['Reason', 'What changes', 'Text', 'Excerpts (2)'], ['Entra uma nota nova.', 'Run go test.', 'always run go test']],
+    ['personal', personal, ['Motivo', 'O que muda', 'Texto', 'Trechos (1)'], ['Reason', 'What changes', 'Text', 'Excerpts (1)'], ['Só desta máquina: não vai para o backend.', 'Answer in Portuguese.', 'em português']],
+    ['errata', erratum, ['Motivo', 'O que muda', 'Texto', 'Trechos (2)'], ['Reason', 'What changes', 'Text', 'Excerpts (2)'], ['N-0014 fica e ganha uma errata com o texto abaixo.', 'Mais seis']],
+    ['retire of the sessions', gone, ['Motivo', 'O que muda', 'Texto', 'Trechos (2)'], ['Reason', 'What changes', 'Text', 'Excerpts (2)'], ['O comando saiu do Makefile.', 'N-0007 sai. Ela continua na busca, como histórico.', 'Run make test.']],
+    ['instruction', instruction, ['Motivo', 'O que muda', 'Texto', 'Trechos (2)'], ['Reason', 'What changes', 'Text', 'Excerpts (2)'], ['Uma linha de AGENTS.md é trocada no arquivo, sem commit.']],
+    ['move', move, ['Motivo', 'O que muda', 'O que se perde (1)', 'Lugar da nota', 'Prova (1)', 'O que os cards responderam (2)'], ['Reason', 'What changes', 'What is lost (1)', 'Where the note shows up', 'Proof (1)', 'What the cards answered (2)'],
+      ['N-0007 fica com o mesmo texto e muda onde aparece.', 'edit:a.go (sai)', 'edit:b.go (entra)', 'Componentes, sem mudança: cli']],
+    ['runbook', book, ['Motivo', 'O que muda', 'O que se perde (2)', 'Texto', 'Prova (1)', 'Quem ainda cita (2)', 'O que os cards responderam (2)'], ['Reason', 'What changes', 'What is lost (2)', 'Text', 'Proof (1)', 'Who still cites it (2)', 'What the cards answered (2)'],
+      ['N-0007 sai e aponta para um runbook novo.', 'um aviso', 'A nota deixa de aparecer em bash:git tag: um runbook não tem gatilho.', 'Runbook proposto']],
+    ['split', split, ['Motivo', 'O que muda', 'O que se perde (1)', 'Texto', 'Prova (1)', 'Quem ainda cita (2)', 'O que os cards responderam (2)'], ['Reason', 'What changes', 'What is lost (1)', 'Text', 'Proof (1)', 'Who still cites it (2)', 'What the cards answered (2)'],
+      ['O passo a passo de N-0007 vira um runbook novo, e uma nota mais curta entra no lugar dela.', 'O que fica como nota', 'Só o dono tagueia.']],
+    ['errata of a runbook', addition, ['Motivo', 'O que muda', 'Texto'], ['Reason', 'What changes', 'Text'], ['RB-0001 fica e ganha uma errata com o texto abaixo.', 'Vem da nota', 'N-0007']],
+    ['check', check, ['Motivo', 'O que muda', 'Verificação', 'Prova (1)'], ['Reason', 'What changes', 'Check', 'Proof (1)'], ['Aceitar abre um card para a verificação. N-0001 não muda.', 'Commands', 'Every file under cmd/', 'package cmd', 'func main() {}', 'Add the package line.', 'teste: cmd']],
+    ['contradiction', conflict, ['Motivo', 'O que muda', 'O que se perde (1)', 'As respostas', 'Se N-0001 valer', 'Se CLAUDE.md valer'], ['Reason', 'What changes', 'What is lost (1)', 'The answers', 'If N-0001 holds', 'If CLAUDE.md holds'],
+      ['Se N-0001 valer, CLAUDE.md não muda no aceite: a edição é sua.', 'Se CLAUDE.md valer, N-0001 sai e uma nota nova entra no lugar', 'Tuesdays only', 'Read the deploy job.', 'Any day is fine.']],
+  ])('%s: the blocks come in one order, with everything the panel says', async (_, p, pt, en, says) => {
+    const el = await at(p)
+    expect(titles(el)).toEqual(pt)
+    expect(el.querySelector('.dreaming-panel-head')!.nextElementSibling!.firstElementChild).toBe(block(el, /^Motivo$/))
+    expect(el).toHaveTextContent(p.reason)
+    for (const s of says) expect(el).toHaveTextContent(s)
+    expect(titles(await at(p, 'en'))).toEqual(en)
+  })
+
+  // F-0739 crit. 2
+  it('says the effect with links, the size with its change, and the use', async () => {
+    let el = await at(swap)
+    let what = block(el, /^O que muda$/)
+    expect(within(what).getAllByRole('link', { name: 'N-0007' })[0]).toHaveAttribute('href', '#/n/N-0007')
+    expect(what).toHaveTextContent('3.200 → 22 caracteres (−99%)')
+    el = await at(merge, 'en')
+    what = block(el, /^What changes$/)
+    expect(within(what).getAllByRole('link').map((a) => a.textContent)).toEqual(expect.arrayContaining(['N-0001', 'N-0002']))
+    expect(what).toHaveTextContent('60 → 22 characters (−63%)')
+    expect(block(await at(erratum), /^O que muda$/)).toHaveTextContent('12 → 21 caracteres (+75%)')
+    expect(block(await at(fresh), /^O que muda$/)).toHaveTextContent('Tamanho12 caracteres')
+    expect(block(await at(repeated), /^O que muda$/)).toHaveTextContent('3.200 → 0 caracteres (−100%)')
+    expect(block(await at(split), /^O que muda$/)).toHaveTextContent('3.200 → 18 caracteres') // the runbook is no note
+    expect(block(await at(conflict), /^O que muda$/)).toHaveTextContent('24 → 16 caracteres (−33%)')
+    // no note's text changes, or nothing was measured: no number
+    for (const p of [move, addition, check, instruction, personal]) expect(block(await at(p), /^O que muda$/)).not.toHaveTextContent('caracteres')
+    expect(block(await at(fresh), /^O que muda$/)).not.toHaveTextContent(/uso/i)
+  })
+
+  // F-0739 crit. 4
+  it('lists one loss a line, and says when nothing is lost', async () => {
+    const lines = async (p: DreamProposal) => within(block(await at(p), /^O que se perde/)).queryAllByRole('listitem').map((li) => li.textContent)
+    expect(await lines(swap)).toEqual(['a história da mudança', 'o exemplo repetido'])
+    expect(await lines(repeated)).toEqual(['Gatilho: edit:a/**', 'Gatilho: bash:make', 'Ligação: F-0001'])
+    expect(await lines(move)).toEqual(['Gatilho: edit:a.go'])
+    expect(await lines(conflict)).toEqual(['Se CLAUDE.md valer: Tuesdays only'])
+    expect(await lines(merge)).toEqual([])
+    // the mark is a sign of its own, not a colour
+    expect(readFileSync('src/app.css', 'utf8')).toMatch(/\.dream-lost li::before \{ content: '−'/)
+  })
+
+  // F-0739 crit. 5, F-0739 crit. 11
+  it('shows one text at a time, the proposed one first, and both on request', async () => {
+    const el = await at(swap)
+    const text = block(el, /^Texto$/)
+    const pick = (name: string) => within(text).getByRole('button', { name })
+    expect(within(text).getAllByRole('button').map((b) => [b.textContent, b.getAttribute('aria-pressed')])).toEqual([['Proposto', 'true'], ['Atual', 'false'], ['Lado a lado', 'false']])
+    expect(within(text).getByRole('heading', { level: 4, name: 'Regra' })).toBeInTheDocument() // the text's own heading goes under the block's
+    expect(text).not.toHaveTextContent('O texto longo de hoje.')
+    fireEvent.click(pick('Atual'))
+    expect(text).toHaveTextContent('O texto longo de hoje.')
+    expect(within(text).queryByRole('heading', { name: 'Regra' })).not.toBeInTheDocument()
+    fireEvent.click(pick('Lado a lado'))
+    expect(within(text).getAllByRole('heading', { level: 4 }).map((h) => h.textContent)).toEqual(expect.arrayContaining(['Proposta', 'Nota atual']))
+    expect(text).toHaveTextContent(/Use o curto.*O texto longo de hoje/)
+    const en = block(await at(swap, 'en'), /^Text$/)
+    expect(within(en).getAllByRole('button').map((b) => b.textContent)).toEqual(['Proposed', 'Current', 'Side by side'])
+  })
+
+  // F-0739 crit. 5
+  it.each([['a new note', fresh, 'Run go test.'], ['a retired one', repeated, 'O texto longo de hoje.']] as const)('%s has one text and no choice', async (_, p, says) => {
+    const text = block(await at(p), /^Texto$/)
+    expect(within(text).queryByRole('button')).not.toBeInTheDocument()
+    expect(text).toHaveTextContent(says)
+  })
+
+  // F-0739 crit. 7
+  it('folds what the proposal stands on, except what justifies it', async () => {
+    const folds = (el: HTMLElement) => Object.fromEntries([...el.querySelectorAll<HTMLDetailsElement>('details.dream-block')].map((d) => [d.querySelector('h3')!.textContent, d.open]))
+    expect(folds(await at(swap))).toEqual({ 'Prova (1)': false, 'Quem ainda cita (2)': false, 'O que os cards responderam (2)': false })
+    // a retirement stands on its proof; what could not be read says so unopened
+    const el = await at(repeated)
+    expect(folds(el)).toEqual({ 'Prova (1)': true })
+    expect(within(el).getByText(/Não foi possível ler quem cita/)).toBeVisible()
+    expect(within(el).getByText(/As respostas dos cards não foram lidas/)).toBeVisible()
+    expect(folds(await at(fresh))).toEqual({ 'Trechos (2)': true })
+  })
+
+  // F-0739 crit. 11
+  it('another proposal opens at the top with the proposed text', async () => {
+    vi.mocked(fetchDreamProposals).mockResolvedValue(queueOf([swap, { ...swap, n: 60, target: 'N-0060', title: 'Outra' }]))
+    open('pt-BR', '41')
+    const el = await panel()
+    fireEvent.click(within(el).getByRole('button', { name: 'Lado a lado' }))
+    el.scrollTop = 300
+    fireEvent.click(rows()[1])
+    await within(el).findByRole('heading', { level: 2, name: 'Outra' })
+    expect(within(el).getByRole('button', { name: 'Proposto' })).toHaveAttribute('aria-pressed', 'true')
+    expect(el.scrollTop).toBe(0)
+  })
+
+  // F-0739 crit. 3, F-0739 crit. 10: why it cannot be accepted sits with the
+  // buttons, so the reason is still the first block.
+  it('keeps why it cannot be accepted beside the buttons', async () => {
+    const el = await at({ ...swap, stale_why: 'changed', stale_note: 'N-0007', notes: undefined })
+    const head = el.querySelector<HTMLElement>('.dreaming-panel-head')!
+    expect(head).toHaveTextContent(/O texto de N-0007 mudou depois da passada/)
+    expect(within(head).getByRole('button', { name: 'Rejeitar' })).toBeInTheDocument()
+    expect(titles(el)[0]).toBe('Motivo')
+    expect(readFileSync('src/app.css', 'utf8')).toMatch(/\.dreaming-panel-head \{\n  position: sticky;\n  top: 0;/)
+  })
 })
