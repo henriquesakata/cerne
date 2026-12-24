@@ -44,7 +44,7 @@ func conflictInstr(t *testing.T, proj string) []lint.InstructionFile {
 // sideNote is a side on a note: other, its gist and removed list are the new
 // text of the OTHER side.
 func side(id, quote, other string) map[string]any {
-	return map[string]any{"id": id, "quote": quote, "other": other, "gist": "Deploy day.", "removed": []string{}}
+	return map[string]any{"id": id, "quote": quote, "other": other, "stake": "The deploy job has to change.", "gist": "Deploy day.", "removed": []string{}}
 }
 
 func conflictRaw(t *testing.T, sides ...map[string]any) string {
@@ -94,6 +94,8 @@ func TestFilterDreamNotes_Conflict(t *testing.T) {
 		{"retired note", DreamDropSide, []map[string]any{good, side("N-0003", "An old note that is retired.", "x")}},
 		{"unknown decision", DreamDropSide, []map[string]any{good, with(dec, "id", "D-0009")}},
 		{"file not shown", DreamDropSide, []map[string]any{good, side("a.go", "package a // whatever", "x")}},
+		{"no stake", DreamDropNoStake, []map[string]any{good, with(two, "stake", " ")}},
+		{"secret in stake", DreamDropSecret, []map[string]any{with(good, "stake", "password = hunter2hunter2"), two}},
 		{"no other text", DreamDropNoOther, []map[string]any{good, with(two, "other", " ")}},
 		{"no other line", DreamDropNoOther, []map[string]any{with(good, "other", ""), dec}},
 		{"secret in other", DreamDropSecret, []map[string]any{good, with(two, "other", "password = hunter2hunter2")}},
@@ -116,7 +118,7 @@ func TestFilterDreamNotes_Conflict(t *testing.T) {
 	kept, _ := triggerFilter(t, repo, proj, pass, nil, conflictRaw(t, dec, good))
 	p := kept[0]
 	if p.Target != "N-0001" || p.Question != "Which day may a deploy run?" || len(p.Sides) != 2 || p.Sides[0].ID != "D-0001" || p.Sides[0].Quote != conflictD ||
-		p.Sides[1].Other != "Say Tuesdays there." || p.NoteHashes["N-0001"] != pass.Hashes["N-0001"] || len(p.NoteHashes) != 1 {
+		p.Sides[1].Other != "Say Tuesdays there." || p.Sides[1].Stake != "The deploy job has to change." || p.NoteHashes["N-0001"] != pass.Hashes["N-0001"] || len(p.NoteHashes) != 1 {
 		t.Errorf("kept %+v", p)
 	}
 	for name, drop := range map[string]string{`"question":""`: DreamDropNoQuestion, `"reason":""`: DreamDropNoReason} {

@@ -54,6 +54,7 @@ type DreamSide struct {
 	ID      string   `json:"id"`
 	Quote   string   `json:"quote"`
 	Other   string   `json:"other"`
+	Stake   string   `json:"stake,omitempty"` // what follows if this side holds
 	Gist    string   `json:"gist,omitempty"`
 	Removed []string `json:"removed,omitempty"`
 }

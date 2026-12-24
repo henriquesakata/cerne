@@ -21,6 +21,7 @@ const (
 	DreamDropSide       = "side-not-in-force"
 	DreamDropNoQuestion = "no-question"
 	DreamDropNoOther    = "side-without-the-other-text"
+	DreamDropNoStake    = "side-without-stake"
 )
 
 var dreamDecisionID = regexp.MustCompile(`^D-[0-9]+$`)
@@ -103,6 +104,12 @@ func (c dreamNotesCheck) conflict(p *store.DreamProposal, r RawDreamNote) string
 	for i, s := range r.Sides {
 		loser := r.Sides[1-i].ID
 		into := &p.Sides[i]
+		switch into.Stake = oneLine(s.Stake); {
+		case into.Stake == "":
+			return DreamDropNoStake
+		case RedactSecrets(into.Stake) != into.Stake:
+			return DreamDropSecret
+		}
 		if into.Other = strings.TrimSpace(s.Other); into.Other == "" {
 			return DreamDropNoOther
 		}
