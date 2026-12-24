@@ -11,6 +11,7 @@ import { useDay } from './UsageCharts'
 // dreaming marcadas. Três gráficos, cada um com a sua escala.
 
 const SERIES = ['cards', 'helped', 'noise']
+const LISTED = 6 // passes listed open; more than that fold, as daily passes bury the charts
 // helped is the good one and noise the warning one, in the system's own colours
 const seg = (part: string) => (part === 'cards' ? 'costs-seg-1' : `costs-seg-${part}`)
 
@@ -65,6 +66,14 @@ export default function DashboardNotes({ history, until = '' }: { history: Notes
     const id = days.length <= 2 ? days.join(', ') : passes > 1 ? m.passes(passes) : `${days[0]}–${days[days.length - 1]}`
     return [{ id, at: w.marks[0].at }]
   })
+
+  const list = (
+    <ul className="dash-changes" aria-label={m.marks}>
+      {[...elsewhere].reverse().map((x, i) => (
+        <li key={i}>{said(x)}</li>
+      ))}
+    </ul>
+  )
 
   const chart = (name: string, columns: Column[], extra: Partial<Parameters<typeof WeekColumns>[0]>) => (
     <>
@@ -136,12 +145,13 @@ export default function DashboardNotes({ history, until = '' }: { history: Notes
             </p>
           </>
         )}
-        {elsewhere.length > 0 && (
-          <ul className="dash-changes" aria-label={m.marks}>
-            {elsewhere.reverse().map((x, i) => (
-              <li key={i}>{said(x)}</li>
-            ))}
-          </ul>
+        {elsewhere.length > LISTED ? (
+          <details className="dash-changes">
+            <summary>{`${m.marks} (${elsewhere.length})`}</summary>
+            {list}
+          </details>
+        ) : (
+          elsewhere.length > 0 && list
         )}
       </section>
     </div>

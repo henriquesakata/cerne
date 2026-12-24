@@ -215,6 +215,19 @@ describe('Dashboard — as notas semana a semana', () => {
     expect(screen.queryByRole('list', name)).toBeNull()
   })
 
+  // F-0737 crit. 3
+  it('com muitas rodadas, a lista fica recolhida', () => {
+    const marks = Array.from({ length: 7 }, (_, i) => ({ at: `2026-04-2${i}T09:00:00Z`, kind: 'sessions' as const, pass: true, accepted: 1 }))
+    show({ answers_since: '', weeks: [week('2026-04-20', { marks }), week('2026-04-27', {})] })
+    const list = screen.getByRole('list', { name: 'Rodadas do dreaming e aceites no período', hidden: true })
+    expect(list.closest('details')).not.toBeNull()
+    expect(list.closest('details')!.open).toBe(false)
+    expect(screen.getByText('Rodadas do dreaming e aceites no período (7)').tagName).toBe('SUMMARY')
+    cleanup()
+    show()
+    expect(screen.getByRole('list', { name: 'Rodadas do dreaming e aceites no período' }).closest('details')).toBeNull()
+  })
+
   it('sem histórico, não há bloco', () => {
     const { container } = show(null)
     expect(container).toBeEmptyDOMElement()
