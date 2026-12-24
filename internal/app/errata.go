@@ -77,7 +77,7 @@ func addErrataLinked(repoDir, projDir, id, text, author string, steps []string, 
 		by = docAuthor(projDir) // outside the backend lock (F-0621)
 	}
 	var ids []string
-	err := MutateAndSnapshot(repoDir, projDir, func() (string, error) {
+	err := mutateAndSnapshot(repoDir, projDir, check != nil, func() (string, error) {
 		ids = nil
 		if check != nil {
 			if err := check(); err != nil {

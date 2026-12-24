@@ -111,10 +111,35 @@ func DreamStaleText(note, why string) string {
 	return note + " changed after the pass"
 }
 
-// checkDreamStale is what the write of a proposal that takes a note out runs
-// inside the backend lock, on the backend's latest state.
+// dreamStillOpen is an error unless list still holds p as open: somebody may
+// have decided it since it was read.
+func dreamStillOpen(list []store.DreamProposal, p store.DreamProposal) error {
+	for _, q := range list {
+		if q.N != p.N {
+			continue
+		}
+		if q.Status != store.DreamOpen {
+			return fmt.Errorf("%w: %s is %s; nothing was changed", ErrDreamDecided, DreamLabel(p), q.Status)
+		}
+		return nil
+	}
+	return fmt.Errorf("%w: %s", ErrDreamUnknown, DreamLabel(p))
+}
+
+// checkDreamStale is what the write of an accept runs inside the backend lock,
+// on the backend's latest state: the proposal is still open and still holds. A
+// personal one writes nothing there.
 func checkDreamStale(repoDir, projDir string, p store.DreamProposal) func() error {
 	return func() error {
+		if p.Scope != "personal" {
+			list, err := store.LoadDreamProposals(repoDir)
+			if err != nil {
+				return err
+			}
+			if err := dreamStillOpen(list, p); err != nil {
+				return err
+			}
+		}
 		if note, why := DreamStale(repoDir, projDir, p); why != "" {
 			return fmt.Errorf("%w: %s; nothing was changed — reject it with 'cerne dream reject %s'", ErrDreamStale, DreamStaleText(note, why), DreamLabel(p))
 		}
@@ -270,18 +295,25 @@ func acceptDream(repoDir, projDir, cacheDir string, instr []lint.InstructionFile
 	case personal:
 		got.MemoryDir, _ = HarvestMemoryDir(projDir, "")
 	case p.Kind == "new":
-		title := firstNonEmpty(p.Title, dreamTitle(p.Text))
-		note, err := CreateNote(repoDir, projDir, title, p.Text, cards, nil, comps, nil, "", nil, false, false)
+		in := noteInput{title: firstNonEmpty(p.Title, dreamTitle(p.Text)), body: p.Text, informs: cards, components: comps}
+		in.by = docAuthor(projDir) // outside the backend lock (F-0621)
+		var note store.Note
+		err := mutateAndSnapshot(repoDir, projDir, true, func() (string, error) {
+			if err := check(); err != nil {
+				return "", err
+			}
+			var err error
+			if note, err = createNoteLocked(repoDir, in); err != nil {
+				return "", err
+			}
+			return fmt.Sprintf("cerne: create %s (%s)", note.ID, note.Title), nil
+		})
 		if err != nil {
 			return got, err
 		}
 		got.ID = note.ID
 	case p.Kind == "errata":
-		var inLock func() error // a note's erratum is refused by its link alone
-		if dreamRunbookErrata(p) {
-			inLock = check
-		}
-		if _, err := addErrataLinked(repoDir, projDir, p.Target, p.Text, EventActor(), nil, false, cards, inLock); err != nil {
+		if _, err := addErrataLinked(repoDir, projDir, p.Target, p.Text, EventActor(), nil, false, cards, check); err != nil {
 			return got, err
 		}
 		got.ID = p.Target
@@ -325,8 +357,13 @@ func acceptDream(repoDir, projDir, cacheDir string, instr []lint.InstructionFile
 	case p.Kind == dreamKindConflict:
 		got.Edit, inLock = dreamConflictEdit(repoDir, projDir, winner, loser), check
 	case p.Kind == "instruction":
-		if got.Diff, err = replaceInstructionLine(projDir, instr, p); err != nil {
-			return got, err
+		inLock = func() error { // the file is written only while the proposal is open
+			if err := check(); err != nil || got.Diff != "" {
+				return err
+			}
+			var err error
+			got.Diff, err = replaceInstructionLine(projDir, instr, p)
+			return err
 		}
 	default:
 		return got, fmt.Errorf("proposal %s has the kind %q, which this cerne does not apply", ref, p.Kind)
@@ -347,7 +384,7 @@ func acceptDream(repoDir, projDir, cacheDir string, instr []lint.InstructionFile
 		fields["note"] = got.Note
 	}
 	if err := closeDream(repoDir, projDir, cacheDir, p, personal, store.DreamAccepted, "", got.ID, fields, inLock); err != nil {
-		if errors.Is(err, ErrDreamStale) {
+		if inLock != nil && got.Diff == "" {
 			return got, err // nothing was applied
 		}
 		return got, fmt.Errorf("proposal %s was applied, but closing it failed: %w", ref, err)
@@ -373,22 +410,28 @@ func RejectDream(repoDir, projDir, cacheDir string, ref, reason string) (store.D
 // closeDream records the decision: in the cache for a personal proposal, with
 // no backend write; otherwise in the backend's queue and event log.
 func closeDream(repoDir, projDir, cacheDir string, p store.DreamProposal, personal bool, status, reason, entity string, size map[string]string, check func() error) error {
-	decide := func(list []store.DreamProposal) {
+	decide := func(list []store.DreamProposal) error {
+		if err := dreamStillOpen(list, p); err != nil {
+			return err
+		}
 		for i := range list {
 			if list[i].N == p.N {
 				list[i].Status, list[i].DecidedAt, list[i].DecidedBy, list[i].RejectReason = status, time.Now().UTC(), EventActor(), reason
 			}
 		}
+		return nil
 	}
 	if personal {
 		list, err := store.LoadPersonalDream(cacheDir)
 		if err != nil {
 			return err
 		}
-		decide(list)
+		if err := decide(list); err != nil {
+			return err
+		}
 		return store.SavePersonalDream(cacheDir, list)
 	}
-	return mutateAndSnapshot(repoDir, projDir, check != nil, func() (string, error) {
+	return mutateAndSnapshot(repoDir, projDir, true, func() (string, error) {
 		if check != nil {
 			if err := check(); err != nil {
 				return "", err
@@ -398,7 +441,9 @@ func closeDream(repoDir, projDir, cacheDir string, p store.DreamProposal, person
 		if err != nil {
 			return "", err
 		}
-		decide(list)
+		if err := decide(list); err != nil {
+			return "", err
+		}
 		if err := store.SaveDreamProposals(repoDir, list); err != nil {
 			return "", err
 		}

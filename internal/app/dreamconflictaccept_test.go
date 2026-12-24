@@ -5,11 +5,14 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/henriquesakata/cerne/internal/domain"
+	"github.com/henriquesakata/cerne/internal/gitback"
+	"github.com/henriquesakata/cerne/internal/lint"
 	"github.com/henriquesakata/cerne/internal/store"
 )
 
@@ -219,5 +222,76 @@ func TestDreamResultOf_Conflicts(t *testing.T) {
 	r := result()
 	if r.Conflicts != 3 || r.ConflictsResolved != 2 || r.ConflictsRejected != 1 || r.CharsBefore == 0 || r.CharsAfter != len("Say Tuesdays.") || r.Unsized != 0 || r.Shortened != 0 {
 		t.Errorf("after the decisions: %+v", r)
+	}
+}
+
+// F-0735 crit. 6: whatever the kind, a proposal another machine decided while
+// this one was accepting is refused inside the lock, and nothing changes.
+func TestAcceptDream_DecidedElsewhereMeanwhile(t *testing.T) {
+	repo, proj, origin := newFeatureBackend(t)
+	cache := t.TempDir()
+	a, b := dreamNote(t, repo, proj, "Alpha vocabulary").ID, dreamNote(t, repo, proj, "Bravo vocabulary").ID
+	agents := "# Rules\nRun `make test` before you push.\n"
+	if err := os.WriteFile(filepath.Join(proj, "AGENTS.md"), []byte(agents), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	instr := []lint.InstructionFile{{Path: "AGENTS.md", Text: agents}}
+	ps := []store.DreamProposal{
+		{Kind: "new", Title: "A new lesson", Text: "Body."},
+		{Kind: "errata", Target: a, Text: "More."},
+		{Kind: "supersede", Target: a, Text: "Shorter."},
+		{Kind: "merge", Target: a + "," + b, Text: "Joined."},
+		{Kind: "retire", Target: a, Text: "Gone."},
+		{Kind: "instruction", Target: "AGENTS.md", Line: "Run `make test` before you push.", Text: "Run `go test` before you push."},
+		{Kind: "trigger", Target: a},
+		{Kind: "runbook", Target: a, Title: "Steps", Text: runbookBody(repo, 3)},
+		{Kind: "conflict", Target: a, From: store.DreamFromNotes, Sides: []store.DreamSide{{ID: a, Quote: "the old body", Other: "x"}, {ID: "AGENTS.md", Quote: "Run `make test`", Other: "y"}}},
+	}
+	dreamQueued(t, repo, proj, cache, ps...)
+	other := t.TempDir() + "/repo"
+	if err := gitback.Clone(origin, other); err != nil {
+		t.Fatal(err)
+	}
+	for i := range ps {
+		if _, err := RejectDream(other, proj, t.TempDir(), strconv.Itoa(i+1), "no"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	before := headOf(t, other)
+	// the local clone is behind: it still reads every one of them as open
+	stale, err := os.ReadFile(filepath.Join(repo, "dream", "proposals.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	head := headOf(t, repo)
+	for i, p := range ps {
+		gitIn(t, repo, "reset", "-q", "--hard", head)
+		if got, _ := os.ReadFile(filepath.Join(repo, "dream", "proposals.json")); string(got) != string(stale) {
+			t.Fatal("the clone is not behind")
+		}
+		keep := ""
+		if p.Kind == "conflict" {
+			keep = a
+		}
+		if _, err := AcceptDream(repo, proj, cache, instr, strconv.Itoa(i+1), keep); !errors.Is(err, ErrDreamDecided) {
+			t.Errorf("accept %s = %v, want ErrDreamDecided", p.Kind, err)
+		}
+		if headOf(t, repo) != before {
+			t.Errorf("%s: the backend changed", p.Kind)
+			before = headOf(t, repo)
+		}
+		if readFile(t, proj, "AGENTS.md") != agents {
+			t.Errorf("%s: the instruction file changed", p.Kind)
+		}
+	}
+	// a personal queue lives in the cache: closing checks it too
+	mine := store.DreamProposal{N: 1, Scope: "personal", Kind: "new", Status: store.DreamOpen}
+	rejected := mine
+	rejected.Status = store.DreamRejected
+	if err := store.SavePersonalDream(cache, []store.DreamProposal{rejected}); err != nil {
+		t.Fatal(err)
+	}
+	if err := closeDream(repo, proj, cache, mine, true, store.DreamAccepted, "", "", nil, nil); !errors.Is(err, ErrDreamDecided) {
+		t.Errorf("personal = %v", err)
 	}
 }
