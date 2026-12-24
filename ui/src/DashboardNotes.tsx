@@ -16,7 +16,7 @@ const seg = (part: string) => `costs-seg-${SERIES.indexOf(part) + 1}`
 export default function DashboardNotes({ history, until = '' }: { history: NotesHistory | null | undefined; until?: string }) {
   const { t, lang } = useT()
   const short = useDay()
-  const [picked, setPicked] = useState<number | null>(null)
+  const [picked, setPicked] = useState<string | null>(null) // the week's start: the period moves the places
   // a narrow screen shows part of a drawing: the latest weeks, not the oldest
   const box = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
@@ -25,7 +25,9 @@ export default function DashboardNotes({ history, until = '' }: { history: Notes
   if (!history) return null
   const m = t.dashboard.notesHistory
   const { weeks, answers_since: since } = history
-  const at = Math.min(picked ?? weeks.length - 1, weeks.length - 1)
+  const found = weeks.findIndex((w) => w.start === picked)
+  const at = found < 0 ? weeks.length - 1 : found
+  const pickAt = (i: number) => setPicked(weeks[i].start)
   const num = (v: number) => new Intl.NumberFormat(lang).format(v)
   const day = (iso: string) => short(iso.slice(0, 10))
   const now = Date.parse(`${until}T12:00:00Z`) // the report's clock, not this machine's
@@ -75,7 +77,7 @@ export default function DashboardNotes({ history, until = '' }: { history: Notes
         label={() => name}
         partsName={t.dashboard.charts.legend(name)}
         weeksName={t.dashboard.charts.values(name)}
-        pick={{ at, on: setPicked }}
+        pick={{ at, on: pickAt }}
         keepEmpty
         {...extra}
       />
@@ -92,7 +94,7 @@ export default function DashboardNotes({ history, until = '' }: { history: Notes
         {chart(
           m.active,
           weeks.map((w) => column(w, { total: w.active })),
-          { describe: (c) => line(weeks[of(c)]), pick: { at, on: setPicked, label: (c) => line(weeks[of(c)]) } },
+          { describe: (c) => line(weeks[of(c)]), pick: { at, on: pickAt, label: (c) => line(weeks[of(c)]) } },
         )}
         {/* what a mouse, a key or a finger asks of one week */}
         <div className="dash-notes-week" data-testid="notes-week">

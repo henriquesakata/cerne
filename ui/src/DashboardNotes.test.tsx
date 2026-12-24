@@ -146,6 +146,18 @@ describe('Dashboard — as notas semana a semana', () => {
     expect(screen.getByText(/menos notas, sozinho/)).toBeInTheDocument()
   })
 
+  // F-0737 crit. 7
+  it('a semana escolhida segue a mesma quando o período muda, e some para a última', () => {
+    const view = show()
+    const detail = () => screen.getByTestId('notes-week').textContent ?? ''
+    fireEvent.click(screen.getAllByRole('button', { name: /^Semana de/ })[1])
+    const older = week('2026-04-13', { active: 11 })
+    view.rerender(<DashboardNotes history={{ ...history, weeks: [older, ...history.weeks] }} until="2026-05-06" />)
+    expect(detail()).toContain('60 notas ativas')
+    view.rerender(<DashboardNotes history={{ ...history, weeks: [older, history.weeks[2]] }} until="2026-05-06" />)
+    expect(detail()).toContain('52 notas ativas')
+  })
+
   it('sem histórico, não há bloco', () => {
     const { container } = show(null)
     expect(container).toBeEmptyDOMElement()
