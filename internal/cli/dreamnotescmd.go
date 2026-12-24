@@ -185,7 +185,11 @@ func printDreamNote(out io.Writer, v app.DreamView) {
 		fmt.Fprintf(out, "%s  stale: %s\n    close it with 'cerne dream reject %s'\n", head, app.DreamStaleText(v.StaleNote, v.StaleWhy), app.DreamLabel(v.DreamProposal))
 		return
 	}
-	if v.Kind == "conflict" && len(v.Sides) == 2 {
+	if v.Kind == "conflict" {
+		if len(v.Sides) != 2 {
+			fmt.Fprintf(out, "%s\n    its sides are gone, as after an older cerne rewrote the queue: close it with 'cerne dream reject %s'\n", head, app.DreamLabel(v.DreamProposal))
+			return
+		}
 		printDreamConflict(out, v)
 		return
 	}

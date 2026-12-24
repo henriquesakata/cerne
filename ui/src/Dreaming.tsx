@@ -225,12 +225,12 @@ const firstLine = (p: DreamProposal) => p.text.trim().split('\n')[0].replace(/^[
 const joins = (p: DreamProposal) => p.from === 'notes' && !!p.title && !!p.target
 
 // titleText is a row's title where no element fits: a label, a sentence.
-const titleText = (p: DreamProposal) => p.kind === 'conflict' ? (p.question ?? '') : p.title ? (joins(p) ? `${targets(p)} ${p.title}` : p.title) : (p.target ? `${targets(p)} ${p.target_title ?? ''}`.trim() : firstLine(p))
+const titleText = (p: DreamProposal) => p.kind === 'conflict' ? (p.question || targets(p)) : p.title ? (joins(p) ? `${targets(p)} ${p.title}` : p.title) : (p.target ? `${targets(p)} ${p.target_title ?? ''}`.trim() : firstLine(p))
 
 // Title is the proposal in one line: its own title, else what it changes, else
 // the first line of its text (the title the note would get).
 function Title({ p }: { p: DreamProposal }) {
-  if (p.kind === 'conflict') return <>{p.question}</>
+  if (p.kind === 'conflict') return <>{p.question || targets(p)}</>
   if (p.title) return <>{p.title}</>
   if (p.target)
     return (

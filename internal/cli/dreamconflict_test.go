@@ -78,3 +78,13 @@ func TestDreamConflict_PendingAndKeep(t *testing.T) {
 		t.Errorf("queue = %+v", q)
 	}
 }
+
+// F-0735 crit. 5: a contradiction whose sides an older cerne dropped is not
+// printed as a change of text.
+func TestPrintDreamNote_ConflictWithoutSides(t *testing.T) {
+	var b strings.Builder
+	printDreamNote(&b, app.DreamView{DreamProposal: store.DreamProposal{N: 3, Kind: "conflict", Target: "N-0001", From: store.DreamFromNotes, Scope: "project"}})
+	if got := b.String(); strings.Contains(got, "after:") || !strings.Contains(got, "an older cerne") || !strings.Contains(got, "cerne dream reject 3") {
+		t.Errorf("%s", got)
+	}
+}
