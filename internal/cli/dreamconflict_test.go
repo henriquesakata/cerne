@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -196,5 +197,63 @@ func TestPrintDreamNote_ConflictWithADecisionShowsTheCommand(t *testing.T) {
 	printDreamNote(&b, v)
 	if want := `then: cerne decision supersede D-0002 --by D-NNNN --reason "N-0001 holds"`; !strings.Contains(b.String(), want) {
 		t.Errorf("lacks %q:\n%s", want, b.String())
+	}
+}
+
+// F-0740 crit. 7: the commands printed for a whole new decision run as printed.
+func TestDreamConflict_EachInItsCaseRecordsTheNewDecision(t *testing.T) {
+	t.Setenv("CERNE_ACTOR", "")
+	projDir, repoDir := dreamNotesProject(t, "delegation", "Deploy on any day.")
+	body := filepath.Join(t.TempDir(), "old.md")
+	if err := os.WriteFile(body, []byte("# Deploy window\n\n## Decision\n\nWe freeze deploys on every Monday.\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := execCerne(t, "decision", "new", "--file", body, "--dir", projDir); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	if out, err := execCerne(t, "dream", "--notes", "--dir", projDir); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	writeDreamNotesAnswer(t, projDir, "1", `[{"kind":"conflict","question":"Monday?","reason":"They differ.","settle":"Ask.","condition":"Trains or hotfixes.","sides":[
+ {"id":"D-0001","quote":"We freeze deploys on every Monday.","other":"No freeze.","stake":"A.","gist":"g","removed":[],"own":{"text":"# Deploy window\n\n## Decision\n\nMondays are frozen for trains only."}},
+ {"id":"N-0001","quote":"Deploy on any day.","other":"Not on Mondays.","stake":"B.","gist":"g","removed":[],"own":{"text":"A hotfix deploys on any day.","gist":"Hotfix: any day.","removed":[]}}]}]`)
+	if out, err := execCerne(t, "dream", "--notes", "--ingest", "--dir", projDir); err != nil || !strings.Contains(out, "Queued 1") {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	pending, err := execCerne(t, "dream", "pending", "--dir", projDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out, err := execCerne(t, "dream", "accept", "1", "--keep", "both", "--dir", projDir)
+	if err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	var printed []string
+	for _, l := range strings.Split(out, "\n") {
+		if cmd, ok := strings.CutPrefix(l, "  cerne "); ok {
+			printed = append(printed, cmd)
+			if !strings.Contains(pending, "cerne "+cmd) {
+				t.Errorf("pending lacks %q:\n%s", cmd, pending)
+			}
+		}
+	}
+	if len(printed) != 2 {
+		t.Fatalf("commands %q in:\n%s", printed, out)
+	}
+	if err := os.WriteFile(body, []byte("# Deploy window\n\n## Decision\n\nMondays are frozen for trains only.\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, cmd := range printed {
+		var args []string
+		for _, a := range regexp.MustCompile(`"[^"]*"|\S+`).FindAllString(cmd, -1) {
+			a = strings.Trim(a, `"`)
+			args = append(args, strings.NewReplacer("<file>", body, "D-NNNN", "D-0002").Replace(a))
+		}
+		if out, err := execCerne(t, append(args, "--dir", projDir)...); err != nil {
+			t.Fatalf("%s: %v\n%s", cmd, err, out)
+		}
+	}
+	if d, err := store.LoadDecision(repoDir, "D-0001"); err != nil || d.SupersededBy != "D-0002" {
+		t.Errorf("D-0001 = %+v, %v", d, err)
 	}
 }

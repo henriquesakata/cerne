@@ -40,6 +40,9 @@ type DreamSideSeen struct {
 	Title   string `json:"title,omitempty"`
 	Current string `json:"current,omitempty"`
 	Line    int    `json:"line,omitempty"`
+	// Record is, for a decision whose text "in its case" is a whole new one, the
+	// commands that record it (F-0740).
+	Record []string `json:"record,omitempty"`
 }
 
 // DreamView is an open proposal with what a person decides it with: the text it

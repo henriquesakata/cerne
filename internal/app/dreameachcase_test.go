@@ -408,3 +408,44 @@ func TestFilterDreamNotes_ConflictEachInItsCaseBodyWithoutErrata(t *testing.T) {
 		t.Errorf("kept %+v, dropped %v", kept, dropped)
 	}
 }
+
+// F-0740 crit. 7: a whole new decision comes with the commands that record it;
+// a fragment is shown as before.
+func TestDreamDecisionRecord(t *testing.T) {
+	const supersede = `cerne decision supersede D-0001 --by D-NNNN --reason "each in its case"`
+	for name, c := range map[string]struct {
+		text string
+		want []string
+	}{
+		"whole":            {"# Freeze by case\n\n## Context\n\nTwo cases.", []string{`cerne decision new "Freeze by case" --file <file>`, supersede}},
+		"like the old one": {"# Title of D-0001\n\n## Decision\n\nBoth.", []string{`cerne decision new "Title of D-0001" --file <file> --force`, supersede}},
+		// a shell would run or cut these: the heading of the file is the title
+		"shell characters": {"# Freeze `main` by \"case\"\n\n## Decision\n\nBoth.", []string{`cerne decision new --file <file>`, supersede}},
+		"no title":         {"Mondays are frozen for trains.", nil},
+		"title alone":      {"# Freeze by case", nil},
+		"no section":       {"# Freeze by case\n\nMondays for trains.", nil},
+	} {
+		if got := dreamDecisionRecord("D-0001", "Title of D-0001", c.text); !slices.Equal(got, c.want) {
+			t.Errorf("%s: %q, want %q", name, got, c.want)
+		}
+	}
+}
+
+// F-0740 crit. 5, 7: the queue and the accept bring those commands.
+func TestAcceptDream_ConflictEachInItsCaseWholeDecision(t *testing.T) {
+	const whole = "# Freeze by case\n\n## Context\n\nSee N-0001.\n\n## Decision\n\nMondays for trains."
+	repo, proj, cache := eachQueued(t, "D-0001", "N-0001", map[string]string{"D-0001": whole})
+	views, err := DreamViews(repo, proj, cache, nil)
+	if err != nil || len(views) != 1 || len(views[0].SidesSeen[0].Record) != 2 || views[0].SidesSeen[1].Record != nil {
+		t.Fatalf("views %+v, %v", views, err)
+	}
+	got, err := AcceptDream(repo, proj, cache, nil, "1", "both")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, w := range []string{"D-0001", "\n  cerne decision new \"Freeze by case\" --file <file>\n", "\n  cerne decision supersede D-0001 --by D-NNNN --reason \"each in its case\"\n", "See " + got.ID + "."} {
+		if !strings.Contains(got.Edit, w) {
+			t.Errorf("%q lacks %q", got.Edit, w)
+		}
+	}
+}

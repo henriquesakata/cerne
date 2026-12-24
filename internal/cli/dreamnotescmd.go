@@ -379,6 +379,10 @@ func printDreamConflict(out io.Writer, v app.DreamView) {
 		case strings.HasPrefix(id, "D-"):
 			fmt.Fprintf(out, "    %s, %s stays as it is (cerne does not change a decision). What a new one would say:\n", when, id)
 			block(w.Text)
+			if record := v.SidesSeen[i].Record; record != nil && reason == "each in its case" {
+				fmt.Fprintf(out, "      then save it to a file and run these, with the id the first one prints in place of D-NNNN:\n  %s\n", strings.Join(record, "\n  "))
+				return
+			}
 			fmt.Fprintf(out, "      then: cerne decision supersede %s --by D-NNNN --reason \"%s\"\n", id, reason)
 		default:
 			fmt.Fprintf(out, "    %s, edit %s yourself (cerne does not change it): from line %d on, put this in the place of the words quoted above:\n", when, id, v.SidesSeen[i].Line)

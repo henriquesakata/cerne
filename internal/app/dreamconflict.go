@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/henriquesakata/cerne/internal/dupmatch"
 	"github.com/henriquesakata/cerne/internal/store"
 )
 
@@ -318,15 +319,51 @@ func dreamQuoteLine(repoDir, projDir string, s store.DreamSide) int {
 // is to say text: cerne changes neither a decision nor an instruction file.
 // record and reason word the way of a decision.
 func dreamConflictEdit(repoDir, projDir string, lost store.DreamSide, text, record, reason string) string {
-	// The proposal closes here and the same texts are not asked about again.
-	const yours = "The edit is yours: cerne does not make it, and this proposal will not remind you again."
 	if dreamDecisionID.MatchString(lost.ID) {
 		return fmt.Sprintf("%s was not changed: a decision has its own cycle. %s %s with 'cerne decision new' and run 'cerne decision supersede %s --by D-NNNN --reason \"%s\"'. What it would say:\n%s",
-			lost.ID, yours, record, lost.ID, reason, text)
+			lost.ID, dreamYours, record, lost.ID, reason, text)
 	}
 	return fmt.Sprintf("%s was not changed: from line %d on, replace \"%s\" with the text below, and commit it yourself. %s\n%s",
-		lost.ID, dreamQuoteLine(repoDir, projDir, lost), flatSpaces(lost.Quote), yours, text)
+		lost.ID, dreamQuoteLine(repoDir, projDir, lost), flatSpaces(lost.Quote), dreamYours, text)
 }
+
+// dreamDecisionRecord is the commands that put text, a whole new decision, in
+// the place of decision id, titled old; nil when text is only a fragment: a "# "
+// title and at least one section make it whole (F-0740).
+func dreamDecisionRecord(id, old, text string) []string {
+	first, rest, _ := strings.Cut(strings.TrimSpace(text), "\n")
+	title, ok := strings.CutPrefix(strings.TrimSpace(first), "# ")
+	if !ok || !strings.Contains("\n"+rest, "\n## ") {
+		return nil
+	}
+	record := "cerne decision new"
+	// A title a shell would expand or cut stays out: the heading of the file is
+	// the title then.
+	if !strings.ContainsAny(title, "\"$`\\!") {
+		record += ` "` + title + `"`
+	}
+	record += " --file <file>"
+	if dupmatch.SimilarTitles(title, old) { // the old one is still live: the guard would refuse
+		record += " --force"
+	}
+	return []string{record, "cerne decision supersede " + id + ` --by D-NNNN --reason "each in its case"`}
+}
+
+// dreamEachEdit is what a person does about the side of "each in its case" that
+// is not a note and is to say text.
+func dreamEachEdit(repoDir, projDir string, s store.DreamSide, text string) string {
+	if dreamDecisionID.MatchString(s.ID) {
+		d, _ := store.LoadDecision(repoDir, s.ID)
+		if cmds := dreamDecisionRecord(s.ID, d.Title, text); cmds != nil {
+			return fmt.Sprintf("%s was not changed: a decision has its own cycle. %s Save the text below to a file and run these, with the id the first one prints in place of D-NNNN:\n  %s\n%s",
+				s.ID, dreamYours, strings.Join(cmds, "\n  "), text)
+		}
+	}
+	return dreamConflictEdit(repoDir, projDir, s, text, "To write the case into it, record it", "each in its case")
+}
+
+// dreamYours closes the proposal's part: the same texts are not asked about again.
+const dreamYours = "The edit is yours: cerne does not make it, and this proposal will not remind you again."
 
 // seeDreamSide reads what is shown of one side.
 func seeDreamSide(repoDir, projDir string, s store.DreamSide) DreamSideSeen {
@@ -339,6 +376,9 @@ func seeDreamSide(repoDir, projDir string, s store.DreamSide) DreamSideSeen {
 	case dreamDecisionID.MatchString(s.ID):
 		d, _ := store.LoadDecision(repoDir, s.ID)
 		seen.Title = d.Title
+		if s.Own != nil {
+			seen.Record = dreamDecisionRecord(s.ID, d.Title, s.Own.Text)
+		}
 	default:
 		seen.Line = dreamQuoteLine(repoDir, projDir, s)
 	}
