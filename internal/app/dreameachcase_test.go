@@ -380,3 +380,14 @@ func TestAcceptDream_ConflictEachInItsCaseCitesTheNewNotes(t *testing.T) {
 		t.Errorf("edit = %q", got.Edit)
 	}
 }
+
+// F-0740 crit. 3, 8: an empty own text in the queue is no fourth answer.
+func TestAcceptDream_ConflictEachInItsCaseEmptyTextIsNoAnswer(t *testing.T) {
+	repo, proj, cache := eachQueued(t, "N-0001", "N-0002", nil)
+	rewriteQueue(t, repo, proj, func(p *store.DreamProposal) { p.Sides[1].Own.Text = "" })
+	head := headOf(t, repo)
+	_, err := AcceptDream(repo, proj, cache, nil, "1", "both")
+	if !errors.Is(err, ErrDreamKeep) || headOf(t, repo) != head {
+		t.Fatalf("err = %v", err)
+	}
+}

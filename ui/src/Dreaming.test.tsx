@@ -783,6 +783,13 @@ it('offers each in its case only with the field, with the condition and the two 
   cleanup()
   // one side without its text: the field is not there
   vi.mocked(fetchDreamProposals).mockResolvedValue(queueOf([{ ...eachCase, sides: [eachCase.sides![0], { ...eachCase.sides![1], own: undefined }] }]))
+  open('en', '7')
+  expect(within(await panel()).queryByRole('button', { name: 'Each in its case' })).not.toBeInTheDocument()
+  cleanup()
+  vi.mocked(fetchDreamProposals).mockResolvedValue(queueOf([{ ...eachCase, sides: [eachCase.sides![0], { ...eachCase.sides![1], own: { text: '' } }] }]))
+  open('en', '7')
+  expect(within(await panel()).queryByRole('button', { name: 'Each in its case' })).not.toBeInTheDocument()
+  cleanup()
   open('pt-BR', '7')
   const q = await panel()
   expect(within(q).getAllByRole('button').map((b) => b.textContent)).toEqual(['Vale N-0001', 'Vale N-0002', 'Os dois valem'])

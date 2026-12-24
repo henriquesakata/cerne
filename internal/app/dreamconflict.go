@@ -275,7 +275,8 @@ const dreamKeepBoth = "both"
 
 // DreamHasEachCase reports whether p offers that answer, "each in its case".
 func DreamHasEachCase(p store.DreamProposal) bool {
-	return p.When != "" && len(p.Sides) == 2 && p.Sides[0].Own != nil && p.Sides[1].Own != nil
+	written := func(s store.DreamSide) bool { return s.Own != nil && s.Own.Text != "" }
+	return p.When != "" && len(p.Sides) == 2 && written(p.Sides[0]) && written(p.Sides[1])
 }
 
 // dreamKept is the side of p that keep names and the one that loses to it.

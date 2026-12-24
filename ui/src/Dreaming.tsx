@@ -491,7 +491,7 @@ const isNote = (id: string) => id.startsWith('N-')
 // EACH is the answer that each side holds in its case (F-0740), offered only
 // with the condition and both texts.
 const EACH = 'both'
-const eachCase = (p: DreamProposal) => !!p.when && !!p.sides?.every((s) => s.own)
+const eachCase = (p: DreamProposal) => !!p.when && !!p.sides?.every((s) => s.own?.text)
 
 // losses is what the accept takes away, an item each; null when the kind does not say.
 function losses(p: DreamProposal, t: Messages): React.ReactNode[] | null {
