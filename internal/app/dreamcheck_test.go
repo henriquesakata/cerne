@@ -38,7 +38,9 @@ func TestBuildDreamNotes_OffersTheCheckKind(t *testing.T) {
 		"Take the note's main prohibition", "propose a check that warns instead of refusing", "only when even a warning would be mostly wrong",
 		"the legitimate cases closest to the mistake, not merely the recommended alternative", "one case per line",
 		"what to do now with the exact command or function", "when it is right to go on",
-		"what the check does not catch and the false alarms", "may yield two proposals", `"warns": false`,
+		"may yield two proposals", `"warns": false`,
+		"A case is always a single line", "reduced to the line that decides", "no code fences",
+		"why the check is worth having, then what it does not catch and its false alarms. Never empty",
 	} {
 		if !strings.Contains(parts[0], want) {
 			t.Errorf("the request lacks %q", want)

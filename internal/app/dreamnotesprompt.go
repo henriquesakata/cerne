@@ -166,8 +166,8 @@ const dreamCheckAnswer = `- check: the note states a rule that a machine could c
   - "where": the versioned file the check would go into or, for a new file, the versioned folder it would go in, as 'git ls-files' prints it.
   - "warns": true when the check says its message and lets the work go on, false when it refuses.
   - "message": what the check says to whoever breaks the rule: what is wrong and why it hurts, what to do now with the exact command or function, and, when an exception exists, when it is right to go on.
-  - "passes" and "fails": examples written as the code or the command would be. "passes" holds the legitimate cases closest to the mistake, not merely the recommended alternative; "fails" holds the mistake. When the rule covers several forms, each holds a few lines, one case per line.
-  - "reason": what the check does not catch and the false alarms it will have, if any.
+  - "passes" and "fails": examples written as the code or the command would be. "passes" holds the legitimate cases closest to the mistake, not merely the recommended alternative; "fails" holds the mistake. When the rule covers several forms, each holds a few lines, one case per line. A case is always a single line, a longer snippet reduced to the line that decides, and no code fences.
+  - "reason": why the check is worth having, then what it does not catch and its false alarms. Never empty.
   - "title": the title of the card, one line.
   - "proof": the words of the note that state the rule, {"note": "its id", "text": "..."}.
   Take everything from the note and from the code you opened. Do not invent a name, a path, a command or a behavior, and let the examples follow from the rule without adding to it. These do NOT qualify:
