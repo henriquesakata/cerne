@@ -35,7 +35,7 @@ export default function DashboardDream({ dream }: { dream: DreamResult | null | 
           </li>
         ))}
       </ul>
-      {!!(dream.checks || dream.checks_done) && <p className="dash-foot">{m.checksDone(dream.checks_done ?? 0, dream.checks_retired ?? 0)}</p>}
+      {!!(dream.checks || dream.checks_done) && <p className="dash-foot">{m.checksDone(dream.checks_done ?? 0, dream.retired_after_check ?? 0)}</p>}
       {!!dream.runbooks && <p className="dash-foot">{m.runs(dream.runs ?? 0, dream.runs_ok ?? 0, dream.runs_failed ?? 0)}</p>}
       {sized && dream.unsized > 0 && <p className="dash-foot">{m.unsized(dream.unsized)}</p>}
       {!!dream.moved && (

@@ -563,7 +563,7 @@ export type DreamResult = {
   // F-0736
   checks?: number
   checks_done?: number
-  checks_retired?: number
+  retired_after_check?: number
 }
 export type UsageReport = {
   dream?: DreamReport | null // nenhuma passada ainda (F-0731)

@@ -129,10 +129,11 @@ type DreamResult struct {
 	ConflictsResolved int `json:"conflicts_resolved"`
 	ConflictsRejected int `json:"conflicts_rejected"`
 	// The cards the accepted checks opened (F-0736), the ones delivered, and
-	// the notes that then left as in-code.
-	Checks        int `json:"checks"`
-	ChecksDone    int `json:"checks_done"`
-	ChecksRetired int `json:"checks_retired"`
+	// the retirements as in-code of a note after its check was delivered:
+	// nothing says the check is why the note left.
+	Checks            int `json:"checks"`
+	ChecksDone        int `json:"checks_done"`
+	RetiredAfterCheck int `json:"retired_after_check"`
 }
 
 // dreamCollections is the collections of one pass, oldest first.
@@ -427,7 +428,7 @@ func DreamResultOf(events []domain.Event, since, until time.Time) *DreamResult {
 		case "retire":
 			r.Retired++
 			if at, ok := delivered[e.Payload["target"]]; ok && e.Payload["why"] == dreamWhyInCode && at.Before(e.At) {
-				r.ChecksRetired++
+				r.RetiredAfterCheck++
 			}
 		case "merge":
 			r.Merged += len(strings.Split(e.Payload["target"], ","))

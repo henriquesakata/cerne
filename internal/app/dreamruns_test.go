@@ -299,7 +299,7 @@ func TestDreamResultOf_NotesThatMoved(t *testing.T) {
 }
 
 // F-0736 crit. 7: the cards the checks opened, the ones delivered, and the notes
-// that left because the check exists. A check changes no note: it has no size.
+// retired as in-code after that. A check changes no note: it has no size.
 func TestDreamResultOf_Checks(t *testing.T) {
 	since, until := dreamT0, dreamT0.Add(48*time.Hour)
 	ev := func(h int, id, typ string, p map[string]string) domain.Event {
@@ -322,7 +322,7 @@ func TestDreamResultOf_Checks(t *testing.T) {
 		retired(8, "N-0001", "outdated"), // not because of the check
 	}
 	got := DreamResultOf(events, since, until)
-	want := DreamResult{Checks: 2, ChecksDone: 1, ChecksRetired: 1, Retired: 4, Unsized: 4}
+	want := DreamResult{Checks: 2, ChecksDone: 1, RetiredAfterCheck: 1, Retired: 4, Unsized: 4}
 	if got == nil || !reflect.DeepEqual(*got, want) {
 		t.Fatalf("result = %+v, want %+v", got, want)
 	}
@@ -346,7 +346,7 @@ func TestDreamResultOf_ChecksOfAReplacedNote(t *testing.T) {
 		ev(5, "N-0004", "note.superseded", map[string]string{"by": "N-0003"}), // a loop ends
 		ev(6, "N-0004", "dream.accepted", map[string]string{"kind": "retire", "target": "N-0004", "why": "in-code"}),
 	}
-	if got := DreamResultOf(events, dreamT0, dreamT0.Add(48*time.Hour)); got == nil || got.ChecksRetired != 1 {
+	if got := DreamResultOf(events, dreamT0, dreamT0.Add(48*time.Hour)); got == nil || got.RetiredAfterCheck != 1 {
 		t.Fatalf("result = %+v", got)
 	}
 }

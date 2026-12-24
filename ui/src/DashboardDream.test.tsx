@@ -81,10 +81,10 @@ it('counts the contradictions found, resolved and rejected', () => {
 })
 
 // F-0736 crit. 7
-it('counts the cards of checks, the delivered ones and the notes that left because of them', () => {
-  const { rerender } = render(<DashboardDream dream={{ ...result, checks: 3, checks_done: 2, checks_retired: 1 }} />)
+it('counts the cards of checks, the delivered ones and the notes retired as in-code after that', () => {
+  const { rerender } = render(<DashboardDream dream={{ ...result, checks: 3, checks_done: 2, retired_after_check: 1 }} />)
   expect(lines()).toContain('Cards de verificação abertos3')
-  expect(screen.getByText('Verificações entregues: 2. Notas que saíram por causa delas: 1.')).toBeInTheDocument()
+  expect(screen.getByText('Verificações entregues: 2. Notas com a verificação entregue que depois foram aposentadas por já estarem no código: 1.')).toBeInTheDocument()
   rerender(<DashboardDream dream={result} />)
   expect(screen.queryByText(/Verificações entregues/)).not.toBeInTheDocument()
 })
