@@ -720,3 +720,46 @@ it('rejects with a ready reason when both hold, and offers no side of a stale on
     expect(vi.mocked(decideDream).mock.calls).toEqual([['7', 'reject']])
   }
 })
+
+const check: DreamProposal = {
+  ...base, n: 8, kind: 'check', from: 'notes', target: 'N-0001', target_title: 'Commands', title: 'Check the package line', text: '', current: '', count: 0, sessions: [], excerpts: [],
+  reason: 'A test can read the files.',
+  proof: [{ note: 'N-0001', text: 'Every command file starts with a package line.' }],
+  check: { rule: 'Every file under cmd/ opens with a package line.', how: 'test', where: 'cmd', message: 'Add the package line.', passes: 'package cmd', fails: 'func main() {}' },
+}
+
+// F-0736 crit. 4
+it('shows a check with its two examples together, and says the note does not change', async () => {
+  vi.mocked(fetchDreamProposals).mockResolvedValue([check])
+  open('en', '8')
+  const p = await panel()
+  expect(rows()[0].textContent).toBe('Check · test in cmdN-0001 Check the package line')
+  expect(within(p).getByText('Accepting opens a card for the check. N-0001 does not change.')).toBeInTheDocument()
+  const text = p.textContent ?? ''
+  const order = ['Passes', 'package cmd', 'Fails', 'func main() {}', 'Every file under cmd/ opens with a package line.', 'Add the package line.', 'A test can read the files.'].map((s) => text.indexOf(s))
+  expect(order).toEqual([...order].sort((a, b) => a - b))
+  expect(order[0]).toBeGreaterThan(-1)
+  expect(within(p).getByText('Every command file starts with a package line.')).toBeInTheDocument()
+  expect(text).not.toMatch(/What is left out|Who cites/)
+  expect(screen.getByRole('checkbox')).toBeInTheDocument() // accepts in a batch like the others of the notes
+})
+
+// F-0736 crit. 4, 5
+it('links the card the accept opened', async () => {
+  vi.mocked(fetchDreamProposals).mockResolvedValue([check])
+  vi.mocked(decideDream).mockResolvedValue({ ok: true, id: 'F-0042', diff: '', memory_dir: '' })
+  open('pt-BR', '8')
+  fireEvent.click(within(await panel()).getByRole('button', { name: 'Aceitar' }))
+  expect(await screen.findByRole('link', { name: 'F-0042' })).toHaveAttribute('href', '#/f/F-0042')
+  expect(screen.getByRole('status').textContent).toContain('Aceita. Card da verificação:')
+})
+
+// F-0736 crit. 6
+it('says a proposal waits for the card of the check, without asking to reject it', async () => {
+  vi.mocked(fetchDreamProposals).mockResolvedValue([{ ...check, stale_why: 'check-open', stale_note: 'F-0042' }])
+  open('en', '8')
+  const p = await panel()
+  expect(p.textContent).toContain('The check of F-0042 is not done: until then the note protects the rule.')
+  expect(p.textContent).not.toContain('Reject it to clear')
+  expect(within(p).queryByRole('button', { name: 'Accept' })).not.toBeInTheDocument()
+})

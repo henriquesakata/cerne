@@ -201,7 +201,7 @@ function Meta({ p }: { p: DreamProposal }) {
   const from = (kind: string) => p.sessions.filter((id) => id.startsWith(kind)).length
   return (
     <>
-      <strong>{t.dream.kind[p.kind]}</strong> · {p.stale_why ? <strong className="dreaming-stale">{t.dream.stale}</strong> : p.kind === 'conflict' ? (p.sides ?? []).map((s) => s.id).join(' × ') : p.kind === 'trigger' ? <PlaceLine p={p} /> : p.kind === 'runbook' && p.target ? (p.keeps ? t.dream.splitsRunbook : t.dream.becomesRunbook) : onRunbook(p) ? t.dream.addsToRunbook(p.target ?? '') : p.from === 'notes' ? <Use p={p} /> : t.dream.sessions(p.count, from('pr:'), from('card:'))}
+      <strong>{t.dream.kind[p.kind]}</strong> · {p.stale_why ? <strong className="dreaming-stale">{t.dream.stale}</strong> : p.kind === 'conflict' ? (p.sides ?? []).map((s) => s.id).join(' × ') : p.kind === 'trigger' ? <PlaceLine p={p} /> : p.kind === 'check' && p.check ? t.dream.checkAt(t.dream.checkHow[p.check.how], p.check.where) : p.kind === 'runbook' && p.target ? (p.keeps ? t.dream.splitsRunbook : t.dream.becomesRunbook) : onRunbook(p) ? t.dream.addsToRunbook(p.target ?? '') : p.from === 'notes' ? <Use p={p} /> : t.dream.sessions(p.count, from('pr:'), from('card:'))}
       {p.scope === 'personal' && <> · {t.dream.machineOnly}</>}
     </>
   )
@@ -264,11 +264,11 @@ function Proposal({ p, heading, busy, error, decide }: { p: DreamProposal; headi
         <Conflict p={p} busy={busy} decide={decide} />
       ) : (
       <div className="dream-item">
-        {p.stale_why && <p>{onRunbook(p) && p.stale_note === p.target ? t.dream.runbookGone(p.stale_note ?? '') : t.dream.staleWhy[p.kind === 'trigger' && p.stale_why === 'changed' ? 'moved' : p.stale_why](p.stale_note ?? '')} {t.dream.staleHint}</p>}
+        {p.stale_why && <p>{onRunbook(p) && p.stale_note === p.target ? t.dream.runbookGone(p.stale_note ?? '') : t.dream.staleWhy[p.kind === 'trigger' && p.stale_why === 'changed' ? 'moved' : p.stale_why](p.stale_note ?? '')} {p.stale_why !== 'check-open' && t.dream.staleHint}</p>}
         {p.source_note && <p>{t.dream.fromNote} <Entity id={p.source_note} /></p>}
         {p.title && p.target && <p><code>{targets(p)}</code> {p.target_title}</p>}
         {p.scope === 'personal' && <p>{t.dream.personalNote}</p>}
-        {p.kind === 'trigger' ? <Place p={p} /> : (
+        {p.kind === 'check' ? <Check p={p} /> : p.kind === 'trigger' ? <Place p={p} /> : (
           <div className="dream-compare">
             <div>
               <h3>{p.kind === 'runbook' ? t.dream.runbookProposed : t.dream.proposed}</h3>
@@ -301,7 +301,7 @@ function Proposal({ p, heading, busy, error, decide }: { p: DreamProposal; headi
             <p>{p.why && `${t.dream.why[p.why]}: `}{p.reason}</p>
           </>
         )}
-        {p.from === 'notes' ? <Evidence p={p} /> : <Excerpts p={p} />}
+        {p.kind === 'check' ? <Proof p={p} /> : p.from === 'notes' ? <Evidence p={p} /> : <Excerpts p={p} />}
       </div>
       )}
     </>
@@ -463,19 +463,7 @@ function Evidence({ p }: { p: DreamProposal }) {
           <p>{p.gist}</p>
         </>
       )}
-      {!!p.proof?.length && (
-        <>
-          <h3>{t.dream.proof}</h3>
-          <ul className="dream-excerpts">
-            {p.proof.map((e, i) => (
-              <li key={i}>
-                {e.file ? <code>{e.file}</code> : <Entity id={e.entity ?? e.note ?? ''} />}
-                {e.text ? <>: <q>{e.text}</q></> : ` ${t.dream.sameAs}`}
-              </li>
-            ))}
-          </ul>
-        </>
-      )}
+      <Proof p={p} />
       {p.lost && (
         <>
           <h3>{t.dream.lost}</h3>
@@ -535,6 +523,52 @@ function Evidence({ p }: { p: DreamProposal }) {
           )}
         </>
       )}
+    </>
+  )
+}
+
+// Proof is the quotes a proposal of the pass over the notes stands on.
+function Proof({ p }: { p: DreamProposal }) {
+  const { t } = useT()
+  if (!p.proof?.length) return null
+  return (
+    <>
+      <h3>{t.dream.proof}</h3>
+      <ul className="dream-excerpts">
+        {p.proof.map((e, i) => (
+          <li key={i}>
+            {e.file ? <code>{e.file}</code> : <Entity id={e.entity ?? e.note ?? ''} />}
+            {e.text ? <>: <q>{e.text}</q></> : ` ${t.dream.sameAs}`}
+          </li>
+        ))}
+      </ul>
+    </>
+  )
+}
+
+// Check is what a "check" proposal asks for (F-0736): the two examples side by
+// side first, then the rule, the place and the message.
+function Check({ p }: { p: DreamProposal }) {
+  const { t } = useT()
+  const k = p.check
+  if (!k) return <p>{t.dream.checkGone} {t.dream.staleHint}</p>
+  return (
+    <>
+      <p>{t.dream.checkAccept(p.target ?? '')}</p>
+      <div className="dream-compare">
+        {([[t.dream.passes, k.passes], [t.dream.fails, k.fails]] as const).map(([label, code]) => (
+          <div key={label}>
+            <h3>{label}</h3>
+            <pre className="dream-diff">{code}</pre>
+          </div>
+        ))}
+      </div>
+      <h3>{t.dream.checkRule}</h3>
+      <p>{k.rule}</p>
+      <h3>{t.dream.checkWhere}</h3>
+      <p>{t.dream.checkHow[k.how]}: <code>{k.where}</code></p>
+      <h3>{t.dream.checkMessage}</h3>
+      <p>{k.message}</p>
     </>
   )
 }
@@ -611,6 +645,8 @@ function Decided({ d: { p, res, keep }, next, heading }: { d: Done; next?: Dream
             <p>{t.dream.appliedInstruction}</p>
             <pre className="dream-diff">{res.diff}</pre>
           </>
+        ) : p.kind === 'check' ? (
+          <p>{t.dream.appliedCheck} <Entity id={res.id} />.</p>
         ) : p.kind === 'runbook' || onRunbook(p) ? (
           <p>{t.dream.appliedRunbook} <Entity id={res.id} />.</p>
         ) : (

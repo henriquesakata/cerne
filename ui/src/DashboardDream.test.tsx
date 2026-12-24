@@ -79,3 +79,12 @@ it('counts the contradictions found, resolved and rejected', () => {
   render(<DashboardDream dream={{ ...result, conflicts: 3, conflicts_resolved: 2, conflicts_rejected: 1 }} />)
   expect(screen.getByText('Contradições: 3 achadas, 2 resolvidas, 1 rejeitadas.')).toBeInTheDocument()
 })
+
+// F-0736 crit. 7
+it('counts the cards of checks, the delivered ones and the notes that left because of them', () => {
+  const { rerender } = render(<DashboardDream dream={{ ...result, checks: 3, checks_done: 2, checks_retired: 1 }} />)
+  expect(lines()).toContain('Cards de verificação abertos3')
+  expect(screen.getByText('Verificações entregues: 2. Notas que saíram por causa delas: 1.')).toBeInTheDocument()
+  rerender(<DashboardDream dream={result} />)
+  expect(screen.queryByText(/Verificações entregues/)).not.toBeInTheDocument()
+})

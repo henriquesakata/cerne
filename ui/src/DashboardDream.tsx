@@ -19,6 +19,7 @@ export default function DashboardDream({ dream }: { dream: DreamResult | null | 
     [m.moved, dream.moved ?? 0],
     [m.instructions, dream.instructions],
     [m.runbooks, dream.runbooks ?? 0],
+    [m.checks, dream.checks ?? 0],
     [m.text, sized ? m.chars(`${delta > 0 ? '+' : delta < 0 ? '−' : ''}${new Intl.NumberFormat(lang).format(Math.abs(delta))}`) : m.unmeasured],
   ]
   return (
@@ -34,6 +35,7 @@ export default function DashboardDream({ dream }: { dream: DreamResult | null | 
           </li>
         ))}
       </ul>
+      {!!(dream.checks || dream.checks_done) && <p className="dash-foot">{m.checksDone(dream.checks_done ?? 0, dream.checks_retired ?? 0)}</p>}
       {!!dream.runbooks && <p className="dash-foot">{m.runs(dream.runs ?? 0, dream.runs_ok ?? 0, dream.runs_failed ?? 0)}</p>}
       {sized && dream.unsized > 0 && <p className="dash-foot">{m.unsized(dream.unsized)}</p>}
       {!!dream.moved && (
