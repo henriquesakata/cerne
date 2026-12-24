@@ -321,7 +321,10 @@ func closeDream(repoDir, projDir, cacheDir string, p store.DreamProposal, person
 
 // dreamSize is what an accept does to the active notes (F-0731): how many
 // leave and enter, and the characters of their text before and after.
-type dreamSize struct{ out, in, before int }
+type dreamSize struct {
+	out, in, before int
+	unread          bool // a text did not open: no size is written, never 0
+}
 
 // dreamSizeBefore is read before the accept changes anything.
 func dreamSizeBefore(repoDir string, p store.DreamProposal) dreamSize {
@@ -337,7 +340,8 @@ func dreamSizeBefore(repoDir string, p store.DreamProposal) dreamSize {
 		return z // an instruction touches no note
 	}
 	for _, id := range strings.Split(p.Target, ",") {
-		text, _ := dreamNoteText(repoDir, id) // the accept itself refuses a note it cannot read
+		text, err := dreamNoteText(repoDir, id)
+		z.unread = z.unread || err != nil
 		z.before += utf8.RuneCountInString(text)
 		if p.Kind != "errata" {
 			z.out++
@@ -350,10 +354,15 @@ func dreamSizeBefore(repoDir string, p store.DreamProposal) dreamSize {
 func (z dreamSize) after(repoDir, kind, id string) map[string]string {
 	n := 0
 	if kind != "retire" && kind != "instruction" {
-		text, _ := dreamNoteText(repoDir, id)
+		text, err := dreamNoteText(repoDir, id)
+		z.unread = z.unread || err != nil
 		n = utf8.RuneCountInString(text)
 	}
-	return map[string]string{"notes_out": strconv.Itoa(z.out), "notes_in": strconv.Itoa(z.in), "chars_before": strconv.Itoa(z.before), "chars_after": strconv.Itoa(n)}
+	fields := map[string]string{"notes_out": strconv.Itoa(z.out), "notes_in": strconv.Itoa(z.in)}
+	if !z.unread {
+		fields["chars_before"], fields["chars_after"] = strconv.Itoa(z.before), strconv.Itoa(n)
+	}
+	return fields
 }
 
 // dreamTitle is the first line of text, cut to a title's length.

@@ -76,3 +76,27 @@ func TestAcceptDream_AnInstructionChangesNoNote(t *testing.T) {
 		}
 	}
 }
+
+// F-0731 crit. 5, 13: a text that cannot be read is not measured, never 0.
+func TestAcceptDream_AnUnreadableTextWritesNoSize(t *testing.T) {
+	repo, proj, _ := newFeatureBackend(t)
+	cache := t.TempDir()
+	a := dreamNote(t, repo, proj, "Alpha vocabulary")
+	dreamQueued(t, repo, proj, cache, store.DreamProposal{Kind: "retire", Target: a.ID, Text: "Gone.", Reason: "r"})
+	// a folder where the errata would be: reading them fails
+	if err := os.MkdirAll(filepath.Join(repo, "content", "errata", a.ID+".md"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := AcceptDream(repo, proj, cache, nil, "1"); err != nil {
+		t.Fatal(err)
+	}
+	p := dreamEvent(t, repo, "dream.accepted").Payload
+	for _, k := range []string{"chars_before", "chars_after"} {
+		if v, ok := p[k]; ok {
+			t.Errorf("%s = %q, want it absent", k, v)
+		}
+	}
+	if p["notes_out"] != "1" {
+		t.Errorf("notes_out = %q", p["notes_out"])
+	}
+}
