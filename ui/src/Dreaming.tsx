@@ -617,7 +617,7 @@ function Answers({ p, busy, decide }: { p: DreamProposal; busy: boolean; decide:
       {sides.map((s) => <Block key={s.id} title={t.dream.ifHolds(s.id)}><Outcome p={p} keep={s.id} /></Block>)}
       {eachCase(p) && (
         <Block title={t.dream.eachCaseTexts}>
-          {sides.map((s, i) => <Replacement key={s.id} p={p} i={i} text={s.own!.text} reason="each in its case" record={p.sides_seen?.[i]?.record} />)}
+          {sides.map((s, i) => <Replacement key={s.id} p={p} i={i} text={s.own!.text} reason="each in its case" />)}
         </Block>
       )}
     </>
@@ -645,13 +645,19 @@ function Replacement({ p, i, text, reason, record }: { p: DreamProposal; i: numb
   return (
     <>
       <p>{note ? t.dream.wouldSay(side.id) : side.id.startsWith('D-') ? decision(side.id) : file(side.id, seen?.line ?? 0)}</p>
-      <Doc>{text}</Doc>
       {record ? (
         <>
-          <p>{t.dream.saveAndRun}</p>
+          <Doc>{text}</Doc>
+          <p>{t.dream.compareFirst(side.id)}</p>
+          <p>{record.length > 1 ? t.dream.saveAndRun : t.dream.recordFirst}</p>
           {record.map((c) => <p key={c}><code>{c}</code></p>)}
         </>
-      ) : side.id.startsWith('D-') && <p><code>cerne decision supersede {side.id} --by D-NNNN --reason "{reason}"</code></p>}
+      ) : (
+        <>
+          <Doc>{text}</Doc>
+          {side.id.startsWith('D-') && (each ? <p>{t.dream.commandsAfter}</p> : <p><code>cerne decision supersede {side.id} --by D-NNNN --reason "{reason}"</code></p>)}
+        </>
+      )}
       {each && !note && <p>{t.dream.untilThen}</p>}
       {note && seen?.current && (
         <details className="dream-more">
@@ -982,7 +988,7 @@ function Decided({ d: { p, res, keep }, next, heading }: { d: Done; next?: Dream
           <>
             <p>{t.dream.eachAccepted}</p>
             <p>{t.dream.appliedNote} {[res.id, res.also].filter(Boolean).map((id, i) => <Fragment key={id}>{i > 0 && ', '}<a href={`#/n/${id}`}>{id}</a></Fragment>)}.</p>
-            {p.sides?.map((s, i) => !isNote(s.id) && <Fragment key={s.id}><p>{t.dream.editIsYours}</p><Replacement p={p} i={i} text={cited(p, s.own!.text, [res.id, res.also])} reason="each in its case" record={p.sides_seen?.[i]?.record?.map((c) => cited(p, c, [res.id, res.also]))} /></Fragment>)}
+            {p.sides?.map((s, i) => !isNote(s.id) && <Fragment key={s.id}><p>{t.dream.editIsYours}</p><Replacement p={p} i={i} text={cited(p, s.own!.text, [res.id, res.also])} reason="each in its case" record={s.id.startsWith('D-') ? res.record : undefined} /></Fragment>)}
           </>
         ) : p.kind === 'conflict' && keep ? (
           <>

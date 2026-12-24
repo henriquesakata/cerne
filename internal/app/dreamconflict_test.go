@@ -159,7 +159,7 @@ func TestBuildDreamNotes_TheRequestAsksWhenEachSideHolds(t *testing.T) {
 		"which side holds in which case", `"in case P the first holds, in case Q the second"`, "choose without reading the texts",
 		"the whole decision that would replace it", `first line "# <its new title>"`, "the section names the current decision uses",
 		"write the other sections from the texts in this request, inventing nothing", "leave out a section you have no source for",
-		`"## `+doclang.Section(doclang.Decision, "Context", store.DocsLanguage(repo))+`"`, `"## `+doclang.Section(doclang.Decision, "Consequences", store.DocsLanguage(repo))+`"`,
+		`"## ` + doclang.Section(doclang.Decision, "Context", store.DocsLanguage(repo)) + `"`, `"## ` + doclang.Section(doclang.Decision, "Consequences", store.DocsLanguage(repo)) + `"`,
 		"Each own text is read alone later: it states every case, what holds in each, and the id or path the case comes from",
 		"Every sentence that holds in only one case says which one", "no sentence of the old rule stays without its case",
 		"adapted to both cases", "a prohibition, an error message, a check, the reason", "Both texts change: a side that already states its case does not make a contradiction",

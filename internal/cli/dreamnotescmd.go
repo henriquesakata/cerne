@@ -383,8 +383,8 @@ func printDreamConflict(out io.Writer, v app.DreamView) {
 				fmt.Fprintf(out, "    %s, %s stays as it is (cerne does not change a decision). What a new one would say:\n", when, id)
 			}
 			block(w.Text)
-			if record := v.SidesSeen[i].Record; record != nil && reason == "each in its case" {
-				fmt.Fprintf(out, "      then save it to a file and run these, with the id the first one prints in place of D-NNNN:\n  %s\n", strings.Join(record, "\n  "))
+			if reason == "each in its case" {
+				fmt.Fprintln(out, "      the commands come after you accept: first 'cerne decision new', then the supersede")
 				return
 			}
 			fmt.Fprintf(out, "      then: cerne decision supersede %s --by D-NNNN --reason \"%s\"\n", id, reason)

@@ -817,24 +817,44 @@ it('says who writes the side cerne does not, and that it contradicts until then'
   expect(within(await panel()).getByRole('heading', { name: 'With each in its case' }).closest('section')).toHaveTextContent('D-0001 gives way to a new decision, which you record:')
 })
 
-// F-0740 crit. 5, 7: a whole new decision comes with the commands that record
-// it, with the new note ids after the accept
-it('shows the commands that record the new decision', async () => {
-  const withDecision = {
-    ...eachCase,
-    sides: [eachCase.sides![0], { id: 'D-0001', quote: 'Freeze on Mondays.', other: 'No freeze.', own: { text: '# Freeze for N-0001\n\n## Decision\n\nTrains only.' } }],
-    sides_seen: [eachCase.sides_seen![0], { title: 'Freeze', record: ['cerne decision new "Freeze for N-0001" --file <file>', 'cerne decision supersede D-0001 --by D-NNNN --reason "each in its case"'] }],
-  }
+// F-0740 crit. 5, 7: the commands come with the accept, never before it
+const withDecision = {
+  ...eachCase,
+  sides: [eachCase.sides![0], { id: 'D-0001', quote: 'Freeze on Mondays.', other: 'No freeze.', own: { text: '# Freeze for N-0001\n\n## Decision\n\nTrains only.' } }],
+  sides_seen: [eachCase.sides_seen![0], { title: 'Freeze' }],
+}
+const supersede = 'cerne decision supersede D-0001 --by D-NNNN --reason "each in its case"'
+
+it('says before the accept that the commands come after it, and brings them then', async () => {
+  const record = ['cerne decision new "Freeze for N-0003" --file <file> --facet infra', supersede]
   vi.mocked(fetchDreamProposals).mockResolvedValue(queueOf([withDecision]))
-  vi.mocked(decideDream).mockResolvedValue({ ok: true, id: 'N-0003', diff: '', memory_dir: '' })
+  vi.mocked(decideDream).mockResolvedValue({ ok: true, id: 'N-0003', diff: '', memory_dir: '', record })
   open('en', '7')
   const block = within(await panel()).getByRole('heading', { name: 'With each in its case' }).closest('section')!
-  expect(within(block).getByText('cerne decision new "Freeze for N-0001" --file <file>', { selector: 'code' })).toBeInTheDocument()
-  expect(within(block).getByText('cerne decision supersede D-0001 --by D-NNNN --reason "each in its case"', { selector: 'code' })).toBeInTheDocument()
-  expect(block).toHaveTextContent('Save the text to a file and run these, with the id the first one prints in place of D-NNNN:')
+  expect(block).toHaveTextContent('The commands come after you accept: first cerne decision new, then the supersede.')
+  expect(block).not.toHaveTextContent('--by D-NNNN')
   fireEvent.click(screen.getByRole('button', { name: 'Each in its case' }))
   await screen.findByText('Accepted: each in its case.')
-  expect(screen.getByText('cerne decision new "Freeze for N-0003" --file <file>', { selector: 'code' })).toBeInTheDocument()
+  const status = screen.getByRole('status')
+  for (const c of record) expect(within(status).getByText(c, { selector: 'code' })).toBeInTheDocument()
+  expect(status).toHaveTextContent('Save the text to a file and run these, with the id the first one prints in place of D-NNNN:')
+  expect(status).toHaveTextContent('The pass read only what D-0001 decides: compare with cerne show D-0001 before recording.')
+  // what is copied is the Markdown source, headings included
+  const source = status.querySelector('.dream-source pre')!
+  expect(source.textContent).toBe('# Freeze for N-0003\n\n## Decision\n\nTrains only.\n')
+  expect(within(status).getByRole('button', { name: 'Copy code block' })).toBeInTheDocument()
+})
+
+it('tells the person to record a decision first when its own text is only a part', async () => {
+  vi.mocked(fetchDreamProposals).mockResolvedValue(queueOf([{ ...withDecision, sides: [withDecision.sides[0], { ...withDecision.sides[1], own: { text: 'Trains only.' } }] }]))
+  vi.mocked(decideDream).mockResolvedValue({ ok: true, id: 'N-0003', diff: '', memory_dir: '', record: [supersede] })
+  open('pt-BR', '7')
+  fireEvent.click(await screen.findByRole('button', { name: 'Cada um no seu caso' }))
+  await screen.findByText('Aceita: cada um no seu caso.')
+  const status = screen.getByRole('status')
+  expect(status).toHaveTextContent('O texto é só uma parte: registre antes a decisão nova com cerne decision new e depois rode:')
+  expect(within(status).getByText(supersede, { selector: 'code' })).toBeInTheDocument()
+  expect(status).toHaveTextContent('compare com cerne show D-0001 antes de registrar.')
 })
 
 // F-0740 crit. 5, 9: what is read to choose is a full paragraph above its button

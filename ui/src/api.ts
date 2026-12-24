@@ -3211,7 +3211,7 @@ export interface DreamProposal {
   // condição; os dois lados têm own, ou nenhum
   sides?: { id: string; quote: string; other: string; stake?: string; gist?: string; removed?: string[]; own?: { text: string; gist?: string; removed?: string[] } }[]
   when?: string
-  sides_seen?: { title?: string; current?: string; line?: number; record?: string[] }[] // record: the commands for a whole new decision (F-0740)
+  sides_seen?: { title?: string; current?: string; line?: number }[]
   // kind 'check' (F-0736): a verificação que o card vai pedir
   check?: { rule: string; how: 'test' | 'lint' | 'hook'; where: string; warns?: boolean; message: string; passes: string; fails: string }
   stale_note?: string
@@ -3267,6 +3267,7 @@ export interface DreamDecision {
   diff: string
   memory_dir: string
   also?: string // a segunda nota de "cada um no seu caso" (F-0740)
+  record?: string[] // e os comandos que registram a decisão nova
 }
 
 // dreamRef é a referência de uma proposta: 4 na fila do projeto, p4 na pessoal

@@ -377,18 +377,23 @@ func dreamDecisionRecord(repoDir, id, text string, rename func(string) string) [
 }
 
 // dreamEachEdit is what a person does about the side of "each in its case" that
-// is not a note and is to say text.
-func dreamEachEdit(repoDir, projDir string, s store.DreamSide, text string, rename func(string) string) string {
+// is not a note and is to say text, with the commands that do it for a
+// decision. They come only with the accept: run before it, they would make the
+// proposal stale.
+func dreamEachEdit(repoDir, projDir string, s store.DreamSide, text string, rename func(string) string) (string, []string) {
 	const until = "Until you do, the old text still contradicts the new note."
 	if !dreamDecisionID.MatchString(s.ID) {
 		return fmt.Sprintf("%s says this with your edit: from line %d on, replace \"%s\" with the text below, and commit it yourself. %s %s\n%s",
-			s.ID, dreamQuoteLine(repoDir, projDir, s), flatSpaces(s.Quote), until, dreamYours, text)
+			s.ID, dreamQuoteLine(repoDir, projDir, s), flatSpaces(s.Quote), until, dreamYours, text), nil
 	}
-	how := "Record it with 'cerne decision new' and run 'cerne decision supersede " + s.ID + ` --by D-NNNN --reason "each in its case"'. What it would say:`
-	if cmds := dreamDecisionRecord(repoDir, s.ID, text, rename); cmds != nil {
-		how = "Save the text below to a file and run these, with the id the first one prints in place of D-NNNN:\n  " + strings.Join(cmds, "\n  ")
+	how := "Save the text below to a file and run these, with the id the first one prints in place of D-NNNN:"
+	cmds := dreamDecisionRecord(repoDir, s.ID, text, rename)
+	if cmds == nil {
+		how = "The text is only a part. First record the new decision with 'cerne decision new' and then run:"
+		cmds = []string{"cerne decision supersede " + s.ID + ` --by D-NNNN --reason "each in its case"`}
 	}
-	return fmt.Sprintf("%s gives way to a new decision, which you record. %s %s %s\n%s", s.ID, until, dreamYours, how, text)
+	return fmt.Sprintf("%s gives way to a new decision, which you record. %s %s The pass read only what %s decides: compare with 'cerne show %s' before recording. %s\n  %s\n%s",
+		s.ID, until, dreamYours, s.ID, s.ID, how, strings.Join(cmds, "\n  "), text), cmds
 }
 
 // dreamYours closes the proposal's part: the same texts are not asked about again.
@@ -405,9 +410,6 @@ func seeDreamSide(repoDir, projDir string, s store.DreamSide) DreamSideSeen {
 	case dreamDecisionID.MatchString(s.ID):
 		d, _ := store.LoadDecision(repoDir, s.ID)
 		seen.Title = d.Title
-		if s.Own != nil {
-			seen.Record = dreamDecisionRecord(repoDir, s.ID, s.Own.Text, func(id string) string { return id })
-		}
 	default:
 		seen.Line = dreamQuoteLine(repoDir, projDir, s)
 	}

@@ -250,9 +250,10 @@ type DreamAccepted struct {
 	Diff      string // an instruction proposal: the change made to the file
 	Keep      string // a contradiction: the side that holds, and Lost the other
 	Lost      string
-	Also      string // the second note of "each in its case" (F-0740)
-	Edit      string // a contradiction a decision or a file lost: what the person changes there (F-0735)
-	MemoryDir string // a personal proposal: where the agent's memory lives, "" when not found
+	Also      string   // the second note of "each in its case" (F-0740)
+	Record    []string // and the commands that record a new decision, after it
+	Edit      string   // a contradiction a decision or a file lost: what the person changes there (F-0735)
+	MemoryDir string   // a personal proposal: where the agent's memory lives, "" when not found
 }
 
 // findOpenDream is proposal n of either queue; personal says which. A
@@ -354,7 +355,7 @@ func acceptDream(repoDir, projDir, cacheDir string, instr []lint.InstructionFile
 		}
 		got.ID = note.ID
 	case each: // both texts and the decision are one commit
-		if got.ID, got.Also, got.Edit, err = acceptDreamEachCase(repoDir, projDir, p, reason, check); err != nil {
+		if got.ID, got.Also, got.Edit, got.Record, err = acceptDreamEachCase(repoDir, projDir, p, reason, check); err != nil {
 			return got, err
 		}
 		got.Proposal.Status = store.DreamAccepted
@@ -453,7 +454,7 @@ func acceptDream(repoDir, projDir, cacheDir string, instr []lint.InstructionFile
 // the case in which it holds included, and closes the proposal, all in one
 // commit: a failure on the way commits nothing (F-0740). edit is what a person
 // changes in the side that is a decision or a file.
-func acceptDreamEachCase(repoDir, projDir string, p store.DreamProposal, reason string, check func() error) (id, also, edit string, err error) {
+func acceptDreamEachCase(repoDir, projDir string, p store.DreamProposal, reason string, check func() error) (id, also, edit string, record []string, err error) {
 	by := docAuthor(projDir) // outside the backend lock (F-0621)
 	var notes []store.DreamSide
 	var pair, ids []string
@@ -503,7 +504,7 @@ func acceptDreamEachCase(repoDir, projDir string, p store.DreamProposal, reason 
 			after += utf8.RuneCountInString(strings.TrimSpace(body))
 		}
 		if file != nil {
-			edit = dreamEachEdit(repoDir, projDir, *file, rename(file.Own.Text), rename)
+			edit, record = dreamEachEdit(repoDir, projDir, *file, rename(file.Own.Text), rename)
 		}
 		n := strconv.Itoa(len(ids))
 		fields := map[string]string{"keep": dreamKeepBoth, "created": strings.Join(ids, ","), "notes_out": n, "notes_in": n}
@@ -513,12 +514,12 @@ func acceptDreamEachCase(repoDir, projDir string, p store.DreamProposal, reason 
 		return writeDreamDecision(repoDir, p, store.DreamAccepted, "", ids[0], fields)
 	})
 	if err != nil {
-		return "", "", "", err
+		return "", "", "", nil, err
 	}
 	if len(ids) > 1 {
 		also = ids[1]
 	}
-	return ids[0], also, edit, nil
+	return ids[0], also, edit, record, nil
 }
 
 // RejectDream closes proposal n without changing anything.

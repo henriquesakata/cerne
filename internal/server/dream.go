@@ -57,7 +57,7 @@ func dreamDecisionStatus(err error) int {
 }
 
 // handleDreamAccept is POST /api/dream/proposals/{n}/accept: 200
-// {"proposal","id","diff","memory_dir","edit","also"}. The body, {"keep"}, is the side
+// {"proposal","id","diff","memory_dir","edit","also","record"}. The body, {"keep"}, is the side
 // that holds of a contradiction (F-0735), or "both" (F-0740), whose second new
 // note is "also".
 func handleDreamAccept(w http.ResponseWriter, r *http.Request, repoDir, projDir, num string) {
@@ -79,7 +79,7 @@ func handleDreamAccept(w http.ResponseWriter, r *http.Request, repoDir, projDir,
 		writeJSON(w, dreamDecisionStatus(err), errorBody(err.Error()))
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"proposal": got.Proposal, "id": got.ID, "diff": got.Diff, "memory_dir": got.MemoryDir, "edit": got.Edit, "also": got.Also})
+	writeJSON(w, http.StatusOK, map[string]any{"proposal": got.Proposal, "id": got.ID, "diff": got.Diff, "memory_dir": got.MemoryDir, "edit": got.Edit, "also": got.Also, "record": got.Record})
 }
 
 // handleDreamReject is POST /api/dream/proposals/{n}/reject, body {"reason"}.

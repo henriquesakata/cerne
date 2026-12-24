@@ -50,10 +50,10 @@ func TestFilterDreamNotes_ConflictEachInItsCaseWrongShape(t *testing.T) {
 		return s
 	}
 	bad := map[string]string{
-		"own is a string":         eachRaw(t, eachCondition, n1, with("")),
-		"own is a list":           eachRaw(t, eachCondition, n1, with([]string{"a"})),
-		"removed is a string":     eachRaw(t, eachCondition, n1, with(map[string]any{"text": "A hotfix.", "gist": "g", "removed": "x"})),
-		"condition is a list":     strings.Replace(good, `"condition":`, `"condition":["a"],"was":`, 1),
+		"own is a string":        eachRaw(t, eachCondition, n1, with("")),
+		"own is a list":          eachRaw(t, eachCondition, n1, with([]string{"a"})),
+		"removed is a string":    eachRaw(t, eachCondition, n1, with(map[string]any{"text": "A hotfix.", "gist": "g", "removed": "x"})),
+		"condition is a list":    strings.Replace(good, `"condition":`, `"condition":["a"],"was":`, 1),
 		"condition is an object": strings.Replace(good, `"condition":`, `"condition":{"a":1},"was":`, 1),
 	}
 	for name, raw := range bad {
@@ -294,7 +294,7 @@ func TestAcceptDream_ConflictEachInItsCaseTwoTextsOfOneSubject(t *testing.T) {
 // to write there, and the note is swapped.
 func TestAcceptDream_ConflictEachInItsCaseWithADecisionOrAFile(t *testing.T) {
 	for other, want := range map[string][]string{
-		"D-0001":    {"D-0001 gives way to a new decision, which you record", "Until you do, the old text still contradicts the new note", "'cerne decision supersede D-0001 --by ", "--reason \"each in its case\"", "D-0001 in its case."},
+		"D-0001":    {"D-0001 gives way to a new decision, which you record", "Until you do, the old text still contradicts the new note", "First record the new decision with 'cerne decision new'", "\n  cerne decision supersede D-0001 --by ", "--reason \"each in its case\"", "D-0001 in its case."},
 		"CLAUDE.md": {"CLAUDE.md says this with your edit", "Until you do, the old text still contradicts the new note", "line 3", conflictClaud, "CLAUDE.md in its case."},
 	} {
 		repo, proj, cache := eachQueued(t, other, "N-0001", nil)
@@ -425,7 +425,7 @@ func TestDreamDecisionRecord(t *testing.T) {
 		"title alone":      {"# Freeze by case", nil},
 		"no section":       {"# Freeze by case\n\nMondays for trains.", nil},
 		// without a Decision section the new decision would decide nothing
-		"context alone":        {"# Freeze by case\n\n## Context\n\nTwo cases.", nil},
+		"context alone":          {"# Freeze by case\n\n## Context\n\nTwo cases.", nil},
 		"the section in a fence": {"# Freeze by case\n\n## Context\n\n```\n## Decision\n```", nil},
 	} {
 		repo, _, _, _ := conflictFixture(t)
@@ -442,10 +442,10 @@ func TestDreamDecisionRecord_ForceOnlyForTheOldOne(t *testing.T) {
 		other, title string
 		force        bool
 	}{
-		"only the old one":   {"Unrelated subject", "Title of D-0001", true},
-		"a third one too":    {"Title of D-0001", "Title of D-0001", false},
-		"only a third one":   {"Freeze by case", "Freeze by case", false},
-		"none is like it":    {"Unrelated subject", "Hotfix windows", false},
+		"only the old one": {"Unrelated subject", "Title of D-0001", true},
+		"a third one too":  {"Title of D-0001", "Title of D-0001", false},
+		"only a third one": {"Freeze by case", "Freeze by case", false},
+		"none is like it":  {"Unrelated subject", "Hotfix windows", false},
 	} {
 		repo, proj, _, _ := conflictFixture(t)
 		conflictDecision(t, repo, proj, "D-0002", "active", "## Decision\n\nAnother one.\n", time.Now())
@@ -471,21 +471,32 @@ func setDecision(t *testing.T, repo, proj, id string, f func(*store.Decision)) {
 	}
 }
 
-// F-0740 crit. 5, 7: the queue and the accept bring those commands.
+// F-0740 crit. 5, 7: the commands come with the accept, not before it: run
+// first, they would make the proposal stale.
 func TestAcceptDream_ConflictEachInItsCaseWholeDecision(t *testing.T) {
 	const whole = "# Freeze by case\n\n## Context\n\nSee N-0001.\n\n## Decision\n\nMondays for trains."
-	repo, proj, cache := eachQueued(t, "D-0001", "N-0001", map[string]string{"D-0001": whole})
-	views, err := DreamViews(repo, proj, cache, nil)
-	if err != nil || len(views) != 1 || len(views[0].SidesSeen[0].Record) != 2 || views[0].SidesSeen[1].Record != nil {
-		t.Fatalf("views %+v, %v", views, err)
-	}
-	got, err := AcceptDream(repo, proj, cache, nil, "1", "both")
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, w := range []string{"D-0001", "\n  cerne decision new \"Freeze by case\" --file <file>\n", "\n  cerne decision supersede D-0001 --by D-NNNN --reason \"each in its case\"\n", "See " + got.ID + "."} {
-		if !strings.Contains(got.Edit, w) {
-			t.Errorf("%q lacks %q", got.Edit, w)
+	const supersede = `cerne decision supersede D-0001 --by D-NNNN --reason "each in its case"`
+	const compare = "compare with 'cerne show D-0001' before recording"
+	for _, c := range []struct {
+		name, text string
+		commands   int
+		says       []string
+	}{
+		{"whole", whole, 2, []string{compare, "\n  cerne decision new \"Freeze by case\" --file <file>\n  " + supersede + "\n"}},
+		{"fragment", "Mondays are frozen for trains.", 1, []string{compare, "First record the new decision with 'cerne decision new'", "\n  " + supersede + "\n"}},
+	} {
+		repo, proj, cache := eachQueued(t, "D-0001", "N-0001", map[string]string{"D-0001": c.text})
+		got, err := AcceptDream(repo, proj, cache, nil, "1", "both")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(got.Record) != c.commands || got.Record[len(got.Record)-1] != supersede {
+			t.Errorf("%s: record %q", c.name, got.Record)
+		}
+		for _, w := range append(c.says, strings.ReplaceAll(c.text, "N-0001", got.ID)) {
+			if !strings.Contains(got.Edit, w) {
+				t.Errorf("%s: %q lacks %q", c.name, got.Edit, w)
+			}
 		}
 	}
 }

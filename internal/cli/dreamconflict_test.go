@@ -6,6 +6,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -150,7 +151,7 @@ func TestDreamConflict_EachInItsCase(t *testing.T) {
 // there.
 func TestPrintDreamNote_ConflictEachInItsCaseWithADecisionOrAFile(t *testing.T) {
 	for other, want := range map[string]string{
-		"D-0002":    "with each in its case, D-0002 gives way to a new decision, which you record. Until then the old text still contradicts the new note:\n      | Two, for trains.\n      then: cerne decision supersede D-0002 --by D-NNNN --reason \"each in its case\"",
+		"D-0002":    "with each in its case, D-0002 gives way to a new decision, which you record. Until then the old text still contradicts the new note:\n      | Two, for trains.\n      the commands come after you accept: first 'cerne decision new', then the supersede",
 		"CLAUDE.md": "with each in its case, CLAUDE.md says this with your edit: from line 4 on, in the place of the words quoted above (until then the old text still contradicts the new note):\n      | Two, for trains.",
 	} {
 		var b strings.Builder
@@ -208,7 +209,7 @@ func TestDreamConflict_EachInItsCaseRecordsTheNewDecision(t *testing.T) {
 	if err := os.WriteFile(body, []byte("# Deploy window\n\n## Decision\n\nWe freeze deploys on every Monday.\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if out, err := execCerne(t, "decision", "new", "--file", body, "--dir", projDir); err != nil {
+	if out, err := execCerne(t, "decision", "new", "--file", body, "--facet", "infra", "--component", "deploy", "--dir", projDir); err != nil {
 		t.Fatalf("%v\n%s", err, out)
 	}
 	if out, err := execCerne(t, "dream", "--notes", "--dir", projDir); err != nil {
@@ -232,10 +233,12 @@ func TestDreamConflict_EachInItsCaseRecordsTheNewDecision(t *testing.T) {
 	for _, l := range strings.Split(out, "\n") {
 		if cmd, ok := strings.CutPrefix(l, "  cerne "); ok {
 			printed = append(printed, cmd)
-			if !strings.Contains(pending, "cerne "+cmd) {
-				t.Errorf("pending lacks %q:\n%s", cmd, pending)
-			}
 		}
+	}
+	// run before the accept, they would make the proposal stale
+	if !strings.Contains(pending, "the commands come after you accept: first 'cerne decision new', then the supersede") ||
+		strings.Contains(pending, `--reason "each in its case"`) || strings.Contains(pending, `cerne decision new "`) {
+		t.Errorf("pending shows commands before the accept:\n%s", pending)
 	}
 	if len(printed) != 2 {
 		t.Fatalf("commands %q in:\n%s", printed, out)
@@ -255,5 +258,8 @@ func TestDreamConflict_EachInItsCaseRecordsTheNewDecision(t *testing.T) {
 	}
 	if d, err := store.LoadDecision(repoDir, "D-0001"); err != nil || d.SupersededBy != "D-0002" {
 		t.Errorf("D-0001 = %+v, %v", d, err)
+	}
+	if d, err := store.LoadDecision(repoDir, "D-0002"); err != nil || !slices.Equal(d.Facets, []string{"infra"}) || !slices.Equal(d.Components, []string{"deploy"}) {
+		t.Errorf("D-0002 = %+v, %v", d, err)
 	}
 }

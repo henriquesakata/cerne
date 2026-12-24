@@ -366,10 +366,11 @@ func TestDreamRoutes_ConflictEachInItsCase(t *testing.T) {
 		t.Fatalf("list = %s", rec.Body)
 	}
 	var out struct {
-		ID   string `json:"id"`
-		Also string `json:"also"`
+		ID     string   `json:"id"`
+		Also   string   `json:"also"`
+		Record []string `json:"record"`
 	}
-	if rec := doJSON(t, h, http.MethodPost, "/api/dream/proposals/3/accept", `{"keep":"both"}`, &out); rec.Code != http.StatusOK || out.ID == "" || out.Also == "" || out.ID == out.Also {
+	if rec := doJSON(t, h, http.MethodPost, "/api/dream/proposals/3/accept", `{"keep":"both"}`, &out); rec.Code != http.StatusOK || out.ID == "" || out.Also == "" || out.ID == out.Also || !strings.Contains(rec.Body.String(), `"record"`) {
 		t.Fatalf("accept = %d %s", rec.Code, rec.Body)
 	}
 }
