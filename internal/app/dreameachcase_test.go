@@ -391,3 +391,20 @@ func TestAcceptDream_ConflictEachInItsCaseEmptyTextIsNoAnswer(t *testing.T) {
 		t.Fatalf("err = %v", err)
 	}
 }
+
+// F-0740 crit. 3: the body of a note without its erratum is a copy too.
+func TestFilterDreamNotes_ConflictEachInItsCaseBodyWithoutErrata(t *testing.T) {
+	repo, proj, cache, _ := conflictFixture(t)
+	if _, err := addErrataLinked(repo, proj, "N-0002", "An erratum on the days.", "human", nil, false, nil, nil); err != nil {
+		t.Fatal(err)
+	}
+	pass, _, err := BuildDreamNotes(repo, proj, cache, "", notesFile, time.Now(), conflictInstr(t, proj)...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	raw := eachRaw(t, eachCondition, eachSide("N-0001", conflictN1, "x", "Trains on Tuesdays."), eachSide("N-0002", conflictN2, "y", conflictN2))
+	kept, dropped := triggerFilter(t, repo, proj, pass, nil, raw)
+	if len(kept) != 1 || kept[0].When != "" || kept[0].Sides[1].Own != nil {
+		t.Errorf("kept %+v, dropped %v", kept, dropped)
+	}
+}

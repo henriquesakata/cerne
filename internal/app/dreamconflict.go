@@ -197,8 +197,9 @@ func (c dreamNotesCheck) eachCase(p *store.DreamProposal, r RawDreamNote) {
 		var as store.DreamProposal
 		raw := RawDreamNote{Gist: s.Own.Gist, Removed: s.Own.Removed}
 		raw.Text = text
-		now, _ := dreamNoteText(c.repoDir, s.ID)
-		if c.newText(&as, raw, []string{s.ID}) != "" || flatSpaces(as.Text) == flatSpaces(now) {
+		now, _ := dreamNoteText(c.repoDir, s.ID) // with its errata
+		body, _ := store.LoadNoteContent(c.repoDir, s.ID)
+		if c.newText(&as, raw, []string{s.ID}) != "" || slices.Contains([]string{flatSpaces(now), flatSpaces(withoutFrontmatter(body))}, flatSpaces(as.Text)) {
 			return // a copy of the note says no case
 		}
 		own[i] = &store.DreamOwn{Text: as.Text, Gist: as.Gist, Removed: as.Removed}
