@@ -42,7 +42,7 @@ func newLinksCmd() *cobra.Command {
 			"keeps only the ones whose excerpt is literally in the document and whose target exists, and queues them. " +
 			"A person accepts or rejects each one; an accepted relation becomes a links edge in the graph, in cerne context " +
 			"and in lint, stored as data outside the document body. It spends tokens, so the project owner turns it on " +
-			"(cerne settings set links.suggest true) and the command shows an estimate before it sends anything.",
+			"(cerne settings set links.suggest true --scope project) and the command shows an estimate before it sends anything.",
 	}
 	cmd.PersistentFlags().StringVar(&dir, "dir", "", "project directory (defaults to cwd)")
 	_ = cmd.PersistentFlags().MarkHidden("dir")
@@ -78,7 +78,7 @@ func runLinksSuggest(cmd *cobra.Command, dir string, ids []string, yes, ingest b
 		return err
 	}
 	if !on {
-		return project.WithElsewhere(fmt.Errorf("%w — the project owner turns it on with 'cerne settings set links.suggest true'", errLinksSuggestOff), ctx.projDir, "links.suggest")
+		return project.WithElsewhere(fmt.Errorf("%w — the project owner turns it on with 'cerne settings set links.suggest true --scope project'", errLinksSuggestOff), ctx.projDir, "links.suggest")
 	}
 	out := cmd.OutOrStdout()
 	if ingest {

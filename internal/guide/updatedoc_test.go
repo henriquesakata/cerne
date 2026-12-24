@@ -129,7 +129,7 @@ func TestDocsSayWhenTheFilesRenewThemselves(t *testing.T) {
 			"renew by themselves",
 			"edited",
 			"only warns",
-			"cerne settings set hooks.auto_refresh false",
+			"cerne settings set hooks.auto_refresh false --scope project",
 		} {
 			if !strings.Contains(doc, want) {
 				t.Errorf("%s does not say %q", path, want)

@@ -141,7 +141,7 @@ func CheckCriterionTestsAt(repoDir, projDir string, f store.Feature, ref string)
 	for _, fi := range findings {
 		b.WriteString("\n  - " + fi.Detail)
 	}
-	b.WriteString("\n— mark each proving test with a comment `" + f.ID + " crit. N` (a bug: `" + f.ID + "`), or disable the rule with `cerne settings set lint.criterion_tests false`")
+	b.WriteString("\n— mark each proving test with a comment `" + f.ID + " crit. N` (a bug: `" + f.ID + "`), or disable the rule with `cerne settings set lint.criterion_tests false --scope project`")
 	return fmt.Errorf("%w — %s", ErrCriterionTestMissing, b.String())
 }
 

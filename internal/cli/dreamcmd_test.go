@@ -185,7 +185,7 @@ func TestDreamRefusedWhenOff(t *testing.T) {
 		t.Fatal(err)
 	}
 	out, err := execCerne(t, "dream", "--dir", projDir)
-	if !errors.Is(err, errDreamOff) || !strings.Contains(err.Error(), "cerne settings set dream.enabled true") {
+	if !errors.Is(err, errDreamOff) || !strings.Contains(err.Error(), "cerne settings set dream.enabled true --scope project") {
 		t.Fatalf("err = %v, want errDreamOff naming the command that turns it on\n%s", err, out)
 	}
 	if _, statErr := os.Stat(filepath.Join(projDir, filepath.FromSlash(dreamPromptRel))); statErr == nil {
