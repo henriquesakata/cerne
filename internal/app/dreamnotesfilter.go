@@ -168,16 +168,13 @@ func dreamNotesRepeated(repoDir, projDir string, p store.DreamProposal, others [
 	for _, o := range others {
 		// An erratum of a runbook changes no note: the one it came from stays as it
 		// was, so once proposed, whatever the words and the decision, it does not
-		// come back for that text. Two proposals cannot make runbooks of one title.
+		// come back for that text.
 		src := dreamSourceNote(p)
-		waits := o.Status == store.DreamOpen
 		switch {
 		case src != "" && o.Kind == p.Kind && o.Target == p.Target && o.NoteHashes[src] == p.NoteHashes[src]:
 			if o.Status == store.DreamRejected {
 				return DreamDropRejected
 			}
-			return DreamDropAlready
-		case p.Kind == dreamKindRunbook && o.Kind == p.Kind && waits && o.Target != p.Target && strings.EqualFold(o.Title, p.Title):
 			return DreamDropAlready
 		}
 		if o.Kind != p.Kind || !slices.Equal(dreamTargets(o), dreamTargets(p)) || !samePlaceChange(o, p) || !dreamNotesStands(repoDir, projDir, o, p.NoteHashes) {
@@ -186,6 +183,9 @@ func dreamNotesRepeated(repoDir, projDir string, p store.DreamProposal, others [
 		if o.Status == store.DreamRejected {
 			return DreamDropRejected
 		}
+		return DreamDropAlready
+	}
+	if dreamTitleWaits(repoDir, projDir, p, others) {
 		return DreamDropAlready
 	}
 	return ""

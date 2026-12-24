@@ -489,6 +489,10 @@ func IngestDream(repoDir, projDir, cacheDir string, pass DreamPass, instr []lint
 		res = DreamIngest{Received: len(raw), Dropped: dropped, LeftOut: leftOut, LeftOutTotal: leftOutTotal}
 		personal = slices.Clone(mine)
 		for _, p := range kept {
+			if dreamTitleWaits(repoDir, projDir, p, queue) {
+				dropped[DreamDropAlready]++
+				continue
+			}
 			p.CreatedAt = now.UTC()
 			if p.Scope == "personal" {
 				nPers++

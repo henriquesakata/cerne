@@ -537,3 +537,36 @@ func TestDreamRunbookDrop_CountsOnlyRealSteps(t *testing.T) {
 		}
 	}
 }
+
+// F-0734 crit. 4: titles compare with their spaces normalized, and a second open
+// proposal of one title is dropped at the ingest, in both passes.
+func TestDreamRunbook_TitlesCompareBySpacesAndDoNotRepeat(t *testing.T) {
+	repo, proj, _ := newFeatureBackend(t)
+	seedRunbook(t, repo, proj, "Deploy  the API")
+	if got := dreamRunbookDrop(repo, "deploy the\tapi ", runbookBody(repo, 3)); got != DreamDropTitleTaken {
+		t.Errorf("active runbook: %q", got)
+	}
+	raw := dreamRaw(func(r *RawDreamProposal) { r.Kind, r.Title, r.Text = "runbook", "Run the tests", runbookBody(repo, 3) })
+	again := raw
+	again.Title = "run  the Tests"
+	got, err := IngestDream(repo, proj, t.TempDir(), dreamPassOf(), nil, []RawDreamProposal{raw, again}, DreamRun{}, time.Now())
+	if err != nil || len(got.Project) != 1 || got.Dropped[DreamDropAlready] != 1 {
+		t.Fatalf("same answer: %+v, %v", got, err)
+	}
+	if got, err = IngestDream(repo, proj, t.TempDir(), dreamPassOf(), nil, []RawDreamProposal{again}, DreamRun{}, time.Now()); err != nil || len(got.Project) != 0 || got.Dropped[DreamDropAlready] != 1 {
+		t.Fatalf("a later pass: %+v, %v", got, err)
+	}
+}
+
+// F-0734 crit. 4
+func TestFilterDreamNotes_OneOpenRunbookPerTitle(t *testing.T) {
+	repo, proj, pass := notesFilterFixture(t)
+	body := runbookBody(repo, 3)
+	of := func(note, title string) string {
+		return `{"kind":"runbook","target":"` + note + `","title":"` + title + `","text":` + strconv.Quote(body) + `,"removed":[],"reason":"r"}`
+	}
+	kept, dropped := triggerFilter(t, repo, proj, pass, nil, "["+of("N-0001", "Retry a call")+","+of("N-0002", "retry  a  call")+"]")
+	if len(kept) != 1 || len(dropped[DreamDropAlready]) != 1 {
+		t.Fatalf("kept %+v, dropped %v", kept, dropped)
+	}
+}

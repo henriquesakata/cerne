@@ -81,11 +81,25 @@ func dreamRunbookDrop(repoDir, title, body string) string {
 	}
 	all, err := store.LoadAllRunbooks(repoDir)
 	if err != nil || slices.ContainsFunc(all, func(rb store.Runbook) bool {
-		return rb.State == domain.RunbookActive && strings.EqualFold(strings.TrimSpace(rb.Title), title)
+		return rb.State == domain.RunbookActive && dreamSameTitle(rb.Title, title)
 	}) {
 		return DreamDropTitleTaken // unread runbooks: never a second one of a title
 	}
 	return ""
+}
+
+func dreamSameTitle(a, b string) bool { return strings.EqualFold(oneLine(a), oneLine(b)) }
+
+// dreamTitleWaits reports whether a runbook of the title of p waits for a
+// person among others: two proposals cannot make runbooks of one title.
+func dreamTitleWaits(repoDir, projDir string, p store.DreamProposal, others []store.DreamProposal) bool {
+	return p.Kind == dreamKindRunbook && slices.ContainsFunc(others, func(o store.DreamProposal) bool {
+		if o.Kind != p.Kind || o.Status != store.DreamOpen || !dreamSameTitle(o.Title, p.Title) {
+			return false
+		}
+		_, stale := DreamStale(repoDir, projDir, o)
+		return stale == ""
+	})
 }
 
 // dreamRunbookErrata reports whether p adds an erratum to a runbook.
