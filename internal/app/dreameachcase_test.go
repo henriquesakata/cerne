@@ -420,12 +420,14 @@ func TestDreamDecisionRecord(t *testing.T) {
 		"whole":            {"# Freeze by case\n\n## Context\n\nTwo cases.\n\n## Decisão\n\nBoth.", []string{`cerne decision new "Freeze by case" --file <file>`, supersede}},
 		"like the old one": {"# Title of D-0001\n\n## Decision\n\nBoth.", []string{`cerne decision new "Title of D-0001" --file <file> --force`, supersede}},
 		// a shell would run or cut these: the heading of the file is the title
-		"shell characters": {"# Freeze `main` by \"case\"\n\n## Decision\n\nBoth.", []string{`cerne decision new --file <file>`, supersede}},
-		"no title":         {"Mondays are frozen for trains.", nil},
-		"title alone":      {"# Freeze by case", nil},
-		"no section":       {"# Freeze by case\n\nMondays for trains.", nil},
+		"shell characters":    {"# Freeze `main` by \"case\"\n\n## Decision\n\nBoth.", []string{`cerne decision new --file <file>`, supersede}},
+		"a title like a flag": {"# -race stays on\n\n## Decision\n\nBoth.", []string{`cerne decision new --file <file>`, supersede}},
+		"no title":            {"Mondays are frozen for trains.", nil},
+		"title alone":         {"# Freeze by case", nil},
+		"no section":          {"# Freeze by case\n\nMondays for trains.", nil},
 		// without a Decision section the new decision would decide nothing
 		"context alone":          {"# Freeze by case\n\n## Context\n\nTwo cases.", nil},
+		"an empty section":       {"# Freeze by case\n\n## Decision\n", nil},
 		"the section in a fence": {"# Freeze by case\n\n## Context\n\n```\n## Decision\n```", nil},
 	} {
 		repo, _, _, _ := conflictFixture(t)

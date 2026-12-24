@@ -330,17 +330,17 @@ func dreamConflictEdit(repoDir, projDir string, winner, loser store.DreamSide) s
 
 // dreamDecisionRecord is the commands that put text, a whole new decision, in
 // the place of decision id; nil when text is only a fragment: a "# "
-// title and a Decision section make it whole (F-0740).
+// title and a Decision section with text make it whole (F-0740).
 func dreamDecisionRecord(repoDir, id, text string, rename func(string) string) []string {
 	first, rest, _ := strings.Cut(strings.TrimSpace(text), "\n")
 	title, ok := strings.CutPrefix(strings.TrimSpace(first), "# ")
-	if _, decides := decisionSection(rest); !ok || !decides {
+	if decides, _ := decisionSection(rest); !ok || decides == "" {
 		return nil
 	}
 	record := "cerne decision new"
-	// A title a shell would expand or cut stays out: the heading of the file is
-	// the title then.
-	if !strings.ContainsAny(title, "\"$`\\!") {
+	// A title a shell would expand or cut, or that reads as a flag, stays out: the
+	// heading of the file is the title then.
+	if !strings.ContainsAny(title, "\"$`\\!") && !strings.HasPrefix(title, "-") {
 		record += ` "` + title + `"`
 	}
 	record += " --file <file>"
