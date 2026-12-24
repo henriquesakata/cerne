@@ -640,9 +640,11 @@ function Replacement({ p, i, text, reason, record }: { p: DreamProposal; i: numb
   if (!side) return null
   const seen = p.sides_seen?.[i]
   const note = isNote(side.id)
+  const each = reason === 'each in its case'
+  const [decision, file] = each ? [t.dream.eachDecision, t.dream.eachFile] : [t.dream.keptDecision, t.dream.keptFile]
   return (
     <>
-      <p>{note ? t.dream.wouldSay(side.id) : side.id.startsWith('D-') ? t.dream.keptDecision(side.id) : t.dream.keptFile(side.id, seen?.line ?? 0)}</p>
+      <p>{note ? t.dream.wouldSay(side.id) : side.id.startsWith('D-') ? decision(side.id) : file(side.id, seen?.line ?? 0)}</p>
       <Doc>{text}</Doc>
       {record ? (
         <>
@@ -650,6 +652,7 @@ function Replacement({ p, i, text, reason, record }: { p: DreamProposal; i: numb
           {record.map((c) => <p key={c}><code>{c}</code></p>)}
         </>
       ) : side.id.startsWith('D-') && <p><code>cerne decision supersede {side.id} --by D-NNNN --reason "{reason}"</code></p>}
+      {each && !note && <p>{t.dream.untilThen}</p>}
       {note && seen?.current && (
         <details className="dream-more">
           <summary>{t.dream.saysNow(side.id)}</summary>

@@ -150,8 +150,8 @@ func TestDreamConflict_EachInItsCase(t *testing.T) {
 // there.
 func TestPrintDreamNote_ConflictEachInItsCaseWithADecisionOrAFile(t *testing.T) {
 	for other, want := range map[string]string{
-		"D-0002":    "with each in its case, D-0002 stays as it is (cerne does not change a decision). What a new one would say:\n      | Two, for trains.\n      then: cerne decision supersede D-0002 --by D-NNNN --reason \"each in its case\"",
-		"CLAUDE.md": "with each in its case, edit CLAUDE.md yourself (cerne does not change it): from line 4 on, put this in the place of the words quoted above:\n      | Two, for trains.",
+		"D-0002":    "with each in its case, D-0002 gives way to a new decision, which you record. Until then the old text still contradicts the new note:\n      | Two, for trains.\n      then: cerne decision supersede D-0002 --by D-NNNN --reason \"each in its case\"",
+		"CLAUDE.md": "with each in its case, CLAUDE.md says this with your edit: from line 4 on, in the place of the words quoted above (until then the old text still contradicts the new note):\n      | Two, for trains.",
 	} {
 		var b strings.Builder
 		v := app.DreamView{DreamProposal: store.DreamProposal{N: 3, Kind: "conflict", Target: "N-0001", From: store.DreamFromNotes, Scope: "project", When: "Trains.",

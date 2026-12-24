@@ -315,16 +315,15 @@ func dreamQuoteLine(repoDir, projDir string, s store.DreamSide) int {
 	return strings.Count(before, "\n") + 1
 }
 
-// dreamConflictEdit is what a person does about a side that is not a note and
-// is to say text: cerne changes neither a decision nor an instruction file.
-// record and reason word the way of a decision.
-func dreamConflictEdit(repoDir, projDir string, lost store.DreamSide, text, record, reason string) string {
-	if dreamDecisionID.MatchString(lost.ID) {
-		return fmt.Sprintf("%s was not changed: a decision has its own cycle. %s %s with 'cerne decision new' and run 'cerne decision supersede %s --by D-NNNN --reason \"%s\"'. What it would say:\n%s",
-			lost.ID, dreamYours, record, lost.ID, reason, text)
+// dreamConflictEdit is what a person does about the side that lost when it is
+// not a note: cerne changes neither a decision nor an instruction file.
+func dreamConflictEdit(repoDir, projDir string, winner, loser store.DreamSide) string {
+	if dreamDecisionID.MatchString(loser.ID) {
+		return fmt.Sprintf("%s was not changed: a decision has its own cycle. %s If it no longer holds, record what holds now with 'cerne decision new' and run 'cerne decision supersede %s --by D-NNNN --reason \"%s holds\"'. What it would say:\n%s",
+			loser.ID, dreamYours, loser.ID, winner.ID, winner.Other)
 	}
 	return fmt.Sprintf("%s was not changed: from line %d on, replace \"%s\" with the text below, and commit it yourself. %s\n%s",
-		lost.ID, dreamQuoteLine(repoDir, projDir, lost), flatSpaces(lost.Quote), dreamYours, text)
+		loser.ID, dreamQuoteLine(repoDir, projDir, loser), flatSpaces(loser.Quote), dreamYours, winner.Other)
 }
 
 // dreamDecisionRecord is the commands that put text, a whole new decision, in
@@ -352,14 +351,17 @@ func dreamDecisionRecord(id, old, text string) []string {
 // dreamEachEdit is what a person does about the side of "each in its case" that
 // is not a note and is to say text.
 func dreamEachEdit(repoDir, projDir string, s store.DreamSide, text string) string {
-	if dreamDecisionID.MatchString(s.ID) {
-		d, _ := store.LoadDecision(repoDir, s.ID)
-		if cmds := dreamDecisionRecord(s.ID, d.Title, text); cmds != nil {
-			return fmt.Sprintf("%s was not changed: a decision has its own cycle. %s Save the text below to a file and run these, with the id the first one prints in place of D-NNNN:\n  %s\n%s",
-				s.ID, dreamYours, strings.Join(cmds, "\n  "), text)
-		}
+	const until = "Until you do, the old text still contradicts the new note."
+	if !dreamDecisionID.MatchString(s.ID) {
+		return fmt.Sprintf("%s says this with your edit: from line %d on, replace \"%s\" with the text below, and commit it yourself. %s %s\n%s",
+			s.ID, dreamQuoteLine(repoDir, projDir, s), flatSpaces(s.Quote), until, dreamYours, text)
 	}
-	return dreamConflictEdit(repoDir, projDir, s, text, "To write the case into it, record it", "each in its case")
+	d, _ := store.LoadDecision(repoDir, s.ID)
+	how := "Record it with 'cerne decision new' and run 'cerne decision supersede " + s.ID + ` --by D-NNNN --reason "each in its case"'. What it would say:`
+	if cmds := dreamDecisionRecord(s.ID, d.Title, text); cmds != nil {
+		how = "Save the text below to a file and run these, with the id the first one prints in place of D-NNNN:\n  " + strings.Join(cmds, "\n  ")
+	}
+	return fmt.Sprintf("%s gives way to a new decision, which you record. %s %s %s\n%s", s.ID, until, dreamYours, how, text)
 }
 
 // dreamYours closes the proposal's part: the same texts are not asked about again.

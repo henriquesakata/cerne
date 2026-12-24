@@ -796,6 +796,27 @@ it('offers each in its case only with the field, with the condition and the two 
   expect(q).not.toHaveTextContent('Cada um no seu caso')
 })
 
+// F-0740 crit. 7: only "each in its case" says what the other side will say;
+// the other answers keep their words
+it('says who writes the side cerne does not, and that it contradicts until then', async () => {
+  const withBoth = {
+    ...eachCase,
+    sides: [eachCase.sides![0], { ...conflict.sides![1], own: { text: 'Any day, for hotfixes.' } }],
+    sides_seen: conflict.sides_seen,
+  }
+  vi.mocked(fetchDreamProposals).mockResolvedValue(queueOf([withBoth]))
+  open('pt-BR', '7')
+  const block = within(await panel()).getByRole('heading', { name: 'Com cada um no seu caso' }).closest('section')!
+  expect(block).toHaveTextContent('CLAUDE.md passa a dizer isto com a sua edição: a partir da linha 12, no lugar do trecho citado acima:')
+  expect(block).toHaveTextContent('Até lá, o texto antigo ainda contradiz a nota nova.')
+  expect(block).not.toHaveTextContent('não muda')
+  expect(screen.getByRole('heading', { name: 'Se N-0001 valer' }).closest('section')).toHaveTextContent('CLAUDE.md não muda')
+  cleanup()
+  vi.mocked(fetchDreamProposals).mockResolvedValue(queueOf([{ ...withBoth, sides: [withBoth.sides[0], { ...withBoth.sides[1], id: 'D-0001' }] }]))
+  open('en', '7')
+  expect(within(await panel()).getByRole('heading', { name: 'With each in its case' }).closest('section')).toHaveTextContent('D-0001 gives way to a new decision, which you record:')
+})
+
 // F-0740 crit. 5, 7: a whole new decision comes with the commands that record
 // it, with the new note ids after the accept
 it('shows the commands that record the new decision', async () => {
@@ -857,7 +878,8 @@ it('says what the person still writes in a file that holds in its case', async (
   fireEvent.click(await screen.findByRole('button', { name: 'Each in its case' }))
   await screen.findByText('Accepted: each in its case.')
   expect(screen.getByRole('link', { name: 'N-0003' })).toBeInTheDocument()
-  expect(screen.getByText(/CLAUDE\.md does not change: edit it yourself\. From line 12 on/)).toBeInTheDocument()
+  expect(screen.getByRole('status')).toHaveTextContent('CLAUDE.md will say this once you edit it: from line 12 on, in the place of the words quoted above:')
+  expect(screen.getByRole('status')).toHaveTextContent('Until you do, the old text still contradicts the new note.')
   // it cites the note that took the replaced one's place
   expect(screen.getByRole('status')).toHaveTextContent('Any day, for hotfixes, unlike N-0003.')
 })

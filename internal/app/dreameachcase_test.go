@@ -294,8 +294,8 @@ func TestAcceptDream_ConflictEachInItsCaseTwoTextsOfOneSubject(t *testing.T) {
 // to write there, and the note is swapped.
 func TestAcceptDream_ConflictEachInItsCaseWithADecisionOrAFile(t *testing.T) {
 	for other, want := range map[string][]string{
-		"D-0001":    {"D-0001 was not changed", "'cerne decision supersede D-0001 --by ", "--reason \"each in its case\"", "D-0001 in its case."},
-		"CLAUDE.md": {"CLAUDE.md was not changed", "line 3", conflictClaud, "CLAUDE.md in its case."},
+		"D-0001":    {"D-0001 gives way to a new decision, which you record", "Until you do, the old text still contradicts the new note", "'cerne decision supersede D-0001 --by ", "--reason \"each in its case\"", "D-0001 in its case."},
+		"CLAUDE.md": {"CLAUDE.md says this with your edit", "Until you do, the old text still contradicts the new note", "line 3", conflictClaud, "CLAUDE.md in its case."},
 	} {
 		repo, proj, cache := eachQueued(t, other, "N-0001", nil)
 		file, decision := readFile(t, proj, "CLAUDE.md"), readFile(t, repo, "content/decisions/D-0001.md")

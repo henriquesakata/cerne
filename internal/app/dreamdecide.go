@@ -408,7 +408,7 @@ func acceptDream(repoDir, projDir, cacheDir string, instr []lint.InstructionFile
 		}
 		got.ID = succ.ID
 	case p.Kind == dreamKindConflict:
-		got.Edit, inLock = dreamConflictEdit(repoDir, projDir, loser, winner.Other, "If it no longer holds, record what holds now", winner.ID+" holds"), check
+		got.Edit, inLock = dreamConflictEdit(repoDir, projDir, winner, loser), check
 	case p.Kind == "instruction":
 		inLock = func() error { // the file is written only while the proposal is open
 			if err := check(); err != nil || got.Diff != "" {
