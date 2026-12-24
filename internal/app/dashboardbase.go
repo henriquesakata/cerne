@@ -72,15 +72,15 @@ func liveKnowledge(repoDir string) ([]liveItem, []store.Note, []store.Runbook, e
 // dashBase fills the indicators and blocks of a project with no feature flow:
 // what enters the base (the event log), what is in it, and what this machine's
 // logs say the agents did with it.
-func dashBase(rep *DashboardReport, p dashPeriod, repoDir string, events []domain.Event, now time.Time) error {
+func dashBase(rep *DashboardReport, p dashPeriod, repoDir string, events []domain.Event, now time.Time) ([]store.Note, error) {
 	cacheDir := filepath.Dir(repoDir)
 	items, notes, rbs, err := liveKnowledge(repoDir)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	works, err := store.LoadAllWorks(repoDir)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	out := &DashboardBase{LiveTotal: len(items), Created: p.cols.empty(), ClosedWorks: p.cols.empty(),
 		Themes: []DashboardTheme{}, Kinds: []DashboardKind{}, Notes: []NoteCount{},
@@ -102,7 +102,7 @@ func dashBase(rep *DashboardReport, p dashPeriod, repoDir string, events []domai
 	dashThemes(out, items, p.since)
 
 	if err := dashWorks(rep, p, repoDir, works); err != nil {
-		return err
+		return nil, err
 	}
 	agentSearches := dashSearches(rep, p, cacheDir, now)
 
@@ -121,7 +121,7 @@ func dashBase(rep *DashboardReport, p dashPeriod, repoDir string, events []domai
 	})
 	out.Skills = out.Skills[:min(len(out.Skills), dashTop)]
 	if out.Runbooks, err = dashRunbooks(repoDir, p, works, rbs); err != nil {
-		return err
+		return nil, err
 	}
 
 	gaps := Gaps(cacheDir, now, rep.Days).Gaps
@@ -135,12 +135,12 @@ func dashBase(rep *DashboardReport, p dashPeriod, repoDir string, events []domai
 	}
 	stalled, err := lint.RunStalledFindings(repoDir, works)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	for _, f := range stalled {
 		out.Attention.StalledRuns = append(out.Attention.StalledRuns, f.Entity)
 	}
-	return nil
+	return notes, nil
 }
 
 // dashThemes counts the live items by kind and by component, keeping the five

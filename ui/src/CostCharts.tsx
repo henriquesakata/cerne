@@ -40,7 +40,7 @@ function totalsWritten(weeks: Column[], slot: number, width: number): Set<number
 
 // Column is one column: a week of the costs screen, or a week or day of the
 // dashboard (F-0708). week names it; empty has nothing to write on it.
-export type Column = { week: string; start: number; total: number; byRole: Record<string, number>; empty?: boolean }
+export type Column = { week: string; start: number; total: number; byRole: Record<string, number>; empty?: boolean; skip?: boolean }
 
 const weekLabel = (w: Column) => w.week.slice(5)
 
@@ -222,6 +222,12 @@ export function WeekColumns({
   span = 7 * 24 * 60 * 60 * 1000,
   marks = [],
   emptyText,
+  beside = false,
+  emptyMark,
+  describe,
+  pick,
+  keepEmpty = false,
+  marksBehind = false,
 }: {
   weeks: Column[]
   total: number
@@ -241,10 +247,19 @@ export function WeekColumns({
   span?: number // a column's length in ms
   marks?: { id: string; at: string }[] // a dashed line at each date inside the chart
   emptyText?: string // what an empty column says in the list
+  beside?: boolean // the parts side by side, for counts that do not add up
+  emptyMark?: string // what an empty column draws, so that it never reads as zero
+  describe?: (w: Column) => string // the column's line in the list, whole
+  // picking a column: by mouse and touch, and by keyboard where it has a label
+  pick?: { at: number; on: (i: number) => void; label?: (w: Column) => string }
+  keepEmpty?: boolean // draw the columns even with nothing to add up: they carry more than the sum
+  // the marks under the drawing, their labels in one line above it: one that
+  // would touch the next is not written
+  marksBehind?: boolean
 }) {
   const { t, lang } = useT()
   const m = t.costs.charts
-  if (total === 0) return <p className="muted">{m.noData}</p>
+  if (total === 0 && !keepEmpty) return <p className="muted">{m.noData}</p>
   const slot = (W0 - LEFT - RIGHT) / weeks.length
   const width = Math.min(slot * 0.6, 64)
   const fmt = format ?? ((v: number) => fmtTok(v, lang))
@@ -257,11 +272,33 @@ export function WeekColumns({
   const marked = marks
     .map((mark) => ({ ...mark, x: LEFT + ((Date.parse(mark.at) - weeks[0].start) / (span * weeks.length)) * (W0 - LEFT - RIGHT) }))
     .filter((mark) => mark.x >= LEFT && mark.x <= W0 - RIGHT)
-  const rows = labelRows(marked.map((mark) => mark.x), marked.map((mark) => mark.id))
+  const rows = marksBehind ? [] : labelRows(marked.map((mark) => mark.x), marked.map((mark) => mark.id))
+  const head = marksBehind ? 16 : 0
+  // where each label of the one line goes, newest first; null has no room
+  let free = Infinity
+  const places = marked.map(() => null as { x: number; end: boolean } | null)
+  for (let i = marked.length - 1; marksBehind && i >= 0; i--) {
+    const long = 7.5 * marked[i].id.length
+    const end = marked[i].x + 3 + long > W0
+    const left = end ? marked[i].x - 3 - long : marked[i].x + 3
+    if (left + long + 4 > free) continue
+    free = left
+    places[i] = { x: end ? marked[i].x - 3 : left, end }
+  }
+  const drawn = marked.map((mark, i) => (
+    <g key={`${mark.id} ${i}`} className="costs-mark">
+      <line x1={mark.x} x2={mark.x} y1={marksBehind ? 2 : COL_TOP} y2={COL_BASE} strokeDasharray="4 3" />
+      {(!marksBehind || places[i]) && (
+        <text x={places[i]?.x ?? mark.x + 3} y={marksBehind ? -4 : COL_TOP - 8 + 12 * rows[i]} textAnchor={places[i]?.end ? 'end' : undefined}>
+          {mark.id}
+        </text>
+      )}
+    </g>
+  ))
   return (
     <div className="costs-weekspend">
       <div className="dash-process-scroll">
-        <svg className="costs-columns" viewBox={`0 0 ${W0} ${COL_BASE + 36}`} role="img" aria-label={label(weeks.length)}>
+        <svg className="costs-columns" viewBox={`0 ${-head} ${W0} ${COL_BASE + 36 + head}`} role={pick?.label ? 'group' : 'img'} aria-label={label(weeks.length)}>
           {[0, top / 2, top].map((v) => (
             <g key={v}>
               <line className="tick" x1={LEFT} x2={W0 - RIGHT} y1={COL_BASE - h(v)} y2={COL_BASE - h(v)} />
@@ -270,13 +307,42 @@ export function WeekColumns({
               </text>
             </g>
           ))}
+          {marksBehind && drawn}
           {weeks.map((w, i) => {
             const cx = LEFT + (i + 0.5) * slot
             const parts = partsOf(w.byRole)
             let at = 0
+            const on = pick && (() => pick.on(i))
             return (
-              <g key={w.week}>
-                {parts.map((part) => {
+              <g
+                key={w.week}
+                {...(pick && { className: 'costs-pick', 'data-on': pick.at === i || undefined, onClick: on, onMouseEnter: on })}
+                {...(pick?.label && { tabIndex: 0, role: 'button', 'aria-label': pick.label(w), 'aria-pressed': pick.at === i, onFocus: on })}
+              >
+                {pick && <rect className="costs-pick-area" x={LEFT + i * slot} y={COL_TOP} width={slot} height={COL_PLOT + 36} />}
+                {w.empty && emptyMark && (
+                  <text className="costs-week-empty" x={cx} y={COL_BASE - 6} textAnchor="middle">
+                    {emptyMark}
+                  </text>
+                )}
+                {beside &&
+                  parts.map((part, k, all) => {
+                    const one = width / all.length
+                    const x = cx - width / 2 + k * one
+                    const y = COL_BASE - h(w.byRole[part])
+                    return (
+                      <g key={part}>
+                        <rect className={seg(part)} x={x} y={y} width={one - 1} height={h(w.byRole[part])} />
+                        {/* its number, where the bar has room for it */}
+                        {one >= 14 && (
+                          <text className="costs-week-total costs-beside-total" x={x + one / 2} y={y - 5} textAnchor="middle">
+                            {fmt(w.byRole[part])}
+                          </text>
+                        )}
+                      </g>
+                    )
+                  })}
+                {!beside && parts.map((part) => {
                   const size = h(w.byRole[part])
                   const gap = at > 0 ? GAP : 0
                   at += size
@@ -285,7 +351,7 @@ export function WeekColumns({
                 {whole && parts.length === 0 && w.total > 0 && (
                   <rect className={whole} x={cx - width / 2} y={COL_BASE - h(w.total)} width={width} height={h(w.total)} />
                 )}
-                {totals.has(i) && (
+                {!beside && totals.has(i) && (
                   <text className="costs-week-total" x={cx} y={COL_BASE - h(w.total) - 5} textAnchor="middle">
                     {fmt(w.total)}
                   </text>
@@ -293,14 +359,7 @@ export function WeekColumns({
               </g>
             )
           })}
-          {marked.map((mark, i) => (
-            <g key={mark.id} className="costs-mark">
-              <line x1={mark.x} x2={mark.x} y1={COL_TOP} y2={COL_BASE} strokeDasharray="4 3" />
-              <text x={mark.x + 3} y={COL_TOP - 8 + 12 * rows[i]}>
-                {mark.id}
-              </text>
-            </g>
-          ))}
+          {!marksBehind && drawn}
           <WeekLabels weeks={weeks} slot={slot} y={COL_BASE + 16} partial={partial} labelOf={labelOf} />
         </svg>
       </div>
@@ -316,7 +375,8 @@ export function WeekColumns({
       )}
       {/* the segments' values, without a mouse */}
       <ul className="sr-only" aria-label={weeksName}>
-        {weeks.map((w) => {
+        {weeks.filter((w) => !w.skip).map((w) => {
+          if (describe) return <li key={w.week}>{describe(w)}</li>
           const parts = partsOf(w.byRole).map((p) => `${name(p)} ${fmt(w.byRole[p])}`)
           return (
             <li key={w.week}>

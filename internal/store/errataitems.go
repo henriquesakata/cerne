@@ -136,6 +136,23 @@ func ParseErrataItems(content string) []ErrataItem {
 	return out
 }
 
+// ErrataUntil is content without the errata blocks dated after day
+// (YYYY-MM-DD); what stays is as written.
+func ErrataUntil(content, day string) string {
+	lines := strings.Split(content, "\n")
+	spans := scanErrata(lines)
+	if len(spans) == 0 {
+		return content
+	}
+	out := append([]string{}, lines[:spans[0].hdr]...)
+	for _, s := range spans {
+		if s.item.Date <= day {
+			out = append(out, lines[s.hdr:s.end]...)
+		}
+	}
+	return strings.Join(out, "\n")
+}
+
 // ReplaceMerged returns content with each block of an already merged item
 // replaced by line(item); everything else (the text before the first block, every
 // open block) is kept as written. A read projection: content is never rewritten
