@@ -202,6 +202,19 @@ describe('Dashboard — as notas semana a semana', () => {
     expect(css).toMatch(/\.costs-pick\[data-on\] \.costs-pick-area \{[^}]*stroke: var\(--fg\)/)
   })
 
+  // F-0737 crit. 3
+  it('a lista de baixo não repete a semana que o detalhe já mostra', () => {
+    show()
+    const name = { name: 'Rodadas do dreaming e aceites no período' }
+    const [first] = screen.getAllByRole('button', { name: /^Semana de/ })
+    fireEvent.click(first)
+    const rows = within(screen.getByRole('list', name)).getAllByRole('listitem')
+    expect(rows.map((li) => li.textContent)).toEqual([`${d('2026-04-28')}: 2 aceitas de uma rodada das sessões`])
+    cleanup()
+    show({ answers_since: '', weeks: [week('2026-04-27', {}), history.weeks[0]] })
+    expect(screen.queryByRole('list', name)).toBeNull()
+  })
+
   it('sem histórico, não há bloco', () => {
     const { container } = show(null)
     expect(container).toBeEmptyDOMElement()

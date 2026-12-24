@@ -56,7 +56,8 @@ export default function DashboardNotes({ history, until = '' }: { history: Notes
   const line = (w: NotesWeek) => `${title(w)}: ${values(w).join('; ')}`
 
   // one label a week: its days, or how many passes when the days are many
-  const all = weeks.flatMap((w) => w.marks)
+  // the picked week's are already in its detail
+  const elsewhere = weeks.flatMap((w, i) => (i === at ? [] : w.marks))
   const marks = weeks.flatMap((w) => {
     if (w.marks.length === 0) return []
     const days = [...new Set(w.marks.map((x) => day(x.at)))]
@@ -135,9 +136,9 @@ export default function DashboardNotes({ history, until = '' }: { history: Notes
             </p>
           </>
         )}
-        {all.length > 0 && (
+        {elsewhere.length > 0 && (
           <ul className="dash-changes" aria-label={m.marks}>
-            {[...all].reverse().map((x, i) => (
+            {elsewhere.reverse().map((x, i) => (
               <li key={i}>{said(x)}</li>
             ))}
           </ul>
