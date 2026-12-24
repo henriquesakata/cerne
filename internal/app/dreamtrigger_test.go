@@ -263,3 +263,28 @@ func TestAcceptDream_ATriggerDoesNotOrphanTheForbiddenWords(t *testing.T) {
 		t.Fatalf("accept = %v", err)
 	}
 }
+
+// triggerDrop filters one trigger answer of a fresh pass and wants it dropped
+// for reason, "" for queued.
+func triggerDrop(t *testing.T, repo, proj, cache, target, lists, reason string) {
+	t.Helper()
+	pass, _, err := BuildDreamNotes(repo, proj, cache, "", notesFile, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	kept, dropped := triggerFilter(t, repo, proj, pass, nil, triggerRaw(target, lists))
+	if reason == "" && len(kept) != 1 || reason != "" && len(dropped[reason]) != 1 {
+		t.Errorf("%s %s: kept %d, dropped %v, want %q", target, lists, len(kept), dropped, reason)
+	}
+}
+
+// F-0732 crit. 3: the answers keep the name a component had.
+func TestFilterDreamNotes_TriggerKeepsARenamedComponentThatHelped(t *testing.T) {
+	repo, proj, cache := triggerFixture(t)
+	if _, err := RenameComponent(repo, proj, "app", "backend", false, false); err != nil {
+		t.Fatal(err)
+	}
+	triggerDrop(t, repo, proj, cache, "N-0002", `"components":["ui"],`, DreamDropHelped)
+	triggerDrop(t, repo, proj, cache, "N-0002", `"components":["backend"],`, DreamDropHelped) // which one is app now is not told
+	triggerDrop(t, repo, proj, cache, "N-0002", `"components":["backend","ui","cli"],`, "")
+}

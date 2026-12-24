@@ -89,7 +89,10 @@ func takesHelped(feedback []ContextFeedback, files map[string]bool, whenBefore, 
 		kind, value, _ := strings.Cut(f.Context, ":")
 		switch kind {
 		case "component":
-			if slices.Contains(compsBefore, value) && !slices.Contains(comps, value) {
+			// A name the note no longer has was renamed or retagged since, and
+			// nothing says which component it is now: none may leave.
+			removes := slices.ContainsFunc(compsBefore, func(x string) bool { return !slices.Contains(comps, x) })
+			if removes && !slices.Contains(comps, value) {
 				return true
 			}
 		case DeliveryBash:
