@@ -390,7 +390,7 @@ function Reason({ p }: { p: DreamProposal }) {
   return (
     <Block title={t.dream.reason}>
       <p className="dream-reason">{p.why && <strong>{t.dream.why[p.why]}: </strong>}<Linked>{p.reason}</Linked></p>
-      {more && <p className="dream-reason"><Linked>{more}</Linked></p>}
+      {more && <Doc>{more}</Doc>}
     </Block>
   )
 }
@@ -399,11 +399,12 @@ const chars = (s = '') => [...s].length
 
 // noteSize is the characters of the notes' text before and after the accept, by
 // the rule of 'cerne dream pending' (SumDreamNotes): a runbook is no note. Null
-// when no note's text changes, or when it did not open.
+// when no note's text changes, or when it did not open. An erratum also gets a
+// heading with its date, left out here.
 function noteSize(p: DreamProposal): [number, number] | null {
   if (p.scope === 'personal' || onRunbook(p) || ['trigger', 'instruction', 'check', 'conflict'].includes(p.kind) || (p.kind === 'runbook' && !p.target)) return null
   if (p.kind === 'new') return [0, chars(p.text)]
-  const was = p.notes ? p.notes.reduce((n, note) => n + note.chars, 0) : chars(p.current)
+  const was = p.chars_before
   if (!was) return null
   if (p.kind === 'errata') return [was, was + chars(p.text)]
   return [was, p.kind === 'retire' ? 0 : chars(p.kind === 'runbook' ? p.keeps : p.text)]
@@ -421,7 +422,7 @@ function Change({ p }: { p: DreamProposal }) {
   const sizeText = useSize()
   const size = noteSize(p)
   const facts: [string, React.ReactNode][] = []
-  if (p.title && p.target_title) facts.push([t.dream.current, p.kind === 'merge' ? <><Entity id={p.target!.split(',')[0]} /> {p.target_title}</> : p.target_title])
+  if (p.title && p.target_title && p.title !== p.target_title) facts.push([onRunbook(p) ? t.dream.runbookCurrent : t.dream.current, p.kind === 'merge' ? <><Entity id={p.target!.split(',')[0]} /> {p.target_title}</> : p.target_title])
   if (p.source_note) facts.push([t.dream.fromNote, <Entity id={p.source_note} />])
   if (size) facts.push([t.dream.size, sizeText(size)])
   if (p.notes?.length || p.unmeasured) facts.push([t.dream.usage, p.unmeasured ? t.dream.usageUnmeasured : <Use p={p} />])
@@ -487,6 +488,8 @@ function losses(p: DreamProposal, t: Messages): React.ReactNode[] | null {
   }
   if (p.kind === 'trigger') return placeLists(p).flatMap((l) => left(l).map((x) => item(l.key, x)))
   if (p.lost) return (['when', 'components', 'links'] as const).flatMap((k) => (p.lost?.[k] ?? []).map((x) => item(k, x)))
+  // a decided one does not bring the triggers that went with its note
+  if (isPast(p) && p.kind === 'runbook' && !p.keeps && !p.removed?.length) return null
   if (p.from !== 'notes' || p.kind === 'retire' || p.kind === 'check' || onRunbook(p)) return null
   return [...(p.removed ?? []), ...(p.keeps ? [] : p.note_triggers ?? []).map(t.dream.triggerGoes)].map((x) => <Linked>{x}</Linked>)
 }
@@ -558,7 +561,8 @@ const BOTH_HOLD = 'both hold'
 function Answers({ p, busy, decide }: { p: DreamProposal; busy: boolean; decide: Decide }) {
   const { t } = useT()
   const sides = p.sides
-  if (!sides) return null
+  const settle = p.settle && <><h4>{t.dream.settle}</h4><p>{p.settle}</p></>
+  if (!sides) return settle && <Block title={t.dream.answers}>{settle}</Block>
   return (
     <>
       <Block title={t.dream.answers}>
@@ -582,7 +586,7 @@ function Answers({ p, busy, decide }: { p: DreamProposal; busy: boolean; decide:
             <span className="muted">{t.dream.bothHoldDoes}</span>
           </p>
         )}
-        {p.settle && <><h4>{t.dream.settle}</h4><p>{p.settle}</p></>}
+        {settle}
       </Block>
       {sides.map((s) => <Block key={s.id} title={t.dream.ifHolds(s.id)}><Outcome p={p} keep={s.id} /></Block>)}
     </>

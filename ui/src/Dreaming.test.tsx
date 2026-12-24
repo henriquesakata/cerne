@@ -838,19 +838,21 @@ describe('the panel in blocks (F-0739)', () => {
   const none = { excerpts: [], sessions: [], count: 0 }
   const seen = { deliveries: 0, uses: 0, helped: 0, noise: 0 }
   const swap: DreamProposal = {
-    ...base, ...none, n: 41, from: 'notes', title: 'Texto curto', target_title: 'Título de hoje', text: '## Regra\n\nUse o curto.', current: 'O texto longo de hoje.', reason: 'a história já está no card', why: 'outdated',
+    ...base, ...none, n: 41, from: 'notes', title: 'Texto curto', target_title: 'Título de hoje', text: '## Regra\n\nUse o curto.', current: 'O texto longo de hoje.', chars_before: 3200, reason: 'a história já está no card', why: 'outdated',
     gist: 'Use o curto.', removed: ['a história da mudança', 'o exemplo repetido'], proof: [{ file: 'a.go', text: 'func Curto()' }], cited_files: ['b.go'], cited_docs: ['D-0010'],
     notes: [{ ...seen, id: 'N-0007', chars: 3200, deliveries: 12, uses: 3, helped: 1, helped_cards: ['F-0001'], noise: 2, noise_cards: ['F-0001', 'F-0002'] }],
   }
-  const merge: DreamProposal = { ...swap, n: 42, kind: 'merge', target: 'N-0001,N-0002', removed: [], cited_files: undefined, cited_docs: undefined, unmeasured: true, notes: [{ ...seen, id: 'N-0001', chars: 40 }, { ...seen, id: 'N-0002', chars: 20 }] }
+  const merge: DreamProposal = { ...swap, n: 42, kind: 'merge', target: 'N-0001,N-0002', removed: [], cited_files: undefined, cited_docs: undefined, unmeasured: true, chars_before: 60, notes: [{ ...seen, id: 'N-0001', chars: 40 }, { ...seen, id: 'N-0002', chars: 20 }] }
   const repeated: DreamProposal = { ...swap, n: 43, kind: 'retire', title: undefined, text: '', gist: undefined, removed: undefined, why: 'duplicate', proof: [{ note: 'N-0009' }], lost: { when: ['edit:a/**', 'bash:make'], links: ['F-0001'] }, cites_unread: true, feedback_unread: true }
   const fresh: DreamProposal = { ...base, n: 44, kind: 'new', target: undefined, title: 'Rodar os testes', current: '' }
-  const erratum: DreamProposal = { ...errata, n: 45, current: 'Doze letras.', text: 'Mais seis' }
-  const gone: DreamProposal = { ...base, n: 46, kind: 'retire', text: 'O comando saiu do Makefile.' }
+  const erratum: DreamProposal = { ...errata, n: 45, current: '---\ncerne_id: N-0014\n---\nDoze letras.', chars_before: 12, text: 'Mais seis' }
+  const gone: DreamProposal = { ...base, n: 46, kind: 'retire', text: 'O comando saiu do Makefile.\n\n- e do CI' }
   const move: DreamProposal = { ...swap, n: 47, kind: 'trigger', title: undefined, text: '', current: '', gist: undefined, removed: undefined, when_before: ['edit:a.go'], new_when: ['edit:b.go'], components_before: ['cli'] }
   const book: DreamProposal = { ...swap, n: 48, kind: 'runbook', title: 'Cortar um release', removed: ['um aviso'], note_triggers: ['bash:git tag'], why: 'procedure', gist: undefined }
   const split: DreamProposal = { ...book, n: 49, keeps: 'Só o dono tagueia.', note_triggers: undefined, why: 'mixed' }
   const addition: DreamProposal = { ...swap, n: 50, kind: 'errata', target: 'RB-0001', title: undefined, source_note: 'N-0007', removed: undefined, gist: undefined, notes: undefined, proof: undefined, cited_docs: undefined, cited_files: undefined }
+
+  const bare: DreamProposal = { ...conflict, sides: undefined, sides_seen: undefined }
 
   const at = async (p: DreamProposal, lang: 'pt-BR' | 'en' = 'pt-BR') => {
     cleanup()
@@ -910,6 +912,8 @@ describe('the panel in blocks (F-0739)', () => {
     expect(block(await at(repeated), /^O que muda$/)).toHaveTextContent('3.200 → 0 caracteres (−100%)')
     expect(block(await at(split), /^O que muda$/)).toHaveTextContent('3.200 → 18 caracteres') // the runbook is no note
     expect(block(await at(conflict), /^O que muda$/)).toHaveTextContent('24 → 16 caracteres (−33%)')
+    // the server could not read the note: no number, never one counted from the raw file
+    expect(block(await at({ ...erratum, chars_before: undefined }), /^O que muda$/)).not.toHaveTextContent('caracteres')
     // no note's text changes, or nothing was measured: no number
     for (const p of [move, addition, check, instruction, personal]) expect(block(await at(p), /^O que muda$/)).not.toHaveTextContent('caracteres')
     expect(block(await at(fresh), /^O que muda$/)).not.toHaveTextContent(/uso/i)
@@ -957,6 +961,21 @@ describe('the panel in blocks (F-0739)', () => {
     const text = block(await at(p), /^Texto$/)
     expect(within(text).queryByRole('button')).not.toBeInTheDocument()
     expect(text).toHaveTextContent(says)
+  })
+
+  // F-0739 crit. 6, F-0739 crit. 10: jsdom lays nothing out, so this reads the
+  // rules; the browser measured 75 characters at most at 52ch.
+  it('keeps a line of text short, and stacks the two texts on a phone', () => {
+    const css = readFileSync('src/app.css', 'utf8')
+    expect(css).toMatch(/\.dream-block \.doc :is\(p, blockquote, li:not\(:has\(pre, table\)\)\) \{ max-width: 52ch; \}/)
+    expect(css).toMatch(/^\.dream-compare \{ display: grid; grid-template-columns: repeat\(auto-fit, minmax\(18rem, 1fr\)\)/m)
+  })
+
+  // F-0739 crit. 9
+  it('keeps the shape of a retirement\'s reason, how to find out, and the name of a runbook', async () => {
+    expect(within(block(await at(gone), /^Motivo$/)).getByRole('listitem')).toHaveTextContent('e do CI')
+    expect(await at(bare)).toHaveTextContent('Como descobrirRead the deploy job.')
+    expect(block(await at({ ...addition, title: 'Um passo a mais' }), /^O que muda$/)).toHaveTextContent('Runbook atualTítulo de hoje')
   })
 
   // F-0739 crit. 7

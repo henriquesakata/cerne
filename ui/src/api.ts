@@ -3216,6 +3216,7 @@ export interface DreamProposal {
   // helped, noise and feedback are what the cards answered about the note (F-0730), in cards;
   // the two lists name them
   notes?: { id: string; chars: number; deliveries: number; uses: number; helped: number; helped_cards?: string[]; noise: number; noise_cards?: string[]; feedback?: { context: string; helped: number; noise: number }[] }[]
+  chars_before?: number // the text of the notes it changes (F-0739); absent when none changes or opens
   unmeasured?: boolean // this machine recorded no delivery, so the zeros say nothing
   cited_files?: string[]
   cited_docs?: string[]
