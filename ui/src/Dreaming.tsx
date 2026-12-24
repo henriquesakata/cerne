@@ -547,8 +547,8 @@ function Proof({ p }: { p: DreamProposal }) {
   )
 }
 
-// Check is what a "check" proposal asks for (F-0736): the two examples side by
-// side first, then the rule, the place and the message.
+// Check is what a "check" proposal asks for (F-0736): the rule, the
+// two examples side by side, then the place and the message.
 function Check({ p }: { p: DreamProposal }) {
   const { t } = useT()
   const k = p.check
@@ -557,16 +557,16 @@ function Check({ p }: { p: DreamProposal }) {
     <>
       <p>{t.dream.checkAccept(p.target ?? '')}</p>
       {k.warns && <p>{t.dream.checkWarns}</p>}
+      <h3>{t.dream.checkRule}</h3>
+      <p>{k.rule}</p>
       <div className="dream-compare">
         {([[t.dream.passes, k.passes], [t.dream.fails, k.fails]] as const).map(([label, code]) => (
           <div key={label}>
             <h3>{label}</h3>
-            {code.split('\n').filter((c) => c.trim()).map((c, i) => <pre key={i} className="dream-diff">{c}</pre>)}
+            {code.split('\n').filter((c) => c.trim()).map((c, i) => <pre key={i} className="dream-diff dream-case">{c}</pre>)}
           </div>
         ))}
       </div>
-      <h3>{t.dream.checkRule}</h3>
-      <p>{k.rule}</p>
       <h3>{t.dream.checkWhere}</h3>
       <p>{t.dream.checkHow[k.how]}: <code>{k.where}</code></p>
       <h3>{t.dream.checkMessage}</h3>

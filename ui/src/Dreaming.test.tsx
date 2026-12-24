@@ -736,7 +736,7 @@ it('shows a check with its two examples together, and says the note does not cha
   expect(rows()[0].textContent).toBe('Check · test in cmdN-0001 Check the package line')
   expect(within(p).getByText('Accepting opens a card for the check. N-0001 does not change.')).toBeInTheDocument()
   const text = p.textContent ?? ''
-  const order = ['Passes', 'package cmd', 'Fails', 'func main() {}', 'Every file under cmd/ opens with a package line.', 'Add the package line.', 'A test can read the files.'].map((s) => text.indexOf(s))
+  const order = ['Every file under cmd/ opens with a package line.', 'Passes', 'package cmd', 'Fails', 'func main() {}', 'Add the package line.', 'A test can read the files.'].map((s) => text.indexOf(s))
   expect(order).toEqual([...order].sort((a, b) => a - b))
   expect(order[0]).toBeGreaterThan(-1)
   expect(within(p).getByText('Every command file starts with a package line.')).toBeInTheDocument()
