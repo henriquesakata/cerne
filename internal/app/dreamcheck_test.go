@@ -1,6 +1,10 @@
 package app
 
 import (
+	"encoding/json"
+	"maps"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -25,6 +29,163 @@ func TestBuildDreamNotes_OffersTheCheckKind(t *testing.T) {
 	} {
 		if !strings.Contains(parts[0], want) {
 			t.Errorf("the request lacks %q", want)
+		}
+	}
+}
+
+const (
+	checkQuote = "Every command file starts with a package line."
+	checkOther = "No command file may import the server package."
+)
+
+// checkFixture: N-0001 states two rules a machine could confirm, in a project
+// that versions cmd/a.go and keeps cmd/untracked.go out of git.
+func checkFixture(t *testing.T) (repo, proj, cache string, pass DreamNotesPass) {
+	t.Helper()
+	repo, proj, cache = notesProject(t, map[string]string{"cmd/a.go": "package cmd\n"})
+	if err := os.WriteFile(filepath.Join(proj, "cmd", "untracked.go"), []byte("package cmd\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	seedNotes(t, repo, proj,
+		store.Note{ID: "N-0001", Title: "Commands", Reason: checkQuote + " " + checkOther, Components: []string{"cli"}},
+		store.Note{ID: "N-0002", Title: "Bravo", Reason: "bravo body of the second note"})
+	pass, _, err := BuildDreamNotes(repo, proj, cache, "", notesFile, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return repo, proj, cache, pass
+}
+
+// checkAnswer is one "check" of N-0001, with the keys of over in the place of
+// the good ones.
+func checkAnswer(t *testing.T, over map[string]any) string {
+	t.Helper()
+	m := map[string]any{"kind": "check", "target": "N-0001", "title": "Check the package line", "rule": "Every file under cmd/ opens with a package line.",
+		"how": "test", "where": "cmd", "message": "Add the package line at the top of the file.", "passes": "package cmd", "fails": "func main() {}",
+		"proof": []any{map[string]any{"note": "N-0001", "text": checkQuote}}, "reason": "A test can read the files."}
+	maps.Copy(m, over)
+	data, err := json.Marshal([]any{m})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(data)
+}
+
+// checkQueued is checkFixture with the good check queued as #1.
+func checkQueued(t *testing.T) (repo, proj, cache string) {
+	t.Helper()
+	repo, proj, cache, pass := checkFixture(t)
+	got, err := IngestDreamNotes(repo, proj, pass, 1, rawNotes(t, checkAnswer(t, nil)), DreamRun{}, time.Now())
+	if err != nil || len(got.Queued) != 1 {
+		t.Fatalf("%+v %v", got, err)
+	}
+	return repo, proj, cache
+}
+
+// F-0736 crit. 3: a check with every field is queued; one that lacks a field,
+// or names a place that is not versioned, is dropped with its reason.
+func TestFilterDreamNotes_Check(t *testing.T) {
+	repo, proj, _, pass := checkFixture(t)
+	if err := os.Symlink("cmd", filepath.Join(proj, "linked")); err != nil {
+		t.Fatal(err)
+	}
+	gitIn(t, proj, "add", "-f", "linked")
+	quoted := func(note, text string) []any { return []any{map[string]any{"note": note, "text": text}} }
+	for name, c := range map[string]struct {
+		over map[string]any
+		drop string
+	}{
+		"a folder":                  {nil, ""},
+		"a folder with a slash":     {map[string]any{"where": "cmd/"}, ""},
+		"a file":                    {map[string]any{"where": "cmd/a.go", "how": "lint"}, ""},
+		"a hook":                    {map[string]any{"how": "hook"}, ""},
+		"no rule":                   {map[string]any{"rule": " "}, DreamDropNoField},
+		"no how":                    {map[string]any{"how": ""}, DreamDropNoField},
+		"no where":                  {map[string]any{"where": ""}, DreamDropNoField},
+		"no message":                {map[string]any{"message": ""}, DreamDropNoField},
+		"no passing example":        {map[string]any{"passes": ""}, DreamDropNoField},
+		"no failing example":        {map[string]any{"fails": "\n"}, DreamDropNoField},
+		"another how":               {map[string]any{"how": "review"}, DreamDropHow},
+		"an untracked file":         {map[string]any{"where": "cmd/untracked.go"}, DreamDropPlace},
+		"a missing file":            {map[string]any{"where": "cmd/b.go"}, DreamDropPlace},
+		"a missing folder":          {map[string]any{"where": "lint"}, DreamDropPlace},
+		"the root":                  {map[string]any{"where": "."}, DreamDropPlace},
+		"outside":                   {map[string]any{"where": "../cmd"}, DreamDropPlace},
+		"a linked folder":           {map[string]any{"where": "linked"}, DreamDropPlace},
+		"the same example twice":    {map[string]any{"fails": "package cmd "}, DreamDropSameExamples},
+		"no quote of the note":      {map[string]any{"proof": []any{}}, DreamDropNoProof},
+		"a quote of another note":   {map[string]any{"proof": quoted("N-0002", "bravo body of the second note")}, DreamDropNoProof},
+		"a quote that is not there": {map[string]any{"proof": quoted("N-0001", "Every file ends with a newline.")}, DreamDropQuote},
+		"no reason":                 {map[string]any{"reason": ""}, DreamDropNoReason},
+		"two notes":                 {map[string]any{"target": "N-0001,N-0002"}, DreamDropTarget},
+	} {
+		kept, dropped, err := FilterDreamNotes(repo, proj, pass, nil, rawNotes(t, checkAnswer(t, c.over)))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if c.drop != "" {
+			if len(kept) != 0 || len(dropped[c.drop]) != 1 {
+				t.Errorf("%s: kept %+v, dropped %v, want %s", name, kept, dropped, c.drop)
+			}
+			continue
+		}
+		if len(kept) != 1 || kept[0].Check == nil || kept[0].Target != "N-0001" || kept[0].Proof[0].Text != checkQuote {
+			t.Errorf("%s: kept %+v, dropped %v", name, kept, dropped)
+		}
+	}
+}
+
+// F-0736 crit. 3: what the agent wrote goes to the shared backend redacted.
+func TestFilterDreamNotes_CheckIsRedacted(t *testing.T) {
+	repo, proj, _, pass := checkFixture(t)
+	kept, _, err := FilterDreamNotes(repo, proj, pass, nil, rawNotes(t, checkAnswer(t, map[string]any{"fails": "password = hunter2hunter2"})))
+	if err != nil || len(kept) != 1 || strings.Contains(kept[0].Check.Fails, "hunter2") {
+		t.Fatalf("%+v %v", kept, err)
+	}
+}
+
+// F-0736 crit. 3: the same rule of the same text of the note does not come back
+// once it waits, was accepted or rejected; another rule of that note does.
+func TestFilterDreamNotes_CheckDoesNotComeBack(t *testing.T) {
+	repo, proj, _, pass := checkFixture(t)
+	first, _, err := FilterDreamNotes(repo, proj, pass, nil, rawNotes(t, checkAnswer(t, nil)))
+	if err != nil || len(first) != 1 {
+		t.Fatal(first, err)
+	}
+	reworded := checkAnswer(t, map[string]any{"rule": "A command file has its package line.", "how": "lint", "where": "cmd/a.go"})
+	other := checkAnswer(t, map[string]any{"rule": "cmd/ does not import the server.", "proof": []any{map[string]any{"note": "N-0001", "text": checkOther}}})
+	for status, reason := range map[string]string{store.DreamOpen: DreamDropAlready, store.DreamAccepted: DreamDropAlready, store.DreamRejected: DreamDropRejected} {
+		queue := []store.DreamProposal{first[0]}
+		queue[0].Status = status
+		kept, dropped, err := FilterDreamNotes(repo, proj, pass, queue, rawNotes(t, reworded))
+		if err != nil || len(kept) != 0 || len(dropped[reason]) != 1 {
+			t.Errorf("%s: kept %+v, dropped %v %v", status, kept, dropped, err)
+		}
+		if kept, dropped, err = FilterDreamNotes(repo, proj, pass, queue, rawNotes(t, other)); err != nil || len(kept) != 1 {
+			t.Errorf("%s, another rule: kept %+v, dropped %v %v", status, kept, dropped, err)
+		}
+	}
+}
+
+// F-0736 crit. 3: the request says which rule was already decided.
+func TestBuildDreamNotes_SaysTheChecksDecided(t *testing.T) {
+	repo, proj, cache := checkQueued(t)
+	for status, want := range map[string]string{
+		store.DreamOpen:     `Already proposed: a check for the rule N-0001 states as "` + checkQuote + `", waiting for a person. Do not propose this check again.`,
+		store.DreamAccepted: `Already accepted from this same text: a check for the rule`,
+		store.DreamRejected: `Already rejected by a person, for this same text: a check for the rule`,
+	} {
+		queue, err := store.LoadDreamProposals(repo)
+		if err != nil {
+			t.Fatal(err)
+		}
+		queue[0].Status = status
+		if err := store.SaveDreamProposals(repo, queue); err != nil {
+			t.Fatal(err)
+		}
+		_, parts, err := BuildDreamNotes(repo, proj, cache, "", notesFile, time.Now())
+		if err != nil || !strings.Contains(parts[0], want) {
+			t.Errorf("%s: the request lacks %q (%v)", status, want, err)
 		}
 	}
 }

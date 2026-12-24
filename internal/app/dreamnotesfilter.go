@@ -68,6 +68,8 @@ type RawDreamNote struct {
 	// The question and the sides of a "conflict" proposal (F-0735).
 	Question string            `json:"question"`
 	Sides    []store.DreamSide `json:"sides"`
+	// What a "check" proposal asks for (F-0736).
+	store.DreamCheck
 }
 
 // ParseDreamNotes reads the agent's answer to one part.
@@ -119,7 +121,7 @@ func FilterDreamNotes(repoDir, projDir string, pass DreamNotesPass, queue []stor
 	// What an earlier ingestion queued counts too: the parts come in one by one.
 	leaving, stays := map[string]bool{}, map[string]bool{}
 	for _, o := range queue {
-		if _, stale := DreamStale(repoDir, projDir, o); o.From != store.DreamFromNotes || o.Status != store.DreamOpen || stale != "" || o.Kind == dreamKindTrigger || o.Kind == dreamKindConflict {
+		if _, stale := DreamStale(repoDir, projDir, o); o.From != store.DreamFromNotes || o.Status != store.DreamOpen || stale != "" || o.Kind == dreamKindTrigger || o.Kind == dreamKindConflict || o.Kind == dreamKindCheck {
 			continue
 		}
 		for _, id := range dreamTargets(o) {
@@ -134,8 +136,9 @@ func FilterDreamNotes(repoDir, projDir string, pass DreamNotesPass, queue []stor
 		if reason == "" {
 			reason = dreamNotesRepeated(repoDir, projDir, p, slices.Concat(queue, checked))
 		}
-		// A trigger moves the note and a conflict only asks: neither takes one out.
-		moves := p.Kind == dreamKindTrigger || p.Kind == dreamKindConflict
+		// A trigger moves the note, a conflict only asks and a check only opens a
+		// card: none takes one out.
+		moves := p.Kind == dreamKindTrigger || p.Kind == dreamKindConflict || p.Kind == dreamKindCheck
 		if reason == "" && !moves && p.Why != dreamWhyDuplicate && slices.ContainsFunc(dreamTargets(p), func(id string) bool { return stays[id] }) {
 			reason = DreamDropKeeper
 		}
@@ -184,7 +187,11 @@ func dreamNotesRepeated(repoDir, projDir string, p store.DreamProposal, others [
 			}
 			return DreamDropAlready
 		}
-		if p.Kind == dreamKindConflict { // these words of this pair, in either order
+		if p.Kind == dreamKindCheck { // these words of this note
+			if o.Kind != p.Kind || !dreamSameCheck(o, p) || !dreamNotesStands(repoDir, projDir, o, p.NoteHashes) {
+				continue
+			}
+		} else if p.Kind == dreamKindConflict { // these words of this pair, in either order
 			if o.Kind != p.Kind || !dreamSameContradiction(o, p) || !dreamNotesStands(repoDir, projDir, o, p.NoteHashes) {
 				continue
 			}
@@ -236,7 +243,7 @@ func (c dreamNotesCheck) proposal(r RawDreamNote) (store.DreamProposal, string) 
 			return p, DreamDropNoteChanged
 		}
 		return p, ""
-	case "retire", "supersede", dreamKindTrigger, dreamKindRunbook:
+	case "retire", "supersede", dreamKindTrigger, dreamKindRunbook, dreamKindCheck:
 		if len(ids) != 1 {
 			return p, DreamDropTarget
 		}
@@ -261,6 +268,9 @@ func (c dreamNotesCheck) proposal(r RawDreamNote) (store.DreamProposal, string) 
 	if r.Kind == dreamKindTrigger {
 		p.Title = "" // it renames nothing: the note's own title says which
 		return p, c.place(&p, r, ids[0])
+	}
+	if r.Kind == dreamKindCheck {
+		return p, c.check(&p, r, ids[0])
 	}
 	if r.Kind == dreamKindRunbook {
 		if reason := c.runbook(&p, r, ids); reason != "" {

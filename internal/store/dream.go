@@ -58,6 +58,18 @@ type DreamSide struct {
 	Removed []string `json:"removed,omitempty"`
 }
 
+// DreamCheck is the check a "check" proposal asks for (F-0736): what it
+// confirms, whether it is a test, a lint rule or a hook, the versioned file or
+// folder it would go in, what it says on a failure and one example of each.
+type DreamCheck struct {
+	Rule    string `json:"rule"`
+	How     string `json:"how"`
+	Where   string `json:"where"`
+	Message string `json:"message"`
+	Passes  string `json:"passes"`
+	Fails   string `json:"fails"`
+}
+
 // DreamProposal is one change to the notes that a pass over the session
 // transcripts (F-0618), or over the notes themselves (F-0724), proposes.
 type DreamProposal struct {
@@ -106,6 +118,10 @@ type DreamProposal struct {
 	// is asked and the two sides. Target holds only the sides that are notes.
 	Question string      `json:"question,omitempty"`
 	Sides    []DreamSide `json:"sides,omitempty"`
+
+	// A "check" proposal of the pass over the notes (F-0736): Target is the
+	// note and Proof quotes the rule in it.
+	Check *DreamCheck `json:"check,omitempty"`
 }
 
 func readDream(path string) ([]DreamProposal, error) {

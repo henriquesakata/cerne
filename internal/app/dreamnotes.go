@@ -347,7 +347,8 @@ func dreamNotesStands(repoDir, projDir string, p store.DreamProposal, hashes map
 	if p.Kind == dreamKindConflict {
 		return dreamConflictStands(repoDir, projDir, p, hashes)
 	}
-	if p.Status == store.DreamAccepted {
+	// An accepted check changed no note: it stands while the text is the same.
+	if p.Status == store.DreamAccepted && p.Kind != dreamKindCheck {
 		return false
 	}
 	for _, id := range dreamTargets(p) {
@@ -355,7 +356,7 @@ func dreamNotesStands(repoDir, projDir string, p store.DreamProposal, hashes map
 			return false
 		}
 	}
-	if p.Status == store.DreamOpen {
+	if p.Status == store.DreamOpen && p.Kind != dreamKindCheck {
 		_, why := DreamStale(repoDir, projDir, p) // the note that stays may have changed
 		return why == ""
 	}

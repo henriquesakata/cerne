@@ -61,6 +61,13 @@ func renderDreamNote(n store.Note, text string, d dreamNoteData) string {
 			}
 			what, it = "the contradiction between "+strings.Join(sides, " and "), "this contradiction"
 		}
+		if p.Kind == dreamKindCheck { // which rule: a note may state others
+			var said []string
+			for _, e := range p.Proof {
+				said = append(said, fmt.Sprintf("%q", RedactSecrets(oneLine(e.Text))))
+			}
+			what, it = "a check for the rule "+p.Target+" states as "+strings.Join(said, " and "), "this check"
+		}
 		if p.Status == store.DreamOpen {
 			fmt.Fprintf(&b, "Already proposed: %s, waiting for a person. Do not propose %s again.\n", what, it)
 			continue
