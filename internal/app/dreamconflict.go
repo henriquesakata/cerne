@@ -169,7 +169,40 @@ func (c dreamNotesCheck) conflict(p *store.DreamProposal, r RawDreamNote) string
 		}
 		into.Gist, into.Removed = as.Gist, as.Removed
 	}
+	c.eachCase(p, r)
 	return ""
+}
+
+// eachCase takes the fourth answer (F-0740), all or nothing: the condition and
+// each side's own text under the rules of the text that would replace it. With
+// anything missing or hidden the contradiction is queued with three answers.
+func (c dreamNotesCheck) eachCase(p *store.DreamProposal, r RawDreamNote) {
+	when := oneLine(r.Condition)
+	if when == "" || RedactSecrets(when) != when {
+		return
+	}
+	var own [2]*store.DreamOwn
+	for i, s := range r.Sides {
+		if s.Own == nil {
+			return
+		}
+		text := strings.TrimSpace(s.Own.Text)
+		if !dreamNoteID.MatchString(s.ID) {
+			if text == "" || RedactSecrets(text) != text {
+				return
+			}
+			own[i] = &store.DreamOwn{Text: text}
+			continue
+		}
+		var as store.DreamProposal
+		raw := RawDreamNote{Gist: s.Own.Gist, Removed: s.Own.Removed}
+		raw.Text = text
+		if c.newText(&as, raw, []string{s.ID}) != "" {
+			return
+		}
+		own[i] = &store.DreamOwn{Text: as.Text, Gist: as.Gist, Removed: as.Removed}
+	}
+	p.When, p.Sides[0].Own, p.Sides[1].Own = when, own[0], own[1]
 }
 
 // dreamSideIDs is who the two sides of a "conflict" are, in either order.
