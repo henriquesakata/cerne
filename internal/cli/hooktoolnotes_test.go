@@ -493,7 +493,7 @@ func TestHookToolNotesHintAfterCursor(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := "cerne hint (the command already ran): without an id, `cerne feature accept --merged` sweeps every merged card; `cerne feature wait <id> --for done` in the background records the accept the moment the PR merges. More: `cerne guide \"wait for the human to merge the PR and record the acceptance\"`"
+	want := "cerne hint (the command already ran): without an id, `cerne feature accept --merged` sweeps every merged card; `cerne feature wait <id> --for done` in the background (never in `claude -p`) records the accept the moment the PR merges. More: `cerne guide \"wait for the human to merge the PR and record the acceptance\"`"
 	if m := decodeTop(t, out); m["additional_context"] != want {
 		t.Fatalf("cursor shell:\n%s", out)
 	}
