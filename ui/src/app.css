@@ -5419,3 +5419,6 @@ a.usage-id { color: var(--link); }
 .lint-answers { margin-top: 0.5rem; }
 .lint-doubt fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
 .lint-doubt .clarify-free { flex-basis: 100%; }
+
+/* F-0731: the dreaming mark after a work title */
+.costs-works .costs-title .chip { margin-inline-start: 0.5rem; white-space: nowrap; }

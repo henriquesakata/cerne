@@ -49,6 +49,14 @@ function Refs({ refs }: { refs: string[] }) {
 
 const TOP_WORKS = 5
 
+// dreamOnly is the report of the dreaming rows alone, its totals theirs.
+function dreamOnly(r: WorkCostsReport): WorkCostsReport {
+  const works = r.works.filter((w) => w.dream)
+  const measured = works.filter((w) => !w.unmeasured)
+  const total = (value: (w: WorkCostRow) => number) => measured.reduce((sum, w) => sum + value(w), 0)
+  return { ...r, works, closed: works.length, measured: measured.length, weighted: total((w) => w.weighted), tokens: total((w) => w.tokens), active_seconds: total((w) => w.active_seconds ?? 0) }
+}
+
 // Charts are the tab's indicators and charts (F-0706), over the measured works
 // only: one with no measure has no number to add.
 function Charts({ r }: { r: WorkCostsReport }) {
@@ -69,11 +77,11 @@ function Charts({ r }: { r: WorkCostsReport }) {
   const name = (model: string) => (model === 'unknown' ? t.costs.unknownValue : model)
   const weekTitle = older ? m.weekWhole : m.week
   const top: Bar[] = costliest.slice(0, TOP_WORKS).map((w) => ({
-    key: w.id,
-    title: `${w.id} ${w.title}`,
+    key: w.id || `dream ${w.ended_at}`,
+    title: `${w.id} ${w.title || w.dream}`.trim(),
     label: (
       <>
-        <span className="costs-work-title">{`${w.id} ${w.title}`}</span>
+        <span className="costs-work-title">{w.id ? `${w.id} ${w.title}` : w.dream!.split(',').map((type) => m.dreamTypes[type] ?? type).join(', ')}</span>
         {w.refs.length > 0 && (
           <span className="costs-work-refs">
             <Refs refs={w.refs} />
@@ -157,9 +165,14 @@ export default function WorkCostsBody({
   }
   const query = p.toString()
   const load = useLiveLoad(() => fetchWorkCosts(query), [query])
-  const r = load.data
+  const all = load.data
   const { sort, page: want, onSort, onPage, topRef } = useSortPage<Col>(params, onParams, { key: 'end', dir: 'desc' }, KEYS)
-  if (r === null) return <LoadPending load={load} message={t.costs.works.loadError} />
+  if (all === null) return <LoadPending load={load} message={t.costs.works.loadError} />
+  // F-0731: the filter narrows the rows, and every total is of what it leaves.
+  const onlyDream = params.get('dream') === '1'
+  const r = onlyDream ? dreamOnly(all) : all
+  const dreamTitle = (w: WorkCostRow) => w.dream!.split(',').map((type) => t.costs.works.dreamTypes[type] ?? type).join(', ')
+  const key = (w: WorkCostRow) => w.id || `dream ${w.ended_at}`
   const when = (iso: string) => (
     // browser time zone unless the viewer chose another; the whole instant on hover
     <time dateTime={iso} title={instant(iso, 'full')}>
@@ -169,7 +182,7 @@ export default function WorkCostsBody({
   const dur = (row: WorkCostRow) => (row.active_seconds == null ? '—' : fmtDur(row.active_seconds))
   // A Refs column empty on every row says nothing: it only appears when some work has one.
   const col = COLS.find((c) => c.key === sort.key)!
-  const sorted = sortRows(r.works, (w) => col.value(w, t.costs.works.states[w.state] ?? w.state), sort.dir, (w) => w.id)
+  const sorted = sortRows(r.works, (w) => col.value(w, t.costs.works.states[w.state] ?? w.state), sort.dir, key)
   const { rows, page, pages } = pageRows(sorted, want)
   const refs = r.works.some((w) => w.refs.length > 0)
   return (
@@ -186,10 +199,18 @@ export default function WorkCostsBody({
             </div>
           ))}
         </div>
+        {(onlyDream || all.works.some((w) => w.dream)) && (
+          <label className="toggle">
+            <input type="checkbox" checked={onlyDream} onChange={(e) => onParams({ dream: e.target.checked ? '1' : '' })} />
+            {t.costs.works.onlyDream}
+          </label>
+        )}
       </fieldset>
       <div className="costs-context">
         {/* closed with nothing measured (F-0706): one sentence stands for the coverage and the charts */}
-        {r.closed > 0 && r.measured === 0 ? (
+        {onlyDream ? (
+          <p>{t.costs.works.dreamCoverage(r.closed, r.measured)}</p>
+        ) : r.closed > 0 && r.measured === 0 ? (
           <p>{t.costs.works.none(r.closed)}</p>
         ) : (
           <p>
@@ -198,11 +219,11 @@ export default function WorkCostsBody({
           </p>
         )}
       </div>
-      {r.closed === 0 && <p className="muted">{t.costs.works.empty}</p>}
-      {r.measured > 0 && <Charts r={r} />}
+      {r.works.length === 0 && r.closed === 0 && <p className="muted">{t.costs.works.empty}</p>}
+      {r.works.some((w) => !w.unmeasured) && <Charts r={r} />}
       {r.works.length > 0 && (
         <Detail title={t.costs.works.all} count={r.works.length} openOn={params.has('sort') || params.has('page')}>
-          {r.measured > 0 && <p className="muted">{t.costs.works.rawTokens(fmtTok(r.tokens, lang))}</p>}
+          {r.works.some((w) => !w.unmeasured) && <p className="muted">{t.costs.works.rawTokens(fmtTok(r.tokens, lang))}</p>}
           {/* The Features tab's ledger table: id, title, then the numbers; when and who last, so a
               narrow window scrolls past metadata, never past the cost. When comes before who: the
               table opens sorted by Fim, and a long actor would push that column out of view (F-0616). */}
@@ -222,9 +243,12 @@ export default function WorkCostsBody({
               </thead>
               <tbody>
                 {rows.map((w) => (
-                  <tr key={w.id}>
-                    <td className="costs-id">{w.id}</td>
-                    <td className="costs-title">{w.title}</td>
+                  <tr key={key(w)}>
+                    <td className="costs-id">{w.id || '—'}</td>
+                    <td className="costs-title">
+                      {w.title}
+                      {w.dream && <span className="chip">{dreamTitle(w)}</span>}
+                    </td>
                     <td className="costs-level">
                       {/* the chip the work wears on Activity: done in green, abandoned struck */}
                       <span className={w.state === 'done' ? 'chip chip-done' : 'chip chip-obsolete'}>

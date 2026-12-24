@@ -3,6 +3,7 @@ package app
 import (
 	"maps"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/henriquesakata/cerne/internal/domain"
@@ -22,6 +23,9 @@ type WorkCostRow struct {
 	Weighted      float64  `json:"weighted"`
 	Tokens        int64    `json:"tokens"`
 	Unmeasured    string   `json:"unmeasured,omitempty"`
+	// Dream is the types of the dreaming passes the work carried (F-0731),
+	// comma-separated; a pass an API answered is a row of its own, with no id.
+	Dream string `json:"dream,omitempty"`
 	// WeightedByModel splits Weighted by model (F-0706); null without a split.
 	WeightedByModel map[string]float64 `json:"weighted_by_model"`
 }
@@ -46,6 +50,17 @@ func WorkCosts(repoDir string, since, until time.Time) (WorkCostsReport, error) 
 	works, err := store.LoadAllWorks(repoDir)
 	if err != nil {
 		return WorkCostsReport{}, err
+	}
+	events, err := store.ReadEvents(repoDir)
+	if err != nil {
+		return WorkCostsReport{}, err
+	}
+	passes := dreamGroups(events)
+	dreamed := map[string][]string{} // work -> the types of the passes it carried
+	for _, c := range passes {
+		if on := c[len(c)-1].Payload["work"]; on != "" && !slices.Contains(dreamed[on], c.kind()) {
+			dreamed[on] = append(dreamed[on], c.kind())
+		}
 	}
 	rep := WorkCostsReport{Since: since.Format(time.DateOnly), Until: until.Format(time.DateOnly), Works: []WorkCostRow{}, Models: []string{}}
 	to := until.AddDate(0, 0, 1)
@@ -73,7 +88,7 @@ func WorkCosts(repoDir string, since, until time.Time) (WorkCostsReport, error) 
 		row := WorkCostRow{ID: w.ID, Title: w.Title, Actor: w.Actor, State: string(w.State), Refs: append([]string{}, w.Refs...),
 			StartedAt: w.CreatedAt.UTC().Format(time.RFC3339), EndedAt: workEnd(w).UTC().Format(time.RFC3339),
 			ActiveSeconds: c.ActiveSeconds, Weighted: c.Weighted, WeightedByModel: c.ByModel, Unmeasured: c.Unmeasured,
-			Tokens: c.Input + c.CacheCreation + c.CacheRead + c.Output}
+			Tokens: c.Input + c.CacheCreation + c.CacheRead + c.Output, Dream: strings.Join(dreamed[w.ID], ",")}
 		if c.Unmeasured == "" {
 			rep.Measured++
 			rep.Weighted += c.Weighted
@@ -82,6 +97,28 @@ func WorkCosts(repoDir string, since, until time.Time) (WorkCostsReport, error) 
 				rep.ActiveSeconds += *c.ActiveSeconds
 			}
 		}
+		rep.Works = append(rep.Works, row)
+	}
+	for _, p := range slices.Backward(passes) {
+		last := p[len(p)-1]
+		got, api := apiCost(last)
+		if !api {
+			continue
+		}
+		if got.Model != "" && !slices.Contains(rep.Models, got.Model) {
+			rep.Models = append(rep.Models, got.Model)
+		}
+		if at := p[0].At; at.Before(since) || !at.Before(to) {
+			continue
+		}
+		at := p[0].At.UTC().Format(time.RFC3339)
+		row := WorkCostRow{Actor: last.Actor, State: string(domain.WorkDone), Refs: []string{}, StartedAt: at, EndedAt: at,
+			Weighted: got.Weighted, Tokens: got.Tokens, Unmeasured: got.Reason, Dream: p.kind()}
+		if got.Model != "" {
+			row.WeightedByModel = map[string]float64{got.Model: got.Weighted}
+		}
+		rep.Weighted += got.Weighted
+		rep.Tokens += got.Tokens
 		rep.Works = append(rep.Works, row)
 	}
 	return rep, nil

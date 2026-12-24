@@ -866,6 +866,9 @@ export type WorkCostRow = {
   tokens: number
   unmeasured?: string
   weighted_by_model?: Record<string, number> | null // absent from an older server (F-0706)
+  // F-0731: os tipos de passada de dreaming que o trabalho carregou ("notes",
+  // "sessions" ou os dois com vírgula); uma passada no modo de API vem sem id.
+  dream?: string
 }
 export type WorkCostsReport = {
   since: string
