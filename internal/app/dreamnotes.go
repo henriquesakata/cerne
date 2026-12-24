@@ -290,7 +290,7 @@ func BuildDreamNotes(repoDir, projDir, cacheDir, focus string, file func(part in
 	if err != nil {
 		return pass, nil, err
 	}
-	d := dreamNoteData{use: NoteDeliveries(cacheDir), since: NoteDeliveriesSince(cacheDir), decided: dreamNotesDecided(repoDir, projDir, queue, pass.Hashes)}
+	d := dreamNoteData{use: NoteDeliveries(cacheDir), since: NoteDeliveriesSince(cacheDir), decided: dreamNotesDecided(repoDir, projDir, queue, pass.Hashes), checks: dreamCheckCards(repoDir)}
 	d.files, d.filesErr = noteCitations(projDir, ids)
 	var cardsErr error
 	d.cards, cardsErr = noteCardCounts(repoDir) // unread: the request says so (N-0021)

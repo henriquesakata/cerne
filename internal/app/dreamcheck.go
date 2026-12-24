@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/henriquesakata/cerne/internal/doclang"
+	"github.com/henriquesakata/cerne/internal/domain"
 	"github.com/henriquesakata/cerne/internal/store"
 )
 
@@ -22,6 +23,8 @@ const (
 	DreamDropHow          = "not-test-lint-or-hook"
 	DreamDropPlace        = "place-not-versioned"
 	DreamDropSameExamples = "same-example-twice"
+	DreamDropCardOpen     = "card-of-a-check-open"
+	DreamDropCheckWaits   = "waits-for-the-check" // an in-code retirement while the card is open
 )
 
 // dreamCheckDrop is why k cannot be asked for, "" when it can. The ingestion
@@ -182,4 +185,48 @@ func dreamCheckModule(modules, components []string, where string) string {
 		}
 	}
 	return ""
+}
+
+// DreamStaleCheck: the card of a check of the note is not done yet, and the
+// note is what protects the rule until then. The note of DreamStale is the card.
+const DreamStaleCheck = "check-open"
+
+// dreamCheckCard is the cards the accepted checks of one note opened: the one
+// still open, and else the delivered one, "" when there is none. A card that was
+// rejected or superseded counts as none.
+type dreamCheckCard struct{ open, done string }
+
+// dreamCheckCards reads them, per note, from the accept events: a queue an
+// older cerne rewrote may have lost what the event keeps. Unread is empty.
+func dreamCheckCards(repoDir string) map[string]dreamCheckCard {
+	out := map[string]dreamCheckCard{}
+	events, _ := store.ReadEventsOfType(repoDir, "dream.accepted")
+	for _, e := range events {
+		if e.Payload["kind"] != dreamKindCheck {
+			continue
+		}
+		f, err := store.LoadFeature(repoDir, e.EntityID)
+		if err != nil {
+			continue
+		}
+		c := out[e.Payload["target"]]
+		switch f.State {
+		case domain.StateDone:
+			c.done = f.ID
+		case domain.StateRejected, domain.StateSuperseded:
+		default:
+			c.open = f.ID
+		}
+		out[e.Payload["target"]] = c
+	}
+	return out
+}
+
+// dreamCheckWaits is the open card p waits for, "" when it waits for none: a
+// second check of a note, or its retirement as in-code.
+func dreamCheckWaits(repoDir string, p store.DreamProposal) string {
+	if p.Kind != dreamKindCheck && !(p.Kind == "retire" && p.Why == dreamWhyInCode) {
+		return ""
+	}
+	return dreamCheckCards(repoDir)[p.Target].open
 }

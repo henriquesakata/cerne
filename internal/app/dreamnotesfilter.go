@@ -84,6 +84,7 @@ type dreamNotesCheck struct {
 	versioned        map[string]bool // the files git ls-files prints
 	cards            map[string]NoteCards
 	cardsErr         error
+	checks           map[string]dreamCheckCard
 }
 
 // versionedFiles is what git ls-files prints in projDir.
@@ -113,6 +114,7 @@ func FilterDreamNotes(repoDir, projDir string, pass DreamNotesPass, queue []stor
 	}
 	c := dreamNotesCheck{repoDir: repoDir, projDir: projDir, pass: pass, versioned: files}
 	c.cards, c.cardsErr = noteCardCounts(repoDir)
+	c.checks = dreamCheckCards(repoDir)
 	dropped := map[string][]string{}
 	drop := func(reason, target string) {
 		dropped[reason] = append(dropped[reason], ClipExcerpt(oneLine(target)))
@@ -141,6 +143,9 @@ func FilterDreamNotes(repoDir, projDir string, pass DreamNotesPass, queue []stor
 		moves := p.Kind == dreamKindTrigger || p.Kind == dreamKindConflict || p.Kind == dreamKindCheck
 		if reason == "" && !moves && p.Why != dreamWhyDuplicate && slices.ContainsFunc(dreamTargets(p), func(id string) bool { return stays[id] }) {
 			reason = DreamDropKeeper
+		}
+		if reason == DreamDropCardOpen || reason == DreamDropCheckWaits {
+			r.Target += " (" + c.checks[p.Target].open + ")"
 		}
 		if reason != "" {
 			for _, s := range r.Sides { // a conflict has no target of its own
@@ -270,6 +275,9 @@ func (c dreamNotesCheck) proposal(r RawDreamNote) (store.DreamProposal, string) 
 		return p, c.place(&p, r, ids[0])
 	}
 	if r.Kind == dreamKindCheck {
+		if c.checks[ids[0]].open != "" {
+			return p, DreamDropCardOpen
+		}
 		return p, c.check(&p, r, ids[0])
 	}
 	if r.Kind == dreamKindRunbook {
@@ -279,6 +287,9 @@ func (c dreamNotesCheck) proposal(r RawDreamNote) (store.DreamProposal, string) 
 	} else if r.Kind == "retire" {
 		if p.Why = strings.TrimSpace(r.Why); !slices.Contains([]string{dreamWhyInCode, dreamWhyOutdated, dreamWhyDuplicate}, p.Why) {
 			return p, DreamDropNoWhy
+		}
+		if p.Why == dreamWhyInCode && c.checks[ids[0]].open != "" {
+			return p, DreamDropCheckWaits
 		}
 	} else if reason := c.newText(&p, r, ids); reason != "" {
 		return p, reason

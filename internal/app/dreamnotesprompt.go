@@ -18,6 +18,7 @@ type dreamNoteData struct {
 	filesErr error
 	decided  map[string][]store.DreamProposal
 	cards    map[string]NoteCards // what the cards answered (F-0730)
+	checks   map[string]dreamCheckCard
 }
 
 // uses is the reads of a note: the ones after a delivery and the ones nobody prompted.
@@ -42,6 +43,12 @@ func renderDreamNote(n store.Note, text string, d dreamNoteData) string {
 	}
 	if c, ok := d.cards[n.ID]; ok {
 		fmt.Fprintf(&b, "Cards: %s\n", RedactSecrets(oneLine(c.Line())))
+	}
+	switch c := d.checks[n.ID]; {
+	case c.open != "":
+		fmt.Fprintf(&b, "A card for a check of this note is open: %s. Until it is done, propose no check for this note and do not retire it as \"in-code\".\n", c.open)
+	case c.done != "":
+		fmt.Fprintf(&b, "The check exists: %s. It was delivered; see whether the note still says more than the check does.\n", c.done)
 	}
 	files := d.files[n.ID]
 	switch {

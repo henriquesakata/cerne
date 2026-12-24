@@ -90,6 +90,9 @@ func DreamStale(repoDir, projDir string, p store.DreamProposal) (id, why string)
 			}
 		}
 	}
+	if card := dreamCheckWaits(repoDir, p); card != "" {
+		return card, DreamStaleCheck
+	}
 	for _, e := range p.Proof {
 		if e.Entity == "" {
 			continue
@@ -106,6 +109,8 @@ func DreamStaleText(note, why string) string {
 	switch why {
 	case DreamStaleInactive:
 		return note + " is no longer active"
+	case DreamStaleCheck:
+		return "the check of " + note + " is not done: until then the note is what protects the rule"
 	case DreamStaleHelped:
 		return note + " has since helped in a context the move drops"
 	}
@@ -141,7 +146,10 @@ func checkDreamStale(repoDir, projDir string, p store.DreamProposal) func() erro
 				return err
 			}
 		}
-		if note, why := DreamStale(repoDir, projDir, p); why != "" {
+		if note, why := DreamStale(repoDir, projDir, p); why == DreamStaleCheck {
+			// The proposal holds again once the card is done: not one to reject.
+			return fmt.Errorf("%w: %s; nothing was changed — accept it after %s is done, or once that card is rejected", ErrDreamStale, DreamStaleText(note, why), note)
+		} else if why != "" {
 			return fmt.Errorf("%w: %s; nothing was changed — reject it with 'cerne dream reject %s'", ErrDreamStale, DreamStaleText(note, why), DreamLabel(p))
 		}
 		return nil

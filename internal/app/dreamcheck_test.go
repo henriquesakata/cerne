@@ -286,3 +286,108 @@ func TestAcceptDream_CheckRefusals(t *testing.T) {
 		}
 	}
 }
+
+// moveCard moves the card to state, straight in the backend.
+func moveCard(t *testing.T, repo, proj, id string, state domain.FeatureState) {
+	t.Helper()
+	f, err := store.LoadFeature(repo, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.State = state
+	if err := MutateAndSnapshot(repo, proj, func() (string, error) { return "cerne: state", store.SaveFeature(repo, f) }); err != nil && !errors.Is(err, gitback.ErrNothingToCommit) {
+		t.Fatal(err)
+	}
+}
+
+// F-0736 crit. 3, 6: while the card of a note is not done, the note is not
+// retired as in-code and no other check of it is queued; a rejected or
+// superseded card frees it, and a done one is told to the next pass.
+func TestDreamCheck_TheCardHoldsTheNote(t *testing.T) {
+	repo, proj, cache := checkQueued(t)
+	got, err := AcceptDream(repo, proj, cache, nil, "1", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	card := got.ID
+	const retire = `[{"kind":"retire","target":"N-0001","why":"in-code","proof":[{"file":"cmd/a.go","text":"package cmd\n// every file has one"}],"reason":"r"}]`
+	if err := os.WriteFile(filepath.Join(proj, "cmd", "a.go"), []byte("package cmd\n// every file has one\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	other := checkAnswer(t, map[string]any{"rule": "cmd/ does not import the server.", "proof": []any{map[string]any{"note": "N-0001", "text": checkOther}}})
+	const exists = "The check exists: "
+	const open = "A card for a check of this note is open: "
+	for _, c := range []struct {
+		state domain.FeatureState
+		holds bool
+		line  string
+	}{
+		{domain.StateCandidate, true, open},
+		{domain.StateImplemented, true, open},
+		{domain.StateRejected, false, ""},
+		{domain.StateSuperseded, false, ""},
+		{domain.StateDone, false, exists},
+	} {
+		moveCard(t, repo, proj, card, c.state)
+		pass, parts, err := BuildDreamNotes(repo, proj, cache, "", notesFile, time.Now())
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, line := range []string{open, exists} {
+			if strings.Contains(parts[0], line+card) != (line == c.line) {
+				t.Errorf("%s: the request says %q: %t", c.state, line, line != c.line)
+			}
+		}
+		for reason, answer := range map[string]string{DreamDropCheckWaits: retire, DreamDropCardOpen: other} {
+			kept, dropped, err := FilterDreamNotes(repo, proj, pass, nil, rawNotes(t, answer))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if c.holds {
+				if len(kept) != 0 || !slices.Equal(dropped[reason], []string{"N-0001 (" + card + ")"}) {
+					t.Errorf("%s: kept %+v, dropped %v, want %s", c.state, kept, dropped, reason)
+				}
+			} else if len(kept) != 1 {
+				t.Errorf("%s: %s held still: %v", c.state, answer, dropped)
+			}
+		}
+	}
+}
+
+// F-0736 crit. 6: what was queued before the card waits for it, refused inside
+// the lock, and is free once the card is done.
+func TestAcceptDream_WaitsForTheCard(t *testing.T) {
+	repo, proj, cache, pass := checkFixture(t)
+	if err := os.WriteFile(filepath.Join(proj, "cmd", "a.go"), []byte("package cmd\n// every file has one\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	other := checkAnswer(t, map[string]any{"title": "Check the server import", "rule": "cmd/ does not import the server.", "proof": []any{map[string]any{"note": "N-0001", "text": checkOther}}})
+	answer := `[` + strings.Trim(checkAnswer(t, nil), "[]") + `,` + strings.Trim(other, "[]") +
+		`,{"kind":"retire","target":"N-0001","why":"in-code","proof":[{"file":"cmd/a.go","text":"package cmd\n// every file has one"}],"reason":"r"}]`
+	got, err := IngestDreamNotes(repo, proj, pass, 1, rawNotes(t, answer), DreamRun{}, time.Now())
+	if err != nil || len(got.Queued) != 3 {
+		t.Fatalf("%+v %v", got, err)
+	}
+	card, err := AcceptDream(repo, proj, cache, nil, "1", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, ref := range []string{"2", "3"} {
+		before := backendCommits(t, repo)
+		_, err := AcceptDream(repo, proj, cache, nil, ref, "")
+		if !errors.Is(err, ErrDreamStale) || !strings.Contains(err.Error(), card.ID) || strings.Contains(err.Error(), "--") {
+			t.Errorf("%s: %v", ref, err)
+		}
+		if n, _ := store.LoadNote(repo, "N-0001"); n.State != domain.NoteActive || backendCommits(t, repo) != before {
+			t.Errorf("%s: something was written", ref)
+		}
+	}
+	views, err := DreamViews(repo, proj, cache, nil)
+	if err != nil || len(views) != 2 || views[0].StaleWhy != DreamStaleCheck || views[0].StaleNote != card.ID {
+		t.Fatalf("%+v %v", views, err)
+	}
+	moveCard(t, repo, proj, card.ID, domain.StateDone)
+	if _, err := AcceptDream(repo, proj, cache, nil, "3", ""); err != nil {
+		t.Errorf("the retirement after done: %v", err)
+	}
+}
