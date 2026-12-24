@@ -701,7 +701,7 @@ it('puts the reason first, each stake above its answer, then how to find out', a
   const columns = p.querySelectorAll('.dream-sides > div')
   expect(columns[0]).toHaveTextContent(/Deploy only on Tuesdays\..*If it holds: The Tuesday job stays\..*N-0001 holds/)
   expect(columns[1]).toHaveTextContent(/Deploy when green\..*If it holds: The Tuesday job is turned off\..*CLAUDE\.md holds/)
-  expect(p).toHaveTextContent('Both hold: the proposal leaves the queue and both texts stay as they are.')
+  expect(p).toHaveTextContent('Both hold: there is no contradiction, the proposal leaves the queue and both texts stay as they are.')
   const order = p.textContent ?? ''
   const at = ['They give different days.', 'The Tuesday job is turned off.', 'Both hold', 'How to find out', 'Read the deploy job.', 'If N-0001 holdsCLAUDE.md does not change'].map((s) => order.indexOf(s)) // F-0739 crit. 1, 3
   expect(at).toEqual([...at].sort((a, b) => a - b))
@@ -755,6 +755,64 @@ it('rejects with a ready reason when both hold, and offers no side of a stale on
     await screen.findByText('Rejected.')
     expect(vi.mocked(decideDream).mock.calls).toEqual([['7', 'reject']])
   }
+})
+
+const eachCase: DreamProposal = {
+  ...conflict, when: 'Releases or hotfixes, as N-0001 says.', target: 'N-0001,N-0002',
+  sides: [
+    { ...conflict.sides![0], own: { text: 'Releases go out on Tuesdays.', gist: 'Releases: Tuesdays.', removed: ['hotfixes wait'] } },
+    { id: 'N-0002', quote: 'Deploy when green.', other: 'Any day is fine.', own: { text: 'Hotfixes go out any day.', gist: 'Hotfixes: any day.' } },
+  ],
+  sides_seen: [{ title: 'Deploy day', current: 'Deploy only on Tuesdays.' }, { title: 'Hotfix', current: 'Deploy when green.' }],
+}
+
+// F-0740 crit. 5, 9
+it('offers each in its case only with the field, with the condition and the two texts, none marked', async () => {
+  vi.mocked(fetchDreamProposals).mockResolvedValue(queueOf([eachCase]))
+  open('en', '7')
+  const p = await panel()
+  const answers = within(p).getAllByRole('button')
+  expect(answers.map((b) => b.textContent)).toEqual(['N-0001 holds', 'N-0002 holds', 'Each in its case', 'Both hold'])
+  expect(answers.map((b) => b.className)).toEqual(['queue-btn', 'queue-btn', 'queue-btn', 'queue-btn'])
+  expect(p).toHaveTextContent('Releases or hotfixes, as N-0001 says.')
+  const block = within(p).getByRole('heading', { name: 'With each in its case' }).closest('section')!
+  expect(block).toHaveTextContent('Releases go out on Tuesdays.')
+  expect(block).toHaveTextContent('Hotfixes go out any day.')
+  expect(p).toHaveTextContent('Each in its case, N-0001: hotfixes wait')
+  expect(p).toHaveTextContent('Each in its case, N-0001 leaves and a new note takes its place. N-0002 leaves and a new note takes its place.')
+  cleanup()
+  // one side without its text: the field is not there
+  vi.mocked(fetchDreamProposals).mockResolvedValue(queueOf([{ ...eachCase, sides: [eachCase.sides![0], { ...eachCase.sides![1], own: undefined }] }]))
+  open('pt-BR', '7')
+  const q = await panel()
+  expect(within(q).getAllByRole('button').map((b) => b.textContent)).toEqual(['Vale N-0001', 'Vale N-0002', 'Os dois valem'])
+  expect(q).not.toHaveTextContent('Cada um no seu caso')
+})
+
+// F-0740 crit. 5, 6
+it('sends both and links the two new notes', async () => {
+  vi.mocked(fetchDreamProposals).mockResolvedValue(queueOf([eachCase]))
+  vi.mocked(decideDream).mockResolvedValue({ ok: true, id: 'N-0003', also: 'N-0004', diff: '', memory_dir: '' })
+  open('pt-BR', '7')
+  fireEvent.click(await screen.findByRole('button', { name: 'Cada um no seu caso' }))
+  await screen.findByText('Aceita: cada um no seu caso.')
+  expect(decideDream).toHaveBeenCalledWith('7', 'accept', '', 'both')
+  expect(screen.getByRole('link', { name: 'N-0003' })).toHaveAttribute('href', '#/n/N-0003')
+  expect(screen.getByRole('link', { name: 'N-0004' })).toHaveAttribute('href', '#/n/N-0004')
+  expect(screen.queryByText(/A edição é sua/)).not.toBeInTheDocument()
+})
+
+// F-0740 crit. 7
+it('says what the person still writes in a file that holds in its case', async () => {
+  const withFile = { ...eachCase, sides: [eachCase.sides![0], { ...conflict.sides![1], own: { text: 'Any day, for hotfixes.' } }], sides_seen: conflict.sides_seen }
+  vi.mocked(fetchDreamProposals).mockResolvedValue(queueOf([withFile]))
+  vi.mocked(decideDream).mockResolvedValue({ ok: true, id: 'N-0003', diff: '', memory_dir: '' })
+  open('en', '7')
+  fireEvent.click(await screen.findByRole('button', { name: 'Each in its case' }))
+  await screen.findByText('Accepted: each in its case.')
+  expect(screen.getByRole('link', { name: 'N-0003' })).toBeInTheDocument()
+  expect(screen.getByText(/CLAUDE\.md does not change: edit it yourself\. From line 12 on/)).toBeInTheDocument()
+  expect(screen.getByText('Any day, for hotfixes.')).toBeInTheDocument()
 })
 
 const check: DreamProposal = {
