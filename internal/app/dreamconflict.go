@@ -23,6 +23,8 @@ const (
 	DreamDropNoSettle   = "no-settle"
 	DreamDropNoOther    = "side-without-the-other-text"
 	DreamDropNoStake    = "side-without-stake"
+	DreamDropLongQuote  = "quote-too-long"
+	DreamDropPassages   = "quote-passages"
 )
 
 var dreamDecisionID = regexp.MustCompile(`^D-[0-9]+$`)
@@ -58,6 +60,19 @@ func dreamPassages(text, quote string) []string {
 		parts[i] = strings.TrimSpace(parts[i])
 	}
 	return parts
+}
+
+// dreamPassagesRight reports whether passages follow each other in text, at most
+// most of them: a file's quote is one piece, because a person replaces it by hand.
+func dreamPassagesRight(text string, passages []string, most int) bool {
+	for _, p := range passages {
+		_, after, found := strings.Cut(text, p)
+		if !found {
+			return false
+		}
+		text = after
+	}
+	return len(passages) <= most
 }
 
 // dreamQuoted reports whether text holds every passage of quote, line endings aside.
@@ -100,17 +115,25 @@ func (c dreamNotesCheck) conflict(p *store.DreamProposal, r RawDreamNote) string
 			return DreamDropSide
 		}
 		quote := strings.ReplaceAll(strings.TrimSpace(s.Quote), "\r\n", "\n")
+		passages, most := dreamPassages(text, quote), 1
+		if isNote || dreamDecisionID.MatchString(s.ID) {
+			most = 2
+		}
 		switch {
 		case quote == "":
 			return DreamDropQuote
 		case RedactSecrets(quote) != quote:
 			return DreamDropSecret
-		case slices.ContainsFunc(dreamPassages(text, quote), func(p string) bool { return quoteLen(p) < dreamQuoteMin }):
+		case slices.ContainsFunc(passages, func(p string) bool { return quoteLen(p) < dreamQuoteMin }):
 			return DreamDropShortQuote
 		case !dreamQuoted(text, quote):
 			return DreamDropQuote
+		case !dreamPassagesRight(strings.ReplaceAll(text, "\r\n", "\n"), passages, most):
+			return DreamDropPassages
+		case len([]rune(quote)) > dreamQuoteMax: // a cut quote would no longer be in its text
+			return DreamDropLongQuote
 		}
-		p.Sides = append(p.Sides, store.DreamSide{ID: s.ID, Quote: string([]rune(quote)[:min(len([]rune(quote)), dreamQuoteMax)])})
+		p.Sides = append(p.Sides, store.DreamSide{ID: s.ID, Quote: quote})
 		if isNote {
 			if !c.mark(*p, s.ID) {
 				return DreamDropNoteChanged
@@ -159,12 +182,21 @@ func dreamSideIDs(p store.DreamProposal) []string {
 	return ids
 }
 
+// dreamQuoteWithin reports whether every passage of a is in one of b.
+func dreamQuoteWithin(a, b string) bool {
+	in := strings.Split(flatSpaces(b), dreamQuoteGap)
+	return !slices.ContainsFunc(strings.Split(flatSpaces(a), dreamQuoteGap), func(p string) bool {
+		return !slices.ContainsFunc(in, func(q string) bool { return strings.Contains(q, strings.TrimSpace(p)) })
+	})
+}
+
 func flatSpaces(s string) string { return strings.Join(strings.Fields(s), " ") }
 
 // dreamSameContradiction reports whether p quotes what old quoted, both between
 // the same two sides: a text says many things, so the pair alone does not name a
 // contradiction. A note against a decision or a file is told by what the other
-// quotes; two notes by both quotes. One quote holding the other is the same.
+// quotes; two notes by both quotes. One quote holding every
+// passage of the other is the same.
 func dreamSameContradiction(old, p store.DreamProposal) bool {
 	if !slices.Equal(dreamSideIDs(old), dreamSideIDs(p)) {
 		return false
@@ -175,8 +207,7 @@ func dreamSameContradiction(old, p store.DreamProposal) bool {
 			continue
 		}
 		i := slices.IndexFunc(old.Sides, func(o store.DreamSide) bool { return o.ID == s.ID })
-		a, b := flatSpaces(old.Sides[i].Quote), flatSpaces(s.Quote)
-		if !strings.Contains(a, b) && !strings.Contains(b, a) {
+		if a, b := old.Sides[i].Quote, s.Quote; !dreamQuoteWithin(a, b) && !dreamQuoteWithin(b, a) {
 			return false
 		}
 	}

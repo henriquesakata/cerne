@@ -333,7 +333,7 @@ func TestDreamRoutes_Conflict(t *testing.T) {
 	if rec := doJSON(t, h, http.MethodPost, "/api/dream/proposals/3/accept", "", &out); rec.Code != http.StatusUnprocessableEntity || !strings.Contains(out.Error, "--keep AGENTS.md") {
 		t.Fatalf("accept with no side = %d %s", rec.Code, rec.Body)
 	}
-	if rec := doJSON(t, h, http.MethodPost, "/api/dream/proposals/3/accept", `{"keep":"`+note.ID+`"}`, &out); rec.Code != http.StatusOK || !strings.Contains(out.Edit, "AGENTS.md was not changed: edit line 2") {
+	if rec := doJSON(t, h, http.MethodPost, "/api/dream/proposals/3/accept", `{"keep":"`+note.ID+`"}`, &out); rec.Code != http.StatusOK || !strings.Contains(out.Edit, "AGENTS.md was not changed: from line 2 on, replace") {
 		t.Fatalf("accept = %d %s", rec.Code, rec.Body)
 	}
 }

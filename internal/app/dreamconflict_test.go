@@ -110,7 +110,7 @@ func TestBuildDreamNotes_TheRequestOffersTheConflictKind(t *testing.T) {
 		"prefer neither.\n  - In ", "in the language you are answering in",
 		"in the place of your quote from it, and nothing else", "which way it goes", "When the answer can differ by case",
 		"a sentence that only made sense under the rule that lost",
-		"quote that sentence too", `with " […] " between them; 600 characters at most`,
+		"quote that sentence too", `with " […] " between them, in the order they come in the text`, "from an instruction file, one passage; 600 characters at most",
 	} {
 		if !strings.Contains(parts[0], want) {
 			t.Errorf("the request lacks %q", want)

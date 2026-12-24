@@ -296,35 +296,70 @@ func TestAcceptDream_DecidedElsewhereMeanwhile(t *testing.T) {
 	}
 }
 
-// F-0735 crit. 4: a disagreement that sits in two places of a text is quoted
-// whole, each passage copied from it, and the proposal still stands on both.
-func TestAcceptDream_QuoteWithTwoPassages(t *testing.T) {
-	repo, proj, cache, pass := conflictFixture(t)
-	quote := conflictClaud + " […] " + conflictRule
-	note := side("N-0001", conflictN1, "Say Tuesdays there.")
-	for bad, drop := range map[string]string{
-		conflictClaud + " […] Nobody deploys at night.": DreamDropQuote,
-		conflictClaud + " […] may":                      DreamDropShortQuote,
-	} {
-		_, dropped := triggerFilter(t, repo, proj, pass, nil, conflictRaw(t, note, side("CLAUDE.md", bad, "x")))
-		if len(dropped[drop]) != 1 {
-			t.Errorf("%q: dropped %v, want %s", bad, dropped, drop)
-		}
-	}
-	raw := conflictRaw(t, note, side("CLAUDE.md", quote, "Alpha now says any green pipeline."))
-	got, err := IngestDreamNotes(repo, proj, pass, 1, rawNotes(t, raw), DreamRun{}, time.Now())
-	if err != nil || len(got.Queued) != 1 {
-		t.Fatalf("%+v %v", got, err)
-	}
-	if again, dropped := triggerFilter(t, repo, proj, pass, got.Queued, raw); len(again) != 0 {
-		t.Errorf("asked again: %v", dropped)
-	}
-	done, err := AcceptDream(repo, proj, cache, nil, "1", "N-0001")
+// F-0735 crit. 4: a note's quote may hold two passages that stand apart, in
+// their order, each copied from it; an instruction file's holds one, because the
+// person replaces it by hand. Neither is ever cut.
+func TestFilterDreamNotes_ConflictQuotePassages(t *testing.T) {
+	repo, proj, cache := notesProject(t, map[string]string{"CLAUDE.md": "# Rules\n\n" + conflictClaud + "\n" + conflictRule + "\n"})
+	const a, b = "Deploy only on Tuesdays.", "Never deploy on a Friday night."
+	seedNotes(t, repo, proj, store.Note{ID: "N-0001", Title: "Alpha", Reason: a + "\n\nAn undisputed line.\n\n" + b + "\n\n" + strings.Repeat("x", 700)})
+	pass, _, err := BuildDreamNotes(repo, proj, cache, "", notesFile, time.Now(), conflictInstr(t, proj)...)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(done.Edit, "from line 3 on, replace \"") {
-		t.Errorf("edit %q", done.Edit)
+	file := side("CLAUDE.md", conflictClaud, "Alpha says so.")
+	for _, c := range []struct{ name, quote, drop string }{
+		{"two passages", a + " […] " + b, ""},
+		{"no spaces around the gap", a + "[…]" + b, ""},
+		{"one not in the note", a + " […] Nobody deploys at night.", DreamDropQuote},
+		{"one too short", a + " […] An", DreamDropShortQuote},
+		{"the wrong order", b + " […] " + a, DreamDropPassages},
+		{"the same one twice", a + " […] " + a, DreamDropPassages},
+		{"three passages", a + " […] An undisputed line. […] " + b, DreamDropPassages},
+		{"600 characters", strings.Repeat("x", 600), ""},
+		{"more than 600", strings.Repeat("x", 601), DreamDropLongQuote},
+	} {
+		kept, dropped := triggerFilter(t, repo, proj, pass, nil, conflictRaw(t, side("N-0001", c.quote, "Say Tuesdays there."), file))
+		if c.drop == "" && (len(kept) != 1 || kept[0].Sides[0].Quote != c.quote) || c.drop != "" && len(dropped[c.drop]) != 1 {
+			t.Errorf("%s: kept %+v, dropped %v, want %q", c.name, kept, dropped, c.drop)
+		}
+	}
+	two := side("CLAUDE.md", conflictClaud+" […] "+conflictRule, "Alpha says so.")
+	if _, dropped := triggerFilter(t, repo, proj, pass, nil, conflictRaw(t, side("N-0001", a, "x"), two)); len(dropped[DreamDropPassages]) != 1 {
+		t.Errorf("a file's quote with two passages: %v", dropped)
+	}
+	// queued, it is not stale: a person can answer it
+	got, err := IngestDreamNotes(repo, proj, pass, 1, rawNotes(t, conflictRaw(t, side("N-0001", a+" […] "+b, "Say Tuesdays there."), file)), DreamRun{}, time.Now())
+	if err != nil || len(got.Queued) != 1 {
+		t.Fatalf("%+v %v", got, err)
+	}
+	done, err := AcceptDream(repo, proj, cache, nil, "1", "N-0001")
+	if err != nil || !strings.Contains(done.Edit, "from line 3 on, replace \"") {
+		t.Errorf("edit %q, %v", done.Edit, err)
+	}
+}
+
+// F-0735 crit. 4: the same passages are the same contradiction, however the
+// quote joins them.
+func TestDreamSameContradiction_ByPassage(t *testing.T) {
+	const a, b, other = "Deploy only on Tuesdays.", "Never deploy on a Friday night.", "Rollbacks take one hour."
+	of := func(quote string) store.DreamProposal {
+		return store.DreamProposal{Sides: []store.DreamSide{{ID: "N-0001", Quote: "x"}, {ID: "D-0001", Quote: quote}}}
+	}
+	for _, c := range []struct {
+		old, now string
+		same     bool
+	}{
+		{a + " […] " + b, a + "[…]" + b, true},
+		{a + " […] " + b, b + " […] " + a, true},
+		{a + " […] " + b, b, true},
+		{"Deploy only on", a + " […] " + b, true},
+		{a, other, false},
+		{a + " […] " + b, a + " […] " + other, false},
+	} {
+		if dreamSameContradiction(of(c.old), of(c.now)) != c.same || dreamSameContradiction(of(c.now), of(c.old)) != c.same {
+			t.Errorf("%q and %q: want same = %v", c.old, c.now, c.same)
+		}
 	}
 }
 
