@@ -755,11 +755,13 @@ it('links the card the accept opened', async () => {
 })
 
 // F-0736 crit. 6
-it('says a proposal waits for the card of the check, without asking to reject it', async () => {
+it('says a proposal waits for the card of the check, with its link, and never that it is stale', async () => {
   vi.mocked(fetchDreamProposals).mockResolvedValue([{ ...check, stale_why: 'check-open', stale_note: 'F-0042' }])
   open('en', '8')
   const p = await panel()
-  expect(p.textContent).toContain('The check of F-0042 is not done: until then the note protects the rule.')
-  expect(p.textContent).not.toContain('Reject it to clear')
+  expect(rows()[0].textContent).toContain('Check · waits for F-0042')
+  expect(within(p).getByRole('link', { name: 'F-0042' })).toHaveAttribute('href', '#/f/F-0042')
+  expect(p.textContent).toContain('Waits for the card of the check, F-0042: until it is done the note protects the rule.')
+  expect(document.body.textContent).not.toMatch(/stale|Reject it to clear/)
   expect(within(p).queryByRole('button', { name: 'Accept' })).not.toBeInTheDocument()
 })

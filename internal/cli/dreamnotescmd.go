@@ -182,7 +182,7 @@ func printDreamNote(out io.Writer, v app.DreamView) {
 	}
 	head := fmt.Sprintf("#%s  %s  %s  %s", app.DreamLabel(v.DreamProposal), v.Kind, strings.ReplaceAll(v.Target, ",", ", "), title)
 	if v.StaleWhy == app.DreamStaleCheck {
-		fmt.Fprintf(out, "%s  stale: %s\n    it can be accepted once that card is done or rejected\n", head, app.DreamStaleText(v.StaleNote, v.StaleWhy))
+		fmt.Fprintf(out, "%s  waiting: %s\n    it can be accepted once that card is done or rejected\n", head, app.DreamStaleText(v.StaleNote, v.StaleWhy))
 		return
 	}
 	if v.Stale() {

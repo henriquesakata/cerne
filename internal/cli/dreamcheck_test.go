@@ -7,6 +7,9 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/henriquesakata/cerne/internal/app"
+	"github.com/henriquesakata/cerne/internal/store"
 )
 
 // F-0736 crit. 4, 5: from the request to the card by the command line, in an
@@ -68,5 +71,15 @@ func TestDreamCheck_PendingAndAccept(t *testing.T) {
 		if strings.Contains(out, no) {
 			t.Errorf("approve --check lists %s:\n%s", no, out)
 		}
+	}
+}
+
+// F-0736 crit. 6: a proposal that waits for a card is not called stale.
+func TestPrintDreamNote_WaitsForTheCard(t *testing.T) {
+	var b strings.Builder
+	printDreamNote(&b, app.DreamView{DreamProposal: store.DreamProposal{N: 3, Kind: "check", Target: "N-0001", From: store.DreamFromNotes, Scope: "project"},
+		StaleNote: "F-0042", StaleWhy: app.DreamStaleCheck})
+	if got := b.String(); strings.Contains(got, "stale") || !strings.Contains(got, "waiting: the check of F-0042") {
+		t.Errorf("%s", got)
 	}
 }
