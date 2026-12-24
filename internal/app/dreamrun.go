@@ -42,13 +42,13 @@ func CarryDreamPass(repoDir, projDir, sess string, notes bool, prev DreamCarrier
 		return DreamCarrier{Work: id, Shared: true}, line, nil
 	}
 	if own.ID != "" {
-		return prev, fmt.Sprintf("%s adopted (active) — %s", own.ID, own.Title), nil
+		return prev, fmt.Sprintf("%s still carries this pass (active) — %s", own.ID, own.Title), nil
 	}
 	w, err := StartWork(repoDir, projDir, doclang.DreamWorkTitle(store.DocsLanguage(repoDir), notes), nil, "", true, nil, "")
 	if err != nil {
 		return DreamCarrier{}, "", err
 	}
-	return DreamCarrier{Work: w.ID}, fmt.Sprintf("%s created (active) — %s (actor: %s)", w.ID, w.Title, w.Actor), nil
+	return DreamCarrier{Work: w.ID}, fmt.Sprintf("%s carries this pass (active) — %s (actor: %s)", w.ID, w.Title, w.Actor), nil
 }
 
 // DreamRun is how one collection of a dreaming pass ran (F-0731): the cerne

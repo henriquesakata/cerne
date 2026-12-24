@@ -44,7 +44,7 @@ func TestDream_ADelegatedPassOpensBindsAndClosesAWork(t *testing.T) {
 	projDir, repoDir, _ := dreamWorkProject(t, "Retry backs off.")
 	out := dreamRun1(t, projDir, "--notes")
 	works := allWorks(t, repoDir)
-	if len(works) != 1 || works[0].Title != "Dreaming: revisão das notas" || !strings.Contains(out, works[0].ID+" created (active)") {
+	if len(works) != 1 || works[0].Title != "Dreaming: revisão das notas" || !strings.Contains(out, works[0].ID+" carries this pass (active)") {
 		t.Fatalf("works = %+v\n%s", works, out)
 	}
 	id := works[0].ID
@@ -172,7 +172,7 @@ func TestDream_APassRedoneReusesItsWork(t *testing.T) {
 	dreamRun1(t, projDir, "--notes")
 	id := allWorks(t, repoDir)[0].ID
 	out := dreamRun1(t, projDir, "--notes") // the hook never bound it
-	if works := allWorks(t, repoDir); len(works) != 1 || !strings.Contains(out, id+" adopted (active)") {
+	if works := allWorks(t, repoDir); len(works) != 1 || !strings.Contains(out, id+" still carries this pass (active)") {
 		t.Fatalf("works = %+v\n%s", works, out)
 	}
 	bindsTo(t, projDir, repoDir, dreamSess, "cerne dream --notes", out, id)
@@ -317,5 +317,36 @@ func TestDream_ACollectionOfAnotherSessionLeavesTheWorkOpen(t *testing.T) {
 	out := dreamRun1(t, projDir, "--notes", "--ingest")
 	if w, _ := store.LoadWork(repoDir, id); w.State != domain.WorkActive || !strings.Contains(out, id+" was opened by another session") {
 		t.Errorf("work = %+v\n%s", w, out)
+	}
+}
+
+// F-0731 crit. 3: the line of the pass is not the line of work start, so a call
+// that also opens a work of its own binds that one, in any order.
+func TestDream_TheLineOfThePassDoesNotStealTheBindOfAStart(t *testing.T) {
+	for _, redone := range []bool{false, true} {
+		projDir, repoDir, _ := dreamWorkProject(t, "Retry backs off.")
+		out := dreamRun1(t, projDir, "--notes")
+		if redone {
+			out = dreamRun1(t, projDir, "--notes")
+		}
+		started := mustCerne(t, "work", "start", "fix the login bug", "--dir", projDir)
+		var id string
+		for _, w := range allWorks(t, repoDir) {
+			if w.Title == "fix the login bug" {
+				id = w.ID
+			}
+		}
+		take := "HO-0001 taken by me — " + id + " created (active) — fix the login bug\n"
+		for i, c := range []struct{ command, stdout string }{
+			{`cerne dream --notes; cerne work start "fix the login bug"`, out + started},
+			{`cerne work start "fix the login bug"; cerne dream --notes`, started + out},
+			{`cerne dream --notes; cerne handoff take HO-0001`, out + take},
+		} {
+			sess := fmt.Sprintf("%s-%d", dreamSess, i) // unbound each time
+			bindCall(t, projDir, sess, "", c.command, c.stdout)
+			if got := dreamBound(t, repoDir, sess, ""); got != id {
+				t.Errorf("redone=%v: %s bound %q, want %s", redone, c.command, got, id)
+			}
+		}
 	}
 }

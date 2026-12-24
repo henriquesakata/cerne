@@ -435,6 +435,10 @@ var (
 	cerneTakeRe         = regexp.MustCompile(cerneRunPrefix + `handoff\s+take\b`)
 	cerneFeatureStartRe = regexp.MustCompile(cerneRunPrefix + `feature\s+start\b`)
 	cerneDreamRe        = regexp.MustCompile(cerneRunPrefix + `dream\b`)
+	// dreamCarriesRe is the line of a delegated pass (F-0731). It must match
+	// neither workCreatedRe nor workAdoptedRe: a work start of the same call
+	// would lose its bind to the pass.
+	dreamCarriesRe = regexp.MustCompile(`(W-\d{4,}) (?:still )?carries this pass \(active\)`)
 	// A one-line loop or block runs its cerne after `do`, `then`, `else`, `{`
 	// or `(` (F-0634); only the card opener reads it, binding stays as is.
 	// ponytail: `xargs … cerne feature new` stays invisible.
@@ -889,13 +893,13 @@ func runHookBindWork(cmd *cobra.Command, format string) {
 			}
 		}
 	}
-	// F-0731: a delegated pass opens a work for its cost and prints the line of
-	// work start. Last, so it never costs the other verbs of the call their
+	// F-0731: a delegated pass opens a work for its cost and prints it in a line
+	// of its own, which the arms above do not read. Last, so it never costs the other verbs of the call their
 	// bind; only a work this session opened, and never over a live
 	// registration — a subagent on a card stays on it.
 	if id == "" && dreamPassRun(ti.Command) && here(cerneDreamRe) {
 		if _, held, err := app.CurrentBinding(cacheDir, repoDir, in.SessionID, in.AgentID); err == nil && !held {
-			for _, m := range workCreatedRe.FindAllSubmatch(in.ToolResponse, -1) {
+			for _, m := range dreamCarriesRe.FindAllSubmatch(in.ToolResponse, -1) {
 				if adoptedBySession(cacheDir, repoDir, in.SessionID, string(m[1])) {
 					id = string(m[1])
 					break
