@@ -202,18 +202,24 @@ func Dashboard(repoDir, projDir string, now time.Time, days int) (DashboardRepor
 	rep.MinSample = stats.ComputeProcess(nil, nil, now).MinSample
 	rep.Dream = DreamResultOf(events, since, end)
 	var notes []store.Note
-	if project.FeaturesEnabled(projDir) {
-		if err = dashCards(&rep, p, repoDir, events, feats, now, gauntlet); err == nil {
-			notes, err = store.LoadAllNotes(repoDir)
-		}
+	flow := project.FeaturesEnabled(projDir)
+	if flow {
+		err = dashCards(&rep, p, repoDir, events, feats, now, gauntlet)
 	} else {
 		notes, err = dashBase(&rep, p, repoDir, events, now)
 	}
-	if err == nil {
-		rep.NotesHistory, err = notesHistory(repoDir, events, notes, today, days)
-	}
 	if err != nil {
 		return DashboardReport{}, err
+	}
+	// Fail open: a note or a queue that does not read leaves the history out,
+	// and the rest of the panel answers.
+	if flow {
+		notes, err = store.LoadAllNotes(repoDir)
+	}
+	if err == nil {
+		if h, err := notesHistory(repoDir, events, notes, today, days); err == nil {
+			rep.NotesHistory = h
+		}
 	}
 	return rep, nil
 }

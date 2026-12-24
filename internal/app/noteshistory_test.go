@@ -222,3 +222,18 @@ func TestNotesHistory_MissingTextLeavesItsWeeksUnsized(t *testing.T) {
 		t.Errorf("weeks = %q", weeksText(h))
 	}
 }
+
+// F-0737 crit. 1: a note or a queue that does not read leaves this block out;
+// the rest of the dashboard answers.
+func TestNotesHistory_UnreadableSourceLeavesOnlyTheBlockOut(t *testing.T) {
+	for _, broken := range []string{"dream/proposals.json", "entities/notes/N-0001.json"} {
+		k := twoWeeksOfNotes(t)
+		path := filepath.Join(k.repo, filepath.FromSlash(broken))
+		k.ok(os.MkdirAll(filepath.Dir(path), 0o755))
+		k.ok(os.WriteFile(path, []byte("{corrupt"), 0o644))
+		rep, err := Dashboard(k.repo, t.TempDir(), dashNow, 28) // the card flow on
+		if err != nil || rep.Cards == nil || rep.NotesHistory != nil {
+			t.Errorf("%s: err %v, history %+v", broken, err, rep.NotesHistory)
+		}
+	}
+}
