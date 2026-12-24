@@ -7,6 +7,7 @@ import (
 	"errors"
 	"maps"
 	"net"
+	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"os"
@@ -36,35 +37,14 @@ const minimalMinutesJSON = `{"conclusion":"ok","rationale":"ok"}`
 // newRoomTestServer starts a server.NewUIMulti host whose only registered
 // project is pid, and writes a matching .cernerc (project_id = pid) under a
 // fresh temp dir so newRoomClient resolves the same pid locally, with no
-// network. Room handlers never touch repoDir/projDir, so both are left
-// empty. Returns the project dir and the port to pass as --dir/--port.
+// network. Returns the project dir and the port to pass as --dir/--port.
 func newRoomTestServer(t *testing.T, pid string) (dir string, port int) {
 	t.Helper()
 	// room state persists as jsonl on disk keyed by project.CacheDir(pid);
 	// without this, nextID (and room ids like "R1") would carry over from
 	// this pid's disk state left by a previous run of this test.
 	t.Setenv("CERNE_CACHE_DIR", t.TempDir())
-	resolve := func(d string) (string, string, string, string, error) {
-		return "", "", pid, "Test Project", nil
-	}
-	ctx, cancel := context.WithCancel(context.Background())
-	t.Cleanup(cancel)
-	handler, err := server.NewUIMulti(ctx, resolve, 0, "seed")
-	if err != nil {
-		t.Fatalf("NewUIMulti: %v", err)
-	}
-	ln, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatalf("listen: %v", err)
-	}
-	srv := httptest.NewUnstartedServer(handler)
-	srv.Listener.Close()
-	srv.Listener = ln
-	srv.Start()
-	t.Cleanup(srv.Close)
-
-	u, _ := url.Parse(srv.URL)
-	port, _ = strconv.Atoi(u.Port())
+	port = startRoomServerForPID(t, pid)
 
 	dir = t.TempDir()
 	cernerc := "project_id = \"" + pid + "\"\nbackend = \"/dev/null\"\n"
@@ -75,14 +55,16 @@ func newRoomTestServer(t *testing.T, pid string) (dir string, port int) {
 }
 
 // startRoomServerForPID starts a server.NewUIMulti host that serves room
-// routes for exactly pid (repoDir/projDir are never touched by room
-// handlers), for tests that pair it with a real project (setupProject) of
+// routes for exactly pid, for tests that pair it with a real project (setupProject) of
 // the same pid — e.g. `room minutes register` (F-0238), which needs both a
-// live room server AND a real backend for the note it creates.
+// live room server AND a real backend for the note it creates. Its project
+// lives in an empty temp dir, never "": the server also works on each project
+// by itself, and an empty path means the current folder (B-0165).
 func startRoomServerForPID(t *testing.T, pid string) (port int) {
 	t.Helper()
+	home := t.TempDir()
 	resolve := func(d string) (string, string, string, string, error) {
-		return "", "", pid, "Test Project", nil
+		return filepath.Join(home, "repo"), home, pid, "Test Project", nil
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	t.Cleanup(cancel)
@@ -102,6 +84,30 @@ func startRoomServerForPID(t *testing.T, pid string) (port int) {
 	u, _ := url.Parse(srv.URL)
 	port, _ = strconv.Atoi(u.Port())
 	return port
+}
+
+// B-0165: the room servers of these tests have a project folder of their own.
+// With an empty one, what the server does for each project (the mirror sync)
+// reads cerne's own .cernerc and writes into this package's folder.
+func TestRoomServersDoNotReadTheRepoConfig(t *testing.T) {
+	_, own := newRoomTestServer(t, "p-room")
+	for helper, port := range map[string]int{"newRoomTestServer": own, "startRoomServerForPID": startRoomServerForPID(t, "p-room")} {
+		res, err := http.Get("http://127.0.0.1:" + strconv.Itoa(port) + "/api/projects/p-room/settings")
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer res.Body.Close()
+		var view struct {
+			Settings []any             `json:"settings"`
+			Files    map[string]string `json:"files"`
+		}
+		if err := json.NewDecoder(res.Body).Decode(&view); err != nil || len(view.Settings) == 0 {
+			t.Fatalf("%s: HTTP %d, %d settings, %v", helper, res.StatusCode, len(view.Settings), err)
+		}
+		if f := view.Files["project"]; f != "" {
+			t.Errorf("%s: its project reads the configuration at %s", helper, f)
+		}
+	}
 }
 
 func runRoom(t *testing.T, args ...string) (string, error) {
