@@ -9,7 +9,7 @@ import AnswerableDoc from './AnswerableDoc'
 import Markdown, { stripFrontmatter } from './Markdown'
 import ErrataSection from './ErrataSection'
 import Backlinks from './Backlinks'
-import { DREAMING } from './entityRoute'
+import { DREAMING, entityHref } from './entityRoute'
 import { useDreamCount, useDreamQueue } from './dreamQueue'
 import { Waiting } from './PendingSign'
 import ReviewLine from './ReviewLine'
@@ -473,7 +473,12 @@ export function NoteDetail({ id }: { id: string }) {
             <Tag key={`c-${c}`} axis="component" value={c} />
           ))}
         </p>
-        {n.superseded_by && <p className="feature-note">{t.notes.supersededBy(n.superseded_by)}</p>}
+        {n.superseded_by && (
+          <p className="feature-note">
+            {/* a note that became a runbook (F-0734) */}
+            {n.superseded_by.startsWith('RB-') ? <a href={entityHref(n.superseded_by) ?? undefined}>{t.notes.supersededBy(n.superseded_by)}</a> : t.notes.supersededBy(n.superseded_by)}
+          </p>
+        )}
         {n.reason && <p className="feature-note">{t.common.reasonLabel} {n.reason}</p>}
         <ReviewLine kind="notes" id={n.id} review={n.review} active={n.state === 'active'} onKept={() => void load.reload()} />
         <DocAuthors writes={data.writes ?? []} inline />

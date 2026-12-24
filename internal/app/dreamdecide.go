@@ -53,6 +53,9 @@ func DreamStale(repoDir, projDir string, p store.DreamProposal) (id, why string)
 			}
 		}
 	}
+	if dreamRunbookErrata(p) && !dreamActiveRunbook(repoDir, p.Target) {
+		return p.Target, DreamStaleInactive
+	}
 	for _, id := range slices.Sorted(maps.Keys(p.NoteHashes)) {
 		if n, err := store.LoadNote(repoDir, id); err != nil || n.State != domain.NoteActive {
 			return id, DreamStaleInactive
@@ -167,7 +170,8 @@ func DreamPending(repoDir, cacheDir string) ([]store.DreamProposal, error) {
 // DreamAccepted is what accepting a proposal did.
 type DreamAccepted struct {
 	Proposal  store.DreamProposal
-	ID        string // the note created, changed or retired
+	ID        string // the note created, changed or retired, or the runbook
+	Note      string // a runbook of a note that mixed: the shorter note it left (F-0734)
 	Diff      string // an instruction proposal: the change made to the file
 	MemoryDir string // a personal proposal: where the agent's memory lives, "" when not found
 }
@@ -208,13 +212,21 @@ func findOpenDream(repoDir, cacheDir, ref string) (p store.DreamProposal, person
 // dream.accepted event on the note it made or changed, carrying the proposal
 // number and the sessions it came from.
 func AcceptDream(repoDir, projDir, cacheDir string, instr []lint.InstructionFile, ref string) (DreamAccepted, error) {
+	got, err := acceptDream(repoDir, projDir, cacheDir, instr, ref)
+	if err != nil {
+		return got, dreamAcceptError(err, strings.TrimPrefix(strings.TrimSpace(ref), "#"))
+	}
+	return got, nil
+}
+
+func acceptDream(repoDir, projDir, cacheDir string, instr []lint.InstructionFile, ref string) (DreamAccepted, error) {
 	p, personal, err := findOpenDream(repoDir, cacheDir, ref)
 	if err != nil {
 		return DreamAccepted{}, err
 	}
 	got := DreamAccepted{Proposal: p}
 	var cards, comps []string // a proposal that retires or edits an instruction links nothing
-	if p.Kind != "retire" && p.Kind != "instruction" && !personal {
+	if p.Kind != "retire" && p.Kind != "instruction" && !dreamRunbookErrata(p) && !personal {
 		cards, comps = dreamCardsOf(repoDir, p)
 	}
 	reason := firstNonEmpty(p.Reason, fmt.Sprintf("dream proposal %s", DreamLabel(p)))
@@ -231,7 +243,11 @@ func AcceptDream(repoDir, projDir, cacheDir string, instr []lint.InstructionFile
 		}
 		got.ID = note.ID
 	case p.Kind == "errata":
-		if _, err := addErrataLinked(repoDir, projDir, p.Target, p.Text, EventActor(), nil, false, cards); err != nil {
+		var inLock func() error // a note's erratum is refused by its link alone
+		if dreamRunbookErrata(p) {
+			inLock = check
+		}
+		if _, err := addErrataLinked(repoDir, projDir, p.Target, p.Text, EventActor(), nil, false, cards, inLock); err != nil {
 			return got, err
 		}
 		got.ID = p.Target
@@ -256,6 +272,10 @@ func AcceptDream(repoDir, projDir, cacheDir string, instr []lint.InstructionFile
 			return got, err
 		}
 		got.ID = p.Target
+	case p.Kind == dreamKindRunbook:
+		if got.ID, got.Note, err = acceptDreamRunbook(repoDir, projDir, p, check, cards, comps); err != nil {
+			return got, err
+		}
 	case p.Kind == dreamKindTrigger:
 		if err := moveNote(repoDir, projDir, p, check); err != nil {
 			return got, err
@@ -268,7 +288,16 @@ func AcceptDream(repoDir, projDir, cacheDir string, instr []lint.InstructionFile
 	default:
 		return got, fmt.Errorf("proposal %s has the kind %q, which this cerne does not apply", ref, p.Kind)
 	}
-	if err := closeDream(repoDir, projDir, cacheDir, p, personal, store.DreamAccepted, "", got.ID, size.after(repoDir, p.Kind, got.ID)); err != nil {
+	// The size is of the notes: of a runbook proposal, the shorter note it left.
+	wrote := got.ID
+	if p.Kind == dreamKindRunbook || dreamRunbookErrata(p) {
+		wrote = got.Note
+	}
+	fields := size.after(repoDir, p.Kind, wrote)
+	if got.Note != "" {
+		fields["note"] = got.Note
+	}
+	if err := closeDream(repoDir, projDir, cacheDir, p, personal, store.DreamAccepted, "", got.ID, fields); err != nil {
 		return got, fmt.Errorf("proposal %s was applied, but closing it failed: %w", ref, err)
 	}
 	got.Proposal.Status = store.DreamAccepted
@@ -352,7 +381,18 @@ func dreamSizeBefore(repoDir string, p store.DreamProposal) dreamSize {
 		return z
 	case "supersede", "merge":
 		z.in = 1
-	case "errata", "retire":
+	case dreamKindRunbook:
+		if p.Target == "" {
+			return z // no note left or changed
+		}
+		if p.Keeps != "" {
+			z.in = 1
+		}
+	case "errata":
+		if dreamRunbookErrata(p) {
+			return z // no note changes
+		}
+	case "retire":
 	default:
 		return z // an instruction touches no note
 	}
@@ -374,7 +414,7 @@ func (z dreamSize) after(repoDir, kind, id string) map[string]string {
 		return nil
 	}
 	n := 0
-	if kind != "retire" && kind != "instruction" {
+	if kind != "retire" && kind != "instruction" && id != "" {
 		text, err := dreamNoteText(repoDir, id)
 		z.unread = z.unread || err != nil
 		n = utf8.RuneCountInString(text)
@@ -438,8 +478,15 @@ func DreamCurrent(repoDir string, instr []lint.InstructionFile, p store.DreamPro
 	if p.From == store.DreamFromNotes {
 		note = dreamNoteText
 	}
+	if dreamRunbookErrata(p) {
+		body, _ := store.LoadRunbookContent(repoDir, p.Target)
+		return body
+	}
 	switch p.Kind {
-	case "errata", "supersede", "retire":
+	case "errata", "supersede", "retire", dreamKindRunbook:
+		if p.Target == "" {
+			return "" // a runbook of the sessions replaces nothing
+		}
 		body, _ := note(repoDir, p.Target)
 		return body
 	case "merge":
@@ -481,4 +528,35 @@ func dreamCardsOf(repoDir string, p store.DreamProposal) (cards, comps []string)
 		}
 	}
 	return cards, comps
+}
+
+// dreamRefused is a refusal of the notes' rules as the accept of a proposal
+// says it: they advise flags, which 'cerne dream accept' does not have.
+type dreamRefused struct {
+	msg string
+	err error
+}
+
+func (e *dreamRefused) Error() string { return e.msg }
+func (e *dreamRefused) Unwrap() error { return e.err }
+
+// dreamAcceptError is err as the accept of proposal ref says it.
+func dreamAcceptError(err error, ref string) error {
+	var similar *SimilarExistsError
+	var why string
+	switch {
+	case errors.As(err, &similar):
+		var ids []string
+		for _, m := range similar.Live {
+			ids = append(ids, m.ID)
+		}
+		why = "the title it writes is like the one of " + strings.Join(ids, ", ")
+	case errors.Is(err, ErrNearComponent):
+		why = "a component it writes is close to one the project already uses (see 'cerne tags')"
+	case errors.Is(err, domain.ErrForbidNotGlossary):
+		why = "the note it writes would hold forbidden words without being a glossary term"
+	default:
+		return err
+	}
+	return &dreamRefused{fmt.Sprintf("proposal %s cannot be applied: %s; nothing was changed — reject it with 'cerne dream reject %s'", ref, why, ref), err}
 }

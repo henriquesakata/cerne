@@ -58,6 +58,10 @@ func renderDreamNote(n store.Note, text string, d dreamNoteData) string {
 			fmt.Fprintf(&b, "Already proposed: %s, waiting for a person. Do not propose it again.\n", what)
 			continue
 		}
+		if p.Status == store.DreamAccepted {
+			fmt.Fprintf(&b, "Already accepted from this same text: %s. Do not propose it again.\n", what)
+			continue
+		}
 		why := ""
 		if p.RejectReason != "" {
 			why = " (" + RedactSecrets(oneLine(p.RejectReason)) + ")"
@@ -105,6 +109,7 @@ const dreamNotesAnswer = `Kinds of proposal (field "kind"), with "target" the N-
 - merge: two or more notes become one. "target" is their ids separated by commas. "proof" quotes each of them.
 - supersede: the note gets shorter, or loses what is not worth keeping. No proof is needed: the person compares both texts.
 - trigger: the note is right and shows up in the wrong place. Only for a note with noise in its "Cards:" line: it was noise in one context and helps, or should, in another. The text does not change. Give "when" (the whole new list of triggers), "components" (the whole new list), or both: leave a key out when that list stays, [] clears it. A trigger is edit:<path> (an exact versioned file, or <dir>/**) or bash:<words> (consecutive words of a shell command). A component is one the project already uses. Never drop a context where the note helped: cerne refuses the proposal.
+- runbook: the note is a procedure, something someone executes from start to end. "title" and "text" are the runbook, "removed" lists what the note said and the runbook does not. When the note only is the procedure, it leaves and points at the runbook. When it mixes a decision, a reason or a trap with the procedure, give also "keeps" (the whole new body of the note, without the steps) and "gist": the note gets shorter and points at the runbook. The runbook does not show up when a file is edited, as the triggers of a note do.
 merge and supersede also need "text" (the whole new body, in markdown), "gist" (the one line an agent needs when the note shows up: what to do or avoid, 160 characters at most) and "removed" (a list with each thing the old text said and the new one does not; [] when nothing left). "title" is optional. The new note inherits the triggers, the components and the links.
 
 cerne checks every quote before a person sees the proposal, and drops the ones that fail:
@@ -114,7 +119,7 @@ cerne checks every quote before a person sees the proposal, and drops the ones t
 `
 
 // dreamNotesPrompts is the request of each part.
-func dreamNotesPrompts(l doclang.Lang, parts [][]dreamNoteBlock, cardsUnread bool, components []string, focus string, file func(int, string) string) []string {
+func dreamNotesPrompts(l doclang.Lang, parts [][]dreamNoteBlock, cardsUnread bool, components, runbooks []string, focus string, file func(int, string) string) []string {
 	var catalog strings.Builder
 	total := 0
 	partOf := map[string]int{}
@@ -142,7 +147,7 @@ func dreamNotesPrompts(l doclang.Lang, parts [][]dreamNoteBlock, cardsUnread boo
 		if focus = strings.TrimSpace(focus); focus != "" {
 			fmt.Fprintf(&b, "\nFocus of this project, from its owner:\n%s\n", focus)
 		}
-		b.WriteString("\n" + dreamNotesAnswer)
+		b.WriteString("\n" + dreamNotesAnswer + "\n" + dreamRunbookFormat(l, runbooks) + "In this pass that errata also takes \"note\": the id of the note it comes from, which stays as it is.\n")
 		fmt.Fprintf(&b, "\nComponents the project uses: %s\n", orNone(strings.Join(components, ", ")))
 		fmt.Fprintf(&b, `
 Answer with ONE JSON array, written to %s, and nothing else in it. Each element is one of:
@@ -150,6 +155,8 @@ Answer with ONE JSON array, written to %s, and nothing else in it. Each element 
 {"kind": "merge", "target": "N-0001,N-0002", "title": "", "text": "", "gist": "", "removed": [""], "proof": [{"note": "N-0001", "text": ""}, {"note": "N-0002", "text": ""}], "reason": ""}
 {"kind": "supersede", "target": "N-0001", "title": "", "text": "", "gist": "", "removed": [""], "reason": ""}
 {"kind": "trigger", "target": "N-0001", "when": ["edit:path/from/the/root/**"], "components": ["name"], "reason": ""}
+{"kind": "runbook", "target": "N-0001", "title": "", "text": "", "removed": [""], "keeps": "", "gist": "", "reason": ""}
+{"kind": "errata", "target": "RB-0001", "note": "N-0001", "text": "", "reason": ""}
 {"kind": "left_out", "text": "N-0001: what you considered", "reason": "why it stays"}
 Use left_out for the notes you seriously considered and kept, 20 at most; it goes nowhere, no note and no queue. An empty array [] is the answer when nothing should change.
 

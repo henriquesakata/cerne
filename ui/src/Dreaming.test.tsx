@@ -592,4 +592,59 @@ describe('Dreaming', () => {
     expect(within(en).getByRole('heading', { name: 'After' }).parentElement).toHaveTextContent('app (added)')
     expect(within(en).getByRole('heading', { name: 'Before' }).parentElement).toHaveTextContent('cli (removed)')
   })
+
+  // F-0734 crit. 1, 5, 6, 7
+  it('shows a runbook beside the note, what stays, who cites it and what stops showing up, and links to the runbook', async () => {
+    const book: DreamProposal = {
+      ...base, n: 20, kind: 'runbook', from: 'notes', target: 'N-0162', target_title: 'Release à mão', title: 'Cortar um release', text: '## Procedimento\n\nS1. taguear',
+      current: 'Taguear e empurrar.', why: 'procedure', excerpts: [], sessions: [], removed: [], note_triggers: ['bash:git tag'], cited_files: ['internal/a.go'], unmeasured: true,
+    }
+    const split: DreamProposal = { ...book, n: 21, why: 'mixed', keeps: 'Só o dono tagueia.', note_triggers: undefined, gist: 'Peça ao dono.' }
+    vi.mocked(fetchDreamProposals).mockResolvedValue([book, split])
+    vi.mocked(decideDream).mockResolvedValue({ ok: true, id: 'RB-0007', diff: '', memory_dir: '' })
+    open('pt-BR', '20')
+    const p = await panel()
+    expect(rows()[0]).toHaveTextContent('Runbook · a nota sai')
+    expect(rows()[1]).toHaveTextContent('Runbook · a nota fica, mais curta')
+    expect(rows()[0]).not.toHaveTextContent('uso não medido')
+    expect(within(p).getByRole('heading', { name: 'Runbook proposto' }).parentElement).toHaveTextContent('S1. taguear')
+    expect(within(p).getByRole('heading', { name: 'Nota atual' }).parentElement).toHaveTextContent('Taguear e empurrar.')
+    expect(within(p).getByText(/deixa de aparecer em bash:git tag/)).toBeInTheDocument()
+    expect(within(p).getByText(/A nota sai e aponta para o runbook/)).toBeInTheDocument()
+    expect(within(p).getByRole('heading', { name: 'Quem ainda cita' }).nextElementSibling).toHaveTextContent('internal/a.go')
+    fireEvent.click(rows()[1])
+    expect((await within(p).findByRole('heading', { name: 'O que fica como nota' })).parentElement).toHaveTextContent('Só o dono tagueia.')
+    expect(within(p).queryByText(/deixa de aparecer/)).not.toBeInTheDocument()
+    fireEvent.click(rows()[0])
+    await within(p).findByText(/deixa de aparecer/)
+    fireEvent.click(within(p).getByRole('button', { name: 'Aceitar' }))
+    expect(await within(p).findByRole('link', { name: 'RB-0007' })).toHaveAttribute('href', '#/rb/RB-0007')
+    cleanup()
+    open('en', '21')
+    expect(within(await panel()).getByRole('heading', { name: 'What stays as a note' })).toBeInTheDocument()
+    expect(rows()[1]).toHaveTextContent('Runbook · the note stays, shorter')
+  })
+
+  // F-0734 crit. 3
+  it('shows the erratum of a runbook as such, with no note sections', async () => {
+    const add: DreamProposal = { ...base, n: 22, kind: 'errata', from: 'notes', target: 'RB-0001', target_title: 'Deploy', text: 'S2 leva uma flag.', current: 'S1. deploy', source_note: 'N-0007', excerpts: [], sessions: [], unmeasured: true }
+    vi.mocked(fetchDreamProposals).mockResolvedValue([add])
+    vi.mocked(decideDream).mockResolvedValue({ ok: true, id: 'RB-0001', diff: '', memory_dir: '' })
+    open('pt-BR', '22')
+    const p = await panel()
+    expect(rows()[0]).toHaveTextContent('Errata · soma ao runbook RB-0001')
+    expect(within(p).getByRole('heading', { name: 'Runbook atual' })).toBeInTheDocument()
+    expect(within(p).getByRole('link', { name: 'N-0007' })).toHaveAttribute('href', '#/n/N-0007')
+    for (const name of ['O que saiu do texto', 'Quem ainda cita']) expect(within(p).queryByRole('heading', { name })).not.toBeInTheDocument()
+    fireEvent.click(within(p).getByRole('button', { name: 'Aceitar' }))
+    expect(await within(p).findByRole('link', { name: 'RB-0001' })).toHaveAttribute('href', '#/rb/RB-0001')
+  })
+
+  // F-0734 crit. 2: a runbook of the sessions says how many sources it came from
+  it('says in the list how many sources a runbook of the sessions has', async () => {
+    vi.mocked(fetchDreamProposals).mockResolvedValue([{ ...base, n: 23, kind: 'runbook', target: '', title: 'Cortar um release', count: 4, sessions: ['s1', 's2', 'pr:1', 'card:F-0001'] }])
+    open('pt-BR')
+    await screen.findByText('Cortar um release', { selector: '.dreaming-row-title, .dreaming-row-title *' })
+    expect(rows()[0]).toHaveTextContent('Runbook · em 4 fontes (2 sessões, 1 PR, 1 card)')
+  })
 })

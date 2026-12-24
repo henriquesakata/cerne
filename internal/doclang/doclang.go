@@ -341,6 +341,9 @@ const (
 	Assumed
 	TreeProgress
 	ProposeNow
+	// SourceLabel opens the line of a runbook of the dreaming that links what
+	// it came from (F-0734): "Origem: [[N-0001]]".
+	SourceLabel
 	numTerms
 )
 
@@ -395,6 +398,7 @@ var terms = map[Term]map[Lang]form{
 	Assumed:             {PT: {`Assumi`, "Assumi:"}, EN: {`Assumed`, "Assumed:"}},
 	TreeProgress:        {PT: {`[ÁA]rvore`, "Árvore: <n> resolvidas · <n> abertas · <n> suposições"}, EN: {`Tree`, "Tree: <n> resolved · <n> open · <n> assumptions"}},
 	ProposeNow:          {PT: {`prop(?:õ|o)e j(?:á|a)`, "propõe já"}, EN: {`propose now`, "propose now"}},
+	SourceLabel:         {PT: {`Origem`, "Origem"}, EN: {`Source`, "Source"}},
 	AlternativeStandard: {PT: {`padr(?:ã|a\x{0303}|a)o alternativo`, "padrão alternativo"}, EN: {`alternative standard`, "alternative standard"}},
 }
 

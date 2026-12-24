@@ -44,6 +44,11 @@ type DreamView struct {
 	Notes       []DreamNoteSeen `json:"notes,omitempty"`
 	// Lost is set only for a repeated note that has something of its own.
 	Lost *DreamLost `json:"lost,omitempty"`
+	// NoteTriggers is what stops showing up with a note that leaves for a
+	// runbook (F-0734): a runbook has no trigger.
+	NoteTriggers []string `json:"note_triggers,omitempty"`
+	// SourceNote is the note an erratum of a runbook came from.
+	SourceNote string `json:"source_note,omitempty"`
 	// Unmeasured: this machine recorded no delivery at all, so the zeros of
 	// Notes say nothing.
 	Unmeasured bool     `json:"unmeasured,omitempty"`
@@ -69,12 +74,19 @@ func DreamViews(repoDir, projDir, cacheDir string, instr []lint.InstructionFile)
 	var views []DreamView
 	var ids []string // the notes the live proposals of the pass over the notes change
 	for _, p := range open {
-		v := DreamView{DreamProposal: p, Current: DreamCurrent(repoDir, instr, p)}
+		v := DreamView{DreamProposal: p, Current: DreamCurrent(repoDir, instr, p), SourceNote: dreamSourceNote(p)}
 		if id, _, _ := strings.Cut(p.Target, ","); id != "" && p.Kind != "instruction" {
 			n, _ := store.LoadNote(repoDir, id) // a deleted note is listed by its id alone
 			v.TargetTitle = n.Title
+			if dreamRunbookErrata(p) {
+				rb, _ := store.LoadRunbook(repoDir, id)
+				v.TargetTitle = rb.Title
+			}
+			if p.Kind == dreamKindRunbook && p.Keeps == "" {
+				v.NoteTriggers = n.When
+			}
 		}
-		if v.StaleNote, v.StaleWhy = DreamStale(repoDir, projDir, p); !v.Stale() && p.From == store.DreamFromNotes {
+		if v.StaleNote, v.StaleWhy = DreamStale(repoDir, projDir, p); !v.Stale() && p.From == store.DreamFromNotes && !dreamRunbookErrata(p) {
 			ids = append(ids, dreamTargets(p)...)
 		}
 		views = append(views, v)
@@ -99,7 +111,7 @@ func DreamViews(repoDir, projDir, cacheDir string, instr []lint.InstructionFile)
 	cards, cardsErr := noteCardCounts(repoDir) // unread: the views say so (N-0021)
 	for i := range views {
 		v := &views[i]
-		if v.From != store.DreamFromNotes || v.Stale() {
+		if v.From != store.DreamFromNotes || v.Stale() || dreamRunbookErrata(v.DreamProposal) {
 			continue
 		}
 		moves := v.Kind == dreamKindTrigger // who cites it does not matter: it stays
@@ -166,7 +178,7 @@ func SumDreamNotes(views []DreamView) DreamNotesTotals {
 	var t DreamNotesTotals
 	seen := map[string]bool{}
 	for _, v := range views {
-		if v.From != store.DreamFromNotes || v.Stale() || v.Kind == dreamKindTrigger {
+		if v.From != store.DreamFromNotes || v.Stale() || v.Kind == dreamKindTrigger || dreamRunbookErrata(v.DreamProposal) {
 			continue
 		}
 		for _, n := range v.Notes {
@@ -176,9 +188,13 @@ func SumDreamNotes(views []DreamView) DreamNotesTotals {
 				t.Before += n.Chars
 			}
 		}
-		if v.Kind != "retire" {
+		text := v.Text
+		if v.Kind == dreamKindRunbook {
+			text = v.Keeps // the runbook is not a note: only what stays enters
+		}
+		if v.Kind != "retire" && text != "" {
 			t.Enter++
-			t.After += utf8.RuneCountInString(v.Text)
+			t.After += utf8.RuneCountInString(text)
 		}
 	}
 	return t

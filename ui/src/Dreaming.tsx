@@ -198,7 +198,7 @@ function Meta({ p }: { p: DreamProposal }) {
   const from = (kind: string) => p.sessions.filter((id) => id.startsWith(kind)).length
   return (
     <>
-      <strong>{t.dream.kind[p.kind]}</strong> · {p.stale_why ? <strong className="dreaming-stale">{t.dream.stale}</strong> : p.kind === 'trigger' ? <PlaceLine p={p} /> : p.from === 'notes' ? <Use p={p} /> : t.dream.sessions(p.count, from('pr:'), from('card:'))}
+      <strong>{t.dream.kind[p.kind]}</strong> · {p.stale_why ? <strong className="dreaming-stale">{t.dream.stale}</strong> : p.kind === 'trigger' ? <PlaceLine p={p} /> : p.kind === 'runbook' && p.target ? (p.keeps ? t.dream.splitsRunbook : t.dream.becomesRunbook) : onRunbook(p) ? t.dream.addsToRunbook(p.target ?? '') : p.from === 'notes' ? <Use p={p} /> : t.dream.sessions(p.count, from('pr:'), from('card:'))}
       {p.scope === 'personal' && <> · {t.dream.machineOnly}</>}
     </>
   )
@@ -210,6 +210,9 @@ function Use({ p }: { p: DreamProposal }) {
   const sum = (key: 'deliveries' | 'uses') => (p.notes ?? []).reduce((n, note) => n + note[key], 0)
   return <>{p.unmeasured ? t.dream.unmeasured : t.dream.use(sum('deliveries'), sum('uses'))}</>
 }
+
+// onRunbook: an erratum of a runbook (F-0734), which changes no note.
+const onRunbook = (p: DreamProposal) => p.kind === 'errata' && !!p.target?.startsWith('RB-')
 
 const targets = (p: DreamProposal) => (p.target ?? '').split(',').join(', ')
 const firstLine = (p: DreamProposal) => p.text.trim().split('\n')[0].replace(/^[#\s]+/, '').slice(0, 80)
@@ -251,22 +254,36 @@ function Proposal({ p, heading, busy, error, decide }: { p: DreamProposal; headi
         {error && <p role="alert" className="form-error">{error}</p>}
       </header>
       <div className="dream-item">
-        {p.stale_why && <p>{t.dream.staleWhy[p.kind === 'trigger' && p.stale_why === 'changed' ? 'moved' : p.stale_why](p.stale_note ?? '')} {t.dream.staleHint}</p>}
+        {p.stale_why && <p>{onRunbook(p) && p.stale_note === p.target ? t.dream.runbookGone(p.stale_note ?? '') : t.dream.staleWhy[p.kind === 'trigger' && p.stale_why === 'changed' ? 'moved' : p.stale_why](p.stale_note ?? '')} {t.dream.staleHint}</p>}
+        {p.source_note && <p>{t.dream.fromNote} <Entity id={p.source_note} /></p>}
         {p.title && p.target && <p><code>{targets(p)}</code> {p.target_title}</p>}
         {p.scope === 'personal' && <p>{t.dream.personalNote}</p>}
         {p.kind === 'trigger' ? <Place p={p} /> : (
           <div className="dream-compare">
             <div>
-              <h3>{t.dream.proposed}</h3>
+              <h3>{p.kind === 'runbook' ? t.dream.runbookProposed : t.dream.proposed}</h3>
               {p.from === 'notes' && p.kind === 'retire' ? <p>{t.dream.leaves}</p> : <div className="doc"><Markdown>{p.text}</Markdown></div>}
             </div>
             {p.current && (
               <div>
-                <h3>{p.kind === 'instruction' ? t.dream.currentLine : t.dream.current}</h3>
+                <h3>{p.kind === 'instruction' ? t.dream.currentLine : onRunbook(p) ? t.dream.runbookCurrent : t.dream.current}</h3>
                 <div className="doc"><Markdown>{p.current}</Markdown></div>
               </div>
             )}
           </div>
+        )}
+        {p.kind === 'runbook' && p.target && (
+          p.keeps ? (
+            <div>
+              <h3>{t.dream.keeps}</h3>
+              <div className="doc"><Markdown>{p.keeps}</Markdown></div>
+            </div>
+          ) : (
+            <>
+              <p>{t.dream.leavesToRunbook}</p>
+              {!!p.note_triggers?.length && <p>{t.dream.triggersGo(p.note_triggers.join(', '))}</p>}
+            </>
+          )
         )}
         {p.reason && (
           <>
@@ -378,7 +395,7 @@ function Evidence({ p }: { p: DreamProposal }) {
           </ul>
         </>
       )}
-      {p.kind !== 'retire' && p.kind !== 'trigger' && (
+      {p.kind !== 'retire' && p.kind !== 'trigger' && !onRunbook(p) && (
         <>
           <h3>{t.dream.removed}</h3>
           {p.removed?.length ? <ul className="dream-excerpts">{p.removed.map((x, i) => <li key={i}>{x}</li>)}</ul> : <p>{t.dream.removedNone}</p>}
@@ -405,7 +422,7 @@ function Evidence({ p }: { p: DreamProposal }) {
           )}
         </>
       )}
-      {!p.stale_why && p.kind !== 'trigger' && (
+      {!p.stale_why && p.kind !== 'trigger' && !onRunbook(p) && (
         <>
           <h3>{t.dream.cites}</h3>
           {p.cites_unread ? (
@@ -499,6 +516,8 @@ function Decided({ d: { p, res }, next, heading }: { d: Done; next?: DreamPropos
             <p>{t.dream.appliedInstruction}</p>
             <pre className="dream-diff">{res.diff}</pre>
           </>
+        ) : p.kind === 'runbook' || onRunbook(p) ? (
+          <p>{t.dream.appliedRunbook} <Entity id={res.id} />.</p>
         ) : (
           <p>{t.dream.appliedNote} <a href={`#/n/${res.id}`}>{res.id}</a>.</p>
         )}

@@ -117,6 +117,12 @@ type DreamResult struct {
 	MovedAfterHelped  int  `json:"moved_after_helped"`
 	MovedAfterNoise   int  `json:"moved_after_noise"`
 	MovedAnswered     bool `json:"moved_answered"`
+	// The runbooks it created (F-0734) and their runs since: a run that
+	// stopped failed, one closed done with no stop succeeded.
+	Runbooks   int `json:"runbooks"`
+	Runs       int `json:"runs"`
+	RunsOK     int `json:"runs_ok"`
+	RunsFailed int `json:"runs_failed"`
 }
 
 // dreamCollections is the collections of one pass, oldest first.
@@ -365,8 +371,9 @@ func DreamPasses(repoDir string, events []domain.Event, since, until time.Time) 
 // DreamResultOf is what the accepts of [since, until) did, nil with none.
 func DreamResultOf(events []domain.Event, since, until time.Time) *DreamResult {
 	var r DreamResult
-	written := map[string]time.Time{} // note created or rewritten -> its first accept
-	moved := map[string]time.Time{} // note that changed place -> its first accept
+	written := map[string]time.Time{}  // note created or rewritten -> its first accept
+	moved := map[string]time.Time{}    // note that changed place -> its first accept
+	runbooks := map[string]time.Time{} // runbook the dreaming created -> its accept
 	found := false
 	for _, e := range events {
 		if e.Type != "dream.accepted" || e.At.Before(since) || !e.At.Before(until) {
@@ -383,12 +390,18 @@ func DreamResultOf(events []domain.Event, since, until time.Time) *DreamResult {
 		case "supersede":
 			r.Shortened++
 		case "errata":
+			if strings.HasPrefix(e.EntityID, "RB-") {
+				continue // of a runbook (F-0734): no note was corrected
+			}
 			r.Errata++
 		case "new":
 			r.New++
 		case "instruction":
 			r.Instructions++
 			continue // no note, no text
+		case dreamKindRunbook:
+			r.Runbooks++
+			runbooks[e.EntityID] = e.At
 		case dreamKindTrigger: // the text stays: no size
 			if at, ok := moved[e.EntityID]; !ok || e.At.Before(at) {
 				moved[e.EntityID] = e.At
@@ -401,8 +414,12 @@ func DreamResultOf(events []domain.Event, since, until time.Time) *DreamResult {
 		} else {
 			r.Unsized++
 		}
-		if at, ok := written[e.EntityID]; kind != "retire" && (!ok || e.At.Before(at)) {
-			written[e.EntityID] = e.At
+		note := e.EntityID
+		if kind == dreamKindRunbook {
+			note = e.Payload["note"] // "" when the note left, or there was none
+		}
+		if at, ok := written[note]; note != "" && kind != "retire" && (!ok || e.At.Before(at)) {
+			written[note] = e.At
 		}
 	}
 	if !found {
@@ -410,11 +427,43 @@ func DreamResultOf(events []domain.Event, since, until time.Time) *DreamResult {
 	}
 	r.Helped, r.Noise = answersAbout(events, written, true)
 	r.Answered = r.Helped+r.Noise > 0
+	r.Runs, r.RunsOK, r.RunsFailed = runsOf(events, runbooks)
 	r.Moved = len(moved)
 	r.MovedBeforeHelped, r.MovedBeforeNoise = answersAbout(events, moved, false)
 	r.MovedAfterHelped, r.MovedAfterNoise = answersAbout(events, moved, true)
 	r.MovedAnswered = r.MovedAfterHelped+r.MovedAfterNoise > 0
 	return &r
+}
+
+// runsOf counts the runs of the runbooks of at opened after each one's time.
+// A run that stopped failed; one closed done with no stop succeeded; the rest
+// (open, abandoned) is neither.
+func runsOf(events []domain.Event, at map[string]time.Time) (runs, ok, failed int) {
+	stopped := map[string]bool{} // run -> whether a step stopped it
+	done := map[string]bool{}
+	for _, e := range events {
+		switch e.Type {
+		case "work.started":
+			if since, mine := at[e.Payload["runbook"]]; mine && e.At.After(since) {
+				stopped[e.EntityID] = false
+			}
+		case "run.step":
+			if _, mine := stopped[e.EntityID]; mine && e.Payload["state"] == RunPare {
+				stopped[e.EntityID] = true
+			}
+		case "work.done":
+			done[e.EntityID] = true
+		}
+	}
+	for id, pare := range stopped {
+		switch {
+		case pare:
+			failed++
+		case done[id]:
+			ok++
+		}
+	}
+	return len(stopped), ok, failed
 }
 
 // answersAbout is on how many cards the notes of at helped and were noise, by

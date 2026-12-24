@@ -63,6 +63,8 @@ type DreamPass struct {
 	Cards         int      `json:"cards,omitempty"`
 	CardsWithText int      `json:"cards_with_text,omitempty"`
 	Components    []string `json:"components,omitempty"`
+	// Runbooks is the active runbooks as the request lists them (F-0734).
+	Runbooks []string `json:"-"`
 	// The digests other machines shared (F-0633): how many were read, how many
 	// were left out (unreadable or over the size cap) and why.
 	Remote        int    `json:"remote,omitempty"`
@@ -257,7 +259,7 @@ const dreamMaxCited = 30
 
 var dreamNoteID = regexp.MustCompile(`^N-\d+$`)
 
-var dreamKinds = []string{"new", "errata", "supersede", "merge", "retire", "instruction"}
+var dreamKinds = []string{"new", "errata", "supersede", "merge", "retire", "instruction", dreamKindRunbook}
 
 // FilterDreamProposals keeps the proposals that pass every check and counts
 // the others by reason (the DreamDrop constants): a known kind and scope, a
@@ -337,7 +339,15 @@ func checkDreamProposal(repoDir string, digests map[string]DreamSession, instr [
 	slices.Sort(sessions)
 	p.Sessions, p.Count, p.Excerpts = sessions, len(sessions), kept
 	switch r.Kind {
+	case dreamKindRunbook:
+		p.Target, p.Line = "", ""
+		if reason := dreamRunbookDrop(repoDir, r.Title, r.Text); reason != "" {
+			return p, reason, nil
+		}
 	case "errata", "supersede", "retire":
+		if r.Kind == "errata" && dreamActiveRunbook(repoDir, p.Target) {
+			break
+		}
 		if !dreamNoteTarget(repoDir, p.Target, r.Kind != "errata") {
 			return p, DreamDropTarget, nil
 		}
@@ -479,6 +489,10 @@ func IngestDream(repoDir, projDir, cacheDir string, pass DreamPass, instr []lint
 		res = DreamIngest{Received: len(raw), Dropped: dropped, LeftOut: leftOut, LeftOutTotal: leftOutTotal}
 		personal = slices.Clone(mine)
 		for _, p := range kept {
+			if dreamTitleWaits(repoDir, projDir, p, queue) {
+				dropped[DreamDropAlready]++
+				continue
+			}
 			p.CreatedAt = now.UTC()
 			if p.Scope == "personal" {
 				nPers++

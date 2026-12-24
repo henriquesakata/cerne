@@ -32,34 +32,35 @@ func CreateRunbook(repoDir, projDir, title, body string) (store.Runbook, error) 
 	// (F-0122): concurrent creations serialize instead of minting the same id.
 	var rb store.Runbook
 	err := MutateAndSnapshot(repoDir, projDir, func() (string, error) {
-		id, err := store.NextID(repoDir, "RB")
-		if err != nil {
+		var err error
+		if rb, err = writeRunbook(repoDir, store.Runbook{Title: title}, body, by); err != nil {
 			return "", err
 		}
-		now := time.Now().UTC()
-		rb = store.Runbook{
-			ID:        id,
-			Title:     title,
-			State:     domain.RunbookActive,
-			CreatedAt: now,
-			UpdatedAt: now,
-		}
-		if err := store.SaveRunbook(repoDir, rb); err != nil {
-			return "", err
-		}
-		if err := writeRunbookBody(repoDir, id, title, body); err != nil {
-			return "", err
-		}
-		ev := domain.NewEvent(id, "runbook.created", withAuthor(map[string]string{"title": title}, by), EventActor())
-		if err := store.AppendEvent(repoDir, ev); err != nil {
-			return "", err
-		}
-		return fmt.Sprintf("cerne: create %s (%s)", id, title), nil
+		return fmt.Sprintf("cerne: create %s (%s)", rb.ID, title), nil
 	})
 	if err != nil {
 		return store.Runbook{}, err
 	}
 	return rb, nil
+}
+
+// writeRunbook mints a new active runbook from rb's title and tags, with its
+// document and its event, inside the caller's commit.
+func writeRunbook(repoDir string, rb store.Runbook, body string, by DocAuthor) (store.Runbook, error) {
+	id, err := store.NextID(repoDir, "RB")
+	if err != nil {
+		return rb, err
+	}
+	now := time.Now().UTC()
+	rb.ID, rb.State, rb.CreatedAt, rb.UpdatedAt = id, domain.RunbookActive, now, now
+	if err := store.SaveRunbook(repoDir, rb); err != nil {
+		return rb, err
+	}
+	if err := writeRunbookBody(repoDir, id, rb.Title, body); err != nil {
+		return rb, err
+	}
+	ev := domain.NewEvent(id, "runbook.created", withAuthor(map[string]string{"title": rb.Title}, by), EventActor())
+	return rb, store.AppendEvent(repoDir, ev)
 }
 
 // TransitionRunbook supersedes runbook id by runbook `by` in the backend clone at

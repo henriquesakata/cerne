@@ -42,13 +42,14 @@ const NoStepFlag = "--no-step"
 // the siblings, in a single backend write. stepless (runbook only) writes the
 // item with no step on purpose (`Sem passo: sim`). Returns the item ids written.
 func AddErrataSteps(repoDir, projDir, id, text, author string, steps []string, stepless bool) ([]string, error) {
-	return addErrataLinked(repoDir, projDir, id, text, author, steps, stepless, nil)
+	return addErrataLinked(repoDir, projDir, id, text, author, steps, stepless, nil, nil)
 }
 
 // addErrataLinked is AddErrataSteps for a note, which also informs link in the
 // same commit as the erratum (F-0698): a link that cannot be made refuses the
-// whole call and writes nothing.
-func addErrataLinked(repoDir, projDir, id, text, author string, steps []string, stepless bool, link []string) ([]string, error) {
+// whole call and writes nothing. check, when not nil, runs first inside the
+// backend lock (F-0734).
+func addErrataLinked(repoDir, projDir, id, text, author string, steps []string, stepless bool, link []string, check func() error) ([]string, error) {
 	text = strings.TrimSpace(text)
 	if text == "" {
 		return nil, ErrEmptyErrata
@@ -78,6 +79,11 @@ func addErrataLinked(repoDir, projDir, id, text, author string, steps []string, 
 	var ids []string
 	err := MutateAndSnapshot(repoDir, projDir, func() (string, error) {
 		ids = nil
+		if check != nil {
+			if err := check(); err != nil {
+				return "", err
+			}
+		}
 		if err := ensureErrataEntityExists(repoDir, id); err != nil {
 			return "", err
 		}
