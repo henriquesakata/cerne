@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"fmt"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -218,5 +219,90 @@ func TestDream_TheSessionsPassHasAnID(t *testing.T) {
 	}
 	if ids[0] == "" || ids[0] != ids[1] {
 		t.Errorf("pass ids = %q", ids)
+	}
+}
+
+// bindCall runs the bind hook on one Bash call of session sess, as subagent
+// agent when given.
+func bindCall(t *testing.T, projDir, sess, agent, command, stdout string) {
+	t.Helper()
+	stdin := hookJSON(t, sess, projDir, "Bash", map[string]any{"command": command}, map[string]any{"stdout": stdout})
+	if agent != "" {
+		stdin = strings.Replace(stdin, "{", `{"agent_id":"`+agent+`",`, 1)
+	}
+	if o, err := execCerneStdin(t, stdin, "hook", "bind-work"); err != nil {
+		t.Fatalf("bind-work: %v\n%s", err, o)
+	}
+}
+
+func dreamBound(t *testing.T, repoDir, sess, agent string) string {
+	t.Helper()
+	id, _, err := app.CurrentBinding(filepath.Dir(repoDir), repoDir, sess, agent)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return id
+}
+
+// F-0731 crit. 3: only a pass binds. Another dream command may quote a
+// "created (active)" line from a session.
+func TestDream_OnlyAPassBindsTheWorkItOpened(t *testing.T) {
+	projDir, repoDir, _ := dreamWorkProject(t, "Retry backs off.")
+	out := dreamRun1(t, projDir, "--notes")
+	id := allWorks(t, repoDir)[0].ID
+	for _, command := range []string{"cerne dream pending", "cerne dream pending --json", "cerne dream accept 1", "cerne dream reject 1", "cerne dream --ingest", "cerne dream --notes --ingest", "cerne dream forget", "cerne dream --dir . pending"} {
+		bindCall(t, projDir, dreamSess, "", command, out)
+		if got := dreamBound(t, repoDir, dreamSess, ""); got != "" {
+			t.Fatalf("%s bound %s", command, got)
+		}
+	}
+	// another session's work, quoted in the output of this one's pass
+	bindCall(t, projDir, "sess-other", "", "cerne dream --notes", out)
+	if got := dreamBound(t, repoDir, "sess-other", ""); got != "" {
+		t.Errorf("another session was bound to %s", got)
+	}
+	bindCall(t, projDir, dreamSess, "", "cerne dream --notes 2>&1 | tail -5", out)
+	if got := dreamBound(t, repoDir, dreamSess, ""); got != id {
+		t.Errorf("the pass bound %q, want %s", got, id)
+	}
+}
+
+// F-0731 crit. 3: a dream command in the same call never costs the card its
+// binding.
+func TestDream_ACallThatAlsoStartsACardBindsTheCard(t *testing.T) {
+	for _, chain := range []string{"cerne feature start %s && cerne dream pending", "cerne dream pending && cerne feature start %s",
+		"cerne feature start %s && cerne dream", "cerne dream --notes; cerne feature start %s"} {
+		projDir, repoDir, _ := dreamWorkProject(t, "Retry backs off.")
+		card := approvedWithPlan(t, projDir, repoDir)
+		mustCerne(t, "feature", "start", card, "--dir", projDir)
+		command := fmt.Sprintf(chain, card)
+		bindCall(t, projDir, dreamSess, "", command, "No open dream proposals.")
+		if got := dreamBound(t, repoDir, dreamSess, ""); got != card {
+			t.Errorf("%s: bound %q, want %s", command, got, card)
+		}
+	}
+}
+
+// F-0731 crit. 3: the command cannot tell which subagent calls it, so it opens a
+// work; the hook does not move a subagent that is on a card. The collection
+// closes that work, with no cost.
+func TestDream_ASubagentOnACardKeepsIt(t *testing.T) {
+	projDir, repoDir, cacheDir := dreamWorkProject(t, "Retry backs off.")
+	card := approvedWithPlan(t, projDir, repoDir)
+	mustCerne(t, "feature", "start", card, "--dir", projDir)
+	if err := app.BindSessionAgent(cacheDir, dreamSess, "a1", "claude-code", card); err != nil {
+		t.Fatal(err)
+	}
+	out := dreamRun1(t, projDir, "--notes")
+	bindCall(t, projDir, dreamSess, "a1", "cerne dream --notes", out)
+	if got := dreamBound(t, repoDir, dreamSess, "a1"); got != card {
+		t.Fatalf("the subagent moved to %q", got)
+	}
+	writeDreamNotesAnswer(t, projDir, "1", "[]")
+	dreamRun1(t, projDir, "--notes", "--ingest")
+	id := lastDreamEvent(t, repoDir, "dream.notes_ingested")["work"]
+	w, err := store.LoadWork(repoDir, id)
+	if err != nil || w.State != domain.WorkDone || w.Cost == nil || w.Cost.Unmeasured == "" || w.Cost.Weighted != 0 {
+		t.Errorf("work %q = %+v, %v; want done and unmeasured", id, w, err)
 	}
 }
