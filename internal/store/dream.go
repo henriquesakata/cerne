@@ -71,6 +71,17 @@ type DreamOwn struct {
 	Removed []string `json:"removed,omitempty"`
 }
 
+// UnmarshalJSON reads a wrong shape as empty, so that an answer of a pass is
+// not lost for it: the fourth answer is (F-0740).
+func (o *DreamOwn) UnmarshalJSON(data []byte) error {
+	type shape DreamOwn
+	var v shape
+	if json.Unmarshal(data, &v) == nil {
+		*o = DreamOwn(v)
+	}
+	return nil
+}
+
 // DreamCheck is the check a "check" proposal asks for (F-0736): what it
 // confirms, whether it is a test, a lint rule or a hook, the versioned file or
 // folder it would go in, what it says on a failure and examples of each, one

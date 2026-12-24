@@ -37,6 +37,33 @@ func eachRaw(t *testing.T, condition string, sides ...map[string]any) string {
 	return string(data)
 }
 
+// F-0740 crit. 3: a wrong shape in the two new keys costs only the field, not
+// the whole answer.
+func TestFilterDreamNotes_ConflictEachInItsCaseWrongShape(t *testing.T) {
+	repo, proj, _, pass := conflictFixture(t)
+	n1 := eachSide("N-0001", conflictN1, "Say Tuesdays there.", "Trains go out on Tuesdays.")
+	n2 := eachSide("N-0002", conflictN2, "Say any day there.", "A hotfix goes out any day.")
+	good := eachRaw(t, eachCondition, n1, n2)
+	with := func(own any) map[string]any {
+		s := eachSide("N-0002", conflictN2, "Say any day there.", "x")
+		s["own"] = own
+		return s
+	}
+	bad := map[string]string{
+		"own is a string":         eachRaw(t, eachCondition, n1, with("")),
+		"own is a list":           eachRaw(t, eachCondition, n1, with([]string{"a"})),
+		"removed is a string":     eachRaw(t, eachCondition, n1, with(map[string]any{"text": "A hotfix.", "gist": "g", "removed": "x"})),
+		"condition is a list":     strings.Replace(good, `"condition":`, `"condition":["a"],"was":`, 1),
+		"condition is an object": strings.Replace(good, `"condition":`, `"condition":{"a":1},"was":`, 1),
+	}
+	for name, raw := range bad {
+		kept, dropped := triggerFilter(t, repo, proj, pass, nil, raw)
+		if len(kept) != 1 || kept[0].When != "" || kept[0].Sides[0].Own != nil || kept[0].Sides[1].Own != nil {
+			t.Errorf("%s: kept %+v, dropped %v", name, kept, dropped)
+		}
+	}
+}
+
 // F-0740 crit. 2, 3, 4: the field is optional and all or nothing, and what goes
 // into a note passes the rules of the text that replaces a losing one.
 func TestFilterDreamNotes_ConflictEachInItsCase(t *testing.T) {

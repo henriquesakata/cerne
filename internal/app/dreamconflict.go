@@ -177,7 +177,7 @@ func (c dreamNotesCheck) conflict(p *store.DreamProposal, r RawDreamNote) string
 // each side's own text under the rules of the text that would replace it. With
 // anything missing or hidden the contradiction is queued with three answers.
 func (c dreamNotesCheck) eachCase(p *store.DreamProposal, r RawDreamNote) {
-	when := oneLine(r.Condition)
+	when := oneLine(string(r.Condition))
 	if when == "" || RedactSecrets(when) != when {
 		return
 	}
