@@ -696,11 +696,21 @@ it('rejects with a ready reason when both hold, and offers no side of a stale on
   open('en', '7')
   fireEvent.click(await screen.findByRole('button', { name: 'Both hold' }))
   await screen.findByText('Rejected.')
-  expect(decideDream).toHaveBeenCalledWith('7', 'reject', 'both hold', undefined)
+  expect(decideDream).toHaveBeenCalledWith('7', 'reject', 'both hold')
   cleanup()
   vi.mocked(fetchDreamProposals).mockResolvedValue([{ ...conflict, stale_why: 'changed', stale_note: 'CLAUDE.md' }])
   open('en', '7')
   const p = await panel()
   expect(p).toHaveTextContent('CLAUDE.md changed or left after the pass.')
   expect(within(p).getAllByRole('button').map((b) => b.textContent)).toEqual(['Reject'])
+  // nobody said both hold: a stale one, or one with no sides, is rejected bare
+  for (const broken of [{ ...conflict, stale_why: 'changed' as const, stale_note: 'CLAUDE.md' }, { ...conflict, sides: undefined, sides_seen: undefined }]) {
+    cleanup()
+    vi.mocked(decideDream).mockClear()
+    vi.mocked(fetchDreamProposals).mockResolvedValue([broken])
+    open('en', '7')
+    fireEvent.click(within(await panel()).getByRole('button', { name: 'Reject' }))
+    await screen.findByText('Rejected.')
+    expect(vi.mocked(decideDream).mock.calls).toEqual([['7', 'reject']])
+  }
 })

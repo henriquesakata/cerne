@@ -74,19 +74,19 @@ export default function Dreaming({ hash }: { hash: string }) {
   // The server commits before it answers, and the queue is reread on that
   // commit: a decision on its way keeps its proposal on the panel (crit. 18).
   const p = open.find((o) => dreamRef(o) === ref) ?? (busy ? ask.p : undefined)
-  const send = async (proposal: DreamProposal, action: 'accept' | 'reject', after: string[], keep?: string) => {
+  const send = async (proposal: DreamProposal, action: 'accept' | 'reject', after: string[], keep?: string, reason?: string) => {
     const at = dreamRef(proposal)
     setAsked((a) => ({ ...a, [at]: { p: proposal } }))
-    // A contradiction takes the side that holds, or, both holding, a ready reason.
-    const r = await (proposal.kind === 'conflict' ? decideDream(at, action, action === 'reject' ? 'both hold' : '', keep) : decideDream(at, action))
+    // Only what the person said goes: the side that holds, or that both do.
+    const r = await (keep ? decideDream(at, action, '', keep) : reason ? decideDream(at, action, reason) : decideDream(at, action))
     if (r.ok) setDone((d) => ({ ...d, [at]: { p: proposal, after, res: action === 'accept' ? r : undefined, keep } }))
     else setAsked((a) => ({ ...a, [at]: { p: proposal, error: r.error } }))
     return r
   }
-  const decide = async (proposal: DreamProposal, action: 'accept' | 'reject', keep?: string) => {
+  const decide = async (proposal: DreamProposal, action: 'accept' | 'reject', keep?: string, reason?: string) => {
     if (busy || batch) return
     const refs = open.map(dreamRef)
-    await send(proposal, action, refs.slice(refs.indexOf(ref) + 1), keep)
+    await send(proposal, action, refs.slice(refs.indexOf(ref) + 1), keep, reason)
     void load.reload()
   }
   const chosen = open.filter((o) => canMark(o) && marked.includes(dreamRef(o)))
@@ -181,7 +181,7 @@ export default function Dreaming({ hash }: { hash: string }) {
           {decided ? (
             <Decided d={decided} next={next} heading={panel} />
           ) : p ? (
-            <Proposal key={ref} p={p} heading={panel} busy={busy || !!batch} error={ask?.error} decide={(action, keep) => void decide(p, action, keep)} />
+            <Proposal key={ref} p={p} heading={panel} busy={busy || !!batch} error={ask?.error} decide={(action, keep, reason) => void decide(p, action, keep, reason)} />
           ) : ref ? (
             <>
               <h2 ref={panel} tabIndex={-1}>{t.dream.gone(ref)}</h2>
@@ -244,10 +244,11 @@ function Title({ p }: { p: DreamProposal }) {
 type Heading = React.RefObject<HTMLHeadingElement | null>
 
 // The buttons lock with aria-disabled, which keeps the focus on the pressed one (F-0302).
-type Decide = (action: 'accept' | 'reject', keep?: string) => void
+type Decide = (action: 'accept' | 'reject', keep?: string, reason?: string) => void
 
 function Proposal({ p, heading, busy, error, decide }: { p: DreamProposal; heading: Heading; busy: boolean; error?: string; decide: Decide }) {
   const { t } = useT()
+  const bothHold = p.kind === 'conflict' && !p.stale_why && !!p.sides
   return (
     <>
       <header className="dreaming-panel-head">
@@ -255,7 +256,7 @@ function Proposal({ p, heading, busy, error, decide }: { p: DreamProposal; headi
         <h2 ref={heading} tabIndex={-1}><Title p={p} /></h2>
         <p className="dream-actions">
           {!p.stale_why && p.kind !== 'conflict' && <button type="button" className="queue-btn-primary" aria-disabled={busy || undefined} onClick={() => decide('accept')}>{t.dream.accept}</button>}
-          <button type="button" className="queue-btn" aria-disabled={busy || undefined} onClick={() => decide('reject')}>{p.kind === 'conflict' && !p.stale_why && p.sides ? t.dream.bothHold : t.dream.reject}</button>
+          <button type="button" className="queue-btn" aria-disabled={busy || undefined} onClick={() => decide('reject', undefined, bothHold ? 'both hold' : undefined)}>{bothHold ? t.dream.bothHold : t.dream.reject}</button>
         </p>
         {error && <p role="alert" className="form-error">{error}</p>}
       </header>
