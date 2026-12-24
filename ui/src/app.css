@@ -5420,5 +5420,12 @@ a.usage-id { color: var(--link); }
 .lint-doubt fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
 .lint-doubt .clarify-free { flex-basis: 100%; }
 
-/* F-0731: the dreaming mark after a work title */
-.costs-works .costs-title .chip { margin-inline-start: 0.5rem; white-space: nowrap; }
+/* F-0731: the seven counts fold into columns, so a number stays near its label
+   on a wide card. */
+.dash-dream { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(15rem, 100%), 1fr)); gap: 0 2.5rem; }
+
+/* F-0731: the dreaming mark takes its own line under a work title, so it never
+   breaks the title, and the filter's box keeps its size beside its label. */
+.costs-title .costs-dream { display: block; width: fit-content; margin-top: 0.2rem; white-space: nowrap; }
+.costs-filters .costs-only { display: flex; width: fit-content; align-items: center; gap: 0.4rem; margin-top: 0.75rem; color: var(--fg); }
+.costs-filters .costs-only input { width: auto; margin: 0; }

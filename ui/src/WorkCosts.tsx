@@ -200,7 +200,7 @@ export default function WorkCostsBody({
           ))}
         </div>
         {(onlyDream || all.works.some((w) => w.dream)) && (
-          <label className="toggle">
+          <label className="costs-only">
             <input type="checkbox" checked={onlyDream} onChange={(e) => onParams({ dream: e.target.checked ? '1' : '' })} />
             {t.costs.works.onlyDream}
           </label>
@@ -247,7 +247,7 @@ export default function WorkCostsBody({
                     <td className="costs-id">{w.id || '—'}</td>
                     <td className="costs-title">
                       {w.title}
-                      {w.dream && <span className="chip">{dreamTitle(w)}</span>}
+                      {w.dream && <span className="chip chip-candidate costs-dream">{dreamTitle(w)}</span>}
                     </td>
                     <td className="costs-level">
                       {/* the chip the work wears on Activity: done in green, abandoned struck */}

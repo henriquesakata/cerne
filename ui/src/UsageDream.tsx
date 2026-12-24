@@ -32,19 +32,21 @@ export default function DreamBlock({ dream }: { dream: DreamReport | null | unde
             {dream.per_accepted === null ? m.perAcceptedNone : m.perAccepted(fmtTok(dream.per_accepted, lang))}
             {dream.cost_left_out > 0 && <span className="muted"> · {m.leftOut(dream.cost_left_out)}</span>}
           </p>
-          <div className="dash-process-scroll">
+          <div className="usage-scroll">
             <table className="manage-table" aria-label={m.passes}>
               <thead>
                 <tr>
-                  {m.cols.map((c) => (
-                    <th key={c}>{c}</th>
+                  {m.cols.map((c, i) => (
+                    <th key={c} className={i >= 3 && i <= 5 ? 'usage-num' : undefined}>
+                      {c}
+                    </th>
                   ))}
                 </tr>
               </thead>
               <tbody>
                 {dream.passes.map((p) => (
                   <tr key={`${p.at} ${p.type}`}>
-                    <td>{instant(p.at, 'datetime')}</td>
+                    <td className="usage-when">{instant(p.at, 'datetime')}</td>
                     <td>{m.types[p.type] ?? p.type}</td>
                     <td>{p.version || <span className="muted">{m.unmeasured}</span>}</td>
                     <td className="usage-num">{p.read}</td>
@@ -55,14 +57,15 @@ export default function DreamBlock({ dream }: { dream: DreamReport | null | unde
                     </td>
                     <td>
                       {Object.entries(p.dropped).map(([reason, n]) => (
-                        <div key={reason}>{`${reason}: ${n}`}</div>
+                        <div key={reason}>{`${m.dropped[reason] ?? reason}: ${n}`}</div>
                       ))}
                       {Object.keys(p.dropped).length === 0 && '—'}
                     </td>
                     <td>
-                      <div>{m.accepted(p.accepted)}</div>
-                      <div>{m.rejected(p.rejected)}</div>
-                      <div>{m.open(p.open)}</div>
+                      {p.accepted > 0 && <div>{m.accepted(p.accepted)}</div>}
+                      {p.rejected > 0 && <div>{m.rejected(p.rejected)}</div>}
+                      {p.open > 0 && <div className="muted">{m.open(p.open)}</div>}
+                      {p.accepted + p.rejected + p.open === 0 && '—'}
                     </td>
                     <td>{cost(p.cost)}</td>
                   </tr>
@@ -75,26 +78,30 @@ export default function DreamBlock({ dream }: { dream: DreamReport | null | unde
       {dream.rates.length > 0 && (
         <>
           <h3>{m.rates}</h3>
-          <table className="manage-table" aria-label={m.rates}>
-            <thead>
-              <tr>
-                {m.rateCols.map((c) => (
-                  <th key={c}>{c}</th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              {dream.rates.map((r) => (
-                <tr key={r.kind}>
-                  <td>{kind(r.kind)}</td>
-                  <td className="usage-num">{r.accepted}</td>
-                  <td className="usage-num">{r.rejected}</td>
-                  <td className="usage-num">{r.open}</td>
-                  <td className="usage-num">{r.rate === null ? '—' : `${Math.round(r.rate * 100)}%`}</td>
+          <div className="usage-scroll">
+            <table className="manage-table" aria-label={m.rates}>
+              <thead>
+                <tr>
+                  {m.rateCols.map((c, i) => (
+                    <th key={c} className={i > 0 ? 'usage-num' : undefined}>
+                      {c}
+                    </th>
+                  ))}
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {dream.rates.map((r) => (
+                  <tr key={r.kind}>
+                    <td>{kind(r.kind)}</td>
+                    <td className="usage-num">{r.accepted}</td>
+                    <td className="usage-num">{r.rejected}</td>
+                    <td className="usage-num">{r.open}</td>
+                    <td className="usage-num">{r.rate === null ? '—' : `${Math.round(r.rate * 100)}%`}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
           <p className="muted">{m.rateNote}</p>
         </>
       )}

@@ -12,19 +12,19 @@ export default function DashboardDream({ dream }: { dream: DreamResult | null | 
   const sized = dream.chars_before + dream.chars_after > 0 || dream.unsized === 0
   const lines: [string, string | number][] = [
     [m.retired, dream.retired],
-    [m.merged, `${dream.merged} → ${dream.merged_into}`],
+    [m.merged, dream.merged ? `${dream.merged} → ${dream.merged_into}` : 0],
     [m.shortened, dream.shortened],
     [m.errata, dream.errata],
     [m.new, dream.new],
     [m.instructions, dream.instructions],
-    [m.text, sized ? m.chars(`${delta > 0 ? '+' : delta < 0 ? '−' : ''}${Math.abs(delta).toLocaleString(lang)}`) : m.unmeasured],
+    [m.text, sized ? m.chars(`${delta > 0 ? '+' : delta < 0 ? '−' : ''}${new Intl.NumberFormat(lang).format(Math.abs(delta))}`) : m.unmeasured],
   ]
   return (
     <section className="dash-card">
       <h2>
         <a href={DREAMING}>{m.title}</a>
       </h2>
-      <ul className="dash-list">
+      <ul className="dash-list dash-dream">
         {lines.map(([label, value]) => (
           <li key={label}>
             <span>{label}</span>

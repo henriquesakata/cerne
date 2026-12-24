@@ -45,7 +45,7 @@ describe('Uso dos agentes — bloco Dreaming', () => {
   it('mostra cada passada, com o que leu, recebeu, enfileirou, descartou e foi decidido', () => {
     render(<DreamBlock dream={report} />)
     const [sessions, notes] = rows('Passadas do dreaming')
-    for (const want of ['sessões', '0.22.0', '61', '13', '10', '+2 pessoais', 'unknown-session: 1', '9 aceitas', '0 rejeitadas', '1 aberta', compact(900_000)]) expect(sessions).toContain(want)
+    for (const want of ['sessões', '0.22.0', '61', '13', '10', '+2 pessoais', 'sessão desconhecida: 1', '9 aceitas', '1 aberta', compact(900_000)]) expect(sessions).toContain(want)
     for (const want of ['notas', '172', '36 abertas', 'não medido']) expect(notes).toContain(want)
   })
 
@@ -63,6 +63,11 @@ describe('Uso dos agentes — bloco Dreaming', () => {
     const { container } = render(<DreamBlock dream={report} />)
     expect(container.textContent).toContain(`Custo por proposta aceita: ${compact(100_000)} tokens ponderados`)
     expect(container.textContent).toContain('1 passada(s) sem custo próprio medido ficaram de fora')
+  })
+
+  it('passada medida sem proposta aceita não vira custo não medido', () => {
+    const { container } = render(<DreamBlock dream={{ ...report, passes: [pass({ accepted: 0 })], per_accepted: null, cost_left_out: 0 }} />)
+    expect(container.textContent).toContain('nenhuma passada com custo medido teve proposta aceita')
   })
 
   it('diz onde está o custo que não é da passada', () => {
