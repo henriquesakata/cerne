@@ -390,6 +390,9 @@ func DreamResultOf(events []domain.Event, since, until time.Time) *DreamResult {
 		case "supersede":
 			r.Shortened++
 		case "errata":
+			if strings.HasPrefix(e.EntityID, "RB-") {
+				continue // of a runbook (F-0734): no note was corrected
+			}
 			r.Errata++
 		case "new":
 			r.New++

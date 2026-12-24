@@ -495,3 +495,15 @@ func TestDreamResultOf_RunbooksAndTheirRuns(t *testing.T) {
 		t.Fatalf("result = %+v, want %+v", got, want)
 	}
 }
+
+// F-0734 crit. 8: the erratum of a runbook corrects no note.
+func TestDreamResultOf_TheErratumOfARunbookIsNotANote(t *testing.T) {
+	events := []domain.Event{
+		dreamEv(dreamT0, "RB-0001", "dream.accepted", map[string]string{"kind": "errata", "target": "RB-0001", "notes_out": "0", "notes_in": "0", "chars_before": "0", "chars_after": "0"}),
+		dreamEv(dreamT0.Add(time.Hour), "F-0001", eventNoteFeedback, map[string]string{"helped": "RB-0001"}),
+	}
+	got := DreamResultOf(events, dreamT0.Add(-time.Hour), dreamT0.Add(time.Hour*2))
+	if got == nil || *got != (DreamResult{}) {
+		t.Fatalf("result = %+v", got)
+	}
+}
