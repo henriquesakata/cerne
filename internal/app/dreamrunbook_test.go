@@ -612,13 +612,13 @@ func TestDreamAcceptError_NamesNoFlag(t *testing.T) {
 		&NearComponentError{Component: "clii", Near: "cli"},
 		fmt.Errorf("%w: add --component glossary", domain.ErrForbidNotGlossary),
 	} {
-		got := dreamAcceptError(err, "3")
+		got := dreamAcceptError(err, "3", dreamKindRunbook)
 		if strings.Contains(got.Error(), "--") || !strings.Contains(got.Error(), "cerne dream reject 3") || !errors.Is(got, errors.Unwrap(err)) && !errors.Is(got, err) {
 			t.Errorf("%v -> %v", err, got)
 		}
 	}
 	plain := errors.New("disk full")
-	if got := dreamAcceptError(plain, "3"); got != plain {
+	if got := dreamAcceptError(plain, "3", dreamKindRunbook); got != plain {
 		t.Errorf("an error with no flag is kept: %v", got)
 	}
 }

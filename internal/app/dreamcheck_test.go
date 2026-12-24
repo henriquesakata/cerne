@@ -545,3 +545,39 @@ func TestDreamCheck_AnUnreadCardHolds(t *testing.T) {
 		}
 	}
 }
+
+// F-0736 crit. 5: a title like the one of a live card or work refuses without
+// telling the person to give the rule up: the other item may close.
+func TestAcceptDream_CheckTitleTakenWaits(t *testing.T) {
+	for name, take := range map[string]func(repo, proj string) (string, error){
+		"the same title": func(repo, proj string) (string, error) {
+			f, err := CreateFeature(repo, proj, "Check the package line", "", "", nil, nil)
+			return f.ID, err
+		},
+		"a similar title": func(repo, proj string) (string, error) {
+			f, err := CreateFeature(repo, proj, "Check the package line now", "", "", nil, nil)
+			return f.ID, err
+		},
+		"an active work": func(repo, proj string) (string, error) {
+			w, err := StartWork(repo, proj, "Check the package line now", nil, "agent", true, nil, "")
+			return w.Work.ID, err
+		},
+	} {
+		repo, proj, cache := checkQueued(t)
+		id, err := take(repo, proj)
+		if err != nil {
+			t.Fatal(err)
+		}
+		before := backendCommits(t, repo)
+		_, err = AcceptDream(repo, proj, cache, nil, "1", "")
+		want := []string{id, "accept it again once " + id + " closes", "if " + id + " already covers the rule, reject it with 'cerne dream reject 1'"}
+		for _, w := range want {
+			if err == nil || !strings.Contains(err.Error(), w) {
+				t.Errorf("%s: lacks %q: %v", name, w, err)
+			}
+		}
+		if !errors.Is(err, ErrSimilarExists) && !errors.Is(err, ErrDuplicateTitle) || backendCommits(t, repo) != before {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}

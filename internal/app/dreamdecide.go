@@ -271,7 +271,7 @@ func findOpenDream(repoDir, cacheDir, ref string) (p store.DreamProposal, person
 func AcceptDream(repoDir, projDir, cacheDir string, instr []lint.InstructionFile, ref, keep string) (DreamAccepted, error) {
 	got, err := acceptDream(repoDir, projDir, cacheDir, instr, ref, keep)
 	if err != nil {
-		return got, dreamAcceptError(err, strings.TrimPrefix(strings.TrimSpace(ref), "#"))
+		return got, dreamAcceptError(err, strings.TrimPrefix(strings.TrimSpace(ref), "#"), got.Proposal.Kind)
 	}
 	return got, nil
 }
@@ -674,24 +674,30 @@ func (e *dreamRefused) Error() string { return e.msg }
 func (e *dreamRefused) Unwrap() error { return e.err }
 
 // dreamAcceptError is err as the accept of proposal ref says it.
-func dreamAcceptError(err error, ref string) error {
+func dreamAcceptError(err error, ref, kind string) error {
 	var similar *SimilarExistsError
-	var why string
+	var why, taken string // taken: the live items whose title the accept ran into
 	switch {
 	case errors.As(err, &similar):
 		var ids []string
 		for _, m := range similar.Live {
 			ids = append(ids, m.ID)
 		}
-		why = "the title it writes is like the one of " + strings.Join(ids, ", ")
+		taken = strings.Join(ids, ", ")
+		why = "the title it writes is like the one of " + taken
 	case errors.Is(err, ErrDuplicateTitle):
-		why = "a live card already has the title of the one it would open: " + cardIDInText.FindString(err.Error())
+		taken = cardIDInText.FindString(err.Error())
+		why = "a live card already has the title of the one it would open: " + taken
 	case errors.Is(err, ErrNearComponent):
 		why = "a component it writes is close to one the project already uses (see 'cerne tags')"
 	case errors.Is(err, domain.ErrForbidNotGlossary):
 		why = "the note it writes would hold forbidden words without being a glossary term"
 	default:
 		return err
+	}
+	// The other item closes some day, and a reject of a check is for good.
+	if kind == dreamKindCheck && taken != "" {
+		return &dreamRefused{fmt.Sprintf("proposal %s cannot be applied yet: %s; nothing was changed — accept it again once %s closes, or, if %s already covers the rule, reject it with 'cerne dream reject %s'", ref, why, taken, taken, ref), err}
 	}
 	return &dreamRefused{fmt.Sprintf("proposal %s cannot be applied: %s; nothing was changed — reject it with 'cerne dream reject %s'", ref, why, ref), err}
 }
