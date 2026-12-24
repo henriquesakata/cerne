@@ -551,6 +551,11 @@ export type DreamResult = {
   moved_after_helped?: number
   moved_after_noise?: number
   moved_answered?: boolean
+  // os runbooks criados (F-0734) e as execuções deles; ausente num servidor antigo
+  runbooks?: number
+  runs?: number
+  runs_ok?: number
+  runs_failed?: number
 }
 export type UsageReport = {
   dream?: DreamReport | null // nenhuma passada ainda (F-0731)
@@ -3162,7 +3167,7 @@ export async function decideGateProposal(id: string, decision: 'accepted' | 'dis
 // cache desta máquina.
 export interface DreamProposal {
   n: number
-  kind: 'new' | 'errata' | 'supersede' | 'merge' | 'retire' | 'instruction' | 'trigger'
+  kind: 'new' | 'errata' | 'supersede' | 'merge' | 'retire' | 'instruction' | 'trigger' | 'runbook'
   scope: 'project' | 'personal'
   title?: string
   target?: string
@@ -3176,12 +3181,14 @@ export interface DreamProposal {
   current: string
   // The pass over the notes (F-0724); absent on a proposal of the sessions.
   from?: 'notes'
-  why?: 'in-code' | 'outdated' | 'duplicate'
+  why?: 'in-code' | 'outdated' | 'duplicate' | 'procedure' | 'mixed'
   proof?: { file?: string; entity?: string; note?: string; text?: string }[] // one of the three places
   removed?: string[]
   gist?: string
   // kind 'trigger' (F-0732): a lista nova inteira, ausente quando não muda, e a
   // que a passada leu
+  keeps?: string // kind 'runbook' (F-0734): o que fica como nota, quando ela mistura
+  note_triggers?: string[] // runbook de uma nota que sai: os gatilhos que deixam de avisar
   new_when?: string[]
   new_components?: string[]
   when_before?: string[]

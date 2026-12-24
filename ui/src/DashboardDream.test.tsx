@@ -58,6 +58,15 @@ describe('Dashboard — cartão do dreaming', () => {
     expect(screen.queryByText(/mudaram de lugar, antes/)).not.toBeInTheDocument()
   })
 
+  // F-0734 crit. 8
+  it('conta os runbooks criados e as execuções deles', () => {
+    const { rerender } = render(<DashboardDream dream={{ ...result, runbooks: 2, runs: 4, runs_ok: 2, runs_failed: 1 }} />)
+    expect(lines()).toContain('Runbooks criados2')
+    expect(screen.getByText('Execuções desses runbooks: 4, com sucesso 2, com falha 1.')).toBeInTheDocument()
+    rerender(<DashboardDream dream={result} />)
+    expect(screen.queryByText(/Execuções desses runbooks/)).not.toBeInTheDocument()
+  })
+
   // F-0731 crit. 12
   it('sem aceite no período, não há cartão', () => {
     const { container } = render(<DashboardDream dream={null} />)

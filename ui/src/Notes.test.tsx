@@ -185,6 +185,13 @@ describe('NoteDetail — palavras proibidas do glossário (F-0550)', () => {
     expect(screen.queryByRole('button', { name: 'Salvar palavras' })).toBeNull()
   })
 
+  // F-0734 crit. 5
+  it('uma nota que virou runbook leva ao runbook', async () => {
+    vi.mocked(fetchNote).mockResolvedValue({ ...detail, note: { ...detail.note, state: 'superseded', superseded_by: 'RB-0007' } })
+    render(<NoteDetail id="N-0001" />)
+    expect(await screen.findByRole('link', { name: /RB-0007/ })).toHaveAttribute('href', '#/rb/RB-0007')
+  })
+
   it('F-0550 crit. 14: nota sem glossary não mostra o bloco', async () => {
     vi.mocked(fetchNote).mockResolvedValue(detail)
     render(<NoteDetail id="N-0001" />)
