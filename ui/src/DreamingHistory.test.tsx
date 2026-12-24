@@ -51,6 +51,8 @@ function Screen() {
 const ui = () => <I18nProvider><DreamQueueProvider><Screen /></DreamQueueProvider></I18nProvider>
 const open = (lang: 'pt-BR' | 'en', at = '') => {
   localStorage.setItem('cerne-lang', lang)
+  localStorage.setItem('cerne-date-locale', lang === 'en' ? 'en-US' : lang)
+  localStorage.setItem('cerne-time-zone', 'UTC')
   history.replaceState(null, '', at ? `#/notes/dreaming/${at}` : '#/notes/dreaming')
   return render(ui())
 }
@@ -150,7 +152,7 @@ describe('the decided proposals (F-0738)', () => {
     const p = await panel()
     expect(await within(p).findByRole('heading', { level: 2, name: 'Run the tests with go' })).toBeInTheDocument()
     expect(pressed()).toEqual(['Accepted 2'])
-    expect(p).toHaveTextContent(/Accepted.*December 23, 2026.*by a person/)
+    expect(p).toHaveTextContent(/Accepted.*12\/23\/26, 3:00.PM, by a person/)
     expect(within(p).getByRole('link', { name: 'N-0050' })).toHaveAttribute('href', '#/n/N-0050')
     expect(within(p).getByRole('link', { name: 'N-0007' })).toHaveAttribute('href', '#/n/N-0007')
     expect(p).toHaveTextContent('Run go test.')
@@ -166,7 +168,7 @@ describe('the decided proposals (F-0738)', () => {
     open('pt-BR', '12')
     const p = await panel()
     await waitFor(() => expect(p).toHaveTextContent('Motivo da rejeição: not ours'))
-    expect(p).toHaveTextContent(/Rejeitada.*22 de dezembro de 2026.*por uma pessoa/)
+    expect(p).toHaveTextContent(/Rejeitada.*22\/12\/2026, 15:00, por uma pessoa/)
     expect(p).not.toHaveTextContent('Nota criada')
     cleanup()
     open('pt-BR', 'p1')
@@ -257,7 +259,7 @@ describe('the decided proposals (F-0738)', () => {
     await waitFor(() => expect(rows()).toHaveLength(2))
     fireEvent.click(rows()[0])
     const q = await panel()
-    await waitFor(() => expect(q).toHaveTextContent(/Accepted.*December 24, 2026/))
+    await waitFor(() => expect(q).toHaveTextContent(/Accepted.*12\/24\/26/))
     expect(pressed()).toEqual(['Accepted 3'])
     expect(within(q).queryByText('Next:')).not.toBeInTheDocument()
   })

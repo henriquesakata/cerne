@@ -2,7 +2,7 @@ import { Fragment, useEffect, useRef, useState } from 'react'
 import { decideDream, dreamRef, fetchDreamDecided, type DreamDecision, type DreamProposal } from './api'
 import { useDreamQueue } from './dreamQueue'
 import { DREAMING, entityHref } from './entityRoute'
-import { useT } from './i18n'
+import { useInstant, useT } from './i18n'
 import { LoadNotice, LoadPending, useLiveLoad } from './liveLoad'
 import Markdown from './Markdown'
 
@@ -250,11 +250,12 @@ export default function Dreaming({ hash }: { hash: string }) {
 }
 
 function Meta({ p }: { p: DreamProposal }) {
-  const { t, lang } = useT()
+  const { t } = useT()
+  const instant = useInstant()
   const from = (kind: string) => p.sessions.filter((id) => id.startsWith(kind)).length
   return (
     <>
-      <strong>{t.dream.kind[p.kind]}</strong> · {isPast(p) ? new Date(p.decided_at ?? '').toLocaleDateString(lang) : p.stale_why === 'check-open' ? t.dream.waitsFor(p.stale_note ?? '') : p.stale_why === 'flow-off' ? t.dream.waitsForFlow : p.stale_why ? <strong className="dreaming-stale">{t.dream.stale}</strong> : p.kind === 'conflict' ? (p.sides ?? []).map((s) => s.id).join(' × ') : p.kind === 'trigger' ? <PlaceLine p={p} /> : p.kind === 'check' && p.check ? t.dream.checkAt(t.dream.checkHow[p.check.how], p.check.where) : p.kind === 'runbook' && p.target ? (p.keeps ? t.dream.splitsRunbook : t.dream.becomesRunbook) : onRunbook(p) ? t.dream.addsToRunbook(p.target ?? '') : p.from === 'notes' ? <Use p={p} /> : t.dream.sessions(p.count, from('pr:'), from('card:'))}
+      <strong>{t.dream.kind[p.kind]}</strong> · {isPast(p) ? instant(p.decided_at ?? '', 'date') : p.stale_why === 'check-open' ? t.dream.waitsFor(p.stale_note ?? '') : p.stale_why === 'flow-off' ? t.dream.waitsForFlow : p.stale_why ? <strong className="dreaming-stale">{t.dream.stale}</strong> : p.kind === 'conflict' ? (p.sides ?? []).map((s) => s.id).join(' × ') : p.kind === 'trigger' ? <PlaceLine p={p} /> : p.kind === 'check' && p.check ? t.dream.checkAt(t.dream.checkHow[p.check.how], p.check.where) : p.kind === 'runbook' && p.target ? (p.keeps ? t.dream.splitsRunbook : t.dream.becomesRunbook) : onRunbook(p) ? t.dream.addsToRunbook(p.target ?? '') : p.from === 'notes' ? <Use p={p} /> : t.dream.sessions(p.count, from('pr:'), from('card:'))}
       {p.scope === 'personal' && <> · {t.dream.machineOnly}</>}
     </>
   )
@@ -704,7 +705,8 @@ function Excerpts({ p }: { p: DreamProposal }) {
 // changed, and what was proposed. Nothing in it is read from today's notes, for
 // they may have changed since, and there is nothing to press.
 function Past({ p, heading }: { p: DreamProposal; heading: Heading }) {
-  const { t, lang } = useT()
+  const { t } = useT()
+  const instant = useInstant()
   const accepted = p.status === 'accepted'
   const lost = p.kind === 'conflict' ? (p.sides ?? []).filter((s) => p.result && s.id !== p.kept).map((s) => s.id) : (p.target ?? '').split(',').filter((id) => id && id !== p.result)
   const swapped = !!p.result && ['supersede', 'merge', 'runbook', 'conflict'].includes(p.kind)
@@ -715,7 +717,7 @@ function Past({ p, heading }: { p: DreamProposal; heading: Heading }) {
         <h2 ref={heading} tabIndex={-1}><Title p={p} /></h2>
         <p>
           <strong>{accepted ? t.dream.wasAccepted : t.dream.wasRejected}</strong>{' '}
-          {t.dream.decidedBy(new Date(p.decided_at ?? '').toLocaleDateString(lang, { dateStyle: 'long' }), HUMAN.includes(p.decided_by ?? '') ? t.dream.aPerson : p.decided_by ?? '')}
+          {t.dream.decidedBy(instant(p.decided_at ?? '', 'datetime'), HUMAN.includes(p.decided_by ?? '') ? t.dream.aPerson : p.decided_by ?? '')}
         </p>
       </header>
       <div className="dream-item">
