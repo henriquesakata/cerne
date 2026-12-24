@@ -20,6 +20,7 @@ import (
 	"github.com/henriquesakata/cerne/internal/doccheck"
 	"github.com/henriquesakata/cerne/internal/domain"
 	"github.com/henriquesakata/cerne/internal/lint"
+	"github.com/henriquesakata/cerne/internal/project"
 	"github.com/henriquesakata/cerne/internal/skills"
 	"github.com/henriquesakata/cerne/internal/store"
 )
@@ -291,6 +292,7 @@ func BuildDreamNotes(repoDir, projDir, cacheDir, focus string, file func(part in
 		return pass, nil, err
 	}
 	d := dreamNoteData{use: NoteDeliveries(cacheDir), since: NoteDeliveriesSince(cacheDir), decided: dreamNotesDecided(repoDir, projDir, queue, pass.Hashes)}
+	d.checks, _ = dreamCheckCards(repoDir) // unread: the ingestion holds every note
 	d.files, d.filesErr = noteCitations(projDir, ids)
 	var cardsErr error
 	d.cards, cardsErr = noteCardCounts(repoDir) // unread: the request says so (N-0021)
@@ -314,7 +316,7 @@ func BuildDreamNotes(repoDir, projDir, cacheDir, focus string, file func(part in
 	pass.Instructions = shown
 	parts := dreamNoteParts(blocks, dreamNotesPartChars)
 	pass.Parts = len(parts)
-	return pass, dreamNotesPrompts(store.DocsLanguage(repoDir), parts, cardsErr != nil, slices.Sorted(maps.Keys(use)), DreamRunbookLines(repoDir), sources, focus, file), nil
+	return pass, dreamNotesPrompts(store.DocsLanguage(repoDir), parts, cardsErr != nil, project.FeaturesEnabled(projDir), slices.Sorted(maps.Keys(use)), DreamRunbookLines(repoDir), sources, focus, file), nil
 }
 
 // dreamNotesDecided is, per note, the proposals of an earlier pass over the
@@ -347,7 +349,8 @@ func dreamNotesStands(repoDir, projDir string, p store.DreamProposal, hashes map
 	if p.Kind == dreamKindConflict {
 		return dreamConflictStands(repoDir, projDir, p, hashes)
 	}
-	if p.Status == store.DreamAccepted {
+	// An accepted check changed no note: it stands while the text is the same.
+	if p.Status == store.DreamAccepted && p.Kind != dreamKindCheck {
 		return false
 	}
 	for _, id := range dreamTargets(p) {
@@ -355,7 +358,7 @@ func dreamNotesStands(repoDir, projDir string, p store.DreamProposal, hashes map
 			return false
 		}
 	}
-	if p.Status == store.DreamOpen {
+	if p.Status == store.DreamOpen && p.Kind != dreamKindCheck {
 		_, why := DreamStale(repoDir, projDir, p) // the note that stays may have changed
 		return why == ""
 	}

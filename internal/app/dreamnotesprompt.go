@@ -18,6 +18,7 @@ type dreamNoteData struct {
 	filesErr error
 	decided  map[string][]store.DreamProposal
 	cards    map[string]NoteCards // what the cards answered (F-0730)
+	checks   map[string]dreamCheckCard
 }
 
 // uses is the reads of a note: the ones after a delivery and the ones nobody prompted.
@@ -43,6 +44,12 @@ func renderDreamNote(n store.Note, text string, d dreamNoteData) string {
 	if c, ok := d.cards[n.ID]; ok {
 		fmt.Fprintf(&b, "Cards: %s\n", RedactSecrets(oneLine(c.Line())))
 	}
+	switch c := d.checks[n.ID]; {
+	case c.open != "":
+		fmt.Fprintf(&b, "A card for a check of this note is open: %s. Until it is done, propose no check for this note and do not retire it as \"in-code\".\n", c.open)
+	case c.done != "":
+		fmt.Fprintf(&b, "The check exists: %s. It was delivered; see whether the note still says more than the check does.\n", c.done)
+	}
 	files := d.files[n.ID]
 	switch {
 	case d.filesErr != nil:
@@ -60,6 +67,13 @@ func renderDreamNote(n store.Note, text string, d dreamNoteData) string {
 				sides = append(sides, fmt.Sprintf("%s \"%s\"", s.ID, RedactSecrets(oneLine(s.Quote))))
 			}
 			what, it = "the contradiction between "+strings.Join(sides, " and "), "this contradiction"
+		}
+		if p.Kind == dreamKindCheck { // which rule: a note may state others
+			var said []string
+			for _, e := range p.Proof {
+				said = append(said, fmt.Sprintf("%q", RedactSecrets(oneLine(e.Text))))
+			}
+			what, it = "a check for the rule "+p.Target+" states as "+strings.Join(said, " and "), "this check"
 		}
 		if p.Status == store.DreamOpen {
 			fmt.Fprintf(&b, "Already proposed: %s, waiting for a person. Do not propose %s again.\n", what, it)
@@ -144,8 +158,36 @@ const dreamConflictAnswer = `- conflict: two texts in force say opposite things,
   In doubt, stay silent: a false alarm takes a person's attention for nothing. Name the pair in left_out if it deserves a look.
 `
 
+// dreamCheckAnswer is the "check" kind (F-0736). A card nobody should write
+// costs more than a note that stays, so most of it says what does not qualify.
+const dreamCheckAnswer = `- check: the note states a rule that a machine could confirm, and nothing confirms it yet: it is only obeyed by whoever reads the note in time. Accepting opens a card for the check to be written; the note does not change. "target" is that one note.
+  Before writing the rule, look in the code and in the note for the other forms of the same mistake (another spelling, another target, another command with the same effect) and for the uses that look like it and are right. The rule covers the first and lets the second through: state it by what causes the harm, not by one literal line.
+  Take the note's main prohibition. When it has legitimate exceptions that a machine can tell apart, the rule names them; when a machine cannot tell them apart, propose a check that warns instead of refusing, and say so in the rule. Leave the prohibition out only when even a warning would be mostly wrong, and say that in "reason".
+  A note with two independent rules may yield two proposals.
+  - "rule": what the check confirms, in a sentence or two, something that is true or false of the files or of a command.
+  - "how": "test", "lint" or "hook". A hook runs on the machine of the person or agent before the mistake goes on: before a command, an edit or a commit.
+  - "where": the versioned file the check would go into or, for a new file, the versioned folder it would go in, as 'git ls-files' prints it.
+  - "warns": true when the check says its message and lets the work go on, false when it refuses.
+  - "message": what the check says to whoever breaks the rule: what is wrong and why it hurts, what to do now with the exact command or function, and, when an exception exists, when it is right to go on.
+  - "passes" and "fails": examples written as the code or the command would be. "passes" holds the legitimate cases closest to the mistake, not merely the recommended alternative; "fails" holds the mistake. When the rule covers several forms, each holds a few lines, one case per line. A case is always a single line, a longer snippet reduced to the line that decides, and no code fences. When the file or the state decides, put it in a comment at the end of the case's own line.
+  - "reason": why the check is worth having, then what it does not catch and its false alarms. Never empty.
+  - "title": the title of the card, one line.
+  - "proof": the words of the note that state the rule, {"note": "its id", "text": "..."}.
+  Take everything from the note and from the code you opened. Do not invent a name, a path, a command or a behavior, and let the examples follow from the rule without adding to it. These do NOT qualify:
+  - a rule of judgement: whether something was well chosen, clear enough, worth it or safe to do without asking;
+  - a fact about an external system (a service, a tool or a platform the project does not own), which no file of the project can confirm;
+  - a procedure, something executed step by step: that is "runbook";
+  - a check that could only fail after the push, or in production;
+  - a rule that a test or a lint rule of the project already enforces: that is "retire" with "in-code" and its proof.
+  Of a note that mixes such a rule with judgement, propose the check only for the part a machine confirms, when that part stands alone. In doubt, stay silent; name the note in left_out if it deserves a look.
+`
+
+// dreamCheckShape is the line of the answer's format for a "check".
+const dreamCheckShape = `{"kind": "check", "target": "N-0001", "title": "", "rule": "", "how": "test|lint|hook", "where": "path/from/the/root", "warns": false, "message": "", "passes": "", "fails": "", "proof": [{"note": "N-0001", "text": ""}], "reason": ""}
+`
+
 // dreamNotesPrompts is the request of each part.
-func dreamNotesPrompts(l doclang.Lang, parts [][]dreamNoteBlock, cardsUnread bool, components, runbooks []string, sources, focus string, file func(int, string) string) []string {
+func dreamNotesPrompts(l doclang.Lang, parts [][]dreamNoteBlock, cardsUnread, cards bool, components, runbooks []string, sources, focus string, file func(int, string) string) []string {
 	var catalog strings.Builder
 	total := 0
 	partOf := map[string]int{}
@@ -165,15 +207,20 @@ func dreamNotesPrompts(l doclang.Lang, parts [][]dreamNoteBlock, cardsUnread boo
 		}
 		catalog.WriteString("\n")
 	}
+	// A check is a card: with the feature flow off the request does not offer it.
+	aim, kind, shape := "the rules a check could confirm, ", dreamCheckAnswer, dreamCheckShape
+	if !cards {
+		aim, kind, shape = "", "", ""
+	}
 	out := make([]string, len(parts))
 	for i, part := range parts {
 		var b strings.Builder
-		fmt.Fprintf(&b, "You are reviewing the notes of one project. A note is durable knowledge every agent of the project is shown when it matters. The project has %d active notes; this is part %d of %d, with %d of them whole below. Propose the ones to retire, merge or shorten, the ones that should show up somewhere else, and the texts that contradict each other. A person accepts or rejects each proposal, and no note changes before that.\n\n", total, i+1, len(parts), len(part))
+		fmt.Fprintf(&b, "You are reviewing the notes of one project. A note is durable knowledge every agent of the project is shown when it matters. The project has %d active notes; this is part %d of %d, with %d of them whole below. Propose the ones to retire, merge or shorten, the ones that should show up somewhere else, %sand the texts that contradict each other. A person accepts or rejects each proposal, and no note changes before that.\n\n", total, i+1, len(parts), len(part), aim)
 		b.WriteString(dreamNotesCriterion + dreamCardsCriterion(cardsUnread))
 		if focus = strings.TrimSpace(focus); focus != "" {
 			fmt.Fprintf(&b, "\nFocus of this project, from its owner:\n%s\n", focus)
 		}
-		b.WriteString("\n" + dreamNotesAnswer + dreamConflictAnswer + "\n" + dreamRunbookFormat(l, runbooks) + "In this pass that errata also takes \"note\": the id of the note it comes from, which stays as it is.\n")
+		b.WriteString("\n" + dreamNotesAnswer + kind + dreamConflictAnswer + "\n" + dreamRunbookFormat(l, runbooks) + "In this pass that errata also takes \"note\": the id of the note it comes from, which stays as it is.\n")
 		fmt.Fprintf(&b, "\nComponents the project uses: %s\n", orNone(strings.Join(components, ", ")))
 		fmt.Fprintf(&b, `
 Answer with ONE JSON array, written to %s, and nothing else in it. Each element is one of:
@@ -183,11 +230,11 @@ Answer with ONE JSON array, written to %s, and nothing else in it. Each element 
 {"kind": "trigger", "target": "N-0001", "when": ["edit:path/from/the/root/**"], "components": ["name"], "reason": ""}
 {"kind": "runbook", "target": "N-0001", "title": "", "text": "", "removed": [""], "keeps": "", "gist": "", "reason": ""}
 {"kind": "errata", "target": "RB-0001", "note": "N-0001", "text": "", "reason": ""}
-{"kind": "conflict", "question": "", "sides": [{"id": "N-0001", "quote": "", "stake": "", "other": "", "gist": "", "removed": [""]}, {"id": "CLAUDE.md", "quote": "", "stake": "", "other": ""}], "reason": "", "settle": ""}
+%s{"kind": "conflict", "question": "", "sides": [{"id": "N-0001", "quote": "", "stake": "", "other": "", "gist": "", "removed": [""]}, {"id": "CLAUDE.md", "quote": "", "stake": "", "other": ""}], "reason": "", "settle": ""}
 {"kind": "left_out", "text": "N-0001: what you considered", "reason": "why it stays"}
 Use left_out for the notes you seriously considered and kept, 20 at most; it goes nowhere, no note and no queue. An empty array [] is the answer when nothing should change.
 
-`, file(i+1, "json"))
+`, file(i+1, "json"), shape)
 		fmt.Fprintf(&b, "All the active notes, to recognize the same subject in another part. A note of another part may be a target or the one that stays, but read it whole in that part first (%s, for part 1):\n%s\n", file(1, "md"), catalog.String())
 		fmt.Fprintf(&b, "The instruction files of the project and what each active decision decides, the newest first. Nothing here changes: they are only for the \"conflict\" kind.\n%s\n", sources)
 		b.WriteString("The notes of this part:\n\n")

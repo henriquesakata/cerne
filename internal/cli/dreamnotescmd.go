@@ -15,6 +15,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/henriquesakata/cerne/internal/app"
+	"github.com/henriquesakata/cerne/internal/doclang"
 	"github.com/henriquesakata/cerne/internal/harness"
 	"github.com/henriquesakata/cerne/internal/llm"
 	"github.com/henriquesakata/cerne/internal/project"
@@ -181,6 +182,11 @@ func printDreamNote(out io.Writer, v app.DreamView) {
 		title = v.Title
 	}
 	head := fmt.Sprintf("#%s  %s  %s  %s", app.DreamLabel(v.DreamProposal), v.Kind, strings.ReplaceAll(v.Target, ",", ", "), title)
+	until := map[string]string{app.DreamStaleCheck: "that card is done or rejected", app.DreamStaleNoFlow: "the flow is turned on"}
+	if when := until[v.StaleWhy]; when != "" {
+		fmt.Fprintf(out, "%s  waiting: %s\n    it can be accepted once %s\n", head, app.DreamStaleText(v.StaleNote, v.StaleWhy), when)
+		return
+	}
 	if v.Stale() {
 		fmt.Fprintf(out, "%s  stale: %s\n    close it with 'cerne dream reject %s'\n", head, app.DreamStaleText(v.StaleNote, v.StaleWhy), app.DreamLabel(v.DreamProposal))
 		return
@@ -202,6 +208,37 @@ func printDreamNote(out io.Writer, v app.DreamView) {
 		line("why", v.Why+": "+v.Reason)
 	} else {
 		line("why", v.Reason)
+	}
+	if v.Kind == "check" {
+		k := v.Check
+		if k == nil {
+			fmt.Fprintf(out, "    the check is gone, as after an older cerne rewrote the queue: close it with 'cerne dream reject %s'\n", app.DreamLabel(v.DreamProposal))
+			return
+		}
+		line("accepting", "opens a card for the check; "+v.Target+" does not change")
+		line("rule", k.Rule)
+		kind := "a " + k.How + " in " + k.Where
+		if k.Warns {
+			kind += " that warns and lets the work go on"
+		}
+		line("check", kind)
+		// not block: it trims, and the indentation of an example is part of it
+		for _, x := range [][2]string{{"passes", k.Passes}, {"fails", k.Fails}} {
+			fmt.Fprintf(out, "    %s:\n", x[0])
+			for _, g := range doclang.DreamExampleGroups(x[1]) { // one case per line
+				if g.Head != "" {
+					fmt.Fprintf(out, "      %s\n", strings.ReplaceAll(g.Head, "\n", "\n      "))
+				}
+				for _, c := range g.Cases {
+					fmt.Fprintf(out, "      | %s\n", c)
+				}
+			}
+		}
+		line("message", k.Message)
+		for _, e := range v.Proof {
+			line("proof", fmt.Sprintf("%s: %q", e.Note, e.Text))
+		}
+		return
 	}
 	if v.Kind == "errata" { // of a runbook (F-0734): no note changes
 		if v.SourceNote != "" {

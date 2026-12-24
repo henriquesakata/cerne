@@ -4,7 +4,9 @@ import (
 	"context"
 	"net/http"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -333,5 +335,55 @@ func TestDreamRoutes_Conflict(t *testing.T) {
 	}
 	if rec := doJSON(t, h, http.MethodPost, "/api/dream/proposals/3/accept", `{"keep":"`+note.ID+`"}`, &out); rec.Code != http.StatusOK || !strings.Contains(out.Edit, "AGENTS.md was not changed: edit line 2") {
 		t.Fatalf("accept = %d %s", rec.Code, rec.Body)
+	}
+}
+
+// F-0736 crit. 4, 5: the list carries the check, the accept answers with the
+// card it opened, and a second check of the note waits for it (409).
+func TestDreamRoutes_Check(t *testing.T) {
+	h, repoDir, projDir, note := dreamServer(t)
+	if err := os.MkdirAll(filepath.Join(projDir, "cmd"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(projDir, "cmd", "a.go"), []byte("package cmd\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{{"init", "-q"}, {"add", "cmd/a.go"}} {
+		if out, err := exec.Command("git", append([]string{"-C", projDir}, args...)...).CombinedOutput(); err != nil {
+			t.Fatalf("%v\n%s", err, out)
+		}
+	}
+	hash, err := store.ReviewContentHash(repoDir, "note", note.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	check := func(n int, title string) store.DreamProposal {
+		return store.DreamProposal{N: n, Kind: "check", Scope: "project", From: store.DreamFromNotes, Status: store.DreamOpen, Target: note.ID, Title: title,
+			Reason: "A test can read it.", Sessions: []string{}, Excerpts: []store.DreamExcerpt{}, NoteHashes: map[string]string{note.ID: hash},
+			Proof: []store.DreamProof{{Note: note.ID, Text: "Run make test."}},
+			Check: &store.DreamCheck{Rule: "Every file has a package line.", How: "test", Where: "cmd", Message: "Add it.", Passes: "package cmd", Fails: "func f() {}"}}
+	}
+	if err := app.MutateAndSnapshot(repoDir, projDir, func() (string, error) {
+		return "cerne: dream queue", store.SaveDreamProposals(repoDir, []store.DreamProposal{check(3, "Check the package line"), check(4, "Another one")})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	var got struct {
+		Proposals []app.DreamView `json:"proposals"`
+	}
+	doJSON(t, h, http.MethodGet, "/api/dream/proposals", "", &got)
+	i := slices.IndexFunc(got.Proposals, func(v app.DreamView) bool { return v.N == 3 && v.Kind == "check" })
+	if i < 0 || got.Proposals[i].Check == nil || got.Proposals[i].Check.Where != "cmd" || got.Proposals[i].Stale() {
+		t.Fatalf("list = %+v", got.Proposals)
+	}
+	var out struct {
+		ID    string `json:"id"`
+		Error string `json:"error"`
+	}
+	if rec := doJSON(t, h, http.MethodPost, "/api/dream/proposals/3/accept", "", &out); rec.Code != http.StatusOK || !strings.HasPrefix(out.ID, "F-") {
+		t.Fatalf("accept = %d %s", rec.Code, rec.Body)
+	}
+	if rec := doJSON(t, h, http.MethodPost, "/api/dream/proposals/4/accept", "", &out); rec.Code != http.StatusConflict || !strings.Contains(out.Error, "is not done") {
+		t.Fatalf("second = %d %s", rec.Code, rec.Body)
 	}
 }

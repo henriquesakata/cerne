@@ -745,3 +745,77 @@ it('rejects with a ready reason when both hold, and offers no side of a stale on
     expect(vi.mocked(decideDream).mock.calls).toEqual([['7', 'reject']])
   }
 })
+
+const check: DreamProposal = {
+  ...base, n: 8, kind: 'check', from: 'notes', target: 'N-0001', target_title: 'Commands', title: 'Check the package line', text: '', current: '', count: 0, sessions: [], excerpts: [],
+  reason: 'A test can read the files.',
+  proof: [{ note: 'N-0001', text: 'Every command file starts with a package line.' }],
+  check: { rule: 'Every file under cmd/ opens with a package line.', how: 'test', where: 'cmd', message: 'Add the package line.', passes: 'package cmd', fails: 'func main() {}' },
+}
+
+// F-0736 crit. 4
+it('shows a check with its two examples together, and says the note does not change', async () => {
+  vi.mocked(fetchDreamProposals).mockResolvedValue([check])
+  open('en', '8')
+  const p = await panel()
+  expect(rows()[0].textContent).toBe('Check · test in cmdN-0001 Check the package line')
+  expect(within(p).getByText('Accepting opens a card for the check. N-0001 does not change.')).toBeInTheDocument()
+  const text = p.textContent ?? ''
+  const order = ['Every file under cmd/ opens with a package line.', 'Passes', 'package cmd', 'Fails', 'func main() {}', 'Add the package line.', 'A test can read the files.'].map((s) => text.indexOf(s))
+  expect(order).toEqual([...order].sort((a, b) => a - b))
+  expect(order[0]).toBeGreaterThan(-1)
+  expect(within(p).getByText('Every command file starts with a package line.')).toBeInTheDocument()
+  expect(text).not.toMatch(/What is left out|Who cites/)
+  expect(screen.getByRole('checkbox')).toBeInTheDocument() // accepts in a batch like the others of the notes
+})
+
+// F-0736 crit. 4, 5
+it('links the card the accept opened', async () => {
+  vi.mocked(fetchDreamProposals).mockResolvedValue([check])
+  vi.mocked(decideDream).mockResolvedValue({ ok: true, id: 'F-0042', diff: '', memory_dir: '' })
+  open('pt-BR', '8')
+  fireEvent.click(within(await panel()).getByRole('button', { name: 'Aceitar' }))
+  expect(await screen.findByRole('link', { name: 'F-0042' })).toHaveAttribute('href', '#/f/F-0042')
+  expect(screen.getByRole('status').textContent).toContain('Aceita. Card da verificação:')
+})
+
+// F-0736 crit. 6
+it('says a proposal waits for the card of the check, with its link, and never that it is stale', async () => {
+  vi.mocked(fetchDreamProposals).mockResolvedValue([{ ...check, stale_why: 'check-open', stale_note: 'F-0042' }])
+  open('en', '8')
+  const p = await panel()
+  expect(rows()[0].textContent).toContain('Check · waits for F-0042')
+  expect(within(p).getByRole('link', { name: 'F-0042' })).toHaveAttribute('href', '#/f/F-0042')
+  expect(p.textContent).toContain('Waits for the card of the check, F-0042: until it is done the note protects the rule.')
+  expect(document.body.textContent).not.toMatch(/stale|Reject it to clear/)
+  expect(within(p).queryByRole('button', { name: 'Accept' })).not.toBeInTheDocument()
+})
+
+// F-0736 crit. 4
+it('says a check warns and shows each case apart', async () => {
+  vi.mocked(fetchDreamProposals).mockResolvedValue([{ ...check, check: { ...check.check!, warns: true, passes: 'keep one\n\nkeep two', fails: 'bad one' } }])
+  open('en', '8')
+  const p = await panel()
+  expect(p.textContent).toContain('Warns and lets the work go on; it does not refuse.')
+  expect([...p.querySelectorAll('pre')].map((x) => x.textContent)).toEqual(['keep one', 'keep two', 'bad one'])
+})
+
+// F-0736
+it('shows a comment line as the heading of the cases below it, not as a case', async () => {
+  vi.mocked(fetchDreamProposals).mockResolvedValue([{ ...check, check: { ...check.check!, passes: '// internal/x/a.go\nvar ask = canAsk\n  --flag value\n#include <x.h>', fails: '# only\n// a.go\nask := 1' } }])
+  open('en', '8')
+  const p = await panel()
+  expect([...p.querySelectorAll('pre')].map((x) => x.textContent)).toEqual(['var ask = canAsk', '  --flag value', '#include <x.h>', 'ask := 1'])
+  expect([...p.querySelectorAll('.dream-compare h4')].map((x) => x.textContent)).toEqual(['// internal/x/a.go', '# only\n// a.go'])
+})
+
+// F-0736 crit. 5
+it('says a check waits for the feature flow, and never that it is stale', async () => {
+  vi.mocked(fetchDreamProposals).mockResolvedValue([{ ...check, stale_why: 'flow-off', stale_note: 'N-0001' }])
+  open('en', '8')
+  const p = await panel()
+  expect(rows()[0].textContent).toContain('Check · waits for the feature flow')
+  expect(p.textContent).toContain('The feature flow is off: this can be accepted once it is turned on.')
+  expect(document.body.textContent).not.toMatch(/stale|Reject it to clear/)
+  expect(within(p).queryByRole('button', { name: 'Accept' })).not.toBeInTheDocument()
+})

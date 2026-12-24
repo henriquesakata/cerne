@@ -6,6 +6,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -14,6 +15,7 @@ import (
 
 	"github.com/henriquesakata/cerne/internal/domain"
 	"github.com/henriquesakata/cerne/internal/lint"
+	"github.com/henriquesakata/cerne/internal/project"
 	"github.com/henriquesakata/cerne/internal/store"
 )
 
@@ -89,6 +91,12 @@ func DreamStale(repoDir, projDir string, p store.DreamProposal) (id, why string)
 			}
 		}
 	}
+	if p.Kind == dreamKindCheck && !project.FeaturesEnabled(projDir) {
+		return p.Target, DreamStaleNoFlow
+	}
+	if card := dreamCheckWaits(repoDir, p); card != "" {
+		return card, DreamStaleCheck
+	}
 	for _, e := range p.Proof {
 		if e.Entity == "" {
 			continue
@@ -105,6 +113,10 @@ func DreamStaleText(note, why string) string {
 	switch why {
 	case DreamStaleInactive:
 		return note + " is no longer active"
+	case DreamStaleCheck:
+		return "the check of " + note + " is not done: until then the note is what protects the rule"
+	case DreamStaleNoFlow:
+		return "the feature flow is off: a check is a card"
 	case DreamStaleHelped:
 		return note + " has since helped in a context the move drops"
 	}
@@ -140,7 +152,15 @@ func checkDreamStale(repoDir, projDir string, p store.DreamProposal) func() erro
 				return err
 			}
 		}
-		if note, why := DreamStale(repoDir, projDir, p); why != "" {
+		if err := dreamCheckUnread(repoDir, p); err != nil {
+			return fmt.Errorf("%w: the cards of the checks could not be read (%v); nothing was changed — run 'cerne pull' and accept it again", ErrDreamStale, err)
+		}
+		if note, why := DreamStale(repoDir, projDir, p); why == DreamStaleCheck {
+			// The proposal holds again once the card is done: not one to reject.
+			return fmt.Errorf("%w: %s; nothing was changed — accept it after %s is done, or once that card is rejected", ErrDreamStale, DreamStaleText(note, why), note)
+		} else if why == DreamStaleNoFlow { // turned off since the accept began
+			return fmt.Errorf("%w; nothing was changed", ErrFeaturesDisabled)
+		} else if why != "" {
 			return fmt.Errorf("%w: %s; nothing was changed — reject it with 'cerne dream reject %s'", ErrDreamStale, DreamStaleText(note, why), DreamLabel(p))
 		}
 		return nil
@@ -259,7 +279,7 @@ func findOpenDream(repoDir, cacheDir, ref string) (p store.DreamProposal, person
 func AcceptDream(repoDir, projDir, cacheDir string, instr []lint.InstructionFile, ref, keep string) (DreamAccepted, error) {
 	got, err := acceptDream(repoDir, projDir, cacheDir, instr, ref, keep)
 	if err != nil {
-		return got, dreamAcceptError(err, strings.TrimPrefix(strings.TrimSpace(ref), "#"))
+		return got, dreamAcceptError(err, strings.TrimPrefix(strings.TrimSpace(ref), "#"), got.Proposal.Kind)
 	}
 	return got, nil
 }
@@ -312,6 +332,12 @@ func acceptDream(repoDir, projDir, cacheDir string, instr []lint.InstructionFile
 			return got, err
 		}
 		got.ID = note.ID
+	case p.Kind == dreamKindCheck: // the card, the link and the decision are one commit
+		if got.ID, err = acceptDreamCheck(repoDir, projDir, p, check); err != nil {
+			return got, err
+		}
+		got.Proposal.Status = store.DreamAccepted
+		return got, nil
 	case p.Kind == "errata":
 		if _, err := addErrataLinked(repoDir, projDir, p.Target, p.Text, EventActor(), nil, false, cards, check); err != nil {
 			return got, err
@@ -383,6 +409,9 @@ func acceptDream(repoDir, projDir, cacheDir string, instr []lint.InstructionFile
 	if got.Note != "" {
 		fields["note"] = got.Note
 	}
+	if p.Kind == "retire" && p.Why != "" {
+		fields["why"] = p.Why // the results count the notes a check made leave (F-0736)
+	}
 	if err := closeDream(repoDir, projDir, cacheDir, p, personal, store.DreamAccepted, "", got.ID, fields, inLock); err != nil {
 		if inLock != nil && got.Diff == "" {
 			return got, err // nothing was applied
@@ -410,23 +439,12 @@ func RejectDream(repoDir, projDir, cacheDir string, ref, reason string) (store.D
 // closeDream records the decision: in the cache for a personal proposal, with
 // no backend write; otherwise in the backend's queue and event log.
 func closeDream(repoDir, projDir, cacheDir string, p store.DreamProposal, personal bool, status, reason, entity string, size map[string]string, check func() error) error {
-	decide := func(list []store.DreamProposal) error {
-		if err := dreamStillOpen(list, p); err != nil {
-			return err
-		}
-		for i := range list {
-			if list[i].N == p.N {
-				list[i].Status, list[i].DecidedAt, list[i].DecidedBy, list[i].RejectReason = status, time.Now().UTC(), EventActor(), reason
-			}
-		}
-		return nil
-	}
 	if personal {
 		list, err := store.LoadPersonalDream(cacheDir)
 		if err != nil {
 			return err
 		}
-		if err := decide(list); err != nil {
+		if err := decideDreamIn(list, p, status, reason); err != nil {
 			return err
 		}
 		return store.SavePersonalDream(cacheDir, list)
@@ -437,34 +455,53 @@ func closeDream(repoDir, projDir, cacheDir string, p store.DreamProposal, person
 				return "", err
 			}
 		}
-		list, err := store.LoadDreamProposals(repoDir)
-		if err != nil {
-			return "", err
-		}
-		if err := decide(list); err != nil {
-			return "", err
-		}
-		if err := store.SaveDreamProposals(repoDir, list); err != nil {
-			return "", err
-		}
-		payload := map[string]string{"dream_proposal": strconv.Itoa(p.N), "kind": p.Kind}
-		if status == store.DreamAccepted {
-			payload["dream_sessions"] = strings.Join(p.Sessions, ",")
-			maps.Copy(payload, size)
-		} else if reason != "" {
-			payload["reason"] = reason
-		}
-		if p.Target != "" {
-			payload["target"] = p.Target
-		}
-		if entity == "" {
-			entity = "dream"
-		}
-		if err := store.AppendEvent(repoDir, domain.NewEvent(entity, "dream."+status, payload, EventActor())); err != nil {
-			return "", err
-		}
-		return fmt.Sprintf("cerne: dream #%d %s", p.N, status), nil
+		return writeDreamDecision(repoDir, p, status, reason, entity, size)
 	})
+}
+
+// decideDreamIn closes p in list, when it is still open there.
+func decideDreamIn(list []store.DreamProposal, p store.DreamProposal, status, reason string) error {
+	if err := dreamStillOpen(list, p); err != nil {
+		return err
+	}
+	for i := range list {
+		if list[i].N == p.N {
+			list[i].Status, list[i].DecidedAt, list[i].DecidedBy, list[i].RejectReason = status, time.Now().UTC(), EventActor(), reason
+		}
+	}
+	return nil
+}
+
+// writeDreamDecision writes the decision of a project proposal, queue and
+// event, inside the caller's backend lock, and returns the commit message.
+func writeDreamDecision(repoDir string, p store.DreamProposal, status, reason, entity string, size map[string]string) (string, error) {
+	list, err := store.LoadDreamProposals(repoDir)
+	if err != nil {
+		return "", err
+	}
+	if err := decideDreamIn(list, p, status, reason); err != nil {
+		return "", err
+	}
+	if err := store.SaveDreamProposals(repoDir, list); err != nil {
+		return "", err
+	}
+	payload := map[string]string{"dream_proposal": strconv.Itoa(p.N), "kind": p.Kind}
+	if status == store.DreamAccepted {
+		payload["dream_sessions"] = strings.Join(p.Sessions, ",")
+		maps.Copy(payload, size)
+	} else if reason != "" {
+		payload["reason"] = reason
+	}
+	if p.Target != "" {
+		payload["target"] = p.Target
+	}
+	if entity == "" {
+		entity = "dream"
+	}
+	if err := store.AppendEvent(repoDir, domain.NewEvent(entity, "dream."+status, payload, EventActor())); err != nil {
+		return "", err
+	}
+	return fmt.Sprintf("cerne: dream #%d %s", p.N, status), nil
 }
 
 // dreamSize is what an accept does to the active notes (F-0731): how many
@@ -632,6 +669,8 @@ func dreamCardsOf(repoDir string, p store.DreamProposal) (cards, comps []string)
 	return cards, comps
 }
 
+var cardIDInText = regexp.MustCompile(`F-[0-9]+`)
+
 // dreamRefused is a refusal of the notes' rules as the accept of a proposal
 // says it: they advise flags, which 'cerne dream accept' does not have.
 type dreamRefused struct {
@@ -643,22 +682,30 @@ func (e *dreamRefused) Error() string { return e.msg }
 func (e *dreamRefused) Unwrap() error { return e.err }
 
 // dreamAcceptError is err as the accept of proposal ref says it.
-func dreamAcceptError(err error, ref string) error {
+func dreamAcceptError(err error, ref, kind string) error {
 	var similar *SimilarExistsError
-	var why string
+	var why, taken string // taken: the live items whose title the accept ran into
 	switch {
 	case errors.As(err, &similar):
 		var ids []string
 		for _, m := range similar.Live {
 			ids = append(ids, m.ID)
 		}
-		why = "the title it writes is like the one of " + strings.Join(ids, ", ")
+		taken = strings.Join(ids, ", ")
+		why = "the title it writes is like the one of " + taken
+	case errors.Is(err, ErrDuplicateTitle):
+		taken = cardIDInText.FindString(err.Error())
+		why = "a live card already has the title of the one it would open: " + taken
 	case errors.Is(err, ErrNearComponent):
 		why = "a component it writes is close to one the project already uses (see 'cerne tags')"
 	case errors.Is(err, domain.ErrForbidNotGlossary):
 		why = "the note it writes would hold forbidden words without being a glossary term"
 	default:
 		return err
+	}
+	// The other item closes some day, and a reject of a check is for good.
+	if kind == dreamKindCheck && taken != "" {
+		return &dreamRefused{fmt.Sprintf("proposal %s cannot be applied yet: %s; nothing was changed — accept it again once %s closes, or, if %s already covers the rule, reject it with 'cerne dream reject %s'", ref, why, taken, taken, ref), err}
 	}
 	return &dreamRefused{fmt.Sprintf("proposal %s cannot be applied: %s; nothing was changed — reject it with 'cerne dream reject %s'", ref, why, ref), err}
 }

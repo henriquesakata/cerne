@@ -100,9 +100,9 @@ func DreamViews(repoDir, projDir, cacheDir string, instr []lint.InstructionFile)
 		for _, s := range p.Sides {
 			v.SidesSeen = append(v.SidesSeen, seeDreamSide(repoDir, projDir, s))
 		}
-		// A contradiction takes no note out until a person picks a side: it has no
-		// sum, use nor citations.
-		if v.StaleNote, v.StaleWhy = DreamStale(repoDir, projDir, p); !v.Stale() && p.From == store.DreamFromNotes && !dreamRunbookErrata(p) && p.Kind != dreamKindConflict {
+		// A contradiction takes no note out until a person picks a side, and a
+		// check takes none: they have no sum, use nor citations.
+		if v.StaleNote, v.StaleWhy = DreamStale(repoDir, projDir, p); !v.Stale() && p.From == store.DreamFromNotes && !dreamRunbookErrata(p) && p.Kind != dreamKindConflict && p.Kind != dreamKindCheck {
 			ids = append(ids, dreamTargets(p)...)
 		}
 		views = append(views, v)
@@ -127,7 +127,7 @@ func DreamViews(repoDir, projDir, cacheDir string, instr []lint.InstructionFile)
 	cards, cardsErr := noteCardCounts(repoDir) // unread: the views say so (N-0021)
 	for i := range views {
 		v := &views[i]
-		if v.From != store.DreamFromNotes || v.Stale() || dreamRunbookErrata(v.DreamProposal) || v.Kind == dreamKindConflict {
+		if v.From != store.DreamFromNotes || v.Stale() || dreamRunbookErrata(v.DreamProposal) || v.Kind == dreamKindConflict || v.Kind == dreamKindCheck {
 			continue
 		}
 		moves := v.Kind == dreamKindTrigger // who cites it does not matter: it stays
@@ -194,7 +194,7 @@ func SumDreamNotes(views []DreamView) DreamNotesTotals {
 	var t DreamNotesTotals
 	seen := map[string]bool{}
 	for _, v := range views {
-		if v.From != store.DreamFromNotes || v.Stale() || v.Kind == dreamKindTrigger || dreamRunbookErrata(v.DreamProposal) {
+		if v.From != store.DreamFromNotes || v.Stale() || v.Kind == dreamKindTrigger || v.Kind == dreamKindCheck || dreamRunbookErrata(v.DreamProposal) {
 			continue
 		}
 		for _, n := range v.Notes {
