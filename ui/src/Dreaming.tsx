@@ -4,7 +4,7 @@ import { useDreamQueue } from './dreamQueue'
 import { DREAMING, entityHref } from './entityRoute'
 import { useInstant, useT, type Messages } from './i18n'
 import { LoadNotice, LoadPending, useLiveLoad } from './liveLoad'
-import Markdown from './Markdown'
+import Markdown, { CodeBlock } from './Markdown'
 
 export const isDreaming = (hash: string) => hash === DREAMING || hash.startsWith(`${DREAMING}/`)
 
@@ -647,7 +647,9 @@ function Replacement({ p, i, text, reason, record }: { p: DreamProposal; i: numb
       <p>{note ? t.dream.wouldSay(side.id) : side.id.startsWith('D-') ? decision(side.id) : file(side.id, seen?.line ?? 0)}</p>
       {record ? (
         <>
-          <Doc>{text}</Doc>
+          {/* the source: a copy of the rendered text loses its headings, and
+              with them the Decision section */}
+          <div className="dream-source"><CodeBlock><code>{`${text}\n`}</code></CodeBlock></div>
           <p>{t.dream.compareFirst(side.id)}</p>
           <p>{record.length > 1 ? t.dream.saveAndRun : t.dream.recordFirst}</p>
           {record.map((c) => <p key={c}><code>{c}</code></p>)}
