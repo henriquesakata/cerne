@@ -17,6 +17,7 @@ import {
 } from './api'
 import { DashboardGraphs, DashboardIndicators, hasPrevious } from './DashboardCharts'
 import DashboardDream from './DashboardDream'
+import DashboardNotes from './DashboardNotes'
 import { useProjects } from './live'
 import { useLiveLoad, type LiveLoad } from './liveLoad'
 import { useT } from './i18n'
@@ -389,6 +390,7 @@ export default function Dashboard({ hash = window.location.hash }: { hash?: stri
         <p className="status dash-pending">{t.common.loading}</p>
       )}
       <DashboardDream dream={summary.data?.dream} />
+      <DashboardNotes history={summary.data?.notes_history} until={summary.data?.until} />
       <InProgress flow={flow} features={features} works={work.data} error={(!!work.error && !work.data) || (flow && !!state.error && !features)} />
       <Footer days={days} />
     </main>

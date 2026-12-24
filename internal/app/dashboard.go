@@ -154,6 +154,8 @@ type DashboardReport struct {
 	// Dream is what the accepted dreaming proposals did, null with none
 	// accepted in the period (F-0731).
 	Dream *DreamResult `json:"dream"`
+	// NotesHistory is null with under two weeks of notes (F-0737).
+	NotesHistory *NotesHistory `json:"notes_history"`
 }
 
 const (
@@ -199,13 +201,25 @@ func Dashboard(repoDir, projDir string, now time.Time, days int) (DashboardRepor
 	}
 	rep.MinSample = stats.ComputeProcess(nil, nil, now).MinSample
 	rep.Dream = DreamResultOf(events, since, end)
-	if project.FeaturesEnabled(projDir) {
+	var notes []store.Note
+	flow := project.FeaturesEnabled(projDir)
+	if flow {
 		err = dashCards(&rep, p, repoDir, events, feats, now, gauntlet)
 	} else {
-		err = dashBase(&rep, p, repoDir, events, now)
+		notes, err = dashBase(&rep, p, repoDir, events, now)
 	}
 	if err != nil {
 		return DashboardReport{}, err
+	}
+	// Fail open: a note or a queue that does not read leaves the history out,
+	// and the rest of the panel answers.
+	if flow {
+		notes, err = store.LoadAllNotes(repoDir)
+	}
+	if err == nil {
+		if h, err := notesHistory(repoDir, events, notes, today, days); err == nil {
+			rep.NotesHistory = h
+		}
 	}
 	return rep, nil
 }
@@ -288,8 +302,13 @@ func dashColumns(first, now time.Time, days int) (string, dashCols) {
 		from := utcDay(first)
 		return "day", dashCols{from, 1, max(1, int(today.Sub(from).Hours()/24)+1)}
 	}
+	return "week", dashWeeks(today, days)
+}
+
+// dashWeeks is the weekly columns of a period of days, whatever the project's age.
+func dashWeeks(today time.Time, days int) dashCols {
 	n := max(dashMinWeeks, (2*days+6)/7)
-	return "week", dashCols{monday(today).AddDate(0, 0, -7*(n-1)), 7, n}
+	return dashCols{monday(today).AddDate(0, 0, -7*(n-1)), 7, n}
 }
 
 // empty is one zero column per bucket.

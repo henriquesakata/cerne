@@ -633,3 +633,22 @@ describe('the dream proposals in what waits for the person (F-0723)', () => {
     expect(screen.queryByText(/dreaming/)).toBeNull()
   })
 })
+
+// F-0737 crit. 1: the block of the notes, with the card flow and without it.
+describe('the notes week by week on the page (F-0737)', () => {
+  const week = (start: string) => ({ start, active: 2, in: 1, out: 0, chars: 10, marks: [], answers: null })
+  const notes_history = { answers_since: '', weeks: [week('2026-12-14'), week('2026-12-21')] }
+  afterEach(() => {
+    mockFeatures = undefined
+  })
+
+  it.each([
+    ['on', true, summary],
+    ['off', false, baseSummary({})],
+  ])('shows it with the flow %s', async (_, flow, report) => {
+    mockFeatures = flow
+    stub({ ...full, '/dashboard': { ...report, notes_history } })
+    render(<Dashboard />)
+    expect(await screen.findByRole('heading', { name: 'As notas, semana a semana' })).toBeInTheDocument()
+  })
+})
