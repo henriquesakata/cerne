@@ -190,6 +190,11 @@ func printDreamNote(out io.Writer, v app.DreamView) {
 	} else {
 		line("why", v.Reason)
 	}
+	moves := v.Kind == "trigger" // the note changes place: no text, nothing leaves
+	if moves {
+		printDreamPlace(out, "triggers", v.WhenBefore, v.NewWhen)
+		printDreamPlace(out, "components", v.ComponentsBefore, v.NewComponents)
+	}
 	for _, e := range v.Proof {
 		where := e.File + e.Entity + e.Note // exactly one is set
 		if e.Text == "" {
@@ -198,7 +203,7 @@ func printDreamNote(out io.Writer, v app.DreamView) {
 		}
 		line("proof", fmt.Sprintf("%s: %q", where, e.Text))
 	}
-	if v.Kind != "retire" {
+	if v.Kind != "retire" && !moves {
 		line("left out", dreamList(v.Removed, "; "))
 	}
 	if l := v.Lost; l != nil {
@@ -230,6 +235,9 @@ func printDreamNote(out io.Writer, v app.DreamView) {
 			line("cards", n.ID+" "+n.Line())
 		}
 	}
+	if moves {
+		return
+	}
 	if v.CitesUnread {
 		line("cited by", "not read (git or the search index did not answer)")
 	} else {
@@ -247,6 +255,27 @@ func printDreamNote(out io.Writer, v app.DreamView) {
 	}
 	line("gist", v.Gist)
 	block("after", v.Text)
+}
+
+// printDreamPlace is one list of a "trigger" proposal, before and after, with
+// what enters and leaves in words.
+func printDreamPlace(out io.Writer, name string, before []string, after *[]string) {
+	if after == nil {
+		fmt.Fprintf(out, "    %s: %s (unchanged)\n", name, dreamList(before, ", "))
+		return
+	}
+	var changes []string
+	for _, c := range []struct {
+		word     string
+		of, lack []string
+	}{{"added", *after, before}, {"removed", before, *after}} {
+		only := slices.DeleteFunc(slices.Clone(c.of), func(x string) bool { return slices.Contains(c.lack, x) })
+		if len(only) > 0 {
+			changes = append(changes, c.word+": "+strings.Join(only, ", "))
+		}
+	}
+	fmt.Fprintf(out, "    %s before: %s\n", name, dreamList(before, ", "))
+	fmt.Fprintf(out, "    %s after: %s (%s)\n", name, dreamList(*after, ", "), strings.Join(changes, "; "))
 }
 
 func dreamList(items []string, sep string) string {

@@ -198,7 +198,7 @@ function Meta({ p }: { p: DreamProposal }) {
   const from = (kind: string) => p.sessions.filter((id) => id.startsWith(kind)).length
   return (
     <>
-      <strong>{t.dream.kind[p.kind]}</strong> · {p.stale_why ? <strong className="dreaming-stale">{t.dream.stale}</strong> : p.from === 'notes' ? <Use p={p} /> : t.dream.sessions(p.count, from('pr:'), from('card:'))}
+      <strong>{t.dream.kind[p.kind]}</strong> · {p.stale_why ? <strong className="dreaming-stale">{t.dream.stale}</strong> : p.kind === 'trigger' ? <PlaceLine p={p} /> : p.from === 'notes' ? <Use p={p} /> : t.dream.sessions(p.count, from('pr:'), from('card:'))}
       {p.scope === 'personal' && <> · {t.dream.machineOnly}</>}
     </>
   )
@@ -251,21 +251,23 @@ function Proposal({ p, heading, busy, error, decide }: { p: DreamProposal; headi
         {error && <p role="alert" className="form-error">{error}</p>}
       </header>
       <div className="dream-item">
-        {p.stale_why && <p>{t.dream.staleWhy[p.stale_why](p.stale_note ?? '')} {t.dream.staleHint}</p>}
+        {p.stale_why && <p>{t.dream.staleWhy[p.kind === 'trigger' && p.stale_why === 'changed' ? 'moved' : p.stale_why](p.stale_note ?? '')} {t.dream.staleHint}</p>}
         {p.title && p.target && <p><code>{targets(p)}</code> {p.target_title}</p>}
         {p.scope === 'personal' && <p>{t.dream.personalNote}</p>}
-        <div className="dream-compare">
-          <div>
-            <h3>{t.dream.proposed}</h3>
-            {p.from === 'notes' && p.kind === 'retire' ? <p>{t.dream.leaves}</p> : <div className="doc"><Markdown>{p.text}</Markdown></div>}
-          </div>
-          {p.current && (
+        {p.kind === 'trigger' ? <Place p={p} /> : (
+          <div className="dream-compare">
             <div>
-              <h3>{p.kind === 'instruction' ? t.dream.currentLine : t.dream.current}</h3>
-              <div className="doc"><Markdown>{p.current}</Markdown></div>
+              <h3>{t.dream.proposed}</h3>
+              {p.from === 'notes' && p.kind === 'retire' ? <p>{t.dream.leaves}</p> : <div className="doc"><Markdown>{p.text}</Markdown></div>}
             </div>
-          )}
-        </div>
+            {p.current && (
+              <div>
+                <h3>{p.kind === 'instruction' ? t.dream.currentLine : t.dream.current}</h3>
+                <div className="doc"><Markdown>{p.current}</Markdown></div>
+              </div>
+            )}
+          </div>
+        )}
         {p.reason && (
           <>
             <h3>{t.dream.reason}</h3>
@@ -274,6 +276,62 @@ function Proposal({ p, heading, busy, error, decide }: { p: DreamProposal; headi
         )}
         {p.from === 'notes' ? <Evidence p={p} /> : <Excerpts p={p} />}
       </div>
+    </>
+  )
+}
+
+type PlaceList = { key: 'when' | 'components'; was: string[]; now: string[] }
+
+const placeLists = (p: DreamProposal): PlaceList[] => [
+  { key: 'when', was: p.when_before ?? [], now: p.new_when ?? p.when_before ?? [] },
+  { key: 'components', was: p.components_before ?? [], now: p.new_components ?? p.components_before ?? [] },
+]
+const left = (l: PlaceList) => l.was.filter((x) => !l.now.includes(x))
+const came = (l: PlaceList) => l.now.filter((x) => !l.was.includes(x))
+const changes = (l: PlaceList) => left(l).length + came(l).length > 0
+
+// PlaceLine says in the list what a "trigger" proposal changes, two names a side.
+function PlaceLine({ p }: { p: DreamProposal }) {
+  const { t } = useT()
+  const some = (xs: string[]) => xs.slice(0, 2).join(', ') + (xs.length > 2 ? ` +${xs.length - 2}` : '')
+  const goes = placeLists(p).flatMap(left)
+  const comes = placeLists(p).flatMap(came)
+  return <>{[goes.length && `${t.dream.goes}: ${some(goes)}`, comes.length && `${t.dream.comes}: ${some(comes)}`].filter(Boolean).join(' · ')}</>
+}
+
+// Place is what a "trigger" proposal changes (F-0732): the triggers and the
+// components before and after. What leaves and what enters is said in words.
+function Place({ p }: { p: DreamProposal }) {
+  const { t } = useT()
+  const lists = placeLists(p)
+  const same = lists.filter((l) => !changes(l))
+  return (
+    <>
+    <div className="dream-compare">
+      {[false, true].map((after) => (
+        <div key={String(after)}>
+          <h3>{after ? t.dream.after : t.dream.before}</h3>
+          {lists.filter(changes).map(({ key, was, now }) => {
+            const [shown, other] = after ? [now, was] : [was, now]
+            return (
+              <Fragment key={key}>
+                <h4>{t.dream.lostKind[key]}</h4>
+                {shown.length ? (
+                  <ul className="dream-excerpts">
+                    {shown.map((x) => <li key={x}><code>{x}</code>{!other.includes(x) && ` (${after ? t.dream.comes : t.dream.goes})`}</li>)}
+                  </ul>
+                ) : (
+                  <p>{t.dream.nothing}</p>
+                )}
+              </Fragment>
+            )
+          })}
+        </div>
+      ))}
+    </div>
+    {same.map(({ key, now }) => (
+      <p key={key} className="muted">{t.dream.lostKind[key]}, {t.dream.unchanged}: {now.length ? <code>{now.join(', ')}</code> : t.dream.nothing}</p>
+    ))}
     </>
   )
 }
@@ -320,7 +378,7 @@ function Evidence({ p }: { p: DreamProposal }) {
           </ul>
         </>
       )}
-      {p.kind !== 'retire' && (
+      {p.kind !== 'retire' && p.kind !== 'trigger' && (
         <>
           <h3>{t.dream.removed}</h3>
           {p.removed?.length ? <ul className="dream-excerpts">{p.removed.map((x, i) => <li key={i}>{x}</li>)}</ul> : <p>{t.dream.removedNone}</p>}
@@ -347,7 +405,7 @@ function Evidence({ p }: { p: DreamProposal }) {
           )}
         </>
       )}
-      {!p.stale_why && (
+      {!p.stale_why && p.kind !== 'trigger' && (
         <>
           <h3>{t.dream.cites}</h3>
           {p.cites_unread ? (

@@ -544,6 +544,13 @@ export type DreamResult = {
   answered: boolean
   helped: number
   noise: number
+  // as notas que mudaram de lugar (F-0732), e os cards antes e depois do aceite
+  moved?: number
+  moved_before_helped?: number
+  moved_before_noise?: number
+  moved_after_helped?: number
+  moved_after_noise?: number
+  moved_answered?: boolean
 }
 export type UsageReport = {
   dream?: DreamReport | null // nenhuma passada ainda (F-0731)
@@ -3155,7 +3162,7 @@ export async function decideGateProposal(id: string, decision: 'accepted' | 'dis
 // cache desta máquina.
 export interface DreamProposal {
   n: number
-  kind: 'new' | 'errata' | 'supersede' | 'merge' | 'retire' | 'instruction'
+  kind: 'new' | 'errata' | 'supersede' | 'merge' | 'retire' | 'instruction' | 'trigger'
   scope: 'project' | 'personal'
   title?: string
   target?: string
@@ -3173,9 +3180,15 @@ export interface DreamProposal {
   proof?: { file?: string; entity?: string; note?: string; text?: string }[] // one of the three places
   removed?: string[]
   gist?: string
+  // kind 'trigger' (F-0732): a lista nova inteira, ausente quando não muda, e a
+  // que a passada leu
+  new_when?: string[]
+  new_components?: string[]
+  when_before?: string[]
+  components_before?: string[]
   lost?: { when?: string[]; components?: string[]; links?: string[] } // what the note that stays does not have
   stale_note?: string
-  stale_why?: 'inactive' | 'changed' // set: a note it depends on is not what the pass read
+  stale_why?: 'inactive' | 'changed' | 'helped' // set: a note it depends on is not what the pass read
   // helped, noise and feedback are what the cards answered about the note (F-0730), in cards;
   // the two lists name them
   notes?: { id: string; chars: number; deliveries: number; uses: number; helped: number; helped_cards?: string[]; noise: number; noise_cards?: string[]; feedback?: { context: string; helped: number; noise: number }[] }[]

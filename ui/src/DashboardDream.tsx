@@ -16,6 +16,7 @@ export default function DashboardDream({ dream }: { dream: DreamResult | null | 
     [m.shortened, dream.shortened],
     [m.errata, dream.errata],
     [m.new, dream.new],
+    [m.moved, dream.moved ?? 0],
     [m.instructions, dream.instructions],
     [m.text, sized ? m.chars(`${delta > 0 ? '+' : delta < 0 ? '−' : ''}${new Intl.NumberFormat(lang).format(Math.abs(delta))}`) : m.unmeasured],
   ]
@@ -33,6 +34,12 @@ export default function DashboardDream({ dream }: { dream: DreamResult | null | 
         ))}
       </ul>
       {sized && dream.unsized > 0 && <p className="dash-foot">{m.unsized(dream.unsized)}</p>}
+      {!!dream.moved && (
+        <p className="dash-foot">
+          {m.movedBefore(dream.moved_before_helped ?? 0, dream.moved_before_noise ?? 0)}{' '}
+          {dream.moved_answered ? m.movedAfter(dream.moved_after_helped ?? 0, dream.moved_after_noise ?? 0) : m.movedNoAnswer}
+        </p>
+      )}
       <p className="dash-foot">{dream.answered ? m.answers(dream.helped, dream.noise) : m.noAnswer}</p>
     </section>
   )

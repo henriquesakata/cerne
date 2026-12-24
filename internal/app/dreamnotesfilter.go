@@ -33,6 +33,15 @@ const (
 	DreamDropSecret      = "secret-shaped-text"
 	DreamDropAlready     = "already-proposed"
 	DreamDropRejected    = "already-rejected"
+	// The ones of a "trigger" proposal (F-0732).
+	DreamDropNoNoise     = "never-noise"
+	DreamDropNothing     = "nothing-changes"
+	DreamDropTrigger     = "invalid-trigger"
+	DreamDropDeadTrigger = "trigger-matches-no-file"
+	DreamDropComponent   = "unused-component"
+	DreamDropHelped      = "drops-a-context-that-helped"
+	DreamDropCardsUnread = "cards-not-read"
+	DreamDropGlossary    = "breaks-a-glossary-rule"
 )
 
 const (
@@ -64,6 +73,8 @@ type dreamNotesCheck struct {
 	repoDir, projDir string
 	pass             DreamNotesPass
 	versioned        map[string]bool // the files git ls-files prints
+	cards            map[string]NoteCards
+	cardsErr         error
 }
 
 // versionedFiles is what git ls-files prints in projDir.
@@ -92,6 +103,7 @@ func FilterDreamNotes(repoDir, projDir string, pass DreamNotesPass, queue []stor
 		return nil, nil, err
 	}
 	c := dreamNotesCheck{repoDir: repoDir, projDir: projDir, pass: pass, versioned: files}
+	c.cards, c.cardsErr = noteCardCounts(repoDir)
 	dropped := map[string][]string{}
 	drop := func(reason, target string) {
 		dropped[reason] = append(dropped[reason], ClipExcerpt(oneLine(target)))
@@ -100,7 +112,7 @@ func FilterDreamNotes(repoDir, projDir string, pass DreamNotesPass, queue []stor
 	// What an earlier ingestion queued counts too: the parts come in one by one.
 	leaving, stays := map[string]bool{}, map[string]bool{}
 	for _, o := range queue {
-		if _, stale := DreamStale(repoDir, o); o.From != store.DreamFromNotes || o.Status != store.DreamOpen || stale != "" {
+		if _, stale := DreamStale(repoDir, projDir, o); o.From != store.DreamFromNotes || o.Status != store.DreamOpen || stale != "" || o.Kind == dreamKindTrigger {
 			continue
 		}
 		for _, id := range dreamTargets(o) {
@@ -113,9 +125,10 @@ func FilterDreamNotes(repoDir, projDir string, pass DreamNotesPass, queue []stor
 	for _, r := range raw {
 		p, reason := c.proposal(r)
 		if reason == "" {
-			reason = dreamNotesRepeated(repoDir, p, slices.Concat(queue, checked))
+			reason = dreamNotesRepeated(repoDir, projDir, p, slices.Concat(queue, checked))
 		}
-		if reason == "" && p.Why != dreamWhyDuplicate && slices.ContainsFunc(dreamTargets(p), func(id string) bool { return stays[id] }) {
+		moves := p.Kind == dreamKindTrigger // the note changes place, it does not leave
+		if reason == "" && !moves && p.Why != dreamWhyDuplicate && slices.ContainsFunc(dreamTargets(p), func(id string) bool { return stays[id] }) {
 			reason = DreamDropKeeper
 		}
 		if reason != "" {
@@ -123,7 +136,7 @@ func FilterDreamNotes(repoDir, projDir string, pass DreamNotesPass, queue []stor
 			continue
 		}
 		checked = append(checked, p)
-		if p.Why != dreamWhyDuplicate {
+		if !moves && p.Why != dreamWhyDuplicate {
 			for _, id := range dreamTargets(p) {
 				leaving[id] = true
 			}
@@ -147,9 +160,9 @@ func FilterDreamNotes(repoDir, projDir string, pass DreamNotesPass, queue []stor
 
 // dreamNotesRepeated is why p is not queued again: the same action on the same
 // notes, with the same text, waits for a person or was rejected by one.
-func dreamNotesRepeated(repoDir string, p store.DreamProposal, others []store.DreamProposal) string {
+func dreamNotesRepeated(repoDir, projDir string, p store.DreamProposal, others []store.DreamProposal) string {
 	for _, o := range others {
-		if o.Kind != p.Kind || !slices.Equal(dreamTargets(o), dreamTargets(p)) || !dreamNotesStands(repoDir, o, p.NoteHashes) {
+		if o.Kind != p.Kind || !slices.Equal(dreamTargets(o), dreamTargets(p)) || !samePlaceChange(o, p) || !dreamNotesStands(repoDir, projDir, o, p.NoteHashes) {
 			continue
 		}
 		if o.Status == store.DreamRejected {
@@ -168,7 +181,7 @@ func (c dreamNotesCheck) proposal(r RawDreamNote) (store.DreamProposal, string) 
 	ids := strings.Fields(strings.ReplaceAll(r.Target, ",", " "))
 	p.Target = strings.Join(ids, ",")
 	switch r.Kind {
-	case "retire", "supersede":
+	case "retire", "supersede", dreamKindTrigger:
 		if len(ids) != 1 {
 			return p, DreamDropTarget
 		}
@@ -189,6 +202,10 @@ func (c dreamNotesCheck) proposal(r RawDreamNote) (store.DreamProposal, string) 
 	}
 	if p.Reason == "" {
 		return p, DreamDropNoReason
+	}
+	if r.Kind == dreamKindTrigger {
+		p.Title = "" // it renames nothing: the note's own title says which
+		return p, c.place(&p, r, ids[0])
 	}
 	if r.Kind == "retire" {
 		if p.Why = strings.TrimSpace(r.Why); !slices.Contains([]string{dreamWhyInCode, dreamWhyOutdated, dreamWhyDuplicate}, p.Why) {

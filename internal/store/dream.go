@@ -66,17 +66,24 @@ type DreamProposal struct {
 	// the sessions: where it came from, why a note leaves (in-code, outdated,
 	// duplicate), the evidence, what the new text drops, the new note's gist,
 	// and the ReviewContentHash of each note it depends on when the pass read it.
-	From         string            `json:"from,omitempty"`
-	Why          string            `json:"why,omitempty"`
-	Proof        []DreamProof      `json:"proof,omitempty"`
-	Removed      []string          `json:"removed,omitempty"`
-	Gist         string            `json:"gist,omitempty"`
-	NoteHashes   map[string]string `json:"note_hashes,omitempty"`
-	Status       string            `json:"status"`
-	CreatedAt    time.Time         `json:"created_at"`
-	DecidedAt    time.Time         `json:"decided_at,omitzero"`
-	DecidedBy    string            `json:"decided_by,omitempty"`
-	RejectReason string            `json:"reject_reason,omitempty"`
+	From       string            `json:"from,omitempty"`
+	Why        string            `json:"why,omitempty"`
+	Proof      []DreamProof      `json:"proof,omitempty"`
+	Removed    []string          `json:"removed,omitempty"`
+	Gist       string            `json:"gist,omitempty"`
+	NoteHashes map[string]string `json:"note_hashes,omitempty"`
+	// A "trigger" proposal of the pass over the notes (F-0732): the whole new
+	// lists, nil for one that stays and empty for one that is cleared, and the
+	// lists the pass read.
+	NewWhen          *[]string `json:"new_when,omitempty"`
+	NewComponents    *[]string `json:"new_components,omitempty"`
+	WhenBefore       []string  `json:"when_before,omitempty"`
+	ComponentsBefore []string  `json:"components_before,omitempty"`
+	Status           string    `json:"status"`
+	CreatedAt        time.Time `json:"created_at"`
+	DecidedAt        time.Time `json:"decided_at,omitzero"`
+	DecidedBy        string    `json:"decided_by,omitempty"`
+	RejectReason     string    `json:"reject_reason,omitempty"`
 }
 
 func readDream(path string) ([]DreamProposal, error) {

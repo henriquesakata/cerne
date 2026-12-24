@@ -283,13 +283,13 @@ func TestDreamStale_WhatTheProofQuotes(t *testing.T) {
 			if err != nil || len(got.Queued) != 1 {
 				t.Fatalf("queued %+v, %v", got, err)
 			}
-			if note, why := DreamStale(repo, got.Queued[0]); why != "" {
+			if note, why := DreamStale(repo, proj, got.Queued[0]); why != "" {
 				t.Fatalf("stale at birth: %s %s", note, why)
 			}
 			if err := tc.act(t, repo, proj); err != nil {
 				t.Fatal(err)
 			}
-			if note, why := DreamStale(repo, got.Queued[0]); note != tc.note || why != tc.why {
+			if note, why := DreamStale(repo, proj, got.Queued[0]); note != tc.note || why != tc.why {
 				t.Errorf("stale = %q %q, want %q %q", note, why, tc.note, tc.why)
 			}
 			_, err = AcceptDream(repo, proj, t.TempDir(), nil, "1")

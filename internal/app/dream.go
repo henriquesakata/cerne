@@ -224,6 +224,8 @@ type RawDreamProposal struct {
 	Reason     string            `json:"reason"`
 	Excerpts   []RawDreamExcerpt `json:"excerpts"`
 	Components []string          `json:"components"`
+	// When is read by the pass over the notes alone (F-0732).
+	When []string `json:"when"`
 }
 
 // ParseDreamProposals reads the agent's answer: the JSON array between the
