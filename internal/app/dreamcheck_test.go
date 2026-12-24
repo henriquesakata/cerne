@@ -134,6 +134,11 @@ func TestFilterDreamNotes_Check(t *testing.T) {
 		"outside":                   {map[string]any{"where": "../cmd"}, DreamDropPlace},
 		"a linked folder":           {map[string]any{"where": "linked"}, DreamDropPlace},
 		"the same example twice":    {map[string]any{"fails": "package cmd "}, DreamDropSameExamples},
+		"only comment lines":        {map[string]any{"passes": "// cmd/a.go\n# only\n"}, DreamDropNoField},
+		"a flag is a case":          {map[string]any{"passes": "--flag value", "fails": "#include <x.h>"}, ""},
+		"the same code, same note":  {map[string]any{"passes": "// a.go\npackage cmd", "fails": "// a.go\n package   cmd"}, DreamDropSameExamples},
+		"the same code, a comment":  {map[string]any{"passes": "// a.go\npackage cmd", "fails": "// b.go\npackage cmd"}, ""},
+		"a comment on one side":     {map[string]any{"passes": "// a.go\npackage cmd", "fails": "package cmd"}, ""},
 		"no quote of the note":      {map[string]any{"proof": []any{}}, DreamDropNoProof},
 		"a quote of another note":   {map[string]any{"proof": quoted("N-0002", "bravo body of the second note")}, DreamDropNoProof},
 		"a quote that is not there": {map[string]any{"proof": quoted("N-0001", "Every file ends with a newline.")}, DreamDropQuote},
@@ -694,6 +699,29 @@ func TestDreamCheck_ACaseOnBothSides(t *testing.T) {
 		t.Fatal(err)
 	}
 	queue[0].Check.Passes = queue[0].Check.Fails + "\nanother"
+	if err := store.SaveDreamProposals(repo, queue); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{{"add", "-A"}, {"commit", "-qm", "edited"}, {"push", "-q", "origin", "HEAD"}} {
+		gitIn(t, repo, args...)
+	}
+	if _, err := AcceptDream(repo, proj, cache, nil, "1", ""); !errors.Is(err, ErrDreamStale) || !strings.Contains(err.Error(), DreamDropSameExamples) {
+		t.Errorf("accept: %v", err)
+	}
+}
+
+// F-0736: the comment above a case is part of what the case says, and the
+// accept asks the same.
+func TestDreamCheck_AcceptReadsTheCommentLines(t *testing.T) {
+	repo, proj, cache, pass := checkFixture(t)
+	if _, err := IngestDreamNotes(repo, proj, pass, 1, rawNotes(t, checkAnswer(t, map[string]any{"passes": "// a.go\nvar ask = canAsk", "fails": "// a.go\nask := mode != 0"})), DreamRun{}, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	queue, err := store.LoadDreamProposals(repo)
+	if err != nil || len(queue) != 1 {
+		t.Fatalf("%v %v", queue, err)
+	}
+	queue[0].Check.Fails = "// a.go\nvar ask = canAsk"
 	if err := store.SaveDreamProposals(repo, queue); err != nil {
 		t.Fatal(err)
 	}

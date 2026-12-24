@@ -33,10 +33,14 @@ const (
 // dreamCheckDrop is why k cannot be asked for, "" when it can. The ingestion
 // and the accept ask the same: the place may be gone since the pass.
 func dreamCheckDrop(projDir string, versioned map[string]bool, k store.DreamCheck) string {
-	for _, v := range []string{k.Rule, k.How, k.Where, k.Message, k.Passes, k.Fails} {
+	for _, v := range []string{k.Rule, k.How, k.Where, k.Message} {
 		if strings.TrimSpace(v) == "" {
 			return DreamDropNoField
 		}
+	}
+	// A comment line heads cases, it is none: a side of comments is empty.
+	if len(doclang.DreamExampleGroups(k.Passes)) == 0 || len(doclang.DreamExampleGroups(k.Fails)) == 0 {
+		return DreamDropNoField
 	}
 	switch {
 	case !slices.Contains([]string{"test", "lint", "hook"}, k.How):
@@ -49,14 +53,18 @@ func dreamCheckDrop(projDir string, versioned map[string]bool, k store.DreamChec
 	return ""
 }
 
-// dreamSharedCase reports whether a line is a case of both a and b.
+// dreamSharedCase reports whether a case is one of both a and b, under the
+// same comment lines or none: the same code in two files is two cases.
 func dreamSharedCase(a, b string) bool {
-	cases := map[string]bool{}
-	for _, line := range strings.Split(a, "\n") {
-		cases[flatSpaces(line)] = true
+	cases := map[[2]string]bool{}
+	for _, g := range doclang.DreamExampleGroups(a) {
+		for _, c := range g.Cases {
+			cases[[2]string{flatSpaces(g.Head), flatSpaces(c)}] = true
+		}
 	}
-	delete(cases, "")
-	return slices.ContainsFunc(strings.Split(b, "\n"), func(line string) bool { return cases[flatSpaces(line)] })
+	return slices.ContainsFunc(doclang.DreamExampleGroups(b), func(g doclang.DreamCaseGroup) bool {
+		return slices.ContainsFunc(g.Cases, func(c string) bool { return cases[[2]string{flatSpaces(g.Head), flatSpaces(c)}] })
+	})
 }
 
 // dreamCheckPlace reports whether where is a versioned file of the project, or
