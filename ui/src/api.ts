@@ -3289,7 +3289,7 @@ export async function decideDream(
   })
   if (!r.ok) return { ok: false, error: await errorMessage(r) }
   const body = (await r.json()) as Partial<DreamDecision>
-  return { ok: true, id: body.id ?? '', diff: body.diff ?? '', memory_dir: body.memory_dir ?? '', also: body.also ?? '' }
+  return { ok: true, id: body.id ?? '', diff: body.diff ?? '', memory_dir: body.memory_dir ?? '', also: body.also ?? '', record: body.record ?? undefined }
 }
 
 // DashboardReport: GET /api/dashboard (F-0708) — espelho de app.DashboardReport.
