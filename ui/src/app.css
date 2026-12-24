@@ -5278,7 +5278,18 @@ a.usage-id { color: var(--link); }
 .dream-item h3 { margin: 0.5rem 0 0.2rem; font-size: 0.85rem; font-weight: 600; color: var(--muted); }
 .dream-compare { display: grid; grid-template-columns: repeat(auto-fit, minmax(18rem, 1fr)); gap: 0 1.25rem; }
 .dream-compare .doc { padding: 0; }
-.dream-compare h4 { margin: 0.4rem 0 0.1rem; font-size: 0.8rem; color: var(--muted); } /* F-0732 */
+/* F-0735: the two quotes of a contradiction stay side by side in the panel, and
+   their answers line up whatever the length of each quote. */
+.dream-sides { grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); }
+.dream-sides > div { display: flex; flex-direction: column; }
+.dream-sides h3 { font-weight: 400; }
+.dream-sides q { line-height: 1.45; overflow-wrap: anywhere; }
+.dream-sides .dream-actions { margin-top: auto; }
+/* One case per line: a long one wraps with a hanging indent, never cut on a phone. */
+.dream-item .dream-case { margin: 0; padding-block: 0.1rem; padding-left: 1.5em; text-indent: -1.5em; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5; }
+.dream-item > section { margin-top: 1.25rem; }
+.dream-item > section > p { margin: 0 0 0.4rem; line-height: 1.45; }
+.dream-compare h4 { margin: 0.4rem 0 0.1rem; font-size: 0.8rem; color: var(--muted); white-space: pre-line; overflow-wrap: anywhere; } /* F-0732 */
 .dream-excerpts { margin: 0 0 0.5rem; padding-left: 1.25rem; font-size: 0.9rem; }
 .dream-excerpts li { margin: 0.15rem 0; }
 .dream-excerpts a { white-space: nowrap; } /* an id never breaks at its hyphen */

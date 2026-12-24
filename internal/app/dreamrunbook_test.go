@@ -290,7 +290,7 @@ func headOf(t *testing.T, repo string) string {
 func TestAcceptDream_ARunbookTakesTheNoteOutInOneCommit(t *testing.T) {
 	repo, proj, cache, note := runbookQueued(t, "")
 	before := headOf(t, repo)
-	got, err := AcceptDream(repo, proj, cache, nil, "1")
+	got, err := AcceptDream(repo, proj, cache, nil, "1", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -322,7 +322,7 @@ func TestAcceptDream_ARunbookTakesTheNoteOutInOneCommit(t *testing.T) {
 // F-0734 crit. 7
 func TestAcceptDream_AMixedNoteShortensAndPointsAtTheRunbook(t *testing.T) {
 	repo, proj, cache, note := runbookQueued(t, "A release is cut by hand, never by CI: the owner's call.")
-	got, err := AcceptDream(repo, proj, cache, nil, "1")
+	got, err := AcceptDream(repo, proj, cache, nil, "1", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -368,7 +368,7 @@ func TestAcceptDream_ARunbookRefusedChangesNothing(t *testing.T) {
 		repo, proj, cache, _ := runbookQueued(t, c.keeps)
 		c.breaks(t, repo, proj)
 		head := headOf(t, repo)
-		if _, err := AcceptDream(repo, proj, cache, nil, "1"); !errors.Is(err, c.want) {
+		if _, err := AcceptDream(repo, proj, cache, nil, "1", ""); !errors.Is(err, c.want) {
 			t.Errorf("%s: %v", name, err)
 		}
 		n, _ := store.LoadNote(repo, "N-0001")
@@ -402,14 +402,14 @@ func TestAcceptDream_ARunbookOfTheSessionsAndTheErratumOfOne(t *testing.T) {
 		store.DreamProposal{Kind: "runbook", Title: "Run the tests", Text: runbookBody(repo, 3), Reason: "r"},
 		store.DreamProposal{Kind: "errata", Target: old.ID, Text: "S2 takes a flag now.", Reason: "r"},
 		store.DreamProposal{Kind: "errata", Target: old.ID, Text: "Another one.", Reason: "r"})
-	got, err := AcceptDream(repo, proj, cache, nil, "1")
+	got, err := AcceptDream(repo, proj, cache, nil, "1", "")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if rb, err := store.LoadRunbook(repo, got.ID); err != nil || rb.Title != "Run the tests" {
 		t.Fatalf("%+v, %v", rb, err)
 	}
-	if got, err := AcceptDream(repo, proj, cache, nil, "2"); err != nil || got.ID != old.ID {
+	if got, err := AcceptDream(repo, proj, cache, nil, "2", ""); err != nil || got.ID != old.ID {
 		t.Fatalf("errata = %+v, %v", got, err)
 	}
 	if doc, _ := store.LoadErrata(repo, old.ID); !strings.Contains(doc, "S2 takes a flag now.") {
@@ -421,7 +421,7 @@ func TestAcceptDream_ARunbookOfTheSessionsAndTheErratumOfOne(t *testing.T) {
 	if _, err := TransitionRunbook(repo, proj, old.ID, "", "gone"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := AcceptDream(repo, proj, cache, nil, "3"); !errors.Is(err, ErrDreamStale) {
+	if _, err := AcceptDream(repo, proj, cache, nil, "3", ""); !errors.Is(err, ErrDreamStale) {
 		t.Errorf("errata of a retired runbook = %v", err)
 	}
 }
@@ -584,7 +584,7 @@ func TestAcceptDream_AShorterNoteKeptBesideALookAlike(t *testing.T) {
 	}
 	repo, proj, cache, _ := runbookQueued(t, "Only the owner tags.")
 	twin(t, repo, proj, "Release by hand")
-	if got, err := AcceptDream(repo, proj, cache, nil, "1"); err != nil || got.Note == "" {
+	if got, err := AcceptDream(repo, proj, cache, nil, "1", ""); err != nil || got.Note == "" {
 		t.Fatalf("runbook: %+v, %v", got, err)
 	}
 
@@ -596,11 +596,11 @@ func TestAcceptDream_AShorterNoteKeptBesideALookAlike(t *testing.T) {
 	dreamQueued(t, repo, proj, cache,
 		store.DreamProposal{Kind: "supersede", Target: n.ID, Title: "Payments go through the queue", Text: "Shorter.", Reason: "r"},
 		store.DreamProposal{Kind: "supersede", Target: n.ID, Text: "Shorter.", Reason: "r"})
-	_, err := AcceptDream(repo, proj, cache, nil, "1")
+	_, err := AcceptDream(repo, proj, cache, nil, "1", "")
 	if !errors.Is(err, ErrSimilarExists) || strings.Contains(err.Error(), "--") || !strings.Contains(err.Error(), "cerne dream reject 1") {
 		t.Errorf("a new title like another note: %v", err)
 	}
-	if _, err := AcceptDream(repo, proj, cache, nil, "2"); err != nil {
+	if _, err := AcceptDream(repo, proj, cache, nil, "2", ""); err != nil {
 		t.Errorf("shortened with its own title: %v", err)
 	}
 }
@@ -612,13 +612,13 @@ func TestDreamAcceptError_NamesNoFlag(t *testing.T) {
 		&NearComponentError{Component: "clii", Near: "cli"},
 		fmt.Errorf("%w: add --component glossary", domain.ErrForbidNotGlossary),
 	} {
-		got := dreamAcceptError(err, "3")
+		got := dreamAcceptError(err, "3", dreamKindRunbook)
 		if strings.Contains(got.Error(), "--") || !strings.Contains(got.Error(), "cerne dream reject 3") || !errors.Is(got, errors.Unwrap(err)) && !errors.Is(got, err) {
 			t.Errorf("%v -> %v", err, got)
 		}
 	}
 	plain := errors.New("disk full")
-	if got := dreamAcceptError(plain, "3"); got != plain {
+	if got := dreamAcceptError(plain, "3", dreamKindRunbook); got != plain {
 		t.Errorf("an error with no flag is kept: %v", got)
 	}
 }

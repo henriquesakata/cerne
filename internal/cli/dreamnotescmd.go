@@ -15,6 +15,8 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/henriquesakata/cerne/internal/app"
+	"github.com/henriquesakata/cerne/internal/doclang"
+	"github.com/henriquesakata/cerne/internal/harness"
 	"github.com/henriquesakata/cerne/internal/llm"
 	"github.com/henriquesakata/cerne/internal/project"
 	"github.com/henriquesakata/cerne/internal/store"
@@ -49,7 +51,11 @@ func runDreamNotes(cmd *cobra.Command, dir string, ingest bool) error {
 	if mode := llm.ResolveMode(ctx.cfg.LLM.Mode); mode != llm.ModeDelegation && !linksCLIAgent(mode) {
 		return fmt.Errorf("%w, and the mode %s sends the request to a model through an API: run 'cerne settings set llm.mode delegation --scope project', then ask your agent to run 'cerne dream --notes'", errDreamNotesMode, mode)
 	}
-	pass, parts, err := app.BuildDreamNotes(ctx.repoDir, ctx.projDir, filepath.Dir(ctx.repoDir), project.DreamFocus(ctx.projDir), dreamNotesRel, time.Now())
+	instr, err := harness.ProjectInstructionFiles(ctx.projDir)
+	if err != nil {
+		return err
+	}
+	pass, parts, err := app.BuildDreamNotes(ctx.repoDir, ctx.projDir, filepath.Dir(ctx.repoDir), project.DreamFocus(ctx.projDir), dreamNotesRel, time.Now(), instr...)
 	if err != nil {
 		return err
 	}
@@ -176,8 +182,21 @@ func printDreamNote(out io.Writer, v app.DreamView) {
 		title = v.Title
 	}
 	head := fmt.Sprintf("#%s  %s  %s  %s", app.DreamLabel(v.DreamProposal), v.Kind, strings.ReplaceAll(v.Target, ",", ", "), title)
+	until := map[string]string{app.DreamStaleCheck: "that card is done or rejected", app.DreamStaleNoFlow: "the flow is turned on"}
+	if when := until[v.StaleWhy]; when != "" {
+		fmt.Fprintf(out, "%s  waiting: %s\n    it can be accepted once %s\n", head, app.DreamStaleText(v.StaleNote, v.StaleWhy), when)
+		return
+	}
 	if v.Stale() {
 		fmt.Fprintf(out, "%s  stale: %s\n    close it with 'cerne dream reject %s'\n", head, app.DreamStaleText(v.StaleNote, v.StaleWhy), app.DreamLabel(v.DreamProposal))
+		return
+	}
+	if v.Kind == "conflict" {
+		if len(v.Sides) != 2 {
+			fmt.Fprintf(out, "%s\n    its sides are gone, as after an older cerne rewrote the queue: close it with 'cerne dream reject %s'\n", head, app.DreamLabel(v.DreamProposal))
+			return
+		}
+		printDreamConflict(out, v)
 		return
 	}
 	line := func(label, text string) { fmt.Fprintf(out, "    %s: %s\n", label, text) }
@@ -189,6 +208,37 @@ func printDreamNote(out io.Writer, v app.DreamView) {
 		line("why", v.Why+": "+v.Reason)
 	} else {
 		line("why", v.Reason)
+	}
+	if v.Kind == "check" {
+		k := v.Check
+		if k == nil {
+			fmt.Fprintf(out, "    the check is gone, as after an older cerne rewrote the queue: close it with 'cerne dream reject %s'\n", app.DreamLabel(v.DreamProposal))
+			return
+		}
+		line("accepting", "opens a card for the check; "+v.Target+" does not change")
+		line("rule", k.Rule)
+		kind := "a " + k.How + " in " + k.Where
+		if k.Warns {
+			kind += " that warns and lets the work go on"
+		}
+		line("check", kind)
+		// not block: it trims, and the indentation of an example is part of it
+		for _, x := range [][2]string{{"passes", k.Passes}, {"fails", k.Fails}} {
+			fmt.Fprintf(out, "    %s:\n", x[0])
+			for _, g := range doclang.DreamExampleGroups(x[1]) { // one case per line
+				if g.Head != "" {
+					fmt.Fprintf(out, "      %s\n", strings.ReplaceAll(g.Head, "\n", "\n      "))
+				}
+				for _, c := range g.Cases {
+					fmt.Fprintf(out, "      | %s\n", c)
+				}
+			}
+		}
+		line("message", k.Message)
+		for _, e := range v.Proof {
+			line("proof", fmt.Sprintf("%s: %q", e.Note, e.Text))
+		}
+		return
 	}
 	if v.Kind == "errata" { // of a runbook (F-0734): no note changes
 		if v.SourceNote != "" {
@@ -283,6 +333,43 @@ func printDreamNote(out io.Writer, v app.DreamView) {
 		line("after", "the note leaves and points at the runbook")
 	}
 	block("runbook", v.Text)
+}
+
+// printDreamConflict is a contradiction as a person decides it (F-0735): the
+// question, what each side says and what follows from each choice. None is
+// marked nor recommended.
+func printDreamConflict(out io.Writer, v app.DreamView) {
+	ref := app.DreamLabel(v.DreamProposal)
+	a, b := v.Sides[0].ID, v.Sides[1].ID
+	fmt.Fprintf(out, "#%s  conflict  %s / %s  %s\n    why: %s\n", ref, a, b, v.Question, v.Reason)
+	for i, s := range v.Sides {
+		name := s.ID
+		if t := v.SidesSeen[i].Title; t != "" {
+			name += " (" + t + ")"
+		}
+		fmt.Fprintf(out, "    %s says: %q\n", name, s.Quote)
+	}
+	block := func(text string) {
+		fmt.Fprintf(out, "      | %s\n", strings.ReplaceAll(strings.TrimSpace(text), "\n", "\n      | "))
+	}
+	for i, s := range v.Sides {
+		other := v.Sides[1-i].ID
+		switch {
+		case strings.HasPrefix(other, "N-"):
+			fmt.Fprintf(out, "    %s now:\n", other)
+			block(v.SidesSeen[1-i].Current)
+			fmt.Fprintf(out, "    if %s holds, %s is replaced by:\n", s.ID, other)
+			block(s.Other)
+			fmt.Fprintf(out, "      gist: %s\n      left out: %s\n", s.Gist, dreamList(s.Removed, "; "))
+		case strings.HasPrefix(other, "D-"):
+			fmt.Fprintf(out, "    if %s holds, %s stays as it is (cerne does not change a decision). What it would say:\n", s.ID, other)
+			block(s.Other)
+		default:
+			fmt.Fprintf(out, "    if %s holds, edit %s line %d yourself (cerne does not change it):\n", s.ID, other, v.SidesSeen[1-i].Line)
+			block(s.Other)
+		}
+	}
+	fmt.Fprintf(out, "    decide: cerne dream accept %s --keep <%s or %s>\n    when both hold: cerne dream reject %s --reason \"both hold\"\n", ref, a, b, ref)
 }
 
 // printDreamPlace is one list of a "trigger" proposal, before and after, with

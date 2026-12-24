@@ -45,6 +45,33 @@ type DreamProof struct {
 	Text   string `json:"text,omitempty"`
 }
 
+// DreamSide is one of the two sides of a "conflict" proposal (F-0735): who says
+// it (a note, a decision or an instruction file) and the words quoted from
+// there. Other is what the OTHER side becomes if this one holds: the new body
+// of a note, with its gist and what it drops, or else the text a person would
+// write in the decision or the file.
+type DreamSide struct {
+	ID      string   `json:"id"`
+	Quote   string   `json:"quote"`
+	Other   string   `json:"other"`
+	Gist    string   `json:"gist,omitempty"`
+	Removed []string `json:"removed,omitempty"`
+}
+
+// DreamCheck is the check a "check" proposal asks for (F-0736): what it
+// confirms, whether it is a test, a lint rule or a hook, the versioned file or
+// folder it would go in, what it says on a failure and examples of each, one
+// case per line. Warns: it says so and lets go on, instead of refusing.
+type DreamCheck struct {
+	Rule    string `json:"rule"`
+	How     string `json:"how"`
+	Where   string `json:"where"`
+	Warns   bool   `json:"warns,omitempty"`
+	Message string `json:"message"`
+	Passes  string `json:"passes"`
+	Fails   string `json:"fails"`
+}
+
 // DreamProposal is one change to the notes that a pass over the session
 // transcripts (F-0618), or over the notes themselves (F-0724), proposes.
 type DreamProposal struct {
@@ -88,6 +115,15 @@ type DreamProposal struct {
 	DecidedAt        time.Time `json:"decided_at,omitzero"`
 	DecidedBy        string    `json:"decided_by,omitempty"`
 	RejectReason     string    `json:"reject_reason,omitempty"`
+
+	// A "conflict" proposal of the pass over the notes (F-0735): what the person
+	// is asked and the two sides. Target holds only the sides that are notes.
+	Question string      `json:"question,omitempty"`
+	Sides    []DreamSide `json:"sides,omitempty"`
+
+	// A "check" proposal of the pass over the notes (F-0736): Target is the
+	// note and Proof quotes the rule in it.
+	Check *DreamCheck `json:"check,omitempty"`
 }
 
 func readDream(path string) ([]DreamProposal, error) {

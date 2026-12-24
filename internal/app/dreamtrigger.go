@@ -176,7 +176,7 @@ func moveTakesHelped(repoDir, projDir string, p store.DreamProposal) bool {
 // proposal in one commit, as 'note when' and 'note retag' would. check runs
 // inside the backend lock.
 func moveNote(repoDir, projDir string, p store.DreamProposal, check func() error) error {
-	return MutateAndSnapshot(repoDir, projDir, func() (string, error) {
+	return mutateAndSnapshot(repoDir, projDir, true, func() (string, error) {
 		if err := check(); err != nil {
 			return "", err
 		}

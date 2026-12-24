@@ -52,7 +52,7 @@ func newDreamCmd() *cobra.Command {
 			"A proposal reaches the queue only if it cites at least 3 sessions, PRs or cards and every excerpt is literally in the digest of its session. Nothing changes until a person " +
 			"runs 'cerne dream accept <n>'. It spends tokens, so the project owner turns it on (cerne settings set dream.enabled true --scope project).\n\n" +
 			"--notes cleans up the project's notes: it writes every active note, whole, with its use on this machine and the files that cite it, in as many .docs/dream/.pending/notes-<i>.md parts as they need, " +
-			"for the host agent to open the code and answer each into notes-<i>.json with the notes to retire, merge, shorten or move; 'cerne dream --notes --ingest' then checks every quoted proof and queues what holds. It reads no session.\n\n" +
+			"for the host agent to open the code and answer each into notes-<i>.json with the notes to retire, merge, shorten or move, the rules a test, a lint rule or a hook could check, and the texts that contradict each other (it also reads the instruction files and what each decision decides); 'cerne dream --notes --ingest' then checks every quoted proof and queues what holds. It reads no session.\n\n" +
 			"In delegation, a pass run by an agent whose session has no open work opens one for its cost, and the --ingest that concludes it closes it; cerne ui shows what each pass cost and changed (Costs, Agent usage, Dashboard).",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
@@ -330,6 +330,7 @@ func newDreamPendingCmd(dir *string) *cobra.Command {
 		Short: "List the open dream proposals with their count",
 		Long: "Lists the open proposals of the project's queue and of this machine's personal one: number, kind, target, in how many sessions " +
 			"the pattern showed up, and the start of the text. One of the pass over the notes (cerne dream --notes) shows its reason, its proof, what the new text leaves out, the use of the note, who still cites it, and the text before and after; " +
+			"one of kind conflict shows the question, what each of the two sides says and what follows from each choice; " +
 			"one of kind trigger shows its triggers and components before and after instead of text; one of kind runbook shows the procedure it creates and what stays as a note; the sums of that pass open the list. A proposal of that pass whose note changed since, or any that would take out a note no longer active, is marked stale and goes last. A personal proposal is marked: it lives only in this project's local cache. --json for structured output.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
@@ -433,7 +434,8 @@ func dreamStart(text string) string {
 }
 
 func newDreamAcceptCmd(dir *string) *cobra.Command {
-	return &cobra.Command{
+	var keep string
+	cmd := &cobra.Command{
 		Use:   "accept <n|pN>...",
 		Short: "Accept dream proposals: apply each by the operation of its kind (a person decides)",
 		Long: "Applies proposal <n> (p<N> for a personal one: the two queues number apart) by the operation that already exists for its kind: a new note, an erratum, a replacement, a merge, a retirement, a trigger change or a runbook. " +
@@ -441,6 +443,8 @@ func newDreamAcceptCmd(dir *string) *cobra.Command {
 			"it prints the text to keep in your agent's memory and the folder of that memory. An out-of-date instruction proposal replaces " +
 			"only the quoted line of the instruction file in the working tree, prints the diff and commits nothing; it refuses when the line is gone. " +
 			"Several numbers (cerne dream accept 3 5 7) are applied one by one, each in its own commit: one that fails is said and does not stop the others, and the command ends in error. " +
+			"A proposal of kind check is a rule of a note that a machine could confirm: it opens a candidate card for the check, linked to the note, and the note stays. " +
+			"A proposal of kind conflict is two texts that contradict each other: it takes --keep <side> and corrects the other side when it is a note; a decision or an instruction file that lost is not changed, and the command says what to edit. When both hold, reject it. " +
 			"A proposal of 'cerne dream --notes' whose note changed since the pass, or any that would take out a note no longer active, is stale and refused. Only a person runs it.",
 		Args: cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -459,11 +463,16 @@ func newDreamAcceptCmd(dir *string) *cobra.Command {
 			if err != nil {
 				return err
 			}
+			if keep != "" && len(refs) > 1 {
+				return fmt.Errorf("%w: --keep takes a side of one contradiction: accept one proposal at a time; nothing was changed", app.ErrDreamKeep)
+			}
 			return acceptDreams(cmd.OutOrStdout(), refs, func(ref string) (app.DreamAccepted, error) {
-				return app.AcceptDream(ctx.repoDir, ctx.projDir, filepath.Dir(ctx.repoDir), instr, ref)
+				return app.AcceptDream(ctx.repoDir, ctx.projDir, filepath.Dir(ctx.repoDir), instr, ref, keep)
 			})
 		},
 	}
+	cmd.Flags().StringVar(&keep, "keep", "", "for a conflict proposal: the side that holds, a note or decision id or an instruction file")
+	return cmd
 }
 
 // printDreamAccepted says what one accepted proposal did.
@@ -478,6 +487,10 @@ func printDreamAccepted(out io.Writer, got app.DreamAccepted) {
 		} else {
 			fmt.Fprintln(out, "No Claude Code memory folder was found for this project; keep the text in your agent's own memory.")
 		}
+	case p.Kind == "conflict" && got.Edit != "":
+		fmt.Fprintf(out, "#%s accepted: %s holds.\n%s\n", app.DreamLabel(p), got.Keep, got.Edit)
+	case p.Kind == "conflict":
+		fmt.Fprintf(out, "#%s accepted: %s holds; %s replaced by %s\n", app.DreamLabel(p), got.Keep, got.Lost, got.ID)
 	case p.Kind == "instruction":
 		fmt.Fprintf(out, "#%s accepted: the line was replaced in %s; nothing was committed. Review the change and commit it yourself.\n\n%s", app.DreamLabel(p), p.Target, got.Diff)
 	case p.Kind == "runbook":
@@ -489,6 +502,8 @@ func printDreamAccepted(out io.Writer, got app.DreamAccepted) {
 			fmt.Fprintf(out, "; %s left and points at it", p.Target)
 		}
 		fmt.Fprintln(out)
+	case p.Kind == "check":
+		fmt.Fprintf(out, "#%s accepted: opened the card %s for the check; %s stays active. See it with 'cerne show %s'.\n", app.DreamLabel(p), got.ID, p.Target, got.ID)
 	case p.Kind == "trigger":
 		fmt.Fprintf(out, "#%s accepted: changed where %s shows up\n", app.DreamLabel(p), got.ID)
 	default:

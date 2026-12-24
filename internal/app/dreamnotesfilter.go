@@ -13,6 +13,7 @@ import (
 	"unicode"
 
 	"github.com/henriquesakata/cerne/internal/domain"
+	"github.com/henriquesakata/cerne/internal/project"
 	"github.com/henriquesakata/cerne/internal/store"
 )
 
@@ -65,6 +66,11 @@ type RawDreamNote struct {
 	Keeps string `json:"keeps"`
 	// Note is the note an erratum of a runbook comes from.
 	Note string `json:"note"`
+	// The question and the sides of a "conflict" proposal (F-0735).
+	Question string            `json:"question"`
+	Sides    []store.DreamSide `json:"sides"`
+	// What a "check" proposal asks for (F-0736).
+	store.DreamCheck
 }
 
 // ParseDreamNotes reads the agent's answer to one part.
@@ -79,6 +85,17 @@ type dreamNotesCheck struct {
 	versioned        map[string]bool // the files git ls-files prints
 	cards            map[string]NoteCards
 	cardsErr         error
+	checks           map[string]dreamCheckCard
+	checksErr        error
+}
+
+// holder is the card that holds note id, "" when none does. With the log
+// unread, any note may be held.
+func (c dreamNotesCheck) holder(id string) string {
+	if c.checksErr != nil {
+		return "cards not read"
+	}
+	return c.checks[id].open
 }
 
 // versionedFiles is what git ls-files prints in projDir.
@@ -108,6 +125,7 @@ func FilterDreamNotes(repoDir, projDir string, pass DreamNotesPass, queue []stor
 	}
 	c := dreamNotesCheck{repoDir: repoDir, projDir: projDir, pass: pass, versioned: files}
 	c.cards, c.cardsErr = noteCardCounts(repoDir)
+	c.checks, c.checksErr = dreamCheckCards(repoDir)
 	dropped := map[string][]string{}
 	drop := func(reason, target string) {
 		dropped[reason] = append(dropped[reason], ClipExcerpt(oneLine(target)))
@@ -116,7 +134,7 @@ func FilterDreamNotes(repoDir, projDir string, pass DreamNotesPass, queue []stor
 	// What an earlier ingestion queued counts too: the parts come in one by one.
 	leaving, stays := map[string]bool{}, map[string]bool{}
 	for _, o := range queue {
-		if _, stale := DreamStale(repoDir, projDir, o); o.From != store.DreamFromNotes || o.Status != store.DreamOpen || stale != "" || o.Kind == dreamKindTrigger {
+		if _, stale := DreamStale(repoDir, projDir, o); o.From != store.DreamFromNotes || o.Status != store.DreamOpen || stale != "" || o.Kind == dreamKindTrigger || o.Kind == dreamKindConflict || o.Kind == dreamKindCheck {
 			continue
 		}
 		for _, id := range dreamTargets(o) {
@@ -131,11 +149,19 @@ func FilterDreamNotes(repoDir, projDir string, pass DreamNotesPass, queue []stor
 		if reason == "" {
 			reason = dreamNotesRepeated(repoDir, projDir, p, slices.Concat(queue, checked))
 		}
-		moves := p.Kind == dreamKindTrigger // the note changes place, it does not leave
+		// A trigger moves the note, a conflict only asks and a check only opens a
+		// card: none takes one out.
+		moves := p.Kind == dreamKindTrigger || p.Kind == dreamKindConflict || p.Kind == dreamKindCheck
 		if reason == "" && !moves && p.Why != dreamWhyDuplicate && slices.ContainsFunc(dreamTargets(p), func(id string) bool { return stays[id] }) {
 			reason = DreamDropKeeper
 		}
+		if reason == DreamDropCardOpen || reason == DreamDropCheckWaits {
+			r.Target += " (" + c.holder(p.Target) + ")"
+		}
 		if reason != "" {
+			for _, s := range r.Sides { // a conflict has no target of its own
+				r.Target = strings.TrimPrefix(r.Target+","+s.ID, ",")
+			}
 			drop(reason, r.Target)
 			continue
 		}
@@ -177,7 +203,21 @@ func dreamNotesRepeated(repoDir, projDir string, p store.DreamProposal, others [
 			}
 			return DreamDropAlready
 		}
-		if o.Kind != p.Kind || !slices.Equal(dreamTargets(o), dreamTargets(p)) || !samePlaceChange(o, p) || !dreamNotesStands(repoDir, projDir, o, p.NoteHashes) {
+		if p.Kind == dreamKindCheck { // these words of this note, or of one that took its place
+			// A decided check of the note p's replaced stands whatever the new text.
+			heir := false
+			if o.Kind == p.Kind && o.Target != p.Target && o.Status != store.DreamOpen {
+				events, _ := store.ReadEvents(repoDir) // unread: the holder keeps every note
+				heir = slices.Contains(noteHeirs(events)(o.Target), p.Target)
+			}
+			if o.Kind != p.Kind || !dreamSameCheck(o, p) || !heir && (o.Target != p.Target || !dreamNotesStands(repoDir, projDir, o, p.NoteHashes)) {
+				continue
+			}
+		} else if p.Kind == dreamKindConflict { // these words of this pair, in either order
+			if o.Kind != p.Kind || !dreamSameContradiction(o, p) || !dreamNotesStands(repoDir, projDir, o, p.NoteHashes) {
+				continue
+			}
+		} else if o.Kind != p.Kind || !slices.Equal(dreamTargets(o), dreamTargets(p)) || !samePlaceChange(o, p) || !dreamNotesStands(repoDir, projDir, o, p.NoteHashes) {
 			continue
 		}
 		if o.Status == store.DreamRejected {
@@ -199,6 +239,8 @@ func (c dreamNotesCheck) proposal(r RawDreamNote) (store.DreamProposal, string) 
 	ids := strings.Fields(strings.ReplaceAll(r.Target, ",", " "))
 	p.Target = strings.Join(ids, ",")
 	switch r.Kind {
+	case dreamKindConflict:
+		return p, c.conflict(&p, r)
 	case "errata": // of a runbook that already covers the case: the note stays as it is
 		if !dreamRunbookErrata(p) {
 			return p, DreamDropKind // a note's erratum is not of this pass
@@ -223,7 +265,7 @@ func (c dreamNotesCheck) proposal(r RawDreamNote) (store.DreamProposal, string) 
 			return p, DreamDropNoteChanged
 		}
 		return p, ""
-	case "retire", "supersede", dreamKindTrigger, dreamKindRunbook:
+	case "retire", "supersede", dreamKindTrigger, dreamKindRunbook, dreamKindCheck:
 		if len(ids) != 1 {
 			return p, DreamDropTarget
 		}
@@ -249,6 +291,15 @@ func (c dreamNotesCheck) proposal(r RawDreamNote) (store.DreamProposal, string) 
 		p.Title = "" // it renames nothing: the note's own title says which
 		return p, c.place(&p, r, ids[0])
 	}
+	if r.Kind == dreamKindCheck {
+		if !project.FeaturesEnabled(c.projDir) { // a check is a card
+			return p, DreamDropNoFlow
+		}
+		if c.holder(ids[0]) != "" {
+			return p, DreamDropCardOpen
+		}
+		return p, c.check(&p, r, ids[0])
+	}
 	if r.Kind == dreamKindRunbook {
 		if reason := c.runbook(&p, r, ids); reason != "" {
 			return p, reason
@@ -256,6 +307,9 @@ func (c dreamNotesCheck) proposal(r RawDreamNote) (store.DreamProposal, string) 
 	} else if r.Kind == "retire" {
 		if p.Why = strings.TrimSpace(r.Why); !slices.Contains([]string{dreamWhyInCode, dreamWhyOutdated, dreamWhyDuplicate}, p.Why) {
 			return p, DreamDropNoWhy
+		}
+		if p.Why == dreamWhyInCode && c.holder(ids[0]) != "" {
+			return p, DreamDropCheckWaits
 		}
 	} else if reason := c.newText(&p, r, ids); reason != "" {
 		return p, reason
@@ -411,14 +465,18 @@ func (c dreamNotesCheck) enough(p *store.DreamProposal, ids []string) string {
 	return ""
 }
 
-// file is the text of a versioned file of the project: a regular one, with no
-// link on the way to it, and not the notes' own projection in .docs/.
 func (c dreamNotesCheck) file(name string) (string, bool) {
 	if !c.versioned[name] || strings.HasPrefix(name, ".docs/") {
 		return "", false
 	}
-	root, err := filepath.EvalSymlinks(c.projDir)
-	if err != nil {
+	return projectFile(c.projDir, name)
+}
+
+// projectFile is the text of the regular file name of the project, with no link
+// on the way to it: what a path read from the shared backend may open.
+func projectFile(projDir, name string) (string, bool) {
+	root, err := filepath.EvalSymlinks(projDir)
+	if err != nil || !filepath.IsLocal(name) {
 		return "", false
 	}
 	path := filepath.Join(root, filepath.FromSlash(name))
@@ -521,6 +579,15 @@ func IngestDreamNotes(repoDir, projDir string, pass DreamNotesPass, answered int
 			"received": strconv.Itoa(len(raw)), "accepted": strconv.Itoa(len(kept)), "dropped": DreamDroppedText(counts), "left_out": strconv.Itoa(leftOutTotal),
 		}
 		payload["created_at"] = now.UTC().Format(time.RFC3339Nano) // the proposals of this collection carry it
+		conflicts := 0
+		for _, p := range kept {
+			if p.Kind == dreamKindConflict {
+				conflicts++
+			}
+		}
+		if conflicts > 0 {
+			payload["conflicts"] = strconv.Itoa(conflicts)
+		}
 		run.payload(payload)
 		if err := store.AppendEvent(repoDir, domain.NewEvent("dream", "dream.notes_ingested", payload, EventActor())); err != nil {
 			return "", err

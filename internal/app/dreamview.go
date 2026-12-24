@@ -30,6 +30,15 @@ type DreamLost struct {
 	Links      []string `json:"links,omitempty"`
 }
 
+// DreamSideSeen is what a person reads about one side of a contradiction,
+// beside what the proposal quotes (F-0735): its title, the text of a note as it
+// is now, and the line of an instruction file.
+type DreamSideSeen struct {
+	Title   string `json:"title,omitempty"`
+	Current string `json:"current,omitempty"`
+	Line    int    `json:"line,omitempty"`
+}
+
 // DreamView is an open proposal with what a person decides it with: the text it
 // would change, why it is stale and, for one of the pass over the notes
 // (F-0724), the use of its notes and who still cites them.
@@ -44,6 +53,8 @@ type DreamView struct {
 	Notes       []DreamNoteSeen `json:"notes,omitempty"`
 	// Lost is set only for a repeated note that has something of its own.
 	Lost *DreamLost `json:"lost,omitempty"`
+	// SidesSeen goes with Sides, one for one.
+	SidesSeen []DreamSideSeen `json:"sides_seen,omitempty"`
 	// NoteTriggers is what stops showing up with a note that leaves for a
 	// runbook (F-0734): a runbook has no trigger.
 	NoteTriggers []string `json:"note_triggers,omitempty"`
@@ -86,7 +97,12 @@ func DreamViews(repoDir, projDir, cacheDir string, instr []lint.InstructionFile)
 				v.NoteTriggers = n.When
 			}
 		}
-		if v.StaleNote, v.StaleWhy = DreamStale(repoDir, projDir, p); !v.Stale() && p.From == store.DreamFromNotes && !dreamRunbookErrata(p) {
+		for _, s := range p.Sides {
+			v.SidesSeen = append(v.SidesSeen, seeDreamSide(repoDir, projDir, s))
+		}
+		// A contradiction takes no note out until a person picks a side, and a
+		// check takes none: they have no sum, use nor citations.
+		if v.StaleNote, v.StaleWhy = DreamStale(repoDir, projDir, p); !v.Stale() && p.From == store.DreamFromNotes && !dreamRunbookErrata(p) && p.Kind != dreamKindConflict && p.Kind != dreamKindCheck {
 			ids = append(ids, dreamTargets(p)...)
 		}
 		views = append(views, v)
@@ -111,7 +127,7 @@ func DreamViews(repoDir, projDir, cacheDir string, instr []lint.InstructionFile)
 	cards, cardsErr := noteCardCounts(repoDir) // unread: the views say so (N-0021)
 	for i := range views {
 		v := &views[i]
-		if v.From != store.DreamFromNotes || v.Stale() || dreamRunbookErrata(v.DreamProposal) {
+		if v.From != store.DreamFromNotes || v.Stale() || dreamRunbookErrata(v.DreamProposal) || v.Kind == dreamKindConflict || v.Kind == dreamKindCheck {
 			continue
 		}
 		moves := v.Kind == dreamKindTrigger // who cites it does not matter: it stays
@@ -178,7 +194,7 @@ func SumDreamNotes(views []DreamView) DreamNotesTotals {
 	var t DreamNotesTotals
 	seen := map[string]bool{}
 	for _, v := range views {
-		if v.From != store.DreamFromNotes || v.Stale() || v.Kind == dreamKindTrigger || dreamRunbookErrata(v.DreamProposal) {
+		if v.From != store.DreamFromNotes || v.Stale() || v.Kind == dreamKindTrigger || v.Kind == dreamKindCheck || dreamRunbookErrata(v.DreamProposal) {
 			continue
 		}
 		for _, n := range v.Notes {

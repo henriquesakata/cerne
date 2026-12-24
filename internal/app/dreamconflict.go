@@ -1,0 +1,236 @@
+package app
+
+import (
+	"fmt"
+	"regexp"
+	"slices"
+	"strings"
+
+	"github.com/henriquesakata/cerne/internal/store"
+)
+
+// dreamKindConflict is the proposal that asks a person which of two texts that
+// contradict each other holds (F-0735).
+const dreamKindConflict = "conflict"
+
+// Why the ingestion drops a "conflict" proposal.
+const (
+	DreamDropSides      = "not-two-sides"
+	DreamDropSameSides  = "same-side-twice"
+	DreamDropNoNote     = "no-side-is-a-note"
+	DreamDropSide       = "side-not-in-force"
+	DreamDropNoQuestion = "no-question"
+	DreamDropNoOther    = "side-without-the-other-text"
+)
+
+var dreamDecisionID = regexp.MustCompile(`^D-[0-9]+$`)
+
+// dreamSideText is the text in force of one side of a "conflict": an active
+// note, what an active decision decides, or an instruction file of the project.
+func dreamSideText(repoDir, projDir, id string) (string, bool) {
+	switch {
+	case dreamNoteID.MatchString(id):
+		if !dreamNoteTarget(repoDir, id, true) {
+			return "", false
+		}
+		text, err := dreamNoteText(repoDir, id)
+		return text, err == nil
+	case dreamDecisionID.MatchString(id):
+		return dreamDecisionText(repoDir, id)
+	}
+	return projectFile(projDir, id) // the backend is shared
+}
+
+// dreamQuoted reports whether text holds quote, line endings aside.
+func dreamQuoted(text, quote string) bool {
+	return strings.Contains(strings.ReplaceAll(text, "\r\n", "\n"), quote)
+}
+
+// conflict checks a "conflict" proposal and fills it; the reason is "" when it
+// holds. Target takes only the sides that are notes, so that what guards the
+// notes of a proposal guards these.
+func (c dreamNotesCheck) conflict(p *store.DreamProposal, r RawDreamNote) string {
+	if len(r.Sides) != 2 {
+		return DreamDropSides
+	}
+	for i := range r.Sides {
+		r.Sides[i].ID = strings.TrimSpace(r.Sides[i].ID)
+	}
+	if r.Sides[0].ID == r.Sides[1].ID {
+		return DreamDropSameSides
+	}
+	p.Title, p.Question = "", RedactSecrets(oneLine(r.Question))
+	switch {
+	case p.Question == "":
+		return DreamDropNoQuestion
+	case p.Reason == "":
+		return DreamDropNoReason
+	}
+	var notes []string
+	for _, s := range r.Sides {
+		isNote := dreamNoteID.MatchString(s.ID)
+		text, ok := dreamSideText(c.repoDir, c.projDir, s.ID)
+		if !isNote && !dreamDecisionID.MatchString(s.ID) { // only a file the request showed
+			ok = ok && slices.Contains(c.pass.Instructions, s.ID) && c.versioned[s.ID]
+		}
+		if !ok {
+			return DreamDropSide
+		}
+		quote := strings.ReplaceAll(strings.TrimSpace(s.Quote), "\r\n", "\n")
+		switch {
+		case quote == "":
+			return DreamDropQuote
+		case RedactSecrets(quote) != quote:
+			return DreamDropSecret
+		case quoteLen(quote) < dreamQuoteMin:
+			return DreamDropShortQuote
+		case !dreamQuoted(text, quote):
+			return DreamDropQuote
+		}
+		p.Sides = append(p.Sides, store.DreamSide{ID: s.ID, Quote: ClipExcerpt(quote)})
+		if isNote {
+			if !c.mark(*p, s.ID) {
+				return DreamDropNoteChanged
+			}
+			notes = append(notes, s.ID)
+		}
+	}
+	if len(notes) == 0 {
+		return DreamDropNoNote
+	}
+	slices.Sort(notes)
+	p.Target = strings.Join(notes, ",")
+	for i, s := range r.Sides {
+		loser := r.Sides[1-i].ID
+		into := &p.Sides[i]
+		if into.Other = strings.TrimSpace(s.Other); into.Other == "" {
+			return DreamDropNoOther
+		}
+		if !dreamNoteID.MatchString(loser) { // a line a person writes: cerne changes nothing there
+			if RedactSecrets(into.Other) != into.Other {
+				return DreamDropSecret
+			}
+			continue
+		}
+		var as store.DreamProposal
+		raw := RawDreamNote{Gist: s.Gist, Removed: s.Removed}
+		raw.Text = into.Other
+		if reason := c.newText(&as, raw, []string{loser}); reason != "" {
+			return reason
+		}
+		into.Gist, into.Removed = as.Gist, as.Removed
+	}
+	return ""
+}
+
+// dreamSideIDs is who the two sides of a "conflict" are, in either order.
+func dreamSideIDs(p store.DreamProposal) []string {
+	var ids []string
+	for _, s := range p.Sides {
+		ids = append(ids, s.ID)
+	}
+	slices.Sort(ids)
+	return ids
+}
+
+func flatSpaces(s string) string { return strings.Join(strings.Fields(s), " ") }
+
+// dreamSameContradiction reports whether p quotes what old quoted, both between
+// the same two sides: a text says many things, so the pair alone does not name a
+// contradiction. A note against a decision or a file is told by what the other
+// quotes; two notes by both quotes. One quote holding the other is the same.
+func dreamSameContradiction(old, p store.DreamProposal) bool {
+	if !slices.Equal(dreamSideIDs(old), dreamSideIDs(p)) {
+		return false
+	}
+	twoNotes := !slices.ContainsFunc(p.Sides, func(s store.DreamSide) bool { return !dreamNoteID.MatchString(s.ID) })
+	for _, s := range p.Sides {
+		if !twoNotes && dreamNoteID.MatchString(s.ID) {
+			continue
+		}
+		i := slices.IndexFunc(old.Sides, func(o store.DreamSide) bool { return o.ID == s.ID })
+		a, b := flatSpaces(old.Sides[i].Quote), flatSpaces(s.Quote)
+		if !strings.Contains(a, b) && !strings.Contains(b, a) {
+			return false
+		}
+	}
+	return true
+}
+
+// dreamConflictStands reports whether the contradiction p already asked about
+// is between the same texts: its notes as they are in hashes and what it quoted
+// elsewhere still there. Accepted ones too: when the side that lost was a
+// decision or a file, nothing changed.
+func dreamConflictStands(repoDir, projDir string, p store.DreamProposal, hashes map[string]string) bool {
+	for _, s := range p.Sides {
+		if dreamNoteID.MatchString(s.ID) {
+			if h := hashes[s.ID]; h == "" || h != p.NoteHashes[s.ID] {
+				return false
+			}
+			continue
+		}
+		if text, ok := dreamSideText(repoDir, projDir, s.ID); !ok || !strings.Contains(flatSpaces(text), flatSpaces(s.Quote)) {
+			return false
+		}
+	}
+	return len(p.Sides) > 0
+}
+
+// dreamKept is the side of p that keep names and the one that loses to it.
+// Without one of the two it refuses, showing both.
+func dreamKept(p store.DreamProposal, keep string) (winner, loser store.DreamSide, err error) {
+	ref := DreamLabel(p)
+	if len(p.Sides) != 2 {
+		return winner, loser, fmt.Errorf("%w: proposal %s carries no two sides, as after an older cerne rewrote the queue; nothing was changed — reject it with 'cerne dream reject %s'", ErrDreamStale, ref, ref)
+	}
+	a, b := p.Sides[0], p.Sides[1]
+	switch keep {
+	case a.ID:
+		return a, b, nil
+	case b.ID:
+		return b, a, nil
+	}
+	return winner, loser, fmt.Errorf("%w: proposal %s is a contradiction: %s\n  %s says: %q\n  %s says: %q\nnothing was changed — run 'cerne dream accept %s --keep %s' or 'cerne dream accept %s --keep %s', or, when both hold, 'cerne dream reject %s --reason \"both hold\"'",
+		ErrDreamKeep, ref, p.Question, a.ID, a.Quote, b.ID, b.Quote, ref, a.ID, ref, b.ID, ref)
+}
+
+// dreamQuoteLine is the line of the instruction file where the quote starts, 0
+// when it is not there.
+func dreamQuoteLine(repoDir, projDir string, s store.DreamSide) int {
+	text, _ := dreamSideText(repoDir, projDir, s.ID)
+	before, _, found := strings.Cut(strings.ReplaceAll(text, "\r\n", "\n"), s.Quote)
+	if !found {
+		return 0
+	}
+	return strings.Count(before, "\n") + 1
+}
+
+// dreamConflictEdit is what a person does about the side that lost when it is
+// not a note: cerne changes neither a decision nor an instruction file.
+func dreamConflictEdit(repoDir, projDir string, winner, loser store.DreamSide) string {
+	// The proposal closes here and the same texts are not asked about again.
+	const yours = "The edit is yours: cerne does not make it, and this proposal will not remind you again."
+	if dreamDecisionID.MatchString(loser.ID) {
+		return fmt.Sprintf("%s was not changed: a decision has its own cycle. %s If it no longer holds, record what holds now with 'cerne decision new' and run 'cerne decision supersede %s --by D-NNNN --reason \"%s holds\"'. What it would say:\n%s",
+			loser.ID, yours, loser.ID, winner.ID, winner.Other)
+	}
+	return fmt.Sprintf("%s was not changed: edit line %d, which says %q, and commit it yourself. %s What it would say:\n%s",
+		loser.ID, dreamQuoteLine(repoDir, projDir, loser), loser.Quote, yours, winner.Other)
+}
+
+// seeDreamSide reads what is shown of one side.
+func seeDreamSide(repoDir, projDir string, s store.DreamSide) DreamSideSeen {
+	var seen DreamSideSeen
+	switch {
+	case dreamNoteID.MatchString(s.ID):
+		n, _ := store.LoadNote(repoDir, s.ID) // a deleted note is shown by its id alone
+		seen.Title = n.Title
+		seen.Current, _ = dreamNoteText(repoDir, s.ID)
+	case dreamDecisionID.MatchString(s.ID):
+		d, _ := store.LoadDecision(repoDir, s.ID)
+		seen.Title = d.Title
+	default:
+		seen.Line = dreamQuoteLine(repoDir, projDir, s)
+	}
+	return seen
+}

@@ -73,3 +73,18 @@ describe('Dashboard — cartão do dreaming', () => {
     expect(container).toBeEmptyDOMElement()
   })
 })
+
+// F-0735 crit. 8
+it('counts the contradictions found, resolved and rejected', () => {
+  render(<DashboardDream dream={{ ...result, conflicts: 3, conflicts_resolved: 2, conflicts_rejected: 1 }} />)
+  expect(screen.getByText('Contradições: 3 achadas, 2 resolvidas, 1 rejeitadas.')).toBeInTheDocument()
+})
+
+// F-0736 crit. 7
+it('counts the cards of checks, the delivered ones and the notes retired as in-code after that', () => {
+  const { rerender } = render(<DashboardDream dream={{ ...result, checks: 3, checks_done: 2, retired_after_check: 1 }} />)
+  expect(lines()).toContain('Cards de verificação abertos3')
+  expect(screen.getByText('Verificações entregues: 2. Notas com a verificação entregue que depois foram aposentadas por já estarem no código: 1.')).toBeInTheDocument()
+  rerender(<DashboardDream dream={result} />)
+  expect(screen.queryByText(/Verificações entregues/)).not.toBeInTheDocument()
+})

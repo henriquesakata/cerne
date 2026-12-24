@@ -41,8 +41,9 @@ func dreamDecisionStatus(err error) int {
 }
 
 // handleDreamAccept is POST /api/dream/proposals/{n}/accept: 200
-// {"proposal","id","diff","memory_dir"}.
-func handleDreamAccept(w http.ResponseWriter, repoDir, projDir, num string) {
+// {"proposal","id","diff","memory_dir","edit"}. The body, {"keep"}, is the side
+// that holds of a contradiction (F-0735).
+func handleDreamAccept(w http.ResponseWriter, r *http.Request, repoDir, projDir, num string) {
 	if _, _, err := app.ParseDreamRef(num); err != nil {
 		writeJSON(w, http.StatusBadRequest, errorBody(err.Error()))
 		return
@@ -52,12 +53,16 @@ func handleDreamAccept(w http.ResponseWriter, repoDir, projDir, num string) {
 		writeJSON(w, http.StatusInternalServerError, errorBody(err.Error()))
 		return
 	}
-	got, err := app.AcceptDream(repoDir, projDir, filepath.Dir(repoDir), instr, num)
+	var req struct {
+		Keep string `json:"keep"`
+	}
+	_ = json.NewDecoder(r.Body).Decode(&req) // only a contradiction takes one
+	got, err := app.AcceptDream(repoDir, projDir, filepath.Dir(repoDir), instr, num, req.Keep)
 	if err != nil {
 		writeJSON(w, dreamDecisionStatus(err), errorBody(err.Error()))
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"proposal": got.Proposal, "id": got.ID, "diff": got.Diff, "memory_dir": got.MemoryDir})
+	writeJSON(w, http.StatusOK, map[string]any{"proposal": got.Proposal, "id": got.ID, "diff": got.Diff, "memory_dir": got.MemoryDir, "edit": got.Edit})
 }
 
 // handleDreamReject is POST /api/dream/proposals/{n}/reject, body {"reason"}.
