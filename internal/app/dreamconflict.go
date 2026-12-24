@@ -2,8 +2,6 @@ package app
 
 import (
 	"fmt"
-	"os"
-	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -40,13 +38,7 @@ func dreamSideText(repoDir, projDir, id string) (string, bool) {
 	case dreamDecisionID.MatchString(id):
 		return dreamDecisionText(repoDir, id)
 	}
-	// The backend is shared: a stored path never leaves the project.
-	path := filepath.Join(projDir, filepath.FromSlash(id))
-	if fi, err := os.Lstat(path); !filepath.IsLocal(id) || err != nil || !fi.Mode().IsRegular() {
-		return "", false
-	}
-	data, err := os.ReadFile(path)
-	return string(data), err == nil
+	return projectFile(projDir, id) // the backend is shared
 }
 
 // dreamQuoted reports whether text holds quote, line endings aside.

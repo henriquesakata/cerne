@@ -234,3 +234,22 @@ func TestFilterDreamNotes_AnotherContradictionOnTheSamePair(t *testing.T) {
 		}
 	}
 }
+
+// F-0735 crit. 4: the backend is shared, so a side path that leaves the project
+// through a linked folder is never read.
+func TestDreamSideText_NeverThroughALink(t *testing.T) {
+	repo, proj, _, _ := conflictFixture(t)
+	outside := t.TempDir()
+	if err := os.WriteFile(filepath.Join(outside, "secrets.md"), []byte("Deploy whenever you like, nobody checks."), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(outside, filepath.Join(proj, "docs")); err != nil {
+		t.Skip("no symlinks here")
+	}
+	if text, ok := dreamSideText(repo, proj, "docs/secrets.md"); ok {
+		t.Errorf("read outside the project: %q", text)
+	}
+	if _, ok := dreamSideText(repo, proj, "CLAUDE.md"); !ok {
+		t.Error("a file of the project is not read")
+	}
+}

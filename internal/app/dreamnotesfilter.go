@@ -424,14 +424,18 @@ func (c dreamNotesCheck) enough(p *store.DreamProposal, ids []string) string {
 	return ""
 }
 
-// file is the text of a versioned file of the project: a regular one, with no
-// link on the way to it, and not the notes' own projection in .docs/.
 func (c dreamNotesCheck) file(name string) (string, bool) {
 	if !c.versioned[name] || strings.HasPrefix(name, ".docs/") {
 		return "", false
 	}
-	root, err := filepath.EvalSymlinks(c.projDir)
-	if err != nil {
+	return projectFile(c.projDir, name)
+}
+
+// projectFile is the text of the regular file name of the project, with no link
+// on the way to it: what a path read from the shared backend may open.
+func projectFile(projDir, name string) (string, bool) {
+	root, err := filepath.EvalSymlinks(projDir)
+	if err != nil || !filepath.IsLocal(name) {
 		return "", false
 	}
 	path := filepath.Join(root, filepath.FromSlash(name))
