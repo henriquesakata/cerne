@@ -76,6 +76,7 @@ export default function DashboardNotes({ history, until = '' }: { history: Notes
         partsName={t.dashboard.charts.legend(name)}
         weeksName={t.dashboard.charts.values(name)}
         pick={{ at, on: setPicked }}
+        keepEmpty
         {...extra}
       />
     </>

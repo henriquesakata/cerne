@@ -127,6 +127,17 @@ describe('Dashboard — as notas semana a semana', () => {
     }
   })
 
+  // F-0737 crit. 3, 7, 8
+  it('com todo o total em zero ou sem medida, as semanas, as marcas e a lista ficam', () => {
+    const marks = history.weeks[0].marks
+    show({ answers_since: '', weeks: [week('2026-04-20', { active: 0, chars: null, marks }), week('2026-04-27', { active: 0, chars: null })] })
+    expect(screen.queryByText('Sem gasto para desenhar.')).toBeNull()
+    expect(lines(ACTIVE)).toHaveLength(2)
+    expect(lines(SIZE)[0]).toContain('tamanho não medido')
+    expect(screen.getAllByRole('button', { name: /^Semana de/ })).toHaveLength(2)
+    expect(document.querySelectorAll('.costs-mark').length).toBeGreaterThan(0)
+  })
+
   it('sem histórico, não há bloco', () => {
     const { container } = show(null)
     expect(container).toBeEmptyDOMElement()

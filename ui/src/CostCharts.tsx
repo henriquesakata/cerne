@@ -226,6 +226,7 @@ export function WeekColumns({
   emptyMark,
   describe,
   pick,
+  keepEmpty = false,
 }: {
   weeks: Column[]
   total: number
@@ -250,10 +251,11 @@ export function WeekColumns({
   describe?: (w: Column) => string // the column's line in the list, whole
   // picking a column: by mouse and touch, and by keyboard where it has a label
   pick?: { at: number; on: (i: number) => void; label?: (w: Column) => string }
+  keepEmpty?: boolean // draw the columns even with nothing to add up: they carry more than the sum
 }) {
   const { t, lang } = useT()
   const m = t.costs.charts
-  if (total === 0) return <p className="muted">{m.noData}</p>
+  if (total === 0 && !keepEmpty) return <p className="muted">{m.noData}</p>
   const slot = (W0 - LEFT - RIGHT) / weeks.length
   const width = Math.min(slot * 0.6, 64)
   const fmt = format ?? ((v: number) => fmtTok(v, lang))
