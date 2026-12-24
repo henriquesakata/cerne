@@ -651,10 +651,10 @@ describe('Dreaming', () => {
 
 const conflict: DreamProposal = {
   ...base, n: 7, kind: 'conflict', from: 'notes', target: 'N-0001', target_title: 'Deploy day', text: '', current: '', count: 0, sessions: [], excerpts: [],
-  question: 'Is Tuesday the only deploy day?', reason: 'They give different days.',
+  question: 'Is Tuesday the only deploy day?', reason: 'They give different days.', settle: 'Read the deploy job.',
   sides: [
-    { id: 'N-0001', quote: 'Deploy only on Tuesdays.', other: 'Deploy when the pipeline is green, on Tuesdays.' },
-    { id: 'CLAUDE.md', quote: 'Deploy when green.', other: 'Any day is fine.', gist: 'Any day.', removed: ['Tuesdays only'] },
+    { id: 'N-0001', quote: 'Deploy only on Tuesdays.', other: 'Deploy when the pipeline is green, on Tuesdays.', stake: 'The Tuesday job stays.' },
+    { id: 'CLAUDE.md', quote: 'Deploy when green.', other: 'Any day is fine.', stake: 'The Tuesday job is turned off.', gist: 'Any day.', removed: ['Tuesdays only'] },
   ],
   sides_seen: [{ title: 'Deploy day', current: 'Deploy only on Tuesdays.' }, { line: 12 }],
 }
@@ -680,6 +680,31 @@ it('shows a contradiction with the question, both quotes side by side and three 
   expect(order.indexOf('Deploy when green.')).toBeLessThan(order.indexOf('If N-0001 holds'))
   expect(order.indexOf('Both hold')).toBeLessThan(order.indexOf('If N-0001 holds'))
   expect(order).toContain('If CLAUDE.md holds')
+})
+
+// F-0735 crit. 5
+it('puts each stake above its answer, then how to find out before the reason', async () => {
+  vi.mocked(fetchDreamProposals).mockResolvedValue([conflict])
+  open('en', '7')
+  const p = await panel()
+  const columns = p.querySelectorAll('.dream-sides > div')
+  expect(columns[0]).toHaveTextContent(/Deploy only on Tuesdays\..*If it holds: The Tuesday job stays\..*N-0001 holds/)
+  expect(columns[1]).toHaveTextContent(/Deploy when green\..*If it holds: The Tuesday job is turned off\..*CLAUDE\.md holds/)
+  expect(p).toHaveTextContent('Both hold: the proposal leaves the queue and both texts stay as they are.')
+  const order = p.textContent ?? ''
+  const at = ['CLAUDE.md holds', 'Both hold', 'How to find out', 'Read the deploy job.', 'They give different days.', 'If N-0001 holds'].map((s) => order.indexOf(s))
+  expect(at).toEqual([...at].sort((a, b) => a - b))
+  expect(at).not.toContain(-1)
+})
+
+// F-0735 crit. 5: queued before stakes existed, it is still shown and answered
+it('shows a contradiction without stakes and settle with its three answers', async () => {
+  vi.mocked(fetchDreamProposals).mockResolvedValue([{ ...conflict, settle: undefined, sides: conflict.sides!.map(({ stake: _, ...s }) => s) }])
+  open('en', '7')
+  const p = await panel()
+  expect(p).not.toHaveTextContent('If it holds:')
+  expect(p).not.toHaveTextContent('How to find out')
+  expect(within(p).getAllByRole('button')).toHaveLength(3)
 })
 
 // F-0735 crit. 5, 6

@@ -3202,7 +3202,8 @@ export interface DreamProposal {
   // kind 'conflict' (F-0735): a pergunta e os dois lados; other é o que o OUTRO
   // lado passa a dizer se este valer. sides_seen acompanha sides, um a um.
   question?: string
-  sides?: { id: string; quote: string; other: string; gist?: string; removed?: string[] }[]
+  settle?: string
+  sides?: { id: string; quote: string; other: string; stake?: string; gist?: string; removed?: string[] }[]
   sides_seen?: { title?: string; current?: string; line?: number }[]
   stale_note?: string
   stale_why?: 'inactive' | 'changed' | 'helped' // set: a note it depends on is not what the pass read
