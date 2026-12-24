@@ -288,3 +288,10 @@ func TestFilterDreamNotes_TriggerKeepsARenamedComponentThatHelped(t *testing.T) 
 	triggerDrop(t, repo, proj, cache, "N-0002", `"components":["backend"],`, DreamDropHelped) // which one is app now is not told
 	triggerDrop(t, repo, proj, cache, "N-0002", `"components":["backend","ui","cli"],`, "")
 }
+
+// F-0732 crit. 3: a glob that helped is not narrowed to the files of today.
+func TestFilterDreamNotes_TriggerKeepsAGlobThatHelped(t *testing.T) {
+	repo, proj, cache := triggerFixture(t)
+	triggerDrop(t, repo, proj, cache, "N-0001", `"when":["edit:internal/cli/a.go","edit:internal/cli/b.go","edit:internal/app/c.go"],`, DreamDropHelped)
+	triggerDrop(t, repo, proj, cache, "N-0001", `"when":["edit:internal/**"],`, "")
+}

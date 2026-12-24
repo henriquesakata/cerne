@@ -100,7 +100,9 @@ func takesHelped(feedback []ContextFeedback, files map[string]bool, whenBefore, 
 				return true
 			}
 		case "path": // a file, or the glob that showed it
-			if !strings.Contains(value, "*") && lost(value) {
+			// A glob the triggers covered needs one that covers the glob itself:
+			// today's files are not all it will ever show the note for.
+			if lost(value) {
 				return true
 			}
 			for file := range files {
