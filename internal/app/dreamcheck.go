@@ -42,10 +42,20 @@ func dreamCheckDrop(projDir string, versioned map[string]bool, k store.DreamChec
 		return DreamDropHow
 	case !dreamCheckPlace(projDir, versioned, k.Where):
 		return DreamDropPlace
-	case flatSpaces(k.Passes) == flatSpaces(k.Fails):
+	case dreamSharedCase(k.Passes, k.Fails):
 		return DreamDropSameExamples
 	}
 	return ""
+}
+
+// dreamSharedCase reports whether a line is a case of both a and b.
+func dreamSharedCase(a, b string) bool {
+	cases := map[string]bool{}
+	for _, line := range strings.Split(a, "\n") {
+		cases[flatSpaces(line)] = true
+	}
+	delete(cases, "")
+	return slices.ContainsFunc(strings.Split(b, "\n"), func(line string) bool { return cases[flatSpaces(line)] })
 }
 
 // dreamCheckPlace reports whether where is a versioned file of the project, or

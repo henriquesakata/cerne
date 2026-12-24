@@ -671,3 +671,30 @@ func TestFilterDreamNotes_CheckDropsFences(t *testing.T) {
 		t.Errorf("dropped %v %v", dropped, err)
 	}
 }
+
+// F-0736 crit. 3: a case on both sides is one example, whatever the blank lines
+// and the spaces around it; the accept asks the same.
+func TestDreamCheck_ACaseOnBothSides(t *testing.T) {
+	repo, proj, cache, pass := checkFixture(t)
+	_, dropped, err := FilterDreamNotes(repo, proj, pass, nil, rawNotes(t, checkAnswer(t, map[string]any{"passes": "keep\n\n  shared  ", "fails": "shared\nbad"})))
+	if err != nil || len(dropped[DreamDropSameExamples]) != 1 {
+		t.Fatalf("dropped %v %v", dropped, err)
+	}
+	if _, err := IngestDreamNotes(repo, proj, pass, 1, rawNotes(t, checkAnswer(t, nil)), DreamRun{}, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	queue, err := store.LoadDreamProposals(repo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	queue[0].Check.Passes = queue[0].Check.Fails + "\nanother"
+	if err := store.SaveDreamProposals(repo, queue); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{{"add", "-A"}, {"commit", "-qm", "edited"}, {"push", "-q", "origin", "HEAD"}} {
+		gitIn(t, repo, args...)
+	}
+	if _, err := AcceptDream(repo, proj, cache, nil, "1", ""); !errors.Is(err, ErrDreamStale) || !strings.Contains(err.Error(), DreamDropSameExamples) {
+		t.Errorf("accept: %v", err)
+	}
+}
