@@ -115,6 +115,18 @@ describe('Dashboard — as notas semana a semana', () => {
     expect(screen.queryByRole('list', { name: USE })).toBeNull()
   })
 
+  // F-0737 crit. 7
+  it('duas rodadas iguais no dia não deixam linhas da semana anterior', () => {
+    const pass = { at: '2026-04-21T09:00:00Z', kind: 'sessions', pass: true, accepted: 3 } as const
+    show({ answers_since: '', weeks: [week('2026-04-20', { marks: [pass, pass] }), week('2026-04-27', { active: 7 })] })
+    const rows = () => within(screen.getByTestId('notes-week')).getAllByRole('listitem')
+    const [first, second] = screen.getAllByRole('button', { name: /^Semana de/ })
+    for (const [column, want] of [[first, 6], [second, 4], [first, 6], [second, 4]] as const) {
+      fireEvent.focus(column)
+      expect(rows()).toHaveLength(want)
+    }
+  })
+
   it('sem histórico, não há bloco', () => {
     const { container } = show(null)
     expect(container).toBeEmptyDOMElement()

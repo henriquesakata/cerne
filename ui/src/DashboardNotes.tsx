@@ -97,8 +97,9 @@ export default function DashboardNotes({ history, until = '' }: { history: Notes
         <div className="dash-notes-week" data-testid="notes-week">
           <strong>{title(weeks[at])}</strong>
           <ul>
-            {values(weeks[at]).map((v) => (
-              <li key={v}>{v}</li>
+            {/* two passes of one day can read the same: the place tells them apart */}
+            {values(weeks[at]).map((v, i) => (
+              <li key={i}>{v}</li>
             ))}
           </ul>
         </div>
@@ -125,8 +126,8 @@ export default function DashboardNotes({ history, until = '' }: { history: Notes
         )}
         {all.length > 0 && (
           <ul className="dash-changes" aria-label={m.marks}>
-            {[...all].reverse().map((x) => (
-              <li key={`${x.at} ${x.kind} ${x.pass}`}>{said(x)}</li>
+            {[...all].reverse().map((x, i) => (
+              <li key={i}>{said(x)}</li>
             ))}
           </ul>
         )}
