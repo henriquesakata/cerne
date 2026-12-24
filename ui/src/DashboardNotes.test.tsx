@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import '@testing-library/jest-dom/vitest'
@@ -188,6 +190,16 @@ describe('Dashboard — as notas semana a semana', () => {
     // behind the bars: the drawing comes first
     const mark = chartOf(view.container).querySelector('.costs-mark')!
     expect(mark.compareDocumentPosition(chartOf(view.container).querySelector('rect.costs-seg-1')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  // F-0737 crit. 7
+  it('a semana escolhida aparece nos três gráficos, contornada', () => {
+    const { container } = show()
+    fireEvent.click(screen.getAllByRole('button', { name: /^Semana de/ })[0])
+    const picked = [...container.querySelectorAll('svg')].map((s) => [...s.querySelectorAll('.costs-pick')].findIndex((g) => g.hasAttribute('data-on')))
+    expect(picked).toEqual([0, 0, 0])
+    const css = readFileSync(resolve(__dirname, 'app.css'), 'utf8')
+    expect(css).toMatch(/\.costs-pick\[data-on\] \.costs-pick-area \{[^}]*stroke: var\(--fg\)/)
   })
 
   it('sem histórico, não há bloco', () => {
