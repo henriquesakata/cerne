@@ -604,8 +604,8 @@ describe('Dreaming', () => {
     vi.mocked(decideDream).mockResolvedValue({ ok: true, id: 'RB-0007', diff: '', memory_dir: '' })
     open('pt-BR', '20')
     const p = await panel()
-    expect(rows()[0]).toHaveTextContent('Runbook · vira runbook')
-    expect(rows()[1]).toHaveTextContent('Runbook · divide em nota e runbook')
+    expect(rows()[0]).toHaveTextContent('Runbook · a nota sai')
+    expect(rows()[1]).toHaveTextContent('Runbook · a nota fica, mais curta')
     expect(rows()[0]).not.toHaveTextContent('uso não medido')
     expect(within(p).getByRole('heading', { name: 'Runbook proposto' }).parentElement).toHaveTextContent('S1. taguear')
     expect(within(p).getByRole('heading', { name: 'Nota atual' }).parentElement).toHaveTextContent('Taguear e empurrar.')
@@ -622,7 +622,7 @@ describe('Dreaming', () => {
     cleanup()
     open('en', '21')
     expect(within(await panel()).getByRole('heading', { name: 'What stays as a note' })).toBeInTheDocument()
-    expect(rows()[1]).toHaveTextContent('splits into a note and a runbook')
+    expect(rows()[1]).toHaveTextContent('Runbook · the note stays, shorter')
   })
 
   // F-0734 crit. 3
@@ -638,5 +638,13 @@ describe('Dreaming', () => {
     for (const name of ['O que saiu do texto', 'Quem ainda cita']) expect(within(p).queryByRole('heading', { name })).not.toBeInTheDocument()
     fireEvent.click(within(p).getByRole('button', { name: 'Aceitar' }))
     expect(await within(p).findByRole('link', { name: 'RB-0001' })).toHaveAttribute('href', '#/rb/RB-0001')
+  })
+
+  // F-0734 crit. 2: a runbook of the sessions says how many sources it came from
+  it('says in the list how many sources a runbook of the sessions has', async () => {
+    vi.mocked(fetchDreamProposals).mockResolvedValue([{ ...base, n: 23, kind: 'runbook', target: '', title: 'Cortar um release', count: 4, sessions: ['s1', 's2', 'pr:1', 'card:F-0001'] }])
+    open('pt-BR')
+    await screen.findByText('Cortar um release', { selector: '.dreaming-row-title, .dreaming-row-title *' })
+    expect(rows()[0]).toHaveTextContent('Runbook · em 4 fontes (2 sessões, 1 PR, 1 card)')
   })
 })
