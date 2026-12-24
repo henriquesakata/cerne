@@ -64,7 +64,7 @@ func renderDreamNote(n store.Note, text string, d dreamNoteData) string {
 		if p.Kind == dreamKindConflict { // which contradiction: the texts may hold others
 			var sides []string
 			for _, s := range p.Sides {
-				sides = append(sides, fmt.Sprintf("%s %q", s.ID, RedactSecrets(oneLine(s.Quote))))
+				sides = append(sides, fmt.Sprintf("%s \"%s\"", s.ID, RedactSecrets(oneLine(s.Quote))))
 			}
 			what, it = "the contradiction between "+strings.Join(sides, " and "), "this contradiction"
 		}
@@ -134,17 +134,20 @@ const dreamNotesAnswer = `Kinds of proposal (field "kind"), with "target" the N-
 merge and supersede also need "text" (the whole new body, in markdown), "gist" (the one line an agent needs when the note shows up: what to do or avoid, 160 characters at most) and "removed" (a list with each thing the old text said and the new one does not; [] when nothing left). "title" is optional. The new note inherits the triggers, the components and the links.
 
 cerne checks every quote before a person sees the proposal, and drops the ones that fail:
-- a quote is copied EXACTLY, 300 characters at most and at least 12 besides spaces, in the language it is written in;
+- a quote is copied EXACTLY, 300 characters at most (600 in a conflict) and at least 12 besides spaces, in the language it is written in;
 - "file" is a versioned file, its path as 'git ls-files' prints it, with no line number;
 - where a note below shows [redacted], cerne hid something shaped like a secret: do not quote that line, and do not merge or shorten that note.
 `
 
 // dreamConflictAnswer is the "conflict" kind (F-0735). A false alarm costs the
 // person who decides, so most of it says what is not one.
-const dreamConflictAnswer = `- conflict: two texts in force say opposite things, so an agent does what it happens to read first. A person decides which one holds: you point and ask. Do not say which side you think is right, in "question", in "reason" or anywhere else, and do not try to find out.
+const dreamConflictAnswer = `- conflict: two texts in force say opposite things, so an agent does what it happens to read first. A person decides which one holds: you point and ask. Do not say which side you think is right, in "question", in "reason" or anywhere else, and do not decide it yourself.
   - "question": one neutral sentence that names both answers, for someone who has not opened either text.
   - "reason": why both cannot be right at once.
-  - "sides": exactly two, each with "id" (a note's N- id, an active decision's D- id, or an instruction file's path as written below), "quote" (copied exactly from that side's text, 300 characters at most) and "other": what the OTHER side becomes if this side holds. When the other side is a note, "other" is its whole new body in markdown, changing only what the contradiction needs, with "gist" and "removed" as in supersede. When the other side is a decision or an instruction file, "other" is what the person would write there instead; cerne changes neither.
+  - "settle": what a person who does not know the answer would look at to find out which holds: a file, a command, a record, who to ask. Three sentences at most, taken from the two texts and the files you opened, never invented. When the answer can differ by case (a contract, a client, a version), say which condition decides and what each text would have to say then. Never empty: when there is nothing to check, say that only a person's decision settles it.
+  - "sides": exactly two, each with "id" (a note's N- id, an active decision's D- id, or an instruction file's path as written below), "quote" (the words that carry the dispute, copied exactly from that side's text, enough for a person to see the whole disagreement: when "reason" says the texts also disagree about something else, quote that sentence too; from a note or a decision, two passages that stand apart go in one "quote" with " […] " between them, in the order they come in the text, each with the 12 characters a quote needs; from an instruction file, one passage; 600 characters at most, or it is dropped), "stake" and "other": what the OTHER side becomes if this side holds. When the other side is a note, "other" is its whole new body in markdown, changing only what the contradiction needs, with "gist" and "removed" as in supersede; a sentence that only made sense under the rule that lost goes too. When the other side is a decision or an instruction file, "other" is what the person would put in the place of your quote from it, and nothing else: no line that is not in dispute. cerne changes neither.
+  - "stake", on each side: one or two sentences on what follows, for whoever does the work, if this side holds: what is lost or risked and, when the text describes something that exists, what outside the text has to change (a job, a column, old data, a screen). Say which way it goes when the texts let you: who pays more, what takes longer, what gets lost. A sentence that only turns the rule around ("if it does X today, it has to do Y") says nothing: leave it out. Measure both sides the same way and prefer neither.
+  - In "reason", "stake" and "settle", mark as a deduction what no text says (one word before it, in the language you are answering in), and give the id of any third text a claim comes from.
   - At least one side is a note. A conflict has no "target".
   It is a conflict only when both texts speak about the same thing, for the same case and the same time, and nobody can obey or believe both. Before you propose one, name to yourself a concrete situation where following one text breaks the other. If you cannot, it is not one. These are NOT contradictions:
   - a general rule and its exception, when either text declares it or one is plainly a special case of the other;
@@ -227,7 +230,7 @@ Answer with ONE JSON array, written to %s, and nothing else in it. Each element 
 {"kind": "trigger", "target": "N-0001", "when": ["edit:path/from/the/root/**"], "components": ["name"], "reason": ""}
 {"kind": "runbook", "target": "N-0001", "title": "", "text": "", "removed": [""], "keeps": "", "gist": "", "reason": ""}
 {"kind": "errata", "target": "RB-0001", "note": "N-0001", "text": "", "reason": ""}
-%s{"kind": "conflict", "question": "", "sides": [{"id": "N-0001", "quote": "", "other": "", "gist": "", "removed": [""]}, {"id": "CLAUDE.md", "quote": "", "other": ""}], "reason": ""}
+%s{"kind": "conflict", "question": "", "sides": [{"id": "N-0001", "quote": "", "stake": "", "other": "", "gist": "", "removed": [""]}, {"id": "CLAUDE.md", "quote": "", "stake": "", "other": ""}], "reason": "", "settle": ""}
 {"kind": "left_out", "text": "N-0001: what you considered", "reason": "why it stays"}
 Use left_out for the notes you seriously considered and kept, 20 at most; it goes nowhere, no note and no queue. An empty array [] is the answer when nothing should change.
 

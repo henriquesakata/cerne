@@ -20,7 +20,11 @@ const (
 	DreamDropNoNote     = "no-side-is-a-note"
 	DreamDropSide       = "side-not-in-force"
 	DreamDropNoQuestion = "no-question"
+	DreamDropNoSettle   = "no-settle"
 	DreamDropNoOther    = "side-without-the-other-text"
+	DreamDropNoStake    = "side-without-stake"
+	DreamDropLongQuote  = "quote-too-long"
+	DreamDropPassages   = "quote-passages"
 )
 
 var dreamDecisionID = regexp.MustCompile(`^D-[0-9]+$`)
@@ -41,9 +45,40 @@ func dreamSideText(repoDir, projDir, id string) (string, bool) {
 	return projectFile(projDir, id) // the backend is shared
 }
 
-// dreamQuoted reports whether text holds quote, line endings aside.
+const (
+	dreamQuoteGap = "[…]" // between two passages of a quote that stand apart in its text
+	dreamQuoteMax = 600   // a side's quote may carry two sentences, unlike an excerpt
+)
+
+// dreamPassages is quote as the pieces text holds: itself, or what the gaps part.
+func dreamPassages(text, quote string) []string {
+	if strings.Contains(text, quote) {
+		return []string{quote}
+	}
+	parts := strings.Split(quote, dreamQuoteGap)
+	for i := range parts {
+		parts[i] = strings.TrimSpace(parts[i])
+	}
+	return parts
+}
+
+// dreamPassagesRight reports whether passages follow each other in text, at most
+// most of them: a file's quote is one piece, because a person replaces it by hand.
+func dreamPassagesRight(text string, passages []string, most int) bool {
+	for _, p := range passages {
+		_, after, found := strings.Cut(text, p)
+		if !found {
+			return false
+		}
+		text = after
+	}
+	return len(passages) <= most
+}
+
+// dreamQuoted reports whether text holds every passage of quote, line endings aside.
 func dreamQuoted(text, quote string) bool {
-	return strings.Contains(strings.ReplaceAll(text, "\r\n", "\n"), quote)
+	text = strings.ReplaceAll(text, "\r\n", "\n")
+	return !slices.ContainsFunc(dreamPassages(text, quote), func(p string) bool { return p == "" || !strings.Contains(text, p) })
 }
 
 // conflict checks a "conflict" proposal and fills it; the reason is "" when it
@@ -60,11 +95,14 @@ func (c dreamNotesCheck) conflict(p *store.DreamProposal, r RawDreamNote) string
 		return DreamDropSameSides
 	}
 	p.Title, p.Question = "", RedactSecrets(oneLine(r.Question))
+	p.Settle = RedactSecrets(oneLine(r.Settle))
 	switch {
 	case p.Question == "":
 		return DreamDropNoQuestion
 	case p.Reason == "":
 		return DreamDropNoReason
+	case p.Settle == "":
+		return DreamDropNoSettle
 	}
 	var notes []string
 	for _, s := range r.Sides {
@@ -77,17 +115,25 @@ func (c dreamNotesCheck) conflict(p *store.DreamProposal, r RawDreamNote) string
 			return DreamDropSide
 		}
 		quote := strings.ReplaceAll(strings.TrimSpace(s.Quote), "\r\n", "\n")
+		passages, most := dreamPassages(text, quote), 1
+		if isNote || dreamDecisionID.MatchString(s.ID) {
+			most = 2
+		}
 		switch {
 		case quote == "":
 			return DreamDropQuote
 		case RedactSecrets(quote) != quote:
 			return DreamDropSecret
-		case quoteLen(quote) < dreamQuoteMin:
+		case slices.ContainsFunc(passages, func(p string) bool { return quoteLen(p) < dreamQuoteMin }):
 			return DreamDropShortQuote
 		case !dreamQuoted(text, quote):
 			return DreamDropQuote
+		case !dreamPassagesRight(strings.ReplaceAll(text, "\r\n", "\n"), passages, most):
+			return DreamDropPassages
+		case len([]rune(quote)) > dreamQuoteMax: // a cut quote would no longer be in its text
+			return DreamDropLongQuote
 		}
-		p.Sides = append(p.Sides, store.DreamSide{ID: s.ID, Quote: ClipExcerpt(quote)})
+		p.Sides = append(p.Sides, store.DreamSide{ID: s.ID, Quote: quote})
 		if isNote {
 			if !c.mark(*p, s.ID) {
 				return DreamDropNoteChanged
@@ -103,6 +149,9 @@ func (c dreamNotesCheck) conflict(p *store.DreamProposal, r RawDreamNote) string
 	for i, s := range r.Sides {
 		loser := r.Sides[1-i].ID
 		into := &p.Sides[i]
+		if into.Stake = RedactSecrets(oneLine(s.Stake)); into.Stake == "" {
+			return DreamDropNoStake
+		}
 		if into.Other = strings.TrimSpace(s.Other); into.Other == "" {
 			return DreamDropNoOther
 		}
@@ -133,12 +182,21 @@ func dreamSideIDs(p store.DreamProposal) []string {
 	return ids
 }
 
+// dreamQuoteWithin reports whether every passage of a is in one of b.
+func dreamQuoteWithin(a, b string) bool {
+	in := strings.Split(flatSpaces(b), dreamQuoteGap)
+	return !slices.ContainsFunc(strings.Split(flatSpaces(a), dreamQuoteGap), func(p string) bool {
+		return !slices.ContainsFunc(in, func(q string) bool { return strings.Contains(q, strings.TrimSpace(p)) })
+	})
+}
+
 func flatSpaces(s string) string { return strings.Join(strings.Fields(s), " ") }
 
 // dreamSameContradiction reports whether p quotes what old quoted, both between
 // the same two sides: a text says many things, so the pair alone does not name a
 // contradiction. A note against a decision or a file is told by what the other
-// quotes; two notes by both quotes. One quote holding the other is the same.
+// quotes; two notes by both quotes. One quote holding every
+// passage of the other is the same.
 func dreamSameContradiction(old, p store.DreamProposal) bool {
 	if !slices.Equal(dreamSideIDs(old), dreamSideIDs(p)) {
 		return false
@@ -149,8 +207,7 @@ func dreamSameContradiction(old, p store.DreamProposal) bool {
 			continue
 		}
 		i := slices.IndexFunc(old.Sides, func(o store.DreamSide) bool { return o.ID == s.ID })
-		a, b := flatSpaces(old.Sides[i].Quote), flatSpaces(s.Quote)
-		if !strings.Contains(a, b) && !strings.Contains(b, a) {
+		if a, b := old.Sides[i].Quote, s.Quote; !dreamQuoteWithin(a, b) && !dreamQuoteWithin(b, a) {
 			return false
 		}
 	}
@@ -169,7 +226,7 @@ func dreamConflictStands(repoDir, projDir string, p store.DreamProposal, hashes 
 			}
 			continue
 		}
-		if text, ok := dreamSideText(repoDir, projDir, s.ID); !ok || !strings.Contains(flatSpaces(text), flatSpaces(s.Quote)) {
+		if text, ok := dreamSideText(repoDir, projDir, s.ID); !ok || !dreamQuoted(flatSpaces(text), flatSpaces(s.Quote)) {
 			return false
 		}
 	}
@@ -190,15 +247,16 @@ func dreamKept(p store.DreamProposal, keep string) (winner, loser store.DreamSid
 	case b.ID:
 		return b, a, nil
 	}
-	return winner, loser, fmt.Errorf("%w: proposal %s is a contradiction: %s\n  %s says: %q\n  %s says: %q\nnothing was changed — run 'cerne dream accept %s --keep %s' or 'cerne dream accept %s --keep %s', or, when both hold, 'cerne dream reject %s --reason \"both hold\"'",
-		ErrDreamKeep, ref, p.Question, a.ID, a.Quote, b.ID, b.Quote, ref, a.ID, ref, b.ID, ref)
+	return winner, loser, fmt.Errorf("%w: proposal %s is a contradiction: %s\n  %s says: \"%s\"\n  %s says: \"%s\"\nnothing was changed — run 'cerne dream accept %s --keep %s' or 'cerne dream accept %s --keep %s', or, when both hold, 'cerne dream reject %s --reason \"both hold\"'",
+		ErrDreamKeep, ref, p.Question, a.ID, flatSpaces(a.Quote), b.ID, flatSpaces(b.Quote), ref, a.ID, ref, b.ID, ref)
 }
 
 // dreamQuoteLine is the line of the instruction file where the quote starts, 0
 // when it is not there.
 func dreamQuoteLine(repoDir, projDir string, s store.DreamSide) int {
 	text, _ := dreamSideText(repoDir, projDir, s.ID)
-	before, _, found := strings.Cut(strings.ReplaceAll(text, "\r\n", "\n"), s.Quote)
+	text = strings.ReplaceAll(text, "\r\n", "\n")
+	before, _, found := strings.Cut(text, dreamPassages(text, s.Quote)[0])
 	if !found {
 		return 0
 	}
@@ -214,8 +272,8 @@ func dreamConflictEdit(repoDir, projDir string, winner, loser store.DreamSide) s
 		return fmt.Sprintf("%s was not changed: a decision has its own cycle. %s If it no longer holds, record what holds now with 'cerne decision new' and run 'cerne decision supersede %s --by D-NNNN --reason \"%s holds\"'. What it would say:\n%s",
 			loser.ID, yours, loser.ID, winner.ID, winner.Other)
 	}
-	return fmt.Sprintf("%s was not changed: edit line %d, which says %q, and commit it yourself. %s What it would say:\n%s",
-		loser.ID, dreamQuoteLine(repoDir, projDir, loser), loser.Quote, yours, winner.Other)
+	return fmt.Sprintf("%s was not changed: from line %d on, replace \"%s\" with the text below, and commit it yourself. %s\n%s",
+		loser.ID, dreamQuoteLine(repoDir, projDir, loser), flatSpaces(loser.Quote), yours, winner.Other)
 }
 
 // seeDreamSide reads what is shown of one side.

@@ -310,9 +310,9 @@ function Proposal({ p, heading, busy, error, decide }: { p: DreamProposal; headi
   )
 }
 
-// Conflict is the two sides of a contradiction (F-0735): the two quotes side by
-// side with the three answers, and below, what follows from each. None is
-// marked nor recommended.
+// Conflict is the two sides of a contradiction (F-0735): each quote with its
+// stake above its answer, side by side; then how to find out, the reason and
+// the texts each answer writes. None is marked nor recommended.
 function Conflict({ p, busy, decide }: { p: DreamProposal; busy: boolean; decide: Decide }) {
   const { t } = useT()
   const sides = p.sides ?? []
@@ -325,6 +325,7 @@ function Conflict({ p, busy, decide }: { p: DreamProposal; busy: boolean; decide
           <div key={s.id}>
             <h3><Entity id={s.id} /> {p.sides_seen?.[i]?.title}</h3>
             <p><q>{s.quote}</q></p>
+            {s.stake && <p><strong>{t.dream.ifItHolds}</strong> {s.stake}</p>}
             {!p.stale_why && (
               <p className="dream-actions">
                 <button type="button" className="queue-btn" aria-disabled={busy || undefined} onClick={() => decide('accept', s.id)}>{t.dream.holds(s.id)}</button>
@@ -336,7 +337,14 @@ function Conflict({ p, busy, decide }: { p: DreamProposal; busy: boolean; decide
       {!p.stale_why && p.sides && (
         <p className="dream-actions">
           <button type="button" className="queue-btn" aria-disabled={busy || undefined} onClick={() => decide('reject', undefined, 'both hold')}>{t.dream.bothHold}</button>
+          <span className="muted">{t.dream.bothHoldDoes}</span>
         </p>
+      )}
+      {p.settle && (
+        <>
+          <h3>{t.dream.settle}</h3>
+          <p>{p.settle}</p>
+        </>
       )}
       {p.reason && (
         <>
