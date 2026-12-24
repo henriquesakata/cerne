@@ -52,7 +52,7 @@ func newDreamCmd() *cobra.Command {
 			"A proposal reaches the queue only if it cites at least 3 sessions, PRs or cards and every excerpt is literally in the digest of its session. Nothing changes until a person " +
 			"runs 'cerne dream accept <n>'. It spends tokens, so the project owner turns it on (cerne settings set dream.enabled true --scope project).\n\n" +
 			"--notes cleans up the project's notes: it writes every active note, whole, with its use on this machine and the files that cite it, in as many .docs/dream/.pending/notes-<i>.md parts as they need, " +
-			"for the host agent to open the code and answer each into notes-<i>.json with the notes to retire, merge or shorten; 'cerne dream --notes --ingest' then checks every quoted proof and queues what holds. It reads no session.\n\n" +
+			"for the host agent to open the code and answer each into notes-<i>.json with the notes to retire, merge, shorten or show up somewhere else; 'cerne dream --notes --ingest' then checks every quoted proof and queues what holds. It reads no session.\n\n" +
 			"In delegation, a pass run by an agent whose session has no open work opens one for its cost, and the --ingest that concludes it closes it; cerne ui shows what each pass cost and changed (Costs, Agent usage, Dashboard).",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
@@ -68,7 +68,7 @@ func newDreamCmd() *cobra.Command {
 	cmd.Flags().StringVar(&cardsSince, "cards-since", "", "with dream.delivered_cards on, read the cards delivered since this date (YYYY-MM-DD) instead of the last --days")
 	cmd.Flags().BoolVar(&yes, "yes", false, "send without asking for confirmation (model modes)")
 	cmd.Flags().BoolVar(&ingest, "ingest", false, "queue the agent's answer from "+dreamAnswerRel+" (delegation mode)")
-	cmd.Flags().BoolVar(&notes, "notes", false, "review the active notes instead of the sessions: propose to retire, merge or shorten them, each with its proof")
+	cmd.Flags().BoolVar(&notes, "notes", false, "review the active notes instead of the sessions: propose to retire, merge or shorten them, or to change where they show up, each with its proof")
 	cmd.Flags().StringVar(&from, "from", "", "with --ingest, read the answer from this file, or - for stdin")
 	for _, f := range []string{"days", "cards-since", "from", "yes"} {
 		cmd.MarkFlagsMutuallyExclusive("notes", f) // they shape the pass over the sessions
@@ -329,7 +329,7 @@ func newDreamPendingCmd(dir *string) *cobra.Command {
 		Short: "List the open dream proposals with their count",
 		Long: "Lists the open proposals of the project's queue and of this machine's personal one: number, kind, target, in how many sessions " +
 			"the pattern showed up, and the start of the text. One of the pass over the notes (cerne dream --notes) shows its reason, its proof, what the new text leaves out, the use of the note, who still cites it, and the text before and after; " +
-			"the sums of that pass open the list. A proposal of that pass whose note changed since, or any that would take out a note no longer active, is marked stale and goes last. A personal proposal is marked: it lives only in this project's local cache. --json for structured output.",
+			"one of kind trigger (a note that is right and shows up in the wrong place) shows its triggers and components before and after, with what the cards answered per context, and no text; the sums of that pass open the list. A proposal of that pass whose note changed since, or any that would take out a note no longer active, is marked stale and goes last. A personal proposal is marked: it lives only in this project's local cache. --json for structured output.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			ctx, err := resolvePaths(*dir)
@@ -432,7 +432,7 @@ func newDreamAcceptCmd(dir *string) *cobra.Command {
 	return &cobra.Command{
 		Use:   "accept <n|pN>...",
 		Short: "Accept dream proposals: apply each by the operation of its kind (a person decides)",
-		Long: "Applies proposal <n> (p<N> for a personal one: the two queues number apart) by the operation that already exists for its kind: a new note, an erratum, a replacement, a merge or a retirement. " +
+		Long: "Applies proposal <n> (p<N> for a personal one: the two queues number apart) by the operation that already exists for its kind: a new note, an erratum, a replacement, a merge, a retirement, or a change of the triggers and components a note shows up by. " +
 			"The note it makes or changes records the proposal and the sessions it came from. A personal proposal creates nothing: " +
 			"it prints the text to keep in your agent's memory and the folder of that memory. An out-of-date instruction proposal replaces " +
 			"only the quoted line of the instruction file in the working tree, prints the diff and commits nothing; it refuses when the line is gone. " +
@@ -476,6 +476,8 @@ func printDreamAccepted(out io.Writer, got app.DreamAccepted) {
 		}
 	case p.Kind == "instruction":
 		fmt.Fprintf(out, "#%s accepted: the line was replaced in %s; nothing was committed. Review the change and commit it yourself.\n\n%s", app.DreamLabel(p), p.Target, got.Diff)
+	case p.Kind == "trigger":
+		fmt.Fprintf(out, "#%s accepted: changed where %s shows up\n", app.DreamLabel(p), got.ID)
 	default:
 		fmt.Fprintf(out, "#%s accepted: %s %s\n", app.DreamLabel(p), dreamVerb(p.Kind), got.ID)
 	}
