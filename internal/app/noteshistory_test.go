@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strconv"
 	"testing"
+	"time"
 	"unicode/utf8"
 
 	"github.com/henriquesakata/cerne/internal/domain"
@@ -107,5 +108,51 @@ func TestNotesHistory_UnreadableTextLeavesItsWeeksUnsized(t *testing.T) {
 	h := k.report(28).NotesHistory
 	if h == nil || h.Weeks[0].Chars != nil || h.Weeks[1].Chars == nil || *h.Weeks[1].Chars != 7 {
 		t.Errorf("weeks = %q", weeksText(h))
+	}
+}
+
+// marksText is one line per mark of the weeks that have any.
+func marksText(h *NotesHistory) []string {
+	var out []string
+	if h == nil {
+		return nil
+	}
+	for _, w := range h.Weeks {
+		for _, m := range w.Marks {
+			out = append(out, fmt.Sprintf("%s %s %s pass=%v %d", w.Start, m.At.Format("01-02"), m.Kind, m.Pass, m.Accepted))
+		}
+	}
+	return out
+}
+
+// F-0737 crit. 3: each week with a pass or an accept says the date, the type
+// and how many were accepted; an accept of another week shows in both.
+func TestNotesHistory_MarksThePassesAndTheAccepts(t *testing.T) {
+	k := newKnowledgeBase(t)
+	k.note("N-0001", dashAt(3, 2, 12), domain.NoteActive, false)
+	collected := func(at time.Time, typ string) {
+		k.ok(store.AppendEvent(k.repo, dreamEv(at, "dream", typ, map[string]string{"created_at": at.Format(time.RFC3339Nano)})))
+	}
+	sessions, notes := dashAt(4, 21, 9), dashAt(5, 5, 9)
+	collected(sessions, "dream.ingested")
+	collected(notes, "dream.notes_ingested")
+	proposal := func(n int, from, status string, created, decided time.Time) store.DreamProposal {
+		return store.DreamProposal{N: n, Kind: "new", From: from, Status: status, CreatedAt: created, DecidedAt: decided}
+	}
+	k.ok(store.SaveDreamProposals(k.repo, []store.DreamProposal{
+		proposal(1, "", store.DreamAccepted, sessions, dashAt(4, 22, 9)),
+		proposal(2, "", store.DreamAccepted, sessions, dashAt(4, 28, 9)),
+		proposal(3, "", store.DreamAccepted, sessions, dashAt(4, 29, 9)),
+		proposal(4, "", store.DreamRejected, sessions, dashAt(4, 29, 9)),
+		proposal(5, store.DreamFromNotes, store.DreamAccepted, notes, dashAt(5, 5, 10)),
+		proposal(6, store.DreamFromNotes, store.DreamOpen, notes, time.Time{}),
+	}))
+	want := []string{
+		"2026-04-20 04-21 sessions pass=true 3",  // all it had accepted
+		"2026-04-27 04-28 sessions pass=false 2", // decided the week after
+		"2026-05-04 05-05 notes pass=true 1",
+	}
+	if got := marksText(k.report(28).NotesHistory); !slices.Equal(got, want) {
+		t.Errorf("marks = %q, want %q", got, want)
 	}
 }

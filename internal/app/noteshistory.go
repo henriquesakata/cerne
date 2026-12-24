@@ -1,6 +1,10 @@
 package app
 
 import (
+	"cmp"
+	"maps"
+	"slices"
+	"strings"
 	"time"
 	"unicode/utf8"
 
@@ -23,6 +27,18 @@ type NotesWeek struct {
 	In     int    `json:"in"`
 	Out    int    `json:"out"`
 	Chars  *int   `json:"chars"`
+	// Marks is the dreaming passes of the week and the accepts decided in it of
+	// an earlier week's pass.
+	Marks []NotesMark `json:"marks"`
+}
+
+// NotesMark is one of them. Accepted is all the pass had accepted on its own
+// mark, and what was accepted that week on the other.
+type NotesMark struct {
+	At       time.Time `json:"at"`
+	Kind     string    `json:"kind"` // sessions, or notes
+	Pass     bool      `json:"pass"` // false: accepts only
+	Accepted int       `json:"accepted"`
 }
 
 // noteSpan is when a note was active: [in, out), out zero while it still is.
@@ -58,10 +74,61 @@ func noteSpans(events []domain.Event, notes []store.Note) []noteSpan {
 	return spans
 }
 
+// noteMarks is one mark per pass, and one per week and type for the accepts
+// decided in a week other than their pass's, oldest first. A proposal's pass is
+// the one the dreaming screens give it (F-0731).
+func noteMarks(events []domain.Event, queue []store.DreamProposal) []NotesMark {
+	groups := dreamGroups(events)
+	passOf := dreamProposalPass(groups, queue)
+	marks := make([]NotesMark, len(groups))
+	for i, c := range groups {
+		marks[i] = NotesMark{At: c[0].At, Kind: c.kind(), Pass: true}
+	}
+	type week struct {
+		monday time.Time
+		kind   string
+	}
+	later := map[week]NotesMark{}
+	for _, p := range queue {
+		if p.Status != store.DreamAccepted {
+			continue
+		}
+		kind := dreamOfSessions
+		if p.From == store.DreamFromNotes {
+			kind = dreamOfNotes
+		}
+		i, found := passOf[p.N]
+		if found {
+			marks[i].Accepted++
+			if monday(p.DecidedAt).Equal(monday(marks[i].At)) {
+				continue
+			}
+		}
+		if p.DecidedAt.IsZero() {
+			continue
+		}
+		key := week{monday(p.DecidedAt), kind}
+		m, ok := later[key]
+		if !ok || p.DecidedAt.Before(m.At) {
+			m.At, m.Kind = p.DecidedAt, kind
+		}
+		m.Accepted++
+		later[key] = m
+	}
+	marks = slices.AppendSeq(marks, maps.Values(later))
+	slices.SortFunc(marks, func(a, b NotesMark) int { return cmp.Or(a.At.Compare(b.At), strings.Compare(a.Kind, b.Kind)) })
+	return marks
+}
+
 // notesHistory is the weeks of a period of days, from the first note on; nil
 // under two of them.
 func notesHistory(repoDir string, events []domain.Event, notes []store.Note, today time.Time, days int) (*NotesHistory, error) {
 	spans := noteSpans(events, notes)
+	queue, err := store.LoadDreamProposals(repoDir)
+	if err != nil {
+		return nil, err
+	}
+	marks := noteMarks(events, queue)
 	cols := dashWeeks(today, days)
 	h := &NotesHistory{Weeks: []NotesWeek{}}
 	sizes := map[string]*int{} // today's text of each note read, nil if it does not open
@@ -80,7 +147,7 @@ func notesHistory(repoDir string, events []domain.Event, notes []store.Note, tod
 		start := cols.first.AddDate(0, 0, 7*i)
 		end := start.AddDate(0, 0, 7)
 		within := func(at time.Time) bool { return !at.Before(start) && at.Before(end) }
-		w := NotesWeek{Start: start.Format(time.DateOnly)}
+		w := NotesWeek{Start: start.Format(time.DateOnly), Marks: []NotesMark{}}
 		chars, unread, existed := 0, false, false
 		for _, s := range spans {
 			if !s.in.Before(end) {
@@ -101,6 +168,11 @@ func notesHistory(repoDir string, events []domain.Event, notes []store.Note, tod
 				chars += *n
 			} else {
 				unread = true
+			}
+		}
+		for _, m := range marks {
+			if within(m.At) {
+				w.Marks = append(w.Marks, m)
 			}
 		}
 		if !existed {
