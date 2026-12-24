@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	neturl "net/url"
 	"os"
 	"sort"
 	"strings"
@@ -90,18 +91,13 @@ func Clone(url, workdir string) error {
 // that lacks branch, yields a working copy wired to origin with HEAD on the
 // unborn branch: the first push creates it, and no other branch is touched.
 func CloneBranch(url, workdir, branch string) error {
-	auth, err := authFor(url)
-	if err != nil {
-		return err
+	clone := goGitClone
+	if netFastPath() && !urlCarriesSecret(url) && emptyOrAbsent(workdir) {
+		clone = execClone // B-0163: go-git takes minutes on a backend of real size
 	}
-	ref := plumbing.NewBranchReferenceName(branch)
-	_, err = git.PlainClone(workdir, false, &git.CloneOptions{
-		URL:           url,
-		ReferenceName: ref,
-		Auth:          auth,
-	})
-	if !errors.Is(err, transport.ErrEmptyRemoteRepository) && !isMissingRef(err) {
-		return wrapAuthHint(err, url)
+	err := clone(url, workdir, branch)
+	if !errors.Is(err, errNoRemoteBranch) {
+		return redactErr(err, url)
 	}
 	// Empty remote, or no such branch there: start the branch locally. A
 	// failed clone may leave a partial repository behind; workdir is the
@@ -110,7 +106,7 @@ func CloneBranch(url, workdir, branch string) error {
 		return err
 	}
 	repo, err := git.PlainInitWithOptions(workdir, &git.PlainInitOptions{
-		InitOptions: git.InitOptions{DefaultBranch: ref},
+		InitOptions: git.InitOptions{DefaultBranch: plumbing.NewBranchReferenceName(branch)},
 	})
 	if err != nil {
 		return err
@@ -120,6 +116,42 @@ func CloneBranch(url, workdir, branch string) error {
 		URLs: []string{url},
 	})
 	return err
+}
+
+// errNoRemoteBranch is a clone's "nothing to check out there", on either path.
+var errNoRemoteBranch = errors.New("remote has no such branch")
+
+func goGitClone(url, workdir, branch string) error {
+	auth, err := authFor(url)
+	if err != nil {
+		return err
+	}
+	_, err = git.PlainClone(workdir, false, &git.CloneOptions{
+		URL:           url,
+		ReferenceName: plumbing.NewBranchReferenceName(branch),
+		Auth:          auth,
+	})
+	if errors.Is(err, transport.ErrEmptyRemoteRepository) || isMissingRef(err) {
+		return errNoRemoteBranch
+	}
+	return wrapAuthHint(err, url)
+}
+
+// urlCarriesSecret reports a URL whose userinfo must not reach a process
+// argument list: a password anywhere, or any userinfo over http (a token is
+// often the user name).
+func urlCarriesSecret(u string) bool {
+	if parsed, err := neturl.Parse(u); err == nil && parsed.User != nil {
+		_, password := parsed.User.Password()
+		return password || isHTTPURL(u)
+	}
+	return redactURL(u) != u && !strings.HasPrefix(u, "ssh://")
+}
+
+// emptyOrAbsent reports a target git accepts to clone into.
+func emptyOrAbsent(dir string) bool {
+	entries, err := os.ReadDir(dir)
+	return errors.Is(err, os.ErrNotExist) || (err == nil && len(entries) == 0)
 }
 
 // isMissingRef reports a clone that failed only because the remote has no
