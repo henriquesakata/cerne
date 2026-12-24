@@ -1,0 +1,111 @@
+package app
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"testing"
+	"unicode/utf8"
+
+	"github.com/henriquesakata/cerne/internal/domain"
+	"github.com/henriquesakata/cerne/internal/store"
+)
+
+func (k knowledgeBase) noteText(id, text string) {
+	k.t.Helper()
+	path := filepath.Join(k.repo, "content", "notes", id+".md")
+	k.ok(os.MkdirAll(filepath.Dir(path), 0o755))
+	k.ok(os.WriteFile(path, []byte("---\ncerne_id: "+id+"\n---\n"+text+"\n"), 0o644))
+}
+
+// weeksText is one line per week: start, active, in, out, chars.
+func weeksText(h *NotesHistory) []string {
+	if h == nil {
+		return nil
+	}
+	var out []string
+	for _, w := range h.Weeks {
+		chars := "?"
+		if w.Chars != nil {
+			chars = strconv.Itoa(*w.Chars)
+		}
+		out = append(out, fmt.Sprintf("%s %d +%d -%d %s", w.Start, w.Active, w.In, w.Out, chars))
+	}
+	return out
+}
+
+// twoWeeksOfNotes: entries and exits on the turn of a week, a note with no
+// event, and a merge.
+func twoWeeksOfNotes(t *testing.T) knowledgeBase {
+	k := newKnowledgeBase(t)
+	k.note("N-0001", dashAt(4, 20, 0), domain.NoteActive, false)
+	k.noteText("N-0001", "ação!") // 5 characters, 7 bytes
+	k.note("N-0002", dashAt(4, 21, 12), domain.NoteSuperseded, false)
+	k.noteText("N-0002", "abc")
+	dashEvent(t, k.repo, "N-0002", "note.superseded", dashAt(4, 27, 0)) // the week that starts then
+	// no event: its own dates say when
+	k.ok(store.SaveNote(k.repo, store.Note{ID: "N-0003", State: domain.NoteSuperseded, SupersededBy: "N-0004", CreatedAt: dashAt(4, 28, 9), UpdatedAt: dashAt(5, 5, 9)}))
+	k.noteText("N-0003", "ab")
+	k.note("N-0004", dashAt(5, 5, 9), domain.NoteActive, false)
+	k.noteText("N-0004", "abcdefg")
+	k.ok(store.AppendErrata(k.repo, "N-0004", "x", "", dashAt(5, 5, 10)))
+	return k
+}
+
+// F-0737 crit. 1, 2, 10: rebuilt from what the backend holds now, with no git
+// history (this one has none).
+func TestNotesHistory_ActiveNotesAndTheirTextWeekByWeek(t *testing.T) {
+	k := twoWeeksOfNotes(t)
+	n4, err := dreamNoteText(k.repo, "N-0004")
+	k.ok(err)
+	got := weeksText(k.report(28).NotesHistory)
+	want := []string{
+		"2026-04-20 2 +2 -0 8",
+		"2026-04-27 2 +1 -1 7",
+		fmt.Sprintf("2026-05-04 2 +1 -1 %d", 5+utf8.RuneCountInString(n4)),
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("weeks = %q, want %q", got, want)
+	}
+}
+
+// F-0737 crit. 1, 6: the weeks follow the period, at least eight, from the
+// first note on; under two weeks of notes there is no block. A project with the
+// card flow has it too.
+func TestNotesHistory_WeeksOfThePeriod(t *testing.T) {
+	k := newKnowledgeBase(t)
+	if h := k.report(7).NotesHistory; h != nil {
+		t.Errorf("no note: %+v", h)
+	}
+	k.note("N-0001", dashAt(5, 5, 9), domain.NoteActive, false)
+	if h := k.report(7).NotesHistory; h != nil {
+		t.Errorf("one week of notes: %+v", h)
+	}
+	k.note("N-0002", dashAt(1, 7, 9).AddDate(-1, 0, 0), domain.NoteActive, false)
+	for days, want := range map[int]int{7: 8, 28: 8, 90: 26} {
+		h := k.report(days).NotesHistory
+		if h == nil || len(h.Weeks) != want || h.Weeks[want-1].Start != "2026-05-04" {
+			t.Errorf("%d days: %+v", days, h)
+		}
+	}
+	rep, err := Dashboard(k.repo, t.TempDir(), dashNow, 28)
+	k.ok(err)
+	if rep.Cards == nil || rep.NotesHistory == nil || len(rep.NotesHistory.Weeks) != 8 {
+		t.Errorf("with the flow: cards %v, history %+v", rep.Cards != nil, rep.NotesHistory)
+	}
+}
+
+// F-0737 crit. 2: a text that does not open leaves its weeks unsized, never
+// smaller.
+func TestNotesHistory_UnreadableTextLeavesItsWeeksUnsized(t *testing.T) {
+	k := twoWeeksOfNotes(t)
+	path := filepath.Join(k.repo, "content", "notes", "N-0002.md")
+	k.ok(os.Remove(path))
+	k.ok(os.Mkdir(path, 0o755))
+	h := k.report(28).NotesHistory
+	if h == nil || h.Weeks[0].Chars != nil || h.Weeks[1].Chars == nil || *h.Weeks[1].Chars != 7 {
+		t.Errorf("weeks = %q", weeksText(h))
+	}
+}
