@@ -271,3 +271,29 @@ func TestDreamPasses_AClosedWorkWithNoCostIsNotOpen(t *testing.T) {
 		t.Fatalf("passes = %+v, %v", got.Passes, err)
 	}
 }
+
+// F-0732 crit. 7: the notes that changed place, with what the cards said of
+// them before and after the accept.
+func TestDreamResultOf_NotesThatMoved(t *testing.T) {
+	since, until := dreamT0.Add(-time.Hour), dreamT0.Add(48*time.Hour)
+	answer := func(h int, card, helped, noise string) domain.Event {
+		return dreamEv(dreamT0.Add(time.Duration(h)*time.Hour), card, eventNoteFeedback, map[string]string{"helped": helped, "noise": noise})
+	}
+	move := dreamEv(dreamT0.Add(10*time.Hour), "N-0001", "dream.accepted", map[string]string{"kind": "trigger", "target": "N-0001"})
+	events := []domain.Event{
+		answer(-30, "F-0001", "", "N-0001"), // before the period: still "before"
+		answer(2, "F-0002", "N-0001", ""),
+		answer(3, "F-0003", "", "N-0002"), // another note
+		move,
+	}
+	want := DreamResult{Moved: 1, MovedBeforeHelped: 1, MovedBeforeNoise: 1}
+	got := DreamResultOf(events, since, until)
+	if got == nil || !reflect.DeepEqual(*got, want) {
+		t.Fatalf("no answer after: %+v, want %+v", got, want)
+	}
+	events = append(events, answer(11, "F-0004", "N-0001", ""), answer(12, "F-0005", "", "N-0001"))
+	want.MovedAnswered, want.MovedAfterHelped, want.MovedAfterNoise = true, 1, 1
+	if got := DreamResultOf(events, since, until); !reflect.DeepEqual(*got, want) {
+		t.Fatalf("result = %+v, want %+v", got, want)
+	}
+}

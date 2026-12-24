@@ -108,6 +108,15 @@ type DreamResult struct {
 	Answered bool `json:"answered"`
 	Helped   int  `json:"helped"`
 	Noise    int  `json:"noise"`
+	// The notes that changed place (F-0732), and on how many cards they helped
+	// or were noise before and after that accept. MovedAnswered is false while
+	// no card answered after it.
+	Moved             int  `json:"moved"`
+	MovedBeforeHelped int  `json:"moved_before_helped"`
+	MovedBeforeNoise  int  `json:"moved_before_noise"`
+	MovedAfterHelped  int  `json:"moved_after_helped"`
+	MovedAfterNoise   int  `json:"moved_after_noise"`
+	MovedAnswered     bool `json:"moved_answered"`
 }
 
 // dreamCollections is the collections of one pass, oldest first.
@@ -357,6 +366,7 @@ func DreamPasses(repoDir string, events []domain.Event, since, until time.Time) 
 func DreamResultOf(events []domain.Event, since, until time.Time) *DreamResult {
 	var r DreamResult
 	written := map[string]time.Time{} // note created or rewritten -> its first accept
+	moved := map[string]time.Time{} // note that changed place -> its first accept
 	found := false
 	for _, e := range events {
 		if e.Type != "dream.accepted" || e.At.Before(since) || !e.At.Before(until) {
@@ -379,6 +389,11 @@ func DreamResultOf(events []domain.Event, since, until time.Time) *DreamResult {
 		case "instruction":
 			r.Instructions++
 			continue // no note, no text
+		case dreamKindTrigger: // the text stays: no size
+			if at, ok := moved[e.EntityID]; !ok || e.At.Before(at) {
+				moved[e.EntityID] = e.At
+			}
+			continue
 		}
 		if _, sized := e.Payload["chars_before"]; sized {
 			r.CharsBefore += payloadInt(e, "chars_before")
@@ -393,15 +408,27 @@ func DreamResultOf(events []domain.Event, since, until time.Time) *DreamResult {
 	if !found {
 		return nil
 	}
+	r.Helped, r.Noise = answersAbout(events, written, true)
+	r.Answered = r.Helped+r.Noise > 0
+	r.Moved = len(moved)
+	r.MovedBeforeHelped, r.MovedBeforeNoise = answersAbout(events, moved, false)
+	r.MovedAfterHelped, r.MovedAfterNoise = answersAbout(events, moved, true)
+	r.MovedAnswered = r.MovedAfterHelped+r.MovedAfterNoise > 0
+	return &r
+}
+
+// answersAbout is on how many cards the notes of at helped and were noise, by
+// the answers given after each one's time, or before it.
+func answersAbout(events []domain.Event, at map[string]time.Time, after bool) (nHelped, nNoise int) {
 	helped, noise := map[string]bool{}, map[string]bool{}
-	for _, note := range slices.Sorted(maps.Keys(written)) {
-		var later []domain.Event
+	for _, note := range slices.Sorted(maps.Keys(at)) {
+		var side []domain.Event
 		for _, e := range events {
-			if e.Type == eventNoteFeedback && e.At.After(written[note]) {
-				later = append(later, e)
+			if e.Type == eventNoteFeedback && e.At.After(at[note]) == after {
+				side = append(side, e)
 			}
 		}
-		c := countCards(cardAnswers(later))[note]
+		c := countCards(cardAnswers(side))[note]
 		for _, card := range c.HelpedCards {
 			helped[card] = true
 		}
@@ -409,7 +436,5 @@ func DreamResultOf(events []domain.Event, since, until time.Time) *DreamResult {
 			noise[card] = true
 		}
 	}
-	r.Helped, r.Noise = len(helped), len(noise)
-	r.Answered = r.Helped+r.Noise > 0
-	return &r
+	return len(helped), len(noise)
 }
