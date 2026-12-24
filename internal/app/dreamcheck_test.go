@@ -2,13 +2,19 @@ package app
 
 import (
 	"encoding/json"
+	"errors"
 	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/henriquesakata/cerne/internal/doccheck"
+	"github.com/henriquesakata/cerne/internal/doclang"
+	"github.com/henriquesakata/cerne/internal/domain"
+	"github.com/henriquesakata/cerne/internal/gitback"
 	"github.com/henriquesakata/cerne/internal/store"
 )
 
@@ -186,6 +192,97 @@ func TestBuildDreamNotes_SaysTheChecksDecided(t *testing.T) {
 		_, parts, err := BuildDreamNotes(repo, proj, cache, "", notesFile, time.Now())
 		if err != nil || !strings.Contains(parts[0], want) {
 			t.Errorf("%s: the request lacks %q (%v)", status, want, err)
+		}
+	}
+}
+
+// F-0736 crit. 5: accepting opens a candidate card of human origin with the
+// check in its spec, linked to the note, which stays active; one commit.
+func TestAcceptDream_CheckOpensACard(t *testing.T) {
+	repo, proj, cache := checkQueued(t)
+	note, _ := dreamNoteText(repo, "N-0001")
+	before := backendCommits(t, repo)
+	got, err := AcceptDream(repo, proj, cache, nil, "1", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := backendCommits(t, repo) - before; n != 1 {
+		t.Errorf("%d commits, want the card, the link and the decision in one", n)
+	}
+	f, err := store.LoadFeature(repo, got.ID)
+	if err != nil || f.State != domain.StateCandidate || f.Origin != "human" || f.Title != "Check the package line" || !slices.Equal(f.Components, []string{"cli"}) {
+		t.Fatalf("%+v %v", f, err)
+	}
+	n, _ := store.LoadNote(repo, "N-0001")
+	if after, _ := dreamNoteText(repo, "N-0001"); n.State != domain.NoteActive || !slices.Equal(n.Informs, []string{got.ID}) || after != note {
+		t.Errorf("the note: %+v", n)
+	}
+	spec, err := os.ReadFile(FeatureDocPath(repo, got.ID, "spec.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	lang := store.DocsLanguage(repo)
+	for _, issue := range doccheck.CheckBody(spec, doclang.Spec, lang, true) {
+		t.Errorf("the spec: %s", issue.Detail)
+	}
+	for _, want := range []string{"[[N-0001]]", checkQuote, "Every file under cmd/ opens with a package line.", "Add the package line at the top of the file.", "package cmd", "func main() {}", "`cmd`", "cerne dream --notes"} {
+		if !strings.Contains(string(spec), want) {
+			t.Errorf("the spec lacks %q:\n%s", want, spec)
+		}
+	}
+	if _, ok := doccheck.SpecLevel(spec); !ok {
+		t.Error("the spec has no level line")
+	}
+	ev := dreamEvent(t, repo, "dream.accepted")
+	if ev == nil || ev.EntityID != got.ID || ev.Payload["kind"] != "check" || ev.Payload["target"] != "N-0001" || ev.Payload["chars_before"] != "" {
+		t.Errorf("event %+v", ev)
+	}
+	if _, err := AcceptDream(repo, proj, cache, nil, "1", ""); !errors.Is(err, ErrDreamDecided) {
+		t.Errorf("twice: %v", err)
+	}
+}
+
+// F-0736 crit. 5: an accept that is refused writes nothing, leaves the proposal
+// open and advises no flag.
+func TestAcceptDream_CheckRefusals(t *testing.T) {
+	for name, c := range map[string]struct {
+		spoil func(t *testing.T, repo, proj string, p *store.DreamProposal)
+		want  error
+	}{
+		"an older cerne dropped the check": {func(_ *testing.T, _, _ string, p *store.DreamProposal) { p.Check = nil }, ErrDreamStale},
+		"an older cerne dropped the quote": {func(_ *testing.T, _, _ string, p *store.DreamProposal) { p.Proof = nil }, ErrDreamStale},
+		"the place left": {func(t *testing.T, _, proj string, _ *store.DreamProposal) {
+			gitIn(t, proj, "rm", "-q", "--cached", "cmd/a.go")
+		}, ErrDreamStale},
+		"a card of the same title lives": {func(t *testing.T, repo, proj string, _ *store.DreamProposal) {
+			if _, err := CreateFeature(repo, proj, "Check the package line", "", "", nil, nil); err != nil {
+				t.Fatal(err)
+			}
+		}, ErrDuplicateTitle},
+		"the note changed": {func(t *testing.T, repo, proj string, _ *store.DreamProposal) {
+			if _, err := addErrataLinked(repo, proj, "N-0001", "another rule", "human", nil, false, nil, nil); err != nil {
+				t.Fatal(err)
+			}
+		}, ErrDreamStale},
+	} {
+		repo, proj, cache := checkQueued(t)
+		queue, err := store.LoadDreamProposals(repo)
+		if err != nil {
+			t.Fatal(err)
+		}
+		c.spoil(t, repo, proj, &queue[0])
+		if err := MutateAndSnapshot(repo, proj, func() (string, error) { return "cerne: spoil", store.SaveDreamProposals(repo, queue) }); err != nil && !errors.Is(err, gitback.ErrNothingToCommit) {
+			t.Fatal(err)
+		}
+		before := backendCommits(t, repo)
+		_, err = AcceptDream(repo, proj, cache, nil, "1", "")
+		if !errors.Is(err, c.want) || strings.Contains(err.Error(), "--") {
+			t.Errorf("%s: %v", name, err)
+		}
+		after, _ := store.LoadDreamProposals(repo)
+		n, _ := store.LoadNote(repo, "N-0001")
+		if after[0].Status != store.DreamOpen || len(n.Informs) != 0 || backendCommits(t, repo) != before {
+			t.Errorf("%s: something was written: %+v %+v", name, after[0], n)
 		}
 	}
 }

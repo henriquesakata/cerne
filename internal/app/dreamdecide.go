@@ -6,6 +6,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -312,6 +313,12 @@ func acceptDream(repoDir, projDir, cacheDir string, instr []lint.InstructionFile
 			return got, err
 		}
 		got.ID = note.ID
+	case p.Kind == dreamKindCheck: // the card, the link and the decision are one commit
+		if got.ID, err = acceptDreamCheck(repoDir, projDir, p, check); err != nil {
+			return got, err
+		}
+		got.Proposal.Status = store.DreamAccepted
+		return got, nil
 	case p.Kind == "errata":
 		if _, err := addErrataLinked(repoDir, projDir, p.Target, p.Text, EventActor(), nil, false, cards, check); err != nil {
 			return got, err
@@ -410,23 +417,12 @@ func RejectDream(repoDir, projDir, cacheDir string, ref, reason string) (store.D
 // closeDream records the decision: in the cache for a personal proposal, with
 // no backend write; otherwise in the backend's queue and event log.
 func closeDream(repoDir, projDir, cacheDir string, p store.DreamProposal, personal bool, status, reason, entity string, size map[string]string, check func() error) error {
-	decide := func(list []store.DreamProposal) error {
-		if err := dreamStillOpen(list, p); err != nil {
-			return err
-		}
-		for i := range list {
-			if list[i].N == p.N {
-				list[i].Status, list[i].DecidedAt, list[i].DecidedBy, list[i].RejectReason = status, time.Now().UTC(), EventActor(), reason
-			}
-		}
-		return nil
-	}
 	if personal {
 		list, err := store.LoadPersonalDream(cacheDir)
 		if err != nil {
 			return err
 		}
-		if err := decide(list); err != nil {
+		if err := decideDreamIn(list, p, status, reason); err != nil {
 			return err
 		}
 		return store.SavePersonalDream(cacheDir, list)
@@ -437,34 +433,53 @@ func closeDream(repoDir, projDir, cacheDir string, p store.DreamProposal, person
 				return "", err
 			}
 		}
-		list, err := store.LoadDreamProposals(repoDir)
-		if err != nil {
-			return "", err
-		}
-		if err := decide(list); err != nil {
-			return "", err
-		}
-		if err := store.SaveDreamProposals(repoDir, list); err != nil {
-			return "", err
-		}
-		payload := map[string]string{"dream_proposal": strconv.Itoa(p.N), "kind": p.Kind}
-		if status == store.DreamAccepted {
-			payload["dream_sessions"] = strings.Join(p.Sessions, ",")
-			maps.Copy(payload, size)
-		} else if reason != "" {
-			payload["reason"] = reason
-		}
-		if p.Target != "" {
-			payload["target"] = p.Target
-		}
-		if entity == "" {
-			entity = "dream"
-		}
-		if err := store.AppendEvent(repoDir, domain.NewEvent(entity, "dream."+status, payload, EventActor())); err != nil {
-			return "", err
-		}
-		return fmt.Sprintf("cerne: dream #%d %s", p.N, status), nil
+		return writeDreamDecision(repoDir, p, status, reason, entity, size)
 	})
+}
+
+// decideDreamIn closes p in list, when it is still open there.
+func decideDreamIn(list []store.DreamProposal, p store.DreamProposal, status, reason string) error {
+	if err := dreamStillOpen(list, p); err != nil {
+		return err
+	}
+	for i := range list {
+		if list[i].N == p.N {
+			list[i].Status, list[i].DecidedAt, list[i].DecidedBy, list[i].RejectReason = status, time.Now().UTC(), EventActor(), reason
+		}
+	}
+	return nil
+}
+
+// writeDreamDecision writes the decision of a project proposal, queue and
+// event, inside the caller's backend lock, and returns the commit message.
+func writeDreamDecision(repoDir string, p store.DreamProposal, status, reason, entity string, size map[string]string) (string, error) {
+	list, err := store.LoadDreamProposals(repoDir)
+	if err != nil {
+		return "", err
+	}
+	if err := decideDreamIn(list, p, status, reason); err != nil {
+		return "", err
+	}
+	if err := store.SaveDreamProposals(repoDir, list); err != nil {
+		return "", err
+	}
+	payload := map[string]string{"dream_proposal": strconv.Itoa(p.N), "kind": p.Kind}
+	if status == store.DreamAccepted {
+		payload["dream_sessions"] = strings.Join(p.Sessions, ",")
+		maps.Copy(payload, size)
+	} else if reason != "" {
+		payload["reason"] = reason
+	}
+	if p.Target != "" {
+		payload["target"] = p.Target
+	}
+	if entity == "" {
+		entity = "dream"
+	}
+	if err := store.AppendEvent(repoDir, domain.NewEvent(entity, "dream."+status, payload, EventActor())); err != nil {
+		return "", err
+	}
+	return fmt.Sprintf("cerne: dream #%d %s", p.N, status), nil
 }
 
 // dreamSize is what an accept does to the active notes (F-0731): how many
@@ -632,6 +647,8 @@ func dreamCardsOf(repoDir string, p store.DreamProposal) (cards, comps []string)
 	return cards, comps
 }
 
+var cardIDInText = regexp.MustCompile(`F-[0-9]+`)
+
 // dreamRefused is a refusal of the notes' rules as the accept of a proposal
 // says it: they advise flags, which 'cerne dream accept' does not have.
 type dreamRefused struct {
@@ -653,6 +670,8 @@ func dreamAcceptError(err error, ref string) error {
 			ids = append(ids, m.ID)
 		}
 		why = "the title it writes is like the one of " + strings.Join(ids, ", ")
+	case errors.Is(err, ErrDuplicateTitle):
+		why = "a live card already has the title of the one it would open: " + cardIDInText.FindString(err.Error())
 	case errors.Is(err, ErrNearComponent):
 		why = "a component it writes is close to one the project already uses (see 'cerne tags')"
 	case errors.Is(err, domain.ErrForbidNotGlossary):

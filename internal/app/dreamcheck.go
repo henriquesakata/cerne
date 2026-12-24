@@ -1,12 +1,14 @@
 package app
 
 import (
+	"fmt"
 	"maps"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 
+	"github.com/henriquesakata/cerne/internal/doclang"
 	"github.com/henriquesakata/cerne/internal/store"
 )
 
@@ -107,4 +109,77 @@ func dreamSameCheck(a, b store.DreamProposal) bool {
 			return strings.Contains(u, v) || strings.Contains(v, u)
 		})
 	})
+}
+
+// acceptDreamCheck opens the candidate card that asks for the check of p, links
+// the note to it and closes the proposal, all in one commit. The note does not
+// change: it is what protects the rule until the card is done. The person who
+// accepts is who asked for the card.
+func acceptDreamCheck(repoDir, projDir string, p store.DreamProposal, check func() error) (string, error) {
+	by := docAuthor(projDir) // outside the backend lock (F-0621)
+	ref := DreamLabel(p)
+	refuse := func(why string) error {
+		return fmt.Errorf("%w: %s; nothing was changed — reject it with 'cerne dream reject %s'", ErrDreamStale, why, ref)
+	}
+	var card store.Feature
+	err := mutateAndSnapshot(repoDir, projDir, true, func() (string, error) {
+		if err := check(); err != nil {
+			return "", err
+		}
+		// An older cerne that rewrites the queue drops the check.
+		if p.Check == nil || len(p.Proof) == 0 || p.NoteHashes[p.Target] == "" {
+			return "", refuse("proposal " + ref + " lost a field, as after an older cerne rewrote the queue")
+		}
+		versioned, err := versionedFiles(projDir)
+		if err != nil {
+			return "", err
+		}
+		k := *p.Check
+		if drop := dreamCheckDrop(projDir, versioned, k); drop != "" {
+			return "", refuse("the card cannot be opened (" + drop + ")")
+		}
+		note, err := store.LoadNote(repoDir, p.Target)
+		if err != nil {
+			return "", err
+		}
+		proj, err := store.LoadProject(repoDir)
+		if err != nil {
+			return "", err
+		}
+		module := dreamCheckModule(proj.Modules, note.Components, k.Where)
+		if module == "" && len(proj.Modules) > 1 {
+			return "", refuse("the project declares modules and neither the note nor the place says which one the card is of; open the card with 'cerne feature new'")
+		}
+		body := doclang.DreamCheckCard(store.DocsLanguage(repoDir), doclang.DreamCheck{
+			Note: note.ID, Quote: oneLine(p.Proof[0].Text), Rule: k.Rule, How: k.How, Where: k.Where,
+			Message: k.Message, Passes: k.Passes, Fails: k.Fails,
+		})
+		n, err := prepareFeature("F", firstNonEmpty(p.Title, dreamTitle(k.Rule)), module, "", note.Facets, note.Components, body, false, "", "")
+		if err != nil {
+			return "", err
+		}
+		n.origin, n.author, n.light = "human", by, !projectGates(projDir).GauntletEnabled()
+		if card, _, err = n.mint(repoDir); err != nil {
+			return "", err
+		}
+		if _, _, _, err := linkNoteLocked(repoDir, note.ID, []string{card.ID}, nil); err != nil {
+			return "", err
+		}
+		return writeDreamDecision(repoDir, p, store.DreamAccepted, "", card.ID, nil)
+	})
+	return card.ID, err
+}
+
+// dreamCheckModule is the module of the card: the one a component of the note
+// or a folder of the place is named after, the only one, or none.
+func dreamCheckModule(modules, components []string, where string) string {
+	if len(modules) == 1 {
+		return modules[0]
+	}
+	for _, name := range append(slices.Clone(components), strings.Split(where, "/")...) {
+		if slices.Contains(modules, name) {
+			return name
+		}
+	}
+	return ""
 }
