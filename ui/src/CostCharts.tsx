@@ -227,6 +227,7 @@ export function WeekColumns({
   describe,
   pick,
   keepEmpty = false,
+  marksBehind = false,
 }: {
   weeks: Column[]
   total: number
@@ -252,6 +253,9 @@ export function WeekColumns({
   // picking a column: by mouse and touch, and by keyboard where it has a label
   pick?: { at: number; on: (i: number) => void; label?: (w: Column) => string }
   keepEmpty?: boolean // draw the columns even with nothing to add up: they carry more than the sum
+  // the marks under the drawing, their labels in one line above it: one that
+  // would touch the next is not written
+  marksBehind?: boolean
 }) {
   const { t, lang } = useT()
   const m = t.costs.charts
@@ -268,11 +272,33 @@ export function WeekColumns({
   const marked = marks
     .map((mark) => ({ ...mark, x: LEFT + ((Date.parse(mark.at) - weeks[0].start) / (span * weeks.length)) * (W0 - LEFT - RIGHT) }))
     .filter((mark) => mark.x >= LEFT && mark.x <= W0 - RIGHT)
-  const rows = labelRows(marked.map((mark) => mark.x), marked.map((mark) => mark.id))
+  const rows = marksBehind ? [] : labelRows(marked.map((mark) => mark.x), marked.map((mark) => mark.id))
+  const head = marksBehind ? 16 : 0
+  // where each label of the one line goes, newest first; null has no room
+  let free = Infinity
+  const places = marked.map(() => null as { x: number; end: boolean } | null)
+  for (let i = marked.length - 1; marksBehind && i >= 0; i--) {
+    const long = 7.5 * marked[i].id.length
+    const end = marked[i].x + 3 + long > W0
+    const left = end ? marked[i].x - 3 - long : marked[i].x + 3
+    if (left + long + 4 > free) continue
+    free = left
+    places[i] = { x: end ? marked[i].x - 3 : left, end }
+  }
+  const drawn = marked.map((mark, i) => (
+    <g key={`${mark.id} ${i}`} className="costs-mark">
+      <line x1={mark.x} x2={mark.x} y1={marksBehind ? 2 : COL_TOP} y2={COL_BASE} strokeDasharray="4 3" />
+      {(!marksBehind || places[i]) && (
+        <text x={places[i]?.x ?? mark.x + 3} y={marksBehind ? -4 : COL_TOP - 8 + 12 * rows[i]} textAnchor={places[i]?.end ? 'end' : undefined}>
+          {mark.id}
+        </text>
+      )}
+    </g>
+  ))
   return (
     <div className="costs-weekspend">
       <div className="dash-process-scroll">
-        <svg className="costs-columns" viewBox={`0 0 ${W0} ${COL_BASE + 36}`} role={pick?.label ? 'group' : 'img'} aria-label={label(weeks.length)}>
+        <svg className="costs-columns" viewBox={`0 ${-head} ${W0} ${COL_BASE + 36 + head}`} role={pick?.label ? 'group' : 'img'} aria-label={label(weeks.length)}>
           {[0, top / 2, top].map((v) => (
             <g key={v}>
               <line className="tick" x1={LEFT} x2={W0 - RIGHT} y1={COL_BASE - h(v)} y2={COL_BASE - h(v)} />
@@ -281,6 +307,7 @@ export function WeekColumns({
               </text>
             </g>
           ))}
+          {marksBehind && drawn}
           {weeks.map((w, i) => {
             const cx = LEFT + (i + 0.5) * slot
             const parts = partsOf(w.byRole)
@@ -332,14 +359,7 @@ export function WeekColumns({
               </g>
             )
           })}
-          {marked.map((mark, i) => (
-            <g key={`${mark.id} ${i}`} className="costs-mark">
-              <line x1={mark.x} x2={mark.x} y1={COL_TOP} y2={COL_BASE} strokeDasharray="4 3" />
-              <text x={mark.x + 3} y={COL_TOP - 8 + 12 * rows[i]}>
-                {mark.id}
-              </text>
-            </g>
-          ))}
+          {!marksBehind && drawn}
           <WeekLabels weeks={weeks} slot={slot} y={COL_BASE + 16} partial={partial} labelOf={labelOf} />
         </svg>
       </div>

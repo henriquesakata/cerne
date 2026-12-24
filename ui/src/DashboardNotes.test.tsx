@@ -167,6 +167,29 @@ describe('Dashboard — as notas semana a semana', () => {
     }
   })
 
+  // F-0737 crit. 3
+  it('escreve um rótulo por semana, atrás das barras, numa linha só e sem encostar', () => {
+    const pass = (at: string) => ({ at, kind: 'sessions', pass: true, accepted: 1 }) as const
+    const many = Array.from({ length: 26 }, (_, i) => {
+      const start = new Date(Date.UTC(2025, 10, 10 + 7 * i)).toISOString().slice(0, 10)
+      return week(start, { marks: [0, 1, 2].map((n) => pass(new Date(Date.parse(start) + n * 86400000).toISOString())) })
+    })
+    const two = week('2026-05-04', { marks: [pass('2026-05-04T09:00:00Z'), pass('2026-05-05T09:00:00Z')] })
+    const view = show({ answers_since: '', weeks: [history.weeks[1], two] })
+    const chartOf = (c: HTMLElement) => c.querySelector('svg')!
+    const texts = (c: HTMLElement) => [...chartOf(c).querySelectorAll('.costs-mark text')]
+    expect(texts(view.container).map((e) => e.textContent)).toContain(`${d('2026-05-04')}, ${d('2026-05-05')}`)
+    view.rerender(<DashboardNotes history={{ answers_since: '', weeks: many }} until="2026-05-06" />)
+    const labels = texts(view.container)
+    expect(new Set(labels.map((e) => e.getAttribute('y'))).size).toBe(1)
+    expect(labels.at(-1)!.textContent).toBe('3 rodadas')
+    expect(labels.length).toBeLessThan(26) // the ones that would touch are not written
+    expect(chartOf(view.container).querySelectorAll('.costs-mark line')).toHaveLength(26)
+    // behind the bars: the drawing comes first
+    const mark = chartOf(view.container).querySelector('.costs-mark')!
+    expect(mark.compareDocumentPosition(chartOf(view.container).querySelector('rect.costs-seg-1')!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
   it('sem histórico, não há bloco', () => {
     const { container } = show(null)
     expect(container).toBeEmptyDOMElement()

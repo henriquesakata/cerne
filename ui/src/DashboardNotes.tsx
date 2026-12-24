@@ -55,9 +55,15 @@ export default function DashboardNotes({ history, until = '' }: { history: Notes
   ]
   const line = (w: NotesWeek) => `${title(w)}: ${values(w).join('; ')}`
 
-  // one dashed line a day, written as its date; what happened is in the list
+  // one label a week: its days, or how many passes when the days are many
   const all = weeks.flatMap((w) => w.marks)
-  const marks = [...new Map(all.map((x) => [day(x.at), { id: day(x.at), at: x.at }])).values()]
+  const marks = weeks.flatMap((w) => {
+    if (w.marks.length === 0) return []
+    const days = [...new Set(w.marks.map((x) => day(x.at)))]
+    const passes = w.marks.filter((x) => x.pass).length
+    const id = days.length <= 2 ? days.join(', ') : passes > 1 ? m.passes(passes) : `${days[0]}–${days[days.length - 1]}`
+    return [{ id, at: w.marks[0].at }]
+  })
 
   const chart = (name: string, columns: Column[], extra: Partial<Parameters<typeof WeekColumns>[0]>) => (
     <>
@@ -80,6 +86,7 @@ export default function DashboardNotes({ history, until = '' }: { history: Notes
         weeksName={t.dashboard.charts.values(name)}
         pick={{ at, on: pickAt }}
         keepEmpty
+        marksBehind
         {...extra}
       />
     </>
