@@ -945,7 +945,7 @@ function PastSides({ p }: { p: DreamProposal }) {
         </div>
         {p.settle && <><h4>{t.dream.settle}</h4><p>{p.settle}</p></>}
       </Block>
-      {p.kept === EACH ? (
+      {p.kept === EACH ? eachCase(p) && ( // an older cerne that rewrote the queue dropped the texts
         <Block title={t.dream.eachCaseTexts}>
           <p>{t.dream.caseIs} <Linked>{p.when ?? ''}</Linked></p>
           {sides.map((s) => <Fragment key={s.id}><h4><Entity id={s.id} /></h4><Doc>{cited(p, s.own?.text ?? '', [p.result, p.result_also])}</Doc></Fragment>)}

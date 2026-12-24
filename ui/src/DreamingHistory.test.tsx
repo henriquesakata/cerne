@@ -270,6 +270,22 @@ describe('the decided proposals (F-0738)', () => {
     expect(within(p).queryByRole('button')).not.toBeInTheDocument()
   })
 
+  // F-0740 crit. 6: an older cerne that rewrote the queue dropped the two keys
+  it('shows no empty block for an each-in-its-case answer that lost its texts', async () => {
+    const lost: DreamProposal = {
+      ...past(33, '20'), kind: 'conflict', from: 'notes', target: 'N-0001,N-0002', title: undefined, question: 'Which day?', kept: 'both', result: 'N-0003', result_also: 'N-0004', text: '',
+      sides: [{ id: 'N-0001', quote: 'On Tuesdays.', other: 'Loser two.' }, { id: 'N-0002', quote: 'When green.', other: 'Loser one.' }],
+    }
+    vi.mocked(fetchDreamDecided).mockResolvedValue([lost])
+    open('en', '33')
+    const p = await panel()
+    await within(p).findByRole('heading', { level: 2, name: 'Which day?' })
+    expect(p).toHaveTextContent('Each in its case.')
+    expect(p).toHaveTextContent('On Tuesdays.')
+    expect(within(p).getByRole('link', { name: 'N-0004' })).toBeInTheDocument()
+    expect(p).not.toHaveTextContent(/With each in its case|If it depends|Loser/)
+  })
+
   // F-0738 crit. 9
   it('waits for the history before saying a proposal does not exist', async () => {
     let land = (_: DreamProposal[]) => {}
