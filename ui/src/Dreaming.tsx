@@ -548,6 +548,22 @@ function Proof({ p }: { p: DreamProposal }) {
   )
 }
 
+// caseGroups reads an example as the server does (doclang.DreamExampleGroups):
+// a run of comment lines heads the cases below it and is no case.
+const isComment = (l: string) => /^(\/\/|# |-- |\/\*|<!--)/.test(l.trim())
+function caseGroups(text: string): { head: string; cases: string[] }[] {
+  const out: { head: string; cases: string[] }[] = []
+  for (const line of text.split('\n')) {
+    const flat = line.trim()
+    const last = out[out.length - 1]
+    if (!flat) continue
+    if (!isComment(flat)) (last ?? out[out.push({ head: '', cases: [] }) - 1]).cases.push(line)
+    else if (last && !last.cases.length && last.head) last.head += '\n' + flat
+    else out.push({ head: flat, cases: [] })
+  }
+  return out.filter((g) => g.cases.length)
+}
+
 // Check is what a "check" proposal asks for (F-0736): the rule, the
 // two examples side by side, then the place and the message.
 function Check({ p }: { p: DreamProposal }) {
@@ -564,7 +580,12 @@ function Check({ p }: { p: DreamProposal }) {
         {([[t.dream.passes, k.passes], [t.dream.fails, k.fails]] as const).map(([label, code]) => (
           <div key={label}>
             <h3>{label}</h3>
-            {code.split('\n').filter((c) => c.trim()).map((c, i) => <pre key={i} className="dream-diff dream-case">{c}</pre>)}
+            {caseGroups(code).map((g, i) => (
+              <div key={i}>
+                {g.head && <h4>{g.head}</h4>}
+                {g.cases.map((c, j) => <pre key={j} className="dream-diff dream-case">{c}</pre>)}
+              </div>
+            ))}
           </div>
         ))}
       </div>

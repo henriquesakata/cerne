@@ -775,6 +775,15 @@ it('says a check warns and shows each case apart', async () => {
   expect([...p.querySelectorAll('pre')].map((x) => x.textContent)).toEqual(['keep one', 'keep two', 'bad one'])
 })
 
+// F-0736
+it('shows a comment line as the heading of the cases below it, not as a case', async () => {
+  vi.mocked(fetchDreamProposals).mockResolvedValue([{ ...check, check: { ...check.check!, passes: '// internal/x/a.go\nvar ask = canAsk\n  --flag value\n#include <x.h>', fails: '# only\n// a.go\nask := 1' } }])
+  open('en', '8')
+  const p = await panel()
+  expect([...p.querySelectorAll('pre')].map((x) => x.textContent)).toEqual(['var ask = canAsk', '  --flag value', '#include <x.h>', 'ask := 1'])
+  expect([...p.querySelectorAll('.dream-compare h4')].map((x) => x.textContent)).toEqual(['// internal/x/a.go', '# only\n// a.go'])
+})
+
 // F-0736 crit. 5
 it('says a check waits for the feature flow, and never that it is stale', async () => {
   vi.mocked(fetchDreamProposals).mockResolvedValue([{ ...check, stale_why: 'flow-off', stale_note: 'N-0001' }])
