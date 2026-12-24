@@ -626,6 +626,10 @@ func TestDreamAcceptError_NamesNoFlag(t *testing.T) {
 // runbookWritingAsks is what both requests ask of the text of a runbook, so
 // that a fresh agent has nothing to invent.
 var runbookWritingAsks = []string{
+	"open it first: its text is in .docs/current/runbooks/ (or 'cerne show RB-0001')",
+	"only what that text lacks",
+	"which of its steps it adds to or corrects",
+	"say so in left_out",
 	"only this text, nobody to ask, and a shell that forgets variables",
 	"length is not a defect",
 	"Check against the code every command, flag, path, address and on-screen text",

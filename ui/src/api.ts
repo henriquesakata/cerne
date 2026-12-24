@@ -3185,11 +3185,11 @@ export interface DreamProposal {
   proof?: { file?: string; entity?: string; note?: string; text?: string }[] // one of the three places
   removed?: string[]
   gist?: string
-  // kind 'trigger' (F-0732): a lista nova inteira, ausente quando não muda, e a
-  // que a passada leu
   source_note?: string // errata de um runbook: a nota de onde veio
   keeps?: string // kind 'runbook' (F-0734): o que fica como nota, quando ela mistura
   note_triggers?: string[] // runbook de uma nota que sai: os gatilhos que deixam de avisar
+  // kind 'trigger' (F-0732): a lista nova inteira, ausente quando não muda, e a
+  // que a passada leu
   new_when?: string[]
   new_components?: string[]
   when_before?: string[]

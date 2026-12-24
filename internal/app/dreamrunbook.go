@@ -188,7 +188,7 @@ func dreamRunbookFormat(l doclang.Lang, runbooks []string) string {
 	return fmt.Sprintf(`The "text" of a runbook is markdown with these headings, in this order: %s. No frontmatter and no "# " title. Under %q every step is a line that starts "S1.", "S2.", ... or a "### S1" heading (%d of them at least), each one a command or an action with the result to expect. cerne drops a runbook with a section missing, with fewer steps, with an open clarification marker, with anything shaped like a secret, or with the title of an active runbook.
 %sActive runbooks of the project:
 %s
-When one of them already covers the case, do not propose another: propose {"kind": "errata", "target": "RB-0001", "text": "what to add to it", "reason": ""}, with the id of that runbook.
+When one of them already covers the case, do not propose another: propose {"kind": "errata", "target": "RB-0001", "text": "what to add to it", "reason": ""}, with the id of that runbook. Before that, open it first: its text is in .docs/current/runbooks/ (or 'cerne show RB-0001'). The erratum holds only what that text lacks, says which of its steps it adds to or corrects, and follows the same writing rules as above. When you cannot read it, do not propose the erratum: say so in left_out.
 `, strings.Join(headings, ", "), doclang.Section(doclang.Runbook, "Procedure", l), dreamMinSteps, dreamRunbookWriting, listed)
 }
 
