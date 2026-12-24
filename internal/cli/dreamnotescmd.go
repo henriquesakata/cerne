@@ -185,6 +185,10 @@ func printDreamNote(out io.Writer, v app.DreamView) {
 		fmt.Fprintf(out, "%s  stale: %s\n    close it with 'cerne dream reject %s'\n", head, app.DreamStaleText(v.StaleNote, v.StaleWhy), app.DreamLabel(v.DreamProposal))
 		return
 	}
+	if v.Kind == "conflict" && len(v.Sides) == 2 {
+		printDreamConflict(out, v)
+		return
+	}
 	line := func(label, text string) { fmt.Fprintf(out, "    %s: %s\n", label, text) }
 	block := func(label, text string) {
 		fmt.Fprintf(out, "    %s:\n      | %s\n", label, strings.ReplaceAll(strings.TrimSpace(text), "\n", "\n      | "))
@@ -288,6 +292,43 @@ func printDreamNote(out io.Writer, v app.DreamView) {
 		line("after", "the note leaves and points at the runbook")
 	}
 	block("runbook", v.Text)
+}
+
+// printDreamConflict is a contradiction as a person decides it (F-0735): the
+// question, what each side says and what follows from each choice. None is
+// marked nor recommended.
+func printDreamConflict(out io.Writer, v app.DreamView) {
+	ref := app.DreamLabel(v.DreamProposal)
+	a, b := v.Sides[0].ID, v.Sides[1].ID
+	fmt.Fprintf(out, "#%s  conflict  %s / %s  %s\n    why: %s\n", ref, a, b, v.Question, v.Reason)
+	for i, s := range v.Sides {
+		name := s.ID
+		if t := v.SidesSeen[i].Title; t != "" {
+			name += " (" + t + ")"
+		}
+		fmt.Fprintf(out, "    %s says: %q\n", name, s.Quote)
+	}
+	block := func(text string) {
+		fmt.Fprintf(out, "      | %s\n", strings.ReplaceAll(strings.TrimSpace(text), "\n", "\n      | "))
+	}
+	for i, s := range v.Sides {
+		other := v.Sides[1-i].ID
+		switch {
+		case strings.HasPrefix(other, "N-"):
+			fmt.Fprintf(out, "    %s now:\n", other)
+			block(v.SidesSeen[1-i].Current)
+			fmt.Fprintf(out, "    if %s holds, %s is replaced by:\n", s.ID, other)
+			block(s.Other)
+			fmt.Fprintf(out, "      gist: %s\n      left out: %s\n", s.Gist, dreamList(s.Removed, "; "))
+		case strings.HasPrefix(other, "D-"):
+			fmt.Fprintf(out, "    if %s holds, %s stays as it is (cerne does not change a decision). What it would say:\n", s.ID, other)
+			block(s.Other)
+		default:
+			fmt.Fprintf(out, "    if %s holds, edit %s line %d yourself (cerne does not change it):\n", s.ID, other, v.SidesSeen[1-i].Line)
+			block(s.Other)
+		}
+	}
+	fmt.Fprintf(out, "    decide: cerne dream accept %s --keep <%s or %s>\n    when both hold: cerne dream reject %s --reason \"both hold\"\n", ref, a, b, ref)
 }
 
 // printDreamPlace is one list of a "trigger" proposal, before and after, with

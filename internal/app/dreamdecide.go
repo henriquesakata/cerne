@@ -190,6 +190,8 @@ type DreamAccepted struct {
 	ID        string // the note created, changed or retired, or the runbook
 	Note      string // a runbook of a note that mixed: the shorter note it left (F-0734)
 	Diff      string // an instruction proposal: the change made to the file
+	Keep      string // a contradiction: the side that holds, and Lost the other
+	Lost      string
 	Edit      string // a contradiction a decision or a file lost: what the person changes there (F-0735)
 	MemoryDir string // a personal proposal: where the agent's memory lives, "" when not found
 }
@@ -252,6 +254,7 @@ func acceptDream(repoDir, projDir, cacheDir string, instr []lint.InstructionFile
 		if dreamNoteID.MatchString(loser.ID) {
 			sized.Kind, sized.Target = "supersede", loser.ID
 		}
+		got.Keep, got.Lost = winner.ID, loser.ID
 	} else if keep != "" {
 		return got, fmt.Errorf("%w: --keep takes a side of a contradiction and proposal %s is of kind %q; nothing was changed", ErrDreamKeep, ref, p.Kind)
 	}

@@ -199,3 +199,20 @@ func dreamConflictEdit(repoDir, projDir string, winner, loser store.DreamSide) s
 	return fmt.Sprintf("%s was not changed: edit line %d, which says %q, and commit it yourself. What it would say:\n%s",
 		loser.ID, dreamQuoteLine(repoDir, projDir, loser), loser.Quote, winner.Other)
 }
+
+// seeDreamSide reads what is shown of one side.
+func seeDreamSide(repoDir, projDir string, s store.DreamSide) DreamSideSeen {
+	var seen DreamSideSeen
+	switch {
+	case dreamNoteID.MatchString(s.ID):
+		n, _ := store.LoadNote(repoDir, s.ID) // a deleted note is shown by its id alone
+		seen.Title = n.Title
+		seen.Current, _ = dreamNoteText(repoDir, s.ID)
+	case dreamDecisionID.MatchString(s.ID):
+		d, _ := store.LoadDecision(repoDir, s.ID)
+		seen.Title = d.Title
+	default:
+		seen.Line = dreamQuoteLine(repoDir, projDir, s)
+	}
+	return seen
+}
