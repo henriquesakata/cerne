@@ -296,6 +296,13 @@ func TestNextStepMergeGate(t *testing.T) {
 		s.Step != "the human's merge of "+prURL("12")+" into the default branch is the acceptance: leave 'cerne feature wait F-0001 --for done' running in the background, it records the merge; if your harness does not wake you, run 'cerne feature accept F-0001 --merged' after the merge" {
 		t.Fatalf("F-0001 step = %+v, %v", s, err)
 	}
+	// B-0162: unattended, the step records the merge later and asks for no wait
+	t.Setenv("CLAUDE_CODE_SESSION_ATTENDED", "0")
+	s, err = NextStep(repo, proj, "F-0001")
+	if err != nil || s.Command != "" ||
+		s.Step != "the human's merge of "+prURL("12")+" into the default branch is the acceptance: no person attends this session: leave no cerne feature wait running (its process would not end), just stop; after the merge run 'cerne feature accept F-0001 --merged'" {
+		t.Fatalf("unattended F-0001 step = %+v, %v", s, err)
+	}
 	s, err = NextStep(repo, proj, "F-0002")
 	if err != nil || s.Actor != ActorAgent || s.Command != "cerne feature deliver F-0002 --mr <url>" || !strings.Contains(s.Step, "a human runs 'cerne feature accept F-0002'") {
 		t.Fatalf("F-0002 step = %+v, %v", s, err)

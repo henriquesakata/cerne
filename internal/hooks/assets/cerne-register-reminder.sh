@@ -85,6 +85,11 @@ command -v cerne >/dev/null 2>&1 && cerne hook command-names </dev/null 2>/dev/n
 fi
 printf .
 )
+# B-0162: an unattended session (claude -p) only ends when its background
+# commands do, so its HUMAN GATES item drops the wait (hooks.NoWait).
+if [ "${CLAUDE_CODE_SESSION_ATTENDED:-}" = 0 ]; then
+  rules=$(printf '%s' "$rules" | sed 's/ To be woken when the human acts (F-0460): .*$/ At a human gate no person attends this session: leave no cerne feature wait running (its process would not end), just stop./')
+fi
 rules=${rules%.}
 printf '%s' "$rules"
 

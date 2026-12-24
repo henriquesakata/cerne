@@ -1,6 +1,7 @@
 package hooks
 
 import (
+	"os"
 	"strings"
 
 	"github.com/henriquesakata/cerne/internal/doclang"
@@ -27,6 +28,9 @@ func SessionRules(gauntletOn bool, l doclang.Lang, knowledge bool) string {
 	head := registerHead
 	if l != "" {
 		head = langHead(l)
+	}
+	if Unattended() {
+		head = strings.Replace(head, waitRule, " At a human gate "+NoWait+".", 1)
 	}
 	if !gauntletOn {
 		return head + "\n" + registerTail
@@ -105,7 +109,19 @@ const registerHead = `cerne project rules — make in-flight work visible from m
 - A human REPORTS A BUG (something that should work does not)? First action: ` + "`cerne bug new \"<what breaks>\" --context \"<what happens, where>\" --steps \"<numbered steps>\" --expected \"<should happen × what happened>\" --level <light|standard|advanced> --on-behalf \"<their words>\"`" + ` (B-0113) — a B- card, not a feature and not a work entry, even when you must investigate first. Their report is the approval: ` + "`cerne feature start B-NNNN`" + ` at once (no plan), a regression test red first marked ` + "`// B-NNNN`" + `, then ` + "`cerne feature complete B-NNNN`" + ` once the PR is open.
 - Picking up a NON-feature task (research, troubleshooting, a question that needs more than a quick lookup, a review, ops, an error investigation with no bug reported)? First action: ` + "`cerne work start \"<verb + object>\" [--ref F-...]`" + ` — the title sums up the action, like "Investigate the push failure on the backend"; when finished, ` + "`cerne work done W-... [--note \"...\"]`" + `. In an investigation, log each finding as it appears — ` + "`cerne work log W-… \"<finding>\"`" + `, ruled-out hypotheses too — and close with the conclusion and what was left unverified, in the note or a research with ` + "`--informs W-…`" + `. A quick lookup (up to two tool calls, no edit) needs no work. Tokens and active time are recorded only by ` + "`cerne work done`" + `: a task never closed leaves no cost. BEFORE delegating an error investigation to another agent, run ` + "`cerne work list`" + ` — someone may already be on it. Run ` + "`cerne work start`" + `, ` + "`cerne feature start`" + ` and ` + "`cerne handoff take`" + ` alone, as the whole Bash call (no ` + "`&&`" + `, ` + "`;`" + `, ` + "`|`" + ` or redirect): the hook binds your session from that call.
 - HANDOFF (F-0368): Passing the baton? ` + "`cerne work handoff W-… --next …`" + ` and pass only the HO- code. Received an HO-? First action: ` + "`cerne handoff take HO-…`" + `. Continuing a card another session started, with no HO- (a fork, an app handoff)? First action: ` + "`cerne work start \"F-NNNN: <what>\" --ref F-NNNN`" + ` — it binds your session to the card's cost.
-- HUMAN GATES (F-0131): ` + "`cerne feature approve`" + ` and ` + "`cerne feature accept`" + ` are human acts by default — write the spec, ask for approval, STOP. Under [gates] accept = "merge" the human's merge of the PR is the acceptance: record it with ` + "`cerne feature accept --merged`" + `, and never merge a PR yourself. Under accept = "risk" complete accepts alone only a low-risk delivery; the rest waits for that merge, and you never force a condition to pass. To be woken when the human acts (F-0460): if your harness wakes you when a background command ends (interactive Claude Code does), leave ` + "`cerne feature wait F-… --for approved`" + ` (` + "`--for done`" + ` after the complete) running in the background, then stop; otherwise just stop.`
+- HUMAN GATES (F-0131): ` + "`cerne feature approve`" + ` and ` + "`cerne feature accept`" + ` are human acts by default — write the spec, ask for approval, STOP. Under [gates] accept = "merge" the human's merge of the PR is the acceptance: record it with ` + "`cerne feature accept --merged`" + `, and never merge a PR yourself. Under accept = "risk" complete accepts alone only a low-risk delivery; the rest waits for that merge, and you never force a condition to pass.` + waitRule
+
+// waitRule closes the HUMAN GATES item: the background wait (F-0460).
+const waitRule = ` To be woken when the human acts (F-0460): if your harness wakes you when a background command ends (interactive Claude Code does), leave ` + "`cerne feature wait F-… --for approved`" + ` (` + "`--for done`" + ` after the complete) running in the background, then stop; otherwise just stop.`
+
+// Unattended reports a session no person attends: Claude Code sets
+// CLAUDE_CODE_SESSION_ATTENDED=0 in the hooks and tool shells of a claude -p
+// run, over whatever it inherited (B-0162). Other harnesses set nothing.
+func Unattended() bool { return os.Getenv("CLAUDE_CODE_SESSION_ATTENDED") == "0" }
+
+// NoWait replaces every "wait in the background" instruction of an unattended
+// session, whose process only exits when its background commands do.
+const NoWait = "no person attends this session: leave no cerne feature wait running (its process would not end), just stop"
 
 // GauntletRule is the GAUNTLET item — F-0270 is the protocol's origin. The
 // Claude Code script prints it through 'cerne hook gauntlet-rule', which says
