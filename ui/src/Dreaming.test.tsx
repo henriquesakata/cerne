@@ -838,7 +838,7 @@ it('says before the accept that the commands come after it, and brings them then
   const status = screen.getByRole('status')
   for (const c of record) expect(within(status).getByText(c, { selector: 'code' })).toBeInTheDocument()
   expect(status).toHaveTextContent('Save the text to a file and run these, with the id the first one prints in place of D-NNNN:')
-  expect(status).toHaveTextContent('The pass read only what D-0001 decides: compare with cerne show D-0001 before recording.')
+  expect(status).toHaveTextContent('Compare with cerne show D-0001 before recording.')
   // what is copied is the Markdown source, headings included
   const source = status.querySelector('.dream-source pre')!
   expect(source.textContent).toBe('# Freeze for N-0003\n\n## Decision\n\nTrains only.\n')
@@ -854,7 +854,7 @@ it('tells the person to record a decision first when its own text is only a part
   const status = screen.getByRole('status')
   expect(status).toHaveTextContent('O texto é só uma parte: registre antes a decisão nova com cerne decision new e depois rode:')
   expect(within(status).getByText(supersede, { selector: 'code' })).toBeInTheDocument()
-  expect(status).toHaveTextContent('compare com cerne show D-0001 antes de registrar.')
+  expect(status).toHaveTextContent('Compare com cerne show D-0001 antes de registrar.')
 })
 
 // F-0740 crit. 5, 9: what is read to choose is a full paragraph above its button

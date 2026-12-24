@@ -392,8 +392,8 @@ func dreamEachEdit(repoDir, projDir string, s store.DreamSide, text string, rena
 		how = "The text is only a part. First record the new decision with 'cerne decision new' and then run:"
 		cmds = []string{"cerne decision supersede " + s.ID + ` --by D-NNNN --reason "each in its case"`}
 	}
-	return fmt.Sprintf("%s gives way to a new decision, which you record. %s %s The pass read only what %s decides: compare with 'cerne show %s' before recording. %s\n  %s\n%s",
-		s.ID, until, dreamYours, s.ID, s.ID, how, strings.Join(cmds, "\n  "), text), cmds
+	return fmt.Sprintf("%s gives way to a new decision, which you record. %s %s Compare with 'cerne show %s' before recording. %s\n  %s\n%s",
+		s.ID, until, dreamYours, s.ID, how, strings.Join(cmds, "\n  "), text), cmds
 }
 
 // dreamYours closes the proposal's part: the same texts are not asked about again.

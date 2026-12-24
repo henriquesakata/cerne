@@ -476,7 +476,7 @@ func setDecision(t *testing.T, repo, proj, id string, f func(*store.Decision)) {
 func TestAcceptDream_ConflictEachInItsCaseWholeDecision(t *testing.T) {
 	const whole = "# Freeze by case\n\n## Context\n\nSee N-0001.\n\n## Decision\n\nMondays for trains."
 	const supersede = `cerne decision supersede D-0001 --by D-NNNN --reason "each in its case"`
-	const compare = "compare with 'cerne show D-0001' before recording"
+	const compare = "Compare with 'cerne show D-0001' before recording"
 	for _, c := range []struct {
 		name, text string
 		commands   int
