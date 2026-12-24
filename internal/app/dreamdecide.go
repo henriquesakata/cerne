@@ -305,7 +305,7 @@ func acceptDream(repoDir, projDir, cacheDir string, instr []lint.InstructionFile
 	got := DreamAccepted{Proposal: p}
 	var winner, loser store.DreamSide // the two sides of a contradiction
 	sized := p                        // what the accept does to the notes
-	each := p.Kind == dreamKindConflict && keep == dreamKeepBoth && dreamHasEachCase(p)
+	each := p.Kind == dreamKindConflict && keep == dreamKeepBoth && DreamHasEachCase(p)
 	if each {
 		got.Keep = keep
 	} else if p.Kind == dreamKindConflict {

@@ -269,8 +269,8 @@ func dreamConflictStands(repoDir, projDir string, p store.DreamProposal, hashes 
 // dreamKeepBoth is the answer that each side holds in its case (F-0740).
 const dreamKeepBoth = "both"
 
-// dreamHasEachCase reports whether p offers that answer.
-func dreamHasEachCase(p store.DreamProposal) bool {
+// DreamHasEachCase reports whether p offers that answer, "each in its case".
+func DreamHasEachCase(p store.DreamProposal) bool {
 	return p.When != "" && len(p.Sides) == 2 && p.Sides[0].Own != nil && p.Sides[1].Own != nil
 }
 
@@ -289,7 +289,7 @@ func dreamKept(p store.DreamProposal, keep string) (winner, loser store.DreamSid
 		return b, a, nil
 	}
 	each := ""
-	if dreamHasEachCase(p) {
+	if DreamHasEachCase(p) {
 		each = fmt.Sprintf(", or, when each holds in its case, 'cerne dream accept %s --keep %s'", ref, dreamKeepBoth)
 	}
 	return winner, loser, fmt.Errorf("%w: proposal %s is a contradiction: %s\n  %s says: \"%s\"\n  %s says: \"%s\"\nnothing was changed — run 'cerne dream accept %s --keep %s' or 'cerne dream accept %s --keep %s'%s, or, when there is no contradiction, 'cerne dream reject %s --reason \"both hold\"'",

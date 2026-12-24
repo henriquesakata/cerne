@@ -52,7 +52,7 @@ func TestDreamConflict_PendingAndKeep(t *testing.T) {
 		"#2  conflict  N-0001 / CLAUDE.md", "if N-0001 holds, edit CLAUDE.md yourself (cerne does not change it): from line 3 on, put this in the place of the words quoted above:",
 		`CLAUDE.md says: "Deploy when the pipeline is green."`,
 		"choose: cerne dream accept 2 --keep N-0001", "choose: cerne dream accept 2 --keep CLAUDE.md",
-		`both hold (the proposal leaves, both texts stay): cerne dream reject 2 --reason "both hold"`,
+		`both hold, there is no contradiction (the proposal leaves, both texts stay as they are): cerne dream reject 2 --reason "both hold"`,
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("pending lacks %q:\n%s", want, out)
@@ -64,7 +64,7 @@ func TestDreamConflict_PendingAndKeep(t *testing.T) {
 	for _, next := range []string{
 		`N-0001 (Alpha) says:`, "if it holds: Bravo loses its freedom.", "choose: cerne dream accept 1 --keep N-0001",
 		`N-0002 (Bravo) says:`, "if it holds: The Tuesday job is turned off.", "choose: cerne dream accept 1 --keep N-0002",
-		"both hold (", "to find out: Read the deploy job.", "why: They give different days.", "if N-0001 holds, N-0002 is replaced by:",
+		"both hold, there is no contradiction (", "to find out: Read the deploy job.", "why: They give different days.", "if N-0001 holds, N-0002 is replaced by:",
 	} {
 		_, after, found := strings.Cut(rest, next)
 		if !found {
@@ -98,6 +98,68 @@ func TestDreamConflict_PendingAndKeep(t *testing.T) {
 	}
 	if q, _ := store.LoadDreamProposals(repoDir); q[0].Status != store.DreamAccepted || q[1].Status != store.DreamAccepted {
 		t.Errorf("queue = %+v", q)
+	}
+}
+
+// F-0740 crit. 5, 8, 9: the fourth answer shows with its condition and the two
+// texts only where the proposal carries it, and --keep both takes it.
+func TestDreamConflict_EachInItsCase(t *testing.T) {
+	t.Setenv("CERNE_ACTOR", "")
+	projDir, _ := dreamNotesProject(t, "delegation", "Deploy only on Tuesdays.", "Deploy on any day of the week.")
+	if out, err := execCerne(t, "dream", "--notes", "--dir", projDir); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	writeDreamNotesAnswer(t, projDir, "1", `[
+{"kind":"conflict","question":"Is Tuesday the only deploy day?","reason":"They give different days.","settle":"Read the deploy job.","condition":"Releases or hotfixes, as N-0001 says.","sides":[
+ {"id":"N-0001","quote":"Deploy only on Tuesdays.","other":"Deploy on Tuesdays.","stake":"Bravo loses.","gist":"Tuesdays.","removed":[],"own":{"text":"Releases go out on Tuesdays.","gist":"Releases: Tuesdays.","removed":["hotfixes"]}},
+ {"id":"N-0002","quote":"Deploy on any day of the week.","other":"Deploy on any day.","stake":"Alpha loses.","gist":"Any day.","removed":[],"own":{"text":"Hotfixes go out any day.","gist":"Hotfixes: any day.","removed":[]}}]}]`)
+	if out, err := execCerne(t, "dream", "--notes", "--ingest", "--dir", projDir); err != nil || !strings.Contains(out, "Queued 1") {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	out, err := execCerne(t, "dream", "pending", "--dir", projDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rest := out
+	for _, next := range []string{
+		"choose: cerne dream accept 1 --keep N-0002",
+		"each in its case: Releases or hotfixes, as N-0001 says.", "choose: cerne dream accept 1 --keep both",
+		"both hold, there is no contradiction (",
+		"with each in its case, N-0001 is replaced by:", "      | Releases go out on Tuesdays.", "gist: Releases: Tuesdays.", "left out: hotfixes",
+		"with each in its case, N-0002 is replaced by:", "      | Hotfixes go out any day.",
+	} {
+		_, after, found := strings.Cut(rest, next)
+		if !found {
+			t.Fatalf("pending lacks %q in its place:\n%s", next, out)
+		}
+		rest = after
+	}
+	for _, mark := range []string{"recommend", "(default)", "suggested"} {
+		if strings.Contains(out, mark) {
+			t.Errorf("an answer is marked %q:\n%s", mark, out)
+		}
+	}
+	out, err = execCerne(t, "dream", "accept", "1", "--keep", "both", "--dir", projDir)
+	if err != nil || !strings.Contains(out, "#1 accepted: each in its case; N-0001 replaced by N-0003, N-0002 replaced by N-0004") {
+		t.Errorf("%v\n%s", err, out)
+	}
+}
+
+// F-0740 crit. 5, 7: beside a decision or a file, the person reads what to write
+// there.
+func TestPrintDreamNote_ConflictEachInItsCaseWithADecisionOrAFile(t *testing.T) {
+	for other, want := range map[string]string{
+		"D-0002":    "with each in its case, D-0002 stays as it is (cerne does not change a decision). What a new one would say:\n      | Two, for trains.\n      then: cerne decision supersede D-0002 --by D-NNNN --reason \"each in its case\"",
+		"CLAUDE.md": "with each in its case, edit CLAUDE.md yourself (cerne does not change it): from line 4 on, put this in the place of the words quoted above:\n      | Two, for trains.",
+	} {
+		var b strings.Builder
+		v := app.DreamView{DreamProposal: store.DreamProposal{N: 3, Kind: "conflict", Target: "N-0001", From: store.DreamFromNotes, Scope: "project", When: "Trains.",
+			Sides: []store.DreamSide{{ID: "N-0001", Quote: "One.", Other: "x", Own: &store.DreamOwn{Text: "One, for hotfixes."}}, {ID: other, Quote: "Two.", Other: "y", Own: &store.DreamOwn{Text: "Two, for trains."}}}}}
+		v.SidesSeen = []app.DreamSideSeen{{}, {Line: 4}}
+		printDreamNote(&b, v)
+		if !strings.Contains(b.String(), want) {
+			t.Errorf("%s lacks %q:\n%s", other, want, b.String())
+		}
 	}
 }
 

@@ -355,7 +355,11 @@ func printDreamConflict(out io.Writer, v app.DreamView) {
 		}
 		fmt.Fprintf(out, "      choose: cerne dream accept %s --keep %s\n", ref, s.ID)
 	}
-	fmt.Fprintf(out, "    both hold (the proposal leaves, both texts stay): cerne dream reject %s --reason \"both hold\"\n", ref)
+	each := app.DreamHasEachCase(v.DreamProposal)
+	if each {
+		fmt.Fprintf(out, "    each in its case: %s\n      choose: cerne dream accept %s --keep both\n", v.When, ref)
+	}
+	fmt.Fprintf(out, "    both hold, there is no contradiction (the proposal leaves, both texts stay as they are): cerne dream reject %s --reason \"both hold\"\n", ref)
 	if v.Settle != "" {
 		fmt.Fprintf(out, "    to find out: %s\n", v.Settle)
 	}
@@ -363,22 +367,35 @@ func printDreamConflict(out io.Writer, v app.DreamView) {
 	block := func(text string) {
 		fmt.Fprintf(out, "      | %s\n", strings.ReplaceAll(strings.TrimSpace(text), "\n", "\n      | "))
 	}
+	// what side i becomes: when is the answer that writes it, reason its way
+	// with a decision
+	writes := func(when string, i int, reason string, w store.DreamOwn) {
+		id := v.Sides[i].ID
+		switch {
+		case strings.HasPrefix(id, "N-"):
+			fmt.Fprintf(out, "    %s, %s is replaced by:\n", when, id)
+			block(w.Text)
+			fmt.Fprintf(out, "      gist: %s\n      left out: %s\n", w.Gist, dreamList(w.Removed, "; "))
+		case strings.HasPrefix(id, "D-"):
+			fmt.Fprintf(out, "    %s, %s stays as it is (cerne does not change a decision). What a new one would say:\n", when, id)
+			block(w.Text)
+			fmt.Fprintf(out, "      then: cerne decision supersede %s --by D-NNNN --reason \"%s\"\n", id, reason)
+		default:
+			fmt.Fprintf(out, "    %s, edit %s yourself (cerne does not change it): from line %d on, put this in the place of the words quoted above:\n", when, id, v.SidesSeen[i].Line)
+			block(w.Text)
+		}
+	}
 	for i, s := range v.Sides {
 		other := v.Sides[1-i].ID
-		switch {
-		case strings.HasPrefix(other, "N-"):
+		if strings.HasPrefix(other, "N-") {
 			fmt.Fprintf(out, "    %s now:\n", other)
 			block(v.SidesSeen[1-i].Current)
-			fmt.Fprintf(out, "    if %s holds, %s is replaced by:\n", s.ID, other)
-			block(s.Other)
-			fmt.Fprintf(out, "      gist: %s\n      left out: %s\n", s.Gist, dreamList(s.Removed, "; "))
-		case strings.HasPrefix(other, "D-"):
-			fmt.Fprintf(out, "    if %s holds, %s stays as it is (cerne does not change a decision). What a new one would say:\n", s.ID, other)
-			block(s.Other)
-			fmt.Fprintf(out, "      then: cerne decision supersede %s --by D-NNNN --reason \"%s holds\"\n", other, s.ID)
-		default:
-			fmt.Fprintf(out, "    if %s holds, edit %s yourself (cerne does not change it): from line %d on, put this in the place of the words quoted above:\n", s.ID, other, v.SidesSeen[1-i].Line)
-			block(s.Other)
+		}
+		writes("if "+s.ID+" holds", 1-i, s.ID+" holds", store.DreamOwn{Text: s.Other, Gist: s.Gist, Removed: s.Removed})
+	}
+	if each {
+		for i, s := range v.Sides {
+			writes("with each in its case", i, "each in its case", *s.Own)
 		}
 	}
 }
