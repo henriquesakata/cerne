@@ -5439,7 +5439,8 @@ a.usage-id { color: var(--link); }
 .dash-charts.dash-notes .dash-card svg { min-width: 900px; }
 .costs-pick { cursor: pointer; }
 .costs-columns .costs-pick-area { fill: transparent; }
-.costs-columns .costs-pick[data-on] .costs-pick-area { fill: color-mix(in srgb, var(--fg) 12%, transparent); stroke: var(--fg); stroke-width: 1.5; }
+.costs-columns .costs-pick[data-on] .costs-pick-area { fill: color-mix(in srgb, var(--fg) 12%, transparent); }
+.costs-columns .costs-pick[data-on] text { fill: var(--fg); font-weight: 700; }
 .costs-columns .costs-pick:focus-visible { outline: 2px solid var(--fg); outline-offset: -2px; }
 .costs-columns .costs-week-empty { fill: var(--muted); }
 .dash-notes-week { font-size: 0.85rem; }

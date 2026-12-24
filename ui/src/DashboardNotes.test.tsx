@@ -199,7 +199,8 @@ describe('Dashboard — as notas semana a semana', () => {
     const picked = [...container.querySelectorAll('svg')].map((s) => [...s.querySelectorAll('.costs-pick')].findIndex((g) => g.hasAttribute('data-on')))
     expect(picked).toEqual([0, 0, 0])
     const css = readFileSync(resolve(__dirname, 'app.css'), 'utf8')
-    expect(css).toMatch(/\.costs-pick\[data-on\] \.costs-pick-area \{[^}]*stroke: var\(--fg\)/)
+    expect(css).toMatch(/\.costs-pick\[data-on\] \.costs-pick-area \{[^}]*fill: color-mix/)
+    expect(css).toMatch(/\.costs-pick\[data-on\] text \{[^}]*font-weight: 700/) // not by colour alone
   })
 
   // F-0737 crit. 3
