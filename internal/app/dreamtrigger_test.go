@@ -352,3 +352,18 @@ func TestAcceptDream_ATriggerNeedsTheAnswers(t *testing.T) {
 		t.Errorf("note = %+v", n)
 	}
 }
+
+// F-0732 crit. 5: an older cerne that rewrote the queue dropped the new lists.
+func TestAcceptDream_ATriggerWithoutItsNewListsIsRefused(t *testing.T) {
+	repo, proj, cache := triggerFixture(t)
+	n, err := store.LoadNote(repo, "N-0001")
+	if err != nil {
+		t.Fatal(err)
+	}
+	dreamQueued(t, repo, proj, cache, store.DreamProposal{Kind: "trigger", Target: "N-0001", From: store.DreamFromNotes,
+		NoteHashes: noteHashes(t, repo, "N-0001"), WhenBefore: n.When, ComponentsBefore: n.Components})
+	before := headCommits(t, repo)
+	if _, err := AcceptDream(repo, proj, cache, nil, "1"); !errors.Is(err, ErrDreamStale) || !strings.Contains(err.Error(), "cerne dream reject 1") || headCommits(t, repo) != before {
+		t.Errorf("accept = %v", err)
+	}
+}

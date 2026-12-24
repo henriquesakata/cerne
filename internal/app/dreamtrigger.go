@@ -180,6 +180,9 @@ func moveNote(repoDir, projDir string, p store.DreamProposal, check func() error
 		if err := check(); err != nil {
 			return "", err
 		}
+		if p.NewWhen == nil && p.NewComponents == nil {
+			return "", fmt.Errorf("%w: proposal %s carries no new list, as after an older cerne rewrote the queue; nothing was changed — reject it with 'cerne dream reject %s'", ErrDreamStale, DreamLabel(p), DreamLabel(p))
+		}
 		if _, err := noteCardCounts(repoDir); err != nil {
 			return "", fmt.Errorf("reading the cards' answers: %w", err)
 		}
