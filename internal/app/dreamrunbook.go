@@ -35,6 +35,32 @@ const (
 // dreamMinSteps is the fewest steps a procedure has to be a runbook.
 const dreamMinSteps = 3
 
+// dreamStepLine is a line that opens a step: its number, after a heading, list
+// marker or bold if any, and, outside a heading, a separator, so a sentence
+// that starts with "S3 bucket" is no step.
+var dreamStepLine = regexp.MustCompile(`^\s*(?:(#{3,6})\s+|(?:[-*+]|\d+[.)])\s+)?\*{0,2}(S\d+[a-z]?(?:\.\d+)*)(\*\*|[.):]|\s+[-—–]\s)?`)
+
+// dreamStepCount is how many steps the procedure of body has. Stricter than
+// store.RunbookSteps, which reads every token of a runbook a person wrote.
+func dreamStepCount(body string) int {
+	steps := map[string]bool{}
+	inside, fence := false, false
+	for _, l := range strings.Split(body, "\n") {
+		if strings.HasPrefix(strings.TrimSpace(l), "```") {
+			fence = !fence
+			continue
+		}
+		if heading, ok := strings.CutPrefix(strings.TrimSpace(l), "## "); ok && !fence {
+			inside = doclang.IsSection(doclang.Runbook, 2, heading) // Procedure
+			continue
+		}
+		if m := dreamStepLine.FindStringSubmatch(l); m != nil && inside && !fence && m[1]+m[3] != "" {
+			steps[m[2]] = true
+		}
+	}
+	return len(steps)
+}
+
 // dreamRunbookDrop is why title and body cannot be proposed as a runbook, nor
 // created as one, "" when they can.
 func dreamRunbookDrop(repoDir, title, body string) string {
@@ -46,7 +72,7 @@ func dreamRunbookDrop(repoDir, title, body string) string {
 		return DreamDropSecret
 	case len(doccheck.CheckBody([]byte(body), doclang.Runbook, store.DocsLanguage(repoDir), true)) > 0:
 		return DreamDropFormat
-	case len(store.RunbookSteps(body)) < dreamMinSteps:
+	case dreamStepCount(body) < dreamMinSteps:
 		return DreamDropFewSteps
 	}
 	all, err := store.LoadAllRunbooks(repoDir)
@@ -129,7 +155,7 @@ func dreamRunbookFormat(l doclang.Lang, runbooks []string) string {
 	if len(runbooks) > 0 {
 		listed = strings.Join(runbooks, "\n")
 	}
-	return fmt.Sprintf(`The "text" of a runbook is markdown with these headings, in this order: %s. No frontmatter and no "# " title. Under %q every step is named S1, S2, ... (%d of them at least), each one a command or an action with the result to expect. cerne drops a runbook with a section missing, with fewer steps, with an open clarification marker, with anything shaped like a secret, or with the title of an active runbook.
+	return fmt.Sprintf(`The "text" of a runbook is markdown with these headings, in this order: %s. No frontmatter and no "# " title. Under %q every step is a line that starts "S1.", "S2.", ... or a "### S1" heading (%d of them at least), each one a command or an action with the result to expect. cerne drops a runbook with a section missing, with fewer steps, with an open clarification marker, with anything shaped like a secret, or with the title of an active runbook.
 Active runbooks of the project:
 %s
 When one of them already covers the case, do not propose another: propose {"kind": "errata", "target": "RB-0001", "text": "what to add to it", "reason": ""}, with the id of that runbook.

@@ -223,7 +223,7 @@ func TestBuildDreamNotes_OffersTheRunbookKind(t *testing.T) {
 		t.Fatal(err)
 	}
 	headings := doclang.Sections(doclang.Runbook, store.DocsLanguage(repo))
-	for _, w := range append([]string{`"kind": "runbook"`, `"removed"`, `"keeps"`, "S1, S2", rb.ID + "  Deploy the API  [cli]", `"kind": "errata", "target": "RB-0001"`}, headings...) {
+	for _, w := range append([]string{`"kind": "runbook"`, `"removed"`, `"keeps"`, `"S1.", "S2."`, rb.ID + "  Deploy the API  [cli]", `"kind": "errata", "target": "RB-0001"`}, headings...) {
 		if !strings.Contains(parts[0], w) {
 			t.Errorf("the request lacks %q", w)
 		}
@@ -240,7 +240,7 @@ func TestBuildDreamPrompt_OffersTheRunbookKind(t *testing.T) {
 	pass := dreamPassOf()
 	pass.Runbooks = DreamRunbookLines(repo)
 	got := BuildDreamPrompt(doclang.EN, pass, nil, nil, "", "answer.json")
-	for _, w := range []string{"- runbook:", "S1, S2", "## Procedure", "3 sessions", rb.ID + "  Deploy the API", `"kind": "errata", "target": "RB-0001"`, "|runbook"} {
+	for _, w := range []string{"- runbook:", `"S1.", "S2."`, "## Procedure", "3 sessions", rb.ID + "  Deploy the API", `"kind": "errata", "target": "RB-0001"`, "|runbook"} {
 		if !strings.Contains(got, w) {
 			t.Errorf("the prompt lacks %q", w)
 		}
@@ -505,5 +505,33 @@ func TestDreamResultOf_TheErratumOfARunbookIsNotANote(t *testing.T) {
 	got := DreamResultOf(events, dreamT0.Add(-time.Hour), dreamT0.Add(time.Hour*2))
 	if got == nil || *got != (DreamResult{}) {
 		t.Fatalf("result = %+v", got)
+	}
+}
+
+// F-0734 crit. 4: a step is a line of the procedure that opens with its number;
+// "S3 bucket" in a sentence is none.
+func TestDreamRunbookDrop_CountsOnlyRealSteps(t *testing.T) {
+	repo, _, _ := newFeatureBackend(t)
+	h := doclang.Sections(doclang.Runbook, store.DocsLanguage(repo))
+	body := func(procedure string) string {
+		parts := []string{"Copy to the S3 bucket of the S2 host.", "S4 access.", procedure, "Check.", "Undo."}
+		var b strings.Builder
+		for i, p := range parts {
+			b.WriteString("## " + h[i] + "\n\n" + p + "\n\n")
+		}
+		return b.String()
+	}
+	for name, c := range map[string]struct{ procedure, drop string }{
+		"prose":              {"Upload to the S3 bucket.\nS3 bucket holds it, then the S2 host and the S1 tier.\nS5 glacier too.", DreamDropFewSteps},
+		"one step and prose": {"S1. upload to the S3 bucket.\nS2 host takes it.", DreamDropFewSteps},
+		"in a fence":         {"```\nS1. a\nS2. b\nS3. c\n```", DreamDropFewSteps},
+		"a repeated number":  {"S1. a\nS1. b\nS2. c", DreamDropFewSteps},
+		"plain":              {"S1. a\nS2) b\nS3: c", ""},
+		"lists and bold":     {"- **S1** a\n2. S2 — b\n* S3 - c", ""},
+		"headings":           {"### S1 — a\n\nrun\n\n### S2 b\n\n### S3.1 c", ""},
+	} {
+		if got := dreamRunbookDrop(repo, "Upload", body(c.procedure)); got != c.drop {
+			t.Errorf("%s: %q, want %q", name, got, c.drop)
+		}
 	}
 }
