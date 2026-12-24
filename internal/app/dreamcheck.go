@@ -23,6 +23,7 @@ const (
 	DreamDropHow          = "not-test-lint-or-hook"
 	DreamDropPlace        = "place-not-versioned"
 	DreamDropSameExamples = "same-example-twice"
+	DreamDropNoFlow       = "feature-flow-off"
 	DreamDropCardOpen     = "card-of-a-check-open"
 	DreamDropCheckWaits   = "waits-for-the-check" // an in-code retirement while the card is open
 )
@@ -119,6 +120,9 @@ func dreamSameCheck(a, b store.DreamProposal) bool {
 // change: it is what protects the rule until the card is done. The person who
 // accepts is who asked for the card.
 func acceptDreamCheck(repoDir, projDir string, p store.DreamProposal, check func() error) (string, error) {
+	if err := RequireFeatureFlow(projDir); err != nil {
+		return "", fmt.Errorf("%w; nothing was changed", err)
+	}
 	by := docAuthor(projDir) // outside the backend lock (F-0621)
 	ref := DreamLabel(p)
 	refuse := func(why string) error {

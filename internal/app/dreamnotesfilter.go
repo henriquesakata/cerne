@@ -13,6 +13,7 @@ import (
 	"unicode"
 
 	"github.com/henriquesakata/cerne/internal/domain"
+	"github.com/henriquesakata/cerne/internal/project"
 	"github.com/henriquesakata/cerne/internal/store"
 )
 
@@ -275,6 +276,9 @@ func (c dreamNotesCheck) proposal(r RawDreamNote) (store.DreamProposal, string) 
 		return p, c.place(&p, r, ids[0])
 	}
 	if r.Kind == dreamKindCheck {
+		if !project.FeaturesEnabled(c.projDir) { // a check is a card
+			return p, DreamDropNoFlow
+		}
 		if c.checks[ids[0]].open != "" {
 			return p, DreamDropCardOpen
 		}

@@ -174,8 +174,12 @@ const dreamCheckAnswer = `- check: the note states a rule that a machine could c
   Of a note that mixes such a rule with judgement, propose the check only for the part a machine confirms, when that part stands alone. In doubt, stay silent; name the note in left_out if it deserves a look.
 `
 
+// dreamCheckShape is the line of the answer's format for a "check".
+const dreamCheckShape = `{"kind": "check", "target": "N-0001", "title": "", "rule": "", "how": "test|lint|hook", "where": "path/from/the/root", "message": "", "passes": "", "fails": "", "proof": [{"note": "N-0001", "text": ""}], "reason": ""}
+`
+
 // dreamNotesPrompts is the request of each part.
-func dreamNotesPrompts(l doclang.Lang, parts [][]dreamNoteBlock, cardsUnread bool, components, runbooks []string, sources, focus string, file func(int, string) string) []string {
+func dreamNotesPrompts(l doclang.Lang, parts [][]dreamNoteBlock, cardsUnread, cards bool, components, runbooks []string, sources, focus string, file func(int, string) string) []string {
 	var catalog strings.Builder
 	total := 0
 	partOf := map[string]int{}
@@ -195,15 +199,20 @@ func dreamNotesPrompts(l doclang.Lang, parts [][]dreamNoteBlock, cardsUnread boo
 		}
 		catalog.WriteString("\n")
 	}
+	// A check is a card: with the feature flow off the request does not offer it.
+	aim, kind, shape := "the rules a check could confirm, ", dreamCheckAnswer, dreamCheckShape
+	if !cards {
+		aim, kind, shape = "", "", ""
+	}
 	out := make([]string, len(parts))
 	for i, part := range parts {
 		var b strings.Builder
-		fmt.Fprintf(&b, "You are reviewing the notes of one project. A note is durable knowledge every agent of the project is shown when it matters. The project has %d active notes; this is part %d of %d, with %d of them whole below. Propose the ones to retire, merge or shorten, the ones that should show up somewhere else, the rules a check could confirm, and the texts that contradict each other. A person accepts or rejects each proposal, and no note changes before that.\n\n", total, i+1, len(parts), len(part))
+		fmt.Fprintf(&b, "You are reviewing the notes of one project. A note is durable knowledge every agent of the project is shown when it matters. The project has %d active notes; this is part %d of %d, with %d of them whole below. Propose the ones to retire, merge or shorten, the ones that should show up somewhere else, %sand the texts that contradict each other. A person accepts or rejects each proposal, and no note changes before that.\n\n", total, i+1, len(parts), len(part), aim)
 		b.WriteString(dreamNotesCriterion + dreamCardsCriterion(cardsUnread))
 		if focus = strings.TrimSpace(focus); focus != "" {
 			fmt.Fprintf(&b, "\nFocus of this project, from its owner:\n%s\n", focus)
 		}
-		b.WriteString("\n" + dreamNotesAnswer + dreamCheckAnswer + dreamConflictAnswer + "\n" + dreamRunbookFormat(l, runbooks) + "In this pass that errata also takes \"note\": the id of the note it comes from, which stays as it is.\n")
+		b.WriteString("\n" + dreamNotesAnswer + kind + dreamConflictAnswer + "\n" + dreamRunbookFormat(l, runbooks) + "In this pass that errata also takes \"note\": the id of the note it comes from, which stays as it is.\n")
 		fmt.Fprintf(&b, "\nComponents the project uses: %s\n", orNone(strings.Join(components, ", ")))
 		fmt.Fprintf(&b, `
 Answer with ONE JSON array, written to %s, and nothing else in it. Each element is one of:
@@ -213,12 +222,11 @@ Answer with ONE JSON array, written to %s, and nothing else in it. Each element 
 {"kind": "trigger", "target": "N-0001", "when": ["edit:path/from/the/root/**"], "components": ["name"], "reason": ""}
 {"kind": "runbook", "target": "N-0001", "title": "", "text": "", "removed": [""], "keeps": "", "gist": "", "reason": ""}
 {"kind": "errata", "target": "RB-0001", "note": "N-0001", "text": "", "reason": ""}
-{"kind": "check", "target": "N-0001", "title": "", "rule": "", "how": "test|lint|hook", "where": "path/from/the/root", "message": "", "passes": "", "fails": "", "proof": [{"note": "N-0001", "text": ""}], "reason": ""}
-{"kind": "conflict", "question": "", "sides": [{"id": "N-0001", "quote": "", "other": "", "gist": "", "removed": [""]}, {"id": "CLAUDE.md", "quote": "", "other": ""}], "reason": ""}
+%s{"kind": "conflict", "question": "", "sides": [{"id": "N-0001", "quote": "", "other": "", "gist": "", "removed": [""]}, {"id": "CLAUDE.md", "quote": "", "other": ""}], "reason": ""}
 {"kind": "left_out", "text": "N-0001: what you considered", "reason": "why it stays"}
 Use left_out for the notes you seriously considered and kept, 20 at most; it goes nowhere, no note and no queue. An empty array [] is the answer when nothing should change.
 
-`, file(i+1, "json"))
+`, file(i+1, "json"), shape)
 		fmt.Fprintf(&b, "All the active notes, to recognize the same subject in another part. A note of another part may be a target or the one that stays, but read it whole in that part first (%s, for part 1):\n%s\n", file(1, "md"), catalog.String())
 		fmt.Fprintf(&b, "The instruction files of the project and what each active decision decides, the newest first. Nothing here changes: they are only for the \"conflict\" kind.\n%s\n", sources)
 		b.WriteString("The notes of this part:\n\n")

@@ -20,6 +20,7 @@ import (
 	"github.com/henriquesakata/cerne/internal/doccheck"
 	"github.com/henriquesakata/cerne/internal/domain"
 	"github.com/henriquesakata/cerne/internal/lint"
+	"github.com/henriquesakata/cerne/internal/project"
 	"github.com/henriquesakata/cerne/internal/skills"
 	"github.com/henriquesakata/cerne/internal/store"
 )
@@ -314,7 +315,7 @@ func BuildDreamNotes(repoDir, projDir, cacheDir, focus string, file func(part in
 	pass.Instructions = shown
 	parts := dreamNoteParts(blocks, dreamNotesPartChars)
 	pass.Parts = len(parts)
-	return pass, dreamNotesPrompts(store.DocsLanguage(repoDir), parts, cardsErr != nil, slices.Sorted(maps.Keys(use)), DreamRunbookLines(repoDir), sources, focus, file), nil
+	return pass, dreamNotesPrompts(store.DocsLanguage(repoDir), parts, cardsErr != nil, project.FeaturesEnabled(projDir), slices.Sorted(maps.Keys(use)), DreamRunbookLines(repoDir), sources, focus, file), nil
 }
 
 // dreamNotesDecided is, per note, the proposals of an earlier pass over the

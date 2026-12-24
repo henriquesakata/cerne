@@ -15,6 +15,7 @@ import (
 	"github.com/henriquesakata/cerne/internal/doclang"
 	"github.com/henriquesakata/cerne/internal/domain"
 	"github.com/henriquesakata/cerne/internal/gitback"
+	"github.com/henriquesakata/cerne/internal/project"
 	"github.com/henriquesakata/cerne/internal/store"
 )
 
@@ -392,5 +393,45 @@ func TestAcceptDream_WaitsForTheCard(t *testing.T) {
 	}
 	if ev := dreamEvent(t, repo, "dream.accepted"); ev.Payload["why"] != "in-code" {
 		t.Errorf("the retirement does not say why: %+v", ev.Payload)
+	}
+}
+
+func featuresOff(t *testing.T, proj string) {
+	t.Helper()
+	rc := filepath.Join(proj, ".cernerc")
+	if _, err := os.Stat(rc); err != nil {
+		if err := os.WriteFile(rc, nil, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := project.SetSetting(proj, "features.enabled", project.ScopeProject, "false"); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// F-0736 crit. 5: with the feature flow off no card is opened, asked for or
+// queued.
+func TestDreamCheck_FeatureFlowOff(t *testing.T) {
+	repo, proj, cache := checkQueued(t)
+	featuresOff(t, proj)
+	before := backendCommits(t, repo)
+	_, err := AcceptDream(repo, proj, cache, nil, "1", "")
+	queue, _ := store.LoadDreamProposals(repo)
+	all, _ := store.LoadAllFeatures(repo)
+	if !errors.Is(err, ErrFeaturesDisabled) || queue[0].Status != store.DreamOpen || len(all) != 0 || backendCommits(t, repo) != before {
+		t.Fatalf("accept: %v, %s, %d card(s)", err, queue[0].Status, len(all))
+	}
+	pass, parts, err := BuildDreamNotes(repo, proj, cache, "", notesFile, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, no := range []string{"- check: ", `"kind": "check"`, "the rules a check could confirm"} {
+		if strings.Contains(parts[0], no) {
+			t.Errorf("the request still says %q", no)
+		}
+	}
+	kept, dropped, err := FilterDreamNotes(repo, proj, pass, nil, rawNotes(t, checkAnswer(t, nil)))
+	if err != nil || len(kept) != 0 || len(dropped[DreamDropNoFlow]) != 1 {
+		t.Errorf("kept %+v, dropped %v %v", kept, dropped, err)
 	}
 }
