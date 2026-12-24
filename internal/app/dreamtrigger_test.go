@@ -308,3 +308,15 @@ func TestFilterDreamNotes_TriggerChecksWhatIsAdded(t *testing.T) {
 	triggerDrop(t, repo, proj, cache, "N-0001", `"when":[""],`, DreamDropTrigger)
 	triggerDrop(t, repo, proj, cache, "N-0001", `"components":["???"],`, DreamDropComponent)
 }
+
+// F-0732 crit. 2: what the accept would refuse for the glossary never waits.
+func TestFilterDreamNotes_TriggerAppliesTheGlossaryRules(t *testing.T) {
+	repo, proj, cache := notesProject(t, nil)
+	seedNotes(t, repo, proj,
+		store.Note{ID: "N-0001", Title: "Word", Reason: "body", Components: []string{domain.GlossaryComponent, "cli"}, Forbid: []string{"nope"}},
+		store.Note{ID: "N-0002", Title: "Nope", Reason: "body", Components: []string{"cli"}})
+	triggerAnswer(t, repo, proj, "F-0001", "N-0001", false, "component:cli")
+	triggerAnswer(t, repo, proj, "F-0002", "N-0002", false, "component:cli")
+	triggerDrop(t, repo, proj, cache, "N-0001", `"components":["cli"],`, DreamDropGlossary) // orphans the forbidden words
+	triggerDrop(t, repo, proj, cache, "N-0002", `"components":["glossary"],`, DreamDropGlossary) // its title is a forbidden word
+}

@@ -41,6 +41,7 @@ const (
 	DreamDropComponent   = "unused-component"
 	DreamDropHelped      = "drops-a-context-that-helped"
 	DreamDropCardsUnread = "cards-not-read"
+	DreamDropGlossary    = "breaks-a-glossary-rule"
 )
 
 const (

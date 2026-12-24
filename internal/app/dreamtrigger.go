@@ -69,6 +69,10 @@ func (c dreamNotesCheck) place(p *store.DreamProposal, r RawDreamNote, id string
 		if err != nil || slices.ContainsFunc(comps, func(x string) bool { return use[x] == nil }) {
 			return DreamDropComponent
 		}
+		// The accept's own rules, on a copy of the note.
+		if after := n; setNoteComponents(c.repoDir, &after, comps, false) != nil {
+			return DreamDropGlossary // every name is in use: no near-name refusal is left
+		}
 	}
 	if takesHelped(cards.Feedback, c.versioned, n.When, when, n.Components, comps) {
 		return DreamDropHelped
