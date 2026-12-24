@@ -5287,7 +5287,9 @@ a.usage-id { color: var(--link); }
 .dream-sides > div { display: flex; flex-direction: column; }
 .dream-sides h3 { font-weight: 400; }
 .dream-sides q { line-height: 1.45; overflow-wrap: anywhere; }
-.dream-sides .dream-actions { margin-top: auto; }
+.dream-sides > div > p { margin: 0 0 0.6rem; line-height: 1.45; }
+.dream-sides > div > .dream-actions { margin-top: auto; }
+.dream-item > .dream-actions > .queue-btn { flex: none; }
 /* One case per line: a long one wraps with a hanging indent, never cut on a phone. */
 .dream-item .dream-case { margin: 0; padding-block: 0.1rem; padding-left: 1.5em; text-indent: -1.5em; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.5; }
 .dream-item > section { margin-top: 1.25rem; }

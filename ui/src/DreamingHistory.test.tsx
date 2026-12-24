@@ -224,8 +224,8 @@ describe('the decided proposals (F-0738)', () => {
   // F-0738 crit. 6, F-0738 crit. 7
   it('a contradiction says which side held, with no answer to give', async () => {
     const conflict: DreamProposal = {
-      ...past(30, '20'), kind: 'conflict', from: 'notes', target: 'N-0001', title: undefined, question: 'Which day?', kept: 'N-0001', result: undefined, text: '',
-      sides: [{ id: 'N-0001', quote: 'On Tuesdays.', other: 'Deploy on Tuesdays.' }, { id: 'CLAUDE.md', quote: 'When green.', other: 'Deploy when green.' }],
+      ...past(30, '20'), kind: 'conflict', from: 'notes', target: 'N-0001', title: undefined, question: 'Which day?', settle: 'Look at the release log.', kept: 'N-0001', result: undefined, text: '',
+      sides: [{ id: 'N-0001', quote: 'On Tuesdays.', other: 'Deploy on Tuesdays.', stake: 'Releases wait a week.' }, { id: 'CLAUDE.md', quote: 'When green.', other: 'Deploy when green.' }],
     }
     vi.mocked(fetchDreamDecided).mockResolvedValue([conflict, { ...conflict, n: 31, status: 'rejected', kept: undefined, reject_reason: 'both hold' }])
     open('en', '30')
@@ -233,6 +233,8 @@ describe('the decided proposals (F-0738)', () => {
     await within(p).findByRole('heading', { level: 2, name: 'Which day?' })
     expect(p).toHaveTextContent('N-0001 holds')
     expect(p).toHaveTextContent('Deploy on Tuesdays.')
+    expect(p).toHaveTextContent('Releases wait a week.')
+    expect(p).toHaveTextContent('Look at the release log.')
     expect(p).not.toHaveTextContent('Deploy when green.')
     expect(p).not.toHaveTextContent('line 0')
     expect(within(p).queryByRole('button')).not.toBeInTheDocument()

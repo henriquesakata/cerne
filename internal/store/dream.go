@@ -54,6 +54,7 @@ type DreamSide struct {
 	ID      string   `json:"id"`
 	Quote   string   `json:"quote"`
 	Other   string   `json:"other"`
+	Stake   string   `json:"stake,omitempty"` // what follows if this side holds
 	Gist    string   `json:"gist,omitempty"`
 	Removed []string `json:"removed,omitempty"`
 }
@@ -119,6 +120,7 @@ type DreamProposal struct {
 	// A "conflict" proposal of the pass over the notes (F-0735): what the person
 	// is asked and the two sides. Target holds only the sides that are notes.
 	Question string      `json:"question,omitempty"`
+	Settle   string      `json:"settle,omitempty"` // how to find out which side holds
 	Sides    []DreamSide `json:"sides,omitempty"`
 
 	// A "check" proposal of the pass over the notes (F-0736): Target is the

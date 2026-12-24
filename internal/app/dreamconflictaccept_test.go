@@ -295,3 +295,103 @@ func TestAcceptDream_DecidedElsewhereMeanwhile(t *testing.T) {
 		t.Errorf("personal = %v", err)
 	}
 }
+
+// F-0735 crit. 4: a note's quote may hold two passages that stand apart, in
+// their order, each copied from it; an instruction file's holds one, because the
+// person replaces it by hand. Neither is ever cut.
+func TestFilterDreamNotes_ConflictQuotePassages(t *testing.T) {
+	repo, proj, cache := notesProject(t, map[string]string{"CLAUDE.md": "# Rules\n\n" + conflictClaud + "\n" + conflictRule + "\n"})
+	const a, b = "Deploy only on Tuesdays.", "Never deploy on a Friday night."
+	seedNotes(t, repo, proj, store.Note{ID: "N-0001", Title: "Alpha", Reason: a + "\n\nAn undisputed line.\n\n" + b + "\n\n" + strings.Repeat("x", 700)})
+	pass, _, err := BuildDreamNotes(repo, proj, cache, "", notesFile, time.Now(), conflictInstr(t, proj)...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	file := side("CLAUDE.md", conflictClaud, "Alpha says so.")
+	for _, c := range []struct{ name, quote, drop string }{
+		{"two passages", a + " […] " + b, ""},
+		{"no spaces around the gap", a + "[…]" + b, ""},
+		{"one not in the note", a + " […] Nobody deploys at night.", DreamDropQuote},
+		{"one too short", a + " […] An", DreamDropShortQuote},
+		{"the wrong order", b + " […] " + a, DreamDropPassages},
+		{"the same one twice", a + " […] " + a, DreamDropPassages},
+		{"three passages", a + " […] An undisputed line. […] " + b, DreamDropPassages},
+		{"600 characters", strings.Repeat("x", 600), ""},
+		{"more than 600", strings.Repeat("x", 601), DreamDropLongQuote},
+	} {
+		kept, dropped := triggerFilter(t, repo, proj, pass, nil, conflictRaw(t, side("N-0001", c.quote, "Say Tuesdays there."), file))
+		if c.drop == "" && (len(kept) != 1 || kept[0].Sides[0].Quote != c.quote) || c.drop != "" && len(dropped[c.drop]) != 1 {
+			t.Errorf("%s: kept %+v, dropped %v, want %q", c.name, kept, dropped, c.drop)
+		}
+	}
+	two := side("CLAUDE.md", conflictClaud+" […] "+conflictRule, "Alpha says so.")
+	if _, dropped := triggerFilter(t, repo, proj, pass, nil, conflictRaw(t, side("N-0001", a, "x"), two)); len(dropped[DreamDropPassages]) != 1 {
+		t.Errorf("a file's quote with two passages: %v", dropped)
+	}
+	// queued, it is not stale: a person can answer it
+	got, err := IngestDreamNotes(repo, proj, pass, 1, rawNotes(t, conflictRaw(t, side("N-0001", a+" […] "+b, "Say Tuesdays there."), file)), DreamRun{}, time.Now())
+	if err != nil || len(got.Queued) != 1 {
+		t.Fatalf("%+v %v", got, err)
+	}
+	done, err := AcceptDream(repo, proj, cache, nil, "1", "N-0001")
+	if err != nil || !strings.Contains(done.Edit, "from line 3 on, replace \"") {
+		t.Errorf("edit %q, %v", done.Edit, err)
+	}
+}
+
+// F-0735 crit. 4: the same passages are the same contradiction, however the
+// quote joins them.
+func TestDreamSameContradiction_ByPassage(t *testing.T) {
+	const a, b, other = "Deploy only on Tuesdays.", "Never deploy on a Friday night.", "Rollbacks take one hour."
+	of := func(quote string) store.DreamProposal {
+		return store.DreamProposal{Sides: []store.DreamSide{{ID: "N-0001", Quote: "x"}, {ID: "D-0001", Quote: quote}}}
+	}
+	for _, c := range []struct {
+		old, now string
+		same     bool
+	}{
+		{a + " […] " + b, a + "[…]" + b, true},
+		{a + " […] " + b, b + " […] " + a, true},
+		{a + " […] " + b, b, true},
+		{"Deploy only on", a + " […] " + b, true},
+		{a, other, false},
+		{a + " […] " + b, a + " […] " + other, false},
+	} {
+		if dreamSameContradiction(of(c.old), of(c.now)) != c.same || dreamSameContradiction(of(c.now), of(c.old)) != c.same {
+			t.Errorf("%q and %q: want same = %v", c.old, c.now, c.same)
+		}
+	}
+}
+
+// F-0735 crit. 4: a quote keeps more than an excerpt does, for two sentences.
+func TestFilterDreamNotes_ConflictKeepsALongQuote(t *testing.T) {
+	repo, proj, cache := notesProject(t, nil)
+	long := strings.Repeat("Deploy on Tuesdays. ", 25)
+	seedNotes(t, repo, proj, store.Note{ID: "N-0001", Title: "Alpha", Reason: long}, store.Note{ID: "N-0002", Title: "Bravo", Reason: conflictN2})
+	pass, _, err := BuildDreamNotes(repo, proj, cache, "", notesFile, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	quote := strings.TrimSpace(long)
+	kept, dropped := triggerFilter(t, repo, proj, pass, nil, conflictRaw(t, side("N-0001", quote, "Bravo says Tuesdays."), side("N-0002", conflictN2, "Alpha says any day.")))
+	if len(kept) != 1 || kept[0].Sides[0].Quote != quote {
+		t.Errorf("kept %+v, dropped %v", kept, dropped)
+	}
+}
+
+// F-0735 crit. 6: a proposal queued before stakes and settle existed is still
+// decided.
+func TestAcceptDream_ConflictWithoutStakeOrSettle(t *testing.T) {
+	repo, proj, cache := conflictQueued(t, "N-0001", "N-0002")
+	list, err := store.LoadDreamProposals(repo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	list[0].Settle, list[0].Sides[0].Stake, list[0].Sides[1].Stake = "", "", ""
+	if err := store.SaveDreamProposals(repo, list); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := AcceptDream(repo, proj, cache, nil, "1", "N-0001"); err != nil {
+		t.Fatal(err)
+	}
+}
