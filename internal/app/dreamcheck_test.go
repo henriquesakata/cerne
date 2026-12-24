@@ -731,3 +731,37 @@ func TestDreamCheck_QueuedBeforeTheFlowWasOff(t *testing.T) {
 		t.Error(got)
 	}
 }
+
+// F-0736 crit. 3, 6: the rule of a delivered check is not queued again for the
+// note that took the place of its note.
+func TestDreamCheck_TheSuccessorDoesNotAskAgain(t *testing.T) {
+	repo, proj, cache := checkQueued(t)
+	got, err := AcceptDream(repo, proj, cache, nil, "1", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	moveCard(t, repo, proj, got.ID, domain.StateDone)
+	_, succ, err := SupersedeNoteWithContent(repo, proj, "N-0001", "Commands, short", checkQuote+" "+checkOther, "", "shorter")
+	if err != nil {
+		t.Fatal(err)
+	}
+	pass, _, err := BuildDreamNotes(repo, proj, cache, "", notesFile, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	queue, err := store.LoadDreamProposals(repo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cite := func(text string) []any { return []any{map[string]any{"note": succ.ID, "text": text}} }
+	answer := func(text string) []RawDreamNote {
+		return rawNotes(t, checkAnswer(t, map[string]any{"target": succ.ID, "proof": cite(text)}))
+	}
+	kept, dropped, err := FilterDreamNotes(repo, proj, pass, queue, answer(checkQuote))
+	if err != nil || len(kept) != 0 || len(dropped[DreamDropAlready]) != 1 {
+		t.Errorf("the same rule: kept %+v, dropped %v %v", kept, dropped, err)
+	}
+	if kept, dropped, err = FilterDreamNotes(repo, proj, pass, queue, answer(checkOther)); err != nil || len(kept) != 1 {
+		t.Errorf("another rule: kept %+v, dropped %v %v", kept, dropped, err)
+	}
+}

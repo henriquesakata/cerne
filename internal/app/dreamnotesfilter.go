@@ -203,8 +203,14 @@ func dreamNotesRepeated(repoDir, projDir string, p store.DreamProposal, others [
 			}
 			return DreamDropAlready
 		}
-		if p.Kind == dreamKindCheck { // these words of this note
-			if o.Kind != p.Kind || !dreamSameCheck(o, p) || !dreamNotesStands(repoDir, projDir, o, p.NoteHashes) {
+		if p.Kind == dreamKindCheck { // these words of this note, or of one that took its place
+			// A decided check of the note p's replaced stands whatever the new text.
+			heir := false
+			if o.Kind == p.Kind && o.Target != p.Target && o.Status != store.DreamOpen {
+				events, _ := store.ReadEvents(repoDir) // unread: the holder keeps every note
+				heir = slices.Contains(noteHeirs(events)(o.Target), p.Target)
+			}
+			if o.Kind != p.Kind || !dreamSameCheck(o, p) || !heir && (o.Target != p.Target || !dreamNotesStands(repoDir, projDir, o, p.NoteHashes)) {
 				continue
 			}
 		} else if p.Kind == dreamKindConflict { // these words of this pair, in either order

@@ -141,10 +141,10 @@ func trimBlankLines(s string) string {
 	return strings.Join(lines, "\n")
 }
 
-// dreamSameCheck reports whether a and b are about the same words of one note:
+// dreamSameCheck reports whether a and b are about the same words of a note:
 // the rule is reworded from pass to pass, the note's sentence is not.
 func dreamSameCheck(a, b store.DreamProposal) bool {
-	return a.Target == b.Target && slices.ContainsFunc(a.Proof, func(x store.DreamProof) bool {
+	return slices.ContainsFunc(a.Proof, func(x store.DreamProof) bool {
 		return slices.ContainsFunc(b.Proof, func(y store.DreamProof) bool {
 			u, v := flatSpaces(x.Text), flatSpaces(y.Text)
 			return strings.Contains(u, v) || strings.Contains(v, u)
