@@ -6,6 +6,7 @@ import Notes, { NoteDetail } from './Notes'
 import { DreamQueueProvider } from './dreamQueue'
 import type { DreamProposal, Note, NoteDetail as NoteDetailData, StateResponse } from './api'
 import { fetchDreamProposals, fetchHarvest, fetchNote, fetchState, harvestLeave, harvestTake, mergeNotes, saveNoteForbid } from './api'
+import { queueOf } from './testDreamQueue'
 
 const note: Note = {
   id: 'N-0001',
@@ -31,7 +32,7 @@ const harvested = vi.hoisted(() => ({ done: false }))
 vi.mock('./api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./api')>()),
   fetchState: vi.fn(async () => state),
-  fetchDreamProposals: vi.fn(async () => []),
+  fetchDreamProposals: vi.fn(async () => ({ proposals: [], accepted: 0, rejected: 0 })),
   fetchNote: vi.fn(async () => detail),
   fetchGraph: vi.fn(async () => ({ nodes: [], edges: [] })),
   saveNoteForbid: vi.fn(async () => ({ ok: true })),
@@ -463,7 +464,7 @@ describe('the Dreaming button (F-0723)', () => {
   // F-0723 crit. 11
   it('carries the sign and the count while proposals wait, and no proposal shows on the page', async () => {
     const p = { n: 1, kind: 'new', scope: 'project', text: 'Run go test.', reason: '', count: 3, sessions: [], excerpts: [], current: '' } as DreamProposal
-    vi.mocked(fetchDreamProposals).mockResolvedValueOnce([p, { ...p, n: 2 }])
+    vi.mocked(fetchDreamProposals).mockResolvedValueOnce(queueOf([p, { ...p, n: 2 }]))
     render(ui)
     const link = await screen.findByRole('link', { name: /^Dreaming.*2 dreaming proposals to decide$/ })
     expect(link).toHaveAttribute('href', '#/notes/dreaming')

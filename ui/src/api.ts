@@ -3221,12 +3221,38 @@ export interface DreamProposal {
   cited_docs?: string[]
   cites_unread?: boolean
   feedback_unread?: boolean // the event log did not open, so the notes' answers say nothing
+  // The decision, on a decided one (F-0738), with what its accept recorded: the
+  // entity it made or changed, the note a runbook left, the side that held.
+  status?: 'open' | 'accepted' | 'rejected'
+  decided_at?: string
+  decided_by?: string
+  reject_reason?: string
+  result?: string
+  result_note?: string
+  kept?: string
 }
 
-export async function fetchDreamProposals(): Promise<DreamProposal[]> {
+// DreamQueue é a resposta de GET /api/dream/proposals: as abertas, e quantas já
+// foram decididas (F-0738). Um servidor antigo não manda os dois números.
+export interface DreamQueue {
+  proposals: DreamProposal[]
+  accepted: number
+  rejected: number
+}
+
+export async function fetchDreamProposals(): Promise<DreamQueue> {
   const r = await fetch(`${base()}/dream/proposals`)
   if (!r.ok) throw new Error(await errorMessage(r))
-  return ((await r.json()) as { proposals: DreamProposal[] }).proposals
+  return { accepted: 0, rejected: 0, ...((await r.json()) as Pick<DreamQueue, 'proposals'> & Partial<DreamQueue>) }
+}
+
+// fetchDreamDecided lê as aceitas e as rejeitadas, da decisão mais recente para
+// a mais antiga (F-0738): só a tela Dreaming pede, e só quando a pessoa abre o
+// histórico.
+export async function fetchDreamDecided(): Promise<DreamProposal[]> {
+  const r = await fetch(`${base()}/dream/decided`)
+  if (!r.ok) throw new Error(await errorMessage(r))
+  return ((await r.json()) as Pick<DreamQueue, 'proposals'>).proposals
 }
 
 // DreamDecision é o que aceitar devolve: o id da nota feita ou mudada, o diff de

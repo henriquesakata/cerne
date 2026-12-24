@@ -5,7 +5,8 @@ import '@testing-library/jest-dom/vitest'
 import Dreaming from './Dreaming'
 import { DreamQueueProvider } from './dreamQueue'
 import { I18nProvider } from './i18n'
-import { decideDream, fetchDreamProposals, type DreamProposal } from './api'
+import { decideDream, fetchDreamDecided, fetchDreamProposals, type DreamProposal, type DreamQueue } from './api'
+import { queueOf } from './testDreamQueue'
 
 const base: DreamProposal = {
   n: 1, kind: 'supersede', scope: 'project', target: 'N-0007', text: 'Run go test.', reason: 'the sessions use go test',
@@ -18,6 +19,7 @@ const instruction: DreamProposal = { ...base, n: 2, kind: 'instruction', target:
 vi.mock('./api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./api')>()),
   fetchDreamProposals: vi.fn(),
+  fetchDreamDecided: vi.fn(),
   decideDream: vi.fn(),
 }))
 
@@ -32,6 +34,7 @@ beforeEach(() => {
   localStorage.clear()
   vi.mocked(fetchDreamProposals).mockReset()
   vi.mocked(decideDream).mockReset()
+  vi.mocked(fetchDreamDecided).mockReset().mockResolvedValue([])
 })
 
 // Screen follows the address the way App does.
@@ -57,14 +60,14 @@ const errata: DreamProposal = { ...base, n: 3, kind: 'errata', target: 'N-0014',
 describe('Dreaming', () => {
   // F-0723 crit. 12, F-0723 crit. 13
   it('says what dreaming is and lists one summary line per open proposal', async () => {
-    vi.mocked(fetchDreamProposals).mockResolvedValue([
+    vi.mocked(fetchDreamProposals).mockResolvedValue(queueOf([
       { ...base, title: 'Rodar os testes' },
       errata,
       { ...base, n: 4, kind: 'merge', target: 'N-0001,N-0002', target_title: 'Primeira' },
       { ...base, n: 5, kind: 'retire', target: 'N-0099' },
       instruction,
       { ...personal, text: '# Responder em português\n\nSempre.' },
-    ])
+    ]))
     open('pt-BR')
     await screen.findByText('Rodar os testes')
     expect(screen.getByRole('heading', { level: 1, name: 'Dreaming' })).toBeInTheDocument()
@@ -83,7 +86,7 @@ describe('Dreaming', () => {
 
   // F-0723 crit. 14
   it('opens the chosen line in the panel, marks it and puts it in the address', async () => {
-    vi.mocked(fetchDreamProposals).mockResolvedValue([base, instruction, personal])
+    vi.mocked(fetchDreamProposals).mockResolvedValue(queueOf([base, instruction, personal]))
     open('pt-BR')
     await screen.findByText('N-0007')
     fireEvent.click(rows()[0])
@@ -106,7 +109,7 @@ describe('Dreaming', () => {
 
   // F-0723 crit. 14, F-0723 crit. 17
   it('opens a proposal by its address, and going back returns the focus to its line', async () => {
-    vi.mocked(fetchDreamProposals).mockResolvedValue([base, personal])
+    vi.mocked(fetchDreamProposals).mockResolvedValue(queueOf([base, personal]))
     open('en', 'p1')
     const p = await panel()
     expect(within(p).getByText('em português')).toBeInTheDocument()
@@ -117,7 +120,7 @@ describe('Dreaming', () => {
 
   // F-0723 crit. 3, F-0723 crit. 15
   it('accepting drops the line, says what changed and offers the next one in order', async () => {
-    vi.mocked(fetchDreamProposals).mockResolvedValueOnce([base, instruction, errata]).mockResolvedValue([base, errata])
+    vi.mocked(fetchDreamProposals).mockResolvedValueOnce(queueOf([base, instruction, errata])).mockResolvedValue(queueOf([base, errata]))
     vi.mocked(decideDream).mockResolvedValue({ ok: true, id: '', diff: '-Run `make test`.\n+Run `go test ./...`.', memory_dir: '' })
     open('pt-BR', '2')
     fireEvent.click(await screen.findByRole('button', { name: 'Aceitar' }))
@@ -135,7 +138,7 @@ describe('Dreaming', () => {
 
   // F-0723 crit. 15
   it('a personal proposal keeps its text after the decision, and a note links to what it became', async () => {
-    vi.mocked(fetchDreamProposals).mockResolvedValueOnce([errata, personal]).mockResolvedValueOnce([errata]).mockResolvedValue([])
+    vi.mocked(fetchDreamProposals).mockResolvedValueOnce(queueOf([errata, personal])).mockResolvedValueOnce(queueOf([errata])).mockResolvedValue(queueOf([]))
     vi.mocked(decideDream)
       .mockResolvedValueOnce({ ok: true, id: '', diff: '', memory_dir: '/mem' })
       .mockResolvedValueOnce({ ok: true, id: 'N-0014', diff: '', memory_dir: '' })
@@ -153,7 +156,7 @@ describe('Dreaming', () => {
 
   // F-0723 crit. 15, F-0723 crit. 16
   it('the last decision keeps its result beside the empty list', async () => {
-    vi.mocked(fetchDreamProposals).mockResolvedValueOnce([personal]).mockResolvedValue([])
+    vi.mocked(fetchDreamProposals).mockResolvedValueOnce(queueOf([personal])).mockResolvedValue(queueOf([]))
     vi.mocked(decideDream).mockResolvedValue({ ok: true, id: '', diff: '', memory_dir: '' })
     open('en', 'p1')
     fireEvent.click(await screen.findByRole('button', { name: 'Reject' }))
@@ -165,7 +168,7 @@ describe('Dreaming', () => {
 
   // F-0723 crit. 15
   it('a refusal shows as an alert and keeps the proposal, and does not follow to the next one', async () => {
-    vi.mocked(fetchDreamProposals).mockResolvedValue([instruction, errata])
+    vi.mocked(fetchDreamProposals).mockResolvedValue(queueOf([instruction, errata]))
     vi.mocked(decideDream).mockResolvedValue({ ok: false, error: 'the quoted line is no longer in the instruction file' })
     open('en', '2')
     fireEvent.click(await screen.findByRole('button', { name: 'Accept' }))
@@ -179,7 +182,7 @@ describe('Dreaming', () => {
   // F-0723 crit. 15, F-0723 crit. 18: the server commits before it answers, so
   // the queue may drop the proposal while the decision is still on its way.
   it('a decision on its way keeps the proposal, its focus and its lock, whatever the queue says', async () => {
-    vi.mocked(fetchDreamProposals).mockResolvedValueOnce([base, errata]).mockResolvedValueOnce([errata]).mockResolvedValue([base, errata])
+    vi.mocked(fetchDreamProposals).mockResolvedValueOnce(queueOf([base, errata])).mockResolvedValueOnce(queueOf([errata])).mockResolvedValue(queueOf([base, errata]))
     let answer: (r: { ok: false; error: string }) => void = () => {}
     vi.mocked(decideDream).mockReturnValue(new Promise((r) => { answer = r }))
     const view = open('en', '1')
@@ -189,7 +192,7 @@ describe('Dreaming', () => {
     live.version = 1
     view.rerender(ui())
     await waitFor(() => expect(rows()).toHaveLength(1))
-    expect(screen.queryByText(/no longer open/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/was not found/)).not.toBeInTheDocument()
     expect(accept).toHaveFocus()
     // another line and back: still locked, one request only
     fireEvent.click(rows()[0])
@@ -208,7 +211,7 @@ describe('Dreaming', () => {
 
   // F-0723 crit. 14
   it('opens each proposal at its top', async () => {
-    vi.mocked(fetchDreamProposals).mockResolvedValue([base, errata])
+    vi.mocked(fetchDreamProposals).mockResolvedValue(queueOf([base, errata]))
     open('en', '1')
     const p = await panel()
     p.scrollTop = 300
@@ -219,7 +222,7 @@ describe('Dreaming', () => {
 
   // F-0723 crit. 16
   it('an empty queue says how to run the pass and where its key is', async () => {
-    vi.mocked(fetchDreamProposals).mockResolvedValue([])
+    vi.mocked(fetchDreamProposals).mockResolvedValue(queueOf([]))
     open('pt-BR')
     expect(await screen.findByText('Nada para decidir.')).toBeInTheDocument()
     expect(screen.getByText('cerne dream')).toBeInTheDocument()
@@ -228,25 +231,26 @@ describe('Dreaming', () => {
 
   // F-0723 crit. 18
   it.each(['99', 'x', 'p1', '%E0%A4%A'])('an address of no open proposal (%s) says so and leads to the list', async (ref) => {
-    vi.mocked(fetchDreamProposals).mockResolvedValue([base])
+    vi.mocked(fetchDreamProposals).mockResolvedValue(queueOf([base]))
     open('en', ref)
     const p = await panel()
-    expect(within(p).getByRole('heading', { level: 2 })).toHaveTextContent(`Proposal ${ref} is no longer open`)
+    expect(await within(p).findByRole('heading', { level: 2 })).toHaveTextContent(`Proposal ${ref} was not found`)
     expect(within(p).getByRole('link', { name: 'See the open proposals' })).toHaveAttribute('href', '#/notes/dreaming')
   })
 
   // F-0723 crit. 18
   it('waits for the list before saying a proposal is gone, and follows a decision made elsewhere', async () => {
-    let land = (_: DreamProposal[]) => {}
-    vi.mocked(fetchDreamProposals).mockReturnValueOnce(new Promise((r) => { land = r })).mockResolvedValue([errata])
+    let land = (_: DreamQueue) => {}
+    vi.mocked(fetchDreamProposals).mockReturnValueOnce(new Promise((r) => { land = r })).mockResolvedValue(queueOf([errata]))
     const { rerender } = open('en', '1')
-    expect(screen.queryByText(/no longer open/)).not.toBeInTheDocument()
-    await act(async () => land([base, errata]))
+    expect(screen.queryByText(/was not found/)).not.toBeInTheDocument()
+    await act(async () => land(queueOf([base, errata])))
     expect(screen.getByRole('button', { name: 'Accept' })).toBeInTheDocument()
+    vi.mocked(fetchDreamDecided).mockResolvedValue([{ ...base, current: '', status: 'accepted', decided_at: '2026-12-24T12:00:00Z', decided_by: 'local', result: 'N-0050' }])
     live.version = 1 // accepted in the terminal
     rerender(ui())
-    expect(await screen.findByText('Proposal 1 is no longer open')).toBeInTheDocument()
-    expect(rows()).toHaveLength(1)
+    expect(await screen.findByRole('link', { name: 'N-0050' })).toBeInTheDocument() // F-0738 crit. 9
+    expect(screen.queryByRole('button', { name: 'Accept' })).not.toBeInTheDocument()
   })
 
   it('a list that cannot be read says so, with a retry, instead of an empty queue', async () => {
@@ -265,7 +269,7 @@ describe('Dreaming', () => {
         { session: 'pr:12', text: 'wrap the error with %w', url: 'https://github.com/o/r/pull/12#discussion_r1' },
       ],
     }
-    vi.mocked(fetchDreamProposals).mockResolvedValue([withPR])
+    vi.mocked(fetchDreamProposals).mockResolvedValue(queueOf([withPR]))
     open('en', '1')
     const card = await panel()
     const link = within(card).getByRole('link', { name: 'pr:12' })
@@ -284,7 +288,7 @@ describe('Dreaming', () => {
         { session: 'sess-far', text: 'never make test', machine: 'm-1a2b3c4d' },
       ],
     }
-    vi.mocked(fetchDreamProposals).mockResolvedValue([remote])
+    vi.mocked(fetchDreamProposals).mockResolvedValue(queueOf([remote]))
     open('en', '1')
     const card = await panel()
     expect(within(card).getByText('m-1a2b3c4d')).toBeInTheDocument()
@@ -295,7 +299,7 @@ describe('Dreaming', () => {
   // F-0632 crit. 5
   it('renders a link only for an http or https URL', async () => {
     const bad: DreamProposal = { ...base, excerpts: [{ session: 'pr:12', text: 'wrap it', url: 'javascript:alert(1)' }] }
-    vi.mocked(fetchDreamProposals).mockResolvedValue([bad])
+    vi.mocked(fetchDreamProposals).mockResolvedValue(queueOf([bad]))
     open('en', '1')
     const card = await panel()
     expect(within(card).getAllByRole('link').map((a) => a.getAttribute('href'))).toEqual(['#/notes/dreaming'])
@@ -305,7 +309,7 @@ describe('Dreaming', () => {
   // F-0632 crit. 5
   it('splits the count by kind when PRs are among the sources', async () => {
     const mixed: DreamProposal = { ...base, count: 3, sessions: ['pr:1', 'pr:2', 'sess-a'] }
-    vi.mocked(fetchDreamProposals).mockResolvedValue([mixed])
+    vi.mocked(fetchDreamProposals).mockResolvedValue(queueOf([mixed]))
     open('en', '1')
     expect(await panel()).toHaveTextContent('in 3 sources (1 session, 2 PRs)')
     cleanup()
@@ -316,23 +320,23 @@ describe('Dreaming', () => {
   // F-0698 crit. 8
   it('counts the sources by kind with cards among them, in both languages', async () => {
     const mixed: DreamProposal = { ...base, count: 4, sessions: ['pr:1', 'card:F-0001', 'card:F-0002', 'sess-a'] }
-    vi.mocked(fetchDreamProposals).mockResolvedValue([mixed])
+    vi.mocked(fetchDreamProposals).mockResolvedValue(queueOf([mixed]))
     open('en', '1')
     expect(await panel()).toHaveTextContent('in 4 sources (1 session, 1 PR, 2 cards)')
     cleanup()
     open('pt-BR', '1')
     expect(await panel()).toHaveTextContent('em 4 fontes (1 sessão, 1 PR, 2 cards)')
     cleanup()
-    vi.mocked(fetchDreamProposals).mockResolvedValue([{ ...base, count: 3, sessions: ['card:F-0001', 'card:F-0002', 'sess-a'] }])
+    vi.mocked(fetchDreamProposals).mockResolvedValue(queueOf([{ ...base, count: 3, sessions: ['card:F-0001', 'card:F-0002', 'sess-a'] }]))
     open('en', '1')
     expect(await panel()).toHaveTextContent('in 3 sources (1 session, 2 cards)')
     cleanup()
     // a source kind with no source is left out, and one card is singular
-    vi.mocked(fetchDreamProposals).mockResolvedValue([{ ...base, count: 3, sessions: ['card:F-0001', 'card:F-0002', 'pr:7'] }])
+    vi.mocked(fetchDreamProposals).mockResolvedValue(queueOf([{ ...base, count: 3, sessions: ['card:F-0001', 'card:F-0002', 'pr:7'] }]))
     open('pt-BR', '1')
     expect(await panel()).toHaveTextContent('em 3 fontes (1 PR, 2 cards)')
     cleanup()
-    vi.mocked(fetchDreamProposals).mockResolvedValue([{ ...base, count: 2, sessions: ['card:F-0001', 'sess-a'] }])
+    vi.mocked(fetchDreamProposals).mockResolvedValue(queueOf([{ ...base, count: 2, sessions: ['card:F-0001', 'sess-a'] }]))
     open('pt-BR', '1')
     expect(await panel()).toHaveTextContent('em 2 fontes (1 sessão, 1 card)')
   })
@@ -343,14 +347,14 @@ describe('Dreaming', () => {
       ...base,
       excerpts: [{ session: 'sess-a', text: 'always run go test' }, { session: 'card:F-0012', text: 'wrap the error with %w' }],
     }
-    vi.mocked(fetchDreamProposals).mockResolvedValue([withCard])
+    vi.mocked(fetchDreamProposals).mockResolvedValue(queueOf([withCard]))
     open('en', '1')
     const card = await panel()
     const link = within(card).getByRole('link', { name: 'F-0012' })
     expect(link).toHaveAttribute('href', '#/f/F-0012')
     expect(link.closest('li')).toHaveTextContent('Card F-0012: wrap the error with %w')
     cleanup()
-    vi.mocked(fetchDreamProposals).mockResolvedValue([withCard])
+    vi.mocked(fetchDreamProposals).mockResolvedValue(queueOf([withCard]))
     open('pt-BR', '1')
     expect((await screen.findByRole('link', { name: 'F-0012' })).closest('li')).toHaveTextContent('Card F-0012: wrap the error with %w')
   })
@@ -370,7 +374,7 @@ describe('Dreaming', () => {
 
   // F-0724 crit. 8
   it('shows a proposal of the notes with its proof, what left, its use and who still cites it', async () => {
-    vi.mocked(fetchDreamProposals).mockResolvedValue([review, { ...retire, unmeasured: true }, base])
+    vi.mocked(fetchDreamProposals).mockResolvedValue(queueOf([review, { ...retire, unmeasured: true }, base]))
     open('pt-BR', '6')
     const p = await panel()
     expect(rows().map((r) => r.textContent)).toEqual([
@@ -390,7 +394,7 @@ describe('Dreaming', () => {
     expect(within(p).getByText('Nenhum arquivo do projeto nem documento vivo.')).toBeInTheDocument()
     expect(within(p).queryByRole('heading', { name: 'O que saiu do texto' })).not.toBeInTheDocument()
     cleanup()
-    vi.mocked(fetchDreamProposals).mockResolvedValue([{ ...review, removed: undefined, cites_unread: true }, { ...retire, why: 'duplicate', proof: [{ note: 'N-0009' }] }])
+    vi.mocked(fetchDreamProposals).mockResolvedValue(queueOf([{ ...review, removed: undefined, cites_unread: true }, { ...retire, why: 'duplicate', proof: [{ note: 'N-0009' }] }]))
     open('en', '6')
     const en = await panel()
     expect(within(en).getByText('Nothing left.')).toBeInTheDocument()
@@ -401,7 +405,7 @@ describe('Dreaming', () => {
 
   // F-0724 crit. 10
   it('marks a stale proposal, says why, and only lets it be rejected', async () => {
-    vi.mocked(fetchDreamProposals).mockResolvedValue([retire, stale])
+    vi.mocked(fetchDreamProposals).mockResolvedValue(queueOf([retire, stale]))
     open('pt-BR', '8')
     const p = await panel()
     expect(rows()[1]).toHaveTextContent('vencida')
@@ -417,7 +421,7 @@ describe('Dreaming', () => {
   // F-0724 crit. 8, 9: several notes proposals in one act; the personal, the
   // instruction and the stale ones are never in it.
   it('accepts the marked ones one at a time and says what passed and what failed', async () => {
-    vi.mocked(fetchDreamProposals).mockResolvedValue([base, instruction, review, retire, personal, stale])
+    vi.mocked(fetchDreamProposals).mockResolvedValue(queueOf([base, instruction, review, retire, personal, stale]))
     open('pt-BR')
     await screen.findByText('Terceira')
     const boxes = screen.getAllByRole('checkbox')
@@ -451,7 +455,7 @@ describe('Dreaming', () => {
 
   // F-0724 crit. 8
   it('names in the list the notes a titled proposal joins', async () => {
-    vi.mocked(fetchDreamProposals).mockResolvedValue([{ ...review, title: 'Uma nota só' }, { ...base, title: 'Das sessões' }])
+    vi.mocked(fetchDreamProposals).mockResolvedValue(queueOf([{ ...review, title: 'Uma nota só' }, { ...base, title: 'Das sessões' }]))
     vi.mocked(decideDream).mockResolvedValue({ ok: false, error: 'stale' })
     open('pt-BR', '6')
     const p = await panel()
@@ -465,7 +469,7 @@ describe('Dreaming', () => {
   // F-0724 crit. 8
   it('shows the documents and five files, and keeps the other files behind a count', async () => {
     const files = Array.from({ length: 212 }, (_, i) => `f${i + 1}.go`)
-    vi.mocked(fetchDreamProposals).mockResolvedValue([{ ...review, cited_files: files }, { ...retire, cited_files: files.slice(0, 5) }, { ...retire, n: 9, cited_files: files.slice(0, 6) }])
+    vi.mocked(fetchDreamProposals).mockResolvedValue(queueOf([{ ...review, cited_files: files }, { ...retire, cited_files: files.slice(0, 5) }, { ...retire, n: 9, cited_files: files.slice(0, 6) }]))
     open('pt-BR', '6')
     const p = await panel()
     const more = within(p).getByText('Mais 207 arquivos')
@@ -487,7 +491,7 @@ describe('Dreaming', () => {
   // F-0724 crit. 8
   it('says what only the repeated note had', async () => {
     const dup = { ...retire, why: 'duplicate' as const, proof: [{ note: 'N-0001' }] }
-    vi.mocked(fetchDreamProposals).mockResolvedValue([{ ...dup, lost: { when: ['edit:a/**', 'bash:make'], links: ['F-0001'] } }, { ...dup, n: 9 }])
+    vi.mocked(fetchDreamProposals).mockResolvedValue(queueOf([{ ...dup, lost: { when: ['edit:a/**', 'bash:make'], links: ['F-0001'] } }, { ...dup, n: 9 }]))
     open('pt-BR', '7')
     const p = await panel()
     const lost = within(p).getByRole('heading', { name: 'O que se perde com a nota' })
@@ -512,7 +516,7 @@ describe('Dreaming', () => {
     }
     const silent: DreamProposal = { ...retire, n: 10, notes: [{ ...note, id: 'N-0003', helped: 0, noise: 0 }] }
     const unread: DreamProposal = { ...silent, n: 11, feedback_unread: true }
-    vi.mocked(fetchDreamProposals).mockResolvedValue([answered, silent, unread])
+    vi.mocked(fetchDreamProposals).mockResolvedValue(queueOf([answered, silent, unread]))
     open('pt-BR', '9')
     const p = await panel()
     const h = within(p).getByRole('heading', { name: 'O que os cards responderam' })
@@ -549,7 +553,7 @@ describe('Dreaming', () => {
   // F-0732 crit. 6
   it('a move whose note has since helped can only be rejected, and is left out of accepting several', async () => {
     const move: DreamProposal = { ...base, n: 12, kind: 'trigger', from: 'notes', target: 'N-0162', text: '', current: '', excerpts: [], sessions: [], components_before: ['cli'], new_components: [], stale_why: 'helped', stale_note: 'N-0162' }
-    vi.mocked(fetchDreamProposals).mockResolvedValue([move])
+    vi.mocked(fetchDreamProposals).mockResolvedValue(queueOf([move]))
     open('pt-BR', '12')
     const p = await panel()
     expect(within(p).getByText(/N-0162 ajudou depois num contexto que a troca tira/)).toBeInTheDocument()
@@ -567,7 +571,7 @@ describe('Dreaming', () => {
       when_before: ['edit:internal/cli/**'], components_before: ['cli', 'testing'], new_components: ['app'],
       notes: [{ id: 'N-0162', chars: 50, deliveries: 1, uses: 0, helped: 2, helped_cards: ['F-0001', 'F-0002'], noise: 1, noise_cards: ['F-0003'], feedback: [{ context: 'component:cli', helped: 0, noise: 1 }] }],
     }
-    vi.mocked(fetchDreamProposals).mockResolvedValue([move, { ...move, n: 13, new_when: [], new_components: undefined, stale_why: 'changed', stale_note: 'N-0162' }])
+    vi.mocked(fetchDreamProposals).mockResolvedValue(queueOf([move, { ...move, n: 13, new_when: [], new_components: undefined, stale_why: 'changed', stale_note: 'N-0162' }]))
     open('pt-BR', '12')
     const p = await panel()
     const column = (name: string) => within(p).getByRole('heading', { name }).parentElement!
@@ -582,11 +586,11 @@ describe('Dreaming', () => {
     expect(await within(p).findByText(/O texto, os gatilhos ou os componentes de N-0162 mudaram/)).toBeInTheDocument()
     expect(column('Depois')).toHaveTextContent(/^DepoisGatilhosnenhum$/)
     cleanup()
-    vi.mocked(fetchDreamProposals).mockResolvedValue([{ ...move, new_when: ['edit:a.go', 'edit:b.go', 'edit:c.go', 'edit:internal/cli/**'], new_components: undefined }])
+    vi.mocked(fetchDreamProposals).mockResolvedValue(queueOf([{ ...move, new_when: ['edit:a.go', 'edit:b.go', 'edit:c.go', 'edit:internal/cli/**'], new_components: undefined }]))
     open('en', '12')
     expect((await screen.findAllByText(/added: edit:a.go, edit:b.go \+1/)).length).toBeGreaterThan(0) // the list names two and counts the rest
     cleanup()
-    vi.mocked(fetchDreamProposals).mockResolvedValue([move])
+    vi.mocked(fetchDreamProposals).mockResolvedValue(queueOf([move]))
     open('en', '12')
     const en = await panel()
     expect(within(en).getByRole('heading', { name: 'After' }).parentElement).toHaveTextContent('app (added)')
@@ -600,7 +604,7 @@ describe('Dreaming', () => {
       current: 'Taguear e empurrar.', why: 'procedure', excerpts: [], sessions: [], removed: [], note_triggers: ['bash:git tag'], cited_files: ['internal/a.go'], unmeasured: true,
     }
     const split: DreamProposal = { ...book, n: 21, why: 'mixed', keeps: 'Só o dono tagueia.', note_triggers: undefined, gist: 'Peça ao dono.' }
-    vi.mocked(fetchDreamProposals).mockResolvedValue([book, split])
+    vi.mocked(fetchDreamProposals).mockResolvedValue(queueOf([book, split]))
     vi.mocked(decideDream).mockResolvedValue({ ok: true, id: 'RB-0007', diff: '', memory_dir: '' })
     open('pt-BR', '20')
     const p = await panel()
@@ -628,7 +632,7 @@ describe('Dreaming', () => {
   // F-0734 crit. 3
   it('shows the erratum of a runbook as such, with no note sections', async () => {
     const add: DreamProposal = { ...base, n: 22, kind: 'errata', from: 'notes', target: 'RB-0001', target_title: 'Deploy', text: 'S2 leva uma flag.', current: 'S1. deploy', source_note: 'N-0007', excerpts: [], sessions: [], unmeasured: true }
-    vi.mocked(fetchDreamProposals).mockResolvedValue([add])
+    vi.mocked(fetchDreamProposals).mockResolvedValue(queueOf([add]))
     vi.mocked(decideDream).mockResolvedValue({ ok: true, id: 'RB-0001', diff: '', memory_dir: '' })
     open('pt-BR', '22')
     const p = await panel()
@@ -642,7 +646,7 @@ describe('Dreaming', () => {
 
   // F-0734 crit. 2: a runbook of the sessions says how many sources it came from
   it('says in the list how many sources a runbook of the sessions has', async () => {
-    vi.mocked(fetchDreamProposals).mockResolvedValue([{ ...base, n: 23, kind: 'runbook', target: '', title: 'Cortar um release', count: 4, sessions: ['s1', 's2', 'pr:1', 'card:F-0001'] }])
+    vi.mocked(fetchDreamProposals).mockResolvedValue(queueOf([{ ...base, n: 23, kind: 'runbook', target: '', title: 'Cortar um release', count: 4, sessions: ['s1', 's2', 'pr:1', 'card:F-0001'] }]))
     open('pt-BR')
     await screen.findByText('Cortar um release', { selector: '.dreaming-row-title, .dreaming-row-title *' })
     expect(rows()[0]).toHaveTextContent('Runbook · em 4 fontes (2 sessões, 1 PR, 1 card)')
@@ -661,7 +665,7 @@ const conflict: DreamProposal = {
 
 // F-0735 crit. 5
 it('shows a contradiction with the question, both quotes side by side and three answers, none preselected', async () => {
-  vi.mocked(fetchDreamProposals).mockResolvedValue([conflict])
+  vi.mocked(fetchDreamProposals).mockResolvedValue(queueOf([conflict]))
   open('en', '7')
   const p = await panel()
   expect(rows().map((r) => r.textContent)).toEqual(['Contradiction · N-0001 × CLAUDE.mdIs Tuesday the only deploy day?'])
@@ -684,7 +688,7 @@ it('shows a contradiction with the question, both quotes side by side and three 
 
 // F-0735 crit. 5
 it('puts each stake above its answer, then how to find out before the reason', async () => {
-  vi.mocked(fetchDreamProposals).mockResolvedValue([conflict])
+  vi.mocked(fetchDreamProposals).mockResolvedValue(queueOf([conflict]))
   open('en', '7')
   const p = await panel()
   const columns = p.querySelectorAll('.dream-sides > div')
@@ -699,7 +703,7 @@ it('puts each stake above its answer, then how to find out before the reason', a
 
 // F-0735 crit. 5: queued before stakes existed, it is still shown and answered
 it('shows a contradiction without stakes and settle with its three answers', async () => {
-  vi.mocked(fetchDreamProposals).mockResolvedValue([{ ...conflict, settle: undefined, sides: conflict.sides!.map(({ stake: _, ...s }) => s) }])
+  vi.mocked(fetchDreamProposals).mockResolvedValue(queueOf([{ ...conflict, settle: undefined, sides: conflict.sides!.map(({ stake: _, ...s }) => s) }]))
   open('en', '7')
   const p = await panel()
   expect(p).not.toHaveTextContent('If it holds:')
@@ -709,7 +713,7 @@ it('shows a contradiction without stakes and settle with its three answers', asy
 
 // F-0735 crit. 5, 6
 it('sends the side that holds, and says what the person still edits', async () => {
-  vi.mocked(fetchDreamProposals).mockResolvedValue([conflict])
+  vi.mocked(fetchDreamProposals).mockResolvedValue(queueOf([conflict]))
   vi.mocked(decideDream).mockResolvedValue({ ok: true, id: '', diff: '', memory_dir: '' })
   open('pt-BR', '7')
   fireEvent.click(await screen.findByRole('button', { name: 'Vale N-0001' }))
@@ -722,14 +726,14 @@ it('sends the side that holds, and says what the person still edits', async () =
 
 // F-0735 crit. 5
 it('rejects with a ready reason when both hold, and offers no side of a stale one', async () => {
-  vi.mocked(fetchDreamProposals).mockResolvedValue([conflict])
+  vi.mocked(fetchDreamProposals).mockResolvedValue(queueOf([conflict]))
   vi.mocked(decideDream).mockResolvedValue({ ok: true, id: '', diff: '', memory_dir: '' })
   open('en', '7')
   fireEvent.click(await screen.findByRole('button', { name: 'Both hold' }))
   await screen.findByText('Rejected.')
   expect(decideDream).toHaveBeenCalledWith('7', 'reject', 'both hold')
   cleanup()
-  vi.mocked(fetchDreamProposals).mockResolvedValue([{ ...conflict, stale_why: 'changed', stale_note: 'CLAUDE.md' }])
+  vi.mocked(fetchDreamProposals).mockResolvedValue(queueOf([{ ...conflict, stale_why: 'changed', stale_note: 'CLAUDE.md' }]))
   open('en', '7')
   const p = await panel()
   expect(p).toHaveTextContent('CLAUDE.md changed or left after the pass.')
@@ -738,7 +742,7 @@ it('rejects with a ready reason when both hold, and offers no side of a stale on
   for (const broken of [{ ...conflict, stale_why: 'changed' as const, stale_note: 'CLAUDE.md' }, { ...conflict, sides: undefined, sides_seen: undefined }]) {
     cleanup()
     vi.mocked(decideDream).mockClear()
-    vi.mocked(fetchDreamProposals).mockResolvedValue([broken])
+    vi.mocked(fetchDreamProposals).mockResolvedValue(queueOf([broken]))
     open('en', '7')
     fireEvent.click(within(await panel()).getByRole('button', { name: 'Reject' }))
     await screen.findByText('Rejected.')
@@ -755,7 +759,7 @@ const check: DreamProposal = {
 
 // F-0736 crit. 4
 it('shows a check with its two examples together, and says the note does not change', async () => {
-  vi.mocked(fetchDreamProposals).mockResolvedValue([check])
+  vi.mocked(fetchDreamProposals).mockResolvedValue(queueOf([check]))
   open('en', '8')
   const p = await panel()
   expect(rows()[0].textContent).toBe('Check · test in cmdN-0001 Check the package line')
@@ -771,7 +775,7 @@ it('shows a check with its two examples together, and says the note does not cha
 
 // F-0736 crit. 4, 5
 it('links the card the accept opened', async () => {
-  vi.mocked(fetchDreamProposals).mockResolvedValue([check])
+  vi.mocked(fetchDreamProposals).mockResolvedValue(queueOf([check]))
   vi.mocked(decideDream).mockResolvedValue({ ok: true, id: 'F-0042', diff: '', memory_dir: '' })
   open('pt-BR', '8')
   fireEvent.click(within(await panel()).getByRole('button', { name: 'Aceitar' }))
@@ -781,7 +785,7 @@ it('links the card the accept opened', async () => {
 
 // F-0736 crit. 6
 it('says a proposal waits for the card of the check, with its link, and never that it is stale', async () => {
-  vi.mocked(fetchDreamProposals).mockResolvedValue([{ ...check, stale_why: 'check-open', stale_note: 'F-0042' }])
+  vi.mocked(fetchDreamProposals).mockResolvedValue(queueOf([{ ...check, stale_why: 'check-open', stale_note: 'F-0042' }]))
   open('en', '8')
   const p = await panel()
   expect(rows()[0].textContent).toContain('Check · waits for F-0042')
@@ -793,7 +797,7 @@ it('says a proposal waits for the card of the check, with its link, and never th
 
 // F-0736 crit. 4
 it('says a check warns and shows each case apart', async () => {
-  vi.mocked(fetchDreamProposals).mockResolvedValue([{ ...check, check: { ...check.check!, warns: true, passes: 'keep one\n\nkeep two', fails: 'bad one' } }])
+  vi.mocked(fetchDreamProposals).mockResolvedValue(queueOf([{ ...check, check: { ...check.check!, warns: true, passes: 'keep one\n\nkeep two', fails: 'bad one' } }]))
   open('en', '8')
   const p = await panel()
   expect(p.textContent).toContain('Warns and lets the work go on; it does not refuse.')
@@ -802,7 +806,7 @@ it('says a check warns and shows each case apart', async () => {
 
 // F-0736
 it('shows a comment line as the heading of the cases below it, not as a case', async () => {
-  vi.mocked(fetchDreamProposals).mockResolvedValue([{ ...check, check: { ...check.check!, passes: '// internal/x/a.go\nvar ask = canAsk\n  --flag value\n#include <x.h>', fails: '# only\n// a.go\nask := 1' } }])
+  vi.mocked(fetchDreamProposals).mockResolvedValue(queueOf([{ ...check, check: { ...check.check!, passes: '// internal/x/a.go\nvar ask = canAsk\n  --flag value\n#include <x.h>', fails: '# only\n// a.go\nask := 1' } }]))
   open('en', '8')
   const p = await panel()
   expect([...p.querySelectorAll('pre')].map((x) => x.textContent)).toEqual(['var ask = canAsk', '  --flag value', '#include <x.h>', 'ask := 1'])
@@ -811,7 +815,7 @@ it('shows a comment line as the heading of the cases below it, not as a case', a
 
 // F-0736 crit. 5
 it('says a check waits for the feature flow, and never that it is stale', async () => {
-  vi.mocked(fetchDreamProposals).mockResolvedValue([{ ...check, stale_why: 'flow-off', stale_note: 'N-0001' }])
+  vi.mocked(fetchDreamProposals).mockResolvedValue(queueOf([{ ...check, stale_why: 'flow-off', stale_note: 'N-0001' }]))
   open('en', '8')
   const p = await panel()
   expect(rows()[0].textContent).toContain('Check · waits for the feature flow')

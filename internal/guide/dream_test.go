@@ -34,6 +34,19 @@ func TestGuideSaysWhereTheWaitingDreamProposalsShow(t *testing.T) {
 	}
 }
 
+// F-0738 crit. 15
+func TestGuideSaysWhereTheDecidedDreamProposalsAre(t *testing.T) {
+	for _, q := range []string{
+		"where do I see the dreaming proposals I already accepted or rejected",
+		"how many dream proposals are still pending and how many did I accept",
+	} {
+		got := guide.Search(guide.Corpus(cli.Root()), q, 1)
+		if len(got) != 1 || !strings.Contains(got[0].Text, "#/notes/dreaming/accepted") {
+			t.Errorf("%q: rank 1 = %+v, want the entry of the decided proposals", q, got)
+		}
+	}
+}
+
 // F-0724 crit. 13: whoever asks how to tidy the notes that are already there
 // gets the pass over the notes first, command first.
 func TestGuideTeachesTheReviewOfTheNotes(t *testing.T) {

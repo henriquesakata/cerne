@@ -5,6 +5,7 @@ import Nav, { pageName } from './Nav'
 import { DreamQueueProvider } from './dreamQueue'
 import { I18nProvider, type Messages } from './i18n'
 import { fetchDreamProposals, type DreamProposal } from './api'
+import { queueOf } from './testDreamQueue'
 
 // The sign on the menu while dream proposals wait for a person (F-0723).
 const live = vi.hoisted(() => ({ version: 0, dream: true }))
@@ -37,7 +38,7 @@ describe('Nav with dream proposals waiting', () => {
     ['en', 'Knowledge', 'Notes', '12 dreaming proposals to decide'],
   ])('%s: the sign is on the group, and on Notes with the count', async (lang, group, notes, says) => {
     localStorage.setItem('cerne-lang', lang)
-    vi.mocked(fetchDreamProposals).mockResolvedValue(queue(12))
+    vi.mocked(fetchDreamProposals).mockResolvedValue(queueOf(queue(12)))
     const { container } = render(ui())
     const btn = await screen.findByRole('button', { name: new RegExp(`^${group}.*${says}`) })
     expect(signs(btn)).toBe(1)
@@ -53,7 +54,7 @@ describe('Nav with dream proposals waiting', () => {
 
   // F-0723 crit. 3, F-0723 crit. 4
   it('follows the queue without a reload, and only an empty queue takes it away', async () => {
-    vi.mocked(fetchDreamProposals).mockResolvedValueOnce(queue(2)).mockResolvedValueOnce(queue(1)).mockResolvedValue([])
+    vi.mocked(fetchDreamProposals).mockResolvedValueOnce(queueOf(queue(2))).mockResolvedValueOnce(queueOf(queue(1))).mockResolvedValue(queueOf([]))
     const { container, rerender } = render(ui())
     await screen.findByRole('button', { name: /2 propostas/ })
     rerender(ui('#/notes/dreaming')) // seen, not decided
@@ -75,7 +76,7 @@ describe('Nav with dream proposals waiting', () => {
     expect(signs(first.container)).toBe(0)
     cleanup()
     live.dream = false
-    vi.mocked(fetchDreamProposals).mockResolvedValue(queue(3))
+    vi.mocked(fetchDreamProposals).mockResolvedValue(queueOf(queue(3)))
     expect(signs(render(ui()).container)).toBe(0)
   })
 
