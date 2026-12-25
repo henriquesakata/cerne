@@ -18,6 +18,21 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
   the AUR reopens account registration.
   ([#201](https://github.com/henriquesakata/cerne/pull/201))
 
+### Changed
+
+- `cerne context` leaves out of the package the notes that delivered cards
+  answered `noise` for, when only a cited file or a shared component brought
+  them. It names them in a `Left out` line (`left_out` in `--json`), and
+  `--all` (`all` in the MCP tool) lists every note. A linked note always
+  stays. Among the notes of a shared component, the ones that already helped
+  come first and the unread ones last.
+
+### Upgrading
+
+- `cerne context` may list fewer notes than before. Use `cerne context <id>
+  --all` for the full list. The `Left out` line of `feature start`, `work
+  start` and `handoff take` now names that command.
+
 ## [0.21.3] - 2026-12-24
 
 ### Added

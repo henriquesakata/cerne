@@ -42,6 +42,10 @@ func newContextCmd() *cobra.Command {
 			"gist — read a body with 'cerne show <id>'. " +
 			"Up to three delivered cards like it follow as precedents (rework, critic passes, Gauntlet rounds, cerne failures, " +
 			"notes the learnings triage kept), read from the backend; the budget never cuts them. " +
+			"A note of rings (b) and (c) that delivered cards answered noise for (the siblings of an open epic, or the " +
+			"cards that got it in the same context in the last 30 days, from this machine's log) is left out and named in " +
+			"a Left out line; --all lists it. In ring (c) what already helped in that component comes first and what was " +
+			"left unread last. A linked note is never left out. " +
 			"It closes with the counts of what shares a component and " +
 			"stays on demand. Past --budget (estimated tokens) the items of rings (d), (c) and (b) leave first, then " +
 			"the ring (a) bodies, the longest first; only then what is left drops to id and title, and the ring (a) " +
