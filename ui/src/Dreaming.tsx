@@ -785,7 +785,7 @@ function Place({ p }: { p: DreamProposal }) {
         </div>
       ))}
     </div>
-    {p.new_when && !isPast(p) && <p className="muted">{[firedText(p, t), ...missTexts(p, t)].join(' · ')}</p>}
+    {!!p.new_when?.length && !isPast(p) && <p className="muted">{[firedText(p, t), ...missTexts(p, t)].join(' · ')}</p>}
     {p.gist && <p>{t.dream.newLineAccepted(p.gist)}</p>}
     {same.map(({ key, now }) => (
       <p key={key} className="muted">{t.dream.lostKind[key]}, {t.dream.unchanged}: {now.length ? <code>{now.join(', ')}</code> : t.dream.nothing}</p>
