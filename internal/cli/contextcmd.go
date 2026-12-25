@@ -34,10 +34,10 @@ func newContextCmd() *cobra.Command {
 		Short: "The task package: a task's stage document, its epic and what informs it, within a token budget",
 		Long: "Prints what a feature, epic, task or bug needs to start: its document of the stage (the plan in " +
 			"development) whole, its errata when it has any, then the line naming its other documents as 'cerne show' prints it, its epic, " +
-			"and its neighbourhood in five rings — (a) what its documents and its " +
+			"and its neighbourhood in six rings — (a) what its documents and its " +
 			"epic's link by [[id]] or what informs them; (b) active notes whose edit: trigger or cited file matches a " +
-			"path its spec or plan cites; (c) active notes sharing a component, the least used first; (d) up to five " +
-			"active notes the search index ranks for its title and problem; (e) the glossary notes whose term or forbidden word its title, spec or plan uses, listed after (a) and cut after (d), (c) and (b). The active notes and decisions of ring " +
+			"path its spec or plan cites; (c) active notes sharing a component, the least used first, without the ones only for their subject nor, once the task or its epic has a plan, the ones a file brings when it is edited: both are counted at the close, with the command that lists them; (d) up to five " +
+			"active notes the search index ranks for its title and problem; (e) the glossary notes whose term or forbidden word its title, spec or plan uses, listed after (a) and cut after (d), (c) and (b); (f) up to ten notes that hold in every card, listed first and never cut. The active notes and decisions of ring " +
 			"(a), which the author linked, come with their body and errata; every other item is an id, a title and a one-line " +
 			"gist — read a body with 'cerne show <id>'. " +
 			"Up to three delivered cards like it follow as precedents (rework, critic passes, Gauntlet rounds, cerne failures, " +
