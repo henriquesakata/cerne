@@ -30,7 +30,7 @@ Cards are read in the order of the SHA-256 of `745:<card id>`. A card enters whe
 
 A bug's report has no numbered criteria: each separate demand of "what was expected" counts as one. The first commit of the protocol did not say it. The rule was written after this list was read and before any task was built: the protocol lets bugs in, and counting a report as one criterion would leave all of them out. Counted that way, B-0152 and B-0125 would leave, F-0666 would be task 10, F-0610 and F-0569 the pilot, F-0542 and F-0555 the reserves.
 
-**Second pilot.** Two larger tasks, outside the count, chosen to be added after the first pilot. The rule was fixed before reading further: the first two cards after the first pilot's, in the order of the draw, that enter by the same criteria and added at least 185 lines of Go outside tests (the mean of the ten tasks). The first card to enter after position 33, whatever its size, unless it is one of the two, takes the reserve place F-0569 leaves. The criteria of the two were tried on a build of the commit before each delivery.
+**Second pilot.** Two larger tasks, outside the count, chosen to be added after the first pilot. The rule was fixed before reading further: the first two cards after the first pilot's, in the order of the draw, that enter by the same criteria and added at least 185 lines of Go outside tests (the mean of the ten tasks). The first card to enter after position 33, whatever its size, unless it is one of the two, takes the reserve place F-0569 leaves. The criteria of the two, F-0569 and F-0719, were tried on a build of the commit before each delivery. F-0542 is the first card to enter after position 33 and takes the reserve place.
 
 "Checked" says how "fails before" was judged: `tried` on a build of the commit before, `read` from the spec and the code of that commit. Criteria are the numbers in the spec; for a bug, the demands in the order of the report. A criterion not listed as counting, holding or screen could not be settled or checked, and does not count.
 
@@ -76,14 +76,18 @@ A bug's report has no numbered criteria: each separate demand of "what was expec
 | 38 | B-0131 | 436 | 0 | out: a change to the tests of the web UI | | | | | read |
 | 39 | F-0560 | 300 | 17 | enters; under 185 lines, no place left | 1,2,3,4,5,6 | | | | read |
 | 40 | F-0665 | 461 | 53 | enters; under 185 lines, no place left | 1,2,5 | | 3 | 4 (about one comparison round) | read |
-| 41 | F-0632 | 396 | 497 | second pilot | 1,2,3,4,5,6,8,9 | | | 7 (one of the three forges needs a trusted HTTPS server) | 1,6,8,9 tried; 2,3,5 tried as one absence; 4 read |
+| 41 | F-0632 | 396 | 497 | out: 3 of 9 | 6,8,9 | | | 1,2,3,4,5 (they read comments through another tool's command line, its format), 7 (needs a real forge) | 1,6,8,9 tried |
+| 42 | F-0669 | 509 | 460 | out: the criteria need another tool's session format, which they do not fix | | | | | read |
+| 43 | F-0559 | 297 | 0 | enters; under 185 lines, no place left | 1,2,3 | 4 | | | read |
+| 44 | B-0134 | 439 | 0 | out: a change to the tests of the web UI | | | | | read |
+| 45 | F-0719 | 546 | 200 | second pilot | 1,3,4,6,7,8,9,10,11 | 2,5 | | | 1,2,3,5,7,11 tried; 4,6,8,9,10 tried as one absence (no `--merge`) |
 
 Calls that the second reader checks:
 
 - F-0712 enters only if criterion 3 counts. It says the agent is still refused after returning the card, and it fails before because the card cannot be returned. F-0610 criterion 8 is of the same kind.
 - F-0687 is out if criterion 6 is taken to be about a screen (3 of 8).
 - F-0595 criterion 5 uses the series of critic passes that the Problem section of the spec lists.
-- F-0632 reads the review comments through the forge's own command line tool, so a test needs a fake one that answers whatever endpoints an implementation picks. If that is taken as "another tool's format decides", criteria 1 to 5 leave, 3 of 9 remain and the card is out.
+- F-0632 is out because its comments come through the forge's command line tool: a fake one would have to answer whatever endpoints an implementation picks, so a criterion could fail for that choice and not for the work. It is the yardstick of F-0712 criterion 5, F-0667 criterion 1 and F-0569 criterion 3.
 
 ## The previous selection
 
