@@ -48,6 +48,12 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
   the other knowledge. The weights of `cerne ask`, `cerne guide` and
   `cerne context` do not change.
 
+### Fixed
+
+- `cerne context` shows the errata of the card right after its document, and
+  the errata of the linked notes and decisions under their body. It used to
+  leave both out without saying so.
+
 ### Upgrading
 
 - Anything that read done features, references or research from
