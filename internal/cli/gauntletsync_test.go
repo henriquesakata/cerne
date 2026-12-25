@@ -19,7 +19,7 @@ const syncResultRel = "content/features/F-0001/result.md"
 func remoteResult(body string) string { return "---\ncerne_id: F-0001\n---\n\n" + body }
 
 // pushFromSecondClone sends content as F-0001's result to origin from a clone
-// other than the project's, as a dev's worktree does (N-0193).
+// other than the project's, as a dev's worktree does.
 func pushFromSecondClone(t *testing.T, origin, content string) {
 	t.Helper()
 	clone2 := filepath.Join(t.TempDir(), "clone2")
@@ -54,7 +54,7 @@ func failGauntletPush(t *testing.T) {
 	t.Cleanup(func() { gauntletPush = prev })
 }
 
-// The N-0193 case: the dev's result is on the origin, .docs/ still holds the
+// The case: the dev's result is on the origin, .docs/ still holds the
 // empty model. The record pulls first, so the line lands on the dev's text and
 // reaches the origin without a hand-run pull or push.
 func TestGauntletRecordPullsThenSends(t *testing.T) { // F-0610 crit. 1, 3, 4, 7

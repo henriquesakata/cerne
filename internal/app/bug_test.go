@@ -11,7 +11,7 @@ import (
 	"github.com/henriquesakata/cerne/internal/store"
 )
 
-// newBug mints a B- report as actor (T-0006); N-0058: an agent session
+// newBug mints a B- report as actor (T-0006); N-0251: an agent session
 // inherits CERNE_ACTOR, so every test sets it explicitly.
 func newBug(t *testing.T, actor, fixes, onBehalf string, facets, components []string) (string, string, store.Feature, error) {
 	t.Helper()

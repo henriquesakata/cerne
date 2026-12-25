@@ -158,7 +158,7 @@ func warnLine(base string, hv, hu, mine, myUI string) string {
 	return fmt.Sprintf("warning: the cerne ui on %s is version %s (ui %s), this cerne is %s (ui %s); stop that ui (it serves its own embedded UI) and run cerne ui again", base, hv, hu, mine, myUI)
 }
 
-// criterion 3: another patch of the same MAJOR.MINOR is another build (N-0022).
+// criterion 3: another patch of the same MAJOR.MINOR is another build (N-0256).
 func TestJoinWarnsOnDifferentPatchVersion(t *testing.T) {
 	base, port := fakeHost(t, hostID{"v0.4.9", server.UIIdentity()})
 	out, _ := runJoin(t, port, true, true)

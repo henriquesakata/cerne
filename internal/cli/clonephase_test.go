@@ -46,7 +46,7 @@ func TestRecreateCacheAnnouncesTheClonePhase(t *testing.T) {
 		t.Errorf("stderr = %q", got)
 	}
 
-	secret := "s3" + "cret" // split: no scanner flags the literal (N-0200)
+	secret := "s3" + "cret" // split: no scanner flags the literal (N-0253)
 	got = stderrOf(t, func() {
 		err = recreateCache(cache, filepath.Join(cache, "repo"), cache, "https://u:"+secret+"@host.invalid/x.git", "main")
 	})

@@ -34,7 +34,7 @@ func openVectors(vecPath string) (*sql.DB, error) {
 	if err := os.MkdirAll(filepath.Dir(vecPath), 0o755); err != nil {
 		return nil, err
 	}
-	db, err := openDB(vecPath) // busy_timeout + _txlock=immediate (N-0063)
+	db, err := openDB(vecPath) // busy_timeout + _txlock=immediate
 	if err != nil {
 		return nil, err
 	}

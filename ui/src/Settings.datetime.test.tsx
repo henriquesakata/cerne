@@ -77,7 +77,7 @@ function open(extra?: React.ReactNode, group: 'interface' | 'general' = 'interfa
 }
 
 const section = async () => screen.findByRole('region', { name: 'Data e hora' })
-// B-0135 (N-0208): a test asks for each select once and keeps it. After every
+// B-0135 (N-0252): a test asks for each select once and keeps it. After every
 // change the page renders again, and a role query then recomputes, in jsdom,
 // the style of each match and of its ancestors, next to ~420 time zone options.
 const field = (name: string) => screen.getByRole('combobox', { name }) as HTMLSelectElement

@@ -344,7 +344,7 @@ var oneShotIsolation = []string{"--safe-mode", "--tools", ""}
 // and agentic (F-0505). Without it the CLI fires a second API request next to
 // each call to title the session, resending the whole prompt uncached on the
 // same model, and modelUsage counts both: half of the 530,009 input tokens of
-// the F-0502 live proof (N-0150). An environment variable, not --name, because
+// the F-0502 live proof (N-0280). An environment variable, not --name, because
 // an old CLI ignores an unknown variable but rejects an unknown flag, and the
 // agentic turn never retries with less isolation.
 const claudeNoTitleEnv = "CLAUDE_CODE_DISABLE_TERMINAL_TITLE=1"

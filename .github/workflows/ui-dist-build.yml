@@ -4,7 +4,7 @@ name: ui-dist-build
 # (ui-dist-drift.yml refuses one that touches the dist); after each merge to
 # main that changes ui/**, rebuild on the canonical platform (node:24 Linux,
 # F-0136) and commit the dist. The dist commit is pushed with a deploy key,
-# not the default job token (its pushes trigger no workflows), so the CI runs on it, and the commit carries no skip-ci marker (N-0095).
+# not the default job token (its pushes trigger no workflows), so the CI runs on it, and the commit carries no skip-ci marker (N-0290).
 on:
   workflow_dispatch:
   push:

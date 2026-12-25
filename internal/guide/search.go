@@ -151,7 +151,7 @@ func insertAll(db *sql.DB, sections []Section) error {
 
 // lengthFactors is the bm25 length factor of each section, its length counted
 // in words of title and text and floored at longSection times the average: a
-// long section shrinks, a shorter one keeps factor 1 (N-0105: shortness alone
+// long section shrinks, a shorter one keeps factor 1 (N-0245: shortness alone
 // must not win).
 func lengthFactors(sections []Section) []float64 {
 	lens := make([]float64, len(sections))

@@ -29,7 +29,7 @@ import (
 // the spec and the plan's contracts against trackertest.Fake: kind "fake",
 // configured through the settings registry like a human would.
 
-// asHuman clears every agent marker actorEnv reads (N-0058: unset, not "").
+// asHuman clears every agent marker actorEnv reads (N-0251: unset, not "").
 func asHuman(t *testing.T) {
 	t.Helper()
 	for _, k := range []string{"CERNE_ACTOR", "COPILOT_CLI", "CURSOR_AGENT", "CODEX_THREAD_ID"} {

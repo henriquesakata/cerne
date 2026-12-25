@@ -254,7 +254,7 @@ var legacyRegistrars = map[string]bool{"legacyName": true, "append": true}
 
 // TestNoTextQuotesALegacyPortugueseName (B-0036): the hidden pt-BR names of
 // B-0015 exist only so installed scripts keep running, so no text cerne ships
-// quotes one as the command to run (N-0110). It checks every string literal of
+// quotes one as the command to run (N-0269). It checks every string literal of
 // the non-test Go files under internal/ and every embedded text file outside
 // testdata: the word substituir and a --<legacy flag> fail. Exempt are a bare
 // "substituir" passed to a legacyRegistrars call and the legacyReaders.

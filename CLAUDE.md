@@ -29,6 +29,6 @@ sh scripts/preflight.sh                              # green before the push tha
 - Minimal surface: no speculative API; export only what has a consumer.
 - Layers: domain pure, store below app, cli and server outermost (checked by `e2e/boundaries_test.go`).
 - Language (N-0068): everything an agent reads is English (code, CLI output, hooks, skills, prompts). Only document content follows the project's `docs_language`. The React UI follows the viewer's locale.
-- A screen change (`ui/src/**`) gets an `impeccable` pass before the merge, planned in the spec (N-0067).
+- A screen change (`ui/src/**`) gets an `impeccable` pass before the merge, planned in the spec (N-0289).
 - A new command or a changed flow lands with its explanation in the same PR, and `cerne guide` finds it (N-0245).
 - Commits: Conventional Commits, ending with a `Co-Authored-By:` trailer naming the model that actually wrote the change.

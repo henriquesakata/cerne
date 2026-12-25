@@ -100,7 +100,7 @@ func dropPassages(t *testing.T, dbPath string) {
 	}
 }
 
-// N-0079: an index of the previous schema is rebuilt once.
+// N-0275: an index of the previous schema is rebuilt once.
 func TestHasWorksNeedsPassages(t *testing.T) {
 	_, db := rebuild(t)
 	if !HasWorks(db) {

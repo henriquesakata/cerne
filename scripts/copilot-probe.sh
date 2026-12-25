@@ -10,7 +10,7 @@
 # project in <dir>/taskflow, which is the probe fixture every other verb works
 # on. Needs CERNE_BIN (the cerne build under test; default `cerne`) and go.
 # Prints "<surface> <version>" first on run and collect; exits 0 when no cell
-# failed, 1 when one did, 2 on wrong usage. The recipe is N-0092: an isolated
+# failed, 1 when one did, 2 on wrong usage. The recipe is N-0284: an isolated
 # COPILOT_HOME, a fixture under HOME, the payload from a tee on stdin and never
 # from the log, and never a dump of the environment.
 set -u
@@ -69,7 +69,7 @@ cmd_setup() {
   case $dir in
     "$home"/*) ;;
     *)
-      echo "copilot-probe: $dir is outside $home; the fixture must sit under HOME (folder trust and sandbox, N-0092)" >&2
+      echo "copilot-probe: $dir is outside $home; the fixture must sit under HOME (folder trust and sandbox, N-0284)" >&2
       exit 2
       ;;
   esac
@@ -93,7 +93,7 @@ cmd_setup() {
   # them its clone, and every cerne command would fail on it.
   pid=taskflow-probe-$surface-$(od -An -N4 -tx1 /dev/urandom | tr -d ' \n')
   sed "s/^project_id = .*/project_id = \"$pid\"/" "$fix/.cernerc" >"$fix/.cernerc.new" && mv "$fix/.cernerc.new" "$fix/.cernerc"
-  # N-0092 item 2: the demo does not turn the edit gate on.
+  # N-0284, item 2: the demo does not turn the edit gate on.
   awk '{ print } /^\[gates\]/ { print "  work_gate = \"on\"" }' "$fix/.cernerc" >"$fix/.cernerc.new" && mv "$fix/.cernerc.new" "$fix/.cernerc"
   grep -q work_gate "$fix/.cernerc" || printf '\n[gates]\n  work_gate = "on"\n' >>"$fix/.cernerc"
   mkdir -p "$fix/src" "$fix/captures"

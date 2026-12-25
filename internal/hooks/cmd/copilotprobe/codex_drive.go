@@ -245,7 +245,7 @@ func (e *endpoint) serve(w http.ResponseWriter, r *http.Request) {
 
 // codexChildEnv is the whole environment of every process the probe starts:
 // nothing is inherited, so no token, agent marker or CODEX_* of the parent
-// reaches Codex or cerne (N-0058, N-0090, N-0094). The cache, the config and
+// reaches Codex or cerne (N-0251, N-0090, N-0094). The cache, the config and
 // the Codex home live under the fake HOME, with no CERNE_CACHE_DIR: cerne then
 // writes the portable sandbox profile (~/ paths) a user's install would get (N-0128).
 func codexChildEnv(dir, cerneBin, codexBin string) []string {

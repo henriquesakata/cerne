@@ -270,7 +270,7 @@ func TestSetUpABackendHowToCitesTheMove(t *testing.T) {
 // F-0643 review: a destination URL with a password would land verbatim in the
 // committed .cernerc, so it is refused before anything is written.
 func TestMoveBackendRefusesAPasswordInTheURL(t *testing.T) {
-	secret := "s3" + "cret" // split: no scanner flags the literal (N-0200)
+	secret := "s3" + "cret" // split: no scanner flags the literal (N-0253)
 	f := newMoveFixture(t)
 	before := snapshotOf(t, f)
 	out, err := execCerne(t, "backend", "move", "https://u:"+secret+"@host.invalid/x.git", "--dir", f.projDir)
