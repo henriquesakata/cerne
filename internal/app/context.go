@@ -55,7 +55,8 @@ var docSlots = []string{"spec", "plan", "result"}
 // ContextItem is one neighbour of the package. Why is what brought a ring (b)
 // or (c) item in: the trigger or the cited path, the shared component.
 // Sources are the current references informing a note. Body is the content
-// of a note or decision in force the author linked (ring a), "" for the rest.
+// of a note or decision in force the author linked (ring a) with its errata, ""
+// for the rest.
 type ContextItem struct {
 	ID         string   `json:"id"`
 	Kind       string   `json:"kind"`
@@ -113,6 +114,7 @@ type TaskPack struct {
 	Epic       *ContextRef    `json:"epic,omitempty"`
 	EpicPlan   string         `json:"epic_plan,omitempty"` // the command that reads the epic's plan, when the task has none
 	Doc        ContextDoc     `json:"doc"`
+	Errata     string         `json:"errata,omitempty"`     // the task's own, which corrects Doc: never cut either (B-0167)
 	OtherDocs  []OtherDoc     `json:"other_docs,omitempty"` // the documents past Doc, named and sized, never their body (F-0564)
 	Items      []ContextItem  `json:"items"`
 	Components []string       `json:"components"`
@@ -178,7 +180,7 @@ func taskContext(repoDir, id string, budget int, content bool, cut PackCut) (Tas
 	p.leftWhy = NotServedBy(groups, cut.Epic)
 	for i, it := range p.Items { // ring (a) holds only what is in force
 		if it.Ring == "a" && (it.Kind == "note" || it.Kind == "decision") {
-			body, err := linkedBody(filepath.Join(repoDir, "content", it.Kind+"s", it.ID+".md"))
+			body, err := linkedBody(repoDir, it.Kind, it.ID)
 			p.Items[i].Body, p.Items[i].Unreadable = body, err != nil
 		}
 	}
@@ -195,6 +197,11 @@ func taskContext(repoDir, id string, budget int, content bool, cut PackCut) (Tas
 	if name != "" {
 		p.Doc = ContextDoc{Name: name, Body: t.docs[name]}
 	}
+	errata, err := store.LoadErrata(repoDir, t.f.ID)
+	if err != nil {
+		return TaskPack{}, err
+	}
+	p.Errata = withoutFrontmatter(errata)
 	p.OtherDocs = OtherDocs(name, t.docs)
 	feats, err := store.LoadAllFeatures(repoDir)
 	if err != nil {
@@ -315,22 +322,26 @@ func realDocs(repoDir, id string) map[string]string {
 }
 
 // linkedBody is the content of a linked note or decision without its
-// frontmatter and its title heading, which the item line already carries; ""
-// for a stub, an error for a file it cannot read.
-func linkedBody(file string) (string, error) {
-	data, err := os.ReadFile(file)
-	if err != nil || !doccheck.HasRealContent(data) {
+// frontmatter and its title heading, which the item line already carries, and
+// its errata after it (B-0167); "" for a stub with none, an error for a file it
+// cannot read.
+func linkedBody(repoDir, kind, id string) (string, error) {
+	data, err := os.ReadFile(filepath.Join(repoDir, "content", kind+"s", id+".md"))
+	if err != nil {
 		return "", err
 	}
-	lines := strings.Split(strings.ReplaceAll(string(data), "\r\n", "\n"), "\n")
-	if _, rest, opens, closed := doccheck.LeadingBlock(lines); opens && closed {
-		lines = rest
+	errata, err := store.LoadErrata(repoDir, id)
+	if err != nil {
+		return "", err
 	}
-	body := strings.TrimSpace(strings.Join(lines, "\n"))
-	if strings.HasPrefix(body, "# ") {
-		_, body, _ = strings.Cut(body, "\n")
+	body := ""
+	if doccheck.HasRealContent(data) {
+		body = withoutFrontmatter(string(data))
+		if strings.HasPrefix(body, "# ") {
+			_, body, _ = strings.Cut(body, "\n")
+		}
 	}
-	return strings.TrimSpace(body), nil
+	return strings.TrimSpace(strings.TrimSpace(body) + "\n\n" + withoutFrontmatter(errata)), nil
 }
 
 // neighbourhood lists rings (a) to (c), and (d) with content; without full only
@@ -792,7 +803,7 @@ func showIDs(ids []string) string {
 // passes it, the items of rings (d), (c) and (b) leave from the end, whole
 // lines; then the ring (a) bodies, the longest first; only then what is left
 // drops to id and title (critic L1); and last the ring (a) items leave, from
-// the end, until it fits. The document is never cut.
+// the end, until it fits. The document and its errata are never cut.
 //
 // ponytail: each step renders the whole text again, O(items x text); a few
 // dozen items fit well under the time budget of criterion 15.
@@ -928,6 +939,9 @@ func (p TaskPack) Text() string {
 	}
 	if p.Doc.Name != "" {
 		fmt.Fprintf(&b, "\n## %s\n%s\n", p.Doc.Name, p.Doc.Body)
+	}
+	if p.Errata != "" {
+		fmt.Fprintf(&b, "\n## errata\n%s\n", p.Errata)
 	}
 	if line := OtherDocsLine(p.ID, p.OtherDocs); line != "" {
 		fmt.Fprintf(&b, "\n%s\n", line)
