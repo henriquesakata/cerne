@@ -34,7 +34,7 @@ func (c dreamNotesCheck) place(p *store.DreamProposal, r RawDreamNote, id string
 	p.WhenBefore, p.ComponentsBefore = n.When, n.Components
 	when, comps := n.When, n.Components
 	if r.When != nil {
-		norm, err := domain.NormalizeTriggers(r.When)
+		norm, err := domain.NormalizeNoteTriggers(r.When)
 		if err != nil || len(norm) == 0 && len(r.When) > 0 { // only [] clears
 
 			return DreamDropTrigger
@@ -198,7 +198,7 @@ func moveNote(repoDir, projDir string, p store.DreamProposal, check func() error
 			events = append(events, noteRetaggedEvent(n))
 		}
 		if p.NewWhen != nil {
-			if n.When, err = domain.NormalizeTriggers(*p.NewWhen); err != nil {
+			if n.When, err = domain.NormalizeNoteTriggers(*p.NewWhen); err != nil {
 				return "", err
 			}
 			events = append(events, noteWhenEvent(n))

@@ -121,3 +121,54 @@ func TestCommandTriggerWords(t *testing.T) {
 		}
 	}
 }
+
+// F-0748 crit. 1: a note also says it holds always, or only for who looks for
+// its subject; subject stands alone and a caveat takes neither.
+func TestNormalizeNoteTriggers(t *testing.T) {
+	for _, c := range []struct {
+		in, want []string
+	}{
+		{[]string{" always ", "always"}, []string{"always"}},
+		{[]string{"subject"}, []string{"subject"}},
+		{[]string{"always", "bash:git  tag"}, []string{"always", "bash:git tag"}},
+		{nil, nil},
+	} {
+		got, err := NormalizeNoteTriggers(c.in)
+		if err != nil || !slices.Equal(got, c.want) {
+			t.Errorf("%q: got %q, %v; want %q", c.in, got, err, c.want)
+		}
+	}
+	for _, c := range []struct {
+		in   []string
+		want error
+	}{
+		{[]string{"subject", "edit:a"}, ErrTriggerSubject},
+		{[]string{"always", "subject"}, ErrTriggerSubject},
+		{[]string{"never"}, ErrTriggerKind},
+		{[]string{"always:x"}, ErrTriggerKind},
+		{[]string{"edit:"}, ErrTriggerEmpty},
+	} {
+		if got, err := NormalizeNoteTriggers(c.in); !errors.Is(err, c.want) || got != nil {
+			t.Errorf("%q: got %q, %v; want %v", c.in, got, err, c.want)
+		}
+	}
+	for _, in := range []string{"always", "subject"} {
+		if _, err := NormalizeTriggers([]string{in}); !errors.Is(err, ErrTriggerKind) {
+			t.Errorf("caveat trigger %q: %v, want ErrTriggerKind", in, err)
+		}
+	}
+}
+
+// F-0748 crit. 1: joining notes never yields subject beside another condition;
+// the other condition, which shows the note in more places, stays.
+func TestUnionTriggersDropsSubject(t *testing.T) {
+	for _, c := range []struct{ in, want []string }{
+		{[]string{"subject"}, []string{"subject"}},
+		{[]string{"subject", "edit:a"}, []string{"edit:a"}},
+		{[]string{"bash:x", "subject", "always"}, []string{"bash:x", "always"}},
+	} {
+		if got := UnionTriggers(slices.Clone(c.in)); !slices.Equal(got, c.want) {
+			t.Errorf("%q: got %q, want %q", c.in, got, c.want)
+		}
+	}
+}

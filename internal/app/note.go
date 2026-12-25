@@ -87,7 +87,7 @@ func createNoteLocked(repoDir string, in noteInput) (store.Note, error) {
 		return store.Note{}, err
 	}
 	normComponents := domain.NormalizeComponents(in.components)
-	normWhen, err := domain.NormalizeTriggers(in.when)
+	normWhen, err := domain.NormalizeNoteTriggers(in.when)
 	if err != nil {
 		return store.Note{}, err
 	}
@@ -394,6 +394,7 @@ func writeSuccessor(repoDir string, ids []string, title, body, gist, reason stri
 		union(&forbidAll, old.Forbid)
 		questions = append(questions, old.Questions...)
 	}
+	when = domain.UnionTriggers(when)
 	if len(link) > 0 { // the successor also informs these (F-0698), in this commit
 		cleaned, err := validateInforms(repoDir, link)
 		if err != nil {
@@ -652,7 +653,7 @@ func SetNoteForbid(repoDir, projDir, id string, words []string) (store.Note, err
 // set is a successful no-op with no commit. Appends note.when and syncs the
 // backend + docs.lock in projDir.
 func SetNoteWhen(repoDir, projDir, id string, when []string) (store.Note, error) {
-	norm, err := domain.NormalizeTriggers(when)
+	norm, err := domain.NormalizeNoteTriggers(when)
 	if err != nil {
 		return store.Note{}, err
 	}

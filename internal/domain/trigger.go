@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"path"
 	"regexp"
+	"slices"
 	"strings"
 	"unicode"
 )
@@ -12,11 +13,16 @@ import (
 // Declared note triggers (F-0457): the events a note asks to show up on.
 // Two forms — edit:<path> (an exact repo-relative path or <dir>/**, the
 // [component_paths] glob language) and bash:<words> (consecutive words of a
-// shell command).
+// shell command). A note may also say it holds always, or only for who looks
+// for its subject (F-0748).
 
 const (
 	triggerEdit = "edit:"
 	triggerBash = "bash:"
+	// TriggerAlways is the note that holds in every card (F-0748).
+	TriggerAlways = "always"
+	// TriggerSubject is the note only for who looks for its subject (F-0748).
+	TriggerSubject = "subject"
 )
 
 // triggerForms is the hint every refusal carries.
@@ -33,7 +39,54 @@ var (
 	// ErrTriggerWords is a bash: trigger holding a shell operator: commands
 	// are split on them, so such words could never match.
 	ErrTriggerWords = errors.New("invalid trigger words")
+	// ErrTriggerSubject is a note holding only for its subject and also on
+	// another condition.
+	ErrTriggerSubject = errors.New("subject takes no other condition")
 )
+
+// NormalizeNoteTriggers is NormalizeTriggers for a note, which may also hold
+// always or only for its subject, the latter with no other condition.
+func NormalizeNoteTriggers(in []string) ([]string, error) {
+	var rest []string
+	var always, subject bool
+	for _, raw := range in {
+		switch strings.TrimSpace(raw) {
+		case TriggerAlways:
+			always = true
+		case TriggerSubject:
+			subject = true
+		default:
+			rest = append(rest, raw)
+		}
+	}
+	out, err := NormalizeTriggers(rest)
+	if errors.Is(err, ErrTriggerKind) {
+		return nil, fmt.Errorf("%w; a note also takes %s or %s", err, TriggerAlways, TriggerSubject)
+	}
+	if err != nil {
+		return nil, err
+	}
+	if always {
+		out = append([]string{TriggerAlways}, out...)
+	}
+	if !subject {
+		return out, nil
+	}
+	if len(out) > 0 {
+		return nil, fmt.Errorf("%w: it says the note is only for who looks for it, so give %s alone or drop it", ErrTriggerSubject, TriggerSubject)
+	}
+	return []string{TriggerSubject}, nil
+}
+
+// UnionTriggers is the joined triggers of several notes as one valid set:
+// subject leaves when another condition is there, which shows the note in more
+// places.
+func UnionTriggers(in []string) []string {
+	if len(in) < 2 {
+		return in
+	}
+	return slices.DeleteFunc(in, func(t string) bool { return t == TriggerSubject })
+}
 
 // shellOperators split a command into words (CommandTriggerWords).
 const shellOperators = ";&|()"
