@@ -1450,7 +1450,12 @@ export type SearchHit = {
 // proíbe, trocada pelo termo da nota, e a nota.
 export type SearchSwap = { from: string; to: string; note: string }
 // current é o grupo do que vale hoje (F-0720); um servidor anterior não o manda.
-export type SearchResponse = { current?: SearchHit[]; results: SearchHit[]; swaps?: SearchSwap[] }
+export type SearchResponse = {
+  current?: SearchHit[]
+  results: SearchHit[]
+  swaps?: SearchSwap[]
+  nothing_in_force?: boolean
+}
 
 export async function search(q: string, limit = 20): Promise<SearchResponse> {
   const r = await fetch(

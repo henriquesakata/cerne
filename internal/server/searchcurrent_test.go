@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -42,7 +43,14 @@ func TestSearchEndpointCurrent(t *testing.T) {
 	if len(got.Results) != 2 {
 		t.Fatalf("results = %+v, want the note and the card, as before", got.Results)
 	}
+	// F-0742 crit. 4, 12: the API says when nothing in force answers.
+	if got.NothingInForce {
+		t.Fatal("nothing_in_force with a group")
+	}
 	rec := doJSON(t, h, http.MethodGet, "/api/search?q=zzzz", "", &got)
+	if !got.NothingInForce || !strings.Contains(rec.Body.String(), `"nothing_in_force": true`) {
+		t.Fatalf("want nothing_in_force: %s", rec.Body.String())
+	}
 	if got.Current == nil || len(got.Current) != 0 {
 		t.Fatalf("current must be [] when empty: %s", rec.Body.String())
 	}

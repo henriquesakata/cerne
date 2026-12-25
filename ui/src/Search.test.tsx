@@ -35,6 +35,8 @@ vi.mock('./api', async (importOriginal) => ({
       ? { current, results: [...hits, ...current] }
       : q === 'so-grupo'
         ? { current, results: current }
+        : q === 'sem-vigor'
+        ? { current: [], results: hits, nothing_in_force: true }
         : q === 'timezone'
       ? { results: routeHits.slice(0, 1), swaps: [{ from: 'timezone', to: 'Fuso horário', note: 'N-0009' }] }
       : { results: q === 'rotas' ? routeHits : hits },
@@ -127,5 +129,32 @@ describe('Search — o grupo do que vale hoje', () => {
     render(<Search initialQuery="badge" />)
     await screen.findByText('F-0195')
     expect(screen.queryByRole('heading', { level: 2 })).toBeNull()
+  })
+})
+
+// F-0742 crit. 4, 12: sem nada em vigor, a tela diz isso no lugar do grupo e
+// intitula o resto, nos dois idiomas.
+describe('Search — nada em vigor', () => {
+  afterEach(() => localStorage.clear())
+
+  it.each([
+    ['pt-BR', 'Nada em vigor cobre esta busca.', 'Outros resultados'],
+    ['en', 'Nothing in force covers this search.', 'Other results'],
+  ])('%s', async (lang, line, others) => {
+    localStorage.setItem('cerne-lang', lang)
+    render(
+      <I18nProvider>
+        <Search initialQuery="sem-vigor" />
+      </I18nProvider>,
+    )
+    await screen.findByText('F-0195')
+    expect(screen.getByText(line)).toBeInTheDocument()
+    expect(screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)).toEqual([others])
+  })
+
+  it('com resposta em vigor, nenhuma frase', async () => {
+    render(<Search initialQuery="vale" />)
+    await screen.findByText('N-0007')
+    expect(screen.queryByText('Nada em vigor cobre esta busca.')).toBeNull()
   })
 })
