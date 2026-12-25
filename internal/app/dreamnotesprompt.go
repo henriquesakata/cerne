@@ -18,6 +18,7 @@ type dreamNoteData struct {
 	filesErr error
 	decided  map[string][]store.DreamProposal
 	cards    map[string]NoteCards // what the cards answered (F-0730)
+	misses   map[string]noteMiss  // F-0748
 	checks   map[string]dreamCheckCard
 }
 
@@ -43,6 +44,9 @@ func renderDreamNote(n store.Note, text string, d dreamNoteData) string {
 	}
 	if c, ok := d.cards[n.ID]; ok {
 		fmt.Fprintf(&b, "Cards: %s\n", RedactSecrets(oneLine(c.Line())))
+	}
+	for _, line := range missLines(d.misses[n.ID].Missed, d.misses[n.ID].Relearned) {
+		b.WriteString(line + "\n")
 	}
 	switch c := d.checks[n.ID]; {
 	case c.open != "":
@@ -129,7 +133,12 @@ const dreamNotesAnswer = `Kinds of proposal (field "kind"), with "target" the N-
   - "duplicate": another active note says the same. "proof" names the one that stays: {"note": "N-0002"}. It cannot leave in this same answer.
 - merge: two or more notes become one. "target" is their ids separated by commas. "proof" quotes each of them.
 - supersede: the note gets shorter, or loses what is not worth keeping. No proof is needed: the person compares both texts.
-- trigger: the note is right and shows up in the wrong place. Only for a note with noise in its "Cards:" line: it was noise in one context and helps, or should, in another. The text does not change. Give "when" (the whole new list of triggers), "components" (the whole new list), or both: leave a key out when that list stays, [] clears it. A trigger is edit:<path> (an exact versioned file, or <dir>/**) or bash:<words> (consecutive words of a shell command). A component is one the project already uses. Never drop a context where the note helped: cerne refuses the proposal.
+- trigger: the note is right and shows up in the wrong place, or does not say when it holds. The text does not change. Propose it for a note with noise in its "Cards:" line (it was noise in one context and helps, or should, in another), and, with "when", for a note with "Triggers: (none)", one with a "Missed on:" line or one with a "Learned again by:" line: say in "reason" what shows it. Give "when" (the whole new list of conditions), "components" (the whole new list), or both: leave a key out when that list stays, [] clears it. A note without noise takes "when" alone or with "components". The conditions, to choose by what the one who needs the note is doing:
+  - edit:<path> (an exact versioned file, or <dir>/**): whoever changes those files needs it;
+  - bash:<words> (the first words of a shell command, as "bash:git tag"): whoever runs that command needs it;
+  - always: a rule of every card, whatever its subject. Rare: it costs every task;
+  - subject: only who looks for its subject needs it, with no command or file that calls for it. It takes no other condition.
+  When the note has "Gist: (none)", give also "gist": the one line an agent reads when the note shows up, what to do or avoid, 160 characters at most. A component is one the project already uses. Never drop a context where the note helped: cerne refuses the proposal.
 - runbook: the note is a procedure, something someone executes from start to end. "title" and "text" are the runbook, "removed" lists what the note said and the runbook does not. When the note only is the procedure, it leaves and points at the runbook. When it mixes a decision, a reason or a trap with the procedure, give also "keeps" (the whole new body of the note, without the steps) and "gist": the note gets shorter and points at the runbook. The runbook does not show up when a file is edited, as the triggers of a note do.
 merge and supersede also need "text" (the whole new body, in markdown), "gist" (the one line an agent needs when the note shows up: what to do or avoid, 160 characters at most) and "removed" (a list with each thing the old text said and the new one does not; [] when nothing left). "title" is optional. The new note inherits the triggers, the components and the links.
 
@@ -219,7 +228,7 @@ func dreamNotesPrompts(l doclang.Lang, parts [][]dreamNoteBlock, cardsUnread, ca
 	out := make([]string, len(parts))
 	for i, part := range parts {
 		var b strings.Builder
-		fmt.Fprintf(&b, "You are reviewing the notes of one project. A note is durable knowledge every agent of the project is shown when it matters. The project has %d active notes; this is part %d of %d, with %d of them whole below. Propose the ones to retire, merge or shorten, the ones that should show up somewhere else, %sand the texts that contradict each other. A person accepts or rejects each proposal, and no note changes before that.\n\n", total, i+1, len(parts), len(part), aim)
+		fmt.Fprintf(&b, "You are reviewing the notes of one project. A note is durable knowledge every agent of the project is shown when it matters. The project has %d active notes; this is part %d of %d, with %d of them whole below. Propose the ones to retire, merge or shorten, the ones that should show up somewhere else or do not say when they hold, %sand the texts that contradict each other. A person accepts or rejects each proposal, and no note changes before that.\n\n", total, i+1, len(parts), len(part), aim)
 		b.WriteString(dreamNotesCriterion + dreamCardsCriterion(cardsUnread))
 		if focus = strings.TrimSpace(focus); focus != "" {
 			fmt.Fprintf(&b, "\nFocus of this project, from its owner:\n%s\n", focus)
@@ -231,7 +240,7 @@ Answer with ONE JSON array, written to %s, and nothing else in it. Each element 
 {"kind": "retire", "target": "N-0001", "why": "in-code|outdated|duplicate", "proof": [{"file": "", "text": ""}], "reason": ""}
 {"kind": "merge", "target": "N-0001,N-0002", "title": "", "text": "", "gist": "", "removed": [""], "proof": [{"note": "N-0001", "text": ""}, {"note": "N-0002", "text": ""}], "reason": ""}
 {"kind": "supersede", "target": "N-0001", "title": "", "text": "", "gist": "", "removed": [""], "reason": ""}
-{"kind": "trigger", "target": "N-0001", "when": ["edit:path/from/the/root/**"], "components": ["name"], "reason": ""}
+{"kind": "trigger", "target": "N-0001", "when": ["edit:path/from/the/root/**"], "components": ["name"], "gist": "", "reason": ""}
 {"kind": "runbook", "target": "N-0001", "title": "", "text": "", "removed": [""], "keeps": "", "gist": "", "reason": ""}
 {"kind": "errata", "target": "RB-0001", "note": "N-0001", "text": "", "reason": ""}
 %s{"kind": "conflict", "question": "", "sides": [{"id": "N-0001", "quote": "", "stake": "", "other": "", "gist": "", "removed": [""], "own": {"text": "", "gist": "", "removed": [""]}}, {"id": "CLAUDE.md", "quote": "", "stake": "", "other": "", "own": {"text": ""}}], "reason": "", "settle": "", "condition": ""}

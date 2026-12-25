@@ -128,6 +128,10 @@ type DreamProposal struct {
 	// lists the pass read.
 	NewWhen       *[]string `json:"new_when,omitempty"`
 	NewComponents *[]string `json:"new_components,omitempty"`
+	// The delivered cards that needed the note of a "trigger" proposal and did
+	// not get it, and those that learned again what it says (F-0748).
+	Missed    []string `json:"missed,omitempty"`
+	Relearned []string `json:"relearned,omitempty"`
 	// A "runbook" proposal of a note that mixes a decision with a procedure
 	// (F-0734): the text that stays as a note, shortened, with Gist its gist.
 	// Title and Text are the runbook's.

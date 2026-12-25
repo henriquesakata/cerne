@@ -36,7 +36,7 @@ const (
 	DreamDropAlready     = "already-proposed"
 	DreamDropRejected    = "already-rejected"
 	// The ones of a "trigger" proposal (F-0732).
-	DreamDropNoNoise     = "never-noise"
+	DreamDropNoNoise     = "never-noise" // and has a condition, with no miss nor relearning
 	DreamDropNothing     = "nothing-changes"
 	DreamDropTrigger     = "invalid-trigger"
 	DreamDropDeadTrigger = "trigger-matches-no-file"
@@ -101,6 +101,7 @@ type dreamNotesCheck struct {
 	versioned        map[string]bool // the files git ls-files prints
 	cards            map[string]NoteCards
 	cardsErr         error
+	misses           map[string]noteMiss // F-0748
 	checks           map[string]dreamCheckCard
 	checksErr        error
 }
@@ -141,6 +142,9 @@ func FilterDreamNotes(repoDir, projDir string, pass DreamNotesPass, queue []stor
 	}
 	c := dreamNotesCheck{repoDir: repoDir, projDir: projDir, pass: pass, versioned: files}
 	c.cards, c.cardsErr = noteCardCounts(repoDir)
+	if c.cardsErr == nil {
+		c.misses, c.cardsErr = noteMisses(repoDir, cacheOf(repoDir))
+	}
 	c.checks, c.checksErr = dreamCheckCards(repoDir)
 	dropped := map[string][]string{}
 	drop := func(reason, target string) {
