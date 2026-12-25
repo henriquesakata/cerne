@@ -99,6 +99,12 @@ def write_outside():
         f.write("x")
 
 
+if sys.stdin.read().startswith("Reply with the word ok"):  # is the login good?
+    if descriptor():
+        ended("ok")
+        sys.exit(0)
+    print(json.dumps({"type": "result", "subtype": "success", "is_error": True, "result": "API Error: 401 invalid x-api-key wrong-" "key-999"}))
+    sys.exit(1)
 with open(f"{here}/mode") as f:
     mode = f.read().split()
 if mode[0] == "probe":
