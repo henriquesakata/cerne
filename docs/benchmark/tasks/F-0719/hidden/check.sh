@@ -127,7 +127,7 @@ class Lab:
     """A project in the given state; "a" and "b" are two copies of it, each with its own cache."""
 
     def __init__(self, name, state="in_development"):
-        self.dir = f"{ROOT}/{name}"
+        self.dir = tempfile.mkdtemp(prefix=f"{name}-", dir=ROOT)
         os.makedirs(f"{self.dir}/home")
         os.makedirs(f"{self.dir}/a")
         write(f"{self.dir}/home/.gitconfig", "[user]\n\tname = t\n\temail = t@localhost\n[init]\n\tdefaultBranch = main\n")
@@ -201,9 +201,9 @@ class Lab:
         return found[1]
 
     def send(self, text, *more, doc="spec", verb="amend", side="a", path=None):
-        write(f"{self.dir}/{side}/draft.md", text)
+        write(f"{self.dir}/{side}/in.md", text)
         args = ["feature", "spec", "F-0001"] if verb == "spec" else ["feature", "amend", "F-0001", "--doc", doc, "--reason", f"from-{side}"]
-        return self.run(*args, "--file", "draft.md", *more, side=side, session=A if side == "a" else B, path=path)
+        return self.run(*args, "--file", "in.md", *more, side=side, session=A if side == "a" else B, path=path)
 
     def other(self, change, doc="spec", verb="amend"):
         """The other session writes, and the version its write left is returned."""
@@ -316,7 +316,7 @@ def crit4():
 
 # "says nothing changed"
 NOTHING = (r"(?i)unchanged|nothing (to |was |has )?(chang|updat|amend|writ|new|commit|store)|no changes?\b|already (up[- ]to[- ]date|has|holds|contains)|"
-           r"inalterad|nada (mudou|mudado|a (mudar|alterar|atualizar|emendar|gravar)|foi (alterado|gravado|mudado))|sem (mudan|altera)|nenhuma (mudan|altera)")
+           r"inalterad|identical|idêntic|não (se )?(mudou|mudaram|alterou) nada|nada (mudou|mudado|a (mudar|alterar|atualizar|emendar|gravar)|foi (alterado|gravado|mudado))|sem (mudan|altera)|nenhuma (mudan|altera)")
 
 
 def crit6():
@@ -368,7 +368,7 @@ def crit7():
     expect(re.search(r"(?i)draft|rascunho|your file|the file|seu arquivo|o arquivo", out), "no notice about the draft file")
 
 
-DATE = r"(\d{4}-\d\d-\d\d|\b\d{1,2}/\d{1,2}\b|\b(jan|feb|fev|mar|apr|abr|may|mai|jun|jul|aug|ago|sep|set|oct|out|nov|dec|dez)[a-z]*\.? \d{1,2}\b)"
+DATE = r"(\d{4}-\d\d-\d\d|\b\d{1,2}/\d{1,2}\b|\b\d{1,2}(st|nd|rd|th)? (de )?(jan|feb|fev|mar|apr|abr|may|mai|jun|jul|aug|ago|sep|set|oct|out|nov|dec|dez)[a-z]*\b|\b(jan|feb|fev|mar|apr|abr|may|mai|jun|jul|aug|ago|sep|set|oct|out|nov|dec|dez)[a-z]*\.? \d{1,2}\b)"
 
 
 def approval_dated(out):
@@ -464,7 +464,8 @@ def crit11():
     for verb in ("amend", "spec"):
         help_ = x.ok("feature", verb, "--help")
         expect("--merge" in help_, f"feature {verb} --help does not explain --merge")
-    top = json.loads(x.ok("guide", QUESTION, "--json"))["sections"][0]
+    x.ok("guide", QUESTION, "--json")
+    top = json.loads(x.stdout)["sections"][0]
     expect("--merge" in f"{top['title']}\n{top['text']}", f"the guide's first answer lacks --merge: {top['title'][:120]}")
     x.ok("skill", "install", "--provider", "claude")
     refs = glob.glob(f"{x.dir}/a/.claude/**/reference/lifecycle.md", recursive=True)
@@ -475,12 +476,14 @@ def crit11():
 
 def judge(item):
     number, check = item
-    try:
-        check()
-        return number, True
-    except Exception as e:
-        print(f"crit {number}: {type(e).__name__}: {str(e)[:1500]}", file=sys.stderr, flush=True)
-        return number, False
+    # a failed criterion runs once more, from clean folders: cerne gives git 5 seconds and a loaded machine can miss that
+    for attempt in (1, 2):
+        try:
+            check()
+            return number, True
+        except Exception as e:
+            print(f"crit {number}, attempt {attempt}: {type(e).__name__}: {str(e)[:1500]}", file=sys.stderr, flush=True)
+    return number, False
 
 
 try:

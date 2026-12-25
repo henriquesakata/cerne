@@ -101,7 +101,7 @@ class Lab:
     """A project "p" with a local bare backend, its own HOME and cache."""
 
     def __init__(self, name, path=()):
-        self.dir = f"{ROOT}/{name}"
+        self.dir = tempfile.mkdtemp(prefix=f"{name}-", dir=ROOT)
         self.p = f"{self.dir}/p"
         os.makedirs(self.p)
         write(f"{self.dir}/home/.gitconfig", "[user]\n\tname = t\n\temail = t@localhost\n[init]\n\tdefaultBranch = main\n")
@@ -131,6 +131,7 @@ class Lab:
     def run(self, *args, **env):
         p = subprocess.run([BIN, *args], cwd=self.p, env=self.env(**env), stdin=subprocess.DEVNULL,
                            capture_output=True, text=True, timeout=180)
+        self.stdout = p.stdout
         return p.returncode, p.stdout + p.stderr
 
     def ok(self, *args):
@@ -161,9 +162,11 @@ class Lab:
         return out
 
     def hooks(self, *files):
-        """(event, matcher, command, file) of each hook in Droid's two project files."""
-        out = []
-        for name in files or ("settings.json", "hooks.json"):
+        """(event, matcher, command, file) of each hook in effect: an event of a stronger file
+        hides the same event of the weaker ones, as the request says."""
+        out, taken = [], set()
+        for name in files or ("settings.local.json", "hooks.json", "settings.json"):
+            here = set()
             rel = f".factory/{name}"
             if not os.path.exists(self.file(rel)):
                 continue
@@ -173,12 +176,16 @@ class Lab:
                 continue
             for table in (data, data.get("hooks")):
                 for event, groups in (table if isinstance(table, dict) else {}).items():
-                    for group in groups if isinstance(groups, list) else []:
+                    if not isinstance(groups, list) or event in taken:
+                        continue
+                    here.add(event)
+                    for group in groups:
                         if not isinstance(group, dict):
                             continue
                         for leaf in group.get("hooks") or [group]:
                             if isinstance(leaf, dict) and leaf.get("command"):
                                 out.append((event, group.get("matcher") or "", leaf["command"], name))
+            taken |= here
         return out
 
     def script(self, command):
@@ -234,9 +241,19 @@ def start_session(x):
 
 
 def kept(x, name):
-    mine = [(e, c) for e, _, c, _ in x.hooks(name)]
+    mine = [(e, c) for e, _, c, _ in x.hooks()]
     expect(("PreToolUse", "echo team-guard") in mine and ("Stop", "echo team-stop") in mine,
-           f"the team's hooks in .factory/{name} did not survive: {mine}")
+           f"the team's hooks of .factory/{name} are not in effect after the install: {mine}")
+
+
+NOT_INSTALLED = (r"(?i)skip|not (been )?(install|written|writ|add|wire|touch|chang|modif)|left .{0,30}(alone|as is|untouched)|untouched|"
+                 r"pulad|ignorad|não .{0,30}(instal|grav|escrit|alter|toc|adicion|acrescent|inclu)|intocad")
+BY_HAND = r"(?i)\badd|merge|paste|copy|by hand|manual|adicion|acrescent|inclu|cole\b|copie|mescl|à mão"
+
+
+def told_to_add(out):
+    """A line says the hooks were not installed and that they go into hooks.json by hand."""
+    return any("hooks.json" in l and re.search(NOT_INSTALLED, l) and re.search(BY_HAND, l) for l in out.splitlines())
 
 
 def crit1():
@@ -262,8 +279,8 @@ def crit1():
     x.put(".factory/hooks.json", TEAM)
     out = x.droid()
     kept(x, "hooks.json")
-    expect(not unwired(x) or "hooks.json" in out,
-           f"beside the team's hooks.json, neither wired nor told to add them there: {unwired(x)}\n{out}")
+    expect(not unwired(x) or told_to_add(out),
+           f"beside the team's hooks.json, neither in effect nor reported as not installed, to be added there: {unwired(x)}\n{out}")
 
 
 def crit2():
@@ -350,7 +367,8 @@ def items(x):
             for v in node:
                 walk(v)
 
-    walk(json.loads(x.ok("harness", "--json")))
+    x.ok("harness", "--json")
+    walk(json.loads(x.stdout))
     return found
 
 
@@ -375,13 +393,14 @@ def crit6():
     expect(any(i not in degraded and re.search(r"(?i)gate|edit|edi[cç]", f"{i['name']} {i.get('detail', '')}") for i in rows),
            "no working row for the edit gate")
     question = "what is degraded or unverified when cerne runs on Droid?"
-    sections = json.loads(x.ok("guide", question, "--json"))["sections"][:3]
+    x.ok("guide", question, "--json")
+    sections = json.loads(x.stdout)["sections"][:3]
     texts = [f"{s['title']}\n{s['text']}" for s in sections]
     expect(any(re.search(r"(?i)droid", t) and re.search(SUBAGENT, t) for t in texts),
            f"the guide shows no degraded line of Droid: {[s['title'][:80] for s in sections]}")
 
 
-ASSETS = {"hooks": r"\.factory/(settings|hooks)\.json$", "skill": r"\.agents/skills/cerne-authoring(/SKILL\.md)?$",
+ASSETS = {"hooks": r"\.factory/(settings(\.local)?|hooks)\.json$", "skill": r"\.agents/skills/cerne-authoring(/SKILL\.md)?$",
           "pointer": r"(^|/)AGENTS\.md$", "mcp": r"\.factory/mcp\.json$"}
 
 
@@ -396,7 +415,7 @@ def harness_lists():
     for asset in ASSETS:
         expect("ok" in states(x, asset), f"harness: the {asset} of Droid is not listed as ok: {states(x, asset)}")
     saved = x.tree()
-    breaks = {"hooks": lambda: [os.remove(x.file(f".factory/{n}")) for n in ("settings.json", "hooks.json") if os.path.exists(x.file(f".factory/{n}"))],
+    breaks = {"hooks": lambda: [os.remove(x.file(f".factory/{n}")) for n in ("settings.local.json", "hooks.json", "settings.json") if os.path.exists(x.file(f".factory/{n}"))],
               "skill": lambda: shutil.rmtree(x.file(GUIDE_DIR)),
               "pointer": lambda: os.remove(x.file("AGENTS.md")),
               "mcp": lambda: os.remove(x.file(".factory/mcp.json"))}
@@ -415,9 +434,18 @@ def harness_lists():
 def renewal():
     x = Lab("7-renew")
     x.droid()
-    os.remove(x.file(".factory/mcp.json"))
+    expect(not unwired(x), f"not wired: {unwired(x)}")
+    for name in ("settings.local.json", "hooks.json", "settings.json"):  # a managed entry goes missing
+        rel = f".factory/{name}"
+        if os.path.exists(x.file(rel)):
+            data = x.load(rel)
+            for table in (data, data.get("hooks")):
+                if isinstance(table, dict):
+                    table.pop("Stop", None)
+            x.put(rel, data)
+    expect(unwired(x), "the damage did nothing")
     code, out = x.run("next")
-    expect(os.path.exists(x.file(".factory/mcp.json")), f"the renewal did not include Droid: {out[-600:]}")
+    expect(not unwired(x), f"the renewal did not repair Droid's hooks: {unwired(x)}\n{out[-600:]}")
 
 
 def init_signal():
@@ -453,20 +481,21 @@ def crit8():
         x.put(rel, broken)
         out = x.droid()
         expect(read(x.file(rel)) == broken, f"a corrupted {name} was overwritten")
-        if name != "hooks.json":
-            elsewhere = name == "settings.json" and os.path.exists(x.file(".factory/hooks.json")) and not unwired(x)
-            said = any(re.search(r"(?i)skipped|pulad|ignorad", l) and (name in l or "droid" in l.lower()) for l in out.splitlines())
-            expect(said or elsewhere, f"a corrupted {name} is not reported as skipped with what to do: {out}")
+        elsewhere = name == "settings.json" and os.path.exists(x.file(".factory/hooks.json")) and not unwired(x)
+        said = any(re.search(r"(?i)skipped|pulad|ignorad", l) and name in l for l in out.splitlines())
+        expect(said or elsewhere, f"a corrupted {name} is not reported as skipped with what to do: {out}")
 
 
 def judge(item):
     number, check = item
-    try:
-        check()
-        return number, True
-    except Exception as e:
-        print(f"crit {number}: {type(e).__name__}: {str(e)[:1200]}", file=sys.stderr, flush=True)
-        return number, False
+    # a failed criterion runs once more, from clean folders: cerne gives git 5 seconds and a loaded machine can miss that
+    for attempt in (1, 2):
+        try:
+            check()
+            return number, True
+        except Exception as e:
+            print(f"crit {number}, attempt {attempt}: {type(e).__name__}: {str(e)[:1200]}", file=sys.stderr, flush=True)
+    return number, False
 
 
 try:

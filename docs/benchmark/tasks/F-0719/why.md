@@ -22,6 +22,14 @@ Counted: 1, 3, 4, 6, 7, 8, 9, 10, 11. Criteria 2 (the refusal stays as it is whe
 
 The product gives the git on PATH 5 seconds to answer and otherwise works without it, with no history: on a machine far over its load a criterion can fail for that. It did twice on the race case before the shim was warmed, and not on any other.
 
+The section case of criterion 6 was tried on the commit before, in the same state, with a fresh draft that only adds the `ZMEU` line: today's rule already refuses it for the section it holds, so the case asks nothing beyond that rule and stays.
+
+The terms the request takes from another card stay as they are: that card is in neither side's folder, so no side has the advantage.
+
+The draft is read from `in.md`, so that quoting the file name does not satisfy the notice of criterion 7.
+
+A criterion that fails runs once more, from clean folders, and the second answer counts: cerne gives git 5 seconds, and a loaded machine can miss that. It is the same for both sides.
+
 ## Another right implementation, per criterion
 
 A build of the delivery changed to offer `--merge=V` and `--base=V` on one line and to print the merge in Portuguese, with `+`/`-` glued to the line, `--doc=spec` and only the day of the approval, passes all nine (run). The rest were checked by reading the assertions, not built:
@@ -38,6 +46,6 @@ A build of the delivery changed to offer `--merge=V` and `--base=V` on one line 
 
 ## Wordings run against the word searches
 
-- "Nothing changed": passes "the merged text is the current one: nothing written", "F-0001 spec unchanged", "não há mudança: nada foi gravado", "o documento já tem tudo, sem alterações"; fails "F-0001 spec amended".
+- "Nothing changed": passes "the merged text is the current one: nothing written", "F-0001 spec unchanged", "não há mudança: nada foi gravado", "o documento já tem tudo, sem alterações"; also "identical to the current version", "não mudou nada"; fails "F-0001 spec amended". The approval date also passes as "25 Dec 2026".
 - Contradiction: passes "the two changes may conflict in meaning", "as linhas separadas podem se contradizer", "check for inconsistencies between the parts"; fails "read the merged lines".
 - Draft file: passes "your draft lacks them", "o rascunho não tem essas linhas", "the file you passed was not updated"; fails "start the next edit from cerne show".

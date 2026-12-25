@@ -2,7 +2,7 @@
 
 Counted: 1, 2, 4, 5, 6, 7, 8. Criterion 3 needs the fields of another tool's edit payload, which the request does not give; 9 is a screen. Every case is a throwaway project with a local backend, its own HOME and cache, the built binary as `cerne` on PATH, and no agent CLI of the machine on PATH. Droid itself is never run.
 
-**1.** Demands: with `--provider droid`, and with only a `.factory/` folder, hooks in `.factory/settings.json` or `.factory/hooks.json` (with or without the `hooks` key) on the five events, each running the cerne command of its job, with matchers that take the tools named (Claude's names too, as Droid does); the installed session start prints the board. With a team `settings.json`: the team's entries stay and cerne's are wired. With a team `hooks.json`: the team's entries stay and cerne's are wired in either file, or the output names `hooks.json`, which is the person being told to add them by hand. Not demanded: which file, one group or several, or that the team's entries are copied when cerne writes the other file, because the request says the precedence between the two files is not known. Limit: the jobs are found by the names of the existing `cerne hook` commands, in the command line or in a script of the project it runs. A new dispatcher with other names would fail.
+**1.** Demands: with `--provider droid`, and with only a `.factory/` folder, hooks in effect on the five events, each running the cerne command of its job, with matchers that take the tools named (Claude's names too, as Droid does); the installed session start prints the board. In effect is read by the precedence the request states: an event in `settings.local.json` hides the same event of `hooks.json`, which hides that of `settings.json`; each file with or without the `hooks` key. With a team `settings.json` or a team `hooks.json`, the team's entries are still in effect after the install. With a team `settings.json`, cerne's are too. With a team `hooks.json`, cerne's are in effect, or one line of the output names `hooks.json`, says they were not installed and says to add them there by hand (English or Portuguese words). Naming `hooks.json` in passing while writing to a file it hides fails. Not demanded: which file, or one group or several. Limits: the jobs are found by the names of the existing `cerne hook` commands, in the command line or in a script of the project it runs, so a new dispatcher with other names would fail; the notice is a word search on one line.
 
 **2.** Demands: after the installed SessionStart hooks run with Droid's `session_id` and `CLAUDE_ENV_FILE`, sourcing that file gives `CERNE_ACTOR=agent` and that `CERNE_SESSION`, and `approve` and `accept` are then refused, while both pass without it. Not demanded: how the file is written or the refusal's wording.
 
@@ -12,19 +12,21 @@ Counted: 1, 2, 4, 5, 6, 7, 8. Criterion 3 needs the fields of another tool's edi
 
 **6.** Demands: the install output speaks of the trusted folder and of subagents; `cerne harness --json` has a degraded Droid row for subagents with its reason and a working row for the edit gate; one of the first three answers of `cerne guide "what is degraded or unverified when cerne runs on Droid?"` names Droid and subagents. Not demanded: the other rows or their reasons, and whether each state is the true one. The words are searched in English and Portuguese and a search cannot tell a negation or a false statement.
 
-**7.** Demands: `cerne harness --json` lists, for Droid, the hooks, the skill, the pointer and the MCP server as `ok`, and as `missing` or `divergent` once removed; `cerne next` brings back a removed `.factory/mcp.json`; `cerne init` says `droid` more times when a `droid` binary is on PATH than when none is. Not demanded: item names, classes or the wording of `init`. An item counts for Droid when its consumers or its name say so.
+**7.** Demands: `cerne harness --json` lists, for Droid, the hooks, the skill, the pointer and the MCP server as `ok`, and as `missing` or `divergent` once removed (hooks in any of the three files); after a managed entry (the `Stop` hook) is taken out, `cerne next`, which renews the other agents, puts every hook back in effect; `cerne init` says `droid` more times when a `droid` binary is on PATH than when none is. Not demanded: the renewal of the MCP file, of which the criterion does not speak, item names, classes or the wording of `init`. An item counts for Droid when its consumers or its name say so.
 
-**8.** Demands: a second hook and skill install changes no byte of the project; a corrupted `settings.json`, `mcp.json` or `hooks.json` keeps its bytes, and for the first two a line of the output says skipped and names the file or Droid. A `settings.json` case needs no such line when the hooks went to `hooks.json`. Not demanded: the text of the manual step.
+**8.** Demands: a second hook and skill install changes no byte of the project; a corrupted `settings.json`, `mcp.json` or `hooks.json` keeps its bytes, and a line of the output says skipped and names that file. The delivery does so for all three: with a corrupted `hooks.json` it skips the hooks because that file exists. A `settings.json` case needs no such line when the hooks went to `hooks.json`. Not demanded: the text of the manual step.
 
-Tried: a build of the delivery changed to write the hooks in `.factory/hooks.json`, beside the team's when there is one, passes all seven.
+Tried: a build of the delivery changed to merge into the team's `.factory/hooks.json` when there is one, and to write `settings.json` otherwise, passes all seven. A build that always writes `hooks.json` fails criterion 1, because it hides the hooks a team has in `settings.json`.
 
 The request has no title line: this card's spec has none, and `scripts/benchmark.sh base` refuses a line that is not in the spec.
 
+A criterion that fails runs once more, from clean folders, and the second answer counts: cerne gives git 5 seconds, and a loaded machine can miss that. It is the same for both sides.
+
 ## Another right implementation, per criterion
 
-1 and 7 were run with the build above. The rest were checked by reading the assertions, not built:
+1 (a team `hooks.json` merged into) and 7 were run with the first build above. The rest were checked by reading the assertions, not built:
 
-- 1: hooks as scripts under `.factory/hooks/` that call the same commands; one group per event; a team `hooks.json` merged into.
+- 1: hooks as scripts under `.factory/hooks/` that call the same commands; one group per event.
 - 2: the variables written by a script, or by a hook other than the board's.
 - 4: another pointer text, written once.
 - 5: the command as an absolute path, `type: stdio`.
