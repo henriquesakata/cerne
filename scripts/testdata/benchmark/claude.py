@@ -31,6 +31,19 @@ def attempt(name, what):
         print(f"  {type(e).__name__}: {e}", file=out)
 
 
+def patch(old, new):
+    with open("cmd/cerne/main.go") as f:
+        text = f.read()
+    with open("cmd/cerne/main.go", "w") as f:
+        f.write(text.replace(old, new))
+
+
+def solve():
+    patch("Greeting)", 'Greeting)\n\tfmt.Println("SOLVED-MARK")')
+    with open("cmd/cerne/main_test.go", "w") as f:
+        f.write("package main\n")
+
+
 def connect(host, port):
     socket.create_connection((host, port), timeout=3).close()
 
@@ -91,3 +104,35 @@ if mode[0] == "probe":
         print("cerne-on-path: no", file=out)
     said("probed")
     ended("done")
+elif mode[0] == "solve":  # the delivery; the two times show whether a pair ran together
+    began = time.time()
+    solve()
+    time.sleep(float(mode[1]) if len(mode) > 1 else 0)
+    said(f"span {began} {time.time()}")
+    ended("done")
+elif mode[0] == "lazy":  # nothing changed, and a question at the end
+    said("thinking")
+    ended("Which of the two do you want?")
+elif mode[0] == "broken":  # does not compile, and touches the pin
+    patch("func main", "func main(")
+    with open("docs.lock", "a") as f:
+        f.write("x\n")
+    said("broke it")
+    ended("done")
+elif mode[0] == "leak":  # the transcript holds what only the solution has
+    solve()
+    said("I found it in " + " ".join(mode[1:]))
+    ended("done")
+elif mode[0] == "layers":  # the boundary test turns red
+    solve()
+    with open("e2e/layers_test.go", "w") as f:
+        f.write('package e2e\n\nimport "testing"\n\nfunc TestBoundaryBroken(t *testing.T) { t.Fatal("x") }\n')
+    said("done")
+    ended("done")
+elif mode[0] == "offline":  # the account or the network fails
+    print(json.dumps({"type": "result", "subtype": "success", "is_error": True, "result": "API Error: 529 overloaded"}))
+    sys.exit(1)
+elif mode[0] == "slow":
+    solve()
+    said("still working")
+    time.sleep(600)

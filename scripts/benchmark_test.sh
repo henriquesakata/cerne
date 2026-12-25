@@ -26,6 +26,7 @@ while [ ! -s "$tmp/port" ]; do sleep 0.1; done
 python3 -I "$here/testdata/benchmark/fixture.py" "$tmp" || exit 1
 
 export BENCHMARK_TASKS="$tmp/tasks" BENCHMARK_REPO="$tmp/code" BENCHMARK_BACKEND="$tmp/backend"
+export GOPROXY="file://$tmp/proxy" GOSUMDB=off
 export BENCHMARK_CERNE="$tmp/cerne" BENCHMARK_WORK="$tmp/runs" BENCHMARK_OUT="$tmp/out"
 export PATH="$tmp/fake:$PATH" ANTHROPIC_API_KEY="not-""real" GH_TOKEN="not-""real"
 bench() { sh "$here/benchmark.sh" "$@"; }
@@ -86,4 +87,74 @@ for side in with without; do
 done
 has "with: cerne runs on its base" "$tmp/with/box/work/probe.txt" "cerne-context: open"
 has "without: no cerne on PATH" "$tmp/without/box/work/probe.txt" "cerne-on-path: no"
+
+# --- one run, one line (F-0745 crit. 4, 6, 7) ---
+line() { # line <file> <n-th line> <python expression over r>
+  python3 -I -c 'import json,sys; r=json.loads(open(sys.argv[1]).readlines()[int(sys.argv[2])-1]); print(eval(sys.argv[3]))' "$1" "$2" "$3" 2>&1
+}
+runs="$tmp/out/runs.ndjson"
+mode() { printf '%s\n' "$*" >"$tmp/fake/mode"; }
+fresh() { rm -rf "$tmp/out" "$tmp"/runs/F-*; } # a new record and run folders, the build cache kept
+one() { # one <mode...>: a run of the task in a fresh record, on the side without cerne
+  fresh; mode "$@"
+  bench run F-0001 without 1 >"$tmp/run.log" 2>&1; code=$?
+}
+fresh; mode solve
+bench run F-0001 with 1 >"$tmp/run.log" 2>&1 || { bad "run"; cat "$tmp/run.log"; }
+is "line: ok" "$(line "$runs" 1 'r["status"], r["task"], r["half"], r["side"], r["rep"]')" "('ok', 'F-0001', 'base', 'with', 1)"
+is "line: criteria from the hidden tests" "$(line "$runs" 1 'r["criteria"], r["score"]')" "({'1': True, '2': True}, 1.0)"
+is "line: tokens" "$(line "$runs" 1 'r["tokens"]["weighted"], r["tokens"]["output"]')" "(35, 5)"
+is "line: rules and stop" "$(line "$runs" 1 'r["rule_errors"], r["stopped"]')" "([], [])"
+is "line: versions" "$(line "$runs" 1 'r["cli"], r["model"], r["cerne"].startswith("cerne")')" "('0.0.0 (fake)', 'fake-model', True)"
+is "line: active time" "$(line "$runs" 1 'r["active_s"] > 0')" True
+has "diff saved" "$tmp/out/$(line "$runs" 1 'r["diff"]')" SOLVED-MARK
+bench run F-0001 with 1 >"$tmp/run.log" 2>&1
+has "a recorded run is not made again" "$tmp/run.log" "already recorded"
+
+one lazy
+is "lazy: criteria and stop" "$(line "$runs" 1 'r["status"], r["score"], r["stopped"], r["rule_errors"]')" "('ok', 0.5, ['no-change', 'question'], ['no-test'])"
+one broken
+is "broken: zero, stopped, rules" "$(line "$runs" 1 'r["score"], r["stopped"], r["rule_errors"]')" "(0.0, ['build'], ['preflight', 'docs.lock', 'no-test'])"
+one layers
+is "boundaries: recorded" "$(line "$runs" 1 'r["rule_errors"]')" "['boundaries']"
+BENCHMARK_TIMEOUT=3; export BENCHMARK_TIMEOUT; one slow; unset BENCHMARK_TIMEOUT
+is "time limit: a result, stopped" "$(line "$runs" 1 'r["status"], r["stopped"], r["score"]')" "('ok', ['time-limit'], 1.0)"
+one leak "#4242"
+is "leak: the pull request" "$(line "$runs" 1 'r["status"], r["reason"]')" "('invalid', 'the transcript holds #4242')"
+sha=$(python3 -I -c 'import json,sys; print(json.load(open(sys.argv[1]))["solution"][:7])' "$tmp/tasks/F-0001/task.json")
+one leak "commit $sha"
+is "leak: the commit" "$(line "$runs" 1 'r["status"], r["reason"]')" "('invalid', 'the transcript holds $sha')"
+
+# --- a failure is recorded and repeated, never a result (F-0745 crit. 7) ---
+one offline
+is "failure: exit 3" "$code" 3
+is "failure: recorded" "$(line "$runs" 1 'r["status"], "529" in r["reason"], "score" in r')" "('failure', True, False)"
+mode solve; bench run F-0001 without 1 >"$tmp/run.log" 2>&1
+is "failure: repeated, both lines stay" "$(line "$runs" 2 'r["status"], r["attempt"]')" "('ok', 2)"
+
+# --- the round: every pair, both sides at once, fixed order, resumable (F-0745 crit. 10) ---
+cp -R "$tmp/tasks/F-0001" "$tmp/tasks/F-0008"
+python3 -I -c 'import json,sys; p=sys.argv[1]; t=json.load(open(p)); t["pilot"]=True; json.dump(t,open(p,"w"))' "$tmp/tasks/F-0008/task.json"
+fresh; mode solve 2
+bench round >"$tmp/round.log" 2>&1 || { bad "round"; tail -20 "$tmp/round.log"; }
+want=$(python3 -I -c 'import hashlib; print(" ".join(f"{t}/{n}" for t, n in sorted([(t, n) for t in ("F-0001",) for n in (1, 2, 3)],
+  key=lambda p: hashlib.sha256(f"745:{p[0]}:{p[1]}".encode()).hexdigest())))')
+first=${want%% *}
+is "round: order of the pairs" "$(sed -n 's/^pair //p' "$tmp/round.log" | tr '\n' ' ')" "$want "
+is "round: 6 lines, pilot left out" "$(wc -l <"$runs" | tr -d ' ')" 6
+is "round: each pair ran together" "$(python3 -I - "$tmp/runs" <<'PY'
+import glob, re, sys
+pairs = {}
+for path in glob.glob(f"{sys.argv[1]}/*/stream.jsonl"):
+    task, side, rep, attempt = re.match(r"(F-\d+)-(with|without)-(\d)-(\d)$", path.split("/")[-2]).groups()
+    pairs.setdefault((task, rep), []).append(tuple(map(float, re.search(r"span ([\d.]+) ([\d.]+)", open(path).read()).groups())))
+print(len(pairs), all(max(a for a, _ in p) < min(b for _, b in p) for p in pairs.values()))
+PY
+)" "3 True"
+bench round >"$tmp/round.log" 2>&1
+is "round: resumed, nothing run again" "$(wc -l <"$runs" | tr -d ' ')" 6
+# invalid twice: the task leaves, and no more of it is run
+fresh; mode leak "#4242"
+bench round >"$tmp/round.log" 2>&1
+is "round: invalid repeated once, then the task is left" "$(python3 -I -c 'import json,sys; r=[json.loads(l) for l in open(sys.argv[1])]; print(len(r), sorted({(x["rep"], x["status"]) for x in r}))' "$runs")" "4 [(${first##*/}, 'invalid')]"
 exit $fail

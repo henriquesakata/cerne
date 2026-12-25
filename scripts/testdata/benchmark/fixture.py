@@ -1,6 +1,6 @@
 """An invented task for scripts/benchmark_test.sh (F-0745): a tiny Go module whose
 "card" adds a line of output, a documents base and a fake `claude`."""
-import json, os, shutil, subprocess, sys
+import json, os, shutil, subprocess, sys, zipfile
 
 tmp = sys.argv[1]
 here = os.path.dirname(os.path.abspath(__file__))
@@ -25,11 +25,20 @@ def commit(repo, msg):
     git(repo, "commit", "-qm", msg)
 
 
-MAIN = 'package main\n\nimport "fmt"\n\nfunc main() {\n\tfmt.Println("hello")\n}\n'
-write("code/go.mod", "module example.com/tiny\n\ngo 1.22\n")
+# A dependency that only a local proxy holds: the run has to get it without one.
+os.makedirs(f"{tmp}/proxy/example.com/dep/@v")
+write("proxy/example.com/dep/@v/v1.0.0.info", '{"Version":"v1.0.0","Time":"2026-01-01T00:00:00Z"}')
+write("proxy/example.com/dep/@v/v1.0.0.mod", "module example.com/dep\n\ngo 1.22\n")
+with zipfile.ZipFile(f"{tmp}/proxy/example.com/dep/@v/v1.0.0.zip", "w") as z:
+    z.writestr("example.com/dep@v1.0.0/go.mod", "module example.com/dep\n\ngo 1.22\n")
+    z.writestr("example.com/dep@v1.0.0/dep.go", 'package dep\n\nconst Greeting = "hello"\n')
+
+MAIN = 'package main\n\nimport (\n\t"fmt"\n\n\t"example.com/dep"\n)\n\nfunc main() {\n\tfmt.Println(dep.Greeting)\n}\n'
+write("code/go.mod", "module example.com/tiny\n\ngo 1.22\n\nrequire example.com/dep v1.0.0\n")
 write("code/cmd/cerne/main.go", MAIN)
 write("code/e2e/boundaries_test.go", 'package e2e\n\nimport "testing"\n\nfunc TestPackageBoundaries(t *testing.T) {}\n')
-write("code/scripts/preflight.sh", "set -e\ncd \"$(dirname \"$0\")/..\"\ngo vet ./...\n")
+# like the real one, it strips the environment
+write("code/scripts/preflight.sh", 'cd "$(dirname "$0")/.." && env -i HOME="$HOME" PATH="$PATH" TMPDIR="$TMPDIR" go vet ./...\n')
 write("code/CLAUDE.md", "# tiny\n\nEverything else lives in cerne.\n\n## Use cerne\n\n- Start with `cerne next`.\n\n## Conventions\n\n"
       "- Test first (N-0001).\n- Never commit docs.lock or ui/dist.\n")
 write("code/.cernerc", 'project_id = "fix"\nbackend = "git@example.com:acme/docs.git"\n')
@@ -43,11 +52,12 @@ write("code/.claude/hooks/cerne-hook.sh", "cerne next\n")
 write("code/.claude/hooks/go-build.sh", "go build ./cmd/cerne\n")
 write("code/.claude/agents/dev.md", "Use cerne.\n")
 write("code/.github/hooks/cerne.json", "{}\n")
-os.makedirs(f"{tmp}/code/.git", exist_ok=True)
+subprocess.run(["go", "mod", "tidy"], cwd=f"{tmp}/code", check=True, env=dict(env, GOMODCACHE=f"{tmp}/fixmod", GOFLAGS="-modcacherw",
+               GOPROXY=f"file://{tmp}/proxy", GOSUMDB="off"))
 git("code", "init", "-q", "-b", "main")
 commit("code", "before the card")
 git("code", "checkout", "-q", "-b", "card")
-write("code/cmd/cerne/main.go", MAIN.replace('"hello")', '"hello")\n\tfmt.Println("SOLVED-MARK")'))
+write("code/cmd/cerne/main.go", MAIN.replace("Greeting)", 'Greeting)\n\tfmt.Println("SOLVED-MARK")'))
 commit("code", "the card")
 git("code", "checkout", "-q", "main")
 git("code", "merge", "-q", "--no-ff", "card", "-m", "merge the card")
