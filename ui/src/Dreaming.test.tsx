@@ -1161,3 +1161,48 @@ describe('the panel in blocks (F-0739)', () => {
     expect(readFileSync('src/app.css', 'utf8')).toMatch(/\.dreaming-panel-head \{\n  position: sticky;\n  top: 0;/)
   })
 })
+
+describe('Dreaming, notes by condition', () => {
+  const move = (n: number, id: string, cond: string, more: Partial<DreamProposal> = {}): DreamProposal => ({
+    ...base, n, kind: 'trigger', from: 'notes', target: id, target_title: `Note ${id}`, new_when: [cond], text: '', current: '', excerpts: [], sessions: [], ...more,
+  })
+  const queue = [
+    base,
+    move(2, 'N-0001', 'bash:make', { missed: ['F-0001'], gist: 'run make first', fired: { cards: 3, matched: 2, no_record: 1 } }),
+    move(3, 'N-0002', 'bash:make', { relearned: ['F-0002'], fired: { cards: 0, matched: 0, no_record: 4 } }),
+    move(4, 'N-0003', 'always'),
+  ]
+
+  // F-0748 crit. 3, 4: one heading per condition, a line per note with the
+  // evidence and the past cards, and one mark that takes the group, less the
+  // ones taken out.
+  it('groups the proposals by the condition and accepts a group at once', async () => {
+    vi.mocked(fetchDreamProposals).mockResolvedValue(queueOf(queue))
+    vi.mocked(decideDream).mockResolvedValue({ ok: true, id: '', diff: '', memory_dir: '' })
+    open('en')
+    const group = await screen.findByRole('checkbox', { name: 'Select every note of the condition bash:make' })
+    expect(screen.getByRole('checkbox', { name: 'Select every note of the condition always' })).toBeInTheDocument()
+    expect(rows().map((r) => r.textContent)).toEqual([
+      'N-0001 Note N-0001 · fired in 2 of 3 past cards, 1 with no record · missed on F-0001 · new line: run make first',
+      'N-0002 Note N-0002 · past cards: no record · learned again by F-0002',
+      'N-0003 Note N-0003 · every card',
+      expect.stringContaining('N-0007'),
+    ])
+    fireEvent.click(group)
+    expect(screen.getByRole('button', { name: 'Accept 2' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select: N-0002 Note N-0002' }))
+    expect((group as HTMLInputElement).indeterminate).toBe(true)
+    fireEvent.click(screen.getByRole('button', { name: 'Accept 1' }))
+    await waitFor(() => expect(vi.mocked(decideDream).mock.calls).toEqual([['2', 'accept']]))
+  })
+
+  // F-0748 crit. 3: the panel keeps the detail, with the line accepted together.
+  it('shows the evidence and the new line in the panel', async () => {
+    vi.mocked(fetchDreamProposals).mockResolvedValue(queueOf(queue))
+    open('pt-BR', '2')
+    const p = await panel()
+    expect(p).toHaveTextContent('Linha nova, aceita junto: run make first')
+    expect(p).toHaveTextContent('faltou em F-0001')
+    expect(p).toHaveTextContent('dispararia em 2 de 3 cards passados, 1 sem registro')
+  })
+})

@@ -3205,6 +3205,11 @@ export interface DreamProposal {
   // que a passada leu
   new_when?: string[]
   new_components?: string[]
+  // F-0748: os cards que precisaram da nota e não a receberam, os que a
+  // aprenderam de novo, e onde a condição nova teria disparado
+  missed?: string[]
+  relearned?: string[]
+  fired?: { cards: number; matched: number; no_record: number }
   when_before?: string[]
   components_before?: string[]
   lost?: { when?: string[]; components?: string[]; links?: string[] } // what the note that stays does not have

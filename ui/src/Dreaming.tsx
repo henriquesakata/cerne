@@ -31,6 +31,30 @@ type Asked = { p: DreamProposal; error?: string }
 // A contradiction waits for a side, so it is never in a batch (F-0735).
 const canMark = (p: DreamProposal) => p.scope === 'project' && p.kind !== 'instruction' && p.kind !== 'conflict' && !p.stale_why
 
+// A proposal that only says when a note holds is listed under that condition
+// (F-0748); "" for any other.
+const conditionOf = (p: DreamProposal) => (p.kind === 'trigger' && p.new_when?.length && !p.new_components && !p.stale_why ? [...p.new_when].sort().join(', ') : '')
+
+// firedText says in how many past cards the new condition would have fired.
+function firedText(p: DreamProposal, t: Messages): string {
+  if (p.new_when?.includes('always')) return t.dream.everyCard
+  if (p.new_when?.includes('subject')) return t.dream.onlySubject
+  const f = p.fired
+  if (!f) return t.dream.notCounted
+  return f.cards === 0 ? t.dream.noRecord : t.dream.fired(f.matched, f.cards, f.no_record)
+}
+
+const missTexts = (p: DreamProposal, t: Messages) => [
+  p.missed?.length ? t.dream.missedOn(p.missed.join(', ')) : '',
+  p.relearned?.length ? t.dream.learnedBy(p.relearned.join(', ')) : '',
+].filter(Boolean)
+
+// conditionFacts is what a note of a group is decided with, in one line.
+function conditionFacts(p: DreamProposal, t: Messages): string {
+  const answered = (p.notes ?? []).filter((n) => n.helped + n.noise > 0).map((n) => t.dream.answered(n.helped, n.noise))
+  return [firedText(p, t), ...missTexts(p, t), ...answered, p.gist ? t.dream.newLine(p.gist) : ''].filter(Boolean).join(' · ')
+}
+
 // Dreaming (F-0723) is where a person decides what the pass over the sessions
 // proposed (F-0618), or the one over the notes (F-0724): the open proposals on one side, a line each, and the
 // chosen one on the other. Nothing here writes until a click. The chosen one is
@@ -138,6 +162,42 @@ export default function Dreaming({ hash }: { hash: string }) {
     setReport({ ok: chosen.length - failed.length, failed })
     void load.reload()
   }
+  const groups = new Map<string, DreamProposal[]>()
+  if (state === 'open') for (const o of shown) if (conditionOf(o)) groups.set(conditionOf(o), [...(groups.get(conditionOf(o)) ?? []), o])
+  const loose = shown.filter((o) => state !== 'open' || !conditionOf(o))
+  const rowOf = (o: DreamProposal, grouped: boolean) => {
+    const r = dreamRef(o)
+    return (
+      <li key={r}>
+        {state === 'open' && canMark(o) && (
+          <label className="dreaming-mark">
+            <input
+              type="checkbox"
+              aria-label={t.dream.mark(titleText(o))}
+              checked={marked.includes(r)}
+              disabled={!!batch}
+              onChange={(e) => setMarked(e.target.checked ? [...marked, r] : marked.filter((m) => m !== r))}
+            />
+          </label>
+        )}
+        <a
+          href={`${DREAMING}/${r}`}
+          className="dreaming-row"
+          aria-current={r === ref ? 'true' : undefined}
+          ref={r === ref || (!ref && r === back) ? row : undefined}
+        >
+          {grouped ? (
+            <span className="dreaming-row-title"><code>{targets(o)}</code> {o.target_title} · {conditionFacts(o, t)}</span>
+          ) : (
+            <>
+              <span className="dreaming-row-meta"><Meta p={o} /></span>
+              <span className="dreaming-row-title">{joins(o) && <><code>{targets(o)}</code> </>}<Title p={o} /></span>
+            </>
+          )}
+        </a>
+      </li>
+    )
+  }
   const next = decided && (open.find((o) => decided.after.includes(dreamRef(o))) ?? open[0])
   const back = last.current.ref
 
@@ -194,33 +254,31 @@ export default function Dreaming({ hash }: { hash: string }) {
           </div>
         ) : (
           <ul>
-            {shown.map((o) => {
-              const r = dreamRef(o)
+            {[...groups].map(([condition, members]) => {
+              const refs = members.filter(canMark).map(dreamRef)
+              const some = refs.filter((r) => marked.includes(r)).length
               return (
-                <li key={r}>
-                  {state === 'open' && canMark(o) && (
-                    <label className="dreaming-mark">
-                      <input
-                        type="checkbox"
-                        aria-label={t.dream.mark(titleText(o))}
-                        checked={marked.includes(r)}
-                        disabled={!!batch}
-                        onChange={(e) => setMarked(e.target.checked ? [...marked, r] : marked.filter((m) => m !== r))}
-                      />
-                    </label>
+                <Fragment key={condition}>
+                  {refs.length > 0 && (
+                    <li className="dreaming-group">
+                      <label className="dreaming-mark">
+                        <input
+                          type="checkbox"
+                          aria-label={t.dream.markGroup(condition)}
+                          checked={some === refs.length}
+                          ref={(box) => { if (box) box.indeterminate = some > 0 && some < refs.length }}
+                          disabled={!!batch}
+                          onChange={(e) => setMarked([...marked.filter((m) => !refs.includes(m)), ...(e.target.checked ? refs : [])])}
+                        />
+                        <code>{condition}</code>
+                      </label>
+                    </li>
                   )}
-                  <a
-                    href={`${DREAMING}/${r}`}
-                    className="dreaming-row"
-                    aria-current={r === ref ? 'true' : undefined}
-                    ref={r === ref || (!ref && r === back) ? row : undefined}
-                  >
-                    <span className="dreaming-row-meta"><Meta p={o} /></span>
-                    <span className="dreaming-row-title">{joins(o) && <><code>{targets(o)}</code> </>}<Title p={o} /></span>
-                  </a>
-                </li>
+                  {members.map((o) => rowOf(o, true))}
+                </Fragment>
               )
             })}
+            {loose.map((o) => rowOf(o, false))}
           </ul>
         )}
       </section>
@@ -727,6 +785,8 @@ function Place({ p }: { p: DreamProposal }) {
         </div>
       ))}
     </div>
+    {p.new_when && !isPast(p) && <p className="muted">{[firedText(p, t), ...missTexts(p, t)].join(' · ')}</p>}
+    {p.gist && <p>{t.dream.newLineAccepted(p.gist)}</p>}
     {same.map(({ key, now }) => (
       <p key={key} className="muted">{t.dream.lostKind[key]}, {t.dream.unchanged}: {now.length ? <code>{now.join(', ')}</code> : t.dream.nothing}</p>
     ))}
