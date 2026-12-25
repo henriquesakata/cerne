@@ -8,6 +8,7 @@
 #        scripts/benchmark.sh agent <dir>
 #        scripts/benchmark.sh run <task> <with|without> <n>
 #        scripts/benchmark.sh round
+#        scripts/benchmark.sh check <task>
 #   base     writes tasks/<task>/base/, the documents in force when the card was
 #            approved, from a clone of the documents repository (BENCHMARK_BACKEND)
 #   prepare  builds <dir>: box/ is all the agent can see, the rest stays outside
@@ -16,6 +17,8 @@
 #            docs/benchmark/runs.ndjson (pilot.ndjson for a pilot task)
 #   round    every pair of every task but the pilot's, the two sides at once, in
 #            the protocol's order; run it again to resume or to repeat a failure
+#   check    grades the real delivery and the commit before it, with no agent: exit 0
+#            only when every criterion passes on the first and fails on the second
 #
 # The run folders, transcripts included, stay under BENCHMARK_WORK (default
 # $TMPDIR/cerne-benchmark): read them there, never publish them. BENCHMARK_OUT
@@ -29,8 +32,12 @@
 #   base/        the published documents base (written by `base`)
 # and tasks/binary names the commit the cerne of the runs is built from.
 #
-# The agent needs CLAUDE_CODE_OAUTH_TOKEN (`claude setup-token`) or
-# ANTHROPIC_API_KEY: it runs in an empty HOME, without the machine's login.
+# The agent runs in an empty HOME, without the machine's login: put
+# CLAUDE_CODE_OAUTH_TOKEN (`claude setup-token`) or ANTHROPIC_API_KEY in the
+# environment of this script, typed at a silent prompt so it reaches no file,
+# argument or shell history:
+#   read -rs CLAUDE_CODE_OAUTH_TOKEN && export CLAUDE_CODE_OAUTH_TOKEN
+# The CLI gets it through a pipe it reads once, never through its environment.
 set -euo pipefail
 exec python3 -I - "$(cd "$(dirname "$0")/.." && pwd -P)" "$@" <<'PY'
 import hashlib, json, os, re, shutil, signal, socket, subprocess, sys, tempfile, threading, time
@@ -45,6 +52,10 @@ TIMEOUT = int(os.environ.get("BENCHMARK_TIMEOUT", 90 * 60))
 MODEL = "claude-sonnet-5-6"
 API = "api.anthropic.com"
 running, writing = set(), threading.Lock()  # process groups to kill if stopped; the record
+# Taken out at once: nothing this script starts inherits the login.
+LOGIN = {k: v for k in ("CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY") if (v := os.environ.pop(k, ""))}
+DESCRIPTOR = {"CLAUDE_CODE_OAUTH_TOKEN": "CLAUDE_CODE_OAUTH_TOKEN_FILE_DESCRIPTOR",
+              "ANTHROPIC_API_KEY": "CLAUDE_CODE_API_KEY_FILE_DESCRIPTOR"}
 GIT_ENV = {"GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1", "GIT_AUTHOR_NAME": "benchmark",
            "GIT_AUTHOR_EMAIL": "benchmark@localhost", "GIT_COMMITTER_NAME": "benchmark", "GIT_COMMITTER_EMAIL": "benchmark@localhost"}
 
@@ -294,6 +305,10 @@ def profile(box, proxy_port=None, extra_read=(), extra_write=()):
         rules.append(f'(allow network-outbound (remote ip "localhost:{proxy_port}"))')
     # no door to a process outside the sandbox, no keychain, and not the machine's cerne
     rules += ["(deny appleevent-send)", "(deny lsopen)",
+              # nor the arguments and environment of the machine's other processes
+              "(deny process-info*)", "(allow process-info* (target same-sandbox))",
+              # both rules are needed for that: neither alone stops the sysctl
+              '(deny sysctl-read (sysctl-name-regex #"proc"))',
               '(deny mach-lookup (global-name "com.apple.SecurityServer") (global-name "com.apple.securityd.xpc"))']
     tools = ["/bin/launchctl", "/usr/bin/open", "/usr/bin/osascript", "/usr/bin/crontab", "/usr/bin/at", "/usr/bin/mdfind", "/usr/bin/security"]
     rules.append("(deny process-exec* %s)" % " ".join(f"(literal {q(p)})" for p in tools))
@@ -348,9 +363,9 @@ def proxy():
     return server
 
 
-def sandboxed(rules, cmd, cwd, env, timeout, stdin=None, stdout=None, stderr=None):
+def sandboxed(rules, cmd, cwd, env, timeout, stdin=None, stdout=None, stderr=None, fds=()):
     """Runs cmd in the sandbox; returns (exit code or None on time limit, output)."""
-    p = subprocess.Popen(["/usr/bin/sandbox-exec", "-p", rules, *cmd], cwd=cwd, env=env, start_new_session=True,
+    p = subprocess.Popen(["/usr/bin/sandbox-exec", "-p", rules, *cmd], cwd=cwd, env=env, start_new_session=True, pass_fds=fds,
                          stdin=stdin or subprocess.DEVNULL, stdout=stdout or subprocess.PIPE,
                          stderr=stderr or subprocess.STDOUT, text=True, errors="replace")
     running.add(p.pid)
@@ -375,22 +390,27 @@ def run_agent(task, folder, side, stdout, stderr, timeout):
     claude = shutil.which("claude") or die("no claude on PATH")
     claude = os.path.realpath(claude)
     env = agent_env(box, side)
-    auth = {k: os.environ[k] for k in ("CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY") if os.environ.get(k)}
-    if not auth:
+    if not LOGIN:
         die("set CLAUDE_CODE_OAUTH_TOKEN (claude setup-token) or ANTHROPIC_API_KEY")
     server = proxy()
     port = server.getsockname()[1]
-    env.update(auth, HTTPS_PROXY=f"http://127.0.0.1:{port}", HTTP_PROXY=f"http://127.0.0.1:{port}", NO_PROXY="localhost,127.0.0.1")
+    env.update(HTTPS_PROXY=f"http://127.0.0.1:{port}", HTTP_PROXY=f"http://127.0.0.1:{port}", NO_PROXY="localhost,127.0.0.1")
     cmd = [claude, "-p", "--model", MODEL, "--effort", "medium", "--output-format", "stream-json", "--verbose",
            "--permission-mode", "bypassPermissions", "--setting-sources", "project,local", "--strict-mcp-config"]
     if side == "with" and os.path.exists(f"{box}/work/.mcp.json"):
         cmd += ["--mcp-config", ".mcp.json"]
     cmd += ["--disallowedTools", "WebFetch", "WebSearch"]
+    name, value = next(iter(LOGIN.items()))
+    login, write_end = os.pipe()
+    os.write(write_end, value.encode())
+    os.close(write_end)
+    env[DESCRIPTOR[name]] = str(login)
     try:
         with open(f"{task['path']}/request.md") as request:
             rules = profile(box, port, [os.path.dirname(claude)])
-            return sandboxed(rules, cmd, f"{box}/work", env, timeout, stdin=request, stdout=stdout, stderr=stderr)[0]
+            return sandboxed(rules, cmd, f"{box}/work", env, timeout, stdin=request, stdout=stdout, stderr=stderr, fds=(login,))[0]
     finally:
+        os.close(login)
         server.close()
 
 
@@ -574,6 +594,26 @@ def round_():
                 sys.exit(3)
 
 
+def check(task):
+    """The protocol's rule for hidden tests, on the grading ground of the runs."""
+    os.makedirs(WORK, exist_ok=True)
+    tmp = os.path.realpath(tempfile.mkdtemp(prefix=f"check-{task['name']}-", dir=WORK))
+    span = ["diff", "--no-ext-diff", "--no-renames", f"{task['solution']}^1", task["solution"]]
+    with open(f"{tmp}/delivery.patch", "wb") as f:
+        subprocess.run(["git", "-C", REPO, *span, "--binary"], env={**os.environ, **GIT_ENV}, check=True, stdout=f)
+    open(f"{tmp}/none.patch", "w").close()
+    built, after, broken = grade(task, f"{tmp}/delivery", f"{tmp}/delivery.patch", git(REPO, *span, "--name-only").splitlines())
+    _, before, _ = grade(task, f"{tmp}/before", f"{tmp}/none.patch", [])
+    shutil.rmtree(tmp, ignore_errors=True)
+    word = {True: "pass", False: "fail"}
+    for c in after:
+        print(f"crit {c}: delivery {word[after[c]]}, before {word[before[c]]}")
+    if not built:
+        print("the delivery does not build")
+    print(f"rules broken by the delivery: {', '.join(broken) or 'none'}")
+    sys.exit(0 if after and all(after.values()) and not any(before.values()) else 1)
+
+
 def stop(*_):
     for pid in list(running):  # each agent has its own group: without this it would go on spending
         try:
@@ -603,8 +643,10 @@ def main():
             sys.exit(3)
     elif verb == "round" and not args:
         round_()
+    elif verb == "check" and len(args) == 1:
+        check(load_task(args[0]))
     else:
-        die("usage: benchmark.sh base <task> | prepare <task> <with|without> <dir> | agent <dir> | run <task> <with|without> <n> | round")
+        die("usage: benchmark.sh base <task> | prepare <task> <with|without> <dir> | agent <dir> | run <task> <with|without> <n> | round | check <task>")
 
 
 main()
