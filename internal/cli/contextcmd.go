@@ -3,6 +3,8 @@ package cli
 import (
 	"encoding/json"
 	"fmt"
+	"path/filepath"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -25,7 +27,7 @@ func packContexts(repoDir, id string) map[string]string {
 // one read, within a budget.
 func newContextCmd() *cobra.Command {
 	var dir string
-	var asJSON bool
+	var asJSON, all bool
 	var budget int
 	cmd := &cobra.Command{
 		Use:   "context <id>",
@@ -53,11 +55,16 @@ func newContextCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			p, err := app.TaskContext(ctx.repoDir, args[0], budget)
+			contexts := packContexts(ctx.repoDir, args[0])
+			var cut app.PackCut // --all leaves nothing out (F-0743)
+			if !all {
+				cut = app.PackNoteCut(filepath.Dir(ctx.repoDir), ctx.repoDir, args[0], contexts, time.Now())
+			}
+			p, err := app.TaskContextCut(ctx.repoDir, args[0], budget, cut)
 			if err != nil {
 				return err
 			}
-			recordContextDeliveries(cmd, ctx.repoDir, args[0], p.Items, packContexts(ctx.repoDir, p.ID))
+			recordContextDeliveries(cmd, ctx.repoDir, args[0], p.Items, contexts)
 			recordRead(cmd, ctx.repoDir, p.ID)
 			if asJSON {
 				enc := json.NewEncoder(cmd.OutOrStdout())
@@ -72,5 +79,6 @@ func newContextCmd() *cobra.Command {
 	_ = cmd.Flags().MarkHidden("dir")
 	cmd.Flags().IntVar(&budget, "budget", app.DefaultContextBudget, "ceiling in estimated tokens (~4 bytes each)")
 	cmd.Flags().BoolVar(&asJSON, "json", false, "machine-readable JSON output")
+	cmd.Flags().BoolVar(&all, "all", false, "every note of the neighbourhood, also those delivered cards called noise, in the usual order")
 	return cmd
 }

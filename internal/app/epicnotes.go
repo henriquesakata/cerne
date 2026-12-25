@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io/fs"
 	"maps"
 	"slices"
@@ -309,6 +310,31 @@ func groupRejects(receipts []noteReceipt, answers map[string]noteAnswer,
 		if !by[ids[0]].read && !by[ids[1]].read {
 			out[note] = false
 		}
+	}
+	return out
+}
+
+// NotServedBy names whom the notes a cut left out did not serve: the groups
+// that reject them, epic being the open epic's id.
+func NotServedBy(groups NoteRejection, epic string) string {
+	switch {
+	case !groups.Context:
+		return "the delivered cards of epic " + epic
+	case !groups.Epic:
+		return "the delivered cards that got them in the same context"
+	}
+	return "the delivered cards of epic " + epic + " or those that got them in the same context"
+}
+
+// leftOutIDs caps the ids a left-out line names.
+const leftOutIDs = 10
+
+// NamedIDs is the first ten of ids, and how many it does not name.
+func NamedIDs(ids []string) string {
+	n := min(len(ids), leftOutIDs)
+	out := strings.Join(ids[:n], ", ")
+	if len(ids) > n {
+		out += fmt.Sprintf(" and %d more", len(ids)-n)
 	}
 	return out
 }

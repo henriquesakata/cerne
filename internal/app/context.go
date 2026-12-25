@@ -71,6 +71,14 @@ type ContextItem struct {
 	Unreadable bool `json:"unreadable,omitempty"`
 }
 
+// LeftOut is a note the package does not list because a `noise` answer rejects
+// it (F-0743).
+type LeftOut struct {
+	ID    string `json:"id"`
+	Title string `json:"title"`
+	Why   string `json:"why"`
+}
+
 // UnreviewedMark ends the line of a note an agent wrote that no person kept (F-0622).
 const UnreviewedMark = " (not reviewed)"
 
@@ -114,11 +122,14 @@ type TaskPack struct {
 	Omitted    map[string]int `json:"omitted,omitempty"`
 	// OmittedBodies counts the ring (a) bodies the budget left out.
 	OmittedBodies int `json:"omitted_bodies,omitempty"`
+	// LeftOut are the notes TaskContextCut left out of the neighbourhood.
+	LeftOut []LeftOut `json:"left_out,omitempty"`
 	// Precedents are up to three delivered cards like this one and what they went
 	// through (F-0696). The budget never cuts them: it cuts the rings first.
 	Precedents []Precedent `json:"precedents,omitempty"`
 
-	demand onDemandSet // what OnDemand counts, recounted at each cut
+	demand  onDemandSet // what OnDemand counts, recounted at each cut
+	leftWhy string      // whom the notes of LeftOut did not serve, all together
 }
 
 // TaskContext assembles the package of id within budget tokens (<= 0: the
@@ -155,8 +166,16 @@ func taskContext(repoDir, id string, budget int, content bool, cut PackCut) (Tas
 	if err != nil {
 		return TaskPack{}, err
 	}
-	p := TaskPack{ID: t.f.ID, Title: t.f.Title, State: string(t.f.State), Items: t.neighbourhood(repoDir, notes, refs, decs, true, content, cut),
+	items, left := t.neighbourhood(repoDir, notes, refs, decs, true, content, cut)
+	p := TaskPack{ID: t.f.ID, Title: t.f.Title, State: string(t.f.State), Items: items,
 		Components: t.f.Components, Budget: budget}
+	var groups NoteRejection
+	for _, n := range left {
+		r := cut.Cut[n.ID]
+		groups.Epic, groups.Context = groups.Epic || r.Epic, groups.Context || r.Context
+		p.LeftOut = append(p.LeftOut, LeftOut{ID: n.ID, Title: n.Title, Why: NotServedBy(r, cut.Epic)})
+	}
+	p.leftWhy = NotServedBy(groups, cut.Epic)
 	for i, it := range p.Items { // ring (a) holds only what is in force
 		if it.Ring == "a" && (it.Kind == "note" || it.Kind == "decision") {
 			body, err := linkedBody(filepath.Join(repoDir, "content", it.Kind+"s", it.ID+".md"))
@@ -201,7 +220,8 @@ func TaskIndex(repoDir, id string) ([]ContextItem, error) {
 	if err != nil {
 		return nil, err
 	}
-	return t.neighbourhood(repoDir, notes, nil, nil, false, false, PackCut{}), nil
+	items, _ := t.neighbourhood(repoDir, notes, nil, nil, false, false, PackCut{})
+	return items, nil
 }
 
 // StageDoc is the document of a feature's stage (F-0338) among the real ones
@@ -316,7 +336,7 @@ func linkedBody(file string) (string, error) {
 // neighbourhood lists rings (a) to (c), and (d) with content; without full only
 // notes are listed and no other entity is loaded. cut leaves out of rings (b)
 // and (c) what a `noise` answer rejects, and orders ring (c) (F-0743).
-func (t task) neighbourhood(repoDir string, notes []store.Note, refs []store.Reference, decs []store.Decision, full, content bool, cut PackCut) []ContextItem {
+func (t task) neighbourhood(repoDir string, notes []store.Note, refs []store.Reference, decs []store.Decision, full, content bool, cut PackCut) (out []ContextItem, left []store.Note) {
 	byID := make(map[string]store.Note, len(notes))
 	for _, n := range notes {
 		byID[n.ID] = n
@@ -335,7 +355,6 @@ func (t task) neighbourhood(repoDir string, notes []store.Note, refs []store.Ref
 	if t.epic != nil {
 		seen[t.epic.ID] = true
 	}
-	var out []ContextItem
 	add := func(id, ring, why string) {
 		if seen[id] {
 			return
@@ -347,6 +366,7 @@ func (t task) neighbourhood(repoDir string, notes []store.Note, refs []store.Ref
 			}
 			if (ring == "b" || ring == "c") && cut.Cut[id].Noise {
 				seen[id] = true // not back through the search index
+				left = append(left, n)
 				return
 			}
 			it.Kind, it.Title, it.State, it.Gist, it.Sources = "note", n.Title, string(n.State), n.Gist, sources[id]
@@ -513,7 +533,7 @@ func (t task) neighbourhood(repoDir string, notes []store.Note, refs []store.Ref
 	if out == nil {
 		out = []ContextItem{}
 	}
-	return out
+	return out, left
 }
 
 // linkedTo lists what is linked to owner, in ring (a) order: what its documents
@@ -916,8 +936,15 @@ func (p TaskPack) Text() string {
 	for _, it := range p.Items {
 		b.WriteString(it.line(p.Compact))
 	}
-	if len(p.Items) == 0 && !p.Compact {
+	if len(p.Items) == 0 && !p.Compact && len(p.LeftOut) == 0 {
 		fmt.Fprintf(&b, "(empty: nothing links to %s, and no active note matches its paths, components or terms)\n", p.ID)
+	}
+	if len(p.LeftOut) > 0 {
+		ids := make([]string, len(p.LeftOut))
+		for i, n := range p.LeftOut {
+			ids[i] = n.ID
+		}
+		fmt.Fprintf(&b, "Left out (they did not serve %s): %s. All of them: cerne context %s --all\n", p.leftWhy, NamedIDs(ids), p.ID)
 	}
 	if len(p.Precedents) > 0 {
 		b.WriteString("\n## precedents (delivered cards like this one, from the backend: cerne cost <id> for the numbers)\n")

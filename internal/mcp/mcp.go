@@ -139,6 +139,7 @@ type showArgs struct {
 type contextArgs struct {
 	ID     string `json:"id" jsonschema:"feature, epic, task or bug id, e.g. F-0363, T-0017"`
 	Budget *int   `json:"budget,omitempty" jsonschema:"ceiling in estimated tokens, 1 to 200000 (default 8000)"`
+	All    bool   `json:"all,omitempty" jsonschema:"also the notes the package leaves out because delivered cards called them noise (listed in left_out)"`
 }
 
 type askArgs struct {
@@ -270,6 +271,9 @@ func addProjectTools(s *sdk.Server, exec Exec, write bool) {
 					return nil, fmt.Errorf("budget %d is outside 1..200000: %w", *in.Budget, ErrBadArgument)
 				}
 				args = append(args, "--budget", strconv.Itoa(*in.Budget))
+			}
+			if in.All {
+				args = append(args, "--all")
 			}
 			return args, nil
 		})

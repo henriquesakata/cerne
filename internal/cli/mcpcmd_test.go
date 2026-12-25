@@ -177,6 +177,7 @@ var allCalls = []struct {
 	{"show", map[string]any{"id": "N-0001"}, []string{"show", "N-0001", "--json"}},
 	{"context", map[string]any{"id": "F-0001"}, []string{"context", "F-0001", "--json"}},
 	{"context", map[string]any{"id": "F-0001", "budget": 1}, []string{"context", "F-0001", "--json", "--budget", "1"}},
+	{"context", map[string]any{"id": "F-0001", "all": true}, []string{"context", "F-0001", "--json", "--all"}},
 	{"ask", map[string]any{"question": "qual banco usar?"}, []string{"ask", "qual banco usar?", "--json"}},
 	{"guide", map[string]any{"query": "settings"}, []string{"guide", "settings", "--json"}},
 	{"tags", map[string]any{}, []string{"tags", "--json"}},                           // F-0536 crit. 1
