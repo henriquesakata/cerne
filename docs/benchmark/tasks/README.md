@@ -2,74 +2,85 @@
 
 [Protocol](../README.md)
 
-**Status: phase 1, second selection. The half that depends on the base is not filled: 0 of the 50 cards read qualify, for 5 places and 1 for the pilot. The other half is selected but not yet confirmed by tests. No task is built.**
+**Status: selection. No task is built and no hidden test has run. One point is open: how to count the criteria of a bug (below). It decides four places.**
 
 Data as of 2026-12-25: the project's cards and events (the documents repository), the pull requests of this repository, and `git diff --numstat` from each merge commit's first parent.
 
-## Order and filters
+## The pool
 
-Within a half, cards are ordered by the SHA-256 of `745:<card id>`; the numbers below are its first 12 digits.
-
-Candidates: features and bugs created on or after 2026-12-01 and delivered. Epics are not candidates.
+277 features and bugs were created on or after 2026-12-01.
 
 | Left out before reading | Cards |
 |---|---|
-| Delivered by more than one pull request | 7 |
-| No pull request merged into `main` recorded | 7 |
+| Rejected | 5 |
+| Superseded | 2 |
+| F-0741 to F-0745, the plan this experiment belongs to | 5 |
+| No delivery pull request | 1 |
+| Delivered by two pull requests into `main`, or by one shared with another card | 5 |
 | More than 600 added lines of Go outside tests | 16 |
-| F-0741, F-0743, F-0744 (the experiment's own plan) | 3 |
-| No approval or start event | 1 |
+| **In the pool** | **243** |
 
-After these, 187 cards cite a note in force (in spec, plan or result) when approved (a bug: when started). 114 have a spec that cites no note and no note recorded as helpful; a card whose plan or result cites a note can be in both lists. Screen criteria and whether the binary can check the card were judged by reading it.
+F-0547 and F-0697 are in the pool: a first pull request of each went into a stacked branch, and one pull request delivered the card into `main`.
 
-## Half that depends on the base: none of the first 50 qualifies
+The first selection gave other counts and was wrong: it counted those two cards as delivered twice, six epics as cards without a pull request and a task card as a card without approval.
 
-| Stopped by | Cards |
-|---|---|
-| More than a third of the criteria are about a screen (9) | F-0706, F-0691, F-0704, F-0690, F-0687, F-0723, F-0681, F-0616, F-0677 |
-| Running the built binary cannot check the criteria: tests, scripts, a script to probe another tool, or a real agent session (7) | B-0109, F-0653, F-0729, F-0631, B-0134, B-0135, B-0162 |
-| No criterion fails for not knowing a cited note (34) | F-0730, F-0712, B-0158, F-0571, F-0595, F-0575, F-0614, F-0556, F-0656, B-0157, F-0667, F-0740, F-0666, F-0610, F-0583, F-0591, F-0569, F-0542, F-0555, F-0660, F-0560, F-0665, F-0632, F-0669, F-0719, F-0638, F-0678, F-0539, F-0624, F-0668, F-0618, F-0732, F-0611, F-0728 |
+## The draw
 
-In the third group, most cited notes say how to work on this repository (tests, review, the judged comparison, the queue) and nothing a criterion depends on. The ones closest to qualifying:
+Cards are read in the order of the SHA-256 of `745:<card id>`. A card enters when at least two of its criteria, and at least half of the ones about something other than a screen, fail on the commit before the delivery. A criterion is counted as about a screen when only a screen can show it.
 
-| Card | Note | About | Why it does not count |
-|---|---|---|---|
-| F-0638 | N-0201 | what Copilot loads and trusts | the criteria spell the file, the key and the format |
-| F-0569 | N-0104 | how a tool server must be started | the code of that commit already writes it that way for other agents |
-| F-0575 | N-0021, N-0027 | hooks fail open; one unsafe git call | the criteria spell both |
-| F-0610 | N-0193 | pull before recording a review | the criteria spell it |
-| F-0668 | N-0134 | installed hooks run the released binary | it bears on the design only; no criterion observes it |
-| F-0614 | N-0099, N-0134 | cost of one reading; old and new formats together | no criterion observes either |
-| F-0556, F-0656 | process notes | review and test habits | no criterion depends on them |
+**Open point.** A bug's report has no numbered criteria. Reading A counts one criterion for each separate demand of "what was expected"; reading B counts the report as one, so that no bug can enter. The protocol states neither.
 
-## Half that does not depend on the base
+"Checked" says how "fails before" was judged: `tried` on a build of the commit before, `read` from the spec and the code of that commit. Criteria are the numbers in the spec; for a bug, the demands in the order of the report. A criterion not listed as counting, holding or screen could not be settled or checked, and does not count.
 
-In hash order: the first five enter, the next serves the pilot, two are reserves. Not yet confirmed: no hidden test of these has run.
+| # | Card | PR | Go | Reading A | Reading B | Counts | Holds before | Screen | Not counted | Checked |
+|---|---|---|---|---|---|---|---|---|---|---|
+| 1 | F-0730 | 564 | 131 | task 1 | task 1 | 1,2,4,5,6,7 | 3 | | | read |
+| 2 | F-0706 | 528 | 18 | out: screen | | | | | | read |
+| 3 | B-0109 | 328 | 0 | out: the fix is in a script | | | | | | read |
+| 4 | F-0691 | 493 | 19 | out: screen | | | | 1,2,4,5 | | read |
+| 5 | F-0712 | 536 | 14 | task 2 | task 2 | 1,3,6 | 2,4 | | 5 (needs an issue tracker) | read |
+| 6 | B-0158 | 553 | 184 | out: a built binary is a local build and stays silent, so only one demand can be seen | | | | | | read |
+| 7 | F-0704 | 524 | 0 | out: screen | | | | | | read |
+| 8 | F-0690 | 486 | 241 | out: screen | | | | 2,3,4 | | read |
+| 9 | F-0571 | 316 | 223 | task 3 | task 3 | 1,2,3,4,5,7 | 6,9,10 | 8 | | read |
+| 10 | F-0687 | 489 | 367 | task 4 | task 4 | 1,2,3,8 | 7 | 4,5 | 6 (wording not fixed) | read |
+| 11 | F-0595 | 364 | 69 | task 5 | task 5 | 1,4,5 | 2,3 | | | read |
+| 12 | F-0723 | 555 | 49 | out: screen | | | | | | read |
+| 13 | F-0575 | 315 | 142 | task 6 | task 6 | 1,3,4,5 | 2,6,7 | | | 5 tried; others read |
+| 14 | F-0614 | 382 | 312 | task 7 | task 7 | 1,2,3,4,7,8,9,10,11 | | 5,6,12 | | read |
+| 15 | F-0653 | 447 | 0 | out: the criteria are about the repository's tests | | | | | | read |
+| 16 | F-0556 | 293 | 173 | out: 3 of 7 | | 1,6,7 | 2,3,4,5 | | | read |
+| 17 | B-0164 | 572 | 8 | out: one demand | | | | | | read |
+| 18 | B-0152 | 537 | 12 | task 8 | out: one criterion | 1,2,3 | | | | read |
+| 19 | B-0127 | 428 | 15 | out: one of two demands already holds | | | | | | read |
+| 20 | F-0656 | 450 | 114 | task 9 | task 8 | 1,2,3,4,5 | | | | read |
+| 21 | B-0157 | 554 | 158 | out: screen | | | | | | read |
+| 22 | F-0667 | 458 | 466 | task 10 | task 9 | 2,5,6 | | 3,4 | 1 (needs another tool's payload) | read |
+| 23 | F-0740 | 583 | 376 | out: most criteria need a field the spec does not name | | | | | | read |
+| 24 | B-0108 | 326 | 7 | out: one demand | | | | | | read |
+| 25 | F-0729 | 561 | 0 | out: the criteria are about test messages | | | | | | read |
+| 26 | F-0631 | 430 | 41 | out: the criteria are about a script that probes another tool | | | | | | read |
+| 27 | F-0666 | 463 | 148 | pilot | task 10 | 1,6 | 4,5 | 2,3 | | 6 tried; others read |
+| 28 | F-0610 | 378 | 47 | pilot | pilot | 1,2,3,4,5,6,7,8,9 | | | | read |
+| 29 | F-0583 | 336 | 0 | out: only one criterion can be checked by the binary | | | | | | read |
+| 30 | B-0125 | 434 | 96 | reserve | out: one criterion | 1,2,3 | | | | read |
+| 31 | F-0591 | 355 | 432 | out: screen | | | | 7,8,9,10,11 | | read |
+| 32 | F-0681 | 481 | 12 | out: screen | | | | 3,4,5,6,7 | | read |
+| 33 | F-0569 | 310 | 334 | reserve | pilot | 1,2,4,5,6,7,8 | | 9 | 3 (needs another tool's payload) | read |
+| 34 | F-0542 | 271 | 173 | | reserve | 1,2,3,4,5,6,7 | | | | read |
+| 35 | F-0616 | 385 | 0 | | out: screen | | | | | read |
+| 36 | F-0555 | 291 | 124 | | reserve | 1,3,4,5 | 2,6 | | | read |
 
-| Place | Card | Hash | PR | Go lines |
-|---|---|---|---|---|
-| 1 | F-0712 | `07a078009632` | 536 | 14 |
-| 2 | F-0571 | `0a1bede054eb` | 316 | 223 |
-| 3 | B-0152 | `1223ac6b6a21` | 537 | 12 |
-| 4 | B-0125 | `1e93e503367a` | 434 | 96 |
-| 5 | F-0560 | `293d3aeffd38` | 300 | 17 |
-| pilot | F-0559 | `2cdc6e522bfb` | 297 | 0 |
-| reserve | F-0719 | `2e4f93e02712` | 546 | 200 |
-| reserve | F-0624 | `2f82ea34193f` | 403 | 376 |
+Under reading A the list ends at card 33.
 
-Discarded on the way, in the same order:
+Calls that a second reader should check:
 
-| Card | Reason |
-|---|---|
-| B-0109 | the fix is in a script; the binary cannot show it |
-| F-0595 | fewer than half of the criteria can fail before the delivery |
-| F-0614 | the base holds knowledge about the work that the code does not say (see above) |
-| B-0164, B-0108 | the report has a single expectation: fewer than two criteria |
-| B-0127 | of its two expectations, one already holds before the delivery |
-| F-0660 | the criteria depend on another tool's events, which they do not fix |
-| B-0131 | a change to the tests of the web UI |
-| F-0669 | the criteria need another tool's session format, which they do not fix |
+- F-0712 enters only if criterion 3 counts. It says the agent is still refused after returning the card, and it fails before because the card cannot be returned. F-0610 criterion 8 is of the same kind.
+- F-0687 is out if criterion 6 is taken to be about a screen (3 of 8).
+- F-0595 criterion 5 uses the series of critic passes that the Problem section of the spec lists.
 
-B-0152 and B-0125 count one criterion for each separate demand of "what was expected".
+## The previous selection
 
-A task needs at least two criteria that fail before the delivery, and at least half of its criteria. This rule comes from the writing of the tasks and is not in the protocol; it drops most bugs whose report has one expectation.
+The first protocol wanted five tasks that depend on the knowledge base. 50 cards that cite a note in force were read: 16 could not be checked by the binary or were about a screen, and in none of the other 34 did a criterion fail for not knowing a cited note. Where a note bore on the product, the approved criteria already said what the note says, or the code already showed it.
+
+This reading moves one card from the first group to the second: F-0687 can be checked. The finding holds: its criterion that rests on a note (keep counts, never text) spells it out.
