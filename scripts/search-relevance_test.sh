@@ -146,6 +146,37 @@ has "an unknown id" "$tmp/gone" "left out: N-0099 is not in the backend: no such
 has "how many were left out" "$tmp/gone" "questions left out of the count: 4"
 has "totals skip them" "$tmp/gone" "all results: top 5 2/2, first 2/2 (every question with an expected entity)"
 
+# F-0741 crit. 8: two binaries on the same copy, each with its own index, and
+# what one gained and lost.
+cat >"$tmp/answers-a.json" <<'JSON'
+{"kept": [["N-0021"], ["N-0021"]], "won": [[], ["F-0001", "N-0026", "N-0027", "N-0023", "N-0025", "N-0022"]],
+ "dropped": [["N-0021"], ["N-0021"]], "hushed": [["N-0021"], []], "woken": [[], []]}
+JSON
+cat >"$tmp/answers-b.json" <<'JSON'
+{"kept": [["N-0021"], ["N-0021"]], "won": [["N-0022"], ["N-0022"]],
+ "dropped": [[], ["N-0021"]], "hushed": [[], []], "woken": [["N-0022"], []]}
+JSON
+printf 'kept\tN-0021\ten\nwon\tN-0022\ten\ndropped\tN-0021\tpt\nhushed\t-\ten\nwoken\t-\tpt\n' >"$tmp/two.tsv"
+: >"$tmp/builds"
+run "$tmp/two.tsv" "$tmp/cache/fix" "$tmp/bin-a" "$tmp/bin-b" >"$tmp/two" 2>"$tmp/two.err" || { bad "two binaries: exit $?"; cat "$tmp/two.err"; }
+grep -q '^A = .*/bin-a$' "$tmp/two" && grep -q '^B = .*/bin-b$' "$tmp/two" && ok "names the two binaries" || bad "no A and B"
+[ "$(sort "$tmp/builds" | tr '\n' ' ')" = "a b " ] && ok "each binary builds its own index once" || { bad "index builds"; cat "$tmp/builds"; }
+has "both positions in a row" "$tmp/two" "-/1${tab}6/1${tab}N-0022${tab}en${tab}won"
+has "totals side by side" "$tmp/two" "group in force: A top 5 2/3, first 2/3  B top 5 2/3, first 2/3 (questions that expect a note, decision, runbook, reference or research)"
+has "all results side by side" "$tmp/two" "all results: A top 5 2/3, first 2/3  B top 5 3/3, first 3/3 (every question with an expected entity)"
+has "gained in the group" "$tmp/two" "  B gained in the group in force: N-0022 won (- → 1)"
+has "lost in the group" "$tmp/two" "  B lost in the group in force: N-0021 dropped (1 → -)"
+has "gained in all results" "$tmp/two" "  B gained in all results: N-0022 won (6 → 1)"
+grep -q 'lost in all results' "$tmp/two" && bad "a loss that did not happen" || ok "no loss in all results"
+has "false answers side by side" "$tmp/two" "unanswerable: the group in force showed something in A 1/2 (en 1/1, pt 0/1)  B 1/2 (en 0/1, pt 1/1)"
+has "a false answer gone" "$tmp/two" "  B gained on the unanswerable: hushed"
+has "a new false answer" "$tmp/two" "  B lost on the unanswerable: woken (N-0022)"
+run "$tmp/two.tsv" "$tmp/cache/fix" "$tmp/bin-a" "$tmp/bin-b" --jobs 1 2>/dev/null | cmp -s "$tmp/two" - && ok "the same round prints the same bytes" || bad "a second round differs"
+run "$tmp/two.tsv" "$tmp/cache/fix" "$tmp/bin-old" "$tmp/bin-b" >"$tmp/mixed" 2>"$tmp/mixed.err" || { bad "old against new: exit $?"; cat "$tmp/mixed.err"; }
+has "old against new" "$tmp/mixed" "group in force: A not returned by this binary (older than F-0720)  B top 5 2/3, first 2/3 (questions that expect a note, decision, runbook, reference or research)"
+grep -q 'in the group in force:' "$tmp/mixed" && bad "an old binary was compared on the group" || ok "an old binary is not compared on the group"
+run "$tmp/two.tsv" "$tmp/cache/fix" "$tmp/bin-a" --jobs 0 >"$tmp/out" 2>&1 && bad "0 jobs accepted" || ok "0 jobs is refused"
+
 # --- the real cerne ---
 # F-0741 crit. 1, 9
 printf 'zebra lamp\tN-0021\n' >"$tmp/real.tsv"
