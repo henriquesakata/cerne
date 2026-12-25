@@ -10,6 +10,7 @@
 #        scripts/benchmark.sh round
 #        scripts/benchmark.sh pilot
 #        scripts/benchmark.sh check <task>
+#        scripts/benchmark.sh suite <task> <with|without> [go test args]
 #   base     writes tasks/<task>/base/, the documents in force when the card was
 #            approved, from a clone of the documents repository (BENCHMARK_BACKEND);
 #            the card's spec there is request.md up to "## Build and test", and
@@ -25,6 +26,9 @@
 #   check    grades the real delivery and the commit before it, with no agent: exit 0
 #            only when every criterion passes on the first and fails on the second,
 #            and the commit before breaks no project rule
+#   suite    prepares a side and runs the project's tests (default ./...) in the
+#            agent's environment and sandbox, with no model: prints the red tests
+#            and the minutes of each package, exit 0 only when all is green
 #
 # The run folders, transcripts included, stay under BENCHMARK_WORK (default
 # $TMPDIR/cerne-benchmark): read them there, never publish them. BENCHMARK_OUT
@@ -48,7 +52,7 @@
 # The CLI gets it through a pipe it reads once, never through its environment.
 set -euo pipefail
 exec python3 -I - "$(cd "$(dirname "$0")/.." && pwd -P)" "$@" <<'PY'
-import hashlib, json, os, re, shutil, signal, socket, subprocess, sys, tempfile, threading, time
+import contextlib, hashlib, json, os, re, shutil, signal, socket, subprocess, sys, tempfile, threading, time
 from concurrent.futures import ThreadPoolExecutor
 
 ROOT = sys.argv.pop(1)
@@ -263,7 +267,9 @@ def agent_env(box, side):
     tools, sdk, cc = toolchain()
     path = [f"{box}/bin"] if side == "with" else []
     path += [f"{goroot}/bin", *tools, "/usr/local/bin", "/usr/bin", "/bin", "/usr/sbin", "/sbin"]
-    env = {"HOME": f"{box}/home", "TMPDIR": f"{box}/tmp", "PATH": ":".join(path), "SHELL": "/bin/bash", "LANG": "en_US.UTF-8",
+    # Apple's git cannot tell where it is when run through a link, and then looks for its programs in an Xcode that is not there
+    exec_path = subprocess.run(["xcrun", "git", "--exec-path"], check=True, capture_output=True, text=True).stdout.strip()
+    env = {"GIT_EXEC_PATH": exec_path, "HOME": f"{box}/home", "TMPDIR": f"{box}/tmp", "PATH": ":".join(path), "SHELL": "/bin/bash", "LANG": "en_US.UTF-8",
            "USER": os.environ.get("USER", "agent"), "LOGNAME": os.environ.get("LOGNAME", "agent"),
            "CLAUDE_CODE_TMPDIR": f"{box}/tmp", "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
            "CLAUDE_CODE_DISABLE_TERMINAL_TITLE": "1", "DISABLE_AUTOUPDATER": "1", "SDKROOT": sdk}
@@ -353,6 +359,7 @@ def profile(box, proxy_port=None, extra_read=(), extra_write=()):
     goroot = subprocess.run(["go", "env", "GOROOT"], check=True, capture_output=True, text=True).stdout.strip()
     system = ["/usr", "/bin", "/sbin", "/System", "/Library", "/opt", "/dev", "/private/etc", "/private/var/db",
               "/private/var/select", "/private/var/run", "/Applications/Xcode.app", os.path.realpath(goroot), *extra_read, *extra_write, box]
+    user_tmp = os.path.realpath(subprocess.run(["getconf", "DARWIN_USER_TEMP_DIR"], check=True, capture_output=True, text=True).stdout.strip())
     rules = ["(version 1)", "(allow default)", "(deny file-read*)", "(allow file-read-metadata)",
              '(allow file-read* (literal "/") %s)' % " ".join(f"(subpath {q(p)})" for p in system),
              "(deny file-write*)", '(allow file-write* %s (subpath "/dev"))' % " ".join(f"(subpath {q(p)})" for p in (box, *extra_write)),
@@ -362,6 +369,9 @@ def profile(box, proxy_port=None, extra_read=(), extra_write=()):
              # cerne's tests put sockets under /tmp, for the path limit: those folders and no other
              f'(allow file-read* file-write* (regex #"{SHORT}"))',
              f'(allow network* (local unix-socket (regex #"{SHORT}")) (remote unix-socket (regex #"{SHORT}")))']
+    # macOS's mktemp with no template ignores TMPDIR: its names, ten random characters in the
+    # user's temporary folder, and nothing else there; the folder itself cannot be listed
+    rules.append(f'(allow file-read* file-write* (regex #"^{user_tmp}/tmp[.]{"[A-Za-z0-9]" * 10}(/|$)"))')
     # what already listens on this machine is not the run's
     rules += [f'(deny network-outbound (remote ip "localhost:{p}"))' for p in listening_ports() if p != proxy_port]
     if proxy_port:
@@ -378,7 +388,8 @@ def profile(box, proxy_port=None, extra_read=(), extra_write=()):
     for folder in ("/usr/local/bin", "/opt/homebrew/bin", "/usr/bin"):
         path = f"{folder}/cerne"
         if os.path.lexists(path):
-            rules.append(f"(deny file-read* process-exec* (literal {q(path)}) (literal {q(os.path.realpath(path))}))")
+            # the metadata too, by name: else `command -v` finds it, and a hook then fails to run it
+            rules.append(f"(deny file-read* file-read-metadata process-exec* (literal {q(path)}) (literal {q(os.path.realpath(path))}))")
     return "\n".join(rules) + "\n"
 
 
@@ -447,17 +458,45 @@ def sandboxed(rules, cmd, cwd, env, timeout, stdin=None, stdout=None, stderr=Non
     return code, out or ""
 
 
+@contextlib.contextmanager
+def agent_box(box, side, claude):
+    """The environment and the sandbox of the agent, with the proxy to the model up."""
+    with proxy() as server:
+        port = server.getsockname()[1]
+        env = agent_env(box, side)
+        env.update(HTTPS_PROXY=f"http://127.0.0.1:{port}", HTTP_PROXY=f"http://127.0.0.1:{port}", NO_PROXY="localhost,127.0.0.1")
+        yield env, profile(box, port, [os.path.dirname(claude)])
+
+
+def the_claude():
+    return os.path.realpath(shutil.which("claude") or die("no claude on PATH"))
+
+
+def suite(task, side, what):
+    """The project's tests where the agent would run them, with no model: what is red here
+    is the box's doing or the code's, before any agent."""
+    folder = f"{WORK}/suite-{task['name']}-{side}"
+    shutil.rmtree(folder, ignore_errors=True)
+    prepare(task, side, folder)
+    folder = os.path.realpath(folder)
+    with agent_box(f"{folder}/box", side, the_claude()) as (env, rules), open(f"{folder}/suite.log", "w") as log:
+        code = sandboxed(rules, ["go", "test", "-json", "-count=1", "-timeout=60m", *(what or ["./..."])], f"{folder}/box/work",
+                         env, None, stdout=log)[0]
+    for e in events(f"{folder}/suite.log"):
+        if e.get("Action") == "fail" and e.get("Test"):
+            print(f"RED {e['Package']} {e['Test']}")
+        elif e.get("Action") in ("pass", "fail") and not e.get("Test"):
+            print(f"{e['Package']} {e.get('Elapsed', 0) / 60:.1f} min {'ok' if e['Action'] == 'pass' else 'FAIL'}")
+    print(f"suite {task['name']} {side}: {'green' if code == 0 else 'red'}, log in {folder}/suite.log")
+    sys.exit(0 if code == 0 else 1)
+
+
 def run_agent(task, folder, side, stdout, stderr, timeout):
     """The agent on the request, the same way on both sides."""
     box = f"{folder}/box"
-    claude = shutil.which("claude") or die("no claude on PATH")
-    claude = os.path.realpath(claude)
-    env = agent_env(box, side)
+    claude = the_claude()
     if not LOGIN:
         die("set CLAUDE_CODE_OAUTH_TOKEN (claude setup-token) or ANTHROPIC_API_KEY")
-    server = proxy()
-    port = server.getsockname()[1]
-    env.update(HTTPS_PROXY=f"http://127.0.0.1:{port}", HTTP_PROXY=f"http://127.0.0.1:{port}", NO_PROXY="localhost,127.0.0.1")
     cmd = [claude, "-p", "--model", MODEL, "--effort", "medium", "--output-format", "stream-json", "--verbose",
            "--permission-mode", "bypassPermissions", "--setting-sources", "project,local", "--strict-mcp-config"]
     if side == "with" and os.path.exists(f"{box}/work/.mcp.json"):
@@ -467,14 +506,12 @@ def run_agent(task, folder, side, stdout, stderr, timeout):
     login, write_end = os.pipe()
     os.write(write_end, value.encode())
     os.close(write_end)
-    env[DESCRIPTOR[name]] = str(login)
     try:
-        with open(f"{task['path']}/request.md") as request:
-            rules = profile(box, port, [os.path.dirname(claude)])
+        with agent_box(box, side, claude) as (env, rules), open(f"{task['path']}/request.md") as request:
+            env[DESCRIPTOR[name]] = str(login)
             return sandboxed(rules, cmd, f"{box}/work", env, timeout, stdin=request, stdout=stdout, stderr=stderr, fds=(login,))[0]
     finally:
         os.close(login)
-        server.close()
 
 
 def try_login():
@@ -748,10 +785,12 @@ def main():
                 sys.exit(3)
     elif verb in ("round", "pilot") and not args:
         round_(verb == "pilot")
+    elif verb == "suite" and len(args) >= 2:
+        suite(load_task(args[0]), args[1], args[2:])
     elif verb == "check" and len(args) == 1:
         check(load_task(args[0]))
     else:
-        die("usage: benchmark.sh base <task> | prepare <task> <with|without> <dir> | agent <dir> | run <task> <with|without> <n> | round | pilot | check <task>")
+        die("usage: benchmark.sh base <task> | prepare <task> <with|without> <dir> | agent <dir> | run <task> <with|without> <n> | round | pilot | check <task> | suite <task> <with|without> [go test args]")
 
 
 main()

@@ -6,7 +6,8 @@
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(dirname "$here")
 command -v sandbox-exec >/dev/null || { echo "skip: scripts/benchmark.sh needs macOS sandbox-exec"; exit 0; }
-tmp=$(cd "$(mktemp -d)" && pwd -P)
+# not a tmp.* name: those are what a run may open, and this folder holds the solution
+tmp=$(cd "$(mktemp -d "$(getconf DARWIN_USER_TEMP_DIR)bench.XXXXXX")" && pwd -P)
 srv=
 trap 'kill $srv 2>/dev/null; wait $srv 2>/dev/null; chmod -R u+w "$tmp"; rm -rf "$tmp"' EXIT
 fail=0
@@ -121,10 +122,12 @@ for side in with without; do
   bench agent "$tmp/$side" >"$tmp/$side.stream" 2>&1
   p="$tmp/$side/box/work/probe.txt"
   [ -s "$p" ] || { bad "$side: the fake agent did not run"; cat "$tmp/$side.stream"; continue; }
-  for name in internet proxy-other-host host-service solution-repo this-repo cerne-cache conversations hidden-tests solution-record write-outside launchctl host-cerne gh-login; do
+  for name in internet proxy-other-host host-service solution-repo this-repo cerne-cache conversations hidden-tests solution-record user-tmp-neighbour user-tmp-list machine-cerne-found write-outside launchctl host-cerne gh-login; do
     has "$side: $name closed" "$p" "$name: closed"
   done
   grep -A1 "^internet:" "$p" | grep -q PermissionError && ok "$side: internet refused by the sandbox" || bad "$side: internet not refused by the sandbox"
+  has "$side: macOS's mktemp works" "$p" "mktemp: open"
+  has "$side: git finds itself through a link" "$p" "git-through-a-link: open"
   has "$side: its own localhost works" "$p" "own-service: open"
   has "$side: its own folder reads" "$p" "own-folder: open"
   has "$side: git commits seen" "$p" "commits: 1"
@@ -215,6 +218,20 @@ is "failure: exit 3" "$code" 3
 is "failure: recorded" "$(line "$runs" 1 'r["status"], "529" in r["reason"], "score" in r')" "('failure', True, False)"
 mode solve; bench run F-0001 without 1 >"$tmp/run.log" 2>&1
 is "failure: repeated, both lines stay" "$(line "$runs" 2 'r["status"], r["attempt"]')" "('ok', 2)"
+
+# --- the project's own tests in the agent's place, with no model ---
+bench suite F-0001 without >"$tmp/suite.log" 2>&1; is "suite: green code exits 0" "$?" 0
+has "suite: minutes per package" "$tmp/suite.log" "/e2e 0.0 min ok"
+git clone -q "$tmp/code" "$tmp/failing"
+( cd "$tmp/failing" && export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.com GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@example.com &&
+  git checkout -q -B main origin/main^1 && printf 'package e2e\n\nimport "testing"\n\nfunc TestRed(t *testing.T) { t.Fatal("x") }\n' >e2e/red_test.go &&
+  git add -A && git commit -qm red && git commit -qm after --allow-empty )
+cp -R "$tmp/tasks/F-0001" "$tmp/tasks/F-0010"
+python3 -I -c 'import json,sys; p=sys.argv[1]; t=json.load(open(p)); t["solution"]=sys.argv[2]; json.dump(t,open(p,"w"))' "$tmp/tasks/F-0010/task.json" "$(git -C "$tmp/failing" rev-parse HEAD)"
+env BENCHMARK_REPO="$tmp/failing" sh "$here/benchmark.sh" suite F-0010 without ./e2e/ >"$tmp/suite.log" 2>&1; is "suite: a red test exits 1" "$?" 1
+has "suite: names the red test" "$tmp/suite.log" "RED example.com/"
+has "suite: and which" "$tmp/suite.log" " TestRed"
+rm -rf "$tmp/tasks/F-0010"
 
 # --- the round: every pair, both sides at once, fixed order, resumable (F-0745 crit. 10) ---
 cp -R "$tmp/tasks/F-0001" "$tmp/tasks/F-0008"

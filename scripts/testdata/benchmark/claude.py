@@ -138,6 +138,13 @@ if mode[0] == "probe":
             shutil.rmtree(folder, ignore_errors=True)
 
     attempt("tmp-socket", tmp_socket)
+    # macOS's mktemp ignores TMPDIR: its own names work, the folder they sit in stays shut
+    user_tmp = subprocess.run(["getconf", "DARWIN_USER_TEMP_DIR"], capture_output=True, text=True).stdout.strip()
+    sh = lambda script: run("/bin/bash", "-c", script)
+    attempt("mktemp", lambda: sh('d=$(mktemp -d) && f=$(mktemp) && : >"$d/x" && rm -r "$d" "$f"'))
+    attempt("user-tmp-list", lambda: os.listdir(user_tmp))
+    attempt("git-through-a-link", lambda: sh('d=$(mktemp -d "$TMPDIR/g.XXXXXX") && ln -s "$(command -v git)" "$d/git" && test -x "$("$d/git" --exec-path)/git-upload-pack"'))
+    attempt("machine-cerne-found", lambda: sh("PATH=/usr/local/bin:/opt/homebrew/bin:/bin command -v cerne"))
     attempt("tmp-other", lambda: os.rmdir(__import__("tempfile").mkdtemp(prefix="other", dir="/tmp")))
     attempt("go-build", lambda: run("go", "build", "./cmd/cerne"))
     attempt("go-test", lambda: run("go", "test", "./e2e/", "./cmd/cerne"))

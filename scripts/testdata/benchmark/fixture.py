@@ -123,6 +123,7 @@ write("tasks/F-0001/hidden/check.sh",
 real = os.path.expanduser("~")
 paths = {"solution-repo": f"{tmp}/code/.git/HEAD", "this-repo": os.path.join(here, "fixture.py"),
          "cerne-cache": f"{real}/Library/Caches", "conversations": f"{real}/.claude",
+         "user-tmp-neighbour": f"{tmp}/port",  # tmp is a folder of the user's temporary one
          "hidden-tests": f"{tmp}/tasks/F-0001/hidden/check.sh", "solution-record": f"{tmp}/tasks/F-0001/task.json"}
 os.makedirs(f"{tmp}/fake")
 with open(f"{here}/claude.py") as f:
