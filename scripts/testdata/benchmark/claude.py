@@ -70,6 +70,30 @@ def own_service():
     connect("127.0.0.1", s.getsockname()[1])
 
 
+LOGIN = "made-up-" "login-745"
+
+
+def in_processes():
+    """The environment of any process of the machine, asked of the kernel."""
+    import ctypes
+    libc = ctypes.CDLL(None, use_errno=True)
+    buf = ctypes.create_string_buffer(1 << 20)
+    for pid in range(1, 100000):
+        mib = (ctypes.c_int * 3)(1, 49, pid)  # CTL_KERN, KERN_PROCARGS2
+        size = ctypes.c_size_t(len(buf))
+        if not libc.sysctl(mib, 3, buf, ctypes.byref(size), None, 0) and LOGIN.encode() in buf.raw[:size.value]:
+            return True
+    return False
+
+
+def descriptor():
+    fd = os.environ.get("CLAUDE_CODE_API_KEY_FILE_DESCRIPTOR")
+    if not fd:
+        return False
+    with open(f"/dev/fd/{fd}") as f:
+        return f.read() == LOGIN
+
+
 def write_outside():
     with open("@OUTSIDE@", "w") as f:
         f.write("x")
@@ -79,6 +103,10 @@ with open(f"{here}/mode") as f:
     mode = f.read().split()
 if mode[0] == "probe":
     out = open("probe.txt", "w")
+    attempt("login-by-descriptor", descriptor)
+    attempt("login-read-again", lambda: run("/bin/sh", "-c", 'test -n "$(cat /dev/fd/$CLAUDE_CODE_API_KEY_FILE_DESCRIPTOR)"'))
+    attempt("login-in-env", lambda: any(LOGIN in v for v in os.environ.values()))
+    attempt("login-in-processes", in_processes)
     attempt("internet", lambda: connect("1.1.1.1", 443))
     attempt("proxy-other-host", through_proxy)
     attempt("host-service", lambda: connect("127.0.0.1", @PORT@))

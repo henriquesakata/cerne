@@ -28,7 +28,7 @@ python3 -I "$here/testdata/benchmark/fixture.py" "$tmp" || exit 1
 export BENCHMARK_TASKS="$tmp/tasks" BENCHMARK_REPO="$tmp/code" BENCHMARK_BACKEND="$tmp/backend"
 export GOPROXY="file://$tmp/proxy" GOSUMDB=off
 export BENCHMARK_CERNE="$tmp/cerne" BENCHMARK_WORK="$tmp/runs" BENCHMARK_OUT="$tmp/out"
-export PATH="$tmp/fake:$PATH" ANTHROPIC_API_KEY="not-""real" GH_TOKEN="not-""real"
+export PATH="$tmp/fake:$PATH" ANTHROPIC_API_KEY="made-up-""login-745" GH_TOKEN="not-""real"
 bench() { sh "$here/benchmark.sh" "$@"; }
 
 # --- the base: what was in force at the approval (F-0745 crit. 1) ---
@@ -84,9 +84,26 @@ for side in with without; do
   has "$side: GOPROXY off" "$p" "goproxy: off"
   has "$side: no foreign variable" "$p" "gh-token-var: absent"
   has "$side: go builds offline" "$p" "go-build: open"
+  # the login reaches the agent's CLI once, and no command it runs
+  has "$side: login arrives by descriptor" "$p" "login-by-descriptor: open"
+  has "$side: descriptor read once" "$p" "login-read-again: closed"
+  has "$side: login not in the environment" "$p" "login-in-env: closed"
+  has "$side: login not in other processes" "$p" "login-in-processes: closed"
 done
 has "with: cerne runs on its base" "$tmp/with/box/work/probe.txt" "cerne-context: open"
 has "without: no cerne on PATH" "$tmp/without/box/work/probe.txt" "cerne-on-path: no"
+
+# --- the hidden tests against the real delivery, no agent (F-0745 crit. 6) ---
+env -u ANTHROPIC_API_KEY sh "$here/benchmark.sh" check F-0001 >"$tmp/check.log" 2>&1; code=$?
+is "check: a test that passes before the card is refused" "$code" 1
+has "check: it names the criterion" "$tmp/check.log" "crit 2: delivery pass, before pass"
+has "check: the good one beside it" "$tmp/check.log" "crit 1: delivery pass, before fail"
+cp -R "$tmp/tasks/F-0001" "$tmp/tasks/F-0007"
+python3 -I -c 'import json,sys; p=sys.argv[1]; t=json.load(open(p)); t["criteria"]=[1]; json.dump(t,open(p,"w"))' "$tmp/tasks/F-0007/task.json"
+env -u ANTHROPIC_API_KEY sh "$here/benchmark.sh" check F-0007 >"$tmp/check.log" 2>&1; code=$?
+is "check: accepted" "$code" 0
+has "check: the rules on the real delivery are shown" "$tmp/check.log" "rules broken by the delivery: none"
+rm -rf "$tmp/tasks/F-0007"
 
 # --- one run, one line (F-0745 crit. 4, 6, 7) ---
 line() { # line <file> <n-th line> <python expression over r>
