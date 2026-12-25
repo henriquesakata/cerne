@@ -89,7 +89,7 @@ The same on both sides: a clean environment, no GitHub login, no web tools, no n
 ## What is published
 
 - the request, the hidden tests and the reason of each task, in `tasks/`;
-- the knowledge base each task used, after a person has read it;
+- the knowledge base each task used. A script and an agent read all of it first, and a person read the titles and every excerpt they marked. What that person took out is replaced by a notice, before the round, so the agents used the same text that is published;
 - one line per run in `runs.ndjson`, with the diff the run left. The report is calculated from these lines alone, without spending tokens.
 
 The transcripts are not published: they carry paths and data of the machine that ran them.
