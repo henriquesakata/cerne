@@ -267,7 +267,7 @@ func BuildChatSystemPrompt(repoDir, projDir string, cfg project.Config, channel 
 		// access — byo-key/delegation get no consultation instructions for
 		// commands they cannot execute (criterion 3).
 		b.WriteString("You have READ access to this project's cerne through the command line. ")
-		b.WriteString("Allowed commands: cerne search \"<terms>\", cerne show <id> (any F-/D-/R-/N-/RB-/I-), cerne brief, cerne status, cerne note list, cerne note show <id>, cerne reference list, cerne decision list, cerne idea list --search \"<term>\". ")
+		b.WriteString("Allowed commands: cerne search \"<terms>\", cerne show <id> (any F-/D-/R-/N-/RB-/I-), cerne brief, cerne status, cerne note list, cerne note show <id>, cerne reference list, cerne decision list, cerne idea list --search \"<term>\", cerne feature list, cerne research list. ")
 		b.WriteString("When the answer needs detail beyond the roster above — the spec of a cited feature, a decision, a note, history — CONSULT before answering, instead of guessing or asking the user what cerne answers. ")
 		// F-0258: reading code to specify is not implementing — the role
 		// boundary below still forbids emitting code, diffs or step-by-step

@@ -59,7 +59,9 @@ var AgentReadTools = []string{
 	"Bash(cerne reference list:*)",
 	"Bash(cerne decision list:*)",
 	"Bash(cerne idea list:*)",
-	"Bash(cerne spec check:*)", // lints a draft body; writes nothing (F-0438)
+	"Bash(cerne feature list:*)",  // brief and status name it (F-0744)
+	"Bash(cerne research list:*)", // brief names it (F-0744)
+	"Bash(cerne spec check:*)",    // lints a draft body; writes nothing (F-0438)
 }
 
 // AgentWriteTools is what a CONFIRMED turn adds on top of AgentReadTools
