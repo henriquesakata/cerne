@@ -301,3 +301,17 @@ func TestStatusOpenJSONAllDone(t *testing.T) {
 	wantText(t, runOK(t, "status", "--json", "--open", "--dir", projDir),
 		[]string{`"features": []`, `"epics": []`, `"done": 2`}, nil)
 }
+
+// F-0744 crit. 10: the help and the guide describe the live map.
+func TestLiveMapIsExplained(t *testing.T) {
+	for cmd, wants := range map[string][]string{
+		"brief":  {"what is live", "counted", "--all"},
+		"status": {"not yet done", "counted", "--all"},
+	} {
+		wantText(t, runOK(t, cmd, "--help"), wants, nil)
+	}
+	for _, q := range []string{"how do I list the finished features", "why does cerne brief not list references"} {
+		first, _, _ := strings.Cut(strings.TrimPrefix(runOK(t, "guide", q), "## "), "\n## ")
+		wantText(t, first, []string{"cerne feature list --state done", "cerne reference list", "cerne brief --all"}, nil)
+	}
+}
