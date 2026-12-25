@@ -280,7 +280,8 @@ func hintsBlock(cacheDir, sess, command, suffix string) string {
 }
 
 // projectNotesBlock lists up to 3 not-yet-shown active notes whose bash:
-// trigger matches command, under a header naming the matched words (suffix
+// trigger matches command, the ones that helped a card on it first, and counts
+// the rest with the command that lists them (F-0748), under a header naming the matched words (suffix
 // marks a command that already ran; mark is notes.unreviewed_mark), or "" (no index, no match, no usable
 // session, any failure).
 func projectNotesBlock(cacheDir, repoDir, sess, command, suffix string, mark bool) (string, []string) {
@@ -294,15 +295,20 @@ func projectNotesBlock(cacheDir, repoDir, sess, command, suffix string, mark boo
 		return "", nil
 	}
 	seen := app.SeenNotes(cacheDir, sess)
-	var shown []app.CommandNote
-	for _, n := range notes {
-		if !seen[n.ID] && len(shown) < 3 {
-			shown = append(shown, n)
-		}
-	}
-	if len(shown) == 0 {
+	fresh := slices.DeleteFunc(notes, func(n app.CommandNote) bool { return seen[n.ID] })
+	if len(fresh) == 0 {
 		return "", nil
 	}
+	var triggers []string
+	for _, n := range fresh {
+		if !slices.Contains(triggers, n.Words) {
+			triggers = append(triggers, n.Words)
+		}
+	}
+	shown := firstThree(repoDir, fresh, func(n app.CommandNote) string { return n.ID }, func(c string) bool {
+		w, ok := strings.CutPrefix(c, "bash:")
+		return ok && slices.Contains(triggers, w)
+	})
 	var ids, words []string
 	for _, n := range shown {
 		ids = append(ids, n.ID)
@@ -325,7 +331,36 @@ func projectNotesBlock(cacheDir, repoDir, sess, command, suffix string, mark boo
 	for _, n := range shown {
 		b.WriteString(noteLine(n.ID, n.Title, n.Gist, n.Unreviewed && mark))
 	}
+	if rest := len(fresh) - len(shown); rest > 0 { // the triggers, never the command (B-0110)
+		fmt.Fprintf(&b, "\n(+%d: cerne note list --when %s)", rest, shellArg("bash:"+strings.Join(triggers, " && ")))
+	}
 	return b.String(), ids
+}
+
+// firstThree is the first 3 of notes. Past 3, the ones that helped a delivered
+// card in a context there takes come first (F-0748).
+func firstThree[T any](repoDir string, notes []T, id func(T) string, there func(context string) bool) []T {
+	if len(notes) <= 3 {
+		return notes
+	}
+	helped := app.NotesThatHelped(repoDir, there)
+	first := func(n T) int {
+		if helped[id(n)] {
+			return 0
+		}
+		return 1
+	}
+	out := slices.Clone(notes)
+	slices.SortStableFunc(out, func(a, b T) int { return first(a) - first(b) })
+	return out[:3]
+}
+
+// shellArg is s quoted for a shell when it needs to be.
+func shellArg(s string) string {
+	if strings.ContainsAny(s, " \t'\"") {
+		return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
+	}
+	return s
 }
 
 // mergeCmdRe matches a PR/MR merge at a command position: line start, after

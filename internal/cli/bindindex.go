@@ -36,7 +36,7 @@ func printTaskIndex(w io.Writer, projDir, repoDir, id, work string, command bool
 	} else {
 		items, left, why := cutList(cache, repoDir, id, items, time.Now()) // F-0717
 		if len(items) > 0 {
-			fmt.Fprintf(w, "Notes that inform %s (by a link, a cited path or a shared component; a body: cerne show <id>):\n", id)
+			fmt.Fprintf(w, "Notes that inform %s (by a link, a cited path, a shared component or a rule of every card; a body: cerne show <id>):\n", id)
 		}
 		use := app.NoteUseByContext(cache)
 		items = app.OrderByUse(items, func(it app.ContextItem) app.NoteContext {
@@ -124,6 +124,8 @@ func indexReason(it app.ContextItem, task string) (reason, context string) {
 			return "fires on edits to " + p, "path:" + p
 		}
 		return "cites " + it.Why, "path:" + it.Why
+	case "f":
+		return "holds in every card", "always"
 	case "c":
 		return "shares component " + it.Why, "component:" + it.Why
 	}
