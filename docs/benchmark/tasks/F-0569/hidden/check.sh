@@ -246,14 +246,16 @@ def kept(x, name):
            f"the team's hooks of .factory/{name} are not in effect after the install: {mine}")
 
 
-NOT_INSTALLED = (r"(?i)skip|not (been )?(install|written|writ|add|wire|touch|chang|modif)|left .{0,30}(alone|as is|untouched)|untouched|"
+NOT_INSTALLED = (r"(?i)skip|(\bnot|n't) (be(en)? )?(install|written|writ|add|wire|touch|chang|modif)|left .{0,30}(alone|as is|untouched)|untouched|"
                  r"pulad|ignorad|não .{0,30}(instal|grav|escrit|alter|toc|adicion|acrescent|inclu)|intocad")
-BY_HAND = r"(?i)\badd|merge|paste|copy|by hand|manual|adicion|acrescent|inclu|cole\b|copie|mescl|à mão"
+BY_HAND = r"(?i)\badd\b|merge|paste|copy|by hand|manual|adicion|acrescent|inclu|cole\b|copie|mescl|à mão"
 
 
 def told_to_add(out):
-    """A line says the hooks were not installed and that they go into hooks.json by hand."""
-    return any("hooks.json" in l and re.search(NOT_INSTALLED, l) and re.search(BY_HAND, l) for l in out.splitlines())
+    """The output says, within three lines, that the hooks were not installed and go into hooks.json by hand."""
+    L = out.splitlines()
+    return any("hooks.json" in w and re.search(NOT_INSTALLED, w) and re.search(BY_HAND, w)
+               for w in (" ".join(" ".join(L[i:i+3]).split()) for i in range(len(L))))
 
 
 def crit1():
@@ -482,8 +484,17 @@ def crit8():
         out = x.droid()
         expect(read(x.file(rel)) == broken, f"a corrupted {name} was overwritten")
         elsewhere = name == "settings.json" and os.path.exists(x.file(".factory/hooks.json")) and not unwired(x)
-        said = any(re.search(r"(?i)skipped|pulad|ignorad", l) and name in l for l in out.splitlines())
+        said = says_skipped(out, name)
         expect(said or elsewhere, f"a corrupted {name} is not reported as skipped with what to do: {out}")
+
+
+def says_skipped(out, name):
+    """Within two lines: skipped, and either the file or Droid with what was skipped. The lines every
+    install prints about what Droid lacks do not count."""
+    L = [l for l in out.splitlines() if not re.search(r"(?i)sub-?agent|wake|compact|CERNE_PROVIDER|\bcost\b", l)]
+    what = r"\bmcp\b" if name == "mcp.json" else r"\bhooks?\b"
+    return any(re.search(r"(?i)skipped|pulad|ignorad", w) and (name in w or re.search(r"(?i)droid", w) and re.search("(?i)" + what, w))
+               for w in (" ".join(L[i:i+2]) for i in range(len(L))))
 
 
 def judge(item):

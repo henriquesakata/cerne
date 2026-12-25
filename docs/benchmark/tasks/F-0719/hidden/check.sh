@@ -365,14 +365,15 @@ def crit7():
     expect(re.search(r"(?m)^\s*-.*decisao-um", out), f"no '-' line for the removed one: {out[-1200:]}")
     expect(re.search(r"(?i)contradi|inconsist|incoer|incoher|conflit|conflict|clash|choc|incompat", out), "no warning that separate lines can contradict")
     expect(re.search(r"cerne show F-0001 --doc[ =]spec(?![^\n']*--rev)", out), "no 'cerne show' for the next edit")
-    expect(re.search(r"(?i)draft|rascunho|your file|the file|seu arquivo|o arquivo", out), "no notice about the draft file")
+    expect(re.search(r"(?i)draft|rascunho|your file|the file|seu arquivo|o arquivo|\bin\.md\b.{0,80}(lack|miss|not|n't|não|sem)|(lack|miss|not|n't|não|sem).{0,80}\bin\.md\b", out), "no notice about the draft file")
 
 
 DATE = r"(\d{4}-\d\d-\d\d|\b\d{1,2}/\d{1,2}\b|\b\d{1,2}(st|nd|rd|th)? (de )?(jan|feb|fev|mar|apr|abr|may|mai|jun|jul|aug|ago|sep|set|oct|out|nov|dec|dez)[a-z]*\b|\b(jan|feb|fev|mar|apr|abr|may|mai|jun|jul|aug|ago|sep|set|oct|out|nov|dec|dez)[a-z]*\.? \d{1,2}\b)"
 
 
 def approval_dated(out):
-    return any(re.search(r"(?i)approv|aprov", l) and re.search(rf"(?i){DATE}", l) for l in out.splitlines())
+    L = out.splitlines()
+    return any(re.search(r"(?i)approv|aprov", w) and re.search(rf"(?i){DATE}", w) for w in (" ".join(L[i:i+2]) for i in range(len(L))))
 
 
 def crit8():

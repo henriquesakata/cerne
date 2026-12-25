@@ -26,7 +26,7 @@ The section case of criterion 6 was tried on the commit before, in the same stat
 
 The terms the request takes from another card stay as they are: that card is in neither side's folder, so no side has the advantage.
 
-The draft is read from `in.md`, so that quoting the file name does not satisfy the notice of criterion 7.
+The draft is read from `in.md`, so that quoting the file name does not satisfy the notice of criterion 7; a notice that names `in.md` and says it lacks the lines counts. The approval of criterion 8 and its date are read within two lines.
 
 A criterion that fails runs once more, from clean folders, and the second answer counts: cerne gives git 5 seconds, and a loaded machine can miss that. It is the same for both sides.
 
