@@ -2,6 +2,7 @@ package cli
 
 import (
 	"encoding/json"
+	"maps"
 	"strings"
 	"testing"
 	"time"
@@ -236,4 +237,67 @@ func TestStatusAllDone(t *testing.T) {
 	const line = "No open card: all 2 are done. List them: cerne feature list --state done\n"
 	wantText(t, runOK(t, "status", "--dir", projDir), []string{line, "Total: 2 feature(s)"}, []string{"Card done", "not listed"})
 	wantText(t, runOK(t, "status", "--active", "--dir", projDir), []string{line}, []string{"Card done"})
+}
+
+// F-0744 crit. 6: what the MCP status tool reads — open cards, open epics and
+// the counts, with --active too.
+func TestStatusOpenJSON(t *testing.T) {
+	projDir, _, repoDir := setupProject(t)
+	seedLiveMap(t, repoDir)
+	saveMap(t, repoDir, saveCards(repoDir,
+		store.Feature{ID: "F-0010", Title: "Open epic", State: domain.StateInDevelopment},
+		store.Feature{ID: "F-0011", Title: "Done child", Parent: "F-0010", State: domain.StateDone},
+		store.Feature{ID: "F-0012", Title: "Done epic", State: domain.StateDone},
+		store.Feature{ID: "F-0013", Title: "Done grandchild", Parent: "F-0012", State: domain.StateDone},
+	))
+	type answer struct {
+		Features []store.Feature `json:"features"`
+		Epics    []struct {
+			ID, Title   string
+			Done, Total int
+		} `json:"epics"`
+		Counts   map[string]int `json:"counts"`
+		Gauntlet string         `json:"gauntlet"`
+		Caveats  []store.Caveat `json:"caveats"`
+	}
+	for _, c := range []struct {
+		flags  []string
+		ids    string
+		counts map[string]int
+	}{
+		{nil, "F-0001 F-0002 F-0003 F-0004 F-0010",
+			map[string]int{"done": 5, "superseded": 1, "rejected": 0, "epics_done": 1, "historicals": 0}},
+		{[]string{"--active"}, "F-0001 F-0002 F-0003 F-0010",
+			map[string]int{"done": 5, "implemented": 1, "superseded": 1, "rejected": 0, "epics_done": 1, "historicals": 0}},
+	} {
+		out := runOK(t, append([]string{"status", "--json", "--open", "--dir", projDir}, c.flags...)...)
+		var a answer
+		if err := json.Unmarshal([]byte(out), &a); err != nil {
+			t.Fatalf("%v: %v\n%s", c.flags, err, out)
+		}
+		var ids []string
+		for _, f := range a.Features {
+			ids = append(ids, f.ID)
+		}
+		if got := strings.Join(ids, " "); got != c.ids {
+			t.Errorf("%v: features = %s, want %s", c.flags, got, c.ids)
+		}
+		if !maps.Equal(a.Counts, c.counts) {
+			t.Errorf("%v: counts = %v, want %v", c.flags, a.Counts, c.counts)
+		}
+		if len(a.Epics) != 1 || a.Epics[0].ID != "F-0010" || a.Epics[0].Title != "Open epic" || a.Epics[0].Done != 1 || a.Epics[0].Total != 1 {
+			t.Errorf("%v: epics = %+v", c.flags, a.Epics)
+		}
+		if a.Gauntlet != "on" || len(a.Caveats) != 1 {
+			t.Errorf("%v: gauntlet = %q, caveats = %+v", c.flags, a.Gauntlet, a.Caveats)
+		}
+	}
+}
+
+// F-0744 crit. 8: the MCP view of an all-done project says so in numbers.
+func TestStatusOpenJSONAllDone(t *testing.T) {
+	projDir, _, repoDir := setupProject(t)
+	seedAllDone(t, repoDir)
+	wantText(t, runOK(t, "status", "--json", "--open", "--dir", projDir),
+		[]string{`"features": []`, `"epics": []`, `"done": 2`}, nil)
 }

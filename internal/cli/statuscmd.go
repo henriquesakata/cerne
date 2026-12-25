@@ -62,13 +62,13 @@ var activeGroups = []statusGroup{
 
 func newStatusCmd() *cobra.Command {
 	var dir string
-	var all, active, asJSON bool
+	var all, active, asJSON, open bool
 	cmd := &cobra.Command{
 		Use:   "status",
 		Short: "Show features grouped by state",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runStatus(cmd, dir, all, active, asJSON)
+			return runStatus(cmd, dir, all, active, asJSON, open)
 		},
 	}
 	cmd.Flags().StringVar(&dir, "dir", "", "project directory (defaults to cwd)")
@@ -76,10 +76,14 @@ func newStatusCmd() *cobra.Command {
 	cmd.Flags().BoolVar(&all, "all", false, "include superseded and rejected features")
 	cmd.Flags().BoolVar(&active, "active", false, "show only active work (hides IMPLEMENTED and terminals)")
 	cmd.Flags().BoolVar(&asJSON, "json", false, "machine-readable JSON output (all features)")
+	// --open narrows --json to the live map the MCP status tool returns
+	// (F-0744); the plain --json keeps every card, because scripts read it.
+	cmd.Flags().BoolVar(&open, "open", false, "with --json: open cards and epics, the rest counted")
+	_ = cmd.Flags().MarkHidden("open")
 	return cmd
 }
 
-func runStatus(cmd *cobra.Command, dir string, all, active, asJSON bool) error {
+func runStatus(cmd *cobra.Command, dir string, all, active, asJSON, open bool) error {
 	ctx, err := resolveProject(dir)
 	if err != nil {
 		return err
@@ -105,6 +109,9 @@ func runStatus(cmd *cobra.Command, dir string, all, active, asJSON bool) error {
 	if asJSON {
 		enc := json.NewEncoder(out)
 		enc.SetIndent("", "  ")
+		if open {
+			return enc.Encode(openStatus(features, len(historicals), active, gauntlet, caveats))
+		}
 		return enc.Encode(struct {
 			Features    []store.Feature    `json:"features"`
 			Historicals []store.Historical `json:"historicals"`
@@ -171,14 +178,14 @@ func runStatus(cmd *cobra.Command, dir string, all, active, asJSON bool) error {
 
 	// F-0744: without --all the done cards are one line, not a list.
 	full := all && !active
-	done, open := 0, 0
+	done, pending := 0, 0
 	for _, f := range features {
 		switch f.State {
 		case domain.StateDone:
 			done++
 		case domain.StateSuperseded, domain.StateRejected:
 		default:
-			open++
+			pending++
 		}
 	}
 
@@ -192,7 +199,7 @@ func runStatus(cmd *cobra.Command, dir string, all, active, asJSON bool) error {
 	const listDone = "cerne feature list --state done"
 	switch {
 	case full || done == 0:
-	case open == 0:
+	case pending == 0:
 		fmt.Fprintf(out, "No open card: all %d are done. List them: %s\n\n", done, listDone)
 	case !active:
 		fmt.Fprintf(out, "DONE (%d), not listed: %s\n\n", done, listDone)
@@ -217,6 +224,60 @@ func runStatus(cmd *cobra.Command, dir string, all, active, asJSON bool) error {
 		}
 	}
 	return nil
+}
+
+type openEpic struct {
+	ID    string `json:"id"`
+	Title string `json:"title"`
+	Done  int    `json:"done"`
+	Total int    `json:"total"`
+}
+
+type openCounts struct {
+	Done        int `json:"done"`
+	Implemented int `json:"implemented,omitempty"` // counted only with --active
+	Superseded  int `json:"superseded"`
+	Rejected    int `json:"rejected"`
+	EpicsDone   int `json:"epics_done"`
+	Historicals int `json:"historicals"`
+}
+
+type openAnswer struct {
+	Features []store.Feature `json:"features"`
+	Epics    []openEpic      `json:"epics"`
+	Counts   openCounts      `json:"counts"`
+	Gauntlet string          `json:"gauntlet"`
+	Caveats  []store.Caveat  `json:"caveats,omitempty"`
+}
+
+// openStatus is `status --json --open` (F-0744): what is live as data, what is
+// finished as numbers.
+func openStatus(features []store.Feature, historicals int, active bool, gauntlet string, caveats []store.Caveat) openAnswer {
+	a := openAnswer{Features: []store.Feature{}, Epics: []openEpic{}, Gauntlet: gauntlet, Caveats: caveats}
+	a.Counts.Historicals = historicals
+	for _, f := range features {
+		switch {
+		case f.State == domain.StateDone:
+			a.Counts.Done++
+		case f.State == domain.StateSuperseded:
+			a.Counts.Superseded++
+		case f.State == domain.StateRejected:
+			a.Counts.Rejected++
+		case f.State == domain.StateImplemented && active:
+			a.Counts.Implemented++
+		default:
+			a.Features = append(a.Features, f)
+		}
+	}
+	rows, finished := epicRows(features)
+	a.Counts.EpicsDone = finished
+	for _, r := range rows {
+		if r.open {
+			done, total := store.EpicProgress(r.children)
+			a.Epics = append(a.Epics, openEpic{r.epic.ID, r.epic.Title, done, total})
+		}
+	}
+	return a
 }
 
 // statusLine renders one table row: ID, module padded to width, title,

@@ -359,8 +359,13 @@ func TestMCP_ToolArgv(t *testing.T) {
 		args map[string]any
 		want []string
 	}{
-		{"status", map[string]any{}, []string{"status", "--json"}},
-		{"status", map[string]any{"active": true}, []string{"status", "--json", "--active"}},
+		// F-0744 crit. 6: the live map by default, everything on request.
+		{"status", map[string]any{}, []string{"status", "--json", "--open"}},
+		{"status", map[string]any{"active": true}, []string{"status", "--json", "--open", "--active"}},
+		{"status", map[string]any{"all": true}, []string{"status", "--json"}},
+		{"status", map[string]any{"all": true, "active": true}, []string{"status", "--json", "--open", "--active"}},
+		{"brief", map[string]any{}, []string{"brief", "--json"}},
+		{"brief", map[string]any{"all": true}, []string{"brief", "--json", "--all"}},
 		{"next", map[string]any{}, []string{"next", "--json"}},
 		{"search", map[string]any{"query": "login google"}, []string{"search", "login google"}}, // F-0720 crit. 8
 		{"search", map[string]any{"query": "x", "details": false, "limit": 5}, []string{"search", "x", "--limit", "5"}},
@@ -412,7 +417,8 @@ func TestMCP_RejectsFlagLikeArgs(t *testing.T) {
 		{"guide", map[string]any{"query": "-h"}},
 		{"guide", map[string]any{"query": "  "}},
 		{"ask", map[string]any{"question": "   "}},
-		{"status", map[string]any{"all": true}},
+		{"status", map[string]any{"dir": "/etc"}},
+		{"brief", map[string]any{"all": "yes"}},
 	}
 	for _, c := range cases {
 		fe := &fakeExec{}
