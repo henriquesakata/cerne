@@ -644,3 +644,97 @@ func TestTaskContextResearchDirectory(t *testing.T) {
 		os.Remove(bad)
 	}
 }
+
+// packCutOf rejects noise by a `noise` answer and unread by unread deliveries,
+// and says helped helped in their component.
+func packCutOf(noise, unread []string, helped ...NoteContext) PackCut {
+	p := PackCut{Cut: map[string]NoteRejection{}, Helped: map[NoteContext]bool{}}
+	for _, id := range noise {
+		p.Cut[id] = NoteRejection{Context: true, Noise: true}
+	}
+	for _, id := range unread {
+		p.Cut[id] = NoteRejection{Context: true}
+	}
+	for _, h := range helped {
+		p.Helped[h] = true
+	}
+	return p
+}
+
+// F-0743 crit. 1, 2: only a noise answer cuts, and only what a path or a
+// component brought: a note linked to the task or to its epic stays, and a cut
+// one does not come back through the search index.
+func TestTaskContextCutsNoise(t *testing.T) {
+	repo := contextFixture(t)
+	n, err := store.LoadNote(repo, "N-0009") // the search index's note, now of a component too
+	if err != nil {
+		t.Fatal(err)
+	}
+	n.Components = []string{"cli"}
+	if err := store.SaveNote(repo, n); err != nil {
+		t.Fatal(err)
+	}
+	// N-0001 the task's spec cites, N-0002 informs it, N-0004 only the epic links.
+	p, err := TaskContextCut(repo, "T-0002", DefaultContextBudget,
+		packCutOf([]string{"N-0001", "N-0002", "N-0004", "N-0003", "N-0007", "N-0009"}, []string{"N-0005"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var notes []ringID
+	for _, r := range ringIDs(p.Items) {
+		if strings.HasPrefix(r.ID, "N-") {
+			notes = append(notes, r)
+		}
+	}
+	want := []ringID{{"a", "N-0001"}, {"a", "N-0002"}, {"a", "N-0004"}, {"b", "N-0005"}, {"c", "N-0006"}, {"c", "N-0008"}, {"c", "N-0011"}}
+	if !reflect.DeepEqual(notes, want) {
+		t.Fatalf("notes:\n got %v\nwant %v", notes, want)
+	}
+}
+
+// F-0743 crit. 4: in ring (c), what already helped in that component first,
+// what was left unread last, the rest in today's order between them.
+func TestTaskContextOrdersTheComponentRing(t *testing.T) {
+	repo := contextFixture(t)
+	p, err := TaskContextCut(repo, "T-0002", DefaultContextBudget, packCutOf(nil, []string{"N-0006", "N-0005"},
+		NoteContext{Note: "N-0011", Context: "component:cli"},
+		NoteContext{Note: "N-0007", Context: "component:hooks"})) // another component: nothing
+	if err != nil {
+		t.Fatal(err)
+	}
+	var b, c []string
+	for _, it := range p.Items {
+		switch it.Ring {
+		case "b":
+			b = append(b, it.ID)
+		case "c":
+			c = append(c, it.ID)
+		}
+	}
+	if want := []string{"N-0011", "N-0008", "N-0007", "N-0006"}; !slices.Equal(c, want) {
+		t.Fatalf("ring c = %v, want %v", c, want)
+	}
+	if want := []string{"N-0003", "N-0005"}; !slices.Equal(b, want) {
+		t.Fatalf("ring b = %v, want today's %v", b, want)
+	}
+}
+
+// F-0743 crit. 5: with no answer and no measured delivery the package is
+// today's, byte for byte.
+func TestTaskContextNoHistory(t *testing.T) {
+	repo := contextFixture(t)
+	all, err := TaskContext(repo, "T-0002", DefaultContextBudget)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cut := PackNoteCut(filepath.Dir(repo), repo, "T-0002", map[string]string{"N-0006": "component:hooks"}, time.Now())
+	p, err := TaskContextCut(repo, "T-0002", DefaultContextBudget, cut)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want, _ := json.Marshal(all)
+	got, _ := json.Marshal(p)
+	if p.Text() != all.Text() || string(got) != string(want) {
+		t.Fatalf("got:\n%s\nwant:\n%s", p.Text(), all.Text())
+	}
+}

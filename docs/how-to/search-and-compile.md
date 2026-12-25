@@ -2,7 +2,7 @@
 
 [Documentation map](../../README.md#where-to-start)
 
-Use `cerne search "<words>"` when you know a word from the thing you want. Use `cerne ask "<question>"` for a question in plain language; it ranks the sources and cites them. `cerne brief` is the cheap map of every entity: `id  state  title`. `cerne guide "<question>"` answers how to use cerne itself.
+Use `cerne search "<words>"` when you know a word from the thing you want. Use `cerne ask "<question>"` for a question in plain language; it ranks the sources and cites them. `cerne brief` is the cheap map of what is live: `id  state  title`, with finished work counted (`--all` lists everything). `cerne guide "<question>"` answers how to use cerne itself.
 
 `cerne search` answers a summary, one line per entity: the knowledge in force first, then five other results and the active works. Read one item with `cerne show <id>`. When you need to compare passages, add `--details` for snippets, matching documents and closed works; `--works` lists every matching work.
 

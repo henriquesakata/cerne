@@ -26,13 +26,40 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
 
 ### Changed
 
+- `cerne brief` and `cerne status` show what is live and count what is
+  finished, so their size no longer grows with every card delivered. `brief`
+  counts done features, references and research instead of listing them;
+  `status` counts done features and finished epics, and leaves the done
+  children out of the open ones. Each count names the command that lists it,
+  and `--all` lists everything. `brief --json` follows the same cut and adds
+  `counts`. The MCP tools `brief` and `status` answer the same, and both take
+  `all`. `status` with `active` in MCP used to return every card; it now
+  returns the active ones. `status --active` says how many implemented and
+  done cards it leaves out, a project with only history says so, and `brief`
+  calls its closing number "Total listed above" when something is not listed.
+- `cerne context` leaves out of the package the notes that delivered cards
+  answered `noise` for, when only a cited file or a shared component brought
+  them. It names them in a `Left out` line (`left_out` in `--json`), and
+  `--all` (`all` in the MCP tool) lists every note. A linked note always
+  stays. Among the notes of a shared component, the ones that already helped
+  come first and the unread ones last.
 - The group in force of `cerne search` leaves out auxiliary verbs, pronouns
   and negation, weighs each word by how rare it is, and lists references after
-  the other knowledge. `cerne ask`, `cerne guide` and `cerne context` answer as
-  before.
+  the other knowledge. The weights of `cerne ask`, `cerne guide` and
+  `cerne context` do not change.
 
 ### Upgrading
 
+- Anything that read done features, references or research from
+  `cerne brief --json` or from the MCP `brief` and `status` tools must ask for
+  everything: `cerne brief --all --json`, or `all: true` on the tool.
+  `cerne status --json` on the command line is unchanged.
+- `cerne context` may list fewer notes than before. Use `cerne context <id>
+  --all` for the full list. The `Left out` line of `feature start`, `work
+  start` and `handoff take` now names that command.
+- A note left out comes back when you cite it in the spec or plan. Reading it,
+  or `cerne note feedback <card> --helped`, counts only after
+  `cerne context <card> --all` showed it on that card.
 - The first search after the update rebuilds this machine's search index, once.
   Nothing to do.
 - An older `cerne` that rewrites a note drops its questions, and its

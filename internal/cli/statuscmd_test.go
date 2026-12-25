@@ -195,10 +195,10 @@ func TestStatusEpics(t *testing.T) {
 	}
 }
 
-// TestStatusDone pins the F-0131 acceptance state: a done feature gets its own
-// DONE group after IMPLEMENTED in the default view, counts in the total, shows
-// the [done] short label in the EPICS child list (counting toward the epic
-// rollup), and is hidden by --active like the rest of the finished history.
+// TestStatusDone pins the F-0131 acceptance state: done features are counted in
+// a DONE line after IMPLEMENTED in the default view (listed with --all since
+// F-0744), count in the total and the epic rollup, show [done] in the --all
+// child list, and are hidden by --active like the rest of the finished history.
 func TestStatusDone(t *testing.T) {
 	projDir, _, repoDir := setupProject(t)
 	now := time.Now().UTC()
@@ -225,12 +225,9 @@ func TestStatusDone(t *testing.T) {
 	}
 	// DONE comes after IMPLEMENTED, both done features counted (child + loose).
 	implIdx := strings.Index(out, "IMPLEMENTED (1)")
-	doneIdx := strings.Index(out, "DONE (2)")
+	doneIdx := strings.Index(out, "DONE (2), not listed")
 	if implIdx < 0 || doneIdx < 0 || doneIdx < implIdx {
 		t.Fatalf("want DONE (2) after IMPLEMENTED (1):\n%s", out)
-	}
-	if !strings.Contains(out, "  F-0005  Aceita solta\n") {
-		t.Fatalf("done feature row missing:\n%s", out)
 	}
 	if !strings.Contains(out, "Total: 5 feature(s)\n") {
 		t.Fatalf("total should count done features:\n%s", out)
@@ -239,9 +236,9 @@ func TestStatusDone(t *testing.T) {
 	if !strings.Contains(out, "  F-0001  Epico ativo — 1/2 implemented\n") {
 		t.Fatalf("epic progress should count done child:\n%s", out)
 	}
-	if !strings.Contains(out, "    F-0002  [done]  Filho aceito\n") {
-		t.Fatalf("epic child missing [done] label:\n%s", out)
-	}
+
+	all := runOK(t, "status", "--all", "--dir", projDir)
+	wantText(t, all, []string{"DONE (2)\n", "  F-0005  Aceita solta\n", "    F-0002  [done]  Filho aceito\n"}, nil)
 
 	// --active hides DONE together with IMPLEMENTED.
 	out, err = execCerne(t, "status", "--active", "--dir", projDir)

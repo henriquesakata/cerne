@@ -219,15 +219,16 @@ func TestMCP_ResearchNewRecords(t *testing.T) {
 	}
 }
 
-// F-0548 crit. 9: brief lists the research, in text and in --json.
+// F-0548 crit. 9: brief lists the research, in text and in --json (with --all
+// since F-0744, which counts it in the default map).
 func TestBriefListsResearch(t *testing.T) {
 	projDir, _, _ := setupProject(t)
 	recordResearch(t, projDir, "Quais as dores do SDD?")
-	out, err := execCerne(t, "brief", "--dir", projDir)
+	out, err := execCerne(t, "brief", "--all", "--dir", projDir)
 	if err != nil || !strings.Contains(out, "RESEARCH (1)") || !strings.Contains(out, "Q-0001") || !strings.Contains(out, "Quais as dores do SDD?") {
 		t.Fatalf("brief: %v\n%s", err, out)
 	}
-	out, err = execCerne(t, "brief", "--json", "--dir", projDir)
+	out, err = execCerne(t, "brief", "--all", "--json", "--dir", projDir)
 	var d struct{ Research []struct{ ID, State, Title string } }
 	if err != nil || json.Unmarshal([]byte(out), &d) != nil || len(d.Research) != 1 || d.Research[0].ID != "Q-0001" {
 		t.Fatalf("brief --json: %v\n%s", err, out)

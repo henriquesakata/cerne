@@ -3,6 +3,8 @@ package cli
 import (
 	"encoding/json"
 	"fmt"
+	"path/filepath"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -25,7 +27,7 @@ func packContexts(repoDir, id string) map[string]string {
 // one read, within a budget.
 func newContextCmd() *cobra.Command {
 	var dir string
-	var asJSON bool
+	var asJSON, all bool
 	var budget int
 	cmd := &cobra.Command{
 		Use:   "context <id>",
@@ -40,6 +42,10 @@ func newContextCmd() *cobra.Command {
 			"gist — read a body with 'cerne show <id>'. " +
 			"Up to three delivered cards like it follow as precedents (rework, critic passes, Gauntlet rounds, cerne failures, " +
 			"notes the learnings triage kept), read from the backend; the budget never cuts them. " +
+			"A note of rings (b) and (c) that delivered cards answered noise for (the siblings of an open epic, or the " +
+			"cards that got it in the same context in the last 30 days, from this machine's log) is left out and named in " +
+			"a Left out line; --all lists it. In ring (c) what already helped in that component comes first and what was " +
+			"left unread last. A linked note is never left out. " +
 			"It closes with the counts of what shares a component and " +
 			"stays on demand. Past --budget (estimated tokens) the items of rings (d), (c) and (b) leave first, then " +
 			"the ring (a) bodies, the longest first; only then what is left drops to id and title, and the ring (a) " +
@@ -53,11 +59,16 @@ func newContextCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			p, err := app.TaskContext(ctx.repoDir, args[0], budget)
+			contexts := packContexts(ctx.repoDir, args[0])
+			var cut app.PackCut // --all leaves nothing out (F-0743)
+			if !all {
+				cut = app.PackNoteCut(filepath.Dir(ctx.repoDir), ctx.repoDir, args[0], contexts, time.Now())
+			}
+			p, err := app.TaskContextCut(ctx.repoDir, args[0], budget, cut)
 			if err != nil {
 				return err
 			}
-			recordContextDeliveries(cmd, ctx.repoDir, args[0], p.Items, packContexts(ctx.repoDir, p.ID))
+			recordContextDeliveries(cmd, ctx.repoDir, args[0], p.Items, contexts)
 			recordRead(cmd, ctx.repoDir, p.ID)
 			if asJSON {
 				enc := json.NewEncoder(cmd.OutOrStdout())
@@ -72,5 +83,6 @@ func newContextCmd() *cobra.Command {
 	_ = cmd.Flags().MarkHidden("dir")
 	cmd.Flags().IntVar(&budget, "budget", app.DefaultContextBudget, "ceiling in estimated tokens (~4 bytes each)")
 	cmd.Flags().BoolVar(&asJSON, "json", false, "machine-readable JSON output")
+	cmd.Flags().BoolVar(&all, "all", false, "every note of the neighbourhood, also those delivered cards called noise, in the usual order")
 	return cmd
 }

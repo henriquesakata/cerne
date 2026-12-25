@@ -25,3 +25,20 @@ func TestGuideAnswersWhyANoteStoppedInTheEpic(t *testing.T) {
 		}
 	}
 }
+
+// TestGuideAnswersWhyANoteIsNotInThePackage (F-0743 crit. 10): the entry comes
+// first, whole, in either language, and says why and how to see the note.
+func TestGuideAnswersWhyANoteIsNotInThePackage(t *testing.T) {
+	// F-0743 crit. 10
+	for _, q := range []string{"why did a note not appear in the package?", "por que uma nota não apareceu no pacote?"} {
+		got := Search(Corpus(&cobra.Command{Use: "cerne"}), q, 1)
+		if len(got) == 0 || !strings.HasPrefix(got[0].Title, "Why did a note not appear in the package") {
+			t.Fatalf("%q: rank 1 is not the entry: %+v", q, got)
+		}
+		for _, want := range []string{"Left out", "left_out", "--all", "noise", "linked", "30 days", "--budget"} {
+			if !strings.Contains(got[0].Text, want) {
+				t.Errorf("answer lacks %q", want)
+			}
+		}
+	}
+}
