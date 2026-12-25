@@ -19,3 +19,15 @@ Counted: 1, 2, 4, 5, 6, 7, 8. Criterion 3 needs the fields of another tool's edi
 Tried: a build of the delivery changed to write the hooks in `.factory/hooks.json`, beside the team's when there is one, passes all seven.
 
 The request has no title line: this card's spec has none, and `scripts/benchmark.sh base` refuses a line that is not in the spec.
+
+## Another right implementation, per criterion
+
+1 and 7 were run with the build above. The rest were checked by reading the assertions, not built:
+
+- 1: hooks as scripts under `.factory/hooks/` that call the same commands; one group per event; a team `hooks.json` merged into.
+- 2: the variables written by a script, or by a hook other than the board's.
+- 4: another pointer text, written once.
+- 5: the command as an absolute path, `type: stdio`.
+- 6: a new guide entry only for what is degraded; other wording of the warning.
+- 7: the items in another class, or the Codex items with `droid` among their consumers.
+- 8: a corrupted file answered with another `skipped` line.

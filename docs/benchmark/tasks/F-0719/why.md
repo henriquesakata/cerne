@@ -21,3 +21,17 @@ Counted: 1, 3, 4, 6, 7, 8, 9, 10, 11. Criteria 2 (the refusal stays as it is whe
 **11.** Demands: `--merge` in the help of both commands, in the installed `reference/lifecycle.md` and in the first section of `cerne guide` for the criterion's question. Not demanded: what the text says about it.
 
 The product gives the git on PATH 5 seconds to answer and otherwise works without it, with no history: on a machine far over its load a criterion can fail for that. It did twice on the race case before the shim was warmed, and not on any other.
+
+## Another right implementation, per criterion
+
+A build of the delivery changed to offer `--merge=V` and `--base=V` on one line and to print the merge in Portuguese, with `+`/`-` glued to the line, `--doc=spec` and only the day of the approval, passes all nine (run). The rest were checked by reading the assertions, not built:
+
+- 1: the offer on its own line or not, any sentence.
+- 3: another three-way merge; the revision archived elsewhere.
+- 4: a stale or crossing `--merge` answered by one line or by the whole refusal, with any exit code but zero.
+- 6: an equal merge that exits zero or not; a lock refusal worded anew.
+- 7: a unified diff with headers; the full session id.
+- 8: the approval date as `25/12` or `Dec 25`.
+- 9: `merged` in the payload or at the top of the event.
+- 10: a command that gives up after the lost push instead of redoing the merge.
+- 11: a new guide entry or the existing one rewritten.
