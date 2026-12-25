@@ -1,0 +1,7 @@
+# F-0666: what the hidden test demands
+
+Criteria 2 and 3 are about a screen and are left out of the request and of the measure. Criteria 4 and 5 already hold before the delivery: they stay in the request and are not measured.
+
+**Criterion 1.** For three questions on the terminal (one with `--limit 5`, one with no section) and one through the MCP tool `guide`, a new line of `querylog.ndjson` holds the value `guide`, the question, the number of sections, the first three as `<origin>:<title>` in order, and the session id the environment gave. The catalog, `--topics` and `--json` without a question leave the log as it was. Not demanded: field names (values are searched, not keys), channel, actor, order or number of lines, and what happens outside a project. A section that comes from a reference file has no origin among `faq`, `skill` and `help`, so any of the three is accepted for it.
+
+**Criterion 6.** The first section for the question in the criterion is a FAQ entry whose text names `guide`, names the usage screen (`#/usage`, "Agents usage" or "Uso dos agentes") and says that the questions are logged (`querylog`, "query log", or "question" and "logged"/"recorded" in one sentence). Not demanded: a new entry, a title or any wording. The words are the least that tells this entry apart from the two usage entries that already exist: without the last one, the entry about failed commands passes before the delivery.
