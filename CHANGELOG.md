@@ -23,6 +23,9 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
   `yay -Syu cerne-bin`. The publishing job is in place but stays off until
   the AUR reopens account registration.
   ([#201](https://github.com/henriquesakata/cerne/pull/201))
+- `cerne feature learnings --skip F-NNNN --covered-by N-x` records that a note
+  older than the card already said what it learned. The command checks that
+  the note exists and is older than the start of the card.
 
 ### Changed
 

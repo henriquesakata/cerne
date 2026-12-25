@@ -33,7 +33,7 @@ const learningsDay = "2006-01-02"
 func newFeatureLearningsCmd(dir *string) *cobra.Command {
 	var (
 		featureID, since, reason string
-		skip                     []string
+		skip, coveredBy          []string
 		limit                    int
 		all, asJSON              bool
 	)
@@ -47,15 +47,18 @@ func newFeatureLearningsCmd(dir *string) *cobra.Command {
 			"('cerne note new --informs F-NNNN'); find the existing note it may complement (cerne note list --path <file>, cerne search) " +
 			"and use 'cerne note errata', or replace it with 'cerne note supersede'. --skip F-NNNN[,F-NNNN...] [--reason \"...\"] records that nothing in " +
 			"those features' learnings is durable, all in one commit. " +
+			"Add --covered-by N-x when a note older than the card already said it: the event keeps the id, and the measurement of what the task package delivers counts a lesson learned twice. " +
+			"The note must exist and be older than the start of every card skipped; a note born in the card, or that got an erratum from it, is not one. " +
 			"Without --since or --feature only features concluded since " + learningsTriageSince.Format(learningsDay) + " are listed and the older ones are counted; --since " + learningsHistoryHint.Format(learningsDay) + " lists them.",
 		Example: "  cerne feature learnings                       # the 10 newest pending features\n" +
 			"  cerne feature learnings --all --json          # everything pending, machine-readable\n" +
 			"  cerne feature learnings --feature F-0123      # one feature\n" +
 			"  cerne feature learnings --since 2026-11-01    # concluded since a date\n" +
-			"  cerne feature learnings --skip F-0123 --reason \"only provenance\"",
+			"  cerne feature learnings --skip F-0123 --reason \"only provenance\"\n" +
+			"  cerne feature learnings --skip F-0123 --covered-by N-0131  # that note already said it",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runFeatureLearnings(cmd, *dir, featureID, since, skip, reason, limit, all, asJSON)
+			return runFeatureLearnings(cmd, *dir, featureID, since, skip, coveredBy, reason, limit, all, asJSON)
 		},
 	}
 	cmd.Flags().StringVar(&featureID, "feature", "", "list only this feature (F-NNNN)")
@@ -65,12 +68,16 @@ func newFeatureLearningsCmd(dir *string) *cobra.Command {
 	cmd.Flags().BoolVar(&asJSON, "json", false, "machine-readable JSON output")
 	cmd.Flags().StringSliceVar(&skip, "skip", nil, "record that nothing in these features' learnings is durable (F-NNNN, comma-separated or repeated)")
 	cmd.Flags().StringVar(&reason, "reason", "", "why nothing is durable (with --skip)")
+	cmd.Flags().StringSliceVar(&coveredBy, "covered-by", nil, "the note, older than the card, that already said it (N-NNNN, comma-separated or repeated; with --skip)")
 	return verbs.MarkLocal(cmd)
 }
 
-func runFeatureLearnings(cmd *cobra.Command, dir, featureID, since string, skip []string, reason string, limit int, all, asJSON bool) error {
+func runFeatureLearnings(cmd *cobra.Command, dir, featureID, since string, skip, coveredBy []string, reason string, limit int, all, asJSON bool) error {
 	if reason != "" && len(skip) == 0 {
 		return errors.New("--reason only applies with --skip")
+	}
+	if len(coveredBy) > 0 && len(skip) == 0 {
+		return errors.New("--covered-by only applies with --skip")
 	}
 	if limit < 1 {
 		return fmt.Errorf("--limit must be at least 1, got %d", limit)
@@ -96,7 +103,7 @@ func runFeatureLearnings(cmd *cobra.Command, dir, featureID, since string, skip 
 				ids = append(ids, id)
 			}
 		}
-		if err := app.SkipLearnings(ctx.repoDir, ctx.projDir, ids, reason, time.Now()); err != nil {
+		if err := app.SkipLearnings(ctx.repoDir, ctx.projDir, ids, reason, time.Now(), coveredBy...); err != nil {
 			return err
 		}
 		for _, id := range ids {
@@ -160,6 +167,7 @@ func cutRunes(s string, n int) string {
 // finds it (F-0401).
 func learningsTail(id string) string {
 	return fmt.Sprintf("durable for the next agent? record it: cerne note new \"<title>\" --informs %s --component <topic> (add golden-path for a procedure); nothing durable: cerne feature learnings --skip %s\n", id, id) +
+		"a note older than the card already said it: cerne feature learnings --skip " + id + " --covered-by N-x\n" +
 		"complements or replaces an existing note? find it with 'cerne note list --path <file>' or 'cerne search \"<terms>\"', then 'cerne note errata N-x ...' or record the new note and 'cerne note supersede N-x --by <new id> --reason \"...\"'\n" +
 		"an erratum of a note that informs it, or 'cerne note link N-x --informs " + id + "', after the conclusion already takes this card off the list"
 }

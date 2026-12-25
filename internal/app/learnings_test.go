@@ -438,3 +438,50 @@ func TestSkipLearningsBatchRefusesAllOrNothing(t *testing.T) {
 		t.Error("a refused batch wrote to the backend")
 	}
 }
+
+// F-0747 crit. 5: --skip records the note that already said it, checked to
+// exist and to be older than the start of every card; a refusal writes nothing.
+func TestSkipLearningsCoveredBy(t *testing.T) {
+	repoDir, projDir, _ := newFeatureBackend(t)
+	for _, id := range []string{"F-0001", "F-0002"} {
+		seedLearnFeature(t, repoDir, id, domain.StateImplemented, withLearnings, t0.Add(9*time.Hour), "")
+	}
+	for i, at := range []time.Time{t0.Add(2 * time.Hour), t0.Add(6 * time.Hour)} { // a restart: the first start counts
+		ev := domain.NewEvent("F-0001", "feature.started", nil, "t")
+		ev.ID, ev.At = fmt.Sprintf("start-%d", i), at
+		if err := store.AppendEvent(repoDir, ev); err != nil {
+			t.Fatal(err)
+		}
+	}
+	seedInformingNote(t, repoDir, "N-0001", nil, domain.NoteActive, t0.Add(-time.Hour))
+	seedInformingNote(t, repoDir, "N-0002", nil, domain.NoteSuperseded, t0.Add(time.Hour)) // before F-0001 starts, after F-0002 (no start) is born
+	seedInformingNote(t, repoDir, "N-0003", nil, domain.NoteActive, t0.Add(3*time.Hour))   // between the two starts
+	commitBackend(t, repoDir)
+	at := t0.Add(48 * time.Hour)
+
+	before := treeDigest(t, filepath.Join(repoDir, "events"))
+	for _, tt := range []struct {
+		card, note string
+		err        error
+	}{{"F-0001", "N-0099", ErrNoSuchNote}, {"F-0001", "D-0001", ErrNoSuchNote}, {"F-0001", "N-0003", ErrNoteNotEarlier}, {"F-0002", "N-0002", ErrNoteNotEarlier}} {
+		if err := SkipLearnings(repoDir, projDir, []string{tt.card}, "", at, "N-0001", tt.note); !errors.Is(err, tt.err) || !strings.Contains(err.Error(), tt.note) {
+			t.Errorf("%s by %s: err = %v, want %v", tt.card, tt.note, err, tt.err)
+		}
+	}
+	if treeDigest(t, filepath.Join(repoDir, "events")) != before {
+		t.Error("a refused skip wrote to the backend")
+	}
+	if err := SkipLearnings(repoDir, projDir, []string{"F-0001"}, "seen", at, "n-0001", "N-0002", "N-0001"); err != nil {
+		t.Fatal(err)
+	}
+	if err := SkipLearnings(repoDir, projDir, []string{"F-0002"}, "", at); err != nil {
+		t.Fatal(err)
+	}
+	evs := eventsOf(t, repoDir, "feature.learnings_triaged")
+	if len(evs) != 2 || evs[0].Payload["covered_by"] != "N-0001,N-0002" || evs[0].Payload["reason"] != "seen" {
+		t.Fatalf("events = %+v", evs)
+	}
+	if _, ok := evs[1].Payload["covered_by"]; ok {
+		t.Errorf("a skip with no note carries the field: %+v", evs[1])
+	}
+}
