@@ -357,7 +357,7 @@ func TestCopilotCLIShellIsAgent(t *testing.T) {
 // agentShell sets the agent-shell markers for one test: claudeCode is the
 // CLAUDECODE value, actor the CERNE_ACTOR one, and unset drops CERNE_ACTOR
 // (an empty value and an absent variable are both "no explicit actor"). The
-// Cursor/Copilot markers the invoking shell may carry are cleared (N-0058).
+// Cursor/Copilot markers the invoking shell may carry are cleared (N-0251).
 func agentShell(t *testing.T, claudeCode, actor string, unset bool) {
 	t.Helper()
 	t.Setenv("CURSOR_AGENT", "")

@@ -340,7 +340,7 @@ func own(in Inputs, id string) (Report, error) {
 		files[sess] = tf
 	}
 	var codexFiles map[string][]tfile
-	if len(codexSess) > 0 { // the walk of the Codex home only runs when the ledger has a Codex session (N-0099)
+	if len(codexSess) > 0 { // the walk of the Codex home only runs when the ledger has a Codex session (N-0276)
 		if codexFiles, err = codexSessionFiles(in.CodexRoots, codexSess); err != nil {
 			return Report{ID: id, ByModel: map[string]Counters{}}, err
 		}

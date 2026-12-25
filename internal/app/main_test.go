@@ -11,7 +11,7 @@ import (
 // agent-shell markers of Claude Code, Cursor and Copilot CLI (B-0030, F-0428,
 // F-0444) inherited from the invoking environment: a suite run from such an
 // agent would otherwise act as an agent wherever a test clears CERNE_ACTOR to
-// play the human (N-0058); tests that need one set it per case.
+// play the human (N-0251); tests that need one set it per case.
 func TestMain(m *testing.M) {
 	os.Setenv("CERNE_NO_CLI_DETECT", "1")
 	for _, marker := range []string{"CLAUDECODE", "CURSOR_AGENT", "COPILOT_CLI", "CODEX_THREAD_ID"} {

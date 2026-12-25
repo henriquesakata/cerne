@@ -59,7 +59,7 @@ func TestBuildPlanDraftPrompt(t *testing.T) {
 // TestBuildPlanDraftPromptListsChildren (F-0213 crit.3): when the feature is an
 // epic (has children), the prompt lists the roster (id, title, state) and asks
 // for the canonical execution-map format, whose "Etapa" lines stay as the
-// parser reads them in every language (N-0087).
+// parser reads them in every language.
 func TestBuildPlanDraftPromptListsChildren(t *testing.T) {
 	f := store.Feature{ID: "F-0211", Title: "Epic", State: domain.StateApproved}
 	children := []store.Feature{

@@ -499,7 +499,7 @@ var (
 
 // UIIdentity names the UI this binary embeds: a hash of the embedded ui/dist
 // plus the vcs revision it was built from, computed once. A panel keeps
-// serving the UI of the binary that hosts it (N-0022), so two processes with
+// serving the UI of the binary that hosts it (N-0256), so two processes with
 // the same identity show the same UI and the same server code.
 func UIIdentity() string {
 	uiIdentityOnce.Do(func() {

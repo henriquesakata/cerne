@@ -137,7 +137,7 @@ describe('Usage screen (F-0590)', () => {
   // F-0590 crit. 5
   it('F-0590 crit. 5: shows every block, the period choice and since when queries count', async () => {
     render(<Usage />)
-    // B-0134 (N-0208): a role query checks the visibility of every match in
+    // B-0134 (N-0252): a role query checks the visibility of every match in
     // jsdom, and a findByRole repeats it on each DOM change while it waits; this
     // test took 470 ms idle and hit the 5 s timeout under load. Wait for the
     // report by text, then ask each role once.

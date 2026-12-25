@@ -222,7 +222,7 @@ func TestEveryWriteRouteRefusesNoOrigin(t *testing.T) {
 // TestPageWrite pins B-0091's rule with errors.Is: no Origin, or another
 // one, is errNotFromPage — except a no-Origin write to a route cerne's own
 // processes call: another cerne ui registering, deregistering or restarting
-// this panel (N-0113), and the room client.
+// this panel (N-0256), and the room client.
 func TestPageWrite(t *testing.T) {
 	for _, c := range []struct {
 		name, origin, pattern string

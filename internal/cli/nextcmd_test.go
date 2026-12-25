@@ -217,7 +217,7 @@ func TestNextCandidateFirstSteps(t *testing.T) {
 // TestNextFirstStepsTickedByTheRealCommands (T-0013): the real `feature new`
 // and `feature approve` tick the steps; no event name is seeded by hand.
 func TestNextFirstStepsTickedByTheRealCommands(t *testing.T) {
-	t.Setenv("CERNE_ACTOR", "") // N-0058: approve is a human gate
+	t.Setenv("CERNE_ACTOR", "") // N-0251: approve is a human gate
 	projDir, _, repoDir := setupProject(t)
 	id := newFeature(t, projDir, "Primeira", 1)
 	out, err := execCerne(t, "next", "--dir", projDir)

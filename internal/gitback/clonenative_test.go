@@ -181,7 +181,7 @@ func TestCloneBranchIgnoresUserConfigAndHooks(t *testing.T) {
 // go-git, and no error prints it.
 func TestCloneBranchKeepsURLCredentialsOffArgv(t *testing.T) {
 	brokenGitBin(t)
-	secret := "s3" + "cret" // split: no scanner flags the literal (N-0200)
+	secret := "s3" + "cret" // split: no scanner flags the literal (N-0253)
 	for _, u := range []string{
 		"https://u:" + secret + "@host.invalid/x.git",
 		"https://" + secret + "@host.invalid/x.git",

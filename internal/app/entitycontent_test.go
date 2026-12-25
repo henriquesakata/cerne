@@ -154,7 +154,7 @@ func backendTree(t *testing.T, dir string) map[string]string {
 
 var contentKinds = []struct{ kind, id string }{{"decision", "D-0001"}, {"note", "N-0001"}, {"runbook", "RB-0001"}}
 
-// TestSaveEntityContentByHumanAuthor (F-0464 crit. 4, N-0058): under an agent
+// TestSaveEntityContentByHumanAuthor (F-0464 crit. 4, N-0251): under an agent
 // environment, a write by HumanAuthor lands on origin and records
 // <kind>.content_edited with source=human and no provider or model; an
 // identical rewrite neither commits nor records.

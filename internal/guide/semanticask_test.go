@@ -8,7 +8,7 @@ import (
 	"github.com/henriquesakata/cerne/internal/guide"
 )
 
-// F-0532 (N-0060): asking about semantic search lands on the FAQ entry that
+// F-0532 (N-0245): asking about semantic search lands on the FAQ entry that
 // names the three settings, the model the person pulls and the fallback.
 func TestGuideAnswersSemanticAsk(t *testing.T) {
 	corpus := guide.Corpus(cli.Root())

@@ -320,7 +320,7 @@ func Costs(repoDir string, q CostsQuery, now time.Time) (CostsReport, error) {
 }
 
 // periodTools sums the tools of fs from the anchors already read — no
-// transcript, no Compute per card (N-0099) — over the cards that carry a
+// transcript, no Compute per card (N-0276) — over the cards that carry a
 // measure, and counts those that do not.
 func periodTools(fs []CostFeature, toolsOf map[string]*cost.ToolUse) CostsTools {
 	sum := map[string]cost.ToolStat{}

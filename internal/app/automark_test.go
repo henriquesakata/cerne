@@ -12,7 +12,7 @@ import (
 	"github.com/henriquesakata/cerne/internal/store"
 )
 
-// asActor clears every agent marker of the environment (N-0058), then applies
+// asActor clears every agent marker of the environment (N-0251), then applies
 // actor: space-separated KEY=VALUE assignments (a harness's shell marker), or
 // else a CERNE_ACTOR value; empty is the person.
 func asActor(t *testing.T, actor string) {

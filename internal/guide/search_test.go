@@ -163,7 +163,7 @@ func TestSearchLongSectionLosesToFocusedShort(t *testing.T) {
 
 // F-0584 crit. 3: a short section holding a single rare term of the question,
 // even in its title, does not beat the one holding that term and the other
-// rare terms (the bias N-0105 recorded for a plain bm25). With parent and child
+// rare terms (the bias N-0245 recorded for a plain bm25). With parent and child
 // in three of the ten sections and covered in two, ordering by bm25 alone puts
 // the short section first, so this fails on a ranking that falls back to it.
 func TestSearchShortSingleTermLosesToFullCoverage(t *testing.T) {

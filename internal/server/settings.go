@@ -201,7 +201,7 @@ func pageWrite(r *http.Request, pattern string) error {
 
 // cliWrite reports a write route cerne's own processes call with no Origin:
 // another `cerne ui` registering its project in this panel, deregistering it
-// or asking the panel to restart (N-0113), and the `cerne room` client's
+// or asking the panel to restart (N-0256), and the `cerne room` client's
 // routes, listed one by one (roomClientWrites), under either server's prefix.
 // The facilitator reset has no route: it runs in the CLI past the human gate
 // (B-0093). The channel's human post asks for the Origin itself (rooms.go).

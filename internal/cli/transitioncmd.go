@@ -200,7 +200,7 @@ func runTransition(cmd *cobra.Command, dir string, action domain.Action, id, by,
 				return err
 			}
 			// A card with no tag, or no capability while the project curates a
-			// taxonomy, is the agent's half-registration (F-0336, N-0028): same
+			// taxonomy, is the agent's half-registration (F-0336): same
 			// CLI-side placement, same --force escape, the core never refuses it.
 			if err := app.CheckIncompleteCard(ctx.repoDir, ctx.projDir, id); err != nil {
 				return err

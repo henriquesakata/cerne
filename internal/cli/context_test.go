@@ -45,7 +45,7 @@ func TestResolvePathsRecreatesMissingCache(t *testing.T) {
 	}
 }
 
-// TestResolveProjectDirtyCacheCloneDoesNotPoison pins the N-0027 poison at the
+// TestResolveProjectDirtyCacheCloneDoesNotPoison pins the dirty-clone poison at the
 // resolver every command starts from: refreshing the shared cache clone while
 // it holds an uncommitted write (a synthesis in flight in another process) must
 // neither fail the command nor use raw Pull — which moves refs/heads/main and

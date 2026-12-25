@@ -186,7 +186,7 @@ func recreateCache(cacheDir, repoDir, projDir, backend, branch string) error {
 // resolveProject locates the cerne project from startDir (cwd when empty)
 // and refreshes the cached backend clone from origin. SafePull, not Pull — the
 // clone is shared with concurrent cerne processes (a ui pull loop, a synthesis
-// in flight), and a raw Pull on a dirty worktree poisons it (N-0027: ref
+// in flight), and a raw Pull on a dirty worktree poisons it (ref
 // moved, files left behind); SafePull skips the refresh instead and the
 // command runs on the cached state.
 // SafePull, not SafePullNow: this is the read refresh, and it is on the path of
