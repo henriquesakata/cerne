@@ -488,7 +488,7 @@ def suite(task, side, what):
     prepare(task, side, folder)
     folder = os.path.realpath(folder)
     with agent_box(f"{folder}/box", side, the_claude()) as (env, rules), open(f"{folder}/suite.log", "w") as log:
-        code = sandboxed(rules, ["go", "test", "-json", "-count=1", "-timeout=60m", *(what or ["./..."])], f"{folder}/box/work",
+        code = sandboxed(rules, ["go", "test", "-json", "-count=1", "-timeout=180m", *(what or ["./..."])], f"{folder}/box/work",
                          env, None, stdout=log)[0]
     for e in events(f"{folder}/suite.log"):
         if e.get("Action") == "fail" and e.get("Test"):
@@ -497,6 +497,18 @@ def suite(task, side, what):
             print(f"{e['Package']} {e.get('Elapsed', 0) / 60:.1f} min {'ok' if e['Action'] == 'pass' else 'FAIL'}")
     print(f"suite {task['name']} {side}: {'green' if code == 0 else 'red'}, log in {folder}/suite.log")
     sys.exit(0 if code == 0 else 1)
+
+
+def compile_box(box, side):
+    """The project compiled in the box's own cache before the agent's clock starts. No cache
+    comes from another box, nor from the graders, whose cache holds the compiled solution."""
+    if not os.path.exists(f"{box}/work/go.mod"):
+        return
+    with agent_box(box, side, the_claude()) as (env, rules):
+        for cmd in (["go", "build", "./..."], ["go", "vet", "./..."], ["go", "test", "-run", "^$", "./..."]):
+            code, out = sandboxed(rules, cmd, f"{box}/work", env, 30 * 60)
+            if code:
+                die(f"'{' '.join(cmd)}' failed before the agent: {out[-500:]}")
 
 
 def run_agent(task, folder, side, stdout, stderr, timeout):
@@ -660,6 +672,7 @@ def do_run(task, side, rep, together=None):
         write(f"{folder}/meta.json", json.dumps({"task": task["name"], "side": side, "rep": rep, "attempt": attempt}))
         meter = cerne_binary(ROOT, "HEAD")  # reads the transcripts; the agent never gets it
         commit = git(REPO, "rev-parse", "--short=12", f"{task['solution']}^1").strip()
+        compile_box(f"{folder}/box", side)
         if together:
             together.wait()
     except BaseException:

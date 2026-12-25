@@ -177,6 +177,9 @@ if mode[0] == "probe":
     said("probed")
     ended("done")
 elif mode[0] in ("solve", "uneven"):  # the delivery; the two times show whether a pair ran together
+    # compiled before the clock started: no package is compiled for this build
+    trace = subprocess.run(["go", "build", "-x", "-o", os.devnull, "./cmd/cerne"], capture_output=True, text=True).stderr
+    print("warm:", "no" if "/compile -o " in trace else "yes")  # not a model message: no tokens
     began = time.time()
     solve()
     time.sleep(float(mode[1]) if len(mode) > 1 else 0)

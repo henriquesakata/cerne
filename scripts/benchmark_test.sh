@@ -210,6 +210,7 @@ is "line: criteria from the hidden tests" "$(line "$runs" 1 'r["criteria"], r["s
 is "line: tokens" "$(line "$runs" 1 'r["tokens"]["weighted"], r["tokens"]["output"]')" "(35, 5)"
 is "line: rules and stop" "$(line "$runs" 1 'r["rule_errors"], r["stopped"]')" "([], [])"
 is "line: versions" "$(line "$runs" 1 'r["cli"], r["model"], len(r["cerne"])')" "('0.0.0 (fake)', 'fake-model', 12)"
+has "the box is compiled before the agent's clock" "$(ls -d "$tmp"/runs/run-*)/stream.jsonl" "warm: yes"
 is "line: model time" "$(line "$runs" 1 'r["model_s"]')" 2.5
 has "the run folder names neither card nor side" "$tmp/run.log" "F-0001 with 1: agent ended (run-"
 is "and no folder does" "$(ls "$tmp/runs" | grep -c 'F-0001-')" 0
