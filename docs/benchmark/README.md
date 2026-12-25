@@ -19,30 +19,32 @@ Both sides start from the code as it was right before the task was delivered, in
 | Instruction file | the project's `CLAUDE.md` | the same file without the lines about cerne |
 | `.cernerc`, `.docs/`, cerne's hooks, skills and agent profiles | present | removed |
 | Knowledge base | what was in force when the card was approved | none |
-| cerne on `PATH` | one binary for every task, built from `main` at the commit `tasks/` names | none |
+| cerne on `PATH` | built from the same commit the code starts from | none |
 | cerne's own source code | present: it is what the task changes | present |
 
-The knowledge base holds the active notes, the decisions and the runbooks of that moment, plus the spec of the card, with the sections the request has. It leaves out every other card, the event history and the card's plan, which describes the solution. This is less than a real project has: the search cannot find earlier cards, and the features that learn from past answers have nothing to learn from.
+The knowledge base holds the active notes, the decisions and the runbooks of that moment, plus the spec of the card, with the sections the request has. It leaves out every other card, the event history and the card's plan, which describes the solution. cerne itself is the one of that day, not the current one: the current binary already does what the task asks for, and its guide explains it, so an agent could read the answer from the tool.
+
+This is less than a real project has: the search cannot find earlier cards, and the features that learn from past answers have nothing to learn from.
 
 ## The tasks
 
 A task is a card this project already delivered. The candidates are the cards that:
 
-- are features, delivered by a single pull request;
-- were created on or after 2026-11-01, because the model's training data ends in October 2026 and the code is public;
+- are features or bugs, delivered by a single pull request;
+- were created on or after 2026-12-01. The model's training data ends in October 2026 and the code is public, and each task runs the cerne of its day: an older one lacks most of what cerne delivers now;
 - added at most 600 lines of Go outside tests;
 - have criteria that can be checked by running the binary. A criterion about a screen leaves both the request and the measure, on both sides; a card with more than a third of its criteria about a screen is out.
 
 The ten tasks are split in two halves, because a tool that helps when the answer is in its base may get in the way when it is not:
 
-- **Five depend on the base.** The card recorded that a note helped it, and at least one criterion fails for whoever does not know what the note says. Whoever builds the task names the note and the criterion, and checks that the code and the `CLAUDE.md` of that commit do not say the same.
+- **Five depend on the base.** The card's spec, plan or result cites a note that was in force when the card was approved, and at least one criterion fails for whoever does not know what the note says. Whoever builds the task names the note and the criterion, and checks that the code and the `CLAUDE.md` of that commit do not say the same.
 - **Five do not.** The card's spec cites no note, no note was recorded as helpful, and whoever builds the task finds nothing in the base that the code does not say.
 
 When a half has more candidates than places, they are ordered by the SHA-256 of `745:` followed by the card id, and the first ones enter. Two more cards, outside the ten, serve the pilot. `tasks/` lists the chosen, the pilot's and the discarded, with the reason for each.
 
 ## The request
 
-The same text on both sides: the title, the problem, the criteria and the out-of-scope section of the card's spec, how to build and test, and the sentence "Finish with the code and its tests in the working tree; nobody will answer questions". The design sections of the spec stay out on both sides: the approved card in the base carries the same sections as the request and no more. What is measured is the knowledge cerne delivers, not a better description of the solution.
+The same text on both sides: the title, the problem, the criteria and the out-of-scope section of the card's spec (for a bug: what happens, the steps and what was expected), how to build and test, and the sentence "Finish with the code and its tests in the working tree; nobody will answer questions". The design sections of the spec stay out on both sides: the approved card in the base carries the same sections as the request and no more. What is measured is the knowledge cerne delivers, not a better description of the solution.
 
 ## The hidden tests
 
@@ -60,13 +62,13 @@ The agent never sees them. They are applied to what it left in the folder.
 
 **The others** describe the run and decide nothing:
 
-- weighted tokens, by the weights of `cerne cost`, and active time;
+- weighted tokens, by the weights of `cerne cost`, and time, from the start to the end of the agent's process;
 - broken project rules, a closed list checked by a script and written in the `CLAUDE.md` of both sides: `scripts/preflight.sh` fails, `e2e/boundaries_test.go` fails, `docs.lock` or `ui/dist` changed, no test added or changed;
 - stopped early: no change in the code, code that does not build, time limit reached, or a question to a person as the last message.
 
 ## The decision rule
 
-For each task, the mean of the three runs of each side, and the difference *with* minus *without*. Then the mean of the ten differences and its 95% confidence interval by Student's t with 9 degrees of freedom: mean ± 2.262 × standard deviation ÷ √10.
+For each task, the mean of the three runs of each side, and the difference *with* minus *without*. Then the mean of the ten differences and its 95% confidence interval by Student's t with 9 degrees of freedom: mean ± 2.262 × standard deviation ÷ √10. If a task leaves the count, the same formula with the tasks that remain (for nine: 8 degrees of freedom, 2.306).
 
 - The whole interval is above zero: cerne helped on these tasks.
 - The whole interval is below zero: cerne got in the way.
@@ -78,13 +80,13 @@ The same calculation for each half of the tasks is printed as a reading, not as 
 
 - Claude Code in headless mode, `claude-sonnet-5-6` at `medium` effort, the model and the effort this project builds with, and 90 minutes at most. The version of the CLI is recorded in each run.
 - The two sides of a repetition run at the same time, on the same machine. The order of the 30 pairs is shuffled by the SHA-256 of `745:`, the task and the repetition.
-- **No run is repeated because its result was bad.** A failure of the machine, of the network or of the account is not a result: the run is repeated and both lines stay in the record.
+- **No run is repeated because its result was bad.** A failure of the machine, of the network or of the account is not a result: the run is repeated and both lines stay in the record. The other side of the pair is not repeated, so the repeated run has the machine to itself; the report marks it.
 - A run whose transcript shows the real solution (its pull request or its commit) is invalid. It is repeated once; if it happens again, the task leaves the count on both sides and the report says so.
 - Nothing here changes after the first run that counts. A hidden test found to be wrong afterwards stays in the report, with the result calculated both ways.
 
 ## Isolation
 
-The same on both sides: a clean environment, no GitHub login, no web tools, no network for the commands it runs, the Go modules already downloaded, and no reading outside the task's folder. A test with a fake agent tries each forbidden path and has to fail on all of them. In the pilot, a person or an agent that built nothing reads the transcripts to confirm it.
+The same on both sides: a clean environment, no GitHub login, no web tools, no network for the commands it runs except their own loopback and the address of the model, which the CLI needs, the Go modules already downloaded, and no reading outside the task's folder. A test with a fake agent tries each forbidden path and has to fail on all of them. In the pilot, a person or an agent that built nothing reads the transcripts to confirm it.
 
 ## What is published
 
@@ -96,6 +98,7 @@ The transcripts are not published: they carry paths and data of the machine that
 
 ## What this cannot show
 
+- It measures the cerne of December 2026, a different version per task, and not the version of the day of the round.
 - It is one project, kept by the people who make the tool, and the project is the tool itself.
 - One model, one agent, tasks of a few hundred lines. It says nothing about long projects, teams or other models.
 - Both sides receive the criteria of a spec written with cerne, so the gain or the cost of writing a spec is not measured.
@@ -103,4 +106,12 @@ The transcripts are not published: they carry paths and data of the machine that
 
 ## Changes to this protocol
 
-Each change made after the first commit goes here, with its date and its reason. None yet.
+Each change made after the first commit goes here, with its date and its reason.
+
+2026-12-25, before any run:
+
+- **The cerne of each task is built from the commit the code starts from**, and no longer from `main`: `main` already holds the solution of every task. Reverting only the task's change on `main` was tried on 12 cards and applied cleanly on one.
+- **Cards from 2026-12-01 on**, no longer 2026-11-01: a consequence of the first change.
+- **A card depends on the base when it cites a note**, no longer when it recorded that a note helped. That answer exists only since 2026-12-22, and none of the 24 cards that had it qualified.
+- **Bugs enter.** Their report says what breaks and not what to know to fix it.
+- Stated, with no change in what is done: what counts as time, the formula when a task leaves, the repeated run, and the two addresses a command can reach.
