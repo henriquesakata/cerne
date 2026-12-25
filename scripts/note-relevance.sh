@@ -28,7 +28,23 @@
 # aside) plus the `helped` of its latest note feedback, when the note was active
 # at the start and neither the spec nor the plan of that moment cites it. An id
 # in code or in a table row is an example, and so is a plain id under N-0010,
-# which every fixture mints: write [[N-0003]] for the real one (B-0153).
+# which every fixture mints: write [[N-0003]] for the real one (B-0153). So is
+# one inside quotation marks or in a list of three notes or more; in the
+# Gauntlet section only a source counts, an id in parentheses or as [[N-0098]].
+# A note the card itself retired or replaced (the reason names the card, or the
+# new note informs it) is not one it needed. `helped`
+# counts wherever the id appears (F-0747). scripts/relevance/note-cases.tsv
+# holds 25 cases two readers classified: after a change of these rules, compare
+# the pairs of a full round with it.
+#
+# A missing note is marked "on time" when the log says a command, a file or a
+# prompt brought it to a session bound to the card before the card ended, and
+# "unknown" when this machine has no record of the card (F-0747).
+#
+# The second count is the learnings a note already said: the notes the triage
+# names (cerne feature learnings --skip F-NNNN --covered-by N-NNNN) or, in an
+# older one, that its reason says "already" ("já") hold it, when they were
+# active at the start.
 #
 # Prints, per card, the position of each expected note among the notes of the
 # package and its ring ("-" when absent), then the totals, with the notes
@@ -93,6 +109,21 @@ env = {"PATH": os.environ["PATH"], "HOME": f"{work}/home", "TMPDIR": f"{work}/tm
        "HTTP_PROXY": "http://127.0.0.1:9", "HTTPS_PROXY": "http://127.0.0.1:9"}
 
 
+def ndjson(name):
+    """The objects of one of the cache's logs that carry a time, torn lines aside."""
+    try:
+        with open(os.path.join(args.cache, name), errors="replace") as f:
+            lines = f.readlines()
+    except FileNotFoundError:
+        return
+    for line in lines:
+        try:
+            o = json.loads(line)
+            yield moment(o["ts"]), o
+        except (ValueError, KeyError, TypeError):
+            continue
+
+
 def delivery_log():
     """(time, line) per dated line of the source's delivery log, or None without one."""
     try:
@@ -142,9 +173,14 @@ def clone(cache):
     return repo
 
 
+CLOSES = {"work.done", "work.abandoned", "feature.completed", "feature.superseded", "feature.rejected", "feature.accepted", "feature.reverted"}
+
+
 def history(repo, cut):
-    """The commit and time of each card's first start, and its latest note feedback."""
-    starts, helped, commit = {}, {}, ""
+    """Per card: the commit and time of its first start and of its latest
+    completion, its latest note feedback and its latest learnings triage; and
+    when each card or work closed, which ends the bindings of its sessions."""
+    starts, ends, helped, triaged, closes, commit = {}, {}, {}, {}, collections.defaultdict(list), ""
     log = subprocess.Popen(["git", "-C", repo, "log", "--reverse", "--first-parent", "-m", "-p", "-U0", "--no-color", "--no-ext-diff",
                             "--format=commit %H", cut, "--", "events"], env=env, stdout=subprocess.PIPE, text=True, errors="replace")
     for line in log.stdout:
@@ -155,51 +191,123 @@ def history(repo, cut):
                 ev = json.loads(line[1:])
             except ValueError:
                 continue
+            if ev.get("type") in CLOSES:
+                closes[ev["entity_id"]].append(moment(ev["at"]))
             if ev.get("type") == "feature.started":
                 starts.setdefault(ev["entity_id"], (commit, moment(ev["at"])))
             elif ev.get("type") == "feature.note_feedback":
                 helped[ev["entity_id"]] = (ev.get("payload") or {}).get("helped", "")
+            elif ev.get("type") == "feature.completed":
+                ends[ev["entity_id"]] = (commit, moment(ev["at"]))
+            elif ev.get("type") == "feature.learnings_triaged":
+                triaged[ev["entity_id"]] = ev.get("payload") or {}
     if log.wait():
         sys.exit("git log failed on the backend's events")
-    return starts, helped
+    return starts, ends, helped, triaged, closes
 
 
 def ids(text):
     return {n.upper() for n in NOTE.findall(text)}
 
 
+ONE = r"(?:\[\[)?N-\d{4,}(?:\]\])?(?:\s*\(\d+[^()\n]{0,12}\))?"
+LISTED = re.compile(ONE + r"(?:\s*(?:,\s*(?:e|and)\b|,|\be\b|\band\b)\s*(?:(?:a|the)\s+)?" + ONE + r"){2,}", re.I)
+
+
 def cited(result):
-    """The notes a result says it used: not its comments, its cost section or its examples."""
+    """The notes a result says it used: not its comments, its cost section, its
+    quotes, its lists or its examples, and of its Gauntlet the sources only."""
     text = re.sub(r"<!--.*?-->", "", result, flags=re.S)
     text = re.sub(r"^## Custo[ \t]*$.*?(?=^## |\Z)", "", text, flags=re.S | re.M)
     text = re.sub(r"^[ \t]*(```+|~~~+).*?(?:^[ \t]*\1[ \t]*$|\Z)", "", text, flags=re.S | re.M)
     text = re.sub(r"(`+)(?!`)[^\n]*?(?<!`)\1(?!`)", "", text)
     text = re.sub(r"^[ \t]*\|.*$", "", text, flags=re.M)
+    text = re.sub(r'"[^"\n]*"|“[^”\n]*”', "", text)
+    text = LISTED.sub(lambda m: "" if len(ids(m[0])) > 2 else m[0], text)
+    text = re.sub(r"^## Gauntlet\b[^\n]*$.*?(?=^## |\Z)",
+                  lambda m: " ".join(re.findall(r"\([^()\n]*\)|\[\[N-\d{4,}\]\]", m[0], re.I)) + "\n", text, flags=re.S | re.M)
     # ponytail: every fixture and demo mints its notes from N-0001 on, so a plain
     # low id is taken for an example; a real one counts when written [[N-0003]].
     return {n for n in ids(text) if int(n[2:]) >= 10 or f"[[{n}" in text.upper()}
 
 
+def repeated(triage):
+    """The notes a learnings triage says already held it."""
+    if triage.get("covered_by"):
+        return ids(triage["covered_by"])
+    # ponytail: the older triages say it in free text; a clause with "already"
+    # (or "já") and a note counts, and the note's age drops the ones just born;
+    # a clause that says "already" of something else counts its note too.
+    return {n for clause in re.split(r"[;\n]|\.\s", triage.get("reason", "")) if re.search(r"\b(?:já|already)\b", clause, re.I)
+            for n in ids(clause)}
+
+
+def triggered(tree, cut, starts, ends, closes):
+    """A function (card, note) -> "on time", "unknown" or "": whether a command,
+    a file or a prompt brought the note to a session bound to the card, by the
+    rule of internal/cost (Binder.EntityAtOrNext)."""
+    told = sorted(((at, o) for at, o in ndjson("notedelivery.ndjson") if o.get("channel") in ("bash", "edit", "prompt") and o.get("session")), key=lambda x: x[0])
+    binds, bound, works = collections.defaultdict(list), set(), {}
+    for at, o in sorted(ndjson("costbind.ndjson"), key=lambda x: x[0]):
+        id = bind = o.get("entity_id", "")
+        if o.get("agent_id") or not id:
+            continue  # the log carries no subagent: its lines follow the session's own binding
+        if id.startswith("W-"):  # a work stands for the one card it refers to
+            if id not in works:
+                refs = [r for r in tree.entity(cut, "works", id).get("refs") or [] if re.match(r"[FTBE]-", r)]
+                works[id] = refs[0] if len(refs) == 1 else id
+            id = works[id]
+        binds[o.get("session_id")].append((at, id, min((c for c in closes.get(bind, ()) if c >= at), default=None), o.get("retro")))
+        if id in ends and at <= ends[id][1]:
+            bound.add(id)
+    came = set()
+    for at, o in told:
+        mine = binds[o["session"]]
+        card = next((id if closed is None or closed > at else "" for since, id, closed, _ in reversed(mine) if since <= at), "")
+        card = card or next((id for since, id, _, retro in mine if since > at and not retro), "")
+        if card in ends and at <= ends[card][1]:
+            came.add((card, str(o.get("note", "")).upper()))
+
+    def of(card, note):
+        if (card, note) in came:
+            return "on time"
+        return "" if card in bound and told and told[0][0] <= starts[card][1] else "unknown"
+    return of
+
+
+def dropped(tree, end, card, note):
+    """Whether the card itself retired or replaced the note: out of force at its
+    end, for a reason that names the card or by a note that informs it."""
+    was = tree.entity(end, "notes", note)
+    if was.get("state") == "active":
+        return False
+    by = tree.entity(end, "notes", was.get("superseded_by") or "-")
+    return card in was.get("reason", "") or card in (by.get("informs") or [])
+
+
 def find_cases(repo, cut):
-    """(cases, left out): a case is (card, commit before its start, expected notes, start), oldest start first."""
+    """(cases, left out, on time): a case is (card, commit before its start,
+    expected notes, start, notes that already held a learning), oldest start first."""
     tree, cases, out = Tree(repo), [], []
-    starts, helped = history(repo, cut)
+    starts, ends, helped, triaged, closes = history(repo, cut)
     for id, (started, at) in starts.items():
         if start and at < start:
             continue
         if tree.entity(cut, "features", id).get("state") not in ("implemented", "done"):
             continue
-        notes = cited(tree.read(cut, f"content/features/{id}/result.md")) | ids(helped.get(id, ""))
-        before = f"{started}^"
+        before, marked = f"{started}^", ids(helped.get(id, ""))
+        notes = {n for n in cited(tree.read(cut, f"content/features/{id}/result.md"))
+                 if id not in ends or not dropped(tree, ends[id][0], id, n)} | marked
         linked = ids(tree.read(before, f"content/features/{id}/spec.md") + tree.read(before, f"content/features/{id}/plan.md"))
         expected = sorted(n for n in notes - linked if tree.entity(before, "notes", n).get("state") == "active")
-        if not expected:
+        held = sorted(n for n in repeated(triaged.get(id, {})) if tree.entity(before, "notes", n).get("state") == "active")
+        if not expected and not held:
             continue
         if not tree.entity(before, "features", id):
             out.append((id, "the backend did not hold the card before its start"))
             continue
-        cases.append((id, git(repo, "rev-parse", before).strip(), expected, at))
-    return cases, out
+        cases.append((id, git(repo, "rev-parse", before).strip(), expected, at, held))
+    return cases, out, triggered(tree, cut, starts, ends, closes)
 
 
 def run(binary, slot, *a):
@@ -254,7 +362,7 @@ def index_builders(slot, before):
 
 
 def measure(case):
-    id, before, _, at = case
+    id, before, _, at, _ = case
     slot = slots.get()
     try:
         repo = f"{slot}/cache/{project}/repo"
@@ -295,7 +403,7 @@ try:
     if not cut:
         sys.exit(f"the backend has no commit until {args.until}")
     log = delivery_log()
-    cases, left = find_cases(base, cut)
+    cases, left, on_time = find_cases(base, cut)
     found, newest = len(cases), cases[-1:]
     if args.sample and args.sample < found:
         cases = sorted(cases, key=lambda case: hashlib.sha256(case[0].encode()).digest())[:args.sample]
@@ -309,7 +417,7 @@ try:
             f.write(f"project_id = {json.dumps(project)}\nbackend = {json.dumps(repo)}\n")
         slots.put(slot)
     builders = index_builders(slot, newest[0][1]) if len(bins) > 1 and newest else [0]
-    measured = []
+    measured, learned = [], []
     with ThreadPoolExecutor(jobs) as pool:
         try:
             for n, (case, packs) in enumerate(zip(cases, pool.map(measure, cases)), 1):
@@ -317,7 +425,10 @@ try:
                 if isinstance(packs, str):
                     left.append((case[0], packs))
                 else:
-                    measured.append((case[0], case[2], packs))
+                    if case[2]:
+                        measured.append((case[0], case[2], packs))
+                    if case[4]:
+                        learned.append((case[0], case[4], packs))
         except BaseException:  # stopped: do not start the cards still waiting
             pool.shutdown(wait=False, cancel_futures=True)
             raise
@@ -335,16 +446,31 @@ print("An agent cites more the notes it received: compare two binaries, do not r
 for n, (name, binary, builder) in enumerate(zip(NAMES, bins, builders)):
     print(f"{name} = {binary}" + (f" (same index as {NAMES[builder]})" if builder != n else ""))
 print()
-places = [{} for _ in bins]  # per binary: (card, note) -> (position, ring)
-for id, expected, packs in sorted(measured):
-    cells = []
-    for note in expected:
-        got = []
-        for side, pack in zip(places, packs):
-            pos, ring = side[id, note] = place(pack, note)
-            got.append(f"{pos}{ring}" if pos else "-")
-        cells.append(f"{note} {'/'.join(got)}")
-    print("  ".join([id, *cells]))
+
+
+def show(cases):
+    """Prints each card's notes; per binary, (card, note) -> (position, ring)."""
+    places = [{} for _ in bins]
+    for id, notes, packs in sorted(cases):
+        cells = []
+        for note in notes:
+            got = []
+            for side, pack in zip(places, packs):
+                pos, ring = side[id, note] = place(pack, note)
+                got.append(f"{pos}{ring}" if pos else "-")
+            why = on_time(id, note) if "-" in got else ""
+            cells.append(f"{note} {'/'.join(got)}" + (f" {why}" if why else ""))
+        print("  ".join([id, *cells]))
+    return places
+
+
+def missing(side):
+    """How the notes missing from a binary's packages fared: on time, unknown, not delivered."""
+    fared = collections.Counter(on_time(*key) for key, (pos, _) in side.items() if not pos)
+    return fared["on time"], fared["unknown"], fared[""]
+
+
+places = show(measured)
 for id, why in sorted(left):
     print(f"left out: {id}: {why}")
 if not measured:
@@ -399,4 +525,13 @@ print("notes delivered per card: " + "  ".join(f"{label}{mean:.1f}" for label, m
 for label, side in zip(labels, places):
     rings = collections.Counter(ring or "missing" for _, ring in side.values())
     print(f"{label}expected notes by ring: " + ", ".join(f"{r} {n}" for r, n in sorted(rings.items(), key=lambda x: (x[0] == "missing", x[0]))))
+for label, side in zip(labels, places):
+    came, unknown, never = missing(side)
+    print(f"{label}missing from the package: {came + unknown + never}; delivered on time by a command, file or prompt: {came}; no record of the card: {unknown}; not delivered: {never}")
+print("The expected notes are the ones the agent cited or marked, so it already knew them: a note it never heard of shows only among the learnings a note already said.")
+print("\nlearnings a note already said, by card:")
+for label, side in zip(labels, show(learned)):
+    came, unknown, never = missing(side)
+    print(f"{label}learnings a note already said: {len(side)} in {len(learned)} cards; in the package {len(side) - came - unknown - never}, "
+          f"on time {came}, no record of the card {unknown}, never reached the agent {never}")
 PY

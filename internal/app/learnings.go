@@ -162,19 +162,20 @@ var (
 	ErrNotFeatureID = errors.New("not a feature id")
 	// ErrNotSkippable is returned when --skip names a feature that is not implemented or done.
 	ErrNotSkippable = errors.New("only a concluded feature has learnings to skip")
+	// ErrNoSuchNote is returned when --covered-by names a note the backend lacks.
+	ErrNoSuchNote = errors.New("no such note")
+	// ErrNoteNotEarlier is returned when --covered-by names a note born after the card started, or retired before it.
+	ErrNoteNotEarlier = errors.New("the note was not in force when the card started")
 )
 
 // SkipLearnings records that nothing in the learnings of ids is durable: one
 // feature.learnings_triaged event each takes it off Learnings' list (F-0401), all
 // in one backend commit. Any refusal writes nothing and every one is reported
 // (errors.Join keeps errors.Is working); a repeated id counts once (F-0656).
-func SkipLearnings(repoDir, projDir string, ids []string, reason string, now time.Time) error {
-	var uniq []string
-	for _, id := range ids {
-		if id = domain.CanonicalID(id); !slices.Contains(uniq, id) {
-			uniq = append(uniq, id)
-		}
-	}
+// coveredBy are the notes that already said it when every card of ids started,
+// kept in the event for scripts/note-relevance.sh to count (F-0747).
+func SkipLearnings(repoDir, projDir string, ids []string, reason string, now time.Time, coveredBy ...string) error {
+	uniq, notes := canonicalIDs(ids), canonicalIDs(coveredBy)
 	return MutateAndSnapshot(repoDir, projDir, func() (string, error) {
 		events, err := store.ReadEvents(repoDir)
 		if err != nil {
@@ -185,13 +186,23 @@ func SkipLearnings(repoDir, projDir string, ids []string, reason string, now tim
 		for _, id := range uniq {
 			if err := checkSkippable(repoDir, id, done, skipped); err != nil {
 				refusals = append(refusals, err)
+				continue
+			}
+			for _, note := range notes {
+				if err := checkCoveredBy(repoDir, id, note, events); err != nil {
+					refusals = append(refusals, err)
+				}
 			}
 		}
 		if len(refusals) > 0 {
 			return "", errors.Join(refusals...)
 		}
+		payload := map[string]string{"reason": reason}
+		if len(notes) > 0 {
+			payload["covered_by"] = strings.Join(notes, ",")
+		}
 		for _, id := range uniq {
-			ev := domain.NewEvent(id, eventLearningsTriaged, map[string]string{"reason": reason}, EventActor())
+			ev := domain.NewEvent(id, eventLearningsTriaged, payload, EventActor())
 			ev.At = now.UTC()
 			if err := store.AppendEvent(repoDir, ev); err != nil {
 				return "", err
@@ -199,6 +210,49 @@ func SkipLearnings(repoDir, projDir string, ids []string, reason string, now tim
 		}
 		return "cerne: learnings of " + strings.Join(uniq, ", ") + " triaged", nil
 	})
+}
+
+// canonicalIDs is ids in their canonical form, each once, in order.
+func canonicalIDs(ids []string) []string {
+	var out []string
+	for _, id := range ids {
+		if id = domain.CanonicalID(id); !slices.Contains(out, id) {
+			out = append(out, id)
+		}
+	}
+	return out
+}
+
+// checkCoveredBy returns the sentinel that refuses note as what already said a
+// learning of the card id, or nil: it must exist and be in force at the card's
+// first start, or than the card itself when no start is recorded.
+func checkCoveredBy(repoDir, id, note string, events []domain.Event) error {
+	if !strings.HasPrefix(note, "N-") {
+		return fmt.Errorf("%w: %q", ErrNoSuchNote, note)
+	}
+	n, err := store.LoadNote(repoDir, note)
+	if errors.Is(err, store.ErrNotFound) {
+		return fmt.Errorf("%w: %s", ErrNoSuchNote, note)
+	} else if err != nil {
+		return err
+	}
+	var start time.Time
+	for _, ev := range events {
+		if ev.EntityID == id && ev.Type == "feature.started" && (start.IsZero() || ev.At.Before(start)) {
+			start = ev.At
+		}
+	}
+	if start.IsZero() {
+		f, err := store.LoadFeature(repoDir, id)
+		if err != nil {
+			return err
+		}
+		start = f.CreatedAt
+	}
+	if !n.CreatedAt.Before(start) || n.State != domain.NoteActive && n.UpdatedAt.Before(start) {
+		return fmt.Errorf("%w: %s, %s", ErrNoteNotEarlier, note, id)
+	}
+	return nil
 }
 
 // checkSkippable returns the sentinel that refuses a --skip of id, or nil.
