@@ -7,7 +7,7 @@ import (
 )
 
 // F-0748 crit. 5: an agent gives no note always, by any path that writes one;
-// a note that has it keeps it when an agent rewrites it.
+// an agent may change the other conditions of a note that has it, not its text.
 func TestOnlyAPersonGivesAlways(t *testing.T) {
 	t.Setenv("CERNE_ACTOR", "human")
 	repoDir, projDir, origin := newFeatureBackend(t)
@@ -39,8 +39,13 @@ func TestOnlyAPersonGivesAlways(t *testing.T) {
 	if err != nil || !slices.Contains(got.When, "always") {
 		t.Fatalf("keeping it: %q, %v", got.When, err)
 	}
+	// A rewrite is a new note with a new text: a person gives it always.
+	if _, _, err := SupersedeNoteWithContent(repoDir, projDir, kept.ID, "", "novo corpo", "", "r"); !errors.Is(err, ErrHumanGate) {
+		t.Fatalf("an agent's rewrite: %v, want ErrHumanGate", err)
+	}
+	t.Setenv("CERNE_ACTOR", "human")
 	_, succ, err := SupersedeNoteWithContent(repoDir, projDir, kept.ID, "", "novo corpo", "", "r")
 	if err != nil || !slices.Contains(succ.When, "always") {
-		t.Fatalf("supersede: %q, %v", succ.When, err)
+		t.Fatalf("a person's rewrite: %q, %v", succ.When, err)
 	}
 }

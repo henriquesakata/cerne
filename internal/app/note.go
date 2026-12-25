@@ -68,7 +68,7 @@ func checkAlways(before, after []string) error {
 	if slices.Contains(before, domain.TriggerAlways) || !slices.Contains(after, domain.TriggerAlways) {
 		return nil
 	}
-	return CheckOwnerAct("giving a note the condition '" + domain.TriggerAlways + "'")
+	return CheckOwnerAct("giving a note the condition '" + domain.TriggerAlways + "', or a new text to one that has it,")
 }
 
 // noteInput is what a new note is made of, as the caller passed it.
@@ -451,6 +451,9 @@ func writeSuccessor(repoDir string, ids []string, title, body, gist, reason stri
 		if err := checkGlossaryCollision(repoDir, ids, t, forbid); err != nil {
 			return nil, store.Note{}, "", err
 		}
+	}
+	if err := checkAlways(nil, when); err != nil { // a new text for every card is a person's call too
+		return nil, store.Note{}, "", err
 	}
 	if dry {
 		return nil, store.Note{}, "", errDryRun
