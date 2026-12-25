@@ -403,7 +403,7 @@ func runDemo(w io.Writer, dest string) (err error) {
 	fmt.Fprintf(w, `
 Done. Explore it from %[1]s:
 
-  cerne status               # features by state
+  cerne status               # open features by state, and the epic's progress
   cerne ui                   # dashboard and kanban at http://localhost:7717
   cat .docs/CONTEXT.md       # what an AI agent reads: only the current state
   cerne search facebook      # the rejected proposal is still one search away
