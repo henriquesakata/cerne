@@ -2,6 +2,7 @@ package cli
 
 import (
 	"encoding/json"
+	"fmt"
 	"maps"
 	"strings"
 	"testing"
@@ -122,7 +123,7 @@ func TestBriefListsWhatIsLive(t *testing.T) {
 		"D-0001", "RB-0001", "N-0001", "CV-0001",
 		"REFERENCES (1), not listed: cerne reference list\n",
 		"RESEARCH (1), not listed: cerne research list\n",
-		"Total: 8 entity(ies)\nEverything, history included: cerne brief --all\n",
+		"Total listed above: 8 entity(ies)\nEverything, history included: cerne brief --all\n",
 	}, []string{"Card done", "F-0007", "R-0001", "R-0002", "Q-0001", "CV-0002"})
 }
 
@@ -313,5 +314,110 @@ func TestLiveMapIsExplained(t *testing.T) {
 	for _, q := range []string{"how do I list the finished features", "why does cerne brief not list references"} {
 		first, _, _ := strings.Cut(strings.TrimPrefix(runOK(t, "guide", q), "## "), "\n## ")
 		wantText(t, first, []string{"cerne feature list --state done", "cerne reference list", "cerne brief --all"}, nil)
+	}
+}
+
+// F-0744 crit. 1, 8: a card in Ready is not finished.
+func TestStatusDoneAndImplementedOnly(t *testing.T) {
+	projDir, _, repoDir := setupProject(t)
+	saveMap(t, repoDir, saveCards(repoDir,
+		store.Feature{ID: "F-0001", Title: "Card ready", State: domain.StateImplemented},
+		store.Feature{ID: "F-0002", Title: "Card done", State: domain.StateDone},
+	))
+	wantText(t, runOK(t, "status", "--dir", projDir),
+		[]string{"IMPLEMENTED (1)", "Card ready", "DONE (1), not listed"}, []string{"No open card"})
+}
+
+// F-0744 crit. 2: --active says what it hides, and only when it hides something.
+func TestStatusActiveSaysWhatItHides(t *testing.T) {
+	const done = "1 done (cerne feature list --state done)"
+	const ready = "1 implemented (cerne status)"
+	for _, c := range []struct {
+		name   string
+		states []domain.FeatureState
+		line   string
+		total  string
+	}{
+		{"both", []domain.FeatureState{domain.StateApproved, domain.StateImplemented, domain.StateDone},
+			"Not listed with --active: " + ready + ", " + done + "\n", "Total: 1 feature(s)\n"},
+		{"implemented", []domain.FeatureState{domain.StateImplemented},
+			"Not listed with --active: " + ready + "\n", "Total: 0 feature(s)\n"},
+		{"done", []domain.FeatureState{domain.StateApproved, domain.StateDone},
+			"Not listed with --active: " + done + "\n", "Total: 1 feature(s)\n"},
+		{"nothing", []domain.FeatureState{domain.StateApproved}, "", "Total: 1 feature(s)\n"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			projDir, _, repoDir := setupProject(t)
+			var cards []store.Feature
+			for i, s := range c.states {
+				cards = append(cards, store.Feature{ID: fmt.Sprintf("F-%04d", i+1), Title: "Card", State: s})
+			}
+			saveMap(t, repoDir, saveCards(repoDir, cards...))
+			// --all loses to --active: same answer, done counted out of the total.
+			for _, flags := range [][]string{{"--active"}, {"--all", "--active"}} {
+				out := runOK(t, append([]string{"status", "--dir", projDir}, flags...)...)
+				var banned []string
+				if c.line == "" {
+					banned = []string{"Not listed"}
+				}
+				wantText(t, out, []string{c.line, c.total}, banned)
+			}
+		})
+	}
+}
+
+// F-0744 crit. 4: --all --active keeps the --active cut of the epics too.
+func TestStatusAllActiveEpics(t *testing.T) {
+	projDir, _, repoDir := setupProject(t)
+	saveMap(t, repoDir, saveCards(repoDir,
+		store.Feature{ID: "F-0001", Title: "Epic finished", State: domain.StateDone},
+		store.Feature{ID: "F-0002", Title: "Child of finished", Parent: "F-0001", State: domain.StateDone},
+	))
+	wantText(t, runOK(t, "status", "--all", "--active", "--dir", projDir),
+		[]string{"No open card: all 2 are done.", "1 finished epic(s), not listed"},
+		[]string{"Epic finished", "Child of finished"})
+}
+
+// F-0744 crit. 8: status with only history says so and how to list it.
+func TestStatusOnlyHistory(t *testing.T) {
+	const line = "Only history here. Everything, history included: cerne status --all\n"
+	projDir, _, repoDir := setupProject(t)
+	saveMap(t, repoDir, saveCards(repoDir,
+		store.Feature{ID: "F-0001", Title: "Card rejected", State: domain.StateRejected, Reason: "no"}))
+	for _, flags := range [][]string{nil, {"--active"}} {
+		wantText(t, runOK(t, append([]string{"status", "--dir", projDir}, flags...)...),
+			[]string{line}, []string{"Total:", "Card rejected", "No features yet"})
+	}
+	wantText(t, runOK(t, "status", "--all", "--dir", projDir), []string{"Card rejected"}, []string{"Only history"})
+
+	retiredDir, _, _ := setupProject(t)
+	runOK(t, "retire", "Bills", "--by", "Finance", "--reason", "absorbed", "--dir", retiredDir)
+	wantText(t, runOK(t, "status", "--dir", retiredDir), []string{line}, []string{"No features yet", "Bills"})
+}
+
+// F-0744 crit. 1, 2: with nothing counted, history alone still gets the pointer.
+func TestBriefPointsToHistory(t *testing.T) {
+	for name, save := range map[string]func(string) func(time.Time) error{
+		"superseded note": func(repoDir string) func(time.Time) error {
+			return func(now time.Time) error {
+				return store.SaveNote(repoDir, store.Note{ID: "N-0002", Title: "Old", State: domain.NoteSuperseded, CreatedAt: now, UpdatedAt: now})
+			}
+		},
+		"resolved caveat": func(repoDir string) func(time.Time) error {
+			return func(time.Time) error {
+				return store.SaveCaveat(repoDir, store.Caveat{ID: "CV-0001", Title: "Old", State: domain.CaveatResolved})
+			}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			projDir, _, repoDir := setupProject(t)
+			saveMap(t, repoDir, save(repoDir), func(now time.Time) error {
+				return store.SaveNote(repoDir, store.Note{ID: "N-0001", Title: "Live", State: domain.NoteActive, CreatedAt: now, UpdatedAt: now})
+			})
+			wantText(t, runOK(t, "brief", "--dir", projDir),
+				[]string{"Total listed above: 1 entity(ies)\nEverything, history included: cerne brief --all\n"}, []string{"Old"})
+			wantText(t, runOK(t, "brief", "--all", "--dir", projDir),
+				[]string{"\nTotal: 2 entity(ies)\n"}, []string{"listed above"})
+		})
 	}
 }

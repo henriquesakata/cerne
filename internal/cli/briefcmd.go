@@ -251,11 +251,12 @@ func renderBrief(out io.Writer, d briefData, all bool) {
 	}
 	const everything = "Everything, history included: cerne brief --all"
 	switch {
+	case total+left > 0 && left+history > 0:
+		// Not the project's size: say what the number counts.
+		fmt.Fprintf(out, "Total listed above: %d entity(ies)\n", total)
+		fmt.Fprintln(out, everything)
 	case total+left > 0:
 		fmt.Fprintf(out, "Total: %d entity(ies)\n", total)
-		if left+history > 0 {
-			fmt.Fprintln(out, everything)
-		}
 	case history > 0:
 		fmt.Fprintln(out, "Only history here. "+everything)
 	default:

@@ -28,7 +28,9 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
   and `--all` lists everything. `brief --json` follows the same cut and adds
   `counts`. The MCP tools `brief` and `status` answer the same, and both take
   `all`. `status` with `active` in MCP used to return every card; it now
-  returns the active ones.
+  returns the active ones. `status --active` says how many implemented and
+  done cards it leaves out, a project with only history says so, and `brief`
+  calls its closing number "Total listed above" when something is not listed.
 
 ### Upgrading
 

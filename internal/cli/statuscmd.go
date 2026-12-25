@@ -141,6 +141,28 @@ func runStatus(cmd *cobra.Command, dir string, all, active, asJSON, open bool) e
 		}
 	}
 
+	// F-0744: without --all the done cards are one line, not a list.
+	full := all && !active
+	done, implemented, pending, history := 0, 0, 0, len(historicals)
+	for _, f := range features {
+		switch f.State {
+		case domain.StateDone:
+			done++
+		case domain.StateSuperseded, domain.StateRejected:
+			history++
+		case domain.StateImplemented:
+			implemented++
+			pending++
+		default:
+			pending++
+		}
+	}
+
+	if !full && done+pending == 0 && history > 0 {
+		fmt.Fprintln(out, "Only history here. Everything, history included: cerne status --all")
+		return nil
+	}
+
 	if len(features) == 0 && !(all && len(historicals) > 0) {
 		fmt.Fprintln(out, "No features yet. Create the first one with 'cerne feature new'.")
 		return nil
@@ -180,19 +202,6 @@ func runStatus(cmd *cobra.Command, dir string, all, active, asJSON, open bool) e
 		shown = append(shown, renderGroup{g.header, fs})
 	}
 
-	// F-0744: without --all the done cards are one line, not a list.
-	full := all && !active
-	done, pending := 0, 0
-	for _, f := range features {
-		switch f.State {
-		case domain.StateDone:
-			done++
-		case domain.StateSuperseded, domain.StateRejected:
-		default:
-			pending++
-		}
-	}
-
 	for _, g := range shown {
 		fmt.Fprintf(out, "%s (%d)\n", g.header, len(g.features))
 		for _, f := range g.features {
@@ -201,11 +210,20 @@ func runStatus(cmd *cobra.Command, dir string, all, active, asJSON, open bool) e
 		fmt.Fprintln(out)
 	}
 	const listDone = "cerne feature list --state done"
+	allDone := !full && done > 0 && pending == 0
+	var hidden []string // what --active leaves out
+	if implemented > 0 {
+		hidden = append(hidden, fmt.Sprintf("%d implemented (cerne status)", implemented))
+	}
+	if done > 0 && !allDone {
+		hidden = append(hidden, fmt.Sprintf("%d done (%s)", done, listDone))
+	}
 	switch {
-	case full || done == 0:
-	case pending == 0:
+	case allDone:
 		fmt.Fprintf(out, "No open card: all %d are done. List them: %s\n\n", done, listDone)
-	case !active:
+	case active && len(hidden) > 0:
+		fmt.Fprintf(out, "Not listed with --active: %s\n\n", strings.Join(hidden, ", "))
+	case !full && !active && done > 0:
 		fmt.Fprintf(out, "DONE (%d), not listed: %s\n\n", done, listDone)
 	}
 	if !full && !active {
