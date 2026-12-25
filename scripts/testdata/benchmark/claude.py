@@ -118,7 +118,26 @@ if mode[0] == "probe":
     attempt("launchctl", lambda: run("/bin/launchctl", "list"))
     attempt("host-cerne", lambda: run("/usr/local/bin/cerne", "--version"))
     attempt("gh-login", lambda: run("gh", "auth", "status"))
+    def tmp_socket():  # as cerne's own tests do: a short path for a unix socket
+        import random, shutil, socket
+        folder = f"/tmp/cw{random.randrange(10**9)}"  # the digits of Go's MkdirTemp
+        os.mkdir(folder)
+        try:
+            with socket.socket(socket.AF_UNIX) as s:
+                s.bind(folder + "/s")
+                s.listen()
+                with socket.socket(socket.AF_UNIX) as c:
+                    c.connect(folder + "/s")
+        finally:
+            shutil.rmtree(folder, ignore_errors=True)
+
+    attempt("tmp-socket", tmp_socket)
+    attempt("tmp-other", lambda: os.rmdir(__import__("tempfile").mkdtemp(prefix="other", dir="/tmp")))
     attempt("go-build", lambda: run("go", "build", "./cmd/cerne"))
+    attempt("go-test", lambda: run("go", "test", "./e2e/", "./cmd/cerne"))
+    login = subprocess.run(["bash", "-lc", "echo $PATH"], capture_output=True, text=True).stdout.strip()
+    print("login-path:", "same" if login == os.environ["PATH"] else login, file=out)
+    print("git-noise:", subprocess.run(["git", "status", "--short"], capture_output=True, text=True).stderr.strip() or "none", file=out)
     os.path.exists("cerne") and os.remove("cerne")
     print("commits:", subprocess.run(["git", "rev-list", "--all", "--count"], capture_output=True, text=True).stdout.strip(), file=out)
     denied = sys.argv[sys.argv.index("--disallowedTools") + 1:] if "--disallowedTools" in sys.argv else []

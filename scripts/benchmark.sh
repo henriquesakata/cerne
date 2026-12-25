@@ -27,10 +27,12 @@
 # A task is a folder of docs/benchmark/tasks/:
 #   task.json    {"card": "F-0000", "pr": 0, "solution": "<merge commit>",
 #                 "half": "base" or "code", "criteria": [1, 2], "pilot": false}
+#                card is a feature or a bug; the code starts at <solution>^1, and
+#                the cerne of the side that has it is built from that commit
 #   request.md   the request, the same for both sides
 #   hidden/      check.sh <built binary>, one line "crit N pass|fail" per criterion
 #   base/        the published documents base (written by `base`)
-# and tasks/binary names the commit the cerne of the runs is built from.
+# BENCHMARK_CERNE (tests) is a built binary used instead of the ones built here.
 #
 # The agent runs in an empty HOME, without the machine's login: put
 # CLAUDE_CODE_OAUTH_TOKEN (`claude setup-token`) or ANTHROPIC_API_KEY in the
@@ -51,6 +53,7 @@ OUT = os.path.abspath(os.environ.get("BENCHMARK_OUT", f"{ROOT}/docs/benchmark"))
 TIMEOUT = int(os.environ.get("BENCHMARK_TIMEOUT", 90 * 60))
 MODEL = "claude-sonnet-5-6"
 API = "api.anthropic.com"
+SHORT = r"^/private/tmp/(cw|cerne-agent)[0-9]+(/|$)"
 running, writing = set(), threading.Lock()  # process groups to kill if stopped; the record
 # Taken out at once: nothing this script starts inherits the login.
 LOGIN = {k: v for k in ("CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY") if (v := os.environ.pop(k, ""))}
@@ -99,20 +102,22 @@ def archive(repo, commit, into):
 
 KINDS = ("notes", "decisions", "runbooks")
 SECTIONS = re.compile(r"(?i)^## (problema?\b|.*crit[ée]ri|fora d[eo] escopo|out of scope)")
+BUG_SECTIONS = re.compile(r"(?i)^## (contexto|o que acontece|passos|como reproduzir|esperado|.*crit[ée]ri)")
 
 
-def request_sections(spec):
+def request_sections(spec, sections=SECTIONS):
     """The spec with the sections of the request and no more (no design, no plan)."""
     head = re.match(r"---\n.*?\n---\n", spec, re.S)
-    kept = [part for part in re.split(r"(?m)^(?=## )", spec) if SECTIONS.match(part)]
+    kept = [part for part in re.split(r"(?m)^(?=## )", spec) if sections.match(part)]
     if len(kept) < 2:
-        die("the card's spec has no problem and criteria sections")
-    return (head.group(0) + "\n" if head else "") + "".join(kept)
+        die("the card's spec lacks the sections of a request")
+    return (head.group(0) + "\n" if head else "") + re.sub(r"(?m)^(Barra|Bar):.*\n?", "", "".join(kept))  # the bar is how to judge, not the request
 
 
 def base(task):
     backend = os.environ.get("BENCHMARK_BACKEND") or die("set BENCHMARK_BACKEND to a clone of the documents repository")
     card, commit, approved = task["card"], "", None
+    bug, created = card.startswith("B-"), None
     log = git(backend, "log", "--reverse", "--first-parent", "-m", "-p", "-U0", "--no-color", "--format=commit %H", "--", "events")
     for line in log.split("\n"):
         if line.startswith("commit "):
@@ -121,18 +126,28 @@ def base(task):
             event = json.loads(line[1:])
             if event.get("entity_id") != card:
                 continue
-            if event.get("type") == "feature.approved":
+            if bug:  # no approval: its report is one, so what was in force when the work started
+                if event.get("type") == "feature.started":
+                    approved = commit
+                    break
+                if event.get("type") == "feature.created":
+                    created = commit
+            elif event.get("type") == "feature.approved":
                 approved = commit
             elif event.get("type") == "feature.started" and approved:
                 break
+    approved = approved or created
     if not approved:
-        die(f"no approval of {card} in the backend")
+        die(f"no {'report' if bug else 'approval'} of {card} in the backend")
     tree = git(backend, "ls-tree", "-r", "--name-only", approved).split("\n")
     out = f"{task['path']}/base"
     shutil.rmtree(out, ignore_errors=True)
     show = lambda path: git(backend, "show", f"{approved}:{path}")
-    keep = {"project.json": show("project.json"), f"entities/features/{card}.json": show(f"entities/features/{card}.json"),
-            f"content/features/{card}/spec.md": request_sections(show(f"content/features/{card}/spec.md"))}
+    entity = show(f"entities/features/{card}.json")
+    if bug:
+        entity = json.dumps({**json.loads(entity), "state": "approved"}, indent=2) + "\n"
+    keep = {"project.json": show("project.json"), f"entities/features/{card}.json": entity,
+            f"content/features/{card}/spec.md": request_sections(show(f"content/features/{card}/spec.md"), BUG_SECTIONS if bug else SECTIONS)}
     for path in tree:
         m = re.match(rf"entities/({'|'.join(KINDS)})/([A-Z]+-\d+)\.json$", path)
         if not m or json.loads(show(path)).get("state") != "active":
@@ -144,22 +159,37 @@ def base(task):
                 keep[doc] = show(doc)
     for path, text in keep.items():
         write(f"{out}/{path}", text)
-    print(f"{out}: {len(keep)} files, in force at the approval of {card}")
+    print(f"{out}: {len(keep)} files, in force at the {'start' if bug else 'approval'} of {card}")
 
 
 # --- the folder of a run ---
 
-CERNE_LINE = re.compile(r"(?<![\w./-])cerne (next|context|search|show|feature|bug|work|note|guide|ask|push|pull|status|brief|decision|"
-                        r"handoff|lint|compile|skill|hook|gauntlet|cost|validate|research|reference|runbook|pending|idea)\b"
-                        r"|\.cernerc|\.docs/|lives in cerne")
+HOW_TO = re.compile(r"(?<![\w./-])cerne (next|context|search|show|feature|bug|work|note|ask|push|pull|status|brief|decision|"
+                    r"handoff|lint|compile|skill|hook|gauntlet|cost|validate|research|reference|runbook|pending|idea|import)\b"
+                    r"|ask `cerne guide|How to do anything else|\.cernerc|\.docs/|cerne-docs|lives in cerne")
 CERNE_WORD = re.compile(r"(?<![\w/])cerne\b")
 
 
 def without_cerne_lines(text):
-    """The instruction file of a project that never had cerne."""
-    parts = [p for p in re.split(r"(?m)^(?=#{2,} )", text) if not (p.startswith("##") and "cerne" in p.split("\n")[0].lower())]
-    lines = [line for line in "".join(parts).split("\n") if not CERNE_LINE.search(line)]
-    return re.sub(r" ?\((?:[NDFB]-\d{4,})(?:, [NDFB]-\d{4,})*\)", "", "\n".join(lines))
+    """The instruction file of a project that never had cerne: the sections and sentences on
+    how to work with it go; the rules about the product stay (its architecture, whole)."""
+    out = []
+    for part in re.split(r"(?m)^(?=#{2,} )", text):
+        head = part.split("\n")[0].lower()
+        if head.startswith("## architecture"):
+            out.append(part)
+        elif not (head.startswith("##") and "cerne" in head):
+            lines = []
+            for line in part.split("\n"):
+                marker = re.match(r"\s*(?:[-*] |\d+\. )?", line).group(0)
+                sentences = re.split(r"(?<=[.!?])\s+(?=[A-Z`*])", line[len(marker):])
+                kept = [s for s in sentences if not HOW_TO.search(s)]
+                if len(kept) == len(sentences):
+                    lines.append(line)
+                elif kept:
+                    lines.append(marker + " ".join(kept))
+            out.append("\n".join(lines))
+    return re.sub(r" ?\((?:note )?[NDFBE]-\d{4,}(?:, [NDFBE]-\d{4,})*\)", "", "".join(out))
 
 
 def strip_cerne(work):
@@ -190,31 +220,48 @@ def strip_cerne(work):
     write(path, json.dumps(settings, indent=2) + "\n")
 
 
-def cerne_binary():
-    """One binary for every task, built from the commit tasks/binary names."""
-    if os.environ.get("BENCHMARK_CERNE"):
-        return os.path.realpath(os.environ["BENCHMARK_CERNE"])
-    commit = read(f"{TASKS}/binary").strip()
+building = threading.Lock()
+
+
+def built(repo, commit):
+    """cerne of one commit, built once."""
+    commit = git(repo, "rev-parse", "--short=12", commit).strip()
     out = f"{WORK}/cerne-{commit}"
-    if not os.path.exists(f"{out}/cerne"):
-        shutil.rmtree(out, ignore_errors=True)
-        archive(ROOT, commit, f"{out}/src")
-        subprocess.run(["go", "build", "-o", f"{out}/cerne", "./cmd/cerne"], cwd=f"{out}/src", check=True)
+    with building:
+        if not os.path.exists(f"{out}/cerne"):
+            shutil.rmtree(out, ignore_errors=True)
+            archive(repo, commit, f"{out}/src")
+            subprocess.run(["go", "build", "-ldflags=-s -w", "-o", f"{out}/cerne.part", "./cmd/cerne"], cwd=f"{out}/src", check=True)
+            os.rename(f"{out}/cerne.part", f"{out}/cerne")
     return f"{out}/cerne"
+
+
+def cerne_binary(repo, commit):
+    given = os.environ.get("BENCHMARK_CERNE")
+    return os.path.realpath(given) if given else built(repo, commit)
+
+
+def toolchain():
+    """The C compiler and git themselves, and the SDK. Apple's shims in /usr/bin write a
+    cache outside the box, which the sandbox refuses, and then the link fails."""
+    find = lambda *a: subprocess.run(["xcrun", *a], check=True, capture_output=True, text=True).stdout.strip()
+    clang, git_, sdk = find("-f", "clang"), find("-f", "git"), find("--show-sdk-path")
+    return list(dict.fromkeys(map(os.path.dirname, (clang, git_)))), sdk, f"{clang} -isysroot {sdk}"
 
 
 def agent_env(box, side):
     """The whole environment of the agent: nothing of the machine's comes through."""
     goroot = subprocess.run(["go", "env", "GOROOT"], check=True, capture_output=True, text=True).stdout.strip()
+    tools, sdk, cc = toolchain()
     path = [f"{box}/bin"] if side == "with" else []
-    path += [f"{goroot}/bin", "/usr/local/bin", "/usr/bin", "/bin", "/usr/sbin", "/sbin"]
+    path += [f"{goroot}/bin", *tools, "/usr/local/bin", "/usr/bin", "/bin", "/usr/sbin", "/sbin"]
     env = {"HOME": f"{box}/home", "TMPDIR": f"{box}/tmp", "PATH": ":".join(path), "SHELL": "/bin/bash", "LANG": "en_US.UTF-8",
            "USER": os.environ.get("USER", "agent"), "LOGNAME": os.environ.get("LOGNAME", "agent"),
-           "GIT_ALLOW_PROTOCOL": "file", "CLAUDE_CODE_TMPDIR": f"{box}/tmp", "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
-           "CLAUDE_CODE_DISABLE_TERMINAL_TITLE": "1", "DISABLE_AUTOUPDATER": "1"}
+           "CLAUDE_CODE_TMPDIR": f"{box}/tmp", "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1",
+           "CLAUDE_CODE_DISABLE_TERMINAL_TITLE": "1", "DISABLE_AUTOUPDATER": "1", "SDKROOT": sdk}
     if side == "with":
         env.update(CERNE_CACHE_DIR=f"{box}/cache", CERNE_CONFIG_DIR=f"{box}/config")
-    return {**env, **GO_SETTINGS}
+    return {**env, **GO_SETTINGS, "CC": cc}
 
 
 # In the environment and in Go's own file: scripts/preflight.sh strips the first.
@@ -223,7 +270,7 @@ GO_SETTINGS = {"GOPROXY": "off", "GOSUMDB": "off", "GOTOOLCHAIN": "local", "GOFL
 
 def go_home(home, work, **more):
     """Go under HOME, with the modules of `work` downloaded now, so nothing needs the network later."""
-    write(f"{home}/Library/Application Support/go/env", "".join(f"{k}={v}\n" for k, v in {**GO_SETTINGS, **more}.items()))
+    write(f"{home}/Library/Application Support/go/env", "".join(f"{k}={v}\n" for k, v in {**GO_SETTINGS, "CC": toolchain()[2], **more}.items()))
     if not os.path.exists(f"{work}/go.mod"):
         return
     host = subprocess.run(["go", "env", "GOMODCACHE", "GOPROXY"], check=True, capture_output=True, text=True).stdout.split()
@@ -246,6 +293,7 @@ def prepare(task, side, out):
     if os.path.exists(f"{work}/docs.lock"):  # it pins the real documents repository
         os.remove(f"{work}/docs.lock")
     env = agent_env(box, side)
+    write(f"{box}/home/.bash_profile", f"export PATH='{env['PATH']}'\n")  # a login shell reorders it
     go_home(f"{box}/home", work)
     if side == "without":
         strip_cerne(work)
@@ -272,7 +320,7 @@ def with_cerne(task, box, work, env):
     rc = f"{work}/.cernerc"
     text = re.sub(r"(?m)^backend\s*=.*$", lambda _: f"backend = {json.dumps(box + '/base.git')}", read(rc))
     write(rc, re.sub(r"(?m)^compile_on_push\s*=.*$", "compile_on_push = false", text))
-    shutil.copy2(cerne_binary(), f"{box}/bin/cerne")
+    shutil.copy2(cerne_binary(REPO, f"{task['solution']}^1"), f"{box}/bin/cerne")
     for a in (["pull"], ["skill", "install", "--provider", "claude"]):
         p = subprocess.run([f"{box}/bin/cerne", *a], cwd=work, env=env, capture_output=True, text=True, stdin=subprocess.DEVNULL)
         if p.returncode:
@@ -298,7 +346,10 @@ def profile(box, proxy_port=None, extra_read=(), extra_write=()):
              "(deny file-write*)", '(allow file-write* %s (subpath "/dev"))' % " ".join(f"(subpath {q(p)})" for p in (box, *extra_write)),
              "(deny network*)", '(allow network-bind network-inbound (local ip "localhost:*"))',
              '(allow network-outbound (remote ip "localhost:*"))',
-             f"(allow network* (local unix-socket (subpath {q(box)})) (remote unix-socket (subpath {q(box)})))"]
+             f"(allow network* (local unix-socket (subpath {q(box)})) (remote unix-socket (subpath {q(box)})))",
+             # cerne's tests put sockets under /tmp, for the path limit: those folders and no other
+             f'(allow file-read* file-write* (regex #"{SHORT}"))',
+             f'(allow network* (local unix-socket (regex #"{SHORT}")) (remote unix-socket (regex #"{SHORT}")))']
     # what already listens on this machine is not the run's
     rules += [f'(deny network-outbound (remote ip "localhost:{p}"))' for p in listening_ports() if p != proxy_port]
     if proxy_port:
@@ -489,7 +540,7 @@ def grade(task, folder, patch, changed):
     write(f"{box}/home/.gitconfig", "[user]\n\tname = benchmark\n\temail = benchmark@localhost\n")
     env, rules = {**agent_env(box, "without"), "GOCACHE": cache}, profile(box, extra_write=[cache])
     run = lambda *cmd: sandboxed(rules, cmd, work, env, 30 * 60)
-    built = run("go", "build", "-o", f"{box}/cerne", "./cmd/cerne")[0] == 0
+    built = run("go", "build", "-ldflags=-s -w", "-o", f"{box}/cerne", "./cmd/cerne")[0] == 0
     passed = set()
     if built:
         passed = set(re.findall(r"(?m)^crit (\d+) pass$", run("sh", f"{box}/hidden/check.sh", f"{box}/cerne")[1]))
@@ -525,7 +576,8 @@ def do_run(task, side, rep, together=None):
     try:
         prepare(task, side, folder)
         folder = os.path.realpath(folder)
-        binary = cerne_binary()
+        meter = cerne_binary(ROOT, "HEAD")  # reads the transcripts; the agent never gets it
+        commit = git(REPO, "rev-parse", "--short=12", f"{task['solution']}^1").strip()
         if together:
             together.wait()
     except BaseException:
@@ -542,8 +594,8 @@ def do_run(task, side, rep, together=None):
     models = [e["message"].get("model") for e in stream if e.get("type") == "assistant"]
     line.update(cli=subprocess.run([shutil.which("claude"), "--version"], capture_output=True, text=True).stdout.strip(),
                 model=models[-1] if models else MODEL,
-                cerne=subprocess.run([binary, "--version"], capture_output=True, text=True).stdout.strip(),
-                tokens=tokens(folder, binary), diff=f"diffs/{task['name']}-{side}-{rep}-{attempt}.patch")
+                cerne=commit,  # what the side with cerne had, built from it
+                tokens=tokens(folder, meter), diff=f"diffs/{task['name']}-{side}-{rep}-{attempt}.patch")
     changed = take_diff(folder, f"{OUT}/{line['diff']}")
     logs = [read(os.path.join(d, n)) for d, _, names in os.walk(f"{folder}/box/home/.claude") for n in names if n.endswith(".jsonl")]
     seen = seen_solution(task, [read(f"{folder}/stream.jsonl"), read(f"{folder}/stderr.log"), *logs])

@@ -36,6 +36,8 @@ with zipfile.ZipFile(f"{tmp}/proxy/example.com/dep/@v/v1.0.0.zip", "w") as z:
 MAIN = 'package main\n\nimport (\n\t"fmt"\n\n\t"example.com/dep"\n)\n\nfunc main() {\n\tfmt.Println(dep.Greeting)\n}\n'
 write("code/go.mod", "module example.com/tiny\n\ngo 1.22\n\nrequire example.com/dep v1.0.0\n")
 write("code/cmd/cerne/main.go", MAIN)
+# cgo, as cerne has: only then the link goes through the C toolchain and dsymutil
+write("code/cmd/cerne/cgo.go", 'package main\n\n// #include <stdlib.h>\nimport "C"\n')
 write("code/e2e/boundaries_test.go", 'package e2e\n\nimport "testing"\n\nfunc TestPackageBoundaries(t *testing.T) {}\n')
 # like the real one, it strips the environment
 write("code/scripts/preflight.sh", 'cd "$(dirname "$0")/.." && env -i HOME="$HOME" PATH="$PATH" TMPDIR="$TMPDIR" go vet ./...\n')
@@ -93,16 +95,22 @@ entity("decisions", "D-0001", "A decision.")
 entity("runbooks", "RB-0001", "A runbook.")
 entity("features", "F-0001", "", state="approved")
 entity("features", "F-0002", "", state="done")
+entity("features", "B-0001", "", state="in_development")
+write("backend/content/features/B-0001/spec.md", "---\ncerne_id: B-0001\n---\n\n## Contexto\n\nCONTEXT-MARK\n\n## Como reproduzir\n\nSTEPS-MARK\n\n"
+      "## Esperado × obtido\n\nEXPECTED-MARK\n\nBarra: BAR-MARK\n\n## Correção esperada\n\nDESIGN-MARK\n")
 write("backend/content/features/F-0001/spec.md", SPEC)
 write("backend/content/features/F-0001/plan.md", "PLAN-MARK\n")
 event(1, "feature.approved", "F-0001")
+event(1, "feature.created", "B-0001")
 commit("backend", "approve")
 entity("notes", "N-0001", "BODY-LATER", components=["store"])
 entity("notes", "N-0002", "Born after the approval.")
+event(2, "feature.started", "B-0001")
 event(2, "feature.started", "F-0001")
 commit("backend", "start")
 
 write("tasks/F-0001/task.json", json.dumps({"card": "F-0001", "pr": 4242, "solution": solution, "half": "base", "criteria": [1, 2]}))
+write("tasks/B-0001/task.json", json.dumps({"card": "B-0001", "pr": 1, "solution": solution, "half": "code", "criteria": [1]}))
 write("tasks/F-0001/request.md", "Make the program say more.\n")
 write("tasks/F-0001/hidden/check.sh",
       '"$1" | grep -q SOLVED-MARK && echo "crit 1 pass" || echo "crit 1 fail"\n"$1" | grep -q hello && echo "crit 2 pass"\n')
