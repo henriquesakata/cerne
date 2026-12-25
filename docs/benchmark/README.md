@@ -38,7 +38,7 @@ A task is a card this project already delivered. The candidates are the cards th
 - have criteria that can be checked by running the binary. A criterion about a screen leaves both the request and the measure, on both sides; a card with more than a third of its criteria about a screen is out;
 - are not part of the plan this experiment belongs to (F-0741 to F-0745).
 
-A candidate enters when at least two of its criteria, and at least half of the ones about something other than a screen, fail on the commit before the delivery. A criterion that already holds there ("does not change X") stays in the request and leaves the measure, on both sides.
+A candidate enters when at least two of its criteria, and at least half of the ones about something other than a screen, fail on the commit before the delivery. A bug's report has no numbered criteria: each separate demand of what was expected counts as one. A criterion that already holds there ("does not change X") stays in the request and leaves the measure, on both sides.
 
 **The tasks are drawn, not chosen.** The candidates are read in the order of the SHA-256 of `745:` followed by the card id. The first ten that enter are the tasks, the next two serve the pilot, outside the count, and the two after them are reserves, for a task that turns out not to be testable. What the knowledge base says about a card, or does not say, is no reason to take it or to leave it. `tasks/` lists every card read, up to the last reserve, with the reason for each one left out.
 
@@ -112,6 +112,6 @@ Each change made after the first commit goes here, with its date and its reason.
 - **Cards from 2026-12-01 on**, no longer 2026-11-01: a consequence of the first change.
 - **The tasks are no longer split in halves.** The first version wanted five tasks that depend on the base and five that do not. The first five could not be found: none among the 24 cards that recorded that a note helped, and none among 50 cards that cite a note (16 of these could not be checked by the binary or are about a screen). Tasks written for this purpose would have looked made for cerne to win.
 - **The rule of the two criteria is written down.** It came from the first reading of the cards; before, it was used and not stated.
-- **Bugs enter.** Their report says what breaks and not what to know to fix it.
+- **Bugs enter.** Their report says what breaks and not what to know to fix it. Each separate demand of what was expected counts as a criterion; this was written after the draw was read, and `tasks/` says what the other count would change.
 - **Three of the project's tests are skipped on both sides.** They read the repository's own `.cernerc` and `.claude/agents`, which the side without cerne does not have: its suite would be red before the first line of work.
 - Stated, with no change in what is done: what counts as time, the formula when a task leaves, the repeated run, and the two addresses a command can reach.
