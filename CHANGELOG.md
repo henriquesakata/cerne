@@ -11,12 +11,32 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
 
 ### Added
 
+- A note keeps the questions it answers, up to 5: `cerne note new --question`,
+  `cerne note questions <id> "<question>"...` and, for many notes in one commit,
+  `cerne note questions --file <table>`. `cerne search` finds the note by them.
+- `cerne search` says `Nothing in force covers this search.` when no note,
+  decision, runbook, reference or research in force covers enough of the
+  question; `--json`, MCP and the Search screen say it too.
 - Arch Linux: the `cerne-bin` package on the AUR, with the release binary
   checked against `SHA256SUMS`, updated by each stable release. `cerne update`
   leaves a binary in `/usr/bin` to the system package manager and prints
   `yay -Syu cerne-bin`. The publishing job is in place but stays off until
   the AUR reopens account registration.
   ([#201](https://github.com/henriquesakata/cerne/pull/201))
+
+### Changed
+
+- The group in force of `cerne search` leaves out auxiliary verbs, pronouns
+  and negation, weighs each word by how rare it is, and lists references after
+  the other knowledge. `cerne ask`, `cerne guide` and `cerne context` answer as
+  before.
+
+### Upgrading
+
+- The first search after the update rebuilds this machine's search index, once.
+  Nothing to do.
+- An older `cerne` that rewrites a note drops its questions; update every
+  machine that writes to the project before you add them.
 
 ## [0.21.3] - 2026-12-24
 
