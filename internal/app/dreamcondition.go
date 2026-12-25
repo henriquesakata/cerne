@@ -9,6 +9,7 @@ import (
 	"github.com/henriquesakata/cerne/internal/cost"
 	"github.com/henriquesakata/cerne/internal/domain"
 	"github.com/henriquesakata/cerne/internal/lint"
+	"github.com/henriquesakata/cerne/internal/project"
 	"github.com/henriquesakata/cerne/internal/store"
 )
 
@@ -70,10 +71,7 @@ func noteMisses(repoDir, cacheDir string) (map[string]noteMiss, error) {
 		return nil, err
 	}
 	log := readNoteLog(cacheDir)
-	for _, f := range features {
-		if f.State != domain.StateImplemented && f.State != domain.StateDone || lint.IsEpic(f.ID, features) {
-			continue
-		}
+	for _, f := range deliveredCards(features) {
 		doc := func(name string) []byte {
 			raw, _ := os.ReadFile(FeatureDocPath(repoDir, f.ID, name)) // none yet cites nothing
 			return raw
@@ -98,6 +96,84 @@ func noteMisses(repoDir, cacheDir string) (map[string]noteMiss, error) {
 		out[note] = noteMiss{slices.Compact(m.Missed), slices.Compact(m.Relearned)}
 	}
 	return out, nil
+}
+
+// deliveredCards are the features that reached implemented or done, epics out.
+func deliveredCards(features []store.Feature) []store.Feature {
+	var out []store.Feature
+	for _, f := range features {
+		if (f.State == domain.StateImplemented || f.State == domain.StateDone) && !lint.IsEpic(f.ID, features) {
+			out = append(out, f)
+		}
+	}
+	return out
+}
+
+// firedCards reads, once for every proposal of an ingestion, what the delivered
+// cards ran and edited. The paths come relative to the repository. What cannot
+// be read leaves its cards without a record.
+func firedCards(repoDir, projDir string) (cards []string, acts map[string]cost.Actions) {
+	features, err := store.LoadAllFeatures(repoDir)
+	if err != nil {
+		return nil, nil
+	}
+	for _, f := range deliveredCards(features) {
+		cards = append(cards, f.ID)
+	}
+	acts, _ = cost.CardActions(cacheOf(repoDir), repoDir, cost.ClaudeRoots(), cards)
+	// git names the checkout by its real path, a session may use the other.
+	roots := []string{project.MainCheckout(projDir), projDir}
+	for card, a := range acts {
+		for i, e := range a.Edits {
+			a.Edits[i].Path = repoRel(roots, e)
+		}
+		acts[card] = a
+	}
+	return cards, acts
+}
+
+// repoRel is the path of e from the root of its checkout: the main one, a
+// worktree under it, or else the folder of the session. "" when outside.
+// ponytail: a sibling worktree edited from a subfolder keeps the subfolder's
+// view; ask git for the root if it matters.
+func repoRel(roots []string, e cost.Edit) string {
+	p := filepath.ToSlash(e.Path)
+	for _, root := range roots {
+		if rest, ok := strings.CutPrefix(p, filepath.ToSlash(root)+"/.claude/worktrees/"); ok {
+			_, rel, _ := strings.Cut(rest, "/")
+			return rel
+		}
+	}
+	for _, root := range append(roots, e.Cwd) {
+		if rel, ok := strings.CutPrefix(p, filepath.ToSlash(root)+"/"); ok && root != "" {
+			return rel
+		}
+	}
+	return ""
+}
+
+// firedIn counts where when would have fired; nil for a condition no command
+// nor file calls (always, subject).
+func firedIn(when, cards []string, acts map[string]cost.Actions) *store.DreamFired {
+	if len(when) == 0 || slices.Contains(when, domain.TriggerAlways) || slices.Contains(when, domain.TriggerSubject) {
+		return nil
+	}
+	var f store.DreamFired
+	for _, card := range cards {
+		a, ok := acts[card]
+		if !ok {
+			f.NoRecord++
+			continue
+		}
+		f.Cards++
+		if slices.ContainsFunc(when, func(trig string) bool {
+			return slices.ContainsFunc(a.Commands, func(c string) bool { return domain.CommandTriggerWords(trig, c) > 0 }) ||
+				slices.ContainsFunc(a.Edits, func(e cost.Edit) bool { return domain.PathTriggerScore(trig, e.Path) > 0 })
+		}) {
+			f.Matched++
+		}
+	}
+	return &f
 }
 
 // missLines is m as the review request and 'cerne dream pending' write it.

@@ -13,6 +13,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/henriquesakata/cerne/internal/cost"
 	"github.com/henriquesakata/cerne/internal/domain"
 	"github.com/henriquesakata/cerne/internal/project"
 	"github.com/henriquesakata/cerne/internal/store"
@@ -568,6 +569,12 @@ func IngestDreamNotes(repoDir, projDir string, pass DreamNotesPass, answered int
 		}
 	}
 	_, leftOut, leftOutTotal := splitDreamLeftOut(base)
+	// The transcripts are read once, outside the backend lock (F-0748).
+	var cards []string
+	var acts map[string]cost.Actions
+	if slices.ContainsFunc(raw, func(r RawDreamNote) bool { return r.Kind == dreamKindTrigger && len(r.When) > 0 }) {
+		cards, acts = firedCards(repoDir, projDir)
+	}
 	err := MutateAndSnapshot(repoDir, projDir, func() (string, error) {
 		queue, err := store.LoadDreamProposals(repoDir)
 		if err != nil {
@@ -583,6 +590,9 @@ func IngestDreamNotes(repoDir, projDir string, pass DreamNotesPass, answered int
 		}
 		for i := range kept {
 			kept[i].N, kept[i].CreatedAt = n+1+i, now.UTC()
+			if w := kept[i].NewWhen; w != nil {
+				kept[i].Fired = firedIn(*w, cards, acts)
+			}
 		}
 		res = DreamNotesIngest{Received: len(raw), Queued: kept, Dropped: dropped, LeftOut: leftOut, LeftOutTotal: leftOutTotal}
 		if len(kept) > 0 {

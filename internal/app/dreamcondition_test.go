@@ -4,11 +4,13 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/henriquesakata/cerne/internal/cost"
 	"github.com/henriquesakata/cerne/internal/domain"
 	"github.com/henriquesakata/cerne/internal/store"
 )
@@ -109,5 +111,51 @@ func TestDreamConditionForANoteWithoutNoise(t *testing.T) {
 	raw, err := exec.Command("git", "-C", repo, "log", "-p", "--grep=cerne: move N-0004").Output()
 	if err != nil || !strings.Contains(string(raw), "note.when") || !strings.Contains(string(raw), "note.gist") {
 		t.Fatalf("condition and gist are not one commit (%v):\n%s", err, raw)
+	}
+}
+
+// F-0748 crit. 3: the proposal says in how many delivered cards with a
+// transcript the condition would have fired, the others have no record, and
+// nothing read from a transcript is stored.
+func TestDreamConditionSaysWhereItWouldHaveFired(t *testing.T) {
+	root := t.TempDir()
+	t.Setenv("CLAUDE_CONFIG_DIR", root)
+	repo, proj, cache := conditionFixture(t)
+	for card, call := range map[string]string{
+		"F-0001": `"name":"Bash","input":{"command":"echo 'make x' && make secret-target"}`,
+		"F-0002": `"name":"Edit","input":{"file_path":"` + filepath.Join(proj, ".claude", "worktrees", "w", "internal", "cli", "a.go") + `"}`,
+	} {
+		if err := cost.AppendBind(filepath.Dir(repo), cost.Bind{Session: "s-" + card, Entity: card, Harness: cost.HarnessClaudeCode, TS: time.Now().Add(-time.Hour)}); err != nil {
+			t.Fatal(err)
+		}
+		dir := filepath.Join(root, "projects", "p")
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		// before the card closed, and after its binding
+		line := `{"type":"assistant","timestamp":"` + time.Now().UTC().Add(-time.Minute).Format(time.RFC3339) + `","message":{"content":[{"type":"tool_use",` + call + `}]}}`
+		if err := os.WriteFile(filepath.Join(dir, "s-"+card+".jsonl"), []byte(line+"\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	pass, _, err := BuildDreamNotes(repo, proj, cache, "", notesFile, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := IngestDreamNotes(repo, proj, pass, 1, rawNotes(t, `[
+		{"kind":"trigger","target":"N-0002","when":["bash:git tag","bash:make"],"reason":"r"},
+		{"kind":"trigger","target":"N-0004","when":["edit:internal/cli/**"],"gist":"do it","reason":"r"},
+		{"kind":"trigger","target":"N-0005","when":["always"],"reason":"r"}]`), DreamRun{}, time.Now())
+	if err != nil || len(got.Queued) != 3 {
+		t.Fatalf("queued %+v, %v", got, err)
+	}
+	for i, want := range []*store.DreamFired{{Cards: 2, Matched: 1, NoRecord: 1}, {Cards: 2, Matched: 1, NoRecord: 1}, nil} {
+		if !reflect.DeepEqual(got.Queued[i].Fired, want) {
+			t.Errorf("%s: fired %+v, want %+v", got.Queued[i].Target, got.Queued[i].Fired, want)
+		}
+	}
+	raw, err := os.ReadFile(filepath.Join(repo, "dream", "proposals.json"))
+	if err != nil || strings.Contains(string(raw), "secret-target") || strings.Contains(string(raw), "a.go") {
+		t.Fatalf("a transcript reached the queue (%v): %s", err, raw)
 	}
 }
