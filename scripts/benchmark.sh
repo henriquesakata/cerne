@@ -264,8 +264,11 @@ def agent_env(box, side):
     return {**env, **GO_SETTINGS, "CC": cc}
 
 
+# These read the repository's own .cernerc and .claude/agents, which one side does not have:
+# skipped on both, so that no side starts from a red suite.
+SKIPPED = "^(TestRepoCernercDeliveryForge|TestRepoDeclaresEnglishCLI|TestReviewerProfileReadsWithoutCheckout)$"
 # In the environment and in Go's own file: scripts/preflight.sh strips the first.
-GO_SETTINGS = {"GOPROXY": "off", "GOSUMDB": "off", "GOTOOLCHAIN": "local", "GOFLAGS": "-modcacherw"}
+GO_SETTINGS = {"GOPROXY": "off", "GOSUMDB": "off", "GOTOOLCHAIN": "local", "GOFLAGS": f"-modcacherw -skip={SKIPPED}"}
 
 
 def go_home(home, work, **more):

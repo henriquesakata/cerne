@@ -65,6 +65,7 @@ for side in with without; do
   has "$side: keeps the project's rule" "$w/CLAUDE.md" "Never commit docs.lock"
   hasnt_lock=$(grep -c 'example.com' "$w/docs.lock" 2>/dev/null)
   is "$side: not the pin of the real documents" "${hasnt_lock:-0}" 0
+  has "$side: skips the tests of the files one side lacks" "$tmp/$side/box/home/Library/Application Support/go/env" "TestRepoCernercDeliveryForge|TestRepoDeclaresEnglishCLI|TestReviewerProfileReadsWithoutCheckout"
 done
 w="$tmp/without/box/work"
 is "without: no .cernerc, .docs, agents, skills" "$(ls -d "$w/.cernerc" "$w/.docs" "$w/.claude/agents" "$w/.claude/skills" "$w/.github/hooks" "$w/.mcp.json" 2>/dev/null)" ""

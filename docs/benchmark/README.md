@@ -114,4 +114,5 @@ Each change made after the first commit goes here, with its date and its reason.
 - **Cards from 2026-12-01 on**, no longer 2026-11-01: a consequence of the first change.
 - **A card depends on the base when it cites a note**, no longer when it recorded that a note helped. That answer exists only since 2026-12-22, and none of the 24 cards that had it qualified.
 - **Bugs enter.** Their report says what breaks and not what to know to fix it.
+- **Three of the project's tests are skipped on both sides.** They read the repository's own `.cernerc` and `.claude/agents`, which the side without cerne does not have: its suite would be red before the first line of work.
 - Stated, with no change in what is done: what counts as time, the formula when a task leaves, the repeated run, and the two addresses a command can reach.
