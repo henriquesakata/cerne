@@ -80,6 +80,11 @@ bad = lambda task, attempt, status: {"task": task, "half": "code", "side": "with
 out = runs(ten, extra=[bad("F-0009", 0, "failure"), bad("F-0008", 0, "invalid")])
 has("a repeated failure or one invalid run does not change the count", out,
     "All tasks: mean difference +20.0 points, 95% interval [+14.2, +25.8], 10 tasks (t = 2.262, 9 degrees of freedom).")
+again = {"task": "F-0009", "half": "code", "side": "with", "rep": 2, "attempt": 2, "status": "ok", "criteria": {}, "score": 0.7,
+         "tokens": {"weighted": 1}, "active_s": 1.0, "rule_errors": [], "stopped": []}
+marked = runs(ten, extra=[{**bad("F-0009", 1, "failure"), "rep": 2}, again], skip={("F-0009", "with", 2)})
+has("a repeated run that had the machine to itself is marked", marked,
+    "| F-0009 | with | 2 | 2 | ok (repeated, ran alone) | 70% | 1 | 1 |  |  |")
 has("failures and invalid runs are counted apart", out, "| invalid runs / failures repeated | 1 / 1 | 0 / 0 |")
 out = runs(ten, extra=[bad("F-0009", 1, "invalid"), bad("F-0009", 2, "invalid")], skip={("F-0009", "with", 1)})
 has("invalid twice: the task leaves, on both sides", out, "Out of the count (invalid twice): F-0009.")
