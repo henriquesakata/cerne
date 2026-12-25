@@ -23,10 +23,17 @@ const titleWeight = 4.0
 const maxCoverageTerms = 8
 
 // entityRowsSQL ranks matching documents by bm25 over the columns entity_id,
-// kind, doc, state, title, body, superseded_by (index.go createTableSQL); %%s
-// takes a filter ("" or an "AND …" suffix).
-var entityRowsSQL = fmt.Sprintf(`SELECT rowid, entity_id, kind, doc, state, title, superseded_by
-	FROM docs WHERE docs MATCH ?%%s ORDER BY bm25(docs, 1.0, 0, 0, 0, %g, 1.0, 0)`, titleWeight)
+// kind, doc, state, title, body, superseded_by, questions (index.go
+// createTableSQL), the questions weighing as the title (F-0742). The first %%s
+// is the questions read with each row, the second a filter ("" or an "AND …"
+// suffix).
+var entityRowsSQL = fmt.Sprintf(`SELECT rowid, entity_id, kind, doc, state, title, superseded_by, %%s
+	FROM docs WHERE docs MATCH ?%%s ORDER BY bm25(docs, 1.0, 0, 0, 0, %g, 1.0, 0, %g)`, titleWeight, titleWeight)
+
+// unasked keeps a MATCH off the questions: cerne ask and the context ring do
+// not read them (F-0742), and naming the other columns also runs on an index
+// that has none.
+const unasked = "{entity_id title body} : "
 
 const (
 	rowidsSQL     = `SELECT rowid FROM docs WHERE docs MATCH ?`
@@ -42,7 +49,8 @@ type EntityResult struct {
 	Docs     []string
 	Coverage int
 	Partial  bool
-	best     int64 // rowid of the best document, for its snippet
+	best     int64  // rowid of the best document, for its snippet
+	asked    string // the questions of the best document, when read (F-0742)
 }
 
 // SearchEntities is SearchBroad with one line per entity (F-0367). Entities
@@ -71,7 +79,7 @@ func SearchEntities(dbPath, query string, limit int) ([]EntityResult, bool, erro
 		return res, false, nil
 	}
 	// limit suffices: at most len(res) of the top limit are already listed.
-	more, err := coverageEntities(db, searchTerms(query), limit)
+	more, err := coverageEntities(db, searchTerms(query), limit, true)
 	if err != nil {
 		return nil, false, err
 	}
@@ -99,11 +107,15 @@ func RankEntities(dbPath, query string, limit int) ([]EntityResult, error) {
 	defer db.Close()
 
 	if terms := keywordTerms(query); len(terms) > 0 {
-		return coverageEntities(db, terms, limit)
+		return coverageEntities(db, terms, limit, false)
 	}
-	hits, match, err := exactRows(db, query, "")
+	match := unasked + "(" + query + ")"
+	hits, err := entityRows(db, match, "")
 	if err != nil {
-		return nil, err
+		match = unasked + quotePhrase(query)
+		if hits, err = entityRows(db, match, ""); err != nil {
+			return nil, err
+		}
 	}
 	res := truncate(groupRows(hits), limit)
 	return res, fillSnippets(db, match, res)
@@ -126,7 +138,7 @@ func RankActiveNotes(dbPath, query string, limit int) ([]string, error) {
 		return nil, err
 	}
 	defer db.Close()
-	res, _, _, err := coverageRank(db, terms, activeNotes)
+	res, _, _, err := coverageRank(db, terms, activeNotes, false)
 	if err != nil {
 		return nil, wrapBusy(err)
 	}
@@ -158,7 +170,7 @@ func SearchCurrent(dbPath, query string, limit int) ([]EntityResult, error) {
 	if terms := searchTerms(query); len(terms) > 0 && !ftsSyntax.MatchString(query) {
 		terms = terms[:min(len(terms), maxCoverageTerms)]
 		var covered map[string]map[int]bool
-		res, covered, match, err = coverageRank(db, terms, currentKnowledge)
+		res, covered, match, err = coverageRank(db, terms, currentKnowledge, true)
 		if err == nil {
 			res, err = aboveFloor(db, res, covered, terms)
 		}
@@ -248,8 +260,8 @@ func exactRows(db *sql.DB, query, filter string) ([]rankedRow, string, error) {
 // coverageEntities ORs terms (each with its stem prefix) and orders the
 // entities by how many distinct terms their documents cover plus how many
 // are in their title, bm25 order breaking ties.
-func coverageEntities(db *sql.DB, terms []string, limit int) ([]EntityResult, error) {
-	res, _, match, err := coverageRank(db, terms, "")
+func coverageEntities(db *sql.DB, terms []string, limit int, asked bool) ([]EntityResult, error) {
+	res, _, match, err := coverageRank(db, terms, "", asked)
 	if err != nil {
 		return nil, err
 	}
@@ -260,17 +272,21 @@ func coverageEntities(db *sql.DB, terms []string, limit int) ([]EntityResult, er
 // coverageRank is coverageEntities without the cut and the snippets, over the
 // documents filter (an SQL "AND …" suffix, "" for all) admits; it also returns
 // the indexes of the terms each entity covers (under "", documents the filter
-// left out) and the MATCH string the snippets need.
-func coverageRank(db *sql.DB, terms []string, filter string) ([]EntityResult, map[string]map[int]bool, string, error) {
+// left out) and the MATCH string the snippets need. asked also matches the
+// notes' questions (F-0742), counted like the title.
+func coverageRank(db *sql.DB, terms []string, filter string, asked bool) ([]EntityResult, map[string]map[int]bool, string, error) {
 	if len(terms) > maxCoverageTerms {
 		terms = terms[:maxCoverageTerms]
 	}
 	parts := make([]string, len(terms))
 	for i, t := range terms {
 		parts[i] = termQuery(t)
+		if !asked {
+			parts[i] = unasked + "(" + parts[i] + ")"
+		}
 	}
 	match := strings.Join(parts, " OR ")
-	hits, err := entityRows(db, match, filter)
+	hits, err := rankedRows(db, match, filter, asked)
 	if err != nil {
 		return nil, nil, "", err
 	}
@@ -289,7 +305,7 @@ func coverageRank(db *sql.DB, terms []string, filter string) ([]EntityResult, ma
 	for i := range res {
 		res[i].Coverage = len(covered[res[i].EntityID])
 		res[i].Partial = true
-		score[res[i].EntityID] = res[i].Coverage + titleHits(res[i].Title, terms)
+		score[res[i].EntityID] = res[i].Coverage + titleHits(res[i].Title+"\n"+res[i].asked, terms)
 	}
 	sort.SliceStable(res, func(i, j int) bool { return score[res[i].EntityID] > score[res[j].EntityID] })
 	return res, covered, match, nil
@@ -328,10 +344,20 @@ func titleHits(title string, terms []string) int {
 type rankedRow struct {
 	rowid int64
 	Result
+	asked string
 }
 
 func entityRows(db *sql.DB, match, filter string) ([]rankedRow, error) {
-	rows, err := db.Query(fmt.Sprintf(entityRowsSQL, filter), match)
+	return rankedRows(db, match, filter, false)
+}
+
+// rankedRows is entityRows reading, when asked, each document's questions.
+func rankedRows(db *sql.DB, match, filter string, asked bool) ([]rankedRow, error) {
+	column := "''"
+	if asked {
+		column = "questions"
+	}
+	rows, err := db.Query(fmt.Sprintf(entityRowsSQL, column, filter), match)
 	if err != nil {
 		return nil, err
 	}
@@ -339,7 +365,7 @@ func entityRows(db *sql.DB, match, filter string) ([]rankedRow, error) {
 	var out []rankedRow
 	for rows.Next() {
 		var r rankedRow
-		if err := rows.Scan(&r.rowid, &r.EntityID, &r.Kind, &r.Doc, &r.State, &r.Title, &r.SupersededBy); err != nil {
+		if err := rows.Scan(&r.rowid, &r.EntityID, &r.Kind, &r.Doc, &r.State, &r.Title, &r.SupersededBy, &r.asked); err != nil {
 			return nil, err
 		}
 		out = append(out, r)
@@ -383,7 +409,7 @@ func groupRows(hits []rankedRow) []EntityResult {
 		if !ok {
 			i = len(out)
 			at[h.EntityID] = i
-			out = append(out, EntityResult{Result: h.Result, Docs: []string{}, best: h.rowid})
+			out = append(out, EntityResult{Result: h.Result, Docs: []string{}, best: h.rowid, asked: h.asked})
 		}
 		if h.Doc != "" {
 			out[i].Docs = append(out[i].Docs, h.Doc)

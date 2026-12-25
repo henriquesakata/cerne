@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"database/sql"
 	"strings"
 	"testing"
 
@@ -74,5 +75,29 @@ func TestMCPSearchNothingInForce(t *testing.T) {
 	}
 	if !strings.HasPrefix(brief, nothingLine) || !strings.Contains(full, `"nothing_in_force": true`) {
 		t.Errorf("summary:\n%s\ndetails:\n%s", brief, full)
+	}
+}
+
+// F-0742 crit. 7: the first search on an index of the previous schema rebuilds
+// it and finds the note by its question.
+func TestSearchRebuildsIndexWithoutQuestions(t *testing.T) {
+	projDir, repoDir := nothingFixture(t)
+	mustCerne(t, "note", "new", "Binário obsoleto", "--component", "cli", "--question", "por que rodou a versão velha?", "--dir", projDir)
+	raw, err := sql.Open("sqlite", indexPathFor(repoDir))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer raw.Close()
+	for _, q := range []string{
+		`DROP TABLE docs`,
+		`CREATE VIRTUAL TABLE docs USING fts5(entity_id, kind UNINDEXED, doc UNINDEXED, state UNINDEXED,
+			title, body, superseded_by UNINDEXED)`,
+	} {
+		if _, err := raw.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := search(t, projDir, "versão velha"); !strings.Contains(got, "In force now:\nN-") || !strings.Contains(got, "Binário obsoleto") {
+		t.Fatalf("got =\n%s", got)
 	}
 }
