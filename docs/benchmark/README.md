@@ -76,6 +76,15 @@ For each task, the mean of the three runs of each side, and the difference *with
 - The whole interval is below zero: cerne got in the way.
 - The interval contains zero: **the round shows no difference**. The report then says how large a difference would have had to be for this round to show it.
 
+## Before the round: two pilots, and when there is no round
+
+A measure at its ceiling cannot show a difference, whatever the effect. In the first pilot (2 tasks, 4 runs, 2026-12-25) every criterion passed on both sides, on tasks smaller than the ones of the round. So a second pilot runs first, outside the count: the first two cards after it, in the order of the draw, that enter by the same rules and added at least 185 lines of Go outside tests, the mean of the ten tasks. Two sides, one repetition.
+
+- **If the four runs together fail at most one criterion, the round is not made.** What is published is the two pilots, with the conclusion that this measure does not separate the sides on tasks like these.
+- If they fail two or more, the round can show something, and the person who pays for it decides on its price.
+
+A criterion that fails because its hidden test demands more than it says does not count as failed; someone who did not write the test reads it before the rule is applied, and the report says so. Nothing else is taken from the pilots: which side did better, its tokens and its time choose no measure and no task.
+
 ## The runs
 
 - Claude Code in headless mode, `claude-sonnet-5-6` at `medium` effort, the model and the effort this project builds with, and 90 minutes at most. The version of the CLI is recorded in each run.
@@ -107,6 +116,10 @@ The transcripts are not published: they carry paths and data of the machine that
 ## Changes to this protocol
 
 Each change made after the first commit goes here, with its date and its reason.
+
+2026-12-25, after the first pilot and before any run that counts:
+
+- **A second pilot, with larger tasks, and a rule that can cancel the round.** The four runs of the first one passed every criterion. The rule was written before the two tasks were known.
 
 2026-12-25, before any run:
 
