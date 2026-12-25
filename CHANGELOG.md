@@ -11,6 +11,13 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
 
 ### Added
 
+- A note can say it holds `always` or only for who looks for its `subject`,
+  besides `edit:` and `bash:`. Only a person gives `always`. `cerne dream
+  --notes` proposes a condition, with a one-line gist when the note has none,
+  for a note that was never noise but has no condition, was missed on a card
+  or was learned again. `cerne dream pending` and the Dreaming screen group
+  those proposals by condition, with the evidence and in how many past cards
+  each would have fired.
 - A note keeps the questions it answers, up to 5: `cerne note new --question`,
   `cerne note questions <id> "<question>"...` and, for many notes in one commit,
   `cerne note questions --file <table>`. `cerne search` finds the note by them.
@@ -29,6 +36,9 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
 
 ### Changed
 
+- A `bash:` trigger now matches the command that runs, at its start (after
+  `sudo`, `env`, `rtk` and the like), and no longer words inside a quoted
+  argument, a heredoc or the middle of another command.
 - `cerne brief` and `cerne status` show what is live and count what is
   finished, so their size no longer grows with every card delivered. `brief`
   counts done features, references and research instead of listing them;

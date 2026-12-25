@@ -3,7 +3,9 @@ package domain
 import (
 	"errors"
 	"slices"
+	"strings"
 	"testing"
+	"time"
 )
 
 // F-0457 criterion 1: the two accepted forms, in canonical shape.
@@ -118,6 +120,121 @@ func TestCommandTriggerWords(t *testing.T) {
 	for _, c := range cases {
 		if got := CommandTriggerWords(c.trig, c.cmd); got != c.want {
 			t.Errorf("CommandTriggerWords(%q, %q) = %d, want %d", c.trig, c.cmd, got, c.want)
+		}
+	}
+}
+
+// F-0748 crit. 1: a note also says it holds always, or only for who looks for
+// its subject; subject stands alone and a caveat takes neither.
+func TestNormalizeNoteTriggers(t *testing.T) {
+	for _, c := range []struct {
+		in, want []string
+	}{
+		{[]string{" always ", "always"}, []string{"always"}},
+		{[]string{"subject"}, []string{"subject"}},
+		{[]string{"always", "bash:git  tag"}, []string{"always", "bash:git tag"}},
+		{nil, nil},
+	} {
+		got, err := NormalizeNoteTriggers(c.in)
+		if err != nil || !slices.Equal(got, c.want) {
+			t.Errorf("%q: got %q, %v; want %q", c.in, got, err, c.want)
+		}
+	}
+	for _, c := range []struct {
+		in   []string
+		want error
+	}{
+		{[]string{"subject", "edit:a"}, ErrTriggerSubject},
+		{[]string{"always", "subject"}, ErrTriggerSubject},
+		{[]string{"never"}, ErrTriggerKind},
+		{[]string{"always:x"}, ErrTriggerKind},
+		{[]string{"edit:"}, ErrTriggerEmpty},
+	} {
+		if got, err := NormalizeNoteTriggers(c.in); !errors.Is(err, c.want) || got != nil {
+			t.Errorf("%q: got %q, %v; want %v", c.in, got, err, c.want)
+		}
+	}
+	for _, in := range []string{"always", "subject"} {
+		if _, err := NormalizeTriggers([]string{in}); !errors.Is(err, ErrTriggerKind) {
+			t.Errorf("caveat trigger %q: %v, want ErrTriggerKind", in, err)
+		}
+	}
+}
+
+// F-0748 crit. 1: joining notes never yields subject beside another condition;
+// the other condition, which shows the note in more places, stays.
+func TestUnionTriggersDropsSubject(t *testing.T) {
+	for _, c := range []struct{ in, want []string }{
+		{[]string{"subject"}, []string{"subject"}},
+		{[]string{"subject", "edit:a"}, []string{"edit:a"}},
+		{[]string{"bash:x", "subject", "always"}, []string{"bash:x", "always"}},
+	} {
+		if got := UnionTriggers(slices.Clone(c.in)); !slices.Equal(got, c.want) {
+			t.Errorf("%q: got %q, want %q", c.in, got, c.want)
+		}
+	}
+}
+
+// F-0748 crit. 12: a bash: trigger matches the command that runs, not text that
+// only shows up inside an argument, a heredoc, a comment or in the middle of
+// another command's arguments.
+func TestCommandTriggerWordsStaysFast(t *testing.T) { // the hook runs it on every command
+	for _, cmd := range []string{"sudo " + strings.Repeat("-n 1 ", 3000) + "x", strings.Repeat("docker run ", 3000), strings.Repeat("$(", 3000), strings.Repeat("sudo ", 3000)} {
+		start := time.Now()
+		CommandTriggerWords("bash:git tag", cmd)
+		if d := time.Since(start); d > 2*time.Second {
+			t.Errorf("%.20q… took %s", cmd, d)
+		}
+	}
+}
+
+// F-0748 crit. 12
+func TestCommandTriggerWordsRunning(t *testing.T) {
+	const trig = "bash:git tag"
+	runs := []string{
+		"git tag", "cd x; git tag", "cd x && git tag", "false || git tag", "echo y | git tag", "sleep 1 & git tag",
+		"cd x\ngit tag", "cd x && \\\ngit tag", "echo $(git tag)", "v=$(git tag -l)", `echo "now: $(git tag)"`, "echo `git tag`",
+		"A=1 B='two words' git tag", "sudo git tag", "sudo -u root git tag", "env -i A=1 git tag", "env -u A -u B git tag",
+		"rtk git tag", "rtk proxy git tag", "nohup git tag &", "time git tag", "caffeinate -i git tag", "nice -n 10 git tag",
+		"timeout 30s git tag", "command git tag", "exec git tag", "echo v1 | xargs -n 1 git tag",
+		"if true; then git tag; fi", "for i in 1; do git tag; done", "{ git tag; }", "! git tag", "/usr/bin/git tag",
+		"sh -c 'git tag'", `bash -lc "cd x && git tag"`, `eval "git tag"`, "docker run --rm -v a:b img git tag",
+		"docker exec c sh -c 'git tag'", "ssh host 'git tag'", `find . -maxdepth 0 -exec git tag \;`,
+		"cat <<EOF > f\ntext\nEOF\ngit tag", "git tag # done", `git "tag"`,
+		"ssh host git tag", "ssh -p 22 host git tag", "bash -o pipefail -c 'git tag'", "bash -c -- 'git tag'", "2>&1 git tag", "> out.log git tag",
+		"git tag 2>&1 | tail", "git tag &> f", "docker compose exec app git tag", "docker compose run --rm app git tag", "kubectl exec -it p -n ns -- git tag",
+		"watch -n 5 git tag", "flock /tmp/l git tag", "pnpm exec git tag", "yarn git tag", "npm exec -- git tag", "uv run git tag", "python3 -m git tag",
+		"bash <<'EOF'\ncd x\ngit tag\nEOF", "ssh host <<EOF\ngit tag\nEOF", `echo $'it\'s'; git tag`, "echo $((1<<2))\ngit tag", "diff <(git tag) f", `echo "a" && git tag`,
+	}
+	for _, cmd := range runs {
+		if got := CommandTriggerWords(trig, cmd); got != 2 {
+			t.Errorf("runs %q: got %d, want 2", cmd, got)
+		}
+	}
+	silent := []string{
+		"echo git tag", "echo 'git tag'", `git commit -m "git tag"`, `git commit -m "run: git tag; done"`,
+		"grep -rn git tag .", "rtk proxy grep 'git tag' f", `rg "x && git tag" .`,
+		"cat <<EOF\ngit tag\nEOF", "cat > f <<-'END'\n\tgit tag\n\tEND", "git commit -m \"$(cat <<'EOF'\nfix\n\ngit tag\nEOF\n)\"",
+		"ls # ; git tag", "python3 -c 'git tag'", "sh -c 'echo git tag'", "echo $(date) git tag", "git -C x tag",
+		"docker run img echo git tag", `echo $'a\' ; git tag'`, "bash script.sh <<EOF\ngit tag\nEOF", "echo > git tag",
+	}
+	for _, cmd := range silent {
+		if got := CommandTriggerWords(trig, cmd); got != 0 {
+			t.Errorf("silent %q: got %d, want 0", cmd, got)
+		}
+	}
+	for _, c := range []struct{ trig, cmd string }{
+		{"bash:quickstart-check.sh", "sh scripts/quickstart-check.sh"},
+		{"bash:quickstart-check.sh", "bash -x ./scripts/quickstart-check.sh --all"},
+		{"bash:cerne feature new", `go run ./cmd/cerne feature new "x"`},
+		{"bash:grep", "rtk proxy grep -rn x ."},
+		{"bash:rtk gain", "rtk gain --history"},
+		{"bash:go test", "rtk proxy go test ./internal/domain 2>&1 | tail -5"},
+		{"bash:docker run", "docker run --rm img true"},
+		{"bash:gitleaks", "npx gitleaks detect"},
+	} {
+		if got := CommandTriggerWords(c.trig, c.cmd); got == 0 {
+			t.Errorf("%q must fire on %q", c.trig, c.cmd)
 		}
 	}
 }

@@ -331,7 +331,7 @@ func newDreamPendingCmd(dir *string) *cobra.Command {
 		Long: "Lists the open proposals of the project's queue and of this machine's personal one: number, kind, target, in how many sessions " +
 			"the pattern showed up, and the start of the text. One of the pass over the notes (cerne dream --notes) shows its reason, its proof, what the new text leaves out, the use of the note, who still cites it, and the text before and after; " +
 			"one of kind conflict shows the question, what each of the two sides says and what follows from each choice, \"each in its case\" among them when the proposal says the case; " +
-			"one of kind trigger shows its triggers and components before and after instead of text; one of kind runbook shows the procedure it creates and what stays as a note; the sums of that pass open the list. A proposal of that pass whose note changed since, or any that would take out a note no longer active, is marked stale and goes last. A personal proposal is marked: it lives only in this project's local cache. --json for structured output.",
+			"those that only say when a note holds come first, grouped by the condition, one line per note with the evidence and in how many past cards it would have fired, and the command that accepts the group; another of kind trigger shows its triggers and components before and after instead of text; one of kind runbook shows the procedure it creates and what stays as a note; the sums of that pass open the list. A proposal of that pass whose note changed since, or any that would take out a note no longer active, is marked stale and goes last. A personal proposal is marked: it lives only in this project's local cache. --json for structured output.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			ctx, err := resolvePaths(*dir)
@@ -357,7 +357,7 @@ func newDreamPendingCmd(dir *string) *cobra.Command {
 				return nil
 			}
 			printDreamNotesSums(out, open)
-			for _, v := range open {
+			for _, v := range printDreamConditions(out, open) {
 				if v.From == store.DreamFromNotes || v.Stale() {
 					printDreamNote(out, v)
 					continue

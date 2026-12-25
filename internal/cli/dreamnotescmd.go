@@ -16,6 +16,7 @@ import (
 
 	"github.com/henriquesakata/cerne/internal/app"
 	"github.com/henriquesakata/cerne/internal/doclang"
+	"github.com/henriquesakata/cerne/internal/domain"
 	"github.com/henriquesakata/cerne/internal/harness"
 	"github.com/henriquesakata/cerne/internal/llm"
 	"github.com/henriquesakata/cerne/internal/project"
@@ -168,6 +169,83 @@ func printDreamNotesSums(out io.Writer, views []app.DreamView) {
 	if t := app.SumDreamNotes(views); t.Leave > 0 {
 		fmt.Fprintf(out, "Review of the notes: %d note(s) would leave and %d would enter; their text goes from %d to %d characters.\n\n", t.Leave, t.Enter, t.Before, t.After)
 	}
+}
+
+// printDreamConditions lists the proposals that only say when a note holds,
+// grouped by the condition proposed, one line per note (F-0748), and returns
+// the others.
+func printDreamConditions(out io.Writer, views []app.DreamView) []app.DreamView {
+	var rest []app.DreamView
+	var order []string
+	groups := map[string][]app.DreamView{}
+	for _, v := range views {
+		if v.Kind != "trigger" || v.NewWhen == nil || len(*v.NewWhen) == 0 || v.NewComponents != nil || v.Stale() {
+			rest = append(rest, v)
+			continue
+		}
+		key := strings.Join(slices.Sorted(slices.Values(*v.NewWhen)), ", ")
+		if groups[key] == nil {
+			order = append(order, key)
+		}
+		groups[key] = append(groups[key], v)
+	}
+	for _, key := range order {
+		var refs []string
+		for _, v := range groups[key] {
+			refs = append(refs, app.DreamLabel(v.DreamProposal))
+		}
+		notes := "notes"
+		if len(refs) == 1 {
+			notes = "note"
+		}
+		fmt.Fprintf(out, "condition %s  (%d %s)  accept: cerne dream accept %s\n", key, len(refs), notes, strings.Join(refs, " "))
+		for i, v := range groups[key] {
+			fmt.Fprintf(out, "  #%s  %s  %s | %s\n", refs[i], v.Target, v.TargetTitle, strings.Join(dreamConditionFacts(v), " | "))
+		}
+	}
+	if len(order) > 0 && len(rest) > 0 {
+		fmt.Fprintln(out)
+	}
+	return rest
+}
+
+// dreamConditionFacts is what a person decides a condition with, in one line.
+func dreamConditionFacts(v app.DreamView) []string {
+	facts := []string{dreamFired(*v.NewWhen, v.Fired)}
+	facts = append(facts, app.DreamMissLines(v.DreamProposal)...)
+	for _, n := range v.Notes {
+		if n.Helped+n.Noise > 0 {
+			facts = append(facts, fmt.Sprintf("helped on %d, noise on %d", n.Helped, n.Noise))
+		}
+	}
+	if v.Gist != "" {
+		facts = append(facts, "new gist: "+v.Gist)
+	} else if v.TargetGist != "" {
+		facts = append(facts, "gist: "+v.TargetGist)
+	}
+	if len(v.WhenBefore) > 0 {
+		facts = append(facts, "was: "+strings.Join(v.WhenBefore, ", "))
+	}
+	return append(facts, "why: "+strings.Join(strings.Fields(v.Reason), " "))
+}
+
+// dreamFired says where the condition when would have fired.
+func dreamFired(when []string, f *store.DreamFired) string {
+	switch {
+	case slices.Contains(when, domain.TriggerAlways):
+		return "every card"
+	case slices.Contains(when, domain.TriggerSubject):
+		return "no card: only a search brings it"
+	case f == nil:
+		return "past cards: not counted"
+	case f.Cards == 0:
+		return "past cards: no record"
+	}
+	s := fmt.Sprintf("would have fired in %d of %d past cards", f.Matched, f.Cards)
+	if f.NoRecord > 0 {
+		s += fmt.Sprintf(" (%d: no record)", f.NoRecord)
+	}
+	return s
 }
 
 // dreamCitedFilesMax is how many of the files that cite a note pending names;

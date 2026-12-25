@@ -62,6 +62,15 @@ func CreateNote(repoDir, projDir, title, body string, informs, facets, component
 	return n, nil
 }
 
+// checkAlways refuses an agent actor that gives a note the condition always
+// (F-0748): the note enters every card, which is a person's call.
+func checkAlways(before, after []string) error {
+	if slices.Contains(before, domain.TriggerAlways) || !slices.Contains(after, domain.TriggerAlways) {
+		return nil
+	}
+	return CheckOwnerAct("giving a note the condition '" + domain.TriggerAlways + "', or a new text to one that has it,")
+}
+
 // noteInput is what a new note is made of, as the caller passed it.
 type noteInput struct {
 	title, body, gist                 string
@@ -87,8 +96,11 @@ func createNoteLocked(repoDir string, in noteInput) (store.Note, error) {
 		return store.Note{}, err
 	}
 	normComponents := domain.NormalizeComponents(in.components)
-	normWhen, err := domain.NormalizeTriggers(in.when)
+	normWhen, err := domain.NormalizeNoteTriggers(in.when)
 	if err != nil {
+		return store.Note{}, err
+	}
+	if err := checkAlways(nil, normWhen); err != nil {
 		return store.Note{}, err
 	}
 	if gist != "" {
@@ -394,6 +406,7 @@ func writeSuccessor(repoDir string, ids []string, title, body, gist, reason stri
 		union(&forbidAll, old.Forbid)
 		questions = append(questions, old.Questions...)
 	}
+	when = domain.UnionTriggers(when)
 	if len(link) > 0 { // the successor also informs these (F-0698), in this commit
 		cleaned, err := validateInforms(repoDir, link)
 		if err != nil {
@@ -438,6 +451,9 @@ func writeSuccessor(repoDir string, ids []string, title, body, gist, reason stri
 		if err := checkGlossaryCollision(repoDir, ids, t, forbid); err != nil {
 			return nil, store.Note{}, "", err
 		}
+	}
+	if err := checkAlways(nil, when); err != nil { // a new text for every card is a person's call too
+		return nil, store.Note{}, "", err
 	}
 	if dry {
 		return nil, store.Note{}, "", errDryRun
@@ -652,7 +668,7 @@ func SetNoteForbid(repoDir, projDir, id string, words []string) (store.Note, err
 // set is a successful no-op with no commit. Appends note.when and syncs the
 // backend + docs.lock in projDir.
 func SetNoteWhen(repoDir, projDir, id string, when []string) (store.Note, error) {
-	norm, err := domain.NormalizeTriggers(when)
+	norm, err := domain.NormalizeNoteTriggers(when)
 	if err != nil {
 		return store.Note{}, err
 	}
@@ -671,6 +687,9 @@ func SetNoteWhen(repoDir, projDir, id string, when []string) (store.Note, error)
 		}
 		if slices.Equal(n.When, norm) {
 			return "", nil // unchanged: writes nothing, surfaces as ErrNothingToCommit
+		}
+		if err := checkAlways(n.When, norm); err != nil {
+			return "", err
 		}
 		n.When = norm
 		n.UpdatedAt = time.Now().UTC()

@@ -5200,6 +5200,10 @@ a.usage-id { color: var(--link); }
 .dreaming-list li > .dreaming-row { flex: 1; min-width: 0; }
 /* F-0724: the whole strip beside the line marks it. */
 .dreaming-mark { display: flex; align-items: center; padding: 0 0.7rem 0 0.3rem; cursor: pointer; }
+.dreaming-group { padding-top: 0.6rem; }
+.dreaming-group:first-child { padding-top: 0; }
+.dreaming-group .dreaming-mark { gap: 0.7rem; min-width: 0; min-height: 1.75rem; overflow-wrap: anywhere; }
+li.dreaming-group.dreaming-row-meta { padding-left: 0.3rem; }
 .dreaming-mark input { width: 1.05rem; height: 1.05rem; margin: 0; accent-color: var(--fg); cursor: inherit; }
 /* F-0738: the filter with its counts, and the batch button, stay in sight. */
 .dreaming-tools { position: sticky; top: 0; z-index: 1; display: flex; flex-direction: column; gap: 0.5rem; padding: 0 0 0.6rem; background: var(--bg); }

@@ -3,20 +3,24 @@ package domain
 import (
 	"errors"
 	"fmt"
-	"path"
 	"regexp"
+	"slices"
 	"strings"
-	"unicode"
 )
 
 // Declared note triggers (F-0457): the events a note asks to show up on.
 // Two forms — edit:<path> (an exact repo-relative path or <dir>/**, the
 // [component_paths] glob language) and bash:<words> (consecutive words of a
-// shell command).
+// shell command). A note may also say it holds always, or only for who looks
+// for its subject (F-0748).
 
 const (
 	triggerEdit = "edit:"
 	triggerBash = "bash:"
+	// TriggerAlways is the note that holds in every card (F-0748).
+	TriggerAlways = "always"
+	// TriggerSubject is the note only for who looks for its subject (F-0748).
+	TriggerSubject = "subject"
 )
 
 // triggerForms is the hint every refusal carries.
@@ -33,9 +37,56 @@ var (
 	// ErrTriggerWords is a bash: trigger holding a shell operator: commands
 	// are split on them, so such words could never match.
 	ErrTriggerWords = errors.New("invalid trigger words")
+	// ErrTriggerSubject is a note holding only for its subject and also on
+	// another condition.
+	ErrTriggerSubject = errors.New("subject takes no other condition")
 )
 
-// shellOperators split a command into words (CommandTriggerWords).
+// NormalizeNoteTriggers is NormalizeTriggers for a note, which may also hold
+// always or only for its subject, the latter with no other condition.
+func NormalizeNoteTriggers(in []string) ([]string, error) {
+	var rest []string
+	var always, subject bool
+	for _, raw := range in {
+		switch strings.TrimSpace(raw) {
+		case TriggerAlways:
+			always = true
+		case TriggerSubject:
+			subject = true
+		default:
+			rest = append(rest, raw)
+		}
+	}
+	out, err := NormalizeTriggers(rest)
+	if errors.Is(err, ErrTriggerKind) {
+		return nil, fmt.Errorf("%w; a note also takes %s or %s", err, TriggerAlways, TriggerSubject)
+	}
+	if err != nil {
+		return nil, err
+	}
+	if always {
+		out = append([]string{TriggerAlways}, out...)
+	}
+	if !subject {
+		return out, nil
+	}
+	if len(out) > 0 {
+		return nil, fmt.Errorf("%w: it says the note is only for who looks for it, so give %s alone or drop it", ErrTriggerSubject, TriggerSubject)
+	}
+	return []string{TriggerSubject}, nil
+}
+
+// UnionTriggers is the joined triggers of several notes as one valid set:
+// subject leaves when another condition is there, which shows the note in more
+// places.
+func UnionTriggers(in []string) []string {
+	if len(in) < 2 {
+		return in
+	}
+	return slices.DeleteFunc(in, func(t string) bool { return t == TriggerSubject })
+}
+
+// shellOperators separate commands, so no bash: trigger holds one.
 const shellOperators = ";&|()"
 
 // NormalizeTriggers validates each trigger and returns them in canonical form,
@@ -158,34 +209,18 @@ func PathTriggerScore(trig, rel string) int {
 }
 
 // CommandTriggerWords is the number of words of the bash: trigger trig when
-// they occur as consecutive words of cmd, 0 otherwise (or when trig is not a
-// bash: trigger). cmd is split on whitespace and on the shell operators
-// ; & | ( ), quotes are not interpreted, and a word invoked by path
-// (./bin/cerne) also answers to its base name.
+// they are the first words of a command cmd runs, 0 otherwise (or when trig is
+// not a bash: trigger). A text inside quotes, a heredoc or a comment runs
+// nothing (F-0748), and a program invoked by path (./bin/cerne) also answers
+// to its base name.
 func CommandTriggerWords(trig, cmd string) int {
 	w, ok := strings.CutPrefix(trig, triggerBash)
 	if !ok {
 		return 0
 	}
 	want := strings.Fields(w)
-	if len(want) == 0 {
+	if len(want) == 0 || !triggerAt(want, cmd, 0) {
 		return 0
 	}
-	got := strings.FieldsFunc(cmd, func(r rune) bool {
-		return unicode.IsSpace(r) || strings.ContainsRune(shellOperators, r)
-	})
-	for i := 0; i+len(want) <= len(got); i++ {
-		match := true
-		for j, ww := range want {
-			g := got[i+j]
-			if g != ww && (j != 0 || path.Base(g) != ww) {
-				match = false
-				break
-			}
-		}
-		if match {
-			return len(want)
-		}
-	}
-	return 0
+	return len(want)
 }

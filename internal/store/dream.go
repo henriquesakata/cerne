@@ -96,6 +96,14 @@ type DreamCheck struct {
 	Fails   string `json:"fails"`
 }
 
+// DreamFired counts the delivered cards: Cards have a transcript, Matched of
+// them ran a command or edited a file the condition calls, NoRecord have none.
+type DreamFired struct {
+	Cards    int `json:"cards"`
+	Matched  int `json:"matched"`
+	NoRecord int `json:"no_record"`
+}
+
 // DreamProposal is one change to the notes that a pass over the session
 // transcripts (F-0618), or over the notes themselves (F-0724), proposes.
 type DreamProposal struct {
@@ -128,6 +136,14 @@ type DreamProposal struct {
 	// lists the pass read.
 	NewWhen       *[]string `json:"new_when,omitempty"`
 	NewComponents *[]string `json:"new_components,omitempty"`
+	// The delivered cards that needed the note of a "trigger" proposal and did
+	// not get it, and those that learned again what it says (F-0748).
+	Missed    []string `json:"missed,omitempty"`
+	Relearned []string `json:"relearned,omitempty"`
+	// Where the new condition of a "trigger" proposal would have fired in the
+	// past (F-0748); nil when the proposal gives none that a command or a file
+	// calls.
+	Fired *DreamFired `json:"fired,omitempty"`
 	// A "runbook" proposal of a note that mixes a decision with a procedure
 	// (F-0734): the text that stays as a note, shortened, with Gist its gist.
 	// Title and Text are the runbook's.
