@@ -46,7 +46,6 @@ def main():
         runs = [json.loads(line) for line in f if line.strip()]
     runs.sort(key=lambda r: (r["task"], r["rep"], r["side"], r["attempt"]))
     tasks = sorted({r["task"] for r in runs})
-    half = {r["task"]: r["half"] for r in runs}
     valid = {(r["task"], r["side"], r["rep"]): r for r in runs if r["status"] == "ok"}
     invalid = [(r["task"], r["side"], r["rep"]) for r in runs if r["status"] == "invalid"]
     dropped = sorted({k[0] for k in invalid if invalid.count(k) >= 2})
@@ -70,12 +69,8 @@ def main():
         else:
             print(f"**The interval contains zero: the round shows no difference.** A mean difference would have had to be "
                   f"larger than {width:.1f} points, either way, for this round to show it.")
-        for name, label in (("base", "Tasks that depend on the base"), ("code", "Tasks that do not")):
-            values = [diff[t] for t in counted if half[t] == name]
-            if len(values) > 1:
-                print("\n" + sentence(label, values) + " A reading, not a conclusion.")
-        table(["task", "half", "with cerne", "without", "difference (points)"],
-              [[t, half[t], f"{score[t]['with']:.0%}", f"{score[t]['without']:.0%}", f"{100 * diff[t]:+.1f}"] for t in counted])
+        table(["task", "with cerne", "without", "difference (points)"],
+              [[t, f"{score[t]['with']:.0%}", f"{score[t]['without']:.0%}", f"{100 * diff[t]:+.1f}"] for t in counted])
     if dropped:
         print(f"\nOut of the count (invalid twice): {', '.join(dropped)}.")
 

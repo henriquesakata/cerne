@@ -89,7 +89,7 @@ for day in 42cdc00ab d9f3abbc5; do
   git -C "$root" show "$day:CLAUDE.md" >"$r/repo/CLAUDE.md"
   (cd "$r/repo" && git init -q && git add -A && git -c user.name=t -c user.email=t@example.com commit -qm a &&
     git -c user.name=t -c user.email=t@example.com commit -qm b --allow-empty)
-  printf '{"card":"F-0001","pr":1,"solution":"%s","half":"code","criteria":[1]}\n' "$(git -C "$r/repo" rev-parse HEAD)" >"$r/tasks/F-0001/task.json"
+  printf '{"card":"F-0001","pr":1,"solution":"%s","criteria":[1]}\n' "$(git -C "$r/repo" rev-parse HEAD)" >"$r/tasks/F-0001/task.json"
   (export BENCHMARK_REPO="$r/repo" BENCHMARK_TASKS="$r/tasks" && bench prepare F-0001 without "$r/out") >"$r/log" 2>&1 || cat "$r/log" # a subshell: sh keeps the variables of a function call
   md="$r/out/box/work/CLAUDE.md"
   has "$day: preflight stays" "$md" "preflight.sh"
@@ -158,7 +158,7 @@ one() { # one <mode...>: a run of the task in a fresh record, on the side withou
 }
 fresh; mode solve
 bench run F-0001 with 1 >"$tmp/run.log" 2>&1 || { bad "run"; cat "$tmp/run.log"; }
-is "line: ok" "$(line "$runs" 1 'r["status"], r["task"], r["half"], r["side"], r["rep"]')" "('ok', 'F-0001', 'base', 'with', 1)"
+is "line: ok" "$(line "$runs" 1 'r["status"], r["task"], r["side"], r["rep"]')" "('ok', 'F-0001', 'with', 1)"
 is "line: criteria from the hidden tests" "$(line "$runs" 1 'r["criteria"], r["score"]')" "({'1': True, '2': True}, 1.0)"
 is "line: tokens" "$(line "$runs" 1 'r["tokens"]["weighted"], r["tokens"]["output"]')" "(35, 5)"
 is "line: rules and stop" "$(line "$runs" 1 'r["rule_errors"], r["stopped"]')" "([], [])"

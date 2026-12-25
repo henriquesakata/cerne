@@ -26,7 +26,7 @@
 #
 # A task is a folder of docs/benchmark/tasks/:
 #   task.json    {"card": "F-0000", "pr": 0, "solution": "<merge commit>",
-#                 "half": "base" or "code", "criteria": [1, 2], "pilot": false}
+#                 "criteria": [1, 2], "pilot": false}
 #                card is a feature or a bug; the code starts at <solution>^1, and
 #                the cerne of the side that has it is built from that commit
 #   request.md   the request, the same for both sides
@@ -589,7 +589,7 @@ def do_run(task, side, rep, together=None):
     start = time.monotonic()
     with open(f"{folder}/stream.jsonl", "w") as out, open(f"{folder}/stderr.log", "w") as err:
         code = run_agent(task, folder, side, out, err, TIMEOUT)
-    line = {"task": task["name"], "half": task["half"], "side": side, "rep": rep, "attempt": attempt, "status": "ok",
+    line = {"task": task["name"], "side": side, "rep": rep, "attempt": attempt, "status": "ok",
             "active_s": round(time.monotonic() - start, 1)}
     stream = list(events(f"{folder}/stream.jsonl"))
     result = next((e for e in reversed(stream) if e.get("type") == "result"), None)
