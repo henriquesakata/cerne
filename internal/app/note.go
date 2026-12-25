@@ -62,6 +62,15 @@ func CreateNote(repoDir, projDir, title, body string, informs, facets, component
 	return n, nil
 }
 
+// checkAlways refuses an agent actor that gives a note the condition always
+// (F-0748): the note enters every card, which is a person's call.
+func checkAlways(before, after []string) error {
+	if slices.Contains(before, domain.TriggerAlways) || !slices.Contains(after, domain.TriggerAlways) {
+		return nil
+	}
+	return CheckOwnerAct("giving a note the condition '" + domain.TriggerAlways + "'")
+}
+
 // noteInput is what a new note is made of, as the caller passed it.
 type noteInput struct {
 	title, body, gist                 string
@@ -89,6 +98,9 @@ func createNoteLocked(repoDir string, in noteInput) (store.Note, error) {
 	normComponents := domain.NormalizeComponents(in.components)
 	normWhen, err := domain.NormalizeNoteTriggers(in.when)
 	if err != nil {
+		return store.Note{}, err
+	}
+	if err := checkAlways(nil, normWhen); err != nil {
 		return store.Note{}, err
 	}
 	if gist != "" {
@@ -672,6 +684,9 @@ func SetNoteWhen(repoDir, projDir, id string, when []string) (store.Note, error)
 		}
 		if slices.Equal(n.When, norm) {
 			return "", nil // unchanged: writes nothing, surfaces as ErrNothingToCommit
+		}
+		if err := checkAlways(n.When, norm); err != nil {
+			return "", err
 		}
 		n.When = norm
 		n.UpdatedAt = time.Now().UTC()
