@@ -196,12 +196,13 @@ func cloneHead(repoDir string) string {
 }
 
 // setHead records the clone head the index now reflects, in the caller's
-// transaction (the same one that wrote synced_at).
+// transaction (the same one that wrote synced_at), and marks that the notes'
+// questions are indexed up to it (hasQuestionsSQL).
 func setHead(tx *sql.Tx, head string) error {
 	if head == "" {
 		return nil
 	}
-	_, err := tx.Exec(`INSERT OR REPLACE INTO meta (key, value) VALUES ('indexed_head', ?)`, head)
+	_, err := tx.Exec(`INSERT OR REPLACE INTO meta (key, value) VALUES ('indexed_head', ?), ('questions_head', ?)`, head, head)
 	return err
 }
 
@@ -373,12 +374,16 @@ func IDsFromPaths(paths []string) []string {
 	return slices.Sorted(maps.Keys(seen))
 }
 
-// hasQuestionsSQL counts the questions column of the docs table (F-0742).
-const hasQuestionsSQL = `SELECT count(*) FROM pragma_table_info('docs') WHERE name = 'questions'`
+// hasQuestionsSQL is 1 when the index has every note's questions (F-0742): the
+// column, and the mark setHead leaves at the head last indexed. An older cerne
+// writing to the same index moves indexed_head alone and inserts rows without
+// questions, so the two differ until a rebuild.
+const hasQuestionsSQL = `SELECT count(*) FROM pragma_table_info('docs') WHERE name = 'questions'
+	AND (SELECT value FROM meta WHERE key = 'indexed_head') IS (SELECT value FROM meta WHERE key = 'questions_head')`
 
-// errNoQuestions makes Update fail on an index built before the questions, so
-// the caller rebuilds it whole.
-var errNoQuestions = errors.New("index predates note questions; rebuild it")
+// errNoQuestions makes Update fail on an index without them, so the caller
+// rebuilds it whole.
+var errNoQuestions = errors.New("index lacks note questions; rebuild it")
 
 // Search runs an FTS5 MATCH query against the index at dbPath and returns up
 // to limit results ordered by bm25 rank. The user string is passed through

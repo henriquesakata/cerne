@@ -57,6 +57,9 @@ func SetNoteQuestions(repoDir, projDir string, byID map[string][]string) ([]stri
 			}
 			changed = append(changed, n.ID)
 		}
+		if len(changed) > 3 {
+			return fmt.Sprintf("cerne: questions on %d notes\n\n%s", len(changed), strings.Join(changed, ", ")), nil
+		}
 		return fmt.Sprintf("cerne: questions %s", strings.Join(changed, ", ")), nil
 	})
 	if err != nil && !errors.Is(err, gitback.ErrNothingToCommit) {

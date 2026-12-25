@@ -35,8 +35,12 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
 
 - The first search after the update rebuilds this machine's search index, once.
   Nothing to do.
-- An older `cerne` that rewrites a note drops its questions; update every
-  machine that writes to the project before you add them.
+- An older `cerne` that rewrites a note drops its questions, and its
+  `note supersede` and `note merge` do not pass them on: update every machine
+  that writes to the project before you add them.
+- Until it is restarted, an older `cerne` on the same machine (an MCP server or
+  `cerne ui` left open) still updates this index without the questions. The
+  next search by the new one rebuilds it, once per change the old one made.
 
 ## [0.21.3] - 2026-12-24
 

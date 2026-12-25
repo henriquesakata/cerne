@@ -355,7 +355,7 @@ func entityRows(db *sql.DB, match, filter string) ([]rankedRow, error) {
 func rankedRows(db *sql.DB, match, filter string, asked bool) ([]rankedRow, error) {
 	column := "''"
 	if asked {
-		column = "questions"
+		column = "coalesce(questions, '')" // NULL: a row an older cerne wrote
 	}
 	rows, err := db.Query(fmt.Sprintf(entityRowsSQL, column, filter), match)
 	if err != nil {

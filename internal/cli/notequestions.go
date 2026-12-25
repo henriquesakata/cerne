@@ -69,7 +69,7 @@ func runNoteQuestionsFile(cmd *cobra.Command, dir, file string) error {
 		return err
 	}
 	byID := map[string][]string{}
-	for i, line := range strings.Split(string(data), "\n") {
+	for i, line := range strings.Split(strings.TrimPrefix(string(data), "\ufeff"), "\n") {
 		line = strings.TrimRight(line, "\r")
 		if strings.TrimSpace(line) == "" || strings.HasPrefix(line, "#") {
 			continue

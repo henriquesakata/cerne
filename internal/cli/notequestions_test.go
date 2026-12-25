@@ -130,6 +130,24 @@ func TestNoteQuestionsFile(t *testing.T) {
 	if err != nil || !strings.HasPrefix(out, "Every note already has these questions.\n") || head() != once {
 		t.Errorf("again = %q, %v, head %d", out, err, head())
 	}
+
+	// The commit names a few notes and counts many; a table saved with a BOM
+	// reads the same.
+	subject := func() string { return strings.TrimSpace(gitOut(t, repoDir, "log", "-1", "--format=%s")) }
+	if got := subject(); got != "cerne: questions N-0001, N-0002" {
+		t.Errorf("subject = %q", got)
+	}
+	mustCerne(t, "note", "new", "Moeda do pedido", "--component", "cli", "--dir", projDir)
+	mustCerne(t, "note", "new", "Fila de envio", "--component", "cli", "--dir", projDir)
+	if out, err := run("\ufeffN-0001\ta\nN-0002\tb\nN-0003\tc\nN-0004\td\n"); err != nil {
+		t.Fatalf("table with a BOM: %v\n%s", err, out)
+	}
+	if got := subject(); got != "cerne: questions on 4 notes" {
+		t.Errorf("subject = %q", got)
+	}
+	if body := gitOut(t, repoDir, "log", "-1", "--format=%b"); !strings.Contains(body, "N-0001, N-0002, N-0003, N-0004") {
+		t.Errorf("body = %q", body)
+	}
 	if _, err := execCerne(t, "note", "questions", "N-0001", "x", "--file", table, "--dir", projDir); err == nil {
 		t.Error("an id with --file accepted")
 	}

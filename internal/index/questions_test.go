@@ -112,3 +112,24 @@ func TestIndexWithoutQuestions(t *testing.T) {
 		t.Error("HasWorks = false after Rebuild")
 	}
 }
+
+// F-0742 crit. 7: a row an older cerne inserted has no questions (NULL): the
+// search still reads it, even before the index is rebuilt.
+func TestSearchReadsRowsWithoutQuestions(t *testing.T) {
+	_, db := seedQuestions(t)
+	raw, err := sql.Open("sqlite", dsn(db))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer raw.Close()
+	if _, err := raw.Exec(`INSERT INTO docs (entity_id, kind, doc, state, title, body, superseded_by)
+		VALUES ('N-0003', 'note', 'doc', 'active', 'Gadget', 'gadget', '')`); err != nil {
+		t.Fatal(err)
+	}
+	if rs, _, err := SearchEntities(db, "gadget", 5); err != nil || !slices.Equal(entityIDs(rs), []string{"N-0003"}) {
+		t.Errorf("SearchEntities = %v, %v", entityIDs(rs), err)
+	}
+	if got := current(t, db, "gadget"); !slices.Equal(got, []string{"N-0003"}) {
+		t.Errorf("SearchCurrent = %v", got)
+	}
+}

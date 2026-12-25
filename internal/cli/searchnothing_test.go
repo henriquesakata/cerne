@@ -2,8 +2,12 @@ package cli
 
 import (
 	"database/sql"
+	"fmt"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/henriquesakata/cerne/internal/index"
 
 	"github.com/henriquesakata/cerne/internal/domain"
 )
@@ -99,5 +103,52 @@ func TestSearchRebuildsIndexWithoutQuestions(t *testing.T) {
 	}
 	if got := search(t, projDir, "versão velha"); !strings.Contains(got, "In force now:\nN-") || !strings.Contains(got, "Binário obsoleto") {
 		t.Fatalf("got =\n%s", got)
+	}
+}
+
+// F-0742 crit. 7: an older cerne writing to the same index leaves rows without
+// questions and moves indexed_head alone: the next search answers, rebuilds
+// once and finds the note by its question.
+func TestSearchAfterOlderCerneUpdatesIndex(t *testing.T) {
+	projDir, repoDir := nothingFixture(t)
+	mustCerne(t, "note", "new", "Binário obsoleto", "--component", "cli", "--question", "por que rodou a versão velha?", "--dir", projDir)
+	search(t, projDir, "versão velha")
+	db := indexPathFor(repoDir)
+	raw, err := sql.Open("sqlite", db)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer raw.Close()
+	// v0.21.3's Update: delete the rows, insert seven columns, set the head.
+	writes := 0
+	older := func() {
+		t.Helper()
+		writes++
+		for _, q := range []string{
+			`DROP TABLE IF EXISTS old`,
+			`CREATE TABLE old AS SELECT entity_id, kind, doc, state, title, body, superseded_by FROM docs WHERE title = 'Binário obsoleto'`,
+			`DELETE FROM docs WHERE entity_id IN (SELECT entity_id FROM old)`,
+			`INSERT INTO docs (entity_id, kind, doc, state, title, body, superseded_by) SELECT * FROM old`,
+			fmt.Sprintf(`INSERT OR REPLACE INTO meta (key, value) VALUES ('indexed_head', 'older-cerne-%d')`, writes),
+		} {
+			if _, err := raw.Exec(q); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	for range 2 { // the two binaries alternating
+		older()
+		got := search(t, projDir, "versão velha")
+		if !strings.Contains(got, "Building index...") || !strings.Contains(got, "In force now:\nN-") || !strings.Contains(got, "Binário obsoleto") {
+			t.Fatalf("got =\n%s", got)
+		}
+		if got := search(t, projDir, "versão velha"); strings.Contains(got, "Building index...") {
+			t.Errorf("rebuilt again:\n%s", got)
+		}
+	}
+	// The newer refresh must not bless what the older one wrote.
+	older()
+	if err := index.Update(repoDir, db, []string{"F-0001"}, time.Time{}); err == nil {
+		t.Error("Update of an index an older cerne wrote must fail, so it is rebuilt whole")
 	}
 }

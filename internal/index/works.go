@@ -197,7 +197,7 @@ func runWorkQuery(db *sql.DB, match string, limit int) ([]WorkResult, int, error
 
 // HasWorks reports whether the index at dbPath has the works and passages
 // tables; an index built before works or passages were indexed (or with an
-// older works schema, or before experiences, F-0697, or their learnings, F-0720, or before the note questions, F-0742) does not and must be rebuilt once (N-0275).
+// older works schema, or before experiences, F-0697, or their learnings, F-0720, or without every note's questions, F-0742) does not and must be rebuilt once (N-0275).
 func HasWorks(dbPath string) bool {
 	db, err := openDB(dbPath)
 	if err != nil {
