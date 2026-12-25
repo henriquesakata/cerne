@@ -188,5 +188,8 @@ func missLines(missed, relearned []string) []string {
 	return out
 }
 
+// DreamMissLines is the evidence of p, one line each.
+func DreamMissLines(p store.DreamProposal) []string { return missLines(p.Missed, p.Relearned) }
+
 // cacheOf is the project cache that holds the backend clone repoDir.
 func cacheOf(repoDir string) string { return filepath.Dir(repoDir) }
