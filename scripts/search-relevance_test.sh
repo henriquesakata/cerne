@@ -99,15 +99,35 @@ JSON
 # questions that expect a kind it holds.
 printf '# a comment\n\nfirst in both\tN-0021\nsixth in results\tN-0022\na card\tF-0001\nnowhere\tN-0021\n' >"$tmp/two-columns.tsv"
 run "$tmp/two-columns.tsv" "$tmp/cache/fix" "$tmp/bin-a" >"$tmp/one" 2>"$tmp/one.err" || { bad "one binary: exit $?"; cat "$tmp/one.err"; }
-has "first in both groups" "$tmp/one" "1${tab}1${tab}N-0021${tab}first in both"
-has "one position per group, entities not repeated" "$tmp/one" "1${tab}6${tab}N-0022${tab}sixth in results"
-has "absent from a group" "$tmp/one" "-${tab}2${tab}F-0001${tab}a card"
-has "absent from both" "$tmp/one" "-${tab}-${tab}N-0021${tab}nowhere"
+has "first in both groups" "$tmp/one" "1${tab}1${tab}N-0021${tab}?${tab}first in both"
+has "one position per group, entities not repeated" "$tmp/one" "1${tab}6${tab}N-0022${tab}?${tab}sixth in results"
+has "absent from a group" "$tmp/one" "-${tab}2${tab}F-0001${tab}?${tab}a card"
+has "absent from both" "$tmp/one" "-${tab}-${tab}N-0021${tab}?${tab}nowhere"
 has "the group in force" "$tmp/one" "group in force: top 5 2/3, first 2/3 (questions that expect a note, decision, runbook, reference or research)"
 has "all results" "$tmp/one" "all results: top 5 2/4, first 1/4 (every question with an expected entity)"
 run "$tmp/two-columns.tsv" "$tmp/cache/fix" "$tmp/bin-old" >"$tmp/old" 2>&1 || bad "an old binary: exit $?"
 has "an old binary has no group, not a zero" "$tmp/old" "group in force: not returned by this binary (older than F-0720)"
-has "an old binary still has positions" "$tmp/old" "?${tab}1${tab}N-0021${tab}first in both"
+has "an old binary still has positions" "$tmp/old" "?${tab}1${tab}N-0021${tab}?${tab}first in both"
+
+# F-0741 crit. 4, 6: the language column, and the questions the base cannot
+# answer. Two-column lines still count, their language unknown.
+cat >"$tmp/answers-a.json" <<'JSON'
+{"one": [["N-0021"], ["N-0021"]], "um": [[], ["N-0021"]], "old": [["N-0022"], ["N-0022"]],
+ "none en": [["N-0021", "N-0022"], ["N-0021"]], "nenhuma": [[], ["F-0001"]], "none": [["D-0001"], []]}
+JSON
+printf 'one\tN-0021\ten\num\tN-0021\tpt\nold\tN-0022\nnone en\t-\ten\nnenhuma\t-\tpt\nnone\t-\n' >"$tmp/lang.tsv"
+run "$tmp/lang.tsv" "$tmp/cache/fix" "$tmp/bin-a" >"$tmp/lang" 2>"$tmp/lang.err" || { bad "languages: exit $?"; cat "$tmp/lang.err"; }
+has "a row says its language" "$tmp/lang" "1${tab}1${tab}N-0021${tab}en${tab}one"
+has "an unknown language" "$tmp/lang" "1${tab}1${tab}N-0022${tab}?${tab}old"
+has "an unanswerable row" "$tmp/lang" "-${tab}-${tab}-${tab}pt${tab}nenhuma"
+has "unanswerable questions do not count as misses" "$tmp/lang" "all results: top 5 3/3, first 3/3 (every question with an expected entity)"
+has "english apart" "$tmp/lang" "  en: group in force: top 5 1/1, first 1/1; all results: top 5 1/1, first 1/1"
+has "portuguese apart" "$tmp/lang" "  pt: group in force: top 5 0/1, first 0/1; all results: top 5 1/1, first 1/1"
+has "two columns apart" "$tmp/lang" "  ?: group in force: top 5 1/1, first 1/1; all results: top 5 1/1, first 1/1"
+has "false answers" "$tmp/lang" "unanswerable: the group in force showed something in 2/3 (? 1/1, en 1/1, pt 0/1)"
+has "what each false answer showed" "$tmp/lang" "  none en: N-0021 N-0022"
+run "$tmp/lang.tsv" "$tmp/cache/fix" "$tmp/bin-old" >"$tmp/old-lang" 2>&1 || bad "old binary, languages: exit $?"
+has "an old binary cannot be judged on false answers" "$tmp/old-lang" "unanswerable: not measured, this binary does not return the group in force (3 questions)"
 
 # --- the real cerne ---
 # F-0741 crit. 1, 9
@@ -116,7 +136,7 @@ snap >"$tmp/before"
 if command -v go >/dev/null; then
   wait
   run "$tmp/real.tsv" "$tmp/cache/fix" "$tmp/cerne" >"$tmp/real" 2>"$tmp/real.err" || { bad "the real cerne: exit $?"; cat "$tmp/real.err"; }
-  has "the real cerne is measured" "$tmp/real" "1${tab}1${tab}N-0021${tab}zebra lamp"
+  has "the real cerne is measured" "$tmp/real" "1${tab}1${tab}N-0021${tab}?${tab}zebra lamp"
   grep -qE '^base: [0-9a-f]{12} 2026-01-02' "$tmp/real" && ok "says which base it measured" || bad "no base line"
   snap | cmp -s "$tmp/before" - && ok "the real cache is untouched" || bad "the real cache changed"
   [ ! -e "$tmp/network" ] && ok "the remote is never reached" || bad "the remote was reached"

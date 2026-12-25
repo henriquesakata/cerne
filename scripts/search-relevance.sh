@@ -5,7 +5,8 @@
 # is rebuilt there by the binary under test.
 #
 # usage: scripts/search-relevance.sh <questions.tsv> <cache-dir> [cerne-binary]
-#   questions.tsv  "question<TAB>expected-entity-id[<TAB>…]" per line ('#' = comment)
+#   questions.tsv  "question<TAB>expected-entity-id[<TAB>language]" per line ('#' =
+#                  comment); "-" as expected means the backend has no answer
 #   cache-dir      a cerne project cache (holds repo/), e.g. ~/Library/Caches/cerne/cerne
 #   cerne-binary   defaults to `cerne` on PATH
 #
@@ -13,7 +14,9 @@
 # entity in the group in force (`current`) and in all results (`results`, the
 # first 50, each entity once), "-" when absent, then the totals per group. The
 # group only holds notes, decisions, runbooks, references and research, so its
-# total counts only the questions that expect one of those.
+# total counts only the questions that expect one of those. Totals come per
+# language too, and the questions with no answer count how often the group in
+# force showed something anyway.
 set -euo pipefail
 exec python3 -I - "$@" <<'PY'
 import argparse, glob, json, os, shutil, signal, subprocess, sys, tempfile
@@ -89,8 +92,8 @@ try:
     print("base: " + git(repo, "log", "-1", "--abbrev=12", "--format=%h %cI"))
     search(slot, "index", 1)  # build the index once, outside the questions
     rows = []
-    for question, want, *_ in questions:
-        rows.append({"question": question, "want": want, "kind": entity(repo, want)[0],
+    for question, want, *more in questions:
+        rows.append({"question": question, "want": want, "lang": (more[:1] or [""])[0] or "?", "kind": entity(repo, want)[0],
                      "got": ranked(search(slot, question, 50))})
 finally:
     shutil.rmtree(work, ignore_errors=True)
@@ -109,8 +112,11 @@ def cell(row, group):
 
 
 for row in rows:
-    print("\t".join([cell(row, "current"), cell(row, "results"), row["want"], row["question"]]))
+    print("\t".join([cell(row, "current"), cell(row, "results"), row["want"], row["lang"], row["question"]]))
 print()
+answered = [r for r in rows if r["want"] != "-"]
+silent = [r for r in rows if r["want"] == "-"]
+grouped = all(r["got"]["current"] is not None for r in rows)
 
 
 def counts(rows, group):
@@ -123,9 +129,23 @@ def held(rows):
     return [r for r in rows if r["kind"] in IN_FORCE_KINDS]
 
 
-if any(r["got"]["current"] is None for r in rows):
+if not grouped:
     print("group in force: not returned by this binary (older than F-0720)")
 else:
-    print(f"group in force: {counts(held(rows), 'current')} (questions that expect a note, decision, runbook, reference or research)")
-print(f"all results: {counts(rows, 'results')} (every question with an expected entity)")
+    print(f"group in force: {counts(held(answered), 'current')} (questions that expect a note, decision, runbook, reference or research)")
+print(f"all results: {counts(answered, 'results')} (every question with an expected entity)")
+print("by language:")
+for lang in sorted({r["lang"] for r in answered}):
+    of = [r for r in answered if r["lang"] == lang]
+    group = f"group in force: {counts(held(of), 'current')}; " if grouped else ""
+    print(f"  {lang}: {group}all results: {counts(of, 'results')}")
+if silent and not grouped:
+    print(f"unanswerable: not measured, this binary does not return the group in force ({len(silent)} questions)")
+elif silent:
+    spoke = [r for r in silent if r["got"]["current"]]
+    per = ", ".join(f"{lang} {sum(r['lang'] == lang for r in spoke)}/{sum(r['lang'] == lang for r in silent)}"
+                    for lang in sorted({r["lang"] for r in silent}))
+    print(f"unanswerable: the group in force showed something in {len(spoke)}/{len(silent)} ({per})")
+    for r in spoke:
+        print(f"  {r['question']}: {' '.join(r['got']['current'])}")
 PY
