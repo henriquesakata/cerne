@@ -179,7 +179,7 @@ func runInit(cmd *cobra.Command, targetDir, name, backend string, modules []stri
 		// Cache already holds a clone of this project's backend: refresh it.
 		// SafePull, not Pull — the clone is shared with concurrent cerne
 		// processes (a ui pull loop, a synthesis in flight), and a raw Pull on
-		// a dirty worktree poisons it (N-0027: ref moved, files left behind).
+		// a dirty worktree poisons it (ref moved, files left behind).
 		// Now, not the eliding variant: init is a one-shot setting the project
 		// up, so a skipped fetch (F-0200) saves nothing and risks initializing
 		// against a stale snapshot.

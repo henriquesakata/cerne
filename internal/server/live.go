@@ -21,7 +21,7 @@ const keepaliveInterval = 25 * time.Second
 // brings commits advances HEAD, which watchHeadMulti then notices — one
 // notification path for local and remote changes alike. Each tick is a
 // gitback.SafePullNow — locked, skipped on a dirty worktree, ff-only — so a
-// tick can never poison the shared clone (N-0027). Now, not SafePull: freshness
+// tick can never poison the shared clone. Now, not SafePull: freshness
 // is this loop's entire job, and inheriting the CLI's 60s elision window
 // (F-0200) would stretch the interval to a minute and refreeze the UI that
 // F-0517 unfroze. Pull errors (offline, auth) are ignored so the dashboard

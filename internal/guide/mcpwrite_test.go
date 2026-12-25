@@ -8,7 +8,7 @@ import (
 	"github.com/henriquesakata/cerne/internal/guide"
 )
 
-// F-0530 (N-0060): asking whether an MCP client writes, how to make the server
+// F-0530 (N-0245): asking whether an MCP client writes, how to make the server
 // read-only, or how to correct a note lands on the entry that answers with the
 // tools, the flag and the one-step correction.
 func TestGuideAnswersMCPWrites(t *testing.T) {

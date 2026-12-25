@@ -54,7 +54,7 @@ func advanceRemote(t *testing.T, origin, relPath, content string) string {
 	return sha
 }
 
-// TestSafePullDirtyWorktreeNeverDivergesRefFromFiles pins the F-0192/N-0027
+// TestSafePullDirtyWorktreeNeverDivergesRefFromFiles pins the F-0192
 // poison: go-git's Worktree.Pull moves refs/heads/main to the fetched head
 // BEFORE its MergeReset, and MergeReset aborts with ErrUnstagedChanges when the
 // shared clone has uncommitted writes (e.g. a CLI compile's LLM synthesis in

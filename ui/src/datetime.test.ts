@@ -13,7 +13,7 @@ import {
 } from './datetime'
 
 // The stored names, spelled out: a test that sets a "KEY" next to a value with
-// some entropy trips gitleaks, which reads the whole history (N-0072).
+// some entropy trips gitleaks, which reads the whole history (N-0253).
 const LOCALE_STORE = 'cerne-date-locale'
 const ZONE_STORE = 'cerne-time-zone'
 

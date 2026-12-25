@@ -345,7 +345,7 @@ func TestProjectsListReadsNameFromBackend(t *testing.T) {
 	if err := store.SaveProject(repoA, store.Project{Name: "Renomeado"}); err != nil {
 		t.Fatalf("SaveProject: %v", err)
 	}
-	commitBackend(t, repoA) // the state a pull would bring (N-0023)
+	commitBackend(t, repoA) // the state a pull would bring (N-0250)
 	if got := name(); got != "Renomeado" {
 		t.Fatalf("name after backend rename = %q, want %q without restart", got, "Renomeado")
 	}

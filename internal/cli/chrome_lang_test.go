@@ -16,7 +16,7 @@ import (
 )
 
 // TestCommandChromeIsEnglish is the F-0184 lock: CLI chrome is English for
-// agents (F-0124, N-0013), and the `work` command proved that without a
+// agents (F-0124, N-0068), and the `work` command proved that without a
 // tripwire new commands drift back to pt-BR. Cobra metadata is the guarded
 // surface — authoring prompts are runtime strings, not command metadata, so
 // the separation has no false positives by construction. Example is exempt:

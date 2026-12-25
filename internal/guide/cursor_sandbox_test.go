@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-// F-0512 crit. 6 (N-0060): asking how cerne works inside the Cursor sandbox
+// F-0512 crit. 6 (N-0245): asking how cerne works inside the Cursor sandbox
 // answers with the Cursor sandbox FAQ entry, which names the files and the
 // --network command.
 func TestGuideCursorSandboxFirstSection(t *testing.T) {

@@ -22,7 +22,7 @@ Never run `git checkout`, `git switch`, `git stash` or `git reset` in the direct
 - Sentinel errors wrapped with `%w`, matched by `errors.Is`; error paths pinned in table-driven tests.
 - Minimal surface: no exported identifier without a consumer; no speculative config; no dead code.
 - Hooks fail open (N-0021): a hook never breaks the host session; `stop-check` stays local (no git/ssh).
-- CLI output (messages, errors, help) in English (N-0013); React UI strings pt-BR.
+- CLI output (messages, errors, help) in English (N-0068); React UI strings pt-BR.
 - Input validated at the trust boundary: session ids, paths (no traversal out of the cache/repo), entity ids.
 - Tests isolated: `CERNE_CACHE_DIR` / `CERNE_CONFIG_DIR` (and any new data-dir override) point at `t.TempDir()`; nothing writes to the real user dirs or the real backend.
 - `ui/**` changed → the PR carries only `ui/src`: a `ui/dist` in the diff is a defect (`ui-dist-drift` refuses it); `ui-dist-build.yml` rebuilds and commits the dist on `main` after the merge (F-0652).

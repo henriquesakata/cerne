@@ -204,7 +204,7 @@ func TestInitInstallsSkills(t *testing.T) {
 	}
 }
 
-// TestInitRejoinDirtyCacheCloneDoesNotPoison pins the N-0027 poison at init's
+// TestInitRejoinDirtyCacheCloneDoesNotPoison pins the dirty-clone poison at init's
 // cache-refresh: joining a project from a second workspace while the shared
 // cache clone holds an uncommitted write (a CLI synthesis in flight in another
 // workspace) must neither fail nor use raw Pull — which moves refs/heads/main

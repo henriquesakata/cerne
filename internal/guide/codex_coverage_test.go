@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-// F-0662 (N-0060): what an agent asks about the Harness coverage answers with
+// F-0662 (N-0245): what an agent asks about the Harness coverage answers with
 // its entry first, which names the states, the counts and the commands.
 func TestGuideCodexCoverageFirstSection(t *testing.T) {
 	for _, q := range []string{

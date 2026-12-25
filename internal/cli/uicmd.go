@@ -396,7 +396,7 @@ func joinUI(ctx context.Context, out io.Writer, dir string, port int, firstJoin,
 		return joinRetry, nil
 	}
 	// The panel serves the UI and server code of the binary that hosts it
-	// (N-0022), so a host of another build, or one that reports no identity at
+	// (N-0256), so a host of another build, or one that reports no identity at
 	// all (older than F-0373), shows another UI. Warn first — once per host
 	// identity per process — then print and open the link.
 	host := hostInfo{Version: "unknown", UI: "unknown"}

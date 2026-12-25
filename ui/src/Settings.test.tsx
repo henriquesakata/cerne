@@ -119,7 +119,7 @@ function fixture(over: Partial<SettingsView> = {}): SettingsView {
 // row devolve o <li> da chave pelo título exibido.
 const row = (title: string) => screen.getByRole('listitem', { name: title })
 
-// B-0135 (N-0208): the Interface page shows the ~420 time zone <option>s of
+// B-0135 (N-0252): the Interface page shows the ~420 time zone <option>s of
 // "Data e hora" before the registry arrives. Each failed try of a findBy*
 // builds its error with prettyDOM of that whole page (16–37 ms idle), on every
 // DOM change, and on the yielding clock under load these waits ran past the

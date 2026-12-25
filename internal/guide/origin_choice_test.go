@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-// B-0086 (N-0060): asking how to record who asked for a card answers with the
+// B-0086 (N-0245): asking how to record who asked for a card answers with the
 // origin FAQ entry, which names both forms an agent must choose between.
 func TestGuideTeachesTheOriginChoice(t *testing.T) {
 	for _, q := range []string{"who asked for this card, how do I record the origin?", "on-behalf or origin agent when creating a card"} {
