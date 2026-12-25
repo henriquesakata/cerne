@@ -34,6 +34,7 @@ func newNoteCmd() *cobra.Command {
 	cmd.AddCommand(verbs.MarkChat(newNoteForbidCmd(&dir)))
 	cmd.AddCommand(verbs.MarkChat(newNoteLinkCmd(&dir)))
 	cmd.AddCommand(verbs.MarkChat(newNoteGistCmd(&dir)))
+	cmd.AddCommand(verbs.MarkChat(newNoteQuestionsCmd(&dir)))
 	cmd.AddCommand(verbs.MarkChat(newNoteKeepCmd(&dir)))
 	cmd.AddCommand(verbs.MarkLocal(newNoteHarvestCmd(&dir)))
 	cmd.AddCommand(verbs.MarkLocal(newNoteFeedbackCmd(&dir)))
@@ -385,6 +386,7 @@ func runNoteShow(cmd *cobra.Command, dir, id string, asJSON bool) error {
 	if n.Gist != "" {
 		fmt.Fprintf(w, "gist: %s\n", n.Gist)
 	}
+	printQuestions(w, n.Questions)
 	cache := filepath.Dir(ctx.repoDir)
 	d := app.NoteDeliveries(cache)[id]
 	measured := !app.NoteUseSince(cache).IsZero()
@@ -444,7 +446,7 @@ func runNoteShow(cmd *cobra.Command, dir, id string, asJSON bool) error {
 
 func newNoteNewCmd(dir *string) *cobra.Command {
 	var informs, file, facet, component, gist, forbid, fromIdea string
-	var when []string
+	var when, questions []string
 	var force bool
 	cmd := &cobra.Command{
 		Use:   "new [title]",
@@ -457,12 +459,13 @@ func newNoteNewCmd(dir *string) *cobra.Command {
 			"Use --when (repeatable) to declare when the note shows up to an agent: edit:<path> (an exact repo-relative path or <dir>/**) " +
 			"when it edits a matching file, bash:<words> (e.g. bash:git tag) when it runs a matching shell command (F-0457). " +
 			"Use --gist for the one line (at most 160 runes) the agent needs when the note shows up: what to do or avoid, not the subject — the hook blocks print it under the note's line (F-0459). " +
+			"Use --question (repeatable, at most 5) for the questions the note answers, in the words of who does not know it yet, in any language: the search finds the note by them (F-0742). " +
 			"A glossary term (--component glossary) takes its definition in --gist and the words the project does not use for it in --forbid (comma-separated, at least 4 characters each; F-0550). " +
 			"A live note with a similar title refuses the creation (F-0324); --force overrides it. " +
 			"Personal/machine knowledge (paths, preferences) does NOT go here — it stays in local memory. The title argument may be omitted when the body (--file or stdin) opens with a `# ` heading: that heading becomes the title.",
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runNoteNew(cmd, *dir, args, informs, file, facet, component, gist, forbid, fromIdea, when, force)
+			return runNoteNew(cmd, *dir, args, informs, file, facet, component, gist, forbid, fromIdea, when, questions, force)
 		},
 	}
 	cmd.Flags().StringVar(&informs, "informs", "", "comma-separated F-/E-/T-/B-/D-/RB-/N-/I- ids this note informs")
@@ -471,13 +474,14 @@ func newNoteNewCmd(dir *string) *cobra.Command {
 	cmd.Flags().StringVar(&component, "component", "", "components (comma-separated subsystem/tool tags, e.g. gitea,kpack)")
 	cmd.Flags().StringArrayVar(&when, "when", nil, "trigger that shows the note to an agent (repeatable): edit:<path>|edit:<dir>/** or bash:<words>")
 	cmd.Flags().StringVar(&gist, "gist", "", "the one line (at most 160 runes) an agent needs when the note shows up: what to do or avoid")
+	cmd.Flags().StringArrayVar(&questions, "question", nil, "a question the note answers (repeatable, at most 5): the search finds the note by it")
 	cmd.Flags().StringVar(&forbid, "forbid", "", "glossary term only: words the project does not use for it (comma-separated, at least 4 characters each)")
 	cmd.Flags().StringVar(&fromIdea, "from-idea", "", "turn the active idea I-NNNN into this note in one commit: its title, body and tags are inherited (what you pass replaces them, per axis), the idea resolves pointing at the note and its sources follow (F-0571)")
 	cmd.Flags().BoolVar(&force, "force", false, "bypass the duplicate-registration guard (F-0324) for a consciously distinct note, and accept a component near an existing one (E-0005; check 'cerne tags' first)")
 	return verbs.MarkChatTool(cmd)
 }
 
-func runNoteNew(cmd *cobra.Command, dir string, args []string, informs, file, facet, component, gist, forbid, fromIdea string, when []string, force bool) error {
+func runNoteNew(cmd *cobra.Command, dir string, args []string, informs, file, facet, component, gist, forbid, fromIdea string, when, questions []string, force bool) error {
 	// An explicit --gist is validated even when blank (CreateNote reads "" as
 	// none), before the body is read or anything is written.
 	if cmd.Flags().Changed("gist") {
@@ -492,7 +496,7 @@ func runNoteNew(cmd *cobra.Command, dir string, args []string, informs, file, fa
 		return err
 	}
 	if fromIdea != "" {
-		return runNoteFromIdea(cmd, dir, args, fromIdea, body, informs, facet, component, gist, forbid, when, force)
+		return runNoteFromIdea(cmd, dir, args, fromIdea, body, informs, facet, component, gist, forbid, when, questions, force)
 	}
 	title, err := newTitle(args, body)
 	if err != nil {
@@ -504,7 +508,7 @@ func runNoteNew(cmd *cobra.Command, dir string, args []string, informs, file, fa
 	}
 	notice := componentNotice(cmd, ctx.repoDir, component)
 	untagged := untaggedNotice(cmd, facet, component)
-	n, err := app.CreateNote(ctx.repoDir, ctx.projDir, title, body, splitInforms(informs), splitInforms(facet), splitInforms(component), when, gist, splitInforms(forbid), false, force)
+	n, err := app.CreateNote(ctx.repoDir, ctx.projDir, title, body, splitInforms(informs), splitInforms(facet), splitInforms(component), when, gist, splitInforms(forbid), false, force, questions...)
 	if err != nil {
 		return err
 	}
@@ -526,7 +530,7 @@ func runNoteNew(cmd *cobra.Command, dir string, args []string, informs, file, fa
 
 // runNoteFromIdea is `note new --from-idea` (F-0571): title and body are
 // optional (the idea's are inherited) and the whole act is one backend commit.
-func runNoteFromIdea(cmd *cobra.Command, dir string, args []string, ideaID, body, informs, facet, component, gist, forbid string, when []string, force bool) error {
+func runNoteFromIdea(cmd *cobra.Command, dir string, args []string, ideaID, body, informs, facet, component, gist, forbid string, when, questions []string, force bool) error {
 	title := ""
 	if len(args) > 0 {
 		if title = strings.TrimSpace(args[0]); title == "" {
@@ -539,7 +543,7 @@ func runNoteFromIdea(cmd *cobra.Command, dir string, args []string, ideaID, body
 	}
 	notice := componentNotice(cmd, ctx.repoDir, component)
 	i, n, err := app.NoteFromIdea(ctx.repoDir, ctx.projDir, ideaID, app.NoteFromIdeaOptions{
-		Title: title, Body: body, Gist: gist, When: when, Forbid: splitInforms(forbid), Force: force,
+		Title: title, Body: body, Gist: gist, When: when, Forbid: splitInforms(forbid), Questions: questions, Force: force,
 		Informs: splitInforms(informs),
 		Facets:  splitInforms(facet), SetFacets: cmd.Flags().Changed("facet"),
 		Components: splitInforms(component), SetComponents: cmd.Flags().Changed("component"),
@@ -939,6 +943,7 @@ func runNoteSupersede(cmd *cobra.Command, dir, id, by, reason, title, file, gist
 		}
 		fmt.Fprintf(cmd.OutOrStdout(), "  %s inherits from %s: facets %s · components %s · informs %s · when %s; gist: %s\n",
 			succ.ID, out.ID, list(succ.Facets), list(succ.Components), list(succ.Informs), list(succ.When), g)
+		printLeftQuestions(cmd.OutOrStdout(), ctx.repoDir, []string{id}, succ)
 		cites.AddSuccessor(succ.ID, succ.Title, body, succ.Gist)
 		printNoteCitations(cmd.OutOrStdout(), cites, succ.ID, citeFolder(cites, dir))
 		return nil
@@ -1028,6 +1033,7 @@ func runNoteMerge(cmd *cobra.Command, dir string, ids []string, reason, title, f
 		return err
 	}
 	fmt.Fprintf(cmd.OutOrStdout(), "✓ %s created (active) — already synced. Superseded: %s\n", succ.ID, strings.Join(ids, ", "))
+	printLeftQuestions(cmd.OutOrStdout(), ctx.repoDir, ids, succ)
 	cites.AddSuccessor(succ.ID, succ.Title, body, succ.Gist)
 	printNoteCitations(cmd.OutOrStdout(), cites, succ.ID, citeFolder(cites, dir))
 	return nil

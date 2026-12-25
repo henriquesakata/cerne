@@ -887,6 +887,7 @@ func (r showResult) renderText(w io.Writer) {
 		if e.Gist != "" {
 			fmt.Fprintf(w, "gist: %s\n", e.Gist)
 		}
+		printQuestions(w, e.Questions)
 		writeSkill(w, e.Skill)
 		writeReview(w, e.State == domain.NoteActive, e.Review)
 		writeSuccession(w, e.SupersededBy, e.Reason)
