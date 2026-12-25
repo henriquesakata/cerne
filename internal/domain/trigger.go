@@ -3,11 +3,9 @@ package domain
 import (
 	"errors"
 	"fmt"
-	"path"
 	"regexp"
 	"slices"
 	"strings"
-	"unicode"
 )
 
 // Declared note triggers (F-0457): the events a note asks to show up on.
@@ -88,7 +86,7 @@ func UnionTriggers(in []string) []string {
 	return slices.DeleteFunc(in, func(t string) bool { return t == TriggerSubject })
 }
 
-// shellOperators split a command into words (CommandTriggerWords).
+// shellOperators separate commands, so no bash: trigger holds one.
 const shellOperators = ";&|()"
 
 // NormalizeTriggers validates each trigger and returns them in canonical form,
@@ -211,34 +209,18 @@ func PathTriggerScore(trig, rel string) int {
 }
 
 // CommandTriggerWords is the number of words of the bash: trigger trig when
-// they occur as consecutive words of cmd, 0 otherwise (or when trig is not a
-// bash: trigger). cmd is split on whitespace and on the shell operators
-// ; & | ( ), quotes are not interpreted, and a word invoked by path
-// (./bin/cerne) also answers to its base name.
+// they are the first words of a command cmd runs, 0 otherwise (or when trig is
+// not a bash: trigger). A text inside quotes, a heredoc or a comment runs
+// nothing (F-0748), and a program invoked by path (./bin/cerne) also answers
+// to its base name.
 func CommandTriggerWords(trig, cmd string) int {
 	w, ok := strings.CutPrefix(trig, triggerBash)
 	if !ok {
 		return 0
 	}
 	want := strings.Fields(w)
-	if len(want) == 0 {
+	if len(want) == 0 || !triggerAt(want, cmd, 0) {
 		return 0
 	}
-	got := strings.FieldsFunc(cmd, func(r rune) bool {
-		return unicode.IsSpace(r) || strings.ContainsRune(shellOperators, r)
-	})
-	for i := 0; i+len(want) <= len(got); i++ {
-		match := true
-		for j, ww := range want {
-			g := got[i+j]
-			if g != ww && (j != 0 || path.Base(g) != ww) {
-				match = false
-				break
-			}
-		}
-		if match {
-			return len(want)
-		}
-	}
-	return 0
+	return len(want)
 }

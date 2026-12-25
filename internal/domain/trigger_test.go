@@ -172,3 +172,51 @@ func TestUnionTriggersDropsSubject(t *testing.T) {
 		}
 	}
 }
+
+// F-0748 crit. 12: a bash: trigger matches the command that runs, not text that
+// only shows up inside an argument, a heredoc, a comment or in the middle of
+// another command's arguments.
+func TestCommandTriggerWordsRunning(t *testing.T) {
+	const trig = "bash:git tag"
+	runs := []string{
+		"git tag", "cd x; git tag", "cd x && git tag", "false || git tag", "echo y | git tag", "sleep 1 & git tag",
+		"cd x\ngit tag", "cd x && \\\ngit tag", "echo $(git tag)", "v=$(git tag -l)", `echo "now: $(git tag)"`, "echo `git tag`",
+		"A=1 B='two words' git tag", "sudo git tag", "sudo -u root git tag", "env -i A=1 git tag", "env -u A -u B git tag",
+		"rtk git tag", "rtk proxy git tag", "nohup git tag &", "time git tag", "caffeinate -i git tag", "nice -n 10 git tag",
+		"timeout 30s git tag", "command git tag", "exec git tag", "echo v1 | xargs -n 1 git tag",
+		"if true; then git tag; fi", "for i in 1; do git tag; done", "{ git tag; }", "! git tag", "/usr/bin/git tag",
+		"sh -c 'git tag'", `bash -lc "cd x && git tag"`, `eval "git tag"`, "docker run --rm -v a:b img git tag",
+		"docker exec c sh -c 'git tag'", "ssh host 'git tag'", `find . -maxdepth 0 -exec git tag \;`,
+		"cat <<EOF > f\ntext\nEOF\ngit tag", "git tag # done", `git "tag"`, `echo "a" && git tag`,
+	}
+	for _, cmd := range runs {
+		if got := CommandTriggerWords(trig, cmd); got != 2 {
+			t.Errorf("runs %q: got %d, want 2", cmd, got)
+		}
+	}
+	silent := []string{
+		"echo git tag", "echo 'git tag'", `git commit -m "git tag"`, `git commit -m "run: git tag; done"`,
+		"grep -rn git tag .", "rtk proxy grep 'git tag' f", `rg "x && git tag" .`,
+		"cat <<EOF\ngit tag\nEOF", "cat > f <<-'END'\n\tgit tag\n\tEND", "git commit -m \"$(cat <<'EOF'\nfix\n\ngit tag\nEOF\n)\"",
+		"ls # ; git tag", "python3 -c 'git tag'", "sh -c 'echo git tag'", "echo $(date) git tag", "git -C x tag",
+	}
+	for _, cmd := range silent {
+		if got := CommandTriggerWords(trig, cmd); got != 0 {
+			t.Errorf("silent %q: got %d, want 0", cmd, got)
+		}
+	}
+	for _, c := range []struct{ trig, cmd string }{
+		{"bash:quickstart-check.sh", "sh scripts/quickstart-check.sh"},
+		{"bash:quickstart-check.sh", "bash -x ./scripts/quickstart-check.sh --all"},
+		{"bash:cerne feature new", `go run ./cmd/cerne feature new "x"`},
+		{"bash:grep", "rtk proxy grep -rn x ."},
+		{"bash:rtk gain", "rtk gain --history"},
+		{"bash:go test", "rtk proxy go test ./internal/domain 2>&1 | tail -5"},
+		{"bash:docker run", "docker run --rm img true"},
+		{"bash:gitleaks", "npx gitleaks detect"},
+	} {
+		if got := CommandTriggerWords(c.trig, c.cmd); got == 0 {
+			t.Errorf("%q must fire on %q", c.trig, c.cmd)
+		}
+	}
+}
