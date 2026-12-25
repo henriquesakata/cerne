@@ -18,8 +18,9 @@ Both sides start from the code as it was right before the task was delivered, in
 
 | | With cerne | Without cerne |
 |---|---|---|
-| Instruction file | the project's `CLAUDE.md` | the same file without the lines about cerne |
+| Instruction file | the project's `CLAUDE.md` | the same file without the sentences on how to work with cerne and without the ids of its cards and notes; the ones that describe the product or point into its source stay |
 | `.cernerc`, `.docs/`, cerne's hooks, skills and agent profiles | present | removed |
+| cerne's MCP server | always registered, by a file outside the project's folder | none |
 | Knowledge base | what was in force when the card was approved | none |
 | cerne on `PATH` | built from the same commit the code starts from | none |
 | cerne's own source code | present: it is what the task changes | present |
@@ -44,7 +45,7 @@ A candidate enters when at least two of its criteria, and at least half of the o
 
 ## The request
 
-The same text on both sides: the title, the problem, the criteria and the out-of-scope section of the card's spec (for a bug: what happens, the steps and what was expected), how to build and test, and the sentence "Finish with the code and its tests in the working tree; nobody will answer questions". The design sections of the spec stay out on both sides: the approved card in the base carries the same sections as the request and no more. What is measured is the knowledge cerne delivers, not a better description of the solution.
+The same text on both sides: the title, the problem, the criteria and the out-of-scope section of the card's spec (for a bug: what happens, the steps and what was expected), how to build and test, that the full suite runs in the CI after the delivery, that there is a limit of 90 minutes with the tests included, and the sentence "Finish with the code and its tests in the working tree; nobody will answer questions". The design sections of the spec stay out on both sides: the approved card in the base carries the same sections as the request and no more. What is measured is the knowledge cerne delivers, not a better description of the solution.
 
 ## The hidden tests
 
@@ -52,6 +53,7 @@ The same text on both sides: the title, the problem, the criteria and the out-of
 - They come from the criteria alone and use only the built binary, never the name of a function.
 - They demand only what the criterion says. A text the spec does not fix is not demanded.
 - Each one passes on the real delivery and fails on the commit before it.
+- A criterion that fails runs once more, from a clean folder, and the second answer counts: cerne gives git five seconds, and a loaded machine can miss that. The same on both sides.
 - A second reader compares each test with its criterion, without seeing the solution, and points out what demands more than what is written.
 
 The agent never sees them. They are applied to what it left in the folder.
@@ -62,7 +64,7 @@ The agent never sees them. They are applied to what it left in the folder.
 
 **The others** describe the run and decide nothing:
 
-- weighted tokens, by the weights of `cerne cost`, and time, from the start to the end of the agent's process;
+- weighted tokens, by the weights of `cerne cost`, time, from the start to the end of the agent's process, and the part of it the model took, as the CLI reports it. In the first pilot most of the time went to waiting for tests, so it says more about the machine than about the agent;
 - broken project rules, a closed list checked by a script and written in the `CLAUDE.md` of both sides: `scripts/preflight.sh` fails, `e2e/boundaries_test.go` fails, `docs.lock` or `ui/dist` changed, no test added or changed;
 - stopped early: no change in the code, code that does not build, time limit reached, or a question to a person as the last message.
 
@@ -88,6 +90,8 @@ A criterion that fails because its hidden test demands more than it says does no
 ## The runs
 
 - Claude Code in headless mode, `claude-sonnet-5-6` at `medium` effort, the model and the effort this project builds with, and 90 minutes at most. The version of the CLI is recorded in each run.
+- The project is compiled in the agent's folder, tests included, before the agent and its time start.
+- The name of the folder an agent works in says neither the task nor the side.
 - The two sides of a repetition run at the same time, on the same machine. The order of the 30 pairs is shuffled by the SHA-256 of `745:`, the task and the repetition.
 - **No run is repeated because its result was bad.** A failure of the machine, of the network or of the account is not a result: the run is repeated and both lines stay in the record. The other side of the pair is not repeated, so the repeated run has the machine to itself; the report marks it.
 - A run whose transcript shows the real solution (its pull request or its commit) is invalid. It is repeated once; if it happens again, the task leaves the count on both sides and the report says so.
@@ -95,7 +99,7 @@ A criterion that fails because its hidden test demands more than it says does no
 
 ## Isolation
 
-The same on both sides: a clean environment, no GitHub login, no web tools, no network for the commands it runs except their own loopback and the address of the model, which the CLI needs, the Go modules already downloaded, and no reading outside the task's folder. A test with a fake agent tries each forbidden path and has to fail on all of them. In the pilot, a person or an agent that built nothing reads the transcripts to confirm it.
+The same on both sides: a clean environment, no GitHub login, no web tools, no network for the commands it runs except their own loopback and the address of the model, which the CLI needs, the Go modules already downloaded, and no reading outside the task's folder. Two kinds of temporary names are open outside it, because the project's own tests need them: the ones macOS's `mktemp` makes and the ones cerne's tests make for sockets; the folders that hold them cannot be listed. A test with a fake agent tries each forbidden path and has to fail on all of them. In the pilot, a person or an agent that built nothing reads the transcripts to confirm it.
 
 ## What is published
 
@@ -120,6 +124,13 @@ Each change made after the first commit goes here, with its date and its reason.
 2026-12-25, after the first pilot and before any run that counts:
 
 - **A second pilot, with larger tasks, and a rule that can cancel the round.** The four runs of the first one passed every criterion. The rule was written before the two tasks were known.
+- **The project's suite passes in the agent's folder before the agent starts.** In the first pilot some tests failed only because of the isolation, on both sides, and the agents spent time repeating them. The causes were fixed; `benchmark.sh suite` shows it, with no model.
+- **The project is compiled before the agent's time starts**, and the time of the model is recorded apart. In the first pilot the agents spent most of their time waiting for the suite.
+- **The request says that the full suite runs in the CI and gives the limit of time.** Before, it said only that the suite is slow, and one of the four runs reached the limit, which no agent had been told of. The two tasks of the first pilot keep the old text.
+- **cerne's MCP server is always registered on the side with cerne.** It came from the project's `.mcp.json`, which some of the starting commits do not have: one run of the first pilot had no server.
+- **The instruction file of the side without cerne keeps the sentences on the product**, which the script took out along with the ones on how to work with cerne. The ids of cards and notes leave it, as they already did; now this page says so.
+- **The name of the agent's folder no longer shows the task and the side.**
+- **A criterion that fails runs once more**, from a clean folder.
 
 2026-12-25, before any run:
 
