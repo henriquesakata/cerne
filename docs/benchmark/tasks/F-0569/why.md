@@ -1,0 +1,21 @@
+# F-0569: why the hidden test demands what it demands
+
+Counted: 1, 2, 4, 5, 6, 7, 8. Criterion 3 needs the fields of another tool's edit payload, which the request does not give; 9 is a screen. Every case is a throwaway project with a local backend, its own HOME and cache, the built binary as `cerne` on PATH, and no agent CLI of the machine on PATH. Droid itself is never run.
+
+**1.** Demands: with `--provider droid`, and with only a `.factory/` folder, hooks in `.factory/settings.json` or `.factory/hooks.json` (with or without the `hooks` key) on the five events, each running the cerne command of its job, with matchers that take the tools named (Claude's names too, as Droid does); the installed session start prints the board. With a team `settings.json`: the team's entries stay and cerne's are wired. With a team `hooks.json`: the team's entries stay and cerne's are wired in either file, or the output names `hooks.json`, which is the person being told to add them by hand. Not demanded: which file, one group or several, or that the team's entries are copied when cerne writes the other file, because the request says the precedence between the two files is not known. Limit: the jobs are found by the names of the existing `cerne hook` commands, in the command line or in a script of the project it runs. A new dispatcher with other names would fail.
+
+**2.** Demands: after the installed SessionStart hooks run with Droid's `session_id` and `CLAUDE_ENV_FILE`, sourcing that file gives `CERNE_ACTOR=agent` and that `CERNE_SESSION`, and `approve` and `accept` are then refused, while both pass without it. Not demanded: how the file is written or the refusal's wording.
+
+**4.** Demands: `.agents/skills/cerne-authoring/SKILL.md` and a mention in `AGENTS.md`; with Codex too, the mention appears no more times than with Droid alone and nothing goes to `.factory/skills`. Not demanded: the pointer's wording.
+
+**5.** Demands: a `cerne` entry in `mcpServers` whose command is `cerne` (or a path to it) with first argument `mcp`, type absent or `stdio`, and another server left as it was.
+
+**6.** Demands: the install output speaks of the trusted folder and of subagents; `cerne harness --json` has a degraded Droid row for subagents with its reason and a working row for the edit gate; one of the first three answers of `cerne guide "what is degraded or unverified when cerne runs on Droid?"` names Droid and subagents. Not demanded: the other rows or their reasons, and whether each state is the true one. The words are searched in English and Portuguese and a search cannot tell a negation or a false statement.
+
+**7.** Demands: `cerne harness --json` lists, for Droid, the hooks, the skill, the pointer and the MCP server as `ok`, and as `missing` or `divergent` once removed; `cerne next` brings back a removed `.factory/mcp.json`; `cerne init` says `droid` more times when a `droid` binary is on PATH than when none is. Not demanded: item names, classes or the wording of `init`. An item counts for Droid when its consumers or its name say so.
+
+**8.** Demands: a second hook and skill install changes no byte of the project; a corrupted `settings.json`, `mcp.json` or `hooks.json` keeps its bytes, and for the first two a line of the output says skipped and names the file or Droid. A `settings.json` case needs no such line when the hooks went to `hooks.json`. Not demanded: the text of the manual step.
+
+Tried: a build of the delivery changed to write the hooks in `.factory/hooks.json`, beside the team's when there is one, passes all seven.
+
+The request has no title line: this card's spec has none, and `scripts/benchmark.sh base` refuses a line that is not in the spec.
