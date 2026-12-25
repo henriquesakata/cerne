@@ -187,7 +187,10 @@ export default function Dreaming({ hash }: { hash: string }) {
           ref={r === ref || (!ref && r === back) ? row : undefined}
         >
           {grouped ? (
-            <span className="dreaming-row-title"><code>{targets(o)}</code> {o.target_title} · {conditionFacts(o, t)}</span>
+            <>
+              <span className="dreaming-row-meta">{conditionFacts(o, t)}</span>
+              <span className="dreaming-row-title"><code>{targets(o)}</code> {o.target_title}</span>
+            </>
           ) : (
             <>
               <span className="dreaming-row-meta"><Meta p={o} /></span>
@@ -271,6 +274,7 @@ export default function Dreaming({ hash }: { hash: string }) {
                           onChange={(e) => setMarked([...marked.filter((m) => !refs.includes(m)), ...(e.target.checked ? refs : [])])}
                         />
                         <code>{condition}</code>
+                        <span className="dreaming-row-meta">{t.dream.groupNotes(members.length)}</span>
                       </label>
                     </li>
                   )}
@@ -278,6 +282,7 @@ export default function Dreaming({ hash }: { hash: string }) {
                 </Fragment>
               )
             })}
+            {groups.size > 0 && loose.length > 0 && <li className="dreaming-group dreaming-row-meta">{t.dream.otherProposals}</li>}
             {loose.map((o) => rowOf(o, false))}
           </ul>
         )}

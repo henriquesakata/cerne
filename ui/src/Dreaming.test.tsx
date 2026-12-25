@@ -1182,11 +1182,13 @@ describe('Dreaming, notes by condition', () => {
     open('en')
     const group = await screen.findByRole('checkbox', { name: 'Select every note of the condition bash:make' })
     expect(screen.getByRole('checkbox', { name: 'Select every note of the condition always' })).toBeInTheDocument()
+    expect(screen.getByText('2 notes')).toBeInTheDocument()
+    expect(screen.getByText('Other proposals')).toBeInTheDocument()
     expect(rows().map((r) => r.textContent)).toEqual([
-      'N-0001 Note N-0001 · fired in 2 of 3 past cards, 1 with no record · missed on F-0001 · new line: run make first',
-      'N-0002 Note N-0002 · past cards: no record · learned again by F-0002',
-      'N-0003 Note N-0003 · every card',
-      expect.stringContaining('N-0007'),
+      'fired in 2 of 3 past cards, 1 with no record · missed on F-0001 · new summary: run make firstN-0001 Note N-0001',
+      'past cards: no record · learned again by F-0002N-0002 Note N-0002',
+      'every cardN-0003 Note N-0003',
+      'Replacement · in 3 sessionsN-0007 ',
     ])
     fireEvent.click(group)
     expect(screen.getByRole('button', { name: 'Accept 2' })).toBeInTheDocument()
@@ -1201,7 +1203,7 @@ describe('Dreaming, notes by condition', () => {
     vi.mocked(fetchDreamProposals).mockResolvedValue(queueOf(queue))
     open('pt-BR', '2')
     const p = await panel()
-    expect(p).toHaveTextContent('Linha nova, aceita junto: run make first')
+    expect(p).toHaveTextContent('Resumo novo, aceito junto: run make first')
     expect(p).toHaveTextContent('faltou em F-0001')
     expect(p).toHaveTextContent('dispararia em 2 de 3 cards passados, 1 sem registro')
   })
