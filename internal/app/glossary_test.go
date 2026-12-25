@@ -1,6 +1,7 @@
 package app
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -139,6 +140,14 @@ func TestSearchWithGlossaryCurrent(t *testing.T) {
 		t.Fatalf("per doc current = %v, %v; want empty", ans.Current, err)
 	}
 	now := time.Now().UTC()
+	// Notes about something else: without them the term is in most documents
+	// and reaches no floor on its own (F-0742 crit. 2).
+	for i := range 12 {
+		id := fmt.Sprintf("N-09%02d", i)
+		if err := store.SaveNote(repo, store.Note{ID: id, Title: "Outro assunto", State: domain.NoteActive, CreatedAt: now, UpdatedAt: now}); err != nil {
+			t.Fatal(err)
+		}
+	}
 	for _, id := range []string{"N-0101", "N-0102", "N-0103", "N-0104", "N-0105"} {
 		if err := store.SaveNote(repo, store.Note{ID: id, Title: "Fuso horário " + id, State: domain.NoteActive, CreatedAt: now, UpdatedAt: now}); err != nil {
 			t.Fatal(err)
@@ -166,6 +175,31 @@ func TestSearchWithGlossaryCurrent(t *testing.T) {
 	}
 	if ans, err = SearchWithGlossary(repo, db, "timezone boletim", 10, false); err != nil || len(ans.Current) != 5 || ans.Current[0].EntityID != "N-0206" {
 		t.Fatalf("current = %v, %v; want 5 opening with N-0206", ids(ans), err)
+	}
+}
+
+// F-0742 crit. 3: joining the two queries of a swap keeps the references after
+// the notes, even a reference found by the query as typed.
+func TestSearchWithGlossaryReferencesLast(t *testing.T) {
+	repo := glossaryRepo(t)
+	now := time.Now().UTC()
+	if err := store.SaveReference(repo, store.Reference{ID: "R-0001", Title: "Timezone", State: domain.ReferenceCurrent, CreatedAt: now, UpdatedAt: now}); err != nil {
+		t.Fatal(err)
+	}
+	db := filepath.Join(t.TempDir(), "index.db")
+	if err := RebuildIndex(repo, db, time.Time{}); err != nil {
+		t.Fatal(err)
+	}
+	ans, err := SearchWithGlossary(repo, db, "timezone", 10, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ids []string
+	for _, r := range ans.Current {
+		ids = append(ids, r.EntityID)
+	}
+	if len(ids) != 3 || ids[2] != "R-0001" {
+		t.Fatalf("current = %v, want the two notes and then R-0001", ids)
 	}
 }
 

@@ -198,6 +198,7 @@ func currentGroup(dbPath, query, alt string) ([]index.EntityResult, error) {
 	}
 	if alt != "" {
 		exactFirst(groups)
+		index.ReferencesLast(groups)
 	}
 	current, seen := []index.EntityResult{}, map[string]bool{}
 	for _, r := range groups {

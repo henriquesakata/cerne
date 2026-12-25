@@ -3,6 +3,7 @@ package index
 import (
 	"database/sql"
 	"fmt"
+	"math"
 	"slices"
 	"sort"
 	"strings"
@@ -125,7 +126,7 @@ func RankActiveNotes(dbPath, query string, limit int) ([]string, error) {
 		return nil, err
 	}
 	defer db.Close()
-	res, _, err := coverageRank(db, terms, activeNotes)
+	res, _, _, err := coverageRank(db, terms, activeNotes)
 	if err != nil {
 		return nil, wrapBusy(err)
 	}
@@ -142,8 +143,8 @@ const currentKnowledge = ` AND ((kind IN ('note', 'decision', 'runbook') AND sta
 	OR (kind = 'reference' AND state = 'current') OR kind = 'research')`
 
 // SearchCurrent is the group that opens a search (F-0720): the knowledge in
-// force that covers at least half of the query's terms, in coverage order, up
-// to limit, ranked on its own so the cards never crowd it out. A query in FTS5
+// force above the floor (aboveFloor), ranked on its own so the cards never
+// crowd it out: coverage order, references last, up to limit. A query in FTS5
 // syntax, or with no keyword, is matched as written, with no floor.
 func SearchCurrent(dbPath, query string, limit int) ([]EntityResult, error) {
 	db, err := openDB(dbPath)
@@ -155,11 +156,11 @@ func SearchCurrent(dbPath, query string, limit int) ([]EntityResult, error) {
 	var res []EntityResult
 	var match string
 	if terms := searchTerms(query); len(terms) > 0 && !ftsSyntax.MatchString(query) {
-		res, match, err = coverageRank(db, terms, currentKnowledge)
-		n := min(len(terms), maxCoverageTerms)
-		res = slices.DeleteFunc(res, func(r EntityResult) bool { return 2*r.Coverage < n })
-		for i := range res {
-			res[i].Partial = res[i].Coverage < n
+		terms = terms[:min(len(terms), maxCoverageTerms)]
+		var covered map[string]map[int]bool
+		res, covered, match, err = coverageRank(db, terms, currentKnowledge)
+		if err == nil {
+			res, err = aboveFloor(db, res, covered, terms)
 		}
 	} else {
 		var hits []rankedRow
@@ -169,8 +170,67 @@ func SearchCurrent(dbPath, query string, limit int) ([]EntityResult, error) {
 	if err != nil {
 		return nil, err
 	}
+	ReferencesLast(res)
 	res = truncate(res, limit)
 	return res, fillSnippets(db, match, res)
+}
+
+// The floor of the group in force (F-0742), chosen on the odd lines of the
+// meter's questions. floorShare is the part of the query's weight an entity
+// must cover: a higher one hides more right answers than it silences wrong
+// ones. A term is broad when more than broadShare of the entities in force,
+// and more than broadMin of them (a small base has no broad term), hold it.
+const (
+	floorShare = 0.2
+	broadShare = 0.5
+	broadMin   = 3
+)
+
+// currentCountSQL counts the entities in force.
+const currentCountSQL = `SELECT count(DISTINCT entity_id) FROM docs WHERE 1=1` + currentKnowledge
+
+// aboveFloor keeps, in order, the entities of res that cover floorShare of
+// the weight of terms and at least one term that is not broad. A term weighs
+// by its rarity (the bm25 idf), one nobody holds the most.
+func aboveFloor(db *sql.DB, res []EntityResult, covered map[string]map[int]bool, terms []string) ([]EntityResult, error) {
+	var total int
+	if err := db.QueryRow(currentCountSQL).Scan(&total); err != nil {
+		return nil, err
+	}
+	df := make([]int, len(terms))
+	for id, set := range covered {
+		for i := range set {
+			if id != "" { // "" holds the documents not in force
+				df[i]++
+			}
+		}
+	}
+	weight := make([]float64, len(terms))
+	sum := 0.0
+	for i, d := range df {
+		weight[i] = math.Log(1 + (float64(total-d)+0.5)/(float64(d)+0.5))
+		sum += weight[i]
+	}
+	res = slices.DeleteFunc(res, func(r EntityResult) bool {
+		held, narrow := 0.0, false
+		for i, w := range weight {
+			if covered[r.EntityID][i] {
+				held += w
+				narrow = narrow || df[i] <= broadMin || float64(df[i]) <= broadShare*float64(total)
+			}
+		}
+		return !narrow || held < floorShare*sum
+	})
+	for i := range res {
+		res[i].Partial = res[i].Coverage < len(terms)
+	}
+	return res, nil
+}
+
+// ReferencesLast orders the group in force: notes, decisions, runbooks and
+// research before the references, each band keeping its order.
+func ReferencesLast(res []EntityResult) {
+	sort.SliceStable(res, func(i, j int) bool { return res[i].Kind != "reference" && res[j].Kind == "reference" })
 }
 
 // exactRows matches query as given over the documents filter admits, retried
@@ -189,7 +249,7 @@ func exactRows(db *sql.DB, query, filter string) ([]rankedRow, string, error) {
 // entities by how many distinct terms their documents cover plus how many
 // are in their title, bm25 order breaking ties.
 func coverageEntities(db *sql.DB, terms []string, limit int) ([]EntityResult, error) {
-	res, match, err := coverageRank(db, terms, "")
+	res, _, match, err := coverageRank(db, terms, "")
 	if err != nil {
 		return nil, err
 	}
@@ -198,9 +258,10 @@ func coverageEntities(db *sql.DB, terms []string, limit int) ([]EntityResult, er
 }
 
 // coverageRank is coverageEntities without the cut and the snippets, over the
-// documents filter (an SQL "AND …" suffix, "" for all) admits; it returns the
-// MATCH string the snippets need.
-func coverageRank(db *sql.DB, terms []string, filter string) ([]EntityResult, string, error) {
+// documents filter (an SQL "AND …" suffix, "" for all) admits; it also returns
+// the indexes of the terms each entity covers (under "", documents the filter
+// left out) and the MATCH string the snippets need.
+func coverageRank(db *sql.DB, terms []string, filter string) ([]EntityResult, map[string]map[int]bool, string, error) {
 	if len(terms) > maxCoverageTerms {
 		terms = terms[:maxCoverageTerms]
 	}
@@ -211,7 +272,7 @@ func coverageRank(db *sql.DB, terms []string, filter string) ([]EntityResult, st
 	match := strings.Join(parts, " OR ")
 	hits, err := entityRows(db, match, filter)
 	if err != nil {
-		return nil, "", err
+		return nil, nil, "", err
 	}
 	entityOf := make(map[int64]string, len(hits))
 	for _, h := range hits {
@@ -220,7 +281,7 @@ func coverageRank(db *sql.DB, terms []string, filter string) ([]EntityResult, st
 	covered := map[string]map[int]bool{} // entity -> indexes of the terms it covers
 	for i, p := range parts {
 		if err := markCoverage(db, p, i, entityOf, covered); err != nil {
-			return nil, "", err
+			return nil, nil, "", err
 		}
 	}
 	res := groupRows(hits)
@@ -231,7 +292,7 @@ func coverageRank(db *sql.DB, terms []string, filter string) ([]EntityResult, st
 		score[res[i].EntityID] = res[i].Coverage + titleHits(res[i].Title, terms)
 	}
 	sort.SliceStable(res, func(i, j int) bool { return score[res[i].EntityID] > score[res[j].EntityID] })
-	return res, match, nil
+	return res, covered, match, nil
 }
 
 // titleHits counts the terms whose word, or stem as a prefix, is in title
