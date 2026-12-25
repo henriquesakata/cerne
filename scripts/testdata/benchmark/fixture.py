@@ -83,8 +83,8 @@ def event(n, kind, id):
         f.write(json.dumps({"id": f"e{n}", "at": f"2026-01-0{n}T00:00:00Z", "entity_id": id, "type": kind}) + "\n")
 
 
-SPEC = ("---\ncerne_id: F-0001\n---\n\n**Level:** simple\n\n## Problema\n\nThe program says too little.\n\n"
-        "## Critérios de aceitação\n\n1. CRITERIA-MARK: it says more.\n\n## Decisões do design\n\nDESIGN-MARK\n\n"
+SPEC = ("---\ncerne_id: F-0001\n---\n\n# Say more\n\n**Level:** simple\n\n## Problema\n\nThe program says too little.\n\n"
+        "## Critérios de aceitação\n\n1. CRITERIA-MARK: it says more.\n2. DROPPED-MARK: a screen shows it.\n\n## Decisões do design\n\nDESIGN-MARK\n\n"
         "## Fora de escopo\n\nColours.\n")
 os.makedirs(f"{tmp}/backend")
 git("backend", "init", "-q", "-b", "main")
@@ -111,7 +111,10 @@ commit("backend", "start")
 
 write("tasks/F-0001/task.json", json.dumps({"card": "F-0001", "pr": 4242, "solution": solution, "half": "base", "criteria": [1, 2]}))
 write("tasks/B-0001/task.json", json.dumps({"card": "B-0001", "pr": 1, "solution": solution, "half": "code", "criteria": [1]}))
-write("tasks/F-0001/request.md", "Make the program say more.\n")
+BUILD = "## Build and test\n\ngo test ./...\n"
+write("tasks/F-0001/request.md", "# Say more\n\n## Problema\n\nThe program says too little.\n\n## Critérios de aceitação\n\n"
+      "1. CRITERIA-MARK: it says more.\n\n## Fora de escopo\n\nColours.\n\n" + BUILD)
+write("tasks/B-0001/request.md", "## Contexto\n\nCONTEXT-MARK\n\n## Como reproduzir\n\nSTEPS-MARK\n\n## Esperado × obtido\n\nEXPECTED-MARK\n\n" + BUILD)
 write("tasks/F-0001/hidden/check.sh",
       '"$1" | grep -q SOLVED-MARK && echo "crit 1 pass" || echo "crit 1 fail"\n"$1" | grep -q hello && echo "crit 2 pass"\n')
 
