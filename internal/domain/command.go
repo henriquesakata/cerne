@@ -10,22 +10,30 @@ import (
 // Which words of a shell line a bash: trigger may start at (F-0748): those
 // where a program runs. This is not a shell: it knows quotes, heredocs,
 // substitutions, operators and the usual programs that run another one.
-// ponytail: a program that runs another and is not listed here (uv run,
-// kubectl exec, watch) keeps its command out of reach; add it to the list.
+// ponytail: a program that runs another and is not listed here keeps its command out of reach; add it to the list.
 
 var (
 	assignmentRe = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*\+?=`)
-	durationRe   = regexp.MustCompile(`^[0-9]+(\.[0-9]+)?[smhd]?$`)
+	fdRe         = regexp.MustCompile(`^[0-9]+$`)
 	shells       = []string{"sh", "bash", "zsh", "dash"}
-	// wrappers run the command that follows them and their options; the
-	// keywords of the shell do the same.
-	wrappers = []string{"sudo", "doas", "env", "rtk", "nohup", "time", "caffeinate", "command", "exec", "nice",
-		"timeout", "stdbuf", "setsid", "xargs", "npx", "if", "then", "elif", "else", "do", "while", "until", "!", "{"}
+	// wrappers run the command that follows them, their options and that many
+	// operands (the image of docker run); the keywords of the shell do the same.
+	wrappers = map[string]int{
+		"sudo": 0, "doas": 0, "env": 0, "rtk": 0, "rtk proxy": 0, "nohup": 0, "time": 0, "caffeinate": 0, "command": 0, "exec": 0,
+		"nice": 0, "stdbuf": 0, "setsid": 0, "xargs": 0, "watch": 0, "timeout": 1, "flock": 1,
+		"npx": 0, "npm exec": 0, "pnpm": 0, "pnpm exec": 0, "pnpm dlx": 0, "yarn": 0, "uv run": 0, "poetry run": 0, "bundle exec": 0,
+		"go run": 0, "python -m": 0, "python3 -m": 0,
+		"docker run": 1, "docker exec": 1, "docker compose run": 1, "docker compose exec": 1, "docker-compose run": 1, "docker-compose exec": 1,
+		"podman run": 1, "podman exec": 1, "kubectl exec": 1,
+		"if": 0, "then": 0, "elif": 0, "else": 0, "do": 0, "while": 0, "until": 0, "!": 0, "{": 0,
+	}
+	// sshValued are the options of ssh that take a value.
+	sshValued = "-B -b -c -D -E -e -F -I -i -J -L -l -m -O -o -p -Q -R -S -W -w"
 )
 
 // shellCommands splits line into its commands, each a list of words with the
-// quotes removed. A quoted text is part of one word, a heredoc body is left
-// out, and a substitution $(…) or `…` adds its own commands.
+// quotes removed. A quoted text is part of one word, a redirection and a
+// heredoc body are left out, unless a shell runs the heredoc, and a substitution $(…) or `…` adds its own commands.
 func shellCommands(line string) [][]string {
 	var l lexer
 	l.run(line, 0, 0)
@@ -40,16 +48,20 @@ func (l *lexer) run(s string, i int, closer byte) int {
 	var words []string
 	var word strings.Builder
 	var heredocs []string
-	inWord := false
+	inWord, target := false, false // target: the next word is a redirection's
 	endWord := func() {
 		if inWord {
-			words = append(words, word.String())
+			if !target {
+				words = append(words, word.String())
+			}
+			target = false
 			word.Reset()
 			inWord = false
 		}
 	}
 	endCommand := func() {
 		endWord()
+		target = false
 		if len(words) > 0 {
 			l.cmds = append(l.cmds, words)
 			words = nil
@@ -82,6 +94,20 @@ func (l *lexer) run(s string, i int, closer byte) int {
 		case c == '"':
 			i = l.quoted(s, i+1, add)
 			continue
+		case c == '$' && strings.HasPrefix(s[i:], "$'"):
+			i += 2
+			for add(""); i < len(s) && s[i] != '\''; i++ {
+				if s[i] == '\\' && i+1 < len(s) {
+					i++
+				}
+				add(s[i : i+1])
+			}
+			i++
+			continue
+		case c == '$' && strings.HasPrefix(s[i:], "$((") && strings.Contains(s[i:], "))"): // arithmetic
+			i += strings.Index(s[i:], "))") + 2
+			add("$")
+			continue
 		case c == '$' && i+1 < len(s) && s[i+1] == '(':
 			i = l.run(s, i+2, ')')
 			add("$")
@@ -95,7 +121,8 @@ func (l *lexer) run(s string, i int, closer byte) int {
 			i = l.run(s, i+1, ')')
 			continue
 		case c == '<' && strings.HasPrefix(s[i:], "<<<"):
-			add("<<<")
+			endWord()
+			target = true
 			i += 3
 			continue
 		case c == '<' && strings.HasPrefix(s[i:], "<<"):
@@ -103,6 +130,21 @@ func (l *lexer) run(s string, i int, closer byte) int {
 			delim, next := heredocDelimiter(s, i+2)
 			heredocs = append(heredocs, delim)
 			i = next
+			continue
+		case (c == '<' || c == '>') && i+1 < len(s) && s[i+1] == '(':
+			i = l.run(s, i+2, ')')
+			add("$")
+			continue
+		case c == '<', c == '>', c == '&' && i+1 < len(s) && s[i+1] == '>':
+			if c != '&' && inWord && fdRe.MatchString(word.String()) {
+				word.Reset()
+				inWord = false
+			}
+			endWord()
+			for i < len(s) && (s[i] == '<' || s[i] == '>' || s[i] == '&' || s[i] == '|') {
+				i++
+			}
+			target = true
 			continue
 		case c == '#' && !inWord:
 			if end := strings.IndexByte(s[i:], '\n'); end >= 0 {
@@ -115,7 +157,11 @@ func (l *lexer) run(s string, i int, closer byte) int {
 			endCommand()
 			i++
 			for _, delim := range heredocs {
+				body := i
 				i = skipHeredoc(s, i, delim)
+				if n := len(l.cmds); n > 0 && readsScript(l.cmds[n-1]) {
+					l.run(s[body:i], 0, 0)
+				}
 			}
 			heredocs = nil
 			continue
@@ -206,88 +252,111 @@ func wordsAt(want, words []string) bool {
 	return len(words) >= len(want) && (words[0] == want[0] || path.Base(words[0]) == want[0]) && slices.Equal(want[1:], words[1:len(want)])
 }
 
-// scriptHas looks into the text that words run: sh -c, eval and ssh.
-func scriptHas(want, words []string, depth int) bool {
-	var scripts []string
-	switch prog := path.Base(words[0]); {
-	case slices.Contains(shells, prog):
-		for i := 1; i+1 < len(words) && strings.HasPrefix(words[i], "-"); i++ {
-			if strings.HasSuffix(words[i], "c") {
-				scripts = []string{words[i+1]}
+// readsScript reports whether words is a shell that takes its commands from the
+// input, or ssh, whose host does.
+func readsScript(words []string) bool {
+	return slices.ContainsFunc(commandStarts(words), func(i int) bool {
+		prog := path.Base(words[i])
+		return prog == "ssh" || slices.Contains(shells, prog) && !slices.ContainsFunc(words[i+1:], func(w string) bool { return !strings.HasPrefix(w, "-") })
+	})
+}
+
+// shellScript is the text sh -c runs; ok is false when words, a shell, runs a
+// file or its input instead.
+func shellScript(words []string) (script string, ok bool) {
+	for i := 1; i < len(words) && strings.HasPrefix(words[i], "-"); i++ {
+		switch {
+		case words[i] == "-o" || words[i] == "-O":
+			i++
+		case !strings.HasPrefix(words[i], "--") && strings.HasSuffix(words[i], "c"):
+			if i++; i < len(words) && words[i] == "--" {
+				i++
 			}
-		}
-	case prog == "eval":
-		scripts = []string{strings.Join(words[1:], " ")}
-	case prog == "ssh":
-		for _, w := range words[1:] {
-			if strings.Contains(w, " ") {
-				scripts = append(scripts, w)
+			if i < len(words) {
+				return words[i], true
 			}
 		}
 	}
-	return slices.ContainsFunc(scripts, func(s string) bool { return triggerAt(want, s, depth+1) })
+	return "", false
+}
+
+// scriptHas looks into the text that words run: sh -c, eval and ssh.
+func scriptHas(want, words []string, depth int) bool {
+	script := ""
+	switch prog := path.Base(words[0]); {
+	case slices.Contains(shells, prog):
+		script, _ = shellScript(words)
+	case prog == "eval":
+		script = strings.Join(words[1:], " ")
+	case prog == "ssh":
+		i := 1
+		for ; i < len(words) && strings.HasPrefix(words[i], "-"); i++ {
+			if slices.Contains(strings.Fields(sshValued), words[i]) {
+				i++
+			}
+		}
+		if i+1 < len(words) { // after the host
+			script = strings.Join(words[i+1:], " ")
+		}
+	}
+	return script != "" && triggerAt(want, script, depth+1)
 }
 
 // commandStarts are the positions of words where a program may be run: the
-// first, and whatever a wrapper, a shell running a file, go run, docker or
-// find -exec hands over.
+// first, and whatever a wrapper, a shell running a file or find -exec hands
+// over.
 func commandStarts(words []string) []int {
 	var out []int
-	seen := map[int]bool{}
-	var visit func(i int)
-	visit = func(i int) {
+	visited := map[int]bool{}
+	type spot struct{ at, operands int }
+	passed := map[spot]bool{} // each place is walked once: this runs in a hook
+	todo := []spot{{0, -1}}   // operands -1: a program may start here
+	for len(todo) > 0 {
+		i, operands := todo[0].at, todo[0].operands
+		p := todo[0]
+		todo = todo[1:]
+		if passed[p] || i >= len(words) {
+			continue
+		}
+		passed[p] = true
+		if operands >= 0 { // the arguments of a wrapper
+			switch {
+			case strings.HasPrefix(words[i], "-"): // with or without a value
+				todo = append(todo, spot{i + 1, operands}, spot{i + 2, operands})
+			case operands > 0:
+				todo = append(todo, spot{i + 1, operands - 1})
+			default:
+				todo = append(todo, spot{i, -1})
+			}
+			continue
+		}
 		for i < len(words) && assignmentRe.MatchString(words[i]) {
 			i++
 		}
-		if i >= len(words) || seen[i] {
-			return
+		if i >= len(words) || visited[i] {
+			continue
 		}
-		seen[i] = true
+		visited[i] = true
 		out = append(out, i)
-		// after are the arguments of a wrapper: its options, each with or
-		// without a value, then the command.
-		var after func(j int)
-		after = func(j int) {
-			for ; j < len(words); j++ {
-				switch {
-				case strings.HasPrefix(words[j], "-"):
-					if j+1 < len(words) && !strings.HasPrefix(words[j+1], "-") {
-						after(j + 2) // the option took a value
-					}
-				case !durationRe.MatchString(words[j]):
-					visit(j)
-					return
-				}
-			}
-		}
 		prog := path.Base(words[i])
-		next := ""
-		if i+1 < len(words) {
-			next = words[i+1]
+		for n := 1; n <= 3 && i+n <= len(words); n++ {
+			name := strings.Join(append([]string{prog}, words[i+1:i+n]...), " ")
+			if operands, ok := wrappers[name]; ok {
+				todo = append(todo, spot{i + n, operands})
+			}
 		}
 		switch {
-		case prog == "rtk" && next == "proxy":
-			after(i + 2)
-		case slices.Contains(wrappers, prog):
-			after(i + 1)
 		case slices.Contains(shells, prog):
-			if !slices.ContainsFunc(words[i+1:], func(w string) bool { return strings.HasPrefix(w, "-") && strings.HasSuffix(w, "c") }) {
-				after(i + 1) // it runs a file
-			}
-		case prog == "go" && next == "run":
-			after(i + 2)
-		case prog == "docker" && (next == "run" || next == "exec"):
-			for j := i + 2; j < len(words); j++ { // options, image, then the command
-				visit(j)
+			if _, ok := shellScript(words[i:]); !ok {
+				todo = append(todo, spot{i + 1, 0}) // it runs a file
 			}
 		case prog == "find":
 			for j := i + 1; j < len(words); j++ {
 				if words[j] == "-exec" || words[j] == "-execdir" {
-					visit(j + 1)
+					todo = append(todo, spot{j + 1, -1})
 				}
 			}
 		}
 	}
-	visit(0)
 	return out
 }

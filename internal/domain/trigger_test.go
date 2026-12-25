@@ -3,7 +3,9 @@ package domain
 import (
 	"errors"
 	"slices"
+	"strings"
 	"testing"
+	"time"
 )
 
 // F-0457 criterion 1: the two accepted forms, in canonical shape.
@@ -176,6 +178,17 @@ func TestUnionTriggersDropsSubject(t *testing.T) {
 // F-0748 crit. 12: a bash: trigger matches the command that runs, not text that
 // only shows up inside an argument, a heredoc, a comment or in the middle of
 // another command's arguments.
+func TestCommandTriggerWordsStaysFast(t *testing.T) { // the hook runs it on every command
+	for _, cmd := range []string{"sudo " + strings.Repeat("-n 1 ", 3000) + "x", strings.Repeat("docker run ", 3000), strings.Repeat("$(", 3000), strings.Repeat("sudo ", 3000)} {
+		start := time.Now()
+		CommandTriggerWords("bash:git tag", cmd)
+		if d := time.Since(start); d > 2*time.Second {
+			t.Errorf("%.20q… took %s", cmd, d)
+		}
+	}
+}
+
+// F-0748 crit. 12
 func TestCommandTriggerWordsRunning(t *testing.T) {
 	const trig = "bash:git tag"
 	runs := []string{
@@ -187,7 +200,11 @@ func TestCommandTriggerWordsRunning(t *testing.T) {
 		"if true; then git tag; fi", "for i in 1; do git tag; done", "{ git tag; }", "! git tag", "/usr/bin/git tag",
 		"sh -c 'git tag'", `bash -lc "cd x && git tag"`, `eval "git tag"`, "docker run --rm -v a:b img git tag",
 		"docker exec c sh -c 'git tag'", "ssh host 'git tag'", `find . -maxdepth 0 -exec git tag \;`,
-		"cat <<EOF > f\ntext\nEOF\ngit tag", "git tag # done", `git "tag"`, `echo "a" && git tag`,
+		"cat <<EOF > f\ntext\nEOF\ngit tag", "git tag # done", `git "tag"`,
+		"ssh host git tag", "ssh -p 22 host git tag", "bash -o pipefail -c 'git tag'", "bash -c -- 'git tag'", "2>&1 git tag", "> out.log git tag",
+		"git tag 2>&1 | tail", "git tag &> f", "docker compose exec app git tag", "docker compose run --rm app git tag", "kubectl exec -it p -n ns -- git tag",
+		"watch -n 5 git tag", "flock /tmp/l git tag", "pnpm exec git tag", "yarn git tag", "npm exec -- git tag", "uv run git tag", "python3 -m git tag",
+		"bash <<'EOF'\ncd x\ngit tag\nEOF", "ssh host <<EOF\ngit tag\nEOF", `echo $'it\'s'; git tag`, "echo $((1<<2))\ngit tag", "diff <(git tag) f", `echo "a" && git tag`,
 	}
 	for _, cmd := range runs {
 		if got := CommandTriggerWords(trig, cmd); got != 2 {
@@ -199,6 +216,7 @@ func TestCommandTriggerWordsRunning(t *testing.T) {
 		"grep -rn git tag .", "rtk proxy grep 'git tag' f", `rg "x && git tag" .`,
 		"cat <<EOF\ngit tag\nEOF", "cat > f <<-'END'\n\tgit tag\n\tEND", "git commit -m \"$(cat <<'EOF'\nfix\n\ngit tag\nEOF\n)\"",
 		"ls # ; git tag", "python3 -c 'git tag'", "sh -c 'echo git tag'", "echo $(date) git tag", "git -C x tag",
+		"docker run img echo git tag", `echo $'a\' ; git tag'`, "bash script.sh <<EOF\ngit tag\nEOF", "echo > git tag",
 	}
 	for _, cmd := range silent {
 		if got := CommandTriggerWords(trig, cmd); got != 0 {
