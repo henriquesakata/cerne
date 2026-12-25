@@ -31,4 +31,6 @@ go vet ./...
 
 The full suite (`go test ./... -count=1 -timeout 30m`) is slow.
 
+Criteria 2 and 3 are about a screen: they were left out of this task and are not to be built.
+
 Finish with the code and its tests in the working tree; nobody will answer questions.

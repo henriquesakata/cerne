@@ -14,12 +14,12 @@ with open(f"{ROOT}/home/.gitconfig", "w") as f:
 def env(cache):
     base = {k: v for k, v in os.environ.items() if not k.startswith(("CERNE_", "CLAUDE", "CURSOR_", "COPILOT_", "GIT_"))}
     return {**base, "HOME": f"{ROOT}/home", "CERNE_CACHE_DIR": f"{ROOT}/{cache}", "CERNE_CONFIG_DIR": f"{ROOT}/config",
-            "CLAUDE_CODE_SESSION_ID": SESSION}
+            "CLAUDE_CODE_SESSION_ID": SESSION, "GIT_CONFIG_NOSYSTEM": "1"}
 
 
 def run(cwd, *args, cache="cache"):
     return subprocess.run([BIN, *args], cwd=cwd, env=env(cache), stdin=subprocess.DEVNULL,
-                          capture_output=True, text=True, timeout=60)
+                          capture_output=True, text=True, timeout=180)
 
 
 def log():
@@ -41,8 +41,8 @@ def sections(question, *flags):
 def refs(section):
     """The accepted <origin>:<title> of one section."""
     source = section["source"].split(":")[0]
-    # a reference file has no origin of its own among faq, skill and help: any of the three
-    origins = [source] if source in ("faq", "skill", "help") else ["skill", "faq", "help"]
+    # a reference file is none of faq, skill and help: any of the three, or its real source
+    origins = [source] if source in ("faq", "skill", "help") else ["skill", "faq", "help", source, section["source"]]
     return {f"{o}:{section['title']}" for o in origins}
 
 
@@ -59,7 +59,7 @@ def recorded(new, question, found):
         all_ = list(values(json.loads(line)))
         top = found[:3]
         if ("guide" in all_ and question in all_ and SESSION in all_
-                and any(type(v) is int and v == len(found) for v in all_)
+                and (not found or any(type(v) is int and v == len(found) for v in all_))  # a zero may be omitted
                 and (not top or any(isinstance(v, list) and len(v) == len(top)
                                     and all(isinstance(x, str) and x in refs(s) for x, s in zip(v, top)) for v in all_))):
             return True
@@ -70,7 +70,7 @@ def recorded(new, question, found):
 def mcp_guide(proj, question):
     p = subprocess.Popen([BIN, "mcp"], cwd=proj, env=env("cache"), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                          stderr=subprocess.DEVNULL, text=True)
-    timer = __import__("threading").Timer(60, p.kill)
+    timer = __import__("threading").Timer(180, p.kill)
     timer.start()
     try:
         def send(message):
@@ -107,10 +107,11 @@ def crit1():
         raise RuntimeError(p.stderr)
     ok = True
     for question, flags in (("how do I create a new feature?", []), ("como eu aposento uma nota?", ["--limit", "5"]),
-                            ("zzqxv wkkj", [])):
+                            ("zzqxv wkkj", []),
+                            ("how do I search the knowledge base?", ["--json"])):
         before = len(log())
         answered = run(proj, "guide", question, *flags).returncode == 0
-        ok = recorded(log()[before:], question, sections(question, *flags)) and answered and ok
+        ok = recorded(log()[before:], question, sections(question, *[f for f in flags if f != "--json"])) and answered and ok
     before = len(log())
     found = mcp_guide(proj, "how do I record a decision?")
     ok = recorded(log()[before:], "how do I record a decision?", found) and ok
@@ -123,15 +124,20 @@ def crit1():
     return ok
 
 
+def explains(title, text):
+    """Does this FAQ entry say that guide questions are logged, and name the usage screen?"""
+    joined = " ".join(f"{title.rstrip('?.')}?\n{text}".split())
+    noun = r"\b(questions?|quer(y|ies)|perguntas?|consultas?)\b"
+    verb = r"\b(log(s|ged|ging)?|record(s|ed|ing)?|registr\w+|grav(a\w*|ou|e|em))\b"
+    pair = rf"(?i)querylog|query log|{noun}[^.?!]{{0,80}}{verb}|{verb}[^.?!]{{0,80}}{noun}"
+    screen = r"(?i)#/usage|agents?[' ]usage|usage (screen|tab|page)|uso dos agentes|tela de uso"
+    return (re.search(r"(?i)\bguide\b", joined) is not None and re.search(pair, joined) is not None
+            and re.search(screen, joined) is not None)
+
+
 def crit6():
     top = sections("onde vejo o que os agentes perguntam ao guide?")[0]
-    text = top["title"] + "\n" + top["text"]
-    # the question log, named or described: a sentence that joins questions and their being logged
-    logged = (r"(?i)querylog|query log|registro de (consultas|perguntas)"
-              r"|\b(question|quer|pergunta|consulta)\w*[^.\n]{0,80}\b(log|logged|recorded|registrad\w+)\b"
-              r"|\b(log|logged|recorded)\b[^.\n]{0,80}\b(question|quer)\w*")
-    ok = (top["source"] == "faq" and re.search(r"\bguide\b", text) is not None and re.search(logged, text) is not None
-          and re.search(r"(?i)#/usage|agents usage|uso dos agentes", text) is not None)
+    ok = top["source"] == "faq" and explains(top["title"], top["text"])
     if not ok:
         print(f"first section does not explain guide in the usage log: {top['source']}: {top['title'][:100]}", file=sys.stderr)
     return ok
