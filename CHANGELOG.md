@@ -31,6 +31,12 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
   returns the active ones. `status --active` says how many implemented and
   done cards it leaves out, a project with only history says so, and `brief`
   calls its closing number "Total listed above" when something is not listed.
+- `cerne context` leaves out of the package the notes that delivered cards
+  answered `noise` for, when only a cited file or a shared component brought
+  them. It names them in a `Left out` line (`left_out` in `--json`), and
+  `--all` (`all` in the MCP tool) lists every note. A linked note always
+  stays. Among the notes of a shared component, the ones that already helped
+  come first and the unread ones last.
 
 ### Upgrading
 
@@ -38,6 +44,12 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
   `cerne brief --json` or from the MCP `brief` and `status` tools must ask for
   everything: `cerne brief --all --json`, or `all: true` on the tool.
   `cerne status --json` on the command line is unchanged.
+- `cerne context` may list fewer notes than before. Use `cerne context <id>
+  --all` for the full list. The `Left out` line of `feature start`, `work
+  start` and `handoff take` now names that command.
+- A note left out comes back when you cite it in the spec or plan. Reading it,
+  or `cerne note feedback <card> --helped`, counts only after
+  `cerne context <card> --all` showed it on that card.
 
 ## [0.21.3] - 2026-12-24
 

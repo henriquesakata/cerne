@@ -56,6 +56,10 @@ func answerIn(t *testing.T, repo, card string, min int, helped, noise string, co
 func wantRejected(t *testing.T, cache, repo, card string, contexts map[string]string, min int, want map[string]NoteRejection) {
 	t.Helper()
 	cut, _ := NoteCut(cache, repo, card, contexts, ccAt(min))
+	for n, r := range cut { // which groups; why they reject is F-0743's
+		r.Noise = false
+		cut[n] = r
+	}
 	if !maps.Equal(cut, want) {
 		t.Fatalf("cut of %s = %+v, want %+v", card, cut, want)
 	}

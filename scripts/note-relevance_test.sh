@@ -100,7 +100,9 @@ start("F-0006"); note(7, state="obsolete"); deliver("F-0006", "## Result\n\nBorn
 doc("F-0005", "result", "## Result\n\nUsed N-0029, N-0032, N-0021 and [[N-0002]].")
 event("feature.note_feedback", "F-0005", helped="N-0031", noise=""); commit("late edit")
 write("content/features/F-0002/result.md", "Used N-0021."); commit("late edit 2")
-open(f"{cache}/notedelivery.ndjson", "w").write('{"note":"N-0021"}\n')
+# The delivery log: F-0001 starts on the 3rd, so only the first line is its own.
+open(f"{cache}/notedelivery.ndjson", "w").write('{"ts":"2026-01-02T08:00:00.123456789Z","note":"N-0021"}\n'
+                                                '{"ts":"2026-01-04T08:00:00Z","note":"N-0025"}\n{"note":"N-0027"}\nnot json\n')
 PY
 [ -d "$tmp/cache/fix/repo/.git" ] || { bad "the fixture was not built"; exit 1; }
 
@@ -118,7 +120,9 @@ if args[0] == "search":
     sys.exit()
 assert args[0] == "context" and "--json" in args
 assert open(os.environ["CERNE_CACHE_DIR"] + "/fix/index.db").read() == ("index of b" if mode == "b" else "index"), "another binary's index"
-assert not os.path.exists(os.environ["CERNE_CACHE_DIR"] + "/fix/notedelivery.ndjson"), "another binary's delivery log"
+log = os.environ["CERNE_CACHE_DIR"] + "/fix/notedelivery.ndjson"
+seen = open(log).read() if os.path.exists(log) else ""
+assert "delivered" not in seen, "another binary's delivery log"
 id = args[1]
 if id == "B-0004" and mode != "steady":
     print("boom in " + os.getcwd(), file=sys.stderr); sys.exit(3)
@@ -134,12 +138,14 @@ if mode == "b":  # another order; N-0032 gained, N-0021 lost
     notes = [n for n in reversed(notes) if n["id"] != "N-0021"]
 else:
     notes = [n for n in notes if n["id"] != "N-0032"]
+if mode == "log":  # the notes of the delivery log it can see
+    notes = [n for n in notes if f'"{n["id"]}"' in seen]
 items = [{"id": "D-0001", "kind": "decision", "ring": "a"}]
 items += [{"id": n["id"], "kind": "note", "ring": "a"} for n in notes if id in n["informs"]]
 items += [{"id": n["id"], "kind": "note", "ring": "c"} for n in notes if id not in n["informs"]]
 print(json.dumps({"id": card["id"], "items": items}))
 PY
-for m in a b steady odd slow noindex; do
+for m in a b steady odd slow noindex log; do
   printf '#!/bin/sh\nexec python3 "%s" %s "$@"\n' "$tmp/fake.py" "$m" >"$tmp/bin-$m"
   chmod +x "$tmp/bin-$m"
 done
@@ -227,6 +233,31 @@ run "$tmp/cache/fix" "$tmp/bin-steady" --until $until 2>/dev/null | grep -q '^B-
 run "$tmp/cache/fix" "$tmp/bin-steady" "$tmp/bin-b" --until $until >"$tmp/mixed" 2>/dev/null
 grep -q '^B-0004 ' "$tmp/mixed" && bad "a card that failed in B was measured" || ok "a card that fails in one leaves both"
 has "names the side that failed" "$tmp/mixed" "left out: B-0004: B failed: boom in <tmp>/proj"
+
+# F-0743 crit. 8, 9: each card sees the delivery log as it was at its start,
+# --since keeps the later starts, and the notes delivered are counted by ring.
+run "$tmp/cache/fix" "$tmp/bin-log" --until $until >"$tmp/log" 2>/dev/null
+has "a card sees only the log before its start" "$tmp/log" "F-0001  N-0021 1c  N-0025 -  N-0027 -"
+has "a later card sees more of it" "$tmp/log" "F-0005  N-0029 -  N-0032 -"
+has "the log is named" "$tmp/log" "each card sees the delivery log lines dated before its start"
+has "notes by ring" "$tmp/log" "notes delivered by ring: c 3"
+run "$tmp/cache/fix" "$tmp/bin-a" "$tmp/bin-steady" --until $until >"$tmp/rings" 2>/dev/null
+grep -qE '^B notes delivered by ring: a [0-9]+, c [0-9]+$' "$tmp/rings" && ok "notes by ring, per binary" || bad "no notes by ring per binary"
+run "$tmp/cache/fix" "$tmp/bin-a" --until $until --since 2026-01-04 >"$tmp/since" 2>/dev/null
+grep -q '^F-0001 ' "$tmp/since" && bad "--since measured an earlier start" || ok "--since drops the earlier starts"
+has "--since keeps the later ones" "$tmp/since" "since 2026-01-04: only the cards started from then"
+grep -q '^F-0005 ' "$tmp/since" && ok "--since measures the later start" || bad "--since lost F-0005"
+# F-0743 crit. 9: --since also takes an instant; F-0001 starts on the 3rd at 12:00.
+run "$tmp/cache/fix" "$tmp/bin-a" --until $until --since 2026-01-03T12:00:00Z 2>/dev/null | grep -q '^F-0001 ' && ok "--since keeps a start at the instant" || bad "--since lost the start at the instant"
+run "$tmp/cache/fix" "$tmp/bin-a" --until $until --since 2026-01-03T12:00:01Z >"$tmp/instant" 2>/dev/null
+grep -q '^F-0001 ' "$tmp/instant" && bad "--since measured a start before the instant" || ok "--since drops a start before the instant"
+has "the instant is named" "$tmp/instant" "since 2026-01-03T12:00:01Z: only the cards started from then"
+run "$tmp/cache/fix" "$tmp/bin-a" --until $until --since 2026-01-03 2>/dev/null | grep -q '^F-0001 ' && ok "--since a day keeps the whole day" || bad "--since lost a start of its day"
+run "$tmp/cache/fix" "$tmp/bin-a" --until $until --since 2026-01-03T12:00:00 >"$tmp/out" 2>&1 && bad "an instant with no offset was accepted" || ok "an instant with no offset is refused"
+mv "$tmp/cache/fix/notedelivery.ndjson" "$tmp/log.kept"
+run "$tmp/cache/fix" "$tmp/bin-a" --until $until >"$tmp/nolog" 2>/dev/null
+has "no log is said" "$tmp/nolog" "no delivery log in the cache: measured without one"
+mv "$tmp/log.kept" "$tmp/cache/fix/notedelivery.ndjson"
 
 # F-0715 crit. 6
 snap >"$tmp/after"

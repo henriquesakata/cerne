@@ -4,16 +4,25 @@
 # Offline and read-only: each delivered card is measured on a throwaway copy of
 # the backend as it was right before the card started.
 #
-# usage: scripts/note-relevance.sh <cache-dir> [cerne-binary]... --until YYYY-MM-DD [--sample N] [--jobs N]
+# usage: scripts/note-relevance.sh <cache-dir> [cerne-binary]... --until YYYY-MM-DD [--since YYYY-MM-DD|INSTANT] [--sample N] [--jobs N]
 #   cache-dir      a cerne project cache (holds repo/), e.g. ~/Library/Caches/cerne/cerne
 #   cerne-binary   defaults to `cerne` on PATH; with more than one, all are measured on
 #                  the same cards and each is compared with the first
 #   --until        cut-off, the whole day in UTC: later commits are ignored, so a round can be repeated
+#   --since        only the cards started from then on: a day (from its first instant,
+#                  UTC) or an RFC 3339 instant with its offset
 #   --sample       measure only N cards, always the same ones for the same N: a quick
 #                  answer whose command repeats its figures (default: every card)
 #   --jobs         cards measured at once (default: half the cores); a card costs some 9 s
 #                  of CPU for the search index, once for the binaries that build the same one,
 #                  and 2 s per binary
+#
+# The cache's notedelivery.ndjson, when there is one, is part of what a card
+# could see: each card is measured with the lines dated before its start, so a
+# binary that cuts by the log and the answers is measured cutting (F-0743).
+# ponytail: the binary's 30-day window counts from the day the round runs, not
+# from the card's start; a round run long after its cards no longer cuts by
+# the context group. A clock the binary takes would fix it.
 #
 # The expected notes of a card are the ones its result cites (the cost section
 # aside) plus the `helped` of its latest note feedback, when the note was active
@@ -22,7 +31,8 @@
 # which every fixture mints: write [[N-0003]] for the real one (B-0153).
 #
 # Prints, per card, the position of each expected note among the notes of the
-# package and its ring ("-" when absent), then the totals; a difference comes with
+# package and its ring ("-" when absent), then the totals, with the notes
+# delivered by ring; a difference comes with
 # its 95% interval (bootstrap over the cards). Progress goes to stderr.
 set -euo pipefail
 exec python3 -I - "$@" <<'PY'
@@ -33,13 +43,33 @@ CUTS = (3, 5, 10, None)
 NAMES = string.ascii_uppercase
 NOTE = re.compile(r"\bN-\d{4,}\b", re.I)
 
+def moment(stamp):
+    """An RFC 3339 time, to the second."""
+    return datetime.datetime.fromisoformat(re.sub(r"\.\d+", "", stamp).replace("Z", "+00:00"))
+
+
+def since(text):
+    """A day or an RFC 3339 instant, as the instant it starts."""
+    if "T" not in text:
+        return datetime.datetime.combine(datetime.date.fromisoformat(text), datetime.time(), datetime.timezone.utc)
+    at = moment(text)
+    if at.tzinfo is None:
+        raise ValueError(text)
+    return at
+
+
 ap = argparse.ArgumentParser(prog="scripts/note-relevance.sh")
 ap.add_argument("cache", metavar="cache-dir")
 ap.add_argument("bins", metavar="cerne-binary", nargs="*")
 ap.add_argument("--until", required=True, metavar="YYYY-MM-DD", type=datetime.date.fromisoformat)
+ap.add_argument("--since", metavar="YYYY-MM-DD|INSTANT", type=str)
 ap.add_argument("--jobs", type=int, default=max(1, (os.cpu_count() or 2) // 2))
 ap.add_argument("--sample", type=int, metavar="N")
 args = ap.parse_intermixed_args()
+try:
+    start = since(args.since) if args.since else None
+except ValueError:
+    ap.error("--since takes a day (YYYY-MM-DD) or an RFC 3339 instant with its offset")
 if args.sample is not None and args.sample < 1:
     ap.error("--sample takes 1 or more")
 if len(args.bins) > 26:
@@ -61,6 +91,22 @@ work = os.path.realpath(tempfile.mkdtemp(prefix="note-relevance-"))
 env = {"PATH": os.environ["PATH"], "HOME": f"{work}/home", "TMPDIR": f"{work}/tmp", "LANG": "C.UTF-8",
        "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1", "GIT_ALLOW_PROTOCOL": "file",
        "HTTP_PROXY": "http://127.0.0.1:9", "HTTPS_PROXY": "http://127.0.0.1:9"}
+
+
+def delivery_log():
+    """(time, line) per dated line of the source's delivery log, or None without one."""
+    try:
+        with open(os.path.join(args.cache, "notedelivery.ndjson"), errors="replace") as f:
+            lines = f.readlines()
+    except FileNotFoundError:
+        return None
+    out = []
+    for line in lines:
+        try:
+            out.append((moment(json.loads(line)["ts"]), line))
+        except (ValueError, KeyError, TypeError):
+            continue  # a torn or undated line is none a card saw
+    return out
 
 
 def git(repo, *a):
@@ -97,7 +143,7 @@ def clone(cache):
 
 
 def history(repo, cut):
-    """The commit of each card's first start, and its latest note feedback."""
+    """The commit and time of each card's first start, and its latest note feedback."""
     starts, helped, commit = {}, {}, ""
     log = subprocess.Popen(["git", "-C", repo, "log", "--reverse", "--first-parent", "-m", "-p", "-U0", "--no-color", "--no-ext-diff",
                             "--format=commit %H", cut, "--", "events"], env=env, stdout=subprocess.PIPE, text=True, errors="replace")
@@ -110,7 +156,7 @@ def history(repo, cut):
             except ValueError:
                 continue
             if ev.get("type") == "feature.started":
-                starts.setdefault(ev["entity_id"], commit)
+                starts.setdefault(ev["entity_id"], (commit, moment(ev["at"])))
             elif ev.get("type") == "feature.note_feedback":
                 helped[ev["entity_id"]] = (ev.get("payload") or {}).get("helped", "")
     if log.wait():
@@ -135,10 +181,12 @@ def cited(result):
 
 
 def find_cases(repo, cut):
-    """(cases, left out): a case is (card, commit before its start, expected notes), oldest start first."""
+    """(cases, left out): a case is (card, commit before its start, expected notes, start), oldest start first."""
     tree, cases, out = Tree(repo), [], []
     starts, helped = history(repo, cut)
-    for id, started in starts.items():
+    for id, (started, at) in starts.items():
+        if start and at < start:
+            continue
         if tree.entity(cut, "features", id).get("state") not in ("implemented", "done"):
             continue
         notes = cited(tree.read(cut, f"content/features/{id}/result.md")) | ids(helped.get(id, ""))
@@ -150,7 +198,7 @@ def find_cases(repo, cut):
         if not tree.entity(before, "features", id):
             out.append((id, "the backend did not hold the card before its start"))
             continue
-        cases.append((id, git(repo, "rev-parse", before).strip(), expected))
+        cases.append((id, git(repo, "rev-parse", before).strip(), expected, at))
     return cases, out
 
 
@@ -175,9 +223,14 @@ def build_index(binary, slot):
     run(binary, slot, "search", "--json", "--limit", "1", "index")  # context reads the index and never builds it
 
 
-def package(binary, slot, id):
-    """The (note, ring) list `binary` delivers for the card, on the slot's index."""
+def package(binary, slot, id, at):
+    """The (note, ring) list `binary` delivers for the card, on the slot's index
+    and the delivery log of its start."""
     clean(slot, "index.db")
+    seen = [line for ts, line in log or [] if ts < at]
+    if seen:
+        with open(f"{slot}/cache/{project}/notedelivery.ndjson", "w") as f:
+            f.writelines(seen)
     return [(i["id"], i.get("ring", "?")) for i in json.loads(run(binary, slot, "context", id, "--json"))["items"] if i["kind"] == "note"]
 
 
@@ -201,7 +254,7 @@ def index_builders(slot, before):
 
 
 def measure(case):
-    id, before, _ = case
+    id, before, _, at = case
     slot = slots.get()
     try:
         repo = f"{slot}/cache/{project}/repo"
@@ -213,7 +266,7 @@ def measure(case):
                 if built != builder:
                     build_index(bins[builder], slot)
                     built = builder
-                packs[n] = package(bins[n], slot, id)
+                packs[n] = package(bins[n], slot, id, at)
             except subprocess.TimeoutExpired:
                 return f"{name} failed: no answer in 300 s"
             except (RuntimeError, OSError) as e:  # the slot varies from round to round
@@ -241,6 +294,7 @@ try:
     cut = git(base, "rev-list", "-1", "--first-parent", f"--before={args.until}T23:59:59Z", "HEAD").strip()
     if not cut:
         sys.exit(f"the backend has no commit until {args.until}")
+    log = delivery_log()
     cases, left = find_cases(base, cut)
     found, newest = len(cases), cases[-1:]
     if args.sample and args.sample < found:
@@ -272,6 +326,9 @@ finally:
     shutil.rmtree(work, ignore_errors=True)
 
 print(f"until {args.until} (UTC): {len(measured)} cases measured, {len(left)} left out")
+if args.since:
+    print(f"since {args.since}: only the cards started from then")
+print("no delivery log in the cache: measured without one" if log is None else "each card sees the delivery log lines dated before its start")
 if len(cases) < found:
     print(f"sample: {len(cases)} of {found} cases (the same ones for the same --sample)")
 print("An agent cites more the notes it received: compare two binaries, do not read a figure as a grade.")
@@ -334,6 +391,9 @@ for n in range(1, len(bins)):
         line += f"; notes in {sum(len({*b} - {*a}) for _, a, b in pairs)}, out {sum(len({*a} - {*b}) for _, a, b in pairs)}; changed: {' '.join(changed)}"
     print(line)
 labels = [f"{name} " for name in NAMES[:len(bins)]] if len(bins) > 1 else [""]
+for n, label in enumerate(labels):
+    rings = collections.Counter(ring for _, _, packs in measured for _, ring in packs[n])
+    print(f"{label}notes delivered by ring: " + ", ".join(f"{r} {c}" for r, c in sorted(rings.items())))
 means = [sum(len(packs[n]) for _, _, packs in measured) / len(measured) for n in range(len(bins))]
 print("notes delivered per card: " + "  ".join(f"{label}{mean:.1f}" for label, mean in zip(labels, means)))
 for label, side in zip(labels, places):

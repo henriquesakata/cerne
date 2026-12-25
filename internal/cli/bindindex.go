@@ -77,7 +77,7 @@ func printTaskIndex(w io.Writer, projDir, repoDir, id, work string, command bool
 			fmt.Fprintf(w, "  and %d more: cerne context %s\n", rest, id)
 		}
 		if len(left) > 0 {
-			fmt.Fprintf(w, "Left out (they did not serve %s): %s. All of them: cerne context %s\n", why, namedIDs(left), id)
+			fmt.Fprintf(w, "Left out (they did not serve %s): %s. All of them: cerne context %s --all\n", why, app.NamedIDs(left), id)
 		}
 	}
 	if precs, err := app.TaskPrecedents(repoDir, id); err == nil && len(precs) > 0 { // F-0696
@@ -92,9 +92,6 @@ func printTaskIndex(w io.Writer, projDir, repoDir, id, work string, command bool
 	}
 	fmt.Fprintf(w, "Task package: cerne context %s\n", id)
 }
-
-// leftOutIDs caps the ids the left-out line names.
-const leftOutIDs = 10
 
 // cutList drops from a binding point's list what did not serve the card's epic
 // or the cards that got it in the same context; left is what it dropped, in
@@ -114,25 +111,7 @@ func cutList(cache, repoDir, id string, items []app.ContextItem, now time.Time) 
 			kept = append(kept, it)
 		}
 	}
-	switch {
-	case !groups.Context:
-		why = "the delivered cards of epic " + epic
-	case !groups.Epic:
-		why = "the delivered cards that got them in the same context"
-	default:
-		why = "the delivered cards of epic " + epic + " or those that got them in the same context"
-	}
-	return kept, left, why
-}
-
-// namedIDs is the first leftOutIDs of ids, and how many it does not name.
-func namedIDs(ids []string) string {
-	n := min(len(ids), leftOutIDs)
-	out := strings.Join(ids[:n], ", ")
-	if len(ids) > n {
-		out += fmt.Sprintf(" and %d more", len(ids)-n)
-	}
-	return out
+	return kept, left, app.NotServedBy(groups, epic)
 }
 
 // indexReason is why a ring item reached the binding point, in words, and the
