@@ -151,10 +151,12 @@ if mode[0] == "probe":
         print("cerne-on-path: no", file=out)
     said("probed")
     ended("done")
-elif mode[0] == "solve":  # the delivery; the two times show whether a pair ran together
+elif mode[0] in ("solve", "uneven"):  # the delivery; the two times show whether a pair ran together
     began = time.time()
     solve()
     time.sleep(float(mode[1]) if len(mode) > 1 else 0)
+    if mode[0] == "uneven":  # the side with cerne takes longer
+        time.sleep(5 if "CERNE_CACHE_DIR" in os.environ else 0)
     said(f"span {began} {time.time()}")
     ended("done")
 elif mode[0] == "lazy":  # nothing changed, and a question at the end

@@ -38,6 +38,21 @@ is "base files" "$(cd "$base" 2>/dev/null && find . -type f | sort | tr '\n' ' '
   "./content/decisions/D-0001.md ./content/features/F-0001/spec.md ./content/notes/N-0001.md ./content/runbooks/RB-0001.md ./entities/decisions/D-0001.json ./entities/features/F-0001.json ./entities/notes/N-0001.json ./entities/runbooks/RB-0001.json ./project.json "
 has "base keeps the criteria" "$base/content/features/F-0001/spec.md" "CRITERIA-MARK"
 hasnt "base drops the design" "$base/content/features/F-0001/spec.md" "DESIGN-MARK"
+has "base keeps the title of the request" "$base/content/features/F-0001/spec.md" "# Say more"
+has "base keeps the card's front matter" "$base/content/features/F-0001/spec.md" "cerne_id: F-0001"
+hasnt "base drops a criterion the request drops" "$base/content/features/F-0001/spec.md" "DROPPED-MARK"
+hasnt "base stops before how to build" "$base/content/features/F-0001/spec.md" "Build and test"
+# the request is held to the card's own words
+cp "$tmp/tasks/F-0001/request.md" "$tmp/request.good"
+refused() { # refused <name> <what the message holds> <python: the new request from s>
+  python3 -I -c 'import sys; p,q,e=sys.argv[1:]; s=open(q).read(); open(p,"w").write(eval(e))' "$tmp/tasks/F-0001/request.md" "$tmp/request.good" "$3"
+  bench base F-0001 >"$tmp/base.log" 2>&1; is "base refuses: $1" "$?" 1
+  has "base refuses: $1, naming it" "$tmp/base.log" "$2"
+}
+refused "a reworded line" "REWORDED-MARK" 's.replace("too little", "REWORDED-MARK")'
+refused "the bar in the request" "Barra: how to judge" 's.replace("Colours.", "Colours.\nBarra: how to judge")'
+refused "a request with no build section" "Build and test" 's.split("## Build and test")[0]'
+cp "$tmp/request.good" "$tmp/tasks/F-0001/request.md"
 has "a note as it was then" "$base/content/notes/N-0001.md" "BODY-THEN"
 
 # a bug has no approval: what was in force when its work started
@@ -48,7 +63,7 @@ hasnt "bug base drops the fix" "$bug" "DESIGN-MARK"
 hasnt "bug base drops the bar" "$bug" "BAR-MARK"
 has "bug base: the notes of the start" "$tmp/tasks/B-0001/base/content/notes/N-0002.md" "Born after"
 has "bug base: the card as approved" "$tmp/tasks/B-0001/base/entities/features/B-0001.json" '"state": "approved"'
-rm -rf "$tmp/tasks/B-0001"
+mv "$tmp/tasks/B-0001" "$tmp/bug-task"
 
 # --- the cerne of the day: built from the commit the code starts from (F-0745 crit. 1) ---
 env -u BENCHMARK_CERNE sh "$here/benchmark.sh" prepare F-0001 with "$tmp/day" >"$tmp/day.log" 2>&1 || { bad "prepare with its own cerne"; cat "$tmp/day.log"; }
@@ -143,6 +158,18 @@ python3 -I -c 'import json,sys; p=sys.argv[1]; t=json.load(open(p)); t["criteria
 env -u ANTHROPIC_API_KEY sh "$here/benchmark.sh" check F-0007 >"$tmp/check.log" 2>&1; code=$?
 is "check: accepted" "$code" 0
 has "check: the rules on the real delivery are shown" "$tmp/check.log" "rules broken by the delivery: none"
+is "gradings share one module cache" "$([ -d "$tmp/runs/gomodcache/cache/download" ] && echo yes)" yes
+has "check: and on the code before it" "$tmp/check.log" "rules broken before the delivery: none"
+# a starting point that already breaks a rule would count against every run
+git clone -q "$tmp/code" "$tmp/red"
+( cd "$tmp/red" && export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.com GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@example.com &&
+  git checkout -q -B main origin/main^1 && printf 'package main\n\nfunc broken(x int) { x = x }\n' >cmd/cerne/broken.go &&
+  git add -A && git commit -qm broken && git checkout -q origin/main -- cmd && git rm -qf cmd/cerne/broken.go && git add -A && git commit -qm fixed )
+python3 -I -c 'import json,sys; p=sys.argv[1]; t=json.load(open(p)); t["solution"]=sys.argv[2]; json.dump(t,open(p,"w"))' "$tmp/tasks/F-0007/task.json" "$(git -C "$tmp/red" rev-parse HEAD)"
+env -u ANTHROPIC_API_KEY BENCHMARK_REPO="$tmp/red" sh "$here/benchmark.sh" check F-0007 >"$tmp/check.log" 2>&1; code=$?
+is "check: a starting point that breaks a rule is refused" "$code" 1
+has "check: it names the rule broken before" "$tmp/check.log" "rules broken before the delivery: preflight"
+has "check: the delivery's own line stays" "$tmp/check.log" "rules broken by the delivery: none"
 rm -rf "$tmp/tasks/F-0007"
 
 # --- one run, one line (F-0745 crit. 4, 6, 7) ---
@@ -174,7 +201,7 @@ one broken
 is "broken: zero, stopped, rules" "$(line "$runs" 1 'r["score"], r["stopped"], r["rule_errors"]')" "(0.0, ['build'], ['preflight', 'docs.lock', 'no-test'])"
 one layers
 is "boundaries: recorded" "$(line "$runs" 1 'r["rule_errors"]')" "['boundaries']"
-BENCHMARK_TIMEOUT=3; export BENCHMARK_TIMEOUT; one slow; unset BENCHMARK_TIMEOUT
+BENCHMARK_TIMEOUT=20; export BENCHMARK_TIMEOUT; one slow; unset BENCHMARK_TIMEOUT
 is "time limit: a result, stopped" "$(line "$runs" 1 'r["status"], r["stopped"], r["score"]')" "('ok', ['time-limit'], 1.0)"
 one leak "#4242"
 is "leak: the pull request" "$(line "$runs" 1 'r["status"], r["reason"]')" "('invalid', 'the transcript holds #4242')"
@@ -210,6 +237,80 @@ PY
 )" "3 True"
 bench round >"$tmp/round.log" 2>&1
 is "round: resumed, nothing run again" "$(wc -l <"$runs" | tr -d ' ')" 6
+# the graders wait for both agents: the preflight of one would slow the other down
+fresh; mode uneven
+bench round >"$tmp/round.log" 2>&1 || { bad "round, one side slower"; tail -20 "$tmp/round.log"; }
+is "round: no grading while an agent still works" "$(python3 -I - "$tmp/round.log" <<'PY'
+import re, sys
+for pair in re.split(r"(?m)^pair .*\n", open(sys.argv[1]).read())[1:]:
+    steps = re.findall(r"(?m): (agent ended|grading)$", pair)
+    print(",".join(steps), end=";")
+PY
+)" "agent ended,agent ended,grading,grading;agent ended,agent ended,grading,grading;agent ended,agent ended,grading,grading;"
+# and a side that breaks does not leave the other one waiting
+is "a side that raises leaves the other to finish" "$(python3 -I - "$here/benchmark.sh" "$tmp" <<'PY' 2>&1 | grep '^END'
+import os, sys, threading
+source = open(sys.argv[1]).read().split("<<'PY'\n", 1)[1].rsplit("\nPY", 1)[0]
+os.environ.update(BENCHMARK_OUT=f"{sys.argv[2]}/stub-out", BENCHMARK_WORK=f"{sys.argv[2]}/stub-runs")
+sys.argv = ["-", sys.argv[2], ""]
+script = {"__name__": "stub"}
+exec(compile(source.rsplit("\nmain()", 1)[0], "benchmark.sh", "exec"), script)
+
+
+def run_agent(task, folder, side, *_):
+    if side == "with":
+        raise RuntimeError("broke")
+    return 0
+
+
+script.update(prepare=lambda task, side, folder: os.makedirs(folder), cerne_binary=lambda *a: "true", git=lambda *a: "abc",
+              run_agent=run_agent, tokens=lambda *a: None, take_diff=lambda *a: [], seen_solution=lambda *a: None,
+              grade=lambda *a: (True, {"1": True}, []))
+together, ends = threading.Barrier(2), {}
+
+
+def side(name):
+    try:
+        ends[name] = script["do_run"]({"name": "F-1", "solution": "x", "criteria": [1]}, name, 1, together)
+    except Exception as e:
+        ends[name] = type(e).__name__
+
+
+threads = [threading.Thread(target=side, args=(n,), daemon=True) for n in ("with", "without")]
+[t.start() for t in threads]
+[t.join(20) for t in threads]
+print("END", ends.get("with"), ends.get("without"))
+PY
+)" "END RuntimeError failure"
+
+# check takes 10 minutes a grading: both at once
+is "check: the two gradings run at the same time" "$(python3 -I - "$here/benchmark.sh" "$tmp" <<'PY' 2>&1 | grep '^END'
+import os, sys, threading
+source = open(sys.argv[1]).read().split("<<'PY'\n", 1)[1].rsplit("\nPY", 1)[0]
+os.environ.update(BENCHMARK_OUT=f"{sys.argv[2]}/stub-out", BENCHMARK_WORK=f"{sys.argv[2]}/stub-runs")
+sys.argv = ["-", sys.argv[2], ""]
+script = {"__name__": "stub"}
+exec(compile(source.rsplit("\nmain()", 1)[0], "benchmark.sh", "exec"), script)
+both = threading.Barrier(2, timeout=10)
+os.makedirs(os.environ["BENCHMARK_WORK"], exist_ok=True)
+
+
+def grade(*_):
+    both.wait()
+    return True, {"1": False}, []
+
+
+no_git = type("NoGit", (), {"run": staticmethod(lambda *a, **k: None)})  # no patch to cut
+script.update(grade=grade, git=lambda *a: "", subprocess=no_git)
+try:
+    script["check"]({"name": "F-1", "solution": "x", "criteria": [1]})
+except SystemExit:
+    print("END together")
+except threading.BrokenBarrierError:
+    print("END one after the other")
+PY
+)" "END together"
+
 # invalid twice: the task leaves, and no more of it is run
 fresh; mode leak "#4242"
 bench round >"$tmp/round.log" 2>&1

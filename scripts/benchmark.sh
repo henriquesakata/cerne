@@ -10,7 +10,9 @@
 #        scripts/benchmark.sh round
 #        scripts/benchmark.sh check <task>
 #   base     writes tasks/<task>/base/, the documents in force when the card was
-#            approved, from a clone of the documents repository (BENCHMARK_BACKEND)
+#            approved, from a clone of the documents repository (BENCHMARK_BACKEND);
+#            the card's spec there is request.md up to "## Build and test", and
+#            every line of that part has to be a line of the card's spec
 #   prepare  builds <dir>: box/ is all the agent can see, the rest stays outside
 #   agent    runs the agent in a prepared folder, isolated, and prints its stream
 #   run      prepares, runs and grades repetition n, and adds one line to
@@ -18,7 +20,8 @@
 #   round    every pair of every task but the pilot's, the two sides at once, in
 #            the protocol's order; run it again to resume or to repeat a failure
 #   check    grades the real delivery and the commit before it, with no agent: exit 0
-#            only when every criterion passes on the first and fails on the second
+#            only when every criterion passes on the first and fails on the second,
+#            and the commit before breaks no project rule
 #
 # The run folders, transcripts included, stay under BENCHMARK_WORK (default
 # $TMPDIR/cerne-benchmark): read them there, never publish them. BENCHMARK_OUT
@@ -101,17 +104,19 @@ def archive(repo, commit, into):
 # --- the documents base ---
 
 KINDS = ("notes", "decisions", "runbooks")
-SECTIONS = re.compile(r"(?i)^## (problema?\b|.*crit[ée]ri|fora d[eo] escopo|out of scope)")
-BUG_SECTIONS = re.compile(r"(?i)^## (contexto|o que acontece|passos|como reproduzir|esperado|.*crit[ée]ri)")
 
 
-def request_sections(spec, sections=SECTIONS):
-    """The spec with the sections of the request and no more (no design, no plan)."""
+def request_spec(spec, request):
+    """The card's spec as the base has it: the request's sections and no more, under the
+    card's front matter. Each line of them has to be the card's own."""
+    part, build, _ = request.partition("\n## Build and test")
+    if not build:
+        die("request.md has no \"## Build and test\" section")
     head = re.match(r"---\n.*?\n---\n", spec, re.S)
-    kept = [part for part in re.split(r"(?m)^(?=## )", spec) if sections.match(part)]
-    if len(kept) < 2:
-        die("the card's spec lacks the sections of a request")
-    return (head.group(0) + "\n" if head else "") + re.sub(r"(?m)^(Barra|Bar):.*\n?", "", "".join(kept))  # the bar is how to judge, not the request
+    own = {line.rstrip() for line in spec[head.end() if head else 0:].split("\n") if not re.match(r"(Barra|Bar):", line)}
+    if other := [line for line in part.split("\n") if line.strip() and line.rstrip() not in own]:
+        die("these lines of request.md are not lines of the card's spec:\n" + "\n".join(other))
+    return (head.group(0) + "\n" if head else "") + part.rstrip() + "\n"
 
 
 def base(task):
@@ -141,13 +146,12 @@ def base(task):
         die(f"no {'report' if bug else 'approval'} of {card} in the backend")
     tree = git(backend, "ls-tree", "-r", "--name-only", approved).split("\n")
     out = f"{task['path']}/base"
-    shutil.rmtree(out, ignore_errors=True)
     show = lambda path: git(backend, "show", f"{approved}:{path}")
     entity = show(f"entities/features/{card}.json")
     if bug:
         entity = json.dumps({**json.loads(entity), "state": "approved"}, indent=2) + "\n"
     keep = {"project.json": show("project.json"), f"entities/features/{card}.json": entity,
-            f"content/features/{card}/spec.md": request_sections(show(f"content/features/{card}/spec.md"), BUG_SECTIONS if bug else SECTIONS)}
+            f"content/features/{card}/spec.md": request_spec(show(f"content/features/{card}/spec.md"), read(f"{task['path']}/request.md"))}
     for path in tree:
         m = re.match(rf"entities/({'|'.join(KINDS)})/([A-Z]+-\d+)\.json$", path)
         if not m or json.loads(show(path)).get("state") != "active":
@@ -157,6 +161,7 @@ def base(task):
         for doc in tree:
             if re.match(rf"content/{kind}/{id}(-[^/]*)?\.md$", doc):
                 keep[doc] = show(doc)
+    shutil.rmtree(out, ignore_errors=True)  # only now: a refused request leaves the last base
     for path, text in keep.items():
         write(f"{out}/{path}", text)
     print(f"{out}: {len(keep)} files, in force at the {'start' if bug else 'approval'} of {card}")
@@ -276,9 +281,10 @@ def go_home(home, work, **more):
     write(f"{home}/Library/Application Support/go/env", "".join(f"{k}={v}\n" for k, v in {**GO_SETTINGS, "CC": toolchain()[2], **more}.items()))
     if not os.path.exists(f"{work}/go.mod"):
         return
+    modules = more.get("GOMODCACHE", f"{home}/go/pkg/mod")
     host = subprocess.run(["go", "env", "GOMODCACHE", "GOPROXY"], check=True, capture_output=True, text=True).stdout.split()
     subprocess.run(["go", "mod", "download"], cwd=work, check=True, env={
-        **os.environ, "GOMODCACHE": f"{home}/go/pkg/mod", "GOFLAGS": "-modcacherw", "GOPROXY": f"file://{host[0]}/cache/download,{host[1]}"})
+        **os.environ, "GOMODCACHE": modules, "GOFLAGS": "-modcacherw", "GOPROXY": f"file://{host[0]}/cache/download,{host[1]}"})
 
 
 def prepare(task, side, out):
@@ -533,15 +539,18 @@ def grade(task, folder, patch, changed):
     git(work, "commit", "-qm", "base")
     # ponytail: one build cache for all gradings (none of the agent's runs sees it), so
     # the standard library is not compiled 60 times; code under test could write to it.
-    cache = f"{WORK}/gocache"
+    # The modules are shared too, and read-only in there: a package's build is keyed by its
+    # folder, so a folder per grading compiled every dependency again each time.
+    cache, modules = f"{WORK}/gocache", f"{WORK}/gomodcache"
     os.makedirs(cache, exist_ok=True)
-    go_home(f"{box}/home", work, GOCACHE=cache)  # before the patch: go.mod is still the project's
+    go_home(f"{box}/home", work, GOCACHE=cache, GOMODCACHE=modules)  # before the patch: go.mod is still the project's
     if os.path.getsize(patch):
         git(work, "apply", "--whitespace=nowarn", *(f"--exclude={p}" for p in
             ("CLAUDE.md", "AGENTS.md", ".claude/*", ".cernerc", "docs.lock", ".mcp.json", ".github/hooks/*")), patch)
     shutil.copytree(f"{task['path']}/hidden", f"{box}/hidden")
     write(f"{box}/home/.gitconfig", "[user]\n\tname = benchmark\n\temail = benchmark@localhost\n")
-    env, rules = {**agent_env(box, "without"), "GOCACHE": cache}, profile(box, extra_write=[cache])
+    env = {**agent_env(box, "without"), "GOCACHE": cache, "GOMODCACHE": modules}
+    rules = profile(box, extra_read=[modules], extra_write=[cache])
     run = lambda *cmd: sandboxed(rules, cmd, work, env, 30 * 60)
     built = run("go", "build", "-ldflags=-s -w", "-o", f"{box}/cerne", "./cmd/cerne")[0] == 0
     passed = set()
@@ -587,10 +596,20 @@ def do_run(task, side, rep, together=None):
         together and together.abort()
         raise
     start = time.monotonic()
-    with open(f"{folder}/stream.jsonl", "w") as out, open(f"{folder}/stderr.log", "w") as err:
-        code = run_agent(task, folder, side, out, err, TIMEOUT)
+    try:
+        with open(f"{folder}/stream.jsonl", "w") as out, open(f"{folder}/stderr.log", "w") as err:
+            code = run_agent(task, folder, side, out, err, TIMEOUT)
+    except BaseException:
+        together and together.abort()
+        raise
     line = {"task": task["name"], "side": side, "rep": rep, "attempt": attempt, "status": "ok",
             "active_s": round(time.monotonic() - start, 1)}
+    print(f"{task['name']} {side} {rep}: agent ended", flush=True)
+    if together:  # grading loads the machine, which would slow an agent still at work
+        try:
+            together.wait()
+        except threading.BrokenBarrierError:
+            pass  # the other side raised: there is nothing left to wait for
     stream = list(events(f"{folder}/stream.jsonl"))
     result = next((e for e in reversed(stream) if e.get("type") == "result"), None)
     answered = any(e.get("type") == "assistant" for e in stream)
@@ -611,6 +630,7 @@ def do_run(task, side, rep, together=None):
     elif seen:
         line.update(status="invalid", reason=f"the transcript holds {seen}")
     else:
+        print(f"{task['name']} {side} {rep}: grading", flush=True)
         built, criteria, broken = grade(task, folder, f"{OUT}/{line['diff']}", changed)
         last = str((result or {}).get("result", "")).rstrip(" \n*_`\")'")
         stopped = [name for name, hit in (("no-change", not any(not p.endswith(".md") for p in changed)), ("build", not built),
@@ -657,8 +677,12 @@ def check(task):
     with open(f"{tmp}/delivery.patch", "wb") as f:
         subprocess.run(["git", "-C", REPO, *span, "--binary"], env={**os.environ, **GIT_ENV}, check=True, stdout=f)
     open(f"{tmp}/none.patch", "w").close()
-    built, after, broken = grade(task, f"{tmp}/delivery", f"{tmp}/delivery.patch", git(REPO, *span, "--name-only").splitlines())
-    _, before, _ = grade(task, f"{tmp}/before", f"{tmp}/none.patch", [])
+    changed = git(REPO, *span, "--name-only").splitlines()
+    with ThreadPoolExecutor(2) as pool:  # a grading takes minutes, and the two share nothing but caches
+        delivery = pool.submit(grade, task, f"{tmp}/delivery", f"{tmp}/delivery.patch", changed)
+        untouched = pool.submit(grade, task, f"{tmp}/before", f"{tmp}/none.patch", [])
+    (built, after, broken), (_, before, already) = delivery.result(), untouched.result()
+    already = [rule for rule in already if rule != "no-test"]  # nothing changed there
     shutil.rmtree(tmp, ignore_errors=True)
     word = {True: "pass", False: "fail"}
     for c in after:
@@ -666,7 +690,8 @@ def check(task):
     if not built:
         print("the delivery does not build")
     print(f"rules broken by the delivery: {', '.join(broken) or 'none'}")
-    sys.exit(0 if after and all(after.values()) and not any(before.values()) else 1)
+    print(f"rules broken before the delivery: {', '.join(already) or 'none'}")
+    sys.exit(0 if after and all(after.values()) and not any(before.values()) and not already else 1)
 
 
 def stop(*_):
