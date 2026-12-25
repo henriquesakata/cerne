@@ -80,7 +80,7 @@ A bug's report has no numbered criteria: each separate demand of "what was expec
 | 42 | F-0669 | 509 | 460 | out: the criteria need another tool's session format, which they do not fix | | | | | read |
 | 43 | F-0559 | 297 | 0 | enters; under 185 lines, no place left | 1,2,3 | 4 | | | read |
 | 44 | B-0134 | 439 | 0 | out: a change to the tests of the web UI | | | | | read |
-| 45 | F-0719 | 546 | 200 | second pilot | 1,3,4,6,7,8,9,10,11 | 2,5 | | | 1,2,3,5,7,11 tried; 4,6,8,9,10 tried as one absence (no `--merge`) |
+| 45 | F-0719 | 546 | 200 | second pilot | 1,3,4,6,7,8,9,10,11 | 2,5 | | | 1,3,5,7,11 tried; 4,6,8,9,10 tried as one absence (no `--merge`); 2 read |
 
 Calls that the second reader checks:
 
