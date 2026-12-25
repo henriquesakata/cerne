@@ -1,52 +1,84 @@
 #!/usr/bin/env bash
 # search-relevance.sh — measure how well `cerne search` finds the entity a
-# question is about (F-0367 criterion 9). Offline and read-only: the backend
-# clone is copied into a throwaway cache and the index is rebuilt there by the
-# binary under test, so the real cache is never written.
+# question is about (F-0367 criterion 9, F-0741). Offline and read-only: the
+# backend is measured on a throwaway clone whose origin is itself, and the index
+# is rebuilt there by the binary under test.
 #
 # usage: scripts/search-relevance.sh <questions.tsv> <cache-dir> [cerne-binary]
-#   questions.tsv  "question<TAB>expected-entity-id[<TAB>…]" per line ('#' = comment;
-#                  extra columns, like the fixture's third one, are ignored)
+#   questions.tsv  "question<TAB>expected-entity-id[<TAB>…]" per line ('#' = comment)
 #   cache-dir      a cerne project cache (holds repo/), e.g. ~/Library/Caches/cerne/cerne
 #   cerne-binary   defaults to `cerne` on PATH
 #
-# Prints, per question, the position of the expected entity among the distinct
-# entities of the first 50 result lines (a per-document binary's repeated lines
-# are deduplicated, so before and after compare entity positions; "-" when
+# Prints the commit measured, then per question the position of the expected
+# entity among the distinct entities of the first 50 result lines ("-" when
 # absent), then the top-5 hit count and the mean position (absent counted as 51).
 set -euo pipefail
+exec python3 -I - "$@" <<'PY'
+import argparse, json, os, shutil, signal, subprocess, sys, tempfile
 
-tsv=${1:?usage: $0 <questions.tsv> <cache-dir> [cerne-binary]}
-cache=${2:?usage: $0 <questions.tsv> <cache-dir> [cerne-binary]}
-bin=${3:-cerne}
-[ -d "$cache/repo/.git" ] || { echo "no backend clone at $cache/repo" >&2; exit 1; }
+ap = argparse.ArgumentParser(prog="scripts/search-relevance.sh")
+ap.add_argument("questions", metavar="questions.tsv")
+ap.add_argument("cache", metavar="cache-dir")
+ap.add_argument("bin", metavar="cerne-binary", nargs="?", default="cerne")
+args = ap.parse_intermixed_args()
+binary = shutil.which(args.bin)
+if not binary:
+    ap.error(f"no such binary: {args.bin}")
+binary = os.path.abspath(binary)
+source = os.path.abspath(os.path.join(args.cache, "repo"))
+if not os.path.isdir(os.path.join(source, ".git")):
+    ap.error(f"no backend clone at {source}")
+project = os.path.basename(os.path.abspath(args.cache))
+with open(args.questions, encoding="utf-8") as f:
+    questions = [l.rstrip("\n").split("\t") for l in f if l.strip() and not l.startswith("#")]
 
-work=$(mktemp -d)
-trap 'rm -rf "$work"' EXIT
-id=$(basename "$cache")
-mkdir -p "$work/cache/$id" "$work/proj"
-cp -R "$cache/repo" "$work/cache/$id/repo"
-printf 'project_id = "%s"\nbackend = "%s"\n' "$id" "$work/cache/$id/repo" >"$work/proj/.cernerc"
+signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))  # so a stopped round still removes its copy
+work = os.path.realpath(tempfile.mkdtemp(prefix="search-relevance-"))
+# A clean environment: no agent identity, no user settings, no network.
+env = {"PATH": os.environ["PATH"], "HOME": f"{work}/home", "TMPDIR": f"{work}/tmp", "LANG": "C.UTF-8",
+       "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1", "GIT_ALLOW_PROTOCOL": "file",
+       "HTTP_PROXY": "http://127.0.0.1:9", "HTTPS_PROXY": "http://127.0.0.1:9"}
 
-export CERNE_CACHE_DIR="$work/cache"
-# Build the index once, outside the per-question queries.
-(cd "$work/proj" && "$bin" search --json --limit 1 "index" >/dev/null)
 
-while IFS=$'\t' read -r question want _; do
-  case "$question" in ''|'#'*) continue ;; esac
-  (cd "$work/proj" && "$bin" search --json --limit 50 "$question") |
-    python3 -c '
-import json, sys
-want, question = sys.argv[1], sys.argv[2]
-ids = list(dict.fromkeys(r["entity_id"] for r in json.load(sys.stdin)["results"]))
-pos = ids.index(want) + 1 if want in ids else "-"
-print(f"{pos}\t{want}\t{question}")' "$want" "$question"
-done <"$tsv" | tee "$work/rows.tsv"
+def git(repo, *a):
+    return subprocess.run(["git", "-C", repo, *a], env=env, check=True, capture_output=True, text=True).stdout.strip()
 
-python3 - "$work/rows.tsv" <<'EOF'
-import sys
-rows = [l.rstrip("\n").split("\t") for l in open(sys.argv[1]) if l.strip()]
-pos = [int(p) if p != "-" else 51 for p, *_ in rows]
-top5 = sum(p <= 5 for p in pos)
-print(f"top5: {top5}/{len(pos)}  mean position: {sum(pos)/len(pos):.1f}  absent: {pos.count(51)}")
-EOF
+
+def search(slot, question, limit):
+    p = subprocess.run(["nice", binary, "search", "--json", "--limit", str(limit), "--", question], cwd=f"{slot}/proj",
+                       env={**env, "CERNE_CACHE_DIR": f"{slot}/cache"}, stdin=subprocess.DEVNULL,
+                       capture_output=True, text=True, errors="replace", timeout=300)
+    if p.returncode:
+        sys.exit(f"{binary} failed on '{question}': {(p.stderr.strip() or p.returncode)}")
+    return p.stdout
+
+
+try:
+    os.makedirs(env["HOME"])
+    os.makedirs(env["TMPDIR"])
+    slot = f"{work}/0"
+    repo = f"{slot}/cache/{project}/repo"
+    os.makedirs(os.path.dirname(repo))
+    subprocess.run(["git", "clone", "-q", "--shared", "--no-checkout", source, repo], env=env, check=True)
+    git(repo, "remote", "set-url", "origin", repo)
+    # The clone's own branch, or cerne refuses a detached one.
+    branch = git(source, "branch", "--show-current") or "main"
+    git(repo, "checkout", "-q", "-f", "-B", branch, git(source, "rev-parse", "HEAD"))
+    os.makedirs(f"{slot}/proj")
+    with open(f"{slot}/proj/.cernerc", "w") as f:
+        f.write(f"project_id = {json.dumps(project)}\nbackend = {json.dumps(repo)}\n")
+    print("base: " + git(repo, "log", "-1", "--abbrev=12", "--format=%h %cI"))
+    search(slot, "index", 1)  # build the index once, outside the questions
+    positions = []
+    for question, want, *_ in questions:
+        ids = list(dict.fromkeys(r["entity_id"] for r in json.loads(search(slot, question, 50))["results"]))
+        pos = ids.index(want) + 1 if want in ids else None
+        positions.append(pos or 51)
+        print(f"{pos or '-'}\t{want}\t{question}")
+finally:
+    shutil.rmtree(work, ignore_errors=True)
+
+if not positions:
+    sys.exit("no question to measure")
+print(f"top5: {sum(p <= 5 for p in positions)}/{len(positions)}  mean position: {sum(positions) / len(positions):.1f}  absent: {positions.count(51)}")
+PY
