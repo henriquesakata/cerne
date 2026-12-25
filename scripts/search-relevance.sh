@@ -54,7 +54,11 @@ if not os.path.isdir(os.path.join(source, ".git")):
     ap.error(f"no backend clone at {source}")
 project = os.path.basename(os.path.abspath(args.cache))
 with open(args.questions, encoding="utf-8") as f:
-    questions = [l.rstrip("\n").split("\t") for l in f if l.strip() and not l.startswith("#")]
+    lines = [(n, l.rstrip("\n")) for n, l in enumerate(f, 1) if l.strip() and not l.startswith("#")]
+for n, line in lines:
+    if "\t" not in line:
+        sys.exit(f"{args.questions}: line {n} has no tab: {line}")
+questions = [line.split("\t") for _, line in lines]
 
 signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))  # so a stopped round still removes its copies
 work = os.path.realpath(tempfile.mkdtemp(prefix="search-relevance-"))
@@ -134,6 +138,7 @@ try:
     print("base: " + git(repo, "log", "-1", "--abbrev=12", "--format=%h %cI"))
     rows, left = [], []
     for question, want, *more in questions:
+        want = want.upper()  # a case-insensitive disk would find n-0001 and then never match N-0001
         row = {"question": question, "want": want, "shown": want, "lang": (more[:1] or [""])[0] or "?", "kind": None}
         if want != "-":
             row["kind"], now, why = follow(repo, want)

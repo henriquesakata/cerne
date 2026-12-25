@@ -49,6 +49,7 @@ entity("notes", "N-0023", "Badger sett old", "Badgers dig here.", state="superse
 entity("notes", "N-0024", "Badger sett", "The badger sett is by the oak.")
 entity("notes", "N-0025", "Heron nest", "Gone.", state="superseded")
 entity("decisions", "D-0001", "Owl box", "Gone too.", state="retired")
+entity("features", "F-0002", "Mole run", "Not wanted.", state="rejected", doc="/spec")
 entity("notes", "N-0026", "Loop one", "x", state="superseded", superseded_by="N-0027")
 entity("notes", "N-0027", "Loop two", "x", state="superseded", superseded_by="N-0026")
 git("add", "-A")
@@ -66,7 +67,7 @@ run() { CERNE_SESSION=leak GIT_SSH_COMMAND="$tmp/path/ssh" PATH="$tmp/path:$PATH
 
 # --- fake binaries: each answers from its own table ---
 cat >"$tmp/fake.py" <<'PY'
-import json, os, sys
+import json, os, signal, sys
 mode, args = sys.argv[1], sys.argv[2:]
 here = os.path.dirname(os.path.abspath(__file__))
 assert not [k for k in os.environ if k.startswith("CERNE_") and k != "CERNE_CACHE_DIR"], "the caller's environment leaked"
@@ -77,6 +78,10 @@ if question == "index":
     open(os.environ["CERNE_CACHE_DIR"] + "/fix/index.db", "x").write(mode)  # refuses a leftover one
     print('{"current": [], "results": []}'); sys.exit()
 assert open(os.environ["CERNE_CACHE_DIR"] + "/fix/index.db").read() == mode, "another binary's index"
+if question == "fail":
+    sys.exit("boom")
+if question == "stop":  # the parent is the script: stop it while it waits for this answer
+    os.kill(os.getppid(), signal.SIGTERM)
 current, results = json.load(open(f"{here}/answers-{'a' if mode == 'old' else mode}.json")).get(question, [[], []])
 out = {"current": [{"entity_id": i} for i in current], "results": [{"entity_id": i} for i in results]}
 if mode == "old":
@@ -90,7 +95,7 @@ done
 # question: [the group in force, all results]
 cat >"$tmp/answers-a.json" <<'JSON'
 {"first in both": [["N-0021", "N-0022"], ["N-0021", "F-0001"]],
- "sixth in results": [["N-0022", "N-0021"], ["F-0001", "N-0026", "N-0027", "N-0023", "N-0025", "N-0022", "N-0022"]],
+ "sixth in results": [["N-0022", "N-0021"], ["F-0001", "F-0001", "N-0026", "N-0027", "N-0023", "N-0025", "N-0022"]],
  "a card": [[], ["N-0021", "F-0001"]],
  "nowhere": [["N-0022"], ["N-0022"]]}
 JSON
@@ -133,9 +138,9 @@ has "an old binary cannot be judged on false answers" "$tmp/old-lang" "unanswera
 # successor is left out and counted. A done card stays.
 cat >"$tmp/answers-a.json" <<'JSON'
 {"replaced": [["N-0024"], ["N-0024"]], "gone note": [["N-0025"], ["N-0025"]], "gone decision": [[], []],
- "loop": [[], []], "no such": [[], []], "done card": [[], ["F-0001"]]}
+ "loop": [[], []], "no such": [[], []], "rejected card": [[], []], "done card": [[], ["F-0001"]]}
 JSON
-printf 'replaced\tN-0023\ten\ngone note\tN-0025\ten\ngone decision\tD-0001\ten\nloop\tN-0026\ten\nno such\tN-0099\ten\ndone card\tF-0001\ten\n' >"$tmp/gone.tsv"
+printf 'replaced\tN-0023\ten\ngone note\tN-0025\ten\ngone decision\tD-0001\ten\nloop\tN-0026\ten\nno such\tN-0099\ten\ndone card\tF-0001\ten\nrejected card\tF-0002\ten\n' >"$tmp/gone.tsv"
 run "$tmp/gone.tsv" "$tmp/cache/fix" "$tmp/bin-a" >"$tmp/gone" 2>"$tmp/gone.err" || { bad "replaced entities: exit $?"; cat "$tmp/gone.err"; }
 has "a replaced entity is followed" "$tmp/gone" "1${tab}1${tab}N-0023 → N-0024${tab}en${tab}replaced"
 has "a done card counts" "$tmp/gone" "-${tab}1${tab}F-0001${tab}en${tab}done card"
@@ -143,20 +148,23 @@ has "withdrawn with no successor" "$tmp/gone" "left out: N-0025 is superseded wi
 has "a retired decision" "$tmp/gone" "left out: D-0001 is retired with no successor: gone decision"
 has "a cycle ends" "$tmp/gone" "left out: N-0026 is replaced in a circle: loop"
 has "an unknown id" "$tmp/gone" "left out: N-0099 is not in the backend: no such"
-has "how many were left out" "$tmp/gone" "questions left out of the count: 4"
+has "a rejected card" "$tmp/gone" "left out: F-0002 is rejected with no successor: rejected card"
+has "how many were left out" "$tmp/gone" "questions left out of the count: 5"
 has "totals skip them" "$tmp/gone" "all results: top 5 2/2, first 2/2 (every question with an expected entity)"
 
 # F-0741 crit. 8: two binaries on the same copy, each with its own index, and
 # what one gained and lost.
 cat >"$tmp/answers-a.json" <<'JSON'
 {"kept": [["N-0021"], ["N-0021"]], "won": [[], ["F-0001", "N-0026", "N-0027", "N-0023", "N-0025", "N-0022"]],
- "dropped": [["N-0021"], ["N-0021"]], "hushed": [["N-0021"], []], "woken": [[], []]}
+ "dropped": [["N-0021"], ["N-0021"]], "hushed": [["N-0021"], []], "woken": [[], []],
+ "quiet": [[], []], "noisy": [["N-0021"], []]}
 JSON
 cat >"$tmp/answers-b.json" <<'JSON'
 {"kept": [["N-0021"], ["N-0021"]], "won": [["N-0022"], ["N-0022"]],
- "dropped": [[], ["N-0021"]], "hushed": [[], []], "woken": [["N-0022"], []]}
+ "dropped": [[], ["N-0021"]], "hushed": [[], []], "woken": [["N-0022"], []],
+ "quiet": [[], []], "noisy": [["N-0021"], []]}
 JSON
-printf 'kept\tN-0021\ten\nwon\tN-0022\ten\ndropped\tN-0021\tpt\nhushed\t-\ten\nwoken\t-\tpt\n' >"$tmp/two.tsv"
+printf 'kept\tN-0021\ten\nwon\tN-0022\ten\ndropped\tN-0021\tpt\nhushed\t-\ten\nwoken\t-\tpt\nquiet\t-\ten\nnoisy\t-\tpt\n' >"$tmp/two.tsv"
 : >"$tmp/builds"
 run "$tmp/two.tsv" "$tmp/cache/fix" "$tmp/bin-a" "$tmp/bin-b" >"$tmp/two" 2>"$tmp/two.err" || { bad "two binaries: exit $?"; cat "$tmp/two.err"; }
 grep -q '^A = .*/bin-a$' "$tmp/two" && grep -q '^B = .*/bin-b$' "$tmp/two" && ok "names the two binaries" || bad "no A and B"
@@ -168,14 +176,45 @@ has "gained in the group" "$tmp/two" "  B gained in the group in force: N-0022 w
 has "lost in the group" "$tmp/two" "  B lost in the group in force: N-0021 dropped (1 → -)"
 has "gained in all results" "$tmp/two" "  B gained in all results: N-0022 won (6 → 1)"
 grep -q 'lost in all results' "$tmp/two" && bad "a loss that did not happen" || ok "no loss in all results"
-has "false answers side by side" "$tmp/two" "unanswerable: the group in force showed something in A 1/2 (en 1/1, pt 0/1)  B 1/2 (en 0/1, pt 1/1)"
+has "false answers side by side" "$tmp/two" "unanswerable: the group in force showed something in A 2/4 (en 1/2, pt 1/2)  B 2/4 (en 0/2, pt 2/2)"
 has "a false answer gone" "$tmp/two" "  B gained on the unanswerable: hushed"
 has "a new false answer" "$tmp/two" "  B lost on the unanswerable: woken (N-0022)"
+grep -qE 'on the unanswerable: (quiet|noisy)' "$tmp/two" && bad "an unchanged answer was reported as a change" || ok "an unanswerable question that did not change is no gain or loss"
 run "$tmp/two.tsv" "$tmp/cache/fix" "$tmp/bin-a" "$tmp/bin-b" --jobs 1 2>/dev/null | cmp -s "$tmp/two" - && ok "the same round prints the same bytes" || bad "a second round differs"
 run "$tmp/two.tsv" "$tmp/cache/fix" "$tmp/bin-old" "$tmp/bin-b" >"$tmp/mixed" 2>"$tmp/mixed.err" || { bad "old against new: exit $?"; cat "$tmp/mixed.err"; }
 has "old against new" "$tmp/mixed" "group in force: A not returned by this binary (older than F-0720)  B top 5 2/3, first 2/3 (questions that expect a note, decision, runbook, reference or research)"
 grep -q 'in the group in force:' "$tmp/mixed" && bad "an old binary was compared on the group" || ok "an old binary is not compared on the group"
 run "$tmp/two.tsv" "$tmp/cache/fix" "$tmp/bin-a" --jobs 0 >"$tmp/out" 2>&1 && bad "0 jobs accepted" || ok "0 jobs is refused"
+
+# F-0741 crit. 2: an id typed in lower case is the same entity on any disk.
+cat >"$tmp/answers-a.json" <<'JSON'
+{"lower": [["N-0021"], ["N-0021"]]}
+JSON
+printf 'lower\tn-0021\ten\n' >"$tmp/lower.tsv"
+run "$tmp/lower.tsv" "$tmp/cache/fix" "$tmp/bin-a" >"$tmp/lower" 2>"$tmp/lower.err" || { bad "lower case: exit $?"; cat "$tmp/lower.err"; }
+has "a lower-case id" "$tmp/lower" "1${tab}1${tab}N-0021${tab}en${tab}lower"
+
+# F-0741 crit. 1: a line without a tab is named, not a traceback.
+printf '# a comment\nlower\tN-0021\nno tab here\n' >"$tmp/broken.tsv"
+run "$tmp/broken.tsv" "$tmp/cache/fix" "$tmp/bin-a" >"$tmp/broken" 2>&1 && bad "a line with no tab was accepted" || ok "a line with no tab is refused"
+[ "$(cat "$tmp/broken")" = "$tmp/broken.tsv: line 3 has no tab: no tab here" ] && ok "names the line" || { bad "the message"; cat "$tmp/broken"; }
+
+# F-0741 crit. 1: the copies are removed, whatever ends the round.
+mkdir "$tmp/scratch"
+clean() { # clean <name>
+  ls -d "$tmp"/scratch/search-relevance-* >/dev/null 2>&1 && { bad "$1: copies left behind"; rm -rf "$tmp"/scratch/search-relevance-*; } || ok "$1: no copy left"
+}
+printf 'lower\tN-0021\n' >"$tmp/ok.tsv"
+printf 'fail\tN-0021\n' >"$tmp/fail.tsv"
+printf 'stop\tN-0021\n' >"$tmp/stop.tsv"
+TMPDIR="$tmp/scratch" run "$tmp/ok.tsv" "$tmp/cache/fix" "$tmp/bin-a" >/dev/null 2>&1 || bad "a round in its own TMPDIR: exit $?"
+clean "after a success"
+TMPDIR="$tmp/scratch" run "$tmp/fail.tsv" "$tmp/cache/fix" "$tmp/bin-a" >"$tmp/failed" 2>&1 && bad "a failing binary exits 0" || ok "a failing binary fails the round"
+grep -q "A failed on 'fail': boom" "$tmp/failed" && ok "names the binary and the question" || { bad "the failure message"; cat "$tmp/failed"; }
+clean "after a binary failure"
+TMPDIR="$tmp/scratch" run "$tmp/stop.tsv" "$tmp/cache/fix" "$tmp/bin-a" >/dev/null 2>&1
+[ $? = 143 ] && ok "SIGTERM stops the round" || bad "SIGTERM did not stop the round"
+clean "after SIGTERM"
 
 # --- the real cerne ---
 # F-0741 crit. 1, 9
