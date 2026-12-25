@@ -179,10 +179,11 @@ func TestDemoSeed_HasEveryEntityKind(t *testing.T) {
 		t.Errorf("decisions: %d active, %d superseded by another; want at least one of each", active, superseded)
 	}
 
-	var brief map[string][]json.RawMessage
-	demoJSON(t, &brief, "brief", "--json")
-	for _, kind := range []string{"notes", "runbooks", "references"} {
-		if len(brief[kind]) == 0 {
+	// --all: the default map counts the references instead of listing them.
+	var brief struct{ Notes, Runbooks, References []json.RawMessage }
+	demoJSON(t, &brief, "brief", "--all", "--json")
+	for kind, list := range map[string][]json.RawMessage{"notes": brief.Notes, "runbooks": brief.Runbooks, "references": brief.References} {
+		if len(list) == 0 {
 			t.Errorf("no %s in the demo", kind)
 		}
 	}

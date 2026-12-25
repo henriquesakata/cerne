@@ -198,6 +198,8 @@ var rewritten = []string{
 	"Any **other** superseded entity an errata names",
 	"`cerne drift pending` lists them (`cerne next` shows the count) — treat a pending entry as a work item: read the applied",
 	"All three paths end in an **additive errata**",
+	// F-0744: brief and status show what is live and count what is finished.
+	"- **Read the breakdown, don't hand-maintain it:** `cerne status` shows an",
 }
 
 // b0015Renames maps the pt-BR names and placeholders the 2026-11-13 snapshot
@@ -253,6 +255,8 @@ var f0675Rewritten = []string{
 	"- **Gauntlet:** cerne gauntlet artifact, cerne gauntlet critic, cerne gauntlet judge-pack,",
 	// F-0710: the Notes verb list gains `cerne note feedback`.
 	"- **Notes:** cerne note new, cerne note list, cerne note show,",
+	// F-0744: brief and status show what is live and count what is finished.
+	"`cerne status` and `cerne brief` cover the rest (`cerne brief` is the cheapest whole-project map",
 }
 
 // assertNoSentenceLost fails for every sentence of old that neither SKILL.md

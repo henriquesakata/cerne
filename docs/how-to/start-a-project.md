@@ -24,6 +24,6 @@ cerne feature new "Sign in with Google" --context "Users asked for social login.
 cerne pull          # materializes the current state into .docs/ (what the agent reads)
 # edit .docs/current/features/F-0001-.../spec.md
 cerne push          # sends your edits back to the backend
-cerne status        # features by state (candidate → approved → in development → implemented → done)
+cerne status        # open features by state (candidate → approved → in development → implemented); done ones are counted
 cerne ui            # web dashboard at http://localhost:7717
 ```

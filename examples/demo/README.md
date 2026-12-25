@@ -33,7 +33,7 @@ taskflow is a small task-tracking API. Its history was written to show what cern
 
 ```bash
 cd ~/cerne-demo/taskflow
-cerne status                  # features by state, and the epic's progress
+cerne status                  # open features by state, and the epic's progress
 cerne ui                      # dashboard and kanban at http://localhost:7717
 cat .docs/CONTEXT.md          # what an AI agent reads: only the current state
 cerne search facebook         # the rejected proposal is history, one search away
