@@ -374,6 +374,34 @@ has "the limit of the first count" "$tmp/key" "The expected notes are the ones t
 has "the first count takes only expected notes" "$tmp/key" "expected notes in the package: 8/11 (72.7%)"
 snap2 | cmp -s "$tmp/before2" - && ok "the second project is untouched" || bad "the second project changed"
 
+# F-0748 crit. 13: --conditions carries the conditions and gists of the cut-off
+# to the binaries after the first, and replays the commands of the transcripts.
+run "$tmp/cache/fix" "$tmp/bin-a" --until $until --conditions >"$tmp/out" 2>&1 && bad "--conditions with one binary was accepted" || ok "--conditions takes two binaries"
+if command -v go >/dev/null; then
+  cp -R "$tmp/cache2" "$tmp/cache3"
+  python3 - "$tmp" <<'PY3'
+import json, os, subprocess, sys
+tmp = sys.argv[1]
+repo = f"{tmp}/cache3/fix/repo"
+path = f"{repo}/entities/notes/N-0032.json"
+note = json.load(open(path))
+json.dump({**note, "when": ["bash:git tag"], "gist": "tag the merge commit"}, open(path, "w"))
+env = dict(os.environ, GIT_CONFIG_GLOBAL="/dev/null", GIT_CONFIG_NOSYSTEM="1", GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@example.com",
+           GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@example.com", GIT_AUTHOR_DATE="2026-01-30T12:00:00Z", GIT_COMMITTER_DATE="2026-01-30T12:00:00Z")
+subprocess.run(["git", "-C", repo, "commit", "-qam", "conditions"], check=True, env=env)
+os.makedirs(f"{tmp}/home/.claude/projects/-x")
+with open(f"{tmp}/home/.claude/projects/-x/s2.jsonl", "w") as f:
+    f.write(json.dumps({"type": "assistant", "timestamp": "2026-01-04T13:00:00Z", "cwd": "/x", "message": {"content": [
+        {"type": "tool_use", "name": "Bash", "input": {"command": "git tag v1"}}]}}, separators=(",", ":")) + "\n")  # compact, as the harness writes it
+PY3
+  gocache=$(go env GOCACHE) gopath=$(go env GOPATH)
+  (cd "$root" && HOME="$tmp/home" CLAUDE_CONFIG_DIR= GOCACHE=$gocache GOPATH=$gopath run "$tmp/cache3/fix" "$tmp/bin-a" "$tmp/bin-steady" --until 2026-01-31 --conditions) >"$tmp/cond" 2>"$tmp/cond.err" \
+    || { bad "--conditions: exit $?"; cat "$tmp/cond.err"; }
+  grep -q '^with the commands and edits of the 1 cards that have a transcript' "$tmp/cond" && ok "a card with no transcript stays out" || { bad "the cards of the replay"; cat "$tmp/cond"; }
+  has "without its condition the note does not come" "$tmp/cond" "  A package or on time: 1/2, 0 of them only on time"
+  grep -q '^  B package or on time: 2/2, 1 of them only on time; diff +1 notes$' "$tmp/cond" && ok "with it, the command brings the note" || bad "the replay of the second binary"
+fi
+
 # F-0715 crit. 6
 snap >"$tmp/after"
 cmp -s "$tmp/before" "$tmp/after" && ok "cache, backend and delivery log untouched" || bad "the measured project changed"

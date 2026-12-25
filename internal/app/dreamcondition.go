@@ -109,10 +109,10 @@ func deliveredCards(features []store.Feature) []store.Feature {
 	return out
 }
 
-// firedCards reads, once for every proposal of an ingestion, what the delivered
+// PastCardActions reads, once for every proposal of an ingestion, what the delivered
 // cards ran and edited. The paths come relative to the repository. No cards
 // when they were not read: the count is unknown, not zero.
-func firedCards(repoDir, projDir string) (cards []string, acts map[string]cost.Actions) {
+func PastCardActions(repoDir, projDir string) (cards []string, acts map[string]cost.Actions) {
 	features, err := store.LoadAllFeatures(repoDir)
 	if err != nil {
 		return nil, nil
