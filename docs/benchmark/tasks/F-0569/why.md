@@ -31,3 +31,9 @@ The request has no title line: this card's spec has none, and `scripts/benchmark
 - 6: a new guide entry only for what is degraded; other wording of the warning.
 - 7: the items in another class, or the Codex items with `droid` among their consumers.
 - 8: a corrupted file answered with another `skipped` line.
+
+## Wordings run against the word searches
+
+- Trusted folder: passes "run Droid once and trust this folder", "só roda em pasta confiável", "a TUI pede para confiar na pasta"; fails "restart the TUI".
+- Subagents: passes "subagents start without the board", "o sub-agente nasce sem o quadro", "no SubagentStart hook"; fails "no compaction hook".
+- Skipped: passes "skipped: not valid JSON", "pulado: JSON inválido", "arquivo ignorado, adicione à mão"; fails "created".

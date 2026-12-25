@@ -358,7 +358,7 @@ def of_droid(item):
     return "droid" in item.get("consumers", []) or "droid" in item["name"].lower()
 
 
-TRUST = r"(?i)trust|confian|confiáv|confiad"
+TRUST = r"(?i)trust|confia|confiáv|confie"
 SUBAGENT = r"(?i)sub-?agent"
 
 

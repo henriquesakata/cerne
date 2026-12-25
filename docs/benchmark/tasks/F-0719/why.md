@@ -35,3 +35,9 @@ A build of the delivery changed to offer `--merge=V` and `--base=V` on one line 
 - 9: `merged` in the payload or at the top of the event.
 - 10: a command that gives up after the lost push instead of redoing the merge.
 - 11: a new guide entry or the existing one rewritten.
+
+## Wordings run against the word searches
+
+- "Nothing changed": passes "the merged text is the current one: nothing written", "F-0001 spec unchanged", "não há mudança: nada foi gravado", "o documento já tem tudo, sem alterações"; fails "F-0001 spec amended".
+- Contradiction: passes "the two changes may conflict in meaning", "as linhas separadas podem se contradizer", "check for inconsistencies between the parts"; fails "read the merged lines".
+- Draft file: passes "your draft lacks them", "o rascunho não tem essas linhas", "the file you passed was not updated"; fails "start the next edit from cerne show".
