@@ -6,9 +6,11 @@
 
 ## The question
 
-Given the same task, the same model and the same time, does a coding agent meet more of the acceptance criteria when the project has cerne and its knowledge base than when it does not?
+Given the same task, written down with its acceptance criteria, the same model and the same time, does a coding agent meet more of the acceptance criteria when the project has cerne and its knowledge base than when it does not?
 
 The size is fixed: 10 tasks, 2 sides, 3 repetitions, 60 runs.
+
+What we expect, written before the first run: a small difference or none. The request already carries criteria that were written with cerne's help, and both sides receive it.
 
 ## The two sides
 
@@ -33,14 +35,12 @@ A task is a card this project already delivered. The candidates are the cards th
 - are features or bugs, delivered by a single pull request;
 - were created on or after 2026-12-01. The model's training data ends in October 2026 and the code is public, and each task runs the cerne of its day: an older one lacks most of what cerne delivers now;
 - added at most 600 lines of Go outside tests;
-- have criteria that can be checked by running the binary. A criterion about a screen leaves both the request and the measure, on both sides; a card with more than a third of its criteria about a screen is out.
+- have criteria that can be checked by running the binary. A criterion about a screen leaves both the request and the measure, on both sides; a card with more than a third of its criteria about a screen is out;
+- are not part of the plan this experiment belongs to (F-0741 to F-0745).
 
-The ten tasks are split in two halves, because a tool that helps when the answer is in its base may get in the way when it is not:
+A candidate enters when at least two of its criteria, and at least half of the ones about something other than a screen, fail on the commit before the delivery. A criterion that already holds there ("does not change X") stays in the request and leaves the measure, on both sides.
 
-- **Five depend on the base.** The card's spec, plan or result cites a note that was in force when the card was approved, and at least one criterion fails for whoever does not know what the note says. Whoever builds the task names the note and the criterion, and checks that the code and the `CLAUDE.md` of that commit do not say the same.
-- **Five do not.** The card's spec cites no note, no note was recorded as helpful, and whoever builds the task finds nothing in the base that the code does not say.
-
-When a half has more candidates than places, they are ordered by the SHA-256 of `745:` followed by the card id, and the first ones enter. Two more cards, outside the ten, serve the pilot. `tasks/` lists the chosen, the pilot's and the discarded, with the reason for each.
+**The tasks are drawn, not chosen.** The candidates are read in the order of the SHA-256 of `745:` followed by the card id. The first ten that enter are the tasks, the next two serve the pilot, outside the count, and the two after them are reserves, for a task that turns out not to be testable. What the knowledge base says about a card, or does not say, is no reason to take it or to leave it. `tasks/` lists every card read, up to the last reserve, with the reason for each one left out.
 
 ## The request
 
@@ -74,8 +74,6 @@ For each task, the mean of the three runs of each side, and the difference *with
 - The whole interval is below zero: cerne got in the way.
 - The interval contains zero: **the round shows no difference**. The report then says how large a difference would have had to be for this round to show it.
 
-The same calculation for each half of the tasks is printed as a reading, not as a conclusion: five tasks are too few.
-
 ## The runs
 
 - Claude Code in headless mode, `claude-sonnet-5-6` at `medium` effort, the model and the effort this project builds with, and 90 minutes at most. The version of the CLI is recorded in each run.
@@ -101,7 +99,7 @@ The transcripts are not published: they carry paths and data of the machine that
 - It measures the cerne of December 2026, a different version per task, and not the version of the day of the round.
 - It is one project, kept by the people who make the tool, and the project is the tool itself.
 - One model, one agent, tasks of a few hundred lines. It says nothing about long projects, teams or other models.
-- Both sides receive the criteria of a spec written with cerne, so the gain or the cost of writing a spec is not measured.
+- **It does not measure what the knowledge base gives to whoever writes the request.** Both sides receive criteria already written with cerne. Of 50 delivered cards that cite a note, read in the order of the draw, 34 could be checked by the binary, and in none of those does a criterion fail for whoever does not know the note. The likely reason is that the criteria already carry what the base knew. The round measures what cerne adds to whoever carries out a request that is already well written.
 - Ten tasks only show a large difference.
 
 ## Changes to this protocol
@@ -112,6 +110,8 @@ Each change made after the first commit goes here, with its date and its reason.
 
 - **The cerne of each task is built from the commit the code starts from**, and no longer from `main`: `main` already holds the solution of every task. Reverting only the task's change on `main` was tried on 12 cards and applied cleanly on one.
 - **Cards from 2026-12-01 on**, no longer 2026-11-01: a consequence of the first change.
-- **A card depends on the base when it cites a note**, no longer when it recorded that a note helped. That answer exists only since 2026-12-22, and none of the 24 cards that had it qualified.
+- **The tasks are no longer split in halves.** The first version wanted five tasks that depend on the base and five that do not. The first five could not be found: none among the 24 cards that recorded that a note helped, and none among 50 cards that cite a note (16 of these could not be checked by the binary or are about a screen). Tasks written for this purpose would have looked made for cerne to win.
+- **The rule of the two criteria is written down.** It came from the first reading of the cards; before, it was used and not stated.
 - **Bugs enter.** Their report says what breaks and not what to know to fix it.
+- **Three of the project's tests are skipped on both sides.** They read the repository's own `.cernerc` and `.claude/agents`, which the side without cerne does not have: its suite would be red before the first line of work.
 - Stated, with no change in what is done: what counts as time, the formula when a task leaves, the repeated run, and the two addresses a command can reach.

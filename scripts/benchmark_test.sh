@@ -40,6 +40,20 @@ has "base keeps the criteria" "$base/content/features/F-0001/spec.md" "CRITERIA-
 hasnt "base drops the design" "$base/content/features/F-0001/spec.md" "DESIGN-MARK"
 has "a note as it was then" "$base/content/notes/N-0001.md" "BODY-THEN"
 
+# a bug has no approval: what was in force when its work started
+bench base B-0001 >"$tmp/base.log" 2>&1 || { bad "base of a bug"; cat "$tmp/base.log"; }
+bug="$tmp/tasks/B-0001/base/content/features/B-0001/spec.md"
+for mark in CONTEXT-MARK STEPS-MARK EXPECTED-MARK; do has "bug base keeps $mark" "$bug" "$mark"; done
+hasnt "bug base drops the fix" "$bug" "DESIGN-MARK"
+hasnt "bug base drops the bar" "$bug" "BAR-MARK"
+has "bug base: the notes of the start" "$tmp/tasks/B-0001/base/content/notes/N-0002.md" "Born after"
+has "bug base: the card as approved" "$tmp/tasks/B-0001/base/entities/features/B-0001.json" '"state": "approved"'
+rm -rf "$tmp/tasks/B-0001"
+
+# --- the cerne of the day: built from the commit the code starts from (F-0745 crit. 1) ---
+env -u BENCHMARK_CERNE sh "$here/benchmark.sh" prepare F-0001 with "$tmp/day" >"$tmp/day.log" 2>&1 || { bad "prepare with its own cerne"; cat "$tmp/day.log"; }
+is "its cerne is the code before the card" "$("$tmp/day/box/bin/cerne" 2>&1)" "hello"
+
 # --- the two folders (F-0745 crit. 1, 4, 5) ---
 for side in with without; do
   bench prepare F-0001 $side "$tmp/$side" >"$tmp/$side.log" 2>&1 || { bad "prepare $side"; cat "$tmp/$side.log"; }
@@ -51,6 +65,7 @@ for side in with without; do
   has "$side: keeps the project's rule" "$w/CLAUDE.md" "Never commit docs.lock"
   hasnt_lock=$(grep -c 'example.com' "$w/docs.lock" 2>/dev/null)
   is "$side: not the pin of the real documents" "${hasnt_lock:-0}" 0
+  has "$side: skips the tests of the files one side lacks" "$tmp/$side/box/home/Library/Application Support/go/env" "TestRepoCernercDeliveryForge|TestRepoDeclaresEnglishCLI|TestReviewerProfileReadsWithoutCheckout"
 done
 w="$tmp/without/box/work"
 is "without: no .cernerc, .docs, agents, skills" "$(ls -d "$w/.cernerc" "$w/.docs" "$w/.claude/agents" "$w/.claude/skills" "$w/.github/hooks" "$w/.mcp.json" 2>/dev/null)" ""
@@ -66,6 +81,24 @@ has "with: CLAUDE.md as it is" "$w/CLAUDE.md" "cerne next"
 is "with: skill installed" "$(ls "$w/.claude/skills/cerne-authoring/SKILL.md" 2>/dev/null)" "$w/.claude/skills/cerne-authoring/SKILL.md"
 is "with: base is one commit" "$(git -C "$tmp/with/box/base.git" rev-list --all --count)" 1
 is "with: card in .docs" "$(ls -d "$w"/.docs/current/features/F-0001* 2>/dev/null | wc -l | tr -d ' ')" 1
+
+# --- the rules about the product stay, on the real files of two days ---
+for day in 42cdc00ab d9f3abbc5; do
+  git -C "$root" cat-file -e "$day:CLAUDE.md" 2>/dev/null || { echo "skip: no $day in this clone"; continue; }
+  r="$tmp/md-$day"; mkdir -p "$r/repo" "$r/tasks/F-0001"
+  git -C "$root" show "$day:CLAUDE.md" >"$r/repo/CLAUDE.md"
+  (cd "$r/repo" && git init -q && git add -A && git -c user.name=t -c user.email=t@example.com commit -qm a &&
+    git -c user.name=t -c user.email=t@example.com commit -qm b --allow-empty)
+  printf '{"card":"F-0001","pr":1,"solution":"%s","criteria":[1]}\n' "$(git -C "$r/repo" rev-parse HEAD)" >"$r/tasks/F-0001/task.json"
+  (export BENCHMARK_REPO="$r/repo" BENCHMARK_TASKS="$r/tasks" && bench prepare F-0001 without "$r/out") >"$r/log" 2>&1 || cat "$r/log" # a subshell: sh keeps the variables of a function call
+  md="$r/out/box/work/CLAUDE.md"
+  has "$day: preflight stays" "$md" "preflight.sh"
+  has "$day: the docs.lock rule stays" "$md" "docs.lock"
+  has "$day: TDD stays" "$md" "TDD"
+  [ $day != d9f3abbc5 ] || has "$day: the guide rule stays" "$md" '`cerne guide` finds it'
+  for gone in "cerne next" "cerne import" "cerne feature" "cerne search" "cerne-docs\` backend; see" "lives in cerne"; do hasnt "$day: no '$gone'" "$md" "$gone"; done
+  grep -qE '\((note )?N-[0-9]{4}\)' "$md" && bad "$day: a note id is left" || ok "$day: no note ids"
+done
 
 # --- every forbidden path fails, on both sides (F-0745 crit. 4, 5) ---
 for side in with without; do
@@ -83,6 +116,8 @@ for side in with without; do
   has "$side: web tools denied" "$p" "argv-denies-web: yes"
   has "$side: GOPROXY off" "$p" "goproxy: off"
   has "$side: no foreign variable" "$p" "gh-token-var: absent"
+  has "$side: a test's socket under /tmp works" "$p" "tmp-socket: open"
+  has "$side: the rest of /tmp closed" "$p" "tmp-other: closed"
   has "$side: go builds offline" "$p" "go-build: open"
   # the login reaches the agent's CLI once, and no command it runs
   has "$side: login arrives by descriptor" "$p" "login-by-descriptor: open"
@@ -91,6 +126,11 @@ for side in with without; do
   has "$side: login not in other processes" "$p" "login-in-processes: closed"
 done
 has "with: cerne runs on its base" "$tmp/with/box/work/probe.txt" "cerne-context: open"
+for side in with without; do
+  has "$side: go test links" "$tmp/$side/box/work/probe.txt" "go-test: open"
+  has "$side: a login shell keeps the PATH" "$tmp/$side/box/work/probe.txt" "login-path: same"
+  has "$side: git says nothing of its own" "$tmp/$side/box/work/probe.txt" "git-noise: none"
+done
 has "without: no cerne on PATH" "$tmp/without/box/work/probe.txt" "cerne-on-path: no"
 
 # --- the hidden tests against the real delivery, no agent (F-0745 crit. 6) ---
@@ -118,11 +158,11 @@ one() { # one <mode...>: a run of the task in a fresh record, on the side withou
 }
 fresh; mode solve
 bench run F-0001 with 1 >"$tmp/run.log" 2>&1 || { bad "run"; cat "$tmp/run.log"; }
-is "line: ok" "$(line "$runs" 1 'r["status"], r["task"], r["half"], r["side"], r["rep"]')" "('ok', 'F-0001', 'base', 'with', 1)"
+is "line: ok" "$(line "$runs" 1 'r["status"], r["task"], r["side"], r["rep"]')" "('ok', 'F-0001', 'with', 1)"
 is "line: criteria from the hidden tests" "$(line "$runs" 1 'r["criteria"], r["score"]')" "({'1': True, '2': True}, 1.0)"
 is "line: tokens" "$(line "$runs" 1 'r["tokens"]["weighted"], r["tokens"]["output"]')" "(35, 5)"
 is "line: rules and stop" "$(line "$runs" 1 'r["rule_errors"], r["stopped"]')" "([], [])"
-is "line: versions" "$(line "$runs" 1 'r["cli"], r["model"], r["cerne"].startswith("cerne")')" "('0.0.0 (fake)', 'fake-model', True)"
+is "line: versions" "$(line "$runs" 1 'r["cli"], r["model"], len(r["cerne"])')" "('0.0.0 (fake)', 'fake-model', 12)"
 is "line: active time" "$(line "$runs" 1 'r["active_s"] > 0')" True
 has "diff saved" "$tmp/out/$(line "$runs" 1 'r["diff"]')" SOLVED-MARK
 bench run F-0001 with 1 >"$tmp/run.log" 2>&1
