@@ -129,6 +129,23 @@ has "what each false answer showed" "$tmp/lang" "  none en: N-0021 N-0022"
 run "$tmp/lang.tsv" "$tmp/cache/fix" "$tmp/bin-old" >"$tmp/old-lang" 2>&1 || bad "old binary, languages: exit $?"
 has "an old binary cannot be judged on false answers" "$tmp/old-lang" "unanswerable: not measured, this binary does not return the group in force (3 questions)"
 
+# F-0741 crit. 7: a replaced entity is followed, a withdrawn one with no
+# successor is left out and counted. A done card stays.
+cat >"$tmp/answers-a.json" <<'JSON'
+{"replaced": [["N-0024"], ["N-0024"]], "gone note": [["N-0025"], ["N-0025"]], "gone decision": [[], []],
+ "loop": [[], []], "no such": [[], []], "done card": [[], ["F-0001"]]}
+JSON
+printf 'replaced\tN-0023\ten\ngone note\tN-0025\ten\ngone decision\tD-0001\ten\nloop\tN-0026\ten\nno such\tN-0099\ten\ndone card\tF-0001\ten\n' >"$tmp/gone.tsv"
+run "$tmp/gone.tsv" "$tmp/cache/fix" "$tmp/bin-a" >"$tmp/gone" 2>"$tmp/gone.err" || { bad "replaced entities: exit $?"; cat "$tmp/gone.err"; }
+has "a replaced entity is followed" "$tmp/gone" "1${tab}1${tab}N-0023 → N-0024${tab}en${tab}replaced"
+has "a done card counts" "$tmp/gone" "-${tab}1${tab}F-0001${tab}en${tab}done card"
+has "withdrawn with no successor" "$tmp/gone" "left out: N-0025 is superseded with no successor: gone note"
+has "a retired decision" "$tmp/gone" "left out: D-0001 is retired with no successor: gone decision"
+has "a cycle ends" "$tmp/gone" "left out: N-0026 is replaced in a circle: loop"
+has "an unknown id" "$tmp/gone" "left out: N-0099 is not in the backend: no such"
+has "how many were left out" "$tmp/gone" "questions left out of the count: 4"
+has "totals skip them" "$tmp/gone" "all results: top 5 2/2, first 2/2 (every question with an expected entity)"
+
 # --- the real cerne ---
 # F-0741 crit. 1, 9
 printf 'zebra lamp\tN-0021\n' >"$tmp/real.tsv"

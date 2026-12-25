@@ -16,7 +16,8 @@
 # group only holds notes, decisions, runbooks, references and research, so its
 # total counts only the questions that expect one of those. Totals come per
 # language too, and the questions with no answer count how often the group in
-# force showed something anyway.
+# force showed something anyway. An expected entity that was replaced is followed
+# to its successor; one withdrawn with no successor leaves the count.
 set -euo pipefail
 exec python3 -I - "$@" <<'PY'
 import argparse, glob, json, os, shutil, signal, subprocess, sys, tempfile
@@ -50,6 +51,7 @@ def git(repo, *a):
 
 
 GROUPS = ("current", "results")
+WITHDRAWN = ("superseded", "retired", "rejected", "obsolete", "abandoned", "dropped", "cancelled")
 IN_FORCE_KINDS = ("notes", "decisions", "runbooks", "references", "research")
 
 
@@ -68,6 +70,25 @@ def entity(repo, id):
         with open(path, encoding="utf-8") as f:
             return os.path.basename(os.path.dirname(path)), json.load(f)
     return None, None
+
+
+def follow(repo, id):
+    """(kind, id now, None) after following superseded_by, or (None, None, why it has no answer)."""
+    seen, now = set(), id
+    while True:
+        kind, fields = entity(repo, now)
+        if fields is None:
+            return None, None, f"{now} is not in the backend"
+        successor = fields.get("superseded_by")
+        if successor and entity(repo, successor)[1] is not None:
+            seen.add(now)
+            if successor in seen:
+                return None, None, f"{id} is replaced in a circle"
+            now = successor
+        elif fields.get("state") in WITHDRAWN:
+            return None, None, f"{now} is {fields['state']} with no successor"
+        else:
+            return kind, now, None
 
 
 def ranked(answer):
@@ -91,10 +112,19 @@ try:
         f.write(f"project_id = {json.dumps(project)}\nbackend = {json.dumps(repo)}\n")
     print("base: " + git(repo, "log", "-1", "--abbrev=12", "--format=%h %cI"))
     search(slot, "index", 1)  # build the index once, outside the questions
-    rows = []
+    rows, left = [], []
     for question, want, *more in questions:
-        rows.append({"question": question, "want": want, "lang": (more[:1] or [""])[0] or "?", "kind": entity(repo, want)[0],
-                     "got": ranked(search(slot, question, 50))})
+        row = {"question": question, "want": want, "shown": want, "lang": (more[:1] or [""])[0] or "?", "kind": None}
+        if want != "-":
+            row["kind"], now, why = follow(repo, want)
+            if why:
+                left.append(f"left out: {why}: {question}")
+                continue
+            if now != want:
+                row["want"], row["shown"] = now, f"{want} → {now}"
+        rows.append(row)
+    for row in rows:
+        row["got"] = ranked(search(slot, row["question"], 50))
 finally:
     shutil.rmtree(work, ignore_errors=True)
 
@@ -112,8 +142,12 @@ def cell(row, group):
 
 
 for row in rows:
-    print("\t".join([cell(row, "current"), cell(row, "results"), row["want"], row["lang"], row["question"]]))
+    print("\t".join([cell(row, "current"), cell(row, "results"), row["shown"], row["lang"], row["question"]]))
+for line in left:
+    print(line)
 print()
+if left:
+    print(f"questions left out of the count: {len(left)}")
 answered = [r for r in rows if r["want"] != "-"]
 silent = [r for r in rows if r["want"] == "-"]
 grouped = all(r["got"]["current"] is not None for r in rows)
