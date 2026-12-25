@@ -8,6 +8,7 @@
 #        scripts/benchmark.sh agent <dir>
 #        scripts/benchmark.sh run <task> <with|without> <n>
 #        scripts/benchmark.sh round
+#        scripts/benchmark.sh pilot
 #        scripts/benchmark.sh check <task>
 #   base     writes tasks/<task>/base/, the documents in force when the card was
 #            approved, from a clone of the documents repository (BENCHMARK_BACKEND);
@@ -19,6 +20,8 @@
 #            docs/benchmark/runs.ndjson (pilot.ndjson for a pilot task)
 #   round    every pair of every task but the pilot's, the two sides at once, in
 #            the protocol's order; run it again to resume or to repeat a failure
+#   pilot    the same for the pilot tasks, first repetition only
+#            (run, round and pilot try the login first, with one short answer)
 #   check    grades the real delivery and the commit before it, with no agent: exit 0
 #            only when every criterion passes on the first and fails on the second,
 #            and the commit before breaks no project rule
@@ -474,6 +477,25 @@ def run_agent(task, folder, side, stdout, stderr, timeout):
         server.close()
 
 
+def try_login():
+    """A token typed by hand: a wrong one costs seconds, not a build and a run."""
+    os.makedirs(WORK, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="login-", dir=WORK) as folder:
+        folder = os.path.realpath(folder)
+        for name in ("home", "tmp", "bin", "work"):
+            os.makedirs(f"{folder}/box/{name}")
+        write(f"{folder}/request.md", "Reply with the word ok.\n")
+        with open(f"{folder}/answer", "w") as out:
+            code = run_agent({"path": folder}, folder, "without", out, subprocess.STDOUT, 120)
+        answer = read(f"{folder}/answer")
+    if code == 0 and not re.search(r'"is_error":\s*true', answer):
+        return
+    # only the status, never the CLI's words: they could quote the token
+    status = re.search(r"API Error: (\d{3})", answer)
+    why = "no answer in 120 s" if code is None else f"HTTP {status[1]}" if status else f"claude exited {code}"
+    die(f"the login did not work ({why}): check the token and type it again, or the network")
+
+
 # --- one run and its line ---
 
 def record(task):
@@ -646,10 +668,11 @@ def do_run(task, side, rep, together=None):
     return line["status"]
 
 
-def round_():
+def round_(pilot=False):
     tasks = [load_task(n) for n in sorted(os.listdir(TASKS)) if os.path.isfile(f"{TASKS}/{n}/task.json")]
-    tasks = {t["name"]: t for t in tasks if not t.get("pilot")}
-    pairs = sorted(((t, n) for t in tasks for n in (1, 2, 3)),
+    tasks = {t["name"]: t for t in tasks if bool(t.get("pilot")) == pilot}
+    try_login()
+    pairs = sorted(((t, n) for t in tasks for n in ((1,) if pilot else (1, 2, 3))),
                    key=lambda p: hashlib.sha256(f"745:{p[0]}:{p[1]}".encode()).hexdigest())
     for name, rep in pairs:
         task = tasks[name]
@@ -665,7 +688,7 @@ def round_():
             with ThreadPoolExecutor(len(sides)) as pool:
                 statuses = list(pool.map(lambda s: do_run(task, s, rep, together), sides))
             if "failure" in statuses:
-                print("benchmark: stopped on a failure; fix its cause and run the round again", file=sys.stderr)
+                print("benchmark: stopped on a failure; fix its cause and run it again", file=sys.stderr)
                 sys.exit(3)
 
 
@@ -719,14 +742,16 @@ def main():
         task, side, rep = load_task(args[0]), args[1], int(args[2])
         if settled(task, side, rep):
             print(f"{args[0]} {side} {rep}: already recorded")
-        elif do_run(task, side, rep) == "failure":
-            sys.exit(3)
-    elif verb == "round" and not args:
-        round_()
+        else:
+            try_login()
+            if do_run(task, side, rep) == "failure":
+                sys.exit(3)
+    elif verb in ("round", "pilot") and not args:
+        round_(verb == "pilot")
     elif verb == "check" and len(args) == 1:
         check(load_task(args[0]))
     else:
-        die("usage: benchmark.sh base <task> | prepare <task> <with|without> <dir> | agent <dir> | run <task> <with|without> <n> | round | check <task>")
+        die("usage: benchmark.sh base <task> | prepare <task> <with|without> <dir> | agent <dir> | run <task> <with|without> <n> | round | pilot | check <task>")
 
 
 main()

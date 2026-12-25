@@ -311,6 +311,34 @@ except threading.BrokenBarrierError:
 PY
 )" "END together"
 
+# the pilot: the same pairs, for the pilot tasks and their first repetition only
+cp -R "$tmp/tasks/F-0001" "$tmp/tasks/F-0009"
+python3 -I -c 'import json,sys; p=sys.argv[1]; t=json.load(open(p)); t["pilot"]=True; json.dump(t,open(p,"w"))' "$tmp/tasks/F-0009/task.json"
+fresh; mode solve
+bench pilot >"$tmp/pilot.log" 2>&1 || { bad "pilot"; tail -20 "$tmp/pilot.log"; }
+recorded() { python3 -I -c 'import json,sys; print(*sorted("%s/%s/%s" % (r["task"], r["side"], r["rep"]) for r in map(json.loads, open(sys.argv[1]))))' "$tmp/out/pilot.ndjson" 2>&1; }
+four="F-0008/with/1 F-0008/without/1 F-0009/with/1 F-0009/without/1"
+is "pilot: both sides of both pilot tasks, once" "$(recorded)" "$four"
+is "pilot: nothing of the round" "$([ -e "$runs" ] && echo yes || echo no)" no
+bench pilot >"$tmp/pilot.log" 2>&1
+is "pilot: resumed, nothing run again" "$(recorded)" "$four"
+
+# a login typed by hand: a wrong or missing one stops before anything is built
+refused_login() { # refused_login <name> <key> <what the message holds> <verb...>
+  what=$1 key=$2 says=$3; shift 3
+  fresh; rm -rf "$tmp/login-runs"
+  env BENCHMARK_WORK="$tmp/login-runs" ANTHROPIC_API_KEY="$key" sh "$here/benchmark.sh" "$@" >"$tmp/login.log" 2>&1; is "$what: $1 stops" "$?" 1
+  has "$what: $1 says why" "$tmp/login.log" "$says"
+  hasnt "$what: $1 prints no part of it" "$tmp/login.log" "key-999"
+  is "$what: $1 builds nothing" "$(find "$tmp/login-runs" -name box -o -name pristine.git -o -name gocache 2>/dev/null | wc -l | tr -d ' ')" 0
+  is "$what: $1 records nothing" "$(cat "$tmp/out/"*.ndjson 2>/dev/null | wc -l | tr -d ' ')" 0
+}
+for verb in pilot round "run F-0001 with 1"; do
+  refused_login "wrong login" "wrong-""key-999" "HTTP 401" $verb
+  refused_login "no login" "" "set CLAUDE_CODE_OAUTH_TOKEN" $verb
+done
+mv "$tmp/tasks/F-0009" "$tmp/pilot-task"
+
 # invalid twice: the task leaves, and no more of it is run
 fresh; mode leak "#4242"
 bench round >"$tmp/round.log" 2>&1
