@@ -1,16 +1,17 @@
 #!/usr/bin/env python3
 """Prepares the owner's reading of what the experiment publishes (F-0745). A
 script and an agent read every document; the owner reads only the titles and
-what they marked, so it refuses rather than guess.
+each line that either marked, so it refuses rather than guess.
 
 usage: python3 scripts/benchmark-review.py list --terms <file> [folder]
        python3 scripts/benchmark-review.py report --terms <file> --read <tsv> --out <file.md> [folder]
 
 The terms file (one per line, # comments) holds names that must be marked; it
-stays outside git. The --read file is the agent's record, one line per mark,
+stays outside git. A term matches without regard to case or accents; with five
+characters or more, also inside another word. The --read file is the agent's record, one line per mark,
 `hash<TAB>category<TAB>excerpt`, or `hash<TAB>-` for nothing to mark.
 """
-import argparse, hashlib, ipaddress, json, os, re, shutil, subprocess, sys, tempfile, unicodedata
+import argparse, functools, hashlib, ipaddress, json, os, re, shutil, subprocess, sys, tempfile, unicodedata
 
 # ponytail: a bare host is one that ends in a suffix listed here; .sh, .md, .py and
 # the like are left out (file names), as is a bare name with no dot.
@@ -22,10 +23,14 @@ PATTERNS = [
     ("e-mail", r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+"),
     ("URL ou host", rf"(?i)\b[a-z][a-z0-9+.-]*://{END}+"),
     ("URL ou host", rf"(?i)(?<![\w@.-])(?:[a-z0-9_-]+\.)+(?:{TLD})(?![\w-]|\.\w)"),
+    ("URL ou host", r"(?<![\w.@])(?!(?i:localhost):)[A-Za-z][\w-]*:\d{2,5}(?!\w)"),  # a host with no dot, and its port
     ("IP", r"(?<![\d.])(?:\d{1,3}\.){3}\d{1,3}(?!\d|\.\d)"),
     ("IP", r"(?<![\w:.])[0-9A-Fa-f]{0,4}(?::[0-9A-Fa-f]{0,4}){2,7}(?![\w:])"),
     ("@identificador", r"(?<!\w)@[A-Za-z0-9][\w-]*(?:/[\w.-]+)?"),
 ]
+# ~/ folders that every machine has: the path alone names nobody (the terms still apply inside)
+COMMON_HOME = re.compile(r"""~/(?:\.claude|\.config|\.cache|\.codex|\.local|Library|go|bin)(?=$|[/\s`'"|),;:\]}>*]|\.(?:\s|$))""")
+AROUND, LONG = 80, 200  # of a long line, the characters shown on each side of a mark
 CATEGORIES = ["segredo", "caminho de máquina", "e-mail", "URL ou host", "IP", "@identificador", "termo"]
 KINDS = {"notes": "Notas", "decisions": "Decisões", "runbooks": "Runbooks", "features": "Cards", "": "Outros arquivos"}
 
@@ -34,17 +39,35 @@ def die(msg):
     sys.exit(f"benchmark-review: {msg}")
 
 
+@functools.lru_cache(maxsize=None)
+def plain(char):
+    return "".join(c for c in unicodedata.normalize("NFKD", char) if not unicodedata.combining(c)).casefold()
+
+
+def fold(text):
+    """The text with no case nor accents, and where each of its characters was."""
+    folded, at = [], []
+    for i, char in enumerate(text):
+        for c in plain(char):
+            folded.append(c)
+            at.append(i)
+    return "".join(folded), at
+
+
 def read_terms(path):
     try:
         with open(path, encoding="utf-8") as f:
-            terms = [t for line in f if (t := unicodedata.normalize("NFC", line.split("#")[0].strip()))]
+            terms = [t for line in f if (t := fold(line.split("#")[0].strip())[0])]
     except (OSError, UnicodeError) as e:
         die(f"cannot read the terms file: {e}")
     if not terms:
         die(f"the terms file {path} has no term")
-    # whole word, where _ and - end a word; any run of spaces between two words
-    words = (r"\s+".join(map(re.escape, t.split())) for t in terms)
-    return [re.compile(rf"(?i)(?<![^\W_]){w}(?![^\W_])") for w in words]
+    patterns = []
+    for term in terms:
+        words = r"\s+".join(map(re.escape, term.split()))  # any run of spaces between two words
+        # a short one is a whole word (where _ and - end a word); the others, anywhere
+        patterns.append(re.compile(words if len("".join(term.split())) >= 5 else rf"(?<![^\W_]){words}(?![^\W_])"))
+    return patterns
 
 
 def views(path, text):
@@ -111,12 +134,15 @@ def of_loopback_or_example(url):
 
 
 def found(view, terms):
+    """(category, start, end) of every mark of the script in a text."""
     for category, pattern in PATTERNS:
         for m in re.finditer(pattern, view):
             hit = m.group(0).rstrip(".,;:!?)]}>*\\") if category != "IP" else m.group(0)
             if "://" in hit and of_loopback_or_example(hit):
                 continue
             if category == "URL ou host" and "://" not in hit and re.search(r"(?i)(^|\.)example(\.(com|net|org))?$", hit):
+                continue
+            if category == "caminho de máquina" and COMMON_HOME.match(view, m.start()):
                 continue
             if category == "IP":
                 try:
@@ -126,27 +152,44 @@ def found(view, terms):
                 if ip.is_loopback or not re.search(r"[0-9A-Fa-f]", hit):
                     continue
             if hit:
-                yield category, hit
+                yield category, m.start(), m.start() + len(hit)
+    folded, at = fold(view)
     for term in terms:
-        for m in term.finditer(view):
-            yield "termo", m.group(0)
+        for m in term.finditer(folded):
+            yield "termo", at[m.start()], at[m.end() - 1] + 1
+
+
+def occurrences(view, excerpt):
+    at = view.find(excerpt) if excerpt else -1
+    while at >= 0:
+        yield at, at + len(excerpt)
+        at = view.find(excerpt, at + 1)
 
 
 def leaks(docs):
-    """(hash, excerpt) of gitleaks, with its default rules and no way to switch a finding off."""
+    """(key, view, start, end) of gitleaks, with its default rules and no way to switch a finding off."""
     with tempfile.TemporaryDirectory() as tmp:
         os.mkdir(f"{tmp}/in")
-        for h, doc in docs.items():
-            for i, view in enumerate({doc["text"], *doc["views"]}):
-                with open(f"{tmp}/in/{h}-{i}.txt", "w", encoding="utf-8") as f:
-                    f.write(view)
+        files = [(key, i, view) for key, doc in docs.items() for i, view in enumerate(doc["views"])]
+        for n, (_, _, view) in enumerate(files):
+            with open(f"{tmp}/in/{n}.txt", "w", encoding="utf-8") as f:
+                f.write(view)
         env = {k: v for k, v in os.environ.items() if not k.startswith("GITLEAKS_")}
         p = subprocess.run(["gitleaks", "dir", f"{tmp}/in", "--no-banner", "--ignore-gitleaks-allow", "--exit-code", "0",
                             "--report-format", "json", "--report-path", f"{tmp}/out.json"], cwd=tmp, env=env, capture_output=True, text=True)
         if p.returncode or not os.path.exists(f"{tmp}/out.json"):
             die(f"gitleaks failed: {p.stderr.strip()[-300:]}")
         with open(f"{tmp}/out.json") as f:
-            return [(os.path.basename(x["File"]).split("-")[0], x.get("Secret") or x["Match"]) for x in json.load(f) or []]
+            findings = json.load(f) or []
+    for x in findings:
+        key, i, view = files[int(os.path.basename(x["File"]).split(".")[0])]
+        spans = list(occurrences(view, x.get("Secret"))) or list(occurrences(view, x["Match"].strip()))
+        if not spans:  # what it found is not in the text as such: show the lines it names
+            starts = [0] + [m.end() for m in re.finditer("\n", view)] + [len(view) + 1]
+            first, last = (min(max(x[k], 1), len(starts) - 1) for k in ("StartLine", "EndLine"))
+            spans = [(starts[first - 1], starts[last] - 1)]
+        for start, end in spans:
+            yield key, i, start, end
 
 
 def agent_marks(path, docs):
@@ -197,51 +240,93 @@ def name(doc):
     return "", path, heading.group(1) if heading else os.path.basename(path)
 
 
-def around(doc, excerpt):
-    """The line of the first occurrence, with the excerpt visible, and how many there are."""
-    first = excerpt.split("\n")[0]
-    for view in (*doc["views"], doc["text"]):
-        at = view.find(first)
-        if at >= 0:
-            start, end = view.rfind("\n", 0, at) + 1, view.find("\n", at + len(first))
-            end = len(view) if end < 0 else end
-            left, right = view[start:at], view[at + len(first):end]
-            left = "…" + left[-80:] if len(left) > 80 else left
-            right = right[:80] + "…" if len(right) > 80 else right
-            return f"{left}⟦{first}⟧{right}".replace("\r", " "), view.count(first)
-    return f"⟦{first}⟧", 1
+def lines_of(docs, marks):
+    """The lines to read: {(is a name, text): its marks and the documents that have it}.
+    Marks are (key, view, start, end, category, who); a mark over lines takes them all."""
+    spans, lines = {}, {}
+    for key, i, start, end, category, who in marks:
+        view = docs[key]["views"][i]
+        first, last = view.rfind("\n", 0, start) + 1, view.find("\n", max(start, end - 1))
+        spans.setdefault((key, i), []).append((first, len(view) if last < 0 else last, start, end, category, who))
+    for (key, i), found_ in spans.items():
+        view, blocks = docs[key]["views"][i], []
+        for first, last, *mark in sorted(found_):
+            if blocks and first <= blocks[-1][1]:
+                blocks[-1][1] = max(blocks[-1][1], last)
+                blocks[-1][2].append(mark)
+            else:
+                blocks.append([first, last, [mark]])
+        for first, last, inside in blocks:
+            raw = view[first:last]
+            text, cut = raw.strip().replace("\r", " "), first + len(raw) - len(raw.lstrip())
+            line = lines.setdefault((docs[key]["name"], text), {"marks": set(), "docs": {}})
+            line["marks"].update((max(s - cut, 0), min(e - cut, len(text)), c, w) for s, e, c, w in inside)
+            line["docs"].setdefault(key, (i, first))
+    # also the documents that have the same line and no mark of their own on it
+    for key, doc in docs.items():
+        for i, view in enumerate([] if doc["name"] else doc["views"]):
+            at = 0
+            for raw in view.split("\n"):
+                if line := lines.get((False, raw.strip().replace("\r", " "))):
+                    line["docs"].setdefault(key, (i, at))
+                at += len(raw) + 1
+    return lines
+
+
+def show(text, marks):
+    """The line with every mark visible; of a long one, only what is around each."""
+    spans = []
+    for start, end in sorted((s, e) for s, e, _, _ in marks):
+        if spans and start < spans[-1][1]:
+            spans[-1][1] = max(spans[-1][1], end)
+        else:
+            spans.append([start, end])
+    windows = [[0, len(text)]] if len(text) <= LONG else []
+    for start, end in [] if windows else spans:
+        start, end = max(start - AROUND, 0), min(end + AROUND, len(text))
+        if windows and start <= windows[-1][1]:
+            windows[-1][1] = max(windows[-1][1], end)
+        else:
+            windows.append([start, end])
+    shown = []
+    for first, last in windows:
+        piece, at = "", first
+        for start, end in spans:
+            if first <= start < last:
+                piece += f"{text[at:start]}⟦{text[start:end]}⟧"
+                at = end
+        shown.append(piece + text[at:last])
+    out = ("…" if windows[0][0] else "") + " … ".join(shown) + ("…" if windows[-1][1] < len(text) else "")
+    return "\n".join("    " + line for line in out.split("\n"))
 
 
 def reading(docs, marks):
-    items = {}  # excerpt -> categories, who, documents
-    order = {h: i for i, h in enumerate(sorted(docs, key=lambda h: docs[h]["paths"][0]))}
-    for h, category, excerpt, who in marks:
-        item = items.setdefault(excerpt, {"categories": {}, "who": set(), "docs": set()})
-        item["categories"][category] = None
-        item["who"].add(who)
-        item["docs"].add(h)
-    label = lambda h: "{1} — {2}".format(*map(md, name(docs[h])))
-    out = ["# Leitura do que será publicado\n", f"Documentos: {len(docs)} (conteúdos distintos)",
-           f"Trechos marcados: {len(items)}\n", "| categoria | trechos |\n|---|---|"]
-    every = dict.fromkeys(CATEGORIES + [c for i in items.values() for c in i["categories"]])
-    out += [f"| {md(c)} | {n} |" for c in every if (n := sum(c in i["categories"] for i in items.values()))]
-    out += ["\n**O que não está marcado foi lido só por um script e um agente.**\n", "## Trechos marcados"]
-    heading, number = None, 0
-    for excerpt, item in sorted(items.items(), key=lambda kv: (min(order[h] for h in kv[1]["docs"]), kv[0])):
-        first, *others = sorted(item["docs"], key=order.get)
-        if first != heading:
-            heading = first
-            out.append(f"\n### {label(first)}\n\n`{docs[first]['paths'][0]}`")
-        number += 1
-        line, times = around(docs[first], excerpt)
-        who = " e ".join(w for w in ("script", "agente") if w in item["who"])
-        out.append(f"\n**{number}.** {', '.join(map(md, item['categories']))} · marcado por {who}"
-                   + (f" · {times} vezes neste documento" if times > 1 else "") + f"\n\n    {line}")
+    lines = lines_of(docs, marks)
+    order = {k: n for n, k in enumerate(sorted(docs, key=lambda k: docs[k]["paths"][0]))}
+    where = lambda item: min((order[k], at) for k, at in item[1]["docs"].items())
+    label = lambda k: "{1} — {2}".format(*map(md, name(docs[k])))
+    documents = {k: d for k, d in docs.items() if not d["name"]}
+    out = ["# Leitura do que será publicado\n", f"Documentos: {len(documents)} (conteúdos distintos)",
+           f"Linhas a ler: {len(lines)}\n", "| categoria | linhas |\n|---|---|"]
+    categories = [{m[2] for m in line["marks"]} for line in lines.values()]
+    every = dict.fromkeys(CATEGORIES + sorted({c for cs in categories for c in cs}))
+    out += [f"| {md(c)} | {n} |" for c in every if (n := sum(c in cs for cs in categories))]
+    out += ["\n**O que não está marcado foi lido só por um script e um agente.**\n", "## Linhas marcadas"]
+    heading = None
+    for number, ((is_name, text), line) in enumerate(sorted(lines.items(), key=lambda kv: (kv[0][0], where(kv))), 1):
+        first, *others = sorted(line["docs"], key=order.get)
+        here = "" if is_name else first
+        if here != heading:
+            heading = here
+            out.append("\n### Nomes de arquivos e pastas" if is_name else f"\n### {label(first)}\n\n`{docs[first]['paths'][0]}`")
+        categories = dict.fromkeys(c for *_, c, _ in sorted(line["marks"]))
+        who = " e ".join(w for w in ("script", "agente") if any(m[3] == w for m in line["marks"]))
+        out.append(f"\n**{number}.** {', '.join(map(md, categories))} · marcado por {who}\n\n{show(text, line['marks'])}")
         if others:
-            out.append(f"\nTambém em: {'; '.join(dict.fromkeys(label(h) for h in others))}")
+            out.append(f"\nTambém em: {'; '.join(dict.fromkeys(label(k) for k in others))}")
     out.append("\n## Todos os documentos, pelo título")
     titles = {}  # (kind, id, title) -> tasks
-    for doc in docs.values():
+    for doc in documents.values():
         tasks = titles.setdefault(name(doc), set())
         tasks.update(m.group(1) for p in doc["paths"] if (m := re.match(r"(?:.*/)?tasks/([^/]+)/", p)))
     for kind, heading in KINDS.items():
@@ -250,7 +335,7 @@ def reading(docs, marks):
             out.append(f"\n### {heading}\n")
             out += [f"- {md(id_) if kind else f'`{id_}`'} — {md(title)}"
                     + (f" ({len(t)} tarefa{'s' if len(t) > 1 else ''})" if t else "") for (_, id_, title), t in rows]
-    return "\n".join(out) + "\n"
+    return "\n".join(out) + "\n", len(lines)
 
 
 def main():
@@ -276,14 +361,26 @@ def main():
         for doc in sorted(docs.values(), key=lambda d: d["paths"][0]):
             print(f"{doc['hash']}\t{doc['paths'][0]}")
         return
+    said = agent_marks(args.read, docs)
     for doc in docs.values():
-        doc["folder"] = folder
-    marks = [(h, c, e, "agente") for h, c, e in agent_marks(args.read, docs)]
-    marks += [(h, c, e, "script") for h, d in docs.items() for view in d["views"] for c, e in found(view, terms)]
-    marks += [(h, "segredo", e, "script") for h, e in leaks(docs)]
+        doc.update(folder=folder, name=False)
+    # what is published has names too: each folder and file, once
+    names = {"/".join(parts[:n]) for d in docs.values() for p in d["paths"] for parts in [p.split("/")] for n in range(1, len(parts) + 1)}
+    docs.update({f"name {p}": {"views": [p], "paths": [p], "name": True} for p in sorted(names)})
+    marks = [(k, i, s, e, c, "script") for k, d in docs.items() for i, view in enumerate(d["views"]) for c, s, e in found(view, terms)]
+    marks += [(k, i, s, e, "segredo", "script") for k, i, s, e in leaks(docs)]
+    for h, category, excerpt in said:
+        views_ = docs[h]["views"]
+        # the raw text only for an excerpt that no scanned view has (a piece of JSON, say)
+        if not any(excerpt in view for view in views_):
+            views_.append(docs[h]["text"])
+        marks += [(h, i, s, e, category, "agente") for i, view in enumerate(views_) for s, e in occurrences(view, excerpt)]
+    # of a path, a mark counts for the name it ends in: the folders above have their own
+    marks = [m for m in marks if not docs[m[0]]["name"] or m[3] > docs[m[0]]["paths"][0].rfind("/") + 1]
+    text, count = reading(docs, marks)
     with open(args.out, "w", encoding="utf-8") as f:
-        f.write(reading(docs, marks))
-    print(f"{args.out}: {len(docs)} documents, {len({m[2] for m in marks})} marked excerpts")
+        f.write(text)
+    print(f"{args.out}: {sum(not d['name'] for d in docs.values())} documents, {count} lines to read")
 
 
 if __name__ == "__main__":
