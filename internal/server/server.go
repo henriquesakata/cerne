@@ -860,6 +860,8 @@ type searchResponse struct {
 	Results   []searchHit `json:"results"`
 	Broadened bool        `json:"broadened,omitempty"` // F-0343: no document had every term
 	Swaps     []app.Swap  `json:"swaps,omitempty"`     // F-0603: the glossary swaps the search made
+	// F-0742: current is empty, so what results lists is not knowledge in force.
+	NothingInForce bool `json:"nothing_in_force,omitempty"`
 }
 
 // ensureIndex resolves the project's FTS index path and builds it on first
@@ -909,7 +911,7 @@ func handleSearch(w http.ResponseWriter, r *http.Request, repoDir, projectID str
 		app.RecordSearch(filepath.Dir(repoDir), time.Now(), "", "ui", "human", query,
 			max(len(results), len(answer.Current)), entityIDs(results), entityIDs(answer.Current), false)
 	}
-	writeJSON(w, http.StatusOK, searchResponse{Current: searchHits(answer.Current), Results: searchHits(results), Broadened: broadened, Swaps: swaps})
+	writeJSON(w, http.StatusOK, searchResponse{Current: searchHits(answer.Current), Results: searchHits(results), Broadened: broadened, Swaps: swaps, NothingInForce: len(answer.Current) == 0})
 }
 
 func entityIDs(results []index.EntityResult) []string {

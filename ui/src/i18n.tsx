@@ -2693,6 +2693,7 @@ mergeDone: (id: string) => `Nota ${id} criada.`,
     // F-0720: o conhecimento vigente que abre o resultado, e o resto.
     current: 'Vale hoje',
     others: 'Outros resultados',
+    uncovered: 'Nada em vigor cobre esta busca.',
     // F-0603: a palavra que o glossário proíbe, trocada pelo termo da nota.
     swap: (from: string, to: string) => `Buscou também por "${to}" no lugar de "${from}", pela nota do glossário`,
   },
@@ -5808,6 +5809,7 @@ mergeDone: (id: string) => `Note ${id} created.`,
     nothing: 'Nothing found.',
     current: 'In force now',
     others: 'Other results',
+    uncovered: 'Nothing in force covers this search.',
     swap: (from: string, to: string) => `Also searched with "${to}" in place of "${from}", by the glossary note`,
   },
   lint: {

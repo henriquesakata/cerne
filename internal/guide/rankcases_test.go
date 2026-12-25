@@ -63,3 +63,17 @@ func TestGuideProblemCasesWithoutTitleGrafts(t *testing.T) {
 		}
 	}
 }
+
+// F-0742 crit. 13: the guide explains what to do when nothing in force covers
+// a search, and how to give a note its questions.
+func TestGuideNothingInForceAndNoteQuestions(t *testing.T) {
+	corpus := guide.Corpus(cli.Root())
+	for question, titleStart := range map[string]string{
+		"search says nothing in force covers this":  "The search says nothing in force answers it",
+		"how do I add the questions a note answers": "How do I add the questions a note answers",
+	} {
+		if got := guide.Search(corpus, question, 1); len(got) == 0 || !strings.HasPrefix(got[0].Title, titleStart) {
+			t.Errorf("%q: rank 1 is not %q; got %v", question, titleStart, got)
+		}
+	}
+}

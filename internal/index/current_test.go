@@ -59,7 +59,9 @@ func seedKnowledge(t *testing.T) string {
 }
 
 // F-0720 crit. 2: the group is ranked over the knowledge in force only, even
-// when the cards fill the limit, and only half of the terms or more gets in.
+// when the cards fill the limit. F-0742 crit. 2: the floor is a share of the
+// query's weight. F-0742 crit. 3: a reference comes after the notes, runbooks
+// and research.
 func TestSearchCurrentOnlyKnowledgeInForce(t *testing.T) {
 	db := seedKnowledge(t)
 	cards, _, err := SearchEntities(db, "commit web dist build", 2)
@@ -71,8 +73,8 @@ func TestSearchCurrentOnlyKnowledgeInForce(t *testing.T) {
 		t.Fatal(err)
 	}
 	ids := entityIDs(got)
-	if len(ids) != 4 || ids[0] != "R-0002" {
-		t.Fatalf("group = %v, want R-0002 (3 terms) first of 4", ids)
+	if len(ids) != 4 || ids[3] != "R-0002" {
+		t.Fatalf("group = %v, want R-0002 (a reference, 3 terms) last of 4", ids)
 	}
 	slices.Sort(ids)
 	if want := []string{"N-0001", "Q-0001", "R-0002", "RB-0001"}; !reflect.DeepEqual(ids, want) {

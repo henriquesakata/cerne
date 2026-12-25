@@ -12,6 +12,7 @@ export default function Search({ initialQuery }: { initialQuery?: string }) {
   const [hits, setHits] = useState<SearchHit[] | null>(null)
   const [current, setCurrent] = useState<SearchHit[]>([])
   const [swaps, setSwaps] = useState<SearchSwap[]>([])
+  const [uncovered, setUncovered] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const { t } = useT()
@@ -28,6 +29,7 @@ export default function Search({ initialQuery }: { initialQuery?: string }) {
         setCurrent(group)
         setHits(r.results.filter((h) => !shown.has(h.entity_id)))
         setSwaps(r.swaps ?? [])
+        setUncovered(r.nothing_in_force ?? false)
         setBusy(false)
       })
       .catch((err: unknown) => {
@@ -74,6 +76,9 @@ export default function Search({ initialQuery }: { initialQuery?: string }) {
       {hits && current.length === 0 && hits.length === 0 && (
         <p className="muted">{t.search.nothing}</p>
       )}
+      {hits && uncovered && hits.length > 0 && (
+        <p className="muted">{t.search.uncovered}</p>
+      )}
       {hits && current.length > 0 && (
         <section className="entity-group">
           <h2>{t.search.current}</h2>
@@ -82,7 +87,7 @@ export default function Search({ initialQuery }: { initialQuery?: string }) {
       )}
       {hits && hits.length > 0 && (
         <section className="entity-group">
-          {current.length > 0 && <h2>{t.search.others}</h2>}
+          {(current.length > 0 || uncovered) && <h2>{t.search.others}</h2>}
           <HitList hits={hits} />
         </section>
       )}

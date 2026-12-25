@@ -11,6 +11,12 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
 
 ### Added
 
+- A note keeps the questions it answers, up to 5: `cerne note new --question`,
+  `cerne note questions <id> "<question>"...` and, for many notes in one commit,
+  `cerne note questions --file <table>`. `cerne search` finds the note by them.
+- `cerne search` says `Nothing in force covers this search.` when no note,
+  decision, runbook, reference or research in force covers enough of the
+  question; `--json`, MCP and the Search screen say it too.
 - Arch Linux: the `cerne-bin` package on the AUR, with the release binary
   checked against `SHA256SUMS`, updated by each stable release. `cerne update`
   leaves a binary in `/usr/bin` to the system package manager and prints
@@ -37,6 +43,10 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
   `--all` (`all` in the MCP tool) lists every note. A linked note always
   stays. Among the notes of a shared component, the ones that already helped
   come first and the unread ones last.
+- The group in force of `cerne search` leaves out auxiliary verbs, pronouns
+  and negation, weighs each word by how rare it is, and lists references after
+  the other knowledge. The weights of `cerne ask`, `cerne guide` and
+  `cerne context` do not change.
 
 ### Upgrading
 
@@ -50,6 +60,14 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
 - A note left out comes back when you cite it in the spec or plan. Reading it,
   or `cerne note feedback <card> --helped`, counts only after
   `cerne context <card> --all` showed it on that card.
+- The first search after the update rebuilds this machine's search index, once.
+  Nothing to do.
+- An older `cerne` that rewrites a note drops its questions, and its
+  `note supersede` and `note merge` do not pass them on: update every machine
+  that writes to the project before you add them.
+- Until it is restarted, an older `cerne` on the same machine (an MCP server or
+  `cerne ui` left open) still updates this index without the questions. The
+  next search by the new one rebuilds it, once per change the old one made.
 
 ## [0.21.3] - 2026-12-24
 

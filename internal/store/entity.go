@@ -200,6 +200,7 @@ type Note struct {
 	When           []string         `json:"when,omitempty"`       // declared triggers (F-0457): edit:<path>, bash:<words>
 	Gist           string           `json:"gist,omitempty"`       // the one line an agent needs when the note shows up (F-0459)
 	Forbid         []string         `json:"forbid,omitempty"`     // glossary notes only (F-0550): words the project does not use for this term
+	Questions      []string         `json:"questions,omitempty"`  // questions the note answers (F-0742), read by the search
 	FromIdea       string           `json:"from_idea,omitempty"`  // the idea (I-) this note was made from (F-0571)
 	ByAgent        bool             `json:"by_agent,omitempty"`   // created by an agent (F-0622); notes before the rule never carry it
 	Skill          string           `json:"skill,omitempty"`      // short agent-skill name once a person promotes it (F-0663)
