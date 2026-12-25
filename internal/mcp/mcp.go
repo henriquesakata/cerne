@@ -118,7 +118,12 @@ var idRe = regexp.MustCompile(idPattern)
 type noArgs struct{}
 
 type statusArgs struct {
-	Active bool `json:"active,omitempty" jsonschema:"only active work: hides implemented, superseded and rejected features"`
+	Active bool `json:"active,omitempty" jsonschema:"only active work: also counts the implemented cards waiting for acceptance instead of listing them; wins over all"`
+	All    bool `json:"all,omitempty" jsonschema:"every card, done and history included, instead of the open ones and the counts"`
+}
+
+type briefArgs struct {
+	All bool `json:"all,omitempty" jsonschema:"everything, history included, instead of the live entities and the counts"`
 }
 
 type gapsArgs struct {
@@ -213,15 +218,23 @@ func NewServer(version string, exec Exec, write bool) *sdk.Server {
 // ones, on s. A tool already there (the guide) is replaced.
 func addProjectTools(s *sdk.Server, exec Exec, write bool) {
 	g := &gate{sem: make(chan struct{}, 1)}
-	add(s, g, exec, "status", "Feature states and the epics rollup: what exists and in which lifecycle state, plus the caveats (CV-) in force.", nil,
+	add(s, g, exec, "status", "Open cards and open epics with their state, finished ones counted, plus the caveats (CV-) in force. all returns every card.", nil,
 		func(in statusArgs) ([]string, error) {
-			if in.Active {
-				return []string{"status", "--json", "--active"}, nil
+			switch {
+			case in.Active:
+				return []string{"status", "--json", "--open", "--active"}, nil
+			case in.All:
+				return []string{"status", "--json"}, nil
 			}
-			return []string{"status", "--json"}, nil
+			return []string{"status", "--json", "--open"}, nil
 		})
-	add(s, g, exec, "brief", "The whole project roster as id, state and title per entity (features, decisions, notes, references, caveats…), no paths. The cheapest map of the project.", nil,
-		func(noArgs) ([]string, error) { return []string{"brief", "--json"}, nil })
+	add(s, g, exec, "brief", "The live project map as id, state and title per entity (open cards, decisions, runbooks, notes, caveats), no paths; done cards, references and research are counted. The cheapest map of the project. all lists everything, history included.", nil,
+		func(in briefArgs) ([]string, error) {
+			if in.All {
+				return []string{"brief", "--json", "--all"}, nil
+			}
+			return []string{"brief", "--json"}, nil
+		})
 	add(s, g, exec, "next", "What to do next: active features grouped by their next action, plus the documentation debts lint finds.", nil,
 		func(noArgs) ([]string, error) { return []string{"next", "--json"}, nil })
 	add(s, g, exec, "search", "Find entities and documents by subject (full-text, history included). Answers a summary: the knowledge in force first, one line per entity. Read one with show; call again with details true for snippets and the whole answer.",

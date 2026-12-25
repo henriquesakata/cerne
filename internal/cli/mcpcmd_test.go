@@ -167,9 +167,12 @@ var allCalls = []struct {
 	args map[string]any
 	cli  []string
 }{
-	{"status", map[string]any{}, []string{"status", "--json"}},
-	{"status", map[string]any{"active": true}, []string{"status", "--json", "--active"}},
+	// F-0744 crit. 6
+	{"status", map[string]any{}, []string{"status", "--json", "--open"}},
+	{"status", map[string]any{"active": true}, []string{"status", "--json", "--open", "--active"}},
+	{"status", map[string]any{"all": true}, []string{"status", "--json"}},
 	{"brief", map[string]any{}, []string{"brief", "--json"}},
+	{"brief", map[string]any{"all": true}, []string{"brief", "--json", "--all"}},
 	{"next", map[string]any{}, []string{"next", "--json"}},
 	{"search", map[string]any{"query": "Postgres", "details": true}, []string{"search", "Postgres", "--json", "--details"}},
 	{"search", map[string]any{"query": "Conta", "limit": 1, "details": true}, []string{"search", "Conta", "--json", "--details", "--limit", "1"}},

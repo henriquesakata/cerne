@@ -117,7 +117,7 @@ cerne feature reject F-0002 --reason "Google covers our users; revisit if develo
 F-0002: candidate → rejected
 ```
 
-Rejected and superseded entities leave `.docs/` and `cerne status`, so your agent stops reading them. They stay one search away:
+Rejected and superseded entities leave `.docs/`, `cerne status` and `cerne brief`, so your agent stops reading them. They stay one search away:
 
 <!-- quickstart -->
 ```bash
