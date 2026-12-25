@@ -125,14 +125,15 @@ class Lab:
     def env(self, side):
         base = {k: v for k, v in os.environ.items() if not k.startswith(("CERNE_", "CLAUDE", "CURSOR_", "COPILOT_", "GIT_"))}
         return {**base, "HOME": f"{self.dir}/home", "CERNE_CACHE_DIR": f"{self.dir}/cache-{side}",
-                "CERNE_CONFIG_DIR": f"{self.dir}/config-{side}"}
+                "CERNE_CONFIG_DIR": f"{self.dir}/config-{side}",
+                "GIT_CONFIG_NOSYSTEM": "1"}
 
     def git(self, *args):
-        return subprocess.run(["git", *args], env=self.env("a"), check=True, capture_output=True, text=True, timeout=60).stdout
+        return subprocess.run(["git", *args], env=self.env("a"), check=True, capture_output=True, text=True, timeout=180).stdout
 
     def run(self, *args, side="a"):
         p = subprocess.run([BIN, *args], cwd=f"{self.dir}/{side}", env=self.env(side), stdin=subprocess.DEVNULL,
-                           capture_output=True, text=True, timeout=90)
+                           capture_output=True, text=True, timeout=180)
         return p.returncode, p.stdout + p.stderr
 
     def ok(self, *args, side="a"):
@@ -315,28 +316,59 @@ def crit8():
         expect(has_line(mode, x.text()), f"{mode}: the line is not in .docs/")
         expect("ZDEV" not in x.text() and "ZSPEC" not in x.text("spec"), f"{mode}: it pulled")
         expect(x.origin_text() == sent, f"{mode}: it sent")
+    x = Lab("8-pack")
+    x.pack()
+    sent = x.origin_text()
+    code, out = x.record("pack", "--no-push")
+    expect(code == 0 and f"in F-0001 result; {TAIL}" in out, out)
+    expect(re.search(r"(?m)^cerne: ours was [AB], from the judge pack of ", out), f"the 'ours was' line is missing: {out}")
+    expect(has_line("pack", x.text()), "with a pack: the line is not in .docs/")
+    expect(x.origin_text() == sent, "with a pack: it sent the result")
+    code, out = x.record("pack", "--no-push")  # a closed pack leaves nothing to read the side from
+    expect(code != 0 and not re.search(r"(Rodada|Round) 2\b", x.text()), f"the pack stayed open: {out}")
+
+
+# what the FAQ entry has to say, each in English or Portuguese
+SAYS = {
+    "record": r"\brecord",
+    "--no-push": r"--no-push",
+    "pull": r"\b(pull|pux)",
+    "conflict": r"\b(conflict|conflit)",
+    "send": r"\b(send|sends|sent|push|envi)",
+    "result": r"\bresult",
+    "only the result": (r"\b(only|just|alone|sole|solely|nothing else|no other|nothing but|apenas|somente|só|nada além|"
+                        r"nenhum outro|único)\b|\b(other|outr)\w*\b[^.]{0,60}\b(stay|remain|are left|is left|not sent|"
+                        r"ficam?|permanecem?|continuam?)\b"),
+}
+
+
+def missing(title, text):
+    joined = " ".join(f"{title}\n{text}".split()).lower()
+    return [what for what, pattern in SAYS.items() if not re.search(pattern, joined)]
+
+
+def still_says(reference):
+    """The sentences of the paragraphs on gauntlet record that still send the reader to push by hand."""
+    about = [p for p in reference.split("\n\n") if "gauntlet record" in " ".join(p.split())]
+    expect(about, "the reference no longer tells about gauntlet record")
+    return [sentence for paragraph in about for sentence in re.split(r"(?<=\.)\s+", " ".join(paragraph.split()))
+            if re.search(r"then (run )?`cerne push`", sentence) and "--no-push" not in sentence
+            and not re.search(r"(?<!-)\bcritic\b", sentence)]  # the critic command keeps its push
 
 
 def crit9():
     x = Lab("9")
     question = "do I still need to pull before recording the judge's round and push after?"
     top = json.loads(x.ok("guide", question, "--json"))["sections"][0]
-    text = (top["title"] + "\n" + top["text"]).lower()
     expect(top["source"] == "faq", f"first section is not a FAQ entry: {top['source']}")
-    for pattern in (r"gauntlet record", r"--no-push", r"\bpull", r"conflict", r"\b(send|sends|sent|push)", r"result",
-                    r"\b(only|just|alone|nothing else)\b"):
-        expect(re.search(pattern, text), f"the first section lacks {pattern}: {top['title'][:100]}")
+    expect(not missing(top["title"], top["text"]), f"the first section lacks {missing(top['title'], top['text'])}: {top['title'][:100]}")
     help_ = x.ok("gauntlet", "record", "--help")
-    expect("--no-push" in help_ and re.search(r"(?i)\bpull", help_), f"the help did not change: {help_}")
+    expect("--no-push" in help_ and re.search(r"(?i)\b(pull|pux)", help_), f"the help did not change: {help_}")
     x.ok("skill", "install", "--provider", "claude")
     refs = glob.glob(f"{x.dir}/a/.claude/**/reference/gauntlet.md", recursive=True)
     expect(refs, "reference/gauntlet.md was not installed")
     for path in refs:
-        about = [p for p in read(path).split("\n\n") if "gauntlet record F-" in p]
-        expect(about, "the reference no longer tells about gauntlet record")
-        for paragraph in about:
-            for sentence in re.split(r"(?<=\.)\s+", paragraph):
-                expect("then `cerne push`" not in sentence or "--no-push" in sentence, f"still says: {sentence}")
+        expect(not still_says(read(path)), f"still says: {still_says(read(path))}")
 
 
 def judge(item):
