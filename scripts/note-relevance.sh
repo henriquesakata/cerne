@@ -172,10 +172,14 @@ def clone(cache):
     return repo
 
 
+CLOSES = {"work.done", "work.abandoned", "feature.completed", "feature.superseded", "feature.rejected", "feature.accepted", "feature.reverted"}
+
+
 def history(repo, cut):
     """Per card: the commit and time of its first start and of its latest
-    completion, its latest note feedback and its latest learnings triage."""
-    starts, ends, helped, triaged, commit = {}, {}, {}, {}, ""
+    completion, its latest note feedback and its latest learnings triage; and
+    when each card or work closed, which ends the bindings of its sessions."""
+    starts, ends, helped, triaged, closes, commit = {}, {}, {}, {}, collections.defaultdict(list), ""
     log = subprocess.Popen(["git", "-C", repo, "log", "--reverse", "--first-parent", "-m", "-p", "-U0", "--no-color", "--no-ext-diff",
                             "--format=commit %H", cut, "--", "events"], env=env, stdout=subprocess.PIPE, text=True, errors="replace")
     for line in log.stdout:
@@ -186,6 +190,8 @@ def history(repo, cut):
                 ev = json.loads(line[1:])
             except ValueError:
                 continue
+            if ev.get("type") in CLOSES:
+                closes[ev["entity_id"]].append(moment(ev["at"]))
             if ev.get("type") == "feature.started":
                 starts.setdefault(ev["entity_id"], (commit, moment(ev["at"])))
             elif ev.get("type") == "feature.note_feedback":
@@ -196,7 +202,7 @@ def history(repo, cut):
                 triaged[ev["entity_id"]] = ev.get("payload") or {}
     if log.wait():
         sys.exit("git log failed on the backend's events")
-    return starts, ends, helped, triaged
+    return starts, ends, helped, triaged, closes
 
 
 def ids(text):
@@ -217,7 +223,7 @@ def cited(result):
     text = re.sub(r"^[ \t]*\|.*$", "", text, flags=re.M)
     text = re.sub(r'"[^"\n]*"|“[^”\n]*”', "", text)
     text = LISTED.sub(lambda m: "" if len(ids(m[0])) > 2 else m[0], text)
-    text = re.sub(r"^## Gauntlet[ \t]*$.*?(?=^## |\Z)",
+    text = re.sub(r"^## Gauntlet\b[^\n]*$.*?(?=^## |\Z)",
                   lambda m: " ".join(re.findall(r"\([^()\n]*\)|\[\[N-\d{4,}\]\]", m[0], re.I)) + "\n", text, flags=re.S | re.M)
     # ponytail: every fixture and demo mints its notes from N-0001 on, so a plain
     # low id is taken for an example; a real one counts when written [[N-0003]].
@@ -229,18 +235,20 @@ def repeated(triage):
     if triage.get("covered_by"):
         return ids(triage["covered_by"])
     # ponytail: the older triages say it in free text; a clause with "already"
-    # (or "já") and a note counts, and the note's age drops the ones just born.
+    # (or "já") and a note counts, and the note's age drops the ones just born;
+    # a clause that says "already" of something else counts its note too.
     return {n for clause in re.split(r"[;\n]|\.\s", triage.get("reason", "")) if re.search(r"\b(?:já|already)\b", clause, re.I)
             for n in ids(clause)}
 
 
-def triggered(tree, cut, starts, ends):
+def triggered(tree, cut, starts, ends, closes):
     """A function (card, note) -> "on time", "unknown" or "": whether a command,
-    a file or a prompt brought the note to a session bound to the card."""
+    a file or a prompt brought the note to a session bound to the card, by the
+    rule of internal/cost (Binder.EntityAtOrNext)."""
     told = sorted(((at, o) for at, o in ndjson("notedelivery.ndjson") if o.get("channel") in ("bash", "edit", "prompt") and o.get("session")), key=lambda x: x[0])
     binds, bound, works = collections.defaultdict(list), set(), {}
     for at, o in sorted(ndjson("costbind.ndjson"), key=lambda x: x[0]):
-        id = o.get("entity_id", "")
+        id = bind = o.get("entity_id", "")
         if o.get("agent_id") or not id:
             continue  # the log carries no subagent: its lines follow the session's own binding
         if id.startswith("W-"):  # a work stands for the one card it refers to
@@ -248,11 +256,14 @@ def triggered(tree, cut, starts, ends):
                 refs = [r for r in tree.entity(cut, "works", id).get("refs") or [] if re.match(r"[FTBE]-", r)]
                 works[id] = refs[0] if len(refs) == 1 else id
             id = works[id]
-        binds[o.get("session_id")].append((at, id))
-        bound.add(id)
+        binds[o.get("session_id")].append((at, id, min((c for c in closes.get(bind, ()) if c >= at), default=None), o.get("retro")))
+        if id in ends and at <= ends[id][1]:
+            bound.add(id)
     came = set()
     for at, o in told:
-        card = next((id for since, id in reversed(binds[o["session"]]) if since <= at), "")
+        mine = binds[o["session"]]
+        card = next((id if closed is None or closed > at else "" for since, id, closed, _ in reversed(mine) if since <= at), "")
+        card = card or next((id for since, id, _, retro in mine if since > at and not retro), "")
         if card in ends and at <= ends[card][1]:
             came.add((card, str(o.get("note", "")).upper()))
 
@@ -267,7 +278,7 @@ def find_cases(repo, cut):
     """(cases, left out, on time): a case is (card, commit before its start,
     expected notes, start, notes that already held a learning), oldest start first."""
     tree, cases, out = Tree(repo), [], []
-    starts, ends, helped, triaged = history(repo, cut)
+    starts, ends, helped, triaged, closes = history(repo, cut)
     for id, (started, at) in starts.items():
         if start and at < start:
             continue
@@ -285,7 +296,7 @@ def find_cases(repo, cut):
             out.append((id, "the backend did not hold the card before its start"))
             continue
         cases.append((id, git(repo, "rev-parse", before).strip(), expected, at, held))
-    return cases, out, triggered(tree, cut, starts, ends)
+    return cases, out, triggered(tree, cut, starts, ends, closes)
 
 
 def run(binary, slot, *a):

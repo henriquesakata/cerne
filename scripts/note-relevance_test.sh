@@ -300,6 +300,7 @@ for n in (*range(21, 32), 33, 40, 41, 42):  # N-0032 is what the fake binary nev
     note(f"N-{n:04d}")
 note("N-0032")
 write("entities/works/W-0001.json", json.dumps({"id": "W-0001", "refs": ["F-0002", "D-0001"]}))
+write("entities/works/W-0002.json", json.dumps({"id": "W-0002", "refs": ["F-0006"]}))
 for n in range(1, 8):
     card(f"F-{n:04d}", "approved"); write(f"content/features/F-{n:04d}/spec.md", "# Spec\n")
 write("content/features/F-0005/spec.md", "# Spec\n\nSee [[N-0033]].\n")
@@ -308,14 +309,14 @@ start("F-0001")  # day 2
 event("feature.note_feedback", "F-0001", helped="N-0029,N-0040")
 deliver("F-0001", "## Aceita\u00e7\u00e3o\n\nFollowed N-0021. The judge said \"keeps N-0022 whole\" and \u201cN-0023 too\u201d.\n"
         "Four of them, N-0024 (28), N-0025 (14), [[N-0026]] and N-0029 (8), are general. Also N-0041 and N-0042.\n\n"
-        "## Gauntlet\n\nThree samples a side (N-0027), by the recipe of [[N-0028]]; in N-0030 the button waits for a person.\n"
+        "## Gauntlet (round 1)\n\nThree samples a side (N-0027), by the recipe of [[N-0028]]; in N-0030 the button waits for a person.\n"
         "Notes that are a route (N-0024, N-0025 e N-0026). Replaced N-0031.\n\n## Entrega\n\nIt dropped N-0031 and N-0040.\n",
         gone=("N-0031", "N-0040"))  # day 3
 start("F-0002"); deliver("F-0002", "Used N-0032 and N-0030.")  # days 4, 5
 start("F-0003"); deliver("F-0003", "Used N-0032.")  # 6, 7
 start("F-0004"); deliver("F-0004", "No note.")  # 8, 9
 start("F-0005"); deliver("F-0005", "No note.")  # 10, 11
-start("F-0006"); note("N-0050"); deliver("F-0006", "Used N-0032.")  # 12, 13
+start("F-0006"); note("N-0050"); event("work.done", "W-0002"); deliver("F-0006", "Used N-0032.")  # 12, 13
 start("F-0007"); deliver("F-0007", "No note.")  # 14, 15
 event("feature.learnings_triaged", "F-0004", reason="N-0021 went to the code", covered_by="N-0032,N-0030")
 event("feature.learnings_triaged", "F-0005", reason="o rank j\u00e1 est\u00e1 na N-0033; a N-0021 n\u00e3o serve; the rest is already in N-0032. Virou N-0022")
@@ -326,8 +327,10 @@ def line(**o): return json.dumps(o) + "\n"
 with open(f"{cache}/costbind.ndjson", "w") as f:
     f.write(line(session_id="s2", entity_id="W-0001", ts="2026-01-04T12:30:00.123456Z") + "torn\n"
             + line(session_id="s2", entity_id="F-0009", ts="2026-01-04T18:00:00Z")
-            + line(session_id="s4", entity_id="F-0004", ts="2026-01-08T12:30:00Z")
-            + line(session_id="s4", agent_id="a1", entity_id="F-0009", ts="2026-01-08T12:31:00Z")
+            + line(session_id="s3", entity_id="F-0003", ts="2026-01-07T18:00:00Z")
+            + line(session_id="s7", entity_id="W-0002", ts="2026-01-13T11:00:00Z")
+            + line(session_id="s4", entity_id="F-0004", ts="2026-01-08T13:30:00Z")
+            + line(session_id="s4", agent_id="a1", entity_id="F-0009", ts="2026-01-08T13:31:00Z")
             + line(session_id="s6", entity_id="F-0006", ts="2026-01-12T12:30:00Z"))
 def told(ts, note, session, channel="bash"): return line(ts=ts, note=note, channel=channel, target="go test", session=session)
 with open(f"{cache}/notedelivery.ndjson", "w") as f:
@@ -336,7 +339,8 @@ with open(f"{cache}/notedelivery.ndjson", "w") as f:
             + told("2026-01-08T13:00:00Z", "N-0032", "s4", "prompt")
             + told("2026-01-12T13:00:00Z", "N-0032", "s6", "use")
             + told("2026-01-12T13:00:00Z", "N-0032", "s6", "context")
-            + told("2026-01-14T13:00:00Z", "N-0032", "s6"))
+            + told("2026-01-14T13:00:00Z", "N-0032", "s6")
+            + told("2026-01-13T12:00:01Z", "N-0032", "s7"))
 PY2
 snap2() { (cd "$tmp/cache2" && find . -type f -exec cksum {} + | sort -k3); }
 snap2 >"$tmp/before2"
@@ -349,7 +353,9 @@ grep -qE '^F-0001  N-0021 [0-9]+c  N-0027 [0-9]+c  N-0028 [0-9]+c  N-0029 [0-9]+
   && ok "a note counts when cited as a source or marked as helped" || { bad "the answer key"; grep '^F-0001' "$tmp/key"; }
 # F-0747 crit. 4: by command, file or prompt, in a session bound to the card
 # (a work resolves to its one card) before it ended; reads and the package are
-# no trigger; a card with no session of its own is not known.
+# no trigger; a card with no session of its own, or bound only after its end,
+# is not known; before the first binding the next one takes the line (s4), and
+# a work that closed takes none (s7).
 grep -qE '^F-0002  N-0030 [0-9]+c  N-0032 - on time$' "$tmp/key" && ok "a note that came by a trigger is on time" || { bad "on time"; grep '^F-0002' "$tmp/key"; }
 has "a card with no record is not known" "$tmp/key" "F-0003  N-0032 - unknown"
 has "a delivery after the end is none" "$tmp/key" "F-0006  N-0032 -"

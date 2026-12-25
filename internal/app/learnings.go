@@ -164,8 +164,8 @@ var (
 	ErrNotSkippable = errors.New("only a concluded feature has learnings to skip")
 	// ErrNoSuchNote is returned when --covered-by names a note the backend lacks.
 	ErrNoSuchNote = errors.New("no such note")
-	// ErrNoteNotEarlier is returned when --covered-by names a note born after the card started.
-	ErrNoteNotEarlier = errors.New("the note is not older than the start of the card")
+	// ErrNoteNotEarlier is returned when --covered-by names a note born after the card started, or retired before it.
+	ErrNoteNotEarlier = errors.New("the note was not in force when the card started")
 )
 
 // SkipLearnings records that nothing in the learnings of ids is durable: one
@@ -224,7 +224,7 @@ func canonicalIDs(ids []string) []string {
 }
 
 // checkCoveredBy returns the sentinel that refuses note as what already said a
-// learning of the card id, or nil: it must exist and be older than the card's
+// learning of the card id, or nil: it must exist and be in force at the card's
 // first start, or than the card itself when no start is recorded.
 func checkCoveredBy(repoDir, id, note string, events []domain.Event) error {
 	if !strings.HasPrefix(note, "N-") {
@@ -249,7 +249,7 @@ func checkCoveredBy(repoDir, id, note string, events []domain.Event) error {
 		}
 		start = f.CreatedAt
 	}
-	if !n.CreatedAt.Before(start) {
+	if !n.CreatedAt.Before(start) || n.State != domain.NoteActive && n.UpdatedAt.Before(start) {
 		return fmt.Errorf("%w: %s, %s", ErrNoteNotEarlier, note, id)
 	}
 	return nil

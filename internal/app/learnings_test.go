@@ -454,8 +454,9 @@ func TestSkipLearningsCoveredBy(t *testing.T) {
 		}
 	}
 	seedInformingNote(t, repoDir, "N-0001", nil, domain.NoteActive, t0.Add(-time.Hour))
-	seedInformingNote(t, repoDir, "N-0002", nil, domain.NoteSuperseded, t0.Add(time.Hour)) // before F-0001 starts, after F-0002 (no start) is born
-	seedInformingNote(t, repoDir, "N-0003", nil, domain.NoteActive, t0.Add(3*time.Hour))   // between the two starts
+	seedInformingNote(t, repoDir, "N-0002", nil, domain.NoteActive, t0.Add(time.Hour))      // before F-0001 starts, after F-0002 (no start) is born
+	seedInformingNote(t, repoDir, "N-0004", nil, domain.NoteSuperseded, t0.Add(-time.Hour)) // out of force before both
+	seedInformingNote(t, repoDir, "N-0003", nil, domain.NoteActive, t0.Add(3*time.Hour))    // between the two starts
 	commitBackend(t, repoDir)
 	at := t0.Add(48 * time.Hour)
 
@@ -463,7 +464,7 @@ func TestSkipLearningsCoveredBy(t *testing.T) {
 	for _, tt := range []struct {
 		card, note string
 		err        error
-	}{{"F-0001", "N-0099", ErrNoSuchNote}, {"F-0001", "D-0001", ErrNoSuchNote}, {"F-0001", "N-0003", ErrNoteNotEarlier}, {"F-0002", "N-0002", ErrNoteNotEarlier}} {
+	}{{"F-0001", "N-0099", ErrNoSuchNote}, {"F-0001", "D-0001", ErrNoSuchNote}, {"F-0001", "N-0003", ErrNoteNotEarlier}, {"F-0001", "N-0004", ErrNoteNotEarlier}, {"F-0002", "N-0002", ErrNoteNotEarlier}} {
 		if err := SkipLearnings(repoDir, projDir, []string{tt.card}, "", at, "N-0001", tt.note); !errors.Is(err, tt.err) || !strings.Contains(err.Error(), tt.note) {
 			t.Errorf("%s by %s: err = %v, want %v", tt.card, tt.note, err, tt.err)
 		}
