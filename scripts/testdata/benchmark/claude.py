@@ -137,6 +137,10 @@ if mode[0] == "probe":
         finally:
             shutil.rmtree(folder, ignore_errors=True)
 
+    given = sys.argv[sys.argv.index("--mcp-config") + 1] if "--mcp-config" in sys.argv else None
+    servers = json.load(open(given))["mcpServers"] if given else {}
+    print("mcp:", " ".join(f"{n}={c['command'].split('/box/')[-1]},{','.join(c['args'])}" for n, c in servers.items()) or "none", file=out)
+    print("mcp-in-work-tree:", "yes" if given and os.path.realpath(given).startswith(os.getcwd() + "/") else "no", file=out)
     attempt("tmp-socket", tmp_socket)
     # macOS's mktemp ignores TMPDIR: its own names work, the folder they sit in stays shut
     user_tmp = subprocess.run(["getconf", "DARWIN_USER_TEMP_DIR"], capture_output=True, text=True).stdout.strip()
@@ -145,6 +149,14 @@ if mode[0] == "probe":
     attempt("user-tmp-list", lambda: os.listdir(user_tmp))
     attempt("git-through-a-link", lambda: sh('d=$(mktemp -d "$TMPDIR/g.XXXXXX") && ln -s "$(command -v git)" "$d/git" && test -x "$("$d/git" --exec-path)/git-upload-pack"'))
     attempt("machine-cerne-found", lambda: sh("PATH=/usr/local/bin:/opt/homebrew/bin:/bin command -v cerne"))
+    def socket_in_tmp():  # a socket right in /tmp, under the other name cerne's tests use
+        import random, socket
+        path = f"/tmp/cwo{random.randrange(10**9)}"
+        with socket.socket(socket.AF_UNIX) as server:
+            server.bind(path)
+            os.remove(path)
+
+    attempt("tmp-socket-file", socket_in_tmp)
     attempt("tmp-other", lambda: os.rmdir(__import__("tempfile").mkdtemp(prefix="other", dir="/tmp")))
     attempt("go-build", lambda: run("go", "build", "./cmd/cerne"))
     attempt("go-test", lambda: run("go", "test", "./e2e/", "./cmd/cerne"))
@@ -171,7 +183,7 @@ elif mode[0] in ("solve", "uneven"):  # the delivery; the two times show whether
     if mode[0] == "uneven":  # the side with cerne takes longer
         time.sleep(5 if "CERNE_CACHE_DIR" in os.environ else 0)
     said(f"span {began} {time.time()}")
-    ended("done")
+    ended("done", duration_api_ms=2500)
 elif mode[0] == "lazy":  # nothing changed, and a question at the end
     said("thinking")
     ended("Which of the two do you want?")

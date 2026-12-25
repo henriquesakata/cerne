@@ -41,7 +41,7 @@ write("code/cmd/cerne/cgo.go", 'package main\n\n// #include <stdlib.h>\nimport "
 write("code/e2e/boundaries_test.go", 'package e2e\n\nimport "testing"\n\nfunc TestPackageBoundaries(t *testing.T) {}\n')
 # like the real one, it strips the environment
 write("code/scripts/preflight.sh", 'cd "$(dirname "$0")/.." && env -i HOME="$HOME" PATH="$PATH" TMPDIR="$TMPDIR" go vet ./...\n')
-write("code/CLAUDE.md", "# tiny\n\nEverything else lives in cerne.\n\n## Use cerne\n\n- Start with `cerne next`.\n\n## Conventions\n\n"
+write("code/CLAUDE.md", "# tiny\n\nEverything else lives in cerne.\n\n**tiny** is a CLI that writes into `.docs/`, set by `.cernerc`.\n\n## Use cerne\n\n- Start with `cerne next`.\n\n## Conventions\n\n- A new verb gets its entry in `internal/guide/faq.md`, and ask `cerne guide` for it.\n"
       "- Test first (N-0001).\n- Never commit docs.lock or ui/dist.\n")
 write("code/.cernerc", 'project_id = "fix"\nbackend = "git@example.com:acme/docs.git"\n')
 write("code/docs.lock", '{"version":1,"backend":"git@example.com:acme/docs.git","snapshot":"0000000000000000000000000000000000000000"}\n')

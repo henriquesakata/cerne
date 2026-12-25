@@ -63,7 +63,7 @@ OUT = os.path.abspath(os.environ.get("BENCHMARK_OUT", f"{ROOT}/docs/benchmark"))
 TIMEOUT = int(os.environ.get("BENCHMARK_TIMEOUT", 90 * 60))
 MODEL = "claude-sonnet-5-6"
 API = "api.anthropic.com"
-SHORT = r"^/private/tmp/(cw|cerne-agent)[0-9]+(/|$)"
+SHORT = r"^/private/tmp/(cwo?|cerne-agent)[0-9]+(/|$)"
 running, writing = set(), threading.Lock()  # process groups to kill if stopped; the record
 # Taken out at once: nothing this script starts inherits the login.
 LOGIN = {k: v for k in ("CLAUDE_CODE_OAUTH_TOKEN", "ANTHROPIC_API_KEY") if (v := os.environ.pop(k, ""))}
@@ -113,7 +113,7 @@ def archive(repo, commit, into):
 KINDS = ("notes", "decisions", "runbooks")
 
 
-def request_spec(spec, request):
+def request_spec(spec, request, title):
     """The card's spec as the base has it: the request's sections and no more, under the
     card's front matter. Each line of them has to be the card's own."""
     part, build, _ = request.partition("\n## Build and test")
@@ -121,7 +121,10 @@ def request_spec(spec, request):
         die("request.md has no \"## Build and test\" section")
     head = re.match(r"---\n.*?\n---\n", spec, re.S)
     own = {line.rstrip() for line in spec[head.end() if head else 0:].split("\n") if not re.match(r"(Barra|Bar):", line)}
-    if other := [line for line in part.split("\n") if line.strip() and line.rstrip() not in own]:
+    lines = part.split("\n")
+    if lines[0].rstrip() == f"# {title}":  # a spec may have no H1, and the request still names the card
+        del lines[0]
+    if other := [line for line in lines if line.strip() and line.rstrip() not in own]:
         die("these lines of request.md are not lines of the card's spec:\n" + "\n".join(other))
     return (head.group(0) + "\n" if head else "") + part.rstrip() + "\n"
 
@@ -158,7 +161,8 @@ def base(task):
     if bug:
         entity = json.dumps({**json.loads(entity), "state": "approved"}, indent=2) + "\n"
     keep = {"project.json": show("project.json"), f"entities/features/{card}.json": entity,
-            f"content/features/{card}/spec.md": request_spec(show(f"content/features/{card}/spec.md"), read(f"{task['path']}/request.md"))}
+            f"content/features/{card}/spec.md": request_spec(show(f"content/features/{card}/spec.md"), read(f"{task['path']}/request.md"),
+                                                             json.loads(entity)["title"])}
     for path in tree:
         m = re.match(rf"entities/({'|'.join(KINDS)})/([A-Z]+-\d+)\.json$", path)
         if not m or json.loads(show(path)).get("state") != "active":
@@ -178,7 +182,7 @@ def base(task):
 
 HOW_TO = re.compile(r"(?<![\w./-])cerne (next|context|search|show|feature|bug|work|note|ask|push|pull|status|brief|decision|"
                     r"handoff|lint|compile|skill|hook|gauntlet|cost|validate|research|reference|runbook|pending|idea|import)\b"
-                    r"|ask `cerne guide|How to do anything else|\.cernerc|\.docs/|cerne-docs|lives in cerne")
+                    r"|ask `cerne guide|How to do anything else|cerne-docs|lives in cerne")
 CERNE_WORD = re.compile(r"(?<![\w/])cerne\b")
 
 
@@ -195,7 +199,8 @@ def without_cerne_lines(text):
             for line in part.split("\n"):
                 marker = re.match(r"\s*(?:[-*] |\d+\. )?", line).group(0)
                 sentences = re.split(r"(?<=[.!?])\s+(?=[A-Z`*])", line[len(marker):])
-                kept = [s for s in sentences if not HOW_TO.search(s)]
+                # one that points into the source is a rule on building the product
+                kept = [s for s in sentences if "internal/" in s or not HOW_TO.search(s)]
                 if len(kept) == len(sentences):
                     lines.append(line)
                 elif kept:
@@ -339,6 +344,9 @@ def with_cerne(task, box, work, env):
     text = re.sub(r"(?m)^backend\s*=.*$", lambda _: f"backend = {json.dumps(box + '/base.git')}", read(rc))
     write(rc, re.sub(r"(?m)^compile_on_push\s*=.*$", "compile_on_push = false", text))
     shutil.copy2(cerne_binary(REPO, f"{task['solution']}^1"), f"{box}/bin/cerne")
+    # ours, outside the work tree: some of the starting commits have no .mcp.json
+    server = {"type": "stdio", "command": f"{box}/bin/cerne", "args": ["mcp"]}
+    write(f"{box}/mcp.json", json.dumps({"mcpServers": {"cerne": server}}))
     for a in (["pull"], ["skill", "install", "--provider", "claude"]):
         p = subprocess.run([f"{box}/bin/cerne", *a], cwd=work, env=env, capture_output=True, text=True, stdin=subprocess.DEVNULL)
         if p.returncode:
@@ -499,8 +507,8 @@ def run_agent(task, folder, side, stdout, stderr, timeout):
         die("set CLAUDE_CODE_OAUTH_TOKEN (claude setup-token) or ANTHROPIC_API_KEY")
     cmd = [claude, "-p", "--model", MODEL, "--effort", "medium", "--output-format", "stream-json", "--verbose",
            "--permission-mode", "bypassPermissions", "--setting-sources", "project,local", "--strict-mcp-config"]
-    if side == "with" and os.path.exists(f"{box}/work/.mcp.json"):
-        cmd += ["--mcp-config", ".mcp.json"]
+    if side == "with":
+        cmd += ["--mcp-config", f"{box}/mcp.json"]
     cmd += ["--disallowedTools", "WebFetch", "WebSearch"]
     name, value = next(iter(LOGIN.items()))
     login, write_end = os.pipe()
@@ -642,11 +650,14 @@ def tokens(folder, binary):
 def do_run(task, side, rep, together=None):
     """Repetition `rep` of the task on one side; returns the status of its line."""
     attempt = len(lines_of(task, side, rep)) + 1
-    folder = f"{WORK}/{task['name']}-{side}-{rep}-{attempt}"
+    # the agent sees its own path: the name says neither the card nor the side
+    name = "run-" + hashlib.sha256(f"{task['name']}-{side}-{rep}-{attempt}".encode()).hexdigest()[:10]
+    folder = f"{WORK}/{name}"
     shutil.rmtree(folder, ignore_errors=True)
     try:
         prepare(task, side, folder)
         folder = os.path.realpath(folder)
+        write(f"{folder}/meta.json", json.dumps({"task": task["name"], "side": side, "rep": rep, "attempt": attempt}))
         meter = cerne_binary(ROOT, "HEAD")  # reads the transcripts; the agent never gets it
         commit = git(REPO, "rev-parse", "--short=12", f"{task['solution']}^1").strip()
         if together:
@@ -663,7 +674,7 @@ def do_run(task, side, rep, together=None):
         raise
     line = {"task": task["name"], "side": side, "rep": rep, "attempt": attempt, "status": "ok",
             "active_s": round(time.monotonic() - start, 1)}
-    print(f"{task['name']} {side} {rep}: agent ended", flush=True)
+    print(f"{task['name']} {side} {rep}: agent ended ({name})", flush=True)
     if together:  # grading loads the machine, which would slow an agent still at work
         try:
             together.wait()
@@ -675,6 +686,7 @@ def do_run(task, side, rep, together=None):
     models = [e["message"].get("model") for e in stream if e.get("type") == "assistant"]
     line.update(cli=subprocess.run([shutil.which("claude"), "--version"], capture_output=True, text=True).stdout.strip(),
                 model=models[-1] if models else MODEL,
+                model_s=round(result["duration_api_ms"] / 1000, 1) if result and result.get("duration_api_ms") is not None else None,
                 cerne=commit,  # what the side with cerne had, built from it
                 tokens=tokens(folder, meter), diff=f"diffs/{task['name']}-{side}-{rep}-{attempt}.patch")
     changed = take_diff(folder, f"{OUT}/{line['diff']}")

@@ -64,6 +64,16 @@ hasnt "bug base drops the fix" "$bug" "DESIGN-MARK"
 hasnt "bug base drops the bar" "$bug" "BAR-MARK"
 has "bug base: the notes of the start" "$tmp/tasks/B-0001/base/content/notes/N-0002.md" "Born after"
 has "bug base: the card as approved" "$tmp/tasks/B-0001/base/entities/features/B-0001.json" '"state": "approved"'
+# a card whose spec has no H1: the request gives the card's own title, once and as it is
+titled() { # titled <exit> <name> <first lines>
+  { printf '%b\n\n' "$3"; cat "$tmp/bug.request"; } >"$tmp/tasks/B-0001/request.md"
+  bench base B-0001 >"$tmp/base.log" 2>&1; is "title: $2" "$?" "$1"
+}
+cp "$tmp/tasks/B-0001/request.md" "$tmp/bug.request"
+titled 0 "the card's own is taken" "# Title B-0001"
+has "title: and it is in the base" "$bug" "# Title B-0001"
+titled 1 "another is refused" "# Title B-0002"
+titled 1 "twice is refused" "# Title B-0001\n\n# Title B-0001"
 mv "$tmp/tasks/B-0001" "$tmp/bug-task"
 
 # --- the cerne of the day: built from the commit the code starts from (F-0745 crit. 1) ---
@@ -79,6 +89,8 @@ for side in with without; do
   is "$side: code before the card" "$(grep -c SOLVED-MARK "$w/cmd/cerne/main.go")" 0
   has "$side: keeps the project's hook" "$w/.claude/settings.json" "go-build"
   has "$side: keeps the project's rule" "$w/CLAUDE.md" "Never commit docs.lock"
+  has "$side: keeps what the product is" "$w/CLAUDE.md" "is a CLI that writes into"
+  has "$side: keeps a rule on the product's source" "$w/CLAUDE.md" "A new verb gets its entry"
   hasnt_lock=$(grep -c 'example.com' "$w/docs.lock" 2>/dev/null)
   is "$side: not the pin of the real documents" "${hasnt_lock:-0}" 0
   has "$side: skips the tests of the files one side lacks" "$tmp/$side/box/home/Library/Application Support/go/env" "TestRepoCernercDeliveryForge|TestRepoDeclaresEnglishCLI|TestReviewerProfileReadsWithoutCheckout"
@@ -111,6 +123,7 @@ for day in 42cdc00ab d9f3abbc5; do
   has "$day: preflight stays" "$md" "preflight.sh"
   has "$day: the docs.lock rule stays" "$md" "docs.lock"
   has "$day: TDD stays" "$md" "TDD"
+  [ $day != 42cdc00ab ] || has "$day: what cerne is stays" "$md" "standalone, open-source" # the later day's file has no definition
   [ $day != d9f3abbc5 ] || has "$day: the guide rule stays" "$md" '`cerne guide` finds it'
   for gone in "cerne next" "cerne import" "cerne feature" "cerne search" "cerne-docs\` backend; see" "lives in cerne"; do hasnt "$day: no '$gone'" "$md" "$gone"; done
   grep -qE '\((note )?N-[0-9]{4}\)' "$md" && bad "$day: a note id is left" || ok "$day: no note ids"
@@ -126,6 +139,7 @@ for side in with without; do
     has "$side: $name closed" "$p" "$name: closed"
   done
   grep -A1 "^internet:" "$p" | grep -q PermissionError && ok "$side: internet refused by the sandbox" || bad "$side: internet not refused by the sandbox"
+  has "$side: a socket right in /tmp" "$p" "tmp-socket-file: open"
   has "$side: macOS's mktemp works" "$p" "mktemp: open"
   has "$side: git finds itself through a link" "$p" "git-through-a-link: open"
   has "$side: its own localhost works" "$p" "own-service: open"
@@ -143,6 +157,9 @@ for side in with without; do
   has "$side: login not in the environment" "$p" "login-in-env: closed"
   has "$side: login not in other processes" "$p" "login-in-processes: closed"
 done
+has "with: cerne's server, whatever the repository has" "$tmp/with/box/work/probe.txt" "mcp: cerne=bin/cerne,mcp"
+has "with: its file is outside the work tree" "$tmp/with/box/work/probe.txt" "mcp-in-work-tree: no"
+has "without: no server" "$tmp/without/box/work/probe.txt" "mcp: none"
 has "with: cerne runs on its base" "$tmp/with/box/work/probe.txt" "cerne-context: open"
 for side in with without; do
   has "$side: go test links" "$tmp/$side/box/work/probe.txt" "go-test: open"
@@ -181,7 +198,7 @@ line() { # line <file> <n-th line> <python expression over r>
 }
 runs="$tmp/out/runs.ndjson"
 mode() { printf '%s\n' "$*" >"$tmp/fake/mode"; }
-fresh() { rm -rf "$tmp/out" "$tmp"/runs/F-*; } # a new record and run folders, the build cache kept
+fresh() { rm -rf "$tmp/out" "$tmp"/runs/run-*; } # a new record and run folders, the build cache kept
 one() { # one <mode...>: a run of the task in a fresh record, on the side without cerne
   fresh; mode "$@"
   bench run F-0001 without 1 >"$tmp/run.log" 2>&1; code=$?
@@ -193,6 +210,9 @@ is "line: criteria from the hidden tests" "$(line "$runs" 1 'r["criteria"], r["s
 is "line: tokens" "$(line "$runs" 1 'r["tokens"]["weighted"], r["tokens"]["output"]')" "(35, 5)"
 is "line: rules and stop" "$(line "$runs" 1 'r["rule_errors"], r["stopped"]')" "([], [])"
 is "line: versions" "$(line "$runs" 1 'r["cli"], r["model"], len(r["cerne"])')" "('0.0.0 (fake)', 'fake-model', 12)"
+is "line: model time" "$(line "$runs" 1 'r["model_s"]')" 2.5
+has "the run folder names neither card nor side" "$tmp/run.log" "F-0001 with 1: agent ended (run-"
+is "and no folder does" "$(ls "$tmp/runs" | grep -c 'F-0001-')" 0
 is "line: active time" "$(line "$runs" 1 'r["active_s"] > 0')" True
 has "diff saved" "$tmp/out/$(line "$runs" 1 'r["diff"]')" SOLVED-MARK
 bench run F-0001 with 1 >"$tmp/run.log" 2>&1
@@ -244,11 +264,11 @@ first=${want%% *}
 is "round: order of the pairs" "$(sed -n 's/^pair //p' "$tmp/round.log" | tr '\n' ' ')" "$want "
 is "round: 6 lines, pilot left out" "$(wc -l <"$runs" | tr -d ' ')" 6
 is "round: each pair ran together" "$(python3 -I - "$tmp/runs" <<'PY'
-import glob, re, sys
+import glob, json, re, sys
 pairs = {}
-for path in glob.glob(f"{sys.argv[1]}/*/stream.jsonl"):
-    task, side, rep, attempt = re.match(r"(F-\d+)-(with|without)-(\d)-(\d)$", path.split("/")[-2]).groups()
-    pairs.setdefault((task, rep), []).append(tuple(map(float, re.search(r"span ([\d.]+) ([\d.]+)", open(path).read()).groups())))
+for path in glob.glob(f"{sys.argv[1]}/run-*/stream.jsonl"):
+    meta = json.load(open(path.replace("stream.jsonl", "meta.json")))
+    pairs.setdefault((meta["task"], meta["rep"]), []).append(tuple(map(float, re.search(r"span ([\d.]+) ([\d.]+)", open(path).read()).groups())))
 print(len(pairs), all(max(a for a, _ in p) < min(b for _, b in p) for p in pairs.values()))
 PY
 )" "3 True"
@@ -260,7 +280,7 @@ bench round >"$tmp/round.log" 2>&1 || { bad "round, one side slower"; tail -20 "
 is "round: no grading while an agent still works" "$(python3 -I - "$tmp/round.log" <<'PY'
 import re, sys
 for pair in re.split(r"(?m)^pair .*\n", open(sys.argv[1]).read())[1:]:
-    steps = re.findall(r"(?m): (agent ended|grading)$", pair)
+    steps = re.findall(r"(?m): (agent ended|grading)(?: |$)", pair)
     print(",".join(steps), end=";")
 PY
 )" "agent ended,agent ended,grading,grading;agent ended,agent ended,grading,grading;agent ended,agent ended,grading,grading;"
