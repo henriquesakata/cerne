@@ -58,7 +58,7 @@ if [ -n "$lang_rules" ]; then
   printf '%s\n' "$lang_rules"
 else
   cat <<'PLANNING'
-- Picking up an ALREADY-APPROVED feature to plan? First action, before writing the plan: `cerne work start "F-NNNN: <what> — <planning, in the docs language>" --ref F-NNNN` (F-0208) — registers the pickup immediately, closing the blind window before `feature start` (which needs a real plan and so lags). A `cerne push` of the plan auto-opens the same work if you forget. It closes by itself at `cerne feature start` (F-0341).
+- Will you implement an ALREADY-APPROVED feature, now or after another one? First action, before planning it: `cerne work start "F-NNNN: <what> — <planning, in the docs language>" --ref F-NNNN` (F-0208), one per queued card, and leave it open until `cerne feature start`: it marks the card as taken, closing the blind window before that start (which needs a real plan and so lags). A `cerne push` of the plan auto-opens the same work if you forget. It closes by itself at `cerne feature start` (F-0341).
 PLANNING
 fi
 cat <<'RULES'
@@ -85,6 +85,11 @@ command -v cerne >/dev/null 2>&1 && cerne hook command-names </dev/null 2>/dev/n
 fi
 printf .
 )
+# B-0162: an unattended session (claude -p) only ends when its background
+# commands do, so its HUMAN GATES item drops the wait (hooks.NoWait).
+if [ "${CLAUDE_CODE_SESSION_ATTENDED:-}" = 0 ]; then
+  rules=$(printf '%s' "$rules" | sed 's/ To be woken when the human acts (F-0460): .*$/ At a human gate no person attends this session: leave no cerne feature wait running (its process would not end), just stop./')
+fi
 rules=${rules%.}
 printf '%s' "$rules"
 
