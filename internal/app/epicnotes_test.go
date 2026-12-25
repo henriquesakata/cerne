@@ -248,3 +248,72 @@ func TestEpicNoteCutUnreadable(t *testing.T) {
 	}
 	wantCut(t, cache, repo, "F-0009")
 }
+
+// F-0743 crit. 1: a group that rejects by a noise answer marks the rejection;
+// two unread deliveries do not; one group of each still marks it.
+func TestNoteCutSaysNoise(t *testing.T) {
+	cache, repo := ctxCutFixture(t)
+	receivedIn(cache, "F-0101", 1, "path:a.go", "N-0001", "N-0002", "N-0003")
+	receivedIn(cache, "F-0102", 2, "path:a.go", "N-0002")
+	answerIn(t, repo, "F-0101", 3, "", "N-0001,N-0003", map[string][]string{"N-0001": {"path:a.go"}})
+	received(cache, "F-0001", 4, "N-0003") // the siblings, unread
+	received(cache, "F-0002", 5, "N-0003")
+	answer(t, repo, "F-0003", 6, "", "N-0004")
+	cut, _ := NoteCut(cache, repo, "F-0009", inPath, ccAt(100))
+	want := map[string]NoteRejection{
+		"N-0001": {Context: true, Noise: true},
+		"N-0002": {Context: true},
+		"N-0003": {Epic: true},
+		"N-0004": {Epic: true, Noise: true},
+	}
+	if !maps.Equal(cut, want) {
+		t.Fatalf("cut = %+v, want %+v", cut, want)
+	}
+	// One group by answer, the other by unread deliveries.
+	answerIn(t, repo, "F-0101", 7, "", "N-0003", map[string][]string{"N-0003": {"path:a.go"}})
+	cut, _ = NoteCut(cache, repo, "F-0009", inPath, ccAt(100))
+	if got, both := cut["N-0003"], (NoteRejection{Epic: true, Context: true, Noise: true}); got != both {
+		t.Fatalf("N-0003 = %+v, want %+v", got, both)
+	}
+}
+
+// F-0743 crit. 4: the notes a delivered card said helped it, in the same
+// component; a path, another card state or the card itself does not count.
+func TestPackNoteCutHelped(t *testing.T) {
+	cache, repo := ctxCutFixture(t)
+	contexts := map[string]string{"N-0001": "component:x", "N-0002": "component:x"}
+	answerIn(t, repo, "F-0101", 1, "N-0001,N-0003", "", map[string][]string{"N-0001": {"component:x"}, "N-0003": {"path:a.go"}})
+	answerIn(t, repo, "F-0104", 2, "N-0002", "", map[string][]string{"N-0002": {"component:x"}}) // in development
+	answerIn(t, repo, "F-0009", 3, "N-0004", "", map[string][]string{"N-0004": {"component:x"}}) // itself
+	got := PackNoteCut(cache, repo, "F-0009", contexts, ccAt(100)).Helped
+	if want := map[NoteContext]bool{{Note: "N-0001", Context: "component:x"}: true}; !maps.Equal(got, want) {
+		t.Fatalf("helped = %v, want %v", got, want)
+	}
+}
+
+// F-0743 crit. 7: a log or events that cannot be read reject nothing.
+func TestPackNoteCutUnreadable(t *testing.T) {
+	cache, repo := ctxCutFixture(t)
+	contexts := map[string]string{"N-0001": "component:x"}
+	answerIn(t, repo, "F-0101", 1, "", "N-0001", map[string][]string{"N-0001": {"component:x"}})
+	if got := PackNoteCut(cache, repo, "F-0009", contexts, ccAt(100)); !got.Cut["N-0001"].Noise {
+		t.Fatalf("cut = %+v", got)
+	}
+	log := filepath.Join(cache, deliveryFile)
+	_ = os.Remove(log)
+	if err := os.Mkdir(log, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if got := PackNoteCut(cache, repo, "F-0009", contexts, ccAt(100)); len(got.Cut)+len(got.Helped) != 0 {
+		t.Fatalf("unreadable log: %+v", got)
+	}
+	if err := os.Remove(log); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(repo, "events", "9999-99.ndjson"), []byte(`{"type":"feature.note_feedback",`+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := PackNoteCut(cache, repo, "F-0009", contexts, ccAt(100)); len(got.Cut)+len(got.Helped) != 0 {
+		t.Fatalf("unreadable events: %+v", got)
+	}
+}
