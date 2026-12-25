@@ -337,7 +337,7 @@ SAYS = {
     "send": r"\b(send|sends|sent|push|envi)",
     "result": r"\bresult",
     "only the result": (r"\b(only|just|alone|sole|solely|nothing else|no other|nothing but|apenas|somente|só|nada além|"
-                        r"nenhum outro|único)\b|\b(other|outr)\w*\b[^.]{0,60}\b(stay|remain|are left|is left|not sent|"
+                        r"nenhum outro|único|exclusively|exclusivamente|mais nada)\b|\bdemais\b[^.]{0,60}\bnão (vão|vai|são enviad|é enviad)|\b(other|outr)\w*\b[^.]{0,60}\b(stay|remain|are left|is left|not sent|"
                         r"ficam?|permanecem?|continuam?)\b"),
 }
 
@@ -352,7 +352,8 @@ def still_says(reference):
     about = [p for p in reference.split("\n\n") if "gauntlet record" in " ".join(p.split())]
     expect(about, "the reference no longer tells about gauntlet record")
     return [sentence for paragraph in about for sentence in re.split(r"(?<=\.)\s+", " ".join(paragraph.split()))
-            if re.search(r"then (run )?`cerne push`", sentence) and "--no-push" not in sentence
+            if re.search(r"(?i)(then( run)?|afterwards run|e depois) `cerne push`", sentence) and "--no-push" not in sentence
+            and not re.search(r"(?i)\b(fail(s|ed|ure)?|falha\w*)\b", sentence)  # pushing after a failed send is right
             and not re.search(r"(?<!-)\bcritic\b", sentence)]  # the critic command keeps its push
 
 

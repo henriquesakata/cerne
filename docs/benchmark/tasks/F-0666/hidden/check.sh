@@ -126,11 +126,16 @@ def crit1():
 
 def explains(title, text):
     """Does this FAQ entry say that guide questions are logged, and name the usage screen?"""
-    joined = " ".join(f"{title.rstrip('?.')}?\n{text}".split())
+    joined = " ".join(f"{title.rstrip('?.')}?\n{text}".split()).replace("e.g.", "eg")  # that dot ends no sentence
     noun = r"\b(questions?|quer(y|ies)|perguntas?|consultas?)\b"
-    verb = r"\b(log(s|ged|ging)?|record(s|ed|ing)?|registr\w+|grav(a\w*|ou|e|em))\b"
-    pair = rf"(?i)querylog|query log|{noun}[^.?!]{{0,80}}{verb}|{verb}[^.?!]{{0,80}}{noun}"
-    screen = r"(?i)#/usage|agents?[' ]usage|usage (screen|tab|page)|uso dos agentes|tela de uso"
+    verb = (r"\b(log(s|ged|ging)?|record(s|ed|ing)?|registr\w+|grav(a\w*|ou|e|em)|sav(e|es|ed|ing)|stor(e|es|ed|ing)|"
+            r"keep(s|ing)?|kept|salv(a\w*|ou|e|em)|guard(a\w*|ou|e|em)|anot(a\w*|ou|e|em))\b")
+    # "what agents ask" is the question too, and there listing or showing it counts
+    asked = r"\b(what (the )?agents? (ask|asks|asked)|o que os agentes (perguntam|perguntaram))\b"
+    told = rf"({verb}|\b(list(s|ed|ing)?|show(s|ed|n|ing)?|list(a\w*|ou|e|em)|mostr(a\w*|ou|e|em))\b)"
+    near = r"[^.?!]{0,80}"
+    pair = rf"(?i)querylog|query log|{noun}{near}{verb}|{verb}{near}{noun}|{asked}{near}{told}|{told}{near}{asked}"
+    screen = r"(?i)#/usage|agents?[' ]usage|usage (screen|tab|page)|uso dos agentes|tela de uso|aba (de )?uso"
     return (re.search(r"(?i)\bguide\b", joined) is not None and re.search(pair, joined) is not None
             and re.search(screen, joined) is not None)
 
