@@ -1603,7 +1603,7 @@ func idHint(target string, ids map[string]bool) (hint, action string) {
 			last, lastNum = id, n
 		}
 	}
-	const pick = ": point the link to an existing id ('cerne brief' lists them) or remove it"
+	const pick = ": point the link to an existing id ('cerne brief --all' lists them) or remove it"
 	if len(same) == 1 {
 		return "did you mean [[" + same[0] + "]]?", " replace the link with it"
 	}

@@ -18,6 +18,25 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
   the AUR reopens account registration.
   ([#201](https://github.com/henriquesakata/cerne/pull/201))
 
+### Changed
+
+- `cerne brief` and `cerne status` show what is live and count what is
+  finished, so their size no longer grows with every card delivered. `brief`
+  counts done features, references and research instead of listing them;
+  `status` counts done features and finished epics, and leaves the done
+  children out of the open ones. Each count names the command that lists it,
+  and `--all` lists everything. `brief --json` follows the same cut and adds
+  `counts`. The MCP tools `brief` and `status` answer the same, and both take
+  `all`. `status` with `active` in MCP used to return every card; it now
+  returns the active ones.
+
+### Upgrading
+
+- Anything that read done features, references or research from
+  `cerne brief --json` or from the MCP `brief` and `status` tools must ask for
+  everything: `cerne brief --all --json`, or `all: true` on the tool.
+  `cerne status --json` on the command line is unchanged.
+
 ## [0.21.3] - 2026-12-24
 
 ### Added

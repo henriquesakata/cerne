@@ -48,11 +48,12 @@ func newBriefCmd() *cobra.Command {
 	var all, asJSON bool
 	cmd := &cobra.Command{
 		Use:   "brief",
-		Short: "Cheap project map: id + state + title of every entity (priming)",
-		Long: "Prints a cheap project map — id, state and title of every entity (feature, decision, " +
-			"runbook, note, reference, research, caveat), grouped by kind, WITHOUT paths or prose. Meant for loading the " +
-			"whole map at once and then 'cerne show <id>' only on the ones that matter. By default shows the current " +
-			"state; --all includes superseded/rejected (history). --json for structured output.",
+		Short: "Cheap map of what is live: id + state + title (priming)",
+		Long: "Prints a cheap map of what is live — id, state and title of the features not yet done " +
+			"and of the decisions, runbooks, notes and caveats in force, grouped by kind, WITHOUT paths or prose. " +
+			"Done features, references and research are counted, each with the command that lists them. Meant for " +
+			"loading the whole map at once and then 'cerne show <id>' only on the ones that matter. --all lists " +
+			"everything, history included. --json for structured output, with the numbers in \"counts\".",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return runBrief(cmd, dir, all, asJSON)
@@ -60,7 +61,7 @@ func newBriefCmd() *cobra.Command {
 	}
 	cmd.Flags().StringVar(&dir, "dir", "", "project directory (defaults to cwd)")
 	_ = cmd.Flags().MarkHidden("dir")
-	cmd.Flags().BoolVar(&all, "all", false, "include superseded/rejected entities (history)")
+	cmd.Flags().BoolVar(&all, "all", false, "list everything: done, references, research and history")
 	cmd.Flags().BoolVar(&asJSON, "json", false, "machine-readable JSON output")
 	return cmd
 }

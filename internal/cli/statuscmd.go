@@ -65,16 +65,20 @@ func newStatusCmd() *cobra.Command {
 	var all, active, asJSON, open bool
 	cmd := &cobra.Command{
 		Use:   "status",
-		Short: "Show features grouped by state",
-		Args:  cobra.NoArgs,
+		Short: "Show open features and epics by state",
+		Long: "Shows the features not yet done, grouped by state, and the open epics with their open children. " +
+			"Done features and finished epics are counted, each with the command that lists them. --active also " +
+			"hides the implemented ones waiting for acceptance; --all lists every feature and epic, history " +
+			"included. --json always carries every feature.",
+		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return runStatus(cmd, dir, all, active, asJSON, open)
 		},
 	}
 	cmd.Flags().StringVar(&dir, "dir", "", "project directory (defaults to cwd)")
 	_ = cmd.Flags().MarkHidden("dir")
-	cmd.Flags().BoolVar(&all, "all", false, "include superseded and rejected features")
-	cmd.Flags().BoolVar(&active, "active", false, "show only active work (hides IMPLEMENTED and terminals)")
+	cmd.Flags().BoolVar(&all, "all", false, "list every feature and epic: done, superseded and rejected too")
+	cmd.Flags().BoolVar(&active, "active", false, "show only active work (hides IMPLEMENTED, done and terminals; wins over --all)")
 	cmd.Flags().BoolVar(&asJSON, "json", false, "machine-readable JSON output (all features)")
 	// --open narrows --json to the live map the MCP status tool returns
 	// (F-0744); the plain --json keeps every card, because scripts read it.
