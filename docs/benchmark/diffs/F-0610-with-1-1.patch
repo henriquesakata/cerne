@@ -1,0 +1,633 @@
+diff --git a/internal/cli/gauntletcmd.go b/internal/cli/gauntletcmd.go
+index ddab09d..c90512e 100644
+--- a/internal/cli/gauntletcmd.go
++++ b/internal/cli/gauntletcmd.go
+@@ -238,23 +238,27 @@ var (
+ 
+ func newGauntletRecordCmd() *cobra.Command {
+ 	var dir, verdict, ours, quote, critic string
++	var noPush bool
+ 	cmd := &cobra.Command{
+ 		Use:   "record <id>",
+ 		Short: "Record a Gauntlet round, or the critic's findings, in the result",
+-		Long: "Writes one line into the '## Gauntlet' of the feature's result in .docs/ (run 'cerne push' to send it). " +
++		Long: "Pulls (as 'cerne pull' does), writes one line into the '## Gauntlet' of the feature's result in .docs/ and sends that result.md alone " +
++			"(as 'cerne push' does; other unsent documents stay in .docs/). A failed pull or a conflict on any document records nothing. " +
++			"On an implemented feature the result goes as an amend, with its own reason. --no-push only writes the line: no pull, no send. " +
+ 			"--verdict <file> --ours A|B reads the judge's reply: its last non-empty line must be VEREDITO: A|B|EMPATE " +
+ 			"(or VERDICT: A|B|TIE); the line recorded is the next round, as win, loss or tie for our side. " +
+ 			"The quote defaults to the last fully quoted line before the verdict, else the reply's first sentence; --quote overrides it. " +
+ 			"--critic \"<line>\" appends the critic's findings line instead. Words follow the project's documentation language.",
+ 		Args: cobra.ExactArgs(1),
+ 		RunE: func(cmd *cobra.Command, args []string) error {
+-			return runGauntletRecord(cmd, dir, args[0], verdict, ours, quote, critic)
++			return runGauntletRecord(cmd, dir, args[0], verdict, ours, quote, critic, noPush)
+ 		},
+ 	}
+ 	cmd.Flags().StringVar(&verdict, "verdict", "", "file with the judge's reply, ending in the verdict line")
+ 	cmd.Flags().StringVar(&ours, "ours", "", "which side is ours: A or B")
+ 	cmd.Flags().StringVar(&quote, "quote", "", "citation to record (default: from the verdict file)")
+ 	cmd.Flags().StringVar(&critic, "critic", "", "record the critic's findings line instead of a round")
++	cmd.Flags().BoolVar(&noPush, "no-push", false, "only write the line in .docs/: no pull before, no send after")
+ 	cmd.Flags().StringVar(&dir, "dir", "", "project directory (defaults to cwd)")
+ 	_ = cmd.Flags().MarkHidden("dir")
+ 	return cmd
+@@ -272,7 +276,7 @@ func (e noPackError) Error() string {
+ 
+ func (noPackError) Is(target error) bool { return target == errGauntletRecordMode }
+ 
+-func runGauntletRecord(cmd *cobra.Command, dir, id, verdictPath, ours, quote, critic string) error {
++func runGauntletRecord(cmd *cobra.Command, dir, id, verdictPath, ours, quote, critic string, noPush bool) error {
+ 	if !gauntletIDRe.MatchString(id) {
+ 		return fmt.Errorf("%q: %w", id, errGauntletBadID)
+ 	}
+@@ -287,7 +291,14 @@ func runGauntletRecord(cmd *cobra.Command, dir, id, verdictPath, ours, quote, cr
+ 			return fmt.Errorf("reading --verdict: %w", err)
+ 		}
+ 	}
+-	ctx, err := resolvePaths(dir) // local edit: the clone is not refreshed, push does the sending
++	// The result and the judge pack may have moved elsewhere: the line goes
++	// on what the pull brings, never on an old copy (F-0610).
++	if !noPush {
++		if err := runPull(cmd, dir, "", false, false, false); err != nil {
++			return fmt.Errorf("%w — nothing recorded", err)
++		}
++	}
++	ctx, err := resolvePaths(dir)
+ 	if err != nil {
+ 		return err
+ 	}
+@@ -301,6 +312,7 @@ func runGauntletRecord(cmd *cobra.Command, dir, id, verdictPath, ours, quote, cr
+ 	}
+ 	lang := store.DocsLanguage(ctx.repoDir)
+ 	var out, what, fromPack string
++	reason := "Gauntlet critic findings recorded" // of the amend, on an implemented feature
+ 	var closePack func() error
+ 	if round {
+ 		pack, open, err := app.OpenJudgePack(ctx.repoDir, id)
+@@ -326,6 +338,7 @@ func runGauntletRecord(cmd *cobra.Command, dir, id, verdictPath, ours, quote, cr
+ 			fromPack = fmt.Sprintf("cerne: ours was %s, from the judge pack of %s\n", pack.Ours, pack.At)
+ 		}
+ 		what = fmt.Sprintf("round %d — %s", n, outcome)
++		reason = fmt.Sprintf("Gauntlet round %d recorded", n)
+ 	} else {
+ 		if out, err = gauntlet.AddCritic(string(cur), lang, critic); err != nil {
+ 			return fmt.Errorf("%s: %w", id, err)
+@@ -344,7 +357,20 @@ func runGauntletRecord(cmd *cobra.Command, dir, id, verdictPath, ours, quote, cr
+ 			return fmt.Errorf("the judge pack of %s could not be closed in the backend, the result is unchanged; run the same command again: %w", id, err)
+ 		}
+ 	}
+-	fmt.Fprintf(cmd.OutOrStdout(), "cerne: recorded %s in %s result; run 'cerne push' to send it\n", what, id)
++	if noPush {
++		fmt.Fprintf(cmd.OutOrStdout(), "cerne: recorded %s in %s result; run 'cerne push' to send it\n", what, id)
++		fmt.Fprint(cmd.OutOrStdout(), fromPack)
++		return nil
++	}
++	rel, err := filepath.Rel(filepath.Join(ctx.projDir, ".docs"), slot)
++	if err == nil {
++		err = runPush(cmd, dir, false, false, reason, filepath.ToSlash(rel))
++	}
++	if err != nil {
++		fmt.Fprint(cmd.OutOrStdout(), fromPack)
++		return fmt.Errorf("the line is in .docs/ but was not sent: run 'cerne push': %w", err)
++	}
++	fmt.Fprintf(cmd.OutOrStdout(), "cerne: recorded %s in %s result and sent it\n", what, id)
+ 	fmt.Fprint(cmd.OutOrStdout(), fromPack)
+ 	return nil
+ }
+diff --git a/internal/cli/gauntletcmd_test.go b/internal/cli/gauntletcmd_test.go
+index 51cd2c0..e172f70 100644
+--- a/internal/cli/gauntletcmd_test.go
++++ b/internal/cli/gauntletcmd_test.go
+@@ -182,7 +182,7 @@ func TestGauntletRecordRound(t *testing.T) {
+ 	projDir, _ := gauntletFixture(t)
+ 	res := materializeResult(t, projDir, recordResultPT)
+ 	v := writeVerdict(t, "Análise.\n\n\"B grava sem prosa.\"\n\nVEREDITO: B\n")
+-	out, err := execCerne(t, "gauntlet", "record", "F-0001", "--verdict", v, "--ours", "A", "--dir", projDir)
++	out, err := execCerne(t, "gauntlet", "record", "F-0001", "--no-push", "--verdict", v, "--ours", "A", "--dir", projDir)
+ 	if err != nil {
+ 		t.Fatalf("record: %v\n%s", err, out)
+ 	}
+@@ -194,10 +194,10 @@ func TestGauntletRecordRound(t *testing.T) {
+ 		t.Errorf("result:\n%s", b)
+ 	}
+ 	// second round numbers on; critic line appended
+-	if _, err := execCerne(t, "gauntlet", "record", "F-0001", "--verdict", v, "--ours", "B", "--quote", "citação", "--dir", projDir); err != nil {
++	if _, err := execCerne(t, "gauntlet", "record", "F-0001", "--no-push", "--verdict", v, "--ours", "B", "--quote", "citação", "--dir", projDir); err != nil {
+ 		t.Fatal(err)
+ 	}
+-	out, err = execCerne(t, "gauntlet", "record", "F-0001", "--critic", "1 achado — corrigido", "--dir", projDir)
++	out, err = execCerne(t, "gauntlet", "record", "F-0001", "--no-push", "--critic", "1 achado — corrigido", "--dir", projDir)
+ 	if err != nil || !strings.Contains(out, "cerne: recorded critic findings in F-0001 result; run 'cerne push' to send it") {
+ 		t.Fatalf("critic: %v\n%s", err, out)
+ 	}
+@@ -212,7 +212,7 @@ func TestGauntletRecordRound(t *testing.T) {
+ func TestGauntletRecordFeatureShapedIDs(t *testing.T) {
+ 	projDir, _ := gauntletFixture(t)
+ 	for _, id := range []string{"T-0006", "E-0001", "B-0001"} {
+-		out, err := execCerne(t, "gauntlet", "record", id, "--critic", "x", "--dir", projDir)
++		out, err := execCerne(t, "gauntlet", "record", id, "--no-push", "--critic", "x", "--dir", projDir)
+ 		if !errors.Is(err, errGauntletNotMaterialized) {
+ 			t.Errorf("%s: err=%v out=%s, want errGauntletNotMaterialized", id, err, out)
+ 		}
+@@ -235,7 +235,7 @@ func TestGauntletRecordRefusals(t *testing.T) {
+ 		"bad ours":         {[]string{"F-0001", "--verdict", good, "--ours", "Z"}, gauntlet.ErrBadOurs},
+ 		"not materialized": {[]string{"F-0002", "--verdict", good, "--ours", "A"}, errGauntletNotMaterialized},
+ 	} {
+-		out, err := execCerne(t, append([]string{"gauntlet", "record"}, append(c.args, "--dir", projDir)...)...)
++		out, err := execCerne(t, append([]string{"gauntlet", "record", "--no-push"}, append(c.args, "--dir", projDir)...)...)
+ 		if !errors.Is(err, c.want) {
+ 			t.Errorf("%s: err=%v out=%s", name, err, out)
+ 		}
+@@ -252,7 +252,7 @@ func TestGauntletRecordPassesTheCompleteGate(t *testing.T) {
+ 	res := materializeResult(t, projDir, recordResultPT)
+ 	head := gitIn(t, repoDir, "rev-parse", "HEAD")
+ 	v := writeVerdict(t, "Frase.\n\"B vence.\"\nVEREDITO: A\n")
+-	if out, err := execCerne(t, "gauntlet", "record", "F-0001", "--verdict", v, "--ours", "A", "--dir", projDir); err != nil {
++	if out, err := execCerne(t, "gauntlet", "record", "F-0001", "--no-push", "--verdict", v, "--ours", "A", "--dir", projDir); err != nil {
+ 		t.Fatalf("%v\n%s", err, out)
+ 	}
+ 	if gitIn(t, repoDir, "rev-parse", "HEAD") != head {
+@@ -274,7 +274,7 @@ func TestGauntletRecordRejectsMalformedID(t *testing.T) {
+ 	materializeResult(t, projDir, recordResultPT)
+ 	good := writeVerdict(t, "Frase.\nVEREDITO: A\n")
+ 	for _, id := range []string{"F-*", "F-0001-*", "../F-0001", "F-1/x", "f-0001"} {
+-		_, err := execCerne(t, "gauntlet", "record", id, "--verdict", good, "--ours", "A", "--dir", projDir)
++		_, err := execCerne(t, "gauntlet", "record", id, "--no-push", "--verdict", good, "--ours", "A", "--dir", projDir)
+ 		if !errors.Is(err, errGauntletBadID) {
+ 			t.Errorf("%q: err=%v", id, err)
+ 		}
+@@ -298,7 +298,7 @@ func TestGauntletRecordEnglishPassesTheCompleteGate(t *testing.T) {
+ 	lose := writeVerdict(t, "Fine.\n\"B wins.\"\nVERDICT: B\n")
+ 	win := writeVerdict(t, "Fine.\n\"A wins.\"\nVERDICT: A\n")
+ 	for _, v := range []string{lose, win} {
+-		if out, err := execCerne(t, "gauntlet", "record", "F-0001", "--verdict", v, "--ours", "A", "--dir", projDir); err != nil {
++		if out, err := execCerne(t, "gauntlet", "record", "F-0001", "--no-push", "--verdict", v, "--ours", "A", "--dir", projDir); err != nil {
+ 			t.Fatalf("%v\n%s", err, out)
+ 		}
+ 	}
+@@ -774,7 +774,7 @@ func TestGauntletRecordFromTheJudgePack(t *testing.T) { // F-0596 crit. 5, 6
+ 			}
+ 			round++
+ 			v := writeVerdict(t, "Análise.\n\"A frase decide.\"\nVEREDITO: "+verdict+"\n")
+-			out, err := execCerne(t, "gauntlet", "record", "F-0001", "--verdict", v, "--dir", projDir)
++			out, err := execCerne(t, "gauntlet", "record", "F-0001", "--no-push", "--verdict", v, "--dir", projDir)
+ 			if err != nil {
+ 				t.Fatalf("draw %s verdict %s: %v\n%s", side, verdict, err, out)
+ 			}
+@@ -794,7 +794,7 @@ func TestGauntletRecordFromTheJudgePack(t *testing.T) { // F-0596 crit. 5, 6
+ 	before, _ := os.ReadFile(res)
+ 	n := len(judgeEvents(t, repoDir))
+ 	v := writeVerdict(t, "\"x.\"\nVEREDITO: A\n")
+-	out, err := execCerne(t, "gauntlet", "record", "F-0001", "--verdict", v, "--dir", projDir)
++	out, err := execCerne(t, "gauntlet", "record", "F-0001", "--no-push", "--verdict", v, "--dir", projDir)
+ 	if !errors.Is(err, errGauntletRecordMode) || !strings.Contains(err.Error(), "no open judge pack for F-0001: build one with 'cerne gauntlet judge-pack', or pass --ours A|B") {
+ 		t.Errorf("second record: err=%v out=%s", err, out)
+ 	}
+@@ -813,7 +813,7 @@ func TestGauntletRecordOursContradictsThePack(t *testing.T) { // F-0596 crit. 7,
+ 	before, _ := os.ReadFile(res)
+ 	n := len(judgeEvents(t, repoDir))
+ 	v := writeVerdict(t, "\"x.\"\nVEREDITO: A\n")
+-	out, err := execCerne(t, "gauntlet", "record", "F-0001", "--verdict", v, "--ours", "B", "--dir", projDir)
++	out, err := execCerne(t, "gauntlet", "record", "F-0001", "--no-push", "--verdict", v, "--ours", "B", "--dir", projDir)
+ 	if err == nil || !strings.Contains(err.Error(), "--ours B contradicts the judge pack of F-0001 drawn at ") || !strings.HasSuffix(err.Error(), "; drop --ours") {
+ 		t.Fatalf("err=%v out=%s", err, out)
+ 	}
+@@ -821,7 +821,7 @@ func TestGauntletRecordOursContradictsThePack(t *testing.T) { // F-0596 crit. 7,
+ 		t.Error("the refusal wrote")
+ 	}
+ 	// the same side as the pack is not a contradiction
+-	if out, err := execCerne(t, "gauntlet", "record", "F-0001", "--verdict", v, "--ours", "a", "--dir", projDir); err != nil || !strings.Contains(out, "ours was A") {
++	if out, err := execCerne(t, "gauntlet", "record", "F-0001", "--no-push", "--verdict", v, "--ours", "a", "--dir", projDir); err != nil || !strings.Contains(out, "ours was A") {
+ 		t.Errorf("matching --ours: %v\n%s", err, out)
+ 	}
+ }
+@@ -830,7 +830,7 @@ func TestGauntletRecordOursContradictsThePack(t *testing.T) { // F-0596 crit. 7,
+ func TestGauntletRecordOursWithoutPackWritesNoEvent(t *testing.T) { // F-0596 crit. 8
+ 	projDir, _, repoDir, _ := judgeFixture(t, judgeSpecPT)
+ 	v := writeVerdict(t, "\"x.\"\nVEREDITO: A\n")
+-	if out, err := execCerne(t, "gauntlet", "record", "F-0001", "--verdict", v, "--ours", "A", "--dir", projDir); err != nil || strings.Contains(out, "judge pack") {
++	if out, err := execCerne(t, "gauntlet", "record", "F-0001", "--no-push", "--verdict", v, "--ours", "A", "--dir", projDir); err != nil || strings.Contains(out, "judge pack") {
+ 		t.Fatalf("%v\n%s", err, out)
+ 	}
+ 	if evs := judgeEvents(t, repoDir); len(evs) != 0 {
+@@ -885,7 +885,7 @@ func TestGauntletRecordFailurePaths(t *testing.T) { // F-0596 crit. 6, review 2
+ 			before, _ := os.ReadFile(res)
+ 			v := writeVerdict(t, "\"x.\"\nVEREDITO: A\n")
+ 			inject(t, res)
+-			if out, err := execCerne(t, "gauntlet", "record", "F-0001", "--verdict", v, "--dir", projDir); err == nil {
++			if out, err := execCerne(t, "gauntlet", "record", "F-0001", "--no-push", "--verdict", v, "--dir", projDir); err == nil {
+ 				t.Fatalf("record did not fail:\n%s", out)
+ 			}
+ 			os.Chmod(res, 0o644)
+@@ -897,7 +897,7 @@ func TestGauntletRecordFailurePaths(t *testing.T) { // F-0596 crit. 6, review 2
+ 			}
+ 			t.Cleanup(func() {}) // the injected failure is lifted below
+ 			closeJudgePack = app.CloseJudgePack
+-			if out, err := execCerne(t, "gauntlet", "record", "F-0001", "--verdict", v, "--dir", projDir); err != nil {
++			if out, err := execCerne(t, "gauntlet", "record", "F-0001", "--no-push", "--verdict", v, "--dir", projDir); err != nil {
+ 				t.Fatalf("retry: %v\n%s", err, out)
+ 			}
+ 			if b, _ := os.ReadFile(res); strings.Count(string(b), "Rodada ") != 1 {
+diff --git a/internal/cli/gauntletsync_test.go b/internal/cli/gauntletsync_test.go
+new file mode 100644
+index 0000000..1dada9e
+--- /dev/null
++++ b/internal/cli/gauntletsync_test.go
+@@ -0,0 +1,248 @@
++package cli
++
++import (
++	"os"
++	"path/filepath"
++	"runtime"
++	"strings"
++	"testing"
++
++	"github.com/henriquesakata/cerne/internal/app"
++	"github.com/henriquesakata/cerne/internal/domain"
++	"github.com/henriquesakata/cerne/internal/store"
++)
++
++const fullResultPT = "# R\n\n## Resultado\n\nok\n\n## Aceitação\n\ncritério 1 → teste X.\n\n## O que mudou\n\nx\n\n## Débitos e follow-ups\n\nnenhum\n\n## Aprendizados e desvios\n\nnenhum\n\n## Gauntlet\n\nBarra: o custo (`internal/cost/stamp.go`)\n"
++
++const (
++	syncResultDoc = "content/features/F-0001/result.md"
++	syncSpecDoc   = "content/features/F-0001/spec.md"
++)
++
++// advanceBackend rewrites old→new in a backend document and sends it, as
++// another machine would, without touching this project's .docs/.
++func advanceBackend(t *testing.T, repoDir, rel, old, new string) {
++	t.Helper()
++	b := readClone(t, repoDir, rel)
++	if !strings.Contains(b, old) {
++		t.Fatalf("%s lacks %q:\n%s", rel, old, b)
++	}
++	writeBackendDoc(t, repoDir, rel, strings.Replace(b, old, new, 1))
++	commitBackend(t, repoDir)
++}
++
++func readClone(t *testing.T, repoDir, rel string) string {
++	t.Helper()
++	b, err := os.ReadFile(filepath.Join(repoDir, filepath.FromSlash(rel)))
++	if err != nil {
++		t.Fatal(err)
++	}
++	return string(b)
++}
++
++func editFile(t *testing.T, path, old, new string) {
++	t.Helper()
++	b, err := os.ReadFile(path)
++	if err != nil {
++		t.Fatal(err)
++	}
++	if !strings.Contains(string(b), old) {
++		t.Fatalf("%s lacks %q:\n%s", path, old, b)
++	}
++	if err := os.WriteFile(path, []byte(strings.Replace(string(b), old, new, 1)), 0o644); err != nil {
++		t.Fatal(err)
++	}
++}
++
++func readFileString(t *testing.T, path string) string {
++	t.Helper()
++	b, err := os.ReadFile(path)
++	if err != nil {
++		t.Fatal(err)
++	}
++	return string(b)
++}
++
++func TestGauntletRecordPullsThenSendsOnlyTheResult(t *testing.T) { // F-0610 crit. 1, 3, 4, 7
++	projDir, origin, repoDir, res := judgeFixture(t, judgeSpecPT)
++	advanceBackend(t, repoDir, syncResultDoc, "# Resultado", "# Resultado do dev")
++	spec := filepath.Join(filepath.Dir(res), "spec.md")
++	editFile(t, spec, "prosa", "prosa local")
++	editFile(t, res, "Barra:", "Nota local.\n\nBarra:")
++
++	v := writeVerdict(t, "\"x.\"\nVEREDITO: A\n")
++	out, err := execCerne(t, "gauntlet", "record", "F-0001", "--verdict", v, "--ours", "A", "--dir", projDir)
++	if err != nil {
++		t.Fatalf("record: %v\n%s", err, out)
++	}
++	if want := "cerne: recorded round 1 — vitória in F-0001 result and sent it\n"; !strings.Contains(out, want) || strings.Contains(out, "to send it") {
++		t.Errorf("stdout %q, want %q", out, want)
++	}
++	sent := readClone(t, repoDir, syncResultDoc)
++	for _, want := range []string{"# Resultado do dev", "Nota local.", "Rodada 1 — vitória: \"x.\""} {
++		if !strings.Contains(sent, want) {
++			t.Errorf("backend result lacks %q:\n%s", want, sent)
++		}
++	}
++	if gitIn(t, repoDir, "rev-parse", "HEAD") != gitIn(t, origin, "rev-parse", "HEAD") {
++		t.Error("the line was not pushed to origin")
++	}
++	if strings.Contains(readClone(t, repoDir, syncSpecDoc), "prosa local") {
++		t.Error("the spec was sent")
++	}
++	if !strings.Contains(readFileString(t, spec), "prosa local") {
++		t.Error("the unsent spec edit was lost")
++	}
++}
++
++// The judge pack drawn on another machine is found, closed and followed by the line.
++func TestGauntletRecordSendsAfterClosingThePack(t *testing.T) { // F-0610 crit. 1, 4, 7
++	fixDraw(t, "A")
++	projDir, _, repoDir, _ := judgeFixture(t, judgeSpecPT)
++	files, _, _ := judgeFiles(t, 1)
++	if out, err := execCerne(t, append([]string{"gauntlet", "judge-pack", "F-0001", "--out", filepath.Join(t.TempDir(), "j"), "--dir", projDir}, files...)...); err != nil {
++		t.Fatalf("%v\n%s", err, out)
++	}
++	res, err := gauntletResultSlot(projDir, "F-0001")
++	if err != nil {
++		t.Fatal(err)
++	}
++	editFile(t, res, "Barra:", "Nota local.\n\nBarra:")
++	advanceBackend(t, repoDir, syncResultDoc, "# Resultado", "# Resultado do dev")
++	v := writeVerdict(t, "\"x.\"\nVEREDITO: A\n")
++	out, err := execCerne(t, "gauntlet", "record", "F-0001", "--verdict", v, "--dir", projDir)
++	if err != nil {
++		t.Fatalf("record: %v\n%s", err, out)
++	}
++	if !strings.Contains(out, "and sent it\ncerne: ours was A, from the judge pack of ") {
++		t.Errorf("stdout %q", out)
++	}
++	sent := readClone(t, repoDir, syncResultDoc)
++	if !strings.Contains(sent, "# Resultado do dev") || !strings.Contains(sent, "Nota local.") || !strings.Contains(sent, "Rodada 1 — vitória") {
++		t.Errorf("backend result:\n%s", sent)
++	}
++	if _, open, _ := app.OpenJudgePack(repoDir, "F-0001"); open {
++		t.Error("the pack is still open")
++	}
++}
++
++func TestGauntletRecordStopsOnAPullConflict(t *testing.T) { // F-0610 crit. 2
++	for name, rel := range map[string]string{"the result": syncResultDoc, "another document": syncSpecDoc} {
++		t.Run(name, func(t *testing.T) {
++			fixDraw(t, "A")
++			projDir, _, repoDir, res := judgeFixture(t, judgeSpecPT)
++			files, _, _ := judgeFiles(t, 1)
++			if out, err := execCerne(t, append([]string{"gauntlet", "judge-pack", "F-0001", "--out", filepath.Join(t.TempDir(), "j"), "--dir", projDir}, files...)...); err != nil {
++				t.Fatalf("%v\n%s", err, out)
++			}
++			local, old := res, "# Resultado"
++			if rel == syncSpecDoc {
++				local, old = filepath.Join(filepath.Dir(res), "spec.md"), "prosa"
++			}
++			editFile(t, local, old, old+" daqui")
++			advanceBackend(t, repoDir, rel, old, old+" de lá")
++			v := writeVerdict(t, "\"x.\"\nVEREDITO: A\n")
++			out, err := execCerne(t, "gauntlet", "record", "F-0001", "--verdict", v, "--dir", projDir)
++			if err == nil || !strings.Contains(err.Error(), "in conflict on pull") || !strings.Contains(err.Error(), "nothing recorded") {
++				t.Fatalf("err=%v out=%s", err, out)
++			}
++			if strings.Contains(readFileString(t, res), "Rodada ") || strings.Contains(readClone(t, repoDir, syncResultDoc), "Rodada ") {
++				t.Error("the line was written")
++			}
++			if _, open, _ := app.OpenJudgePack(repoDir, "F-0001"); !open {
++				t.Error("the pack was closed")
++			}
++		})
++	}
++}
++
++func TestGauntletRecordStopsWhenThePullFails(t *testing.T) { // F-0610 crit. 2
++	projDir, origin, _, res := judgeFixture(t, judgeSpecPT)
++	before := readFileString(t, res)
++	if err := os.Rename(origin, origin+".gone"); err != nil {
++		t.Fatal(err)
++	}
++	out, err := execCerne(t, "gauntlet", "record", "F-0001", "--critic", "x", "--dir", projDir)
++	if err == nil || !strings.Contains(err.Error(), "nothing recorded") {
++		t.Fatalf("err=%v out=%s", err, out)
++	}
++	if readFileString(t, res) != before {
++		t.Error("the result changed")
++	}
++}
++
++func TestGauntletRecordAmendsAnImplementedResult(t *testing.T) { // F-0610 crit. 5
++	for reason, args := range map[string][]string{
++		"Gauntlet round 2 recorded":         {"--ours", "A", "--verdict"},
++		"Gauntlet critic findings recorded": {"--critic"},
++	} {
++		t.Run(reason, func(t *testing.T) {
++			projDir, _, repoDir, _ := judgeFixture(t, judgeSpecPT)
++			f, err := store.LoadFeature(repoDir, "F-0001")
++			if err != nil {
++				t.Fatal(err)
++			}
++			f.State = domain.StateImplemented
++			if err := store.SaveFeature(repoDir, f); err != nil {
++				t.Fatal(err)
++			}
++			writeBackendDoc(t, repoDir, syncResultDoc, "---\ncerne_id: F-0001\n---\n\n"+fullResultPT+"Rodada 1 — derrota: \"y.\"\n")
++			commitBackend(t, repoDir)
++			last := writeVerdict(t, "\"x.\"\nVEREDITO: A\n")
++			if args[len(args)-1] == "--critic" {
++				last = "1 achado — corrigido"
++			}
++			out, err := execCerne(t, append(append([]string{"gauntlet", "record", "F-0001", "--dir", projDir}, args...), last)...)
++			if err != nil {
++				t.Fatalf("record: %v\n%s", err, out)
++			}
++			var got string
++			evs, err := store.ReadEvents(repoDir)
++			if err != nil {
++				t.Fatal(err)
++			}
++			for _, ev := range evs {
++				if r := ev.Payload["reason"]; r != "" {
++					got = r
++				}
++			}
++			if got != reason {
++				t.Errorf("amend reason %q, want %q\n%s", got, reason, out)
++			}
++		})
++	}
++}
++
++func TestGauntletRecordKeepsTheLineWhenTheSendFails(t *testing.T) { // F-0610 crit. 6
++	if runtime.GOOS == "windows" {
++		t.Skip("the refusal is a shell hook")
++	}
++	fixDraw(t, "A")
++	projDir, origin, repoDir, res := judgeFixture(t, judgeSpecPT)
++	files, _, _ := judgeFiles(t, 1)
++	if out, err := execCerne(t, append([]string{"gauntlet", "judge-pack", "F-0001", "--out", filepath.Join(t.TempDir(), "j"), "--dir", projDir}, files...)...); err != nil {
++		t.Fatalf("%v\n%s", err, out)
++	}
++	// the host takes the verdict event and refuses the document push
++	hook := "#!/bin/sh\nwhile read old new ref; do case \"$(git log -1 --format=%s $new)\" in 'cerne: push'*) exit 1;; esac; done\n"
++	if err := os.MkdirAll(filepath.Join(origin, "hooks"), 0o755); err != nil {
++		t.Fatal(err)
++	}
++	if err := os.WriteFile(filepath.Join(origin, "hooks", "pre-receive"), []byte(hook), 0o755); err != nil {
++		t.Fatal(err)
++	}
++	v := writeVerdict(t, "\"x.\"\nVEREDITO: A\n")
++	out, err := execCerne(t, "gauntlet", "record", "F-0001", "--verdict", v, "--dir", projDir)
++	if err == nil || !strings.Contains(err.Error(), "the line is in .docs/ but was not sent: run 'cerne push'") {
++		t.Fatalf("err=%v out=%s", err, out)
++	}
++	if !strings.Contains(readFileString(t, res), "Rodada 1 — vitória") {
++		t.Error("the line is not in .docs/")
++	}
++	if _, open, _ := app.OpenJudgePack(repoDir, "F-0001"); open {
++		t.Error("the pack is still open")
++	}
++	if strings.Contains(out, "and sent it") {
++		t.Errorf("stdout %q", out)
++	}
++}
+diff --git a/internal/cli/prelint.go b/internal/cli/prelint.go
+index bc9a578..a2496ca 100644
+--- a/internal/cli/prelint.go
++++ b/internal/cli/prelint.go
+@@ -49,7 +49,7 @@ func stagedLintRoot(repoDir, projDir string, skipEmpty bool) (string, stagedEdit
+ 	if err != nil {
+ 		return "", stagedEdits{}, nil, err
+ 	}
+-	docs, err := collectChangedDocs(repoDir, docsDir, manifest)
++	docs, err := collectChangedDocs(repoDir, docsDir, manifest, "")
+ 	if err != nil {
+ 		return "", stagedEdits{}, nil, err
+ 	}
+diff --git a/internal/cli/pushcmd.go b/internal/cli/pushcmd.go
+index 4eb8f0a..dc04f57 100644
+--- a/internal/cli/pushcmd.go
++++ b/internal/cli/pushcmd.go
+@@ -34,7 +34,7 @@ func newPushCmd() *cobra.Command {
+ 		Short: "Send locally edited .docs/ documents back to the backend",
+ 		Args:  cobra.NoArgs,
+ 		RunE: func(cmd *cobra.Command, args []string) error {
+-			return runPush(cmd, dir, dryRun, force, reason)
++			return runPush(cmd, dir, dryRun, force, reason, "")
+ 		},
+ 	}
+ 	cmd.Flags().StringVar(&dir, "dir", "", "project directory (defaults to cwd)")
+@@ -63,7 +63,9 @@ type pushedDoc struct {
+ 	amend      bool   // result.md of an implemented feature: sent by app.AmendFeatureResult (F-0555)
+ }
+ 
+-func runPush(cmd *cobra.Command, dir string, dryRun, force bool, reason string) error {
++// runPush sends the edited documents of .docs/; a non-empty only (a manifest
++// key) limits it to that one document and leaves every other edit unsent.
++func runPush(cmd *cobra.Command, dir string, dryRun, force bool, reason, only string) error {
+ 	ctx, err := resolvePaths(dir)
+ 	if err != nil {
+ 		return err
+@@ -85,7 +87,7 @@ func runPush(cmd *cobra.Command, dir string, dryRun, force bool, reason string)
+ 		return err
+ 	}
+ 	endRead := startPhase(cmd.ErrOrStderr(), "reading changed documents")
+-	changed, err := collectChangedDocs(ctx.repoDir, docsDir, manifest)
++	changed, err := collectChangedDocs(ctx.repoDir, docsDir, manifest, only)
+ 	endRead(err == nil)
+ 	if err != nil {
+ 		return err
+@@ -389,7 +391,8 @@ func checkContextUntouched(docsDir string, manifest map[string]string) error {
+ // repoDir — refuses the whole collection with app.ErrFeatureFrozen and the
+ // state's path (F-0305): between `complete` and the next pull the docs are
+ // still tracked, and push must not be the write that skips the boundary.
+-func collectChangedDocs(repoDir, docsDir string, manifest map[string]string) ([]pushedDoc, error) {
++// A non-empty only skips every other document before any check on it.
++func collectChangedDocs(repoDir, docsDir string, manifest map[string]string, only string) ([]pushedDoc, error) {
+ 	currentDir := filepath.Join(docsDir, "current")
+ 	if _, err := os.Stat(currentDir); errors.Is(err, os.ErrNotExist) {
+ 		return nil, nil
+@@ -422,6 +425,9 @@ func collectChangedDocs(repoDir, docsDir string, manifest map[string]string) ([]
+ 			return err
+ 		}
+ 		rel := filepath.ToSlash(relOS)
++		if only != "" && rel != only {
++			return nil
++		}
+ 		body, err := os.ReadFile(p)
+ 		if err != nil {
+ 			return err
+diff --git a/internal/cli/synccmd.go b/internal/cli/synccmd.go
+index 22ee36e..f98699c 100644
+--- a/internal/cli/synccmd.go
++++ b/internal/cli/synccmd.go
+@@ -33,5 +33,5 @@ func runSync(cmd *cobra.Command, dir string) error {
+ 	if err := runPull(cmd, dir, "", false, false, false); err != nil {
+ 		return err
+ 	}
+-	return runPush(cmd, dir, false, false, "")
++	return runPush(cmd, dir, false, false, "", "")
+ }
+diff --git a/internal/guide/faq.md b/internal/guide/faq.md
+index 7d30cbc..b50bd70 100644
+--- a/internal/guide/faq.md
++++ b/internal/guide/faq.md
+@@ -488,6 +488,9 @@ Record each pass with `cerne gauntlet critic F-NNNN --pass N --majors M`, one `-
+ ## Q: How do I keep the notes of each critic pass and stop the critic from re-reading the whole diff on pass 15? How do I list the passes of a feature?
+ Before each pass write that pass's notes alone (declared deviations, and the disposition of each finding of the previous pass) and run `cerne gauntlet pass F-NNNN --notes <file>`: it records the next pass in the backend at once, with HEAD and the time (`--amend` replaces the last one; a finished feature or an empty file is refused). `cerne gauntlet artifact F-NNNN` then puts every pass's notes in the criteria fence under `Pass history`, and from two passes on adds a `DELTA` fence, the diff since the head of the pass before the last (`--since <ref>` starts it elsewhere), before the full diff. It warns on stderr when HEAD moved since the last recorded pass. From another worktree pass `--ref <branch>` to both `pass` and `artifact`. `cerne gauntlet log F-NNNN` (`--json`) lists the passes and the judge's rounds.
+ 
++## Q: Do I still need to pull before recording the judge's round, and push after?
++No. `cerne gauntlet record F-NNNN --verdict <reply>` (or `--critic "<line>"`) does both: it pulls as `cerne pull` does, writes the line in the result in `.docs/` and sends it. Only that `result.md` goes; other documents you edited stay unsent in `.docs/`. If the pull fails or leaves a conflict in any document, nothing is recorded and the judge pack stays open: resolve it and run the same command again. If the send fails, the line stays in `.docs/`: run `cerne push`. On an implemented feature it goes as an amend, with no `--reason` from you. `--no-push` only writes the line, with no pull and no send; then pull before and push after yourself.
++
+ ## Q: How do I set up the blind judge's folder so the delivery lands on a random side, and record the round without telling `--ours` by hand?
+ Run `cerne gauntlet judge-pack F-NNNN --ours <file>... --bar <file>... --out <dir>`: cerne draws the side of the delivery with a random source, copies the i-th `--ours` and `--bar` to neutral names (`A-1.png`, `B-1.png`, ...) and writes `request.md` with the spec's judge question (the parent's, for a task that inherits the bar), the pairs, one line quoting the deciding sentence and the fixed last verdict line. The draw is stored in the backend and printed nowhere; to neutralize the files' text, add `--mask <file>` (next entry); images stay with you. Give the judge the folder, save its reply, then `cerne gauntlet record F-NNNN --verdict <reply>`: no `--ours`, the stored side resolves win, loss or tie and the output names it. A second record needs a new pack; `--ours` that contradicts the stored draw is refused.
+ 
+diff --git a/internal/refresh/known_contents.json b/internal/refresh/known_contents.json
+index 8bf71b7..804678d 100644
+--- a/internal/refresh/known_contents.json
++++ b/internal/refresh/known_contents.json
+@@ -145,6 +145,7 @@
+    "b189d65a7a6da937617534447836601d8ba592d2106fe028fd95d159a920cc2e",
+    "bc26191a33df965c52806bbeed88f0d0a42ad87174c6b4446ce6643a3312307f",
+    "dd1cb3ac3f25f69f9230dc19a7808737f88520af7e7944956445162568095f47",
++   "eda82550bcf8802a368646b2ef2916954f8f5c2aa74ec9fbd61eccfe09252460",
+    "f061ae472afe23f118c46eb440096701a45fc8ce95dd0a9b45096f855791a0c0"
+   ],
+   ".agents/skills/cerne-authoring/reference/housekeeping.md": [
+@@ -506,6 +507,7 @@
+    "b189d65a7a6da937617534447836601d8ba592d2106fe028fd95d159a920cc2e",
+    "bc26191a33df965c52806bbeed88f0d0a42ad87174c6b4446ce6643a3312307f",
+    "dd1cb3ac3f25f69f9230dc19a7808737f88520af7e7944956445162568095f47",
++   "eda82550bcf8802a368646b2ef2916954f8f5c2aa74ec9fbd61eccfe09252460",
+    "f061ae472afe23f118c46eb440096701a45fc8ce95dd0a9b45096f855791a0c0"
+   ],
+   ".claude/skills/cerne-authoring/reference/housekeeping.md": [
+@@ -853,6 +855,7 @@
+    "b189d65a7a6da937617534447836601d8ba592d2106fe028fd95d159a920cc2e",
+    "bc26191a33df965c52806bbeed88f0d0a42ad87174c6b4446ce6643a3312307f",
+    "dd1cb3ac3f25f69f9230dc19a7808737f88520af7e7944956445162568095f47",
++   "eda82550bcf8802a368646b2ef2916954f8f5c2aa74ec9fbd61eccfe09252460",
+    "f061ae472afe23f118c46eb440096701a45fc8ce95dd0a9b45096f855791a0c0"
+   ],
+   ".cursor/skills/cerne-authoring/reference/housekeeping.md": [
+@@ -1156,6 +1159,7 @@
+    "b189d65a7a6da937617534447836601d8ba592d2106fe028fd95d159a920cc2e",
+    "bc26191a33df965c52806bbeed88f0d0a42ad87174c6b4446ce6643a3312307f",
+    "dd1cb3ac3f25f69f9230dc19a7808737f88520af7e7944956445162568095f47",
++   "eda82550bcf8802a368646b2ef2916954f8f5c2aa74ec9fbd61eccfe09252460",
+    "f061ae472afe23f118c46eb440096701a45fc8ce95dd0a9b45096f855791a0c0"
+   ],
+   ".gemini/skills/cerne-authoring/reference/housekeeping.md": [
+@@ -1422,6 +1426,7 @@
+    "b189d65a7a6da937617534447836601d8ba592d2106fe028fd95d159a920cc2e",
+    "bc26191a33df965c52806bbeed88f0d0a42ad87174c6b4446ce6643a3312307f",
+    "dd1cb3ac3f25f69f9230dc19a7808737f88520af7e7944956445162568095f47",
++   "eda82550bcf8802a368646b2ef2916954f8f5c2aa74ec9fbd61eccfe09252460",
+    "f061ae472afe23f118c46eb440096701a45fc8ce95dd0a9b45096f855791a0c0"
+   ],
+   ".github/skills/cerne-authoring/reference/housekeeping.md": [
+diff --git a/internal/skills/cerne-authoring/reference/gauntlet.md b/internal/skills/cerne-authoring/reference/gauntlet.md
+index 8de397a..81d23da 100644
+--- a/internal/skills/cerne-authoring/reference/gauntlet.md
++++ b/internal/skills/cerne-authoring/reference/gauntlet.md
+@@ -65,7 +65,7 @@ The critic's bundle: `cerne gauntlet artifact F-NNNN --out <file>` writes one fi
+ 
+ Passes of the critic (F-0594): before each pass write the notes of that pass alone (the declared deviations and the disposition of each finding of the previous pass) and run `cerne gauntlet pass F-NNNN --notes <file>`; it records the next pass in the backend at once with the HEAD of the project (`--amend` replaces the last one; `--ref <branch>` records that ref's sha, and `artifact --ref` ends the DELTA there; a recorded sha the repository lost skips the DELTA with a warning). Then `cerne gauntlet artifact` carries every pass's notes under `Pass history` (pt-BR: `Histórico das passadas`) in place of the deviations, and, from two passes on, a `DELTA` fence with the diff since the head of the pass before the last (`--since <ref>` overrides it) before the full diff, so the critic does not re-read what it already attacked. `--notes` on `artifact` is refused once passes exist. `cerne gauntlet log F-NNNN` (`--json`) lists the passes and the judge's rounds.
+ 
+-Recording the loop: `cerne gauntlet record F-NNNN --verdict <judge-reply-file>` (the side comes from the stored draw; `--ours A|B` only when no folder was built, and it is refused when it contradicts it) writes the next `Round N` line (pt-BR: `Rodada N`) into the result's `## Gauntlet` in `.docs/` (win, loss or tie for your side, from the reply's last `VERDICT: A|B|TIE` line (pt-BR: `VEREDITO: A|B|EMPATE`); the quote is the last quoted line before it, or `--quote`), and `--critic "<line>"` appends the `Critic findings` line (pt-BR: `Achados do crítico`); then `cerne push`. Do not hand-write those lines. In a pt-BR project it writes the Portuguese forms, and it reads either verdict vocabulary.
++Recording the loop: `cerne gauntlet record F-NNNN --verdict <judge-reply-file>` (the side comes from the stored draw; `--ours A|B` only when no folder was built, and it is refused when it contradicts it) writes the next `Round N` line (pt-BR: `Rodada N`) into the result's `## Gauntlet` in `.docs/` (win, loss or tie for your side, from the reply's last `VERDICT: A|B|TIE` line (pt-BR: `VEREDITO: A|B|EMPATE`); the quote is the last quoted line before it, or `--quote`), and `--critic "<line>"` appends the `Critic findings` line (pt-BR: `Achados do crítico`). It pulls first and sends that `result.md` alone afterwards; a pull conflict records nothing (resolve it, run it again), and `--no-push` only writes the line. Do not hand-write those lines. In a pt-BR project it writes the Portuguese forms, and it reads either verdict vocabulary.
+ 
+ Recording the critic: after each pass of the critic, once its findings have their dispositions, run `cerne gauntlet critic F-NNNN --pass N --majors M` with one `--fixed "<what changed>"`, `--refuted "<file:line>"` or `--limit "<where it is documented>"` per major (each repeatable). A pass whose dispositions do not add up to `--majors` is refused, so no major is left without one. The pass goes to the backend at once, as an event of the feature, and recording a pass number again replaces it. cerne then rewrites the `Critic findings` line (pt-BR: `Achados do crítico`) in the result in `.docs/` from every pass, sums included — `22 majors in 14 passes (r1 3, r3 4, …) — fixed 21 (r1: …); refuted 1 (…); accepted as a limit 0` — replacing a line `record --critic` or a hand wrote; `cerne push` sends it. `cerne gauntlet critic F-NNNN` alone rewrites the line from the passes already recorded, for instance after it was lost in `.docs/`. The pass number is yours (the round it belongs to), and minor findings stay out of the count: keep them in your notes and in the debts. `record --critic` stays for a free-form line.
+ 

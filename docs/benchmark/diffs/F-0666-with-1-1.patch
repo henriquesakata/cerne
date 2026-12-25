@@ -1,0 +1,319 @@
+diff --git a/internal/app/dream.go b/internal/app/dream.go
+index 43d2caf..80d580b 100644
+--- a/internal/app/dream.go
++++ b/internal/app/dream.go
+@@ -81,7 +81,7 @@ func BuildDreamPass(cacheDir, projDir string, roots []string, now time.Time, day
+ 	pass.Read = len(sessions)
+ 	misses := map[string][]string{}
+ 	for _, q := range readQueries(cacheDir) {
+-		if q.Results == 0 && q.Session != "" && !q.TS.Before(pass.Since) {
++		if q.Results == 0 && q.Command != guideCommand && q.Session != "" && !q.TS.Before(pass.Since) {
+ 			misses[q.Session] = append(misses[q.Session], q.Query)
+ 		}
+ 	}
+diff --git a/internal/app/gaps.go b/internal/app/gaps.go
+index e316e1e..9c65ead 100644
+--- a/internal/app/gaps.go
++++ b/internal/app/gaps.go
+@@ -25,7 +25,7 @@ type GapsReport struct {
+ 	LogSince *time.Time `json:"log_since"`
+ }
+ 
+-// Gaps lists the queries with no result from the last days days, grouped and
++// Gaps lists the searches and asks with no result from the last days days, grouped and
+ // shown as the usage report does (countQuery). A query leaves the list when
+ // the same normalized text found results after its last miss; Filled counts
+ // them.
+@@ -39,6 +39,9 @@ func Gaps(cacheDir string, now time.Time, days int) GapsReport {
+ 			ts := q.TS
+ 			r.LogSince = &ts
+ 		}
++		if q.Command == guideCommand {
++			continue // neither a gap nor what fills one
++		}
+ 		key := normalizeQuery(q.Query)
+ 		if q.Results > 0 {
+ 			if q.TS.After(lastHit[key]) {
+diff --git a/internal/app/querylog.go b/internal/app/querylog.go
+index 810944e..4ddde91 100644
+--- a/internal/app/querylog.go
++++ b/internal/app/querylog.go
+@@ -16,7 +16,12 @@ import (
+ // notedelivery.ndjson (F-0590): it stays on this machine, never in the backend.
+ const queryLogFile = "querylog.ndjson"
+ 
+-// QueryRecord is one search or ask as the log keeps it.
++// guideCommand marks a question about cerne itself (F-0666). It is logged and
++// counted like a search, but finding no section is missing guidance, not
++// missing knowledge of the project: the no-answer lists leave it out.
++const guideCommand = "guide"
++
++// QueryRecord is one search, ask or guide question as the log keeps it.
+ type QueryRecord struct {
+ 	TS      time.Time `json:"ts"`
+ 	Command string    `json:"cmd"`
+@@ -31,8 +36,8 @@ type QueryRecord struct {
+ 	Session string `json:"session,omitempty"`
+ }
+ 
+-// RecordQuery appends one line for a search or ask that answered: cmd is
+-// search or ask, channel cli, mcp or ui, actor agent or human, n the number of
++// RecordQuery appends one line for a query that answered: cmd is
++// search, ask or guide, channel cli, mcp or ui, actor agent or human, n the number of
+ // results and top their first ids (three kept). It swallows every error: the
+ // log never changes the answer nor the exit code.
+ // ponytail: the file grows without bound, like notedelivery.ndjson; rotate if it ever matters.
+@@ -63,7 +68,8 @@ type QueryCount struct {
+ 
+ // QueryStats is the query log over a period (F-0590).
+ type QueryStats struct {
+-	Total       int            `json:"total"`
++	Total int `json:"total"`
++	// NoResult and TopNoResult leave the guide questions out (guideCommand).
+ 	NoResult    int            `json:"no_result"`
+ 	ByCommand   map[string]int `json:"by_command"`
+ 	ByChannel   map[string]int `json:"by_channel"`
+@@ -145,7 +151,7 @@ func QueryUsage(cacheDir string, since time.Time) QueryStats {
+ 		st.ByChannel[q.Channel]++
+ 		st.ByActor[q.Actor]++
+ 		countQuery(all, q.Query, q.TS)
+-		if q.Results == 0 {
++		if q.Results == 0 && q.Command != guideCommand {
+ 			st.NoResult++
+ 			countQuery(none, q.Query, q.TS)
+ 		}
+diff --git a/internal/cli/guidecmd.go b/internal/cli/guidecmd.go
+index d7c65d6..82aa4e1 100644
+--- a/internal/cli/guidecmd.go
++++ b/internal/cli/guidecmd.go
+@@ -4,16 +4,19 @@ import (
+ 	"encoding/json"
+ 	"fmt"
+ 	"io"
++	"path/filepath"
+ 	"strings"
+ 
+ 	"github.com/spf13/cobra"
+ 
+ 	"github.com/henriquesakata/cerne/internal/guide"
++	"github.com/henriquesakata/cerne/internal/project"
+ )
+ 
+ func newGuideCmd() *cobra.Command {
+ 	var asJSON, topics bool
+ 	var limit int
++	var dir string
+ 	cmd := &cobra.Command{
+ 		Use:   "guide [question]",
+ 		Short: "Ask how to use cerne: the matching skill, help and FAQ sections",
+@@ -42,6 +45,9 @@ func newGuideCmd() *cobra.Command {
+ 				return nil
+ 			}
+ 			found := guide.Search(corpus, q, limit)
++			if q != "" {
++				recordGuideQuery(cmd, dir, q, found)
++			}
+ 			out := cmd.OutOrStdout()
+ 			if asJSON {
+ 				if found == nil {
+@@ -76,14 +82,38 @@ func newGuideCmd() *cobra.Command {
+ 	cmd.Flags().BoolVar(&asJSON, "json", false, "machine-readable JSON output")
+ 	cmd.Flags().BoolVar(&topics, "topics", false, "list the topics instead of the catalog")
+ 	cmd.Flags().IntVar(&limit, "limit", 3, "maximum number of sections")
+-	// cerne mcp appends --dir <project> to every command it runs; the guide
+-	// reads only the binary, so the flag is accepted and ignored.
+-	var dir string
+-	cmd.Flags().StringVar(&dir, "dir", "", "project directory (ignored: the guide reads only the binary)")
++	// cerne mcp appends --dir <project> to every command it runs; the answer
++	// comes from the binary alone, the flag only says whose query log it is.
++	cmd.Flags().StringVar(&dir, "dir", "", "project directory of the query log (the answer reads only the binary)")
+ 	_ = cmd.Flags().MarkHidden("dir")
+ 	return cmd
+ }
+ 
++// recordGuideQuery logs a question the guide answered (F-0666), each of the
++// first sections as <origin>:<title>. It reads only .cernerc, never
++// resolvePaths, which would clone a missing cache: the guide stays offline.
++// Outside a project there is no log, and nothing is written.
++func recordGuideQuery(cmd *cobra.Command, dir, q string, found []guide.Section) {
++	if dir == "" {
++		dir = "."
++	}
++	cacheDir, err := project.CacheDirAt(dir)
++	if err != nil {
++		return
++	}
++	var top []string
++	for _, s := range found {
++		// The source is faq, "help: …", "skill: …" or "reference: …"; the
++		// references are the skill's own files.
++		origin, _, _ := strings.Cut(s.Source, ":")
++		if origin == "reference" {
++			origin = "skill"
++		}
++		top = append(top, origin+":"+s.Title)
++	}
++	recordQuery(cmd, filepath.Join(cacheDir, "repo"), "guide", q, len(found), top)
++}
++
+ // printTopics lists what a question can be about: the skill sections and the
+ // FAQ questions. The command sections are left out; `cerne --help` lists them.
+ func printTopics(out io.Writer, corpus []guide.Section) {
+diff --git a/internal/cli/guidelog_test.go b/internal/cli/guidelog_test.go
+new file mode 100644
+index 0000000..7e23eec
+--- /dev/null
++++ b/internal/cli/guidelog_test.go
+@@ -0,0 +1,114 @@
++package cli
++
++import (
++	"os"
++	"path/filepath"
++	"strings"
++	"testing"
++	"time"
++
++	"github.com/henriquesakata/cerne/internal/app"
++)
++
++// F-0666 crit. 1: a guide question adds a line with the command, the text, the
++// number of sections, the first three as <origin>:<title> and the session.
++func TestGuideRecordsQuestion(t *testing.T) {
++	projDir, repoDir := queryProject(t)
++	t.Setenv("CERNE_ACTOR", "agent")
++	t.Setenv("CLAUDE_CODE_SESSION_ID", "s-1")
++	t.Chdir(projDir)
++	const q = "how do I start a feature?"
++	out, err := execCerne(t, "guide", q, "--limit", "5")
++	if err != nil {
++		t.Fatalf("guide: %v\n%s", err, out)
++	}
++	if _, err := jsonExec(projDir, false)([]string{"guide", "--json", "zzzzqqqq"}, ""); err != nil {
++		t.Fatal(err)
++	}
++	got := queryLog(t, repoDir)
++	if len(got) != 2 {
++		t.Fatalf("lines = %+v, want 2", got)
++	}
++	a, b := got[0], got[1]
++	if a.Command != "guide" || a.Channel != "cli" || a.Actor != "agent" || a.Query != q ||
++		a.Results != 5 || len(a.Top) != 3 || a.Session != "s-1" {
++		t.Fatalf("first = %+v", a)
++	}
++	for _, id := range a.Top {
++		origin, title, _ := strings.Cut(id, ":")
++		if (origin != "faq" && origin != "skill" && origin != "help") || title == "" || !strings.Contains(out, "## "+title+"  (") {
++			t.Fatalf("top id %q is not <origin>:<title> of a printed section\n%s", id, out)
++		}
++	}
++	if b.Command != "guide" || b.Channel != "mcp" || b.Query != "zzzzqqqq" || b.Results != 0 || len(b.Top) != 0 {
++		t.Fatalf("second = %+v", b)
++	}
++}
++
++// F-0666 crit. 1: the catalog, --topics and --json without a question record
++// nothing, and neither does a read-only MCP server.
++func TestGuideWithoutQuestionRecordsNothing(t *testing.T) {
++	projDir, repoDir := queryProject(t)
++	for _, args := range [][]string{{"guide"}, {"guide", "--topics"}, {"guide", "--json"}, {"guide", "feature", "--topics"}} {
++		if out, err := execCerne(t, append(args, "--dir", projDir)...); err != nil {
++			t.Fatalf("%v: %v\n%s", args, err, out)
++		}
++	}
++	if _, err := jsonExec(projDir, true)([]string{"guide", "--json", "feature"}, ""); err != nil {
++		t.Fatal(err)
++	}
++	if got := queryLog(t, repoDir); len(got) != 0 {
++		t.Fatalf("lines = %+v, want none", got)
++	}
++}
++
++// F-0666 crit. 5: the log is private and a failed write leaves the answer as
++// it was; outside a project the guide still answers.
++func TestGuideLogNeverChangesTheAnswer(t *testing.T) {
++	projDir, repoDir := queryProject(t)
++	path := filepath.Join(filepath.Dir(repoDir), "querylog.ndjson")
++	ask := func(dir string) string {
++		t.Helper()
++		t.Chdir(dir)
++		out, err := execCerne(t, "guide", "start a feature")
++		if err != nil {
++			t.Fatalf("guide: %v\n%s", err, out)
++		}
++		return out
++	}
++	want := ask(projDir)
++	fi, err := os.Stat(path)
++	if err != nil || fi.Mode().Perm() != 0o600 && os.PathSeparator == '/' {
++		t.Fatalf("log = %v, %v; want 0600", fi, err)
++	}
++	if err := os.Remove(path); err != nil {
++		t.Fatal(err)
++	}
++	if err := os.Mkdir(path, 0o700); err != nil {
++		t.Fatal(err)
++	}
++	if got := ask(projDir); got != want {
++		t.Fatalf("a failed write changed the answer:\n%s", got)
++	}
++	if got := ask(t.TempDir()); got != want {
++		t.Fatalf("outside a project:\n%s", got)
++	}
++}
++
++// F-0666 crit. 4: gaps lists search and ask only; a guide line neither shows
++// up nor fills a search gap, and the usage report's no-answer list is the same.
++func TestGuideQueriesStayOutOfGaps(t *testing.T) {
++	dir, now := t.TempDir(), time.Now()
++	app.RecordQuery(dir, now.Add(-2*time.Minute), "search", "cli", "agent", "deploy", 0, nil)
++	app.RecordQuery(dir, now.Add(-time.Minute), "guide", "cli", "agent", "deploy", 1, []string{"faq:x"})
++	app.RecordQuery(dir, now, "guide", "cli", "agent", "como faço", 0, nil)
++	r := app.Gaps(dir, now, 7)
++	if len(r.Gaps) != 1 || r.Gaps[0].Query != "deploy" || r.Filled != 0 {
++		t.Fatalf("gaps = %+v", r)
++	}
++	st := app.QueryUsage(dir, now.Add(-time.Hour))
++	if st.Total != 3 || st.ByCommand["guide"] != 2 || st.NoResult != 1 ||
++		len(st.TopNoResult) != 1 || st.TopNoResult[0].Query != "deploy" {
++		t.Fatalf("usage = %+v", st)
++	}
++}
+diff --git a/internal/cli/main_test.go b/internal/cli/main_test.go
+index c5d0cf9..7662a4b 100644
+--- a/internal/cli/main_test.go
++++ b/internal/cli/main_test.go
+@@ -43,6 +43,9 @@ func TestMain(m *testing.M) {
+ 		panic(err)
+ 	}
+ 	os.Setenv("CERNE_CONFIG_DIR", dir)
++	// F-0666: guide logs its question in the project above the working
++	// directory, here this repo: keep it out of the real cache.
++	os.Setenv("CERNE_CACHE_DIR", filepath.Join(dir, "cache"))
+ 	// F-0628: no test reads the machine's Copilot sessions: its home is empty
+ 	// and no shell id names a session in it.
+ 	os.Setenv("COPILOT_HOME", filepath.Join(dir, "copilot"))
+diff --git a/internal/guide/faq.md b/internal/guide/faq.md
+index efb24fe..e7b9f33 100644
+--- a/internal/guide/faq.md
++++ b/internal/guide/faq.md
+@@ -439,8 +439,8 @@ Run `cerne init --knowledge`. It marks the project (`[project] knowledge = true`
+ ## Q: How do I run cerne only as a knowledge base, without the kanban? How do I turn the feature flow off and back on? How do I hide Kanban, Brainstorming, Mirror and the card screens? Why does cerne feature new refuse with features.enabled off? Como rodar o cerne só como base de conhecimento, sem kanban?
+ A person runs `cerne settings set features.enabled false --scope project` (or the Settings screen of `cerne ui`; `cerne init --knowledge` writes it for you). An agent is refused: the key is the owner's decision. With it off, the menu drops Kanban, Brainstorming, Pendings, Ideas, Mirror and Manage, those addresses fall back to the Dashboard, the Dashboard loses the gates strip and the feature cards, the session rules are the knowledge project's, and `cerne feature new`, `epic new`, `task new` and `bug new` refuse and write nothing. Nothing is deleted: `#/f/<id>`, `cerne search`, `cerne ask` and `cerne show` still find every feature. To come back: `cerne settings set features.enabled true --scope project`; every screen and command returns with the cards you had.
+ 
+-## Q: Where do I see what the agents searched in the knowledge base and did not find? How many queries did the agents make, which questions repeat most, and what knowledge did they record? Are my queries logged, and where? Onde vejo o que os agentes pesquisaram e não acharam na base?
+-In `cerne ui`, Health > Agents usage (`#/usage`), for 7 or 30 days. On top, the latest 20 queries, live, with actor, channel and result count; a click opens one in Search. Then what to do next: a question with no result twice or more is a gap, with `cerne note new "<question>"` to copy; notes that never reached an agent link to the Notes filter; with no agent query in a week, connect the agents with `cerne hook install` and `cerne mcp`. Below: knowledge created by kind and actor (from the backend's events), queries by command, channel and actor, the most repeated questions, those with no answer, and the notes most delivered. The Dashboard's Agents usage card has the 7-day counts. Each `cerne search` and `cerne ask` (not `search --works` nor `ask --warm`), from the terminal, the MCP tools or the Search and Ask screens, adds a line with its text to `querylog.ndjson` in the project cache: private (0600), per machine, never in the backend; a failed write never fails the query. Queries count from the release that writes the log.
++## Q: Where do I see what the agents searched in the knowledge base and did not find? How many queries did the agents make, which questions repeat most, and what knowledge did they record? Are my queries logged, and where? Onde vejo o que os agentes pesquisaram e não acharam na base? Onde vejo o que os agentes perguntam ao guide?
++In `cerne ui`, Health > Agents usage (`#/usage`), for 7 or 30 days. On top, the latest 20 queries, live, with actor, channel and result count; a click opens one in Search. Then what to do next: a question with no result twice or more is a gap, with `cerne note new "<question>"` to copy; notes that never reached an agent link to the Notes filter; with no agent query in a week, connect the agents with `cerne hook install` and `cerne mcp`. Below: knowledge created by kind and actor (from the backend's events), queries by command, channel and actor, the most repeated questions, those with no answer, and the notes most delivered. The Dashboard's Agents usage card has the 7-day counts. Each `cerne search` and `cerne ask` (not `search --works` nor `ask --warm`), from the terminal, the MCP tools or the Search and Ask screens, adds a line with its text to `querylog.ndjson` in the project cache: private (0600), per machine, never in the backend; a failed write never fails the query. A `cerne guide "<question>"` is logged too, outside `cerne gaps` and the no-answer list. Queries count from the release that writes the log.
+ 
+ 
+ ## Q: Which questions did the agents ask that the knowledge base did not answer? How does an agent list the gaps and fill them without the screen? Quais perguntas os agentes fizeram que a base não respondeu?
+diff --git a/internal/guide/testdata/audit_questions.tsv b/internal/guide/testdata/audit_questions.tsv
+index 0c3e517..68fff80 100644
+--- a/internal/guide/testdata/audit_questions.tsv
++++ b/internal/guide/testdata/audit_questions.tsv
+@@ -922,3 +922,4 @@ how do I mirror cards to GitLab?	faq	How do I mirror cards to GitHub, GitLab, Gi
+ how do I mirror cards to Gitea?	faq	How do I mirror cards to GitHub, GitLab, Gitea, Jira or Trello?
+ how do I mirror cards to Trello?	faq	How do I mirror cards to GitHub, GitLab, Gitea, Jira or Trello?
+ settings	faq	How do I change a project setting from the CLI?
++onde vejo o que os agentes perguntam ao guide?	faq	Where do I see what the agents searched in the knowledge base
