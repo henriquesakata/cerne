@@ -66,12 +66,11 @@ func SearchEntities(dbPath, query string, limit int) ([]EntityResult, bool, erro
 	if err := fillSnippets(db, match, res); err != nil {
 		return nil, false, err
 	}
-	terms := keywordTerms(query)
-	if len(res) >= limit || ftsSyntax.MatchString(query) || len(terms) < 2 {
+	if len(res) >= limit || ftsSyntax.MatchString(query) || len(keywordTerms(query)) < 2 {
 		return res, false, nil
 	}
 	// limit suffices: at most len(res) of the top limit are already listed.
-	more, err := coverageEntities(db, terms, limit)
+	more, err := coverageEntities(db, searchTerms(query), limit)
 	if err != nil {
 		return nil, false, err
 	}
@@ -155,7 +154,7 @@ func SearchCurrent(dbPath, query string, limit int) ([]EntityResult, error) {
 
 	var res []EntityResult
 	var match string
-	if terms := keywordTerms(query); len(terms) > 0 && !ftsSyntax.MatchString(query) {
+	if terms := searchTerms(query); len(terms) > 0 && !ftsSyntax.MatchString(query) {
 		res, match, err = coverageRank(db, terms, currentKnowledge)
 		n := min(len(terms), maxCoverageTerms)
 		res = slices.DeleteFunc(res, func(r EntityResult) bool { return 2*r.Coverage < n })
