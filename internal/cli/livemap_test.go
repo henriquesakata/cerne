@@ -188,3 +188,52 @@ func TestBriefOnlyHistory(t *testing.T) {
 		[]string{"Only history here. Everything, history included: cerne brief --all\n"},
 		[]string{"Empty project", "Card rejected"})
 }
+
+// F-0744 crit. 2, 5
+func TestStatusCountsDone(t *testing.T) {
+	projDir, _, repoDir := setupProject(t)
+	seedLiveMap(t, repoDir)
+
+	wantText(t, runOK(t, "status", "--dir", projDir), []string{
+		"IMPLEMENTED (1)", "DONE (2), not listed: cerne feature list --state done\n", "Total: 6 feature(s)",
+	}, []string{"Card done", "No open card"})
+	wantText(t, runOK(t, "status", "--all", "--dir", projDir), []string{
+		"DONE (2)\n", "F-0005  Card done\n", "F-0006  Card done too\n", "Card superseded", "Total: 7 feature(s)",
+	}, []string{"not listed"})
+}
+
+// F-0744 crit. 4, 5
+func TestStatusListsOpenEpics(t *testing.T) {
+	projDir, _, repoDir := setupProject(t)
+	saveMap(t, repoDir, saveCards(repoDir,
+		store.Feature{ID: "F-0001", Title: "Epic with open child", State: domain.StateDone},
+		store.Feature{ID: "F-0002", Title: "Child finished", Parent: "F-0001", State: domain.StateDone},
+		store.Feature{ID: "F-0003", Title: "Child open", Parent: "F-0001", State: domain.StateApproved},
+		store.Feature{ID: "F-0004", Title: "Epic finished", State: domain.StateDone},
+		store.Feature{ID: "F-0005", Title: "Child of finished", Parent: "F-0004", State: domain.StateDone},
+		store.Feature{ID: "F-0006", Title: "Epic still open", State: domain.StateImplemented},
+		store.Feature{ID: "F-0007", Title: "Its done child", Parent: "F-0006", State: domain.StateDone},
+	))
+
+	for _, view := range [][]string{nil, {"--active"}} {
+		wantText(t, runOK(t, append([]string{"status", "--dir", projDir}, view...)...), []string{
+			"EPICS (2)", "Epic with open child — 1/2 implemented", "F-0003  [approved]",
+			"Epic still open — 1/1 implemented",
+			"1 finished epic(s), not listed: cerne status --all\n",
+		}, []string{"Child finished", "Epic finished", "Child of finished", "Its done child"})
+	}
+	wantText(t, runOK(t, "status", "--all", "--dir", projDir), []string{
+		"EPICS (3)", "F-0002  [done]  Child finished", "Epic finished — 1/1 implemented",
+		"F-0005  [done]", "F-0007  [done]",
+	}, []string{"not listed"})
+}
+
+// F-0744 crit. 8
+func TestStatusAllDone(t *testing.T) {
+	projDir, _, repoDir := setupProject(t)
+	seedAllDone(t, repoDir)
+
+	const line = "No open card: all 2 are done. List them: cerne feature list --state done\n"
+	wantText(t, runOK(t, "status", "--dir", projDir), []string{line, "Total: 2 feature(s)"}, []string{"Card done", "not listed"})
+	wantText(t, runOK(t, "status", "--active", "--dir", projDir), []string{line}, []string{"Card done"})
+}

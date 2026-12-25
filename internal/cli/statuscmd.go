@@ -4,7 +4,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"sort"
+	"maps"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -40,12 +41,12 @@ var statusDefaultGroups = []statusGroup{
 	{domain.StateApproved, "APPROVED"},
 	{domain.StateCandidate, "CANDIDATES"},
 	{domain.StateImplemented, "IMPLEMENTED"},
-	// done (F-0131) is accepted history: shown by default like implemented
-	// (the kanban's Done column), hidden by --active with the rest.
-	{domain.StateDone, "DONE"},
 }
 
+// statusTerminalGroups are listed only with --all; done cards are counted by
+// default (F-0744).
 var statusTerminalGroups = []statusGroup{
+	{domain.StateDone, "DONE"},
 	{domain.StateSuperseded, "SUPERSEDED"},
 	{domain.StateRejected, "REJECTED"},
 }
@@ -168,6 +169,19 @@ func runStatus(cmd *cobra.Command, dir string, all, active, asJSON bool) error {
 		shown = append(shown, renderGroup{g.header, fs})
 	}
 
+	// F-0744: without --all the done cards are one line, not a list.
+	full := all && !active
+	done, open := 0, 0
+	for _, f := range features {
+		switch f.State {
+		case domain.StateDone:
+			done++
+		case domain.StateSuperseded, domain.StateRejected:
+		default:
+			open++
+		}
+	}
+
 	for _, g := range shown {
 		fmt.Fprintf(out, "%s (%d)\n", g.header, len(g.features))
 		for _, f := range g.features {
@@ -175,9 +189,20 @@ func runStatus(cmd *cobra.Command, dir string, all, active, asJSON bool) error {
 		}
 		fmt.Fprintln(out)
 	}
+	const listDone = "cerne feature list --state done"
+	switch {
+	case full || done == 0:
+	case open == 0:
+		fmt.Fprintf(out, "No open card: all %d are done. List them: %s\n\n", done, listDone)
+	case !active:
+		fmt.Fprintf(out, "DONE (%d), not listed: %s\n\n", done, listDone)
+	}
+	if !full && !active {
+		total += done
+	}
 	fmt.Fprintf(out, "Total: %d feature(s)\n", total)
 
-	renderEpics(out, features)
+	renderEpics(out, features, full)
 
 	// Historical entities are terminal by definition; they only show under
 	// --all, in their own section after the feature totals.
@@ -211,46 +236,20 @@ func statusLine(f store.Feature, width int) string {
 	return b.String()
 }
 
-// renderEpics prints the EPICS section: every feature that has at least one
-// live child (not superseded/rejected), with its implemented/total progress and
-// the live children listed underneath. Epics are sorted by ID; a child pointing
-// at a missing parent is left to the lint, not shown here. No output when there
-// are no epics.
-func renderEpics(out io.Writer, features []store.Feature) {
-	byID := make(map[string]store.Feature, len(features))
-	for _, f := range features {
-		byID[f.ID] = f
+// renderEpics prints the EPICS section: the open epics with their
+// implemented/total progress and, underneath, the live children not yet done;
+// finished epics are counted (F-0744). With full, every epic and child is
+// listed. A child pointing at a missing parent is left to the lint, not shown
+// here. No output when there are no epics.
+func renderEpics(out io.Writer, features []store.Feature, full bool) {
+	rows, finished := epicRows(features)
+	if full {
+		finished = 0
+	} else {
+		rows = slices.DeleteFunc(rows, func(r epicRow) bool { return !r.open })
 	}
-	childrenByParent := store.ChildrenByParent(features)
-	epicIDs := make([]string, 0, len(childrenByParent))
-	for id := range childrenByParent {
-		epicIDs = append(epicIDs, id)
-	}
-	sort.Strings(epicIDs)
 
-	type epicRow struct {
-		epic     store.Feature
-		children []store.Feature
-	}
-	var rows []epicRow
-	for _, id := range epicIDs {
-		epic, ok := byID[id]
-		if !ok {
-			continue // dangling parent: a lint concern
-		}
-		var live []store.Feature
-		for _, c := range childrenByParent[id] {
-			if c.State == domain.StateSuperseded || c.State == domain.StateRejected {
-				continue
-			}
-			live = append(live, c)
-		}
-		if len(live) == 0 {
-			continue
-		}
-		rows = append(rows, epicRow{epic, live})
-	}
-	if len(rows) == 0 {
+	if len(rows) == 0 && finished == 0 {
 		return
 	}
 
@@ -259,9 +258,55 @@ func renderEpics(out io.Writer, features []store.Feature) {
 		done, total := store.EpicProgress(r.children)
 		fmt.Fprintf(out, "  %s  %s — %d/%d implemented\n", r.epic.ID, r.epic.Title, done, total)
 		for _, c := range r.children {
+			if !full && c.State == domain.StateDone {
+				continue // counted in n/m
+			}
 			fmt.Fprintf(out, "    %s  [%s]  %s\n", c.ID, statusStateShort[c.State], c.Title)
 		}
 	}
+	if finished > 0 {
+		fmt.Fprintf(out, "  %d finished epic(s), not listed: cerne status --all\n", finished)
+	}
+}
+
+// epicRow is a card with at least one live child (not superseded/rejected).
+// It is open while the card is not finished or a live child is not done.
+type epicRow struct {
+	epic     store.Feature
+	children []store.Feature
+	open     bool
+}
+
+// epicRows returns the epics sorted by id and how many of them are finished.
+func epicRows(features []store.Feature) (rows []epicRow, finished int) {
+	byID := make(map[string]store.Feature, len(features))
+	for _, f := range features {
+		byID[f.ID] = f
+	}
+	childrenByParent := store.ChildrenByParent(features)
+	for _, id := range slices.Sorted(maps.Keys(childrenByParent)) {
+		epic, ok := byID[id]
+		if !ok {
+			continue // dangling parent: a lint concern
+		}
+		r := epicRow{epic: epic, open: epic.State != domain.StateDone &&
+			epic.State != domain.StateSuperseded && epic.State != domain.StateRejected}
+		for _, c := range childrenByParent[id] {
+			if c.State == domain.StateSuperseded || c.State == domain.StateRejected {
+				continue
+			}
+			r.children = append(r.children, c)
+			r.open = r.open || c.State != domain.StateDone
+		}
+		if len(r.children) == 0 {
+			continue
+		}
+		if !r.open {
+			finished++
+		}
+		rows = append(rows, r)
+	}
+	return rows, finished
 }
 
 // activeCaveats are the caveats still in force (F-0699), in id order.
