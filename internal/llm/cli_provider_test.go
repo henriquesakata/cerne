@@ -321,7 +321,7 @@ func TestAgentProviderAllowlistFlags(t *testing.T) {
 	wantList := "Read,Grep,Glob," +
 		"Bash(cerne search:*),Bash(cerne show:*),Bash(cerne brief:*),Bash(cerne status:*)," +
 		"Bash(cerne note list:*),Bash(cerne note show:*),Bash(cerne reference list:*),Bash(cerne decision list:*)," +
-		"Bash(cerne idea list:*),Bash(cerne feature list:*),Bash(cerne research list:*),Bash(cerne spec check:*)"
+		"Bash(cerne idea list:*),Bash(cerne spec check:*)"
 	wantDenied := "Read(.env),Read(.env.*),Read(**/credentials*),Read(**/*.pem),Read(**/*.key)"
 	want := []string{"-p", "--output-format", "json", "--setting-sources", "project,local", "--strict-mcp-config", "--allowedTools", wantList, "--disallowedTools", wantDenied}
 	if !reflect.DeepEqual(gotArgs, want) {
@@ -349,7 +349,7 @@ func TestAgentReadToolsIncludesNativeReaders(t *testing.T) {
 
 // TestAgentReadToolsDeniesWrites (F-0258 criterion 3): no rule may authorize a
 // mutating native tool, and every Bash(...) rule must stay inside the closed
-// set of the 12 cerne read commands — the allowlist grows only by scoped
+// set of the 10 cerne read commands — the allowlist grows only by scoped
 // native readers, never by shell surface.
 func TestAgentReadToolsDeniesWrites(t *testing.T) {
 	cerneBashRules := map[string]bool{
@@ -362,8 +362,6 @@ func TestAgentReadToolsDeniesWrites(t *testing.T) {
 		"Bash(cerne reference list:*)": true,
 		"Bash(cerne decision list:*)":  true,
 		"Bash(cerne idea list:*)":      true,
-		"Bash(cerne feature list:*)":   true, // F-0744: brief and status name it
-		"Bash(cerne research list:*)":  true, // F-0744: brief names it
 		"Bash(cerne spec check:*)":     true,
 	}
 	for _, rule := range AgentReadTools {
@@ -418,9 +416,6 @@ func TestAgentReadToolsNoWriteCommands(t *testing.T) {
 	banned := []string{"feature", "new", "approve", "start", "complete", "accept",
 		"reject", "retire", "push", "import", "retag", "substituir", "work", "hook"}
 	for _, rule := range AgentReadTools {
-		if rule == "Bash(cerne feature list:*)" {
-			continue // F-0744: that one subcommand only reads; this exact rule only
-		}
 		for _, b := range banned {
 			if strings.Contains(rule, b) {
 				t.Fatalf("allowlist rule %q covers write-adjacent token %q", rule, b)

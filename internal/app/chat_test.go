@@ -679,12 +679,8 @@ func TestBuildChatSystemPromptIdeasOnDemand(t *testing.T) {
 	}
 	cli, _ := BuildChatSystemPrompt(repoDir, projDir, project.Config{LLM: project.LLMConfig{Mode: "claude-cli"}}, false)
 	_, rest, _ := strings.Cut(cli, "Allowed commands:")
-	// F-0744: brief and status name the last two.
-	allowed, _, _ := strings.Cut(rest, ". When")
-	for _, want := range []string{"cerne idea list", "cerne feature list", "cerne research list"} {
-		if !strings.Contains(allowed, want) {
-			t.Fatalf("claude-cli allowed commands lack %s: %q", want, allowed)
-		}
+	if allowed, _, _ := strings.Cut(rest, ". When"); !strings.Contains(allowed, "cerne idea list") {
+		t.Fatalf("claude-cli allowed commands lack idea list: %q", allowed)
 	}
 }
 
