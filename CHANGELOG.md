@@ -32,6 +32,9 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
 - `cerne context` may list fewer notes than before. Use `cerne context <id>
   --all` for the full list. The `Left out` line of `feature start`, `work
   start` and `handoff take` now names that command.
+- A note left out comes back when you cite it in the spec or plan. Reading it,
+  or `cerne note feedback <card> --helped`, counts only after
+  `cerne context <card> --all` showed it on that card.
 
 ## [0.21.3] - 2026-12-24
 
