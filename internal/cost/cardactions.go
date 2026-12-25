@@ -19,7 +19,7 @@ type Actions struct {
 }
 
 // CardActions reads, once, the transcripts of the sessions that worked on
-// cards. A tool call counts on the card its session was bound to at that line.
+// cards. A tool call counts on the card its session, or its subagent, was bound to at that line.
 // A card with no tool call read has no entry: nothing is known of it.
 func CardActions(cacheDir, repoDir string, roots, cards []string) (map[string]Actions, error) {
 	b, err := NewBinder(cacheDir, repoDir)
@@ -38,6 +38,7 @@ func CardActions(cacheDir, repoDir string, roots, cards []string) (map[string]Ac
 	out := map[string]Actions{}
 	for sess, fs := range files {
 		for _, f := range fs {
+			spawned := map[string]time.Time{}
 			err := eachLine(f.abs, func(line []byte) {
 				if !bytes.Contains(line, assistantMark) || !bytes.Contains(line, toolUseMark) {
 					return
@@ -46,6 +47,7 @@ func CardActions(cacheDir, repoDir string, roots, cards []string) (map[string]Ac
 					Type      string    `json:"type"`
 					Timestamp time.Time `json:"timestamp"`
 					Cwd       string    `json:"cwd"`
+					AgentID   string    `json:"agentId"`
 					Message   struct {
 						Content []dreamBlock `json:"content"`
 					} `json:"message"`
@@ -53,7 +55,10 @@ func CardActions(cacheDir, repoDir string, roots, cards []string) (map[string]Ac
 				if json.Unmarshal(line, &l) != nil || l.Type != "assistant" {
 					return
 				}
-				card := b.EntityAt(sess, l.Timestamp)
+				if _, ok := spawned[l.AgentID]; !ok {
+					spawned[l.AgentID] = l.Timestamp
+				}
+				card := b.entityOfCall(sess, l.AgentID, spawned[l.AgentID], l.Timestamp)
 				if !slices.Contains(cards, card) {
 					return
 				}

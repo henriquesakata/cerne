@@ -110,8 +110,8 @@ func deliveredCards(features []store.Feature) []store.Feature {
 }
 
 // firedCards reads, once for every proposal of an ingestion, what the delivered
-// cards ran and edited. The paths come relative to the repository. What cannot
-// be read leaves its cards without a record.
+// cards ran and edited. The paths come relative to the repository. No cards
+// when they were not read: the count is unknown, not zero.
 func firedCards(repoDir, projDir string) (cards []string, acts map[string]cost.Actions) {
 	features, err := store.LoadAllFeatures(repoDir)
 	if err != nil {
@@ -120,7 +120,9 @@ func firedCards(repoDir, projDir string) (cards []string, acts map[string]cost.A
 	for _, f := range deliveredCards(features) {
 		cards = append(cards, f.ID)
 	}
-	acts, _ = cost.CardActions(cacheOf(repoDir), repoDir, cost.ClaudeRoots(), cards)
+	if acts, err = cost.CardActions(cacheOf(repoDir), repoDir, cost.ClaudeRoots(), cards); err != nil {
+		return nil, nil
+	}
 	// git names the checkout by its real path, a session may use the other.
 	roots := []string{project.MainCheckout(projDir), projDir}
 	for card, a := range acts {
@@ -152,10 +154,10 @@ func repoRel(roots []string, e cost.Edit) string {
 	return ""
 }
 
-// firedIn counts where when would have fired; nil for a condition no command
-// nor file calls (always, subject).
+// firedIn counts where when would have fired; nil when nothing was read and
+// for a condition no command nor file calls (always, subject).
 func firedIn(when, cards []string, acts map[string]cost.Actions) *store.DreamFired {
-	if len(when) == 0 || slices.Contains(when, domain.TriggerAlways) || slices.Contains(when, domain.TriggerSubject) {
+	if len(cards) == 0 || len(when) == 0 || slices.Contains(when, domain.TriggerAlways) || slices.Contains(when, domain.TriggerSubject) {
 		return nil
 	}
 	var f store.DreamFired

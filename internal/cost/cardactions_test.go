@@ -2,6 +2,7 @@ package cost
 
 import (
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -25,13 +26,15 @@ func TestCardActions(t *testing.T) {
 		line(6, "Edit", `{"file_path":"/w/a.go"}`),
 		`{"type":"user","message":{"content":"Bash tool_use"}}`)
 	writeLines(t, root, "-p/s/subagents/agent-1.jsonl", line(3, "Write", `{"file_path":"/w/b.go"}`))
+	bindAt(t, in.CacheDir, "s", "2", "F-0002", at(2)) // a subagent on another card than its session
+	writeLines(t, root, "-p/s/subagents/agent-2.jsonl", strings.Replace(line(4, "Bash", `{"command":"ls"}`), "{", `{"agentId":"2",`, 1))
 	got, err := CardActions(in.CacheDir, in.RepoDir, in.Roots, []string{"F-0001", "F-0002", "F-0003"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	want := map[string]Actions{
 		"F-0001": {Commands: []string{"git tag"}, Edits: []Edit{{"/w/b.go", "/w"}}},
-		"F-0002": {Edits: []Edit{{"/w/a.go", "/w"}}},
+		"F-0002": {Commands: []string{"ls"}, Edits: []Edit{{"/w/a.go", "/w"}}},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("got %+v", got)
