@@ -124,12 +124,18 @@ type TaskPack struct {
 // TaskContext assembles the package of id within budget tokens (<= 0: the
 // default).
 func TaskContext(repoDir, id string, budget int) (TaskPack, error) {
-	return taskContext(repoDir, id, budget, true)
+	return taskContext(repoDir, id, budget, true, PackCut{})
+}
+
+// TaskContextCut is TaskContext with what the delivery log and the answers say
+// (F-0743).
+func TaskContextCut(repoDir, id string, budget int, cut PackCut) (TaskPack, error) {
+	return taskContext(repoDir, id, budget, true, cut)
 }
 
 // taskContext is TaskContext, ring (d) only with content: the benchmark of
 // criterion 15 times the package with and without it.
-func taskContext(repoDir, id string, budget int, content bool) (TaskPack, error) {
+func taskContext(repoDir, id string, budget int, content bool, cut PackCut) (TaskPack, error) {
 	if budget <= 0 {
 		budget = DefaultContextBudget
 	}
@@ -149,7 +155,7 @@ func taskContext(repoDir, id string, budget int, content bool) (TaskPack, error)
 	if err != nil {
 		return TaskPack{}, err
 	}
-	p := TaskPack{ID: t.f.ID, Title: t.f.Title, State: string(t.f.State), Items: t.neighbourhood(repoDir, notes, refs, decs, true, content),
+	p := TaskPack{ID: t.f.ID, Title: t.f.Title, State: string(t.f.State), Items: t.neighbourhood(repoDir, notes, refs, decs, true, content, cut),
 		Components: t.f.Components, Budget: budget}
 	for i, it := range p.Items { // ring (a) holds only what is in force
 		if it.Ring == "a" && (it.Kind == "note" || it.Kind == "decision") {
@@ -195,7 +201,7 @@ func TaskIndex(repoDir, id string) ([]ContextItem, error) {
 	if err != nil {
 		return nil, err
 	}
-	return t.neighbourhood(repoDir, notes, nil, nil, false, false), nil
+	return t.neighbourhood(repoDir, notes, nil, nil, false, false, PackCut{}), nil
 }
 
 // StageDoc is the document of a feature's stage (F-0338) among the real ones
@@ -308,8 +314,9 @@ func linkedBody(file string) (string, error) {
 }
 
 // neighbourhood lists rings (a) to (c), and (d) with content; without full only
-// notes are listed and no other entity is loaded.
-func (t task) neighbourhood(repoDir string, notes []store.Note, refs []store.Reference, decs []store.Decision, full, content bool) []ContextItem {
+// notes are listed and no other entity is loaded. cut leaves out of rings (b)
+// and (c) what a `noise` answer rejects, and orders ring (c) (F-0743).
+func (t task) neighbourhood(repoDir string, notes []store.Note, refs []store.Reference, decs []store.Decision, full, content bool, cut PackCut) []ContextItem {
 	byID := make(map[string]store.Note, len(notes))
 	for _, n := range notes {
 		byID[n.ID] = n
@@ -336,6 +343,10 @@ func (t task) neighbourhood(repoDir string, notes []store.Note, refs []store.Ref
 		it := ContextItem{ID: id, Ring: ring, Why: why}
 		if n, ok := byID[id]; ok {
 			if n.State != domain.NoteActive { // a superseded rule never reaches the agent as one in force
+				return
+			}
+			if (ring == "b" || ring == "c") && cut.Cut[id].Noise {
+				seen[id] = true // not back through the search index
 				return
 			}
 			it.Kind, it.Title, it.State, it.Gist, it.Sources = "note", n.Title, string(n.State), n.Gist, sources[id]
@@ -466,6 +477,18 @@ func (t task) neighbourhood(repoDir string, notes []store.Note, refs []store.Ref
 		}
 		return strings.Compare(a.id, b.id)
 	})
+	// What helped a delivered card in that component first, what was left
+	// unread there or in the epic last (F-0743).
+	group := func(h hit) int {
+		if cut.Helped[NoteContext{Note: h.id, Context: "component:" + h.why}] {
+			return 0
+		}
+		if _, rejected := cut.Cut[h.id]; rejected {
+			return 2
+		}
+		return 1
+	}
+	slices.SortStableFunc(byTag, func(a, b hit) int { return group(a) - group(b) })
 	for _, h := range byTag {
 		add(h.id, "c", h.why)
 	}
