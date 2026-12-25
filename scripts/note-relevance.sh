@@ -4,12 +4,13 @@
 # Offline and read-only: each delivered card is measured on a throwaway copy of
 # the backend as it was right before the card started.
 #
-# usage: scripts/note-relevance.sh <cache-dir> [cerne-binary]... --until YYYY-MM-DD [--since YYYY-MM-DD] [--sample N] [--jobs N]
+# usage: scripts/note-relevance.sh <cache-dir> [cerne-binary]... --until YYYY-MM-DD [--since YYYY-MM-DD|INSTANT] [--sample N] [--jobs N]
 #   cache-dir      a cerne project cache (holds repo/), e.g. ~/Library/Caches/cerne/cerne
 #   cerne-binary   defaults to `cerne` on PATH; with more than one, all are measured on
 #                  the same cards and each is compared with the first
 #   --until        cut-off, the whole day in UTC: later commits are ignored, so a round can be repeated
-#   --since        only the cards started from this day on (UTC)
+#   --since        only the cards started from then on: a day (from its first instant,
+#                  UTC) or an RFC 3339 instant with its offset
 #   --sample       measure only N cards, always the same ones for the same N: a quick
 #                  answer whose command repeats its figures (default: every card)
 #   --jobs         cards measured at once (default: half the cores); a card costs some 9 s
@@ -42,14 +43,33 @@ CUTS = (3, 5, 10, None)
 NAMES = string.ascii_uppercase
 NOTE = re.compile(r"\bN-\d{4,}\b", re.I)
 
+def moment(stamp):
+    """An RFC 3339 time, to the second."""
+    return datetime.datetime.fromisoformat(re.sub(r"\.\d+", "", stamp).replace("Z", "+00:00"))
+
+
+def since(text):
+    """A day or an RFC 3339 instant, as the instant it starts."""
+    if "T" not in text:
+        return datetime.datetime.combine(datetime.date.fromisoformat(text), datetime.time(), datetime.timezone.utc)
+    at = moment(text)
+    if at.tzinfo is None:
+        raise ValueError(text)
+    return at
+
+
 ap = argparse.ArgumentParser(prog="scripts/note-relevance.sh")
 ap.add_argument("cache", metavar="cache-dir")
 ap.add_argument("bins", metavar="cerne-binary", nargs="*")
 ap.add_argument("--until", required=True, metavar="YYYY-MM-DD", type=datetime.date.fromisoformat)
-ap.add_argument("--since", metavar="YYYY-MM-DD", type=datetime.date.fromisoformat)
+ap.add_argument("--since", metavar="YYYY-MM-DD|INSTANT", type=str)
 ap.add_argument("--jobs", type=int, default=max(1, (os.cpu_count() or 2) // 2))
 ap.add_argument("--sample", type=int, metavar="N")
 args = ap.parse_intermixed_args()
+try:
+    start = since(args.since) if args.since else None
+except ValueError:
+    ap.error("--since takes a day (YYYY-MM-DD) or an RFC 3339 instant with its offset")
 if args.sample is not None and args.sample < 1:
     ap.error("--sample takes 1 or more")
 if len(args.bins) > 26:
@@ -71,11 +91,6 @@ work = os.path.realpath(tempfile.mkdtemp(prefix="note-relevance-"))
 env = {"PATH": os.environ["PATH"], "HOME": f"{work}/home", "TMPDIR": f"{work}/tmp", "LANG": "C.UTF-8",
        "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_CONFIG_NOSYSTEM": "1", "GIT_ALLOW_PROTOCOL": "file",
        "HTTP_PROXY": "http://127.0.0.1:9", "HTTPS_PROXY": "http://127.0.0.1:9"}
-
-
-def moment(stamp):
-    """An RFC 3339 time, to the second."""
-    return datetime.datetime.fromisoformat(re.sub(r"\.\d+", "", stamp).replace("Z", "+00:00"))
 
 
 def delivery_log():
@@ -170,7 +185,7 @@ def find_cases(repo, cut):
     tree, cases, out = Tree(repo), [], []
     starts, helped = history(repo, cut)
     for id, (started, at) in starts.items():
-        if args.since and at.astimezone(datetime.timezone.utc).date() < args.since:
+        if start and at < start:
             continue
         if tree.entity(cut, "features", id).get("state") not in ("implemented", "done"):
             continue
@@ -312,7 +327,7 @@ finally:
 
 print(f"until {args.until} (UTC): {len(measured)} cases measured, {len(left)} left out")
 if args.since:
-    print(f"since {args.since} (UTC): only the cards started from then")
+    print(f"since {args.since}: only the cards started from then")
 print("no delivery log in the cache: measured without one" if log is None else "each card sees the delivery log lines dated before its start")
 if len(cases) < found:
     print(f"sample: {len(cases)} of {found} cases (the same ones for the same --sample)")

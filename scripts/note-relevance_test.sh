@@ -245,8 +245,15 @@ run "$tmp/cache/fix" "$tmp/bin-a" "$tmp/bin-steady" --until $until >"$tmp/rings"
 grep -qE '^B notes delivered by ring: a [0-9]+, c [0-9]+$' "$tmp/rings" && ok "notes by ring, per binary" || bad "no notes by ring per binary"
 run "$tmp/cache/fix" "$tmp/bin-a" --until $until --since 2026-01-04 >"$tmp/since" 2>/dev/null
 grep -q '^F-0001 ' "$tmp/since" && bad "--since measured an earlier start" || ok "--since drops the earlier starts"
-has "--since keeps the later ones" "$tmp/since" "since 2026-01-04 (UTC): only the cards started from then"
+has "--since keeps the later ones" "$tmp/since" "since 2026-01-04: only the cards started from then"
 grep -q '^F-0005 ' "$tmp/since" && ok "--since measures the later start" || bad "--since lost F-0005"
+# F-0743 crit. 9: --since also takes an instant; F-0001 starts on the 3rd at 12:00.
+run "$tmp/cache/fix" "$tmp/bin-a" --until $until --since 2026-01-03T12:00:00Z 2>/dev/null | grep -q '^F-0001 ' && ok "--since keeps a start at the instant" || bad "--since lost the start at the instant"
+run "$tmp/cache/fix" "$tmp/bin-a" --until $until --since 2026-01-03T12:00:01Z >"$tmp/instant" 2>/dev/null
+grep -q '^F-0001 ' "$tmp/instant" && bad "--since measured a start before the instant" || ok "--since drops a start before the instant"
+has "the instant is named" "$tmp/instant" "since 2026-01-03T12:00:01Z: only the cards started from then"
+run "$tmp/cache/fix" "$tmp/bin-a" --until $until --since 2026-01-03 2>/dev/null | grep -q '^F-0001 ' && ok "--since a day keeps the whole day" || bad "--since lost a start of its day"
+run "$tmp/cache/fix" "$tmp/bin-a" --until $until --since 2026-01-03T12:00:00 >"$tmp/out" 2>&1 && bad "an instant with no offset was accepted" || ok "an instant with no offset is refused"
 mv "$tmp/cache/fix/notedelivery.ndjson" "$tmp/log.kept"
 run "$tmp/cache/fix" "$tmp/bin-a" --until $until >"$tmp/nolog" 2>/dev/null
 has "no log is said" "$tmp/nolog" "no delivery log in the cache: measured without one"
