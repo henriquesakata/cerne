@@ -282,21 +282,19 @@ def event(kind, entity, **payload):
     os.makedirs(f"{repo}/events", exist_ok=True)
     with open(f"{repo}/events/2026-01.ndjson", "a") as f:
         f.write(json.dumps({"id": f"e{f.tell()}", "at": f"2026-01-{day + 1:02d}T12:00:00Z", "entity_id": entity, "type": kind, "payload": payload or None}) + "\n")
-def note(id, state="active"):
-    write(f"entities/notes/{id}.json", json.dumps({"id": id, "title": id, "state": state, "informs": [], "components": ["store"],
+def note(id, state="active", informs=(), **more):
+    write(f"entities/notes/{id}.json", json.dumps({"id": id, "title": id, "state": state, "informs": list(informs), **more, "components": ["store"],
           "created_at": "2026-01-01T00:00:00Z", "updated_at": "2026-01-01T00:00:00Z"}))
 def card(id, state):
     write(f"entities/features/{id}.json", json.dumps({"id": id, "title": id, "state": state, "components": ["store"],
           "created_at": "2026-01-01T00:00:00Z", "updated_at": "2026-01-01T00:00:00Z"}))
 def start(id):
     card(id, "in_development"); event("feature.started", id); commit(f"start {id}")
-def deliver(id, result, gone=()):
-    for n in gone:
-        note(n, "superseded")
+def deliver(id, result):
     card(id, "done"); write(f"content/features/{id}/result.md", result); event("feature.completed", id); commit(f"complete {id}")
 git("init", "-q", "-b", "main")
 write("project.json", json.dumps({"name": "Fix", "modules": None}))
-for n in (*range(21, 32), 33, 40, 41, 42):  # N-0032 is what the fake binary never delivers
+for n in (*range(21, 32), 33, 40, 41, 42, 43):  # N-0032 is what the fake binary never delivers
     note(f"N-{n:04d}")
 note("N-0032")
 write("entities/works/W-0001.json", json.dumps({"id": "W-0001", "refs": ["F-0002", "D-0001"]}))
@@ -307,11 +305,15 @@ write("content/features/F-0005/spec.md", "# Spec\n\nSee [[N-0033]].\n")
 commit("seed")  # day 1
 start("F-0001")  # day 2
 event("feature.note_feedback", "F-0001", helped="N-0029,N-0040")
+note("N-0051", informs=["F-0001"])
+note("N-0031", "superseded", superseded_by="N-0051", reason="a new rule")
+for n in ("N-0040", "N-0043"):
+    note(n, "obsolete", reason="F-0001 dropped it")
+note("N-0042", "superseded", superseded_by="N-0052", reason="F-0009 changed the rule")  # another card's doing
 deliver("F-0001", "## Aceita\u00e7\u00e3o\n\nFollowed N-0021. The judge said \"keeps N-0022 whole\" and \u201cN-0023 too\u201d.\n"
-        "Four of them, N-0024 (28), N-0025 (14), [[N-0026]] and N-0029 (8), are general. Also N-0041 and N-0042.\n\n"
+        "Four of them, N-0024 (28), N-0025 (14), [[N-0026]] and N-0029 (8), are general. Also N-0041 and N-0042.\n\nN-0043 is gone.\n\n"
         "## Gauntlet (round 1)\n\nThree samples a side (N-0027), by the recipe of [[N-0028]]; in N-0030 the button waits for a person.\n"
-        "Notes that are a route (N-0024, N-0025 e N-0026). Replaced N-0031.\n\n## Entrega\n\nIt dropped N-0031 and N-0040.\n",
-        gone=("N-0031", "N-0040"))  # day 3
+        "Notes that are a route (N-0024, N-0025 e N-0026). Replaced N-0031.\n\n## Entrega\n\nIt dropped N-0031 and N-0040.\n")  # day 3
 start("F-0002"); deliver("F-0002", "Used N-0032 and N-0030.")  # days 4, 5
 start("F-0003"); deliver("F-0003", "Used N-0032.")  # 6, 7
 start("F-0004"); deliver("F-0004", "No note.")  # 8, 9
@@ -346,7 +348,8 @@ snap2() { (cd "$tmp/cache2" && find . -type f -exec cksum {} + | sort -k3); }
 snap2 >"$tmp/before2"
 run "$tmp/cache2/fix" "$tmp/bin-a" --until 2026-01-31 >"$tmp/key" 2>"$tmp/key.err" || { bad "the second backend: exit $?"; cat "$tmp/key.err"; }
 # F-0747 crit. 1: out go the quotes, the lists of three notes or more, in the
-# Gauntlet what is no source, and the note the card itself replaced (N-0031);
+# Gauntlet what is no source, and the note the card itself replaced (N-0031)
+# or retired (N-0043), not the one another card replaced meanwhile (N-0042);
 # F-0747 crit. 2: one marked as helped counts wherever it appears (N-0029 in a
 # list, N-0040 replaced by the card).
 grep -qE '^F-0001  N-0021 [0-9]+c  N-0027 [0-9]+c  N-0028 [0-9]+c  N-0029 [0-9]+c  N-0040 [0-9]+c  N-0041 [0-9]+c  N-0042 [0-9]+c$' "$tmp/key" \

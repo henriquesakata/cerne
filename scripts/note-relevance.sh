@@ -31,7 +31,8 @@
 # which every fixture mints: write [[N-0003]] for the real one (B-0153). So is
 # one inside quotation marks or in a list of three notes or more; in the
 # Gauntlet section only a source counts, an id in parentheses or as [[N-0098]].
-# A note the card itself retired or replaced is not one it needed. `helped`
+# A note the card itself retired or replaced (the reason names the card, or the
+# new note informs it) is not one it needed. `helped`
 # counts wherever the id appears (F-0747). scripts/relevance/note-cases.tsv
 # holds 25 cases two readers classified: after a change of these rules, compare
 # the pairs of a full round with it.
@@ -274,6 +275,16 @@ def triggered(tree, cut, starts, ends, closes):
     return of
 
 
+def dropped(tree, end, card, note):
+    """Whether the card itself retired or replaced the note: out of force at its
+    end, for a reason that names the card or by a note that informs it."""
+    was = tree.entity(end, "notes", note)
+    if was.get("state") == "active":
+        return False
+    by = tree.entity(end, "notes", was.get("superseded_by") or "-")
+    return card in was.get("reason", "") or card in (by.get("informs") or [])
+
+
 def find_cases(repo, cut):
     """(cases, left out, on time): a case is (card, commit before its start,
     expected notes, start, notes that already held a learning), oldest start first."""
@@ -286,7 +297,7 @@ def find_cases(repo, cut):
             continue
         before, marked = f"{started}^", ids(helped.get(id, ""))
         notes = {n for n in cited(tree.read(cut, f"content/features/{id}/result.md"))
-                 if id not in ends or tree.entity(ends[id][0], "notes", n).get("state") == "active"} | marked
+                 if id not in ends or not dropped(tree, ends[id][0], id, n)} | marked
         linked = ids(tree.read(before, f"content/features/{id}/spec.md") + tree.read(before, f"content/features/{id}/plan.md"))
         expected = sorted(n for n in notes - linked if tree.entity(before, "notes", n).get("state") == "active")
         held = sorted(n for n in repeated(triaged.get(id, {})) if tree.entity(before, "notes", n).get("state") == "active")
