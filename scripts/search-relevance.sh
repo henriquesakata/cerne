@@ -10,11 +10,13 @@
 #   cerne-binary   defaults to `cerne` on PATH
 #
 # Prints the commit measured, then per question the position of the expected
-# entity among the distinct entities of the first 50 result lines ("-" when
-# absent), then the top-5 hit count and the mean position (absent counted as 51).
+# entity in the group in force (`current`) and in all results (`results`, the
+# first 50, each entity once), "-" when absent, then the totals per group. The
+# group only holds notes, decisions, runbooks, references and research, so its
+# total counts only the questions that expect one of those.
 set -euo pipefail
 exec python3 -I - "$@" <<'PY'
-import argparse, json, os, shutil, signal, subprocess, sys, tempfile
+import argparse, glob, json, os, shutil, signal, subprocess, sys, tempfile
 
 ap = argparse.ArgumentParser(prog="scripts/search-relevance.sh")
 ap.add_argument("questions", metavar="questions.tsv")
@@ -44,13 +46,30 @@ def git(repo, *a):
     return subprocess.run(["git", "-C", repo, *a], env=env, check=True, capture_output=True, text=True).stdout.strip()
 
 
+GROUPS = ("current", "results")
+IN_FORCE_KINDS = ("notes", "decisions", "runbooks", "references", "research")
+
+
 def search(slot, question, limit):
     p = subprocess.run(["nice", binary, "search", "--json", "--limit", str(limit), "--", question], cwd=f"{slot}/proj",
                        env={**env, "CERNE_CACHE_DIR": f"{slot}/cache"}, stdin=subprocess.DEVNULL,
                        capture_output=True, text=True, errors="replace", timeout=300)
     if p.returncode:
         sys.exit(f"{binary} failed on '{question}': {(p.stderr.strip() or p.returncode)}")
-    return p.stdout
+    return json.loads(p.stdout)
+
+
+def entity(repo, id):
+    """(directory, fields) of the entity, (None, None) when the backend has no such id."""
+    for path in glob.glob(f"{glob.escape(repo)}/entities/*/{glob.escape(id)}.json"):
+        with open(path, encoding="utf-8") as f:
+            return os.path.basename(os.path.dirname(path)), json.load(f)
+    return None, None
+
+
+def ranked(answer):
+    """Per group the distinct entities, or None for a group the binary does not return."""
+    return {g: None if g not in answer else list(dict.fromkeys(r["entity_id"] for r in answer[g])) for g in GROUPS}
 
 
 try:
@@ -69,16 +88,44 @@ try:
         f.write(f"project_id = {json.dumps(project)}\nbackend = {json.dumps(repo)}\n")
     print("base: " + git(repo, "log", "-1", "--abbrev=12", "--format=%h %cI"))
     search(slot, "index", 1)  # build the index once, outside the questions
-    positions = []
+    rows = []
     for question, want, *_ in questions:
-        ids = list(dict.fromkeys(r["entity_id"] for r in json.loads(search(slot, question, 50))["results"]))
-        pos = ids.index(want) + 1 if want in ids else None
-        positions.append(pos or 51)
-        print(f"{pos or '-'}\t{want}\t{question}")
+        rows.append({"question": question, "want": want, "kind": entity(repo, want)[0],
+                     "got": ranked(search(slot, question, 50))})
 finally:
     shutil.rmtree(work, ignore_errors=True)
 
-if not positions:
+if not rows:
     sys.exit("no question to measure")
-print(f"top5: {sum(p <= 5 for p in positions)}/{len(positions)}  mean position: {sum(positions) / len(positions):.1f}  absent: {positions.count(51)}")
+
+
+def position(row, group):
+    ids = row["got"][group]
+    return None if ids is None or row["want"] not in ids else ids.index(row["want"]) + 1
+
+
+def cell(row, group):
+    return "?" if row["got"][group] is None else str(position(row, group) or "-")
+
+
+for row in rows:
+    print("\t".join([cell(row, "current"), cell(row, "results"), row["want"], row["question"]]))
+print()
+
+
+def counts(rows, group):
+    found = [position(r, group) for r in rows]
+    found = [p for p in found if p]
+    return f"top 5 {sum(p <= 5 for p in found)}/{len(rows)}, first {found.count(1)}/{len(rows)}"
+
+
+def held(rows):
+    return [r for r in rows if r["kind"] in IN_FORCE_KINDS]
+
+
+if any(r["got"]["current"] is None for r in rows):
+    print("group in force: not returned by this binary (older than F-0720)")
+else:
+    print(f"group in force: {counts(held(rows), 'current')} (questions that expect a note, decision, runbook, reference or research)")
+print(f"all results: {counts(rows, 'results')} (every question with an expected entity)")
 PY

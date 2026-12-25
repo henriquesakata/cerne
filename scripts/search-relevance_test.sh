@@ -64,6 +64,51 @@ chmod +x "$tmp/path/ssh"
 snap() { (cd "$tmp/cache" && find . -type f -exec cksum {} + | sort -k3); }
 run() { CERNE_SESSION=leak GIT_SSH_COMMAND="$tmp/path/ssh" PATH="$tmp/path:$PATH" bash "$here/search-relevance.sh" "$@"; }
 
+# --- fake binaries: each answers from its own table ---
+cat >"$tmp/fake.py" <<'PY'
+import json, os, sys
+mode, args = sys.argv[1], sys.argv[2:]
+here = os.path.dirname(os.path.abspath(__file__))
+assert not [k for k in os.environ if k.startswith("CERNE_") and k != "CERNE_CACHE_DIR"], "the caller's environment leaked"
+assert args[0] == "search" and "--json" in args
+question = args[-1]
+if question == "index":
+    open(here + "/builds", "a").write(mode + "\n")
+    open(os.environ["CERNE_CACHE_DIR"] + "/fix/index.db", "x").write(mode)  # refuses a leftover one
+    print('{"current": [], "results": []}'); sys.exit()
+assert open(os.environ["CERNE_CACHE_DIR"] + "/fix/index.db").read() == mode, "another binary's index"
+current, results = json.load(open(f"{here}/answers-{'a' if mode == 'old' else mode}.json")).get(question, [[], []])
+out = {"current": [{"entity_id": i} for i in current], "results": [{"entity_id": i} for i in results]}
+if mode == "old":
+    del out["current"]
+print(json.dumps(out))
+PY
+for m in a b old; do
+  printf '#!/bin/sh\nexec python3 "%s" %s "$@"\n' "$tmp/fake.py" "$m" >"$tmp/bin-$m"
+  chmod +x "$tmp/bin-$m"
+done
+# question: [the group in force, all results]
+cat >"$tmp/answers-a.json" <<'JSON'
+{"first in both": [["N-0021", "N-0022"], ["N-0021", "F-0001"]],
+ "sixth in results": [["N-0022", "N-0021"], ["F-0001", "N-0026", "N-0027", "N-0023", "N-0025", "N-0022", "N-0022"]],
+ "a card": [[], ["N-0021", "F-0001"]],
+ "nowhere": [["N-0022"], ["N-0022"]]}
+JSON
+
+# F-0741 crit. 2: the group in force is measured on its own, and only over the
+# questions that expect a kind it holds.
+printf '# a comment\n\nfirst in both\tN-0021\nsixth in results\tN-0022\na card\tF-0001\nnowhere\tN-0021\n' >"$tmp/two-columns.tsv"
+run "$tmp/two-columns.tsv" "$tmp/cache/fix" "$tmp/bin-a" >"$tmp/one" 2>"$tmp/one.err" || { bad "one binary: exit $?"; cat "$tmp/one.err"; }
+has "first in both groups" "$tmp/one" "1${tab}1${tab}N-0021${tab}first in both"
+has "one position per group, entities not repeated" "$tmp/one" "1${tab}6${tab}N-0022${tab}sixth in results"
+has "absent from a group" "$tmp/one" "-${tab}2${tab}F-0001${tab}a card"
+has "absent from both" "$tmp/one" "-${tab}-${tab}N-0021${tab}nowhere"
+has "the group in force" "$tmp/one" "group in force: top 5 2/3, first 2/3 (questions that expect a note, decision, runbook, reference or research)"
+has "all results" "$tmp/one" "all results: top 5 2/4, first 1/4 (every question with an expected entity)"
+run "$tmp/two-columns.tsv" "$tmp/cache/fix" "$tmp/bin-old" >"$tmp/old" 2>&1 || bad "an old binary: exit $?"
+has "an old binary has no group, not a zero" "$tmp/old" "group in force: not returned by this binary (older than F-0720)"
+has "an old binary still has positions" "$tmp/old" "?${tab}1${tab}N-0021${tab}first in both"
+
 # --- the real cerne ---
 # F-0741 crit. 1, 9
 printf 'zebra lamp\tN-0021\n' >"$tmp/real.tsv"
@@ -71,7 +116,7 @@ snap >"$tmp/before"
 if command -v go >/dev/null; then
   wait
   run "$tmp/real.tsv" "$tmp/cache/fix" "$tmp/cerne" >"$tmp/real" 2>"$tmp/real.err" || { bad "the real cerne: exit $?"; cat "$tmp/real.err"; }
-  grep -q "${tab}N-0021${tab}" "$tmp/real" && ok "the real cerne is measured" || { bad "the real cerne"; cat "$tmp/real"; }
+  has "the real cerne is measured" "$tmp/real" "1${tab}1${tab}N-0021${tab}zebra lamp"
   grep -qE '^base: [0-9a-f]{12} 2026-01-02' "$tmp/real" && ok "says which base it measured" || bad "no base line"
   snap | cmp -s "$tmp/before" - && ok "the real cache is untouched" || bad "the real cache changed"
   [ ! -e "$tmp/network" ] && ok "the remote is never reached" || bad "the remote was reached"
