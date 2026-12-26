@@ -387,7 +387,12 @@ func runHookSessionContext(cmd *cobra.Command, format string) {
 			activeWork = strings.TrimSuffix(cv, "\n") + "\n\n" + activeWork
 		}
 	}
-	text += "\n\n" + names + "\n\n" + activeWork
+	text += "\n\n" + names
+	if block := projectBlock(cfg, projDir, len(text)+len(activeWork)); block != "" {
+		text += "\n\n" + strings.TrimSuffix(block, "\n")
+		parts.Project = len(block)
+	}
+	text += "\n\n" + activeWork
 	parts.Rules += len(names)
 	parts.Work = len(activeWork)
 	if stale != "" {

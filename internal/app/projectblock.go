@@ -41,8 +41,10 @@ func refuseSecondDirection(repoDir string, d store.Decision) error {
 // its direction, the decisions in force, the rules that hold in every card and
 // how much was abandoned, each with the command that lists it. It reads the
 // local clone only and is "" when there is nothing to say or anything fails.
-// save lets it keep the marks of the code it read (CoveredNotes).
-func ProjectBlock(cacheDir, repoDir, projDir string, save bool) string {
+// room is how many characters the text around it leaves: the lists give way to
+// it, the direction does not. save lets it keep the marks of the code it read
+// (CoveredNotes).
+func ProjectBlock(cacheDir, repoDir, projDir string, room int, save bool) string {
 	decisions, err := store.LoadAllDecisions(repoDir)
 	if err != nil {
 		return ""
@@ -110,7 +112,7 @@ func ProjectBlock(cacheDir, repoDir, projDir string, save bool) string {
 	}
 	left := func(s ...string) (lines, runes int) {
 		all := head + strings.Join(s, "") + tail
-		return projectBlockLines - strings.Count(all, "\n"), projectBlockRunes - utf8.RuneCountInString(all)
+		return projectBlockLines - strings.Count(all, "\n"), min(room, projectBlockRunes) - utf8.RuneCountInString(all)
 	}
 	// The rules hold up to half of the room, and what the decisions leave.
 	fitRules := func(lines, runes int) string {

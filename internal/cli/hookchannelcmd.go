@@ -204,7 +204,7 @@ func writeHookChannel(w io.Writer, in hookInput, point, format string) {
 	}
 	// F-0668: the size of each piece, to log what the start block weighs.
 	var parts app.HookParts
-	total := 0
+	total, board := 0, ""
 	if consume {
 		// F-0667: the listing as Claude Code read it, before the install below;
 		// not in a foreign clone (F-0434), nor for Cursor or Copilot, which
@@ -225,6 +225,18 @@ func writeHookChannel(w io.Writer, in hookInput, point, format string) {
 		}
 		fmt.Fprint(w, stale)
 		total += len(stale)
+		// The rules the script printed came first; it passes their size by
+		// environment, not by flag, so an older cerne ignores it (N-0134).
+		n, _ := strconv.Atoi(strings.TrimSpace(os.Getenv("CERNE_HOOK_RULES_BYTES")))
+		parts.Rules = max(0, n)
+		if cloneIsOurs(cfg, projDir) {
+			board = sessionBoard(cfg.ProjectID, cfg.RecentWorkWindowDays())
+		}
+		if block := projectBlock(cfg, projDir, parts.Rules+total+len(board)); block != "" {
+			fmt.Fprint(w, block)
+			parts.Project = len(block)
+			total += len(block)
+		}
 		// F-0479, B-0158: last of the notice lines, and the only caller: the
 		// claim of the once-per-version marker sits right next to the print.
 		notice := updateNotice(projDir)
@@ -235,7 +247,6 @@ func writeHookChannel(w io.Writer, in hookInput, point, format string) {
 		return
 	}
 	if consume {
-		board := sessionBoard(cfg.ProjectID, cfg.RecentWorkWindowDays())
 		fmt.Fprint(w, board)
 		total += len(board)
 		// The fetch-age line closing the board counts as Other, not as work.
@@ -264,14 +275,30 @@ func writeHookChannel(w io.Writer, in hookInput, point, format string) {
 	if consume {
 		parts.Channel = len(block)
 		total += len(block)
-		// The rules the script printed came first; it passes their size by
-		// environment, not by flag, so an older cerne ignores it (N-0134).
-		n, _ := strconv.Atoi(strings.TrimSpace(os.Getenv("CERNE_HOOK_RULES_BYTES")))
-		parts.Rules = max(0, n)
 		recordHook(in.CWD, in, "claude", app.HookRecord{Hook: app.HookSessionStart, Event: "SessionStart", Bytes: parts.Rules + total, Parts: &parts})
 		// Last, after every read of the clone above: the refresh may reset it (F-0575).
 		fireSessionRefresh(cfg.ProjectID, projDir)
 	}
+}
+
+// sessionStartRunes is the most a session should start with (F-0749): a longer
+// hook output may reach the agent cut.
+const sessionStartRunes = 10000
+
+// projectBlock is the direction, the decisions and the general rules a session
+// starts with (F-0749), in what the used characters leave; "" in a foreign
+// clone and on any failure (N-0021).
+func projectBlock(cfg project.Config, projDir string, used int) (block string) {
+	defer func() {
+		if recover() != nil {
+			block = ""
+		}
+	}()
+	cacheDir, err := project.CacheDir(cfg.ProjectID)
+	if err != nil || !cloneIsOurs(cfg, projDir) {
+		return ""
+	}
+	return app.ProjectBlock(cacheDir, filepath.Join(cacheDir, "repo"), projDir, sessionStartRunes-used, true)
 }
 
 // sessionTask is what a subagent learns of its session's task (E-0005
