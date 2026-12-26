@@ -92,16 +92,16 @@ When you acquire knowledge worth keeping, route it by **who it belongs to**, not
 
 ### Capture what you learned
 
-Any one of these is a cue: it worked only after several attempts, wrong turns or a user correction; you discovered a project fact you did not know up front; you worked out a procedure likely to recur; the user says "remember this", "lembra disso", "save this" or "don't make me re-explain this next time". **Act on the cue proactively, without being asked**: record it without asking for permission, then report what you recorded and its id.
+Any one of these is a cue: it worked only after several attempts, wrong turns or a user correction; you discovered a project fact you did not know; you worked out a procedure likely to recur; the user says "remember this", "lembra disso", "save this" or "don't make me re-explain this next time". **Act on the cue proactively, without being asked**: record it without asking for permission, then report what you recorded and its id.
 
-The bar: it was costly to learn, it applies again, and it is written nowhere else. Look for an existing note first (`cerne search "<key terms>"`). Destination:
+The bar: it was costly to learn, it applies again, and it is written nowhere else. Only verified experience, never a guess. Look for an existing note first (`cerne search "<key terms>"`): if one covers it, update it instead of creating a near-duplicate. Destination:
 
 - procedure with a passing check, a named failure pattern and a ruled-out dead-end → `cerne runbook new "<title>" --file <body.md>`;
-- project fact, gotcha or invariant → `cerne note new "<title>" --facet <f> --component <c> --file <body.md>`;
+- project fact, gotcha or invariant, or a procedure missing any of those three → `cerne note new "<title>" --facet <f> --component <c> --file <body.md>`;
 - personal or machine-local detail → local agent memory;
 - one-off → skip.
 
-Never record secrets, credentials or tokens. Detail: `reference/capturing-knowledge.md` (`cerne guide "capturing knowledge"`).
+Never record secrets, credentials or tokens. Detail: `reference/capturing-knowledge.md`.
 
 ## External sources (provenance)
 

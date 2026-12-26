@@ -26,7 +26,8 @@ func TestAuthoringCarriesTheCaptureRule(t *testing.T) {
 		"\"remember this\"", "\"lembra disso\"",
 		"without asking for permission", "report what you recorded and its id",
 		"it was costly to learn, it applies again, and it is written nowhere else",
-		"Look for an existing note first",
+		"Look for an existing note first", "update it instead of creating a near-duplicate",
+		"never a guess", "a procedure missing any of those three",
 		"`cerne runbook new", "`cerne note new", "local agent memory", "skip",
 		"Never record secrets",
 	} {
