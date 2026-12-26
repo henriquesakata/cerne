@@ -37,7 +37,7 @@ cerne note questions N-0007 "can a card be charged twice?" "pagamento cobrado du
 
 `cerne decision questions` and `cerne runbook questions` do the same for a decision and a runbook.
 
-The group in force only lists what covers enough of your words. When nothing does, the answer says `Nothing in force covers this search.` and lists the other results: try another word, read them as history, and record a note once you know the answer. When something in force shares words with your search but covers little of it, the answer says `Nothing in force covers most of this search; the closest come last.`: the other results come first and that group closes the answer.
+The group in force only lists what covers enough of your words. When nothing does, the answer says `Nothing in force covers this search.` and lists the other results: try another word, read them as history, and record a note once you know the answer. When something in force shares words with your search but covers little of it, the answer says `Nothing in force covers most of this search.`: the other results come first and that group closes the answer.
 
 The wiki is a per-module summary written from your current docs. You do not need it on day one. Compile when the project has a few accepted features or an import you want summarized:
 

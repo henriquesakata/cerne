@@ -379,7 +379,7 @@ func runSearch(cmd *cobra.Command, dir, query string, limit int, asJSON, perDoc,
 
 const (
 	nothingInForceNotice = "Nothing in force covers this search."
-	weakNotice           = "Nothing in force covers most of this search; the closest come last."
+	weakNotice           = "Nothing in force covers most of this search."
 	currentTitle         = "In force now:"
 	weakTitle            = "\nIn force, loosely related:"
 	broadenedNotice      = "No document has all the terms; showing those that have any."

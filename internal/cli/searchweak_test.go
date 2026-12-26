@@ -7,7 +7,7 @@ import (
 	"github.com/henriquesakata/cerne/internal/domain"
 )
 
-const weakLine = "Nothing in force covers most of this search; the closest come last.\n"
+const weakLine = "Nothing in force covers most of this search.\n"
 
 // weakFixture: a card with the whole question, a note that shares two of its
 // words and a note that shares none.

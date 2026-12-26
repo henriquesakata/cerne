@@ -83,7 +83,7 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
 ### Changed
 
 - When nothing in force covers most of the question, `cerne search` says
-  `Nothing in force covers most of this search; the closest come last.`, shows
+  `Nothing in force covers most of this search.`, shows
   the other results first and the group in force after them. `--json`
   (`weak_in_force`), MCP and the Search screen follow the same order.
 - The punctuation of a plain sentence no longer changes what `cerne search`
