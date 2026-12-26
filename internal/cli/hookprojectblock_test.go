@@ -1,13 +1,21 @@
 package cli
 
 import (
+	"cmp"
+	"encoding/json"
+	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"unicode/utf8"
+
+	"github.com/henriquesakata/cerne/internal/domain"
+	"github.com/henriquesakata/cerne/internal/store"
 )
 
-// F-0749 crit. 1, 9, 10: every agent that gets the session-start context gets
+// F-0749 crit. 1, 8, 9, 10: every agent that gets the session-start context gets
 // the project block, from the local clone alone, and a clone that cannot be
 // read leaves the block out and still starts the session.
 func TestSessionStartBringsTheProject(t *testing.T) {
@@ -48,6 +56,32 @@ func TestSessionStartBringsTheProject(t *testing.T) {
 			if !strings.Contains(out, want) {
 				t.Errorf("%s: the session start lacks %q:\n%s", f, want, out)
 			}
+		}
+	}
+	// crit. 8: with much to say, the block takes only what the rest leaves.
+	for i := range 40 {
+		d := store.Decision{ID: fmt.Sprintf("D-%04d", 100+i), Title: strings.Repeat("ã", 90), State: domain.DecisionActive}
+		w := store.Work{ID: fmt.Sprintf("W-%04d", 100+i), Title: strings.Repeat("b", 60), State: domain.WorkActive}
+		if err := errors.Join(store.SaveDecision(repoDir, d), store.SaveWork(repoDir, w)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv("CERNE_HOOK_RULES_BYTES", "4000")
+	for _, f := range formats {
+		out, rules := start("s3-"+f, f), 4000
+		if f != "claude" {
+			var m map[string]any
+			if err := json.Unmarshal([]byte(out), &m); err != nil {
+				t.Fatal(err)
+			}
+			if h, ok := m["hookSpecificOutput"].(map[string]any); ok {
+				m = h
+			}
+			out, _ = cmp.Or(m["additionalContext"], m["additional_context"]).(string)
+			rules = 0
+		}
+		if n := utf8.RuneCountInString(out) + rules; n > 10000 && strings.Contains(out, "- D-01") || !strings.Contains(out, "decision") || !strings.Contains(out, "We go north.") {
+			t.Errorf("%s: %d characters:\n%.1500s", f, n, out)
 		}
 	}
 	if err := os.WriteFile(filepath.Join(repoDir, "entities", "decisions", "D-0001.json"), []byte("{"), 0o644); err != nil {

@@ -388,10 +388,7 @@ func runHookSessionContext(cmd *cobra.Command, format string) {
 		}
 	}
 	text += "\n\n" + names
-	if block := projectBlock(cfg, projDir, len(text)+len(activeWork)); block != "" {
-		text += "\n\n" + strings.TrimSuffix(block, "\n")
-		parts.Project = len(block)
-	}
+	blockAt := len(text) // F-0749: the project block goes here, once the rest is known
 	text += "\n\n" + activeWork
 	parts.Rules += len(names)
 	parts.Work = len(activeWork)
@@ -426,6 +423,10 @@ func runHookSessionContext(cmd *cobra.Command, format string) {
 		if block := startBlock(cfg.ProjectID, in.SessionID, deliversContext(format)); block != "" {
 			text += "\n\n" + block
 			parts.Channel = len(block)
+		}
+		if block := projectBlock(cfg, projDir, len(text)); block != "" {
+			text = text[:blockAt] + "\n\n" + strings.TrimSuffix(block, "\n") + text[blockAt:]
+			parts.Project = len(block)
 		}
 		fireSessionRefresh(cfg.ProjectID, projDir) // F-0575: after every read of the clone above
 	}

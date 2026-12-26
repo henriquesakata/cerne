@@ -3,6 +3,7 @@ package app
 import (
 	"cmp"
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -36,6 +37,40 @@ func refuseSecondDirection(repoDir string, d store.Decision) error {
 	}
 	return nil
 }
+
+// refuseDirectionRename keeps a rename of a component from making a second
+// direction, or from leaving the project without the one it has.
+func refuseDirectionRename(decisions []store.Decision, from, to string) error {
+	var after []string
+	for _, d := range decisions {
+		if d.State != domain.DecisionActive {
+			continue
+		}
+		if d.IsDirection() && from == store.DirectionComponent {
+			return fmt.Errorf("the component %q marks %s as the direction of the project: renaming it would leave the project without one — to change the direction, 'cerne decision supersede %s --by <new id> --reason \"…\"'", from, d.ID, d.ID)
+		}
+		if d.IsDirection() || to == store.DirectionComponent && slices.Contains(d.Components, from) {
+			after = append(after, d.ID)
+		}
+	}
+	if to == store.DirectionComponent && len(after) > 1 {
+		return fmt.Errorf("the component %q marks the direction of the project, and there is only one: this rename would make it %s", to, strings.Join(after, ", "))
+	}
+	return nil
+}
+
+// setDecisionComponents tags d; one that becomes the direction starts as a
+// draft, since whoever confirmed it before did not confirm it as that.
+func setDecisionComponents(d *store.Decision, components []string) {
+	was := d.IsDirection()
+	d.Components = components
+	if d.IsDirection() && !was {
+		d.ReviewedAt, d.Review = nil, nil
+	}
+}
+
+// htmlCommentRe takes the guidance of the decision template out of the block.
+var htmlCommentRe = regexp.MustCompile(`(?s)<!--.*?-->`)
 
 // ProjectBlock is what every session starts knowing of the project (F-0749):
 // its direction, the decisions in force, the rules that hold in every card and
@@ -156,6 +191,9 @@ func directionText(repoDir string, d store.Decision) string {
 	}
 	out := "DIRECTION — " + d.ID + " " + oneLine(d.Title) + " (" + checked + ")\n"
 	text, _ := dreamDecisionText(repoDir, d.ID)
+	if text = strings.TrimSpace(htmlCommentRe.ReplaceAllString(text, "")); text == "" {
+		return out + "Its Decision section is empty: cerne show " + d.ID + "\n"
+	}
 	for l := range strings.Lines(text) {
 		if strings.TrimSpace(l) != "" {
 			out += strings.TrimRight(l, " \r\n") + "\n"

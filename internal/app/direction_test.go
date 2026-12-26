@@ -27,7 +27,7 @@ func directionDecision(t *testing.T, repo, proj, title, body string, components 
 func TestOneDirectionAtATime(t *testing.T) {
 	repo, proj, _ := newFeatureBackend(t)
 	first := directionDecision(t, repo, proj, "Where the product goes", "## Decision\n\nNorth.\n", "Direction")
-	other := directionDecision(t, repo, proj, "Sell to large companies from March", "## Decision\n\nSouth.\n")
+	other := directionDecision(t, repo, proj, "Sell to large companies from March", "", "growth")
 
 	refused := func(err error) {
 		t.Helper()
@@ -39,6 +39,14 @@ func TestOneDirectionAtATime(t *testing.T) {
 	refused(err)
 	_, err = RetagDecision(repo, proj, other.ID, nil, []string{"direction"}, false, true, true)
 	refused(err)
+	for _, r := range [][2]string{{"growth", "direction"}, {"direction", "goal"}} {
+		if _, err := RenameComponent(repo, proj, r[0], r[1], true, false); err == nil || !strings.Contains(err.Error(), "direction of the project") {
+			t.Fatalf("rename %v: %v, want a refusal", r, err)
+		}
+	}
+	if _, err := KeepDecision(repo, proj, other.ID); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := RetagDecision(repo, proj, first.ID, nil, []string{"direction", "agents"}, false, true, true); err != nil {
 		t.Fatalf("the direction itself can be retagged: %v", err)
 	}
@@ -47,8 +55,12 @@ func TestOneDirectionAtATime(t *testing.T) {
 		t.Fatal(err)
 	}
 	got, err := store.LoadDecision(repo, other.ID)
-	if err != nil || strings.Join(got.Components, ",") != "direction" {
+	if err != nil || strings.Join(got.Components, ",") != "growth,direction" {
 		t.Fatalf("components = %v (%v), want the successor to be the direction", got.Components, err)
+	}
+	block := ProjectBlock(filepath.Dir(repo), repo, proj, 10000, false)
+	if !strings.Contains(block, "DRAFT") || !strings.Contains(block, "Its Decision section is empty: cerne show "+other.ID) || strings.Contains(block, "<!--") {
+		t.Fatalf("a kept decision with no text that became the direction is a draft with nothing to say:\n%s", block)
 	}
 	if _, err := RetagDecision(repo, proj, first.ID, nil, []string{"direction"}, false, true, true); err != nil {
 		t.Fatalf("a superseded direction is history, not a second one: %v", err)
@@ -98,12 +110,13 @@ func TestProjectBlock(t *testing.T) {
 	}
 
 	t.Setenv("CERNE_ACTOR", "agent:x")
-	if _, err := KeepDecision(repo, proj, dir.ID); err != nil {
-		t.Fatal(err)
+	agentKeeps := func() {
+		t.Helper()
+		if _, err := KeepDecision(repo, proj, dir.ID); err == nil || !strings.Contains(err.Error(), "only a person confirms it") {
+			t.Fatalf("an agent confirmed the direction: %v", err)
+		}
 	}
-	if got = block(); !strings.Contains(got, "DRAFT") {
-		t.Fatalf("an agent's check counted as a person's:\n%s", got)
-	}
+	agentKeeps()
 	t.Setenv("CERNE_ACTOR", "ana")
 	if _, err := KeepDecision(repo, proj, dir.ID); err != nil {
 		t.Fatal(err)
@@ -111,6 +124,11 @@ func TestProjectBlock(t *testing.T) {
 	today := time.Now().UTC().Format(time.DateOnly)
 	if got = block(); !strings.Contains(got, "(confirmed by a person on "+today+")") {
 		t.Fatalf("confirmed direction:\n%s", got)
+	}
+	t.Setenv("CERNE_ACTOR", "agent:x")
+	agentKeeps()
+	if got = block(); !strings.Contains(got, "(confirmed by a person on ") {
+		t.Fatalf("an agent's try erased the person's check:\n%s", got)
 	}
 	if err := os.WriteFile(DecisionDocPath(repo, dir.ID), []byte("## Decision\n\nWe go south.\n"), 0o644); err != nil {
 		t.Fatal(err)

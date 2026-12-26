@@ -11,6 +11,7 @@ func TestEveryRuleHasAnOwner(t *testing.T) {
 	person := []string{
 		RuleStaleNote, RuleStaleDecision, RuleStalePending, RuleDuplicateLive, RuleReviewDue,
 		RuleInstructionInContent, RuleStaleReady, RuleOpenClarification, RuleSpecChangedAfterApproval,
+		RuleDirectionBehind,
 	}
 	for _, r := range RuleOrder {
 		want := OwnerAgent

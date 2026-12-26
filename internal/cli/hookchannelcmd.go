@@ -148,28 +148,17 @@ func sessionBoard(projectID string, recentDays int) string {
 		return ""
 	}
 	repoDir := filepath.Join(cacheDir, "repo")
-	done := make(chan string, 1)
-	go func() {
-		defer func() {
-			if recover() != nil { // a panic fails open too
-				done <- ""
-			}
-		}()
+	out := withinDeadline(func() string {
 		out, err := loadBoard(repoDir, recentDays, time.Now())
 		if err != nil {
-			out = ""
-		}
-		done <- out
-	}()
-	select {
-	case out := <-done:
-		if out != "" {
-			out += fetchAgeNotice(repoDir, time.Now())
+			return ""
 		}
 		return out
-	case <-time.After(boardDeadline):
-		return ""
+	})
+	if out != "" {
+		out += fetchAgeNotice(repoDir, time.Now())
 	}
+	return out
 }
 
 func runHookChannel(cmd *cobra.Command, point string) {
@@ -204,7 +193,7 @@ func writeHookChannel(w io.Writer, in hookInput, point, format string) {
 	}
 	// F-0668: the size of each piece, to log what the start block weighs.
 	var parts app.HookParts
-	total, board := 0, ""
+	total, board, channel := 0, "", ""
 	if consume {
 		// F-0667: the listing as Claude Code read it, before the install below;
 		// not in a foreign clone (F-0434), nor for Cursor or Copilot, which
@@ -231,15 +220,16 @@ func writeHookChannel(w io.Writer, in hookInput, point, format string) {
 		parts.Rules = max(0, n)
 		if cloneIsOurs(cfg, projDir) {
 			board = sessionBoard(cfg.ProjectID, cfg.RecentWorkWindowDays())
+			channel = startBlock(cfg.ProjectID, in.SessionID, deliversContext("claude"))
 		}
-		if block := projectBlock(cfg, projDir, parts.Rules+total+len(board)); block != "" {
+		// F-0479, B-0158: the only caller: the claim of the once-per-version
+		// marker sits next to its print.
+		notice := updateNotice(projDir)
+		if block := projectBlock(cfg, projDir, parts.Rules+total+len(board)+len(channel)+len(notice)); block != "" {
 			fmt.Fprint(w, block)
 			parts.Project = len(block)
 			total += len(block)
 		}
-		// F-0479, B-0158: last of the notice lines, and the only caller: the
-		// claim of the once-per-version marker sits right next to the print.
-		notice := updateNotice(projDir)
 		fmt.Fprint(w, notice)
 		total += len(notice)
 	}
@@ -262,8 +252,9 @@ func writeHookChannel(w io.Writer, in hookInput, point, format string) {
 	if point == "subagent" {
 		fmt.Fprint(w, caveatsSection(cfg.ProjectID))
 	}
-	block := startBlock(cfg.ProjectID, in.SessionID, consume && deliversContext("claude"))
+	block := channel
 	if point == "subagent" {
+		block = startBlock(cfg.ProjectID, in.SessionID, false)
 		if task := sessionTask(cfg.ProjectID, projDir, in.SessionID, in.AgentID); task != "" {
 			if block != "" {
 				task += "\n"
@@ -281,24 +272,41 @@ func writeHookChannel(w io.Writer, in hookInput, point, format string) {
 	}
 }
 
-// sessionStartRunes is the most a session should start with (F-0749): a longer
-// hook output may reach the agent cut.
+// sessionStartRunes is the most a session should start with (F-0749): of a
+// longer hook output Claude Code shows the agent only the first 2 KB.
 const sessionStartRunes = 10000
 
 // projectBlock is the direction, the decisions and the general rules a session
 // starts with (F-0749), in what the used characters leave; "" in a foreign
 // clone and on any failure (N-0021).
-func projectBlock(cfg project.Config, projDir string, used int) (block string) {
-	defer func() {
-		if recover() != nil {
-			block = ""
-		}
-	}()
+func projectBlock(cfg project.Config, projDir string, used int) string {
 	cacheDir, err := project.CacheDir(cfg.ProjectID)
 	if err != nil || !cloneIsOurs(cfg, projDir) {
 		return ""
 	}
-	return app.ProjectBlock(cacheDir, filepath.Join(cacheDir, "repo"), projDir, sessionStartRunes-used, true)
+	return withinDeadline(func() string {
+		return app.ProjectBlock(cacheDir, filepath.Join(cacheDir, "repo"), projDir, sessionStartRunes-used, true)
+	})
+}
+
+// withinDeadline is what f returns, "" when it panics or takes longer than
+// boardDeadline: a session starts anyway (N-0021).
+func withinDeadline(f func() string) string {
+	done := make(chan string, 1)
+	go func() {
+		defer func() {
+			if recover() != nil {
+				done <- ""
+			}
+		}()
+		done <- f()
+	}()
+	select {
+	case out := <-done:
+		return out
+	case <-time.After(boardDeadline):
+		return ""
+	}
 }
 
 // sessionTask is what a subagent learns of its session's task (E-0005

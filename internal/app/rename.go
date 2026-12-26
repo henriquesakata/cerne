@@ -215,9 +215,13 @@ func collectRename(repoDir, from, to string) ([]renameHit, error) {
 	if err != nil {
 		return nil, err
 	}
+	if err := refuseDirectionRename(ds, from, to); err != nil {
+		return nil, err
+	}
 	for _, x := range ds {
 		add("decision", x.ID, x.Title, string(x.State), x.Facets, x.Components, func(c []string, now time.Time) error {
-			x.Components, x.UpdatedAt = c, now
+			x.UpdatedAt = now
+			setDecisionComponents(&x, c)
 			return store.SaveDecision(repoDir, x)
 		})
 	}
