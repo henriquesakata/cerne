@@ -1,0 +1,16 @@
+{
+  "id": "N-0158",
+  "title": "Transcrição do Claude Code para medir tempo: linha meta acorda a sessão, tool_result traz sourceToolAssistantUUID, mensagem em várias linhas",
+  "state": "active",
+  "informs": [
+    "F-0528"
+  ],
+  "facets": [
+    "code"
+  ],
+  "components": [
+    "cost"
+  ],
+  "created_at": "2026-11-27T17:46:18.188544Z",
+  "updated_at": "2026-11-27T17:46:18.188544Z"
+}

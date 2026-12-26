@@ -1,0 +1,18 @@
+{
+  "id": "N-0132",
+  "title": "Print do dashboard para o README: Chrome headless pelo protocolo de depuração, esperando os dados, com binário de versão de release",
+  "state": "active",
+  "informs": [
+    "B-0056"
+  ],
+  "facets": [
+    "process"
+  ],
+  "components": [
+    "ui",
+    "readme",
+    "golden-path"
+  ],
+  "created_at": "2026-11-20T19:33:31.17686Z",
+  "updated_at": "2026-11-20T19:33:31.17686Z"
+}

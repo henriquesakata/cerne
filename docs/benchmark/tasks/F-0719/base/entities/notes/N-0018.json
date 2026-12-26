@@ -1,0 +1,15 @@
+{
+  "id": "N-0018",
+  "title": "TDD estrito — teste vermelho primeiro, implementação mínima, um concern por commit",
+  "state": "active",
+  "facets": [
+    "process",
+    "code"
+  ],
+  "components": [
+    "convention",
+    "go"
+  ],
+  "created_at": "2026-07-13T13:46:55.067627Z",
+  "updated_at": "2026-11-20T15:07:37.31274Z"
+}

@@ -1,0 +1,18 @@
+{
+  "id": "N-0167",
+  "title": "Gauntlet de import contra o import --agent: verdade rotulada antes, repositório hold-out e estado só onde o documento declara",
+  "state": "active",
+  "informs": [
+    "F-0541"
+  ],
+  "facets": [
+    "process"
+  ],
+  "components": [
+    "gauntlet",
+    "import",
+    "golden-path"
+  ],
+  "created_at": "2026-12-01T07:46:49.062111Z",
+  "updated_at": "2026-12-01T07:46:49.062111Z"
+}

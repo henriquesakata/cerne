@@ -1,0 +1,17 @@
+{
+  "id": "N-0113",
+  "title": "Prévia do cerne ui por agente: use porta própria; numa porta ocupada o ui se registra no painel de outra sessão",
+  "state": "active",
+  "informs": [
+    "F-0465"
+  ],
+  "facets": [
+    "process"
+  ],
+  "components": [
+    "ui",
+    "golden-path"
+  ],
+  "created_at": "2026-11-19T23:01:54.56658Z",
+  "updated_at": "2026-11-19T23:01:54.56658Z"
+}

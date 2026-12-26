@@ -1,0 +1,20 @@
+{
+  "id": "F-0719",
+  "title": "cerne feature amend e cerne feature spec juntam o rascunho antigo com o texto atual quando as edições não se cruzam, com --merge",
+  "module": "",
+  "state": "approved",
+  "facets": [
+    "code"
+  ],
+  "components": [
+    "cli",
+    "spec",
+    "guard"
+  ],
+  "capabilities": [
+    "C-0003"
+  ],
+  "origin": "agent",
+  "created_at": "2026-12-23T04:12:31.066676Z",
+  "updated_at": "2026-12-23T04:13:51.526135Z"
+}

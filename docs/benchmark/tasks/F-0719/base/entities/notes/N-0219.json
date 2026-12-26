@@ -1,0 +1,18 @@
+{
+  "id": "N-0219",
+  "title": "Limiar numérico de critério sai do código entregue, não de um protótipo da simulação",
+  "state": "active",
+  "informs": [
+    "F-0680"
+  ],
+  "facets": [
+    "process"
+  ],
+  "components": [
+    "context",
+    "gauntlet"
+  ],
+  "by_agent": true,
+  "created_at": "2026-12-20T07:09:33.262929Z",
+  "updated_at": "2026-12-20T07:09:33.262929Z"
+}

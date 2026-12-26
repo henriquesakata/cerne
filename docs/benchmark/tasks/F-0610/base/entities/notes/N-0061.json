@@ -1,0 +1,17 @@
+{
+  "id": "N-0061",
+  "title": "macOS não diferencia caixa no id: normalizar com CanonicalID e testar pelo id canônico",
+  "state": "active",
+  "informs": [
+    "F-0401"
+  ],
+  "facets": [
+    "code"
+  ],
+  "components": [
+    "cli",
+    "testing"
+  ],
+  "created_at": "2026-11-13T19:53:53.115635Z",
+  "updated_at": "2026-11-20T15:08:30.115258Z"
+}

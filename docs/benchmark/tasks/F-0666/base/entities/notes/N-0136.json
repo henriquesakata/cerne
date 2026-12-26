@@ -1,0 +1,17 @@
+{
+  "id": "N-0136",
+  "title": "O exec mantém o PID: estado no disco com dono por PID parece vivo para a imagem nova",
+  "state": "active",
+  "informs": [
+    "B-0067"
+  ],
+  "facets": [
+    "code"
+  ],
+  "components": [
+    "gitback",
+    "ui-restart"
+  ],
+  "created_at": "2026-11-21T16:36:43.423283Z",
+  "updated_at": "2026-11-21T16:36:43.423283Z"
+}

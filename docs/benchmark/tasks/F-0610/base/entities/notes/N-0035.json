@@ -1,0 +1,17 @@
+{
+  "id": "N-0035",
+  "title": "Work ativo na feature a assumir = outro agente já está nela; refuse do work start é o sinal de parar",
+  "state": "active",
+  "informs": [
+    "F-0253"
+  ],
+  "facets": [
+    "process"
+  ],
+  "components": [
+    "convention",
+    "workflow"
+  ],
+  "created_at": "2026-08-09T17:27:54.428753Z",
+  "updated_at": "2026-08-09T17:27:54.428753Z"
+}

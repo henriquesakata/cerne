@@ -1,0 +1,18 @@
+{
+  "id": "N-0026",
+  "title": "Build canônico do ui/dist troca node_modules por binários linux — npm ci darwin obrigatório depois",
+  "state": "active",
+  "informs": [
+    "F-0136"
+  ],
+  "facets": [
+    "code"
+  ],
+  "components": [
+    "ui",
+    "build",
+    "convention"
+  ],
+  "created_at": "2026-07-21T22:21:31.555341Z",
+  "updated_at": "2026-07-21T22:21:31.555341Z"
+}

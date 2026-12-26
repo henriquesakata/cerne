@@ -1,0 +1,17 @@
+{
+  "id": "N-0166",
+  "title": "Agente dev: nunca git checkout \u003cref\u003e -- . no worktree para montar um binário de comparação",
+  "state": "active",
+  "informs": [
+    "F-0539"
+  ],
+  "facets": [
+    "process"
+  ],
+  "components": [
+    "golden-path",
+    "git"
+  ],
+  "created_at": "2026-12-01T06:22:30.322985Z",
+  "updated_at": "2026-12-01T06:22:30.322985Z"
+}

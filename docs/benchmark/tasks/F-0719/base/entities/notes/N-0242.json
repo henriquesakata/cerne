@@ -1,0 +1,20 @@
+{
+  "id": "N-0242",
+  "title": "Gauntlet sobre uma recusa: o pedido manda rodar o comando primeiro, ou a sessão confere antes e a recusa nunca aparece",
+  "state": "active",
+  "informs": [
+    "F-0714",
+    "N-0238"
+  ],
+  "facets": [
+    "process"
+  ],
+  "components": [
+    "gauntlet",
+    "golden-path"
+  ],
+  "gist": "Rodada que compara recusas: mande rodar o comando antes de conferir, e prove na transcrição que cada sessão foi recusada.",
+  "by_agent": true,
+  "created_at": "2026-12-23T03:47:06.389635Z",
+  "updated_at": "2026-12-23T03:47:06.389635Z"
+}

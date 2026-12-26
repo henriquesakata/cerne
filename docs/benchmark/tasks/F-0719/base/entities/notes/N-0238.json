@@ -1,0 +1,17 @@
+{
+  "id": "N-0238",
+  "title": "Gauntlet: quando os lados só diferem depois de um evento, uma sessão dá os dois registros",
+  "state": "active",
+  "informs": [
+    "F-0710"
+  ],
+  "facets": [
+    "process"
+  ],
+  "components": [
+    "gauntlet"
+  ],
+  "by_agent": true,
+  "created_at": "2026-12-22T14:17:54.756567Z",
+  "updated_at": "2026-12-22T14:17:54.756567Z"
+}

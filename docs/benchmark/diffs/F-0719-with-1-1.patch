@@ -1,0 +1,712 @@
+diff --git a/internal/app/draftcheck.go b/internal/app/draftcheck.go
+index 9e9e5b5..f05814d 100644
+--- a/internal/app/draftcheck.go
++++ b/internal/app/draftcheck.go
+@@ -29,6 +29,8 @@ type DraftBase struct {
+ 	Warning  string // one line to print after the write, set by it
+ 	Refusal  error  // why the command cannot tell the version: returned by a write that would change the text
+ 	Pushed   bool   // the draft is a .docs/ file 'cerne push' sends, which has no --base (B-0154)
++	Merge    string // --merge: 12 or more hex characters of the current version to merge the draft with; "": none
++	Report   string // what a merge brought into the draft, to print after the write, set by it
+ }
+ 
+ // draftOf is the DraftBase of an optional parameter.
+@@ -50,37 +52,98 @@ func (e draftRefusal) Is(target error) bool { return target == ErrContentConflic
+ const maxLostLines = 20
+ 
+ // check refuses, inside the write's lock, a draft of f's doc that would erase
+-// what someone else wrote over cur, and returns what the write's event carries.
+-func (d *DraftBase) check(repoDir string, f store.Feature, doc string, cur []byte, draft string, by DocAuthor) (map[string]string, error) {
++// what someone else wrote over cur. It returns the text to write — draft, or
++// its merge with cur when d.Merge asks for one — and what the write's event
++// carries.
++func (d *DraftBase) check(repoDir string, f store.Feature, doc string, cur []byte, draft string, by DocAuthor) (string, map[string]string, error) {
+ 	if d == nil {
+-		return nil, nil
++		return draft, nil, nil
+ 	}
+ 	if d.Refusal != nil {
+-		return nil, d.Refusal
++		return "", nil, d.Refusal
+ 	}
+-	d.Warning = "" // the write reruns after a rebase retry
++	d.Warning, d.Report = "", "" // the write reruns after a rebase retry
+ 	now := ContentHash(cur)
+ 	if d.Hash != "" && strings.HasPrefix(now, d.Hash) {
+ 		if d.Declared {
+-			return map[string]string{"base": "declared"}, nil
++			return draft, map[string]string{"base": "declared"}, nil
+ 		}
+-		return nil, nil
++		return draft, nil, nil
+ 	}
+-	writes, mode := draftHistory(repoDir, f.ID, doc, d.Hash)
++	writes, base, mode := draftHistory(repoDir, f.ID, doc, d.Hash)
+ 	who := draftWriter{session: by.payload()["session"], actor: domain.ActorLabel(EventActor())}
+ 	v := judgeDraft(writes, cur, []byte(draft), who, stubLines(repoDir, f, doc), mode)
++	var merged []byte
++	mergeable := false
++	if mode == draftBased && !d.Pushed {
++		merged, mergeable = gitback.MergeFile(base, []byte(draft), cur)
++	}
++	if d.Merge != "" {
++		if mergeable && strings.HasPrefix(now, d.Merge) {
++			return d.merge(repoDir, f, doc, cur, draft, string(merged), v)
++		}
++		if !v.refuse {
++			return "", nil, draftRefusal(fmt.Sprintf("--merge %s: nothing was written: %s; the current version of the %s of %s is %s",
++				d.Merge, d.noMerge(now, mode), doc, f.ID, now[:12]))
++		}
++	}
+ 	if !v.refuse {
+ 		d.Warning = v.warn
+-		return nil, nil
++		return draft, nil, nil
++	}
++	return "", nil, draftRefusal(refusalText(repoDir, f, doc, cur, d, v, mergeable))
++}
++
++// noMerge is why a --merge could not be done over the text hashing now.
++func (d *DraftBase) noMerge(now string, mode draftMode) string {
++	switch {
++	case !strings.HasPrefix(now, d.Merge):
++		return "that is not the current version"
++	case d.Hash == "":
++		return "your draft does not say which version it starts from"
++	case mode != draftBased:
++		return "the version your draft starts from is not in the history"
+ 	}
+-	return nil, draftRefusal(refusalText(repoDir, f, doc, cur, d, v))
++	return "the two edits touch the same lines, or the merge could not run"
++}
++
++// merge is check's answer to a --merge that can be done: the merged text, under
++// the rules a draft is stored by, and the report of what it brought.
++func (d *DraftBase) merge(repoDir string, f store.Feature, doc string, cur []byte, draft, merged string, v draftVerdict) (string, map[string]string, error) {
++	if merged == string(cur) {
++		return merged, nil, nil // nothing to write: the caller's no-op
++	}
++	merged, err := stampedDoc(f.ID, doc, merged, false)
++	if err != nil {
++		return "", nil, err
++	}
++	version := ContentHash(cur)[:12]
++	var b strings.Builder
++	fmt.Fprintf(&b, "merged your draft with version %s\n", version)
++	fmt.Fprintln(&b, lastWriteLine(v.last))
++	if at, ok := humanApproval(repoDir, f.ID, cur); ok && doc == "spec" {
++		fmt.Fprintln(&b, approvedOnLine(at))
++	}
++	fmt.Fprintln(&b, `lines the merge put in your draft ("+") or took out of it ("-"):`)
++	if diff := SpecLineDiff(draft, merged); diff != "" {
++		fmt.Fprintln(&b, diff)
++	}
++	fmt.Fprintln(&b, "separate lines can still contradict each other: read these against yours")
++	fmt.Fprintf(&b, "your draft file does not have these lines: start the next edit from 'cerne show %s --doc %s > <file>'", f.ID, doc)
++	d.Report = b.String()
++	return merged, map[string]string{"merged": version}, nil
++}
++
++func approvedOnLine(at time.Time) string {
++	return "a human approved this text on " + utcMinute(at)
+ }
+ 
+ // draftHistory is the writes of doc a draft has not seen: those after the
+ // version hash names (its oldest occurrence, which compares the most), every
+ // one when no version hashes so, the last one when hash is "". A history that
+-// cannot be read is empty: the current text then counts as nobody's.
+-func draftHistory(repoDir, id, doc, hash string) ([]draftWrite, draftMode) {
++// cannot be read is empty: the current text then counts as nobody's. base is
++// the text of the version hash names, set only in mode draftBased.
++func draftHistory(repoDir, id, doc, hash string) (writes []draftWrite, base []byte, mode draftMode) {
+ 	path := "content/features/" + id + "/" + doc + ".md"
+ 	mode, limit := draftNoBase, 1
+ 	if hash != "" {
+@@ -88,7 +151,7 @@ func draftHistory(repoDir, id, doc, hash string) ([]draftWrite, draftMode) {
+ 	}
+ 	versions, err := gitback.FileVersions(repoDir, path, limit)
+ 	if err != nil {
+-		return nil, mode
++		return nil, nil, mode
+ 	}
+ 	for i := len(versions) - 1; hash != "" && i >= 0; i-- {
+ 		if versions[i].Content == nil || !strings.HasPrefix(ContentHash(versions[i].Content), hash) {
+@@ -98,15 +161,16 @@ func draftHistory(repoDir, id, doc, hash string) ([]draftWrite, draftMode) {
+ 		if err != nil {
+ 			break
+ 		}
++		base = versions[i].Content // read before the filter moves the slice
+ 		versions = slices.DeleteFunc(versions, func(v gitback.FileVersion) bool { return !since[v.SHA] })
+ 		mode = draftBased
+ 		break
+ 	}
+-	writes := make([]draftWrite, len(versions))
++	writes = make([]draftWrite, len(versions))
+ 	for i, v := range versions {
+ 		writes[i] = draftWrite{before: v.Before, after: v.Content, ev: docEditedIn(v.Events, id, doc), subject: v.Subject, at: v.At}
+ 	}
+-	return writes, mode
++	return writes, base, mode
+ }
+ 
+ // docEditedIn is the feature.doc_edited event of id's doc among a commit's
+@@ -158,8 +222,9 @@ func stubLines(repoDir string, f store.Feature, doc string) func(string) bool {
+ }
+ 
+ // refusalText is what a refused draft says: the lines it would erase, whose
+-// they are, what writing would cause and the two ways on.
+-func refusalText(repoDir string, f store.Feature, doc string, cur []byte, d *DraftBase, v draftVerdict) string {
++// they are, what writing would cause and the ways on. mergeable adds the
++// --merge one, and lists every line.
++func refusalText(repoDir string, f store.Feature, doc string, cur []byte, d *DraftBase, v draftVerdict, mergeable bool) string {
+ 	now, base := ContentHash(cur)[:12], d.Hash
+ 	var b strings.Builder
+ 	header := `your draft would drop what was written since then ("-": missing from it, "+": removed there, back in it):`
+@@ -171,17 +236,28 @@ func refusalText(repoDir string, f store.Feature, doc string, cur []byte, d *Dra
+ 	}
+ 	fmt.Fprintln(&b, lastWriteLine(v.last))
+ 	if at, ok := humanApproval(repoDir, f.ID, cur); ok && doc == "spec" {
+-		fmt.Fprintf(&b, "a human approved this text on %s\n", utcMinute(at))
++		fmt.Fprintln(&b, approvedOnLine(at))
+ 	}
+ 	fmt.Fprintln(&b, writeEffect(f.State, doc))
+ 	fmt.Fprintln(&b, header)
+-	for _, l := range v.lost[:min(len(v.lost), maxLostLines)] {
++	shown := len(v.lost)
++	if !mergeable {
++		shown = min(shown, maxLostLines)
++	}
++	for _, l := range v.lost[:shown] {
+ 		fmt.Fprintln(&b, l)
+ 	}
+-	if n := len(v.lost) - maxLostLines; n > 0 {
++	if n := len(v.lost) - shown; n > 0 {
+ 		fmt.Fprintf(&b, "(%d more not shown)\n", n)
+ 	}
+ 	fmt.Fprintf(&b, "bring these lines into your draft and run the command again, or start over from 'cerne show %s --doc %s > <file>'\n", f.ID, doc)
++	switch {
++	case mergeable && d.Declared:
++		// --merge goes without --base, so the draft has to name the version itself.
++		fmt.Fprintf(&b, "the two edits touch different lines: to write both, replace --base with --merge %s, the draft naming its version in a 'cerne_base: %s' line as 'cerne show --doc' writes it\n", now, d.Hash[:12])
++	case mergeable:
++		fmt.Fprintf(&b, "the two edits touch different lines: to write both, add --merge %s\n", now)
++	}
+ 	onPurpose := "add --base " + now
+ 	if d.Pushed {
+ 		onPurpose = "change the draft's cerne_base line to " + now
+diff --git a/internal/app/draftmerge_test.go b/internal/app/draftmerge_test.go
+new file mode 100644
+index 0000000..69624cc
+--- /dev/null
++++ b/internal/app/draftmerge_test.go
+@@ -0,0 +1,110 @@
++package app
++
++import (
++	"strings"
++	"testing"
++
++	"github.com/henriquesakata/cerne/internal/domain"
++)
++
++// apart is the current document with line added at its end, far from the title.
++func (b draftBackend) apart(doc, line string) string { return b.read(doc) + "\n" + line + "\n" }
++
++func TestDraftMergeKeepsBothEdits(t *testing.T) {
++	for _, tc := range []struct {
++		state domain.FeatureState
++		doc   string
++	}{
++		{domain.StateCandidate, "spec"},
++		{domain.StateApproved, "spec"},
++		{domain.StateInDevelopment, "plan"},
++		{domain.StateImplemented, "result"},
++	} {
++		t.Run(string(tc.state)+"-"+tc.doc, func(t *testing.T) {
++			b := newDraftBackend(t, tc.state)
++			as(t, "sess-me")
++			b.must(tc.doc, b.apart(tc.doc, "Middle one.\n\nMiddle two.\n\nMiddle three."), nil)
++			draft, base := b.draft(tc.doc, "Mine."), b.base(tc.doc)
++			as(t, "sess-other-1234")
++			var theirs []string
++			for i := range 23 {
++				theirs = append(theirs, "Theirs "+string(rune('a'+i)))
++			}
++			b.must(tc.doc, b.apart(tc.doc, strings.Join(theirs, "\n")), nil)
++			as(t, "sess-me")
++			now := b.base(tc.doc)
++
++			msg := b.refused(tc.doc, draft, &DraftBase{Hash: base}, "add --merge "+now+"\n", "add --base "+now, "- Theirs w")
++			if strings.Index(msg, "--merge") > strings.Index(msg, "--base") {
++				t.Errorf("--merge comes after --base:\n%s", msg)
++			}
++			b.refused(tc.doc, draft, &DraftBase{Hash: base, Merge: "000000000000"}, "add --merge "+now)
++
++			from := &DraftBase{Hash: base, Merge: now}
++			b.must(tc.doc, draft, from)
++			got := b.read(tc.doc)
++			if !strings.Contains(got, "Mine.") || !strings.Contains(got, "Theirs w") {
++				t.Fatalf("merged text:\n%s", got)
++			}
++			for _, w := range []string{"version " + now, "session sess-oth", "+ Theirs a", "+ Theirs w", "contradict", "cerne show F-0001 --doc " + tc.doc} {
++				if !strings.Contains(from.Report, w) {
++					t.Errorf("report lacks %q:\n%s", w, from.Report)
++				}
++			}
++			if ev := b.lastEvent(); ev.Payload["merged"] != now {
++				t.Errorf("event = %v", ev.Payload)
++			}
++		})
++	}
++}
++
++func TestDraftMergeThatCannotBeDone(t *testing.T) {
++	b := newDraftBackend(t, domain.StateInDevelopment)
++	draft, base := b.draft("spec", "Mine."), b.base("spec")
++	as(t, "sess-other")
++	b.must("spec", b.draft("spec", "Theirs."), nil) // same point: they cross
++	as(t, "sess-me")
++	now := b.base("spec")
++
++	msg := b.refused("spec", draft, &DraftBase{Hash: base}, "- Theirs.")
++	if strings.Contains(msg, "--merge") {
++		t.Errorf("crossing edits offer --merge:\n%s", msg)
++	}
++	b.refused("spec", draft, &DraftBase{Hash: base, Merge: now}, "- Theirs.")
++	b.refused("spec", draft, &DraftBase{Merge: now}, "does not say which version")
++
++	// A draft that erases nothing gets one line.
++	whole := b.draft("spec", "Mine.")
++	for from, why := range map[*DraftBase]string{
++		{Hash: base, Merge: "000000000000"}: "not the current version",
++		{Merge: now}:                        "does not say which version",
++		{Hash: "111111111111", Merge: now}:  "not in the history",
++	} {
++		msg := b.refused("spec", whole, from, why, now)
++		if strings.Contains(msg, "\n") {
++			t.Errorf("more than one line:\n%s", msg)
++		}
++	}
++
++	// The starting version being the current one writes as before.
++	b.must("spec", whole, &DraftBase{Hash: now, Merge: "000000000000"})
++	if ev := b.lastEvent(); ev.Payload["merged"] != "" {
++		t.Errorf("event = %v", ev.Payload)
++	}
++}
++
++func TestDraftMergeEqualToTheCurrentTextWritesNothing(t *testing.T) {
++	b := newDraftBackend(t, domain.StateInDevelopment)
++	as(t, "sess-me")
++	b.must("spec", b.apart("spec", "Middle one.\n\nMiddle two."), nil)
++	old, base := b.read("spec"), b.base("spec")
++	as(t, "sess-other")
++	b.must("spec", b.apart("spec", "Theirs."), nil)
++	as(t, "sess-me")
++	events := b.lastEvent().ID
++	// The draft is the starting text with a blank line more: nothing of its own.
++	b.must("spec", old, &DraftBase{Hash: base, Merge: b.base("spec")})
++	if b.lastEvent().ID != events {
++		t.Error("a merge equal to the current text wrote")
++	}
++}
+diff --git a/internal/app/feature.go b/internal/app/feature.go
+index c6150d7..db0aa70 100644
+--- a/internal/app/feature.go
++++ b/internal/app/feature.go
+@@ -882,11 +882,18 @@ func updateSpec(repoDir, projDir, id, specBody string, by DocAuthor, from *Draft
+ 		if readErr == nil && string(stored) == content {
+ 			return "", fmt.Errorf("%w: %s/spec.md", gitback.ErrNothingToCommit, id)
+ 		}
+-		extra, err := from.check(repoDir, f, "spec", stored, content, by)
++		text, extra, err := from.check(repoDir, f, "spec", stored, content, by)
+ 		if err != nil {
+ 			return "", err
+ 		}
+-		if _, err := writeSpecBody(repoDir, id, specBody, false); err != nil {
++		body := specBody
++		if text != content { // merged
++			if readErr == nil && string(stored) == text {
++				return "", fmt.Errorf("%w: %s/spec.md", gitback.ErrNothingToCommit, id)
++			}
++			body = text
++		}
++		if _, err := writeSpecBody(repoDir, id, body, false); err != nil {
+ 			return "", err
+ 		}
+ 		// Same trail as the feature-page editor (F-0262): the backend commit is not
+@@ -984,11 +991,14 @@ func amendResult(repoDir, projDir, id, body, reason string, allowDone, checkBase
+ 		if readErr == nil && string(stored) == content {
+ 			return "", fmt.Errorf("%w: %s", gitback.ErrNothingToCommit, path)
+ 		}
+-		extra, err := from.check(repoDir, f, "result", stored, content, by)
++		text, extra, err := from.check(repoDir, f, "result", stored, content, by)
+ 		if err != nil {
+ 			return "", err
+ 		}
+-		if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
++		if readErr == nil && string(stored) == text {
++			return "", fmt.Errorf("%w: %s", gitback.ErrNothingToCommit, path)
++		}
++		if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
+ 			return "", err
+ 		}
+ 		if err := CheckResultRecord(repoDir, f, projectGates(projDir)); err != nil {
+@@ -1018,6 +1028,14 @@ var ErrAmendDocState = errors.New("only the spec or plan of an approved or in-de
+ // an amendment as a section (lint.AmendmentLines) instead of rewriting the text.
+ var ErrAppendedAmendment = errors.New("the body appends an amendment as a section")
+ 
++// checkAppendedAmendment refuses a body that appends an amendment as a section.
++func checkAppendedAmendment(doc, body string) error {
++	if lines := lint.AmendmentLines(strings.ReplaceAll(body, "\r\n", "\n")); len(lines) > 0 {
++		return fmt.Errorf("%w (line %d): write the amendment into the criterion or task it changes, then amend the whole %s", ErrAppendedAmendment, lines[0], doc)
++	}
++	return nil
++}
++
+ // ErrAmendNoDoc is returned by AmendFeatureDoc for a spec or plan that is
+ // absent or still the template stub: there is no text to amend, and archiving
+ // it would leave an empty revision in an append-only history.
+@@ -1058,8 +1076,8 @@ func AmendFeatureDoc(repoDir, projDir, id, doc, body, reason string, force bool,
+ 	if strings.TrimSpace(body) == "" {
+ 		return store.Feature{}, 0, false, nil, emptyBody
+ 	}
+-	if lines := lint.AmendmentLines(strings.ReplaceAll(body, "\r\n", "\n")); len(lines) > 0 {
+-		return store.Feature{}, 0, false, nil, fmt.Errorf("%w (line %d): write the amendment into the criterion or task it changes, then amend the whole %s", ErrAppendedAmendment, lines[0], doc)
++	if err := checkAppendedAmendment(doc, body); err != nil {
++		return store.Feature{}, 0, false, nil, err
+ 	}
+ 	content, err := stampedDoc(id, doc, body, false)
+ 	if err != nil {
+@@ -1096,10 +1114,23 @@ func AmendFeatureDoc(repoDir, projDir, id, doc, body, reason string, force bool,
+ 		if string(lint.SpecContent(cur)) == string(lint.SpecContent([]byte(content))) {
+ 			return "", fmt.Errorf("%w: %s", gitback.ErrNothingToCommit, path)
+ 		}
+-		base, err := draftOf(from).check(repoDir, f, doc, cur, content, by)
++		// text is content, or its merge with cur: the closure reruns, so content
++		// itself stays the caller's draft.
++		text, base, err := draftOf(from).check(repoDir, f, doc, cur, content, by)
+ 		if err != nil {
+ 			return "", err
+ 		}
++		if text != content {
++			if err := checkAppendedAmendment(doc, text); err != nil {
++				return "", err
++			}
++			if !doccheck.HasRealContent([]byte(text)) {
++				return "", emptyBody
++			}
++			if string(lint.SpecContent(cur)) == string(lint.SpecContent([]byte(text))) {
++				return "", fmt.Errorf("%w: %s", gitback.ErrNothingToCommit, path)
++			}
++		}
+ 		// Before any write, so a refused amend leaves no revision behind.
+ 		crossed, guardNotes, err := guardAmend(repoDir, f, doc, force)
+ 		if err != nil {
+@@ -1112,7 +1143,7 @@ func AmendFeatureDoc(repoDir, projDir, id, doc, body, reason string, force bool,
+ 		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+ 			return "", err
+ 		}
+-		if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
++		if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
+ 			return "", err
+ 		}
+ 		extra := map[string]string{"reason": reason, "rev": strconv.Itoa(rev)}
+@@ -1120,7 +1151,7 @@ func AmendFeatureDoc(repoDir, projDir, id, doc, body, reason string, force bool,
+ 			extra["guard"] = "forced"
+ 			extra["works"] = strings.Join(crossed, ",")
+ 		}
+-		maps.Copy(extra, planSpecDigest(repoDir, id, doc, []byte(content), nil))
++		maps.Copy(extra, planSpecDigest(repoDir, id, doc, []byte(text), nil))
+ 		maps.Copy(extra, base)
+ 		if err := by.recordDocEdited(repoDir, id, doc, f.State, extra); err != nil {
+ 			return "", err
+diff --git a/internal/app/reconcile.go b/internal/app/reconcile.go
+index 1e57e6b..9b0f5a2 100644
+--- a/internal/app/reconcile.go
++++ b/internal/app/reconcile.go
+@@ -714,7 +714,7 @@ func (ch FileChange) checkDraft(repoDir string, cur []byte) error {
+ 	if err != nil {
+ 		return err
+ 	}
+-	_, err = ch.Draft.check(repoDir, f, doc, cur, string(ch.Content), ch.By)
++	_, _, err = ch.Draft.check(repoDir, f, doc, cur, string(ch.Content), ch.By)
+ 	return err
+ }
+ 
+diff --git a/internal/cli/draftbasecmd.go b/internal/cli/draftbasecmd.go
+index fb6ecdc..6cb2185 100644
+--- a/internal/cli/draftbasecmd.go
++++ b/internal/cli/draftbasecmd.go
+@@ -20,22 +20,45 @@ var errBadDraftBase = errors.New("not a version of a document")
+ 
+ const baseHelp = "the version the draft started from (default: its cerne_base line, or the .docs/ copy's); naming the current one replaces its text on purpose"
+ 
++const mergeHelp = "the current version, as a refusal prints it: write your draft merged with it, when the two edits touch different lines"
++
+ // draftBase is the version a draft names: the --base flag, else its
+-// cerne_base line. It is checked before the project is opened.
++// cerne_base line, plus the --merge flag. All are checked before the project is
++// opened.
+ func draftBase(cmd *cobra.Command, flag, body string) (*app.DraftBase, error) {
++	var merge string
++	if cmd.Flags().Changed("merge") {
++		if cmd.Flags().Changed("base") {
++			return nil, fmt.Errorf("%w: --merge and --base do not go together: --merge keeps both edits, --base replaces the current text", errBadDraftBase)
++		}
++		v, _ := cmd.Flags().GetString("merge")
++		var err error
++		if merge, err = draftVersion("--merge", v); err != nil {
++			return nil, err
++		}
++	}
+ 	value, from, declared := flag, "--base", cmd.Flags().Changed("base")
+ 	if !declared {
+ 		var named bool
+ 		if value, named = app.DraftBaseLine(body); !named {
+-			return &app.DraftBase{}, nil
++			return &app.DraftBase{Merge: merge}, nil
+ 		}
+ 		from = "the cerne_base line of the draft"
+ 	}
++	value, err := draftVersion(from, value)
++	if err != nil {
++		return nil, err
++	}
++	return &app.DraftBase{Hash: value, Declared: declared, Merge: merge}, nil
++}
++
++// draftVersion is value in lower case, refused when what from holds is no version.
++func draftVersion(from, value string) (string, error) {
+ 	value = strings.ToLower(value)
+ 	if len(value) < 12 || strings.Trim(value, "0123456789abcdef") != "" {
+-		return nil, fmt.Errorf("%w: %s is %q, which needs at least 12 hexadecimal characters", errBadDraftBase, from, value)
++		return "", fmt.Errorf("%w: %s is %q, which needs at least 12 hexadecimal characters", errBadDraftBase, from, value)
+ 	}
+-	return &app.DraftBase{Hash: value, Declared: declared}, nil
++	return value, nil
+ }
+ 
+ // fromDocs gives a draft that names no version the hash .docs/ received, when
+@@ -72,6 +95,13 @@ func fromDocs(from *app.DraftBase, projDir, file string) {
+ 	from.Hash = hash
+ }
+ 
++// printMergeReport prints what a --merge brought into the draft.
++func printMergeReport(w io.Writer, from *app.DraftBase) {
++	if from.Report != "" {
++		fmt.Fprintln(w, from.Report)
++	}
++}
++
+ // printDraftWarning prints the line a write that could not tell whose text it
+ // replaced leaves.
+ func printDraftWarning(w io.Writer, from *app.DraftBase) {
+diff --git a/internal/cli/draftmerge_test.go b/internal/cli/draftmerge_test.go
+new file mode 100644
+index 0000000..6974940
+--- /dev/null
++++ b/internal/cli/draftmerge_test.go
+@@ -0,0 +1,58 @@
++package cli
++
++import (
++	"errors"
++	"strings"
++	"testing"
++
++	"github.com/henriquesakata/cerne/internal/domain"
++)
++
++func TestDraftMergeOnTheCommand(t *testing.T) {
++	projDir, _, repoDir := setupProject(t)
++	seedDocFeature(t, repoDir, "F-0001", domain.StateInDevelopment, realDoc("F-0001", "Spec.\n\nMiddle.\n\nEnd."), realDoc("F-0001", "Plan."))
++	t.Setenv("CERNE_ACTOR", "agent:m")
++	t.Setenv("CERNE_SESSION", "sess-me")
++	file := bodyFile(t, strings.Replace(showDocOut(t, projDir, "F-0001", "spec"), "Spec.", "Spec, mine.", 1))
++	body := strings.Replace(showDocOut(t, projDir, "F-0001", "spec"), "End.", "End, theirs.", 1)
++	t.Setenv("CERNE_SESSION", "sess-them")
++	amendDoc(t, projDir, "F-0001", "spec", body, "r")
++	t.Setenv("CERNE_SESSION", "sess-me")
++	now := versionOf(t, repoDir)
++
++	for _, args := range [][]string{
++		{"--merge", "0123456789a"},
++		{"--merge", "0123456789zz"},
++		{"--merge", ""},
++		{"--merge", now, "--base", now},
++	} {
++		if _, err := tryAmend(t, projDir, file, args...); !errors.Is(err, errBadDraftBase) {
++			t.Errorf("%v: %v", args, err)
++		}
++	}
++	if _, err := tryAmend(t, projDir, file); err == nil || !strings.Contains(err.Error(), "add --merge "+now) {
++		t.Fatalf("refusal: %v", err)
++	}
++	out, err := tryAmend(t, projDir, file, "--merge", now)
++	if err != nil {
++		t.Fatalf("%v\n%s", err, out)
++	}
++	ok, report := strings.Index(out, "✓ F-0001 spec amended"), strings.Index(out, "merged your draft with version "+now)
++	if ok < 0 || report < ok || !strings.Contains(out, "+ End, theirs.") || !strings.Contains(out, "- End.") {
++		t.Errorf("output:\n%s", out)
++	}
++	if got := backendDoc(t, repoDir, "F-0001", "spec"); !strings.Contains(got, "Spec, mine.") || !strings.Contains(got, "End, theirs.") {
++		t.Errorf("spec:\n%s", got)
++	}
++	shown, err := execCerne(t, "show", "F-0001", "--dir", projDir)
++	if err != nil || !strings.Contains(shown, "· merged with "+now) {
++		t.Errorf("show: %v\n%s", err, shown)
++	}
++
++	for _, c := range []string{"spec", "amend"} {
++		help, err := execCerne(t, "feature", c, "--help")
++		if err != nil || !strings.Contains(help, "--merge <current version>") {
++			t.Errorf("%s help: %v\n%s", c, err, help)
++		}
++	}
++}
+diff --git a/internal/cli/featurecmd.go b/internal/cli/featurecmd.go
+index c1d1cc1..3d74707 100644
+--- a/internal/cli/featurecmd.go
++++ b/internal/cli/featurecmd.go
+@@ -139,7 +139,7 @@ func runFeatureNew(cmd *cobra.Command, dir string, args []string, module, parent
+ }
+ 
+ func newFeatureSpecCmd(dir *string) *cobra.Command {
+-	var file, base string
++	var file, base, merge string
+ 	cmd := &cobra.Command{
+ 		Use:   "spec <id>",
+ 		Short: "Rewrite a candidate's or an approved feature's spec from a file or stdin",
+@@ -150,7 +150,8 @@ func newFeatureSpecCmd(dir *string) *cobra.Command {
+ 			"re-approves (F-0318). Past approval it is refused.\n" +
+ 			"A draft that would erase what someone else wrote after the version it started from (--base, else the " +
+ 			"cerne_base line 'cerne show <id> --doc spec' put in it) is refused, showing those lines: bring them into " +
+-			"the draft, or name the current version with --base to replace them.",
++			"the draft, or name the current version with --base to replace them. When the two edits touch different " +
++			"lines, the refusal also offers --merge <current version>: it writes both and prints the lines it brought.",
+ 		Example: "  cerne feature spec F-0001 --file spec.md\n" +
+ 			"  cat spec.md | cerne feature spec F-0001",
+ 		Args: cobra.ExactArgs(1),
+@@ -160,6 +161,7 @@ func newFeatureSpecCmd(dir *string) *cobra.Command {
+ 	}
+ 	cmd.Flags().StringVar(&file, "file", "", "file with the full spec body (defaults to piped stdin)")
+ 	cmd.Flags().StringVar(&base, "base", "", baseHelp)
++	cmd.Flags().StringVar(&merge, "merge", "", mergeHelp) // read by draftBase
+ 	return verbs.MarkChatTool(cmd)
+ }
+ 
+@@ -181,7 +183,7 @@ func runFeatureSpec(cmd *cobra.Command, dir, id, file, base string) error {
+ 	}
+ 	fromDocs(from, ctx.projDir, file)
+ 	var checked []*app.DraftBase
+-	if !inChat() { // the chat writes as it did: it took no draft from a file (F-0714)
++	if !inChat() || from.Merge != "" { // the chat writes as it did: it took no draft from a file (F-0714)
+ 		checked = append(checked, from)
+ 	}
+ 	f, changed, err := app.UpdateCandidateSpec(ctx.repoDir, ctx.projDir, id, body, checked...)
+@@ -192,6 +194,7 @@ func runFeatureSpec(cmd *cobra.Command, dir, id, file, base string) error {
+ 		fmt.Fprintf(cmd.OutOrStdout(), "%s spec unchanged — nothing to update.\n", f.ID)
+ 	} else {
+ 		fmt.Fprintf(cmd.OutOrStdout(), "✓ %s spec updated (%s) — already synced. Run 'cerne pull' to materialize it locally.\n", f.ID, f.State)
++		printMergeReport(cmd.OutOrStdout(), from)
+ 	}
+ 	printDraftWarning(cmd.OutOrStdout(), from)
+ 	if stale, _, _ := lint.SpecChangedAfterApproval(ctx.repoDir, f); stale {
+@@ -202,7 +205,7 @@ func runFeatureSpec(cmd *cobra.Command, dir, id, file, base string) error {
+ }
+ 
+ func newFeatureAmendCmd(dir *string) *cobra.Command {
+-	var file, reason, doc, base string
++	var file, reason, doc, base, merge string
+ 	var force bool
+ 	cmd := &cobra.Command{
+ 		Use:   "amend <id>",
+@@ -223,6 +226,9 @@ func newFeatureAmendCmd(dir *string) *cobra.Command {
+ 			"(--base, else the cerne_base line 'cerne show' put in it, else the .docs/ copy's): the refusal shows those " +
+ 			"lines. Bring them into the draft, or name the current version with --base to replace them; --force does not " +
+ 			"skip this.\n" +
++			"When the two edits touch different lines, the refusal also offers --merge <current version>: it writes " +
++			"your draft merged with the current text and prints the lines it brought; read them, separate lines can " +
++			"still contradict each other. --merge does not go with --base.\n" +
+ 			"Start from the stored text: 'cerne show <id> --doc <doc> > <doc>.md'. Before the approve a spec is a " +
+ 			"draft (pull/push); anything else is corrected with 'cerne feature errata'.",
+ 		Example: "  cerne feature amend F-0001 --file result.md --reason \"criterion 2 had no evidence\"\n" +
+@@ -238,6 +244,7 @@ func newFeatureAmendCmd(dir *string) *cobra.Command {
+ 	cmd.Flags().StringVar(&file, "file", "", "file with the full document body (defaults to piped stdin)")
+ 	cmd.Flags().StringVar(&reason, "reason", "", "why the document is amended (required; recorded on the event)")
+ 	cmd.Flags().StringVar(&base, "base", "", baseHelp)
++	cmd.Flags().StringVar(&merge, "merge", "", mergeHelp) // read by draftBase
+ 	return cmd
+ }
+ 
+@@ -266,6 +273,7 @@ func runFeatureAmend(cmd *cobra.Command, dir, id, doc, file, reason, base string
+ 		}
+ 		fmt.Fprintf(cmd.OutOrStdout(), "✓ %s %s amended (%s) — revision %d keeps the previous text: 'cerne show %s --doc %s --rev %d'. Run 'cerne pull' to refresh .docs/.\n",
+ 			f.ID, doc, f.State, rev, f.ID, doc, rev)
++		printMergeReport(cmd.OutOrStdout(), from)
+ 		printDraftWarning(cmd.OutOrStdout(), from)
+ 		for _, n := range notes {
+ 			fmt.Fprintln(cmd.OutOrStdout(), n)
+@@ -280,6 +288,7 @@ func runFeatureAmend(cmd *cobra.Command, dir, id, doc, file, reason, base string
+ 		fmt.Fprintf(cmd.OutOrStdout(), "%s result unchanged — nothing to amend.\n", f.ID)
+ 	} else {
+ 		fmt.Fprintf(cmd.OutOrStdout(), "✓ %s result amended (%s) — already synced. Read it with 'cerne show %s --doc result'.\n", f.ID, f.State, f.ID)
++		printMergeReport(cmd.OutOrStdout(), from)
+ 	}
+ 	printDraftWarning(cmd.OutOrStdout(), from)
+ 	// An amend read from the .docs/ copy leaves that copy behind: push refuses it
+diff --git a/internal/cli/showcmd.go b/internal/cli/showcmd.go
+index 94c3ad3..7f0593b 100644
+--- a/internal/cli/showcmd.go
++++ b/internal/cli/showcmd.go
+@@ -97,6 +97,7 @@ type amendmentJSON struct {
+ 	At     time.Time `json:"at"`
+ 	Actor  string    `json:"actor"`
+ 	Reason string    `json:"reason"`
++	Merged string    `json:"merged,omitempty"` // the version the amend was merged with
+ }
+ 
+ // addAmendments reads the amend events of feature id (feature.doc_edited with
+@@ -114,9 +115,12 @@ func (r *showResult) addAmendments(repoDir, id string) error {
+ 		if ev.EntityID != id || ev.Type != "feature.doc_edited" || err != nil {
+ 			continue
+ 		}
+-		a := amendmentJSON{ev.Payload["doc"], rev, ev.At, ev.Actor, ev.Payload["reason"]}
++		a := amendmentJSON{ev.Payload["doc"], rev, ev.At, ev.Actor, ev.Payload["reason"], ev.Payload["merged"]}
+ 		r.amendments = append(r.amendments, a)
+ 		lines = append(lines, fmt.Sprintf("%s r%d · %s · %s · %s", a.Doc, a.Rev, a.At.Format(time.DateOnly), a.Actor, a.Reason))
++		if a.Merged != "" {
++			lines[len(lines)-1] += " · merged with " + a.Merged
++		}
+ 	}
+ 	if len(lines) > 0 {
+ 		lines = append(lines, "read one: cerne show "+id+" --doc <doc> --rev N")
+diff --git a/internal/guide/faq.md b/internal/guide/faq.md
+index e25fd95..444a339 100644
+--- a/internal/guide/faq.md
++++ b/internal/guide/faq.md
+@@ -97,6 +97,10 @@ No: `cerne feature amend` (spec, plan, result) and `cerne feature spec` refuse a
+ The refusal shows the lines, who wrote them and when. Bring them into your draft and run the command again, or take a new one with `cerne show`. To replace the text on purpose, add `--base <current version>`, which the refusal prints; it is refused again if the text changes once more. `--force` does not skip this check.
+ `cerne push` applies the same rule to a `.docs/` file that carries a `cerne_base` line, such as a draft of `cerne show` copied there after a `cerne pull` (B-0154). It has no `--base`: to replace the text on purpose, change that line to the version the refusal prints. A file with no such line is checked against the version the pull brought, and a sent file loses the line.
+ 
++## Q: My amend was refused because another session edited a different part of the document: how do I keep both edits? Can cerne merge my draft with their change? What does --merge do?
++Read the lines the refusal lists, then run the same command with `--merge <current version>`, which the refusal prints: `cerne feature amend` (spec, plan, result) and `cerne feature spec` write your draft merged with the current text, in one write. It is offered only when the two edits touch different lines and cerne knows which version your draft came from; it does not go with `--base`.
++The output lists every line the merge brought (`+`) or took out (`-`) and who wrote last: read them, separate lines can still contradict each other. Your draft file does not have them, so take the next one with `cerne show <id> --doc <doc>`. When the edits touch the same lines there is no merge: copy the lines into your draft by hand.
++
+ ## Q: Can I amend a spec in development? Does the amend need re-approval? Why was the amend refused because another session is working on the card?
+ Yes: `cerne feature amend F-NNNN --doc spec --file spec.md --reason "<why>"`. In development the amend takes effect at once, with no re-approval: only an approved spec goes stale, and `cerne feature approve` refuses a feature already in development. The plan and the live children were written against the previous text, so re-read them. The amend is refused, and writes nothing, when another session or another actor has active work on the card or on a live child: it lists each work with its actor, session and last signal, what the amend causes in that state, and the plan and children written against the current text. Confirm with that session first; `--force` amends anyway and records `guard: forced` with the works' ids on the event. A work of your own actor with no session bound on this machine only warns.
+ 
+diff --git a/skills/cerne-authoring/reference/lifecycle.md b/skills/cerne-authoring/reference/lifecycle.md
+index d4c237f..60e5c7f 100644
+--- a/skills/cerne-authoring/reference/lifecycle.md
++++ b/skills/cerne-authoring/reference/lifecycle.md
+@@ -19,6 +19,7 @@ cerne mints the canonical `F-NNNN` id and gates each transition on a real docume
+    - **Rewrote the spec? Update the plan and push it (F-0377).** Each plan write records the spec it was written against, so once the spec changes after it `cerne lint` warns `plan-older-than-spec` (approved or in development; advisory) and `cerne feature start` warns but proceeds — re-read the spec, update the plan (a line recording the re-check is enough) and push it (`cerne push`); pushing an unchanged plan sends nothing and clears nothing.
+    - **An amendment goes into the text, never appended (F-0338).** When a criterion of an approved spec, or a task of the plan, changes for a reason worth keeping (a decision, the owner's go-ahead), rewrite that criterion or task in place and record it with `cerne feature amend F-NNNN --doc spec|plan --file <doc.md> --reason "<why>"` (approved or in development) — never appended at the end as an `## Emenda` section, which `cerne lint` warns as `appended-amendment`. The replaced text is kept as revision N, read with `cerne show F-NNNN --doc spec --rev N` (`--doc plan` for the plan), and `cerne show` lists the amendments under `## amendments`. Afterwards `cerne pull` refreshes `.docs/`. A spec amend stales the approval like any edit; the first text of a document goes in through `.docs/` + `cerne push`, not the amend. **In development the amend takes effect at once, with no re-approval** (no gate guards it), so the plan and the live children written against the previous text must be re-read. **The amend refuses a card another session is working on (F-0485):** active work of another session, or of another actor, on the card or on a live child refuses the spec or plan amend and writes nothing; the refusal lists each work (id, actor, session, last signal, title), what the amend causes in that state (an approved spec goes stale, in development it holds at once) and the plan and children written against the current text. Confirm with that session, then `--force` amends anyway and records `guard: forced` with the works' ids on the event. A work of your own actor with no session bound on this machine only warns; without `CERNE_SESSION` the decision falls to the actor, as in `cerne feature start`. The result amend has no such guard.
+    - **An old draft never erases another writer's text (F-0714).** Start every amend from `cerne show F-NNNN --doc spec|plan|result > <doc>.md`: its `cerne_base` line names the version the draft came from and is never stored (a `--file` under `.docs/` counts the hash it was pulled with). `cerne feature amend` (all three documents) and `cerne feature spec` refuse, writing nothing, a draft that would drop a line another session, another actor or cerne itself added after that version, or bring back one they removed; with no version, they refuse when the last write was not yours and lines of the current text are missing. The refusal shows those lines, who wrote them and what the write would cause. Bring them into the draft and run the command again, or add `--base <current version>` to replace the text on purpose (the event records `base: declared`); `--force` does not skip this check. `cerne push` refuses by the same rule a `.docs/` file that carries a `cerne_base` line (B-0154): it has no `--base`, so change the line to the current version to replace the text on purpose. A warning line means cerne could not tell whether the last writer was another session: read the revision.
++   - **Keep both edits with `--merge`.** When your edit and the other one touch different lines (not the same or neighbouring lines, nor text added at one point), the refusal of `cerne feature amend` or `cerne feature spec` lists every line and offers `--merge <current version>`. Read the lines, then run the command again with it: your draft is merged with the current text in one write, the output lists what came in (`+`) or went out (`-`), and the event records `merged: <version>`. Separate lines can still contradict each other, so read them; your draft file does not have them, so start the next edit from `cerne show`. It never counts as an approval, does not skip the active-work guard, and does not go with `--base`. Edits that touch the same lines are copied by hand.
+ 4. **Implement** — build it per your project's stack and conventions; add tests; review.
+ 5. **Result** — `cerne feature start` scaffolds `result.md` from a canonical template (or run `cerne result draft F-NNNN`); fill it as you finish, `cerne push`, then `cerne feature complete F-NNNN` (gate: a real result, not the stub). When the work goes through a PR, its title carries the card id and its description an `Acceptance criteria` section with the numbered criteria copied from the current spec (`cerne show <id> --doc spec`): Copilot code review checks the diff against them when it cannot reach `cerne mcp`. This lands the feature on `implemented` ("Ready" on the kanban) — code done, awaiting human validation. Right after `cerne feature complete F-NNNN`, run `cerne cost F-NNNN --stamp` (before the human accept): it writes the `## Custo` block from the session transcripts into the result, and the epic rollup reads it. No manual "Done" status, no index edits — `cerne feature accept` (see below) is the only way to reach the actual `done` state. From a checkout that is not the feature's branch (a tech lead with builders in worktrees), `cerne feature complete F-NNNN --ref <branch>` reads the test marks and the delivery from that branch instead of the disk.
+ 

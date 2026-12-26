@@ -1,0 +1,15 @@
+{
+  "id": "N-0043",
+  "title": "Retirado antes da publicação",
+  "state": "active",
+  "facets": [
+    "infra",
+    "auth"
+  ],
+  "components": [
+    "ci",
+    "gitback"
+  ],
+  "created_at": "2026-08-16T14:34:35.176886Z",
+  "updated_at": "2026-11-20T15:08:15.612498Z"
+}

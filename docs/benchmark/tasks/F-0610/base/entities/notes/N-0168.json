@@ -1,0 +1,18 @@
+{
+  "id": "N-0168",
+  "title": "Gauntlet de skill de agente contra outra skill: humano do roteiro, aprovação provada pelo horário e idioma pelo esqueleto",
+  "state": "active",
+  "informs": [
+    "F-0542"
+  ],
+  "facets": [
+    "process"
+  ],
+  "components": [
+    "gauntlet",
+    "skills",
+    "golden-path"
+  ],
+  "created_at": "2026-12-01T08:01:32.785946Z",
+  "updated_at": "2026-12-01T08:01:32.785946Z"
+}

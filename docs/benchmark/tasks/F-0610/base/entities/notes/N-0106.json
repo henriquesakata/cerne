@@ -1,0 +1,18 @@
+{
+  "id": "N-0106",
+  "title": "Teste com CLI falso no PATH precisa restaurar o forge.RunCLI real: a guarda do F-0449 o troca em todo teste de app e cli",
+  "state": "active",
+  "informs": [
+    "B-0032",
+    "F-0449"
+  ],
+  "facets": [
+    "code"
+  ],
+  "components": [
+    "testing",
+    "forge"
+  ],
+  "created_at": "2026-11-19T13:05:34.571411Z",
+  "updated_at": "2026-11-20T15:08:54.911682Z"
+}

@@ -1,0 +1,19 @@
+{
+  "id": "N-0139",
+  "title": "Retirado antes da publicação",
+  "state": "active",
+  "informs": [
+    "F-0491",
+    "F-0490"
+  ],
+  "facets": [
+    "code",
+    "auth"
+  ],
+  "components": [
+    "channel",
+    "claude-code"
+  ],
+  "created_at": "2026-11-21T17:13:17.290305Z",
+  "updated_at": "2026-11-21T17:13:17.290305Z"
+}

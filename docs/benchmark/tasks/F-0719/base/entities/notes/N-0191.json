@@ -1,0 +1,19 @@
+{
+  "id": "N-0191",
+  "title": "Retirado antes da publicação",
+  "state": "active",
+  "informs": [
+    "B-0084",
+    "B-0110"
+  ],
+  "facets": [
+    "process",
+    "auth"
+  ],
+  "components": [
+    "convention",
+    "security"
+  ],
+  "created_at": "2026-12-12T20:13:13.417128Z",
+  "updated_at": "2026-12-12T20:13:13.417128Z"
+}

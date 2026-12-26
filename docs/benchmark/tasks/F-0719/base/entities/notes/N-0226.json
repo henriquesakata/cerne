@@ -1,0 +1,20 @@
+{
+  "id": "N-0226",
+  "title": "Retirado antes da publicação",
+  "state": "active",
+  "informs": [
+    "F-0659",
+    "F-0660",
+    "F-0661"
+  ],
+  "facets": [
+    "code"
+  ],
+  "components": [
+    "codex",
+    "hooks"
+  ],
+  "by_agent": true,
+  "created_at": "2026-12-21T17:58:23.703927Z",
+  "updated_at": "2026-12-21T17:58:23.703927Z"
+}

@@ -1,0 +1,18 @@
+{
+  "id": "N-0123",
+  "title": "Barra de integração com agente: compare o mesmo agente antes e depois, não outro fornecedor",
+  "state": "active",
+  "informs": [
+    "F-0474",
+    "N-0092"
+  ],
+  "facets": [
+    "process"
+  ],
+  "components": [
+    "gauntlet",
+    "agents"
+  ],
+  "created_at": "2026-11-20T15:04:02.341309Z",
+  "updated_at": "2026-11-20T15:04:02.341309Z"
+}

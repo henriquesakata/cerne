@@ -1,0 +1,14 @@
+{
+  "id": "N-0211",
+  "title": "Gauntlet de épico: uma rodada própria depois de todos os filhos, com o fluxo inteiro do agente em cada superfície",
+  "state": "active",
+  "informs": [
+    "E-0011"
+  ],
+  "components": [
+    "gauntlet"
+  ],
+  "by_agent": true,
+  "created_at": "2026-12-18T19:53:07.277915Z",
+  "updated_at": "2026-12-18T19:53:07.277915Z"
+}

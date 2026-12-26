@@ -1,0 +1,18 @@
+{
+  "id": "N-0060",
+  "title": "FAQ do cerne guide: feature que muda fluxo ou cria atrito atualiza internal/guide/faq.md no mesmo PR",
+  "state": "active",
+  "informs": [
+    "F-0398"
+  ],
+  "facets": [
+    "process"
+  ],
+  "components": [
+    "guide",
+    "docs",
+    "cli"
+  ],
+  "created_at": "2026-11-13T18:05:11.280516Z",
+  "updated_at": "2026-11-13T18:05:11.280516Z"
+}

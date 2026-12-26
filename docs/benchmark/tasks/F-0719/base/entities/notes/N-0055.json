@@ -1,0 +1,17 @@
+{
+  "id": "N-0055",
+  "title": "Retirado antes da publicação",
+  "state": "active",
+  "informs": [
+    "F-0359"
+  ],
+  "facets": [
+    "process"
+  ],
+  "components": [
+    "convention",
+    "i18n"
+  ],
+  "created_at": "2026-11-12T15:35:14.202898Z",
+  "updated_at": "2026-11-12T15:35:14.202898Z"
+}

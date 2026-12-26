@@ -1,0 +1,18 @@
+{
+  "id": "N-0111",
+  "title": "Gauntlet contra o Obsidian: vault descartável, controle de tela cheia e o [[id]] que vira nota vazia",
+  "state": "active",
+  "informs": [
+    "F-0463",
+    "F-0464"
+  ],
+  "facets": [
+    "process"
+  ],
+  "components": [
+    "gauntlet",
+    "golden-path"
+  ],
+  "created_at": "2026-11-19T19:44:35.533549Z",
+  "updated_at": "2026-11-19T19:44:35.533549Z"
+}

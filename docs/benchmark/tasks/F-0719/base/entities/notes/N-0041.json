@@ -1,0 +1,20 @@
+{
+  "id": "N-0041",
+  "title": "Gauntlet: extraia a barra na forma renderizada, nunca do source",
+  "state": "active",
+  "informs": [
+    "F-0274",
+    "F-0270"
+  ],
+  "facets": [
+    "process"
+  ],
+  "components": [
+    "convention",
+    "gauntlet",
+    "authoring"
+  ],
+  "durable": true,
+  "created_at": "2026-08-15T14:04:32.964262Z",
+  "updated_at": "2026-08-15T14:29:58.128468Z"
+}

@@ -1,0 +1,19 @@
+{
+  "id": "N-0186",
+  "title": "Vitest completo sob carga: timeout em arquivo que a entrega não toca; rode o arquivo sozinho antes de chamar de regressão",
+  "state": "active",
+  "informs": [
+    "F-0573",
+    "F-0576"
+  ],
+  "facets": [
+    "process"
+  ],
+  "components": [
+    "ui",
+    "testing"
+  ],
+  "gist": "Falha de 5 s ou elemento não achado em arquivo não tocado: rode só ele 2-3 vezes; passou sozinho = carga, não regressão.",
+  "created_at": "2026-12-05T23:31:03.862949Z",
+  "updated_at": "2026-12-05T23:31:03.862949Z"
+}

@@ -1,0 +1,13 @@
+{
+  "id": "N-0096",
+  "title": "Conteúdo gerado dentro de um arquivo do .docs/: registrar o texto exato e barrar no push, nunca adivinhar por marcador",
+  "state": "active",
+  "informs": [
+    "B-0012"
+  ],
+  "components": [
+    "materialize"
+  ],
+  "created_at": "2026-11-17T06:35:55.746994Z",
+  "updated_at": "2026-11-17T06:35:55.746994Z"
+}

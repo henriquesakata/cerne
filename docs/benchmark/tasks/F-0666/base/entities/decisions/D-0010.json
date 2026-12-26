@@ -1,0 +1,22 @@
+{
+  "id": "D-0010",
+  "title": "Recurso novo que gasta tokens nasce com chave na tela de Configurações, e a chave do que chama o LLM vem desligada e só o humano liga",
+  "state": "active",
+  "facets": [
+    "process"
+  ],
+  "components": [
+    "settings",
+    "llm"
+  ],
+  "informs": [
+    "I-0066",
+    "I-0067",
+    "I-0068",
+    "I-0069",
+    "F-0548",
+    "F-0618"
+  ],
+  "created_at": "2026-12-03T13:13:25.591654Z",
+  "updated_at": "2026-12-15T19:34:44.464196Z"
+}

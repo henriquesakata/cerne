@@ -1,0 +1,22 @@
+{
+  "id": "N-0038",
+  "title": "Rebuild do ui/dist em container e go test ./... não podem rodar juntos",
+  "state": "active",
+  "informs": [
+    "F-0260"
+  ],
+  "facets": [
+    "process"
+  ],
+  "components": [
+    "build",
+    "ui",
+    "convention"
+  ],
+  "when": [
+    "bash:docker run"
+  ],
+  "gist": "O `npm ci` do container apaga `ui/node_modules` e derruba um `go test ./...` em paralelo: rode um de cada vez, com um container só (`docker ps`).",
+  "created_at": "2026-08-10T19:23:37.733858Z",
+  "updated_at": "2026-11-19T13:28:46.053698Z"
+}

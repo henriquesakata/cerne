@@ -1,0 +1,17 @@
+{
+  "id": "N-0122",
+  "title": "Gauntlet com sessão no papel de usuário: o agente resume a transcrição; refazer literal pela mesma sequência de comandos",
+  "state": "active",
+  "informs": [
+    "F-0476"
+  ],
+  "facets": [
+    "process"
+  ],
+  "components": [
+    "gauntlet",
+    "golden-path"
+  ],
+  "created_at": "2026-11-20T13:36:37.519535Z",
+  "updated_at": "2026-11-21T01:02:54.016845Z"
+}

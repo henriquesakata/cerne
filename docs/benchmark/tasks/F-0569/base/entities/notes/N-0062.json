@@ -1,0 +1,17 @@
+{
+  "id": "N-0062",
+  "title": "cerne mcp acrescenta --dir a toda tool: comando exposto no MCP aceita --dir",
+  "state": "active",
+  "informs": [
+    "F-0398"
+  ],
+  "facets": [
+    "code"
+  ],
+  "components": [
+    "mcp",
+    "cli"
+  ],
+  "created_at": "2026-11-13T19:53:55.83907Z",
+  "updated_at": "2026-11-13T19:53:55.83907Z"
+}

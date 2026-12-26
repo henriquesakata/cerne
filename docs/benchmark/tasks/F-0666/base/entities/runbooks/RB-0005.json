@@ -1,0 +1,15 @@
+{
+  "id": "RB-0005",
+  "title": "Sondar ao vivo uma ferramenta de agente: o que do cerne chega ao modelo em cada superfície, com matriz datada",
+  "state": "active",
+  "facets": [
+    "process"
+  ],
+  "components": [
+    "harness",
+    "hooks",
+    "copilot"
+  ],
+  "created_at": "2026-12-16T14:56:23.1021Z",
+  "updated_at": "2026-12-16T14:56:32.156566Z"
+}

@@ -1,0 +1,13 @@
+{
+  "id": "N-0197",
+  "title": "Gauntlet de tela com driver headless: o click rola até o elemento antes de clicar, o text lê na ordem da tela e as abas recomeçam limpas",
+  "state": "active",
+  "informs": [
+    "F-0616"
+  ],
+  "components": [
+    "golden-path"
+  ],
+  "created_at": "2026-12-14T03:25:57.875285Z",
+  "updated_at": "2026-12-14T03:25:57.875285Z"
+}

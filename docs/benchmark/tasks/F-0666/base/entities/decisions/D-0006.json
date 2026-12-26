@@ -1,0 +1,15 @@
+{
+  "id": "D-0006",
+  "title": "Idioma por superfície: CLI em inglês (agentes), UI multi-idioma (humanos)",
+  "state": "active",
+  "facets": [
+    "process",
+    "code"
+  ],
+  "components": [
+    "cli",
+    "ui"
+  ],
+  "created_at": "2026-07-06T03:44:03.820207Z",
+  "updated_at": "2026-07-06T03:44:03.820207Z"
+}

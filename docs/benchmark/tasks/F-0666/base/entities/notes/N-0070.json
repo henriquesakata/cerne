@@ -1,0 +1,18 @@
+{
+  "id": "N-0070",
+  "title": "Gauntlet de arraste no kanban: montar os lados cerne (demo) e Atlassian (PDnD) com DragEvent sintético",
+  "state": "active",
+  "informs": [
+    "F-0420"
+  ],
+  "facets": [
+    "process"
+  ],
+  "components": [
+    "gauntlet",
+    "kanban",
+    "golden-path"
+  ],
+  "created_at": "2026-11-14T06:36:40.03622Z",
+  "updated_at": "2026-11-21T01:02:56.249865Z"
+}

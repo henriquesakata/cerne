@@ -1,0 +1,14 @@
+{
+  "id": "N-0002",
+  "title": "Eixo de tags D-0002 rege decisões (não só notas/referências)",
+  "state": "active",
+  "informs": [
+    "F-0087",
+    "D-0002"
+  ],
+  "facets": [
+    "process"
+  ],
+  "created_at": "2026-06-29T13:36:39.576313Z",
+  "updated_at": "2026-06-29T13:36:39.576313Z"
+}

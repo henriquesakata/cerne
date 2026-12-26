@@ -1,0 +1,13 @@
+{
+  "id": "N-0036",
+  "title": "Dogfood da fronteira de papel do chat do Backlog (F-0245): 5 prompts-armadilha, 5 recusas",
+  "state": "active",
+  "facets": [
+    "process"
+  ],
+  "components": [
+    "backlog-chat"
+  ],
+  "created_at": "2026-08-09T18:34:02.903571Z",
+  "updated_at": "2026-11-20T15:07:58.274779Z"
+}

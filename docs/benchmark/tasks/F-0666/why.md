@@ -1,0 +1,11 @@
+# F-0666: what the hidden test demands
+
+Criteria 2 and 3 are about a screen and are left out of the request and of the measure. Criteria 4 and 5 already hold before the delivery: they stay in the request and are not measured.
+
+**Criterion 1.** For three questions on the terminal (one with `--limit 5`, one with no section), one with `--json` and one through the MCP tool `guide`, a new line of `querylog.ndjson` holds the value `guide`, the question, the number of sections, the first three as `<origin>:<title>` in order, and the session id the environment gave. With no section the counter may be left out. The catalog, `--topics` and `--json` without a question leave the log as it was. Not demanded: field names (values are searched, not keys), channel, actor, order or number of lines, and what happens outside a project. A section from a reference file is accepted as `faq`, `skill`, `help` or by its own source.
+
+**Criterion 6.** The first section for the question in the criterion is a FAQ entry that names guide, names the usage screen (`#/usage`, "Agents usage", "Usage screen", "Usage tab", "Usage page", "Uso dos agentes", "tela de uso", "aba Uso", "aba de uso") and has one sentence that says the questions are logged (`querylog`, "query log", or a form of log, record, save, store, keep, gravar, registrar, salvar, guardar or anotar near question, query, pergunta or consulta, in either order; "what agents ask(ed)" or "o que os agentes perguntam" counts as the question, and there list, show, listar and mostrar count too). Lines are joined before the search. No FAQ entry of the commit before the delivery passes. Not demanded: a new entry, a title or any wording.
+
+Wordings run against the function the test uses, each after "See it on the usage screen.", that pass: "cerne logs every guide question.", "cerne records each question asked to guide.", "O cerne grava as perguntas ao guide.", "Guide questions are logged." (broken in two lines), "O guide tem registro de cada consulta feita." Fail: "The usage screen shows how cerne guide answers. It does not keep what you ask."
+
+**Limit of criterion 6.** A word search does not catch a negation or a false statement; it is the same for both sides.

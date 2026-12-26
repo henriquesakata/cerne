@@ -1,0 +1,17 @@
+{
+  "id": "N-0063",
+  "title": "SQLite concorrente: busy_timeout sozinho não basta, use _txlock=immediate",
+  "state": "active",
+  "informs": [
+    "F-0394"
+  ],
+  "facets": [
+    "code"
+  ],
+  "components": [
+    "index",
+    "sqlite"
+  ],
+  "created_at": "2026-11-13T19:53:58.448054Z",
+  "updated_at": "2026-11-13T19:53:58.448054Z"
+}

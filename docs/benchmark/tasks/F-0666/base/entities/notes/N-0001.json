@@ -1,0 +1,21 @@
+{
+  "id": "N-0001",
+  "title": "Registrar caso novo: fluxo nativo, não cerne import",
+  "state": "active",
+  "informs": [
+    "F-0044"
+  ],
+  "facets": [
+    "process"
+  ],
+  "components": [
+    "authoring"
+  ],
+  "durable": true,
+  "when": [
+    "bash:cerne import"
+  ],
+  "gist": "Caso novo: `cerne feature new` → spec → `cerne push` → approve/start/complete. `cerne import` minta uma feature duplicada (case-dir diverge dos ids).",
+  "created_at": "2026-06-21T17:34:39.425444Z",
+  "updated_at": "2026-11-19T13:28:38.210179Z"
+}

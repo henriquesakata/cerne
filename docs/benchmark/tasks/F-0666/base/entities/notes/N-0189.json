@@ -1,0 +1,17 @@
+{
+  "id": "N-0189",
+  "title": "Mermaid no README do GitHub: um fluxograma LR encolhe à largura da página e o último nó some sob os controles",
+  "state": "active",
+  "informs": [
+    "F-0585"
+  ],
+  "facets": [
+    "process"
+  ],
+  "components": [
+    "readme",
+    "docs"
+  ],
+  "created_at": "2026-12-07T14:33:27.311706Z",
+  "updated_at": "2026-12-07T14:33:27.311706Z"
+}

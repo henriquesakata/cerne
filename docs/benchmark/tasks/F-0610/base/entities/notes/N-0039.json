@@ -1,0 +1,14 @@
+{
+  "id": "N-0039",
+  "title": "Fronteira do agente do Backlog: harness recusa a LINHA inteira, encadeamento nao fura",
+  "state": "active",
+  "facets": [
+    "process"
+  ],
+  "components": [
+    "backlog-chat",
+    "llm"
+  ],
+  "created_at": "2026-08-12T04:06:03.259938Z",
+  "updated_at": "2026-11-20T15:08:03.766733Z"
+}

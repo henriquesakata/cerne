@@ -1,0 +1,14 @@
+{
+  "id": "N-0190",
+  "title": "Teste que confere flags em cli.Root() não acha --version sem InitDefaultVersionFlag",
+  "state": "active",
+  "informs": [
+    "F-0586"
+  ],
+  "components": [
+    "testing",
+    "cli"
+  ],
+  "created_at": "2026-12-07T15:11:00.469316Z",
+  "updated_at": "2026-12-07T15:11:00.469316Z"
+}

@@ -1,0 +1,21 @@
+{
+  "id": "N-0095",
+  "title": "Tag de release vai no commit de merge, nunca no pin do docs.lock com [skip ci]",
+  "state": "active",
+  "informs": [
+    "F-0446"
+  ],
+  "facets": [
+    "process"
+  ],
+  "components": [
+    "release",
+    "golden-path"
+  ],
+  "when": [
+    "bash:git tag"
+  ],
+  "gist": "Crie a tag no commit `Merge pull request #…`, não no HEAD do main: o pin `[skip ci]` em cima não dispara o `release.yml`.",
+  "created_at": "2026-11-17T00:10:16.172848Z",
+  "updated_at": "2026-11-19T13:28:50.794682Z"
+}

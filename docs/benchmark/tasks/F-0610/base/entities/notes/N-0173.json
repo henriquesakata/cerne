@@ -1,0 +1,20 @@
+{
+  "id": "N-0173",
+  "title": "Tipo de entidade novo no cerne: os pontos escritos à mão e os guardas que só o preflight acusa",
+  "state": "active",
+  "informs": [
+    "F-0548"
+  ],
+  "facets": [
+    "code"
+  ],
+  "components": [
+    "entities",
+    "golden-path"
+  ],
+  "when": [
+    "edit:internal/store/layout.go"
+  ],
+  "created_at": "2026-12-03T14:30:35.324201Z",
+  "updated_at": "2026-12-03T14:30:35.324201Z"
+}

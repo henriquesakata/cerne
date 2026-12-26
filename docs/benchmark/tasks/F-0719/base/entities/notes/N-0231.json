@@ -1,0 +1,19 @@
+{
+  "id": "N-0231",
+  "title": "Juiz cego como subagente herda o retrato de git da sessão, e o nome da branch entrega o lado",
+  "state": "active",
+  "informs": [
+    "F-0661",
+    "F-0702"
+  ],
+  "facets": [
+    "process"
+  ],
+  "components": [
+    "gauntlet"
+  ],
+  "gist": "Rode o juiz cego fora do repositório (claude -p numa pasta vazia, sem ferramentas); subagente vê o nome da branch no contexto e deixa de ser cego.",
+  "by_agent": true,
+  "created_at": "2026-12-21T23:43:11.566918Z",
+  "updated_at": "2026-12-22T00:55:31.485911Z"
+}

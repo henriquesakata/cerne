@@ -1,0 +1,14 @@
+{
+  "id": "N-0021",
+  "title": "Hooks fail-open — quebrar a sessão do host nunca é aceitável",
+  "state": "active",
+  "facets": [
+    "code"
+  ],
+  "components": [
+    "convention",
+    "hooks"
+  ],
+  "created_at": "2026-07-13T13:47:11.664381Z",
+  "updated_at": "2026-11-20T15:07:45.045018Z"
+}

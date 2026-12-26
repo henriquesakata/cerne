@@ -1,0 +1,20 @@
+{
+  "id": "N-0092",
+  "title": "Gauntlet de agente de código guiado pelo cerne: rodar Claude Code e Copilot herméticos, gate ligado e feature já aprovada",
+  "state": "active",
+  "informs": [
+    "F-0444",
+    "F-0443",
+    "B-0008"
+  ],
+  "facets": [
+    "process"
+  ],
+  "components": [
+    "gauntlet",
+    "golden-path",
+    "hooks"
+  ],
+  "created_at": "2026-11-16T19:58:40.9305Z",
+  "updated_at": "2026-11-16T19:58:40.9305Z"
+}

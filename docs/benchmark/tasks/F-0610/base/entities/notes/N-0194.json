@@ -1,0 +1,18 @@
+{
+  "id": "N-0194",
+  "title": "Cortar o SKILL.md para caber no orçamento de 30 KB tira sentido de regra: corte palavra, nunca qualificador",
+  "state": "active",
+  "informs": [
+    "F-0595",
+    "F-0598"
+  ],
+  "facets": [
+    "process"
+  ],
+  "components": [
+    "skills",
+    "golden-path"
+  ],
+  "created_at": "2026-12-13T03:20:59.51098Z",
+  "updated_at": "2026-12-13T03:20:59.51098Z"
+}

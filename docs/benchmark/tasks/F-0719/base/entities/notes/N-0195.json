@@ -1,0 +1,14 @@
+{
+  "id": "N-0195",
+  "title": "Gauntlet de contexto de agente: provar que cada lado recebe o texto antes das sessões, e registro sem rótulo de lado",
+  "state": "active",
+  "informs": [
+    "F-0605",
+    "F-0687"
+  ],
+  "components": [
+    "golden-path"
+  ],
+  "created_at": "2026-12-13T19:43:25.632792Z",
+  "updated_at": "2026-12-20T21:18:37.468025Z"
+}

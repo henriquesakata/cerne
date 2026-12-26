@@ -1,0 +1,14 @@
+{
+  "id": "RB-0004",
+  "title": "Gauntlet contra serviço externo com a chave do dono",
+  "state": "active",
+  "facets": [
+    "process"
+  ],
+  "components": [
+    "gauntlet",
+    "runbook"
+  ],
+  "created_at": "2026-12-13T13:58:06.744011Z",
+  "updated_at": "2026-12-13T13:58:16.717045Z"
+}

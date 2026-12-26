@@ -1,0 +1,13 @@
+{
+  "id": "D-0002",
+  "title": "Retirado antes da publicação",
+  "state": "active",
+  "facets": [
+    "process"
+  ],
+  "components": [
+    "tags"
+  ],
+  "created_at": "2026-06-28T21:15:47.071566Z",
+  "updated_at": "2026-06-30T15:04:57.6715015Z"
+}

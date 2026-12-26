@@ -1,0 +1,14 @@
+{
+  "id": "D-0005",
+  "title": "Atualização automática de documentação: apply-then-notify via errata",
+  "state": "active",
+  "facets": [
+    "process"
+  ],
+  "components": [
+    "drift",
+    "llm"
+  ],
+  "created_at": "2026-07-04T20:20:25.4385Z",
+  "updated_at": "2026-07-04T20:20:25.4385Z"
+}

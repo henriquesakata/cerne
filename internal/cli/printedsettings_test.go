@@ -64,7 +64,9 @@ func TestEveryPrintedSettingsCommandCarriesAScope(t *testing.T) {
 				return err
 			}
 			if d.IsDir() {
-				if d.Name() == "testdata" {
+				// the bases of docs/benchmark are old documents kept as they were (F-0745)
+				frozen, _ := filepath.Match("../../docs/benchmark/tasks/*/base", filepath.ToSlash(p))
+				if d.Name() == "testdata" || frozen {
 					return filepath.SkipDir
 				}
 				return nil

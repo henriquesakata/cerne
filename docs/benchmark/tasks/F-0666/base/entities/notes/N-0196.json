@@ -1,0 +1,13 @@
+{
+  "id": "N-0196",
+  "title": "Gate humano checado no app quebra testes locais dentro do Claude Code: fixe o ator com asActor",
+  "state": "active",
+  "informs": [
+    "F-0612"
+  ],
+  "components": [
+    "gates"
+  ],
+  "created_at": "2026-12-13T22:00:24.050409Z",
+  "updated_at": "2026-12-13T22:00:24.050409Z"
+}

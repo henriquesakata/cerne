@@ -1,0 +1,18 @@
+{
+  "id": "N-0090",
+  "title": "Retirado antes da publicação",
+  "state": "active",
+  "informs": [
+    "F-0444",
+    "F-0445"
+  ],
+  "facets": [
+    "process"
+  ],
+  "components": [
+    "security",
+    "providers"
+  ],
+  "created_at": "2026-11-16T18:20:13.87372Z",
+  "updated_at": "2026-11-21T01:02:48.648974Z"
+}

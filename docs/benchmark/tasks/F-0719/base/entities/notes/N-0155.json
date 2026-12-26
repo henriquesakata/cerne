@@ -1,0 +1,14 @@
+{
+  "id": "N-0155",
+  "title": "Gauntlet contra o AskUserQuestion do Claude Code: capturar pelo CLI num screen -U anexado ao Terminal",
+  "state": "active",
+  "informs": [
+    "F-0517"
+  ],
+  "components": [
+    "gauntlet",
+    "golden-path"
+  ],
+  "created_at": "2026-11-26T06:03:13.285147Z",
+  "updated_at": "2026-11-26T06:03:13.285147Z"
+}

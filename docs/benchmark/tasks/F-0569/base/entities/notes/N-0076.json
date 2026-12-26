@@ -1,0 +1,18 @@
+{
+  "id": "N-0076",
+  "title": "Regex com paridade Go↔JS: alternância ambígua congela o JS mesmo com RE2 linear",
+  "state": "active",
+  "informs": [
+    "B-0001"
+  ],
+  "facets": [
+    "code"
+  ],
+  "components": [
+    "clarify",
+    "regex",
+    "ui"
+  ],
+  "created_at": "2026-11-14T19:52:52.96458Z",
+  "updated_at": "2026-11-14T19:52:52.96458Z"
+}

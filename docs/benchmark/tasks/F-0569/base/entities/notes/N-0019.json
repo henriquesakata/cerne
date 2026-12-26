@@ -1,0 +1,14 @@
+{
+  "id": "N-0019",
+  "title": "Erros Go — sentinelas embrulhadas com %w, matching por errors.Is",
+  "state": "active",
+  "facets": [
+    "code"
+  ],
+  "components": [
+    "convention",
+    "go"
+  ],
+  "created_at": "2026-07-13T13:47:00.527774Z",
+  "updated_at": "2026-11-20T15:07:39.738567Z"
+}

@@ -1,0 +1,18 @@
+{
+  "id": "N-0097",
+  "title": "Notas de release vêm da seção da versão no CHANGELOG.md, revisada num PR antes da tag",
+  "state": "active",
+  "informs": [
+    "F-0446"
+  ],
+  "facets": [
+    "process"
+  ],
+  "components": [
+    "release",
+    "ci"
+  ],
+  "durable": true,
+  "created_at": "2026-11-17T06:39:53.591621Z",
+  "updated_at": "2026-11-20T15:08:48.660815Z"
+}

@@ -1,0 +1,13 @@
+{
+  "id": "N-0199",
+  "title": "Gauntlet de regra de texto contra classificador de prompt injection: barra sem licença, corpus do clone e janelas de 510 tokens",
+  "state": "active",
+  "informs": [
+    "F-0623"
+  ],
+  "components": [
+    "golden-path"
+  ],
+  "created_at": "2026-12-16T00:25:59.210875Z",
+  "updated_at": "2026-12-16T00:25:59.210875Z"
+}

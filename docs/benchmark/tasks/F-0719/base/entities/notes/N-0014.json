@@ -1,0 +1,16 @@
+{
+  "id": "N-0014",
+  "title": "Gates humanos no ciclo de features: agente não aprova nem aceita",
+  "state": "active",
+  "informs": [
+    "F-0131"
+  ],
+  "facets": [
+    "process"
+  ],
+  "components": [
+    "lifecycle"
+  ],
+  "created_at": "2026-07-06T17:09:44.201547Z",
+  "updated_at": "2026-07-06T17:09:44.201547Z"
+}

@@ -1,0 +1,1659 @@
+diff --git a/docs/first-week.md b/docs/first-week.md
+index 6f9a3b8..fdea35b 100644
+--- a/docs/first-week.md
++++ b/docs/first-week.md
+@@ -23,7 +23,7 @@ Next steps:
+   1. Open the dashboard: cerne ui  (http://localhost:7717)
+   2. Ask your agent: "Use cerne to plan <a small change you want>: register the feature and write its spec."
+   3. Approve the spec on the dashboard.
+-Agents connected: claude. To connect cursor, codex, gemini, copilot: cerne hook install --provider <name>, then cerne skill install
++Agents connected: claude. To connect cursor, codex, gemini, copilot, droid: cerne hook install --provider <name>, then cerne skill install
+ Commit .cernerc, docs.lock, .gitattributes and .gitignore to your project repository.
+ First week: https://github.com/henriquesakata/cerne/blob/main/docs/first-week.md
+ ```
+diff --git a/docs/provider-parity.md b/docs/provider-parity.md
+index e1d7ec9..f1a0603 100644
+--- a/docs/provider-parity.md
++++ b/docs/provider-parity.md
+@@ -7,31 +7,31 @@ What `cerne hook install` (and, for the authoring guide, `cerne skill install`)
+ **degraded** are limitations of the provider's extension surface (or await
+ live validation) and are reported as `skipped` lines, with the manual
+ step, in the install output. Research provenance: R-0035 (Codex), R-0036
+-(Gemini), R-0037 (Cursor), R-0146 and R-0147 (Cursor sandbox and MCP), R-0101 (Copilot hooks); the authoring-guide paths: R-0064 (Codex), R-0065 (Gemini), R-0066 (Cursor), in the cerne backend.
++(Gemini), R-0037 (Cursor), R-0146 and R-0147 (Cursor sandbox and MCP), R-0101 (Copilot hooks); Droid follows Factory's documentation, not validated live; the authoring-guide paths: R-0064 (Codex), R-0065 (Gemini), R-0066 (Cursor), in the cerne backend.
+ 
+-| Capability | Claude Code | Cursor | Codex CLI | Gemini CLI | GitHub Copilot |
+-|---|---|---|---|---|---|
+-| Static registration rules (floor) | SessionStart script (cerne-register-reminder.sh) | .cursor/rules/cerne.mdc (alwaysApply) | native AGENTS.md chain — no asset needed | GEMINI.md/context.fileName — plus SessionStart hook | .github/instructions/cerne.instructions.md (applyTo **) — own file, copilot-instructions.md untouched |
+-| Live board at session start | SessionStart hook (project-owned or session-context) | sessionStart hook → additional_context | SessionStart hook → additionalContext | SessionStart hook → additionalContext | SessionStart hook → top-level additionalContext (.github/hooks/cerne.json) |
+-| Work gate (deny unregistered edits) | PreToolUse deny (cerne-work-gate.sh) | preToolUse Write → cerne hook work-gate in .cursor/hooks.json (dedup per call when Third-Party Imports also runs .claude hooks) | PreToolUse deny, matcher Edit|Write | BeforeTool deny, matcher write_file|replace | PreToolUse deny, matcher Edit|Write → top-level permissionDecision (cloud agent reads bash only and treats ask as deny; the gate only denies) |
+-| Session→work binding | PostToolUse/Bash (cerne-work-bind.sh) | postToolUse Shell → cerne hook bind-work in .cursor/hooks.json (dedup when mixed) | PostToolUse, matcher Bash | AfterTool, matcher run_shell_command (--format gemini) | PostToolUse, matcher Bash (tool_result, --format copilot) |
+-| Lifecycle guidance (feature new/start, idea promote) | CLI output (every harness) | CLI output (every harness) | CLI output (every harness) | CLI output (every harness) | CLI output (every harness) |
+-| Provenance reminder | PostToolUse/Bash (provenance) | postToolUse Shell → cerne hook provenance in .cursor/hooks.json | PostToolUse, matcher Bash | degraded: AfterTool context envelope pending live validation | PostToolUse/Bash → top-level additionalContext |
+-| Stop closeout | Stop hook (cerne-stop-closeout.sh) | stop → cerne hook stop-check in .cursor/hooks.json → followup_message, completed turns only | Stop hook | degraded: AfterAgent forces a retry — deferred | degraded: the Stop block decision was never exercised live (only the payload was captured) — treat the closeout reminder as unverified |
+-| Handoff code through compaction | PreCompact hook (cerne-precompact.sh) + SessionStart source=compact | preCompact → cerne hook precompact in .cursor/hooks.json (silent, records the compaction) + additional_context resume on the first postToolUse of a shell command or an edit after it (postToolUse Shell|Write, F-0525) | degraded: PreCompact not wired yet | degraded: no compaction hook | degraded: preCompact is notification-only |
+-| Notes matching the prompt (B-0020) | UserPromptSubmit hook (cerne-prompt-notes.sh) → additionalContext | degraded: no verified prompt-submit hook that adds context | UserPromptSubmit hook (prompt-notes) → additionalContext (F-0491) | degraded: prompt-submit event not verified here — not wired | degraded: prompt-submit event not verified here — not wired |
+-| Notes by declared trigger (F-0457) | before the tool: PreToolUse/Bash (cerne-tool-notes.sh); edits through the work gate | preToolUse Shell → cerne hook tool-notes; postToolUse Shell|Write → cerne hook tool-notes --after --format cursor in .cursor/hooks.json | before the tool: PreToolUse, matcher Bash; edits through the work gate | after the tool: AfterTool, matcher run_shell_command|write_file|replace → additionalContext (documented envelope, not validated live) | after the tool: PostToolUse, matchers Bash and Edit|Write → top-level additionalContext |
+-| Project channel mid-session (F-0325, B-0054) | UserPromptSubmit (cerne-prompt-notes.sh), PreToolUse/Bash (cerne-tool-notes.sh) and the work gate on Edit|Write → additionalContext; Stop reminder for what is addressed and unanswered | preToolUse Shell → cerne hook tool-notes; postToolUse Shell|Write → cerne hook tool-notes --after --format cursor in .cursor/hooks.json | UserPromptSubmit (prompt-notes) and, before the tool, PreToolUse, matchers Bash (tool-notes) and Edit|Write (work gate) → additionalContext | after the tool: AfterTool, matcher run_shell_command|write_file|replace → additionalContext (documented envelope, not validated live) | after the tool: PostToolUse, matchers Bash and Edit|Write → top-level additionalContext |
+-| Wake an idle session (F-0491) | after a post, one line to the idle session's inbox socket (cross-session messaging, Claude Code 2.1.224 or later) when its last mode is default, acceptEdits, auto or dontAsk; a session in bypassPermissions or an unknown mode holds such a message, so it is not written to and gets it at its next contact point; not on Windows, whose inbox needs the session's token | degraded: no documented way to open a turn in an idle session — the message waits for the next contact point | degraded: only the app-server connection's owner starts a turn, and cerne does not own the TUI's — the message waits for the next contact point | degraded: no documented way to open a turn in an idle session — the message waits for the next contact point | degraded: no documented way to open a turn in an idle session — the message waits for the next contact point |
+-| CERNE_ACTOR=agent (human gates) | settings.json env block + CLAUDECODE=1 on every shell Claude Code runs (B-0030) — no install | CURSOR_AGENT=1 on Cursor's agent shells (seen in 3.25.6, undocumented) — no install | shell_environment_policy.set in .codex/config.toml, or CODEX_THREAD_ID (non-empty) on Codex's tool shells — no install (B-0051) | .gemini/.env | env block on each hook + COPILOT_CLI=1 on the bash tool shell — verified on Copilot CLI 1.0.112 only; VS Code agent mode and the cloud agent unverified — no install |
+-| Document author (CERNE_PROVIDER, F-0375) | no declaration — the model is read from the session transcript | no declaration — the hooks record each session's model from the hook payload (model_id, else model), and a write from Cursor's agent shell is provider cursor with that model; CURSOR_CONVERSATION_ID in the agent shell attributes the write to that conversation when its cursor-sessions record is fresh (F-0525); no model when the Cursor sessions in play disagree (F-0513) | CERNE_PROVIDER=openai in shell_environment_policy.set; no model exposed | CERNE_PROVIDER=google in .gemini/.env; no model exposed | degraded: CERNE_PROVIDER=copilot reaches the hook processes only, not the bash tool shell — no model exposed |
+-| Subagents with live board | SubagentStart hook (cerne-subagent-context.sh) | degraded: subagentStart has no additional_context | degraded: SubagentStart envelope pending live validation | degraded: subagents are a preview feature | degraded: no subagent hook wired |
+-| Authoring guide | delivered to .claude/skills/cerne-authoring/ — Claude Code loads project skills automatically | delivered to .cursor/skills/ (cerne-authoring + cerne-self-learning; cerne skill install --provider cursor writes nothing under .claude/) — Cursor documents project skills as loaded automatically; no setting documented | delivered to .agents/skills/cerne-authoring/ + one-line pointer in AGENTS.md — Codex documents automatic detection of .agents/skills; no setting documented, restart Codex if the skill does not appear | delivered to .gemini/skills/cerne-authoring/ + one-line pointer in GEMINI.md — Gemini CLI discovers it at session start only while the skill is enabled (check /skills list, /skills enable cerne-authoring) and asks your consent when the agent activates it | delivered to .github/skills/cerne-authoring/ + .github/instructions/cerne.instructions.md — Copilot documents project skills under .github/skills as available to its CLI, VS Code agent mode and cloud agent; the skill is invoked by the agent when its description matches |
+-| Double execution with the .claude hooks | n/a | dedup in cerne hook * per Cursor call when .cursor/hooks.json and Third-Party Imports both fire | n/a | n/a | degraded: Copilot CLI also runs the cerne hooks of .claude/settings.json (probed) — it ignores their Claude-format output, so only side effects repeat (binding, sign of life) |
+-| Trust prerequisite | none | trusted workspaces | projects.<path>.trust_level + per-hook trust review | trusted folders | trusted folder: in prompt mode an untrusted folder skips the repository hooks (probed); the cloud agent needs none |
+-| Agent sandbox: cache and local backend writable (F-0474, F-0512) | n/a | .cursor/sandbox.json additionalReadwritePaths with ~/ paths, merged key by key, written only by an explicit hook install (never by a renewal); the cache needs a project_id that is one folder name, a local backend must be a git repository that is neither the home nor holds it; a machine-specific folder (CERNE_CACHE_DIR, XDG_CACHE_HOME, a backend outside the home) or invalid JSON writes nothing and prints the block for ~/.cursor/sandbox.json | .codex/config.toml profile cerne extending :workspace, with ~/ paths, written only by an explicit hook install (never by a renewal); a machine-specific folder prints the snippet for ~/.codex/config.toml | n/a | n/a |
+-| Network for pull and push (--network, F-0484, F-0512) | n/a | --network adds only the remote backend's host to networkPolicy.allow in .cursor/sandbox.json: no default, and nothing is written when a deny entry could match the host (exact, *, *.domain, an IP or CIDR); a local backend opens nothing | --network sets enabled = true under [permissions.cerne.network]: the whole network, Codex has no domain list | n/a | n/a |
+-| Read-only MCP server (cerne mcp) | n/a | .cursor/mcp.json mcpServers.cerne (stdio, cerne mcp), written only by an explicit hook install; Cursor does not read the root .mcp.json | n/a | n/a | root .mcp.json mcpServers.cerne with the explicit tools list; the cloud agent needs the block pasted in the repository settings |
++| Capability | Claude Code | Cursor | Codex CLI | Gemini CLI | GitHub Copilot | Droid (Factory) |
++|---|---|---|---|---|---|---|
++| Static registration rules (floor) | SessionStart script (cerne-register-reminder.sh) | .cursor/rules/cerne.mdc (alwaysApply) | native AGENTS.md chain — no asset needed | GEMINI.md/context.fileName — plus SessionStart hook | .github/instructions/cerne.instructions.md (applyTo **) — own file, copilot-instructions.md untouched | native AGENTS.md and CLAUDE.md chain — plus SessionStart hook |
++| Live board at session start | SessionStart hook (project-owned or session-context) | sessionStart hook → additional_context | SessionStart hook → additionalContext | SessionStart hook → additionalContext | SessionStart hook → top-level additionalContext (.github/hooks/cerne.json) | SessionStart hook → additionalContext (.factory/hooks.json, or the hooks key of .factory/settings.json when the team's hooks are there) |
++| Work gate (deny unregistered edits) | PreToolUse deny (cerne-work-gate.sh) | preToolUse Write → cerne hook work-gate in .cursor/hooks.json (dedup per call when Third-Party Imports also runs .claude hooks) | PreToolUse deny, matcher Edit|Write | BeforeTool deny, matcher write_file|replace | PreToolUse deny, matcher Edit|Write → top-level permissionDecision (cloud agent reads bash only and treats ask as deny; the gate only denies) | PreToolUse deny, matcher Edit|Create|ApplyPatch |
++| Session→work binding | PostToolUse/Bash (cerne-work-bind.sh) | postToolUse Shell → cerne hook bind-work in .cursor/hooks.json (dedup when mixed) | PostToolUse, matcher Bash | AfterTool, matcher run_shell_command (--format gemini) | PostToolUse, matcher Bash (tool_result, --format copilot) | PostToolUse, matcher Execute |
++| Lifecycle guidance (feature new/start, idea promote) | CLI output (every harness) | CLI output (every harness) | CLI output (every harness) | CLI output (every harness) | CLI output (every harness) | CLI output (every harness) |
++| Provenance reminder | PostToolUse/Bash (provenance) | postToolUse Shell → cerne hook provenance in .cursor/hooks.json | PostToolUse, matcher Bash | degraded: AfterTool context envelope pending live validation | PostToolUse/Bash → top-level additionalContext | PostToolUse, matcher Execute |
++| Stop closeout | Stop hook (cerne-stop-closeout.sh) | stop → cerne hook stop-check in .cursor/hooks.json → followup_message, completed turns only | Stop hook | degraded: AfterAgent forces a retry — deferred | degraded: the Stop block decision was never exercised live (only the payload was captured) — treat the closeout reminder as unverified | Stop hook (documented Claude Code envelope, not validated live) |
++| Handoff code through compaction | PreCompact hook (cerne-precompact.sh) + SessionStart source=compact | preCompact → cerne hook precompact in .cursor/hooks.json (silent, records the compaction) + additional_context resume on the first postToolUse of a shell command or an edit after it (postToolUse Shell|Write, F-0525) | degraded: PreCompact not wired yet | degraded: no compaction hook | degraded: preCompact is notification-only | degraded: PreCompact not wired — only the SessionStart source=compact pointer |
++| Notes matching the prompt (B-0020) | UserPromptSubmit hook (cerne-prompt-notes.sh) → additionalContext | degraded: no verified prompt-submit hook that adds context | UserPromptSubmit hook (prompt-notes) → additionalContext (F-0491) | degraded: prompt-submit event not verified here — not wired | degraded: prompt-submit event not verified here — not wired | UserPromptSubmit hook (prompt-notes) → additionalContext |
++| Notes by declared trigger (F-0457) | before the tool: PreToolUse/Bash (cerne-tool-notes.sh); edits through the work gate | preToolUse Shell → cerne hook tool-notes; postToolUse Shell|Write → cerne hook tool-notes --after --format cursor in .cursor/hooks.json | before the tool: PreToolUse, matcher Bash; edits through the work gate | after the tool: AfterTool, matcher run_shell_command|write_file|replace → additionalContext (documented envelope, not validated live) | after the tool: PostToolUse, matchers Bash and Edit|Write → top-level additionalContext | degraded: shell triggers only, after the tool (PostToolUse/Execute) — a PreToolUse context does not reach the model, so notes on edited files are not delivered |
++| Project channel mid-session (F-0325, B-0054) | UserPromptSubmit (cerne-prompt-notes.sh), PreToolUse/Bash (cerne-tool-notes.sh) and the work gate on Edit|Write → additionalContext; Stop reminder for what is addressed and unanswered | preToolUse Shell → cerne hook tool-notes; postToolUse Shell|Write → cerne hook tool-notes --after --format cursor in .cursor/hooks.json | UserPromptSubmit (prompt-notes) and, before the tool, PreToolUse, matchers Bash (tool-notes) and Edit|Write (work gate) → additionalContext | after the tool: AfterTool, matcher run_shell_command|write_file|replace → additionalContext (documented envelope, not validated live) | after the tool: PostToolUse, matchers Bash and Edit|Write → top-level additionalContext | UserPromptSubmit (prompt-notes) and, after the tool, PostToolUse, matcher Execute → additionalContext; edits carry no message |
++| Wake an idle session (F-0491) | after a post, one line to the idle session's inbox socket (cross-session messaging, Claude Code 2.1.224 or later) when its last mode is default, acceptEdits, auto or dontAsk; a session in bypassPermissions or an unknown mode holds such a message, so it is not written to and gets it at its next contact point; not on Windows, whose inbox needs the session's token | degraded: no documented way to open a turn in an idle session — the message waits for the next contact point | degraded: only the app-server connection's owner starts a turn, and cerne does not own the TUI's — the message waits for the next contact point | degraded: no documented way to open a turn in an idle session — the message waits for the next contact point | degraded: no documented way to open a turn in an idle session — the message waits for the next contact point | degraded: no documented way to open a turn in an idle session — the message waits for the next contact point |
++| CERNE_ACTOR=agent (human gates) | settings.json env block + CLAUDECODE=1 on every shell Claude Code runs (B-0030) — no install | CURSOR_AGENT=1 on Cursor's agent shells (seen in 3.25.6, undocumented) — no install | shell_environment_policy.set in .codex/config.toml, or CODEX_THREAD_ID (non-empty) on Codex's tool shells — no install (B-0051) | .gemini/.env | env block on each hook + COPILOT_CLI=1 on the bash tool shell — verified on Copilot CLI 1.0.112 only; VS Code agent mode and the cloud agent unverified — no install | SessionStart hook exports it (and CERNE_SESSION) through CLAUDE_ENV_FILE — only where the hooks run (trusted folder) |
++| Document author (CERNE_PROVIDER, F-0375) | no declaration — the model is read from the session transcript | no declaration — the hooks record each session's model from the hook payload (model_id, else model), and a write from Cursor's agent shell is provider cursor with that model; CURSOR_CONVERSATION_ID in the agent shell attributes the write to that conversation when its cursor-sessions record is fresh (F-0525); no model when the Cursor sessions in play disagree (F-0513) | CERNE_PROVIDER=openai in shell_environment_policy.set; no model exposed | CERNE_PROVIDER=google in .gemini/.env; no model exposed | degraded: CERNE_PROVIDER=copilot reaches the hook processes only, not the bash tool shell — no model exposed | degraded: Droid exposes no model to hooks and its vendor varies — no CERNE_PROVIDER or CERNE_MODEL is declared |
++| Subagents with live board | SubagentStart hook (cerne-subagent-context.sh) | degraded: subagentStart has no additional_context | degraded: SubagentStart envelope pending live validation | degraded: subagents are a preview feature | degraded: no subagent hook wired | degraded: Droid has no SubagentStart event — subagents start without the live board |
++| Authoring guide | delivered to .claude/skills/cerne-authoring/ — Claude Code loads project skills automatically | delivered to .cursor/skills/ (cerne-authoring + cerne-self-learning; cerne skill install --provider cursor writes nothing under .claude/) — Cursor documents project skills as loaded automatically; no setting documented | delivered to .agents/skills/cerne-authoring/ + one-line pointer in AGENTS.md — Codex documents automatic detection of .agents/skills; no setting documented, restart Codex if the skill does not appear | delivered to .gemini/skills/cerne-authoring/ + one-line pointer in GEMINI.md — Gemini CLI discovers it at session start only while the skill is enabled (check /skills list, /skills enable cerne-authoring) and asks your consent when the agent activates it | delivered to .github/skills/cerne-authoring/ + .github/instructions/cerne.instructions.md — Copilot documents project skills under .github/skills as available to its CLI, VS Code agent mode and cloud agent; the skill is invoked by the agent when its description matches | delivered to .agents/skills/cerne-authoring/ + one-line pointer in AGENTS.md — Factory documents project skills under .factory/skills and, for compatibility, .agents/skills; restart Droid if the skill does not appear |
++| Double execution with the .claude hooks | n/a | dedup in cerne hook * per Cursor call when .cursor/hooks.json and Third-Party Imports both fire | n/a | n/a | degraded: Copilot CLI also runs the cerne hooks of .claude/settings.json (probed) — it ignores their Claude-format output, so only side effects repeat (binding, sign of life) | n/a |
++| Trust prerequisite | none | trusted workspaces | projects.<path>.trust_level + per-hook trust review | trusted folders | trusted folder: in prompt mode an untrusted folder skips the repository hooks (probed); the cloud agent needs none | trusted folder: the TUI only runs hooks there; droid exec does not ask |
++| Agent sandbox: cache and local backend writable (F-0474, F-0512) | n/a | .cursor/sandbox.json additionalReadwritePaths with ~/ paths, merged key by key, written only by an explicit hook install (never by a renewal); the cache needs a project_id that is one folder name, a local backend must be a git repository that is neither the home nor holds it; a machine-specific folder (CERNE_CACHE_DIR, XDG_CACHE_HOME, a backend outside the home) or invalid JSON writes nothing and prints the block for ~/.cursor/sandbox.json | .codex/config.toml profile cerne extending :workspace, with ~/ paths, written only by an explicit hook install (never by a renewal); a machine-specific folder prints the snippet for ~/.codex/config.toml | n/a | n/a | n/a |
++| Network for pull and push (--network, F-0484, F-0512) | n/a | --network adds only the remote backend's host to networkPolicy.allow in .cursor/sandbox.json: no default, and nothing is written when a deny entry could match the host (exact, *, *.domain, an IP or CIDR); a local backend opens nothing | --network sets enabled = true under [permissions.cerne.network]: the whole network, Codex has no domain list | n/a | n/a | n/a |
++| Read-only MCP server (cerne mcp) | n/a | .cursor/mcp.json mcpServers.cerne (stdio, cerne mcp), written only by an explicit hook install; Cursor does not read the root .mcp.json | n/a | n/a | root .mcp.json mcpServers.cerne with the explicit tools list; the cloud agent needs the block pasted in the repository settings | .factory/mcp.json mcpServers.cerne (stdio, cerne mcp --read-only) |
+ 
+ "Delivered" means the file is in place; cerne cannot verify that the agent loads it,
+ so the row states the load condition from the agent's own docs. An agent whose config
+@@ -39,4 +39,4 @@ folder is absent gets a `not detected` line from `cerne skill install`, with the
+ step to run first.
+ 
+ Install: `cerne hook install` (claude + auto-detected providers by
+-config dir) or `cerne hook install --provider cursor,codex,gemini,copilot`.
++config dir) or `cerne hook install --provider cursor,codex,gemini,copilot,droid`.
+diff --git a/internal/cli/hookchannelcmd.go b/internal/cli/hookchannelcmd.go
+index fdd42d9..110de3f 100644
+--- a/internal/cli/hookchannelcmd.go
++++ b/internal/cli/hookchannelcmd.go
+@@ -413,12 +413,16 @@ func withChannel(ch string, err error, block string) string {
+ // agent's own `cerne msg|next|status` then know which session they run in.
+ // From the plugin it also exports CERNE_ACTOR=agent, which `cerne hook
+ // install` puts in settings.json, so the human gates hold (F-0454).
+-func exportSession(sess string) {
++func exportSession(sess string) { exportEnv(sess, fromPlugin()) }
++
++// exportEnv is exportSession with the CERNE_ACTOR=agent stamp chosen by the
++// caller.
++func exportEnv(sess string, actor bool) {
+ 	var lines string
+ 	if envSessionRe.MatchString(sess) {
+ 		lines = "export CERNE_SESSION=" + sess + "\n"
+ 	}
+-	if fromPlugin() {
++	if actor {
+ 		lines += "export CERNE_ACTOR=agent\n"
+ 	}
+ 	path := os.Getenv("CLAUDE_ENV_FILE")
+diff --git a/internal/cli/hookcmd.go b/internal/cli/hookcmd.go
+index 4fe8459..f132cfc 100644
+--- a/internal/cli/hookcmd.go
++++ b/internal/cli/hookcmd.go
+@@ -62,7 +62,7 @@ func newHookInstallCmd() *cobra.Command {
+ 	var network bool
+ 	cmd := &cobra.Command{
+ 		Use:   "install",
+-		Short: "Install/update cerne's agent hooks (Claude Code natively; Cursor/Codex/Gemini adapters — F-0174)",
++		Short: "Install/update cerne's agent hooks (Claude Code natively; Cursor/Codex/Gemini/Copilot/Droid adapters — F-0174)",
+ 		Args:  cobra.NoArgs,
+ 		RunE: func(cmd *cobra.Command, args []string) error {
+ 			return runHookInstall(cmd, dir, providers, network)
+@@ -70,7 +70,7 @@ func newHookInstallCmd() *cobra.Command {
+ 	}
+ 	cmd.Flags().BoolVar(&network, "network", false, "codex: also open the whole network to the agent in this project (the profile has no domain list); cursor: allow only the remote backend's host in .cursor/sandbox.json")
+ 	cmd.Flags().StringVar(&dir, "dir", "", "project directory (defaults to cwd)")
+-	cmd.Flags().StringSliceVar(&providers, "provider", nil, "providers to install (claude|cursor|codex|gemini|copilot); default: claude plus any auto-detected by config dir")
++	cmd.Flags().StringSliceVar(&providers, "provider", nil, "providers to install (claude|cursor|codex|gemini|copilot|droid); default: claude plus any auto-detected by config dir")
+ 	return cmd
+ }
+ 
+diff --git a/internal/cli/hookdroid_test.go b/internal/cli/hookdroid_test.go
+new file mode 100644
+index 0000000..1496e87
+--- /dev/null
++++ b/internal/cli/hookdroid_test.go
+@@ -0,0 +1,66 @@
++package cli
++
++import (
++	"bytes"
++	"os"
++	"path/filepath"
++	"strings"
++	"testing"
++)
++
++func runDroidHook(t *testing.T, stdin string, args ...string) string {
++	t.Helper()
++	root := Root()
++	var out bytes.Buffer
++	root.SetIn(strings.NewReader(stdin))
++	root.SetOut(&out)
++	root.SetErr(&bytes.Buffer{})
++	root.SetArgs(args)
++	if err := root.Execute(); err != nil {
++		t.Fatal(err)
++	}
++	return out.String()
++}
++
++func TestDroidSessionStartExportsActorAndSession(t *testing.T) {
++	envFile := filepath.Join(t.TempDir(), "env")
++	t.Setenv("CLAUDE_ENV_FILE", envFile)
++	t.Setenv("CERNE_PLUGIN", "")
++	t.Setenv("CERNE_NO_AGENT_HOOKS", "")
++	runDroidHook(t, `{"session_id":"droid-1","cwd":"`+filepath.ToSlash(t.TempDir())+`"}`, "hook", "session-context", "--format", "droid")
++	got, err := os.ReadFile(envFile)
++	if err != nil {
++		t.Fatal(err)
++	}
++	for _, want := range []string{"export CERNE_SESSION=droid-1\n", "export CERNE_ACTOR=agent\n"} {
++		if !strings.Contains(string(got), want) {
++			t.Errorf("env file lacks %q: %q", want, got)
++		}
++	}
++}
++
++func TestEditedPathsDroidApplyPatch(t *testing.T) {
++	patch := `*** Begin Patch\n*** Update File: a.go\n*** Add File: b.go\n*** End Patch`
++	for _, in := range []string{`{"input":"` + patch + `"}`, `{"patch":"` + patch + `"}`, `"` + patch + `"`} {
++		if got := strings.Join(editedPaths([]byte(in)), ","); got != "a.go,b.go" {
++			t.Errorf("%s: paths %q", in, got)
++		}
++	}
++}
++
++func TestDroidWorkGateDeniesEveryEditTool(t *testing.T) {
++	projDir, _, _ := setupProject(t)
++	enableWorkGate(t, projDir)
++	inside := filepath.Join(projDir, "a.go")
++	for tool, input := range map[string]any{
++		"Edit":   map[string]any{"file_path": inside},
++		"Create": map[string]any{"file_path": inside},
++		// The first file is outside the project: every file of the patch counts.
++		"ApplyPatch": map[string]any{"input": "*** Begin Patch\n*** Add File: " + filepath.Join(t.TempDir(), "out.go") + "\n*** Update File: a.go\n*** End Patch"},
++	} {
++		out, err := execCerneStdin(t, hookJSON(t, "droid-gate", projDir, tool, input, nil), "hook", "work-gate", "--format", "droid")
++		if err != nil || !strings.Contains(out, `"permissionDecision":"deny"`) {
++			t.Errorf("%s: %v %q", tool, err, out)
++		}
++	}
++}
+diff --git a/internal/cli/hookgatecmd.go b/internal/cli/hookgatecmd.go
+index 5f3562d..a011b1f 100644
+--- a/internal/cli/hookgatecmd.go
++++ b/internal/cli/hookgatecmd.go
+@@ -241,7 +241,7 @@ func newHookBindWorkCmd() *cobra.Command {
+ 			return nil
+ 		},
+ 	}
+-	cmd.Flags().StringVar(&format, "format", "claude", "input contract: claude|codex|cursor|gemini|copilot (F-0174)")
++	cmd.Flags().StringVar(&format, "format", "claude", "input contract: claude|codex|cursor|gemini|copilot|droid (F-0174)")
+ 	return cmd
+ }
+ 
+@@ -624,7 +624,7 @@ func newHookWorkGateCmd() *cobra.Command {
+ 			return nil
+ 		},
+ 	}
+-	cmd.Flags().StringVar(&format, "format", "claude", "deny envelope: claude|codex|cursor|gemini|copilot (F-0174)")
++	cmd.Flags().StringVar(&format, "format", "claude", "deny envelope: claude|codex|cursor|gemini|copilot|droid (F-0174)")
+ 	return cmd
+ }
+ 
+@@ -786,6 +786,8 @@ func editedPaths(toolInput json.RawMessage) []string {
+ 		FilePath string `json:"file_path"`
+ 		Path     string `json:"path"`
+ 		Command  string `json:"command"`
++		Input    string `json:"input"` // Droid's ApplyPatch
++		Patch    string `json:"patch"`
+ 	}
+ 	var patch string
+ 	if json.Unmarshal(toolInput, &obj) == nil {
+@@ -795,10 +797,15 @@ func editedPaths(toolInput json.RawMessage) []string {
+ 		if obj.Path != "" {
+ 			return []string{obj.Path}
+ 		}
+-		if !isPatch(obj.Command) {
++		for _, text := range []string{obj.Command, obj.Input, obj.Patch} {
++			if isPatch(text) {
++				patch = text
++				break
++			}
++		}
++		if patch == "" {
+ 			return nil
+ 		}
+-		patch = obj.Command
+ 	} else if json.Unmarshal(toolInput, &patch) != nil {
+ 		return nil
+ 	}
+diff --git a/internal/cli/hooksessioncmd.go b/internal/cli/hooksessioncmd.go
+index bdceda9..1222f9b 100644
+--- a/internal/cli/hooksessioncmd.go
++++ b/internal/cli/hooksessioncmd.go
+@@ -156,7 +156,7 @@ func newHookSessionContextCmd() *cobra.Command {
+ 			return nil
+ 		},
+ 	}
+-	cmd.Flags().StringVar(&format, "format", "claude", "output envelope: claude|codex|cursor|gemini|copilot")
++	cmd.Flags().StringVar(&format, "format", "claude", "output envelope: claude|codex|cursor|gemini|copilot|droid")
+ 	return cmd
+ }
+ 
+@@ -291,6 +291,11 @@ func runHookSessionContext(cmd *cobra.Command, format string) {
+ 	if in.cursor() {
+ 		format = "cursor" // F-0428: a Cursor payload, whatever the wrapper passed
+ 	}
++	// Droid has no env setting of its own: the session's variables go through
++	// CLAUDE_ENV_FILE, first, so the human gates hold whatever fails below.
++	if format == "droid" {
++		exportEnv(in.SessionID, true)
++	}
+ 	dir := in.CWD
+ 	if dir == "" {
+ 		for _, env := range []string{"GEMINI_PROJECT_DIR", "GEMINI_CWD", "CURSOR_PROJECT_DIR", "CLAUDE_PROJECT_DIR"} {
+diff --git a/internal/cli/hooktoolnotescmd.go b/internal/cli/hooktoolnotescmd.go
+index ab0ef14..c03a224 100644
+--- a/internal/cli/hooktoolnotescmd.go
++++ b/internal/cli/hooktoolnotescmd.go
+@@ -39,7 +39,7 @@ func newHookToolNotesCmd() *cobra.Command {
+ 			return nil
+ 		},
+ 	}
+-	cmd.Flags().StringVar(&format, "format", "claude", "context envelope: claude|codex|cursor|gemini|copilot")
++	cmd.Flags().StringVar(&format, "format", "claude", "context envelope: claude|codex|cursor|gemini|copilot|droid")
+ 	cmd.Flags().BoolVar(&after, "after", false, "post-tool mode, for the harnesses that only take context after a tool (Cursor, Gemini, Copilot)")
+ 	return cmd
+ }
+@@ -53,7 +53,7 @@ func toolNotesEmits(after bool, format string, cursor, copilotCLI bool) bool {
+ 	switch {
+ 	case cursor:
+ 		return after
+-	case format == "gemini", format == "copilot":
++	case format == "gemini", format == "copilot", format == "droid": // Droid drops a pre-tool context
+ 		return after
+ 	case format == "claude", format == "codex":
+ 		return !after && !copilotCLI
+@@ -162,6 +162,8 @@ func runHookToolNotes(cmd *cobra.Command, format string, after bool) {
+ 		_ = enc.Encode(cursorContext{AdditionalContext: block})
+ 	case format == "copilot":
+ 		_ = enc.Encode(copilotContext{AdditionalContext: block})
++	case format == "droid":
++		_ = writeToolContext(cmd, in, format, block)
+ 	default: // gemini: appended to the tool result (R-0036)
+ 		var c sessionContext
+ 		c.HookSpecificOutput.HookEventName = "AfterTool"
+diff --git a/internal/cli/init_closing_test.go b/internal/cli/init_closing_test.go
+index 99114e2..0460267 100644
+--- a/internal/cli/init_closing_test.go
++++ b/internal/cli/init_closing_test.go
+@@ -30,7 +30,7 @@ func TestInitClosingFitsTwelveLinesWithThreeSteps(t *testing.T) {
+ 		`2. Ask your agent: "` + guide.FirstFeatureAsk + `"`,
+ 		"3. Approve the spec on the dashboard.",
+ 		"Agents connected: claude.",
+-		"cursor, codex, gemini, copilot: cerne hook install --provider <name>, then cerne skill install",
++		"cursor, codex, gemini, copilot, droid: cerne hook install --provider <name>, then cerne skill install",
+ 		"Commit .cernerc, docs.lock, .gitattributes and .gitignore",
+ 	} {
+ 		if !strings.Contains(out, want) {
+@@ -129,7 +129,7 @@ func TestInitAgentsConnectedListsOnlyWhatInitWires(t *testing.T) {
+ 	if !strings.Contains(out, "Agents connected: claude.") || strings.Contains(out, "Agents connected: claude, codex") {
+ 		t.Errorf("codex got only the guide, not hooks; it must not be connected:\n%s", out)
+ 	}
+-	if !strings.Contains(out, "To connect cursor, codex, gemini, copilot: cerne hook install --provider <name>") {
++	if !strings.Contains(out, "To connect cursor, codex, gemini, copilot, droid: cerne hook install --provider <name>") {
+ 		t.Errorf("others line wrong:\n%s", out)
+ 	}
+ }
+diff --git a/internal/cli/initcmd.go b/internal/cli/initcmd.go
+index b2b0b1b..47938e5 100644
+--- a/internal/cli/initcmd.go
++++ b/internal/cli/initcmd.go
+@@ -422,13 +422,13 @@ func isExit(err error, code int) bool {
+ }
+ 
+ // agentCLIs maps a provider to the executable that signals the person uses it.
+-var agentCLIs = map[string]string{"cursor": "cursor-agent", "codex": "codex", "gemini": "gemini", "copilot": "copilot"}
++var agentCLIs = map[string]string{"cursor": "cursor-agent", "codex": "codex", "gemini": "gemini", "copilot": "copilot", "droid": "droid"}
+ 
+ // detectedUnconnected returns the providers in missing whose CLI is on PATH,
+ // and the comma-joined list for --provider.
+ func detectedUnconnected(missing []string) (names []string, flags string) {
+ 	onPath := map[string]bool{}
+-	for _, c := range project.FoundSubscriptionCLIs() {
++	for _, c := range project.FoundAgentCLIs() {
+ 		onPath[c] = true
+ 	}
+ 	for _, m := range missing {
+diff --git a/internal/cli/skillcmd_test.go b/internal/cli/skillcmd_test.go
+index f1e43e5..396a716 100644
+--- a/internal/cli/skillcmd_test.go
++++ b/internal/cli/skillcmd_test.go
+@@ -175,8 +175,8 @@ func TestSkillInstallDeliversToDetectedAgents(t *testing.T) {
+ 		t.Fatalf("rerun: %v\n%s", err, out)
+ 	}
+ 	lines := strings.Split(strings.TrimSpace(out), "\n")
+-	if len(lines) != 13 { // 8 asset lines + 5 per-agent lines (copilot not detected)
+-		t.Fatalf("want 13 lines, got %d:\n%s", len(lines), out)
++	if len(lines) != 14 { // 8 asset lines + 6 per-agent lines (copilot and droid not detected)
++		t.Fatalf("want 14 lines, got %d:\n%s", len(lines), out)
+ 	}
+ 	for _, l := range lines[:8] {
+ 		if !strings.Contains(l, ": up to date in ") {
+diff --git a/internal/guide/faq.md b/internal/guide/faq.md
+index e848c3e..53a0674 100644
+--- a/internal/guide/faq.md
++++ b/internal/guide/faq.md
+@@ -133,7 +133,13 @@ Cursor's Shell tool injects `CURSOR_CONVERSATION_ID` (the same id as the hook pa
+ A spec, plan or result written from a Cursor agent shell (`CURSOR_AGENT=1`) records provider `cursor`, source `hook`, and the model cerne's hooks read from Cursor's hook payloads (`model_id`, else `model`). When `CURSOR_CONVERSATION_ID` names a fresh record in `cursor-sessions/`, that conversation is the writer even with another Cursor session on a different model on the same machine; without it, the hooks fall back to the pending Shell command or the sole recent session (F-0513). The hooks keep each session's model in the project's local cache, under `cursor-sessions/`, with the `cerne` command its shell is running (from Cursor's preToolUse to its postToolUse of the Shell tool, which reach the `.claude` hooks through the third-party import). With several sessions in play and no `CURSOR_CONVERSATION_ID`, the model is left empty rather than guessed when the Cursor sessions in play disagree: two sessions seen by the hooks in the last 12 hours on different models, bound or not (the shell names no session, so either may be the writer), or a session whose hooks reported no model. The model the hooks recorded wins over `CERNE_PROVIDER` or `CERNE_MODEL` exported in the shell, as the session transcript does in Claude Code; the exported values are recorded only when the hooks give no single model. `cerne show <id>` lists who wrote each document, and the card's agents panel in `cerne ui` finds Cursor sessions and their subagents in `~/.cursor/projects/<slug>/agent-transcripts/`.
+ 
+ ## Q: How do I connect codex, cursor or gemini to my project? Which agents did cerne init connect?
+-`cerne init` connects Claude Code (guide and hooks) and delivers the authoring guide to every other agent whose folder (`.cursor/`, `.codex/`, `.gemini/`) already exists in the project; it ends with `Agents connected: claude.` and `To connect ...` naming the others. To connect them, run `cerne hook install --provider <name>` (creates the agent's folder and hooks), then `cerne skill install` (the authoring guide). `cerne init --verbose` lists every installed file.
++`cerne init` connects Claude Code (guide and hooks) and delivers the authoring guide to every other agent whose folder (`.cursor/`, `.codex/`, `.gemini/`, `.factory/`) already exists in the project; it ends with `Agents connected: claude.` and `To connect ...` naming the others. To connect them, run `cerne hook install --provider <name>` (creates the agent's folder and hooks), then `cerne skill install` (the authoring guide). `cerne init --verbose` lists every installed file.
++
++## Q: How do I make Droid (Factory) work with cerne? Which of cerne's hooks does it get?
++Run `cerne hook install --provider droid` and `cerne skill install` (Droid is also picked up automatically when the project has `.factory/`). They wire the session-start board, the prompt notes, the work gate on `Edit|Create|ApplyPatch`, session binding, provenance reminder and tool notes on `Execute`, and the stop closeout into `.factory/hooks.json` (or into the `hooks` key of `.factory/settings.json` when the team's hooks are there), add the read-only `cerne` server to `.factory/mcp.json`, and deliver the authoring skill to `.agents/skills/cerne-authoring/` with its pointer in `AGENTS.md`, the same copy Codex reads. The session start exports `CERNE_ACTOR=agent`, so `cerne feature approve` and `cerne feature accept` refuse Droid. The Droid TUI only runs hooks in a trusted folder; `droid exec` does not ask.
++
++## Q: What is degraded or unverified when cerne runs on Droid?
++Droid degradations (docs/provider-parity.md): Handoff code through compaction (PreCompact not wired); Notes by declared trigger (F-0457) (shell triggers only, after the tool); Wake an idle session (F-0491) (no documented way to open a turn); Document author (CERNE_PROVIDER, F-0375) (Droid exposes no model to hooks); Subagents with live board (no SubagentStart event). The hooks follow Factory's documentation and were not validated live, the Stop closeout included.
+ 
+ ## Q: How do I make GitHub Copilot work with cerne? Which of cerne's hooks does it get?
+ Run `cerne hook install --provider copilot` and `cerne skill install` (Copilot is also picked up automatically when the project has `.github/copilot-instructions.md`, `.github/hooks/`, `.github/skills/` or `.github/agents/`). They write `.github/hooks/cerne.json` (session-start board, work gate, session binding, provenance reminder, stop closeout), the authoring skill under `.github/skills/cerne-authoring/`, the rules in `.github/instructions/cerne.instructions.md` (the project's own `copilot-instructions.md` is not touched) and the `cerne` server in the root `.mcp.json`, with its reading tools and the note, reference and runbook writes (an entry an earlier install wrote with the reading tools only is widened). In `copilot -p` the repository hooks only load in a trusted folder (`--trust-folder`). The Copilot cloud agent does not read `.mcp.json`: paste the block the install prints into the repository settings and install the cerne binary in its environment. Degraded rows and what is verified: see the next question.
+diff --git a/internal/harness/consumers.go b/internal/harness/consumers.go
+index 5c23762..ea18812 100644
+--- a/internal/harness/consumers.go
++++ b/internal/harness/consumers.go
+@@ -15,6 +15,7 @@ func allProviders() []string {
+ 		string(hooks.ProviderCodex),
+ 		string(hooks.ProviderGemini),
+ 		string(hooks.ProviderCopilot),
++		string(hooks.ProviderDroid),
+ 	}
+ }
+ 
+@@ -43,15 +44,19 @@ func consumersFor(it Item, copilot bool) []string {
+ 		// the root (R-0037); Gemini only via context.fileName, which the
+ 		// inventory does not inspect; Copilot reads it in all three surfaces.
+ 		if strings.Contains(it.Name, "AGENTS.md") {
+-			return []string{string(hooks.ProviderCodex), string(hooks.ProviderCursor), string(hooks.ProviderCopilot)}
++			return []string{string(hooks.ProviderCodex), string(hooks.ProviderCursor), string(hooks.ProviderCopilot), string(hooks.ProviderDroid)}
+ 		}
+ 		// Project-root CLAUDE.md: Cursor loads it natively (R-0058, R-0154).
+ 		if it.Name == "CLAUDE.md" && it.Origin == OriginProject {
+-			return []string{string(hooks.ProviderClaude), string(hooks.ProviderCursor)}
++			return []string{string(hooks.ProviderClaude), string(hooks.ProviderCursor), string(hooks.ProviderDroid)}
+ 		}
+ 		// ~/.claude/CLAUDE.md (OriginUser) stays claude-only.
+ 		return []string{string(hooks.ProviderClaude)}
+ 	case "mcp":
++		// .factory/mcp.json (project or user) is Droid's alone.
++		if filepath.Base(filepath.Dir(it.Path)) == ".factory" {
++			return []string{string(hooks.ProviderDroid)}
++		}
+ 		// .cursor/mcp.json (project or user) is Cursor's alone (F-0512).
+ 		if filepath.Base(filepath.Dir(it.Path)) == ".cursor" {
+ 			return []string{string(hooks.ProviderCursor)}
+@@ -67,6 +72,9 @@ func consumersFor(it Item, copilot bool) []string {
+ 		if it.Name == ".cernerc" {
+ 			return allProviders()
+ 		}
++		if filepath.Base(filepath.Dir(it.Path)) == ".factory" {
++			return []string{string(hooks.ProviderDroid)}
++		}
+ 		// .cursor/hooks.json, .cursor/mcp.json — Cursor's config surface only.
+ 		if filepath.Base(filepath.Dir(it.Path)) == ".cursor" {
+ 			return []string{string(hooks.ProviderCursor)}
+@@ -93,7 +101,7 @@ func consumersFor(it Item, copilot bool) []string {
+ 		case cursor > agents: // .cursor/skills/** or ~/.cursor/skills/**
+ 			return []string{string(hooks.ProviderCursor)}
+ 		case agents > cursor: // .agents/skills/**: the Agent Skills readers
+-			return []string{string(hooks.ProviderCursor), string(hooks.ProviderCodex), string(hooks.ProviderGemini), string(hooks.ProviderCopilot)}
++			return []string{string(hooks.ProviderCursor), string(hooks.ProviderCodex), string(hooks.ProviderGemini), string(hooks.ProviderCopilot), string(hooks.ProviderDroid)}
+ 		}
+ 		// .claude/skills/** (project, local, user): Cursor imports them.
+ 		return []string{string(hooks.ProviderClaude), string(hooks.ProviderCursor)}
+diff --git a/internal/harness/consumers_test.go b/internal/harness/consumers_test.go
+index d0e6425..2df4e45 100644
+--- a/internal/harness/consumers_test.go
++++ b/internal/harness/consumers_test.go
+@@ -9,7 +9,7 @@ import (
+ // TestConsumersFor: deterministic attribution per class/origin (F-0259 + F-0526
+ // crit. 1) — which AI providers can consume each inventory item.
+ func TestConsumersFor(t *testing.T) { // F-0526 crit. 1
+-	all := []string{"claude", "cursor", "codex", "gemini", "copilot"}
++	all := []string{"claude", "cursor", "codex", "gemini", "copilot", "droid"}
+ 	tests := []struct {
+ 		name string
+ 		item Item
+@@ -29,10 +29,10 @@ func TestConsumersFor(t *testing.T) { // F-0526 crit. 1
+ 		// --- skills ---
+ 		{"claude project skill reads claude and cursor", Item{Class: "skills", Name: "cerne-authoring", Path: ".claude/skills/cerne-authoring/SKILL.md", Origin: OriginProject}, []string{"claude", "cursor"}},
+ 		{"cursor project skill is cursor-only", Item{Class: "skills", Name: "cerne-authoring", Path: ".cursor/skills/cerne-authoring/SKILL.md", Origin: OriginProject}, []string{"cursor"}},
+-		{"agents project skill reads cursor/codex/gemini/copilot", Item{Class: "skills", Name: "s", Path: ".agents/skills/s/SKILL.md", Origin: OriginProject}, []string{"cursor", "codex", "gemini", "copilot"}},
++		{"agents project skill reads cursor/codex/gemini/copilot", Item{Class: "skills", Name: "s", Path: ".agents/skills/s/SKILL.md", Origin: OriginProject}, []string{"cursor", "codex", "gemini", "copilot", "droid"}},
+ 		// A project checked out under ~/.cursor/worktrees/ (Cursor's parallel
+ 		// agents) is still the project: its .agents skill is not Cursor's alone.
+-		{"agents skill of a project under ~/.cursor/worktrees", Item{Class: "skills", Name: "s", Path: "/home/.cursor/worktrees/repo/abc/.agents/skills/s", Origin: OriginProject}, []string{"cursor", "codex", "gemini", "copilot"}},
++		{"agents skill of a project under ~/.cursor/worktrees", Item{Class: "skills", Name: "s", Path: "/home/.cursor/worktrees/repo/abc/.agents/skills/s", Origin: OriginProject}, []string{"cursor", "codex", "gemini", "copilot", "droid"}},
+ 		{"user cursor skill is cursor-only", Item{Class: "skills", Name: "u", Path: "/home/.cursor/skills/u/SKILL.md", Origin: OriginUser}, []string{"cursor"}},
+ 		// --- config ---
+ 		{".cernerc serves all providers", Item{Class: "config", Name: ".cernerc", Origin: OriginProject}, all},
+@@ -48,9 +48,9 @@ func TestConsumersFor(t *testing.T) { // F-0526 crit. 1
+ 		{"project .mcp.json is claude's when the project has no Copilot", Item{Class: "mcp", Name: "context-mode", Origin: OriginProject}, []string{"claude"}},
+ 		{"user mcp declaration is claude's", Item{Class: "mcp", Name: "context-mode", Origin: OriginUser}, []string{"claude"}},
+ 		// --- context ---
+-		{"project CLAUDE.md feeds claude and cursor", Item{Class: "context", Name: "CLAUDE.md", Origin: OriginProject}, []string{"claude", "cursor"}},
++		{"project CLAUDE.md feeds claude and cursor", Item{Class: "context", Name: "CLAUDE.md", Origin: OriginProject}, []string{"claude", "cursor", "droid"}},
+ 		{"user CLAUDE.md feeds claude only", Item{Class: "context", Name: "~/.claude/CLAUDE.md", Origin: OriginUser}, []string{"claude"}},
+-		{"AGENTS.md feeds codex, cursor and copilot", Item{Class: "context", Name: "AGENTS.md"}, []string{"codex", "cursor", "copilot"}},
++		{"AGENTS.md feeds codex, cursor and copilot", Item{Class: "context", Name: "AGENTS.md"}, []string{"codex", "cursor", "copilot", "droid"}},
+ 		// --- providers ---
+ 		{"parity row belongs to its provider", Item{Class: "providers", Name: "cursor: Stop closeout"}, []string{"cursor"}},
+ 		{"copilot parity row", Item{Class: "providers", Name: "copilot: Work gate"}, []string{"copilot"}},
+diff --git a/internal/harness/coverage_test.go b/internal/harness/coverage_test.go
+index 42c8b35..1cff116 100644
+--- a/internal/harness/coverage_test.go
++++ b/internal/harness/coverage_test.go
+@@ -33,8 +33,8 @@ func coverageOf(t *testing.T, inv Inventory, provider string) ProviderCoverage {
+ // TestCoveragePerProvider: totals and gap classification (criterion 5).
+ func TestCoveragePerProvider(t *testing.T) {
+ 	inv := coverageFixture(t)
+-	if len(inv.Coverage) != 5 {
+-		t.Fatalf("coverage entries = %d, want 5 (all known providers)", len(inv.Coverage))
++	if len(inv.Coverage) != 6 {
++		t.Fatalf("coverage entries = %d, want 6 (all known providers)", len(inv.Coverage))
+ 	}
+ 
+ 	claude := coverageOf(t, inv, "claude")
+diff --git a/internal/harness/droid_test.go b/internal/harness/droid_test.go
+new file mode 100644
+index 0000000..61c09e5
+--- /dev/null
++++ b/internal/harness/droid_test.go
+@@ -0,0 +1,42 @@
++package harness
++
++import (
++	"path/filepath"
++	"testing"
++
++	"github.com/henriquesakata/cerne/internal/hooks"
++	"github.com/henriquesakata/cerne/internal/skills"
++)
++
++func TestDroidItemsStates(t *testing.T) {
++	dir := t.TempDir()
++	for _, it := range droidItems(dir) {
++		if it.State != StateMissing || it.Fix == "" {
++			t.Errorf("before install: %+v", it)
++		}
++	}
++	if _, err := hooks.Install(dir, hooks.ProviderDroid); err != nil {
++		t.Fatal(err)
++	}
++	if _, err := skills.InstallProviders(dir, hooks.ProviderDroid); err != nil {
++		t.Fatal(err)
++	}
++	items := droidItems(dir)
++	if len(items) != 4 {
++		t.Fatalf("items = %+v", items)
++	}
++	for _, it := range items {
++		if it.State != StateOK {
++			t.Errorf("after install: %+v", it)
++		}
++	}
++	writeFile(t, filepath.Join(dir, ".factory", "mcp.json"), `{"mcpServers":{"cerne":{"command":"other"}}}`)
++	writeFile(t, filepath.Join(dir, "AGENTS.md"), "mine\n")
++	got := map[string]string{}
++	for _, it := range droidItems(dir) {
++		got[it.Name] = it.State
++	}
++	if got["droid: mcp server"] != StateDivergent || got["droid: pointer"] != StateMissing {
++		t.Errorf("states = %v", got)
++	}
++}
+diff --git a/internal/harness/mcp_items.go b/internal/harness/mcp_items.go
+index b183c3d..94bcc27 100644
+--- a/internal/harness/mcp_items.go
++++ b/internal/harness/mcp_items.go
+@@ -28,7 +28,9 @@ func mcpItems(opts Options, ls *layerSet) []Item {
+ 	var items []Item
+ 	items = append(items, mcpFrom(filepath.Join(opts.ProjDir, ".mcp.json"), OriginProject, ls)...)
+ 	items = append(items, mcpFrom(filepath.Join(opts.ProjDir, ".cursor", "mcp.json"), OriginProject, ls)...)
++	items = append(items, mcpFrom(filepath.Join(opts.ProjDir, ".factory", "mcp.json"), OriginProject, ls)...)
+ 	if opts.Home != "" {
++		items = append(items, mcpFrom(filepath.Join(opts.Home, ".factory", "mcp.json"), OriginUser, ls)...)
+ 		items = append(items, mcpFrom(filepath.Join(opts.Home, ".claude.json"), OriginUser, ls)...)
+ 		items = append(items, mcpFrom(filepath.Join(opts.Home, ".cursor", "mcp.json"), OriginUser, ls)...)
+ 	}
+diff --git a/internal/harness/meta_items.go b/internal/harness/meta_items.go
+index ea1c31b..9749d57 100644
+--- a/internal/harness/meta_items.go
++++ b/internal/harness/meta_items.go
+@@ -219,6 +219,8 @@ func providerItems(opts Options) []Item {
+ 			items = append(items, cursorItems(opts.ProjDir)...)
+ 		case hooks.ProviderCodex:
+ 			items = append(items, codexItems(opts.ProjDir)...)
++		case hooks.ProviderDroid:
++			items = append(items, droidItems(opts.ProjDir)...)
+ 		}
+ 	}
+ 	return items
+@@ -305,11 +307,40 @@ func codexItems(projDir string) []Item {
+ 	return []Item{it}
+ }
+ 
++// droidItems lists what the Droid install put in the project, each with the
++// same ok / divergent / missing state as the other agents' assets.
++func droidItems(projDir string) []Item {
++	const fixHook, fixSkill = "cerne hook install --provider droid", "cerne skill install"
++	rows := []struct{ name, path, state, fix string }{
++		{"droid: hooks file", hooks.DroidHooksPath(projDir), hooks.DroidHooksState(projDir), fixHook},
++		{"droid: skill", ".agents/skills/cerne-authoring/SKILL.md", skills.DroidSkillState(projDir), fixSkill},
++		{"droid: pointer", "AGENTS.md", skills.DroidPointerState(projDir), fixSkill},
++		{"droid: mcp server", ".factory/mcp.json", hooks.DroidMCPState(projDir), fixHook},
++	}
++	items := make([]Item, 0, len(rows))
++	for _, r := range rows {
++		it := Item{Class: "providers", Name: r.name, Path: r.path, Origin: OriginProject}
++		switch r.state {
++		case hooks.FileOK:
++			it.State = StateOK
++		case hooks.FileDivergent:
++			it.State, it.Fix = StateDivergent, r.fix
++		default:
++			it.State, it.Fix = StateMissing, r.fix
++		}
++		items = append(items, it)
++	}
++	return items
++}
++
+ // providerPath is the project directory a provider's install lives in.
+ func providerPath(p hooks.Provider) string {
+ 	if p == hooks.ProviderCopilot {
+ 		return ".github/"
+ 	}
++	if p == hooks.ProviderDroid {
++		return hooks.ConfigDir(p) + "/"
++	}
+ 	return "." + string(p) + "/"
+ }
+ 
+diff --git a/internal/hooks/droid.go b/internal/hooks/droid.go
+new file mode 100644
+index 0000000..75fcd9e
+--- /dev/null
++++ b/internal/hooks/droid.go
+@@ -0,0 +1,238 @@
++package hooks
++
++import (
++	"bytes"
++	"encoding/json"
++	"errors"
++	"io/fs"
++	"os"
++	"path/filepath"
++	"reflect"
++)
++
++// Droid (Factory CLI) adapter. Droid reads Claude Code's hook contract under its
++// own tool names, from .factory/hooks.json or the "hooks" key of
++// .factory/settings.json (in one folder settings.local.json wins over
++// hooks.json, which wins over settings.json).
++
++const (
++	droidHooksFile    = ".factory/hooks.json"
++	droidSettingsFile = ".factory/settings.json"
++	droidLocalFile    = ".factory/settings.local.json"
++	droidMCPFile      = ".factory/mcp.json"
++)
++
++// droidEvents are Droid's hook events: a hooks.json may key them at top level.
++var droidEvents = []string{"SessionStart", "UserPromptSubmit", "PreToolUse", "PostToolUse", "Stop", "SubagentStop", "PreCompact", "Notification", "SessionEnd"}
++
++func droidWanted() map[string][]map[string]any {
++	return map[string][]map[string]any{
++		"SessionStart":     {eventGroup("", "cerne hook session-context --format droid")},
++		"UserPromptSubmit": {eventGroup("", "cerne hook prompt-notes")},
++		"PreToolUse":       {eventGroup("Edit|Create|ApplyPatch", "cerne hook work-gate --format droid")},
++		"PostToolUse": {
++			eventGroup("Execute", "cerne hook bind-work --format droid"),
++			eventGroup("Execute", "cerne hook provenance"),
++			eventGroup("Execute", "cerne hook tool-notes --after --format droid"),
++		},
++		"Stop": {eventGroup("", "cerne hook stop-check")},
++	}
++}
++
++// droidDoc is one Droid hook configuration file as read.
++type droidDoc struct {
++	rel    string
++	root   map[string]any // nil when the file is not a JSON object
++	exists bool
++}
++
++func readDroidDoc(projDir, rel string) (droidDoc, error) {
++	d := droidDoc{rel: rel, root: map[string]any{}}
++	raw, err := os.ReadFile(filepath.Join(projDir, filepath.FromSlash(rel)))
++	if errors.Is(err, fs.ErrNotExist) {
++		return d, nil
++	}
++	if err != nil {
++		return d, err
++	}
++	d.exists = true
++	d.root, _ = decodeObject(raw)
++	return d, nil
++}
++
++// topLevel reports a file that keys the events at its root.
++func (d droidDoc) topLevel() bool {
++	if _, wrapped := d.root["hooks"]; wrapped {
++		return false
++	}
++	for _, e := range droidEvents {
++		if _, ok := d.root[e]; ok {
++			return true
++		}
++	}
++	return false
++}
++
++func (d droidDoc) hasHooks() bool {
++	_, wrapped := d.root["hooks"]
++	return wrapped || d.topLevel()
++}
++
++// droidTarget is the file cerne's hooks go into: the one that already carries
++// hooks, so that no new file shadows the team's; hooks.json otherwise. A file
++// that cannot be read is the target too, so it is reported and nothing is
++// written around it.
++func droidTarget(projDir string) (droidDoc, error) {
++	hooksDoc, err := readDroidDoc(projDir, droidHooksFile)
++	if err != nil || hooksDoc.root == nil || hooksDoc.hasHooks() {
++		return hooksDoc, err
++	}
++	settings, err := readDroidDoc(projDir, droidSettingsFile)
++	if err != nil || settings.root == nil || settings.hasHooks() {
++		return settings, err
++	}
++	return hooksDoc, nil
++}
++
++// wireDroid adds the missing cerne groups to d, reporting whether it changed;
++// ok is false when the "hooks" key or an event has an unexpected type.
++func wireDroid(d droidDoc) (changed, ok bool) {
++	events := d.root
++	if !d.topLevel() {
++		v, has := d.root["hooks"]
++		m, isMap := v.(map[string]any)
++		if has && !isMap {
++			return false, false
++		}
++		if !has {
++			m = map[string]any{}
++			d.root["hooks"] = m
++		}
++		events = m
++	}
++	for event, groups := range droidWanted() {
++		arr, isArr := events[event].([]any)
++		if _, has := events[event]; has && !isArr {
++			return false, false
++		}
++		for _, g := range groups {
++			if !groupWired(arr, g) {
++				arr = append(arr, g)
++				changed = true
++			}
++		}
++		events[event] = arr
++	}
++	return changed, true
++}
++
++func installDroidHooks(projDir string) Result {
++	d, err := droidTarget(projDir)
++	asset := "droid: " + filepath.Base(d.rel)
++	skip := func(note string) Result {
++		return Result{Asset: asset, Status: StatusSkipped, Note: note + " — add the cerne hook entries manually"}
++	}
++	switch {
++	case err != nil:
++		return skip("cannot read " + d.rel + ": " + err.Error())
++	case d.root == nil:
++		return skip(d.rel + " is not valid JSON")
++	}
++	const trust = "the Droid TUI only runs hooks in a trusted folder (droid exec does not ask): trust this one, or the gate and the session board stay off"
++	changed, ok := wireDroid(d)
++	if !ok {
++		return skip("the hooks of " + d.rel + " have an unexpected type")
++	}
++	if !changed {
++		return Result{Asset: asset, Status: StatusUnchanged, Note: trust}
++	}
++	out, err := marshalIndentNoHTML(d.root, "", "  ")
++	if err != nil {
++		return skip("cannot render config: " + err.Error())
++	}
++	path := filepath.Join(projDir, filepath.FromSlash(d.rel))
++	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
++		return skip("cannot create directory: " + err.Error())
++	}
++	if err := writeFileAtomic(path, append(out, '\n'), 0o644); err != nil {
++		return skip("cannot write: " + err.Error())
++	}
++	if d.exists {
++		return Result{Asset: asset, Status: StatusUpdated, Note: trust}
++	}
++	return Result{Asset: asset, Status: StatusCreated, Note: trust}
++}
++
++// droidMCPServer is the cerne server of .factory/mcp.json: reading tools only.
++func droidMCPServer() map[string]any {
++	return map[string]any{"type": "stdio", "command": "cerne", "args": []any{"mcp", "--read-only"}}
++}
++
++func installDroid(projDir string) []Result {
++	results := []Result{
++		installDroidHooks(projDir),
++		mergeMCPServer("droid: mcp.json", filepath.Join(projDir, filepath.FromSlash(droidMCPFile)), droidMCPServer(), nil, "add the cerne server by hand: cerne mcp --read-only"),
++	}
++	if local, err := readDroidDoc(projDir, droidLocalFile); err == nil && local.hasHooks() {
++		results = append(results, Result{Asset: "droid: settings.local.json", Status: StatusSkipped, Note: "this file has hooks and wins over the project's: cerne's may not run here — copy the cerne entries into it by hand"})
++	}
++	// Every degraded row of the parity matrix is said at install too.
++	for _, row := range ParityRows() {
++		if deg, reason := row.Degraded(ProviderDroid); deg {
++			results = append(results, Result{Asset: "droid: " + row.Capability, Status: StatusSkipped, Note: reason})
++		}
++	}
++	return results
++}
++
++// DroidHooksState is FileOK when the hooks file Droid reads carries every cerne
++// hook, FileMissing when it carries none and FileDivergent otherwise (or when
++// it is not JSON). An unreadable file counts as ok.
++func DroidHooksState(projDir string) string {
++	d, err := droidTarget(projDir)
++	switch {
++	case err != nil:
++		return FileOK
++	case d.root == nil:
++		return FileDivergent
++	}
++	raw, _ := json.Marshal(d.root)
++	had := bytes.Contains(raw, []byte("cerne hook "))
++	changed, ok := wireDroid(d)
++	switch {
++	case ok && !changed:
++		return FileOK
++	case had:
++		return FileDivergent
++	}
++	return FileMissing
++}
++
++// DroidHooksPath is the project-relative file DroidHooksState reads.
++func DroidHooksPath(projDir string) string {
++	d, _ := droidTarget(projDir)
++	return d.rel
++}
++
++// DroidMCPState compares mcpServers.cerne of .factory/mcp.json with the one the
++// install writes.
++func DroidMCPState(projDir string) string {
++	d, err := readDroidDoc(projDir, droidMCPFile)
++	switch {
++	case err != nil:
++		return FileOK
++	case d.root == nil:
++		return FileDivergent
++	}
++	servers, _ := d.root["mcpServers"].(map[string]any)
++	cur, has := servers["cerne"]
++	if !has {
++		return FileMissing
++	}
++	raw, _ := json.Marshal(droidMCPServer())
++	want, _ := decodeObject(raw)
++	if reflect.DeepEqual(cur, any(want)) {
++		return FileOK
++	}
++	return FileDivergent
++}
+diff --git a/internal/hooks/droid_test.go b/internal/hooks/droid_test.go
+new file mode 100644
+index 0000000..cbe2dc6
+--- /dev/null
++++ b/internal/hooks/droid_test.go
+@@ -0,0 +1,163 @@
++package hooks
++
++import (
++	"encoding/json"
++	"os"
++	"path/filepath"
++	"strings"
++	"testing"
++)
++
++func droidWrite(t *testing.T, dir, rel, body string) {
++	t.Helper()
++	p := filepath.Join(dir, filepath.FromSlash(rel))
++	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
++		t.Fatal(err)
++	}
++	if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
++		t.Fatal(err)
++	}
++}
++
++func droidRead(t *testing.T, dir, rel string) string {
++	t.Helper()
++	raw, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(rel)))
++	if err != nil {
++		t.Fatal(err)
++	}
++	return string(raw)
++}
++
++func droidInstall(t *testing.T, dir string) []Result {
++	t.Helper()
++	rs, err := Install(dir, ProviderDroid)
++	if err != nil {
++		t.Fatal(err)
++	}
++	return rs
++}
++
++func TestDroidDetectedByFactoryDir(t *testing.T) {
++	dir := t.TempDir()
++	if err := os.Mkdir(filepath.Join(dir, ".factory"), 0o755); err != nil {
++		t.Fatal(err)
++	}
++	if got := DetectProviders(dir); len(got) != 1 || got[0] != ProviderDroid {
++		t.Fatalf("detected %v", got)
++	}
++}
++
++func TestDroidInstallEventsAndMCP(t *testing.T) {
++	dir := t.TempDir()
++	rs := droidInstall(t, dir)
++	var doc struct {
++		Hooks map[string][]struct {
++			Matcher string `json:"matcher"`
++			Hooks   []struct {
++				Command string `json:"command"`
++			} `json:"hooks"`
++		} `json:"hooks"`
++	}
++	if err := json.Unmarshal([]byte(droidRead(t, dir, ".factory/hooks.json")), &doc); err != nil {
++		t.Fatal(err)
++	}
++	for _, w := range []struct{ event, matcher, cmd string }{
++		{"SessionStart", "", "cerne hook session-context --format droid"},
++		{"UserPromptSubmit", "", "cerne hook prompt-notes"},
++		{"PreToolUse", "Edit|Create|ApplyPatch", "cerne hook work-gate --format droid"},
++		{"PostToolUse", "Execute", "cerne hook bind-work --format droid"},
++		{"PostToolUse", "Execute", "cerne hook provenance"},
++		{"PostToolUse", "Execute", "cerne hook tool-notes --after --format droid"},
++		{"Stop", "", "cerne hook stop-check"},
++	} {
++		found := false
++		for _, g := range doc.Hooks[w.event] {
++			for _, h := range g.Hooks {
++				found = found || g.Matcher == w.matcher && strings.Contains(h.Command, w.cmd)
++			}
++		}
++		if !found {
++			t.Errorf("%s/%s lacks %q", w.event, w.matcher, w.cmd)
++		}
++	}
++	if mcp := droidRead(t, dir, ".factory/mcp.json"); !strings.Contains(mcp, `"--read-only"`) {
++		t.Errorf("mcp.json: %s", mcp)
++	}
++	trust, degradedLines := false, 0
++	for _, r := range rs {
++		trust = trust || strings.Contains(r.Note, "trusted folder")
++		if r.Status == StatusSkipped {
++			degradedLines++
++		}
++	}
++	if !trust || degradedLines == 0 {
++		t.Errorf("trust=%v degraded=%d: %+v", trust, degradedLines, rs)
++	}
++	for _, r := range droidInstall(t, dir) {
++		if r.Status != StatusUnchanged && r.Status != StatusSkipped {
++			t.Errorf("second install: %+v", r)
++		}
++	}
++	if DroidHooksState(dir) != FileOK || DroidMCPState(dir) != FileOK {
++		t.Errorf("state %s %s", DroidHooksState(dir), DroidMCPState(dir))
++	}
++}
++
++func TestDroidInstallKeepsTeamHooks(t *testing.T) {
++	team := `{"model":"x","big":12345678901234567890,"hooks":{"Stop":[{"hooks":[{"type":"command","command":"team.sh"}]}]}}`
++	t.Run("settings.json stays the hooks file", func(t *testing.T) {
++		dir := t.TempDir()
++		droidWrite(t, dir, ".factory/settings.json", team)
++		droidInstall(t, dir)
++		got := droidRead(t, dir, ".factory/settings.json")
++		for _, want := range []string{"team.sh", "12345678901234567890", "cerne hook work-gate"} {
++			if !strings.Contains(got, want) {
++				t.Errorf("settings.json lacks %q: %s", want, got)
++			}
++		}
++		if _, err := os.Stat(filepath.Join(dir, ".factory", "hooks.json")); err == nil {
++			t.Error("a new hooks.json would shadow the team's settings.json hooks")
++		}
++		if DroidHooksState(dir) != FileOK {
++			t.Errorf("state %s", DroidHooksState(dir))
++		}
++	})
++	t.Run("top-level events in hooks.json", func(t *testing.T) {
++		dir := t.TempDir()
++		droidWrite(t, dir, ".factory/hooks.json", `{"Stop":[{"hooks":[{"type":"command","command":"team.sh"}]}]}`)
++		droidInstall(t, dir)
++		got := droidRead(t, dir, ".factory/hooks.json")
++		if strings.Contains(got, `"hooks": {`) || !strings.Contains(got, "team.sh") || !strings.Contains(got, "cerne hook work-gate") {
++			t.Errorf("hooks.json: %s", got)
++		}
++	})
++	t.Run("settings.local.json hooks are reported", func(t *testing.T) {
++		dir := t.TempDir()
++		droidWrite(t, dir, ".factory/settings.local.json", team)
++		for _, r := range droidInstall(t, dir) {
++			if r.Status == StatusSkipped && strings.Contains(r.Asset, "settings.local.json") {
++				return
++			}
++		}
++		t.Error("shadowing not reported")
++	})
++}
++
++func TestDroidInstallNeverOverwritesCorruptJSON(t *testing.T) {
++	for _, rel := range []string{".factory/hooks.json", ".factory/settings.json", ".factory/mcp.json"} {
++		dir := t.TempDir()
++		droidWrite(t, dir, rel, "{broken")
++		skipped := false
++		for _, r := range droidInstall(t, dir) {
++			skipped = skipped || r.Status == StatusSkipped && strings.Contains(r.Note, "not valid JSON")
++		}
++		if !skipped || droidRead(t, dir, rel) != "{broken" {
++			t.Errorf("%s: skipped=%v", rel, skipped)
++		}
++		if rel == ".factory/settings.json" {
++			if _, err := os.Stat(filepath.Join(dir, ".factory", "hooks.json")); err == nil {
++				t.Error("hooks.json created beside an unreadable settings.json")
++			}
++		}
++	}
++}
+diff --git a/internal/hooks/hooks.go b/internal/hooks/hooks.go
+index f48febe..8cd892e 100644
+--- a/internal/hooks/hooks.go
++++ b/internal/hooks/hooks.go
+@@ -124,6 +124,7 @@ const (
+ 	ProviderCodex   Provider = "codex"
+ 	ProviderGemini  Provider = "gemini"
+ 	ProviderCopilot Provider = "copilot"
++	ProviderDroid   Provider = "droid"
+ )
+ 
+ // providerDir maps a provider to the project directory whose presence
+@@ -132,6 +133,7 @@ var providerDir = map[Provider]string{
+ 	ProviderCursor: ".cursor",
+ 	ProviderCodex:  ".codex",
+ 	ProviderGemini: ".gemini",
++	ProviderDroid:  ".factory",
+ 	// Copilot lives in .github, which every repo has for Actions: detection
+ 	// goes by its own files instead (copilotMarkers).
+ 	ProviderCopilot: ".github",
+@@ -159,6 +161,9 @@ func DetectProviders(projDir string) []Provider {
+ 			break
+ 		}
+ 	}
++	if fi, err := os.Stat(filepath.Join(projDir, providerDir[ProviderDroid])); err == nil && fi.IsDir() {
++		found = append(found, ProviderDroid)
++	}
+ 	return found
+ }
+ 
+@@ -207,6 +212,8 @@ func install(projDir string, explicit, network bool, providers ...Provider) ([]R
+ 			rs = installGemini(projDir)
+ 		case ProviderCopilot:
+ 			rs = installCopilot(projDir)
++		case ProviderDroid:
++			rs = installDroid(projDir)
+ 		default:
+ 			return nil, fmt.Errorf("%w: %q", ErrUnknownProvider, p)
+ 		}
+diff --git a/internal/hooks/inspect.go b/internal/hooks/inspect.go
+index fb1f877..f8beda3 100644
+--- a/internal/hooks/inspect.go
++++ b/internal/hooks/inspect.go
+@@ -209,6 +209,10 @@ func Stale(projDir string) []string {
+ 	if CursorRuleState(projDir) == FileDivergent {
+ 		out = append(out, "cursor: .cursor/rules/cerne.mdc")
+ 	}
++	// Droid's hooks are only checked once installed: some cerne entries, not all.
++	if DroidHooksState(projDir) == FileDivergent {
++		out = append(out, "droid: "+DroidHooksPath(projDir))
++	}
+ 	return out
+ }
+ 
+diff --git a/internal/hooks/parity.go b/internal/hooks/parity.go
+index b40ebed..5f64ae4 100644
+--- a/internal/hooks/parity.go
++++ b/internal/hooks/parity.go
+@@ -19,6 +19,7 @@ type ParityRow struct {
+ 	Codex      string
+ 	Gemini     string
+ 	Copilot    string
++	Droid      string
+ }
+ 
+ // For returns the row's value for one provider ("" for unknown).
+@@ -34,6 +35,8 @@ func (r ParityRow) For(p Provider) string {
+ 		return r.Gemini
+ 	case ProviderCopilot:
+ 		return r.Copilot
++	case ProviderDroid:
++		return r.Droid
+ 	}
+ 	return ""
+ }
+@@ -64,6 +67,8 @@ func GuideCondition(p Provider) string {
+ 		return "Gemini CLI discovers it at session start only while the skill is enabled (check /skills list, /skills enable cerne-authoring) and asks your consent when the agent activates it"
+ 	case ProviderCopilot:
+ 		return "Copilot documents project skills under .github/skills as available to its CLI, VS Code agent mode and cloud agent; the skill is invoked by the agent when its description matches"
++	case ProviderDroid:
++		return "Factory documents project skills under .factory/skills and, for compatibility, .agents/skills; restart Droid if the skill does not appear"
+ 	}
+ 	return ""
+ }
+@@ -95,6 +100,7 @@ var parityTable = []ParityRow{
+ 		Codex:      "native AGENTS.md chain — no asset needed",
+ 		Gemini:     "GEMINI.md/context.fileName — plus SessionStart hook",
+ 		Copilot:    ".github/instructions/cerne.instructions.md (applyTo **) — own file, copilot-instructions.md untouched",
++		Droid:      "native AGENTS.md and CLAUDE.md chain — plus SessionStart hook",
+ 	},
+ 	{
+ 		Capability: "Live board at session start",
+@@ -103,6 +109,7 @@ var parityTable = []ParityRow{
+ 		Codex:      "SessionStart hook → additionalContext",
+ 		Gemini:     "SessionStart hook → additionalContext",
+ 		Copilot:    "SessionStart hook → top-level additionalContext (.github/hooks/cerne.json)",
++		Droid:      "SessionStart hook → additionalContext (.factory/hooks.json, or the hooks key of .factory/settings.json when the team's hooks are there)",
+ 	},
+ 	{
+ 		Capability: "Work gate (deny unregistered edits)",
+@@ -111,6 +118,7 @@ var parityTable = []ParityRow{
+ 		Codex:      "PreToolUse deny, matcher Edit|Write",
+ 		Gemini:     "BeforeTool deny, matcher write_file|replace",
+ 		Copilot:    "PreToolUse deny, matcher Edit|Write → top-level permissionDecision (cloud agent reads bash only and treats ask as deny; the gate only denies)",
++		Droid:      "PreToolUse deny, matcher Edit|Create|ApplyPatch",
+ 	},
+ 	{
+ 		Capability: "Session→work binding",
+@@ -119,6 +127,7 @@ var parityTable = []ParityRow{
+ 		Codex:      "PostToolUse, matcher Bash",
+ 		Gemini:     "AfterTool, matcher run_shell_command (--format gemini)",
+ 		Copilot:    "PostToolUse, matcher Bash (tool_result, --format copilot)",
++		Droid:      "PostToolUse, matcher Execute",
+ 	},
+ 	{
+ 		// F-0426: the guidance rides the command's stdout, no hook needed.
+@@ -128,6 +137,7 @@ var parityTable = []ParityRow{
+ 		Codex:      EveryHarness,
+ 		Gemini:     EveryHarness,
+ 		Copilot:    EveryHarness,
++		Droid:      EveryHarness,
+ 	},
+ 	{
+ 		Capability: "Provenance reminder",
+@@ -136,6 +146,7 @@ var parityTable = []ParityRow{
+ 		Codex:      "PostToolUse, matcher Bash",
+ 		Gemini:     degraded + ": AfterTool context envelope pending live validation",
+ 		Copilot:    "PostToolUse/Bash → top-level additionalContext",
++		Droid:      "PostToolUse, matcher Execute",
+ 	},
+ 	{
+ 		Capability: "Stop closeout",
+@@ -144,6 +155,7 @@ var parityTable = []ParityRow{
+ 		Codex:      "Stop hook",
+ 		Gemini:     degraded + ": AfterAgent forces a retry — deferred",
+ 		Copilot:    degraded + ": the Stop block decision was never exercised live (only the payload was captured) — treat the closeout reminder as unverified",
++		Droid:      "Stop hook (documented Claude Code envelope, not validated live)",
+ 	},
+ 	{
+ 		Capability: "Handoff code through compaction",
+@@ -152,6 +164,7 @@ var parityTable = []ParityRow{
+ 		Codex:      degraded + ": PreCompact not wired yet",
+ 		Gemini:     degraded + ": no compaction hook",
+ 		Copilot:    degraded + ": preCompact is notification-only",
++		Droid:      degraded + ": PreCompact not wired — only the SessionStart source=compact pointer",
+ 	},
+ 	{
+ 		Capability: "Notes matching the prompt (B-0020)",
+@@ -160,6 +173,7 @@ var parityTable = []ParityRow{
+ 		Codex:      "UserPromptSubmit hook (prompt-notes) → additionalContext (F-0491)",
+ 		Gemini:     degraded + ": prompt-submit event not verified here — not wired",
+ 		Copilot:    degraded + ": prompt-submit event not verified here — not wired",
++		Droid:      "UserPromptSubmit hook (prompt-notes) → additionalContext",
+ 	},
+ 	{
+ 		// F-0457: the documented context channel decides before vs after the tool.
+@@ -169,6 +183,7 @@ var parityTable = []ParityRow{
+ 		Codex:      "before the tool: PreToolUse, matcher Bash; edits through the work gate",
+ 		Gemini:     "after the tool: AfterTool, matcher run_shell_command|write_file|replace → additionalContext (documented envelope, not validated live)",
+ 		Copilot:    "after the tool: PostToolUse, matchers Bash and Edit|Write → top-level additionalContext",
++		Droid:      degraded + ": shell triggers only, after the tool (PostToolUse/Execute) — a PreToolUse context does not reach the model, so notes on edited files are not delivered",
+ 	},
+ 	{
+ 		// B-0054: every contact point the harness documents context on, past
+@@ -180,6 +195,7 @@ var parityTable = []ParityRow{
+ 		Codex:      "UserPromptSubmit (prompt-notes) and, before the tool, PreToolUse, matchers Bash (tool-notes) and Edit|Write (work gate) → additionalContext",
+ 		Gemini:     "after the tool: AfterTool, matcher run_shell_command|write_file|replace → additionalContext (documented envelope, not validated live)",
+ 		Copilot:    "after the tool: PostToolUse, matchers Bash and Edit|Write → top-level additionalContext",
++		Droid:      "UserPromptSubmit (prompt-notes) and, after the tool, PostToolUse, matcher Execute → additionalContext; edits carry no message",
+ 	},
+ 	{
+ 		// F-0491: a session waiting for its user passes no contact point.
+@@ -189,6 +205,7 @@ var parityTable = []ParityRow{
+ 		Codex:      degraded + ": only the app-server connection's owner starts a turn, and cerne does not own the TUI's — the message waits for the next contact point",
+ 		Gemini:     degraded + ": no documented way to open a turn in an idle session — the message waits for the next contact point",
+ 		Copilot:    degraded + ": no documented way to open a turn in an idle session — the message waits for the next contact point",
++		Droid:      degraded + ": no documented way to open a turn in an idle session — the message waits for the next contact point",
+ 	},
+ 	{
+ 		Capability: "CERNE_ACTOR=agent (human gates)",
+@@ -197,6 +214,7 @@ var parityTable = []ParityRow{
+ 		Codex:      "shell_environment_policy.set in .codex/config.toml, or CODEX_THREAD_ID (non-empty) on Codex's tool shells — no install (B-0051)",
+ 		Gemini:     ".gemini/.env",
+ 		Copilot:    "env block on each hook + COPILOT_CLI=1 on the bash tool shell — verified on Copilot CLI 1.0.112 only; VS Code agent mode and the cloud agent unverified — no install",
++		Droid:      "SessionStart hook exports it (and CERNE_SESSION) through CLAUDE_ENV_FILE — only where the hooks run (trusted folder)",
+ 	},
+ 	{
+ 		Capability: "Document author (CERNE_PROVIDER, F-0375)",
+@@ -205,6 +223,7 @@ var parityTable = []ParityRow{
+ 		Codex:      "CERNE_PROVIDER=openai in shell_environment_policy.set; no model exposed",
+ 		Gemini:     "CERNE_PROVIDER=google in .gemini/.env; no model exposed",
+ 		Copilot:    degraded + ": CERNE_PROVIDER=copilot reaches the hook processes only, not the bash tool shell — no model exposed",
++		Droid:      degraded + ": Droid exposes no model to hooks and its vendor varies — no CERNE_PROVIDER or CERNE_MODEL is declared",
+ 	},
+ 	{
+ 		Capability: "Subagents with live board",
+@@ -213,6 +232,7 @@ var parityTable = []ParityRow{
+ 		Codex:      degraded + ": SubagentStart envelope pending live validation",
+ 		Gemini:     degraded + ": subagents are a preview feature",
+ 		Copilot:    degraded + ": no subagent hook wired",
++		Droid:      degraded + ": Droid has no SubagentStart event — subagents start without the live board",
+ 	},
+ 	{
+ 		Capability: "Authoring guide",
+@@ -221,6 +241,7 @@ var parityTable = []ParityRow{
+ 		Codex:      "delivered to .agents/skills/cerne-authoring/ + one-line pointer in AGENTS.md — " + GuideCondition(ProviderCodex),
+ 		Gemini:     "delivered to .gemini/skills/cerne-authoring/ + one-line pointer in GEMINI.md — " + GuideCondition(ProviderGemini),
+ 		Copilot:    "delivered to .github/skills/cerne-authoring/ + .github/instructions/cerne.instructions.md — " + GuideCondition(ProviderCopilot),
++		Droid:      "delivered to .agents/skills/cerne-authoring/ + one-line pointer in AGENTS.md — " + GuideCondition(ProviderDroid),
+ 	},
+ 	{
+ 		Capability: "Double execution with the .claude hooks",
+@@ -229,6 +250,7 @@ var parityTable = []ParityRow{
+ 		Codex:      NotApplicable,
+ 		Gemini:     NotApplicable,
+ 		Copilot:    degraded + ": Copilot CLI also runs the cerne hooks of .claude/settings.json (probed) — it ignores their Claude-format output, so only side effects repeat (binding, sign of life)",
++		Droid:      NotApplicable,
+ 	},
+ 	{
+ 		Capability: "Trust prerequisite",
+@@ -237,6 +259,7 @@ var parityTable = []ParityRow{
+ 		Codex:      "projects.<path>.trust_level + per-hook trust review",
+ 		Gemini:     "trusted folders",
+ 		Copilot:    "trusted folder: in prompt mode an untrusted folder skips the repository hooks (probed); the cloud agent needs none",
++		Droid:      "trusted folder: the TUI only runs hooks there; droid exec does not ask",
+ 	},
+ 	{
+ 		Capability: "Agent sandbox: cache and local backend writable (F-0474, F-0512)",
+@@ -245,6 +268,7 @@ var parityTable = []ParityRow{
+ 		Codex:      ".codex/config.toml profile cerne extending :workspace, with ~/ paths, written only by an explicit hook install (never by a renewal); a machine-specific folder prints the snippet for ~/.codex/config.toml",
+ 		Gemini:     NotApplicable,
+ 		Copilot:    NotApplicable,
++		Droid:      NotApplicable,
+ 	},
+ 	{
+ 		Capability: "Network for pull and push (--network, F-0484, F-0512)",
+@@ -253,6 +277,7 @@ var parityTable = []ParityRow{
+ 		Codex:      "--network sets enabled = true under [permissions.cerne.network]: the whole network, Codex has no domain list",
+ 		Gemini:     NotApplicable,
+ 		Copilot:    NotApplicable,
++		Droid:      NotApplicable,
+ 	},
+ 	{
+ 		Capability: "Read-only MCP server (cerne mcp)",
+@@ -261,6 +286,7 @@ var parityTable = []ParityRow{
+ 		Codex:      NotApplicable,
+ 		Gemini:     NotApplicable,
+ 		Copilot:    "root .mcp.json mcpServers.cerne with the explicit tools list; the cloud agent needs the block pasted in the repository settings",
++		Droid:      ".factory/mcp.json mcpServers.cerne (stdio, cerne mcp --read-only)",
+ 	},
+ }
+ 
+@@ -277,13 +303,13 @@ What ` + "`cerne hook install`" + ` (and, for the authoring guide, ` + "`cerne s
+ **degraded** are limitations of the provider's extension surface (or await
+ live validation) and are reported as ` + "`skipped`" + ` lines, with the manual
+ step, in the install output. Research provenance: R-0035 (Codex), R-0036
+-(Gemini), R-0037 (Cursor), R-0146 and R-0147 (Cursor sandbox and MCP), R-0101 (Copilot hooks); the authoring-guide paths: R-0064 (Codex), R-0065 (Gemini), R-0066 (Cursor), in the cerne backend.
++(Gemini), R-0037 (Cursor), R-0146 and R-0147 (Cursor sandbox and MCP), R-0101 (Copilot hooks); Droid follows Factory's documentation, not validated live; the authoring-guide paths: R-0064 (Codex), R-0065 (Gemini), R-0066 (Cursor), in the cerne backend.
+ 
+-| Capability | Claude Code | Cursor | Codex CLI | Gemini CLI | GitHub Copilot |
+-|---|---|---|---|---|---|
++| Capability | Claude Code | Cursor | Codex CLI | Gemini CLI | GitHub Copilot | Droid (Factory) |
++|---|---|---|---|---|---|---|
+ `)
+ 	for _, r := range parityTable {
+-		b.WriteString("| " + r.Capability + " | " + r.Claude + " | " + r.Cursor + " | " + r.Codex + " | " + r.Gemini + " | " + r.Copilot + " |\n")
++		b.WriteString("| " + r.Capability + " | " + r.Claude + " | " + r.Cursor + " | " + r.Codex + " | " + r.Gemini + " | " + r.Copilot + " | " + r.Droid + " |\n")
+ 	}
+ 	b.WriteString(`
+ "Delivered" means the file is in place; cerne cannot verify that the agent loads it,
+@@ -292,7 +318,7 @@ folder is absent gets a ` + "`not detected`" + ` line from ` + "`cerne skill ins
+ step to run first.
+ 
+ Install: ` + "`cerne hook install`" + ` (claude + auto-detected providers by
+-config dir) or ` + "`cerne hook install --provider cursor,codex,gemini,copilot`" + `.
++config dir) or ` + "`cerne hook install --provider cursor,codex,gemini,copilot,droid`" + `.
+ `)
+ 	return b.String()
+ }
+diff --git a/internal/project/detect.go b/internal/project/detect.go
+index 8070713..3590721 100644
+--- a/internal/project/detect.go
++++ b/internal/project/detect.go
+@@ -29,6 +29,18 @@ var FoundSubscriptionCLIs = func() []string {
+ 	return foundCLIs(lookPath)
+ }
+ 
++// FoundAgentCLIs is FoundSubscriptionCLIs plus the coding agents on PATH that
++// cerne guides but never runs as its AI provider ("droid").
++func FoundAgentCLIs() []string {
++	found := FoundSubscriptionCLIs()
++	if os.Getenv("CERNE_NO_CLI_DETECT") == "" {
++		if _, err := lookPath("droid"); err == nil {
++			found = append(found, "droid")
++		}
++	}
++	return found
++}
++
+ // DetectSubscriptionCLI is the first of FoundSubscriptionCLIs, "" when none.
+ // Tests replace it.
+ var DetectSubscriptionCLI = func() string {
+diff --git a/internal/refresh/current.go b/internal/refresh/current.go
+index bfdc26d..b167dca 100644
+--- a/internal/refresh/current.go
++++ b/internal/refresh/current.go
+@@ -15,12 +15,12 @@ var (
+ )
+ 
+ // AllProviders is every agent cerne can connect.
+-var AllProviders = []hooks.Provider{hooks.ProviderClaude, hooks.ProviderCursor, hooks.ProviderCodex, hooks.ProviderGemini, hooks.ProviderCopilot}
++var AllProviders = []hooks.Provider{hooks.ProviderClaude, hooks.ProviderCursor, hooks.ProviderCodex, hooks.ProviderGemini, hooks.ProviderCopilot, hooks.ProviderDroid}
+ 
+ // InstallAll writes every agent's hooks and guide into dir, the folders the
+ // providers detect included.
+ func InstallAll(dir string) error {
+-	for _, d := range []string{".cursor", ".codex", ".gemini", filepath.Join(".github", "skills")} {
++	for _, d := range []string{".cursor", ".codex", ".gemini", ".factory", filepath.Join(".github", "skills")} {
+ 		if err := os.MkdirAll(filepath.Join(dir, d), 0o755); err != nil {
+ 			return err
+ 		}
+diff --git a/internal/refresh/droid_test.go b/internal/refresh/droid_test.go
+new file mode 100644
+index 0000000..915efe1
+--- /dev/null
++++ b/internal/refresh/droid_test.go
+@@ -0,0 +1,41 @@
++package refresh
++
++import (
++	"os"
++	"path/filepath"
++	"testing"
++
++	"github.com/henriquesakata/cerne/internal/hooks"
++	"github.com/henriquesakata/cerne/internal/skills"
++)
++
++// A Droid-only project is renewed: the shared skill and pointer count, and the
++// hooks are recognized whether they live in hooks.json or settings.json.
++func TestClassifyDroid(t *testing.T) {
++	for _, team := range []bool{false, true} {
++		dir := t.TempDir()
++		if err := os.Mkdir(filepath.Join(dir, ".factory"), 0o755); err != nil {
++			t.Fatal(err)
++		}
++		if team {
++			if err := os.WriteFile(filepath.Join(dir, ".factory", "settings.json"), []byte(`{"hooks":{}}`), 0o644); err != nil {
++				t.Fatal(err)
++			}
++		}
++		if _, err := hooks.Install(dir, hooks.ProviderDroid); err != nil {
++			t.Fatal(err)
++		}
++		if _, err := skills.InstallProviders(dir, hooks.ProviderDroid); err != nil {
++			t.Fatal(err)
++		}
++		if v := Classify(dir, hooks.ProviderDroid, true); v.State != UpToDate {
++			t.Fatalf("team=%v: %+v", team, v)
++		}
++		if err := os.Remove(filepath.Join(dir, ".agents", "skills", "cerne-authoring", "SKILL.md")); err != nil {
++			t.Fatal(err)
++		}
++		if v := Classify(dir, hooks.ProviderDroid, true); v.State != Renewable {
++			t.Fatalf("team=%v, skill missing: %+v", team, v)
++		}
++	}
++}
+diff --git a/internal/refresh/items.go b/internal/refresh/items.go
+index e44b9ec..dd0ea58 100644
+--- a/internal/refresh/items.go
++++ b/internal/refresh/items.go
+@@ -44,7 +44,7 @@ func IsWholeFileDir(rel string) bool {
+ }
+ 
+ // blockFiles are the JSON files that belong to the person, with cerne entries inside.
+-var blockFiles = []string{".claude/settings.json", ".codex/hooks.json", ".gemini/settings.json", ".cursor/hooks.json", ".mcp.json"}
++var blockFiles = []string{".claude/settings.json", ".codex/hooks.json", ".gemini/settings.json", ".cursor/hooks.json", ".mcp.json", ".factory/hooks.json", ".factory/settings.json", ".factory/mcp.json"}
+ 
+ // markerFiles are project docs carrying cerne's marked block.
+ var markerFiles = []string{"AGENTS.md", "GEMINI.md"}
+@@ -67,6 +67,8 @@ func sum(b []byte) string {
+ func agentOf(slot string) hooks.Provider {
+ 	path, _, _ := strings.Cut(slot, "#")
+ 	switch {
++	case strings.HasPrefix(path, ".factory/"):
++		return hooks.ProviderDroid
+ 	case strings.HasPrefix(path, ".cursor/"):
+ 		return hooks.ProviderCursor
+ 	case strings.HasPrefix(path, ".codex/"), strings.HasPrefix(path, ".agents/"), path == "AGENTS.md":
+@@ -79,6 +81,38 @@ func agentOf(slot string) hooks.Provider {
+ 	return hooks.ProviderClaude
+ }
+ 
++// ownedBy says whether slot is one of agent p's. Droid reads Codex's skills
++// folder and AGENTS.md, so those belong to both.
++func ownedBy(slot string, p hooks.Provider) bool {
++	if path := pathOf(slot); p == hooks.ProviderDroid && (strings.HasPrefix(path, ".agents/") || path == "AGENTS.md") {
++		return true
++	}
++	return agentOf(slot) == p
++}
++
++// droidSlot names the file a Droid hook is listed under: the hooks live in
++// hooks.json or, when the team's are there, in settings.json.
++func droidSlot(f string) string {
++	if f == ".factory/settings.json" {
++		return ".factory/hooks.json"
++	}
++	return f
++}
++
++// wrapEvents puts a Droid hooks.json that keys the events at its root under
++// "hooks", the one shape canonicalTuples reads.
++func wrapEvents(f string, raw []byte) []byte {
++	var root map[string]json.RawMessage
++	if f != ".factory/hooks.json" || json.Unmarshal(raw, &root) != nil || root["hooks"] != nil {
++		return raw
++	}
++	out, err := json.Marshal(map[string]any{"hooks": root})
++	if err != nil {
++		return raw
++	}
++	return out
++}
++
+ // managedCommand says whether a hook command is one cerne wrote.
+ func managedCommand(c string) bool {
+ 	return strings.Contains(c, "cerne hook") || strings.Contains(c, ".claude/hooks/cerne-") || strings.Contains(c, "register-reference-reminder.sh")
+@@ -163,9 +197,9 @@ func Collect(dir string) map[string]string {
+ 	}
+ 	for _, f := range blockFiles {
+ 		if b, err := os.ReadFile(filepath.Join(dir, filepath.FromSlash(f))); err == nil {
+-			for _, t := range canonicalTuples(b) {
++			for _, t := range canonicalTuples(wrapEvents(f, b)) {
+ 				h := sum([]byte(t))
+-				out[f+"#"+h] = h
++				out[droidSlot(f)+"#"+h] = h
+ 			}
+ 		}
+ 	}
+diff --git a/internal/refresh/known_contents.json b/internal/refresh/known_contents.json
+index c280de6..c65f21e 100644
+--- a/internal/refresh/known_contents.json
++++ b/internal/refresh/known_contents.json
+@@ -853,6 +853,30 @@
+   ".cursor/skills/cerne-self-learning/SKILL.md": [
+    "ef8c402506816992990ebb38f9516ed1a0c39ab134f4815a9c58a593b0be318f"
+   ],
++  ".factory/hooks.json#073f6f007aa5e2937e906c4b52f84772972609d5da2ad787327d245ffdfbfdf4": [
++   "073f6f007aa5e2937e906c4b52f84772972609d5da2ad787327d245ffdfbfdf4"
++  ],
++  ".factory/hooks.json#0b191a1981d7f17b604151a6c2f4375eeb72de3044017bb900298b73d75feb65": [
++   "0b191a1981d7f17b604151a6c2f4375eeb72de3044017bb900298b73d75feb65"
++  ],
++  ".factory/hooks.json#17d68017404f07296fba48f6ec5c9dcdfcd1f8d2d5eb083c5e4ba9f3f40c9fe9": [
++   "17d68017404f07296fba48f6ec5c9dcdfcd1f8d2d5eb083c5e4ba9f3f40c9fe9"
++  ],
++  ".factory/hooks.json#56f91d47f5764209fd3354fc443b5da38da0c0d46c29185af092ed46b5560cc0": [
++   "56f91d47f5764209fd3354fc443b5da38da0c0d46c29185af092ed46b5560cc0"
++  ],
++  ".factory/hooks.json#62643797d28f30341fd9e65e1dae53a50c7a381832a3fdde0be246c9c68ebdff": [
++   "62643797d28f30341fd9e65e1dae53a50c7a381832a3fdde0be246c9c68ebdff"
++  ],
++  ".factory/hooks.json#c241b459317279ce9e84629361b298448729d95a920b59073183961f14e5da23": [
++   "c241b459317279ce9e84629361b298448729d95a920b59073183961f14e5da23"
++  ],
++  ".factory/hooks.json#fc2f2eab309421b7e95de4df97b8af9e8b026ce2e60e22f1b84355ba9c2ecf02": [
++   "fc2f2eab309421b7e95de4df97b8af9e8b026ce2e60e22f1b84355ba9c2ecf02"
++  ],
++  ".factory/mcp.json#77e8a1bf0493d40b6a8d17f163739144dd94a7014854c25c7123a0aca172a51a": [
++   "77e8a1bf0493d40b6a8d17f163739144dd94a7014854c25c7123a0aca172a51a"
++  ],
+   ".gemini/settings.json#207fbc42c050ea774174af859133ea3dc59fcff000990a0873bf9d894d135d51": [
+    "207fbc42c050ea774174af859133ea3dc59fcff000990a0873bf9d894d135d51"
+   ],
+diff --git a/internal/refresh/refresh.go b/internal/refresh/refresh.go
+index 8f90052..3b99eb5 100644
+--- a/internal/refresh/refresh.go
++++ b/internal/refresh/refresh.go
+@@ -60,7 +60,7 @@ func Classify(projDir string, p hooks.Provider, withGuide bool) Verdict {
+ 	renew := false
+ 	var differs []string
+ 	for slot, sha := range disk {
+-		if agentOf(slot) != p || (!withGuide && IsGuide(slot)) {
++		if !ownedBy(slot, p) || (!withGuide && IsGuide(slot)) {
+ 			continue
+ 		}
+ 		cur, expected := want[slot]
+@@ -85,7 +85,7 @@ func Classify(projDir string, p hooks.Provider, withGuide bool) Verdict {
+ 		return Verdict{}
+ 	}
+ 	for slot := range want {
+-		if _, ok := disk[slot]; !ok && agentOf(slot) == p && (withGuide || !IsGuide(slot)) {
++		if _, ok := disk[slot]; !ok && ownedBy(slot, p) && (withGuide || !IsGuide(slot)) {
+ 			renew = true
+ 		}
+ 	}
+diff --git a/internal/skills/copilot_state.go b/internal/skills/copilot_state.go
+index a67aa06..d0bccce 100644
+--- a/internal/skills/copilot_state.go
++++ b/internal/skills/copilot_state.go
+@@ -20,6 +20,12 @@ func copilotRel() (skillDir, instructions string) {
+ // FileMissing).
+ func CopilotSkillState(projDir string) string {
+ 	rel, _ := copilotRel()
++	return guideState(projDir, rel)
++}
++
++// guideState compares the authoring skill in the project folder rel with the
++// embed.
++func guideState(projDir, rel string) string {
+ 	s := authoringSkill()
+ 	base := filepath.Join(projDir, filepath.FromSlash(rel))
+ 	if _, err := os.Stat(filepath.Join(base, "SKILL.md")); errors.Is(err, fs.ErrNotExist) {
+diff --git a/internal/skills/droid_state.go b/internal/skills/droid_state.go
+new file mode 100644
+index 0000000..c91aefd
+--- /dev/null
++++ b/internal/skills/droid_state.go
+@@ -0,0 +1,38 @@
++package skills
++
++import (
++	"os"
++	"path/filepath"
++	"strings"
++
++	"github.com/henriquesakata/cerne/internal/hooks"
++)
++
++// DroidSkillState compares the authoring skill under .agents/skills, which
++// Droid reads, with the embed (hooks.FileOK / FileDivergent / FileMissing).
++func DroidSkillState(projDir string) string {
++	return guideState(projDir, targets[hooks.ProviderDroid].skillsDir+"/"+guideName)
++}
++
++// DroidPointerState compares the managed block of AGENTS.md with what the
++// install writes.
++func DroidPointerState(projDir string) string {
++	t := targets[hooks.ProviderDroid]
++	raw, err := os.ReadFile(filepath.Join(projDir, t.pointer))
++	if os.IsNotExist(err) {
++		return hooks.FileMissing
++	}
++	if err != nil {
++		return hooks.FileOK // unreadable: never flagged
++	}
++	start, end, found, ok := scanBlock(raw)
++	switch {
++	case !ok:
++		return hooks.FileDivergent
++	case !found:
++		return hooks.FileMissing
++	case strings.ReplaceAll(string(raw[start:end]), "\r\n", "\n") != pointerText(t.skillsDir+"/"+guideName+"/SKILL.md", "\n"):
++		return hooks.FileDivergent
++	}
++	return hooks.FileOK
++}
+diff --git a/internal/skills/providers.go b/internal/skills/providers.go
+index d25bfb8..9a63112 100644
+--- a/internal/skills/providers.go
++++ b/internal/skills/providers.go
+@@ -28,6 +28,8 @@ var targets = map[hooks.Provider]target{
+ 	hooks.ProviderCursor: {skillsDir: ".cursor/skills"},
+ 	hooks.ProviderCodex:  {skillsDir: ".agents/skills", pointer: "AGENTS.md"},
+ 	hooks.ProviderGemini: {skillsDir: ".gemini/skills", pointer: "GEMINI.md"},
++	// Droid reads .agents/skills and AGENTS.md: Codex's targets, one copy.
++	hooks.ProviderDroid: {skillsDir: ".agents/skills", pointer: "AGENTS.md"},
+ 	// Copilot's three surfaces read .github/skills and .github/instructions
+ 	// (F-0444); the team's copilot-instructions.md is never touched.
+ 	hooks.ProviderCopilot: {skillsDir: ".github/skills", instructions: ".github/instructions/cerne.instructions.md"},
+@@ -218,6 +220,13 @@ func StripManagedBlock(raw []byte) []byte {
+ 	return out
+ }
+ 
++// pointerText is the managed block of a project doc.
++func pointerText(skillPath, nl string) string {
++	return pointerBegin + nl +
++		"cerne authoring guide: before creating or managing cerne features, decisions or references, read `" + skillPath + "`." + nl +
++		pointerEnd
++}
++
+ // writePointer adds or refreshes the single managed block in a user-owned doc.
+ // It never rewrites anything outside the markers, never writes through a
+ // symlink, mirrors the file's predominant line ending, writes atomically, and
+@@ -251,9 +260,7 @@ func writePointer(projDir, name, skillPath string) Result {
+ 	if crlf := bytes.Count(raw, []byte("\r\n")); crlf > bytes.Count(raw, []byte("\n"))-crlf {
+ 		nl = "\r\n"
+ 	}
+-	block := pointerBegin + nl +
+-		"cerne authoring guide: before creating or managing cerne features, decisions or references, read `" + skillPath + "`." + nl +
+-		pointerEnd
++	block := pointerText(skillPath, nl)
+ 
+ 	start, end, found, ok := scanBlock(raw)
+ 	if !ok {
+@@ -330,7 +337,7 @@ func AgentLines(results []Result, detected []hooks.Provider) []string {
+ 		has[p] = true
+ 	}
+ 	lines := []string{"claude: guide delivered to .claude/skills/" + guideName + "/SKILL.md — " + hooks.GuideCondition(hooks.ProviderClaude)}
+-	for _, p := range []hooks.Provider{hooks.ProviderCursor, hooks.ProviderCodex, hooks.ProviderGemini, hooks.ProviderCopilot} {
++	for _, p := range []hooks.Provider{hooks.ProviderCursor, hooks.ProviderCodex, hooks.ProviderGemini, hooks.ProviderCopilot, hooks.ProviderDroid} {
+ 		t := targets[p]
+ 		dir := hooks.ConfigDir(p)
+ 		if !has[p] {
+@@ -368,7 +375,7 @@ func AgentSummary(results []Result, detected []hooks.Provider) (connected, missi
+ 		}
+ 	}
+ 	connected = []string{"claude"}
+-	for _, p := range []hooks.Provider{hooks.ProviderCursor, hooks.ProviderCodex, hooks.ProviderGemini, hooks.ProviderCopilot} {
++	for _, p := range []hooks.Provider{hooks.ProviderCursor, hooks.ProviderCodex, hooks.ProviderGemini, hooks.ProviderCopilot, hooks.ProviderDroid} {
+ 		switch {
+ 		case has[p] && skipped[p]:
+ 		default:
+diff --git a/internal/skills/skills.go b/internal/skills/skills.go
+index 8d1e277..471e2e6 100644
+--- a/internal/skills/skills.go
++++ b/internal/skills/skills.go
+@@ -188,6 +188,7 @@ func RemoveOptional(projDir string) ([]Result, error) {
+ 		}
+ 	}
+ 	slices.Sort(dirs)
++	dirs = slices.Compact(dirs) // Codex and Droid share one
+ 	roots := append([]string{".claude/skills"}, dirs...)
+ 	var out []Result
+ 	for _, root := range roots {
+diff --git a/internal/skills/skills_providers_test.go b/internal/skills/skills_providers_test.go
+index 113e2cb..edf1f63 100644
+--- a/internal/skills/skills_providers_test.go
++++ b/internal/skills/skills_providers_test.go
+@@ -521,12 +521,12 @@ func TestAgentSummary(t *testing.T) {
+ 	if got := strings.Join(connected, ","); got != "claude" {
+ 		t.Errorf("connected = %q, want claude", got)
+ 	}
+-	if got := strings.Join(missing, ","); got != "cursor,codex,gemini,copilot" {
+-		t.Errorf("missing = %q, want cursor,codex,gemini,copilot", got)
++	if got := strings.Join(missing, ","); got != "cursor,codex,gemini,copilot,droid" {
++		t.Errorf("missing = %q, want cursor,codex,gemini,copilot,droid", got)
+ 	}
+ 
+ 	c2, m2 := AgentSummary(nil, nil)
+-	if strings.Join(c2, ",") != "claude" || len(m2) != 4 {
++	if strings.Join(c2, ",") != "claude" || len(m2) != 5 {
+ 		t.Errorf("no detection: connected=%v missing=%v", c2, m2)
+ 	}
+ }

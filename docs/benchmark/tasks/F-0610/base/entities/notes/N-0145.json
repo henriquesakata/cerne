@@ -1,0 +1,21 @@
+{
+  "id": "N-0145",
+  "title": "Mudou a matriz de paridade? Atualize também o golden, a linha skipped da instalação e o FAQ do guia",
+  "state": "active",
+  "informs": [
+    "F-0491"
+  ],
+  "facets": [
+    "code"
+  ],
+  "components": [
+    "hooks",
+    "harness"
+  ],
+  "when": [
+    "edit:internal/hooks/parity.go"
+  ],
+  "gist": "Mudou parity.go: regenere o golden, ponha a linha skipped no provider degradado, atualize internal/guide/faq.md e rode internal/guide.",
+  "created_at": "2026-11-22T03:17:31.179407Z",
+  "updated_at": "2026-11-22T03:17:31.179407Z"
+}

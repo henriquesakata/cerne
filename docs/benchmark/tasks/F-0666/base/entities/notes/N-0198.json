@@ -1,0 +1,13 @@
+{
+  "id": "N-0198",
+  "title": "Gauntlet contra um gesto anterior do cerne ui: barra no binário do main, um demo e uma porta por lado, mesmo idioma",
+  "state": "active",
+  "informs": [
+    "F-0617"
+  ],
+  "components": [
+    "golden-path"
+  ],
+  "created_at": "2026-12-15T20:00:10.07252Z",
+  "updated_at": "2026-12-15T20:00:10.07252Z"
+}

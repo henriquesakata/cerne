@@ -1,0 +1,19 @@
+{
+  "id": "N-0093",
+  "title": "Chat do Backlog com agente de outro fornecedor: busca no conteúdo, resposta em seções fixas e caminho relativo",
+  "state": "active",
+  "informs": [
+    "F-0439",
+    "F-0445"
+  ],
+  "facets": [
+    "code"
+  ],
+  "components": [
+    "backlog-chat",
+    "llm",
+    "gauntlet"
+  ],
+  "created_at": "2026-11-16T21:51:01.027216Z",
+  "updated_at": "2026-11-16T21:51:01.027216Z"
+}

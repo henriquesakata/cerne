@@ -1,0 +1,13 @@
+{
+  "id": "N-0083",
+  "title": "Fixture de teste: o backend do .cernerc é o origin do clone (guarda da F-0434)",
+  "state": "active",
+  "informs": [
+    "F-0434"
+  ],
+  "components": [
+    "testing"
+  ],
+  "created_at": "2026-11-16T14:27:40.47128Z",
+  "updated_at": "2026-11-16T14:27:40.47128Z"
+}

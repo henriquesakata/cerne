@@ -1,0 +1,24 @@
+{
+  "id": "N-0131",
+  "title": "Mudou um arquivo gerenciado (guia ou gancho)? Rode go run ./tools/knowncontents e commite a lista",
+  "state": "active",
+  "informs": [
+    "F-0477",
+    "T-0014",
+    "F-0712"
+  ],
+  "facets": [
+    "code"
+  ],
+  "components": [
+    "hooks"
+  ],
+  "when": [
+    "edit:internal/skills/cerne-authoring/**",
+    "edit:internal/hooks/assets/**",
+    "edit:internal/hooks/rules.go"
+  ],
+  "gist": "After editing the guide, hook scripts or rules.go, run go run ./tools/knowncontents and commit internal/refresh/known_contents.json, or main goes red.",
+  "created_at": "2026-11-20T19:03:17.919615Z",
+  "updated_at": "2026-12-22T14:22:22.326357Z"
+}

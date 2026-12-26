@@ -1,0 +1,13 @@
+{
+  "id": "N-0175",
+  "title": "Gauntlet contra ruleset do GitHub que exige commit assinado: repo público descartável, rulesets pela API, chave cadastrada pelo dono",
+  "state": "active",
+  "informs": [
+    "F-0557"
+  ],
+  "components": [
+    "gitback"
+  ],
+  "created_at": "2026-12-03T19:24:24.005212Z",
+  "updated_at": "2026-12-03T19:24:24.005212Z"
+}

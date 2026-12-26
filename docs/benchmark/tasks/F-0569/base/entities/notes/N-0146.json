@@ -1,0 +1,14 @@
+{
+  "id": "N-0146",
+  "title": "feature complete lê as marcas de teste do worktree atual: rode-o no worktree da branch",
+  "state": "active",
+  "informs": [
+    "F-0501"
+  ],
+  "components": [
+    "lint",
+    "golden-path"
+  ],
+  "created_at": "2026-11-24T16:13:51.741432Z",
+  "updated_at": "2026-11-24T16:13:51.741432Z"
+}

@@ -1,0 +1,14 @@
+{
+  "id": "N-0133",
+  "title": "Vínculo de sessão guarda o W- ou o id do card: para saber quem está num trabalho, use WorkSessions",
+  "state": "active",
+  "informs": [
+    "F-0485"
+  ],
+  "components": [
+    "hooks",
+    "guard"
+  ],
+  "created_at": "2026-11-20T20:10:00.532036Z",
+  "updated_at": "2026-11-20T20:10:00.532036Z"
+}

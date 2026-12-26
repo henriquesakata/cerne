@@ -1,0 +1,18 @@
+{
+  "id": "N-0071",
+  "title": "Mudou o contrato de uma rota? Rode o pacote inteiro do servidor e procure a rota pelo caminho, não pelo nome do teste",
+  "state": "active",
+  "informs": [
+    "F-0419"
+  ],
+  "facets": [
+    "code",
+    "process"
+  ],
+  "components": [
+    "server",
+    "testing"
+  ],
+  "created_at": "2026-11-14T13:11:31.824617Z",
+  "updated_at": "2026-11-20T15:08:41.449524Z"
+}

@@ -1,0 +1,21 @@
+{
+  "id": "N-0048",
+  "title": "Desligar capacidade rebaixa a cobrança: informativo sim, fila do agente não",
+  "state": "active",
+  "informs": [
+    "F-0313",
+    "F-0314",
+    "F-0316"
+  ],
+  "facets": [
+    "process"
+  ],
+  "components": [
+    "settings",
+    "lint",
+    "wiki"
+  ],
+  "durable": true,
+  "created_at": "2026-10-15T06:09:28.39226Z",
+  "updated_at": "2026-10-15T06:09:28.39226Z"
+}

@@ -1,0 +1,18 @@
+{
+  "id": "N-0042",
+  "title": "Build canônico do dist troca node_modules do host — npm ci local depois",
+  "state": "active",
+  "informs": [
+    "F-0277"
+  ],
+  "facets": [
+    "infra"
+  ],
+  "components": [
+    "ui",
+    "build",
+    "darwin"
+  ],
+  "created_at": "2026-08-15T16:29:01.632014Z",
+  "updated_at": "2026-11-20T15:08:12.491944Z"
+}

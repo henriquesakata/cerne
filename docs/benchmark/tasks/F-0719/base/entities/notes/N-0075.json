@@ -1,0 +1,14 @@
+{
+  "id": "N-0075",
+  "title": "Mudou um padrão? Refaça o caminho do usuário novo com o binário novo e leia o log da subida",
+  "state": "active",
+  "informs": [
+    "F-0429",
+    "F-0414"
+  ],
+  "components": [
+    "onboarding"
+  ],
+  "created_at": "2026-11-14T18:49:33.512959Z",
+  "updated_at": "2026-11-20T15:08:43.948441Z"
+}

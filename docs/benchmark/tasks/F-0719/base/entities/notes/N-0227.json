@@ -1,0 +1,22 @@
+{
+  "id": "N-0227",
+  "title": "Tokens do Codex: some token_usage_record por response_id; token_count subconta depois da compactação",
+  "state": "active",
+  "informs": [
+    "F-0669"
+  ],
+  "facets": [
+    "code"
+  ],
+  "components": [
+    "codex",
+    "cost"
+  ],
+  "when": [
+    "edit:internal/cost/codexusage.go"
+  ],
+  "gist": "Uso do Codex: token_usage_record por response_id é a verdade; token_count e compacted não somam; reasoning já está no output",
+  "by_agent": true,
+  "created_at": "2026-12-21T19:07:28.238923Z",
+  "updated_at": "2026-12-21T19:07:28.238923Z"
+}

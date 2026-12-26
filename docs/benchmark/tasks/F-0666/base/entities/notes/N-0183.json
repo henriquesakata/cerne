@@ -1,0 +1,19 @@
+{
+  "id": "N-0183",
+  "title": "Gauntlet perdido com fixture: a rodada seguinte usa fixture novo de um preparador que não viu as anteriores",
+  "state": "active",
+  "informs": [
+    "F-0576",
+    "N-0167"
+  ],
+  "facets": [
+    "process"
+  ],
+  "components": [
+    "gauntlet",
+    "golden-path"
+  ],
+  "gist": "Depois de uma derrota, fixture novo de preparador novo; a correção muda a regra, nunca acrescenta as palavras do item que falhou.",
+  "created_at": "2026-12-05T23:09:19.102903Z",
+  "updated_at": "2026-12-05T23:09:19.102903Z"
+}

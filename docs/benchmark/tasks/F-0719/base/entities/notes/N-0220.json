@@ -1,0 +1,18 @@
+{
+  "id": "N-0220",
+  "title": "Sessões claude -p do Gauntlet rodam em lotes em primeiro plano: em segundo plano ou sob caffeinate saem vazias",
+  "state": "active",
+  "informs": [
+    "F-0682"
+  ],
+  "facets": [
+    "process"
+  ],
+  "components": [
+    "gauntlet",
+    "golden-path"
+  ],
+  "by_agent": true,
+  "created_at": "2026-12-20T15:34:12.745665Z",
+  "updated_at": "2026-12-20T15:34:12.745665Z"
+}

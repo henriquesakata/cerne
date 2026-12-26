@@ -1,0 +1,19 @@
+{
+  "id": "N-0134",
+  "title": "Hooks rodam o cerne do release: formato novo no cache convive com código antigo até o release",
+  "state": "active",
+  "informs": [
+    "F-0486"
+  ],
+  "facets": [
+    "code"
+  ],
+  "components": [
+    "hooks",
+    "war-room",
+    "cost",
+    "golden-path"
+  ],
+  "created_at": "2026-11-20T20:26:59.824805Z",
+  "updated_at": "2026-11-20T20:26:59.824805Z"
+}

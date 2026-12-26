@@ -1,0 +1,21 @@
+{
+  "id": "N-0107",
+  "title": "Portão de testes: go test ./... exige -timeout 30m; estouro sob carga não é deadlock",
+  "state": "active",
+  "informs": [
+    "F-0289"
+  ],
+  "facets": [
+    "process"
+  ],
+  "components": [
+    "build",
+    "cli"
+  ],
+  "when": [
+    "bash:go test"
+  ],
+  "gist": "Rode `go test ./... -count=1 -timeout 30m` em primeiro plano e sem `| tail`: `panic: test timed out` sob carga parece deadlock e não é.",
+  "created_at": "2026-11-19T13:29:02.052302Z",
+  "updated_at": "2026-11-19T13:29:02.052302Z"
+}

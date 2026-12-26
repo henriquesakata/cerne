@@ -1,0 +1,18 @@
+{
+  "id": "N-0024",
+  "title": "Telas React Flow: canvas ganha altura por stretch (wrap flex row), nunca por flex-grow de coluna",
+  "state": "active",
+  "informs": [
+    "F-0186"
+  ],
+  "facets": [
+    "code"
+  ],
+  "components": [
+    "ui",
+    "react",
+    "convention"
+  ],
+  "created_at": "2026-07-20T11:47:57.734478Z",
+  "updated_at": "2026-11-20T15:07:52.312787Z"
+}

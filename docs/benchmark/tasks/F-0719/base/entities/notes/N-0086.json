@@ -1,0 +1,14 @@
+{
+  "id": "N-0086",
+  "title": "Cursor CLI headless: o que de fato isola (ask + deny-all) e o que não desliga",
+  "state": "active",
+  "informs": [
+    "F-0441"
+  ],
+  "components": [
+    "llm",
+    "cursor"
+  ],
+  "created_at": "2026-11-16T16:21:39.224734Z",
+  "updated_at": "2026-11-16T16:21:39.224734Z"
+}

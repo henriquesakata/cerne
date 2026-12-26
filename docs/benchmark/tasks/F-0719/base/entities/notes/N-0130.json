@@ -1,0 +1,17 @@
+{
+  "id": "N-0130",
+  "title": "Teste de 'não usa rede' precisa de processo novo: o Go lê HTTP_PROXY uma vez por processo e nunca proxya loopback",
+  "state": "active",
+  "informs": [
+    "T-0014"
+  ],
+  "facets": [
+    "code"
+  ],
+  "components": [
+    "testing"
+  ],
+  "gist": "Prove no network with a fresh child process: HTTP(S)_PROXY at a failing listener, own HOME and CERNE_CONFIG_DIR. In-process probes miss real calls.",
+  "created_at": "2026-11-20T18:55:29.880915Z",
+  "updated_at": "2026-11-20T18:55:29.880915Z"
+}

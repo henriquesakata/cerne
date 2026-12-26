@@ -1,0 +1,18 @@
+{
+  "id": "N-0225",
+  "title": "O log de chamadas carimba o fim do comando: quem abre ou fecha uma ligação fica fora dela pela regra estrita",
+  "state": "active",
+  "informs": [
+    "F-0689",
+    "B-0142"
+  ],
+  "facets": [
+    "code"
+  ],
+  "components": [
+    "cost"
+  ],
+  "by_agent": true,
+  "created_at": "2026-12-21T00:53:46.829624Z",
+  "updated_at": "2026-12-21T01:45:19.223776Z"
+}
