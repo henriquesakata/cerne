@@ -56,15 +56,6 @@ func TestSkillInstall_Providers(t *testing.T) {
 			if got != authoring(t) {
 				t.Fatal("installed SKILL.md differs from the canonical one")
 			}
-			selfLearn := filepath.Join(dir, filepath.FromSlash(c.dir), "cerne-self-learning")
-			_, hasSelf := os.Stat(selfLearn)
-			if c.p == hooks.ProviderCursor {
-				if hasSelf != nil {
-					t.Fatal("Cursor install must deliver cerne-self-learning (F-0527)")
-				}
-			} else if hasSelf == nil {
-				t.Fatal("only Cursor gets cerne-self-learning on non-Claude providers")
-			}
 			var saw bool
 			for _, r := range rs {
 				if r.Path == c.dir+"/cerne-authoring" && r.Status == StatusCreated {
@@ -99,7 +90,7 @@ func TestSkillInstall_ClaudeUnchangedWithoutProviders(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(rs) != 2 || rs[0].Path != ".claude/skills/cerne-authoring" {
+	if len(rs) != 1 || rs[0].Path != ".claude/skills/cerne-authoring" {
 		t.Fatalf("results = %+v", rs)
 	}
 	for _, f := range []string{".agents", ".cursor", ".gemini", "AGENTS.md", "GEMINI.md"} {
@@ -678,11 +669,11 @@ func TestStaleCursorOnly(t *testing.T) { // F-0527 crit. 4
 	if got := Stale(proj); len(got) != 0 {
 		t.Fatalf("Stale after a whole Cursor install = %v, want none", got)
 	}
-	if err := os.WriteFile(filepath.Join(proj, ".cursor", "skills", "cerne-self-learning", "SKILL.md"), []byte("old"), 0o644); err != nil {
+	if err := os.WriteFile(filepath.Join(proj, ".cursor", "skills", "cerne-authoring", "SKILL.md"), []byte("old"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if got := Stale(proj); len(got) != 1 || got[0] != "cerne-self-learning" {
-		t.Fatalf("Stale with an old Cursor copy = %v, want [cerne-self-learning]", got)
+	if got := Stale(proj); len(got) != 1 || got[0] != "cerne-authoring" {
+		t.Fatalf("Stale with an old Cursor copy = %v, want [cerne-authoring]", got)
 	}
 }
 

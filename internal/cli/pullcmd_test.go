@@ -930,7 +930,7 @@ func TestPullContextUsesRenamedProject(t *testing.T) {
 // touched.
 func TestPullSyncSkillsCanonical(t *testing.T) {
 	projDir, _ := markedNoteProject(t)
-	stale := filepath.Join(projDir, ".claude", "skills", "cerne-self-learning", "SKILL.md")
+	stale := filepath.Join(projDir, ".claude", "skills", "cerne-authoring", "SKILL.md")
 	if err := os.WriteFile(stale, []byte("old"), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -954,7 +954,7 @@ func TestPullSyncSkillsCanonical(t *testing.T) {
 	if err != nil {
 		t.Fatalf("pull: %v\n%s", err, out)
 	}
-	if !strings.Contains(out, "cerne-self-learning: updated in .claude/skills/cerne-self-learning") {
+	if !strings.Contains(out, "cerne-authoring: updated in .claude/skills/cerne-authoring") {
 		t.Fatalf("pull output missing the updated line:\n%s", out)
 	}
 	if raw, _ := os.ReadFile(stale); string(raw) == "old" {
@@ -966,7 +966,7 @@ func TestPullSyncSkillsCanonical(t *testing.T) {
 // still runs; unchanged canonical skills are reported as up to date.
 func TestPullSyncSkillsCanonicalFailureContinues(t *testing.T) {
 	projDir, learnedSkill := markedNoteProject(t)
-	block := filepath.Join(projDir, ".claude", "skills", "cerne-self-learning")
+	block := filepath.Join(projDir, ".claude", "skills", "cerne-authoring")
 	if err := os.RemoveAll(block); err != nil {
 		t.Fatal(err)
 	}
@@ -991,7 +991,7 @@ func TestPullSyncSkillsCanonicalUpToDateLine(t *testing.T) {
 	if err != nil {
 		t.Fatalf("pull: %v\n%s", err, out)
 	}
-	for _, want := range []string{"cerne-authoring: up to date in .claude/skills/cerne-authoring", "cerne-self-learning: up to date in .claude/skills/cerne-self-learning"} {
+	for _, want := range []string{"cerne-authoring: up to date in .claude/skills/cerne-authoring"} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("missing %q:\n%s", want, out)
 		}

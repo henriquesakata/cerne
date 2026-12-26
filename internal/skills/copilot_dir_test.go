@@ -101,7 +101,7 @@ func TestCopilotSkillsSingleDestination(t *testing.T) {
 			t.Fatal(err)
 		}
 		setAll(t, dir, ".github/skills")
-		for _, n := range []string{"cerne-authoring", "cerne-self-learning", "cerne-brainstorming", "cerne-writing-plans"} {
+		for _, n := range []string{"cerne-authoring", "cerne-brainstorming", "cerne-writing-plans"} {
 			if !exists(dir, ".github/skills/"+n+"/SKILL.md") {
 				t.Errorf("%s missing", n)
 			}
@@ -121,13 +121,19 @@ func TestCopilotSkillsSingleDestination(t *testing.T) {
 		dir := t.TempDir()
 		writeAt(t, dir, ".claude/settings.json", wiredSettings)
 		writeAt(t, dir, ".claude/skills/cerne-authoring/SKILL.md", "edited locally")
+		if err := project.SaveConfig(dir, project.Config{ProjectID: "p", Backend: "/tmp/b"}); err != nil {
+			t.Fatal(err)
+		}
+		if err := project.SetSuperpowersSkills(dir, true); err != nil {
+			t.Fatal(err)
+		}
 		if _, err := InstallProviders(dir, hooks.ProviderCopilot); err != nil {
 			t.Fatal(err)
 		}
 		if got := read(t, filepath.Join(dir, ".claude/skills/cerne-authoring/SKILL.md")); got != "edited locally" {
 			t.Errorf("a renewal for Copilot rewrote Claude's copy: %q", got)
 		}
-		if !exists(dir, ".claude/skills/cerne-self-learning/SKILL.md") {
+		if !exists(dir, ".claude/skills/cerne-brainstorming/SKILL.md") {
 			t.Error("the absent skill was not created")
 		}
 		if exists(dir, ".github/skills") {

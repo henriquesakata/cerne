@@ -295,7 +295,7 @@ func runInit(cmd *cobra.Command, targetDir, name, backend string, modules []stri
 		installFailed = true
 		fmt.Fprintf(cmd.ErrOrStderr(), "warning: could not install cerne's skills: %v\n", err)
 	} else {
-		installed = append(installed, fmt.Sprintf("%d skills", len(results)))
+		installed = append(installed, plural(len(results), "skill"))
 		connected, missing = skills.AgentSummary(results, agents)
 		if verbose {
 			printSkillResults(out, results)

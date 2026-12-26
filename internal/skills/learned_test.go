@@ -168,7 +168,6 @@ func TestSyncLearnedLeavesForeignSkillsAlone(t *testing.T) {
 	}
 	for _, keep := range []string{
 		filepath.Join(dir, ".claude", "skills", "cerne-authoring", "SKILL.md"),
-		filepath.Join(dir, ".claude", "skills", "cerne-self-learning", "SKILL.md"),
 		userSkill,
 	} {
 		if _, err := os.Stat(keep); err != nil {

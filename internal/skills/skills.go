@@ -48,7 +48,6 @@ var optionalNames = []string{"cerne-brainstorming", "cerne-writing-plans"}
 func All() []Skill {
 	return []Skill{
 		{Name: "cerne-authoring", RelPath: "cerne-authoring/SKILL.md", Content: mustRead("cerne-authoring/SKILL.md"), References: embeddedReferences("cerne-authoring")},
-		{Name: "cerne-self-learning", RelPath: "cerne-self-learning/SKILL.md", Content: mustRead("cerne-self-learning/SKILL.md")},
 	}
 }
 
