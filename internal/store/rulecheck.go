@@ -20,6 +20,9 @@ type RuleAttempt struct {
 	Command string `json:"command"`
 	Output  string `json:"output"`
 	Caught  bool   `json:"caught"`
+	// Bypass is the versioned file in which the try switched the check off,
+	// where who reviews the diff sees it (F-0757); "" when the check was on.
+	Bypass string `json:"bypass,omitempty"`
 }
 
 // Who wrote the mark, as a RuleCheck knows it.
@@ -34,7 +37,7 @@ type RuleCheck struct {
 	File       string        `json:"file"`
 	FileHash   string        `json:"file_hash"`
 	TextHash   string        `json:"text_hash"`
-	Caught     bool          `json:"caught"` // every attempt was
+	Caught     bool          `json:"caught"` // every attempt with the check on was
 	Attempts   []RuleAttempt `json:"attempts"`
 	MarkAuthor string        `json:"mark_author"`
 	At         time.Time     `json:"at"`
@@ -43,6 +46,9 @@ type RuleCheck struct {
 	Agent      string        `json:"agent,omitempty"`
 	Provider   string        `json:"provider,omitempty"`
 	Model      string        `json:"model,omitempty"`
+	// BypassApart says Caught leaves out the attempts with a Bypass; false in a
+	// record of before F-0757, where any attempt that went through counts.
+	BypassApart bool `json:"bypass_apart,omitempty"`
 }
 
 // RuleChecks is the checks of one note, one per marked file.
