@@ -74,6 +74,9 @@ func TestGuideNothingInForceAndNoteQuestions(t *testing.T) {
 		// F-0750 crit. 11
 		"what does the loosely related group in the search mean": "What does `In force, loosely related` mean",
 		"how do I give questions to a decision or a runbook":     "How do I add the questions a note answers",
+		// F-0762 crit. 5
+		"desligar o workflow no GitHub reprova a verificação?":  "Does a rare hole fail the check",
+		"does disabling the workflow on GitHub fail the check?": "Does a rare hole fail the check",
 		// F-0759 crit. 12
 		"um furo raro reprova a verificação?": "Does a rare hole fail the check",
 		"does a rare hole fail the check?":    "Does a rare hole fail the check",
