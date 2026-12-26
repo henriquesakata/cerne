@@ -326,12 +326,12 @@ func reapplyUnsent(repoDir, prevSnap, docsDir string, prev, fresh map[string]str
 		// F-0760: an image never goes through cerne_base, the errata block or a
 		// line merge (an SVG is text): it is taken whole or kept whole.
 		if strings.HasPrefix(rel, assetsRel) {
-			conflict, err := reapplyAsset(docsDir, rel, raw, prev[rel], fresh)
+			stashed, err := reapplyAsset(docsDir, rel, mine, prev, fresh)
 			if err != nil {
 				return nil, nil, err
 			}
-			if conflict {
-				conflicts = append(conflicts, rel)
+			if stashed != "" {
+				conflicts = append(conflicts, stashed)
 			}
 			continue
 		}
@@ -402,29 +402,41 @@ func reapplyUnsent(repoDir, prevSnap, docsDir string, prev, fresh map[string]str
 }
 
 // reapplyAsset puts back an unsent image over the pulled .docs/. When the
-// backend's copy changed too, mine stays and theirs goes to .docs/.conflicts/.
-func reapplyAsset(docsDir, rel string, mine []byte, baseHash string, fresh map[string]string) (conflict bool, err error) {
-	theirsHash, tracked := fresh[rel]
-	if tracked && theirsHash == sha256Hex(mine) {
-		return false, nil
+// backend's copy changed too, mine stays, theirs goes to .docs/.conflicts/ and
+// stashed names it. A pulled image spelled like rel but for case is the same
+// file to a disk that ignores case, so on every disk it gives way to mine: its
+// copy is stashed under its own name, which is the one push suggests.
+func reapplyAsset(docsDir, rel string, mine map[string][]byte, prev, fresh map[string]string) (stashed string, err error) {
+	theirsRel := rel
+	if _, ok := fresh[rel]; !ok {
+		for k := range fresh {
+			if _, own := mine[k]; !own && strings.EqualFold(k, rel) {
+				theirsRel = k
+			}
+		}
 	}
-	p := filepath.Join(docsDir, filepath.FromSlash(rel))
-	if tracked && theirsHash != baseHash {
+	theirsHash, tracked := fresh[theirsRel]
+	same := tracked && theirsHash == sha256Hex(mine[rel])
+	if same && theirsRel == rel {
+		return "", nil
+	}
+	p := filepath.Join(docsDir, filepath.FromSlash(theirsRel))
+	if tracked && !same && (theirsRel != rel || theirsHash != prev[rel]) {
 		theirs, err := os.ReadFile(p)
 		if err != nil {
-			return false, err
+			return "", err
 		}
-		if err := saveConflictCopy(docsDir, rel, theirs); err != nil {
-			return false, err
+		if err := saveConflictCopy(docsDir, theirsRel, theirs); err != nil {
+			return "", err
 		}
-		conflict = true
+		stashed = theirsRel
 	}
 	// Removed first: a disk that ignores case would keep the pulled file's
 	// name, and push would then send mine over it.
 	if err := os.Remove(p); err != nil && !errors.Is(err, fs.ErrNotExist) {
-		return false, err
+		return "", err
 	}
-	return conflict, writeDocsFile(docsDir, rel, mine)
+	return stashed, writeDocsFile(docsDir, rel, mine[rel])
 }
 
 // mergeBase reads rel as .docs/ last had it — its backend file at the commit

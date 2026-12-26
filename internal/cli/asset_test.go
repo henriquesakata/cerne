@@ -281,3 +281,68 @@ func execCerneOKOut(t *testing.T, args ...string) string {
 	}
 	return out
 }
+
+// fileNames are the names in dir as the disk spells them.
+func fileNames(t *testing.T, dir string) []string {
+	t.Helper()
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, e := range entries {
+		names = append(names, e.Name())
+	}
+	return names
+}
+
+// F-0760 crit. 9: an unsent Foto.PNG and a new backend foto.png are the same
+// file to a disk that ignores case. The remote copy is stashed, and the rename
+// push suggests does not overwrite it.
+func TestPullAssetOtherSpellingIsAConflict(t *testing.T) {
+	projDir, origin, _, _ := pulledProject(t)
+	assets := filepath.Join(projDir, ".docs", "current", "assets")
+	mine, theirs := cliPNG+"mine", cliPNG+"theirs"
+	mustWriteAt(t, filepath.Join(assets, "Foto.PNG"), mine)
+	advanceOrigin(t, origin, "content/assets/foto.png", theirs)
+	stash := filepath.Join(projDir, ".docs", ".conflicts", "current", "assets")
+
+	for _, pull := range []string{"first", "second"} {
+		out, err := execCerne(t, "pull", "--dir", projDir)
+		if !errors.Is(err, app.ErrConflict) {
+			t.Fatalf("%s pull = %v, want a conflict\n%s", pull, err, out)
+		}
+		if got := fileNames(t, assets); len(got) != 1 || got[0] != "Foto.PNG" {
+			t.Fatalf("%s pull: assets = %v, want only Foto.PNG", pull, got)
+		}
+		wantFile(t, filepath.Join(assets, "Foto.PNG"), mine)
+		if got := fileNames(t, stash); len(got) != 1 || got[0] != "foto.png" {
+			t.Fatalf("%s pull: stash = %v, want foto.png", pull, got)
+		}
+		wantFile(t, filepath.Join(stash, "foto.png"), theirs)
+	}
+
+	if err := os.Rename(filepath.Join(assets, "Foto.PNG"), filepath.Join(assets, "foto.png")); err != nil {
+		t.Fatal(err)
+	}
+	refused := func() {
+		t.Helper()
+		if out, err := execCerne(t, "push", "--dir", projDir); !errors.Is(err, errUnreconciledConflict) {
+			t.Fatalf("push = %v, want the unreconciled refusal\n%s", err, out)
+		}
+		verify := filepath.Join(t.TempDir(), "verify")
+		if err := gitback.Clone(origin, verify); err != nil {
+			t.Fatal(err)
+		}
+		wantFile(t, filepath.Join(verify, "content", "assets", "foto.png"), theirs)
+	}
+	refused()
+	// a later pull keeps both
+	if _, err := execCerne(t, "pull", "--dir", projDir); !errors.Is(err, app.ErrConflict) {
+		t.Fatalf("pull after the rename = %v", err)
+	}
+	wantFile(t, filepath.Join(assets, "foto.png"), mine)
+	wantFile(t, filepath.Join(stash, "foto.png"), theirs)
+	refused()
+}
+
