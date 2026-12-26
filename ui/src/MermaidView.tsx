@@ -1,6 +1,8 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { fetchArtifactText } from './api'
 import { useT } from './i18n'
+import { renderMermaid } from './mermaidRender'
+import { getTheme } from './theme'
 
 // Este módulo é carregado via React.lazy em FeaturePage: o bundle do mermaid
 // (pesado) só é baixado quando o usuário abre um diagrama .mmd.
@@ -9,10 +11,6 @@ type View =
   | { kind: 'loading' }
   | { kind: 'ok'; svg: string; source: string }
   | { kind: 'error'; message: string; source: string }
-
-// Contador de instâncias para gerar ids únicos de render do mermaid (cada
-// render precisa de um id distinto, senão o mermaid reaproveita nós antigos).
-let renderSeq = 0
 
 export default function MermaidView({
   featureId,
@@ -24,7 +22,6 @@ export default function MermaidView({
   onClose: () => void
 }) {
   const [view, setView] = useState<View>({ kind: 'loading' })
-  const renderId = useRef(`mermaid-${renderSeq++}`)
   const { t } = useT()
 
   useEffect(() => {
@@ -33,16 +30,7 @@ export default function MermaidView({
       let source = ''
       try {
         source = await fetchArtifactText(featureId, name)
-        // Import dinâmico: o mermaid fica num chunk lazy, fora do bundle de entrada.
-        const mermaid = (await import('mermaid')).default
-        mermaid.initialize({
-          startOnLoad: false,
-          theme:
-            document.documentElement.dataset.theme === 'dark'
-              ? 'dark'
-              : 'default',
-        })
-        const { svg } = await mermaid.render(renderId.current, source)
+        const { svg } = await renderMermaid(source, getTheme())
         if (!cancelled) setView({ kind: 'ok', svg, source })
       } catch (e: unknown) {
         if (!cancelled) {

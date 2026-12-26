@@ -1,0 +1,25 @@
+import type { Theme } from './theme'
+
+let seq = 0
+
+// renderMermaid is the one place that configures and calls mermaid (F-0761), so
+// theme and security cannot differ between the .mmd viewer and a document's
+// block. The library is imported here, on demand. 'strict' is set rather than
+// inherited: the text can come from someone else, and mermaid keeps
+// securityLevel out of reach of an %%{init}%% directive.
+export async function renderMermaid(source: string, theme: Theme): Promise<{ id: string; svg: string }> {
+  const mermaid = (await import('mermaid')).default
+  const id = `mermaid-${seq++}`
+  mermaid.initialize({
+    startOnLoad: false,
+    securityLevel: 'strict',
+    suppressErrorRendering: true,
+    theme: theme === 'dark' ? 'dark' : 'default',
+  })
+  try {
+    const { svg } = await mermaid.render(id, source)
+    return { id, svg }
+  } finally {
+    document.getElementById(`d${id}`)?.remove() // mermaid's temporary element
+  }
+}
