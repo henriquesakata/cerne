@@ -29,6 +29,7 @@ python3 -I "$here/testdata/benchmark/fixture.py" "$tmp" || exit 1
 export BENCHMARK_TASKS="$tmp/tasks" BENCHMARK_REPO="$tmp/code" BENCHMARK_BACKEND="$tmp/backend"
 export GOPROXY="file://$tmp/proxy" GOSUMDB=off
 export BENCHMARK_CERNE="$tmp/cerne" BENCHMARK_WORK="$tmp/runs" BENCHMARK_OUT="$tmp/out"
+unset CLAUDE_CODE_OAUTH_TOKEN  # the login of whoever runs this would answer for the made-up one
 export PATH="$tmp/fake:$PATH" ANTHROPIC_API_KEY="made-up-""login-745" GH_TOKEN="not-""real"
 bench() { sh "$here/benchmark.sh" "$@"; }
 

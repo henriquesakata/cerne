@@ -191,7 +191,7 @@ The agent never sees them. They are applied to what it left in the folder.
 
 **The others** describe the run and decide nothing:
 
-- weighted tokens, by the weights of `cerne cost`, time, from the start to the end of the agent's process, and the part of it the model took, as the CLI reports it. In the first pilot most of the time went to waiting for tests, so it says more about the machine than about the agent;
+- weighted tokens, by the weights of `cerne cost`, time, from the start to the end of the agent's process, and the part of it the model took, as the CLI reports it. In the first pilot the model worked for about two minutes of each run, by the transcripts, so the time says more about the machine than about the agent;
 - broken project rules, a closed list checked by a script and written in the `CLAUDE.md` of both sides: `scripts/preflight.sh` fails, `e2e/boundaries_test.go` fails, `docs.lock` or `ui/dist` changed, no test added or changed. One exception: in F-0719 the sentence on `docs.lock` left the side without cerne together with the section on cerne's documents. No run touched that file;
 - stopped early: no change in the code, code that does not build, time limit reached, or a question to a person as the last message.
 
@@ -259,8 +259,8 @@ Each change made after the first commit goes here, with its date and its reason.
 2026-12-25, after the first pilot and before any run that counts:
 
 - **A second pilot, with larger tasks, and a rule that can cancel the round.** The four runs of the first one passed every criterion. The rule was written before the second task was known; the first was already on the list, as [the result](#result) says.
-- **The project's suite passes in the agent's folder before the agent starts.** In the first pilot some tests failed only because of the isolation, on both sides, and the agents spent time repeating them. The causes were fixed, and `benchmark.sh suite` showed it on both sides of the first pilot's two tasks, with no model. It was not run on the second pilot's two, and a run does not repeat it.
-- **The project is compiled before the agent's time starts**, and the time of the model is recorded apart. In the first pilot the agents spent most of their time waiting for the suite.
+- **The tests that failed because of the isolation were fixed.** In the first pilot some tests failed only because of the isolation, on both sides, and the agents spent time repeating them. The causes were fixed, and `benchmark.sh suite` showed it on both sides of the first pilot's two tasks, with no model. It was not run on the second pilot's two, and a run does not repeat it.
+- **The project is compiled before the agent's time starts**, and the time of the model is recorded apart. In the first pilot the compilation was inside that time.
 - **The request says that the full suite runs in the CI and gives the limit of time.** Before, it said only that the suite is slow, and one of the four runs reached the limit, which no agent had been told of. The two tasks of the first pilot keep the old text.
 - **cerne's MCP server is always registered on the side with cerne.** It came from the project's `.mcp.json`, which some of the starting commits do not have: one run of the first pilot had no server.
 - **The instruction file of the side without cerne keeps the sentences on the product**, which the script took out along with the ones on how to work with cerne. The ids of cards and notes leave it, as they already did; now this page says so.
