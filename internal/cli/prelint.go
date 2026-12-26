@@ -55,6 +55,11 @@ func stagedLintRoot(repoDir, projDir string, skipEmpty bool) (string, stagedEdit
 	if err != nil {
 		return "", stagedEdits{}, nil, err
 	}
+	for _, d := range docs {
+		if d.refused != nil {
+			return "", stagedEdits{}, nil, d.refused
+		}
+	}
 	// Nothing edited: no tree to build (F-0393). Frozen documents already
 	// refused inside collectChangedDocs.
 	if skipEmpty && len(docs) == 0 {

@@ -346,3 +346,31 @@ func TestPullAssetOtherSpellingIsAConflict(t *testing.T) {
 	refused()
 }
 
+// F-0760 crit. 10: an image push refuses neither blocks the push of one other
+// document nor reads as a send in the staged lint.
+func TestRefusedAssetElsewhere(t *testing.T) {
+	projDir, _, repoDir, specPath := pulledProject(t)
+	spec := "---\ncerne_id: F-0001\n---\n\n# P\n\nEdit.\n"
+	mustWrite(t, specPath, spec)
+	mustWriteAt(t, filepath.Join(projDir, ".docs", "current", "assets", "fake.png"), "not an image")
+
+	out, err := execCerne(t, "lint", "--staged", "--dir", projDir)
+	if !errors.Is(err, app.ErrAsset) || !strings.Contains(err.Error(), "current/assets/fake.png") ||
+		!strings.Contains(err.Error(), "content is not image/png") || strings.Contains(err.Error()+out, "sent") {
+		t.Fatalf("lint --staged = %v\n%s", err, out)
+	}
+
+	err = runPush(newPushCmd(), projDir, false, false, "", "current/features/F-0001-parcelamento/spec.md")
+	if err != nil {
+		t.Fatalf("push of one document: %v", err)
+	}
+	wantFile(t, filepath.Join(repoDir, "content", "features", "F-0001", "spec.md"), spec)
+
+	// the ordinary push still refuses whole
+	mustWrite(t, specPath, spec+"More.\n")
+	_, err = execCerne(t, "push", "--dir", projDir)
+	if !errors.Is(err, app.ErrAsset) || !strings.Contains(err.Error(), "nothing sent") {
+		t.Fatalf("push = %v", err)
+	}
+	wantFile(t, filepath.Join(repoDir, "content", "features", "F-0001", "spec.md"), spec)
+}

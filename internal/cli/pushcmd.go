@@ -71,6 +71,7 @@ type pushedDoc struct {
 	raw        []byte         // a feature document as it is on disk, its cerne_base line included
 	from       *app.DraftBase // what its cerne_base line names, nil when it has none (B-0154)
 	asset      bool           // an image of current/assets/ (F-0760): bytes, never a document
+	refused    error          // why the backend does not take this image, naming it; it is not read further
 }
 
 func runPush(cmd *cobra.Command, dir string, dryRun, force bool, reason, only string) error {
@@ -111,6 +112,12 @@ func runPush(cmd *cobra.Command, dir string, dryRun, force bool, reason, only st
 			return fmt.Errorf("%w: %s (nothing sent)", errPushOnlyNotChanged, only)
 		}
 		changed = kept
+	}
+	// After the filter: an image refused elsewhere never holds back one document.
+	for _, d := range changed {
+		if d.refused != nil {
+			return fmt.Errorf("%w (nothing sent)", d.refused)
+		}
 	}
 	if len(changed) == 0 {
 		fmt.Fprintln(cmd.OutOrStdout(), "Nothing to send.")
@@ -584,7 +591,7 @@ func collectChangedDocs(repoDir, docsDir string, manifest map[string]string, war
 // changedAsset is the image at p when push has to send it, nil otherwise. A
 // link or a file of another type is skipped with a warning, so a loose file
 // never holds the documents back; an image the backend does not take (name,
-// size, content) refuses the whole push.
+// size, content) comes back with refused set, for the caller to refuse.
 func changedAsset(p, rel string, d fs.DirEntry, manifest map[string]string, warn io.Writer) (*pushedDoc, error) {
 	if !d.Type().IsRegular() || rel+"/" == assetsRel {
 		fmt.Fprintf(warn, "cerne: skipped .docs/%s: only regular files are sent, and symbolic links are never followed\n", rel)
@@ -601,7 +608,7 @@ func changedAsset(p, rel string, d fs.DirEntry, manifest map[string]string, warn
 		if info, err := d.Info(); err != nil {
 			return nil, err
 		} else if info.Size() > app.MaxAssetBytes {
-			return nil, fmt.Errorf("%s: %w: larger than 10 MB (nothing sent)", rel, app.ErrAsset)
+			return &pushedDoc{rel: rel, refused: fmt.Errorf("%s: %w: larger than 10 MB", rel, app.ErrAsset)}, nil
 		}
 	}
 	body, err := os.ReadFile(p)
@@ -613,7 +620,7 @@ func changedAsset(p, rel string, d fs.DirEntry, manifest map[string]string, warn
 		return nil, nil
 	}
 	if err := app.ValidateAsset(d.Name(), body); err != nil {
-		return nil, fmt.Errorf("%s: %w (nothing sent)", rel, err)
+		return &pushedDoc{rel: rel, refused: fmt.Errorf("%s: %w", rel, err)}, nil
 	}
 	return &pushedDoc{rel: rel, backendRel: "content/assets/" + d.Name(), body: body, sum: sum, asset: true}, nil
 }
