@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io/fs"
 	"maps"
 	"slices"
@@ -18,7 +19,21 @@ import (
 const contextWindow = 30 * 24 * time.Hour
 
 // NoteRejection says which groups reject a note.
-type NoteRejection struct{ Epic, Context bool }
+// Noise: at least one of them rejects it by a `noise` answer, not only because
+// it was left unread (F-0743).
+type NoteRejection struct{ Epic, Context, Noise bool }
+
+// PackCut is what a task package takes from the delivery log and the answers
+// (F-0743): the rejections, the card's open epic and, per note and component,
+// whether it helped a delivered card there. The zero value changes nothing.
+type PackCut struct {
+	Cut    map[string]NoteRejection
+	Epic   string
+	Helped map[NoteContext]bool
+	// Covered are the notes a check enforces (CoveredNotes): only a link of the
+	// card or its epic, or a glossary term it uses, brings them (F-0754).
+	Covered map[string]bool
+}
 
 // noteReceipt is one measurable context delivery of a note to a card.
 type noteReceipt struct {
@@ -46,16 +61,23 @@ type noteAnswer struct {
 // the card links itself stays, and only notes are cut. It only reads, and any
 // error cuts nothing (N-0021).
 func NoteCut(cacheDir, repoDir, id string, contexts map[string]string, now time.Time) (map[string]NoteRejection, string) {
+	p := PackNoteCut(cacheDir, repoDir, id, contexts, now)
+	return p.Cut, p.Epic
+}
+
+// PackNoteCut is NoteCut with what orders a package (F-0743), from one reading
+// of the log and the events.
+func PackNoteCut(cacheDir, repoDir, id string, contexts map[string]string, now time.Time) PackCut {
 	id = domain.CanonicalID(id)
 	card, err := store.LoadFeature(repoDir, id)
 	if err != nil {
-		return nil, ""
+		return PackCut{}
 	}
 	epic := ""
 	if card.Parent != "" {
 		e, err := store.LoadFeature(repoDir, card.Parent)
 		if err != nil {
-			return nil, ""
+			return PackCut{}
 		}
 		switch e.State {
 		case domain.StateImplemented, domain.StateDone, domain.StateRejected, domain.StateSuperseded:
@@ -70,11 +92,11 @@ func NoteCut(cacheDir, repoDir, id string, contexts map[string]string, now time.
 		return !strings.HasPrefix(c, "path:") && !strings.HasPrefix(c, "component:")
 	})
 	if epic == "" && len(grouped) == 0 {
-		return nil, ""
+		return PackCut{}
 	}
 	receipts, answers, err := noteHistory(cacheDir, repoDir)
 	if err != nil {
-		return nil, ""
+		return PackCut{}
 	}
 
 	type delivered struct {
@@ -95,15 +117,15 @@ func NoteCut(cacheDir, repoDir, id string, contexts map[string]string, now time.
 	cut := map[string]NoteRejection{}
 	if epic != "" {
 		sibling := func(c string) bool { d := other(c); return d.ok && d.parent == card.Parent }
-		for note := range groupRejects(receipts, answers,
+		for note, noise := range groupRejects(receipts, answers,
 			func(r noteReceipt) bool { return sibling(r.card) },
 			func(c string, _ noteAnswer, _ string) bool { return sibling(c) }) {
-			cut[note] = NoteRejection{Epic: true}
+			cut[note] = NoteRejection{Epic: true, Noise: noise}
 		}
 	}
 	if len(grouped) > 0 {
 		from := now.Add(-contextWindow)
-		for note := range groupRejects(receipts, answers,
+		for note, noise := range groupRejects(receipts, answers,
 			func(r noteReceipt) bool {
 				return r.context != "" && r.context == grouped[r.note] && !r.at.Before(from) && other(r.card).ok
 			},
@@ -111,28 +133,38 @@ func NoteCut(cacheDir, repoDir, id string, contexts map[string]string, now time.
 				return grouped[note] != "" && !a.at.Before(from) && slices.Contains(a.contexts[note], grouped[note]) && other(c).ok
 			}) {
 			r := cut[note]
-			r.Context = true
+			r.Context, r.Noise = true, r.Noise || noise
 			cut[note] = r
+		}
+	}
+	helped := map[NoteContext]bool{}
+	for c, a := range answers {
+		for _, note := range a.helped {
+			for _, ctx := range a.contexts[note] {
+				if strings.HasPrefix(ctx, "component:") && other(c).ok {
+					helped[NoteContext{Note: note, Context: ctx}] = true
+				}
+			}
 		}
 	}
 	// Notes only: a runbook can be delivered and answered too, and is never cut.
 	maps.DeleteFunc(cut, func(n string, _ NoteRejection) bool { return !strings.HasPrefix(n, "N-") })
 	if len(cut) == 0 {
-		return nil, ""
+		return PackCut{Helped: helped}
 	}
 
 	notes, err := store.LoadAllNotes(repoDir)
 	if err != nil {
-		return nil, ""
+		return PackCut{}
 	}
 	confirmed, err := store.ConfirmedLinks(repoDir)
 	if err != nil {
-		return nil, ""
+		return PackCut{}
 	}
 	for _, own := range linkedTo(repoDir, id, realDocs(repoDir, id), false, notes, nil, nil, confirmed) {
 		delete(cut, domain.CanonicalID(own))
 	}
-	return cut, epic
+	return PackCut{Cut: cut, Epic: epic, Helped: helped}
 }
 
 // noteHistory reads the log and the events once: the receipts in time order and
@@ -212,7 +244,8 @@ func canonicalList(list string) []string {
 }
 
 // groupRejects is the rule of one group (F-0717): receives says whether a
-// receipt counts in it, and answered whether card c's answer on note does.
+// receipt counts in it, and answered whether card c's answer on note does. The
+// value of a rejected note says a `noise` answer rejects it (F-0743).
 func groupRejects(receipts []noteReceipt, answers map[string]noteAnswer,
 	receives func(noteReceipt) bool, answered func(c string, a noteAnswer, note string) bool) map[string]bool {
 	type got struct {
@@ -278,8 +311,33 @@ func groupRejects(receipts []noteReceipt, answers map[string]noteAnswer,
 			return cmp.Or(by[b].at.Compare(by[a].at), cmp.Compare(a, b))
 		})
 		if !by[ids[0]].read && !by[ids[1]].read {
-			out[note] = true
+			out[note] = false
 		}
+	}
+	return out
+}
+
+// NotServedBy names whom the notes a cut left out did not serve: the groups
+// that reject them, epic being the open epic's id.
+func NotServedBy(groups NoteRejection, epic string) string {
+	switch {
+	case !groups.Context:
+		return "the delivered cards of epic " + epic
+	case !groups.Epic:
+		return "the delivered cards that got them in the same context"
+	}
+	return "the delivered cards of epic " + epic + " or those that got them in the same context"
+}
+
+// leftOutIDs caps the ids a left-out line names.
+const leftOutIDs = 10
+
+// NamedIDs is the first ten of ids, and how many it does not name.
+func NamedIDs(ids []string) string {
+	n := min(len(ids), leftOutIDs)
+	out := strings.Join(ids[:n], ", ")
+	if len(ids) > n {
+		out += fmt.Sprintf(" and %d more", len(ids)-n)
 	}
 	return out
 }

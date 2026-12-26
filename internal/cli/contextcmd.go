@@ -3,6 +3,8 @@ package cli
 import (
 	"encoding/json"
 	"fmt"
+	"path/filepath"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -14,7 +16,7 @@ import (
 // the index lists by path or component. A note outside the index has none.
 func packContexts(repoDir, id string) map[string]string {
 	out := map[string]string{}
-	items, _ := app.TaskIndex(repoDir, id) // on error, no context (N-0021)
+	items, _ := app.TaskIndex(repoDir, id, nil) // on error, no context (N-0021)
 	for _, it := range items {
 		_, out[it.ID] = indexReason(it, id)
 	}
@@ -25,25 +27,30 @@ func packContexts(repoDir, id string) map[string]string {
 // one read, within a budget.
 func newContextCmd() *cobra.Command {
 	var dir string
-	var asJSON bool
+	var asJSON, all bool
 	var budget int
 	cmd := &cobra.Command{
 		Use:   "context <id>",
 		Short: "The task package: a task's stage document, its epic and what informs it, within a token budget",
 		Long: "Prints what a feature, epic, task or bug needs to start: its document of the stage (the plan in " +
-			"development) whole, followed by the line naming its other documents as 'cerne show' prints it, its epic, " +
-			"and its neighbourhood in five rings — (a) what its documents and its " +
+			"development) whole, its errata when it has any, then the line naming its other documents as 'cerne show' prints it, its epic, " +
+			"and its neighbourhood in six rings — (a) what its documents and its " +
 			"epic's link by [[id]] or what informs them; (b) active notes whose edit: trigger or cited file matches a " +
-			"path its spec or plan cites; (c) active notes sharing a component, the least used first; (d) up to five " +
-			"active notes the search index ranks for its title and problem; (e) the glossary notes whose term or forbidden word its title, spec or plan uses, listed after (a) and cut after (d), (c) and (b). The active notes and decisions of ring " +
-			"(a), which the author linked, come with their body; every other item is an id, a title and a one-line " +
+			"path its spec or plan cites; (c) active notes sharing a component, the least used first, without the ones only for their subject nor, once the task or its epic has a plan, the ones a file brings when it is edited: both are counted at the close, with the command that lists them; (d) up to five " +
+			"active notes the search index ranks for its title and problem; (e) the glossary notes whose term or forbidden word its title, spec or plan uses, listed after (a) and cut after (d), (c) and (b); (f) up to ten notes that hold in every card, listed first and never cut. The active notes and decisions of ring " +
+			"(a), which the author linked, come with their body and errata; every other item is an id, a title and a one-line " +
 			"gist — read a body with 'cerne show <id>'. " +
 			"Up to three delivered cards like it follow as precedents (rework, critic passes, Gauntlet rounds, cerne failures, " +
 			"notes the learnings triage kept), read from the backend; the budget never cuts them. " +
+			"A note of rings (b) and (c) that delivered cards answered noise for (the siblings of an open epic, or the " +
+			"cards that got it in the same context in the last 30 days, from this machine's log) is left out and named in " +
+			"a Left out line; --all lists it. In ring (c) what already helped in that component comes first and what was " +
+			"left unread last. A linked note is never left out. " +
+			"A note whose rule a check enforces before the push ('cerne note check') comes only when linked: the package counts them and --all lists them in their rings. " +
 			"It closes with the counts of what shares a component and " +
 			"stays on demand. Past --budget (estimated tokens) the items of rings (d), (c) and (b) leave first, then " +
 			"the ring (a) bodies, the longest first; only then what is left drops to id and title, and the ring (a) " +
-			"items leave last; the document is never cut. Reads the local clone and index as they are: " +
+			"items leave last; the document and its errata are never cut. Reads the local clone and index as they are: " +
 			"no network, no model. --json for structured output.",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -53,11 +60,18 @@ func newContextCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			p, err := app.TaskContext(ctx.repoDir, args[0], budget)
+			contexts := packContexts(ctx.repoDir, args[0])
+			var cut app.PackCut // --all leaves nothing out (F-0743)
+			if !all {
+				cut = app.PackNoteCut(filepath.Dir(ctx.repoDir), ctx.repoDir, args[0], contexts, time.Now())
+				_, _, writes := caller(cmd)
+				cut.Covered = app.CoveredNotes(filepath.Dir(ctx.repoDir), ctx.repoDir, ctx.projDir, nil, writes)
+			}
+			p, err := app.TaskContextCut(ctx.repoDir, args[0], budget, cut)
 			if err != nil {
 				return err
 			}
-			recordContextDeliveries(cmd, ctx.repoDir, args[0], p.Items, packContexts(ctx.repoDir, p.ID))
+			recordContextDeliveries(cmd, ctx.repoDir, args[0], p.Items, contexts)
 			recordRead(cmd, ctx.repoDir, p.ID)
 			if asJSON {
 				enc := json.NewEncoder(cmd.OutOrStdout())
@@ -72,5 +86,6 @@ func newContextCmd() *cobra.Command {
 	_ = cmd.Flags().MarkHidden("dir")
 	cmd.Flags().IntVar(&budget, "budget", app.DefaultContextBudget, "ceiling in estimated tokens (~4 bytes each)")
 	cmd.Flags().BoolVar(&asJSON, "json", false, "machine-readable JSON output")
+	cmd.Flags().BoolVar(&all, "all", false, "every note of the neighbourhood, also those delivered cards called noise and those a check covers, in the usual order")
 	return cmd
 }

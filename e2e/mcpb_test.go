@@ -195,6 +195,7 @@ func TestMCPB_ManifestLaunch(t *testing.T) {
 
 // F-0455 criterion 6: the manifest lists exactly the tools the server
 // registers, so a tool added or removed on one side fails here.
+// cerne:enforces N-0135 (ci)
 func TestMCPB_ToolsMatchServer(t *testing.T) {
 	ctx := context.Background()
 	st, ct := sdk.NewInMemoryTransports()
@@ -221,7 +222,7 @@ func TestMCPB_ToolsMatchServer(t *testing.T) {
 	sort.Strings(served)
 	sort.Strings(listed)
 	if strings.Join(served, ",") != strings.Join(listed, ",") {
-		t.Errorf("manifest tools %v, server tools %v", listed, served)
+		t.Errorf("manifest tools %v, server tools %v: make \"tools\" of packaging/mcpb/manifest.json list what the server serves; why: cerne show N-0135", listed, served)
 	}
 }
 

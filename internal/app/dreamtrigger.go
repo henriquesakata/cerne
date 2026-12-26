@@ -27,14 +27,11 @@ func (c dreamNotesCheck) place(p *store.DreamProposal, r RawDreamNote, id string
 	if c.cardsErr != nil {
 		return DreamDropCardsUnread // without the answers there is nothing to weigh
 	}
-	cards := c.cards[id]
-	if cards.Noise == 0 {
-		return DreamDropNoNoise
-	}
+	cards, miss := c.cards[id], c.misses[id]
 	p.WhenBefore, p.ComponentsBefore = n.When, n.Components
 	when, comps := n.When, n.Components
 	if r.When != nil {
-		norm, err := domain.NormalizeTriggers(r.When)
+		norm, err := domain.NormalizeNoteTriggers(r.When)
 		if err != nil || len(norm) == 0 && len(r.When) > 0 { // only [] clears
 
 			return DreamDropTrigger
@@ -53,6 +50,11 @@ func (c dreamNotesCheck) place(p *store.DreamProposal, r RawDreamNote, id string
 			comps = append([]string{}, norm...)
 			p.NewComponents = &comps
 		}
+	}
+	// Without noise, only a condition: for a note that has none, was missed on a
+	// card or was learned again (F-0748).
+	if cards.Noise == 0 && (p.NewWhen == nil && (r.When != nil || r.Components != nil) || len(n.When) > 0 && len(miss.Missed)+len(miss.Relearned) == 0) {
+		return DreamDropNoNoise
 	}
 	if p.NewWhen == nil && p.NewComponents == nil {
 		return DreamDropNothing
@@ -78,6 +80,19 @@ func (c dreamNotesCheck) place(p *store.DreamProposal, r RawDreamNote, id string
 	if takesHelped(cards.Feedback, c.versioned, n.When, when, n.Components, comps) {
 		return DreamDropHelped
 	}
+	// A condition is proposed with the line the note shows up with, for the one
+	// person to accept both.
+	if p.NewWhen != nil && len(when) > 0 && n.Gist == "" {
+		gist, err := domain.NormalizeGist(r.Gist)
+		if err != nil {
+			return DreamDropGist
+		}
+		if RedactSecrets(gist) != gist {
+			return DreamDropSecret
+		}
+		p.Gist = gist
+	}
+	p.Missed, p.Relearned = miss.Missed, miss.Relearned
 	return ""
 }
 
@@ -86,8 +101,8 @@ func sameItems(a, b []string) bool {
 }
 
 // takesHelped reports whether the change takes the note out of a context where
-// a card said it helped. A command's record does not say which command it was,
-// so every bash: trigger must stay. The other channels (link, context, prompt,
+// a card said it helped. An older command's record does not say which command it
+// was, so every bash: trigger must stay. The other channels (link, context, prompt,
 // search) do not say what brought the note, and hold nothing back.
 func takesHelped(feedback []ContextFeedback, files map[string]bool, whenBefore, when, compsBefore, comps []string) bool {
 	covers := func(triggers []string, file string) bool {
@@ -101,6 +116,10 @@ func takesHelped(feedback []ContextFeedback, files map[string]bool, whenBefore, 
 		kind, value, _ := strings.Cut(f.Context, ":")
 		switch kind {
 		case "component":
+			// A note only for its subject no longer comes by a component.
+			if slices.Contains(when, domain.TriggerSubject) && !slices.Contains(whenBefore, domain.TriggerSubject) {
+				return true
+			}
 			// A name the note no longer has was renamed or retagged since, and
 			// nothing says which component it is now: none may leave.
 			removes := slices.ContainsFunc(compsBefore, func(x string) bool { return !slices.Contains(comps, x) })
@@ -198,10 +217,14 @@ func moveNote(repoDir, projDir string, p store.DreamProposal, check func() error
 			events = append(events, noteRetaggedEvent(n))
 		}
 		if p.NewWhen != nil {
-			if n.When, err = domain.NormalizeTriggers(*p.NewWhen); err != nil {
+			if n.When, err = domain.NormalizeNoteTriggers(*p.NewWhen); err != nil {
 				return "", err
 			}
 			events = append(events, noteWhenEvent(n))
+		}
+		if p.Gist != "" && n.Gist == "" {
+			n.Gist = p.Gist
+			events = append(events, domain.NewEvent(n.ID, "note.gist", map[string]string{"gist": n.Gist}, EventActor()))
 		}
 		n.UpdatedAt = time.Now().UTC()
 		if err := store.SaveNote(repoDir, n); err != nil {

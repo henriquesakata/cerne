@@ -39,9 +39,9 @@ func triggerFixture(t *testing.T) (repo, proj, cache string) {
 	t.Helper()
 	repo, proj, cache = notesProject(t, map[string]string{"internal/cli/a.go": "package cli\n", "internal/cli/b.go": "package cli\n", "internal/app/c.go": "package app\n"})
 	seedNotes(t, repo, proj,
-		store.Note{ID: "N-0001", Title: "Alpha", Reason: "alpha body", When: []string{"edit:internal/cli/**"}, Components: []string{"cli", "testing"}},
-		store.Note{ID: "N-0002", Title: "Bravo", Reason: "bravo body", When: []string{"bash:git tag"}, Components: []string{"app", "ui"}},
-		store.Note{ID: "N-0003", Title: "Charlie", Reason: "charlie body", Components: []string{"cli"}})
+		store.Note{ID: "N-0001", Title: "Alpha", Reason: "alpha body", Gist: "a", When: []string{"edit:internal/cli/**"}, Components: []string{"cli", "testing"}},
+		store.Note{ID: "N-0002", Title: "Bravo", Reason: "bravo body", Gist: "b", When: []string{"bash:git tag"}, Components: []string{"app", "ui"}},
+		store.Note{ID: "N-0003", Title: "Charlie", Reason: "charlie body", Gist: "c", Components: []string{"cli"}})
 	triggerAnswer(t, repo, proj, "F-0001", "N-0001", true, "path:internal/cli/**", "path:internal/app/c.go", "link")
 	triggerAnswer(t, repo, proj, "F-0002", "N-0001", false, "component:cli", "component:testing")
 	triggerAnswer(t, repo, proj, "F-0003", "N-0002", true, "bash", "component:app")
@@ -317,7 +317,7 @@ func TestFilterDreamNotes_TriggerAppliesTheGlossaryRules(t *testing.T) {
 		store.Note{ID: "N-0002", Title: "Nope", Reason: "body", Components: []string{"cli"}})
 	triggerAnswer(t, repo, proj, "F-0001", "N-0001", false, "component:cli")
 	triggerAnswer(t, repo, proj, "F-0002", "N-0002", false, "component:cli")
-	triggerDrop(t, repo, proj, cache, "N-0001", `"components":["cli"],`, DreamDropGlossary) // orphans the forbidden words
+	triggerDrop(t, repo, proj, cache, "N-0001", `"components":["cli"],`, DreamDropGlossary)      // orphans the forbidden words
 	triggerDrop(t, repo, proj, cache, "N-0002", `"components":["glossary"],`, DreamDropGlossary) // its title is a forbidden word
 }
 

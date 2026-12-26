@@ -150,3 +150,41 @@ func TestMergeNotesKeepsOldTitle(t *testing.T) {
 		t.Fatalf("title of an old note refused: %v", err)
 	}
 }
+
+// F-0748 crit. 1: a note is born or set with always or subject, subject beside
+// another condition writes nothing, and a merge or a supersede never joins them.
+func TestNoteWhenAlwaysAndSubject(t *testing.T) {
+	t.Setenv("CERNE_ACTOR", "human")
+	repoDir, projDir, origin := newFeatureBackend(t)
+	mk := func(title string, when ...string) store.Note {
+		n, err := CreateNote(repoDir, projDir, title, "c", nil, nil, nil, when, "", nil, false, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	a, b := mk("Gate remoto exige procuração", "subject"), mk("Cache de índice reconstruído", "edit:a/**")
+	c := mk("Fila de entrega da interface", "bash:git tag")
+	if !slices.Equal(a.When, []string{"subject"}) {
+		t.Fatalf("born with %q", a.When)
+	}
+	if got, err := SetNoteWhen(repoDir, projDir, c.ID, []string{"always", "bash:git tag"}); err != nil || !slices.Equal(got.When, []string{"always", "bash:git tag"}) {
+		t.Fatalf("set: %q, %v", got.When, err)
+	}
+	before := commitCount(t, origin)
+	if _, err := SetNoteWhen(repoDir, projDir, c.ID, []string{"subject", "bash:x"}); !errors.Is(err, domain.ErrTriggerSubject) {
+		t.Fatalf("subject beside another: %v", err)
+	}
+	if got := commitCount(t, origin); got != before {
+		t.Fatalf("a refusal committed")
+	}
+	_, succ, err := MergeNotes(repoDir, projDir, []string{a.ID, b.ID}, "Tudo junto", "corpo", "", "r", false)
+	if err != nil || !slices.Equal(succ.When, []string{"edit:a/**"}) {
+		t.Fatalf("merge: %q, %v", succ.When, err)
+	}
+	d := mk("Mapa de rotas do servidor", "subject")
+	_, s2, err := SupersedeNoteWithContent(repoDir, projDir, d.ID, "", "novo corpo", "", "r")
+	if err != nil || !slices.Equal(s2.When, []string{"subject"}) {
+		t.Fatalf("supersede: %q, %v", s2.When, err)
+	}
+}

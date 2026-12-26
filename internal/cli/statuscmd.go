@@ -4,7 +4,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
-	"sort"
+	"maps"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -40,12 +41,12 @@ var statusDefaultGroups = []statusGroup{
 	{domain.StateApproved, "APPROVED"},
 	{domain.StateCandidate, "CANDIDATES"},
 	{domain.StateImplemented, "IMPLEMENTED"},
-	// done (F-0131) is accepted history: shown by default like implemented
-	// (the kanban's Done column), hidden by --active with the rest.
-	{domain.StateDone, "DONE"},
 }
 
+// statusTerminalGroups are listed only with --all; done cards are counted by
+// default (F-0744).
 var statusTerminalGroups = []statusGroup{
+	{domain.StateDone, "DONE"},
 	{domain.StateSuperseded, "SUPERSEDED"},
 	{domain.StateRejected, "REJECTED"},
 }
@@ -61,24 +62,32 @@ var activeGroups = []statusGroup{
 
 func newStatusCmd() *cobra.Command {
 	var dir string
-	var all, active, asJSON bool
+	var all, active, asJSON, open bool
 	cmd := &cobra.Command{
 		Use:   "status",
-		Short: "Show features grouped by state",
-		Args:  cobra.NoArgs,
+		Short: "Show open features and epics by state",
+		Long: "Shows the features not yet done, grouped by state, and the open epics with their open children. " +
+			"Done features and finished epics are counted, each with the command that lists them. --active also " +
+			"hides the implemented ones waiting for acceptance; --all lists every feature and epic, history " +
+			"included. --json always carries every feature.",
+		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runStatus(cmd, dir, all, active, asJSON)
+			return runStatus(cmd, dir, all, active, asJSON, open)
 		},
 	}
 	cmd.Flags().StringVar(&dir, "dir", "", "project directory (defaults to cwd)")
 	_ = cmd.Flags().MarkHidden("dir")
-	cmd.Flags().BoolVar(&all, "all", false, "include superseded and rejected features")
-	cmd.Flags().BoolVar(&active, "active", false, "show only active work (hides IMPLEMENTED and terminals)")
+	cmd.Flags().BoolVar(&all, "all", false, "list every feature and epic: done, superseded and rejected too")
+	cmd.Flags().BoolVar(&active, "active", false, "show only active work (hides IMPLEMENTED, done and terminals; wins over --all)")
 	cmd.Flags().BoolVar(&asJSON, "json", false, "machine-readable JSON output (all features)")
+	// --open narrows --json to the live map the MCP status tool returns
+	// (F-0744); the plain --json keeps every card, because scripts read it.
+	cmd.Flags().BoolVar(&open, "open", false, "with --json: open cards and epics, the rest counted")
+	_ = cmd.Flags().MarkHidden("open")
 	return cmd
 }
 
-func runStatus(cmd *cobra.Command, dir string, all, active, asJSON bool) error {
+func runStatus(cmd *cobra.Command, dir string, all, active, asJSON, open bool) error {
 	ctx, err := resolveProject(dir)
 	if err != nil {
 		return err
@@ -104,6 +113,9 @@ func runStatus(cmd *cobra.Command, dir string, all, active, asJSON bool) error {
 	if asJSON {
 		enc := json.NewEncoder(out)
 		enc.SetIndent("", "  ")
+		if open {
+			return enc.Encode(openStatus(features, len(historicals), active, gauntlet, caveats))
+		}
 		return enc.Encode(struct {
 			Features    []store.Feature    `json:"features"`
 			Historicals []store.Historical `json:"historicals"`
@@ -127,6 +139,28 @@ func runStatus(cmd *cobra.Command, dir string, all, active, asJSON bool) error {
 			}
 			fmt.Fprintln(out)
 		}
+	}
+
+	// F-0744: without --all the done cards are one line, not a list.
+	full := all && !active
+	done, implemented, pending, history := 0, 0, 0, len(historicals)
+	for _, f := range features {
+		switch f.State {
+		case domain.StateDone:
+			done++
+		case domain.StateSuperseded, domain.StateRejected:
+			history++
+		case domain.StateImplemented:
+			implemented++
+			pending++
+		default:
+			pending++
+		}
+	}
+
+	if !full && done+pending == 0 && history > 0 {
+		fmt.Fprintln(out, "Only history here. Everything, history included: cerne status --all")
+		return nil
 	}
 
 	if len(features) == 0 && !(all && len(historicals) > 0) {
@@ -175,9 +209,29 @@ func runStatus(cmd *cobra.Command, dir string, all, active, asJSON bool) error {
 		}
 		fmt.Fprintln(out)
 	}
+	const listDone = "cerne feature list --state done"
+	allDone := !full && done > 0 && pending == 0
+	var hidden []string // what --active leaves out
+	if implemented > 0 {
+		hidden = append(hidden, fmt.Sprintf("%d implemented (cerne status)", implemented))
+	}
+	if done > 0 && !allDone {
+		hidden = append(hidden, fmt.Sprintf("%d done (%s)", done, listDone))
+	}
+	switch {
+	case allDone:
+		fmt.Fprintf(out, "No open card: all %d are done. List them: %s\n\n", done, listDone)
+	case active && len(hidden) > 0:
+		fmt.Fprintf(out, "Not listed with --active: %s\n\n", strings.Join(hidden, ", "))
+	case !full && !active && done > 0:
+		fmt.Fprintf(out, "DONE (%d), not listed: %s\n\n", done, listDone)
+	}
+	if !full && !active {
+		total += done
+	}
 	fmt.Fprintf(out, "Total: %d feature(s)\n", total)
 
-	renderEpics(out, features)
+	renderEpics(out, features, full)
 
 	// Historical entities are terminal by definition; they only show under
 	// --all, in their own section after the feature totals.
@@ -192,6 +246,60 @@ func runStatus(cmd *cobra.Command, dir string, all, active, asJSON bool) error {
 		}
 	}
 	return nil
+}
+
+type openEpic struct {
+	ID    string `json:"id"`
+	Title string `json:"title"`
+	Done  int    `json:"done"`
+	Total int    `json:"total"`
+}
+
+type openCounts struct {
+	Done        int `json:"done"`
+	Implemented int `json:"implemented,omitempty"` // counted only with --active
+	Superseded  int `json:"superseded"`
+	Rejected    int `json:"rejected"`
+	EpicsDone   int `json:"epics_done"`
+	Historicals int `json:"historicals"`
+}
+
+type openAnswer struct {
+	Features []store.Feature `json:"features"`
+	Epics    []openEpic      `json:"epics"`
+	Counts   openCounts      `json:"counts"`
+	Gauntlet string          `json:"gauntlet"`
+	Caveats  []store.Caveat  `json:"caveats,omitempty"`
+}
+
+// openStatus is `status --json --open` (F-0744): what is live as data, what is
+// finished as numbers.
+func openStatus(features []store.Feature, historicals int, active bool, gauntlet string, caveats []store.Caveat) openAnswer {
+	a := openAnswer{Features: []store.Feature{}, Epics: []openEpic{}, Gauntlet: gauntlet, Caveats: caveats}
+	a.Counts.Historicals = historicals
+	for _, f := range features {
+		switch {
+		case f.State == domain.StateDone:
+			a.Counts.Done++
+		case f.State == domain.StateSuperseded:
+			a.Counts.Superseded++
+		case f.State == domain.StateRejected:
+			a.Counts.Rejected++
+		case f.State == domain.StateImplemented && active:
+			a.Counts.Implemented++
+		default:
+			a.Features = append(a.Features, f)
+		}
+	}
+	rows, finished := epicRows(features)
+	a.Counts.EpicsDone = finished
+	for _, r := range rows {
+		if r.open {
+			done, total := store.EpicProgress(r.children)
+			a.Epics = append(a.Epics, openEpic{r.epic.ID, r.epic.Title, done, total})
+		}
+	}
+	return a
 }
 
 // statusLine renders one table row: ID, module padded to width, title,
@@ -211,46 +319,20 @@ func statusLine(f store.Feature, width int) string {
 	return b.String()
 }
 
-// renderEpics prints the EPICS section: every feature that has at least one
-// live child (not superseded/rejected), with its implemented/total progress and
-// the live children listed underneath. Epics are sorted by ID; a child pointing
-// at a missing parent is left to the lint, not shown here. No output when there
-// are no epics.
-func renderEpics(out io.Writer, features []store.Feature) {
-	byID := make(map[string]store.Feature, len(features))
-	for _, f := range features {
-		byID[f.ID] = f
+// renderEpics prints the EPICS section: the open epics with their
+// implemented/total progress and, underneath, the live children not yet done;
+// finished epics are counted (F-0744). With full, every epic and child is
+// listed. A child pointing at a missing parent is left to the lint, not shown
+// here. No output when there are no epics.
+func renderEpics(out io.Writer, features []store.Feature, full bool) {
+	rows, finished := epicRows(features)
+	if full {
+		finished = 0
+	} else {
+		rows = slices.DeleteFunc(rows, func(r epicRow) bool { return !r.open })
 	}
-	childrenByParent := store.ChildrenByParent(features)
-	epicIDs := make([]string, 0, len(childrenByParent))
-	for id := range childrenByParent {
-		epicIDs = append(epicIDs, id)
-	}
-	sort.Strings(epicIDs)
 
-	type epicRow struct {
-		epic     store.Feature
-		children []store.Feature
-	}
-	var rows []epicRow
-	for _, id := range epicIDs {
-		epic, ok := byID[id]
-		if !ok {
-			continue // dangling parent: a lint concern
-		}
-		var live []store.Feature
-		for _, c := range childrenByParent[id] {
-			if c.State == domain.StateSuperseded || c.State == domain.StateRejected {
-				continue
-			}
-			live = append(live, c)
-		}
-		if len(live) == 0 {
-			continue
-		}
-		rows = append(rows, epicRow{epic, live})
-	}
-	if len(rows) == 0 {
+	if len(rows) == 0 && finished == 0 {
 		return
 	}
 
@@ -259,9 +341,55 @@ func renderEpics(out io.Writer, features []store.Feature) {
 		done, total := store.EpicProgress(r.children)
 		fmt.Fprintf(out, "  %s  %s — %d/%d implemented\n", r.epic.ID, r.epic.Title, done, total)
 		for _, c := range r.children {
+			if !full && c.State == domain.StateDone {
+				continue // counted in n/m
+			}
 			fmt.Fprintf(out, "    %s  [%s]  %s\n", c.ID, statusStateShort[c.State], c.Title)
 		}
 	}
+	if finished > 0 {
+		fmt.Fprintf(out, "  %d finished epic(s), not listed: cerne status --all\n", finished)
+	}
+}
+
+// epicRow is a card with at least one live child (not superseded/rejected).
+// It is open while the card is not finished or a live child is not done.
+type epicRow struct {
+	epic     store.Feature
+	children []store.Feature
+	open     bool
+}
+
+// epicRows returns the epics sorted by id and how many of them are finished.
+func epicRows(features []store.Feature) (rows []epicRow, finished int) {
+	byID := make(map[string]store.Feature, len(features))
+	for _, f := range features {
+		byID[f.ID] = f
+	}
+	childrenByParent := store.ChildrenByParent(features)
+	for _, id := range slices.Sorted(maps.Keys(childrenByParent)) {
+		epic, ok := byID[id]
+		if !ok {
+			continue // dangling parent: a lint concern
+		}
+		r := epicRow{epic: epic, open: epic.State != domain.StateDone &&
+			epic.State != domain.StateSuperseded && epic.State != domain.StateRejected}
+		for _, c := range childrenByParent[id] {
+			if c.State == domain.StateSuperseded || c.State == domain.StateRejected {
+				continue
+			}
+			r.children = append(r.children, c)
+			r.open = r.open || c.State != domain.StateDone
+		}
+		if len(r.children) == 0 {
+			continue
+		}
+		if !r.open {
+			finished++
+		}
+		rows = append(rows, r)
+	}
+	return rows, finished
 }
 
 // activeCaveats are the caveats still in force (F-0699), in id order.

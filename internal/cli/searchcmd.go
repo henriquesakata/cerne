@@ -202,8 +202,12 @@ func runSearch(cmd *cobra.Command, dir, query string, limit int, asJSON, perDoc,
 			fmt.Fprintf(out, "Nothing found for \"%s\".\n", query)
 		}
 		printCurrent(out, answer.Current)
+		uncovered := len(answer.Current) == 0 && (len(results) > 0 || worksTotal > 0)
+		if uncovered {
+			fmt.Fprintln(out, nothingInForceNotice)
+		}
 		if len(list) > 0 {
-			if len(answer.Current) > 0 {
+			if len(answer.Current) > 0 || uncovered {
 				fmt.Fprintln(out, "\nOther results:")
 			}
 			exact := slices.ContainsFunc(results, func(r index.EntityResult) bool { return !r.Partial })
@@ -277,14 +281,15 @@ func runSearch(cmd *cobra.Command, dir, query string, limit int, asJSON, perDoc,
 		enc := json.NewEncoder(out)
 		enc.SetIndent("", "  ")
 		return enc.Encode(struct {
-			Current       []entityHitJSON `json:"current"` // the group in force (F-0720)
-			Results       any             `json:"results"`
-			Broadened     bool            `json:"broadened,omitempty"`
-			Swaps         []app.Swap      `json:"swaps,omitempty"`
-			IndexSyncedAt *string         `json:"index_synced_at"`
-			Works         []workHitJSON   `json:"works"`
-			WorksTotal    int             `json:"works_total"`
-		}{current, payload, broadened, swaps, syncedAtJSON(synced), workHitsJSON(works), worksTotal})
+			Current        []entityHitJSON `json:"current"` // the group in force (F-0720)
+			Results        any             `json:"results"`
+			Broadened      bool            `json:"broadened,omitempty"`
+			Swaps          []app.Swap      `json:"swaps,omitempty"`
+			NothingInForce bool            `json:"nothing_in_force,omitempty"` // F-0742; --per-doc has no group
+			IndexSyncedAt  *string         `json:"index_synced_at"`
+			Works          []workHitJSON   `json:"works"`
+			WorksTotal     int             `json:"works_total"`
+		}{current, payload, broadened, swaps, !perDoc && len(current) == 0, syncedAtJSON(synced), workHitsJSON(works), worksTotal})
 	}
 
 	if details && len(answer.Current) > 0 {
@@ -293,6 +298,12 @@ func runSearch(cmd *cobra.Command, dir, query string, limit int, asJSON, perDoc,
 	}
 	printSwaps(out, swaps)
 
+	if !perDoc && len(answer.Current) == 0 && (len(results) > 0 || worksTotal > 0) {
+		fmt.Fprintln(out, nothingInForceNotice)
+		if len(results) > 0 {
+			fmt.Fprintln(out, "\nOther results:")
+		}
+	}
 	if len(results) == 0 {
 		if len(answer.Current) == 0 {
 			fmt.Fprintf(out, "Nothing found for \"%s\".\n", query)
@@ -321,8 +332,9 @@ func runSearch(cmd *cobra.Command, dir, query string, limit int, asJSON, perDoc,
 }
 
 const (
-	broadenedNotice = "No document has all the terms; showing those that have any."
-	partialNotice   = "The lines below have only some of the terms."
+	nothingInForceNotice = "Nothing in force covers this search."
+	broadenedNotice      = "No document has all the terms; showing those that have any."
+	partialNotice        = "The lines below have only some of the terms."
 )
 
 func printSwaps(out io.Writer, swaps []app.Swap) {

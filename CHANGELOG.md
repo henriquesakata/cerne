@@ -16,12 +16,109 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
   without it. Every criterion measured by the hidden tests passed on both
   sides, so it could not tell them apart. The page has the tasks, the tests,
   the patches, the knowledge bases and what the tests did not look at.
+- A note can say it holds `always` or only for who looks for its `subject`,
+  besides `edit:` and `bash:`. Only a person gives `always`. `cerne dream
+  --notes` proposes a condition, with a one-line gist when the note has none,
+  for a note that was never noise but has no condition, was missed on a card
+  or was learned again. `cerne dream pending` and the Dreaming screen group
+  those proposals by condition, with the evidence and in how many past cards
+  each would have fired.
+- `cerne note list --when <condition>` lists the notes that hold then: `always`,
+  `subject`, `edit`, `bash`, `edit:<path>` or `'bash:<command>'`.
+- A note keeps the questions it answers, up to 5: `cerne note new --question`,
+  `cerne note questions <id> "<question>"...` and, for many notes in one commit,
+  `cerne note questions --file <table>`. `cerne search` finds the note by them.
+- `cerne search` says `Nothing in force covers this search.` when no note,
+  decision, runbook, reference or research in force covers enough of the
+  question; `--json`, MCP and the Search screen say it too.
 - Arch Linux: the `cerne-bin` package on the AUR, with the release binary
   checked against `SHA256SUMS`, updated by each stable release. `cerne update`
   leaves a binary in `/usr/bin` to the system package manager and prints
   `yay -Syu cerne-bin`. The publishing job is in place but stays off until
   the AUR reopens account registration.
   ([#201](https://github.com/henriquesakata/cerne/pull/201))
+- `cerne feature learnings --skip F-NNNN --covered-by N-x` records that a note
+  older than the card already said what it learned. The command checks that
+  the note exists and is older than the start of the card.
+
+- A comment `cerne:enforces N-NNNN` next to a test, lint rule, hook or CI job
+  says it confirms the rule of that note; `(ci)` says it only fails after the
+  push. `cerne note check N-NNNN` prints a request for another agent to try to
+  break the rule, and `--record` keeps what it tried; whoever wrote the mark is
+  refused, or the author shows as unknown when the hooks did not see the mark
+  written. `cerne show`, `cerne note list`, `cerne feature complete` and the
+  note page show the check, when it fails and who checked it. `cerne lint`
+  warns about a mark that cites a note not in force, and once when a note loses
+  its check.
+- The `check` proposals of the dreaming come with the notes that helped most
+  first, and the card each opens asks for the mark.
+
+### Changed
+
+- A note whose rule a check enforces before the push, once another agent tried
+  to break it, is no longer pushed to the agent: not by component, command,
+  file, `always`, prompt or the index hits of the package. A link and
+  `cerne search` still bring it, `cerne context` counts the covered notes and
+  `cerne note list --covered` lists them. When the check or the note changes,
+  or the mark goes away, the note comes back at the next reading.
+- `cerne context` follows the condition of each note. The `always` notes come
+  in every package, up to ten, and the budget never cuts them. A `subject` note
+  is counted, not listed, and so is an `edit:` one once the card has a plan:
+  the hook brings it when the file is edited. A linked note always comes.
+- The notes shown on a command or an edit put first the ones that helped a
+  card there. A command's notice now says how many it left out and how to list
+  them.
+- A `bash:` trigger now matches the command that runs, at its start (after
+  `sudo`, `env`, `rtk` and the like), and no longer words inside a quoted
+  argument, a heredoc or the middle of another command.
+- `cerne brief` and `cerne status` show what is live and count what is
+  finished, so their size no longer grows with every card delivered. `brief`
+  counts done features, references and research instead of listing them;
+  `status` counts done features and finished epics, and leaves the done
+  children out of the open ones. Each count names the command that lists it,
+  and `--all` lists everything. `brief --json` follows the same cut and adds
+  `counts`. The MCP tools `brief` and `status` answer the same, and both take
+  `all`. `status` with `active` in MCP used to return every card; it now
+  returns the active ones. `status --active` says how many implemented and
+  done cards it leaves out, a project with only history says so, and `brief`
+  calls its closing number "Total listed above" when something is not listed.
+- `cerne context` leaves out of the package the notes that delivered cards
+  answered `noise` for, when only a cited file or a shared component brought
+  them. It names them in a `Left out` line (`left_out` in `--json`), and
+  `--all` (`all` in the MCP tool) lists every note. A linked note always
+  stays. Among the notes of a shared component, the ones that already helped
+  come first and the unread ones last.
+- The group in force of `cerne search` leaves out auxiliary verbs, pronouns
+  and negation, weighs each word by how rare it is, and lists references after
+  the other knowledge. The weights of `cerne ask`, `cerne guide` and
+  `cerne context` do not change.
+
+### Fixed
+
+- `cerne context` shows the errata of the card right after its document, and
+  the errata of the linked notes and decisions under their body. It used to
+  leave both out without saying so.
+
+### Upgrading
+
+- Anything that read done features, references or research from
+  `cerne brief --json` or from the MCP `brief` and `status` tools must ask for
+  everything: `cerne brief --all --json`, or `all: true` on the tool.
+  `cerne status --json` on the command line is unchanged.
+- `cerne context` may list fewer notes than before. Use `cerne context <id>
+  --all` for the full list. The `Left out` line of `feature start`, `work
+  start` and `handoff take` now names that command.
+- A note left out comes back when you cite it in the spec or plan. Reading it,
+  or `cerne note feedback <card> --helped`, counts only after
+  `cerne context <card> --all` showed it on that card.
+- The first search after the update rebuilds this machine's search index, once.
+  Nothing to do.
+- An older `cerne` that rewrites a note drops its questions, and its
+  `note supersede` and `note merge` do not pass them on: update every machine
+  that writes to the project before you add them.
+- Until it is restarted, an older `cerne` on the same machine (an MCP server or
+  `cerne ui` left open) still updates this index without the questions. The
+  next search by the new one rebuilds it, once per change the old one made.
 
 ## [0.21.3] - 2026-12-24
 

@@ -432,6 +432,60 @@ func TestTaskContextUnreadableLinkedBody(t *testing.T) {
 	}
 }
 
+// B-0167: the package shows the errata of the task right after its document,
+// whatever the budget, and the errata of a linked note or decision under its
+// body; with no errata nothing is said.
+func TestTaskContextShowsTheErrata(t *testing.T) {
+	repo := contextFixture(t)
+	before, err := TaskContext(repo, "T-0002", DefaultContextBudget)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if js, _ := json.Marshal(before); strings.Contains(before.Text(), "errata") || strings.Contains(string(js), "errata") {
+		t.Fatalf("no errata, yet the package names one:\n%s", before.Text())
+	}
+	at := time.Date(2026, 12, 25, 0, 0, 0, 0, time.UTC)
+	// N-0004 is a stub: its errata is all there is to read.
+	for _, id := range []string{"T-0002", "N-0001", "N-0004", "D-0005"} {
+		if err := store.AppendErrata(repo, id, "Corrects "+id+".", "ana", at); err != nil {
+			t.Fatal(err)
+		}
+	}
+	p, err := TaskContext(repo, "T-0002", DefaultContextBudget)
+	if err != nil {
+		t.Fatal(err)
+	}
+	js, _ := json.Marshal(p)
+	var out struct{ Errata string }
+	if err := json.Unmarshal(js, &out); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.Errata, "Corrects T-0002.") || strings.Contains(out.Errata, "cerne_id") {
+		t.Fatalf("--json errata = %q", out.Errata)
+	}
+	text := p.Text()
+	doc, errata, others := strings.Index(text, "# Plan"), strings.Index(text, "\n## errata\n"), strings.Index(text, "other documents:")
+	if doc < 0 || errata < doc || others < errata || !strings.Contains(text[errata:others], "Corrects T-0002.") {
+		t.Fatalf("the errata of the task is not right after its document:\n%s", text)
+	}
+	for _, it := range p.Items {
+		want := it.ID == "N-0001" || it.ID == "N-0004" || it.ID == "D-0005"
+		if got := strings.Contains(it.Body, "Corrects "+it.ID+"."); got != want || strings.Contains(it.Body, "cerne_id") {
+			t.Errorf("%s: errata in the body = %v, want %v:\n%s", it.ID, got, want, it.Body)
+		}
+	}
+	if !strings.Contains(text, "  Its second paragraph.\n") || !strings.Contains(text, "  Corrects N-0001.\n") {
+		t.Fatalf("a linked note lost its body or its errata:\n%s", text)
+	}
+	tiny, err := TaskContext(repo, "T-0002", 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(tiny.Text(), "Corrects T-0002.") {
+		t.Fatalf("the budget cut the errata of the task:\n%s", tiny.Text())
+	}
+}
+
 // Verification 11, second half (criterion 16): the package comes out the same
 // with every other entity's body unreadable — it reads the bodies of the task,
 // its epic and the notes and decisions in force of ring (a) only (T-0018); the
@@ -442,7 +496,7 @@ func TestTaskContextReadsOnlyItsOwnBodies(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	beforeIdx, err := TaskIndex(repo, "T-0002")
+	beforeIdx, err := TaskIndex(repo, "T-0002", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -477,7 +531,7 @@ func TestTaskContextReadsOnlyItsOwnBodies(t *testing.T) {
 	if !reflect.DeepEqual(after, before) {
 		t.Fatalf("the package changed with the other bodies unreadable:\n%s\n---\n%s", before.Text(), after.Text())
 	}
-	afterIdx, err := TaskIndex(repo, "T-0002")
+	afterIdx, err := TaskIndex(repo, "T-0002", nil)
 	if err != nil || !reflect.DeepEqual(afterIdx, beforeIdx) {
 		t.Fatalf("the index changed: %v", err)
 	}
@@ -492,7 +546,7 @@ func TestTaskIndexNotesOfRingsAToC(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = os.Chmod(filepath.Join(repo, "entities", "features", "F-0011.json"), 0o644) })
-	items, err := TaskIndex(repo, "T-0002")
+	items, err := TaskIndex(repo, "T-0002", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -642,5 +696,99 @@ func TestTaskContextResearchDirectory(t *testing.T) {
 			t.Fatalf("a corrupt %s file: %v", sub, err)
 		}
 		os.Remove(bad)
+	}
+}
+
+// packCutOf rejects noise by a `noise` answer and unread by unread deliveries,
+// and says helped helped in their component.
+func packCutOf(noise, unread []string, helped ...NoteContext) PackCut {
+	p := PackCut{Cut: map[string]NoteRejection{}, Helped: map[NoteContext]bool{}}
+	for _, id := range noise {
+		p.Cut[id] = NoteRejection{Context: true, Noise: true}
+	}
+	for _, id := range unread {
+		p.Cut[id] = NoteRejection{Context: true}
+	}
+	for _, h := range helped {
+		p.Helped[h] = true
+	}
+	return p
+}
+
+// F-0743 crit. 1, 2: only a noise answer cuts, and only what a path or a
+// component brought: a note linked to the task or to its epic stays, and a cut
+// one does not come back through the search index.
+func TestTaskContextCutsNoise(t *testing.T) {
+	repo := contextFixture(t)
+	n, err := store.LoadNote(repo, "N-0009") // the search index's note, now of a component too
+	if err != nil {
+		t.Fatal(err)
+	}
+	n.Components = []string{"cli"}
+	if err := store.SaveNote(repo, n); err != nil {
+		t.Fatal(err)
+	}
+	// N-0001 the task's spec cites, N-0002 informs it, N-0004 only the epic links.
+	p, err := TaskContextCut(repo, "T-0002", DefaultContextBudget,
+		packCutOf([]string{"N-0001", "N-0002", "N-0004", "N-0003", "N-0007", "N-0009"}, []string{"N-0005"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var notes []ringID
+	for _, r := range ringIDs(p.Items) {
+		if strings.HasPrefix(r.ID, "N-") {
+			notes = append(notes, r)
+		}
+	}
+	want := []ringID{{"a", "N-0001"}, {"a", "N-0002"}, {"a", "N-0004"}, {"b", "N-0005"}, {"c", "N-0006"}, {"c", "N-0008"}, {"c", "N-0011"}}
+	if !reflect.DeepEqual(notes, want) {
+		t.Fatalf("notes:\n got %v\nwant %v", notes, want)
+	}
+}
+
+// F-0743 crit. 4: in ring (c), what already helped in that component first,
+// what was left unread last, the rest in today's order between them.
+func TestTaskContextOrdersTheComponentRing(t *testing.T) {
+	repo := contextFixture(t)
+	p, err := TaskContextCut(repo, "T-0002", DefaultContextBudget, packCutOf(nil, []string{"N-0006", "N-0005"},
+		NoteContext{Note: "N-0011", Context: "component:cli"},
+		NoteContext{Note: "N-0007", Context: "component:hooks"})) // another component: nothing
+	if err != nil {
+		t.Fatal(err)
+	}
+	var b, c []string
+	for _, it := range p.Items {
+		switch it.Ring {
+		case "b":
+			b = append(b, it.ID)
+		case "c":
+			c = append(c, it.ID)
+		}
+	}
+	if want := []string{"N-0011", "N-0008", "N-0007", "N-0006"}; !slices.Equal(c, want) {
+		t.Fatalf("ring c = %v, want %v", c, want)
+	}
+	if want := []string{"N-0003", "N-0005"}; !slices.Equal(b, want) {
+		t.Fatalf("ring b = %v, want today's %v", b, want)
+	}
+}
+
+// F-0743 crit. 5: with no answer and no measured delivery the package is
+// today's, byte for byte.
+func TestTaskContextNoHistory(t *testing.T) {
+	repo := contextFixture(t)
+	all, err := TaskContext(repo, "T-0002", DefaultContextBudget)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cut := PackNoteCut(filepath.Dir(repo), repo, "T-0002", map[string]string{"N-0006": "component:hooks"}, time.Now())
+	p, err := TaskContextCut(repo, "T-0002", DefaultContextBudget, cut)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want, _ := json.Marshal(all)
+	got, _ := json.Marshal(p)
+	if p.Text() != all.Text() || string(got) != string(want) {
+		t.Fatalf("got:\n%s\nwant:\n%s", p.Text(), all.Text())
 	}
 }

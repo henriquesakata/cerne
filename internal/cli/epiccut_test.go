@@ -52,7 +52,7 @@ func wantCutIndex(t *testing.T, repoDir, out, id string, shown []string, left st
 	if strings.Join(got, " ") != strings.Join(shown, " ") {
 		t.Fatalf("listed %v, want %v:\n%s", got, shown, out)
 	}
-	line := "Left out (they did not serve the delivered cards of epic E-0001): " + left + ". All of them: cerne context " + id + "\n"
+	line := "Left out (they did not serve the delivered cards of epic E-0001): " + left + ". All of them: cerne context " + id + " --all\n"
 	if !strings.Contains(out, line) {
 		t.Fatalf("no %q:\n%s", line, out)
 	}
@@ -95,7 +95,7 @@ func TestEpicCutNamesTenAndAnEmptiedList(t *testing.T) {
 	var b strings.Builder
 	printTaskIndex(&b, projDir, repoDir, id, "", true)
 	out := b.String()
-	want := "Left out (they did not serve the delivered cards of epic E-0001): N-0001, N-0002, N-0003, N-0004, N-0005, N-0006, N-0007, N-0008, N-0009, N-0010 and 2 more. All of them: cerne context " + id + "\n"
+	want := "Left out (they did not serve the delivered cards of epic E-0001): N-0001, N-0002, N-0003, N-0004, N-0005, N-0006, N-0007, N-0008, N-0009, N-0010 and 2 more. All of them: cerne context " + id + " --all\n"
 	if !strings.HasPrefix(out, want) || strings.Contains(out, "No note informs") || strings.Contains(out, "Notes that inform") {
 		t.Fatalf("out:\n%s", out)
 	}
@@ -291,7 +291,7 @@ func TestContextCutOnBindingPointNotOnPrompt(t *testing.T) {
 	id := newFeature(t, projDir, "Feature A", 1)
 	sharedComponent(t, repoDir, id, 4, "N-0001")
 	out := stdoutOf(t, "work", "start", "Investigar", "--ref", id, "--dir", projDir)
-	line := "Left out (they did not serve the delivered cards that got them in the same context): N-0001. All of them: cerne context " + id + "\n"
+	line := "Left out (they did not serve the delivered cards that got them in the same context): N-0001. All of them: cerne context " + id + " --all\n"
 	if !strings.Contains(out, line) || strings.Contains(out, "[c] N-0001") || strings.Count(out, "  [c] ") != 3 {
 		t.Fatalf("out:\n%s", out)
 	}
@@ -311,7 +311,7 @@ func TestCutLineNamesBothReasons(t *testing.T) {
 	underEpic(t, repoDir, id, "N-0002")
 	var b strings.Builder
 	printTaskIndex(&b, projDir, repoDir, id, "", false)
-	line := "Left out (they did not serve the delivered cards of epic E-0001 or those that got them in the same context): N-0001, N-0002. All of them: cerne context " + id + "\n"
+	line := "Left out (they did not serve the delivered cards of epic E-0001 or those that got them in the same context): N-0001, N-0002. All of them: cerne context " + id + " --all\n"
 	if !strings.Contains(b.String(), line) {
 		t.Fatalf("out:\n%s", b.String())
 	}

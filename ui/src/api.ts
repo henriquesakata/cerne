@@ -1303,6 +1303,22 @@ export type DecisionDetail = {
   informed_by: Reference[]
   errata: string // correções aditivas (F-0163); "" quando não há
   writes?: DocWrite[] // F-0621: quem escreveu; ausente em servidor antigo
+  enforced_by?: Enforcement[] // F-0754
+}
+// Enforcement mirrors app.Enforcement (F-0754): a check in the code that
+// confirms the rule. state and check are absent on a decision.
+export type Enforcement = {
+  file: string
+  line: number
+  ci?: boolean
+  state?: 'unchecked' | 'checked' | 'passed' | 'changed'
+  check?: {
+    at: string
+    by: string
+    model?: string
+    mark_author: 'other' | 'unknown'
+    attempts: { tried: string; command: string; output: string; caught: boolean }[]
+  }
 }
 export type ReferenceDetail = { reference: Reference; doc: string }
 export type RunbookDetail = { runbook: Runbook; doc: string; content_hash?: string; errata: string; writes?: DocWrite[] }
@@ -1316,6 +1332,7 @@ export type NoteDetail = {
   recent_deliveries?: NoteDelivery[]
   writes?: DocWrite[] // F-0621
   unreviewed?: boolean // F-0622
+  enforced_by?: Enforcement[] // F-0754
 }
 
 export async function fetchDecision(id: string): Promise<DecisionDetail> {
@@ -1450,7 +1467,12 @@ export type SearchHit = {
 // proíbe, trocada pelo termo da nota, e a nota.
 export type SearchSwap = { from: string; to: string; note: string }
 // current é o grupo do que vale hoje (F-0720); um servidor anterior não o manda.
-export type SearchResponse = { current?: SearchHit[]; results: SearchHit[]; swaps?: SearchSwap[] }
+export type SearchResponse = {
+  current?: SearchHit[]
+  results: SearchHit[]
+  swaps?: SearchSwap[]
+  nothing_in_force?: boolean
+}
 
 export async function search(q: string, limit = 20): Promise<SearchResponse> {
   const r = await fetch(
@@ -3200,6 +3222,11 @@ export interface DreamProposal {
   // que a passada leu
   new_when?: string[]
   new_components?: string[]
+  // F-0748: os cards que precisaram da nota e não a receberam, os que a
+  // aprenderam de novo, e onde a condição nova teria disparado
+  missed?: string[]
+  relearned?: string[]
+  fired?: { cards: number; matched: number; no_record: number }
   when_before?: string[]
   components_before?: string[]
   lost?: { when?: string[]; components?: string[]; links?: string[] } // what the note that stays does not have

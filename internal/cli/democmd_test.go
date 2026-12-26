@@ -145,7 +145,7 @@ func TestDemo_FirstCommandPrintsNoWarning(t *testing.T) {
 	if got := stderr.String(); !strings.HasPrefix(got, want[0]+want[1]) || strings.Count(got, "\n") != 2 {
 		t.Errorf("stderr = %q, want only %q", got, want)
 	}
-	if !strings.Contains(out, "F-0001") {
+	if !strings.Contains(out, "F-0004") {
 		t.Errorf("brief printed no features:\n%s", out)
 	}
 }
@@ -341,7 +341,7 @@ func TestDemo_AvoidsCollidingProjectID(t *testing.T) {
 	abs, _ := filepath.Abs("cerne-demo")
 	t.Setenv("CERNE_ROOT", "")
 	t.Chdir(filepath.Join(abs, "taskflow"))
-	if out, err := execCerne(t, "brief"); err != nil || !strings.Contains(out, "F-0001") {
+	if out, err := execCerne(t, "brief"); err != nil || !strings.Contains(out, "F-0004") {
 		t.Errorf("brief from the user shell: %v\n%s", err, out)
 	}
 	if got := bareHead(t, other); got != headBefore {

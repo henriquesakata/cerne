@@ -26,6 +26,57 @@ var stopwords = map[string]bool{
 	"and": true, "or": true, "with": true, "without": true, "about": true,
 }
 
+// searchStopwords are the auxiliary verbs, pronouns, negations and common
+// adverbs only the search drops (F-0742): the guide, ask and the context ring
+// read stopwords alone. No command or concept of the cerne belongs here.
+var searchStopwords = func() map[string]bool {
+	m := map[string]bool{}
+	for _, w := range strings.Fields(`
+		não nao nem nunca jamais mais menos muito muita pouco também tambem ainda
+		apenas sempre então entao aqui ali assim bem porém porem mas pois
+		você voce vocês voces nós ele ela eles elas lhe lhes meu minha meus minhas
+		seu sua seus suas nosso nossa nossos nossas dele dela deles delas isso isto
+		aquilo esse essa esses essas este esta estes estas aquele aquela aqueles
+		aquelas algo alguém alguem ninguém ninguem algum alguma alguns algumas
+		nenhum nenhuma cada todo toda todos todas outro outra outros outras mesmo
+		mesma quem cujo cuja num numa uns umas dum duma pelos pelas
+		sou somos sao era eram fui foram sera serao serão seria seriam seja sejam
+		sendo sido estao estão estava estavam estou estamos esteja estejam estar
+		estando ter tem têm tinha tinham teve tenho temos tenha tendo tido terá
+		tera teria havia houve haver vai vou vão vao vamos iria pode podem posso
+		podemos poder podia poderia deve devem devo deveria precisa preciso fica
+		ficar ficou
+		can cannot could does did has have had been being will would shall should
+		may might must not never nor don doesn didn isn aren wasn weren won hasn
+		haven shouldn couldn wouldn
+		you your yours our ours their theirs them they his her hers its him she
+		this that these those there here someone somebody something anyone anybody
+		anything everyone everything mine myself itself themselves ourselves
+		yourself who whom whose which both each other another some any such
+		also just only very too than still already again always ever even yet
+		more most much many few less into from but because whether while instead
+		else`) {
+		m[w] = true
+	}
+	return m
+}()
+
+// searchTerms is keywordTerms without searchStopwords; a query made only of
+// them keeps them, so it still has a term.
+func searchTerms(query string) []string {
+	all := keywordTerms(query)
+	var kept []string
+	for _, t := range all {
+		if !searchStopwords[t] {
+			kept = append(kept, t)
+		}
+	}
+	if len(kept) == 0 {
+		return all
+	}
+	return kept
+}
+
 // keywordTerms tokenizes on non-letter/digit runes, lowercases, drops terms
 // shorter than 3 runes and stopwords, and dedupes preserving order.
 func keywordTerms(query string) []string {

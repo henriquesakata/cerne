@@ -118,7 +118,12 @@ var idRe = regexp.MustCompile(idPattern)
 type noArgs struct{}
 
 type statusArgs struct {
-	Active bool `json:"active,omitempty" jsonschema:"only active work: hides implemented, superseded and rejected features"`
+	Active bool `json:"active,omitempty" jsonschema:"only active work: also counts the implemented cards waiting for acceptance instead of listing them; wins over all"`
+	All    bool `json:"all,omitempty" jsonschema:"every card, done and history included, instead of the open ones and the counts"`
+}
+
+type briefArgs struct {
+	All bool `json:"all,omitempty" jsonschema:"everything, history included, instead of the live entities and the counts"`
 }
 
 type gapsArgs struct {
@@ -139,6 +144,7 @@ type showArgs struct {
 type contextArgs struct {
 	ID     string `json:"id" jsonschema:"feature, epic, task or bug id, e.g. F-0363, T-0017"`
 	Budget *int   `json:"budget,omitempty" jsonschema:"ceiling in estimated tokens, 1 to 200000 (default 8000)"`
+	All    bool   `json:"all,omitempty" jsonschema:"also the notes the package leaves out because delivered cards called them noise (listed in left_out)"`
 }
 
 type askArgs struct {
@@ -213,15 +219,23 @@ func NewServer(version string, exec Exec, write bool) *sdk.Server {
 // ones, on s. A tool already there (the guide) is replaced.
 func addProjectTools(s *sdk.Server, exec Exec, write bool) {
 	g := &gate{sem: make(chan struct{}, 1)}
-	add(s, g, exec, "status", "Feature states and the epics rollup: what exists and in which lifecycle state, plus the caveats (CV-) in force.", nil,
+	add(s, g, exec, "status", "Open cards and open epics with their state, finished ones counted, plus the caveats (CV-) in force. all returns every card.", nil,
 		func(in statusArgs) ([]string, error) {
-			if in.Active {
-				return []string{"status", "--json", "--active"}, nil
+			switch {
+			case in.Active:
+				return []string{"status", "--json", "--open", "--active"}, nil
+			case in.All:
+				return []string{"status", "--json"}, nil
 			}
-			return []string{"status", "--json"}, nil
+			return []string{"status", "--json", "--open"}, nil
 		})
-	add(s, g, exec, "brief", "The whole project roster as id, state and title per entity (features, decisions, notes, references, caveats…), no paths. The cheapest map of the project.", nil,
-		func(noArgs) ([]string, error) { return []string{"brief", "--json"}, nil })
+	add(s, g, exec, "brief", "The live project map as id, state and title per entity (open cards, decisions, runbooks, notes, caveats), no paths; done cards, references and research are counted. The cheapest map of the project. all lists everything, history included.", nil,
+		func(in briefArgs) ([]string, error) {
+			if in.All {
+				return []string{"brief", "--json", "--all"}, nil
+			}
+			return []string{"brief", "--json"}, nil
+		})
 	add(s, g, exec, "next", "What to do next: active features grouped by their next action, plus the documentation debts lint finds.", nil,
 		func(noArgs) ([]string, error) { return []string{"next", "--json"}, nil })
 	add(s, g, exec, "search", "Find entities and documents by subject (full-text, history included). Answers a summary: the knowledge in force first, one line per entity. Read one with show; call again with details true for snippets and the whole answer.",
@@ -254,7 +268,7 @@ func addProjectTools(s *sdk.Server, exec Exec, write bool) {
 			}
 			return []string{"show", in.ID, "--json"}, nil
 		})
-	add(s, g, exec, "context", "The task package: a feature's stage document whole, its epic, and the notes, decisions and sources that inform it (the linked notes and decisions with their body, the rest as id, title and one-line gist), within a token budget. Start a task here.",
+	add(s, g, exec, "context", "The task package: a feature's stage document whole with its errata, its epic, and the notes, decisions and sources that inform it (the linked notes and decisions with their body and errata, the rest as id, title and one-line gist), within a token budget. Start a task here.",
 		func(p map[string]*jsonschema.Schema) {
 			p["id"].Pattern = idPattern
 			p["budget"].Type, p["budget"].Types = "integer", nil
@@ -270,6 +284,9 @@ func addProjectTools(s *sdk.Server, exec Exec, write bool) {
 					return nil, fmt.Errorf("budget %d is outside 1..200000: %w", *in.Budget, ErrBadArgument)
 				}
 				args = append(args, "--budget", strconv.Itoa(*in.Budget))
+			}
+			if in.All {
+				args = append(args, "--all")
 			}
 			return args, nil
 		})

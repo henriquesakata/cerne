@@ -20,7 +20,7 @@ func TestDreamTrigger_IngestPendingAndAccept(t *testing.T) {
 	if out, err := execCerne(t, "dream", "--notes", "--dir", projDir); err != nil {
 		t.Fatalf("%v\n%s", err, out)
 	}
-	writeDreamNotesAnswer(t, projDir, "1", `[{"kind":"trigger","target":"N-0001","when":["edit:a.go"],"components":[],"reason":"only a.go matters"},
+	writeDreamNotesAnswer(t, projDir, "1", `[{"kind":"trigger","target":"N-0001","when":["edit:a.go"],"components":[],"gist":"mind a.go","reason":"only a.go matters"},
 		{"kind":"trigger","target":"N-0002","components":[],"reason":"r"}]`)
 	out, err := execCerne(t, "dream", "--notes", "--ingest", "--dir", projDir)
 	if err != nil || !strings.Contains(out, "Queued 1 proposal(s) from 2 received") || !strings.Contains(out, "never-noise: N-0002") {
@@ -60,6 +60,57 @@ func TestPrintDreamNote_TriggerKeepsAList(t *testing.T) {
 	for _, want := range []string{"triggers before: nothing\n", "triggers after: bash:make (added: bash:make)\n", "components: ui (unchanged)\n"} {
 		if !strings.Contains(b.String(), want) {
 			t.Errorf("lacks %q:\n%s", want, b.String())
+		}
+	}
+}
+
+// F-0748 crit. 3, 4: pending puts the notes proposed for one condition under
+// one heading, one line each with the evidence and the past cards, and the
+// command that accepts the group; accepting several numbers applies them.
+func TestDreamPending_GroupsByCondition(t *testing.T) {
+	t.Setenv("CERNE_ACTOR", "human")
+	projDir, repoDir := dreamNotesProject(t, "delegation", "Alpha body.", "Bravo body.", "Charlie body.", "Delta body.")
+	trigger := func(n int, id, before, after string, p store.DreamProposal) store.DreamProposal {
+		p.N, p.Kind, p.Scope, p.Status, p.From = n, "trigger", "project", store.DreamOpen, store.DreamFromNotes
+		p.Target, p.Reason, p.WhenBefore, p.NewWhen = id, "because "+id, []string{before}, &[]string{after}
+		p.ComponentsBefore = []string{"part" + map[string]string{"N-0001": "alpha", "N-0002": "bravo", "N-0003": "charlie", "N-0004": "delta"}[id]}
+		return p
+	}
+	queue := []store.DreamProposal{
+		trigger(1, "N-0001", "edit:Alpha/**", "bash:make", store.DreamProposal{Missed: []string{"F-0001"}, Gist: "new line", Fired: &store.DreamFired{Cards: 3, Matched: 2, NoRecord: 1}}),
+		trigger(2, "N-0002", "edit:Bravo/**", "bash:make", store.DreamProposal{Relearned: []string{"F-0002"}, Fired: &store.DreamFired{NoRecord: 4}}),
+		trigger(3, "N-0003", "edit:Charlie/**", "always", store.DreamProposal{}),
+		trigger(4, "N-0004", "edit:Delta/**", "subject", store.DreamProposal{}),
+	}
+	if err := app.MutateAndSnapshot(repoDir, projDir, func() (string, error) {
+		return "cerne: queue", store.SaveDreamProposals(repoDir, queue)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	out, err := execCerne(t, "dream", "pending", "--dir", projDir)
+	if err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	for _, want := range []string{
+		"condition bash:make  (2 notes)  accept: cerne dream accept 1 2\n",
+		"  #1  N-0001  Alpha | would have fired in 2 of 3 past cards (1: no record) | Missed on: F-0001 (it was needed and did not arrive) | new gist: new line | was: edit:Alpha/** | why: because N-0001\n",
+		"  #2  N-0002  Bravo | past cards: no record | Learned again by: F-0002 | was: edit:Bravo/** | why: because N-0002\n",
+		"condition always  (1 note)  accept: cerne dream accept 3\n", "Charlie | every card |",
+		"condition subject  (1 note)  accept: cerne dream accept 4\n", "Delta | no card: only a search brings it |",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("pending lacks %q:\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, "triggers before") {
+		t.Errorf("a grouped proposal is one line:\n%s", out)
+	}
+	if out, err = execCerne(t, "dream", "accept", "1", "2", "--dir", projDir); err != nil {
+		t.Fatalf("accept the group: %v\n%s", err, out)
+	}
+	for _, id := range []string{"N-0001", "N-0002"} {
+		if n, _ := store.LoadNote(repoDir, id); len(n.When) != 1 || n.When[0] != "bash:make" {
+			t.Errorf("%s when = %v", id, n.When)
 		}
 	}
 }

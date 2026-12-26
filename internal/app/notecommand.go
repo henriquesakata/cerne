@@ -73,3 +73,21 @@ func NotesForCommand(ctx context.Context, cacheDir, repoDir, command string) ([]
 	})
 	return out, nil
 }
+
+// NotesThatHelped are the notes a delivered card said helped in a context that
+// there takes (F-0748), by the standing answers. Unreadable events are none.
+func NotesThatHelped(repoDir string, there func(context string) bool) map[string]bool {
+	events, err := store.ReadEventsOfType(repoDir, eventNoteFeedback)
+	if err != nil {
+		return nil
+	}
+	out := map[string]bool{}
+	for _, a := range cardAnswers(events) {
+		for _, n := range a.helped {
+			if slices.ContainsFunc(a.contexts[n], there) {
+				out[n] = true
+			}
+		}
+	}
+	return out
+}

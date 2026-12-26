@@ -296,6 +296,7 @@ func BuildDreamNotes(repoDir, projDir, cacheDir, focus string, file func(part in
 	d.files, d.filesErr = noteCitations(projDir, ids)
 	var cardsErr error
 	d.cards, cardsErr = noteCardCounts(repoDir) // unread: the request says so (N-0021)
+	d.misses, _ = noteMisses(repoDir, cacheDir) // unread: the ingestion drops the proposals
 	blocks := make([]dreamNoteBlock, 0, len(active))
 	for _, n := range active {
 		text, err := dreamNoteText(repoDir, n.ID)

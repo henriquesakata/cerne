@@ -225,8 +225,8 @@ func dataRoutes() []dataRoute {
 		{"PUT", "/artifacts/{featureID}/{name}", false, func(w http.ResponseWriter, r *http.Request, repoDir, projDir, _ string) {
 			handleArtifactPut(w, r, repoDir, projDir, r.PathValue("featureID"), r.PathValue("name"))
 		}},
-		{"GET", "/decisions/{id}", true, func(w http.ResponseWriter, r *http.Request, repoDir, _, _ string) {
-			handleDecisionDetail(w, repoDir, r.PathValue("id"))
+		{"GET", "/decisions/{id}", true, func(w http.ResponseWriter, r *http.Request, repoDir, projDir, _ string) {
+			handleDecisionDetail(w, repoDir, projDir, r.PathValue("id"))
 		}},
 		{"GET", "/references/{id}", true, func(w http.ResponseWriter, r *http.Request, repoDir, _, _ string) {
 			handleReferenceDetail(w, repoDir, r.PathValue("id"))
@@ -234,8 +234,8 @@ func dataRoutes() []dataRoute {
 		{"GET", "/runbooks/{id}", true, func(w http.ResponseWriter, r *http.Request, repoDir, _, _ string) {
 			handleRunbookDetail(w, repoDir, r.PathValue("id"))
 		}},
-		{"GET", "/notes/{id}", true, func(w http.ResponseWriter, r *http.Request, repoDir, _, _ string) {
-			handleNoteDetail(w, repoDir, r.PathValue("id"))
+		{"GET", "/notes/{id}", true, func(w http.ResponseWriter, r *http.Request, repoDir, projDir, _ string) {
+			handleNoteDetail(w, repoDir, projDir, r.PathValue("id"))
 		}},
 		// Research (F-0549): read-only and local — the research screen is the one consumer.
 		{"GET", "/research", false, func(w http.ResponseWriter, _ *http.Request, repoDir, _, _ string) {

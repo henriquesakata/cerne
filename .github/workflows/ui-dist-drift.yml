@@ -3,6 +3,7 @@ name: ui-dist-drift
 # ui/dist is go:embed-ed and maintained only by the main-branch writer
 # (ui-dist-build.yml, F-0652), as docs.lock is by pin.yml. Two PRs that each
 # carried a dist always conflicted on the hashed asset names.
+# cerne:enforces N-0291 (ci)
 on:
   pull_request:
     paths: ['ui/dist/**']
@@ -17,4 +18,5 @@ jobs:
       - run: |
           echo "ui/dist is maintained only by the main-branch writer (ui-dist-build.yml); remove it from this pull request"
           echo "(drop its dist commits, keep only ui/src: the dist reaches main by CI after the merge)"
+          echo 'fix: git restore --source="$(git merge-base origin/main HEAD)" --staged --worktree ui/dist, then commit; why: cerne show N-0291'
           exit 1

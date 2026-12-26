@@ -166,7 +166,7 @@ func TestTaskContextGlossaryRingAccented(t *testing.T) {
 // F-0550 crit. 12: the index the binding points print holds rings (a) to (c) only.
 func TestTaskIndexHasNoGlossaryRing(t *testing.T) {
 	repo := glossaryContext(t)
-	items, err := TaskIndex(repo, "T-0002")
+	items, err := TaskIndex(repo, "T-0002", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -174,5 +174,32 @@ func TestTaskIndexHasNoGlossaryRing(t *testing.T) {
 		if it.Ring == "e" {
 			t.Fatalf("the index carries a ring (e) item: %+v", it)
 		}
+	}
+}
+
+// F-0754: a covered note that holds in every card still comes as the term the
+// card uses, and only as that.
+func TestTaskContextCoveredGlossaryTerm(t *testing.T) {
+	repo := glossaryContext(t)
+	for _, id := range []string{"N-0100", "N-0102"} { // Pix, which the plan cites, and Fatura, which it does not
+		n, err := store.LoadNote(repo, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		n.When = []string{domain.TriggerAlways}
+		if err := store.SaveNote(repo, n); err != nil {
+			t.Fatal(err)
+		}
+	}
+	p, err := TaskContextCut(repo, "T-0002", DefaultContextBudget, PackCut{Covered: map[string]bool{"N-0100": true, "N-0102": true}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	rings := map[string]string{}
+	for _, it := range p.Items {
+		rings[it.ID] = it.Ring
+	}
+	if rings["N-0100"] != "e" || rings["N-0102"] != "" {
+		t.Fatalf("rings = %v, want Pix in e and no Fatura", rings)
 	}
 }

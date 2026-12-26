@@ -337,6 +337,8 @@ func recordContext(c string, components, roots []string, known func(string) bool
 	switch {
 	case c == "link" || c == "prompt" || c == DeliveryEdit || c == DeliveryBash:
 		return c
+	case kind == DeliveryBash: // the trigger stays in the machine's log (F-0748)
+		return kind
 	case kind == "path":
 		if p := relativePath(value, roots); p != "" && known(p) {
 			return "path:" + p

@@ -50,10 +50,13 @@ type DreamView struct {
 	Current string `json:"current"`
 	// TargetTitle names the note it changes (F-0723), the first of a merge:
 	// most errata and retirements carry no title of their own.
-	TargetTitle string          `json:"target_title,omitempty"`
-	StaleNote   string          `json:"stale_note,omitempty"`
-	StaleWhy    string          `json:"stale_why,omitempty"` // DreamStaleInactive or DreamStaleChanged
-	Notes       []DreamNoteSeen `json:"notes,omitempty"`
+	TargetTitle string `json:"target_title,omitempty"`
+	// TargetGist is the one line of the note a "trigger" proposal moves
+	// (F-0748): the list by condition shows it beside the note.
+	TargetGist string          `json:"target_gist,omitempty"`
+	StaleNote  string          `json:"stale_note,omitempty"`
+	StaleWhy   string          `json:"stale_why,omitempty"` // DreamStaleInactive or DreamStaleChanged
+	Notes      []DreamNoteSeen `json:"notes,omitempty"`
 	// CharsBefore is the text of the notes it changes, whatever pass it came
 	// from (F-0739): as the accept measures it. 0 when none changes or opens.
 	CharsBefore int `json:"chars_before,omitempty"`
@@ -127,6 +130,10 @@ func dreamOpenViews(repoDir, projDir, cacheDir string, instr []lint.InstructionF
 	var ids []string // the notes the live proposals of the pass over the notes change
 	for _, p := range open {
 		v := DreamView{DreamProposal: p, Current: DreamCurrent(repoDir, instr, p), TargetTitle: dreamTargetTitle(repoDir, p), SourceNote: dreamSourceNote(p)}
+		if p.Kind == dreamKindTrigger {
+			n, _ := store.LoadNote(repoDir, p.Target) // gone: the proposal is stale
+			v.TargetGist = n.Gist
+		}
 		if size := dreamSizeBefore(repoDir, p); !size.unread {
 			v.CharsBefore = size.before
 		}
@@ -153,6 +160,7 @@ func dreamOpenViews(repoDir, projDir, cacheDir string, instr []lint.InstructionF
 		}
 		return -1
 	})
+	orderDreamChecks(repoDir, views)
 	if len(ids) == 0 {
 		return views
 	}
@@ -192,6 +200,33 @@ func dreamOpenViews(repoDir, projDir, cacheDir string, instr []lint.InstructionF
 		v.CitedFiles, v.CitedDocs = slices.Compact(v.CitedFiles), slices.Compact(v.CitedDocs)
 	}
 	return views
+}
+
+// orderDreamChecks puts the live "check" proposals, in the places they hold, by
+// how many cards their note helped (F-0754): the rule that helps most is the one
+// a check saves most. Unread answers leave the order as it is.
+func orderDreamChecks(repoDir string, views []DreamView) {
+	var at []int
+	for i, v := range views {
+		if v.Kind == dreamKindCheck && !v.Stale() {
+			at = append(at, i)
+		}
+	}
+	if len(at) == 0 {
+		return
+	}
+	cards, err := noteCardCounts(repoDir)
+	if err != nil {
+		return
+	}
+	checks := make([]DreamView, len(at))
+	for i, j := range at {
+		checks[i] = views[j]
+	}
+	slices.SortStableFunc(checks, func(a, b DreamView) int { return cards[b.Target].Helped - cards[a.Target].Helped })
+	for i, j := range at {
+		views[j] = checks[i]
+	}
 }
 
 // dreamTargetTitle is the title of what p changes, "" when it was deleted: it

@@ -45,6 +45,14 @@ func (b *Binder) EntityAt(session string, at time.Time) string {
 	return e
 }
 
+// entityOfCall is the entity a tool call of a transcript counts on, as its
+// tokens do: agent is its subagent, "" on the main thread, and spawned that
+// subagent's first message.
+func (b *Binder) entityOfCall(session, agent string, spawned, at time.Time) string {
+	e, _ := b.att.entity(b.bySess[session], map[string]time.Time{agent: spawned}, msg{ts: at, agent: agent})
+	return e
+}
+
 // Sessions are the sessions with a binding that resolves to id, sorted.
 func (b *Binder) Sessions(id string) []string {
 	var out []string

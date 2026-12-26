@@ -42,9 +42,9 @@ type NoteOutcome struct {
 //
 // when (F-0457) are the note's declared triggers and gist (F-0459) its
 // one-line gist ("" for none), validated with the tags: an invalid one aborts
-// before any side effect.
-func CreateNote(repoDir, projDir, title, body string, informs, facets, components, when []string, gist string, forbid []string, durable, force bool) (store.Note, error) {
-	in := noteInput{title: title, body: body, informs: informs, facets: facets, components: components, when: when, gist: gist, forbid: forbid, durable: durable, force: force}
+// before any side effect. questions (F-0742) are what the note answers.
+func CreateNote(repoDir, projDir, title, body string, informs, facets, components, when []string, gist string, forbid []string, durable, force bool, questions ...string) (store.Note, error) {
+	in := noteInput{title: title, body: body, informs: informs, facets: facets, components: components, when: when, gist: gist, forbid: forbid, durable: durable, force: force, questions: questions}
 	in.by = docAuthor(projDir) // outside the backend lock (F-0621)
 	var n store.Note
 	// Reads, id mint and writes run inside the backend lock's critical section
@@ -62,11 +62,20 @@ func CreateNote(repoDir, projDir, title, body string, informs, facets, component
 	return n, nil
 }
 
+// checkAlways refuses an agent actor that gives a note the condition always
+// (F-0748): the note enters every card, which is a person's call.
+func checkAlways(before, after []string) error {
+	if slices.Contains(before, domain.TriggerAlways) || !slices.Contains(after, domain.TriggerAlways) {
+		return nil
+	}
+	return CheckOwnerAct("giving a note the condition '" + domain.TriggerAlways + "', or a new text to one that has it,")
+}
+
 // noteInput is what a new note is made of, as the caller passed it.
 type noteInput struct {
 	title, body, gist                 string
 	informs, facets, components, when []string
-	forbid                            []string
+	forbid, questions                 []string
 	fromIdea                          string
 	durable, force                    bool
 	by                                DocAuthor // who writes it, resolved before the lock (F-0621)
@@ -87,14 +96,21 @@ func createNoteLocked(repoDir string, in noteInput) (store.Note, error) {
 		return store.Note{}, err
 	}
 	normComponents := domain.NormalizeComponents(in.components)
-	normWhen, err := domain.NormalizeTriggers(in.when)
+	normWhen, err := domain.NormalizeNoteTriggers(in.when)
 	if err != nil {
+		return store.Note{}, err
+	}
+	if err := checkAlways(nil, normWhen); err != nil {
 		return store.Note{}, err
 	}
 	if gist != "" {
 		if gist, err = domain.NormalizeGist(gist); err != nil {
 			return store.Note{}, err
 		}
+	}
+	questions, err := domain.NormalizeQuestions(in.questions)
+	if err != nil {
+		return store.Note{}, err
 	}
 	cleaned, err := validateInforms(repoDir, in.informs)
 	if err != nil {
@@ -123,6 +139,7 @@ func createNoteLocked(repoDir string, in noteInput) (store.Note, error) {
 		ID:         id,
 		Title:      title,
 		Forbid:     normForbid,
+		Questions:  questions,
 		State:      domain.NoteActive,
 		Informs:    cleaned,
 		Facets:     normFacets,
@@ -359,7 +376,7 @@ func supersedeNotes(repoDir, projDir string, ids []string, title, body, gist, re
 func writeSuccessor(repoDir string, ids []string, title, body, gist, reason string, merge, force, beside bool, link []string, by DocAuthor, dry bool, pair ...string) ([]NoteOutcome, store.Note, string, error) {
 	var outs []NoteOutcome
 	var olds []store.Note
-	var facets, comps, informs, when, forbidAll []string
+	var facets, comps, informs, when, forbidAll, questions []string
 	union := func(dst *[]string, src []string) {
 		for _, s := range src {
 			if !slices.Contains(*dst, s) {
@@ -387,7 +404,9 @@ func writeSuccessor(repoDir string, ids []string, title, body, gist, reason stri
 		union(&informs, old.Informs)
 		union(&when, old.When)
 		union(&forbidAll, old.Forbid)
+		questions = append(questions, old.Questions...)
 	}
+	when = domain.UnionTriggers(when)
 	if len(link) > 0 { // the successor also informs these (F-0698), in this commit
 		cleaned, err := validateInforms(repoDir, link)
 		if err != nil {
@@ -433,11 +452,19 @@ func writeSuccessor(repoDir string, ids []string, title, body, gist, reason stri
 			return nil, store.Note{}, "", err
 		}
 	}
+	if err := checkAlways(nil, when); err != nil { // a new text for every card is a person's call too
+		return nil, store.Note{}, "", err
+	}
 	if dry {
 		return nil, store.Note{}, "", errDryRun
 	}
 	succ := store.Note{ID: newID, Title: t, State: domain.NoteActive, Informs: informs, Facets: facets,
 		Components: comps, When: when, Gist: gist, Forbid: forbid, CreatedAt: now, UpdatedAt: now}
+	// F-0742: the successor answers what the old notes answered, the first
+	// QuestionsMax of them.
+	if questions = domain.DedupeQuestions(questions); len(questions) > 0 {
+		succ.Questions = questions[:min(len(questions), domain.QuestionsMax)]
+	}
 	if err := store.SaveNote(repoDir, succ); err != nil {
 		return nil, store.Note{}, "", err
 	}
@@ -641,7 +668,7 @@ func SetNoteForbid(repoDir, projDir, id string, words []string) (store.Note, err
 // set is a successful no-op with no commit. Appends note.when and syncs the
 // backend + docs.lock in projDir.
 func SetNoteWhen(repoDir, projDir, id string, when []string) (store.Note, error) {
-	norm, err := domain.NormalizeTriggers(when)
+	norm, err := domain.NormalizeNoteTriggers(when)
 	if err != nil {
 		return store.Note{}, err
 	}
@@ -660,6 +687,9 @@ func SetNoteWhen(repoDir, projDir, id string, when []string) (store.Note, error)
 		}
 		if slices.Equal(n.When, norm) {
 			return "", nil // unchanged: writes nothing, surfaces as ErrNothingToCommit
+		}
+		if err := checkAlways(n.When, norm); err != nil {
+			return "", err
 		}
 		n.When = norm
 		n.UpdatedAt = time.Now().UTC()

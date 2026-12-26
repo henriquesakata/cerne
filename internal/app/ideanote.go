@@ -17,6 +17,7 @@ type NoteFromIdeaOptions struct {
 	Facets, Components       []string
 	SetFacets, SetComponents bool
 	Informs, When, Forbid    []string
+	Questions                []string
 	Force                    bool
 }
 
@@ -49,7 +50,7 @@ func NoteFromIdea(repoDir, projDir, id string, o NoteFromIdeaOptions) (store.Ide
 		}
 		body := fmt.Sprintf("**Origem:** ideia [[%s]] (capturada em %s)\n\n%s", i.ID, i.CreatedAt.Format(time.DateOnly), text)
 		in := noteInput{
-			title: title, body: body, gist: o.Gist, when: o.When, forbid: o.Forbid, force: o.Force,
+			title: title, body: body, gist: o.Gist, when: o.When, forbid: o.Forbid, force: o.Force, questions: o.Questions,
 			by: by, fromIdea: i.ID, informs: append([]string{i.ID}, o.Informs...), facets: i.Facets, components: i.Components,
 		}
 		if o.SetFacets {

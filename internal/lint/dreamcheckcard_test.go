@@ -13,7 +13,7 @@ func TestSpecCriteria_OfTheCardOfACheck(t *testing.T) {
 	for _, l := range doclang.Langs() {
 		card := doclang.DreamCheckCard(l, doclang.DreamCheck{Note: "N-0001", Quote: "q", Rule: "r", How: "test", Where: "cmd", Message: "m",
 			Passes: "4. ship", Fails: "## Title\n5. stop"})
-		if got := specCriteria([]byte(card)); !slices.Equal(got, []int{1, 2, 3}) {
+		if got := specCriteria([]byte(card)); !slices.Equal(got, []int{1, 2, 3, 4}) {
 			t.Errorf("%s: criteria = %v:\n%s", l, got, card)
 		}
 	}

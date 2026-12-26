@@ -33,8 +33,8 @@
     }
   },
   "tools": [
-    { "name": "status", "description": "Feature states and the epics rollup: what exists and in which lifecycle state, plus the caveats (CV-) in force." },
-    { "name": "brief", "description": "The whole project roster as id, state and title per entity, no paths." },
+    { "name": "status", "description": "Open cards and open epics, finished ones counted, plus the caveats (CV-) in force; all returns every card." },
+    { "name": "brief", "description": "The live project map as id, state and title per entity, no paths; finished work is counted, all lists everything." },
     { "name": "next", "description": "Active features grouped by their next action, plus the documentation debts lint finds." },
     { "name": "search", "description": "Find entities by subject: a summary with the knowledge in force first; details on request." },
     { "name": "show", "description": "Read one entity by id: its metadata and its documents." },

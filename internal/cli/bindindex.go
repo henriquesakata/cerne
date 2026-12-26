@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"io"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -17,13 +18,14 @@ import (
 // printTaskIndex ends a binding point — feature start, work start --ref,
 // handoff take, a subagent's start — with the notes that inform task id (rings
 // a to c of the package: the top notes.suggest_max by measured use in their
-// context, each with why it appeared, then the count of the rest; never a
+// context, each with why it appeared, then the count of the rest, after the
+// rules of every card, which the top does not count; never a
 // body) and the package command. A work start or a take passes its W- id: the
 // last line then names the created work too, so `… | tail -1` keeps binding
 // (runHookBindWork's workCreatedRe). Fail-open: an index it cannot build
 // prints nothing.
 func printTaskIndex(w io.Writer, projDir, repoDir, id, work string, command bool) {
-	items, err := app.TaskIndex(repoDir, id)
+	items, err := app.TaskIndex(repoDir, id, app.CoveredNotes(filepath.Dir(repoDir), repoDir, projDir, nil, true))
 	if err != nil {
 		return
 	}
@@ -34,16 +36,24 @@ func printTaskIndex(w io.Writer, projDir, repoDir, id, work string, command bool
 		// F-0700 crit. 5: the same command binding point again in the session.
 		fmt.Fprintf(w, "Notes already shown for %s in this session: %s (the list: cerne context %s)\n", id, strings.Join(app.BindShownNotes(cache, sess, id), ", "), id)
 	} else {
+		var rules []app.ContextItem // F-0748: on top of the cap and out of the cut, never in the place of a linked note
+		for _, it := range items {
+			if it.Ring == "f" {
+				rules = append(rules, it)
+			}
+		}
+		items = slices.DeleteFunc(items, func(it app.ContextItem) bool { return it.Ring == "f" })
 		items, left, why := cutList(cache, repoDir, id, items, time.Now()) // F-0717
-		if len(items) > 0 {
-			fmt.Fprintf(w, "Notes that inform %s (by a link, a cited path or a shared component; a body: cerne show <id>):\n", id)
+		if len(rules)+len(items) > 0 {
+			fmt.Fprintf(w, "Notes that inform %s (by a link, a cited path, a shared component or a rule of every card; a body: cerne show <id>):\n", id)
 		}
 		use := app.NoteUseByContext(cache)
 		items = app.OrderByUse(items, func(it app.ContextItem) app.NoteContext {
 			_, c := indexReason(it, id)
 			return app.NoteContext{Note: it.ID, Context: c}
 		}, use)
-		shown := items[:min(len(items), project.NoteSuggestMax(projDir))]
+		most := min(len(items), project.NoteSuggestMax(projDir))
+		shown := slices.Concat(rules, items[:most])
 		contexts := map[string]string{}
 		for _, it := range shown {
 			reason, c := indexReason(it, id)
@@ -69,7 +79,7 @@ func printTaskIndex(w io.Writer, projDir, repoDir, id, work string, command bool
 			_ = app.MarkBindNotesShown(cache, sess, id, ids)
 		}
 		var cut []string
-		for _, it := range items[len(shown):] {
+		for _, it := range items[most:] {
 			cut = append(cut, it.ID)
 		}
 		app.RecordNoteCut(cache, time.Now(), id, sess, len(shown), cut) // F-0721
@@ -77,7 +87,7 @@ func printTaskIndex(w io.Writer, projDir, repoDir, id, work string, command bool
 			fmt.Fprintf(w, "  and %d more: cerne context %s\n", rest, id)
 		}
 		if len(left) > 0 {
-			fmt.Fprintf(w, "Left out (they did not serve %s): %s. All of them: cerne context %s\n", why, namedIDs(left), id)
+			fmt.Fprintf(w, "Left out (they did not serve %s): %s. All of them: cerne context %s --all\n", why, app.NamedIDs(left), id)
 		}
 	}
 	if precs, err := app.TaskPrecedents(repoDir, id); err == nil && len(precs) > 0 { // F-0696
@@ -92,9 +102,6 @@ func printTaskIndex(w io.Writer, projDir, repoDir, id, work string, command bool
 	}
 	fmt.Fprintf(w, "Task package: cerne context %s\n", id)
 }
-
-// leftOutIDs caps the ids the left-out line names.
-const leftOutIDs = 10
 
 // cutList drops from a binding point's list what did not serve the card's epic
 // or the cards that got it in the same context; left is what it dropped, in
@@ -114,25 +121,7 @@ func cutList(cache, repoDir, id string, items []app.ContextItem, now time.Time) 
 			kept = append(kept, it)
 		}
 	}
-	switch {
-	case !groups.Context:
-		why = "the delivered cards of epic " + epic
-	case !groups.Epic:
-		why = "the delivered cards that got them in the same context"
-	default:
-		why = "the delivered cards of epic " + epic + " or those that got them in the same context"
-	}
-	return kept, left, why
-}
-
-// namedIDs is the first leftOutIDs of ids, and how many it does not name.
-func namedIDs(ids []string) string {
-	n := min(len(ids), leftOutIDs)
-	out := strings.Join(ids[:n], ", ")
-	if len(ids) > n {
-		out += fmt.Sprintf(" and %d more", len(ids)-n)
-	}
-	return out
+	return kept, left, app.NotServedBy(groups, epic)
 }
 
 // indexReason is why a ring item reached the binding point, in words, and the
@@ -145,6 +134,8 @@ func indexReason(it app.ContextItem, task string) (reason, context string) {
 			return "fires on edits to " + p, "path:" + p
 		}
 		return "cites " + it.Why, "path:" + it.Why
+	case "f":
+		return "holds in every card", "always"
 	case "c":
 		return "shares component " + it.Why, "component:" + it.Why
 	}

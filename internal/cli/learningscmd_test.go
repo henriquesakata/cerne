@@ -5,12 +5,14 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/henriquesakata/cerne/internal/app"
 	"github.com/henriquesakata/cerne/internal/domain"
+	"github.com/henriquesakata/cerne/internal/lint"
 	"github.com/henriquesakata/cerne/internal/store"
 )
 
@@ -326,11 +328,50 @@ func TestFeatureLearningsSkipSeveral(t *testing.T) {
 
 // F-0656 crit. 5: the help and the tail of the list say an erratum or a link after the conclusion triages.
 func TestLearningsTextsSayErrataAndLinkTriage(t *testing.T) {
+	if tail := learningsTail("F-0001"); !strings.Contains(tail, "'"+lint.EnforceMarkWord+" N-x' next to it") { // F-0754 crit. 13
+		t.Errorf("tail lacks the mark: %q", tail)
+	}
 	if tail := learningsTail("F-0001"); !strings.Contains(tail, "'cerne note link N-x --informs F-0001', after the conclusion already takes this card off the list") {
 		t.Errorf("tail = %q", tail)
 	}
 	out, err := execCerne(t, "feature", "learnings", "--help")
 	if err != nil || !strings.Contains(out, "got an erratum or was linked to it") {
 		t.Errorf("help lacks the errata/link rule: %v\n%s", err, out)
+	}
+}
+
+// F-0747 crit. 5, 10: the flag, its refusal without --skip, and the closing
+// guidance and the help that say when to use it.
+func TestFeatureLearningsSkipCoveredBy(t *testing.T) {
+	projDir, _, repoDir := setupProject(t)
+	seedResultFeatures(t, repoDir, domain.StateImplemented)
+	writeDoc(t, repoDir, "F-0001", "result.md", realDoc("F-0001", learnBody))
+	seedLearnNote(t, repoDir, "N-0001", "x", nil, nil, domain.NoteActive, time.Date(2020, 1, 1, 0, 0, 0, 0, time.UTC))
+	commitBackend(t, repoDir)
+
+	if out, err := execCerne(t, "feature", "learnings", "--covered-by", "N-0001", "--dir", projDir); err == nil || !strings.Contains(err.Error(), "--covered-by only applies with --skip") {
+		t.Fatalf("--covered-by alone: %v\n%s", err, out)
+	}
+	out, _ := execCerne(t, "feature", "learnings", "--since", "2026-01-01", "--dir", projDir)
+	if !strings.Contains(out, "a note older than the card already said it: cerne feature learnings --skip F-NNNN --covered-by N-x") {
+		t.Errorf("the closing guidance does not name the flag:\n%s", out)
+	}
+	if out, err := execCerne(t, "feature", "learnings", "--skip", "F-0001", "--covered-by", "N-0099", "--dir", projDir); !errors.Is(err, app.ErrNoSuchNote) {
+		t.Fatalf("unknown note: %v\n%s", err, out)
+	}
+	if out, err := execCerne(t, "feature", "learnings", "--skip", "F-0001", "--covered-by", "N-0001", "--dir", projDir); err != nil {
+		t.Fatalf("skip: %v\n%s", err, out)
+	}
+	evs, err := store.ReadEvents(repoDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.ContainsFunc(evs, func(e domain.Event) bool {
+		return e.Type == "feature.learnings_triaged" && e.Payload["covered_by"] == "N-0001"
+	}) {
+		t.Error("the event does not carry the note")
+	}
+	if help, _ := execCerne(t, "feature", "learnings", "--help"); !strings.Contains(help, "already said") || !strings.Contains(help, "--covered-by") {
+		t.Errorf("the help does not explain --covered-by:\n%s", help)
 	}
 }

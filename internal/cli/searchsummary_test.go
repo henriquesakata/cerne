@@ -106,19 +106,21 @@ func TestSearchSummary(t *testing.T) {
 	}
 }
 
-// F-0720 crit. 3, 5: with no knowledge above the floor there is no group title
-// nor a list title; with nothing left out there is no closing line.
+// F-0720 crit. 3, 5: with no knowledge above the floor there is no group title;
+// with nothing left out there is no closing line. F-0742 crit. 4: the answer
+// says nothing in force covers the search, and titles the rest.
 func TestSearchSummaryWithoutGroupOrLeftovers(t *testing.T) {
 	projDir, _, repoDir := setupProject(t)
 	id := newFeature(t, projDir, "Cartao 1", 1)
 	writeDoc(t, repoDir, id, "spec.md", realDoc(id, "As parcelas do cartao no extrato."))
-	want := "Building index...\n" + cardLines(1)
+	want := "Building index...\n" + nothingLine + "\nOther results:\n" + cardLines(1)
 	if got := search(t, projDir, "parcelas"); got != want {
 		t.Fatalf("summary = %q, want %q", got, want)
 	}
 }
 
-// F-0720 crit. 1: a superseded entity says by which, on its one line.
+// F-0720 crit. 1: a superseded entity says by which, on its one line; F-0742
+// crit. 4: none is in force.
 func TestSearchSummarySuperseded(t *testing.T) {
 	projDir, _, repoDir := setupProject(t)
 	now := time.Now().UTC()
@@ -131,7 +133,7 @@ func TestSearchSummarySuperseded(t *testing.T) {
 		}
 	}
 	writeDoc(t, repoDir, "F-0001", "spec.md", realDoc("F-0001", "Emitir boleto."))
-	want := "Building index...\nF-0001 [superseded → F-0002] Boletos\n"
+	want := "Building index...\n" + nothingLine + "\nOther results:\nF-0001 [superseded → F-0002] Boletos\n"
 	if got := search(t, projDir, "boleto"); got != want {
 		t.Fatalf("summary = %q, want %q", got, want)
 	}

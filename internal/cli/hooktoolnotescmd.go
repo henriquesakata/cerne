@@ -142,6 +142,9 @@ func runHookToolNotes(cmd *cobra.Command, format string, after bool) {
 		return // F-0434
 	}
 	recordSessionMode(cacheDir, in, format == "copilot")
+	if !after && ti.Command != "" {
+		_ = app.SeeEnforceCommand(cacheDir, projDir, in.SessionID, in.AgentID, ti.Command) // F-0754
+	}
 	compactResume := ""
 	if after && in.AgentID == "" && (in.cursor() || format == "copilot") { // the resume is the parent's, not a subagent's (B-0148)
 		compactResume = consumePendingCompactionBlock(in.CWD, cacheDir, repoDir, in.SessionID, time.Now().UTC())
@@ -213,7 +216,7 @@ func commandNotesBlock(cacheDir, repoDir, projDir, sess, command, suffix string)
 	var notes, hints string
 	var ids []string
 	if project.NotesOnBash(projDir) {
-		notes, ids = projectNotesBlock(cacheDir, repoDir, sess, command, suffix, project.UnreviewedMark(projDir))
+		notes, ids = projectNotesBlock(cacheDir, repoDir, projDir, sess, command, suffix, project.UnreviewedMark(projDir))
 		hints = hintsBlock(cacheDir, sess, command, suffix)
 	}
 	return joinBlocks(caveats, notes, hints), ids
@@ -280,10 +283,11 @@ func hintsBlock(cacheDir, sess, command, suffix string) string {
 }
 
 // projectNotesBlock lists up to 3 not-yet-shown active notes whose bash:
-// trigger matches command, under a header naming the matched words (suffix
+// trigger matches command, the ones that helped a card on it first, and counts
+// the rest with the command that lists them (F-0748), under a header naming the matched words (suffix
 // marks a command that already ran; mark is notes.unreviewed_mark), or "" (no index, no match, no usable
 // session, any failure).
-func projectNotesBlock(cacheDir, repoDir, sess, command, suffix string, mark bool) (string, []string) {
+func projectNotesBlock(cacheDir, repoDir, projDir, sess, command, suffix string, mark bool) (string, []string) {
 	if _, err := os.Stat(filepath.Join(cacheDir, "index.db")); err != nil {
 		return "", nil
 	}
@@ -294,15 +298,21 @@ func projectNotesBlock(cacheDir, repoDir, sess, command, suffix string, mark boo
 		return "", nil
 	}
 	seen := app.SeenNotes(cacheDir, sess)
-	var shown []app.CommandNote
-	for _, n := range notes {
-		if !seen[n.ID] && len(shown) < 3 {
-			shown = append(shown, n)
-		}
-	}
-	if len(shown) == 0 {
+	fresh := slices.DeleteFunc(notes, func(n app.CommandNote) bool { return seen[n.ID] })
+	fresh = uncovered(cacheDir, repoDir, projDir, fresh, func(n app.CommandNote) string { return n.ID })
+	if len(fresh) == 0 {
 		return "", nil
 	}
+	var triggers []string
+	for _, n := range fresh {
+		if !slices.Contains(triggers, n.Words) {
+			triggers = append(triggers, n.Words)
+		}
+	}
+	shown := firstThree(repoDir, fresh, func(n app.CommandNote) string { return n.ID }, func(c string) bool {
+		w, ok := strings.CutPrefix(c, "bash:")
+		return ok && slices.Contains(triggers, w) || c == app.DeliveryBash // an answer from before the context named the trigger
+	})
 	var ids, words []string
 	for _, n := range shown {
 		ids = append(ids, n.ID)
@@ -318,14 +328,43 @@ func projectNotesBlock(cacheDir, repoDir, sess, command, suffix string, mark boo
 	// The target is each note's own trigger, never the command: a command can
 	// carry a token (B-0110).
 	for _, n := range shown {
-		app.RecordNoteDeliveries(cacheDir, time.Now(), app.DeliveryBash, n.Words, sess, []string{n.ID})
+		app.RecordContextDeliveries(cacheDir, time.Now(), app.DeliveryBash, n.Words, sess, []string{n.ID}, map[string]string{n.ID: "bash:" + n.Words})
 	}
 	var b strings.Builder
 	fmt.Fprintf(&b, "cerne notes on %s%s:", strings.Join(words, ", "), suffix)
 	for _, n := range shown {
 		b.WriteString(noteLine(n.ID, n.Title, n.Gist, n.Unreviewed && mark))
 	}
+	if rest := len(fresh) - len(shown); rest > 0 { // the triggers, never the command (B-0110)
+		fmt.Fprintf(&b, "\n(+%d: cerne note list --when %s)", rest, shellArg("bash:"+strings.Join(triggers, " && ")))
+	}
 	return b.String(), ids
+}
+
+// firstThree is the first 3 of notes. Past 3, the ones that helped a delivered
+// card in a context there takes come first (F-0748).
+func firstThree[T any](repoDir string, notes []T, id func(T) string, there func(context string) bool) []T {
+	if len(notes) <= 3 {
+		return notes
+	}
+	helped := app.NotesThatHelped(repoDir, there)
+	first := func(n T) int {
+		if helped[id(n)] {
+			return 0
+		}
+		return 1
+	}
+	out := slices.Clone(notes)
+	slices.SortStableFunc(out, func(a, b T) int { return first(a) - first(b) })
+	return out[:3]
+}
+
+// shellArg is s quoted for a shell when it needs to be.
+func shellArg(s string) string {
+	if strings.ContainsAny(s, " \t'\"") {
+		return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
+	}
+	return s
 }
 
 // mergeCmdRe matches a PR/MR merge at a command position: line start, after
@@ -379,4 +418,15 @@ func denyAgentMerge(cmd *cobra.Command, in hookInput, format string) bool {
 	}
 	recordHook(cwd, in, format, app.HookRecord{Hook: app.HookGate, Event: "PreToolUse", Bytes: len(mergeDenyReason)}) // F-0668: a gate refusal
 	return true
+}
+
+// uncovered drops from the notes a hook is about to push the ones a check
+// enforces (F-0754).
+func uncovered[T any](cacheDir, repoDir, projDir string, notes []T, id func(T) string) []T {
+	ids := make([]string, len(notes)) // never nil: nil asks about every note
+	for i, n := range notes {
+		ids[i] = id(n)
+	}
+	covered := app.CoveredNotes(cacheDir, repoDir, projDir, ids, true)
+	return slices.DeleteFunc(notes, func(n T) bool { return covered[id(n)] })
 }

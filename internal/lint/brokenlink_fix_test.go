@@ -15,10 +15,10 @@ func TestBrokenLinkSuggestsLastID(t *testing.T) {
 	if len(got) != 2 {
 		t.Fatalf("findings = %+v, want 2", got)
 	}
-	if want := "broken wiki-link [[N-0009]] — no such id; the last N- id is N-0003: point the link to an existing id ('cerne brief' lists them) or remove it, then 'cerne push'"; got[0].Detail != want {
+	if want := "broken wiki-link [[N-0009]] — no such id; the last N- id is N-0003: point the link to an existing id ('cerne brief --all' lists them) or remove it, then 'cerne push'"; got[0].Detail != want {
 		t.Errorf("detail = %q, want %q", got[0].Detail, want)
 	}
-	if want := "broken wiki-link [[Z-0001]] — no such id: point the link to an existing id ('cerne brief' lists them) or remove it, then 'cerne push'"; got[1].Detail != want {
+	if want := "broken wiki-link [[Z-0001]] — no such id: point the link to an existing id ('cerne brief --all' lists them) or remove it, then 'cerne push'"; got[1].Detail != want {
 		t.Errorf("unknown prefix Z-: detail = %q, want %q", got[1].Detail, want)
 	}
 }

@@ -34,13 +34,14 @@ const (
 	dropTableSQL  = `DROP TABLE IF EXISTS docs`
 	dropMetaSQL   = `DROP TABLE IF EXISTS meta`
 	createMetaSQL = `CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT)`
-	// entity_id, title and body are searchable; the remaining columns are
-	// metadata carried along for display only.
+	// entity_id, title, body and questions are searchable; the remaining columns
+	// are metadata carried along for display only. questions (F-0742) is last,
+	// so the body keeps its place.
 	createTableSQL = `CREATE VIRTUAL TABLE docs USING fts5(
 		entity_id, kind UNINDEXED, doc UNINDEXED, state UNINDEXED,
-		title, body, superseded_by UNINDEXED)`
-	insertSQL = `INSERT INTO docs (entity_id, kind, doc, state, title, body, superseded_by)
-		VALUES (?, ?, ?, ?, ?, ?, ?)`
+		title, body, superseded_by UNINDEXED, questions)`
+	insertSQL = `INSERT INTO docs (entity_id, kind, doc, state, title, body, superseded_by, questions)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
 	// 5 is the body column; rank is bm25 with default weights.
 	searchSQL = `SELECT entity_id, kind, doc, state, title,
 		snippet(docs, 5, '«', '»', '…', 12), superseded_by
@@ -70,6 +71,7 @@ func experienceOf(repoDir string) func() func(store.Feature) string {
 type row struct {
 	entityID, kind, doc, state, title, body, supersededBy string
 	when                                                  []string // an active note's declared triggers (F-0457)
+	questions                                             string   // a note's, one per line (F-0742)
 }
 
 // Result is one search hit, ordered by bm25 rank.
@@ -194,12 +196,13 @@ func cloneHead(repoDir string) string {
 }
 
 // setHead records the clone head the index now reflects, in the caller's
-// transaction (the same one that wrote synced_at).
+// transaction (the same one that wrote synced_at), and marks that the notes'
+// questions are indexed up to it (hasQuestionsSQL).
 func setHead(tx *sql.Tx, head string) error {
 	if head == "" {
 		return nil
 	}
-	_, err := tx.Exec(`INSERT OR REPLACE INTO meta (key, value) VALUES ('indexed_head', ?)`, head)
+	_, err := tx.Exec(`INSERT OR REPLACE INTO meta (key, value) VALUES ('indexed_head', ?), ('questions_head', ?)`, head, head)
 	return err
 }
 
@@ -225,7 +228,7 @@ func insertRows(tx *sql.Tx, rows []row) error {
 	}
 	defer stmt.Close()
 	for _, r := range rows {
-		if _, err := stmt.Exec(r.entityID, r.kind, r.doc, r.state, r.title, foldIdentifiers(r.body), r.supersededBy); err != nil {
+		if _, err := stmt.Exec(r.entityID, r.kind, r.doc, r.state, r.title, foldIdentifiers(r.body), r.supersededBy, foldIdentifiers(r.questions)); err != nil {
 			return err
 		}
 	}
@@ -280,6 +283,14 @@ func Update(repoDir, dbPath string, ids []string, syncedAt time.Time) error {
 	}
 	if hasWhen < 2 {
 		return errNoWhenTable
+	}
+	// Likewise an index without the questions column (F-0742).
+	var hasQuestions int
+	if err := tx.QueryRow(hasQuestionsSQL).Scan(&hasQuestions); err != nil {
+		return err
+	}
+	if hasQuestions == 0 {
+		return errNoQuestions
 	}
 	var hasExperiences int
 	if err := tx.QueryRow(hasExperiencesSQL).Scan(&hasExperiences); err != nil {
@@ -362,6 +373,17 @@ func IDsFromPaths(paths []string) []string {
 	}
 	return slices.Sorted(maps.Keys(seen))
 }
+
+// hasQuestionsSQL is 1 when the index has every note's questions (F-0742): the
+// column, and the mark setHead leaves at the head last indexed. An older cerne
+// writing to the same index moves indexed_head alone and inserts rows without
+// questions, so the two differ until a rebuild.
+const hasQuestionsSQL = `SELECT count(*) FROM pragma_table_info('docs') WHERE name = 'questions'
+	AND (SELECT value FROM meta WHERE key = 'indexed_head') IS (SELECT value FROM meta WHERE key = 'questions_head')`
+
+// errNoQuestions makes Update fail on an index without them, so the caller
+// rebuilds it whole.
+var errNoQuestions = errors.New("index lacks note questions; rebuild it")
 
 // Search runs an FTS5 MATCH query against the index at dbPath and returns up
 // to limit results ordered by bm25 rank. The user string is passed through
@@ -712,7 +734,7 @@ func runbookRow(repoDir string, rb store.Runbook) (row, error) {
 
 func noteRow(repoDir string, n store.Note) (row, error) {
 	r := row{entityID: n.ID, kind: "note", state: string(n.State),
-		title: n.Title, supersededBy: n.SupersededBy}
+		title: n.Title, supersededBy: n.SupersededBy, questions: strings.Join(n.Questions, "\n")}
 	if n.State == domain.NoteActive {
 		r.when = n.When
 	}

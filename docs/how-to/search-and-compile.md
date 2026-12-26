@@ -2,7 +2,7 @@
 
 [Documentation map](../../README.md#where-to-start)
 
-Use `cerne search "<words>"` when you know a word from the thing you want. Use `cerne ask "<question>"` for a question in plain language; it ranks the sources and cites them. `cerne brief` is the cheap map of every entity: `id  state  title`. `cerne guide "<question>"` answers how to use cerne itself.
+Use `cerne search "<words>"` when you know a word from the thing you want. Use `cerne ask "<question>"` for a question in plain language; it ranks the sources and cites them. `cerne brief` is the cheap map of what is live: `id  state  title`, with finished work counted (`--all` lists everything). `cerne guide "<question>"` answers how to use cerne itself.
 
 `cerne search` answers a summary, one line per entity: the knowledge in force first, then five other results and the active works. Read one item with `cerne show <id>`. When you need to compare passages, add `--details` for snippets, matching documents and closed works; `--works` lists every matching work.
 
@@ -22,6 +22,14 @@ B-0003 [done] Retry button stays disabled
 F-0021 [approved] Retry failed webhooks
 3 more results and 1 closed work: cerne search 'payment retry' --details; read one with cerne show <id>
 ```
+
+A note can also be found by the questions it answers, in the words of whoever does not know it yet:
+
+```bash
+cerne note questions N-0007 "can a card be charged twice?" "pagamento cobrado duas vezes"
+```
+
+The group in force only lists what covers enough of your words. When nothing does, the answer says `Nothing in force covers this search.` and lists the other results: try another word, read them as history, and record a note once you know the answer.
 
 The wiki is a per-module summary written from your current docs. You do not need it on day one. Compile when the project has a few accepted features or an import you want summarized:
 

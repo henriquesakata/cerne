@@ -21,30 +21,36 @@ import (
 
 // The task package (E-0005): what a feature, epic, task or bug needs to start,
 // within a budget — its stage document whole, its epic, and its neighbourhood
-// in five rings, each item an id, a title and a one-line gist (the list order
-// is a, e, b, c, d; the budget cuts from its end):
+// in six rings, each item an id, a title and a one-line gist (the list order
+// is f, a, e, b, c, d; the budget cuts from its end, and never (f)):
 //
 //	(a) what its documents and its epic's cite by [[id]], or what informs them
 //	    (a note, a decision or a reference) — the notes and decisions in force
 //	    with their body, since the author linked them (T-0018);
 //	(b) active notes whose edit: trigger, or whose cited file, matches a path
 //	    its spec or plan cites;
-//	(c) active notes sharing a component with it, the least used one first;
+//	(c) active notes sharing a component with it, the least used one first —
+//	    not the ones only for their subject nor, once there is a plan, the ones
+//	    a file brings, which are counted on demand (F-0748);
 //	(d) up to five active notes the search index ranks for its title and the
 //	    first paragraph of its problem;
 //	(e) the active glossary notes whose term or forbidden word its title, spec
-//	    or plan uses as a whole word (F-0550) — no body; not in TaskIndex.
+//	    or plan uses as a whole word (F-0550) — no body; not in TaskIndex;
+//	(f) up to alwaysMax active notes that hold in every card (F-0748).
 //
 // It reads the bodies of the task, its epic and those ring (a) notes and
 // decisions only: the rest is entity metadata and the search index, opened
 // read-only and never built (criterion 16). No model, no network. TaskIndex,
-// what the binding points print, is the notes of rings (a) to (c), no body.
+// what the binding points print, is the notes of rings (f) and (a) to (c), no body.
 
 // DefaultContextBudget is the package's ceiling in estimated tokens.
 const DefaultContextBudget = 8000
 
 // contentRing caps ring (d).
 const contentRing = 5
+
+// alwaysMax caps ring (f).
+const alwaysMax = 10
 
 // ErrNotATask refuses a package for an id outside the feature family.
 var ErrNotATask = errors.New("a task package is for a feature, epic, task or bug")
@@ -55,7 +61,8 @@ var docSlots = []string{"spec", "plan", "result"}
 // ContextItem is one neighbour of the package. Why is what brought a ring (b)
 // or (c) item in: the trigger or the cited path, the shared component.
 // Sources are the current references informing a note. Body is the content
-// of a note or decision in force the author linked (ring a), "" for the rest.
+// of a note or decision in force the author linked (ring a) with its errata, ""
+// for the rest.
 type ContextItem struct {
 	ID         string   `json:"id"`
 	Kind       string   `json:"kind"`
@@ -69,6 +76,14 @@ type ContextItem struct {
 	Body       string   `json:"body,omitempty"`
 	// Unreadable: a linked body the package could not read (critic L5).
 	Unreadable bool `json:"unreadable,omitempty"`
+}
+
+// LeftOut is a note the package does not list because a `noise` answer rejects
+// it (F-0743).
+type LeftOut struct {
+	ID    string `json:"id"`
+	Title string `json:"title"`
+	Why   string `json:"why"`
 }
 
 // UnreviewedMark ends the line of a note an agent wrote that no person kept (F-0622).
@@ -105,6 +120,7 @@ type TaskPack struct {
 	Epic       *ContextRef    `json:"epic,omitempty"`
 	EpicPlan   string         `json:"epic_plan,omitempty"` // the command that reads the epic's plan, when the task has none
 	Doc        ContextDoc     `json:"doc"`
+	Errata     string         `json:"errata,omitempty"`     // the task's own, which corrects Doc: never cut either (B-0167)
 	OtherDocs  []OtherDoc     `json:"other_docs,omitempty"` // the documents past Doc, named and sized, never their body (F-0564)
 	Items      []ContextItem  `json:"items"`
 	Components []string       `json:"components"`
@@ -114,22 +130,36 @@ type TaskPack struct {
 	Omitted    map[string]int `json:"omitted,omitempty"`
 	// OmittedBodies counts the ring (a) bodies the budget left out.
 	OmittedBodies int `json:"omitted_bodies,omitempty"`
+	// LeftOut are the notes TaskContextCut left out of the neighbourhood.
+	LeftOut []LeftOut `json:"left_out,omitempty"`
+	// AlwaysMore counts the notes of every card past the cap of ring (f).
+	AlwaysMore int `json:"always_more,omitempty"`
+	// Covered are the notes a check enforces, which the package lists only when
+	// something links them (F-0754).
+	Covered []string `json:"covered,omitempty"`
 	// Precedents are up to three delivered cards like this one and what they went
 	// through (F-0696). The budget never cuts them: it cuts the rings first.
 	Precedents []Precedent `json:"precedents,omitempty"`
 
-	demand onDemandSet // what OnDemand counts, recounted at each cut
+	demand  onDemandSet // what OnDemand counts, recounted at each cut
+	leftWhy string      // whom the notes of LeftOut did not serve, all together
 }
 
 // TaskContext assembles the package of id within budget tokens (<= 0: the
 // default).
 func TaskContext(repoDir, id string, budget int) (TaskPack, error) {
-	return taskContext(repoDir, id, budget, true)
+	return taskContext(repoDir, id, budget, true, PackCut{})
+}
+
+// TaskContextCut is TaskContext with what the delivery log and the answers say
+// (F-0743).
+func TaskContextCut(repoDir, id string, budget int, cut PackCut) (TaskPack, error) {
+	return taskContext(repoDir, id, budget, true, cut)
 }
 
 // taskContext is TaskContext, ring (d) only with content: the benchmark of
 // criterion 15 times the package with and without it.
-func taskContext(repoDir, id string, budget int, content bool) (TaskPack, error) {
+func taskContext(repoDir, id string, budget int, content bool, cut PackCut) (TaskPack, error) {
 	if budget <= 0 {
 		budget = DefaultContextBudget
 	}
@@ -149,11 +179,25 @@ func taskContext(repoDir, id string, budget int, content bool) (TaskPack, error)
 	if err != nil {
 		return TaskPack{}, err
 	}
-	p := TaskPack{ID: t.f.ID, Title: t.f.Title, State: string(t.f.State), Items: t.neighbourhood(repoDir, notes, refs, decs, true, content),
+	items, left := t.neighbourhood(repoDir, notes, refs, decs, true, content, cut)
+	p := TaskPack{ID: t.f.ID, Title: t.f.Title, State: string(t.f.State), Items: items,
 		Components: t.f.Components, Budget: budget}
+	var groups NoteRejection
+	for _, n := range left {
+		r := cut.Cut[n.ID]
+		groups.Epic, groups.Context = groups.Epic || r.Epic, groups.Context || r.Context
+		p.LeftOut = append(p.LeftOut, LeftOut{ID: n.ID, Title: n.Title, Why: NotServedBy(r, cut.Epic)})
+	}
+	p.leftWhy = NotServedBy(groups, cut.Epic)
+	p.Covered = slices.Sorted(maps.Keys(cut.Covered))
+	for _, n := range notes {
+		if holdsAlways(n) && !cut.Covered[n.ID] && !slices.ContainsFunc(items, func(it ContextItem) bool { return it.ID == n.ID }) {
+			p.AlwaysMore++
+		}
+	}
 	for i, it := range p.Items { // ring (a) holds only what is in force
 		if it.Ring == "a" && (it.Kind == "note" || it.Kind == "decision") {
-			body, err := linkedBody(filepath.Join(repoDir, "content", it.Kind+"s", it.ID+".md"))
+			body, err := linkedBody(repoDir, it.Kind, it.ID)
 			p.Items[i].Body, p.Items[i].Unreadable = body, err != nil
 		}
 	}
@@ -170,12 +214,17 @@ func taskContext(repoDir, id string, budget int, content bool) (TaskPack, error)
 	if name != "" {
 		p.Doc = ContextDoc{Name: name, Body: t.docs[name]}
 	}
+	errata, err := store.LoadErrata(repoDir, t.f.ID)
+	if err != nil {
+		return TaskPack{}, err
+	}
+	p.Errata = withoutFrontmatter(errata)
 	p.OtherDocs = OtherDocs(name, t.docs)
 	feats, err := store.LoadAllFeatures(repoDir)
 	if err != nil {
 		return TaskPack{}, err
 	}
-	if p.demand, err = onDemand(repoDir, t.f.Components, refs, decs, feats); err != nil {
+	if p.demand, err = onDemand(repoDir, t.f.Components, notes, t.planned(), refs, decs, feats); err != nil {
 		return TaskPack{}, err
 	}
 	p.OnDemand = p.demand.counts(p.Items)
@@ -185,8 +234,9 @@ func taskContext(repoDir, id string, budget int, content bool) (TaskPack, error)
 }
 
 // TaskIndex is what a binding point prints (criterion 9): the notes of rings
-// (a) to (c), in ring order. It loads no feature but the task and its epic.
-func TaskIndex(repoDir, id string) ([]ContextItem, error) {
+// (a) to (c), in ring order, without the covered ones nothing links. It loads
+// no feature but the task and its epic.
+func TaskIndex(repoDir, id string, covered map[string]bool) ([]ContextItem, error) {
 	t, err := loadTask(repoDir, id)
 	if err != nil {
 		return nil, err
@@ -195,7 +245,8 @@ func TaskIndex(repoDir, id string) ([]ContextItem, error) {
 	if err != nil {
 		return nil, err
 	}
-	return t.neighbourhood(repoDir, notes, nil, nil, false, false), nil
+	items, _ := t.neighbourhood(repoDir, notes, nil, nil, false, false, PackCut{Covered: covered})
+	return items, nil
 }
 
 // StageDoc is the document of a feature's stage (F-0338) among the real ones
@@ -289,27 +340,32 @@ func realDocs(repoDir, id string) map[string]string {
 }
 
 // linkedBody is the content of a linked note or decision without its
-// frontmatter and its title heading, which the item line already carries; ""
-// for a stub, an error for a file it cannot read.
-func linkedBody(file string) (string, error) {
-	data, err := os.ReadFile(file)
-	if err != nil || !doccheck.HasRealContent(data) {
+// frontmatter and its title heading, which the item line already carries, and
+// its errata after it (B-0167); "" for a stub with none, an error for a file it
+// cannot read.
+func linkedBody(repoDir, kind, id string) (string, error) {
+	data, err := os.ReadFile(filepath.Join(repoDir, "content", kind+"s", id+".md"))
+	if err != nil {
 		return "", err
 	}
-	lines := strings.Split(strings.ReplaceAll(string(data), "\r\n", "\n"), "\n")
-	if _, rest, opens, closed := doccheck.LeadingBlock(lines); opens && closed {
-		lines = rest
+	errata, err := store.LoadErrata(repoDir, id)
+	if err != nil {
+		return "", err
 	}
-	body := strings.TrimSpace(strings.Join(lines, "\n"))
-	if strings.HasPrefix(body, "# ") {
-		_, body, _ = strings.Cut(body, "\n")
+	body := ""
+	if doccheck.HasRealContent(data) {
+		body = withoutFrontmatter(string(data))
+		if strings.HasPrefix(body, "# ") {
+			_, body, _ = strings.Cut(body, "\n")
+		}
 	}
-	return strings.TrimSpace(body), nil
+	return strings.TrimSpace(strings.TrimSpace(body) + "\n\n" + withoutFrontmatter(errata)), nil
 }
 
 // neighbourhood lists rings (a) to (c), and (d) with content; without full only
-// notes are listed and no other entity is loaded.
-func (t task) neighbourhood(repoDir string, notes []store.Note, refs []store.Reference, decs []store.Decision, full, content bool) []ContextItem {
+// notes are listed and no other entity is loaded. cut leaves out of rings (b)
+// and (c) what a `noise` answer rejects, and orders ring (c) (F-0743).
+func (t task) neighbourhood(repoDir string, notes []store.Note, refs []store.Reference, decs []store.Decision, full, content bool, cut PackCut) (out []ContextItem, left []store.Note) {
 	byID := make(map[string]store.Note, len(notes))
 	for _, n := range notes {
 		byID[n.ID] = n
@@ -328,7 +384,6 @@ func (t task) neighbourhood(repoDir string, notes []store.Note, refs []store.Ref
 	if t.epic != nil {
 		seen[t.epic.ID] = true
 	}
-	var out []ContextItem
 	add := func(id, ring, why string) {
 		if seen[id] {
 			return
@@ -336,6 +391,14 @@ func (t task) neighbourhood(repoDir string, notes []store.Note, refs []store.Ref
 		it := ContextItem{ID: id, Ring: ring, Why: why}
 		if n, ok := byID[id]; ok {
 			if n.State != domain.NoteActive { // a superseded rule never reaches the agent as one in force
+				return
+			}
+			if cut.Covered[id] && ring != "a" && ring != "e" {
+				return
+			}
+			if (ring == "b" || ring == "c") && cut.Cut[id].Noise {
+				seen[id] = true // not back through the search index
+				left = append(left, n)
 				return
 			}
 			it.Kind, it.Title, it.State, it.Gist, it.Sources = "note", n.Title, string(n.State), n.Gist, sources[id]
@@ -381,6 +444,15 @@ func (t task) neighbourhood(repoDir string, notes []store.Note, refs []store.Ref
 			add(id, "a", "")
 		}
 	}
+
+	// (f) the rules of every card (F-0748), before (a): the budget never cuts them.
+	linked := len(out)
+	for _, n := range notes {
+		if holdsAlways(n) && len(out)-linked < alwaysMax {
+			add(n.ID, "f", "")
+		}
+	}
+	out = slices.Concat(out[linked:], out[:linked])
 
 	// (e) the glossary terms the task uses (F-0550), right after (a): the budget
 	// cuts from the end of the list, so they leave after (d), (c) and (b).
@@ -444,7 +516,7 @@ func (t task) neighbourhood(repoDir string, notes []store.Note, refs []store.Ref
 	}
 	var byTag []hit
 	for _, n := range notes {
-		if n.State != domain.NoteActive || seen[n.ID] {
+		if n.State != domain.NoteActive || seen[n.ID] || waitsElsewhere(n, t.planned()) {
 			continue
 		}
 		tag := ""
@@ -466,6 +538,18 @@ func (t task) neighbourhood(repoDir string, notes []store.Note, refs []store.Ref
 		}
 		return strings.Compare(a.id, b.id)
 	})
+	// What helped a delivered card in that component first, what was left
+	// unread there or in the epic last (F-0743).
+	group := func(h hit) int {
+		if cut.Helped[NoteContext{Note: h.id, Context: "component:" + h.why}] {
+			return 0
+		}
+		if _, rejected := cut.Cut[h.id]; rejected {
+			return 2
+		}
+		return 1
+	}
+	slices.SortStableFunc(byTag, func(a, b hit) int { return group(a) - group(b) })
 	for _, h := range byTag {
 		add(h.id, "c", h.why)
 	}
@@ -490,8 +574,28 @@ func (t task) neighbourhood(repoDir string, notes []store.Note, refs []store.Ref
 	if out == nil {
 		out = []ContextItem{}
 	}
-	return out
+	return out, left
 }
+
+// holdsAlways reports an active note of every card (F-0748).
+func holdsAlways(n store.Note) bool {
+	return n.State == domain.NoteActive && slices.Contains(n.When, domain.TriggerAlways)
+}
+
+// waitsElsewhere reports a note that a shared component does not bring
+// (F-0748): one only for its subject, one past the cap of ring (f) and, once
+// the work is planned, one that a file brings when it is edited.
+func waitsElsewhere(n store.Note, planned bool) bool {
+	return slices.Contains(n.When, domain.TriggerSubject) || holdsAlways(n) || planned && holdsOnFile(n)
+}
+
+// holdsOnFile reports a note with an edit: condition.
+func holdsOnFile(n store.Note) bool {
+	return slices.ContainsFunc(n.When, func(w string) bool { return strings.HasPrefix(w, "edit:") })
+}
+
+// planned reports whether the task, or its epic, has a plan.
+func (t task) planned() bool { return t.docs["plan"] != "" || t.epicDocs["plan"] != "" }
 
 // linkedTo lists what is linked to owner, in ring (a) order: what its documents
 // cite, what informs it or an idea it carries, and the relations a person
@@ -639,18 +743,20 @@ const shownIDs = 10
 
 // onDemandSet is what shares a component with the task and may stay on
 // demand (criterion 19), by kind in close order — decisions, references and
-// runbooks in force, rejected or superseded proposals, research — with the components
-// the list commands take.
+// runbooks in force, rejected or superseded proposals, research, the notes a
+// component does not bring (F-0748) — with the components the list commands take.
 type onDemandSet struct {
 	comps string
-	ids   [5][]string
+	ids   [7][]string
 }
 
 // onDemandKinds name the kinds of an onDemandSet, in order.
-var onDemandKinds = [5]string{"decisions", "references", "runbooks", "rejected or superseded proposals", "research"}
+var onDemandKinds = [7]string{"decisions", "references", "runbooks", "rejected or superseded proposals", "research",
+	"notes only for who looks for their subject", "notes that come when their file is edited"}
 
-// onDemand gathers the onDemandSet of a task with components comps.
-func onDemand(repoDir string, comps []string, refs []store.Reference, ds []store.Decision, feats []store.Feature) (onDemandSet, error) {
+// onDemand gathers the onDemandSet of a task with components comps; planned
+// says it has a plan.
+func onDemand(repoDir string, comps []string, notes []store.Note, planned bool, refs []store.Reference, ds []store.Decision, feats []store.Feature) (onDemandSet, error) {
 	set := onDemandSet{comps: strings.Join(comps, ",")}
 	if len(comps) == 0 {
 		return set, nil
@@ -692,6 +798,15 @@ func onDemand(repoDir string, comps []string, refs []store.Reference, ds []store
 			set.ids[4] = append(set.ids[4], q.ID)
 		}
 	}
+	for _, n := range notes {
+		switch {
+		case n.State != domain.NoteActive || !shares(n.Components):
+		case slices.Contains(n.When, domain.TriggerSubject):
+			set.ids[5] = append(set.ids[5], n.ID)
+		case planned && holdsOnFile(n):
+			set.ids[6] = append(set.ids[6], n.ID)
+		}
+	}
 	return set, nil
 }
 
@@ -705,7 +820,7 @@ func (s onDemandSet) counts(items []ContextItem) []OnDemand {
 	for _, it := range items {
 		listed[it.ID] = true
 	}
-	out := make([]OnDemand, len(onDemandKinds))
+	var out []OnDemand
 	for k, ids := range s.ids {
 		o := OnDemand{What: onDemandKinds[k]}
 		var rest []string
@@ -716,7 +831,9 @@ func (s onDemandSet) counts(items []ContextItem) []OnDemand {
 				rest = append(rest, id)
 			}
 		}
-		o.Count = len(rest)
+		if o.Count = len(rest); k >= 5 && o.Count == 0 {
+			continue // the package shows them all
+		}
 		switch {
 		case k == 0 && o.Count > 0:
 			o.Command = "cerne decision list --component " + s.comps
@@ -726,8 +843,12 @@ func (s onDemandSet) counts(items []ContextItem) []OnDemand {
 			o.Command = "cerne research list --component " + s.comps
 		case k == 2 || k == 3:
 			o.Command = showIDs(rest)
+		case k == 5:
+			o.Command = "cerne note list --when subject --component " + s.comps
+		case k == 6:
+			o.Command = "cerne note list --when edit --component " + s.comps
 		}
-		out[k] = o
+		out = append(out, o)
 	}
 	return out
 }
@@ -749,7 +870,7 @@ func showIDs(ids []string) string {
 // passes it, the items of rings (d), (c) and (b) leave from the end, whole
 // lines; then the ring (a) bodies, the longest first; only then what is left
 // drops to id and title (critic L1); and last the ring (a) items leave, from
-// the end, until it fits. The document is never cut.
+// the end, until it fits. The document, its errata and ring (f) are never cut.
 //
 // ponytail: each step renders the whole text again, O(items x text); a few
 // dozen items fit well under the time budget of criterion 15.
@@ -776,7 +897,7 @@ func (p *TaskPack) fit(budget int) {
 		return n == 0 || len(p.Text()) <= limit
 	}
 	n := len(items)
-	for n > 0 && items[n-1].Ring != "a" { // rings (d), (c), (b): the end of the list
+	for n > 0 && items[n-1].Ring != "a" && items[n-1].Ring != "f" { // rings (d), (c), (b): the end of the list
 		if n--; keep(n) {
 			return
 		}
@@ -796,7 +917,7 @@ func (p *TaskPack) fit(budget int) {
 	if p.Compact = true; keep(n) {
 		return
 	}
-	for n > 0 {
+	for n > 0 && items[n-1].Ring != "f" {
 		if n--; keep(n) {
 			return
 		}
@@ -805,7 +926,7 @@ func (p *TaskPack) fit(budget int) {
 
 // ringCounts counts items by ring, every ring present.
 func ringCounts(items []ContextItem) map[string]int {
-	out := map[string]int{"a": 0, "b": 0, "c": 0, "d": 0, "e": 0}
+	out := map[string]int{"a": 0, "b": 0, "c": 0, "d": 0, "e": 0} // never (f)
 	for _, it := range items {
 		out[it.Ring]++
 	}
@@ -886,15 +1007,37 @@ func (p TaskPack) Text() string {
 	if p.Doc.Name != "" {
 		fmt.Fprintf(&b, "\n## %s\n%s\n", p.Doc.Name, p.Doc.Body)
 	}
+	if p.Errata != "" {
+		fmt.Fprintf(&b, "\n## errata\n%s\n", p.Errata)
+	}
 	if line := OtherDocsLine(p.ID, p.OtherDocs); line != "" {
 		fmt.Fprintf(&b, "\n%s\n", line)
 	}
-	b.WriteString("\n## neighbourhood (a: linked · b: a path the spec or plan cites · c: a shared component · d: the search index · e: a glossary term it uses; read one: cerne show <id>)\n")
+	every := ""
+	if slices.ContainsFunc(p.Items, func(it ContextItem) bool { return it.Ring == "f" }) {
+		every = " · f: holds in every card"
+	}
+	fmt.Fprintf(&b, "\n## neighbourhood (a: linked · b: a path the spec or plan cites · c: a shared component · d: the search index · e: a glossary term it uses%s; read one: cerne show <id>)\n", every)
 	for _, it := range p.Items {
 		b.WriteString(it.line(p.Compact))
 	}
-	if len(p.Items) == 0 && !p.Compact {
+	if len(p.Items) == 0 && !p.Compact && len(p.LeftOut) == 0 {
 		fmt.Fprintf(&b, "(empty: nothing links to %s, and no active note matches its paths, components or terms)\n", p.ID)
+	}
+	if p.AlwaysMore > 0 {
+		fmt.Fprintf(&b, "%d more hold in every card: cerne note list --when always\n", p.AlwaysMore)
+	}
+	if n := len(p.Covered); n == 1 {
+		b.WriteString("1 note is covered by a check that fails before the push, and comes only when linked: cerne note list --covered\n")
+	} else if n > 1 {
+		fmt.Fprintf(&b, "%d notes are covered by a check that fails before the push, and come only when linked: cerne note list --covered\n", n)
+	}
+	if len(p.LeftOut) > 0 {
+		ids := make([]string, len(p.LeftOut))
+		for i, n := range p.LeftOut {
+			ids[i] = n.ID
+		}
+		fmt.Fprintf(&b, "Left out (they did not serve %s): %s. All of them: cerne context %s --all\n", p.leftWhy, NamedIDs(ids), p.ID)
 	}
 	if len(p.Precedents) > 0 {
 		b.WriteString("\n## precedents (delivered cards like this one, from the backend: cerne cost <id> for the numbers)\n")

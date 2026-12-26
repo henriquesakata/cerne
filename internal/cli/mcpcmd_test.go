@@ -167,9 +167,12 @@ var allCalls = []struct {
 	args map[string]any
 	cli  []string
 }{
-	{"status", map[string]any{}, []string{"status", "--json"}},
-	{"status", map[string]any{"active": true}, []string{"status", "--json", "--active"}},
+	// F-0744 crit. 6
+	{"status", map[string]any{}, []string{"status", "--json", "--open"}},
+	{"status", map[string]any{"active": true}, []string{"status", "--json", "--open", "--active"}},
+	{"status", map[string]any{"all": true}, []string{"status", "--json"}},
 	{"brief", map[string]any{}, []string{"brief", "--json"}},
+	{"brief", map[string]any{"all": true}, []string{"brief", "--json", "--all"}},
 	{"next", map[string]any{}, []string{"next", "--json"}},
 	{"search", map[string]any{"query": "Postgres", "details": true}, []string{"search", "Postgres", "--json", "--details"}},
 	{"search", map[string]any{"query": "Conta", "limit": 1, "details": true}, []string{"search", "Conta", "--json", "--details", "--limit", "1"}},
@@ -177,6 +180,7 @@ var allCalls = []struct {
 	{"show", map[string]any{"id": "N-0001"}, []string{"show", "N-0001", "--json"}},
 	{"context", map[string]any{"id": "F-0001"}, []string{"context", "F-0001", "--json"}},
 	{"context", map[string]any{"id": "F-0001", "budget": 1}, []string{"context", "F-0001", "--json", "--budget", "1"}},
+	{"context", map[string]any{"id": "F-0001", "all": true}, []string{"context", "F-0001", "--json", "--all"}},
 	{"ask", map[string]any{"question": "qual banco usar?"}, []string{"ask", "qual banco usar?", "--json"}},
 	{"guide", map[string]any{"query": "settings"}, []string{"guide", "settings", "--json"}},
 	{"tags", map[string]any{}, []string{"tags", "--json"}},                           // F-0536 crit. 1
