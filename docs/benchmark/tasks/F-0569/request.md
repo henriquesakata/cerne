@@ -1,3 +1,5 @@
+# Droid (Factory) como agente do projeto: hook install e skill install entregam hooks, skill, instruções e MCP
+
 ## Problema
 
 O cerne guia o agente de código pelo que instala no projeto: instruções, a skill de autoria, os hooks (gate de edição, quadro do início da sessão, lembretes) e o MCP de leitura. Hoje instala isso para cinco agentes: `claude`, `cursor`, `codex`, `gemini` e `copilot` (`internal/hooks/hooks.go:121-127`, detecção em `internal/hooks/hooks.go:131-163`, instalação em `internal/hooks/hooks.go:199-211`). Não há nenhuma linha do Droid no código.
