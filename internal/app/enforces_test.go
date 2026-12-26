@@ -66,7 +66,7 @@ func TestEnforceMarksReadsInFullOnlyOnANewCommit(t *testing.T) {
 	writeIn(t, proj, "untracked.sh", markOf("N-0005"))
 	read := func(want string) {
 		t.Helper()
-		marks, err := EnforceMarks(cache, proj, false)
+		marks, err := cachedEnforceMarks(cache, proj)
 		if err != nil || markNames(marks) != want {
 			t.Fatalf("marks = %q (%v), want %q", markNames(marks), err, want)
 		}
@@ -80,12 +80,12 @@ func TestEnforceMarksReadsInFullOnlyOnANewCommit(t *testing.T) {
 	gitIn(t, proj, "commit", "-q", "-am", "two")
 	read("N-0002@.github/workflows/x.yml N-0006@b.sh")
 
-	if marks, err := EnforceMarks(cache, t.TempDir(), false); err == nil || marks != nil {
+	if marks, err := cachedEnforceMarks(cache, t.TempDir()); err == nil || marks != nil {
 		t.Errorf("outside a repository: %v, %v", marks, err)
 	}
 	other := filepath.Join(t.TempDir(), "wt") // each checkout has its own reading
 	gitIn(t, proj, "worktree", "add", "-q", "--detach", other, "HEAD~1")
-	if marks, err := EnforceMarks(cache, other, false); err != nil || markNames(marks) != "N-0002@.github/workflows/x.yml N-0001@a.sh" {
+	if marks, err := cachedEnforceMarks(cache, other); err != nil || markNames(marks) != "N-0002@.github/workflows/x.yml N-0001@a.sh" {
 		t.Errorf("worktree: %q, %v", markNames(marks), err)
 	}
 	read("N-0002@.github/workflows/x.yml N-0006@b.sh")

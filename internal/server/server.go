@@ -695,7 +695,7 @@ type decisionDetailResponse struct {
 // enforcedBy is the checks in the code that confirm the rule of id (F-0754);
 // code that cannot be read shows none.
 func enforcedBy(repoDir, projDir, id string) []app.Enforcement {
-	marks, _ := app.EnforceMarks(filepath.Dir(repoDir), projDir, true)
+	marks, _ := app.EnforceMarks(projDir)
 	return app.Enforcements(repoDir, projDir, id, marks)
 }
 

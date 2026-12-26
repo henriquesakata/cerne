@@ -264,7 +264,7 @@ func ruleCheckVersion(repoDir, projDir, id, file string) (string, error) {
 var ErrOwnMark = errors.New("the check of a mark is recorded by another agent")
 
 // markedNote is the active note id and its marks as they are now.
-func markedNote(repoDir, projDir, cacheDir, id string) (store.Note, []Enforcement, error) {
+func markedNote(repoDir, projDir, id string) (store.Note, []Enforcement, error) {
 	n, err := store.LoadNote(repoDir, id)
 	if errors.Is(err, store.ErrNotFound) {
 		return n, nil, fmt.Errorf("note %s not found in backend (only a note is checked: a mark does not change how a decision reaches the agent)", id)
@@ -275,7 +275,7 @@ func markedNote(repoDir, projDir, cacheDir, id string) (store.Note, []Enforcemen
 	if n.State != domain.NoteActive {
 		return n, nil, fmt.Errorf("note %s is not active (it is %s): there is nothing to check", id, n.State)
 	}
-	marks, err := EnforceMarks(cacheDir, projDir, true)
+	marks, err := EnforceMarks(projDir)
 	if err != nil {
 		return n, nil, err
 	}
@@ -295,7 +295,7 @@ const ruleCheckOutputMax = 2000
 // neither the file nor the note changed.
 func RecordRuleCheck(repoDir, projDir, cacheDir, id string, in RuleCheckInput) (store.RuleCheck, error) {
 	var k store.RuleCheck
-	_, on, err := markedNote(repoDir, projDir, cacheDir, id)
+	_, on, err := markedNote(repoDir, projDir, id)
 	if err != nil {
 		return k, err
 	}
@@ -383,8 +383,8 @@ func RecordRuleCheck(repoDir, projDir, cacheDir, id string, in RuleCheckInput) (
 // id with its check in place (F-0754). cerne writes it, and not who wants the
 // mark to count: it carries the rule and the check, never the reasons of who
 // made it, the card or its result.
-func RuleCheckRequest(repoDir, projDir, cacheDir, id string) (string, error) {
-	n, on, err := markedNote(repoDir, projDir, cacheDir, id)
+func RuleCheckRequest(repoDir, projDir, id string) (string, error) {
+	n, on, err := markedNote(repoDir, projDir, id)
 	if err != nil {
 		return "", err
 	}

@@ -124,23 +124,47 @@ func enforceMarksAt(projDir, commit, file string) []lint.EnforceMark {
 	return lint.ParseEnforceMarks(file, string(data))
 }
 
-// EnforceMarks reads the marks of the versioned files of projDir. With fresh,
-// or when the commit changed since the last full reading, it reads them all;
-// otherwise only the files that had one, so a mark that went away is seen at
-// once and a new one waits for the next commit. An error means the code could
-// not be read, and then nothing is enforced.
-func EnforceMarks(cacheDir, projDir string, fresh bool) ([]lint.EnforceMark, error) {
-	c := loadEnforceCache(cacheDir, projDir)
-	head, _ := enforceGit(projDir, "rev-parse", "--verify", "-q", "HEAD") // a repository with no commit has none
-	commit := strings.TrimSpace(string(head))
-	if !fresh && commit != "" && commit == c.Commit {
-		return readEnforceMarks(projDir, c.Files), nil
-	}
+// EnforceMarks reads the marks of the versioned files of projDir as they are
+// now, and writes nothing: a read-only server answers with it too. An error
+// means the code could not be read, and then nothing is enforced.
+func EnforceMarks(projDir string) ([]lint.EnforceMark, error) {
+	marks, _, err := scanEnforceMarks(projDir)
+	return marks, err
+}
+
+func scanEnforceMarks(projDir string) ([]lint.EnforceMark, []string, error) {
 	files, err := enforceGrep(projDir, "")
 	if err != nil {
-		return nil, fmt.Errorf("read the %s marks: %w", lint.EnforceMarkWord, err)
+		return nil, nil, fmt.Errorf("read the %s marks: %w", lint.EnforceMarkWord, err)
 	}
-	marks := readEnforceMarks(projDir, files)
+	return readEnforceMarks(projDir, files), files, nil
+}
+
+// enforceHead is the commit of projDir, "" for a repository with none.
+func enforceHead(projDir string) string {
+	head, _ := enforceGit(projDir, "rev-parse", "--verify", "-q", "HEAD")
+	return strings.TrimSpace(string(head))
+}
+
+// cachedEnforceMarks is EnforceMarks for who asks often. It reads every file
+// only when the commit changed since the last full reading; otherwise only the
+// files that had a mark, so one that went away is seen at once and a new one
+// waits for the next commit.
+func cachedEnforceMarks(cacheDir, projDir string) ([]lint.EnforceMark, error) {
+	if c := loadEnforceCache(cacheDir, projDir); c.Commit != "" && c.Commit == enforceHead(projDir) {
+		return readEnforceMarks(projDir, c.Files), nil
+	}
+	return refreshEnforceMarks(cacheDir, projDir)
+}
+
+// refreshEnforceMarks is EnforceMarks that keeps the reading, and which marks
+// went away since the last one.
+func refreshEnforceMarks(cacheDir, projDir string) ([]lint.EnforceMark, error) {
+	c := loadEnforceCache(cacheDir, projDir)
+	marks, files, err := scanEnforceMarks(projDir)
+	if err != nil {
+		return nil, err
+	}
 	now := map[string]string{}
 	for _, m := range marks {
 		now[m.ID] = m.File
@@ -166,7 +190,7 @@ func EnforceMarks(cacheDir, projDir string, fresh bool) ([]lint.EnforceMark, err
 			gone[id] = file
 		}
 	}
-	_ = saveEnforceCache(cacheDir, projDir, enforceCache{Commit: commit, Files: files, Seen: now, Gone: gone}) // unsaved: the next call reads it all again
+	_ = saveEnforceCache(cacheDir, projDir, enforceCache{Commit: enforceHead(projDir), Files: files, Seen: now, Gone: gone}) // unsaved: the next call reads it all again
 	return marks, nil
 }
 
@@ -174,7 +198,7 @@ func EnforceMarks(cacheDir, projDir string, fresh bool) ([]lint.EnforceMark, err
 // that is not in force, and a note that lost its check. The second is said
 // once, so the caller prints what it gets.
 func EnforceFindings(cacheDir, repoDir, projDir string) ([]lint.Finding, error) {
-	marks, err := EnforceMarks(cacheDir, projDir, true)
+	marks, err := refreshEnforceMarks(cacheDir, projDir)
 	if err != nil {
 		return nil, nil // not a repository: there is no code to read
 	}
@@ -276,8 +300,8 @@ type EnforceChange struct {
 
 // EnforceChanges compares the marks of the checkout with those of commit base.
 // A mark whose file changed counts as changed: its check has to be tried again.
-func EnforceChanges(cacheDir, projDir, base string) ([]EnforceChange, error) {
-	now, err := EnforceMarks(cacheDir, projDir, true)
+func EnforceChanges(projDir, base string) ([]EnforceChange, error) {
+	now, err := EnforceMarks(projDir)
 	if err != nil {
 		return nil, err
 	}

@@ -33,7 +33,7 @@ func newNoteCheckCmd(dir *string) *cobra.Command {
 			}
 			id, cacheDir, w := domain.CanonicalID(args[0]), filepath.Dir(ctx.repoDir), cmd.OutOrStdout()
 			if record == "" {
-				req, err := app.RuleCheckRequest(ctx.repoDir, ctx.projDir, cacheDir, id)
+				req, err := app.RuleCheckRequest(ctx.repoDir, ctx.projDir, id)
 				if err != nil {
 					return err
 				}

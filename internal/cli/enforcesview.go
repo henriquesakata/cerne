@@ -3,7 +3,6 @@ package cli
 import (
 	"fmt"
 	"io"
-	"path/filepath"
 	"time"
 
 	"github.com/henriquesakata/cerne/internal/app"
@@ -15,7 +14,7 @@ import (
 // enforceMarks reads the marks of the checkout as they are now (F-0754); code
 // that cannot be read shows none.
 func enforceMarks(ctx projCtx) []lint.EnforceMark {
-	marks, _ := app.EnforceMarks(filepath.Dir(ctx.repoDir), ctx.projDir, true)
+	marks, _ := app.EnforceMarks(ctx.projDir)
 	return marks
 }
 
@@ -74,7 +73,7 @@ func printCompleteEnforces(w io.Writer, ctx projCtx) {
 	if err != nil {
 		return
 	}
-	changes, err := app.EnforceChanges(filepath.Dir(ctx.repoDir), ctx.projDir, d.Base)
+	changes, err := app.EnforceChanges(ctx.projDir, d.Base)
 	if err != nil || len(changes) == 0 {
 		return
 	}
