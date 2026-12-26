@@ -257,6 +257,9 @@ var f0675Rewritten = []string{
 	"- **Notes:** cerne note new, cerne note list, cerne note show,",
 	// F-0744: brief and status show what is live and count what is finished.
 	"`cerne status` and `cerne brief` cover the rest (`cerne brief` is the cheapest whole-project map",
+	// F-0751: a research takes errata too.
+	"Append an **erratum** instead: `cerne <kind> errata <id> \"<text>\"` (kind: feature, decision, runbook, note).",
+	"- **Research** (`reference/research.md`): Look for earlier ones",
 }
 
 // assertNoSentenceLost fails for every sentence of old that neither SKILL.md

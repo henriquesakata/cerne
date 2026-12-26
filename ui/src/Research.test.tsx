@@ -194,6 +194,22 @@ describe('ResearchDetail', () => {
 })
 
 // F-0549 crit. 10 (dois idiomas)
+describe('ResearchDetail — errata', () => {
+  // F-0751 crit. 6
+  it('mostra a errata logo depois do texto, e nada quando não há', async () => {
+    vi.mocked(fetchResearch).mockResolvedValue({ ...detail, errata: '## 2026-12-26\n\nA leitura foi **parcial**.' })
+    render(<ResearchDetail id="Q-0001" />)
+    const title = await screen.findByRole('heading', { name: 'Errata' })
+    expect(title.closest('section')).toHaveTextContent('A leitura foi parcial.')
+    expect(document.querySelector('article.doc')!.nextElementSibling).toBe(title.closest('section'))
+    cleanup()
+    vi.mocked(fetchResearch).mockResolvedValue({ ...detail, errata: '' })
+    render(<ResearchDetail id="Q-0001" />)
+    await screen.findByRole('heading', { name: /Como funciona o cache/ })
+    expect(screen.queryByRole('heading', { name: 'Errata' })).toBeNull()
+  })
+})
+
 describe('Research — textos nos dois idiomas', () => {
   it('as mesmas chaves em pt-BR e en, com textos diferentes', () => {
     const get = (lang: string) => {

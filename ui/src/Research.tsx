@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import Markdown from './Markdown'
 import Backlinks from './Backlinks'
+import ErrataSection from './ErrataSection'
 import DocAuthors from './DocAuthors'
 import Tag, { tagCounts } from './Tag'
 import { fetchResearch, fetchResearchList, type ResearchLink } from './api'
@@ -214,6 +215,7 @@ export function ResearchDetail({ id }: { id: string }) {
       <article className="doc">
         {data.doc ? <Markdown>{data.doc}</Markdown> : <p className="muted">{t.common.noDoc}</p>}
       </article>
+      <ErrataSection content={data.errata} />
       <section className="research-sources">
         <h2>{t.research.sources}</h2>
         {data.sources.length === 0 ? (
