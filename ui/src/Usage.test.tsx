@@ -928,7 +928,7 @@ describe('Usage — Skills block (F-0667)', () => {
     skills: [
       { name: 'learned-deploy', scope: 'project', id: 'N-0022', sessions: 4, calls: 0, bytes: 600 },
       { name: 'cerne-authoring', scope: 'project', id: '', sessions: 4, calls: 0, bytes: 400 },
-      { name: 'cerne-self-learning', scope: 'user', id: '', sessions: 4, calls: 7, bytes: 300 },
+      { name: 'cerne-brainstorming', scope: 'user', id: '', sessions: 4, calls: 7, bytes: 300 },
       { name: 'plugin-skill', scope: '', id: '', sessions: 0, calls: 2, bytes: 0 },
     ],
     unused: 2,
@@ -949,7 +949,7 @@ describe('Usage — Skills block (F-0667)', () => {
     const cells = Array.from(rows, (r) => Array.from((r as HTMLTableRowElement).cells, (c) => c.textContent))
     expect(cells[0]).toEqual(['learned-deploy nunca chamada', 'projeto', '4', '0', '600'])
     expect(cells[1][0]).toBe('cerne-authoring nunca chamada')
-    expect(cells[2]).toEqual(['cerne-self-learning', 'usuário', '4', '7', '300'])
+    expect(cells[2]).toEqual(['cerne-brainstorming', 'usuário', '4', '7', '300'])
     expect(cells[3]).toEqual(['plugin-skill', '—', '0', '2', '—'])
     expect(rows[0]).toHaveClass('usage-never')
     expect(rows[2]).not.toHaveClass('usage-never')

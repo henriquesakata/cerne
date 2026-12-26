@@ -512,15 +512,8 @@ func TestParityRowMatchesTargets(t *testing.T) {
 	}
 	for p, tg := range targets {
 		cell := row.For(p)
-		switch p {
-		case hooks.ProviderCursor:
-			if !strings.Contains(cell, tg.skillsDir+"/") || !strings.Contains(cell, "cerne-authoring") || !strings.Contains(cell, "cerne-self-learning") {
-				t.Errorf("%s cell %q lacks both canonical skills under %s", p, cell, tg.skillsDir)
-			}
-		default:
-			if !strings.Contains(cell, tg.skillsDir+"/"+guideName+"/") {
-				t.Errorf("%s cell %q lacks %s", p, cell, tg.skillsDir)
-			}
+		if !strings.Contains(cell, tg.skillsDir+"/"+guideName+"/") {
+			t.Errorf("%s cell %q lacks %s", p, cell, tg.skillsDir)
 		}
 		for _, f := range []string{"AGENTS.md", "GEMINI.md"} {
 			if strings.Contains(cell, f) != (tg.pointer == f) {
