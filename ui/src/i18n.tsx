@@ -1901,6 +1901,8 @@ const ptBR = {
     loadError: (e: string) => `Erro ao carregar os agentes: ${e}`,
     localOnly: 'O painel de agentes só existe no cerne ui local: ele mostra pastas e sessões desta máquina.',
     none: 'Nenhuma sessão desta máquina trabalhou neste card.',
+    dreamed: 'Criado pelo agente do dreaming',
+    dreamedOn: 'na passada',
     noTranscript: (session: string, harness: string) => `Sessão ${session} (${harness}) — transcript não encontrado nesta máquina`,
     untitled: (short: string) => `Sessão ${short} (sem título)`,
     role: (kind: string, work: string, workTitle: string) =>
@@ -1928,7 +1930,6 @@ const ptBR = {
     threadEmpty: 'Nenhuma mensagem sobre este card nas últimas 24h.',
     placeholder: 'Mensagem para as sessões marcadas',
     noRecipient: 'Marque ao menos uma sessão para enviar.',
-    noSessionToSend: 'Não há sessão para receber: nenhuma sessão desta máquina trabalhou neste card.',
     notReached: (title: string) =>
       `${title} só lê a mensagem quando rodar um comando. Parada esperando você? Abra-a no app e mande qualquer prompt, ou cole no terminal (ela já começa lendo a mensagem):`,
     notReachedOther: (title: string) =>
@@ -5107,6 +5108,8 @@ const en: Messages = {
     loadError: (e: string) => `Failed to load the agents: ${e}`,
     localOnly: 'The agents panel exists only in the local cerne ui: it shows this machine\'s folders and sessions.',
     none: 'No session on this machine worked on this card.',
+    dreamed: 'Created by the dreaming agent',
+    dreamedOn: 'in the pass',
     noTranscript: (session: string, harness: string) => `Session ${session} (${harness}) — transcript not found on this machine`,
     untitled: (short: string) => `Session ${short} (untitled)`,
     role: (kind: string, work: string, workTitle: string) =>
@@ -5134,7 +5137,6 @@ const en: Messages = {
     threadEmpty: 'No message about this card in the last 24h.',
     placeholder: 'Message to the checked sessions',
     noRecipient: 'Check at least one session to send.',
-    noSessionToSend: 'Nobody to receive it: no session on this machine worked on this card.',
     notReached: (title: string) =>
       `${title} reads the message only when it runs a command. Waiting for you? Open it in the app and send any prompt, or paste this in a terminal (it starts by reading the message):`,
     notReachedOther: (title: string) =>
