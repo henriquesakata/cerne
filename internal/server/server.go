@@ -1208,17 +1208,17 @@ func handleWikiIndex(w http.ResponseWriter, repoDir, projDir string) {
 	for _, e := range entries {
 		name := e.Name()
 		if e.IsDir() {
-			if name != "modules" {
+			if name != "modules" && name != "lessons" {
 				continue
 			}
-			mods, err := os.ReadDir(filepath.Join(wikiDir, "modules"))
+			mods, err := os.ReadDir(filepath.Join(wikiDir, name))
 			if err != nil {
 				continue
 			}
 			for _, m := range mods {
 				if !m.IsDir() && strings.HasSuffix(m.Name(), ".md") {
 					base := strings.TrimSuffix(m.Name(), ".md")
-					pages = append(pages, wikiPageRef{Name: base, Rel: "modules/" + base})
+					pages = append(pages, wikiPageRef{Name: base, Rel: name + "/" + base})
 				}
 			}
 			continue

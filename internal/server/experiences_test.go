@@ -52,6 +52,15 @@ func TestExperiencesAPI(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	// F-0752 crit. 9: the lessons page of the component asked for, and only then.
+	writeWiki(t, repoDir, "lessons/app", "---\ncerne_wiki: lessons/app\nsources:\n  - F-0002\nwritten_at: 2026-10-05T00:00:00Z\n---\n\n# Lessons of app\n")
+	for comp, want := range map[string]bool{"app": true, "cli": false, "": false} {
+		_, rep := getExperiences(t, repoDir, projDir, "/api/experiences?component="+comp)
+		if (rep.Lessons != nil) != want || want && (rep.Lessons.Component != "app" || rep.Lessons.WrittenAt.Day() != 5) {
+			t.Errorf("component %q: lessons = %+v", comp, rep.Lessons)
+		}
+	}
+
 	code, all := getExperiences(t, repoDir, projDir, "/api/experiences")
 	if code != 200 || all.Total != 2 || all.Items[0].ID != "F-0002" || all.Items[1].ID != "F-0001" {
 		t.Fatalf("list = %d %+v", code, all)

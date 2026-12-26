@@ -26,6 +26,7 @@ function prefixOf(id: string): string {
 // entityHref is the hash route of the entity's own page, or null when its kind
 // has none.
 export function entityHref(id: string): string | null {
+  if (id.startsWith('wiki:lessons/')) return `#/wiki/${id.slice(5)}` // a lessons page (F-0752)
   const route = ROUTES[prefixOf(id)]
   return route ? `#/${route}/${encodeURIComponent(id)}` : null
 }

@@ -3,7 +3,8 @@ import { fetchExperience, fetchExperiences, type ExperienceItem } from './api'
 import { Chevron } from './Expand'
 import { LoadNotice, LoadPending, useLiveLoad } from './liveLoad'
 import Tag from './Tag'
-import { useT } from './i18n'
+import Lessons from './Lessons'
+import { useInstant, useT } from './i18n'
 
 // Experiências (F-0697): o que aconteceu em cada card entregue, do mais recente
 // ao mais antigo. A lista mostra os números e a frase do juiz da última
@@ -16,6 +17,7 @@ export default function Experiences() {
   // Os componentes já vistos: filtrar por um não faz os outros sumirem.
   const [known, setKnown] = useState<Set<string>>(() => new Set())
   const { t } = useT()
+  const instant = useInstant()
   const load = useLiveLoad(async () => {
     const rep = await fetchExperiences(q, component)
     setKnown((prev) => new Set([...prev, ...rep.items.flatMap((i) => i.components)]))
@@ -23,7 +25,7 @@ export default function Experiences() {
   }, [q, component])
 
   if (!load.data) return <LoadPending load={load} message={t.experiences.loadError} />
-  const { items, total } = load.data
+  const { items, total, lessons } = load.data
   const hasFilter = q !== '' || component !== ''
   const submit = (e: FormEvent) => {
     e.preventDefault()
@@ -68,6 +70,15 @@ export default function Experiences() {
           )}
         </div>
       )}
+      {component && (lessons?.component === component ? (
+        <section className="lessons" aria-label={t.experiences.lessonsTitle(component)}>
+          <h2>{t.experiences.lessonsTitle(component)}</h2>
+          <p className="muted">{t.experiences.lessonsMeta(instant(lessons.written_at, 'date'), lessons.cards)}</p>
+          <div className="doc"><Lessons under={3}>{lessons.text.replace(/^# .*\n+/, '')}</Lessons></div>
+        </section>
+      ) : (
+        <p className="muted">{t.experiences.lessonsNone(component)} <code>cerne dream --lessons {component}</code></p>
+      ))}
       {items.length === 0 && <p className="muted">{hasFilter ? t.experiences.noneMatch : t.experiences.none}</p>}
       <ul className="queue-list">
         {items.map((it) => (

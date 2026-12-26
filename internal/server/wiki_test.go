@@ -48,6 +48,7 @@ func TestWikiIndexListsCompiledPages(t *testing.T) {
 	repoDir, projDir := newBackend(t)
 	writeWiki(t, repoDir, "project", "---\ncerne_wiki: project\n---\n\n# Projeto\n\nSíntese geral.")
 	writeWiki(t, repoDir, "modules/core", "---\ncerne_wiki: core\n---\n\n# core\n\nMódulo core.")
+	writeWiki(t, repoDir, "lessons/hooks", "---\ncerne_wiki: lessons/hooks\n---\n\n# Lições de hooks") // F-0752
 
 	var got struct {
 		Pages []wikiPageRefJSON `json:"pages"`
@@ -65,6 +66,9 @@ func TestWikiIndexListsCompiledPages(t *testing.T) {
 	}
 	if byRel["modules/core"] != "core" {
 		t.Fatalf("pages missing modules/core (name=core): %+v", got.Pages)
+	}
+	if byRel["lessons/hooks"] != "hooks" {
+		t.Fatalf("pages missing lessons/hooks: %+v", got.Pages)
 	}
 }
 
