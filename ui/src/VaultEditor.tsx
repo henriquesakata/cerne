@@ -194,6 +194,14 @@ export default function VaultEditor({ doc, entries, knownIds, wikiHref, onSaved,
   const upload = useRef(Promise.resolve(true))
   const [uploads, setUploads] = useState(0)
   const [imageError, setImageError] = useState<string | null>(null)
+  // closed: the editor unmounted, so a Save still waiting writes nothing.
+  const closed = useRef(false)
+  useEffect(() => {
+    closed.current = false
+    return () => {
+      closed.current = true
+    }
+  }, [])
   const edit = (next: string, caret: number) => {
     for (const s of spots.current) s.at = shiftSpot(draftRef.current, next, caret, s.at)
     draftRef.current = next
@@ -330,6 +338,7 @@ export default function VaultEditor({ doc, entries, knownIds, wikiHref, onSaved,
       waited = upload.current
       if (!(await waited)) return setSaving(false) // the reason is on screen
     }
+    if (closed.current) return
     const content = joinFrontmatter(head, draftRef.current)
     let res: SaveContentOutcome
     try {

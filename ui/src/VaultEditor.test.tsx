@@ -775,4 +775,16 @@ describe('VaultEditor images (F-0760)', () => {
     expect(saved).toContain('a.png')
     expect(saved).toContain('b.png')
   })
+
+  // F-0760 crit. 6
+  it('a Save still waiting when the editor closes writes nothing', async () => {
+    api.saveEntityContent.mockResolvedValue({ ok: true })
+    const up = held()
+    const { unmount } = editor(note({ content: 'x' }))
+    paste([png])
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+    unmount()
+    await up.ok('a.png')
+    expect(api.saveEntityContent).not.toHaveBeenCalled()
+  })
 })
