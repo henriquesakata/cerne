@@ -61,6 +61,8 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
   accepts it; then `cerne search`, `cerne ask`, `cerne show
   wiki:lessons/<component>` and the Experiences screen bring it, and `cerne
   dream pending` says when 10 cards were delivered since.
+- The Dreaming screen has a **Select all** box that marks every proposal that
+  can be accepted together, lessons pages included.
 
 - A comment `cerne:enforces N-NNNN` next to a test, lint rule, hook or CI job
   says it confirms the rule of that note; `(ci)` says it only fails after the

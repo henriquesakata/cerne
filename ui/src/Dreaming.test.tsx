@@ -428,7 +428,7 @@ describe('Dreaming', () => {
     vi.mocked(fetchDreamProposals).mockResolvedValue(queueOf([base, instruction, review, retire, personal, stale]))
     open('pt-BR')
     await screen.findByText('Terceira')
-    const boxes = screen.getAllByRole('checkbox')
+    const boxes = screen.getAllByRole('checkbox', { name: /^Marcar: / })
     expect(boxes.map((b) => b.getAttribute('aria-label'))).toEqual(['Marcar: N-0007', 'Marcar: N-0001, N-0002 Primeira', 'Marcar: N-0003 Terceira'])
     const button = screen.getByRole('button', { name: 'Aceitar as marcadas' })
     fireEvent.click(button)
@@ -585,7 +585,7 @@ describe('Dreaming', () => {
     expect(within(p).getByRole('heading', { name: /^O que os cards responderam/ }).closest('details')).toHaveTextContent('component:cli: ajudou 0, ruído 1')
     for (const name of [/^Quem ainda cita/, /^Nota atual/, /^Proposta/, /^Texto/]) expect(within(p).queryByRole('heading', { name })).not.toBeInTheDocument()
     expect(rows()[0]).toHaveTextContent('Lugar da nota · sai: cli, testing · entra: appN-0162 Testes do cli')
-    expect(screen.getAllByRole('checkbox')).toHaveLength(1) // accepting several takes a move
+    expect(screen.getAllByRole('checkbox', { name: /^(Marcar|Select): / })).toHaveLength(1) // accepting several takes a move
     fireEvent.click(rows()[1])
     expect(await within(p).findByText(/O texto, os gatilhos ou os componentes de N-0162 mudaram/)).toBeInTheDocument()
     expect(column('Depois')).toHaveTextContent(/^DepoisGatilhosnenhum$/)
@@ -925,7 +925,7 @@ it('shows a check with its two examples together, and says the note does not cha
   expect(order[0]).toBeGreaterThan(-1)
   expect(within(p).getByText('Every command file starts with a package line.')).toBeInTheDocument()
   expect(text).not.toMatch(/What is lost|Who still cites/)
-  expect(screen.getByRole('checkbox')).toBeInTheDocument() // accepts in a batch like the others of the notes
+  expect(screen.getByRole('checkbox', { name: /^(Marcar|Select): / })).toBeInTheDocument() // accepts in a batch like the others of the notes
 })
 
 // F-0736 crit. 4, 5
@@ -1196,6 +1196,52 @@ describe('Dreaming, notes by condition', () => {
     expect((group as HTMLInputElement).indeterminate).toBe(true)
     fireEvent.click(screen.getByRole('button', { name: 'Accept 1' }))
     await waitFor(() => expect(vi.mocked(decideDream).mock.calls).toEqual([['2', 'accept']]))
+  })
+
+  // F-0755 crit. 1, 2, 3, 4, 7, 8: the personal, the instruction, the
+  // contradiction and the stale one are never in it.
+  it('selects every proposal that can go together, the groups included', async () => {
+    const alone = [personal, { ...instruction, n: 20 }, { ...conflict, n: 21 }, { ...base, n: 22, target: 'N-0022', stale_note: 'N-0022', stale_why: 'changed' as const }]
+    vi.mocked(fetchDreamProposals).mockResolvedValue(queueOf([...queue, ...alone]))
+    open('en')
+    const all = await screen.findByRole<HTMLInputElement>('checkbox', { name: 'Select all' })
+    const each = screen.getAllByRole<HTMLInputElement>('checkbox', { name: /^Select: / })
+    expect(each).toHaveLength(4)
+    fireEvent.click(all)
+    expect(screen.getByRole('button', { name: 'Accept 4' })).toBeInTheDocument()
+    for (const box of screen.getAllByRole('checkbox')) expect(box).toBeChecked()
+    fireEvent.click(each[0])
+    expect(all.indeterminate).toBe(true)
+    expect(all).not.toBeChecked()
+    fireEvent.click(each[0])
+    expect(all.indeterminate).toBe(false)
+    expect(all).toBeChecked()
+    fireEvent.click(all)
+    for (const box of screen.getAllByRole('checkbox')) expect(box).not.toBeChecked()
+    expect(screen.getByRole('button', { name: 'Accept the selected' })).toBeInTheDocument()
+    expect(decideDream).not.toHaveBeenCalled()
+    cleanup()
+    open('pt-BR')
+    expect(await screen.findByRole('checkbox', { name: 'Selecionar tudo' })).toBeInTheDocument()
+  })
+
+  // F-0755 crit. 1, 6
+  it('has no select all with nothing to accept together, and holds it while a batch runs', async () => {
+    vi.mocked(fetchDreamProposals).mockResolvedValue(queueOf([personal]))
+    open('en')
+    await screen.findByText('Answer in Portuguese.')
+    expect(screen.queryByRole('checkbox')).toBeNull()
+    cleanup()
+    vi.mocked(fetchDreamProposals).mockResolvedValue(queueOf(queue))
+    vi.mocked(decideDream).mockImplementation(() => new Promise(() => {}))
+    open('en')
+    const all = await screen.findByRole('checkbox', { name: 'Select all' })
+    fireEvent.click(all)
+    fireEvent.click(screen.getByRole('button', { name: 'Accept 4' }))
+    await waitFor(() => expect(all).toBeDisabled())
+    fireEvent.click(screen.getByRole('button', { name: 'Accepted 0' }))
+    expect(await screen.findByText('No proposal was accepted yet.')).toBeInTheDocument()
+    expect(screen.queryByRole('checkbox')).toBeNull()
   })
 
   // F-0748 crit. 3: the panel keeps the detail, with the line accepted together.
