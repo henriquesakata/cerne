@@ -14,7 +14,7 @@ Everything `cerne init` writes in your project, which of it to commit, and what 
 | `.gitignore` | `init` adds `.docs/` to it, unless git already ignores that folder | Yes, when `init` changed it |
 | `.claude/settings.json` | Claude Code's hook settings and `CERNE_ACTOR=agent`, when `init` connects Claude Code | Yes, so a teammate's Claude Code gets the same hooks |
 | `.claude/hooks/` | The hook scripts that settings file runs | Yes, for the same reason |
-| `.claude/skills/` | The `cerne-authoring` and `cerne-self-learning` skills, which Copilot also reads when it is connected | No need: `cerne skill install` recreates it on each clone, so you can add it to `.gitignore` |
+| `.claude/skills/` | The `cerne-authoring` skill, which Copilot also reads when it is connected | No need: `cerne skill install` recreates it on each clone, so you can add it to `.gitignore` |
 | `.docs/` | The projection of the current state, which your agent reads | Never: it is generated, and `init` puts it in `.gitignore` |
 | `.git/hooks/` | `prepare-commit-msg` stamps the `Cerne:` trailer when the project opts in; `commit-msg` refuses a commit that cites a feature id (`F-NNNN`) still in candidate or approved state, or already closed; `post-checkout`, `post-merge` and `post-rewrite` match the Superpowers-based skills to the project's committed `skills.superpowers` setting after a pull or a checkout | Git does not version `.git/` |
 

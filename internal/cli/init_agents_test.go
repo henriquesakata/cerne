@@ -48,7 +48,7 @@ func TestInitDetectsAgents(t *testing.T) {
 		line         string
 	}{
 		{"copilot folder", []string{".github/hooks"}, nil, nil,
-			[]string{".github/hooks/cerne.json", ghSkill, ".github/skills/cerne-self-learning/SKILL.md"},
+			[]string{".github/hooks/cerne.json", ghSkill},
 			[]string{".claude"}, ".github/skills/cerne-authoring/SKILL.md", "Agents connected: copilot."},
 		{"cursor folder", []string{".cursor"}, nil, nil,
 			[]string{".cursor/hooks.json", ".cursor/skills/cerne-authoring/SKILL.md"},

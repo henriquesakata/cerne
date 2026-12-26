@@ -2,7 +2,7 @@
   "claude": {
     "provider": "claude",
     "detected": true,
-    "total": 28,
+    "total": 27,
     "gaps": [
       {
         "name": "hooks.json",
@@ -92,13 +92,6 @@
         "kind": "missing",
         "detail": ".claude/skills/cerne-authoring/SKILL.md is missing",
         "fix": "cerne skill install"
-      },
-      {
-        "name": "cerne-self-learning",
-        "class": "skills",
-        "kind": "missing",
-        "detail": ".claude/skills/cerne-self-learning/SKILL.md is missing",
-        "fix": "cerne skill install"
       }
     ],
     "state": "incomplete",
@@ -106,7 +99,7 @@
       ".claude/"
     ],
     "counts": {
-      "installable": 12,
+      "installable": 11,
       "unsupported": 0,
       "otherSurfaces": 2
     },
@@ -252,18 +245,6 @@
         "consumers": [
           "claude"
         ]
-      },
-      {
-        "class": "skills",
-        "name": "cerne-self-learning",
-        "path": ".claude/skills/cerne-self-learning/SKILL.md",
-        "origin": "local",
-        "state": "missing",
-        "fix": "cerne skill install",
-        "outsideRepo": false,
-        "consumers": [
-          "claude"
-        ]
       }
     ],
     "steps": [
@@ -282,7 +263,7 @@
   "cursor": {
     "provider": "cursor",
     "detected": true,
-    "total": 56,
+    "total": 55,
     "gaps": [
       {
         "name": "m",

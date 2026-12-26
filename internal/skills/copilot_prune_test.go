@@ -51,9 +51,9 @@ func TestPruneCopilotDuplicates(t *testing.T) {
 	writeAt(t, dir, ".github/skills/learned-x/SKILL.md", "made "+managedMarker)
 	writeAt(t, dir, ".github/skills/learned-y/SKILL.md", "written by hand")
 	writeAt(t, dir, ".github/skills/minha-skill/SKILL.md", "mine")
-	writeAt(t, dir, ".github/skills/cerne-self-learning/SKILL.md", "tracked copy")
-	gitCommitAll(t, dir, ".github/skills/cerne-self-learning")
-	writeAt(t, dir, ".claude/skills/cerne-self-learning/SKILL.md", "claude copy")
+	writeAt(t, dir, ".github/skills/cerne-brainstorming/SKILL.md", "tracked copy")
+	gitCommitAll(t, dir, ".github/skills/cerne-brainstorming")
+	writeAt(t, dir, ".claude/skills/cerne-brainstorming/SKILL.md", "claude copy")
 	writeAt(t, dir, ".claude/skills/cerne-writing-plans/SKILL.md", "claude copy")
 	linkOK := runtime.GOOS != "windows"
 	if linkOK {
@@ -82,9 +82,9 @@ func TestPruneCopilotDuplicates(t *testing.T) {
 			t.Errorf("%s has a result: %+v", kept, r)
 		}
 	}
-	r, ok := resultFor(rs, "cerne-self-learning")
-	if !exists(dir, ".github/skills/cerne-self-learning/SKILL.md") || !ok || r.Status != StatusSkipped ||
-		!strings.Contains(r.Note, "git rm -r .github/skills/cerne-self-learning") {
+	r, ok := resultFor(rs, "cerne-brainstorming")
+	if !exists(dir, ".github/skills/cerne-brainstorming/SKILL.md") || !ok || r.Status != StatusSkipped ||
+		!strings.Contains(r.Note, "git rm -r .github/skills/cerne-brainstorming") {
 		t.Errorf("tracked copy: result %+v, %v", r, ok)
 	}
 	if linkOK {
@@ -144,13 +144,13 @@ func TestStaleNamesUntrackedCopilotDuplicate(t *testing.T) {
 		t.Fatal(err)
 	}
 	writeAt(t, dir, ".github/skills/cerne-authoring/SKILL.md", "old copy")
-	writeAt(t, dir, ".github/skills/cerne-self-learning/SKILL.md", "tracked copy")
-	gitCommitAll(t, dir, ".github/skills/cerne-self-learning")
+	writeAt(t, dir, ".github/skills/cerne-brainstorming/SKILL.md", "tracked copy")
+	gitCommitAll(t, dir, ".github/skills/cerne-brainstorming")
 	got := Stale(dir)
 	var named, tracked bool
 	for _, n := range got {
 		named = named || n == "cerne-authoring (copilot: duplicate in .github/skills)"
-		tracked = tracked || strings.Contains(n, "cerne-self-learning")
+		tracked = tracked || strings.Contains(n, "cerne-brainstorming")
 	}
 	if !named || tracked {
 		t.Fatalf("Stale = %v; want the untracked duplicate named and the tracked one not", got)

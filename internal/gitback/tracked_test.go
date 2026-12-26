@@ -43,3 +43,33 @@ func TestTrackedNotRepo(t *testing.T) {
 		t.Fatal("want an error outside a repository")
 	}
 }
+
+// F-0758 crit. 6: macOS and Windows reach a path under another letter case, or
+// another spelling of an accent, than the index has. Reading that as untracked
+// let the merged skill's folder be deleted from under git.
+func TestTrackedIgnoresCaseAndAccentSpelling(t *testing.T) {
+	dir := t.TempDir()
+	repo, err := git.PlainInit(dir, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wt, _ := repo.Worktree()
+	const indexed = "\u00c1rea/.Claude/skills/x/SKILL.md" // composed, as git records it
+	f := filepath.Join(dir, filepath.FromSlash(indexed))
+	if err := os.MkdirAll(filepath.Dir(f), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(f, []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := wt.Add(indexed); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{".claude/skills/x"}
+	for _, sub := range []string{"\u00c1rea", "\u00e1rea", "A\u0301rea"} {
+		got, err := Tracked(filepath.Join(dir, sub), want)
+		if err != nil || !slices.Equal(got, want) {
+			t.Errorf("Tracked from %+q = %v, %v", sub, got, err)
+		}
+	}
+}

@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -150,8 +151,10 @@ func runUpdate(cmd *cobra.Command, dir string, check, filesOnly bool) error {
 	case !inProject:
 		fmt.Fprintln(out, "no cerne project here (no .cernerc from "+dir+" up): only the binary was looked at, no project was touched")
 	default:
-		hookPart, guidePart := renewAgents(projDir, updateProviders(projDir))
+		hookPart, guidePart, retired := renewAgents(projDir, updateProviders(projDir))
 		hookPart, guidePart = verifyRenewed(projDir, hookPart, guidePart)
+		guidePart = withRemoved(guidePart, retired)
+		printSkillResults(out, keptResults(retired))
 		fmt.Fprintln(out, hookPart)
 		fmt.Fprintln(out, guidePart)
 		if hookPart.state == stUpdated {
@@ -197,7 +200,11 @@ func updateCheck(out io.Writer, projDir string) error {
 // this build, without the plugin's absent copies (F-0454): the one verdict of
 // cerne next, cerne update --check and the session start.
 func staleManaged(projDir string) (hookNames, guideNames []string) {
-	return withoutPluginAbsent(projDir, hooks.Stale(projDir)), withoutPluginAbsent(projDir, skills.Stale(projDir))
+	guideNames = withoutPluginAbsent(projDir, skills.Stale(projDir))
+	if len(removableAgents(projDir)) > 0 {
+		guideNames = append(guideNames, retiredStale)
+	}
+	return withoutPluginAbsent(projDir, hooks.Stale(projDir)), guideNames
 }
 
 // updateProviders is what cerne update renews: the default agent set, which
@@ -212,18 +219,83 @@ func defaultHookProviders(dir string) []hooks.Provider {
 	return hooks.DefaultProviders(dir)
 }
 
+// retiredStale is how staleManaged names a merged skill folder that may go.
+// The space keeps skillFolders from reading it as a folder (F-0758).
+const retiredStale = "cerne-self-learning (left over: merged into cerne-authoring)"
+
+// removableAgents are the agents whose merged skill folder may be removed; the
+// folder alone makes each a connected agent, which cerne update renews. A kept folder is never one: no command of cerne would fix it.
+func removableAgents(projDir string) []hooks.Provider {
+	var out []hooks.Provider
+	for _, f := range skills.Retired(projDir) {
+		if f.Reason == "" {
+			out = append(out, f.Agent)
+		}
+	}
+	return out
+}
+
+// retiredResults are the results about a merged skill: the folders removed,
+// with why, and the ones kept.
+func retiredResults(results []skills.Result) []skills.Result {
+	var out []skills.Result
+	for _, r := range results {
+		if r.Status == skills.StatusKept || r.Status == skills.StatusRemoved && r.Note != "" {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+func keptResults(results []skills.Result) []skills.Result {
+	return slices.DeleteFunc(slices.Clone(results), func(r skills.Result) bool { return r.Status != skills.StatusKept })
+}
+
+func removedPaths(results []skills.Result) []string {
+	var out []string
+	for _, r := range results {
+		if r.Status == skills.StatusRemoved && r.Note != "" {
+			out = append(out, r.Path)
+		}
+	}
+	return out
+}
+
+// removedLine says what was removed and why, "" when nothing was.
+func removedLine(results []skills.Result) string {
+	paths := removedPaths(results)
+	if len(paths) == 0 {
+		return ""
+	}
+	return "cerne: removed cerne-self-learning (" + strings.Join(paths, ", ") + "): it was merged into cerne-authoring."
+}
+
+// withRemoved adds the removed folders to the guide's closing line.
+func withRemoved(guide part, results []skills.Result) part {
+	paths := removedPaths(results)
+	if len(paths) == 0 || guide.state == stNotDone {
+		return guide
+	}
+	said := "removed " + strings.Join(paths, ", ") + " (merged into cerne-authoring)"
+	if guide.detail != "" {
+		said = guide.detail + ", " + said
+	}
+	return part{name: "guide", state: stUpdated, detail: said}
+}
+
 // renewAgents is the one renewal of cerne update and of the automatic refresh
 // (F-0477): the hooks and the guide of exactly the providers it is given, and
 // nothing of any other. Claude Code's guide is written only when it is among
 // them. A part is "updated" with the files that changed, "up to date" when
 // none did, or "not done" when the install itself failed.
-func renewAgents(projDir string, providers []hooks.Provider) (hookPart, guidePart part) {
+func renewAgents(projDir string, providers []hooks.Provider) (hookPart, guidePart part, retired []skills.Result) {
 	return renewParts(projDir, providers, true, true)
 }
 
 // renewParts is renewAgents for the parts asked: a part left out stays
-// "up to date" and untouched (B-0099).
-func renewParts(projDir string, providers []hooks.Provider, doHooks, doGuide bool) (hookPart, guidePart part) {
+// "up to date" and untouched (B-0099). retired says what happened to the
+// merged skill's folders, which the parts do not count (F-0758).
+func renewParts(projDir string, providers []hooks.Provider, doHooks, doGuide bool) (hookPart, guidePart part, retired []skills.Result) {
 	hookPart, guidePart = part{name: "hooks", state: stCurrent}, part{name: "guide", state: stCurrent}
 	var err error
 	var results []hooks.Result
@@ -245,11 +317,11 @@ func renewParts(projDir string, providers []hooks.Provider, doHooks, doGuide boo
 	}
 
 	if !doGuide {
-		return hookPart, guidePart
+		return hookPart, guidePart, nil
 	}
 	sres, err := skills.InstallAgents(projDir, providers...)
 	if err != nil {
-		return hookPart, part{name: "guide", state: stNotDone, detail: err.Error(), fix: "cerne skill install"}
+		return hookPart, part{name: "guide", state: stNotDone, detail: err.Error(), fix: "cerne skill install"}, nil
 	}
 	var changed []string
 	for _, r := range sres {
@@ -264,7 +336,7 @@ func renewParts(projDir string, providers []hooks.Provider, doHooks, doGuide boo
 	if len(changed) > 0 {
 		guidePart = part{name: "guide", state: stUpdated, detail: strings.Join(changed, ", ")}
 	}
-	return hookPart, guidePart
+	return hookPart, guidePart, retiredResults(sres)
 }
 
 // verifyRenewed turns a part into "not done" when the files it renewed are
