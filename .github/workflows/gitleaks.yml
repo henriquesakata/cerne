@@ -3,7 +3,7 @@ name: gitleaks
 # Every push to any branch is scanned, so a branch is checked the moment it
 # reaches the remote, with or without a pull request. pull_request covers
 # pull requests from forks, whose pushes do not fire here.
-# cerne:enforces N-0253 (ci)
+# cerne:enforces N-0298 (ci)
 on:
   push:
     branches: ['**']
@@ -31,4 +31,4 @@ jobs:
           ghcr.io/gitleaks/gitleaks:v8.30.1 git . --redact --no-banner
           --log-opts=HEAD
           || { echo "a commit of this branch holds something shaped like a secret: rewrite that commit (a new one on top does not fix it);
-          a fake value for a test is written split in two literals; why: cerne show N-0253"; exit 1; }
+          a fake value for a test is written split in two literals; why: cerne show N-0298"; exit 1; }

@@ -15,7 +15,9 @@ export default function EnforcedBy({ id, on }: { id: string; on?: Enforcement[] 
       <ul className="enforced-list">
         {on.map((e) => {
           const k = e.check
-          const why = e.state && t.enforced.state[e.state]
+          const rare = k?.attempts.filter((a) => a.rare).length ?? 0
+          const state = e.state && t.enforced.state[e.state]
+          const why = state && e.state === 'checked' && rare > 0 ? `${state} ${t.enforced.rareCount(rare)}` : state
           return (
             <li key={`${e.file}:${e.line}`}>
               <p>
@@ -38,7 +40,16 @@ export default function EnforcedBy({ id, on }: { id: string; on?: Enforcement[] 
                   <ul>
                     {k.attempts.map((a, i) => (
                       <li key={i}>
-                        <strong>{a.caught ? t.enforced.caught : t.enforced.passed}</strong> {a.tried}
+                        {!a.caught && a.bypass ? (
+                          <>
+                            <strong>{t.enforced.bypassed}</strong> <code>{a.bypass}</code>: {a.tried}
+                          </>
+                        ) : (
+                          <>
+                            <strong>{a.caught ? t.enforced.caught : a.rare ? t.enforced.rare : t.enforced.passed}</strong> {a.tried}
+                          </>
+                        )}
+                        {a.rare && <p>{`${t.enforced.whyRare} ${a.rare}`}</p>}
                         <pre>{a.output ? `$ ${a.command}\n${a.output}` : `$ ${a.command}`}</pre>
                       </li>
                     ))}

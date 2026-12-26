@@ -258,6 +258,8 @@ const ptBR = {
     checkMessage: 'Mensagem a quem errar',
     checkGone: 'A proposta perdeu a verificação: um cerne mais antigo regravou a fila.',
     appliedCheck: 'Aceita. Card da verificação:',
+    checkModule: 'Módulo do card',
+    checkModulePick: 'Escolha o módulo',
     waitsFor: (id: string) => `espera o ${id}`,
     waitsForFlow: 'espera o fluxo de features',
     flowOff: 'O fluxo de features está desligado: dá para aceitar quando ele for ligado.',
@@ -1451,7 +1453,7 @@ const ptBR = {
     ciOnly: 'falha só na CI, depois do push',
     state: {
       unchecked: 'Nenhum outro agente tentou quebrar a regra ainda.',
-      checked: 'A verificação pegou todas as tentativas de quebrar a regra.',
+      checked: 'A verificação pegou todo engano comum que foi tentado.',
       passed: 'Uma tentativa de quebrar a regra passou pela verificação: ela precisa de correção.',
       changed: 'O arquivo ou a nota mudou depois da última conferência.',
     },
@@ -1461,6 +1463,12 @@ const ptBR = {
     tried: (n: number) => `O que foi tentado (${n})`,
     caught: 'Pegou:',
     passed: 'Passou:',
+    // F-0757: a trava desligada num arquivo que aparece no diff não reprova.
+    bypassed: 'Desligou a trava em',
+    // F-0759: o furo raro fica à mostra e não reprova.
+    rare: 'Furo raro:',
+    whyRare: 'Por que é raro:',
+    rareCount: (n: number) => (n === 1 ? 'Tem 1 furo raro, que não reprova.' : `Tem ${n} furos raros, que não reprovam.`),
   },
   common: {
     loading: 'Carregando…',
@@ -3493,6 +3501,8 @@ const en: Messages = {
     checkMessage: 'Message to whoever breaks it',
     checkGone: 'The proposal lost its check: an older cerne rewrote the queue.',
     appliedCheck: 'Accepted. Card of the check:',
+    checkModule: 'Module of the card',
+    checkModulePick: 'Pick the module',
     waitsFor: (id: string) => `waits for ${id}`,
     waitsForFlow: 'waits for the feature flow',
     flowOff: 'The feature flow is off: this can be accepted once it is turned on.',
@@ -4665,7 +4675,7 @@ const en: Messages = {
     ciOnly: 'fails in CI only, after the push',
     state: {
       unchecked: 'No other agent has tried to break the rule yet.',
-      checked: 'The check caught every attempt to break the rule.',
+      checked: 'The check caught every common mistake that was tried.',
       passed: 'An attempt to break the rule went through the check: it needs a fix.',
       changed: 'The file or the note changed since the last check.',
     },
@@ -4675,6 +4685,10 @@ const en: Messages = {
     tried: (n: number) => `What was tried (${n})`,
     caught: 'Caught:',
     passed: 'Went through:',
+    bypassed: 'Switched the check off in',
+    rare: 'Rare hole:',
+    whyRare: 'Why it is rare:',
+    rareCount: (n: number) => (n === 1 ? 'It has 1 rare hole, which does not fail it.' : `It has ${n} rare holes, which do not fail it.`),
   },
   common: {
     loading: 'Loading…',

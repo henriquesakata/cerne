@@ -60,6 +60,9 @@ type DreamView struct {
 	// CharsBefore is the text of the notes it changes, whatever pass it came
 	// from (F-0739): as the accept measures it. 0 when none changes or opens.
 	CharsBefore int `json:"chars_before,omitempty"`
+	// Modules is what the person picks the card's module from, set only on a
+	// check whose accept needs that answer (B-0169).
+	Modules []string `json:"modules,omitempty"`
 	// Lost is set only for a repeated note that has something of its own.
 	Lost *DreamLost `json:"lost,omitempty"`
 	// SidesSeen goes with Sides, one for one.
@@ -135,7 +138,7 @@ func dreamOpenViews(repoDir, projDir, cacheDir string, instr []lint.InstructionF
 	var views []DreamView
 	var ids []string // the notes the live proposals of the pass over the notes change
 	for _, p := range open {
-		v := DreamView{DreamProposal: p, Current: DreamCurrent(repoDir, instr, p), TargetTitle: dreamTargetTitle(repoDir, p), SourceNote: dreamSourceNote(p)}
+		v := DreamView{DreamProposal: p, Current: DreamCurrent(repoDir, instr, p), TargetTitle: dreamTargetTitle(repoDir, p), SourceNote: dreamSourceNote(p), Modules: dreamCheckModules(repoDir, p)}
 		if p.Kind == dreamKindTrigger {
 			n, _ := store.LoadNote(repoDir, p.Target) // gone: the proposal is stale
 			v.TargetGist = n.Gist

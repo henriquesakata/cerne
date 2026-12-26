@@ -292,7 +292,7 @@ func TestDreamStale_WhatTheProofQuotes(t *testing.T) {
 			if note, why := DreamStale(repo, proj, got.Queued[0]); note != tc.note || why != tc.why {
 				t.Errorf("stale = %q %q, want %q %q", note, why, tc.note, tc.why)
 			}
-			_, err = AcceptDream(repo, proj, t.TempDir(), nil, "1", "")
+			_, err = AcceptDream(repo, proj, t.TempDir(), nil, "1", "", "")
 			n, _ := store.LoadNote(repo, "N-0003")
 			if stale := tc.why != ""; errors.Is(err, ErrDreamStale) != stale || (n.State == domain.NoteActive) != stale {
 				t.Errorf("accept: %v, N-0003 is %s", err, n.State)

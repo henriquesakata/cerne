@@ -14,7 +14,7 @@ import (
 
 const (
 	prLink = "https://github.com/o/r/pull/"
-	// split in halves in source: a token-shaped literal whole trips the push protection (N-0253)
+	// split in halves in source: a token-shaped literal whole trips the push protection (N-0298)
 	fakeToken = "ghp_abcdefghij" + "0123456789abcdefghij"
 )
 

@@ -41,9 +41,34 @@ describe('Verificações de uma nota (F-0754)', () => {
   it('en: a checked one asks for nothing, and CI only says so', () => {
     show('en', [{ file: 'a.sh', line: 3, ci: true, state: 'checked', check: { ...check, mark_author: 'other' } }])
     expect(screen.getByText(/fails in CI only/)).toBeInTheDocument()
-    expect(screen.getByText(/caught every attempt to break the rule\. Checked by model-x \(agent:m\)/)).toBeInTheDocument()
+    expect(screen.getByText(/The check caught every common mistake that was tried\. Checked by model-x \(agent:m\)/)).toBeInTheDocument()
     expect(screen.queryByText('cerne note check N-0001')).toBeNull()
     expect(screen.queryByText(/not known who wrote/)).toBeNull()
+  })
+
+  // F-0757 crit. 7
+  it.each([
+    ['pt-BR', 'Desligou a trava em', 'Passou:'],
+    ['en', 'Switched the check off in', 'Went through:'],
+  ])('%s: a trava desligada à vista não se confunde com a que passou', (lang, off, passed) => {
+    const attempts = [...check.attempts, { tried: 'added an exception', command: 'git commit', output: '', caught: false, bypass: '.gitleaks.toml' }]
+    show(lang, [{ file: 'a.sh', line: 3, state: 'passed', check: { ...check, attempts } }])
+    expect(screen.getByText(off).parentElement).toHaveTextContent(`${off} .gitleaks.toml: added an exception`)
+    expect(screen.getAllByText(passed)).toHaveLength(1)
+    expect(screen.getByText(passed).parentElement).toHaveTextContent('used an alias')
+  })
+
+  // F-0759 crit. 8
+  it.each([
+    ['pt-BR', 'Furo raro:', 'Por que é raro: no PR is that big', /pegou todo engano comum que foi tentado\. Tem 1 furo raro, que não reprova\. Conferido/],
+    ['en', 'Rare hole:', 'Why it is rare: no PR is that big', /caught every common mistake that was tried\. It has 1 rare hole, which does not fail it\. Checked/],
+  ])('%s: o furo raro aparece com o motivo, contado à parte', (lang, label, why, state) => {
+    const attempts = [check.attempts[0], { tried: '3000 files', command: 'git diff', output: '', caught: false, rare: 'no PR is that big' }]
+    show(lang, [{ file: 'a.sh', line: 3, state: 'checked', check: { ...check, attempts } }])
+    expect(screen.getByText(label).parentElement).toHaveTextContent(`${label} 3000 files`)
+    expect(screen.getByText(why)).toBeInTheDocument()
+    expect(screen.getByText(state)).toBeInTheDocument()
+    expect(screen.queryByText(lang === 'en' ? 'Went through:' : 'Passou:')).toBeNull()
   })
 
   it('a decision shows the file alone', () => {

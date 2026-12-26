@@ -77,6 +77,15 @@ func TestGuideNothingInForceAndNoteQuestions(t *testing.T) {
 		// F-0756 crit. 8
 		"how do I read the answer of cerne search":  "How do I read the answer of `cerne search`",
 		"em que ordem a busca mostra os resultados": "How do I read the answer of `cerne search`",
+		// F-0762 crit. 5
+		"desligar o workflow no GitHub reprova a verificação?":  "Does a rare hole fail the check",
+		"does disabling the workflow on GitHub fail the check?": "Does a rare hole fail the check",
+		// F-0759 crit. 12
+		"um furo raro reprova a verificação?": "Does a rare hole fail the check",
+		"does a rare hole fail the check?":    "Does a rare hole fail the check",
+		// F-0757 crit. 12
+		"por que a conferência reprovou se ninguém errou?": "Why did `cerne note check` fail the check",
+		"why did the check fail if nobody made a mistake?": "Why did `cerne note check` fail the check",
 	} {
 		if got := guide.Search(corpus, question, 1); len(got) == 0 || !strings.HasPrefix(got[0].Title, titleStart) {
 			t.Errorf("%q: rank 1 is not %q; got %v", question, titleStart, got)
