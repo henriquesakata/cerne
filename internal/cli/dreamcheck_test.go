@@ -114,3 +114,28 @@ func TestPrintDreamNote_WaitsForTheFlow(t *testing.T) {
 		t.Errorf("%s", got)
 	}
 }
+
+// B-0169: pending says a check waits for a module and how to answer.
+func TestPrintDreamNote_CheckAsksTheModule(t *testing.T) {
+	v := app.DreamView{DreamProposal: store.DreamProposal{N: 4, Kind: "check", Target: "N-0001", From: store.DreamFromNotes, Scope: "project",
+		Check: &store.DreamCheck{Rule: "r", How: "test", Where: "cmd", Message: "m", Passes: "p", Fails: "f"}}}
+	var b strings.Builder
+	printDreamNote(&b, v)
+	if strings.Contains(b.String(), "--module") {
+		t.Errorf("nothing to answer:\n%s", b.String())
+	}
+	v.Modules = []string{"one", "commons"}
+	printDreamNote(&b, v)
+	if want := "module: say which one the card is of (one, commons): cerne dream accept 4 --module <module>"; !strings.Contains(b.String(), want) {
+		t.Errorf("lacks %q:\n%s", want, b.String())
+	}
+}
+
+// B-0169: a module answers for one proposal.
+func TestDreamAccept_ModuleIsForOne(t *testing.T) {
+	t.Setenv("CERNE_ACTOR", "")
+	projDir, _ := dreamNotesProject(t, "delegation", "A note.")
+	if _, err := execCerne(t, "dream", "accept", "1", "2", "--module", "one", "--dir", projDir); err == nil || !strings.Contains(err.Error(), "one proposal at a time") {
+		t.Errorf("%v", err)
+	}
+}

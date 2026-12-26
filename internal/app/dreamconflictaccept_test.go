@@ -56,7 +56,7 @@ func TestAcceptDream_ConflictReplacesTheNoteThatLost(t *testing.T) {
 		{"N-0002", "CLAUDE.md", "CLAUDE.md", "N-0002"},
 	} {
 		repo, proj, cache := conflictQueued(t, c.a, c.b)
-		got, err := AcceptDream(repo, proj, cache, nil, "1", c.keep)
+		got, err := AcceptDream(repo, proj, cache, nil, "1", c.keep, "")
 		if err != nil {
 			t.Fatalf("keep %s: %v", c.keep, err)
 		}
@@ -85,7 +85,7 @@ func TestAcceptDream_ConflictLeavesADecisionAndAFileAlone(t *testing.T) {
 		before := activeNoteBodies(t, repo)
 		file := readFile(t, proj, "CLAUDE.md")
 		decision := readFile(t, repo, "content/decisions/D-0001.md")
-		got, err := AcceptDream(repo, proj, cache, nil, "1", "N-0001")
+		got, err := AcceptDream(repo, proj, cache, nil, "1", "N-0001", "")
 		if err != nil {
 			t.Fatalf("%s: %v", loser, err)
 		}
@@ -114,7 +114,7 @@ func TestAcceptDream_ConflictNeedsASideOfItsOwn(t *testing.T) {
 	repo, proj, cache := conflictQueued(t, "N-0001", "CLAUDE.md")
 	head := headOf(t, repo)
 	for _, keep := range []string{"", "N-0002", "both"} {
-		_, err := AcceptDream(repo, proj, cache, nil, "1", keep)
+		_, err := AcceptDream(repo, proj, cache, nil, "1", keep, "")
 		if !errors.Is(err, ErrDreamKeep) {
 			t.Fatalf("keep %q: %v", keep, err)
 		}
@@ -128,7 +128,7 @@ func TestAcceptDream_ConflictNeedsASideOfItsOwn(t *testing.T) {
 		t.Error("a refusal wrote to the backend")
 	}
 	dreamQueued(t, repo, proj, cache, store.DreamProposal{Kind: "retire", Target: "N-0002", Scope: "project", Text: "x"})
-	if _, err := AcceptDream(repo, proj, cache, nil, "1", "N-0002"); !errors.Is(err, ErrDreamKeep) {
+	if _, err := AcceptDream(repo, proj, cache, nil, "1", "N-0002", ""); !errors.Is(err, ErrDreamKeep) {
 		t.Errorf("a retire with --keep: %v", err)
 	}
 }
@@ -168,7 +168,7 @@ func TestAcceptDream_ConflictGoneStale(t *testing.T) {
 			repo, proj, cache := conflictQueued(t, "N-0001", c.other)
 			c.f(t, repo, proj)
 			head := headOf(t, repo)
-			if _, err := AcceptDream(repo, proj, cache, nil, "1", keep); !errors.Is(err, ErrDreamStale) || !strings.Contains(err.Error(), "'cerne dream reject 1'") {
+			if _, err := AcceptDream(repo, proj, cache, nil, "1", keep, ""); !errors.Is(err, ErrDreamStale) || !strings.Contains(err.Error(), "'cerne dream reject 1'") {
 				t.Errorf("%s, keep %s: %v", name, keep, err)
 			}
 			if headOf(t, repo) != head {
@@ -207,7 +207,7 @@ func TestDreamResultOf_Conflicts(t *testing.T) {
 	if r := result(); r.Conflicts != 3 || r.ConflictsResolved != 0 || r.ConflictsRejected != 0 {
 		t.Errorf("after the pass: %+v", r)
 	}
-	if _, err := AcceptDream(repo, proj, cache, nil, "2", "N-0001"); err != nil { // the file lost: no note changes
+	if _, err := AcceptDream(repo, proj, cache, nil, "2", "N-0001", ""); err != nil { // the file lost: no note changes
 		t.Fatal(err)
 	}
 	if r := result(); r.ConflictsResolved != 1 || r.CharsBefore+r.CharsAfter+r.Unsized != 0 {
@@ -216,7 +216,7 @@ func TestDreamResultOf_Conflicts(t *testing.T) {
 	if _, err := RejectDream(repo, proj, cache, "3", "both hold"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := AcceptDream(repo, proj, cache, nil, "1", "N-0001"); err != nil {
+	if _, err := AcceptDream(repo, proj, cache, nil, "1", "N-0001", ""); err != nil {
 		t.Fatal(err)
 	}
 	r := result()
@@ -273,7 +273,7 @@ func TestAcceptDream_DecidedElsewhereMeanwhile(t *testing.T) {
 		if p.Kind == "conflict" {
 			keep = a
 		}
-		if _, err := AcceptDream(repo, proj, cache, instr, strconv.Itoa(i+1), keep); !errors.Is(err, ErrDreamDecided) {
+		if _, err := AcceptDream(repo, proj, cache, instr, strconv.Itoa(i+1), keep, ""); !errors.Is(err, ErrDreamDecided) {
 			t.Errorf("accept %s = %v, want ErrDreamDecided", p.Kind, err)
 		}
 		if headOf(t, repo) != before {
@@ -333,7 +333,7 @@ func TestFilterDreamNotes_ConflictQuotePassages(t *testing.T) {
 	if err != nil || len(got.Queued) != 1 {
 		t.Fatalf("%+v %v", got, err)
 	}
-	done, err := AcceptDream(repo, proj, cache, nil, "1", "N-0001")
+	done, err := AcceptDream(repo, proj, cache, nil, "1", "N-0001", "")
 	if err != nil || !strings.Contains(done.Edit, "from line 3 on, replace \"") {
 		t.Errorf("edit %q, %v", done.Edit, err)
 	}
@@ -391,7 +391,7 @@ func TestAcceptDream_ConflictWithoutStakeOrSettle(t *testing.T) {
 	if err := store.SaveDreamProposals(repo, list); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := AcceptDream(repo, proj, cache, nil, "1", "N-0001"); err != nil {
+	if _, err := AcceptDream(repo, proj, cache, nil, "1", "N-0001", ""); err != nil {
 		t.Fatal(err)
 	}
 }

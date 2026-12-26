@@ -378,33 +378,7 @@ func TestDreamRoutes_ConflictEachInItsCase(t *testing.T) {
 // F-0736 crit. 4, 5: the list carries the check, the accept answers with the
 // card it opened, and a second check of the note waits for it (409).
 func TestDreamRoutes_Check(t *testing.T) {
-	h, repoDir, projDir, note := dreamServer(t)
-	if err := os.MkdirAll(filepath.Join(projDir, "cmd"), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(filepath.Join(projDir, "cmd", "a.go"), []byte("package cmd\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	for _, args := range [][]string{{"init", "-q"}, {"add", "cmd/a.go"}} {
-		if out, err := exec.Command("git", append([]string{"-C", projDir}, args...)...).CombinedOutput(); err != nil {
-			t.Fatalf("%v\n%s", err, out)
-		}
-	}
-	hash, err := store.ReviewContentHash(repoDir, "note", note.ID)
-	if err != nil {
-		t.Fatal(err)
-	}
-	check := func(n int, title string) store.DreamProposal {
-		return store.DreamProposal{N: n, Kind: "check", Scope: "project", From: store.DreamFromNotes, Status: store.DreamOpen, Target: note.ID, Title: title,
-			Reason: "A test can read it.", Sessions: []string{}, Excerpts: []store.DreamExcerpt{}, NoteHashes: map[string]string{note.ID: hash},
-			Proof: []store.DreamProof{{Note: note.ID, Text: "Run make test."}},
-			Check: &store.DreamCheck{Rule: "Every file has a package line.", How: "test", Where: "cmd", Message: "Add it.", Passes: "package cmd", Fails: "func f() {}"}}
-	}
-	if err := app.MutateAndSnapshot(repoDir, projDir, func() (string, error) {
-		return "cerne: dream queue", store.SaveDreamProposals(repoDir, []store.DreamProposal{check(3, "Check the package line"), check(4, "Another one")})
-	}); err != nil {
-		t.Fatal(err)
-	}
+	h, _, _ := dreamCheckServer(t)
 	var got struct {
 		Proposals []app.DreamView `json:"proposals"`
 	}
@@ -422,6 +396,39 @@ func TestDreamRoutes_Check(t *testing.T) {
 	}
 	if rec := doJSON(t, h, http.MethodPost, "/api/dream/proposals/4/accept", "", &out); rec.Code != http.StatusConflict || !strings.Contains(out.Error, "is not done") {
 		t.Fatalf("second = %d %s", rec.Code, rec.Body)
+	}
+}
+
+// B-0169: the queue says which modules a check waits an answer for, and the
+// accept takes the answer.
+func TestDreamRoutes_CheckModule(t *testing.T) {
+	h, repoDir, projDir := dreamCheckServer(t)
+	proj, err := store.LoadProject(repoDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	proj.Modules = []string{"one", "commons"}
+	if err := app.MutateAndSnapshot(repoDir, projDir, func() (string, error) { return "cerne: modules", store.SaveProject(repoDir, proj) }); err != nil {
+		t.Fatal(err)
+	}
+	var got struct {
+		Proposals []app.DreamView `json:"proposals"`
+	}
+	doJSON(t, h, http.MethodGet, "/api/dream/proposals", "", &got)
+	if len(got.Proposals) == 0 || !slices.Equal(got.Proposals[0].Modules, proj.Modules) {
+		t.Fatalf("list = %+v", got.Proposals)
+	}
+	var out struct {
+		ID string `json:"id"`
+	}
+	if rec := doJSON(t, h, http.MethodPost, "/api/dream/proposals/3/accept", "", &out); rec.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("no module = %d %s", rec.Code, rec.Body)
+	}
+	if rec := doJSON(t, h, http.MethodPost, "/api/dream/proposals/3/accept", `{"module":"commons"}`, &out); rec.Code != http.StatusOK {
+		t.Fatalf("accept = %d %s", rec.Code, rec.Body)
+	}
+	if f, err := store.LoadFeature(repoDir, out.ID); err != nil || f.Module != "commons" {
+		t.Errorf("%+v %v", f, err)
 	}
 }
 
@@ -474,4 +481,37 @@ func TestDreamRoutes_TheDecidedOnes(t *testing.T) {
 	if p := got.Proposals[1]; p.N != 1 || p.Status != store.DreamAccepted || p.Result != out.ID {
 		t.Errorf("accepted = %+v, want the result %s", p, out.ID)
 	}
+}
+
+// dreamCheckServer serves a project whose queue is two checks, 3 and 4, of one note.
+func dreamCheckServer(t *testing.T) (h http.Handler, repo, proj string) {
+	t.Helper()
+	h, repoDir, projDir, note := dreamServer(t)
+	if err := os.MkdirAll(filepath.Join(projDir, "cmd"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(projDir, "cmd", "a.go"), []byte("package cmd\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{{"init", "-q"}, {"add", "cmd/a.go"}} {
+		if out, err := exec.Command("git", append([]string{"-C", projDir}, args...)...).CombinedOutput(); err != nil {
+			t.Fatalf("%v\n%s", err, out)
+		}
+	}
+	hash, err := store.ReviewContentHash(repoDir, "note", note.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	check := func(n int, title string) store.DreamProposal {
+		return store.DreamProposal{N: n, Kind: "check", Scope: "project", From: store.DreamFromNotes, Status: store.DreamOpen, Target: note.ID, Title: title,
+			Reason: "A test can read it.", Sessions: []string{}, Excerpts: []store.DreamExcerpt{}, NoteHashes: map[string]string{note.ID: hash},
+			Proof: []store.DreamProof{{Note: note.ID, Text: "Run make test."}},
+			Check: &store.DreamCheck{Rule: "Every file has a package line.", How: "test", Where: "cmd", Message: "Add it.", Passes: "package cmd", Fails: "func f() {}"}}
+	}
+	if err := app.MutateAndSnapshot(repoDir, projDir, func() (string, error) {
+		return "cerne: dream queue", store.SaveDreamProposals(repoDir, []store.DreamProposal{check(3, "Check the package line"), check(4, "Another one")})
+	}); err != nil {
+		t.Fatal(err)
+	}
+	return h, repoDir, projDir
 }

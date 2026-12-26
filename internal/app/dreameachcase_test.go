@@ -190,7 +190,7 @@ func TestAcceptDream_ConflictEachInItsCaseRewritesBothNotes(t *testing.T) {
 	repo, proj, cache := eachQueued(t, "N-0001", "N-0002", nil)
 	since := time.Now().Add(-time.Hour)
 	head := headOf(t, repo)
-	got, err := AcceptDream(repo, proj, cache, nil, "1", "both")
+	got, err := AcceptDream(repo, proj, cache, nil, "1", "both", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -244,7 +244,7 @@ func TestAcceptDream_ConflictEachInItsCaseIsAllOrNothing(t *testing.T) {
 	dreamNote(t, repo, proj, "Hotfix deploy window")
 	head, bodies, notes := headOf(t, repo), activeNoteBodies(t, repo), noteStates(t, repo)
 	var similar *SimilarExistsError // the second note's write is what refused
-	_, err := AcceptDream(repo, proj, cache, nil, "1", "both")
+	_, err := AcceptDream(repo, proj, cache, nil, "1", "both", "")
 	if !errors.As(err, &similar) {
 		t.Fatalf("err = %v", err)
 	}
@@ -285,7 +285,7 @@ func noteStates(t *testing.T, repo string) []string {
 // F-0740 crit. 6: two new texts under the same heading are not a repeated note.
 func TestAcceptDream_ConflictEachInItsCaseTwoTextsOfOneSubject(t *testing.T) {
 	repo, proj, cache := eachQueued(t, "N-0001", "N-0002", map[string]string{"N-0001": "# Deploy day by case\n\nTrains.", "N-0002": "# Deploy day by case\n\nHotfixes."})
-	if _, err := AcceptDream(repo, proj, cache, nil, "1", "both"); err != nil {
+	if _, err := AcceptDream(repo, proj, cache, nil, "1", "both", ""); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -300,7 +300,7 @@ func TestAcceptDream_ConflictEachInItsCaseWithADecisionOrAFile(t *testing.T) {
 		repo, proj, cache := eachQueued(t, other, "N-0001", nil)
 		file, decision := readFile(t, proj, "CLAUDE.md"), readFile(t, repo, "content/decisions/D-0001.md")
 		head := headOf(t, repo)
-		got, err := AcceptDream(repo, proj, cache, nil, "1", "both")
+		got, err := AcceptDream(repo, proj, cache, nil, "1", "both", "")
 		if err != nil {
 			t.Fatalf("%s: %v", other, err)
 		}
@@ -324,7 +324,7 @@ func TestAcceptDream_ConflictEachInItsCaseNeedsTheField(t *testing.T) {
 	const answer = "'cerne dream accept 1 --keep both'"
 	repo, proj, cache := conflictQueued(t, "N-0001", "N-0002")
 	head := headOf(t, repo)
-	_, err := AcceptDream(repo, proj, cache, nil, "1", "both")
+	_, err := AcceptDream(repo, proj, cache, nil, "1", "both", "")
 	if !errors.Is(err, ErrDreamKeep) || strings.Contains(err.Error(), answer) || headOf(t, repo) != head {
 		t.Fatalf("err = %v", err)
 	}
@@ -334,7 +334,7 @@ func TestAcceptDream_ConflictEachInItsCaseNeedsTheField(t *testing.T) {
 		}
 	}
 	repo, proj, cache = eachQueued(t, "N-0001", "N-0002", nil)
-	if _, err := AcceptDream(repo, proj, cache, nil, "1", ""); !errors.Is(err, ErrDreamKeep) || !strings.Contains(err.Error(), answer) {
+	if _, err := AcceptDream(repo, proj, cache, nil, "1", "", ""); !errors.Is(err, ErrDreamKeep) || !strings.Contains(err.Error(), answer) {
 		t.Errorf("err = %v", err)
 	}
 }
@@ -346,7 +346,7 @@ func TestAcceptDream_ConflictEachInItsCaseGoneStale(t *testing.T) {
 		t.Fatal(err)
 	}
 	head := headOf(t, repo)
-	if _, err := AcceptDream(repo, proj, cache, nil, "1", "both"); !errors.Is(err, ErrDreamStale) || headOf(t, repo) != head {
+	if _, err := AcceptDream(repo, proj, cache, nil, "1", "both", ""); !errors.Is(err, ErrDreamStale) || headOf(t, repo) != head {
 		t.Fatalf("err = %v", err)
 	}
 }
@@ -357,7 +357,7 @@ func TestAcceptDream_ConflictEachInItsCaseCitesTheNewNotes(t *testing.T) {
 	const cites = "Unlike N-0002 and [[N-0002]], not N-00021; was N-0001."
 	repo, proj, cache := eachQueued(t, "N-0001", "N-0002", map[string]string{"N-0001": cites, "N-0002": "A hotfix, see [[N-0001]]."})
 	rewriteQueue(t, repo, proj, func(p *store.DreamProposal) { p.Sides[1].Own.Gist = "Hotfix, not N-0001." })
-	got, err := AcceptDream(repo, proj, cache, nil, "1", "both")
+	got, err := AcceptDream(repo, proj, cache, nil, "1", "both", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -372,7 +372,7 @@ func TestAcceptDream_ConflictEachInItsCaseCitesTheNewNotes(t *testing.T) {
 	}
 
 	repo, proj, cache = eachQueued(t, "N-0001", "CLAUDE.md", map[string]string{"CLAUDE.md": "Any day for a hotfix, as N-0001 says."})
-	got, err = AcceptDream(repo, proj, cache, nil, "1", "both")
+	got, err = AcceptDream(repo, proj, cache, nil, "1", "both", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -386,7 +386,7 @@ func TestAcceptDream_ConflictEachInItsCaseEmptyTextIsNoAnswer(t *testing.T) {
 	repo, proj, cache := eachQueued(t, "N-0001", "N-0002", nil)
 	rewriteQueue(t, repo, proj, func(p *store.DreamProposal) { p.Sides[1].Own.Text = "" })
 	head := headOf(t, repo)
-	_, err := AcceptDream(repo, proj, cache, nil, "1", "both")
+	_, err := AcceptDream(repo, proj, cache, nil, "1", "both", "")
 	if !errors.Is(err, ErrDreamKeep) || headOf(t, repo) != head {
 		t.Fatalf("err = %v", err)
 	}
@@ -488,7 +488,7 @@ func TestAcceptDream_ConflictEachInItsCaseWholeDecision(t *testing.T) {
 		{"fragment", "Mondays are frozen for trains.", 1, []string{compare, "First record the new decision with 'cerne decision new'", "\n  " + supersede + "\n"}},
 	} {
 		repo, proj, cache := eachQueued(t, "D-0001", "N-0001", map[string]string{"D-0001": c.text})
-		got, err := AcceptDream(repo, proj, cache, nil, "1", "both")
+		got, err := AcceptDream(repo, proj, cache, nil, "1", "both", "")
 		if err != nil {
 			t.Fatal(err)
 		}

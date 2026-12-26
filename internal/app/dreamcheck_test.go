@@ -3,6 +3,7 @@ package app
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"maps"
 	"os"
 	"path/filepath"
@@ -224,7 +225,7 @@ func TestAcceptDream_CheckOpensACard(t *testing.T) {
 	repo, proj, cache := checkQueued(t)
 	note, _ := dreamNoteText(repo, "N-0001")
 	before := backendCommits(t, repo)
-	got, err := AcceptDream(repo, proj, cache, nil, "1", "")
+	got, err := AcceptDream(repo, proj, cache, nil, "1", "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -260,7 +261,7 @@ func TestAcceptDream_CheckOpensACard(t *testing.T) {
 	if ev == nil || ev.EntityID != got.ID || ev.Payload["kind"] != "check" || ev.Payload["target"] != "N-0001" || ev.Payload["chars_before"] != "" {
 		t.Errorf("event %+v", ev)
 	}
-	if _, err := AcceptDream(repo, proj, cache, nil, "1", ""); !errors.Is(err, ErrDreamDecided) {
+	if _, err := AcceptDream(repo, proj, cache, nil, "1", "", ""); !errors.Is(err, ErrDreamDecided) {
 		t.Errorf("twice: %v", err)
 	}
 }
@@ -298,7 +299,7 @@ func TestAcceptDream_CheckRefusals(t *testing.T) {
 			t.Fatal(err)
 		}
 		before := backendCommits(t, repo)
-		_, err = AcceptDream(repo, proj, cache, nil, "1", "")
+		_, err = AcceptDream(repo, proj, cache, nil, "1", "", "")
 		if !errors.Is(err, c.want) || strings.Contains(err.Error(), "--") {
 			t.Errorf("%s: %v", name, err)
 		}
@@ -328,7 +329,7 @@ func moveCard(t *testing.T, repo, proj, id string, state domain.FeatureState) {
 // superseded card frees it, and a done one is told to the next pass.
 func TestDreamCheck_TheCardHoldsTheNote(t *testing.T) {
 	repo, proj, cache := checkQueued(t)
-	got, err := AcceptDream(repo, proj, cache, nil, "1", "")
+	got, err := AcceptDream(repo, proj, cache, nil, "1", "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -391,13 +392,13 @@ func TestAcceptDream_WaitsForTheCard(t *testing.T) {
 	if err != nil || len(got.Queued) != 3 {
 		t.Fatalf("%+v %v", got, err)
 	}
-	card, err := AcceptDream(repo, proj, cache, nil, "1", "")
+	card, err := AcceptDream(repo, proj, cache, nil, "1", "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, ref := range []string{"2", "3"} {
 		before := backendCommits(t, repo)
-		_, err := AcceptDream(repo, proj, cache, nil, ref, "")
+		_, err := AcceptDream(repo, proj, cache, nil, ref, "", "")
 		if !errors.Is(err, ErrDreamStale) || !strings.Contains(err.Error(), card.ID) || strings.Contains(err.Error(), "--") {
 			t.Errorf("%s: %v", ref, err)
 		}
@@ -410,7 +411,7 @@ func TestAcceptDream_WaitsForTheCard(t *testing.T) {
 		t.Fatalf("%+v %v", views, err)
 	}
 	moveCard(t, repo, proj, card.ID, domain.StateDone)
-	if _, err := AcceptDream(repo, proj, cache, nil, "3", ""); err != nil {
+	if _, err := AcceptDream(repo, proj, cache, nil, "3", "", ""); err != nil {
 		t.Errorf("the retirement after done: %v", err)
 	}
 	if ev := dreamEvent(t, repo, "dream.accepted"); ev.Payload["why"] != "in-code" {
@@ -437,7 +438,7 @@ func TestDreamCheck_FeatureFlowOff(t *testing.T) {
 	repo, proj, cache := checkQueued(t)
 	featuresOff(t, proj)
 	before := backendCommits(t, repo)
-	_, err := AcceptDream(repo, proj, cache, nil, "1", "")
+	_, err := AcceptDream(repo, proj, cache, nil, "1", "", "")
 	queue, _ := store.LoadDreamProposals(repo)
 	all, _ := store.LoadAllFeatures(repo)
 	if !errors.Is(err, ErrFeaturesDisabled) || queue[0].Status != store.DreamOpen || len(all) != 0 || backendCommits(t, repo) != before {
@@ -490,7 +491,7 @@ func TestDreamCheck_TheHoldFollowsTheSuccessor(t *testing.T) {
 		},
 	} {
 		repo, proj, cache := checkQueued(t)
-		got, err := AcceptDream(repo, proj, cache, nil, "1", "")
+		got, err := AcceptDream(repo, proj, cache, nil, "1", "", "")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -544,7 +545,7 @@ func TestDreamCheck_AnUnreadCardHolds(t *testing.T) {
 		if _, err := IngestDreamNotes(repo, proj, pass, 1, rawNotes(t, `[`+strings.Trim(checkAnswer(t, nil), "[]")+`,`+strings.Trim(other, "[]")+`]`), DreamRun{}, time.Now()); err != nil {
 			t.Fatal(err)
 		}
-		got, err := AcceptDream(repo, proj, cache, nil, "1", "")
+		got, err := AcceptDream(repo, proj, cache, nil, "1", "", "")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -561,7 +562,7 @@ func TestDreamCheck_AnUnreadCardHolds(t *testing.T) {
 			gitIn(t, repo, args...)
 		}
 		before := backendCommits(t, repo)
-		_, err = AcceptDream(repo, proj, cache, nil, "2", "")
+		_, err = AcceptDream(repo, proj, cache, nil, "2", "", "")
 		if !errors.Is(err, ErrDreamStale) || !strings.Contains(err.Error(), "could not be read") || backendCommits(t, repo) != before {
 			t.Errorf("%s: accept: %v", name, err)
 		}
@@ -595,7 +596,7 @@ func TestAcceptDream_CheckTitleTakenWaits(t *testing.T) {
 			t.Fatal(err)
 		}
 		before := backendCommits(t, repo)
-		_, err = AcceptDream(repo, proj, cache, nil, "1", "")
+		_, err = AcceptDream(repo, proj, cache, nil, "1", "", "")
 		want := []string{id, "accept it again once " + id + " closes", "if " + id + " already covers the rule, reject it with 'cerne dream reject 1'"}
 		for _, w := range want {
 			if err == nil || !strings.Contains(err.Error(), w) {
@@ -627,7 +628,7 @@ func TestAcceptDream_CheckThatWarnsWithCases(t *testing.T) {
 	if err != nil || len(got.Queued) != 1 || !got.Queued[0].Check.Warns {
 		t.Fatalf("%+v %v", got, err)
 	}
-	accepted, err := AcceptDream(repo, proj, cache, nil, "1", "")
+	accepted, err := AcceptDream(repo, proj, cache, nil, "1", "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -656,7 +657,7 @@ func TestAcceptDream_CheckCommentLinesHeadTheCases(t *testing.T) {
 	if _, err := IngestDreamNotes(repo, proj, pass, 1, rawNotes(t, answer), DreamRun{}, time.Now()); err != nil {
 		t.Fatal(err)
 	}
-	accepted, err := AcceptDream(repo, proj, cache, nil, "1", "")
+	accepted, err := AcceptDream(repo, proj, cache, nil, "1", "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -686,17 +687,17 @@ func TestDreamCheck_TwoRulesOfOneNote(t *testing.T) {
 	if err != nil || len(got.Queued) != 2 {
 		t.Fatalf("%+v %v", got, err)
 	}
-	first, err := AcceptDream(repo, proj, cache, nil, "1", "")
+	first, err := AcceptDream(repo, proj, cache, nil, "1", "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = AcceptDream(repo, proj, cache, nil, "2", "")
+	_, err = AcceptDream(repo, proj, cache, nil, "2", "", "")
 	queue, _ := store.LoadDreamProposals(repo)
 	if !errors.Is(err, ErrDreamStale) || !strings.Contains(err.Error(), "accept it after "+first.ID) || queue[1].Status != store.DreamOpen {
 		t.Fatalf("while the first is open: %v, %s", err, queue[1].Status)
 	}
 	moveCard(t, repo, proj, first.ID, domain.StateDone)
-	if _, err := AcceptDream(repo, proj, cache, nil, "2", ""); err != nil {
+	if _, err := AcceptDream(repo, proj, cache, nil, "2", "", ""); err != nil {
 		t.Errorf("after it: %v", err)
 	}
 }
@@ -737,7 +738,7 @@ func TestDreamCheck_ACaseOnBothSides(t *testing.T) {
 	for _, args := range [][]string{{"add", "-A"}, {"commit", "-qm", "edited"}, {"push", "-q", "origin", "HEAD"}} {
 		gitIn(t, repo, args...)
 	}
-	if _, err := AcceptDream(repo, proj, cache, nil, "1", ""); !errors.Is(err, ErrDreamStale) || !strings.Contains(err.Error(), DreamDropSameExamples) {
+	if _, err := AcceptDream(repo, proj, cache, nil, "1", "", ""); !errors.Is(err, ErrDreamStale) || !strings.Contains(err.Error(), DreamDropSameExamples) {
 		t.Errorf("accept: %v", err)
 	}
 }
@@ -760,7 +761,7 @@ func TestDreamCheck_AcceptReadsTheCommentLines(t *testing.T) {
 	for _, args := range [][]string{{"add", "-A"}, {"commit", "-qm", "edited"}, {"push", "-q", "origin", "HEAD"}} {
 		gitIn(t, repo, args...)
 	}
-	if _, err := AcceptDream(repo, proj, cache, nil, "1", ""); !errors.Is(err, ErrDreamStale) || !strings.Contains(err.Error(), DreamDropSameExamples) {
+	if _, err := AcceptDream(repo, proj, cache, nil, "1", "", ""); !errors.Is(err, ErrDreamStale) || !strings.Contains(err.Error(), DreamDropSameExamples) {
 		t.Errorf("accept: %v", err)
 	}
 }
@@ -769,7 +770,7 @@ func TestDreamCheck_AcceptReadsTheCommentLines(t *testing.T) {
 // be read still holds (TestDreamCheck_AnUnreadCardHolds).
 func TestDreamCheck_AGoneCardHoldsNothing(t *testing.T) {
 	repo, proj, cache := checkQueued(t)
-	got, err := AcceptDream(repo, proj, cache, nil, "1", "")
+	got, err := AcceptDream(repo, proj, cache, nil, "1", "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -800,7 +801,7 @@ func TestDreamCheck_QueuedBeforeTheFlowWasOff(t *testing.T) {
 // note that took the place of its note.
 func TestDreamCheck_TheSuccessorDoesNotAskAgain(t *testing.T) {
 	repo, proj, cache := checkQueued(t)
-	got, err := AcceptDream(repo, proj, cache, nil, "1", "")
+	got, err := AcceptDream(repo, proj, cache, nil, "1", "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -827,5 +828,97 @@ func TestDreamCheck_TheSuccessorDoesNotAskAgain(t *testing.T) {
 	}
 	if kept, dropped, err = FilterDreamNotes(repo, proj, pass, queue, answer(checkOther)); err != nil || len(kept) != 1 {
 		t.Errorf("another rule: kept %+v, dropped %v %v", kept, dropped, err)
+	}
+}
+
+// declareModules makes modules the ones of the project, and gives N-0001 a card
+// of each of from to inform.
+func declareModules(t *testing.T, repo, proj string, modules []string, from ...string) {
+	t.Helper()
+	if err := MutateAndSnapshot(repo, proj, func() (string, error) {
+		p, err := store.LoadProject(repo)
+		if err != nil {
+			return "", err
+		}
+		p.Modules = modules
+		return "cerne: modules", store.SaveProject(repo, p)
+	}); err != nil {
+		t.Fatal(err)
+	}
+	for i, m := range from {
+		f, err := CreateFeature(repo, proj, fmt.Sprintf("Origin %d", i), m, "", nil, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, _, err := LinkNote(repo, proj, "N-0001", []string{f.ID}, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// B-0169: when neither the note nor the place names a module, the cards the
+// note informs do; without a single one, the person says it and no proposal is
+// called stale for that.
+func TestAcceptDream_CheckModule(t *testing.T) {
+	modules := []string{"one", "commons"}
+	for name, c := range map[string]struct {
+		from    []string
+		choices []string
+		say     string
+		want    string
+	}{
+		"the card of the note":        {[]string{"commons"}, nil, "", "commons"},
+		"two cards of one module":     {[]string{"one", "one"}, nil, "", "one"},
+		"the cards disagree":          {[]string{"one", "commons"}, modules, "", ""},
+		"no card":                     {nil, modules, "", ""},
+		"the person says it":          {nil, modules, "one", "one"},
+		"the person knows better":     {[]string{"commons"}, nil, "one", "one"},
+		"a module nobody declared":    {nil, modules, "nope", ""},
+		"a declared one, cards apart": {[]string{"one", "commons"}, modules, "commons", "commons"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			repo, proj, cache := checkQueued(t)
+			declareModules(t, repo, proj, modules, c.from...)
+			q, err := DreamQueueOf(repo, proj, cache, nil)
+			if err != nil || len(q.Proposals) != 1 || !slices.Equal(q.Proposals[0].Modules, c.choices) || q.Proposals[0].Stale() {
+				t.Fatalf("the queue: %+v %v, want the choices %v", q.Proposals, err, c.choices)
+			}
+			before := backendCommits(t, repo)
+			got, err := AcceptDream(repo, proj, cache, nil, "1", "", c.say)
+			if c.want == "" {
+				if err == nil || errors.Is(err, ErrDreamStale) || !strings.Contains(err.Error(), "one, commons") || strings.Contains(err.Error(), "dream reject") {
+					t.Errorf("%v", err)
+				}
+				if c.say == "" && !strings.Contains(err.Error(), "cerne dream accept 1 --module <module>") {
+					t.Errorf("the refusal does not say how: %v", err)
+				}
+				if open, _ := DreamPending(repo, cache); len(open) != 1 || backendCommits(t, repo) != before {
+					t.Error("something was written")
+				}
+				return
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if f, err := store.LoadFeature(repo, got.ID); err != nil || f.Module != c.want {
+				t.Errorf("module %q %v, want %q", f.Module, err, c.want)
+			}
+		})
+	}
+}
+
+// B-0169: only a check opens a card, so only a check takes a module.
+func TestAcceptDream_ModuleIsOfACheck(t *testing.T) {
+	repo, proj, cache := checkQueued(t)
+	queue, _ := store.LoadDreamProposals(repo)
+	queue[0].Kind = "retire"
+	if err := MutateAndSnapshot(repo, proj, func() (string, error) { return "cerne: kind", store.SaveDreamProposals(repo, queue) }); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := AcceptDream(repo, proj, cache, nil, "1", "", "one"); err == nil || !strings.Contains(err.Error(), "--module") {
+		t.Errorf("%v", err)
+	}
+	if n, _ := store.LoadNote(repo, "N-0001"); n.State != domain.NoteActive {
+		t.Error("the note left")
 	}
 }
