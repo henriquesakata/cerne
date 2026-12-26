@@ -24,7 +24,7 @@ func TestEntityDetailEnforcedBy(t *testing.T) {
 		store.SaveNote(repoDir, store.Note{ID: "N-0002", Title: "m", State: domain.NoteActive, CreatedAt: now, UpdatedAt: now}),
 		store.SaveDecision(repoDir, store.Decision{ID: "D-0001", Title: "d", State: domain.DecisionActive, CreatedAt: now, UpdatedAt: now}),
 		store.SaveRuleCheck(repoDir, "N-0001", store.RuleCheck{File: "check.sh", Caught: true, MarkAuthor: store.MarkAuthorUnknown, Model: "m-1", At: now,
-			Attempts: []store.RuleAttempt{{Tried: "a", Command: "sh check.sh", Output: "o", Caught: true}}}),
+			Attempts: []store.RuleAttempt{{Tried: "a", Command: "sh check.sh", Output: "o", Caught: true}, {Tried: "b", Command: "c", Bypass: "ignore.toml"}}}),
 		os.WriteFile(filepath.Join(projDir, "check.sh"), []byte("# "+lint.EnforceMarkWord+" N-0001, D-0001 (ci)\n"), 0o644),
 	} {
 		if err != nil {
@@ -48,7 +48,7 @@ func TestEntityDetailEnforcedBy(t *testing.T) {
 	}
 	on := get("/api/notes/N-0001")
 	if len(on) != 1 || on[0].File != "check.sh" || on[0].Line != 1 || !on[0].CI || on[0].State != app.EnforceChanged ||
-		on[0].Check == nil || on[0].Check.Model != "m-1" || on[0].Check.MarkAuthor != store.MarkAuthorUnknown || len(on[0].Check.Attempts) != 1 {
+		on[0].Check == nil || on[0].Check.Model != "m-1" || on[0].Check.MarkAuthor != store.MarkAuthorUnknown || len(on[0].Check.Attempts) != 2 || on[0].Check.Attempts[1].Bypass != "ignore.toml" { // F-0757 crit. 7
 		t.Errorf("note: %+v", on)
 	}
 	if on := get("/api/decisions/D-0001"); len(on) != 1 || on[0].File != "check.sh" || on[0].State != "" || on[0].Check != nil {

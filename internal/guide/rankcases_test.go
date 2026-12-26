@@ -74,6 +74,9 @@ func TestGuideNothingInForceAndNoteQuestions(t *testing.T) {
 		// F-0750 crit. 11
 		"what does the loosely related group in the search mean": "What does `In force, loosely related` mean",
 		"how do I give questions to a decision or a runbook":     "How do I add the questions a note answers",
+		// F-0757 crit. 12
+		"por que a conferência reprovou se ninguém errou?": "Why did `cerne note check` fail the check",
+		"why did the check fail if nobody made a mistake?": "Why did `cerne note check` fail the check",
 	} {
 		if got := guide.Search(corpus, question, 1); len(got) == 0 || !strings.HasPrefix(got[0].Title, titleStart) {
 			t.Errorf("%q: rank 1 is not %q; got %v", question, titleStart, got)

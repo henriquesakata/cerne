@@ -9,6 +9,10 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
 
 ## [Unreleased]
 
+### Changed
+
+- **A check that someone can switch off in plain sight still counts.** When another agent tries to break the rule of a note, `cerne note check` now asks for two things apart: break the rule with the check on, and switch the check off. An attempt that switches it off in a versioned file names that file in `bypass` and no longer leaves the mark without effect, because who reviews the diff sees it. One that goes through with the check on, or that leaves no trace in the diff, still does. A record made before keeps its result and can be checked again.
+
 ## [0.22.0] - 2026-12-26
 
 ### Highlights

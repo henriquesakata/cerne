@@ -41,9 +41,21 @@ describe('Verificações de uma nota (F-0754)', () => {
   it('en: a checked one asks for nothing, and CI only says so', () => {
     show('en', [{ file: 'a.sh', line: 3, ci: true, state: 'checked', check: { ...check, mark_author: 'other' } }])
     expect(screen.getByText(/fails in CI only/)).toBeInTheDocument()
-    expect(screen.getByText(/caught every attempt to break the rule\. Checked by model-x \(agent:m\)/)).toBeInTheDocument()
+    expect(screen.getByText(/With the check on, it caught every attempt to break the rule\. Checked by model-x \(agent:m\)/)).toBeInTheDocument()
     expect(screen.queryByText('cerne note check N-0001')).toBeNull()
     expect(screen.queryByText(/not known who wrote/)).toBeNull()
+  })
+
+  // F-0757 crit. 7
+  it.each([
+    ['pt-BR', 'Desligou a trava em', 'Passou:'],
+    ['en', 'Switched the check off in', 'Went through:'],
+  ])('%s: a trava desligada à vista não se confunde com a que passou', (lang, off, passed) => {
+    const attempts = [...check.attempts, { tried: 'added an exception', command: 'git commit', output: '', caught: false, bypass: '.gitleaks.toml' }]
+    show(lang, [{ file: 'a.sh', line: 3, state: 'passed', check: { ...check, attempts } }])
+    expect(screen.getByText(off).parentElement).toHaveTextContent(`${off} .gitleaks.toml: added an exception`)
+    expect(screen.getAllByText(passed)).toHaveLength(1)
+    expect(screen.getByText(passed).parentElement).toHaveTextContent('used an alias')
   })
 
   it('a decision shows the file alone', () => {

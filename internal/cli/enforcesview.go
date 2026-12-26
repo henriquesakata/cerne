@@ -56,13 +56,22 @@ func writeEnforcements(w io.Writer, on []app.Enforcement) {
 			continue
 		}
 		for _, a := range e.Check.Attempts {
-			how := "went through"
-			if a.Caught {
-				how = "caught"
-			}
-			fmt.Fprintf(w, "  %s: %s — %s\n", how, flatTitle(a.Tried), flatTitle(a.Command))
+			fmt.Fprintf(w, "  %s\n", attemptLine(a))
 		}
 	}
+}
+
+// attemptLine tells an attempt that switched the check off where a reviewer
+// sees it from one that went through with the check on (F-0757).
+func attemptLine(a store.RuleAttempt) string {
+	how := "went through"
+	switch {
+	case a.Caught:
+		how = "caught"
+	case a.Bypass != "":
+		how = "switched the check off in " + flatTitle(a.Bypass)
+	}
+	return fmt.Sprintf("%s: %s — %s", how, flatTitle(a.Tried), flatTitle(a.Command))
 }
 
 // printCompleteEnforces lists the marks the delivery of the checkout created,
@@ -85,6 +94,13 @@ func printCompleteEnforces(w io.Writer, ctx projCtx) {
 		}
 		e := app.Enforcements(ctx.repoDir, ctx.projDir, c.ID, []lint.EnforceMark{c.EnforceMark})[0]
 		fmt.Fprintf(w, "  %s %s in %s\n", c.What, c.ID, enforceLine(e))
+		if e.Check != nil && e.State != app.EnforceChanged {
+			for _, a := range e.Check.Attempts {
+				if !a.Caught {
+					fmt.Fprintf(w, "    %s\n", attemptLine(a))
+				}
+			}
+		}
 		if e.State != "" && e.State != app.EnforceChecked {
 			fmt.Fprintf(w, "    hand the request to another agent: cerne note check %s\n", c.ID)
 		}

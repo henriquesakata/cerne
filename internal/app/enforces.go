@@ -231,7 +231,7 @@ func EnforceFindings(cacheDir, repoDir, projDir string) ([]lint.Finding, error) 
 const (
 	EnforceUnchecked = "unchecked" // no other agent tried to break the rule yet
 	EnforceChecked   = "checked"   // another agent tried, and every attempt was caught
-	EnforcePassed    = "passed"    // an attempt went through
+	EnforcePassed    = "passed"    // an attempt went through with the check on
 	EnforceChanged   = "changed"   // the file or the note changed since the try
 )
 

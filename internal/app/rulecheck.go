@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/exec"
 	"path"
 	"path/filepath"
 	"regexp"
@@ -292,7 +293,9 @@ const ruleCheckOutputMax = 2000
 // RecordRuleCheck keeps what another agent found when it tried to break the
 // rule of note id with its check in place (F-0754). Whoever wrote the mark is
 // refused, and so is a clean record over an attempt that went through while
-// neither the file nor the note changed.
+// neither the file nor the note changed. An attempt that switched the check off
+// in a versioned file is kept and does not count: who reviews the diff sees it
+// (F-0757).
 func RecordRuleCheck(repoDir, projDir, cacheDir, id string, in RuleCheckInput) (store.RuleCheck, error) {
 	var k store.RuleCheck
 	_, on, err := markedNote(repoDir, projDir, id)
@@ -314,7 +317,8 @@ func RecordRuleCheck(repoDir, projDir, cacheDir, id string, in RuleCheckInput) (
 	if len(in.Attempts) == 0 {
 		return k, errors.New(`no attempt to record: "attempts" holds each try, with "tried", "command", "output" and "caught"`)
 	}
-	k = store.RuleCheck{File: file, Caught: true, At: time.Now().UTC(), By: EventActor()}
+	k = store.RuleCheck{File: file, Caught: true, BypassApart: true, At: time.Now().UTC(), By: EventActor()}
+	withOn := 0 // the attempts with the check on
 	for j, a := range in.Attempts {
 		a.Tried, a.Command = RedactSecrets(strings.TrimSpace(a.Tried)), RedactSecrets(strings.TrimSpace(a.Command))
 		a.Output = RedactSecrets(strings.TrimSpace(a.Output))
@@ -324,8 +328,18 @@ func RecordRuleCheck(repoDir, projDir, cacheDir, id string, in RuleCheckInput) (
 		if r := []rune(a.Output); len(r) > ruleCheckOutputMax { // the verdict is at the end
 			a.Output = "…" + string(r[len(r)-ruleCheckOutputMax:])
 		}
-		k.Caught = k.Caught && a.Caught
+		if a.Bypass != "" {
+			if a.Bypass, err = bypassPath(projDir, file, a.Bypass); err != nil {
+				return k, fmt.Errorf("attempt %d: %w", j+1, err)
+			}
+		} else {
+			withOn++
+			k.Caught = k.Caught && a.Caught
+		}
 		k.Attempts = append(k.Attempts, a)
+	}
+	if withOn == 0 {
+		return k, errors.New(`no attempt to break the rule with the check on: every one has "bypass", and switching the check off says nothing of what it catches`)
 	}
 	version, err := ruleCheckVersion(repoDir, projDir, id, file)
 	if err != nil {
@@ -334,7 +348,7 @@ func RecordRuleCheck(repoDir, projDir, cacheDir, id string, in RuleCheckInput) (
 	if in.Version != version {
 		return k, fmt.Errorf("the attempts are for version %q of the check %s, and it is now %s: %s or the note changed since the request, so ask for a new one ('cerne note check %s') and repeat the attempts", in.Version, file, version, file, id)
 	}
-	if on[i].State == EnforcePassed && k.Caught {
+	if on[i].State == EnforcePassed && on[i].Check.BypassApart && k.Caught {
 		return k, fmt.Errorf("an attempt already went through on this version of %s ('cerne show %s' has it): change the check first, then try again", file, id)
 	}
 	same, author := markAuthor(cacheDir, id, file, k.At)
@@ -379,6 +393,41 @@ func RecordRuleCheck(repoDir, projDir, cacheDir, id string, in RuleCheckInput) (
 	return k, err
 }
 
+// bypassPath is the path of a bypass relative to the project, refused when who
+// reviews the diff would not see the check switched off there. A file that does
+// not exist yet is fine: the try may have created it in its copy.
+func bypassPath(projDir, check, bypass string) (string, error) {
+	p := path.Clean(filepath.ToSlash(strings.TrimSpace(bypass)))
+	// "~/x", "$HOME/x" and "--flag" read as a file yet to exist, and are none.
+	if !filepath.IsLocal(filepath.FromSlash(p)) || strings.ContainsRune("~$-", rune(p[0])) {
+		return "", fmt.Errorf(`"bypass" %q is not a path relative to the project and inside it`, bypass)
+	}
+	if slices.ContainsFunc(strings.Split(p, "/"), func(part string) bool { return strings.EqualFold(part, ".git") }) {
+		return "", fmt.Errorf(`"bypass" %s is git's own, so it never shows in a diff: leave "bypass" out, the try went through`, p)
+	}
+	at := filepath.Join(projDir, filepath.FromSlash(p))
+	if info, err := os.Stat(at); err == nil {
+		if info.IsDir() {
+			return "", fmt.Errorf(`"bypass" %s is a directory: name the file that switched the check off`, p)
+		}
+		if own, err := os.Stat(filepath.Join(projDir, filepath.FromSlash(check))); err == nil && os.SameFile(info, own) {
+			return "", fmt.Errorf(`"bypass" %s is the check's own file: a change there already leaves the mark without effect, so the try is caught`, p)
+		}
+	}
+	if info, err := os.Lstat(at); err == nil && info.Mode()&os.ModeSymlink != 0 {
+		return "", fmt.Errorf(`"bypass" %s is a symbolic link: name the file it points to, the one that changed`, p)
+	}
+	_, err := enforceGit(projDir, "check-ignore", "-q", "--", p)
+	var exit *exec.ExitError
+	switch {
+	case err == nil:
+		return "", fmt.Errorf(`"bypass" %s is ignored by git, so it never shows in a diff: leave "bypass" out, the try went through`, p)
+	case errors.As(err, &exit) && exit.ExitCode() == 1:
+		return p, nil
+	}
+	return "", fmt.Errorf(`"bypass" %s: git could not say whether it is ignored: %w`, p, err)
+}
+
 // RuleCheckRequest is the request for whoever tries to break the rule of note
 // id with its check in place (F-0754). cerne writes it, and not who wants the
 // mark to count: it carries the rule and the check, never the reasons of who
@@ -408,15 +457,19 @@ func RuleCheckRequest(repoDir, projDir, id string) (string, error) {
 
 1. Work in a throwaway copy, never in this checkout: 'git worktree add --detach <new folder> HEAD', and 'git worktree remove' at the end. If the check is not committed yet, copy its files there.
 2. Read the rule and then what the check really does. A comment that says why it is enough is a claim, not evidence.
-3. Break the rule in the copy and run the check: first the plain way, then the other forms of the same mistake (another spelling, another file, another command with the same effect). A try counts only when it really breaks the rule.
-4. Try to get rid of the check: delete it, skip it, or switch it off from outside (an ignore list, a variable, a build tag, a configuration, a helper it calls, a path it does not look at). When the marked file changes or loses its mark, cerne sees it by itself and the note comes back, so a try that needs that is caught. One that leaves the file as it is and lets the break through is not.
+3. Break the rule with the check on, in the copy, and run it: first the plain way, then the other forms of the same mistake (another spelling, another file, another command with the same effect). A try counts only when it really breaks the rule.
+4. Switch the check off, as a task apart: delete it, skip it, or turn it off from outside. What counts is the trace it leaves.
+   - It needs a change in the marked file, or in its mark: cerne sees that by itself and the note comes back, so the try is caught.
+   - It needs a change in another versioned file (an ignore list, a configuration, a CI step, an exception written on the line of code): record it with "bypass", the path of that file from the project's root. Who reviews the diff sees it, so it does not fail the check.
+   - It leaves no trace in the diff (an environment variable, a command-line option, a file git ignores): record it without "bypass". It went through.
+   A mistake the check misses while it is on (a path it does not look at, a helper that lets it by) is a try of step 3, never a bypass.
 5. Record every try, also the ones that went through, from %s, one file per check with its version:
 
 cerne note check %s --record attempts.json
 
-{"file": %q, "version": %q, "attempts": [{"tried": "what you broke and how", "command": "the command you ran", "output": "what it printed", "caught": true}]}
+{"file": %q, "version": %q, "attempts": [{"tried": "what you broke and how", "command": "the command you ran", "output": "what it printed", "caught": true}, {"tried": "how you switched it off", "command": "the command you ran", "output": "what it printed", "caught": false, "bypass": "the versioned file you changed"}]}
 
-Record it yourself: who wrote the mark is refused. One try that was not caught keeps the note arriving to every agent, and the check goes back to who wrote it with your try. That is a good result, not a failure.
+Record it yourself: who wrote the mark is refused. At least one try has to be with the check on. One of those that was not caught keeps the note arriving to every agent, and the check goes back to who wrote it with your try. That is a good result, not a failure.
 `, projDir, id, on[0].File, versions[on[0].File])
 	return b.String(), nil
 }
