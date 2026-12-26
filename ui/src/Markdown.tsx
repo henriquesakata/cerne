@@ -1,9 +1,11 @@
-import { createContext, useContext, useId, useRef, useState, type ComponentProps, type KeyboardEvent } from 'react'
+import { createContext, isValidElement, useContext, useId, useRef, useState, type ComponentProps, type KeyboardEvent } from 'react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
+import CopyButton from './CopyButton'
 import { markerSpans, parseClarification, type ClarifyInfo, type MarkerSpan } from './clarify'
 import { useT } from './i18n'
 import { assetUrl } from './api'
+import MermaidBlock from './MermaidBlock'
 import { entityHref } from './entityRoute'
 import { remarkWikiLink } from './remarkWikiLink'
 
@@ -359,31 +361,13 @@ export function ClarifyAnswers({
 // offsets da fonte. Botão sempre visível: afordância só no hover não existe
 // para teclado nem toque, e este bloco existe para ser copiado.
 export function CodeBlock({ children, ...rest }: ComponentProps<'pre'>) {
-  const [copied, setCopied] = useState(false)
   const ref = useRef<HTMLPreElement>(null)
-  const { t } = useT()
-
-  // O `?.` curto-circuita a cadeia inteira, então clipboard ausente (contexto
-  // inseguro) não lança; o catch cobre permissão negada. Em nenhum dos dois
-  // casos o estado de confirmação liga (critério 6).
-  const copy = () => {
-    navigator.clipboard
-      ?.writeText(ref.current?.textContent ?? '')
-      .then(() => {
-        setCopied(true)
-        setTimeout(() => setCopied(false), 2000)
-      })
-      .catch(() => {})
-  }
-
   return (
     <div className="code-block">
       <pre ref={ref} {...rest}>
         {children}
       </pre>
-      <button type="button" className="code-copy" aria-label={t.common.copyBlock} onClick={copy}>
-        {copied ? t.common.copied : t.common.copy}
-      </button>
+      <CopyButton text={() => ref.current?.textContent ?? ''} />
     </div>
   )
 }
@@ -475,7 +459,17 @@ function remarkUnder(under?: number) {
   }
 }
 
-const components = { pre: CodeBlock, a: MarkdownLink, img: MarkdownImage }
+// A fenced mermaid block becomes a diagram (F-0761); every other one stays a CodeBlock.
+function MarkdownPre(props: ComponentProps<'pre'>) {
+  const code = <CodeBlock {...props} />
+  const child = props.children
+  if (isValidElement<ComponentProps<'code'>>(child) && /(^| )language-mermaid( |$)/.test(child.props.className ?? '')) {
+    return <MermaidBlock source={String(child.props.children ?? '')} code={code} />
+  }
+  return code
+}
+
+const components = { pre: MarkdownPre, a: MarkdownLink, img: MarkdownImage }
 
 // Markdown renderiza o conteúdo dos docs (spec/plan/result, decisões e
 // referências). O plugin remark-gfm habilita o GitHub Flavored Markdown —

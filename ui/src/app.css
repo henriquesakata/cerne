@@ -2376,6 +2376,34 @@ a.badge-mirror:hover, a.badge-mirror:focus-visible { text-decoration: underline;
 
 .mermaid-view svg { max-width: 100%; height: auto; }
 
+.mermaid-actions { display: flex; justify-content: flex-end; gap: 0.4rem; margin-bottom: 0.3rem; }
+.mermaid-actions .code-copy { position: static; }
+.mermaid-block { margin: 0.8rem 0; }
+
+.mermaid-zoom {
+  box-sizing: border-box;
+  width: calc(100vw - 2rem);
+  height: calc(100dvh - 2rem);
+  max-width: none;
+  max-height: none;
+  padding: 0.75rem;
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--fg);
+}
+.mermaid-zoom[open] { display: flex; flex-direction: column; gap: 0.5rem; }
+.mermaid-zoom::backdrop { background: rgba(31, 36, 33, 0.45); }
+.mermaid-zoom .code-copy { position: static; align-self: flex-end; }
+.mermaid-zoom-scroll { flex: 1; min-height: 0; display: flex; overflow: auto; }
+.mermaid-zoom-scroll svg { flex: none; margin: auto; }
+/* always drawn: an overlay scrollbar would hide that a wide diagram goes on */
+.mermaid-zoom-scroll::-webkit-scrollbar { width: 10px; height: 10px; }
+.mermaid-zoom-scroll::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 999px; }
+.mermaid-block .form-error { margin: 0 0 0.3rem; overflow-wrap: anywhere; }
+/* not wrapped: the caret points at a column of the line above it */
+.doc .mermaid-where, .mermaid-where { margin: 0 0 0.4rem; padding: 0; border: none; background: none; color: var(--muted); overflow-x: auto; }
+
 .mermaid-error pre {
   margin-top: 0.6rem;
   background: var(--surface-2);

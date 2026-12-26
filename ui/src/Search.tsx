@@ -4,13 +4,17 @@ import { entityHref } from './entityRoute'
 import { useT } from './i18n'
 import { IdRef } from './Usage'
 
+// Quantos itens em vigor abrem a resposta, como no resumo do cerne search (F-0756).
+const OPENING = 3
+
 // initialQuery chega da rota #/search/<termo> (F-0196): a palette entrega o
 // usuário aqui com o termo já aplicado, sem exigir um segundo submit. Sem a
 // prop, a página segue inerte até o submit — o comportamento de sempre.
 export default function Search({ initialQuery }: { initialQuery?: string }) {
   const [query, setQuery] = useState(initialQuery ?? '')
   const [hits, setHits] = useState<SearchHit[] | null>(null)
-  const [current, setCurrent] = useState<SearchHit[]>([])
+  const [opening, setOpening] = useState<SearchHit[]>([])
+  const [rest, setRest] = useState<SearchHit[]>([])
   const [swaps, setSwaps] = useState<SearchSwap[]>([])
   const [uncovered, setUncovered] = useState(false)
   const [weak, setWeak] = useState(false)
@@ -28,10 +32,13 @@ export default function Search({ initialQuery }: { initialQuery?: string }) {
         // Cada item aparece uma vez, na parte que vem primeiro (F-0750).
         const group = r.current ?? []
         const isWeak = r.weak_in_force ?? false
-        const first = new Set((isWeak ? r.results : group).map((h) => h.entity_id))
-        const rest = (hs: SearchHit[]) => hs.filter((h) => !first.has(h.entity_id))
-        setCurrent(isWeak ? rest(group) : group)
-        setHits(isWeak ? r.results : rest(r.results))
+        const without = (hs: SearchHit[], shown: SearchHit[]) =>
+          hs.filter((h) => !shown.some((s) => s.entity_id === h.entity_id))
+        const first = isWeak ? [] : group.slice(0, OPENING)
+        const list = without(r.results, first)
+        setOpening(first)
+        setHits(list)
+        setRest(without(group, [...first, ...list]))
         setWeak(isWeak)
         setSwaps(r.swaps ?? [])
         setUncovered(r.nothing_in_force ?? false)
@@ -54,12 +61,7 @@ export default function Search({ initialQuery }: { initialQuery?: string }) {
     runQuery(query)
   }
 
-  const group = hits && current.length > 0 && (
-    <section className="entity-group">
-      <h2>{weak ? t.search.loose : t.search.current}</h2>
-      <HitList hits={current} />
-    </section>
-  )
+  const inForce = opening.length + rest.length > 0
 
   return (
     <main className="page">
@@ -85,21 +87,31 @@ export default function Search({ initialQuery }: { initialQuery?: string }) {
             {t.search.swap(s.from, s.to)} <IdRef id={s.note} />
           </p>
         ))}
-      {hits && current.length === 0 && hits.length === 0 && (
+      {hits && !inForce && hits.length === 0 && (
         <p className="muted">{t.search.nothing}</p>
       )}
       {hits && uncovered && hits.length > 0 && (
         <p className="muted">{t.search.uncovered}</p>
       )}
       {hits && weak && <p className="muted">{t.search.weak}</p>}
-      {!weak && group}
+      {hits && opening.length > 0 && (
+        <section className="entity-group">
+          <h2>{t.search.current}</h2>
+          <HitList hits={opening} />
+        </section>
+      )}
       {hits && hits.length > 0 && (
         <section className="entity-group">
-          {(current.length > 0 || uncovered || weak) && <h2>{t.search.others}</h2>}
+          {(inForce || uncovered || weak) && <h2>{t.search.others}</h2>}
           <HitList hits={hits} />
         </section>
       )}
-      {weak && group}
+      {hits && rest.length > 0 && (
+        <section className="entity-group">
+          <h2>{weak ? t.search.loose : t.search.alsoCurrent}</h2>
+          <HitList hits={rest} />
+        </section>
+      )}
     </main>
   )
 }

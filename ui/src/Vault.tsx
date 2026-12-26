@@ -419,7 +419,8 @@ export default function Vault({ hash }: { hash: string }) {
               />
             ) : viewed.real ? (
               <div className="vault-doc-body doc" ref={bodyRef}>
-                <Markdown wikiHref={wikiHref} knownIds={known}>
+                {/* Another document starts over: no diagram or choice of the last one (F-0761). */}
+                <Markdown key={`${viewed.id}/${viewed.doc ?? ''}`} wikiHref={wikiHref} knownIds={known}>
                   {stripLeadingTitle(viewed.content, viewed.title)}
                 </Markdown>
               </div>
