@@ -419,3 +419,21 @@ func TestPushRefusesAssetOtherSpellingAtBackend(t *testing.T) {
 		t.Fatalf("push of one document: %v", err)
 	}
 }
+
+// F-0760 crit. 10: the dry run of one document behaves like its push: an image
+// refused elsewhere does not fail it.
+func TestRefusedAssetElsewhereDryRunOfOne(t *testing.T) {
+	projDir, _, _, specPath := pulledProject(t)
+	mustWrite(t, specPath, "---\ncerne_id: F-0001\n---\n\n# P\n\nEdit.\n")
+	mustWriteAt(t, filepath.Join(projDir, ".docs", "current", "assets", "fake.png"), "not an image")
+
+	err := runPush(newPushCmd(), projDir, true, false, "", "current/features/F-0001-parcelamento/spec.md")
+	// the fixture's thin spec may still fail the dry run's lint; the image must not
+	if errors.Is(err, app.ErrAsset) {
+		t.Fatalf("dry run of one document: %v", err)
+	}
+	// the ordinary dry run still refuses it
+	if _, err := execCerne(t, "push", "--dry-run", "--dir", projDir); !errors.Is(err, app.ErrAsset) {
+		t.Fatalf("push --dry-run = %v", err)
+	}
+}

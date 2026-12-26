@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"cmp"
 	"errors"
 	"io"
 	"io/fs"
@@ -55,11 +56,6 @@ func stagedLintRoot(repoDir, projDir string, skipEmpty bool) (string, stagedEdit
 	if err != nil {
 		return "", stagedEdits{}, nil, err
 	}
-	for _, d := range docs {
-		if d.refused != nil {
-			return "", stagedEdits{}, nil, d.refused
-		}
-	}
 	// Nothing edited: no tree to build (F-0393). Frozen documents already
 	// refused inside collectChangedDocs.
 	if skipEmpty && len(docs) == 0 {
@@ -92,6 +88,10 @@ func stagedLintRoot(repoDir, projDir string, skipEmpty bool) (string, stagedEdit
 	}
 	edits := stagedEdits{count: len(docs), base: repoDir}
 	for _, d := range docs {
+		if d.refused != nil { // no bytes to overlay: the caller decides
+			edits.refused = cmp.Or(edits.refused, d.refused)
+			continue
+		}
 		dst := filepath.Join(root, filepath.FromSlash(d.backendRel))
 		if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
 			cleanup()
@@ -116,6 +116,9 @@ func stagedLintRoot(repoDir, projDir string, skipEmpty bool) (string, stagedEdit
 type stagedEdits struct {
 	count int
 	base  string
+	// refused is the first image the backend does not take (F-0760): lint
+	// --staged fails on it; a push refused it already, or does not send it.
+	refused error
 }
 
 // findingKey identifies a finding across the two lint runs: the line is left
