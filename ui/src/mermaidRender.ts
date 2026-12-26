@@ -1,6 +1,9 @@
 import type { Theme } from './theme'
 
 let seq = 0
+// One import for every caller: vitest hands the real module to a second import()
+// of a mocked one that is still in flight.
+let library: Promise<typeof import('mermaid')> | undefined
 
 // renderMermaid is the one place that configures and calls mermaid (F-0761), so
 // theme and security cannot differ between the .mmd viewer and a document's
@@ -8,7 +11,7 @@ let seq = 0
 // inherited: the text can come from someone else, and mermaid keeps
 // securityLevel out of reach of an %%{init}%% directive.
 export async function renderMermaid(source: string, theme: Theme): Promise<{ id: string; svg: string }> {
-  const mermaid = (await import('mermaid')).default
+  const mermaid = (await (library ??= import('mermaid'))).default
   const id = `mermaid-${seq++}`
   mermaid.initialize({
     startOnLoad: false,

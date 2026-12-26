@@ -1,8 +1,9 @@
-import { createContext, useContext, useId, useRef, useState, type ComponentProps, type KeyboardEvent } from 'react'
+import { createContext, isValidElement, useContext, useId, useRef, useState, type ComponentProps, type KeyboardEvent } from 'react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
 import { markerSpans, parseClarification, type ClarifyInfo, type MarkerSpan } from './clarify'
 import { useT } from './i18n'
+import MermaidBlock from './MermaidBlock'
 import { entityHref } from './entityRoute'
 import { remarkWikiLink } from './remarkWikiLink'
 
@@ -432,7 +433,17 @@ function remarkUnder(under?: number) {
   }
 }
 
-const components = { pre: CodeBlock, a: MarkdownLink }
+// A fenced mermaid block becomes a diagram (F-0761); every other one stays a CodeBlock.
+function MarkdownPre(props: ComponentProps<'pre'>) {
+  const code = <CodeBlock {...props} />
+  const child = props.children
+  if (isValidElement<ComponentProps<'code'>>(child) && /(^| )language-mermaid( |$)/.test(child.props.className ?? '')) {
+    return <MermaidBlock source={String(child.props.children ?? '')} code={code} />
+  }
+  return code
+}
+
+const components = { pre: MarkdownPre, a: MarkdownLink }
 
 // Markdown renderiza o conteúdo dos docs (spec/plan/result, decisões e
 // referências). O plugin remark-gfm habilita o GitHub Flavored Markdown —
