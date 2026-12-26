@@ -50,9 +50,10 @@ type EntityResult struct {
 	Docs     []string
 	Coverage int
 	Partial  bool
-	Place    int    // of one SearchLive left out: its line in the list with the abandoned
-	best     int64  // rowid of the best document, for its snippet
-	asked    string // the questions of the best document, when read (F-0742)
+	Share    float64 // of the query's weight it covers; only in the group in force (F-0750)
+	Place    int     // of one SearchLive left out: its line in the list with the abandoned
+	best     int64   // rowid of the best document, for its snippet
+	asked    string  // the questions of the best document, when read (F-0742)
 }
 
 // SearchEntities is SearchBroad with one line per entity (F-0367). Entities
@@ -214,6 +215,9 @@ func SearchCurrent(dbPath, query string, limit int) ([]EntityResult, error) {
 		var hits []rankedRow
 		hits, match, err = exactRows(db, query, currentKnowledge)
 		res = groupRows(hits)
+		for i := range res {
+			res[i].Share = 1 // it matches the query as written
+		}
 	}
 	if err != nil {
 		return nil, err
@@ -233,6 +237,16 @@ const (
 	broadShare = 0.5
 	broadMin   = 3
 )
+
+// coveredShare is the part of the query's weight one entity in force must
+// cover for the group to open the answer (F-0750); below it the group comes
+// after the other results.
+const coveredShare = 0.5
+
+// CoversQuery is whether an entity of the group covers most of the query.
+func CoversQuery(group []EntityResult) bool {
+	return slices.ContainsFunc(group, func(r EntityResult) bool { return r.Share >= coveredShare })
+}
 
 // currentCountSQL counts the entities in force.
 const currentCountSQL = `SELECT count(DISTINCT entity_id) FROM docs WHERE 1=1` + currentKnowledge
@@ -259,6 +273,7 @@ func aboveFloor(db *sql.DB, res []EntityResult, covered map[string]map[int]bool,
 		weight[i] = math.Log(1 + (float64(total-d)+0.5)/(float64(d)+0.5))
 		sum += weight[i]
 	}
+	share := map[string]float64{}
 	res = slices.DeleteFunc(res, func(r EntityResult) bool {
 		held, narrow := 0.0, false
 		for i, w := range weight {
@@ -267,9 +282,11 @@ func aboveFloor(db *sql.DB, res []EntityResult, covered map[string]map[int]bool,
 				narrow = narrow || df[i] <= broadMin || float64(df[i]) <= broadShare*float64(total)
 			}
 		}
+		share[r.EntityID] = held / sum
 		return !narrow || held < floorShare*sum
 	})
 	for i := range res {
+		res[i].Share = share[res[i].EntityID]
 		res[i].Partial = res[i].Coverage < len(terms)
 	}
 	return res, nil

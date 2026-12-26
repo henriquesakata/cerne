@@ -35,6 +35,8 @@ vi.mock('./api', async (importOriginal) => ({
       ? { current, results: [...hits, ...current] }
       : q === 'so-grupo'
         ? { current, results: current }
+        : q === 'fraco'
+        ? { current: [...current, ...hits], results: hits, weak_in_force: true }
         : q === 'sem-vigor'
         ? { current: [], results: hits, nothing_in_force: true }
         : q === 'timezone'
@@ -156,5 +158,28 @@ describe('Search — nada em vigor', () => {
     render(<Search initialQuery="vale" />)
     await screen.findByText('N-0007')
     expect(screen.queryByText('Nada em vigor cobre esta busca.')).toBeNull()
+  })
+})
+
+// F-0750 crit. 4, 9: o grupo que mal toca a busca vem depois dos outros
+// resultados, com o aviso, e nenhum item aparece duas vezes nem some.
+describe('Search — grupo em vigor fraco', () => {
+  it('põe os outros resultados antes, e o aviso no topo', async () => {
+    render(<Search initialQuery="fraco" />)
+    const warning = await screen.findByText(/Nada em vigor cobre a maior parte desta busca/)
+    const [others, loose] = screen.getAllByRole('heading', { level: 2 })
+    expect(others).toHaveTextContent('Outros resultados')
+    expect(loose).toHaveTextContent('Vale hoje, com relação fraca')
+    expect(warning.compareDocumentPosition(others) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(others.parentElement).toHaveTextContent('F-0195')
+    expect(loose.parentElement).toHaveTextContent('N-0007')
+    expect(screen.getAllByText('F-0195')).toHaveLength(1)
+  })
+
+  it('sem o aviso, o grupo segue abrindo a resposta', async () => {
+    render(<Search initialQuery="vale" />)
+    await screen.findByText('N-0007')
+    expect(screen.getAllByRole('heading', { level: 2 })[0]).toHaveTextContent('Vale hoje')
+    expect(screen.queryByText(/maior parte desta busca/)).toBeNull()
   })
 })

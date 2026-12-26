@@ -170,16 +170,7 @@ func runSearch(cmd *cobra.Command, dir, query string, limit int, asJSON, perDoc,
 
 	if summary {
 		full := results[:min(len(results), defaultSearchLimit)]
-		inGroup := map[string]bool{}
-		for _, r := range answer.Current {
-			inGroup[r.EntityID] = true
-		}
-		var list []index.EntityResult
-		for _, r := range results {
-			if !inGroup[r.EntityID] && (listLimit < 0 || len(list) < listLimit) {
-				list = append(list, r)
-			}
-		}
+		list, group := answer.Shown(listLimit)
 		active := 0
 		for active < len(works) && works[active].State == string(domain.WorkActive) {
 			active++
@@ -206,10 +197,14 @@ func runSearch(cmd *cobra.Command, dir, query string, limit int, asJSON, perDoc,
 		if len(answer.Current) == 0 && len(results) == 0 && worksTotal == 0 {
 			printNothing(out, query, answer.Abandoned)
 		}
-		printCurrent(out, answer.Current)
 		uncovered := len(answer.Current) == 0 && (len(results) > 0 || worksTotal > 0)
-		if uncovered {
+		switch {
+		case answer.Weak:
+			fmt.Fprintln(out, weakNotice)
+		case uncovered:
 			fmt.Fprintln(out, nothingInForceNotice)
+		default:
+			printGroup(out, currentTitle, group)
 		}
 		if len(list) > 0 {
 			if len(answer.Current) > 0 || uncovered {
@@ -230,10 +225,13 @@ func runSearch(cmd *cobra.Command, dir, query string, limit int, asJSON, perDoc,
 				fmt.Fprintln(out, summaryLine(r))
 			}
 		}
+		if answer.Weak {
+			printGroup(out, weakTitle, group)
+		}
 		printWorks(out, shownWorks, len(shownWorks), query)
 
-		shown := inGroup
-		for _, r := range list {
+		shown := map[string]bool{}
+		for _, r := range slices.Concat(list, group) {
 			shown[r.EntityID] = true
 		}
 		left, beyond := 0, 0 // what --details adds, and what matched past it, as far as fetched
@@ -294,17 +292,29 @@ func runSearch(cmd *cobra.Command, dir, query string, limit int, asJSON, perDoc,
 		}
 		enc := json.NewEncoder(out)
 		enc.SetIndent("", "  ")
+		type tail struct {
+			Broadened      bool           `json:"broadened,omitempty"`
+			Swaps          []app.Swap     `json:"swaps,omitempty"`
+			NothingInForce bool           `json:"nothing_in_force,omitempty"` // F-0742; --per-doc has no group
+			WeakInForce    bool           `json:"weak_in_force,omitempty"`    // no entry of current covers most of the query (F-0750)
+			IndexSyncedAt  *string        `json:"index_synced_at"`
+			Works          []workHitJSON  `json:"works"`
+			WorksTotal     int            `json:"works_total"`
+			Abandoned      *abandonedJSON `json:"abandoned,omitempty"` // left out (F-0746); absent with --history
+		}
+		rest := tail{broadened, swaps, !perDoc && len(current) == 0, answer.Weak, syncedAtJSON(synced), workHitsJSON(works), worksTotal, abandoned}
+		if answer.Weak { // what is read first comes first, as in the text
+			return enc.Encode(struct {
+				Results any             `json:"results"`
+				Current []entityHitJSON `json:"current"`
+				tail
+			}{payload, current, rest})
+		}
 		return enc.Encode(struct {
-			Current        []entityHitJSON `json:"current"` // the group in force (F-0720)
-			Results        any             `json:"results"`
-			Broadened      bool            `json:"broadened,omitempty"`
-			Swaps          []app.Swap      `json:"swaps,omitempty"`
-			NothingInForce bool            `json:"nothing_in_force,omitempty"` // F-0742; --per-doc has no group
-			IndexSyncedAt  *string         `json:"index_synced_at"`
-			Works          []workHitJSON   `json:"works"`
-			WorksTotal     int             `json:"works_total"`
-			Abandoned      *abandonedJSON  `json:"abandoned,omitempty"` // left out (F-0746); absent with --history
-		}{current, payload, broadened, swaps, !perDoc && len(current) == 0, syncedAtJSON(synced), workHitsJSON(works), worksTotal, abandoned})
+			Current []entityHitJSON `json:"current"` // the group in force (F-0720)
+			Results any             `json:"results"`
+			tail
+		}{current, payload, rest})
 	}
 
 	more := ""
@@ -316,14 +326,24 @@ func runSearch(cmd *cobra.Command, dir, query string, limit int, asJSON, perDoc,
 	defer func() {
 		printAbandoned(out, ctx.repoDir, query, more, defaultSearchLimit, perDoc || len(swaps) > 0, answer.Abandoned, shown)
 	}()
-	if details && len(answer.Current) > 0 {
-		printCurrent(out, answer.Current)
+	if details && len(answer.Current) > 0 && !answer.Weak {
+		printGroup(out, currentTitle, answer.Current)
 		fmt.Fprintln(out)
 	}
 	printSwaps(out, swaps)
-
-	if !perDoc && len(answer.Current) == 0 && (len(results) > 0 || worksTotal > 0) {
-		fmt.Fprintln(out, nothingInForceNotice)
+	weak := func() {
+		if answer.Weak {
+			_, group := answer.Shown(-1)
+			printGroup(out, weakTitle, group)
+		}
+	}
+	uncovered := !perDoc && len(answer.Current) == 0 && (len(results) > 0 || worksTotal > 0)
+	if uncovered || answer.Weak {
+		notice := nothingInForceNotice
+		if answer.Weak {
+			notice = weakNotice
+		}
+		fmt.Fprintln(out, notice)
 		if len(results) > 0 {
 			fmt.Fprintln(out, "\nOther results:")
 		}
@@ -332,6 +352,7 @@ func runSearch(cmd *cobra.Command, dir, query string, limit int, asJSON, perDoc,
 		if len(answer.Current) == 0 {
 			printNothing(out, query, answer.Abandoned)
 		}
+		weak()
 		printWorks(out, works, worksTotal, query)
 		return nil
 	}
@@ -351,12 +372,16 @@ func runSearch(cmd *cobra.Command, dir, query string, limit int, asJSON, perDoc,
 			fmt.Fprintln(out, "  "+r.Snippet)
 		}
 	}
+	weak()
 	printWorks(out, works, worksTotal, query)
 	return nil
 }
 
 const (
 	nothingInForceNotice = "Nothing in force covers this search."
+	weakNotice           = "Nothing in force covers most of this search; the closest come last."
+	currentTitle         = "In force now:"
+	weakTitle            = "\nIn force, loosely related:"
 	broadenedNotice      = "No document has all the terms; showing those that have any."
 	partialNotice        = "The lines below have only some of the terms."
 )
@@ -367,13 +392,13 @@ func printSwaps(out io.Writer, swaps []app.Swap) {
 	}
 }
 
-// printCurrent prints the group of knowledge in force, nothing when empty.
-func printCurrent(out io.Writer, current []index.EntityResult) {
-	if len(current) == 0 {
+// printGroup prints the group of knowledge in force, nothing when empty.
+func printGroup(out io.Writer, title string, group []index.EntityResult) {
+	if len(group) == 0 {
 		return
 	}
-	fmt.Fprintln(out, "In force now:")
-	for _, r := range current {
+	fmt.Fprintln(out, title)
+	for _, r := range group {
 		fmt.Fprintln(out, summaryLine(r))
 	}
 }

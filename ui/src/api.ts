@@ -1475,6 +1475,8 @@ export type SearchResponse = {
   results: SearchHit[]
   swaps?: SearchSwap[]
   nothing_in_force?: boolean
+  // F-0750: nenhum item de current cobre a maior parte da busca; results vem antes.
+  weak_in_force?: boolean
 }
 
 export async function search(q: string, limit = 20): Promise<SearchResponse> {

@@ -47,6 +47,13 @@ func TestSearchEndpointCurrent(t *testing.T) {
 	if got.NothingInForce {
 		t.Fatal("nothing_in_force with a group")
 	}
+	// F-0750 crit. 9: and when what is in force barely touches the question.
+	if got.WeakInForce {
+		t.Fatal("weak_in_force with a group that covers the query")
+	}
+	if doJSON(t, h, http.MethodGet, "/api/search?q=pagamento+vencem+boletos", "", &got); !got.WeakInForce || len(got.Current) != 1 {
+		t.Fatalf("want weak_in_force: %+v", got)
+	}
 	rec := doJSON(t, h, http.MethodGet, "/api/search?q=zzzz", "", &got)
 	if !got.NothingInForce || !strings.Contains(rec.Body.String(), `"nothing_in_force": true`) {
 		t.Fatalf("want nothing_in_force: %s", rec.Body.String())
