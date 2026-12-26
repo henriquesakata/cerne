@@ -25,7 +25,7 @@ import (
 // (runHookBindWork's workCreatedRe). Fail-open: an index it cannot build
 // prints nothing.
 func printTaskIndex(w io.Writer, projDir, repoDir, id, work string, command bool) {
-	items, err := app.TaskIndex(repoDir, id, app.CoveredNotes(filepath.Dir(repoDir), repoDir, projDir, true))
+	items, err := app.TaskIndex(repoDir, id, app.CoveredNotes(filepath.Dir(repoDir), repoDir, projDir, nil, true))
 	if err != nil {
 		return
 	}

@@ -156,8 +156,12 @@ func TestCoveredNoteIsNotPushed(t *testing.T) {
 	check(true)
 	run("note", "link", "N-0001", "--informs", "F-0001")
 	expect("linked", "package index", "")
+	run("note", "retire", "N-0002", "--reason", "x")
+	if out := run("context", "F-0001"); !strings.Contains(out, "1 note is covered by a check") {
+		t.Errorf("a retired note is still counted:\n%s", out)
+	}
 	if err := os.Rename(filepath.Join(projDir, ".git"), filepath.Join(projDir, "git-gone")); err != nil {
 		t.Fatal(err)
 	}
-	expect("the code cannot be read", every, always)
+	expect("the code cannot be read", every, "")
 }

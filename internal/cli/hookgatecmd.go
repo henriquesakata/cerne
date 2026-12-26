@@ -1248,10 +1248,7 @@ func pathNotesBlock(cacheDir, repoDir, projDir, sess, rel, suffix string) (strin
 			fresh = append(fresh, n)
 		}
 	}
-	if len(fresh) > 0 { // F-0754
-		covered := app.CoveredNotes(cacheDir, repoDir, projDir, true)
-		fresh = slices.DeleteFunc(fresh, func(n app.PathNote) bool { return covered[n.ID] })
-	}
+	fresh = uncovered(cacheDir, repoDir, projDir, fresh, func(n app.PathNote) string { return n.ID })
 	if len(fresh) == 0 {
 		return "", nil
 	}

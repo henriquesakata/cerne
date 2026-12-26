@@ -65,7 +65,7 @@ func newContextCmd() *cobra.Command {
 			if !all {
 				cut = app.PackNoteCut(filepath.Dir(ctx.repoDir), ctx.repoDir, args[0], contexts, time.Now())
 				_, _, writes := caller(cmd)
-				cut.Covered = app.CoveredNotes(filepath.Dir(ctx.repoDir), ctx.repoDir, ctx.projDir, writes)
+				cut.Covered = app.CoveredNotes(filepath.Dir(ctx.repoDir), ctx.repoDir, ctx.projDir, nil, writes)
 			}
 			p, err := app.TaskContextCut(ctx.repoDir, args[0], budget, cut)
 			if err != nil {

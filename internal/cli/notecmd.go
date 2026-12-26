@@ -186,7 +186,7 @@ func runNoteList(cmd *cobra.Command, dir string, all, asJSON, onlyUnreviewed, on
 	w := cmd.OutOrStdout()
 	var covered map[string]bool
 	if onlyCovered {
-		covered = app.CoveredNotes(filepath.Dir(ctx.repoDir), ctx.repoDir, ctx.projDir, true)
+		covered = app.CoveredNotes(filepath.Dir(ctx.repoDir), ctx.repoDir, ctx.projDir, nil, true)
 	}
 	shown := make([]store.Note, 0, len(notes))
 	for _, n := range notes {

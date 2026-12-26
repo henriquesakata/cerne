@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/henriquesakata/cerne/internal/domain"
 	"github.com/henriquesakata/cerne/internal/gitback"
 	"github.com/henriquesakata/cerne/internal/lint"
 	"github.com/henriquesakata/cerne/internal/project"
@@ -142,7 +143,10 @@ func scanEnforceMarks(projDir string) ([]lint.EnforceMark, []string, error) {
 
 // enforceHead is the commit of projDir, "" for a repository with none.
 func enforceHead(projDir string) string {
-	head, _ := enforceGit(projDir, "rev-parse", "--verify", "-q", "HEAD")
+	if head, err := gitback.HeadSHA(projDir); err == nil {
+		return head // no process to start: a hook asks this
+	}
+	head, _ := enforceGit(projDir, "rev-parse", "--verify", "-q", "HEAD") // projDir below the root of its repository
 	return strings.TrimSpace(string(head))
 }
 
@@ -283,11 +287,23 @@ func Enforcements(repoDir, projDir, id string, marks []lint.EnforceMark) []Enfor
 // CoveredNotes are the notes a check enforces: at least one mark of theirs fails
 // before the push and stands checked by another agent (F-0754). Nothing pushes
 // them to the agent; a link and a search still bring them. Whatever cannot be
-// read covers nothing. Without save it writes nothing.
-func CoveredNotes(cacheDir, repoDir, projDir string, save bool) map[string]bool {
-	ids := store.RuleCheckedNotes(repoDir)
+// read covers nothing. A hook asks only about the notes it is about to push
+// (among, nil for every note), so the code is read only when one of them has a
+// check that held. Without save it writes nothing.
+func CoveredNotes(cacheDir, repoDir, projDir string, among []string, save bool) map[string]bool {
+	ids := slices.DeleteFunc(store.RuleCheckedNotes(repoDir), func(id string) bool {
+		if among != nil && !slices.Contains(among, id) {
+			return true
+		}
+		checks, err := store.LoadRuleChecks(repoDir, id)
+		if err != nil || !slices.ContainsFunc(checks.Checks, func(c store.RuleCheck) bool { return c.Caught }) {
+			return true
+		}
+		n, err := store.LoadNote(repoDir, id)
+		return err != nil || n.State != domain.NoteActive
+	})
 	if len(ids) == 0 {
-		return nil // no reading of the code for a project that marks nothing
+		return nil
 	}
 	marks, err := cachedEnforceMarks(cacheDir, projDir, save)
 	if err != nil {

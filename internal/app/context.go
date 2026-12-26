@@ -394,7 +394,6 @@ func (t task) neighbourhood(repoDir string, notes []store.Note, refs []store.Ref
 				return
 			}
 			if cut.Covered[id] && ring != "a" && ring != "e" {
-				seen[id] = true
 				return
 			}
 			if (ring == "b" || ring == "c") && cut.Cut[id].Noise {

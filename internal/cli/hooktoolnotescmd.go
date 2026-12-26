@@ -299,10 +299,7 @@ func projectNotesBlock(cacheDir, repoDir, projDir, sess, command, suffix string,
 	}
 	seen := app.SeenNotes(cacheDir, sess)
 	fresh := slices.DeleteFunc(notes, func(n app.CommandNote) bool { return seen[n.ID] })
-	if len(fresh) > 0 { // F-0754
-		covered := app.CoveredNotes(cacheDir, repoDir, projDir, true)
-		fresh = slices.DeleteFunc(fresh, func(n app.CommandNote) bool { return covered[n.ID] })
-	}
+	fresh = uncovered(cacheDir, repoDir, projDir, fresh, func(n app.CommandNote) string { return n.ID })
 	if len(fresh) == 0 {
 		return "", nil
 	}
@@ -421,4 +418,15 @@ func denyAgentMerge(cmd *cobra.Command, in hookInput, format string) bool {
 	}
 	recordHook(cwd, in, format, app.HookRecord{Hook: app.HookGate, Event: "PreToolUse", Bytes: len(mergeDenyReason)}) // F-0668: a gate refusal
 	return true
+}
+
+// uncovered drops from the notes a hook is about to push the ones a check
+// enforces (F-0754).
+func uncovered[T any](cacheDir, repoDir, projDir string, notes []T, id func(T) string) []T {
+	ids := make([]string, len(notes)) // never nil: nil asks about every note
+	for i, n := range notes {
+		ids[i] = id(n)
+	}
+	covered := app.CoveredNotes(cacheDir, repoDir, projDir, ids, true)
+	return slices.DeleteFunc(notes, func(n T) bool { return covered[id(n)] })
 }
