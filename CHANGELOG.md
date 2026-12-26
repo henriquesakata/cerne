@@ -9,6 +9,10 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
 
 ## [Unreleased]
 
+### Changed
+
+- **`cerne search` shows the best matches of any kind higher.** The answer opens with up to 3 entries in force, instead of 5. The best other results come next, and `Also in force:` closes with the rest. The MCP `search` tool and the Search screen follow the same order; `--json` and `--details` did not change.
+
 ## [0.22.0] - 2026-12-26
 
 ### Highlights
