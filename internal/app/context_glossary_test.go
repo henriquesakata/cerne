@@ -166,7 +166,7 @@ func TestTaskContextGlossaryRingAccented(t *testing.T) {
 // F-0550 crit. 12: the index the binding points print holds rings (a) to (c) only.
 func TestTaskIndexHasNoGlossaryRing(t *testing.T) {
 	repo := glossaryContext(t)
-	items, err := TaskIndex(repo, "T-0002")
+	items, err := TaskIndex(repo, "T-0002", nil)
 	if err != nil {
 		t.Fatal(err)
 	}

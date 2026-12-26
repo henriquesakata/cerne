@@ -149,10 +149,13 @@ func enforceHead(projDir string) string {
 // cachedEnforceMarks is EnforceMarks for who asks often. It reads every file
 // only when the commit changed since the last full reading; otherwise only the
 // files that had a mark, so one that went away is seen at once and a new one
-// waits for the next commit.
-func cachedEnforceMarks(cacheDir, projDir string) ([]lint.EnforceMark, error) {
+// waits for the next commit. Without save it writes nothing.
+func cachedEnforceMarks(cacheDir, projDir string, save bool) ([]lint.EnforceMark, error) {
 	if c := loadEnforceCache(cacheDir, projDir); c.Commit != "" && c.Commit == enforceHead(projDir) {
 		return readEnforceMarks(projDir, c.Files), nil
+	}
+	if !save {
+		return EnforceMarks(projDir)
 	}
 	return refreshEnforceMarks(cacheDir, projDir)
 }
@@ -275,6 +278,28 @@ func Enforcements(repoDir, projDir, id string, marks []lint.EnforceMark) []Enfor
 		out = append(out, e)
 	}
 	return out
+}
+
+// CoveredNotes are the notes a check enforces: at least one mark of theirs fails
+// before the push and stands checked by another agent (F-0754). Nothing pushes
+// them to the agent; a link and a search still bring them. Whatever cannot be
+// read covers nothing. Without save it writes nothing.
+func CoveredNotes(cacheDir, repoDir, projDir string, save bool) map[string]bool {
+	ids := store.RuleCheckedNotes(repoDir)
+	if len(ids) == 0 {
+		return nil // no reading of the code for a project that marks nothing
+	}
+	marks, err := cachedEnforceMarks(cacheDir, projDir, save)
+	if err != nil {
+		return nil
+	}
+	covered := map[string]bool{}
+	for _, id := range ids {
+		if slices.ContainsFunc(Enforcements(repoDir, projDir, id, marks), func(e Enforcement) bool { return !e.CI && e.State == EnforceChecked }) {
+			covered[id] = true
+		}
+	}
+	return covered
 }
 
 // enforceFileHash is the hash of the file of a check, the same on a checkout

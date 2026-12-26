@@ -138,7 +138,7 @@ func packBodies(p TaskPack) int {
 func benchIndex(b *testing.B, n int) {
 	repo := seedContextScale(b, n)
 	for b.Loop() {
-		if items, err := TaskIndex(repo, "F-0001"); err != nil || len(items) == 0 {
+		if items, err := TaskIndex(repo, "F-0001", nil); err != nil || len(items) == 0 {
 			b.Fatalf("index: %v, %d items", err, len(items))
 		}
 	}
@@ -198,7 +198,7 @@ func TestContextMemChild(t *testing.T) {
 	case "pack-no-content":
 		_, err = taskContext(repo, "F-0001", DefaultContextBudget, false, PackCut{})
 	default:
-		_, err = TaskIndex(repo, "F-0001")
+		_, err = TaskIndex(repo, "F-0001", nil)
 	}
 	if err != nil {
 		t.Fatal(err)

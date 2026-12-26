@@ -66,7 +66,7 @@ func TestEnforceMarksReadsInFullOnlyOnANewCommit(t *testing.T) {
 	writeIn(t, proj, "untracked.sh", markOf("N-0005"))
 	read := func(want string) {
 		t.Helper()
-		marks, err := cachedEnforceMarks(cache, proj)
+		marks, err := cachedEnforceMarks(cache, proj, true)
 		if err != nil || markNames(marks) != want {
 			t.Fatalf("marks = %q (%v), want %q", markNames(marks), err, want)
 		}
@@ -80,12 +80,12 @@ func TestEnforceMarksReadsInFullOnlyOnANewCommit(t *testing.T) {
 	gitIn(t, proj, "commit", "-q", "-am", "two")
 	read("N-0002@.github/workflows/x.yml N-0006@b.sh")
 
-	if marks, err := cachedEnforceMarks(cache, t.TempDir()); err == nil || marks != nil {
+	if marks, err := cachedEnforceMarks(cache, t.TempDir(), true); err == nil || marks != nil {
 		t.Errorf("outside a repository: %v, %v", marks, err)
 	}
 	other := filepath.Join(t.TempDir(), "wt") // each checkout has its own reading
 	gitIn(t, proj, "worktree", "add", "-q", "--detach", other, "HEAD~1")
-	if marks, err := cachedEnforceMarks(cache, other); err != nil || markNames(marks) != "N-0002@.github/workflows/x.yml N-0001@a.sh" {
+	if marks, err := cachedEnforceMarks(cache, other, true); err != nil || markNames(marks) != "N-0002@.github/workflows/x.yml N-0001@a.sh" {
 		t.Errorf("worktree: %q, %v", markNames(marks), err)
 	}
 	read("N-0002@.github/workflows/x.yml N-0006@b.sh")
@@ -170,5 +170,16 @@ func TestEnforceFindingsOnAnotherBranch(t *testing.T) {
 	gitIn(t, proj, "commit", "-q", "--amend", "-m", "b and no a")
 	if got := said(); got != "enforces-gone N-0001 " {
 		t.Errorf("an amended commit: %q", got)
+	}
+}
+
+// F-0754: a read-only server reads the marks and keeps nothing.
+func TestCachedEnforceMarksWithoutSaving(t *testing.T) {
+	proj, cache, _ := enforceProject(t, map[string]string{"a.sh": markOf("N-0001")})
+	if marks, err := cachedEnforceMarks(cache, proj, false); err != nil || markNames(marks) != "N-0001@a.sh" {
+		t.Fatalf("marks = %q (%v)", markNames(marks), err)
+	}
+	if _, err := os.Stat(filepath.Join(cache, enforcesSubdir)); !os.IsNotExist(err) {
+		t.Errorf("it wrote the cache: %v", err)
 	}
 }
