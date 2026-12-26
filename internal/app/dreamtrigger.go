@@ -101,8 +101,8 @@ func sameItems(a, b []string) bool {
 }
 
 // takesHelped reports whether the change takes the note out of a context where
-// a card said it helped. A command's record does not say which command it was,
-// so every bash: trigger must stay. The other channels (link, context, prompt,
+// a card said it helped. An older command's record does not say which command it
+// was, so every bash: trigger must stay. The other channels (link, context, prompt,
 // search) do not say what brought the note, and hold nothing back.
 func takesHelped(feedback []ContextFeedback, files map[string]bool, whenBefore, when, compsBefore, comps []string) bool {
 	covers := func(triggers []string, file string) bool {

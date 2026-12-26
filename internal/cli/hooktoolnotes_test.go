@@ -7,8 +7,10 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/henriquesakata/cerne/internal/app"
+	"github.com/henriquesakata/cerne/internal/cost"
 	"github.com/henriquesakata/cerne/internal/project"
 
 	"github.com/henriquesakata/cerne/internal/domain"
@@ -72,6 +74,7 @@ func TestToolNotesEmits(t *testing.T) {
 // TestHookToolNotesBefore (F-0457 criteria 6, 9): a matching command gets the
 // block in the PreToolUse envelope, longest trigger first, capped at 3, once
 // per session; never a deny; no network.
+// F-0748 crit. 6: one line with what to do, once per session.
 func TestHookToolNotesBefore(t *testing.T) {
 	projDir, _ := toolNotesProject(t,
 		[]string{"Any git", "bash:git"},
@@ -554,6 +557,42 @@ func TestHookNotesThatHelpedThereComeFirst(t *testing.T) {
 	}
 	if block, ids := pathNotesBlock(filepath.Dir(repoDir), repoDir, projDir, "s3", "src/a.go", ""); len(ids) != 3 || ids[0] != "N-0001" {
 		t.Errorf("that file: %v\n%s", ids, block)
+	}
+}
+
+// F-0748 crit. 7: the answer a card gives by the CLI, about a note the hook
+// itself delivered, is what puts the note first; an answer from before the
+// context named the trigger counts too.
+func TestHookNoteThatHelpedOnACommandComesFirst(t *testing.T) {
+	for _, old := range []bool{false, true} {
+		projDir, repoDir := toolNotesProject(t, []string{"First of the tag", "bash:git tag"})
+		cache := filepath.Dir(repoDir)
+		id := newFeature(t, projDir, "Feature A", 1)
+		if err := cost.AppendBind(cache, cost.Bind{Session: "s1", Entity: id, Harness: cost.HarnessClaudeCode, TS: time.Now().Add(-time.Hour)}); err != nil {
+			t.Fatal(err)
+		}
+		if old {
+			app.RecordNoteDeliveries(cache, time.Now(), app.DeliveryBash, "git tag", "s1", []string{"N-0001"})
+		} else if out, err := execCerneStdin(t, bashJSON(t, "s1", projDir, "git tag v1"), "hook", "tool-notes"); err != nil || !strings.Contains(out, "N-0001") {
+			t.Fatalf("%v\n%s", err, out)
+		}
+		f, err := store.LoadFeature(repoDir, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		f.State = domain.StateDone
+		if err := store.SaveFeature(repoDir, f); err != nil {
+			t.Fatal(err)
+		}
+		commitBackend(t, repoDir)
+		mustCerne(t, "note", "feedback", id, "--helped", "N-0001", "--dir", projDir)
+		for _, n := range []string{"Second of it", "Third thing", "Fourth matter"} {
+			mustCerne(t, "note", "new", n, "--when", "bash:git tag", "--dir", projDir)
+		}
+		out, _ := execCerneStdin(t, bashJSON(t, "s2", projDir, "git tag v2"), "hook", "tool-notes")
+		if ctx := channelEnvelope(t, out).HookSpecificOutput.AdditionalContext; !strings.HasPrefix(ctx, "cerne notes on `git tag`:\n- N-0001") {
+			t.Errorf("old answer %v:\n%s", old, ctx)
+		}
 	}
 }
 

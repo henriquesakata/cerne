@@ -149,6 +149,7 @@ func TestCardUsageCarriesNoPlantedSecret(t *testing.T) {
 	read(cache, 13, "s1", "N-0002")
 	deliver(cache, 14, DeliveryBash, "curl -H "+secret, "s1", "", "N-0001")
 	deliver(cache, 14, DeliveryBash, "curl "+secret, "s1", "bash", "N-0001", secret)
+	deliver(cache, 14, DeliveryBash, "curl "+secret, "s1", "bash:curl "+secret, "N-0001") // F-0748
 	deliver(cache, 14, DeliveryReminder, secret, "s1", "prompt:"+secret, "N-0001")
 	deliver(cache, 14, DeliveryEdit, "/home/"+secret+"/x.go", "s1", "", "N-0001")
 	deliver(cache, 14, DeliveryEdit, "../"+secret+"/x.go", "s1", "", "N-0001")

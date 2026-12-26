@@ -307,7 +307,7 @@ func projectNotesBlock(cacheDir, repoDir, sess, command, suffix string, mark boo
 	}
 	shown := firstThree(repoDir, fresh, func(n app.CommandNote) string { return n.ID }, func(c string) bool {
 		w, ok := strings.CutPrefix(c, "bash:")
-		return ok && slices.Contains(triggers, w)
+		return ok && slices.Contains(triggers, w) || c == app.DeliveryBash // an answer from before the context named the trigger
 	})
 	var ids, words []string
 	for _, n := range shown {
@@ -324,7 +324,7 @@ func projectNotesBlock(cacheDir, repoDir, sess, command, suffix string, mark boo
 	// The target is each note's own trigger, never the command: a command can
 	// carry a token (B-0110).
 	for _, n := range shown {
-		app.RecordNoteDeliveries(cacheDir, time.Now(), app.DeliveryBash, n.Words, sess, []string{n.ID})
+		app.RecordContextDeliveries(cacheDir, time.Now(), app.DeliveryBash, n.Words, sess, []string{n.ID}, map[string]string{n.ID: "bash:" + n.Words})
 	}
 	var b strings.Builder
 	fmt.Fprintf(&b, "cerne notes on %s%s:", strings.Join(words, ", "), suffix)
