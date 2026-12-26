@@ -56,6 +56,9 @@ var errUnreconciledConflict error = classed{"unreconciled conflict", app.ErrConf
 // errPushOnlyNotChanged is runPush with a document filter that matches no changed document (F-0610).
 var errPushOnlyNotChanged = errors.New("the document to send has no local change")
 
+// assetsRel is the .docs/ folder of the images, as a manifest key prefix.
+const assetsRel = "current/assets/"
+
 // pushedDoc is one changed materialized document mapped back to its
 // backend destination.
 type pushedDoc struct {

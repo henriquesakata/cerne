@@ -323,6 +323,18 @@ func reapplyUnsent(repoDir, prevSnap, docsDir string, prev, fresh map[string]str
 		return nil, nil, err
 	}
 	for rel, raw := range mine {
+		// F-0760: an image never goes through cerne_base, the errata block or a
+		// line merge (an SVG is text): it is taken whole or kept whole.
+		if strings.HasPrefix(rel, assetsRel) {
+			conflict, err := reapplyAsset(docsDir, rel, raw, prev[rel], fresh)
+			if err != nil {
+				return nil, nil, err
+			}
+			if conflict {
+				conflicts = append(conflicts, rel)
+			}
+			continue
+		}
 		baseHash := prev[rel]
 		theirsHash, theirsTracked := fresh[rel]
 		// B-0154: a cerne_base line that names the version .docs/ had is this
@@ -387,6 +399,32 @@ func reapplyUnsent(repoDir, prevSnap, docsDir string, prev, fresh map[string]str
 	sort.Strings(conflicts)
 	sort.Strings(merged)
 	return conflicts, merged, nil
+}
+
+// reapplyAsset puts back an unsent image over the pulled .docs/. When the
+// backend's copy changed too, mine stays and theirs goes to .docs/.conflicts/.
+func reapplyAsset(docsDir, rel string, mine []byte, baseHash string, fresh map[string]string) (conflict bool, err error) {
+	theirsHash, tracked := fresh[rel]
+	if tracked && theirsHash == sha256Hex(mine) {
+		return false, nil
+	}
+	p := filepath.Join(docsDir, filepath.FromSlash(rel))
+	if tracked && theirsHash != baseHash {
+		theirs, err := os.ReadFile(p)
+		if err != nil {
+			return false, err
+		}
+		if err := saveConflictCopy(docsDir, rel, theirs); err != nil {
+			return false, err
+		}
+		conflict = true
+	}
+	// Removed first: a disk that ignores case would keep the pulled file's
+	// name, and push would then send mine over it.
+	if err := os.Remove(p); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return false, err
+	}
+	return conflict, writeDocsFile(docsDir, rel, mine)
 }
 
 // mergeBase reads rel as .docs/ last had it — its backend file at the commit
@@ -509,8 +547,9 @@ func countManifest(manifest map[string]string) (features, decisions, references,
 	return len(featureDirs), decisions, references, notes, runbooks
 }
 
-// unpushedDocs returns the .docs/current/**.md paths whose content diverges from
-// the manifest (edited or net-new) — local authoring a pull's RemoveAll would
+// unpushedDocs returns the .docs/current/ documents (*.md) and images (F-0760:
+// any under current/assets/, a name push refuses included) whose content
+// diverges from the manifest (edited or net-new) — local authoring a pull's RemoveAll would
 // discard. Rels are slash-separated and sorted. Reuses docHash (pushcmd.go).
 func unpushedDocs(docsDir string, manifest map[string]string) ([]string, error) {
 	currentDir := filepath.Join(docsDir, "current")
@@ -528,7 +567,7 @@ func unpushedDocs(docsDir string, manifest map[string]string) ([]string, error) 
 		if walkErr != nil {
 			return walkErr
 		}
-		if d.IsDir() || !strings.HasSuffix(d.Name(), ".md") {
+		if d.IsDir() {
 			return nil
 		}
 		relOS, err := filepath.Rel(docsDir, p)
@@ -536,6 +575,11 @@ func unpushedDocs(docsDir string, manifest map[string]string) ([]string, error) 
 			return err
 		}
 		rel := filepath.ToSlash(relOS)
+		image := strings.HasPrefix(rel, assetsRel) && d.Type().IsRegular() &&
+			!strings.HasPrefix(d.Name(), ".") && app.AssetMediaType(d.Name()) != ""
+		if !image && !strings.HasSuffix(d.Name(), ".md") {
+			return nil
+		}
 		body, err := os.ReadFile(p)
 		if err != nil {
 			return err
