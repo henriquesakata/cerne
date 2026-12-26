@@ -4,7 +4,7 @@
 
 Use `cerne search "<words>"` when you know a word from the thing you want. Use `cerne ask "<question>"` for a question in plain language; it ranks the sources and cites them. `cerne brief` is the cheap map of what is live: `id  state  title`, with finished work counted (`--all` lists everything). `cerne guide "<question>"` answers how to use cerne itself.
 
-`cerne search` answers a summary, one line per entity: the knowledge in force first, then five other results and the active works. Read one item with `cerne show <id>`. When you need to compare passages, add `--details` for snippets, matching documents and closed works; `--works` lists every matching work.
+`cerne search` answers a summary, one line per entity: up to three entries in force, then the five best other results of any kind, and the active works. When more than three entries are in force, the rest closes the list under `Also in force:`. Read one item with `cerne show <id>`. When you need to compare passages, add `--details` for snippets, matching documents and closed works; `--works` lists every matching work.
 
 What the project abandoned (superseded, rejected, obsolete or retired) is not in the answer. When some of it matches, the last line says how many, what replaced it and how to list it:
 

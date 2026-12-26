@@ -129,6 +129,21 @@ func TestUsageTopUnread(t *testing.T) {
 	}
 }
 
+// F-0756 crit. 9: the first lines of an answer may be five of the list; a read
+// of any of them counts, though the log's top keeps three.
+func TestUsageReadOfAnyShownLine(t *testing.T) {
+	repoDir, cache := usageRepo(t), t.TempDir()
+	RecordSearch(cache, qlT0, "s1", "cli", "agent", "fifth line", 5, []string{"F-1", "F-2", "F-3", "F-4", "F-5"}, nil, false)
+	RecordRead(cache, qlT0.Add(time.Minute), "F-5", "cli", "agent", "s1")
+	got, err := Usage(repoDir, cache, qlT0.Add(time.Hour), 7)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Queries.Unread != 0 || got.Queries.Searches.Read != 1 {
+		t.Fatalf("unread %d, read %d; want 0 and 1", got.Queries.Unread, got.Queries.Searches.Read)
+	}
+}
+
 // F-0720 crit. 10: a read of an id of the group in force, or the same search
 // repeated with --details, counts the first search as read; a read of one of
 // the list still counts, and the lines written before stay valid.
