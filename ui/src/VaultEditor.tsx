@@ -278,29 +278,28 @@ export default function VaultEditor({ doc, entries, knownIds, wikiHref, onSaved,
     setImageError(null)
     setUploads((n) => n + 1)
     const run = async (before: Promise<boolean>) => {
-      let ok = true
-      try {
-        let links = ''
-        for (const file of files) {
+      let links = ''
+      const refused: string[] = []
+      for (const file of files) {
+        try {
           const name = await uploadAsset(file)
           links += `![${name}](${assets}${name})`
+        } catch (e) {
+          refused.push(`${file.name}: ${e instanceof Error ? e.message : String(e)}`)
         }
-        const text = draftRef.current
-        const from = el.selectionStart
-        const to = el.selectionEnd
-        const moved = (c: number) => (c >= spot.at ? c + links.length : c)
-        spots.current.delete(spot)
-        for (const s of spots.current) if (s.at >= spot.at) s.at += links.length
-        draftRef.current = text.slice(0, spot.at) + links + text.slice(spot.at)
-        setDraft(draftRef.current)
-        caretAfter.current = [moved(from), moved(to)]
-      } catch (e) {
-        spots.current.delete(spot)
-        setImageError(e instanceof Error ? e.message : String(e))
-        ok = false
       }
+      const text = draftRef.current
+      const from = el.selectionStart
+      const to = el.selectionEnd
+      const moved = (c: number) => (c >= spot.at ? c + links.length : c)
+      spots.current.delete(spot)
+      for (const s of spots.current) if (s.at >= spot.at) s.at += links.length
+      draftRef.current = text.slice(0, spot.at) + links + text.slice(spot.at)
+      setDraft(draftRef.current)
+      caretAfter.current = [moved(from), moved(to)]
+      if (refused.length > 0) setImageError(refused.join('; '))
       setUploads((n) => n - 1)
-      return (await before) && ok
+      return (await before) && refused.length === 0
     }
     const next = run(upload.current)
     upload.current = next

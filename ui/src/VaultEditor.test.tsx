@@ -797,4 +797,22 @@ describe('VaultEditor images (F-0760)', () => {
     await waitFor(() => expect(source().value).toBe('![a.png](../assets/a.png)![a.png](../assets/a.png)'))
     expect(paste([png], 'image.png\tB1')).toBe(true)
   })
+
+  // F-0760 crit. 6, 10
+  it('inserts what was stored and says why one file was refused', async () => {
+    api.saveEntityContent.mockResolvedValue({ ok: true })
+    const first = held()
+    const second = held()
+    const third = held()
+    editor(note({ content: 'x' }))
+    caretAt(1)
+    paste([png, png, png])
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+    await first.ok('a.png')
+    await second.fail('image larger than 10 MB')
+    await third.ok('c.png')
+    expect(source().value).toBe('x![a.png](../assets/a.png)![c.png](../assets/c.png)')
+    expect(screen.getByRole('alert')).toHaveTextContent('image larger than 10 MB')
+    expect(api.saveEntityContent).not.toHaveBeenCalled()
+  })
 })
