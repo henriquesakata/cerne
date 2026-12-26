@@ -52,11 +52,12 @@ func skillItems(opts Options, ls layerSet) []Item {
 			Origin: OriginLocal,
 		}
 		switch {
-		case !stale[s.Name]:
-			it.State = StateOK
+		// First: Stale does not name a copy no renewal writes (B-0173).
 		case !fileExists(filepath.Join(skillsDir, filepath.FromSlash(s.RelPath))):
 			it.State = StateMissing
 			it.Fix = install
+		case !stale[s.Name]:
+			it.State = StateOK
 		default:
 			it.State = StateDivergent
 			it.Detail = "differs from the canonical skill of this cerne build"

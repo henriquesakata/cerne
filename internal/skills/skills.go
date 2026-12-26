@@ -364,14 +364,19 @@ func writeSkill(dst, content string) (Status, error) {
 }
 
 // Stale names the canonical skills whose SKILL.md or reference files are
-// missing or differ from the embed under <projDir>/.claude/skills (F-0405). It
-// only reads: the one comparison shared by the harness and the session start.
+// missing or differ from the embed under <projDir>/.claude/skills (F-0405), or
+// under the agents' own folders where only they are connected (B-0173). It only
+// reads: the one comparison shared by the harness and the session start.
 func Stale(projDir string) []string {
 	var out []string
 	root := ProjectSkillsDir(projDir) // .cursor/skills in a Cursor-only project (F-0527)
-	for _, s := range installed(projDir) {
-		if !skillCurrent(root, s) {
-			out = append(out, s.Name)
+	if agents := guideAgents(projDir); len(agents) > 0 {
+		out = staleGuides(projDir, agents)
+	} else {
+		for _, s := range installed(projDir) {
+			if !skillCurrent(root, s) {
+				out = append(out, s.Name)
+			}
 		}
 	}
 	if project.SuperpowersOff(projDir) { // a leftover the next install deletes (F-0544)
@@ -398,6 +403,38 @@ func Stale(projDir string) []string {
 	}
 	if CopilotReviewState(projDir) == hooks.FileDivergent {
 		out = append(out, "copilot review instructions")
+	}
+	return out
+}
+
+// guideAgents is the connected agents of a project that has only Codex, Gemini
+// or Droid: ProjectSkillsDir falls back to a .claude/skills no renewal writes
+// there. Empty when Claude Code, Cursor, Copilot or no agent is connected.
+func guideAgents(projDir string) []hooks.Provider {
+	found := hooks.DetectProviders(projDir)
+	if hooks.Detected(projDir, hooks.ProviderClaude) ||
+		slices.Contains(found, hooks.ProviderCursor) || slices.Contains(found, hooks.ProviderCopilot) {
+		return nil
+	}
+	return found
+}
+
+// staleGuides names what is out of date in the agents' own folders, once per
+// folder: Codex and Droid share one.
+func staleGuides(projDir string, agents []hooks.Provider) []string {
+	var out []string
+	seen := map[string]bool{}
+	for _, p := range agents {
+		dir := GuideDir(projDir, p)
+		if seen[dir] {
+			continue
+		}
+		seen[dir] = true
+		for _, s := range guideSet(projDir) {
+			if !skillCurrent(dir, s) {
+				out = append(out, s.Name+" ("+string(p)+")")
+			}
+		}
 	}
 	return out
 }

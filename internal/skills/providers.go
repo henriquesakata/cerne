@@ -501,6 +501,16 @@ func GuidePath(projDir string, p hooks.Provider) string {
 	return filepath.ToSlash(rel) + "/" + guideName + "/SKILL.md"
 }
 
+// guideSet is what Codex, Gemini and Droid hold: the guide, plus the optional
+// skills the project chose.
+func guideSet(projDir string) []Skill {
+	set := []Skill{authoringSkill()}
+	if project.SuperpowersSkills(projDir) {
+		set = append(set, Optional()...)
+	}
+	return set
+}
+
 // InstallGuide writes the skills of agent p that are missing from GuideDir and
 // returns the guide's project-relative path (F-0630). It never rewrites a file
 // that is there, nor touches a pointer or instructions file: those are often
@@ -510,11 +520,8 @@ func InstallGuide(projDir string, p hooks.Provider) (string, error) {
 	set := installed(projDir)
 	switch p {
 	case hooks.ProviderClaude, "", hooks.ProviderCopilot, hooks.ProviderCursor:
-	default: // Codex, Gemini, Droid: the guide, plus the optional skills the project chose
-		set = []Skill{authoringSkill()}
-		if project.SuperpowersSkills(projDir) {
-			set = append(set, Optional()...)
-		}
+	default:
+		set = guideSet(projDir)
 	}
 	root := GuideDir(projDir, p)
 	rootRel := filepath.ToSlash(filepath.Dir(filepath.Dir(rel)))
