@@ -324,7 +324,12 @@ export default function VaultEditor({ doc, entries, knownIds, wikiHref, onSaved,
     if (saving) return
     setSaving(true)
     setError(null)
-    if (!(await upload.current)) return setSaving(false) // the reason is on screen
+    // An upload started during the wait is waited for too.
+    let waited: Promise<boolean> | undefined
+    while (waited !== upload.current) {
+      waited = upload.current
+      if (!(await waited)) return setSaving(false) // the reason is on screen
+    }
     const content = joinFrontmatter(head, draftRef.current)
     let res: SaveContentOutcome
     try {

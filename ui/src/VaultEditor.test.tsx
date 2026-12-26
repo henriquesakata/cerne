@@ -756,4 +756,23 @@ describe('VaultEditor images (F-0760)', () => {
     expect(api.saveEntityContent).not.toHaveBeenCalled()
     expect(screen.getByRole('button', { name: 'Salvar' })).toBeEnabled()
   })
+
+  // F-0760 crit. 6
+  it('Save also waits for an upload started while it was waiting', async () => {
+    api.saveEntityContent.mockResolvedValue({ ok: true })
+    const first = held()
+    const { onSaved } = editor(note({ content: 'x' }))
+    caretAt(1)
+    paste([png])
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+    const second = held()
+    paste([png])
+    await first.ok('a.png')
+    expect(api.saveEntityContent).not.toHaveBeenCalled()
+    await second.ok('b.png')
+    await waitFor(() => expect(onSaved).toHaveBeenCalled())
+    const saved = api.saveEntityContent.mock.calls[0][2]
+    expect(saved).toContain('a.png')
+    expect(saved).toContain('b.png')
+  })
 })
