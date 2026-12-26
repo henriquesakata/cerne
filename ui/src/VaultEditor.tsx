@@ -58,6 +58,16 @@ export function shiftSpot(prev: string, next: string, caret: number, spot: numbe
   return spot >= prev.length - tail ? spot + next.length - prev.length : Math.min(spot, next.length - tail)
 }
 
+// placeImages is the text that puts links in at an offset. At the end of a line
+// of prose they become paragraphs of their own; inside a line, a list or a
+// table they stay in it.
+function placeImages(text: string, at: number, links: string[]): string {
+  const line = text.slice(text.lastIndexOf('\n', at - 1) + 1, at)
+  const rest = text.slice(at)
+  if (links.length === 0 || !/^(\n|$)/.test(rest) || /^(\s|[-*+>|]|\d+[.)])/.test(line)) return links.join('')
+  return (line && '\n\n') + links.join('\n\n') + (/^\n[^\n]/.test(rest) ? '\n' : '')
+}
+
 // joinFrontmatter puts the frontmatter back in front of the draft: one line
 // break between them when the block ends the document without one.
 export function joinFrontmatter(front: string, body: string): string {
@@ -278,17 +288,18 @@ export default function VaultEditor({ doc, entries, knownIds, wikiHref, onSaved,
     setImageError(null)
     setUploads((n) => n + 1)
     const run = async (before: Promise<boolean>) => {
-      let links = ''
+      const stored: string[] = []
       const refused: string[] = []
       for (const file of files) {
         try {
           const name = await uploadAsset(file)
-          links += `![${name}](${assets}${name})`
+          stored.push(`![${name}](${assets}${name})`)
         } catch (e) {
           refused.push(`${file.name}: ${e instanceof Error ? e.message : String(e)}`)
         }
       }
       const text = draftRef.current
+      const links = placeImages(text, spot.at, stored)
       const from = el.selectionStart
       const to = el.selectionEnd
       const moved = (c: number) => (c >= spot.at ? c + links.length : c)

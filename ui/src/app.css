@@ -2175,6 +2175,8 @@ a.badge-mirror:hover, a.badge-mirror:focus-visible { text-decoration: underline;
 
 .doc img { max-width: 100%; height: auto; }
 /* a project image (F-0760), wherever the document renders */
+/* it uses the whole column, not the measure of the prose */
+.doc p:has(> a > .md-img) { max-width: none; }
 .md-img { max-width: 100%; height: auto; }
 .md-img-missing { display: inline-block; padding: 0.25rem 0.5rem; border: 1px dashed var(--border); border-radius: 6px; color: var(--muted); font-size: 0.9rem; }
 .md-img-missing > span { display: block; color: var(--fg); }

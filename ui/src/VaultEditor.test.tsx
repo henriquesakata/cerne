@@ -685,7 +685,23 @@ describe('VaultEditor images (F-0760)', () => {
     const dataTransfer = { files: [png], types: ['Files'] }
     expect(fireEvent.dragOver(source(), { dataTransfer })).toBe(false)
     expect(fireEvent.drop(source(), { dataTransfer })).toBe(false)
-    await waitFor(() => expect(source().value).toBe('x![a.png](../../assets/a.png)'))
+    await waitFor(() => expect(source().value).toBe('x\n\n![a.png](../../assets/a.png)'))
+  })
+
+  // F-0760 crit. 6: at the end of a line of prose the image is its own paragraph
+  it.each([
+    ['um\n\ndois', 2, 'um\n\nIMG\n\ndois'],
+    ['um\ndois', 2, 'um\n\nIMG\n\ndois'],
+    ['um\n\n', 4, 'um\n\nIMG'],
+    ['um dois', 2, 'umIMG dois'],
+    ['- item', 6, '- itemIMG'],
+    ['| a |', 5, '| a |IMG'],
+  ])('an image pasted in %j at %i', async (content, at, want) => {
+    api.uploadAsset.mockResolvedValue('a.png')
+    editor(note({ content }))
+    caretAt(at)
+    paste([png])
+    await waitFor(() => expect(source().value).toBe(want.replace('IMG', '![a.png](../assets/a.png)')))
   })
 
   // F-0760 crit. 6
@@ -738,7 +754,7 @@ describe('VaultEditor images (F-0760)', () => {
       expect(api.saveEntityContent).not.toHaveBeenCalled()
       await up.ok('a.png')
       await waitFor(() => expect(onSaved).toHaveBeenCalled())
-      expect(api.saveEntityContent).toHaveBeenCalledWith('note', 'N-0001', 'x![a.png](../assets/a.png)', 'h1')
+      expect(api.saveEntityContent).toHaveBeenCalledWith('note', 'N-0001', 'x\n\n![a.png](../assets/a.png)', 'h1')
       api.saveEntityContent.mockClear()
       unmount()
     }
@@ -794,7 +810,7 @@ describe('VaultEditor images (F-0760)', () => {
     editor(note({ content: '' }))
     const other = new File(['y'], 'other shot.png', { type: 'image/png' })
     expect(paste([png, other], 'image.png\rother shot.png')).toBe(false)
-    await waitFor(() => expect(source().value).toBe('![a.png](../assets/a.png)![a.png](../assets/a.png)'))
+    await waitFor(() => expect(source().value).toBe('![a.png](../assets/a.png)\n\n![a.png](../assets/a.png)'))
     expect(paste([png], 'image.png\tB1')).toBe(true)
   })
 
@@ -811,7 +827,7 @@ describe('VaultEditor images (F-0760)', () => {
     await first.ok('a.png')
     await second.fail('image larger than 10 MB')
     await third.ok('c.png')
-    expect(source().value).toBe('x![a.png](../assets/a.png)![c.png](../assets/c.png)')
+    expect(source().value).toBe('x\n\n![a.png](../assets/a.png)\n\n![c.png](../assets/c.png)')
     expect(screen.getByRole('alert')).toHaveTextContent('image larger than 10 MB')
     expect(api.saveEntityContent).not.toHaveBeenCalled()
   })
