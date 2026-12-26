@@ -36,6 +36,17 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
   older than the card already said what it learned. The command checks that
   the note exists and is older than the start of the card.
 
+- A comment `cerne:enforces N-NNNN` next to a test, lint rule, hook or CI job
+  says it confirms the rule of that note; `(ci)` says it only fails after the
+  push. `cerne note check N-NNNN` prints a request for another agent to try to
+  break the rule, and `--record` keeps what it tried; whoever wrote the mark is
+  refused. `cerne show`, `cerne note list`, `cerne feature complete` and the
+  note page show the check, when it fails and who checked it. `cerne lint`
+  warns about a mark that cites a note not in force, and once when a note loses
+  its check. Marked notes still reach the agent as before.
+- The `check` proposals of the dreaming come with the notes that helped most
+  first, and the card each opens asks for the mark.
+
 ### Changed
 
 - `cerne context` follows the condition of each note. The `always` notes come

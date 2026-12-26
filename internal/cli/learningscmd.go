@@ -12,6 +12,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/henriquesakata/cerne/internal/app"
+	"github.com/henriquesakata/cerne/internal/lint"
 	"github.com/henriquesakata/cerne/internal/verbs"
 )
 
@@ -167,6 +168,7 @@ func cutRunes(s string, n int) string {
 // finds it (F-0401).
 func learningsTail(id string) string {
 	return fmt.Sprintf("durable for the next agent? record it: cerne note new \"<title>\" --informs %s --component <topic> (add golden-path for a procedure); nothing durable: cerne feature learnings --skip %s\n", id, id) +
+		"a rule a machine can confirm becomes a check too (a test, a lint rule or a hook) with the comment '" + lint.EnforceMarkWord + " N-x' next to it, not only a note: cerne guide \"how do I mark a check that enforces a note\"\n" +
 		"a note older than the card already said it: cerne feature learnings --skip " + id + " --covered-by N-x\n" +
 		"complements or replaces an existing note? find it with 'cerne note list --path <file>' or 'cerne search \"<terms>\"', then 'cerne note errata N-x ...' or record the new note and 'cerne note supersede N-x --by <new id> --reason \"...\"'\n" +
 		"an erratum of a note that informs it, or 'cerne note link N-x --informs " + id + "', after the conclusion already takes this card off the list"
