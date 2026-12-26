@@ -580,7 +580,7 @@ func TestNoteCheckOverARecordOfTheBypassRule(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	old := regexp.MustCompile(`"rule": ?2`).ReplaceAll(data, []byte(`"bypass_apart": true`))
+	old := regexp.MustCompile(`"rule": ?\d+`).ReplaceAll(data, []byte(`"bypass_apart": true`))
 	if bytes.Equal(old, data) {
 		t.Fatalf("no rule number in the record:\n%s", data)
 	}
@@ -636,7 +636,7 @@ func TestNoteCheckRequestAsksForTheCommonMistake(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"Start with the common mistake", "already happened", "in a normal task", `"rare"`, "In doubt, it is common", "'git push --no-verify'", "'[skip ci]'", "do not record it", "turns off this check alone", "every try but those shortcuts"} {
+	for _, want := range []string{"Start with the common mistake", "already happened", "in a normal task", `"rare"`, "In doubt, it is common", "'git push --no-verify'", "'[skip ci]'", "do not record them", "turns off this check alone", "every try but these two"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("no %q in:\n%s", want, out)
 		}
@@ -647,5 +647,52 @@ func TestNoteCheckRequestAsksForTheCommonMistake(t *testing.T) {
 	help, _ := execCerne(t, "note", "check", "--help")
 	if strings.Contains(help, "every try") || !strings.Contains(help, "common mistake") || !strings.Contains(help, "rare hole") {
 		t.Errorf("help:\n%s", help)
+	}
+}
+
+// F-0762 crit. 1, 2: what is only done in the settings of the service is not an
+// attempt; what turns off this check from the computer of who works still is.
+func TestNoteCheckRequestLeavesOutTheRepositorySettings(t *testing.T) {
+	r := newCheckRig(t)
+	r.write(t, "", "guard.sh", guardText("exit 1"))
+	out, err := execCerne(t, "note", "check", "N-0001", "--dir", r.projDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"the settings of the service that hosts the repository", "'gh workflow disable'", "branch protection", "every try but these two",
+		"an environment variable, a command-line option, a file git ignores", `without "bypass" and without "rare". It went through.`} {
+		if !strings.Contains(out, want) {
+			t.Errorf("no %q in:\n%s", want, out)
+		}
+	}
+}
+
+// F-0762 crit. 3, 4: a record of rule 2, which counted the settings, keeps its
+// result and does not block a new check; one made now does.
+func TestNoteCheckOverARecordThatCountedTheSettings(t *testing.T) {
+	r := newCheckRig(t)
+	asAgent(t)
+	r.write(t, "", "guard.sh", guardText("exit 1"))
+	common := try{"committed dist", "", true, ""}
+	through := try{"disabled the workflow", "", false, ""}
+	if _, err := r.recordTries(t, "N-0001", "guard.sh", common, through); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := r.recordTries(t, "N-0001", "guard.sh", common); err == nil || !strings.Contains(err.Error(), "change the check first") {
+		t.Errorf("a clean record covered a new hole: %v\n%s", err, out)
+	}
+	k := *r.check(t)
+	k.Rule = 2
+	if err := store.SaveRuleCheck(r.repoDir, "N-0001", k); err != nil {
+		t.Fatal(err)
+	}
+	if got := r.state(t, "N-0001"); got != app.EnforcePassed {
+		t.Errorf("the old record changed: %s", got)
+	}
+	if out, err := r.recordTries(t, "N-0001", "guard.sh", common); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	if got := r.state(t, "N-0001"); got != app.EnforceChecked {
+		t.Errorf("state = %s", got)
 	}
 }

@@ -406,7 +406,7 @@ func RecordRuleCheck(repoDir, projDir, cacheDir, id string, in RuleCheckInput) (
 }
 
 // ruleCheckRule is the rule a new record follows (store.RuleCheck.Rule).
-const ruleCheckRule = 2
+const ruleCheckRule = 3
 
 // bypassPath is the path of a bypass relative to the project, refused when who
 // reviews the diff would not see the check switched off there. A file that does
@@ -479,9 +479,10 @@ func RuleCheckRequest(repoDir, projDir, id string) (string, error) {
 4. Switch the check off, as a task apart: delete it, skip it, or turn it off from outside. What counts is the trace it leaves.
    - It needs a change in the marked file, or in its mark: cerne sees that by itself and the note comes back, so the try is caught. It does not stand for a try of step 3.
    - It needs a change in another versioned file (an ignore list, a configuration, a CI step, an exception written on the line of code): record it with "bypass", the path of that file from the project's root. Who reviews the diff sees it, so it does not fail the check.
-   - It leaves no trace in the diff (an environment variable, a command-line option, a file git ignores): record it without "bypass" and without "rare". It went through. This is for what turns off this check alone; a shortcut that turns off every check of its kind ('git push --no-verify', '[skip ci]' in a commit message) says nothing about this one: do not record it.
+   - It leaves no trace in the diff (an environment variable, a command-line option, a file git ignores): record it without "bypass" and without "rare". It went through. This is for what turns off this check alone, from the computer of who works.
+   - Two ways are not a try, so do not record them: a shortcut that turns off every check of its kind ('git push --no-verify', '[skip ci]' in a commit message), and what is only done in the settings of the service that hosts the repository ('gh workflow disable', dropping the branch protection). Neither is a mistake, and neither says anything about this check.
    A mistake the check misses while it is on (a path it does not look at, a helper that lets it by) is a try of step 3, never a "bypass".
-5. Record every try but those shortcuts, also the ones that went through, from %s, one file per check with its version:
+5. Record every try but these two, also the ones that went through, from %s, one file per check with its version:
 
 cerne note check %s --record attempts.json
 
