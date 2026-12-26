@@ -223,4 +223,13 @@ describe('mermaid block in a document (F-0761)', () => {
     fireEvent.click(screen.getAllByRole('button', { name: 'Ampliar' })[0])
     expect(screen.getByRole('dialog', { name: 'Login flow' })).toBeInTheDocument()
   })
+  // F-0761 crit. 8: a chunk of a chat answer rerenders the whole message.
+  it('leaves the drawing alone on a rerender with the same source', async () => {
+    const doc = fence('graph TD\n  A-->B')
+    const { rerender } = render(<Markdown>{doc}</Markdown>)
+    await settle()
+    const before = svgs()[0]
+    rerender(<Markdown>{doc + '\n\nmore text'}</Markdown>)
+    expect(svgs()[0]).toBe(before)
+  })
 })

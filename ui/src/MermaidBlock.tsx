@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import CopyButton from './CopyButton'
 import { useT } from './i18n'
 import { renderMermaid } from './mermaidRender'
@@ -20,6 +20,17 @@ export default function MermaidBlock({ source, code }: { source: string; code: R
   const [zoom, setZoom] = useState<number | null>(null)
   const figure = useRef<HTMLDivElement>(null)
   const enlarge = useRef<HTMLButtonElement>(null)
+
+  // Both follow the drawing only: a new object would rewrite innerHTML on every
+  // rerender, dropping the selected text and rebuilding each diagram.
+  const { drawing, title } = useMemo(
+    () => ({
+      drawing: { __html: svg },
+      // mermaid writes accTitle as the <title> of the <svg>.
+      title: new DOMParser().parseFromString(svg, 'text/html').querySelector('svg > title')?.textContent,
+    }),
+    [svg],
+  )
 
   useEffect(() => {
     let stale = false // a slower, older render must not replace a newer one
@@ -49,9 +60,7 @@ export default function MermaidBlock({ source, code }: { source: string; code: R
     )
   }
   if (!svg) return <>{code}</>
-  // mermaid writes accTitle as the <title> of the <svg>.
-  const name = new DOMParser().parseFromString(svg, 'text/html').querySelector('svg > title')?.textContent || t.diagram.label
-  const drawing = { __html: svg }
+  const name = title || t.diagram.label
   return (
     <div className="mermaid-block">
       <div className="mermaid-actions">
