@@ -28,6 +28,7 @@ var ruleAnswers = map[string][]string{
 	lint.RuleStaleNote:                {"keep", "retire"},
 	lint.RuleStaleDecision:            {"keep", "retire"},
 	lint.RuleReviewDue:                {"keep", "retire"},
+	lint.RuleDirectionBehind:          {"keep"},
 	lint.RuleDuplicateLive:            {"retire"},
 	lint.RuleStalePending:             {"resolve", "drop"},
 	lint.RuleInstructionInContent:     {"ack", "retire"},

@@ -26,6 +26,14 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
 - `cerne search` says `Nothing in force covers this search.` when no note,
   decision, runbook, reference or research in force covers enough of the
   question; `--json`, MCP and the Search screen say it too.
+- Every session starts knowing the project: its direction, the decisions in
+  force, the notes that hold `always` and how much was abandoned, in at most 40
+  lines and 4,000 characters, for Claude Code, Codex, Cursor, Gemini, Copilot
+  and Droid. The direction is the active decision with the component
+  `direction`; there is one at a time, and superseding it makes the new
+  decision the direction. It shows as a draft until a person runs
+  `cerne decision keep`. `cerne next` says when none is written, and
+  `cerne lint` warns `direction-behind` when a decision came after its check.
 - Arch Linux: the `cerne-bin` package on the AUR, with the release binary
   checked against `SHA256SUMS`, updated by each stable release. `cerne update`
   leaves a binary in `/usr/bin` to the system package manager and prints

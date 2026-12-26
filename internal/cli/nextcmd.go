@@ -204,6 +204,8 @@ type nextJSON struct {
 	// DreamPending (F-0723): the dream proposals, of the project and personal,
 	// that wait for a person.
 	DreamPending int `json:"dream_pending,omitempty"`
+	// NoDirection (F-0749): no active decision says where the project goes.
+	NoDirection bool `json:"no_direction,omitempty"`
 	riskGate     app.RiskGateView
 }
 
@@ -364,6 +366,10 @@ func runNext(cmd *cobra.Command, dir string, asJSON, all bool) error {
 		q.DriftPending = len(pending)
 	}
 
+	if ds, err := store.LoadAllDecisions(ctx.repoDir); err == nil {
+		q.NoDirection = !slices.ContainsFunc(ds, func(d store.Decision) bool { return d.State == domain.DecisionActive && d.IsDirection() })
+	}
+
 	dreamOn, _ := project.DreamEnabled(ctx.projDir)
 	if open, err := app.DreamPending(ctx.repoDir, filepath.Dir(ctx.repoDir)); err == nil && dreamOn {
 		for _, p := range open {
@@ -472,6 +478,9 @@ func runNext(cmd *cobra.Command, dir string, asJSON, all bool) error {
 	if q.DreamPending > 0 {
 		printed = true
 		fmt.Fprintf(out, "DREAM PROPOSALS (%d) — tell the person: they decide, never the agent, on the Dreaming screen of cerne ui (Knowledge › Notes) or with 'cerne dream accept|reject <n|pN>'; 'cerne dream pending' lists them\n\n", q.DreamPending)
+	}
+	if q.NoDirection { // F-0749
+		fmt.Fprint(out, "No decision says where the project goes, so no session starts knowing it. Tell the person: they write it, you may draft it — cerne guide \"how do I write the direction of the project\".\n\n")
 	}
 	// First steps (E-0004): derived from the event log, shown above the
 	// sections until the first accept; nothing is stored for them.
