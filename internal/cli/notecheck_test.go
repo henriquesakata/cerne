@@ -636,7 +636,7 @@ func TestNoteCheckRequestAsksForTheCommonMistake(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"Start with the common mistake", "already happened", "in a normal task", `"rare"`, "In doubt, it is common", "'git push --no-verify'", "'[skip ci]'", "do not record it", "turns off this check alone"} {
+	for _, want := range []string{"Start with the common mistake", "already happened", "in a normal task", `"rare"`, "In doubt, it is common", "'git push --no-verify'", "'[skip ci]'", "do not record it", "turns off this check alone", "every try but those shortcuts"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("no %q in:\n%s", want, out)
 		}
