@@ -7,6 +7,7 @@
 # references at the end of the file; lines inside a fenced code block never end
 # it. A pre-release tag (-rc.N) reads the same section, under a notice.
 # CHANGELOG overrides the file path (tests). Exits 1 when the section is missing.
+# cerne:enforces N-0097 (ci)
 set -eu
 tag=${1:?usage: release-notes.sh <tag>}
 file=${CHANGELOG:-CHANGELOG.md}
@@ -33,6 +34,7 @@ notes=$(tr -d '\r' <"$file" | awk -v head="## [$ver]" '
     3) echo "release-notes: section '## [$ver]' in $file is empty" >&2 ;;
     *) echo "release-notes: no section '## [$ver]' in $file" >&2 ;;
   esac
+  echo "release-notes: write it in a pull request before the tag; why: cerne show N-0097" >&2
   exit 1
 }
 

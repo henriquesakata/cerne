@@ -51,6 +51,7 @@ func TestInitClosingFitsFourteenLinesWithFourSteps(t *testing.T) {
 
 // B-0072: the init closing the first-week guide quotes is the one init prints,
 // line for line, so the guide cannot drift from a new line again.
+// cerne:enforces N-0182 (ci)
 func TestFirstWeekInitSampleIsWhatInitPrints(t *testing.T) {
 	raw, err := os.ReadFile("../../docs/first-week.md")
 	if err != nil {
@@ -80,7 +81,7 @@ func TestFirstWeekInitSampleIsWhatInitPrints(t *testing.T) {
 	closing := out[i:]
 	closing = closing[strings.Index(closing, "\n")+1:]
 	if closing != sample {
-		t.Errorf("guide's init sample differs from what init prints.\nguide:\n%s\ninit:\n%s", sample, closing)
+		t.Errorf("the init sample of docs/first-week.md differs from what init prints: copy the init text below into it; why: cerne show N-0182\nguide:\n%s\ninit:\n%s", sample, closing)
 	}
 }
 
