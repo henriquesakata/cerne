@@ -16,6 +16,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode"
 
 	_ "modernc.org/sqlite" // database/sql driver "sqlite" (pure Go, no cgo)
 
@@ -406,7 +407,7 @@ func searchDocs(dbPath, query, filter string, limit int) ([]Result, error) {
 	}
 	defer db.Close()
 
-	results, err := runQuery(db, query, filter, limit)
+	results, err := runQuery(db, matchOf(query), filter, limit)
 	if err != nil {
 		// fts5 rejects special characters with assorted messages ("fts5:
 		// syntax error", "no such column" for F-0001-style tokens, ...);
@@ -418,9 +419,36 @@ func searchDocs(dbPath, query, filter string, limit int) ([]Result, error) {
 	return results, nil
 }
 
-// ftsSyntax matches FTS5 query syntax: quotes, prefix star, grouping, column
-// filter, and the uppercase boolean operators.
-var ftsSyntax = regexp.MustCompile(`["*():^+]|\b(AND|OR|NOT|NEAR)\b`)
+// ftsSyntax matches a query written in FTS5 syntax: a quoted phrase, a prefix
+// star at the end of a word, an uppercase operator, or a column of the index
+// followed by a colon. Any other mark is the punctuation of a plain sentence
+// (F-0750).
+var ftsSyntax = regexp.MustCompile(`"[^"]+"|[\p{L}\p{N}_]\*(?:[\s)]|$)|\b(?:AND|OR|NOT|NEAR)\b` +
+	`|(?:^|[\s(-])(?:entity_id|title|body|questions|\{[a-z_ ]+\})\s*:`)
+
+// matchOf is the MATCH expression of query: as written when it is FTS5 syntax,
+// else its words without the punctuation around them. A word with a mark inside
+// (F-0001, web/dist) is quoted.
+func matchOf(query string) string {
+	if ftsSyntax.MatchString(query) {
+		return query
+	}
+	other := func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) && r != '_' }
+	var words []string
+	for _, w := range strings.Fields(query) {
+		switch w = strings.TrimFunc(w, other); {
+		case w == "":
+			continue
+		case strings.ContainsFunc(w, other):
+			w = quotePhrase(w)
+		}
+		words = append(words, w)
+	}
+	if words == nil {
+		return quotePhrase(query)
+	}
+	return strings.Join(words, " ")
+}
 
 // UsesFTSSyntax is whether query is written in FTS5 syntax, which the search
 // runs as written: the glossary swap leaves it alone (F-0603).

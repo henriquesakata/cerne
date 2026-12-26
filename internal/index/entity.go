@@ -281,14 +281,15 @@ func ReferencesLast(res []EntityResult) {
 	sort.SliceStable(res, func(i, j int) bool { return res[i].Kind != "reference" && res[j].Kind == "reference" })
 }
 
-// exactRows matches query as given over the documents filter admits, retried
+// exactRows matches query (matchOf) over the documents filter admits, retried
 // as one quoted phrase when FTS5 rejects it (the Search fallback); it returns
 // the MATCH string that worked.
 func exactRows(db *sql.DB, query, filter string) ([]rankedRow, string, error) {
-	if hits, err := entityRows(db, query, filter); err == nil {
-		return hits, query, nil
+	match := matchOf(query)
+	if hits, err := entityRows(db, match, filter); err == nil {
+		return hits, match, nil
 	}
-	match := quotePhrase(query)
+	match = quotePhrase(query)
 	hits, err := entityRows(db, match, filter)
 	return hits, match, err
 }
