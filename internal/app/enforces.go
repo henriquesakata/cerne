@@ -230,8 +230,8 @@ func EnforceFindings(cacheDir, repoDir, projDir string) ([]lint.Finding, error) 
 // the push, takes the note out of what is pushed to the agent.
 const (
 	EnforceUnchecked = "unchecked" // no other agent tried to break the rule yet
-	EnforceChecked   = "checked"   // another agent tried, and every attempt was caught
-	EnforcePassed    = "passed"    // an attempt went through with the check on
+	EnforceChecked   = "checked"   // another agent tried, and every common mistake was caught
+	EnforcePassed    = "passed"    // a common mistake went through
 	EnforceChanged   = "changed"   // the file or the note changed since the try
 )
 

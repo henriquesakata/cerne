@@ -62,7 +62,8 @@ func writeEnforcements(w io.Writer, on []app.Enforcement) {
 }
 
 // attemptLine tells an attempt that switched the check off where a reviewer
-// sees it from one that went through with the check on (F-0757).
+// sees it, or a hole nobody falls into by accident, from one that went through
+// (F-0757, F-0759).
 func attemptLine(a store.RuleAttempt) string {
 	how := "went through"
 	switch {
@@ -70,6 +71,8 @@ func attemptLine(a store.RuleAttempt) string {
 		how = "caught"
 	case a.Bypass != "":
 		how = "switched the check off in " + flatTitle(a.Bypass)
+	case a.Rare != "":
+		return fmt.Sprintf("rare hole: %s — %s — why rare: %s", flatTitle(a.Tried), flatTitle(a.Command), flatTitle(a.Rare))
 	}
 	return fmt.Sprintf("%s: %s — %s", how, flatTitle(a.Tried), flatTitle(a.Command))
 }
