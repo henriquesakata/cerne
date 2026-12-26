@@ -296,15 +296,11 @@ func runInit(cmd *cobra.Command, targetDir, name, backend string, modules []stri
 		fmt.Fprintf(cmd.ErrOrStderr(), "warning: could not install cerne's skills: %v\n", err)
 	} else {
 		// A merged skill's folder, removed or kept, is not an installed one.
-		var written int
-		var told []skills.Result
+		told := retiredResults(results)
+		written := len(results) - len(told)
+		// A skipped delivery is a warning, not detail: keep its manual step.
 		for _, r := range results {
-			if r.Status != skills.StatusRemoved && r.Status != skills.StatusKept {
-				written++
-			}
-			// A skipped delivery or a kept folder is a warning, not detail:
-			// keep its manual step, and say what was removed and why.
-			if r.Status == skills.StatusSkipped || r.Status == skills.StatusKept || r.Note != "" && r.Status == skills.StatusRemoved {
+			if r.Status == skills.StatusSkipped {
 				told = append(told, r)
 			}
 		}
