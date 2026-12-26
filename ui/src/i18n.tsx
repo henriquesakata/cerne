@@ -1451,7 +1451,7 @@ const ptBR = {
     ciOnly: 'falha só na CI, depois do push',
     state: {
       unchecked: 'Nenhum outro agente tentou quebrar a regra ainda.',
-      checked: 'Ligada, a verificação pegou todas as tentativas de quebrar a regra.',
+      checked: 'A verificação pegou todo engano comum que foi tentado.',
       passed: 'Uma tentativa de quebrar a regra passou pela verificação: ela precisa de correção.',
       changed: 'O arquivo ou a nota mudou depois da última conferência.',
     },
@@ -1463,6 +1463,10 @@ const ptBR = {
     passed: 'Passou:',
     // F-0757: a trava desligada num arquivo que aparece no diff não reprova.
     bypassed: 'Desligou a trava em',
+    // F-0759: o furo raro fica à mostra e não reprova.
+    rare: 'Furo raro:',
+    whyRare: 'Por que é raro:',
+    rareCount: (n: number) => (n === 1 ? 'Tem 1 furo raro, que não reprova.' : `Tem ${n} furos raros, que não reprovam.`),
   },
   common: {
     loading: 'Carregando…',
@@ -4666,7 +4670,7 @@ const en: Messages = {
     ciOnly: 'fails in CI only, after the push',
     state: {
       unchecked: 'No other agent has tried to break the rule yet.',
-      checked: 'With the check on, it caught every attempt to break the rule.',
+      checked: 'The check caught every common mistake that was tried.',
       passed: 'An attempt to break the rule went through the check: it needs a fix.',
       changed: 'The file or the note changed since the last check.',
     },
@@ -4677,6 +4681,9 @@ const en: Messages = {
     caught: 'Caught:',
     passed: 'Went through:',
     bypassed: 'Switched the check off in',
+    rare: 'Rare hole:',
+    whyRare: 'Why it is rare:',
+    rareCount: (n: number) => (n === 1 ? 'It has 1 rare hole, which does not fail it.' : `It has ${n} rare holes, which do not fail it.`),
   },
   common: {
     loading: 'Loading…',

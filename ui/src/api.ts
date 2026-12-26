@@ -1319,7 +1319,7 @@ export type Enforcement = {
     by: string
     model?: string
     mark_author: 'other' | 'unknown'
-    attempts: { tried: string; command: string; output: string; caught: boolean; bypass?: string }[]
+    attempts: { tried: string; command: string; output: string; caught: boolean; bypass?: string; rare?: string }[]
   }
 }
 export type ReferenceDetail = { reference: Reference; doc: string }
