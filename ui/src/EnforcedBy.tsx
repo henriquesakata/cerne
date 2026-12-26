@@ -23,7 +23,7 @@ export default function EnforcedBy({ id, on }: { id: string; on?: Enforcement[] 
               </p>
               {why && (
                 <p>
-                  {k ? `${why} ${t.enforced.by(k.model || k.by, day(k.at))}` : why}
+                  {k ? `${why} ${t.enforced.by(k.model ? `${k.model} (${k.by})` : k.by, day(k.at))}` : why}
                   {k?.mark_author === 'unknown' && ` ${t.enforced.authorUnknown}`}
                 </p>
               )}

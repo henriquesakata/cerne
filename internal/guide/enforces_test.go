@@ -11,7 +11,7 @@ import (
 
 // F-0754 crit. 16: the mark, when to use (ci) and how to write the message.
 func TestGuideExplainsTheMarkOfACheck(t *testing.T) {
-	for _, q := range []string{"how do I mark a check that enforces a note", "o que é " + lint.EnforceMarkWord, "como marco o teste que cobre uma nota?"} {
+	for _, q := range []string{"how do I mark a check that enforces a note", "o que é " + lint.EnforceMarkWord, "how do I mark a test that covers a note", "como marco o teste que cobre uma nota?"} {
 		got := guide.Search(guide.Corpus(cli.Root()), q, 1)
 		if len(got) != 1 {
 			t.Fatalf("%s: no answer", q)

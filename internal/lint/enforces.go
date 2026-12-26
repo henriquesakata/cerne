@@ -29,8 +29,9 @@ type EnforceMark struct {
 var (
 	// The mark opens its comment line: a string or a sentence that quotes it is
 	// about a mark, and is none.
-	enforceLineRe = regexp.MustCompile(`^\s*(?://+|/\*+|#+|--|\*|;+|<!--)\s*` + EnforceMarkWord + `\s+(.*)$`)
-	enforceIDRe   = regexp.MustCompile(`^[\s,]*(?:(?:and|e)\s+)?([NDnd]-\d{4,})\b\s*(\((?i:ci)\))?`)
+	enforceLineRe = regexp.MustCompile(`^\s*(?:\{\s*)?(?://+!?|/\*+!?|#+!?|--|\*|;+|<!--)\s*` + EnforceMarkWord + `\s+(.*)$`)
+	enforceIDRe   = regexp.MustCompile(`^[\s,]*(?:(?:and|e)\s+)?([NDnd]-\d{4,})\b\s*(?:\((?i:ci)\))?`)
+	enforceCIRe   = regexp.MustCompile(`(?i)\(ci\)`)
 )
 
 // EnforceFile reports whether a mark counts in the versioned file rel: not in a
@@ -53,7 +54,7 @@ func ParseEnforceMarks(file, text string) []EnforceMark {
 			continue
 		}
 		var ids []string
-		ci := false
+		ci := enforceCIRe.MatchString(m[1])
 		for rest := m[1]; ; {
 			t := enforceIDRe.FindStringSubmatch(rest)
 			if t == nil {
@@ -62,7 +63,6 @@ func ParseEnforceMarks(file, text string) []EnforceMark {
 			if id := mdlink.CanonicalID(t[1]); !slices.Contains(ids, id) {
 				ids = append(ids, id)
 			}
-			ci = ci || t[2] != ""
 			rest = rest[len(t[0]):]
 		}
 		for _, id := range ids {

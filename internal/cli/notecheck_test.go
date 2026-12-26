@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -59,10 +60,27 @@ func (r checkRig) write(t *testing.T, agent, file, text string) {
 	r.git(t, "add", file)
 }
 
+var requestVersionRe = regexp.MustCompile(`"version": "(\w+)"`)
+
+func (r checkRig) version(t *testing.T) string {
+	t.Helper()
+	out, err := execCerne(t, "note", "check", "N-0001", "--dir", r.projDir)
+	m := requestVersionRe.FindStringSubmatch(out)
+	if err != nil || m == nil {
+		t.Fatalf("no version in the request (%v):\n%s", err, out)
+	}
+	return m[1]
+}
+
 func (r checkRig) record(t *testing.T, agent string, caught bool) (string, error) {
 	t.Helper()
+	return r.recordAt(t, r.version(t), agent, caught)
+}
+
+func (r checkRig) recordAt(t *testing.T, version, agent string, caught bool) (string, error) {
+	t.Helper()
 	f := filepath.Join(t.TempDir(), "attempts.json")
-	if err := os.WriteFile(f, []byte(fmt.Sprintf(`{"attempts":[{"tried":"committed dist","command":"git commit","output":"refused","caught":%v}]}`, caught)), 0o644); err != nil {
+	if err := os.WriteFile(f, []byte(fmt.Sprintf(`{"version":%q,"attempts":[{"tried":"committed dist","command":"git commit","output":"refused","caught":%v}]}`, version, caught)), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	r.hook(t, "tool-notes", "Bash", agent, map[string]string{"command": "cerne note check N-0001 --record " + f})
@@ -105,6 +123,11 @@ func TestNoteCheckIsRecordedByAnotherAgent(t *testing.T) {
 	if out, err := r.record(t, "", true); err == nil || !strings.Contains(err.Error(), "another agent") || r.check(t) != nil {
 		t.Fatalf("the author recorded it: %v\n%s", err, out)
 	}
+	t.Setenv("CERNE_ACTOR", "human") // still the session of the author
+	if out, err := r.record(t, "", true); err == nil || !strings.Contains(err.Error(), "another agent") {
+		t.Fatalf("the author recorded it as a person: %v\n%s", err, out)
+	}
+	t.Setenv("CERNE_ACTOR", "agent")
 	if out, err := r.record(t, "sub1", true); err != nil {
 		t.Fatalf("%v\n%s", err, out)
 	}
@@ -115,6 +138,14 @@ func TestNoteCheckIsRecordedByAnotherAgent(t *testing.T) {
 	show("enforced by: guard.sh:2 (before the push), checked on ")
 	show("caught: committed dist")
 	r.write(t, "", "guard.sh", guardText("exit 0")) // loosened, the mark still there
+	show("changed since the check")
+
+	// A try at one version is not recorded for the next.
+	tried := r.version(t)
+	r.write(t, "", "guard.sh", guardText("exit 0 # looser"))
+	if out, err := r.recordAt(t, tried, "sub1", true); err == nil || !strings.Contains(err.Error(), "changed since the request") {
+		t.Errorf("a try at the old check counted for the new one: %v\n%s", err, out)
+	}
 	show("changed since the check")
 
 	// The one who checks may put the file back or break it: the mark was there.
@@ -202,7 +233,7 @@ func TestNoteCheckRequest(t *testing.T) {
 		if err := os.WriteFile(bad, []byte(text), 0o644); err != nil {
 			t.Fatal(err)
 		}
-		if out, err := execCerne(t, "note", "check", "N-0001", "--record", bad, "--dir", r.projDir); err == nil {
+		if out, err := execCerne(t, "note", "check", "N-0001", "--record", bad, "--dir", r.projDir); err == nil || strings.Contains(err.Error(), "version") {
 			t.Errorf("%s was recorded:\n%s", text, out)
 		}
 	}

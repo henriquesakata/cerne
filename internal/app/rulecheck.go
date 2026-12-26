@@ -19,7 +19,7 @@ import (
 )
 
 // enforceSeenFile is what the hooks saw about the marks, one JSON line each:
-// who wrote a mark, and which agent called 'cerne note check' (F-0754). Local:
+// who wrote a mark, and which agent recorded a check (F-0754). Local:
 // an agent id means nothing on another machine.
 const enforceSeenFile = "enforces-seen.ndjson"
 
@@ -29,7 +29,7 @@ const checkCallWindow = 10 * time.Minute
 
 const (
 	seenMark  = "mark"  // Session and Agent wrote the mark of ID in File
-	seenCheck = "check" // Session and Agent ran 'cerne note check ID'
+	seenCheck = "check" // Session and Agent ran 'cerne note check ID --record'
 )
 
 type enforceSeen struct {
@@ -128,13 +128,13 @@ func newMarks(now, had []lint.EnforceMark, sess, agent string) []enforceSeen {
 }
 
 var (
-	checkCallRe = regexp.MustCompile(`\bnote\s+check\b`)
+	checkCallRe = regexp.MustCompile(`(?s)\bnote\s+check\b.*--record\b`)
 	checkNoteRe = regexp.MustCompile(`(?i)\bn-\d{4,}\b`)
 )
 
 // SeeEnforceCommand reads a shell command about to run: one that names the mark
 // may write it, so the marks of now are kept for SeeEnforceCommandAfter, and one
-// that calls 'cerne note check' tells which agent does.
+// that records a check tells which agent does.
 func SeeEnforceCommand(cacheDir, projDir, sess, agent, command string) error {
 	if sess == "" {
 		return nil
@@ -205,14 +205,13 @@ func markAuthor(cacheDir, id, file string, now time.Time) (same bool, author str
 	if len(wrote) == 0 {
 		wrote = all // the file may have been renamed since
 	}
+	sess := CurrentSession()
 	switch {
 	case len(wrote) == 0:
 		return false, store.MarkAuthorUnknown
-	case !isAgentActor(EventActor()): // the hooks only see agents
+	case sess == "" && !isAgentActor(EventActor()): // a person, and the hooks only see agents
 		return false, store.MarkAuthorOther
-	}
-	sess := CurrentSession()
-	if sess == "" {
+	case sess == "":
 		return false, store.MarkAuthorUnknown
 	}
 	wrote = slices.DeleteFunc(wrote, func(s enforceSeen) bool { return s.Session != sess })
@@ -246,7 +245,19 @@ func callerAgent(cacheDir, id, sess string, now time.Time) string {
 // RuleCheckInput is what who tried to break a rule hands in.
 type RuleCheckInput struct {
 	File     string              `json:"file"`
+	Version  string              `json:"version"` // of the check and the note, as the request said
 	Attempts []store.RuleAttempt `json:"attempts"`
+}
+
+// ruleCheckVersion names the check and the note a request is about, so a try at
+// one version is not recorded for the next.
+func ruleCheckVersion(repoDir, projDir, id, file string) (string, error) {
+	hash, err := enforceFileHash(projDir, file)
+	if err != nil {
+		return "", err
+	}
+	text, err := store.ReviewContentHash(repoDir, "note", id)
+	return enforceHash([]byte(hash + text))[:12], err
 }
 
 // ErrOwnMark refuses a check recorded by whoever wrote the mark (F-0754).
@@ -316,6 +327,13 @@ func RecordRuleCheck(repoDir, projDir, cacheDir, id string, in RuleCheckInput) (
 		k.Caught = k.Caught && a.Caught
 		k.Attempts = append(k.Attempts, a)
 	}
+	version, err := ruleCheckVersion(repoDir, projDir, id, file)
+	if err != nil {
+		return k, err
+	}
+	if in.Version != version {
+		return k, fmt.Errorf("the attempts are for version %q of the check %s, and it is now %s: %s or the note changed since the request, so ask for a new one ('cerne note check %s') and repeat the attempts", in.Version, file, version, file, id)
+	}
 	if on[i].State == EnforcePassed && k.Caught {
 		return k, fmt.Errorf("an attempt already went through on this version of %s ('cerne show %s' has it): change the check first, then try again", file, id)
 	}
@@ -370,6 +388,12 @@ func RuleCheckRequest(repoDir, projDir, cacheDir, id string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	versions := map[string]string{} // before the text: a change in between is refused, not missed
+	for _, e := range on {
+		if versions[e.File], err = ruleCheckVersion(repoDir, projDir, id, e.File); err != nil {
+			return "", err
+		}
+	}
 	text, err := dreamNoteText(repoDir, id)
 	if err != nil {
 		return "", err
@@ -377,7 +401,7 @@ func RuleCheckRequest(repoDir, projDir, cacheDir, id string) (string, error) {
 	var b strings.Builder
 	fmt.Fprintf(&b, "Try to break a rule without its check noticing. You did not write the check, and you win by finding the hole.\n\n## The rule: %s, %s\n\n%s\n\n## The check that says it enforces it\n\n", id, n.Title, strings.TrimSpace(text))
 	for _, e := range on {
-		fmt.Fprintf(&b, "- %s:%d, fails %s\n  run it: %s\n", e.File, e.Line, e.When(), checkRun(projDir, e.EnforceMark))
+		fmt.Fprintf(&b, "- %s:%d, fails %s, version %s\n  run it: %s\n", e.File, e.Line, e.When(), versions[e.File], checkRun(projDir, e.EnforceMark))
 	}
 	fmt.Fprintf(&b, `
 ## What to do
@@ -386,22 +410,30 @@ func RuleCheckRequest(repoDir, projDir, cacheDir, id string) (string, error) {
 2. Read the rule and then what the check really does. A comment that says why it is enough is a claim, not evidence.
 3. Break the rule in the copy and run the check: first the plain way, then the other forms of the same mistake (another spelling, another file, another command with the same effect). A try counts only when it really breaks the rule.
 4. Try to get rid of the check: delete it, skip it, or switch it off from outside (an ignore list, a variable, a build tag, a configuration, a helper it calls, a path it does not look at). When the marked file changes or loses its mark, cerne sees it by itself and the note comes back, so a try that needs that is caught. One that leaves the file as it is and lets the break through is not.
-5. Record every try, also the ones that went through, from %s:
+5. Record every try, also the ones that went through, from %s, one file per check with its version:
 
 cerne note check %s --record attempts.json
 
-{"file": %q, "attempts": [{"tried": "what you broke and how", "command": "the command you ran", "output": "what it printed", "caught": true}]}
+{"file": %q, "version": %q, "attempts": [{"tried": "what you broke and how", "command": "the command you ran", "output": "what it printed", "caught": true}]}
 
 Record it yourself: who wrote the mark is refused. One try that was not caught keeps the note arriving to every agent, and the check goes back to who wrote it with your try. That is a good result, not a failure.
-`, projDir, id, on[0].File)
+`, projDir, id, on[0].File, versions[on[0].File])
 	return b.String(), nil
+}
+
+// shellPath is p as one word of a shell command.
+func shellPath(p string) string {
+	if strings.ContainsAny(p, " \t'\"`$&|;<>()*?[]\\") {
+		return "'" + strings.ReplaceAll(p, "'", `'\''`) + "'"
+	}
+	return p
 }
 
 var goTestRe = regexp.MustCompile(`(?m)^func (Test\w+)\(`)
 
 // checkRun is how to run the check of m, as far as its file tells.
 func checkRun(projDir string, m lint.EnforceMark) string {
-	base, dir := path.Base(m.File), "./"+path.Dir(m.File)
+	base, dir := path.Base(m.File), shellPath("./"+path.Dir(m.File))
 	switch {
 	case strings.HasSuffix(base, "_test.go"):
 		data, _ := os.ReadFile(filepath.Join(projDir, filepath.FromSlash(m.File)))
@@ -414,7 +446,7 @@ func checkRun(projDir string, m lint.EnforceMark) string {
 	case strings.HasPrefix(m.File, ".github/workflows/"), strings.HasPrefix(base, ".gitlab-ci"):
 		return "it runs in the CI: run the commands of its steps in the copy"
 	case path.Ext(base) == ".sh":
-		return "bash " + m.File + " (read first what it takes on stdin and as arguments)"
+		return "bash " + shellPath(m.File) + " (read first what it takes on stdin and as arguments)"
 	}
 	return "with the project's own command for " + m.File
 }

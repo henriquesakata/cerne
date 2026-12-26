@@ -115,6 +115,15 @@ func readEnforceMarks(projDir string, files []string) []lint.EnforceMark {
 	return marks
 }
 
+// enforceMarksAt parses the marks file had in commit; none when it was not there.
+func enforceMarksAt(projDir, commit, file string) []lint.EnforceMark {
+	data, err := enforceGit(projDir, "show", commit+":./"+file)
+	if err != nil {
+		return nil
+	}
+	return lint.ParseEnforceMarks(file, string(data))
+}
+
 // EnforceMarks reads the marks of the versioned files of projDir. With fresh,
 // or when the commit changed since the last full reading, it reads them all;
 // otherwise only the files that had one, so a mark that went away is seen at
@@ -137,11 +146,24 @@ func EnforceMarks(cacheDir, projDir string, fresh bool) ([]lint.EnforceMark, err
 		now[m.ID] = m.File
 	}
 	gone := map[string]string{}
-	for _, from := range []map[string]string{c.Gone, c.Seen} {
-		for id, file := range from {
-			if now[id] == "" {
-				gone[id] = file
+	for id, file := range c.Gone {
+		if now[id] == "" {
+			gone[id] = file
+		}
+	}
+	base := "" // where this branch left the last reading; read only for a mark that is not here
+	for id, file := range c.Seen {
+		if now[id] != "" {
+			continue
+		}
+		if base == "" {
+			base = c.Commit
+			if out, err := enforceGit(projDir, "merge-base", c.Commit, "HEAD"); err == nil {
+				base = strings.TrimSpace(string(out))
 			}
+		}
+		if base == c.Commit || slices.ContainsFunc(enforceMarksAt(projDir, base, file), func(m lint.EnforceMark) bool { return m.ID == id }) {
+			gone[id] = file
 		}
 	}
 	_ = saveEnforceCache(cacheDir, projDir, enforceCache{Commit: commit, Files: files, Seen: now, Gone: gone}) // unsaved: the next call reads it all again

@@ -136,3 +136,39 @@ func TestEnforceFindings(t *testing.T) {
 		t.Errorf("said twice:\n%s", got)
 	}
 }
+
+// F-0754 crit. 8: a branch that never had the mark lost no check; one that
+// dropped it did, also when the commit that had it was rewritten.
+func TestEnforceFindingsOnAnotherBranch(t *testing.T) {
+	proj, cache, repo := enforceProject(t, map[string]string{"a.sh": markOf("N-0001")}, "N-0001", "N-0002")
+	said := func() (s string) {
+		t.Helper()
+		fs, err := EnforceFindings(cache, repo, proj)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, f := range fs {
+			s += f.Rule + " " + f.Entity + " "
+		}
+		return s
+	}
+	gitIn(t, proj, "switch", "-q", "-c", "old")
+	gitIn(t, proj, "switch", "-q", "-c", "new")
+	writeIn(t, proj, "b.sh", markOf("N-0002"))
+	gitIn(t, proj, "add", "b.sh")
+	gitIn(t, proj, "commit", "-q", "-m", "b")
+	if got := said(); got != "" {
+		t.Fatalf("new: %q", got)
+	}
+	gitIn(t, proj, "switch", "-q", "old")
+	if got := said(); got != "" {
+		t.Errorf("a branch without the mark: %q", got)
+	}
+	gitIn(t, proj, "switch", "-q", "new")
+	said()
+	gitIn(t, proj, "rm", "-q", "a.sh")
+	gitIn(t, proj, "commit", "-q", "--amend", "-m", "b and no a")
+	if got := said(); got != "enforces-gone N-0001 " {
+		t.Errorf("an amended commit: %q", got)
+	}
+}

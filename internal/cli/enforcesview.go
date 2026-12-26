@@ -29,9 +29,9 @@ func enforceLine(e app.Enforcement) string {
 		}
 		return line
 	}
-	who := k.Model
-	if who == "" {
-		who = k.By
+	who := k.By
+	if k.Model != "" {
+		who = k.Model + " (" + k.By + ")"
 	}
 	on := k.At.Format(time.DateOnly) + " by " + who
 	switch e.State {
