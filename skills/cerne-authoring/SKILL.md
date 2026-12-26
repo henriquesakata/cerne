@@ -1,6 +1,6 @@
 ---
 name: cerne-authoring
-description: "Use this whenever you create, plan, finish, or manage a feature, decision (ADR), runbook, note (durable team knowledge), or external reference in a project guarded by cerne. cerne is the documentation source of truth — author through it (cerne feature new -> pull -> push -> approve/start/complete), never as loose docs/case folders. Start a session with `cerne next` and a task with `cerne context <id>`; .docs/CONTEXT.md is the map of what is live. Unsure how to do something in cerne? Run `cerne guide \"<question>\"` first. Act on the cue proactively, without being asked: record what you learned after non-trivial debugging, several attempts or a user correction, on a project fact you did not know, on a procedure likely to recur, or on \"remember this\", \"lembra disso\", \"save this\" or \"don't make me re-explain this next time\". Route durable team knowledge an agent acquires to `cerne note new`, not the local Claude Code memory."
+description: "Use this whenever you create, plan, finish, or manage a feature, decision (ADR), runbook, note (durable team knowledge), or external reference in a project guarded by cerne. cerne is the documentation source of truth — author through it (cerne feature new -> pull -> push -> approve/start/complete), never as loose docs/case folders. Start a session with `cerne next` and a task with `cerne context <id>`; .docs/CONTEXT.md is the map of what is live. Unsure how to do something in cerne? Run `cerne guide \"<question>\"` first. Act on the cue proactively, without being asked: record what you learned after non-trivial debugging, several attempts or a user correction, on a project fact you did not know, on a procedure likely to recur, or on \"remember this\", \"lembra disso\", \"save this\" or \"don't make me re-explain this next time\". In a note, say why it is true and what breaks if it is ignored. Route durable team knowledge an agent acquires to `cerne note new`, not the local Claude Code memory."
 ---
 
 # Cerne-Native Authoring
@@ -92,12 +92,12 @@ When you acquire knowledge worth keeping, route it by **who it belongs to**, not
 
 ### Capture what you learned
 
-Any one of these is a cue: it worked only after several attempts, wrong turns or a user correction; you discovered a project fact you did not know; you worked out a procedure likely to recur; the user says "remember this", "lembra disso", "save this" or "don't make me re-explain this next time". **Act on the cue proactively, without being asked**: record it without asking for permission, then report what you recorded and its id.
+Each of these is a cue: it worked only after several attempts, wrong turns or a user correction; you found a project fact you did not know; you worked out a procedure likely to recur; the user says "remember this", "lembra disso", "save this" or "don't make me re-explain this". **Act on the cue proactively**: record it without asking for permission, then report what you recorded and its id.
 
 The bar: it was costly to learn, it applies again, and it is written nowhere else. Only verified experience, never a guess. Look for an existing note first (`cerne search "<key terms>"`): if one covers it, update it instead of creating a near-duplicate. Destination:
 
 - procedure with a passing check, a named failure pattern and a ruled-out dead-end → `cerne runbook new "<title>" --file <body.md>`;
-- project fact, gotcha or invariant, or a procedure missing any of those three → `cerne note new "<title>" --facet <f> --component <c> --file <body.md>`;
+- project fact, gotcha or invariant, or a procedure missing any of those three → `cerne note new "<title>" --facet <f> --component <c> --file <body.md>`: the fact, why it is true and what breaks if ignored;
 - personal or machine-local detail → local agent memory;
 - one-off → skip.
 
