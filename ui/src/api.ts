@@ -970,7 +970,9 @@ export type ExperienceItem = {
   rounds_lost: number | null
   last_loss?: string
 }
-export type ExperiencesReport = { items: ExperienceItem[]; total: number }
+// LessonsPage é a página de lições de um componente em vigor (F-0752).
+export type LessonsPage = { component: string; text: string; written_at: string; cards: number }
+export type ExperiencesReport = { items: ExperienceItem[]; total: number; lessons?: LessonsPage } // lessons: a do componente filtrado
 export type ExperienceDetail = ExperienceItem & { text: string }
 
 export async function fetchExperiences(q: string, component: string): Promise<ExperiencesReport> {
@@ -3197,7 +3199,7 @@ export async function decideGateProposal(id: string, decision: 'accepted' | 'dis
 // cache desta máquina.
 export interface DreamProposal {
   n: number
-  kind: 'new' | 'errata' | 'supersede' | 'merge' | 'retire' | 'instruction' | 'trigger' | 'runbook' | 'conflict' | 'check'
+  kind: 'new' | 'errata' | 'supersede' | 'merge' | 'retire' | 'instruction' | 'trigger' | 'runbook' | 'conflict' | 'check' | 'lessons'
   scope: 'project' | 'personal'
   title?: string
   target?: string
@@ -3261,6 +3263,9 @@ export interface DreamProposal {
   result?: string
   result_note?: string
   kept?: string
+  // kind 'lessons' (F-0752): os cards lidos, e o que a versão nova muda na atual
+  lessons?: { cards: string[]; until: string }
+  lessons_diff?: { added: string[]; removed: string[]; changed: { before: string; after: string }[] }
   result_also?: string // a segunda nota de "cada um no seu caso" (F-0740)
 }
 
@@ -3270,6 +3275,7 @@ export interface DreamQueue {
   proposals: DreamProposal[]
   accepted: number
   rejected: number
+  lessons_due?: { component: string; cards: number }[] // páginas de lições que já dá para refazer (F-0752)
 }
 
 export async function fetchDreamProposals(): Promise<DreamQueue> {

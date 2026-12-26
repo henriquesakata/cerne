@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import Lessons from './Lessons'
 import Markdown from './Markdown'
 import { fetchWikiIndex, fetchWikiPage, recompileWiki } from './api'
 import { useT } from './i18n'
@@ -38,8 +39,11 @@ export default function Wiki() {
     }
   }
 
-  const top = pages.filter((p) => !p.rel.startsWith('modules/'))
-  const modules = pages.filter((p) => p.rel.startsWith('modules/'))
+  const top = pages.filter((p) => !p.rel.includes('/'))
+  const groups = [
+    { title: t.wiki.modules, pages: pages.filter((p) => p.rel.startsWith('modules/')) },
+    { title: t.wiki.lessons, pages: pages.filter((p) => p.rel.startsWith('lessons/')) },
+  ].filter((g) => g.pages.length > 0)
 
   return (
     <main className="page">
@@ -101,13 +105,13 @@ export default function Wiki() {
           </ul>
         </section>
       )}
-      {modules.length > 0 && (
-        <section className="entity-group">
+      {groups.map((g) => (
+        <section key={g.title} className="entity-group">
           <h2>
-            {t.wiki.modules} <span className="column-count">{modules.length}</span>
+            {g.title} <span className="column-count">{g.pages.length}</span>
           </h2>
           <ul className="entity-list">
-            {modules.map((p) => (
+            {g.pages.map((p) => (
               <li key={p.rel}>
                 <a className="entity-row" href={`#/wiki/${p.rel}`}>
                   <span className="entity-title">{p.name}</span>
@@ -116,7 +120,7 @@ export default function Wiki() {
             ))}
           </ul>
         </section>
-      )}
+      ))}
     </main>
   )
 }
@@ -133,7 +137,7 @@ export function WikiPageView({ rel }: { rel: string }) {
       <LoadNotice load={load} />
       <a className="back" href="#/wiki">{t.wiki.back}</a>
       <article className="doc">
-        <Markdown>{page.body}</Markdown>
+        {rel.startsWith('lessons/') ? <Lessons>{page.body}</Lessons> : <Markdown>{page.body}</Markdown>}
       </article>
     </main>
   )

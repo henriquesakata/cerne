@@ -48,6 +48,7 @@ func TestWikiIndexListsCompiledPages(t *testing.T) {
 	repoDir, projDir := newBackend(t)
 	writeWiki(t, repoDir, "project", "---\ncerne_wiki: project\n---\n\n# Projeto\n\nSíntese geral.")
 	writeWiki(t, repoDir, "modules/core", "---\ncerne_wiki: core\n---\n\n# core\n\nMódulo core.")
+	writeWiki(t, repoDir, "lessons/hooks", "---\ncerne_wiki: lessons/hooks\n---\n\n# Lições de hooks") // F-0752
 
 	var got struct {
 		Pages []wikiPageRefJSON `json:"pages"`
@@ -65,6 +66,9 @@ func TestWikiIndexListsCompiledPages(t *testing.T) {
 	}
 	if byRel["modules/core"] != "core" {
 		t.Fatalf("pages missing modules/core (name=core): %+v", got.Pages)
+	}
+	if byRel["lessons/hooks"] != "hooks" {
+		t.Fatalf("pages missing lessons/hooks: %+v", got.Pages)
 	}
 }
 
@@ -387,6 +391,12 @@ func TestWikiIndexNeverCompiledIsNotStale(t *testing.T) {
 	var got wikiIndexJSON
 	if rec := doJSON(t, New(repoDir, projDir, ""), http.MethodGet, "/api/wiki", "", &got); rec.Code != http.StatusOK {
 		t.Fatalf("GET /api/wiki: %d %s", rec.Code, rec.Body.String())
+	}
+	writeWiki(t, repoDir, "lessons/hooks", "# Lessons of hooks") // F-0752: a person accepted it, no compile wrote it
+	var lessons wikiIndexJSON
+	doJSON(t, New(repoDir, projDir, ""), http.MethodGet, "/api/wiki", "", &lessons)
+	if len(lessons.Pages) != 1 || len(lessons.Stale) != 0 {
+		t.Fatalf("only a lessons page: %+v, want it and no stale", lessons)
 	}
 	if len(got.Pages) != 0 || len(got.Stale) != 0 || got.NeedsProvider {
 		t.Fatalf("never compiled: %+v, want no pages, no stale, no needs_provider", got)

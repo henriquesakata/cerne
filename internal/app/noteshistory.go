@@ -91,6 +91,8 @@ func noteSpans(events []domain.Event, notes []store.Note) []noteSpan {
 // decided in a week other than their pass's, oldest first. A proposal's pass is
 // the one the dreaming screens give it (F-0731).
 func noteMarks(events []domain.Event, queue []store.DreamProposal) []NotesMark {
+	// A lessons page (F-0752) changes no note.
+	events = slices.DeleteFunc(slices.Clone(events), func(e domain.Event) bool { return e.Type == "dream.lessons_ingested" })
 	groups := dreamGroups(events)
 	passOf := dreamProposalPass(groups, queue)
 	marks := make([]NotesMark, len(groups))
@@ -103,7 +105,7 @@ func noteMarks(events []domain.Event, queue []store.DreamProposal) []NotesMark {
 	}
 	later := map[week]NotesMark{}
 	for _, p := range queue {
-		if p.Status != store.DreamAccepted {
+		if p.Status != store.DreamAccepted || p.Kind == dreamKindLessons {
 			continue
 		}
 		kind := dreamOfSessions

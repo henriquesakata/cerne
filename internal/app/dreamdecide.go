@@ -62,6 +62,9 @@ func DreamStale(repoDir, projDir string, p store.DreamProposal) (id, why string)
 	if dreamRunbookErrata(p) && !dreamActiveRunbook(repoDir, p.Target) {
 		return p.Target, DreamStaleInactive
 	}
+	if p.Kind == dreamKindLessons && lessonsStale(repoDir, p) {
+		return lessonsID(p.Target), DreamStaleChanged
+	}
 	for _, id := range slices.Sorted(maps.Keys(p.NoteHashes)) {
 		if n, err := store.LoadNote(repoDir, id); err != nil || n.State != domain.NoteActive {
 			return id, DreamStaleInactive
@@ -326,7 +329,7 @@ func acceptDream(repoDir, projDir, cacheDir string, instr []lint.InstructionFile
 		return got, fmt.Errorf("%w: --keep takes a side of a contradiction and proposal %s is of kind %q; nothing was changed", ErrDreamKeep, ref, p.Kind)
 	}
 	var cards, comps []string // a proposal that retires or edits an instruction links nothing
-	if p.Kind != "retire" && p.Kind != "instruction" && !dreamRunbookErrata(p) && !personal {
+	if p.Kind != "retire" && p.Kind != "instruction" && p.Kind != dreamKindLessons && !dreamRunbookErrata(p) && !personal {
 		cards, comps = dreamCardsOf(repoDir, p)
 	}
 	reason := firstNonEmpty(p.Reason, fmt.Sprintf("dream proposal %s", DreamLabel(p)))
@@ -365,6 +368,21 @@ func acceptDream(repoDir, projDir, cacheDir string, instr []lint.InstructionFile
 			return got, err
 		}
 		got.Proposal.Status = store.DreamAccepted
+		return got, nil
+	case p.Kind == dreamKindLessons: // the page and the decision are one commit
+		err := mutateAndSnapshot(repoDir, projDir, true, func() (string, error) {
+			if err := check(); err != nil {
+				return "", err
+			}
+			if err := writeLessons(repoDir, p); err != nil {
+				return "", err
+			}
+			return writeDreamDecision(repoDir, p, store.DreamAccepted, "", lessonsID(p.Target), nil)
+		})
+		if err != nil {
+			return got, err
+		}
+		got.ID, got.Proposal.Status = lessonsID(p.Target), store.DreamAccepted
 		return got, nil
 	case p.Kind == "errata":
 		if _, err := addErrataLinked(repoDir, projDir, p.Target, p.Text, EventActor(), nil, false, cards, check); err != nil {
@@ -736,6 +754,9 @@ func DreamCurrent(repoDir string, instr []lint.InstructionFile, p store.DreamPro
 			}
 		}
 		return strings.Join(parts, "\n\n---\n\n")
+	case dreamKindLessons:
+		page, _ := LessonsPageOf(repoDir, p.Target)
+		return page.Text
 	case "instruction":
 		if dreamInstructionLine(instr, p.Target, p.Line) {
 			return p.Line

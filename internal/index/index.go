@@ -197,12 +197,12 @@ func cloneHead(repoDir string) string {
 
 // setHead records the clone head the index now reflects, in the caller's
 // transaction (the same one that wrote synced_at), and marks that the notes'
-// questions are indexed up to it (hasQuestionsSQL).
+// questions and the lessons pages are indexed up to it (hasQuestionsSQL).
 func setHead(tx *sql.Tx, head string) error {
 	if head == "" {
 		return nil
 	}
-	_, err := tx.Exec(`INSERT OR REPLACE INTO meta (key, value) VALUES ('indexed_head', ?), ('questions_head', ?)`, head, head)
+	_, err := tx.Exec(`INSERT OR REPLACE INTO meta (key, value) VALUES ('indexed_head', ?), ('questions_head', ?), ('lessons_head', ?)`, head, head, head)
 	return err
 }
 
@@ -369,6 +369,8 @@ func IDsFromPaths(paths []string) []string {
 			seen[parts[2]] = true
 		case len(parts) == 3 && parts[0] == "content" && strings.HasSuffix(parts[2], ".md"):
 			seen[stem(parts[2])] = true
+		case len(parts) == 4 && parts[1] == "wiki" && parts[2] == "lessons":
+			seen[LessonsPrefix+stem(parts[3])] = true
 		}
 	}
 	return slices.Sorted(maps.Keys(seen))
@@ -377,9 +379,11 @@ func IDsFromPaths(paths []string) []string {
 // hasQuestionsSQL is 1 when the index has every note's questions (F-0742): the
 // column, and the mark setHead leaves at the head last indexed. An older cerne
 // writing to the same index moves indexed_head alone and inserts rows without
-// questions, so the two differ until a rebuild.
+// questions, so the two differ until a rebuild. The lessons pages (F-0752) have
+// a mark of their own, for a cerne that knows the questions and not them.
 const hasQuestionsSQL = `SELECT count(*) FROM pragma_table_info('docs') WHERE name = 'questions'
-	AND (SELECT value FROM meta WHERE key = 'indexed_head') IS (SELECT value FROM meta WHERE key = 'questions_head')`
+	AND (SELECT value FROM meta WHERE key = 'indexed_head') IS (SELECT value FROM meta WHERE key = 'questions_head')
+	AND (SELECT value FROM meta WHERE key = 'indexed_head') IS (SELECT value FROM meta WHERE key = 'lessons_head')`
 
 // errNoQuestions makes Update fail on an index without them, so the caller
 // rebuilds it whole.
@@ -576,7 +580,31 @@ func collectRows(repoDir string) ([]row, error) {
 	for _, c := range caveats {
 		rows = append(rows, caveatRow(c))
 	}
+	pages, err := filepath.Glob(filepath.Join(repoDir, "content", "wiki", "lessons", "*.md"))
+	if err != nil {
+		return nil, err
+	}
+	for _, p := range pages {
+		r, err := lessonsRows(repoDir, LessonsPrefix+strings.TrimSuffix(filepath.Base(p), ".md"))
+		if err != nil {
+			return nil, err
+		}
+		rows = append(rows, r...)
+	}
 	return rows, nil
+}
+
+// LessonsPrefix opens the id of a lessons page (F-0752), before its component.
+const LessonsPrefix = "wiki:lessons/"
+
+// lessonsRows is the row of the lessons page id, none when it has no file.
+func lessonsRows(repoDir, id string) ([]row, error) {
+	body, ok, err := readDoc(filepath.Join(repoDir, "content", "wiki", "lessons", strings.TrimPrefix(id, LessonsPrefix)+".md"))
+	if err != nil || !ok {
+		return nil, err
+	}
+	title, rest, _ := strings.Cut(strings.TrimSpace(body), "\n")
+	return []row{{entityID: id, kind: "wiki", doc: "doc", state: "current", title: strings.TrimPrefix(title, "# "), body: rest}}, nil
 }
 
 // collectRowsFor is collectRows restricted to ids, in the same order: it opens
@@ -667,6 +695,15 @@ func collectRowsFor(repoDir string, ids []string) ([]row, error) {
 			if errors.Is(err, store.ErrNotFound) {
 				continue
 			}
+			if err != nil {
+				return nil, err
+			}
+			rows = append(rows, r...)
+		}
+	}
+	for _, id := range sorted {
+		if strings.HasPrefix(id, LessonsPrefix) {
+			r, err := lessonsRows(repoDir, id)
 			if err != nil {
 				return nil, err
 			}

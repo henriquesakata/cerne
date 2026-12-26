@@ -138,6 +138,8 @@ func TestNotesHistory_MarksThePassesAndTheAccepts(t *testing.T) {
 	sessions, notes := dashAt(4, 21, 9), dashAt(5, 5, 9)
 	collected(sessions, "dream.ingested")
 	collected(notes, "dream.notes_ingested")
+	collected(sessions.Add(time.Hour), "dream.lessons_ingested") // F-0752: a lessons page changes no note
+	page := store.DreamProposal{N: 7, Kind: "lessons", Target: "hooks", Status: store.DreamAccepted, CreatedAt: sessions.Add(time.Hour), DecidedAt: dashAt(5, 6, 9)}
 	proposal := func(n int, from, status string, created, decided time.Time) store.DreamProposal {
 		return store.DreamProposal{N: n, Kind: "new", From: from, Status: status, CreatedAt: created, DecidedAt: decided}
 	}
@@ -148,6 +150,7 @@ func TestNotesHistory_MarksThePassesAndTheAccepts(t *testing.T) {
 		proposal(4, "", store.DreamRejected, sessions, dashAt(4, 29, 9)),
 		proposal(5, store.DreamFromNotes, store.DreamAccepted, notes, dashAt(5, 5, 10)),
 		proposal(6, store.DreamFromNotes, store.DreamOpen, notes, time.Time{}),
+		page,
 	}))
 	want := []string{
 		"2026-04-20 04-21 sessions pass=true 3",  // all it had accepted

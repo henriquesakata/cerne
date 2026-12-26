@@ -12,6 +12,7 @@ import (
 	"sort"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/henriquesakata/cerne/internal/doclang"
 	"github.com/henriquesakata/cerne/internal/domain"
@@ -179,7 +180,10 @@ func RetrieveWith(repoDir, dbPath, query string, history bool, limit int, opts R
 
 	// Wiki context first (high-level synthesis), then the entity hits. Order
 	// among wiki pages: project (when present), decisions, references, modules.
-	rels := []string{"project"}
+	// The lessons page of a component the question names comes before them all
+	// (F-0752); one only found by its words stays among the hits.
+	rels := append(namedLessons(repoDir, query), "project")
+	entitySnips = slices.DeleteFunc(entitySnips, func(s Snippet) bool { return slices.Contains(rels, strings.TrimPrefix(s.Source, "wiki:")) })
 	if sawDecision {
 		rels = append(rels, "decisions")
 	}
@@ -195,6 +199,28 @@ func RetrieveWith(repoDir, dbPath, query string, history bool, limit int, opts R
 		rels = append(rels, "modules/"+m)
 	}
 	return append(readWiki(repoDir, rels), entitySnips...), nil
+}
+
+// namedLessons is the lessons pages, "lessons/<component>", whose component is
+// a word of the question.
+func namedLessons(repoDir, query string) (rels []string) {
+	words := strings.FieldsFunc(strings.ToLower(query), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) && r != '-' })
+	for _, rel := range lessonsPages(repoDir) {
+		name := strings.TrimPrefix(rel, "lessons/")
+		if slices.Contains(words, name) || strings.Contains(name, "-") && strings.Contains(" "+strings.Join(words, " ")+" ", " "+strings.ReplaceAll(name, "-", " ")+" ") {
+			rels = append(rels, rel)
+		}
+	}
+	return rels
+}
+
+// lessonsPages is the rel of every lessons page.
+func lessonsPages(repoDir string) (rels []string) {
+	files, _ := filepath.Glob(filepath.Join(repoDir, "content", "wiki", "lessons", "*.md"))
+	for _, f := range files {
+		rels = append(rels, "lessons/"+strings.TrimSuffix(filepath.Base(f), ".md"))
+	}
+	return rels
 }
 
 // maxPassages is the cap of windows delivered per entity.
@@ -263,6 +289,9 @@ func LiveWikiPages(repoDir string) (map[string]bool, error) {
 		return nil, err
 	}
 	live := map[string]bool{}
+	for _, rel := range lessonsPages(repoDir) { // a person accepted it: no source takes it out (F-0752)
+		live[rel] = true
+	}
 	for _, f := range features {
 		switch {
 		case !wiki.SourceState(f.State):
