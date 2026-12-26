@@ -28,3 +28,20 @@ func TestGuideAnswersResearch(t *testing.T) {
 		}
 	}
 }
+
+// F-0751 crit. 8: correcting a research lands on the entry that tells an
+// erratum from a new research.
+func TestGuideAnswersResearchErrata(t *testing.T) {
+	corpus := guide.Corpus(cli.Root())
+	for _, q := range []string{"how do I correct a research", "a research has a wrong fact, how do I fix it"} {
+		got := guide.Search(corpus, q, 3)
+		if len(got) == 0 {
+			t.Fatalf("%q: no result", q)
+		}
+		for _, want := range []string{"cerne research errata Q-NNNN", "--follows Q-NNNN:contradicts"} {
+			if !strings.Contains(got[0].Text, want) {
+				t.Errorf("%q: first is %q, lacks %q", q, got[0].Title, want)
+			}
+		}
+	}
+}

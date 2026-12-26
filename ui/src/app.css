@@ -2632,6 +2632,7 @@ a.badge-mirror:hover, a.badge-mirror:focus-visible { text-decoration: underline;
    a doutrina do sistema é borda de 1px, e a cor continua nomeando o que a
    seção é. O side-tab colorido era o único desvio de largura no arquivo. */
 .errata-section {
+  scroll-margin-top: 4rem;
   margin: 0.75rem 0;
   padding: 0.6rem 0.9rem;
   border: 1px solid var(--danger);
@@ -5083,6 +5084,20 @@ button.vault-twist:hover { color: var(--fg); background: var(--surface-3); }
 .research-chain-section h2 { margin: 0 0 0.3rem; }
 .research-chain-alert { padding: 0.5rem 0.7rem; border: 1px solid var(--amber); border-radius: 6px; }
 .research-chain-alert h2 { color: var(--amber); }
+/* F-0751: the errata sits below a long text; the top says so and leads to it. */
+.research-corrected {
+  align-self: flex-start;
+  margin: 0.5rem 0 0;
+  padding: 0.3rem 0.7rem;
+  border: 1px solid var(--danger);
+  border-radius: 6px;
+  background: var(--surface-2);
+  color: inherit;
+  font: inherit;
+  font-size: 0.85rem;
+  cursor: pointer;
+}
+.research-corrected:hover { background: var(--surface-3); }
 .research-sources { margin-top: 1.5rem; }
 .research-empty code { font-family: ui-monospace, monospace; }
 .chip-relation-confirms,

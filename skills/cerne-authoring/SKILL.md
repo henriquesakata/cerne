@@ -79,7 +79,7 @@ Before the accept, a request to fix a delivery changes that card, never a new on
 
 ## Errata: a concluded entity is history
 
-A concluded entity — a `done`/`rejected`/`superseded` feature, a `superseded`/`obsolete` decision, runbook or note — is **history: its body is immutable**. When such a record carries a stale reference or needs a clarification, do **not** rewrite it and do **not** reopen it. Append an **erratum** instead: `cerne <kind> errata <id> "<text>"` (kind: feature, decision, runbook, note). Until the human `accept`, an `implemented` result is edited in `.docs/` and sent by `cerne push --reason`, and only the **tags** of a concluded entity stay open (`retag`, any state): reference/errata.md, *Editing an implemented result, retagging*. The marker for an intentional mention of a superseded entity, the runbook errata and the rest: `reference/errata.md`.
+A concluded entity — a `done`/`rejected`/`superseded` feature, a `superseded`/`obsolete` decision, runbook or note — is **history: its body is immutable**. When such a record carries a stale reference or needs a clarification, do **not** rewrite it and do **not** reopen it. Append an **erratum** instead: `cerne <kind> errata <id> "<text>"` (kind: feature, decision, runbook, note, research). Until the human `accept`, an `implemented` result is edited in `.docs/` and sent by `cerne push --reason`, and only the **tags** of a concluded entity stay open (`retag`, any state): reference/errata.md, *Editing an implemented result, retagging*. The marker for an intentional mention of a superseded entity, the runbook errata and the rest: `reference/errata.md`.
 
 ## Knowledge routing: cerne note vs. local memory
 
@@ -99,7 +99,7 @@ The moment an external source (article, RFC, vendor/API doc, spec) **shapes** a 
 - **Language** (`reference/language.md`): Write every document in the project's language: check the headings of the stub you are filling.
 - **Non-feature work:** The moment you pick up a non-feature task, register it with `cerne work start "<description>" [--ref F-NNNN]`; run `cerne work list` before delegating an investigation so nobody duplicates it. Investigating? `cerne work log W-… "<finding>"` each finding; close with the conclusion (`--note` or research `--informs W-…`) (`reference/work-and-handoffs.md`).
 - **Ideas** (`reference/ideas-pendings.md`): Ideas are on demand only: never pull ideas in unasked. Exception: run `cerne spec check --file spec.md --title "<title>"` before `feature new`; of the candidates it or the birth prints, show the human only those on the same problem; link only what they confirm.
-- **Research** (`reference/research.md`): Look for earlier ones (`cerne search`, `cerne research list`); record with `cerne research new` (sources, gaps); retag: `cerne research retag`.
+- **Research** (`reference/research.md`): Look for earlier ones (`cerne search`, `cerne research list`); record with `cerne research new` (sources, gaps); fix a mistake in the record: `cerne research errata`; retag: `cerne research retag`.
 - **Pendings:** `cerne feature complete` refuses a result that does not cite every pending the feature pays, and a promoted pending is never closed by hand: its feature's accept resolves it (`reference/ideas-pendings.md`).
 
 ## Hard rules

@@ -12,7 +12,7 @@ cerne feature amend F-0008 --file result.md --reason "<why>"
 Without `--doc`, the amend replaces only `result.md` (the spec and plan of a live feature have their own amend, `--doc spec|plan`, in the feature loop), records the reason on a `feature.doc_edited` event, and is refused when the new result fails the result checks (evidence per criterion, Gauntlet record). Any other state refuses it and names its path: `.docs/` + `cerne push` while live, errata from `accept` on. A changed document of a feature past the live states is refused by `cerne push` and by the feature page alike — once the feature leaves development, `.docs/` edits no longer reach it: carry the edit through the state's path (the push refusal points `amend --file` at the local copy itself), then delete the local copy, or every later push stays refused. For everything else, errata:
 
 ```
-cerne <kind> errata <id> "<text>"             # kind: feature | decision | runbook | note
+cerne <kind> errata <id> "<text>"             # kind: feature | decision | runbook | note | research
 cerne feature errata F-0008 --file errata.md  # or piped stdin — one-shot, like note new
 cerne decision errata D-0012 "<text>"
 cerne note errata N-0003 "<text>"

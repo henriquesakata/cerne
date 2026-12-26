@@ -66,8 +66,8 @@ func handleResearchList(w http.ResponseWriter, repoDir string) {
 	}{items})
 }
 
-// handleResearchDetail serves GET /api/research/{id}: the research, its body,
-// the references that inform it and the research that follow it.
+// handleResearchDetail serves GET /api/research/{id}: the research, its body
+// and errata, the references that inform it and the research that follow it.
 func handleResearchDetail(w http.ResponseWriter, repoDir, id string) {
 	r, err := store.LoadResearch(repoDir, id)
 	if errors.Is(err, store.ErrNotFound) {
@@ -79,6 +79,11 @@ func handleResearchDetail(w http.ResponseWriter, repoDir, id string) {
 		return
 	}
 	doc, err := readContentDoc(repoDir, "research", id)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, errorBody(err.Error()))
+		return
+	}
+	errata, err := store.LoadErrata(repoDir, id)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, errorBody(err.Error()))
 		return
@@ -104,8 +109,9 @@ func handleResearchDetail(w http.ResponseWriter, repoDir, id string) {
 	writeJSON(w, http.StatusOK, struct {
 		Research   store.Research       `json:"research"`
 		Doc        string               `json:"doc"`
+		Errata     string               `json:"errata"` // additive corrections (F-0751); "" when none
 		Sources    []store.Reference    `json:"sources"`
 		FollowedBy []store.ResearchLink `json:"followed_by"`
 		Writes     []app.DocWrite       `json:"writes"`
-	}{r, doc, sources, followedBy(all, id), writes})
+	}{r, doc, errata, sources, followedBy(all, id), writes})
 }

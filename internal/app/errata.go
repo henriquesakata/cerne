@@ -169,7 +169,7 @@ func errataExcerpt(text string) string {
 }
 
 // ensureErrataEntityExists validates the target entity exists, dispatching by id
-// prefix. Errata is supported for feature/decision/runbook/note.
+// prefix. Errata is supported for feature/decision/runbook/note/research.
 func ensureErrataEntityExists(repoDir, id string) error {
 	switch {
 	case domain.IsFeatureID(id):
@@ -183,6 +183,9 @@ func ensureErrataEntityExists(repoDir, id string) error {
 		return err
 	case strings.HasPrefix(id, "N-"):
 		_, err := store.LoadNote(repoDir, id)
+		return err
+	case strings.HasPrefix(id, "Q-"): // F-0751
+		_, err := store.LoadResearch(repoDir, id)
 		return err
 	default:
 		return fmt.Errorf("%w: %q", ErrUnsupportedErrataKind, id)

@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import Markdown from './Markdown'
 import Backlinks from './Backlinks'
+import ErrataSection from './ErrataSection'
 import DocAuthors from './DocAuthors'
 import Tag, { tagCounts } from './Tag'
 import { fetchResearch, fetchResearchList, type ResearchLink } from './api'
@@ -208,12 +209,22 @@ export function ResearchDetail({ id }: { id: string }) {
           {r.components?.map((c) => <Tag key={`c-${c}`} axis="component" value={c} />)}
         </p>
         <DocAuthors writes={data.writes ?? []} inline />
+        {data.errata && (
+          <button
+            type="button"
+            className="research-corrected"
+            onClick={() => document.querySelector('.errata-section')?.scrollIntoView({ block: 'start' })}
+          >
+            {t.research.corrected}
+          </button>
+        )}
         {section(t.research.follows, follows)}
         {section(t.research.followedBy, data.followed_by, true)}
       </header>
       <article className="doc">
         {data.doc ? <Markdown>{data.doc}</Markdown> : <p className="muted">{t.common.noDoc}</p>}
       </article>
+      <ErrataSection content={data.errata} />
       <section className="research-sources">
         <h2>{t.research.sources}</h2>
         {data.sources.length === 0 ? (

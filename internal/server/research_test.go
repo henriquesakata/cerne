@@ -98,6 +98,15 @@ func TestResearchDetail(t *testing.T) {
 		len(got.FollowedBy) != 1 || got.FollowedBy[0].ID != "Q-0002" {
 		t.Fatalf("detail = %+v", got)
 	}
+	// F-0751 crit. 6: the detail carries the errata.
+	if err := store.AppendErrata(repoDir, "Q-0001", "A leitura foi parcial.", "local", time.Date(2026, 12, 26, 0, 0, 0, 0, time.UTC)); err != nil {
+		t.Fatal(err)
+	}
+	var corrected struct{ Errata string }
+	doJSON(t, New(repoDir, projDir, ""), http.MethodGet, "/api/research/Q-0001", "", &corrected)
+	if !strings.Contains(corrected.Errata, "A leitura foi parcial.") {
+		t.Fatalf("errata = %q", corrected.Errata)
+	}
 	rec = doJSON(t, New(repoDir, projDir, ""), http.MethodGet, "/api/research/Q-0002", "", &got)
 	if !strings.Contains(compactBody(rec.Body.String()), `"sources":[]`) || !strings.Contains(compactBody(rec.Body.String()), `"followed_by":[]`) {
 		t.Fatalf("empty sources/followed_by must be [], body: %s", rec.Body.String())

@@ -39,6 +39,10 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
   decision the direction. It shows as a draft until a person runs
   `cerne decision keep`. `cerne next` says when none is written, and
   `cerne lint` warns `direction-behind` when a decision came after its check.
+- `cerne research errata Q-NNNN "<text>"` corrects a mistake in a recorded
+  research with a dated erratum, and its text stays as it was. `cerne show`,
+  `cerne search` and the research page show it, and `cerne research list` marks
+  the research with `has errata`.
 - Arch Linux: the `cerne-bin` package on the AUR, with the release binary
   checked against `SHA256SUMS`, updated by each stable release. `cerne update`
   leaves a binary in `/usr/bin` to the system package manager and prints
