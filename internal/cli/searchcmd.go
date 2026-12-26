@@ -20,14 +20,14 @@ import (
 func newSearchCmd() *cobra.Command {
 	var dir string
 	var limit int
-	var asJSON, perDoc, worksOnly, details bool
+	var asJSON, perDoc, worksOnly, details, history bool
 	cmd := &cobra.Command{
 		Use:   "search <query>",
-		Short: "Full-text search over the whole history (superseded and rejected included)",
-		Long:  "Full-text search over the whole history (superseded and rejected included).\nThe answer is a summary: the knowledge in force first (up to 5), then up to 5 other results, one line each,\nand the active works. Read one with 'cerne show <id>'; --details prints snippets and the whole answer.\nMatching works (W-) are listed after the results; --works lists only them, so it answers \"is someone already on this?\".",
+		Short: "Full-text search over what the project still follows (--history: what it abandoned too)",
+		Long:  "Full-text search. What the project abandoned (superseded, rejected, obsolete, retired) is left out; when some of it matches,\none line says how much, what replaced it and the command that lists it: --history. Searching an id always finds it.\nThe answer is a summary: the knowledge in force first (up to 5), then up to 5 other results, one line each,\nand the active works. Read one with 'cerne show <id>'; --details prints snippets and the whole answer.\nMatching works (W-) are listed after the results; --works lists only them, so it answers \"is someone already on this?\".",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runSearch(cmd, dir, args[0], limit, asJSON, perDoc, worksOnly, details)
+			return runSearch(cmd, dir, args[0], limit, asJSON, perDoc, worksOnly, details, history)
 		},
 	}
 	cmd.Flags().StringVar(&dir, "dir", "", "project directory (defaults to cwd)")
@@ -37,6 +37,7 @@ func newSearchCmd() *cobra.Command {
 	cmd.Flags().BoolVar(&worksOnly, "works", false, "list only the works (W-) that match, up to 50: is someone already on this?")
 	cmd.Flags().BoolVar(&asJSON, "json", false, "machine-readable JSON output")
 	cmd.Flags().BoolVar(&details, "details", false, "the whole answer, with snippets, matching documents and every listed work")
+	cmd.Flags().BoolVar(&history, "history", false, "also what the project abandoned (superseded, rejected, obsolete, retired), with its state and what replaced it")
 	cmd.MarkFlagsMutuallyExclusive("details", "per-doc")
 	cmd.MarkFlagsMutuallyExclusive("details", "works")
 	return cmd
@@ -72,6 +73,9 @@ const (
 // maxWorkHits caps the works group (F-0408).
 const maxWorkHits = 5
 
+// maxHistoryLimit caps the --limit suggested to bring the abandoned results.
+const maxHistoryLimit = 50
+
 // maxWorksOnly caps the --works listing.
 const maxWorksOnly = 50
 
@@ -83,7 +87,7 @@ type workHitJSON struct {
 	Title string `json:"title"`
 }
 
-func runSearch(cmd *cobra.Command, dir, query string, limit int, asJSON, perDoc, worksOnly, details bool) (err error) {
+func runSearch(cmd *cobra.Command, dir, query string, limit int, asJSON, perDoc, worksOnly, details, history bool) (err error) {
 	// Offline by design: search reads the cached clone and the local index,
 	// never the remote. 'cerne pull' is the sync point that refreshes both.
 	ctx, err := resolvePaths(dir)
@@ -154,7 +158,11 @@ func runSearch(cmd *cobra.Command, dir, query string, limit int, asJSON, perDoc,
 		}
 		worksLimit = maxWorksOnly // to pick the active ones
 	}
-	answer, err := app.SearchWithGlossary(ctx.repoDir, dbPath, query, fetch, perDoc)
+	find := app.SearchLive
+	if history {
+		find = app.SearchWithGlossary
+	}
+	answer, err := find(ctx.repoDir, dbPath, query, fetch, perDoc)
 	if err != nil {
 		return err
 	}
@@ -194,12 +202,12 @@ func runSearch(cmd *cobra.Command, dir, query string, limit int, asJSON, perDoc,
 		if listLimit >= 0 {
 			matched = min(matched, max(listLimit, defaultSearchLimit))
 		}
-		n := max(matched+min(len(works), maxWorkHits), len(answer.Current))
+		n := max(matched+min(len(works), maxWorkHits), len(answer.Current), len(answer.Abandoned))
 		recordSearch(cmd, ctx.repoDir, query, n, top, answer.Current, false)
 
 		printSwaps(out, swaps)
 		if len(answer.Current) == 0 && len(results) == 0 && worksTotal == 0 {
-			fmt.Fprintf(out, "Nothing found for \"%s\".\n", query)
+			printNothing(out, query, answer.Abandoned)
 		}
 		printCurrent(out, answer.Current)
 		uncovered := len(answer.Current) == 0 && (len(results) > 0 || worksTotal > 0)
@@ -242,6 +250,7 @@ func runSearch(cmd *cobra.Command, dir, query string, limit int, asJSON, perDoc,
 			}
 		}
 		printSummaryLeftOut(out, query, left, beyond, listLimit, active-len(shownWorks), worksTotal-active, worksTotal > maxWorkHits)
+		printAbandoned(out, ctx.repoDir, query, "", summaryLimit, answer.Abandoned, shown)
 		return nil
 	}
 
@@ -253,7 +262,11 @@ func runSearch(cmd *cobra.Command, dir, query string, limit int, asJSON, perDoc,
 	for _, w := range works {
 		top = append(top, w.ID)
 	}
-	recordSearch(cmd, ctx.repoDir, query, max(len(top), len(answer.Current)), top, answer.Current, details)
+	shown := map[string]bool{}
+	for _, r := range slices.Concat(results, answer.Current) {
+		shown[r.EntityID] = true
+	}
+	recordSearch(cmd, ctx.repoDir, query, max(len(top), len(answer.Current), len(answer.Abandoned)), top, answer.Current, details)
 
 	if asJSON {
 		hits := make([]searchHitJSON, len(results))
@@ -278,6 +291,10 @@ func runSearch(cmd *cobra.Command, dir, query string, limit int, asJSON, perDoc,
 		if perDoc {
 			payload = hits
 		}
+		var abandoned *abandonedJSON
+		if !history {
+			abandoned = &abandonedJSON{len(answer.Abandoned), app.Replacements(ctx.repoDir, answer.Abandoned, shown)}
+		}
 		enc := json.NewEncoder(out)
 		enc.SetIndent("", "  ")
 		return enc.Encode(struct {
@@ -289,9 +306,17 @@ func runSearch(cmd *cobra.Command, dir, query string, limit int, asJSON, perDoc,
 			IndexSyncedAt  *string         `json:"index_synced_at"`
 			Works          []workHitJSON   `json:"works"`
 			WorksTotal     int             `json:"works_total"`
-		}{current, payload, broadened, swaps, !perDoc && len(current) == 0, syncedAtJSON(synced), workHitsJSON(works), worksTotal})
+			Abandoned      *abandonedJSON  `json:"abandoned,omitempty"` // left out (F-0746); absent with --history
+		}{current, payload, broadened, swaps, !perDoc && len(current) == 0, syncedAtJSON(synced), workHitsJSON(works), worksTotal, abandoned})
 	}
 
+	more := ""
+	if details {
+		more = " --details"
+	} else if perDoc {
+		more = " --per-doc"
+	}
+	defer func() { printAbandoned(out, ctx.repoDir, query, more, defaultSearchLimit, answer.Abandoned, shown) }()
 	if details && len(answer.Current) > 0 {
 		printCurrent(out, answer.Current)
 		fmt.Fprintln(out)
@@ -306,7 +331,7 @@ func runSearch(cmd *cobra.Command, dir, query string, limit int, asJSON, perDoc,
 	}
 	if len(results) == 0 {
 		if len(answer.Current) == 0 {
-			fmt.Fprintf(out, "Nothing found for \"%s\".\n", query)
+			printNothing(out, query, answer.Abandoned)
 		}
 		printWorks(out, works, worksTotal, query)
 		return nil
@@ -397,6 +422,54 @@ func printSummaryLeftOut(out io.Writer, query string, results, beyond, limit, ac
 	if len(steps) > 0 {
 		fmt.Fprintf(out, "%s; read one with cerne show <id>\n", strings.Join(steps, "; "))
 	}
+}
+
+// abandonedJSON is what a search left out for being abandoned (F-0746).
+type abandonedJSON struct {
+	Count      int               `json:"count"`
+	ReplacedBy []app.Replacement `json:"replaced_by"` // in force and not in the answer
+}
+
+// printNothing opens an answer with no entity in it.
+func printNothing(out io.Writer, query string, abandoned []index.EntityResult) {
+	if len(abandoned) > 0 {
+		fmt.Fprintf(out, "Only abandoned results match \"%s\".\n", query)
+		return
+	}
+	fmt.Fprintf(out, "Nothing found for \"%s\".\n", query)
+}
+
+// printAbandoned says how many abandoned entities matched and were left out,
+// what replaced them when the answer does not show it, and the command that
+// brings them: with a --limit when one of them comes after the lines listed
+// by default, up to maxHistoryLimit.
+func printAbandoned(out io.Writer, repoDir, query, more string, listed int, abandoned []index.EntityResult, shown map[string]bool) {
+	if len(abandoned) == 0 {
+		return
+	}
+	line := "1 abandoned result left out"
+	if n := len(abandoned); n > 1 {
+		line = fmt.Sprintf("%d abandoned results left out", n)
+	}
+	var by []string
+	for _, r := range app.Replacements(repoDir, abandoned, shown) {
+		by = append(by, r.ID+" "+r.Title)
+	}
+	if len(by) > 0 {
+		line += " (replaced by " + strings.Join(by, "; ") + ")"
+	}
+	last := 0
+	for _, r := range abandoned {
+		last = max(last, r.Place)
+	}
+	if last > listed {
+		more += fmt.Sprintf(" --limit %d", min(last, maxHistoryLimit))
+	}
+	args := app.QuoteArg(query) + " --history" + more
+	if strings.HasPrefix(query, "-") {
+		args = "--history" + more + " -- " + app.QuoteArg(query)
+	}
+	fmt.Fprintf(out, "%s: cerne search %s\n", line, args)
 }
 
 func workHitsJSON(works []index.WorkResult) []workHitJSON {

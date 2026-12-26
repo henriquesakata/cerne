@@ -258,7 +258,7 @@ func newRunbookRetireCmd(dir *string) *cobra.Command {
 		Short: "Retire an obsolete runbook (goes to superseded, no successor; --reason required)",
 		Long: "Moves a runbook from active to superseded WITHOUT a successor — for a procedure that no longer holds " +
 			"(e.g. it became an explanation/note, or the flow was discontinued). The runbook leaves the current state " +
-			"(.docs/CONTEXT.md) and becomes searchable history ('cerne search'/'ask'). To swap it for another " +
+			"(.docs/CONTEXT.md) and becomes searchable history ('cerne search --history'/'ask --history'). To swap it for another " +
 			"runbook, use 'cerne runbook supersede --by'.",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {

@@ -97,7 +97,7 @@ func collectBrief(repoDir string, all bool) (briefData, error) {
 		return d, err
 	}
 	omit := func(state string) bool {
-		if all || !isHistoryState(state) {
+		if all || !domain.Abandoned(state) {
 			return false
 		}
 		d.history++
@@ -153,7 +153,7 @@ func collectBrief(repoDir string, all bool) (briefData, error) {
 		if omit(string(x.State)) {
 			continue
 		}
-		if !isHistoryState(string(x.State)) {
+		if !domain.Abandoned(string(x.State)) {
 			d.Counts.References++
 		}
 		if all {
@@ -182,16 +182,6 @@ func collectBrief(repoDir string, all bool) (briefData, error) {
 		d.Caveats = append(d.Caveats, briefItem{ID: x.ID, State: string(x.State), Title: x.Title})
 	}
 	return d, nil
-}
-
-// isHistoryState reports whether a state string is terminal (history): an entity
-// in it is not part of the current map. Mirrors the ask retrieval filter.
-func isHistoryState(s string) bool {
-	switch s {
-	case "superseded", "rejected", "obsolete", "retired":
-		return true
-	}
-	return false
 }
 
 // renderBrief writes the cheap map: per non-empty kind, a "HEADER (n)" line then

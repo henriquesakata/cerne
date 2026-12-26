@@ -616,7 +616,7 @@ func newNoteRetireCmd(dir *string) *cobra.Command {
 		Short: "Retire an obsolete note (goes to superseded, no successor; --reason required)",
 		Long: "Moves a note from active to superseded WITHOUT a successor — for knowledge that no longer holds " +
 			"(e.g. the feature the note informed already shipped). The note leaves the current state (.docs/CONTEXT.md) and " +
-			"becomes searchable history ('cerne search'/'ask'). To swap it for a corrected version, use " +
+			"becomes searchable history ('cerne search --history'/'ask --history'). To swap it for a corrected version, use " +
 			"'cerne note supersede --by'. 'cerne lint' flags (stale-note) notes whose --informs already closed.",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -903,7 +903,7 @@ func newNoteSupersedeCmd(dir *string) *cobra.Command {
 			"knowledge materializes in its place); with a body (--file or piped stdin), the successor is created from it " +
 			"in the same commit, titled by --title, else the body's '# ' heading, else the old title, with the old note's " +
 			"facets, components, informs, triggers and (a glossary term) forbidden words; its gist is --gist's, never the old one; with neither, the note is simply retired. The old note becomes " +
-			"searchable history ('cerne search'/'ask').",
+			"searchable history ('cerne search --history'/'ask --history').",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return runNoteSupersede(cmd, *dir, args[0], by, reason, title, file, gist)

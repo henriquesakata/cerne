@@ -1,6 +1,7 @@
 package app
 
 import (
+	"maps"
 	"slices"
 	"unicode"
 
@@ -122,6 +123,7 @@ type SearchAnswer struct {
 	Current   []index.EntityResult
 	Broadened bool // a line has only some of the terms
 	Swaps     []Swap
+	Abandoned []index.EntityResult // matched and left out, by SearchLive only (F-0746)
 }
 
 // currentLimit caps the group in force; --limit sizes the list only.
@@ -148,11 +150,35 @@ func exactFirst(rs []index.EntityResult) {
 // document with perDoc), the lines with every term first, at most limit. The
 // group in force is fed by both queries; --per-doc has none.
 func SearchWithGlossary(repoDir, dbPath, query string, limit int, perDoc bool) (SearchAnswer, error) {
+	return searchWithGlossary(repoDir, dbPath, query, limit, perDoc, true)
+}
+
+// SearchLive is SearchWithGlossary without what the project abandoned, which
+// comes apart in Abandoned (F-0746).
+func SearchLive(repoDir, dbPath, query string, limit int, perDoc bool) (SearchAnswer, error) {
+	return searchWithGlossary(repoDir, dbPath, query, limit, perDoc, false)
+}
+
+func searchWithGlossary(repoDir, dbPath, query string, limit int, perDoc, history bool) (SearchAnswer, error) {
+	var gone []index.EntityResult
 	search := func(q string) ([]index.EntityResult, bool, error) {
-		if !perDoc {
+		broad := index.SearchBroad
+		if history && !perDoc {
 			return index.SearchEntities(dbPath, q, limit)
 		}
-		docs, broadened, err := index.SearchBroad(dbPath, q, limit)
+		if !history {
+			live, out, broadened, err := index.SearchLive(dbPath, q, limit)
+			for _, r := range out {
+				if !slices.ContainsFunc(gone, func(g index.EntityResult) bool { return g.EntityID == r.EntityID }) {
+					gone = append(gone, r)
+				}
+			}
+			if !perDoc || err != nil {
+				return live, broadened, err
+			}
+			broad = index.SearchBroadLive
+		}
+		docs, broadened, err := broad(dbPath, q, limit)
 		out := make([]index.EntityResult, len(docs))
 		for i, d := range docs {
 			out[i] = index.EntityResult{Result: d, Partial: broadened}
@@ -178,8 +204,32 @@ func SearchWithGlossary(repoDir, dbPath, query string, limit int, perDoc bool) (
 	if currentErr != nil {
 		return SearchAnswer{}, currentErr
 	}
-	answer.Current = current
+	answer.Current, answer.Abandoned = current, gone
 	return answer, nil
+}
+
+// Replacement is an entity that took the place of an abandoned one.
+type Replacement struct {
+	ID    string `json:"id"`
+	Title string `json:"title"`
+}
+
+// Replacements are the entities in force that replaced the abandoned ones, at
+// the end of each chain, without repeating one or naming those in shown.
+func Replacements(repoDir string, abandoned []index.EntityResult, shown map[string]bool) []Replacement {
+	out := []Replacement{}
+	seen := maps.Clone(shown)
+	for _, r := range abandoned {
+		id, ok, err := TerminalSuccessor(repoDir, r.EntityID)
+		if err != nil || !ok || seen[id] {
+			continue
+		}
+		seen[id] = true
+		if m, _, err := store.LoadMeta(repoDir, id); err == nil && !domain.Abandoned(m.State) {
+			out = append(out, Replacement{id, m.Title})
+		}
+	}
+	return out
 }
 
 // currentGroup is the group in force of query and, when the glossary swapped a

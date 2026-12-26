@@ -121,14 +121,14 @@ Rejected and superseded entities leave `.docs/`, `cerne status` and `cerne brief
 
 <!-- quickstart -->
 ```bash
-cerne search github
+cerne search github --history
 ```
 
 ```text
 F-0002 [rejected] Sign in with GitHub — spec
 ```
 
-`cerne search` covers the whole history, including what is no longer in force; the state is in brackets. A feature or a decision replaced by a newer one leaves by being superseded instead: [Gated transitions](reference/gated-transitions.md).
+`cerne search` leaves out what the project abandoned: it says how many of those matched, what replaced them, and the command that lists them. `--history` brings them, with the state in brackets. A feature or a decision replaced by a newer one leaves by being superseded instead: [Gated transitions](reference/gated-transitions.md).
 
 <details>
 <summary>Moved sections</summary>

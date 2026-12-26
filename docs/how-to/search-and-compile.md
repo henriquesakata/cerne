@@ -6,6 +6,12 @@ Use `cerne search "<words>"` when you know a word from the thing you want. Use `
 
 `cerne search` answers a summary, one line per entity: the knowledge in force first, then five other results and the active works. Read one item with `cerne show <id>`. When you need to compare passages, add `--details` for snippets, matching documents and closed works; `--works` lists every matching work.
 
+What the project abandoned (superseded, rejected, obsolete or retired) is not in the answer. When some of it matches, the last line says how many, what replaced it and how to list it:
+
+```text
+1 abandoned result left out (replaced by D-0004 Run on Kubernetes): cerne search 'docker' --history
+```
+
 ```bash
 cerne search "payment retry"
 ```
