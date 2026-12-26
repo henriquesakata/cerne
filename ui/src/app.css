@@ -2374,6 +2374,8 @@ a.badge-mirror:hover, a.badge-mirror:focus-visible { text-decoration: underline;
 .mermaid-actions .code-copy { position: static; }
 .mermaid-block { margin: 0.8rem 0; }
 
+.mermaid-block .form-error { margin: 0 0 0.3rem; }
+
 .mermaid-error pre {
   margin-top: 0.6rem;
   background: var(--surface-2);

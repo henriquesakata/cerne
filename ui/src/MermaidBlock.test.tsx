@@ -94,4 +94,82 @@ describe('mermaid block in a document (F-0761)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Ver diagrama' }))
     expect(svgs()).toHaveLength(1)
   })
+  // F-0761 crit. 3
+  it('shows the code and the reason on a syntax error, and the rest of the document as usual', async () => {
+    const { container } = render(
+      <Markdown>{['Before.', fence('graph TD\n  oops'), fence('graph TD\n  fine'), 'After.'].join('\n\n')}</Markdown>,
+    )
+    await settle()
+    expect(screen.getByText(/Não foi possível renderizar o Mermaid: Parse error on line 2/)).toBeInTheDocument()
+    expect(container.querySelector('pre code')).toHaveTextContent('oops')
+    expect(screen.getByText('Before.')).toBeInTheDocument()
+    expect(screen.getByText('After.')).toBeInTheDocument()
+    expect(svgs().map((s) => s.textContent)).toEqual(['fine'])
+  })
+
+  // F-0761 crit. 3
+  it('shows the block error when the library fails to draw it at all', async () => {
+    state.initialize.mockImplementation(() => {
+      throw new Error('Failed to fetch dynamically imported module')
+    })
+    const { container } = render(<Markdown>{fence('graph TD\n  A-->B')}</Markdown>)
+    await settle()
+    expect(screen.getByText(/Failed to fetch/)).toBeInTheDocument()
+    expect(container.querySelector('pre code')).toHaveTextContent('A-->B')
+  })
+
+  // F-0761 crit. 8
+  it('keeps the last diagram while the text is incomplete, and only then shows the error', async () => {
+    const { rerender } = render(<Markdown>{fence('graph TD\n  one')}</Markdown>)
+    await settle()
+    for (const body of ['graph TD\n  oops', 'graph TD\n  oops -', 'graph TD\n  oops --']) {
+      rerender(<Markdown>{fence(body)}</Markdown>)
+      await settle(100)
+      expect(svgs().map((s) => s.textContent)).toEqual(['one'])
+      expect(screen.queryByText(/Parse error/)).not.toBeInTheDocument()
+    }
+    expect(state.render).toHaveBeenCalledTimes(1)
+    await settle()
+    expect(screen.getByText(/Parse error/)).toBeInTheDocument()
+    rerender(<Markdown>{fence('graph TD\n  two')}</Markdown>)
+    expect(screen.queryByText(/Parse error/)).not.toBeInTheDocument()
+    await settle()
+    expect(svgs().map((s) => s.textContent)).toEqual(['two'])
+  })
+
+  // F-0761 crit. 8
+  it('shows the code, not an error, while the first text is incomplete', async () => {
+    const { container } = render(<Markdown>{fence('graph TD\n  oops')}</Markdown>)
+    await settle(100)
+    expect(screen.queryByText(/Parse error/)).not.toBeInTheDocument()
+    expect(container.querySelector('pre code')).toHaveTextContent('oops')
+  })
+
+  // F-0761 crit. 8
+  it('never lets a late render replace a newer one', async () => {
+    let release = () => {}
+    state.render.mockImplementationOnce(
+      (id: string, source: string) => new Promise((resolve) => (release = () => resolve(draw(id, source)))),
+    )
+    const { rerender } = render(<Markdown>{fence('graph TD\n  old')}</Markdown>)
+    await settle()
+    rerender(<Markdown>{fence('graph TD\n  new')}</Markdown>)
+    await settle()
+    await act(async () => release())
+    expect(svgs().map((s) => s.textContent)).toEqual(['new'])
+  })
+
+  // F-0761 crit. 4
+  it('redraws when the theme changes', async () => {
+    render(<Markdown>{fence('graph TD\n  A-->B')}</Markdown>)
+    await settle()
+    expect(state.initialize.mock.lastCall![0].theme).toBe('default')
+    await act(async () => {
+      document.documentElement.dataset.theme = 'dark'
+    })
+    expect(svgs()).toHaveLength(1) // the old drawing stays until the new one
+    await settle()
+    expect(state.render).toHaveBeenCalledTimes(2)
+    expect(state.initialize.mock.lastCall![0].theme).toBe('dark')
+  })
 })
