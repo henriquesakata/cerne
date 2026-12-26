@@ -7,6 +7,7 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -368,16 +369,17 @@ func staleManagedNotice(projDir string, syncSkills bool) string {
 	// rest is, and the tracked one falls to the out-of-date warning below,
 	// with the command that renews it.
 	_, firstStale := staleManaged(projDir)
-	trackedFolders, trackedNames := trackedSkillFolders(projDir, firstStale)
+	agents := staleProviders(projDir, firstStale)
+	trackedFolders := trackedPaths(projDir, skills.StaleFolders(projDir, agents...))
 	if syncSkills && len(firstStale) > 0 {
 		var now []string
 		for _, n := range firstStale {
-			if !slices.Contains(trackedNames, n) {
+			if !slices.Contains(trackedFolders, skillFolder(projDir, n)) {
 				now = append(now, n)
 			}
 		}
 		if len(now) > 0 {
-			if _, err := skills.InstallExcept(projDir, trackedNames, staleProviders(projDir, firstStale)...); err == nil {
+			if _, err := skills.InstallExcept(projDir, trackedFolders, agents...); err == nil {
 				fmt.Fprintf(&b, "cerne: updated canonical skill(s) from this cerne build: %s — the new version applies from the next session (or after reloading skills).\n", strings.Join(now, ", "))
 			}
 		}
@@ -389,7 +391,7 @@ func staleManagedNotice(projDir string, syncSkills bool) string {
 	if project.AutoRefresh(projDir) {
 		var heldBack []string
 		for _, o := range skills.Optional() {
-			if slices.Contains(trackedNames, o.Name) {
+			if slices.ContainsFunc(trackedFolders, func(f string) bool { return path.Base(f) == o.Name }) {
 				heldBack = append(heldBack, o.Name)
 			}
 		}
@@ -416,6 +418,9 @@ func staleManagedNotice(projDir string, syncSkills bool) string {
 	}
 	staleHooks, staleSkills := staleManaged(projDir)
 	var warns []string
+	if syncSkills && len(staleSkills) == 0 {
+		staleSkills = trackedFolders // beside a current .claude/skills only the folder tells (B-0174)
+	}
 	if len(staleSkills) > 0 && (!syncSkills || len(trackedFolders) > 0) {
 		warns = append(warns, fmt.Sprintf("cerne: canonical skill(s) out of date with this cerne build: %s — run `cerne update`.", strings.Join(staleSkills, ", ")))
 	}
@@ -431,32 +436,24 @@ func staleManagedNotice(projDir string, syncSkills bool) string {
 	return b.String()
 }
 
-// trackedSkillFolders is, of the named skills, the folders the project's git
-// tracks and the names of those skills (B-0099).
-func trackedSkillFolders(projDir string, names []string) (folders, tracked []string) {
-	for _, n := range names {
-		if f := skillFolders(projDir, []string{n}); len(f) == 1 && len(trackedPaths(projDir, f)) == 1 {
-			folders, tracked = append(folders, f[0]), append(tracked, n)
+// skillFolder is the project-relative folder of a stale skill as skills.Stale
+// names it: "x" is under the project's skills root, "x (codex)" under that
+// agent's. "" for a name that is no such folder ("x (left over...)").
+func skillFolder(projDir, name string) string {
+	root := skills.ProjectSkillsDir(projDir)
+	name, note, noted := strings.Cut(name, " (")
+	if noted {
+		p := hooks.Provider(strings.TrimSuffix(note, ")"))
+		if !slices.Contains(hooks.AgentProviders(), p) {
+			return ""
 		}
+		root = skills.GuideDir(projDir, p)
 	}
-	return folders, tracked
-}
-
-// skillFolders is the project-relative folder of each named skill under the
-// project's skills root; a name with a note after it ("x (left over...)") is
-// not a folder and is skipped.
-func skillFolders(projDir string, names []string) []string {
-	root, err := filepath.Rel(projDir, skills.ProjectSkillsDir(projDir))
+	rel, err := filepath.Rel(projDir, filepath.Join(root, name))
 	if err != nil {
-		return nil
+		return ""
 	}
-	var out []string
-	for _, n := range names {
-		if !strings.ContainsAny(n, " ") {
-			out = append(out, filepath.ToSlash(filepath.Join(root, n)))
-		}
-	}
-	return out
+	return filepath.ToSlash(rel)
 }
 
 // fromPlugin reports whether this process runs from the Claude Code plugin,
@@ -473,7 +470,7 @@ func withoutPluginAbsent(projDir string, names []string) []string {
 	absent := map[string]bool{}
 	missing := func(p string) bool { _, err := os.Stat(p); return errors.Is(err, fs.ErrNotExist) }
 	for _, s := range skills.All() {
-		absent[s.Name] = missing(filepath.Join(projDir, ".claude", "skills", s.Name, "SKILL.md"))
+		absent[s.Name] = missing(filepath.Join(skills.ProjectSkillsDir(projDir), s.Name, "SKILL.md"))
 	}
 	for _, a := range hooks.Assets() {
 		absent[a.Script] = missing(filepath.Join(projDir, ".claude", "hooks", a.Script))
@@ -481,20 +478,17 @@ func withoutPluginAbsent(projDir string, names []string) []string {
 	return slices.DeleteFunc(names, func(n string) bool { return absent[n] })
 }
 
-// staleProviders is the provider set a sync rewrites: every detected provider,
-// plus Copilot when its copies are among the stale names (F-0444).
+// staleProviders is the agents a sync rewrites: every detected one, plus
+// Copilot when its copies are among the stale names (F-0444). Claude Code is
+// one only where .claude/ is, or in a project with no agent at all: the
+// renewal connects no agent the project does not have (B-0174).
 func staleProviders(projDir string, names []string) []hooks.Provider {
 	ps := hooks.DetectProviders(projDir)
-	for _, n := range names {
-		if !strings.Contains(n, "copilot") {
-			continue
-		}
-		for _, p := range ps {
-			if p == hooks.ProviderCopilot {
-				return ps
-			}
-		}
-		return append(ps, hooks.ProviderCopilot)
+	if !slices.Contains(ps, hooks.ProviderCopilot) && slices.ContainsFunc(names, func(n string) bool { return strings.Contains(n, "copilot") }) {
+		ps = append(ps, hooks.ProviderCopilot)
+	}
+	if len(ps) == 0 || hooks.Detected(projDir, hooks.ProviderClaude) {
+		ps = append([]hooks.Provider{hooks.ProviderClaude}, ps...)
 	}
 	return ps
 }

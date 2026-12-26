@@ -144,16 +144,18 @@ type Result struct {
 // per R-0064/R-0065/R-0066), and Codex/Gemini get a one-line managed pointer in
 // AGENTS.md/GEMINI.md. A failure there degrades to a skipped result (F-0362).
 func Install(projDir string, providers ...hooks.Provider) ([]Result, error) {
-	return InstallExcept(projDir, nil, providers...)
+	return InstallExcept(projDir, nil, append([]hooks.Provider{hooks.ProviderClaude}, providers...)...)
 }
 
-// InstallExcept is Install leaving out the .claude/skills folders of the
-// named skills (B-0099: the ones the project's git tracks).
-func InstallExcept(projDir string, skip []string, providers ...hooks.Provider) ([]Result, error) {
-	all := installed(projDir)
-	results := make([]Result, 0, len(all))
-	for _, s := range all {
-		if slices.Contains(skip, s.Name) {
+// InstallExcept delivers the skills to exactly the given agents, Claude Code's
+// .claude/skills only when it is among them (B-0174), and leaves out the skill
+// folders in skip, project-relative and slash-separated (B-0099: the ones the
+// project's git tracks).
+func InstallExcept(projDir string, skip []string, agents ...hooks.Provider) ([]Result, error) {
+	claude := slices.Contains(agents, hooks.ProviderClaude)
+	var results []Result
+	for _, s := range installed(projDir) {
+		if !claude || slices.Contains(skip, ".claude/skills/"+s.Name) {
 			continue
 		}
 		status, err := writeSkillFiles(filepath.Join(projDir, ".claude", "skills", filepath.FromSlash(s.RelPath)), s)
@@ -162,9 +164,9 @@ func InstallExcept(projDir string, skip []string, providers ...hooks.Provider) (
 		}
 		results = append(results, Result{Skill: s.Name, Status: status, Path: ".claude/skills/" + s.Name})
 	}
-	for _, p := range providers {
-		results = append(results, installProvider(projDir, p, true)...)
-		results = append(results, installOptional(projDir, p)...)
+	for _, p := range agents {
+		results = append(results, installProvider(projDir, p, claude, skip)...)
+		results = append(results, installOptional(projDir, p, skip)...)
 	}
 	if project.SuperpowersOff(projDir) {
 		// F-0544: with the choice off, an optional folder is a leftover of a
@@ -235,6 +237,9 @@ func SyncOptional(projDir string, providers ...hooks.Provider) []Result {
 	}
 	root := ProjectSkillsDir(projDir)
 	roots := []string{root}
+	if len(guideAgents(projDir)) > 0 {
+		roots = nil // no .claude/skills there: each agent's own folder, below (B-0174)
+	}
 	if cd := CopilotDir(projDir); cd != root && slices.Contains(providers, hooks.ProviderCopilot) {
 		roots = append(roots, cd)
 	}
@@ -256,7 +261,7 @@ func SyncOptional(projDir string, providers ...hooks.Provider) []Result {
 		}
 	}
 	for _, p := range providers {
-		out = append(out, installOptional(projDir, p)...)
+		out = append(out, installOptional(projDir, p, nil)...)
 	}
 	return out
 }
@@ -285,8 +290,8 @@ func SetSuperpowers(projDir string, on bool) ([]Result, error) {
 func InstallProviders(projDir string, providers ...hooks.Provider) ([]Result, error) {
 	var results []Result
 	for _, p := range providers {
-		results = append(results, installProvider(projDir, p, false)...)
-		results = append(results, installOptional(projDir, p)...)
+		results = append(results, installProvider(projDir, p, false, nil)...)
+		results = append(results, installOptional(projDir, p, nil)...)
 	}
 	return results, nil
 }
@@ -433,6 +438,26 @@ func staleGuides(projDir string, agents []hooks.Provider) []string {
 		for _, s := range guideSet(projDir) {
 			if !skillCurrent(dir, s) {
 				out = append(out, s.Name+" ("+string(p)+")")
+			}
+		}
+	}
+	return out
+}
+
+// StaleFolders is the skill folders of the given agents that miss a file or
+// differ from the embed, project-relative and slash-separated, once each
+// (B-0174). It only reads.
+func StaleFolders(projDir string, agents ...hooks.Provider) []string {
+	var out []string
+	for _, p := range agents {
+		dir := GuideDir(projDir, p)
+		for _, s := range skillSet(projDir, p) {
+			rel, err := filepath.Rel(projDir, filepath.Join(dir, s.Name))
+			if err != nil || skillCurrent(dir, s) {
+				continue
+			}
+			if rel = filepath.ToSlash(rel); !slices.Contains(out, rel) {
+				out = append(out, rel)
 			}
 		}
 	}
