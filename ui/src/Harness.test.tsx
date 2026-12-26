@@ -463,7 +463,7 @@ describe('Harness — fornecedores do inventário (F-0569)', () => {
             name: 'cerne-self-learning',
             path: '.claude/skills/cerne-self-learning',
             state: 'leftover',
-            detail: 'it is tracked by git',
+            detail: 'merged into cerne-authoring; kept: it is tracked by git',
             fix: 'git rm -r .claude/skills/cerne-self-learning',
           }),
         ],

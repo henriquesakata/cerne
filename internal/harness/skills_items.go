@@ -227,7 +227,7 @@ func leftoverItems(retired []skills.RetiredFolder) []Item {
 	for _, f := range retired {
 		it := Item{
 			Class: "skills", Name: path.Base(f.Path), Path: f.Path, Origin: OriginLocal,
-			State: StateLeftover, Detail: f.Reason, Fix: f.Command,
+			State: StateLeftover, Detail: "merged into cerne-authoring; kept: " + f.Reason, Fix: f.Command,
 		}
 		switch {
 		case f.Agent == hooks.ProviderCopilot:

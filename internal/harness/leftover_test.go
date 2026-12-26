@@ -57,7 +57,7 @@ func TestHarnessShowsKeptLeftover(t *testing.T) {
 	for _, d := range oldSkillDirs {
 		it := items[d]
 		if it.Name != "cerne-self-learning" || it.State != StateLeftover || needsRepair(it) ||
-			!strings.Contains(it.Detail, "not a version cerne published") || it.Fix != "rm -r "+d || len(it.Consumers) == 0 {
+			it.Detail != "merged into cerne-authoring; kept: SKILL.md is not a version cerne published" || it.Fix != "rm -r "+d || len(it.Consumers) == 0 {
 			t.Errorf("%s = %+v", d, it)
 		}
 	}
