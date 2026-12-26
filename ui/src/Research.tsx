@@ -209,6 +209,15 @@ export function ResearchDetail({ id }: { id: string }) {
           {r.components?.map((c) => <Tag key={`c-${c}`} axis="component" value={c} />)}
         </p>
         <DocAuthors writes={data.writes ?? []} inline />
+        {data.errata && (
+          <button
+            type="button"
+            className="research-corrected"
+            onClick={() => document.querySelector('.errata-section')?.scrollIntoView({ block: 'start' })}
+          >
+            {t.research.corrected}
+          </button>
+        )}
         {section(t.research.follows, follows)}
         {section(t.research.followedBy, data.followed_by, true)}
       </header>
