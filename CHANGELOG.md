@@ -49,6 +49,15 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
   older than the card already said what it learned. The command checks that
   the note exists and is older than the start of the card.
 
+- The lessons page of a component: `cerne dream --lessons <component>` proposes
+  one page, in at most 4,000 characters, with what tends to go wrong, what
+  worked, what was tried and abandoned and what is not known yet, from the
+  experience of its delivered cards (at least 20) and the reasons of its
+  rejected ones. Each line cites its cards. The page holds once a person
+  accepts it; then `cerne search`, `cerne ask`, `cerne show
+  wiki:lessons/<component>` and the Experiences screen bring it, and `cerne
+  dream pending` says when 10 cards were delivered since.
+
 - A comment `cerne:enforces N-NNNN` next to a test, lint rule, hook or CI job
   says it confirms the rule of that note; `(ci)` says it only fails after the
   push. `cerne note check N-NNNN` prints a request for another agent to try to

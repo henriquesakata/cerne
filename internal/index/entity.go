@@ -152,7 +152,7 @@ func RankActiveNotes(dbPath, query string, limit int) ([]string, error) {
 // currentKnowledge narrows a ranking to the knowledge in force (F-0720); a
 // research has no state.
 const currentKnowledge = ` AND ((kind IN ('note', 'decision', 'runbook') AND state = 'active')
-	OR (kind = 'reference' AND state = 'current') OR kind = 'research')`
+	OR (kind IN ('reference', 'wiki') AND state = 'current') OR kind = 'research')`
 
 // SearchCurrent is the group that opens a search (F-0720): the knowledge in
 // force above the floor (aboveFloor), ranked on its own so the cards never

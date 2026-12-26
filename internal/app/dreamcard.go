@@ -157,13 +157,20 @@ func dreamRecurrence(sessions []DreamSession, until time.Time) []recurringTerm {
 // cardText is the digest of a card, "" when it holds no learning item and no
 // experience: lines cut at dreamPRMaxLine, at most dreamPRMaxLines, redacted.
 func cardText(repoDir string, f store.Feature) string {
+	p, err := PrecedentOf(repoDir, f.ID)
+	return cardDigest(repoDir, f, p, err)
+}
+
+// cardDigest is cardText from an experience already read, or what kept it from
+// being.
+func cardDigest(repoDir string, f store.Feature, p Precedent, unread error) string {
 	var lines []string
 	if raw, err := os.ReadFile(FeatureDocPath(repoDir, f.ID, "result.md")); err == nil {
 		for _, it := range restmpl.LearningItems(string(raw)) {
 			lines = append(lines, "learning: "+it)
 		}
 	}
-	if p, err := PrecedentOf(repoDir, f.ID); err == nil {
+	if unread == nil {
 		lines = append(lines, experienceLines(p)...)
 	}
 	if len(lines) == 0 {

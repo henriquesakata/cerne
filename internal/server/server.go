@@ -1208,17 +1208,17 @@ func handleWikiIndex(w http.ResponseWriter, repoDir, projDir string) {
 	for _, e := range entries {
 		name := e.Name()
 		if e.IsDir() {
-			if name != "modules" {
+			if name != "modules" && name != "lessons" {
 				continue
 			}
-			mods, err := os.ReadDir(filepath.Join(wikiDir, "modules"))
+			mods, err := os.ReadDir(filepath.Join(wikiDir, name))
 			if err != nil {
 				continue
 			}
 			for _, m := range mods {
 				if !m.IsDir() && strings.HasSuffix(m.Name(), ".md") {
 					base := strings.TrimSuffix(m.Name(), ".md")
-					pages = append(pages, wikiPageRef{Name: base, Rel: "modules/" + base})
+					pages = append(pages, wikiPageRef{Name: base, Rel: name + "/" + base})
 				}
 			}
 			continue
@@ -1231,8 +1231,9 @@ func handleWikiIndex(w http.ResponseWriter, repoDir, projDir string) {
 	sort.Slice(pages, func(i, j int) bool { return pages[i].Rel < pages[j].Rel })
 	resp := wikiIndexResponse{Pages: pages}
 	// A wiki no compile ever produced is not stale (C4): the page's own "no
-	// page compiled yet" state already says what to do.
-	if on, _ := project.WikiEnabled(projDir); !on && len(pages) > 0 {
+	// page compiled yet" state already says what to do. A lessons page is a
+	// person's accept, not a compile (F-0752).
+	if on, _ := project.WikiEnabled(projDir); !on && slices.ContainsFunc(pages, func(p wikiPageRef) bool { return !strings.HasPrefix(p.Rel, "lessons/") }) {
 		// A staleness error never hides the wiki (F-0316 crit. 9): no banner.
 		stale, _ := compile.Stale(repoDir)
 		for _, p := range stale {

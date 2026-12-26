@@ -22,6 +22,7 @@ import (
 const (
 	dreamOfSessions = "sessions"
 	dreamOfNotes    = "notes"
+	dreamOfLessons  = "lessons" // the page of one component (F-0752)
 )
 
 // The states of a pass's cost.
@@ -140,8 +141,11 @@ type DreamResult struct {
 type dreamCollections []domain.Event
 
 func (c dreamCollections) kind() string {
-	if c[0].Type == "dream.notes_ingested" {
+	switch c[0].Type {
+	case "dream.notes_ingested":
 		return dreamOfNotes
+	case "dream.lessons_ingested":
+		return dreamOfLessons
 	}
 	return dreamOfSessions
 }
@@ -151,7 +155,7 @@ func (c dreamCollections) kind() string {
 func dreamGroups(events []domain.Event) []dreamCollections {
 	var ingests []domain.Event
 	for _, e := range events {
-		if e.Type == "dream.ingested" || e.Type == "dream.notes_ingested" {
+		if e.Type == "dream.ingested" || e.Type == "dream.notes_ingested" || e.Type == "dream.lessons_ingested" {
 			ingests = append(ingests, e)
 		}
 	}
@@ -289,6 +293,8 @@ func dreamProposalPass(groups []dreamCollections, queue []store.DreamProposal) m
 		kind := dreamOfSessions
 		if p.From == store.DreamFromNotes {
 			kind = dreamOfNotes
+		} else if p.Kind == dreamKindLessons {
+			kind = dreamOfLessons
 		}
 		if i, ok := exact[kind+p.CreatedAt.UTC().Format(time.RFC3339Nano)]; ok {
 			out[p.N] = i
@@ -419,7 +425,7 @@ func DreamResultOf(events []domain.Event, since, until time.Time) *DreamResult {
 			r.ConflictsRejected++
 			found = true
 		}
-		if e.Type != "dream.accepted" {
+		if e.Type != "dream.accepted" || e.Payload["kind"] == dreamKindLessons { // it changes no note
 			continue
 		}
 		found = true

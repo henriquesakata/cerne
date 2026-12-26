@@ -4,6 +4,7 @@ import { useDreamQueue } from './dreamQueue'
 import { DREAMING, entityHref } from './entityRoute'
 import { useInstant, useT, type Messages } from './i18n'
 import { LoadNotice, LoadPending, useLiveLoad } from './liveLoad'
+import Lessons from './Lessons'
 import Markdown, { CodeBlock } from './Markdown'
 
 export const isDreaming = (hash: string) => hash === DREAMING || hash.startsWith(`${DREAMING}/`)
@@ -29,7 +30,7 @@ type Asked = { p: DreamProposal; error?: string }
 // or an instruction gives back something the person must read, and a stale one
 // can only be rejected.
 // A contradiction waits for a side, so it is never in a batch (F-0735).
-const canMark = (p: DreamProposal) => p.scope === 'project' && p.kind !== 'instruction' && p.kind !== 'conflict' && !p.stale_why
+const canMark = (p: DreamProposal) => p.scope === 'project' && p.kind !== 'instruction' && p.kind !== 'conflict' && p.kind !== 'lessons' && !p.stale_why
 
 // A proposal that only says when a note holds is listed under that condition
 // (F-0748); "" for any other.
@@ -210,6 +211,7 @@ export default function Dreaming({ hash }: { hash: string }) {
         <LoadNotice load={load} />
         <h1 ref={title} tabIndex={-1}>{t.dream.screen}</h1>
         <p>{t.dream.intro}</p>
+        {load.data.lessons_due?.map((d) => <p key={d.component}>{t.dream.lessonsDue(d.component, d.cards)} <code>cerne dream --lessons {d.component}</code>.</p>)}
       </header>
       <section className="dreaming-list" aria-label={t.dream.listLabel[state](shown.length)}>
         <div className="dreaming-tools">
@@ -319,7 +321,7 @@ function Meta({ p, head }: { p: DreamProposal; head?: boolean }) {
   const instant = useInstant()
   const from = (kind: string) => p.sessions.filter((id) => id.startsWith(kind)).length
   const more = (
-    isPast(p) ? instant(p.decided_at ?? '', 'date') : p.stale_why === 'check-open' ? t.dream.waitsFor(p.stale_note ?? '') : p.stale_why === 'flow-off' ? t.dream.waitsForFlow : p.stale_why ? <strong className="dreaming-stale">{t.dream.stale}</strong> : p.kind === 'conflict' ? (p.sides ?? []).map((s) => s.id).join(' × ') : p.kind === 'trigger' ? <PlaceLine p={p} /> : p.kind === 'check' && p.check ? t.dream.checkAt(t.dream.checkHow[p.check.how], p.check.where) : p.kind === 'runbook' && p.target ? (p.keeps ? t.dream.splitsRunbook : t.dream.becomesRunbook) : onRunbook(p) ? t.dream.addsToRunbook(p.target ?? '') : p.from === 'notes' ? (head ? null : <Use p={p} />) : t.dream.sessions(p.count, from('pr:'), from('card:'))
+    isPast(p) ? instant(p.decided_at ?? '', 'date') : p.stale_why === 'check-open' ? t.dream.waitsFor(p.stale_note ?? '') : p.stale_why === 'flow-off' ? t.dream.waitsForFlow : p.stale_why ? <strong className="dreaming-stale">{t.dream.stale}</strong> : p.kind === 'conflict' ? (p.sides ?? []).map((s) => s.id).join(' × ') : p.kind === 'trigger' ? <PlaceLine p={p} /> : p.kind === 'check' && p.check ? t.dream.checkAt(t.dream.checkHow[p.check.how], p.check.where) : p.kind === 'runbook' && p.target ? (p.keeps ? t.dream.splitsRunbook : t.dream.becomesRunbook) : onRunbook(p) ? t.dream.addsToRunbook(p.target ?? '') : p.lessons ? t.dream.lessonsFrom(p.lessons.cards.length) : p.from === 'notes' ? (head ? null : <Use p={p} />) : t.dream.sessions(p.count, from('pr:'), from('card:'))
   )
   return (
     <>
@@ -411,7 +413,7 @@ function Body({ p, change, own }: { p: DreamProposal; change: React.ReactNode; o
       <Reason p={p} />
       {change}
       <Losses p={p} />
-      {own || (p.kind === 'trigger' ? <Place p={p} /> : p.kind === 'check' ? <Check p={p} /> : <Texts p={p} />)}
+      {own || (p.kind === 'trigger' ? <Place p={p} /> : p.kind === 'check' ? <Check p={p} /> : p.kind === 'lessons' ? <LessonsPage p={p} /> : <Texts p={p} />)}
       <Proof p={p} />
       <Excerpts p={p} />
       <Cites p={p} />
@@ -465,7 +467,7 @@ const chars = (s = '') => [...s].length
 // when no note's text changes, or when it did not open. An erratum also gets a
 // heading with its date, left out here.
 function noteSize(p: DreamProposal): [number, number] | null {
-  if (p.scope === 'personal' || onRunbook(p) || ['trigger', 'instruction', 'check', 'conflict'].includes(p.kind) || (p.kind === 'runbook' && !p.target)) return null
+  if (p.scope === 'personal' || onRunbook(p) || ['trigger', 'instruction', 'check', 'conflict', 'lessons'].includes(p.kind) || (p.kind === 'runbook' && !p.target)) return null
   if (p.kind === 'new') return [0, chars(p.text)]
   const was = p.chars_before
   if (!was) return null
@@ -513,6 +515,7 @@ function effect(p: DreamProposal, t: Messages): string {
     case 'instruction': return e.instruction(id)
     case 'trigger': return e.trigger(id)
     case 'check': return t.dream.checkAccept(id)
+    case 'lessons': return p.current ? e.newLessons(id) : e.lessons(id)
     case 'runbook': return !p.target ? e.newRunbook : p.keeps ? e.split(id) : e.toRunbook(id)
     default: return e.new
   }
@@ -587,6 +590,26 @@ function Losses({ p }: { p: DreamProposal }) {
 
 // Doc puts a text's own headings below the h3 of the block that holds it.
 const Doc = ({ children }: { children: string }) => <div className="doc"><Markdown under={4}>{children}</Markdown></div>
+
+// LessonsPage is the page of a component (F-0752): what a new version changes in
+// the one in force, then the page whole.
+function LessonsPage({ p }: { p: DreamProposal }) {
+  const { t } = useT()
+  const d = p.lessons_diff
+  const lines = d && ([
+    [t.dream.lessonsAdded(d.added.length), d.added],
+    [t.dream.lessonsRemoved(d.removed.length), d.removed],
+    [t.dream.lessonsChanged(d.changed.length), d.changed.map((c) => `${t.dream.before}: ${c.before}\n\n  ${t.dream.after}: ${c.after}`)],
+  ] as [string, string[]][])
+  return (
+    <>
+      {lines?.map(([title, items]) => items.length > 0 && (
+        <Block key={title} title={title}><div className="doc"><Lessons>{items.map((x) => `- ${x}`).join('\n')}</Lessons></div></Block>
+      ))}
+      <Block title={t.dream.text}><div className="doc"><Lessons under={4}>{p.text.replace(/^# .*\n+/, '')}</Lessons></div></Block>
+    </>
+  )
+}
 
 const VIEWS = ['proposed', 'current', 'side'] as const
 
@@ -942,7 +965,7 @@ function Where({ context }: { context: string }) {
 // it is what justifies the accept.
 function Excerpts({ p }: { p: DreamProposal }) {
   const { t } = useT()
-  if (p.from === 'notes') return null
+  if (p.from === 'notes' || p.kind === 'lessons') return null
   return (
     <Fold title={t.dream.excerpts} count={p.excerpts.length} open>
       <ul className="dream-excerpts">
@@ -975,7 +998,7 @@ function Past({ p, heading }: { p: DreamProposal; heading: Heading }) {
   const { t } = useT()
   const instant = useInstant()
   const accepted = p.status === 'accepted'
-  const lost = p.kind === 'conflict' ? (p.sides ?? []).filter((s) => p.result && (p.kept === EACH ? isNote(s.id) : s.id !== p.kept)).map((s) => s.id) : (p.target ?? '').split(',').filter((id) => id && id !== p.result)
+  const lost = p.kind === 'conflict' ? (p.sides ?? []).filter((s) => p.result && (p.kept === EACH ? isNote(s.id) : s.id !== p.kept)).map((s) => s.id) : p.kind === 'lessons' ? [] : (p.target ?? '').split(',').filter((id) => id && id !== p.result)
   const swapped = !!p.result && ['supersede', 'merge', 'runbook', 'conflict'].includes(p.kind)
   return (
     <>
@@ -1075,6 +1098,8 @@ function Decided({ d: { p, res, keep }, next, heading }: { d: Done; next?: Dream
           </>
         ) : p.kind === 'check' ? (
           <p>{t.dream.appliedCheck} <Entity id={res.id} />.</p>
+        ) : p.kind === 'lessons' ? (
+          <p>{t.dream.appliedLessons} <Entity id={res.id} />.</p>
         ) : p.kind === 'runbook' || onRunbook(p) ? (
           <p>{t.dream.appliedRunbook} <Entity id={res.id} />.</p>
         ) : (

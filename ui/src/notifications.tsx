@@ -63,9 +63,9 @@ export function classifyEvent(ev: Pick<LifecycleEvent, 'type' | 'payload'>): Not
 }
 
 // dreamWaiting is how many proposals a finished dream pass left for a person
-// (F-0723), over the sessions or the notes: 0 for any other event. The payload carries it as text.
+// (F-0723), over the sessions, the notes or a component's cards: 0 for any other event. The payload carries it as text.
 export function dreamWaiting(ev: Pick<LifecycleEvent, 'type' | 'payload'>): number {
-  return ev.type === 'dream.ingested' || ev.type === 'dream.notes_ingested' ? Number(ev.payload?.accepted) || 0 : 0
+  return ['dream.ingested', 'dream.notes_ingested', 'dream.lessons_ingested'].includes(ev.type) ? Number(ev.payload?.accepted) || 0 : 0
 }
 
 // eventHref is where a click on the event leads. A pass is an event of the
