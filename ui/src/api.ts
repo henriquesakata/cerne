@@ -1369,6 +1369,7 @@ export type ResearchItem = Research & { sources: number; followed_by: ResearchLi
 export type ResearchDetail = {
   research: Research
   doc: string
+  errata?: string // F-0751; ausente em servidor antigo
   sources: Reference[]
   followed_by: ResearchLink[]
   writes?: DocWrite[] // F-0670: quem fez a pesquisa; ausente em servidor antigo

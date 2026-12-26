@@ -20,8 +20,9 @@ func newResearchCmd() *cobra.Command {
 		Use:   "research",
 		Short: "Record and list agent research (Q-): the question, method, findings and gaps",
 		Long: "A research is a dated record of something an agent looked up: the question, how it searched, what it found and what it " +
-			"looked for and did not find. It has no lifecycle: it stays as it was, so a later research on the same question can " +
-			"compare with it, complement it or contradict it (--follows). Before researching, look for earlier ones: 'cerne search' " +
+			"looked for and did not find. It has no lifecycle: its text stays as it was, so a later research on the same question can " +
+			"compare with it, complement it or contradict it (--follows). A mistake in the record itself takes a dated erratum " +
+			"('cerne research errata'). Before researching, look for earlier ones: 'cerne search' " +
 			"and 'cerne research list'.",
 	}
 	cmd.PersistentFlags().StringVar(&dir, "dir", "", "project directory (defaults to cwd)")
@@ -29,6 +30,30 @@ func newResearchCmd() *cobra.Command {
 	cmd.AddCommand(verbs.MarkChatTool(newResearchNewCmd(&dir)))
 	cmd.AddCommand(verbs.MarkChat(newResearchListCmd(&dir)))
 	cmd.AddCommand(verbs.MarkLocal(newResearchRetagCmd(&dir)))
+	cmd.AddCommand(verbs.MarkChat(newResearchErrataCmd(&dir)))
+	return cmd
+}
+
+// newResearchErrataCmd is the erratum of the other kinds, for a research only
+// (F-0751): no steps, and an id of another kind is refused.
+func newResearchErrataCmd(dir *string) *cobra.Command {
+	var file string
+	cmd := &cobra.Command{
+		Use:   "errata <id> [text]",
+		Short: "Append a dated erratum to a research, without rewriting its text",
+		Long: "Corrects a mistake in the record itself: a source it says it read and did not, a wrong number, a version. The " +
+			"question and the body stay as they were; the erratum is dated, signed and read after them ('cerne show Q-NNNN'), and " +
+			"'cerne search' finds it. When new evidence changes the conclusion, record a new research instead: 'cerne research new' " +
+			"with --follows Q-NNNN:contradicts. The text comes from the argument, --file or standard input.",
+		Args: cobra.RangeArgs(1, 2),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if id := domain.CanonicalID(args[0]); !strings.HasPrefix(id, "Q-") {
+				return fmt.Errorf("%s is not a research (Q-); each kind has its own command, like 'cerne note errata'", id)
+			}
+			return runErrata(cmd, *dir, args, file, "", false)
+		},
+	}
+	cmd.Flags().StringVar(&file, "file", "", "read the erratum text from a file (or stdin)")
 	return cmd
 }
 
@@ -100,7 +125,7 @@ func newResearchListCmd(dir *string) *cobra.Command {
 		Use:   "list",
 		Short: "List research, newest first",
 		Long: "Lists the recorded research, newest first: id, date, question, how many references are its sources and the earlier " +
-			"research it follows. --component keeps the ones with any of the components (CSV). --json for structured output.",
+			"research it follows, and \"has errata\" on the ones corrected since. --component keeps the ones with any of the components (CSV). --json for structured output.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return runResearchList(cmd, *dir, asJSON, component)
@@ -143,15 +168,24 @@ func runResearchList(cmd *cobra.Command, dir string, asJSON bool, component stri
 			nsrc[id]++
 		}
 	}
+	corrected := map[string]bool{}
+	for _, r := range shown {
+		errata, err := store.LoadErrata(ctx.repoDir, r.ID)
+		if err != nil {
+			return err
+		}
+		corrected[r.ID] = errata != ""
+	}
 	w := cmd.OutOrStdout()
 	if asJSON {
 		type item struct {
 			store.Research
-			Sources int `json:"sources"`
+			Sources   int  `json:"sources"`
+			HasErrata bool `json:"has_errata,omitempty"`
 		}
 		items := make([]item, len(shown))
 		for i, r := range shown {
-			items[i] = item{r, nsrc[r.ID]}
+			items[i] = item{r, nsrc[r.ID], corrected[r.ID]}
 		}
 		enc := json.NewEncoder(w)
 		enc.SetIndent("", "  ")
@@ -167,6 +201,9 @@ func runResearchList(cmd *cobra.Command, dir string, asJSON bool, component stri
 		line += "]"
 		for _, l := range r.Follows {
 			line += fmt.Sprintf("  follows %s:%s", l.ID, l.Relation)
+		}
+		if corrected[r.ID] {
+			line += "  has errata"
 		}
 		fmt.Fprintln(w, line)
 	}

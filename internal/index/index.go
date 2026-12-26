@@ -824,7 +824,7 @@ func noteRow(repoDir string, n store.Note) (row, error) {
 }
 
 // researchRow: a research has no state; its question is the title and its body
-// the document plus the tags, as a note's (F-0548).
+// the document and its errata (F-0751) plus the tags, as a note's (F-0548).
 func researchRow(repoDir string, q store.Research) (row, error) {
 	r := row{entityID: q.ID, kind: "research", title: q.Title}
 	body, exists, err := readDoc(filepath.Join(repoDir, "content", "research", q.ID+".md"))
@@ -834,6 +834,11 @@ func researchRow(repoDir string, q store.Research) (row, error) {
 	if exists {
 		r.doc, r.body = "doc", body
 	}
+	errata, _, err := readDoc(filepath.Join(repoDir, "content", "errata", q.ID+".md"))
+	if err != nil {
+		return r, err
+	}
+	r.body = strings.TrimSpace(r.body + "\n\n" + errata)
 	if tags := strings.Join(append(append([]string{}, q.Facets...), q.Components...), " "); tags != "" {
 		r.body = strings.TrimSpace(r.body + " " + tags)
 	}

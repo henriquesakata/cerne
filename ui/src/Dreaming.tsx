@@ -30,7 +30,7 @@ type Asked = { p: DreamProposal; error?: string }
 // or an instruction gives back something the person must read, and a stale one
 // can only be rejected.
 // A contradiction waits for a side, so it is never in a batch (F-0735).
-const canMark = (p: DreamProposal) => p.scope === 'project' && p.kind !== 'instruction' && p.kind !== 'conflict' && p.kind !== 'lessons' && !p.stale_why
+const canMark = (p: DreamProposal) => p.scope === 'project' && p.kind !== 'instruction' && p.kind !== 'conflict' && !p.stale_why
 
 // A proposal that only says when a note holds is listed under that condition
 // (F-0748); "" for any other.
@@ -148,7 +148,8 @@ export default function Dreaming({ hash }: { hash: string }) {
     await send(proposal, action, refs.slice(refs.indexOf(ref) + 1), keep, reason)
     void load.reload()
   }
-  const chosen = open.filter((o) => canMark(o) && marked.includes(dreamRef(o)))
+  const markable = open.filter(canMark)
+  const chosen = markable.filter((o) => marked.includes(dreamRef(o)))
   const acceptMarked = async () => {
     if (busy || batch || chosen.length === 0) return
     setReport(null)
@@ -223,15 +224,25 @@ export default function Dreaming({ hash }: { hash: string }) {
             ))}
           </div>
           {state === 'open' && open.length > waiting && <p className="muted">{t.dream.blocked(open.length - waiting)}</p>}
-          {state === 'open' && (batch || open.some(canMark)) && (
+          {state === 'open' && (batch || markable.length > 0) && (
             <p className="dream-actions">
+              <label className="dreaming-mark dreaming-mark-all">
+                <input
+                  type="checkbox"
+                  checked={markable.length > 0 && chosen.length === markable.length}
+                  ref={(box) => { if (box) box.indeterminate = chosen.length > 0 && chosen.length < markable.length }}
+                  disabled={!!batch}
+                  onChange={(e) => setMarked(e.target.checked ? markable.map(dreamRef) : [])}
+                />
+                {t.dream.markAll}
+              </label>
               <button type="button" className="queue-btn" aria-disabled={!!batch || busy || chosen.length === 0 || undefined} onClick={() => void acceptMarked()}>
                 {batch ? t.dream.accepting(batch.i, batch.n) : t.dream.acceptMany(chosen.length)}
               </button>
             </p>
           )}
         </div>
-        {state === 'open' && batch === null && open.some(canMark) && open.some((o) => o.kind === 'conflict') && <p className="muted">{t.dream.oneByOne}</p>}
+        {state === 'open' && batch === null && markable.length > 0 && open.some((o) => o.kind === 'conflict') && <p className="muted">{t.dream.oneByOne}</p>}
         {state === 'open' && report && (
           <div role="status" className="dreaming-report" ref={said} tabIndex={-1}>
             {report.ok > 0 && <p>{t.dream.acceptedMany(report.ok)}</p>}
