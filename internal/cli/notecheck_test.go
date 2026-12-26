@@ -390,7 +390,14 @@ func TestNoteCheckBypassPath(t *testing.T) {
 	if err := os.Symlink("guard.sh", filepath.Join(r.projDir, "alias.sh")); err != nil {
 		t.Fatal(err)
 	}
+	for link, target := range map[string]string{"link.toml": "env.local", "dangling.toml": "/nowhere/guard.toml"} {
+		if err := os.Symlink(target, filepath.Join(r.projDir, link)); err != nil {
+			t.Fatal(err)
+		}
+	}
 	for bypass, want := range map[string]string{
+		"link.toml": "symbolic link", "dangling.toml": "symbolic link", // its target changes with no diff
+		"~/.guard.toml": "relative", "~": "relative", "$HOME/.guard.toml": "relative", "--no-verify": "relative",
 		"guard.sh": "own file", "./guard.sh": "own file", "alias.sh": "own file",
 		filepath.Join(r.projDir, "a.toml"): "relative", "../a.toml": "relative", "x/../../a.toml": "relative",
 		"env.local": "ignored", ".git/info/exclude": "never shows in a diff", ".": "directory",

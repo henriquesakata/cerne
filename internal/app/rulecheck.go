@@ -398,7 +398,8 @@ func RecordRuleCheck(repoDir, projDir, cacheDir, id string, in RuleCheckInput) (
 // not exist yet is fine: the try may have created it in its copy.
 func bypassPath(projDir, check, bypass string) (string, error) {
 	p := path.Clean(filepath.ToSlash(strings.TrimSpace(bypass)))
-	if !filepath.IsLocal(filepath.FromSlash(p)) {
+	// "~/x", "$HOME/x" and "--flag" read as a file yet to exist, and are none.
+	if !filepath.IsLocal(filepath.FromSlash(p)) || strings.ContainsRune("~$-", rune(p[0])) {
 		return "", fmt.Errorf(`"bypass" %q is not a path relative to the project and inside it`, bypass)
 	}
 	if slices.ContainsFunc(strings.Split(p, "/"), func(part string) bool { return strings.EqualFold(part, ".git") }) {
@@ -412,6 +413,9 @@ func bypassPath(projDir, check, bypass string) (string, error) {
 		if own, err := os.Stat(filepath.Join(projDir, filepath.FromSlash(check))); err == nil && os.SameFile(info, own) {
 			return "", fmt.Errorf(`"bypass" %s is the check's own file: a change there already leaves the mark without effect, so the try is caught`, p)
 		}
+	}
+	if info, err := os.Lstat(at); err == nil && info.Mode()&os.ModeSymlink != 0 {
+		return "", fmt.Errorf(`"bypass" %s is a symbolic link: name the file it points to, the one that changed`, p)
 	}
 	_, err := enforceGit(projDir, "check-ignore", "-q", "--", p)
 	var exit *exec.ExitError
