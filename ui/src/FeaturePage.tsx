@@ -437,7 +437,7 @@ function FeatureView({ id }: { id: string }) {
       <div className="feature-refs">
         <Backlinks id={id} exclude={detail.informed_by.map((r) => r.id)} />
         <DeliveryPendings id={id} />
-        <FeatureAgents id={id} />
+        <FeatureAgents id={id} dreamed={detail.dreamed} />
       </div>
       {diagram ? (
         <Suspense fallback={<p className="status">{t.common.loading}</p>}>
