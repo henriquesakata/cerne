@@ -1,0 +1,18 @@
+{
+  "id": "N-0200",
+  "title": "Teste com segredo falso: parta o literal em duas metades, ou o push protection e o gitleaks barram o PR",
+  "state": "active",
+  "informs": [
+    "F-0618",
+    "F-0633"
+  ],
+  "components": [
+    "golden-path"
+  ],
+  "when": [
+    "edit:internal/app/dreamredact_test.go",
+    "bash:gitleaks"
+  ],
+  "created_at": "2026-12-16T01:10:15.134418Z",
+  "updated_at": "2026-12-16T01:10:15.134418Z"
+}

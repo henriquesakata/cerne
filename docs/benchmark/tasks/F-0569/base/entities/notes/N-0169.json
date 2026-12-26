@@ -1,0 +1,15 @@
+{
+  "id": "N-0169",
+  "title": "Skill que o gancho de início de sessão instala só aparece para o agente na sessão seguinte do Claude Code",
+  "state": "active",
+  "informs": [
+    "F-0544",
+    "F-0545"
+  ],
+  "components": [
+    "skills",
+    "hooks"
+  ],
+  "created_at": "2026-12-01T18:47:44.32913Z",
+  "updated_at": "2026-12-01T18:47:44.32913Z"
+}

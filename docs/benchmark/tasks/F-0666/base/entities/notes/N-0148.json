@@ -1,0 +1,18 @@
+{
+  "id": "N-0148",
+  "title": "Projeto descartável de prova ao vivo precisa de docs.lock: rode cerne pull uma vez depois do .cernerc",
+  "state": "active",
+  "informs": [
+    "F-0502"
+  ],
+  "facets": [
+    "process"
+  ],
+  "components": [
+    "testing",
+    "gauntlet"
+  ],
+  "gist": "Sem docs.lock, todo comando que grava termina em 'Error: no docs.lock' depois do commit e esconde a saída final; cerne pull uma vez cria o lock",
+  "created_at": "2026-11-24T21:39:02.98583Z",
+  "updated_at": "2026-11-24T21:39:02.98583Z"
+}

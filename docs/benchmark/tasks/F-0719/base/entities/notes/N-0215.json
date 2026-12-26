@@ -1,0 +1,17 @@
+{
+  "id": "N-0215",
+  "title": "Campo novo no hookInput: mapear também o nome camelCase do Copilot em mergeCopilot",
+  "state": "active",
+  "informs": [
+    "F-0667"
+  ],
+  "facets": [
+    "code"
+  ],
+  "components": [
+    "hooks"
+  ],
+  "by_agent": true,
+  "created_at": "2026-12-19T03:50:30.705939Z",
+  "updated_at": "2026-12-19T03:50:30.705939Z"
+}

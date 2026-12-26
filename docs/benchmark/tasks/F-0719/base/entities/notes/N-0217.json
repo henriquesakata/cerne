@@ -1,0 +1,14 @@
+{
+  "id": "N-0217",
+  "title": "Nome exportado com Prompt em internal/cli dispara a guarda dos construtores de prompt",
+  "state": "active",
+  "informs": [
+    "F-0668"
+  ],
+  "components": [
+    "cli"
+  ],
+  "by_agent": true,
+  "created_at": "2026-12-19T05:30:17.02942Z",
+  "updated_at": "2026-12-19T05:30:17.02942Z"
+}

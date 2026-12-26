@@ -1,0 +1,13 @@
+{
+  "id": "N-0010",
+  "title": "glab + PowerShell: descrição multi-linha via $body fragmenta em args",
+  "state": "active",
+  "facets": [
+    "process"
+  ],
+  "components": [
+    "gitlab"
+  ],
+  "created_at": "2026-07-03T00:24:13.4307562Z",
+  "updated_at": "2026-11-20T15:07:12.847169Z"
+}

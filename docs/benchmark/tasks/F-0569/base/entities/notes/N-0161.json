@@ -1,0 +1,17 @@
+{
+  "id": "N-0161",
+  "title": "Perfil de subagente é lido no início da sessão: editado no meio, o subagente recebe a versão antiga",
+  "state": "active",
+  "informs": [
+    "F-0535"
+  ],
+  "facets": [
+    "process"
+  ],
+  "components": [
+    "agents"
+  ],
+  "gist": "Editou .claude/agents/*.md no meio da sessão? Mande o subagente ler o arquivo novo pelo caminho absoluto como primeira ação.",
+  "created_at": "2026-11-29T21:55:41.130453Z",
+  "updated_at": "2026-11-29T21:55:41.130453Z"
+}

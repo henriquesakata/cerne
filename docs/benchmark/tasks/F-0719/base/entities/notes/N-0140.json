@@ -1,0 +1,14 @@
+{
+  "id": "N-0140",
+  "title": "cerne ui: conexão longa por aba esgota as 6 conexões HTTP/1.1 por host do navegador",
+  "state": "active",
+  "informs": [
+    "B-0068",
+    "F-0708"
+  ],
+  "components": [
+    "ui"
+  ],
+  "created_at": "2026-11-21T18:07:48.259262Z",
+  "updated_at": "2026-12-22T07:07:40.16589Z"
+}

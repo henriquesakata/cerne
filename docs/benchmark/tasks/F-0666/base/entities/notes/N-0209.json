@@ -1,0 +1,15 @@
+{
+  "id": "N-0209",
+  "title": "feature complete --ref lê as marcas de teste da branch da entrega, sem checkout",
+  "state": "active",
+  "informs": [
+    "F-0501"
+  ],
+  "components": [
+    "lint",
+    "golden-path"
+  ],
+  "gist": "Use feature complete --ref origin/\u003cbranch\u003e: lê as marcas da branch sem checkout (F-0592); marca com o id, números em lista.",
+  "created_at": "2026-12-18T18:09:48.066211Z",
+  "updated_at": "2026-12-18T18:09:48.066211Z"
+}

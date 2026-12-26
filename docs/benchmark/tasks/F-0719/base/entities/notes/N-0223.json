@@ -1,0 +1,14 @@
+{
+  "id": "N-0223",
+  "title": "Emenda no log de eventos: excluir as escritas de contabilidade de custo",
+  "state": "active",
+  "informs": [
+    "F-0690"
+  ],
+  "components": [
+    "events"
+  ],
+  "by_agent": true,
+  "created_at": "2026-12-20T19:01:25.903631Z",
+  "updated_at": "2026-12-20T19:01:25.903631Z"
+}

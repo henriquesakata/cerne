@@ -1,0 +1,19 @@
+{
+  "id": "N-0240",
+  "title": "Prompt em português: 2,3 caracteres por token, não 4",
+  "state": "active",
+  "informs": [
+    "F-0716"
+  ],
+  "facets": [
+    "data"
+  ],
+  "components": [
+    "llm",
+    "cost"
+  ],
+  "gist": "Estime tokens de texto em português com caracteres ÷ 2,3, não ÷ 4, ou meça com claude -p --output-format json",
+  "by_agent": true,
+  "created_at": "2026-12-23T00:44:31.295452Z",
+  "updated_at": "2026-12-23T00:44:31.295452Z"
+}

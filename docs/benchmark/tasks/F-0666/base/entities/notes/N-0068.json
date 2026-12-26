@@ -1,0 +1,20 @@
+{
+  "id": "N-0068",
+  "title": "Interface do agente é sempre em inglês; só o conteúdo dos documentos segue o idioma do projeto",
+  "state": "active",
+  "informs": [
+    "F-0418",
+    "D-0006",
+    "N-0055"
+  ],
+  "facets": [
+    "process",
+    "code"
+  ],
+  "components": [
+    "convention",
+    "i18n"
+  ],
+  "created_at": "2026-11-14T03:37:19.650819Z",
+  "updated_at": "2026-11-20T15:08:38.752914Z"
+}

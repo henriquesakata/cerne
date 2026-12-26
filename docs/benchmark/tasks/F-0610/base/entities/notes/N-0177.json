@@ -1,0 +1,13 @@
+{
+  "id": "N-0177",
+  "title": "Testar recusa do host do backend sem host: hook pre-receive num bare local, nos dois caminhos de push",
+  "state": "active",
+  "informs": [
+    "F-0558"
+  ],
+  "components": [
+    "golden-path"
+  ],
+  "created_at": "2026-12-03T20:15:03.696957Z",
+  "updated_at": "2026-12-03T20:15:03.696957Z"
+}

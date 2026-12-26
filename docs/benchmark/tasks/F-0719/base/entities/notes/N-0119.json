@@ -1,0 +1,17 @@
+{
+  "id": "N-0119",
+  "title": "Parâmetro de rota que vira caminho precisa de checagem de forma: o ServeMux decodifica %2F dentro do segmento",
+  "state": "active",
+  "informs": [
+    "B-0034",
+    "B-0045"
+  ],
+  "facets": [
+    "code"
+  ],
+  "components": [
+    "server"
+  ],
+  "created_at": "2026-11-20T11:20:03.274125Z",
+  "updated_at": "2026-11-20T11:20:03.274125Z"
+}

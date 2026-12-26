@@ -1,0 +1,22 @@
+{
+  "id": "N-0206",
+  "title": "Gauntlet com o app do Copilot em dois lados: conferir pasta e modelo a cada envio, open --env só com o app fechado, pasta de espera entre os lados e máscara do cache",
+  "state": "active",
+  "informs": [
+    "F-0631",
+    "N-0092",
+    "N-0202"
+  ],
+  "facets": [
+    "process"
+  ],
+  "components": [
+    "copilot",
+    "gauntlet",
+    "golden-path"
+  ],
+  "gist": "App do Copilot em dois lados: conferir pasta e modelo a cada envio, Cmd+Q antes do open --env, mover rastros do lado anterior, mascarar cache e config.json",
+  "by_agent": true,
+  "created_at": "2026-12-18T14:41:32.637814Z",
+  "updated_at": "2026-12-18T14:41:32.637814Z"
+}

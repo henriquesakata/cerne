@@ -1,0 +1,14 @@
+{
+  "id": "N-0006",
+  "title": "Estado implemented no board não é código mergeado",
+  "state": "active",
+  "facets": [
+    "process"
+  ],
+  "components": [
+    "board",
+    "git"
+  ],
+  "created_at": "2026-07-02T17:51:38.8151476Z",
+  "updated_at": "2026-07-02T17:51:38.8151476Z"
+}

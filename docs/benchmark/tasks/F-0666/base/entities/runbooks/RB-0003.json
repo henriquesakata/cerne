@@ -1,0 +1,14 @@
+{
+  "id": "RB-0003",
+  "title": "Gerar uma release do cerne (vX.Y.Z), da seção do CHANGELOG ao pós-release",
+  "state": "active",
+  "facets": [
+    "process"
+  ],
+  "components": [
+    "release",
+    "ci"
+  ],
+  "created_at": "2026-11-20T10:48:43.714808Z",
+  "updated_at": "2026-11-21T01:02:42.878882Z"
+}

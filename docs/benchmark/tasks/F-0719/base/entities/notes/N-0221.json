@@ -1,0 +1,19 @@
+{
+  "id": "N-0221",
+  "title": "Comando novo entra na lista de verbos do SKILL.md, e mudar essa frase pede o f0675Rewritten e os goldens",
+  "state": "active",
+  "informs": [
+    "F-0683"
+  ],
+  "facets": [
+    "process"
+  ],
+  "components": [
+    "skills",
+    "guide",
+    "golden-path"
+  ],
+  "by_agent": true,
+  "created_at": "2026-12-20T16:33:24.230044Z",
+  "updated_at": "2026-12-20T16:33:24.230044Z"
+}

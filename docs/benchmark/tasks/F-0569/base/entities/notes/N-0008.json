@@ -1,0 +1,14 @@
+{
+  "id": "N-0008",
+  "title": "Retirado antes da publicação",
+  "state": "active",
+  "facets": [
+    "process"
+  ],
+  "components": [
+    "build",
+    "install"
+  ],
+  "created_at": "2026-07-02T17:51:55.072968Z",
+  "updated_at": "2026-07-02T17:51:55.072968Z"
+}

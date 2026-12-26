@@ -1,0 +1,18 @@
+{
+  "id": "N-0128",
+  "title": "Sandbox do Codex: a rede só abre com [permissions.\u003cperfil\u003e.network] enabled, e dá para sondar tudo sem modelo com codex sandbox e git daemon local",
+  "state": "active",
+  "informs": [
+    "F-0484"
+  ],
+  "facets": [
+    "code"
+  ],
+  "components": [
+    "codex",
+    "hooks",
+    "golden-path"
+  ],
+  "created_at": "2026-11-20T17:39:32.225633Z",
+  "updated_at": "2026-11-20T17:39:32.225633Z"
+}

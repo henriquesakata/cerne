@@ -1,0 +1,19 @@
+{
+  "id": "N-0138",
+  "title": "Gauntlet contra a sala do War Room: projeto demo com cache próprio, sala semeada no jsonl e cerne ui reiniciado",
+  "state": "active",
+  "informs": [
+    "F-0489"
+  ],
+  "facets": [
+    "process"
+  ],
+  "components": [
+    "war-room",
+    "gauntlet",
+    "golden-path"
+  ],
+  "gist": "Sala semeada direto no jsonl só aparece depois de reiniciar o cerne ui; use cerne demo com CERNE_CACHE_DIR próprio",
+  "created_at": "2026-11-21T16:40:46.790686Z",
+  "updated_at": "2026-11-21T16:40:46.790686Z"
+}

@@ -1,0 +1,17 @@
+{
+  "id": "N-0137",
+  "title": "UI: .sr-only dentro de transcrição que rola estica a página — o item precisa de position: relative",
+  "state": "active",
+  "informs": [
+    "F-0489"
+  ],
+  "facets": [
+    "code"
+  ],
+  "components": [
+    "ui"
+  ],
+  "gist": "Texto .sr-only dentro de lista que rola: dê position: relative ao item; senão o absoluto escapa e a página volta a rolar",
+  "created_at": "2026-11-21T16:40:34.817314Z",
+  "updated_at": "2026-11-21T16:40:34.817314Z"
+}

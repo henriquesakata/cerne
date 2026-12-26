@@ -1,0 +1,14 @@
+{
+  "id": "N-0170",
+  "title": "Gauntlet de skills em dois clones: cada clone uma máquina; enabledPlugins puxado não instala o plugin; qual gancho do git dispara",
+  "state": "active",
+  "informs": [
+    "F-0545"
+  ],
+  "components": [
+    "gauntlet",
+    "hooks"
+  ],
+  "created_at": "2026-12-01T19:54:34.419362Z",
+  "updated_at": "2026-12-01T19:54:34.419362Z"
+}

@@ -1,0 +1,15 @@
+{
+  "id": "N-0007",
+  "title": "ui/dist não é reproduzível — commite o dist junto",
+  "state": "active",
+  "facets": [
+    "code"
+  ],
+  "components": [
+    "ui",
+    "build",
+    "convention"
+  ],
+  "created_at": "2026-07-02T17:51:46.8372215Z",
+  "updated_at": "2026-11-20T15:07:07.607407Z"
+}

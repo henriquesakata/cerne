@@ -1,0 +1,18 @@
+{
+  "id": "N-0205",
+  "title": "Copilot no VS Code 1.151 e na nuvem: o New Chat roda o harness do Copilot e o cerne já o cobre",
+  "state": "active",
+  "informs": [
+    "F-0631"
+  ],
+  "facets": [
+    "code"
+  ],
+  "components": [
+    "copilot"
+  ],
+  "gist": "VS Code 1.151: o New Chat grava events.jsonl em ~/.copilot/session-state (vscode-agent-host); o harness Local é opção. Em sonda, fixe o modelo.",
+  "by_agent": true,
+  "created_at": "2026-12-18T12:55:01.134584Z",
+  "updated_at": "2026-12-18T12:55:01.134584Z"
+}

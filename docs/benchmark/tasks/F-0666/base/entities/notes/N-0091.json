@@ -1,0 +1,17 @@
+{
+  "id": "N-0091",
+  "title": "Medir vazamento de identidade num backend real: snapshot em bare local e contagem por campo, não por grep de @",
+  "state": "active",
+  "informs": [
+    "F-0442"
+  ],
+  "facets": [
+    "process"
+  ],
+  "components": [
+    "privacy",
+    "gauntlet"
+  ],
+  "created_at": "2026-11-16T18:27:46.617871Z",
+  "updated_at": "2026-11-16T18:27:46.617871Z"
+}

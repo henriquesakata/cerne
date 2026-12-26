@@ -1,0 +1,15 @@
+{
+  "id": "N-0208",
+  "title": "Tabela grande no vitest: achar a tabela por papel uma vez e ler as linhas pelo DOM, sem consulta por papel em cada linha",
+  "state": "active",
+  "informs": [
+    "B-0131"
+  ],
+  "components": [
+    "ui",
+    "testing"
+  ],
+  "by_agent": true,
+  "created_at": "2026-12-18T17:15:59.832869Z",
+  "updated_at": "2026-12-18T17:15:59.832869Z"
+}

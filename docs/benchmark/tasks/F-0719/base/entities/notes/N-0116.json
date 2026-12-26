@@ -1,0 +1,17 @@
+{
+  "id": "N-0116",
+  "title": "Branch que nomeia dois ids: rodar feature start nos dois antes do primeiro commit",
+  "state": "active",
+  "informs": [
+    "B-0034",
+    "B-0043",
+    "B-0042",
+    "B-0041"
+  ],
+  "components": [
+    "guard",
+    "agents"
+  ],
+  "created_at": "2026-11-20T04:55:44.088061Z",
+  "updated_at": "2026-11-20T15:09:00.187182Z"
+}

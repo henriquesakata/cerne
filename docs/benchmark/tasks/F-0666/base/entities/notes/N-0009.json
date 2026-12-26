@@ -1,0 +1,14 @@
+{
+  "id": "N-0009",
+  "title": "Retirado antes da publicação",
+  "state": "active",
+  "facets": [
+    "process"
+  ],
+  "components": [
+    "gitlab",
+    "pull-request"
+  ],
+  "created_at": "2026-07-02T17:52:03.3459442Z",
+  "updated_at": "2026-11-20T15:07:10.18847Z"
+}

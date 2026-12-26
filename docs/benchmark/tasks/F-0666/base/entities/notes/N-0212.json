@@ -1,0 +1,15 @@
+{
+  "id": "N-0212",
+  "title": "Transcrição do Claude Code: a notificação de subagente com a sessão ocupada entra como queue-operation e attachment, e o Stop real é a linha stop_hook_summary",
+  "state": "active",
+  "informs": [
+    "F-0651"
+  ],
+  "components": [
+    "hooks",
+    "claude-code"
+  ],
+  "by_agent": true,
+  "created_at": "2026-12-18T19:53:40.523279Z",
+  "updated_at": "2026-12-18T19:53:40.523279Z"
+}

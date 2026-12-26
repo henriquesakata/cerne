@@ -1,0 +1,23 @@
+{
+  "id": "N-0172",
+  "title": "Spec de feature nova do cerne diz o caminho no cerne ui e a chave em Configurações de quem gasta tokens",
+  "state": "active",
+  "informs": [
+    "D-0007",
+    "D-0010"
+  ],
+  "facets": [
+    "process"
+  ],
+  "components": [
+    "ui",
+    "authoring"
+  ],
+  "when": [
+    "bash:cerne feature new",
+    "bash:cerne feature approve"
+  ],
+  "gist": "Spec nova: critérios com o caminho no cerne ui (D-0007) e, se gasta tokens, a chave em Configurações (D-0010); UI fora? diga onde ela vai",
+  "created_at": "2026-12-03T13:13:39.295371Z",
+  "updated_at": "2026-12-03T13:13:39.295371Z"
+}

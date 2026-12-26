@@ -1,0 +1,17 @@
+{
+  "id": "N-0184",
+  "title": "Comando que propõe para agente: o agente segue o veredito sem conferir, então a saída traz a evidência para comparar",
+  "state": "active",
+  "informs": [
+    "F-0576"
+  ],
+  "facets": [
+    "code"
+  ],
+  "components": [
+    "agents"
+  ],
+  "gist": "Não decida por palavra o que só a leitura decide; mostre a nota mais próxima na saída e peça a comparação.",
+  "created_at": "2026-12-05T23:09:23.797904Z",
+  "updated_at": "2026-12-05T23:09:23.797904Z"
+}

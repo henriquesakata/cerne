@@ -1,0 +1,18 @@
+{
+  "id": "N-0151",
+  "title": "GitHub Actions: ssh em container ignora o $HOME e pwsh termina com o $LASTEXITCODE",
+  "state": "active",
+  "informs": [
+    "F-0507",
+    "F-0508"
+  ],
+  "facets": [
+    "infra"
+  ],
+  "components": [
+    "release",
+    "ci"
+  ],
+  "created_at": "2026-11-25T14:43:43.502505Z",
+  "updated_at": "2026-11-25T14:43:43.502505Z"
+}

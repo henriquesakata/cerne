@@ -1,0 +1,13 @@
+{
+  "id": "N-0079",
+  "title": "Esquema do índice FTS muda: índice sem a estrutura nova é refeito uma vez, Update nunca a cria pela metade",
+  "state": "active",
+  "informs": [
+    "F-0408"
+  ],
+  "components": [
+    "index"
+  ],
+  "created_at": "2026-11-16T02:50:19.534227Z",
+  "updated_at": "2026-11-16T02:50:19.534227Z"
+}

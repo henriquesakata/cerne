@@ -1,0 +1,17 @@
+{
+  "id": "N-0103",
+  "title": "MCP Registry e MCPB: versão imutável, consulta por versão, validate online, sem seletor de arquitetura",
+  "state": "active",
+  "informs": [
+    "F-0455"
+  ],
+  "facets": [
+    "infra"
+  ],
+  "components": [
+    "mcp",
+    "release"
+  ],
+  "created_at": "2026-11-19T02:47:56.2269Z",
+  "updated_at": "2026-11-19T02:47:56.2269Z"
+}

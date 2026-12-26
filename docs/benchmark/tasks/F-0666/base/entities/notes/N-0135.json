@@ -1,0 +1,20 @@
+{
+  "id": "N-0135",
+  "title": "Ferramenta MCP nova também entra no manifesto MCPB; só o e2e confere",
+  "state": "active",
+  "informs": [
+    "T-0017"
+  ],
+  "facets": [
+    "code"
+  ],
+  "components": [
+    "mcp"
+  ],
+  "when": [
+    "edit:internal/mcp/mcp.go"
+  ],
+  "gist": "Adding an MCP tool? Also add it to packaging/mcpb/manifest.json and run go test ./e2e/ -run TestMCPB_ToolsMatchServer; the cli MCP tests do not see it.",
+  "created_at": "2026-11-20T21:24:29.972571Z",
+  "updated_at": "2026-11-20T21:24:29.972571Z"
+}

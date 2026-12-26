@@ -1,0 +1,17 @@
+{
+  "id": "N-0069",
+  "title": "grep -E com classe acentuada ([cç]) não casa no shell do agente sem LANG; use alternância (ç|c)",
+  "state": "active",
+  "informs": [
+    "F-0418"
+  ],
+  "facets": [
+    "code"
+  ],
+  "components": [
+    "i18n",
+    "testing"
+  ],
+  "created_at": "2026-11-14T05:59:47.825032Z",
+  "updated_at": "2026-11-21T01:02:45.743904Z"
+}

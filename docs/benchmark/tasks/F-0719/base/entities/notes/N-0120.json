@@ -1,0 +1,17 @@
+{
+  "id": "N-0120",
+  "title": "UI: tela não reusa o grid de página de outra tela; compartilha só os componentes",
+  "state": "active",
+  "informs": [
+    "B-0046"
+  ],
+  "facets": [
+    "code"
+  ],
+  "components": [
+    "ui",
+    "convention"
+  ],
+  "created_at": "2026-11-20T12:21:18.805937Z",
+  "updated_at": "2026-11-20T15:09:02.997109Z"
+}

@@ -1,0 +1,14 @@
+{
+  "id": "N-0216",
+  "title": "Benchmark ligado contra desligado depois de semente pesada: cada modo no próprio processo, pareado, pela mediana",
+  "state": "active",
+  "informs": [
+    "F-0672"
+  ],
+  "components": [
+    "gauntlet"
+  ],
+  "by_agent": true,
+  "created_at": "2026-12-19T04:43:59.081908Z",
+  "updated_at": "2026-12-19T04:43:59.081908Z"
+}

@@ -1,0 +1,18 @@
+{
+  "id": "N-0104",
+  "title": "Servidor MCP do cerne roda o binário direto, nunca por bash: o Windows nativo inicia MCP sem shell",
+  "state": "active",
+  "informs": [
+    "F-0454"
+  ],
+  "facets": [
+    "code"
+  ],
+  "components": [
+    "mcp",
+    "plugin",
+    "windows"
+  ],
+  "created_at": "2026-11-19T02:50:01.064205Z",
+  "updated_at": "2026-11-19T02:50:01.064205Z"
+}

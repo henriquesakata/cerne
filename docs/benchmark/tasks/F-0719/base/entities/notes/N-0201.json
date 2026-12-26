@@ -1,0 +1,19 @@
+{
+  "id": "N-0201",
+  "title": "Retirado antes da publicação",
+  "state": "active",
+  "informs": [
+    "F-0631",
+    "F-0625",
+    "F-0624",
+    "F-0626"
+  ],
+  "facets": [
+    "code"
+  ],
+  "components": [
+    "copilot"
+  ],
+  "created_at": "2026-12-16T14:47:20.580203Z",
+  "updated_at": "2026-12-16T14:47:20.580203Z"
+}

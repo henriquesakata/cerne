@@ -1,0 +1,14 @@
+{
+  "id": "RB-0002",
+  "title": "Retirado antes da publicação",
+  "state": "active",
+  "facets": [
+    "process"
+  ],
+  "components": [
+    "release",
+    "github"
+  ],
+  "created_at": "2026-11-15T14:28:08.720171Z",
+  "updated_at": "2026-11-21T01:02:40.449676Z"
+}

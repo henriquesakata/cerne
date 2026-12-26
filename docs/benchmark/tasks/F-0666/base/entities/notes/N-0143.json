@@ -1,0 +1,13 @@
+{
+  "id": "N-0143",
+  "title": "Barra no quadro de merge do GitHub: sem login some, em rascunho não tem o Merge cheio",
+  "state": "active",
+  "informs": [
+    "F-0495"
+  ],
+  "components": [
+    "gauntlet"
+  ],
+  "created_at": "2026-11-21T19:01:59.492023Z",
+  "updated_at": "2026-11-21T19:01:59.492023Z"
+}

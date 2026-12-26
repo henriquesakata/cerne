@@ -1,0 +1,16 @@
+{
+  "id": "N-0105",
+  "title": "Ranking do cerne guide: pergunta genérica empata na cobertura e o bm25 premia o FAQ mais curto",
+  "state": "active",
+  "informs": [
+    "F-0458"
+  ],
+  "facets": [
+    "code"
+  ],
+  "components": [
+    "guide"
+  ],
+  "created_at": "2026-11-19T11:15:40.57733Z",
+  "updated_at": "2026-11-19T11:15:40.57733Z"
+}

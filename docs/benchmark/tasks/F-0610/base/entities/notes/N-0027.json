@@ -1,0 +1,14 @@
+{
+  "id": "N-0027",
+  "title": "go-git Pull não-atômico envenena clone compartilhado (ref nova, árvore velha)",
+  "state": "active",
+  "facets": [
+    "code"
+  ],
+  "components": [
+    "gitback",
+    "compile"
+  ],
+  "created_at": "2026-07-22T16:06:59.94748Z",
+  "updated_at": "2026-07-22T16:06:59.94748Z"
+}

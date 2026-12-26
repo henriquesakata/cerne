@@ -1,0 +1,17 @@
+{
+  "id": "N-0165",
+  "title": "Regra nova no cerne next: cada chamada de git custa 45 a 75 ms neste repo; meça o código novo sozinho",
+  "state": "active",
+  "informs": [
+    "F-0539"
+  ],
+  "facets": [
+    "code"
+  ],
+  "components": [
+    "lint",
+    "golden-path"
+  ],
+  "created_at": "2026-12-01T06:22:28.13601Z",
+  "updated_at": "2026-12-01T06:22:28.13601Z"
+}

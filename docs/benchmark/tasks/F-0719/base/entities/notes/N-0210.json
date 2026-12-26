@@ -1,0 +1,18 @@
+{
+  "id": "N-0210",
+  "title": "Teste da UI que falha só sob carga: fixe a corrida com yieldingClock() e cuidado com o textarea no getByText",
+  "state": "active",
+  "informs": [
+    "B-0134"
+  ],
+  "facets": [
+    "code"
+  ],
+  "components": [
+    "ui",
+    "testing"
+  ],
+  "by_agent": true,
+  "created_at": "2026-12-18T18:30:55.250601Z",
+  "updated_at": "2026-12-18T18:30:55.250601Z"
+}

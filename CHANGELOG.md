@@ -11,6 +11,11 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
 
 ### Added
 
+- The first experiment on whether an agent delivers better with cerne, in
+  [`docs/benchmark`](docs/benchmark/README.md): four tasks, each done with and
+  without it. Every criterion measured by the hidden tests passed on both
+  sides, so it could not tell them apart. The page has the tasks, the tests,
+  the patches, the knowledge bases and what the tests did not look at.
 - Arch Linux: the `cerne-bin` package on the AUR, with the release binary
   checked against `SHA256SUMS`, updated by each stable release. `cerne update`
   leaves a binary in `/usr/bin` to the system package manager and prints

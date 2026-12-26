@@ -1,0 +1,22 @@
+{
+  "id": "N-0234",
+  "title": "Turno do Codex no rollout: conte os item_completed pelo turn_id; em modo código uma chamada exec esconde vários comandos",
+  "state": "active",
+  "informs": [
+    "F-0707"
+  ],
+  "facets": [
+    "code"
+  ],
+  "components": [
+    "codex",
+    "hooks"
+  ],
+  "when": [
+    "edit:internal/cost/codexturn.go"
+  ],
+  "gist": "Rollout do Codex: conte event_msg/item_completed pelo turn_id, nunca response_item; UserMessage abre o turno, HookPrompt não",
+  "by_agent": true,
+  "created_at": "2026-12-22T06:30:22.0551Z",
+  "updated_at": "2026-12-22T06:30:22.0551Z"
+}

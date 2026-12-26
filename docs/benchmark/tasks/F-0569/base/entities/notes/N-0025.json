@@ -1,0 +1,14 @@
+{
+  "id": "N-0025",
+  "title": "Títulos de entidades em pt-BR (features/decisions/notes)",
+  "state": "active",
+  "facets": [
+    "process"
+  ],
+  "components": [
+    "convention",
+    "authoring"
+  ],
+  "created_at": "2026-07-20T23:45:02.99713Z",
+  "updated_at": "2026-07-20T23:45:02.99713Z"
+}

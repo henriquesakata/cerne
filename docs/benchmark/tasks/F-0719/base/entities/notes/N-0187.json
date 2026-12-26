@@ -1,0 +1,22 @@
+{
+  "id": "N-0187",
+  "title": "Ranking do cerne guide: termo raro pesa mais, seção longa perde peso, e o arquivo das auditorias avisa quem tirou outra pergunta do rank 1",
+  "state": "active",
+  "informs": [
+    "F-0584",
+    "F-0583",
+    "F-0633"
+  ],
+  "facets": [
+    "code"
+  ],
+  "components": [
+    "guide"
+  ],
+  "when": [
+    "edit:internal/guide/faq.md"
+  ],
+  "gist": "Título do FAQ ganha pelas palavras raras da pergunta; antes do commit rode TestAuditQuestionsKeepRankOne para ver qual pergunta saiu do rank 1.",
+  "created_at": "2026-12-07T02:36:45.582656Z",
+  "updated_at": "2026-12-21T20:31:22.711241Z"
+}

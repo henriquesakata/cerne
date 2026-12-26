@@ -1,0 +1,17 @@
+{
+  "id": "N-0214",
+  "title": "Recusa ao agente que imprime comando para a pessoa colar: conferir e normalizar cada argumento antes de imprimir",
+  "state": "active",
+  "informs": [
+    "F-0663"
+  ],
+  "facets": [
+    "auth"
+  ],
+  "components": [
+    "cli"
+  ],
+  "by_agent": true,
+  "created_at": "2026-12-19T03:25:59.848949Z",
+  "updated_at": "2026-12-19T03:25:59.848949Z"
+}

@@ -1,0 +1,17 @@
+{
+  "id": "N-0102",
+  "title": "Asset de release com hash pinado fora do repo precisa de zip reprodutível (horas fixas, ordem fixa, zip -X -D)",
+  "state": "active",
+  "informs": [
+    "F-0455"
+  ],
+  "facets": [
+    "infra"
+  ],
+  "components": [
+    "release",
+    "testing"
+  ],
+  "created_at": "2026-11-19T02:47:53.797984Z",
+  "updated_at": "2026-11-19T02:47:53.797984Z"
+}

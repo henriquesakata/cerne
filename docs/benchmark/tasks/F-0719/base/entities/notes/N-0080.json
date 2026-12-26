@@ -1,0 +1,13 @@
+{
+  "id": "N-0080",
+  "title": "Teste de CLI com trabalho (W-): commitBackend antes do work start",
+  "state": "active",
+  "informs": [
+    "F-0408"
+  ],
+  "components": [
+    "testing"
+  ],
+  "created_at": "2026-11-16T02:50:21.56987Z",
+  "updated_at": "2026-11-16T02:50:21.56987Z"
+}

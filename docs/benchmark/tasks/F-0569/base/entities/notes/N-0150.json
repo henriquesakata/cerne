@@ -1,0 +1,22 @@
+{
+  "id": "N-0150",
+  "title": "Modo claude-cli: o pedido de título de sessão do claude -p reenvia o prompt inteiro e dobra a entrada registrada",
+  "state": "active",
+  "informs": [
+    "F-0505",
+    "F-0502"
+  ],
+  "facets": [
+    "code"
+  ],
+  "components": [
+    "llm",
+    "cost"
+  ],
+  "when": [
+    "edit:internal/llm/cli_provider.go"
+  ],
+  "gist": "claude -p pede o título da sessão com o prompt inteiro, sem cache, e o modelUsage soma os dois pedidos; CLAUDE_CODE_DISABLE_TERMINAL_TITLE=1 desliga (F-0505)",
+  "created_at": "2026-11-25T00:50:19.341269Z",
+  "updated_at": "2026-11-25T00:50:19.341269Z"
+}

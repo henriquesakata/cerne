@@ -19,7 +19,7 @@ This does not show that cerne helps, and it does not show that cerne makes no di
 | second | [F-0569](tasks/F-0569/request.md) | 7 of 7 | 7 of 7 | 0 |
 | second | [F-0719](tasks/F-0719/request.md) | 9 of 9 | 9 of 9 | 0 |
 
-**Why there is no round.** The first pilot passed everything, so a second one ran with larger tasks. A rule written before it ran said: if its four runs together fail at most one criterion, the round is not made. By the hidden tests they failed none. One hidden test [asked for less than its criterion](#where-a-test-asked-for-less-than-its-criterion), and with that the choice was the owner's, who decided not to make the round.
+**Why there is no round.** The first pilot passed everything, so a second one ran with larger tasks. A rule written before it ran said: if its four runs together fail at most one criterion, the round is not made. By the hidden tests they failed none. One hidden test was already known to [ask for less than its criterion](#where-a-test-asked-for-less-than-its-criterion). Counting that, the choice was the owner's, who decided not to make the round.
 
 **What was known when that rule was written.** The first of its two tasks was not a surprise. F-0569 was already on the list as a reserve, with its size, and the rule could only pick it. The second was still to be drawn. It came out as F-0632 and was replaced by F-0719 three minutes later, before the tests of either were recorded, because its criteria depend on another tool's format. [The list](tasks/README.md) has both.
 
@@ -100,7 +100,7 @@ The side with cerne used fewer tokens in three tasks and more in one. With one r
 BENCHMARK_OUT=/tmp/my-runs sh scripts/benchmark.sh pilot
 ```
 
-It needs macOS, Go, Claude Code and your own access to the model, and it spends tokens. Without `BENCHMARK_OUT` it finds our eight runs recorded and does nothing. It runs the four tasks on the script as it is now, so for the first pilot's two tasks it does not repeat [the conditions they had](#what-was-wrong-with-the-first-pilot).
+It needs macOS, Go, Claude Code and your own access to the model, and it spends tokens. Without `BENCHMARK_OUT` it finds our eight runs recorded and does nothing. It runs the four tasks on the script as it is now, so for the first pilot's two tasks it does not repeat [the conditions they had](#what-was-wrong-with-the-first-pilot). In all four, the knowledge base has notices where [24 documents](#what-is-published) were.
 
 ```bash
 python3 scripts/benchmark-report.py
@@ -228,8 +228,8 @@ The same on both sides: a clean environment, no GitHub login, no web tools, no n
 ## What is published
 
 - the request, the hidden tests and the reason of each task, in `tasks/`;
-- the knowledge base each task used. A script and an agent read all of it first, and a person read the titles and every excerpt they marked. What that person took out is replaced by a notice, before the round, so the agents used the same text that is published;
-- one line per run in `runs.ndjson`, with the diff the run left. The report is calculated from these lines alone, without spending tokens.
+- the knowledge base each task used. A script and an agent read all of it first, and a person read the titles and every excerpt they marked. That reading came after the runs. It took out 24 documents, such as launch plans, incidents on the owner's machine and names of other projects, and each has a notice in its place. The agents had the full text. The transcripts name none of the 24 in a command or a file an agent opened;
+- one line per run in `pilot.ndjson`, with the diff the run left in `diffs/`. The report is calculated from these lines alone, without spending tokens.
 
 The transcripts are not published: they carry paths and data of the machine that ran them.
 
@@ -249,7 +249,8 @@ Each change made after the first commit goes here, with its date and its reason.
 
 - **The round was not made**, by the rule above and by the choice of the person who pays for it. Everything on this page about ten tasks, three repetitions, the interval and `runs.ndjson` describes what was planned and did not happen.
 - **`benchmark-report.py` counts the two pilots** and no longer computes the interval of the round.
-- **The published base was read after the runs**, not before a round, so an excerpt taken out is something the agents could have seen. Each one is replaced by a notice.
+- **The published base was read after the runs**, not before a round, so what was taken out is something the agents could have seen. [What is published](#what-is-published) says how much.
+- **The `round` command of `benchmark.sh` was never used.** It stays, tested only with a fake agent.
 
 2026-12-25, after the first pilot and before any run that counts:
 

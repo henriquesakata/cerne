@@ -1,0 +1,18 @@
+{
+  "id": "N-0115",
+  "title": "Comando longo do cerne: registrar SIGINT e SIGTERM antes de tomar qualquer recurso",
+  "state": "active",
+  "informs": [
+    "F-0466",
+    "F-0467"
+  ],
+  "facets": [
+    "code"
+  ],
+  "components": [
+    "cli",
+    "convention"
+  ],
+  "created_at": "2026-11-20T04:32:34.608218Z",
+  "updated_at": "2026-11-20T15:08:57.658238Z"
+}

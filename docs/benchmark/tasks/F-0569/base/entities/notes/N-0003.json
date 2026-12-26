@@ -1,0 +1,13 @@
+{
+  "id": "N-0003",
+  "title": "Colisões de número de case entre worktrees paralelos",
+  "state": "active",
+  "facets": [
+    "process"
+  ],
+  "components": [
+    "worktrees"
+  ],
+  "created_at": "2026-07-02T17:49:47.2535724Z",
+  "updated_at": "2026-07-02T17:49:47.2535724Z"
+}

@@ -1,0 +1,18 @@
+{
+  "id": "N-0152",
+  "title": "Reescreveu uma frase antiga do guia cerne-authoring? Registre-a em rewritten de authoring_split_test.go",
+  "state": "active",
+  "informs": [
+    "F-0510",
+    "F-0499"
+  ],
+  "components": [
+    "skills",
+    "testing"
+  ],
+  "when": [
+    "edit:internal/skills/cerne-authoring/**"
+  ],
+  "created_at": "2026-11-25T14:55:00.987382Z",
+  "updated_at": "2026-11-25T14:55:16.280457Z"
+}

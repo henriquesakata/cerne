@@ -1,0 +1,14 @@
+{
+  "id": "N-0054",
+  "title": "PR empilhado no GitHub: redirecionar para main antes do merge",
+  "state": "active",
+  "facets": [
+    "process"
+  ],
+  "components": [
+    "github",
+    "pull-request"
+  ],
+  "created_at": "2026-11-12T05:30:56.330759Z",
+  "updated_at": "2026-11-12T05:30:56.330759Z"
+}

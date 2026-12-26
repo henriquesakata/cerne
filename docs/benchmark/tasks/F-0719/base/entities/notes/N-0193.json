@@ -1,0 +1,17 @@
+{
+  "id": "N-0193",
+  "title": "gauntlet record escreve a rodada no .docs local: cerne pull antes, ou a rodada cai num result velho",
+  "state": "active",
+  "informs": [
+    "F-0598"
+  ],
+  "facets": [
+    "process"
+  ],
+  "components": [
+    "gauntlet",
+    "golden-path"
+  ],
+  "created_at": "2026-12-13T03:00:21.303263Z",
+  "updated_at": "2026-12-13T03:00:21.303263Z"
+}

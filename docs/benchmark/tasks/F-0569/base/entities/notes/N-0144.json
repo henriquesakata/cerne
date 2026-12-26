@@ -1,0 +1,18 @@
+{
+  "id": "N-0144",
+  "title": "Retirado antes da publicação",
+  "state": "active",
+  "informs": [
+    "F-0493"
+  ],
+  "facets": [
+    "process"
+  ],
+  "components": [
+    "gauntlet",
+    "golden-path",
+    "ui"
+  ],
+  "created_at": "2026-11-21T19:26:47.612484Z",
+  "updated_at": "2026-11-21T19:26:47.612484Z"
+}

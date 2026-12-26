@@ -1,0 +1,24 @@
+{
+  "id": "N-0228",
+  "title": "Compactação no Codex: só o SessionStart source=compact entrega contexto ao modelo, uma vez, depois do resumo",
+  "state": "active",
+  "informs": [
+    "F-0660",
+    "F-0661",
+    "B-0148"
+  ],
+  "facets": [
+    "code"
+  ],
+  "components": [
+    "codex",
+    "hooks"
+  ],
+  "when": [
+    "edit:internal/cli/hookprecompactcmd.go"
+  ],
+  "gist": "Codex compacta: PreCompact/PostCompact não chegam ao modelo; SessionStart source=compact entrega uma vez após o resumo; startup context é apagado",
+  "by_agent": true,
+  "created_at": "2026-12-21T21:19:36.017482Z",
+  "updated_at": "2026-12-22T01:47:41.55708Z"
+}

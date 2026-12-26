@@ -1,0 +1,13 @@
+{
+  "id": "D-0009",
+  "title": "Contrato IssueTracker: o núcleo passa o estado do cerne e cada adaptador o mapeia",
+  "state": "active",
+  "facets": [
+    "code"
+  ],
+  "components": [
+    "tracker"
+  ],
+  "created_at": "2026-11-19T01:41:19.127585Z",
+  "updated_at": "2026-11-19T01:41:19.127585Z"
+}

@@ -1,0 +1,14 @@
+{
+  "id": "N-0222",
+  "title": "Stop com stop_hook_active ainda fecha trabalho: o que o Stop grava por turno roda também ali, só os lembretes ficam mudos",
+  "state": "active",
+  "informs": [
+    "F-0684"
+  ],
+  "components": [
+    "hooks"
+  ],
+  "by_agent": true,
+  "created_at": "2026-12-20T16:51:25.569696Z",
+  "updated_at": "2026-12-20T16:51:25.569696Z"
+}

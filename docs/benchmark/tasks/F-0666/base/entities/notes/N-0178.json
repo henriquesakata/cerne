@@ -1,0 +1,18 @@
+{
+  "id": "N-0178",
+  "title": "Retirado antes da publicação",
+  "state": "active",
+  "informs": [
+    "E-0005",
+    "T-0017"
+  ],
+  "facets": [
+    "process"
+  ],
+  "components": [
+    "context",
+    "hooks"
+  ],
+  "created_at": "2026-12-04T12:09:39.348741Z",
+  "updated_at": "2026-12-04T12:09:39.348741Z"
+}

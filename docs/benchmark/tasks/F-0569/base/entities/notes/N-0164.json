@@ -1,0 +1,17 @@
+{
+  "id": "N-0164",
+  "title": "Recusa que mostra --on-behalf como modelo induz o agente a inventar a frase do humano",
+  "state": "active",
+  "informs": [
+    "F-0540"
+  ],
+  "facets": [
+    "process"
+  ],
+  "components": [
+    "hooks",
+    "authoring"
+  ],
+  "created_at": "2026-12-01T06:04:47.176105Z",
+  "updated_at": "2026-12-01T06:04:47.176105Z"
+}

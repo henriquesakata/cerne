@@ -1,0 +1,17 @@
+{
+  "id": "N-0064",
+  "title": "Drag and drop HTML5: getData vazio no dragover; decidir por ref e testar com DragEvent",
+  "state": "active",
+  "informs": [
+    "F-0388"
+  ],
+  "facets": [
+    "code"
+  ],
+  "components": [
+    "ui",
+    "kanban"
+  ],
+  "created_at": "2026-11-13T19:54:01.627169Z",
+  "updated_at": "2026-11-13T19:54:01.627169Z"
+}

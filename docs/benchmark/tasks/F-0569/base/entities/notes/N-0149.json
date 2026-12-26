@@ -1,0 +1,14 @@
+{
+  "id": "N-0149",
+  "title": "Teste de cliente HTTP: todo host vai para o servidor falso, senão um redirecionamento seguido sai para a rede",
+  "state": "active",
+  "informs": [
+    "F-0503"
+  ],
+  "components": [
+    "testing",
+    "privacy"
+  ],
+  "created_at": "2026-11-24T22:47:41.373842Z",
+  "updated_at": "2026-11-24T22:47:41.373842Z"
+}

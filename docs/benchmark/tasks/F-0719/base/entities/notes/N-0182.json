@@ -1,0 +1,23 @@
+{
+  "id": "N-0182",
+  "title": "Mudou a lista de agentes? Rode o internal/cli inteiro: dois testes fixam a lista em texto e o preflight não os pega",
+  "state": "active",
+  "informs": [
+    "F-0569"
+  ],
+  "facets": [
+    "code",
+    "process"
+  ],
+  "components": [
+    "providers",
+    "testing",
+    "ci"
+  ],
+  "when": [
+    "edit:internal/hooks/hooks.go"
+  ],
+  "gist": "Mudou agentProviders? Rode go test ./internal/cli inteiro antes do push: dois testes fixam a lista em texto e o preflight não os pega.",
+  "created_at": "2026-12-05T22:42:35.979Z",
+  "updated_at": "2026-12-05T22:42:35.979Z"
+}

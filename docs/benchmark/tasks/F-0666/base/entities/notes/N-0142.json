@@ -1,0 +1,14 @@
+{
+  "id": "N-0142",
+  "title": "Gauntlet contra tela do GitHub logado: o box de checks some deslogado, e o painel do navegador de cada sessão tem login próprio",
+  "state": "active",
+  "informs": [
+    "F-0494"
+  ],
+  "components": [
+    "gauntlet",
+    "golden-path"
+  ],
+  "created_at": "2026-11-21T18:46:15.106827Z",
+  "updated_at": "2026-11-21T18:46:15.106827Z"
+}

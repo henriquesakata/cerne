@@ -1,0 +1,21 @@
+{
+  "id": "N-0162",
+  "title": "Teste de recusa de flag precisa de projeto real: o PersistentPreRun valida o --dir antes dos grupos de flags",
+  "state": "active",
+  "informs": [
+    "F-0533"
+  ],
+  "facets": [
+    "code"
+  ],
+  "components": [
+    "cli",
+    "testing"
+  ],
+  "when": [
+    "edit:internal/cli/**"
+  ],
+  "gist": "Teste de recusa de flag do cobra: use setupProject(t) e --dir; sem projeto real o erro vem do .cernerc, não da flag",
+  "created_at": "2026-11-30T00:44:50.178156Z",
+  "updated_at": "2026-11-30T00:44:50.178156Z"
+}

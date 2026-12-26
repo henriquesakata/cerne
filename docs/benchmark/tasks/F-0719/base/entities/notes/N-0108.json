@@ -1,0 +1,15 @@
+{
+  "id": "N-0108",
+  "title": "Gauntlet de ícone ou símbolo: rasterizar em tamanho real no macOS, ampliar sem suavizar e julgar por legibilidade",
+  "state": "active",
+  "informs": [
+    "F-0461"
+  ],
+  "components": [
+    "gauntlet",
+    "golden-path",
+    "brand"
+  ],
+  "created_at": "2026-11-19T14:11:57.638128Z",
+  "updated_at": "2026-11-19T14:11:57.638128Z"
+}

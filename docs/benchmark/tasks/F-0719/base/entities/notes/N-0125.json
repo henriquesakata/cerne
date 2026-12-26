@@ -1,0 +1,22 @@
+{
+  "id": "N-0125",
+  "title": "Orientação que vale para qualquer projeto vai no guia embutido; nota deste backend é só do cerne",
+  "state": "active",
+  "informs": [
+    "F-0483"
+  ],
+  "facets": [
+    "process"
+  ],
+  "components": [
+    "convention",
+    "skills",
+    "note"
+  ],
+  "when": [
+    "bash:cerne note new"
+  ],
+  "gist": "Outro projeto que use o cerne precisaria disto? Então é do guia embutido, por feature, e não uma nota deste backend.",
+  "created_at": "2026-11-20T15:19:00.237213Z",
+  "updated_at": "2026-11-20T15:19:00.237213Z"
+}

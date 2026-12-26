@@ -1,0 +1,23 @@
+{
+  "id": "N-0241",
+  "title": "Mudou a escolha das notas do pacote? Rode scripts/note-relevance.sh antes e depois",
+  "state": "active",
+  "informs": [
+    "F-0715"
+  ],
+  "facets": [
+    "code"
+  ],
+  "components": [
+    "note",
+    "context"
+  ],
+  "when": [
+    "edit:internal/app/context.go",
+    "edit:internal/cli/bindindex.go"
+  ],
+  "gist": "Compare a versão de antes com a sua: scripts/note-relevance.sh \u003ccache\u003e cerne bin/cerne --until \u003contem\u003e; leve as frações ao result",
+  "by_agent": true,
+  "created_at": "2026-12-23T01:38:40.655708Z",
+  "updated_at": "2026-12-23T01:38:40.655708Z"
+}

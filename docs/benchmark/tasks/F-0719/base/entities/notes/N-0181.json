@@ -1,0 +1,13 @@
+{
+  "id": "N-0181",
+  "title": "Arquivo do juiz do Gauntlet: procurar o id da feature antes do juiz, porque a saída da skill cita (F-NNNN)",
+  "state": "active",
+  "informs": [
+    "F-0580"
+  ],
+  "components": [
+    "gauntlet"
+  ],
+  "created_at": "2026-12-05T22:00:50.958988Z",
+  "updated_at": "2026-12-05T22:00:50.958988Z"
+}

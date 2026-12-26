@@ -1,0 +1,22 @@
+{
+  "id": "N-0185",
+  "title": "quickstart-check.sh numa sessão de agente falha no feature new dos blocos; a prova é o check quickstart da CI",
+  "state": "active",
+  "informs": [
+    "F-0579",
+    "B-0086"
+  ],
+  "facets": [
+    "process"
+  ],
+  "components": [
+    "ci",
+    "docs"
+  ],
+  "when": [
+    "bash:quickstart-check.sh"
+  ],
+  "gist": "Numa sessão de agente, o quickstart-check falha no feature new dos blocos (B-0086); para first-week e work-the-backlog, a prova é o check quickstart da CI.",
+  "created_at": "2026-12-05T23:12:19.64547Z",
+  "updated_at": "2026-12-05T23:12:19.64547Z"
+}

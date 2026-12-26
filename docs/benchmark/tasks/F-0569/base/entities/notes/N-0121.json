@@ -1,0 +1,22 @@
+{
+  "id": "N-0121",
+  "title": "Configuração nova entra pelo registro e aparece na tela de Configurações do cerne ui",
+  "state": "active",
+  "informs": [
+    "F-0477"
+  ],
+  "facets": [
+    "process"
+  ],
+  "components": [
+    "settings",
+    "ui"
+  ],
+  "when": [
+    "edit:internal/project/settings.go",
+    "edit:internal/project/config.go"
+  ],
+  "gist": "Chave nova: declare no registro (Setting), ponha o texto pt-BR em ui/src/i18n.tsx e diga na spec onde se muda; fora da tela, só com motivo.",
+  "created_at": "2026-11-20T13:09:30.802302Z",
+  "updated_at": "2026-11-20T13:09:30.802302Z"
+}

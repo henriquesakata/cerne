@@ -1,0 +1,21 @@
+{
+  "id": "F-0610",
+  "title": "gauntlet record sincroniza sozinho: puxa o result antes de gravar a linha e envia depois",
+  "module": "",
+  "state": "approved",
+  "facets": [
+    "code"
+  ],
+  "components": [
+    "gauntlet",
+    "cli",
+    "push"
+  ],
+  "capabilities": [
+    "C-0004"
+  ],
+  "from_idea": "I-0078",
+  "origin": "agent",
+  "created_at": "2026-12-13T13:51:20.358845Z",
+  "updated_at": "2026-12-13T13:52:39.057982Z"
+}

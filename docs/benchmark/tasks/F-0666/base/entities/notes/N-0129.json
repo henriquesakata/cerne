@@ -1,0 +1,17 @@
+{
+  "id": "N-0129",
+  "title": "Script de gancho que pode estar rodando se troca por arquivo temporário e rename, nunca reescrito no lugar",
+  "state": "active",
+  "informs": [
+    "F-0477"
+  ],
+  "facets": [
+    "code"
+  ],
+  "components": [
+    "hooks",
+    "golden-path"
+  ],
+  "created_at": "2026-11-20T17:41:00.972775Z",
+  "updated_at": "2026-11-20T17:41:00.972775Z"
+}

@@ -1,0 +1,20 @@
+{
+  "id": "N-0053",
+  "title": "Pendência (P-) é débito com origem; ideia (I-) é especulação sem origem — filas separadas",
+  "state": "active",
+  "informs": [
+    "F-0322",
+    "F-0312"
+  ],
+  "facets": [
+    "process"
+  ],
+  "components": [
+    "pending",
+    "idea",
+    "authoring"
+  ],
+  "durable": true,
+  "created_at": "2026-11-02T21:04:54.567267Z",
+  "updated_at": "2026-11-20T15:08:19.034227Z"
+}

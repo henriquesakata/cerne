@@ -1,0 +1,18 @@
+{
+  "id": "N-0126",
+  "title": "Go: os.File.Fd() na cópia de um listener deixa o listener original bloqueante",
+  "state": "active",
+  "informs": [
+    "F-0478"
+  ],
+  "facets": [
+    "code"
+  ],
+  "components": [
+    "server",
+    "go",
+    "ui-restart"
+  ],
+  "created_at": "2026-11-20T15:19:12.325008Z",
+  "updated_at": "2026-11-20T15:19:12.325008Z"
+}

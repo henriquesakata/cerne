@@ -1,0 +1,13 @@
+{
+  "id": "N-0015",
+  "title": "Investigação de erro",
+  "state": "active",
+  "facets": [
+    "process"
+  ],
+  "components": [
+    "prompt"
+  ],
+  "created_at": "2026-07-07T05:47:25.873533Z",
+  "updated_at": "2026-11-20T15:07:15.725882Z"
+}

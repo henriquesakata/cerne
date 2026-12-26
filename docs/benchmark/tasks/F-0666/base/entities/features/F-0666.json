@@ -1,0 +1,18 @@
+{
+  "id": "F-0666",
+  "title": "Perguntas ao cerne guide no registro de consultas: o que os agentes perguntam e quando a resposta não serviu",
+  "module": "",
+  "state": "approved",
+  "facets": [
+    "code"
+  ],
+  "components": [
+    "search"
+  ],
+  "capabilities": [
+    "C-0006"
+  ],
+  "origin": "human",
+  "created_at": "2026-12-19T01:30:22.55553Z",
+  "updated_at": "2026-12-19T01:32:15.625878Z"
+}

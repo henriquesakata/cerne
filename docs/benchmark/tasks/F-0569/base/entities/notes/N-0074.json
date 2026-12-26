@@ -1,0 +1,18 @@
+{
+  "id": "N-0074",
+  "title": "Teste ao vivo no Cursor: o chat novo cai no workspace padrão, não no fixture aberto",
+  "state": "active",
+  "informs": [
+    "F-0428"
+  ],
+  "facets": [
+    "process"
+  ],
+  "components": [
+    "cursor",
+    "harness",
+    "gauntlet"
+  ],
+  "created_at": "2026-11-14T18:20:13.566153Z",
+  "updated_at": "2026-11-14T18:20:13.566153Z"
+}

@@ -1,0 +1,18 @@
+{
+  "id": "N-0056",
+  "title": "Custo do Gauntlet: ~8% do lote, ~20% em mudança pequena — barra não aplicável para o trivial",
+  "state": "active",
+  "informs": [
+    "F-0384",
+    "F-0378"
+  ],
+  "facets": [
+    "process"
+  ],
+  "components": [
+    "gauntlet",
+    "cost"
+  ],
+  "created_at": "2026-11-13T12:37:30.625044Z",
+  "updated_at": "2026-11-13T12:37:30.625044Z"
+}

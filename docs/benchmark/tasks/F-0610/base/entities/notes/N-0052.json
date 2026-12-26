@@ -1,0 +1,16 @@
+{
+  "id": "N-0052",
+  "title": "Gate humano remoto: direção é procuração in-band carimbada, não canal próprio",
+  "state": "active",
+  "facets": [
+    "process"
+  ],
+  "components": [
+    "gates",
+    "hooks",
+    "cli"
+  ],
+  "durable": true,
+  "created_at": "2026-11-02T17:54:27.53954Z",
+  "updated_at": "2026-11-02T17:54:27.53954Z"
+}

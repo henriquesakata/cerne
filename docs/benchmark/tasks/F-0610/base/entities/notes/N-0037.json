@@ -1,0 +1,17 @@
+{
+  "id": "N-0037",
+  "title": "Chat do Backlog com leitura de código: turno ~225s perto do teto de 300s; ancoragem caminho:linha confirmada",
+  "state": "active",
+  "informs": [
+    "F-0258"
+  ],
+  "facets": [
+    "process"
+  ],
+  "components": [
+    "backlog-chat",
+    "llm"
+  ],
+  "created_at": "2026-08-10T14:51:44.834322Z",
+  "updated_at": "2026-11-20T15:08:00.924235Z"
+}
