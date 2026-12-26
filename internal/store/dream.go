@@ -168,6 +168,17 @@ type DreamProposal struct {
 	// A "check" proposal of the pass over the notes (F-0736): Target is the
 	// note and Proof quotes the rule in it.
 	Check *DreamCheck `json:"check,omitempty"`
+
+	// A "lessons" proposal (F-0752): Target is the component, Text the page.
+	Lessons *DreamLessons `json:"lessons,omitempty"`
+}
+
+// DreamLessons is what the pass of a lessons page read: every card, when, and
+// the hash of the page then in force, "" with none.
+type DreamLessons struct {
+	Cards []string  `json:"cards"`
+	Until time.Time `json:"until"`
+	Base  string    `json:"base,omitempty"`
 }
 
 func readDream(path string) ([]DreamProposal, error) {

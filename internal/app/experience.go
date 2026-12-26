@@ -106,6 +106,8 @@ type ExperienceItem struct {
 type ExperiencesReport struct {
 	Items []ExperienceItem `json:"items"`
 	Total int              `json:"total"`
+	// Lessons is the lessons page of the component asked for (F-0752).
+	Lessons *LessonsPage `json:"lessons,omitempty"`
 }
 
 // Experiences lists the cards with an experience document in the index at
@@ -144,6 +146,9 @@ func Experiences(repoDir, dbPath, q, component string, limit int) (ExperiencesRe
 		return strings.Compare(b.f.ID, a.f.ID)
 	})
 	rep := ExperiencesReport{Items: []ExperienceItem{}, Total: len(cards)}
+	if page, ok := LessonsPageOf(repoDir, component); ok {
+		rep.Lessons = &page
+	}
 	notes := activeNotes(repoDir)
 	for _, c := range cards[:min(len(cards), limit)] {
 		if p, err := precedentIn(repoDir, c.f.ID, facts, notes); err == nil {
