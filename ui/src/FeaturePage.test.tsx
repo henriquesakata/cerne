@@ -93,6 +93,10 @@ vi.mock('./MermaidView', () => ({
   default: ({ name }: { name: string }) => <div data-testid="mermaid-view">{name}</div>,
 }))
 
+// Draws the first document's diagram; the next one is still being drawn.
+const renderMermaid = vi.hoisted(() => vi.fn())
+vi.mock('./mermaidRender', () => ({ renderMermaid }))
+
 vi.mock('./live', () => ({
   useLiveVersion: () => live.version,
 }))
@@ -2308,5 +2312,24 @@ describe('FeaturePage: marca do card aprovado já planejado (F-0674)', () => {
     const meta = document.querySelector('.feature-meta') as HTMLElement
     expect(meta).toHaveTextContent('passagem HO-0034 de agent:m-9994a981 há 17 horas, ninguém pegou ainda')
     expect(meta).toHaveTextContent('Próximo passo: implementar F-0659')
+  })
+})
+
+describe('FeaturePage diagrams in the documents (F-0761)', () => {
+  // F-0761 crit. 6
+  it('does not keep the diagram of one tab of a concluded card on another', async () => {
+    renderMermaid.mockReset()
+    renderMermaid.mockResolvedValueOnce({ id: 'm1', svg: '<svg data-testid="diagram"></svg>' })
+    renderMermaid.mockReturnValue(new Promise(() => {}))
+    const block = (name: string) => '```mermaid\ngraph TD\n  ' + name + '\n```'
+    payload = detail('done')
+    payload.docs = { spec: block('spec'), plan: block('plan'), result: block('result') }
+    payload.docs_real = { spec: true, plan: true, result: true }
+    render(<FeaturePage id="F-0221" />)
+    await screen.findByTestId('diagram')
+
+    fireEvent.click(screen.getByRole('button', { name: /^Plano/ }))
+    expect(screen.queryByTestId('diagram')).not.toBeInTheDocument()
+    expect(document.querySelector('article.doc pre')).toHaveTextContent('plan')
   })
 })

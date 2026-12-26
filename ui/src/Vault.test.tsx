@@ -41,10 +41,14 @@ vi.mock('./vault-doc', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./vault-doc')>()),
   loadVaultDoc: (id: string, doc?: string) => loadVaultDoc(id, doc),
 }))
+const live = vi.hoisted(() => ({ version: 0 }))
 vi.mock('./live', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./live')>()),
-  useLiveVersion: () => 0,
+  useLiveVersion: () => live.version,
 }))
+// Draws the first document's diagram; the next one is still being drawn.
+const renderMermaid = vi.hoisted(() => vi.fn())
+vi.mock('./mermaidRender', () => ({ renderMermaid }))
 vi.mock('./Backlinks', () => ({
   default: ({ id, href }: { id: string; href?: (k: string, i: string) => string }) => (
     <p>
@@ -313,5 +317,25 @@ describe('Vault editor entries (F-0464 critic C-6)', () => {
     const opts = screen.getAllByRole('option')
     expect(opts.map((o) => o.querySelector('.card-id')?.textContent)).toEqual(['D-0001', 'D-0002'])
     expect(opts[1].querySelector('.chip')).toHaveTextContent('Substituída')
+  })
+})
+
+describe('Vault diagrams (F-0761)', () => {
+  // F-0761 crit. 6
+  it('does not keep the diagram of the plan when the stage moves the view to the result', async () => {
+    renderMermaid.mockReset()
+    renderMermaid.mockResolvedValueOnce({ id: 'm1', svg: '<svg data-testid="diagram"></svg>' })
+    renderMermaid.mockReturnValue(new Promise(() => {}))
+    const block = (name: string) => '```mermaid\ngraph TD\n  ' + name + '\n```'
+    docs['F-0001'] = mk('F-0001', { kind: 'feature', doc: 'plan', state: 'in_development', content: block('plan') })
+    window.location.hash = '#/vault/F-0001'
+    const { rerender } = render(<Vault hash="#/vault/F-0001" />)
+    await screen.findByTestId('diagram')
+
+    docs['F-0001'] = mk('F-0001', { kind: 'feature', doc: 'result', state: 'done', content: block('result') })
+    live.version = 1
+    rerender(<Vault hash="#/vault/F-0001" />)
+    await waitFor(() => expect(document.querySelector('.vault-doc-body pre')).toHaveTextContent('result'))
+    expect(screen.queryByTestId('diagram')).not.toBeInTheDocument()
   })
 })
