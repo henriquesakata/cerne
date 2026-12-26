@@ -2174,6 +2174,9 @@ a.badge-mirror:hover, a.badge-mirror:focus-visible { text-decoration: underline;
 .doc hr { border: none; border-top: 1px solid var(--border-soft); margin: 1.5em 0; }
 
 .doc img { max-width: 100%; height: auto; }
+/* a project image (F-0760), wherever the document renders */
+.md-img { max-width: 100%; height: auto; }
+.md-img-missing { display: inline-block; padding: 0.25rem 0.5rem; border: 1px dashed var(--border); border-radius: 6px; color: var(--muted); font-size: 0.9rem; }
 
 .doc strong { font-weight: 600; }
 
