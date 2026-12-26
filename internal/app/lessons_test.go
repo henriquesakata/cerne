@@ -63,7 +63,7 @@ func TestLessonsPass_WhoIsRead(t *testing.T) {
 	if pass.Delivered != 20 || pass.Rejected != 1 || len(pass.Cards) != 21 || pass.Cards[0] != "F-1001" || pass.Cards[20] != "F-2001" {
 		t.Fatalf("pass = %+v; want the 20 delivered, newest first, then the rejected one", pass)
 	}
-	prompt := BuildLessonsPrompt(repoDir, pass, "answer.json")
+	prompt := BuildLessonsPrompt(store.DocsLanguage(repoDir), repoDir, pass, "answer.json")
 	for _, want := range []string{"lesson 19", "the reminder fired for nothing", `<cerne-source id="F-1001"`, "answer.json", "Brazilian Portuguese"} {
 		if !strings.Contains(prompt, want) {
 			t.Errorf("the request lacks %q", want)
@@ -199,6 +199,10 @@ func TestLessonsPage_AcceptAndRedo(t *testing.T) {
 		t.Fatalf("sources = %v; want the page among the hits", got)
 	}
 
+	// One delivered before the page that only now has the component is not new.
+	for i := range 10 {
+		seedDreamCard(t, repoDir, fmt.Sprintf("F-%04d", 4001+i), domain.StateDone, "", cardResult("- old"), []string{"hooks"}, "feature.completed", lessonsDay)
+	}
 	if due := LessonsToRedo(repoDir); len(due) != 0 {
 		t.Fatalf("due = %+v with 1 new card", due) // F-2003
 	}
@@ -233,7 +237,7 @@ func TestLessonsPage_AcceptAndRedo(t *testing.T) {
 
 	events, _ := store.ReadEvents(repoDir)
 	rep, err := DreamPasses(repoDir, events, time.Now().Add(-time.Hour), time.Now().Add(time.Hour))
-	if err != nil || len(rep.Passes) != 2 || rep.Passes[0].Type != "lessons" || rep.Passes[0].Accepted != 1 || rep.Passes[0].Read != 21 {
+	if err != nil || len(rep.Passes) != 2 || rep.Passes[0].Type != "lessons" || rep.Passes[0].Accepted != 1 || rep.Passes[0].Read != 31 || rep.Passes[1].Read != 21 {
 		t.Fatalf("passes = %+v, %v", rep.Passes, err)
 	}
 

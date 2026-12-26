@@ -20,14 +20,14 @@ func lessonsProject(t *testing.T, mode string, n int) (projDir, repoDir string) 
 	t.Helper()
 	projDir, repoDir = dreamPassProject(t, mode)
 	for i := range n {
-		addLessonsCard(t, repoDir, 7001+i)
+		addLessonsCard(t, repoDir, 7001+i, time.Hour)
 	}
 	return projDir, repoDir
 }
 
-func addLessonsCard(t *testing.T, repoDir string, n int) {
+func addLessonsCard(t *testing.T, repoDir string, n int, age time.Duration) {
 	t.Helper()
-	id, at := fmt.Sprintf("F-%04d", n), time.Now().Add(-time.Hour)
+	id, at := fmt.Sprintf("F-%04d", n), time.Now().Add(-age)
 	if err := store.SaveFeature(repoDir, store.Feature{ID: id, Title: "Hook " + id, State: domain.StateDone, Components: []string{"hooks"}, CreatedAt: at, UpdatedAt: at}); err != nil {
 		t.Fatal(err)
 	}
@@ -56,7 +56,7 @@ func TestDreamLessonsCommand(t *testing.T) {
 	if out, err := run("dream", "--lessons", "hooks"); err == nil || !strings.Contains(err.Error(), "has 19") {
 		t.Fatalf("19 cards: %v\n%s", err, out)
 	}
-	addLessonsCard(t, repoDir, 7020)
+	addLessonsCard(t, repoDir, 7020, time.Hour)
 	out, err := run("dream", "--lessons", "hooks")
 	if err != nil || !strings.Contains(out, "20 delivered card(s) and 0 rejected one(s) to read, ~") || !strings.Contains(out, "confirm with the person") {
 		t.Fatalf("%v\n%s", err, out)
@@ -95,10 +95,13 @@ func TestDreamLessonsCommand(t *testing.T) {
 		t.Fatalf("search:\n%s", out)
 	}
 	for i := range 10 {
-		addLessonsCard(t, repoDir, 8001+i)
+		addLessonsCard(t, repoDir, 8001+i, 0)
 	}
 	if out, _ = run("dream", "pending"); !strings.Contains(out, "The lessons page of hooks can be redone: 10 card(s)") {
 		t.Fatalf("pending:\n%s", out)
+	}
+	if out, _ = run("dream", "pending", "--json"); !strings.Contains(out, "[]") || !strings.Contains(out, "can be redone") { // the second on stderr
+		t.Fatalf("pending --json:\n%s", out)
 	}
 }
 

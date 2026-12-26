@@ -97,48 +97,60 @@ type RawLesson struct {
 // ParseLessons reads the agent's answer.
 func ParseLessons(reply string) ([]RawLesson, error) { return parseDreamAnswer[RawLesson](reply) }
 
-// lessonsCards is the cards of the component that a page is written from,
-// newest first: the delivered ones with something to say and the rejected ones
-// with a reason, up to until. skip leaves out the ones already read.
-func lessonsCards(repoDir, component string, until time.Time, skip []string) (delivered, rejected []DreamSession, err error) {
-	feats, err := store.LoadAllFeatures(repoDir)
-	if err != nil {
-		return nil, nil, err
+// lessonsBase is what the cards of any component are read from.
+type lessonsBase struct {
+	repoDir string
+	feats   []store.Feature
+	events  []domain.Event
+	facts   eventFacts
+	notes   []store.Note
+}
+
+func loadLessonsBase(repoDir string) (b lessonsBase, err error) {
+	b.repoDir = repoDir
+	if b.feats, err = store.LoadAllFeatures(repoDir); err != nil {
+		return b, err
 	}
-	events, err := store.ReadEvents(repoDir)
-	if err != nil {
-		return nil, nil, err
+	if b.events, err = store.ReadEvents(repoDir); err != nil {
+		return b, err
 	}
-	facts, notes := newEventFacts(events), activeNotes(repoDir)
+	b.facts, b.notes = newEventFacts(b.events), activeNotes(repoDir)
+	return b, nil
+}
+
+// cards is the cards of the component that a page is written from, newest
+// first: the delivered ones with something to say and the rejected ones with a
+// reason, after since and up to until.
+func (b lessonsBase) cards(component string, since, until time.Time) (delivered, rejected []DreamSession) {
 	parents := map[string]bool{}
-	for _, f := range feats {
+	for _, f := range b.feats {
 		parents[f.Parent] = true
 	}
 	refused := map[string]domain.Event{}
-	for _, e := range events {
+	for _, e := range b.events {
 		if e.Type == "feature.rejected" {
 			refused[e.EntityID] = e
 		}
 	}
-	for _, f := range feats {
-		if parents[f.ID] || !slices.Contains(f.Components, component) || slices.Contains(skip, f.ID) {
+	for _, f := range b.feats {
+		if parents[f.ID] || !slices.Contains(f.Components, component) {
 			continue
 		}
 		switch f.State {
 		case domain.StateImplemented, domain.StateDone:
-			at := facts.completed[f.ID]
+			at := b.facts.completed[f.ID]
 			if at.IsZero() {
 				at = f.UpdatedAt
 			}
-			if at.After(until) {
+			if !at.After(since) || at.After(until) {
 				continue
 			}
-			p, err := precedentIn(repoDir, f.ID, facts, notes)
-			if text := cardDigest(repoDir, f, p, err); text != "" {
+			p, err := precedentIn(b.repoDir, f.ID, b.facts, b.notes)
+			if text := cardDigest(b.repoDir, f, p, err); text != "" {
 				delivered = append(delivered, DreamSession{ID: f.ID, Text: text, Date: at})
 			}
 		case domain.StateRejected:
-			if e := refused[f.ID]; e.Payload["reason"] != "" && !e.At.After(until) {
+			if e := refused[f.ID]; e.Payload["reason"] != "" && e.At.After(since) && !e.At.After(until) {
 				rejected = append(rejected, DreamSession{ID: f.ID, Date: e.At, Text: fmt.Sprintf("Rejected card %s: %s\n- rejected because: %s\n", f.ID, cutRedacted(f.Title, 0), cutRedacted(e.Payload["reason"], 0))})
 			}
 		}
@@ -146,7 +158,7 @@ func lessonsCards(repoDir, component string, until time.Time, skip []string) (de
 	newest := func(a, b DreamSession) int { return cmp.Or(b.Date.Compare(a.Date), strings.Compare(b.ID, a.ID)) }
 	slices.SortFunc(delivered, newest)
 	slices.SortFunc(rejected, newest)
-	return delivered, rejected, nil
+	return delivered, rejected
 }
 
 // BuildLessonsPass reads the cards of the component up to now. It refuses a
@@ -157,10 +169,11 @@ func BuildLessonsPass(repoDir, component string, now time.Time) (LessonsPass, er
 	if err := lessonsWaiting(repoDir, pass.Component); err != nil {
 		return pass, err
 	}
-	delivered, rejected, err := lessonsCards(repoDir, pass.Component, now, nil)
+	base, err := loadLessonsBase(repoDir)
 	if err != nil {
 		return pass, err
 	}
+	delivered, rejected := base.cards(pass.Component, time.Time{}, now)
 	if len(delivered) < lessonsMinCards {
 		return pass, fmt.Errorf("%w: %q has %d, and a lessons page needs %d (see 'cerne tags')", ErrLessonsFewCards, pass.Component, len(delivered), lessonsMinCards)
 	}
@@ -192,7 +205,7 @@ func lessonsWaiting(repoDir, component string) error {
 // BuildLessonsPrompt is the request of a pass: what the page is for, its four
 // parts, the page in force when there is one, the format of the answer and the
 // cards, each quoted as data.
-func BuildLessonsPrompt(repoDir string, pass LessonsPass, answerPath string) string {
+func BuildLessonsPrompt(l doclang.Lang, repoDir string, pass LessonsPass, answerPath string) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "You are writing the lessons page of the component %q of one project, from its %d delivered cards and %d rejected ones, all below.\n", pass.Component, pass.Delivered, pass.Rejected)
 	b.WriteString("Who reads it: an agent about to plan a card of this component, and the people of the project. It must keep them from repeating what already cost rework, a lost round or a critic's finding.\n\n")
@@ -209,7 +222,7 @@ func BuildLessonsPrompt(repoDir string, pass LessonsPass, answerPath string) str
 	for i, text := range pass.texts {
 		b.WriteString(promptdata.Wrap("card", pass.Cards[i], text) + "\n")
 	}
-	b.WriteString(doclang.Reply(store.DocsLanguage(repoDir)))
+	b.WriteString(doclang.Reply(l))
 	return b.String()
 }
 
@@ -399,7 +412,6 @@ type LessonsPage struct {
 	Text      string    `json:"text"`
 	WrittenAt time.Time `json:"written_at"` // when its cards were read
 	Cards     int       `json:"cards"`      // how many were read
-	read      []string
 }
 
 func lessonsHash(text string) string { return fmt.Sprintf("%x", sha256.Sum256([]byte(text))) }
@@ -418,9 +430,8 @@ func LessonsPageOf(repoDir, component string) (LessonsPage, bool) {
 		return LessonsPage{}, false
 	}
 	body, ok := ask.ReadWikiPage(repoDir, "lessons/"+component)
-	read := wiki.ParseProvenance(data).Sources
 	at, _ := time.Parse(time.RFC3339, doccheck.FrontmatterValue(data, "written_at"))
-	return LessonsPage{Component: component, Text: body, WrittenAt: at, Cards: len(read), read: read}, ok
+	return LessonsPage{Component: component, Text: body, WrittenAt: at, Cards: len(wiki.ParseProvenance(data).Sources)}, ok
 }
 
 // writeLessons puts the accepted page in force, stamped with the cards read.
@@ -466,13 +477,20 @@ type LessonsDue struct {
 // nothing.
 func LessonsToRedo(repoDir string) []LessonsDue {
 	files, _ := filepath.Glob(lessonsPath(repoDir, "*"))
+	if len(files) == 0 {
+		return nil
+	}
+	base, err := loadLessonsBase(repoDir)
+	if err != nil {
+		return nil
+	}
 	var due []LessonsDue
 	for _, f := range files {
 		page, ok := LessonsPageOf(repoDir, strings.TrimSuffix(filepath.Base(f), ".md"))
 		if !ok || lessonsWaiting(repoDir, page.Component) != nil {
 			continue
 		}
-		if fresh, _, err := lessonsCards(repoDir, page.Component, time.Now(), page.read); err == nil && len(fresh) >= lessonsDueCards {
+		if fresh, _ := base.cards(page.Component, page.WrittenAt, time.Now()); len(fresh) >= lessonsDueCards {
 			due = append(due, LessonsDue{page.Component, len(fresh)})
 		}
 	}

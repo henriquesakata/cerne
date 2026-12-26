@@ -3,6 +3,7 @@ package cli
 import (
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"time"
@@ -50,7 +51,7 @@ func runDreamLessons(cmd *cobra.Command, dir, component string, ingest, yes bool
 	if err != nil {
 		return err
 	}
-	prompt := app.BuildLessonsPrompt(ctx.repoDir, pass, lessonsAnswerRel)
+	prompt := app.BuildLessonsPrompt(store.DocsLanguage(ctx.repoDir), ctx.repoDir, pass, lessonsAnswerRel)
 	out := cmd.OutOrStdout()
 	fmt.Fprintf(out, "Lessons of %s: %d delivered card(s) and %d rejected one(s) to read, ~%d tokens (estimate: half of the characters, plus room for the answer).\n",
 		pass.Component, pass.Delivered, pass.Rejected, app.EstimateLinkTokens([]string{prompt}))
@@ -133,9 +134,9 @@ func printLessons(cmd *cobra.Command, v app.DreamView) {
 }
 
 // printLessonsDue says which pages have enough new cards to be redone.
-func printLessonsDue(cmd *cobra.Command, due []app.LessonsDue) {
+func printLessonsDue(w io.Writer, due []app.LessonsDue) {
 	for _, d := range due {
-		fmt.Fprintf(cmd.OutOrStdout(), "The lessons page of %s can be redone: %d card(s) delivered since it was written — 'cerne dream --lessons %s'.\n", d.Component, d.Cards, d.Component)
+		fmt.Fprintf(w, "The lessons page of %s can be redone: %d card(s) delivered since it was written — 'cerne dream --lessons %s'.\n", d.Component, d.Cards, d.Component)
 	}
 }
 

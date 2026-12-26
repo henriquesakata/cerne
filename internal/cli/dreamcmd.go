@@ -366,17 +366,18 @@ func newDreamPendingCmd(dir *string) *cobra.Command {
 				if open == nil {
 					open = []app.DreamView{}
 				}
+				printLessonsDue(cmd.ErrOrStderr(), queue.LessonsDue)
 				enc := json.NewEncoder(out)
 				enc.SetIndent("", "  ")
 				return enc.Encode(open)
 			}
 			if len(open) == 0 {
 				fmt.Fprintln(out, "No open dream proposals.")
-				printLessonsDue(cmd, queue.LessonsDue)
+				printLessonsDue(out, queue.LessonsDue)
 				return nil
 			}
 			printDreamNotesSums(out, open)
-			defer printLessonsDue(cmd, queue.LessonsDue)
+			defer printLessonsDue(out, queue.LessonsDue)
 			for _, v := range printDreamConditions(out, open) {
 				if v.Kind == "lessons" && !v.Stale() {
 					printLessons(cmd, v)

@@ -43,7 +43,7 @@ const ptBR = {
   // F-0618: the proposals of the pass over the sessions, on the Notes tab.
   dream: {
     screen: 'Dreaming',
-    intro: 'O dreaming é a passada do cerne pelas sessões recentes ou pelas próprias notas. O que se repete nas sessões, e a nota que já não ajuda, vira proposta de mudança nas notas. Nada muda até você aceitar.',
+    intro: 'O dreaming é a passada do cerne pelas sessões recentes, pelas próprias notas ou pelos cards de um componente. O que se repete nas sessões, e a nota que já não ajuda, vira proposta de mudança nas notas. Nada muda até você aceitar.',
     waiting: (n: number) => (n === 1 ? '1 proposta do dreaming para decidir' : `${n} propostas do dreaming para decidir`),
     listLabel: {
       open: (n: number) => `Propostas para decidir (${n})`,
@@ -3278,7 +3278,7 @@ const en: Messages = {
   // F-0618: the proposals of the pass over the sessions, on the Notes tab.
   dream: {
     screen: 'Dreaming',
-    intro: "Dreaming is cerne's pass over the recent sessions or over the notes themselves. What repeats across the sessions, and a note that no longer helps, becomes a proposed change to the notes. Nothing changes until you accept.",
+    intro: "Dreaming is cerne's pass over the recent sessions, the notes themselves or the cards of a component. What repeats across the sessions, and a note that no longer helps, becomes a proposed change to the notes. Nothing changes until you accept.",
     waiting: (n: number) => (n === 1 ? '1 dreaming proposal to decide' : `${n} dreaming proposals to decide`),
     listLabel: {
       open: (n: number) => `Proposals to decide (${n})`,
