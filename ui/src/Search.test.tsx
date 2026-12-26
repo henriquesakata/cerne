@@ -28,12 +28,17 @@ const current: SearchHit[] = [
   { entity_id: 'N-0007', kind: 'note', state: 'active', doc: 'doc', title: 'Nota vigente', snippet: 'vale' },
 ]
 
+const inForce = (id: string): SearchHit => ({ ...current[0], entity_id: id, title: `Nota ${id}` })
+const fullGroup = ['N-0001', 'N-0002', 'N-0003', 'N-0004', 'N-0005'].map(inForce)
+
 vi.mock('./api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./api')>()),
   search: vi.fn(async (q: string) =>
     q === 'vale'
       ? { current, results: [...hits, ...current] }
-      : q === 'so-grupo'
+      : q === 'cheio'
+        ? { current: fullGroup, results: [inForce('N-0002'), ...hits, inForce('N-0005')] }
+        : q === 'so-grupo'
         ? { current, results: current }
         : q === 'fraco'
         ? { current: [...current, ...hits], results: hits, weak_in_force: true }
@@ -158,6 +163,29 @@ describe('Search — nada em vigor', () => {
     render(<Search initialQuery="vale" />)
     await screen.findByText('N-0007')
     expect(screen.queryByText('Nada em vigor cobre esta busca.')).toBeNull()
+  })
+})
+
+// F-0756 crit. 1, 2, 3, 5: três itens em vigor, a lista e o resto do grupo.
+describe('Search — grupo em vigor com mais de três itens', () => {
+  afterEach(() => localStorage.clear())
+
+  it.each([
+    ['pt-BR', ['Vale hoje', 'Outros resultados', 'Também vale hoje']],
+    ['en', ['In force now', 'Other results', 'Also in force']],
+  ])('%s: divide o grupo em volta da lista, sem repetir nem sumir', async (lang, titles) => {
+    localStorage.setItem('cerne-lang', lang)
+    render(
+      <I18nProvider>
+        <Search initialQuery="cheio" />
+      </I18nProvider>,
+    )
+    await screen.findByText('F-0195')
+    const parts = screen.getAllByRole('heading', { level: 2 })
+    expect(parts.map((h) => h.textContent)).toEqual(titles)
+    expect(
+      parts.map((h) => Array.from(h.parentElement!.querySelectorAll('.card-id'), (e) => e.textContent)),
+    ).toEqual([['N-0001', 'N-0002', 'N-0003'], ['F-0195', 'N-0005'], ['N-0004']])
   })
 })
 

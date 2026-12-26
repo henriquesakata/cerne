@@ -57,7 +57,8 @@ func dreamDecisionStatus(err error) int {
 }
 
 // handleDreamAccept is POST /api/dream/proposals/{n}/accept: 200
-// {"proposal","id","diff","memory_dir","edit","also","record"}. The body, {"keep"}, is the side
+// {"proposal","id","diff","memory_dir","edit","also","record"}. The body is {"keep","module"}:
+// module is the one of the card a check opens (B-0169), and keep is the side
 // that holds of a contradiction (F-0735), or "both" (F-0740), whose second new
 // note is "also".
 func handleDreamAccept(w http.ResponseWriter, r *http.Request, repoDir, projDir, num string) {
@@ -71,10 +72,11 @@ func handleDreamAccept(w http.ResponseWriter, r *http.Request, repoDir, projDir,
 		return
 	}
 	var req struct {
-		Keep string `json:"keep"`
+		Keep   string `json:"keep"`
+		Module string `json:"module"`
 	}
-	_ = json.NewDecoder(r.Body).Decode(&req) // only a contradiction takes one
-	got, err := app.AcceptDream(repoDir, projDir, filepath.Dir(repoDir), instr, num, req.Keep)
+	_ = json.NewDecoder(r.Body).Decode(&req) // most kinds take no answer
+	got, err := app.AcceptDream(repoDir, projDir, filepath.Dir(repoDir), instr, num, req.Keep, req.Module)
 	if err != nil {
 		writeJSON(w, dreamDecisionStatus(err), errorBody(err.Error()))
 		return

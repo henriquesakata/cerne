@@ -29,8 +29,9 @@ type Asked = { p: DreamProposal; error?: string }
 // Several at once (F-0724) is for the notes of the project: a personal proposal
 // or an instruction gives back something the person must read, and a stale one
 // can only be rejected.
-// A contradiction waits for a side, so it is never in a batch (F-0735).
-const canMark = (p: DreamProposal) => p.scope === 'project' && p.kind !== 'instruction' && p.kind !== 'conflict' && !p.stale_why
+// A contradiction waits for a side, so it is never in a batch (F-0735), and so
+// does a check that waits for the module of its card (B-0169).
+const canMark = (p: DreamProposal) => p.scope === 'project' && p.kind !== 'instruction' && p.kind !== 'conflict' && !p.modules && !p.stale_why
 
 // A proposal that only says when a note holds is listed under that condition
 // (F-0748); "" for any other.
@@ -131,21 +132,21 @@ export default function Dreaming({ hash }: { hash: string }) {
   // The server commits before it answers, and the queue is reread on that
   // commit: a decision on its way keeps its proposal on the panel (crit. 18).
   const p = open.find((o) => dreamRef(o) === ref) ?? (busy ? ask.p : undefined)
-  const send = async (proposal: DreamProposal, action: 'accept' | 'reject', after: string[], keep?: string, reason?: string) => {
+  const send = async (proposal: DreamProposal, action: 'accept' | 'reject', after: string[], keep?: string, reason?: string, module?: string) => {
     const at = dreamRef(proposal)
     setAsked((a) => ({ ...a, [at]: { p: proposal } }))
     // Only what the person said goes: the side that holds, or that both do.
-    const r = await (keep ? decideDream(at, action, '', keep) : reason ? decideDream(at, action, reason) : decideDream(at, action))
+    const r = await (module ? decideDream(at, action, '', undefined, module) : keep ? decideDream(at, action, '', keep) : reason ? decideDream(at, action, reason) : decideDream(at, action))
     if (r.ok) {
       setDone((d) => ({ ...d, [at]: { p: proposal, after, res: action === 'accept' ? r : undefined, keep, left: at !== ref } }))
       setAsked(({ [at]: _, ...rest }) => rest)
     } else setAsked((a) => ({ ...a, [at]: { p: proposal, error: r.error } }))
     return r
   }
-  const decide = async (proposal: DreamProposal, action: 'accept' | 'reject', keep?: string, reason?: string) => {
+  const decide = async (proposal: DreamProposal, action: 'accept' | 'reject', keep?: string, reason?: string, module?: string) => {
     if (busy || batch) return
     const refs = open.map(dreamRef)
-    await send(proposal, action, refs.slice(refs.indexOf(ref) + 1), keep, reason)
+    await send(proposal, action, refs.slice(refs.indexOf(ref) + 1), keep, reason, module)
     void load.reload()
   }
   const markable = open.filter(canMark)
@@ -306,7 +307,7 @@ export default function Dreaming({ hash }: { hash: string }) {
           {decided ? (
             <Decided d={decided} next={next} heading={panel} />
           ) : p ? (
-            <Proposal key={ref} p={p} heading={panel} busy={busy || !!batch} error={ask?.error} decide={(action, keep, reason) => void decide(p, action, keep, reason)} />
+            <Proposal key={ref} p={p} heading={panel} busy={busy || !!batch} error={ask?.error} decide={(action, keep, reason, module) => void decide(p, action, keep, reason, module)} />
           ) : pastOne ? (
             <Past key={ref} p={pastOne} heading={panel} />
           ) : ref && history.data === null ? (
@@ -379,10 +380,12 @@ function Title({ p }: { p: DreamProposal }) {
 type Heading = React.RefObject<HTMLHeadingElement | null>
 
 // The buttons lock with aria-disabled, which keeps the focus on the pressed one (F-0302).
-type Decide = (action: 'accept' | 'reject', keep?: string, reason?: string) => void
+type Decide = (action: 'accept' | 'reject', keep?: string, reason?: string, module?: string) => void
 
 function Proposal({ p, heading, busy, error, decide }: { p: DreamProposal; heading: Heading; busy: boolean; error?: string; decide: Decide }) {
   const { t } = useT()
+  const [module, setModule] = useState('')
+  const asks = !p.stale_why && !!p.modules // the card's module, which nothing says (B-0169)
   const bothHold = p.kind === 'conflict' && !p.stale_why && !!p.sides // answered beside the quotes
   return (
     <>
@@ -390,8 +393,15 @@ function Proposal({ p, heading, busy, error, decide }: { p: DreamProposal; headi
         <p className="dreaming-row-meta"><Meta p={p} head /></p>
         <h2 ref={heading} tabIndex={-1}><Title p={p} /></h2>
         <Blocked p={p} />
+        {asks && <label className="dream-module">
+          {t.dream.checkModule}
+          <select className="settings-select" value={module} onChange={(e) => setModule(e.target.value)}>
+            <option value="" disabled>{t.dream.checkModulePick}</option>
+            {p.modules!.map((m) => <option key={m}>{m}</option>)}
+          </select>
+        </label>}
         {!bothHold && <p className="dream-actions">
-          {!p.stale_why && p.kind !== 'conflict' && <button type="button" className="queue-btn-primary" aria-disabled={busy || undefined} onClick={() => decide('accept')}>{t.dream.accept}</button>}
+          {!p.stale_why && p.kind !== 'conflict' && <button type="button" className="queue-btn-primary" aria-disabled={busy || (asks && !module) || undefined} onClick={() => { if (!asks || module) decide('accept', undefined, undefined, module || undefined) }}>{t.dream.accept}</button>}
           <button type="button" className="queue-btn" aria-disabled={busy || undefined} onClick={() => decide('reject')}>{t.dream.reject}</button>
         </p>}
         {error && <p role="alert" className="form-error">{error}</p>}

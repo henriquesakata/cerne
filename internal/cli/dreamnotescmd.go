@@ -294,6 +294,9 @@ func printDreamNote(out io.Writer, v app.DreamView) {
 			return
 		}
 		line("accepting", "opens a card for the check; "+v.Target+" does not change")
+		if len(v.Modules) > 0 {
+			line("module", fmt.Sprintf("say which one the card is of (%s): cerne dream accept %s --module <module>", strings.Join(v.Modules, ", "), app.DreamLabel(v.DreamProposal)))
+		}
 		line("rule", k.Rule)
 		kind := "a " + k.How + " in " + k.Where
 		if k.Warns {

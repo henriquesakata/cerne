@@ -293,9 +293,10 @@ func findOpenDream(repoDir, cacheDir, ref string) (p store.DreamProposal, person
 // commit, for an instruction; nothing written for a personal one, whose text
 // the caller prints with the agent's memory folder (F-0618). The decision is a
 // dream.accepted event on the note it made or changed, carrying the proposal
-// number and the sessions it came from.
-func AcceptDream(repoDir, projDir, cacheDir string, instr []lint.InstructionFile, ref, keep string) (DreamAccepted, error) {
-	got, err := acceptDream(repoDir, projDir, cacheDir, instr, ref, keep)
+// number and the sessions it came from. module is the one of the card a check
+// opens, as the person says it; "" leaves it to what the note says (B-0169).
+func AcceptDream(repoDir, projDir, cacheDir string, instr []lint.InstructionFile, ref, keep, module string) (DreamAccepted, error) {
+	got, err := acceptDream(repoDir, projDir, cacheDir, instr, ref, keep, module)
 	if err != nil {
 		var each []string // the sides of an "each in its case" that did not apply
 		if p := got.Proposal; p.Kind == dreamKindConflict && keep == dreamKeepBoth && len(p.Sides) == 2 {
@@ -306,12 +307,15 @@ func AcceptDream(repoDir, projDir, cacheDir string, instr []lint.InstructionFile
 	return got, nil
 }
 
-func acceptDream(repoDir, projDir, cacheDir string, instr []lint.InstructionFile, ref, keep string) (DreamAccepted, error) {
+func acceptDream(repoDir, projDir, cacheDir string, instr []lint.InstructionFile, ref, keep, module string) (DreamAccepted, error) {
 	p, personal, err := findOpenDream(repoDir, cacheDir, ref)
 	if err != nil {
 		return DreamAccepted{}, err
 	}
 	got := DreamAccepted{Proposal: p}
+	if module != "" && p.Kind != dreamKindCheck {
+		return got, fmt.Errorf("--module is of the card a check opens and proposal %s is of kind %q; nothing was changed", ref, p.Kind)
+	}
 	var winner, loser store.DreamSide // the two sides of a contradiction
 	sized := p                        // what the accept does to the notes
 	each := p.Kind == dreamKindConflict && keep == dreamKeepBoth && DreamHasEachCase(p)
@@ -364,7 +368,7 @@ func acceptDream(repoDir, projDir, cacheDir string, instr []lint.InstructionFile
 		got.Proposal.Status = store.DreamAccepted
 		return got, nil
 	case p.Kind == dreamKindCheck: // the card, the link and the decision are one commit
-		if got.ID, err = acceptDreamCheck(repoDir, projDir, p, check); err != nil {
+		if got.ID, err = acceptDreamCheck(repoDir, projDir, p, module, check); err != nil {
 			return got, err
 		}
 		got.Proposal.Status = store.DreamAccepted

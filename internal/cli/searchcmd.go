@@ -24,7 +24,7 @@ func newSearchCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "search <query>",
 		Short: "Full-text search over what the project still follows (--history: what it abandoned too)",
-		Long:  "Full-text search. What the project abandoned (superseded, rejected, obsolete, retired) is left out; when some of it matches,\none line says how much, what replaced it and the command that lists it: --history. Searching an id always finds it.\nThe answer is a summary: the knowledge in force first (up to 5), then up to 5 other results, one line each,\nand the active works. Read one with 'cerne show <id>'; --details prints snippets and the whole answer.\nMatching works (W-) are listed after the results; --works lists only them, so it answers \"is someone already on this?\".",
+		Long:  "Full-text search. What the project abandoned (superseded, rejected, obsolete, retired) is left out; when some of it matches,\none line says how much, what replaced it and the command that lists it: --history. Searching an id always finds it.\nThe answer is a summary: up to 3 entries in force, then the best other results of any kind (5, or --limit),\nthen what else is in force, one line each, and the active works. Read one with 'cerne show <id>'; --details prints snippets and the whole answer.\nMatching works (W-) are listed after the results; --works lists only them, so it answers \"is someone already on this?\".",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return runSearch(cmd, dir, args[0], limit, asJSON, perDoc, worksOnly, details, history)
@@ -64,7 +64,7 @@ type entityHitJSON struct {
 }
 
 // defaultSearchLimit is what --details, --json and --per-doc list; summaryLimit
-// is the list of the summary, after the group in force (F-0720).
+// is the list of the summary, after the entries in force that open it (F-0720, F-0756).
 const (
 	defaultSearchLimit = 10
 	summaryLimit       = 5
@@ -170,7 +170,7 @@ func runSearch(cmd *cobra.Command, dir, query string, limit int, asJSON, perDoc,
 
 	if summary {
 		full := results[:min(len(results), defaultSearchLimit)]
-		list, group := answer.Shown(listLimit)
+		opening, list, rest := answer.Shown(listLimit)
 		active := 0
 		for active < len(works) && works[active].State == string(domain.WorkActive) {
 			active++
@@ -204,7 +204,7 @@ func runSearch(cmd *cobra.Command, dir, query string, limit int, asJSON, perDoc,
 		case uncovered:
 			fmt.Fprintln(out, nothingInForceNotice)
 		default:
-			printGroup(out, currentTitle, group)
+			printGroup(out, currentTitle, opening)
 		}
 		if len(list) > 0 {
 			if len(answer.Current) > 0 || uncovered {
@@ -226,12 +226,14 @@ func runSearch(cmd *cobra.Command, dir, query string, limit int, asJSON, perDoc,
 			}
 		}
 		if answer.Weak {
-			printGroup(out, weakTitle, group)
+			printGroup(out, weakTitle, rest)
+		} else {
+			printGroup(out, restTitle, rest)
 		}
 		printWorks(out, shownWorks, len(shownWorks), query)
 
 		shown := map[string]bool{}
-		for _, r := range slices.Concat(list, group) {
+		for _, r := range slices.Concat(opening, list, rest) {
 			shown[r.EntityID] = true
 		}
 		left, beyond := 0, 0 // what --details adds, and what matched past it, as far as fetched
@@ -333,8 +335,8 @@ func runSearch(cmd *cobra.Command, dir, query string, limit int, asJSON, perDoc,
 	printSwaps(out, swaps)
 	weak := func() {
 		if answer.Weak {
-			_, group := answer.Shown(-1)
-			printGroup(out, weakTitle, group)
+			_, _, rest := answer.Shown(-1)
+			printGroup(out, weakTitle, rest)
 		}
 	}
 	uncovered := !perDoc && len(answer.Current) == 0 && (len(results) > 0 || worksTotal > 0)
@@ -381,6 +383,7 @@ const (
 	nothingInForceNotice = "Nothing in force covers this search."
 	weakNotice           = "Nothing in force covers most of this search."
 	currentTitle         = "In force now:"
+	restTitle            = "\nAlso in force:"
 	weakTitle            = "\nIn force, loosely related:"
 	broadenedNotice      = "No document has all the terms; showing those that have any."
 	partialNotice        = "The lines below have only some of the terms."

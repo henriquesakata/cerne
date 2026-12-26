@@ -167,7 +167,7 @@ func TestCloudInstallStep(t *testing.T) {
 }
 
 const (
-	// A fake key with no PEM header (N-0253).
+	// A fake key with no PEM header (N-0298).
 	fakeKey = "not-a-real-key-body"
 )
 

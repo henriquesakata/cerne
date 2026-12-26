@@ -94,8 +94,8 @@ const readWindow = 10 * time.Minute
 // hands the text over. top is never nil.
 // Read is a read of an id of the group in force or of the list, or the same
 // search repeated with --details (F-0720).
-// ponytail: the log keeps the first three ids of the list, so a read of the
-// fourth does not count; the group is kept whole.
+// A line written before F-0721 has no Shown: there, only the first three ids
+// of the list count.
 func unreadSearches(cacheDir string, since, now time.Time) (out SearchOutcomes, top []UnreadCount) {
 	reads := map[string][]readRecord{}
 	for _, r := range readReads(cacheDir) {
@@ -164,7 +164,7 @@ func askedDetails(q QueryRecord, detailed []QueryRecord) bool {
 // readWindow after it; "" for none.
 func readOf(q QueryRecord, reads []readRecord) string {
 	for _, r := range reads {
-		if d := r.TS.Sub(q.TS); d >= 0 && d <= readWindow && (slices.Contains(q.Top, r.ID) || slices.Contains(q.Current, r.ID)) {
+		if d := r.TS.Sub(q.TS); d >= 0 && d <= readWindow && (slices.Contains(q.Shown, r.ID) || slices.Contains(q.Top, r.ID) || slices.Contains(q.Current, r.ID)) {
 			return r.ID
 		}
 	}

@@ -1319,7 +1319,7 @@ export type Enforcement = {
     by: string
     model?: string
     mark_author: 'other' | 'unknown'
-    attempts: { tried: string; command: string; output: string; caught: boolean }[]
+    attempts: { tried: string; command: string; output: string; caught: boolean; bypass?: string; rare?: string }[]
   }
 }
 export type ReferenceDetail = { reference: Reference; doc: string }
@@ -3246,6 +3246,7 @@ export interface DreamProposal {
   sides_seen?: { title?: string; current?: string; line?: number }[]
   // kind 'check' (F-0736): a verificação que o card vai pedir
   check?: { rule: string; how: 'test' | 'lint' | 'hook'; where: string; warns?: boolean; message: string; passes: string; fails: string }
+  modules?: string[] // B-0169: aceitar esta verificação pede o módulo do card, um destes
   stale_note?: string
   stale_why?: 'inactive' | 'changed' | 'helped' | 'check-open' | 'flow-off' // set: it cannot be accepted now: a note changed, a card of a check holds it, or the feature flow is off
   // helped, noise and feedback are what the cards answered about the note (F-0730), in cards;
@@ -3317,11 +3318,12 @@ export async function decideDream(
   action: 'accept' | 'reject',
   reason = '',
   keep?: string, // só numa contradição: o lado que vale (F-0735), ou "both" (F-0740)
+  module?: string, // só numa verificação: o módulo do card (B-0169)
 ): Promise<({ ok: true } & DreamDecision) | { ok: false; error: string }> {
   const r = await fetch(`${base()}/dream/proposals/${ref}/${action}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ reason, keep }),
+    body: JSON.stringify({ reason, keep, module }),
   })
   if (!r.ok) return { ok: false, error: await errorMessage(r) }
   const body = (await r.json()) as Partial<DreamDecision>
