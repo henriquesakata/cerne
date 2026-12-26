@@ -445,4 +445,42 @@ describe('Harness — fornecedores do inventário (F-0569)', () => {
     expect(headings()).toEqual(['Skills', 'Agents', 'Plugins'])
     localStorage.removeItem('cerne-lang')
   })
+
+  // F-0758 crit. 7: a pasta antiga que ficou é uma sobra, nos dois idiomas, com
+  // o comando para copiar, e não conta como problema.
+  it.each([
+    ['pt-BR', 'sobra', /Copiar/, /Só problemas/],
+    ['en', 'leftover', /Copy/, /problems/i],
+  ])('mostra a sobra em %s', async (lang, label, copy, problems) => {
+    localStorage.setItem('cerne-lang', lang)
+    const inv = inventory()
+    inv.classes = [
+      {
+        name: 'skills',
+        items: [
+          item({
+            class: 'skills',
+            name: 'cerne-self-learning',
+            path: '.claude/skills/cerne-self-learning',
+            state: 'leftover',
+            detail: 'it is tracked by git',
+            fix: 'git rm -r .claude/skills/cerne-self-learning',
+          }),
+        ],
+      },
+    ]
+    api.fetchHarness.mockResolvedValue(inv)
+    render(
+      <I18nProvider>
+        <Harness />
+      </I18nProvider>,
+    )
+    const badge = await screen.findByText(label)
+    expect(badge).toHaveClass('harness-state-leftover')
+    expect(screen.getByText('git rm -r .claude/skills/cerne-self-learning')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: copy })).toBeInTheDocument()
+    fireEvent.click(screen.getByLabelText(problems))
+    expect(screen.queryByText(label)).not.toBeInTheDocument()
+    localStorage.clear()
+  })
 })
