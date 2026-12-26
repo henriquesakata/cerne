@@ -403,7 +403,7 @@ def replayed(cases):
         for path in git(base, "ls-tree", "-r", "--name-only", before, "entities/notes").split():
             note = os.path.basename(path).removesuffix(".json")
             was = conditions(tree, before, note)
-            if was:
+            if was and tree.entity(before, "notes", note).get("state") == "active":  # one already replaced brings nothing
                 active.append((note, was["when"], (latest.get(note) or was)["when"]))
         cards[id] = [[{"id": note, "when": w[side]} for note, *w in active] for side in (0, 1)]
     p = subprocess.run(["go", "run", "./tools/notereplay", os.path.abspath(args.cache), os.getcwd()], input=json.dumps(cards), stdout=subprocess.PIPE, text=True)

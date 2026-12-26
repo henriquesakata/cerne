@@ -386,6 +386,8 @@ repo = f"{tmp}/cache3/fix/repo"
 path = f"{repo}/entities/notes/N-0032.json"
 note = json.load(open(path))
 json.dump({**note, "when": ["bash:git tag"], "gist": "tag the merge commit"}, open(path, "w"))
+rule = json.load(open(f"{repo}/entities/notes/N-0051.json"))  # what replaced N-0031 before the card
+json.dump({**rule, "when": ["bash:git tag"]}, open(f"{repo}/entities/notes/N-0051.json", "w"))
 env = dict(os.environ, GIT_CONFIG_GLOBAL="/dev/null", GIT_CONFIG_NOSYSTEM="1", GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@example.com",
            GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@example.com", GIT_AUTHOR_DATE="2026-01-30T12:00:00Z", GIT_COMMITTER_DATE="2026-01-30T12:00:00Z")
 subprocess.run(["git", "-C", repo, "commit", "-qam", "conditions"], check=True, env=env)
@@ -400,6 +402,7 @@ PY3
   grep -q '^with the commands and edits of the 1 cards that have a transcript' "$tmp/cond" && ok "a card with no transcript stays out" || { bad "the cards of the replay"; cat "$tmp/cond"; }
   has "without its condition the note does not come" "$tmp/cond" "  A package or on time: 1/2, 0 of them only on time"
   grep -q '^  B package or on time: 2/2, 1 of them only on time; diff +1 notes$' "$tmp/cond" && ok "with it, the command brings the note" || bad "the replay of the second binary"
+  grep -q '^  B notes a shared .* per card: 2.0$' "$tmp/cond" && ok "a note replaced before the card brings nothing" || { bad "a replaced note came"; grep '  B notes a shared' "$tmp/cond"; }
 fi
 
 # F-0715 crit. 6
