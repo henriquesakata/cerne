@@ -45,4 +45,17 @@ describe('renderMermaid (F-0761)', () => {
     await expect(renderMermaid('nope', 'light')).rejects.toThrow('Parse error')
     expect(document.body.innerHTML).toBe('')
   })
+  // F-0761 crit. 3
+  it('tries the library again after a failed download', async () => {
+    let fail = true
+    vi.resetModules()
+    vi.doMock('mermaid', () => {
+      if (fail) throw new Error('Failed to fetch dynamically imported module')
+      return { default: mermaid }
+    })
+    const fresh = await import('./mermaidRender')
+    await expect(fresh.renderMermaid('graph TD', 'light')).rejects.toThrow()
+    fail = false
+    await expect(fresh.renderMermaid('graph TD', 'light')).resolves.toMatchObject({ svg: '<svg></svg>' })
+  })
 })
