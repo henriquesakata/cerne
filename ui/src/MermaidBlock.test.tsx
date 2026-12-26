@@ -232,4 +232,18 @@ describe('mermaid block in a document (F-0761)', () => {
     rerender(<Markdown>{doc + '\n\nmore text'}</Markdown>)
     expect(svgs()[0]).toBe(before)
   })
+
+  // F-0761 crit. 5
+  it('keeps Esc inside the layer', async () => {
+    const onKey = vi.fn()
+    window.addEventListener('keydown', onKey)
+    const { container } = render(<Markdown>{fence('graph TD\n  wide')}</Markdown>)
+    await settle()
+    fireEvent.click(screen.getByRole('button', { name: 'Ampliar' }))
+    fireEvent.keyDown(container.querySelector('dialog')!, { key: 'Escape' })
+    expect(onKey).not.toHaveBeenCalled()
+    fireEvent.keyDown(container.querySelector('dialog')!, { key: 'a' })
+    expect(onKey).toHaveBeenCalledTimes(1)
+    window.removeEventListener('keydown', onKey)
+  })
 })
