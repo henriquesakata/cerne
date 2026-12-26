@@ -1066,6 +1066,14 @@ describe('Usage — Skills block, removed skills and sorting (F-0681)', () => {
     expect(screen.queryByText('cerne skill demote N-0009')).toBeNull()
   })
 
+  // B-0168
+  it('B-0168: the count beside Skills is the rows of its table, without the removed skills', async () => {
+    reports[7] = report({}, { skills: stats() })
+    render(<Usage />)
+    const summary = (await screen.findByRole('heading', { name: 'Skills' })).closest('summary')!
+    expect(summary.querySelector('.column-count')).toHaveTextContent(/^3$/)
+  })
+
   // F-0681 crit. 4
   it('F-0681 crit. 4: with no removed skill there is no group', async () => {
     reports[7] = report({}, { skills: stats({ skills: stats().skills.filter((s) => !s.removed) }) })

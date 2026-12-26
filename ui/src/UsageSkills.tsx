@@ -87,7 +87,7 @@ export default function SkillsBlock({ rep }: { rep: UsageReport }) {
   )
 
   return (
-    <Detail id="usage-skills" title={m.title} count={rows.length}>
+    <Detail id="usage-skills" title={m.title} count={current.length}>
       <p className="muted">{st.log_since === null ? withCode(m.noLog) : m.since(instant(st.log_since, 'datetime'))}</p>
       {st.log_since !== null && rows.length === 0 && <p className="muted">{m.empty(rep.days)}</p>}
       {current.length > 0 && table(current, { 'aria-labelledby': 'usage-skills' })}
