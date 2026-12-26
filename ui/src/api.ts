@@ -1184,6 +1184,18 @@ export function artifactUrl(featureId: string, name: string): string {
   return `${base()}/artifacts/${encodeURIComponent(featureId)}/${encodeURIComponent(name)}`
 }
 
+// assetUrl is the address of a project image (content/assets, F-0760).
+export function assetUrl(name: string): string {
+  return `${base()}/assets/${encodeURIComponent(name)}`
+}
+
+// uploadAsset stores a pasted or dropped image and returns its stored name.
+export async function uploadAsset(file: File): Promise<string> {
+  const r = await fetch(`${base()}/assets?name=${encodeURIComponent(file.name)}`, { method: 'POST', body: file })
+  if (!r.ok) throw new Error(await errorMessage(r))
+  return ((await r.json()) as { name: string }).name
+}
+
 // fetchArtifactText devolve o conteúdo bruto (texto) de um artefato .mmd.
 export async function fetchArtifactText(
   featureId: string,

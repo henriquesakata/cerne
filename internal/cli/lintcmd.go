@@ -370,6 +370,10 @@ func lintRoot(dir string, staged, skipEmpty bool) (repoDir string, cfg project.C
 			return "", project.Config{}, nil, nil, stagedEdits{}, err
 		}
 		root, edits, cleanup, err := stagedLintRoot(ctx.repoDir, ctx.projDir, skipEmpty)
+		if err == nil && edits.refused != nil {
+			cleanup()
+			return "", project.Config{}, nil, nil, stagedEdits{}, edits.refused
+		}
 		return root, ctx.cfg, cleanup, nil, edits, err
 	}
 	ctx, err := resolveProject(dir)
