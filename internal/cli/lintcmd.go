@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"path/filepath"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -181,6 +182,15 @@ func runLint(cmd *cobra.Command, dir string, fixTasks, staged, all, scoped bool,
 			return err
 		}
 		findings = append(findings, instr...)
+		// The marks of the checks (F-0754): project files, and one warning is said
+		// once, so a scoped lint, which could hide it, does not read them.
+		if !scoped {
+			marks, err := app.EnforceFindings(filepath.Dir(driftCtx.repoDir), driftCtx.repoDir, driftCtx.projDir)
+			if err != nil {
+				return err
+			}
+			findings = append(findings, marks...)
+		}
 		// Criterion tests (F-0473) read the project's test files: default mode only.
 		if project.CriterionTestsEnabled(driftCtx.projDir) {
 			features, err := store.LoadAllFeatures(repoDir)

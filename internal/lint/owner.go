@@ -69,6 +69,8 @@ var ownerRules = map[string]string{
 	RuleCitedCodeChanged:       OwnerAgent,
 	RuleOverdueCaveat:          OwnerAgent,
 	RuleDeadTrigger:            OwnerAgent,
+	RuleEnforcesInactive:       OwnerAgent,
+	RuleEnforcesGone:           OwnerAgent,
 }
 
 // Owner says who can clear a finding of rule.
