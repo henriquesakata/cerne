@@ -101,7 +101,7 @@ func TestDreamConditionForANoteWithoutNoise(t *testing.T) {
 	if err != nil || len(got.Queued) != 1 || got.Queued[0].Gist != "do it" {
 		t.Fatalf("ingest: %+v, %v", got, err)
 	}
-	if _, err := AcceptDream(repo, proj, cache, nil, "1", ""); err != nil {
+	if _, err := AcceptDream(repo, proj, cache, nil, "1", "", ""); err != nil {
 		t.Fatal(err)
 	}
 	n, err := store.LoadNote(repo, "N-0004")

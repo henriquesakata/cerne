@@ -163,8 +163,8 @@ func dreamSameCheck(a, b store.DreamProposal) bool {
 // acceptDreamCheck opens the candidate card that asks for the check of p, links
 // the note to it and closes the proposal, all in one commit. The note does not
 // change: it is what protects the rule until the card is done. The person who
-// accepts is who asked for the card.
-func acceptDreamCheck(repoDir, projDir string, p store.DreamProposal, check func() error) (string, error) {
+// accepts is who asked for the card, and module is the one they say, if any.
+func acceptDreamCheck(repoDir, projDir string, p store.DreamProposal, module string, check func() error) (string, error) {
 	if err := RequireFeatureFlow(projDir); err != nil {
 		return "", fmt.Errorf("%w; nothing was changed", err)
 	}
@@ -198,9 +198,11 @@ func acceptDreamCheck(repoDir, projDir string, p store.DreamProposal, check func
 		if err != nil {
 			return "", err
 		}
-		module := dreamCheckModule(proj.Modules, note.Components, k.Where)
+		if module == "" {
+			module = dreamCheckModule(repoDir, proj.Modules, note, k.Where)
+		}
 		if module == "" && len(proj.Modules) > 1 {
-			return "", refuse("the project declares modules and neither the note nor the place says which one the card is of; open the card with 'cerne feature new'")
+			return "", fmt.Errorf("nothing says which module the card is of (%s): accept it with 'cerne dream accept %s --module <module>'; nothing was changed", strings.Join(proj.Modules, ", "), ref)
 		}
 		body := doclang.DreamCheckCard(store.DocsLanguage(repoDir), doclang.DreamCheck{
 			Note: note.ID, Quote: oneLine(p.Proof[0].Text), Rule: k.Rule, How: k.How, Where: k.Where,
@@ -222,18 +224,47 @@ func acceptDreamCheck(repoDir, projDir string, p store.DreamProposal, check func
 	return card.ID, err
 }
 
-// dreamCheckModule is the module of the card: the one a component of the note
-// or a folder of the place is named after, the only one, or none.
-func dreamCheckModule(modules, components []string, where string) string {
+// dreamCheckModule is the module of the card: the only one, the one a component
+// of the note or a folder of the place is named after, the one of the cards the
+// note informs when they agree (B-0169), or none.
+func dreamCheckModule(repoDir string, modules []string, note store.Note, where string) string {
 	if len(modules) == 1 {
 		return modules[0]
 	}
-	for _, name := range append(slices.Clone(components), strings.Split(where, "/")...) {
+	for _, name := range append(slices.Clone(note.Components), strings.Split(where, "/")...) {
 		if slices.Contains(modules, name) {
 			return name
 		}
 	}
-	return ""
+	found := ""
+	for _, id := range note.Informs {
+		f, err := store.LoadFeature(repoDir, id)
+		if err != nil || !slices.Contains(modules, f.Module) {
+			continue // no card, or one that says nothing
+		}
+		if found != "" && found != f.Module {
+			return ""
+		}
+		found = f.Module
+	}
+	return found
+}
+
+// dreamCheckModules is the modules the person picks from to accept p, nil when
+// p needs no answer (B-0169).
+func dreamCheckModules(repoDir string, p store.DreamProposal) []string {
+	if p.Kind != dreamKindCheck || p.Check == nil {
+		return nil
+	}
+	proj, err := store.LoadProject(repoDir)
+	if err != nil || len(proj.Modules) < 2 {
+		return nil
+	}
+	note, err := store.LoadNote(repoDir, p.Target)
+	if err != nil || dreamCheckModule(repoDir, proj.Modules, note, p.Check.Where) != "" {
+		return nil
+	}
+	return proj.Modules
 }
 
 // DreamStaleCheck: the card of a check of the note is not done yet, and the

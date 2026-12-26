@@ -938,6 +938,24 @@ it('links the card the accept opened', async () => {
   expect(screen.getByRole('status').textContent).toContain('Aceita. Card da verificação:')
 })
 
+// B-0169
+it('asks which module the card is of when nothing says it, and accepts with the answer', async () => {
+  vi.mocked(fetchDreamProposals).mockResolvedValue(queueOf([{ ...check, modules: ['one', 'commons'] }]))
+  vi.mocked(decideDream).mockResolvedValue({ ok: true, id: 'F-0042', diff: '', memory_dir: '' })
+  open('en', '8')
+  const p = await panel()
+  const accept = within(p).getByRole('button', { name: 'Accept' })
+  expect(accept).toHaveAttribute('aria-disabled', 'true')
+  fireEvent.click(accept)
+  expect(decideDream).not.toHaveBeenCalled()
+  expect(within(p).getByRole('button', { name: 'Reject' })).not.toHaveAttribute('aria-disabled')
+  expect(screen.queryByRole('checkbox', { name: /^Select: / })).not.toBeInTheDocument() // a batch has no answer to give
+  fireEvent.change(within(p).getByRole('combobox', { name: 'Module of the card' }), { target: { value: 'commons' } })
+  fireEvent.click(accept)
+  expect(await screen.findByRole('link', { name: 'F-0042' })).toBeInTheDocument()
+  expect(decideDream).toHaveBeenCalledExactlyOnceWith('8', 'accept', '', undefined, 'commons')
+})
+
 // F-0736 crit. 6
 it('says a proposal waits for the card of the check, with its link, and never that it is stale', async () => {
   vi.mocked(fetchDreamProposals).mockResolvedValue(queueOf([{ ...check, stale_why: 'check-open', stale_note: 'F-0042' }]))
