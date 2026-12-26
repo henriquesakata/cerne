@@ -108,6 +108,24 @@ func TestBindIndexOnFeatureStart(t *testing.T) {
 	bindsTo(t, projDir, repoDir, "sess-start-tail", "cerne feature start "+id+" | tail -1", outLines(out)[len(outLines(out))-1], id)
 }
 
+// F-0748 crit. 10, 15: the rules of every card come on top of the cap of the
+// index, and never take the place of a linked note.
+func TestBindIndexRulesDoNotDisplaceALinkedNote(t *testing.T) {
+	projDir, _, repoDir := setupProject(t)
+	id := approvedWithPlan(t, projDir, repoDir)
+	seedInformingNotes(t, repoDir, id, 4)
+	for i := 5; i <= 8; i++ {
+		if err := store.SaveNote(repoDir, store.Note{ID: fmt.Sprintf("N-%04d", i), Title: "Everywhere", State: domain.NoteActive, When: []string{"always"}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	commitBackend(t, repoDir)
+	out := stdoutOf(t, "feature", "start", id, "--dir", projDir)
+	if f, a := strings.Count(out, "  [f] "), strings.Count(out, "  [a] "); f != 4 || a != 3 || !strings.Contains(out, "  and 1 more: ") {
+		t.Fatalf("%d rules and %d linked, want 4 and 3:\n%s", f, a, out)
+	}
+}
+
 // B-0070: a wrapper in front of cerne (rtk proxy, time, nice, command, env)
 // still runs cerne, so a truncated start still binds through the clone, and
 // a wrapper never turns a mention into a run.
