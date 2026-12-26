@@ -142,6 +142,9 @@ func runHookToolNotes(cmd *cobra.Command, format string, after bool) {
 		return // F-0434
 	}
 	recordSessionMode(cacheDir, in, format == "copilot")
+	if !after && ti.Command != "" {
+		_ = app.SeeEnforceCommand(cacheDir, projDir, in.SessionID, in.AgentID, ti.Command) // F-0754
+	}
 	compactResume := ""
 	if after && in.AgentID == "" && (in.cursor() || format == "copilot") { // the resume is the parent's, not a subagent's (B-0148)
 		compactResume = consumePendingCompactionBlock(in.CWD, cacheDir, repoDir, in.SessionID, time.Now().UTC())

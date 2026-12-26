@@ -91,6 +91,8 @@ type showResult struct {
 	amendments []amendmentJSON
 	// writes are a feature's recorded document writes, oldest first (F-0375).
 	writes []app.DocWrite
+	// enforced are the checks marked in the code for a note or decision (F-0754).
+	enforced []app.Enforcement
 }
 
 // amendmentJSON is one amend of a feature's spec or plan: the revision that
@@ -284,6 +286,9 @@ func runShow(cmd *cobra.Command, dir, id, doc string, asJSON, all bool) error {
 		if res.writes, err = app.EntityWrites(ctx.repoDir, id); err != nil {
 			return err
 		}
+	}
+	if res.kind == "note" || res.kind == "decision" {
+		res.enforced = app.Enforcements(ctx.repoDir, ctx.projDir, id, enforceMarks(ctx))
 	}
 	er, err := store.LoadErrata(ctx.repoDir, id)
 	if err != nil {
@@ -643,19 +648,19 @@ func resolveEntity(repoDir, id string) (showResult, error) {
 		if err != nil {
 			return showResult{}, fmt.Errorf("feature %s: %w", id, err)
 		}
-		return showResult{kind, f, featureContent(repoDir, id), nil, nil, nil, nil}, nil
+		return showResult{kind, f, featureContent(repoDir, id), nil, nil, nil, nil, nil}, nil
 	case "decision":
 		d, err := store.LoadDecision(repoDir, id)
 		if err != nil {
 			return showResult{}, fmt.Errorf("decision %s: %w", id, err)
 		}
-		return showResult{kind, d, singleContent(repoDir, "decisions", id), nil, nil, nil, nil}, nil
+		return showResult{kind, d, singleContent(repoDir, "decisions", id), nil, nil, nil, nil, nil}, nil
 	case "reference":
 		r, err := store.LoadReference(repoDir, id)
 		if err != nil {
 			return showResult{}, fmt.Errorf("reference %s: %w", id, err)
 		}
-		return showResult{kind, r, singleContent(repoDir, "references", id), nil, nil, nil, nil}, nil
+		return showResult{kind, r, singleContent(repoDir, "references", id), nil, nil, nil, nil, nil}, nil
 	case "note":
 		n, err := store.LoadNote(repoDir, id)
 		if err != nil {
@@ -673,25 +678,25 @@ func resolveEntity(repoDir, id string) (showResult, error) {
 				entity = noteShow{Note: n, Supersedes: from}
 			}
 		}
-		return showResult{kind, entity, singleContent(repoDir, "notes", id), nil, nil, nil, nil}, nil
+		return showResult{kind, entity, singleContent(repoDir, "notes", id), nil, nil, nil, nil, nil}, nil
 	case "runbook":
 		rb, err := store.LoadRunbook(repoDir, id)
 		if err != nil {
 			return showResult{}, fmt.Errorf("runbook %s: %w", id, err)
 		}
-		return showResult{kind, rb, singleContent(repoDir, "runbooks", id), nil, nil, nil, nil}, nil
+		return showResult{kind, rb, singleContent(repoDir, "runbooks", id), nil, nil, nil, nil, nil}, nil
 	case "historical":
 		h, err := store.LoadHistorical(repoDir, id)
 		if err != nil {
 			return showResult{}, fmt.Errorf("historical %s: %w", id, err)
 		}
-		return showResult{kind, h, nil, nil, nil, nil, nil}, nil
+		return showResult{kind, h, nil, nil, nil, nil, nil, nil}, nil
 	case "capability":
 		c, err := store.LoadCapability(repoDir, id)
 		if err != nil {
 			return showResult{}, fmt.Errorf("capability %s: %w", id, err)
 		}
-		return showResult{kind, c, nil, nil, nil, nil, nil}, nil
+		return showResult{kind, c, nil, nil, nil, nil, nil, nil}, nil
 	case "pending":
 		p, err := store.LoadPending(repoDir, id)
 		if err != nil {
@@ -701,7 +706,7 @@ func resolveEntity(repoDir, id string) (showResult, error) {
 		if p.Body != "" {
 			content = []showDoc{{"", p.Body}}
 		}
-		return showResult{kind, p, content, nil, nil, nil, nil}, nil
+		return showResult{kind, p, content, nil, nil, nil, nil, nil}, nil
 	case "caveat":
 		c, err := store.LoadCaveat(repoDir, id)
 		if err != nil {
@@ -711,7 +716,7 @@ func resolveEntity(repoDir, id string) (showResult, error) {
 		if c.Body != "" {
 			content = []showDoc{{"", c.Body}}
 		}
-		return showResult{kind, c, content, nil, nil, nil, nil}, nil
+		return showResult{kind, c, content, nil, nil, nil, nil, nil}, nil
 	case "work":
 		wk, err := store.LoadWork(repoDir, id)
 		if err != nil {
@@ -722,7 +727,7 @@ func resolveEntity(repoDir, id string) (showResult, error) {
 		if run, err := store.LoadRun(repoDir, id); err == nil {
 			content = []showDoc{{"run", renderRun(run)}}
 		}
-		return showResult{kind, wk, content, nil, nil, nil, nil}, nil
+		return showResult{kind, wk, content, nil, nil, nil, nil, nil}, nil
 	case "handoff":
 		h, err := store.LoadHandoff(repoDir, id)
 		if err != nil {
@@ -732,7 +737,7 @@ func resolveEntity(repoDir, id string) (showResult, error) {
 		if body, err := store.LoadHandoffContent(repoDir, id); err == nil && strings.TrimSpace(body) != "" {
 			content = []showDoc{{"", strings.TrimRight(body, "\n")}}
 		}
-		return showResult{kind, h, content, nil, nil, nil, nil}, nil
+		return showResult{kind, h, content, nil, nil, nil, nil, nil}, nil
 	case "research":
 		q, err := store.LoadResearch(repoDir, id)
 		if err != nil {
@@ -754,7 +759,7 @@ func resolveEntity(repoDir, id string) (showResult, error) {
 				}
 			}
 		}
-		return showResult{kind, qs, singleContent(repoDir, "research", id), nil, nil, nil, nil}, nil
+		return showResult{kind, qs, singleContent(repoDir, "research", id), nil, nil, nil, nil, nil}, nil
 	case "idea":
 		if _, err := app.CanonicalIdeaID(id); err != nil {
 			return showResult{}, err
@@ -763,7 +768,7 @@ func resolveEntity(repoDir, id string) (showResult, error) {
 		if err != nil {
 			return showResult{}, fmt.Errorf("idea %s: %w", id, err)
 		}
-		return showResult{kind, i, []showDoc{{"", strings.TrimSpace("# " + i.Title + "\n\n" + i.Body)}}, nil, nil, nil, nil}, nil
+		return showResult{kind, i, []showDoc{{"", strings.TrimSpace("# " + i.Title + "\n\n" + i.Body)}}, nil, nil, nil, nil, nil}, nil
 	}
 	return showResult{}, fmt.Errorf("%q: %w", id, ErrUnknownIDPrefix)
 }
@@ -850,6 +855,7 @@ func (r showResult) renderText(w io.Writer) {
 		if len(e.Informs) > 0 {
 			fmt.Fprintf(w, "informs: %s\n", strings.Join(e.Informs, ", "))
 		}
+		writeEnforcements(w, r.enforced)
 		writeReview(w, e.State == domain.DecisionActive, e.Review)
 		writeSuccession(w, e.SupersededBy, e.Reason)
 		writeWriters(w, r.writes)
@@ -889,6 +895,7 @@ func (r showResult) renderText(w io.Writer) {
 		}
 		printQuestions(w, e.Questions)
 		writeSkill(w, e.Skill)
+		writeEnforcements(w, r.enforced)
 		writeReview(w, e.State == domain.NoteActive, e.Review)
 		writeSuccession(w, e.SupersededBy, e.Reason)
 		writeWriters(w, r.writes)
@@ -1146,6 +1153,7 @@ type showJSON struct {
 	Entity         any                  `json:"entity"`
 	Content        []showDocJSON        `json:"content,omitempty"`
 	ApprovalStale  *bool                `json:"approval_stale,omitempty"`   // features only (F-0318)
+	EnforcedBy     []app.Enforcement    `json:"enforced_by,omitempty"`      // notes and decisions only (F-0754): the marked checks
 	Holders        []app.Holder         `json:"holders,omitempty"`          // in-development and approved features only: who holds it (F-0650, F-0674)
 	Amendments     []amendmentJSON      `json:"amendments,omitempty"`       // features only (F-0338)
 	Writes         *[]app.DocWrite      `json:"writes,omitempty"`           // who wrote, oldest first: each feature document (F-0375); a note, runbook or decision always, [] when none (F-0621)
@@ -1262,7 +1270,7 @@ func (r showResult) toJSON(handoffs []store.HandoffEntry) showJSON {
 	if r.writes != nil {
 		writes = &r.writes
 	}
-	return showJSON{InformedBy: informedBy, Research: research, Kind: r.kind, Entity: entity, Content: docs, ApprovalStale: r.approvalStale, Holders: r.holders, Amendments: r.amendments, Writes: writes, Handoffs: handoffs, ImportedFrom: from, ImportedAnchor: anchor}
+	return showJSON{InformedBy: informedBy, Research: research, Kind: r.kind, Entity: entity, Content: docs, ApprovalStale: r.approvalStale, EnforcedBy: r.enforced, Holders: r.holders, Amendments: r.amendments, Writes: writes, Handoffs: handoffs, ImportedFrom: from, ImportedAnchor: anchor}
 }
 
 // approvalStaleLine is how show and next flag a stale approval (F-0318): the

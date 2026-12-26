@@ -38,6 +38,7 @@ func newNoteCmd() *cobra.Command {
 	cmd.AddCommand(verbs.MarkChat(newNoteKeepCmd(&dir)))
 	cmd.AddCommand(verbs.MarkLocal(newNoteHarvestCmd(&dir)))
 	cmd.AddCommand(verbs.MarkLocal(newNoteFeedbackCmd(&dir)))
+	cmd.AddCommand(verbs.MarkLocal(newNoteCheckCmd(&dir)))
 	cmd.AddCommand(newNoteRetireCmd(&dir))
 	cmd.AddCommand(newNoteSupersedeCmd(&dir), legacyName(newNoteSupersedeCmd(&dir), "substituir"))
 	cmd.AddCommand(verbs.MarkChat(newNoteMergeCmd(&dir)))
@@ -210,15 +211,17 @@ func runNoteList(cmd *cobra.Command, dir string, all, asJSON, onlyUnreviewed boo
 
 	delivered := app.NoteDeliveries(filepath.Dir(ctx.repoDir)) // F-0572
 	measured := !app.NoteUseSince(filepath.Dir(ctx.repoDir)).IsZero()
+	marks := enforceMarks(ctx) // F-0754
 	if asJSON {
 		type listed struct {
 			store.Note
 			deliveryFields
-			Unreviewed bool `json:"unreviewed,omitempty"` // F-0622
+			Unreviewed bool              `json:"unreviewed,omitempty"`  // F-0622
+			EnforcedBy []app.Enforcement `json:"enforced_by,omitempty"` // F-0754
 		}
 		out := make([]listed, len(shown))
 		for i, n := range shown {
-			out[i] = listed{n, deliveryJSON(delivered[n.ID], measured), app.NoteUnreviewed(ctx.repoDir, n)}
+			out[i] = listed{n, deliveryJSON(delivered[n.ID], measured), app.NoteUnreviewed(ctx.repoDir, n), app.Enforcements(ctx.repoDir, ctx.projDir, n.ID, marks)}
 		}
 		enc := json.NewEncoder(w)
 		enc.SetIndent("", "  ")
@@ -245,6 +248,9 @@ func runNoteList(cmd *cobra.Command, dir string, all, asJSON, onlyUnreviewed boo
 		}
 		if app.NoteUnreviewed(ctx.repoDir, n) {
 			tags = append(tags, "not reviewed") // F-0622
+		}
+		for _, e := range app.Enforcements(ctx.repoDir, ctx.projDir, n.ID, marks) {
+			tags = append(tags, "enforced by "+enforceLine(e))
 		}
 		if len(n.Facets) > 0 {
 			tags = append(tags, "facet "+strings.Join(n.Facets, ","))
@@ -414,6 +420,7 @@ func runNoteShow(cmd *cobra.Command, dir, id string, asJSON bool) error {
 		fmt.Fprintf(w, "gist: %s\n", n.Gist)
 	}
 	printQuestions(w, n.Questions)
+	writeEnforcements(w, app.Enforcements(ctx.repoDir, ctx.projDir, id, enforceMarks(ctx)))
 	cache := filepath.Dir(ctx.repoDir)
 	d := app.NoteDeliveries(cache)[id]
 	measured := !app.NoteUseSince(cache).IsZero()
