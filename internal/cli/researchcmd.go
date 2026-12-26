@@ -37,21 +37,23 @@ func newResearchCmd() *cobra.Command {
 // newResearchErrataCmd is the erratum of the other kinds, for a research only
 // (F-0751): no steps, and an id of another kind is refused.
 func newResearchErrataCmd(dir *string) *cobra.Command {
-	cmd := newErrataCmd(dir)
-	cmd.Short = "Append a dated erratum to a research, without rewriting its text"
-	cmd.Long = "Corrects a mistake in the record itself: a source it says it read and did not, a wrong number, a version. The " +
-		"question and the body stay as they were; the erratum is dated, signed and read after them ('cerne show Q-NNNN'), and " +
-		"'cerne search' finds it. When new evidence changes the conclusion, record a new research instead: 'cerne research new' " +
-		"with --follows Q-NNNN:contradicts. The text comes from the argument, --file or standard input."
-	_ = cmd.Flags().MarkHidden("step")
-	_ = cmd.Flags().MarkHidden("no-step")
-	run := cmd.RunE
-	cmd.RunE = func(cmd *cobra.Command, args []string) error {
-		if id := domain.CanonicalID(args[0]); !strings.HasPrefix(id, "Q-") {
-			return fmt.Errorf("%s is not a research (Q-); each kind has its own command, like 'cerne note errata'", id)
-		}
-		return run(cmd, args)
+	var file string
+	cmd := &cobra.Command{
+		Use:   "errata <id> [text]",
+		Short: "Append a dated erratum to a research, without rewriting its text",
+		Long: "Corrects a mistake in the record itself: a source it says it read and did not, a wrong number, a version. The " +
+			"question and the body stay as they were; the erratum is dated, signed and read after them ('cerne show Q-NNNN'), and " +
+			"'cerne search' finds it. When new evidence changes the conclusion, record a new research instead: 'cerne research new' " +
+			"with --follows Q-NNNN:contradicts. The text comes from the argument, --file or standard input.",
+		Args: cobra.RangeArgs(1, 2),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if id := domain.CanonicalID(args[0]); !strings.HasPrefix(id, "Q-") {
+				return fmt.Errorf("%s is not a research (Q-); each kind has its own command, like 'cerne note errata'", id)
+			}
+			return runErrata(cmd, *dir, args, file, "", false)
+		},
 	}
+	cmd.Flags().StringVar(&file, "file", "", "read the erratum text from a file (or stdin)")
 	return cmd
 }
 
