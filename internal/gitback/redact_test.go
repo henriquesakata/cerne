@@ -11,7 +11,7 @@ import (
 // F-0643 review: a failing push or ls-remote must not print the credentials of
 // the URL it was given, on the git-binary path nor on the go-git one.
 func TestPushAllToAndRemoteRefsErrorsDropCredentials(t *testing.T) {
-	secret := "s3" + "cret" // split: no scanner flags the literal (N-0253)
+	secret := "s3" + "cret" // split: no scanner flags the literal (N-0298)
 	src := backendWithBranchesAndTag(t)
 	for _, u := range []string{
 		"https://u:" + secret + "@host.invalid/x.git",
