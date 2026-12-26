@@ -37,6 +37,7 @@ type HookParts struct {
 	Handoffs int `json:"handoffs,omitempty"`
 	Guide    int `json:"guide,omitempty"`
 	Channel  int `json:"channel,omitempty"`
+	Project  int `json:"project,omitempty"`
 	Other    int `json:"other,omitempty"`
 }
 

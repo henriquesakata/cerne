@@ -28,6 +28,7 @@ var ruleAnswers = map[string][]string{
 	lint.RuleStaleNote:                {"keep", "retire"},
 	lint.RuleStaleDecision:            {"keep", "retire"},
 	lint.RuleReviewDue:                {"keep", "retire"},
+	lint.RuleDirectionBehind:          {"keep"},
 	lint.RuleDuplicateLive:            {"retire"},
 	lint.RuleStalePending:             {"resolve", "drop"},
 	lint.RuleInstructionInContent:     {"ack", "retire"},
@@ -39,6 +40,9 @@ var ruleAnswers = map[string][]string{
 // offerAnswers fills what the screen needs to ask about f.
 func offerAnswers(repoDir string, f lint.Finding, out *lintFinding) {
 	out.Answers = ruleAnswers[f.Rule]
+	if f.Rule == lint.RuleDirectionBehind && f.Fix == "" { // two directions: keeping one settles nothing
+		out.Answers = nil
+	}
 	ids := []string{f.Entity}
 	switch {
 	case f.Rule == lint.RuleStalePending: // Entity is the pending's origin
