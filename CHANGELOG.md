@@ -9,32 +9,35 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
 
 ## [Unreleased]
 
+## [0.22.0] - 2026-12-26
+
+### Highlights
+
+- **The search answers in the words of who asks.** Notes, decisions and
+  runbooks keep the questions they answer, what the project abandoned stays out
+  of the way, and the answer says when nothing in force covers the question.
+  ([#589](https://github.com/henriquesakata/cerne/pull/589),
+  [#602](https://github.com/henriquesakata/cerne/pull/602),
+  [#604](https://github.com/henriquesakata/cerne/pull/604))
+- **Every session starts knowing the project**: its direction, the decisions in
+  force and the rules that always hold.
+  ([#598](https://github.com/henriquesakata/cerne/pull/598))
+- **Fewer notes that do not help.** Each note says when it holds, one that was
+  noise stops coming, and one whose rule a tested check enforces is no longer
+  pushed.
+  ([#590](https://github.com/henriquesakata/cerne/pull/590),
+  [#593](https://github.com/henriquesakata/cerne/pull/593),
+  [#594](https://github.com/henriquesakata/cerne/pull/594),
+  [#597](https://github.com/henriquesakata/cerne/pull/597))
+- **A lessons page for each part of the project**, written from its delivered
+  cards and in force once a person accepts it.
+  ([#600](https://github.com/henriquesakata/cerne/pull/600))
+- **`cerne brief` and `cerne status` stop growing**: they show what is live and
+  count what is finished.
+  ([#588](https://github.com/henriquesakata/cerne/pull/588))
+
 ### Added
 
-- The first experiment on whether an agent delivers better with cerne, in
-  [`docs/benchmark`](docs/benchmark/README.md): four tasks, each done with and
-  without it. Every criterion measured by the hidden tests passed on both
-  sides, so it could not tell them apart. The page has the tasks, the tests,
-  the patches, the knowledge bases and what the tests did not look at.
-- A note can say it holds `always` or only for who looks for its `subject`,
-  besides `edit:` and `bash:`. Only a person gives `always`. `cerne dream
-  --notes` proposes a condition, with a one-line gist when the note has none,
-  for a note that was never noise but has no condition, was missed on a card
-  or was learned again. `cerne dream pending` and the Dreaming screen group
-  those proposals by condition, with the evidence and in how many past cards
-  each would have fired.
-- `cerne note list --when <condition>` lists the notes that hold then: `always`,
-  `subject`, `edit`, `bash`, `edit:<path>` or `'bash:<command>'`.
-- A note keeps the questions it answers, up to 5: `cerne note new --question`,
-  `cerne note questions <id> "<question>"...` and, for many notes in one commit,
-  `cerne note questions --file <table>`. `cerne search` finds the note by them.
-- Decisions and runbooks keep questions too: `cerne decision questions` and
-  `cerne runbook questions`, with the same `--file` table. The one that
-  replaces another inherits its questions. An older cerne that saves one of
-  them again erases its questions, so update every machine first.
-- `cerne search` says `Nothing in force covers this search.` when no note,
-  decision, runbook, reference or research in force covers enough of the
-  question; `--json`, MCP and the Search screen say it too.
 - Every session starts knowing the project: its direction, the decisions in
   force, the notes that hold `always` and how much was abandoned, in at most 40
   lines and 4,000 characters, for Claude Code, Codex, Cursor, Gemini, Copilot
@@ -43,20 +46,7 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
   decision the direction. It shows as a draft until a person runs
   `cerne decision keep`. `cerne next` says when none is written, and
   `cerne lint` warns `direction-behind` when a decision came after its check.
-- `cerne research errata Q-NNNN "<text>"` corrects a mistake in a recorded
-  research with a dated erratum, and its text stays as it was. `cerne show`,
-  `cerne search` and the research page show it, and `cerne research list` marks
-  the research with `has errata`.
-- Arch Linux: the `cerne-bin` package on the AUR, with the release binary
-  checked against `SHA256SUMS`, updated by each stable release. `cerne update`
-  leaves a binary in `/usr/bin` to the system package manager and prints
-  `yay -Syu cerne-bin`. The publishing job is in place but stays off until
-  the AUR reopens account registration.
-  ([#201](https://github.com/henriquesakata/cerne/pull/201))
-- `cerne feature learnings --skip F-NNNN --covered-by N-x` records that a note
-  older than the card already said what it learned. The command checks that
-  the note exists and is older than the start of the card.
-
+  ([#598](https://github.com/henriquesakata/cerne/pull/598))
 - The lessons page of a component: `cerne dream --lessons <component>` proposes
   one page, in at most 4,000 characters, with what tends to go wrong, what
   worked, what was tried and abandoned and what is not known yet, from the
@@ -65,9 +55,18 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
   accepts it; then `cerne search`, `cerne ask`, `cerne show
   wiki:lessons/<component>` and the Experiences screen bring it, and `cerne
   dream pending` says when 10 cards were delivered since.
-- The Dreaming screen has a **Select all** box that marks every proposal that
-  can be accepted together, lessons pages included.
-
+  ([#600](https://github.com/henriquesakata/cerne/pull/600))
+- A note can say it holds `always` or only for who looks for its `subject`,
+  besides `edit:` and `bash:`. Only a person gives `always`. `cerne dream
+  --notes` proposes a condition, with a one-line gist when the note has none,
+  for a note that was never noise but has no condition, was missed on a card
+  or was learned again. `cerne dream pending` and the Dreaming screen group
+  those proposals by condition, with the evidence and in how many past cards
+  each would have fired.
+  ([#593](https://github.com/henriquesakata/cerne/pull/593))
+- `cerne note list --when <condition>` lists the notes that hold then: `always`,
+  `subject`, `edit`, `bash`, `edit:<path>` or `'bash:<command>'`.
+  ([#594](https://github.com/henriquesakata/cerne/pull/594))
 - A comment `cerne:enforces N-NNNN` next to a test, lint rule, hook or CI job
   says it confirms the rule of that note; `(ci)` says it only fails after the
   push. `cerne note check N-NNNN` prints a request for another agent to try to
@@ -77,34 +76,93 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
   note page show the check, when it fails and who checked it. `cerne lint`
   warns about a mark that cites a note not in force, and once when a note loses
   its check.
+  ([#596](https://github.com/henriquesakata/cerne/pull/596))
 - The `check` proposals of the dreaming come with the notes that helped most
   first, and the card each opens asks for the mark.
+  ([#596](https://github.com/henriquesakata/cerne/pull/596))
+- A note keeps the questions it answers, up to 5: `cerne note new --question`,
+  `cerne note questions <id> "<question>"...` and, for many notes in one commit,
+  `cerne note questions --file <table>`. `cerne search` finds the note by them.
+  ([#589](https://github.com/henriquesakata/cerne/pull/589))
+- Decisions and runbooks keep questions too: `cerne decision questions` and
+  `cerne runbook questions`, with the same `--file` table. The one that
+  replaces another inherits its questions.
+  ([#604](https://github.com/henriquesakata/cerne/pull/604))
+- `cerne search` says `Nothing in force covers this search.` when no note,
+  decision, runbook, reference or research in force covers enough of the
+  question; `--json`, MCP and the Search screen say it too.
+  ([#589](https://github.com/henriquesakata/cerne/pull/589))
+- `cerne research errata Q-NNNN "<text>"` corrects a mistake in a recorded
+  research with a dated erratum, and its text stays as it was. `cerne show`,
+  `cerne search` and the research page show it, and `cerne research list` marks
+  the research with `has errata`.
+  ([#601](https://github.com/henriquesakata/cerne/pull/601))
+- `cerne feature learnings --skip F-NNNN --covered-by N-x` records that a note
+  older than the card already said what it learned. The command checks that
+  the note exists and is older than the start of the card.
+  ([#592](https://github.com/henriquesakata/cerne/pull/592))
+- The Dreaming screen has a **Select all** box that marks every proposal that
+  can be accepted together, lessons pages included.
+  ([#603](https://github.com/henriquesakata/cerne/pull/603))
+- The first experiment on whether an agent delivers better with cerne, in
+  [`docs/benchmark`](docs/benchmark/README.md): four tasks, each done with and
+  without it. Every criterion measured by the hidden tests passed on both
+  sides, so it could not tell them apart. The page has the tasks, the tests,
+  the patches, the knowledge bases and what the tests did not look at.
+  ([#599](https://github.com/henriquesakata/cerne/pull/599))
+- Arch Linux: the `cerne-bin` package on the AUR, with the release binary
+  checked against `SHA256SUMS`, updated by each stable release. `cerne update`
+  leaves a binary in `/usr/bin` to the system package manager and prints
+  `yay -Syu cerne-bin`. The publishing job is in place but stays off until
+  the AUR reopens account registration.
+  ([#201](https://github.com/henriquesakata/cerne/pull/201))
 
 ### Changed
 
+- `cerne search` leaves out what the project abandoned (superseded, rejected,
+  obsolete or retired), and its place goes to what still holds. A last line
+  says how many matched, what replaced them and the command that lists them,
+  `--history`. Searching an id finds the entity in any state. `--json` gains
+  `abandoned`, and the MCP tool `search` takes `history`. The Search screen
+  still shows everything.
+  ([#602](https://github.com/henriquesakata/cerne/pull/602))
 - When nothing in force covers most of the question, `cerne search` says
-  `Nothing in force covers most of this search.`, shows
-  the other results first and the group in force after them. `--json`
-  (`weak_in_force`), MCP and the Search screen follow the same order.
-- The punctuation of a plain sentence no longer changes what `cerne search`
-  finds. Quotes, `AND`, `OR`, `NOT`, `NEAR`, a prefix `*` and a colon after an
-  index column still work as query syntax.
+  `Nothing in force covers most of this search.`, shows the other results
+  first and the group in force after them. `--json` (`weak_in_force`), MCP and
+  the Search screen follow the same order.
+  ([#604](https://github.com/henriquesakata/cerne/pull/604))
+- The group in force of `cerne search` leaves out auxiliary verbs, pronouns
+  and negation, weighs each word by how rare it is, and lists references after
+  the other knowledge. The weights of `cerne ask`, `cerne guide` and
+  `cerne context` do not change.
+  ([#589](https://github.com/henriquesakata/cerne/pull/589))
+- `cerne context` follows the condition of each note. The `always` notes come
+  in every package, up to ten, and the budget never cuts them. A `subject` note
+  is counted, not listed, and so is an `edit:` one once the card has a plan:
+  the hook brings it when the file is edited. A linked note always comes.
+  ([#594](https://github.com/henriquesakata/cerne/pull/594))
 - A note whose rule a check enforces before the push, once another agent tried
   to break it, is no longer pushed to the agent: not by component, command,
   file, `always`, prompt or the index hits of the package. A link and
   `cerne search` still bring it, `cerne context` counts the covered notes and
   `cerne note list --covered` lists them. When the check or the note changes,
   or the mark goes away, the note comes back at the next reading.
-- `cerne context` follows the condition of each note. The `always` notes come
-  in every package, up to ten, and the budget never cuts them. A `subject` note
-  is counted, not listed, and so is an `edit:` one once the card has a plan:
-  the hook brings it when the file is edited. A linked note always comes.
+  ([#597](https://github.com/henriquesakata/cerne/pull/597))
+- `cerne context` leaves out of the package the notes that delivered cards
+  answered `noise` for, when only a cited file or a shared component brought
+  them. It names them in a `Left out` line (`left_out` in `--json`), and
+  `--all` (`all` in the MCP tool) lists every note. A linked note always
+  stays. Among the notes of a shared component, the ones that already helped
+  come first and the unread ones last.
+  ([#590](https://github.com/henriquesakata/cerne/pull/590))
 - The notes shown on a command or an edit put first the ones that helped a
   card there. A command's notice now says how many it left out and how to list
   them.
+  ([#594](https://github.com/henriquesakata/cerne/pull/594))
 - A `bash:` trigger now matches the command that runs, at its start (after
   `sudo`, `env`, `rtk` and the like), and no longer words inside a quoted
   argument, a heredoc or the middle of another command.
+  ([#593](https://github.com/henriquesakata/cerne/pull/593))
 - `cerne brief` and `cerne status` show what is live and count what is
   finished, so their size no longer grows with every card delivered. `brief`
   counts done features, references and research instead of listing them;
@@ -116,53 +174,68 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
   returns the active ones. `status --active` says how many implemented and
   done cards it leaves out, a project with only history says so, and `brief`
   calls its closing number "Total listed above" when something is not listed.
-- `cerne context` leaves out of the package the notes that delivered cards
-  answered `noise` for, when only a cited file or a shared component brought
-  them. It names them in a `Left out` line (`left_out` in `--json`), and
-  `--all` (`all` in the MCP tool) lists every note. A linked note always
-  stays. Among the notes of a shared component, the ones that already helped
-  come first and the unread ones last.
-- The group in force of `cerne search` leaves out auxiliary verbs, pronouns
-  and negation, weighs each word by how rare it is, and lists references after
-  the other knowledge. The weights of `cerne ask`, `cerne guide` and
-  `cerne context` do not change.
-
-- `cerne search` leaves out what the project abandoned (superseded, rejected,
-  obsolete or retired), and its place goes to what still holds. A last line
-  says how many matched, what replaced them and the command that lists them,
-  `--history`. Searching an id finds the entity in any state. `--json` gains
-  `abandoned`, and the MCP tool `search` takes `history`. The Search screen
-  still shows everything.
+  ([#588](https://github.com/henriquesakata/cerne/pull/588))
 
 ### Fixed
 
 - `cerne context` shows the errata of the card right after its document, and
   the errata of the linked notes and decisions under their body. It used to
   leave both out without saying so.
+  ([#591](https://github.com/henriquesakata/cerne/pull/591))
+- The punctuation of a plain sentence no longer changes what `cerne search`
+  finds. Quotes, `AND`, `OR`, `NOT`, `NEAR`, a prefix `*` and a colon after an
+  index column still work as query syntax.
+  ([#604](https://github.com/henriquesakata/cerne/pull/604))
 
 ### Upgrading
 
-- A script or an agent that looks for superseded or rejected entities with
+Everything not listed here needs no action.
+
+- **Update the binary.** Run `cerne update` in a project, or
+  `brew upgrade henriquesakata/tap/cerne`, or run the install script again, or
+  `go install github.com/henriquesakata/cerne/cmd/cerne@v0.22.0` (details in
+  INSTALL.md, *Updating*). `cerne --version` then prints `cerne 0.22.0`. A
+  `cerne ui` that is already open offers to restart into the new binary.
+- **Update every machine that writes to the project** before you add questions
+  or accept a lessons page. An older cerne that saves a note, a decision or a
+  runbook again drops its questions, its `supersede` and `merge` do not pass
+  them on, and it drops what the new kinds of proposal carry when it writes the
+  dreaming queue.
+- **A script or an agent that looks for superseded or rejected entities** with
   `cerne search` must ask for them: `cerne search <words> --history`, or
   `history: true` on the MCP tool.
-- Anything that read done features, references or research from
+- **A script that reads `cerne search --json`** finds `results` before
+  `current` when `weak_in_force` is true. Read them by name, not by position.
+- **Anything that read done features, references or research** from
   `cerne brief --json` or from the MCP `brief` and `status` tools must ask for
   everything: `cerne brief --all --json`, or `all: true` on the tool.
   `cerne status --json` on the command line is unchanged.
-- `cerne context` may list fewer notes than before. Use `cerne context <id>
-  --all` for the full list. The `Left out` line of `feature start`, `work
-  start` and `handoff take` now names that command.
-- A note left out comes back when you cite it in the spec or plan. Reading it,
-  or `cerne note feedback <card> --helped`, counts only after
-  `cerne context <card> --all` showed it on that card.
-- The first search after the update rebuilds this machine's search index, once.
-  Nothing to do.
-- An older `cerne` that rewrites a note drops its questions, and its
-  `note supersede` and `note merge` do not pass them on: update every machine
-  that writes to the project before you add them.
-- Until it is restarted, an older `cerne` on the same machine (an MCP server or
-  `cerne ui` left open) still updates this index without the questions. The
-  next search by the new one rebuilds it, once per change the old one made.
+- **`cerne context` may list fewer notes than before.** `cerne context <id>
+  --all` lists every one, and the `Left out` line of `feature start`, `work
+  start` and `handoff take` names that command. A note left out comes back when
+  you cite it in the spec or plan. Reading it, or `cerne note feedback <card>
+  --helped`, counts only after `cerne context <card> --all` showed it on that
+  card.
+- **The search index is rebuilt once**, by the first search after the update.
+  An older `cerne` left open on the same machine (an MCP server or `cerne ui`)
+  still writes to it, and each change it makes costs one more rebuild until you
+  restart it.
+- **The authoring guide and the session-start hook changed.** They renew on
+  their own at the next agent session start, unless your git tracks them or you
+  edited them: then run `cerne hook install` and `cerne skill install`, and
+  commit what changed.
+
+### Known limitations
+
+- A card is harder to find than a rule when both match: the group in force
+  opens the answer and the card comes below it.
+- A lessons page reaches people, `cerne search` and `cerne ask`, not the package
+  of `cerne context`: in our test with six cards, plans written with the page
+  did not avoid more problems than plans written without it.
+- Asking for two lessons pages at the same time makes the second request
+  overwrite the first. Finish one before you ask for the next.
+
+**Full changelog:** [v0.21.3...v0.22.0](https://github.com/henriquesakata/cerne/compare/v0.21.3...v0.22.0)
 
 ## [0.21.3] - 2026-12-24
 
@@ -3996,7 +4069,8 @@ Everything not listed here needs no action.
 First release published on GitHub. Versions 0.1.0 to 0.12.0 were released
 before the move and have no public release notes.
 
-[Unreleased]: https://github.com/henriquesakata/cerne/compare/v0.21.3...HEAD
+[Unreleased]: https://github.com/henriquesakata/cerne/compare/v0.22.0...HEAD
+[0.22.0]: https://github.com/henriquesakata/cerne/compare/v0.21.3...v0.22.0
 [0.21.3]: https://github.com/henriquesakata/cerne/compare/v0.21.2...v0.21.3
 [0.21.2]: https://github.com/henriquesakata/cerne/compare/v0.21.1...v0.21.2
 [0.21.1]: https://github.com/henriquesakata/cerne/compare/v0.21.0...v0.21.1
