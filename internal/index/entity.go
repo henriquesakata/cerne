@@ -223,10 +223,6 @@ func SearchCurrent(dbPath, query string, limit int) ([]EntityResult, error) {
 		return nil, err
 	}
 	ReferencesLast(res)
-	// An entry that covers most of the query is not cut for ones that do not.
-	if i := slices.IndexFunc(res, func(r EntityResult) bool { return r.Share >= coveredShare }); limit > 0 && i >= limit {
-		res[limit-1] = res[i]
-	}
 	res = truncate(res, limit)
 	return res, fillSnippets(db, match, res)
 }
@@ -246,6 +242,9 @@ const (
 // cover for the group to open the answer (F-0750); below it the group comes
 // after the other results. Tuned on the odd questions of scripts/relevance and
 // checked on the even ones: above it knowledge starts to leave the first five.
+// It judges the group as shown, after the cut: an entry left out may cover more,
+// but bringing it in halved the warnings on questions with no answer, for
+// entries that held one rare word.
 const coveredShare = 0.6
 
 // CoversQuery is whether an entity of the group covers most of the query.
