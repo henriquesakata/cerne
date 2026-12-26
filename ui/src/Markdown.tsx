@@ -4,6 +4,7 @@ import remarkGfm from 'remark-gfm'
 import CopyButton from './CopyButton'
 import { markerSpans, parseClarification, type ClarifyInfo, type MarkerSpan } from './clarify'
 import { useT } from './i18n'
+import { assetUrl } from './api'
 import MermaidBlock from './MermaidBlock'
 import { entityHref } from './entityRoute'
 import { remarkWikiLink } from './remarkWikiLink'
@@ -400,9 +401,51 @@ function MarkdownLink({ href, children: label, ...rest }: ComponentProps<'a'>) {
   }
   return (
     <a href={href} {...rest}>
-      {label}
+      <InLink.Provider value={true}>{label}</InLink.Provider>
     </a>
   )
+}
+
+// InLink marks what a link of the document wraps: its images add no link.
+const InLink = createContext(false)
+
+// An image of the project's content/assets (F-0760), as a document reaches it.
+const ASSET_SRC = /^(?:\.\.\/){1,2}assets\/([^/]+)$/
+
+function ProjectImage({ file, alt, title }: { file: string; alt: string; title?: string }) {
+  const { t } = useT()
+  const inLink = useContext(InLink)
+  const [missing, setMissing] = useState(false)
+  if (missing) {
+    return (
+      <span className="md-img-missing">
+        {alt && <span>{alt}</span>} {t.vault.missingImage(file)}
+      </span>
+    )
+  }
+  const url = assetUrl(file)
+  const image = <img className="md-img" src={url} alt={alt || file} title={title} onError={() => setMissing(true)} />
+  if (inLink) return image
+  return (
+    <a href={url} target="_blank" rel="noreferrer">
+      {image}
+    </a>
+  )
+}
+
+// MarkdownImage is stable, like MarkdownLink: a new type per render would load
+// every image again (F-0613). Any other src renders as written.
+function MarkdownImage({ node: _node, src, alt, title, ...rest }: ComponentProps<'img'> & { node?: unknown }) {
+  const name = typeof src === 'string' ? ASSET_SRC.exec(src)?.[1] : undefined
+  if (!name) return <img src={src} alt={alt} title={title} {...rest} />
+  // the parser percent-encodes what a name may hold
+  let file = name
+  try {
+    file = decodeURIComponent(name)
+  } catch {
+    // a lone % is the name itself
+  }
+  return <ProjectImage key={file} file={file} alt={alt ?? ''} title={title} />
 }
 
 // remarkUnder moves the doc's own headings so that its highest one is an h<under>,
@@ -426,7 +469,7 @@ function MarkdownPre(props: ComponentProps<'pre'>) {
   return code
 }
 
-const components = { pre: MarkdownPre, a: MarkdownLink }
+const components = { pre: MarkdownPre, a: MarkdownLink, img: MarkdownImage }
 
 // Markdown renderiza o conteúdo dos docs (spec/plan/result, decisões e
 // referências). O plugin remark-gfm habilita o GitHub Flavored Markdown —

@@ -225,6 +225,14 @@ func dataRoutes() []dataRoute {
 		{"PUT", "/artifacts/{featureID}/{name}", false, func(w http.ResponseWriter, r *http.Request, repoDir, projDir, _ string) {
 			handleArtifactPut(w, r, repoDir, projDir, r.PathValue("featureID"), r.PathValue("name"))
 		}},
+		// The images of documents (F-0760): local ui only, as an <img> sends no
+		// Authorization header to cerne serve.
+		{"GET", "/assets/{name}", false, func(w http.ResponseWriter, r *http.Request, repoDir, _, _ string) {
+			handleAssetGet(w, repoDir, r.PathValue("name"))
+		}},
+		{"POST", "/assets", false, func(w http.ResponseWriter, r *http.Request, repoDir, projDir, _ string) {
+			handleAssetPost(w, r, repoDir, projDir)
+		}},
 		{"GET", "/decisions/{id}", true, func(w http.ResponseWriter, r *http.Request, repoDir, projDir, _ string) {
 			handleDecisionDetail(w, repoDir, projDir, r.PathValue("id"))
 		}},

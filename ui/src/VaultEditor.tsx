@@ -1,5 +1,5 @@
-import { useDeferredValue, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react'
-import { saveEntityContent, saveFeatureDoc, type SaveContentOutcome } from './api'
+import { useDeferredValue, useEffect, useId, useLayoutEffect, useRef, useState, type ClipboardEvent as ReactClipboardEvent, type DragEvent as ReactDragEvent, type KeyboardEvent as ReactKeyboardEvent } from 'react'
+import { saveEntityContent, saveFeatureDoc, uploadAsset, type SaveContentOutcome } from './api'
 import Markdown from './Markdown'
 import { useT } from './i18n'
 import { lineDiff, type DiffLine } from './lineDiff'
@@ -43,6 +43,29 @@ export function insertWiki(text: string, start: number, caret: number, id: strin
   const link = `[[${id}]]`
   const rest = text.slice(caret)
   return { text: text.slice(0, start) + link + (rest.startsWith(']]') ? rest.slice(2) : rest), caret: start + link.length }
+}
+
+// shiftSpot moves an offset of prev to the same place in next, one edit later
+// whose caret ended at caret (it tells apart equal neighbours). Text typed at
+// the spot itself lands after it.
+export function shiftSpot(prev: string, next: string, caret: number, spot: number): number {
+  const max = Math.min(prev.length, next.length)
+  let tail = 0
+  while (tail < Math.min(max, next.length - caret) && prev[prev.length - 1 - tail] === next[next.length - 1 - tail]) tail++
+  let head = 0
+  while (head < max - tail && prev[head] === next[head]) head++
+  if (spot <= head) return spot
+  return spot >= prev.length - tail ? spot + next.length - prev.length : Math.min(spot, next.length - tail)
+}
+
+// placeImages is the text that puts links in at an offset. At the end of a line
+// of prose they become paragraphs of their own; inside a line, a list or a
+// table they stay in it.
+function placeImages(text: string, at: number, links: string[]): string {
+  const line = text.slice(text.lastIndexOf('\n', at - 1) + 1, at)
+  const rest = text.slice(at)
+  if (links.length === 0 || !/^(\n|$)/.test(rest) || /^(\s|[-*+>|]|\d+[.)])/.test(line)) return links.join('')
+  return (line && '\n\n') + links.join('\n\n') + (/^\n[^\n]/.test(rest) ? '\n' : '')
 }
 
 // joinFrontmatter puts the frontmatter back in front of the draft: one line
@@ -173,6 +196,28 @@ export default function VaultEditor({ doc, entries, knownIds, wikiHref, onSaved,
   // The preview lags the keystrokes under load (a Mermaid block re-renders).
   const preview = useDeferredValue(draft)
 
+  // Images pasted or dropped (F-0760). draftRef is the draft as of the last
+  // edit, spots where each pending upload inserts, and upload settles true when
+  // every upload so far was stored.
+  const draftRef = useRef(draft)
+  const spots = useRef(new Set<{ at: number }>())
+  const upload = useRef(Promise.resolve(true))
+  const [uploads, setUploads] = useState(0)
+  const [imageError, setImageError] = useState<string | null>(null)
+  // closed: the editor unmounted, so a Save still waiting writes nothing.
+  const closed = useRef(false)
+  useEffect(() => {
+    closed.current = false
+    return () => {
+      closed.current = true
+    }
+  }, [])
+  const edit = (next: string, caret: number) => {
+    for (const s of spots.current) s.at = shiftSpot(draftRef.current, next, caret, s.at)
+    draftRef.current = next
+    setDraft(next)
+  }
+
   // [[ autocomplete: the open query, the highlighted option, and the [[ an Esc
   // dismissed — it stays closed until another [[ is typed.
   const sourceRef = useRef<HTMLTextAreaElement>(null)
@@ -180,7 +225,7 @@ export default function VaultEditor({ doc, entries, knownIds, wikiHref, onSaved,
   const [wiki, setWiki] = useState<{ start: number; query: string } | null>(null)
   const [active, setActive] = useState(0)
   const [dismissed, setDismissed] = useState<number | null>(null)
-  const caretAfter = useRef<number | null>(null)
+  const caretAfter = useRef<[number, number] | null>(null)
   const listRef = useRef<HTMLUListElement>(null)
   const [listTop, setListTop] = useState(0)
   const options = !wiki ? [] : wiki.query.trim() === '' ? liveFirst(entries).slice(0, FIRST_ENTRIES) : liveFirst(rank(entries, wiki.query))
@@ -197,14 +242,14 @@ export default function VaultEditor({ doc, entries, knownIds, wikiHref, onSaved,
     if (!wiki) return
     const caret = sourceRef.current?.selectionStart ?? wiki.start + 2 + wiki.query.length
     const next = insertWiki(draft, wiki.start, caret, id)
-    setDraft(next.text)
+    edit(next.text, next.caret)
     setWiki(null)
-    caretAfter.current = next.caret
+    caretAfter.current = [next.caret, next.caret]
   }
   // The caret goes after the inserted ]] once the textarea holds the new text.
   useLayoutEffect(() => {
     if (caretAfter.current === null) return
-    sourceRef.current?.setSelectionRange(caretAfter.current, caretAfter.current)
+    sourceRef.current?.setSelectionRange(...caretAfter.current)
     caretAfter.current = null
   })
   // The list opens at the caret's line, not under the whole (tall) textarea.
@@ -234,6 +279,65 @@ export default function VaultEditor({ doc, entries, knownIds, wikiHref, onSaved,
     }
   }
 
+  // A feature document sits one folder deeper in .docs/ and in the backend.
+  const assets = doc.kind === 'feature' ? '../../assets/' : '../assets/'
+  const addImages = (files: File[]) => {
+    const el = sourceRef.current!
+    const spot = { at: el.selectionEnd }
+    spots.current.add(spot)
+    setImageError(null)
+    setUploads((n) => n + 1)
+    const run = async (before: Promise<boolean>) => {
+      const stored: string[] = []
+      const refused: string[] = []
+      for (const file of files) {
+        try {
+          const name = await uploadAsset(file)
+          stored.push(`![${name}](${assets}${name})`)
+        } catch (e) {
+          refused.push(`${file.name}: ${e instanceof Error ? e.message : String(e)}`)
+        }
+      }
+      const text = draftRef.current
+      const links = placeImages(text, spot.at, stored)
+      const from = el.selectionStart
+      const to = el.selectionEnd
+      const moved = (c: number) => (c >= spot.at ? c + links.length : c)
+      spots.current.delete(spot)
+      for (const s of spots.current) if (s.at >= spot.at) s.at += links.length
+      draftRef.current = text.slice(0, spot.at) + links + text.slice(spot.at)
+      setDraft(draftRef.current)
+      caretAfter.current = [moved(from), moved(to)]
+      if (refused.length > 0) setImageError(refused.join('; '))
+      setUploads((n) => n - 1)
+      return (await before) && refused.length === 0
+    }
+    const next = run(upload.current)
+    upload.current = next
+    // a failure holds back only the save that was already waiting for it
+    void next.then(() => {
+      if (upload.current === next) upload.current = Promise.resolve(true)
+    })
+  }
+  const onPaste = (e: ReactClipboardEvent<HTMLTextAreaElement>) => {
+    const images = Array.from(e.clipboardData.files).filter((f) => f.type.startsWith('image/'))
+    // Text with an image (a spreadsheet's cells) pastes as text, unless it is
+    // only the files' names, which a file copied in Finder brings.
+    const names = images.map((f) => f.name.normalize())
+    const text = e.clipboardData.getData('text/plain')
+    if (images.length === 0 || !text.split(/\r\n?|\n/).every((line) => !line || names.includes(line.normalize()))) return
+    e.preventDefault()
+    addImages(images)
+  }
+  const onDragOver = (e: ReactDragEvent) => {
+    if (e.dataTransfer.types.includes('Files')) e.preventDefault()
+  }
+  const onDrop = (e: ReactDragEvent) => {
+    if (e.dataTransfer.files.length === 0) return
+    e.preventDefault() // or the browser opens the file over the draft
+    addImages(Array.from(e.dataTransfer.files))
+  }
+
   const { front, body: loadedBody } = splitFrontmatter(loaded.content)
   // head is the frontmatter the saved content starts with: the loaded one, or
   // the 409's when saving over the backend's version.
@@ -241,7 +345,14 @@ export default function VaultEditor({ doc, entries, knownIds, wikiHref, onSaved,
     if (saving) return
     setSaving(true)
     setError(null)
-    const content = joinFrontmatter(head, draft)
+    // An upload started during the wait is waited for too.
+    let waited: Promise<boolean> | undefined
+    while (waited !== upload.current) {
+      waited = upload.current
+      if (!(await waited)) return setSaving(false) // the reason is on screen
+    }
+    if (closed.current) return
+    const content = joinFrontmatter(head, draftRef.current)
     let res: SaveContentOutcome
     try {
       res =
@@ -270,7 +381,7 @@ export default function VaultEditor({ doc, entries, knownIds, wikiHref, onSaved,
     // The draft is replaced with no undo, so a draft that differs asks first,
     // as Cancel does (critic C-2); refused, nothing changes.
     if (draft !== theirs && !window.confirm(t.vault.editor.discard)) return
-    setDraft(theirs)
+    edit(theirs, theirs.length)
     setLoaded(conflict)
     setConflict(null)
   }
@@ -290,7 +401,7 @@ export default function VaultEditor({ doc, entries, knownIds, wikiHref, onSaved,
 
   // An unsaved draft asks before it is lost: another document or route (the
   // router's guard), closing the tab (beforeunload) and Cancel.
-  const dirty = draft !== loadedBody
+  const dirty = draft !== loadedBody || uploads > 0
   const discard = t.vault.editor.discard
   useEffect(() => {
     if (!dirty) return
@@ -348,6 +459,16 @@ export default function VaultEditor({ doc, entries, knownIds, wikiHref, onSaved,
           {t.common.cancel}
         </button>
         {dirty && <span className="muted">{t.vault.editor.unsaved}</span>}
+        {uploads > 0 && (
+          <span className="muted" role="status">
+            {t.vault.editor.uploading}
+          </span>
+        )}
+        {imageError && (
+          <span className="form-error" role="alert">
+            {t.vault.editor.imageError(imageError)}
+          </span>
+        )}
         {error && (
           <span className="form-error" role="alert">
             {t.vault.editor.saveError(error)}
@@ -394,11 +515,14 @@ export default function VaultEditor({ doc, entries, knownIds, wikiHref, onSaved,
             aria-activedescendant={listOpen ? `${listId}-${Math.min(active, options.length - 1)}` : undefined}
             value={draft}
             onChange={(e) => {
-              setDraft(e.target.value)
+              edit(e.target.value, e.target.selectionEnd)
               track(e.target.value, e.target.selectionStart)
             }}
             onSelect={(e) => track(e.currentTarget.value, e.currentTarget.selectionStart)}
             onKeyDown={onSourceKey}
+            onPaste={onPaste}
+            onDragOver={onDragOver}
+            onDrop={onDrop}
             onScroll={() => listOpen && placeList()}
             spellCheck
           />

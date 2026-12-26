@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import '@testing-library/jest-dom/vitest'
 import type { StateResponse } from './api'
 import type { VaultDoc } from './vault-doc'
 
-const api = vi.hoisted(() => ({ saveFeatureDoc: vi.fn(), saveEntityContent: vi.fn() }))
+const api = vi.hoisted(() => ({ saveFeatureDoc: vi.fn(), saveEntityContent: vi.fn(), uploadAsset: vi.fn() }))
 const T = '2026-01-01T00:00:00Z'
 const ent = (id: string, title: string, state: string) => ({ id, title, state, created_at: T, updated_at: T })
 const state = {
@@ -646,5 +646,198 @@ describe('VaultEditor frontmatter (F-0464 I-5)', () => {
     type('linha deles, revista')
     fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
     await waitFor(() => expect(api.saveEntityContent).toHaveBeenLastCalledWith('note', 'N-0001', FM2 + 'linha deles, revista', 'h2'))
+  })
+})
+
+describe('VaultEditor images (F-0760)', () => {
+  const png = new File(['x'], 'image.png', { type: 'image/png' })
+  const paste = (files: File[], text = '') =>
+    fireEvent.paste(source(), { clipboardData: { files, getData: () => text } })
+  const caretAt = (n: number) => source().setSelectionRange(n, n)
+  // held is an upload the test settles by hand.
+  const held = () => {
+    let ok!: (name: string) => void
+    let fail!: (e: Error) => void
+    api.uploadAsset.mockReturnValueOnce(
+      new Promise<string>((res, rej) => {
+        ok = res
+        fail = rej
+      }),
+    )
+    return { ok: (n: string) => act(async () => ok(n)), fail: (m: string) => act(async () => fail(new Error(m))) }
+  }
+
+  // F-0760 crit. 6
+  it('paste stores the image and inserts its link at the cursor', async () => {
+    api.uploadAsset.mockResolvedValue('image-0a1b2c3d.png')
+    editor(note({ content: 'antes depois' }))
+    caretAt(6)
+    expect(paste([png])).toBe(false) // handled here, not by the textarea
+    await waitFor(() => expect(source().value).toBe('antes ![image-0a1b2c3d.png](../assets/image-0a1b2c3d.png)depois'))
+    expect(api.uploadAsset).toHaveBeenCalledWith(png)
+  })
+
+  // F-0760 crit. 2, 6
+  it('a feature document gets the path two levels up, and a drop works too', async () => {
+    api.uploadAsset.mockResolvedValue('a.png')
+    editor(feature({ content: 'x' }))
+    caretAt(1)
+    const dataTransfer = { files: [png], types: ['Files'] }
+    expect(fireEvent.dragOver(source(), { dataTransfer })).toBe(false)
+    expect(fireEvent.drop(source(), { dataTransfer })).toBe(false)
+    await waitFor(() => expect(source().value).toBe('x\n\n![a.png](../../assets/a.png)'))
+  })
+
+  // F-0760 crit. 6: at the end of a line of prose the image is its own paragraph
+  it.each([
+    ['um\n\ndois', 2, 'um\n\nIMG\n\ndois'],
+    ['um\ndois', 2, 'um\n\nIMG\n\ndois'],
+    ['um\n\n', 4, 'um\n\nIMG'],
+    ['um dois', 2, 'umIMG dois'],
+    ['- item', 6, '- itemIMG'],
+    ['| a |', 5, '| a |IMG'],
+  ])('an image pasted in %j at %i', async (content, at, want) => {
+    api.uploadAsset.mockResolvedValue('a.png')
+    editor(note({ content }))
+    caretAt(at)
+    paste([png])
+    await waitFor(() => expect(source().value).toBe(want.replace('IMG', '![a.png](../assets/a.png)')))
+  })
+
+  // F-0760 crit. 6
+  it('pasted text, with or without an image, stays the textarea business', () => {
+    editor(note())
+    expect(paste([], 'texto')).toBe(true)
+    expect(paste([png], 'A1\tB1')).toBe(true)
+    expect(api.uploadAsset).not.toHaveBeenCalled()
+  })
+
+  // F-0760 crit. 6
+  it('keeps what is typed during the upload, the image staying where it was pasted', async () => {
+    const up = held()
+    editor(note({ content: 'um dois' }))
+    caretAt(3)
+    paste([png])
+    // as a browser types: the caret right after what went in
+    const typed = (value: string, caret: number) =>
+      fireEvent.change(source(), { target: { value, selectionStart: caret, selectionEnd: caret } })
+    typed('zero um dois', 5) // before the spot
+    typed('zero um dois fim', 16) // after it
+    typed('zero um X dois fim', 10) // right at it: after the image
+    await up.ok('a.png')
+    expect(source().value).toBe('zero um ![a.png](../assets/a.png)X dois fim')
+  })
+
+  // F-0760 crit. 6
+  it('typing a letter equal to its neighbours before the spot still moves it', async () => {
+    const up = held()
+    editor(note({ content: 'aaaa' }))
+    caretAt(2)
+    paste([png])
+    fireEvent.change(source(), { target: { value: 'aaaaa', selectionStart: 1, selectionEnd: 1 } })
+    await up.ok('a.png')
+    expect(source().value).toBe('aaa![a.png](../assets/a.png)aa')
+  })
+
+  // F-0760 crit. 6
+  it('Save and Ctrl+S wait for the upload and save it with the image', async () => {
+    api.saveEntityContent.mockResolvedValue({ ok: true })
+    for (const save of [
+      () => fireEvent.click(screen.getByRole('button', { name: 'Salvar' })),
+      () => fireEvent.keyDown(window, { key: 's', ctrlKey: true }),
+    ]) {
+      const up = held()
+      const { onSaved, unmount } = editor(note({ content: 'x' }))
+      caretAt(1)
+      paste([png])
+      save()
+      expect(api.saveEntityContent).not.toHaveBeenCalled()
+      await up.ok('a.png')
+      await waitFor(() => expect(onSaved).toHaveBeenCalled())
+      expect(api.saveEntityContent).toHaveBeenCalledWith('note', 'N-0001', 'x\n\n![a.png](../assets/a.png)', 'h1')
+      api.saveEntityContent.mockClear()
+      unmount()
+    }
+  })
+
+  // F-0760 crit. 6
+  it('a failed upload says why, keeps the draft and saves nothing that was waiting', async () => {
+    const up = held()
+    editor(note({ content: 'x' }))
+    paste([png])
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+    await up.fail('image larger than 10 MB')
+    expect(screen.getByRole('alert')).toHaveTextContent('image larger than 10 MB')
+    expect(source().value).toBe('x')
+    expect(api.saveEntityContent).not.toHaveBeenCalled()
+    expect(screen.getByRole('button', { name: 'Salvar' })).toBeEnabled()
+  })
+
+  // F-0760 crit. 6
+  it('Save also waits for an upload started while it was waiting', async () => {
+    api.saveEntityContent.mockResolvedValue({ ok: true })
+    const first = held()
+    const { onSaved } = editor(note({ content: 'x' }))
+    caretAt(1)
+    paste([png])
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+    const second = held()
+    paste([png])
+    await first.ok('a.png')
+    expect(api.saveEntityContent).not.toHaveBeenCalled()
+    await second.ok('b.png')
+    await waitFor(() => expect(onSaved).toHaveBeenCalled())
+    const saved = api.saveEntityContent.mock.calls[0][2]
+    expect(saved).toContain('a.png')
+    expect(saved).toContain('b.png')
+  })
+
+  // F-0760 crit. 6
+  it('a Save still waiting when the editor closes writes nothing', async () => {
+    api.saveEntityContent.mockResolvedValue({ ok: true })
+    const up = held()
+    const { unmount } = editor(note({ content: 'x' }))
+    paste([png])
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+    unmount()
+    await up.ok('a.png')
+    expect(api.saveEntityContent).not.toHaveBeenCalled()
+  })
+
+  // F-0760 crit. 6: a file copied in Finder comes with its name as text.
+  it('an image whose text is only the file names is pasted as an image', async () => {
+    api.uploadAsset.mockResolvedValue('a.png')
+    editor(note({ content: '' }))
+    const other = new File(['y'], 'other shot.png', { type: 'image/png' })
+    expect(paste([png, other], 'image.png\rother shot.png')).toBe(false)
+    await waitFor(() => expect(source().value).toBe('![a.png](../assets/a.png)\n\n![a.png](../assets/a.png)'))
+    expect(paste([png], 'image.png\tB1')).toBe(true)
+  })
+
+  // F-0760 crit. 6, 10
+  it('inserts what was stored and says why one file was refused', async () => {
+    api.saveEntityContent.mockResolvedValue({ ok: true })
+    const first = held()
+    const second = held()
+    const third = held()
+    editor(note({ content: 'x' }))
+    caretAt(1)
+    paste([png, png, png])
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar' }))
+    await first.ok('a.png')
+    await second.fail('image larger than 10 MB')
+    await third.ok('c.png')
+    expect(source().value).toBe('x\n\n![a.png](../assets/a.png)\n\n![c.png](../assets/c.png)')
+    expect(screen.getByRole('alert')).toHaveTextContent('image larger than 10 MB')
+    expect(api.saveEntityContent).not.toHaveBeenCalled()
+  })
+
+  // F-0760 crit. 6: macOS may hand the name composed and the text decomposed.
+  it('matches an accented file name whatever its Unicode form', () => {
+    api.uploadAsset.mockResolvedValue('a.png')
+    editor(note())
+    const accented = new File(['x'], 'decis\u00e3o.png', { type: 'image/png' })
+    expect(paste([accented], 'decisa\u0303o.png')).toBe(false)
+    expect(api.uploadAsset).toHaveBeenCalledWith(accented)
   })
 })

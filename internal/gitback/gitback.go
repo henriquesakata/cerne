@@ -563,6 +563,38 @@ func FileBlobAt(workdir, sha, relPath string) ([]byte, bool, error) {
 	return []byte(data), true, nil
 }
 
+// DirNamesAt lists the names directly under dir (slash-separated) at commit
+// sha; none when the commit or the folder is not there.
+func DirNamesAt(workdir, sha, dir string) ([]string, error) {
+	repo, err := openRepo(workdir)
+	if err != nil {
+		return nil, err
+	}
+	commit, err := repo.CommitObject(plumbing.NewHash(sha))
+	if errors.Is(err, plumbing.ErrObjectNotFound) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	tree, err := commit.Tree()
+	if err != nil {
+		return nil, err
+	}
+	sub, err := tree.Tree(dir)
+	if errors.Is(err, object.ErrDirectoryNotFound) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	names := make([]string, len(sub.Entries))
+	for i, e := range sub.Entries {
+		names[i] = e.Name
+	}
+	return names, nil
+}
+
 // ResetHard sets the worktree, index and HEAD (the main branch) to commit sha,
 // restoring tracked files AND removing untracked ones (go-git's HardReset
 // matches the tree exactly). The reconcile loop uses it to land the worktree on

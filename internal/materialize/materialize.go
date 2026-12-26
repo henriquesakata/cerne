@@ -465,6 +465,9 @@ func MaterializeAt(repoDir, docsDir, scope string, okf bool, recentDays int, now
 	if err := copyWiki(repoDir, docsDir, manifest); err != nil {
 		return nil, err
 	}
+	if err := copyAssets(repoDir, docsDir, manifest); err != nil {
+		return nil, err
+	}
 
 	if err := store.SaveErrataBlocks(docsDir, blocks); err != nil {
 		return nil, err
@@ -767,6 +770,39 @@ func copyWiki(repoDir, docsDir string, manifest map[string]string) error {
 		manifest[rel] = sum
 		return nil
 	})
+}
+
+// copyAssets copies the images of content/assets byte for byte to
+// current/assets (F-0760), the same distance from the documents as in the
+// backend, whatever the scope. Only regular visible files directly in the
+// folder: a symbolic link, the folder's included, is never followed.
+func copyAssets(repoDir, docsDir string, manifest map[string]string) error {
+	dir := filepath.Join(repoDir, "content", "assets")
+	if fi, err := os.Lstat(dir); errors.Is(err, fs.ErrNotExist) || (err == nil && !fi.IsDir()) {
+		return nil
+	} else if err != nil {
+		return err
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return err
+	}
+	for _, e := range entries {
+		if !e.Type().IsRegular() || strings.HasPrefix(e.Name(), ".") {
+			continue
+		}
+		body, err := os.ReadFile(filepath.Join(dir, e.Name()))
+		if err != nil {
+			return err
+		}
+		rel := "current/assets/" + e.Name()
+		sum, err := writeFile(docsDir, rel, body)
+		if err != nil {
+			return err
+		}
+		manifest[rel] = sum
+	}
+	return nil
 }
 
 // copyFeatureDocs copies the feature's existing lifecycle documents into

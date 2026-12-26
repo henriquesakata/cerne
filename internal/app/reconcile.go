@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"maps"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -666,6 +667,11 @@ func plan3Way(repoDir, base, theirs string, changes []FileChange) (apply []FileC
 				return nil, nil, err
 			}
 		}
+		if isAsset(ch.Path) && !ch.Deleted && !theirsExists && theirs != "" {
+			if err := checkAssetSpelling(repoDir, theirs, ch); err != nil {
+				return nil, nil, err
+			}
+		}
 		switch {
 		case isAppendOnly(ch.Path):
 			apply = append(apply, FileChange{Path: ch.Path, Content: unionMergeNDJSON(baseBlob, ch.Content, theirsBlob)})
@@ -681,8 +687,10 @@ func plan3Way(repoDir, base, theirs string, changes []FileChange) (apply []FileC
 			switch {
 			case theirsExists && bytes.Equal(ch.Content, theirsBlob): // already there
 			case ch.BaseSum != "" && ContentHash(baseBlob) != ch.BaseSum, // base is past my copy
-				ch.New && baseExists && doccheck.HasRealContent(baseBlob): // base has a real document I never received
-				conflicts = append(conflicts, Conflict{Path: ch.Path, Diff: shortDiff(ch.Content, theirsBlob)})
+				// base has a real document I never received; an image has no
+				// stub form (HasRealContent reads text), so any one counts
+				ch.New && baseExists && (isAsset(ch.Path) || doccheck.HasRealContent(baseBlob)):
+				conflicts = append(conflicts, Conflict{Path: ch.Path, Diff: conflictText(ch, theirsBlob)})
 			case bytes.Equal(theirsBlob, baseBlob): // remote untouched: take mine
 				err := ch.checkDraft(repoDir, baseBlob)
 				if errors.Is(err, ErrContentConflict) {
@@ -695,11 +703,48 @@ func plan3Way(repoDir, base, theirs string, changes []FileChange) (apply []FileC
 				apply = append(apply, FileChange{Path: ch.Path, Content: ch.Content})
 			case bytes.Equal(ch.Content, baseBlob): // I did not change it: keep theirs
 			default:
-				conflicts = append(conflicts, Conflict{Path: ch.Path, Diff: shortDiff(ch.Content, theirsBlob)})
+				conflicts = append(conflicts, Conflict{Path: ch.Path, Diff: conflictText(ch, theirsBlob)})
 			}
 		}
 	}
 	return apply, conflicts, nil
+}
+
+// isAsset reports whether path is an image of the backend (F-0760).
+func isAsset(path string) bool { return strings.HasPrefix(path, assetDir+"/") }
+
+// checkAssetSpelling refuses a new image whose name the backend already holds
+// in other case: two files there, one to a disk that ignores case.
+func checkAssetSpelling(repoDir, theirs string, ch FileChange) error {
+	names, err := gitback.DirNamesAt(repoDir, theirs, assetDir)
+	if err != nil {
+		return err
+	}
+	name := path.Base(ch.Path)
+	for _, n := range names {
+		if strings.EqualFold(n, name) {
+			ext := path.Ext(name)
+			return fmt.Errorf("%s: %w: the backend already has %s, the same file to a disk that ignores case; rename yours to %s-%s%s (nothing sent)",
+				ch.Path, ErrAsset, n, strings.TrimSuffix(name, ext), ContentHash(ch.Content)[:8], ext)
+		}
+	}
+	return nil
+}
+
+// conflictText is what a conflict shows: a short diff for a document, and name,
+// size and hash for an image, never its bytes.
+func conflictText(ch FileChange, theirs []byte) string {
+	if !isAsset(ch.Path) {
+		return shortDiff(ch.Content, theirs)
+	}
+	side := func(b []byte) string {
+		return fmt.Sprintf("%d bytes, sha256 %s", len(b), ContentHash(b))
+	}
+	remote := "removed, or never there"
+	if theirs != nil {
+		remote = side(theirs)
+	}
+	return fmt.Sprintf("image %s differs\n  yours:   %s\n  backend: %s", path.Base(ch.Path), side(ch.Content), remote)
 }
 
 // checkDraft refuses, by the rule of the amend (F-0714), a draft that would
@@ -733,6 +778,11 @@ func writeChanges(repoDir string, apply []FileChange) error {
 				return err
 			}
 			continue
+		}
+		if isAsset(ch.Path) {
+			if err := checkAssetLink(repoDir, ch.Path); err != nil {
+				return err
+			}
 		}
 		if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
 			return err
