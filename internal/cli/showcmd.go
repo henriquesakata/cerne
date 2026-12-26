@@ -19,6 +19,7 @@ import (
 	"github.com/henriquesakata/cerne/internal/app"
 	"github.com/henriquesakata/cerne/internal/doccheck"
 	"github.com/henriquesakata/cerne/internal/domain"
+	"github.com/henriquesakata/cerne/internal/index"
 	"github.com/henriquesakata/cerne/internal/lint"
 	"github.com/henriquesakata/cerne/internal/project"
 	"github.com/henriquesakata/cerne/internal/skills"
@@ -146,13 +147,13 @@ func newShowCmd() *cobra.Command {
 	var rev int
 	cmd := &cobra.Command{
 		Use:   "show <cerne_id>",
-		Short: "Show any entity (feature, decision, reference, note, runbook, historical, pending, idea, research, work, handoff) by id",
+		Short: "Show any entity (feature, decision, reference, note, runbook, historical, pending, idea, research, work, handoff) or a lessons page by id",
 		Long: "Resolves a cerne_id by its prefix (F-/E-/T-/B-/D-/R-/N-/RB-/H-/C-/P-/I-/Q-/W-/HO-) and prints the metadata plus the entity's " +
 			"markdown body, read straight from the backend (store) — works for any entity, including " +
 			"already-implemented features that are not materialized in '.docs/'. A feature prints the document " +
 			"of its stage (spec; plan in development; result once implemented) and names the others: --doc " +
 			"prints a single feature document raw (spec|plan|result), --all prints every one, and --json is " +
-			"machine output with every document.",
+			"machine output with every document. wiki:lessons/<component> prints the lessons page of a component.",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			revSet := cmd.Flags().Changed("rev")
@@ -255,6 +256,9 @@ func runShow(cmd *cobra.Command, dir, id, doc string, asJSON, all bool) error {
 	ctx, err := resolveProject(dir)
 	if err != nil {
 		return err
+	}
+	if component, ok := strings.CutPrefix(strings.ToLower(strings.TrimSpace(id)), index.LessonsPrefix); ok {
+		return showLessons(cmd, ctx, component, asJSON)
 	}
 	id = strings.ToUpper(strings.TrimSpace(id)) // ids are stored upper-case: i-0001 is I-0001
 	res, err := resolveEntity(ctx.repoDir, id)

@@ -87,6 +87,9 @@ type DreamView struct {
 	Kept       string `json:"kept,omitempty"`
 	// ResultAlso is the second note of "each in its case" (F-0740).
 	ResultAlso string `json:"result_also,omitempty"`
+	// LessonsDiff is what an open lessons page changes in the one in force
+	// (F-0752); nil when it is the first.
+	LessonsDiff *LessonsDiff `json:"lessons_diff,omitempty"`
 }
 
 // Stale reports whether a note the proposal depends on changed or left.
@@ -105,6 +108,8 @@ type DreamQueue struct {
 	Proposals []DreamView `json:"proposals"`
 	Accepted  int         `json:"accepted"`
 	Rejected  int         `json:"rejected"`
+	// LessonsDue is the lessons pages worth redoing (F-0752).
+	LessonsDue []LessonsDue `json:"lessons_due,omitempty"`
 }
 
 // DreamQueueOf is DreamViews with the counts of the decided ones.
@@ -122,6 +127,7 @@ func DreamQueueOf(repoDir, projDir, cacheDir string, instr []lint.InstructionFil
 		}
 	}
 	q.Proposals = dreamOpenViews(repoDir, projDir, cacheDir, instr, openDreams(all))
+	q.LessonsDue = LessonsToRedo(repoDir)
 	return q, nil
 }
 
@@ -133,6 +139,10 @@ func dreamOpenViews(repoDir, projDir, cacheDir string, instr []lint.InstructionF
 		if p.Kind == dreamKindTrigger {
 			n, _ := store.LoadNote(repoDir, p.Target) // gone: the proposal is stale
 			v.TargetGist = n.Gist
+		}
+		if p.Kind == dreamKindLessons && v.Current != "" {
+			d := diffLessons(v.Current, p.Text)
+			v.LessonsDiff = &d
 		}
 		if size := dreamSizeBefore(repoDir, p); !size.unread {
 			v.CharsBefore = size.before
@@ -233,7 +243,7 @@ func orderDreamChecks(repoDir string, views []DreamView) {
 // is listed by its id alone then.
 func dreamTargetTitle(repoDir string, p store.DreamProposal) string {
 	id, _, _ := strings.Cut(p.Target, ",")
-	if id == "" || p.Kind == "instruction" {
+	if id == "" || p.Kind == "instruction" || p.Kind == dreamKindLessons {
 		return ""
 	}
 	if dreamRunbookErrata(p) {

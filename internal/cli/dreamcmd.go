@@ -37,7 +37,7 @@ const (
 )
 
 func newDreamCmd() *cobra.Command {
-	var dir, from, cardsSince string
+	var dir, from, cardsSince, lessons string
 	var days int
 	var yes, ingest, notes bool
 	cmd := &cobra.Command{
@@ -53,11 +53,15 @@ func newDreamCmd() *cobra.Command {
 			"runs 'cerne dream accept <n>'. It spends tokens, so the project owner turns it on (cerne settings set dream.enabled true --scope project).\n\n" +
 			"--notes cleans up the project's notes: it writes every active note, whole, with its use on this machine and the files that cite it, in as many .docs/dream/.pending/notes-<i>.md parts as they need, " +
 			"for the host agent to open the code and answer each into notes-<i>.json with the notes to retire, merge, shorten or move, the rules a test, a lint rule or a hook could check, and the texts that contradict each other (it also reads the instruction files and what each decision decides); 'cerne dream --notes --ingest' then checks every quoted proof and queues what holds. It reads no session.\n\n" +
+			"--lessons <component> writes the lessons page of a component: what tends to go wrong, what worked, what was tried and abandoned and what is not known yet, from the experience of its delivered cards and the reasons of its rejected ones (at least 20 cards with experience). It says how many cards and tokens first. Every line cites the cards that prove it, and one that cites a card it did not read is dropped. The page is one proposal and holds only once a person accepts it; then 'cerne search', 'cerne ask' and the Experiences screen bring it, and 'cerne show wiki:lessons/<component>' prints it. 'cerne dream pending' says when 10 cards were delivered since.\n\n" +
 			"In delegation, a pass run by an agent whose session has no open work opens one for its cost, and the --ingest that concludes it closes it; cerne ui shows what each pass cost and changed (Costs, Agent usage, Dashboard).",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if notes {
 				return runDreamNotes(cmd, dir, ingest)
+			}
+			if cmd.Flags().Changed("lessons") {
+				return runDreamLessons(cmd, dir, lessons, ingest, yes)
 			}
 			return runDream(cmd, dir, days, ingest, from, cardsSince, yes)
 		},
@@ -72,6 +76,10 @@ func newDreamCmd() *cobra.Command {
 	cmd.Flags().StringVar(&from, "from", "", "with --ingest, read the answer from this file, or - for stdin")
 	for _, f := range []string{"days", "cards-since", "from", "yes"} {
 		cmd.MarkFlagsMutuallyExclusive("notes", f) // they shape the pass over the sessions
+	}
+	cmd.Flags().StringVar(&lessons, "lessons", "", "propose the lessons page of this component from its delivered and rejected cards")
+	for _, f := range []string{"notes", "days", "cards-since", "from"} {
+		cmd.MarkFlagsMutuallyExclusive("lessons", f)
 	}
 	cmd.AddCommand(newDreamPendingCmd(&dir), newDreamAcceptCmd(&dir), newDreamRejectCmd(&dir), verbs.MarkLocal(newDreamForgetCmd(&dir)))
 	return cmd
@@ -228,18 +236,8 @@ func runDream(cmd *cobra.Command, dir string, days int, ingest bool, from, cards
 		fmt.Fprintf(out, "; requests %s makes on its own are not counted", mode)
 	}
 	fmt.Fprintln(out, ").")
-	if !yes {
-		in := cmd.InOrStdin()
-		if !linksInteractive(in) {
-			fmt.Fprintln(out, "Nothing sent: add --yes to proceed.")
-			return nil
-		}
-		fmt.Fprint(out, "Proceed? [y/N] ")
-		line, _ := bufio.NewReader(in).ReadString('\n')
-		if a := strings.ToLower(strings.TrimSpace(line)); a != "y" && a != "yes" {
-			fmt.Fprintln(out, "Cancelled.")
-			return nil
-		}
+	if ok, err := confirmDream(cmd, yes); !ok || err != nil {
+		return err
 	}
 	prov, err := llm.NewProvider(ctx.cfg.LLM)
 	if err != nil {
@@ -250,6 +248,25 @@ func runDream(cmd *cobra.Command, dir string, days int, ingest bool, from, cards
 		return err
 	}
 	return ingestDream(cmd, ctx, cacheDir, pass, instr, reply, run)
+}
+
+// confirmDream asks before a pass spends tokens in a model mode; yes skips it.
+func confirmDream(cmd *cobra.Command, yes bool) (bool, error) {
+	if yes {
+		return true, nil
+	}
+	in, out := cmd.InOrStdin(), cmd.OutOrStdout()
+	if !linksInteractive(in) {
+		fmt.Fprintln(out, "Nothing sent: add --yes to proceed.")
+		return false, nil
+	}
+	fmt.Fprint(out, "Proceed? [y/N] ")
+	line, _ := bufio.NewReader(in).ReadString('\n')
+	if a := strings.ToLower(strings.TrimSpace(line)); a != "y" && a != "yes" {
+		fmt.Fprintln(out, "Cancelled.")
+		return false, nil
+	}
+	return true, nil
 }
 
 // dreamPRLine says how many PRs the pass read and, when the forge left some
@@ -339,10 +356,11 @@ func newDreamPendingCmd(dir *string) *cobra.Command {
 				return err
 			}
 			instr, _ := harness.ProjectInstructionFiles(ctx.projDir) // unreadable: an instruction shows no current line
-			open, err := app.DreamViews(ctx.repoDir, ctx.projDir, filepath.Dir(ctx.repoDir), instr)
+			queue, err := app.DreamQueueOf(ctx.repoDir, ctx.projDir, filepath.Dir(ctx.repoDir), instr)
 			if err != nil {
 				return err
 			}
+			open := queue.Proposals
 			out := cmd.OutOrStdout()
 			if asJSON {
 				if open == nil {
@@ -354,10 +372,16 @@ func newDreamPendingCmd(dir *string) *cobra.Command {
 			}
 			if len(open) == 0 {
 				fmt.Fprintln(out, "No open dream proposals.")
+				printLessonsDue(cmd, queue.LessonsDue)
 				return nil
 			}
 			printDreamNotesSums(out, open)
+			defer printLessonsDue(cmd, queue.LessonsDue)
 			for _, v := range printDreamConditions(out, open) {
+				if v.Kind == "lessons" && !v.Stale() {
+					printLessons(cmd, v)
+					continue
+				}
 				if v.From == store.DreamFromNotes || v.Stale() {
 					printDreamNote(out, v)
 					continue
@@ -373,7 +397,7 @@ func newDreamPendingCmd(dir *string) *cobra.Command {
 				}
 				fmt.Fprintf(out, "#%s  %s%s%s  %s  %s\n", app.DreamLabel(p), p.Kind, target, scope, dreamSources(p), dreamStart(p.Text))
 				if p.Kind == "runbook" { // the whole procedure is what a person decides
-					fmt.Fprintf(out, "    %s\n      | %s\n", p.Title, strings.ReplaceAll(p.Text, "\n", "\n      | "))
+					fmt.Fprintf(out, "    %s\n      | %s\n", p.Title, indentLines(p.Text))
 				}
 				for _, e := range p.Excerpts {
 					switch {
@@ -391,6 +415,11 @@ func newDreamPendingCmd(dir *string) *cobra.Command {
 	}
 	cmd.Flags().BoolVar(&asJSON, "json", false, "print the proposals as JSON")
 	return cmd
+}
+
+// indentLines sets a text under the "      | " of its first line.
+func indentLines(text string) string {
+	return strings.ReplaceAll(strings.TrimSpace(text), "\n", "\n      | ")
 }
 
 // dreamSources is "N sessions", or, with PRs among the sources, "N sources
@@ -518,6 +547,8 @@ func printDreamAccepted(out io.Writer, got app.DreamAccepted) {
 		fmt.Fprintln(out)
 	case p.Kind == "check":
 		fmt.Fprintf(out, "#%s accepted: opened the card %s for the check; %s stays active. See it with 'cerne show %s'.\n", app.DreamLabel(p), got.ID, p.Target, got.ID)
+	case p.Kind == "lessons":
+		fmt.Fprintf(out, "#%s accepted: the lessons page of %s is in force. Read it with 'cerne show %s'.\n", app.DreamLabel(p), p.Target, got.ID)
 	case p.Kind == "trigger":
 		fmt.Fprintf(out, "#%s accepted: changed where %s shows up\n", app.DreamLabel(p), got.ID)
 	default:
