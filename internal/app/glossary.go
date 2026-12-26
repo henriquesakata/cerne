@@ -121,9 +121,30 @@ func ExpandWithGlossary(repoDir, query string) (string, []Swap) {
 type SearchAnswer struct {
 	Results   []index.EntityResult
 	Current   []index.EntityResult
+	Weak      bool // no entry of Current covers most of the query: Results come first (F-0750)
 	Broadened bool // a line has only some of the terms
 	Swaps     []Swap
 	Abandoned []index.EntityResult // matched and left out, by SearchLive only (F-0746)
+}
+
+// Shown is the list and the group in force as an answer shows them: no entity
+// twice, in the part that comes first. The list has at most limit lines, all
+// of Results when limit is negative.
+func (a SearchAnswer) Shown(limit int) (list, group []index.EntityResult) {
+	cut := func(rs, but []index.EntityResult, limit int) []index.EntityResult {
+		var out []index.EntityResult
+		for _, r := range rs {
+			if (limit < 0 || len(out) < limit) && !slices.ContainsFunc(but, func(b index.EntityResult) bool { return b.EntityID == r.EntityID }) {
+				out = append(out, r)
+			}
+		}
+		return out
+	}
+	if a.Weak {
+		list = cut(a.Results, nil, limit)
+		return list, cut(a.Current, list, -1)
+	}
+	return cut(a.Results, a.Current, limit), a.Current
 }
 
 // currentLimit caps the group in force; --limit sizes the list only.
@@ -207,6 +228,7 @@ func searchWithGlossary(repoDir, dbPath, query string, limit int, perDoc, histor
 		return SearchAnswer{}, currentErr
 	}
 	answer.Current, answer.Abandoned = current, gone
+	answer.Weak = len(current) > 0 && !index.CoversQuery(current)
 	return answer, nil
 }
 

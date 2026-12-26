@@ -33,6 +33,7 @@ func newDecisionCmd() *cobra.Command {
 	cmd.AddCommand(verbs.MarkChat(newDecisionLinkCmd(&dir)))
 	cmd.AddCommand(newDecisionSupersedeCmd(&dir), legacyName(newDecisionSupersedeCmd(&dir), "substituir"))
 	cmd.AddCommand(verbs.MarkChat(newDecisionKeepCmd(&dir)))
+	cmd.AddCommand(verbs.MarkChat(newQuestionsCmd(&dir, "decision", "D")))
 	cmd.AddCommand(newDecisionRetireCmd(&dir))
 	cmd.AddCommand(verbs.MarkChat(newErrataCmd(&dir)))
 	return cmd
@@ -296,6 +297,7 @@ func runDecisionSupersede(cmd *cobra.Command, dir, id, by, reason string) error 
 		return err
 	}
 	fmt.Fprintf(cmd.OutOrStdout(), "%s: %s → %s\n", out.ID, out.From, out.To)
+	printLeftQuestions(cmd.OutOrStdout(), ctx.repoDir, []string{id}, by)
 	return nil
 }
 

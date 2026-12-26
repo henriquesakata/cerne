@@ -161,6 +161,9 @@ func TransitionDecision(repoDir, projDir, id, by, reason string) (DecisionOutcom
 				return "", err
 			}
 		}
+		if err := inheritQuestions(repoDir, by, d.Questions); err != nil {
+			return "", err
+		}
 		title = d.Title
 		out = DecisionOutcome{ID: id, From: oldState, To: newState}
 		return fmt.Sprintf("cerne: supersede %s", id), nil

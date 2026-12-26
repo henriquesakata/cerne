@@ -112,6 +112,11 @@ func TransitionRunbook(repoDir, projDir, id, by, reason string) (RunbookOutcome,
 		if err := store.AppendEvent(repoDir, ev); err != nil {
 			return "", err
 		}
+		if by != "" {
+			if err := inheritQuestions(repoDir, by, rb.Questions); err != nil {
+				return "", err
+			}
+		}
 		out = RunbookOutcome{ID: id, From: oldState, To: newState}
 		return fmt.Sprintf("cerne: supersede %s", id), nil
 	})

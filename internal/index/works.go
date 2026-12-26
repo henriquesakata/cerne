@@ -161,7 +161,7 @@ func SearchWorks(dbPath, query string, limit int) (works []WorkResult, total int
 // workMatches is the MATCH expressions to try, in order.
 func workMatches(query string) []string {
 	terms := keywordTerms(query)
-	if ftsSyntax.MatchString(query) || len(terms) == 0 {
+	if UsesFTSSyntax(query) || len(terms) == 0 {
 		return []string{query, quotePhrase(query)}
 	}
 	for i, t := range terms {

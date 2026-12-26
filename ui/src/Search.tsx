@@ -13,6 +13,7 @@ export default function Search({ initialQuery }: { initialQuery?: string }) {
   const [current, setCurrent] = useState<SearchHit[]>([])
   const [swaps, setSwaps] = useState<SearchSwap[]>([])
   const [uncovered, setUncovered] = useState(false)
+  const [weak, setWeak] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const { t } = useT()
@@ -24,10 +25,14 @@ export default function Search({ initialQuery }: { initialQuery?: string }) {
     setError(null)
     search(q)
       .then((r) => {
+        // Cada item aparece uma vez, na parte que vem primeiro (F-0750).
         const group = r.current ?? []
-        const shown = new Set(group.map((h) => h.entity_id))
-        setCurrent(group)
-        setHits(r.results.filter((h) => !shown.has(h.entity_id)))
+        const isWeak = r.weak_in_force ?? false
+        const first = new Set((isWeak ? r.results : group).map((h) => h.entity_id))
+        const rest = (hs: SearchHit[]) => hs.filter((h) => !first.has(h.entity_id))
+        setCurrent(isWeak ? rest(group) : group)
+        setHits(isWeak ? r.results : rest(r.results))
+        setWeak(isWeak)
         setSwaps(r.swaps ?? [])
         setUncovered(r.nothing_in_force ?? false)
         setBusy(false)
@@ -48,6 +53,13 @@ export default function Search({ initialQuery }: { initialQuery?: string }) {
     e.preventDefault()
     runQuery(query)
   }
+
+  const group = hits && current.length > 0 && (
+    <section className="entity-group">
+      <h2>{weak ? t.search.loose : t.search.current}</h2>
+      <HitList hits={current} />
+    </section>
+  )
 
   return (
     <main className="page">
@@ -79,18 +91,15 @@ export default function Search({ initialQuery }: { initialQuery?: string }) {
       {hits && uncovered && hits.length > 0 && (
         <p className="muted">{t.search.uncovered}</p>
       )}
-      {hits && current.length > 0 && (
-        <section className="entity-group">
-          <h2>{t.search.current}</h2>
-          <HitList hits={current} />
-        </section>
-      )}
+      {hits && weak && <p className="muted">{t.search.weak}</p>}
+      {!weak && group}
       {hits && hits.length > 0 && (
         <section className="entity-group">
-          {(current.length > 0 || uncovered) && <h2>{t.search.others}</h2>}
+          {(current.length > 0 || uncovered || weak) && <h2>{t.search.others}</h2>}
           <HitList hits={hits} />
         </section>
       )}
+      {weak && group}
     </main>
   )
 }

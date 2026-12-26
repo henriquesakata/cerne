@@ -50,9 +50,10 @@ type EntityResult struct {
 	Docs     []string
 	Coverage int
 	Partial  bool
-	Place    int    // of one SearchLive left out: its line in the list with the abandoned
-	best     int64  // rowid of the best document, for its snippet
-	asked    string // the questions of the best document, when read (F-0742)
+	Share    float64 // of the query's weight it covers; only in the group in force (F-0750)
+	Place    int     // of one SearchLive left out: its line in the list with the abandoned
+	best     int64   // rowid of the best document, for its snippet
+	asked    string  // the questions of the best document, when read (F-0742)
 }
 
 // SearchEntities is SearchBroad with one line per entity (F-0367). Entities
@@ -108,7 +109,7 @@ func searchEntities(dbPath, query string, limit int, out func(EntityResult) bool
 	if err := fillSnippets(db, match, res); err != nil {
 		return nil, nil, false, err
 	}
-	if len(res) >= limit || ftsSyntax.MatchString(query) || len(keywordTerms(query)) < 2 {
+	if len(res) >= limit || UsesFTSSyntax(query) || len(keywordTerms(query)) < 2 {
 		return res, gone, false, nil
 	}
 	ranked, _, match, err := coverageRank(db, searchTerms(query), "", true)
@@ -203,7 +204,7 @@ func SearchCurrent(dbPath, query string, limit int) ([]EntityResult, error) {
 
 	var res []EntityResult
 	var match string
-	if terms := searchTerms(query); len(terms) > 0 && !ftsSyntax.MatchString(query) {
+	if terms := searchTerms(query); len(terms) > 0 && !UsesFTSSyntax(query) {
 		terms = terms[:min(len(terms), maxCoverageTerms)]
 		var covered map[string]map[int]bool
 		res, covered, match, err = coverageRank(db, terms, currentKnowledge, true)
@@ -214,6 +215,9 @@ func SearchCurrent(dbPath, query string, limit int) ([]EntityResult, error) {
 		var hits []rankedRow
 		hits, match, err = exactRows(db, query, currentKnowledge)
 		res = groupRows(hits)
+		for i := range res {
+			res[i].Share = 1 // it matches the query as written
+		}
 	}
 	if err != nil {
 		return nil, err
@@ -233,6 +237,20 @@ const (
 	broadShare = 0.5
 	broadMin   = 3
 )
+
+// coveredShare is the part of the query's weight one entity in force must
+// cover for the group to open the answer (F-0750); below it the group comes
+// after the other results. Tuned on the odd questions of scripts/relevance and
+// checked on the even ones: above it knowledge starts to leave the first five.
+// It judges the group as shown, after the cut: an entry left out may cover more,
+// but bringing it in halved the warnings on questions with no answer, for
+// entries that held one rare word.
+const coveredShare = 0.6
+
+// CoversQuery is whether an entity of the group covers most of the query.
+func CoversQuery(group []EntityResult) bool {
+	return slices.ContainsFunc(group, func(r EntityResult) bool { return r.Share >= coveredShare })
+}
 
 // currentCountSQL counts the entities in force.
 const currentCountSQL = `SELECT count(DISTINCT entity_id) FROM docs WHERE 1=1` + currentKnowledge
@@ -259,6 +277,7 @@ func aboveFloor(db *sql.DB, res []EntityResult, covered map[string]map[int]bool,
 		weight[i] = math.Log(1 + (float64(total-d)+0.5)/(float64(d)+0.5))
 		sum += weight[i]
 	}
+	share := map[string]float64{}
 	res = slices.DeleteFunc(res, func(r EntityResult) bool {
 		held, narrow := 0.0, false
 		for i, w := range weight {
@@ -267,9 +286,11 @@ func aboveFloor(db *sql.DB, res []EntityResult, covered map[string]map[int]bool,
 				narrow = narrow || df[i] <= broadMin || float64(df[i]) <= broadShare*float64(total)
 			}
 		}
+		share[r.EntityID] = held / sum
 		return !narrow || held < floorShare*sum
 	})
 	for i := range res {
+		res[i].Share = share[res[i].EntityID]
 		res[i].Partial = res[i].Coverage < len(terms)
 	}
 	return res, nil
@@ -281,14 +302,15 @@ func ReferencesLast(res []EntityResult) {
 	sort.SliceStable(res, func(i, j int) bool { return res[i].Kind != "reference" && res[j].Kind == "reference" })
 }
 
-// exactRows matches query as given over the documents filter admits, retried
+// exactRows matches query (matchOf) over the documents filter admits, retried
 // as one quoted phrase when FTS5 rejects it (the Search fallback); it returns
 // the MATCH string that worked.
 func exactRows(db *sql.DB, query, filter string) ([]rankedRow, string, error) {
-	if hits, err := entityRows(db, query, filter); err == nil {
-		return hits, query, nil
+	match := matchOf(query)
+	if hits, err := entityRows(db, match, filter); err == nil {
+		return hits, match, nil
 	}
-	match := quotePhrase(query)
+	match = quotePhrase(query)
 	hits, err := entityRows(db, match, filter)
 	return hits, match, err
 }

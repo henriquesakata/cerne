@@ -224,6 +224,9 @@ func acceptDreamRunbook(repoDir, projDir string, p store.DreamProposal, check fu
 			}
 			rb.Facets, rb.Components = note.Facets, note.Components
 			links = append([]string{note.ID}, note.Informs...)
+			if p.Keeps == "" { // the note leaves; one that stays keeps them
+				rb.Questions = note.Questions
+			}
 		}
 		rb, err := writeRunbook(repoDir, rb, p.Text+dreamRunbookSource(store.DocsLanguage(repoDir), links), by)
 		if err != nil {

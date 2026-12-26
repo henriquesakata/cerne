@@ -16,6 +16,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode"
 
 	_ "modernc.org/sqlite" // database/sql driver "sqlite" (pure Go, no cgo)
 
@@ -71,7 +72,7 @@ func experienceOf(repoDir string) func() func(store.Feature) string {
 type row struct {
 	entityID, kind, doc, state, title, body, supersededBy string
 	when                                                  []string // an active note's declared triggers (F-0457)
-	questions                                             string   // a note's, one per line (F-0742)
+	questions                                             string   // one per line (F-0742, F-0750)
 }
 
 // Result is one search hit, ordered by bm25 rank.
@@ -196,13 +197,13 @@ func cloneHead(repoDir string) string {
 }
 
 // setHead records the clone head the index now reflects, in the caller's
-// transaction (the same one that wrote synced_at), and marks that the notes'
-// questions and the lessons pages are indexed up to it (hasQuestionsSQL).
+// transaction (the same one that wrote synced_at), and marks that every
+// question and the lessons pages are indexed up to it (hasQuestionsSQL).
 func setHead(tx *sql.Tx, head string) error {
 	if head == "" {
 		return nil
 	}
-	_, err := tx.Exec(`INSERT OR REPLACE INTO meta (key, value) VALUES ('indexed_head', ?), ('questions_head', ?), ('lessons_head', ?)`, head, head, head)
+	_, err := tx.Exec(`INSERT OR REPLACE INTO meta (key, value) VALUES ('indexed_head', ?), ('asked_head', ?), ('lessons_head', ?)`, head, head, head)
 	return err
 }
 
@@ -376,18 +377,19 @@ func IDsFromPaths(paths []string) []string {
 	return slices.Sorted(maps.Keys(seen))
 }
 
-// hasQuestionsSQL is 1 when the index has every note's questions (F-0742): the
-// column, and the mark setHead leaves at the head last indexed. An older cerne
-// writing to the same index moves indexed_head alone and inserts rows without
-// questions, so the two differ until a rebuild. The lessons pages (F-0752) have
+// hasQuestionsSQL is 1 when the index has the questions of every note (F-0742),
+// decision and runbook (F-0750): the column, and the mark setHead leaves at the
+// head last indexed. An older cerne writing to the same index moves
+// indexed_head without the mark (questions_head when it knew the notes' alone)
+// and inserts rows without questions, so the two differ until a rebuild. The lessons pages (F-0752) have
 // a mark of their own, for a cerne that knows the questions and not them.
 const hasQuestionsSQL = `SELECT count(*) FROM pragma_table_info('docs') WHERE name = 'questions'
-	AND (SELECT value FROM meta WHERE key = 'indexed_head') IS (SELECT value FROM meta WHERE key = 'questions_head')
+	AND (SELECT value FROM meta WHERE key = 'indexed_head') IS (SELECT value FROM meta WHERE key = 'asked_head')
 	AND (SELECT value FROM meta WHERE key = 'indexed_head') IS (SELECT value FROM meta WHERE key = 'lessons_head')`
 
 // errNoQuestions makes Update fail on an index without them, so the caller
 // rebuilds it whole.
-var errNoQuestions = errors.New("index lacks note questions; rebuild it")
+var errNoQuestions = errors.New("index lacks questions; rebuild it")
 
 // Search runs an FTS5 MATCH query against the index at dbPath and returns up
 // to limit results ordered by bm25 rank. The user string is passed through
@@ -406,7 +408,7 @@ func searchDocs(dbPath, query, filter string, limit int) ([]Result, error) {
 	}
 	defer db.Close()
 
-	results, err := runQuery(db, query, filter, limit)
+	results, err := runQuery(db, matchOf(query), filter, limit)
 	if err != nil {
 		// fts5 rejects special characters with assorted messages ("fts5:
 		// syntax error", "no such column" for F-0001-style tokens, ...);
@@ -418,13 +420,49 @@ func searchDocs(dbPath, query, filter string, limit int) ([]Result, error) {
 	return results, nil
 }
 
-// ftsSyntax matches FTS5 query syntax: quotes, prefix star, grouping, column
-// filter, and the uppercase boolean operators.
-var ftsSyntax = regexp.MustCompile(`["*():^+]|\b(AND|OR|NOT|NEAR)\b`)
+// ftsSyntax matches a query written in FTS5 syntax: a quoted phrase, a prefix
+// star at the end of a word, an uppercase operator, or a column of the index
+// followed by a colon. Any other mark is the punctuation of a plain sentence
+// (F-0750).
+var ftsSyntax = regexp.MustCompile(`"[^"]+"|[\p{L}\p{N}_]\*(?:[\s)]|$)|\b(?:AND|OR|NOT|NEAR)\b` +
+	`|(?:^|[\s(-])(?i:entity_id|title|body|questions|\{[a-z_ ]+\})\s*:`)
+
+// notFTS matches a mark FTS5 takes only inside quotes, which quoted removes.
+var (
+	notFTS = regexp.MustCompile("[?!;/.'`\\\\#@&%$=<>|~\\[\\]]")
+	quoted = regexp.MustCompile(`"[^"]*"`)
+)
+
+// matchOf is the MATCH expression of query: as written when it is FTS5 syntax,
+// else its words without the punctuation around them. A word with a mark inside
+// (F-0001, web/dist) is quoted.
+func matchOf(query string) string {
+	if UsesFTSSyntax(query) {
+		return query
+	}
+	other := func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) && r != '_' }
+	var words []string
+	for _, w := range strings.Fields(query) {
+		switch w = strings.TrimFunc(w, other); {
+		case w == "":
+			continue
+		case strings.ContainsFunc(w, other):
+			w = quotePhrase(w)
+		}
+		words = append(words, w)
+	}
+	if words == nil {
+		return quotePhrase(query)
+	}
+	return strings.Join(words, " ")
+}
 
 // UsesFTSSyntax is whether query is written in FTS5 syntax, which the search
-// runs as written: the glossary swap leaves it alone (F-0603).
-func UsesFTSSyntax(query string) bool { return ftsSyntax.MatchString(query) }
+// runs as written: the glossary swap leaves it alone (F-0603). With a mark FTS5
+// refuses it could never run, so it is a plain sentence.
+func UsesFTSSyntax(query string) bool {
+	return ftsSyntax.MatchString(query) && !notFTS.MatchString(quoted.ReplaceAllString(query, ""))
+}
 
 // SearchBroad is Search, but when no document has all the terms it retries
 // with the query's keywords OR-joined (bm25 order) and reports broadened=true.
@@ -461,7 +499,7 @@ var entityID = regexp.MustCompile(`^[A-Z]{1,2}-\d+$`)
 
 func searchBroad(dbPath, query, filter string, limit int) ([]Result, bool, error) {
 	results, err := searchDocs(dbPath, query, filter, limit)
-	if err != nil || len(results) > 0 || ftsSyntax.MatchString(query) || len(keywordTerms(query)) < 2 {
+	if err != nil || len(results) > 0 || UsesFTSSyntax(query) || len(keywordTerms(query)) < 2 {
 		return results, false, err
 	}
 	results, err = searchDocs(dbPath, Keywords(query), filter, limit)
@@ -762,7 +800,7 @@ func featureRows(repoDir string, f store.Feature, parentsOf func() map[string]bo
 
 func decisionRow(repoDir string, d store.Decision) (row, error) {
 	r := row{entityID: d.ID, kind: "decision", state: string(d.State),
-		title: d.Title, supersededBy: d.SupersededBy}
+		title: d.Title, supersededBy: d.SupersededBy, questions: strings.Join(d.Questions, "\n")}
 	body, exists, err := readDoc(filepath.Join(repoDir, "content", "decisions", d.ID+".md"))
 	if err != nil {
 		return r, err
@@ -793,7 +831,7 @@ func referenceRow(repoDir string, ref store.Reference) (row, error) {
 
 func runbookRow(repoDir string, rb store.Runbook) (row, error) {
 	r := row{entityID: rb.ID, kind: "runbook", state: string(rb.State),
-		title: rb.Title, supersededBy: rb.SupersededBy}
+		title: rb.Title, supersededBy: rb.SupersededBy, questions: strings.Join(rb.Questions, "\n")}
 	body, exists, err := readDoc(filepath.Join(repoDir, "content", "runbooks", rb.ID+".md"))
 	if err != nil {
 		return r, err

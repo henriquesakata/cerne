@@ -260,6 +260,9 @@ var f0675Rewritten = []string{
 	// F-0751: a research takes errata too.
 	"Append an **erratum** instead: `cerne <kind> errata <id> \"<text>\"` (kind: feature, decision, runbook, note).",
 	"- **Research** (`reference/research.md`): Look for earlier ones",
+	// F-0750: both verb lists gain `questions`.
+	"- **Decisions (ADRs):** cerne decision new, cerne decision list,",
+	"- **Runbooks:** cerne runbook new, cerne runbook errata,",
 }
 
 // assertNoSentenceLost fails for every sentence of old that neither SKILL.md
