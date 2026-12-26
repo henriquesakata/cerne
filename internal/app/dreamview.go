@@ -160,6 +160,7 @@ func dreamOpenViews(repoDir, projDir, cacheDir string, instr []lint.InstructionF
 		}
 		return -1
 	})
+	orderDreamChecks(repoDir, views)
 	if len(ids) == 0 {
 		return views
 	}
@@ -199,6 +200,33 @@ func dreamOpenViews(repoDir, projDir, cacheDir string, instr []lint.InstructionF
 		v.CitedFiles, v.CitedDocs = slices.Compact(v.CitedFiles), slices.Compact(v.CitedDocs)
 	}
 	return views
+}
+
+// orderDreamChecks puts the live "check" proposals, in the places they hold, by
+// how many cards their note helped (F-0754): the rule that helps most is the one
+// a check saves most. Unread answers leave the order as it is.
+func orderDreamChecks(repoDir string, views []DreamView) {
+	var at []int
+	for i, v := range views {
+		if v.Kind == dreamKindCheck && !v.Stale() {
+			at = append(at, i)
+		}
+	}
+	if len(at) == 0 {
+		return
+	}
+	cards, err := noteCardCounts(repoDir)
+	if err != nil {
+		return
+	}
+	checks := make([]DreamView, len(at))
+	for i, j := range at {
+		checks[i] = views[j]
+	}
+	slices.SortStableFunc(checks, func(a, b DreamView) int { return cards[b.Target].Helped - cards[a.Target].Helped })
+	for i, j := range at {
+		views[j] = checks[i]
+	}
 }
 
 // dreamTargetTitle is the title of what p changes, "" when it was deleted: it

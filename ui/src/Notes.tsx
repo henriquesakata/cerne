@@ -9,6 +9,7 @@ import AnswerableDoc from './AnswerableDoc'
 import Markdown, { stripFrontmatter } from './Markdown'
 import ErrataSection from './ErrataSection'
 import Backlinks from './Backlinks'
+import EnforcedBy from './EnforcedBy'
 import { DREAMING, entityHref } from './entityRoute'
 import { useDreamCount, useDreamQueue } from './dreamQueue'
 import { Waiting } from './PendingSign'
@@ -499,6 +500,7 @@ export function NoteDetail({ id }: { id: string }) {
           )
         ))}
       <ErrataSection content={data.errata} />
+      <EnforcedBy id={id} on={data.enforced_by} />
       <DeliverySection by={data.by_channel} recent={data.recent_deliveries} />
       <Backlinks id={id} />
       <article className="doc">

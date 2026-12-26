@@ -15,6 +15,7 @@ import (
 	"github.com/henriquesakata/cerne/internal/doclang"
 	"github.com/henriquesakata/cerne/internal/domain"
 	"github.com/henriquesakata/cerne/internal/gitback"
+	"github.com/henriquesakata/cerne/internal/lint"
 	"github.com/henriquesakata/cerne/internal/project"
 	"github.com/henriquesakata/cerne/internal/store"
 )
@@ -246,7 +247,8 @@ func TestAcceptDream_CheckOpensACard(t *testing.T) {
 	for _, issue := range doccheck.CheckBody(spec, doclang.Spec, lang, true) {
 		t.Errorf("the spec: %s", issue.Detail)
 	}
-	for _, want := range []string{"[[N-0001]]", checkQuote, "Every file under cmd/ opens with a package line.", "Add the package line at the top of the file.", "package cmd", "func main() {}", "`cmd`", "cerne dream --notes"} {
+	for _, want := range []string{"[[N-0001]]", checkQuote, "Every file under cmd/ opens with a package line.", "Add the package line at the top of the file.", "package cmd", "func main() {}", "`cmd`", "cerne dream --notes",
+		"`" + lint.EnforceMarkWord + " N-0001`", "cerne note check N-0001"} {
 		if !strings.Contains(string(spec), want) {
 			t.Errorf("the spec lacks %q:\n%s", want, spec)
 		}

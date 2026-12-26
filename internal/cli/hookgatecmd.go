@@ -771,6 +771,7 @@ func runHookBindWork(cmd *cobra.Command, format string) {
 	if !strings.Contains(ti.Command, "cerne") {
 		return
 	}
+	_ = app.SeeEnforceCommandAfter(cacheDir, projDir, in.SessionID, in.AgentID, ti.Command) // F-0754
 	// The cost ledger trusts the delivering contract first: only a Claude Code
 	// payload can be a claude-code bind, and only under its CLAUDECODE marker.
 	// A Cursor payload is Cursor's, whatever the process env says (F-0513),
@@ -1028,6 +1029,13 @@ func runHookWorkGate(cmd *cobra.Command, format string) {
 			paths[i] = filepath.Join(base, p) // never left relative
 		}
 	}
+	var rels []string // F-0754: who writes a mark is not who checks it
+	for _, p := range paths {
+		if rel, err := filepath.Rel(realPath(projDir), realPath(p)); err == nil {
+			rels = append(rels, filepath.ToSlash(rel))
+		}
+	}
+	_ = app.SeeEnforceEdit(cacheDir, projDir, in.SessionID, in.AgentID, rels, in.ToolInput)
 	// F-0540: before the work-gate toggle, a new Superpowers spec/plan file is
 	// sent to cerne whether or not the gate is on.
 	if reason := superpowersRedirect(projDir, paths); reason != "" {

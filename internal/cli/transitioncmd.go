@@ -275,6 +275,9 @@ func runTransition(cmd *cobra.Command, dir string, action domain.Action, id, by,
 			o, serr := stampCost(ctx, id, out.To == domain.StateDone)
 			fmt.Fprintln(cmd.OutOrStdout(), completeStampLine(id, o, serr, out.To == domain.StateDone))
 		}
+		if ref == "" { // with --ref the delivery is not this checkout
+			printCompleteEnforces(cmd.OutOrStdout(), ctx)
+		}
 		printCompleteLearnings(cmd.OutOrStdout(), ctx.repoDir, id)
 		printCompleteNotes(cmd.OutOrStdout(), ctx.repoDir, id)
 	}
