@@ -2,7 +2,7 @@
 
 [Protocol](../README.md)
 
-**Status: the draw of the ten tasks is closed. The two tasks of the first pilot are built and have run; no other task is built.**
+**Status: closed. The four tasks of the two pilots were built and have run. The round was [not made](../README.md#result), so the ten tasks and the reserves below were drawn and never built.**
 
 Data as of 2026-12-25: the project's cards and events (the documents repository), the pull requests of this repository, and `git diff --numstat` from each merge commit's first parent.
 
