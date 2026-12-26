@@ -425,13 +425,19 @@ func searchDocs(dbPath, query, filter string, limit int) ([]Result, error) {
 // followed by a colon. Any other mark is the punctuation of a plain sentence
 // (F-0750).
 var ftsSyntax = regexp.MustCompile(`"[^"]+"|[\p{L}\p{N}_]\*(?:[\s)]|$)|\b(?:AND|OR|NOT|NEAR)\b` +
-	`|(?:^|[\s(-])(?:entity_id|title|body|questions|\{[a-z_ ]+\})\s*:`)
+	`|(?:^|[\s(-])(?i:entity_id|title|body|questions|\{[a-z_ ]+\})\s*:`)
+
+// notFTS matches a mark FTS5 takes only inside quotes, which quoted removes.
+var (
+	notFTS = regexp.MustCompile("[?!;/.'`\\\\#@&%$=<>|~\\[\\]]")
+	quoted = regexp.MustCompile(`"[^"]*"`)
+)
 
 // matchOf is the MATCH expression of query: as written when it is FTS5 syntax,
 // else its words without the punctuation around them. A word with a mark inside
 // (F-0001, web/dist) is quoted.
 func matchOf(query string) string {
-	if ftsSyntax.MatchString(query) {
+	if UsesFTSSyntax(query) {
 		return query
 	}
 	other := func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) && r != '_' }
@@ -452,8 +458,11 @@ func matchOf(query string) string {
 }
 
 // UsesFTSSyntax is whether query is written in FTS5 syntax, which the search
-// runs as written: the glossary swap leaves it alone (F-0603).
-func UsesFTSSyntax(query string) bool { return ftsSyntax.MatchString(query) }
+// runs as written: the glossary swap leaves it alone (F-0603). With a mark FTS5
+// refuses it could never run, so it is a plain sentence.
+func UsesFTSSyntax(query string) bool {
+	return ftsSyntax.MatchString(query) && !notFTS.MatchString(quoted.ReplaceAllString(query, ""))
+}
 
 // SearchBroad is Search, but when no document has all the terms it retries
 // with the query's keywords OR-joined (bm25 order) and reports broadened=true.
@@ -490,7 +499,7 @@ var entityID = regexp.MustCompile(`^[A-Z]{1,2}-\d+$`)
 
 func searchBroad(dbPath, query, filter string, limit int) ([]Result, bool, error) {
 	results, err := searchDocs(dbPath, query, filter, limit)
-	if err != nil || len(results) > 0 || ftsSyntax.MatchString(query) || len(keywordTerms(query)) < 2 {
+	if err != nil || len(results) > 0 || UsesFTSSyntax(query) || len(keywordTerms(query)) < 2 {
 		return results, false, err
 	}
 	results, err = searchDocs(dbPath, Keywords(query), filter, limit)

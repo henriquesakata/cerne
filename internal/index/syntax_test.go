@@ -9,8 +9,8 @@ import (
 // colon is syntax only after a column of the index.
 func TestPlainPunctuationIsNotSyntax(t *testing.T) {
 	db := seedNotes(t,
-		"o gauntlet das sessões que o pedido precisa ter",
-		"gauntlet sessões: o pedido precisa de um gabarito",
+		"o gauntlet das sessões que o pedido do body precisa ter",
+		"gauntlet sessões: o pedido do body precisa de um gabarito",
 		"moeda do boleto")
 	for _, c := range []struct{ marked, plain string }{
 		{"gauntlet sessões: o pedido precisa", "gauntlet sessões o pedido precisa"},
@@ -19,6 +19,9 @@ func TestPlainPunctuationIsNotSyntax(t *testing.T) {
 		{"gauntlet + sessões ^ pedido", "gauntlet sessões pedido"},
 		{"gauntlet — pedido *", "gauntlet pedido"},
 		{`gauntlet pedido"`, "gauntlet pedido"},
+		// A mark no FTS5 word takes: the query could never run as written.
+		{"Body: gauntlet pedido?", "body gauntlet pedido"},
+		{`o "gauntlet" do pedido?`, "o gauntlet do pedido"},
 	} {
 		if UsesFTSSyntax(c.marked) {
 			t.Errorf("UsesFTSSyntax(%q) = true", c.marked)
@@ -57,6 +60,8 @@ func TestFTSSyntaxStillRuns(t *testing.T) {
 		"sessões NOT das":        1,
 		"gaunt*":                 2,
 		"body:boleto":            1,
+		"Body:boleto":            1,
+		`"web/dist?" OR boleto`:  1,
 		"body: (boleto OR nada)": 1,
 		"{title body} : boleto":  1,
 	} {

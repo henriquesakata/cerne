@@ -109,7 +109,7 @@ func searchEntities(dbPath, query string, limit int, out func(EntityResult) bool
 	if err := fillSnippets(db, match, res); err != nil {
 		return nil, nil, false, err
 	}
-	if len(res) >= limit || ftsSyntax.MatchString(query) || len(keywordTerms(query)) < 2 {
+	if len(res) >= limit || UsesFTSSyntax(query) || len(keywordTerms(query)) < 2 {
 		return res, gone, false, nil
 	}
 	ranked, _, match, err := coverageRank(db, searchTerms(query), "", true)
@@ -204,7 +204,7 @@ func SearchCurrent(dbPath, query string, limit int) ([]EntityResult, error) {
 
 	var res []EntityResult
 	var match string
-	if terms := searchTerms(query); len(terms) > 0 && !ftsSyntax.MatchString(query) {
+	if terms := searchTerms(query); len(terms) > 0 && !UsesFTSSyntax(query) {
 		terms = terms[:min(len(terms), maxCoverageTerms)]
 		var covered map[string]map[int]bool
 		res, covered, match, err = coverageRank(db, terms, currentKnowledge, true)
@@ -223,6 +223,10 @@ func SearchCurrent(dbPath, query string, limit int) ([]EntityResult, error) {
 		return nil, err
 	}
 	ReferencesLast(res)
+	// An entry that covers most of the query is not cut for ones that do not.
+	if i := slices.IndexFunc(res, func(r EntityResult) bool { return r.Share >= coveredShare }); limit > 0 && i >= limit {
+		res[limit-1] = res[i]
+	}
 	res = truncate(res, limit)
 	return res, fillSnippets(db, match, res)
 }
