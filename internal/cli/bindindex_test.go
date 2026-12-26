@@ -108,7 +108,7 @@ func TestBindIndexOnFeatureStart(t *testing.T) {
 	bindsTo(t, projDir, repoDir, "sess-start-tail", "cerne feature start "+id+" | tail -1", outLines(out)[len(outLines(out))-1], id)
 }
 
-// F-0748 crit. 10, 15: the rules of every card come on top of the cap of the
+// F-0748 crit. 10, and erratum 1 (criterion 15): the rules of every card come on top of the cap of the
 // index, and never take the place of a linked note.
 func TestBindIndexRulesDoNotDisplaceALinkedNote(t *testing.T) {
 	projDir, _, repoDir := setupProject(t)

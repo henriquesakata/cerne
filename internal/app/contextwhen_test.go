@@ -102,7 +102,7 @@ func TestTaskContextFileNotesLeaveWithThePlan(t *testing.T) {
 	}
 }
 
-// F-0748 crit. 15: the rules of every card come to any card, one line each,
+// F-0748, erratum 1 (criterion 15): the rules of every card come to any card, one line each,
 // with a ceiling and the count of the rest; no noise answer and no budget takes
 // them out, and a linked one keeps its body.
 func TestTaskContextBringsTheRulesOfEveryCard(t *testing.T) {
