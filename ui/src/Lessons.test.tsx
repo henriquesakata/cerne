@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import '@testing-library/jest-dom/vitest'
 import Dreaming from './Dreaming'
 import { DreamQueueProvider } from './dreamQueue'
@@ -73,10 +73,20 @@ describe('the lessons page of a component', () => {
     expect(within(panel).getByText('Saem (1)')).toBeInTheDocument()
     expect(within(panel).getByText('Mudam (1)')).toBeInTheDocument()
     expect(within(panel).queryByText(/Trechos/)).toBeNull()
-    expect(screen.queryByRole('checkbox')).toBeNull() // a page is not accepted among others
     vi.mocked(decideDream).mockResolvedValue({ ok: true, id: 'wiki:lessons/hooks', diff: '', memory_dir: '' })
     fireEvent.click(within(panel).getByRole('button', { name: 'Aceitar' }))
     expect(await screen.findByRole('link', { name: 'wiki:lessons/hooks' })).toHaveAttribute('href', '#/wiki/lessons/hooks')
+  })
+
+  // F-0755 crit. 5
+  it('can be accepted with others, unless it is stale', async () => {
+    dreaming([proposal, { ...proposal, n: 8, target: 'ui', title: 'Lições de ui' }, { ...proposal, n: 9, target: 'cost', title: 'Lições de cost', stale_note: 'wiki:lessons/cost', stale_why: 'changed' }], '#/notes/dreaming')
+    vi.mocked(decideDream).mockResolvedValue({ ok: true, id: 'wiki:lessons/hooks', diff: '', memory_dir: '' })
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'Marcar: Lições de hooks' }))
+    expect(screen.queryByRole('checkbox', { name: 'Marcar: Lições de cost' })).toBeNull()
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Marcar: Lições de ui' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Aceitar 2' }))
+    await waitFor(() => expect(vi.mocked(decideDream).mock.calls).toEqual([['7', 'accept'], ['8', 'accept']]))
   })
 
   // F-0752 crit. 7

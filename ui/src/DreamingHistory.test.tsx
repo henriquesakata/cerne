@@ -104,7 +104,7 @@ describe('the counts of the Dreaming screen (F-0738)', () => {
     vi.mocked(fetchDreamProposals).mockReset().mockResolvedValueOnce(queueOf([base, second], 2, 1)).mockReturnValue(new Promise(() => {}))
     vi.mocked(decideDream).mockResolvedValueOnce({ ok: true, id: 'N-0051', diff: '', memory_dir: '' }).mockResolvedValueOnce({ ok: false, error: 'no' })
     open('en')
-    for (const box of await screen.findAllByRole('checkbox')) fireEvent.click(box)
+    for (const box of await screen.findAllByRole('checkbox', { name: /^Select: / })) fireEvent.click(box)
     fireEvent.click(screen.getByRole('button', { name: 'Accept 2' }))
     await screen.findByText('1 was not accepted:')
     expect(counts()).toEqual(['Pending 1', 'Accepted 3', 'Rejected 1'])
