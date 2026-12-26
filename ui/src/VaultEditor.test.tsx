@@ -815,4 +815,13 @@ describe('VaultEditor images (F-0760)', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('image larger than 10 MB')
     expect(api.saveEntityContent).not.toHaveBeenCalled()
   })
+
+  // F-0760 crit. 6: macOS may hand the name composed and the text decomposed.
+  it('matches an accented file name whatever its Unicode form', () => {
+    api.uploadAsset.mockResolvedValue('a.png')
+    editor(note())
+    const accented = new File(['x'], 'decis\u00e3o.png', { type: 'image/png' })
+    expect(paste([accented], 'decisa\u0303o.png')).toBe(false)
+    expect(api.uploadAsset).toHaveBeenCalledWith(accented)
+  })
 })

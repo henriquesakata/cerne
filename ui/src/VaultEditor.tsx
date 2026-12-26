@@ -312,9 +312,9 @@ export default function VaultEditor({ doc, entries, knownIds, wikiHref, onSaved,
     const images = Array.from(e.clipboardData.files).filter((f) => f.type.startsWith('image/'))
     // Text with an image (a spreadsheet's cells) pastes as text, unless it is
     // only the files' names, which a file copied in Finder brings.
-    const names = images.map((f) => f.name)
+    const names = images.map((f) => f.name.normalize())
     const text = e.clipboardData.getData('text/plain')
-    if (images.length === 0 || !text.split(/\r\n?|\n/).every((line) => !line || names.includes(line))) return
+    if (images.length === 0 || !text.split(/\r\n?|\n/).every((line) => !line || names.includes(line.normalize()))) return
     e.preventDefault()
     addImages(images)
   }
