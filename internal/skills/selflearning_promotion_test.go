@@ -5,16 +5,11 @@ import (
 	"testing"
 )
 
-// F-0663 crit. 10: the self-learning skill carries the promotion bar with its
+// F-0663 crit. 10: the capture reference of cerne-authoring carries the promotion bar with its
 // default (do not propose), the three conditions together, and keeps the
 // command out of the agent's hands.
 func TestSelfLearningCarriesThePromotionBar(t *testing.T) {
-	var body string
-	for _, s := range All() {
-		if s.Name == "cerne-self-learning" {
-			body = s.Content
-		}
-	}
+	body := references(t)["capturing-knowledge.md"]
 	for _, want := range []string{
 		"## Skill promotion (the default is: do not propose)",
 		"only a person promotes one",
@@ -26,7 +21,7 @@ func TestSelfLearningCarriesThePromotionBar(t *testing.T) {
 		"Missing any one: do not propose.",
 	} {
 		if !strings.Contains(body, want) {
-			t.Errorf("self-learning skill lacks %q", want)
+			t.Errorf("capturing-knowledge.md lacks %q", want)
 		}
 	}
 }
