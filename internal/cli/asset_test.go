@@ -92,3 +92,192 @@ func TestPullAssetConflictKeepsBothWhole(t *testing.T) {
 	wantFile(t, filepath.Join(stash, "n.png"), cliPNG+"theirs")
 }
 
+// F-0760 crit. 8
+func TestPushSendsAssetsWithDocuments(t *testing.T) {
+	projDir, origin, _, specPath := pulledProject(t)
+	spec := realDoc("F-0001", "![a](../../assets/a.png)")
+	mustWrite(t, specPath, spec)
+	assets := filepath.Join(projDir, ".docs", "current", "assets")
+	mustWriteAt(t, filepath.Join(assets, "a.png"), cliPNG)
+	mustWriteAt(t, filepath.Join(assets, ".DS_Store"), "x")
+
+	// the dry run's exit is the fixture's own template debt; the image resolves
+	out, _ := execCerne(t, "push", "--dry-run", "--dir", projDir)
+	if !strings.Contains(out, "content/assets/a.png") || strings.Contains(out, "BROKEN-LINK") {
+		t.Fatalf("dry-run does not list the image:\n%s", out)
+	}
+	before, err := gitback.HeadSHA(origin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	out = execCerneOKOut(t, "push", "--dir", projDir)
+	if !strings.Contains(out, "Sent: 2 document(s)") {
+		t.Fatalf("push:\n%s", out)
+	}
+	verify := filepath.Join(t.TempDir(), "verify")
+	if err := gitback.Clone(origin, verify); err != nil {
+		t.Fatal(err)
+	}
+	wantFile(t, filepath.Join(verify, "content", "assets", "a.png"), cliPNG)
+	wantFile(t, filepath.Join(verify, "content", "features", "F-0001", "spec.md"), spec)
+	if _, err := os.Stat(filepath.Join(verify, "content", "assets", ".DS_Store")); err == nil {
+		t.Error("hidden file sent")
+	}
+	// one commit holds both
+	for _, rel := range []string{"content/assets/a.png", "content/features/F-0001/spec.md"} {
+		if _, ok, err := gitback.FileBlobAt(verify, before, rel); err != nil || (ok && rel == "content/assets/a.png") {
+			t.Errorf("%s before the push: %v %v", rel, ok, err)
+		}
+	}
+	if out := execCerneOKOut(t, "push", "--dir", projDir); !strings.Contains(out, "Nothing to send.") {
+		t.Fatalf("second push:\n%s", out)
+	}
+}
+
+// F-0760 crit. 10
+func TestPushRefusesBadAssetsWhole(t *testing.T) {
+	for _, c := range []struct{ name, body, want string }{
+		{"Pasted image 1.png", cliPNG, "pasted-image-1.png"},
+		{"A.PNG", cliPNG, "a.png"},
+		{"fake.png", "not an image", "content is not image/png"},
+		{"big.png", cliPNG + strings.Repeat("x", app.MaxAssetBytes), "larger than 10 MB"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			projDir, origin, _, specPath := pulledProject(t)
+			mustWrite(t, specPath, "---\ncerne_id: F-0001\n---\n\n# P\n\nEdit.\n")
+			mustWriteAt(t, filepath.Join(projDir, ".docs", "current", "assets", c.name), c.body)
+			before, err := gitback.HeadSHA(origin)
+			if err != nil {
+				t.Fatal(err)
+			}
+			out, err := execCerne(t, "push", "--dir", projDir)
+			if !errors.Is(err, app.ErrAsset) || !strings.Contains(err.Error(), c.want) || !strings.Contains(err.Error(), c.name) {
+				t.Fatalf("push = %v, want ErrAsset naming %q and %q\n%s", err, c.name, c.want, out)
+			}
+			if after, _ := gitback.HeadSHA(origin); after != before {
+				t.Error("something was sent")
+			}
+		})
+	}
+}
+
+// F-0760 crit. 10, 11: a loose file or a link never holds the documents back.
+func TestPushWarnsAboutLooseAssetsAndSendsTheRest(t *testing.T) {
+	projDir, origin, _, specPath := pulledProject(t)
+	mustWrite(t, specPath, "---\ncerne_id: F-0001\n---\n\n# P\n\nEdit.\n")
+	assets := filepath.Join(projDir, ".docs", "current", "assets")
+	mustWriteAt(t, filepath.Join(assets, "notes.txt"), "x")
+	mustWriteAt(t, filepath.Join(assets, "sub", "a.png"), cliPNG)
+	outside := filepath.Join(t.TempDir(), "s.png")
+	mustWrite(t, outside, cliPNG+"secret")
+	if err := os.Symlink(outside, filepath.Join(assets, "link.png")); err != nil {
+		t.Skip(err)
+	}
+	stdout, stderr, err := execCerneSplit(t, "push", "--dir", projDir)
+	if err != nil || !strings.Contains(stdout, "Sent: 1 document(s)") {
+		t.Fatalf("push: %v\n%s%s", err, stdout, stderr)
+	}
+	for _, name := range []string{"notes.txt", "sub", "link.png"} {
+		if n := strings.Count(stderr, "current/assets/"+name); n != 1 {
+			t.Errorf("warning about %s printed %d times:\n%s", name, n, stderr)
+		}
+	}
+	verify := filepath.Join(t.TempDir(), "verify")
+	if err := gitback.Clone(origin, verify); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(verify, "content", "assets")); err == nil {
+		t.Error("a loose file reached the backend")
+	}
+
+	// the folder itself a link: nothing behind it is read
+	elsewhere := t.TempDir()
+	mustWrite(t, filepath.Join(elsewhere, "b.png"), cliPNG)
+	if err := os.RemoveAll(assets); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(elsewhere, assets); err != nil {
+		t.Fatal(err)
+	}
+	stdout, stderr, err = execCerneSplit(t, "push", "--dir", projDir)
+	if err != nil || !strings.Contains(stdout, "Nothing to send.") || !strings.Contains(stderr, "current/assets") {
+		t.Fatalf("push over a linked folder: %v\n%s%s", err, stdout, stderr)
+	}
+}
+
+// F-0760 crit. 9: push never overwrites a remote image .docs/ did not receive,
+// even with the snapshot past it and under OKF.
+func TestPushAssetNeverOverwritesUnseenRemote(t *testing.T) {
+	for _, okf := range []string{"false", "true"} {
+		t.Run("okf="+okf, func(t *testing.T) {
+			projDir, origin, _, _ := pulledProject(t)
+			advanceOrigin(t, origin, "content/assets/a.png", cliPNG+"one")
+			execCerneOK(t, "pull", "--okf="+okf, "--dir", projDir)
+			assets := filepath.Join(projDir, ".docs", "current", "assets")
+			advanceOrigin(t, origin, "content/assets/a.png", cliPNG+"theirs")
+			advanceOrigin(t, origin, "content/assets/b.svg", "<svg>theirs</svg>")
+			newFeature(t, projDir, "Outra", 2) // moves the snapshot past them
+			mustWrite(t, filepath.Join(assets, "a.png"), cliPNG+"mine")
+			mustWrite(t, filepath.Join(assets, "b.svg"), "<svg>mine</svg>")
+
+			out, err := execCerne(t, "push", "--dir", projDir)
+			if !errors.Is(err, app.ErrConflict) {
+				t.Fatalf("push = %v, want a conflict\n%s", err, out)
+			}
+			for _, want := range []string{"content/assets/a.png", "content/assets/b.svg", "bytes", "sha256"} {
+				if !strings.Contains(out, want) {
+					t.Errorf("conflict lacks %q:\n%s", want, out)
+				}
+			}
+			for _, bytesShown := range []string{"IHDR", "<svg>"} {
+				if strings.Contains(out, bytesShown) {
+					t.Errorf("conflict shows image bytes %q:\n%s", bytesShown, out)
+				}
+			}
+			verify := filepath.Join(t.TempDir(), "verify")
+			if err := gitback.Clone(origin, verify); err != nil {
+				t.Fatal(err)
+			}
+			wantFile(t, filepath.Join(verify, "content", "assets", "a.png"), cliPNG+"theirs")
+
+			// the pull stashes theirs; push refuses until it is reconciled
+			if _, err := execCerne(t, "pull", "--okf="+okf, "--dir", projDir); !errors.Is(err, app.ErrConflict) {
+				t.Fatalf("pull = %v", err)
+			}
+			if _, err := execCerne(t, "push", "--dir", projDir); !errors.Is(err, errUnreconciledConflict) {
+				t.Fatalf("push = %v, want the unreconciled refusal", err)
+			}
+		})
+	}
+}
+
+// F-0760 crit. 12: the staged lint sees the new image.
+func TestStagedLintSeesNewAsset(t *testing.T) {
+	projDir, _, repoDir, specPath := pulledProject(t)
+	mustWrite(t, specPath, "---\ncerne_id: F-0001\n---\n\n# P\n\n![a](../../assets/a.png)\n")
+	broken := func() bool {
+		root, _, cleanup, err := stagedLintRoot(repoDir, projDir, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer cleanup()
+		_, err = os.Stat(filepath.Join(root, "content", "assets", "a.png"))
+		return err != nil
+	}
+	if !broken() {
+		t.Fatal("image present before it was added")
+	}
+	mustWriteAt(t, filepath.Join(projDir, ".docs", "current", "assets", "a.png"), cliPNG)
+	if broken() {
+		t.Error("the staged tree lacks the new image")
+	}
+}
+
+func execCerneOKOut(t *testing.T, args ...string) string {
+	t.Helper()
+	out, err := execCerne(t, args...)
+	if err != nil {
+		t.Fatalf("%v: %v\n%s", args, err, out)
+	}
+	return out
+}

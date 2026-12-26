@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"maps"
 	"os"
@@ -69,6 +70,7 @@ type pushedDoc struct {
 	amend      bool           // result.md of an implemented feature: sent by app.AmendFeatureResult (F-0555)
 	raw        []byte         // a feature document as it is on disk, its cerne_base line included
 	from       *app.DraftBase // what its cerne_base line names, nil when it has none (B-0154)
+	asset      bool           // an image of current/assets/ (F-0760): bytes, never a document
 }
 
 func runPush(cmd *cobra.Command, dir string, dryRun, force bool, reason, only string) error {
@@ -93,7 +95,7 @@ func runPush(cmd *cobra.Command, dir string, dryRun, force bool, reason, only st
 		return err
 	}
 	endRead := startPhase(cmd.ErrOrStderr(), "reading changed documents")
-	changed, err := collectChangedDocs(ctx.repoDir, docsDir, manifest)
+	changed, err := collectChangedDocs(ctx.repoDir, docsDir, manifest, cmd.ErrOrStderr())
 	endRead(err == nil)
 	if err != nil {
 		return err
@@ -199,7 +201,8 @@ func runPush(cmd *cobra.Command, dir string, dryRun, force bool, reason, only st
 	for i, d := range docs {
 		sum, tracked := manifest[d.rel]
 		changes[i] = app.FileChange{Path: d.backendRel, Content: d.body, New: !tracked, Draft: d.from}
-		if tracked && !okf {
+		// An image is materialized byte for byte, under OKF too.
+		if tracked && (!okf || d.asset) {
 			changes[i].BaseSum = sum
 		}
 	}
@@ -449,7 +452,8 @@ func checkContextUntouched(docsDir string, manifest map[string]string) error {
 	return nil
 }
 
-// collectChangedDocs walks .docs/current/** and returns every tracked *.md
+// collectChangedDocs walks .docs/current/** and returns every image of
+// current/assets/ that is new or changed (changedAsset) and every tracked *.md
 // whose content no longer matches the docs.lock manifest, mapped back to its
 // backend path via the cerne_id frontmatter. Files in the manifest but
 // missing on disk are ignored (deletion is not a push operation). A changed
@@ -457,7 +461,7 @@ func checkContextUntouched(docsDir string, manifest map[string]string) error {
 // repoDir — refuses the whole collection with app.ErrFeatureFrozen and the
 // state's path (F-0305): between `complete` and the next pull the docs are
 // still tracked, and push must not be the write that skips the boundary.
-func collectChangedDocs(repoDir, docsDir string, manifest map[string]string) ([]pushedDoc, error) {
+func collectChangedDocs(repoDir, docsDir string, manifest map[string]string, warn io.Writer) ([]pushedDoc, error) {
 	currentDir := filepath.Join(docsDir, "current")
 	if _, err := os.Stat(currentDir); errors.Is(err, os.ErrNotExist) {
 		return nil, nil
@@ -482,14 +486,28 @@ func collectChangedDocs(repoDir, docsDir string, manifest map[string]string) ([]
 			}
 			return nil
 		}
-		if d.IsDir() || !strings.HasSuffix(d.Name(), ".md") {
-			return nil
-		}
 		relOS, err := filepath.Rel(docsDir, p)
 		if err != nil {
 			return err
 		}
 		rel := filepath.ToSlash(relOS)
+		if strings.HasPrefix(rel+"/", assetsRel) {
+			switch {
+			case d.IsDir() && rel+"/" == assetsRel:
+				return nil
+			case d.IsDir():
+				fmt.Fprintf(warn, "cerne: skipped .docs/%s: images live directly in .docs/current/assets/, with no subfolders\n", rel)
+				return filepath.SkipDir
+			}
+			img, err := changedAsset(p, rel, d, manifest, warn)
+			if img != nil {
+				docs = append(docs, *img)
+			}
+			return err
+		}
+		if d.IsDir() || !strings.HasSuffix(d.Name(), ".md") {
+			return nil
+		}
 		body, err := os.ReadFile(p)
 		if err != nil {
 			return err
@@ -561,6 +579,43 @@ func collectChangedDocs(repoDir, docsDir string, manifest map[string]string) ([]
 		return nil, fmt.Errorf("%w: %s", app.ErrFeatureFrozen, strings.Join(frozen, "\n"))
 	}
 	return docs, nil
+}
+
+// changedAsset is the image at p when push has to send it, nil otherwise. A
+// link or a file of another type is skipped with a warning, so a loose file
+// never holds the documents back; an image the backend does not take (name,
+// size, content) refuses the whole push.
+func changedAsset(p, rel string, d fs.DirEntry, manifest map[string]string, warn io.Writer) (*pushedDoc, error) {
+	if !d.Type().IsRegular() || rel+"/" == assetsRel {
+		fmt.Fprintf(warn, "cerne: skipped .docs/%s: only regular files are sent, and symbolic links are never followed\n", rel)
+		return nil, nil
+	}
+	want, tracked := manifest[rel]
+	image := app.AssetMediaType(d.Name()) != ""
+	if !tracked {
+		if !image {
+			fmt.Fprintf(warn, "cerne: skipped .docs/%s: not a PNG, JPEG, WebP, GIF or SVG image\n", rel)
+			return nil, nil
+		}
+		// The size is checked before the file is read.
+		if info, err := d.Info(); err != nil {
+			return nil, err
+		} else if info.Size() > app.MaxAssetBytes {
+			return nil, fmt.Errorf("%s: %w: larger than 10 MB (nothing sent)", rel, app.ErrAsset)
+		}
+	}
+	body, err := os.ReadFile(p)
+	if err != nil {
+		return nil, err
+	}
+	sum := sha256Hex(body)
+	if tracked && sum == want {
+		return nil, nil
+	}
+	if err := app.ValidateAsset(d.Name(), body); err != nil {
+		return nil, fmt.Errorf("%s: %w (nothing sent)", rel, err)
+	}
+	return &pushedDoc{rel: rel, backendRel: "content/assets/" + d.Name(), body: body, sum: sum, asset: true}, nil
 }
 
 // errataBlockFix is the way out of a refused errata block.

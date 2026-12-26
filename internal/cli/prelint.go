@@ -2,6 +2,7 @@ package cli
 
 import (
 	"errors"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -49,7 +50,8 @@ func stagedLintRoot(repoDir, projDir string, skipEmpty bool) (string, stagedEdit
 	if err != nil {
 		return "", stagedEdits{}, nil, err
 	}
-	docs, err := collectChangedDocs(repoDir, docsDir, manifest)
+	// Warnings about loose files are push's: discarded here, so they print once.
+	docs, err := collectChangedDocs(repoDir, docsDir, manifest, io.Discard)
 	if err != nil {
 		return "", stagedEdits{}, nil, err
 	}
