@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import CopyButton from './CopyButton'
 import { useT } from './i18n'
 import { renderMermaid } from './mermaidRender'
@@ -16,6 +16,10 @@ export default function MermaidBlock({ source, code }: { source: string; code: R
   const [error, setError] = useState('')
   const [showCode, setShowCode] = useState(false)
   const { t } = useT()
+  // The layer is open when this holds the height of the figure it took the drawing from.
+  const [zoom, setZoom] = useState<number | null>(null)
+  const figure = useRef<HTMLDivElement>(null)
+  const enlarge = useRef<HTMLButtonElement>(null)
 
   useEffect(() => {
     let stale = false // a slower, older render must not replace a newer one
@@ -23,7 +27,11 @@ export default function MermaidBlock({ source, code }: { source: string; code: R
     const pause = setTimeout(() => {
       renderMermaid(source, theme).then(
         (r) => !stale && setSvg(r.svg),
-        (e: unknown) => !stale && setError(e instanceof Error ? e.message : String(e)),
+        (e: unknown) => {
+          if (stale) return
+          setError(e instanceof Error ? e.message : String(e))
+          setZoom(null)
+        },
       )
     }, PAUSE_MS)
     return () => {
@@ -41,15 +49,72 @@ export default function MermaidBlock({ source, code }: { source: string; code: R
     )
   }
   if (!svg) return <>{code}</>
+  // mermaid writes accTitle as the <title> of the <svg>.
+  const name = new DOMParser().parseFromString(svg, 'text/html').querySelector('svg > title')?.textContent || t.diagram.label
+  const drawing = { __html: svg }
   return (
     <div className="mermaid-block">
       <div className="mermaid-actions">
         <button type="button" className="code-copy" onClick={() => setShowCode(!showCode)}>
           {showCode ? t.diagram.showDiagram : t.diagram.showCode}
         </button>
-        {!showCode && <CopyButton text={() => source} />}
+        {!showCode && (
+          <>
+            <CopyButton text={() => source} />
+            <button type="button" className="code-copy" ref={enlarge} onClick={() => setZoom(figure.current!.offsetHeight)}>
+              {t.diagram.enlarge}
+            </button>
+          </>
+        )}
       </div>
-      {showCode ? code : <div className="mermaid-view" dangerouslySetInnerHTML={{ __html: svg }} />}
+      {showCode ? (
+        code
+      ) : zoom === null ? (
+        <div ref={figure} className="mermaid-view" role="figure" aria-label={name} dangerouslySetInnerHTML={drawing} />
+      ) : (
+        <>
+          {/* keeps the page still while the drawing is in the layer */}
+          <div style={{ height: zoom }} />
+          <Zoom
+            name={name}
+            drawing={drawing}
+            onClose={() => {
+              setZoom(null)
+              enlarge.current?.focus()
+            }}
+          />
+        </>
+      )}
     </div>
+  )
+}
+
+// Zoom is the enlarged layer: a native modal <dialog> traps the focus and closes
+// on Esc. It takes the drawing instead of copying it, because the ids inside an
+// SVG must not repeat in the page.
+function Zoom({ name, drawing, onClose }: { name: string; drawing: { __html: string }; onClose: () => void }) {
+  const { t } = useT()
+  const ref = useRef<HTMLDialogElement>(null)
+  useLayoutEffect(() => {
+    if (!ref.current!.open) ref.current!.showModal()
+    // mermaid fits the column; here the drawing takes its natural size and scrolls.
+    const svg = ref.current!.querySelector('svg')
+    const width = svg?.getAttribute('viewBox')?.split(/[\s,]+/)[2]
+    if (svg && width) Object.assign(svg.style, { width: `${width}px`, maxWidth: 'none' })
+  })
+  return (
+    <dialog
+      ref={ref}
+      className="mermaid-zoom"
+      aria-label={name}
+      onClose={onClose}
+      // Esc closes this layer only, not also what is under it.
+      onKeyDown={(e) => e.key === 'Escape' && e.stopPropagation()}
+    >
+      <button type="button" className="code-copy" onClick={() => ref.current!.close()}>
+        {t.diagram.close}
+      </button>
+      <div className="mermaid-zoom-scroll" tabIndex={0} dangerouslySetInnerHTML={drawing} />
+    </dialog>
   )
 }

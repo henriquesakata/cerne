@@ -30,6 +30,15 @@ async function settle(ms = 1000) {
 
 const svgs = () => screen.queryAllByTestId('svg')
 
+// jsdom has no modal <dialog>: open, close and the `close` event are stubbed.
+HTMLDialogElement.prototype.showModal = function (this: HTMLDialogElement) {
+  this.open = true
+}
+HTMLDialogElement.prototype.close = function (this: HTMLDialogElement) {
+  this.open = false
+  this.dispatchEvent(new Event('close'))
+}
+
 beforeEach(() => {
   // Only the block's own pause is faked: test-setup waits on setImmediate.
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
@@ -171,5 +180,47 @@ describe('mermaid block in a document (F-0761)', () => {
     await settle()
     expect(state.render).toHaveBeenCalledTimes(2)
     expect(state.initialize.mock.lastCall![0].theme).toBe('dark')
+  })
+  // F-0761 crit. 5
+  it('opens the diagram in a layer over the page, without repeating it, and gives the focus back', async () => {
+    const { container } = render(<Markdown>{fence('graph TD\n  wide')}</Markdown>)
+    await settle()
+    const button = screen.getByRole('button', { name: 'Ampliar' })
+    fireEvent.click(button)
+    const dialog = container.querySelector('dialog')!
+    expect(dialog.open).toBe(true)
+    // One drawing in the page: its ids cannot repeat.
+    expect(svgs()).toHaveLength(1)
+    expect(dialog).toContainElement(svgs()[0])
+    expect(svgs()[0].style.width).toBe('900px') // natural size, so it scrolls
+    expect(svgs()[0].style.maxWidth).toBe('none')
+    // Esc is the dialog's own: it closes and fires `close`.
+    await act(async () => dialog.close())
+    expect(container.querySelector('dialog')).toBeNull()
+    expect(svgs()).toHaveLength(1)
+    expect(svgs()[0].style.width).toBe('')
+    expect(button).toHaveFocus()
+  })
+
+  // F-0761 crit. 5
+  it('closes the layer by its button too', async () => {
+    const { container } = render(<Markdown>{fence('graph TD\n  wide')}</Markdown>)
+    await settle()
+    fireEvent.click(screen.getByRole('button', { name: 'Ampliar' }))
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Fechar' })))
+    expect(container.querySelector('dialog')).toBeNull()
+    expect(screen.getByRole('button', { name: 'Ampliar' })).toHaveFocus()
+  })
+
+  // F-0761 crit. 10
+  it('names the diagram by its accTitle, or by a default text', async () => {
+    render(
+      <Markdown>{[fence('graph TD\n  accTitle: Login flow\n  A-->B'), fence('graph TD\n  C-->D')].join('\n\n')}</Markdown>,
+    )
+    await settle()
+    expect(screen.getByRole('figure', { name: 'Login flow' })).toBeInTheDocument()
+    expect(screen.getByRole('figure', { name: 'Diagrama' })).toBeInTheDocument()
+    fireEvent.click(screen.getAllByRole('button', { name: 'Ampliar' })[0])
+    expect(screen.getByRole('dialog', { name: 'Login flow' })).toBeInTheDocument()
   })
 })

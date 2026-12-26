@@ -2374,6 +2374,23 @@ a.badge-mirror:hover, a.badge-mirror:focus-visible { text-decoration: underline;
 .mermaid-actions .code-copy { position: static; }
 .mermaid-block { margin: 0.8rem 0; }
 
+.mermaid-zoom {
+  box-sizing: border-box;
+  width: calc(100vw - 2rem);
+  height: calc(100dvh - 2rem);
+  max-width: none;
+  max-height: none;
+  padding: 0.75rem;
+  border: 1px solid var(--border-strong);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--fg);
+}
+.mermaid-zoom[open] { display: flex; flex-direction: column; gap: 0.5rem; }
+.mermaid-zoom::backdrop { background: rgba(31, 36, 33, 0.45); }
+.mermaid-zoom .code-copy { position: static; align-self: flex-end; }
+.mermaid-zoom-scroll { flex: 1; overflow: auto; }
+.mermaid-zoom-scroll svg { display: block; margin: 0 auto; }
 .mermaid-block .form-error { margin: 0 0 0.3rem; }
 
 .mermaid-error pre {
