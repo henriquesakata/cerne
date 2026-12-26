@@ -388,3 +388,34 @@ func TestReapplyAssetPulledCopyAlreadyGone(t *testing.T) {
 	}
 	wantFile(t, filepath.Join(docs, "current", "assets", "FOTO.png"), "mine")
 }
+
+// F-0760 crit. 9, 10: push does not send an image that differs only in case
+// from one the backend holds, which this .docs/ never received: to a disk that
+// ignores case they are one file.
+func TestPushRefusesAssetOtherSpellingAtBackend(t *testing.T) {
+	projDir, origin, _, specPath := pulledProject(t)
+	advanceOrigin(t, origin, "content/assets/Foto.PNG", cliPNG+"theirs")
+	spec := "---\ncerne_id: F-0001\n---\n\n# P\n\nEdit.\n"
+	mustWrite(t, specPath, spec)
+	mustWriteAt(t, filepath.Join(projDir, ".docs", "current", "assets", "foto.png"), cliPNG+"mine")
+	before, err := gitback.HeadSHA(origin)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	out, err := execCerne(t, "push", "--dir", projDir)
+	sum := sha256OfString(cliPNG + "mine")[:8]
+	for _, want := range []string{"content/assets/foto.png", "Foto.PNG", "rename yours to foto-" + sum + ".png", "nothing sent"} {
+		if !errors.Is(err, app.ErrAsset) || !strings.Contains(err.Error(), want) {
+			t.Fatalf("push = %v, want ErrAsset with %q\n%s", err, want, out)
+		}
+	}
+	if after, _ := gitback.HeadSHA(origin); after != before {
+		t.Error("something was sent")
+	}
+
+	// one other document still goes
+	if err := runPush(newPushCmd(), projDir, false, false, "", "current/features/F-0001-parcelamento/spec.md"); err != nil {
+		t.Fatalf("push of one document: %v", err)
+	}
+}
