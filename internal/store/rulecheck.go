@@ -49,8 +49,9 @@ type RuleCheck struct {
 	Provider   string        `json:"provider,omitempty"`
 	Model      string        `json:"model,omitempty"`
 	// Rule is the rule Caught follows: 2 leaves out the attempts with a Bypass or
-	// a Rare (F-0759); 0 is a record of before, whose result stands and does not
-	// hold back a new check.
+	// a Rare (F-0759), and 3 asks for no try in the settings of the repository
+	// (F-0762). An older one stands and does not hold back a new check; 0 is a
+	// record of before F-0759.
 	Rule int `json:"rule,omitempty"`
 }
 
