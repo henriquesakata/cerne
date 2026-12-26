@@ -179,3 +179,50 @@ func TestSearchHelpSaysHistory(t *testing.T) {
 		}
 	}
 }
+
+// F-0746 crit. 2, 4: the commands an answer prints bring what it counted.
+func TestSearchHistoryCommandsReachWhatTheyCount(t *testing.T) {
+	projDir, _, repoDir := setupProject(t)
+	for i := 1; i <= 12; i++ {
+		seedNote(t, repoDir, fmt.Sprintf("N-%04d", i), domain.NoteActive, fmt.Sprintf("Docker %d", i), "docker docker")
+	}
+	seedNote(t, repoDir, "N-0020", domain.NoteSuperseded, "Antiga", "conteiner")
+	seedNote(t, repoDir, "N-0021", domain.NoteActive, "Zebra e girafa", "zebra girafa")
+	seedNote(t, repoDir, "N-0022", domain.NoteSuperseded, "Listras", "zebra")
+	for i := 30; i < 90; i++ {
+		seedNote(t, repoDir, fmt.Sprintf("N-%04d", i), domain.NoteActive, "Lhama", "lhama lhama lhama")
+	}
+	seedNote(t, repoDir, "N-0090", domain.NoteSuperseded, "Bicho", "lhama "+strings.Repeat("outra coisa no meio do texto ", 80))
+	reindex(t, projDir, repoDir)
+
+	// The follow-up of a history answer keeps the history.
+	if got := search(t, projDir, "docker", "--history"); !strings.Contains(got, "cerne search 'docker' --history --") {
+		t.Errorf("follow-up loses --history:\n%s", got)
+	}
+	// Per document, partial matches only count when nothing has every term.
+	if got := search(t, projDir, "zebra girafa", "--per-doc"); strings.Contains(got, "left out") {
+		t.Errorf("--per-doc counts what --history --per-doc does not list:\n%s", got)
+	}
+	// Past the 50th line too.
+	run := func(args ...string) string {
+		t.Helper()
+		got := search(t, projDir, args...)
+		_, cmd, ok := strings.Cut(got, "left out: cerne search ")
+		if !ok {
+			t.Fatalf("%v has no abandoned line:\n%s", args, got)
+		}
+		return search(t, projDir, append(args[:1:1], strings.Fields(cmd)[1:]...)...)
+	}
+	if got := run("lhama"); !strings.Contains(got, "N-0090") {
+		t.Errorf("the command printed does not bring N-0090:\n%s", got)
+	}
+
+	// A word the glossary swaps joins two lists.
+	newTerm(t, projDir, "conteiner", "Processo isolado.", "docker")
+	reindex(t, projDir, repoDir)
+	for _, flags := range [][]string{nil, {"--details"}, {"--per-doc"}} {
+		if got := run(append([]string{"docker"}, flags...)...); !strings.Contains(got, "N-0020") {
+			t.Errorf("%v: the command printed does not bring N-0020:\n%s", flags, got)
+		}
+	}
+}

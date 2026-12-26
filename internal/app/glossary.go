@@ -168,8 +168,10 @@ func searchWithGlossary(repoDir, dbPath, query string, limit int, perDoc, histor
 		}
 		if !history {
 			live, out, broadened, err := index.SearchLive(dbPath, q, limit)
+			// The list by documents has partial lines only when none has every term.
+			exactOnly := perDoc && slices.ContainsFunc(slices.Concat(live, out), func(r index.EntityResult) bool { return !r.Partial })
 			for _, r := range out {
-				if !slices.ContainsFunc(gone, func(g index.EntityResult) bool { return g.EntityID == r.EntityID }) {
+				if !(exactOnly && r.Partial) && !slices.ContainsFunc(gone, func(g index.EntityResult) bool { return g.EntityID == r.EntityID }) {
 					gone = append(gone, r)
 				}
 			}

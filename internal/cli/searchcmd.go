@@ -73,9 +73,6 @@ const (
 // maxWorkHits caps the works group (F-0408).
 const maxWorkHits = 5
 
-// maxHistoryLimit caps the --limit suggested to bring the abandoned results.
-const maxHistoryLimit = 50
-
 // maxWorksOnly caps the --works listing.
 const maxWorksOnly = 50
 
@@ -249,8 +246,8 @@ func runSearch(cmd *cobra.Command, dir, query string, limit int, asJSON, perDoc,
 				beyond++
 			}
 		}
-		printSummaryLeftOut(out, query, left, beyond, listLimit, active-len(shownWorks), worksTotal-active, worksTotal > maxWorkHits)
-		printAbandoned(out, ctx.repoDir, query, "", summaryLimit, answer.Abandoned, shown)
+		printSummaryLeftOut(out, query, left, beyond, listLimit, active-len(shownWorks), worksTotal-active, worksTotal > maxWorkHits, history)
+		printAbandoned(out, ctx.repoDir, query, "", summaryLimit, len(swaps) > 0, answer.Abandoned, shown)
 		return nil
 	}
 
@@ -316,7 +313,9 @@ func runSearch(cmd *cobra.Command, dir, query string, limit int, asJSON, perDoc,
 	} else if perDoc {
 		more = " --per-doc"
 	}
-	defer func() { printAbandoned(out, ctx.repoDir, query, more, defaultSearchLimit, answer.Abandoned, shown) }()
+	defer func() {
+		printAbandoned(out, ctx.repoDir, query, more, defaultSearchLimit, perDoc || len(swaps) > 0, answer.Abandoned, shown)
+	}()
 	if details && len(answer.Current) > 0 {
 		printCurrent(out, answer.Current)
 		fmt.Fprintln(out)
@@ -384,7 +383,7 @@ func printCurrent(out io.Writer, current []index.EntityResult) {
 // works go to --works when --details, which lists maxWorkHits, would not show
 // them all. beyond counts results past what --details lists: the count is then
 // a floor ("5+"), and when --details adds none the step is a larger --limit.
-func printSummaryLeftOut(out io.Writer, query string, results, beyond, limit, active, closed int, manyWorks bool) {
+func printSummaryLeftOut(out io.Writer, query string, results, beyond, limit, active, closed int, manyWorks, history bool) {
 	count := func(parts []string, n int, one, many string) []string {
 		switch {
 		case n == 1:
@@ -407,6 +406,9 @@ func printSummaryLeftOut(out io.Writer, query string, results, beyond, limit, ac
 	step := func(parts []string, flag string) {
 		if len(parts) == 0 {
 			return
+		}
+		if history {
+			flag = "--history " + flag
 		}
 		args := app.QuoteArg(query) + " " + flag
 		if strings.HasPrefix(query, "-") {
@@ -442,8 +444,9 @@ func printNothing(out io.Writer, query string, abandoned []index.EntityResult) {
 // printAbandoned says how many abandoned entities matched and were left out,
 // what replaced them when the answer does not show it, and the command that
 // brings them: with a --limit when one of them comes after the lines listed
-// by default, up to maxHistoryLimit.
-func printAbandoned(out io.Writer, repoDir, query, more string, listed int, abandoned []index.EntityResult, shown map[string]bool) {
+// by default. mixed is a list whose lines are not those Place counts: one per
+// document, or two queries joined by a glossary swap.
+func printAbandoned(out io.Writer, repoDir, query, more string, listed int, mixed bool, abandoned []index.EntityResult, shown map[string]bool) {
 	if len(abandoned) == 0 {
 		return
 	}
@@ -462,8 +465,13 @@ func printAbandoned(out io.Writer, repoDir, query, more string, listed int, aban
 	for _, r := range abandoned {
 		last = max(last, r.Place)
 	}
+	if mixed {
+		// ponytail: a guess wide enough for real answers; page the list if a
+		// longer one ever hides an abandoned entity.
+		last = max(last, 50)
+	}
 	if last > listed {
-		more += fmt.Sprintf(" --limit %d", min(last, maxHistoryLimit))
+		more += fmt.Sprintf(" --limit %d", last)
 	}
 	args := app.QuoteArg(query) + " --history" + more
 	if strings.HasPrefix(query, "-") {
