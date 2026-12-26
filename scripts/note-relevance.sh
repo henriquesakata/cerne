@@ -17,7 +17,8 @@
 #                  of CPU for the search index, once for the binaries that build the same one,
 #                  and 2 s per binary
 #   --conditions   after a change of conditions (cerne note when): the binaries after the
-#                  first see each note with the condition and the gist it has at the cut-off,
+#                  first see each note with the condition and the gist it has at the cut-off
+#                  (the ones of the note that replaced it, when it was rewritten or merged),
 #                  and the commands and edits of each card, from this machine's transcripts,
 #                  are replayed on both, to count what a condition brings on time (F-0748).
 #                  Optimistic when the conditions came from what these cards missed. Run it
@@ -373,6 +374,10 @@ def index_builders(slot, before):
 def conditions(tree, commit, note):
     """What --conditions carries to an older backend: when a note holds and its gist."""
     n = tree.entity(commit, "notes", note)
+    for _ in range(9):  # a note rewritten or merged since holds when the one in its place does
+        if n.get("state") == "active" or not n.get("superseded_by"):
+            break
+        n = tree.entity(commit, "notes", n["superseded_by"])
     return {"when": n.get("when") or [], "gist": n.get("gist") or ""} if n.get("state") == "active" else None
 
 
