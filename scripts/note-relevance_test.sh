@@ -143,9 +143,13 @@ if mode == "log":  # the notes of the delivery log it can see
 items = [{"id": "D-0001", "kind": "decision", "ring": "a"}]
 items += [{"id": n["id"], "kind": "note", "ring": "a"} for n in notes if id in n["informs"]]
 items += [{"id": n["id"], "kind": "note", "ring": "c"} for n in notes if id not in n["informs"]]
-print(json.dumps({"id": card["id"], "items": items}))
+covered = []
+if mode == "covered" and os.path.exists("sub/guard.sh"):  # N-0021 and N-0032, by the marked file and the check
+    covered = [os.path.basename(f)[:-5] for f in glob.glob(f"{repo}/entities/rule-checks/*.json")]
+    items = [i for i in items if i["id"] not in covered]
+print(json.dumps({"id": card["id"], "items": items, "covered": covered}))
 PY
-for m in a b steady odd slow noindex log; do
+for m in a b steady odd slow noindex log covered; do
   printf '#!/bin/sh\nexec python3 "%s" %s "$@"\n' "$tmp/fake.py" "$m" >"$tmp/bin-$m"
   chmod +x "$tmp/bin-$m"
 done
@@ -258,6 +262,25 @@ mv "$tmp/cache/fix/notedelivery.ndjson" "$tmp/log.kept"
 run "$tmp/cache/fix" "$tmp/bin-a" --until $until >"$tmp/nolog" 2>/dev/null
 has "no log is said" "$tmp/nolog" "no delivery log in the cache: measured without one"
 mv "$tmp/log.kept" "$tmp/cache/fix/notedelivery.ndjson"
+
+# F-0754 crit. 14: a note the package leaves out because a check enforces it is
+# counted apart. The marked files of the folder the round runs from, and the
+# checks recorded until the cut-off, reach every card.
+cp -R "$tmp/cache" "$tmp/cache4"
+mkdir -p "$tmp/code/sub"
+echo "# cerne:enforces N-0021" >"$tmp/code/sub/guard.sh"
+(
+  export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.com GIT_COMMITTER_NAME=t \
+    GIT_COMMITTER_EMAIL=t@example.com GIT_AUTHOR_DATE=2026-01-30T12:00:00Z GIT_COMMITTER_DATE=2026-01-30T12:00:00Z
+  git -C "$tmp/code" init -q && git -C "$tmp/code" add .
+  mkdir -p "$tmp/cache4/fix/repo/entities/rule-checks"
+  echo '{}' >"$tmp/cache4/fix/repo/entities/rule-checks/N-0021.json"
+  git -C "$tmp/cache4/fix/repo" add -A && git -C "$tmp/cache4/fix/repo" commit -qm "check N-0021"
+)
+(cd "$tmp/code" && run "$tmp/cache4/fix" "$tmp/bin-a" "$tmp/bin-covered" --until 2026-01-31) >"$tmp/covered" 2>/dev/null || bad "covered: exit $?"
+has "a covered note is named" "$tmp/covered" "covered by a check, out of the count: F-0001 N-0021"
+has "and is no miss" "$tmp/covered" "F-0001  N-0025 3c/2c  N-0027 5c/4c"
+grep -q '^covered by a check' "$tmp/one" && bad "a round with no mark covers a note" || ok "with no mark nothing is covered"
 
 # --- F-0747: a second backend, one card per rule of the answer key ---
 python3 - "$tmp" <<'PY2'
