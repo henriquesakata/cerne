@@ -422,14 +422,19 @@ func reapplyAsset(docsDir, rel string, mine map[string][]byte, prev, fresh map[s
 	}
 	p := filepath.Join(docsDir, filepath.FromSlash(theirsRel))
 	if tracked && !same && (theirsRel != rel || theirsHash != prev[rel]) {
+		// Gone already: another unsent spelling of this name took its place
+		// and stashed it.
 		theirs, err := os.ReadFile(p)
-		if err != nil {
+		switch {
+		case errors.Is(err, fs.ErrNotExist):
+		case err != nil:
 			return "", err
+		default:
+			if err := saveConflictCopy(docsDir, theirsRel, theirs); err != nil {
+				return "", err
+			}
+			stashed = theirsRel
 		}
-		if err := saveConflictCopy(docsDir, theirsRel, theirs); err != nil {
-			return "", err
-		}
-		stashed = theirsRel
 	}
 	// Removed first: a disk that ignores case would keep the pulled file's
 	// name, and push would then send mine over it.

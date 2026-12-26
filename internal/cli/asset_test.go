@@ -374,3 +374,17 @@ func TestRefusedAssetElsewhere(t *testing.T) {
 	}
 	wantFile(t, filepath.Join(repoDir, "content", "features", "F-0001", "spec.md"), spec)
 }
+
+// F-0760 crit. 9: with two unsent spellings of one pulled image, the second
+// finds the pulled file already gone, on a disk that tells case apart. The pull
+// must not stop there: it has rebuilt .docs/ and still holds unsent edits.
+func TestReapplyAssetPulledCopyAlreadyGone(t *testing.T) {
+	docs := t.TempDir()
+	rel := "current/assets/FOTO.png"
+	stashed, err := reapplyAsset(docs, rel, map[string][]byte{rel: []byte("mine")}, nil,
+		map[string]string{"current/assets/foto.png": sha256OfString("theirs")})
+	if err != nil || stashed != "" {
+		t.Fatalf("reapplyAsset = %q, %v", stashed, err)
+	}
+	wantFile(t, filepath.Join(docs, "current", "assets", "FOTO.png"), "mine")
+}
