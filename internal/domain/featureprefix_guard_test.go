@@ -41,6 +41,7 @@ var handWrittenAllowed = []struct{ file, contains, reason string }{
 	{"internal/app/epiccoverage.go", `strings.HasPrefix(id, "B-")`, "tests one kind of the family (a bug), not the family"},
 	{"internal/cli/hookstopcmd.go", `strings.HasPrefix(id, "B-")`, "tests one kind of the family (a bug), not the family"},
 	{"internal/cli/nextdoses.go", `strings.HasPrefix(id, "B-")`, "tests one kind of the family (a bug), not the family"},
+	{"internal/lint/enforces.go", `[NDnd]-`, "a mark cites a note or a decision, never a feature (F-0754)"},
 }
 
 // TestNoHandWrittenFeaturePrefixLists (B-0021): non-test Go source must not

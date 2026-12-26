@@ -129,7 +129,7 @@ func newMarks(now, had []lint.EnforceMark, sess, agent string) []enforceSeen {
 
 var (
 	checkCallRe = regexp.MustCompile(`\bnote\s+check\b`)
-	checkNoteRe = regexp.MustCompile(`\b[Nn]-\d{4,}\b`)
+	checkNoteRe = regexp.MustCompile(`(?i)\bn-\d{4,}\b`)
 )
 
 // SeeEnforceCommand reads a shell command about to run: one that names the mark
