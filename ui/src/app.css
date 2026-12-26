@@ -2666,7 +2666,7 @@ a.badge-mirror:hover, a.badge-mirror:focus-visible { text-decoration: underline;
    agents panel (F-0494), so the document starts sooner. */
 details.backlinks-section { padding: 0 0.9rem 0.6rem; }
 /* F-0754: the checks of a rule; the try behind each stays folded. */
-.enforced-list { margin: 0; padding: 0; list-style: none; }
+.enforced-list { margin: 0.5rem 0 0; padding: 0; list-style: none; }
 .enforced-list > li + li { margin-top: 0.75rem; padding-top: 0.75rem; border-top: 1px solid var(--border-soft); }
 .enforced-list p { max-width: 75ch; margin: 0.2rem 0 0; overflow-wrap: anywhere; }
 .enforced-list summary { width: fit-content; margin-top: 0.35rem; cursor: pointer; }

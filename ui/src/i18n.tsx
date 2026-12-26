@@ -1433,8 +1433,8 @@ const ptBR = {
     ciOnly: 'falha só na CI, depois do push',
     state: {
       unchecked: 'Nenhum outro agente tentou quebrar a regra ainda.',
-      checked: 'Outro agente tentou quebrar a regra e a verificação pegou tudo.',
-      passed: 'Outro agente quebrou a regra e a verificação não pegou.',
+      checked: 'A verificação pegou todas as tentativas de quebrar a regra.',
+      passed: 'Uma tentativa de quebrar a regra passou pela verificação: ela precisa de correção.',
       changed: 'O arquivo ou a nota mudou depois da última conferência.',
     },
     by: (who: string, on: string) => `Conferido por ${who} em ${on}.`,
@@ -4619,8 +4619,8 @@ const en: Messages = {
     ciOnly: 'fails in CI only, after the push',
     state: {
       unchecked: 'No other agent has tried to break the rule yet.',
-      checked: 'Another agent tried to break the rule and the check caught everything.',
-      passed: 'Another agent broke the rule and the check did not catch it.',
+      checked: 'The check caught every attempt to break the rule.',
+      passed: 'An attempt to break the rule went through the check: it needs a fix.',
       changed: 'The file or the note changed since the last check.',
     },
     by: (who: string, on: string) => `Checked by ${who} on ${on}.`,

@@ -1,12 +1,13 @@
 import type { Enforcement } from './api'
-import { useInstant, useT } from './i18n'
+import { useT } from './i18n'
 
 // EnforcedBy (F-0754) lists the checks in the code that confirm the rule of a
 // note or decision: where each is, when it fails and, on a note, what another
 // agent found when it tried to break the rule. Nothing without a check.
 export default function EnforcedBy({ id, on }: { id: string; on?: Enforcement[] }) {
-  const { t } = useT()
-  const instant = useInstant()
+  const { t, lang } = useT()
+  // The date reads as the one of the header, in the same page (DocAuthors).
+  const day = (iso: string) => new Date(iso).toLocaleDateString(lang, { timeZone: 'UTC' })
   if (!on?.length) return null
   return (
     <section className="backlinks-section">
@@ -18,11 +19,11 @@ export default function EnforcedBy({ id, on }: { id: string; on?: Enforcement[] 
           return (
             <li key={`${e.file}:${e.line}`}>
               <p>
-                <code>{`${e.file}:${e.line}`}</code> {e.ci ? t.enforced.ciOnly : t.enforced.beforePush}
+                <code>{`${e.file}:${e.line}`}</code> · {e.ci ? t.enforced.ciOnly : t.enforced.beforePush}
               </p>
               {why && (
                 <p>
-                  {k ? `${why} ${t.enforced.by(k.model || k.by, instant(k.at, 'date'))}` : why}
+                  {k ? `${why} ${t.enforced.by(k.model || k.by, day(k.at))}` : why}
                   {k?.mark_author === 'unknown' && ` ${t.enforced.authorUnknown}`}
                 </p>
               )}

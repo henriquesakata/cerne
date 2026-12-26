@@ -31,7 +31,7 @@ describe('Verificações de uma nota (F-0754)', () => {
     show('pt-BR', [{ file: 'a.sh', line: 3, state: 'passed', check }])
     expect(screen.getByText('a.sh:3')).toBeInTheDocument()
     expect(screen.getByText(/falha antes do push/)).toBeInTheDocument()
-    expect(screen.getByText(/não pegou\. Conferido por model-x em .*Não se sabe quem escreveu a marca\./)).toBeInTheDocument()
+    expect(screen.getByText(/passou pela verificação: ela precisa de correção\. Conferido por model-x em 26\/12\/2026\. Não se sabe quem escreveu a marca\./)).toBeInTheDocument()
     expect(screen.getByText('O que foi tentado (2)')).toBeInTheDocument()
     expect(screen.getByText('Pegou:')).toBeInTheDocument()
     expect(screen.getByText('Passou:')).toBeInTheDocument()
@@ -41,7 +41,7 @@ describe('Verificações de uma nota (F-0754)', () => {
   it('en: a checked one asks for nothing, and CI only says so', () => {
     show('en', [{ file: 'a.sh', line: 3, ci: true, state: 'checked', check: { ...check, mark_author: 'other' } }])
     expect(screen.getByText(/fails in CI only/)).toBeInTheDocument()
-    expect(screen.getByText(/caught everything\. Checked by model-x/)).toBeInTheDocument()
+    expect(screen.getByText(/caught every attempt to break the rule\. Checked by model-x/)).toBeInTheDocument()
     expect(screen.queryByText('cerne note check N-0001')).toBeNull()
     expect(screen.queryByText(/not known who wrote/)).toBeNull()
   })
@@ -49,7 +49,7 @@ describe('Verificações de uma nota (F-0754)', () => {
   it('a decision shows the file alone', () => {
     show('en', [{ file: 'a.sh', line: 3 }])
     expect(screen.getByText('a.sh:3')).toBeInTheDocument()
-    expect(screen.queryByText(/another agent/i)).toBeNull()
+    expect(screen.queryByText(/break the rule/i)).toBeNull()
   })
 
   it('nothing without a check', () => {
