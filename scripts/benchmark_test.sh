@@ -242,7 +242,7 @@ is "failure: repeated, both lines stay" "$(line "$runs" 2 'r["status"], r["attem
 
 # --- the project's own tests in the agent's place, with no model ---
 bench suite F-0001 without >"$tmp/suite.log" 2>&1; is "suite: green code exits 0" "$?" 0
-has "suite: minutes per package" "$tmp/suite.log" "/e2e 0.0 min ok"
+grep -qE "/e2e [0-9.]+ min ok" "$tmp/suite.log" && ok "suite: minutes per package" || bad "suite: minutes per package: see $tmp/suite.log"
 git clone -q "$tmp/code" "$tmp/failing"
 ( cd "$tmp/failing" && export GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.com GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@example.com &&
   git checkout -q -B main origin/main^1 && printf 'package e2e\n\nimport "testing"\n\nfunc TestRed(t *testing.T) { t.Fatal("x") }\n' >e2e/red_test.go &&
