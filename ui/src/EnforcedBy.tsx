@@ -1,0 +1,53 @@
+import type { Enforcement } from './api'
+import { useInstant, useT } from './i18n'
+
+// EnforcedBy (F-0754) lists the checks in the code that confirm the rule of a
+// note or decision: where each is, when it fails and, on a note, what another
+// agent found when it tried to break the rule. Nothing without a check.
+export default function EnforcedBy({ id, on }: { id: string; on?: Enforcement[] }) {
+  const { t } = useT()
+  const instant = useInstant()
+  if (!on?.length) return null
+  return (
+    <section className="backlinks-section">
+      <h2 className="backlinks-title">{t.enforced.title}</h2>
+      <ul className="enforced-list">
+        {on.map((e) => {
+          const k = e.check
+          const why = e.state && t.enforced.state[e.state]
+          return (
+            <li key={`${e.file}:${e.line}`}>
+              <p>
+                <code>{`${e.file}:${e.line}`}</code> {e.ci ? t.enforced.ciOnly : t.enforced.beforePush}
+              </p>
+              {why && (
+                <p>
+                  {k ? `${why} ${t.enforced.by(k.model || k.by, instant(k.at, 'date'))}` : why}
+                  {k?.mark_author === 'unknown' && ` ${t.enforced.authorUnknown}`}
+                </p>
+              )}
+              {why && e.state !== 'checked' && (
+                <p>
+                  {t.enforced.ask} <code>{`cerne note check ${id}`}</code>
+                </p>
+              )}
+              {k && (
+                <details>
+                  <summary>{t.enforced.tried(k.attempts.length)}</summary>
+                  <ul>
+                    {k.attempts.map((a, i) => (
+                      <li key={i}>
+                        <strong>{a.caught ? t.enforced.caught : t.enforced.passed}</strong> {a.tried}
+                        <pre>{a.output ? `$ ${a.command}\n${a.output}` : `$ ${a.command}`}</pre>
+                      </li>
+                    ))}
+                  </ul>
+                </details>
+              )}
+            </li>
+          )
+        })}
+      </ul>
+    </section>
+  )
+}

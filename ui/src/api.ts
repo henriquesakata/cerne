@@ -1303,6 +1303,22 @@ export type DecisionDetail = {
   informed_by: Reference[]
   errata: string // correções aditivas (F-0163); "" quando não há
   writes?: DocWrite[] // F-0621: quem escreveu; ausente em servidor antigo
+  enforced_by?: Enforcement[] // F-0754
+}
+// Enforcement mirrors app.Enforcement (F-0754): a check in the code that
+// confirms the rule. state and check are absent on a decision.
+export type Enforcement = {
+  file: string
+  line: number
+  ci?: boolean
+  state?: 'unchecked' | 'checked' | 'passed' | 'changed'
+  check?: {
+    at: string
+    by: string
+    model?: string
+    mark_author: 'other' | 'unknown'
+    attempts: { tried: string; command: string; output: string; caught: boolean }[]
+  }
 }
 export type ReferenceDetail = { reference: Reference; doc: string }
 export type RunbookDetail = { runbook: Runbook; doc: string; content_hash?: string; errata: string; writes?: DocWrite[] }
@@ -1316,6 +1332,7 @@ export type NoteDetail = {
   recent_deliveries?: NoteDelivery[]
   writes?: DocWrite[] // F-0621
   unreviewed?: boolean // F-0622
+  enforced_by?: Enforcement[] // F-0754
 }
 
 export async function fetchDecision(id: string): Promise<DecisionDetail> {

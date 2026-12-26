@@ -8,6 +8,7 @@ import AnswerableDoc from './AnswerableDoc'
 import Markdown from './Markdown'
 import ErrataSection from './ErrataSection'
 import Backlinks from './Backlinks'
+import EnforcedBy from './EnforcedBy'
 import ReviewLine from './ReviewLine'
 import DocAuthors from './DocAuthors'
 import Tag, { tagCounts } from './Tag'
@@ -227,6 +228,7 @@ export function DecisionDetail({ id }: { id: string }) {
         )}
       </header>
       <ErrataSection content={data.errata} />
+      <EnforcedBy id={id} on={data.enforced_by} />
       <Backlinks id={id} />
       <article className="doc">
         {data.doc ? (

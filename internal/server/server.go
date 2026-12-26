@@ -685,13 +685,21 @@ func listArtifacts(repoDir, id string) ([]artifact, error) {
 type decisionDetailResponse struct {
 	Decision    store.Decision    `json:"decision"`
 	Doc         string            `json:"doc"`
-	ContentHash string            `json:"content_hash"` // app.ContentHash of doc, the If-Match of a write (F-0464)
-	InformedBy  []store.Reference `json:"informed_by"`  // external sources that motivated this decision
-	Errata      string            `json:"errata"`       // additive corrections (F-0163); "" when none
-	Writes      []app.DocWrite    `json:"writes"`       // who wrote it, oldest first; [] when none (F-0621)
+	ContentHash string            `json:"content_hash"`          // app.ContentHash of doc, the If-Match of a write (F-0464)
+	InformedBy  []store.Reference `json:"informed_by"`           // external sources that motivated this decision
+	Errata      string            `json:"errata"`                // additive corrections (F-0163); "" when none
+	Writes      []app.DocWrite    `json:"writes"`                // who wrote it, oldest first; [] when none (F-0621)
+	EnforcedBy  []app.Enforcement `json:"enforced_by,omitempty"` // F-0754
 }
 
-func handleDecisionDetail(w http.ResponseWriter, repoDir, id string) {
+// enforcedBy is the checks in the code that confirm the rule of id (F-0754);
+// code that cannot be read shows none.
+func enforcedBy(repoDir, projDir, id string) []app.Enforcement {
+	marks, _ := app.EnforceMarks(filepath.Dir(repoDir), projDir, true)
+	return app.Enforcements(repoDir, projDir, id, marks)
+}
+
+func handleDecisionDetail(w http.ResponseWriter, repoDir, projDir, id string) {
 	d, err := store.LoadDecision(repoDir, id)
 	if errors.Is(err, store.ErrNotFound) {
 		writeJSON(w, http.StatusNotFound, errorBody("decision not found"))
@@ -721,7 +729,7 @@ func handleDecisionDetail(w http.ResponseWriter, repoDir, id string) {
 		writeJSON(w, http.StatusInternalServerError, errorBody(err.Error()))
 		return
 	}
-	writeJSON(w, http.StatusOK, decisionDetailResponse{Decision: d, Doc: doc, ContentHash: app.ContentHash([]byte(doc)), InformedBy: informedBy, Errata: errata, Writes: writes})
+	writeJSON(w, http.StatusOK, decisionDetailResponse{Decision: d, Doc: doc, ContentHash: app.ContentHash([]byte(doc)), InformedBy: informedBy, Errata: errata, Writes: writes, EnforcedBy: enforcedBy(repoDir, projDir, id)})
 }
 
 // referenceDetailResponse is the GET /api/references/{id} payload.
@@ -795,9 +803,10 @@ type noteDetailResponse struct {
 	Recent      []app.RecentDelivery `json:"recent_deliveries,omitempty"` // F-0577
 	Writes      []app.DocWrite       `json:"writes"`                      // who wrote it, oldest first; [] when none (F-0621)
 	Unreviewed  bool                 `json:"unreviewed"`                  // F-0622
+	EnforcedBy  []app.Enforcement    `json:"enforced_by,omitempty"`       // F-0754
 }
 
-func handleNoteDetail(w http.ResponseWriter, repoDir, id string) {
+func handleNoteDetail(w http.ResponseWriter, repoDir, projDir, id string) {
 	n, err := store.LoadNote(repoDir, id)
 	if errors.Is(err, store.ErrNotFound) {
 		writeJSON(w, http.StatusNotFound, errorBody("note not found"))
@@ -824,7 +833,7 @@ func handleNoteDetail(w http.ResponseWriter, repoDir, id string) {
 		return
 	}
 	writeJSON(w, http.StatusOK, noteDetailResponse{Note: n, Doc: doc, ContentHash: app.ContentHash([]byte(doc)), Errata: errata, Writes: writes, Unreviewed: app.NoteUnreviewed(repoDir, n),
-		ByChannel: app.NoteDeliveries(cache)[id].ByChannel, Recent: app.RecentNoteDeliveries(cache, id, n.When)})
+		ByChannel: app.NoteDeliveries(cache)[id].ByChannel, Recent: app.RecentNoteDeliveries(cache, id, n.When), EnforcedBy: enforcedBy(repoDir, projDir, id)})
 }
 
 // readContentDoc reads content/<kind>/<id>.md (decisions, references, runbooks,
