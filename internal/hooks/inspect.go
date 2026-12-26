@@ -255,10 +255,15 @@ func callsCerne(body, invocation string) bool {
 
 // Stale names the managed scripts that are missing or differ from the embed
 // (F-0405). Read-only; same verdict as ScriptState, except an unreadable
-// script is unknown and not listed.
+// script is unknown and not listed. Claude Code's scripts are looked at only where
+// a renewal would write them: .claude/ is there, or no agent is (B-0172).
 func Stale(projDir string) []string {
 	var out []string
-	for _, a := range Assets() {
+	var scripts []Asset
+	if Detected(projDir, ProviderClaude) || len(DetectProviders(projDir)) == 0 {
+		scripts = Assets()
+	}
+	for _, a := range scripts {
 		if ScriptState(projDir, a.Script) == FileOK {
 			continue
 		}
