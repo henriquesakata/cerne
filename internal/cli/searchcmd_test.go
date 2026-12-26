@@ -91,7 +91,7 @@ func TestSearchSupersededArrowAndKinds(t *testing.T) {
 		t.Fatalf("SaveDecision: %v", err)
 	}
 
-	out, err := execCerne(t, "search", "boleto", "--details", "--dir", projDir)
+	out, err := execCerne(t, "search", "boleto", "--details", "--history", "--dir", projDir)
 	if err != nil {
 		t.Fatalf("search: %v\noutput: %s", err, out)
 	}

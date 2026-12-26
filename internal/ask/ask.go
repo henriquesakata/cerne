@@ -71,8 +71,6 @@ type RetrieveOptions struct {
 	Now func() time.Time
 }
 
-var terminalStates = map[string]bool{"superseded": true, "rejected": true, "obsolete": true, "retired": true}
-
 // delivered reports a feature already built, accepted (done) or still waiting
 // for the accept (implemented).
 func delivered(kind, state string) bool {
@@ -83,7 +81,7 @@ func delivered(kind, state string) bool {
 // terminal state, plus delivered-feature prose — a spec/plan/result is a
 // snapshot of its implementation moment, never an authority on the present.
 func historical(kind, state string) bool {
-	return terminalStates[state] || delivered(kind, state)
+	return domain.Abandoned(state) || delivered(kind, state)
 }
 
 // vigencyTier ranks a source by how authoritative it is on the present, so a
@@ -92,7 +90,7 @@ func historical(kind, state string) bool {
 // prose, 3 = terminal states (present only with --history).
 func vigencyTier(kind, state string) int {
 	switch {
-	case terminalStates[state]:
+	case domain.Abandoned(state):
 		return 3
 	case delivered(kind, state):
 		return 2
@@ -143,7 +141,7 @@ func RetrieveWith(repoDir, dbPath, query string, history bool, limit int, opts R
 	modules := map[string]bool{}
 	var sawDecision, sawReference bool
 	for _, h := range hits {
-		if !history && terminalStates[h.State] {
+		if !history && domain.Abandoned(h.State) {
 			continue
 		}
 		snip := Snippet{Source: h.EntityID, Kind: h.Kind, State: h.State, Title: h.Title, Text: h.Snippet, Historical: historical(h.Kind, h.State)}

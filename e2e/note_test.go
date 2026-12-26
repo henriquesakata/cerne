@@ -94,7 +94,7 @@ func TestNoteGoldenPath(t *testing.T) {
 	mustRead(t, filepath.Join(docsDir, "current", "notes", "N-0002-nota-sucessora.md"))
 
 	// The superseded note remains searchable history (index covers all states).
-	hist := mustCerne(t, "search", "key-file", "--dir", proj)
+	hist := mustCerne(t, "search", "key-file", "--history", "--dir", proj)
 	if !strings.Contains(hist, "N-0001") {
 		t.Fatalf("search did not surface superseded note N-0001 in history:\n%s", hist)
 	}

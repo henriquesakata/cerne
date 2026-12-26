@@ -116,6 +116,13 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
   the other knowledge. The weights of `cerne ask`, `cerne guide` and
   `cerne context` do not change.
 
+- `cerne search` leaves out what the project abandoned (superseded, rejected,
+  obsolete or retired), and its place goes to what still holds. A last line
+  says how many matched, what replaced them and the command that lists them,
+  `--history`. Searching an id finds the entity in any state. `--json` gains
+  `abandoned`, and the MCP tool `search` takes `history`. The Search screen
+  still shows everything.
+
 ### Fixed
 
 - `cerne context` shows the errata of the card right after its document, and
@@ -124,6 +131,9 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
 
 ### Upgrading
 
+- A script or an agent that looks for superseded or rejected entities with
+  `cerne search` must ask for them: `cerne search <words> --history`, or
+  `history: true` on the MCP tool.
 - Anything that read done features, references or research from
   `cerne brief --json` or from the MCP `brief` and `status` tools must ask for
   everything: `cerne brief --all --json`, or `all: true` on the tool.

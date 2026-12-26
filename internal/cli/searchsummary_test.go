@@ -134,7 +134,7 @@ func TestSearchSummarySuperseded(t *testing.T) {
 	}
 	writeDoc(t, repoDir, "F-0001", "spec.md", realDoc("F-0001", "Emitir boleto."))
 	want := "Building index...\n" + nothingLine + "\nOther results:\nF-0001 [superseded → F-0002] Boletos\n"
-	if got := search(t, projDir, "boleto"); got != want {
+	if got := search(t, projDir, "boleto", "--history"); got != want {
 		t.Fatalf("summary = %q, want %q", got, want)
 	}
 }

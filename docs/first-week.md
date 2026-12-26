@@ -125,10 +125,17 @@ cerne search github
 ```
 
 ```text
-F-0002 [rejected] Sign in with GitHub — spec
+Only abandoned results match "github".
+1 abandoned result left out: cerne search 'github' --history
 ```
 
-`cerne search` covers the whole history, including what is no longer in force; the state is in brackets. A feature or a decision replaced by a newer one leaves by being superseded instead: [Gated transitions](reference/gated-transitions.md).
+`cerne search` leaves out what the project abandoned: it says how many of those matched, what replaced them, and the command that lists them. Run it, and `--history` brings the card with its state:
+
+```text
+F-0002 [rejected] Sign in with GitHub
+```
+
+A feature or a decision replaced by a newer one leaves by being superseded instead: [Gated transitions](reference/gated-transitions.md).
 
 <details>
 <summary>Moved sections</summary>

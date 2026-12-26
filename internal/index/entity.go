@@ -9,6 +9,7 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/henriquesakata/cerne/internal/domain"
 	"github.com/henriquesakata/cerne/internal/slug"
 )
 
@@ -49,6 +50,7 @@ type EntityResult struct {
 	Docs     []string
 	Coverage int
 	Partial  bool
+	Place    int    // of one SearchLive left out: its line in the list with the abandoned
 	best     int64  // rowid of the best document, for its snippet
 	asked    string // the questions of the best document, when read (F-0742)
 }
@@ -61,39 +63,73 @@ type EntityResult struct {
 // broadened is true when any line is Partial. Explicit FTS5 syntax and
 // single-keyword queries stay exact (F-0343).
 func SearchEntities(dbPath, query string, limit int) ([]EntityResult, bool, error) {
+	res, _, broadened, err := searchEntities(dbPath, query, limit, func(EntityResult) bool { return false })
+	return res, broadened, err
+}
+
+// SearchLive is SearchEntities without the abandoned entities (F-0746), which
+// take no place of the limit; it returns them apart, without snippets: every
+// one with all the terms, and those with some of them that come before the
+// list is full. The entity whose id is the query is never left out, and an
+// abandoned one opens the list.
+func SearchLive(dbPath, query string, limit int) (res, gone []EntityResult, broadened bool, err error) {
+	id := domain.CanonicalID(query)
+	return searchEntities(dbPath, query, limit, func(r EntityResult) bool {
+		return domain.Abandoned(r.State) && r.EntityID != id
+	})
+}
+
+func searchEntities(dbPath, query string, limit int, out func(EntityResult) bool) (_, gone []EntityResult, broadened bool, err error) {
 	db, err := openDB(dbPath)
 	if err != nil {
-		return nil, false, err
+		return nil, nil, false, err
 	}
 	defer db.Close()
 
 	hits, match, err := exactRows(db, query, "")
 	if err != nil {
-		return nil, false, err
+		return nil, nil, false, err
 	}
-	res := truncate(groupRows(hits), limit)
-	if err := fillSnippets(db, match, res); err != nil {
-		return nil, false, err
-	}
-	if len(res) >= limit || ftsSyntax.MatchString(query) || len(keywordTerms(query)) < 2 {
-		return res, false, nil
-	}
-	// limit suffices: at most len(res) of the top limit are already listed.
-	more, err := coverageEntities(db, searchTerms(query), limit, true)
-	if err != nil {
-		return nil, false, err
-	}
-	exact := len(res)
-	seen := map[string]bool{}
-	for _, r := range res {
+	res, seen := []EntityResult{}, map[string]bool{}
+	id := domain.CanonicalID(query)
+	for _, r := range groupRows(hits) {
 		seen[r.EntityID] = true
-	}
-	for _, r := range more {
-		if len(res) < limit && !seen[r.EntityID] {
+		switch {
+		case out(r):
+			r.Place = len(seen)
+			gone = append(gone, r)
+		case r.EntityID == id && domain.Abandoned(r.State):
+			res = slices.Insert(res, 0, r)
+		default:
 			res = append(res, r)
 		}
 	}
-	return res, len(res) > exact, nil
+	res = truncate(res, limit)
+	if err := fillSnippets(db, match, res); err != nil {
+		return nil, nil, false, err
+	}
+	if len(res) >= limit || ftsSyntax.MatchString(query) || len(keywordTerms(query)) < 2 {
+		return res, gone, false, nil
+	}
+	ranked, _, match, err := coverageRank(db, searchTerms(query), "", true)
+	if err != nil {
+		return nil, nil, false, err
+	}
+	var more []EntityResult
+	for _, r := range ranked {
+		switch {
+		case len(res)+len(more) == limit || seen[r.EntityID]:
+		case out(r):
+			r.Place = len(res) + len(more) + len(gone) + 1
+			gone = append(gone, r)
+		default:
+			more = append(more, r)
+		}
+	}
+	if err := fillSnippets(db, match, more); err != nil {
+		return nil, nil, false, err
+	}
+	return append(res, more...), gone, len(more) > 0, nil
 }
 
 // RankEntities is the coverage ranking of SearchEntities on its own, for a

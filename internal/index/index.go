@@ -45,7 +45,7 @@ const (
 	// 5 is the body column; rank is bm25 with default weights.
 	searchSQL = `SELECT entity_id, kind, doc, state, title,
 		snippet(docs, 5, '«', '»', '…', 12), superseded_by
-		FROM docs WHERE docs MATCH ? ORDER BY rank LIMIT ?`
+		FROM docs WHERE docs MATCH ?%s ORDER BY rank LIMIT ?`
 )
 
 // Experience, called once per Rebuild or Update, returns the function that
@@ -394,20 +394,26 @@ var errNoQuestions = errors.New("index lacks note questions; rebuild it")
 // as-is; when fts5 rejects it (special-character syntax error) the query is
 // retried quoted as a single phrase.
 func Search(dbPath, query string, limit int) ([]Result, error) {
+	return searchDocs(dbPath, query, "", limit)
+}
+
+// searchDocs is Search over the documents filter (an SQL "AND …" suffix, ""
+// for all) admits.
+func searchDocs(dbPath, query, filter string, limit int) ([]Result, error) {
 	db, err := openDB(dbPath)
 	if err != nil {
 		return nil, err
 	}
 	defer db.Close()
 
-	results, err := runQuery(db, query, limit)
+	results, err := runQuery(db, query, filter, limit)
 	if err != nil {
 		// fts5 rejects special characters with assorted messages ("fts5:
 		// syntax error", "no such column" for F-0001-style tokens, ...);
 		// rather than pattern-match them, retry once with the whole string
 		// quoted as a phrase. Non-query errors (missing table, I/O) fail
 		// identically on the retry and still surface.
-		return runQuery(db, quotePhrase(query), limit)
+		return runQuery(db, quotePhrase(query), filter, limit)
 	}
 	return results, nil
 }
@@ -425,16 +431,45 @@ func UsesFTSSyntax(query string) bool { return ftsSyntax.MatchString(query) }
 // It does not retry when the query already uses FTS5 syntax or has fewer than
 // two keywords (F-0343).
 func SearchBroad(dbPath, query string, limit int) ([]Result, bool, error) {
-	results, err := Search(dbPath, query, limit)
+	return searchBroad(dbPath, query, "", limit)
+}
+
+// SearchBroadLive is SearchBroad without the documents of abandoned entities
+// (F-0746), but for the entity whose id is the query: its documents come first.
+func SearchBroadLive(dbPath, query string, limit int) ([]Result, bool, error) {
+	gone := `state IN ('` + strings.Join(domain.AbandonedStates, "', '") + `')`
+	var own []Result
+	if id := domain.CanonicalID(query); entityID.MatchString(id) {
+		var err error
+		if own, err = searchDocs(dbPath, query, ` AND entity_id = '`+id+`' AND `+gone, limit); err != nil {
+			return nil, false, err
+		}
+	}
+	rest, broadened, err := searchBroad(dbPath, query, ` AND NOT `+gone, limit)
+	if err != nil {
+		return nil, false, err
+	}
+	res := append(own, rest...)
+	if limit >= 0 && len(res) > limit {
+		res = res[:limit]
+	}
+	return res, broadened, nil
+}
+
+// entityID is a query that is nothing but an entity id.
+var entityID = regexp.MustCompile(`^[A-Z]{1,2}-\d+$`)
+
+func searchBroad(dbPath, query, filter string, limit int) ([]Result, bool, error) {
+	results, err := searchDocs(dbPath, query, filter, limit)
 	if err != nil || len(results) > 0 || ftsSyntax.MatchString(query) || len(keywordTerms(query)) < 2 {
 		return results, false, err
 	}
-	results, err = Search(dbPath, Keywords(query), limit)
+	results, err = searchDocs(dbPath, Keywords(query), filter, limit)
 	return results, len(results) > 0, err
 }
 
-func runQuery(db *sql.DB, query string, limit int) ([]Result, error) {
-	rows, err := db.Query(searchSQL, query, limit)
+func runQuery(db *sql.DB, query, filter string, limit int) ([]Result, error) {
+	rows, err := db.Query(fmt.Sprintf(searchSQL, filter), query, limit)
 	if err != nil {
 		return nil, err
 	}
