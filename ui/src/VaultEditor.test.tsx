@@ -787,4 +787,14 @@ describe('VaultEditor images (F-0760)', () => {
     await up.ok('a.png')
     expect(api.saveEntityContent).not.toHaveBeenCalled()
   })
+
+  // F-0760 crit. 6: a file copied in Finder comes with its name as text.
+  it('an image whose text is only the file names is pasted as an image', async () => {
+    api.uploadAsset.mockResolvedValue('a.png')
+    editor(note({ content: '' }))
+    const other = new File(['y'], 'other shot.png', { type: 'image/png' })
+    expect(paste([png, other], 'image.png\rother shot.png')).toBe(false)
+    await waitFor(() => expect(source().value).toBe('![a.png](../assets/a.png)![a.png](../assets/a.png)'))
+    expect(paste([png], 'image.png\tB1')).toBe(true)
+  })
 })
