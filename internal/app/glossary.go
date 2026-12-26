@@ -127,24 +127,44 @@ type SearchAnswer struct {
 	Abandoned []index.EntityResult // matched and left out, by SearchLive only (F-0746)
 }
 
-// Shown is the list and the group in force as an answer shows them: no entity
-// twice, in the part that comes first. The list has at most limit lines, all
-// of Results when limit is negative.
-func (a SearchAnswer) Shown(limit int) (list, group []index.EntityResult) {
-	cut := func(rs, but []index.EntityResult, limit int) []index.EntityResult {
-		var out []index.EntityResult
-		for _, r := range rs {
-			if (limit < 0 || len(out) < limit) && !slices.ContainsFunc(but, func(b index.EntityResult) bool { return b.EntityID == r.EntityID }) {
-				out = append(out, r)
-			}
-		}
-		return out
+// openingLines is how many entries in force open an answer; the lines after
+// them are the best results of any kind (F-0756).
+const openingLines = 3
+
+// Shown is an answer in the three parts it is read in, no entity twice: the
+// entries in force that open it (none when the group is weak), the list, and
+// the rest of the group. The list has at most limit results from outside the
+// group, all of them when limit is negative; an entry of the group ranked
+// among them keeps its place and does not count.
+func (a SearchAnswer) Shown(limit int) (opening, list, rest []index.EntityResult) {
+	has := func(rs []index.EntityResult, r index.EntityResult) bool {
+		return slices.ContainsFunc(rs, func(o index.EntityResult) bool { return o.EntityID == r.EntityID })
 	}
+	group := a.Current
 	if a.Weak {
-		list = cut(a.Results, nil, limit)
-		return list, cut(a.Current, list, -1)
+		group = nil // the list comes first, so each of its lines counts
+	} else {
+		opening = a.Current[:min(len(a.Current), openingLines)]
 	}
-	return cut(a.Results, a.Current, limit), a.Current
+	n := 0
+	for _, r := range a.Results {
+		if n == limit {
+			break
+		}
+		if has(opening, r) {
+			continue
+		}
+		list = append(list, r)
+		if !has(group, r) {
+			n++
+		}
+	}
+	for _, r := range a.Current {
+		if !has(opening, r) && !has(list, r) {
+			rest = append(rest, r)
+		}
+	}
+	return opening, list, rest
 }
 
 // currentLimit caps the group in force; --limit sizes the list only.

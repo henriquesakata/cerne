@@ -106,6 +106,44 @@ func TestSearchSummary(t *testing.T) {
 	}
 }
 
+// F-0756 crit. 1, 2, 3, 5: with five entries in force, three open the summary
+// and the MCP tool's answer, five cards follow, and the other two close it;
+// --json and --details keep the whole group. The long notes rank below the cards.
+func TestSearchSummaryThreeInForceThenTheBest(t *testing.T) {
+	projDir, repoDir := summaryFixture(t, 7)
+	for i := 2; i <= 5; i++ {
+		seedNote(t, repoDir, fmt.Sprintf("N-%04d", i), domain.NoteActive, "Juros", "Nas parcelas. "+strings.Repeat("Um texto comprido desce na lista. ", 60))
+	}
+	for i := 6; i <= 40; i++ { // the word has to be rare to count
+		seedNote(t, repoDir, fmt.Sprintf("N-%04d", i), domain.NoteActive, "Outro assunto", "Sem relação.")
+	}
+	commitBackend(t, repoDir)
+	_ = os.Remove(indexPathFor(repoDir))
+	search(t, projDir, "nada") // builds the index
+
+	got := search(t, projDir, "parcelas")
+	opening, tail, _ := strings.Cut(strings.TrimPrefix(got, groupTitle), "\nOther results:\n")
+	list, rest, ok := strings.Cut(tail, "\nAlso in force:\n")
+	rest, _, _ = strings.Cut(rest, "\n\n")
+	if !ok || strings.Count(opening, "N-") != 3 || strings.Count(list, "F-") != 5 {
+		t.Fatalf("summary =\n%s", got)
+	}
+	for i := 1; i <= 5; i++ {
+		if id := fmt.Sprintf("N-%04d ", i); strings.Count(got, id) != 1 {
+			t.Errorf("%s shows %d times:\n%s", id, strings.Count(got, id), got)
+		}
+	}
+	if d := search(t, projDir, "parcelas", "--details"); strings.Count(strings.SplitN(d, "\n\n", 2)[0], "N-") != 5 {
+		t.Errorf("--details does not open with the whole group:\n%s", d)
+	}
+	var j struct {
+		Current []json.RawMessage `json:"current"`
+	}
+	if err := json.Unmarshal([]byte(search(t, projDir, "parcelas", "--json")), &j); err != nil || len(j.Current) != 5 {
+		t.Errorf("--json current = %d, %v", len(j.Current), err)
+	}
+}
+
 // F-0720 crit. 3, 5: with no knowledge above the floor there is no group title;
 // with nothing left out there is no closing line. F-0742 crit. 4: the answer
 // says nothing in force covers the search, and titles the rest.
