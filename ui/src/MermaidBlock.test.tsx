@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { act, render, screen } from '@testing-library/react'
+import { act, fireEvent, render, screen } from '@testing-library/react'
 import '@testing-library/jest-dom/vitest'
 import Markdown from './Markdown'
 
@@ -70,5 +70,28 @@ describe('mermaid block in a document (F-0761)', () => {
     await settle()
     expect(svgs().map((s) => s.textContent)).toEqual(['one', 'two'])
     expect(new Set(svgs().map((s) => s.id)).size).toBe(2)
+  })
+  // F-0761 crit. 2
+  it('switches between diagram and code, and copies the text without the fence', async () => {
+    const writeText = vi.fn(async (_: string) => {})
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
+    const { container } = render(<Markdown>{fence('graph TD\n  A-->B')}</Markdown>)
+    await settle()
+
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Copiar bloco de código' })))
+    expect(writeText).toHaveBeenLastCalledWith('graph TD\n  A-->B\n')
+
+    // Native buttons, so both work from the keyboard.
+    const toggle = screen.getByRole('button', { name: 'Ver código' })
+    expect(toggle.tagName).toBe('BUTTON')
+    fireEvent.click(toggle)
+    expect(svgs()).toHaveLength(0)
+    expect(container.querySelector('pre code')).toHaveTextContent('A-->B')
+    await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Copiar bloco de código' })))
+    expect(writeText).toHaveBeenCalledTimes(2)
+    expect(writeText).toHaveBeenLastCalledWith('graph TD\n  A-->B\n')
+
+    fireEvent.click(screen.getByRole('button', { name: 'Ver diagrama' }))
+    expect(svgs()).toHaveLength(1)
   })
 })

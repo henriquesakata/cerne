@@ -1,4 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
+import CopyButton from './CopyButton'
+import { useT } from './i18n'
 import { renderMermaid } from './mermaidRender'
 import { useEffectiveTheme } from './theme'
 
@@ -7,6 +9,8 @@ import { useEffectiveTheme } from './theme'
 export default function MermaidBlock({ source, code }: { source: string; code: ReactNode }) {
   const theme = useEffectiveTheme()
   const [svg, setSvg] = useState('')
+  const [showCode, setShowCode] = useState(false)
+  const { t } = useT()
 
   useEffect(() => {
     let stale = false
@@ -22,7 +26,13 @@ export default function MermaidBlock({ source, code }: { source: string; code: R
   if (!svg) return <>{code}</>
   return (
     <div className="mermaid-block">
-      <div className="mermaid-view" dangerouslySetInnerHTML={{ __html: svg }} />
+      <div className="mermaid-actions">
+        <button type="button" className="code-copy" onClick={() => setShowCode(!showCode)}>
+          {showCode ? t.diagram.showDiagram : t.diagram.showCode}
+        </button>
+        {!showCode && <CopyButton text={() => source} />}
+      </div>
+      {showCode ? code : <div className="mermaid-view" dangerouslySetInnerHTML={{ __html: svg }} />}
     </div>
   )
 }

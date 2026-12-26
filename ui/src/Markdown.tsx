@@ -1,6 +1,7 @@
 import { createContext, isValidElement, useContext, useId, useRef, useState, type ComponentProps, type KeyboardEvent } from 'react'
 import ReactMarkdown from 'react-markdown'
 import remarkGfm from 'remark-gfm'
+import CopyButton from './CopyButton'
 import { markerSpans, parseClarification, type ClarifyInfo, type MarkerSpan } from './clarify'
 import { useT } from './i18n'
 import MermaidBlock from './MermaidBlock'
@@ -359,31 +360,13 @@ export function ClarifyAnswers({
 // offsets da fonte. Botão sempre visível: afordância só no hover não existe
 // para teclado nem toque, e este bloco existe para ser copiado.
 export function CodeBlock({ children, ...rest }: ComponentProps<'pre'>) {
-  const [copied, setCopied] = useState(false)
   const ref = useRef<HTMLPreElement>(null)
-  const { t } = useT()
-
-  // O `?.` curto-circuita a cadeia inteira, então clipboard ausente (contexto
-  // inseguro) não lança; o catch cobre permissão negada. Em nenhum dos dois
-  // casos o estado de confirmação liga (critério 6).
-  const copy = () => {
-    navigator.clipboard
-      ?.writeText(ref.current?.textContent ?? '')
-      .then(() => {
-        setCopied(true)
-        setTimeout(() => setCopied(false), 2000)
-      })
-      .catch(() => {})
-  }
-
   return (
     <div className="code-block">
       <pre ref={ref} {...rest}>
         {children}
       </pre>
-      <button type="button" className="code-copy" aria-label={t.common.copyBlock} onClick={copy}>
-        {copied ? t.common.copied : t.common.copy}
-      </button>
+      <CopyButton text={() => ref.current?.textContent ?? ''} />
     </div>
   )
 }
