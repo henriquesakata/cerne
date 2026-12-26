@@ -17,6 +17,7 @@ describe('renderMermaid (F-0761)', () => {
       startOnLoad: false,
       securityLevel: 'strict',
       suppressErrorRendering: true,
+      flowchart: { nodeSpacing: 30, rankSpacing: 30, wrappingWidth: 110 },
       theme: 'default',
     })
   })

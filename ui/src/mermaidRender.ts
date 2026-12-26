@@ -23,6 +23,9 @@ export async function renderMermaid(source: string, theme: Theme): Promise<{ id:
     startOnLoad: false,
     securityLevel: 'strict',
     suppressErrorRendering: true,
+    // Closer nodes and wrapped labels: a wide flowchart shrinks to the column,
+    // and at mermaid's own spacing its text gets too small to read there.
+    flowchart: { nodeSpacing: 30, rankSpacing: 30, wrappingWidth: 110 },
     theme: theme === 'dark' ? 'dark' : 'default',
   })
   try {
