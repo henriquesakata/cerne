@@ -5507,8 +5507,10 @@ details.dream-block[open] { padding-bottom: 1rem; }
 .dash-notes .costs-week-total { paint-order: stroke; stroke: var(--surface); stroke-width: 4px; }
 
 /* F-0752: the lessons page of a component, above its experiences. */
-.lessons { margin: 1rem 0 1.5rem; padding-bottom: 0.5rem; border-bottom: 1px solid var(--border-soft); }
-.lessons > h2 { margin: 0; font-size: 1.1rem; }
-.lessons > p { margin: 0.2rem 0 0.8rem; }
-.lessons .doc { padding: 0; }
+.lessons { margin: 1rem 0 1.5rem; padding-bottom: 0.9rem; border-bottom: 1px solid var(--border-soft); }
+.lessons summary { cursor: pointer; }
+.lessons summary h2 { display: inline; margin: 0 0.6rem 0 0.2rem; font-size: 1.1rem; font-weight: 600; text-transform: none; letter-spacing: normal; color: var(--fg); }
+.lessons .doc { padding: 0.8rem 0 0; }
 .lessons .doc :is(h3, h4) { font-size: 0.95rem; }
+/* A card id never breaks at its hyphen, there and on the Dreaming panel. */
+.lessons .wikilink, .dream-block .wikilink { white-space: nowrap; }

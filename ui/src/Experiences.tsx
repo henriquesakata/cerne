@@ -72,9 +72,13 @@ export default function Experiences() {
       )}
       {component && (lessons?.component === component ? (
         <section className="lessons" aria-label={t.experiences.lessonsTitle(component)}>
-          <h2>{t.experiences.lessonsTitle(component)}</h2>
-          <p className="muted">{t.experiences.lessonsMeta(instant(lessons.written_at, 'date'), lessons.cards)}</p>
-          <div className="doc"><Lessons under={3}>{lessons.text.replace(/^# .*\n+/, '')}</Lessons></div>
+          <details open>
+            <summary>
+              <h2>{t.experiences.lessonsTitle(component)}</h2>
+              <span className="muted">{t.experiences.lessonsMeta(instant(lessons.written_at, 'date'), lessons.cards)}</span>
+            </summary>
+            <div className="doc"><Lessons under={3}>{lessons.text.replace(/^# .*\n+/, '')}</Lessons></div>
+          </details>
         </section>
       ) : (
         <p className="muted">{t.experiences.lessonsNone(component)} <code>cerne dream --lessons {component}</code></p>

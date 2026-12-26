@@ -176,7 +176,7 @@ func TestLessonsPage_AcceptAndRedo(t *testing.T) {
 	}
 
 	res, err := index.SearchCurrent(dbPath, "quokka", 5)
-	if err != nil || len(res) != 1 || res[0].EntityID != "wiki:lessons/hooks" || res[0].Kind != "wiki" {
+	if err != nil || len(res) != 1 || res[0].EntityID != "wiki:lessons/hooks" || res[0].Kind != "wiki" || res[0].Title != "Lições de hooks" {
 		t.Fatalf("search = %+v, %v", res, err)
 	}
 	if err := os.WriteFile(filepath.Join(repoDir, "content", "wiki", "project.md"), []byte("The project."), 0o644); err != nil {
