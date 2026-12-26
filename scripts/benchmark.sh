@@ -733,7 +733,7 @@ def do_run(task, side, rep, together=None):
 def round_(pilot=False):
     tasks = [load_task(n) for n in sorted(os.listdir(TASKS)) if os.path.isfile(f"{TASKS}/{n}/task.json")]
     tasks = {t["name"]: t for t in tasks if bool(t.get("pilot")) == pilot}
-    try_login()
+    logged = False
     pairs = sorted(((t, n) for t in tasks for n in ((1,) if pilot else (1, 2, 3))),
                    key=lambda p: hashlib.sha256(f"745:{p[0]}:{p[1]}".encode()).hexdigest())
     for name, rep in pairs:
@@ -746,6 +746,9 @@ def round_(pilot=False):
             sides = [s for s in ("with", "without") if not settled(task, s, rep)]
             if not sides:
                 break
+            if not logged:  # only once there is a run to make: the try spends an answer
+                try_login()
+                logged = True
             together = threading.Barrier(len(sides))
             with ThreadPoolExecutor(len(sides)) as pool:
                 statuses = list(pool.map(lambda s: do_run(task, s, rep, together), sides))

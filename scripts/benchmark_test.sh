@@ -273,7 +273,7 @@ for path in glob.glob(f"{sys.argv[1]}/run-*/stream.jsonl"):
 print(len(pairs), all(max(a for a, _ in p) < min(b for _, b in p) for p in pairs.values()))
 PY
 )" "3 True"
-bench round >"$tmp/round.log" 2>&1
+env -u ANTHROPIC_API_KEY sh "$here/benchmark.sh" round >"$tmp/round.log" 2>&1; is "round: resumed with nothing left, needs no login" "$?" 0
 is "round: resumed, nothing run again" "$(wc -l <"$runs" | tr -d ' ')" 6
 # the graders wait for both agents: the preflight of one would slow the other down
 fresh; mode uneven
@@ -358,7 +358,7 @@ recorded() { python3 -I -c 'import json,sys; print(*sorted("%s/%s/%s" % (r["task
 four="F-0008/with/1 F-0008/without/1 F-0009/with/1 F-0009/without/1"
 is "pilot: both sides of both pilot tasks, once" "$(recorded)" "$four"
 is "pilot: nothing of the round" "$([ -e "$runs" ] && echo yes || echo no)" no
-bench pilot >"$tmp/pilot.log" 2>&1
+env -u ANTHROPIC_API_KEY sh "$here/benchmark.sh" pilot >"$tmp/pilot.log" 2>&1; is "pilot: resumed with nothing left, needs no login" "$?" 0
 is "pilot: resumed, nothing run again" "$(recorded)" "$four"
 
 # a login typed by hand: a wrong or missing one stops before anything is built

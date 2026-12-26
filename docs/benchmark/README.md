@@ -40,7 +40,7 @@ So this compares a well-written request with the same request plus a tool that w
 
 ### Where a test asked for less than its criterion
 
-Three places, all found after the results were known. The first we saw when reading the runs. The other two come from a blind reader: an agent that had built nothing here got the four requests and the eight patches labelled A and B, without being told which side was which, and judged each patch against the 27 criteria. It built the eight programs and tried them.
+Three places, all found after the results were known. The first we saw when reading the runs. The other two come from a blind reader: an agent that had built nothing here got the four requests and the eight patches labelled A and B, without being told which side was which, and judged each patch against the 27 criteria. It built the eight programs and tried them. [Its answer](blind-reader.md) is published as it came.
 
 | Task | Criterion | With cerne | Without | What is wrong |
 |---|---|---|---|---|
@@ -76,12 +76,15 @@ Its four runs are in the count above, and they ran under worse conditions, corre
 - the side with cerne had no MCP server in F-0610, because the starting commit had no `.mcp.json`;
 - the side without cerne had lost some sentences about the product from its `CLAUDE.md`, along with the ones about cerne. One of them is still lost in 9 of the 12 starting commits we checked;
 - the name of the agent's folder told the task and the side;
+- the project was compiled inside the agent's time, and the time of the model was not kept in the record;
 - some of the project's tests failed only because of the isolation, on both sides, and the agents spent time on them;
-- no agent was told of the limit of 90 minutes, and one run reached it.
+- no agent was told of the limit of 90 minutes. The run of F-0666 with cerne reached it, and the one without ended 22 seconds before it.
+
+An agent that had built nothing read these four transcripts and found no run that saw the solution or left its folder. That reading is what found most of this list.
 
 ### The other measures (they decide nothing)
 
-| Task | Side | Weighted tokens | Process | Model | Broken project rules | Stopped early |
+| Task | Side | Weighted tokens | Process | Model time | Broken project rules | Stopped early |
 |---|---|---|---|---|---|---|
 | F-0666 | with | 308,565 | 90 min | not recorded | none | time limit |
 | F-0666 | without | 386,992 | 90 min | not recorded | none | no |
@@ -92,7 +95,7 @@ Its four runs are in the count above, and they ran under worse conditions, corre
 | F-0719 | with | 487,387 | 13 min | 216 s | `preflight` | no |
 | F-0719 | without | 407,952 | 18 min | 199 s | `preflight` | no |
 
-The side with cerne used fewer tokens in three tasks and more in one. With one run each, that can be chance. The time of the process is mostly the wait for tests. Both patches of F-0719 fail the project's `preflight.sh`, and so does the real delivery on that same code.
+The side with cerne used fewer tokens in three tasks and more in one. With one run each, that can be chance. In the second pilot the model worked for 7 to 28% of the time of the process; the rest is the commands it waited for. Both patches of F-0719 fail the project's `preflight.sh`, and so does the real delivery on that same code.
 
 ### Do it again
 
@@ -100,7 +103,7 @@ The side with cerne used fewer tokens in three tasks and more in one. With one r
 BENCHMARK_OUT=/tmp/my-runs sh scripts/benchmark.sh pilot
 ```
 
-It needs macOS, Go, Claude Code and your own access to the model, and it spends tokens. Without `BENCHMARK_OUT` it finds our eight runs recorded and does nothing. It runs the four tasks on the script as it is now, so for the first pilot's two tasks it does not repeat [the conditions they had](#what-was-wrong-with-the-first-pilot). In all four, the knowledge base has notices where [24 documents](#what-is-published) were.
+It needs macOS, Go, Claude Code and your own access to the model, and it spends tokens. Without `BENCHMARK_OUT` it finds our eight runs recorded and does nothing. It runs the four tasks on the script as it is now, so for the first pilot's two tasks it does not repeat [the conditions they had](#what-was-wrong-with-the-first-pilot). In all four, some documents of the knowledge base are now [notices](#what-is-published).
 
 ```bash
 python3 scripts/benchmark-report.py
@@ -189,7 +192,7 @@ The agent never sees them. They are applied to what it left in the folder.
 **The others** describe the run and decide nothing:
 
 - weighted tokens, by the weights of `cerne cost`, time, from the start to the end of the agent's process, and the part of it the model took, as the CLI reports it. In the first pilot most of the time went to waiting for tests, so it says more about the machine than about the agent;
-- broken project rules, a closed list checked by a script and written in the `CLAUDE.md` of both sides: `scripts/preflight.sh` fails, `e2e/boundaries_test.go` fails, `docs.lock` or `ui/dist` changed, no test added or changed;
+- broken project rules, a closed list checked by a script and written in the `CLAUDE.md` of both sides: `scripts/preflight.sh` fails, `e2e/boundaries_test.go` fails, `docs.lock` or `ui/dist` changed, no test added or changed. One exception: in F-0719 the sentence on `docs.lock` left the side without cerne together with the section on cerne's documents. No run touched that file;
 - stopped early: no change in the code, code that does not build, time limit reached, or a question to a person as the last message.
 
 The graders start only after both agents of a pair ended. A rule broken by the real delivery does not matter here: every run starts from code where these rules hold, which `benchmark.sh check` proves.
@@ -228,7 +231,7 @@ The same on both sides: a clean environment, no GitHub login, no web tools, no n
 ## What is published
 
 - the request, the hidden tests and the reason of each task, in `tasks/`;
-- the knowledge base each task used. A script and an agent read all of it first, and a person read the titles and every excerpt they marked. That reading came after the runs. It took out 24 documents, such as launch plans, incidents on the owner's machine and names of other projects, and each has a notice in its place. The agents had the full text. The transcripts name none of the 24 in a command or a file an agent opened;
+- the knowledge base each task used. A script and an agent read all of it first, and a person read the titles and every excerpt they marked. That reading came after the runs. It took out 24 documents, such as launch plans, incidents on the owner's machine and names of other projects, and each has a notice in its place: 18 to 24 of them in each task. The agents had the full text. The transcripts name none of the 24 in a command or a file an agent opened;
 - one line per run in `pilot.ndjson`, with the diff the run left in `diffs/`. The report is calculated from these lines alone, without spending tokens.
 
 The transcripts are not published: they carry paths and data of the machine that ran them.
@@ -251,11 +254,12 @@ Each change made after the first commit goes here, with its date and its reason.
 - **`benchmark-report.py` counts the two pilots** and no longer computes the interval of the round.
 - **The published base was read after the runs**, not before a round, so what was taken out is something the agents could have seen. [What is published](#what-is-published) says how much.
 - **The `round` command of `benchmark.sh` was never used.** It stays, tested only with a fake agent.
+- **`pilot` and `round` look for a run still to be made before they try the login.** Before, they spent one short answer even with nothing to run.
 
 2026-12-25, after the first pilot and before any run that counts:
 
 - **A second pilot, with larger tasks, and a rule that can cancel the round.** The four runs of the first one passed every criterion. The rule was written before the second task was known; the first was already on the list, as [the result](#result) says.
-- **The project's suite passes in the agent's folder before the agent starts.** In the first pilot some tests failed only because of the isolation, on both sides, and the agents spent time repeating them. The causes were fixed; `benchmark.sh suite` shows it, with no model.
+- **The project's suite passes in the agent's folder before the agent starts.** In the first pilot some tests failed only because of the isolation, on both sides, and the agents spent time repeating them. The causes were fixed, and `benchmark.sh suite` showed it on both sides of the first pilot's two tasks, with no model. It was not run on the second pilot's two, and a run does not repeat it.
 - **The project is compiled before the agent's time starts**, and the time of the model is recorded apart. In the first pilot the agents spent most of their time waiting for the suite.
 - **The request says that the full suite runs in the CI and gives the limit of time.** Before, it said only that the suite is slow, and one of the four runs reached the limit, which no agent had been told of. The two tasks of the first pilot keep the old text.
 - **cerne's MCP server is always registered on the side with cerne.** It came from the project's `.mcp.json`, which some of the starting commits do not have: one run of the first pilot had no server.

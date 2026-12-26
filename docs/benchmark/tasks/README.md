@@ -10,15 +10,15 @@ Data as of 2026-12-25: the project's cards and events (the documents repository)
 
 277 features and bugs were created on or after 2026-12-01.
 
-| Left out before reading | Cards |
-|---|---|
-| Rejected | 5 |
-| Superseded | 2 |
-| F-0741 to F-0745, the plan this experiment belongs to | 5 |
-| No delivery pull request | 1 |
-| Delivered by two pull requests into `main`, or by one shared with another card | 5 |
-| More than 600 added lines of Go outside tests | 16 |
-| **In the pool** | **243** |
+| Left out before reading | Cards | Which |
+|---|---|---|
+| Rejected | 5 | F-0636, F-0637, F-0701, F-0709, F-0733 |
+| Superseded | 2 | F-0672, F-0680 |
+| The plan this experiment belongs to | 5 | F-0741, F-0742, F-0743, F-0744, F-0745 |
+| No delivery pull request | 1 | F-0606 |
+| Delivered by two pull requests into `main`, or by one shared with another card | 5 | F-0582, F-0593, F-0596, F-0598, F-0602 |
+| More than 600 added lines of Go outside tests | 16 | F-0541 (630), F-0548 (948), F-0550 (612), F-0576 (1133), F-0630 (671), F-0659 (1189), F-0662 (975), F-0699 (1047), F-0708 (860), F-0714 (858), F-0721 (924), F-0724 (1683), F-0726 (684), F-0731 (775), F-0734 (742), F-0736 (1496) |
+| **In the pool** | **243** | |
 
 F-0547 and F-0697 are in the pool: a first pull request of each went into a stacked branch, and one pull request delivered the card into `main`.
 
