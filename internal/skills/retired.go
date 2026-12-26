@@ -79,6 +79,8 @@ func readRetired(projDir string, p hooks.Provider, rel string) RetiredFolder {
 		f.Reason = reason
 	case tracked:
 		f.Reason = "it is tracked by git"
+	case readOnly(filepath.Join(projDir, filepath.FromSlash(rel))):
+		f.Reason, f.Command = "the folder is read-only", "chmod u+w "+rel+" && "+f.Command
 	case gitErr != nil:
 		f.Reason = "cannot tell whether git tracks it (" + gitErr.Error() + ")"
 	case nestedRepo(projDir, rel):
@@ -115,6 +117,13 @@ func contentReason(dir string) string {
 		return "SKILL.md is not a version cerne published"
 	}
 	return ""
+}
+
+// readOnly reports a folder whose files its owner may not delete. Calling it
+// removable would ask for a cerne update that can never finish.
+func readOnly(dir string) bool {
+	fi, err := os.Stat(dir)
+	return err == nil && fi.Mode().Perm()&0o200 == 0
 }
 
 // trackedByGit reports whether git tracks rel. The path is resolved first:

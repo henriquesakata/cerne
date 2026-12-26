@@ -196,6 +196,16 @@ func TestRetiredFolderKept(t *testing.T) {
 			writeAt(t, dir, oldClaude+"/SKILL.md", published(t))
 			writeAt(t, dir, ".claude/.git/HEAD", "ref: refs/heads/main\n")
 		}},
+		{"read-only folder", "read-only", "chmod u+w "+oldClaude+" && rm -r ", false, func(t *testing.T, dir string) {
+			if runtime.GOOS == "windows" {
+				t.Skip("no folder permissions")
+			}
+			writeAt(t, dir, oldClaude+"/SKILL.md", published(t))
+			if err := os.Chmod(at(dir, oldClaude), 0o555); err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = os.Chmod(at(dir, oldClaude), 0o755) })
+		}},
 		{"SKILL.md is a symlink", "symlink", "rm -r ", false, func(t *testing.T, dir string) {
 			writeAt(t, dir, "elsewhere.md", published(t))
 			symlink(t, at(dir, "elsewhere.md"), at(dir, oldClaude+"/SKILL.md"))

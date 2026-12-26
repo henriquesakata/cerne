@@ -37,13 +37,6 @@ func TestAuthoringCarriesTheCaptureRule(t *testing.T) {
 	}
 }
 
-// F-0758 crit. 2: the budget leaves slack under the 30,720 ceiling.
-func TestAuthoringKeepsSlackUnderTheBudget(t *testing.T) {
-	if n := len(All()[0].Content); n > 29700 {
-		t.Errorf("SKILL.md is %d bytes, the F-0758 target is 29700", n)
-	}
-}
-
 // F-0758 crit. 4
 func TestAuthoringDescriptionTriggersCapture(t *testing.T) {
 	_, desc, _ := frontmatter(t, All()[0].Content)

@@ -223,13 +223,12 @@ func defaultHookProviders(dir string) []hooks.Provider {
 // The space keeps skillFolders from reading it as a folder (F-0758).
 const retiredStale = "cerne-self-learning (left over: merged into cerne-authoring)"
 
-// removableAgents are the agents cerne update renews whose merged skill folder
-// may be removed. A kept folder is never one: no command of cerne would fix it.
+// removableAgents are the agents whose merged skill folder may be removed; the
+// folder alone makes each a connected agent, which cerne update renews. A kept folder is never one: no command of cerne would fix it.
 func removableAgents(projDir string) []hooks.Provider {
 	var out []hooks.Provider
-	renewed := updateProviders(projDir)
 	for _, f := range skills.Retired(projDir) {
-		if f.Reason == "" && slices.Contains(renewed, f.Agent) {
+		if f.Reason == "" {
 			out = append(out, f.Agent)
 		}
 	}
