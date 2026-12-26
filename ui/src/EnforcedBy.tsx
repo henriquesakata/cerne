@@ -38,7 +38,15 @@ export default function EnforcedBy({ id, on }: { id: string; on?: Enforcement[] 
                   <ul>
                     {k.attempts.map((a, i) => (
                       <li key={i}>
-                        <strong>{a.caught ? t.enforced.caught : t.enforced.passed}</strong> {a.tried}
+                        {!a.caught && a.bypass ? (
+                          <>
+                            <strong>{t.enforced.bypassed}</strong> <code>{a.bypass}</code>: {a.tried}
+                          </>
+                        ) : (
+                          <>
+                            <strong>{a.caught ? t.enforced.caught : t.enforced.passed}</strong> {a.tried}
+                          </>
+                        )}
                         <pre>{a.output ? `$ ${a.command}\n${a.output}` : `$ ${a.command}`}</pre>
                       </li>
                     ))}

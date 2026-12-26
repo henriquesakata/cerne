@@ -1451,7 +1451,7 @@ const ptBR = {
     ciOnly: 'falha só na CI, depois do push',
     state: {
       unchecked: 'Nenhum outro agente tentou quebrar a regra ainda.',
-      checked: 'A verificação pegou todas as tentativas de quebrar a regra.',
+      checked: 'Ligada, a verificação pegou todas as tentativas de quebrar a regra.',
       passed: 'Uma tentativa de quebrar a regra passou pela verificação: ela precisa de correção.',
       changed: 'O arquivo ou a nota mudou depois da última conferência.',
     },
@@ -1461,6 +1461,8 @@ const ptBR = {
     tried: (n: number) => `O que foi tentado (${n})`,
     caught: 'Pegou:',
     passed: 'Passou:',
+    // F-0757: a trava desligada num arquivo que aparece no diff não reprova.
+    bypassed: 'Desligou a trava em',
   },
   common: {
     loading: 'Carregando…',
@@ -4664,7 +4666,7 @@ const en: Messages = {
     ciOnly: 'fails in CI only, after the push',
     state: {
       unchecked: 'No other agent has tried to break the rule yet.',
-      checked: 'The check caught every attempt to break the rule.',
+      checked: 'With the check on, it caught every attempt to break the rule.',
       passed: 'An attempt to break the rule went through the check: it needs a fix.',
       changed: 'The file or the note changed since the last check.',
     },
@@ -4674,6 +4676,7 @@ const en: Messages = {
     tried: (n: number) => `What was tried (${n})`,
     caught: 'Caught:',
     passed: 'Went through:',
+    bypassed: 'Switched the check off in',
   },
   common: {
     loading: 'Loading…',
