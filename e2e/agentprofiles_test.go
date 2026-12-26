@@ -69,7 +69,7 @@ func TestReviewerProfileReadsWithoutCheckout(t *testing.T) {
 // asking blocks the review, and whoever builds lists those changes.
 func TestProfilesGuardExistingChecks(t *testing.T) {
 	for file, want := range map[string][]string{
-		"../.claude/agents/code-reviewer.md": {"existing test, guard or limit", "removed, skipped or loosened", "`blocker`", "unless the spec asks", "git diff <base>..<head> --"},
+		"../.claude/agents/code-reviewer.md": {"existing test, guard or limit", "removed, skipped or loosened", "`blocker`", "unless the spec asks", "git diff <base>..<head> --", "`gitleaks:allow`"}, // F-0757 crit. 10
 		"../.claude/agents/dev.md":           {"existing test, guard or limit", "removed, skipped or loosened", "`result.md`", "reason"},
 	} {
 		b, err := os.ReadFile(file)
