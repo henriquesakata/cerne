@@ -154,7 +154,7 @@ func TestLessonsPage_AcceptAndRedo(t *testing.T) {
 		return got.Proposal
 	}
 	accept := func(n int) (DreamAccepted, error) {
-		return AcceptDream(repoDir, projDir, cacheDir, nil, fmt.Sprint(n), "", "")
+		return AcceptDream(repoDir, projDir, cacheDir, nil, fmt.Sprint(n), "", "", "")
 	}
 	p := ingest(RawLesson{"wrong", "**The quokka hook repeats.** Mark it once.", two}, RawLesson{"wrong", "**It goes.** Old.", []string{"F-1003", "F-1004"}})
 	if _, ok := LessonsPageOf(repoDir, "hooks"); ok {

@@ -29,12 +29,13 @@ type DreamCheck struct {
 // dreamCheckText is the card in each language. %[n]s are the note, its words,
 // the rule, how, where, the message and the cases that fail and that pass.
 var dreamCheckText = map[Lang]struct {
-	level, how                                                 string
+	level, how, bar                                            string
 	problem, passing, failing, decisions, limits, agent, scope string
 	refuses, warns                                             struct{ goal, design, verification string }
 }{
 	PT: {
 		level: "**Nível:** leve",
+		bar:   "Barra: não aplicável (os casos do Desenho provam a verificação) — padrão alternativo: um teste com cada caso do Desenho, vermelho antes da verificação e verde depois",
 		how:   "test=teste,lint=regra de lint,hook=gancho",
 		problem: "Esta regra só existe no texto da nota [[%[1]s]], e vale quando o agente a lê na hora certa. A nota diz:\n\n> %[2]s\n\n" +
 			"Este card saiu da revisão das notas (cerne dream --notes), aceita por uma pessoa.",
@@ -63,6 +64,7 @@ var dreamCheckText = map[Lang]struct {
 	},
 	EN: {
 		level: "**Level:** light",
+		bar:   "Bar: not applicable (the cases under Design prove the check) — alternative standard: a test with each case under Design, red before the check and green after",
 		how:   "test=test,lint=lint rule,hook=hook",
 		problem: "This rule only exists in the text of the note [[%[1]s]], and holds when an agent reads it in time. The note says:\n\n> %[2]s\n\n" +
 			"This card came from the review of the notes (cerne dream --notes), accepted by a person.",
@@ -146,7 +148,7 @@ func DreamCheckCard(l Lang, c DreamCheck) string {
 	if c.Limits != "" {
 		design += "\n\n" + t.limits + " " + c.Limits
 	}
-	bodies := []string{fill(t.problem), fill(v.goal), fill(t.decisions), design, v.verification, t.agent, t.scope}
+	bodies := []string{fill(t.problem), fill(v.goal), fill(t.decisions), design, v.verification + "\n\n" + t.bar, t.agent, t.scope}
 	out := t.level + "\n"
 	for i, h := range Sections(Spec, l) {
 		out += "\n## " + h + "\n" + bodies[i] + "\n"
