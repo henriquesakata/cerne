@@ -51,6 +51,8 @@ Both gates are the owner's settings `gates.approve`/`gates.accept` (`[gates]` in
 
 A feature stuck on `implemented` past the stale-ready window is your cue to ask a human to accept it, not to accept it yourself (reference/lifecycle.md, *A feature stuck on Ready*).
 
+Images go in `.docs/current/assets/` and are cited as `![text](../assets/<name>)` (`../../assets/<name>` from a spec, plan or result); `cerne push` sends them. Rules: `cerne guide "how do I add an image to a document"`.
+
 ## Validate locally before pushing
 
 - `cerne lint --staged` — runs every lint rule over your **local** `.docs/` edits without a pull and fails only on what your edits broke; with no local edit it answers at once. `--all` lists and fails on everything.
