@@ -27,34 +27,6 @@ func TestAllNonEmptyWithFrontmatter(t *testing.T) {
 	}
 }
 
-func TestAllIncludesSelfLearning(t *testing.T) {
-	for _, s := range All() {
-		if s.Name == "cerne-self-learning" {
-			if s.RelPath != "cerne-self-learning/SKILL.md" {
-				t.Fatalf("relpath = %s, want cerne-self-learning/SKILL.md", s.RelPath)
-			}
-			for _, want := range []string{"golden path", "cerne runbook new", "cerne note new", "cerne search"} {
-				if !strings.Contains(s.Content, want) {
-					t.Errorf("cerne-self-learning content missing %q", want)
-				}
-			}
-			return
-		}
-	}
-	t.Fatal("All() missing cerne-self-learning")
-}
-
-func TestInstallWritesSelfLearning(t *testing.T) {
-	dir := t.TempDir()
-	if _, err := Install(dir); err != nil {
-		t.Fatalf("Install: %v", err)
-	}
-	dst := filepath.Join(dir, ".claude", "skills", "cerne-self-learning", "SKILL.md")
-	if _, err := os.Stat(dst); err != nil {
-		t.Fatalf("installed skill missing: %v", err)
-	}
-}
-
 func TestInstallCreatesUpdatesUnchanged(t *testing.T) {
 	dir := t.TempDir()
 
@@ -116,11 +88,11 @@ func TestStale(t *testing.T) {
 	if got := Stale(dir); len(got) != 0 {
 		t.Fatalf("fresh install: Stale = %v, want none", got)
 	}
-	skill := filepath.Join(dir, ".claude", "skills", "cerne-self-learning", "SKILL.md")
+	skill := filepath.Join(dir, ".claude", "skills", "cerne-authoring", "SKILL.md")
 	if err := os.WriteFile(skill, []byte("old"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if got := Stale(dir); len(got) != 1 || got[0] != "cerne-self-learning" {
+	if got := Stale(dir); len(got) != 1 || got[0] != "cerne-authoring" {
 		t.Fatalf("diverging SKILL.md: Stale = %v", got)
 	}
 	if _, err := Install(dir); err != nil {
@@ -147,7 +119,7 @@ func TestStaleUnreadableIsNotStale(t *testing.T) {
 	if _, err := Install(dir); err != nil {
 		t.Fatal(err)
 	}
-	skill := filepath.Join(dir, ".claude", "skills", "cerne-self-learning", "SKILL.md")
+	skill := filepath.Join(dir, ".claude", "skills", "cerne-authoring", "SKILL.md")
 	if err := os.Chmod(skill, 0); err != nil {
 		t.Fatal(err)
 	}

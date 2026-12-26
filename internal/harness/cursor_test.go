@@ -281,29 +281,32 @@ func TestCursorOnlySkillsInventory(t *testing.T) { // F-0527 crit. 4
 	if _, err := skills.InstallProviders(proj, hooks.ProviderCursor); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.RemoveAll(filepath.Join(proj, ".cursor", "skills", "cerne-self-learning")); err != nil {
-		t.Fatal(err)
-	}
-	seen := map[string]Item{}
-	for _, c := range Inspect(Options{ProjDir: proj}).Classes {
-		if c.Name != "skills" {
-			continue
-		}
-		for _, it := range c.Items {
-			if strings.HasPrefix(filepath.ToSlash(it.Path), ".claude/") {
-				t.Errorf("item under .claude in a Cursor-only project: %+v", it)
+	skillItems := func() map[string]Item {
+		seen := map[string]Item{}
+		for _, c := range Inspect(Options{ProjDir: proj}).Classes {
+			if c.Name != "skills" {
+				continue
 			}
-			if _, dup := seen[it.Name]; dup {
-				t.Errorf("%s listed twice", it.Name)
+			for _, it := range c.Items {
+				if strings.HasPrefix(filepath.ToSlash(it.Path), ".claude/") {
+					t.Errorf("item under .claude in a Cursor-only project: %+v", it)
+				}
+				if _, dup := seen[it.Name]; dup {
+					t.Errorf("%s listed twice", it.Name)
+				}
+				seen[it.Name] = it
 			}
-			seen[it.Name] = it
 		}
+		return seen
 	}
-	if it := seen["cerne-authoring"]; it.State != StateOK {
+	if it := skillItems()["cerne-authoring"]; it.State != StateOK {
 		t.Errorf("cerne-authoring = %+v, want ok", it)
 	}
-	if it := seen["cerne-self-learning"]; it.State != StateMissing || it.Fix != "cerne skill install --provider cursor" {
-		t.Errorf("cerne-self-learning = %+v, want missing, fixed by cerne skill install --provider cursor", it)
+	if err := os.RemoveAll(filepath.Join(proj, ".cursor", "skills", "cerne-authoring")); err != nil {
+		t.Fatal(err)
+	}
+	if it := skillItems()["cerne-authoring"]; it.State != StateMissing || it.Fix != "cerne skill install --provider cursor" {
+		t.Errorf("cerne-authoring = %+v, want missing, fixed by cerne skill install --provider cursor", it)
 	}
 }
 

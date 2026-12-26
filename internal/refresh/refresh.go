@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/henriquesakata/cerne/internal/hooks"
+	"github.com/henriquesakata/cerne/internal/skills"
 )
 
 // State is what the rule says about one agent's managed files.
@@ -97,6 +98,11 @@ func Classify(projDir string, p hooks.Provider, withGuide bool) Verdict {
 	}
 	sort.Strings(unknown)
 	unknown = slices.Compact(unknown)
+	// The merged skill's folder is read by skills.Retired alone, and never
+	// enters Differs: its removal is no rewrite of a versioned file (F-0758).
+	renew = renew || withGuide && slices.ContainsFunc(skills.Retired(projDir), func(f skills.RetiredFolder) bool {
+		return f.Agent == p && f.Reason == ""
+	})
 	switch {
 	case len(unknown) > 0:
 		return Verdict{State: Unrecognized, Unknown: unknown}

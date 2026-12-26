@@ -7,5 +7,5 @@ import "embed"
 
 // FS is the embedded skill tree.
 //
-//go:embed cerne-authoring/SKILL.md cerne-authoring/reference/*.md cerne-self-learning/SKILL.md superpowers
+//go:embed cerne-authoring/SKILL.md cerne-authoring/reference/*.md superpowers
 var FS embed.FS

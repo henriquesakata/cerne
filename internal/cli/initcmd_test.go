@@ -199,7 +199,7 @@ func TestInitInstallsSkills(t *testing.T) {
 	if _, err := os.Stat(skillFile); err != nil {
 		t.Fatalf("expected canonical skill installed at %s: %v", skillFile, err)
 	}
-	if !strings.Contains(out, "Installed 2 skills and") {
+	if !strings.Contains(out, "Installed 1 skill and") {
 		t.Fatalf("output missing skill install summary:\n%s", out)
 	}
 }

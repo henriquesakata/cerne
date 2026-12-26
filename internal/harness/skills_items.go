@@ -2,7 +2,9 @@ package harness
 
 import (
 	"os"
+	"path"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 
@@ -36,6 +38,12 @@ func skillItems(opts Options, ls layerSet) []Item {
 	// other agents, so its repair names it (F-0662).
 	if filepath.ToSlash(rel) == ".claude/skills" && !hooks.Detected(opts.ProjDir, hooks.ProviderClaude) {
 		install += " --provider claude"
+	}
+
+	retired := skills.Retired(opts.ProjDir)
+	leftover := map[string]bool{} // absolute paths, listed by leftoverItems alone
+	for _, f := range retired {
+		leftover[filepath.Join(opts.ProjDir, filepath.FromSlash(f.Path))] = true
 	}
 
 	stale := map[string]bool{}
@@ -201,6 +209,37 @@ func skillItems(opts Options, ls layerSet) []Item {
 		items = append(items, copilotSkillItems(filepath.Join(opts.CopilotHome, "skills"), OriginCopilotUser, "")...)
 	}
 
+	items = slices.DeleteFunc(items, func(it Item) bool {
+		path := it.Path
+		if !filepath.IsAbs(path) {
+			path = filepath.Join(opts.ProjDir, path)
+		}
+		dir := strings.TrimSuffix(path, string(filepath.Separator)+"SKILL.md")
+		return leftover[dir]
+	})
+	return append(items, leftoverItems(retired)...)
+}
+
+// leftoverItems is what skills.Retired reads: the reason a folder stays and the
+// command that removes it, or the install that would remove it (F-0758).
+func leftoverItems(retired []skills.RetiredFolder) []Item {
+	var items []Item
+	for _, f := range retired {
+		it := Item{
+			Class: "skills", Name: path.Base(f.Path), Path: f.Path, Origin: OriginLocal,
+			State: StateLeftover, Detail: "merged into cerne-authoring; kept: " + f.Reason, Fix: f.Command,
+		}
+		switch {
+		case f.Agent == hooks.ProviderCopilot:
+			it.Origin = OriginCopilotProject
+		case strings.HasPrefix(f.Command, "git "):
+			it.Origin = OriginProject
+		}
+		if f.Reason == "" {
+			it.Detail, it.Fix = "merged into cerne-authoring", fixSkillInstall
+		}
+		items = append(items, it)
+	}
 	return items
 }
 

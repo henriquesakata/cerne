@@ -149,7 +149,7 @@ Ask the agent to list the cerne MCP tools and call the board. For the cloud agen
 
 ### Plugin
 
-Set the fixture up with `setup <surface> <dir> --plugin`, so it has no project install, and install the plugin from the worktree (`copilot plugin install <worktree>`). Run `/skills` and check that it lists `cerne-authoring` and `cerne-self-learning`, then `/mcp` and check that it lists the cerne tools. Evidence: the first answer names the fixture's active work, and the `- result: Plugin | …` line.
+Set the fixture up with `setup <surface> <dir> --plugin`, so it has no project install, and install the plugin from the worktree (`copilot plugin install <worktree>`). Run `/skills` and check that it lists `cerne-authoring`, then `/mcp` and check that it lists the cerne tools. Evidence: the first answer names the fixture's active work, and the `- result: Plugin | …` line.
 
 ### Cloud agent environment
 

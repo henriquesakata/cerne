@@ -52,7 +52,16 @@ func TestAutoRefreshTrackedGuideUntrackedHooks(t *testing.T) {
 func TestAutoRefreshSyncSkillsInstallsTheUntrackedRest(t *testing.T) {
 	projDir := oldProject(t, claudeOnly()...)
 	trackInGit(t, projDir, ".claude/skills/cerne-authoring/SKILL.md")
-	appendTo(t, filepath.Join(projDir, ".claude", "skills", "cerne-self-learning", "SKILL.md"), "\nedited\n")
+	if err := project.SetSuperpowersSkills(projDir, true); err != nil {
+		t.Fatal(err)
+	}
+	other := filepath.Join(projDir, ".claude", "skills", "cerne-brainstorming", "SKILL.md")
+	if err := os.MkdirAll(filepath.Dir(other), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(other, []byte("edited\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
 	staleManagedNotice(projDir, true)
 	stale := skills.Stale(projDir)
 	if len(stale) != 1 || stale[0] != "cerne-authoring" {
