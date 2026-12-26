@@ -2391,7 +2391,7 @@ a.badge-mirror:hover, a.badge-mirror:focus-visible { text-decoration: underline;
 .mermaid-zoom .code-copy { position: static; align-self: flex-end; }
 .mermaid-zoom-scroll { flex: 1; overflow: auto; }
 .mermaid-zoom-scroll svg { display: block; margin: 0 auto; }
-.mermaid-block .form-error { margin: 0 0 0.3rem; }
+.mermaid-block .form-error { margin: 0 0 0.3rem; white-space: pre-wrap; overflow-wrap: anywhere; font-family: ui-monospace, monospace; }
 
 .mermaid-error pre {
   margin-top: 0.6rem;
