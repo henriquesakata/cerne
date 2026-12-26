@@ -129,10 +129,19 @@ func trackedByGit(projDir, rel string) (bool, error) {
 		return false, err
 	}
 	tracked, err := gitback.Tracked(abs, []string{rel})
-	if errors.Is(err, gitback.ErrNotRepo) {
-		return false, nil
+	if !errors.Is(err, gitback.ErrNotRepo) {
+		return len(tracked) > 0, err
 	}
-	return len(tracked) > 0, err
+	// A broken .git (no HEAD, a worktree of a moved repository) also reads as
+	// "not a repository", and it may track the folder.
+	for dir := abs; ; dir = filepath.Dir(dir) {
+		if _, err := os.Lstat(filepath.Join(dir, ".git")); !errors.Is(err, fs.ErrNotExist) {
+			return false, errors.New("cannot open the git repository at " + dir)
+		}
+		if dir == filepath.Dir(dir) {
+			return false, nil
+		}
+	}
 }
 
 // nestedRepo reports a .git below projDir on the way to rel: that repository's

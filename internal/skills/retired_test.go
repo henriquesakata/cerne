@@ -181,6 +181,17 @@ func TestRetiredFolderKept(t *testing.T) {
 			writeAt(t, dir, oldClaude+"/SKILL.md", published(t))
 			writeAt(t, dir, ".git", "not a git dir")
 		}},
+		{"repository without HEAD", "cannot tell whether git tracks", "rm -r ", true, func(t *testing.T, dir string) {
+			writeAt(t, dir, oldClaude+"/SKILL.md", published(t))
+			gitCommitAll(t, dir, oldClaude)
+			if err := os.Remove(at(dir, ".git/HEAD")); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		{"worktree of a moved repository", "cannot tell whether git tracks", "rm -r ", false, func(t *testing.T, dir string) {
+			writeAt(t, dir, oldClaude+"/SKILL.md", published(t))
+			writeAt(t, dir, ".git", "gitdir: "+at(dir, "gone/.git/worktrees/x")+"\n")
+		}},
 		{"nested repository", "another git repository", "rm -r ", false, func(t *testing.T, dir string) {
 			writeAt(t, dir, oldClaude+"/SKILL.md", published(t))
 			writeAt(t, dir, ".claude/.git/HEAD", "ref: refs/heads/main\n")
@@ -269,7 +280,7 @@ func TestRetiredKeptWithoutTheCurrentGuide(t *testing.T) {
 		"no guide": func(t *testing.T, dir string) {
 			os.RemoveAll(filepath.Join(dir, ".claude/skills/cerne-authoring"))
 		},
-		"old SKILL.md": func(t *testing.T, dir string) { writeAt(t, dir, ".claude/skills/cerne-authoring/SKILL.md", "old") },
+		"old SKILL.md":  func(t *testing.T, dir string) { writeAt(t, dir, ".claude/skills/cerne-authoring/SKILL.md", "old") },
 		"old reference": func(t *testing.T, dir string) { writeAt(t, dir, ref, "old") },
 		"unreadable reference": func(t *testing.T, dir string) {
 			if runtime.GOOS == "windows" || os.Getuid() == 0 {
