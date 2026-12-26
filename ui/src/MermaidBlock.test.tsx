@@ -117,6 +117,16 @@ describe('mermaid block in a document (F-0761)', () => {
   })
 
   // F-0761 crit. 3
+  // F-0761 crit. 3
+  it('says the line and the excerpt of a parse error, without the parser token names', async () => {
+    state.render.mockRejectedValue(new Error("Parse error on line 4:\n...B -->|x --> D\n---------^\nExpecting 'SQE', 'PE', got 'SQS'"))
+    const { container } = render(<Markdown>{fence('graph TD\n  B -->|x --> D')}</Markdown>)
+    await settle()
+    expect(container.querySelector('.form-error')).toHaveTextContent('Parse error on line 4:')
+    expect(container.querySelector('.mermaid-where')!.textContent).toBe('...B -->|x --> D\n---------^')
+    expect(container).not.toHaveTextContent('Expecting')
+  })
+
   it('shows the block error when the library fails to draw it at all', async () => {
     state.initialize.mockImplementation(() => {
       throw new Error('Failed to fetch dynamically imported module')

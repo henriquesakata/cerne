@@ -52,9 +52,13 @@ export default function MermaidBlock({ source, code }: { source: string; code: R
   }, [source, theme])
 
   if (error) {
+    // A parse error is the reason, the excerpt with a caret under it, and the
+    // list of the parser's own token names, which tells a reader nothing.
+    const [reason, ...where] = error.replace(/\nExpecting [\s\S]*$/, '').split('\n')
     return (
       <div className="mermaid-block">
-        <p className="form-error">{t.diagram.mermaidError(error)}</p>
+        <p className="form-error">{t.diagram.mermaidError(reason)}</p>
+        {where.length > 0 && <pre className="mermaid-where">{where.join('\n')}</pre>}
         {code}
       </div>
     )
