@@ -64,3 +64,28 @@ func TestReviewerProfileReadsWithoutCheckout(t *testing.T) {
 		t.Errorf("want exactly one rule line forbidding the four commands, got %d", rules)
 	}
 }
+
+// F-0754 crit. 24: a check the PR removed, skipped or loosened without the spec
+// asking blocks the review, and whoever builds lists those changes.
+func TestProfilesGuardExistingChecks(t *testing.T) {
+	for file, want := range map[string][]string{
+		"../.claude/agents/code-reviewer.md": {"existing test, guard or limit", "removed, skipped or loosened", "`blocker`", "unless the spec asks", "git diff <base>..<head> --"},
+		"../.claude/agents/dev.md":           {"existing test, guard or limit", "removed, skipped or loosened", "`result.md`", "reason"},
+	} {
+		b, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		found := false
+		for _, l := range strings.Split(string(b), "\n") {
+			ok := true
+			for _, w := range want {
+				ok = ok && strings.Contains(l, w)
+			}
+			found = found || ok
+		}
+		if !found {
+			t.Errorf("%s: no line with all of %q", file, want)
+		}
+	}
+}
