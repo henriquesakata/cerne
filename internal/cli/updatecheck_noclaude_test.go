@@ -82,3 +82,64 @@ func TestStaleStillNamesMissingClaudeScripts(t *testing.T) {
 		}
 	}
 }
+
+// B-0173: with Codex, Gemini or Droid and none of the others, the guide is
+// looked for in the agent's own folder, not in a .claude/skills the install
+// never writes.
+func TestUpdateCheckGuideWithoutClaudeCode(t *testing.T) {
+	const agents, gemini = ".agents/skills/cerne-authoring/", ".gemini/skills/cerne-authoring/"
+	tests := []struct {
+		agents string
+		guides []string
+	}{
+		{"codex", []string{agents}},
+		{"droid", []string{agents}},
+		{"gemini", []string{gemini}},
+		{"codex,gemini,droid", []string{agents, gemini}},
+	}
+	for _, tt := range tests {
+		t.Run(tt.agents, func(t *testing.T) {
+			proj, out, err := initAgentsIn(t, nil, nil, "--agents", tt.agents)
+			if err != nil {
+				t.Fatalf("init: %v\n%s", err, out)
+			}
+			if out, err := execCerne(t, "update", "--check", "--dir", proj); err != nil {
+				t.Errorf("update --check on a fresh install: %v\n%s", err, out)
+			}
+			for _, syncSkills := range []bool{false, true} {
+				if n := staleManagedNotice(proj, syncSkills); n != "" {
+					t.Errorf("session start on a fresh install (sync_skills %v) says %q", syncSkills, n)
+				}
+			}
+			if out, err := execCerne(t, "next", "--dir", proj); err != nil || strings.Contains(out, "older than this cerne build") {
+				t.Errorf("next on a fresh install: %v\n%s", err, out)
+			}
+			if out, err := execCerne(t, "update", "--files-only", "--dir", proj); err != nil || !strings.Contains(out, "guide: up to date") {
+				t.Errorf("update --files-only on a fresh install: %v\n%s", err, out)
+			}
+			if hasPath(proj, ".claude") {
+				t.Fatal(".claude was created")
+			}
+			for _, dir := range tt.guides {
+				for _, name := range []string{"SKILL.md", "reference/gauntlet.md"} {
+					path := filepath.Join(proj, filepath.FromSlash(dir+name))
+					for what, spoil := range map[string]func(){
+						"edited":  func() { appendTo(t, path, "\nold\n") },
+						"missing": func() { os.Remove(path) },
+					} {
+						if !hasPath(proj, dir+name) {
+							t.Fatalf("no %s%s in the fixture", dir, name)
+						}
+						spoil()
+						if out, err := execCerne(t, "update", "--check", "--dir", proj); err == nil {
+							t.Errorf("update --check passed with %s%s %s:\n%s", dir, name, what, out)
+						}
+						if out, err := execCerne(t, "update", "--files-only", "--dir", proj); err != nil || !strings.Contains(out, "guide: updated") {
+							t.Errorf("update --files-only with %s%s %s: %v\n%s", dir, name, what, err, out)
+						}
+					}
+				}
+			}
+		})
+	}
+}
