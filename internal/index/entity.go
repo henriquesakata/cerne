@@ -240,8 +240,9 @@ const (
 
 // coveredShare is the part of the query's weight one entity in force must
 // cover for the group to open the answer (F-0750); below it the group comes
-// after the other results.
-const coveredShare = 0.5
+// after the other results. Tuned on the odd questions of scripts/relevance and
+// checked on the even ones: above it knowledge starts to leave the first five.
+const coveredShare = 0.6
 
 // CoversQuery is whether an entity of the group covers most of the query.
 func CoversQuery(group []EntityResult) bool {

@@ -28,6 +28,10 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
 - A note keeps the questions it answers, up to 5: `cerne note new --question`,
   `cerne note questions <id> "<question>"...` and, for many notes in one commit,
   `cerne note questions --file <table>`. `cerne search` finds the note by them.
+- Decisions and runbooks keep questions too: `cerne decision questions` and
+  `cerne runbook questions`, with the same `--file` table. The one that
+  replaces another inherits its questions. An older cerne that saves one of
+  them again erases its questions, so update every machine first.
 - `cerne search` says `Nothing in force covers this search.` when no note,
   decision, runbook, reference or research in force covers enough of the
   question; `--json`, MCP and the Search screen say it too.
@@ -78,6 +82,13 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
 
 ### Changed
 
+- When nothing in force covers most of the question, `cerne search` says
+  `Nothing in force covers most of this search; the closest come last.`, shows
+  the other results first and the group in force after them. `--json`
+  (`weak_in_force`), MCP and the Search screen follow the same order.
+- The punctuation of a plain sentence no longer changes what `cerne search`
+  finds. Quotes, `AND`, `OR`, `NOT`, `NEAR`, a prefix `*` and a colon after an
+  index column still work as query syntax.
 - A note whose rule a check enforces before the push, once another agent tried
   to break it, is no longer pushed to the agent: not by component, command,
   file, `always`, prompt or the index hits of the package. A link and

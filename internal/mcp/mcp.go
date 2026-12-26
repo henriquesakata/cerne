@@ -239,7 +239,7 @@ func addProjectTools(s *sdk.Server, exec Exec, write bool) {
 		})
 	add(s, g, exec, "next", "What to do next: active features grouped by their next action, plus the documentation debts lint finds.", nil,
 		func(noArgs) ([]string, error) { return []string{"next", "--json"}, nil })
-	add(s, g, exec, "search", "Find entities and documents by subject (full-text). What the project abandoned is left out and counted, with what replaced it; history true brings it. Answers a summary: the knowledge in force first, one line per entity. Read one with show; call again with details true for snippets and the whole answer.",
+	add(s, g, exec, "search", "Find entities and documents by subject (full-text). What the project abandoned is left out and counted, with what replaced it; history true brings it. Answers a summary: the knowledge in force first, one line per entity; when it covers little of the query, the other results come first and the answer says so. Read one with show; call again with details true for snippets and the whole answer.",
 		func(p map[string]*jsonschema.Schema) {
 			p["query"].MinLength = jsonschema.Ptr(1)
 			p["limit"].Type, p["limit"].Types = "integer", nil
