@@ -64,8 +64,6 @@ type DreamView struct {
 	Lost *DreamLost `json:"lost,omitempty"`
 	// SidesSeen goes with Sides, one for one.
 	SidesSeen []DreamSideSeen `json:"sides_seen,omitempty"`
-	// Helped is how many cards the note of a "check" helped (F-0754).
-	Helped int `json:"helped,omitempty"`
 	// NoteTriggers is what stops showing up with a note that leaves for a
 	// runbook (F-0734): a runbook has no trigger.
 	NoteTriggers []string `json:"note_triggers,omitempty"`
@@ -224,9 +222,8 @@ func orderDreamChecks(repoDir string, views []DreamView) {
 	checks := make([]DreamView, len(at))
 	for i, j := range at {
 		checks[i] = views[j]
-		checks[i].Helped = cards[checks[i].Target].Helped
 	}
-	slices.SortStableFunc(checks, func(a, b DreamView) int { return b.Helped - a.Helped })
+	slices.SortStableFunc(checks, func(a, b DreamView) int { return cards[b.Target].Helped - cards[a.Target].Helped })
 	for i, j := range at {
 		views[j] = checks[i]
 	}

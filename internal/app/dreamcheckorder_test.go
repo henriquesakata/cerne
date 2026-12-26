@@ -32,7 +32,4 @@ func TestDreamCheckOrder(t *testing.T) {
 	if s := strings.Join(got, " "); s != "N-0003 N-0009 N-0002 N-0001 N-0003" {
 		t.Errorf("order = %s", s)
 	}
-	if views[0].Helped != 2 || views[2].Helped != 1 || views[3].Helped != 0 {
-		t.Errorf("helped = %d %d %d", views[0].Helped, views[2].Helped, views[3].Helped)
-	}
 }
