@@ -432,6 +432,35 @@ func TestDreamRoutes_CheckModule(t *testing.T) {
 	}
 }
 
+// B-0170: the same for the capability.
+func TestDreamRoutes_CheckCapability(t *testing.T) {
+	h, repoDir, projDir := dreamCheckServer(t)
+	for _, title := range []string{"A", "B"} {
+		if _, err := app.CreateCapability(repoDir, projDir, title, ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var got struct {
+		Proposals []app.DreamView `json:"proposals"`
+	}
+	doJSON(t, h, http.MethodGet, "/api/dream/proposals", "", &got)
+	if len(got.Proposals) == 0 || !slices.Equal(got.Proposals[0].Capabilities, []app.DreamCapability{{ID: "C-0001", Path: "A"}, {ID: "C-0002", Path: "B"}}) {
+		t.Fatalf("list = %+v", got.Proposals)
+	}
+	var out struct {
+		ID string `json:"id"`
+	}
+	if rec := doJSON(t, h, http.MethodPost, "/api/dream/proposals/3/accept", "", &out); rec.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("no capability = %d %s", rec.Code, rec.Body)
+	}
+	if rec := doJSON(t, h, http.MethodPost, "/api/dream/proposals/3/accept", `{"capability":"C-0002"}`, &out); rec.Code != http.StatusOK {
+		t.Fatalf("accept = %d %s", rec.Code, rec.Body)
+	}
+	if f, err := store.LoadFeature(repoDir, out.ID); err != nil || !slices.Equal(f.Capabilities, []string{"C-0002"}) {
+		t.Errorf("%+v %v", f, err)
+	}
+}
+
 // F-0738 crit. 2, 3, 12, 13: the open list brings how many were accepted and
 // rejected, of both queues, and none of them; they have a route of their own.
 func TestDreamRoutes_TheDecidedOnes(t *testing.T) {

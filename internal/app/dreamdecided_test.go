@@ -40,7 +40,7 @@ func TestDreamDecidedViews_SayWhatEachAcceptMade(t *testing.T) {
 		store.DreamProposal{Kind: "new", Scope: "personal", Text: "Answer in Portuguese."})
 	made := map[string]string{}
 	for _, ref := range []string{"1", "2", "3", "p1"} {
-		got, err := AcceptDream(repo, proj, cache, nil, ref, "", "")
+		got, err := AcceptDream(repo, proj, cache, nil, ref, "", "", "")
 		if err != nil {
 			t.Fatal(ref, err)
 		}
@@ -73,7 +73,7 @@ func TestDreamDecidedViews_SayWhatEachAcceptMade(t *testing.T) {
 // F-0738 crit. 7
 func TestDreamDecidedViews_ARunbookNamesTheNoteItLeft(t *testing.T) {
 	repo, proj, cache, _ := runbookQueued(t, "A release is cut by hand, never by CI: the owner's call.")
-	got, err := AcceptDream(repo, proj, cache, nil, "1", "", "")
+	got, err := AcceptDream(repo, proj, cache, nil, "1", "", "", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -109,7 +109,7 @@ func TestDreamDecidedViews_TheResultOfEachOtherKind(t *testing.T) {
 	} {
 		t.Run(kind, func(t *testing.T) {
 			repo, proj, cache := queued(t)
-			got, err := AcceptDream(repo, proj, cache, instr, "1", "", "")
+			got, err := AcceptDream(repo, proj, cache, instr, "1", "", "", "")
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -128,7 +128,7 @@ func TestDreamDecidedViews_TheResultOfEachOtherKind(t *testing.T) {
 // there is the side that held and no result.
 func TestDreamDecidedViews_AContradictionSaysTheSideThatHeld(t *testing.T) {
 	repo, proj, cache := conflictQueued(t, "N-0001", "D-0001")
-	if _, err := AcceptDream(repo, proj, cache, nil, "1", "N-0001", ""); err != nil {
+	if _, err := AcceptDream(repo, proj, cache, nil, "1", "N-0001", "", ""); err != nil {
 		t.Fatal(err)
 	}
 	if v := decidedViews(t, repo, cache)["1"]; v.Kept != "N-0001" || v.Result != "" || len(v.Sides) != 2 {

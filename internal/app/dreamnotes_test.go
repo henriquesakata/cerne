@@ -71,7 +71,7 @@ func TestDreamStale_ANoteThatChangedAfterThePassRefusesTheAccept(t *testing.T) {
 				t.Fatalf("DreamStale = %q, %q; want %q, %q", note, why, tc.note(target, keeper), tc.why)
 			}
 			head, _ := gitback.HeadSHA(repo)
-			if _, err := AcceptDream(repo, proj, cache, nil, "1", "", ""); !errors.Is(err, ErrDreamStale) {
+			if _, err := AcceptDream(repo, proj, cache, nil, "1", "", "", ""); !errors.Is(err, ErrDreamStale) {
 				t.Fatalf("accept = %v, want ErrDreamStale", err)
 			}
 			if now, _ := gitback.HeadSHA(repo); now != head {
@@ -112,7 +112,7 @@ func TestDreamStale_AcceptSeesWhatAnotherMachinePushed(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, ref := range []string{"1", "2", "3"} {
-		if _, err := AcceptDream(repo, proj, cache, nil, ref, "", ""); !errors.Is(err, ErrDreamStale) {
+		if _, err := AcceptDream(repo, proj, cache, nil, ref, "", "", ""); !errors.Is(err, ErrDreamStale) {
 			t.Errorf("accept %s = %v, want ErrDreamStale", ref, err)
 		}
 	}
@@ -127,7 +127,7 @@ func TestAcceptDream_ARepeatedNoteIsReplacedByTheOneThatStays(t *testing.T) {
 	target, keeper := dreamNote(t, repo, proj, "Alpha vocabulary").ID, dreamNote(t, repo, proj, "Bravo vocabulary").ID
 	dreamQueued(t, repo, proj, t.TempDir(), store.DreamProposal{Kind: "retire", Target: target, Text: "Repeated.", Reason: "repeated", From: store.DreamFromNotes, Why: "duplicate",
 		Proof: []store.DreamProof{{Note: keeper}}, NoteHashes: noteHashes(t, repo, target, keeper), Sessions: []string{}})
-	if _, err := AcceptDream(repo, proj, t.TempDir(), nil, "1", "", ""); err != nil {
+	if _, err := AcceptDream(repo, proj, t.TempDir(), nil, "1", "", "", ""); err != nil {
 		t.Fatal(err)
 	}
 	if n, _ := store.LoadNote(repo, target); n.State != "superseded" || n.SupersededBy != keeper {

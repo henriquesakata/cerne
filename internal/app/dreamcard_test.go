@@ -209,7 +209,7 @@ func TestAcceptDream_LinksTheNoteToItsCards(t *testing.T) {
 		t.Fatalf("before: %v", got)
 	}
 	for _, ref := range []string{"1", "2", "3", "4"} {
-		got, err := AcceptDream(repo, proj, cache, nil, ref, "", "")
+		got, err := AcceptDream(repo, proj, cache, nil, ref, "", "", "")
 		if err != nil {
 			t.Fatalf("accept %s: %v", ref, err)
 		}
@@ -231,7 +231,7 @@ func TestAcceptDream_RetireLinksNothing(t *testing.T) {
 	repo, proj, cache := dreamAcceptFixture(t)
 	a := dreamNote(t, repo, proj, "Alpha vocabulary")
 	dreamQueued(t, repo, proj, cache, store.DreamProposal{Kind: "retire", Target: a.ID, Text: "Gone.", Sessions: []string{"s1", "card:F-0001", "card:F-0002"}, Count: 3})
-	if _, err := AcceptDream(repo, proj, cache, nil, "1", "", ""); err != nil {
+	if _, err := AcceptDream(repo, proj, cache, nil, "1", "", "", ""); err != nil {
 		t.Fatal(err)
 	}
 	if got := pendingLearningIDs(t, repo); len(got) != 3 {
@@ -253,7 +253,7 @@ func TestAcceptDream_NoteChangeAndLinksAreOneCommit(t *testing.T) {
 	)
 	for _, ref := range []string{"1", "2", "3", "4"} {
 		before := gitOut(t, repo, "rev-list", "--count", "HEAD")
-		if _, err := AcceptDream(repo, proj, cache, nil, ref, "", ""); err != nil {
+		if _, err := AcceptDream(repo, proj, cache, nil, ref, "", "", ""); err != nil {
 			t.Fatalf("accept %s: %v", ref, err)
 		}
 		after := gitOut(t, repo, "rev-list", "--count", "HEAD")
@@ -279,7 +279,7 @@ func TestAcceptDream_AFailedLinkAppliesNothingAndLeavesTheProposalOpen(t *testin
 	}
 	dreamQueued(t, repo, proj, cache, store.DreamProposal{Kind: "errata", Target: a.ID, Text: "More.", Sessions: []string{"s1", "card:F-0001", "card:F-0002"}, Count: 3})
 	for i := 0; i < 2; i++ {
-		if _, err := AcceptDream(repo, proj, cache, nil, "1", "", ""); err == nil {
+		if _, err := AcceptDream(repo, proj, cache, nil, "1", "", "", ""); err == nil {
 			t.Fatal("accepted an erratum whose note cannot be linked")
 		}
 	}

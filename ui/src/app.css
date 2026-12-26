@@ -5320,7 +5320,7 @@ li.dreaming-group.dreaming-row-meta { padding-left: 0.3rem; }
    the fill says which one the screen expects. */
 .dreaming .dream-actions button { font-size: 0.9rem; padding: 0.35rem 0.9rem; }
 .dreaming .dream-actions button[aria-disabled] { opacity: 0.5; cursor: default; }
-/* B-0169: the answer Accept waits for, above it. */
+/* B-0169, B-0170: the answers Accept waits for, above it. */
 .dream-module { display: flex; flex-wrap: wrap; align-items: center; gap: 0.3rem 0.6rem; font-size: 0.9rem; }
 .dream-module .settings-select { width: auto; max-width: 100%; }
 .dreaming-pick { margin: 1rem 0 0; color: var(--muted); }

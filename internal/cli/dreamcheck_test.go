@@ -139,3 +139,30 @@ func TestDreamAccept_ModuleIsForOne(t *testing.T) {
 		t.Errorf("%v", err)
 	}
 }
+
+// B-0170: pending says a check waits for a capability, and each line carries
+// every answer the accept takes.
+func TestPrintDreamNote_CheckAsksTheCapability(t *testing.T) {
+	v := app.DreamView{Modules: []string{"one", "commons"}, Capabilities: []app.DreamCapability{{ID: "C-0001", Path: "A"}},
+		DreamProposal: store.DreamProposal{N: 4, Kind: "check", Target: "N-0001", From: store.DreamFromNotes, Scope: "project",
+			Check: &store.DreamCheck{Rule: "r", How: "test", Where: "cmd", Message: "m", Passes: "p", Fails: "f"}}}
+	var b strings.Builder
+	printDreamNote(&b, v)
+	for _, want := range []string{
+		"module: say which one the card is of (one, commons): cerne dream accept 4 --module <module> --capability C-…",
+		"capability: say which one the card is of (cerne capability list --tree): cerne dream accept 4 --module <module> --capability C-…",
+	} {
+		if !strings.Contains(b.String(), want) {
+			t.Errorf("lacks %q:\n%s", want, b.String())
+		}
+	}
+}
+
+// B-0170: a capability answers for one proposal.
+func TestDreamAccept_CapabilityIsForOne(t *testing.T) {
+	t.Setenv("CERNE_ACTOR", "")
+	projDir, _ := dreamNotesProject(t, "delegation", "A note.")
+	if _, err := execCerne(t, "dream", "accept", "1", "2", "--capability", "C-0001", "--dir", projDir); err == nil || !strings.Contains(err.Error(), "one proposal at a time") {
+		t.Errorf("%v", err)
+	}
+}
