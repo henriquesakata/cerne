@@ -720,7 +720,9 @@ function DocEditor({
   }
   const article = (
     <article className="doc">
+      {/* Another document starts over: no diagram or choice of the last one (F-0761). */}
       <Markdown
+        key={`${featureId}/${doc}`}
         onAnswer={saving ? undefined : send(answerClarification)}
         onCorrect={saving ? undefined : send(correctClarification)}
         chipNote={
