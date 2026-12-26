@@ -130,7 +130,7 @@ func TestTaskContextListsWhatInformsTheCardsIdeas(t *testing.T) {
 	seedInformingNote(t, repo, "N-0004", []string{"I-0003"}, domain.NoteActive, ccT0)
 	wantRingA(t, repo, "N-0001", "N-0004", "Q-0001", "Q-0002")
 
-	index, err := TaskIndex(repo, "F-0001") // a binding point: notes only
+	index, err := TaskIndex(repo, "F-0001", nil) // a binding point: notes only
 	if err != nil {
 		t.Fatal(err)
 	}

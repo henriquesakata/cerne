@@ -134,6 +134,9 @@ type TaskPack struct {
 	LeftOut []LeftOut `json:"left_out,omitempty"`
 	// AlwaysMore counts the notes of every card past the cap of ring (f).
 	AlwaysMore int `json:"always_more,omitempty"`
+	// Covered are the notes a check enforces, which the package lists only when
+	// something links them (F-0754).
+	Covered []string `json:"covered,omitempty"`
 	// Precedents are up to three delivered cards like this one and what they went
 	// through (F-0696). The budget never cuts them: it cuts the rings first.
 	Precedents []Precedent `json:"precedents,omitempty"`
@@ -186,8 +189,9 @@ func taskContext(repoDir, id string, budget int, content bool, cut PackCut) (Tas
 		p.LeftOut = append(p.LeftOut, LeftOut{ID: n.ID, Title: n.Title, Why: NotServedBy(r, cut.Epic)})
 	}
 	p.leftWhy = NotServedBy(groups, cut.Epic)
+	p.Covered = slices.Sorted(maps.Keys(cut.Covered))
 	for _, n := range notes {
-		if holdsAlways(n) && !slices.ContainsFunc(items, func(it ContextItem) bool { return it.ID == n.ID }) {
+		if holdsAlways(n) && !cut.Covered[n.ID] && !slices.ContainsFunc(items, func(it ContextItem) bool { return it.ID == n.ID }) {
 			p.AlwaysMore++
 		}
 	}
@@ -230,8 +234,9 @@ func taskContext(repoDir, id string, budget int, content bool, cut PackCut) (Tas
 }
 
 // TaskIndex is what a binding point prints (criterion 9): the notes of rings
-// (a) to (c), in ring order. It loads no feature but the task and its epic.
-func TaskIndex(repoDir, id string) ([]ContextItem, error) {
+// (a) to (c), in ring order, without the covered ones nothing links. It loads
+// no feature but the task and its epic.
+func TaskIndex(repoDir, id string, covered map[string]bool) ([]ContextItem, error) {
 	t, err := loadTask(repoDir, id)
 	if err != nil {
 		return nil, err
@@ -240,7 +245,7 @@ func TaskIndex(repoDir, id string) ([]ContextItem, error) {
 	if err != nil {
 		return nil, err
 	}
-	items, _ := t.neighbourhood(repoDir, notes, nil, nil, false, false, PackCut{})
+	items, _ := t.neighbourhood(repoDir, notes, nil, nil, false, false, PackCut{Covered: covered})
 	return items, nil
 }
 
@@ -386,6 +391,9 @@ func (t task) neighbourhood(repoDir string, notes []store.Note, refs []store.Ref
 		it := ContextItem{ID: id, Ring: ring, Why: why}
 		if n, ok := byID[id]; ok {
 			if n.State != domain.NoteActive { // a superseded rule never reaches the agent as one in force
+				return
+			}
+			if cut.Covered[id] && ring != "a" && ring != "e" {
 				return
 			}
 			if (ring == "b" || ring == "c") && cut.Cut[id].Noise {
@@ -1018,6 +1026,11 @@ func (p TaskPack) Text() string {
 	}
 	if p.AlwaysMore > 0 {
 		fmt.Fprintf(&b, "%d more hold in every card: cerne note list --when always\n", p.AlwaysMore)
+	}
+	if n := len(p.Covered); n == 1 {
+		b.WriteString("1 note is covered by a check that fails before the push, and comes only when linked: cerne note list --covered\n")
+	} else if n > 1 {
+		fmt.Fprintf(&b, "%d notes are covered by a check that fails before the push, and come only when linked: cerne note list --covered\n", n)
 	}
 	if len(p.LeftOut) > 0 {
 		ids := make([]string, len(p.LeftOut))

@@ -48,6 +48,11 @@
 # prompt brought it to a session bound to the card before the card ended, and
 # "unknown" when this machine has no record of the card (F-0747).
 #
+# An expected note that a check of the current checkout enforces, and that a
+# package therefore leaves out, is counted apart and not as a miss (F-0754): the
+# marked files of the folder this runs from and the checks recorded until the
+# cut-off are given to every card.
+#
 # The second count is the learnings a note already said: the notes the triage
 # names (cerne feature learnings --skip F-NNNN --covered-by N-NNNN) or, in an
 # older one, that its reason says "already" ("já") hold it, when they were
@@ -349,7 +354,20 @@ def package(binary, slot, id, at):
     if seen:
         with open(f"{slot}/cache/{project}/notedelivery.ndjson", "w") as f:
             f.writelines(seen)
-    return [(i["id"], i.get("ring", "?")) for i in json.loads(run(binary, slot, "context", id, "--json"))["items"] if i["kind"] == "note"]
+    answer = json.loads(run(binary, slot, "context", id, "--json"))
+    notes = [(i["id"], i.get("ring", "?")) for i in answer["items"] if i["kind"] == "note"]
+    enforced[id] |= set(answer.get("covered") or []) - {note for note, _ in notes}
+    return notes
+
+
+def marked_code(proj):
+    """Gives proj, as a repository, the files of this checkout that mark a check."""
+    p = subprocess.run(["git", "grep", "-lIz", "cerne:enforces"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+    for name in filter(None, p.stdout.split("\0")):
+        os.makedirs(os.path.dirname(f"{proj}/{name}"), exist_ok=True)
+        shutil.copyfile(name, f"{proj}/{name}")
+    git(proj, "init", "-q")
+    git(proj, "add", "-f", ".")
 
 
 def index_builders(slot, before):
@@ -418,6 +436,10 @@ def measure(case):
     try:
         repo = f"{slot}/cache/{project}/repo"
         git(repo, "checkout", "-q", "-f", "-B", "main", before)
+        for name, text in checks.items():
+            os.makedirs(f"{repo}/entities/rule-checks", exist_ok=True)
+            with open(f"{repo}/entities/rule-checks/{name}", "w") as f:
+                f.write(text)
         packs, built, carried = [None] * len(bins), None, False
         for now, builder, n in sorted((args.conditions and n > 0, b, n) for n, b in enumerate(builders)):  # one build per distinct index
             name = NAMES[n]
@@ -468,6 +490,9 @@ try:
         latest = {note: now for note, now in latest.items() if now}
     if args.sample and args.sample < found:
         cases = sorted(cases, key=lambda case: hashlib.sha256(case[0].encode()).digest())[:args.sample]
+    enforced, tree = collections.defaultdict(set), Tree(base)
+    checks = {os.path.basename(path): tree.read(cut, path)
+              for path in git(base, "ls-tree", "-r", "--name-only", cut, "entities/rule-checks").split()}
     slots = queue.Queue()
     jobs = max(1, min(args.jobs, len(cases)))
     for n in range(jobs):
@@ -476,10 +501,11 @@ try:
         os.makedirs(f"{slot}/proj")
         with open(f"{slot}/proj/.cernerc", "w") as f:
             f.write(f"project_id = {json.dumps(project)}\nbackend = {json.dumps(repo)}\n")
+        marked_code(f"{slot}/proj")
         slots.put(slot)
     builders = index_builders(slot, newest[0][1]) if len(bins) > 1 and newest else [0]
     came = replayed(cases) if args.conditions else {}
-    measured, learned = [], []
+    measured, learned, covered = [], [], []
     with ThreadPoolExecutor(jobs) as pool:
         try:
             for n, (case, packs) in enumerate(zip(cases, pool.map(measure, cases)), 1):
@@ -487,8 +513,9 @@ try:
                 if isinstance(packs, str):
                     left.append((case[0], packs))
                 else:
-                    if case[2]:
-                        measured.append((case[0], case[2], packs))
+                    covered += [(case[0], note) for note in case[2] if note in enforced[case[0]]]
+                    if missed := [note for note in case[2] if note not in enforced[case[0]]]:
+                        measured.append((case[0], missed, packs))
                     if case[4]:
                         learned.append((case[0], case[4], packs))
         except BaseException:  # stopped: do not start the cards still waiting
@@ -533,6 +560,8 @@ def missing(side):
 
 
 places = show(measured)
+for id, note in sorted(covered):
+    print(f"covered by a check, out of the count: {id} {note}")
 for id, why in sorted(left):
     print(f"left out: {id}: {why}")
 if not measured:

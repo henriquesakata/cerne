@@ -88,7 +88,7 @@ func deliveryJSON(d app.DeliveryStat, measured bool) deliveryFields {
 }
 
 func newNoteListCmd(dir *string) *cobra.Command {
-	var all, asJSON, unreviewed bool
+	var all, asJSON, unreviewed, covered bool
 	var facet, component, onPath, when string
 	cmd := &cobra.Command{
 		Use:   "list",
@@ -101,15 +101,17 @@ func newNoteListCmd(dir *string) *cobra.Command {
 			"--path <file> lists the active notes that cite that file (full path, then dir suffix, then a unique bare name; newest first), the same rule as the edit hook, without its cap of 3. " +
 			"--when <condition> lists the notes that hold then (F-0748): always, subject, edit or bash (any of the kind), edit:<path> for a file, or 'bash:<command>' for what a command brings, without the hook's cap of 3. " +
 			"--unreviewed lists only the notes an agent wrote that no person has kept yet (they carry 'not reviewed' in every listing). " +
+			"--covered lists only the notes whose rule a check enforces before the push, checked by another agent ('cerne note check'): the package, the hooks and the prompt do not push them. " +
 			"--json for structured output.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runNoteList(cmd, *dir, all, asJSON, unreviewed, facet, component, onPath, when)
+			return runNoteList(cmd, *dir, all, asJSON, unreviewed, covered, facet, component, onPath, when)
 		},
 	}
 	cmd.Flags().BoolVar(&all, "all", false, "include superseded notes (history)")
 	cmd.Flags().BoolVar(&asJSON, "json", false, "machine-readable JSON output")
 	cmd.Flags().BoolVar(&unreviewed, "unreviewed", false, "only the notes an agent wrote that no person has kept")
+	cmd.Flags().BoolVar(&covered, "covered", false, "only the notes a check enforces before the push")
 	cmd.Flags().StringVar(&facet, "facet", "", "filter by facet (e.g. infra)")
 	cmd.Flags().StringVar(&component, "component", "", "filter by components, any of them (CSV, e.g. gitea,kpack)")
 	cmd.Flags().StringVar(&when, "when", "", "only the notes that hold then: always, subject, edit, bash, edit:<path> or 'bash:<command>'")
@@ -164,7 +166,7 @@ func holdsWhen(when string) (func(trig string) bool, error) {
 	return nil, fmt.Errorf("--when %q is no condition: use always, subject, edit, bash, edit:<path> or 'bash:<command>'", when)
 }
 
-func runNoteList(cmd *cobra.Command, dir string, all, asJSON, onlyUnreviewed bool, facet, component, onPath, when string) error {
+func runNoteList(cmd *cobra.Command, dir string, all, asJSON, onlyUnreviewed, onlyCovered bool, facet, component, onPath, when string) error {
 	holds, err := holdsWhen(when)
 	if err != nil {
 		return err
@@ -182,6 +184,10 @@ func runNoteList(cmd *cobra.Command, dir string, all, asJSON, onlyUnreviewed boo
 	facetQ := strings.ToLower(strings.TrimSpace(facet))
 	compQ := domain.NormalizeComponents(splitInforms(component))
 	w := cmd.OutOrStdout()
+	var covered map[string]bool
+	if onlyCovered {
+		covered = app.CoveredNotes(filepath.Dir(ctx.repoDir), ctx.repoDir, ctx.projDir, nil, true)
+	}
 	shown := make([]store.Note, 0, len(notes))
 	for _, n := range notes {
 		if !all && n.State != domain.NoteActive {
@@ -191,6 +197,9 @@ func runNoteList(cmd *cobra.Command, dir string, all, asJSON, onlyUnreviewed boo
 			continue
 		}
 		if when != "" && !slices.ContainsFunc(n.When, holds) {
+			continue
+		}
+		if onlyCovered && !covered[n.ID] {
 			continue
 		}
 		if onlyUnreviewed && !app.NoteUnreviewed(ctx.repoDir, n) {
@@ -280,6 +289,8 @@ func runNoteList(cmd *cobra.Command, dir string, all, asJSON, onlyUnreviewed boo
 	if len(shown) == 0 {
 		if onPath != "" {
 			fmt.Fprintf(w, "No active notes cite %s (the index is rebuilt by 'cerne pull').\n", onPath)
+		} else if onlyCovered {
+			fmt.Fprintln(w, "No note is covered: a check carries 'cerne:enforces N-NNNN' and another agent tried to break it ('cerne note check N-NNNN').")
 		} else if all {
 			fmt.Fprintln(w, "No notes registered. Use 'cerne note new \"<title>\"' to register durable knowledge.")
 		} else {

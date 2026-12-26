@@ -2,6 +2,9 @@ package store
 
 import (
 	"errors"
+	"os"
+	"path/filepath"
+	"strings"
 	"time"
 )
 
@@ -65,6 +68,18 @@ func LoadRuleChecks(backendDir, id string) (RuleChecks, error) {
 		return RuleChecks{ID: id}, nil
 	}
 	return c, err
+}
+
+// RuleCheckedNotes are the notes with a check recorded; unreadable is none.
+func RuleCheckedNotes(backendDir string) []string {
+	files, _ := os.ReadDir(filepath.Join(backendDir, ruleChecksSubdir))
+	var ids []string
+	for _, f := range files {
+		if id, ok := strings.CutSuffix(f.Name(), ".json"); ok {
+			ids = append(ids, id)
+		}
+	}
+	return ids
 }
 
 // SaveRuleCheck writes k as the check of its file, over the one before.

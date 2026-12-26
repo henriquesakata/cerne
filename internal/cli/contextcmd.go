@@ -16,7 +16,7 @@ import (
 // the index lists by path or component. A note outside the index has none.
 func packContexts(repoDir, id string) map[string]string {
 	out := map[string]string{}
-	items, _ := app.TaskIndex(repoDir, id) // on error, no context (N-0021)
+	items, _ := app.TaskIndex(repoDir, id, nil) // on error, no context (N-0021)
 	for _, it := range items {
 		_, out[it.ID] = indexReason(it, id)
 	}
@@ -46,6 +46,7 @@ func newContextCmd() *cobra.Command {
 			"cards that got it in the same context in the last 30 days, from this machine's log) is left out and named in " +
 			"a Left out line; --all lists it. In ring (c) what already helped in that component comes first and what was " +
 			"left unread last. A linked note is never left out. " +
+			"A note whose rule a check enforces before the push ('cerne note check') comes only when linked: the package counts them and --all lists them in their rings. " +
 			"It closes with the counts of what shares a component and " +
 			"stays on demand. Past --budget (estimated tokens) the items of rings (d), (c) and (b) leave first, then " +
 			"the ring (a) bodies, the longest first; only then what is left drops to id and title, and the ring (a) " +
@@ -63,6 +64,8 @@ func newContextCmd() *cobra.Command {
 			var cut app.PackCut // --all leaves nothing out (F-0743)
 			if !all {
 				cut = app.PackNoteCut(filepath.Dir(ctx.repoDir), ctx.repoDir, args[0], contexts, time.Now())
+				_, _, writes := caller(cmd)
+				cut.Covered = app.CoveredNotes(filepath.Dir(ctx.repoDir), ctx.repoDir, ctx.projDir, nil, writes)
 			}
 			p, err := app.TaskContextCut(ctx.repoDir, args[0], budget, cut)
 			if err != nil {
@@ -83,6 +86,6 @@ func newContextCmd() *cobra.Command {
 	_ = cmd.Flags().MarkHidden("dir")
 	cmd.Flags().IntVar(&budget, "budget", app.DefaultContextBudget, "ceiling in estimated tokens (~4 bytes each)")
 	cmd.Flags().BoolVar(&asJSON, "json", false, "machine-readable JSON output")
-	cmd.Flags().BoolVar(&all, "all", false, "every note of the neighbourhood, also those delivered cards called noise, in the usual order")
+	cmd.Flags().BoolVar(&all, "all", false, "every note of the neighbourhood, also those delivered cards called noise and those a check covers, in the usual order")
 	return cmd
 }

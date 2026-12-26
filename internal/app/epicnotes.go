@@ -30,6 +30,9 @@ type PackCut struct {
 	Cut    map[string]NoteRejection
 	Epic   string
 	Helped map[NoteContext]bool
+	// Covered are the notes a check enforces (CoveredNotes): only a link of the
+	// card or its epic, or a glossary term it uses, brings them (F-0754).
+	Covered map[string]bool
 }
 
 // noteReceipt is one measurable context delivery of a note to a card.

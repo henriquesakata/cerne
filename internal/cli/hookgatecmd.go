@@ -1248,6 +1248,7 @@ func pathNotesBlock(cacheDir, repoDir, projDir, sess, rel, suffix string) (strin
 			fresh = append(fresh, n)
 		}
 	}
+	fresh = uncovered(cacheDir, repoDir, projDir, fresh, func(n app.PathNote) string { return n.ID })
 	if len(fresh) == 0 {
 		return "", nil
 	}

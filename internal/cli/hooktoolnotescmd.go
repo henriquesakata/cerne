@@ -216,7 +216,7 @@ func commandNotesBlock(cacheDir, repoDir, projDir, sess, command, suffix string)
 	var notes, hints string
 	var ids []string
 	if project.NotesOnBash(projDir) {
-		notes, ids = projectNotesBlock(cacheDir, repoDir, sess, command, suffix, project.UnreviewedMark(projDir))
+		notes, ids = projectNotesBlock(cacheDir, repoDir, projDir, sess, command, suffix, project.UnreviewedMark(projDir))
 		hints = hintsBlock(cacheDir, sess, command, suffix)
 	}
 	return joinBlocks(caveats, notes, hints), ids
@@ -287,7 +287,7 @@ func hintsBlock(cacheDir, sess, command, suffix string) string {
 // the rest with the command that lists them (F-0748), under a header naming the matched words (suffix
 // marks a command that already ran; mark is notes.unreviewed_mark), or "" (no index, no match, no usable
 // session, any failure).
-func projectNotesBlock(cacheDir, repoDir, sess, command, suffix string, mark bool) (string, []string) {
+func projectNotesBlock(cacheDir, repoDir, projDir, sess, command, suffix string, mark bool) (string, []string) {
 	if _, err := os.Stat(filepath.Join(cacheDir, "index.db")); err != nil {
 		return "", nil
 	}
@@ -299,6 +299,7 @@ func projectNotesBlock(cacheDir, repoDir, sess, command, suffix string, mark boo
 	}
 	seen := app.SeenNotes(cacheDir, sess)
 	fresh := slices.DeleteFunc(notes, func(n app.CommandNote) bool { return seen[n.ID] })
+	fresh = uncovered(cacheDir, repoDir, projDir, fresh, func(n app.CommandNote) string { return n.ID })
 	if len(fresh) == 0 {
 		return "", nil
 	}
@@ -417,4 +418,15 @@ func denyAgentMerge(cmd *cobra.Command, in hookInput, format string) bool {
 	}
 	recordHook(cwd, in, format, app.HookRecord{Hook: app.HookGate, Event: "PreToolUse", Bytes: len(mergeDenyReason)}) // F-0668: a gate refusal
 	return true
+}
+
+// uncovered drops from the notes a hook is about to push the ones a check
+// enforces (F-0754).
+func uncovered[T any](cacheDir, repoDir, projDir string, notes []T, id func(T) string) []T {
+	ids := make([]string, len(notes)) // never nil: nil asks about every note
+	for i, n := range notes {
+		ids[i] = id(n)
+	}
+	covered := app.CoveredNotes(cacheDir, repoDir, projDir, ids, true)
+	return slices.DeleteFunc(notes, func(n T) bool { return covered[id(n)] })
 }

@@ -496,7 +496,7 @@ func TestTaskContextReadsOnlyItsOwnBodies(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	beforeIdx, err := TaskIndex(repo, "T-0002")
+	beforeIdx, err := TaskIndex(repo, "T-0002", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -531,7 +531,7 @@ func TestTaskContextReadsOnlyItsOwnBodies(t *testing.T) {
 	if !reflect.DeepEqual(after, before) {
 		t.Fatalf("the package changed with the other bodies unreadable:\n%s\n---\n%s", before.Text(), after.Text())
 	}
-	afterIdx, err := TaskIndex(repo, "T-0002")
+	afterIdx, err := TaskIndex(repo, "T-0002", nil)
 	if err != nil || !reflect.DeepEqual(afterIdx, beforeIdx) {
 		t.Fatalf("the index changed: %v", err)
 	}
@@ -546,7 +546,7 @@ func TestTaskIndexNotesOfRingsAToC(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = os.Chmod(filepath.Join(repo, "entities", "features", "F-0011.json"), 0o644) })
-	items, err := TaskIndex(repo, "T-0002")
+	items, err := TaskIndex(repo, "T-0002", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
