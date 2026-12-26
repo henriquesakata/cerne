@@ -137,7 +137,7 @@ func TestCopilotSkillsSingleDestination(t *testing.T) {
 	t.Run("InstallExcept honours the skip list", func(t *testing.T) {
 		dir := t.TempDir()
 		writeAt(t, dir, ".claude/settings.json", wiredSettings)
-		if _, err := InstallExcept(dir, []string{guideName}, hooks.ProviderCopilot); err != nil {
+		if _, err := InstallExcept(dir, []string{".claude/skills/" + guideName}, hooks.ProviderClaude, hooks.ProviderCopilot); err != nil {
 			t.Fatal(err)
 		}
 		if exists(dir, ".claude/skills/cerne-authoring") {

@@ -138,7 +138,7 @@ func TestOptionalSkipsAgentWithoutSkillsDir(t *testing.T) { // F-0542 crit. 1, 3
 	if err := os.WriteFile(mine, []byte("mine"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if res := installOptional(dir, fake); len(res) != 0 {
+	if res := installOptional(dir, fake, nil); len(res) != 0 {
 		t.Errorf("installOptional for an agent without a skills folder = %+v, want nothing", res)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "cerne-brainstorming", "SKILL.md")); !os.IsNotExist(err) {
