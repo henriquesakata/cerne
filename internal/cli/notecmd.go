@@ -34,7 +34,7 @@ func newNoteCmd() *cobra.Command {
 	cmd.AddCommand(verbs.MarkChat(newNoteForbidCmd(&dir)))
 	cmd.AddCommand(verbs.MarkChat(newNoteLinkCmd(&dir)))
 	cmd.AddCommand(verbs.MarkChat(newNoteGistCmd(&dir)))
-	cmd.AddCommand(verbs.MarkChat(newNoteQuestionsCmd(&dir)))
+	cmd.AddCommand(verbs.MarkChat(newQuestionsCmd(&dir, "note", "N")))
 	cmd.AddCommand(verbs.MarkChat(newNoteKeepCmd(&dir)))
 	cmd.AddCommand(verbs.MarkLocal(newNoteHarvestCmd(&dir)))
 	cmd.AddCommand(verbs.MarkLocal(newNoteFeedbackCmd(&dir)))
@@ -988,7 +988,7 @@ func runNoteSupersede(cmd *cobra.Command, dir, id, by, reason, title, file, gist
 		}
 		fmt.Fprintf(cmd.OutOrStdout(), "  %s inherits from %s: facets %s · components %s · informs %s · when %s; gist: %s\n",
 			succ.ID, out.ID, list(succ.Facets), list(succ.Components), list(succ.Informs), list(succ.When), g)
-		printLeftQuestions(cmd.OutOrStdout(), ctx.repoDir, []string{id}, succ)
+		printLeftQuestions(cmd.OutOrStdout(), ctx.repoDir, []string{id}, succ.ID)
 		cites.AddSuccessor(succ.ID, succ.Title, body, succ.Gist)
 		printNoteCitations(cmd.OutOrStdout(), cites, succ.ID, citeFolder(cites, dir))
 		return nil
@@ -1078,7 +1078,7 @@ func runNoteMerge(cmd *cobra.Command, dir string, ids []string, reason, title, f
 		return err
 	}
 	fmt.Fprintf(cmd.OutOrStdout(), "✓ %s created (active) — already synced. Superseded: %s\n", succ.ID, strings.Join(ids, ", "))
-	printLeftQuestions(cmd.OutOrStdout(), ctx.repoDir, ids, succ)
+	printLeftQuestions(cmd.OutOrStdout(), ctx.repoDir, ids, succ.ID)
 	cites.AddSuccessor(succ.ID, succ.Title, body, succ.Gist)
 	printNoteCitations(cmd.OutOrStdout(), cites, succ.ID, citeFolder(cites, dir))
 	return nil

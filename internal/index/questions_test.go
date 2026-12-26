@@ -3,6 +3,7 @@ package index
 import (
 	"context"
 	"database/sql"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"testing"
@@ -131,5 +132,39 @@ func TestSearchReadsRowsWithoutQuestions(t *testing.T) {
 	}
 	if got := current(t, db, "gadget"); !slices.Equal(got, []string{"N-0003"}) {
 		t.Errorf("SearchCurrent = %v", got)
+	}
+}
+
+// F-0750 crit. 10: an index marked by a cerne that knew the questions of the
+// notes alone is rebuilt whole, once.
+func TestIndexWithNoteQuestionsAloneIsRebuiltOnce(t *testing.T) {
+	repo, _ := seedQuestions(t)
+	for _, args := range [][]string{{"init", "-q"}, {"add", "."}, {"-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "x"}} {
+		cmd := exec.Command("git", args...)
+		cmd.Dir = repo
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v\n%s", args, err, out)
+		}
+	}
+	db := filepath.Join(t.TempDir(), "index.db")
+	if err := Rebuild(repo, db, time.Time{}); err != nil || !HasWorks(db) {
+		t.Fatalf("a fresh index: %v", err)
+	}
+	raw, err := sql.Open("sqlite", dsn(db))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer raw.Close()
+	if _, err := raw.Exec(`UPDATE meta SET key = 'questions_head' WHERE key = 'asked_head'`); err != nil {
+		t.Fatal(err)
+	}
+	if HasWorks(db) {
+		t.Error("HasWorks = true with the mark of the notes alone")
+	}
+	if err := Update(repo, db, []string{"N-0001"}, time.Time{}); err == nil {
+		t.Error("Update filled an old index")
+	}
+	if err := Rebuild(repo, db, time.Time{}); err != nil || !HasWorks(db) {
+		t.Errorf("after the rebuild: %v", err)
 	}
 }

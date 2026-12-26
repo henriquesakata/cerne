@@ -127,7 +127,7 @@ func TestNoteQuestionsFile(t *testing.T) {
 		t.Errorf("commits %d → %d, want one", before, once)
 	}
 	out, err = run(good)
-	if err != nil || !strings.HasPrefix(out, "Every note already has these questions.\n") || head() != once {
+	if err != nil || !strings.HasPrefix(out, "Every one of them already has these questions.\n") || head() != once {
 		t.Errorf("again = %q, %v, head %d", out, err, head())
 	}
 
@@ -198,5 +198,85 @@ func TestNoteQuestionsSupersedeAndMerge(t *testing.T) {
 	}
 	if !strings.Contains(out, "did not fit (5 at most): b4\n") {
 		t.Errorf("out:\n%s", out)
+	}
+}
+
+// askedOf reads the questions of a decision or a runbook.
+func askedOf(t *testing.T, repoDir, id string) []string {
+	t.Helper()
+	qs, err := questionsOf(repoDir, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return qs
+}
+
+// F-0750 crit. 1: a decision and a runbook keep questions by the rules of a
+// note, and the search finds them by those with the weight of the title.
+func TestDecisionAndRunbookQuestions(t *testing.T) {
+	projDir, _, repoDir := setupProject(t)
+	mustCerne(t, "decision", "new", "Postgres", "--component", "cli", "--dir", projDir)
+	mustCerne(t, "runbook", "new", "Publicar", "--dir", projDir)
+	mustCerne(t, "note", "new", "Moeda", "--component", "cli", "--dir", projDir)
+	for kind, id := range map[string]string{"decision": "D-0001", "runbook": "RB-0001"} {
+		out := mustCerne(t, kind, "questions", id, "qual  "+kind+" guarda pedidos?", "dois", "--dir", projDir)
+		if want := []string{"qual " + kind + " guarda pedidos?", "dois"}; !slices.Equal(askedOf(t, repoDir, id), want) || !strings.HasPrefix(out, id+" questions:\n") {
+			t.Errorf("%s = %q\n%s", id, askedOf(t, repoDir, id), out)
+		}
+		if out := mustCerne(t, "show", id, "--dir", projDir); !strings.Contains(out, "question: qual "+kind+" guarda pedidos?\n") {
+			t.Errorf("show:\n%s", out)
+		}
+		if out := mustCerne(t, "search", kind+" guarda pedidos", "--dir", projDir); !strings.Contains(out, "In force now:\n"+id+" ") {
+			t.Errorf("search by the question of %s:\n%s", id, out)
+		}
+		if _, err := execCerne(t, kind, "questions", id, "1", "2", "3", "4", "5", "6", "--dir", projDir); err == nil {
+			t.Errorf("%s took a sixth", id)
+		}
+		if _, err := execCerne(t, kind, "questions", "N-0001", "x", "--dir", projDir); err == nil {
+			t.Errorf("%s questions took a note", kind)
+		}
+		if ev, err := store.ReadEventsOfType(repoDir, kind+".questions"); err != nil || len(ev) != 1 {
+			t.Errorf("%s.questions events = %d, %v; want 1", kind, len(ev), err)
+		}
+	}
+	table := filepath.Join(t.TempDir(), "q.tsv")
+	if err := os.WriteFile(table, []byte("D-0001\ta\nRB-0001\tb\nN-0001\tc\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if out := mustCerne(t, "decision", "questions", "--file", table, "--dir", projDir); !strings.HasPrefix(out, "✓ 3 entries updated — already synced.\n") {
+		t.Errorf("table: %q", out)
+	}
+	for id, want := range map[string]string{"D-0001": "a", "RB-0001": "b", "N-0001": "c"} {
+		if got := askedOf(t, repoDir, id); !slices.Equal(got, []string{want}) {
+			t.Errorf("%s = %q", id, got)
+		}
+	}
+	mustCerne(t, "decision", "retire", "D-0001", "--reason", "r", "--dir", projDir)
+	if _, err := execCerne(t, "decision", "questions", "D-0001", "x", "--dir", projDir); err == nil || !strings.Contains(err.Error(), "active decision") {
+		t.Errorf("a retired decision took a question: %v", err)
+	}
+}
+
+// F-0750 crit. 1 (erratum): the one that replaces another inherits its
+// questions, after its own and up to five; the rest are named.
+func TestDecisionAndRunbookInheritQuestions(t *testing.T) {
+	projDir, _, repoDir := setupProject(t)
+	for kind, prefix := range map[string]string{"decision": "D", "runbook": "RB"} {
+		old, heir := prefix+"-0001", prefix+"-0002"
+		mustCerne(t, kind, "new", "Alfa sobre binários", "--dir", projDir)
+		mustCerne(t, kind, "new", "Beta de outro assunto", "--dir", projDir)
+		mustCerne(t, kind, "questions", old, "a1", "a2", "a3", "a4", "--dir", projDir)
+		mustCerne(t, kind, "questions", heir, "b1", "A1", "--dir", projDir)
+		out := mustCerne(t, kind, "supersede", old, "--by", heir, "--reason", "r", "--dir", projDir)
+		if got := askedOf(t, repoDir, heir); !slices.Equal(got, []string{"b1", "A1", "a2", "a3", "a4"}) || strings.Contains(out, "did not fit") {
+			t.Errorf("%s = %q\n%s", heir, got, out)
+		}
+		last := prefix + "-0003"
+		mustCerne(t, kind, "new", "Gama sobre a fila", "--dir", projDir)
+		mustCerne(t, kind, "questions", last, "c1", "--dir", projDir)
+		out = mustCerne(t, kind, "supersede", heir, "--by", last, "--reason", "r", "--dir", projDir)
+		if got := askedOf(t, repoDir, last); len(got) != 5 || !strings.Contains(out, last+" questions that did not fit (5 at most): a4\n") {
+			t.Errorf("%s = %q\n%s", last, got, out)
+		}
 	}
 }

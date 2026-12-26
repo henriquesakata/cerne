@@ -31,6 +31,7 @@ func newRunbookCmd() *cobra.Command {
 	cmd.AddCommand(newRunbookSupersedeCmd(&dir), legacyName(newRunbookSupersedeCmd(&dir), "substituir"))
 	cmd.AddCommand(newRunbookRetireCmd(&dir))
 	cmd.AddCommand(verbs.MarkChat(newRunbookKeepCmd(&dir)))
+	cmd.AddCommand(verbs.MarkChat(newQuestionsCmd(&dir, "runbook", "RB")))
 	cmd.AddCommand(verbs.MarkLocal(newRunbookMigrateCmd(&dir)))
 	cmd.AddCommand(verbs.MarkChat(newErrataCmd(&dir)))
 	cmd.AddCommand(verbs.MarkLocal(newRunbookDecideCmd(&dir)))
@@ -225,6 +226,7 @@ func runRunbookSupersede(cmd *cobra.Command, dir, id, by, reason string) error {
 		return err
 	}
 	fmt.Fprintf(cmd.OutOrStdout(), "%s: %s → %s\n", out.ID, out.From, out.To)
+	printLeftQuestions(cmd.OutOrStdout(), ctx.repoDir, []string{id}, by)
 	return nil
 }
 

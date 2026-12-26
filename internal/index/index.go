@@ -72,7 +72,7 @@ func experienceOf(repoDir string) func() func(store.Feature) string {
 type row struct {
 	entityID, kind, doc, state, title, body, supersededBy string
 	when                                                  []string // an active note's declared triggers (F-0457)
-	questions                                             string   // a note's, one per line (F-0742)
+	questions                                             string   // one per line (F-0742, F-0750)
 }
 
 // Result is one search hit, ordered by bm25 rank.
@@ -197,13 +197,13 @@ func cloneHead(repoDir string) string {
 }
 
 // setHead records the clone head the index now reflects, in the caller's
-// transaction (the same one that wrote synced_at), and marks that the notes'
-// questions and the lessons pages are indexed up to it (hasQuestionsSQL).
+// transaction (the same one that wrote synced_at), and marks that every
+// question and the lessons pages are indexed up to it (hasQuestionsSQL).
 func setHead(tx *sql.Tx, head string) error {
 	if head == "" {
 		return nil
 	}
-	_, err := tx.Exec(`INSERT OR REPLACE INTO meta (key, value) VALUES ('indexed_head', ?), ('questions_head', ?), ('lessons_head', ?)`, head, head, head)
+	_, err := tx.Exec(`INSERT OR REPLACE INTO meta (key, value) VALUES ('indexed_head', ?), ('asked_head', ?), ('lessons_head', ?)`, head, head, head)
 	return err
 }
 
@@ -377,18 +377,19 @@ func IDsFromPaths(paths []string) []string {
 	return slices.Sorted(maps.Keys(seen))
 }
 
-// hasQuestionsSQL is 1 when the index has every note's questions (F-0742): the
-// column, and the mark setHead leaves at the head last indexed. An older cerne
-// writing to the same index moves indexed_head alone and inserts rows without
-// questions, so the two differ until a rebuild. The lessons pages (F-0752) have
+// hasQuestionsSQL is 1 when the index has the questions of every note (F-0742),
+// decision and runbook (F-0750): the column, and the mark setHead leaves at the
+// head last indexed. An older cerne writing to the same index moves
+// indexed_head without the mark (questions_head when it knew the notes' alone)
+// and inserts rows without questions, so the two differ until a rebuild. The lessons pages (F-0752) have
 // a mark of their own, for a cerne that knows the questions and not them.
 const hasQuestionsSQL = `SELECT count(*) FROM pragma_table_info('docs') WHERE name = 'questions'
-	AND (SELECT value FROM meta WHERE key = 'indexed_head') IS (SELECT value FROM meta WHERE key = 'questions_head')
+	AND (SELECT value FROM meta WHERE key = 'indexed_head') IS (SELECT value FROM meta WHERE key = 'asked_head')
 	AND (SELECT value FROM meta WHERE key = 'indexed_head') IS (SELECT value FROM meta WHERE key = 'lessons_head')`
 
 // errNoQuestions makes Update fail on an index without them, so the caller
 // rebuilds it whole.
-var errNoQuestions = errors.New("index lacks note questions; rebuild it")
+var errNoQuestions = errors.New("index lacks questions; rebuild it")
 
 // Search runs an FTS5 MATCH query against the index at dbPath and returns up
 // to limit results ordered by bm25 rank. The user string is passed through
@@ -790,7 +791,7 @@ func featureRows(repoDir string, f store.Feature, parentsOf func() map[string]bo
 
 func decisionRow(repoDir string, d store.Decision) (row, error) {
 	r := row{entityID: d.ID, kind: "decision", state: string(d.State),
-		title: d.Title, supersededBy: d.SupersededBy}
+		title: d.Title, supersededBy: d.SupersededBy, questions: strings.Join(d.Questions, "\n")}
 	body, exists, err := readDoc(filepath.Join(repoDir, "content", "decisions", d.ID+".md"))
 	if err != nil {
 		return r, err
@@ -821,7 +822,7 @@ func referenceRow(repoDir string, ref store.Reference) (row, error) {
 
 func runbookRow(repoDir string, rb store.Runbook) (row, error) {
 	r := row{entityID: rb.ID, kind: "runbook", state: string(rb.State),
-		title: rb.Title, supersededBy: rb.SupersededBy}
+		title: rb.Title, supersededBy: rb.SupersededBy, questions: strings.Join(rb.Questions, "\n")}
 	body, exists, err := readDoc(filepath.Join(repoDir, "content", "runbooks", rb.ID+".md"))
 	if err != nil {
 		return r, err

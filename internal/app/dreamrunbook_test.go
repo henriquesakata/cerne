@@ -255,7 +255,7 @@ func TestBuildDreamPrompt_OffersTheRunbookKind(t *testing.T) {
 func runbookQueued(t *testing.T, keeps string) (repo, proj, cache string, note store.Note) {
 	t.Helper()
 	repo, proj, cache = notesProject(t, map[string]string{"a.go": "package a\n"})
-	seedNotes(t, repo, proj, store.Note{ID: "N-0001", Title: "Release by hand", Reason: "Tag, push, check.", Informs: []string{"D-0001"}, Facets: []string{"infra"}, Components: []string{"cli"}, When: []string{"bash:git tag"}})
+	seedNotes(t, repo, proj, store.Note{ID: "N-0001", Title: "Release by hand", Reason: "Tag, push, check.", Informs: []string{"D-0001"}, Facets: []string{"infra"}, Components: []string{"cli"}, When: []string{"bash:git tag"}, Questions: []string{"how do I ship?"}})
 	seedRunbook(t, repo, proj, "Something else entirely")
 	pass, _, err := BuildDreamNotes(repo, proj, cache, "", notesFile, time.Now())
 	if err != nil {
@@ -297,6 +297,9 @@ func TestAcceptDream_ARunbookTakesTheNoteOutInOneCommit(t *testing.T) {
 	rb, err := store.LoadRunbook(repo, got.ID)
 	if err != nil || rb.State != domain.RunbookActive || rb.Title != "Cut a release" || !slices.Equal(rb.Components, note.Components) || !slices.Equal(rb.Facets, note.Facets) {
 		t.Fatalf("runbook %+v, %v", rb, err)
+	}
+	if !slices.Equal(rb.Questions, note.Questions) { // F-0750 crit. 1: the note leaves its questions to it
+		t.Errorf("questions = %q", rb.Questions)
 	}
 	body, _ := store.LoadRunbookContent(repo, rb.ID)
 	for _, w := range []string{"S3.", "[[N-0001]]", "[[D-0001]]", "lint:ok-superseded N-0001"} {

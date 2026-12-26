@@ -8,10 +8,11 @@ import (
 	"unicode/utf8"
 )
 
-// A note keeps the questions it answers (F-0742), in the words of who asks:
-// the search reads them with the title's weight.
+// A note, a decision and a runbook keep the questions they answer (F-0742,
+// F-0750), in the words of who asks: the search reads them with the title's
+// weight.
 
-// QuestionsMax caps the questions of a note; each is one line of at most
+// QuestionsMax caps the questions of an entity; each is one line of at most
 // GistMax runes.
 const QuestionsMax = 5
 
@@ -51,7 +52,7 @@ func NormalizeQuestions(in []string) ([]string, error) {
 		out = append(out, q)
 	}
 	if out = DedupeQuestions(out); len(out) > QuestionsMax {
-		return nil, fmt.Errorf("%w: %d, a note keeps %d at most", ErrTooManyQuestions, len(out), QuestionsMax)
+		return nil, fmt.Errorf("%w: %d, the cap is %d", ErrTooManyQuestions, len(out), QuestionsMax)
 	}
 	return out, nil
 }
