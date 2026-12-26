@@ -4,7 +4,7 @@
 # Offline and read-only: each delivered card is measured on a throwaway copy of
 # the backend as it was right before the card started.
 #
-# usage: scripts/note-relevance.sh <cache-dir> [cerne-binary]... --until YYYY-MM-DD [--since YYYY-MM-DD|INSTANT] [--sample N] [--jobs N]
+# usage: scripts/note-relevance.sh <cache-dir> [cerne-binary]... --until YYYY-MM-DD [--since YYYY-MM-DD|INSTANT] [--sample N] [--jobs N] [--conditions]
 #   cache-dir      a cerne project cache (holds repo/), e.g. ~/Library/Caches/cerne/cerne
 #   cerne-binary   defaults to `cerne` on PATH; with more than one, all are measured on
 #                  the same cards and each is compared with the first
@@ -16,6 +16,13 @@
 #   --jobs         cards measured at once (default: half the cores); a card costs some 9 s
 #                  of CPU for the search index, once for the binaries that build the same one,
 #                  and 2 s per binary
+#   --conditions   after a change of conditions (cerne note when): the binaries after the
+#                  first see each note with the condition and the gist it has at the cut-off
+#                  (the ones of the note that replaced it, when it was rewritten or merged),
+#                  and the commands and edits of each card, from this machine's transcripts,
+#                  are replayed on both, to count what a condition brings on time (F-0748).
+#                  Optimistic when the conditions came from what these cards missed. Run it
+#                  from a checkout of cerne: the replay is ./tools/notereplay
 #
 # The cache's notedelivery.ndjson, when there is one, is part of what a card
 # could see: each card is measured with the lines dated before its start, so a
@@ -80,6 +87,7 @@ ap.add_argument("bins", metavar="cerne-binary", nargs="*")
 ap.add_argument("--until", required=True, metavar="YYYY-MM-DD", type=datetime.date.fromisoformat)
 ap.add_argument("--since", metavar="YYYY-MM-DD|INSTANT", type=str)
 ap.add_argument("--jobs", type=int, default=max(1, (os.cpu_count() or 2) // 2))
+ap.add_argument("--conditions", action="store_true")
 ap.add_argument("--sample", type=int, metavar="N")
 args = ap.parse_intermixed_args()
 try:
@@ -96,6 +104,8 @@ for b in args.bins or ["cerne"]:
     if not path:
         ap.error(f"no such binary: {b}")
     bins.append(os.path.abspath(path))
+if args.conditions and len(bins) < 2:
+    ap.error("--conditions compares two binaries or more")
 source = os.path.abspath(os.path.join(args.cache, "repo"))
 if not os.path.isdir(os.path.join(source, ".git")):
     ap.error(f"no backend clone at {source}")
@@ -361,16 +371,60 @@ def index_builders(slot, before):
     return builders
 
 
+def conditions(tree, commit, note):
+    """What --conditions carries to an older backend: when a note holds and its gist."""
+    n = tree.entity(commit, "notes", note)
+    for _ in range(9):  # a note rewritten or merged since holds when the one in its place does
+        if n.get("state") == "active" or not n.get("superseded_by"):
+            break
+        n = tree.entity(commit, "notes", n["superseded_by"])
+    return {"when": n.get("when") or [], "gist": n.get("gist") or ""} if n.get("state") == "active" else None
+
+
+def carry(repo):
+    """Gives the notes in force in repo the conditions and gists of the cut-off."""
+    folder = f"{repo}/entities/notes"
+    for name in os.listdir(folder):
+        now = latest.get(name.removesuffix(".json"))
+        with open(f"{folder}/{name}") as f:
+            note = json.load(f)
+        if now and note.get("state") == "active":
+            with open(f"{folder}/{name}", "w") as f:
+                json.dump({**note, **now}, f)
+
+
+def replayed(cases):
+    """(card, side) -> the notes the card's own commands and edits bring, for the
+    cards with a transcript: the first side by the conditions of the card's
+    start, the second by the ones of the cut-off."""
+    tree, cards = Tree(base), {}
+    for id, before, *_ in cases:
+        active = []
+        for path in git(base, "ls-tree", "-r", "--name-only", before, "entities/notes").split():
+            note = os.path.basename(path).removesuffix(".json")
+            was = conditions(tree, before, note)
+            if was and tree.entity(before, "notes", note).get("state") == "active":  # one already replaced brings nothing
+                active.append((note, was["when"], (latest.get(note) or was)["when"]))
+        cards[id] = [[{"id": note, "when": w[side]} for note, *w in active] for side in (0, 1)]
+    p = subprocess.run(["go", "run", "./tools/notereplay", os.path.abspath(args.cache), os.getcwd()], input=json.dumps(cards), stdout=subprocess.PIPE, text=True)
+    if p.returncode:
+        sys.exit("the replay of the transcripts failed")
+    return {(id, side): set(notes) for id, sides in json.loads(p.stdout).items() for side, notes in enumerate(sides)}
+
+
 def measure(case):
     id, before, _, at, _ = case
     slot = slots.get()
     try:
         repo = f"{slot}/cache/{project}/repo"
         git(repo, "checkout", "-q", "-f", "-B", "main", before)
-        packs, built = [None] * len(bins), None
-        for builder, n in sorted(zip(builders, range(len(bins)))):  # one build per distinct index
+        packs, built, carried = [None] * len(bins), None, False
+        for now, builder, n in sorted((args.conditions and n > 0, b, n) for n, b in enumerate(builders)):  # one build per distinct index
             name = NAMES[n]
             try:
+                if now and latest and not carried:
+                    carry(repo)
+                    built, carried = None, True
                 if built != builder:
                     build_index(bins[builder], slot)
                     built = builder
@@ -405,6 +459,13 @@ try:
     log = delivery_log()
     cases, left, on_time = find_cases(base, cut)
     found, newest = len(cases), cases[-1:]
+    latest = {}
+    if args.conditions:
+        tree = Tree(base)
+        for path in git(base, "ls-tree", "-r", "--name-only", cut, "entities/notes").split():
+            note = os.path.basename(path).removesuffix(".json")
+            latest[note] = conditions(tree, cut, note)
+        latest = {note: now for note, now in latest.items() if now}
     if args.sample and args.sample < found:
         cases = sorted(cases, key=lambda case: hashlib.sha256(case[0].encode()).digest())[:args.sample]
     slots = queue.Queue()
@@ -417,6 +478,7 @@ try:
             f.write(f"project_id = {json.dumps(project)}\nbackend = {json.dumps(repo)}\n")
         slots.put(slot)
     builders = index_builders(slot, newest[0][1]) if len(bins) > 1 and newest else [0]
+    came = replayed(cases) if args.conditions else {}
     measured, learned = [], []
     with ThreadPoolExecutor(jobs) as pool:
         try:
@@ -509,6 +571,24 @@ for top in CUTS:
     print(f"expected notes in the {f'top {top}' if top else 'package'}: " + "  ".join(cells))
     for move in moves:
         print(move)
+if args.conditions:
+    told = [c for c in measured if (c[0], 0) in came]
+    keys = [(id, note) for id, notes, _ in told for note in notes]
+    got = [{k for k in keys if side[k][0] or k[1] in came[k[0], min(n, 1)]} for n, side in enumerate(places)]
+    print(f"with the commands and edits of the {len(told)} cards that have a transcript ({len(measured) - len(told)} have none and stay out):")
+    for n, (name, hit) in enumerate(zip(NAMES, got)):
+        line = f"  {name} package or on time: {len(hit)}/{len(keys)}, {sum(1 for k in hit if not places[n][k][0])} of them only on time"
+        if n:
+            line += f"; diff {len(hit) - len(got[0]):+d} notes"
+            for verb, moved in (("gained", hit - got[0]), ("lost", got[0] - hit)):
+                if moved:
+                    line += f"\n    {verb}: " + ", ".join(" ".join(k) for k in sorted(moved))
+        print(line)
+    for n in range(len(bins)):
+        shared = [sum(ring == "c" for _, ring in packs[m]) for _, _, packs in measured for m in (0, n)]
+        first, mine = sum(shared[::2]), sum(shared[1::2])
+        brought = sum(len(came[c[0], min(n, 1)]) for c in told) / max(1, len(told))
+        print(f"  {NAMES[n]} notes a shared component alone brings: {mine}" + (f" ({100 * (mine - first) / first:+.1f}%)" if n and first else "") + f"; notes a condition brings on time, per card: {brought:.1f}")
 for n in range(1, len(bins)):
     pairs = [(id, [note for note, _ in packs[0]], [note for note, _ in packs[n]]) for id, _, packs in sorted(measured)]
     changed = [id for id, a, b in pairs if a != b]

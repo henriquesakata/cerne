@@ -2,13 +2,20 @@ package cli
 
 import (
 	"database/sql"
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/henriquesakata/cerne/internal/app"
+	"github.com/henriquesakata/cerne/internal/cost"
 	"github.com/henriquesakata/cerne/internal/project"
+
+	"github.com/henriquesakata/cerne/internal/domain"
+
+	"github.com/henriquesakata/cerne/internal/store"
 )
 
 // toolNotesProject is a project whose notes declare bash: triggers, created
@@ -67,6 +74,7 @@ func TestToolNotesEmits(t *testing.T) {
 // TestHookToolNotesBefore (F-0457 criteria 6, 9): a matching command gets the
 // block in the PreToolUse envelope, longest trigger first, capped at 3, once
 // per session; never a deny; no network.
+// F-0748 crit. 6: one line with what to do, once per session.
 func TestHookToolNotesBefore(t *testing.T) {
 	projDir, _ := toolNotesProject(t,
 		[]string{"Any git", "bash:git"},
@@ -90,6 +98,9 @@ func TestHookToolNotesBefore(t *testing.T) {
 		ctx := c.HookSpecificOutput.AdditionalContext
 		if !strings.HasPrefix(ctx, "cerne notes on `git tag`:\n- N-0004 — Tags trigger release\n- N-0003 — Signed tags\n- N-0002 — Tag on the merge commit") {
 			t.Fatalf("%s block:\n%s", format, ctx)
+		}
+		if !strings.HasSuffix(ctx, "\n(+1: cerne note list --when 'bash:git tag && git')") { // F-0748 crit. 7
+			t.Fatalf("%s: the notes left out are not counted:\n%s", format, ctx)
 		}
 		if strings.Contains(ctx, "N-0001") || strings.Contains(ctx, "N-0005") {
 			t.Fatalf("%s: beyond the cap of 3 or unmatched:\n%s", format, ctx)
@@ -515,5 +526,106 @@ func TestHookToolNotesHintSilent(t *testing.T) {
 	}
 	if len(app.SeenNotes(filepath.Dir(repoDir), "sess-q")) != 0 {
 		t.Error("silence marked something as seen")
+	}
+}
+
+// F-0748 crit. 7: past the cap, the notes that helped a delivered card on that
+// command, or on that file, come first; the ones left out are not marked seen.
+func TestHookNotesThatHelpedThereComeFirst(t *testing.T) {
+	projDir, repoDir := toolNotesProject(t,
+		[]string{"First of the tag", "bash:git tag", "edit:src/**"},
+		[]string{"Second", "bash:git tag", "edit:src/**"},
+		[]string{"Third", "bash:git tag", "edit:src/**"},
+		[]string{"Fourth", "bash:git tag", "edit:src/**"},
+	)
+	ev := domain.NewEvent("F-0001", "feature.note_feedback", map[string]string{"helped": "N-0001", "noise": "",
+		"contexts": `{"N-0001":["bash:git tag","path:src/a.go"]}`}, "agent")
+	if err := store.AppendEvent(repoDir, ev); err != nil {
+		t.Fatal(err)
+	}
+	out, _ := execCerneStdin(t, bashJSON(t, "s1", projDir, "git tag v1"), "hook", "tool-notes")
+	ctx := channelEnvelope(t, out).HookSpecificOutput.AdditionalContext
+	if !strings.HasPrefix(ctx, "cerne notes on `git tag`:\n- N-0001 — First of the tag\n- N-0004") || !strings.HasSuffix(ctx, "(+1: cerne note list --when 'bash:git tag')") {
+		t.Errorf("command:\n%s", ctx)
+	}
+	out, _ = execCerneStdin(t, bashJSON(t, "s1", projDir, "git tag v2"), "hook", "tool-notes")
+	if ctx = channelEnvelope(t, out).HookSpecificOutput.AdditionalContext; ctx != "cerne notes on `git tag`:\n- N-0002 — Second" {
+		t.Errorf("the one left out:\n%s", ctx)
+	}
+	if block, ids := pathNotesBlock(filepath.Dir(repoDir), repoDir, projDir, "s2", "src/b.go", ""); len(ids) != 3 || ids[0] == "N-0001" {
+		t.Errorf("another file: %v\n%s", ids, block)
+	}
+	if block, ids := pathNotesBlock(filepath.Dir(repoDir), repoDir, projDir, "s3", "src/a.go", ""); len(ids) != 3 || ids[0] != "N-0001" {
+		t.Errorf("that file: %v\n%s", ids, block)
+	}
+}
+
+// F-0748 crit. 7: the answer a card gives by the CLI, about a note the hook
+// itself delivered, is what puts the note first; an answer from before the
+// context named the trigger counts too.
+func TestHookNoteThatHelpedOnACommandComesFirst(t *testing.T) {
+	for _, old := range []bool{false, true} {
+		projDir, repoDir := toolNotesProject(t, []string{"First of the tag", "bash:git tag"})
+		cache := filepath.Dir(repoDir)
+		id := newFeature(t, projDir, "Feature A", 1)
+		if err := cost.AppendBind(cache, cost.Bind{Session: "s1", Entity: id, Harness: cost.HarnessClaudeCode, TS: time.Now().Add(-time.Hour)}); err != nil {
+			t.Fatal(err)
+		}
+		if old {
+			app.RecordNoteDeliveries(cache, time.Now(), app.DeliveryBash, "git tag", "s1", []string{"N-0001"})
+		} else if out, err := execCerneStdin(t, bashJSON(t, "s1", projDir, "git tag v1"), "hook", "tool-notes"); err != nil || !strings.Contains(out, "N-0001") {
+			t.Fatalf("%v\n%s", err, out)
+		}
+		f, err := store.LoadFeature(repoDir, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		f.State = domain.StateDone
+		if err := store.SaveFeature(repoDir, f); err != nil {
+			t.Fatal(err)
+		}
+		commitBackend(t, repoDir)
+		mustCerne(t, "note", "feedback", id, "--helped", "N-0001", "--dir", projDir)
+		for _, n := range []string{"Second of it", "Third thing", "Fourth matter"} {
+			mustCerne(t, "note", "new", n, "--when", "bash:git tag", "--dir", projDir)
+		}
+		out, _ := execCerneStdin(t, bashJSON(t, "s2", projDir, "git tag v2"), "hook", "tool-notes")
+		if ctx := channelEnvelope(t, out).HookSpecificOutput.AdditionalContext; !strings.HasPrefix(ctx, "cerne notes on `git tag`:\n- N-0001") {
+			t.Errorf("old answer %v:\n%s", old, ctx)
+		}
+	}
+}
+
+// F-0748 crit. 7, 8: the commands the hook and the package print list exactly
+// the notes they count.
+func TestNoteListByCondition(t *testing.T) {
+	projDir, _ := toolNotesProject(t,
+		[]string{"On the tag", "bash:git tag"},
+		[]string{"On the push", "bash:git push"},
+		[]string{"On a file", "edit:src/**"},
+		[]string{"On its subject", "subject"},
+		[]string{"With no condition"},
+	)
+	for when, want := range map[string]string{
+		"bash:git tag && git push": "N-0001 N-0002", "bash": "N-0001 N-0002", "edit": "N-0003", "edit:src/a.go": "N-0003", "subject": "N-0004", "always": "",
+	} {
+		out, err := execCerne(t, "note", "list", "--json", "--when", when, "--dir", projDir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got struct{ Notes []struct{ ID string } }
+		if err := json.Unmarshal([]byte(out), &got); err != nil {
+			t.Fatal(err)
+		}
+		ids := []string{}
+		for _, n := range got.Notes {
+			ids = append(ids, n.ID)
+		}
+		if strings.Join(ids, " ") != want {
+			t.Errorf("--when %q = %v, want %q", when, ids, want)
+		}
+	}
+	if _, err := execCerne(t, "note", "list", "--when", "git tag", "--dir", projDir); err == nil {
+		t.Error("a value that is no condition is accepted")
 	}
 }

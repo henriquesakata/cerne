@@ -1243,7 +1243,10 @@ func pathNotesBlock(cacheDir, repoDir, projDir, sess, rel, suffix string) (strin
 	if len(fresh) == 0 {
 		return "", nil
 	}
-	shown := fresh[:min(3, len(fresh))]
+	shown := firstThree(repoDir, fresh, func(n app.PathNote) string { return n.ID }, func(c string) bool {
+		p, ok := strings.CutPrefix(c, "path:")
+		return ok && domain.PathTriggerScore("edit:"+p, rel) > 0 // the file, or a folder it is in
+	})
 	var ids []string
 	for _, n := range shown {
 		ids = append(ids, n.ID)
@@ -1262,11 +1265,7 @@ func pathNotesBlock(cacheDir, repoDir, projDir, sess, rel, suffix string) (strin
 	}
 	// Same basis as `note list --path`: every match beyond the ones listed here.
 	if rest := len(notes) - len(shown); rest > 0 {
-		hint := rel
-		if strings.ContainsAny(hint, " \t'\"") {
-			hint = "'" + strings.ReplaceAll(hint, "'", `'\''`) + "'"
-		}
-		fmt.Fprintf(&b, "\n(+%d: cerne note list --path %s)", rest, hint)
+		fmt.Fprintf(&b, "\n(+%d: cerne note list --path %s)", rest, shellArg(rel))
 	}
 	return b.String(), ids
 }

@@ -18,6 +18,8 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
   or was learned again. `cerne dream pending` and the Dreaming screen group
   those proposals by condition, with the evidence and in how many past cards
   each would have fired.
+- `cerne note list --when <condition>` lists the notes that hold then: `always`,
+  `subject`, `edit`, `bash`, `edit:<path>` or `'bash:<command>'`.
 - A note keeps the questions it answers, up to 5: `cerne note new --question`,
   `cerne note questions <id> "<question>"...` and, for many notes in one commit,
   `cerne note questions --file <table>`. `cerne search` finds the note by them.
@@ -36,6 +38,13 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
 
 ### Changed
 
+- `cerne context` follows the condition of each note. The `always` notes come
+  in every package, up to ten, and the budget never cuts them. A `subject` note
+  is counted, not listed, and so is an `edit:` one once the card has a plan:
+  the hook brings it when the file is edited. A linked note always comes.
+- The notes shown on a command or an edit put first the ones that helped a
+  card there. A command's notice now says how many it left out and how to list
+  them.
 - A `bash:` trigger now matches the command that runs, at its start (after
   `sudo`, `env`, `rtk` and the like), and no longer words inside a quoted
   argument, a heredoc or the middle of another command.

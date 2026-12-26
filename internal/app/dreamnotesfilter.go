@@ -573,7 +573,7 @@ func IngestDreamNotes(repoDir, projDir string, pass DreamNotesPass, answered int
 	var cards []string
 	var acts map[string]cost.Actions
 	if slices.ContainsFunc(raw, func(r RawDreamNote) bool { return r.Kind == dreamKindTrigger && len(r.When) > 0 }) {
-		cards, acts = firedCards(repoDir, projDir)
+		cards, acts = PastCardActions(repoDir, projDir)
 	}
 	err := MutateAndSnapshot(repoDir, projDir, func() (string, error) {
 		queue, err := store.LoadDreamProposals(repoDir)
