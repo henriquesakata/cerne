@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -165,6 +166,22 @@ type Decision struct {
 	Review     *Review    `json:"review,omitempty"`
 	CreatedAt  time.Time  `json:"created_at"`
 	UpdatedAt  time.Time  `json:"updated_at"`
+}
+
+// DirectionComponent marks the decision that says where the project goes
+// (F-0749); at most one active decision carries it.
+const DirectionComponent = "direction"
+
+// IsDirection reports the direction of the project, in any state.
+func (d Decision) IsDirection() bool { return slices.Contains(d.Components, DirectionComponent) }
+
+// ConfirmedAt is when a person last confirmed the decision ('cerne decision
+// keep'); zero when nobody did, or only an agent.
+func (d Decision) ConfirmedAt() time.Time {
+	if d.ReviewedAt == nil || d.Review != nil && d.Review.Agent {
+		return time.Time{}
+	}
+	return *d.ReviewedAt
 }
 
 // Runbook is the persisted form of a runbook entity: an actionable operational

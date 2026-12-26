@@ -73,6 +73,9 @@ func CreateDecision(repoDir, projDir, title, body string, informs, facets, compo
 			CreatedAt:  now,
 			UpdatedAt:  now,
 		}
+		if err := refuseSecondDirection(repoDir, d); err != nil {
+			return "", err
+		}
 		if err := store.SaveDecision(repoDir, d); err != nil {
 			return "", err
 		}
@@ -120,7 +123,8 @@ func TransitionDecision(repoDir, projDir, id, by, reason string) (DecisionOutcom
 		if by == id {
 			return "", fmt.Errorf("--by cannot be the decision itself (%s)", id)
 		}
-		if _, err := store.LoadDecision(repoDir, by); errors.Is(err, store.ErrNotFound) {
+		heir, err := store.LoadDecision(repoDir, by)
+		if errors.Is(err, store.ErrNotFound) {
 			return "", fmt.Errorf("decision %s (--by) not found in backend", by)
 		} else if err != nil {
 			return "", err
@@ -141,6 +145,21 @@ func TransitionDecision(repoDir, projDir, id, by, reason string) (DecisionOutcom
 		ev := domain.NewEvent(id, "decision.superseded", map[string]string{"by": by, "reason": reason}, EventActor())
 		if err := store.AppendEvent(repoDir, ev); err != nil {
 			return "", err
+		}
+		// F-0749: the successor of the direction is the direction.
+		if d.IsDirection() && heir.State == domain.DecisionActive && !heir.IsDirection() {
+			heir.Components = append(heir.Components, store.DirectionComponent)
+			heir.UpdatedAt = d.UpdatedAt
+			if err := store.SaveDecision(repoDir, heir); err != nil {
+				return "", err
+			}
+			ev := domain.NewEvent(by, "decision.retagged", map[string]string{
+				"facets":     strings.Join(heir.Facets, ","),
+				"components": strings.Join(heir.Components, ","),
+			}, EventActor())
+			if err := store.AppendEvent(repoDir, ev); err != nil {
+				return "", err
+			}
 		}
 		title = d.Title
 		out = DecisionOutcome{ID: id, From: oldState, To: newState}
@@ -258,6 +277,9 @@ func RetagDecision(repoDir, projDir, id string, facets, components []string, set
 		if setComponents {
 			d.Components = domain.NormalizeComponents(components)
 			if err := checkComponents(repoDir, d.Components, force); err != nil {
+				return "", err
+			}
+			if err := refuseSecondDirection(repoDir, d); err != nil {
 				return "", err
 			}
 		}
