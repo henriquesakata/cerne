@@ -3,7 +3,6 @@ package cli
 import (
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 
 	"github.com/henriquesakata/cerne/internal/store"
@@ -28,9 +27,9 @@ func codexShell(t *testing.T, thread, session string) {
 	t.Setenv("CODEX_THREAD_ID", thread)
 }
 
-// B-0150: msg send and work handoff know the session of a Codex shell, the
-// parent's from a subagent's.
-func TestCodexShellMsgSendAndHandoff(t *testing.T) {
+// B-0150: work handoff knows the session of a Codex shell, the parent's from a
+// subagent's.
+func TestCodexShellHandoff(t *testing.T) {
 	const parent = "019b0000-0000-7000-8000-000000000001"
 	for _, tc := range []struct{ name, thread string }{
 		{"main thread", parent},
@@ -40,12 +39,6 @@ func TestCodexShellMsgSendAndHandoff(t *testing.T) {
 			projDir, _, repoDir := setupProject(t)
 			codexShell(t, tc.thread, parent)
 			startBoundWork(t, projDir, repoDir, parent, "Codex work")
-			b := startBoundWork(t, projDir, repoDir, "sess-other", "Other work", "--agent", "other")
-
-			out, err := execCerne(t, "msg", "send", "hi", "--dir", projDir)
-			if err != nil || !strings.Contains(out, "sent #1") || !strings.Contains(out, b) {
-				t.Fatalf("msg send: %v\n%s", err, out)
-			}
 			mustCerne(t, "work", "handoff", "W-0001", "--file", writeBrief(t, "Brief."), "--next", "n", "--dir", projDir)
 			h, err := store.LoadHandoff(repoDir, "HO-0001")
 			if err != nil {

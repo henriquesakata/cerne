@@ -8,11 +8,9 @@ import (
 	"path/filepath"
 	"reflect"
 	"strconv"
-	"strings"
 	"sync"
 	"time"
 
-	"github.com/henriquesakata/cerne/internal/app"
 	"github.com/henriquesakata/cerne/internal/project"
 	"github.com/henriquesakata/cerne/internal/room"
 )
@@ -73,101 +71,19 @@ func handleRoomOpen(w http.ResponseWriter, r *http.Request, projectID string) {
 	writeJSON(w, http.StatusCreated, map[string]any{"room": rm, "facilitator_id": facilitatorID})
 }
 
-// handleRoomList lists the war rooms behind the permanent channel, which is
-// always first (F-0325) — present before its first message, its participants
-// the active works.
-func handleRoomList(w http.ResponseWriter, repoDir, projectID string) {
+// handleRoomList lists the war rooms.
+func handleRoomList(w http.ResponseWriter, projectID string) {
 	m, err := roomManagerFor(projectID)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, errorBody(err.Error()))
 		return
 	}
-	cacheDir, err := project.CacheDir(projectID)
-	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, errorBody(err.Error()))
-		return
-	}
-	// The formal rooms never depend on the channel's health (critic C8): an
-	// unreadable channel is still listed, carrying its error.
-	channel := channelRoomView{Room: room.Room{ID: room.ChannelID, Permanent: true, Participants: []room.Participant{}, ActiveParticipants: []room.Participant{}}}
-	msgs, roster, err := app.ChannelRead(cacheDir, repoDir, "", time.Now().UTC())
-	if err != nil {
-		channel.Error = err.Error()
-	}
-	channel.MessageCount = len(msgs)
-	for _, r := range roster {
-		channel.Participants = append(channel.Participants, room.Participant{Nick: r.Work, Bio: r.Title})
-	}
-	rooms := []any{channel}
-	for _, r := range m.List() {
-		rooms = append(rooms, r)
-	}
-	writeJSON(w, http.StatusOK, map[string]any{"rooms": rooms})
-}
-
-// channelRoomView is the channel's entry in the room list.
-type channelRoomView struct {
-	room.Room
-	Error string `json:"error,omitempty"`
-}
-
-// handleChannelRead serves the permanent channel (F-0325): every live message
-// with its derived state, plus the channel's version. ?since=N filters like a
-// war room read. With follow=1 it long-polls: on ?version=V until the channel
-// changes at all (a delivery a hook recorded counts — that is how the UI sees
-// "delivered"), without a version until a message past since arrives.
-// ?ref=F-… keeps one card's thread (F-0486). Reading never records a delivery.
-func handleChannelRead(w http.ResponseWriter, r *http.Request, repoDir, projectID string) {
-	q := r.URL.Query()
-	since, _ := strconv.Atoi(q.Get("since"))
-	ref := q.Get("ref") // F-0486: one card's thread
-	follow := q.Get("follow") == "1"
-	want, err := strconv.ParseInt(q.Get("version"), 10, 64)
-	hasVersion := err == nil
-	cacheDir, err := project.CacheDir(projectID)
-	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, errorBody(err.Error()))
-		return
-	}
-	ch := room.OpenChannel(filepath.Join(cacheDir, "rooms"))
-	deadline := time.Now().Add(roomReadTimeout)
-	for {
-		version := ch.Version()
-		all, _, err := app.ChannelRead(cacheDir, repoDir, "", time.Now().UTC())
-		if err != nil {
-			writeJSON(w, http.StatusInternalServerError, errorBody(err.Error()))
-			return
-		}
-		out := []app.ChannelMessage{}
-		for _, m := range all {
-			if m.Seq > since && (ref == "" || m.Ref == ref) {
-				out = append(out, m)
-			}
-		}
-		remaining := time.Until(deadline)
-		done := !follow || remaining <= 0 || r.Context().Err() != nil ||
-			(hasVersion && version != want) || (!hasVersion && len(out) > 0)
-		if done {
-			writeJSON(w, http.StatusOK, map[string]any{"messages": out, "version": version})
-			return
-		}
-		ch.Wait(r.Context(), version, remaining)
-	}
+	writeJSON(w, http.StatusOK, map[string]any{"rooms": m.List()})
 }
 
 type joinRoomRequest struct {
 	Nick string `json:"nick"`
 	Bio  string `json:"bio"`
-}
-
-// refuseChannelRite answers a war-room rite (join, close, minutes,
-// facilitation) aimed at the permanent channel with 409 (F-0325).
-func refuseChannelRite(w http.ResponseWriter, id string) bool {
-	if id != room.ChannelID {
-		return false
-	}
-	writeRoomErr(w, room.ErrPermanentRoom)
-	return true
 }
 
 func writeRoomErr(w http.ResponseWriter, err error) {
@@ -192,23 +108,12 @@ func writeRoomErr(w http.ResponseWriter, err error) {
 		writeJSON(w, http.StatusConflict, errorBody(err.Error()))
 	case errors.Is(err, room.ErrNoMinutesDraft):
 		writeJSON(w, http.StatusConflict, errorBody(err.Error()+" — save one with `cerne room minutes draft <room> --minutes <path|-|{...}>`"))
-	case errors.Is(err, room.ErrPermanentRoom):
-		writeJSON(w, http.StatusConflict, errorBody(err.Error()))
-	case errors.Is(err, app.ErrNoChannelIdentity):
-		writeJSON(w, http.StatusForbidden, errorBody(err.Error()+" — run `cerne work start \"<what you are doing>\"` in that session first"))
-	case errors.Is(err, room.ErrMessageTooLong):
-		writeJSON(w, http.StatusBadRequest, errorBody(err.Error()))
-	case errors.Is(err, room.ErrChannelBusy):
-		writeJSON(w, http.StatusServiceUnavailable, errorBody(err.Error()))
 	default:
 		writeJSON(w, http.StatusInternalServerError, errorBody(err.Error()))
 	}
 }
 
 func handleRoomJoin(w http.ResponseWriter, r *http.Request, projectID, id string) {
-	if refuseChannelRite(w, id) {
-		return
-	}
 	var req joinRoomRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeJSON(w, http.StatusBadRequest, errorBody("invalid request body"))
@@ -258,9 +163,6 @@ func handleRoomResume(w http.ResponseWriter, r *http.Request, projectID, id stri
 // among the active participants. A revoked or unknown capability is a 401,
 // like resume and say.
 func handleRoomLeave(w http.ResponseWriter, r *http.Request, projectID, id string) {
-	if refuseChannelRite(w, id) {
-		return
-	}
 	var req resumeRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeJSON(w, http.StatusBadRequest, errorBody("invalid request body"))
@@ -312,73 +214,17 @@ func tooLargeRoomBody(w http.ResponseWriter, n int) bool {
 type sayRequest struct {
 	SessionID string `json:"session_id"`
 	Body      string `json:"body"`
-	// F-0486: a post from a card's page — the card and the sessions it is for.
-	Ref string   `json:"ref"`
-	To  []string `json:"to"`
 }
 
-func handleRoomSay(w http.ResponseWriter, r *http.Request, repoDir, projDir, projectID, id string) {
-	// F-0491: a post opens a turn in an idle session it cites — refuse the
-	// cross-site simple request (text/plain, no preflight) another origin's
-	// page can fire, like every other write route (F-0323 C2).
+func handleRoomSay(w http.ResponseWriter, r *http.Request, projectID, id string) {
+	// Refuse the cross-site simple request (text/plain, no preflight) another
+	// origin's page can fire, like every other write route (F-0323 C2).
 	if !sameOriginJSON(r) {
 		writeJSON(w, http.StatusForbidden, errorBody("cross-origin or non-JSON request refused"))
 		return
 	}
 	var req sayRequest
 	if !decodeRoomBody(w, r, &req) || tooLargeRoomBody(w, len(req.Body)) {
-		return
-	}
-	if id == room.ChannelID {
-		// F-0325: a post carrying a session is that session's agent, exactly
-		// like `cerne msg send` (`cerne room say channel --session` sends
-		// one); only a post with no session — the UI composer — is the human,
-		// named by the channel.human_name setting. The human's post needs
-		// the page's Origin (B-0091): it wakes the sessions it cites, and the
-		// room client always sends a session.
-		// ponytail: local trust model, like every room route — any process
-		// that can reach this localhost port may post as any session id it
-		// knows, or as the human with a forged Origin. Authenticate when the
-		// server leaves the machine.
-		if req.SessionID == "" && r.Header.Get("Origin") == "" {
-			writeJSON(w, http.StatusForbidden, errorBody(fmt.Errorf("%w: a channel post with no session signs as the human, and this one has no Origin header — an agent posts with 'cerne msg send'", errNotFromPage).Error()))
-			return
-		}
-		if strings.TrimSpace(req.Body) == "" {
-			writeJSON(w, http.StatusBadRequest, errorBody("the message cannot be empty"))
-			return
-		}
-		cacheDir, err := project.CacheDir(projectID)
-		if err != nil {
-			writeJSON(w, http.StatusInternalServerError, errorBody(err.Error()))
-			return
-		}
-		now := time.Now().UTC()
-		var msg room.Message
-		if req.SessionID != "" {
-			msg, _, err = app.ChannelSend(cacheDir, repoDir, req.SessionID, req.Ref, req.Body, now)
-			if err == nil {
-				app.ChannelWakeIdle(cacheDir, repoDir, msg, time.Now().UTC()) // F-0491: never fails the post
-			}
-			msg.Session = "" // a session id is never served
-		} else {
-			if req.Ref != "" || len(req.To) > 0 {
-				if err := checkCardRecipients(repoDir, projectID, req.Ref, req.To); err != nil {
-					writeJSON(w, http.StatusBadRequest, errorBody(err.Error()))
-					return
-				}
-			}
-			msg, err = app.ChannelPost(cacheDir, app.ChannelHumanName(projDir), req.Ref, req.To, req.Body, now)
-			if err == nil {
-				app.ChannelWakeIdle(cacheDir, repoDir, msg, time.Now().UTC()) // F-0491: never fails the post
-			}
-			msg.To = nil // session ids are never served
-		}
-		if err != nil {
-			writeRoomErr(w, err)
-			return
-		}
-		writeJSON(w, http.StatusCreated, msg)
 		return
 	}
 	if req.SessionID == "" {
@@ -408,11 +254,7 @@ type roomEventView struct {
 	Own *bool `json:"own,omitempty"`
 }
 
-func handleRoomRead(w http.ResponseWriter, r *http.Request, repoDir, projectID, id string) {
-	if id == room.ChannelID {
-		handleChannelRead(w, r, repoDir, projectID)
-		return
-	}
+func handleRoomRead(w http.ResponseWriter, r *http.Request, projectID, id string) {
 	since, _ := strconv.Atoi(r.URL.Query().Get("since")) // missing/invalid → 0, the full transcript
 	follow := r.URL.Query().Get("follow") == "1"
 
@@ -455,9 +297,6 @@ type handoffFacilitatorRequest struct {
 // atomically, so the caller can transfer control (e.g. to a human) by
 // handing over only the freshly minted id.
 func handleRoomFacilitatorHandoff(w http.ResponseWriter, r *http.Request, projectID, id string) {
-	if refuseChannelRite(w, id) {
-		return
-	}
 	var req handoffFacilitatorRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeJSON(w, http.StatusBadRequest, errorBody("invalid request body"))
@@ -486,9 +325,6 @@ type createItemRequest struct {
 // handleRoomCreateItem raises a proposal or decision-request item on behalf
 // of an authenticated participant (F-0228 criterion 2).
 func handleRoomCreateItem(w http.ResponseWriter, r *http.Request, projectID, id string) {
-	if refuseChannelRite(w, id) {
-		return
-	}
 	var req createItemRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeJSON(w, http.StatusBadRequest, errorBody("invalid request body"))
@@ -522,9 +358,6 @@ func handleRoomCreateItem(w http.ResponseWriter, r *http.Request, projectID, id 
 // handleRoomPending lists the room's open facilitation items — the
 // facilitator's triage queue, no LLM synthesis (F-0228 criterion 3).
 func handleRoomPending(w http.ResponseWriter, r *http.Request, projectID, id string) {
-	if refuseChannelRite(w, id) {
-		return
-	}
 	m, err := roomManagerFor(projectID)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, errorBody(err.Error()))
@@ -553,9 +386,6 @@ type resolveItemRequest struct {
 // handleRoomResolveItem resolves an open facilitation item; only the
 // facilitator may (F-0228 criterion 4).
 func handleRoomResolveItem(w http.ResponseWriter, r *http.Request, projectID, id, itemID string) {
-	if refuseChannelRite(w, id) {
-		return
-	}
 	var req resolveItemRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeJSON(w, http.StatusBadRequest, errorBody("invalid request body"))
@@ -586,9 +416,6 @@ type closeRoomRequest struct {
 }
 
 func handleRoomClose(w http.ResponseWriter, r *http.Request, projectID, id string) {
-	if refuseChannelRite(w, id) {
-		return
-	}
 	var req closeRoomRequest
 	if !decodeRoomBody(w, r, &req) {
 		return
@@ -652,9 +479,6 @@ const maxMinutesDraftBody = 160 << 10
 // handleRoomMinutesDraft saves the open room's shared minutes draft (T-0022)
 // for a participant session (authored as its nick) or the facilitator.
 func handleRoomMinutesDraft(w http.ResponseWriter, r *http.Request, projectID, id string) {
-	if refuseChannelRite(w, id) {
-		return
-	}
 	var req minutesDraftRequest
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, maxMinutesDraftBody)).Decode(&req); err != nil {
 		var tooBig *http.MaxBytesError
@@ -688,9 +512,6 @@ type setMinutesNoteRequest struct {
 // overwrite an existing link unless Force — reporting the existing note id
 // either way, so the CLI can point the caller at it.
 func handleRoomSetMinutesNote(w http.ResponseWriter, r *http.Request, projectID, id string) {
-	if refuseChannelRite(w, id) {
-		return
-	}
 	var req setMinutesNoteRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeJSON(w, http.StatusBadRequest, errorBody("invalid request body"))

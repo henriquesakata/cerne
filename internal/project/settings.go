@@ -106,11 +106,8 @@ type ResolvedSetting struct {
 	Origin  string           `json:"origin"`
 	Stored  map[string]any   `json:"stored,omitempty"`
 	Invalid []SettingProblem `json:"invalid,omitempty"`
-	// Fallback is the value used when this one is empty (F-0333). Only the
-	// /settings endpoint fills it, on every answer; ResolveSettings never does.
-	Fallback string `json:"fallback,omitempty"`
 	// Elsewhere is SettingsElsewhere's answer for this key (F-0728), filled
-	// like Fallback: by the /settings endpoint only.
+	// by the /settings endpoint only.
 	Elsewhere []Elsewhere `json:"elsewhere,omitempty"`
 }
 
@@ -150,11 +147,6 @@ var settingsRegistry = []Setting{
 		ID: "ask.semantic", Group: "ai", Title: "Semantic search in ask", Type: "bool", Default: false,
 		Scopes: []string{ScopeProject, ScopeHost}, HumanOnly: true,
 		Description: "On, cerne ask also orders sources by the similarity of embeddings computed by a local Ollama model, so a question in one language finds a source in another. The first ask after many new sources is slow while the vectors are computed, and they stay in this machine's cache. Off, nothing leaves the machine and ask uses keywords only. A project that stores off (or a value that is not true) stays off whatever the machine scope says. An agent cannot change this key through cerne settings: it is the project owner's decision.",
-	},
-	{
-		ID: "channel.human_name", Group: "general", Title: "Your name in the channel", Type: "string", Default: "",
-		Scopes:      []string{ScopeHost},
-		Description: "The name that signs the messages you send from the UI on a project's permanent channel. It applies to every project on this machine. It is not the project's name, which is set in the “Project name” field of the Settings screen. Empty uses your OS user name.",
 	},
 	{
 		ID: "delivery.commit_url", Group: "integrations", Title: "Commit URL", Type: "string", Default: "", MaxLen: 256,

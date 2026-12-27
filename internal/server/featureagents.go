@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"slices"
 
 	"github.com/henriquesakata/cerne/internal/app"
 	"github.com/henriquesakata/cerne/internal/cost"
@@ -41,22 +40,4 @@ func cardSessions(repoDir, projectID, id string) ([]app.EntitySession, error) {
 	}
 	// Claude Code's transcripts and Cursor's agent-transcripts (F-0513).
 	return app.EntitySessions(cacheDir, repoDir, id, app.CostRoots(), cost.CursorRoots())
-}
-
-// checkCardRecipients is the trust boundary of a post from a card's page
-// (F-0486): it names a card, and only sessions that worked on it.
-func checkCardRecipients(repoDir, projectID, ref string, to []string) error {
-	if ref == "" || len(to) == 0 {
-		return errors.New("a message from a card's page names the card and at least one of its sessions")
-	}
-	sessions, err := cardSessions(repoDir, projectID, ref)
-	if err != nil {
-		return err
-	}
-	for _, s := range to {
-		if !slices.ContainsFunc(sessions, func(e app.EntitySession) bool { return e.Session == s }) {
-			return fmt.Errorf("session %s did not work on %s", s, ref)
-		}
-	}
-	return nil
 }

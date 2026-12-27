@@ -63,10 +63,7 @@ func projectNameStatus(err error) int {
 // handleSettingsGet serves the settings registry resolved for projDir
 // (F-0314): every key's declaration, effective value and winning scope, plus
 // the problems the resolution skipped. Always 200: a bad file is data the
-// settings screen shows so the user can fix it. channel.human_name always
-// carries the name an empty value signs with (F-0333), from the function the
-// channel itself falls back to, so the field can say it even while a name is
-// stored.
+// settings screen shows so the user can fix it.
 func handleSettingsGet(w http.ResponseWriter, projDir string) {
 	view := project.ResolveSettings(projDir)
 	ids := make([]string, len(view.Settings))
@@ -77,9 +74,6 @@ func handleSettingsGet(w http.ResponseWriter, projDir string) {
 	elsewhere, _ := project.SettingsElsewhere(projDir, ids...)
 	for i, s := range view.Settings {
 		view.Settings[i].Elsewhere = elsewhere[s.ID]
-		if s.ID == "channel.human_name" {
-			view.Settings[i].Fallback = app.ChannelFallbackName()
-		}
 	}
 	writeJSON(w, http.StatusOK, view)
 }
@@ -204,7 +198,7 @@ func pageWrite(r *http.Request, pattern string) error {
 // or asking the panel to restart (N-0256), and the `cerne room` client's
 // routes, listed one by one (roomClientWrites), under either server's prefix.
 // The facilitator reset has no route: it runs in the CLI past the human gate
-// (B-0093). The channel's human post asks for the Origin itself (rooms.go).
+// (B-0093).
 func cliWrite(pattern string) bool {
 	switch pattern {
 	case "POST /api/projects", "DELETE /api/projects/{pid}", "POST /api/restart":

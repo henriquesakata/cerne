@@ -28,6 +28,9 @@ func TestEveryOldSkillSectionIsStillAnswerable(t *testing.T) {
 		}
 		title := strings.TrimSpace(strings.TrimLeft(l, "# "))
 		n++
+		if strings.HasPrefix(title, "Permanent channel") {
+			continue // F-0769: the channel left, and its section with it
+		}
 		found := false
 		for _, s := range guide.Search(corpus, title, 3) {
 			found = found || s.Title == title

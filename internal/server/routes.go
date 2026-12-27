@@ -401,7 +401,7 @@ func dataRoutes() []dataRoute {
 			handleRoomOpen(w, r, projectID)
 		}},
 		{"GET", "/rooms", false, func(w http.ResponseWriter, _ *http.Request, repoDir, _, projectID string) {
-			handleRoomList(w, repoDir, projectID)
+			handleRoomList(w, projectID)
 		}},
 		{"POST", "/rooms/{id}/join", false, func(w http.ResponseWriter, r *http.Request, _, _, projectID string) {
 			handleRoomJoin(w, r, projectID, r.PathValue("id"))
@@ -413,10 +413,10 @@ func dataRoutes() []dataRoute {
 			handleRoomLeave(w, r, projectID, r.PathValue("id"))
 		}},
 		{"POST", "/rooms/{id}/messages", false, func(w http.ResponseWriter, r *http.Request, repoDir, projDir, projectID string) {
-			handleRoomSay(w, r, repoDir, projDir, projectID, r.PathValue("id"))
+			handleRoomSay(w, r, projectID, r.PathValue("id"))
 		}},
 		{"GET", "/rooms/{id}/messages", false, func(w http.ResponseWriter, r *http.Request, repoDir, _, projectID string) {
-			handleRoomRead(w, r, repoDir, projectID, r.PathValue("id"))
+			handleRoomRead(w, r, projectID, r.PathValue("id"))
 		}},
 		{"POST", "/rooms/{id}/close", false, func(w http.ResponseWriter, r *http.Request, _, _, projectID string) {
 			handleRoomClose(w, r, projectID, r.PathValue("id"))

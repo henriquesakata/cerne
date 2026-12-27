@@ -10,15 +10,21 @@ import (
 
 	"github.com/henriquesakata/cerne/internal/cost"
 	"github.com/henriquesakata/cerne/internal/domain"
-	"github.com/henriquesakata/cerne/internal/room"
+	"github.com/henriquesakata/cerne/internal/project"
 	"github.com/henriquesakata/cerne/internal/store"
 )
 
-// newAgentsServer is a channel server whose F-0001 was opened by s-tl and
+// newAgentsServer is a server whose F-0001 was opened by s-tl and
 // implemented by s-dev, with s-tl's transcript in a private Claude root.
 func newAgentsServer(t *testing.T, projectID string) (h http.Handler, cacheDir string) {
 	t.Helper()
-	h, repoDir, cacheDir := newChannelServer(t, projectID)
+	repoDir, projDir := newBackend(t)
+	t.Setenv("CERNE_CACHE_DIR", t.TempDir())
+	cacheDir, err := project.CacheDir(projectID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	h = New(repoDir, projDir, projectID)
 	home := t.TempDir()
 	t.Setenv("HOME", home)
 	t.Setenv("CLAUDE_CONFIG_DIR", "")
@@ -126,48 +132,9 @@ func TestFeatureAgentsRouteIsLocalOnly(t *testing.T) {
 	t.Fatal("GET /features/{id}/agents not routed")
 }
 
-// TestChannelPostToCardSessions (F-0486 crit. 7, 12): a post from the card's
-// page names its card and only sessions that worked on it — anything else is
-// refused unwritten — and the read filters the card's thread.
-func TestChannelPostToCardSessions(t *testing.T) {
-	h, cacheDir := newAgentsServer(t, "proj-agents-post")
-	seedServerChannel(t, cacheDir, "W-0002", "outra conversa", time.Now().UTC())
-	for _, bad := range []string{
-		`{"body":"x","ref":"F-0001","to":["s-ghost"]}`,
-		`{"body":"x","ref":"F-0001","to":[]}`,
-		`{"body":"x","to":["s-tl"]}`,
-		`{"body":"x","ref":"F-0099","to":["s-tl"]}`,
-	} {
-		if rec := doJSON(t, h, http.MethodPost, "/api/rooms/channel/messages", bad, &map[string]any{}); rec.Code != http.StatusBadRequest {
-			t.Fatalf("%s: status %d, want 400", bad, rec.Code)
-		}
-	}
-	if msgs, _ := room.OpenChannel(filepath.Join(cacheDir, "rooms")).Messages(); len(msgs) != 1 {
-		t.Fatalf("refused posts were written: %+v", msgs)
-	}
-	var posted map[string]any
-	if rec := doJSON(t, h, http.MethodPost, "/api/rooms/channel/messages", `{"body":"corrige?","ref":"F-0001","to":["s-dev"]}`, &posted); rec.Code != http.StatusCreated {
-		t.Fatalf("valid post: status %d: %v", rec.Code, posted)
-	}
-	if _, leaked := posted["to"]; leaked {
-		t.Fatalf("post response serves the session ids: %v", posted)
-	}
-	var thread channelReadJSON
-	doJSON(t, h, http.MethodGet, "/api/rooms/channel/messages?ref=F-0001", "", &thread)
-	if len(thread.Messages) != 1 || thread.Messages[0].Body != "corrige?" || len(thread.Messages[0].Targets) != 1 {
-		t.Fatalf("F-0001 thread = %+v", thread.Messages)
-	}
-	var all channelReadJSON
-	doJSON(t, h, http.MethodGet, "/api/rooms/channel/messages", "", &all)
-	if len(all.Messages) != 2 {
-		t.Fatalf("whole channel = %d messages, want both", len(all.Messages))
-	}
-}
-
-// TestChannelRoutesAreLocalOnly (F-0486 crit. 14, critic finding 2): the
-// channel routes serve short session ids in targets and nicks; none of them
-// joins `cerne serve`.
-func TestChannelRoutesAreLocalOnly(t *testing.T) {
+// TestRoomRoutesAreLocalOnly (F-0486 crit. 14): no room route joins
+// `cerne serve`.
+func TestRoomRoutesAreLocalOnly(t *testing.T) {
 	seen := 0
 	for _, r := range dataRoutes() {
 		if strings.HasPrefix(r.pattern, "/rooms") {
