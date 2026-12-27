@@ -76,6 +76,11 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
   Droid, no longer fails `cerne update --check` right after a clean install, and
   `cerne next` and the session start no longer ask it for `cerne update` for no
   reason. ([#616](https://github.com/henriquesakata/cerne/pull/616), [#617](https://github.com/henriquesakata/cerne/pull/617))
+- With `sync_skills` on, a session start no longer creates `.claude/skills` in a
+  project without Claude Code. It also no longer rewrites an outdated skill
+  folder that git tracks, whichever the agent: it leaves it and says at each
+  start how to renew it.
+  ([#619](https://github.com/henriquesakata/cerne/pull/619))
 - A `check` proposal of the dreaming can be accepted in a project with several
   modules. It was refused as stale when nothing named the module.
   ([#613](https://github.com/henriquesakata/cerne/pull/613))
