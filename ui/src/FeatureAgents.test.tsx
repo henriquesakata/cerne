@@ -128,7 +128,8 @@ describe('FeatureAgents (F-0486)', () => {
     fetchFeatureAgents.mockResolvedValue({ sessions: [tl] })
     const { container } = renderPanel({ work: 'W-2060' })
     expect(await screen.findByText(/criado pelo agente do dreaming/i, { selector: '.agents > p' })).toBeInTheDocument()
-    expect(container.querySelector('.column-count')).toHaveTextContent('2')
+    // the origin shows before the sessions load: wait for the count, not only for the phrase
+    await waitFor(() => expect(container.querySelector('.column-count')).toHaveTextContent('2'))
     expect(screen.getAllByRole('checkbox')).toHaveLength(1)
     expect(screen.getByRole('button', { name: /mandar mensagem aos agentes/i })).toBeInTheDocument()
   })
