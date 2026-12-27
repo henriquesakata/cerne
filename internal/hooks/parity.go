@@ -173,7 +173,7 @@ var parityTable = []ParityRow{
 		Capability: "Stop closeout",
 		Claude:     "Stop hook (cerne-stop-closeout.sh)",
 		Cursor:     "stop → cerne hook stop-check in .cursor/hooks.json → followup_message, completed turns only",
-		Codex:      "Stop hook → cerne hook stop-check --format codex → {\"decision\":\"block\",\"reason\":…}: the reason continues the turn once, as a user message; silent on stop_hook_active; a channel message and, after a compaction, the handoff line go in the same block (B-0145; closeout probed on codex-cli 0.169.0 exec and app-server with no model; the TUI is not driven)",
+		Codex:      "Stop hook → cerne hook stop-check --format codex → {\"decision\":\"block\",\"reason\":…}: the reason continues the turn once, as a user message; silent on stop_hook_active; after a compaction, the handoff line goes in the same block (B-0145; closeout probed on codex-cli 0.169.0 exec and app-server with no model; the TUI is not driven)",
 		Gemini:     degraded + ": AfterAgent forces a retry — deferred",
 		Copilot:    "agentStop → cerne hook stop-check --format copilot → {\"decision\":\"block\",\"reason\":…}; the reason comes back as the next prompt, the stop_hook_active call stays silent, a subagent's agentStop is silent (probed live on Copilot CLI 1.0.128, 2026-12-16; the closeout also on app 1.8.0, on 2026-12-18, F-0648)",
 		Droid:      "Stop hook (documented envelope, not validated live)",
@@ -229,7 +229,7 @@ var parityTable = []ParityRow{
 		Cursor:     degraded + ": no verified prompt-submit hook that adds context",
 		Codex:      "UserPromptSubmit hook (prompt-notes) → additionalContext (F-0491)",
 		Gemini:     degraded + ": prompt-submit event not verified here — not wired",
-		Copilot:    "userPromptSubmitted → cerne hook prompt-notes --format copilot → top-level additionalContext, the channel first (the matching note reached the model on Copilot CLI 1.0.128, 2026-12-16; in app 1.8.0 a nonce on this event reached the model, cerne's command not run there)",
+		Copilot:    "userPromptSubmitted → cerne hook prompt-notes --format copilot → top-level additionalContext (the matching note reached the model on Copilot CLI 1.0.128, 2026-12-16; in app 1.8.0 a nonce on this event reached the model, cerne's command not run there)",
 		Droid:      "UserPromptSubmit hook (prompt-notes) → additionalContext",
 	},
 	{
@@ -253,28 +253,6 @@ var parityTable = []ParityRow{
 		Droid:      "at session start (SessionStart → additionalContext); after the tool on a matching trigger (PostToolUse); no subagent block (no SubagentStart hook)",
 	},
 	{
-		// B-0054: every contact point the harness documents context on, past
-		// session start (the board row), so a session that only talks or only
-		// runs shell commands still hears the project channel.
-		Capability: "Project channel mid-session (F-0325, B-0054)",
-		Claude:     "UserPromptSubmit (cerne-prompt-notes.sh), PreToolUse/Bash (cerne-tool-notes.sh) and the work gate on Edit|Write → additionalContext; Stop reminder for what is addressed and unanswered",
-		Cursor:     "preToolUse Shell → cerne hook tool-notes; postToolUse Shell|Write → cerne hook tool-notes --after --format cursor in .cursor/hooks.json",
-		Codex:      "UserPromptSubmit (prompt-notes) and, before the tool, PreToolUse, matchers Bash (tool-notes) and Edit|Write (work gate) → additionalContext",
-		Gemini:     "after the tool: AfterTool, matcher run_shell_command|write_file|replace → additionalContext (documented envelope, not validated live)",
-		Copilot:    "after the tool: postToolUse, matchers bash and create|edit|apply_patch → top-level additionalContext",
-		Droid:      "UserPromptSubmit (prompt-notes) and, after the tool, PostToolUse, matcher Execute|Edit|Create|ApplyPatch (tool-notes) → additionalContext",
-	},
-	{
-		// F-0491: a session waiting for its user passes no contact point.
-		Capability: "Wake an idle session (F-0491)",
-		Claude:     "after a post, one line to the idle session's inbox socket (cross-session messaging, Claude Code 2.1.224 or later) when its last mode is default, acceptEdits, auto or dontAsk; a session in bypassPermissions or an unknown mode holds such a message, so it is not written to and gets it at its next contact point; not on Windows, whose inbox needs the session's token",
-		Cursor:     degraded + ": no documented way to open a turn in an idle session — the message waits for the next contact point",
-		Codex:      degraded + ": only the app-server connection's owner starts a turn, and cerne does not own the TUI's — the message waits for the next contact point",
-		Gemini:     degraded + ": no documented way to open a turn in an idle session — the message waits for the next contact point",
-		Copilot:    "after a post, one line to the socket of cerne's extension (.github/extensions/cerne/extension.mjs, written by the install), which opens the turn with session.send (enqueue): Copilot CLI (with experimental features on) and app, in a trusted folder and after \"Yes, and always allow\" on its launch prompt; a session in allow-all (in the app, from its first message), or whose mode the extension cannot read, gets it at its next contact point (verified end to end on Copilot CLI 1.0.128; on app 1.8.0 only the mechanism was probed, cerne's extension not run); not on Windows",
-		Droid:      degraded + ": no documented way to open a turn in an idle session — the message waits for the next contact point",
-	},
-	{
 		Capability: "CERNE_ACTOR=agent (human gates)",
 		Claude:     "settings.json env block + CLAUDECODE=1 on every shell Claude Code runs (B-0030) — no install",
 		Cursor:     "CURSOR_AGENT=1 on Cursor's agent shells (seen in 3.25.6, undocumented) — no install",
@@ -296,7 +274,7 @@ var parityTable = []ParityRow{
 		Capability: "Subagents with live board",
 		Claude:     "SubagentStart hook (cerne-subagent-context.sh)",
 		Cursor:     degraded + ": subagentStart has no additional_context",
-		Codex:      "SubagentStart → cerne hook subagent-context --format codex → additionalContext: the rules, the parent session's bound work or card with cerne context <id>, caveats and pending channel messages; other sessions' work left out (probed on codex-cli 0.169.0 exec and app-server, spawn_agent; the TUI is not driven; in a manual run the approvals reviewer started no SubagentStart hook)",
+		Codex:      "SubagentStart → cerne hook subagent-context --format codex → additionalContext: the rules, the parent session's bound work or card with cerne context <id>, caveats; other sessions' work left out (probed on codex-cli 0.169.0 exec and app-server, spawn_agent; the TUI is not driven; in a manual run the approvals reviewer started no SubagentStart hook)",
 		Gemini:     degraded + ": subagents are a preview feature",
 		Copilot:    "subagentStart → cerne hook subagent-context --format copilot → top-level additionalContext with the rules and the active work (probed live on Copilot CLI 1.0.128, 2026-12-16; in app 1.8.0 a nonce on this event reached the subagent, cerne's command not run there)",
 		Droid:      degraded + ": no SubagentStart hook",

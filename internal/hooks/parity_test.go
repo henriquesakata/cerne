@@ -135,49 +135,30 @@ func TestCopilotPromptNotesAgreesWithMatrix(t *testing.T) {
 	t.Fatal("no prompt-notes row in the parity matrix")
 }
 
-// TestParityWakeRow (F-0491 crit. 7): the matrix says which harness wakes an
-// idle session — Claude Code, with the bypass caveat — and every other one is
-// degraded with its reason; the Codex channel and prompt-notes rows include
-// the prompt hook.
-func TestParityWakeRow(t *testing.T) {
-	var wake, channel, notes ParityRow
+// The Codex prompt hook carries the prompt notes: that row must not say it is
+// not wired (F-0491).
+func TestParityCodexPromptNotes(t *testing.T) {
 	for _, r := range ParityRows() {
-		switch r.Capability {
-		case "Wake an idle session (F-0491)":
-			wake = r
-		case "Project channel mid-session (F-0325, B-0054)":
-			channel = r
-		case "Notes matching the prompt (B-0020)":
-			notes = r
+		if r.Capability != "Notes matching the prompt (B-0020)" {
+			continue
 		}
-	}
-	// The Codex prompt hook carries the prompt notes too (a deliberate side
-	// effect): that row must not still say it is not wired.
-	if d, _ := notes.Degraded(ProviderCodex); d || !strings.Contains(notes.Codex, "UserPromptSubmit") {
-		t.Errorf("Codex prompt-notes cell = %q, want the wired UserPromptSubmit hook", notes.Codex)
-	}
-	if wake.Capability == "" {
-		t.Fatal("no wake row in the parity matrix")
-	}
-	if d, _ := wake.Degraded(ProviderClaude); d || !strings.Contains(wake.Claude, "bypassPermissions") || !strings.Contains(wake.Claude, "next contact point") {
-		t.Errorf("Claude Code cell = %q, want the inbox wake with the bypass caveat", wake.Claude)
-	}
-	for _, p := range []Provider{ProviderCursor, ProviderCodex, ProviderGemini} {
-		if d, reason := wake.Degraded(p); !d || reason == "" {
-			t.Errorf("%s cell = %q, want degraded with a reason", p, wake.For(p))
+		if d, _ := r.Degraded(ProviderCodex); d || !strings.Contains(r.Codex, "UserPromptSubmit") {
+			t.Errorf("Codex prompt-notes cell = %q, want the wired UserPromptSubmit hook", r.Codex)
 		}
+		return
 	}
-	// F-0640 crit. 8: Copilot wakes through cerne's extension, with its gates.
-	if d, _ := wake.Degraded(ProviderCopilot); d {
-		t.Errorf("Copilot wake cell is degraded: %q", wake.Copilot)
-	}
-	for _, w := range []string{"extension.mjs", "experimental", "trusted folder", `Yes, and always allow`, "app", "allow-all"} {
-		if !strings.Contains(wake.Copilot, w) {
-			t.Errorf("Copilot wake cell lacks %q: %q", w, wake.Copilot)
+	t.Fatal("no prompt-notes row in the parity matrix")
+}
+
+// F-0769 crit. 11: the matrix promises no channel, message delivery or wake.
+func TestParityHasNoChannel(t *testing.T) {
+	for _, r := range ParityRows() {
+		row := strings.ToLower(strings.Join([]string{r.Capability, r.Claude, r.Cursor, r.Codex, r.Gemini, r.Copilot, r.Droid}, "\n"))
+		for _, gone := range []string{"project channel", "the channel", "channel message", "wake", "extension.mjs"} {
+			if strings.Contains(row, gone) {
+				t.Errorf("row %q still says %q", r.Capability, gone)
+			}
 		}
-	}
-	if !strings.Contains(channel.Codex, "UserPromptSubmit") {
-		t.Errorf("Codex channel cell = %q, want the prompt hook", channel.Codex)
 	}
 }
 
