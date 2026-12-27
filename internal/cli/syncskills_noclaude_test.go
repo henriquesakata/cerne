@@ -180,3 +180,34 @@ func TestSyncSkillsWithNoAgentStillWritesClaudeCode(t *testing.T) {
 		t.Errorf("stale = %v, want .claude/skills written", skills.Stale(proj))
 	}
 }
+
+// B-0174, F-0758: a tracked stale guide is left, so the skill merged into it
+// stays too: the agent would otherwise read neither.
+func TestSyncSkillsKeepsTheMergedSkillBesideATrackedStaleGuide(t *testing.T) {
+	for agent, tt := range map[string]struct{ guide, old string }{
+		"claude": {".claude/skills/cerne-authoring/SKILL.md", oldClaudeDir},
+		"cursor": {".cursor/skills/cerne-authoring/SKILL.md", oldCursorDir},
+	} {
+		t.Run(agent, func(t *testing.T) {
+			proj, out, err := initAgentsIn(t, nil, nil, "--agents", "claude,cursor")
+			if err != nil {
+				t.Fatalf("init: %v\n%s", err, out)
+			}
+			setSyncSkills(t, proj, true)
+			plantOld(t, proj, oldClaudeDir, "")
+			plantOld(t, proj, oldCursorDir, "")
+			appendTo(t, filepath.Join(proj, filepath.FromSlash(tt.guide)), "\nold\n")
+			trackInGit(t, proj, tt.guide)
+			before := snapshot(t, proj, tt.guide)
+			notice := staleManagedNotice(proj, true)
+			if snapshot(t, proj, tt.guide)[tt.guide] != before[tt.guide] {
+				t.Errorf("the tracked %s was rewritten", tt.guide)
+			}
+			for _, old := range []string{oldClaudeDir, oldCursorDir} {
+				if want := old == tt.old; hasPath(proj, old) != want {
+					t.Errorf("%s present = %v, want %v\n%s", old, !want, want, notice)
+				}
+			}
+		})
+	}
+}
