@@ -76,11 +76,21 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
   Droid, no longer fails `cerne update --check` right after a clean install, and
   `cerne next` and the session start no longer ask it for `cerne update` for no
   reason. ([#616](https://github.com/henriquesakata/cerne/pull/616), [#617](https://github.com/henriquesakata/cerne/pull/617))
+- With `sync_skills` on, a session start no longer creates `.claude/skills` in a
+  project without Claude Code. It also no longer rewrites an outdated skill
+  folder that git tracks, whichever the agent: it leaves it and says at each
+  start how to renew it.
+  ([#619](https://github.com/henriquesakata/cerne/pull/619))
 - A `check` proposal of the dreaming can be accepted in a project with several
   modules. It was refused as stale when nothing named the module.
   ([#613](https://github.com/henriquesakata/cerne/pull/613))
 - The number beside **Skills** on the agents usage screen no longer counts the
   removed ones. ([#608](https://github.com/henriquesakata/cerne/pull/608))
+- **The Agents panel says when the dreaming created the card.** A card opened
+  by accepting a proposal of the dreaming showed 0 agents. Its page now says
+  where it came from, with the work of the pass when known. "Message the
+  agents" shows only when a session of this computer can receive it.
+  ([#621](https://github.com/henriquesakata/cerne/pull/621))
 
 ### Upgrading
 
@@ -115,13 +125,6 @@ Everything not listed here needs no action.
   tracks can be removed. Its own history brings it back.
 
 **Full changelog:** [v0.22.0...v0.23.0](https://github.com/henriquesakata/cerne/compare/v0.22.0...v0.23.0)
-
-### Fixed
-
-- **The Agents panel says when the dreaming created the card.** A card opened
-  by accepting a proposal of the dreaming showed 0 agents. Its page now says
-  where it came from, with the work of the pass when known. "Message the
-  agents" shows only when a session of this computer can receive it.
 
 ## [0.22.0] - 2026-12-26
 
