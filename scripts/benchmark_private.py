@@ -525,7 +525,7 @@ class Usage:
     """What one answer cost, read as it goes by."""
 
     def __init__(self, stream):
-        self.stream, self.rest = stream, b""
+        self.stream, self.rest, self.split = stream, b"", False
         self.count = {"model": "", "input": 0, "output": 0, "write_5m": 0, "write_1h": 0, "cache_read": 0}
 
     def feed(self, data):
@@ -549,7 +549,9 @@ class Usage:
         message = event.get("message") or event
         usage = message.get("usage") or {}
         self.count["model"] = message.get("model") or self.count["model"]
-        write = usage.get("cache_creation") or {"ephemeral_5m_input_tokens": usage.get("cache_creation_input_tokens")}
+        # the last event repeats the writes as one sum, without the split the first one gave
+        write = usage.get("cache_creation") or ({} if self.split else {"ephemeral_5m_input_tokens": usage.get("cache_creation_input_tokens")})
+        self.split = self.split or "cache_creation" in usage
         # an event repeats the running total of what it names
         for name, value in (("input", usage.get("input_tokens")), ("output", usage.get("output_tokens")), ("cache_read", usage.get("cache_read_input_tokens")),
                             ("write_5m", write.get("ephemeral_5m_input_tokens")), ("write_1h", write.get("ephemeral_1h_input_tokens"))):

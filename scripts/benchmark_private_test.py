@@ -197,7 +197,7 @@ class Model(http.server.BaseHTTPRequestHandler):
         start = {"type": "message_start", "message": {"model": "m-large", "usage": {"input_tokens": 10, "output_tokens": 1, "cache_read_input_tokens": 100,
                  "cache_creation_input_tokens": 30, "cache_creation": {"ephemeral_5m_input_tokens": 10, "ephemeral_1h_input_tokens": 20}}}}
         # cut in the middle of a line, as the network does
-        text = f"event: message_start\ndata: {json.dumps(start)}\n\n" + 'data: {"type":"message_delta","usage":{"output_tokens":50}}\n\ndata: {"type":"message_stop"}\n\n'
+        text = f"event: message_start\ndata: {json.dumps(start)}\n\n" + 'data: {"type":"message_delta","usage":{"output_tokens":50,"cache_creation_input_tokens":30,"cache_read_input_tokens":100}}\n\ndata: {"type":"message_stop"}\n\n'
         for part in (text[:90], text[90:]):
             self.wfile.write(f"{len(part.encode()):x}\r\n{part}\r\n".encode())
             self.wfile.flush()
