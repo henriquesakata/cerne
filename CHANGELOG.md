@@ -86,6 +86,11 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
   ([#613](https://github.com/henriquesakata/cerne/pull/613))
 - The number beside **Skills** on the agents usage screen no longer counts the
   removed ones. ([#608](https://github.com/henriquesakata/cerne/pull/608))
+- **The Agents panel says when the dreaming created the card.** A card opened
+  by accepting a proposal of the dreaming showed 0 agents. Its page now says
+  where it came from, with the work of the pass when known. "Message the
+  agents" shows only when a session of this computer can receive it.
+  ([#621](https://github.com/henriquesakata/cerne/pull/621))
 
 ### Upgrading
 
@@ -120,13 +125,6 @@ Everything not listed here needs no action.
   tracks can be removed. Its own history brings it back.
 
 **Full changelog:** [v0.22.0...v0.23.0](https://github.com/henriquesakata/cerne/compare/v0.22.0...v0.23.0)
-
-### Fixed
-
-- **The Agents panel says when the dreaming created the card.** A card opened
-  by accepting a proposal of the dreaming showed 0 agents. Its page now says
-  where it came from, with the work of the pass when known. "Message the
-  agents" shows only when a session of this computer can receive it.
 
 ## [0.22.0] - 2026-12-26
 
