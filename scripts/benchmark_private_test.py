@@ -120,6 +120,7 @@ class Copies(Project):  # F-0753 crit. 18, 19, 20
             self.assertFalse(self.git_objects(w, "LATER-MARK"))
             self.assertEqual(got(f"{w}/product/cerne-service.txt"), "the product talks to cerne\n")
             self.assertEqual(got(f"{w}/deps/side").strip(), side)
+            self.assertNotIn("bench", git(w, "log", "-1", "--format=%an %ae %cn %ce %s"))
             self.assertGreater(int(git(w, "rev-list", "--count", "HEAD")), 1)  # a project without cerne has a history too
 
     def git_objects(self, repo, mark):
@@ -161,10 +162,12 @@ class Copies(Project):  # F-0753 crit. 18, 19, 20
         self.assertEqual(git(b, "remote"), "")
 
     def test_a_leak_stops_the_preparation(self):
+        private = f"{self.tmp}/private"
         shutil.rmtree(f"{self.work}/ready/without")
         self.addCleanup(self.round.prepare, "without")  # cleanups run from the last to the first
-        put(f"{self.tmp}/private/rules/AGENTS.md", "Start with `cerne next`.\n")
-        self.addCleanup(put, f"{self.tmp}/private/rules/AGENTS.md", "The whole set of rules.\n")
+        self.addCleanup(git, private, "reset", "-q", "--hard", self.private)
+        put(f"{private}/rules/AGENTS.md", "Start with `cerne next`.\n")
+        commit(private, "a rule of cerne left in")
         with self.assertRaisesRegex(SystemExit, "AGENTS.md"):
             self.round.prepare("without")
         self.assertFalse(os.path.exists(f"{self.work}/ready/without"))
@@ -350,7 +353,10 @@ class Isolation(Runs):  # F-0753 crit. 17, 18, 19, 20, 22
         put(f"{self.tmp}/private/requests/A.md", "changed after the commit\n")
         with self.assertRaisesRegex(SystemExit, "commit"):
             self.round.run("A", "with", 9)
-        git(f"{self.tmp}/private", "checkout", "-q", ".")
+        commit(f"{self.tmp}/private", "changed after the copies were made")
+        with self.assertRaisesRegex(SystemExit, "prepare"):
+            self.round.run("A", "with", 9)
+        git(f"{self.tmp}/private", "reset", "-q", "--hard", self.private)
         self.assertEqual([x for x in self.lines() if x["rep"] == 9], [])
 
 
@@ -442,6 +448,11 @@ class Verbs(Runs):  # F-0753 crit. 20
         self.assertEqual(p.wait(10), 0)
         self.assertFalse(os.path.exists(f"{work}/door.json"))
         self.assertNotIn(TOKEN, said)
+
+    def test_a_command_runs_where_the_agent_would(self):
+        self.assertEqual(self.round.attempt("with", ["sh", "-c", "cerne show N-0001 && test ! -r " + HERE]), 0)
+        self.assertEqual(self.round.attempt("without", ["sh", "-c", "command -v cerne"]), 1)
+        self.assertEqual([n for n in os.listdir(self.work) if n.startswith("try-")], [])
 
     def test_a_wrong_login_opens_nothing_and_is_not_repeated(self):
         p, work = self.open("wrong-" "word-999")

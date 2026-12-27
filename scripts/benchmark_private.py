@@ -4,11 +4,12 @@ criteria 16 to 31): three features of a real project, with nothing of that proje
 macOS only: the isolation is the one of scripts/benchmark.sh.
 
 usage: BENCHMARK_ROUND=<private folder>/round.json BENCHMARK_WORK=<folder of the runs> \\
-       scripts/benchmark_private.py door | prepare <with|without> | price | round
+       scripts/benchmark_private.py door | prepare <side> | try <side> <command> | price | round
 
   door     run by the owner, in their own terminal: asks for the login at a silent prompt and
            keeps it in memory; the runs reach the model through it until Ctrl-C
-  prepare  builds the ready copy of a side; each run starts from a clone of it
+  prepare  builds the ready copy of a side (with or without); each run starts from a clone of it
+  try      runs a command in a fresh copy of a side, where the agent would, with no model
   price    the pair that tells the cost, out of the count (out/price.ndjson)
   round    every pair of the order, the two sides at once (out/runs.ndjson); run it again
            to resume, or to repeat what failed for a reason of the machine or the account
@@ -54,6 +55,8 @@ def shared():
 
 sh = shared()
 git, read, write = sh["git"], sh["read"], sh["write"]
+for who in ("AUTHOR", "COMMITTER"):  # the agent reads the history: its last commit tells it nothing
+    sh["GIT_ENV"].update({f"GIT_{who}_NAME": "Dev", f"GIT_{who}_EMAIL": "dev@localhost"})
 
 
 def die(msg):
@@ -203,6 +206,7 @@ class Round:
             die(f"{ready} exists already")
         shutil.rmtree(part, ignore_errors=True)
         try:
+            write(f"{part}/private_commit", self.private_commit())
             self.build(side, f"{part}/box")
             os.rename(part, ready)
         finally:
@@ -245,7 +249,7 @@ class Round:
         write(f"{work}/.cernerc", open_gates(read(f"{work}/.cernerc")))
         shutil.copy2(self.cfg["cerne"], f"{box}/bin/cerne")
         self.home(box)
-        for args in (["pull"], ["skill", "install", "--provider", "claude"]):
+        for args in (["pull"], ["skill", "install", "--provider", "claude"], ["next"]):  # the first `next` renews what is old
             p = subprocess.run([f"{box}/bin/cerne", *args], cwd=work, env=self.env(box, "with"), capture_output=True, text=True, stdin=subprocess.DEVNULL)
             if p.returncode:
                 die(f"cerne {args[0]} failed: {p.stderr.strip()}")
@@ -318,9 +322,39 @@ class Round:
         path = f"{self.work}/out/{name}.ndjson"
         return [json.loads(line) for line in read(path).splitlines()] if os.path.exists(path) else []
 
+    def place(self, folder, side, claude, port=None, word=""):
+        """A copy of the side for one run: its environment and its sandbox."""
+        box = f"{folder}/box"
+        os.makedirs(folder)
+        clone(f"{self.work}/ready/{side}/box", box)
+        clone(f"{box}/work/.git", f"{folder}/pristine.git")
+        self.home(box)
+        # the CLI keeps its login from what it starts: cerne's calls get theirs here, and are told apart by it
+        write(f"{box}/shim/claude", f"#!/bin/sh\nCLAUDE_CODE_OAUTH_TOKEN={word}-own exec {shlex.quote(claude)} \"$@\"\n")
+        os.chmod(f"{box}/shim/claude", 0o755)
+        env = self.env(box, side)
+        env.update(PATH=f"{box}/shim:{env['PATH']}", ANTHROPIC_BASE_URL=f"http://127.0.0.1:{port}", CLAUDE_CODE_OAUTH_TOKEN=word)
+        return env, sh["profile"](box, port, [os.path.dirname(claude), *map(os.path.realpath, self.cfg.get("read", []))])
+
+    def attempt(self, side, command):
+        """A command where the agent would run it, with no model: what fails here is the box's doing."""
+        folder = tempfile.mkdtemp(prefix="try-", dir=self.work)
+        try:
+            env, rules = self.place(f"{folder}/x", side, os.path.realpath(self.cfg["claude"]))
+            p = subprocess.Popen(["/usr/bin/sandbox-exec", "-p", rules, *command], cwd=f"{folder}/x/box/work", env=env, stdin=subprocess.DEVNULL, start_new_session=True)
+            self.running[p.pid] = folder
+            code = p.wait()
+            end(p.pid, folder)
+            self.running.pop(p.pid)
+            return code
+        finally:
+            shutil.rmtree(folder, ignore_errors=True)
+
     def run(self, task, side, rep, together=None, record="runs"):
         """One repetition on one side; adds a line to out/<record>.ndjson and returns it."""
         commit, door, claude = self.private_commit(), self.door(), os.path.realpath(self.cfg.get("claude") or shutil.which("claude") or die("no claude"))
+        if read(f"{self.work}/ready/{side}/private_commit") != commit:
+            die(f"the copy of the side {side} was made from other inputs: prepare it again")
         cli = subprocess.run([claude, "--version"], capture_output=True, text=True).stdout.strip()
         if self.cfg.get("cli", cli) != cli:
             die(f"the CLI is {cli}, and the round is fixed on {self.cfg['cli']}")
@@ -329,18 +363,7 @@ class Round:
         name = "r-" + hashlib.sha256(f"{task}-{side}-{rep}-{attempt}".encode()).hexdigest()[:10]
         folder = f"{self.work}/{name}"
         box, work = f"{folder}/box", f"{folder}/box/work"
-        os.makedirs(folder)
-        clone(f"{self.work}/ready/{side}/box", box)
-        clone(f"{work}/.git", f"{folder}/pristine.git")
-        self.home(box)
-        env = self.env(box, side)
-        word = f"{door['secret']}.{name}"
-        env.update(ANTHROPIC_BASE_URL=f"http://127.0.0.1:{door['port']}", CLAUDE_CODE_OAUTH_TOKEN=word)
-        # the CLI keeps its login from what it starts: cerne's calls get theirs here, and are told apart by it
-        write(f"{box}/shim/claude", f"#!/bin/sh\nCLAUDE_CODE_OAUTH_TOKEN={word}-own exec {shlex.quote(claude)} \"$@\"\n")
-        os.chmod(f"{box}/shim/claude", 0o755)
-        env["PATH"] = f"{box}/shim:{env['PATH']}"
-        rules = sh["profile"](box, door["port"], [os.path.dirname(claude), *map(os.path.realpath, self.cfg.get("read", []))])
+        env, rules = self.place(folder, side, claude, door["port"], f"{door['secret']}.{name}")
         if together:
             together.wait()
         began, state = time.time(), {"snapshot": None, "late": False, "ports": set()}
@@ -666,13 +689,15 @@ def main():
     signal.signal(signal.SIGTERM, stop)
     if verb == "prepare" and len(args) == 1:
         round_.prepare(args[0])
+    elif verb == "try" and len(args) >= 2 and args[0] in SIDES:
+        sys.exit(round_.attempt(args[0], args[1:]))
     elif verb == "price" and not args:
         if any(line["status"] != "ok" for line in round_.price()):
             sys.exit(3)
     elif verb == "round" and not args:
         round_.round()
     else:
-        die("usage: benchmark_private.py door | prepare <with|without> | price | round")
+        die("usage: benchmark_private.py door | prepare <with|without> | try <with|without> <command> | price | round")
 
 
 if __name__ == "__main__":
