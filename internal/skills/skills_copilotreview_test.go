@@ -110,7 +110,7 @@ func TestCopilotReviewWrittenWithInstructions(t *testing.T) {
 		"Install":          func(d string) ([]Result, error) { return Install(d, hooks.ProviderCopilot) },
 		"InstallProviders": func(d string) ([]Result, error) { return InstallProviders(d, hooks.ProviderCopilot) },
 		"InstallExcept": func(d string) ([]Result, error) {
-			return InstallExcept(d, []string{guideName}, hooks.ProviderCopilot)
+			return InstallExcept(d, []string{".claude/skills/" + guideName}, hooks.ProviderClaude, hooks.ProviderCopilot)
 		},
 	}
 	for name, run := range cases {

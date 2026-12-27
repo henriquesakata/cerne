@@ -252,7 +252,12 @@ export type FeatureDetail = {
   // F-0518: the risk gate's last decision on the card and the owner's answer;
   // absent when the gate never decided it.
   risk_decision?: RiskDecision
+  dreamed?: DreamOrigin
 }
+
+// DreamOrigin (B-0171): the dreaming created the card; work is where its pass
+// ran, absent when unknown.
+export type DreamOrigin = { work?: string; work_title?: string }
 
 // RiskAnswer (F-0518): the owner's answer that counts on a card.
 export type RiskAnswer = {

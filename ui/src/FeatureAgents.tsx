@@ -6,6 +6,7 @@ import {
   type AgentRole,
   type AgentSession,
   type ChannelTarget,
+  type DreamOrigin,
 } from './api'
 import { ChannelLine, useChannelFollow } from './Channel'
 import { FixBlock } from './Harness'
@@ -17,22 +18,27 @@ import { LoadNotice, LoadPending, useLiveLoad } from './liveLoad'
 // where each one is, and a collapsed chat that reaches only the checked
 // sessions through the project channel. A session waiting for the human runs
 // no hook and reads nothing: the page says so and shows how to open it.
-export default function FeatureAgents({ id }: { id: string }) {
+// dreamed (B-0171): the dreaming created the card. It is told, never messaged:
+// the session of its pass may be gone, or have run on another computer.
+export default function FeatureAgents({ id, dreamed }: { id: string; dreamed?: DreamOrigin }) {
   const { t } = useT()
   const load = useLiveLoad(() => fetchFeatureAgents(id), [id])
   const [open, setOpen] = useState(false)
   const [unchecked, setUnchecked] = useState<ReadonlySet<string>>(new Set())
 
+  const origin = dreamed && <DreamLine origin={dreamed} />
   if (load.data === null) {
     return (
       <Panel>
+        {origin}
         <LoadPending load={load} message={t.agents.loadError} />
       </Panel>
     )
   }
   if ('unavailable' in load.data) {
     return (
-      <Panel>
+      <Panel note={dreamed && t.agents.dreamed}>
+        {origin}
         <p className="muted">{t.agents.localOnly}</p>
       </Panel>
     )
@@ -57,10 +63,11 @@ export default function FeatureAgents({ id }: { id: string }) {
   const latest = latestSession(sessions)
   const note = latest?.info.last
     ? t.agents.latest(t.notif.age((Date.now() - Date.parse(latest.info.last)) / 60000), sessionTitle(latest, t.agents.untitled))
-    : undefined
+    : dreamed && t.agents.dreamed
 
   return (
-    <Panel count={sessions.length} note={note}>
+    <Panel count={sessions.length + (dreamed ? 1 : 0)} note={note}>
+      {origin}
       <LoadNotice load={load} />
       {sessions.length === 0 ? (
         <p className="muted">{t.agents.none}</p>
@@ -78,13 +85,29 @@ export default function FeatureAgents({ id }: { id: string }) {
               />
             ))}
           </ul>
+          <button type="button" className="queue-btn" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+            {open ? t.agents.closeChat : t.agents.openChat}
+          </button>
+          {open && <AgentChat id={id} sessions={sessions} selected={selected} />}
         </>
       )}
-      <button type="button" className="queue-btn" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
-        {open ? t.agents.closeChat : t.agents.openChat}
-      </button>
-      {open && <AgentChat id={id} sessions={sessions} selected={selected} />}
     </Panel>
+  )
+}
+
+function DreamLine({ origin }: { origin: DreamOrigin }) {
+  const { t } = useT()
+  return (
+    <p>
+      {t.agents.dreamed}
+      {origin.work && (
+        <>
+          {' '}
+          {t.agents.dreamedOn} <a href="#/activity">{origin.work}</a>
+          {origin.work_title && ` — ${origin.work_title}`}
+        </>
+      )}
+    </p>
   )
 }
 
@@ -223,7 +246,7 @@ function AgentChat({ id, sessions, selected }: { id: string; sessions: AgentSess
     const s = byShort(tg)
     return s ? sessionTitle(s, t.agents.untitled) : tg.work
   }
-  const blocked = sessions.length === 0 ? t.agents.noSessionToSend : selected.length === 0 ? t.agents.noRecipient : null
+  const blocked = selected.length === 0 ? t.agents.noRecipient : null
 
   const send = (e: FormEvent) => {
     e.preventDefault()

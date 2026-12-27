@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -81,26 +82,28 @@ func GuideDir(projDir string, p hooks.Provider) string {
 }
 
 // installProvider delivers agent p's skills. primaryWritten says the caller
-// has just written .claude/skills, so Copilot's delivery there is done.
-func installProvider(projDir string, p hooks.Provider, primaryWritten bool) []Result {
+// has just written .claude/skills, so Copilot's delivery there is done; the
+// skill folders in skip are left as they are (B-0174).
+func installProvider(projDir string, p hooks.Provider, primaryWritten bool, skip []string) []Result {
 	t, ok := targets[p]
 	if !ok { // Claude Code is always installed above; unknown names are ignored
 		return nil
 	}
 	if p == hooks.ProviderCursor {
-		return installCursorSkills(projDir, t)
+		return installCursorSkills(projDir, t, skip)
 	}
 	if p == hooks.ProviderCopilot {
-		return installCopilotSkills(projDir, t, primaryWritten)
+		return installCopilotSkills(projDir, t, primaryWritten, skip)
 	}
 	rel := t.skillsDir + "/" + guideName
-	res := Result{Skill: guideName, Path: rel, Agent: p}
+	res := Result{Skill: guideName, Path: rel, Agent: p, Status: StatusUnchanged}
 	dst := filepath.Join(projDir, filepath.FromSlash(rel), "SKILL.md")
-	if link := symlinkOnPath(projDir, rel+"/SKILL.md"); link != "" {
+	if slices.Contains(skip, rel) {
+		// left as it is; the pointer below still names it
+	} else if link := symlinkOnPath(projDir, rel+"/SKILL.md"); link != "" {
 		res.Status, res.Note = StatusSkipped, link+" is a symlink — not written through; copy .claude/skills/"+guideName+"/SKILL.md to "+rel+"/SKILL.md by hand"
 		return []Result{res}
-	}
-	if st, err := writeSkillFiles(dst, authoringSkill()); err != nil {
+	} else if st, err := writeSkillFiles(dst, authoringSkill()); err != nil {
 		res.Status, res.Note = StatusSkipped, "could not write "+rel+"/SKILL.md ("+err.Error()+") — copy .claude/skills/"+guideName+"/SKILL.md there by hand"
 		return []Result{res}
 	} else {
@@ -122,10 +125,13 @@ func installProvider(projDir string, p hooks.Provider, primaryWritten bool) []Re
 }
 
 // installCursorSkills delivers every canonical skill to .cursor/skills/ (F-0527).
-func installCursorSkills(projDir string, t target) []Result {
+func installCursorSkills(projDir string, t target, skip []string) []Result {
 	out := make([]Result, 0, len(All()))
 	for _, s := range All() {
 		rel := t.skillsDir + "/" + s.Name
+		if slices.Contains(skip, rel) {
+			continue
+		}
 		res := Result{Skill: s.Name, Path: rel, Agent: hooks.ProviderCursor}
 		dst := filepath.Join(projDir, filepath.FromSlash(rel), "SKILL.md")
 		if link := symlinkOnPath(projDir, rel+"/SKILL.md"); link != "" {
@@ -147,7 +153,7 @@ func installCursorSkills(projDir string, t target) []Result {
 // installCopilotSkills delivers the whole skill set to CopilotDir and points
 // the instructions file at it (F-0630). In .claude/skills it creates only
 // what is absent: another agent's copy is never rewritten (F-0477).
-func installCopilotSkills(projDir string, t target, primaryWritten bool) []Result {
+func installCopilotSkills(projDir string, t target, primaryWritten bool, skip []string) []Result {
 	rel := copilotRelDir(projDir)
 	shared := rel == ".claude/skills"
 	var out []Result
@@ -156,6 +162,9 @@ func installCopilotSkills(projDir string, t target, primaryWritten bool) []Resul
 			break
 		}
 		skillRel := rel + "/" + s.Name
+		if slices.Contains(skip, skillRel) {
+			continue
+		}
 		res := Result{Skill: s.Name, Path: skillRel, Agent: hooks.ProviderCopilot}
 		dst := filepath.Join(projDir, filepath.FromSlash(skillRel), "SKILL.md")
 		if link := symlinkOnPath(projDir, skillRel+"/SKILL.md"); link != "" {
@@ -181,7 +190,7 @@ func installCopilotSkills(projDir string, t target, primaryWritten bool) []Resul
 
 // installOptional delivers the optional skills to agent p's skills folder
 // when the project chose them (F-0542); a write it cannot make is skipped.
-func installOptional(projDir string, p hooks.Provider) []Result {
+func installOptional(projDir string, p hooks.Provider, skip []string) []Result {
 	t, ok := targets[p]
 	if !ok || t.skillsDir == "" || p == hooks.ProviderCopilot || !project.SuperpowersSkills(projDir) { // "" would be the project root; Copilot's set already has them (F-0630)
 		return nil
@@ -189,6 +198,9 @@ func installOptional(projDir string, p hooks.Provider) []Result {
 	var out []Result
 	for _, s := range Optional() {
 		rel := t.skillsDir + "/" + s.Name
+		if slices.Contains(skip, rel) {
+			continue
+		}
 		res := Result{Skill: s.Name, Path: rel, Agent: p}
 		if link := symlinkOnPath(projDir, rel+"/SKILL.md"); link != "" {
 			res.Status, res.Note = StatusSkipped, link+" is a symlink — not written through; replace it with a folder and run `cerne skill install` again"
@@ -511,18 +523,22 @@ func guideSet(projDir string) []Skill {
 	return set
 }
 
+// skillSet is the skills agent p holds.
+func skillSet(projDir string, p hooks.Provider) []Skill {
+	switch p {
+	case hooks.ProviderClaude, "", hooks.ProviderCopilot, hooks.ProviderCursor:
+		return installed(projDir)
+	}
+	return guideSet(projDir)
+}
+
 // InstallGuide writes the skills of agent p that are missing from GuideDir and
 // returns the guide's project-relative path (F-0630). It never rewrites a file
 // that is there, nor touches a pointer or instructions file: those are often
 // committed, and a tracked file is not renewed on its own (B-0099).
 func InstallGuide(projDir string, p hooks.Provider) (string, error) {
 	rel := GuidePath(projDir, p)
-	set := installed(projDir)
-	switch p {
-	case hooks.ProviderClaude, "", hooks.ProviderCopilot, hooks.ProviderCursor:
-	default:
-		set = guideSet(projDir)
-	}
+	set := skillSet(projDir, p)
 	root := GuideDir(projDir, p)
 	rootRel := filepath.ToSlash(filepath.Dir(filepath.Dir(rel)))
 	for _, s := range set {
