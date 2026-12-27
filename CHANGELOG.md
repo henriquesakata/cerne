@@ -9,6 +9,13 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
 
 ## [Unreleased]
 
+### Fixed
+
+- **cerne works in a repository with `feature.manyFiles` or `index.skipHash`
+  on.** Git writes its index without a checksum there, and cerne refused it as
+  "invalid checksum": it kept the retired `cerne-self-learning` folder and could
+  not commit `docs.lock`. ([#625](https://github.com/henriquesakata/cerne/pull/625))
+
 ## [0.23.0] - 2026-12-26
 
 ### Highlights
