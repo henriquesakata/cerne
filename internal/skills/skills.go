@@ -48,7 +48,6 @@ var optionalNames = []string{"cerne-brainstorming", "cerne-writing-plans"}
 func All() []Skill {
 	return []Skill{
 		{Name: "cerne-authoring", RelPath: "cerne-authoring/SKILL.md", Content: mustRead("cerne-authoring/SKILL.md"), References: embeddedReferences("cerne-authoring")},
-		{Name: "cerne-self-learning", RelPath: "cerne-self-learning/SKILL.md", Content: mustRead("cerne-self-learning/SKILL.md")},
 	}
 }
 
@@ -131,7 +130,7 @@ type Result struct {
 	Status Status
 	Agent  hooks.Provider // set for non-Claude deliveries
 	Path   string         // project-relative location, slash-separated, for display
-	Note   string         // manual step when Status is StatusSkipped
+	Note   string         // manual step when skipped or kept; why when removed
 }
 
 // Install writes every canonical skill into <projDir>/.claude/skills/<RelPath>,
@@ -167,6 +166,7 @@ func InstallExcept(projDir string, skip []string, agents ...hooks.Provider) ([]R
 	for _, p := range agents {
 		results = append(results, installProvider(projDir, p, claude, skip)...)
 		results = append(results, installOptional(projDir, p, skip)...)
+		results = append(results, pruneRetired(projDir, p)...)
 	}
 	if project.SuperpowersOff(projDir) {
 		// F-0544: with the choice off, an optional folder is a leftover of a
@@ -292,6 +292,9 @@ func InstallProviders(projDir string, providers ...hooks.Provider) ([]Result, er
 	for _, p := range providers {
 		results = append(results, installProvider(projDir, p, false, nil)...)
 		results = append(results, installOptional(projDir, p, nil)...)
+		if p != hooks.ProviderClaude { // nothing of Claude Code's is written here
+			results = append(results, pruneRetired(projDir, p)...)
+		}
 	}
 	return results, nil
 }

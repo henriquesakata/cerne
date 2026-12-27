@@ -12,12 +12,13 @@ import (
 	"github.com/henriquesakata/cerne/internal/hooks"
 	"github.com/henriquesakata/cerne/internal/project"
 	"github.com/henriquesakata/cerne/internal/refresh"
+	"github.com/henriquesakata/cerne/internal/skills"
 	"github.com/henriquesakata/cerne/internal/version"
 )
 
 // autoRefresh renews the agents whose managed files are all current or ones a
 // past release wrote (F-0477), at the points where the out-of-date warning
-// shows. It returns the one line that says what it renewed ("" when nothing)
+// shows. It returns what it says it renewed and removed ("" when nothing)
 // and the paths of the agents it left alone, which the warning names. It reads
 // files and writes only the renewed agents' own; it opens no connection, never
 // replaces the binary and connects no agent that was not connected. Off with
@@ -42,10 +43,12 @@ func autoRefresh(projDir string) (line string, leftover []string) {
 	defer unlock()
 	renewable, leftover = classify() // what the other holder did is already on disk
 	var renewed []string
+	var retired []skills.Result
 	codexReview := false
 	for _, pl := range renewable {
 		p := pl.p
-		hookPart, guidePart := renewParts(projDir, []hooks.Provider{p}, pl.hooks, pl.guide)
+		hookPart, guidePart, old := renewParts(projDir, []hooks.Provider{p}, pl.hooks, pl.guide)
+		retired = append(retired, old...)
 		if hookPart.state == stNotDone || guidePart.state == stNotDone {
 			continue
 		}
@@ -56,14 +59,18 @@ func autoRefresh(projDir string) (line string, leftover []string) {
 			}
 		}
 	}
-	if len(renewed) == 0 {
-		return "", leftover
+	var lines []string
+	if len(renewed) > 0 {
+		l := fmt.Sprintf("cerne: renewed %s to %s; hook changes apply from the next session.", strings.Join(renewed, ", "), version.Version)
+		if codexReview {
+			l += " Codex asks to review changed hooks again (/hooks)."
+		}
+		lines = append(lines, l)
 	}
-	line = fmt.Sprintf("cerne: renewed %s to %s; hook changes apply from the next session.", strings.Join(renewed, ", "), version.Version)
-	if codexReview {
-		line += " Codex asks to review changed hooks again (/hooks)."
+	if l := removedLine(retired); l != "" {
+		lines = append(lines, l)
 	}
-	return line, leftover
+	return strings.Join(lines, "\n"), leftover
 }
 
 // agentPlan is what the automatic refresh renews of one agent: its hooks, its

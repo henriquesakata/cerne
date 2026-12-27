@@ -295,20 +295,22 @@ func runInit(cmd *cobra.Command, targetDir, name, backend string, modules []stri
 		installFailed = true
 		fmt.Fprintf(cmd.ErrOrStderr(), "warning: could not install cerne's skills: %v\n", err)
 	} else {
-		installed = append(installed, fmt.Sprintf("%d skills", len(results)))
+		// A merged skill's folder, removed or kept, is not an installed one.
+		told := retiredResults(results)
+		written := len(results) - len(told)
+		// A skipped delivery is a warning, not detail: keep its manual step.
+		for _, r := range results {
+			if r.Status == skills.StatusSkipped {
+				told = append(told, r)
+			}
+		}
+		installed = append(installed, plural(written, "skill"))
 		connected, missing = skills.AgentSummary(results, agents)
 		if verbose {
 			printSkillResults(out, results)
 			printAgentLines(out, targetDir, results, slices.DeleteFunc(slices.Clone(agents), func(p hooks.Provider) bool { return p == hooks.ProviderClaude }))
 		} else {
-			// A skipped delivery is a warning, not detail: keep its manual step.
-			var skipped []skills.Result
-			for _, r := range results {
-				if r.Status == skills.StatusSkipped {
-					skipped = append(skipped, r)
-				}
-			}
-			printSkillResults(out, skipped)
+			printSkillResults(out, told)
 		}
 	}
 

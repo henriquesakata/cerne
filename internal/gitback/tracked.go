@@ -8,13 +8,16 @@ import (
 	"strings"
 
 	git "github.com/go-git/go-git/v5"
+	"golang.org/x/text/unicode/norm"
 )
 
 // Tracked returns the subset of paths (slash-separated, relative to workdir)
 // the git index of workdir tracks, either as a file or as a folder with a
 // tracked file under it (B-0099). It reads the worktree's own index through
 // openRepo: no subprocess, no network. A workdir in a subfolder of a larger
-// repository is looked up with its own prefix. ErrNotRepo when no enclosing
+// repository is looked up with its own prefix. Letter case and the spelling of
+// accents are ignored: a macOS or Windows disk reaches the same file under
+// another one, and a tracked path must not read as untracked (F-0758). ErrNotRepo when no enclosing
 // git repository exists.
 func Tracked(workdir string, paths []string) ([]string, error) {
 	root, prefix := workdir, ""
@@ -42,10 +45,16 @@ func Tracked(workdir string, paths []string) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
+	fold := func(s string) string { return norm.NFC.String(strings.ToLower(s)) }
+	names := make([]string, len(idx.Entries))
+	for i, e := range idx.Entries {
+		names[i] = fold(e.Name)
+	}
 	var out []string
 	for _, p := range paths {
-		for _, e := range idx.Entries {
-			if e.Name == prefix+p || strings.HasPrefix(e.Name, prefix+p+"/") {
+		want := fold(prefix + p)
+		for _, n := range names {
+			if n == want || strings.HasPrefix(n, want+"/") {
 				out = append(out, p)
 				break
 			}

@@ -23,7 +23,7 @@ func TestStaleCopilotAbsent(t *testing.T) {
 			if _, err := InstallProviders(dir, hooks.ProviderCursor); err != nil {
 				t.Fatal(err)
 			}
-		}, []string{"cerne-authoring (copilot)", "cerne-self-learning (copilot)"}, nil},
+		}, []string{"cerne-authoring (copilot)"}, nil},
 		{"claude and copilot share the folder", func(t *testing.T, dir string) {
 			writeAt(t, dir, ".github/hooks/cerne.json", "{}")
 			if _, err := Install(dir, hooks.ProviderCopilot); err != nil {

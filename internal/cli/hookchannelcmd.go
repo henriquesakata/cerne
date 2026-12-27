@@ -379,8 +379,17 @@ func staleManagedNotice(projDir string, syncSkills bool) string {
 			}
 		}
 		if len(now) > 0 {
-			if _, err := skills.InstallExcept(projDir, trackedFolders, agents...); err == nil {
-				fmt.Fprintf(&b, "cerne: updated canonical skill(s) from this cerne build: %s — the new version applies from the next session (or after reloading skills).\n", strings.Join(now, ", "))
+			written := slices.DeleteFunc(slices.Clone(now), func(n string) bool { return n == retiredStale })
+			if len(written) == 0 { // only old folders: renew their agents alone (F-0758)
+				agents = removableAgents(projDir)
+			}
+			if res, err := skills.InstallExcept(projDir, trackedFolders, agents...); err == nil {
+				if len(written) > 0 {
+					fmt.Fprintf(&b, "cerne: updated canonical skill(s) from this cerne build: %s — the new version applies from the next session (or after reloading skills).\n", strings.Join(written, ", "))
+				}
+				if l := removedLine(res); l != "" {
+					fmt.Fprintln(&b, l)
+				}
 			}
 		}
 	}
