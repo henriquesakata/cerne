@@ -79,6 +79,17 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
 - A `check` proposal of the dreaming can be accepted in a project with several
   modules. It was refused as stale when nothing named the module.
   ([#613](https://github.com/henriquesakata/cerne/pull/613))
+- With `sync_skills` on, a Claude Code session start no longer creates
+  `.claude/` in a project that does not use Claude Code. It also leaves alone an
+  outdated guide that git tracks in the folder of any agent, and names the
+  command that renews it. ([#619](https://github.com/henriquesakata/cerne/pull/619))
+- The card opened by accepting a `check` proposal of the dreaming comes with its
+  `Bar:` line and its capability, so it can be approved. When nothing says the
+  capability, the Dreaming screen asks for it, and so does
+  `cerne dream accept <n> --capability <C-…>`. ([#620](https://github.com/henriquesakata/cerne/pull/620))
+- The Agents panel of a card created by the dreaming says so, and names the pass
+  that proposed it. It used to show 0. **Message the agents** shows only when a
+  session of this computer worked on the card. ([#621](https://github.com/henriquesakata/cerne/pull/621))
 - The number beside **Skills** on the agents usage screen no longer counts the
   removed ones. ([#608](https://github.com/henriquesakata/cerne/pull/608))
 
@@ -115,13 +126,6 @@ Everything not listed here needs no action.
   tracks can be removed. Its own history brings it back.
 
 **Full changelog:** [v0.22.0...v0.23.0](https://github.com/henriquesakata/cerne/compare/v0.22.0...v0.23.0)
-
-### Fixed
-
-- **The Agents panel says when the dreaming created the card.** A card opened
-  by accepting a proposal of the dreaming showed 0 agents. Its page now says
-  where it came from, with the work of the pass when known. "Message the
-  agents" shows only when a session of this computer can receive it.
 
 ## [0.22.0] - 2026-12-26
 
