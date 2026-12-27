@@ -4,7 +4,7 @@
 # - Cursor runs the .claude hooks through its third-party import but takes no
 #   context before a tool, so the notes whose declared trigger matches a shell
 #   command or an edit reach its agent right after the tool, with the session's
-#   pending project-channel messages (B-0054). Claude Code already got both
+#   card notices (F-0504). Claude Code already got both
 #   before the tool.
 # - Claude Code's Skill tool call is logged (hour, session, skill name) in the
 #   project's cache. Outside Cursor the script reads the payload and calls

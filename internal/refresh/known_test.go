@@ -7,13 +7,13 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/henriquesakata/cerne/internal/hooks"
 	"github.com/henriquesakata/cerne/internal/skills"
 )
 
 // F-0477 crit. 8: what this build writes must be in the committed list, so a
 // managed file changed without `go run ./tools/knowncontents` fails here. It
-// needs no tags, so it never skips in CI. F-0640 crit. 9: the Copilot wake
-// extension is one of those files.
+// needs no tags, so it never skips in CI.
 func TestKnownCoversTheCurrentBuild(t *testing.T) {
 	if len(Current()) == 0 {
 		t.Fatal("this build's install read back no managed item")
@@ -65,5 +65,14 @@ func TestRetiredHashesCoverKnown(t *testing.T) {
 	want = slices.Compact(want)
 	if got := skills.RetiredSums(); len(want) == 0 || !slices.Equal(got, want) {
 		t.Fatalf("skills.RetiredSums() = %v, want %v", got, want)
+	}
+}
+
+// F-0769 crit. 10: the hashes that let the Copilot extension be removed are
+// every content cerne published for it.
+func TestCopilotExtensionHashesCoverKnown(t *testing.T) {
+	want := slices.Sorted(slices.Values(known.Known[".github/extensions/cerne/extension.mjs"]))
+	if got := hooks.CopilotExtensionSums(); len(want) == 0 || !slices.Equal(got, want) {
+		t.Fatalf("hooks.CopilotExtensionSums() = %v, want %v", got, want)
 	}
 }

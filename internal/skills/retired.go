@@ -9,7 +9,6 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
-	"strings"
 
 	"github.com/henriquesakata/cerne/internal/gitback"
 	"github.com/henriquesakata/cerne/internal/hooks"
@@ -68,7 +67,7 @@ func Retired(projDir string) []RetiredFolder {
 
 func readRetired(projDir string, p hooks.Provider, rel string) RetiredFolder {
 	f := RetiredFolder{Agent: p, Path: rel, Command: "rm -r " + rel}
-	tracked, gitErr := trackedByGit(projDir, rel)
+	tracked, gitErr := gitback.TrackedUnder(projDir, rel)
 	if tracked {
 		f.Command = "git rm -r " + rel
 	}
@@ -83,7 +82,7 @@ func readRetired(projDir string, p hooks.Provider, rel string) RetiredFolder {
 		f.Reason, f.Command = "the folder is read-only", "chmod u+w "+rel+" && "+f.Command
 	case gitErr != nil:
 		f.Reason = "cannot tell whether git tracks it (" + gitErr.Error() + ")"
-	case nestedRepo(projDir, rel):
+	case gitback.NestedRepo(projDir, rel):
 		f.Reason = "it is inside another git repository"
 	case !guideCurrent(GuideDir(projDir, p)):
 		f.Reason = "the " + guideName + " this agent reads is not this cerne's version"
@@ -124,46 +123,6 @@ func contentReason(dir string) string {
 func readOnly(dir string) bool {
 	fi, err := os.Stat(dir)
 	return err == nil && fi.Mode().Perm()&0o200 == 0
-}
-
-// trackedByGit reports whether git tracks rel. The path is resolved first:
-// from a relative or symlinked projDir the walk up would miss the repository
-// and read a tracked folder as untracked.
-func trackedByGit(projDir, rel string) (bool, error) {
-	abs, err := filepath.Abs(projDir)
-	if err == nil {
-		abs, err = filepath.EvalSymlinks(abs)
-	}
-	if err != nil {
-		return false, err
-	}
-	tracked, err := gitback.Tracked(abs, []string{rel})
-	if !errors.Is(err, gitback.ErrNotRepo) {
-		return len(tracked) > 0, err
-	}
-	// A broken .git (no HEAD, a worktree of a moved repository) also reads as
-	// "not a repository", and it may track the folder.
-	for dir := abs; ; dir = filepath.Dir(dir) {
-		if _, err := os.Lstat(filepath.Join(dir, ".git")); !errors.Is(err, fs.ErrNotExist) {
-			return false, errors.New("cannot open the git repository at " + dir)
-		}
-		if dir == filepath.Dir(dir) {
-			return false, nil
-		}
-	}
-}
-
-// nestedRepo reports a .git below projDir on the way to rel: that repository's
-// index, not the one trackedByGit read, says what is versioned there.
-func nestedRepo(projDir, rel string) bool {
-	cur := projDir
-	for _, c := range strings.Split(rel, "/") {
-		cur = filepath.Join(cur, c)
-		if _, err := os.Lstat(filepath.Join(cur, ".git")); !errors.Is(err, fs.ErrNotExist) {
-			return true
-		}
-	}
-	return false
 }
 
 // guideCurrent reports whether root holds cerne-authoring exactly as this

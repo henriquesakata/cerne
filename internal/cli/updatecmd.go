@@ -151,10 +151,11 @@ func runUpdate(cmd *cobra.Command, dir string, check, filesOnly bool) error {
 	case !inProject:
 		fmt.Fprintln(out, "no cerne project here (no .cernerc from "+dir+" up): only the binary was looked at, no project was touched")
 	default:
-		hookPart, guidePart, retired := renewAgents(projDir, updateProviders(projDir))
+		hookPart, guidePart, retired, extension := renewAgents(projDir, updateProviders(projDir))
 		hookPart, guidePart = verifyRenewed(projDir, hookPart, guidePart)
 		guidePart = withRemoved(guidePart, retired)
 		printSkillResults(out, keptResults(retired))
+		printHookResults(out, extension)
 		fmt.Fprintln(out, hookPart)
 		fmt.Fprintln(out, guidePart)
 		if hookPart.state == stUpdated {
@@ -288,14 +289,16 @@ func withRemoved(guide part, results []skills.Result) part {
 // nothing of any other. Claude Code's guide is written only when it is among
 // them. A part is "updated" with the files that changed, "up to date" when
 // none did, or "not done" when the install itself failed.
-func renewAgents(projDir string, providers []hooks.Provider) (hookPart, guidePart part, retired []skills.Result) {
+func renewAgents(projDir string, providers []hooks.Provider) (hookPart, guidePart part, retired []skills.Result, extension []hooks.Result) {
 	return renewParts(projDir, providers, true, true)
 }
 
 // renewParts is renewAgents for the parts asked: a part left out stays
 // "up to date" and untouched (B-0099). retired says what happened to the
-// merged skill's folders, which the parts do not count (F-0758).
-func renewParts(projDir string, providers []hooks.Provider, doHooks, doGuide bool) (hookPart, guidePart part, retired []skills.Result) {
+// merged skill's folders, which the parts do not count (F-0758), and
+// extension what happened to the Copilot extension older releases wrote
+// (F-0769), which they do not count either.
+func renewParts(projDir string, providers []hooks.Provider, doHooks, doGuide bool) (hookPart, guidePart part, retired []skills.Result, extension []hooks.Result) {
 	hookPart, guidePart = part{name: "hooks", state: stCurrent}, part{name: "guide", state: stCurrent}
 	var err error
 	var results []hooks.Result
@@ -307,6 +310,9 @@ func renewParts(projDir string, providers []hooks.Provider, doHooks, doGuide boo
 	} else {
 		var changed []string
 		for _, r := range results {
+			if r.Asset == hooks.CopilotExtensionAsset {
+				extension = append(extension, r)
+			}
 			if r.Status == hooks.StatusCreated || r.Status == hooks.StatusUpdated {
 				changed = append(changed, r.Asset)
 			}
@@ -317,11 +323,11 @@ func renewParts(projDir string, providers []hooks.Provider, doHooks, doGuide boo
 	}
 
 	if !doGuide {
-		return hookPart, guidePart, nil
+		return hookPart, guidePart, nil, extension
 	}
 	sres, err := skills.InstallAgents(projDir, providers...)
 	if err != nil {
-		return hookPart, part{name: "guide", state: stNotDone, detail: err.Error(), fix: "cerne skill install"}, nil
+		return hookPart, part{name: "guide", state: stNotDone, detail: err.Error(), fix: "cerne skill install"}, nil, extension
 	}
 	var changed []string
 	for _, r := range sres {
@@ -336,7 +342,7 @@ func renewParts(projDir string, providers []hooks.Provider, doHooks, doGuide boo
 	if len(changed) > 0 {
 		guidePart = part{name: "guide", state: stUpdated, detail: strings.Join(changed, ", ")}
 	}
-	return hookPart, guidePart, retiredResults(sres)
+	return hookPart, guidePart, retiredResults(sres), extension
 }
 
 // verifyRenewed turns a part into "not done" when the files it renewed are

@@ -3,6 +3,7 @@ package gitback
 import (
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -61,4 +62,44 @@ func Tracked(workdir string, paths []string) ([]string, error) {
 		}
 	}
 	return out, nil
+}
+
+// TrackedUnder reports whether git tracks rel. The path is resolved first:
+// from a relative or symlinked projDir the walk up would miss the repository
+// and read a tracked folder as untracked.
+func TrackedUnder(projDir, rel string) (bool, error) {
+	abs, err := filepath.Abs(projDir)
+	if err == nil {
+		abs, err = filepath.EvalSymlinks(abs)
+	}
+	if err != nil {
+		return false, err
+	}
+	tracked, err := Tracked(abs, []string{rel})
+	if !errors.Is(err, ErrNotRepo) {
+		return len(tracked) > 0, err
+	}
+	// A broken .git (no HEAD, a worktree of a moved repository) also reads as
+	// "not a repository", and it may track the folder.
+	for dir := abs; ; dir = filepath.Dir(dir) {
+		if _, err := os.Lstat(filepath.Join(dir, ".git")); !errors.Is(err, fs.ErrNotExist) {
+			return false, errors.New("cannot open the git repository at " + dir)
+		}
+		if dir == filepath.Dir(dir) {
+			return false, nil
+		}
+	}
+}
+
+// NestedRepo reports a .git below projDir on the way to rel: that repository's
+// index, not the one TrackedUnder read, says what is versioned there.
+func NestedRepo(projDir, rel string) bool {
+	cur := projDir
+	for _, c := range strings.Split(rel, "/") {
+		cur = filepath.Join(cur, c)
+		if _, err := os.Lstat(filepath.Join(cur, ".git")); !errors.Is(err, fs.ErrNotExist) {
+			return true
+		}
+	}
+	return false
 }

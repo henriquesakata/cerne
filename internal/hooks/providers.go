@@ -298,7 +298,6 @@ func installCursor(projDir string, explicit, network bool) []Result {
 		Result{Asset: "cursor: CERNE_ACTOR", Status: StatusSkipped, Note: "nothing to install: Cursor marks its agent shells with CURSOR_AGENT=1 (seen in Cursor 3.25.6, undocumented), which cerne's human gates read as an agent (F-0428)"},
 		Result{Asset: "cursor: subagent-context", Status: StatusSkipped, Note: "subagentStart output has no additional_context — subagents start without the live board"},
 		Result{Asset: "cursor: prompt-notes", Status: StatusSkipped, Note: "notes matching the prompt are only injected on Claude Code (UserPromptSubmit); no verified equivalent prompt-submit event that adds context is wired here (B-0020)"},
-		Result{Asset: "cursor: wake", Status: StatusSkipped, Note: "an idle session is not woken by a channel message addressed to it (F-0491): no documented way to open a turn in it — the message waits for the next contact point"},
 	)
 	return results
 }
@@ -385,7 +384,7 @@ func codexWanted() map[string][]map[string]any {
 	return map[string][]map[string]any{
 		"SessionStart": {eventGroup("", "cerne hook session-context --format codex")},
 		// F-0491: Codex documents additionalContext on UserPromptSubmit, in
-		// Claude Code's envelope (R-0035): the channel and the prompt notes.
+		// Claude Code's envelope (R-0035): the prompt notes.
 		"UserPromptSubmit": {eventGroup("", "cerne hook prompt-notes")},
 		"PreToolUse": {
 			eventGroup("Edit|Write", "cerne hook work-gate"),
@@ -428,7 +427,6 @@ func installCodex(projDir string, explicit, network bool) []Result {
 		results = append(results, installCodexSandbox(projDir, network, false)...)
 	}
 
-	results = append(results, Result{Asset: "codex: wake", Status: StatusSkipped, Note: "an idle session is not woken by a channel message addressed to it (F-0491): only the app-server connection's owner starts a turn, and cerne does not own the TUI's — the message waits for the next contact point"})
 	return results
 }
 
@@ -468,7 +466,6 @@ func installGemini(projDir string) []Result {
 		Result{Asset: "gemini: lifecycle/provenance reminders", Status: StatusSkipped, Note: "AfterTool context envelope pending live validation"},
 		Result{Asset: "gemini: subagent-context", Status: StatusSkipped, Note: "subagents are a preview feature — hook reach unvalidated"},
 		Result{Asset: "gemini: prompt-notes", Status: StatusSkipped, Note: "notes matching the prompt are only injected on Claude Code (UserPromptSubmit); no verified equivalent prompt-submit event that adds context is wired here (B-0020)"},
-		Result{Asset: "gemini: wake", Status: StatusSkipped, Note: "an idle session is not woken by a channel message addressed to it (F-0491): no documented way to open a turn in it — the message waits for the next contact point"},
 	)
 	return results
 }
@@ -635,10 +632,10 @@ func installCopilot(projDir string) []Result {
 	if t, ok := copilotTrustResult(projDir); ok { // F-0638
 		res = append(res, t)
 	}
-	return append(res,
+	res = append(res,
 		Result{Asset: "copilot: cloud agent MCP", Status: StatusSkipped, Note: "the cloud agent does not read .mcp.json and starts without the cerne binary — run 'cerne hook install --provider copilot --cloud' to write .github/workflows/copilot-setup-steps.yml and print this block with the env the cloud needs:\n" + block},
-		installCopilotExtension(projDir),
 	)
+	return append(res, removeCopilotExtension(projDir)...)
 }
 
 // copilotTrustResult is the install line about the folder trust (F-0638): the

@@ -94,6 +94,7 @@ var hookStatusLabel = map[hooks.Status]string{
 	hooks.StatusUpdated:   "updated",
 	hooks.StatusUnchanged: "up to date",
 	hooks.StatusSkipped:   "skipped",
+	hooks.StatusRemoved:   "removed",
 }
 
 func runHookInstall(cmd *cobra.Command, dir string, providerNames []string, network, cloud bool) error {

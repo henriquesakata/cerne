@@ -44,11 +44,13 @@ func autoRefresh(projDir string) (line string, leftover []string) {
 	renewable, leftover = classify() // what the other holder did is already on disk
 	var renewed []string
 	var retired []skills.Result
+	var extension []hooks.Result
 	codexReview := false
 	for _, pl := range renewable {
 		p := pl.p
-		hookPart, guidePart, old := renewParts(projDir, []hooks.Provider{p}, pl.hooks, pl.guide)
+		hookPart, guidePart, old, ext := renewParts(projDir, []hooks.Provider{p}, pl.hooks, pl.guide)
 		retired = append(retired, old...)
+		extension = append(extension, ext...)
 		if hookPart.state == stNotDone || guidePart.state == stNotDone {
 			continue
 		}
@@ -69,6 +71,9 @@ func autoRefresh(projDir string) (line string, leftover []string) {
 	}
 	if l := removedLine(retired); l != "" {
 		lines = append(lines, l)
+	}
+	for _, r := range extension {
+		lines = append(lines, fmt.Sprintf("cerne: %s: %s — %s", r.Asset, hookStatusLabel[r.Status], r.Note))
 	}
 	return strings.Join(lines, "\n"), leftover
 }
