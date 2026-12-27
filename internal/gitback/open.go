@@ -11,7 +11,9 @@ import (
 	"github.com/go-git/go-billy/v5/osfs"
 	git "github.com/go-git/go-git/v5"
 	"github.com/go-git/go-git/v5/config"
+	"github.com/go-git/go-git/v5/plumbing"
 	"github.com/go-git/go-git/v5/plumbing/cache"
+	"github.com/go-git/go-git/v5/plumbing/format/index"
 	"github.com/go-git/go-git/v5/storage"
 	"github.com/go-git/go-git/v5/storage/filesystem"
 	"github.com/go-git/go-git/v5/storage/filesystem/dotgit"
@@ -48,10 +50,16 @@ func openRepo(dir string) (*git.Repository, error) {
 		return openPorted(dir)
 	}
 	repo, err := git.PlainOpenWithOptions(dir, &git.PlainOpenOptions{EnableDotGitCommonDir: true})
-	if !IsUnsupportedExtension(err) {
-		return repo, err
+	if IsUnsupportedExtension(err) {
+		return openPorted(dir)
 	}
-	return openPorted(dir)
+	if err != nil {
+		return nil, err
+	}
+	if s, ok := repo.Storer.(*filesystem.Storage); ok {
+		repo.Storer = skipHashStorer{s}
+	}
+	return repo, nil
 }
 
 // openPorted opens dir through portedStorage. Extension tolerance stays
@@ -98,6 +106,38 @@ func (s extensionTolerantStorer) Config() (*config.Config, error) {
 	return cfg, nil
 }
 
+// skipHashStorer reads an index that git wrote without its checksum, which
+// go-git refuses as "invalid checksum" (B-0175). index.skipHash, turned on by
+// feature.manyFiles, leaves zeros in its place. Any other mismatch is still an
+// error. It embeds the concrete storage so go-git keeps finding the optional
+// interfaces it looks for (PackfileWriter and others).
+type skipHashStorer struct {
+	*filesystem.Storage
+}
+
+func (s skipHashStorer) Index() (*index.Index, error) {
+	// go-git checks the checksum last, so idx is complete when only that failed.
+	idx, err := s.Storage.Index()
+	if errors.Is(err, index.ErrInvalidChecksum) && s.indexHasNoChecksum() {
+		return idx, nil
+	}
+	return idx, err
+}
+
+func (s skipHashStorer) indexHasNoChecksum() bool {
+	f, err := s.Filesystem().Open("index")
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	var sum plumbing.Hash
+	if _, err := f.Seek(-int64(len(sum)), io.SeekEnd); err != nil {
+		return false
+	}
+	_, err = io.ReadFull(f, sum[:])
+	return err == nil && sum.IsZero()
+}
+
 // portedStorage builds the same filesystem storage PlainOpenWithOptions would,
 // porting go-git's own .git resolution (a real directory vs a linked-worktree
 // "gitdir:" file, plus the worktree commondir) for the no-detect case cerne
@@ -132,7 +172,7 @@ func portedStorage(dir string) (storage.Storer, billy.Filesystem, error) {
 		repoFS = dotgit.NewRepositoryFilesystem(dot, common)
 	}
 
-	return filesystem.NewStorage(repoFS, cache.NewObjectLRUDefault()), wt, nil
+	return skipHashStorer{filesystem.NewStorage(repoFS, cache.NewObjectLRUDefault())}, wt, nil
 }
 
 // dotGitFileToFS resolves a linked worktree's .git file ("gitdir: <path>") to
