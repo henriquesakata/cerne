@@ -131,6 +131,8 @@ func TestSkillMdKeepsTheRules(t *testing.T) {
 // `cerne feature complete` itself; F-0418's bar forms follow the project's
 // documentation language instead of being pt-BR only.
 var rewritten = []string{
+	// F-0758: the closing bar is the one in this skill; cerne-self-learning is merged.
+	"**Closing includes triaging the learnings (F-0401).**",
 	// F-0634: --file leads; --context is a quick capture.
 	"- **The moment you pick up a task** — register it first with `cerne feature new",
 	"Already have the full spec?",
@@ -248,6 +250,8 @@ func TestNoSentenceOfTheSkillBeforeF0675IsLost(t *testing.T) {
 // start, with the reason: a sentence changed on purpose is listed here in the
 // commit that changes it. Every other moved sentence is carried whole.
 var f0675Rewritten = []string{
+	// F-0758: the closing bar is the one in this skill; cerne-self-learning is merged.
+	"**Closing includes triaging the learnings (F-0401).**",
 	// F-0675: the pointer now names the destination section too, so the test
 	// that every pointer carries its section title holds.
 	"Details of `cerne show` (`--doc`, `--all`): reference/lifecycle.md.",
@@ -263,6 +267,28 @@ var f0675Rewritten = []string{
 	// F-0750: both verb lists gain `questions`.
 	"- **Decisions (ADRs):** cerne decision new, cerne decision list,",
 	"- **Runbooks:** cerne runbook new, cerne runbook errata,",
+}
+
+// f0758Rewritten are the sentences of cerne-self-learning (2026-12-26) changed
+// on purpose when it was merged into cerne-authoring (F-0758), each by its
+// start. Every other sentence is whole in SKILL.md or a reference file.
+var f0758Rewritten = []string{
+	// F-0758: the skill's frontmatter went away; its triggers are now in the
+	// cerne-authoring description.
+	"name: cerne-self-learning",
+	"description: \"Harvest a hard-won golden path",
+	"Use it (1) right after non-trivial debugging",
+	"Act on the cue proactively, without being asked: triage the lesson",
+	// F-0758: a section of another skill, no longer a skill of its own.
+	"# Cerne Self-Learning: harvest golden paths into the backend",
+	"This skill is the capture loop:",
+	"real lifecycle (errata / retire / supersede). This skill is the capture loop:",
+	"It is a *meta-skill*",
+	// F-0758: "predates this skill" would now mean cerne-authoring.
+	"| **Old local memory** that predates this skill",
+	// F-0758: the reference file is guarded as bilingual (F-0475), so the
+	// section name is English-first.
+	"A result's \"Aprendizados e desvios\" is history",
 }
 
 // assertNoSentenceLost fails for every sentence of old that neither SKILL.md
@@ -442,6 +468,13 @@ const skillDescriptionBase = 554
 // grows by at most 160 characters.
 func TestSkillDescriptionNamesCerneGuide(t *testing.T) {
 	_, desc, _ := frontmatter(t, All()[0].Content)
+	// F-0758 adds the capture triggers, pinned by their own test; the cap
+	// still holds for the rest of the description.
+	if before, after, ok := strings.Cut(desc, " Act on the cue proactively"); ok {
+		if _, rest, ok := strings.Cut(after, " Route durable"); ok {
+			desc = before + " Route durable" + rest
+		}
+	}
 	if !strings.Contains(desc, `cerne guide \"<question>\"`) {
 		t.Errorf("description does not cite cerne guide \"<question>\":\n%s", desc)
 	}

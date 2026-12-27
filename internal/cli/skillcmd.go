@@ -272,8 +272,8 @@ func runSkillInstall(cmd *cobra.Command, dir string, providerNames []string, sup
 }
 
 // printSkillResults writes one status line per installed asset. Shared by
-// `cerne skill install` and `cerne init`. A skipped asset prints its manual
-// step instead of a location.
+// `cerne skill install` and `cerne init`. A skipped or kept asset prints its
+// manual step, a removed one with a note says why.
 func printSkillResults(out io.Writer, results []skills.Result) {
 	for _, r := range results {
 		label := skillStatusLabel[r.Status]
@@ -284,8 +284,12 @@ func printSkillResults(out io.Writer, results []skills.Result) {
 		if path == "" {
 			path = ".claude/skills/" + r.Skill
 		}
-		if r.Status == skills.StatusSkipped {
-			fmt.Fprintf(out, "%s: skipped (%s) — %s\n", r.Skill, path, r.Note)
+		if r.Status == skills.StatusSkipped || r.Status == skills.StatusKept {
+			fmt.Fprintf(out, "%s: %s (%s) — %s\n", r.Skill, label, path, r.Note)
+			continue
+		}
+		if r.Status == skills.StatusRemoved && r.Note != "" {
+			fmt.Fprintf(out, "%s: removed from %s — %s\n", r.Skill, path, r.Note)
 			continue
 		}
 		fmt.Fprintf(out, "%s: %s in %s\n", r.Skill, label, path)

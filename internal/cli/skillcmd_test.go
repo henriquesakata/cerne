@@ -167,7 +167,6 @@ func TestSkillInstallDeliversToDetectedAgents(t *testing.T) {
 	}
 	for _, want := range []string{
 		"cerne-authoring: created in .cursor/skills/cerne-authoring",
-		"cerne-self-learning: created in .cursor/skills/cerne-self-learning",
 		"cerne-authoring: created in .agents/skills/cerne-authoring",
 		"cerne-authoring: created in .gemini/skills/cerne-authoring",
 		"cerne-authoring pointer: created in AGENTS.md",
@@ -182,13 +181,13 @@ func TestSkillInstallDeliversToDetectedAgents(t *testing.T) {
 		t.Fatalf("rerun: %v\n%s", err, out)
 	}
 	lines := strings.Split(strings.TrimSpace(out), "\n")
-	// 6 asset lines (no .claude/: Claude Code is not among the project's
+	// 5 asset lines (no .claude/: Claude Code is not among the project's
 	// agents, F-0630) + 6 per-agent lines (claude, copilot, droid not
 	// detected; F-0569 crit. 4)
-	if len(lines) != 12 {
-		t.Fatalf("want 12 lines, got %d:\n%s", len(lines), out)
+	if len(lines) != 11 {
+		t.Fatalf("want 11 lines, got %d:\n%s", len(lines), out)
 	}
-	for _, l := range lines[:6] {
+	for _, l := range lines[:5] {
 		if !strings.Contains(l, ": up to date in ") {
 			t.Errorf("rerun line not unchanged: %q", l)
 		}
@@ -243,7 +242,6 @@ func TestSkillInstallProviderCursorAlone(t *testing.T) { // F-0527 crit. 3, 5
 	}
 	for _, want := range []string{
 		"cerne-authoring: created in .cursor/skills/cerne-authoring",
-		"cerne-self-learning: created in .cursor/skills/cerne-self-learning",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("output missing %q:\n%s", want, out)
@@ -289,7 +287,7 @@ func TestSkillInstallDefaultFollowsTheProjectAgents(t *testing.T) {
 		if out, err := execCerne(t, "skill", "install", "--dir", dir); err != nil {
 			t.Fatalf("skill install: %v\n%s", err, out)
 		}
-		for _, n := range []string{"cerne-authoring", "cerne-self-learning"} {
+		for _, n := range []string{"cerne-authoring"} {
 			if _, err := os.Stat(filepath.Join(dir, ".github", "skills", n, "SKILL.md")); err != nil {
 				t.Errorf("%s missing in .github/skills: %v", n, err)
 			}

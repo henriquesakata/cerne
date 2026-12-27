@@ -3,8 +3,11 @@ package refresh
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
+
+	"github.com/henriquesakata/cerne/internal/skills"
 )
 
 // F-0477 crit. 8: what this build writes must be in the committed list, so a
@@ -46,5 +49,21 @@ func TestCurrentWritesOnlyInItsScratchFolder(t *testing.T) {
 		if entries, _ := os.ReadDir(d); len(entries) > 0 {
 			t.Errorf("the install wrote into %s: %v", filepath.Base(d), entries)
 		}
+	}
+}
+
+// F-0758 crit. 5: the hashes that let the merged skill's folder be removed are
+// every content cerne published for it, in any agent's folder.
+func TestRetiredHashesCoverKnown(t *testing.T) {
+	var want []string
+	for slot, sums := range known.Known {
+		if strings.HasSuffix(slot, "/cerne-self-learning/SKILL.md") {
+			want = append(want, sums...)
+		}
+	}
+	slices.Sort(want)
+	want = slices.Compact(want)
+	if got := skills.RetiredSums(); len(want) == 0 || !slices.Equal(got, want) {
+		t.Fatalf("skills.RetiredSums() = %v, want %v", got, want)
 	}
 }

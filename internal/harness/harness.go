@@ -37,6 +37,9 @@ const (
 	StateConfigured = "configured"
 	StateBroken     = "broken"
 	StateUnmanaged  = "unmanaged"
+	// StateLeftover is a retired skill's folder still on disk (F-0758): not a
+	// problem to repair, cerne decided to keep it or has yet to remove it.
+	StateLeftover = "leftover"
 )
 
 // Item is one line of the inventory.

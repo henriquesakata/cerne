@@ -297,7 +297,7 @@ func TestHookChannelSessionStartStaleSkills(t *testing.T) {
 	if out := sessionStart(t, projDir); out != "" {
 		t.Fatalf("everything current must print nothing, got %q", out)
 	}
-	stale := filepath.Join(projDir, ".claude", "skills", "cerne-self-learning", "SKILL.md")
+	stale := filepath.Join(projDir, ".claude", "skills", "cerne-authoring", "SKILL.md")
 	if err := os.WriteFile(stale, []byte("old"), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -312,7 +312,7 @@ func TestHookChannelSessionStartStaleSkills(t *testing.T) {
 
 	setSyncSkills(t, projDir, true)
 	out = sessionStart(t, projDir)
-	if !strings.Contains(out, "cerne-self-learning") || !strings.Contains(out, "next session") {
+	if !strings.Contains(out, "cerne-authoring") || !strings.Contains(out, "next session") {
 		t.Fatalf("with sync_skills want an updated note, got %q", out)
 	}
 	if raw, _ := os.ReadFile(stale); string(raw) == "old" {
@@ -420,7 +420,7 @@ func BenchmarkHookChannelSessionStart(b *testing.B) {
 		}
 	})
 	b.Run("stale-skill", func(b *testing.B) {
-		path := filepath.Join(proj, ".claude", "skills", "cerne-self-learning", "SKILL.md")
+		path := filepath.Join(proj, ".claude", "skills", "cerne-authoring", "SKILL.md")
 		if err := os.WriteFile(path, []byte("old"), 0o644); err != nil {
 			b.Fatal(err)
 		}
@@ -438,7 +438,7 @@ func TestHookChannelSessionStartFailOpen(t *testing.T) {
 	projDir, _, _ := setupProject(t)
 	setSyncSkills(t, projDir, true)
 	skillsDir := filepath.Join(projDir, ".claude", "skills")
-	stale := filepath.Join(skillsDir, "cerne-self-learning", "SKILL.md")
+	stale := filepath.Join(skillsDir, "cerne-authoring", "SKILL.md")
 	if err := os.WriteFile(stale, []byte("old"), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -461,7 +461,7 @@ func TestHookChannelSessionStartUnreadableIsUnknown(t *testing.T) {
 	projDir, _, _ := setupProject(t)
 	for _, on := range []bool{false, true} {
 		setSyncSkills(t, projDir, on)
-		skill := filepath.Join(projDir, ".claude", "skills", "cerne-self-learning", "SKILL.md")
+		skill := filepath.Join(projDir, ".claude", "skills", "cerne-authoring", "SKILL.md")
 		if err := os.Chmod(skill, 0); err != nil {
 			t.Fatal(err)
 		}
@@ -681,7 +681,7 @@ func TestHookChannelSessionStartOrder(t *testing.T) {
 	startBoundWork(t, projDir, repoDir, "sess-f0409", "Mexer no servidor")
 	b := startBoundWork(t, projDir, repoDir, "sess-other", "Revisar a interface")
 	seedChannel(t, repoDir, b, "pode consumir")
-	stale := filepath.Join(projDir, ".claude", "skills", "cerne-self-learning", "SKILL.md")
+	stale := filepath.Join(projDir, ".claude", "skills", "cerne-authoring", "SKILL.md")
 	if err := os.WriteFile(stale, []byte("old"), 0o644); err != nil {
 		t.Fatal(err)
 	}
