@@ -8,24 +8,25 @@ usage: BENCHMARK_ROUND=<private folder>/round.json BENCHMARK_WORK=<folder of the
 
   door     run by the owner, in their own terminal: asks for the login at a silent prompt and
            keeps it in memory; the runs reach the model through it until Ctrl-C
-  prepare  builds the ready copy of a side (with or without); each run starts from a clone of it
+  prepare  builds the ready copy of a side (with, or a name in instructions); each run starts from a clone of it
   try      runs a command in a fresh copy of a side, where the agent would, with no model
-  price    the pair that tells the cost, out of the count (out/price.ndjson)
-  round    every pair of the order, the two sides at once (out/runs.ndjson); run it again
-           to resume, or to repeat what failed for a reason of the machine or the account
+  price    one repetition of every side, to tell the cost, out of the count (out/price.ndjson)
+  round    every repetition of the order (out/runs.ndjson); run it again to resume, or to
+           repeat what failed for a reason of the machine or the account
 
 round.json sits in a private git repository, with everything that names the project:
-  code, commit         the repository and the commit both sides start from
+  code, commit         the repository and the commit every side starts from
   base, base_commit    the documents repository and the commit it is cut at
   cerne                the cerne binary of the side that has it
-  cerne_paths          the paths and globs that leave the side without cerne, from the history too
-  instructions         the folder laid over the side without cerne
+  cerne_paths          the paths and globs that leave the sides without cerne, from the history too
+  instructions         {"<side without cerne>": [<folders laid over it, in order>]}
   setup                a script run in each copy (SIDE, BOX), for the dependencies
-  system               the text both sides get besides the request ({limit} is the time limit)
+  system               the text every side gets besides the request ({limit} is the time limit)
   model, effort, limit_min, cli   the same for every run; another version of the CLI is refused
   read, path, env      folders the box may read, PATH entries and variables ({box} is the box)
   tasks                {"A": {"request": <file>, "image": <file>}}
   price, order         "C0" and ["B1", "A2", ...]: the task and the repetition
+  at_once              how many runs go together (1): they share the ports of the machine
 
 A run is a folder with a neutral name: box/ is all the agent sees, before/ is the code as it was
 when the critic's loop began, stream.jsonl is what it did. Its cost comes from the door, call by
@@ -35,7 +36,6 @@ import base64, contextlib, ctypes, datetime, fnmatch, getpass, hashlib, hmac, ht
 from concurrent.futures import ThreadPoolExecutor
 
 HERE = os.path.dirname(os.path.realpath(__file__))
-SIDES = ("with", "without")
 CERNE = re.compile(r"\bcerne\b|\.docs\b|docs\.lock|gauntlet", re.I)
 SETTINGS = ".claude/settings.json"
 
@@ -75,12 +75,12 @@ def matches(path, patterns):
 
 
 def settings_for(text, side, cerne_paths):
-    """The project's settings: no plugin that comes from the network, on either side, and
-    nothing of cerne on the side without it."""
+    """The project's settings: no plugin that comes from the network, on any side, and
+    nothing of cerne on a side without it."""
     settings = json.loads(text)
     for key in ("enabledPlugins", "extraKnownMarketplaces"):
         settings.pop(key, None)
-    if side == "without":
+    if side != "with":
         settings["env"] = {k: v for k, v in settings.get("env", {}).items() if not k.startswith("CERNE_")}
         if "allow" in settings.get("permissions", {}):
             settings["permissions"]["allow"] = [a for a in settings["permissions"]["allow"] if "cerne" not in a]
@@ -190,17 +190,18 @@ class Round:
         self.dir = os.path.dirname(os.path.realpath(path))
         self.cfg = json.loads(read(path))
         self.work = os.path.realpath(work)
+        self.sides = ("with", *self.cfg["instructions"])
         self.running, self.writing = {}, threading.Lock()
         os.makedirs(f"{self.work}/out", exist_ok=True)
 
     def file(self, name):
         return os.path.join(self.dir, self.cfg[name])
 
-    # --- the two copies ---
+    # --- the copies ---
 
     def prepare(self, side):
-        if side not in SIDES:
-            die("the side is with or without")
+        if side not in self.sides:
+            die(f"the side is one of {', '.join(self.sides)}")
         ready, part = f"{self.work}/ready/{side}", f"{self.work}/ready/{side}.part"
         if os.path.exists(ready):
             die(f"{ready} exists already")
@@ -220,8 +221,8 @@ class Round:
         fetch_commit(self.cfg["code"], self.cfg["commit"], work)
         git(work, "switch", "-q", "main")
         settings = read(f"{work}/{SETTINGS}") if os.path.exists(f"{work}/{SETTINGS}") else "{}"
-        if side == "without":
-            self.remove_cerne(work)
+        if side != "with":
+            self.remove_cerne(side, work)
         write(f"{work}/{SETTINGS}", settings_for(settings, side, self.cfg["cerne_paths"]))
         if side == "with":
             self.add_cerne(box)
@@ -229,17 +230,21 @@ class Round:
             subprocess.run(["bash", self.file("setup")], cwd=work, env={**os.environ, "SIDE": side, "BOX": box}, check=True)
         git(work, "add", "-A")
         git(work, "-c", "core.hooksPath=/dev/null", "commit", "-qm", "chore: prepara a pasta de trabalho")
-        if side == "without":
-            self.no_leak(work)
+        if side != "with":
+            self.no_leak(side, work)
 
-    def remove_cerne(self, work):
+    def layers(self, side):
+        return [os.path.join(self.dir, name) for name in self.cfg["instructions"][side]]
+
+    def remove_cerne(self, side, work):
         """The project as if it had never had cerne: its files leave the history too, and the
         instructions written for this side come in."""
         gone = [*self.cfg["cerne_paths"], SETTINGS]
         flags = [f for p in gone for f in ("--path-glob" if "*" in p else "--path", p)]
         subprocess.run(["git", "filter-repo", "--quiet", "--force", "--invert-paths", *flags], cwd=work, check=True, env={**os.environ, **sh["GIT_ENV"]}, capture_output=True)
         shutil.rmtree(f"{work}/.git/filter-repo", ignore_errors=True)  # the map to the commits of before
-        shutil.copytree(self.file("instructions"), work, dirs_exist_ok=True)
+        for source in self.layers(side):
+            shutil.copytree(source, work, dirs_exist_ok=True)
 
     def add_cerne(self, box):
         work = f"{box}/work"
@@ -274,11 +279,10 @@ class Round:
         env["PATH"] = ":".join([*first, *map(fill, self.cfg.get("path", [])), *rest])
         return {**env, **{k: fill(v) for k, v in self.cfg.get("env", {}).items()}}
 
-    def no_leak(self, work):
-        """What the side without cerne must not have, looked for and not assumed."""
+    def no_leak(self, side, work):
+        """What a side without cerne must not have, looked for and not assumed."""
         files = git(work, "ls-files", "-z").split("\0")
-        source = self.file("instructions")
-        ours = {os.path.relpath(os.path.join(d, n), source) for d, _, names in os.walk(source) for n in names}
+        ours = {os.path.relpath(os.path.join(d, n), source) for source in self.layers(side) for d, _, names in os.walk(source) for n in names}
         left = [p for p in files if matches(p, self.cfg["cerne_paths"]) and p not in ours]
         left += [p for p in sorted(ours | {SETTINGS}) if CERNE.search(read(f"{work}/{p}"))]
         past = git(work, "log", "--format=", "--name-only", "-z", "main~1").split("\0")
@@ -286,7 +290,7 @@ class Round:
             left += refs
         left += [f"{p} (history)" for p in sorted(set(past)) if matches(p.strip("\n"), self.cfg["cerne_paths"])]
         if left:
-            die(f"cerne is left on the side without it: {', '.join(left[:10])}")
+            die(f"cerne is left on the side {side}: {', '.join(left[:10])}")
     # --- one run ---
 
     def private_commit(self):
@@ -350,7 +354,7 @@ class Round:
         finally:
             shutil.rmtree(folder, ignore_errors=True)
 
-    def run(self, task, side, rep, together=None, record="runs"):
+    def run(self, task, side, rep, record="runs"):
         """One repetition on one side; adds a line to out/<record>.ndjson and returns it."""
         commit, door, claude = self.private_commit(), self.door(), os.path.realpath(self.cfg.get("claude") or shutil.which("claude") or die("no claude"))
         if read(f"{self.work}/ready/{side}/private_commit") != commit:
@@ -364,8 +368,6 @@ class Round:
         folder = f"{self.work}/{name}"
         box, work = f"{folder}/box", f"{folder}/box/work"
         env, rules = self.place(folder, side, claude, door["port"], f"{door['secret']}.{name}")
-        if together:
-            together.wait()
         began, state = time.time(), {"snapshot": None, "late": False, "ports": set()}
         with open(f"{folder}/stream.jsonl", "w") as stream, open(f"{folder}/stderr.log", "w") as err:
             p = subprocess.Popen(["/usr/bin/sandbox-exec", "-p", rules, *self.command(claude)], cwd=work, env=env, start_new_session=True,
@@ -431,7 +433,7 @@ class Round:
         return line
 
     def watch(self, pid, folder, state, over):
-        """The ports the run listens on: two sides at once must not have met on one."""
+        """The ports the run listens on: two runs at once must not have met on one."""
         while not over.wait(2):
             mine = {*descendants(pid), *(p for p, _ in inside(folder))}
             state["ports"] |= {int(name.rsplit(":", 1)[1]) for p, _, name in lsof("-iTCP", "-sTCP:LISTEN") if p in mine}
@@ -487,36 +489,39 @@ class Round:
         with open(to, "wb") as f:
             subprocess.run([*cmd, "diff", "--cached", "--no-ext-diff", "--no-renames", "--binary", "refs/heads/main"], cwd=tree, env=env, check=True, stdout=f)
 
-    # --- the pairs ---
+    # --- the round ---
 
-    def pair(self, task, rep, record="runs"):
-        """The two sides of a repetition at the same time; what is already recorded is not run again."""
-        done = {x["side"] for x in self.lines(record) if (x["task"], x["rep"], x["status"]) == (task, rep, "ok")}
-        sides = [s for s in SIDES if s not in done]
-        if not sides:
-            return []
-        together = threading.Barrier(len(sides), timeout=600)
+    def play(self, names, record):
+        """Every side of each repetition, at most at_once runs together; what is already
+        recorded is not run again. The side that starts changes from one repetition of a task to the next."""
+        done = {(x["task"], x["side"], x["rep"]) for x in self.lines(record) if x["status"] == "ok"}
+        runs = []
+        for n, name in enumerate(names):
+            first = sum(x[:-1] == name[:-1] for x in names[:n]) % len(self.sides)
+            runs += [(name[:-1], side, int(name[-1])) for side in self.sides[first:] + self.sides[:first]]
+        failed = threading.Event()
 
-        def one(side):
+        def one(run):
+            if failed.is_set():
+                return
             try:
-                return self.run(task, side, rep, together, record)
+                if self.run(*run, record)["status"] != "ok":
+                    failed.set()
             except BaseException:
-                together.abort()
+                failed.set()
                 raise
 
-        with ThreadPoolExecutor(len(sides)) as pool:
-            return list(pool.map(one, sides))
+        with ThreadPoolExecutor(self.cfg.get("at_once", 1)) as pool:
+            list(pool.map(one, [x for x in runs if x not in done]))
+        if failed.is_set():
+            die("stopped on a failure: fix its cause and run it again")
 
     def price(self):
-        """The pair that tells the cost, out of the count."""
-        name = self.cfg["price"]
-        return self.pair(name[:-1], int(name[-1]), "price")
+        """One repetition that tells the cost, out of the count."""
+        self.play([self.cfg["price"]], "price")
 
     def round(self):
-        for name in self.cfg["order"]:
-            print(f"pair {name}", flush=True)
-            if any(line["status"] != "ok" for line in self.pair(name[:-1], int(name[-1]))):
-                die("stopped on a failure: fix its cause and run it again")
+        self.play(self.cfg["order"], "runs")
 
 
 # --- the door to the model ---
@@ -691,15 +696,14 @@ def main():
     signal.signal(signal.SIGTERM, stop)
     if verb == "prepare" and len(args) == 1:
         round_.prepare(args[0])
-    elif verb == "try" and len(args) >= 2 and args[0] in SIDES:
+    elif verb == "try" and len(args) >= 2 and args[0] in round_.sides:
         sys.exit(round_.attempt(args[0], args[1:]))
     elif verb == "price" and not args:
-        if any(line["status"] != "ok" for line in round_.price()):
-            sys.exit(3)
+        round_.price()
     elif verb == "round" and not args:
         round_.round()
     else:
-        die("usage: benchmark_private.py door | prepare <with|without> | try <with|without> <command> | price | round")
+        die("usage: benchmark_private.py door | prepare <side> | try <side> <command> | price | round")
 
 
 if __name__ == "__main__":

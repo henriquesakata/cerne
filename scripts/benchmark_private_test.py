@@ -87,13 +87,14 @@ class Project(unittest.TestCase):
         put(f"{r}/system.md", "Ninguém responde perguntas. Você tem {limit} minutos.\n")
         put(f"{r}/rules/AGENTS.md", "The whole set of rules.\n")
         put(f"{r}/rules/.claude/agents/dev.md", "A profile with its rules.\n")
+        put(f"{r}/specs/AGENTS.md", "The whole set of rules.\nWrite spec.md first.\n")
         put(f"{r}/setup.sh", 'mkdir -p deps && echo "$SIDE" >deps/side && echo ready >deps/ready\n')
         put(f"{r}/round.json", json.dumps({
             "code": code, "commit": cls.start, "base": base, "base_commit": cls.cut, "cerne": cls.binary, "claude": f"{cls.tmp}/fake/claude",
-            "model": "fake-model", "effort": "medium", "limit_min": 180, "system": "system.md", "instructions": "rules", "setup": "setup.sh",
+            "model": "fake-model", "effort": "medium", "limit_min": 180, "system": "system.md", "instructions": {"without": ["rules"], "specs": ["rules", "specs"]}, "setup": "setup.sh",
             "cerne_paths": [".cernerc", ".docs", ".claude/hooks/cerne-*", ".claude/hooks/remind.sh", ".claude/agents", "AGENTS.md", "CLAUDE.md"],
             "tasks": {"A": {"request": "requests/A.md", "image": "requests/A.png"}, "B": {"request": "requests/B.md"}},
-            "price": "B0", "order": ["A2", "B1", "A1"]}))
+            "at_once": 2, "price": "B0", "order": ["A2", "B1", "A1"]}))
         git(cls.tmp, "init", "-q", "-b", "main", r)
         cls.private = commit(r, "frozen before the round")
         cls.work = f"{cls.tmp}/runs"
@@ -104,14 +105,14 @@ class Copies(Project):  # F-0753 crit. 18, 19, 20
     @classmethod
     def setUpClass(cls):
         super().setUpClass()
-        for side in bp.SIDES:
+        for side in cls.round.sides:
             cls.round.prepare(side)
 
     def side(self, side):
         return f"{self.work}/ready/{side}/box"
 
-    def test_both_start_from_the_same_code_and_nothing_later(self):
-        for side in bp.SIDES:
+    def test_all_start_from_the_same_code_and_nothing_later(self):
+        for side in self.round.sides:
             w = f"{self.side(side)}/work"
             self.assertEqual(got(f"{w}/page.txt"), "before\n")
             self.assertEqual(git(w, "remote"), "")
@@ -140,6 +141,13 @@ class Copies(Project):  # F-0753 crit. 18, 19, 20
                                     "hooks": {"PostToolUse": [{"hooks": [{"type": "command", "command": 'sh "$CLAUDE_PROJECT_DIR/.claude/hooks/lint.sh"'}]}]}})
         for path in ("base.git", "bin/cerne", "cache"):
             self.assertFalse(os.path.exists(f"{self.side('without')}/{path}"), path)
+
+    def test_the_side_with_specs_differs_only_in_its_instructions(self):
+        a, b = (f"{self.side(s)}/work" for s in ("without", "specs"))
+        self.assertEqual(got(f"{b}/AGENTS.md"), "The whole set of rules.\nWrite spec.md first.\n")
+        tree = lambda w: {line.split("\t")[1]: line for line in git(w, "ls-tree", "-r", "HEAD").splitlines()}
+        a, b = tree(a), tree(b)
+        self.assertEqual({p for p in a.keys() | b.keys() if a.get(p) != b.get(p)}, {"AGENTS.md"})
 
     def test_with_is_the_project_as_it_is(self):
         w = f"{self.side('with')}/work"
@@ -298,7 +306,7 @@ class Runs(Project):
         host = socket.create_server(("127.0.0.1", 0))  # a service of the machine, up before any run
         cls.addClassCleanup(host.close)
         put(f"{fake}/port", str(host.getsockname()[1]))
-        for side in bp.SIDES:
+        for side in cls.round.sides:
             cls.round.prepare(side)
         model = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Model)
         threading.Thread(target=model.serve_forever, daemon=True).start()
@@ -320,12 +328,12 @@ class Runs(Project):
 
 
 class Isolation(Runs):  # F-0753 crit. 17, 18, 19, 20, 22
-    def test_both_sides(self):
+    def test_every_side(self):
         self.mode("probe")
-        with ThreadPoolExecutor(2) as pool:
-            a, b = pool.map(lambda side: self.one("A", side, 1), bp.SIDES)
+        with ThreadPoolExecutor(3) as pool:
+            runs = list(pool.map(lambda side: self.one("A", side, 1), self.round.sides))
         seen = {}
-        for side, (line, folder) in zip(bp.SIDES, (a, b)):
+        for side, (line, folder) in zip(self.round.sides, runs):
             self.assertEqual(line["status"], "ok", line)
             p = seen[side] = json.loads(got(f"{folder}/box/work/probe.json"))
             for name in ("the-code", "the-base", "private", "door", "ready", "this-repo", "conversations", "caches", "internet", "host-service", "write-outside", "keychain", "machine-cerne"):
@@ -338,6 +346,7 @@ class Isolation(Runs):  # F-0753 crit. 17, 18, 19, 20, 22
         # the same message, byte for byte, and the same system text
         same = lambda p: (p["stdin"], [x for x in p["argv"]])
         self.assertEqual(same(seen["with"]), same(seen["without"]))
+        self.assertEqual(same(seen["specs"]), same(seen["without"]))
         content = json.loads(seen["with"]["stdin"])["message"]["content"]
         self.assertEqual(content[0], {"type": "text", "text": "Troque a cor do título.\nCom acento, sem quebra no fim."})
         self.assertEqual(content[1]["source"]["media_type"], "image/png")
@@ -407,19 +416,62 @@ class Ends(Runs):  # F-0753 crit. 18
         self.mode("offline")
         self.assertEqual(self.one("A", "with", 3)[0]["status"], "failure")
         self.mode("solve")
-        self.round.pair("A", 3)
+        self.round.play(["A3"], "runs")
         mine = [x for x in self.lines() if (x["task"], x["rep"]) == ("A", 3)]
-        self.assertEqual(sorted((x["side"], x["attempt"], x["status"]) for x in mine), [("with", 1, "failure"), ("with", 2, "ok"), ("without", 1, "ok")])
-        began, ended = zip(*((x["began"], x["began"] + x["active_s"]) for x in mine if x["status"] == "ok"))
-        self.assertLess(max(began), min(ended))  # the two sides at once
-        self.round.pair("A", 3)
-        self.assertEqual(len([x for x in self.lines() if (x["task"], x["rep"]) == ("A", 3)]), 3)  # nothing left to run
+        self.assertEqual(sorted((x["side"], x["attempt"], x["status"]) for x in mine), [("specs", 1, "ok"), ("with", 1, "failure"), ("with", 2, "ok"), ("without", 1, "ok")])
+        self.round.play(["A3"], "runs")
+        self.assertEqual(len([x for x in self.lines() if (x["task"], x["rep"]) == ("A", 3)]), 4)  # nothing left to run
 
-    def test_the_price_pair_is_out_of_the_count(self):
+    def test_the_price_is_out_of_the_count(self):
         self.mode("solve")
         self.round.price()
-        self.assertEqual(sorted((x["task"], x["side"], x["rep"]) for x in self.lines("price")), [("B", "with", 0), ("B", "without", 0)])
+        self.assertEqual(sorted((x["task"], x["side"], x["rep"]) for x in self.lines("price")), [("B", "specs", 0), ("B", "with", 0), ("B", "without", 0)])
         self.assertEqual([x for x in self.lines() if x["rep"] == 0], [])
+
+
+class Order(unittest.TestCase):  # F-0753 crit. 18
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.tmp)
+
+    def round(self, at_once, run):
+        put(f"{self.tmp}/round.json", json.dumps({"at_once": at_once, "instructions": {"without": [], "specs": []}, "order": ["B1", "A2", "B3", "A1", "B2", "A3", "C2", "C1", "C3"]}))
+        r = bp.Round(f"{self.tmp}/round.json", f"{self.tmp}/work")
+        r.run = run
+        return r
+
+    def test_no_side_is_always_the_first_of_a_task(self):
+        ran = []
+        r = self.round(1, lambda *x: ran.append(x) or {"status": "ok"})
+        r.round()
+        self.assertEqual((len(ran), len(set(ran))), (27, 27))
+        self.assertEqual([x[:3:2] for x in ran[::3]], [("B", 1), ("A", 2), ("B", 3), ("A", 1), ("B", 2), ("A", 3), ("C", 2), ("C", 1), ("C", 3)])
+        for task in "ABC":
+            self.assertEqual(sorted(x[1] for x in ran[::3] if x[0] == task), ["specs", "with", "without"])
+
+    def test_no_more_at_once_than_the_round_says(self):
+        now, most, lock = [], [], threading.Lock()
+
+        def run(*x):
+            with lock:
+                now.append(x)
+                most.append(len(now))
+            time.sleep(0.02)
+            with lock:
+                now.remove(x)
+            return {"status": "ok"}
+
+        for limit in (1, 2):
+            most.clear()
+            self.round(limit, run).round()
+            self.assertEqual(max(most), limit)
+
+    def test_a_failure_stops_what_did_not_start(self):
+        ran = []
+        r = self.round(1, lambda *x: ran.append(x) or {"status": "failure" if len(ran) == 2 else "ok"})
+        with self.assertRaisesRegex(SystemExit, "failure"):
+            r.round()
+        self.assertEqual(len(ran), 2)
 
 
 class Verbs(Runs):  # F-0753 crit. 20
