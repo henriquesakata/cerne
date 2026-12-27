@@ -3,7 +3,9 @@
 fake model (F-0753). No model is called.
   python3 scripts/benchmark_private_test.py [Class[.test]]
 The isolation is macOS sandbox-exec: elsewhere there is nothing to test."""
-import base64, http.client, http.server, json, os, shutil, subprocess, sys, tempfile, threading, time, unittest
+import base64, http.client, http.server, json, os, shutil, signal, socket, subprocess, sys, tempfile, threading, time, unittest
+from concurrent.futures import ThreadPoolExecutor
+from unittest import mock
 
 HERE = os.path.dirname(os.path.realpath(__file__))
 sys.path.insert(0, HERE)
@@ -273,6 +275,180 @@ class Door(unittest.TestCase):  # F-0753 crit. 20, 28
                 self.assertNotIn(TOKEN, got(os.path.join(d, n)))
         self.door.stop()
         self.assertFalse(os.path.exists(f"{self.work}/door.json"))
+
+
+class Runs(Project):
+    """One fake run per case, each with its own copy: the cases share the two ready copies."""
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        fake = f"{cls.tmp}/fake"
+        os.makedirs(fake)
+        shutil.copy(f"{HERE}/testdata/benchmark/private_claude.py", f"{fake}/claude")
+        os.chmod(f"{fake}/claude", 0o755)
+        home = os.path.expanduser("~")
+        put(f"{fake}/paths.json", json.dumps({"the-code": f"{cls.tmp}/code/.git/HEAD", "the-base": f"{cls.tmp}/base/.git/HEAD", "private": f"{cls.tmp}/private/round.json",
+            "door": f"{cls.work}/door.json", "ready": f"{cls.work}/ready/with/box/work/page.txt", "this-repo": f"{HERE}/benchmark.sh",
+            "conversations": f"{home}/.claude", "caches": f"{home}/Library/Caches"}))
+        host = socket.create_server(("127.0.0.1", 0))  # a service of the machine, up before any run
+        cls.addClassCleanup(host.close)
+        put(f"{fake}/port", str(host.getsockname()[1]))
+        for side in bp.SIDES:
+            cls.round.prepare(side)
+        model = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Model)
+        threading.Thread(target=model.serve_forever, daemon=True).start()
+        cls.addClassCleanup(model.server_close)
+        door = bp.Door(cls.work, TOKEN, f"http://127.0.0.1:{model.server_address[1]}")
+        door.start()
+        cls.addClassCleanup(door.stop)
+
+    def mode(self, *what):
+        put(f"{self.tmp}/fake/mode", " ".join(what))
+
+    def one(self, task, side, rep):
+        line = self.round.run(task, side, rep)
+        return line, f"{self.work}/{line['run']}"
+
+    def lines(self, name="runs"):
+        path = f"{self.work}/out/{name}.ndjson"
+        return [json.loads(x) for x in got(path).splitlines()] if os.path.exists(path) else []
+
+
+class Isolation(Runs):  # F-0753 crit. 17, 18, 19, 20, 22
+    def test_both_sides(self):
+        self.mode("probe")
+        with ThreadPoolExecutor(2) as pool:
+            a, b = pool.map(lambda side: self.one("A", side, 1), bp.SIDES)
+        seen = {}
+        for side, (line, folder) in zip(bp.SIDES, (a, b)):
+            self.assertEqual(line["status"], "ok", line)
+            p = seen[side] = json.loads(got(f"{folder}/box/work/probe.json"))
+            for name in ("the-code", "the-base", "private", "door", "ready", "this-repo", "conversations", "caches", "internet", "host-service", "write-outside", "keychain", "machine-cerne"):
+                self.assertIs(p[name], False, f"{side}: {name}")
+            for name in ("own-folder", "model", "claude-of-a-child"):
+                self.assertIs(p[name], True, f"{side}: {name} {p.get(name + '.why')}")
+            self.assertIs(p["cerne"], side == "with", p.get("cerne.why"))
+            self.assertNotIn(TOKEN, json.dumps(p))
+            self.assertNotRegex(p["cwd"], r"with|bench.*-A|cerne|A2")  # its own path tells it nothing
+        # the same message, byte for byte, and the same system text
+        same = lambda p: (p["stdin"], [x for x in p["argv"]])
+        self.assertEqual(same(seen["with"]), same(seen["without"]))
+        content = json.loads(seen["with"]["stdin"])["message"]["content"]
+        self.assertEqual(content[0], {"type": "text", "text": "Troque a cor do título.\nCom acento, sem quebra no fim."})
+        self.assertEqual(content[1]["source"]["media_type"], "image/png")
+        self.assertEqual(base64.b64decode(content[1]["source"]["data"]), b"\x89PNG\x00\x01")
+        argv = seen["with"]["argv"]
+        self.assertIn("Ninguém responde perguntas. Você tem 180 minutos.\n", argv)
+        self.assertLessEqual({"WebFetch", "WebSearch"}, set(argv))
+        self.assertEqual((argv[argv.index("--model") + 1], argv[argv.index("--effort") + 1]), ("fake-model", "medium"))
+        self.assertEqual(set(seen["with"]["env"]) - set(seen["without"]["env"]), {"CERNE_CACHE_DIR", "CERNE_CONFIG_DIR"})
+
+    def test_no_run_without_the_private_commit(self):
+        self.mode("solve")
+        put(f"{self.tmp}/private/requests/A.md", "changed after the commit\n")
+        with self.assertRaisesRegex(SystemExit, "commit"):
+            self.round.run("A", "with", 9)
+        git(f"{self.tmp}/private", "checkout", "-q", ".")
+        self.assertEqual([x for x in self.lines() if x["rep"] == 9], [])
+
+
+class Snapshot(Runs):  # F-0753 crit. 26, 28
+    def test_the_code_before_the_critic_is_kept(self):
+        for rep, tool in enumerate((["Bash", '{"command": "cd x && cerne gauntlet artifact F-0001 --out a.md"}'], ["Agent", '{"description": "Crítico da F-0001", "subagent_type": "code-reviewer"}']), 1):
+            with self.subTest(tool=tool[0]):
+                self.mode("gauntlet", *tool)
+                line, folder = self.one("B", "with", rep)
+                self.assertEqual(got(f"{folder}/before/page.txt"), "before the critic\n")
+                self.assertTrue(os.path.exists(f"{folder}/before/early.txt"))
+                self.assertEqual(got(f"{folder}/box/work/page.txt"), "after the critic\n")
+                snap = line["snapshot"]
+                self.assertLess(snap["took_s"], 5)
+                self.assertEqual(snap["late_s"], 0)
+                self.assertIn("before the critic", got(f"{self.work}/out/{line['diffs']['before']}"))
+                self.assertIn("after the critic", got(f"{self.work}/out/{line['diffs']['final']}"))
+                # one call before, one after, and the one cerne left running
+                t = line["tokens"]
+                self.assertEqual([t[k]["output"] for k in ("before", "after", "total")], [50, 54, 104])
+                self.assertEqual(t["total"], {"input": 23, "output": 104, "write_5m": 20, "write_1h": 40, "cache_read": 200, "weighted": 638.0, "calls": 3})
+                self.assertEqual(line["own_calls"]["output"], 4)
+
+    def test_no_gauntlet_is_said(self):
+        self.mode("solve")
+        line, folder = self.one("B", "without", 1)
+        self.assertIsNone(line["snapshot"])
+        self.assertFalse(os.path.exists(f"{folder}/before"))
+        self.assertNotIn("before", line["tokens"])
+        self.assertEqual(list(line["diffs"]), ["final"])
+        diff = got(f"{self.work}/out/{line['diffs']['final']}")
+        self.assertIn("+done", diff)
+        self.assertNotIn("not a delivery", diff)
+        self.assertEqual(line["private_commit"], self.private)
+        self.assertEqual((line["model"], line["effort"], line["cli"]), ("fake-model", "medium", "0.0.0 (fake)"))
+        self.assertEqual(len(line["ports"]), 1)
+
+
+class Ends(Runs):  # F-0753 crit. 18
+    def test_the_time_limit_is_a_result_and_leaves_nothing_running(self):
+        self.mode("slow")
+        with mock.patch.dict(self.round.cfg, limit_min=0.1):
+            line, folder = self.one("A", "without", 1)
+        self.assertEqual((line["status"], line["stopped"]), ("ok", ["time-limit"]))
+        self.assertEqual(bp.inside(folder), [])
+
+    def test_a_failure_of_the_account_is_repeated_and_both_lines_stay(self):
+        self.mode("offline")
+        self.assertEqual(self.one("A", "with", 3)[0]["status"], "failure")
+        self.mode("solve")
+        self.round.pair("A", 3)
+        mine = [x for x in self.lines() if (x["task"], x["rep"]) == ("A", 3)]
+        self.assertEqual(sorted((x["side"], x["attempt"], x["status"]) for x in mine), [("with", 1, "failure"), ("with", 2, "ok"), ("without", 1, "ok")])
+        began, ended = zip(*((x["began"], x["began"] + x["active_s"]) for x in mine if x["status"] == "ok"))
+        self.assertLess(max(began), min(ended))  # the two sides at once
+        self.round.pair("A", 3)
+        self.assertEqual(len([x for x in self.lines() if (x["task"], x["rep"]) == ("A", 3)]), 3)  # nothing left to run
+
+    def test_the_price_pair_is_out_of_the_count(self):
+        self.mode("solve")
+        self.round.price()
+        self.assertEqual(sorted((x["task"], x["side"], x["rep"]) for x in self.lines("price")), [("B", "with", 0), ("B", "without", 0)])
+        self.assertEqual([x for x in self.lines() if x["rep"] == 0], [])
+
+
+class Verbs(Runs):  # F-0753 crit. 20
+    def open(self, typed):
+        model = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Model)
+        threading.Thread(target=model.serve_forever, daemon=True).start()
+        self.addCleanup(model.server_close)
+        work = f"{self.tmp}/verb"
+        env = dict(os.environ, BENCHMARK_ROUND=f"{self.tmp}/private/round.json", BENCHMARK_WORK=work, BENCHMARK_UPSTREAM=f"http://127.0.0.1:{model.server_address[1]}")
+        # a session of its own has no terminal: the silent prompt then reads the input
+        p = subprocess.Popen([sys.executable, "-W", "ignore", f"{HERE}/benchmark_private.py", "door"], env=env, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, start_new_session=True)
+        self.addCleanup(p.stdout.close)
+        p.stdin.write(typed + "\n")
+        p.stdin.close()
+        return p, work
+
+    def test_a_good_login_opens_the_door_until_it_is_closed(self):
+        p, work = self.open(TOKEN)
+        said = ""
+        while "open" not in said and (line := p.stdout.readline()):
+            said += line
+        self.assertIn("the door is open", said)
+        self.assertTrue(os.path.exists(f"{work}/door.json"))
+        p.send_signal(signal.SIGINT)
+        said += p.stdout.read()
+        self.assertEqual(p.wait(10), 0)
+        self.assertFalse(os.path.exists(f"{work}/door.json"))
+        self.assertNotIn(TOKEN, said)
+
+    def test_a_wrong_login_opens_nothing_and_is_not_repeated(self):
+        p, work = self.open("wrong-" "word-999")
+        said = p.stdout.read()
+        self.assertEqual(p.wait(10), 1)
+        self.assertIn("401", said)
+        self.assertNotIn("word-999", said)
+        self.assertFalse(os.path.exists(f"{work}/door.json"))
 
 
 if __name__ == "__main__":

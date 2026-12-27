@@ -3,9 +3,15 @@
 criteria 16 to 31): three features of a real project, with nothing of that project in here.
 macOS only: the isolation is the one of scripts/benchmark.sh.
 
-usage: BENCHMARK_ROUND=<private folder>/round.json scripts/benchmark_private.py prepare <with|without>
+usage: BENCHMARK_ROUND=<private folder>/round.json BENCHMARK_WORK=<folder of the runs> \\
+       scripts/benchmark_private.py door | prepare <with|without> | price | round
 
+  door     run by the owner, in their own terminal: asks for the login at a silent prompt and
+           keeps it in memory; the runs reach the model through it until Ctrl-C
   prepare  builds the ready copy of a side; each run starts from a clone of it
+  price    the pair that tells the cost, out of the count (out/price.ndjson)
+  round    every pair of the order, the two sides at once (out/runs.ndjson); run it again
+           to resume, or to repeat what failed for a reason of the machine or the account
 
 round.json sits in a private git repository, with everything that names the project:
   code, commit         the repository and the commit both sides start from
@@ -14,8 +20,18 @@ round.json sits in a private git repository, with everything that names the proj
   cerne_paths          the paths and globs that leave the side without cerne, from the history too
   instructions         the folder laid over the side without cerne
   setup                a script run in each copy (SIDE, BOX), for the dependencies
+  system               the text both sides get besides the request ({limit} is the time limit)
+  model, effort, limit_min, cli   the same for every run; another version of the CLI is refused
+  read, path, env      folders the box may read, PATH entries and variables ({box} is the box)
+  tasks                {"A": {"request": <file>, "image": <file>}}
+  price, order         "C0" and ["B1", "A2", ...]: the task and the repetition
+
+A run is a folder with a neutral name: box/ is all the agent sees, before/ is the code as it was
+when the critic's loop began, stream.jsonl is what it did. Its cost comes from the door, call by
+call, in usage/. Read them there and never publish them.
 """
-import contextlib, fnmatch, hmac, http.client, http.server, json, os, re, secrets, shutil, subprocess, sys, threading, time, urllib.parse
+import base64, contextlib, ctypes, datetime, fnmatch, getpass, hashlib, hmac, http.client, http.server, json, os, re, secrets, shlex, shutil, signal, subprocess, sys, tempfile, threading, time, urllib.parse
+from concurrent.futures import ThreadPoolExecutor
 
 HERE = os.path.dirname(os.path.realpath(__file__))
 SIDES = ("with", "without")
@@ -83,11 +99,95 @@ def open_gates(text):
     return f"{text.rstrip()}\n\n[gates]\n{gates}"
 
 
+# --- processes and folders of a run ---
+
+libc = ctypes.CDLL(None, use_errno=True)
+
+
+def clone(source, to):
+    """The folder as it is at this instant (APFS): two seconds for gigabytes, and no space."""
+    if libc.clonefile(source.encode(), to.encode(), 0):
+        raise OSError(ctypes.get_errno(), os.strerror(ctypes.get_errno()), to)
+
+
+def lsof(*what):
+    """(pid, command, name) of every match."""
+    out, pid, command = [], 0, ""
+    for line in subprocess.run(["lsof", "-nP", "-Fpcn", *what], capture_output=True, text=True).stdout.splitlines():
+        if line[0] == "p":
+            pid = int(line[1:])
+        elif line[0] == "c":
+            command = line[1:]
+        elif line[0] == "n":
+            out.append((pid, command, line[1:]))
+    return out
+
+
+def inside(folder):
+    """The processes at work in the folder, whoever started them."""
+    return [(pid, command) for pid, command, cwd in lsof("-a", "-d", "cwd", "-u", str(os.getuid())) if (cwd + "/").startswith(folder + "/")]
+
+
+def descendants(pid):
+    table = [tuple(map(int, line.split())) for line in subprocess.run(["ps", "-axo", "pid=,ppid="], capture_output=True, text=True).stdout.splitlines()]
+    found = [pid]
+    for parent in found:
+        found += [p for p, pp in table if pp == parent]
+    return found
+
+
+def tell(pids, what):
+    for pid in pids:
+        with contextlib.suppress(ProcessLookupError, PermissionError):
+            os.kill(pid, what)
+
+
+def end(pid, folder):
+    """The agent and all it left running, also what it detached."""
+    tell(descendants(pid), signal.SIGKILL)
+    for _ in range(5):
+        if not (left := [p for p, _ in inside(folder)]):
+            return
+        tell(left, signal.SIGKILL)
+        time.sleep(0.2)
+
+
+START = re.compile(r"\bcerne\s+gauntlet\s+(?:artifact|pass|critic|judge-pack)\b(?![^|;&\n]*--help)(?!')")
+ROLE = re.compile(r"\b(?:cr[ií]tic[oa]?|judge|ju[ií]za?|gauntlet)\b", re.I)
+
+
+def opens_gauntlet(event):
+    """The step that opens the critic's loop, if this event is one."""
+    if event.get("type") != "assistant":
+        return None
+    for part in event.get("message", {}).get("content", []):
+        if not isinstance(part, dict) or part.get("type") != "tool_use":
+            continue
+        given = part.get("input") or {}
+        if part["name"] == "Bash" and (m := START.search(given.get("command", ""))):
+            return m[0]
+        if part["name"] in ("Agent", "Task"):
+            who = " ".join(str(given.get(k, "")) for k in ("name", "description", "subagent_type"))
+            if ROLE.search(who):
+                return f"agent: {who.strip()}"
+    return None
+
+
+WEIGHT = {"input": 1, "output": 5, "write_5m": 1.25, "write_1h": 1.25, "cache_read": 0.1}  # the ones of `cerne cost`
+
+
+def total(calls):
+    out = {k: sum(c[k] for c in calls) for k in WEIGHT}
+    return {**out, "weighted": round(sum(out[k] * w for k, w in WEIGHT.items()), 1), "calls": len(calls)}
+
+
 class Round:
     def __init__(self, path, work):
         self.dir = os.path.dirname(os.path.realpath(path))
         self.cfg = json.loads(read(path))
         self.work = os.path.realpath(work)
+        self.running, self.writing = {}, threading.Lock()
+        os.makedirs(f"{self.work}/out", exist_ok=True)
 
     def file(self, name):
         return os.path.join(self.dir, self.cfg[name])
@@ -182,6 +282,218 @@ class Round:
         left += [f"{p} (history)" for p in sorted(set(past)) if matches(p.strip("\n"), self.cfg["cerne_paths"])]
         if left:
             die(f"cerne is left on the side without it: {', '.join(left[:10])}")
+    # --- one run ---
+
+    def private_commit(self):
+        """What was fixed before the round: no run starts from anything else (criterion 21)."""
+        if git(self.dir, "status", "--porcelain").strip():
+            die(f"{self.dir} has changes outside a commit")
+        return git(self.dir, "rev-parse", "HEAD").strip()
+
+    def door(self):
+        path = f"{self.work}/door.json"
+        if not os.path.exists(path):
+            die("the door is closed: the owner opens it with 'benchmark_private.py door'")
+        return json.loads(read(path))
+
+    def message(self, task):
+        """The request, byte for byte, with its picture."""
+        t = self.cfg["tasks"][task]
+        with open(f"{self.dir}/{t['request']}", encoding="utf-8", newline="") as f:
+            content = [{"type": "text", "text": f.read()}]
+        if "image" in t:
+            with open(f"{self.dir}/{t['image']}", "rb") as f:
+                data = base64.b64encode(f.read()).decode()
+            content.append({"type": "image", "source": {"type": "base64", "media_type": f"image/{t['image'].rsplit('.', 1)[1]}", "data": data}})
+        return json.dumps({"type": "user", "message": {"role": "user", "content": content}}, ensure_ascii=False) + "\n"
+
+    def command(self, claude):
+        c = self.cfg
+        return [claude, "-p", "--model", c["model"], "--effort", c["effort"], "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
+                "--permission-mode", "bypassPermissions", "--setting-sources", "project,local", "--strict-mcp-config",
+                "--append-system-prompt", read(self.file("system")).replace("{limit}", str(c["limit_min"])), "--disallowedTools", "WebFetch", "WebSearch"]
+
+    def lines(self, name):
+        path = f"{self.work}/out/{name}.ndjson"
+        return [json.loads(line) for line in read(path).splitlines()] if os.path.exists(path) else []
+
+    def run(self, task, side, rep, together=None, record="runs"):
+        """One repetition on one side; adds a line to out/<record>.ndjson and returns it."""
+        commit, door, claude = self.private_commit(), self.door(), os.path.realpath(self.cfg.get("claude") or shutil.which("claude") or die("no claude"))
+        cli = subprocess.run([claude, "--version"], capture_output=True, text=True).stdout.strip()
+        if self.cfg.get("cli", cli) != cli:
+            die(f"the CLI is {cli}, and the round is fixed on {self.cfg['cli']}")
+        attempt = 1 + sum((x["task"], x["side"], x["rep"]) == (task, side, rep) for x in self.lines(record))
+        # the agent sees its own path: the name says neither the task nor the side
+        name = "r-" + hashlib.sha256(f"{task}-{side}-{rep}-{attempt}".encode()).hexdigest()[:10]
+        folder = f"{self.work}/{name}"
+        box, work = f"{folder}/box", f"{folder}/box/work"
+        os.makedirs(folder)
+        clone(f"{self.work}/ready/{side}/box", box)
+        clone(f"{work}/.git", f"{folder}/pristine.git")
+        self.home(box)
+        env = self.env(box, side)
+        word = f"{door['secret']}.{name}"
+        env.update(ANTHROPIC_BASE_URL=f"http://127.0.0.1:{door['port']}", CLAUDE_CODE_OAUTH_TOKEN=word)
+        # the CLI keeps its login from what it starts: cerne's calls get theirs here, and are told apart by it
+        write(f"{box}/shim/claude", f"#!/bin/sh\nCLAUDE_CODE_OAUTH_TOKEN={word}-own exec {shlex.quote(claude)} \"$@\"\n")
+        os.chmod(f"{box}/shim/claude", 0o755)
+        env["PATH"] = f"{box}/shim:{env['PATH']}"
+        rules = sh["profile"](box, door["port"], [os.path.dirname(claude), *map(os.path.realpath, self.cfg.get("read", []))])
+        if together:
+            together.wait()
+        began, state = time.time(), {"snapshot": None, "late": False, "ports": set()}
+        with open(f"{folder}/stream.jsonl", "w") as stream, open(f"{folder}/stderr.log", "w") as err:
+            p = subprocess.Popen(["/usr/bin/sandbox-exec", "-p", rules, *self.command(claude)], cwd=work, env=env, start_new_session=True,
+                                 stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=err, text=True, errors="replace")
+            self.running[p.pid] = folder
+
+            def out_of_time():
+                state["late"] = True
+                end(p.pid, folder)
+
+            limit = threading.Timer(self.cfg["limit_min"] * 60, out_of_time)
+            over = threading.Event()
+            watcher = threading.Thread(target=self.watch, args=(p.pid, folder, state, over), daemon=True)
+            limit.start(), watcher.start()
+            try:
+                p.stdin.write(self.message(task))
+                p.stdin.close()
+            except BrokenPipeError:
+                pass  # it ended at once: the line says so
+            result, answered = None, False
+            for text in p.stdout:
+                stream.write(text)
+                stream.flush()
+                try:
+                    event = json.loads(text)
+                except ValueError:
+                    continue
+                answered = answered or event.get("type") == "assistant"
+                if event.get("type") == "result":
+                    result = event
+                elif not state["snapshot"] and (step := opens_gauntlet(event)):
+                    state["snapshot"] = self.snapshot(p.pid, work, f"{folder}/before", began, step)
+            p.wait()
+            active = time.time() - began
+            limit.cancel()
+        if not state["late"]:
+            self.wait_for_cerne(folder)
+        over.set(), watcher.join()
+        end(p.pid, folder)
+        self.running.pop(p.pid)
+        line = {"task": task, "side": side, "rep": rep, "attempt": attempt, "run": name, "status": "ok", "private_commit": commit, "cli": cli,
+                "model": self.cfg["model"], "effort": self.cfg["effort"], "began": round(began, 1), "active_s": round(active, 1), "ports": sorted(state["ports"]),
+                "snapshot": state["snapshot"], "diffs": {}, "stopped": []}
+        if state["snapshot"]:
+            self.check_snapshot(line, folder, began)
+        self.count(line, name, began)
+        for label, tree in (("before", f"{folder}/before"), ("final", work)):
+            if os.path.isdir(tree):
+                line["diffs"][label] = f"diffs/{task}-{side}-{rep}-{attempt}-{label}.patch"
+                self.diff(folder, tree, f"{self.work}/out/{line['diffs'][label]}")
+        if state["late"]:
+            line["stopped"].append("time-limit")
+            if not answered:
+                line.update(status="failure", reason="time limit with no answer from the model")
+        elif not result or (result.get("is_error") and result.get("subtype") != "error_max_turns"):
+            why = result.get("result") or result.get("subtype") if result else f"no result line, exit {p.returncode}: {read(f'{folder}/stderr.log')[-200:]}"
+            line.update(status="failure", reason=str(why)[:200])
+        if not os.path.getsize(f"{self.work}/out/{line['diffs']['final']}"):
+            line["stopped"].append("no-change")
+        with self.writing, open(f"{self.work}/out/{record}.ndjson", "a") as f:
+            f.write(json.dumps(line, sort_keys=True, ensure_ascii=False) + "\n")
+        print(f"{task} {side} {rep}: {line['status']} {line.get('reason', '')}".rstrip(), flush=True)
+        return line
+
+    def watch(self, pid, folder, state, over):
+        """The ports the run listens on: two sides at once must not have met on one."""
+        while not over.wait(2):
+            mine = {*descendants(pid), *(p for p, _ in inside(folder))}
+            state["ports"] |= {int(name.rsplit(":", 1)[1]) for p, _, name in lsof("-iTCP", "-sTCP:LISTEN") if p in mine}
+
+    def snapshot(self, pid, work, to, began, step):
+        """The code as it is before the critic. The agent is held for the seconds it takes and is told nothing."""
+        start = time.time()
+        held = descendants(pid)
+        tell(held, signal.SIGSTOP)
+        try:
+            clone(work, to)
+        finally:
+            tell(reversed(held), signal.SIGCONT)
+        return {"at_s": round(start - began, 1), "took_s": round(time.time() - start, 2), "step": step[:120]}
+
+    def check_snapshot(self, line, folder, began):
+        """The transcripts hold every agent's steps, the stream maybe not: was there an earlier one?"""
+        first = None
+        for d, _, names in os.walk(f"{folder}/box/home/.claude/projects"):
+            for n in names:
+                for event in sh["events"](os.path.join(d, n)) if n.endswith(".jsonl") else []:
+                    if event.get("timestamp") and opens_gauntlet(event):
+                        at = datetime.datetime.fromisoformat(event["timestamp"].replace("Z", "+00:00")).timestamp()
+                        first = min(first or at, at)
+        behind = began + line["snapshot"]["at_s"] - first if first else 0
+        line["snapshot"]["late_s"] = round(behind, 1) if behind > 5 else 0
+
+    def wait_for_cerne(self, folder, limit=15 * 60):
+        """What cerne left at work (the wiki of a push) is part of the cost."""
+        until = time.time() + limit
+        while time.time() < until and any(command == "cerne" for _, command in inside(folder)):
+            time.sleep(1)
+
+    def count(self, line, name, began):
+        calls = lambda run: [json.loads(x) for x in read(path).splitlines()] if os.path.exists(path := f"{self.work}/usage/{run}.ndjson") else []
+        own, agent = calls(f"{name}-own"), calls(name)
+        every = own + agent
+        line["tokens"] = {"total": total(every)}
+        line["own_calls"] = total(own)
+        line["models"] = {m: total([c for c in every if c["model"] == m]) for m in sorted({c["model"] for c in every if c["model"]})}
+        line["refused_calls"] = sum(c["status"] != 200 for c in every)
+        if line["snapshot"]:
+            cut = began + line["snapshot"]["at_s"]
+            line["tokens"]["before"] = total([c for c in every if c["began"] < cut])
+            line["tokens"]["after"] = total([c for c in every if c["began"] >= cut])
+
+    def diff(self, folder, tree, to):
+        """What the run left, read through a repository the agent never saw."""
+        os.makedirs(os.path.dirname(to), exist_ok=True)
+        cmd = ["git", "--git-dir", f"{folder}/pristine.git", "--work-tree", tree, "-c", "core.bare=false", "-c", "core.hooksPath=/dev/null"]
+        env = {**os.environ, **sh["GIT_ENV"]}
+        subprocess.run([*cmd, "add", "-A", "--", ".", ":!.claude/worktrees"], cwd=tree, env=env, check=True, capture_output=True)
+        with open(to, "wb") as f:
+            subprocess.run([*cmd, "diff", "--cached", "--no-ext-diff", "--no-renames", "--binary", "refs/heads/main"], cwd=tree, env=env, check=True, stdout=f)
+
+    # --- the pairs ---
+
+    def pair(self, task, rep, record="runs"):
+        """The two sides of a repetition at the same time; what is already recorded is not run again."""
+        done = {x["side"] for x in self.lines(record) if (x["task"], x["rep"], x["status"]) == (task, rep, "ok")}
+        sides = [s for s in SIDES if s not in done]
+        if not sides:
+            return []
+        together = threading.Barrier(len(sides), timeout=600)
+
+        def one(side):
+            try:
+                return self.run(task, side, rep, together, record)
+            except BaseException:
+                together.abort()
+                raise
+
+        with ThreadPoolExecutor(len(sides)) as pool:
+            return list(pool.map(one, sides))
+
+    def price(self):
+        """The pair that tells the cost, out of the count."""
+        name = self.cfg["price"]
+        return self.pair(name[:-1], int(name[-1]), "price")
+
+    def round(self):
+        for name in self.cfg["order"]:
+            print(f"pair {name}", flush=True)
+            if any(line["status"] != "ok" for line in self.pair(name[:-1], int(name[-1]))):
+                die("stopped on a failure: fix its cause and run it again")
+
 
 # --- the door to the model ---
 
@@ -311,15 +623,55 @@ class Door:
 
 
 
+def open_door(round_):
+    """In the owner's terminal: the login is typed there, once, and lives in this process only."""
+    login = getpass.getpass("Token of 'claude setup-token' (it is not shown): ").strip()
+    door = Door(round_.work, login, os.environ.get("BENCHMARK_UPSTREAM", "https://api.anthropic.com"))
+    door.start()
+    try:
+        address, claude = json.loads(read(f"{round_.work}/door.json")), round_.cfg.get("claude") or shutil.which("claude")
+        with tempfile.TemporaryDirectory() as home:
+            env = {"HOME": home, "PATH": os.environ["PATH"], "ANTHROPIC_BASE_URL": f"http://127.0.0.1:{address['port']}", "CLAUDE_CODE_OAUTH_TOKEN": f"{address['secret']}.login",
+                   "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC": "1", "DISABLE_AUTOUPDATER": "1"}
+            p = subprocess.run([claude, "-p", "--safe-mode", "--model", round_.cfg["model"], "Reply with the word ok."], cwd=home, env=env, capture_output=True, text=True, timeout=180)
+        if p.returncode:  # only the status: the CLI's words could quote the login
+            status = re.search(r"\b[45]\d\d\b", p.stdout + p.stderr)
+            die(f"the login did not work ({'HTTP ' + status[0] if status else f'exit {p.returncode}'})")
+        stops = {signal.SIGINT, signal.SIGTERM}
+        for one in stops:  # started with & from a script, SIGINT comes ignored and would never arrive
+            signal.signal(one, signal.default_int_handler)
+        signal.pthread_sigmask(signal.SIG_BLOCK, stops)
+        print("the door is open: leave this terminal as it is, and press Ctrl-C when the round ends", flush=True)
+        signal.sigwait(stops)
+        print("the door is closed")
+    finally:
+        door.stop()
+
+
 def main():
     verb, *args = sys.argv[1:] or [""]
     if not (path := os.environ.get("BENCHMARK_ROUND")):
         die("set BENCHMARK_ROUND to the round.json of the private folder")
     round_ = Round(path, os.environ.get("BENCHMARK_WORK") or die("set BENCHMARK_WORK to the folder of the runs"))
+
+    def stop(*_):  # each agent has its own group: without this it would go on spending
+        for pid, folder in list(round_.running.items()):
+            end(pid, folder)
+        os._exit(130)
+
+    if verb == "door" and not args:
+        return open_door(round_)
+    signal.signal(signal.SIGINT, stop)
+    signal.signal(signal.SIGTERM, stop)
     if verb == "prepare" and len(args) == 1:
         round_.prepare(args[0])
+    elif verb == "price" and not args:
+        if any(line["status"] != "ok" for line in round_.price()):
+            sys.exit(3)
+    elif verb == "round" and not args:
+        round_.round()
     else:
-        die("usage: benchmark_private.py prepare <with|without>")
+        die("usage: benchmark_private.py door | prepare <with|without> | price | round")
 
 
 if __name__ == "__main__":
