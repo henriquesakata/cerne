@@ -9,12 +9,16 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
 
 ## [Unreleased]
 
+## [0.23.1] - 2026-12-27
+
 ### Fixed
 
 - **cerne works in a repository with `feature.manyFiles` or `index.skipHash`
   on.** Git writes its index without a checksum there, and cerne refused it as
   "invalid checksum": it kept the retired `cerne-self-learning` folder and could
   not commit `docs.lock`. ([#625](https://github.com/henriquesakata/cerne/pull/625))
+
+**Full changelog:** [v0.23.0...v0.23.1](https://github.com/henriquesakata/cerne/compare/v0.23.0...v0.23.1)
 
 ## [0.23.0] - 2026-12-26
 
@@ -4198,7 +4202,8 @@ Everything not listed here needs no action.
 First release published on GitHub. Versions 0.1.0 to 0.12.0 were released
 before the move and have no public release notes.
 
-[Unreleased]: https://github.com/henriquesakata/cerne/compare/v0.23.0...HEAD
+[Unreleased]: https://github.com/henriquesakata/cerne/compare/v0.23.1...HEAD
+[0.23.1]: https://github.com/henriquesakata/cerne/compare/v0.23.0...v0.23.1
 [0.23.0]: https://github.com/henriquesakata/cerne/compare/v0.22.0...v0.23.0
 [0.22.0]: https://github.com/henriquesakata/cerne/compare/v0.21.3...v0.22.0
 [0.21.3]: https://github.com/henriquesakata/cerne/compare/v0.21.2...v0.21.3
