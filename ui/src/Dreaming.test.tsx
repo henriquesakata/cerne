@@ -953,7 +953,25 @@ it('asks which module the card is of when nothing says it, and accepts with the 
   fireEvent.change(within(p).getByRole('combobox', { name: 'Module of the card' }), { target: { value: 'commons' } })
   fireEvent.click(accept)
   expect(await screen.findByRole('link', { name: 'F-0042' })).toBeInTheDocument()
-  expect(decideDream).toHaveBeenCalledExactlyOnceWith('8', 'accept', '', undefined, 'commons')
+  expect(decideDream).toHaveBeenCalledExactlyOnceWith('8', 'accept', '', undefined, { module: 'commons' })
+})
+
+// B-0170
+it('asks which capability the card is of, beside the module, and accepts with both answers', async () => {
+  vi.mocked(fetchDreamProposals).mockResolvedValue(queueOf([{ ...check, modules: ['one', 'commons'], capabilities: [{ id: 'C-0002', path: 'Alpha' }, { id: 'C-0003', path: 'Studio › Issues' }] }]))
+  vi.mocked(decideDream).mockResolvedValue({ ok: true, id: 'F-0042', diff: '', memory_dir: '' })
+  open('en', '8')
+  const p = await panel()
+  const accept = within(p).getByRole('button', { name: 'Accept' })
+  fireEvent.change(within(p).getByRole('combobox', { name: 'Module of the card' }), { target: { value: 'commons' } })
+  expect(accept).toHaveAttribute('aria-disabled', 'true')
+  fireEvent.click(accept)
+  expect(decideDream).not.toHaveBeenCalled()
+  expect(screen.queryByRole('checkbox', { name: /^Select: / })).not.toBeInTheDocument()
+  fireEvent.change(within(p).getByRole('combobox', { name: 'Capability of the card' }), { target: { value: 'C-0003' } })
+  fireEvent.click(accept)
+  expect(await screen.findByRole('link', { name: 'F-0042' })).toBeInTheDocument()
+  expect(decideDream).toHaveBeenCalledExactlyOnceWith('8', 'accept', '', undefined, { module: 'commons', capability: 'C-0003' })
 })
 
 // F-0736 crit. 6

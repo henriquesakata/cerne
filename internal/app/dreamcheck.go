@@ -12,6 +12,7 @@ import (
 
 	"github.com/henriquesakata/cerne/internal/doclang"
 	"github.com/henriquesakata/cerne/internal/domain"
+	"github.com/henriquesakata/cerne/internal/lint"
 	"github.com/henriquesakata/cerne/internal/store"
 )
 
@@ -163,8 +164,9 @@ func dreamSameCheck(a, b store.DreamProposal) bool {
 // acceptDreamCheck opens the candidate card that asks for the check of p, links
 // the note to it and closes the proposal, all in one commit. The note does not
 // change: it is what protects the rule until the card is done. The person who
-// accepts is who asked for the card, and module is the one they say, if any.
-func acceptDreamCheck(repoDir, projDir string, p store.DreamProposal, module string, check func() error) (string, error) {
+// accepts is who asked for the card, and module and capability are the ones they
+// say, if any.
+func acceptDreamCheck(repoDir, projDir string, p store.DreamProposal, module, capability string, check func() error) (string, error) {
 	if err := RequireFeatureFlow(projDir); err != nil {
 		return "", fmt.Errorf("%w; nothing was changed", err)
 	}
@@ -201,17 +203,38 @@ func acceptDreamCheck(repoDir, projDir string, p store.DreamProposal, module str
 		if module == "" {
 			module = dreamCheckModule(repoDir, proj.Modules, note, k.Where)
 		}
+		capabilities, active, err := dreamCheckCapability(repoDir, note)
+		if err != nil {
+			return "", err
+		}
+		if capability != "" {
+			capabilities = []string{capability}
+		}
+		// Both answers are asked for at once: one refusal, one command.
+		var asks []string
+		flags := ""
 		if module == "" && len(proj.Modules) > 1 {
-			return "", fmt.Errorf("nothing says which module the card is of (%s): accept it with 'cerne dream accept %s --module <module>'; nothing was changed", strings.Join(proj.Modules, ", "), ref)
+			asks, flags = append(asks, "which module the card is of ("+strings.Join(proj.Modules, ", ")+")"), " --module <module>"
+		}
+		if len(capabilities) == 0 && len(active) > 0 {
+			asks, flags = append(asks, "which capability it is of (pick the node in 'cerne capability list --tree')"), flags+" --capability C-…"
+		}
+		if len(asks) > 0 {
+			return "", fmt.Errorf("nothing says %s: accept it with 'cerne dream accept %s%s'; nothing was changed", strings.Join(asks, " nor "), ref, flags)
+		}
+		facets := note.Facets
+		if lint.Untagged(note.Facets, note.Components) {
+			facets = []string{"code"} // a check is code, and an untagged card waits for a tag
 		}
 		body := doclang.DreamCheckCard(store.DocsLanguage(repoDir), doclang.DreamCheck{
 			Note: note.ID, Quote: oneLine(p.Proof[0].Text), Rule: k.Rule, How: k.How, Where: k.Where,
 			Message: k.Message, Passes: k.Passes, Fails: k.Fails, Warns: k.Warns, Limits: oneLine(p.Reason),
 		})
-		n, err := prepareFeature("F", firstNonEmpty(p.Title, dreamTitle(k.Rule)), module, "", note.Facets, note.Components, body, false, "", "")
+		n, err := prepareFeature("F", firstNonEmpty(p.Title, dreamTitle(k.Rule)), module, "", facets, note.Components, body, false, "", "")
 		if err != nil {
 			return "", err
 		}
+		n.capabilities = capabilities
 		n.origin, n.author, n.light = "human", by, !projectGates(projDir).GauntletEnabled()
 		if card, _, err = n.mint(repoDir); err != nil {
 			return "", err
@@ -265,6 +288,70 @@ func dreamCheckModules(repoDir string, p store.DreamProposal) []string {
 		return nil
 	}
 	return proj.Modules
+}
+
+// dreamCheckCapability is the active capabilities of the project and the ones of
+// the card: the only one there is, or the ones every card the note informs has
+// in common, none when they share none (B-0170).
+func dreamCheckCapability(repoDir string, note store.Note) (found []string, active []store.Capability, err error) {
+	all, err := store.LoadAllCapabilities(repoDir)
+	if err != nil {
+		return nil, nil, err
+	}
+	active = slices.DeleteFunc(all, func(c store.Capability) bool { return c.State != domain.CapabilityActive })
+	if len(active) == 1 {
+		return []string{active[0].ID}, active, nil
+	}
+	said := false
+	for _, id := range note.Informs {
+		f, err := store.LoadFeature(repoDir, id)
+		if err != nil || len(f.Capabilities) == 0 {
+			continue // no card, or one that says nothing
+		}
+		if !said {
+			found, said = f.Capabilities, true
+			continue
+		}
+		found = slices.DeleteFunc(found, func(id string) bool { return !slices.Contains(f.Capabilities, id) })
+	}
+	return found, active, nil
+}
+
+// DreamCapability is one capability the person picks from: its id and its
+// titles from the root down, since two nodes may have the same title.
+type DreamCapability struct {
+	ID   string `json:"id"`
+	Path string `json:"path"`
+}
+
+// dreamCheckCapabilities is the capabilities the person picks from to accept p,
+// in the order of the tree, nil when p needs no answer (B-0170).
+func dreamCheckCapabilities(repoDir string, p store.DreamProposal) []DreamCapability {
+	if p.Kind != dreamKindCheck || p.Check == nil {
+		return nil
+	}
+	note, err := store.LoadNote(repoDir, p.Target)
+	if err != nil {
+		return nil
+	}
+	found, active, err := dreamCheckCapability(repoDir, note)
+	if err != nil || len(found) > 0 {
+		return nil
+	}
+	byID := map[string]store.Capability{}
+	for _, c := range active {
+		byID[c.ID] = c
+	}
+	var out []DreamCapability
+	for _, c := range active {
+		path, seen := c.Title, map[string]bool{c.ID: true}
+		for up, ok := byID[c.Parent]; ok && !seen[up.ID]; up, ok = byID[up.Parent] {
+			path, seen[up.ID] = up.Title+" › "+path, true
+		}
+		out = append(out, DreamCapability{ID: c.ID, Path: path})
+	}
+	slices.SortFunc(out, func(a, b DreamCapability) int { return strings.Compare(a.Path, b.Path) })
+	return out
 }
 
 // DreamStaleCheck: the card of a check of the note is not done yet, and the

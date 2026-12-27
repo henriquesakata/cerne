@@ -120,7 +120,7 @@ func TestAcceptDream_TheNewNoteHasItsGistAndWhatTheOldOnesHad(t *testing.T) {
 		"1": {Title: "One note", Gist: "Do both.", When: []string{"edit:a/**", "bash:make"}, Components: []string{"cli", "server"}, Informs: []string{"N-0004"}},
 		"2": {Title: "Charlie", Gist: "Do charlie.", When: []string{"edit:c/**"}, Components: []string{"cli"}, Informs: []string{"N-0004"}},
 	} {
-		got, err := AcceptDream(repo, proj, cache, nil, ref, "", "")
+		got, err := AcceptDream(repo, proj, cache, nil, ref, "", "", "")
 		if err != nil {
 			t.Fatal(err)
 		}

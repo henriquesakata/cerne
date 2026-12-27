@@ -464,7 +464,7 @@ func dreamStart(text string) string {
 }
 
 func newDreamAcceptCmd(dir *string) *cobra.Command {
-	var keep, module string
+	var keep, module, capability string
 	cmd := &cobra.Command{
 		Use:   "accept <n|pN>...",
 		Short: "Accept dream proposals: apply each by the operation of its kind (a person decides)",
@@ -473,7 +473,7 @@ func newDreamAcceptCmd(dir *string) *cobra.Command {
 			"it prints the text to keep in your agent's memory and the folder of that memory. An out-of-date instruction proposal replaces " +
 			"only the quoted line of the instruction file in the working tree, prints the diff and commits nothing; it refuses when the line is gone. " +
 			"Several numbers (cerne dream accept 3 5 7) are applied one by one, each in its own commit: one that fails is said and does not stop the others, and the command ends in error. " +
-			"A proposal of kind check is a rule of a note that a machine could confirm: it opens a candidate card for the check, linked to the note, and the note stays. In a project with modules, the card takes the one the note, the place or the cards the note informs say; when nothing says it, or to say another, --module <module>. " +
+			"A proposal of kind check is a rule of a note that a machine could confirm: it opens a candidate card for the check, linked to the note, and the note stays. In a project with modules, the card takes the one the note, the place or the cards the note informs say; when nothing says it, or to say another, --module <module>. In a project with capabilities, it takes the ones the cards the note informs have in common, and else --capability C-…. " +
 			"A proposal of kind conflict is two texts that contradict each other: it takes --keep <side> and corrects the other side when it is a note; a decision or an instruction file that lost is not changed, and the command says what to edit. When each holds in one case and the proposal says which, --keep both rewrites each with it, the two notes in one commit. When there is no contradiction, reject it. " +
 			"A proposal of 'cerne dream --notes' whose note changed since the pass, or any that would take out a note no longer active, is stale and refused. Only a person runs it.",
 		Args: cobra.MinimumNArgs(1),
@@ -499,13 +499,17 @@ func newDreamAcceptCmd(dir *string) *cobra.Command {
 			if module != "" && len(refs) > 1 {
 				return fmt.Errorf("--module is of the card one check opens: accept one proposal at a time; nothing was changed")
 			}
+			if capability != "" && len(refs) > 1 {
+				return fmt.Errorf("--capability is of the card one check opens: accept one proposal at a time; nothing was changed")
+			}
 			return acceptDreams(cmd.OutOrStdout(), refs, func(ref string) (app.DreamAccepted, error) {
-				return app.AcceptDream(ctx.repoDir, ctx.projDir, filepath.Dir(ctx.repoDir), instr, ref, keep, module)
+				return app.AcceptDream(ctx.repoDir, ctx.projDir, filepath.Dir(ctx.repoDir), instr, ref, keep, module, capability)
 			})
 		},
 	}
 	cmd.Flags().StringVar(&keep, "keep", "", "for a conflict proposal: the side that holds (a note or decision id or an instruction file), or both, when each holds in its case")
 	cmd.Flags().StringVar(&module, "module", "", "for a check proposal: the module of the card it opens")
+	cmd.Flags().StringVar(&capability, "capability", "", "for a check proposal: the capability (C-…) of the card it opens")
 	return cmd
 }
 
