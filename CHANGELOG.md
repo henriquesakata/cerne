@@ -9,11 +9,112 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
 
 ## [Unreleased]
 
+## [0.23.0] - 2026-12-26
+
+### Highlights
+
+- **Images in documents.** Paste or drop one in the Vault editor, or put the
+  file in `.docs/current/assets/` and push: it travels with the documents and
+  shows in `cerne ui`. ([#615](https://github.com/henriquesakata/cerne/pull/615))
+- **Diagrams in documents.** A fenced `mermaid` block shows as a diagram in
+  `cerne ui`, and stays plain text for the agent. ([#614](https://github.com/henriquesakata/cerne/pull/614))
+- **`cerne search` shows the best matches of any kind higher**, right after up
+  to three entries in force. ([#607](https://github.com/henriquesakata/cerne/pull/607))
+- **One skill instead of two.** `cerne-authoring` now also teaches when and how
+  to record what was learned, and `cerne-self-learning` is gone.
+  ([#618](https://github.com/henriquesakata/cerne/pull/618))
+- **A check only has to catch the common mistake** for the note it enforces to
+  stop being pushed. ([#610](https://github.com/henriquesakata/cerne/pull/610))
+
+### Added
+
+- Images in documents: PNG, JPEG, WebP, GIF or SVG, up to 10 MB. They live in
+  `content/assets/` in the backend and in `.docs/current/assets/` after
+  `cerne pull`; `cerne push` sends the new and changed ones, and `--dry-run`
+  lists them. A document cites one with plain markdown,
+  `![description](../assets/<name>)`, or `../../assets/<name>` from a spec, plan
+  or result. An image changed on both sides is never merged: `cerne pull` keeps
+  yours and puts the other in `.docs/.conflicts/`. `cerne lint` reports a cited
+  image that does not exist. ([#615](https://github.com/henriquesakata/cerne/pull/615))
+- A fenced `mermaid` block is drawn in every document `cerne ui` shows, with
+  Show code, Copy and Enlarge, in the light and dark themes. A syntax error
+  shows the code and the reason. It runs in Mermaid's strict mode, with no
+  scripts. ([#614](https://github.com/henriquesakata/cerne/pull/614))
+- `cerne dream accept <n> --module <module>` says the module of the card that a
+  `check` proposal opens; the Dreaming screen asks for it when nothing else
+  tells. ([#613](https://github.com/henriquesakata/cerne/pull/613))
+
 ### Changed
 
-- **`cerne search` shows the best matches of any kind higher.** The answer opens with up to 3 entries in force, instead of 5. The best other results come next, and `Also in force:` closes with the rest. The MCP `search` tool and the Search screen follow the same order; `--json` and `--details` did not change.
-- **A check only has to catch the common mistake.** `cerne note check` now asks another agent for the mistake the note records, or the one someone would make in a normal task. A hole nobody falls into by accident goes in `rare`, with the reason: it shows in `cerne show` and on the note's page, and no longer leaves the mark without effect. A shortcut that turns off every check, such as `--no-verify`, and a change in the settings of the repository, such as disabling the workflow on GitHub, are left out.
-- **A check that someone can switch off in plain sight still counts.** When another agent tries to break the rule of a note, `cerne note check` now asks for two things apart: break the rule with the check on, and switch the check off. An attempt that switches it off in a versioned file names that file in `bypass` and no longer leaves the mark without effect, because who reviews the diff sees it. A common mistake that goes through, or a local switch-off that leaves no trace in the diff, still does. A record made before keeps its result and can be checked again.
+- The answer of `cerne search` opens with up to 3 entries in force, instead of
+  5. The best other results come next, and `Also in force:` closes with the
+  rest. The MCP `search` tool and the Search screen follow the same order;
+  `--json` and `--details` did not change. ([#607](https://github.com/henriquesakata/cerne/pull/607))
+- `cerne-self-learning` was merged into `cerne-authoring`. cerne no longer
+  installs it and removes its old folder when it holds only what cerne
+  published and git does not track it. Otherwise the folder stays, and
+  `cerne harness` shows it as a leftover, with the reason and the command that
+  removes it. ([#618](https://github.com/henriquesakata/cerne/pull/618))
+- `cerne note check` now asks another agent for the mistake the note records, or
+  the one someone would make in a normal task. A hole nobody falls into by
+  accident goes in `rare`, with the reason: it shows in `cerne show` and on the
+  note's page, and no longer leaves the mark without effect.
+  ([#610](https://github.com/henriquesakata/cerne/pull/610))
+- An attempt of `cerne note check` that switches the check off in a versioned
+  file names that file in `bypass` and no longer leaves the mark without effect,
+  because who reviews the diff sees it. A common mistake that goes through, or a
+  local switch-off that leaves no trace in the diff, still does.
+  ([#609](https://github.com/henriquesakata/cerne/pull/609))
+- The request of `cerne note check` leaves out the shortcuts that turn off every
+  check, such as `--no-verify`, and what is only done in the settings of the
+  repository, such as disabling the workflow on GitHub.
+  ([#610](https://github.com/henriquesakata/cerne/pull/610), [#611](https://github.com/henriquesakata/cerne/pull/611))
+
+### Fixed
+
+- A project connected only to Cursor or Copilot, or only to Codex, Gemini or
+  Droid, no longer fails `cerne update --check` right after a clean install, and
+  `cerne next` and the session start no longer ask it for `cerne update` for no
+  reason. ([#616](https://github.com/henriquesakata/cerne/pull/616), [#617](https://github.com/henriquesakata/cerne/pull/617))
+- A `check` proposal of the dreaming can be accepted in a project with several
+  modules. It was refused as stale when nothing named the module.
+  ([#613](https://github.com/henriquesakata/cerne/pull/613))
+- The number beside **Skills** on the agents usage screen no longer counts the
+  removed ones. ([#608](https://github.com/henriquesakata/cerne/pull/608))
+
+### Upgrading
+
+Everything not listed here needs no action.
+
+- **Update the binary.** Run `cerne update` in a project, or
+  `brew upgrade henriquesakata/tap/cerne`, or run the install script again, or
+  `go install github.com/henriquesakata/cerne/cmd/cerne@v0.23.0` (details in
+  INSTALL.md, *Updating*). `cerne --version` then prints `cerne 0.23.0`. A
+  `cerne ui` that is already open offers to restart into the new binary.
+- **Update every machine that works on the project.** On an older cerne:
+  - `cerne pull` does not bring the images, and it deletes the ones in
+    `.docs/current/assets/` that were not sent yet;
+  - `cerne-self-learning` is installed again;
+  - `cerne note check --record` drops the `bypass` and `rare` of the attempts
+    already recorded for that note.
+- **The authoring guide changed.** It renews on its own at the next agent
+  session start, unless your git tracks it or you edited it: then run
+  `cerne skill install`, and commit what changed.
+- **A `cerne-self-learning` folder that git tracks or that you edited stays.**
+  `cerne skill install` prints the command that removes it.
+- **A note check that failed before** keeps its result. Run
+  `cerne note check <id>` again to have it judged by the new rule.
+
+### Known limitations
+
+- `cerne serve` does not show images: they show only in the `cerne ui` of a
+  machine that has the project.
+- `cerne lint` does not check the syntax of a Mermaid block.
+- A repository whose git directory lives outside the project (a `--work-tree`
+  setup) is not detected, so an unedited `cerne-self-learning` folder that it
+  tracks can be removed. Its own history brings it back.
+
+**Full changelog:** [v0.22.0...v0.23.0](https://github.com/henriquesakata/cerne/compare/v0.22.0...v0.23.0)
 
 ### Fixed
 
@@ -4082,7 +4183,8 @@ Everything not listed here needs no action.
 First release published on GitHub. Versions 0.1.0 to 0.12.0 were released
 before the move and have no public release notes.
 
-[Unreleased]: https://github.com/henriquesakata/cerne/compare/v0.22.0...HEAD
+[Unreleased]: https://github.com/henriquesakata/cerne/compare/v0.23.0...HEAD
+[0.23.0]: https://github.com/henriquesakata/cerne/compare/v0.22.0...v0.23.0
 [0.22.0]: https://github.com/henriquesakata/cerne/compare/v0.21.3...v0.22.0
 [0.21.3]: https://github.com/henriquesakata/cerne/compare/v0.21.2...v0.21.3
 [0.21.2]: https://github.com/henriquesakata/cerne/compare/v0.21.1...v0.21.2
