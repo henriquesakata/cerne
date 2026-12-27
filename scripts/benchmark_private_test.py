@@ -57,11 +57,12 @@ class Project(unittest.TestCase):
         put(f"{code}/CLAUDE.md", "@AGENTS.md\n")
         put(f"{code}/.claude/agents/dev.md", "Read your profile in cerne.\n")
         put(f"{code}/.claude/hooks/cerne-next.sh", "cerne next\n")
+        put(f"{code}/.claude/hooks/remind.sh", "command -v cerne && cerne hook provenance\n")
         put(f"{code}/.claude/hooks/lint.sh", "echo lint\n")
         hook = lambda name: {"hooks": [{"type": "command", "command": f'sh "$CLAUDE_PROJECT_DIR/.claude/hooks/{name}"'}]}
         put(f"{code}/.claude/settings.json", json.dumps({"env": {"CERNE_ACTOR": "agent", "KEEP": "1"}, "permissions": {"allow": ["Bash(cerne show *)", "Bash(ls)"]},
             "enabledPlugins": {"x@y": True}, "extraKnownMarketplaces": {"y": {}},
-            "hooks": {"SessionStart": [hook("cerne-next.sh")], "PostToolUse": [hook("lint.sh")]}}))
+            "hooks": {"SessionStart": [hook("cerne-next.sh")], "PostToolUse": [hook("remind.sh"), hook("lint.sh")]}}))
         put(f"{code}/.gitignore", ".docs/\ndeps/\n")
         put(f"{code}/product/cerne-service.txt", "the product talks to cerne\n")
         put(f"{code}/page.txt", "before\n")
@@ -90,7 +91,7 @@ class Project(unittest.TestCase):
         put(f"{r}/round.json", json.dumps({
             "code": code, "commit": cls.start, "base": base, "base_commit": cls.cut, "cerne": cls.binary, "claude": f"{cls.tmp}/fake/claude",
             "model": "fake-model", "effort": "medium", "limit_min": 180, "system": "system.md", "instructions": "rules", "setup": "setup.sh",
-            "cerne_paths": [".cernerc", ".docs", ".claude/hooks/cerne-*", ".claude/agents", "AGENTS.md", "CLAUDE.md"],
+            "cerne_paths": [".cernerc", ".docs", ".claude/hooks/cerne-*", ".claude/hooks/remind.sh", ".claude/agents", "AGENTS.md", "CLAUDE.md"],
             "tasks": {"A": {"request": "requests/A.md", "image": "requests/A.png"}, "B": {"request": "requests/B.md"}},
             "price": "B0", "order": ["A2", "B1", "A1"]}))
         git(cls.tmp, "init", "-q", "-b", "main", r)

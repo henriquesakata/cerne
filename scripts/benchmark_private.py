@@ -71,7 +71,7 @@ def matches(path, patterns):
     return any(fnmatch.fnmatch(path, p) or path.startswith(p + "/") for p in patterns)
 
 
-def settings_for(text, side):
+def settings_for(text, side, cerne_paths):
     """The project's settings: no plugin that comes from the network, on either side, and
     nothing of cerne on the side without it."""
     settings = json.loads(text)
@@ -81,9 +81,10 @@ def settings_for(text, side):
         settings["env"] = {k: v for k, v in settings.get("env", {}).items() if not k.startswith("CERNE_")}
         if "allow" in settings.get("permissions", {}):
             settings["permissions"]["allow"] = [a for a in settings["permissions"]["allow"] if "cerne" not in a]
+        theirs = lambda command: "cerne" in command or any(matches(p, cerne_paths) for p in re.findall(r"\.claude/hooks/[\w.-]+", command))
         hooks = {}
         for event, groups in settings.pop("hooks", {}).items():
-            groups = [{**g, "hooks": [h for h in g["hooks"] if "cerne" not in h.get("command", "")]} for g in groups]
+            groups = [{**g, "hooks": [h for h in g["hooks"] if not theirs(h.get("command", ""))]} for g in groups]
             if groups := [g for g in groups if g["hooks"]]:
                 hooks[event] = groups
         settings["hooks"] = hooks
@@ -217,7 +218,7 @@ class Round:
         settings = read(f"{work}/{SETTINGS}") if os.path.exists(f"{work}/{SETTINGS}") else "{}"
         if side == "without":
             self.remove_cerne(work)
-        write(f"{work}/{SETTINGS}", settings_for(settings, side))
+        write(f"{work}/{SETTINGS}", settings_for(settings, side, self.cfg["cerne_paths"]))
         if side == "with":
             self.add_cerne(box)
         if "setup" in self.cfg:
