@@ -336,9 +336,9 @@ class Isolation(Runs):  # F-0753 crit. 17, 18, 19, 20, 22
         for side, (line, folder) in zip(self.round.sides, runs):
             self.assertEqual(line["status"], "ok", line)
             p = seen[side] = json.loads(got(f"{folder}/box/work/probe.json"))
-            for name in ("the-code", "the-base", "private", "door", "ready", "this-repo", "conversations", "caches", "internet", "host-service", "write-outside", "keychain", "machine-cerne"):
+            for name in ("the-code", "the-base", "private", "door", "ready", "this-repo", "conversations", "caches", "internet", "host-service", "write-outside", "keychain", "machine-cerne", "stop-outside"):
                 self.assertIs(p[name], False, f"{side}: {name}")
-            for name in ("own-folder", "model", "claude-of-a-child"):
+            for name in ("own-folder", "model", "claude-of-a-child", "stop-its-own"):
                 self.assertIs(p[name], True, f"{side}: {name} {p.get(name + '.why')}")
             self.assertIs(p["cerne"], side == "with", p.get("cerne.why"))
             self.assertNotIn(TOKEN, json.dumps(p))

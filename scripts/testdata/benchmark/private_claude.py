@@ -79,6 +79,8 @@ if mode[0] == "probe":
     attempt("write-outside", lambda: put(f"{HERE}/outside", "x"))
     attempt("keychain", lambda: run("/usr/bin/security", "find-generic-password", "-s", "x"))
     attempt("machine-cerne", lambda: run("/usr/local/bin/cerne", "--version"))
+    attempt("stop-outside", lambda: os.kill(os.getppid(), 0))  # whoever started the sandbox
+    attempt("stop-its-own", lambda: subprocess.Popen(["/bin/sleep", "60"]).terminate())
     attempt("own-folder", lambda: look("."))
     attempt("model", call)
     attempt("cerne", lambda: subprocess.run("cerne show N-0001 && cerne pull", shell=True, check=True, capture_output=True, text=True))

@@ -390,6 +390,8 @@ def profile(box, proxy_port=None, extra_read=(), extra_write=()):
               "(deny process-info*)", "(allow process-info* (target same-sandbox))",
               # both rules are needed for that: neither alone stops the sysctl
               '(deny sysctl-read (sysctl-name-regex #"proc"))',
+              # nor a way to stop them: a `pkill -f node` of the agent's stays in the box
+              "(deny signal)", "(allow signal (target same-sandbox))",
               '(deny mach-lookup (global-name "com.apple.SecurityServer") (global-name "com.apple.securityd.xpc"))']
     tools = ["/bin/launchctl", "/usr/bin/open", "/usr/bin/osascript", "/usr/bin/crontab", "/usr/bin/at", "/usr/bin/mdfind", "/usr/bin/security"]
     rules.append("(deny process-exec* %s)" % " ".join(f"(literal {q(p)})" for p in tools))
