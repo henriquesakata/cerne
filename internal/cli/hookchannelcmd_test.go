@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -16,7 +15,6 @@ import (
 	"github.com/henriquesakata/cerne/internal/hooks"
 	"github.com/henriquesakata/cerne/internal/materialize"
 	"github.com/henriquesakata/cerne/internal/project"
-	"github.com/henriquesakata/cerne/internal/room"
 	"github.com/henriquesakata/cerne/internal/skills"
 	"github.com/henriquesakata/cerne/internal/store"
 )
@@ -64,172 +62,106 @@ func TestHookChannelExportsSession(t *testing.T) {
 	}
 }
 
-// TestHookChannelSessionStart (F-0325 crit. 15/19): session start prints the
-// session's pending channel block as plain text (the script's stdout is plain
-// text — JSON would break it), then nothing; a corrupt channel is silence.
+// TestHookChannelSessionStart (F-0325 crit. 15/19, F-0769 crit. 11): session
+// start prints the session's card notices as plain text (the script's stdout is
+// plain text — JSON would break it), then nothing; a garbage payload is silence.
 func TestHookChannelSessionStart(t *testing.T) {
 	boardOff(t)
-	projDir, _, repoDir := setupProject(t)
 	t.Setenv("CLAUDE_ENV_FILE", "")
-	startBoundWork(t, projDir, repoDir, "sess-a", "Mexer no servidor")
-	b := startBoundWork(t, projDir, repoDir, "sess-b", "Revisar a interface")
-	seedChannel(t, repoDir, b, "terminei o contrato, pode consumir")
+	projDir, _, block := noticeFixture(t)
 	payload := sessionStartJSON(t, "sess-a", projDir)
 
-	out, err := execCerneStdin(t, payload, "hook", "channel", "--point", "session-start")
-	if err != nil || out != "cerne channel:\n#1 "+b+": \"terminei o contrato, pode consumir\"\n" {
+	if out, err := execCerneStdin(t, payload, "hook", "channel", "--point", "session-start"); err != nil || out != block {
 		t.Fatalf("first session start: %v\n%q", err, out)
 	}
 	if out, err := execCerneStdin(t, payload, "hook", "channel", "--point", "session-start"); err != nil || out != "" {
 		t.Fatalf("nothing new: %v %q, want zero bytes", err, out)
-	}
-	seedChannel(t, repoDir, b, "mais uma")
-	if err := os.WriteFile(filepath.Join(filepath.Dir(repoDir), "rooms", "channel", "lock"), nil, 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if out, err := execCerneStdin(t, payload, "hook", "channel", "--point", "session-start"); err != nil || out != "" {
-		t.Fatalf("locked channel: %v %q, want silent exit 0", err, out)
 	}
 	if out, err := execCerneStdin(t, "garbage{", "hook", "channel", "--point", "session-start"); err != nil || out != "" {
 		t.Fatalf("garbage payload: %v %q", err, out)
 	}
 }
 
-// TestHookSessionContextIncludesChannel (crit. 15): the provider-envelope
-// session start (F-0174 parity: Codex, Cursor, Gemini) carries the same block
-// at the end of its context.
-func TestHookSessionContextIncludesChannel(t *testing.T) {
-	projDir, _, repoDir := setupProject(t)
-	startBoundWork(t, projDir, repoDir, "sess-a", "Mexer no servidor")
-	b := startBoundWork(t, projDir, repoDir, "sess-b", "Revisar a interface")
-	seedChannel(t, repoDir, b, "build verde")
+// TestHookSessionContextIncludesNotices (F-0769 crit. 11): the
+// provider-envelope session start (F-0174 parity: Codex, Cursor, Gemini)
+// carries the notices at the end of its context, once.
+func TestHookSessionContextIncludesNotices(t *testing.T) {
+	projDir, _, block := noticeFixture(t)
+	payload := hookJSON(t, "sess-a", projDir, "", nil, nil)
 
-	out, err := execCerneStdin(t, hookJSON(t, "sess-a", projDir, "", nil, nil), "hook", "session-context", "--format", "codex")
+	out, err := execCerneStdin(t, payload, "hook", "session-context", "--format", "codex")
 	if err != nil {
 		t.Fatalf("session-context: %v\n%s", err, out)
 	}
-	c := channelEnvelope(t, out)
-	if want := "\n\ncerne channel:\n#1 " + b + ": \"build verde\"\n"; !strings.HasSuffix(c.HookSpecificOutput.AdditionalContext, want) {
-		t.Fatalf("context does not end with the channel block:\n%s", c.HookSpecificOutput.AdditionalContext)
+	if c := contextEnvelope(t, out); !strings.HasSuffix(c.HookSpecificOutput.AdditionalContext, "\n\n"+block) {
+		t.Fatalf("context does not end with the notices:\n%s", c.HookSpecificOutput.AdditionalContext)
 	}
-	out, err = execCerneStdin(t, hookJSON(t, "sess-a", projDir, "", nil, nil), "hook", "session-context", "--format", "codex")
-	if err != nil || strings.Contains(out, "cerne channel:") {
+	if out, err = execCerneStdin(t, payload, "hook", "session-context", "--format", "codex"); err != nil || strings.Contains(out, cardLine) {
 		t.Fatalf("delivered twice: %v\n%s", err, out)
 	}
 }
 
-// TestHookChannelSubagentPeek (crit. 15): a subagent shares its parent's
-// session id and a context that will be thrown away, so it gets a peek — it
-// records what it was shown but never moves the parent's watermark.
-func TestHookChannelSubagentPeek(t *testing.T) {
+// TestHookChannelSubagentTaskOnly (F-0769 crit. 11 and 13): a subagent shares
+// its parent's session id, so it gets its task and takes no notice.
+func TestHookChannelSubagentTaskOnly(t *testing.T) {
 	boardOff(t)
-	projDir, _, repoDir := setupProject(t)
 	t.Setenv("CLAUDE_ENV_FILE", "")
-	a := startBoundWork(t, projDir, repoDir, "sess-a", "Mexer no servidor")
-	b := startBoundWork(t, projDir, repoDir, "sess-b", "Revisar a interface")
-	seedChannel(t, repoDir, b, "build verde")
+	projDir, repoDir, block := noticeFixture(t)
+	work := sessionWorkID(t, repoDir, "sess-a")
 	payload := sessionStartJSON(t, "sess-a", projDir)
 
-	want := "cerne channel:\n#1 " + b + ": \"build verde\"\n"
-	// F-0661: a work with no card is named too, ahead of the channel.
-	subWant := "THIS SESSION'S WORK: " + a + " — Mexer no servidor [active] (no card among its refs; details: cerne show " + a + ")\n\n" + want
+	// F-0661: a work with no card is named too.
+	want := "THIS SESSION'S WORK: " + work + " — Mexer no servidor [active] (no card among its refs; details: cerne show " + work + ")\n"
 	for i := range 2 {
-		if out, err := execCerneStdin(t, payload, "hook", "channel", "--point", "subagent"); err != nil || out != subWant {
-			t.Fatalf("subagent peek %d: %v %q", i+1, err, out)
+		if out, err := execCerneStdin(t, payload, "hook", "channel", "--point", "subagent"); err != nil || out != want {
+			t.Fatalf("subagent start %d: %v %q", i+1, err, out)
 		}
 	}
-	dels, err := room.OpenChannel(filepath.Join(filepath.Dir(repoDir), "rooms")).Deliveries()
-	if err != nil || len(dels) != 2 || dels[0].Through != 0 || dels[0].Seqs[0] != 1 {
-		t.Fatalf("peek deliveries = %+v, %v", dels, err)
-	}
-	if out, err := execCerneStdin(t, payload, "hook", "channel", "--point", "session-start"); err != nil || out != want {
-		t.Fatalf("parent lost the background to a peek: %v %q", err, out)
+	if out, err := execCerneStdin(t, payload, "hook", "channel", "--point", "session-start"); err != nil || out != block {
+		t.Fatalf("parent lost the notice to a subagent: %v %q", err, out)
 	}
 }
 
-// channelContactFixture: sess-a and sess-b on live works, one background
-// message from b pending for sess-a.
-func channelContactFixture(t *testing.T) (projDir, repoDir, block string) {
+const cardLine = "F-0001: candidate → approved by local"
+
+// noticeFixture: sess-a on a live work, with one card notice pending; block is
+// what a contact point prints for it.
+func noticeFixture(t *testing.T) (projDir, repoDir, block string) {
 	t.Helper()
 	projDir, _, repoDir = setupProject(t)
 	startBoundWork(t, projDir, repoDir, "sess-a", "Mexer no servidor")
-	b := startBoundWork(t, projDir, repoDir, "sess-b", "Revisar a interface")
-	seedChannel(t, repoDir, b, "build verde")
-	return projDir, repoDir, "cerne channel:\n#1 " + b + ": \"build verde\"\n"
+	seedCardNotice(t, repoDir, "sess-a", cardLine)
+	return projDir, repoDir, "cerne: card state changed since this session last looked:\n- " + cardLine + "\n"
 }
 
-// assertLeadsWithChannel runs args with and without CERNE_SESSION: the text
-// output gains the block plus a blank line on top and is otherwise unchanged;
-// --json never changes; no session never consumes; a locked channel changes
-// nothing (crit. 15/19).
-func assertLeadsWithChannel(t *testing.T, repoDir, block string, args ...string) {
+// sessionWorkID is the work session sess is bound to.
+func sessionWorkID(t *testing.T, repoDir, sess string) string {
 	t.Helper()
-	run := func(sess string, extra ...string) string {
-		t.Helper()
-		t.Setenv("CERNE_SESSION", sess)
-		out, err := execCerne(t, append(slices.Clone(args), extra...)...)
-		if err != nil {
-			t.Fatalf("%v: %v\n%s", args, err, out)
-		}
-		return out
+	id, ok, err := app.CurrentBinding(filepath.Dir(repoDir), repoDir, sess, "")
+	if err != nil || !ok {
+		t.Fatalf("binding of %s: %v %v", sess, ok, err)
 	}
-	baseline := run("")
-	if strings.Contains(baseline, "cerne channel:") {
-		t.Fatalf("no session consumed the channel:\n%s", baseline)
+	return id
+}
+
+func startBoundWork(t *testing.T, projDir, repoDir, sess, title string, extra ...string) string {
+	t.Helper()
+	out, err := execCerne(t, append([]string{"work", "start", title, "--dir", projDir}, extra...)...)
+	if err != nil {
+		t.Fatalf("work start: %v\n%s", err, out)
 	}
-	if jsonOut := run("sess-a", "--json"); jsonOut != run("", "--json") {
-		t.Fatalf("--json changed with a session:\n%s", jsonOut)
+	id := workIDRe.FindString(out)
+	if id == "" {
+		t.Fatalf("no W- id in %q", out)
 	}
-	lockPath := filepath.Join(filepath.Dir(repoDir), "rooms", "channel", "lock")
-	if err := os.WriteFile(lockPath, nil, 0o644); err != nil {
+	if err := app.BindSession(filepath.Dir(repoDir), sess, id); err != nil {
 		t.Fatal(err)
 	}
-	if out := run("sess-a"); out != baseline {
-		t.Fatalf("locked channel changed the output:\n%s", out)
-	}
-	if err := os.Remove(lockPath); err != nil {
-		t.Fatal(err)
-	}
-	if out := run("sess-a"); out != block+"\n"+baseline {
-		t.Fatalf("output does not lead with the channel block:\n%s", out)
-	}
-	if out := run("sess-a"); out != baseline {
-		t.Fatalf("block delivered twice:\n%s", out)
-	}
-}
-
-// TestNextLeadsWithChannel (F-0325 crit. 15): an agent's `cerne next` opens
-// with its session's pending channel messages.
-func TestNextLeadsWithChannel(t *testing.T) {
-	projDir, repoDir, block := channelContactFixture(t)
-	assertLeadsWithChannel(t, repoDir, block, "next", "--dir", projDir)
-}
-
-// TestStatusActiveLeadsWithChannel (crit. 15): `status --active` — the agent's
-// lean view — opens with the block, even on the "No features yet" path; plain
-// `status` never carries it.
-func TestStatusActiveLeadsWithChannel(t *testing.T) {
-	projDir, repoDir, block := channelContactFixture(t)
-	t.Setenv("CERNE_SESSION", "sess-a")
-	if out, err := execCerne(t, "status", "--dir", projDir); err != nil || strings.Contains(out, "cerne channel:") {
-		t.Fatalf("plain status: %v\n%s", err, out)
-	}
-	assertLeadsWithChannel(t, repoDir, block, "status", "--active", "--dir", projDir)
-}
-
-// pinLocal fixes time.Local at UTC-3 for the test and returns how a report
-// writes an instant in that zone, computed without time.Local — so a report in
-// UTC fails (F-0490 crit. 4). Safe: no test in this package runs in parallel.
-func pinLocal(t *testing.T) func(time.Time) string {
-	t.Helper()
-	zone, old := time.FixedZone("UTC-3", -3*60*60), time.Local
-	time.Local = zone
-	t.Cleanup(func() { time.Local = old })
-	return func(at time.Time) string { return at.In(zone).Format("on 2006-01-02 at 15:04") }
+	return id
 }
 
 // TestHookEnvelopeEscapesControlChars (F-0325, critic C1): the subagent hook
-// builds its JSON envelope in Go, so a channel message carrying ESC or other
+// builds its JSON envelope in Go, so a card title carrying ESC or other
 // control characters (pasted ANSI build output) still yields valid JSON that
 // round-trips the exact text.
 func TestHookEnvelopeEscapesControlChars(t *testing.T) {
@@ -238,7 +170,7 @@ func TestHookEnvelopeEscapesControlChars(t *testing.T) {
 	if err != nil {
 		t.Fatalf("hook envelope: %v\n%s", err, out)
 	}
-	c := channelEnvelope(t, out)
+	c := contextEnvelope(t, out)
 	if c.HookSpecificOutput.HookEventName != "SubagentStart" || c.HookSpecificOutput.AdditionalContext != text {
 		t.Fatalf("envelope = %+v", c)
 	}
@@ -674,13 +606,12 @@ func TestFetchAgeNoticeBoundary(t *testing.T) {
 }
 
 // TestHookChannelSessionStartOrder (F-0409): the F-0405 line, the board, the
-// age line and the channel block come out in that order, real loader.
+// age line and the card notices come out in that order, real loader.
 func TestHookChannelSessionStartOrder(t *testing.T) {
 	projDir, _, repoDir := setupProject(t)
 	t.Setenv("CLAUDE_ENV_FILE", "")
 	startBoundWork(t, projDir, repoDir, "sess-f0409", "Mexer no servidor")
-	b := startBoundWork(t, projDir, repoDir, "sess-other", "Revisar a interface")
-	seedChannel(t, repoDir, b, "pode consumir")
+	seedCardNotice(t, repoDir, "sess-f0409", cardLine)
 	stale := filepath.Join(projDir, ".claude", "skills", "cerne-authoring", "SKILL.md")
 	if err := os.WriteFile(stale, []byte("old"), 0o644); err != nil {
 		t.Fatal(err)
@@ -695,7 +626,7 @@ func TestHookChannelSessionStartOrder(t *testing.T) {
 	}
 	out := sessionStartBoard(t, projDir)
 	last := -1
-	for _, marker := range []string{"canonical skill(s) out of date", "## In progress", "last fetched 2 day(s) ago", "cerne channel:"} {
+	for _, marker := range []string{"canonical skill(s) out of date", "## In progress", "last fetched 2 day(s) ago", "card state changed"} {
 		i := strings.Index(out, marker)
 		if i <= last {
 			t.Fatalf("%q out of order (at %d, previous %d):\n%s", marker, i, last, out)
@@ -757,30 +688,6 @@ func TestHookChannelPluginMode(t *testing.T) {
 	}
 }
 
-// TestHookChannelReachesNeverBoundSession (F-0486 crit. 8, critic finding 3):
-// a session that only opened a card or wrote one of its documents has no
-// binding file at all; a message from the card's page still reaches it at
-// session start, naming the card and how to answer.
-func TestHookChannelReachesNeverBoundSession(t *testing.T) {
-	boardOff(t)
-	when := pinLocal(t)
-	projDir, _, repoDir := setupProject(t)
-	t.Setenv("CLAUDE_ENV_FILE", "")
-	at := time.Now().UTC()
-	if _, err := app.ChannelPost(filepath.Dir(repoDir), "Henrique", "F-0001", []string{"sess-opener"}, "o plano está certo?", at); err != nil {
-		t.Fatal(err)
-	}
-	out, err := execCerneStdin(t, sessionStartJSON(t, "sess-opener", projDir), "hook", "channel", "--point", "session-start")
-	// F-0490 crit. 4: the report, with the clock in the human's local zone.
-	report := "Henrique (human) wrote to this session from the page of F-0001 " + when(at) + ` local time: "o plano está certo?"`
-	if err != nil || !strings.Contains(out, report) || !strings.Contains(out, "cerne msg send --ref F-0001") {
-		t.Fatalf("session start of a never-bound addressed session: %v\n%q", err, out)
-	}
-	if out, err := execCerneStdin(t, sessionStartJSON(t, "sess-other", projDir), "hook", "channel", "--point", "session-start"); err != nil || strings.Contains(out, "plano") {
-		t.Fatalf("an unaddressed session got it: %v\n%q", err, out)
-	}
-}
-
 // seedCardNotice leaves a card notice for sess in the project's cache, in the
 // file format F-0504's transitions write.
 func seedCardNotice(t *testing.T, repoDir, sess, line string) {
@@ -800,7 +707,7 @@ func seedCardNotice(t *testing.T, repoDir, sess, line string) {
 
 // TestHookNoticesAtContactPoints (F-0504 crit. 5): a card notice comes out at
 // the session's first contact point — a prompt, a tool call, an edit, a
-// session start — ahead of the channel, and only once.
+// session start — and only once.
 func TestHookNoticesAtContactPoints(t *testing.T) {
 	boardOff(t)
 	t.Setenv("CLAUDE_ENV_FILE", "")
@@ -820,17 +727,14 @@ func TestHookNoticesAtContactPoints(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			projDir, _, repoDir := setupProject(t)
 			startBoundWork(t, projDir, repoDir, "sess-a", "Mexer no servidor")
-			b := startBoundWork(t, projDir, repoDir, "sess-b", "Revisar a interface")
-			seedChannel(t, repoDir, b, "build verde")
 			seedCardNotice(t, repoDir, "sess-a", line)
 
 			out, err := execCerneStdin(t, c.stdin(projDir), c.args...)
 			if err != nil {
 				t.Fatalf("%v: %v\n%s", c.args, err, out)
 			}
-			n, ch := strings.Index(out, line), strings.Index(out, "build verde")
-			if n < 0 || ch >= 0 && ch < n {
-				t.Fatalf("%v: want the notice, ahead of the channel:\n%s", c.args, out)
+			if !strings.Contains(out, line) {
+				t.Fatalf("%v: want the notice:\n%s", c.args, out)
 			}
 			if out, err := execCerneStdin(t, c.stdin(projDir), c.args...); err != nil || strings.Contains(out, line) {
 				t.Fatalf("%v: notice shown twice (%v):\n%s", c.args, err, out)

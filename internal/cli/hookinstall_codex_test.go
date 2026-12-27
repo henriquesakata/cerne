@@ -92,23 +92,19 @@ func TestHookInstallCodexTrustHintResolvesSymlinks(t *testing.T) {
 	}
 }
 
-// TestHookSessionContextCodexChannel (F-0491 crit. 8): Codex's SessionStart
-// (session-context --format codex) and UserPromptSubmit (prompt-notes) both
-// hand the session its pending channel messages in Codex's envelope.
-func TestHookSessionContextCodexChannel(t *testing.T) {
-	projDir, _, repoDir := setupProject(t)
-	startBoundWork(t, projDir, repoDir, "sess-a", "Mexer no servidor")
-	b := startBoundWork(t, projDir, repoDir, "sess-b", "Revisar a interface")
-	if out, err := execCerne(t, "msg", "send", b+" confere o deploy", "--session", "sess-a", "--dir", projDir); err != nil {
-		t.Fatalf("msg send: %v\n%s", err, out)
-	}
+// TestHookSessionContextCodexNotices (F-0491 crit. 8, F-0769 crit. 11): Codex's
+// SessionStart (session-context --format codex) and UserPromptSubmit
+// (prompt-notes) both hand the session its card notices in Codex's envelope.
+func TestHookSessionContextCodexNotices(t *testing.T) {
+	projDir, repoDir, _ := noticeFixture(t)
 	for _, tc := range []struct {
 		event, stdin string
 		args         []string
 	}{
-		{"SessionStart", sessionPayload("sess-b", projDir, "startup"), []string{"hook", "session-context", "--format", "codex"}},
-		{"UserPromptSubmit", promptJSON(t, "sess-b", projDir, "oi"), []string{"hook", "prompt-notes"}},
+		{"SessionStart", sessionPayload("sess-a", projDir, "startup"), []string{"hook", "session-context", "--format", "codex"}},
+		{"UserPromptSubmit", promptJSON(t, "sess-a", projDir, "oi"), []string{"hook", "prompt-notes"}},
 	} {
+		seedCardNotice(t, repoDir, "sess-a", cardLine)
 		out, err := execCerneStdin(t, tc.stdin, tc.args...)
 		if err != nil {
 			t.Fatal(err)
@@ -122,8 +118,8 @@ func TestHookSessionContextCodexChannel(t *testing.T) {
 		if err := json.Unmarshal([]byte(out), &env); err != nil {
 			t.Fatalf("%s: not an envelope: %q", tc.event, out)
 		}
-		if env.HookSpecificOutput.HookEventName != tc.event || !strings.Contains(env.HookSpecificOutput.AdditionalContext, "confere o deploy") {
-			t.Fatalf("%s: envelope = %s, want the channel message", tc.event, out)
+		if env.HookSpecificOutput.HookEventName != tc.event || !strings.Contains(env.HookSpecificOutput.AdditionalContext, cardLine) {
+			t.Fatalf("%s: envelope = %s, want the card notice", tc.event, out)
 		}
 	}
 }

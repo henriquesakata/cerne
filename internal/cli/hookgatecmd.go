@@ -126,20 +126,6 @@ func (in hookInput) codex() bool {
 	return in.SessionID != "" && strings.HasPrefix(b, "rollout-") && strings.HasSuffix(b, "-"+in.SessionID+".jsonl")
 }
 
-// recordSessionMode keeps the session's last permission mode (F-0491): the
-// channel wakes an idle session only in a mode that takes a cross-session
-// message. Fail-open.
-func recordSessionMode(cacheDir string, in hookInput, copilot bool) {
-	harness := cost.CurrentHarness()
-	switch {
-	case in.cursor():
-		harness = "cursor"
-	case copilot || copilotRunsClaudeHooks(): // F-0640: the channel looks for the Copilot extension
-		harness = cost.HarnessCopilot
-	}
-	_ = app.RecordSessionMode(cacheDir, in.SessionID, in.AgentID, harness, in.PermissionMode)
-}
-
 // recordCursorSession keeps the model a Cursor payload names for its session
 // (F-0513), in the cache of the project the payload's workspace root names:
 // model_id over model. Called by the decode, so every hook subcommand that
@@ -1018,7 +1004,6 @@ func runHookWorkGate(cmd *cobra.Command, format string) {
 		return
 	}
 	_ = app.TouchBinding(cacheDir, in.SessionID, in.AgentID) // F-0361: sign of life
-	recordSessionMode(cacheDir, in, format == "copilot")
 	paths := editedPaths(in.ToolInput)
 	for i, p := range paths { // Copilot's patch paths are relative to its cwd
 		if !filepath.IsAbs(p) {
@@ -1051,7 +1036,7 @@ func runHookWorkGate(cmd *cobra.Command, format string) {
 		first = paths[0]
 	}
 	if !cfg.Gates.WorkGateEnabled() || first == "" {
-		injectGateChannel(cmd, in, format, cacheDir, repoDir, projDir, first)
+		injectGateNotes(cmd, in, format, cacheDir, repoDir, projDir, first)
 		return
 	}
 	allow, reason := true, ""
@@ -1068,7 +1053,7 @@ func runHookWorkGate(cmd *cobra.Command, format string) {
 		if reason != "" { // allowed by fail-open: say why on stderr (F-0376)
 			fmt.Fprintln(cmd.ErrOrStderr(), "warning: "+reason)
 		}
-		injectGateChannel(cmd, in, format, cacheDir, repoDir, projDir, first)
+		injectGateNotes(cmd, in, format, cacheDir, repoDir, projDir, first)
 		return
 	}
 	// F-0170: the deny message is also a teaching moment — append the
@@ -1085,7 +1070,7 @@ func runHookWorkGate(cmd *cobra.Command, format string) {
 
 // warnGateUnchecked tells that the work gate let an edit through without
 // checking it (B-0122): on stderr for the person and, where the harness reads
-// a PreToolUse context (the formats injectGateChannel serves), to the agent.
+// a PreToolUse context (the formats injectGateNotes serves), to the agent.
 func warnGateUnchecked(cmd *cobra.Command, format string, cause error) {
 	msg := "cerne work gate not checked — this edit and the next are allowed until it is fixed: " + cause.Error()
 	fmt.Fprintln(cmd.ErrOrStderr(), "warning: "+msg)
@@ -1172,21 +1157,21 @@ func isPatch(text string) bool {
 	return strings.HasPrefix(strings.TrimSpace(text), "*** Begin Patch")
 }
 
-// injectGateChannel delivers, on an allowed edit, the session's pending channel
-// messages (F-0325) and the notes citing the edited file (F-0366): the instant
-// a collision or a known gotcha matters. PreToolUse additionalContext is
-// documented for Claude Code (R-0034) and Codex shares the envelope (R-0035);
-// Cursor and Gemini document no context on an allowed preToolUse, so they get
-// none. Fail-open: any error is silence.
-func injectGateChannel(cmd *cobra.Command, in hookInput, format, cacheDir, repoDir, projDir, filePath string) {
+// injectGateNotes delivers, on an allowed edit, the session's card notices
+// (F-0504) and the notes citing the edited file (F-0366): the instant a known
+// gotcha matters. PreToolUse additionalContext is documented for Claude Code
+// (R-0034) and Codex shares the envelope (R-0035); Cursor and Gemini document
+// no context on an allowed preToolUse, so they get none. Fail-open: any error
+// is silence.
+func injectGateNotes(cmd *cobra.Command, in hookInput, format, cacheDir, repoDir, projDir, filePath string) {
 	// The Copilot CLI also runs these .claude hooks (COPILOT_CLI=1) and ignores
-	// their output: consuming the channel or marking the notes seen here would
-	// silence its own post-tool hook, the channel it documents (F-0457, B-0054).
+	// their output: taking the notices or marking the notes seen here would
+	// silence its own post-tool hook, the one it documents (F-0457, B-0054).
 	if format != "claude" && format != "codex" || copilotRunsClaudeHooks() {
 		return
 	}
 	notes, ids := notesOnEditBlock(cacheDir, repoDir, projDir, in.SessionID, filePath, "")
-	block := channelThen(cacheDir, repoDir, in.SessionID, in.AgentID, notes)
+	block := noticesThen(cacheDir, in.SessionID, in.AgentID, notes)
 	if block == "" {
 		return
 	}

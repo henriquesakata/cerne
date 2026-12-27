@@ -10,7 +10,6 @@ import (
 
 	"github.com/henriquesakata/cerne/internal/app"
 	"github.com/henriquesakata/cerne/internal/project"
-	"github.com/henriquesakata/cerne/internal/room"
 )
 
 func promptJSON(t *testing.T, sess, cwd, prompt string) string {
@@ -161,13 +160,10 @@ func TestPromptNotesTitleCap(t *testing.T) {
 	}
 }
 
-// TestPromptDeliversChannel (B-0054 crit. 1): the user's prompt is a channel
-// contact point — a session that only converses gets its pending messages in
-// the UserPromptSubmit envelope, once. Cursor discards this context and the
-// Copilot CLI ignores it, so neither consumes anything.
-func TestPromptDeliversChannel(t *testing.T) {
-	projDir, repoDir, block := channelContactFixture(t)
-	chDir := filepath.Join(filepath.Dir(repoDir), "rooms")
+// TestPromptDeliversNotices (F-0769 crit. 11): the user's prompt is a contact
+// point for the card notices; a host that drops the context takes none.
+func TestPromptDeliversNotices(t *testing.T) {
+	projDir, _, block := noticeFixture(t)
 	t.Setenv("COPILOT_CLI", "1")
 	if out, err := execCerneStdin(t, promptJSON(t, "sess-a", projDir, "oi"), "hook", "prompt-notes"); err != nil || out != "" {
 		t.Fatalf("copilot cli: %v %q, want silence", err, out)
@@ -180,15 +176,12 @@ func TestPromptDeliversChannel(t *testing.T) {
 	if out, err := execCerneStdin(t, string(cursor), "hook", "prompt-notes"); err != nil || out != "" {
 		t.Fatalf("cursor: %v %q, want silence", err, out)
 	}
-	if dels, _ := room.OpenChannel(chDir).Deliveries(); len(dels) != 0 {
-		t.Fatalf("a host that drops the context consumed the channel: %+v", dels)
-	}
 	out, err := execCerneStdin(t, promptJSON(t, "sess-a", projDir, "oi"), "hook", "prompt-notes")
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c := channelEnvelope(t, out); c.HookSpecificOutput.HookEventName != "UserPromptSubmit" || c.HookSpecificOutput.AdditionalContext != block {
-		t.Fatalf("envelope = %+v, want the channel block %q", c, block)
+	if c := contextEnvelope(t, out); c.HookSpecificOutput.HookEventName != "UserPromptSubmit" || c.HookSpecificOutput.AdditionalContext != block {
+		t.Fatalf("envelope = %+v, want the notices %q", c, block)
 	}
 	if out, err := execCerneStdin(t, promptJSON(t, "sess-a", projDir, "oi"), "hook", "prompt-notes"); err != nil || out != "" {
 		t.Fatalf("second prompt: %v %q, want zero bytes", err, out)

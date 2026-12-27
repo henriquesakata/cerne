@@ -449,7 +449,6 @@ func runNext(cmd *cobra.Command, dir string, asJSON, all bool) error {
 	if spoke {
 		fmt.Fprintln(out)
 	}
-	printChannelLead(out, ctx.cfg.ProjectID)
 
 	width := 0
 	for _, f := range features {

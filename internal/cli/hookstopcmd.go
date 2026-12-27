@@ -117,8 +117,6 @@ func runHookStopCheck(cmd *cobra.Command, format string) {
 		return // F-0434
 	}
 	_ = app.TouchBinding(cacheDir, in.SessionID, "") // F-0361: sign of life, one stat + one chtimes, local
-	// The mode the session goes idle in (F-0491).
-	recordSessionMode(cacheDir, in, format == "copilot")
 
 	// F-0309: keep the session's live features' cost snapshot current, so a
 	// pruned transcript does not lose it before the stamp. Silent, fail-open.
@@ -149,9 +147,6 @@ func runHookStopCheck(cmd *cobra.Command, format string) {
 	var marks []func()
 	if msg, mark := stopCloseout(cacheDir, repoDir, in.SessionID, in.TranscriptPath); msg != "" {
 		parts, marks = append(parts, msg), append(marks, mark)
-	}
-	if msg, mark := app.ChannelStopReminder(cacheDir, repoDir, in.SessionID, time.Now().UTC()); msg != "" {
-		parts, marks = append(parts, msg), append(marks, mark) // F-0325
 	}
 	if msg, mark := stopBornIncomplete(cacheDir, repoDir, projDir, in); msg != "" {
 		parts, marks = append(parts, msg), append(marks, mark) // F-0634

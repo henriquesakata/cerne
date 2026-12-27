@@ -91,7 +91,7 @@ func TestHookToolNotesBefore(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		c := channelEnvelope(t, out)
+		c := contextEnvelope(t, out)
 		if c.HookSpecificOutput.HookEventName != "PreToolUse" {
 			t.Fatalf("%s: event %q", format, c.HookSpecificOutput.HookEventName)
 		}
@@ -110,7 +110,7 @@ func TestHookToolNotesBefore(t *testing.T) {
 		}
 		// Same session: the shown notes do not come back; the fourth does.
 		out, _ = execCerneStdin(t, strings.Replace(in, "sess-a", sess, 1), "hook", "tool-notes", "--format", format)
-		if ctx := channelEnvelope(t, out).HookSpecificOutput.AdditionalContext; ctx != "cerne notes on `git`:\n- N-0001 — Any git" {
+		if ctx := contextEnvelope(t, out).HookSpecificOutput.AdditionalContext; ctx != "cerne notes on `git`:\n- N-0001 — Any git" {
 			t.Fatalf("%s second call:\n%s", format, ctx)
 		}
 	}
@@ -228,7 +228,7 @@ func TestHookToolNotesAfterGemini(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		c := channelEnvelope(t, out)
+		c := contextEnvelope(t, out)
 		if c.HookSpecificOutput.HookEventName != "AfterTool" || c.HookSpecificOutput.AdditionalContext != tc.want {
 			t.Fatalf("gemini %s:\n%s", tc.tool, out)
 		}
@@ -328,7 +328,7 @@ func TestCodexApplyPatchEdit(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if ctx := channelEnvelope(t, out).HookSpecificOutput.AdditionalContext; ctx != "cerne notes on ui/dist/index.html:\n- N-0002 — Commit the dist with the source" {
+	if ctx := contextEnvelope(t, out).HookSpecificOutput.AdditionalContext; ctx != "cerne notes on ui/dist/index.html:\n- N-0002 — Commit the dist with the source" {
 		t.Fatalf("codex apply_patch notes:\n%s", out)
 	}
 	patchWithTag := hookJSON(t, "sess-cx2", projDir, "apply_patch", map[string]any{"command": "*** Begin Patch\n*** Add File: notes.txt\n+git tag v1\n*** End Patch"}, nil)
@@ -352,7 +352,7 @@ func TestHookToolNotesEditWithCommandKey(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if ctx := channelEnvelope(t, out).HookSpecificOutput.AdditionalContext; ctx != afterEditHeader {
+	if ctx := contextEnvelope(t, out).HookSpecificOutput.AdditionalContext; ctx != afterEditHeader {
 		t.Fatalf("edit with a command key:\n%s", out)
 	}
 }
@@ -414,20 +414,23 @@ func TestNoteWhenAfterOldIndex(t *testing.T) {
 	}
 }
 
-// TestHookToolNotesDeliversChannel (B-0054 crit. 1): a Bash call is a channel
+// TestHookToolNotesDeliversNotices (F-0769 crit. 11): a Bash call is a
 // contact point — before the tool on Claude Code and Codex, after it on
 // Cursor, Gemini and Copilot, in each one's documented envelope — and a
-// session gets its pending messages once.
-func TestHookToolNotesDeliversChannel(t *testing.T) {
-	projDir, _, block := channelContactFixture(t)
+// session gets its card notices once.
+func TestHookToolNotesDeliversNotices(t *testing.T) {
+	projDir, repoDir, block := noticeFixture(t)
+	for _, sess := range []string{"sess-x", "sess-gem", "sess-cop", "2cbcdf25-fae0-4ddd-abb5-8ce420078093"} {
+		seedCardNotice(t, repoDir, sess, cardLine)
+	}
 	for _, tc := range []struct{ sess, format string }{{"sess-a", "claude"}, {"sess-x", "codex"}} {
 		in := bashJSON(t, tc.sess, projDir, "go test ./...")
 		out, err := execCerneStdin(t, in, "hook", "tool-notes", "--format", tc.format)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if c := channelEnvelope(t, out); c.HookSpecificOutput.HookEventName != "PreToolUse" || c.HookSpecificOutput.AdditionalContext != block {
-			t.Fatalf("%s: envelope = %+v, want the channel block %q", tc.format, c, block)
+		if c := contextEnvelope(t, out); c.HookSpecificOutput.HookEventName != "PreToolUse" || c.HookSpecificOutput.AdditionalContext != block {
+			t.Fatalf("%s: envelope = %+v, want the notices %q", tc.format, c, block)
 		}
 		if out, err := execCerneStdin(t, in, "hook", "tool-notes", "--format", tc.format); err != nil || out != "" {
 			t.Fatalf("%s second call: %v %q, want zero bytes", tc.format, err, out)
@@ -438,11 +441,11 @@ func TestHookToolNotesDeliversChannel(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c := channelEnvelope(t, out); c.HookSpecificOutput.HookEventName != "AfterTool" || c.HookSpecificOutput.AdditionalContext != block {
+	if c := contextEnvelope(t, out); c.HookSpecificOutput.HookEventName != "AfterTool" || c.HookSpecificOutput.AdditionalContext != block {
 		t.Fatalf("gemini: %s", out)
 	}
 	// The Copilot CLI also runs the .claude work gate and ignores its output:
-	// it must leave the channel to Copilot's own post-tool hook.
+	// it must leave the notices to Copilot's own post-tool hook.
 	t.Setenv("COPILOT_CLI", "1")
 	edit := hookJSON(t, "sess-cop", projDir, "Edit", map[string]any{"file_path": filepath.Join(projDir, "a.go")}, nil)
 	if out, err := execCerneStdin(t, edit, "hook", "work-gate"); err != nil || out != "" {
@@ -474,7 +477,7 @@ func TestHookToolNotesHintBeforeOncePerSession(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ctx := channelEnvelope(t, out).HookSpecificOutput.AdditionalContext
+	ctx := contextEnvelope(t, out).HookSpecificOutput.AdditionalContext
 	notes := "cerne notes on `cerne feature deliver`:\n- N-0001 — Delivering"
 	if ctx != notes+"\n\n"+hintDeliver {
 		t.Fatalf("block:\n%s", ctx)
@@ -488,7 +491,7 @@ func TestHookToolNotesHintBeforeOncePerSession(t *testing.T) {
 	}
 	// Another session sees it again.
 	out, _ = execCerneStdin(t, strings.Replace(in, "sess-h", "sess-i", 1), "hook", "tool-notes", "--format", "claude")
-	if ctx := channelEnvelope(t, out).HookSpecificOutput.AdditionalContext; !strings.HasSuffix(ctx, hintDeliver) {
+	if ctx := contextEnvelope(t, out).HookSpecificOutput.AdditionalContext; !strings.HasSuffix(ctx, hintDeliver) {
 		t.Fatalf("new session block:\n%s", ctx)
 	}
 }
@@ -544,12 +547,12 @@ func TestHookNotesThatHelpedThereComeFirst(t *testing.T) {
 		t.Fatal(err)
 	}
 	out, _ := execCerneStdin(t, bashJSON(t, "s1", projDir, "git tag v1"), "hook", "tool-notes")
-	ctx := channelEnvelope(t, out).HookSpecificOutput.AdditionalContext
+	ctx := contextEnvelope(t, out).HookSpecificOutput.AdditionalContext
 	if !strings.HasPrefix(ctx, "cerne notes on `git tag`:\n- N-0001 — First of the tag\n- N-0004") || !strings.HasSuffix(ctx, "(+1: cerne note list --when 'bash:git tag')") {
 		t.Errorf("command:\n%s", ctx)
 	}
 	out, _ = execCerneStdin(t, bashJSON(t, "s1", projDir, "git tag v2"), "hook", "tool-notes")
-	if ctx = channelEnvelope(t, out).HookSpecificOutput.AdditionalContext; ctx != "cerne notes on `git tag`:\n- N-0002 — Second" {
+	if ctx = contextEnvelope(t, out).HookSpecificOutput.AdditionalContext; ctx != "cerne notes on `git tag`:\n- N-0002 — Second" {
 		t.Errorf("the one left out:\n%s", ctx)
 	}
 	if block, ids := pathNotesBlock(filepath.Dir(repoDir), repoDir, projDir, "s2", "src/b.go", ""); len(ids) != 3 || ids[0] == "N-0001" {
@@ -590,7 +593,7 @@ func TestHookNoteThatHelpedOnACommandComesFirst(t *testing.T) {
 			mustCerne(t, "note", "new", n, "--when", "bash:git tag", "--dir", projDir)
 		}
 		out, _ := execCerneStdin(t, bashJSON(t, "s2", projDir, "git tag v2"), "hook", "tool-notes")
-		if ctx := channelEnvelope(t, out).HookSpecificOutput.AdditionalContext; !strings.HasPrefix(ctx, "cerne notes on `git tag`:\n- N-0001") {
+		if ctx := contextEnvelope(t, out).HookSpecificOutput.AdditionalContext; !strings.HasPrefix(ctx, "cerne notes on `git tag`:\n- N-0001") {
 			t.Errorf("old answer %v:\n%s", old, ctx)
 		}
 	}

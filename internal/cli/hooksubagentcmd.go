@@ -22,7 +22,7 @@ func newHookSubagentContextCmd() *cobra.Command {
 	var format string
 	cmd := &cobra.Command{
 		Use:    "subagent-context",
-		Short:  "subagentStart plumbing: the cerne rules, the live work list and the pending channel messages for a subagent (F-0625)",
+		Short:  "subagentStart plumbing: the cerne rules, the live work list and the session task for a subagent (F-0625)",
 		Hidden: true,
 		Args:   cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -66,10 +66,10 @@ func runHookSubagentContext(cmd *cobra.Command, format string) {
 		}
 		rules = hooks.SubagentRules() + "\n" + strings.TrimSuffix(list.String(), "\n")
 	}
-	var channel bytes.Buffer
-	writeHookChannel(&channel, in, "subagent", format)
+	var start bytes.Buffer
+	writeHookChannel(&start, in, "subagent", format)
 	ctx := rules
-	if c := strings.TrimSuffix(channel.String(), "\n"); c != "" {
+	if c := strings.TrimSuffix(start.String(), "\n"); c != "" {
 		ctx += "\n\n" + c
 	}
 	var env any = subagentContext{AdditionalContext: ctx}

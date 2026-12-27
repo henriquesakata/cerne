@@ -36,7 +36,7 @@ func TestEditHookMarksUnreviewedNote(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		return channelEnvelope(t, out).HookSpecificOutput.AdditionalContext
+		return contextEnvelope(t, out).HookSpecificOutput.AdditionalContext
 	}
 	plain := block("sess-a")
 	markNoteByAgent(t, repoDir, "N-0001")
@@ -62,7 +62,7 @@ func TestCommandAndPromptHooksMarkUnreviewedNote(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if ctx := channelEnvelope(t, out).HookSpecificOutput.AdditionalContext; !strings.Contains(ctx, "\n- N-0001 — Signed tags (not reviewed)") {
+	if ctx := contextEnvelope(t, out).HookSpecificOutput.AdditionalContext; !strings.Contains(ctx, "\n- N-0001 — Signed tags (not reviewed)") {
 		t.Fatalf("command block:\n%s", ctx)
 	}
 

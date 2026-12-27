@@ -18,8 +18,8 @@ import (
 	"github.com/henriquesakata/cerne/internal/store"
 )
 
-// Prompt notes (B-0020) and the project channel (B-0054). The UserPromptSubmit
-// hook delivers the session's pending channel messages, then matches the
+// Prompt notes (B-0020). The UserPromptSubmit hook delivers the session's card
+// notices (F-0504), then matches the
 // user's prompt against the titles of the active notes and runbooks in the
 // local index and hands the agent up to notes.suggest_max `id — title (why)` lines, never the body,
 // never twice in one session (the seen list is shared with the notes-on-edit
@@ -47,8 +47,8 @@ func newHookPromptNotesCmd() *cobra.Command {
 				return nil
 			}
 			// A subagent's prompt carries its parent's session id: whatever this hook
-			// takes (notices, channel watermark, shown notes, deliveries) would be
-			// the parent's. The child got its context and a peek of the channel at
+			// takes (notices, shown notes, deliveries) would be
+			// the parent's. The child got its context at
 			// SubagentStart (F-0661).
 			if in.AgentID != "" {
 				return nil
@@ -60,7 +60,7 @@ func newHookPromptNotesCmd() *cobra.Command {
 				return nil
 			}
 			notes, ids := promptNotesBlock(in.CWD, in.SessionID, in.Prompt)
-			block := promptChannel(in, notes, format == "copilot")
+			block := promptNotices(in, notes, format == "copilot")
 			if block == "" {
 				return nil
 			}
@@ -81,12 +81,11 @@ func newHookPromptNotesCmd() *cobra.Command {
 	return cmd
 }
 
-// promptChannel puts the session's pending channel messages ahead of block:
-// the user's prompt is a contact point (B-0054), so a session that only
-// converses still hears the channel. The Copilot CLI also runs this hook and
+// promptNotices puts the session's card notices (F-0504) ahead of block: the
+// user's prompt is a contact point. The Copilot CLI also runs this hook and
 // ignores its output, so there it consumes nothing — unless this is the
 // Copilot's own prompt hook (copilot), whose output reaches the model.
-func promptChannel(in hookInput, block string, copilot bool) string {
+func promptNotices(in hookInput, block string, copilot bool) string {
 	if !copilot && copilotRunsClaudeHooks() {
 		return block
 	}
@@ -98,16 +97,10 @@ func promptChannel(in hookInput, block string, copilot bool) string {
 	if err != nil {
 		return block
 	}
-	repoDir, err := guardedRepoDir(cacheDir, cfg, projDir)
-	if err != nil {
+	if _, err := guardedRepoDir(cacheDir, cfg, projDir); err != nil {
 		return block // F-0434
 	}
-	recordSessionMode(cacheDir, in, copilot)
-	// F-0491 crit. 5: a turn a wake opened has the written envelope as its
-	// prompt — what it shows is not repeated here.
-	now := time.Now().UTC()
-	ch, err := app.ChannelInjectPrompt(cacheDir, repoDir, in.SessionID, in.Prompt, now)
-	return withChannel(app.TakeNotices(cacheDir, in.SessionID, now), nil, withChannel(ch, err, block)) // F-0504
+	return joinBlocks(app.TakeNotices(cacheDir, in.SessionID, time.Now().UTC()), block)
 }
 
 // promptContext is the context the reminder's deliveries are measured under:

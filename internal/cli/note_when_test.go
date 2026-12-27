@@ -148,7 +148,7 @@ func TestNotesOnEditDeclared(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ctx := channelEnvelope(t, out).HookSpecificOutput.AdditionalContext
+	ctx := contextEnvelope(t, out).HookSpecificOutput.AdditionalContext
 	if want := "cerne notes on ui/dist/index.html:\n- N-0002 — Commit the dist with the source\n- N-0001 — Cites the file"; !strings.Contains(ctx, want) {
 		t.Fatalf("block:\n%s\nwant:\n%s", ctx, want)
 	}

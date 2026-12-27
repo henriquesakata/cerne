@@ -26,7 +26,7 @@ import (
 	"github.com/henriquesakata/cerne/internal/store"
 )
 
-// Channel contact-point plumbing (F-0325), run by the SessionStart and
+// Session and subagent start plumbing, run by the SessionStart and
 // SubagentStart scripts with the hook payload on stdin. 100% local (cache dir
 // + backend clone, no network) and fail-open like every hook subcommand.
 
@@ -38,7 +38,7 @@ func newHookChannelCmd() *cobra.Command {
 	var point string
 	cmd := &cobra.Command{
 		Use:    "channel",
-		Short:  "SessionStart/SubagentStart plumbing: export CERNE_SESSION and deliver pending channel messages (F-0325)",
+		Short:  "SessionStart/SubagentStart plumbing: export CERNE_SESSION and deliver the session start (F-0325)",
 		Hidden: true,
 		Args:   cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -52,8 +52,8 @@ func newHookChannelCmd() *cobra.Command {
 
 // newHookEnvelopeCmd wraps stdin text in the additionalContext envelope of
 // --event, built with encoding/json: a shell hook that only has text (the
-// SubagentStart script) never hand-escapes JSON, so a control character in a
-// channel message cannot break the envelope (critic C1).
+// SubagentStart script) never hand-escapes JSON, so a control character in
+// that text cannot break the envelope (critic C1).
 func newHookEnvelopeCmd() *cobra.Command {
 	var event string
 	cmd := &cobra.Command{
@@ -194,7 +194,7 @@ func writeHookChannel(w io.Writer, in hookInput, point, format string) {
 	}
 	// F-0668: the size of each piece, to log what the start block weighs.
 	var parts app.HookParts
-	total, board, channel := 0, "", ""
+	total, board, notices := 0, "", ""
 	if consume {
 		// F-0667: the listing as Claude Code read it, before the install below;
 		// not in a foreign clone (F-0434), nor for Cursor or Copilot, which
@@ -221,12 +221,12 @@ func writeHookChannel(w io.Writer, in hookInput, point, format string) {
 		parts.Rules = max(0, n)
 		if cloneIsOurs(cfg, projDir) {
 			board = sessionBoard(cfg.ProjectID, cfg.RecentWorkWindowDays())
-			channel = startBlock(cfg.ProjectID, in.SessionID, deliversContext("claude"))
+			notices = startNotices(cfg.ProjectID, in.SessionID, deliversContext("claude"))
 		}
 		// F-0479, B-0158: the only caller: the claim of the once-per-version
 		// marker sits next to its print.
 		notice := updateNotice(projDir)
-		if block := projectBlock(cfg, projDir, parts.Rules+total+len(board)+len(channel)+len(notice)); block != "" {
+		if block := projectBlock(cfg, projDir, parts.Rules+total+len(board)+len(notices)+len(notice)); block != "" {
 			fmt.Fprint(w, block)
 			parts.Project = len(block)
 			total += len(block)
@@ -253,15 +253,9 @@ func writeHookChannel(w io.Writer, in hookInput, point, format string) {
 	if point == "subagent" {
 		fmt.Fprint(w, caveatsSection(cfg.ProjectID))
 	}
-	block := channel
-	if point == "subagent" {
-		block = startBlock(cfg.ProjectID, in.SessionID, false)
-		if task := sessionTask(cfg.ProjectID, projDir, in.SessionID, in.AgentID); task != "" {
-			if block != "" {
-				task += "\n"
-			}
-			block = task + block
-		}
+	block := notices
+	if point == "subagent" { // the notices are the parent's: a subagent takes none
+		block = sessionTask(cfg.ProjectID, projDir, in.SessionID, in.AgentID)
 	}
 	fmt.Fprint(w, block)
 	if consume {
@@ -502,67 +496,36 @@ func staleProviders(projDir string, names []string) []hooks.Provider {
 	return ps
 }
 
-// channelBlock is session sess's pending channel block for the project, ""
-// when there is nothing to deliver or on any error (fail-open, N-0021).
-func channelBlock(projectID, sess string, consume bool) string {
-	cacheDir, err := project.CacheDir(projectID)
-	if err != nil {
-		return ""
-	}
-	block, err := app.ChannelInject(cacheDir, filepath.Join(cacheDir, "repo"), sess, consume, time.Now().UTC())
-	if err != nil {
-		return ""
-	}
-	return block
-}
-
-// startBlock is channelBlock at a hook's session start, led by the session's
-// card notices (F-0504). Only hooks take the notices: a hook tells a subagent
-// apart (its peek, an agent_id), while `cerne next` inside a subagent runs
-// under the parent's CERNE_SESSION and would hand the parent's notices away.
-func startBlock(projectID, sess string, consume bool) string {
-	block := channelBlock(projectID, sess, consume)
+// startNotices is the session's card notices (F-0504) at a hook's session
+// start, "" when the hook delivers nothing (consume false). Only hooks take the
+// notices: a hook tells a subagent apart (its agent_id), while `cerne next`
+// inside a subagent runs under the parent's CERNE_SESSION and would hand the
+// parent's notices away.
+func startNotices(projectID, sess string, consume bool) string {
 	if !consume {
-		return block
+		return ""
 	}
 	cacheDir, err := project.CacheDir(projectID)
 	if err != nil {
-		return block
+		return ""
 	}
-	return withChannel(app.TakeNotices(cacheDir, sess, time.Now().UTC()), nil, block)
+	return app.TakeNotices(cacheDir, sess, time.Now().UTC())
 }
 
-// channelThen puts session sess's card notices (F-0504) and pending channel
-// block (F-0325) ahead of
-// block, consuming it, at a tool call — an edit, a shell command (B-0054) —
-// where an addressed message already shown waits for the next turn (F-0490).
-// The prompt has its own (promptChannel). Fail-open: any error is no channel.
-// Inside a subagent (agent) it is block alone: the child carries its parent's
-// session id, so what it took would be the parent's (B-0147), and it had its
-// peek at SubagentStart — another at every call would repeat the same text.
-func channelThen(cacheDir, repoDir, sess, agent, block string) string {
+// noticesThen puts session sess's card notices (F-0504) ahead of block, at a
+// tool call — an edit, a shell command. Inside a subagent (agent) it is block
+// alone: the child carries its parent's session id, so what it took would be
+// the parent's (B-0147).
+func noticesThen(cacheDir, sess, agent, block string) string {
 	if agent != "" {
 		return block
 	}
-	now := time.Now().UTC()
-	ch, err := app.ChannelInjectTool(cacheDir, repoDir, sess, now)
-	return withChannel(app.TakeNotices(cacheDir, sess, now), nil, withChannel(ch, err, block))
-}
-
-// withChannel puts the channel block ch ahead of block; an error is no channel.
-func withChannel(ch string, err error, block string) string {
-	switch {
-	case err != nil || ch == "":
-		return block
-	case block == "":
-		return ch
-	}
-	return ch + "\n\n" + block
+	return joinBlocks(app.TakeNotices(cacheDir, sess, time.Now().UTC()), block)
 }
 
 // exportSession appends `export CERNE_SESSION=<id>` to CLAUDE_ENV_FILE, which
 // Claude Code sources before every Bash call of the session (R-0034): the
-// agent's own `cerne msg|next|status` then know which session they run in.
+// agent's own cerne commands then know which session they run in.
 // With actor it also exports CERNE_ACTOR=agent, so the human gates hold: from
 // the plugin, which has no settings.json env (F-0454), and from Droid, which
 // documents no other way into its shell (F-0569).
@@ -584,18 +547,4 @@ func exportSession(sess string, actor bool) {
 	}
 	defer f.Close()
 	fmt.Fprint(f, lines)
-}
-
-// printChannelLead opens an agent's text view (next, status --active) with its
-// session's pending channel block and a blank line. Only CERNE_SESSION names
-// the session — a human's terminal has none, so it never consumes anyone's
-// watermark — and any failure prints nothing.
-// Known limit (critic C7): a subagent shares its parent's CERNE_SESSION and
-// the CLI cannot tell it runs in one, so `next`/`status --active`/`msg read`
-// inside a subagent consume the parent's watermark; only the SubagentStart
-// hook peeks.
-func printChannelLead(out io.Writer, projectID string) {
-	if block := channelBlock(projectID, app.CurrentSession(), true); block != "" { // F-0525
-		fmt.Fprintln(out, block)
-	}
 }

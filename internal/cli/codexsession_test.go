@@ -5,9 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
-	"github.com/henriquesakata/cerne/internal/app"
 	"github.com/henriquesakata/cerne/internal/store"
 )
 
@@ -57,25 +55,5 @@ func TestCodexShellMsgSendAndHandoff(t *testing.T) {
 				t.Errorf("from_session = %q, want %q", h.FromSession, parent)
 			}
 		})
-	}
-}
-
-// B-0150: what a command of a Codex shell prints from the channel is not
-// delivered again by the session's hooks, which read the same watermark.
-func TestCodexShellChannelDeliveredOnce(t *testing.T) {
-	const parent = "019b0000-0000-7000-8000-000000000001"
-	projDir, _, repoDir := setupProject(t)
-	codexShell(t, parent, parent)
-	startBoundWork(t, projDir, repoDir, parent, "Codex work")
-	startBoundWork(t, projDir, repoDir, "sess-other", "Other work", "--agent", "other")
-	mustCerne(t, "msg", "send", "hold internal/server", "--session", "sess-other", "--dir", projDir)
-
-	out := mustCerne(t, "status", "--active", "--dir", projDir)
-	if !strings.Contains(out, "hold internal/server") {
-		t.Fatalf("status --active misses the message:\n%s", out)
-	}
-	left, err := app.ChannelInject(filepath.Dir(repoDir), repoDir, parent, false, time.Now().UTC())
-	if err != nil || strings.Contains(left, "hold internal/server") {
-		t.Fatalf("the hooks would deliver it again: %v\n%s", err, left)
 	}
 }

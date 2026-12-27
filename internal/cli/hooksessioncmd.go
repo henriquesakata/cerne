@@ -420,7 +420,7 @@ func runHookSessionContext(cmd *cobra.Command, format string) {
 		}
 	}
 	if ours {
-		if block := startBlock(cfg.ProjectID, in.SessionID, deliversContext(format)); block != "" {
+		if block := startNotices(cfg.ProjectID, in.SessionID, deliversContext(format)); block != "" {
 			text += "\n\n" + block
 			parts.Channel = len(block)
 		}

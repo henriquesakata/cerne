@@ -11,24 +11,6 @@ import (
 	"github.com/henriquesakata/cerne/internal/app"
 )
 
-// startBoundWork registers a work in the project and binds session sess to it,
-// returning the minted W- id.
-func startBoundWork(t *testing.T, projDir, repoDir, sess, title string, extra ...string) string {
-	t.Helper()
-	out, err := execCerne(t, append([]string{"work", "start", title, "--dir", projDir}, extra...)...)
-	if err != nil {
-		t.Fatalf("work start: %v\n%s", err, out)
-	}
-	id := workIDRe.FindString(out)
-	if id == "" {
-		t.Fatalf("no W- id in %q", out)
-	}
-	if err := app.BindSession(filepath.Dir(repoDir), sess, id); err != nil {
-		t.Fatal(err)
-	}
-	return id
-}
-
 // TestMsgSendWithoutRoomID (F-0325 crit. 1/12): `msg send` needs no room id —
 // it lands on the permanent channel — and tells the sender who will get it.
 func TestMsgSendWithoutRoomID(t *testing.T) {

@@ -352,11 +352,11 @@ func TestHookSubagentContextCopilot(t *testing.T) {
 	t.Setenv("CLAUDE_ENV_FILE", "")
 	projDir, _, repoDir := setupProject(t)
 	startBoundWork(t, projDir, repoDir, "sess-a", "Mexer no servidor")
-	b := startBoundWork(t, projDir, repoDir, "sess-b", "Revisar a interface")
-	seedChannel(t, repoDir, b, "build verde")
+	startBoundWork(t, projDir, repoDir, "sess-b", "Revisar a interface")
+	seedCardNotice(t, repoDir, "sess-a", cardLine)
 	payload := `{"sessionId":"sess-a","cwd":` + jsonString(projDir) + `,"agentId":"sub-1","agentName":"explore","parentAgentId":"sess-a"}`
 
-	for i := range 2 { // a peek: the channel stays pending
+	for i := range 2 { // the notice is the parent's
 		out, err := execCerneStdin(t, payload, "hook", "subagent-context", "--format", "copilot")
 		if err != nil {
 			t.Fatal(err)
@@ -365,15 +365,18 @@ func TestHookSubagentContextCopilot(t *testing.T) {
 		if err := json.Unmarshal([]byte(out), &env); err != nil || len(env) != 1 {
 			t.Fatalf("run %d: want one additionalContext key, got %q (%v)", i+1, out, err)
 		}
-		for _, want := range []string{hooks.SubagentRules(), "Mexer no servidor", "Revisar a interface", "build verde"} {
+		if strings.Contains(env["additionalContext"], cardLine) {
+			t.Errorf("run %d: the subagent took the notice:\n%s", i+1, env["additionalContext"])
+		}
+		for _, want := range []string{hooks.SubagentRules(), "Mexer no servidor", "Revisar a interface"} {
 			if !strings.Contains(env["additionalContext"], want) {
 				t.Errorf("run %d: context lacks %q:\n%s", i+1, want, env["additionalContext"])
 			}
 		}
 	}
-	// The parent session still gets what the subagent only peeked at.
-	if out, err := execCerneStdin(t, payload, "hook", "channel", "--point", "session-start"); err != nil || !strings.Contains(out, "build verde") {
-		t.Fatalf("the peek consumed the channel: %q, %v", out, err)
+	// The parent session still gets its notice.
+	if out, err := execCerneStdin(t, payload, "hook", "channel", "--point", "session-start"); err != nil || !strings.Contains(out, cardLine) {
+		t.Fatalf("the subagent consumed the notice: %q, %v", out, err)
 	}
 	// No project: silence, exit 0 (N-0021).
 	if out, err := execCerneStdin(t, `{"sessionId":"s","cwd":`+jsonString(t.TempDir())+`}`, "hook", "subagent-context", "--format", "copilot"); err != nil || out != "" {
@@ -419,7 +422,7 @@ func TestHookPrecompactCopilotResumesOnTheFirstPostToolUse(t *testing.T) {
 
 // F-0625 crit. 10: userPromptSubmitted answers with a top-level
 // additionalContext (probed to reach the model on CLI 1.0.128 and app 1.8.0,
-// 2026-12-16): the channel first, then the notes the prompt matches, both
+// 2026-12-16): the card notices first, then the notes the prompt matches, both
 // consumed, even when the process env says it is the Copilot CLI.
 func TestHookPromptNotesCopilotFormat(t *testing.T) {
 	t.Setenv("COPILOT_CLI", "1")
@@ -428,8 +431,8 @@ func TestHookPromptNotesCopilotFormat(t *testing.T) {
 		"N-0001": {"Webhook do cliente retorna timeout após deploy", "SECRET BODY raise the proxy timeout"},
 	})
 	startBoundWork(t, projDir, repoDir, "sess-a", "Mexer no servidor")
-	b := startBoundWork(t, projDir, repoDir, "sess-b", "Revisar a interface")
-	seedChannel(t, repoDir, b, "build verde")
+	startBoundWork(t, projDir, repoDir, "sess-b", "Revisar a interface")
+	seedCardNotice(t, repoDir, "sess-a", cardLine)
 	in := `{"sessionId":"sess-a","cwd":` + jsonString(projDir) + `,"prompt":` + jsonString(promptSymptom) + `}`
 
 	out, err := execCerneStdin(t, in, "hook", "prompt-notes", "--format", "copilot")
@@ -441,12 +444,12 @@ func TestHookPromptNotesCopilotFormat(t *testing.T) {
 		t.Fatalf("want one top-level additionalContext, got %q (%v)", out, err)
 	}
 	ctx := env["additionalContext"]
-	if !strings.HasPrefix(ctx, "cerne channel:") || !strings.Contains(ctx, "build verde") ||
+	if !strings.HasPrefix(ctx, "cerne: card state changed") || !strings.Contains(ctx, cardLine) ||
 		!strings.Contains(ctx, "N-0001 — Webhook do cliente retorna timeout após deploy") || strings.Contains(ctx, "SECRET BODY") {
 		t.Fatalf("context = %q", ctx)
 	}
 	if out, err := execCerneStdin(t, in, "hook", "prompt-notes", "--format", "copilot"); err != nil || out != "" {
-		t.Fatalf("second prompt: out %q, err %v; the channel and the note were consumed", out, err)
+		t.Fatalf("second prompt: out %q, err %v; the notice and the note were consumed", out, err)
 	}
 }
 

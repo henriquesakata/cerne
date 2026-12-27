@@ -141,7 +141,6 @@ func runHookToolNotes(cmd *cobra.Command, format string, after bool) {
 	if err != nil {
 		return // F-0434
 	}
-	recordSessionMode(cacheDir, in, format == "copilot")
 	if !after && ti.Command != "" {
 		_ = app.SeeEnforceCommand(cacheDir, projDir, in.SessionID, in.AgentID, ti.Command) // F-0754
 	}
@@ -159,9 +158,9 @@ func runHookToolNotes(cmd *cobra.Command, format string, after bool) {
 	default:
 		block, noteIDs = notesOnEditBlock(cacheDir, repoDir, projDir, in.SessionID, edited, " (after this edit)")
 	}
-	// A shell command is a channel contact point too (B-0054): a session that
-	// works only through Bash would otherwise hear the channel only at start.
-	block = channelThen(cacheDir, repoDir, in.SessionID, in.AgentID, block)
+	// A shell command is a contact point too (B-0054): a session that works only
+	// through Bash would otherwise see its card notices only at start.
+	block = noticesThen(cacheDir, in.SessionID, in.AgentID, block)
 	if compactResume != "" {
 		if block != "" {
 			block = compactResume + "\n\n" + block
