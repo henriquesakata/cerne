@@ -8,6 +8,7 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/spf13/cobra"
 
@@ -263,7 +264,7 @@ func compactionResumeText(repoDir, id string) string {
 		fmt.Fprintf(&b, "AFTER COMPACTION — this session is bound to %s, with no handoff yet.", line)
 	default:
 		fmt.Fprintf(&b, "AFTER COMPACTION — this session is bound to %s.\nLatest handoff: %s %s %s — next: %s\nRead it first: cerne show %s",
-			line, h.ID, h.State, store.ShortAge(time.Since(h.CreatedAt)), app.TruncateBody(h.Next, handoffNextRunes, 4*handoffNextRunes), h.ID)
+			line, h.ID, h.State, store.ShortAge(time.Since(h.CreatedAt)), truncateBody(h.Next, handoffNextRunes, 4*handoffNextRunes), h.ID)
 	}
 	if task == "" {
 		return b.String()
@@ -302,4 +303,23 @@ func sessionCompactions(cacheDir, sess, workID string) (int, time.Time) {
 		}
 	}
 	return n, last
+}
+
+// truncateBody flattens body to one line and cuts it to maxRunes runes and
+// maxBytes bytes (the ellipsis included), marking any cut with "…".
+func truncateBody(body string, maxRunes, maxBytes int) string {
+	body = strings.Join(strings.Fields(body), " ")
+	if utf8.RuneCountInString(body) <= maxRunes && len(body) <= maxBytes {
+		return body
+	}
+	const ellipsis = "…"
+	n, runes := 0, 0
+	for i, r := range body {
+		if runes == maxRunes || i+utf8.RuneLen(r) > maxBytes-len(ellipsis) {
+			break
+		}
+		n = i + utf8.RuneLen(r)
+		runes++
+	}
+	return body[:n] + ellipsis
 }

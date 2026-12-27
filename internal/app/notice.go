@@ -15,8 +15,8 @@ import (
 
 // Card notices (F-0504): when a human moves a card, every session that worked
 // on it hears so at its next contact point, with no `cerne feature wait`
-// running. One file per session, its own format beside the channel: the
-// release binary the hooks run never reads it (N-0134).
+// running. One file per session, its own format: an older release
+// binary the hooks run never reads it (N-0134).
 //
 // ponytail: the file of a session that never comes back stays; a cleanup
 // sweep on write when the notices dir grows.
@@ -68,11 +68,14 @@ func appendNotice(cacheDir, sess string, n notice) error {
 	return f.Close()
 }
 
+// noticeTTL bounds a card notice's life: an older one is dropped unshown.
+const noticeTTL = 24 * time.Hour
+
 // TakeNotices is session sess's pending notices as one block, deleted as they
 // are read, or "" — none, an unsafe id, any error (a hook is fail-open,
 // N-0021). The file is renamed away first, so two contact points at once show
 // each notice once, and a notice written meanwhile lands in a new file for the
-// next contact. A notice older than the channel TTL is dropped unseen.
+// next contact. A notice older than noticeTTL is dropped unseen.
 func TakeNotices(cacheDir, sess string, now time.Time) string {
 	if safeSessionID(sess) != nil {
 		return ""
@@ -97,7 +100,7 @@ func TakeNotices(cacheDir, sess string, now time.Time) string {
 	var b strings.Builder
 	for _, raw := range bytes.Split(data, []byte("\n")) {
 		var n notice
-		if json.Unmarshal(raw, &n) != nil || now.Sub(n.At) > channelTTL {
+		if json.Unmarshal(raw, &n) != nil || now.Sub(n.At) > noticeTTL {
 			continue
 		}
 		b.WriteString("- " + n.Line + "\n")

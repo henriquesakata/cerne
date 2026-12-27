@@ -69,9 +69,6 @@ type Room struct {
 	// MinutesNote is the id of the note (N-NNNN) this room's closing minutes
 	// were registered as, set by SetMinutesNote (F-0238). Empty until then.
 	MinutesNote string `json:"minutes_note,omitempty"`
-	// Permanent marks the project's permanent channel (F-0325): no
-	// open/close/minutes, roster derived from the active works.
-	Permanent bool `json:"permanent,omitempty"`
 	// MinutesDraft is the open room's current shared draft (T-0022), saved by
 	// any participant or the facilitator; gone once the room closes.
 	MinutesDraft *MinutesDraft `json:"minutes_draft,omitempty"`
@@ -141,17 +138,6 @@ type Message struct {
 	Title   string   `json:"title,omitempty"`   // proposal|decision_request only
 	ItemID  string   `json:"item_id,omitempty"` // resolution only: the item it resolves
 	Minutes *Minutes `json:"minutes,omitempty"` // close and minutes_draft only
-
-	Human bool `json:"human,omitempty"` // permanent channel (F-0325): posted by the human from the UI
-	// Session is the agent session that posted a channel message (F-0325):
-	// an answer counts only from the session that was shown the message.
-	Session string `json:"session,omitempty"`
-	// Ref is the card a channel message is about (F-0486): the human's message
-	// from the card's page, and the replies to it — the card's thread.
-	Ref string `json:"ref,omitempty"`
-	// To is the sessions a human's message from a card's page is for, and only
-	// them (F-0486). Like Session, never served.
-	To []string `json:"to,omitempty"`
 }
 
 // Manager owns every room for one project: in-memory state for concurrency

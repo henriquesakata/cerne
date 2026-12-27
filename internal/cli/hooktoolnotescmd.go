@@ -21,8 +21,8 @@ import (
 )
 
 // Tool notes (F-0457): the notes whose declared trigger matches a tool call,
-// plus the session's pending project-channel messages (B-0054), shown to the
-// agent through the context channel its harness documents —
+// plus the session's card notices (F-0504), shown to the agent through the
+// context channel its harness documents —
 // before the tool on Claude Code and Codex (PreToolUse additionalContext),
 // right after it on Cursor, Gemini, Copilot and Droid, whose pre-tool hooks can only
 // deny. Local only and fail-open like every hook subcommand: any error is

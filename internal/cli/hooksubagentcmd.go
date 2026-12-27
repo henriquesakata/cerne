@@ -38,7 +38,7 @@ func newHookSubagentContextCmd() *cobra.Command {
 
 // runHookSubagentContext is what assets/cerne-subagent-context.sh does for
 // Claude Code, in one process: the rules, the active work and the session's
-// pending channel messages, peeked so the parent still gets them (F-0325).
+// task (F-0661).
 // Fail-open: any failure, or a directory that is no project, is silence.
 func runHookSubagentContext(cmd *cobra.Command, format string) {
 	in, err := decodeHookInput(cmd.InOrStdin())

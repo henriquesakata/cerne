@@ -43,7 +43,7 @@ func TestNoticeAppendAndTake(t *testing.T) {
 	}
 }
 
-// TestNoticeTakeDropsOld (F-0504 crit. 5): a notice older than the channel TTL
+// TestNoticeTakeDropsOld (F-0504 crit. 5): a notice older than a day
 // is deleted without being shown.
 func TestNoticeTakeDropsOld(t *testing.T) {
 	cacheDir := t.TempDir()
@@ -51,7 +51,7 @@ func TestNoticeTakeDropsOld(t *testing.T) {
 	if err := appendNotice(cacheDir, "s", notice{Entity: "F-0001", Line: "F-0001: old", At: now.Add(-25 * time.Hour)}); err != nil {
 		t.Fatal(err)
 	}
-	if err := appendNotice(cacheDir, "s", notice{Entity: "F-0002", Line: "F-0002: fresh", At: now.Add(-time.Hour)}); err != nil {
+	if err := appendNotice(cacheDir, "s", notice{Entity: "F-0002", Line: "F-0002: fresh", At: now.Add(-23 * time.Hour)}); err != nil {
 		t.Fatal(err)
 	}
 	got := TakeNotices(cacheDir, "s", now)
@@ -250,22 +250,6 @@ func TestTransitionNoticeFailureWarns(t *testing.T) {
 	}
 	if !slices.ContainsFunc(out.Warnings, func(w string) bool { return strings.Contains(w, "card notice") }) {
 		t.Fatalf("warnings = %q, want a card notice warning", out.Warnings)
-	}
-}
-
-// TestTransitionNoticeLeavesChannel (F-0504 crit. 6): the notice never enters
-// the project channel, so no wait wakes on it and no UI thread shows it.
-func TestTransitionNoticeLeavesChannel(t *testing.T) {
-	repoDir, projDir, cacheDir := noticeProject(t, "F-0001", "sess-a")
-	seedFeatureInState(t, repoDir, "F-0001", domain.StateCandidate, "spec.md")
-	if _, err := TransitionFeature(repoDir, projDir, "F-0001", domain.ActionApprove, "", "", nil); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := os.Stat(filepath.Join(cacheDir, "rooms")); !errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("the transition wrote to the channel: %v", err)
-	}
-	if wake, err := ChannelWake(cacheDir, repoDir, "sess-a", time.Now().UTC()); err != nil || wake != "" {
-		t.Fatalf("ChannelWake = %q, %v; want nothing", wake, err)
 	}
 }
 
