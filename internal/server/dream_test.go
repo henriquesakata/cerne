@@ -515,3 +515,26 @@ func dreamCheckServer(t *testing.T) (h http.Handler, repo, proj string) {
 	}
 	return h, repoDir, projDir
 }
+
+// B-0171: the page of a card an accepted check opened reads that the dreaming
+// created it, also in the read mode another computer sees; another card does not.
+func TestFeatureDetail_CreatedByTheDreaming(t *testing.T) {
+	h, _, _ := dreamCheckServer(t)
+	var card struct {
+		ID string `json:"id"`
+	}
+	if rec := doJSON(t, h, http.MethodPost, "/api/dream/proposals/3/accept", "", &card); rec.Code != http.StatusOK {
+		t.Fatalf("accept = %d %s", rec.Code, rec.Body)
+	}
+	var got struct {
+		Dreamed *app.DreamOrigin `json:"dreamed"`
+	}
+	if rec := doJSON(t, h, http.MethodGet, "/api/features/"+card.ID, "", &got); rec.Code != http.StatusOK || got.Dreamed == nil {
+		t.Fatalf("detail = %d %s", rec.Code, rec.Body)
+	}
+	for _, r := range dataRoutes() {
+		if r.method+" "+r.pattern == "GET /features/{id}" && !r.remote {
+			t.Error("the detail is local only: another computer would not see the origin")
+		}
+	}
+}

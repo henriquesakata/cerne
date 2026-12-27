@@ -922,3 +922,40 @@ func TestAcceptDream_ModuleIsOfACheck(t *testing.T) {
 		t.Error("the note left")
 	}
 }
+
+// B-0171: the card an accepted check opened says so, with the work of the pass
+// that proposed it when the pass recorded one; any other card says nothing.
+func TestDreamOriginOf(t *testing.T) {
+	for name, tc := range map[string]struct {
+		run  DreamRun
+		want DreamOrigin
+	}{
+		"the pass had a work":     {DreamRun{Work: "W-0007"}, DreamOrigin{Work: "W-0007", WorkTitle: "Dreaming over the notes"}},
+		"the work is gone":        {DreamRun{Work: "W-0099"}, DreamOrigin{Work: "W-0099"}},
+		"the pass was on a card":  {DreamRun{Work: "F-0042"}, DreamOrigin{}},
+		"the pass recorded no id": {DreamRun{}, DreamOrigin{}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			repo, proj, cache, pass := checkFixture(t)
+			if err := MutateAndSnapshot(repo, proj, func() (string, error) {
+				return "seed", store.SaveWork(repo, store.Work{ID: "W-0007", Title: "Dreaming over the notes", State: domain.WorkActive})
+			}); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := IngestDreamNotes(repo, proj, pass, 1, rawNotes(t, checkAnswer(t, nil)), tc.run, time.Now()); err != nil {
+				t.Fatal(err)
+			}
+			card, err := AcceptDream(repo, proj, cache, nil, "1", "", "")
+			if err != nil {
+				t.Fatal(err)
+			}
+			got, err := DreamOriginOf(repo, card.ID)
+			if err != nil || got == nil || *got != tc.want {
+				t.Errorf("got %+v %v, want %+v", got, err, tc.want)
+			}
+			if other, err := DreamOriginOf(repo, "F-0999"); err != nil || other != nil {
+				t.Errorf("a card of no proposal: %+v %v", other, err)
+			}
+		})
+	}
+}

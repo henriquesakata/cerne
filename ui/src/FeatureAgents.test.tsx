@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import '@testing-library/jest-dom/vitest'
 import FeatureAgents from './FeatureAgents'
 import { I18nProvider } from './i18n'
-import type { AgentSession, ChannelMessage, ChannelSnapshot, FeatureAgents as Agents } from './api'
+import type { AgentSession, ChannelMessage, ChannelSnapshot, DreamOrigin, FeatureAgents as Agents } from './api'
 
 const fetchFeatureAgents = vi.fn<(id: string) => Promise<Agents>>()
 const readChannel = vi.fn<(follow: boolean, version: number, signal?: AbortSignal, ref?: string) => Promise<ChannelSnapshot>>()
@@ -60,10 +60,10 @@ beforeEach(() => {
   readChannel.mockImplementation((follow) => (follow ? new Promise(() => {}) : Promise.resolve(thread)))
 })
 
-const renderPanel = () =>
+const renderPanel = (dreamed?: DreamOrigin) =>
   render(
     <I18nProvider>
-      <FeatureAgents id="F-0486" />
+      <FeatureAgents id="F-0486" dreamed={dreamed} />
     </I18nProvider>,
   )
 
@@ -97,13 +97,48 @@ describe('FeatureAgents (F-0486)', () => {
     expect(screen.getByText(/última atividade 11\/20\/2026, 12:00:00 PM UTC/)).toBeInTheDocument()
   })
 
-  it('sem sessão: diz isso e não deixa enviar, com o motivo (critério 6)', async () => {
+  it('sem sessão: diz isso e não oferece mandar mensagem (F-0486 critério 6, B-0171)', async () => {
     fetchFeatureAgents.mockResolvedValue({ sessions: [] })
     renderPanel()
     await waitFor(() => expect(screen.getByText(/nenhuma sessão desta máquina trabalhou neste card/i)).toBeInTheDocument())
-    fireEvent.click(screen.getByRole('button', { name: /mandar mensagem aos agentes/i }))
-    expect(await screen.findByText(/não há sessão para receber/i)).toBeInTheDocument()
-    expect(screen.getByPlaceholderText(/sessões marcadas/i)).toBeDisabled()
+    expect(screen.queryByRole('button', { name: /mandar mensagem/i })).toBeNull()
+  })
+
+  // B-0171
+  it('B-0171: card do dreaming sem sessão diz quem o criou e o trabalho da passada, sem oferecer mensagem', async () => {
+    fetchFeatureAgents.mockResolvedValue({ sessions: [] })
+    const { container } = renderPanel({ work: 'W-2060', work_title: 'Dreaming das notas' })
+    expect(await screen.findByText(/criado pelo agente do dreaming/i, { selector: 'summary *' })).toBeInTheDocument()
+    expect(container.querySelector('.column-count')).toHaveTextContent('1')
+    expect(screen.getByRole('link', { name: 'W-2060' })).toHaveAttribute('href', '#/activity')
+    expect(screen.getByText(/Dreaming das notas/)).toBeInTheDocument()
+    expect(screen.getByText(/nenhuma sessão desta máquina trabalhou neste card/i)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /mensagem/i })).toBeNull()
+    expect(screen.queryByRole('checkbox')).toBeNull()
+  })
+
+  it('B-0171: sem a passada conhecida, diz só que veio do dreaming', async () => {
+    fetchFeatureAgents.mockResolvedValue({ sessions: [] })
+    renderPanel({})
+    expect(await screen.findByText(/criado pelo agente do dreaming/i, { selector: '.agents > p' })).toBeInTheDocument()
+    expect(screen.queryByRole('link')).toBeNull()
+  })
+
+  it('B-0171: com sessões depois do dreaming, mostra os dois e só as sessões recebem mensagem', async () => {
+    fetchFeatureAgents.mockResolvedValue({ sessions: [tl] })
+    const { container } = renderPanel({ work: 'W-2060' })
+    expect(await screen.findByText(/criado pelo agente do dreaming/i, { selector: '.agents > p' })).toBeInTheDocument()
+    expect(container.querySelector('.column-count')).toHaveTextContent('2')
+    expect(screen.getAllByRole('checkbox')).toHaveLength(1)
+    expect(screen.getByRole('button', { name: /mandar mensagem aos agentes/i })).toBeInTheDocument()
+  })
+
+  it('B-0171: visto de outro computador (cerne serve), diz a origem e não oferece mensagem', async () => {
+    fetchFeatureAgents.mockResolvedValue({ unavailable: true })
+    renderPanel({ work: 'W-2060' })
+    expect(await screen.findByText(/criado pelo agente do dreaming/i, { selector: '.agents > p' })).toBeInTheDocument()
+    expect(screen.getByText(/só existe no cerne ui local/i)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /mensagem/i })).toBeNull()
   })
 
   it('sob o cerne serve (rota ausente) diz que o painel é só do cerne ui (critério 14)', async () => {

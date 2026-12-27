@@ -401,6 +401,9 @@ type featureDetailResponse struct {
 	Errata      string            `json:"errata"`      // additive corrections (F-0163); "" when none
 	// ActiveWork is this card's active works, as /api/state lists them (F-0674).
 	ActiveWork []activeWorkItem `json:"active_work"`
+	// Dreamed is set when an accepted proposal of the dreaming opened the card
+	// (B-0171). It is the backend's, so every computer reads it.
+	Dreamed *app.DreamOrigin `json:"dreamed,omitempty"`
 	// SpecChangedAfterApproval is true when an approved feature's spec differs
 	// from the copy its last approve kept (F-0262, by content since F-0318) —
 	// the page warns the approval is stale.
@@ -633,8 +636,13 @@ func handleFeatureDetail(w http.ResponseWriter, repoDir, projDir, id string) {
 	if err != nil {
 		riskDecision = nil
 	}
+	// The origin is extra too (B-0171): unreadable, the page loads without it.
+	dreamed, err := app.DreamOriginOf(repoDir, id)
+	if err != nil {
+		dreamed = nil
+	}
 	activeWork := append([]activeWorkItem{}, activeWorkByRef(repoDir)[f.ID]...)
-	writeJSON(w, http.StatusOK, featureDetailResponse{ActiveWork: activeWork, RiskDecision: riskDecision, Feature: f, Docs: docs, DocsReal: real, DocsUpdated: updated, DocsHash: hashes, Artifacts: artifacts, InformedBy: informedBy, Children: children, Errata: errata, SpecChangedAfterApproval: specChanged, ApprovalDelta: delta, DeliveryDelta: dd, SentBack: sb, ApprovalBaselineMissing: app.ApprovalBaselineMissing(repoDir, f), RoastRounds: rounds, PlanRoastRounds: planRounds, ApproveReadiness: readiness, Bar: bar, JudgeQuestion: judgeQuestion, ApproveAdvice: advice, Writes: writes})
+	writeJSON(w, http.StatusOK, featureDetailResponse{Dreamed: dreamed, ActiveWork: activeWork, RiskDecision: riskDecision, Feature: f, Docs: docs, DocsReal: real, DocsUpdated: updated, DocsHash: hashes, Artifacts: artifacts, InformedBy: informedBy, Children: children, Errata: errata, SpecChangedAfterApproval: specChanged, ApprovalDelta: delta, DeliveryDelta: dd, SentBack: sb, ApprovalBaselineMissing: app.ApprovalBaselineMissing(repoDir, f), RoastRounds: rounds, PlanRoastRounds: planRounds, ApproveReadiness: readiness, Bar: bar, JudgeQuestion: judgeQuestion, ApproveAdvice: advice, Writes: writes})
 }
 
 // informedByRefs returns the external references whose Informs backlink targets

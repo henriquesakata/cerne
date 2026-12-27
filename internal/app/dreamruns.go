@@ -310,6 +310,48 @@ func dreamProposalPass(groups []dreamCollections, queue []store.DreamProposal) m
 	return out
 }
 
+// DreamOrigin says that an accepted proposal of the dreaming opened a card
+// (B-0171), and on which work its pass ran, when that is known.
+type DreamOrigin struct {
+	Work      string `json:"work,omitempty"`
+	WorkTitle string `json:"work_title,omitempty"`
+}
+
+// DreamOriginOf is the origin of card id, nil when no proposal opened it.
+func DreamOriginOf(repoDir, id string) (*DreamOrigin, error) {
+	accepts, err := store.ReadEventsOfType(repoDir, "dream.accepted")
+	if err != nil {
+		return nil, err
+	}
+	i := slices.IndexFunc(accepts, func(e domain.Event) bool { return e.EntityID == id && e.Payload["kind"] == dreamKindCheck })
+	if i < 0 {
+		return nil, nil
+	}
+	events, err := store.ReadEvents(repoDir)
+	if err != nil {
+		return nil, err
+	}
+	queue, err := store.LoadDreamProposals(repoDir)
+	if err != nil {
+		return nil, err
+	}
+	groups := dreamGroups(events)
+	pass, ok := dreamProposalPass(groups, queue)[payloadInt(accepts[i], "dream_proposal")]
+	if !ok {
+		return &DreamOrigin{}, nil
+	}
+	c := groups[pass]
+	on := c[len(c)-1].Payload["work"]
+	if !strings.HasPrefix(on, "W-") {
+		return &DreamOrigin{}, nil // no work, or the card the session was bound to
+	}
+	w, err := store.LoadWork(repoDir, on)
+	if err != nil {
+		return &DreamOrigin{Work: on}, nil // the id still says which pass it was
+	}
+	return &DreamOrigin{Work: on, WorkTitle: w.Title}, nil
+}
+
 // DreamPasses is the passes that ran in [since, until), with what a person
 // decided of their proposals and what they cost. The personal proposals live
 // in each machine's cache: only their count is known.
