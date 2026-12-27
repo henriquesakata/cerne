@@ -220,7 +220,7 @@ func defaultHookProviders(dir string) []hooks.Provider {
 }
 
 // retiredStale is how staleManaged names a merged skill folder that may go.
-// The space keeps skillFolders from reading it as a folder (F-0758).
+// The note keeps skillFolder from reading it as a folder (F-0758).
 const retiredStale = "cerne-self-learning (left over: merged into cerne-authoring)"
 
 // removableAgents are the agents whose merged skill folder may be removed; the
