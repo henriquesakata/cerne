@@ -15,7 +15,7 @@ round.json sits in a private git repository, with everything that names the proj
   instructions         the folder laid over the side without cerne
   setup                a script run in each copy (SIDE, BOX), for the dependencies
 """
-import fnmatch, json, os, re, shutil, subprocess, sys
+import contextlib, fnmatch, hmac, http.client, http.server, json, os, re, secrets, shutil, subprocess, sys, threading, time, urllib.parse
 
 HERE = os.path.dirname(os.path.realpath(__file__))
 SIDES = ("with", "without")
@@ -182,6 +182,133 @@ class Round:
         left += [f"{p} (history)" for p in sorted(set(past)) if matches(p.strip("\n"), self.cfg["cerne_paths"])]
         if left:
             die(f"cerne is left on the side without it: {', '.join(left[:10])}")
+
+# --- the door to the model ---
+
+class Usage:
+    """What one answer cost, read as it goes by."""
+
+    def __init__(self, stream):
+        self.stream, self.rest = stream, b""
+        self.count = {"model": "", "input": 0, "output": 0, "write_5m": 0, "write_1h": 0, "cache_read": 0}
+
+    def feed(self, data):
+        self.rest += data
+        if self.stream:
+            *lines, self.rest = self.rest.split(b"\n")
+            for line in lines:
+                if line.startswith(b"data:") and (b'"usage"' in line):
+                    self.take(line[5:])
+
+    def close(self):
+        if not self.stream:
+            self.take(self.rest)
+        return self.count
+
+    def take(self, text):
+        try:
+            event = json.loads(text)
+        except ValueError:
+            return
+        message = event.get("message") or event
+        usage = message.get("usage") or {}
+        self.count["model"] = message.get("model") or self.count["model"]
+        write = usage.get("cache_creation") or {"ephemeral_5m_input_tokens": usage.get("cache_creation_input_tokens")}
+        # an event repeats the running total of what it names
+        for name, value in (("input", usage.get("input_tokens")), ("output", usage.get("output_tokens")), ("cache_read", usage.get("cache_read_input_tokens")),
+                            ("write_5m", write.get("ephemeral_5m_input_tokens")), ("write_1h", write.get("ephemeral_1h_input_tokens"))):
+            if value is not None:
+                self.count[name] = value
+
+
+class Door:
+    """Holds the login outside the box: the agent's CLI, and cerne's own calls, come here with
+    a word that is worth nothing elsewhere, and leave with the login. Each call is counted,
+    whoever made it, in usage/<run>.ndjson."""
+
+    PATHS = ("/v1/messages", "/v1/messages/count_tokens")
+
+    def __init__(self, work, login, upstream="https://api.anthropic.com"):
+        self.work, self.login, self.upstream = work, login, urllib.parse.urlsplit(upstream)
+        self.secret, self.writing, self.server = secrets.token_hex(16), threading.Lock(), None
+
+    def start(self):
+        door = self
+
+        class Handler(http.server.BaseHTTPRequestHandler):
+            protocol_version = "HTTP/1.1"
+            log_message = lambda *_: None
+            do_POST = lambda self: door.serve(self)
+
+        self.server = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.server.daemon_threads = True
+        threading.Thread(target=self.server.serve_forever, daemon=True).start()
+        os.makedirs(f"{self.work}/usage", exist_ok=True)
+        with open(os.open(f"{self.work}/door.json", os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f:
+            json.dump({"port": self.server.server_address[1], "secret": self.secret, "pid": os.getpid()}, f)
+
+    def stop(self):
+        if self.server:
+            self.server.shutdown()
+            self.server.server_close()
+            self.server = None
+            os.remove(f"{self.work}/door.json")
+
+    def refuse(self, r, code):
+        r.close_connection = True
+        r.send_response(code)
+        r.send_header("Content-Length", "0")
+        r.end_headers()
+
+    def serve(self, r):
+        began = time.time()
+        word, _, run = r.headers.get("Authorization", "").removeprefix("Bearer ").partition(".")
+        if not hmac.compare_digest(word, self.secret) or not re.fullmatch(r"[a-z0-9-]+", run):
+            return self.refuse(r, 401)
+        if r.path.partition("?")[0] not in self.PATHS:
+            return self.refuse(r, 403)
+        if not (size := r.headers.get("Content-Length", "")).isdigit():
+            return self.refuse(r, 411)
+        body = r.rfile.read(int(size))
+        headers = {k: v for k, v in r.headers.items() if k.lower() not in ("host", "authorization", "x-api-key", "accept-encoding", "connection", "content-length")}
+        kind = http.client.HTTPSConnection if self.upstream.scheme == "https" else http.client.HTTPConnection
+        c = kind(self.upstream.netloc, timeout=900)
+        try:
+            c.request("POST", r.path, body, {**headers, "Authorization": f"Bearer {self.login}", "Accept-Encoding": "identity"})
+            answer = c.getresponse()
+        except OSError:
+            c.close()
+            self.note(run, r.path, began, 502, Usage(False))
+            return self.refuse(r, 502)
+        usage = Usage("event-stream" in answer.getheader("Content-Type", ""))
+        note = lambda: self.note(run, r.path, began, answer.status, usage)
+        try:
+            r.send_response(answer.status)
+            for k, v in answer.getheaders():
+                if k.lower() not in ("connection", "transfer-encoding", "content-length", "server", "date"):
+                    r.send_header(k, v)
+            r.send_header("Transfer-Encoding", "chunked")
+            r.end_headers()
+            while data := answer.read1(65536):
+                usage.feed(data)
+                r.wfile.write(b"%x\r\n%s\r\n" % (len(data), data))
+                r.wfile.flush()
+        except (OSError, http.client.HTTPException):
+            r.close_connection = True  # one of the ends left: what was spent is still written
+            return note()
+        finally:
+            c.close()
+        note()  # before the end is sent: whoever waits for the answer finds the line
+        with contextlib.suppress(OSError):
+            r.wfile.write(b"0\r\n\r\n")
+
+    def note(self, run, path, began, status, usage):
+        if path.startswith("/v1/messages/count_tokens"):  # free
+            return
+        line = {"began": began, "ended": time.time(), "status": status, **usage.close()}
+        with self.writing, open(f"{self.work}/usage/{run}.ndjson", "a") as f:
+            f.write(json.dumps(line) + "\n")
+
 
 
 def main():

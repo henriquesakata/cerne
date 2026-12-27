@@ -3,7 +3,7 @@
 fake model (F-0753). No model is called.
   python3 scripts/benchmark_private_test.py [Class[.test]]
 The isolation is macOS sandbox-exec: elsewhere there is nothing to test."""
-import base64, json, os, shutil, subprocess, sys, tempfile, unittest
+import base64, http.client, http.server, json, os, shutil, subprocess, sys, tempfile, threading, time, unittest
 
 HERE = os.path.dirname(os.path.realpath(__file__))
 sys.path.insert(0, HERE)
@@ -165,6 +165,114 @@ class Copies(Project):  # F-0753 crit. 18, 19, 20
         with self.assertRaisesRegex(SystemExit, "AGENTS.md"):
             self.round.prepare("without")
         self.assertFalse(os.path.exists(f"{self.work}/ready/without"))
+
+
+class Model(http.server.BaseHTTPRequestHandler):
+    """A made-up model: answers a stream, or what the path asks for, and keeps what it was sent."""
+    protocol_version = "HTTP/1.1"
+    seen = []
+
+    def log_message(self, *_):
+        pass
+
+    def do_POST(self):
+        body = self.rfile.read(int(self.headers["Content-Length"]))
+        Model.seen.append((self.path, dict(self.headers), body))
+        if self.headers.get("Authorization") != f"Bearer {TOKEN}":
+            return self.reply(401, "application/json", b'{"type":"error"}')
+        if b"overload" in body:
+            return self.reply(529, "application/json", b'{"type":"error","error":{"type":"overloaded_error"}}')
+        if b'"stream": true' not in body:
+            return self.reply(200, "application/json", json.dumps({"model": "m-small", "usage": {"input_tokens": 3, "output_tokens": 4}}).encode())
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream")
+        self.send_header("Transfer-Encoding", "chunked")
+        self.end_headers()
+        start = {"type": "message_start", "message": {"model": "m-large", "usage": {"input_tokens": 10, "output_tokens": 1, "cache_read_input_tokens": 100,
+                 "cache_creation_input_tokens": 30, "cache_creation": {"ephemeral_5m_input_tokens": 10, "ephemeral_1h_input_tokens": 20}}}}
+        # cut in the middle of a line, as the network does
+        text = f"event: message_start\ndata: {json.dumps(start)}\n\n" + 'data: {"type":"message_delta","usage":{"output_tokens":50}}\n\ndata: {"type":"message_stop"}\n\n'
+        for part in (text[:90], text[90:]):
+            self.wfile.write(f"{len(part.encode()):x}\r\n{part}\r\n".encode())
+            self.wfile.flush()
+        self.wfile.write(b"0\r\n\r\n")
+
+    def reply(self, code, kind, body):
+        self.send_response(code)
+        self.send_header("Content-Type", kind)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+
+TOKEN = "made-up-" "login-753"
+
+
+class Door(unittest.TestCase):  # F-0753 crit. 20, 28
+    def setUp(self):
+        self.work = os.path.realpath(tempfile.mkdtemp(prefix="bench."))
+        self.addCleanup(shutil.rmtree, self.work)
+        Model.seen.clear()
+        model = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Model)
+        threading.Thread(target=model.serve_forever, daemon=True).start()
+        self.addCleanup(model.server_close)
+        self.addCleanup(model.shutdown)
+        self.door = bp.Door(self.work, TOKEN, f"http://127.0.0.1:{model.server_address[1]}")
+        self.door.start()
+        self.addCleanup(self.door.stop)
+        self.address = json.loads(got(f"{self.work}/door.json"))
+
+    def ask(self, body, path="/v1/messages?beta=true", key=None, method="POST"):
+        c = http.client.HTTPConnection("127.0.0.1", self.address["port"], timeout=10)
+        self.addCleanup(c.close)
+        c.request(method, path, json.dumps(body), {"Authorization": f"Bearer {key or self.address['secret'] + '.run1'}", "anthropic-beta": "oauth-1,x", "Accept-Encoding": "gzip"})
+        r = c.getresponse()
+        return r.status, r.read().decode()
+
+    def usage(self, run="run1"):
+        path = f"{self.work}/usage/{run}.ndjson"
+        return [json.loads(line) for line in got(path).splitlines()] if os.path.exists(path) else []
+
+    def test_the_login_is_added_outside_and_the_rest_goes_as_it_came(self):
+        body = {"stream": True, "system": [{"text": "ação"}]}
+        code, text = self.ask(body)
+        self.assertEqual(code, 200)
+        self.assertIn('"message_stop"', text)
+        path, headers, sent = Model.seen[0]
+        self.assertEqual((path, json.loads(sent)), ("/v1/messages?beta=true", body))
+        self.assertEqual(headers["anthropic-beta"], "oauth-1,x")
+
+    def test_every_call_is_counted_by_type_with_its_time(self):
+        before = time.time()
+        self.ask({"stream": True})
+        self.ask({"stream": False})
+        a, b = self.usage()
+        self.assertEqual({k: a[k] for k in ("model", "input", "output", "write_5m", "write_1h", "cache_read", "status")},
+                         {"model": "m-large", "input": 10, "output": 50, "write_5m": 10, "write_1h": 20, "cache_read": 100, "status": 200})
+        self.assertEqual((b["model"], b["input"], b["output"]), ("m-small", 3, 4))
+        self.assertTrue(before <= a["began"] <= a["ended"] <= time.time())
+
+    def test_a_refusal_of_the_account_is_passed_on_and_recorded(self):
+        self.assertEqual(self.ask({"x": "overload"})[0], 529)
+        self.assertEqual([(u["status"], u["output"]) for u in self.usage()], [(529, 0)])
+
+    def test_nothing_else_goes_through(self):
+        secret = self.address["secret"]
+        for key in ("wrong.run1", secret, f"{secret}.", f"{secret}.../../x", TOKEN):
+            self.assertEqual(self.ask({"stream": True}, key=key)[0], 401, key)
+        for path in ("/v1/files", "/api/oauth/profile", "/v1/messages/../files", "http://example.com/v1/messages"):
+            self.assertEqual(self.ask({}, path=path)[0], 403, path)
+        self.assertEqual(self.ask({}, method="DELETE")[0], 501)
+        self.assertEqual(Model.seen, [])
+
+    def test_the_login_is_in_no_file(self):
+        self.ask({"stream": True})
+        self.assertEqual(os.stat(f"{self.work}/door.json").st_mode & 0o777, 0o600)
+        for d, _, names in os.walk(self.work):
+            for n in names:
+                self.assertNotIn(TOKEN, got(os.path.join(d, n)))
+        self.door.stop()
+        self.assertFalse(os.path.exists(f"{self.work}/door.json"))
 
 
 if __name__ == "__main__":
