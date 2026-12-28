@@ -1,0 +1,147 @@
+package project
+
+import (
+	"fmt"
+	"path/filepath"
+	"regexp"
+	"strings"
+
+	"github.com/go-git/go-git/v5/plumbing"
+
+	"github.com/henriquesakata/cerne/internal/gitaddr"
+)
+
+// Linked bases (F-0763): the backends of other projects a project reads.
+const (
+	// BasesSetting is the key that lists them.
+	BasesSetting = "knowledge.bases"
+	defaultBase  = "main"
+)
+
+// baseName is a name an id can carry before the colon (plat:N-0136).
+var baseName = regexp.MustCompile(`^[a-z][a-z0-9-]*$`)
+
+// reservedBaseNames already mean something before a colon (wiki:lessons/x).
+var reservedBaseNames = map[string]bool{"wiki": true, "cerne": true}
+
+// LinkedBase is one entry of knowledge.bases, the list's order its priority.
+type LinkedBase struct {
+	Name    string
+	Backend string
+	// Branch is main when the entry names none.
+	Branch     string
+	Components []string
+}
+
+// LinkedBases is the bases the project at (or above) projDir links, in order
+// of priority. A list the registry refuses is ErrInvalidSettingValue naming
+// the problem, never a silent empty one.
+func LinkedBases(projDir string) ([]LinkedBase, error) {
+	for _, s := range ResolveSettings(projDir).Settings {
+		if s.ID != BasesSetting {
+			continue
+		}
+		for _, p := range s.Invalid {
+			if p.Scope == ScopeProject {
+				why := strings.TrimPrefix(p.Error, BasesSetting+": "+ErrInvalidSettingValue.Error()+": ")
+				return nil, fmt.Errorf("%s in %s: %w: %s", BasesSetting, p.File, ErrInvalidSettingValue, why)
+			}
+		}
+		rows, _ := s.Value.([]map[string]string)
+		var bases []LinkedBase
+		for _, r := range rows {
+			b := LinkedBase{Name: r["name"], Backend: r["backend"], Branch: branchOrMain(r["branch"])}
+			for c := range strings.SplitSeq(r["components"], ",") {
+				if c = strings.TrimSpace(c); c != "" {
+					b.Components = append(b.Components, c)
+				}
+			}
+			bases = append(bases, b)
+		}
+		return bases, nil
+	}
+	return nil, nil
+}
+
+func branchOrMain(b string) string {
+	if b == "" {
+		return defaultBase
+	}
+	return b
+}
+
+// checkBase is the CheckRecord of knowledge.bases. It never echoes the
+// address: it may carry a secret.
+func checkBase(r map[string]string) error {
+	switch name := r["name"]; {
+	case !baseName.MatchString(name):
+		return fmt.Errorf("name %q: want lower-case letters, digits and hyphens, starting with a letter", name)
+	case reservedBaseNames[name]:
+		return fmt.Errorf("name %q is reserved: cerne already uses it before a colon", name)
+	case strings.TrimSpace(r["backend"]) == "":
+		return fmt.Errorf("base %s: backend is required", name)
+	case gitaddr.CarriesSecret(r["backend"]):
+		return fmt.Errorf("base %s: the address carries a password or token, and .cernerc is committed: give the address without it (git's own credentials are used)", name)
+	}
+	if _, _, ok := gitaddr.HostPath(r["backend"]); !ok {
+		return fmt.Errorf("base %s: the address is not a valid URL; it is not repeated here because it may carry a password", r["name"])
+	}
+	if b := r["branch"]; b != "" && plumbing.NewBranchReferenceName(b).Validate() != nil {
+		return fmt.Errorf("base %s: branch %q: want a git branch name", r["name"], b)
+	}
+	return nil
+}
+
+// checkBaseList holds what needs the whole list or the project's own backend:
+// no base is the project itself, none is linked twice. projectFile is the
+// .cernerc the list lives in.
+func checkBaseList(projectFile string, rows []map[string]string) error {
+	file, err := readTOMLFile(projectFile)
+	if err != nil {
+		return err
+	}
+	own, _ := file["backend"].(string)
+	git, _ := file["git"].(map[string]any)
+	ownBranch, _ := git["backend_branch"].(string)
+	dir := filepath.Dir(projectFile)
+	seen := map[string]string{}
+	for _, r := range rows {
+		branch := branchOrMain(r["branch"])
+		if own != "" && branch == branchOrMain(ownBranch) && gitaddr.Same(r["backend"], own, dir) {
+			return fmt.Errorf("base %s: that is this project's own backend; a project does not link itself", r["name"])
+		}
+		id := gitaddr.Normalize(r["backend"], dir) + "\n" + branch
+		if other, ok := seen[id]; ok {
+			return fmt.Errorf("base %s: that backend and branch are already linked as %s", r["name"], other)
+		}
+		seen[id] = r["name"]
+	}
+	return nil
+}
+
+// wireKnowledge is [knowledge] as SaveConfig writes it: the list stays one
+// inline array, which the line editor can rewrite.
+type wireKnowledge struct {
+	Bases inlineRecords `toml:"bases"`
+}
+
+// MarshalTOML writes the records as their inline literal.
+func (r inlineRecords) MarshalTOML() ([]byte, error) { return []byte(r.literal()), nil }
+
+// linkedRows is the decoded [knowledge] bases list as SaveConfig writes it
+// back. One the registry refuses is an error: rewriting it would drop what the
+// person wrote.
+func linkedRows(knowledge any) ([]map[string]string, error) {
+	if knowledge == nil {
+		return nil, nil
+	}
+	table, ok := knowledge.(map[string]any)
+	if !ok {
+		return nil, fmt.Errorf("%w: knowledge is not a table", ErrInvalidSettingValue)
+	}
+	v, ok := table["bases"]
+	if !ok {
+		return nil, nil
+	}
+	return checkRecords(declared(BasesSetting), v)
+}

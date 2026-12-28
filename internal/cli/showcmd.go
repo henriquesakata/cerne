@@ -153,9 +153,16 @@ func newShowCmd() *cobra.Command {
 			"already-implemented features that are not materialized in '.docs/'. A feature prints the document " +
 			"of its stage (spec; plan in development; result once implemented) and names the others: --doc " +
 			"prints a single feature document raw (spec|plan|result), --all prints every one, and --json is " +
-			"machine output with every document. wiki:lessons/<component> prints the lessons page of a component.",
+			"machine output with every document. wiki:lessons/<component> prints the lessons page of a component. " +
+			"An id with a base name before a colon (plat:N-0136) opens that note, decision, runbook, reference or research " +
+			"of a linked base (cerne backend link), read only.",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if base, id, ok := domain.SplitQualifiedID(args[0]); ok {
+				if handled, err := runShowLinked(cmd, dir, base, id, showOpts{doc, asJSON, all, consolidated, rev}); handled {
+					return err
+				}
+			}
 			revSet := cmd.Flags().Changed("rev")
 			if kind, _ := kindForID(strings.ToUpper(strings.TrimSpace(args[0]))); revSet && kind == "feature" {
 				if all {
@@ -261,13 +268,22 @@ func runShow(cmd *cobra.Command, dir, id, doc string, asJSON, all bool) error {
 		return showLessons(cmd, ctx, component, asJSON)
 	}
 	id = strings.ToUpper(strings.TrimSpace(id)) // ids are stored upper-case: i-0001 is I-0001
+	return showEntity(cmd, ctx, id, doc, asJSON, all, nil)
+}
+
+// showEntity is runShow past the project: ctx.repoDir is the project's clone,
+// or the copy of the linked base base names, where nothing of this project
+// applies (its reads are logged by the caller, its code marks no check).
+func showEntity(cmd *cobra.Command, ctx projCtx, id, doc string, asJSON, all bool, base *showBaseJSON) error {
 	res, err := resolveEntity(ctx.repoDir, id)
 	if err != nil {
 		return err
 	}
-	recordRead(cmd, ctx.repoDir, id)
-	if res.kind == "note" {
-		recordNoteUse(cmd, ctx.repoDir, id)
+	if base == nil {
+		recordRead(cmd, ctx.repoDir, id)
+		if res.kind == "note" {
+			recordNoteUse(cmd, ctx.repoDir, id)
+		}
 	}
 	if res.kind == "feature" {
 		// F-0338: the amends of the spec and plan, after the documents and before
@@ -291,7 +307,7 @@ func runShow(cmd *cobra.Command, dir, id, doc string, asJSON, all bool) error {
 			return err
 		}
 	}
-	if res.kind == "note" || res.kind == "decision" {
+	if base == nil && (res.kind == "note" || res.kind == "decision") {
 		res.enforced = app.Enforcements(ctx.repoDir, ctx.projDir, id, enforceMarks(ctx))
 	}
 	er, err := store.LoadErrata(ctx.repoDir, id)
@@ -539,6 +555,7 @@ func runShow(cmd *cobra.Command, dir, id, doc string, asJSON, all bool) error {
 		j.Log = workLog
 		j.OpenErrata, j.SteplessErrata = openErrata, steplessErrata
 		j.MergedErrata, j.EarlierBodyRev = merged, earlier
+		j.Base = base
 		return enc.Encode(j)
 	}
 	if f, ok := res.entity.(store.Feature); ok && !all {
@@ -1153,6 +1170,7 @@ func writeSuccession(w io.Writer, supersededBy, reason string) {
 }
 
 type showJSON struct {
+	Base           *showBaseJSON        `json:"base,omitempty"`        // a document of a linked base (F-0763)
 	InformedBy     []store.Reference    `json:"informed_by,omitempty"` // ideas only (F-0389)
 	Research       []store.Research     `json:"research,omitempty"`    // ideas only (F-0718), newest first
 	Kind           string               `json:"kind"`

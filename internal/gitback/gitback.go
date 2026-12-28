@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	neturl "net/url"
 	"os"
 	"path/filepath"
 	"sort"
@@ -21,6 +20,8 @@ import (
 	"github.com/go-git/go-git/v5/plumbing"
 	"github.com/go-git/go-git/v5/plumbing/object"
 	"github.com/go-git/go-git/v5/plumbing/transport"
+
+	"github.com/henriquesakata/cerne/internal/gitaddr"
 )
 
 var (
@@ -182,15 +183,8 @@ func goGitClone(url, workdir, branch string) error {
 }
 
 // urlCarriesSecret reports a URL whose userinfo must not reach a process
-// argument list: a password anywhere, or any userinfo over http (a token is
-// often the user name).
-func urlCarriesSecret(u string) bool {
-	if parsed, err := neturl.Parse(u); err == nil && parsed.User != nil {
-		_, password := parsed.User.Password()
-		return password || isHTTPURL(u)
-	}
-	return redactURL(u) != u && !strings.HasPrefix(u, "ssh://")
-}
+// argument list.
+func urlCarriesSecret(u string) bool { return gitaddr.CarriesSecret(u) }
 
 // emptyOrAbsent reports a target git accepts to clone into.
 func emptyOrAbsent(dir string) bool {

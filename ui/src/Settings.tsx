@@ -1116,12 +1116,25 @@ function SettingRow({
 
 type RecordRow = Record<string, string>
 
+// The columns a record may leave empty.
+// ponytail: the registry marks no field optional; these are the ones there are.
+const OPTIONAL_FIELDS = ['label', 'components']
+// The columns that hold an address: they take the room the others leave.
+const ADDRESS_FIELDS = ['url', 'backend']
+
+// recordTexts is the editor's words for one records key: the trackers', or a
+// base's on top of them (F-0763).
+function recordTexts(s: ResolvedSetting, tracker: Texts['records'], base: Texts['baseRecords']): Texts['records'] {
+  return s.id === 'knowledge.bases' ? { ...tracker, ...base } : tracker
+}
+
 // recordsSummary says a records value in one line: how many, and their keys.
 function recordsSummary(s: ResolvedSetting, v: unknown, ts: Texts): string {
   const rows = Array.isArray(v) ? (v as RecordRow[]) : []
-  if (rows.length === 0) return ts.records.none
+  const tr = recordTexts(s, ts.records, ts.baseRecords)
+  if (rows.length === 0) return tr.none
   const key = s.fields?.[0]?.id ?? ''
-  return ts.records.summary(rows.length, rows.map((r) => r[key] ?? '').join(', '))
+  return tr.summary(rows.length, rows.map((r) => r[key] ?? '').join(', '))
 }
 
 // listSummary says a list value in one line (F-0516): how many, and the first
@@ -1154,7 +1167,7 @@ function RecordsEditor({
   onSave: (rows: RecordRow[]) => void
 }) {
   const { t } = useT()
-  const tr = t.settings.records
+  const tr = recordTexts(s, t.settings.records, t.settings.baseRecords)
   const uid = useId()
   const fields = s.fields ?? []
   const [rows, setRows] = useState<RecordRow[]>(() => (Array.isArray(current) ? current.map((r: RecordRow) => ({ ...r })) : []))
@@ -1184,7 +1197,7 @@ function RecordsEditor({
           <thead>
             <tr>
               {fields.map((f) => (
-                <th key={f.id} scope="col" className={f.id === 'url' ? undefined : 'settings-records-narrow'}>
+                <th key={f.id} scope="col" className={ADDRESS_FIELDS.includes(f.id) ? undefined : 'settings-records-narrow'}>
                   {tx(f.title)}
                 </th>
               ))}
@@ -1227,8 +1240,7 @@ function RecordsEditor({
                             spellCheck={false}
                             autoCapitalize="off"
                             autoComplete="off"
-                            // ponytail: the registry marks no field optional; label is the one there is.
-                            placeholder={f.id === 'label' ? tr.optional : undefined}
+                            placeholder={f.id === 'branch' ? 'main' : OPTIONAL_FIELDS.includes(f.id) ? tr.optional : undefined}
                             aria-label={label}
                             aria-disabled={lock}
                             onChange={(e) => set(r, f.id, e.target.value)}

@@ -4614,9 +4614,12 @@ details.backlinks-section > summary:focus-visible { outline: 2px solid var(--fg)
 /* Records editor (F-0449): the row stacks, so the table gets the full width;
    it scrolls sideways before a column shrinks below its field. */
 .settings-row.settings-row-records { grid-template-columns: minmax(0, 1fr); }
-.settings-records-scroll { overflow-x: auto; }
+/* relative: the .sr-only header inside must not escape and widen the page. */
+.settings-records-scroll { position: relative; overflow-x: auto; }
 .settings-records { width: 100%; min-width: 36rem; border-collapse: collapse; table-layout: fixed; font-size: 0.9rem; }
 .settings-records th { padding: 0 0.4rem 0.25rem 0; text-align: left; font-size: 0.85rem; font-weight: 400; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
+/* Four columns and the button: under this the address would be cut to nothing. */
+.settings-records:has(th:nth-child(5)) { min-width: 46rem; }
 .settings-records td { padding: 0.25rem 0.4rem 0.25rem 0; vertical-align: middle; }
 .settings-records-narrow { width: 9rem; }
 .settings-records-actions { width: 6rem; }

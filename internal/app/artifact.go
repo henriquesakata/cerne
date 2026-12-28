@@ -207,12 +207,8 @@ func refreshIndex(repoDir string, build bool) {
 			return nil
 		}
 		if ok {
-			if paths, err := gitback.ChangedPaths(repoDir, old, head); err == nil {
-				ids := append(index.IDsFromPaths(paths), eventEntityIDs(repoDir, old, head, paths)...)
-				ids = append(ids, parentIDs(repoDir, old, paths)...)
-				if index.Update(repoDir, dbPath, ids, time.Now()) == nil {
-					return nil
-				}
+			if updateIndex(repoDir, dbPath, old, head) == nil {
+				return nil
 			}
 		}
 		if err := index.Rebuild(repoDir, dbPath, time.Now()); err != nil {
@@ -223,6 +219,19 @@ func refreshIndex(repoDir string, build bool) {
 	if err != nil && build {
 		IndexNotice(err)
 	}
+}
+
+// updateIndex redoes in the index at dbPath what changed from commit old to
+// head; an error means the index must be built whole. The caller holds the
+// lock of the clone at repoDir.
+func updateIndex(repoDir, dbPath, old, head string) error {
+	paths, err := gitback.ChangedPaths(repoDir, old, head)
+	if err != nil {
+		return err
+	}
+	ids := append(index.IDsFromPaths(paths), eventEntityIDs(repoDir, old, head, paths)...)
+	ids = append(ids, parentIDs(repoDir, old, paths)...)
+	return index.Update(repoDir, dbPath, ids, time.Now())
 }
 
 // RebuildIndex builds the search index whole under the backend lock (B-0106):

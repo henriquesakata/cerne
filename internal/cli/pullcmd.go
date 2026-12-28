@@ -262,6 +262,7 @@ func runPull(cmd *cobra.Command, dir, scope string, okfFlag, force, syncSkillsFl
 			fmt.Fprintf(cmd.ErrOrStderr(), "warning: skill sync failed (docs pulled fine): %v\n", err)
 		}
 	}
+	refreshBases(cmd, ctx)
 	if len(conflicts) > 0 {
 		return reportPullConflicts(cmd, conflicts)
 	}

@@ -52,20 +52,31 @@ func markSynced(repoDir string) {
 	_ = os.Chtimes(path, now, now)
 }
 
-// SyncedWithin reports whether this machine synced repoDir's remote within d:
-// this process's own mark first, then the stamp a previous process left.
-func SyncedWithin(repoDir string, d time.Duration) bool {
+// MarkSynced stamps repoDir as matching its remote now: for a caller that
+// found it so without a fetch of it (F-0763: a linked copy whose remote head
+// did not move).
+func MarkSynced(repoDir string) { markSynced(repoDir) }
+
+// SyncedAt is when this machine last synced repoDir's remote: this process's
+// own mark first, then the stamp a previous process left.
+func SyncedAt(repoDir string) (time.Time, bool) {
 	syncMu.Lock()
 	t, ok := syncAt[repoDir]
 	syncMu.Unlock()
-	if !ok {
-		fi, err := os.Stat(syncStampPath(repoDir))
-		if err != nil {
-			return false
-		}
-		t = fi.ModTime()
+	if ok {
+		return t, true
 	}
-	return syncNow().Sub(t) < d
+	fi, err := os.Stat(syncStampPath(repoDir))
+	if err != nil {
+		return time.Time{}, false
+	}
+	return fi.ModTime(), true
+}
+
+// SyncedWithin reports whether this machine synced repoDir's remote within d.
+func SyncedWithin(repoDir string, d time.Duration) bool {
+	t, ok := SyncedAt(repoDir)
+	return ok && syncNow().Sub(t) < d
 }
 
 // resetSyncMarks clears all marks (tests): "nothing ever synced", so the stamps
