@@ -20,6 +20,9 @@ import (
 // ErrPromoteChanged: what is there is no longer what the table showed.
 var ErrPromoteChanged = errors.New("it changed since the table was shown; look at the table again")
 
+// errPromotedElsewhere: another run ended the note pointing somewhere else.
+var errPromotedElsewhere = errors.New("this note went elsewhere meanwhile")
+
 // ErrPromoteRefused: the row has a reason against it.
 var ErrPromoteRefused = errors.New("refused")
 
@@ -192,7 +195,13 @@ func (p promotion) take(row, was PromoteRow, force bool, by DocAuthor) (string, 
 		return "", err
 	}
 	qualified := p.base.Name + ":" + target.ID
-	if err := p.end(n, target, row.Keeps); err != nil {
+	err = p.end(n, target, row.Keeps)
+	switch {
+	case errors.Is(err, errPromotedElsewhere) && row.Action == PromotePoint:
+		return "", fmt.Errorf("%w; %s was already a note of %s and stays", err, qualified, p.base.Name)
+	case errors.Is(err, errPromotedElsewhere):
+		return "", fmt.Errorf("%w; retire %s, the copy just made, in %s", err, qualified, p.base.Name)
+	case err != nil:
 		return "", fmt.Errorf("the rule is in the base as %s, the end here failed; run the command again: %w", qualified, err)
 	}
 	return qualified, nil
@@ -213,7 +222,10 @@ func (p promotion) end(seen promoted, target store.Note, shown []string) error {
 		if n.PromotedTo != nil && *n.PromotedTo == ref {
 			return "", nil // another run ended it
 		}
-		if n.State != domain.NoteActive || n.PromotedTo != nil || n.sum() != seen.sum() {
+		if n.PromotedTo != nil {
+			return "", fmt.Errorf("%w: %s went to %s", errPromotedElsewhere, n.ID, BaseRefLabel(p.projDir, *n.PromotedTo))
+		}
+		if n.State != domain.NoteActive || n.sum() != seen.sum() {
 			return "", ErrPromoteChanged
 		}
 		if open, err := p.openErratum(n.ID); err != nil {

@@ -257,3 +257,40 @@ func (p promoting) edit(t *testing.T, change func(n *store.Note)) {
 		return store.SaveNote(p.repo, n)
 	})
 }
+
+// F-0767 crit. 11: the same note promoted to two bases at once ends pointing at
+// one: the other run says where it went and which copy to retire.
+func TestPromoteToTwoBasesAtOnce(t *testing.T) {
+	promoteSetup(t)
+	plat, core := newLinkedOwner(t, "platform rule"), newLinkedOwner(t, "core rule")
+	own := newLinkedOwner(t, "timeouts everywhere")
+	a := newPromoting(t, own, plat)
+	cernerc := "project_id = \"reader\"\nbackend = \"" + filepath.ToSlash(own.origin) + "\"\n[knowledge]\nbases = [{name = \"plat\", backend = \"" +
+		filepath.ToSlash(plat.origin) + "\"}, {name = \"core\", backend = \"" + filepath.ToSlash(core.origin) + "\"}]\n"
+	if err := os.WriteFile(filepath.Join(a.dir, ".cernerc"), []byte(cernerc), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	seen := a.table(t)
+	toCore, err := PromoteRows(a.repo, a.dir, []PromoteNote{{ID: "N-0001"}}, "core")
+	if err != nil {
+		t.Fatal(err)
+	}
+	reconcileHookBeforePush = func(int) {
+		reconcileHookBeforePush = nil
+		if r := a.promote(t, toCore); r.Err != nil {
+			t.Error(r.Err)
+		}
+	}
+	defer func() { reconcileHookBeforePush = nil }()
+	r := a.promote(t, seen)
+	if r.Err == nil {
+		t.Fatalf("both ended: %+v", r)
+	}
+	msg := r.Err.Error()
+	if !strings.Contains(msg, "went to core:N-0002") || !strings.Contains(msg, "retire plat:N-0002") || strings.Contains(msg, "run the command again") {
+		t.Fatalf("message: %s", msg)
+	}
+	if n, err := store.LoadNote(a.repo, "N-0001"); err != nil || n.PromotedTo == nil || !sameBackend(*n.PromotedTo, core.origin, "main", a.dir) {
+		t.Fatalf("%+v %v", n, err)
+	}
+}
