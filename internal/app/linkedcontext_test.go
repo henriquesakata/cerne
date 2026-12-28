@@ -322,10 +322,12 @@ func TestLinkedContextNoCopyIsNotRead(t *testing.T) {
 		t.Fatal(err)
 	}
 	stray.rule(store.Note{ID: "N-9001", Title: "Stray", Components: []string{"auth"}})
+	stray.write("entities/notes/N-9002.json", "not json") // a read would fail on it
 	t.Chdir(stray.clone)
 	bases := []Base{{LinkedBase: project.LinkedBase{Name: "gone"}}}
-	if got := linkedIDs(linkedPack(t, repo, "F-0001", 0, PackCut{}, bases)); got != nil {
-		t.Errorf("linked = %v", got)
+	p := linkedPack(t, repo, "F-0001", 0, PackCut{}, bases)
+	if got := linkedIDs(p); got != nil || p.LinkedNotices != nil {
+		t.Errorf("linked = %v, notices = %v", got, p.LinkedNotices)
 	}
 }
 
