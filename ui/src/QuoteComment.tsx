@@ -80,8 +80,8 @@ function anchorFor(root: HTMLElement | null): Anchor {
 // resolved with a text, shows that text in place of the form (the outcome
 // where the person is) until a press outside or Esc; rejected shows the error
 // and keeps what was typed. The elided excerpt and the comment come apart too,
-// for a caller that frames its own message. note is a line in the box (who
-// to do with it) and confirmLabel names the button (Copy).
+// for a caller that frames its own message. note is a line in the box (what
+// to do with the copy) and confirmLabel names the button (Copy).
 type Props = {
   onQuote: (quote: string, snippet: string, comment: string) => void | Promise<unknown>
   children: ReactNode
