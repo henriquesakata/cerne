@@ -139,7 +139,11 @@ type TaskPack struct {
 	Covered []string `json:"covered,omitempty"`
 	// Precedents are up to three delivered cards like this one and what they went
 	// through (F-0696). The budget never cuts them: it cuts the rings first.
-	Precedents []Precedent `json:"precedents,omitempty"`
+	Precedents    []Precedent  `json:"precedents,omitempty"`
+	Linked        []LinkedItem `json:"linked,omitempty"`
+	LinkedOrder   []string     `json:"linked_order,omitempty"`
+	LinkedNotices []string     `json:"linked_notices,omitempty"`
+	LinkedLeftOut []string     `json:"linked_left_out,omitempty"`
 
 	demand  onDemandSet // what OnDemand counts, recounted at each cut
 	leftWhy string      // whom the notes of LeftOut did not serve, all together
@@ -230,6 +234,7 @@ func taskContext(repoDir, id string, budget int, content bool, cut PackCut) (Tas
 	p.OnDemand = p.demand.counts(p.Items)
 	p.Precedents = precedentsOf(repoDir, t)
 	p.fit(budget)
+	p.addLinked(cut, budget)
 	return p, nil
 }
 
@@ -1039,6 +1044,7 @@ func (p TaskPack) Text() string {
 		}
 		fmt.Fprintf(&b, "Left out (they did not serve %s): %s. All of them: cerne context %s --all\n", p.leftWhy, NamedIDs(ids), p.ID)
 	}
+	b.WriteString(p.linkedText())
 	if len(p.Precedents) > 0 {
 		b.WriteString("\n## precedents (delivered cards like this one, from the backend: cerne cost <id> for the numbers)\n")
 		for _, pr := range p.Precedents {
@@ -1062,15 +1068,18 @@ func (p TaskPack) Text() string {
 	}
 	if p.Omitted != nil { // the budget cut
 		o := p.Omitted
-		what := "left out"
+		what, linked := "left out", ""
+		if n := o["linked"]; n > 0 {
+			linked = fmt.Sprintf(" · linked %d", n)
+		}
 		switch {
-		case len(p.Items) == 0: // the document alone fills the budget
+		case len(p.Items) == 0 && o["a"]+o["b"]+o["c"]+o["d"]+o["e"] > 0: // the document alone fills the budget
 			what = "left out every neighbourhood item"
 		case p.Compact:
 			what = "cut the list to id and title and left out"
 		}
-		fmt.Fprintf(&b, "the budget of %d tokens %s: a %d · b %d · c %d · d %d · e %d, and %d ring (a) bodies — raise --budget, or read one: cerne show <id>\n",
-			p.Budget, what, o["a"], o["b"], o["c"], o["d"], o["e"], p.OmittedBodies)
+		fmt.Fprintf(&b, "the budget of %d tokens %s: a %d · b %d · c %d · d %d · e %d%s, and %d ring (a) bodies — raise --budget, or read one: cerne show <id>\n",
+			p.Budget, what, o["a"], o["b"], o["c"], o["d"], o["e"], linked, p.OmittedBodies)
 	}
 	return b.String()
 }

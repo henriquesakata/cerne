@@ -33,6 +33,11 @@ type PackCut struct {
 	// Covered are the notes a check enforces (CoveredNotes): only a link of the
 	// card or its epic, or a glossary term it uses, brings them (F-0754).
 	Covered map[string]bool
+	// Linked is what the linked bases hold for the card, listed apart (F-0765).
+	Linked *LinkedNotes
+	// OwnNoise are the notes the card's own standing answer calls noise; only
+	// the linked bases' lines leave for it (F-0765).
+	OwnNoise map[string]bool
 }
 
 // noteReceipt is one measurable context delivery of a note to a card.
@@ -91,7 +96,14 @@ func PackNoteCut(cacheDir, repoDir, id string, contexts map[string]string, now t
 	maps.DeleteFunc(grouped, func(_, c string) bool {
 		return !strings.HasPrefix(c, "path:") && !strings.HasPrefix(c, "component:")
 	})
-	if epic == "" && len(grouped) == 0 {
+	// A linked base's line may leave by the card's own answer alone.
+	linked := false
+	for note := range contexts {
+		if _, _, ok := domain.SplitQualifiedID(note); ok {
+			linked = true
+		}
+	}
+	if epic == "" && len(grouped) == 0 && !linked {
 		return PackCut{}
 	}
 	receipts, answers, err := noteHistory(cacheDir, repoDir)
@@ -147,10 +159,20 @@ func PackNoteCut(cacheDir, repoDir, id string, contexts map[string]string, now t
 			}
 		}
 	}
-	// Notes only: a runbook can be delivered and answered too, and is never cut.
-	maps.DeleteFunc(cut, func(n string, _ NoteRejection) bool { return !strings.HasPrefix(n, "N-") })
+	own := map[string]bool{}
+	for _, note := range answers[id].noise {
+		own[note] = true
+	}
+	// Notes only, a base's too: a runbook can be delivered and answered, and is
+	// never cut.
+	maps.DeleteFunc(cut, func(n string, _ NoteRejection) bool {
+		if _, unqualified, ok := domain.SplitQualifiedID(n); ok {
+			n = unqualified
+		}
+		return !strings.HasPrefix(n, "N-")
+	})
 	if len(cut) == 0 {
-		return PackCut{Helped: helped}
+		return PackCut{Helped: helped, OwnNoise: own}
 	}
 
 	notes, err := store.LoadAllNotes(repoDir)
@@ -164,7 +186,7 @@ func PackNoteCut(cacheDir, repoDir, id string, contexts map[string]string, now t
 	for _, own := range linkedTo(repoDir, id, realDocs(repoDir, id), false, notes, nil, nil, confirmed) {
 		delete(cut, domain.CanonicalID(own))
 	}
-	return PackCut{Cut: cut, Epic: epic, Helped: helped}
+	return PackCut{Cut: cut, Epic: epic, Helped: helped, OwnNoise: own}
 }
 
 // noteHistory reads the log and the events once: the receipts in time order and
