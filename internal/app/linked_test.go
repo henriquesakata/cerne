@@ -235,7 +235,10 @@ func TestLinkedSecondRefreshGivesUp(t *testing.T) {
 	o := newLinkedOwner(t, "first")
 	dir := linkedReader(t, o.base("plat"))
 	refresh(t, dir, o.base("plat"))
-	copyDir := filepath.Dir(filepath.Dir(openOne(t, dir).RepoDir))
+	copyDir, err := baseDir(dir, o.base("plat"))
+	if err != nil {
+		t.Fatal(err)
+	}
 	lock := filepath.Join(copyDir, "lock")
 	if err := os.WriteFile(lock, []byte("1\n0\nelsewhere\n"), 0o644); err != nil {
 		t.Fatal(err)
