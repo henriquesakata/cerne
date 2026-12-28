@@ -297,9 +297,10 @@ func TestLinkedContextOrdersByAnswers(t *testing.T) {
 	if len(plain) != 3 {
 		t.Fatalf("plat = %v", plain)
 	}
-	helped, unread := "plat:N-9003", "plat:N-9001"
-	got := linkedIDs(linkedPack(t, repo, "F-0001", 0, packCutOf(nil, []string{unread}, NoteContext{Note: helped, Context: "component:auth"}), bases[:1]))
-	if want := []string{helped, "plat:N-9002", unread}; !slices.Equal(got, want) {
+	// The last line helped, under the context it came in; the first went unread.
+	unread, middle, helped := plain[0], plain[1], plain[2]
+	got := linkedIDs(linkedPack(t, repo, "F-0001", 0, packCutOf(nil, []string{unread}, NoteContext{Note: helped, Context: byText}), bases[:1]))
+	if want := []string{helped, middle, unread}; !slices.Equal(got, want) {
 		t.Fatalf("linked = %v, want %v", got, want)
 	}
 }
