@@ -29,7 +29,7 @@ var errBaseFlag = errors.New("not about a linked base")
 
 // linkedGroups is the groups of the bases the project links; a list that
 // cannot be read is said as a group of no base.
-func linkedGroups(bases []app.Base, notices []string, query string, perBase, total int) []app.BaseGroup {
+func linkedGroups(cmd *cobra.Command, bases []app.Base, notices []string, query string, perBase, total int) []app.BaseGroup {
 	if len(bases) == 0 {
 		var groups []app.BaseGroup
 		for _, n := range notices {
@@ -37,7 +37,17 @@ func linkedGroups(bases []app.Base, notices []string, query string, perBase, tot
 		}
 		return groups
 	}
-	return app.SearchBases(bases, query, perBase, total)
+	groups := app.SearchBases(bases, query, perBase, total)
+	markFailedIndexes(cmd, bases, groups)
+	return groups
+}
+
+// markFailedIndexes is app.MarkFailedIndexes, but for a read-only MCP server,
+// which writes nothing (F-0530 crit. 8).
+func markFailedIndexes(cmd *cobra.Command, bases []app.Base, groups []app.BaseGroup) {
+	if _, _, ok := caller(cmd); ok {
+		app.MarkFailedIndexes(bases, groups)
+	}
 }
 
 // baseTarget is the base a search is about, when it is about one: --base, or
@@ -75,6 +85,7 @@ func runSearchBase(cmd *cobra.Command, repoDir string, bases []app.Base, notices
 		total = limit
 	}
 	groups := app.SearchBases(bases[i:i+1], query, -1, total)
+	markFailedIndexes(cmd, bases, groups)
 	if len(groups) == 1 && groups[0].Failed {
 		return errors.New(groups[0].Notice)
 	}

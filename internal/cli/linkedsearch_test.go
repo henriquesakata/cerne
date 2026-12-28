@@ -423,14 +423,19 @@ func TestLinkedSearchDetailsTitlesTheResults(t *testing.T) {
 }
 
 // F-0764 crit. 6: 'cerne pull' repairs what the search says it repairs, inside
-// the window in which a fresh copy is not updated too.
+// the window in which a fresh copy is not updated too. A read-only MCP server
+// writes nothing, the mark included, and promises nothing.
 func TestLinkedSearchPullRepairsTheIndex(t *testing.T) {
 	reader, _ := searchFixture(t, []string{"invoice number format"}, "cpf field mask rule")
 	bases, _ := app.OpenBases(reader.dir)
 	if err := os.WriteFile(bases[0].IndexPath, []byte("not a database, at all"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if out := reader.ok(t, "search", "cpf field mask"); !strings.Contains(out, "'cerne pull' rebuilds it") {
+	out, err := jsonExec(reader.dir, true)([]string{"search", "cpf field mask"}, "")
+	if err != nil || !strings.Contains(string(out), "not consulted") || strings.Contains(string(out), "rebuilds") || bases[0].IndexFailed() {
+		t.Fatalf("read only: %v\n%s", err, out)
+	}
+	if out := reader.ok(t, "search", "cpf field mask"); !strings.Contains(out, "'cerne pull' rebuilds it") || !bases[0].IndexFailed() {
 		t.Fatalf("broken:\n%s", out)
 	}
 	reader.ok(t, "pull")

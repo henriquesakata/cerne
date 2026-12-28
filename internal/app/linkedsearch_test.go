@@ -1,11 +1,18 @@
 package app
 
 import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
 	"os"
+	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/henriquesakata/cerne/internal/domain"
+	"github.com/henriquesakata/cerne/internal/index"
 	"github.com/henriquesakata/cerne/internal/store"
 )
 
@@ -154,40 +161,90 @@ func TestLinkedSearchNotConsulted(t *testing.T) {
 	}
 }
 
-// F-0764 crit. 6: an index that no longer opens is rebuilt by the next update,
-// in a new generation, though the base did not change.
-func TestLinkedRefreshRebuildsABrokenIndex(t *testing.T) {
-	bases, owners, dir := searchedBases(t, []string{"plat"}, map[string][]string{"plat": {"cpf field mask"}})
-	broken := bases[0].IndexPath
-	whole, err := os.ReadFile(broken)
+// damagedInTheMiddle is the index at path with one page overwritten that the
+// cheap check does not read.
+func damagedInTheMiddle(t *testing.T, path string) []byte {
+	t.Helper()
+	whole, err := os.ReadFile(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	// Garbage, and a file whose header opens but whose pages do not read.
-	for name, data := range map[string][]byte{
-		"not a database": []byte("not a database, at all"),
-		"damaged pages":  append(whole[:4096:4096], make([]byte, len(whole)-4096)...),
+	const page = 4096
+	probe := filepath.Join(t.TempDir(), "probe.db")
+	for at := page; at+page <= len(whole); at += page {
+		data := slices.Clone(whole)
+		copy(data[at:at+page], bytes.Repeat([]byte{0xAB}, page))
+		if err := os.WriteFile(probe, data, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := index.SearchCurrent(probe, "cpf field mask", -1); err != nil && index.HasWorks(probe) {
+			return data
+		}
+	}
+	t.Fatal("no page breaks a search and passes the cheap check")
+	return nil
+}
+
+// F-0764 crit. 6: a search that cannot read an index leaves a mark beside it,
+// and the next update builds a new generation, though the base did not change.
+func TestLinkedRefreshRebuildsABrokenIndex(t *testing.T) {
+	bases, owners, dir := searchedBases(t, []string{"plat"}, map[string][]string{"plat": {
+		"cpf field mask", "deploy window", "retry queue", "night batch", "backup policy", "release notes", "log rotation", "cache warmup", "error budget"}})
+	whole, err := os.ReadFile(bases[0].IndexPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, damage := range map[string]func(*testing.T, string) []byte{
+		"not a database":       func(*testing.T, string) []byte { return []byte("not a database, at all") },
+		"damaged pages":        func(*testing.T, string) []byte { return append(whole[:4096:4096], make([]byte, len(whole)-4096)...) },
+		"a page in the middle": damagedInTheMiddle,
 	} {
 		t.Run(name, func(t *testing.T) {
 			bases, _ := OpenBases(dir)
 			broken := bases[0].IndexPath
+			// A healthy copy of an unchanged base is left as it is.
+			refresh(t, dir, owners["plat"].base("plat"))
+			if now, _ := OpenBases(dir); now[0].IndexPath != broken || now[0].IndexFailed() {
+				t.Fatalf("a healthy copy was rebuilt or marked: %+v", now[0])
+			}
+			data := damage(t, broken)
 			if err := os.WriteFile(broken, data, 0o644); err != nil {
 				t.Fatal(err)
 			}
-			if got := SearchBases(bases, "cpf field mask", 3, 6); len(got) != 1 || !got[0].Failed || !strings.Contains(got[0].Notice, "'cerne pull' rebuilds it") {
-				t.Fatalf("broken: %+v", got)
+			got := SearchBases(bases, "cpf field mask", 3, 6)
+			if len(got) != 1 || !got[0].Failed || bases[0].IndexFailed() {
+				t.Fatalf("the search alone: %+v", got)
+			}
+			MarkFailedIndexes(bases, got)
+			if !bases[0].IndexFailed() || !strings.Contains(got[0].Notice, "'cerne pull' rebuilds it") {
+				t.Fatalf("marked: %+v", got)
 			}
 			refresh(t, dir, owners["plat"].base("plat"))
 			now, _ := OpenBases(dir)
-			if now[0].IndexPath == broken {
-				t.Fatal("rebuilt in place, or not at all")
+			if now[0].IndexPath == broken || now[0].IndexFailed() {
+				t.Fatalf("rebuilt in place, or not at all: %+v", now[0])
 			}
-			if got := SearchBases(now, "cpf field mask", 3, 6); len(got) != 1 || len(got[0].Items) != 1 {
+			if got := SearchBases(now, "cpf field mask", 3, 6); len(got) != 1 || len(got[0].Items) == 0 {
 				t.Fatalf("after the update: %+v", got)
 			}
 			if left, _ := os.ReadFile(broken); string(left) != string(data) {
 				t.Error("the generation a reader may hold was written")
 			}
 		})
+	}
+}
+
+// F-0764 crit. 6: only a failure of the index marks it.
+func TestLinkedIndexFailure(t *testing.T) {
+	for err, want := range map[error]bool{
+		errors.New("file is not a database (26)"):           true,
+		errors.New("database disk image is malformed (11)"): true,
+		context.Canceled: false,
+		fmt.Errorf("search: %w", context.DeadlineExceeded): false,
+		errors.New("database is locked (5) (SQLITE_BUSY)"): false,
+	} {
+		if got := indexFailure(err); got != want {
+			t.Errorf("indexFailure(%v) = %v, want %v", err, got, want)
+		}
 	}
 }

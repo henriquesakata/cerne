@@ -180,7 +180,7 @@ func runSearch(cmd *cobra.Command, dir, query, base string, limit int, asJSON, p
 	go func() {
 		defer close(searched)
 		if !perDoc && !history && (len(bases) > 0 || len(notices) > 0) {
-			groups = linkedGroups(bases, notices, query, baseLines, basesLines)
+			groups = linkedGroups(cmd, bases, notices, query, baseLines, basesLines)
 		}
 	}()
 	answer, err := find(ctx.repoDir, dbPath, query, fetch, perDoc)

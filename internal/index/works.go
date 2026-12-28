@@ -209,16 +209,3 @@ func HasWorks(dbPath string) bool {
 		db.QueryRow(hasExperiencesSQL).Scan(&marked) == nil && marked == 1 &&
 		db.QueryRow(hasQuestionsSQL).Scan(&asked) == nil && asked == 1
 }
-
-// Sound is whether the index at dbPath can be searched: the file reads whole
-// and has the tables HasWorks asks for. It reads every page, so it is for an
-// update or for a search that already failed, never for each search.
-func Sound(dbPath string) bool {
-	db, err := openReadOnly(dbPath)
-	if db == nil || err != nil {
-		return false
-	}
-	defer db.Close()
-	var res string
-	return db.QueryRow(`PRAGMA quick_check(1)`).Scan(&res) == nil && res == "ok" && HasWorks(dbPath)
-}

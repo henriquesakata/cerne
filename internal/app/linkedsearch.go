@@ -1,7 +1,11 @@
 package app
 
 import (
+	"context"
+	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -31,6 +35,9 @@ type BaseGroup struct {
 	// the base was not consulted.
 	Notice string
 	Failed bool
+	// IndexFailed: the base was not consulted because its index did not
+	// answer; MarkFailedIndexes has it rebuilt.
+	IndexFailed bool
 }
 
 // SearchBases is what each base has in force for query, one group per base
@@ -91,9 +98,7 @@ func searchBase(b Base, query, id string, perBase int) BaseGroup {
 	if err != nil {
 		g.Failed = true
 		g.Notice = fmt.Sprintf("base %s was not consulted: its copy could not be searched: %s", b.Name, domain.QualifyIDs(b.Name, err.Error()))
-		if !index.Sound(b.IndexPath) {
-			g.Notice += "; 'cerne pull' rebuilds it"
-		}
+		g.IndexFailed = indexFailure(err)
 		return g
 	}
 	if perBase < 0 {
@@ -131,4 +136,35 @@ func baseItems(b Base, query, id string) (items []index.EntityResult, swaps []Sw
 	alt, swaps := ExpandWithGlossary(b.RepoDir, query)
 	items, err = currentGroup(b.IndexPath, query, alt, -1)
 	return slices.DeleteFunc(items, func(r index.EntityResult) bool { return !slices.Contains(BaseKinds, r.Kind) }), swaps, err
+}
+
+// brokenIndexMark, in a generation's folder, says a search could not read its
+// index: the next update builds another, and the mark goes with the folder.
+const brokenIndexMark = "index-broken"
+
+// IndexFailed is whether a search marked the copy's index as broken.
+func (b Base) IndexFailed() bool {
+	return b.IndexPath != "" && exists(filepath.Join(filepath.Dir(b.IndexPath), brokenIndexMark))
+}
+
+// MarkFailedIndexes marks the index of each base whose group says it did not
+// answer, and says in its notice what repairs it. Best effort: a mark that
+// cannot be written promises nothing. It is apart from SearchBases for the
+// callers that must not write.
+func MarkFailedIndexes(bases []Base, groups []BaseGroup) {
+	for i := range groups {
+		g := &groups[i]
+		at := slices.IndexFunc(bases, func(b Base) bool { return b.Name == g.Base })
+		if g.IndexFailed && at >= 0 && os.WriteFile(filepath.Join(filepath.Dir(bases[at].IndexPath), brokenIndexMark), nil, 0o644) == nil {
+			g.Notice += "; 'cerne pull' rebuilds it"
+		}
+	}
+}
+
+// indexFailure is whether err of a search says something about the index: a
+// search given up on, or one that found it busy, does not.
+func indexFailure(err error) bool {
+	msg := strings.ToLower(err.Error())
+	return !errors.Is(err, context.Canceled) && !errors.Is(err, context.DeadlineExceeded) &&
+		!strings.Contains(msg, "locked") && !strings.Contains(msg, "busy")
 }
