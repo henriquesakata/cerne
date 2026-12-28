@@ -158,7 +158,7 @@ func newBackendListCmd(dir *string) *cobra.Command {
 				if l.SyncedAt != nil {
 					fmt.Fprintf(w, "  copy from %s: %s\n", app.CopyDate(*l.SyncedAt), countLine(l.Counts))
 					if len(l.Components) == 0 { // F-0765
-						fmt.Fprintf(w, "  all its %d active note(s) compete for the lines of 'cerne context': 'components' in knowledge.bases narrows it\n", l.Counts["note"])
+						fmt.Fprintf(w, "  all its %d active note(s) compete for its line in 'cerne context': 'components' in knowledge.bases narrows it\n", l.Counts["note"])
 					}
 				}
 				if l.Notice != "" {

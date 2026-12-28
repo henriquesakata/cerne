@@ -15,19 +15,18 @@ import (
 	"github.com/henriquesakata/cerne/internal/store"
 )
 
-// The block of the linked bases in the task package (F-0765): a few of their
-// notes, apart from the neighbourhood, those each base's own index ranks best
-// for the card's title and spec.
+// The block of the linked bases in the task package (F-0765): one note of each,
+// apart from the neighbourhood, the best its own index ranks for the card's
+// title and spec.
 
 // The cuts of the choice.
 const (
 	// linkedTerms caps the distinct words of the title and spec asked for.
 	linkedTerms = 128
-	// linkedPerBase caps the lines of one base, linkedLines those of all.
-	linkedPerBase = 3
-	linkedLines   = 5
-	// linkedScoreShare: a line leaves when its score is below this part of the
-	// best of its base. Scores of two indexes are never compared.
+	// linkedLines caps the lines, one a base.
+	linkedLines = 5
+	// linkedScoreShare: a note below this part of the best score of its base
+	// does not take its line. Scores of two indexes are never compared.
 	linkedScoreShare = 0.6
 	// linkedWords caps the words a line names as its reason.
 	linkedWords = 3
@@ -252,15 +251,13 @@ func linkedOf(b Base, query string, components []string) ([]baseCandidate, error
 	return out, nil
 }
 
-// inTurns takes the first line of each base in the configured order, then the
-// second of each, then the third, until linkedLines.
-func inTurns(bases [][]baseCandidate) []baseCandidate {
+// firstOfEach is the line of each base, its first candidate, in the configured
+// order and until linkedLines.
+func firstOfEach(bases [][]baseCandidate) []baseCandidate {
 	var out []baseCandidate
-	for turn := range linkedPerBase {
-		for _, b := range bases {
-			if turn < len(b) && len(out) < linkedLines {
-				out = append(out, b[turn])
-			}
+	for _, b := range bases {
+		if len(b) > 0 && len(out) < linkedLines {
+			out = append(out, b[0])
 		}
 	}
 	return out
@@ -294,8 +291,8 @@ func (p *TaskPack) addLinked(cut PackCut, budget int) {
 	noise := func(c baseCandidate) bool {
 		return cut.OwnNoise[c.id] || c.context != byText && cut.Cut[c.id].Noise
 	}
-	// Inside a base: what helped in that component, then the rest, then what
-	// was left unread.
+	// The base's line goes to what helped in that component, else to the best
+	// ranked, and to one left unread only when there is no other.
 	group := func(c baseCandidate) int {
 		if cut.Helped[NoteContext{Note: c.id, Context: c.context}] {
 			return 0
@@ -319,7 +316,7 @@ func (p *TaskPack) addLinked(cut PackCut, budget int) {
 		return out
 	}
 	if p.Omitted != nil { // the project's own lines were cut: no room for others
-		if n := len(inTurns(kept)); n > 0 {
+		if n := len(firstOfEach(kept)); n > 0 {
 			p.Omitted["linked"] = n
 		}
 		return
@@ -338,16 +335,20 @@ func (p *TaskPack) addLinked(cut PackCut, budget int) {
 		}
 	}
 	// Left out is what --all, with no answer, prints and this block does not.
-	if all := inTurns(r.ranked); slices.ContainsFunc(all, noise) {
+	all, in := firstOfEach(r.ranked), firstOfEach(kept)
+	passed := func(c baseCandidate) bool {
+		return !slices.ContainsFunc(in, func(k baseCandidate) bool { return k.id == c.id })
+	}
+	if slices.ContainsFunc(all, passed) {
 		var ids []string
 		for _, c := range all[:fit(items(all))] {
-			if noise(c) {
+			if passed(c) {
 				ids = append(ids, c.id)
 			}
 		}
 		p.LinkedLeftOut = ids
 	}
-	fit(items(inTurns(kept)))
+	fit(items(in))
 }
 
 // linkedText is the block as Text prints it; "" with no base to speak of.
@@ -375,7 +376,7 @@ func (p TaskPack) linkedText() string {
 		b.WriteString(n + "\n")
 	}
 	if len(p.LinkedLeftOut) > 0 {
-		fmt.Fprintf(&b, "Left out, answered as noise: %s. All of them: cerne context %s --all\n", NamedIDs(p.LinkedLeftOut), p.ID)
+		fmt.Fprintf(&b, "Left out by earlier answers and reads: %s. All of them: cerne context %s --all\n", NamedIDs(p.LinkedLeftOut), p.ID)
 	}
 	return b.String()
 }

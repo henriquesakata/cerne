@@ -90,7 +90,7 @@ func TestContextLinkedFeedbackLoop(t *testing.T) {
 	}
 
 	out = reader.ok(t, "context", "F-0002")
-	if !strings.Contains(out, "\nLeft out, answered as noise: plat:N-9001. All of them: cerne context F-0002 --all\n") || strings.Contains(out, "plat:N-9001  Mask") {
+	if !strings.Contains(out, "\nLeft out by earlier answers and reads: plat:N-9001. All of them: cerne context F-0002 --all\n") || strings.Contains(out, "plat:N-9001  Mask") {
 		t.Fatalf("still delivered:\n%s", out)
 	}
 	if out = reader.ok(t, "context", "F-0002", "--all"); !strings.Contains(out, "\nplat:N-9001  Mask") {
@@ -206,7 +206,7 @@ func TestContextLinkedBrokenIndex(t *testing.T) {
 // notes compete for the lines; of one with them, nothing.
 func TestBackendListSaysAllNotesCompete(t *testing.T) {
 	reader, _ := linkedCards(t)
-	const line = "  all its 2 active note(s) compete for the lines of 'cerne context': 'components' in knowledge.bases narrows it\n"
+	const line = "  all its 2 active note(s) compete for its line in 'cerne context': 'components' in knowledge.bases narrows it\n"
 	if out := reader.ok(t, "backend", "list"); !strings.Contains(out, line) {
 		t.Errorf("list:\n%s", out)
 	}

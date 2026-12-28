@@ -117,29 +117,18 @@ func linkedBlock(text string) string {
 	return block
 }
 
-// F-0765 crit. 1, 2, 3, 5, 9: five lines in all of the bases, the first of
-// each in the configured order, then the second, then the third, every id with
-// its base and every line with why it came; the header states the precedence
-// and a base with no copy is said not to be consulted.
+// F-0765 crit. 1, 2, 3, 5, 9: one line of each base in the configured order,
+// every id with its base and every line with why it came; the header states the
+// precedence and a base with no copy is said not to be consulted.
 func TestLinkedContextBlock(t *testing.T) {
 	repo, bases := linkedCardRepo(t), linkedRules(t)
 	p := linkedPack(t, repo, "F-0001", 0, PackCut{}, bases)
-	got := linkedIDs(p)
-	if len(got) != 5 || got[0][:5] != "plat:" || got[1][:6] != "infra:" || got[2][:5] != "plat:" || got[3][:6] != "infra:" || got[4][:5] != "plat:" {
-		t.Fatalf("linked = %v, want the bases in turns", got)
+	if got := linkedIDs(p); len(got) != 2 || got[0] != "plat:N-9001" || !strings.HasPrefix(got[1], "infra:") {
+		t.Fatalf("linked = %v, want the best of plat, then of infra", got)
 	}
-	all := map[string]LinkedItem{}
-	for _, it := range p.Linked {
-		all[it.ID] = it
-	}
-	if it := all["plat:N-9001"]; it.Base != "plat" || it.Kind != "note" || it.State != "active" ||
+	if it := p.Linked[0]; it.Base != "plat" || it.Kind != "note" || it.State != "active" ||
 		it.Gist != "aplique a máscara" || !it.Unreviewed || !strings.HasPrefix(it.Why, "component auth, text: ") {
 		t.Errorf("by component and text = %+v", it)
-	}
-	if it := all["plat:N-9002"]; !strings.HasPrefix(it.Why, "text: ") || !strings.Contains(it.Why, "cpf") || !strings.Contains(it.Why, "máscara") {
-		t.Errorf("by text = %q", it.Why)
-	} else if want := "O formulário guarda cpf sem máscara, ver plat:N-0001"; it.Title != want {
-		t.Errorf("title of a base = %q, want %q", it.Title, want)
 	}
 	text := p.Text()
 	if !strings.Contains(text, "\n## linked bases (the project's rule holds first, then the bases in this order: plat, infra, gone; read one: cerne show <id>)\n") {
@@ -166,10 +155,21 @@ func TestLinkedContextBlock(t *testing.T) {
 	}
 }
 
+// ownBases are n bases, a, b, c..., each with one note on the card.
+func ownBases(t *testing.T, n int) []Base {
+	t.Helper()
+	var bases []Base
+	for i := range n {
+		name := string(rune('a' + i))
+		bases = append(bases, choiceBase(t, name, "", store.Note{ID: "N-9001", Title: "Máscara do cpf no formulário"}))
+	}
+	return bases
+}
+
 // F-0765 crit. 4: with bases linked, the project's lines and their order are
 // those without, whatever the budget, and the block is what gives way.
 func TestLinkedContextBudget(t *testing.T) {
-	repo, bases := linkedCardRepo(t), linkedRules(t)
+	repo, bases := linkedCardRepo(t), append(ownBases(t, 5), linkedRules(t)[2])
 	// A long last line: what the budget cuts of the project leaves room, which
 	// the block still does not take.
 	if err := store.SaveNote(repo, store.Note{ID: "N-0002", Title: "Project rule about cpf " + strings.Repeat("e mais ", 90), State: domain.NoteActive}); err != nil {
@@ -257,10 +257,11 @@ func TestLinkedContextNoise(t *testing.T) {
 	if contexts["plat:N-9001"] != "component:auth" || contexts["plat:N-9002"] != "text" || contexts["plat:N-9003"] != "component:auth" || contexts["plat:N-9004"] != "" {
 		t.Fatalf("contexts = %v", contexts)
 	}
+	all := []string{"plat:N-9001", "plat:N-9002", "plat:N-9003"}
 	at := time.Now().Add(-time.Hour)
 	RecordNoteUse(cache, "N-0001", "s0", at.Add(-time.Minute)) // the measure starts
-	RecordPackDeliveries(cache, at, "F-0001", "s1", []string{"plat:N-9001", "plat:N-9002"}, contexts)
-	answerNoise(t, repo, "F-0001", map[string][]string{"plat:N-9001": {"component:auth"}, "plat:N-9002": {"text"}})
+	RecordPackDeliveries(cache, at, "F-0001", "s1", all, contexts)
+	answerNoise(t, repo, "F-0001", map[string][]string{all[0]: {"component:auth"}, all[1]: {"text"}, all[2]: {"component:auth"}})
 
 	next := func(card string) TaskPack {
 		t.Helper()
@@ -273,43 +274,50 @@ func TestLinkedContextNoise(t *testing.T) {
 		}
 		return p
 	}
-	b := next("F-0002")
-	if got := linkedIDs(b); slices.Contains(got, "plat:N-9001") || !slices.Contains(got, "plat:N-9002") || len(got) != 4 {
-		t.Errorf("card B = %v, want the component line out, the text line in, five lines", got)
+	plat := func(p TaskPack) []string {
+		return slices.DeleteFunc(linkedIDs(p), func(id string) bool { return !strings.HasPrefix(id, "plat:") })
 	}
-	if !slices.Equal(b.LinkedLeftOut, []string{"plat:N-9001"}) || !strings.Contains(b.Text(), "\nLeft out, answered as noise: plat:N-9001. All of them: cerne context F-0002 --all\n") {
+	b := next("F-0002")
+	if got := plat(b); !slices.Equal(got, []string{"plat:N-9002"}) {
+		t.Errorf("card B = %v, want the component lines out and the text line in", got)
+	}
+	if !slices.Equal(b.LinkedLeftOut, []string{"plat:N-9001"}) || !strings.Contains(b.Text(), "\nLeft out by earlier answers and reads: plat:N-9001. All of them: cerne context F-0002 --all\n") {
 		t.Errorf("left out = %v\n%s", b.LinkedLeftOut, b.Text())
 	}
-	if got := linkedIDs(next("F-0001")); slices.Contains(got, "plat:N-9001") || slices.Contains(got, "plat:N-9002") {
-		t.Errorf("card A = %v, want neither", got)
+	if got := plat(next("F-0001")); len(got) != 0 {
+		t.Errorf("card A = %v, want none of the three", got)
 	}
 	RecordNoteUse(cache, "plat:N-9001", "s1", time.Now().Add(time.Second))
-	if got := linkedIDs(next("F-0002")); !slices.Contains(got, "plat:N-9001") {
+	if got := plat(next("F-0002")); !slices.Equal(got, []string{"plat:N-9001"}) {
 		t.Errorf("read since the answer, card B = %v", got)
 	}
 }
 
-// F-0765 crit. 7: inside each base, what helped in that component comes first
-// and what was left unread last (F-0743).
+// F-0765 crit. 7: the base's line goes to what helped in that component, over a
+// better ranked note, and leaves a note that was left unread; the one passed
+// over is said to be left out (F-0743).
 func TestLinkedContextOrdersByAnswers(t *testing.T) {
-	repo, bases := linkedCardRepo(t), linkedRules(t)
-	plain := linkedIDs(linkedPack(t, repo, "F-0001", 0, PackCut{}, bases[:1]))
-	if len(plain) != 3 {
-		t.Fatalf("plat = %v", plain)
-	}
-	// The last line helped, under the context it came in; the first went unread.
-	unread, middle, helped := plain[0], plain[1], plain[2]
-	got := linkedIDs(linkedPack(t, repo, "F-0001", 0, packCutOf(nil, []string{unread}, NoteContext{Note: helped, Context: byText}), bases[:1]))
-	if want := []string{helped, middle, unread}; !slices.Equal(got, want) {
-		t.Fatalf("linked = %v, want %v", got, want)
+	repo, bases := linkedCardRepo(t), linkedRules(t)[:1]
+	for name, c := range map[string]struct {
+		cut  PackCut
+		want string
+	}{
+		"helped": {packCutOf(nil, nil, NoteContext{Note: "plat:N-9002", Context: byText}), "plat:N-9002"},
+		"unread": {packCutOf(nil, []string{"plat:N-9001"}), "plat:N-9003"},
+		"both":   {packCutOf(nil, []string{"plat:N-9001"}, NoteContext{Note: "plat:N-9002", Context: byText}), "plat:N-9002"},
+	} {
+		p := linkedPack(t, repo, "F-0001", 0, c.cut, bases)
+		if got := linkedIDs(p); !slices.Equal(got, []string{c.want}) || !slices.Equal(p.LinkedLeftOut, []string{"plat:N-9001"}) {
+			t.Errorf("%s: linked = %v left out = %v, want %s and plat:N-9001", name, got, p.LinkedLeftOut, c.want)
+		}
 	}
 }
 
 // F-0765 crit. 7: a group of cards cuts no line that came by text alone.
 func TestLinkedContextGroupLeavesTextLines(t *testing.T) {
-	repo, bases := linkedCardRepo(t), linkedRules(t)
-	cut := PackCut{Cut: map[string]NoteRejection{"plat:N-9002": {Epic: true, Noise: true}}}
-	if got := linkedIDs(linkedPack(t, repo, "F-0001", 0, cut, bases)); !slices.Contains(got, "plat:N-9002") {
+	repo, bases := linkedCardRepo(t), linkedRules(t)[:1]
+	cut := PackCut{Cut: map[string]NoteRejection{"plat:N-9002": {Epic: true, Noise: true}}, OwnNoise: map[string]bool{"plat:N-9001": true, "plat:N-9003": true}}
+	if got := linkedIDs(linkedPack(t, repo, "F-0001", 0, cut, bases)); !slices.Equal(got, []string{"plat:N-9002"}) {
 		t.Errorf("linked = %v", got)
 	}
 }
@@ -421,11 +429,15 @@ func TestLinkedContextChoice(t *testing.T) {
 		store.Note{ID: "N-9004", Title: "Máscara do cpf no formulário"})
 	const spec = "---\ncerne_id: F-0002\n---\n\n# S\n\n## Problem\n\nO formulário aceita cpf sem máscara, telefone, endereço, bairro, cidade, estado, país.\n\n## Criteria\n\nO estorno de uma cobrança volta.\n"
 	got := card(t, repo, "Validar cpf", spec, b)
-	if len(got) < 2 || !slices.Contains(got, "plat:N-9002") || !slices.Contains(got, "plat:N-9004") {
-		t.Fatalf("linked = %v, want the note of a word only the criteria hold", got)
+	within := RankLinkedNotes(repo, "F-0002", []Base{b}, nil).Contexts()
+	if within["plat:N-9002"] == "" || within["plat:N-9004"] == "" {
+		t.Fatalf("within the cut = %v, want the note of a word only the criteria hold", within)
 	}
-	if slices.Contains(got, "plat:N-9001") || slices.Contains(got, "plat:N-9003") {
-		t.Errorf("linked = %v: a long note on nothing in particular is below the cut", got)
+	if within["plat:N-9001"] != "" || within["plat:N-9003"] != "" {
+		t.Errorf("within the cut = %v: a long note on nothing in particular is below it", within)
+	}
+	if len(got) != 1 || within[got[0]] == "" {
+		t.Errorf("linked = %v, want one of them", got)
 	}
 	// The frontmatter is not the card's text.
 	if got := card(t, repo, "Zzz", "---\ncerne_id: estorno\n---\n\n# S\n\nqwerty\n", b); got != nil {
@@ -433,25 +445,38 @@ func TestLinkedContextChoice(t *testing.T) {
 	}
 }
 
-// F-0765 crit. 1: at most three lines of a base and five in all, the bases in
-// turns.
+// F-0765 crit. 1: one line of a base, whatever it has to give, and five in all,
+// the bases in the configured order.
 func TestLinkedContextCaps(t *testing.T) {
 	repo := linkedCardRepo(t)
-	four := func() (out []store.Note) {
-		for _, id := range []string{"N-9001", "N-9002", "N-9003", "N-9004"} {
-			out = append(out, store.Note{ID: id, Title: "Máscara do cpf " + id})
-		}
-		return out
+	var notes []store.Note
+	for _, id := range []string{"N-9001", "N-9002", "N-9003"} {
+		notes = append(notes, store.Note{ID: id, Title: "Máscara do cpf no formulário"})
 	}
-	a := choiceBase(t, "a", "", four()...)
-	b := choiceBase(t, "b", "", four()...)
 	const spec = "# S\n\n## Problem\n\nCpf sem máscara.\n"
-	if got := card(t, repo, "Validar cpf", spec, a); !slices.Equal(got, []string{"a:N-9001", "a:N-9002", "a:N-9003"}) {
+	if got := card(t, repo, "Validar cpf", spec, choiceBase(t, "plat", "", notes...)); !slices.Equal(got, []string{"plat:N-9001"}) {
 		t.Errorf("one base = %v", got)
 	}
-	want := []string{"a:N-9001", "b:N-9001", "a:N-9002", "b:N-9002", "a:N-9003"}
-	if got := card(t, repo, "Validar cpf", spec, a, b); !slices.Equal(got, want) {
-		t.Errorf("two bases = %v, want %v", got, want)
+	want := []string{"a:N-9001", "b:N-9001", "c:N-9001", "d:N-9001", "e:N-9001"}
+	if got := card(t, repo, "Validar cpf", spec, ownBases(t, 6)...); !slices.Equal(got, want) {
+		t.Errorf("six bases = %v, want %v", got, want)
+	}
+}
+
+// F-0765 crit. 2, 7: the best note out as noise gives the line to the next
+// within the cut, and to none when no other is within it.
+func TestLinkedContextNextWithinTheCut(t *testing.T) {
+	repo := linkedCardRepo(t)
+	near := choiceBase(t, "near", "", store.Note{ID: "N-9001", Title: "Estorno de cobrança"}, store.Note{ID: "N-9002", Title: "Estorno de cobrança"})
+	far := choiceBase(t, "far", "", store.Note{ID: "N-9001", Title: "Estorno de cobrança"}, store.Note{ID: "N-9002", Title: "Outro"})
+	card(t, repo, "Estorno de cobrança", "# S\n\nestorno de cobrança\n")
+	cut := PackCut{OwnNoise: map[string]bool{"near:N-9001": true, "far:N-9001": true}}
+	p := linkedPack(t, repo, "F-0002", 0, cut, []Base{near, far})
+	if got := linkedIDs(p); !slices.Equal(got, []string{"near:N-9002"}) {
+		t.Errorf("linked = %v", got)
+	}
+	if want := []string{"near:N-9001", "far:N-9001"}; !slices.Equal(p.LinkedLeftOut, want) {
+		t.Errorf("left out = %v, want %v", p.LinkedLeftOut, want)
 	}
 }
 
@@ -552,12 +577,12 @@ func TestLinkedContextLeftOutOnlyWhatWouldShow(t *testing.T) {
 		notes = append(notes, store.Note{ID: id, Title: "Máscara do cpf " + id})
 	}
 	b := choiceBase(t, "plat", "", notes...)
-	noisy := PackCut{OwnNoise: map[string]bool{"plat:N-9002": true, "plat:N-9004": true}}
+	noisy := PackCut{OwnNoise: map[string]bool{"plat:N-9001": true, "plat:N-9002": true}}
 	p := linkedPack(t, repo, "F-0002", 0, noisy, []Base{b})
-	if got := linkedIDs(p); !slices.Equal(got, []string{"plat:N-9001", "plat:N-9003"}) {
+	if got := linkedIDs(p); !slices.Equal(got, []string{"plat:N-9003"}) {
 		t.Errorf("linked = %v", got)
 	}
-	if !slices.Equal(p.LinkedLeftOut, []string{"plat:N-9002"}) {
+	if !slices.Equal(p.LinkedLeftOut, []string{"plat:N-9001"}) {
 		t.Errorf("left out = %v, want the one --all would show", p.LinkedLeftOut)
 	}
 	if cut := linkedPack(t, repo, "F-0002", 1, noisy, []Base{b}); cut.LinkedLeftOut != nil {
@@ -581,7 +606,7 @@ func TestLinkedContextLeftOutAtEveryBudget(t *testing.T) {
 		all := linkedIDs(linkedPack(t, repo, "F-0002", budget, PackCut{}, []Base{b}))
 		said += len(p.LinkedLeftOut)
 		for _, id := range p.LinkedLeftOut {
-			if !slices.Contains(all, id) {
+			if !slices.Contains(all, id) || slices.Contains(linkedIDs(p), id) {
 				t.Fatalf("budget %d says %s left out; --all prints %v", budget, id, all)
 			}
 		}
@@ -648,7 +673,7 @@ func TestLinkedContextBudgetWithNoProjectItem(t *testing.T) {
 		t.Fatal(err)
 	}
 	text := linkedPack(t, repo, "F-0002", (len(plain.Text())+3)/4, PackCut{}, bases).Text()
-	if !strings.Contains(text, "tokens left out: ") || !strings.Contains(text, " · linked 5, ") {
+	if !strings.Contains(text, "tokens left out: ") || !strings.Contains(text, " · linked 2, ") {
 		t.Errorf("block cut:\n%s", text)
 	}
 }
