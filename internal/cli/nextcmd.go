@@ -204,6 +204,9 @@ type nextJSON struct {
 	// DreamPending (F-0723): the dream proposals, of the project and personal,
 	// that wait for a person.
 	DreamPending int `json:"dream_pending,omitempty"`
+	// Candidates (F-0767): the notes marked for a linked base, waiting for a
+	// person to promote them.
+	Candidates int `json:"candidates,omitempty"`
 	// NoDirection (F-0749): no active decision says where the project goes.
 	NoDirection bool `json:"no_direction,omitempty"`
 	riskGate    app.RiskGateView
@@ -380,6 +383,14 @@ func runNext(cmd *cobra.Command, dir string, asJSON, all bool) error {
 		}
 	}
 
+	if notes, err := store.LoadAllNotes(ctx.repoDir); err == nil {
+		for _, n := range notes {
+			if n.State == domain.NoteActive && n.CandidateFor != nil {
+				q.Candidates++
+			}
+		}
+	}
+
 	q.RunbookPreflight = nextPreflights(ctx.repoDir, app.MRHost(ctx.cfg.Delivery))
 
 	// What the risk gate asks its owner (F-0518): informational, never the agent's.
@@ -478,6 +489,10 @@ func runNext(cmd *cobra.Command, dir string, asJSON, all bool) error {
 	if q.DreamPending > 0 {
 		printed = true
 		fmt.Fprintf(out, "DREAM PROPOSALS (%d) — tell the person: they decide, never the agent, on the Dreaming screen of cerne ui (Knowledge › Notes) or with 'cerne dream accept|reject <n|pN>'; 'cerne dream pending' lists them\n\n", q.DreamPending)
+	}
+	if q.Candidates > 0 {
+		printed = true
+		fmt.Fprintf(out, "CANDIDATES (%d) — notes marked for a linked base wait for a person to promote them ('cerne note promote', or the Notes screen of cerne ui); 'cerne note list --candidate' lists them\n\n", q.Candidates)
 	}
 	if q.NoDirection { // F-0749
 		fmt.Fprint(out, "No decision says where the project goes, so no session starts knowing it. Tell the person: they write it, you may draft it — cerne guide \"how do I write the direction of the project\".\n\n")

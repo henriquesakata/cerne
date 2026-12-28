@@ -89,7 +89,7 @@ func deliveryJSON(d app.DeliveryStat, measured bool) deliveryFields {
 }
 
 func newNoteListCmd(dir *string) *cobra.Command {
-	var all, asJSON, unreviewed, covered bool
+	var all, asJSON, unreviewed, covered, candidate bool
 	var facet, component, onPath, when string
 	cmd := &cobra.Command{
 		Use:   "list",
@@ -106,13 +106,14 @@ func newNoteListCmd(dir *string) *cobra.Command {
 			"--json for structured output.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runNoteList(cmd, *dir, all, asJSON, unreviewed, covered, facet, component, onPath, when)
+			return runNoteList(cmd, *dir, all, asJSON, unreviewed, covered, candidate, facet, component, onPath, when)
 		},
 	}
 	cmd.Flags().BoolVar(&all, "all", false, "include superseded notes (history)")
 	cmd.Flags().BoolVar(&asJSON, "json", false, "machine-readable JSON output")
 	cmd.Flags().BoolVar(&unreviewed, "unreviewed", false, "only the notes an agent wrote that no person has kept")
 	cmd.Flags().BoolVar(&covered, "covered", false, "only the notes a check enforces before the push")
+	cmd.Flags().BoolVar(&candidate, "candidate", false, "only the notes marked as candidates for a linked base")
 	cmd.Flags().StringVar(&facet, "facet", "", "filter by facet (e.g. infra)")
 	cmd.Flags().StringVar(&component, "component", "", "filter by components, any of them (CSV, e.g. gitea,kpack)")
 	cmd.Flags().StringVar(&when, "when", "", "only the notes that hold then: always, subject, edit, bash, edit:<path> or 'bash:<command>'")
@@ -167,7 +168,7 @@ func holdsWhen(when string) (func(trig string) bool, error) {
 	return nil, fmt.Errorf("--when %q is no condition: use always, subject, edit, bash, edit:<path> or 'bash:<command>'", when)
 }
 
-func runNoteList(cmd *cobra.Command, dir string, all, asJSON, onlyUnreviewed, onlyCovered bool, facet, component, onPath, when string) error {
+func runNoteList(cmd *cobra.Command, dir string, all, asJSON, onlyUnreviewed, onlyCovered, onlyCandidates bool, facet, component, onPath, when string) error {
 	holds, err := holdsWhen(when)
 	if err != nil {
 		return err
@@ -201,6 +202,9 @@ func runNoteList(cmd *cobra.Command, dir string, all, asJSON, onlyUnreviewed, on
 			continue
 		}
 		if onlyCovered && !covered[n.ID] {
+			continue
+		}
+		if onlyCandidates && n.CandidateFor == nil {
 			continue
 		}
 		if onlyUnreviewed && !app.NoteUnreviewed(ctx.repoDir, n) {
@@ -274,6 +278,7 @@ func runNoteList(cmd *cobra.Command, dir string, all, asJSON, onlyUnreviewed, on
 		if n.SupersededBy != "" {
 			tags = append(tags, "→ "+n.SupersededBy)
 		}
+		tags = append(tags, promoteTags(ctx.projDir, n)...)
 		if m := matched[n.ID]; m != nil {
 			tags = append(tags, "matched "+strings.Join(m, ","))
 		}
@@ -290,6 +295,8 @@ func runNoteList(cmd *cobra.Command, dir string, all, asJSON, onlyUnreviewed, on
 	if len(shown) == 0 {
 		if onPath != "" {
 			fmt.Fprintf(w, "No active notes cite %s (the index is rebuilt by 'cerne pull').\n", onPath)
+		} else if onlyCandidates {
+			fmt.Fprintln(w, "No note waits to be promoted: mark one with 'cerne note candidate <id> --for <base>'.")
 		} else if onlyCovered {
 			fmt.Fprintln(w, "No note is covered: a check carries 'cerne:enforces N-NNNN' and another agent tried to break it ('cerne note check N-NNNN').")
 		} else if all {
@@ -422,6 +429,7 @@ func runNoteShow(cmd *cobra.Command, dir, id string, asJSON bool) error {
 	if len(n.Informs) > 0 {
 		fmt.Fprintf(w, "informs: %s\n", strings.Join(n.Informs, ", "))
 	}
+	printPromoteRefs(w, ctx.projDir, n)
 	if len(n.When) > 0 {
 		fmt.Fprintf(w, "when: %s\n", strings.Join(n.When, ", "))
 	}

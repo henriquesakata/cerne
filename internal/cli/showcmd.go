@@ -67,6 +67,9 @@ type ideaShow struct {
 type noteShow struct {
 	store.Note
 	Supersedes []string `json:"supersedes,omitempty"`
+	// Linked is what the note says of linked bases, under today's names
+	// (F-0767): "candidate for: plat", "promoted to: plat:N-0136".
+	Linked []string `json:"linked,omitempty"`
 }
 
 // researchShow is how show presents a research (F-0548): the stored entity
@@ -306,6 +309,9 @@ func showEntity(cmd *cobra.Command, ctx projCtx, id, doc string, asJSON, all boo
 		if res.writes, err = app.EntityWrites(ctx.repoDir, id); err != nil {
 			return err
 		}
+	}
+	if base == nil && res.kind == "note" {
+		res.entity = withLinked(res.entity, ctx.projDir)
 	}
 	if base == nil && (res.kind == "note" || res.kind == "decision") {
 		res.enforced = app.Enforcements(ctx.repoDir, ctx.projDir, id, enforceMarks(ctx))
@@ -1039,7 +1045,12 @@ func (r showResult) renderText(w io.Writer) {
 	case noteShow:
 		r.entity = e.Note
 		r.renderText(w)
-		fmt.Fprintf(w, "supersedes: %s\n", strings.Join(e.Supersedes, ", "))
+		if len(e.Supersedes) > 0 {
+			fmt.Fprintf(w, "supersedes: %s\n", strings.Join(e.Supersedes, ", "))
+		}
+		for _, line := range e.Linked {
+			fmt.Fprintln(w, line)
+		}
 		return
 	case store.Caveat:
 		fmt.Fprintf(w, "%s  %s  [%s]  %s\n", e.ID, r.kind, e.State, e.Title)

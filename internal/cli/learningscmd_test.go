@@ -328,10 +328,10 @@ func TestFeatureLearningsSkipSeveral(t *testing.T) {
 
 // F-0656 crit. 5: the help and the tail of the list say an erratum or a link after the conclusion triages.
 func TestLearningsTextsSayErrataAndLinkTriage(t *testing.T) {
-	if tail := learningsTail("F-0001"); !strings.Contains(tail, "'"+lint.EnforceMarkWord+" N-x' next to it") { // F-0754 crit. 13
+	if tail := learningsTail(t.TempDir(), "F-0001"); !strings.Contains(tail, "'"+lint.EnforceMarkWord+" N-x' next to it") { // F-0754 crit. 13
 		t.Errorf("tail lacks the mark: %q", tail)
 	}
-	if tail := learningsTail("F-0001"); !strings.Contains(tail, "'cerne note link N-x --informs F-0001', after the conclusion already takes this card off the list") {
+	if tail := learningsTail(t.TempDir(), "F-0001"); !strings.Contains(tail, "'cerne note link N-x --informs F-0001', after the conclusion already takes this card off the list") {
 		t.Errorf("tail = %q", tail)
 	}
 	out, err := execCerne(t, "feature", "learnings", "--help")

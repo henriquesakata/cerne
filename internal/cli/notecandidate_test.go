@@ -122,3 +122,62 @@ func TestPromoteUnmarkedNoteKeepsItsBytes(t *testing.T) {
 		t.Fatalf("got %s", data)
 	}
 }
+
+// F-0767 crit. 2: the candidates are listed with today's name of the base, show
+// says it too, and next counts the ones waiting.
+func TestPromoteCandidatesAreListedAndCounted(t *testing.T) {
+	reader, _ := promoteFixture(t)
+	reader.ok(t, "note", "new", "a rule of nobody else")
+	if out := reader.ok(t, "next"); strings.Contains(out, "CANDIDATES") {
+		t.Fatalf("next without a mark:\n%s", out)
+	}
+	reader.ok(t, "note", "candidate", "N-0001", "--for", "plat")
+	out := reader.ok(t, "note", "list", "--candidate")
+	if !strings.Contains(out, "N-0001") || !strings.Contains(out, "candidate for plat") || strings.Contains(out, "N-0002") {
+		t.Fatalf("list --candidate:\n%s", out)
+	}
+	if out := reader.ok(t, "note", "show", "N-0001"); !strings.Contains(out, "candidate for: plat\n") {
+		t.Fatalf("note show:\n%s", out)
+	}
+	if out := reader.ok(t, "show", "N-0001"); !strings.Contains(out, "candidate for: plat\n") {
+		t.Fatalf("show:\n%s", out)
+	}
+	out = reader.ok(t, "next")
+	if !strings.Contains(out, "CANDIDATES (1)") || !strings.Contains(out, "cerne note list --candidate") {
+		t.Fatalf("next:\n%s", out)
+	}
+	if out := reader.ok(t, "next", "--json"); !strings.Contains(out, `"candidates": 1`) {
+		t.Fatalf("next --json:\n%s", out)
+	}
+	reader.ok(t, "note", "retire", "N-0001", "--reason", "gone")
+	if out := reader.ok(t, "note", "list", "--candidate"); strings.Contains(out, "N-0001") {
+		t.Fatalf("a retired note is still listed:\n%s", out)
+	}
+}
+
+// F-0767 crit. 3: the agent is told when to mark only with a linked base, at
+// session start and where it is asked to record what it learned.
+func TestPromoteInstructionOnlyWithALinkedBase(t *testing.T) {
+	t.Setenv("CERNE_ACTOR", "")
+	reader, plat := linkedFixture(t)
+	t.Setenv("CLAUDE_PROJECT_DIR", reader.dir)
+	texts := func() map[string]string {
+		lang, _ := execCerne(t, "hook", "lang-rules")
+		ctx, err := execCerneStdin(t, sessionPayload("sess-p", reader.dir, "startup"), "hook", "session-context")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return map[string]string{"lang-rules": lang, "session-context": ctx, "learnings": learningsTail(reader.dir, "F-0001")}
+	}
+	for where, text := range texts() {
+		if strings.Contains(text, "--candidate-for") {
+			t.Errorf("%s without a base:\n%s", where, text)
+		}
+	}
+	linkByHand(t, reader, "plat", plat)
+	for where, text := range texts() {
+		if !strings.Contains(text, "--candidate-for plat") {
+			t.Errorf("%s with a base does not say when to mark:\n%s", where, text)
+		}
+	}
+}
