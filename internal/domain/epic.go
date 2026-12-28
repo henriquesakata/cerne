@@ -15,7 +15,17 @@ var (
 
 // CanonicalID is the stored form of an entity id: trimmed and upper-cased, so
 // " f-0001 " and "F-0001" name the same feature.
-func CanonicalID(id string) string { return strings.ToUpper(strings.TrimSpace(id)) }
+func CanonicalID(id string) string {
+	id = strings.TrimSpace(id)
+	// The id of a linked base keeps its name (F-0765), which is lower case by
+	// rule: "PLAT:N-0001" is no such id, nor is one after a reserved word.
+	if strings.Contains(id, ":") {
+		if name, rest, ok := SplitQualifiedID(id); ok && strings.HasPrefix(id, name+":") && !ReservedBaseName(name) {
+			return name + ":" + rest
+		}
+	}
+	return strings.ToUpper(id)
+}
 
 // ValidateParentLink checks that pointing childID's parent at newParent keeps
 // the parent forest acyclic. parentOf maps each feature ID to its current
