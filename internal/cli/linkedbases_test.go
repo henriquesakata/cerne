@@ -648,3 +648,18 @@ func TestBackendLinkRefusesUnparsedSecret(t *testing.T) {
 		}
 	}
 }
+
+// F-0763 crit. 5: a hand-written list with a secret is reported without it.
+func TestSettingsListHidesLinkedBaseSecret(t *testing.T) {
+	reader, _ := linkedFixture(t)
+	line := "\n[knowledge]\nbases = [{name = \"p\", backend = \"https://u:s3cret@h.example/o/r\"}]\n"
+	if err := os.WriteFile(filepath.Join(reader.dir, ".cernerc"), []byte(reader.cernerc(t)+line), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{{"settings", "list"}, {"settings", "list", "--json"}, {"settings", "get", "knowledge.bases"}, {"backend", "list"}} {
+		out, errOut, err := reader.run(t, args...)
+		if said := fmt.Sprint(out, errOut, err); strings.Contains(said, "s3cret") {
+			t.Errorf("%v shows the secret:\n%s", args, said)
+		}
+	}
+}

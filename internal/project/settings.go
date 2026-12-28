@@ -731,6 +731,9 @@ func ResolveSettings(projDir string) SettingsView {
 				if str, isStr := v.(string); isStr {
 					raw = strconv.Quote(str)
 				}
+				if s.ID == BasesSetting {
+					raw = "" // an address refused for its secret is never repeated
+				}
 				r.Invalid = append(r.Invalid, SettingProblem{Scope: scope, File: view.Files[scope], Raw: raw, Error: problem})
 				continue
 			}
