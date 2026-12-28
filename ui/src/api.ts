@@ -98,6 +98,10 @@ export type Note = {
   state: string
   superseded_by?: string
   reason?: string
+  // F-0767: on a base's note, where it came from; on a project's, the base's
+  // note that now holds the rule.
+  origin?: { backend: string; branch: string; id?: string }
+  promoted_to?: { backend: string; branch: string; id?: string }
   informs?: string[] // F-/D- ids this knowledge informs
   facets?: string[] // closed axis (D-0002): infra|code|data|process|auth
   components?: string[] // open, slugified subsystem/tool axis (D-0002)
@@ -1354,6 +1358,7 @@ export type RunbookDetail = { runbook: Runbook; doc: string; content_hash?: stri
 export type NoteDelivery = { ts: string; channel: string; target: string }
 export type NoteDetail = {
   note: Note
+  promoted_base?: string // F-0767: today's name of the base of note.promoted_to
   doc: string
   content_hash?: string
   errata: string

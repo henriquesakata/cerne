@@ -150,3 +150,21 @@ func TestPromoteRoutesGiveCodes(t *testing.T) {
 		t.Fatalf("unknown base = %s", rec.Body)
 	}
 }
+
+// F-0767 crit. 10: the note's page gets the base's name of today.
+func TestPromoteNoteDetailNamesTheBase(t *testing.T) {
+	h, repoDir, projDir, _ := promoteServer(t)
+	table, err := app.PromoteRows(repoDir, projDir, []app.PromoteNote{{ID: "N-0001"}}, "plat")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := app.Promote(repoDir, projDir, table); err != nil || got[0].Err != nil {
+		t.Fatalf("%v %+v", err, got)
+	}
+	var detail struct {
+		PromotedBase string `json:"promoted_base"`
+	}
+	if rec := doJSON(t, h, http.MethodGet, "/api/notes/N-0001", "", &detail); detail.PromotedBase != "plat" {
+		t.Fatalf("detail = %s", rec.Body)
+	}
+}

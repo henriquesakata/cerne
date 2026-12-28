@@ -1,9 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import '@testing-library/jest-dom/vitest'
-import Notes from './Notes'
+import Notes, { NoteDetail } from './Notes'
 import type { Note, PromoteRow, StateResponse } from './api'
-import { fetchState, promoteNotes, promoteTable } from './api'
+import { fetchNote, fetchState, promoteNotes, promoteTable } from './api'
 
 const note = (id: string, title: string): Note => ({
   id,
@@ -40,6 +40,8 @@ vi.mock('./api', async (importOriginal) => ({
   fetchState: vi.fn(async () => state),
   fetchDreamProposals: vi.fn(async () => ({ proposals: [], accepted: 0, rejected: 0 })),
   promoteTable: vi.fn(),
+  fetchNote: vi.fn(),
+  fetchGraph: vi.fn(async () => ({ nodes: [], edges: [] })),
   promoteNotes: vi.fn(async () => ({ ok: true, results: [{ id: 'N-0001', action: 'point', target: 'plat:N-0009', kept: true }] })),
 }))
 vi.mock('./live', () => ({ useLiveVersion: () => 0, useProjects: () => ({ activePid: 'a', projects: [{ pid: 'a', dream: false }] }) }))
@@ -127,5 +129,30 @@ describe('Notes: promote to a linked base', () => {
     await screen.findByText('only here')
     expect(screen.queryByRole('button', { name: 'Levar a uma base ligada' })).not.toBeInTheDocument()
     expect(screen.queryByRole('checkbox', { name: 'Só as candidatas' })).not.toBeInTheDocument()
+  })
+})
+
+// F-0767 crit. 10, 14: the note's page says where the rule went, under today's
+// name, and on a base's note where it came from.
+describe('NoteDetail: linked bases', () => {
+  const ref = { backend: 'git@host:team/plat.git', branch: 'main', id: 'N-0005' }
+  const detail = (extra: Partial<Note>, promoted_base?: string) => ({
+    note: { ...note('N-0001', 'serves all'), ...extra },
+    doc: 'body',
+    errata: '',
+    promoted_base,
+  })
+
+  it('shows where it was promoted in place of the bare reason', async () => {
+    vi.mocked(fetchNote).mockResolvedValue(detail({ state: 'superseded', reason: 'promoted to a linked base', promoted_to: ref }, 'plat'))
+    render(<NoteDetail id="N-0001" />)
+    await screen.findByText('Levada para plat:N-0005')
+    expect(document.body.textContent).not.toContain('promoted to a linked base')
+  })
+
+  it('shows where a base note came from', async () => {
+    vi.mocked(fetchNote).mockResolvedValue(detail({ origin: { backend: 'git@host:team/app.git', branch: 'main', id: 'N-0002' } }))
+    render(<NoteDetail id="N-0001" />)
+    await screen.findByText('Veio de N-0002 de git@host:team/app.git, branch main')
   })
 })

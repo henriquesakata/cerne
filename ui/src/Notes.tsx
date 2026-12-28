@@ -505,7 +505,15 @@ export function NoteDetail({ id }: { id: string }) {
             {n.superseded_by.startsWith('RB-') ? <a href={entityHref(n.superseded_by) ?? undefined}>{t.notes.supersededBy(n.superseded_by)}</a> : t.notes.supersededBy(n.superseded_by)}
           </p>
         )}
-        {n.reason && <p className="feature-note">{t.common.reasonLabel} {n.reason}</p>}
+        {/* F-0767: where the rule went, under today's name, says more than the bare reason */}
+        {n.promoted_to ? (
+          <p className="feature-note">
+            {t.notes.promotedTo(data.promoted_base ? `${data.promoted_base}:${n.promoted_to.id}` : `${n.promoted_to.id} (${n.promoted_to.backend})`)}
+          </p>
+        ) : (
+          n.reason && <p className="feature-note">{t.common.reasonLabel} {n.reason}</p>
+        )}
+        {n.origin && <p className="feature-note">{t.notes.cameFrom(n.origin.id ?? '', n.origin.backend, n.origin.branch)}</p>}
         <ReviewLine kind="notes" id={n.id} review={n.review} active={n.state === 'active'} onKept={() => void load.reload()} />
         <DocAuthors writes={data.writes ?? []} inline />
       </header>

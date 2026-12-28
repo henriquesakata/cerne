@@ -824,6 +824,8 @@ type noteDetailResponse struct {
 	Unreviewed  bool                        `json:"unreviewed"`                  // F-0622
 	EnforcedBy  []app.Enforcement           `json:"enforced_by,omitempty"`       // F-0754
 	BaseRefs    map[string]app.CitedBaseDoc `json:"base_refs,omitempty"`         // F-0766
+	// PromotedBase is today's name of the base a promoted note points at (F-0767).
+	PromotedBase string `json:"promoted_base,omitempty"`
 }
 
 func handleNoteDetail(w http.ResponseWriter, repoDir, projDir, id string) {
@@ -852,7 +854,11 @@ func handleNoteDetail(w http.ResponseWriter, repoDir, projDir, id string) {
 		writeJSON(w, http.StatusInternalServerError, errorBody(err.Error()))
 		return
 	}
-	writeJSON(w, http.StatusOK, noteDetailResponse{BaseRefs: app.CitedBaseDocs(projDir, doc, errata), Note: n, Doc: doc, ContentHash: app.ContentHash([]byte(doc)), Errata: errata, Writes: writes, Unreviewed: app.NoteUnreviewed(repoDir, n),
+	promotedBase := ""
+	if n.PromotedTo != nil && projDir != "" {
+		promotedBase = app.BaseName(projDir, *n.PromotedTo)
+	}
+	writeJSON(w, http.StatusOK, noteDetailResponse{PromotedBase: promotedBase, BaseRefs: app.CitedBaseDocs(projDir, doc, errata), Note: n, Doc: doc, ContentHash: app.ContentHash([]byte(doc)), Errata: errata, Writes: writes, Unreviewed: app.NoteUnreviewed(repoDir, n),
 		ByChannel: app.NoteDeliveries(cache)[id].ByChannel, Recent: app.RecentNoteDeliveries(cache, id, n.When), EnforcedBy: enforcedBy(repoDir, projDir, id)})
 }
 
