@@ -3,6 +3,7 @@ package app
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -147,101 +148,126 @@ func (p promotion) take(row, was PromoteRow, by DocAuthor) (string, error) {
 		return "", errRowChanged()
 	}
 	var target store.Note
-	err = writeBase(p.projDir, p.base, func(base string) (string, error) {
-		notes, err := store.LoadAllNotes(base)
-		if err != nil {
-			return "", err
-		}
-		use := func(id string) bool {
-			i := slices.IndexFunc(notes, func(o store.Note) bool { return o.ID == id && o.State == domain.NoteActive })
-			if i >= 0 {
-				target = notes[i]
-			}
-			return i >= 0
-		}
-		if row.Action == PromotePoint {
-			if id := strings.TrimPrefix(row.Target.ID, p.base.Name+":"); !use(id) {
-				return "", failed("as_gone", map[string]string{"target": row.Target.ID},
-					fmt.Errorf("%w: %s is no longer in force", ErrPromoteChanged, row.Target.ID))
-			}
-			return "", nil
-		}
-		// The origin first: a note made by this same promotion is never refused
-		// as its own duplicate.
-		inForce, gone := p.created(notes, n.ID)
-		if len(inForce) > 0 {
-			diff, err := differences(base, inForce[0], n)
-			if err != nil {
-				return "", err
-			}
-			if len(diff) > 0 {
-				return "", failed("differs", p.differsValues(inForce[0], diff),
-					fmt.Errorf("%w: %s", ErrPromoteRefused, p.differsRefusal(inForce[0], diff)))
-			}
-			target = inForce[0]
-			return "", nil
-		}
-		if len(gone) > 0 {
-			code, values := p.goneValues(gone[len(gone)-1])
-			return "", failed(code, values, fmt.Errorf("%w: %s", ErrPromoteRefused, p.goneRefusal(gone[len(gone)-1])))
-		}
-		var similar []PromoteBaseNote
-		for _, o := range similarNotes(notes, n.Title, nil) {
-			similar = append(similar, p.qualified(o))
-		}
-		if id := unseen(was.Similar, similar); id != "" {
-			return "", similarArrived(p.base.Name, id)
-		}
-		if slices.Contains(n.Components, domain.GlossaryComponent) {
-			if id := glossaryTaken(notes, n.Title); id != "" {
-				return "", failed("glossary", map[string]string{"term": n.Title, "target": p.base.Name + ":" + id},
-					fmt.Errorf("%w: the glossary of %s already has the term %q (%s:%s)", ErrPromoteRefused, p.base.Name, n.Title, p.base.Name, id))
-			}
-		}
-		origin := store.BaseRef{Backend: baseRefOf(p.projDir, p.ownURL), Branch: p.ownBranch, ID: n.ID}
-		target, err = createNoteLocked(base, noteInput{title: n.Title, body: n.body, facets: n.Facets, components: n.Components,
-			gist: n.Gist, questions: n.Questions, force: row.Force, by: by, origin: &origin})
-		if err != nil {
-			return "", err
-		}
-		return fmt.Sprintf("cerne: create %s (%s)", target.ID, target.Title), nil
+	err = writeBase(p.projDir, p.base, func(base string) (msg string, err error) {
+		target, msg, err = p.writeRule(base, row, was, n, by)
+		return msg, err
 	})
 	if err != nil {
 		return "", err
 	}
 	qualified := p.base.Name + ":" + target.ID
-	err = p.end(n, target, row.Keeps)
-	var why *PromoteError
+	if err := p.end(n, target, row.Keeps); err != nil {
+		return "", p.endFailure(err, row.Action, qualified)
+	}
+	return qualified, nil
+}
+
+// writeRule finds the rule of row in the base at its tip, or creates it from n;
+// the message is the commit's, "" when nothing was written. The caller holds
+// the base's lock.
+func (p promotion) writeRule(base string, row, was PromoteRow, n promoted, by DocAuthor) (store.Note, string, error) {
+	notes, err := store.LoadAllNotes(base)
+	if err != nil {
+		return store.Note{}, "", err
+	}
+	if row.Action == PromotePoint {
+		i := slices.IndexFunc(notes, func(o store.Note) bool {
+			return p.base.Name+":"+o.ID == row.Target.ID && o.State == domain.NoteActive
+		})
+		if i < 0 {
+			return store.Note{}, "", failed("as_gone", map[string]string{"target": row.Target.ID},
+				fmt.Errorf("%w: %s is no longer in force", ErrPromoteChanged, row.Target.ID))
+		}
+		return notes[i], "", nil
+	}
+	// The origin first: a note made by this same promotion is never refused as
+	// its own duplicate.
+	if made, err := p.alreadyMade(base, notes, n); made != nil || err != nil {
+		if err != nil {
+			return store.Note{}, "", err
+		}
+		return *made, "", nil
+	}
+	if err := p.refusedAtTip(notes, was, n); err != nil {
+		return store.Note{}, "", err
+	}
+	origin := store.BaseRef{Backend: baseRefOf(p.projDir, p.ownURL), Branch: p.ownBranch, ID: n.ID}
+	target, err := createNoteLocked(base, noteInput{title: n.Title, body: n.body, facets: n.Facets, components: n.Components,
+		gist: n.Gist, questions: n.Questions, force: row.Force, by: by, origin: &origin})
+	if err != nil {
+		return store.Note{}, "", err
+	}
+	return target, fmt.Sprintf("cerne: create %s (%s)", target.ID, target.Title), nil
+}
+
+// alreadyMade is the base's note an earlier run made from n, nil for none. One
+// that says something else, or is no longer in force, is refused.
+func (p promotion) alreadyMade(base string, notes []store.Note, n promoted) (*store.Note, error) {
+	inForce, gone := p.created(notes, n.ID)
 	switch {
-	case err == nil:
-		return qualified, nil
-	case errors.Is(err, errPromotedElsewhere):
-		why = &PromoteError{PromoteFailure{Code: "promoted_elsewhere"}, fmt.Errorf("%w; retire %s, the copy just made, in %s", err, qualified, p.base.Name)}
-		if row.Action == PromotePoint {
-			why.Code, why.err = "promoted_elsewhere_point", fmt.Errorf("%w; %s was already a note of %s and stays", err, qualified, p.base.Name)
+	case len(inForce) > 0:
+		diff, err := differences(base, inForce[0], n)
+		if err != nil {
+			return nil, err
 		}
-		var at *PromoteError
-		if errors.As(err, &at) {
-			why.Values = at.Values
+		if len(diff) > 0 {
+			return nil, failed("differs", p.differsValues(inForce[0], diff),
+				fmt.Errorf("%w: %s", ErrPromoteRefused, p.differsRefusal(inForce[0], diff)))
 		}
-	default:
-		why = &PromoteError{PromoteFailure{Code: "end_failed"}, fmt.Errorf("the rule is in the base as %s, the end here failed; run the command again: %w", qualified, err)}
-		var at *PromoteError
-		if errors.As(err, &at) {
-			why.Code, why.Values = "end_"+at.Code, at.Values
+		return &inForce[0], nil
+	case len(gone) > 0:
+		last := gone[len(gone)-1]
+		code, values := p.goneValues(last)
+		return nil, failed(code, values, fmt.Errorf("%w: %s", ErrPromoteRefused, p.goneRefusal(last)))
+	}
+	return nil, nil
+}
+
+// refusedAtTip is what the base, at its tip, has against creating n that the
+// table did not show.
+func (p promotion) refusedAtTip(notes []store.Note, was PromoteRow, n promoted) error {
+	var similar []PromoteBaseNote
+	for _, o := range similarNotes(notes, n.Title, nil) {
+		similar = append(similar, p.qualified(o))
+	}
+	if id := unseen(was.Similar, similar); id != "" {
+		return similarArrived(p.base.Name, id)
+	}
+	if slices.Contains(n.Components, domain.GlossaryComponent) {
+		if id := glossaryTaken(notes, n.Title); id != "" {
+			return failed("glossary", map[string]string{"term": n.Title, "target": p.base.Name + ":" + id},
+				fmt.Errorf("%w: the glossary of %s already has the term %q (%s:%s)", ErrPromoteRefused, p.base.Name, n.Title, p.base.Name, id))
 		}
 	}
-	if why.Values == nil {
-		why.Values = map[string]string{}
+	return nil
+}
+
+// endFailure is what to say when the rule is in the base as qualified and the
+// project's note could not be ended.
+func (p promotion) endFailure(err error, action, qualified string) error {
+	why := &PromoteError{PromoteFailure{Code: "end_failed"}, fmt.Errorf("the rule is in the base as %s, the end here failed; run the command again: %w", qualified, err)}
+	var at *PromoteError
+	coded := errors.As(err, &at)
+	switch {
+	case errors.Is(err, errPromotedElsewhere) && action == PromotePoint:
+		why.Code, why.err = "promoted_elsewhere_point", fmt.Errorf("%w; %s was already a note of %s and stays", err, qualified, p.base.Name)
+	case errors.Is(err, errPromotedElsewhere):
+		why.Code, why.err = "promoted_elsewhere", fmt.Errorf("%w; retire %s, the copy just made, in %s", err, qualified, p.base.Name)
+	case coded:
+		why.Code = "end_" + at.Code
+	}
+	why.Values = map[string]string{}
+	if coded {
+		maps.Copy(why.Values, at.Values)
 	}
 	why.Values["copy"], why.Values["base"] = qualified, p.base.Name
-	return "", why
+	return why
 }
 
 // end is what happens to the project's note once target is published: retired
 // with its address, or, when it warns by itself, one line pointing at it. It
-// reads the note's errata and warnings as they are now, under the project's
-// lock; shown is what the table said keeps it in force.
+// reads the note as it is now, under the project's lock; shown is what the
+// table said keeps it in force.
 func (p promotion) end(seen promoted, target store.Note, shown []string) error {
 	ref := baseRef(p.projDir, p.base)
 	ref.ID = target.ID
@@ -253,31 +279,8 @@ func (p promotion) end(seen promoted, target store.Note, shown []string) error {
 		if n.PromotedTo != nil && *n.PromotedTo == ref {
 			return "", nil // another run ended it
 		}
-		if n.PromotedTo != nil {
-			return "", failed("", refValues(p.projDir, *n.PromotedTo, map[string]string{}),
-				fmt.Errorf("%w: %s went to %s", errPromotedElsewhere, n.ID, BaseRefLabel(p.projDir, *n.PromotedTo)))
-		}
-		if n.State != domain.NoteActive || n.sum() != seen.sum() {
-			return "", ErrPromoteChanged
-		}
-		if open, err := p.openErratum(n.ID); err != nil {
+		if err := p.stillAsSeen(n, seen, shown); err != nil {
 			return "", err
-		} else if open {
-			return "", failed("erratum", map[string]string{"id": n.ID},
-				fmt.Errorf("%w: %s now has an erratum that is not in the text", ErrPromoteChanged, n.ID))
-		}
-		marks, err := p.marks()
-		if err != nil {
-			return "", err
-		}
-		_, keeps := p.warns(n.Note, marks)
-		if !slices.Equal(keeps, shown) {
-			has := "nothing that warns by itself"
-			if len(keeps) > 0 {
-				has = strings.Join(keeps, ", ")
-			}
-			return "", failed("warns", map[string]string{"id": n.ID, "keeps": strings.Join(keeps, ",")},
-				fmt.Errorf("%w: %s now has %s, so what happens to it here is not what was shown", ErrPromoteChanged, n.ID, has))
 		}
 		note := n.Note
 		note.PromotedTo, note.CandidateFor = &ref, nil
@@ -285,31 +288,12 @@ func (p promotion) end(seen promoted, target store.Note, shown []string) error {
 			map[string]string{"backend": ref.Backend, "branch": ref.Branch, "id": ref.ID}, EventActor())); err != nil {
 			return "", err
 		}
-		if len(keeps) == 0 {
-			if err := retireNote(p.repoDir, note, domain.NoteSuperseded, "", "promoted to a linked base"); err != nil {
-				return "", err
-			}
-			return "cerne: promote " + note.ID, nil
+		if len(shown) == 0 {
+			err = retireNote(p.repoDir, note, domain.NoteSuperseded, "", "promoted to a linked base")
+		} else {
+			err = p.leaveLine(note, target)
 		}
-		line := fmt.Sprintf("%s %s:%s: %s.", doclang.Display(doclang.PromotedRule, store.DocsLanguage(p.repoDir)),
-			p.base.Name, target.ID, strings.TrimRight(plainLine(target.Title), "."))
-		old, err := store.ReviewContentHash(p.repoDir, "note", note.ID)
 		if err != nil {
-			return "", err
-		}
-		if err := writeNoteBody(p.repoDir, note.ID, note.Title, line); err != nil {
-			return "", err
-		}
-		note.UpdatedAt = time.Now().UTC()
-		if note.ByAgent { // a person just decided on this text (F-0622)
-			if note.PersonReviewed, err = store.ReviewContentHash(p.repoDir, "note", note.ID); err != nil {
-				return "", err
-			}
-		}
-		if err := store.SaveNote(p.repoDir, note); err != nil {
-			return "", err
-		}
-		if err := p.keepChecked(note.ID, old); err != nil {
 			return "", err
 		}
 		return "cerne: promote " + note.ID, nil
@@ -318,6 +302,61 @@ func (p promotion) end(seen promoted, target store.Note, shown []string) error {
 		return nil
 	}
 	return err
+}
+
+// stillAsSeen refuses to end n when it is no longer what the table showed:
+// ended elsewhere, edited, with an erratum, or warning by itself otherwise.
+func (p promotion) stillAsSeen(n, seen promoted, shown []string) error {
+	if n.PromotedTo != nil {
+		return failed("", refValues(p.projDir, *n.PromotedTo, map[string]string{}),
+			fmt.Errorf("%w: %s went to %s", errPromotedElsewhere, n.ID, BaseRefLabel(p.projDir, *n.PromotedTo)))
+	}
+	if n.State != domain.NoteActive || n.sum() != seen.sum() {
+		return ErrPromoteChanged
+	}
+	if open, err := p.openErratum(n.ID); err != nil {
+		return err
+	} else if open {
+		return failed("erratum", map[string]string{"id": n.ID},
+			fmt.Errorf("%w: %s now has an erratum that is not in the text", ErrPromoteChanged, n.ID))
+	}
+	marks, err := p.marks()
+	if err != nil {
+		return err
+	}
+	_, keeps := p.warns(n.Note, marks)
+	if slices.Equal(keeps, shown) {
+		return nil
+	}
+	has := "nothing that warns by itself"
+	if len(keeps) > 0 {
+		has = strings.Join(keeps, ", ")
+	}
+	return failed("warns", map[string]string{"id": n.ID, "keeps": strings.Join(keeps, ",")},
+		fmt.Errorf("%w: %s now has %s, so what happens to it here is not what was shown", ErrPromoteChanged, n.ID, has))
+}
+
+// leaveLine keeps note in force as one line pointing at target of the base.
+func (p promotion) leaveLine(note, target store.Note) error {
+	line := fmt.Sprintf("%s %s:%s: %s.", doclang.Display(doclang.PromotedRule, store.DocsLanguage(p.repoDir)),
+		p.base.Name, target.ID, strings.TrimRight(plainLine(target.Title), "."))
+	old, err := store.ReviewContentHash(p.repoDir, "note", note.ID)
+	if err != nil {
+		return err
+	}
+	if err := writeNoteBody(p.repoDir, note.ID, note.Title, line); err != nil {
+		return err
+	}
+	note.UpdatedAt = time.Now().UTC()
+	if note.ByAgent { // a person just decided on this text (F-0622)
+		if note.PersonReviewed, err = store.ReviewContentHash(p.repoDir, "note", note.ID); err != nil {
+			return err
+		}
+	}
+	if err := store.SaveNote(p.repoDir, note); err != nil {
+		return err
+	}
+	return p.keepChecked(note.ID, old)
 }
 
 // keepChecked carries over the checks that read note id as it was (hash old):

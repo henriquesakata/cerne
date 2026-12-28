@@ -310,11 +310,8 @@ func showEntity(cmd *cobra.Command, ctx projCtx, id, doc string, asJSON, all boo
 			return err
 		}
 	}
-	if base == nil && res.kind == "note" {
-		res.entity = withLinked(res.entity, ctx.projDir)
-	}
 	if base == nil && (res.kind == "note" || res.kind == "decision") {
-		res.enforced = app.Enforcements(ctx.repoDir, ctx.projDir, id, enforceMarks(ctx))
+		res.addProject(ctx, id)
 	}
 	er, err := store.LoadErrata(ctx.repoDir, id)
 	if err != nil {
@@ -833,11 +830,16 @@ func readRealDoc(path string) string {
 	return strings.TrimRight(string(data), "\n")
 }
 
-func (r showResult) renderText(w io.Writer) { r.render(w, nil) }
+// addProject adds what only this project says of its own note or decision: the
+// checks that enforce it and, of a note, its lines about linked bases (F-0767).
+func (r *showResult) addProject(ctx projCtx, id string) {
+	r.enforced = app.Enforcements(ctx.repoDir, ctx.projDir, id, enforceMarks(ctx))
+	r.entity = withLinked(r.entity, ctx.projDir)
+}
 
-// render is renderText with linked, the lines of a note about linked bases
-// (F-0767), in its header.
-func (r showResult) render(w io.Writer, linked []string) {
+// renderText prints the entity; linked are the lines of a note about linked
+// bases, for its header (F-0767).
+func (r showResult) renderText(w io.Writer, linked ...string) {
 	switch e := r.entity.(type) {
 	case store.Feature:
 		fmt.Fprintf(w, "%s  %s  [%s]  %s\n", e.ID, r.kind, e.State, e.Title)
@@ -929,10 +931,7 @@ func (r showResult) render(w io.Writer, linked []string) {
 		writeSkill(w, e.Skill)
 		writeEnforcements(w, r.enforced)
 		writeReview(w, e.State == domain.NoteActive, e.Review)
-		writeSuccession(w, e.SupersededBy, e.Reason)
-		for _, line := range linked {
-			fmt.Fprintln(w, line)
-		}
+		writeSuccession(w, e.SupersededBy, e.Reason, linked...)
 		writeWriters(w, r.writes)
 	case store.Runbook:
 		fmt.Fprintf(w, "%s  %s  [%s]  %s\n", e.ID, r.kind, e.State, e.Title)
@@ -1051,10 +1050,8 @@ func (r showResult) render(w io.Writer, linked []string) {
 		return
 	case noteShow:
 		r.entity = e.Note
-		r.render(w, e.Linked)
-		if len(e.Supersedes) > 0 {
-			fmt.Fprintf(w, "supersedes: %s\n", strings.Join(e.Supersedes, ", "))
-		}
+		r.renderText(w, e.Linked...)
+		writeSupersedes(w, e.Supersedes)
 		return
 	case store.Caveat:
 		fmt.Fprintf(w, "%s  %s  [%s]  %s\n", e.ID, r.kind, e.State, e.Title)
@@ -1175,12 +1172,21 @@ func writeReview(w io.Writer, active bool, rv *store.Review) {
 	}
 }
 
-func writeSuccession(w io.Writer, supersededBy, reason string) {
+func writeSuccession(w io.Writer, supersededBy, reason string, linked ...string) {
 	if supersededBy != "" {
 		fmt.Fprintf(w, "superseded by: %s\n", supersededBy)
 	}
 	if reason != "" {
 		fmt.Fprintf(w, "reason: %s\n", reason)
+	}
+	for _, line := range linked {
+		fmt.Fprintln(w, line)
+	}
+}
+
+func writeSupersedes(w io.Writer, ids []string) {
+	if len(ids) > 0 {
+		fmt.Fprintf(w, "supersedes: %s\n", strings.Join(ids, ", "))
 	}
 }
 

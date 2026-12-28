@@ -348,65 +348,93 @@ func (p promotion) warns(n store.Note, marks []lint.EnforceMark) (notSent, keeps
 	return notSent, keeps
 }
 
+// refuse adds a reason against the row; force says --force passes it.
+func (r *PromoteRow) refuse(force bool, code string, values map[string]string, format string, args ...any) {
+	r.Refusals = append(r.Refusals, PromoteRefusal{code, values, fmt.Sprintf(format, args...), force})
+}
+
 // fill completes row, gathering every reason against it rather than the first.
 func (p promotion) fill(row *PromoteRow, as string, baseNotes []store.Note, use map[string]map[string]int, marks []lint.EnforceMark) error {
 	n, err := p.load(row.ID)
 	if errors.Is(err, store.ErrNotFound) {
-		row.Refusals = append(row.Refusals, PromoteRefusal{Code: "not_found", Text: "no such note in this project"})
+		row.refuse(false, "not_found", nil, "no such note in this project")
 		return nil
 	}
 	if err != nil {
 		return err
 	}
 	row.Title, row.Sum = n.Title, n.sum()
-	refuse := func(force bool, code string, values map[string]string, format string, args ...any) {
-		row.Refusals = append(row.Refusals, PromoteRefusal{code, values, fmt.Sprintf(format, args...), force})
-	}
-	val := func(kv ...string) map[string]string {
-		m := map[string]string{}
-		for i := 0; i < len(kv); i += 2 {
-			m[kv[i]] = kv[i+1]
-		}
-		return m
-	}
-	byID := func(id string) *PromoteBaseNote {
-		i := slices.IndexFunc(baseNotes, func(o store.Note) bool { return o.ID == id })
-		if i < 0 {
-			return nil
-		}
-		q := p.qualified(baseNotes[i])
-		return &q
-	}
 	if r := n.PromotedTo; r != nil && sameBackend(*r, p.base.Backend, p.base.Branch, p.projDir) {
 		row.Action = PromoteDone
-		if row.Target = byID(r.ID); row.Target == nil {
+		if row.Target = p.find(baseNotes, r.ID); row.Target == nil {
 			row.Target = &PromoteBaseNote{ID: p.base.Name + ":" + r.ID}
 		}
 		return nil
 	}
+	if err := p.refuseNote(row, n); err != nil {
+		return err
+	}
+	if err := p.choose(row, as, n, baseNotes); err != nil {
+		return err
+	}
+	for _, o := range similarNotes(baseNotes, n.Title, nil) {
+		if row.Target == nil || row.Target.ID != p.base.Name+":"+o.ID {
+			row.Similar = append(row.Similar, p.qualified(o))
+		}
+	}
+	if row.Action == PromoteCreate {
+		if len(row.Similar) == 0 {
+			row.ByWords, row.NoIndex = p.byWords(n, baseNotes)
+		}
+		p.refuseCreate(row, n, baseNotes, use)
+	}
+	row.NotSent, row.Keeps = p.warns(n.Note, marks)
+	for _, id := range n.Informs {
+		row.NotSent = append(row.NotSent, "link "+id)
+	}
+	row.OnlyHere = citedOnlyHere(p.projDir, n.ID, n.Title+"\n"+n.body)
+	return nil
+}
+
+// find is note id of the base, nil when it has none.
+func (p promotion) find(baseNotes []store.Note, id string) *PromoteBaseNote {
+	i := slices.IndexFunc(baseNotes, func(o store.Note) bool { return o.ID == id })
+	if i < 0 {
+		return nil
+	}
+	q := p.qualified(baseNotes[i])
+	return &q
+}
+
+// refuseNote adds what the project's note itself has against being promoted.
+func (p promotion) refuseNote(row *PromoteRow, n promoted) error {
 	switch {
 	case n.State != domain.NoteActive && n.SupersededBy != "":
-		refuse(false, "superseded", val("by", n.SupersededBy), "superseded by %s: only a note in force is promoted", n.SupersededBy)
+		row.refuse(false, "superseded", map[string]string{"by": n.SupersededBy}, "superseded by %s: only a note in force is promoted", n.SupersededBy)
 	case n.State != domain.NoteActive:
-		refuse(false, "retired", nil, "retired: only a note in force is promoted")
+		row.refuse(false, "retired", nil, "retired: only a note in force is promoted")
 	case n.PromotedTo != nil:
-		refuse(false, "already_promoted", refValues(p.projDir, *n.PromotedTo, val()), "already promoted to %s", BaseRefLabel(p.projDir, *n.PromotedTo))
+		row.refuse(false, "already_promoted", refValues(p.projDir, *n.PromotedTo, map[string]string{}), "already promoted to %s", BaseRefLabel(p.projDir, *n.PromotedTo))
 	}
-	if open, err := p.openErratum(n.ID); err != nil {
-		return err
-	} else if open {
-		refuse(false, "erratum", val("id", n.ID), "it has an erratum that is not in the text, so the base would publish the wrong version: put the corrected text in a file, run cerne note supersede %s with --file and --reason, and promote the successor, which keeps the mark", n.ID)
+	open, err := p.openErratum(n.ID)
+	if open {
+		row.refuse(false, "erratum", map[string]string{"id": n.ID}, "it has an erratum that is not in the text, so the base would publish the wrong version: put the corrected text in a file, run cerne note supersede %s with --file and --reason, and promote the successor, which keeps the mark", n.ID)
 	}
+	return err
+}
 
+// choose sets what is done with the row: point at the note the person named,
+// finish an earlier run, or create.
+func (p promotion) choose(row *PromoteRow, as string, n promoted, baseNotes []store.Note) error {
 	inForce, gone := p.created(baseNotes, n.ID)
 	switch {
 	case as != "":
 		row.Action = PromotePoint
-		switch t := byID(as); {
+		switch t := p.find(baseNotes, as); {
 		case t == nil:
-			refuse(false, "as_unknown", val("target", p.base.Name+":"+as), "%s:%s is not a note of %s", p.base.Name, as, p.base.Name)
+			row.refuse(false, "as_unknown", map[string]string{"target": p.base.Name + ":" + as}, "%s:%s is not a note of %s", p.base.Name, as, p.base.Name)
 		case !slices.ContainsFunc(baseNotes, func(o store.Note) bool { return o.ID == as && o.State == domain.NoteActive }):
-			refuse(false, "as_gone", val("target", t.ID), "%s is no longer in force in %s", t.ID, p.base.Name)
+			row.refuse(false, "as_gone", map[string]string{"target": t.ID}, "%s is no longer in force in %s", t.ID, p.base.Name)
 		default:
 			row.Target = t
 		}
@@ -419,54 +447,45 @@ func (p promotion) fill(row *PromoteRow, as string, baseNotes []store.Note, use 
 			return err
 		}
 		if len(diff) > 0 {
-			refuse(false, "differs", p.differsValues(inForce[0], diff), "%s", p.differsRefusal(inForce[0], diff))
+			row.refuse(false, "differs", p.differsValues(inForce[0], diff), "%s", p.differsRefusal(inForce[0], diff))
 		}
 	case len(gone) > 0:
 		code, values := p.goneValues(gone[len(gone)-1])
-		refuse(false, code, values, "%s", p.goneRefusal(gone[len(gone)-1]))
+		row.refuse(false, code, values, "%s", p.goneRefusal(gone[len(gone)-1]))
 	}
-
-	for _, o := range similarNotes(baseNotes, n.Title, nil) {
-		if row.Target == nil || row.Target.ID != p.base.Name+":"+o.ID {
-			row.Similar = append(row.Similar, p.qualified(o))
-		}
-	}
-	if row.Action == PromoteCreate && len(row.Similar) == 0 {
-		row.ByWords, row.NoIndex = p.byWords(n, baseNotes)
-	}
-	if row.Action == PromoteCreate {
-		if len(row.Similar) > 0 {
-			refuse(true, "similar", val("target", row.Similar[0].ID, "title", row.Similar[0].Title), "similar to %s (%s): point at it with --as %s, or create this one anyway with --force", row.Similar[0].ID, row.Similar[0].Title, row.Similar[0].ID)
-		}
-		var nears []*NearComponentError
-		var words []string // the components in the words of the base
-		for _, c := range n.Components {
-			var near *NearComponentError
-			if errors.As(checkNear([]string{c}, use), &near) {
-				nears, c = append(nears, near), near.Near
-			}
-			if !slices.Contains(words, c) {
-				words = append(words, c)
-			}
-		}
-		for _, near := range nears {
-			// --force: this project may still use its own word on other notes.
-			retag := fmt.Sprintf("cerne note retag %s --component %s --force", n.ID, strings.Join(words, ","))
-			refuse(true, "near_component", val("component", near.Component, "near", near.Near, "retag", retag), "component %q is close to %q of %s: give the note here the word of %s (%s), or create it with this one with --force", near.Component, near.Near, p.base.Name, p.base.Name, retag)
-		}
-		if slices.Contains(n.Components, domain.GlossaryComponent) {
-			if taken := glossaryTaken(baseNotes, n.Title); taken != "" {
-				refuse(false, "glossary", val("term", n.Title, "target", p.base.Name+":"+taken), "the glossary of %s already has the term %q (%s:%s): point at it with --as %s:%s", p.base.Name, n.Title, p.base.Name, taken, p.base.Name, taken)
-			}
-		}
-	}
-
-	row.NotSent, row.Keeps = p.warns(n.Note, marks)
-	for _, id := range n.Informs {
-		row.NotSent = append(row.NotSent, "link "+id)
-	}
-	row.OnlyHere = citedOnlyHere(p.projDir, n.ID, n.Title+"\n"+n.body)
 	return nil
+}
+
+// refuseCreate adds what the base has against a new note made from n.
+func (p promotion) refuseCreate(row *PromoteRow, n promoted, baseNotes []store.Note, use map[string]map[string]int) {
+	if len(row.Similar) > 0 {
+		o := row.Similar[0]
+		row.refuse(true, "similar", map[string]string{"target": o.ID, "title": o.Title}, "similar to %s (%s): point at it with --as %s, or create this one anyway with --force", o.ID, o.Title, o.ID)
+	}
+	var nears []*NearComponentError
+	var words []string // the components in the words of the base
+	for _, c := range n.Components {
+		var near *NearComponentError
+		if errors.As(checkNear([]string{c}, use), &near) {
+			nears, c = append(nears, near), near.Near
+		}
+		if !slices.Contains(words, c) {
+			words = append(words, c)
+		}
+	}
+	for _, near := range nears {
+		// --force: this project may still use its own word on other notes.
+		retag := fmt.Sprintf("cerne note retag %s --component %s --force", n.ID, strings.Join(words, ","))
+		row.refuse(true, "near_component", map[string]string{"component": near.Component, "near": near.Near, "retag": retag},
+			"component %q is close to %q of %s: give the note here the word of %s (%s), or create it with this one with --force", near.Component, near.Near, p.base.Name, p.base.Name, retag)
+	}
+	if !slices.Contains(n.Components, domain.GlossaryComponent) {
+		return
+	}
+	if taken := glossaryTaken(baseNotes, n.Title); taken != "" {
+		q := p.base.Name + ":" + taken
+		row.refuse(false, "glossary", map[string]string{"term": n.Title, "target": q}, "the glossary of %s already has the term %q (%s): point at it with --as %s", p.base.Name, n.Title, q, q)
+	}
 }
 
 // glossaryTaken is the id of the base's glossary note that has term, or forbids

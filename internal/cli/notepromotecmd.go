@@ -182,25 +182,39 @@ func runNotePromote(cmd *cobra.Command, dir string, ids []string, o promoteOpts)
 		fmt.Fprintln(w, "Nothing was written (--dry-run).")
 		return nil
 	}
-	if !o.yes && !promotable(table) {
-		return errors.New("nothing to promote: see the reasons above")
-	}
 	if !o.yes {
-		in := cmd.InOrStdin()
-		if !promoteInteractive(in) {
-			return errors.New("nothing was written: without a terminal to ask, read the table and run again with --yes")
+		if !promotable(table) {
+			return errors.New("nothing to promote: see the reasons above")
 		}
-		fmt.Fprint(w, "Proceed? [y/N] ")
-		line, _ := bufio.NewReader(in).ReadString('\n')
-		if a := strings.ToLower(strings.TrimSpace(line)); a != "y" && a != "yes" {
-			fmt.Fprintln(w, "Cancelled. Nothing was written.")
-			return nil
+		if ok, err := confirmPromote(cmd); !ok {
+			return err
 		}
 	}
 	results, err := app.Promote(ctx.repoDir, ctx.projDir, table)
 	if err != nil {
 		return err
 	}
+	return printPromoted(w, results, o.to)
+}
+
+// confirmPromote asks the person who read the table.
+func confirmPromote(cmd *cobra.Command) (bool, error) {
+	in, w := cmd.InOrStdin(), cmd.OutOrStdout()
+	if !promoteInteractive(in) {
+		return false, errors.New("nothing was written: without a terminal to ask, read the table and run again with --yes")
+	}
+	fmt.Fprint(w, "Proceed? [y/N] ")
+	line, _ := bufio.NewReader(in).ReadString('\n')
+	if a := strings.ToLower(strings.TrimSpace(line)); a != "y" && a != "yes" {
+		fmt.Fprintln(w, "Cancelled. Nothing was written.")
+		return false, nil
+	}
+	return true, nil
+}
+
+// printPromoted prints what was done with each note; a note not promoted is an
+// error of the command.
+func printPromoted(w io.Writer, results []app.PromoteResult, to string) error {
 	var failed []error
 	for _, r := range results {
 		if r.Err != nil {
@@ -208,7 +222,7 @@ func runNotePromote(cmd *cobra.Command, dir string, ids []string, o promoteOpts)
 			failed = append(failed, r.Err)
 			continue
 		}
-		fmt.Fprintln(w, r.Line(o.to))
+		fmt.Fprintln(w, r.Line(to))
 	}
 	if len(failed) > 0 {
 		return fmt.Errorf("%d of %d notes not promoted: %w", len(failed), len(results), failed[0])
@@ -230,61 +244,67 @@ func printPromoteTable(w io.Writer, t app.PromoteTable) {
 	}
 	for _, r := range t.Rows {
 		fmt.Fprintf(w, "\n%s  %s\n", r.ID, r.Title)
-		target := ""
-		if r.Target != nil {
-			target = strings.TrimSpace(r.Target.ID + "  " + r.Target.Title)
-		}
 		// A refused row says why, then what helps to choose: nothing of what
 		// would happen to it.
 		refused := r.Blocked()
 		if refused {
 			printRefusals(w, r)
-		}
-		switch r.Action {
-		case app.PromoteCreate:
-			if r.Title != "" && !refused {
-				fmt.Fprintf(w, "  in %s: create a new note\n", t.Base)
-			}
-		case app.PromotePoint:
-			if target != "" && !refused {
-				fmt.Fprintf(w, "  in %s: point at %s\n", t.Base, target)
-			}
-		case app.PromoteFinish:
-			if !refused {
-				fmt.Fprintf(w, "  in %s: already created as %s; only the end here is left\n", t.Base, target)
-			}
-		case app.PromoteDone:
-			fmt.Fprintf(w, "  already promoted as %s: nothing to do\n", r.Target.ID)
+		} else {
+			printPromoteAction(w, t.Base, r)
 		}
 		if r.Title != "" && r.Action != app.PromoteDone {
-			switch {
-			case r.Action != app.PromoteCreate: // the person or an earlier run chose
-			case len(r.Similar) > 0:
-				fmt.Fprintf(w, "  closest there: %s  %s\n", r.Similar[0].ID, r.Similar[0].Title)
-			case r.ByWords != nil:
-				fmt.Fprintf(w, "  closest there: %s  %s (by its words)\n", r.ByWords.ID, r.ByWords.Title)
-			case r.NoIndex:
-				fmt.Fprintln(w, "  closest there: not looked for, the base has no index to ask")
-			case !refused:
-				fmt.Fprintln(w, "  closest there: none found")
-			}
-			if !refused {
-				if len(r.Keeps) > 0 {
-					fmt.Fprintf(w, "  here: stays in force as one line pointing there (it has %s)\n", strings.Join(r.Keeps, ", "))
-				} else {
-					fmt.Fprintln(w, "  here: retired, with the address of the base's note")
-				}
-				if len(r.NotSent) > 0 {
-					fmt.Fprintf(w, "  does not go: %s\n", strings.Join(r.NotSent, " · "))
-				}
-			}
-			if len(r.OnlyHere) > 0 {
-				fmt.Fprintf(w, "  only in this project: %s\n", strings.Join(r.OnlyHere, " · "))
-			}
+			printPromoteFacts(w, r, refused)
 		}
 		if !refused {
 			printRefusals(w, r)
 		}
+	}
+}
+
+// printPromoteAction prints what is done in the base with row r.
+func printPromoteAction(w io.Writer, base string, r app.PromoteRow) {
+	target := ""
+	if r.Target != nil {
+		target = strings.TrimSpace(r.Target.ID + "  " + r.Target.Title)
+	}
+	switch r.Action {
+	case app.PromoteCreate:
+		fmt.Fprintf(w, "  in %s: create a new note\n", base)
+	case app.PromotePoint:
+		fmt.Fprintf(w, "  in %s: point at %s\n", base, target)
+	case app.PromoteFinish:
+		fmt.Fprintf(w, "  in %s: already created as %s; only the end here is left\n", base, target)
+	case app.PromoteDone:
+		fmt.Fprintf(w, "  already promoted as %s: nothing to do\n", r.Target.ID)
+	}
+}
+
+// printPromoteFacts prints the closest note of the base, what happens to the
+// note here and what a reader of the base will not have.
+func printPromoteFacts(w io.Writer, r app.PromoteRow, refused bool) {
+	switch {
+	case r.Action != app.PromoteCreate: // the person or an earlier run chose
+	case len(r.Similar) > 0:
+		fmt.Fprintf(w, "  closest there: %s  %s\n", r.Similar[0].ID, r.Similar[0].Title)
+	case r.ByWords != nil:
+		fmt.Fprintf(w, "  closest there: %s  %s (by its words)\n", r.ByWords.ID, r.ByWords.Title)
+	case r.NoIndex:
+		fmt.Fprintln(w, "  closest there: not looked for, the base has no index to ask")
+	case !refused:
+		fmt.Fprintln(w, "  closest there: none found")
+	}
+	if !refused {
+		if len(r.Keeps) > 0 {
+			fmt.Fprintf(w, "  here: stays in force as one line pointing there (it has %s)\n", strings.Join(r.Keeps, ", "))
+		} else {
+			fmt.Fprintln(w, "  here: retired, with the address of the base's note")
+		}
+		if len(r.NotSent) > 0 {
+			fmt.Fprintf(w, "  does not go: %s\n", strings.Join(r.NotSent, " · "))
+		}
+	}
+	if len(r.OnlyHere) > 0 {
+		fmt.Fprintf(w, "  only in this project: %s\n", strings.Join(r.OnlyHere, " · "))
 	}
 }
 

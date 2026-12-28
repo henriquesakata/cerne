@@ -319,12 +319,6 @@ func handleState(w http.ResponseWriter, repoDir, projDir string) {
 	if proj.Modules == nil {
 		proj.Modules = []string{} // contract: modules is always a list
 	}
-	stale := []string{}
-	for _, f := range features {
-		if changed, _, _ := lint.SpecChangedAfterApproval(repoDir, f); changed {
-			stale = append(stale, f.ID)
-		}
-	}
 	writeJSON(w, http.StatusOK, stateResponse{
 		Project:            proj,
 		Features:           features,
@@ -340,12 +334,24 @@ func handleState(w http.ResponseWriter, repoDir, projDir string) {
 		Capabilities:       capabilities,
 		OpenClarifications: countOpenClarifications(repoDir),
 		ActiveWork:         activeWorkByRef(repoDir),
-		StaleApprovals:     stale,
+		StaleApprovals:     staleApprovals(repoDir, features),
 		Gauntlet:           gauntletMode(projDir),
 		FirstSteps:         firstSteps(repoDir, knowledge),
 		Knowledge:          knowledge,
 		LocalBackend:       localBackend(projDir),
 	})
+}
+
+// staleApprovals lists the features whose spec changed after the approval;
+// never nil.
+func staleApprovals(repoDir string, features []store.Feature) []string {
+	stale := []string{}
+	for _, f := range features {
+		if changed, _, _ := lint.SpecChangedAfterApproval(repoDir, f); changed {
+			stale = append(stale, f.ID)
+		}
+	}
+	return stale
 }
 
 // localBackend is app.LocalBackendWithoutRemote for the project at projDir; ""

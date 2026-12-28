@@ -166,29 +166,30 @@ func createNoteLocked(repoDir string, in noteInput) (store.Note, error) {
 		ByAgent:    isAgentActor(EventActor()),
 		CreatedAt:  now,
 		UpdatedAt:  now,
-
-		CandidateFor: in.candidate,
-		Origin:       in.origin,
 	}
+	n.CandidateFor, n.Origin = in.candidate, in.origin
 	if err := store.SaveNote(repoDir, n); err != nil {
 		return store.Note{}, err
 	}
 	if err := writeNoteBody(repoDir, id, title, in.body); err != nil {
 		return store.Note{}, err
 	}
-	payload := map[string]string{"title": title}
+	return n, noteCreated(repoDir, n, forced, in.by)
+}
+
+// noteCreated records the creation of n, and the mark it was born with.
+func noteCreated(repoDir string, n store.Note, forced bool, by DocAuthor) error {
+	payload := map[string]string{"title": n.Title}
 	if forced {
 		payload["guard"] = "forced"
 	}
-	if err := store.AppendEvent(repoDir, domain.NewEvent(id, "note.created", withAuthor(payload, in.by), EventActor())); err != nil {
-		return store.Note{}, err
+	if err := store.AppendEvent(repoDir, domain.NewEvent(n.ID, "note.created", withAuthor(payload, by), EventActor())); err != nil {
+		return err
 	}
-	if n.CandidateFor != nil {
-		if err := store.AppendEvent(repoDir, candidateEvent(n)); err != nil {
-			return store.Note{}, err
-		}
+	if n.CandidateFor == nil {
+		return nil
 	}
-	return n, nil
+	return store.AppendEvent(repoDir, candidateEvent(n))
 }
 
 // resolveForbid validates a glossary note's forbid list (F-0550): it needs the
@@ -482,8 +483,7 @@ func writeSuccessor(repoDir string, ids []string, title, body, gist, reason stri
 		return nil, store.Note{}, "", errDryRun
 	}
 	succ := store.Note{ID: newID, Title: t, State: domain.NoteActive, Informs: informs, Facets: facets,
-		Components: comps, When: when, Gist: gist, Forbid: forbid, CreatedAt: now, UpdatedAt: now}
-	succ.CandidateFor = sharedMark(olds)
+		Components: comps, When: when, Gist: gist, Forbid: forbid, CreatedAt: now, UpdatedAt: now, CandidateFor: sharedMark(olds)}
 	// F-0742: the successor answers what the old notes answered, the first
 	// QuestionsMax of them.
 	if questions = domain.DedupeQuestions(questions); len(questions) > 0 {

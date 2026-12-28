@@ -38,7 +38,7 @@ type dataRoute struct {
 // host actually consumes it, one feature at a time (F-0281 added the write
 // routes the Studio host calls: chat, chat/register, chat/note, transition).
 func dataRoutes() []dataRoute {
-	return []dataRoute{
+	return append([]dataRoute{
 		{"GET", "/state", true, func(w http.ResponseWriter, _ *http.Request, repoDir, projDir, _ string) {
 			handleState(w, repoDir, projDir)
 		}},
@@ -122,23 +122,6 @@ func dataRoutes() []dataRoute {
 		}},
 		{"PUT", "/runbooks/{id}/content", false, func(w http.ResponseWriter, r *http.Request, repoDir, projDir, _ string) {
 			handleEntityContentPut(w, r, repoDir, projDir, "runbook", r.PathValue("id"))
-		}},
-		// Promoting notes to a linked base (F-0767): local ui only.
-		{"POST", "/notes/promote/table", false, func(w http.ResponseWriter, r *http.Request, repoDir, projDir, _ string) {
-			handlePromoteTable(w, r, repoDir, projDir)
-		}},
-		{"POST", "/notes/promote", false, func(w http.ResponseWriter, r *http.Request, repoDir, projDir, _ string) {
-			handlePromote(w, r, repoDir, projDir)
-		}},
-		// The harvest of the agent's local memory (F-0576): local ui only.
-		{"GET", "/notes/harvest", false, func(w http.ResponseWriter, _ *http.Request, repoDir, projDir, _ string) {
-			handleHarvestList(w, repoDir, projDir)
-		}},
-		{"POST", "/notes/harvest", false, func(w http.ResponseWriter, r *http.Request, repoDir, projDir, _ string) {
-			handleHarvestTake(w, r, repoDir, projDir)
-		}},
-		{"POST", "/notes/harvest/leave", false, func(w http.ResponseWriter, r *http.Request, repoDir, projDir, _ string) {
-			handleHarvestLeave(w, r, repoDir, projDir)
 		}},
 		// The dream proposals (F-0618): local ui only; the screen is a person's act.
 		{"GET", "/dream/proposals", false, func(w http.ResponseWriter, _ *http.Request, repoDir, projDir, _ string) {
@@ -452,6 +435,30 @@ func dataRoutes() []dataRoute {
 		}},
 		{"POST", "/rooms/{id}/items/{itemID}/resolve", false, func(w http.ResponseWriter, r *http.Request, _, _, projectID string) {
 			handleRoomResolveItem(w, r, projectID, r.PathValue("id"), r.PathValue("itemID"))
+		}},
+	}, noteFlowRoutes()...)
+}
+
+// noteFlowRoutes are the routes that bring notes in and take them to a linked
+// base.
+func noteFlowRoutes() []dataRoute {
+	return []dataRoute{
+		// Promoting notes to a linked base (F-0767): local ui only.
+		{"POST", "/notes/promote/table", false, func(w http.ResponseWriter, r *http.Request, repoDir, projDir, _ string) {
+			handlePromoteTable(w, r, repoDir, projDir)
+		}},
+		{"POST", "/notes/promote", false, func(w http.ResponseWriter, r *http.Request, repoDir, projDir, _ string) {
+			handlePromote(w, r, repoDir, projDir)
+		}},
+		// The harvest of the agent's local memory (F-0576): local ui only.
+		{"GET", "/notes/harvest", false, func(w http.ResponseWriter, _ *http.Request, repoDir, projDir, _ string) {
+			handleHarvestList(w, repoDir, projDir)
+		}},
+		{"POST", "/notes/harvest", false, func(w http.ResponseWriter, r *http.Request, repoDir, projDir, _ string) {
+			handleHarvestTake(w, r, repoDir, projDir)
+		}},
+		{"POST", "/notes/harvest/leave", false, func(w http.ResponseWriter, r *http.Request, repoDir, projDir, _ string) {
+			handleHarvestLeave(w, r, repoDir, projDir)
 		}},
 	}
 }

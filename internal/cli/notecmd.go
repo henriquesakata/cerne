@@ -294,19 +294,24 @@ func runNoteList(cmd *cobra.Command, dir string, all, asJSON, onlyUnreviewed, on
 		fmt.Fprintln(w, line)
 	}
 	if len(shown) == 0 {
-		if onPath != "" {
-			fmt.Fprintf(w, "No active notes cite %s (the index is rebuilt by 'cerne pull').\n", onPath)
-		} else if onlyCandidates {
-			fmt.Fprintln(w, "No note waits to be promoted: mark one with 'cerne note candidate <id> --for <base>'.")
-		} else if onlyCovered {
-			fmt.Fprintln(w, "No note is covered: a check carries 'cerne:enforces N-NNNN' and another agent tried to break it ('cerne note check N-NNNN').")
-		} else if all {
-			fmt.Fprintln(w, "No notes registered. Use 'cerne note new \"<title>\"' to register durable knowledge.")
-		} else {
-			fmt.Fprintln(w, "No active notes. Use 'cerne note new \"<title>\"' to register one, or 'cerne note list --all' to see history.")
-		}
+		fmt.Fprintln(w, emptyNoteList(onPath, onlyCandidates, onlyCovered, all))
 	}
 	return nil
+}
+
+// emptyNoteList is what an empty 'note list' says, by the filter asked.
+func emptyNoteList(onPath string, onlyCandidates, onlyCovered, all bool) string {
+	switch {
+	case onPath != "":
+		return fmt.Sprintf("No active notes cite %s (the index is rebuilt by 'cerne pull').", onPath)
+	case onlyCandidates:
+		return "No note waits to be promoted: mark one with 'cerne note candidate <id> --for <base>'."
+	case onlyCovered:
+		return "No note is covered: a check carries 'cerne:enforces N-NNNN' and another agent tried to break it ('cerne note check N-NNNN')."
+	case all:
+		return "No notes registered. Use 'cerne note new \"<title>\"' to register durable knowledge."
+	}
+	return "No active notes. Use 'cerne note new \"<title>\"' to register one, or 'cerne note list --all' to see history."
 }
 
 func newNoteTagsCmd(dir *string) *cobra.Command {
@@ -476,12 +481,7 @@ func runNoteShow(cmd *cobra.Command, dir, id string, asJSON bool) error {
 	for _, f := range feedback {
 		fmt.Fprintf(w, "feedback on %s: helped on %d card(s), noise on %d\n", f.Context, f.Helped, f.Noise)
 	}
-	if n.SupersededBy != "" {
-		fmt.Fprintf(w, "superseded by: %s\n", n.SupersededBy)
-	}
-	if n.Reason != "" {
-		fmt.Fprintf(w, "reason: %s\n", n.Reason)
-	}
+	writeSuccession(w, n.SupersededBy, n.Reason)
 	printPromoteRefs(w, ctx.projDir, n)
 	body, err := store.LoadNoteContent(ctx.repoDir, id)
 	if err != nil {
