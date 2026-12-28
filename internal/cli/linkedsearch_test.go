@@ -356,3 +356,24 @@ func TestLinkedSearchOrder(t *testing.T) {
 	reader.ok(t, "pull")
 	inOrder(t, reader.ok(t, "search", "queue retry backoff"), "In force in web:", "In plat, loosely related:")
 }
+
+// F-0764 crit. 1: for the bases only a covering group answers a question, so
+// linking a base does not empty the gaps.
+func TestLinkedSearchLooseBaseIsAGap(t *testing.T) {
+	reader, _ := searchFixture(t, []string{"invoice number format"}, "cpf field mask rule")
+	for _, args := range [][]string{{"search", "cpf field zebra"}, {"search", "cpf field quokka", "--base", "plat"}, {"search", "cpf field yak", "--json"}} {
+		if out := reader.ok(t, args...); !strings.Contains(out, "plat:N-0001") {
+			t.Fatalf("%v: the base does not even touch it:\n%s", args, out)
+		}
+	}
+	reader.ok(t, "search", "cpf field mask")
+	out := reader.ok(t, "gaps")
+	for _, want := range []string{"zebra", "quokka", "yak"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("gaps misses %q:\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, "cpf field mask") {
+		t.Errorf("a question a base covers is a gap:\n%s", out)
+	}
+}

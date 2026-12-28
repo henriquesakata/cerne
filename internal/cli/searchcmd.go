@@ -218,7 +218,7 @@ func runSearch(cmd *cobra.Command, dir, query, base string, limit int, asJSON, p
 		if listLimit >= 0 {
 			matched = min(matched, max(listLimit, defaultSearchLimit))
 		}
-		n := max(matched+min(len(works), maxWorkHits), len(answer.Current), len(answer.Abandoned), baseMatched)
+		n := max(matched+min(len(works), maxWorkHits), len(answer.Current), len(answer.Abandoned), baseCovered(groups))
 		recordSearch(cmd, ctx.repoDir, query, n, append(top, baseShown...), answer.Current, false)
 
 		printSwaps(out, swaps)
@@ -300,7 +300,7 @@ func runSearch(cmd *cobra.Command, dir, query, base string, limit int, asJSON, p
 	for _, r := range slices.Concat(results, answer.Current) {
 		shown[r.EntityID] = true
 	}
-	recordSearch(cmd, ctx.repoDir, query, max(len(top), len(answer.Current), len(answer.Abandoned), baseMatched), append(top, baseShown...), answer.Current, details)
+	recordSearch(cmd, ctx.repoDir, query, max(len(top), len(answer.Current), len(answer.Abandoned), baseCovered(groups)), append(top, baseShown...), answer.Current, details)
 
 	if asJSON {
 		hits := make([]searchHitJSON, len(results))

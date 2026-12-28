@@ -79,7 +79,7 @@ func runSearchBase(cmd *cobra.Command, repoDir string, bases []app.Base, notices
 		return errors.New(groups[0].Notice)
 	}
 	ids, n := baseIDs(groups)
-	recordSearch(cmd, repoDir, query, n, ids, nil, details)
+	recordSearch(cmd, repoDir, query, baseCovered(groups), ids, nil, details)
 	out := cmd.OutOrStdout()
 	if asJSON {
 		enc := json.NewEncoder(out)
@@ -95,8 +95,19 @@ func runSearchBase(cmd *cobra.Command, repoDir string, bases []app.Base, notices
 	return nil
 }
 
-// baseIDs is what the query log holds of the groups: the ids shown, and how
-// many the bases hold for the query.
+// baseCovered is how many lines the bases that cover the query hold: only
+// they answer it, so only they keep it out of the gaps.
+func baseCovered(groups []app.BaseGroup) (n int) {
+	for _, g := range groups {
+		if g.Covers {
+			n += len(g.Items) + g.Left
+		}
+	}
+	return n
+}
+
+// baseIDs is the ids the groups show, and how many lines the bases hold for
+// the query.
 func baseIDs(groups []app.BaseGroup) (ids []string, n int) {
 	for _, g := range groups {
 		for _, r := range g.Items {
