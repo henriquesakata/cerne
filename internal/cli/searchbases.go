@@ -1,0 +1,206 @@
+package cli
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"slices"
+	"strings"
+
+	"github.com/spf13/cobra"
+
+	"github.com/henriquesakata/cerne/internal/app"
+	"github.com/henriquesakata/cerne/internal/domain"
+)
+
+// search over the linked bases (F-0764): one group per base, built by
+// app.SearchBases; the text and the --json read the same groups.
+
+// baseLines and basesLines cap a base's group and all of them together.
+const (
+	baseLines  = 3
+	basesLines = 6
+)
+
+// errBaseFlag refuses, on a search of a linked base, a flag about the
+// project's own documents.
+var errBaseFlag = errors.New("not about a linked base")
+
+// linkedGroups is the groups of the bases the project links; a list that
+// cannot be read is said as a group of no base.
+func linkedGroups(bases []app.Base, notices []string, query string, perBase, total int) []app.BaseGroup {
+	if len(bases) == 0 {
+		var groups []app.BaseGroup
+		for _, n := range notices {
+			groups = append(groups, app.BaseGroup{Notice: n, Failed: true})
+		}
+		return groups
+	}
+	return app.SearchBases(bases, query, perBase, total)
+}
+
+// baseTarget is the base a search is about, when it is about one: --base, or
+// a query that is an id of a linked base. "" is a search of the project.
+func baseTarget(bases []app.Base, base, query string) (name, q string) {
+	linked := func(n string) bool { return slices.ContainsFunc(bases, func(b app.Base) bool { return b.Name == n }) }
+	if base != "" {
+		// A bare id under --base asks for that base's document.
+		if _, id, ok := domain.SplitQualifiedID(base + ":" + query); ok && !strings.Contains(id, ":") {
+			return base, base + ":" + id
+		}
+		return base, query
+	}
+	if n, id, ok := domain.SplitQualifiedID(query); ok && linked(n) && !strings.Contains(id, ":") {
+		return n, query
+	}
+	return "", query
+}
+
+// runSearchBase answers from one linked base alone, with no limit but an
+// explicit one.
+func runSearchBase(cmd *cobra.Command, repoDir string, bases []app.Base, notices []string, name, query, typed string, limit int, asJSON, details bool) error {
+	i := slices.IndexFunc(bases, func(b app.Base) bool { return b.Name == name })
+	if i < 0 {
+		var names []string
+		for _, b := range bases {
+			names = append(names, b.Name)
+		}
+		switch {
+		case len(names) > 0:
+			return fmt.Errorf("%w: %s (linked: %s)", app.ErrNoSuchBase, name, strings.Join(names, ", "))
+		case len(notices) > 0:
+			return errors.New(strings.Join(notices, "; "))
+		}
+		return fmt.Errorf("%w: %s (this project links no base)", app.ErrNoSuchBase, name)
+	}
+	total := -1
+	if cmd.Flags().Changed("limit") {
+		total = limit
+	}
+	groups := app.SearchBases(bases[i:i+1], query, -1, total)
+	if len(groups) == 1 && groups[0].Failed {
+		return errors.New(groups[0].Notice)
+	}
+	ids, n := baseIDs(groups)
+	recordSearch(cmd, repoDir, typed, n, ids, nil, details)
+	out := cmd.OutOrStdout()
+	if asJSON {
+		enc := json.NewEncoder(out)
+		enc.SetIndent("", "  ")
+		return enc.Encode(struct {
+			Bases []baseGroupJSON `json:"bases"`
+		}{append([]baseGroupJSON{}, baseGroupsJSON(groups, query)...)})
+	}
+	io.WriteString(out, baseBlocks(groups, typed, details))
+	if n == 0 {
+		fmt.Fprintf(out, "Nothing in force in %s matches \"%s\".\n", name, typed)
+	}
+	return nil
+}
+
+// baseIDs is what the query log holds of the groups: the ids shown, and how
+// many the bases hold for the query.
+func baseIDs(groups []app.BaseGroup) (ids []string, n int) {
+	for _, g := range groups {
+		for _, r := range g.Items {
+			ids = append(ids, r.EntityID)
+		}
+		n += len(g.Items) + g.Left
+	}
+	return ids, n
+}
+
+// splitGroups parts the groups into those read before the project's answer,
+// the bases that cover a question the project does not, and the rest.
+func splitGroups(groups []app.BaseGroup, projectCovers bool) (before, after []app.BaseGroup) {
+	for _, g := range groups {
+		if g.Covers && !projectCovers {
+			before = append(before, g)
+		} else {
+			after = append(after, g)
+		}
+	}
+	return before, after
+}
+
+// baseBlocks is the groups as text, a blank line between two; "" with none.
+func baseBlocks(groups []app.BaseGroup, query string, details bool) string {
+	var blocks []string
+	for _, g := range groups {
+		var b strings.Builder
+		if g.Notice != "" {
+			fmt.Fprintln(&b, g.Notice)
+		}
+		printSwaps(&b, g.Swaps)
+		if len(g.Items) > 0 {
+			switch {
+			case g.ByID:
+				fmt.Fprintf(&b, "In %s:\n", g.Base)
+			case g.Covers:
+				fmt.Fprintf(&b, "In force in %s:\n", g.Base)
+			default:
+				fmt.Fprintf(&b, "In %s, loosely related:\n", g.Base)
+			}
+			for _, r := range g.Items {
+				fmt.Fprintln(&b, summaryLine(r))
+				if details && r.Snippet != "" {
+					fmt.Fprintln(&b, "  "+r.Snippet)
+				}
+			}
+		}
+		if g.Left > 0 {
+			what := "more in"
+			switch {
+			case len(g.Items) > 0:
+			case g.Covers:
+				what = "in force in"
+			default:
+				what = "loosely related in"
+			}
+			fmt.Fprintf(&b, "%d %s %s: %s\n", g.Left, what, g.Base, baseCommand(g.Base, query))
+		}
+		blocks = append(blocks, b.String())
+	}
+	return strings.Join(blocks, "\n")
+}
+
+// baseCommand lists a base's whole group; quoted to run as printed.
+func baseCommand(name, query string) string {
+	if strings.HasPrefix(query, "-") {
+		return "cerne search --base " + name + " -- " + app.QuoteArg(query)
+	}
+	return "cerne search --base " + name + " " + app.QuoteArg(query)
+}
+
+// baseGroupJSON is the --json shape of a base's group.
+type baseGroupJSON struct {
+	Base      string        `json:"base,omitempty"`
+	Consulted bool          `json:"consulted"`
+	Covers    bool          `json:"covers"`
+	Results   []baseHitJSON `json:"results"`
+	LeftOut   int           `json:"left_out,omitempty"`
+	Command   string        `json:"command,omitempty"` // lists what was left out
+	Swaps     []app.Swap    `json:"swaps,omitempty"`
+	Notice    string        `json:"notice,omitempty"`
+}
+
+type baseHitJSON struct {
+	Base string `json:"base"`
+	entityHitJSON
+}
+
+func baseGroupsJSON(groups []app.BaseGroup, query string) []baseGroupJSON {
+	var out []baseGroupJSON
+	for _, g := range groups {
+		j := baseGroupJSON{Base: g.Base, Consulted: !g.Failed, Covers: g.Covers, Results: []baseHitJSON{}, LeftOut: g.Left, Swaps: g.Swaps, Notice: g.Notice}
+		for _, r := range g.Items {
+			j.Results = append(j.Results, baseHitJSON{g.Base, entityHitJSON{searchHitJSON{r.EntityID, r.Kind, r.Doc, r.State, r.Title, r.Snippet, r.SupersededBy}, r.Docs}})
+		}
+		if g.Left > 0 {
+			j.Command = baseCommand(g.Base, query)
+		}
+		out = append(out, j)
+	}
+	return out
+}

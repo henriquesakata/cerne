@@ -1,0 +1,231 @@
+package cli
+
+import (
+	"encoding/json"
+	"errors"
+	"os"
+	"os/exec"
+	"regexp"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/henriquesakata/cerne/internal/app"
+	"github.com/henriquesakata/cerne/internal/domain"
+	"github.com/henriquesakata/cerne/internal/store"
+)
+
+// notes publishes one active note per title, N-0001 upwards.
+func (p linkedProj) notes(t *testing.T, titles ...string) {
+	t.Helper()
+	var writes []func() error
+	for i, title := range titles {
+		id := "N-000" + string(rune('1'+i))
+		writes = append(writes,
+			func() error {
+				return store.SaveNote(p.repo, store.Note{ID: id, Title: title, State: domain.NoteActive, CreatedAt: time.Now()})
+			},
+			writeIn(p.repo, "content/notes/"+id+".md", "# "+title+"\n\nThe body of "+title+".\n"))
+	}
+	p.save(t, writes...)
+}
+
+// searchFixture is a reader and a linked base plat, each with its notes.
+func searchFixture(t *testing.T, own []string, theirs ...string) (reader, plat linkedProj) {
+	t.Helper()
+	t.Setenv("CERNE_ACTOR", "")
+	t.Setenv("CERNE_CONFIG_DIR", t.TempDir())
+	reader, plat = linkedFixture(t)
+	reader.notes(t, own...)
+	plat.notes(t, theirs...)
+	reader.ok(t, "backend", "link", "plat", plat.origin)
+	reader.ok(t, "pull")
+	return reader, plat
+}
+
+// inOrder fails unless every want is in out, in that order.
+func inOrder(t *testing.T, out string, want ...string) {
+	t.Helper()
+	rest := out
+	for _, w := range want {
+		i := strings.Index(rest, w)
+		if i < 0 {
+			t.Errorf("missing, or out of order, %q:\n%s", w, out)
+			return
+		}
+		rest = rest[i+len(w):]
+	}
+}
+
+// F-0764 crit. 1, 3, 4: the base's group follows the project's when both
+// cover the question, and opens the answer when only the base covers it.
+func TestLinkedSearchFourCases(t *testing.T) {
+	reader, _ := searchFixture(t,
+		[]string{"invoice number format", "queue retry backoff"},
+		"cpf field mask rule", "queue retry backoff at the platform", "deploy window freeze")
+	for _, args := range [][]string{{"search", "queue retry backoff"}, {"search", "queue retry backoff", "--details"}} {
+		out := reader.ok(t, args...)
+		inOrder(t, out, "In force now:", "N-0002 [active] queue retry backoff", "In force in plat:", "plat:N-0002 [active] queue retry backoff at the platform")
+	}
+	for _, args := range [][]string{{"search", "cpf field mask"}, {"search", "cpf field mask", "--details"}} {
+		out := reader.ok(t, args...)
+		if !strings.HasPrefix(out, "In force in plat:\nplat:N-0001 [active] cpf field mask rule\n") {
+			t.Errorf("%v: the base that covers does not come first:\n%s", args, out)
+		}
+		if strings.Contains(out, "Nothing found") {
+			t.Errorf("%v: says nothing was found:\n%s", args, out)
+		}
+	}
+	// Only the project covers: no group for a base with no answer.
+	if out := reader.ok(t, "search", "invoice number format"); strings.Contains(out, "plat") {
+		t.Errorf("a base with no answer is named:\n%s", out)
+	}
+	if out := reader.ok(t, "search", "kubernetes"); strings.Contains(out, "plat") || !strings.Contains(out, `Nothing found for "kubernetes".`) {
+		t.Errorf("none:\n%s", out)
+	}
+	// A base that only touches the question comes after the project.
+	out := reader.ok(t, "search", "cpf field invoice")
+	inOrder(t, out, "N-0001 [", "In plat, loosely related:", "plat:N-0001 [active] cpf field mask rule")
+}
+
+// F-0764 crit. 2, 5: at most 3 lines per base, the rest counted with the
+// command that lists it, which runs as printed.
+func TestLinkedSearchLeftOutCommandRuns(t *testing.T) {
+	reader, _ := searchFixture(t, []string{"invoice number format"},
+		"cpf field mask rule", "cpf field mask on forms", "cpf field mask in reports", "cpf field mask for exports",
+		"deploy window", "retry queue", "night batch", "backup policy", "release notes")
+	query := `cpf field's "mask" $HOME`
+	out := reader.ok(t, "search", query)
+	m := regexp.MustCompile(`(?m)^1 more in plat: (cerne search .*)$`).FindStringSubmatch(out)
+	if m == nil || strings.Count(out, "plat:N-") != 3 {
+		t.Fatalf("summary:\n%s", out)
+	}
+	raw, err := exec.Command("sh", "-c", `printf '%s\0' `+strings.TrimPrefix(m[1], "cerne ")).Output()
+	if err != nil {
+		t.Fatalf("sh %q: %v", m[1], err)
+	}
+	words := strings.Split(strings.TrimSuffix(string(raw), "\x00"), "\x00")
+	if len(words) != 4 || words[3] != query {
+		t.Fatalf("%q runs as %q", m[1], words)
+	}
+	listed := reader.ok(t, words...)
+	if strings.Count(listed, "plat:N-") != 4 || strings.Contains(listed, "N-0001 [active] invoice") || strings.Contains(listed, " more in plat") {
+		t.Errorf("%s:\n%s", m[1], listed)
+	}
+	// An explicit --limit under --base still counts what it leaves out.
+	if out := reader.ok(t, "search", "cpf field mask", "--base", "plat", "--limit", "2"); !strings.Contains(out, "2 more in plat: ") {
+		t.Errorf("--limit under --base:\n%s", out)
+	}
+}
+
+// F-0764 crit. 5: --base answers from that base alone; a name it does not have
+// and the flags about the project's own documents are refused.
+func TestLinkedSearchBaseFlag(t *testing.T) {
+	reader, _ := searchFixture(t, []string{"cpf field mask here"}, "cpf field mask rule")
+	out := reader.ok(t, "search", "cpf field mask", "--base", "plat")
+	if strings.Contains(out, "here") || !strings.Contains(out, "plat:N-0001 [active] cpf field mask rule") {
+		t.Errorf("--base plat:\n%s", out)
+	}
+	if out := reader.ok(t, "search", "kubernetes", "--base", "plat"); !strings.Contains(out, `Nothing in force in plat matches "kubernetes".`) {
+		t.Errorf("--base with no answer:\n%s", out)
+	}
+	if _, _, err := reader.run(t, "search", "cpf", "--base", "nope"); !errors.Is(err, app.ErrNoSuchBase) || !strings.Contains(err.Error(), "linked: plat") {
+		t.Errorf("unknown base: %v", err)
+	}
+	for _, flag := range []string{"--works", "--per-doc", "--history"} {
+		for _, args := range [][]string{{"search", "cpf", "--base", "plat", flag}, {"search", "plat:N-0001", flag}} {
+			if _, _, err := reader.run(t, args...); !errors.Is(err, errBaseFlag) || !strings.Contains(err.Error(), flag) {
+				t.Errorf("%v: %v", args, err)
+			}
+		}
+		if out := reader.ok(t, "search", "cpf field mask", flag); strings.Contains(out, "plat") {
+			t.Errorf("%s shows a base:\n%s", flag, out)
+		}
+	}
+	// The id of a base finds that base's document, not the project's.
+	for _, args := range [][]string{{"search", "plat:N-0001"}, {"search", "N-0001", "--base", "plat"}} {
+		out := reader.ok(t, args...)
+		if !strings.Contains(out, "In plat:\nplat:N-0001 [active] cpf field mask rule") || strings.Contains(out, "here") {
+			t.Errorf("%v:\n%s", args, out)
+		}
+	}
+	bare := newLinkedProj(t, "bare", "rule")
+	if _, _, err := bare.run(t, "search", "rule", "--base", "plat"); !errors.Is(err, app.ErrNoSuchBase) {
+		t.Errorf("no base linked: %v", err)
+	}
+}
+
+// F-0764 crit. 6: a base with no readable copy is said not consulted, and the
+// project's own results stay.
+func TestLinkedSearchNotConsulted(t *testing.T) {
+	reader, _ := searchFixture(t, []string{"cpf field mask here"}, "cpf field mask rule")
+	bases, _ := app.OpenBases(reader.dir)
+	if err := os.WriteFile(bases[0].IndexPath, []byte("not a database, at all"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{{"search", "cpf field mask"}, {"search", "cpf field mask", "--details"}, {"search", "cpf field mask", "--json"}} {
+		out := reader.ok(t, args...)
+		if !strings.Contains(out, "base plat was not consulted") || !strings.Contains(out, "cpf field mask here") || strings.Contains(out, "plat:N-") {
+			t.Errorf("%v:\n%s", args, out)
+		}
+	}
+	if _, _, err := reader.run(t, "search", "cpf", "--base", "plat"); err == nil || !strings.Contains(err.Error(), "not consulted") {
+		t.Errorf("--base on a broken copy: %v", err)
+	}
+}
+
+// F-0764 crit. 7: --json carries the same lines, each saying its base.
+func TestLinkedSearchJSON(t *testing.T) {
+	reader, _ := searchFixture(t, []string{"invoice number format"}, "cpf field mask rule")
+	type payload struct {
+		Bases []struct {
+			Base      string `json:"base"`
+			Consulted bool   `json:"consulted"`
+			Covers    bool   `json:"covers"`
+			Results   []struct {
+				Base     string `json:"base"`
+				EntityID string `json:"entity_id"`
+				Title    string `json:"title"`
+			} `json:"results"`
+		} `json:"bases"`
+	}
+	for _, args := range [][]string{{"search", "cpf field mask", "--json"}, {"search", "cpf field mask", "--json", "--details"}, {"search", "cpf field mask", "--base", "plat", "--json"}} {
+		out := reader.ok(t, args...)
+		var j payload
+		if err := json.Unmarshal([]byte(out), &j); err != nil {
+			t.Fatalf("%v: %v\n%s", args, err, out)
+		}
+		if len(j.Bases) != 1 || j.Bases[0].Base != "plat" || !j.Bases[0].Consulted || !j.Bases[0].Covers || len(j.Bases[0].Results) != 1 ||
+			j.Bases[0].Results[0].Base != "plat" || j.Bases[0].Results[0].EntityID != "plat:N-0001" {
+			t.Errorf("%v: %+v\n%s", args, j, out)
+		}
+		// crit. 4: the group that covers is the first thing read.
+		if !strings.HasPrefix(out, "{\n  \"bases\"") {
+			t.Errorf("%v: bases is not first:\n%s", args, out)
+		}
+	}
+	if out := reader.ok(t, "search", "kubernetes", "--json"); strings.Contains(out, `"bases"`) {
+		t.Errorf("no base answers, and bases is there:\n%s", out)
+	}
+}
+
+// F-0764 crit. 1: a search only a base answers is not a question the project
+// could not answer, and the log holds the base's full id.
+func TestLinkedSearchIsNotAGap(t *testing.T) {
+	reader, _ := searchFixture(t, []string{"invoice number format"}, "cpf field mask rule")
+	reader.ok(t, "search", "cpf field mask")
+	reader.ok(t, "search", "cpf field", "--base", "plat")
+	reader.ok(t, "search", "cpf mask", "--json")
+	reader.ok(t, "search", "kubernetes")
+	out := reader.ok(t, "gaps")
+	if strings.Contains(out, "cpf") || !strings.Contains(out, "kubernetes") {
+		t.Errorf("gaps:\n%s", out)
+	}
+	log, err := os.ReadFile(strings.TrimSuffix(reader.repo, "repo") + "querylog.ndjson")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Count(string(log), "plat:N-0001") < 3 {
+		t.Errorf("log:\n%s", log)
+	}
+}
