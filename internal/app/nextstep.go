@@ -134,7 +134,7 @@ func NextStepTail(repoDir, projDir, id string) string {
 
 // NextStep decides the next step of feature id by CALLING the checks the
 // transitions run (ApproveReadiness, CheckStartNotStale, checkActionDocs,
-// checkTaskBar, guardParallelStart, CheckCompleteResult, PrecheckStamp) — it copies none, so
+// checkTaskBar, guardParallelStart, completeProblems, PrecheckStamp) — it copies none, so
 // it never sends the agent to a command a gate refuses; the start's plan
 // warning (F-0377) rides on its step. Read-only.
 func NextStep(repoDir, projDir, id string) (Step, error) {
@@ -230,19 +230,15 @@ func NextStep(repoDir, projDir, id string) (Step, error) {
 			}
 			return s, nil
 		}
-		docs, err := FeatureDocSet(repoDir, id)
+		problems, err := completeProblems(repoDir, projDir, f, "", false)
 		if err != nil {
 			return Step{}, err
 		}
-		if err := checkActionDocs(f, domain.ActionComplete, docs); err != nil {
-			return edit("the complete would refuse: "+errors.Unwrap(err).Error(), "result.md")
+		if len(problems) == 1 && errors.Is(problems[0], domain.ErrGateResultRequired) {
+			return edit("the complete would refuse: "+domain.ErrGateResultRequired.Error(), "result.md")
 		}
-		if err := CheckCompleteResult(repoDir, f, gates); err != nil {
-			s.Step = "the complete would refuse: " + err.Error() // the error already says what to edit (EditDoc)
-			return s, nil
-		}
-		if err := CheckCriterionTests(repoDir, projDir, f); err != nil {
-			s.Step = "the complete would refuse: " + err.Error()
+		if err := joinProblems(problems); err != nil {
+			s.Step = "the complete would refuse: " + err.Error() // each already says what to edit (EditDoc)
 			return s, nil
 		}
 		s.Step, s.Command = "complete the feature", "cerne feature complete "+id

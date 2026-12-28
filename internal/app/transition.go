@@ -390,11 +390,7 @@ func transitionFeature(op *telemetry.Op, repoDir, projDir, id string, action dom
 		if err != nil {
 			return "", err
 		}
-		docs, err := FeatureDocSet(repoDir, id)
-		if err != nil {
-			return "", err
-		}
-		if err := checkActionDocs(f, action, docs); err != nil {
+		if err := checkStartDocs(repoDir, f, action); err != nil {
 			return "", err
 		}
 		// Gauntlet bar gate (F-0295): a property of the spec, not of who
@@ -428,13 +424,7 @@ func transitionFeature(op *telemetry.Op, repoDir, projDir, id string, action dom
 		// Result record gate (F-0303): the lint's result rules, charged while the
 		// result is still editable — after complete it is frozen out of .docs/.
 		if action == domain.ActionComplete {
-			if err := CheckSentBackResult(repoDir, f); err != nil {
-				return "", err
-			}
-			if err := CheckCompleteResult(repoDir, f, gates); err != nil {
-				return "", err
-			}
-			if err := CheckCriterionTestsAt(repoDir, projDir, f, ref); err != nil {
+			if err := checkCompletion(repoDir, projDir, f, ref); err != nil {
 				return "", err
 			}
 		}
@@ -1068,11 +1058,11 @@ func checkActionDocs(f store.Feature, action domain.Action, docs domain.DocSet) 
 }
 
 // CheckCompleteResult is the result-record part of the complete gate: the
-// lint's result rules (F-0303) and the debts the result must cite (F-0885).
-// The transition and NextStep (F-0371) both call it.
+// lint's result rules (F-0303) and the debts the result must cite (F-0885),
+// stopping at the first. The complete itself lists every one (completeProblems).
 func CheckCompleteResult(repoDir string, f store.Feature, gates project.GatesConfig) error {
-	if err := CheckResultRecord(repoDir, f, gates); err != nil {
-		return fmt.Errorf("%w\n— %s", err, EditDoc(f, "result.md"))
+	if err := checkRecordToEdit(repoDir, f, gates); err != nil {
+		return err
 	}
 	return CheckPaidCited(repoDir, f)
 }
