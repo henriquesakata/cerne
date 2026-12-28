@@ -1,6 +1,7 @@
 package index
 
 import (
+	"cmp"
 	"database/sql"
 	"fmt"
 	"math"
@@ -256,44 +257,58 @@ func CoversQuery(group []EntityResult) bool {
 const currentCountSQL = `SELECT count(DISTINCT entity_id) FROM docs WHERE 1=1` + currentKnowledge
 
 // aboveFloor keeps, in order, the entities of res that cover floorShare of
-// the weight of terms and at least one term that is not broad. A term weighs
-// by its rarity (the bm25 idf), one nobody holds the most.
+// the weight of terms and at least one term that is not broad.
 func aboveFloor(db *sql.DB, res []EntityResult, covered map[string]map[int]bool, terms []string) ([]EntityResult, error) {
-	var total int
-	if err := db.QueryRow(currentCountSQL).Scan(&total); err != nil {
+	weigh, _, err := weighTerms(db, currentCountSQL, covered, terms)
+	if err != nil {
 		return nil, err
-	}
-	df := make([]int, len(terms))
-	for id, set := range covered {
-		for i := range set {
-			if id != "" { // "" holds the documents not in force
-				df[i]++
-			}
-		}
-	}
-	weight := make([]float64, len(terms))
-	sum := 0.0
-	for i, d := range df {
-		weight[i] = math.Log(1 + (float64(total-d)+0.5)/(float64(d)+0.5))
-		sum += weight[i]
 	}
 	share := map[string]float64{}
 	res = slices.DeleteFunc(res, func(r EntityResult) bool {
-		held, narrow := 0.0, false
-		for i, w := range weight {
-			if covered[r.EntityID][i] {
-				held += w
-				narrow = narrow || df[i] <= broadMin || float64(df[i]) <= broadShare*float64(total)
-			}
-		}
-		share[r.EntityID] = held / sum
-		return !narrow || held < floorShare*sum
+		s, narrow := weigh(r.EntityID)
+		share[r.EntityID] = s
+		return !narrow || s < floorShare
 	})
 	for i := range res {
 		res[i].Share = share[res[i].EntityID]
 		res[i].Partial = res[i].Coverage < len(terms)
 	}
 	return res, nil
+}
+
+// weighTerms weighs each term by its rarity (the bm25 idf) among the entities
+// countSQL counts, one nobody holds the most. weigh says, of one entity, the
+// part of the whole weight it covers and whether one of its terms is not
+// broad; weight is each term's.
+func weighTerms(db *sql.DB, countSQL string, covered map[string]map[int]bool, terms []string) (weigh func(id string) (share float64, narrow bool), weight []float64, err error) {
+	var total int
+	if err := db.QueryRow(countSQL).Scan(&total); err != nil {
+		return nil, nil, err
+	}
+	df := make([]int, len(terms))
+	for id, set := range covered {
+		for i := range set {
+			if id != "" { // "" holds the documents the filter left out
+				df[i]++
+			}
+		}
+	}
+	weight = make([]float64, len(terms))
+	sum := 0.0
+	for i, d := range df {
+		weight[i] = math.Log(1 + (float64(total-d)+0.5)/(float64(d)+0.5))
+		sum += weight[i]
+	}
+	return func(id string) (float64, bool) {
+		held, narrow := 0.0, false
+		for i, w := range weight {
+			if covered[id][i] {
+				held += w
+				narrow = narrow || df[i] <= broadMin || float64(df[i]) <= broadShare*float64(total)
+			}
+		}
+		return held / sum, narrow
+	}, weight, nil
 }
 
 // ReferencesLast orders the group in force: notes, decisions, runbooks and
@@ -505,4 +520,57 @@ func rankDoc(doc string) int {
 		return r
 	}
 	return len(docOrder)
+}
+
+// NoteMatch is what a text says of one active note: the part of the text's
+// weight it covers, whether one of the words it holds is not broad, and those
+// words, the rarest first.
+type NoteMatch struct {
+	ID     string
+	Share  float64
+	Narrow bool
+	Words  []string
+}
+
+const activeCountSQL = `SELECT count(DISTINCT entity_id) FROM docs WHERE 1=1` + activeNotes
+
+// MatchActiveNotes is every active note that holds a word of query, ranked as
+// RankActiveNotes over the words the floor of SearchCurrent weighs, with that
+// measure of each (F-0765). The index is opened read-only, never built.
+func MatchActiveNotes(dbPath, query string) ([]NoteMatch, error) {
+	terms := searchTerms(query)
+	if len(terms) == 0 {
+		return nil, nil
+	}
+	terms = terms[:min(len(terms), maxCoverageTerms)]
+	db, err := openReadOnly(dbPath)
+	if db == nil || err != nil {
+		return nil, err
+	}
+	defer db.Close()
+	res, covered, _, err := coverageRank(db, terms, activeNotes, false)
+	if err != nil {
+		return nil, wrapBusy(err)
+	}
+	weigh, weight, err := weighTerms(db, activeCountSQL, covered, terms)
+	if err != nil {
+		return nil, wrapBusy(err)
+	}
+	var out []NoteMatch
+	for _, r := range res {
+		var held []int
+		for i := range terms {
+			if covered[r.EntityID][i] {
+				held = append(held, i)
+			}
+		}
+		slices.SortStableFunc(held, func(a, b int) int { return cmp.Compare(weight[b], weight[a]) })
+		m := NoteMatch{ID: r.EntityID}
+		m.Share, m.Narrow = weigh(r.EntityID)
+		for _, i := range held {
+			m.Words = append(m.Words, terms[i])
+		}
+		out = append(out, m)
+	}
+	return out, nil
 }
