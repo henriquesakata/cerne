@@ -203,7 +203,7 @@ def stops_of(counted, stopping):
     return out
 
 
-def look_at(card, events, history, args, window, parent):
+def look_at(card, events, history, args, window, parent, runs):
     """(row, None) for a card that takes part, (None, reason) for one left out."""
     since, recruit, _ = window
     starts = [at for at, kind, *_ in events if kind == "feature.started"]
@@ -226,7 +226,10 @@ def look_at(card, events, history, args, window, parent):
     approved = max((at for at, kind, *_ in events if kind == "feature.approved" and at < start), default=None)
     delivered = next((at for at, kind, *_ in events if kind == "feature.completed" and at > start), None)
     plan = real_lines(history.read(card, "plan", start))
+    mine = [r for r in runs if approved and approved <= r["at"] <= window[2]
+            and set(CARD_ID.findall(r["description"])) == {card}]
     return {
+        "transcript": bool(mine), **(builder_measures(mine, window[2]) if mine else dict.fromkeys(BUILDER)),
         "id": card, "side": "odd" if int(card[2:]) % 2 else "even",
         "level_registered": level_of(registered), "level_start": level_of(spec),
         "spec_bytes_registered": len(registered), "spec_bytes_start": len(spec),
@@ -247,7 +250,7 @@ def measure(args, window, runs):
         if not any(at >= window[0] and kind in LIFECYCLE for at, kind, *_ in events):
             quiet += card in known
             continue
-        row, reason, *delivered = look_at(card, events, history, args, window, parent_of(args.backend, card))
+        row, reason, *delivered = look_at(card, events, history, args, window, parent_of(args.backend, card), runs)
         if reason:
             excluded.append({"id": card, "reason": reason})
         else:
@@ -284,7 +287,9 @@ COLUMNS = [("card", "id"), ("side", "side"), ("level at registration", "level_re
            ("spec bytes at registration", "spec_bytes_registered"), ("spec bytes at start", "spec_bytes_start"),
            ("plan lines at start", "plan_lines_start"), ("plan gained text", "plan_gained"),
            ("approval to start (s)", "approved_to_start_s"), ("start to delivery (s)", "start_to_delivery_s"),
-           ("rework", "rework"), ("gauntlet record", "gauntlet")]
+           ("rework", "rework"), ("gauntlet record", "gauntlet"), ("builder runs", "runs"), ("turns", "turns"),
+           ("weighted tokens", "tokens"), ("tool calls", "tool_calls"), ("calls before the commit", "calls_before_commit"),
+           ("cerne commands", "cerne_commands"), ("brief bytes", "brief_bytes")]
 
 
 def as_text(data):
@@ -293,11 +298,94 @@ def as_text(data):
     for title, group in (("Counted cards", "counted"), ("Started, not delivered", "not_delivered"),
                          ("Delivered past the limit", "past_limit")):
         out += [f"\n## {title}\n", table([name for name, _ in COLUMNS],
-                                         [[row.get(key) for _, key in COLUMNS] for row in data["cards"][group]])]
+                                         [[
+            "no transcript" if key == "runs" and not row["transcript"] else row.get(key) for _, key in COLUMNS]
+            for row in data["cards"][group]])]
     out += ["\n## Excluded\n", table(["card", "reason"], [[e["id"], e["reason"]] for e in data["excluded"]]),
             f"\n{data['no_event']} cards with no lifecycle event in the window"]
     out += ["\n## Stop rules\n", table(["rule", "card", "at"], [[s["rule"], s["card"], s["at"]] for s in data["stops"]])]
     return "\n".join(out)
+
+
+CARD_ID = re.compile(r"\b[FTBE]-\d{4}\b")
+# ponytail: a heredoc marker inside quotes or a comment also opens one, because heredocs go first
+HEREDOC = re.compile(r"""(?<!<)<<(-?)[ \t]*(["']?)\\?([A-Za-z_]\w*)\2""")
+QUOTED = re.compile(r"""\\(.)|\$?'[^']*'|"(?:\\.|[^"\\])*"|(?<![^\s;|&()])#[^\n]*""", re.S)
+ASSIGNED = r"(?:[A-Za-z_]\w*=\S*\s+)*"
+PREFIX = rf"\s*{ASSIGNED}(?:rtk\s+proxy\s+{ASSIGNED})?"
+COMMIT = re.compile(PREFIX + r"git\s+(?:-C\s+\S+\s+)?commit(?![\w-])")
+CERNE = re.compile(PREFIX + r"cerne(?![\w./=-])")
+THROWAWAY = re.compile(r"\bCERNE_(?:CACHE|CONFIG)_DIR=")
+DIR_FLAG = re.compile(r"(?<!\S)--dir(?![^\s=])")
+WEIGHTS = {"input_tokens": 1, "cache_creation_input_tokens": 1.25, "cache_read_input_tokens": 0.1, "output_tokens": 5}
+BUILDER = ("runs", "turns", "tokens", "tool_calls", "calls_before_commit", "cerne_commands", "brief_bytes")
+
+
+def bare(command):
+    """The command without what the shell does not execute: heredoc bodies, comments and quoted text."""
+    kept, pending = [], []
+    for line in command.split("\n"):
+        if pending:
+            dash, word = pending[0]
+            if (line.lstrip("\t") if dash else line) == word:
+                pending.pop(0)
+            continue
+        kept.append(line)
+        pending = [(m[1], m[3]) for m in HEREDOC.finditer(line)]
+
+    def mark(m):  # a quoted word stays one word, so `git -C "$W" commit` keeps its folder
+        if m[0].startswith("#"):
+            return ""
+        return " " if m[1] == "\n" else "Q"
+
+    return QUOTED.sub(mark, "\n".join(kept))
+
+
+def shell(command):
+    """(commits, cerne commands) among the simple commands the shell runs."""
+    text = bare(command)
+    simple = re.split(r"\n|&&|\|\||;|\||\$\(", text)
+    commits = any(COMMIT.match(c) for c in simple)
+    if THROWAWAY.search(text):  # an export at the top is the common use: the whole call is a throwaway project
+        return commits, 0
+    return commits, sum(1 for c in simple if CERNE.match(c) and not DIR_FLAG.search(c))
+
+
+def brief_of(message):
+    content = message.get("content") or ""
+    if isinstance(content, list):
+        content = "".join(part.get("text", "") for part in content if isinstance(part, dict))
+    return len(content.encode("utf-8", "replace"))
+
+
+def builder_measures(runs, until):
+    """The sums over the card's runs; the brief and the calls before the commit are the first run's."""
+    usage, calls, before = {}, {}, None
+    for n, run in enumerate(runs):
+        for d in lines_of(run["path"]):
+            message = d.get("message")
+            if d.get("type") != "assistant" or not isinstance(message, dict):
+                continue
+            try:
+                if instant(d.get("timestamp")) > until:
+                    continue
+            except (ValueError, TypeError):
+                continue
+            seen = usage.setdefault(message.get("id"), dict.fromkeys(WEIGHTS, 0))
+            for key in WEIGHTS:  # a message repeats over several lines
+                seen[key] = max(seen[key], (message.get("usage") or {}).get(key) or 0)
+            content = message.get("content")
+            for part in content if isinstance(content, list) else []:
+                if part.get("type") != "tool_use" or part.get("id") in calls:
+                    continue
+                command = (part.get("input") or {}).get("command") if part.get("name") == "Bash" else None
+                commits, cerne = shell(command) if isinstance(command, str) else (False, 0)
+                if n == 0 and commits and before is None:
+                    before = len(calls)
+                calls[part.get("id")] = cerne
+    tokens = sum(WEIGHTS[key] * seen[key] for seen in usage.values() for key in WEIGHTS)
+    return dict(zip(BUILDER, (len(runs), len(usage), round(tokens, 2), len(calls), before, sum(calls.values()),
+                              brief_of(runs[0]["first"].get("message") or {}))))
 
 
 def read_inputs(args):

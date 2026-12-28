@@ -268,5 +268,88 @@ check("the eighth second round stops, at its event", stops(judged=9),
       [{"rule": "8 cards took a second judge round", "card": "F-9115", "at": t(21)}])
 check("the even side never stops", stops(even=9), [])
 
+# F-0787 crit. 12
+def said(at, mid, usage=(0, 0, 0, 0), *tools):
+    keys = ("input_tokens", "cache_creation_input_tokens", "cache_read_input_tokens", "output_tokens")
+    return {"type": "assistant", "timestamp": at, "message": {"id": mid, "usage": dict(zip(keys, usage)),
+            "content": [{"type": "tool_use", "id": i, "name": n, "input": inp} for i, n, inp in tools]}}
+
+
+def bash(i, command):
+    return (i, "Bash", {"command": command})
+
+
+MEASURES = ("transcript", "runs", "turns", "tokens", "tool_calls", "calls_before_commit", "cerne_commands", "brief_bytes")
+w = World()
+read = ("t1", "Read", {"file_path": "x"})
+card(w, "F-9002")
+w.transcript("Build F-9002", t(12), brief=[{"type": "text", "text": "brief é"}], lines=[
+    said(t(12), "m1", (100, 20, 3000, 5), read),
+    said(t(12), "m1", (10, 200, 30, 10), read, bash("t2", "cerne context F-9002")),
+    said(t(12), "m1", (1, 2, 3, 50)),
+    '{"type": "assistant", "torn',
+    said(t(12), "m2", (0, 0, 0, 20), bash("t3", "git commit -m x"), bash("t4", "cerne push")),
+    said(t(60), "m9", (999, 999, 999, 999), bash("t9", "cerne push")),  # after --until
+])
+w.transcript("Fix round of F-9002", t(13), brief="a much longer second brief", lines=[
+    said(t(13), "m3", (10, 0, 0, 0), bash("t5", "ls"))])
+card(w, "F-9004")
+w.transcript("Build F-9004", t(12), lines=[said(t(12), "n1", (1, 0, 0, 0), bash("u1", "ls"))])
+card(w, "F-9006")
+w.build()
+out = report(w)
+# 100 + 1.25 * 200 + 0.1 * 3000 + 5 * 50 = 900, then 5 * 20 = 100, then 10
+check("the measures of two runs add up; brief and calls before the commit are the first run's",
+      pick(rows(out).get("F-9002"), *MEASURES), (True, 2, 3, 1010, 5, 2, 2, len("brief é".encode())))
+check("a run with no commit leaves the measure empty", pick(rows(out).get("F-9004"), "transcript", "calls_before_commit"), (True, None))
+check("a card with no transcript keeps the backend measures",
+      pick(rows(out).get("F-9006"), *MEASURES, "start_to_delivery_s"), (False,) + (None,) * 7 + (86400,))
+check("the text says there is no transcript", "| no transcript |" in w.run().stdout, True)
+
+# F-0787 crit. 13
+w = World()
+card(w, "F-9002")
+one = [said(t(12), "m1", (1, 0, 0, 0))]
+w.transcript("unrelated", t(1))
+w.transcript("Build F-9002", t(12), one, cwd=root + "/elsewhere", project="other")
+w.transcript("Build F-9002", t(12), one, cwd="{repo}-fork", project="fork")
+w.transcript("Review F-9002", t(12), one, agent="code-reviewer")
+w.transcript("Build F-9002 after F-9004", t(12), one)
+w.transcript("Plan F-9002", t(11, "11:00:00"), one)  # before the approval at 12:00
+w.transcript("Fix F-9002", t(50), one)  # after --until
+w.build()
+check("no run of another project, agent, card or time counts", pick(rows(report(w)).get("F-9002"), "transcript"), (False,))
+
+# F-0787 crit. 14
+CASES = [  # command, cerne commands, has a commit
+    ("cerne push", 1, False),
+    ("rtk proxy cerne lint", 1, False),
+    ("A=1 cerne push && cerne show x | head; echo $(cerne next) || cerne lint", 4, False),
+    ("cat <<EOF\ngit commit\ncerne push\nEOF", 0, False),
+    ("cat <<'END' > f\ncerne push\nEND\ncerne push", 1, False),
+    ('cat <<-"EOF"\n\tcerne push\n\tEOF', 0, False),
+    ('echo "a; git commit; cerne push" \'b\ncerne push\'', 0, False),
+    ('git -C "$W" commit -m x', 0, True),
+    ("git -C /tmp/x commit", 0, True),
+    ("./bin/cerne push; bin/cerne lint", 0, False),
+    ("CERNE_CACHE_DIR=/t cerne push", 0, False),
+    ("export CERNE_CONFIG_DIR=\"$T/c\"\ncerne push\ncerne lint", 0, False),  # decision 7: the whole call
+    ("cerne push --dir /t && cerne lint", 1, False),
+    ("ls # it's here\ncerne push", 1, False),  # decision 6
+    ("echo hi # x; cerne push", 0, False),
+    ("( cerne push ); if cerne x; then :; fi; env A=1 cerne push; git -c a=b commit", 0, False),  # decision 8
+    ('git commit -m "$(cat <<\'EOF\'\nit\'s done\nEOF\n)" && cerne push', 1, True),
+    ("git log --grep commit; git commit-tree x", 0, False),
+]
+w = World()
+for n, (command, *_) in enumerate(CASES):
+    card(w, f"F-{9100 + 2 * n}")
+    w.transcript(f"Build F-{9100 + 2 * n}", t(12), [said(t(12), f"c{n}", (1, 0, 0, 0), bash(f"b{n}", command))])
+w.build()
+out = rows(report(w))
+for n, (command, count, commits) in enumerate(CASES):
+    row = out.get(f"F-{9100 + 2 * n}", {})
+    check(f"shell: {command!r}", (row.get("cerne_commands"), row.get("calls_before_commit")), (count, 0 if commits else None))
+
 sys.exit(1 if failed else 0)
 PY
