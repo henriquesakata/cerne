@@ -1,8 +1,10 @@
 package cli
 
 import (
+	"errors"
 	"fmt"
 	"io"
+	"strings"
 
 	"github.com/spf13/cobra"
 
@@ -108,4 +110,124 @@ func withLinked(entity any, projDir string) any {
 		return entity
 	}
 	return shown
+}
+
+type promoteOpts struct {
+	to, as             string
+	force, yes, dryRun bool
+}
+
+func newNotePromoteCmd(dir *string) *cobra.Command {
+	var o promoteOpts
+	cmd := &cobra.Command{
+		Use:   "promote <id>... --to <base>",
+		Short: "Take notes to a linked base, where every project that links it reads them (a person's act)",
+		Long: "Promotes notes of this project to a linked base (F-0767). A table comes first: for each note, what happens " +
+			"in the base, the closest note there, what happens here, what does not go (triggers, checks, forbidden " +
+			"words and links speak of this project), what the text cites that only this project can open, and every " +
+			"reason against it. Then it asks. The base's note takes the title, text, gist, questions and tags, with " +
+			"where it came from, and is in force at once. Here, a note with a trigger, a check or a forbidden word " +
+			"stays in force as one line pointing at the base's rule; any other is retired with its address. " +
+			"--as plat:N-0236 points at a note the base already has, one note per command. --force creates a note " +
+			"despite a similar one or a near component. Only what reached the base's server counts, so running the " +
+			"command again finishes what was left. --dry-run prints the table and writes nothing; an agent may run it, " +
+			"and everything else is a person's act. Without a terminal and without --yes nothing is written.",
+		Args: cobra.MinimumNArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			return runNotePromote(cmd, *dir, args, o)
+		},
+	}
+	cmd.Flags().StringVar(&o.to, "to", "", "name of the linked base (required)")
+	cmd.Flags().StringVar(&o.as, "as", "", "the note of the base that already says it (plat:N-0236), with one note only")
+	cmd.Flags().BoolVar(&o.force, "force", false, "create the note despite a similar one or a near component in the base")
+	cmd.Flags().BoolVar(&o.yes, "yes", false, "do not ask: the table was read")
+	cmd.Flags().BoolVar(&o.dryRun, "dry-run", false, "print the table and write nothing")
+	return cmd
+}
+
+func runNotePromote(cmd *cobra.Command, dir string, ids []string, o promoteOpts) error {
+	if o.to == "" {
+		return missingInput("--to is required: name the linked base ('cerne backend bases' lists them)")
+	}
+	if o.as != "" && len(ids) > 1 {
+		return fmt.Errorf("%w: --as points one note at one note of the base: run one command per note", app.ErrPromoteAs)
+	}
+	ctx, err := resolveProject(dir)
+	if err != nil {
+		return err
+	}
+	notes := make([]app.PromoteNote, len(ids))
+	for i, id := range ids {
+		notes[i] = app.PromoteNote{ID: id, As: o.as}
+	}
+	table, err := app.PromoteRows(ctx.repoDir, ctx.projDir, notes, o.to)
+	if err != nil {
+		return err
+	}
+	w := cmd.OutOrStdout()
+	printPromoteTable(w, table, o.force)
+	if o.dryRun {
+		fmt.Fprintln(w, "Nothing was written (--dry-run).")
+		return nil
+	}
+	return errors.New("not written yet")
+}
+
+// printPromoteTable prints the table; the Notes screen says each state in the
+// same words.
+func printPromoteTable(w io.Writer, t app.PromoteTable, force bool) {
+	fmt.Fprintf(w, "Promote to %s:\n", t.Base)
+	if t.Notice != "" {
+		fmt.Fprintln(w, t.Notice)
+	}
+	for _, r := range t.Rows {
+		fmt.Fprintf(w, "\n%s  %s\n", r.ID, r.Title)
+		target := ""
+		if r.Target != nil {
+			target = strings.TrimSpace(r.Target.ID + "  " + r.Target.Title)
+		}
+		switch r.Action {
+		case app.PromoteCreate:
+			if r.Title != "" {
+				fmt.Fprintf(w, "  in %s: create a new note\n", t.Base)
+			}
+		case app.PromotePoint:
+			if target != "" {
+				fmt.Fprintf(w, "  in %s: point at %s\n", t.Base, target)
+			}
+		case app.PromoteFinish:
+			fmt.Fprintf(w, "  in %s: already created as %s; only the end here is left\n", t.Base, target)
+		case app.PromoteDone:
+			fmt.Fprintf(w, "  already promoted as %s: nothing to do\n", r.Target.ID)
+		}
+		if r.Title != "" && r.Action != app.PromoteDone {
+			switch {
+			case len(r.Similar) > 0:
+				fmt.Fprintf(w, "  closest there: %s  %s\n", r.Similar[0].ID, r.Similar[0].Title)
+			default:
+				fmt.Fprintln(w, "  closest there: none the duplicate guard finds")
+			}
+			if len(r.Keeps) > 0 {
+				fmt.Fprintf(w, "  here: stays in force as one line pointing there (it has %s)\n", strings.Join(r.Keeps, ", "))
+			} else {
+				fmt.Fprintln(w, "  here: retired, with the address of the base's note")
+			}
+			if len(r.NotSent) > 0 {
+				fmt.Fprintf(w, "  does not go: %s\n", strings.Join(r.NotSent, " · "))
+			}
+			if len(r.OnlyHere) > 0 {
+				fmt.Fprintf(w, "  only in this project: %s\n", strings.Join(r.OnlyHere, " · "))
+			}
+		}
+		for _, p := range r.Refusals {
+			switch {
+			case !p.Force:
+				fmt.Fprintf(w, "  refused: %s\n", p.Text)
+			case force:
+				fmt.Fprintf(w, "  passed by --force: %s\n", p.Text)
+			default:
+				fmt.Fprintf(w, "  refused: %s (--force passes it)\n", p.Text)
+			}
+		}
+	}
 }

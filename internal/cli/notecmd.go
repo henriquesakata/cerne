@@ -41,6 +41,7 @@ func newNoteCmd() *cobra.Command {
 	cmd.AddCommand(verbs.MarkLocal(newNoteCheckCmd(&dir)))
 	cmd.AddCommand(newNoteRetireCmd(&dir))
 	cmd.AddCommand(verbs.MarkChat(newNoteCandidateCmd(&dir)))
+	cmd.AddCommand(verbs.MarkLifecycle(newNotePromoteCmd(&dir)))
 	cmd.AddCommand(newNoteSupersedeCmd(&dir), legacyName(newNoteSupersedeCmd(&dir), "substituir"))
 	cmd.AddCommand(verbs.MarkChat(newNoteMergeCmd(&dir)))
 	cmd.AddCommand(verbs.MarkChat(newErrataCmd(&dir)))

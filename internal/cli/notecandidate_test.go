@@ -17,6 +17,9 @@ func promoteFixture(t *testing.T) (reader, plat linkedProj) {
 	t.Setenv("CERNE_ACTOR", "")
 	reader, plat = linkedFixture(t)
 	linkByHand(t, reader, "plat", plat)
+	runGit(t, reader.dir, "init", "-q", "-b", "work")
+	runGit(t, reader.dir, "add", "-A")
+	runGit(t, reader.dir, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-q", "-m", "init")
 	return reader, plat
 }
 
