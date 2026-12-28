@@ -6,7 +6,6 @@ import (
 	"testing"
 
 	"github.com/henriquesakata/cerne/internal/domain"
-	"github.com/henriquesakata/cerne/internal/index"
 	"github.com/henriquesakata/cerne/internal/store"
 )
 
@@ -49,9 +48,10 @@ func groupIDs(g BaseGroup) string {
 	return g.Base + "=" + strings.Join(ids, ",")
 }
 
-// F-0764 crit. 1, 2, 3, 4: a group per base with an answer, each line with its
-// base's id, at most 3 per base and 6 in all with the rest counted; the bases
-// that cover the question come first and take the places first.
+// F-0764 crit. 1, 2, 3, 4: a group per base with an answer, in the order of the
+// configuration, each line with its base's id, at most 3 per base and 6 in all
+// with the rest counted; the bases that cover the question take the places
+// first.
 func TestLinkedSearchGroups(t *testing.T) {
 	covering := []string{"cpf field mask rule", "cpf field mask on forms", "cpf field mask in reports", "cpf field mask for exports",
 		"deploy window", "retry queue", "night batch", "backup policy", "release notes"}
@@ -69,7 +69,7 @@ func TestLinkedSearchGroups(t *testing.T) {
 		base      string
 		covers    bool
 		shown, lf int
-	}{{"plat", true, 3, 1}, {"web", true, 3, 1}, {"loose", false, 0, 1}} {
+	}{{"loose", false, 0, 1}, {"plat", true, 3, 1}, {"web", true, 3, 1}} {
 		g := got[i]
 		if g.Base != want.base || g.Covers != want.covers || len(g.Items) != want.shown || g.Left != want.lf {
 			t.Errorf("group %d = %s covers=%v left=%d, want %+v", i, groupIDs(g), g.Covers, g.Left, want)
@@ -144,13 +144,12 @@ func TestLinkedSearchNotConsulted(t *testing.T) {
 	gone := Base{LinkedBase: bases[1].LinkedBase, Notice: "base gone was not consulted: no copy"}
 	gone.Name = "gone"
 	got := SearchBases(append(bases, gone), "cpf field mask", 3, 6)
-	if len(got) != 3 || got[0].Base != "web" || len(got[0].Items) != 1 {
+	if len(got) != 3 || got[1].Base != "web" || len(got[1].Items) != 1 {
 		t.Fatalf("groups = %+v", got)
 	}
-	for _, g := range got[1:] {
+	for _, g := range []BaseGroup{got[0], got[2]} {
 		if !g.Failed || len(g.Items) != 0 || g.Left != 0 || !strings.Contains(g.Notice, "was not consulted") {
 			t.Errorf("group %+v", g)
 		}
 	}
-	var _ []index.EntityResult = got[0].Items
 }

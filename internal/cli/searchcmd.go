@@ -343,7 +343,7 @@ func runSearch(cmd *cobra.Command, dir, query, base string, limit int, asJSON, p
 			// Bases is the linked bases' groups (F-0764); absent without one.
 			Bases []baseGroupJSON `json:"bases,omitempty"`
 		}
-		rest := tail{broadened, swaps, !perDoc && len(current) == 0, answer.Weak, syncedAtJSON(synced), workHitsJSON(works), worksTotal, abandoned, baseGroupsJSON(groups, query)}
+		rest := tail{broadened, swaps, !perDoc && len(current) == 0, answer.Weak, syncedAtJSON(synced), workHitsJSON(works), worksTotal, abandoned, baseGroupsJSON(append(before, after...), query)}
 		if len(before) > 0 { // a base that alone covers the question is read first
 			first := rest.Bases
 			rest.Bases = nil

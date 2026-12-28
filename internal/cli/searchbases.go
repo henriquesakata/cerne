@@ -108,7 +108,8 @@ func baseIDs(groups []app.BaseGroup) (ids []string, n int) {
 }
 
 // splitGroups parts the groups into those read before the project's answer,
-// the bases that cover a question the project does not, and the rest.
+// the bases that cover a question the project does not, and the rest, each
+// part in the order of the configuration.
 func splitGroups(groups []app.BaseGroup, projectCovers bool) (before, after []app.BaseGroup) {
 	for _, g := range groups {
 		if g.Covers && !projectCovers {

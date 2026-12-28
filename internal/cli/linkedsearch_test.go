@@ -339,3 +339,20 @@ func TestLinkedSearchCountsMatchTheirCommands(t *testing.T) {
 		}
 	}
 }
+
+// F-0764 crit. 1, 4: with a project that covers the question the groups follow
+// the configuration; only when it does not do the bases that cover go first.
+func TestLinkedSearchOrder(t *testing.T) {
+	reader, _ := searchFixture(t, []string{"queue retry backoff"}, "queue retry only here")
+	web := newLinkedProj(t, "web", "seed")
+	web.notes(t, "queue retry backoff at the web", "cpf field mask rule")
+	reader.ok(t, "backend", "link", "web", web.origin)
+	for _, args := range [][]string{{"search", "queue retry backoff"}, {"search", "queue retry backoff", "--details"}} {
+		inOrder(t, reader.ok(t, args...), "In force now:", "In plat, loosely related:", "In force in web:")
+	}
+	out := reader.ok(t, "search", "queue retry backoff", "--json")
+	inOrder(t, out, `"bases"`, `"base": "plat"`, `"base": "web"`)
+	reader.notes(t, "invoice number format")
+	reader.ok(t, "pull")
+	inOrder(t, reader.ok(t, "search", "queue retry backoff"), "In force in web:", "In plat, loosely related:")
+}
