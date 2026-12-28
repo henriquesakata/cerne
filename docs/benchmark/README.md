@@ -226,7 +226,7 @@ A criterion that fails because its hidden test demands more than it says does no
 
 ## Isolation
 
-The same on both sides: a clean environment, no GitHub login, no web tools, no network for the commands it runs except their own loopback and the address of the model, which the CLI needs, the Go modules already downloaded, and no reading outside the task's folder. Two kinds of temporary names are open outside it, because the project's own tests need them: the ones macOS's `mktemp` makes and the ones cerne's tests make for sockets; the folders that hold them cannot be listed. A test with a fake agent tries each forbidden path and has to fail on all of them. In the pilot, a person or an agent that built nothing reads the transcripts to confirm it.
+The same on both sides: a clean environment, no GitHub login, no web tools, no network for the commands it runs except their own loopback and the address of the model, which the CLI needs, the Go modules already downloaded, no reading outside the task's folder, and no signal to a process outside it. Two kinds of temporary names are open outside it, because the project's own tests need them: the ones macOS's `mktemp` makes and the ones cerne's tests make for sockets; the folders that hold them cannot be listed. A test with a fake agent tries each forbidden path and has to fail on all of them. In the pilot, a person or an agent that built nothing reads the transcripts to confirm it.
 
 ## What is published
 
@@ -247,6 +247,10 @@ The transcripts are not published: they carry paths and data of the machine that
 ## Changes to this protocol
 
 Each change made after the first commit goes here, with its date and its reason.
+
+2026-12-28, after the two pilots:
+
+- **A run can no longer signal a process outside its folder.** The box stopped it from seeing the machine's processes, but not from stopping one. The same box now also serves `scripts/benchmark_private.py`, which compares any number of sides on a private project: its tests try this and what else is forbidden. The script's header says how to use it.
 
 2026-12-26, after the second pilot, with the results known:
 
