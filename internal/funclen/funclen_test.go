@@ -10,6 +10,7 @@ import (
 	"go/types"
 	"io/fs"
 	"maps"
+	"os"
 	"slices"
 	"strconv"
 	"strings"
@@ -267,5 +268,30 @@ func TestUnreadableListLine(t *testing.T) {
 		if _, err := check(tree(map[string]string{"a/a.go": src("func run()", 70)}), allowed); err == nil {
 			t.Errorf("check accepted the list %q", allowed)
 		}
+	}
+}
+
+// F-0782 crit. 4, 7
+// cerne:enforces N-0302
+func TestRepository(t *testing.T) {
+	fsys := os.DirFS("../..")
+	sizes, err := measure(fsys)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A wrong root or an empty walk would pass in silence.
+	if _, ok := sizes["cmd/cerne/main.go - main"]; !ok {
+		t.Fatalf("no func main in cmd/cerne/main.go (wrong root or empty walk): %d functions", len(sizes))
+	}
+	allowed, err := os.ReadFile("allowed.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	failures, err := check(fsys, string(allowed))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range failures {
+		t.Error(f)
 	}
 }
