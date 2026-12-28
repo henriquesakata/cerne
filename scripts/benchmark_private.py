@@ -185,6 +185,100 @@ def total(calls):
     return {**out, "weighted": round(sum(out[k] * w for k, w in WEIGHT.items()), 1), "calls": len(calls)}
 
 
+class Run:
+    """One agent at work in its folder, from its start to its end, and what was seen of it."""
+
+    def __init__(self, folder):
+        self.folder, self.work, self.began = folder, f"{folder}/box/work", time.time()
+        self.result, self.answered, self.late, self.snapshot, self.ports = None, False, False, None, set()
+
+    def follow(self, command, env, message, limit_min, running):
+        """Until the agent, and what cerne left at work, end; the stream is kept as it comes."""
+        with open(f"{self.folder}/stream.jsonl", "w") as stream, open(f"{self.folder}/stderr.log", "w") as err:
+            p = subprocess.Popen(command, cwd=self.work, env=env, start_new_session=True, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=err, text=True, errors="replace")
+            self.pid, running[p.pid] = p.pid, self.folder
+            limit, over = threading.Timer(limit_min * 60, self.out_of_time), threading.Event()
+            watcher = threading.Thread(target=self.watch, args=(over,), daemon=True)
+            limit.start(), watcher.start()
+            try:
+                p.stdin.write(message)
+                p.stdin.close()
+            except BrokenPipeError:
+                pass  # it ended at once: its line says so
+            for text in p.stdout:
+                stream.write(text)
+                stream.flush()
+                self.notice(text)
+            self.exit, self.active_s = p.wait(), round(time.time() - self.began, 1)
+            limit.cancel()
+        if not self.late:
+            self.wait_for_cerne()
+        over.set(), watcher.join()
+        end(p.pid, self.folder)
+        running.pop(p.pid)
+
+    def out_of_time(self):
+        self.late = True
+        end(self.pid, self.folder)
+
+    def notice(self, text):
+        """What one event of the stream tells."""
+        try:
+            event = json.loads(text)
+        except ValueError:
+            return
+        self.answered = self.answered or event.get("type") == "assistant"
+        if event.get("type") == "result":
+            self.result = event
+        elif not self.snapshot and (step := opens_gauntlet(event)):
+            self.keep_before(step)
+
+    def keep_before(self, step):
+        """The code as it is before the critic. The agent is held for the seconds it takes and is told nothing."""
+        start = time.time()
+        held = descendants(self.pid)
+        tell(held, signal.SIGSTOP)
+        try:
+            clone(self.work, f"{self.folder}/before")
+        finally:
+            tell(reversed(held), signal.SIGCONT)
+        self.snapshot = {"at_s": round(start - self.began, 1), "took_s": round(time.time() - start, 2), "step": step[:120]}
+
+    def check_snapshot(self):
+        """The transcripts hold every agent's steps, the stream maybe not: was there an earlier one?"""
+        first = None
+        for d, _, names in os.walk(f"{self.folder}/box/home/.claude/projects"):
+            for n in names:
+                for event in sh["events"](os.path.join(d, n)) if n.endswith(".jsonl") else []:
+                    if event.get("timestamp") and opens_gauntlet(event):
+                        at = datetime.datetime.fromisoformat(event["timestamp"].replace("Z", "+00:00")).timestamp()
+                        first = min(first or at, at)
+        behind = self.began + self.snapshot["at_s"] - first if first else 0
+        self.snapshot["late_s"] = round(behind, 1) if behind > 5 else 0
+
+    def watch(self, over):
+        """The ports the run listens on: two runs at once must not have met on one."""
+        while not over.wait(2):
+            mine = {*descendants(self.pid), *(p for p, _ in inside(self.folder))}
+            self.ports |= {int(name.rsplit(":", 1)[1]) for p, _, name in lsof("-iTCP", "-sTCP:LISTEN") if p in mine}
+
+    def wait_for_cerne(self, limit=15 * 60):
+        """What cerne left at work (the wiki of a push) is part of the cost."""
+        until = time.time() + limit
+        while time.time() < until and any(command == "cerne" for _, command in inside(self.folder)):
+            time.sleep(1)
+
+    def failure(self):
+        """Why the run does not count, or None: the time limit is a result, what the account or the machine refused is not."""
+        if self.late:
+            return None if self.answered else "time limit with no answer from the model"
+        if not self.result:
+            return f"no result line, exit {self.exit}: {read(f'{self.folder}/stderr.log')[-200:]}"
+        if self.result.get("is_error") and self.result.get("subtype") != "error_max_turns":
+            return str(self.result.get("result") or self.result.get("subtype"))
+        return None
+
+
 class Round:
     def __init__(self, path, work):
         self.dir = os.path.dirname(os.path.realpath(path))
@@ -291,6 +385,7 @@ class Round:
         left += [f"{p} (history)" for p in sorted(set(past)) if matches(p.strip("\n"), self.cfg["cerne_paths"])]
         if left:
             die(f"cerne is left on the side {side}: {', '.join(left[:10])}")
+
     # --- one run ---
 
     def private_commit(self):
@@ -354,118 +449,40 @@ class Round:
         finally:
             shutil.rmtree(folder, ignore_errors=True)
 
-    def run(self, task, side, rep, record="runs"):
-        """One repetition on one side; adds a line to out/<record>.ndjson and returns it."""
-        commit, door, claude = self.private_commit(), self.door(), os.path.realpath(self.cfg.get("claude") or shutil.which("claude") or die("no claude"))
+    def fixed(self, side):
+        """The private commit, the CLI and its version, if they are the ones the round is fixed on."""
+        commit, claude = self.private_commit(), os.path.realpath(self.cfg.get("claude") or shutil.which("claude") or die("no claude"))
         if read(f"{self.work}/ready/{side}/private_commit") != commit:
             die(f"the copy of the side {side} was made from other inputs: prepare it again")
         cli = subprocess.run([claude, "--version"], capture_output=True, text=True).stdout.strip()
         if self.cfg.get("cli", cli) != cli:
             die(f"the CLI is {cli}, and the round is fixed on {self.cfg['cli']}")
+        return commit, claude, cli
+
+    def run(self, task, side, rep, record="runs"):
+        """One repetition on one side; adds a line to out/<record>.ndjson and returns it."""
+        door, (commit, claude, cli) = self.door(), self.fixed(side)
         attempt = 1 + sum((x["task"], x["side"], x["rep"]) == (task, side, rep) for x in self.lines(record))
         # the agent sees its own path: the name says neither the task nor the side
         name = "r-" + hashlib.sha256(f"{task}-{side}-{rep}-{attempt}".encode()).hexdigest()[:10]
         folder = f"{self.work}/{name}"
-        box, work = f"{folder}/box", f"{folder}/box/work"
         env, rules = self.place(folder, side, claude, door["port"], f"{door['secret']}.{name}")
-        began, state = time.time(), {"snapshot": None, "late": False, "ports": set()}
-        with open(f"{folder}/stream.jsonl", "w") as stream, open(f"{folder}/stderr.log", "w") as err:
-            p = subprocess.Popen(["/usr/bin/sandbox-exec", "-p", rules, *self.command(claude)], cwd=work, env=env, start_new_session=True,
-                                 stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=err, text=True, errors="replace")
-            self.running[p.pid] = folder
-
-            def out_of_time():
-                state["late"] = True
-                end(p.pid, folder)
-
-            limit = threading.Timer(self.cfg["limit_min"] * 60, out_of_time)
-            over = threading.Event()
-            watcher = threading.Thread(target=self.watch, args=(p.pid, folder, state, over), daemon=True)
-            limit.start(), watcher.start()
-            try:
-                p.stdin.write(self.message(task))
-                p.stdin.close()
-            except BrokenPipeError:
-                pass  # it ended at once: the line says so
-            result, answered = None, False
-            for text in p.stdout:
-                stream.write(text)
-                stream.flush()
-                try:
-                    event = json.loads(text)
-                except ValueError:
-                    continue
-                answered = answered or event.get("type") == "assistant"
-                if event.get("type") == "result":
-                    result = event
-                elif not state["snapshot"] and (step := opens_gauntlet(event)):
-                    state["snapshot"] = self.snapshot(p.pid, work, f"{folder}/before", began, step)
-            p.wait()
-            active = time.time() - began
-            limit.cancel()
-        if not state["late"]:
-            self.wait_for_cerne(folder)
-        over.set(), watcher.join()
-        end(p.pid, folder)
-        self.running.pop(p.pid)
+        run = Run(folder)
+        run.follow(["/usr/bin/sandbox-exec", "-p", rules, *self.command(claude)], env, self.message(task), self.cfg["limit_min"], self.running)
+        if run.snapshot:
+            run.check_snapshot()
         line = {"task": task, "side": side, "rep": rep, "attempt": attempt, "run": name, "status": "ok", "private_commit": commit, "cli": cli,
-                "model": self.cfg["model"], "effort": self.cfg["effort"], "began": round(began, 1), "active_s": round(active, 1), "ports": sorted(state["ports"]),
-                "snapshot": state["snapshot"], "diffs": {}, "stopped": []}
-        if state["snapshot"]:
-            self.check_snapshot(line, folder, began)
-        self.count(line, name, began)
-        for label, tree in (("before", f"{folder}/before"), ("final", work)):
-            if os.path.isdir(tree):
-                line["diffs"][label] = f"diffs/{task}-{side}-{rep}-{attempt}-{label}.patch"
-                self.diff(folder, tree, f"{self.work}/out/{line['diffs'][label]}")
-        if state["late"]:
-            line["stopped"].append("time-limit")
-            if not answered:
-                line.update(status="failure", reason="time limit with no answer from the model")
-        elif not result or (result.get("is_error") and result.get("subtype") != "error_max_turns"):
-            why = result.get("result") or result.get("subtype") if result else f"no result line, exit {p.returncode}: {read(f'{folder}/stderr.log')[-200:]}"
-            line.update(status="failure", reason=str(why)[:200])
+                "model": self.cfg["model"], "effort": self.cfg["effort"], "began": round(run.began, 1), "active_s": run.active_s, "ports": sorted(run.ports),
+                "snapshot": run.snapshot, "diffs": self.diffs(run, f"{task}-{side}-{rep}-{attempt}"), "stopped": ["time-limit"] if run.late else []}
+        self.count(line, name, run.began)
+        if why := run.failure():
+            line.update(status="failure", reason=why[:200])
         if not os.path.getsize(f"{self.work}/out/{line['diffs']['final']}"):
             line["stopped"].append("no-change")
         with self.writing, open(f"{self.work}/out/{record}.ndjson", "a") as f:
             f.write(json.dumps(line, sort_keys=True, ensure_ascii=False) + "\n")
         print(f"{task} {side} {rep}: {line['status']} {line.get('reason', '')}".rstrip(), flush=True)
         return line
-
-    def watch(self, pid, folder, state, over):
-        """The ports the run listens on: two runs at once must not have met on one."""
-        while not over.wait(2):
-            mine = {*descendants(pid), *(p for p, _ in inside(folder))}
-            state["ports"] |= {int(name.rsplit(":", 1)[1]) for p, _, name in lsof("-iTCP", "-sTCP:LISTEN") if p in mine}
-
-    def snapshot(self, pid, work, to, began, step):
-        """The code as it is before the critic. The agent is held for the seconds it takes and is told nothing."""
-        start = time.time()
-        held = descendants(pid)
-        tell(held, signal.SIGSTOP)
-        try:
-            clone(work, to)
-        finally:
-            tell(reversed(held), signal.SIGCONT)
-        return {"at_s": round(start - began, 1), "took_s": round(time.time() - start, 2), "step": step[:120]}
-
-    def check_snapshot(self, line, folder, began):
-        """The transcripts hold every agent's steps, the stream maybe not: was there an earlier one?"""
-        first = None
-        for d, _, names in os.walk(f"{folder}/box/home/.claude/projects"):
-            for n in names:
-                for event in sh["events"](os.path.join(d, n)) if n.endswith(".jsonl") else []:
-                    if event.get("timestamp") and opens_gauntlet(event):
-                        at = datetime.datetime.fromisoformat(event["timestamp"].replace("Z", "+00:00")).timestamp()
-                        first = min(first or at, at)
-        behind = began + line["snapshot"]["at_s"] - first if first else 0
-        line["snapshot"]["late_s"] = round(behind, 1) if behind > 5 else 0
-
-    def wait_for_cerne(self, folder, limit=15 * 60):
-        """What cerne left at work (the wiki of a push) is part of the cost."""
-        until = time.time() + limit
-        while time.time() < until and any(command == "cerne" for _, command in inside(folder)):
-            time.sleep(1)
 
     def count(self, line, name, began):
         calls = lambda run: [json.loads(x) for x in read(path).splitlines()] if os.path.exists(path := f"{self.work}/usage/{run}.ndjson") else []
@@ -479,6 +496,15 @@ class Round:
             cut = began + line["snapshot"]["at_s"]
             line["tokens"]["before"] = total([c for c in every if c["began"] < cut])
             line["tokens"]["after"] = total([c for c in every if c["began"] >= cut])
+
+    def diffs(self, run, name):
+        """The patch of each tree the run left, by label."""
+        out = {}
+        for label, tree in (("before", f"{run.folder}/before"), ("final", run.work)):
+            if os.path.isdir(tree):
+                out[label] = f"diffs/{name}-{label}.patch"
+                self.diff(run.folder, tree, f"{self.work}/out/{out[label]}")
+        return out
 
     def diff(self, folder, tree, to):
         """What the run left, read through a repository the agent never saw."""
@@ -651,7 +677,6 @@ class Door:
         line = {"began": began, "ended": time.time(), "status": status, **usage.close()}
         with self.writing, open(f"{self.work}/usage/{run}.ndjson", "a") as f:
             f.write(json.dumps(line) + "\n")
-
 
 
 def open_door(round_):
