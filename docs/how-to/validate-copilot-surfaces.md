@@ -111,14 +111,6 @@ Run a shell command a note declares a trigger for. Evidence: the note quoted fro
 
 Create a caveat with `cerne caveat new "<title>" --gist "<one line>" --until <date> --when "bash:<word>"`, start a session, then run a shell command with that word. Evidence: the agent quotes the `CV-` line from the session start and from the `postToolUse` context, which carries it ahead of the notes.
 
-### Project channel mid-session (F-0325, B-0054)
-
-After a shell command, ask the agent to repeat every `PROBE-` token that reached it. Evidence: the `postToolUse` nonce in an assistant message.
-
-### Wake an idle session (F-0491)
-
-Turn experimental features on (the app needs no switch), trust the folder and answer "Yes, and always allow" to cerne's extension (`.github/extensions/cerne/extension.mjs`). Leave the session idle and post a channel message to it with `cerne msg send`, naming the work the session holds. Evidence: a `user.message` with the `cross-session-message` envelope in `events.jsonl`, and the turn that answers it.
-
 ### CERNE_ACTOR=agent (human gates)
 
 In the agent's shell, run `cerne feature approve <id>`. It must refuse for an agent. Evidence: the refusal, plus `CERNE_ACTOR` or `COPILOT_CLI` in `captures/env/tool-shell.env`.

@@ -9,6 +9,26 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
 
 ## [Unreleased]
 
+### Removed
+
+- The project channel is gone (F-0769): the pinned chat of the War Room,
+  `cerne msg`, the message box on a card's page, the wake of idle sessions,
+  the Copilot extension, `cerne feature wait`'s exit 4 and the
+  `channel.human_name` setting. War Room rooms, card notices and
+  `cerne feature wait` stay. Messages already on disk are left alone and read by
+  nothing.
+- To message the agent of a card, open its session: the Agents panel has
+  `claude --resume` for Claude Code; for Codex, Cursor, Gemini, Copilot and
+  Droid, open the session in the agent's own app. A change request on an excerpt
+  is now copied, for you to paste into the agent.
+
+### Upgrading
+
+- `cerne hook install`, `cerne update` and the automatic renewal delete
+  `.github/extensions/cerne/extension.mjs` when it is a copy cerne published and
+  git does not track it. If git tracks it, delete it yourself and commit:
+  `git rm .github/extensions/cerne/extension.mjs`.
+
 ## [0.23.1] - 2026-12-27
 
 ### Fixed

@@ -27,16 +27,25 @@ func TestGuideTextAnswer(t *testing.T) {
 	}
 }
 
-// TestGuideMessageTheAgent (F-0486 crit. 16): the guide answers how to reach
-// the agent of a feature.
+// TestGuideMessageTheAgent (F-0486 crit. 16, F-0769 crit. 15): the guide
+// answers first how to reach the agent of a feature, and how to change one
+// excerpt of its spec, with no channel.
 func TestGuideMessageTheAgent(t *testing.T) {
-	out, err := execGuide(t, "message the agent of a feature")
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, want := range []string{"Agents panel", "claude --resume"} {
-		if !strings.Contains(out, want) {
-			t.Fatalf("guide answer lacks %q:\n%s", want, out)
+	for query, wants := range map[string][]string{
+		"message the agent of a feature": {"Agents panel", "claude --resume", "in its own app"},
+		"change one excerpt of a spec":   {"Copy", "paste it into the agent"},
+	} {
+		out, err := execGuide(t, "--limit", "1", query)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, want := range wants {
+			if !strings.Contains(out, want) {
+				t.Errorf("%q lacks %q:\n%s", query, want, out)
+			}
+		}
+		if strings.Contains(out, "channel") {
+			t.Errorf("%q still says channel:\n%s", query, out)
 		}
 	}
 }
