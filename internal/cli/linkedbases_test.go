@@ -663,3 +663,14 @@ func TestSettingsListHidesLinkedBaseSecret(t *testing.T) {
 		}
 	}
 }
+
+// F-0763 crit. 6: the failure of a base's show keeps its sentinel, its ids
+// still carrying the name.
+func TestLinkedShowErrorKeepsSentinel(t *testing.T) {
+	reader, plat := linkedFixture(t)
+	reader.ok(t, "backend", "link", "plat", plat.origin)
+	_, _, err := reader.run(t, "show", "plat:N-0999")
+	if !errors.Is(err, store.ErrNotFound) || !strings.Contains(err.Error(), "plat:N-0999") {
+		t.Errorf("err = %v, want store.ErrNotFound naming plat:N-0999", err)
+	}
+}

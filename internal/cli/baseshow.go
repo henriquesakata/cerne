@@ -99,7 +99,7 @@ func runShowLinked(cmd *cobra.Command, dir, name, id string, opts showOpts) (han
 		err = showEntity(cmd, ctx, id, opts.doc, opts.asJSON, opts.all, &showBaseJSON{name, b.SyncedAt.UTC()})
 	}
 	if err != nil {
-		return true, fmt.Errorf("base %s (copy from %s): %s", name, app.CopyDate(b.SyncedAt), domain.QualifyIDs(name, err.Error()))
+		return true, fmt.Errorf("base %s (copy from %s): %w", name, app.CopyDate(b.SyncedAt), baseError{name, err})
 	}
 	if !opts.asJSON {
 		fmt.Fprintf(w, "base: %s — copy of %s, read only\n", name, app.CopyDate(b.SyncedAt))
@@ -107,3 +107,14 @@ func runShowLinked(cmd *cobra.Command, dir, name, id string, opts showOpts) (han
 	_, err = io.WriteString(w, domain.QualifyIDs(name, out.String()))
 	return true, err
 }
+
+// baseError is a failure of reading a base: its ids carry the base's name, its
+// sentinels still match.
+type baseError struct {
+	base string
+	err  error
+}
+
+func (e baseError) Error() string { return domain.QualifyIDs(e.base, e.err.Error()) }
+
+func (e baseError) Unwrap() error { return e.err }
