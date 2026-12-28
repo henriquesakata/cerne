@@ -65,3 +65,18 @@ func TestLiveCitingIgnoresCase(t *testing.T) {
 		t.Fatalf("LiveCiting = %v, %v; want %v", got, err, want)
 	}
 }
+
+// F-0766 crit. 1: a base's note of the same number cites nothing of here.
+func TestLiveCitingIgnoresBaseIDs(t *testing.T) {
+	repo := t.TempDir()
+	if err := store.SaveDecision(repo, store.Decision{ID: "D-0001", Title: "After [[plat:N-0001]]", State: domain.DecisionActive}); err != nil {
+		t.Fatal(err)
+	}
+	db := filepath.Join(t.TempDir(), "index.db")
+	if err := Rebuild(repo, db, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := LiveCiting(db, []string{"N-0001"}); err != nil || len(got) != 0 {
+		t.Fatalf("LiveCiting = %v, %v", got, err)
+	}
+}

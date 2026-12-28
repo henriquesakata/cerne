@@ -1,0 +1,106 @@
+package app
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"slices"
+	"testing"
+
+	"github.com/henriquesakata/cerne/internal/domain"
+	"github.com/henriquesakata/cerne/internal/store"
+)
+
+// F-0766 crit. 1 — a work or session is not tied to this project's card by a
+// card id of a linked base.
+func TestHandoffCardsIgnoreBaseIDs(t *testing.T) {
+	repoDir, projDir, _ := newFeatureBackend(t)
+	seedFeatureInState(t, repoDir, "F-0001", domain.StateInDevelopment, "spec.md", "plan.md")
+	w := startW(t, repoDir, projDir, "Operação", nil)
+	ho, err := HandoffWork(repoDir, projDir, w.ID, "veja plat:F-0001", "[[plat:F-0001]]", nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := UncoveredCards(repoDir, ho); err != nil || len(got) != 0 {
+		t.Fatalf("UncoveredCards = %v, %v", got, err)
+	}
+}
+
+// F-0766 crit. 1
+func TestNoteCitationsIgnoreBaseIDs(t *testing.T) {
+	ids := []string{"N-0001"}
+	if got := citedIDs([]byte("plat:N-0001 and [[plat:N-0001]]"), ids); len(got) != 0 {
+		t.Errorf("citedIDs = %v", got)
+	}
+	if got := citedIDs([]byte("Ver:N-0001"), ids); !slices.Equal(got, ids) {
+		t.Errorf("citedIDs = %v", got)
+	}
+}
+
+// F-0766 crit. 1
+func TestLessonCardsIgnoreBaseIDs(t *testing.T) {
+	if sameLesson("x plat:F-0001", "y plat:F-0001") {
+		t.Error("two lessons share a card of a base and are taken as one")
+	}
+	repoDir := t.TempDir()
+	if err := store.SaveFeature(repoDir, store.Feature{ID: "F-0001", Title: "Card", State: domain.StateDone}); err != nil {
+		t.Fatal(err)
+	}
+	parts, dropped := checkLessons(repoDir, LessonsPass{Cards: []string{"F-0001"}}, []RawLesson{
+		{Part: lessonParts[1], Text: "follow plat:F-0009", Cards: []string{"F-0001"}},
+	})
+	if len(dropped) != 0 || len(parts[1]) != 1 || !slices.Equal(parts[1][0].cards, []string{"F-0001"}) {
+		t.Errorf("parts = %v, dropped = %v", parts, dropped)
+	}
+}
+
+// F-0766 crit. 1 — the move of R- to RB- leaves a base's R- alone.
+func TestRunbookMigrationLeavesBaseIDs(t *testing.T) {
+	repoDir := t.TempDir()
+	path := filepath.Join(repoDir, "content", "notes", "N-0001.md")
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte("R-0001 and plat:R-0001\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := rewriteRunbookCrossLinks(repoDir, map[string]string{"R-0001": "RB-0001"}); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := os.ReadFile(path); string(got) != "RB-0001 and plat:R-0001\n" {
+		t.Errorf("got %q", got)
+	}
+}
+
+// F-0766 crit. 1 — citing a base's pending of the same number pays nothing.
+func TestPaidPendingNotCitedByABaseID(t *testing.T) {
+	repoDir, _, _ := newFeatureBackend(t)
+	seedFeatureInState(t, repoDir, "F-0001", domain.StateInDevelopment, "spec.md", "plan.md")
+	if err := store.SavePending(repoDir, store.Pending{ID: "P-0001", Title: "Debt", State: domain.PendingPromoted, PromotedTo: "F-0001"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(FeatureDocPath(repoDir, "F-0001", "result.md"), []byte("paid [[plat:P-0001]]\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	f, err := store.LoadFeature(repoDir, "F-0001")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := CheckPaidCited(repoDir, f); !errors.Is(err, ErrPaidPendingUncited) {
+		t.Errorf("CheckPaidCited = %v", err)
+	}
+}
+
+// F-0766 crit. 1
+func TestCheckCallIgnoresBaseIDs(t *testing.T) {
+	cache := t.TempDir()
+	if err := SeeEnforceCommand(cache, t.TempDir(), "s", "", "cerne note check N-0001 --record --why plat:N-0002"); err != nil {
+		t.Fatal(err)
+	}
+	if got := loadEnforceSeen(cache, seenCheck, "N-0002"); len(got) != 0 {
+		t.Errorf("seen %v for the base's note", got)
+	}
+	if got := loadEnforceSeen(cache, seenCheck, "N-0001"); len(got) != 1 {
+		t.Errorf("seen %v for the project's note", got)
+	}
+}

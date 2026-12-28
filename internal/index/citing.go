@@ -3,6 +3,8 @@ package index
 import (
 	"regexp"
 	"slices"
+
+	"github.com/henriquesakata/cerne/internal/domain"
 )
 
 // liveCitingSQL finds the words of an id in the documents that are not
@@ -33,7 +35,7 @@ func LiveCiting(dbPath string, ids []string) (map[string][]string, error) {
 				rows.Close()
 				return nil, err
 			}
-			if by != id && !slices.Contains(out[id], by) && (literal.MatchString(title) || literal.MatchString(body)) {
+			if by != id && !slices.Contains(out[id], by) && (literal.MatchString(domain.WithoutBaseIDs(title)) || literal.MatchString(domain.WithoutBaseIDs(body))) {
 				out[id] = append(out[id], by)
 			}
 		}

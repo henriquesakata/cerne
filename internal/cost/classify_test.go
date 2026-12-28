@@ -232,3 +232,12 @@ func TestBackfillIgnoresTheCommitSignal(t *testing.T) {
 		t.Fatalf("with commit %+v, without %+v; want equal and one feature", with, without)
 	}
 }
+
+// F-0766 crit. 1: a card of a linked base is not a card the prompt cites.
+func TestRoleScanIgnoresBaseIDs(t *testing.T) {
+	var s roleScan
+	s.feed([]byte(ask("s", "x", at(1), "Review F-0002, the way plat:F-0003 does.")))
+	if want := []string{"F-0002"}; !reflect.DeepEqual(s.citedIDs(), want) {
+		t.Errorf("cited = %v, want %v", s.citedIDs(), want)
+	}
+}
