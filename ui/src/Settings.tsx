@@ -858,7 +858,6 @@ function SettingRow({
               className="settings-text"
               maxLength={s.max_len || 64}
               defaultValue={String(current)}
-              placeholder={s.fallback}
               aria-labelledby={titleId}
               aria-describedby={described}
               aria-disabled={lock}
@@ -1034,11 +1033,7 @@ function SettingRow({
       </div>
       <div className="settings-row-control">
         <p id={effId} className="settings-effective">
-            {/* An empty name (even only spaces) signs with the fallback: said
-                in text, not only in the placeholder (F-0333, critic C3). */}
-            {s.fallback && typeof s.value === 'string' && s.value.trim() === ''
-              ? ts.effectiveFallback(s.fallback)
-              : s.origin === 'default'
+            {s.origin === 'default'
                 ? ts.effectiveDefault(fmt(s.value))
                 : ts.effective(fmt(s.value), ts.scopes[s.origin])}
         </p>

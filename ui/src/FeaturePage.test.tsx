@@ -13,7 +13,6 @@ import {
   fetchFeatureAgents,
   fetchPendings,
   generateDiagram,
-  postChannel,
   postRiskFeedback,
   postTransition,
   putAcceptMode,
@@ -59,7 +58,6 @@ vi.mock('./api', async (importOriginal) => ({
   fetchLLMMode: vi.fn(async () => llmMode),
   fetchPendings: vi.fn(async () => pendings),
   fetchFeatureAgents: vi.fn(async () => ({ sessions: [] })),
-  postChannel: vi.fn(async () => ({})),
   saveFeatureDoc: vi.fn(async () => ({ ok: true as const })),
   answerClarification: vi.fn(async () => ({ ok: true as const })),
   correctClarification: vi.fn(async () => ({ ok: true as const })),
@@ -2053,95 +2051,60 @@ describe('FeaturePage caixa de pedido no trecho (F-0613)', () => {
     fireEvent.keyDown(screen.getByPlaceholderText(/ajustar/i), { key: 'Enter' })
   }
 
+  const writeText = vi.fn<(text: string) => Promise<void>>()
+  const clipboard = Object.getOwnPropertyDescriptor(navigator, 'clipboard')
   beforeEach(() => {
     window.getSelection()?.removeAllRanges()
-    vi.mocked(postChannel).mockReset()
-    vi.mocked(postChannel).mockImplementation(async () => ({}) as never)
+    writeText.mockReset()
+    writeText.mockResolvedValue()
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
     vi.mocked(fetchFeatureAgents).mockClear()
     vi.mocked(fetchFeatureAgents).mockImplementation(async () => ({ sessions: [older, newer] }))
   })
-  const clipboard = Object.getOwnPropertyDescriptor(navigator, 'clipboard')
   afterEach(() => {
     vi.mocked(fetchFeatureAgents).mockImplementation(async () => ({ sessions: [] }))
     if (clipboard) Object.defineProperty(navigator, 'clipboard', clipboard)
     else delete (navigator as { clipboard?: unknown }).clipboard
   })
 
-  // F-0613 crit. 1, crit. 2
-  it('a seleção abre a caixa com a sessão mais recente e Enter envia o pedido só a ela', async () => {
-    withSpec('Corpo da spec.')
-    render(<FeaturePage id="F-0221" />)
-    const p = await screen.findByText('Corpo da spec.')
-    await waitFor(() => expect(fetchFeatureAgents).toHaveBeenCalled())
-    await new Promise((r) => setTimeout(r, 0))
-    select(p.firstChild!, 0, p.firstChild!, 13)
-    expect(screen.getByRole('dialog')).toHaveTextContent('Corpo da spec')
-    expect(screen.getByRole('dialog')).toHaveTextContent('Sessão nova')
-    ask('dividir em dois')
-    await waitFor(() =>
-      expect(postChannel).toHaveBeenCalledWith(
-        'Change request on F-0221 (spec)\nExcerpt: "Corpo da spec"\nRequest: dividir em dois',
-        'F-0221',
-        [newer.session],
-      ),
-    )
-    // The outcome shows where the person is: the form gives way to it, and a
-    // press outside closes it.
-    await waitFor(() => expect(screen.queryByPlaceholderText(/ajustar/i)).not.toBeInTheDocument())
-    expect(screen.getByRole('dialog')).toHaveTextContent(/Pedido enviado para Sessão nova/)
-    fireEvent.mouseDown(document.body)
-    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
-  })
-
-  // F-0613 crit. 3
-  it('sem sessão no card, a caixa avisa e o botão Copiar põe o pedido na área de transferência', async () => {
-    vi.mocked(fetchFeatureAgents).mockImplementation(async () => ({ sessions: [] }))
-    const writeText = vi.fn(async () => {})
-    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
-    withSpec('Corpo da spec.')
-    render(<FeaturePage id="F-0221" />)
-    const p = await screen.findByText('Corpo da spec.')
-    await screen.findByText(/Nenhuma sessão/, { selector: '.agents p' })
-    select(p.firstChild!, 0, p.firstChild!, 13)
-    expect(screen.getByRole('dialog')).toHaveTextContent(/Nenhuma sessão de agente/)
-    expect(screen.queryByRole('button', { name: 'Enviar' })).not.toBeInTheDocument()
-    fireEvent.change(screen.getByPlaceholderText(/ajustar/i), { target: { value: 'dividir' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Copiar' }))
-    await waitFor(() =>
-      expect(writeText).toHaveBeenCalledWith('Change request on F-0221 (spec)\nExcerpt: "Corpo da spec"\nRequest: dividir'),
-    )
-    expect(postChannel).not.toHaveBeenCalled()
-    await waitFor(() => expect(screen.getByRole('dialog')).toHaveTextContent(/Pedido copiado/))
-  })
-
-  // F-0613 crit. 3
-  it('enquanto a lista de sessões carrega, a caixa não diz que não há sessão', async () => {
-    vi.mocked(fetchFeatureAgents).mockImplementation(() => new Promise(() => {}))
-    withSpec('Corpo da spec.')
-    render(<FeaturePage id="F-0221" />)
-    const p = await screen.findByText('Corpo da spec.')
-    select(p.firstChild!, 0, p.firstChild!, 13)
-    expect(screen.getByRole('dialog')).not.toHaveTextContent(/Nenhuma sessão de agente/)
-    expect(screen.getByRole('dialog')).toHaveTextContent(/Carregando/)
-  })
-
-  // F-0613 crit. 4
-  it('falha no envio mantém a caixa com o pedido e mostra o erro', async () => {
-    vi.mocked(postChannel).mockImplementation(async () => {
-      throw new Error('canal fora do ar')
-    })
+  // F-0769 crit. 7
+  it('F-0769 crit. 7: com sessão no card, o pedido é copiado e a caixa diz que é para colar no agente', async () => {
     withSpec('Corpo da spec.')
     render(<FeaturePage id="F-0221" />)
     const p = await screen.findByText('Corpo da spec.')
     await screen.findByText('Sessão nova', { selector: 'strong' })
     select(p.firstChild!, 0, p.firstChild!, 13)
+    expect(screen.getByRole('dialog')).toHaveTextContent(/cole no agente/i)
+    expect(screen.queryByRole('button', { name: 'Enviar' })).not.toBeInTheDocument()
+    fireEvent.change(screen.getByPlaceholderText(/ajustar/i), { target: { value: 'dividir em dois' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Copiar' }))
+    await waitFor(() =>
+      expect(writeText).toHaveBeenCalledWith(
+        'Change request on F-0221 (spec)\nExcerpt: "Corpo da spec"\nRequest: dividir em dois',
+      ),
+    )
+    // The outcome shows where the person is: the form gives way to it, and a
+    // press outside closes it.
+    await waitFor(() => expect(screen.queryByPlaceholderText(/ajustar/i)).not.toBeInTheDocument())
+    expect(screen.getByRole('dialog')).toHaveTextContent(/Pedido copiado/)
+    fireEvent.mouseDown(document.body)
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+  })
+
+  // F-0769 crit. 7
+  it('F-0769 crit. 7: com a cópia falhando, a caixa fica aberta com o texto e o erro', async () => {
+    writeText.mockRejectedValue(new Error('cópia recusada'))
+    withSpec('Corpo da spec.')
+    render(<FeaturePage id="F-0221" />)
+    const p = await screen.findByText('Corpo da spec.')
+    select(p.firstChild!, 0, p.firstChild!, 13)
     ask('dividir')
-    expect(await screen.findByRole('alert')).toHaveTextContent('canal fora do ar')
+    expect(await screen.findByRole('alert')).toHaveTextContent('cópia recusada')
     expect(screen.getByPlaceholderText(/ajustar/i)).toHaveValue('dividir')
   })
 
   // F-0613 crit. 5
-  it('Esc fecha a caixa sem enviar', async () => {
+  it('Esc fecha a caixa sem copiar', async () => {
     withSpec('Corpo da spec.')
     render(<FeaturePage id="F-0221" />)
     const p = await screen.findByText('Corpo da spec.')
@@ -2149,7 +2112,7 @@ describe('FeaturePage caixa de pedido no trecho (F-0613)', () => {
     fireEvent.change(screen.getByPlaceholderText(/ajustar/i), { target: { value: 'dividir' } })
     fireEvent.keyDown(document, { key: 'Escape' })
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
-    expect(postChannel).not.toHaveBeenCalled()
+    expect(writeText).not.toHaveBeenCalled()
   })
 
   // F-0613 crit. 6
@@ -2161,16 +2124,16 @@ describe('FeaturePage caixa de pedido no trecho (F-0613)', () => {
     const first = container.querySelector('.doc p')!
     select(first.firstChild!, 0, first.lastChild!, 5)
     ask('ok')
-    await waitFor(() => expect(postChannel).toHaveBeenCalledTimes(1))
-    expect(vi.mocked(postChannel).mock.calls[0][0]).toContain('\nExcerpt: "Texto com negrito e código aqui"\n')
-    // B-0134: nothing dismisses the box while the send is in flight; press outside once its outcome shows.
+    await waitFor(() => expect(writeText).toHaveBeenCalledTimes(1))
+    expect(writeText.mock.calls[0][0]).toContain('\nExcerpt: "Texto com negrito e código aqui"\n')
+    // B-0134: nothing dismisses the box while the copy is in flight; press outside once its outcome shows.
     await waitFor(() => expect(screen.queryByPlaceholderText(/ajustar/i)).not.toBeInTheDocument())
     fireEvent.mouseDown(document.body)
     const long = container.querySelectorAll('.doc p')[1]
     select(long.firstChild!, 0, long.firstChild!, long.textContent!.length)
     ask('ok')
-    await waitFor(() => expect(postChannel).toHaveBeenCalledTimes(2))
-    const quoted = vi.mocked(postChannel).mock.calls[1][0].split('\n')[1]
+    await waitFor(() => expect(writeText).toHaveBeenCalledTimes(2))
+    const quoted = writeText.mock.calls[1][0].split('\n')[1]
     expect(quoted).toMatch(/^Excerpt: "INICIOx* … x*FIM"$/)
     expect(quoted.length).toBeLessThanOrEqual(280 + 'Excerpt: ""'.length)
   })
@@ -2182,7 +2145,7 @@ describe('FeaturePage caixa de pedido no trecho (F-0613)', () => {
     await screen.findByRole('button', { name: /qual formato\?/ })
     // The agents load re-renders the document, and a re-render remounts the
     // chip (Markdown's inline `a` renderer): open it once the load landed.
-    await waitFor(() => expect(fetchFeatureAgents).toHaveBeenCalledTimes(2))
+    await waitFor(() => expect(fetchFeatureAgents).toHaveBeenCalled())
     await new Promise((r) => setTimeout(r, 0))
     fireEvent.click(screen.getByRole('button', { name: /qual formato\?/ }))
     const answer = screen.getByPlaceholderText('Escreva a resposta…') as HTMLTextAreaElement

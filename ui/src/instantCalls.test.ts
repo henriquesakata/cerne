@@ -10,7 +10,7 @@ import { describe, expect, it } from 'vitest'
 
 // The screens the spec's Problem lists, History.tsx joined by amendment: each
 // must reach the formatter through the hook.
-const LISTED = ['Channel.tsx', 'WarRoom.tsx', 'FeatureAgents.tsx', 'FeaturePage.tsx', 'Mirror.tsx', 'History.tsx']
+const LISTED = ['WarRoom.tsx', 'FeatureAgents.tsx', 'FeaturePage.tsx', 'Mirror.tsx', 'History.tsx']
 
 // Files whose toLocaleString calls are numbers (a count, a percentage) or a
 // window pinned to UTC; a call there that carries a time-of-day option and is

@@ -69,13 +69,13 @@ function fixture(over: Partial<SettingsView> = {}): SettingsView {
     files: { project: '/repo/.cernerc', host: '/home/u/.config/cerne/settings.toml' },
     settings: [
       key({
-        id: 'channel.human_name',
-        title: 'Your name in the channel',
+        id: 'test.name',
+        title: 'Test name',
         type: 'string',
         default: '',
         scopes: ['host'],
         description:
-          "The name that signs the messages you send from the UI on a project's permanent channel. It applies to every project on this machine. It is not the project's name, which is set in the “Project name” field of the Settings screen. Empty uses your OS user name.",
+          "A text only this host holds, for every project of the usuário.",
         value: '',
       }),
       key({
@@ -192,10 +192,10 @@ describe('Settings — leitura derivada do registro (F-0315)', () => {
     expect(row('Mapa mental')).toBeInTheDocument()
     expect(screen.getByText('1 de 6 configurações')).toBeInTheDocument()
 
-    // Só a descrição do canal tem "usuário": sem acento nem caixa, acha mesmo assim.
+    // Só a descrição de Test name tem "usuário": sem acento nem caixa, acha mesmo assim.
     fireEvent.change(search, { target: { value: 'USUARIO' } })
     expect(screen.getAllByRole('listitem')).toHaveLength(1)
-    expect(row('Seu nome no canal')).toBeInTheDocument()
+    expect(row('Test name')).toBeInTheDocument()
 
     fireEvent.change(search, { target: { value: 'zzz' } })
     expect(screen.queryAllByRole('listitem')).toHaveLength(0)
@@ -204,7 +204,7 @@ describe('Settings — leitura derivada do registro (F-0315)', () => {
 
   it('c8: chave de escopo host leva o selo "Host (global)"; o cabeçalho nomeia o projeto ativo', async () => {
     render(<Settings />)
-    const channel = await screen.findByRole('listitem', { name: 'Seu nome no canal' })
+    const channel = await screen.findByRole('listitem', { name: 'Test name' })
     const badge = within(channel).getByText('Host (global)')
     expect(badge).toHaveAttribute('title', expect.stringMatching(/todos os projetos/))
     expect(within(row('Grafo')).queryByText('Host (global)')).toBeNull()
@@ -315,12 +315,12 @@ describe('Settings — edição por escopo (F-0315)', () => {
 
   it('c5: chave só-host grava no host mesmo com o seletor em Projeto, pelo submit', async () => {
     render(<Settings />)
-    const channel = await screen.findByRole('listitem', { name: 'Seu nome no canal' })
+    const channel = await screen.findByRole('listitem', { name: 'Test name' })
     expect(within(channel).getByText('Grava em Host (global)')).toBeInTheDocument()
-    const input = within(channel).getByRole('textbox', { name: 'Seu nome no canal' })
+    const input = within(channel).getByRole('textbox', { name: 'Test name' })
     fireEvent.change(input, { target: { value: 'Ana' } })
     fireEvent.click(within(channel).getByRole('button', { name: 'Salvar' }))
-    await waitFor(() => expect(putSetting).toHaveBeenCalledWith('channel.human_name', 'host', 'Ana'))
+    await waitFor(() => expect(putSetting).toHaveBeenCalledWith('test.name', 'host', 'Ana'))
   })
 
   it('c5: redefinir só existe com valor no escopo, remove dele e devolve o foco ao controle', async () => {
@@ -512,97 +512,33 @@ describe('Settings — escuta o evento projects (F-0315, crítica C3)', () => {
 })
 
 describe('Settings — texto vazio é redefinir (F-0315, crítica C7)', () => {
-  const ana = () => withKey('channel.human_name', { value: 'Ana', origin: 'host', stored: { host: 'Ana' } })
+  const ana = () => withKey('test.name', { value: 'Ana', origin: 'host', stored: { host: 'Ana' } })
 
   it('salvar vazio ou só espaços remove o valor do escopo (DELETE), como diz "Vazio usa o nome do sistema"', async () => {
     fetchSettings.mockResolvedValue(ana())
     unsetSetting.mockResolvedValue(fixture())
     render(<Settings />)
-    const channel = await screen.findByRole('listitem', { name: 'Seu nome no canal' })
-    const input = within(channel).getByRole('textbox', { name: 'Seu nome no canal' })
+    const channel = await screen.findByRole('listitem', { name: 'Test name' })
+    const input = within(channel).getByRole('textbox', { name: 'Test name' })
     expect(input).toHaveValue('Ana')
     fireEvent.change(input, { target: { value: '   ' } })
     fireEvent.click(within(channel).getByRole('button', { name: 'Salvar' }))
-    await waitFor(() => expect(unsetSetting).toHaveBeenCalledWith('channel.human_name', 'host'))
+    await waitFor(() => expect(unsetSetting).toHaveBeenCalledWith('test.name', 'host'))
     expect(putSetting).not.toHaveBeenCalled()
-    await waitFor(() => expect(within(row('Seu nome no canal')).getByText('Efetivo: (vazio) (padrão)')).toBeInTheDocument())
-    expect(within(row('Seu nome no canal')).getByRole('textbox')).toHaveValue('')
+    await waitFor(() => expect(within(row('Test name')).getByText('Efetivo: (vazio) (padrão)')).toBeInTheDocument())
+    expect(within(row('Test name')).getByRole('textbox')).toHaveValue('')
   })
 
   it('o valor sai aparado, o campo limita 64 caracteres e mostra o valor gravado depois de salvar', async () => {
     fetchSettings.mockResolvedValue(ana())
     putSetting.mockResolvedValue(ana())
     render(<Settings />)
-    const input = within(await screen.findByRole('listitem', { name: 'Seu nome no canal' })).getByRole('textbox')
+    const input = within(await screen.findByRole('listitem', { name: 'Test name' })).getByRole('textbox')
     expect(input).toHaveAttribute('maxLength', '64')
     fireEvent.change(input, { target: { value: '  Ana  ' } })
-    fireEvent.click(within(row('Seu nome no canal')).getByRole('button', { name: 'Salvar' }))
-    await waitFor(() => expect(putSetting).toHaveBeenCalledWith('channel.human_name', 'host', 'Ana'))
-    await waitFor(() => expect(within(row('Seu nome no canal')).getByRole('textbox')).toHaveValue('Ana'))
-  })
-})
-
-describe('Settings — o nome que o canal usa quando vazio (F-0333 crit. 3)', () => {
-  const channelRow = () => screen.findByRole('listitem', { name: 'Seu nome no canal' })
-  const ana = { value: 'Ana', origin: 'host' as const, stored: { host: 'Ana' }, fallback: 'ana' }
-
-  it('com fallback do servidor e valor vazio, o campo mostra o fallback como placeholder, sem valor', async () => {
-    fetchSettings.mockResolvedValue(withKey('channel.human_name', { fallback: 'ana' }))
-    render(<Settings />)
-    const input = within(await channelRow()).getByRole('textbox')
-    expect(input).toHaveAttribute('placeholder', 'ana')
-    expect(input).toHaveValue('')
-  })
-
-  // Crítica C3: o nome usado sai em texto na linha de efetivo, não só no
-  // placeholder, e a linha não diz mais "(vazio)" quando o canal assina "ana".
-  it('com fallback e valor vazio, a linha de efetivo diz o nome usado', async () => {
-    fetchSettings.mockResolvedValue(withKey('channel.human_name', { fallback: 'ana' }))
-    render(<Settings />)
-    const channel = await channelRow()
-    expect(within(channel).getByText('Efetivo: ana (seu usuário do sistema)')).toBeInTheDocument()
-    expect(within(channel).queryByText('Efetivo: (vazio) (padrão)')).toBeNull()
-  })
-
-  // Crítica C6: um valor só de espaços (arquivo editado à mão) também é vazio.
-  it('valor só com espaços: a linha de efetivo diz o fallback', async () => {
-    fetchSettings.mockResolvedValue(
-      withKey('channel.human_name', { value: '   ', origin: 'host', stored: { host: '   ' }, fallback: 'ana' }),
-    )
-    render(<Settings />)
-    expect(within(await channelRow()).getByText('Efetivo: ana (seu usuário do sistema)')).toBeInTheDocument()
-  })
-
-  // Crítica C4: com um nome gravado, o placeholder já está lá para quando o
-  // campo for apagado; a linha de efetivo diz o nome gravado.
-  it('com nome gravado, o placeholder é o fallback e o efetivo é o nome', async () => {
-    fetchSettings.mockResolvedValue(withKey('channel.human_name', ana))
-    render(<Settings />)
-    const channel = await channelRow()
-    expect(within(channel).getByRole('textbox')).toHaveAttribute('placeholder', 'ana')
-    expect(within(channel).getByText('Efetivo: Ana, de Host')).toBeInTheDocument()
-  })
-
-  // Crítica C11: depois de redefinir, a resposta do DELETE traz o fallback, e
-  // o campo vazio volta a mostrá-lo.
-  it('depois de redefinir, o campo vazio mostra o fallback', async () => {
-    fetchSettings.mockResolvedValue(withKey('channel.human_name', ana))
-    unsetSetting.mockResolvedValue(withKey('channel.human_name', { fallback: 'ana' }))
-    render(<Settings />)
-    const channel = await channelRow()
-    fireEvent.change(within(channel).getByRole('textbox'), { target: { value: '' } })
-    fireEvent.click(within(channel).getByRole('button', { name: 'Salvar' }))
-    await waitFor(() => expect(unsetSetting).toHaveBeenCalledWith('channel.human_name', 'host'))
-    await waitFor(() => expect(within(row('Seu nome no canal')).getByText('Efetivo: ana (seu usuário do sistema)')).toBeInTheDocument())
-    const input = within(row('Seu nome no canal')).getByRole('textbox')
-    expect(input).toHaveValue('')
-    expect(input).toHaveAttribute('placeholder', 'ana')
-  })
-
-  it('sem fallback, o campo não tem placeholder', async () => {
-    render(<Settings />)
-    const input = within(await screen.findByRole('listitem', { name: 'Seu nome no canal' })).getByRole('textbox')
-    expect(input).not.toHaveAttribute('placeholder')
+    fireEvent.click(within(row('Test name')).getByRole('button', { name: 'Salvar' }))
+    await waitFor(() => expect(putSetting).toHaveBeenCalledWith('test.name', 'host', 'Ana'))
+    await waitFor(() => expect(within(row('Test name')).getByRole('textbox')).toHaveValue('Ana'))
   })
 })
 
@@ -702,9 +638,9 @@ describe('Settings — valor inválido visível e removível (F-0315, crítica C
 
 describe('Settings — a linha diz o escopo em que age (F-0315, críticas C10 e C18)', () => {
   it('chave só-host com Projeto selecionado: o redefinir nomeia Host (global) e o arquivo é o do host', async () => {
-    fetchSettings.mockResolvedValue(withKey('channel.human_name', { value: 'Ana', origin: 'host', stored: { host: 'Ana' } }))
+    fetchSettings.mockResolvedValue(withKey('test.name', { value: 'Ana', origin: 'host', stored: { host: 'Ana' } }))
     render(<Settings />)
-    const channel = await screen.findByRole('listitem', { name: 'Seu nome no canal' })
+    const channel = await screen.findByRole('listitem', { name: 'Test name' })
     expect(within(scopeGroup()).getByRole('button', { name: 'Projeto' })).toHaveAttribute('aria-pressed', 'true')
     expect(within(channel).queryByRole('button', { name: 'Redefinir neste escopo' })).toBeNull()
     expect(within(channel).getByRole('button', { name: 'Redefinir em Host (global)' })).toBeInTheDocument()
@@ -1073,7 +1009,7 @@ describe('Settings — grupos (F-0413)', () => {
   const grouped = () =>
     fixture({
       settings: [
-        key({ id: 'channel.human_name', title: 'Your name in the channel', type: 'string', default: '', scopes: ['host'], value: '', group: 'general' }),
+        key({ id: 'test.name', title: 'Test name', type: 'string', default: '', scopes: ['host'], value: '', group: 'general' }),
         key({ id: 'gates.gauntlet', title: 'Gauntlet', type: 'string', default: 'on', scopes: ['project'], value: 'on', group: 'process' }),
         key({ id: 'graph.enabled', title: 'Graph', group: 'interface' }),
         key({ id: 'wiki.enabled', title: 'Wiki', group: 'interface' }),
@@ -1086,9 +1022,17 @@ describe('Settings — grupos (F-0413)', () => {
     fetchSettings.mockResolvedValue(grouped())
   })
 
+  // F-0769 crit. 8
+  it('F-0769 crit. 8: a descrição do grupo Geral não fala de canal', async () => {
+    render(<Settings />)
+    await screen.findByRole('listitem', { name: 'Test name' })
+    expect(screen.getByText('Nome do projeto.')).toBeInTheDocument()
+    expect(screen.queryByText(/canal/i)).toBeNull()
+  })
+
   it('c4: a navegação lista só grupos com chave, e o nome do projeto conta para Geral', async () => {
     render(<Settings />)
-    await screen.findByRole('listitem', { name: 'Seu nome no canal' })
+    await screen.findByRole('listitem', { name: 'Test name' })
     expect(nav().getAllByRole('link').map((a) => a.textContent)).toEqual(['Geral', 'Processo', 'Interface'])
     cleanup()
     fetchSettings.mockResolvedValue(fixture({ settings: [key({ id: 'graph.enabled', title: 'Graph', group: 'interface' })] }))
@@ -1192,7 +1136,7 @@ describe('Settings — livro-razão (F-0413)', () => {
     const extra = await screen.findByRole('listitem', { name: 'Extra toggle' })
     // O chip só aparece como exceção: a chave que grava fora do escopo visto.
     expect(within(extra).queryByText('Grava em Projeto')).toBeNull()
-    expect(within(row('Seu nome no canal')).getByText('Grava em Host (global)')).toBeInTheDocument()
+    expect(within(row('Test name')).getByText('Grava em Host (global)')).toBeInTheDocument()
   })
 })
 
@@ -1242,7 +1186,7 @@ describe('Settings — cabeçalho de escopo, busca e confirmação (F-0413)', ()
     fixture({
       settings: [
         key({ id: 'gates.gauntlet', title: 'Gauntlet', type: 'string', default: 'on', enum: ['on', 'off'], scopes: ['project'], value: 'on', group: 'process' }),
-        key({ id: 'channel.human_name', title: 'Your name in the channel', type: 'string', default: '', scopes: ['host'], value: '', group: 'general' }),
+        key({ id: 'test.name', title: 'Test name', type: 'string', default: '', scopes: ['host'], value: '', group: 'general' }),
         key({ id: 'graph.enabled', title: 'Graph', group: 'interface' }),
       ],
     })
@@ -1260,7 +1204,7 @@ describe('Settings — cabeçalho de escopo, busca e confirmação (F-0413)', ()
 
   it('General só-host: o texto fala do settings.toml do host', async () => {
     render(<Settings group="general" />)
-    await screen.findByRole('listitem', { name: 'Seu nome no canal' })
+    await screen.findByRole('listitem', { name: 'Test name' })
     expect(screen.queryByRole('group', { name: /escopo/i })).toBeNull()
     expect(screen.getByText(/ficam no settings\.toml deste host, fora de qualquer repositório, e valem para todos os projetos\./)).toBeInTheDocument()
   })
@@ -1520,9 +1464,9 @@ describe('Settings — achados do crítico (F-0413)', () => {
   })
 
   it('#9 grupo sem chave na URL abre Geral', async () => {
-    fetchSettings.mockResolvedValue(fixture({ settings: [key({ id: 'channel.human_name', title: 'Your name in the channel', type: 'string', default: '', scopes: ['host'], value: '', group: 'general' })] }))
+    fetchSettings.mockResolvedValue(fixture({ settings: [key({ id: 'test.name', title: 'Test name', type: 'string', default: '', scopes: ['host'], value: '', group: 'general' })] }))
     render(<Settings group="ai" />)
-    expect(await screen.findByRole('listitem', { name: 'Seu nome no canal' })).toBeInTheDocument()
+    expect(await screen.findByRole('listitem', { name: 'Test name' })).toBeInTheDocument()
     expect(within(screen.getByRole('navigation', { name: 'Grupos de configurações' })).getByRole('link', { name: 'Geral' })).toHaveAttribute('aria-current', 'page')
   })
 

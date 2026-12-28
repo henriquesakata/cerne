@@ -2303,9 +2303,6 @@ export type ResolvedSetting = {
   origin: SettingScope | 'default'
   stored?: Partial<Record<SettingScope, unknown>>
   invalid?: SettingProblem[]
-  // Name used when the value is empty (F-0333); every /settings response
-  // carries it for channel.human_name, ResolveSettings never does.
-  fallback?: string
   // Other worktrees keeping another value, newest first (F-0728).
   elsewhere?: { value: unknown; dir: string; branch?: string }[]
 }
@@ -2589,17 +2586,12 @@ export type Room = {
   closed_at?: string
   participants: RoomParticipant[]
   // active_participants: who holds a valid session now (F-0511); participants
-  // stays the historical roster the minutes read. Null for the channel.
+  // stays the historical roster the minutes read.
   active_participants?: RoomParticipant[] | null
   minutes?: Minutes
   // minutes_note é o id (N-NNNN) da nota governada em que a ata da sala foi
   // registrada via 'cerne room minutes register' (F-0238); vazio até então.
   minutes_note?: string
-  // permanent marca o canal permanente do projeto (F-0325): sem abrir,
-  // fechar, objetivo ou ata; participantes = works ativos.
-  permanent?: boolean
-  // error: the channel could not be read; the formal rooms still list.
-  error?: string
 }
 
 // RoomMessage espelha room.Message: um evento do transcript — abertura,
@@ -2815,95 +2807,6 @@ export async function readRoomMessages(
   const r = await fetch(`${base()}/rooms/${encodeURIComponent(id)}/messages?${params}`, { signal, headers })
   if (!r.ok) throw new HTTPError(await errorMessage(r), r.status)
   return ((await r.json()) as { messages: RoomMessage[] }).messages
-}
-
-// ---- canal permanente (F-0325) ----
-
-// ChannelState é o estado de entrega derivado no servidor — nunca digitado
-// por ninguém: não entregue, entregue e sem resposta, respondida.
-export type ChannelState = 'not_delivered' | 'delivered' | 'answered'
-
-// acked: answered by `cerne msg ack`, not by a reply; closed: the work closed
-// and will never receive it; session: for a message from a card's page
-// (F-0486), the first 8 characters of the addressed session.
-// answered_at (F-0489): when the target first answered — reply or ack.
-// WAKE_REASONS mirrors the Wake* codes of internal/app/channelwake.go: why an
-// idle session was not woken (F-0491). The labels live in i18n.
-export const WAKE_REASONS = [
-  'bypass',
-  'unknown_mode',
-  'no_wake',
-  'no_extension',
-  'no_registry',
-  'socket_missing',
-  'connection_refused',
-  'untrusted_socket',
-  'cooldown',
-  'cap',
-  'chain',
-  'write_failed',
-] as const
-export type WakeReason = (typeof WAKE_REASONS)[number]
-
-export type ChannelTarget = {
-  work: string
-  state: ChannelState
-  acked?: boolean
-  closed?: boolean
-  session?: string
-  answered_at?: string
-  // F-0491: while not delivered, why the idle session was not woken.
-  reason?: WakeReason
-}
-
-// ChannelMessage espelha app.ChannelMessage: a mensagem viva com o estado
-// dela e, para uma dirigida, cada work destinatário com o seu.
-export type ChannelMessage = {
-  seq: number
-  type: 'message'
-  nick: string
-  body: string
-  human?: boolean
-  time: string
-  state: ChannelState
-  directed?: boolean
-  targets?: ChannelTarget[]
-  // F-0486: the card the message is about — a post from its page or a reply.
-  ref?: string
-}
-
-export type ChannelSnapshot = { messages: ChannelMessage[]; version: number }
-
-// readChannel lê o canal inteiro (só o vivo); follow=true segura a resposta
-// até a versão mudar — mensagem nova ou entrega gravada por um hook — ou
-// ~25s de timeout. ref (F-0486) keeps one card's thread.
-export async function readChannel(
-  follow: boolean,
-  version: number,
-  signal?: AbortSignal,
-  ref?: string,
-): Promise<ChannelSnapshot> {
-  const params = new URLSearchParams()
-  if (ref) params.set('ref', ref)
-  if (follow) {
-    params.set('follow', '1')
-    params.set('version', String(version))
-  }
-  const r = await fetch(`${base()}/rooms/channel/messages?${params}`, { signal })
-  if (!r.ok) throw new Error(await errorMessage(r))
-  return (await r.json()) as ChannelSnapshot
-}
-
-// postChannel publica como o humano: o servidor dá o nome (channel.human_name).
-// From a card's page (F-0486) it names the card and the sessions it is for.
-export async function postChannel(body: string, ref?: string, to?: string[]): Promise<ChannelMessage> {
-  const r = await fetch(`${base()}/rooms/channel/messages`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(ref ? { body, ref, to } : { body }),
-  })
-  if (!r.ok) throw new Error(await errorMessage(r))
-  return (await r.json()) as ChannelMessage
 }
 
 // ---- agentes de um card (F-0486) ----
