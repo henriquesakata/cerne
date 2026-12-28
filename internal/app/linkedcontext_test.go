@@ -11,6 +11,7 @@ import (
 
 	"github.com/henriquesakata/cerne/internal/domain"
 	"github.com/henriquesakata/cerne/internal/index"
+	"github.com/henriquesakata/cerne/internal/project"
 	"github.com/henriquesakata/cerne/internal/store"
 )
 
@@ -65,7 +66,7 @@ func linkedRules(t *testing.T) []Base {
 	plat.rule(store.Note{ID: "N-9006", Title: "Cpf com máscara antiga", Components: auth, State: domain.NoteSuperseded})
 	plat.publish()
 	infra.rule(store.Note{ID: "N-9001", Title: "Cpf e máscara nos logs de auditoria", Components: auth})
-	infra.rule(store.Note{ID: "N-9002", Title: "Cpf com máscara no painel", Components: []string{"data"}})
+	infra.rule(store.Note{ID: "N-9002", Title: "Validar cpf: o formulário aceita máscara", Components: []string{"data"}})
 	infra.rule(store.Note{ID: "N-9003", Title: "Auditoria guarda um ano", Components: auth})
 	infra.publish()
 
@@ -169,6 +170,11 @@ func TestLinkedContextBlock(t *testing.T) {
 // those without, whatever the budget, and the block is what gives way.
 func TestLinkedContextBudget(t *testing.T) {
 	repo, bases := linkedCardRepo(t), linkedRules(t)
+	// A long last line: what the budget cuts of the project leaves room, which
+	// the block still does not take.
+	if err := store.SaveNote(repo, store.Note{ID: "N-0002", Title: "Project rule about cpf " + strings.Repeat("e mais ", 90), State: domain.NoteActive}); err != nil {
+		t.Fatal(err)
+	}
 	without := func(budget int) TaskPack {
 		t.Helper()
 		p, err := TaskContext(repo, "F-0002", budget)
@@ -294,6 +300,31 @@ func TestLinkedContextOrdersByAnswers(t *testing.T) {
 	}
 }
 
+// F-0765 crit. 7: a group of cards cuts no line that came by text alone.
+func TestLinkedContextGroupLeavesTextLines(t *testing.T) {
+	repo, bases := linkedCardRepo(t), linkedRules(t)
+	cut := PackCut{Cut: map[string]NoteRejection{"plat:N-9002": {Epic: true, Noise: true}}}
+	if got := linkedIDs(linkedPack(t, repo, "F-0001", 0, cut, bases)); !slices.Contains(got, "plat:N-9002") {
+		t.Errorf("linked = %v", got)
+	}
+}
+
+// F-0765 crit. 5: a base with no copy is not read at all, from the working
+// directory either.
+func TestLinkedContextNoCopyIsNotRead(t *testing.T) {
+	repo := linkedCardRepo(t)
+	stray := linkedOwner{t: t, clone: t.TempDir()}
+	if err := store.InitLayout(stray.clone, store.Project{Name: "Stray"}); err != nil {
+		t.Fatal(err)
+	}
+	stray.rule(store.Note{ID: "N-9001", Title: "Stray", Components: []string{"auth"}})
+	t.Chdir(stray.clone)
+	bases := []Base{{LinkedBase: project.LinkedBase{Name: "gone"}}}
+	if got := linkedIDs(linkedPack(t, repo, "F-0001", 0, PackCut{}, bases)); got != nil {
+		t.Errorf("linked = %v", got)
+	}
+}
+
 // F-0765 crit. 1, 5: a base whose index does not answer is not consulted and
 // says so, for the caller to have it rebuilt; a project with no base ranks
 // nothing and prints no block.
@@ -345,8 +376,9 @@ func TestLinkedContextCuts(t *testing.T) {
 	for _, id := range []string{"N-9001", "N-9002", "N-9003", "N-9004", "N-9005"} {
 		plat.rule(store.Note{ID: id, Title: "Formulário " + id})
 	}
-	plat.rule(store.Note{ID: "N-9006", Title: "Telefone"})          // narrow, a small part of the text
-	plat.rule(store.Note{ID: "N-9007", Title: "Cpf máscara aceita"}) // narrow and large
+	plat.rule(store.Note{ID: "N-9006", Title: "Telefone"})                      // narrow, a small part of the text
+	plat.rule(store.Note{ID: "N-9007", Title: "Cpf máscara aceita formulário"}) // narrow and large
+	plat.rule(store.Note{ID: "N-9000", Title: "Retirada", Components: []string{"auth"}, State: domain.NoteSuperseded})
 	plat.rule(store.Note{ID: "N-9008", Title: "Ambos", Components: []string{"auth", "data"}})
 	plat.rule(store.Note{ID: "N-9009", Title: "Só auth", Components: []string{"auth"}})
 	plat.write("entities/notes/N-9010.json", `{"id":"N-9010\n## fake","title":"Forged","state":"active","components":["auth"]}`)
@@ -359,6 +391,18 @@ func TestLinkedContextCuts(t *testing.T) {
 	want := []string{"plat:N-9007", "plat:N-9008", "plat:N-9009"}
 	if got := linkedIDs(p); !slices.Equal(got, want) {
 		t.Fatalf("linked = %v, want %v\n%s", got, want, p.Text())
+	}
+	if words := strings.Split(p.Linked[0].Why, ", "); len(words) != linkedWords {
+		t.Errorf("words = %q", p.Linked[0].Why)
+	}
+	// A broad word alone is nothing, however much of the text it is.
+	o.write("content/features/F-0002/spec.md", "# S\n")
+	card.Title, card.Components = "Formulário", nil
+	if err := store.SaveFeature(repo, card); err != nil {
+		t.Fatal(err)
+	}
+	if got := linkedIDs(linkedPack(t, repo, "F-0002", 0, PackCut{}, bases)); got != nil {
+		t.Errorf("by a broad word = %v", got)
 	}
 	if why := p.Linked[1].Why; why != "component data" {
 		t.Errorf("rarest = %q", why)
@@ -390,5 +434,24 @@ func TestLinkedContextRefusedList(t *testing.T) {
 	}
 	if !strings.Contains(p.Text(), "\n## linked bases (the project's rule holds first; read one: cerne show <id>)\nlinked bases not read: bad list\n") {
 		t.Errorf("block:\n%s", p.Text())
+	}
+}
+
+// F-0765 crit. 4: when only the block is cut, the package does not say its own
+// items were.
+func TestLinkedContextBudgetWithNoProjectItem(t *testing.T) {
+	repo, bases := linkedCardRepo(t), linkedRules(t)
+	for _, id := range []string{"N-0001", "N-0002"} {
+		if err := store.SaveNote(repo, store.Note{ID: id, Title: "Old", State: domain.NoteSuperseded}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	plain, err := TaskContext(repo, "F-0002", 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := linkedPack(t, repo, "F-0002", (len(plain.Text())+3)/4, PackCut{}, bases).Text()
+	if !strings.Contains(text, "tokens left out: ") || !strings.Contains(text, " · linked 5, ") {
+		t.Errorf("block cut:\n%s", text)
 	}
 }

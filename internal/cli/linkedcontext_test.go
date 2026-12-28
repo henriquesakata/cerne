@@ -140,12 +140,18 @@ func TestCompleteNotesOfLinkedBases(t *testing.T) {
 	if err := app.RefreshBase(reader.dir, openedBase(t, reader.dir).LinkedBase); err != nil {
 		t.Fatal(err)
 	}
-	shown := []app.ShownNote{{ID: "plat:N-9001", Shown: 1}, {ID: "plat:N-9002", Shown: 1}, {ID: "gone:N-9001", Shown: 1}, {ID: "N-0001", Shown: 1, Active: true}, {ID: "N-0002", Shown: 1}}
+	// A base listed with no copy, written by hand: link refuses what it cannot read.
+	cernerc := strings.Replace(reader.cernerc(t), "bases = [", `bases = [{name = "nocopy", backend = "`+filepath.ToSlash(plat.origin)+`.nothing"}, `, 1)
+	if err := os.WriteFile(filepath.Join(reader.dir, ".cernerc"), []byte(cernerc), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	shown := []app.ShownNote{{ID: "nocopy:N-9001", Shown: 1}, {ID: "plat:N-9001", Shown: 1}, {ID: "plat:N-9002", Shown: 1}, {ID: "gone:N-9001", Shown: 1}, {ID: "N-0001", Shown: 1, Active: true}, {ID: "N-0002", Shown: 1}}
 	local, linked := splitShown(reader.dir, shown)
 	if len(local) != 1 || local[0].ID != "N-0001" {
 		t.Errorf("local = %+v", local)
 	}
-	if len(linked) != 2 || linked[0].Title != "Mask the taxpayer number" || linked[1].ID != "gone:N-9001" || linked[1].Title != "(its base cannot be read on this machine)" {
+	const unread = "(its base cannot be read on this machine)"
+	if len(linked) != 3 || linked[0].ID != "nocopy:N-9001" || linked[0].Title != unread || linked[1].Title != "Mask the taxpayer number" || linked[2].ID != "gone:N-9001" || linked[2].Title != unread {
 		t.Errorf("linked = %+v", linked)
 	}
 }
