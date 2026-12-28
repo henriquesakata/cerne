@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -31,10 +32,12 @@ import (
 // the old state or the new one and takes no lock.
 
 var (
-	// ErrBaseBusy: another update of the copy is running; this one gave up.
-	ErrBaseBusy = errors.New("another update of this base is running")
-	// ErrNotABackend: the address holds no cerne documentation on that branch.
-	ErrNotABackend = errors.New("not a cerne backend")
+	// errBaseBusy: another update of the copy is running; this one gave up.
+	errBaseBusy = errors.New("another update of this base is running")
+	// errNotABackend: the address holds no cerne documentation on that branch.
+	errNotABackend = errors.New("not a cerne backend")
+	// ErrNoSuchBase: the project links no base of that name.
+	ErrNoSuchBase = errors.New("no linked base of that name")
 )
 
 // Base is a linked base as it can be read now.
@@ -89,7 +92,7 @@ func openBase(projDir string, lb project.LinkedBase) Base {
 		case gen != "":
 			why = "its copy was made by another version of cerne; run 'cerne pull'"
 		default:
-			why = "this machine has no copy of it yet; run 'cerne pull'"
+			why = "this machine has no copy of it yet; 'cerne pull' and 'cerne next' make one"
 		}
 		b.Notice = fmt.Sprintf("base %s was not consulted: %s", lb.Name, why)
 		return b
@@ -105,9 +108,70 @@ func openBase(projDir string, lb project.LinkedBase) Base {
 // CopyDate is how the date of a copy is printed.
 func CopyDate(t time.Time) string { return t.UTC().Format("2006-01-02 15:04 UTC") }
 
+// LinkBase adds a base to the project at projDir: every refusal of the list
+// first, then the access, the copy and its index, and only then the line in
+// .cernerc. A step that fails records nothing. A person's act: the caller
+// checks CheckHumanSetting.
+func LinkBase(projDir, name, url, branch string) (Base, error) {
+	root := projectRoot(projDir)
+	rows, err := baseRows(root)
+	if err != nil {
+		return Base{}, err
+	}
+	row := map[string]string{"name": name, "backend": url, "branch": branch}
+	rows = append(rows, row)
+	if err := project.CheckSettingValue(root, project.BasesSetting, project.ScopeProject, rows); err != nil {
+		return Base{}, err
+	}
+	if branch == "" {
+		branch = "main"
+	}
+	lb := project.LinkedBase{Name: name, Backend: url, Branch: branch}
+	if err := RefreshBase(root, lb); err != nil {
+		return Base{}, fmt.Errorf("base %s not linked, nothing was recorded: %w", name, err)
+	}
+	if err := project.SetSettingValue(root, project.BasesSetting, project.ScopeProject, rows); err != nil {
+		return Base{}, err
+	}
+	return openBase(root, lb), nil
+}
+
+// UnlinkBase takes a base off the list; the last one takes the key with it.
+// The copy stays: other projects of the machine may read it.
+func UnlinkBase(projDir, name string) error {
+	root := projectRoot(projDir)
+	rows, err := baseRows(root)
+	if err != nil {
+		return err
+	}
+	left := slices.DeleteFunc(slices.Clone(rows), func(r map[string]string) bool { return r["name"] == name })
+	if len(left) == len(rows) {
+		return fmt.Errorf("%w: %s", ErrNoSuchBase, name)
+	}
+	if len(left) == 0 {
+		return project.UnsetSetting(root, project.BasesSetting, project.ScopeProject)
+	}
+	return project.SetSettingValue(root, project.BasesSetting, project.ScopeProject, left)
+}
+
+// baseRows is the stored list as it is written; a list the registry refuses is
+// an error, so a write never replaces what it could not read.
+func baseRows(root string) ([]map[string]string, error) {
+	if _, err := project.LinkedBases(root); err != nil {
+		return nil, fmt.Errorf("%w; fix the list by hand, or remove it with 'cerne settings unset %s --scope project'", err, project.BasesSetting)
+	}
+	for _, s := range project.ResolveSettings(root).Settings {
+		if s.ID == project.BasesSetting {
+			rows, _ := s.Value.([]map[string]string)
+			return slices.Clone(rows), nil
+		}
+	}
+	return nil, nil
+}
+
 // RefreshBase brings the copy of lb up to its backend, using the address this
 // project names; the first call makes the copy. It does not wait for another
-// update of the same copy (ErrBaseBusy), and records why it failed.
+// update of the same copy (errBaseBusy), and records why it failed.
 func RefreshBase(projDir string, lb project.LinkedBase) error {
 	projDir = projectRoot(projDir)
 	dir, err := baseDir(projDir, lb)
@@ -131,7 +195,7 @@ func RefreshBase(projDir string, lb project.LinkedBase) error {
 		return err
 	})
 	if errors.Is(err, gitback.ErrLockTimeout) {
-		return fmt.Errorf("%w: %s", ErrBaseBusy, lb.Name)
+		return fmt.Errorf("%w: %s", errBaseBusy, lb.Name)
 	}
 	return err
 }
@@ -157,7 +221,7 @@ func updateCopy(dir, url, branch string) error {
 	}
 	sha := refs["refs/heads/"+branch]
 	if sha == "" {
-		return fmt.Errorf("%w: no branch %s there", ErrNotABackend, branch)
+		return fmt.Errorf("%w: no branch %s there", errNotABackend, branch)
 	}
 	old := currentGen(dir)
 	var oldRepo, oldHead string
@@ -184,7 +248,7 @@ func updateCopy(dir, url, branch string) error {
 		return err
 	}
 	if !exists(filepath.Join(repo, "project.json")) {
-		return fmt.Errorf("%w: branch %s holds no project.json", ErrNotABackend, branch)
+		return fmt.Errorf("%w: branch %s holds no project.json", errNotABackend, branch)
 	}
 	if err := fillIndex(genIndex(gen), repo, old, oldHead); err != nil {
 		return err

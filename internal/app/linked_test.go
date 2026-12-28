@@ -241,8 +241,8 @@ func TestLinkedSecondRefreshGivesUp(t *testing.T) {
 		t.Fatal(err)
 	}
 	o.note("N-0001", "second")
-	if err := RefreshBase(dir, o.base("plat")); !errors.Is(err, ErrBaseBusy) {
-		t.Fatalf("err = %v, want ErrBaseBusy", err)
+	if err := RefreshBase(dir, o.base("plat")); !errors.Is(err, errBaseBusy) {
+		t.Fatalf("err = %v, want errBaseBusy", err)
 	}
 	if b := openOne(t, dir); noteTitle(t, b) != "first" || b.Notice != "" {
 		t.Fatalf("after giving up: %+v", b)
@@ -335,14 +335,14 @@ func TestLinkedRefreshRefusesAForeignRepository(t *testing.T) {
 	}
 	b := project.LinkedBase{Name: "x", Backend: origin, Branch: "main"}
 	dir := linkedReader(t, b)
-	if err := RefreshBase(dir, b); !errors.Is(err, ErrNotABackend) {
-		t.Fatalf("empty repository: err = %v, want ErrNotABackend", err)
+	if err := RefreshBase(dir, b); !errors.Is(err, errNotABackend) {
+		t.Fatalf("empty repository: err = %v, want errNotABackend", err)
 	}
 	o := linkedOwner{t, origin, clone}
 	o.write("README.md", "code\n")
 	o.publish()
-	if err := RefreshBase(dir, b); !errors.Is(err, ErrNotABackend) {
-		t.Fatalf("code repository: err = %v, want ErrNotABackend", err)
+	if err := RefreshBase(dir, b); !errors.Is(err, errNotABackend) {
+		t.Fatalf("code repository: err = %v, want errNotABackend", err)
 	}
 	if got := openOne(t, dir); got.RepoDir != "" {
 		t.Fatalf("opened: %+v", got)
