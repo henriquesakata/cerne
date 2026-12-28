@@ -271,27 +271,39 @@ func TestUnreadableListLine(t *testing.T) {
 	}
 }
 
+// TestMain checks the repository itself, after the tests, so that no -run or
+// -skip (in GOFLAGS or 'go env -w', which leave no trace in a diff) turns the
+// check off.
+//
 // F-0782 crit. 4, 7
 // cerne:enforces N-0302
-func TestRepository(t *testing.T) {
-	fsys := os.DirFS("../..")
-	sizes, err := measure(fsys)
+func TestMain(m *testing.M) {
+	code := m.Run()
+	failures, err := checkRepository(os.DirFS("../.."))
 	if err != nil {
-		t.Fatal(err)
-	}
-	// A wrong root or an empty walk would pass in silence.
-	if _, ok := sizes["cmd/cerne/main.go - main"]; !ok {
-		t.Fatalf("no func main in cmd/cerne/main.go (wrong root or empty walk): %d functions", len(sizes))
-	}
-	allowed, err := os.ReadFile("allowed.txt")
-	if err != nil {
-		t.Fatal(err)
-	}
-	failures, err := check(fsys, string(allowed))
-	if err != nil {
-		t.Fatal(err)
+		failures = append(failures, err.Error())
 	}
 	for _, f := range failures {
-		t.Error(f)
+		fmt.Println(f)
+		code = 1
+	}
+	os.Exit(code)
+}
+
+func checkRepository(fsys fs.FS) ([]string, error) {
+	// A wrong root or an empty walk would pass in silence.
+	if _, err := fs.Stat(fsys, "cmd/cerne/main.go"); err != nil {
+		return nil, fmt.Errorf("wrong repository root: %w", err)
+	}
+	allowed, err := fs.ReadFile(fsys, "internal/funclen/allowed.txt")
+	if err != nil {
+		return nil, err
+	}
+	return check(fsys, string(allowed))
+}
+
+func TestRepositoryCheckRefusesAWrongRoot(t *testing.T) {
+	if _, err := checkRepository(fstest.MapFS{}); err == nil {
+		t.Error("an empty tree passed")
 	}
 }
