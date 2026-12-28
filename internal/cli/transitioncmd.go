@@ -82,7 +82,11 @@ func newTransitionCmds(dir *string) []*cobra.Command {
 				Example: ts.example,
 				Args:    cobra.ExactArgs(1),
 				RunE: func(cmd *cobra.Command, args []string) error {
-					return runTransition(cmd, *dir, ts.action, args[0], by, reason, commit, mr, ref, force, check, noStamp)
+					file, err := readCompleteFile(cmd)
+					if err != nil {
+						return err
+					}
+					return runTransition(cmd, *dir, ts.action, args[0], by, reason, commit, mr, ref, force, check, noStamp, file)
 				},
 			}
 			cmd.Flags().StringVar(&by, "by", "", "id of the superseding feature (supersede only)")
@@ -93,6 +97,7 @@ func newTransitionCmds(dir *string) []*cobra.Command {
 			if ts.action == domain.ActionComplete {
 				cmd.Flags().StringVar(&ref, "ref", "", "branch or commit holding the delivery: read the test marks and the risk measurements from it, not from the checkout (F-0592)")
 				cmd.Flags().BoolVar(&noStamp, "no-stamp", false, "complete without stamping the cost; run 'cerne cost <id> --stamp' later (F-0402)")
+				addCompleteFileFlags(cmd)
 			}
 			if ts.action == domain.ActionApprove {
 				cmd.Flags().BoolVar(&check, "check", false, "list every impediment to approving without approving — no human gate, nothing written (F-0308)")
@@ -128,7 +133,7 @@ func transitionLine(action domain.Action, out app.TransitionOutcome, waits strin
 	return fmt.Sprintf("%s: re-approved (the spec changed since the approval of %s UTC)", out.ID, out.RenewedApprovalAt.UTC().Format("2006-01-02 15:04"))
 }
 
-func runTransition(cmd *cobra.Command, dir string, action domain.Action, id, by, reason, commit, mr, ref string, force, check, noStamp bool) error {
+func runTransition(cmd *cobra.Command, dir string, action domain.Action, id, by, reason, commit, mr, ref string, force, check, noStamp bool, file *completeFile) error {
 	// Validate flags before resolveProject so bad invocations fail fast
 	// without touching origin.
 	if err := app.ValidateTransitionFlags(action, by, reason); err != nil {
@@ -207,15 +212,7 @@ func runTransition(cmd *cobra.Command, dir string, action domain.Action, id, by,
 			}
 		}
 	}
-	transition := app.TransitionFeatureForce
-	if demoSeeding(cmd) { // the demo's script crosses no gate (F-0515)
-		transition = app.TransitionFeatureSeed
-	}
-	if ref != "" {
-		transition = func(repoDir, projDir, id string, action domain.Action, by, reason string, d *app.Delivery, force bool) (app.TransitionOutcome, error) {
-			return app.TransitionFeatureAt(repoDir, projDir, id, action, by, reason, d, force, ref)
-		}
-	}
+	transition := transitionFor(cmd, ctx, ref, file)
 	out, err := transition(ctx.repoDir, ctx.projDir, id, action, by, reason, delivery, force)
 	if err != nil {
 		return err
@@ -275,6 +272,7 @@ func runTransition(cmd *cobra.Command, dir string, action domain.Action, id, by,
 			o, serr := stampCost(ctx, id, out.To == domain.StateDone)
 			fmt.Fprintln(cmd.OutOrStdout(), completeStampLine(id, o, serr, out.To == domain.StateDone))
 		}
+		file.finish(cmd, ctx, id)
 		if ref == "" { // with --ref the delivery is not this checkout
 			printCompleteEnforces(cmd.OutOrStdout(), ctx)
 		}

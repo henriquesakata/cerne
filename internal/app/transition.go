@@ -172,7 +172,7 @@ func TransitionFeatureSeed(repoDir, projDir, id string, action domain.Action, by
 // transitionOwnOp runs a transition on an Op of its own.
 func transitionOwnOp(repoDir, projDir, id string, action domain.Action, by, reason string, d *Delivery, force bool, src actSource, ref string) (TransitionOutcome, error) {
 	op := telemetry.StartOp("backend")
-	out, err := transitionFeature(op, repoDir, projDir, id, action, by, reason, d, force, nil, src, nil, ref)
+	out, err := transitionFeature(op, repoDir, projDir, id, action, by, reason, d, force, nil, src, nil, ref, nil)
 	status := "ok"
 	if err != nil {
 		status = "error"
@@ -187,7 +187,7 @@ func transitionOwnOp(repoDir, projDir, id string, action domain.Action, by, reas
 // line. The person at the form is the human whatever env the server runs in,
 // so no approve or accept through it is marked auto (F-0515).
 func TransitionFeatureFromUI(op *telemetry.Op, repoDir, projDir, id string, action domain.Action, by, reason string, d *Delivery, checks ...func(store.Feature) error) (TransitionOutcome, error) {
-	return transitionFeature(op, repoDir, projDir, id, action, by, reason, d, false, nil, srcUI, nil, "", checks...)
+	return transitionFeature(op, repoDir, projDir, id, action, by, reason, d, false, nil, srcUI, nil, "", nil, checks...)
 }
 
 // ErrSpecMoved refuses an approve of a spec other than the one on screen.
@@ -209,7 +209,7 @@ func SeenSpec(repoDir, digest string) func(store.Feature) error {
 // TransitionFeatureOpForce is TransitionFeature recording its phases on op,
 // carrying the F-0257 guard override.
 func TransitionFeatureOpForce(op *telemetry.Op, repoDir, projDir, id string, action domain.Action, by, reason string, d *Delivery, force bool) (TransitionOutcome, error) {
-	return transitionFeature(op, repoDir, projDir, id, action, by, reason, d, force, nil, srcCLI, nil, "")
+	return transitionFeature(op, repoDir, projDir, id, action, by, reason, d, force, nil, srcCLI, nil, "", nil)
 }
 
 // mergeAccept is an accept that transcribes the human's merge of the delivery
@@ -241,7 +241,7 @@ func (ta *trackerApproval) payload() map[string]string {
 // transitionFeature is the one transition path; m is non-nil only for an
 // accept on merge (F-0488), ta only for an approval from the tracker
 // (F-0567); src says who stands behind the act (F-0515).
-func transitionFeature(op *telemetry.Op, repoDir, projDir, id string, action domain.Action, by, reason string, d *Delivery, force bool, m *mergeAccept, src actSource, ta *trackerApproval, ref string, checks ...func(store.Feature) error) (TransitionOutcome, error) {
+func transitionFeature(op *telemetry.Op, repoDir, projDir, id string, action domain.Action, by, reason string, d *Delivery, force bool, m *mergeAccept, src actSource, ta *trackerApproval, ref string, file *ResultFile, checks ...func(store.Feature) error) (TransitionOutcome, error) {
 	if m != nil && action != domain.ActionAccept {
 		return TransitionOutcome{}, fmt.Errorf("an acceptance on merge is an accept, not %s", action)
 	}
@@ -282,7 +282,7 @@ func transitionFeature(op *telemetry.Op, repoDir, projDir, id string, action dom
 	// serialized by the lock, and no concurrent process can sweep the writes.
 	// A revert reads the tip of origin: its human gate depends on the state a
 	// stale clone may not have seen (F-0612).
-	err := mutateAndSnapshotOp(op, repoDir, projDir, action == domain.ActionRevert || len(checks) > 0, func() (string, error) {
+	err := mutateAndSnapshotOp(op, repoDir, projDir, action == domain.ActionRevert || len(checks) > 0 || file != nil, func() (string, error) {
 		f, err := store.LoadFeature(repoDir, id)
 		if errors.Is(err, store.ErrNotFound) {
 			return "", fmt.Errorf("feature %s not found in backend", id)
@@ -424,7 +424,7 @@ func transitionFeature(op *telemetry.Op, repoDir, projDir, id string, action dom
 		// Result record gate (F-0303): the lint's result rules, charged while the
 		// result is still editable — after complete it is frozen out of .docs/.
 		if action == domain.ActionComplete {
-			if err := checkCompletion(repoDir, projDir, f, ref); err != nil {
+			if err := checkCompletion(repoDir, projDir, f, ref, file); err != nil {
 				return "", err
 			}
 		}

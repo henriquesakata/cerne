@@ -95,10 +95,10 @@ func WaitDoneCommand(id string) string {
 	return "cerne feature wait " + id + " --for done"
 }
 
-// docRef names the file the agent edits: the materialized copy under .docs/
+// DocRef names the file the agent edits: the materialized copy under .docs/
 // as it is on disk (a title renamed since the pull keeps the old folder), else
 // where the next pull puts it — never the backend path (B-0074).
-func docRef(projDir string, f store.Feature, name string) string {
+func DocRef(projDir string, f store.Feature, name string) string {
 	dir := filepath.Join(projDir, ".docs", "current", "features")
 	if ents, err := os.ReadDir(dir); err == nil {
 		for _, e := range ents {
@@ -153,7 +153,7 @@ func NextStep(repoDir, projDir, id string) (Step, error) {
 	gates := projectGates(projDir)
 	s := Step{State: string(f.State), Actor: ActorAgent}
 	edit := func(msg, doc string) (Step, error) {
-		s.Step = msg + " — edit " + docRef(projDir, f, doc) + " and run 'cerne push'"
+		s.Step = msg + " — edit " + DocRef(projDir, f, doc) + " and run 'cerne push'"
 		return s, nil
 	}
 	// A human act: with the project's gate set to auto it is the agent's, with the command.

@@ -1,0 +1,286 @@
+package cli
+
+import (
+	"errors"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/henriquesakata/cerne/internal/app"
+	"github.com/henriquesakata/cerne/internal/cost"
+	"github.com/henriquesakata/cerne/internal/domain"
+	"github.com/henriquesakata/cerne/internal/gitback"
+	"github.com/henriquesakata/cerne/internal/store"
+)
+
+// completeFileProject is an in-development F-0001 whose result this machine
+// pulled, seen by session sess-me.
+func completeFileProject(t *testing.T, spec string, pull ...string) (projDir, origin, repoDir string) {
+	t.Helper()
+	projDir, origin, repoDir = setupProject(t)
+	t.Setenv("CERNE_ACTOR", "agent:m")
+	t.Setenv("CERNE_SESSION", "sess-me")
+	seedDocFeature(t, repoDir, "F-0001", domain.StateInDevelopment, realDoc("F-0001", spec), realDoc("F-0001", "Plan."))
+	// written by this session, so a file that names no version may replace it
+	if err := app.SaveFeatureDoc(repoDir, projDir, "F-0001", "result", realDoc("F-0001", "Result stored.")); err != nil {
+		t.Fatal(err)
+	}
+	execCerneOK(t, append([]string{"pull", "--dir", projDir}, pull...)...)
+	return projDir, origin, repoDir
+}
+
+func localResult(projDir string) string {
+	m, _ := filepath.Glob(filepath.Join(projDir, ".docs", "current", "features", "F-0001-*", "result.md"))
+	if len(m) != 1 {
+		return ""
+	}
+	return m[0]
+}
+
+func readText(t *testing.T, path string) string {
+	t.Helper()
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+// docsBytes is every byte of .docs/ and docs.lock, the manifest included.
+func docsBytes(t *testing.T, projDir string) string {
+	t.Helper()
+	var b strings.Builder
+	err := filepath.WalkDir(filepath.Join(projDir, ".docs"), func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		b.WriteString(p + "\n" + readText(t, p))
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return b.String() + readText(t, filepath.Join(projDir, "docs.lock"))
+}
+
+func runCompleteFile(t *testing.T, projDir, file string, extra ...string) (string, error) {
+	t.Helper()
+	return execCerne(t, append([]string{"feature", "complete", "F-0001", "--file", file, "--dir", projDir}, extra...)...)
+}
+
+func assertCompletedWith(t *testing.T, projDir, repoDir, want string) {
+	t.Helper()
+	if f, err := store.LoadFeature(repoDir, "F-0001"); err != nil || f.State != domain.StateImplemented {
+		t.Fatalf("state = %v, %v", f.State, err)
+	}
+	stored := backendDoc(t, repoDir, "F-0001", "result")
+	if !strings.Contains(stored, want) {
+		t.Fatalf("backend result lacks %q:\n%s", want, stored)
+	}
+}
+
+// F-0770 crit. 1, 3: one command stores the file, completes with today's
+// output, and leaves the .docs/ copy equal to the backend, stamp included.
+func TestCompleteFileCompletesWithTheFileText(t *testing.T) {
+	projDir, origin, repoDir := completeFileProject(t, "Spec.")
+	costSessions(t, repoDir)
+
+	out, err := runCompleteFile(t, projDir, bodyFile(t, realDoc("F-0001", "Result from the file.")))
+	if err != nil {
+		t.Fatalf("complete --file: %v\n%s", err, out)
+	}
+	for _, want := range []string{"F-0001: in_development → implemented", "cost stamped:", "Next step:"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("output lacks %q:\n%s", want, out)
+		}
+	}
+	assertCompletedWith(t, projDir, repoDir, "Result from the file.")
+	if head, originHead := headOf(t, repoDir), headOf(t, origin); head != originHead {
+		t.Errorf("head %s, origin %s", head, originHead)
+	}
+	if got, want := readText(t, localResult(projDir)), backendDoc(t, repoDir, "F-0001", "result"); got != want {
+		t.Errorf("local copy differs from the backend:\n%q\n%q", got, want)
+	}
+	if push := execCerneOKOut(t, "push", "--dir", projDir); !strings.Contains(push, "Nothing to send.") {
+		t.Errorf("push after complete --file:\n%s", push)
+	}
+}
+
+func headOf(t *testing.T, dir string) string {
+	t.Helper()
+	sha, err := gitback.HeadSHA(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return sha
+}
+
+// F-0770 crit. 2, 3: a refusal lists everything and writes nothing: backend
+// commit, every byte of .docs/ and no writer mark.
+func TestCompleteFileRefusalWritesNothing(t *testing.T) {
+	projDir, origin, repoDir := completeFileProject(t, "## Objetivo e critérios de aceitação\n\n1. um\n2. dois")
+	mustWrite(t, filepath.Join(projDir, "a_test.go"), "package x\n// F-0001 crit. 1\n")
+	ev := domain.NewEvent("F-0001", "feature.started", nil, "agent")
+	ev.At = time.Date(2030, 1, 1, 0, 0, 0, 0, time.UTC) // after the criterion-test rule
+	if err := store.AppendEvent(repoDir, ev); err != nil {
+		t.Fatal(err)
+	}
+	commitBackend(t, repoDir)
+	head, docs, result := headOf(t, origin), docsBytes(t, projDir), backendDoc(t, repoDir, "F-0001", "result")
+	marksBefore, err := cost.ReadMarks(filepath.Dir(repoDir))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	_, err = runCompleteFile(t, projDir, bodyFile(t, "# Result\n\nNo proof here.\n"))
+	for _, sentinel := range []error{app.ErrResultIncomplete, app.ErrCriterionTestMissing} {
+		if !errors.Is(err, sentinel) {
+			t.Errorf("err does not match %v:\n%v", sentinel, err)
+		}
+	}
+	for _, want := range []string{"2 problems", "criterion(s) 1, 2", "Gauntlet", "F-0001 crit. N"} {
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Errorf("refusal lacks %q:\n%v", want, err)
+		}
+	}
+	if got := headOf(t, origin); got != head {
+		t.Errorf("backend moved %s -> %s", head, got)
+	}
+	if got := backendDoc(t, repoDir, "F-0001", "result"); got != result {
+		t.Errorf("backend result changed:\n%s", got)
+	}
+	if got := docsBytes(t, projDir); got != docs {
+		t.Error(".docs/ or docs.lock changed on a refusal")
+	}
+	if marks, err := cost.ReadMarks(filepath.Dir(repoDir)); err != nil || len(marks) != len(marksBefore) {
+		t.Errorf("writer marks on a refusal: %v, %v", marks, err)
+	}
+}
+
+// F-0770 crit. 3: an unsent edit of the .docs/ copy that differs from the file
+// refuses first; the edited copy itself, given as the file, completes.
+func TestCompleteFileUnsentLocalEdit(t *testing.T) {
+	projDir, origin, repoDir := completeFileProject(t, "Spec.")
+	local := localResult(projDir)
+	mustWrite(t, local, strings.Replace(readText(t, local), "Result stored.", "Result edited here.", 1))
+	head, docs := headOf(t, origin), docsBytes(t, projDir)
+
+	_, err := runCompleteFile(t, projDir, bodyFile(t, realDoc("F-0001", "Result from the file.")))
+	if !errors.Is(err, errUnsentResultEdit) || !strings.Contains(err.Error(), ".docs/current/features/F-0001-") {
+		t.Fatalf("err = %v, want errUnsentResultEdit naming the copy", err)
+	}
+	if headOf(t, origin) != head || docsBytes(t, projDir) != docs {
+		t.Error("a refusal wrote something")
+	}
+
+	if out, err := runCompleteFile(t, projDir, local); err != nil {
+		t.Fatalf("the edited copy as the file: %v\n%s", err, out)
+	}
+	assertCompletedWith(t, projDir, repoDir, "Result edited here.")
+}
+
+// theirResult stores a result written by another session.
+func theirResult(t *testing.T, projDir, repoDir string) {
+	t.Helper()
+	t.Setenv("CERNE_SESSION", "sess-them")
+	body := strings.Replace(backendDoc(t, repoDir, "F-0001", "result"), "Result stored.", "Result stored.\nTheirs.", 1)
+	if err := app.SaveFeatureDoc(repoDir, projDir, "F-0001", "result", body); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("CERNE_SESSION", "sess-me")
+}
+
+// F-0770 crit. 5: what another session wrote refuses the file and shows the
+// lines; --base and --merge naming the current version pass.
+func TestCompleteFileRefusesToEraseAnotherSession(t *testing.T) {
+	for _, flag := range []string{"--base", "--merge"} {
+		t.Run(flag, func(t *testing.T) {
+			projDir, origin, repoDir := completeFileProject(t, "Spec.")
+			local := localResult(projDir)
+			theirResult(t, projDir, repoDir)
+			mine := bodyFile(t, strings.Replace(readText(t, local), "# Título", "# Título\n\nMine.", 1))
+			head := headOf(t, origin)
+
+			_, err := runCompleteFile(t, projDir, mine)
+			if !errors.Is(err, app.ErrContentConflict) || !strings.Contains(err.Error(), "- Theirs.") {
+				t.Fatalf("err = %v, want ErrContentConflict showing the line", err)
+			}
+			if headOf(t, origin) != head {
+				t.Error("a refusal wrote something")
+			}
+			current := app.ContentHash([]byte(backendDoc(t, repoDir, "F-0001", "result")))[:12]
+			if flag == "--merge" {
+				// the merge starts from the version the draft names
+				mine = local
+				mustWrite(t, local, strings.Replace(readText(t, local), "# Título", "# Título\n\nMine.", 1))
+			}
+			out, err := runCompleteFile(t, projDir, mine, flag, current)
+			if err != nil {
+				t.Fatalf("%s: %v\n%s", flag, err, out)
+			}
+			assertCompletedWith(t, projDir, repoDir, "Mine.")
+			if flag == "--merge" {
+				assertCompletedWith(t, projDir, repoDir, "Theirs.")
+				if !strings.Contains(out, "merged with version "+current) {
+					t.Errorf("output does not say what the merge brought:\n%s", out)
+				}
+			}
+		})
+	}
+}
+
+// F-0770 crit. 5: this session's own write, and the untouched template, do not
+// refuse a file that names no version.
+func TestCompleteFileOwnDraftAndTemplatePass(t *testing.T) {
+	t.Run("own write", func(t *testing.T) {
+		projDir, _, repoDir := completeFileProject(t, "Spec.")
+		if err := app.SaveFeatureDoc(repoDir, projDir, "F-0001", "result", realDoc("F-0001", "My own draft.")); err != nil {
+			t.Fatal(err)
+		}
+		if out, err := runCompleteFile(t, projDir, bodyFile(t, realDoc("F-0001", "Final."))); err != nil {
+			t.Fatalf("%v\n%s", err, out)
+		}
+		assertCompletedWith(t, projDir, repoDir, "Final.")
+	})
+	t.Run("template", func(t *testing.T) {
+		projDir, _, repoDir := setupProject(t)
+		t.Setenv("CERNE_ACTOR", "agent:m")
+		seedDocFeature(t, repoDir, "F-0001", domain.StateApproved, realDoc("F-0001", "Spec."), realDoc("F-0001", "Plan."))
+		execCerneOK(t, "feature", "start", "F-0001", "--dir", projDir)
+		if out, err := runCompleteFile(t, projDir, bodyFile(t, realDoc("F-0001", "Final."))); err != nil {
+			t.Fatalf("%v\n%s", err, out)
+		}
+		assertCompletedWith(t, projDir, repoDir, "Final.")
+	})
+}
+
+// F-0770 crit. 1, 3: under OKF the copy takes the projected form, and the next
+// push has nothing to send.
+func TestCompleteFileUnderOKF(t *testing.T) {
+	projDir, _, repoDir := completeFileProject(t, "Spec.", "--okf=true")
+	out, err := runCompleteFile(t, projDir, bodyFile(t, realDoc("F-0001", "Result from the file.")))
+	if err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	assertCompletedWith(t, projDir, repoDir, "Result from the file.")
+	if got := readText(t, localResult(projDir)); !strings.Contains(got, "type: result") || !strings.Contains(got, "Result from the file.") {
+		t.Errorf("local copy is not the OKF form of the file:\n%s", got)
+	}
+	if push := execCerneOKOut(t, "push", "--dir", projDir); !strings.Contains(push, "Nothing to send.") {
+		t.Errorf("push:\n%s", push)
+	}
+}
+
+// F-0770 crit. 1: --base and --merge go with --file only.
+func TestCompleteFileFlagsNeedTheFile(t *testing.T) {
+	projDir, _, _ := completeFileProject(t, "Spec.")
+	for _, flag := range []string{"--base", "--merge"} {
+		_, err := execCerne(t, "feature", "complete", "F-0001", flag, "0123456789ab", "--dir", projDir)
+		if err == nil || !strings.Contains(err.Error(), "--file") {
+			t.Errorf("%s alone: err = %v", flag, err)
+		}
+	}
+}

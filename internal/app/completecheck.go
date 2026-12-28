@@ -1,12 +1,17 @@
 package app
 
 import (
+	"errors"
 	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/henriquesakata/cerne/internal/domain"
 	"github.com/henriquesakata/cerne/internal/project"
 	"github.com/henriquesakata/cerne/internal/store"
+	"github.com/henriquesakata/cerne/internal/telemetry"
 )
 
 // completeRefusal is a complete refused by two or more checks: every one in a
@@ -83,11 +88,80 @@ func checkStartDocs(repoDir string, f store.Feature, action domain.Action) error
 	return checkActionDocs(f, action, docs)
 }
 
-// checkCompletion is the complete's gate: every problem in one refusal.
-func checkCompletion(repoDir, projDir string, f store.Feature, ref string) error {
-	problems, err := completeProblems(repoDir, projDir, f, ref, false)
+// checkCompletion is the complete's gate: every problem in one refusal. A
+// result brought by --file is written first, so the checks read it, and its
+// event is recorded only once they pass: the event marks this session as the
+// writer on this machine, which a refusal must not leave.
+func checkCompletion(repoDir, projDir string, f store.Feature, ref string, file *ResultFile) error {
+	wrote, extra, err := file.write(repoDir, f)
 	if err != nil {
 		return err
 	}
-	return joinProblems(problems)
+	problems, err := completeProblems(repoDir, projDir, f, ref, wrote)
+	if err != nil {
+		return err
+	}
+	if err := joinProblems(problems); err != nil || !wrote {
+		return err
+	}
+	return file.by.recordDocEdited(repoDir, f.ID, "result", f.State, extra)
+}
+
+// ResultFile is the result a 'feature complete --file' brings (F-0770).
+type ResultFile struct {
+	Body    string
+	From    *DraftBase // the version the file started from
+	Refusal error      // the .docs/ copy has an edit not sent: refused before the version
+	by      DocAuthor
+}
+
+// write stores the file as f's result in the backend clone, inside the
+// transition's critical section, under the version rules of 'feature spec'.
+// wrote is false for no file and for one already stored; extra goes on the
+// write's event.
+func (r *ResultFile) write(repoDir string, f store.Feature) (wrote bool, extra map[string]string, err error) {
+	if r == nil {
+		return false, nil, nil
+	}
+	if r.Refusal != nil {
+		return false, nil, r.Refusal
+	}
+	if err := checkCerneID(f.ID, r.Body); err != nil {
+		return false, nil, err
+	}
+	content, err := stampedDoc(f.ID, "result", r.Body, false)
+	if err != nil {
+		return false, nil, err
+	}
+	path := FeatureDocPath(repoDir, f.ID, "result.md")
+	stored, err := os.ReadFile(path)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return false, nil, err
+	}
+	if string(stored) == content {
+		return false, nil, nil
+	}
+	text, extra, err := r.From.check(repoDir, f, "result", stored, content, r.by)
+	if err != nil || text == string(stored) { // a merge can add up to it
+		return false, nil, err
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return false, nil, err
+	}
+	return true, extra, os.WriteFile(path, []byte(text), 0o644)
+}
+
+// CompleteFeatureWithFile is the complete of TransitionFeatureAt with the
+// result brought as a file: stored, checked and completed in one commit, or
+// nothing written.
+func CompleteFeatureWithFile(repoDir, projDir, id string, d *Delivery, force bool, ref string, file *ResultFile) (TransitionOutcome, error) {
+	file.by = docAuthor(projDir) // the transcript read stays outside the lock
+	op := telemetry.StartOp("backend")
+	out, err := transitionFeature(op, repoDir, projDir, id, domain.ActionComplete, "", "", d, force, nil, srcCLI, nil, ref, file)
+	status := "ok"
+	if err != nil {
+		status = "error"
+	}
+	op.End(status)
+	return out, err
 }
