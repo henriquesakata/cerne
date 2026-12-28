@@ -118,7 +118,7 @@ func TestInstallKeepsTheExtensionInDoubt(t *testing.T) {
 		if err := os.Chmod(folder, 0o500); err != nil {
 			t.Fatal(err)
 		}
-		t.Cleanup(func() { os.Chmod(folder, 0o755) })
+		t.Cleanup(func() { _ = os.Chmod(folder, 0o755) })
 		requireKept(t, dir, content, "could not delete it", "rm")
 	})
 	t.Run("git cannot answer", func(t *testing.T) {
