@@ -413,3 +413,11 @@ func TestLinkedSearchLogOrder(t *testing.T) {
 		}
 	}
 }
+
+// F-0764 crit. 1: with --details the project's results are titled, so they do
+// not read as the last base's.
+func TestLinkedSearchDetailsTitlesTheResults(t *testing.T) {
+	reader, _ := searchFixture(t, []string{"queue retry backoff"}, "queue retry backoff at the platform")
+	out := reader.ok(t, "search", "queue retry backoff", "--details")
+	inOrder(t, out, "In force now:", "In force in plat:", "\nOther results:\nN-0001 [active] queue retry backoff")
+}

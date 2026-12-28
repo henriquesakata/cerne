@@ -434,6 +434,10 @@ func runSearch(cmd *cobra.Command, dir, query, base string, limit int, asJSON, p
 			fmt.Fprintln(out, "\nOther results:")
 		}
 	}
+	// After a base's group the results need their title, or they read as its own.
+	if details && projectCovers && len(after) > 0 && len(results) > 0 {
+		fmt.Fprintln(out, "Other results:")
+	}
 	if len(results) == 0 {
 		if len(answer.Current) == 0 {
 			printNothingHere(out, query, answer.Abandoned, baseMatched)
