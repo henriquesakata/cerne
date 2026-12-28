@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/henriquesakata/cerne/internal/domain"
 	"github.com/henriquesakata/cerne/internal/store"
 )
 
@@ -153,8 +154,8 @@ func deliveredSince(cacheDir string, since time.Time, notes []store.Note) ([]Not
 	}
 	deliveries, _ := attributeUses(readNoteLog(cacheDir))
 	for _, d := range deliveries {
-		if d.TS.Before(since) {
-			continue
+		if _, _, linked := domain.SplitQualifiedID(d.Note); linked || d.TS.Before(since) {
+			continue // a linked base's note is not one of the project's (F-0765)
 		}
 		count[d.Note]++
 		if d.Used {

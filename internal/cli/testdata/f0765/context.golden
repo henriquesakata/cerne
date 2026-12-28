@@ -1,0 +1,338 @@
+$ cerne context F-0001
+F-0001  [candidate]  Queue worker retries
+
+## spec
+---
+cerne_id: F-0001
+---
+
+# Queue worker retries
+
+<!-- HOW TO USE: fill in every section and remove these guide lines. Mark any
+uncertainty with [CLARIFY: specific question] and do not proceed by guessing. Before
+cerne feature approve: no [CLARIFY] left; testable criteria; nothing ambiguous. -->
+
+<!-- METADATA (fill in as lines **Type:** / **Origin:** / **Level:**):
+Type: New feature | Fix | Refactor — the nature of the change in one line.
+Origin: what triggered it (agent report, recurring pain, user decision), with who/where and
+the date; e.g. "Agent report: cerne push fails in a parallel worktree (session <date>)".
+Level: light | standard | advanced — suggested model capability to implement it + 1 sentence
+of why (light = mechanical, existing pattern, 1 package; standard = multi-file with tests;
+advanced = new design / cross-cutting). Generic — never a model or vendor name.
+A field you do not know: write "unknown" in it — never guess; if you know only part, write that part
+and "unknown" for the rest (e.g. "Agent report: … (session unknown)"). Type and Level are closed
+— pick one of the values; the approve charges the Level: line ("unknown" does not count). Lifecycle state does not go here: it is card data (cerne status). -->
+
+## Problem
+<!-- What is missing or broken TODAY, anchored in real code (file.go:line). Why now;
+the cost of not fixing it. The problem only — the solution comes later. -->
+
+The worker drops a job on the first error.
+
+## Goal and acceptance criteria
+<!-- One sentence of goal; then NUMBERED, testable criteria (1 criterion : 1 test).
+EARS for behaviour: WHEN <condition> THE SYSTEM SHALL <observable behaviour>.
+Structural invariants go in as a direct, measurable assertion. -->
+
+## Design decisions
+<!-- Table | Fork (the question) | Decision | Reason |; record the rejected alternatives too. -->
+
+## Design
+<!-- By module/package, anchored in real files, with explicit contracts (signatures,
+schemas, endpoints, events). Include the HOW — do not leave it out. -->
+
+## Verification
+<!-- Test plan (TDD), 1:1 with the acceptance criteria. -->
+
+
+## Recommended execution (agent)
+<!-- Suggested model capability (generic vocabulary, consistent with the **Level:** line) and effort.
+Tasks to keep in the same agent (shared context) and why; tasks that can be split. -->
+
+## Out of scope
+<!-- What will NOT be done now and why (or what becomes a follow-up). -->
+
+## neighbourhood (a: linked · b: a path the spec or plan cites · c: a shared component · d: the search index · e: a glossary term it uses; read one: cerne show <id>)
+[c] N-0001  note  Retry with backoff  · queue
+[c] N-0003  note  Queue names are lower case  · queue
+[d] N-0002  note  The worker logs every dropped job
+
+## on demand (components queue)
+decisions: 0
+references: 0
+runbooks: 0
+rejected or superseded proposals: 0
+research: 0
+$ cerne context F-0001 --json
+{
+  "id": "F-0001",
+  "title": "Queue worker retries",
+  "state": "candidate",
+  "doc": {
+    "name": "spec",
+    "body": "---\ncerne_id: F-0001\n---\n\n# Queue worker retries\n\n\u003c!-- HOW TO USE: fill in every section and remove these guide lines. Mark any\nuncertainty with [CLARIFY: specific question] and do not proceed by guessing. Before\ncerne feature approve: no [CLARIFY] left; testable criteria; nothing ambiguous. --\u003e\n\n\u003c!-- METADATA (fill in as lines **Type:** / **Origin:** / **Level:**):\nType: New feature | Fix | Refactor — the nature of the change in one line.\nOrigin: what triggered it (agent report, recurring pain, user decision), with who/where and\nthe date; e.g. \"Agent report: cerne push fails in a parallel worktree (session <date>)\".\nLevel: light | standard | advanced — suggested model capability to implement it + 1 sentence\nof why (light = mechanical, existing pattern, 1 package; standard = multi-file with tests;\nadvanced = new design / cross-cutting). Generic — never a model or vendor name.\nA field you do not know: write \"unknown\" in it — never guess; if you know only part, write that part\nand \"unknown\" for the rest (e.g. \"Agent report: … (session unknown)\"). Type and Level are closed\n— pick one of the values; the approve charges the Level: line (\"unknown\" does not count). Lifecycle state does not go here: it is card data (cerne status). --\u003e\n\n## Problem\n\u003c!-- What is missing or broken TODAY, anchored in real code (file.go:line). Why now;\nthe cost of not fixing it. The problem only — the solution comes later. --\u003e\n\nThe worker drops a job on the first error.\n\n## Goal and acceptance criteria\n\u003c!-- One sentence of goal; then NUMBERED, testable criteria (1 criterion : 1 test).\nEARS for behaviour: WHEN \u003ccondition\u003e THE SYSTEM SHALL \u003cobservable behaviour\u003e.\nStructural invariants go in as a direct, measurable assertion. --\u003e\n\n## Design decisions\n\u003c!-- Table | Fork (the question) | Decision | Reason |; record the rejected alternatives too. --\u003e\n\n## Design\n\u003c!-- By module/package, anchored in real files, with explicit contracts (signatures,\nschemas, endpoints, events). Include the HOW — do not leave it out. --\u003e\n\n## Verification\n\u003c!-- Test plan (TDD), 1:1 with the acceptance criteria. --\u003e\n\n\n## Recommended execution (agent)\n\u003c!-- Suggested model capability (generic vocabulary, consistent with the **Level:** line) and effort.\nTasks to keep in the same agent (shared context) and why; tasks that can be split. --\u003e\n\n## Out of scope\n\u003c!-- What will NOT be done now and why (or what becomes a follow-up). --\u003e"
+  },
+  "items": [
+    {
+      "id": "N-0001",
+      "kind": "note",
+      "title": "Retry with backoff",
+      "state": "active",
+      "ring": "c",
+      "why": "queue"
+    },
+    {
+      "id": "N-0003",
+      "kind": "note",
+      "title": "Queue names are lower case",
+      "state": "active",
+      "ring": "c",
+      "why": "queue"
+    },
+    {
+      "id": "N-0002",
+      "kind": "note",
+      "title": "The worker logs every dropped job",
+      "state": "active",
+      "ring": "d"
+    }
+  ],
+  "components": [
+    "queue"
+  ],
+  "on_demand": [
+    {
+      "what": "decisions",
+      "count": 0
+    },
+    {
+      "what": "references",
+      "count": 0
+    },
+    {
+      "what": "runbooks",
+      "count": 0
+    },
+    {
+      "what": "rejected or superseded proposals",
+      "count": 0
+    },
+    {
+      "what": "research",
+      "count": 0
+    }
+  ],
+  "budget": 8000,
+  "compact": false
+}
+$ cerne context F-0001 --budget 60
+F-0001  [candidate]  Queue worker retries
+
+## spec
+---
+cerne_id: F-0001
+---
+
+# Queue worker retries
+
+<!-- HOW TO USE: fill in every section and remove these guide lines. Mark any
+uncertainty with [CLARIFY: specific question] and do not proceed by guessing. Before
+cerne feature approve: no [CLARIFY] left; testable criteria; nothing ambiguous. -->
+
+<!-- METADATA (fill in as lines **Type:** / **Origin:** / **Level:**):
+Type: New feature | Fix | Refactor — the nature of the change in one line.
+Origin: what triggered it (agent report, recurring pain, user decision), with who/where and
+the date; e.g. "Agent report: cerne push fails in a parallel worktree (session <date>)".
+Level: light | standard | advanced — suggested model capability to implement it + 1 sentence
+of why (light = mechanical, existing pattern, 1 package; standard = multi-file with tests;
+advanced = new design / cross-cutting). Generic — never a model or vendor name.
+A field you do not know: write "unknown" in it — never guess; if you know only part, write that part
+and "unknown" for the rest (e.g. "Agent report: … (session unknown)"). Type and Level are closed
+— pick one of the values; the approve charges the Level: line ("unknown" does not count). Lifecycle state does not go here: it is card data (cerne status). -->
+
+## Problem
+<!-- What is missing or broken TODAY, anchored in real code (file.go:line). Why now;
+the cost of not fixing it. The problem only — the solution comes later. -->
+
+The worker drops a job on the first error.
+
+## Goal and acceptance criteria
+<!-- One sentence of goal; then NUMBERED, testable criteria (1 criterion : 1 test).
+EARS for behaviour: WHEN <condition> THE SYSTEM SHALL <observable behaviour>.
+Structural invariants go in as a direct, measurable assertion. -->
+
+## Design decisions
+<!-- Table | Fork (the question) | Decision | Reason |; record the rejected alternatives too. -->
+
+## Design
+<!-- By module/package, anchored in real files, with explicit contracts (signatures,
+schemas, endpoints, events). Include the HOW — do not leave it out. -->
+
+## Verification
+<!-- Test plan (TDD), 1:1 with the acceptance criteria. -->
+
+
+## Recommended execution (agent)
+<!-- Suggested model capability (generic vocabulary, consistent with the **Level:** line) and effort.
+Tasks to keep in the same agent (shared context) and why; tasks that can be split. -->
+
+## Out of scope
+<!-- What will NOT be done now and why (or what becomes a follow-up). -->
+
+## neighbourhood (a: linked · b: a path the spec or plan cites · c: a shared component · d: the search index · e: a glossary term it uses; read one: cerne show <id>)
+(empty: nothing links to F-0001, and no active note matches its paths, components or terms)
+
+## on demand (components queue)
+decisions: 0
+references: 0
+runbooks: 0
+rejected or superseded proposals: 0
+research: 0
+the budget of 60 tokens left out every neighbourhood item: a 0 · b 0 · c 2 · d 1 · e 0, and 0 ring (a) bodies — raise --budget, or read one: cerne show <id>
+$ cerne context F-0001 --budget 60 --json
+{
+  "id": "F-0001",
+  "title": "Queue worker retries",
+  "state": "candidate",
+  "doc": {
+    "name": "spec",
+    "body": "---\ncerne_id: F-0001\n---\n\n# Queue worker retries\n\n\u003c!-- HOW TO USE: fill in every section and remove these guide lines. Mark any\nuncertainty with [CLARIFY: specific question] and do not proceed by guessing. Before\ncerne feature approve: no [CLARIFY] left; testable criteria; nothing ambiguous. --\u003e\n\n\u003c!-- METADATA (fill in as lines **Type:** / **Origin:** / **Level:**):\nType: New feature | Fix | Refactor — the nature of the change in one line.\nOrigin: what triggered it (agent report, recurring pain, user decision), with who/where and\nthe date; e.g. \"Agent report: cerne push fails in a parallel worktree (session <date>)\".\nLevel: light | standard | advanced — suggested model capability to implement it + 1 sentence\nof why (light = mechanical, existing pattern, 1 package; standard = multi-file with tests;\nadvanced = new design / cross-cutting). Generic — never a model or vendor name.\nA field you do not know: write \"unknown\" in it — never guess; if you know only part, write that part\nand \"unknown\" for the rest (e.g. \"Agent report: … (session unknown)\"). Type and Level are closed\n— pick one of the values; the approve charges the Level: line (\"unknown\" does not count). Lifecycle state does not go here: it is card data (cerne status). --\u003e\n\n## Problem\n\u003c!-- What is missing or broken TODAY, anchored in real code (file.go:line). Why now;\nthe cost of not fixing it. The problem only — the solution comes later. --\u003e\n\nThe worker drops a job on the first error.\n\n## Goal and acceptance criteria\n\u003c!-- One sentence of goal; then NUMBERED, testable criteria (1 criterion : 1 test).\nEARS for behaviour: WHEN \u003ccondition\u003e THE SYSTEM SHALL \u003cobservable behaviour\u003e.\nStructural invariants go in as a direct, measurable assertion. --\u003e\n\n## Design decisions\n\u003c!-- Table | Fork (the question) | Decision | Reason |; record the rejected alternatives too. --\u003e\n\n## Design\n\u003c!-- By module/package, anchored in real files, with explicit contracts (signatures,\nschemas, endpoints, events). Include the HOW — do not leave it out. --\u003e\n\n## Verification\n\u003c!-- Test plan (TDD), 1:1 with the acceptance criteria. --\u003e\n\n\n## Recommended execution (agent)\n\u003c!-- Suggested model capability (generic vocabulary, consistent with the **Level:** line) and effort.\nTasks to keep in the same agent (shared context) and why; tasks that can be split. --\u003e\n\n## Out of scope\n\u003c!-- What will NOT be done now and why (or what becomes a follow-up). --\u003e"
+  },
+  "items": [],
+  "components": [
+    "queue"
+  ],
+  "on_demand": [
+    {
+      "what": "decisions",
+      "count": 0
+    },
+    {
+      "what": "references",
+      "count": 0
+    },
+    {
+      "what": "runbooks",
+      "count": 0
+    },
+    {
+      "what": "rejected or superseded proposals",
+      "count": 0
+    },
+    {
+      "what": "research",
+      "count": 0
+    }
+  ],
+  "budget": 60,
+  "compact": false,
+  "omitted": {
+    "a": 0,
+    "b": 0,
+    "c": 2,
+    "d": 1,
+    "e": 0
+  }
+}
+$ cerne context F-0002 --budget 60
+F-0002  [candidate]  Zzz qwerty
+
+## spec
+---
+cerne_id: F-0002
+---
+
+# Zzz qwerty
+
+<!-- HOW TO USE: fill in every section and remove these guide lines. Mark any
+uncertainty with [CLARIFY: specific question] and do not proceed by guessing. Before
+cerne feature approve: no [CLARIFY] left; testable criteria; nothing ambiguous. -->
+
+<!-- METADATA (fill in as lines **Type:** / **Origin:** / **Level:**):
+Type: New feature | Fix | Refactor — the nature of the change in one line.
+Origin: what triggered it (agent report, recurring pain, user decision), with who/where and
+the date; e.g. "Agent report: cerne push fails in a parallel worktree (session <date>)".
+Level: light | standard | advanced — suggested model capability to implement it + 1 sentence
+of why (light = mechanical, existing pattern, 1 package; standard = multi-file with tests;
+advanced = new design / cross-cutting). Generic — never a model or vendor name.
+A field you do not know: write "unknown" in it — never guess; if you know only part, write that part
+and "unknown" for the rest (e.g. "Agent report: … (session unknown)"). Type and Level are closed
+— pick one of the values; the approve charges the Level: line ("unknown" does not count). Lifecycle state does not go here: it is card data (cerne status). -->
+
+## Problem
+<!-- What is missing or broken TODAY, anchored in real code (file.go:line). Why now;
+the cost of not fixing it. The problem only — the solution comes later. -->
+
+Xyzzy plugh.
+
+## Goal and acceptance criteria
+<!-- One sentence of goal; then NUMBERED, testable criteria (1 criterion : 1 test).
+EARS for behaviour: WHEN <condition> THE SYSTEM SHALL <observable behaviour>.
+Structural invariants go in as a direct, measurable assertion. -->
+
+## Design decisions
+<!-- Table | Fork (the question) | Decision | Reason |; record the rejected alternatives too. -->
+
+## Design
+<!-- By module/package, anchored in real files, with explicit contracts (signatures,
+schemas, endpoints, events). Include the HOW — do not leave it out. -->
+
+## Verification
+<!-- Test plan (TDD), 1:1 with the acceptance criteria. -->
+
+
+## Recommended execution (agent)
+<!-- Suggested model capability (generic vocabulary, consistent with the **Level:** line) and effort.
+Tasks to keep in the same agent (shared context) and why; tasks that can be split. -->
+
+## Out of scope
+<!-- What will NOT be done now and why (or what becomes a follow-up). -->
+
+## neighbourhood (a: linked · b: a path the spec or plan cites · c: a shared component · d: the search index · e: a glossary term it uses; read one: cerne show <id>)
+
+## on demand
+F-0002 has no component: nothing is counted on demand
+the budget of 60 tokens left out every neighbourhood item: a 0 · b 0 · c 0 · d 0 · e 0, and 0 ring (a) bodies — raise --budget, or read one: cerne show <id>
+$ cerne context F-0002 --budget 60 --json
+{
+  "id": "F-0002",
+  "title": "Zzz qwerty",
+  "state": "candidate",
+  "doc": {
+    "name": "spec",
+    "body": "---\ncerne_id: F-0002\n---\n\n# Zzz qwerty\n\n\u003c!-- HOW TO USE: fill in every section and remove these guide lines. Mark any\nuncertainty with [CLARIFY: specific question] and do not proceed by guessing. Before\ncerne feature approve: no [CLARIFY] left; testable criteria; nothing ambiguous. --\u003e\n\n\u003c!-- METADATA (fill in as lines **Type:** / **Origin:** / **Level:**):\nType: New feature | Fix | Refactor — the nature of the change in one line.\nOrigin: what triggered it (agent report, recurring pain, user decision), with who/where and\nthe date; e.g. \"Agent report: cerne push fails in a parallel worktree (session <date>)\".\nLevel: light | standard | advanced — suggested model capability to implement it + 1 sentence\nof why (light = mechanical, existing pattern, 1 package; standard = multi-file with tests;\nadvanced = new design / cross-cutting). Generic — never a model or vendor name.\nA field you do not know: write \"unknown\" in it — never guess; if you know only part, write that part\nand \"unknown\" for the rest (e.g. \"Agent report: … (session unknown)\"). Type and Level are closed\n— pick one of the values; the approve charges the Level: line (\"unknown\" does not count). Lifecycle state does not go here: it is card data (cerne status). --\u003e\n\n## Problem\n\u003c!-- What is missing or broken TODAY, anchored in real code (file.go:line). Why now;\nthe cost of not fixing it. The problem only — the solution comes later. --\u003e\n\nXyzzy plugh.\n\n## Goal and acceptance criteria\n\u003c!-- One sentence of goal; then NUMBERED, testable criteria (1 criterion : 1 test).\nEARS for behaviour: WHEN \u003ccondition\u003e THE SYSTEM SHALL \u003cobservable behaviour\u003e.\nStructural invariants go in as a direct, measurable assertion. --\u003e\n\n## Design decisions\n\u003c!-- Table | Fork (the question) | Decision | Reason |; record the rejected alternatives too. --\u003e\n\n## Design\n\u003c!-- By module/package, anchored in real files, with explicit contracts (signatures,\nschemas, endpoints, events). Include the HOW — do not leave it out. --\u003e\n\n## Verification\n\u003c!-- Test plan (TDD), 1:1 with the acceptance criteria. --\u003e\n\n\n## Recommended execution (agent)\n\u003c!-- Suggested model capability (generic vocabulary, consistent with the **Level:** line) and effort.\nTasks to keep in the same agent (shared context) and why; tasks that can be split. --\u003e\n\n## Out of scope\n\u003c!-- What will NOT be done now and why (or what becomes a follow-up). --\u003e"
+  },
+  "items": [],
+  "components": [],
+  "on_demand": [
+    {
+      "what": "decisions",
+      "count": 0
+    },
+    {
+      "what": "references",
+      "count": 0
+    },
+    {
+      "what": "runbooks",
+      "count": 0
+    },
+    {
+      "what": "rejected or superseded proposals",
+      "count": 0
+    },
+    {
+      "what": "research",
+      "count": 0
+    }
+  ],
+  "budget": 60,
+  "compact": true,
+  "omitted": {
+    "a": 0,
+    "b": 0,
+    "c": 0,
+    "d": 0,
+    "e": 0
+  }
+}

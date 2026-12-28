@@ -140,12 +140,16 @@ func noteMarks(events []domain.Event, queue []store.DreamProposal) []NotesMark {
 func weekAnswers(events []domain.Event) (map[time.Time]*NotesAnswers, string) {
 	var first time.Time
 	for _, e := range events {
-		if e.Type == eventNoteFeedback && (first.IsZero() || e.At.Before(first)) {
+		if e.Type == eventNoteFeedback && (first.IsZero() || e.At.Before(first)) &&
+			!onlyBaseNotes(append(canonicalList(e.Payload["helped"]), canonicalList(e.Payload["noise"])...)) {
 			first = e.At
 		}
 	}
 	weeks := map[time.Time]*NotesAnswers{}
 	for _, a := range cardAnswers(events) {
+		if onlyBaseNotes(append(slices.Clone(a.helped), a.noise...)) {
+			continue
+		}
 		week := monday(a.at)
 		w := weeks[week]
 		if w == nil {
@@ -153,10 +157,10 @@ func weekAnswers(events []domain.Event) (map[time.Time]*NotesAnswers, string) {
 			weeks[week] = w
 		}
 		w.Cards++
-		if len(a.helped) > 0 {
+		if slices.ContainsFunc(a.helped, localNote) {
 			w.Helped++
 		}
-		if len(a.noise) > 0 {
+		if slices.ContainsFunc(a.noise, localNote) {
 			w.Noise++
 		}
 	}
@@ -261,3 +265,13 @@ func notesHistory(repoDir string, events []domain.Event, notes []store.Note, tod
 	}
 	return h, nil
 }
+
+// localNote reports a note id of this project, not of a linked base.
+func localNote(id string) bool {
+	_, _, linked := domain.SplitQualifiedID(id)
+	return !linked
+}
+
+// onlyBaseNotes reports an answer about a linked base's notes alone, which is
+// not in the project's series (F-0765).
+func onlyBaseNotes(ids []string) bool { return len(ids) > 0 && !slices.ContainsFunc(ids, localNote) }

@@ -3,7 +3,9 @@ package cli
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"path/filepath"
+	"slices"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -47,6 +49,11 @@ func newContextCmd() *cobra.Command {
 			"a Left out line; --all lists it. In ring (c) what already helped in that component comes first and what was " +
 			"left unread last. A linked note is never left out. " +
 			"A note whose rule a check enforces before the push ('cerne note check') comes only when linked: the package counts them and --all lists them in their rings. " +
+			"With linked bases ('cerne backend link'), one active note of each, up to five, follows in a block of their own, " +
+			"each id with the base's name: the one the base's index ranks best for the card's " +
+			"title and whole spec, each line saying the shared component and the words that matched; the project's rules " +
+			"hold first, then the bases in the configured order. The budget cuts this " +
+			"block before any ring. " +
 			"It closes with the counts of what shares a component and " +
 			"stays on demand. Past --budget (estimated tokens) the items of rings (d), (c) and (b) leave first, then " +
 			"the ring (a) bodies, the longest first; only then what is left drops to id and title, and the ring (a) " +
@@ -61,17 +68,28 @@ func newContextCmd() *cobra.Command {
 				return err
 			}
 			contexts := packContexts(ctx.repoDir, args[0])
+			// The linked bases are read from the copies this machine has: no
+			// network (F-0765).
+			bases, notices := app.OpenBases(ctx.projDir)
+			linked := app.RankLinkedNotes(ctx.repoDir, args[0], bases, notices)
+			markFailedIndexes(cmd, bases, linked.Failed)
+			maps.Copy(contexts, linked.Contexts())
 			var cut app.PackCut // --all leaves nothing out (F-0743)
 			if !all {
 				cut = app.PackNoteCut(filepath.Dir(ctx.repoDir), ctx.repoDir, args[0], contexts, time.Now())
 				_, _, writes := caller(cmd)
 				cut.Covered = app.CoveredNotes(filepath.Dir(ctx.repoDir), ctx.repoDir, ctx.projDir, nil, writes)
 			}
+			cut.Linked = &linked
 			p, err := app.TaskContextCut(ctx.repoDir, args[0], budget, cut)
 			if err != nil {
 				return err
 			}
-			recordContextDeliveries(cmd, ctx.repoDir, args[0], p.Items, contexts)
+			given := slices.Clone(p.Items)
+			for _, it := range p.Linked {
+				given = append(given, app.ContextItem{ID: it.ID, Kind: it.Kind})
+			}
+			recordContextDeliveries(cmd, ctx.repoDir, args[0], given, contexts)
 			recordRead(cmd, ctx.repoDir, p.ID)
 			if asJSON {
 				enc := json.NewEncoder(cmd.OutOrStdout())
