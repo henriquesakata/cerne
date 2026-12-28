@@ -56,3 +56,18 @@ func TestGuideAnswersTheLinkedBlock(t *testing.T) {
 		}
 	}
 }
+
+// F-0765 crit. 9: the guide says how to narrow a base and how to choose the
+// list.
+func TestGuideAnswersNarrowingABase(t *testing.T) {
+	corpus := guide.Corpus(cli.Root())
+	for _, q := range []string{
+		"all notes of a linked base compete for the lines of cerne context",
+		"how do I choose the components list of a linked base",
+	} {
+		got := guide.Search(corpus, q, 3)
+		if len(got) == 0 || got[0].Source != "faq" || !strings.Contains(got[0].Text, "meant for every app") {
+			t.Errorf("%q: %+v", q, got)
+		}
+	}
+}

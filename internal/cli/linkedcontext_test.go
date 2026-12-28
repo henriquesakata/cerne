@@ -201,3 +201,20 @@ func TestContextLinkedBrokenIndex(t *testing.T) {
 		t.Errorf("context:\n%s", out)
 	}
 }
+
+// F-0765 crit. 9: the list says, of a base with no components, that all its
+// notes compete for the lines; of one with them, nothing.
+func TestBackendListSaysAllNotesCompete(t *testing.T) {
+	reader, _ := linkedCards(t)
+	const line = "  all its 2 active note(s) compete for the lines of 'cerne context': 'components' in knowledge.bases narrows it\n"
+	if out := reader.ok(t, "backend", "list"); !strings.Contains(out, line) {
+		t.Errorf("list:\n%s", out)
+	}
+	cernerc := strings.Replace(reader.cernerc(t), `name = "plat", `, `name = "plat", components = "auth", `, 1)
+	if err := os.WriteFile(filepath.Join(reader.dir, ".cernerc"), []byte(cernerc), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if out := reader.ok(t, "backend", "list"); strings.Contains(out, "compete") || !strings.Contains(out, "components: auth") {
+		t.Errorf("with a list:\n%s", out)
+	}
+}
