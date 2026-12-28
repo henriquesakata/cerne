@@ -24,8 +24,14 @@ func refuseBaseWrite(cmd *cobra.Command, args []string) error {
 	if cmd.Parent() == cmd.Root() && (cmd.Name() == "show" || cmd.Name() == "search") {
 		return nil
 	}
+	// 'note feedback' answers about what the card was shown, a base's notes
+	// too, and keeps the answer in this project (F-0765): its note lists pass.
+	feedback := cmd.Name() == "feedback" && cmd.Parent() != nil && cmd.Parent().Name() == "note"
 	values := slices.Clone(args)
 	cmd.Flags().Visit(func(f *pflag.Flag) {
+		if feedback && (f.Name == "helped" || f.Name == "noise") {
+			return
+		}
 		if s, ok := f.Value.(pflag.SliceValue); ok {
 			values = append(values, s.GetSlice()...)
 		} else if f.Name != "dir" {
