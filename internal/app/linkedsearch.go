@@ -91,6 +91,9 @@ func searchBase(b Base, query, id string, perBase int) BaseGroup {
 	if err != nil {
 		g.Failed = true
 		g.Notice = fmt.Sprintf("base %s was not consulted: its copy could not be searched: %s", b.Name, domain.QualifyIDs(b.Name, err.Error()))
+		if !index.Sound(b.IndexPath) {
+			g.Notice += "; 'cerne pull' rebuilds it"
+		}
 		return g
 	}
 	if perBase < 0 {

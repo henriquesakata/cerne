@@ -153,3 +153,41 @@ func TestLinkedSearchNotConsulted(t *testing.T) {
 		}
 	}
 }
+
+// F-0764 crit. 6: an index that no longer opens is rebuilt by the next update,
+// in a new generation, though the base did not change.
+func TestLinkedRefreshRebuildsABrokenIndex(t *testing.T) {
+	bases, owners, dir := searchedBases(t, []string{"plat"}, map[string][]string{"plat": {"cpf field mask"}})
+	broken := bases[0].IndexPath
+	whole, err := os.ReadFile(broken)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Garbage, and a file whose header opens but whose pages do not read.
+	for name, data := range map[string][]byte{
+		"not a database": []byte("not a database, at all"),
+		"damaged pages":  append(whole[:4096:4096], make([]byte, len(whole)-4096)...),
+	} {
+		t.Run(name, func(t *testing.T) {
+			bases, _ := OpenBases(dir)
+			broken := bases[0].IndexPath
+			if err := os.WriteFile(broken, data, 0o644); err != nil {
+				t.Fatal(err)
+			}
+			if got := SearchBases(bases, "cpf field mask", 3, 6); len(got) != 1 || !got[0].Failed || !strings.Contains(got[0].Notice, "'cerne pull' rebuilds it") {
+				t.Fatalf("broken: %+v", got)
+			}
+			refresh(t, dir, owners["plat"].base("plat"))
+			now, _ := OpenBases(dir)
+			if now[0].IndexPath == broken {
+				t.Fatal("rebuilt in place, or not at all")
+			}
+			if got := SearchBases(now, "cpf field mask", 3, 6); len(got) != 1 || len(got[0].Items) != 1 {
+				t.Fatalf("after the update: %+v", got)
+			}
+			if left, _ := os.ReadFile(broken); string(left) != string(data) {
+				t.Error("the generation a reader may hold was written")
+			}
+		})
+	}
+}

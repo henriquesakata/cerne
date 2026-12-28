@@ -12,6 +12,7 @@ import (
 
 	"github.com/henriquesakata/cerne/internal/app"
 	"github.com/henriquesakata/cerne/internal/gitback"
+	"github.com/henriquesakata/cerne/internal/index"
 	"github.com/henriquesakata/cerne/internal/project"
 )
 
@@ -38,7 +39,7 @@ func refreshBases(cmd *cobra.Command, ctx projCtx) {
 	}
 	started := map[string]<-chan struct{}{}
 	for _, b := range bases {
-		if b.RepoDir != "" && b.Notice == "" && gitback.SyncedWithin(b.RepoDir, baseFresh) {
+		if b.RepoDir != "" && b.Notice == "" && gitback.SyncedWithin(b.RepoDir, baseFresh) && index.Sound(b.IndexPath) {
 			continue
 		}
 		done, err := startBaseRefresh(ctx.projDir, ctx.repoDir+".base-"+b.Name+".log", b)

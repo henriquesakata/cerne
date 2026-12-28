@@ -421,3 +421,20 @@ func TestLinkedSearchDetailsTitlesTheResults(t *testing.T) {
 	out := reader.ok(t, "search", "queue retry backoff", "--details")
 	inOrder(t, out, "In force now:", "In force in plat:", "\nOther results:\nN-0001 [active] queue retry backoff")
 }
+
+// F-0764 crit. 6: 'cerne pull' repairs what the search says it repairs, inside
+// the window in which a fresh copy is not updated too.
+func TestLinkedSearchPullRepairsTheIndex(t *testing.T) {
+	reader, _ := searchFixture(t, []string{"invoice number format"}, "cpf field mask rule")
+	bases, _ := app.OpenBases(reader.dir)
+	if err := os.WriteFile(bases[0].IndexPath, []byte("not a database, at all"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if out := reader.ok(t, "search", "cpf field mask"); !strings.Contains(out, "'cerne pull' rebuilds it") {
+		t.Fatalf("broken:\n%s", out)
+	}
+	reader.ok(t, "pull")
+	if out := reader.ok(t, "search", "cpf field mask"); !strings.Contains(out, "plat:N-0001 [active]") {
+		t.Errorf("after pull:\n%s", out)
+	}
+}

@@ -236,7 +236,10 @@ func updateCopy(dir, url, branch string) error {
 	if old != "" {
 		oldRepo = filepath.Join(old, "repo")
 		oldHead, _ = gitback.HeadSHA(oldRepo)
-		if oldHead == sha && exists(genIndex(old)) {
+		switch {
+		case !index.Sound(genIndex(old)):
+			oldHead = "" // a broken index is built anew, never copied
+		case oldHead == sha:
 			gitback.MarkSynced(oldRepo)
 			return nil
 		}
