@@ -311,45 +311,43 @@ func (p *TaskPack) addLinked(cut PackCut, budget int) {
 		slices.SortStableFunc(in, func(a, b baseCandidate) int { return cmp.Compare(group(a), group(b)) })
 		kept = append(kept, in)
 	}
-	var lines []LinkedItem
-	for _, c := range inTurns(kept) {
-		lines = append(lines, c.item())
-	}
-	// Left out is what the block would hold with no answer, as --all prints it.
-	all := inTurns(r.ranked)
-	leftOut := func(of []baseCandidate) []string {
-		var ids []string
+	items := func(of []baseCandidate) []LinkedItem {
+		var out []LinkedItem
 		for _, c := range of {
+			out = append(out, c.item())
+		}
+		return out
+	}
+	if p.Omitted != nil { // the project's own lines were cut: no room for others
+		if n := len(inTurns(kept)); n > 0 {
+			p.Omitted["linked"] = n
+		}
+		return
+	}
+	// fit puts in the block the lines the budget has room for, and says how many.
+	fit := func(lines []LinkedItem) int {
+		for n := len(lines); ; n-- {
+			p.Omitted, p.Linked = nil, lines[:n]
+			if n < len(lines) {
+				p.Omitted = ringCounts(nil)
+				p.Omitted["linked"] = len(lines) - n
+			}
+			if n == 0 || len(p.Text()) <= budget*4 {
+				return n
+			}
+		}
+	}
+	// Left out is what --all, with no answer, prints and this block does not.
+	if all := inTurns(r.ranked); slices.ContainsFunc(all, noise) {
+		var ids []string
+		for _, c := range all[:fit(items(all))] {
 			if noise(c) {
 				ids = append(ids, c.id)
 			}
 		}
-		return ids
+		p.LinkedLeftOut = ids
 	}
-	p.LinkedLeftOut = leftOut(all)
-	keep := func(n int) {
-		p.Linked = lines[:n]
-		if n < len(lines) {
-			if p.Omitted == nil {
-				p.Omitted = ringCounts(nil)
-			}
-			p.Omitted["linked"] = len(lines) - n
-		}
-	}
-	if p.Omitted != nil { // the project's own lines were cut: no room for others
-		keep(0)
-		p.LinkedLeftOut = nil // --all under this budget prints no block either
-		return
-	}
-	for n := len(lines); ; n-- {
-		p.Omitted = nil
-		if keep(n); n == 0 || len(p.Text()) <= budget*4 {
-			if n < len(lines) { // --all would be cut as short
-				p.LinkedLeftOut = leftOut(all[:min(n, len(all))])
-			}
-			return
-		}
-	}
+	fit(items(inTurns(kept)))
 }
 
 // linkedText is the block as Text prints it; "" with no base to speak of.

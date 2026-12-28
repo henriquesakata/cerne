@@ -547,6 +547,32 @@ func TestLinkedContextLeftOutOnlyWhatWouldShow(t *testing.T) {
 	}
 }
 
+// F-0765 crit. 7: at every budget, what is said to be left out is what the same
+// command with --all prints.
+func TestLinkedContextLeftOutAtEveryBudget(t *testing.T) {
+	repo := linkedCardRepo(t)
+	b := choiceBase(t, "plat", "",
+		store.Note{ID: "N-9001", Title: "Máscara do cpf no formulário", Gist: strings.Repeat("longa ", 45)},
+		store.Note{ID: "N-9002", Title: "Máscara do cpf no formulário"},
+		store.Note{ID: "N-9003", Title: "Máscara do cpf no formulário"})
+	noisy := PackCut{OwnNoise: map[string]bool{"plat:N-9001": true}}
+	said := 0
+	full := len(linkedPack(t, repo, "F-0002", 0, PackCut{}, []Base{b}).Text()) / 4
+	for budget := full - 150; budget <= full+10; budget += 5 {
+		p := linkedPack(t, repo, "F-0002", budget, noisy, []Base{b})
+		all := linkedIDs(linkedPack(t, repo, "F-0002", budget, PackCut{}, []Base{b}))
+		said += len(p.LinkedLeftOut)
+		for _, id := range p.LinkedLeftOut {
+			if !slices.Contains(all, id) {
+				t.Fatalf("budget %d says %s left out; --all prints %v", budget, id, all)
+			}
+		}
+	}
+	if said == 0 {
+		t.Fatal("no budget left anything out")
+	}
+}
+
 // F-0765 crit. 1: text of a base has no control character and no endless line.
 func TestLinkedContextTextOfABase(t *testing.T) {
 	repo := linkedCardRepo(t)
