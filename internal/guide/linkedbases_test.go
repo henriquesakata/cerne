@@ -39,3 +39,20 @@ func TestGuideAnswersCitingABase(t *testing.T) {
 		}
 	}
 }
+
+// F-0765 crit. 1, 6: the guide explains the block of the linked bases in the
+// task package and how to answer about its notes.
+func TestGuideAnswersTheLinkedBlock(t *testing.T) {
+	corpus := guide.Corpus(cli.Root())
+	for _, q := range []string{
+		"does cerne context bring the rules of a linked base",
+		"what is the linked bases block in cerne context",
+		"why does the task package show notes of another project",
+		"how do I say a note of a linked base was noise",
+	} {
+		got := guide.Search(corpus, q, 3)
+		if len(got) == 0 || got[0].Source != "faq" || !strings.Contains(got[0].Text, "## linked bases") {
+			t.Errorf("%q: the first answer is not about the block: %+v", q, got)
+		}
+	}
+}
