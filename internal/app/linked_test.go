@@ -417,3 +417,25 @@ func TestLinkedIndexOfAnotherVersion(t *testing.T) {
 		t.Fatalf("after the update: %+v", b)
 	}
 }
+
+// F-0763 crit. 2: a link that fails leaves no trace in a copy another project
+// of the machine reads: that project is not told its base failed.
+func TestLinkedFailedLinkLeavesTheSharedCopy(t *testing.T) {
+	o := newLinkedOwner(t, "first")
+	dir := linkedReader(t, o.base("plat"))
+	refresh(t, dir, o.base("plat"))
+	other := t.TempDir()
+	if err := os.WriteFile(filepath.Join(other, ".cernerc"), []byte("project_id = \"other\"\nbackend = \"/srv/other.git\"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	away := o.origin + ".away"
+	if err := os.Rename(o.origin, away); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := LinkBase(other, "p", o.origin, ""); err == nil {
+		t.Fatal("linked a backend that is away")
+	}
+	if b := openOne(t, dir); b.Notice != "" {
+		t.Errorf("the other project is told: %s", b.Notice)
+	}
+}

@@ -127,7 +127,9 @@ func LinkBase(projDir, name, url, branch string) (Base, error) {
 		branch = "main"
 	}
 	lb := project.LinkedBase{Name: name, Backend: url, Branch: branch}
-	if err := RefreshBase(root, lb); err != nil {
+	// A link that fails records no failure: the copy may be one another project
+	// of the machine already reads.
+	if err := refreshBase(root, lb, false); err != nil {
 		return Base{}, fmt.Errorf("base %s not linked, nothing was recorded: %w", name, err)
 	}
 	if err := project.SetSettingValue(root, project.BasesSetting, project.ScopeProject, rows); err != nil {
@@ -173,6 +175,10 @@ func baseRows(root string) ([]map[string]string, error) {
 // project names; the first call makes the copy. It does not wait for another
 // update of the same copy (errBaseBusy), and records why it failed.
 func RefreshBase(projDir string, lb project.LinkedBase) error {
+	return refreshBase(projDir, lb, true)
+}
+
+func refreshBase(projDir string, lb project.LinkedBase, keepFailure bool) error {
 	projDir = projectRoot(projDir)
 	dir, err := baseDir(projDir, lb)
 	if err != nil {
@@ -191,7 +197,9 @@ func RefreshBase(projDir string, lb project.LinkedBase) error {
 		defer close(stop)
 		go keepFresh(lock, baseHeartbeat, stop)
 		err := updateCopy(dir, url, lb.Branch)
-		recordFailure(dir, err)
+		if err == nil || keepFailure {
+			recordFailure(dir, err)
+		}
 		return err
 	})
 	if errors.Is(err, gitback.ErrLockTimeout) {
