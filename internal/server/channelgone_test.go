@@ -32,6 +32,34 @@ func leftoverChannel(t *testing.T, projectID string) (h http.Handler, log, body 
 	return h, log, body
 }
 
+// TestRoomSayRefusesCrossOrigin (F-0491 review, security high): a page of
+// another origin must not post into a room; the UI's own JSON post still does.
+func TestRoomSayRefusesCrossOrigin(t *testing.T) { // F-0769 crit. 12
+	h := newRoomServer(t, "proj-say-csrf")
+	var open openJSON
+	doJSON(t, h, http.MethodPost, "/api/rooms", `{"topic":"t"}`, &open)
+	join := joinAs(t, h, "R1", "bob")
+	body := `{"session_id":"` + join.SessionID + `","body":"oi"}`
+	for _, tc := range []struct {
+		name    string
+		headers map[string]string
+	}{
+		{"text/plain from another origin", map[string]string{"Origin": "http://evil.example", "Content-Type": "text/plain;charset=UTF-8"}},
+		{"JSON from another origin", map[string]string{"Origin": "http://evil.example", "Content-Type": "application/json"}},
+		{"text/plain from this origin", map[string]string{"Origin": "http://127.0.0.1:7717", "Content-Type": "text/plain"}},
+	} {
+		var refused map[string]string
+		if rec := doJSONWith(t, h, http.MethodPost, "/api/rooms/R1/messages", body, tc.headers, &refused); rec.Code != http.StatusForbidden {
+			t.Errorf("%s = %d %s, want 403", tc.name, rec.Code, rec.Body.String())
+		}
+	}
+	var ok map[string]any
+	if rec := doJSONWith(t, h, http.MethodPost, "/api/rooms/R1/messages", body,
+		map[string]string{"Origin": "http://127.0.0.1:7717", "Content-Type": "application/json"}, &ok); rec.Code != http.StatusCreated {
+		t.Fatalf("the UI's own post = %d %s, want 201", rec.Code, rec.Body.String())
+	}
+}
+
 // F-0769 crit. 1, 12: the room list holds the formal rooms only, the leftover
 // folder on disk notwithstanding.
 func TestRoomListIgnoresLeftoverChannel(t *testing.T) {
