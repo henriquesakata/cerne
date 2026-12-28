@@ -38,14 +38,19 @@ func QualifyIDs(base, text string) string {
 	done, last := 0, -1 // copied up to here; where the last qualified id ended
 	for _, m := range textIDRe.FindAllStringIndex(text, -1) {
 		start, end := m[0], m[1]
-		if end < len(text) && isIDByte(text[end]) {
+		after := end
+		for after < len(text) && text[after] == '_' { // _N-0001_ is italics
+			after++
+		}
+		if after < len(text) && isIDByte(text[after]) {
 			continue
 		}
-		before := text[:start]
-		if start > 0 && !jsonEscapeRe.MatchString(before[max(0, start-6):]) {
-			switch c := text[start-1]; {
+		open := underscoresBefore(text, start)
+		before := text[:open]
+		if open > 0 && !jsonEscapeRe.MatchString(before[max(0, open-6):]) {
+			switch c := text[open-1]; {
 			case c == '/':
-				if last != start-1 { // a list of ids (F-0001/F-0002) is not a path
+				if last != open-1 { // a list of ids (F-0001/F-0002) is not a path
 					continue
 				}
 			case isIDByte(c) || c == '-':
@@ -53,7 +58,7 @@ func QualifyIDs(base, text string) string {
 			}
 		}
 		// The word the id sits in, back to a space, a quote or an escape.
-		if last != start-1 && strings.Contains(before[strings.LastIndexAny(before, " \t\r\n\"'(<\\")+1:], "://") {
+		if last != open-1 && strings.Contains(before[strings.LastIndexAny(before, " \t\r\n\"'(<\\")+1:], "://") {
 			continue
 		}
 		b.WriteString(text[done:start])
@@ -62,6 +67,14 @@ func QualifyIDs(base, text string) string {
 	}
 	b.WriteString(text[done:])
 	return b.String()
+}
+
+// underscoresBefore is where the run of "_" right before at starts.
+func underscoresBefore(text string, at int) int {
+	for at > 0 && text[at-1] == '_' {
+		at--
+	}
+	return at
 }
 
 func isIDByte(c byte) bool {
@@ -98,7 +111,8 @@ func CitesBase(base, text string) bool {
 	for _, m := range textIDRe.FindAllStringIndex(text, -1) {
 		// The match holds the whole chain of names; a word glued before it
 		// (splat:) is another base.
-		glued := m[0] > 0 && (isIDByte(text[m[0]-1]) || text[m[0]-1] == '-')
+		at := underscoresBefore(text, m[0])
+		glued := at > 0 && (isIDByte(text[at-1]) || text[at-1] == '-')
 		if !glued && strings.HasPrefix(text[m[0]:m[1]], base+":") {
 			return true
 		}
