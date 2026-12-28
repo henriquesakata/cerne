@@ -47,3 +47,32 @@ func TestQualifyIDs(t *testing.T) {
 		}
 	}
 }
+
+// F-0763 crit. 15: a value that is an id of a base, alone or in a list of ids,
+// is told apart from text that only cites one.
+func TestBaseIDArgument(t *testing.T) {
+	for _, v := range []string{"plat:N-0001", "N-0002,plat:N-0001", "F-0001, plat:N-0001", "plat:N-0001:complements"} {
+		if base, id, ok := BaseIDArgument(v); !ok || base != "plat" || id != "N-0001" {
+			t.Errorf("BaseIDArgument(%q) = %q, %q, %v", v, base, id, ok)
+		}
+	}
+	for _, v := range []string{"N-0001", "N-0001,N-0002", "plat:N-0001 also applies", "plat:N-0001, and more", "Q-0001:complements", "wiki:lessons/ui", ""} {
+		if _, _, ok := BaseIDArgument(v); ok {
+			t.Errorf("BaseIDArgument(%q) = ok", v)
+		}
+	}
+}
+
+// F-0763 crit. 3: a document cites a base when it names one of its ids.
+func TestCitesBase(t *testing.T) {
+	for _, text := range []string{"see plat:N-0001.", "[[plat:RB-0001|x]]"} {
+		if !CitesBase("plat", text) {
+			t.Errorf("CitesBase(%q) = false", text)
+		}
+	}
+	for _, text := range []string{"see N-0001", "splat:N-0001", "outra:plat:N-0001", "plat: N-0001"} {
+		if CitesBase("plat", text) {
+			t.Errorf("CitesBase(%q) = true", text)
+		}
+	}
+}

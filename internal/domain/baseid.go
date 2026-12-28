@@ -67,3 +67,41 @@ func QualifyIDs(base, text string) string {
 func isIDByte(c byte) bool {
 	return c == '_' || c >= '0' && c <= '9' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z'
 }
+
+var (
+	plainIDRe  = regexp.MustCompile(`^(?i:` + entityIDPattern + `)$`)
+	relationRe = regexp.MustCompile(`:[a-z-]+$`)
+)
+
+// BaseIDArgument is the first id of a linked base in a command's argument: the
+// value is that id, or a list of ids holding it (each may carry a ":relation").
+// Text that only cites one is not.
+func BaseIDArgument(value string) (base, id string, ok bool) {
+	for part := range strings.SplitSeq(value, ",") {
+		part = strings.TrimSpace(part)
+		if _, _, qualified := SplitQualifiedID(part); !qualified && !plainIDRe.MatchString(part) {
+			part = relationRe.ReplaceAllString(part, "")
+		}
+		if b, i, qualified := SplitQualifiedID(part); qualified {
+			if !ok {
+				base, id, ok = b, i, true
+			}
+		} else if !plainIDRe.MatchString(part) {
+			return "", "", false
+		}
+	}
+	return base, id, ok
+}
+
+// CitesBase reports whether text names an id of the base.
+func CitesBase(base, text string) bool {
+	for _, m := range textIDRe.FindAllStringIndex(text, -1) {
+		// The match holds the whole chain of names; a word glued before it
+		// (splat:) is another base.
+		glued := m[0] > 0 && (isIDByte(text[m[0]-1]) || text[m[0]-1] == '-')
+		if !glued && strings.HasPrefix(text[m[0]:m[1]], base+":") {
+			return true
+		}
+	}
+	return false
+}
