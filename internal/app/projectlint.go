@@ -26,6 +26,11 @@ func ProjectLint(repoDir, projDir string, cfg project.Config) ([]lint.Finding, e
 	if err != nil {
 		return nil, err
 	}
+	bases, err := lint.BaseRefFindings(repoDir, (&baseReader{projDir: projDir}).look)
+	if err != nil {
+		return nil, err
+	}
+	findings = append(findings, bases...)
 	findings = append(findings, undeliveredFindings(repoDir, cfg)...)
 	findings = append(findings, deadTriggerFindings(repoDir, projDir)...)
 	lint.Sort(findings)
