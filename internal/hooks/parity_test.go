@@ -150,7 +150,7 @@ func TestParityCodexPromptNotes(t *testing.T) {
 	t.Fatal("no prompt-notes row in the parity matrix")
 }
 
-// F-0769 crit. 11: the matrix promises no channel, message delivery or wake.
+// F-0769 crit. 10: the matrix promises no channel, message delivery or wake.
 func TestParityHasNoChannel(t *testing.T) {
 	for _, r := range ParityRows() {
 		row := strings.ToLower(strings.Join([]string{r.Capability, r.Claude, r.Cursor, r.Codex, r.Gemini, r.Copilot, r.Droid}, "\n"))

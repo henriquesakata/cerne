@@ -121,6 +121,26 @@ func TestInstallKeepsTheExtensionInDoubt(t *testing.T) {
 		t.Cleanup(func() { _ = os.Chmod(folder, 0o755) })
 		requireKept(t, dir, content, "could not delete it", "rm")
 	})
+	t.Run("cannot be read", func(t *testing.T) {
+		if runtime.GOOS == "windows" || os.Geteuid() == 0 {
+			t.Skip("permission bits do not stop a read here")
+		}
+		dir, content := publishedExtension(t)
+		file := filepath.Join(dir, filepath.FromSlash(extRel))
+		if err := os.Chmod(file, 0); err != nil {
+			t.Fatal(err)
+		}
+		r, ok := extensionLine(t, dir)
+		if !ok || r.Status != StatusSkipped || !strings.Contains(r.Note, "cannot read it") || !strings.Contains(r.Note, "rm "+extRel) {
+			t.Errorf("result = %+v (%v), want kept: cannot read it", r, ok)
+		}
+		if err := os.Chmod(file, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if got, err := os.ReadFile(file); err != nil || string(got) != string(content) {
+			t.Fatalf("extension changed (%v)", err)
+		}
+	})
 	t.Run("git cannot answer", func(t *testing.T) {
 		dir, content := publishedExtension(t)
 		if err := os.Mkdir(filepath.Join(dir, ".git"), 0o755); err != nil {

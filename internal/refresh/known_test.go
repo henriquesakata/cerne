@@ -68,7 +68,7 @@ func TestRetiredHashesCoverKnown(t *testing.T) {
 	}
 }
 
-// F-0769 crit. 10: the hashes that let the Copilot extension be removed are
+// F-0769 crit. 9: the hashes that let the Copilot extension be removed are
 // every content cerne published for it.
 func TestCopilotExtensionHashesCoverKnown(t *testing.T) {
 	want := slices.Sorted(slices.Values(known.Known[".github/extensions/cerne/extension.mjs"]))
