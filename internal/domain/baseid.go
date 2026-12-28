@@ -1,0 +1,69 @@
+package domain
+
+import (
+	"regexp"
+	"strings"
+)
+
+// The ids of a linked base (F-0763) carry the base's name before a colon:
+// plat:N-0136. This file is the one place that splits and writes them.
+
+// entityIDPattern is the id of any kind of entity.
+var entityIDPattern = `(?:` + FeatureIDPrefix() + `|RB|HO|CV|[DRNHCPIQW])-[0-9]{4,}`
+
+var (
+	qualifiedIDRe = regexp.MustCompile(`^([A-Za-z][A-Za-z0-9-]*):((?:[a-z][a-z0-9-]*:)*)((?i:` + entityIDPattern + `))$`)
+	// textIDRe is an id in running text, with the base names it already has.
+	textIDRe = regexp.MustCompile(`(?:[a-z][a-z0-9-]*:)*(?i:` + entityIDPattern + `)`)
+	// jsonEscapeRe is an escape that ends right before an id in encoded JSON.
+	jsonEscapeRe = regexp.MustCompile(`\\(?:[nrt]|u[0-9a-fA-F]{4})$`)
+)
+
+// SplitQualifiedID splits plat:N-0136 into the base and the upper-cased id; ok
+// is false for anything that is not one such id whole. An id qualified twice
+// (plat:outra:N-0001) keeps the second name in id.
+func SplitQualifiedID(s string) (base, id string, ok bool) {
+	m := qualifiedIDRe.FindStringSubmatch(strings.TrimSpace(s))
+	if m == nil {
+		return "", "", false
+	}
+	return strings.ToLower(m[1]), m[2] + strings.ToUpper(m[3]), true
+}
+
+// QualifyIDs puts base: before every entity id in text — plain or encoded
+// JSON —, so an id copied from a linked base opens the right document. An id
+// inside an address (://) or a path (after "/") is left as it is.
+func QualifyIDs(base, text string) string {
+	var b strings.Builder
+	done, last := 0, -1 // copied up to here; where the last qualified id ended
+	for _, m := range textIDRe.FindAllStringIndex(text, -1) {
+		start, end := m[0], m[1]
+		if end < len(text) && isIDByte(text[end]) {
+			continue
+		}
+		before := text[:start]
+		if start > 0 && !jsonEscapeRe.MatchString(before[max(0, start-6):]) {
+			switch c := text[start-1]; {
+			case c == '/':
+				if last != start-1 { // a list of ids (F-0001/F-0002) is not a path
+					continue
+				}
+			case isIDByte(c) || c == '-':
+				continue
+			}
+		}
+		// The word the id sits in, back to a space, a quote or an escape.
+		if last != start-1 && strings.Contains(before[strings.LastIndexAny(before, " \t\r\n\"'(<\\")+1:], "://") {
+			continue
+		}
+		b.WriteString(text[done:start])
+		b.WriteString(base + ":")
+		done, last = start, end
+	}
+	b.WriteString(text[done:])
+	return b.String()
+}
+
+func isIDByte(c byte) bool {
+	return c == '_' || c >= '0' && c <= '9' || c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z'
+}
