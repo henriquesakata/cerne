@@ -45,6 +45,20 @@ type NoteOutcome struct {
 // before any side effect. questions (F-0742) are what the note answers.
 func CreateNote(repoDir, projDir, title, body string, informs, facets, components, when []string, gist string, forbid []string, durable, force bool, questions ...string) (store.Note, error) {
 	in := noteInput{title: title, body: body, informs: informs, facets: facets, components: components, when: when, gist: gist, forbid: forbid, durable: durable, force: force, questions: questions}
+	return createNote(repoDir, projDir, in)
+}
+
+// CreateCandidateNote is CreateNote with the note born marked as a candidate
+// for the linked base of that name (F-0767), in the same commit.
+func CreateCandidateNote(repoDir, projDir, title, body string, informs, facets, components, when []string, gist string, forbid []string, force bool, base string, questions ...string) (store.Note, error) {
+	ref, err := CandidateRef(projDir, base)
+	if err != nil {
+		return store.Note{}, err
+	}
+	return createNote(repoDir, projDir, noteInput{title: title, body: body, informs: informs, facets: facets, components: components, when: when, gist: gist, forbid: forbid, force: force, questions: questions, candidate: ref})
+}
+
+func createNote(repoDir, projDir string, in noteInput) (store.Note, error) {
 	in.by = docAuthor(projDir) // outside the backend lock (F-0621)
 	var n store.Note
 	// Reads, id mint and writes run inside the backend lock's critical section
@@ -79,6 +93,7 @@ type noteInput struct {
 	fromIdea                          string
 	durable, force                    bool
 	by                                DocAuthor // who writes it, resolved before the lock (F-0621)
+	candidate, origin                 *store.BaseRef
 }
 
 // createNoteLocked validates and writes a new note inside the caller's open
@@ -151,6 +166,9 @@ func createNoteLocked(repoDir string, in noteInput) (store.Note, error) {
 		ByAgent:    isAgentActor(EventActor()),
 		CreatedAt:  now,
 		UpdatedAt:  now,
+
+		CandidateFor: in.candidate,
+		Origin:       in.origin,
 	}
 	if err := store.SaveNote(repoDir, n); err != nil {
 		return store.Note{}, err
@@ -164,6 +182,11 @@ func createNoteLocked(repoDir string, in noteInput) (store.Note, error) {
 	}
 	if err := store.AppendEvent(repoDir, domain.NewEvent(id, "note.created", withAuthor(payload, in.by), EventActor())); err != nil {
 		return store.Note{}, err
+	}
+	if n.CandidateFor != nil {
+		if err := store.AppendEvent(repoDir, candidateEvent(n)); err != nil {
+			return store.Note{}, err
+		}
 	}
 	return n, nil
 }
@@ -460,6 +483,7 @@ func writeSuccessor(repoDir string, ids []string, title, body, gist, reason stri
 	}
 	succ := store.Note{ID: newID, Title: t, State: domain.NoteActive, Informs: informs, Facets: facets,
 		Components: comps, When: when, Gist: gist, Forbid: forbid, CreatedAt: now, UpdatedAt: now}
+	succ.CandidateFor = sharedMark(olds)
 	// F-0742: the successor answers what the old notes answered, the first
 	// QuestionsMax of them.
 	if questions = domain.DedupeQuestions(questions); len(questions) > 0 {
@@ -491,6 +515,17 @@ func writeSuccessor(repoDir string, ids []string, title, body, gist, reason stri
 		outs = append(outs, NoteOutcome{ID: old.ID, From: oldState, To: domain.NoteSuperseded})
 	}
 	return outs, succ, fmt.Sprintf("cerne: supersede %s by %s (%s)", strings.Join(ids, ", "), newID, t), nil
+}
+
+// sharedMark is the candidate mark all of olds carry, or nil (F-0767).
+func sharedMark(olds []store.Note) *store.BaseRef {
+	mark := olds[0].CandidateFor
+	for _, o := range olds[1:] {
+		if mark == nil || o.CandidateFor == nil || *o.CandidateFor != *mark {
+			return nil
+		}
+	}
+	return mark
 }
 
 // KeepNote marks note id as durable in the backend clone at repoDir: the note

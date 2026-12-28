@@ -228,6 +228,20 @@ type Note struct {
 	InstructionAck *InstructionAck  `json:"instruction_ack,omitempty"` // F-0623
 	CreatedAt      time.Time        `json:"created_at"`
 	UpdatedAt      time.Time        `json:"updated_at"`
+	// The linked bases (F-0767), each omitted when nil, so a note without them
+	// is written as before.
+	CandidateFor *BaseRef `json:"candidate_for,omitempty"` // marked for a person to promote there (no id)
+	Origin       *BaseRef `json:"origin,omitempty"`        // on a base's note: the project and note it came from
+	PromotedTo   *BaseRef `json:"promoted_to,omitempty"`   // the base's note that now holds the rule
+}
+
+// BaseRef points into another project's backend (F-0767): its normalized
+// address, never with a credential, its branch and, for a document, the id
+// there. A base's name is each project's own and is never stored.
+type BaseRef struct {
+	Backend string `json:"backend"`
+	Branch  string `json:"branch"`
+	ID      string `json:"id,omitempty"`
 }
 
 // Reference is the persisted form of a reference entity. External references

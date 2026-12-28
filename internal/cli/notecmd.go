@@ -40,6 +40,7 @@ func newNoteCmd() *cobra.Command {
 	cmd.AddCommand(verbs.MarkLocal(newNoteFeedbackCmd(&dir)))
 	cmd.AddCommand(verbs.MarkLocal(newNoteCheckCmd(&dir)))
 	cmd.AddCommand(newNoteRetireCmd(&dir))
+	cmd.AddCommand(verbs.MarkChat(newNoteCandidateCmd(&dir)))
 	cmd.AddCommand(newNoteSupersedeCmd(&dir), legacyName(newNoteSupersedeCmd(&dir), "substituir"))
 	cmd.AddCommand(verbs.MarkChat(newNoteMergeCmd(&dir)))
 	cmd.AddCommand(verbs.MarkChat(newErrataCmd(&dir)))
@@ -490,7 +491,7 @@ func runNoteShow(cmd *cobra.Command, dir, id string, asJSON bool) error {
 }
 
 func newNoteNewCmd(dir *string) *cobra.Command {
-	var informs, file, facet, component, gist, forbid, fromIdea string
+	var informs, file, facet, component, gist, forbid, fromIdea, candidateFor string
 	var when, questions []string
 	var force bool
 	cmd := &cobra.Command{
@@ -510,7 +511,7 @@ func newNoteNewCmd(dir *string) *cobra.Command {
 			"Personal/machine knowledge (paths, preferences) does NOT go here — it stays in local memory. The title argument may be omitted when the body (--file or stdin) opens with a `# ` heading: that heading becomes the title.",
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runNoteNew(cmd, *dir, args, informs, file, facet, component, gist, forbid, fromIdea, when, questions, force)
+			return runNoteNew(cmd, *dir, args, informs, file, facet, component, gist, forbid, fromIdea, candidateFor, when, questions, force)
 		},
 	}
 	cmd.Flags().StringVar(&informs, "informs", "", "comma-separated F-/E-/T-/B-/D-/RB-/N-/I- ids this note informs")
@@ -522,11 +523,12 @@ func newNoteNewCmd(dir *string) *cobra.Command {
 	cmd.Flags().StringArrayVar(&questions, "question", nil, "a question the note answers (repeatable, at most 5): the search finds the note by it")
 	cmd.Flags().StringVar(&forbid, "forbid", "", "glossary term only: words the project does not use for it (comma-separated, at least 4 characters each)")
 	cmd.Flags().StringVar(&fromIdea, "from-idea", "", "turn the active idea I-NNNN into this note in one commit: its title, body and tags are inherited (what you pass replaces them, per axis), the idea resolves pointing at the note and its sources follow (F-0571)")
+	cmd.Flags().StringVar(&candidateFor, "candidate-for", "", "mark the note as a candidate for that linked base: a person promotes it there ('cerne note promote')")
 	cmd.Flags().BoolVar(&force, "force", false, "bypass the duplicate-registration guard (F-0324) for a consciously distinct note, and accept a component near an existing one (E-0005; check 'cerne tags' first)")
 	return verbs.MarkChatTool(cmd)
 }
 
-func runNoteNew(cmd *cobra.Command, dir string, args []string, informs, file, facet, component, gist, forbid, fromIdea string, when, questions []string, force bool) error {
+func runNoteNew(cmd *cobra.Command, dir string, args []string, informs, file, facet, component, gist, forbid, fromIdea, candidateFor string, when, questions []string, force bool) error {
 	// An explicit --gist is validated even when blank (CreateNote reads "" as
 	// none), before the body is read or anything is written.
 	if cmd.Flags().Changed("gist") {
@@ -539,6 +541,9 @@ func runNoteNew(cmd *cobra.Command, dir string, args []string, informs, file, fa
 	body, err := readOptionalBody(cmd, file)
 	if err != nil {
 		return err
+	}
+	if fromIdea != "" && candidateFor != "" {
+		return fmt.Errorf("--candidate-for does not go with --from-idea: make the note, then 'cerne note candidate <id> --for %s'", candidateFor)
 	}
 	if fromIdea != "" {
 		return runNoteFromIdea(cmd, dir, args, fromIdea, body, informs, facet, component, gist, forbid, when, questions, force)
@@ -553,7 +558,12 @@ func runNoteNew(cmd *cobra.Command, dir string, args []string, informs, file, fa
 	}
 	notice := componentNotice(cmd, ctx.repoDir, component)
 	untagged := untaggedNotice(cmd, facet, component)
-	n, err := app.CreateNote(ctx.repoDir, ctx.projDir, title, body, splitInforms(informs), splitInforms(facet), splitInforms(component), when, gist, splitInforms(forbid), false, force, questions...)
+	var n store.Note
+	if candidateFor != "" {
+		n, err = app.CreateCandidateNote(ctx.repoDir, ctx.projDir, title, body, splitInforms(informs), splitInforms(facet), splitInforms(component), when, gist, splitInforms(forbid), force, candidateFor, questions...)
+	} else {
+		n, err = app.CreateNote(ctx.repoDir, ctx.projDir, title, body, splitInforms(informs), splitInforms(facet), splitInforms(component), when, gist, splitInforms(forbid), false, force, questions...)
+	}
 	if err != nil {
 		return err
 	}
