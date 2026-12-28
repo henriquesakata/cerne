@@ -833,7 +833,11 @@ func readRealDoc(path string) string {
 	return strings.TrimRight(string(data), "\n")
 }
 
-func (r showResult) renderText(w io.Writer) {
+func (r showResult) renderText(w io.Writer) { r.render(w, nil) }
+
+// render is renderText with linked, the lines of a note about linked bases
+// (F-0767), in its header.
+func (r showResult) render(w io.Writer, linked []string) {
 	switch e := r.entity.(type) {
 	case store.Feature:
 		fmt.Fprintf(w, "%s  %s  [%s]  %s\n", e.ID, r.kind, e.State, e.Title)
@@ -926,6 +930,9 @@ func (r showResult) renderText(w io.Writer) {
 		writeEnforcements(w, r.enforced)
 		writeReview(w, e.State == domain.NoteActive, e.Review)
 		writeSuccession(w, e.SupersededBy, e.Reason)
+		for _, line := range linked {
+			fmt.Fprintln(w, line)
+		}
 		writeWriters(w, r.writes)
 	case store.Runbook:
 		fmt.Fprintf(w, "%s  %s  [%s]  %s\n", e.ID, r.kind, e.State, e.Title)
@@ -1044,12 +1051,9 @@ func (r showResult) renderText(w io.Writer) {
 		return
 	case noteShow:
 		r.entity = e.Note
-		r.renderText(w)
+		r.render(w, e.Linked)
 		if len(e.Supersedes) > 0 {
 			fmt.Fprintf(w, "supersedes: %s\n", strings.Join(e.Supersedes, ", "))
-		}
-		for _, line := range e.Linked {
-			fmt.Fprintln(w, line)
 		}
 		return
 	case store.Caveat:

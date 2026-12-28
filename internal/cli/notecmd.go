@@ -430,7 +430,6 @@ func runNoteShow(cmd *cobra.Command, dir, id string, asJSON bool) error {
 	if len(n.Informs) > 0 {
 		fmt.Fprintf(w, "informs: %s\n", strings.Join(n.Informs, ", "))
 	}
-	printPromoteRefs(w, ctx.projDir, n)
 	if len(n.When) > 0 {
 		fmt.Fprintf(w, "when: %s\n", strings.Join(n.When, ", "))
 	}
@@ -483,6 +482,7 @@ func runNoteShow(cmd *cobra.Command, dir, id string, asJSON bool) error {
 	if n.Reason != "" {
 		fmt.Fprintf(w, "reason: %s\n", n.Reason)
 	}
+	printPromoteRefs(w, ctx.projDir, n)
 	body, err := store.LoadNoteContent(ctx.repoDir, id)
 	if err != nil {
 		return fmt.Errorf("note %s body: %w", id, err)
