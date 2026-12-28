@@ -95,6 +95,8 @@ var (
 type promotion struct {
 	repoDir, projDir string
 	base             project.LinkedBase
+	// read is the read copy of the base the table is made from.
+	read string
 	// own is this project's address, the origin of what it promotes.
 	ownURL, ownBranch string
 }
@@ -147,6 +149,39 @@ func (p promotion) created(baseNotes []store.Note, id string) (inForce, gone []s
 	return inForce, gone
 }
 
+// differences are the parts in which note target of the base, read from
+// baseRepo, no longer says what n says; none lets a promotion be finished.
+func differences(baseRepo string, target store.Note, n promoted) ([]string, error) {
+	body, err := store.LoadNoteContent(baseRepo, target.ID)
+	if err != nil {
+		return nil, err
+	}
+	same := func(a, b []string) bool {
+		return slices.Equal(slices.Sorted(slices.Values(a)), slices.Sorted(slices.Values(b)))
+	}
+	var out []string
+	for _, f := range []struct {
+		name string
+		same bool
+	}{
+		{"title", strings.TrimSpace(target.Title) == strings.TrimSpace(n.Title)},
+		{"text", strings.TrimSpace(withoutFrontmatter(body)) == strings.TrimSpace(n.body)},
+		{"gist", target.Gist == n.Gist},
+		{"questions", slices.Equal(target.Questions, n.Questions)},
+		{"tags", same(target.Facets, n.Facets) && same(target.Components, n.Components)},
+	} {
+		if !f.same {
+			out = append(out, f.name)
+		}
+	}
+	return out, nil
+}
+
+func (p promotion) differsRefusal(n store.Note, fields []string) string {
+	q := p.base.Name + ":" + n.ID
+	return fmt.Sprintf("%s was already created from this note and the two differ (%s): point at it with --as %s to accept what the base says, or correct it there and run the command again", q, strings.Join(fields, ", "), q)
+}
+
 // goneRefusal is why a note of the base made from this one, no longer in force,
 // is not used again.
 func (p promotion) goneRefusal(n store.Note) string {
@@ -172,6 +207,7 @@ func PromoteRows(repoDir, projDir string, notes []PromoteNote, to string) (Promo
 	if b.RepoDir == "" {
 		return PromoteTable{}, fmt.Errorf("%w: %s", ErrBaseUnread, b.Notice)
 	}
+	p.read = b.RepoDir
 	baseNotes, err := store.LoadAllNotes(b.RepoDir)
 	if err != nil {
 		return PromoteTable{}, err
@@ -288,6 +324,13 @@ func (p promotion) fill(row *PromoteRow, as string, baseNotes []store.Note, use 
 		row.Action = PromoteFinish
 		q := p.qualified(inForce[0])
 		row.Target = &q
+		diff, err := differences(p.read, inForce[0], n)
+		if err != nil {
+			return err
+		}
+		if len(diff) > 0 {
+			refuse(false, "%s", p.differsRefusal(inForce[0], diff))
+		}
 	case len(gone) > 0:
 		refuse(false, "%s", p.goneRefusal(gone[len(gone)-1]))
 	}

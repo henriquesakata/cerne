@@ -155,6 +155,13 @@ func (p promotion) take(row, was PromoteRow, force bool, by DocAuthor) (string, 
 		// as its own duplicate.
 		inForce, gone := p.created(notes, n.ID)
 		if len(inForce) > 0 {
+			diff, err := differences(base, inForce[0], n)
+			if err != nil {
+				return "", err
+			}
+			if len(diff) > 0 {
+				return "", fmt.Errorf("%w: %s", ErrPromoteRefused, p.differsRefusal(inForce[0], diff))
+			}
 			target = inForce[0]
 			return "", nil
 		}

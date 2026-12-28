@@ -151,3 +151,33 @@ func TestPromoteRepeatAfterAFallBeforeThePush(t *testing.T) {
 		t.Fatalf("base %v", got)
 	}
 }
+
+// F-0767 crit. 11: a note of the base made from this one is found inside the
+// write too, and is not finished when it says something else.
+func TestPromoteWriteRefusesADifferentNoteOfTheSameOrigin(t *testing.T) {
+	promoteSetup(t)
+	base := newLinkedOwner(t, "platform rule")
+	own := newLinkedOwner(t, "timeouts everywhere")
+	a := newPromoting(t, own, base)
+	seen := a.table(t)
+	p, err := newPromotion(a.repo, a.dir, "plat")
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = writeBase(p.projDir, p.base, func(repo string) (string, error) {
+		origin := store.BaseRef{Backend: baseRefOf(p.projDir, p.ownURL), Branch: p.ownBranch, ID: "N-0001"}
+		_, err := createNoteLocked(repo, noteInput{title: "timeouts everywhere", body: "something else", origin: &origin})
+		return "cerne: seed", err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	row := seen.Rows[0]
+	target, err := p.take(row, row, false, DocAuthor{})
+	if !errors.Is(err, ErrPromoteRefused) {
+		t.Fatalf("take = %q %v", target, err)
+	}
+	if n, err := store.LoadNote(a.repo, "N-0001"); err != nil || n.PromotedTo != nil {
+		t.Fatalf("%+v %v", n, err)
+	}
+}

@@ -418,3 +418,29 @@ func TestPromoteRefusesANoteThatNowWarns(t *testing.T) {
 		t.Fatalf("base %+v", notes)
 	}
 }
+
+// F-0767 crit. 11: the end fails after the base took the note and the project's
+// note is then edited: finishing would retire a text that is in force nowhere.
+func TestPromoteFinishRefusesAnEditedNote(t *testing.T) {
+	reader, _ := promoteFixture(t)
+	reader.newNote(t, "a rule that serves all", "Do it.")
+	allow := reject(t, reader.origin)
+	if out, _, err := reader.run(t, "note", "promote", "N-0002", "--to", "plat", "--yes"); err == nil {
+		t.Fatalf("the end in the project passed:\n%s", out)
+	}
+	allow()
+	reader.save(t, writeIn(reader.repo, "content/notes/N-0002.md", "# a rule that serves all\n\nDo it twice.\n"))
+
+	out, _, err := reader.run(t, "note", "promote", "N-0002", "--to", "plat", "--yes")
+	if err == nil || !strings.Contains(out, "plat:N-0002 was already created from this note and the two differ (text)") ||
+		!strings.Contains(out, "--as plat:N-0002") {
+		t.Fatalf("finish over an edit: %v\n%s", err, out)
+	}
+	if reader.note(t, "N-0002").State != domain.NoteActive {
+		t.Fatal("the edited note was retired")
+	}
+	reader.ok(t, "note", "promote", "N-0002", "--to", "plat", "--as", "plat:N-0002", "--yes")
+	if reader.note(t, "N-0002").State != domain.NoteSuperseded {
+		t.Fatal("--as did not finish")
+	}
+}
