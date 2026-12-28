@@ -57,14 +57,13 @@ func editJSON(t testing.TB, sess, projDir, rel string) string {
 }
 
 // TestNotesOnEditBlock (crit. 1, 3): an allowed edit lists the notes citing the
-// file, specific first, capped at 3 with a pointer to the rest; the channel
-// block rides the same envelope.
+// file, specific first, capped at 3 with a pointer to the rest; the card
+// notices ride the same envelope.
 func TestNotesOnEditBlock(t *testing.T) {
 	projDir, _, repoDir := setupProject(t)
 	noSSH(t)
-	b := startBoundWork(t, projDir, repoDir, "sess-b", "Revisar a interface")
 	startBoundWork(t, projDir, repoDir, "sess-a", "Mexer na infra")
-	seedChannel(t, repoDir, b, "build verde")
+	seedCardNotice(t, repoDir, "sess-a", cardLine)
 	seedEditNotes(t, repoDir, map[string][2]string{
 		"N-0001": {"full", "edit infra/k8s/scripts/release.sh twice"},
 		"N-0002": {"sfx", "see scripts/release.sh"},
@@ -76,10 +75,10 @@ func TestNotesOnEditBlock(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	c := channelEnvelope(t, out)
+	c := contextEnvelope(t, out)
 	ctx := c.HookSpecificOutput.AdditionalContext
-	if !strings.HasPrefix(ctx, "cerne channel:") {
-		t.Fatalf("channel first:\n%s", ctx)
+	if !strings.HasPrefix(ctx, "cerne: card state changed") {
+		t.Fatalf("notices first:\n%s", ctx)
 	}
 	i := strings.Index(ctx, "cerne notes on infra/k8s/scripts/release.sh:\n- N-0001 — full\n")
 	if i < 0 {
@@ -263,7 +262,7 @@ func TestNotesOnEditHintBasisAndSanitizing(t *testing.T) {
 		"N-0004": {"four", "my dir/a b.sh"},
 	})
 	out, _ := execCerneStdin(t, editJSON(t, "sess-a", projDir, "my dir/a b.sh"), "hook", "work-gate")
-	ctx := channelEnvelope(t, out).HookSpecificOutput.AdditionalContext
+	ctx := contextEnvelope(t, out).HookSpecificOutput.AdditionalContext
 	if !strings.Contains(ctx, "\n(+1: cerne note list --path 'my dir/a b.sh')") {
 		t.Fatalf("hint:\n%s", ctx)
 	}
@@ -272,7 +271,7 @@ func TestNotesOnEditHintBasisAndSanitizing(t *testing.T) {
 	}
 	// second edit: one fresh note left, but the list still holds 4 → (+3)
 	out, _ = execCerneStdin(t, editJSON(t, "sess-a", projDir, "my dir/a b.sh"), "hook", "work-gate")
-	if c := channelEnvelope(t, out).HookSpecificOutput.AdditionalContext; !strings.Contains(c, "(+3: cerne note list --path") {
+	if c := contextEnvelope(t, out).HookSpecificOutput.AdditionalContext; !strings.Contains(c, "(+3: cerne note list --path") {
 		t.Fatalf("second:\n%s", c)
 	}
 }

@@ -12,7 +12,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/henriquesakata/cerne/internal/app"
 	"github.com/henriquesakata/cerne/internal/domain"
 	"github.com/henriquesakata/cerne/internal/store"
 )
@@ -231,63 +230,21 @@ func TestFeatureWaitCommand(t *testing.T) {
 
 }
 
-// TestFeatureWaitWakesOnMessage (B-0065): a message addressed to the
-// session ends the wait — an idle session wakes only when a background
-// command ends — but a reached state still wins.
-func TestFeatureWaitWakesOnMessage(t *testing.T) {
-	f := newFakeWait(domain.StateImplemented)
-	env := f.env()
-	env.inbox = func() (string, error) {
-		if f.calls < 2 {
-			return "", nil
-		}
-		return "cerne channel:\n#19 Henrique (human) → you: corrige?\n", nil
-	}
-	r, err := waitFeature(context.Background(), env, domain.StateDone, time.Hour, 30*time.Second)
-	if err != nil || r.code != waitMessage || !strings.Contains(r.inbox, "#19") || f.calls != 2 {
-		t.Fatalf("got %+v, %v after %d refreshes; want code %d with the message on the 2nd", r, err, f.calls, waitMessage)
-	}
-	f = newFakeWait(domain.StateDone)
-	env = f.env()
-	env.inbox = func() (string, error) { return "cerne channel:\n#19 x\n", nil }
-	if r, err := waitFeature(context.Background(), env, domain.StateDone, time.Hour, 30*time.Second); err != nil || r.code != 0 {
-		t.Fatalf("reached and a message: %+v, %v; want code 0", r, err)
-	}
-}
-
-// TestFeatureWaitMessageCommand (B-0065): the human's message from the card's
-// page ends the session's wait with exit 4, the message, how to answer and
-// how to wait again; without a session, or once seen (B-0066), it does not.
-func TestFeatureWaitMessageCommand(t *testing.T) {
-	when := pinLocal(t)
+// F-0769 crit. 5: the wait ends on state, unreachable, timeout or error only —
+// a recent card message left in rooms/channel/ does not end it, and the help
+// names no exit 4.
+func TestFeatureWaitIgnoresLeftoverMessage(t *testing.T) {
 	projDir, _, repoDir := setupProject(t)
 	id := newFeature(t, projDir, "Feature esperada", 1)
-	at := time.Now().UTC()
-	if _, err := app.ChannelPost(filepath.Dir(repoDir), "Henrique", id, []string{"sess-dev"}, "pode arrumar os conflitos?", at); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("CERNE_SESSION", "")
-	if out, err := execCerne(t, "feature", "wait", id, "--for", "done", "--timeout", "0", "--dir", projDir); ExitCode(err) != 3 {
-		t.Fatalf("no session: code %d, want 3 (timeout)\n%s", ExitCode(err), out)
-	}
-	t.Setenv("CERNE_SESSION", "sess-dev")
+	seedLeftoverChannel(t, repoDir, "W-0001")
+	t.Setenv("CERNE_SESSION", "sess-a")
 	out, err := execCerne(t, "feature", "wait", id, "--for", "done", "--timeout", "0", "--dir", projDir)
-	for _, want := range []string{id + ": still candidate", "#1 Henrique (human) wrote to this session from the page of " + id + " " + when(at) + ` local time: "pode arrumar os conflitos?"` /* F-0490 crit. 4 */, "cerne msg send --ref " + id, "cerne feature wait " + id + " --for done"} {
-		if ExitCode(err) != 4 || !strings.Contains(out, want) {
-			t.Fatalf("addressed message: code %d, want 4 and %q\n%s", ExitCode(err), want, out)
-		}
+	if ExitCode(err) != 3 || strings.Contains(out, "leftover-") {
+		t.Fatalf("code %d, want 3 (timeout)\n%s", ExitCode(err), out)
 	}
-	// B-0066: waiting again without answering does not wake on the message
-	// already shown — no turn-per-loop; a new one still wakes.
-	if out, err := execCerne(t, "feature", "wait", id, "--for", "done", "--timeout", "0", "--dir", projDir); ExitCode(err) != 3 {
-		t.Fatalf("seen, unanswered: code %d, want 3 (no wake loop)\n%s", ExitCode(err), out)
-	}
-	if _, err := app.ChannelPost(filepath.Dir(repoDir), "Henrique", id, []string{"sess-dev"}, "e o teste?", time.Now().UTC()); err != nil {
-		t.Fatal(err)
-	}
-	out, err = execCerne(t, "feature", "wait", id, "--for", "done", "--timeout", "0", "--dir", projDir)
-	if ExitCode(err) != 4 || !strings.Contains(out, "#2 ") || strings.Contains(out, "#1 ") {
-		t.Fatalf("a new message: code %d, want 4 with #2 only\n%s", ExitCode(err), out)
+	help, err := execCerne(t, "feature", "wait", "--help")
+	if err != nil || strings.Contains(help, "Exit 4") || strings.Contains(help, "channel") {
+		t.Fatalf("help still teaches the message exit (%v):\n%s", err, help)
 	}
 }
 

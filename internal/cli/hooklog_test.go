@@ -353,12 +353,12 @@ func TestHookToolNotesRecordsHookLine(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	before := channelEnvelope(t, out).HookSpecificOutput.AdditionalContext
+	before := contextEnvelope(t, out).HookSpecificOutput.AdditionalContext
 	outA, err := execCerneStdin(t, bashJSON(t, "sess-tn", projDir, "git status"), "hook", "tool-notes", "--after", "--format", "gemini")
 	if err != nil {
 		t.Fatal(err)
 	}
-	after := channelEnvelope(t, outA).HookSpecificOutput.AdditionalContext
+	after := contextEnvelope(t, outA).HookSpecificOutput.AdditionalContext
 	raw, recs := readHookLog(t, filepath.Dir(repoDir))
 	if len(recs) != 2 {
 		t.Fatalf("lines = %s", raw)
@@ -402,7 +402,7 @@ func TestPromptNotesRecordsHookLine(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ctx := channelEnvelope(t, out).HookSpecificOutput.AdditionalContext
+	ctx := contextEnvelope(t, out).HookSpecificOutput.AdditionalContext
 	raw, recs := readHookLog(t, filepath.Join(filepath.Dir(repoDir)))
 	if len(recs) != 1 {
 		t.Fatalf("lines = %s", raw)
@@ -449,7 +449,7 @@ func TestHookWorkGateRecordsDenyAndNotes(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ctx := channelEnvelope(t, out).HookSpecificOutput.AdditionalContext
+	ctx := contextEnvelope(t, out).HookSpecificOutput.AdditionalContext
 	raw, recs := readHookLog(t, cacheDir)
 	if len(recs) != 2 || recs[1].Hook != "gate" || recs[1].Bytes != len(ctx) || strings.Join(recs[1].Notes, ",") != "N-0001" {
 		t.Fatalf("notes: %s", raw)

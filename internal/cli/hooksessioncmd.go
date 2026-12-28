@@ -420,7 +420,7 @@ func runHookSessionContext(cmd *cobra.Command, format string) {
 		}
 	}
 	if ours {
-		if block := startBlock(cfg.ProjectID, in.SessionID, deliversContext(format)); block != "" {
+		if block := startNotices(cfg.ProjectID, in.SessionID, deliversContext(format)); block != "" {
 			text += "\n\n" + block
 			parts.Channel = len(block)
 		}
@@ -475,8 +475,7 @@ func activeWorkLines(projectID string) string {
 	return strings.Join(lines, "\n")
 }
 
-// handoffNextRunes caps the next step in the compact block, like a channel
-// message body.
+// handoffNextRunes caps the next step in the compact block.
 const handoffNextRunes = 280
 
 // copilotStaleNotice is the F-0405 session-start check over the Copilot files:

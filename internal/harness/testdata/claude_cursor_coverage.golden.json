@@ -263,7 +263,7 @@
   "cursor": {
     "provider": "cursor",
     "detected": true,
-    "total": 55,
+    "total": 53,
     "gaps": [
       {
         "name": "m",
@@ -348,12 +348,6 @@
         "detail": "no verified prompt-submit hook that adds context"
       },
       {
-        "name": "Wake an idle session (F-0491)",
-        "class": "providers",
-        "kind": "degraded",
-        "detail": "no documented way to open a turn in an idle session — the message waits for the next contact point"
-      },
-      {
         "name": "Subagents with live board",
         "class": "providers",
         "kind": "degraded",
@@ -372,7 +366,7 @@
     ],
     "counts": {
       "installable": 4,
-      "unsupported": 7,
+      "unsupported": 6,
       "otherSurfaces": 6
     },
     "assets": [

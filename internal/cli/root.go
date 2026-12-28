@@ -139,7 +139,6 @@ func Root() *cobra.Command {
 	addIn("author", verbs.MarkLocal(newLinksCmd()))
 	addIn("author", verbs.MarkLocal(newDreamCmd()))
 	addIn("agents", verbs.MarkLocal(newRoomCmd()))
-	addIn("agents", verbs.MarkLocal(newMsgCmd()))
 	root.InitDefaultCompletionCmd() // cobra adds it only at Execute, after the guard would have run
 	for _, c := range root.Commands() {
 		if c.Name() == "completion" {

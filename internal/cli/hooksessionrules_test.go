@@ -86,7 +86,7 @@ func TestSessionStartCarriesTheCommandNames(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%v\n%s", err, out)
 		}
-		return channelEnvelope(t, out).HookSpecificOutput.AdditionalContext
+		return contextEnvelope(t, out).HookSpecificOutput.AdditionalContext
 	}
 	check := func(mode string, gauntlet, knowledge bool) {
 		t.Helper()

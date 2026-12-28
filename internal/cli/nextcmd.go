@@ -206,7 +206,7 @@ type nextJSON struct {
 	DreamPending int `json:"dream_pending,omitempty"`
 	// NoDirection (F-0749): no active decision says where the project goes.
 	NoDirection bool `json:"no_direction,omitempty"`
-	riskGate     app.RiskGateView
+	riskGate    app.RiskGateView
 }
 
 // nextCaveat is an active caveat (F-0699) and whether its date passed.
@@ -449,7 +449,6 @@ func runNext(cmd *cobra.Command, dir string, asJSON, all bool) error {
 	if spoke {
 		fmt.Fprintln(out)
 	}
-	printChannelLead(out, ctx.cfg.ProjectID)
 
 	width := 0
 	for _, f := range features {

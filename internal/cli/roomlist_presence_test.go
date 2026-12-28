@@ -77,7 +77,6 @@ func TestRoomListCountsActiveAndListening(t *testing.T) {
 	for _, want := range []string{
 		opened.Room.ID + "  open   2 participant(s) (1 listening)  aberta\n",
 		closed.Room.ID + "  closed 1 participant(s)  fechada\n",
-		"channel  permanent 0 participant(s)  \n",
 	} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("list output = %q, want line %q", out, want)

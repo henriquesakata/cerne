@@ -2,14 +2,11 @@ package cli
 
 import (
 	"bytes"
-	"errors"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
-
-	"github.com/henriquesakata/cerne/internal/room"
 )
 
 // runRoomIn is runRoom with stdin, for --minutes - (T-0022).
@@ -114,9 +111,6 @@ func TestRoomMinutesDraftRefusals(t *testing.T) {
 	}
 	if _, err := runRoom(t, append([]string{"minutes", "show", "R1", "--draft"}, dirFlag...)...); err == nil || !strings.Contains(err.Error(), "has no minutes draft") {
 		t.Fatalf("show --draft with no draft err = %v, want a refusal", err)
-	}
-	if _, err := runRoom(t, append([]string{"minutes", "draft", room.ChannelID, "--session", sess, "--minutes", minimalMinutesJSON}, dirFlag...)...); !errors.Is(err, room.ErrPermanentRoom) {
-		t.Fatalf("draft on the channel err = %v, want ErrPermanentRoom", err)
 	}
 }
 

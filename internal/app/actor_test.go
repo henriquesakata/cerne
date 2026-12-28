@@ -272,13 +272,6 @@ func TestStoredLegacyWorkIsTheHouses(t *testing.T) {
 					t.Errorf("myActors contains %q = %v, want %v", w.Actor, got, tc.mine)
 				}
 				cacheDir := filepath.Dir(repoDir)
-				if err := BindSession(cacheDir, "sess-me", "F-0001"); err != nil {
-					t.Fatal(err)
-				}
-				if _, ok := sessionWork(cacheDir, repoDir, "sess-me"); ok != tc.mine {
-					// the channel resolves the auto work of any identity of this process
-					t.Errorf("sessionWork resolved = %v for %s as %s", ok, stored, tc.user)
-				}
 				// the adoption on complete: only the house's own manual work, bound here
 				if err := BindSession(cacheDir, "sess-me", "W-0001"); err != nil {
 					t.Fatal(err)

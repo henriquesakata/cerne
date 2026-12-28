@@ -31,7 +31,6 @@ import Costs from './Costs'
 import { CostDetailPage } from './CostDetail'
 import Dashboard from './Dashboard'
 import WarRoom, { WarRoomDetail } from './WarRoom'
-import Channel from './Channel'
 import Settings, { groupFromHash } from './Settings'
 import Pendings from './Pendings'
 import IdeasPanel from './IdeasPanel'
@@ -130,6 +129,12 @@ function Routed({ hash }: { hash: string }) {
   useEffect(() => {
     if (dreamOff) window.location.replace('#/notes')
   }, [dreamOff])
+  // The address of the removed pinned chat (F-0769): an old link lands on the
+  // room list, replacing its history entry so Back does not bounce.
+  const oldChannel = hash === '#/rooms/channel'
+  useEffect(() => {
+    if (oldChannel) window.location.replace('#/rooms')
+  }, [oldChannel])
   const feature = /^#\/f\/(.+)$/.exec(hash)
   if (feature) return <FeaturePage key={feature[1]} id={decodeURIComponent(feature[1])} />
   const decision = /^#\/d\/(.+)$/.exec(hash)
@@ -142,9 +147,8 @@ function Routed({ hash }: { hash: string }) {
   if (runbook) return <RunbookDetail key={runbook[1]} id={decodeURIComponent(runbook[1])} />
   const note = /^#\/n\/(.+)$/.exec(hash)
   if (note) return <NoteDetail key={note[1]} id={decodeURIComponent(note[1])} />
-  if (hash === '#/rooms/channel') return <Channel />
   const room = /^#\/rooms\/(.+)$/.exec(hash)
-  if (room) return <WarRoomDetail key={room[1]} id={decodeURIComponent(room[1])} />
+  if (room && !oldChannel) return <WarRoomDetail key={room[1]} id={decodeURIComponent(room[1])} />
   const handoff = /^#\/handoffs\/(.+)$/.exec(hash)
   if (handoff) return <HandoffPage key={handoff[1]} id={decodeOr(handoff[1])} />
   const costDetail = /^#\/costs\/(.+)$/.exec(hash)

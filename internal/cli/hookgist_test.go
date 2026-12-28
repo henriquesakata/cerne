@@ -57,7 +57,7 @@ func TestCommandNotesGist(t *testing.T) {
 			t.Fatal(err)
 		}
 		want := "cerne notes on `git tag`:\n- N-0002 — Signed tags\n- N-0001 — Tag on the merge commit\n  Tag the merge commit, never the pin."
-		if ctx := channelEnvelope(t, out).HookSpecificOutput.AdditionalContext; ctx != want {
+		if ctx := contextEnvelope(t, out).HookSpecificOutput.AdditionalContext; ctx != want {
 			t.Fatalf("%s block:\n%q\nwant\n%q", format, ctx, want)
 		}
 	}
@@ -85,7 +85,7 @@ func TestToolNotesAfterGist(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if ctx := channelEnvelope(t, out).HookSpecificOutput.AdditionalContext; ctx != tc.want {
+		if ctx := contextEnvelope(t, out).HookSpecificOutput.AdditionalContext; ctx != tc.want {
 			t.Fatalf("gemini %s:\n%q\nwant\n%q", tc.tool, ctx, tc.want)
 		}
 	}
@@ -116,7 +116,7 @@ func TestNotesOnEditGist(t *testing.T) {
 		"- N-0002 — sfx\n  " + strings.Repeat("é", 159) + "…\n" +
 		"- N-0003 — sfx2\n" +
 		"(+2: cerne note list --path infra/k8s/scripts/release.sh)"
-	if ctx := channelEnvelope(t, out).HookSpecificOutput.AdditionalContext; ctx != want {
+	if ctx := contextEnvelope(t, out).HookSpecificOutput.AdditionalContext; ctx != want {
 		t.Fatalf("block:\n%q\nwant\n%q", ctx, want)
 	}
 }
@@ -132,7 +132,7 @@ func TestNoteGistUnreadableEntity(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if ctx := channelEnvelope(t, out).HookSpecificOutput.AdditionalContext; ctx != "cerne notes on `git tag`:\n- N-0001 — T" {
+	if ctx := contextEnvelope(t, out).HookSpecificOutput.AdditionalContext; ctx != "cerne notes on `git tag`:\n- N-0001 — T" {
 		t.Fatalf("block:\n%q", ctx)
 	}
 }
@@ -149,7 +149,7 @@ func TestNotesOnEditGistUnreadableEntity(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if ctx := channelEnvelope(t, out).HookSpecificOutput.AdditionalContext; ctx != "cerne notes on ui/dist/index.html:\n- N-0001 — Commit the dist" {
+	if ctx := contextEnvelope(t, out).HookSpecificOutput.AdditionalContext; ctx != "cerne notes on ui/dist/index.html:\n- N-0001 — Commit the dist" {
 		t.Fatalf("block:\n%q", ctx)
 	}
 }

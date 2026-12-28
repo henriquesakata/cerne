@@ -275,7 +275,7 @@ const (
 	capBoard   = "Live board at session start"
 	capGate    = "Work gate (deny unregistered edits)"
 	capStop    = "Stop closeout"
-	capChannel = "Project channel mid-session (F-0325, B-0054)"
+	capTrigger = "Notes by declared trigger (F-0457)"
 )
 
 type effect struct {
@@ -800,7 +800,7 @@ func measure(surface string, caps []capture, s sessionLog, manual map[string]man
 		switch key {
 		case capBoard:
 			kind = "sessionStart"
-		case capChannel:
+		case capTrigger:
 			kind = "postToolUse"
 		case capGate:
 			if proof = denySeen(s); proof != "" {

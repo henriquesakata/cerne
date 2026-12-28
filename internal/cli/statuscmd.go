@@ -130,7 +130,6 @@ func runStatus(cmd *cobra.Command, dir string, all, active, asJSON, open bool) e
 		defer fmt.Fprintln(out, `Gauntlet: off (light mode) — turn it on in the Settings screen of cerne ui, or run: cerne settings set gates.gauntlet on --scope project`)
 	}
 	if active {
-		printChannelLead(out, ctx.cfg.ProjectID)
 		if len(caveats) > 0 { // F-0699: every agent's warning, before the work
 			now := time.Now()
 			fmt.Fprintf(out, "CAVEATS (%d)\n", len(caveats))

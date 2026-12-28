@@ -131,6 +131,19 @@ func TestSkillMdKeepsTheRules(t *testing.T) {
 // `cerne feature complete` itself; F-0418's bar forms follow the project's
 // documentation language instead of being pt-BR only.
 var rewritten = []string{
+	// F-0769: the project channel left, and its section of the war room reference.
+	"## Permanent channel (F-0325)",
+	"Every project has one always-on channel",
+	"No room id, no open/close/minutes",
+	"Pending messages reach you on their own",
+	"cerne msg send",
+	"cerne msg read",
+	"cerne msg ack",
+	"Messages expire after 24h",
+	"No read receipts",
+	"**From a card's page (F-0486).**",
+	"That message says it was written",
+	"Without `--ref`, a session with live work",
 	// F-0758: the closing bar is the one in this skill; cerne-self-learning is merged.
 	"**Closing includes triaging the learnings (F-0401).**",
 	// F-0634: --file leads; --context is a quick capture.
@@ -250,6 +263,8 @@ func TestNoSentenceOfTheSkillBeforeF0675IsLost(t *testing.T) {
 // start, with the reason: a sentence changed on purpose is listed here in the
 // commit that changes it. Every other moved sentence is carried whole.
 var f0675Rewritten = []string{
+	// F-0769: the channel verbs left the list.
+	"- **Channel and war room:**",
 	// F-0758: the closing bar is the one in this skill; cerne-self-learning is merged.
 	"**Closing includes triaging the learnings (F-0401).**",
 	// F-0675: the pointer now names the destination section too, so the test

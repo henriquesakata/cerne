@@ -10,7 +10,6 @@ import (
 
 	"github.com/henriquesakata/cerne/internal/app"
 	"github.com/henriquesakata/cerne/internal/hooks"
-	"github.com/henriquesakata/cerne/internal/room"
 )
 
 // codexSubagentPayload is the SubagentStart payload codex-cli 0.169.0 sends:
@@ -86,15 +85,6 @@ func TestHookSubagentContextCodex(t *testing.T) {
 		t.Fatalf("a roster entry reached the subagent:\n%s", ctx)
 	}
 
-	// What was said on the channel is peeked: the parent still gets it.
-	seedChannel(t, repoDir, w, "build verde")
-	if c := codexSubagentContext(t, codexSubagentPayload(t, "sess-a", projDir)); !strings.Contains(c, "build verde") {
-		t.Errorf("channel message missing:\n%s", c)
-	}
-	if out, err := execCerneStdin(t, codexSubagentPayload(t, "sess-a", projDir), "hook", "channel", "--point", "session-start"); err != nil || !strings.Contains(out, "build verde") {
-		t.Fatalf("the peek consumed the channel: %q, %v", out, err)
-	}
-
 	// A work whose refs hold no card (an epic, a note) says so truthfully.
 	e := startBoundWork(t, projDir, repoDir, "sess-epic", "Estudar o épico", "--ref", "E-0001", "--ref", "N-0001")
 	ctx = codexSubagentContext(t, codexSubagentPayload(t, "sess-epic", projDir))
@@ -150,14 +140,8 @@ func TestHookSubagentContextCodexKeepsToItsSession(t *testing.T) {
 	startBoundWork(t, projDir, repoDir, "sess-a", "Mexer na A", "--ref", "F-0001")
 	b := startBoundWork(t, projDir, repoDir, "sess-b", "TITULO-MARCADOR-B", "--ref", "F-0002")
 
-	seedChannel(t, repoDir, b, "mensagem de b")
 	ctx := codexSubagentContext(t, codexSubagentPayload(t, "sess-a", projDir))
-	// What crosses: the pending channel message, as the parent would see it,
-	// with its sender's W-. Nothing else of B: no work, card or title.
-	if want := "cerne channel:\n#1 " + b + ": \"mensagem de b\""; !strings.Contains(ctx, want) {
-		t.Errorf("the pending channel message is missing (%q):\n%s", want, ctx)
-	}
-	ctx = strings.Replace(ctx, b+": \"mensagem de b\"", "SENDER: \"mensagem de b\"", 1)
+	// Nothing of B crosses: no work, card or title.
 	for _, leak := range []string{b, "F-0002", "Feature B", "TITULO-MARCADOR-B"} {
 		if strings.Contains(ctx, leak) {
 			t.Errorf("another session's %q reached the subagent:\n%s", leak, ctx)
@@ -176,32 +160,24 @@ func TestHookSubagentContextCodexKeepsToItsSession(t *testing.T) {
 
 // F-0661 crit. 4: Codex fires UserPromptSubmit inside a subagent with the
 // parent's session_id; the child's prompt takes nothing of the parent's: not
-// its card notices, its channel messages nor its prompt notes, and records no
-// delivery.
+// its card notices nor its prompt notes.
 func TestPromptNotesCodexSubagentLeavesParentNotices(t *testing.T) {
 	boardOff(t)
 	t.Setenv("CLAUDE_ENV_FILE", "")
 	const line = "F-0001: candidate → approved by local"
 	projDir, _, repoDir := setupProject(t)
 	startBoundWork(t, projDir, repoDir, "sess-a", "Mexer no servidor")
-	b := startBoundWork(t, projDir, repoDir, "sess-b", "Revisar a interface")
-	seedChannel(t, repoDir, b, "build verde")
 	seedEditNotes(t, repoDir, map[string][2]string{"N-0001": {"Webhook do cliente retorna timeout após deploy", "b"}})
 	seedCardNotice(t, repoDir, "sess-a", line)
-	rooms := filepath.Join(filepath.Dir(repoDir), "rooms")
-	before, _ := room.OpenChannel(rooms).Deliveries()
 
 	if out, err := execCerneStdin(t, withAgent(promptJSON(t, "sess-a", projDir, promptSymptom), "child-1"), "hook", "prompt-notes"); err != nil || out != "" {
 		t.Fatalf("a subagent's prompt took something of the parent's (%v):\n%s", err, out)
-	}
-	if after, _ := room.OpenChannel(rooms).Deliveries(); len(after) != len(before) {
-		t.Fatalf("the subagent's prompt recorded a delivery: %d -> %d", len(before), len(after))
 	}
 	out, err := execCerneStdin(t, promptJSON(t, "sess-a", projDir, promptSymptom), "hook", "prompt-notes")
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{line, "build verde", "N-0001"} {
+	for _, want := range []string{line, "N-0001"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("the parent lost %q to the subagent:\n%s", want, out)
 		}

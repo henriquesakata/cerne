@@ -5,7 +5,7 @@
 # the one call after them (F-0325) is
 # local only (cache + backend clone, never SSH/network) and fail-open: it
 # exports CERNE_SESSION for the session's own cerne commands and prints the
-# session's pending channel messages, or nothing. The hook payload is read
+# session's card notices, or nothing. The hook payload is read
 # once, up front, and handed to that call on its stdin. Tool-managed — do not
 # edit; fix it upstream in internal/hooks/assets/ and re-run
 # `cerne hook install`.

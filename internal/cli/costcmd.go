@@ -74,6 +74,15 @@ func newCostCmd() *cobra.Command {
 	return cmd
 }
 
+// sessionOrCurrent is the --session flag, else the harness's own session id
+// (F-0525: also CURSOR_CONVERSATION_ID in Cursor shells).
+func sessionOrCurrent(flag string) string {
+	if flag != "" {
+		return flag
+	}
+	return app.CurrentSession()
+}
+
 func newCostAttributeCmd() *cobra.Command {
 	var dir, role, session string
 	cmd := &cobra.Command{
@@ -88,7 +97,7 @@ func newCostAttributeCmd() *cobra.Command {
 		Example: "  cerne cost attribute a1b2c3d4e5f6a7b8c F-0042 --role critic",
 		Args:    cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runCostAttribute(cmd, dir, msgSession(session), args[0], args[1], role)
+			return runCostAttribute(cmd, dir, sessionOrCurrent(session), args[0], args[1], role)
 		},
 	}
 	cmd.Flags().StringVar(&dir, "dir", "", "project directory (defaults to cwd)")

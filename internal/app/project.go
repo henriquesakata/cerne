@@ -14,7 +14,7 @@ import (
 // ErrInvalidProjectName is wrapped with the violated rule when a rename is refused.
 var ErrInvalidProjectName = errors.New("invalid project name")
 
-// maxProjectNameRunes is the same ceiling as channel.human_name (F-0325).
+// maxProjectNameRunes is the longest project name.
 const maxProjectNameRunes = 64
 
 // The name rules, mirrored by ui/src/projectName.ts and kept in step by the

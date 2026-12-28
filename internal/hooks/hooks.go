@@ -106,6 +106,8 @@ const (
 	// slot is taken or unavailable — never clobbered. Note carries the manual
 	// integration step.
 	StatusSkipped Status = "skipped"
+	// StatusRemoved marks a file of an older release the install deleted.
+	StatusRemoved Status = "removed"
 )
 
 // Result pairs an installed asset with what Install did to it. Note, when

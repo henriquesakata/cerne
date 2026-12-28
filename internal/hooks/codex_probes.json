@@ -81,11 +81,6 @@
         "evidence": "",
         "note": "no Codex plugin is shipped, so there is nothing to load; redo when a plugin ships"
       },
-      "Project channel mid-session (F-0325, B-0054)": {
-        "state": "not_run",
-        "evidence": "",
-        "note": "needs a channel message addressed to the session; redo by hand: send one with 'cerne msg' and read the next prompt's rollout"
-      },
       "Provenance reminder": {
         "state": "not_run",
         "evidence": "",
@@ -120,11 +115,6 @@
         "state": "verified",
         "evidence": "internal/cli/testdata/codex/exec-0.169.0/effects.json#Trust prerequisite",
         "note": ""
-      },
-      "Wake an idle session (F-0491)": {
-        "state": "not_run",
-        "evidence": "",
-        "note": "needs an idle TUI session and a second connection; redo by hand: message a running session with 'cerne msg' and watch the next prompt"
       },
       "Work gate (deny unregistered edits)": {
         "state": "verified",
@@ -225,11 +215,6 @@
         "evidence": "",
         "note": "no Codex plugin is shipped, so there is nothing to load; redo when a plugin ships"
       },
-      "Project channel mid-session (F-0325, B-0054)": {
-        "state": "not_run",
-        "evidence": "",
-        "note": "needs a channel message addressed to the session; redo by hand: send one with 'cerne msg' and read the next prompt's rollout"
-      },
       "Provenance reminder": {
         "state": "not_run",
         "evidence": "",
@@ -264,11 +249,6 @@
         "state": "verified",
         "evidence": "internal/cli/testdata/codex/app-server-0.169.0/effects.json#Trust prerequisite",
         "note": ""
-      },
-      "Wake an idle session (F-0491)": {
-        "state": "not_run",
-        "evidence": "",
-        "note": "needs an idle TUI session and a second connection; redo by hand: message a running session with 'cerne msg' and watch the next prompt"
       },
       "Work gate (deny unregistered edits)": {
         "state": "verified",
@@ -369,11 +349,6 @@
         "evidence": "",
         "note": "the TUI is not driven by the probe; redo by hand: trust the project, run 'codex' in it, then read the session rollout under $CODEX_HOME/sessions"
       },
-      "Project channel mid-session (F-0325, B-0054)": {
-        "state": "not_run",
-        "evidence": "",
-        "note": "the TUI is not driven by the probe; redo by hand: trust the project, run 'codex' in it, then read the session rollout under $CODEX_HOME/sessions"
-      },
       "Provenance reminder": {
         "state": "not_run",
         "evidence": "",
@@ -405,11 +380,6 @@
         "note": "the TUI is not driven by the probe; redo by hand: trust the project, run 'codex' in it, then read the session rollout under $CODEX_HOME/sessions"
       },
       "Trust prerequisite": {
-        "state": "not_run",
-        "evidence": "",
-        "note": "the TUI is not driven by the probe; redo by hand: trust the project, run 'codex' in it, then read the session rollout under $CODEX_HOME/sessions"
-      },
-      "Wake an idle session (F-0491)": {
         "state": "not_run",
         "evidence": "",
         "note": "the TUI is not driven by the probe; redo by hand: trust the project, run 'codex' in it, then read the session rollout under $CODEX_HOME/sessions"

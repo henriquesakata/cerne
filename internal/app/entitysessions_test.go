@@ -52,10 +52,10 @@ func ledgerBind(t *testing.T, cacheDir string, b cost.Bind) {
 // no transcript here still listed.
 func TestEntitySessions(t *testing.T) {
 	cacheDir, repoDir, root := t.TempDir(), t.TempDir(), t.TempDir()
-	at := func(m int) time.Time { return chanT0.Add(time.Duration(m) * time.Minute) }
-	saveChanWork(t, repoDir, "W-0010", []string{"F-0001"}, nil)
+	at := func(m int) time.Time { return sessionsT0.Add(time.Duration(m) * time.Minute) }
+	saveWorkOn(t, repoDir, "W-0010", "F-0001")
 	bindTestWork(t, repoDir, "W-0011", domain.WorkDone) // closed, no ref to F-0001
-	if err := store.SaveWork(repoDir, store.Work{ID: "W-0012", Title: "revisão", State: domain.WorkDone, Actor: "agent", Refs: []string{"F-0001"}, CreatedAt: chanT0, UpdatedAt: chanT0}); err != nil {
+	if err := store.SaveWork(repoDir, store.Work{ID: "W-0012", Title: "revisão", State: domain.WorkDone, Actor: "agent", Refs: []string{"F-0001"}, CreatedAt: sessionsT0, UpdatedAt: sessionsT0}); err != nil {
 		t.Fatal(err)
 	}
 
@@ -71,11 +71,11 @@ func TestEntitySessions(t *testing.T) {
 	mark("s-plan", "F-0001", "plan", at(3)) // another session planned it
 	mark("s-plan", "F-0001", "plan", at(4)) // a second push: one role
 	mark("s-tl", "F-0001", "result", at(10))
-	ledgerBind(t, cacheDir, cost.Bind{Session: "s-tl", Agent: "a-dev", Entity: "F-0001", TS: at(5)})                       // dev subagent ran feature start
+	ledgerBind(t, cacheDir, cost.Bind{Session: "s-tl", Agent: "a-dev", Entity: "F-0001", TS: at(5)})                               // dev subagent ran feature start
 	ledgerBind(t, cacheDir, cost.Bind{Session: "s-tl", Agent: "a-crit", Entity: "F-0001", Role: "critic", Retro: true, TS: at(9)}) // cost attribute
 	ledgerBind(t, cacheDir, cost.Bind{Session: "s-rev", Entity: "W-0012", TS: at(7)})
 	ledgerBind(t, cacheDir, cost.Bind{Session: "s-codex", Entity: "W-0010", Harness: "other", TS: at(8)})
-	ledgerBind(t, cacheDir, cost.Bind{Session: "s-x", Entity: "W-0011", TS: at(1)}) // not about F-0001
+	ledgerBind(t, cacheDir, cost.Bind{Session: "s-x", Entity: "W-0011", TS: at(1)})                  // not about F-0001
 	ledgerBind(t, cacheDir, cost.Bind{Session: "s-tl", Agent: "a-dev", Entity: "F-0001", TS: at(6)}) // start re-run: one role
 
 	writeTranscript(t, root, "s-tl", "TL do lote", "/w/tl", map[string]string{"a-dev": "dev", "a-crit": "code-reviewer"})
@@ -123,5 +123,18 @@ func TestEntitySessions(t *testing.T) {
 	none, err := EntitySessions(cacheDir, repoDir, "F-0099", []string{root}, nil)
 	if err != nil || len(none) != 0 {
 		t.Fatalf("F-0099 = %+v (%v), want no session", none, err)
+	}
+}
+
+var sessionsT0 = time.Date(2026, 11, 5, 10, 0, 0, 0, time.UTC)
+
+// saveWorkOn persists an active work on card ref.
+func saveWorkOn(t *testing.T, repoDir, id, ref string) {
+	t.Helper()
+	if err := store.SaveWork(repoDir, store.Work{
+		ID: id, Title: "atividade " + id, State: domain.WorkActive, Actor: "agent",
+		Refs: []string{ref}, CreatedAt: sessionsT0, UpdatedAt: sessionsT0,
+	}); err != nil {
+		t.Fatalf("SaveWork(%s): %v", id, err)
 	}
 }

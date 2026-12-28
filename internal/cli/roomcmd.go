@@ -360,9 +360,6 @@ func newRoomCloseCmd() *cobra.Command {
 		Short: "Close a war room with structured minutes or the saved draft (say/join refused; read still works)",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if args[0] == room.ChannelID {
-				return room.ErrPermanentRoom
-			}
 			if useDraft && minutesPath != "" {
 				return errors.New("--use-draft and --minutes are mutually exclusive")
 			}
@@ -476,9 +473,6 @@ func newRoomFacilitatorResetCmd() *cobra.Command {
 		Short: "Recover a lost facilitator capability (human only): mint a new one without the current",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if args[0] == room.ChannelID {
-				return room.ErrPermanentRoom
-			}
 			if err := app.CheckHumanFacilitatorReset(); err != nil {
 				return err
 			}
@@ -679,9 +673,6 @@ func newRoomMinutesDraftCmd() *cobra.Command {
 			"'cerne room close <room> --use-draft'.",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if args[0] == room.ChannelID {
-				return room.ErrPermanentRoom
-			}
 			c, err := newRoomClient(dir, port)
 			if err != nil {
 				return err
@@ -793,9 +784,6 @@ func newRoomMinutesRegisterCmd() *cobra.Command {
 			"(close it first) and a room whose minutes are already registered, unless --force.",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if args[0] == room.ChannelID {
-				return room.ErrPermanentRoom
-			}
 			return runRoomMinutesRegister(cmd, dir, port, args[0], informs, facet, component, force)
 		},
 	}
@@ -878,8 +866,6 @@ func newRoomListCmd() *cobra.Command {
 			for _, rm := range rooms {
 				status := "open"
 				switch {
-				case rm.Permanent: // F-0325: the project channel, never opened or closed
-					status = "permanent"
 				case rm.ClosedAt != nil:
 					status = "closed"
 				}

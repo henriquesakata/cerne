@@ -42,22 +42,6 @@ func TestGuideShowsDegradedCopilotRows(t *testing.T) {
 	}
 }
 
-// TestGuideAnswersCopilotWake (F-0640 crit. 10): the question an agent asks
-// about waking an idle Copilot session finds the wake entry at rank 1, and it
-// names the file, the gates, the reason code and the cost.
-func TestGuideAnswersCopilotWake(t *testing.T) {
-	// F-0640 crit. 10
-	got := Search(Corpus(&cobra.Command{Use: "cerne"}), "wake an idle copilot session with a message", 1)
-	if len(got) == 0 || got[0].Title != "How does a channel message wake an idle Copilot session?" {
-		t.Fatalf("rank 1 is not the Copilot wake entry: %+v", got)
-	}
-	for _, want := range []string{"extension.mjs", "--experimental", "Yes, and always allow", "no_extension", "premium request", "--allow-all-tools"} {
-		if !strings.Contains(got[0].Text, want) {
-			t.Errorf("wake entry lacks %q:\n%s", want, got[0].Text)
-		}
-	}
-}
-
 // TestGuideAnswersCopilotEndOfTurn (F-0625 crit. 15): the question an agent
 // asks when Copilot shows no closeout reminder finds the Copilot hooks entry
 // first.

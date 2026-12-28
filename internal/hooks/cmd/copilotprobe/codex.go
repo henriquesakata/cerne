@@ -178,16 +178,14 @@ func excerpt(s, marker string) string {
 // notRunReasons say why a capability is out of the scripted probe's reach and
 // how to redo it; a capability not listed gets codexDefaultReason.
 var notRunReasons = map[string]string{
-	capCompaction:                   compactionNotRun,
-	"Wake an idle session (F-0491)": "needs an idle TUI session and a second connection; redo by hand: message a running session with 'cerne msg' and watch the next prompt",
-	capSubagents:                    subagentNotRun,
+	capCompaction: compactionNotRun,
+	capSubagents:  subagentNotRun,
 	"Network for pull and push (--network, F-0484, F-0512)": "needs an install with --network and a remote backend; redo by hand: 'cerne hook install --provider codex --network', then 'cerne pull' inside a session",
 	"MCP server (cerne mcp)":                                "not delivered: cerne writes no MCP server entry for Codex, so there is nothing to probe; redo when the install writes one",
 	"Plugin":                                                "no Codex plugin is shipped, so there is nothing to load; redo when a plugin ships",
 	"Lifecycle guidance (feature new/start, idea promote)":  "printed by the CLI on its own stdout, not by a Codex hook; the scripted turn runs no feature command; redo by hand: run 'cerne feature new' in a session and read its output",
 	"Provenance reminder":                                   "needs a real session in which the agent commits or opens a PR; redo by hand: do that in a Codex session of the project and look for the provenance reminder (additionalContext) in the session rollout",
 	"Notes by declared trigger (F-0457)":                    "needs a note with a 'when' trigger and an agent command that matches it; redo by hand: run such a command in a Codex session and look for the note in the rollout's developer messages",
-	"Project channel mid-session (F-0325, B-0054)":          "needs a channel message addressed to the session; redo by hand: send one with 'cerne msg' and read the next prompt's rollout",
 	"Incomplete card reminder (end of turn)":                "needs a real session that leaves a card incomplete; redo by hand: end a turn in a Codex session with such a card and look for the reminder in the session rollout",
 }
 

@@ -810,6 +810,15 @@ describe('What cerne puts in the prompt (F-0668)', () => {
   }
   const rowOf = (s: ReturnType<typeof within>, text: string) => s.getAllByRole('row').find((r: HTMLElement) => r.textContent?.includes(text)) as HTMLElement
 
+  // F-0769 crit. 8: the log key stays `channel`; the screen calls it Avisos.
+  it('F-0769 crit. 8: the channel part of the session start reads as card notices', async () => {
+    reports[7] = report({}, { hooks: hooks({ parts: [stat('channel', 3, 1_000, 1_400, 3_200)] }) })
+    render(<Usage />)
+    const s = await block()
+    expect(rowOf(s, 'Avisos')).toHaveTextContent(/3,2 kB/)
+    expect(s.queryByText(/Canal/)).toBeNull()
+  })
+
   // F-0668 crit. 2
   it('F-0668 crit. 2: each hook shows its sessions, median, max and total, in the order of the report', async () => {
     reports[7] = report({}, { hooks: hooks() })

@@ -2,9 +2,8 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import '@testing-library/jest-dom/vitest'
 import Settings from './Settings'
-import { ChannelLine } from './Channel'
-import { I18nProvider } from './i18n'
-import type { ChannelMessage, ResolvedSetting, SettingScope, SettingsView } from './api'
+import { I18nProvider, useInstant } from './i18n'
+import type { ResolvedSetting, SettingScope, SettingsView } from './api'
 
 // F-0493: a seção "Data e hora" do grupo Interface. É preferência de quem
 // olha, guardada no navegador: não passa pelo registro do servidor.
@@ -48,13 +47,14 @@ const view = (): SettingsView => ({
   ],
 })
 
-const message: ChannelMessage = {
-  seq: 7,
-  type: 'message',
-  nick: 'W-0291',
-  body: 'oi',
-  time: AT,
-  state: 'delivered',
+// A screen beside the Settings that shows an instant, as the lists do.
+function Stamp() {
+  const instant = useInstant()
+  return (
+    <time dateTime={AT} title={instant(AT, 'full')}>
+      {instant(AT, 'short')}
+    </time>
+  )
 }
 
 // O computador diz pt-BR e America/Sao_Paulo, salvo quando o teste muda.
@@ -245,9 +245,9 @@ describe('Settings — listas (F-0493 crit. 7)', () => {
 
 describe('Settings — gravação e aplicação (F-0493 crit. 8)', () => {
   // F-0493 crit. 8
-  it('F-0493 crit. 8: escolher grava nas chaves ao lado do cerne-lang e aplica ao canal sem recarregar', async () => {
+  it('F-0493 crit. 8: escolher grava nas chaves ao lado do cerne-lang e aplica às outras telas sem recarregar', async () => {
     computer(['pt-BR'], 'UTC')
-    const { container } = open(<ChannelLine m={message} />)
+    const { container } = open(<Stamp />)
     await section()
     const stamp = () => container.querySelector(`time[datetime="${AT}"]`)!
     expect(stamp()).toHaveTextContent('21/11, 14:50')
@@ -269,7 +269,7 @@ describe('Settings — gravação e aplicação (F-0493 crit. 8)', () => {
     computer(['pt-BR'], 'UTC')
     localStorage.setItem('cerne-date-locale', 'en-US')
     localStorage.setItem('cerne-time-zone', 'Asia/Tokyo')
-    const { container } = open(<ChannelLine m={message} />)
+    const { container } = open(<Stamp />)
     await section()
     const [format, zone] = [field('Formato'), field('Fuso horário')] // B-0135: each role once
     expect(format.value).toBe('en-US')
@@ -291,7 +291,7 @@ describe('Settings — valor inválido e storage que falha (F-0493 crit. 9)', ()
     const errors = vi.spyOn(console, 'error').mockImplementation(() => {})
     localStorage.setItem('cerne-time-zone', 'Lua/Base')
     localStorage.setItem('cerne-date-locale', 'xx-INVALID')
-    open(<ChannelLine m={message} />)
+    open(<Stamp />)
     await section()
     const [format, zone] = [field('Formato'), field('Fuso horário')] // B-0135: each role once
     expect(format.value).toBe('')

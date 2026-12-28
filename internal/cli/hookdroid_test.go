@@ -24,7 +24,7 @@ func TestHookSessionContextDroidExportsAgentActor(t *testing.T) {
 	if err != nil {
 		t.Fatalf("session-context: %v\n%s", err, out)
 	}
-	c := channelEnvelope(t, out)
+	c := contextEnvelope(t, out)
 	if c.HookSpecificOutput.HookEventName != "SessionStart" || !strings.Contains(c.HookSpecificOutput.AdditionalContext, "ACTIVE WORK RIGHT NOW") {
 		t.Fatalf("board not in Claude's SessionStart envelope:\n%s", out)
 	}
@@ -118,7 +118,7 @@ func TestHookToolNotesAfterDroid(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		c := channelEnvelope(t, out)
+		c := contextEnvelope(t, out)
 		if c.HookSpecificOutput.HookEventName != "PostToolUse" || c.HookSpecificOutput.AdditionalContext != tc.want {
 			t.Fatalf("droid %s:\n%s", tc.tool, out)
 		}

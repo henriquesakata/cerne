@@ -43,8 +43,6 @@ To reach a remote backend from inside Cursor, open the network for its host: [Ag
 
 `init` detects Copilot when `.github/` already holds `copilot-instructions.md`, `hooks/`, `skills/` or `agents/`, or when `copilot` is on your `PATH`; `cerne init --agents copilot,…` connects it either way. Copilot reads the authoring skills from one folder: `.claude/skills/` when Claude Code is connected, else `.github/skills/`, never both. To connect it after `init`, keep `copilot` in the `--provider` list of the commands at the top of this page: the hook install creates `.github/hooks/`, and `cerne skill install` then finds Copilot.
 
-A channel message wakes an idle Copilot session through `.github/extensions/cerne/extension.mjs`, which the hook install writes; commit it so app sessions get it. The CLI runs it only with `--experimental`, the app without, and both need a trusted folder and "Yes, and always allow" on its launch prompt. A session in allow-all is not woken. `--allow-all-tools` alone is invisible to the extension: with the channel, use `--yolo` for allow-all. Each wake costs one premium request.
-
 For the Copilot cloud agent, which does not read `.mcp.json` and starts without cerne:
 
 1. Run `cerne hook install --provider copilot --cloud` and commit `.github/workflows/copilot-setup-steps.yml`. GitHub runs it before each cloud agent session: it installs the cerne release that wrote it, mounts the backend credential and runs `cerne pull`.

@@ -184,8 +184,8 @@ func TestCollectWritesFixturesAndTheMatrix(t *testing.T) {
 		t.Errorf("live board = %+v, want failed naming cli (hook.end is not proof)", c)
 	}
 	// The post-tool nonce is in assistant.message: effect proof.
-	if c := cells["Project channel mid-session (F-0325, B-0054)"]; c.State != "verified" {
-		t.Errorf("channel = %+v, want verified", c)
+	if c := cells["Notes by declared trigger (F-0457)"]; c.State != "verified" {
+		t.Errorf("trigger notes = %+v, want verified", c)
 	}
 	if c := cells["source:github-hooks"]; c.State != "verified" {
 		t.Errorf("source github-hooks = %+v", c)
@@ -368,7 +368,7 @@ func TestCollectNormalizesEffects(t *testing.T) {
 		t.Fatalf("exit %d: %s%s", code, out, e)
 	}
 	ps := cellsOf(t, r.repo)
-	eff, err := os.ReadFile(filepath.Join(r.repo, filepath.Dir(strings.SplitN(ps[0].Cells["Project channel mid-session (F-0325, B-0054)"].Evidence, "#", 2)[0]), "effects.json"))
+	eff, err := os.ReadFile(filepath.Join(r.repo, filepath.Dir(strings.SplitN(ps[0].Cells["Notes by declared trigger (F-0457)"].Evidence, "#", 2)[0]), "effects.json"))
 	if err != nil {
 		t.Fatal(err)
 	}

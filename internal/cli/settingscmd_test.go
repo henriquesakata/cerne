@@ -88,19 +88,6 @@ func TestSettingsListJSON(t *testing.T) {
 	}
 }
 
-// TestSettingsJSONCarriesNewLabel pins F-0333 criterion 6: the CLI reads the
-// same registry, so --json carries the new title and never the old one.
-func TestSettingsJSONCarriesNewLabel(t *testing.T) {
-	projDir, _ := settingsProject(t, "")
-	out, err := execCerne(t, "settings", "list", "--json", "--dir", projDir)
-	if err != nil {
-		t.Fatalf("settings list --json: %v\n%s", err, out)
-	}
-	if !strings.Contains(out, `"Your name in the channel"`) || strings.Contains(out, "Channel name") {
-		t.Errorf("--json lacks the new title or keeps the old one:\n%s", out)
-	}
-}
-
 // TestSettingsSetProjectOverridesHost pins criterion 2 through the CLI.
 func TestSettingsSetProjectOverridesHost(t *testing.T) {
 	projDir, _ := settingsProject(t, "")
@@ -200,7 +187,7 @@ func TestSettingsGet(t *testing.T) {
 		}
 	}
 	if _, err := execCerne(t, "settings", "get", "nope.enabled", "--dir", projDir); !errors.Is(err, project.ErrUnknownSetting) ||
-		!strings.Contains(err.Error(), "known: ask.embed_model, ask.embed_url, ask.semantic, channel.human_name, delivery.commit_url, delivery.forge, delivery.pr_url, dream.enabled, dream.focus, dream.delivered_cards, dream.interval_days, dream.review_feedback, dream.share_digests, features.enabled, gates.accept, gates.approve, gates.gauntlet, gates.risk_calibration, gates.risk_human_facets, gates.risk_human_paths, gates.risk_relax_after, git.backend_branch, git.commit_as, git.local_backend_ok, graph.enabled, lint.cli_output_language, lint.criterion_tests, lint.stale_decision_days, llm.base_url, llm.mode, llm.model, llm.provider, mindmap.enabled, mirror.close_on, mirror.enabled, mirror.trackers, pin_branch, project.knowledge, references.archive, skills.superpowers, skills.learned, ui.update_check, update.notify, usage.card_record, wiki.enabled") {
+		!strings.Contains(err.Error(), "known: ask.embed_model, ask.embed_url, ask.semantic, delivery.commit_url, delivery.forge, delivery.pr_url, dream.enabled, dream.focus, dream.delivered_cards, dream.interval_days, dream.review_feedback, dream.share_digests, features.enabled, gates.accept, gates.approve, gates.gauntlet, gates.risk_calibration, gates.risk_human_facets, gates.risk_human_paths, gates.risk_relax_after, git.backend_branch, git.commit_as, git.local_backend_ok, graph.enabled, lint.cli_output_language, lint.criterion_tests, lint.stale_decision_days, llm.base_url, llm.mode, llm.model, llm.provider, mindmap.enabled, mirror.close_on, mirror.enabled, mirror.trackers, pin_branch, project.knowledge, references.archive, skills.superpowers, skills.learned, ui.update_check, update.notify, usage.card_record, wiki.enabled") {
 		t.Errorf("unknown key: err = %v, want ErrUnknownSetting listing the known keys", err)
 	}
 }
@@ -277,11 +264,29 @@ func TestSettingsGetFailsOnlyForItsOwnBadValue(t *testing.T) {
 // scope the key does not take did not take; get says so with the scope
 // refusal, not a type mismatch.
 func TestSettingsGetRefusesUndeclaredScopeValue(t *testing.T) {
-	projDir, _ := settingsProject(t, "[channel]\nhuman_name = \"Bob\"\n")
-	_, err := execCerne(t, "settings", "get", "channel.human_name", "--dir", projDir)
-	if !errors.Is(err, project.ErrSettingScope) || !strings.Contains(err.Error(), `"Bob"`) || !strings.Contains(err.Error(), filepath.Join(projDir, ".cernerc")) ||
+	projDir, _ := settingsProject(t, "[ask]\nembed_url = \"http://bob\"\n")
+	_, err := execCerne(t, "settings", "get", "ask.embed_url", "--dir", projDir)
+	if !errors.Is(err, project.ErrSettingScope) || !strings.Contains(err.Error(), `"http://bob"`) || !strings.Contains(err.Error(), filepath.Join(projDir, ".cernerc")) ||
 		!strings.Contains(err.Error(), `(allowed: host)`) || strings.Contains(err.Error(), "want string") {
-		t.Errorf("get channel.human_name: err = %v, want ErrSettingScope naming .cernerc, \"Bob\" and the allowed scope", err)
+		t.Errorf("get ask.embed_url: err = %v, want ErrSettingScope naming .cernerc, the value and the allowed scope", err)
+	}
+}
+
+// F-0769 crit. 8: channel.human_name is gone; a value left in the project or
+// the host file is ignored, without error or warning.
+func TestSettingsIgnoreStoredHumanName(t *testing.T) {
+	projDir, hostDir := settingsProject(t, "[channel]\nhuman_name = \"Bob\"\n")
+	if err := os.WriteFile(filepath.Join(hostDir, "settings.toml"), []byte("[channel]\nhuman_name = \"Ana\"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, args := range [][]string{{"settings", "list"}, {"settings", "list", "--json"}} {
+		out, err := execCerne(t, append(args, "--dir", projDir)...)
+		if err != nil || strings.Contains(out, "human_name") || strings.Contains(out, "warning: ") {
+			t.Errorf("%v: %v\n%s", args, err, out)
+		}
+	}
+	if _, err := execCerne(t, "settings", "get", "channel.human_name", "--dir", projDir); !errors.Is(err, project.ErrUnknownSetting) {
+		t.Errorf("get channel.human_name: err = %v, want ErrUnknownSetting", err)
 	}
 }
 

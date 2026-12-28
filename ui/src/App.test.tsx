@@ -118,6 +118,18 @@ describe('App — palette e rota de busca (F-0196)', () => {
   })
 })
 
+describe('App — endereço antigo do canal (F-0769)', () => {
+  // F-0769 crit. 1
+  it('F-0769 crit. 1: #/rooms/channel vira #/rooms sem deixar entrada no histórico', async () => {
+    window.location.hash = '#/rooms/channel'
+    const entries = window.history.length
+    render(<App />)
+    await waitFor(() => expect(window.location.hash).toBe('#/rooms'))
+    expect(window.history.length).toBe(entries)
+    expect(screen.queryByText(/canal do projeto|project channel/i)).toBeNull()
+  })
+})
+
 describe('App — rota de Settings (F-0315)', () => {
   it('#/settings monta a tela e a engrenagem da nav fica marcada como página atual', async () => {
     window.location.hash = '#/settings'

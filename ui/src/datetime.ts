@@ -8,7 +8,7 @@
 
 // The 12 or 24 hour clock is not a style: it comes from the locale.
 export type InstantStyle =
-  | 'short' // day, month, hour, minute: the channel holds 24 h of messages, so the day tells them apart
+  | 'short' // day, month, hour, minute
   | 'datetime' // short date and time, the year included
   | 'date' // short date, no time of day (a delivery day)
   | 'time' // hour and minute

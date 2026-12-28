@@ -98,7 +98,7 @@ func TestHookToolNotesCaveatBefore(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if ctx := channelEnvelope(t, out).HookSpecificOutput.AdditionalContext; ctx != want {
+		if ctx := contextEnvelope(t, out).HookSpecificOutput.AdditionalContext; ctx != want {
 			t.Fatalf("%s block:\n%s", format, ctx)
 		}
 		if strings.Contains(out, "permissionDecision") {
@@ -115,7 +115,7 @@ func TestHookToolNotesCaveatBefore(t *testing.T) {
 		t.Fatal(err)
 	}
 	out, _ := execCerneStdin(t, bashJSON(t, "sess-off", projDir, "sync-realm apply"), "hook", "tool-notes")
-	if ctx := channelEnvelope(t, out).HookSpecificOutput.AdditionalContext; ctx != "cerne caveats:\n- CV-0001 until "+until+" — "+caveatGist {
+	if ctx := contextEnvelope(t, out).HookSpecificOutput.AdditionalContext; ctx != "cerne caveats:\n- CV-0001 until "+until+" — "+caveatGist {
 		t.Fatalf("notes off:\n%s", ctx)
 	}
 	if _, err := execCerne(t, "caveat", "done", "CV-0001", "--dir", projDir); err != nil {
@@ -158,7 +158,7 @@ func TestNotesOnEditCaveat(t *testing.T) {
 	if err != nil || strings.Contains(out, "permissionDecision") {
 		t.Fatalf("allow after: %v\n%s", err, out)
 	}
-	if ctx := channelEnvelope(t, out).HookSpecificOutput.AdditionalContext; ctx != "cerne caveats:\n- CV-0001 until "+until+" — "+caveatGist {
+	if ctx := contextEnvelope(t, out).HookSpecificOutput.AdditionalContext; ctx != "cerne caveats:\n- CV-0001 until "+until+" — "+caveatGist {
 		t.Fatalf("allowed edit block:\n%s", ctx)
 	}
 	if out, _ := execCerneStdin(t, editJSON(t, "sess-bound", projDir, "infra/other.tf"), "hook", "work-gate"); out != "" {
@@ -215,7 +215,7 @@ func TestHookToolNotesAfterCaveat(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if c := channelEnvelope(t, out); c.HookSpecificOutput.HookEventName != "AfterTool" || c.HookSpecificOutput.AdditionalContext != tc.want {
+		if c := contextEnvelope(t, out); c.HookSpecificOutput.HookEventName != "AfterTool" || c.HookSpecificOutput.AdditionalContext != tc.want {
 			t.Fatalf("gemini %s:\n%s", tc.tool, out)
 		}
 	}
@@ -233,7 +233,7 @@ func TestHookToolNotesAfterCaveat(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c := channelEnvelope(t, out); c.HookSpecificOutput.HookEventName != "PostToolUse" || c.HookSpecificOutput.AdditionalContext != cmdBlock {
+	if c := contextEnvelope(t, out); c.HookSpecificOutput.HookEventName != "PostToolUse" || c.HookSpecificOutput.AdditionalContext != cmdBlock {
 		t.Fatalf("droid:\n%s", out)
 	}
 }

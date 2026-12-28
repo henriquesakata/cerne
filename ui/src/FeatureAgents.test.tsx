@@ -3,17 +3,13 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import '@testing-library/jest-dom/vitest'
 import FeatureAgents from './FeatureAgents'
 import { I18nProvider } from './i18n'
-import type { AgentSession, ChannelMessage, ChannelSnapshot, DreamOrigin, FeatureAgents as Agents } from './api'
+import type { AgentSession, DreamOrigin, FeatureAgents as Agents } from './api'
 
 const fetchFeatureAgents = vi.fn<(id: string) => Promise<Agents>>()
-const readChannel = vi.fn<(follow: boolean, version: number, signal?: AbortSignal, ref?: string) => Promise<ChannelSnapshot>>()
-const postChannel = vi.fn<(body: string, ref?: string, to?: string[]) => Promise<ChannelMessage>>()
 
 vi.mock('./api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./api')>()),
   fetchFeatureAgents: (id: string) => fetchFeatureAgents(id),
-  readChannel: (follow: boolean, version: number, signal?: AbortSignal, ref?: string) => readChannel(follow, version, signal, ref),
-  postChannel: (body: string, ref?: string, to?: string[]) => postChannel(body, ref, to),
 }))
 vi.mock('./live', () => ({ useLiveVersion: () => 0 }))
 
@@ -43,8 +39,6 @@ const codex: AgentSession = {
   info: { found: false },
 }
 
-let thread: ChannelSnapshot = { messages: [], version: 1 }
-
 afterEach(() => {
   vi.restoreAllMocks()
   localStorage.removeItem('cerne-time-zone')
@@ -54,10 +48,6 @@ beforeEach(() => {
   cleanup()
   localStorage.setItem('cerne-lang', 'pt-BR')
   fetchFeatureAgents.mockReset()
-  readChannel.mockReset()
-  postChannel.mockReset()
-  thread = { messages: [], version: 1 }
-  readChannel.mockImplementation((follow) => (follow ? new Promise(() => {}) : Promise.resolve(thread)))
 })
 
 const renderPanel = (dreamed?: DreamOrigin) =>
@@ -124,14 +114,13 @@ describe('FeatureAgents (F-0486)', () => {
     expect(screen.queryByRole('link')).toBeNull()
   })
 
-  it('B-0171: com sessões depois do dreaming, mostra os dois e só as sessões recebem mensagem', async () => {
+  it('B-0171: com sessões depois do dreaming, mostra a origem e as sessões', async () => {
     fetchFeatureAgents.mockResolvedValue({ sessions: [tl] })
     const { container } = renderPanel({ work: 'W-2060' })
     expect(await screen.findByText(/criado pelo agente do dreaming/i, { selector: '.agents > p' })).toBeInTheDocument()
     // the origin shows before the sessions load: wait for the count, not only for the phrase
     await waitFor(() => expect(container.querySelector('.column-count')).toHaveTextContent('2'))
-    expect(screen.getAllByRole('checkbox')).toHaveLength(1)
-    expect(screen.getByRole('button', { name: /mandar mensagem aos agentes/i })).toBeInTheDocument()
+    expect(screen.getByText('TL do lote')).toBeInTheDocument()
   })
 
   it('B-0171: visto de outro computador (cerne serve), diz a origem e não oferece mensagem', async () => {
@@ -149,71 +138,14 @@ describe('FeatureAgents (F-0486)', () => {
     expect(screen.queryByRole('button', { name: /mandar mensagem/i })).toBeNull()
   })
 
-  it('o chat abre fechado e manda só para as sessões marcadas (critério 7)', async () => {
-    fetchFeatureAgents.mockResolvedValue({ sessions: [tl, dev] })
-    postChannel.mockResolvedValue({ seq: 9, type: 'message', nick: 'Henrique', body: 'x', time: '', state: 'not_delivered' })
+  // F-0769 crit. 6
+  it('F-0769 crit. 6: sessões sem caixa de marcar, botão de mensagem nem conversa', async () => {
+    fetchFeatureAgents.mockResolvedValue({ sessions: [tl, dev, codex] })
     renderPanel()
     await waitFor(() => expect(screen.getByText('HO-0008')).toBeInTheDocument())
-    expect(screen.queryByPlaceholderText(/sessões marcadas/i)).toBeNull()
-    const toggle = screen.getByRole('button', { name: /mandar mensagem aos agentes/i })
-    expect(toggle).toHaveAttribute('aria-expanded', 'false')
-    fireEvent.click(toggle)
-    await waitFor(() => expect(readChannel).toHaveBeenCalledWith(false, 0, undefined, 'F-0486'))
-    fireEvent.click(screen.getByRole('checkbox', { name: /mandar para TL do lote/i }))
-    fireEvent.change(screen.getByPlaceholderText(/sessões marcadas/i), { target: { value: 'corrige o teste?' } })
-    fireEvent.click(screen.getByRole('button', { name: /^enviar$/i }))
-    await waitFor(() => expect(postChannel).toHaveBeenCalledWith('corrige o teste?', 'F-0486', [dev.session]))
-    fireEvent.click(screen.getByRole('checkbox', { name: /mandar para HO-0008/i }))
-    expect(await screen.findByText(/marque ao menos uma sessão/i)).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: /fechar a conversa/i }))
-    expect(screen.queryByPlaceholderText(/sessões marcadas/i)).toBeNull()
-  })
-
-  it('fio: estado por sessão pelo título e, sem entrega, onde abrir a sessão (critérios 11 e 12)', async () => {
-    fetchFeatureAgents.mockResolvedValue({ sessions: [tl, dev] })
-    thread = {
-      version: 3,
-      messages: [
-        {
-          seq: 4, type: 'message', nick: 'Henrique', human: true, body: 'quem escreveu o plano?', time: '', state: 'not_delivered',
-          directed: true, ref: 'F-0486',
-          targets: [
-            { work: 'F-0486·3af179af', session: '3af179af', state: 'delivered' },
-            { work: 'F-0486·b3847c8c', session: 'b3847c8c', state: 'not_delivered' },
-          ],
-        },
-        { seq: 5, type: 'message', nick: 'F-0486·3af179af', body: 'foi o HO-0008', time: '2026-11-21T15:00:00Z', state: 'delivered', ref: 'F-0486' },
-      ],
-    }
-    renderPanel()
-    await waitFor(() => expect(screen.getByText('HO-0008')).toBeInTheDocument())
-    fireEvent.click(screen.getByRole('button', { name: /mandar mensagem aos agentes/i }))
-    expect(await screen.findByText('quem escreveu o plano?')).toBeInTheDocument()
-    expect(screen.getByText((_, el) => el?.tagName === 'LI' && el.textContent?.trim() === 'TL do lote recebeu — sem resposta')).toBeInTheDocument()
-    expect(screen.getByText((_, el) => el?.tagName === 'LI' && el.textContent?.trim() === 'HO-0008 ainda não recebeu')).toBeInTheDocument()
-    // F-0489 crit. 8: the card's thread shares the channel line, with when each message was sent.
-    expect(document.querySelector('.room-msg time[datetime="2026-11-21T15:00:00Z"]')).not.toBeNull()
-    const hint = screen.getByText(/HO-0008 só lê a mensagem quando rodar um comando/).closest('.agents-unreached') as HTMLElement
-    expect(within(hint).getByText(/abra-a no app e mande qualquer prompt/i)).toBeInTheDocument()
-    expect(
-      within(hint).getByText(
-        `cd '/w/ho' && claude --resume ${dev.session} 'A message about F-0486 is waiting for you on the cerne channel: read it and answer it on the card'\\''s page.'`,
-      ),
-    ).toBeInTheDocument()
-    expect(screen.getByText('foi o HO-0008')).toBeInTheDocument()
-  })
-
-  it('a linha de uma sessão abre o chat só para ela (rodada 1 do Gauntlet)', async () => {
-    fetchFeatureAgents.mockResolvedValue({ sessions: [tl, dev] })
-    postChannel.mockResolvedValue({ seq: 9, type: 'message', nick: 'Henrique', body: 'x', time: '', state: 'not_delivered' })
-    renderPanel()
-    await waitFor(() => expect(screen.getByText('HO-0008')).toBeInTheDocument())
-    fireEvent.click(screen.getByRole('button', { name: 'Mensagem só para HO-0008' }))
-    expect(screen.getByRole('checkbox', { name: /mandar para TL do lote/i })).not.toBeChecked()
-    expect(screen.getByRole('checkbox', { name: /mandar para HO-0008/i })).toBeChecked()
-    fireEvent.change(screen.getByPlaceholderText(/sessões marcadas/i), { target: { value: 'corrige?' } })
-    fireEvent.click(screen.getByRole('button', { name: /^enviar$/i }))
-    await waitFor(() => expect(postChannel).toHaveBeenCalledWith('corrige?', 'F-0486', [dev.session]))
+    expect(screen.queryByRole('checkbox')).toBeNull()
+    expect(screen.queryByRole('textbox')).toBeNull()
+    expect(screen.queryByRole('button', { name: /mensagem|conversa/i })).toBeNull()
   })
 
   it('aspas simples na pasta: o comando colado nunca expande o nome (achado 4 do crítico)', async () => {
@@ -222,22 +154,15 @@ describe('FeatureAgents (F-0486)', () => {
     expect(await screen.findByText(`cd '/w/it'\\''s $(rm -rf x)' && claude --resume ${tl.session}`)).toBeInTheDocument()
   })
 
-  it('sessão que não retoma com claude: diz como abrir, sem comando (achado 8 do crítico)', async () => {
-    fetchFeatureAgents.mockResolvedValue({ sessions: [codex] })
-    thread = {
-      version: 2,
-      messages: [
-        {
-          seq: 1, type: 'message', nick: 'Henrique', human: true, body: 'oi', time: '', state: 'not_delivered', directed: true, ref: 'F-0486',
-          targets: [{ work: 'F-0486·c0dexc0d', session: 'c0dexc0d', state: 'not_delivered' }],
-        },
-      ],
-    }
+  it('F-0769 crit. 6: sessão de outro agente mostra a sessão, sem comando de retomar', async () => {
+    fetchFeatureAgents.mockResolvedValue({
+      sessions: [{ ...codex, info: { found: true, cwd: '/w/cx', branch: 'feat/cx' } }],
+    })
     renderPanel()
-    await waitFor(() => expect(screen.getByText('Sessão c0dexc0d (sem título)')).toBeInTheDocument())
-    fireEvent.click(screen.getByRole('button', { name: /mandar mensagem aos agentes/i }))
-    const hint = (await screen.findByText(/abra essa sessão no agente dela/i)).closest('.agents-unreached') as HTMLElement
-    expect(within(hint).queryByText(/claude --resume/)).toBeNull()
+    expect(await screen.findByText('/w/cx')).toBeInTheDocument()
+    expect(screen.getByText('feat/cx')).toBeInTheDocument()
+    expect(screen.getByText('Sessão c0dexc0d (sem título)')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /copiar/i })).toBeNull()
   })
 
   // F-0494 crit. 1, 2
@@ -269,7 +194,7 @@ describe('FeatureAgents (F-0486)', () => {
   })
 
   // F-0494 crit. 3, 4
-  it('o título abre e fecha o painel e o que foi marcado e digitado fica (F-0494)', async () => {
+  it('o título abre e fecha o painel, e a escolha sobrevive à carga (F-0494)', async () => {
     fetchFeatureAgents.mockResolvedValue({ sessions: [tl, dev] })
     const { container } = renderPanel()
     const panel = container.querySelector('details.agents') as HTMLDetailsElement
@@ -278,18 +203,8 @@ describe('FeatureAgents (F-0486)', () => {
     await waitFor(() => expect(screen.getByText('HO-0008')).toBeInTheDocument())
     expect(container.querySelector('details.agents')).toBe(panel) // same node: the choice outlives the load
     expect(panel.open).toBe(true)
-    const tlBox = screen.getByRole('checkbox', { name: /mandar para TL do lote/i })
-    expect(tlBox).toBeChecked() // every session starts checked
-    fireEvent.click(tlBox)
-    expect(tlBox).not.toBeChecked()
-    fireEvent.click(screen.getByRole('button', { name: /mandar mensagem aos agentes/i }))
-    fireEvent.change(screen.getByPlaceholderText(/sessões marcadas/i), { target: { value: 'rascunho' } })
     fireEvent.click(summary)
     expect(panel.open).toBe(false)
-    fireEvent.click(summary)
-    expect(panel.open).toBe(true)
-    expect(screen.getByRole('checkbox', { name: /mandar para TL do lote/i })).not.toBeChecked()
-    expect(screen.getByPlaceholderText(/sessões marcadas/i)).toHaveValue('rascunho')
   })
 
   it('fala inglês quando o leitor escolheu inglês (critério 15)', async () => {
@@ -298,6 +213,6 @@ describe('FeatureAgents (F-0486)', () => {
     renderPanel()
     expect(await screen.findByText('opened it · wrote the spec')).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Agents' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /message the agents/i })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /message/i })).toBeNull()
   })
 })

@@ -61,18 +61,6 @@ func TestStopCheckCodexOpenWork(t *testing.T) {
 	}
 }
 
-// B-0145: a pending channel message continues the turn.
-func TestStopCheckCodexChannel(t *testing.T) {
-	projDir, _, repoDir := setupProject(t)
-	a := startBoundWork(t, projDir, repoDir, "sess-a", "Mexer no servidor")
-	b := startBoundWork(t, projDir, repoDir, "sess-b", "Revisar a interface")
-	codexStop(t, projDir, "sess-a", "", nil) // spend the closeout
-	seedChannel(t, repoDir, b, a+" segura o rooms.go")
-	if r := codexStop(t, projDir, "sess-a", "", nil); !strings.Contains(r, "cerne msg ack 1") {
-		t.Fatalf("channel message missing: %q", r)
-	}
-}
-
 // B-0145: a compaction with no handoff since asks for one.
 func TestStopCheckCodexCompaction(t *testing.T) {
 	projDir, cacheDir, _ := boundWork(t, "sess-cc")

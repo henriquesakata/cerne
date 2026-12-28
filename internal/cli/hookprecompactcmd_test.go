@@ -205,3 +205,21 @@ func TestHookPrecompactCodexRecordsSilently(t *testing.T) {
 		}
 	}
 }
+
+// F-0769 crit. 13: the next step of the compact block is still one line, cut at
+// its rune or byte limit with an ellipsis.
+func TestTruncateBody(t *testing.T) {
+	for _, c := range []struct {
+		body        string
+		runes, size int
+		want        string
+	}{
+		{"short\n  text", 20, 80, "short text"},
+		{"abcdefgh", 3, 80, "abc…"},
+		{"ééééé", 10, 7, "éé…"},
+	} {
+		if got := truncateBody(c.body, c.runes, c.size); got != c.want {
+			t.Errorf("truncateBody(%q, %d, %d) = %q, want %q", c.body, c.runes, c.size, got, c.want)
+		}
+	}
+}

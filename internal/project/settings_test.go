@@ -62,11 +62,6 @@ func TestSettingsRegistryDeclaresCapabilities(t *testing.T) {
 			t.Errorf("%s = %+v, want bool, default true, scopes [project host], a title and a description", id, s)
 		}
 	}
-	// F-0325: the channel's human display name is the person's, not the
-	// project's — host scope only — and is resolved at use when empty.
-	if s := byID["channel.human_name"]; s.Type != "string" || s.Default != "" || !slices.Equal(s.Scopes, []string{ScopeHost}) || s.Title == "" || s.Description == "" {
-		t.Errorf("channel.human_name = %+v, want string, default \"\", scopes [host], a title and a description", s)
-	}
 	// Critic C9: a key nothing consumes yet must not claim an effect. Every
 	// capability key is wired now (F-0315 graph, F-0316 wiki); a new unwired
 	// key, its description and this list change together.
@@ -75,36 +70,6 @@ func TestSettingsRegistryDeclaresCapabilities(t *testing.T) {
 		if got := strings.HasPrefix(s.Description, "Not wired yet"); got != unwired[id] {
 			t.Errorf("%s description %q: says not wired = %v, want %v", id, s.Description, got, unwired[id])
 		}
-	}
-}
-
-// TestChannelHumanNameLabel pins F-0333 criteria 1, 2 and 4: the label says
-// the name is yours, on every project, not the project's, with its fallback —
-// in that order — and the key's id, scope, type and default stay as stored.
-func TestChannelHumanNameLabel(t *testing.T) {
-	var s Setting
-	for _, r := range settingsRegistry {
-		if r.ID == "channel.human_name" {
-			s = r
-		}
-	}
-	if s.Title != "Your name in the channel" {
-		t.Errorf("title = %q, want %q", s.Title, "Your name in the channel")
-	}
-	at := -1
-	for _, part := range []string{"you send", "every project", "not the project's name", "“Project name”", "OS user"} {
-		i := strings.Index(s.Description, part)
-		if i <= at {
-			t.Errorf("description %q: %q missing or out of order", s.Description, part)
-		}
-		at = i
-	}
-	// Critic C5: the CLI prints this text too, so it names no screen of its own.
-	if strings.Contains(s.Description, "this screen") {
-		t.Errorf("description %q points at \"this screen\"; the CLI shares it", s.Description)
-	}
-	if s.ID != "channel.human_name" || !slices.Equal(s.Scopes, []string{ScopeHost}) || s.Type != "string" || s.Default != "" {
-		t.Errorf("channel.human_name = %+v, want id, scopes [host], string and default \"\" unchanged", s)
 	}
 }
 
@@ -222,15 +187,15 @@ func TestResolveSettingsIsolatesBadValues(t *testing.T) {
 
 // TestResolveSettingsIgnoresUndeclaredScope (F-0333, critic C2): a value
 // stored in a scope the key does not declare — a committed .cernerc naming
-// the host-only channel.human_name — is never applied: it is reported as
+// the host-only ask.embed_url — is never applied: it is reported as
 // invalid with the scope refusal, and the key resolves from its own scopes.
 func TestResolveSettingsIgnoresUndeclaredScope(t *testing.T) {
-	projDir, _ := settingsFixture(t, "[channel]\nhuman_name = \"Bob\"\n", "[channel]\nhuman_name = \"Ana\"\n", false)
-	got := findSetting(t, ResolveSettings(projDir), "channel.human_name")
-	if got.Value != "Ana" || got.Origin != ScopeHost || !maps.Equal(got.Stored, map[string]any{ScopeHost: "Ana"}) {
-		t.Errorf("channel.human_name = %v from %s, stored %v; want Ana from host, only host stored", got.Value, got.Origin, got.Stored)
+	projDir, _ := settingsFixture(t, "[ask]\nembed_url = \"http://bob\"\n", "[ask]\nembed_url = \"http://ana\"\n", false)
+	got := findSetting(t, ResolveSettings(projDir), "ask.embed_url")
+	if got.Value != "http://ana" || got.Origin != ScopeHost || !maps.Equal(got.Stored, map[string]any{ScopeHost: "http://ana"}) {
+		t.Errorf("ask.embed_url = %v from %s, stored %v; want the host value from host, only host stored", got.Value, got.Origin, got.Stored)
 	}
-	want := []SettingProblem{{Scope: ScopeProject, File: filepath.Join(projDir, ".cernerc"), Raw: `"Bob"`, Error: `unknown scope "project" (allowed: host)`}}
+	want := []SettingProblem{{Scope: ScopeProject, File: filepath.Join(projDir, ".cernerc"), Raw: `"http://bob"`, Error: `unknown scope "project" (allowed: host)`}}
 	if !slices.Equal(got.Invalid, want) {
 		t.Errorf("invalid = %+v, want %+v", got.Invalid, want)
 	}
@@ -923,7 +888,6 @@ func TestWorkReminder(t *testing.T) {
 
 func TestSettingsRegistryGroups(t *testing.T) {
 	want := map[string]string{
-		"channel.human_name":       "general",
 		"gates.gauntlet":           "process",
 		"lint.stale_decision_days": "process",
 		"lint.cli_output_language": "process",
