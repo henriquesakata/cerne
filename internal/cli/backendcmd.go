@@ -13,11 +13,12 @@ func newBackendCmd() *cobra.Command {
 	var dir string
 	cmd := &cobra.Command{
 		Use:   "backend",
-		Short: "Manage where the project's documentation backend lives",
+		Short: "Manage the project's documentation backend and the linked bases it reads",
 	}
 	cmd.PersistentFlags().StringVar(&dir, "dir", "", "project directory (defaults to cwd)")
 	_ = cmd.PersistentFlags().MarkHidden("dir")
-	cmd.AddCommand(verbs.MarkLocal(newBackendMoveCmd(&dir)))
+	cmd.AddCommand(verbs.MarkLocal(newBackendMoveCmd(&dir)), verbs.MarkLocal(newBackendLinkCmd(&dir)),
+		verbs.MarkLocal(newBackendUnlinkCmd(&dir)), verbs.MarkLocal(newBackendListCmd(&dir)))
 	return cmd
 }
 
