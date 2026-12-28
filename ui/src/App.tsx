@@ -129,7 +129,7 @@ function Routed({ hash }: { hash: string }) {
   useEffect(() => {
     if (dreamOff) window.location.replace('#/notes')
   }, [dreamOff])
-  // The address the project channel had (F-0769): an old link lands on the
+  // The address of the removed pinned chat (F-0769): an old link lands on the
   // room list, replacing its history entry so Back does not bounce.
   const oldChannel = hash === '#/rooms/channel'
   useEffect(() => {
