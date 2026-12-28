@@ -230,6 +230,7 @@ func runNext(cmd *cobra.Command, dir string, asJSON, all bool) error {
 	if err != nil {
 		return err
 	}
+	refreshBases(cmd, ctx)
 	features, err := store.LoadAllFeatures(ctx.repoDir)
 	if err != nil {
 		return err
@@ -752,6 +753,7 @@ func runNextByID(cmd *cobra.Command, dir, id string, asJSON bool) error {
 	if err != nil {
 		return err
 	}
+	refreshBases(cmd, ctx)
 	st, err := app.NextStep(ctx.repoDir, ctx.projDir, id)
 	if err != nil {
 		return err
