@@ -488,13 +488,13 @@ type NoteScore struct {
 	Score float64
 }
 
-// noteScoresSQL is the bm25 of each document of an active note, the columns
+// noteScoresSQL is the bm25 of each active note, one row each, the columns
 // weighing as in entityRowsSQL.
 var noteScoresSQL = fmt.Sprintf(`SELECT entity_id, -bm25(docs, 1.0, 0, 0, 0, %g, 1.0, 0, 0) AS score
 	FROM docs WHERE docs MATCH ?%s ORDER BY score DESC, entity_id`, titleWeight, activeNotes)
 
 // RankNotes is every active note that holds one of the first maxTerms words of
-// query, by the bm25 of its best document, in one query (F-0765); terms are
+// query, by the bm25 of its document, in one query (F-0765); terms are
 // those words. The questions weigh nothing, so a note matched by them alone is
 // left out: a column filter on the MATCH says the same four times slower. The
 // index is opened read-only, never built: a missing one answers nothing.
@@ -518,14 +518,12 @@ func RankNotes(dbPath, query string, maxTerms int) (notes []NoteScore, terms []s
 		return nil, terms, wrapBusy(err)
 	}
 	defer rows.Close()
-	seen := map[string]bool{}
 	for rows.Next() {
 		var n NoteScore
 		if err := rows.Scan(&n.ID, &n.Score); err != nil {
 			return nil, terms, err
 		}
-		if n.Score > 0 && !seen[n.ID] { // its best document comes first
-			seen[n.ID] = true
+		if n.Score > 0 {
 			notes = append(notes, n)
 		}
 	}

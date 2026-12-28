@@ -487,7 +487,8 @@ func TestLinkedContextReason(t *testing.T) {
 	}
 	o.rule(store.Note{ID: "N-9001", Title: "Estorno", Gist: "máscara", Components: []string{"auth", "data"}})
 	o.write("content/notes/N-9001.md", "# Estorno\n\ncpf telefone endereço bairro\n")
-	o.rule(store.Note{ID: "N-9002", Title: "Sessão", Components: []string{"auth"}})
+	// Its gist makes these words common among the titles and gists of the base.
+	o.rule(store.Note{ID: "N-9002", Title: "Sessão", Gist: "cpf telefone endereço", Components: []string{"auth"}})
 	// Notes no longer in force do not make a component a common one.
 	o.rule(store.Note{ID: "N-9000", Title: "Estorno", Components: []string{"data"}, State: domain.NoteSuperseded})
 	o.rule(store.Note{ID: "N-8999", Title: "Estorno", Components: []string{"data"}, State: domain.NoteSuperseded})
@@ -504,7 +505,7 @@ func TestLinkedContextReason(t *testing.T) {
 	}
 	why := p.Linked[0].Why
 	if !strings.HasPrefix(why, "component data, text: ") || len(strings.Split(why, ", ")) != 1+linkedWords ||
-		!strings.Contains(why, "estorno") || !strings.Contains(why, "máscara") {
+		!strings.Contains(why, "estorno") || !strings.Contains(why, "máscara") || !strings.HasSuffix(why, ", bairro") {
 		t.Errorf("why = %q", why)
 	}
 }
