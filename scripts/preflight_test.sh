@@ -32,4 +32,12 @@ for name in \
   [ -n "$guards" ] && echo "$name" | grep -qE -- "$guards" && ok "$name" || bad "$name: GUARDS does not run it"
 done
 
+# F-0782 crit. 6: the function size check (internal/funclen) is in what both
+# the preflight and the PR's CI run.
+for file in scripts/preflight.sh .github/workflows/ci.yml; do
+  list=$(sed -n 's/.*go test \$(\(go list [^)]*\)).*/\1/p' "$root/$file")
+  [ -n "$list" ] && (cd "$root" && eval "$list") | grep -q '/internal/funclen$' \
+    && ok "$file runs internal/funclen" || bad "$file does not run internal/funclen"
+done
+
 [ $fail = 0 ]
