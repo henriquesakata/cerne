@@ -6,6 +6,8 @@ import (
 	"os"
 	"os/exec"
 	"regexp"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -142,12 +144,16 @@ func TestLinkedSearchBaseFlag(t *testing.T) {
 			t.Errorf("%s shows a base:\n%s", flag, out)
 		}
 	}
-	// The id of a base finds that base's document, not the project's.
-	for _, args := range [][]string{{"search", "plat:N-0001"}, {"search", "N-0001", "--base", "plat"}} {
+	// The id of a base finds that base's document, not the project's; a bare
+	// id under --base is a search like any other.
+	for _, args := range [][]string{{"search", "plat:N-0001"}, {"search", "plat:N-0001", "--base", "plat"}} {
 		out := reader.ok(t, args...)
 		if !strings.Contains(out, "In plat:\nplat:N-0001 [active] cpf field mask rule") || strings.Contains(out, "here") {
 			t.Errorf("%v:\n%s", args, out)
 		}
+	}
+	if out := reader.ok(t, "search", "N-0001", "--base", "plat"); strings.Contains(out, "In plat:") {
+		t.Errorf("a bare id became a lookup:\n%s", out)
 	}
 	bare := newLinkedProj(t, "bare", "rule")
 	if _, _, err := bare.run(t, "search", "rule", "--base", "plat"); !errors.Is(err, app.ErrNoSuchBase) {
@@ -285,6 +291,51 @@ func TestLinkedSearchSnippetIDs(t *testing.T) {
 		}
 		if how != "--json" && how != "mcp" && bare.MatchString(out) {
 			t.Errorf("%s: an id without its base:\n%s", how, out)
+		}
+	}
+}
+
+// F-0764 crit. 2: every command quoted for what was left out lists exactly
+// what was counted, a bare id and quotes in the question included.
+func TestLinkedSearchCountsMatchTheirCommands(t *testing.T) {
+	filler := []string{"deploy window", "retry queue", "night batch", "backup policy", "release notes"}
+	matching := []string{"F-0042 cpf field mask one", "F-0042 cpf field mask two", "F-0042 cpf field mask three", "F-0042 cpf field mask four"}
+	reader, _ := searchFixture(t, []string{"invoice number format"}, slices.Concat(matching, filler)...)
+	for _, name := range []string{"web", "ops"} {
+		other := newLinkedProj(t, name, "seed")
+		other.notes(t, slices.Concat(matching, filler)...)
+		reader.ok(t, "backend", "link", name, other.origin)
+	}
+	left := regexp.MustCompile(`(?m)^(\d+) (?:more|in force|loosely related) in (\S+): cerne (search .*)$`)
+	for _, query := range []string{"F-0042", "cpf field mask", `cpf field's "mask" $HOME`, "-cpf field mask"} {
+		// --dir goes before the "--" a question starting with "-" needs.
+		search := func(args ...string) string {
+			t.Helper()
+			out, err := execCerne(t, append([]string{"search", "--dir", reader.dir}, args...)...)
+			if err != nil {
+				t.Fatalf("%v: %v\n%s", args, err, out)
+			}
+			return out
+		}
+		out := search("--", query)
+		found := left.FindAllStringSubmatch(out, -1)
+		if len(found) != 3 {
+			t.Errorf("%q: %d left-out lines, want one per base:\n%s", query, len(found), out)
+		}
+		for _, m := range found {
+			raw, err := exec.Command("sh", "-c", `printf '%s\0' `+m[3]).Output()
+			if err != nil {
+				t.Fatalf("sh %q: %v", m[3], err)
+			}
+			listed := search(strings.Split(strings.TrimSuffix(string(raw), "\x00"), "\x00")[1:]...)
+			line := regexp.MustCompile(`(?m)^` + m[2] + `:N-\d+ \[`)
+			n, err := strconv.Atoi(m[1])
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got, want := len(line.FindAllString(listed, -1)), n+len(line.FindAllString(out, -1)); got != want {
+				t.Errorf("%q: %q lists %d, counted %d:\n%s", query, m[3], got, want, listed)
+			}
 		}
 	}
 }

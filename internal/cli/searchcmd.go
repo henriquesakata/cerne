@@ -100,7 +100,7 @@ func runSearch(cmd *cobra.Command, dir, query, base string, limit int, asJSON, p
 	out := cmd.OutOrStdout()
 	// The linked bases are read from the copies this machine has (F-0764).
 	bases, notices := app.OpenBases(ctx.projDir)
-	if name, q := baseTarget(bases, base, query); name != "" {
+	if name := baseTarget(bases, base, query); name != "" {
 		for _, f := range []struct {
 			flag string
 			set  bool
@@ -109,7 +109,7 @@ func runSearch(cmd *cobra.Command, dir, query, base string, limit int, asJSON, p
 				return fmt.Errorf("%w: %s is about this project's own documents, and a linked base answers with what it has in force; drop it or search without the base", errBaseFlag, f.flag)
 			}
 		}
-		return runSearchBase(cmd, ctx.repoDir, bases, notices, name, q, query, limit, asJSON, details)
+		return runSearchBase(cmd, ctx.repoDir, bases, notices, name, query, limit, asJSON, details)
 	}
 	if _, err := os.Stat(dbPath); errors.Is(err, os.ErrNotExist) || (err == nil && !index.HasWorks(dbPath)) {
 		// (a missing index, or one built before works were indexed)

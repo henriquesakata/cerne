@@ -42,24 +42,20 @@ func linkedGroups(bases []app.Base, notices []string, query string, perBase, tot
 
 // baseTarget is the base a search is about, when it is about one: --base, or
 // a query that is an id of a linked base. "" is a search of the project.
-func baseTarget(bases []app.Base, base, query string) (name, q string) {
+func baseTarget(bases []app.Base, base, query string) (name string) {
 	linked := func(n string) bool { return slices.ContainsFunc(bases, func(b app.Base) bool { return b.Name == n }) }
 	if base != "" {
-		// A bare id under --base asks for that base's document.
-		if _, id, ok := domain.SplitQualifiedID(base + ":" + query); ok && !strings.Contains(id, ":") {
-			return base, base + ":" + id
-		}
-		return base, query
+		return base
 	}
 	if n, id, ok := domain.SplitQualifiedID(query); ok && linked(n) && !strings.Contains(id, ":") {
-		return n, query
+		return n
 	}
-	return "", query
+	return ""
 }
 
 // runSearchBase answers from one linked base alone, with no limit but an
 // explicit one.
-func runSearchBase(cmd *cobra.Command, repoDir string, bases []app.Base, notices []string, name, query, typed string, limit int, asJSON, details bool) error {
+func runSearchBase(cmd *cobra.Command, repoDir string, bases []app.Base, notices []string, name, query string, limit int, asJSON, details bool) error {
 	i := slices.IndexFunc(bases, func(b app.Base) bool { return b.Name == name })
 	if i < 0 {
 		var names []string
@@ -83,7 +79,7 @@ func runSearchBase(cmd *cobra.Command, repoDir string, bases []app.Base, notices
 		return errors.New(groups[0].Notice)
 	}
 	ids, n := baseIDs(groups)
-	recordSearch(cmd, repoDir, typed, n, ids, nil, details)
+	recordSearch(cmd, repoDir, query, n, ids, nil, details)
 	out := cmd.OutOrStdout()
 	if asJSON {
 		enc := json.NewEncoder(out)
@@ -92,9 +88,9 @@ func runSearchBase(cmd *cobra.Command, repoDir string, bases []app.Base, notices
 			Bases []baseGroupJSON `json:"bases"`
 		}{append([]baseGroupJSON{}, baseGroupsJSON(groups, query)...)})
 	}
-	io.WriteString(out, baseBlocks(groups, typed, details))
+	io.WriteString(out, baseBlocks(groups, query, details))
 	if n == 0 {
-		fmt.Fprintf(out, "Nothing in force in %s matches \"%s\".\n", name, typed)
+		fmt.Fprintf(out, "Nothing in force in %s matches \"%s\".\n", name, query)
 	}
 	return nil
 }
