@@ -2,6 +2,7 @@ package app
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -59,15 +60,15 @@ func linkedRules(t *testing.T) []Base {
 	plat, infra := newLinkedOwner(t, "Deploy pela fila"), newLinkedOwner(t, "Nada do assunto, só cpf e máscara")
 	auth := []string{"auth"}
 	plat.rule(store.Note{ID: "N-9001", Title: "Máscara do cpf no formulário", Gist: "aplique a máscara", Components: auth, ByAgent: true})
-	plat.rule(store.Note{ID: "N-9002", Title: "O cpf é guardado sem máscara,\nver N-0001", Components: []string{"data"}})
-	plat.rule(store.Note{ID: "N-9003", Title: "Sessão expira em quinze minutos", Components: auth})
+	plat.rule(store.Note{ID: "N-9002", Title: "O formulário guarda cpf sem máscara,\nver N-0001", Components: []string{"data"}})
+	plat.rule(store.Note{ID: "N-9003", Title: "O formulário mostra o cpf com máscara", Components: auth})
 	plat.rule(store.Note{ID: "N-9004", Title: "Rotação de chaves", Components: auth, When: []string{domain.TriggerSubject}})
 	plat.rule(store.Note{ID: "N-9005", Title: "Token curto de acesso", Components: auth, When: []string{"edit:**/*.go"}})
 	plat.rule(store.Note{ID: "N-9006", Title: "Cpf com máscara antiga", Components: auth, State: domain.NoteSuperseded})
 	plat.publish()
 	infra.rule(store.Note{ID: "N-9001", Title: "Cpf e máscara nos logs de auditoria", Components: auth})
 	infra.rule(store.Note{ID: "N-9002", Title: "Validar cpf: o formulário aceita máscara", Components: []string{"data"}})
-	infra.rule(store.Note{ID: "N-9003", Title: "Auditoria guarda um ano", Components: auth})
+	infra.rule(store.Note{ID: "N-9003", Title: "Máscara de cpf na auditoria", Components: auth})
 	infra.publish()
 
 	dir := linkedReader(t)
@@ -116,29 +117,29 @@ func linkedBlock(text string) string {
 	return block
 }
 
-// F-0765 crit. 1, 2, 3, 5, 9: five lines in all of the bases, by text and
-// component, then text, then component, in the configured order inside each,
-// every id with its base and every line with why it came; the header states
-// the precedence and a base with no copy is said not to be consulted.
+// F-0765 crit. 1, 2, 3, 5, 9: five lines in all of the bases, the first of
+// each in the configured order, then the second, then the third, every id with
+// its base and every line with why it came; the header states the precedence
+// and a base with no copy is said not to be consulted.
 func TestLinkedContextBlock(t *testing.T) {
 	repo, bases := linkedCardRepo(t), linkedRules(t)
 	p := linkedPack(t, repo, "F-0001", 0, PackCut{}, bases)
-	want := []string{"plat:N-9001", "infra:N-9001", "plat:N-9002", "plat:N-9003", "plat:N-9005"}
-	if got := linkedIDs(p); !slices.Equal(got, want) {
-		t.Fatalf("linked = %v, want %v", got, want)
+	got := linkedIDs(p)
+	if len(got) != 5 || got[0][:5] != "plat:" || got[1][:6] != "infra:" || got[2][:5] != "plat:" || got[3][:6] != "infra:" || got[4][:5] != "plat:" {
+		t.Fatalf("linked = %v, want the bases in turns", got)
 	}
-	if first := p.Linked[0]; first.Base != "plat" || first.Kind != "note" || first.State != "active" ||
-		first.Gist != "aplique a máscara" || !first.Unreviewed || !strings.HasPrefix(first.Why, "component auth, text: ") {
-		t.Errorf("first = %+v", first)
+	all := map[string]LinkedItem{}
+	for _, it := range p.Linked {
+		all[it.ID] = it
 	}
-	if why := p.Linked[2].Why; !strings.HasPrefix(why, "text: ") || !strings.Contains(why, "cpf") || !strings.Contains(why, "máscara") {
-		t.Errorf("by text = %q", why)
+	if it := all["plat:N-9001"]; it.Base != "plat" || it.Kind != "note" || it.State != "active" ||
+		it.Gist != "aplique a máscara" || !it.Unreviewed || !strings.HasPrefix(it.Why, "component auth, text: ") {
+		t.Errorf("by component and text = %+v", it)
 	}
-	if why := p.Linked[3].Why; why != "component auth" {
-		t.Errorf("by component = %q", why)
-	}
-	if got, want := p.Linked[2].Title, "O cpf é guardado sem máscara, ver plat:N-0001"; got != want {
-		t.Errorf("title of a base = %q, want %q", got, want)
+	if it := all["plat:N-9002"]; !strings.HasPrefix(it.Why, "text: ") || !strings.Contains(it.Why, "cpf") || !strings.Contains(it.Why, "máscara") {
+		t.Errorf("by text = %q", it.Why)
+	} else if want := "O formulário guarda cpf sem máscara, ver plat:N-0001"; it.Title != want {
+		t.Errorf("title of a base = %q, want %q", it.Title, want)
 	}
 	text := p.Text()
 	if !strings.Contains(text, "\n## linked bases (the project's rule holds first, then the bases in this order: plat, infra, gone; read one: cerne show <id>)\n") {
@@ -147,7 +148,6 @@ func TestLinkedContextBlock(t *testing.T) {
 	block := linkedBlock(text)
 	for _, line := range []string{
 		"\nplat:N-9001  Máscara do cpf no formulário (not reviewed) — aplique a máscara  · component auth, text: ",
-		"\nplat:N-9003  Sessão expira em quinze minutos  · component auth\n",
 		"\nbase gone was not consulted: ",
 	} {
 		if !strings.Contains(block, line) {
@@ -159,7 +159,7 @@ func TestLinkedContextBlock(t *testing.T) {
 		t.Fatal(err)
 	}
 	// F-0765 crit. 10: the same items in --json, with the base named.
-	for _, field := range []string{`"linked":[{"id":"plat:N-9001","base":"plat","kind":"note"`, `"linked_order":["plat","infra","gone"]`, `"linked_notices":["base gone was not consulted`} {
+	for _, field := range []string{`"linked":[{"id":"plat:N-`, `"linked_order":["plat","infra","gone"]`, `"linked_notices":["base gone was not consulted`} {
 		if !strings.Contains(string(raw), field) {
 			t.Errorf("json misses %s:\n%s", field, raw)
 		}
@@ -254,7 +254,7 @@ func TestLinkedContextNoise(t *testing.T) {
 	cache := filepath.Dir(repo)
 	first := RankLinkedNotes(repo, "F-0001", bases, nil)
 	contexts := first.Contexts()
-	if contexts["plat:N-9001"] != "component:auth" || contexts["plat:N-9002"] != "text" || contexts["plat:N-9003"] != "component:auth" {
+	if contexts["plat:N-9001"] != "component:auth" || contexts["plat:N-9002"] != "text" || contexts["plat:N-9003"] != "component:auth" || contexts["plat:N-9004"] != "" {
 		t.Fatalf("contexts = %v", contexts)
 	}
 	at := time.Now().Add(-time.Hour)
@@ -274,7 +274,7 @@ func TestLinkedContextNoise(t *testing.T) {
 		return p
 	}
 	b := next("F-0002")
-	if got := linkedIDs(b); slices.Contains(got, "plat:N-9001") || !slices.Contains(got, "plat:N-9002") || len(got) != 5 {
+	if got := linkedIDs(b); slices.Contains(got, "plat:N-9001") || !slices.Contains(got, "plat:N-9002") || len(got) != 4 {
 		t.Errorf("card B = %v, want the component line out, the text line in, five lines", got)
 	}
 	if !slices.Equal(b.LinkedLeftOut, []string{"plat:N-9001"}) || !strings.Contains(b.Text(), "\nLeft out, answered as noise: plat:N-9001. All of them: cerne context F-0002 --all\n") {
@@ -289,13 +289,17 @@ func TestLinkedContextNoise(t *testing.T) {
 	}
 }
 
-// F-0765 crit. 7: inside a step, what helped in that component comes first and
-// what was left unread last (F-0743).
+// F-0765 crit. 7: inside each base, what helped in that component comes first
+// and what was left unread last (F-0743).
 func TestLinkedContextOrdersByAnswers(t *testing.T) {
 	repo, bases := linkedCardRepo(t), linkedRules(t)
-	p := linkedPack(t, repo, "F-0001", 0, packCutOf(nil, []string{"plat:N-9001"}, NoteContext{Note: "plat:N-9005", Context: "component:auth"}), bases)
-	want := []string{"infra:N-9001", "plat:N-9001", "plat:N-9002", "plat:N-9005", "plat:N-9003"}
-	if got := linkedIDs(p); !slices.Equal(got, want) {
+	plain := linkedIDs(linkedPack(t, repo, "F-0001", 0, PackCut{}, bases[:1]))
+	if len(plain) != 3 {
+		t.Fatalf("plat = %v", plain)
+	}
+	helped, unread := "plat:N-9003", "plat:N-9001"
+	got := linkedIDs(linkedPack(t, repo, "F-0001", 0, packCutOf(nil, []string{unread}, NoteContext{Note: helped, Context: "component:auth"}), bases[:1]))
+	if want := []string{helped, "plat:N-9002", unread}; !slices.Equal(got, want) {
 		t.Fatalf("linked = %v, want %v", got, want)
 	}
 }
@@ -355,57 +359,206 @@ func TestLinkedContextBrokenIndexAndNoBase(t *testing.T) {
 	}
 }
 
-// F-0765 crit. 2: without a shared component, a note needs a word that is not
-// broad and the floor's part of the text; with several shared components the
-// rarest names the line; an id that is no note's is never printed.
-func TestLinkedContextCuts(t *testing.T) {
-	repo := linkedCardRepo(t)
-	o := linkedOwner{t: t, clone: repo}
-	card, err := store.LoadFeature(repo, "F-0002")
+// choiceBase links one base holding the notes given, plus notes on nothing so
+// the words of the card are rare in it, and returns it open.
+func choiceBase(t *testing.T, name, components string, notes ...store.Note) Base {
+	t.Helper()
+	o := newLinkedOwner(t, "Nada")
+	for i := range 20 {
+		o.rule(store.Note{ID: fmt.Sprintf("N-80%02d", i), Title: "Assunto sem relação"})
+	}
+	for _, n := range notes {
+		o.rule(n)
+		if body := noteBodies[n.Title]; body != "" {
+			o.write("content/notes/"+n.ID+".md", "# "+n.Title+"\n\n"+body+"\n")
+		}
+	}
+	o.publish()
+	dir := linkedReader(t)
+	cernerc := "project_id = \"reader\"\nbackend = \"/srv/reader.git\"\n[knowledge]\nbases = [{name = \"" + name +
+		"\", backend = \"" + o.origin + "\", components = \"" + components + "\"}]\n"
+	if err := os.WriteFile(filepath.Join(dir, ".cernerc"), []byte(cernerc), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	refresh(t, dir, o.base(name))
+	bases, _ := OpenBases(dir)
+	return bases[0]
+}
+
+// noteBodies are the bodies of choiceBase's notes that have one, by title.
+var noteBodies = map[string]string{
+	"Painel": "Cpf, máscara, formulário e validar. " + strings.Repeat("lorem ipsum dolor sit amet ", 400),
+	"Outro":  "estorno " + strings.Repeat("lorem ipsum ", 50),
+}
+
+// card rewrites card F-0002 and returns the lines it gets from bases.
+func card(t *testing.T, repo, title, spec string, bases ...Base) []string {
+	t.Helper()
+	f, err := store.LoadFeature(repo, "F-0002")
 	if err != nil {
 		t.Fatal(err)
 	}
-	card.Components = []string{"auth", "data"}
-	if err := store.SaveFeature(repo, card); err != nil {
+	f.Title = title
+	if err := store.SaveFeature(repo, f); err != nil {
 		t.Fatal(err)
 	}
-	o.write("content/features/F-0002/spec.md", "# S\n\n## Problem\n\nFormulário aceita cpf sem máscara, telefone, endereço.\n")
+	linkedOwner{t: t, clone: repo}.write("content/features/F-0002/spec.md", spec)
+	return linkedIDs(linkedPack(t, repo, "F-0002", 0, PackCut{}, bases))
+}
 
-	plat := newLinkedOwner(t, "Nada")
-	// "formulário" is in most notes, so broad; the others hold nothing.
-	for _, id := range []string{"N-9001", "N-9002", "N-9003", "N-9004", "N-9005"} {
-		plat.rule(store.Note{ID: id, Title: "Formulário " + id})
+// F-0765 crit. 2: the whole spec is the question, not its first words; a long
+// note does not beat a short one on the subject; a line far below the best of
+// its base leaves.
+func TestLinkedContextChoice(t *testing.T) {
+	repo := linkedCardRepo(t)
+	b := choiceBase(t, "plat", "",
+		store.Note{ID: "N-9001", Title: "Painel"},
+		store.Note{ID: "N-9002", Title: "Estorno de cobrança"},
+		store.Note{ID: "N-9003", Title: "Outro"},
+		store.Note{ID: "N-9004", Title: "Máscara do cpf no formulário"})
+	const spec = "---\ncerne_id: F-0002\n---\n\n# S\n\n## Problem\n\nO formulário aceita cpf sem máscara, telefone, endereço, bairro, cidade, estado, país.\n\n## Criteria\n\nO estorno de uma cobrança volta.\n"
+	got := card(t, repo, "Validar cpf", spec, b)
+	if len(got) < 2 || !slices.Contains(got, "plat:N-9002") || !slices.Contains(got, "plat:N-9004") {
+		t.Fatalf("linked = %v, want the note of a word only the criteria hold", got)
 	}
-	plat.rule(store.Note{ID: "N-9006", Title: "Telefone"})                      // narrow, a small part of the text
-	plat.rule(store.Note{ID: "N-9007", Title: "Cpf máscara aceita formulário"}) // narrow and large
-	plat.rule(store.Note{ID: "N-9000", Title: "Retirada", Components: []string{"auth"}, State: domain.NoteSuperseded})
-	plat.rule(store.Note{ID: "N-9008", Title: "Ambos", Components: []string{"auth", "data"}})
-	plat.rule(store.Note{ID: "N-9009", Title: "Só auth", Components: []string{"auth"}})
-	plat.write("entities/notes/N-9010.json", `{"id":"N-9010\n## fake","title":"Forged","state":"active","components":["auth"]}`)
-	plat.publish()
-	dir := linkedReader(t, plat.base("plat"))
-	refresh(t, dir, plat.base("plat"))
+	if slices.Contains(got, "plat:N-9001") || slices.Contains(got, "plat:N-9003") {
+		t.Errorf("linked = %v: a long note on nothing in particular is below the cut", got)
+	}
+	// The frontmatter is not the card's text.
+	if got := card(t, repo, "Zzz", "---\ncerne_id: estorno\n---\n\n# S\n\nqwerty\n", b); got != nil {
+		t.Errorf("by the frontmatter = %v", got)
+	}
+}
+
+// F-0765 crit. 1: at most three lines of a base and five in all, the bases in
+// turns.
+func TestLinkedContextCaps(t *testing.T) {
+	repo := linkedCardRepo(t)
+	four := func() (out []store.Note) {
+		for _, id := range []string{"N-9001", "N-9002", "N-9003", "N-9004"} {
+			out = append(out, store.Note{ID: id, Title: "Máscara do cpf " + id})
+		}
+		return out
+	}
+	a := choiceBase(t, "a", "", four()...)
+	b := choiceBase(t, "b", "", four()...)
+	const spec = "# S\n\n## Problem\n\nCpf sem máscara.\n"
+	if got := card(t, repo, "Validar cpf", spec, a); !slices.Equal(got, []string{"a:N-9001", "a:N-9002", "a:N-9003"}) {
+		t.Errorf("one base = %v", got)
+	}
+	want := []string{"a:N-9001", "b:N-9001", "a:N-9002", "b:N-9002", "a:N-9003"}
+	if got := card(t, repo, "Validar cpf", spec, a, b); !slices.Equal(got, want) {
+		t.Errorf("two bases = %v, want %v", got, want)
+	}
+}
+
+// F-0765 crit. 9: the list's filter is applied before the cuts, so a note
+// outside it does not set the score the others are cut by.
+func TestLinkedContextFilterBeforeCut(t *testing.T) {
+	repo := linkedCardRepo(t)
+	b := choiceBase(t, "plat", "auth",
+		store.Note{ID: "N-9001", Title: "Estorno de cobrança com máscara do cpf no formulário", Components: []string{"data"}},
+		store.Note{ID: "N-9002", Title: "Outro", Components: []string{"auth"}})
+	got := card(t, repo, "Validar cpf", "# S\n\nEstorno de cobrança com máscara no formulário.\n", b)
+	if !slices.Equal(got, []string{"plat:N-9002"}) {
+		t.Errorf("linked = %v", got)
+	}
+}
+
+// F-0765 crit. 2: the words of a line are at most three, those in its title or
+// gist first; with several shared components the rarest names it, and a shared
+// component alone brings nothing. An id that is no note's is never printed.
+func TestLinkedContextReason(t *testing.T) {
+	repo := linkedCardRepo(t)
+	f, err := store.LoadFeature(repo, "F-0002")
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.Components = []string{"auth", "data"}
+	if err := store.SaveFeature(repo, f); err != nil {
+		t.Fatal(err)
+	}
+	o := newLinkedOwner(t, "Nada")
+	for i := range 20 {
+		o.rule(store.Note{ID: fmt.Sprintf("N-80%02d", i), Title: "Assunto sem relação"})
+	}
+	o.rule(store.Note{ID: "N-9001", Title: "Estorno", Gist: "máscara", Components: []string{"auth", "data"}})
+	o.write("content/notes/N-9001.md", "# Estorno\n\ncpf telefone endereço bairro\n")
+	o.rule(store.Note{ID: "N-9002", Title: "Sessão", Components: []string{"auth"}})
+	o.rule(store.Note{ID: "N-9000", Title: "Estorno", Components: []string{"auth"}, State: domain.NoteSuperseded})
+	o.write("entities/notes/N-9010.json", `{"id":"N-9010\n## fake","title":"Estorno","state":"active"}`)
+	o.write("content/notes/N-9010.md", "# Estorno\n")
+	o.publish()
+	dir := linkedReader(t, o.base("plat"))
+	refresh(t, dir, o.base("plat"))
 	bases, _ := OpenBases(dir)
-
+	card(t, repo, "Validar cpf", "# S\n\ncpf telefone endereço bairro máscara estorno\n", bases...)
 	p := linkedPack(t, repo, "F-0002", 0, PackCut{}, bases)
-	want := []string{"plat:N-9007", "plat:N-9008", "plat:N-9009"}
-	if got := linkedIDs(p); !slices.Equal(got, want) {
-		t.Fatalf("linked = %v, want %v\n%s", got, want, p.Text())
+	if got := linkedIDs(p); !slices.Equal(got, []string{"plat:N-9001"}) {
+		t.Fatalf("linked = %v\n%s", got, p.Text())
 	}
-	if words := strings.Split(p.Linked[0].Why, ", "); len(words) != linkedWords {
-		t.Errorf("words = %q", p.Linked[0].Why)
+	why := p.Linked[0].Why
+	if !strings.HasPrefix(why, "component data, text: ") || len(strings.Split(why, ", ")) != 1+linkedWords ||
+		!strings.Contains(why, "estorno") || !strings.Contains(why, "máscara") {
+		t.Errorf("why = %q", why)
 	}
-	// A broad word alone is nothing, however much of the text it is.
-	o.write("content/features/F-0002/spec.md", "# S\n")
-	card.Title, card.Components = "Formulário", nil
-	if err := store.SaveFeature(repo, card); err != nil {
+}
+
+// F-0765 crit. 2: a card with no spec asks with the document of its stage.
+func TestLinkedContextCardWithNoSpec(t *testing.T) {
+	repo := linkedCardRepo(t)
+	b := choiceBase(t, "plat", "", store.Note{ID: "N-9001", Title: "Estorno de cobrança"})
+	f, err := store.LoadFeature(repo, "F-0002")
+	if err != nil {
 		t.Fatal(err)
 	}
-	if got := linkedIDs(linkedPack(t, repo, "F-0002", 0, PackCut{}, bases)); got != nil {
-		t.Errorf("by a broad word = %v", got)
+	f.State, f.Title = domain.StateInDevelopment, "Zzz"
+	if err := store.SaveFeature(repo, f); err != nil {
+		t.Fatal(err)
 	}
-	if why := p.Linked[1].Why; why != "component data" {
-		t.Errorf("rarest = %q", why)
+	if err := os.Remove(filepath.Join(repo, "content", "features", "F-0002", "spec.md")); err != nil {
+		t.Fatal(err)
+	}
+	linkedOwner{t: t, clone: repo}.write("content/features/F-0002/plan.md", "# P\n\nO estorno.\n")
+	if got := linkedIDs(linkedPack(t, repo, "F-0002", 0, PackCut{}, []Base{b})); !slices.Equal(got, []string{"plat:N-9001"}) {
+		t.Errorf("linked = %v", got)
+	}
+}
+
+// F-0765 crit. 7: only the lines the block would have held are said to be left
+// out, and none when the budget leaves no block.
+func TestLinkedContextLeftOutOnlyWhatWouldShow(t *testing.T) {
+	repo := linkedCardRepo(t)
+	var notes []store.Note
+	for _, id := range []string{"N-9001", "N-9002", "N-9003", "N-9004"} {
+		notes = append(notes, store.Note{ID: id, Title: "Máscara do cpf " + id})
+	}
+	b := choiceBase(t, "plat", "", notes...)
+	noisy := PackCut{OwnNoise: map[string]bool{"plat:N-9002": true, "plat:N-9004": true}}
+	p := linkedPack(t, repo, "F-0002", 0, noisy, []Base{b})
+	if got := linkedIDs(p); !slices.Equal(got, []string{"plat:N-9001", "plat:N-9003"}) {
+		t.Errorf("linked = %v", got)
+	}
+	if !slices.Equal(p.LinkedLeftOut, []string{"plat:N-9002"}) {
+		t.Errorf("left out = %v, want the one --all would show", p.LinkedLeftOut)
+	}
+	if cut := linkedPack(t, repo, "F-0002", 1, noisy, []Base{b}); cut.LinkedLeftOut != nil {
+		t.Errorf("no block, left out = %v", cut.LinkedLeftOut)
+	}
+}
+
+// F-0765 crit. 1: text of a base has no control character and no endless line.
+func TestLinkedContextTextOfABase(t *testing.T) {
+	repo := linkedCardRepo(t)
+	b := choiceBase(t, "plat", "", store.Note{ID: "N-9001", Title: "Estorno\x1b[2K\x07 \u202eoculto " + strings.Repeat("x", 400), Gist: strings.Repeat("y", 400)})
+	got := card(t, repo, "Estorno", "# S\n\nestorno\n", b)
+	if len(got) != 1 {
+		t.Fatalf("linked = %v", got)
+	}
+	p := linkedPack(t, repo, "F-0002", 0, PackCut{}, []Base{b})
+	it := p.Linked[0]
+	if strings.ContainsAny(it.Title, "\x1b\x07\u202e") || len([]rune(it.Title)) > baseLineMax+1 || !strings.HasSuffix(it.Title, "…") || len([]rune(it.Gist)) > baseLineMax+1 {
+		t.Errorf("title = %q gist = %d", it.Title, len(it.Gist))
 	}
 }
 

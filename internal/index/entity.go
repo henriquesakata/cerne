@@ -369,34 +369,8 @@ func coverageRank(db *sql.DB, terms []string, filter string, asked bool) ([]Enti
 	return res, covered, match, nil
 }
 
-// titleHits counts the terms whose word, or stem as a prefix, is in title
-// (camelCase parts included).
-func titleHits(title string, terms []string) int {
-	var words []string
-	for _, tok := range identifier.FindAllString(title, -1) {
-		words = append(words, slug.Fold(tok))
-		if parts := splitCamel(tok); len(parts) > 1 {
-			for _, p := range parts {
-				words = append(words, slug.Fold(p))
-			}
-		}
-	}
-	for _, tok := range strings.FieldsFunc(slug.Fold(title), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) }) {
-		words = append(words, tok)
-	}
-	n := 0
-	for _, t := range terms {
-		f := slug.Fold(t)
-		s := stem(f)
-		for _, w := range words {
-			if w == f || (s != f && strings.HasPrefix(w, s)) {
-				n++
-				break
-			}
-		}
-	}
-	return n
-}
+// titleHits counts the terms that are in title (TermsIn).
+func titleHits(title string, terms []string) int { return len(TermsIn(title, terms)) }
 
 // rankedRow is a matching document in bm25 order, without its snippet.
 type rankedRow struct {
@@ -505,4 +479,78 @@ func rankDoc(doc string) int {
 		return r
 	}
 	return len(docOrder)
+}
+
+// NoteScore is an active note and how well a text matches it: the higher, the
+// better, comparable inside one index alone.
+type NoteScore struct {
+	ID    string
+	Score float64
+}
+
+// noteScoresSQL is the bm25 of each document of an active note, the columns
+// weighing as in entityRowsSQL.
+var noteScoresSQL = fmt.Sprintf(`SELECT entity_id, -bm25(docs, 1.0, 0, 0, 0, %g, 1.0, 0, 0) AS score
+	FROM docs WHERE docs MATCH ?%s ORDER BY score DESC, entity_id`, titleWeight, activeNotes)
+
+// RankNotes is every active note that holds one of the first maxTerms words of
+// query, by the bm25 of its best document, in one query (F-0765); terms are
+// those words. The questions are not read. The index is opened read-only,
+// never built: a missing one answers nothing.
+func RankNotes(dbPath, query string, maxTerms int) (notes []NoteScore, terms []string, err error) {
+	terms = searchTerms(query)
+	if len(terms) == 0 {
+		return nil, nil, nil
+	}
+	terms = terms[:min(len(terms), maxTerms)]
+	db, err := openReadOnly(dbPath)
+	if db == nil || err != nil {
+		return nil, terms, err
+	}
+	defer db.Close()
+	parts := make([]string, len(terms))
+	for i, t := range terms {
+		parts[i] = termQuery(t)
+	}
+	rows, err := db.Query(noteScoresSQL, unasked+"("+strings.Join(parts, " OR ")+")")
+	if err != nil {
+		return nil, terms, wrapBusy(err)
+	}
+	defer rows.Close()
+	seen := map[string]bool{}
+	for rows.Next() {
+		var n NoteScore
+		if err := rows.Scan(&n.ID, &n.Score); err != nil {
+			return nil, terms, err
+		}
+		if !seen[n.ID] { // its best document comes first
+			seen[n.ID] = true
+			notes = append(notes, n)
+		}
+	}
+	return notes, terms, wrapBusy(rows.Err())
+}
+
+// TermsIn is the terms whose word, or stem as a prefix, is in text (camelCase
+// parts included), in the order given.
+func TermsIn(text string, terms []string) []string {
+	var words []string
+	for _, tok := range identifier.FindAllString(text, -1) {
+		words = append(words, slug.Fold(tok))
+		if parts := splitCamel(tok); len(parts) > 1 {
+			for _, p := range parts {
+				words = append(words, slug.Fold(p))
+			}
+		}
+	}
+	words = append(words, strings.FieldsFunc(slug.Fold(text), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) })...)
+	var held []string
+	for _, t := range terms {
+		f := slug.Fold(t)
+		s := stem(f)
+		if slices.ContainsFunc(words, func(w string) bool { return w == f || s != f && strings.HasPrefix(w, s) }) {
+			held = append(held, t)
+		}
+	}
+	return held
 }

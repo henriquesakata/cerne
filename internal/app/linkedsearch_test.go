@@ -248,3 +248,17 @@ func TestLinkedIndexFailure(t *testing.T) {
 		}
 	}
 }
+
+// F-0765 crit. 1: a base's title in a search has no control character either,
+// and no endless line.
+func TestLinkedSearchTextOfABase(t *testing.T) {
+	bases, _, _ := searchedBases(t, []string{"plat"}, map[string][]string{"plat": {"masked input \x1b[2K\x07 " + strings.Repeat("z", 400)}})
+	got := SearchBases(bases, "masked input", 3, 6)
+	if len(got) != 1 || len(got[0].Items) != 1 {
+		t.Fatalf("groups = %+v", got)
+	}
+	r := got[0].Items[0]
+	if strings.ContainsAny(r.Title+r.Snippet, "\x1b\x07") || len([]rune(r.Title)) > baseLineMax+1 {
+		t.Errorf("title = %q snippet = %q", r.Title, r.Snippet)
+	}
+}

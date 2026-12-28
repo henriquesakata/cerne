@@ -4,6 +4,8 @@ import (
 	"cmp"
 	"fmt"
 	"maps"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -14,24 +16,19 @@ import (
 )
 
 // The block of the linked bases in the task package (F-0765): a few of their
-// notes, apart from the neighbourhood, chosen by the card's component and by
-// its title and problem.
+// notes, apart from the neighbourhood, those each base's own index ranks best
+// for the card's title and spec.
 
-// The cuts of the choice, to be moved after the measure of the spec's
-// criterion 11.
+// The cuts of the choice.
 const (
-	// linkedLines caps the lines of all the bases together.
-	linkedLines = 5
-	// linkedTextAlone is the part of the text's weight a note that shares no
-	// component must cover, with one word that is not broad: the floor of
-	// index.SearchCurrent. Higher drops more of the lines by text alone.
-	linkedTextAlone = 0.2
-	// linkedTextShared is the same part for a note that shares a component:
-	// any word will do. Below it the note counts as sharing the component only.
-	linkedTextShared = 0.0
-	// linkedByComponentAlone fills the places left with notes that share a
-	// component and hold no word of the text; false drops that step.
-	linkedByComponentAlone = true
+	// linkedTerms caps the distinct words of the title and spec asked for.
+	linkedTerms = 128
+	// linkedPerBase caps the lines of one base, linkedLines those of all.
+	linkedPerBase = 3
+	linkedLines   = 5
+	// linkedScoreShare: a line leaves when its score is below this part of the
+	// best of its base. Scores of two indexes are never compared.
+	linkedScoreShare = 0.6
 	// linkedWords caps the words a line names as its reason.
 	linkedWords = 3
 )
@@ -52,22 +49,50 @@ type LinkedItem struct {
 	Why        string `json:"why"`
 }
 
-// baseCandidate is a note of a base that may take a line: step 0 is by text
-// and component, 1 by text, 2 by component.
+// baseCandidate is a note of a base that may take a line.
 type baseCandidate struct {
-	id           string // with the base's name
-	base         Base
-	note         store.Note
-	why, context string
-	step         int
+	id      string // with the base's name
+	base    Base
+	note    store.Note
+	tag     string // the rarest component it shares with the card
+	context string
+	terms   []string              // the words asked for
+	df      func() map[string]int // in how many titles and gists of the base
 }
+
+// noteHead is the text of a note a reader of its line sees.
+func noteHead(n store.Note) string { return n.Title + "\n" + n.Gist }
 
 // item is the candidate as its line: built only for the ones listed, since it
 // reads the base.
 func (c baseCandidate) item() LinkedItem {
 	return LinkedItem{ID: c.id, Base: c.base.Name, Kind: "note", Title: baseLine(c.base.Name, c.note.Title),
 		State: string(c.note.State), Gist: baseLine(c.base.Name, c.note.Gist),
-		Unreviewed: NoteUnreviewed(c.base.RepoDir, c.note), Why: c.why}
+		Unreviewed: NoteUnreviewed(c.base.RepoDir, c.note), Why: c.why()}
+}
+
+// why names the shared component and the words that matched: those of the title
+// or gist first, then the rarest among the base's titles and gists.
+func (c baseCandidate) why() string {
+	var why []string
+	if c.tag != "" {
+		why = append(why, "component "+c.tag)
+	}
+	head := index.TermsIn(noteHead(c.note), c.terms)
+	body, _ := os.ReadFile(filepath.Join(c.base.RepoDir, "content", "notes", c.note.ID+".md")) // none: the title's words
+	words := index.TermsIn(noteHead(c.note)+"\n"+withoutFrontmatter(string(body)), c.terms)
+	if len(words) > 0 {
+		df := c.df()
+		in := func(w string) int {
+			if slices.Contains(head, w) {
+				return 0
+			}
+			return 1
+		}
+		slices.SortStableFunc(words, func(a, b string) int { return cmp.Or(cmp.Compare(in(a), in(b)), cmp.Compare(df[a], df[b])) })
+		why = append(why, "text: "+strings.Join(words[:min(len(words), linkedWords)], ", "))
+	}
+	return strings.Join(why, ", ")
 }
 
 // LinkedNotes is what the linked bases hold for one card.
@@ -77,7 +102,8 @@ type LinkedNotes struct {
 	Failed []BaseGroup
 
 	order, notices []string
-	candidates     []baseCandidate
+	// ranked are the candidates of each base, best first.
+	ranked [][]baseCandidate
 }
 
 // RankLinkedNotes reads each base for card id, no lock and no network; notices
@@ -92,8 +118,12 @@ func RankLinkedNotes(repoDir, id string, bases []Base, notices []string) LinkedN
 	if err != nil {
 		return r
 	}
-	query := t.f.Title + "\n" + problemParagraph(t.docs["spec"])
-	found := make([][]baseCandidate, len(bases))
+	doc, ok := t.docs["spec"]
+	if !ok {
+		doc = t.docs[StageDoc(t.f.State, slices.Collect(maps.Keys(t.docs)))]
+	}
+	query := t.f.Title + "\n" + withoutFrontmatter(doc)
+	r.ranked = make([][]baseCandidate, len(bases))
 	failed := make([]*BaseGroup, len(bases))
 	var wg sync.WaitGroup
 	for i, b := range bases {
@@ -109,7 +139,7 @@ func RankLinkedNotes(repoDir, id string, bases []Base, notices []string) LinkedN
 				failed[i] = &BaseGroup{Base: b.Name, Failed: true, IndexFailed: indexFailure(err),
 					Notice: fmt.Sprintf("base %s was not consulted: its copy could not be searched: %s", b.Name, baseLine(b.Name, err.Error()))}
 			}
-			found[i] = c
+			r.ranked[i] = c
 		}()
 	}
 	wg.Wait()
@@ -123,24 +153,40 @@ func RankLinkedNotes(repoDir, id string, bases []Base, notices []string) LinkedN
 		if failed[i] != nil {
 			r.Failed = append(r.Failed, *failed[i])
 		}
-		r.candidates = append(r.candidates, found[i]...)
 	}
-	// The bases come in the configured order, which a stable sort keeps.
-	slices.SortStableFunc(r.candidates, func(a, b baseCandidate) int { return cmp.Compare(a.step, b.step) })
 	return r
 }
 
-// baseLine is text of a base on one line, its ids named: it comes from outside
-// the project and cannot pose as a line of the answer.
-func baseLine(base, text string) string {
-	return domain.QualifyIDs(base, strings.Join(strings.Fields(text), " "))
+// baseLineMax caps the characters of a title or gist of a base.
+const baseLineMax = 300
+
+// plainLine is text from outside the project on one line: no control character,
+// line separator or bidi control, so it cannot pose as, or rewrite, a line of
+// the answer.
+func plainLine(text string) string {
+	return strings.Join(strings.Fields(strings.Map(func(r rune) rune {
+		if nameBreaking(r) {
+			return ' '
+		}
+		return r
+	}, text)), " ")
 }
 
-// linkedOf is the candidates of one base: its matches by rank, then those of
-// the component alone, the rarest component first. components are the card's,
-// compared as they are with the note's: two vocabularies, no mapping.
+// baseLine is plainLine of a base's text, clipped, its ids named.
+func baseLine(base, text string) string {
+	text = plainLine(text)
+	if r := []rune(text); len(r) > baseLineMax {
+		text = string(r[:baseLineMax]) + "…"
+	}
+	return domain.QualifyIDs(base, text)
+}
+
+// linkedOf is the candidates of one base, best first: the active notes its
+// index ranks for query, the list's components applied before the cut by
+// score. components are the card's, compared as they are with the note's: two
+// vocabularies, no mapping.
 func linkedOf(b Base, query string, components []string) ([]baseCandidate, error) {
-	matches, err := index.MatchActiveNotes(b.IndexPath, query)
+	ranked, terms, err := index.RankNotes(b.IndexPath, query, linkedTerms)
 	if err != nil {
 		return nil, err
 	}
@@ -161,6 +207,15 @@ func linkedOf(b Base, query string, components []string) ([]baseCandidate, error
 			use[c]++
 		}
 	}
+	df := sync.OnceValue(func() map[string]int {
+		out := map[string]int{}
+		for _, n := range byID {
+			for _, w := range index.TermsIn(noteHead(n), terms) {
+				out[w]++
+			}
+		}
+		return out
+	})
 	// shared is the rarest component n shares with the card; "" for a note
 	// only for its subject, which a component does not bring.
 	shared := func(n store.Note) string {
@@ -175,56 +230,50 @@ func linkedOf(b Base, query string, components []string) ([]baseCandidate, error
 		}
 		return tag
 	}
-	line := func(n store.Note, step int, tag string, words []string) baseCandidate {
-		context, why := byText, []string{}
-		if tag != "" {
-			context = "component:" + tag
-			why = append(why, "component "+tag)
-		}
-		if len(words) > 0 {
-			why = append(why, "text: "+strings.Join(words[:min(len(words), linkedWords)], ", "))
-		}
-		return baseCandidate{id: b.Name + ":" + n.ID, base: b, note: n, why: strings.Join(why, ", "), context: context, step: step}
-	}
 	var out []baseCandidate
-	taken := map[string]bool{}
-	for _, m := range matches {
-		n, ok := byID[m.ID]
+	best := 0.0
+	for _, hit := range ranked {
+		n, ok := byID[hit.ID]
 		if !ok {
 			continue
 		}
-		switch tag := shared(n); {
-		case tag != "" && m.Share >= linkedTextShared:
-			out = append(out, line(n, 0, tag, m.Words))
-		case tag == "" && m.Narrow && m.Share >= linkedTextAlone:
-			out = append(out, line(n, 1, "", m.Words))
-		default:
-			continue
+		if best == 0 {
+			best = hit.Score
 		}
-		taken[m.ID] = true
-	}
-	if !linkedByComponentAlone {
-		return out, nil
-	}
-	ids := slices.Collect(maps.Keys(byID))
-	slices.SortFunc(ids, func(a, b string) int {
-		x, y := shared(byID[a]), shared(byID[b])
-		return cmp.Or(cmp.Compare(use[x], use[y]), cmp.Compare(x, y), cmp.Compare(a, b))
-	})
-	for _, id := range ids {
-		if tag := shared(byID[id]); tag != "" && !taken[id] {
-			out = append(out, line(byID[id], 2, tag, nil))
+		if hit.Score < linkedScoreShare*best {
+			break
 		}
+		c := baseCandidate{id: b.Name + ":" + n.ID, base: b, note: n, tag: shared(n), context: byText, terms: terms, df: df}
+		if c.tag != "" {
+			c.context = "component:" + c.tag
+		}
+		out = append(out, c)
 	}
 	return out, nil
+}
+
+// inTurns takes the first line of each base in the configured order, then the
+// second of each, then the third, until linkedLines.
+func inTurns(bases [][]baseCandidate) []baseCandidate {
+	var out []baseCandidate
+	for turn := range linkedPerBase {
+		for _, b := range bases {
+			if turn < len(b) && len(out) < linkedLines {
+				out = append(out, b[turn])
+			}
+		}
+	}
+	return out
 }
 
 // Contexts is the context each line would be delivered under, by id: what
 // PackNoteCut groups the answers by.
 func (r LinkedNotes) Contexts() map[string]string {
 	out := map[string]string{}
-	for _, c := range r.candidates {
-		out[c.id] = c.context
+	for _, base := range r.ranked {
+		for _, c := range base {
+			out[c.id] = c.context
+		}
 	}
 	return out
 }
@@ -240,17 +289,12 @@ func (p *TaskPack) addLinked(cut PackCut, budget int) {
 	for _, g := range r.Failed {
 		p.LinkedNotices = append(p.LinkedNotices, g.Notice)
 	}
-	// What the card itself called noise, or a group of cards did for a line its
-	// component brought (F-0743).
-	var in []baseCandidate
-	for _, c := range r.candidates {
-		if cut.OwnNoise[c.id] || c.context != byText && cut.Cut[c.id].Noise {
-			p.LinkedLeftOut = append(p.LinkedLeftOut, c.id)
-			continue
-		}
-		in = append(in, c)
+	// Noise: what the card itself called so, or a group of cards did for a
+	// line its component brought (F-0743).
+	noise := func(c baseCandidate) bool {
+		return cut.OwnNoise[c.id] || c.context != byText && cut.Cut[c.id].Noise
 	}
-	// Inside a step: what helped in that component, then the rest, then what
+	// Inside a base: what helped in that component, then the rest, then what
 	// was left unread.
 	group := func(c baseCandidate) int {
 		if cut.Helped[NoteContext{Note: c.id, Context: c.context}] {
@@ -261,13 +305,28 @@ func (p *TaskPack) addLinked(cut PackCut, budget int) {
 		}
 		return 1
 	}
-	slices.SortStableFunc(in, func(a, b baseCandidate) int {
-		return cmp.Or(cmp.Compare(a.step, b.step), cmp.Compare(group(a), group(b)))
-	})
+	var kept [][]baseCandidate
+	for _, base := range r.ranked {
+		in := slices.DeleteFunc(slices.Clone(base), noise)
+		slices.SortStableFunc(in, func(a, b baseCandidate) int { return cmp.Compare(group(a), group(b)) })
+		kept = append(kept, in)
+	}
 	var lines []LinkedItem
-	for _, c := range in[:min(len(in), linkedLines)] {
+	for _, c := range inTurns(kept) {
 		lines = append(lines, c.item())
 	}
+	// Left out is what the block would hold with no answer, as --all prints it.
+	all := inTurns(r.ranked)
+	leftOut := func(of []baseCandidate) []string {
+		var ids []string
+		for _, c := range of {
+			if noise(c) {
+				ids = append(ids, c.id)
+			}
+		}
+		return ids
+	}
+	p.LinkedLeftOut = leftOut(all)
 	keep := func(n int) {
 		p.Linked = lines[:n]
 		if n < len(lines) {
@@ -279,11 +338,15 @@ func (p *TaskPack) addLinked(cut PackCut, budget int) {
 	}
 	if p.Omitted != nil { // the project's own lines were cut: no room for others
 		keep(0)
+		p.LinkedLeftOut = nil // --all under this budget prints no block either
 		return
 	}
 	for n := len(lines); ; n-- {
 		p.Omitted = nil
 		if keep(n); n == 0 || len(p.Text()) <= budget*4 {
+			if n < len(lines) { // --all would be cut as short
+				p.LinkedLeftOut = leftOut(all[:min(n, len(all))])
+			}
 			return
 		}
 	}
