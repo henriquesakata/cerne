@@ -35,7 +35,20 @@ func SplitQualifiedID(s string) (base, id string, ok bool) {
 // inside an address (://) or a path (after "/") is left as it is.
 func QualifyIDs(base, text string) string {
 	var b strings.Builder
-	done, last := 0, -1 // copied up to here; where the last qualified id ended
+	done := 0
+	for _, id := range idsToQualify(text) {
+		b.WriteString(text[done:id[0]])
+		b.WriteString(base + ":")
+		done = id[0]
+	}
+	b.WriteString(text[done:])
+	return b.String()
+}
+
+// idsToQualify is where in text the ids are that QualifyIDs names, each with
+// the chain of names it already has: the one place that says which they are.
+func idsToQualify(text string) (ids [][2]int) {
+	last := -1 // where the last one ended
 	for _, m := range textIDRe.FindAllStringIndex(text, -1) {
 		start, end := m[0], m[1]
 		after := end
@@ -50,9 +63,7 @@ func QualifyIDs(base, text string) string {
 		if open > 0 && !jsonEscapeRe.MatchString(before[max(0, open-6):]) {
 			switch c := text[open-1]; {
 			case c == '/':
-				// A list of ids (F-0001/F-0002, a highlight closing on the
-				// first one included) is not a path.
-				if last != open-1 && (last < 0 || text[last:open-1] != "»") {
+				if last != open-1 { // a list of ids (F-0001/F-0002) is not a path
 					continue
 				}
 			case isIDByte(c) || c == '-':
@@ -63,9 +74,56 @@ func QualifyIDs(base, text string) string {
 		if last != open-1 && strings.Contains(before[strings.LastIndexAny(before, " \t\r\n\"'(<\\")+1:], "://") {
 			continue
 		}
-		b.WriteString(text[done:start])
-		b.WriteString(base + ":")
-		done, last = start, end
+		ids = append(ids, [2]int{start, end})
+		last = end
+	}
+	return ids
+}
+
+// QualifyMarkedIDs is QualifyIDs over a search snippet, whose highlight marks
+// («») fall anywhere, inside an id too: the ids are found in the text without
+// them, and each mark goes back where it was, those inside an id to its edges.
+func QualifyMarkedIDs(base, snippet string) string {
+	type mark struct {
+		at int // in the text without marks
+		r  rune
+	}
+	var plain strings.Builder
+	var marks []mark
+	for _, r := range snippet {
+		if r == '«' || r == '»' {
+			marks = append(marks, mark{plain.Len(), r})
+		} else {
+			plain.WriteRune(r)
+		}
+	}
+	text := plain.String()
+	var b strings.Builder
+	done, next := 0, 0 // copied up to here; the first mark still to place
+	put := func(at int, s string) {
+		b.WriteString(text[done:at])
+		b.WriteString(s)
+		done = at
+	}
+	for _, id := range idsToQualify(text) {
+		for ; next < len(marks) && marks[next].at <= id[0]; next++ {
+			put(marks[next].at, string(marks[next].r))
+		}
+		var inside []rune
+		for ; next < len(marks) && marks[next].at < id[1]; next++ {
+			// A highlight that closes and reopens inside the id is one.
+			if n := len(inside); n > 0 && inside[n-1] == '»' && marks[next].r == '«' {
+				inside = inside[:n-1]
+				continue
+			}
+			inside = append(inside, marks[next].r)
+		}
+		open := strings.Repeat("«", strings.Count(string(inside), "«"))
+		put(id[0], open+base+":")
+		put(id[1], strings.Repeat("»", strings.Count(string(inside), "»")))
+	}
+	for ; next < len(marks); next++ {
+		put(marks[next].at, string(marks[next].r))
 	}
 	b.WriteString(text[done:])
 	return b.String()
@@ -120,25 +178,4 @@ func CitesBase(base, text string) bool {
 		}
 	}
 	return false
-}
-
-// markedIDRe is an id as a search snippet may carry it: the highlight marks
-// («») split it where the index splits words.
-var markedIDRe = regexp.MustCompile(`«*(?i:` + FeatureIDPrefix() + `|RB|HO|CV|[DRNHCPIQW])[«»]*-[«»]*[0-9]{4,}»*`)
-
-// QualifyMarkedIDs is QualifyIDs over a search snippet: a mark that touches an
-// id moves outside the whole of it first.
-func QualifyMarkedIDs(base, snippet string) string {
-	whole := markedIDRe.ReplaceAllStringFunc(snippet, func(m string) string {
-		open, closed := strings.Count(m, "«"), strings.Count(m, "»")
-		id := strings.NewReplacer("«", "", "»", "").Replace(m)
-		if open > 0 && open >= closed {
-			id = "«" + id
-		}
-		if closed > 0 && closed >= open {
-			id += "»"
-		}
-		return id
-	})
-	return QualifyIDs(base, whole)
 }

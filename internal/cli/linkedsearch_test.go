@@ -504,3 +504,16 @@ func TestLinkedSearchStartsNoRefresh(t *testing.T) {
 		reader.ok(t, args...)
 	}
 }
+
+// F-0764 crit. 3: an id that carries another base's name keeps it in front of
+// its own, however the highlight falls.
+func TestLinkedSearchSnippetChain(t *testing.T) {
+	reader, _ := searchFixture(t, []string{"invoice number format"}, "follow ops:N-0002 first zebra")
+	for _, query := range []string{"zebra 0002", "zebra ops"} {
+		out := reader.ok(t, "search", query, "--base", "plat", "--details")
+		_, snippet, _ := strings.Cut(out, "\n  # ")
+		if !strings.Contains(snippet, "plat:ops:N-0002") {
+			t.Errorf("%q:\n%s", query, out)
+		}
+	}
+}
