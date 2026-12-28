@@ -170,19 +170,19 @@ func runNotePromote(cmd *cobra.Command, dir string, ids []string, o promoteOpts)
 	}
 	notes := make([]app.PromoteNote, len(ids))
 	for i, id := range ids {
-		notes[i] = app.PromoteNote{ID: id, As: o.as}
+		notes[i] = app.PromoteNote{ID: id, As: o.as, Force: o.force}
 	}
 	table, err := app.PromoteRows(ctx.repoDir, ctx.projDir, notes, o.to)
 	if err != nil {
 		return err
 	}
 	w := cmd.OutOrStdout()
-	printPromoteTable(w, table, o.force)
+	printPromoteTable(w, table)
 	if o.dryRun {
 		fmt.Fprintln(w, "Nothing was written (--dry-run).")
 		return nil
 	}
-	if !o.yes && !promotable(table, o.force) {
+	if !o.yes && !promotable(table) {
 		return errors.New("nothing to promote: see the reasons above")
 	}
 	if !o.yes {
@@ -197,7 +197,7 @@ func runNotePromote(cmd *cobra.Command, dir string, ids []string, o promoteOpts)
 			return nil
 		}
 	}
-	results, err := app.Promote(ctx.repoDir, ctx.projDir, table, o.force)
+	results, err := app.Promote(ctx.repoDir, ctx.projDir, table)
 	if err != nil {
 		return err
 	}
@@ -217,13 +217,13 @@ func runNotePromote(cmd *cobra.Command, dir string, ids []string, o promoteOpts)
 }
 
 // promotable reports whether a row of the table has anything to do.
-func promotable(t app.PromoteTable, force bool) bool {
-	return slices.ContainsFunc(t.Rows, func(r app.PromoteRow) bool { return r.Action == app.PromoteDone || !r.Blocked(force) })
+func promotable(t app.PromoteTable) bool {
+	return slices.ContainsFunc(t.Rows, func(r app.PromoteRow) bool { return r.Action == app.PromoteDone || !r.Blocked() })
 }
 
 // printPromoteTable prints the table; the Notes screen says each state in the
 // same words.
-func printPromoteTable(w io.Writer, t app.PromoteTable, force bool) {
+func printPromoteTable(w io.Writer, t app.PromoteTable) {
 	fmt.Fprintf(w, "Promote to %s:\n", t.Base)
 	if t.Notice != "" {
 		fmt.Fprintln(w, t.Notice)
@@ -275,7 +275,7 @@ func printPromoteTable(w io.Writer, t app.PromoteTable, force bool) {
 			switch {
 			case !p.Force:
 				fmt.Fprintf(w, "  refused: %s\n", p.Text)
-			case force:
+			case r.Force:
 				fmt.Fprintf(w, "  passed by --force: %s\n", p.Text)
 			default:
 				fmt.Fprintf(w, "  refused: %s (--force passes it)\n", p.Text)

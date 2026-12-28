@@ -2,6 +2,7 @@ package cli
 
 import (
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -376,14 +377,14 @@ func TestPromoteRefusesWhatTheTableDidNotShow(t *testing.T) {
 	reader, plat := promoteFixture(t)
 	reader.newNote(t, "every command line has a timeout", "Always.")
 	reader.newNote(t, "a rule that serves all", "Do it.")
-	seen, err := app.PromoteRows(reader.repo, reader.dir, []app.PromoteNote{{ID: "N-0001"}, {ID: "N-0002"}, {ID: "N-0003"}}, "plat")
+	seen, err := app.PromoteRows(reader.repo, reader.dir, []app.PromoteNote{{ID: "N-0001", Force: true}, {ID: "N-0002", Force: true}, {ID: "N-0003", Force: true}}, "plat")
 	if err != nil {
 		t.Fatal(err)
 	}
 	plat.baseNote(t, store.Note{ID: "N-0002", Title: "every command line has a timeout"})
 	body := "# reader rule\n\nchanged\n"
 	reader.save(t, writeIn(reader.repo, "content/notes/N-0001.md", body))
-	got, err := app.Promote(reader.repo, reader.dir, seen, true)
+	got, err := app.Promote(reader.repo, reader.dir, seen)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -410,7 +411,7 @@ func TestPromoteRefusesANoteThatNowWarns(t *testing.T) {
 	n := reader.note(t, "N-0002")
 	n.When = []string{"bash:git push"}
 	reader.save(t, func() error { return store.SaveNote(reader.repo, n) })
-	got, err := app.Promote(reader.repo, reader.dir, seen, false)
+	got, err := app.Promote(reader.repo, reader.dir, seen)
 	if err != nil || len(got) != 1 || !errors.Is(got[0].Err, app.ErrPromoteChanged) {
 		t.Fatalf("%v %+v", err, got)
 	}
@@ -456,5 +457,23 @@ func TestPromoteTableShowsTheClosestByItsWords(t *testing.T) {
 	out := reader.ok(t, "note", "promote", "N-0002", "--to", "plat", "--dry-run")
 	if !strings.Contains(out, "closest there: plat:N-0002  network calls carry a deadline (by its words)") || strings.Contains(out, "refused") {
 		t.Fatalf("table:\n%s", out)
+	}
+}
+
+// F-0767 crit. 4: accepting one note despite what is like it in the base does
+// not accept the others.
+func TestPromoteForceIsPerNote(t *testing.T) {
+	reader, plat := promoteFixture(t)
+	for i, title := range []string{"every command line has a timeout", "money is stored in cents"} {
+		plat.baseNote(t, store.Note{ID: fmt.Sprintf("N-%04d", i+2), Title: title})
+		reader.newNote(t, title, "Always.", "--force")
+	}
+	seen, err := app.PromoteRows(reader.repo, reader.dir, []app.PromoteNote{{ID: "N-0002", Force: true}, {ID: "N-0003"}}, "plat")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := app.Promote(reader.repo, reader.dir, seen)
+	if err != nil || len(got) != 2 || got[0].Err != nil || !errors.Is(got[1].Err, app.ErrPromoteRefused) {
+		t.Fatalf("%v %+v", err, got)
 	}
 }

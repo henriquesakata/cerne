@@ -33,21 +33,21 @@ func handlePromoteTable(w http.ResponseWriter, r *http.Request, repoDir, projDir
 	writeJSON(w, http.StatusOK, table)
 }
 
-// handlePromote is POST /api/notes/promote, body {"table","force"}: table is
-// the one the person saw, sent back; a row that changed is refused.
+// handlePromote is POST /api/notes/promote, body {"table"}: the one the person
+// saw, sent back with a row's force where they chose it; a row that changed is
+// refused.
 func handlePromote(w http.ResponseWriter, r *http.Request, repoDir, projDir string) {
 	if !localWrite(w, r) {
 		return
 	}
 	var req struct {
 		Table app.PromoteTable `json:"table"`
-		Force bool             `json:"force"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		writeJSON(w, http.StatusBadRequest, errorBody("invalid request body"))
 		return
 	}
-	results, err := app.Promote(repoDir, projDir, req.Table, req.Force)
+	results, err := app.Promote(repoDir, projDir, req.Table)
 	if err != nil {
 		writeJSON(w, http.StatusUnprocessableEntity, errorBody(err.Error()))
 		return

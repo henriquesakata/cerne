@@ -56,7 +56,7 @@ func (p promoting) table(t *testing.T) PromoteTable {
 
 func (p promoting) promote(t *testing.T, seen PromoteTable) PromoteResult {
 	t.Helper()
-	got, err := Promote(p.repo, p.dir, seen, false)
+	got, err := Promote(p.repo, p.dir, seen)
 	if err != nil || len(got) != 1 {
 		t.Fatalf("Promote: %+v %v", got, err)
 	}
@@ -176,7 +176,7 @@ func TestPromoteWriteRefusesADifferentNoteOfTheSameOrigin(t *testing.T) {
 		t.Fatal(err)
 	}
 	row := seen.Rows[0]
-	target, err := p.take(row, row, false, DocAuthor{})
+	target, err := p.take(row, row, DocAuthor{})
 	if !errors.Is(err, ErrPromoteRefused) {
 		t.Fatalf("take = %q %v", target, err)
 	}

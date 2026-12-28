@@ -34,6 +34,8 @@ const (
 type PromoteNote struct {
 	ID string `json:"id"`
 	As string `json:"as,omitempty"`
+	// Force creates this note despite a similar one or a near component.
+	Force bool `json:"force,omitempty"`
 }
 
 // PromoteBaseNote is a note of the base, under its qualified id.
@@ -75,8 +77,8 @@ type PromoteRow struct {
 }
 
 // Blocked reports whether the row is not taken.
-func (r PromoteRow) Blocked(force bool) bool {
-	return slices.ContainsFunc(r.Refusals, func(p PromoteRefusal) bool { return !force || !p.Force })
+func (r PromoteRow) Blocked() bool {
+	return slices.ContainsFunc(r.Refusals, func(p PromoteRefusal) bool { return !r.Force || !p.Force })
 }
 
 // PromoteTable is the table for one base.

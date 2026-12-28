@@ -55,7 +55,7 @@ func (r PromoteResult) Line(base string) string {
 // Promote takes to the base the rows of a table the person saw. Each row is
 // made again first: one that is no longer what was seen is refused, and the
 // others go on. A person's act: the caller checks it.
-func Promote(repoDir, projDir string, seen PromoteTable, force bool) ([]PromoteResult, error) {
+func Promote(repoDir, projDir string, seen PromoteTable) ([]PromoteResult, error) {
 	p, err := newPromotion(repoDir, projDir, seen.Base)
 	if err != nil {
 		return nil, err
@@ -80,10 +80,10 @@ func Promote(repoDir, projDir string, seen PromoteTable, force bool) ([]PromoteR
 		switch {
 		case row.Action == PromoteDone:
 			res.Target = row.Target.ID
-		case row.Blocked(force):
+		case row.Blocked():
 			var why []string
 			for _, r := range row.Refusals {
-				if !force || !r.Force {
+				if !row.Force || !r.Force {
 					why = append(why, r.Text)
 				}
 			}
@@ -91,7 +91,7 @@ func Promote(repoDir, projDir string, seen PromoteTable, force bool) ([]PromoteR
 		case changedSince(p.base.Name, was, row) != nil:
 			res.Err = changedSince(p.base.Name, was, row)
 		default:
-			res.Target, res.Err = p.take(row, was, force, by)
+			res.Target, res.Err = p.take(row, was, by)
 		}
 		out = append(out, res)
 	}
@@ -127,7 +127,7 @@ func unseen(seen, now []PromoteBaseNote) string {
 }
 
 // take writes the rule of row in the base, then ends the note in the project.
-func (p promotion) take(row, was PromoteRow, force bool, by DocAuthor) (string, error) {
+func (p promotion) take(row, was PromoteRow, by DocAuthor) (string, error) {
 	n, err := p.load(row.ID)
 	if err != nil {
 		return "", err
@@ -185,7 +185,7 @@ func (p promotion) take(row, was PromoteRow, force bool, by DocAuthor) (string, 
 		}
 		origin := store.BaseRef{Backend: baseRefOf(p.projDir, p.ownURL), Branch: p.ownBranch, ID: n.ID}
 		target, err = createNoteLocked(base, noteInput{title: n.Title, body: n.body, facets: n.Facets, components: n.Components,
-			gist: n.Gist, questions: n.Questions, force: force, by: by, origin: &origin})
+			gist: n.Gist, questions: n.Questions, force: row.Force, by: by, origin: &origin})
 		if err != nil {
 			return "", err
 		}
