@@ -6,7 +6,7 @@
 <backend> is the clone of the documents repository, <transcripts> the Claude Code projects folder and
 <repository> the main checkout of the code. The three instants are RFC 3339.
 """
-import argparse, datetime, glob, json, os, re, subprocess, sys
+import argparse, datetime, glob, json, math, os, random, re, statistics, subprocess, sys
 
 INSTANT = re.compile(r"(\d{4}-\d\d-\d\d)[Tt](\d\d:\d\d:\d\d)(\.\d+)?([Zz]|[+-]\d\d:\d\d)")
 SELF = "F-0787"  # the card that built this script is never counted
@@ -14,6 +14,7 @@ LIFECYCLE = {"feature.approved", "feature.started", "feature.completed", "featur
 LEVELS = {"leve": "leve", "light": "leve", "padrao": "padrão", "padrão": "padrão", "standard": "padrão",
           "avancado": "avançado", "avançado": "avançado", "advanced": "avançado"}
 LEVEL = re.compile(r"[ \t>*_-]*(?:N(?:í|i\u0301|i)vel|Level)[*_]*[ \t]*:[*_ \t]*([^\W\d_]+)(.*)")
+BUILDER = ("runs", "turns", "tokens", "tool_calls", "calls_before_commit", "cerne_commands", "brief_bytes")
 STUBS = ("> Spec pendente", "> Plano pendente", "> Resultado pendente", "> Decisão pendente")  # internal/doccheck
 
 
@@ -108,6 +109,8 @@ class History:
 
     def __init__(self, backend):
         self.backend, self.commits, commit = backend, {}, None
+        self.blobs = subprocess.Popen(["git", "-C", backend, "cat-file", "--batch"],
+                                      stdin=subprocess.PIPE, stdout=subprocess.PIPE)
         log = self.git("-c", "core.quotePath=false", "log", "--first-parent", "--format=@%H %ct", "--name-only",
                        "--", "content/features")
         for line in log.decode().split("\n"):
@@ -131,8 +134,12 @@ class History:
         sha = next((sha for when, sha in commits if at is None or when <= at.timestamp()), None)
         if not sha:
             return b""
-        p = subprocess.run(["git", "-C", self.backend, "show", f"{sha}:{path}"], capture_output=True)
-        return p.stdout if p.returncode == 0 else b""  # the commit removed it
+        self.blobs.stdin.write(f"{sha}:{path}\n".encode())  # one git process for every document
+        self.blobs.stdin.flush()
+        answer = self.blobs.stdout.readline().split()
+        if answer[-1] == b"missing":  # the commit removed it
+            return b""
+        return self.blobs.stdout.read(int(answer[2]) + 1)[:-1]
 
 
 def card_events(backend, until):
@@ -203,6 +210,52 @@ def stops_of(counted, stopping):
     return out
 
 
+MEDIANS = ("spec_bytes_registered", "spec_bytes_start", "plan_lines_start", "approved_to_start_s", "start_to_delivery_s", *BUILDER)
+
+
+def summary_of(cards):
+    median = {}
+    for key in MEDIANS:
+        values = [row[key] for row in cards if row[key] is not None]
+        median[key] = statistics.median(values) if values else None
+    return {"counted": len(cards), "with_transcript": sum(row["transcript"] for row in cards),
+            "gauntlet": sum(row["gauntlet"] for row in cards), "rework": sum(bool(row["rework"]) for row in cards),
+            "median": median}
+
+
+def permutation_p(counted):
+    """How often a random split puts the medians of the log tokens at least as far apart as the sides do."""
+    rows = sorted((row for row in counted if row["tokens"]), key=lambda row: row["id"])
+    values = [math.log(row["tokens"]) for row in rows]
+    even = [v for row, v in zip(rows, values) if row["side"] == "even"]
+    odd = [v for row, v in zip(rows, values) if row["side"] == "odd"]
+    if not even or not odd:
+        return None
+
+    def apart(a, b):
+        return round(abs(statistics.median(a) - statistics.median(b)), 9)
+
+    observed, rng, hits = apart(even, odd), random.Random(20261228), 0
+    for _ in range(10000):
+        copy = values[:]
+        rng.shuffle(copy)
+        hits += apart(copy[:len(even)], copy[len(even):]) >= observed
+    return (hits + 1) / 10001
+
+
+def fisher_p(a, n1, c, n2):
+    """Two-sided exact test of a in n1 against c in n2, comparing whole numbers only."""
+    if not n1 or not n2:
+        return None
+    total = a + c
+
+    def ways(k):
+        return math.comb(n1, k) * math.comb(n2, total - k)
+
+    observed = ways(a)
+    return sum(w for k in range(max(0, total - n2), min(total, n1) + 1) if (w := ways(k)) <= observed) / math.comb(n1 + n2, total)
+
+
 def look_at(card, events, history, args, window, parent, runs):
     """(row, None) for a card that takes part, (None, reason) for one left out."""
     since, recruit, _ = window
@@ -261,7 +314,11 @@ def measure(args, window, runs):
         taken[row["side"]] += 1
         (counted if taken[row["side"]] <= args.per_side else past).append(row)
     open_cards = [row for delivered, row in eligible if not delivered]
-    return {"since": args.since, "recruit_until": args.recruit_until, "until": args.until,
+    summary = {side: summary_of([row for row in counted if row["side"] == side]) for side in ("even", "odd")}
+    even, odd = summary["even"], summary["odd"]
+    return {"summary": summary, "p_permutation": permutation_p(counted),
+            "p_fisher": fisher_p(even["rework"], even["counted"], odd["rework"], odd["counted"]),
+            "since": args.since, "recruit_until": args.recruit_until, "until": args.until,
             "per_side": args.per_side, "level": args.level,
             "cards": {"counted": counted, "not_delivered": open_cards, "past_limit": past},
             "excluded": excluded, "no_event": quiet, "stops": stops_of(counted, stopping)}
@@ -274,6 +331,8 @@ def cell(value):
         return ",".join(value) or "no"
     if isinstance(value, bool):
         return "yes" if value else "no"
+    if isinstance(value, float) and value.is_integer():
+        value = int(value)
     return str(value).replace("|", "\\|")
 
 
@@ -301,6 +360,16 @@ def as_text(data):
                                          [[
             "no transcript" if key == "runs" and not row["transcript"] else row.get(key) for _, key in COLUMNS]
             for row in data["cards"][group]])]
+    even, odd = data["summary"]["even"], data["summary"]["odd"]
+    names = {key: name for name, key in COLUMNS}
+    body = [["counted cards", even["counted"], odd["counted"]],
+            ["with a transcript", even["with_transcript"], odd["with_transcript"]],
+            ["with a Gauntlet record", even["gauntlet"], odd["gauntlet"]],
+            ["with rework", even["rework"], odd["rework"]]]
+    body += [[f"{names[key]} (median)", even["median"][key], odd["median"][key]] for key in MEDIANS]
+    out += ["\n## Summary\n", table(["measure", "even", "odd"], body), ""]
+    out += [f"{name}: p = {'n/a' if data[key] is None else format(data[key], '.4f')}"
+            for name, key in (("permutation test on weighted tokens", "p_permutation"), ("Fisher exact test on rework", "p_fisher"))]
     out += ["\n## Excluded\n", table(["card", "reason"], [[e["id"], e["reason"]] for e in data["excluded"]]),
             f"\n{data['no_event']} cards with no lifecycle event in the window"]
     out += ["\n## Stop rules\n", table(["rule", "card", "at"], [[s["rule"], s["card"], s["at"]] for s in data["stops"]])]
@@ -318,7 +387,6 @@ CERNE = re.compile(PREFIX + r"cerne(?![\w./=-])")
 THROWAWAY = re.compile(r"\bCERNE_(?:CACHE|CONFIG)_DIR=")
 DIR_FLAG = re.compile(r"(?<!\S)--dir(?![^\s=])")
 WEIGHTS = {"input_tokens": 1, "cache_creation_input_tokens": 1.25, "cache_read_input_tokens": 0.1, "output_tokens": 5}
-BUILDER = ("runs", "turns", "tokens", "tool_calls", "calls_before_commit", "cerne_commands", "brief_bytes")
 
 
 def bare(command):

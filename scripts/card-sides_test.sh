@@ -204,6 +204,13 @@ check("the first delivered count, in delivery order", list(rows(out)), ["F-9004"
 check("past the limit", list(rows(out, "past_limit")), ["F-9002"])
 check("started and not delivered by --until", list(rows(out, "not_delivered")), ["F-9001", "F-9008"])
 
+# decision 4: deliveries of the same second keep their order, whatever the fraction digits
+w = World()
+w.transcript("unrelated", t(1))
+card(w, "F-9002", delivered="2026-01-13T12:00:00.9Z")
+card(w, "F-9004", delivered="2026-01-13T12:00:00.250000001Z")
+check("the order of delivery is below the second", list(rows(report(w.build(), "--per-side", "1"))), ["F-9004"])
+
 # F-0787 crit. 15
 w = World()
 w.transcript("unrelated", t(1))
@@ -335,7 +342,7 @@ CASES = [  # command, cerne commands, has a commit
     ("CERNE_CACHE_DIR=/t cerne push", 0, False),
     ("export CERNE_CONFIG_DIR=\"$T/c\"\ncerne push\ncerne lint", 0, False),  # decision 7: the whole call
     ("cerne push --dir /t && cerne lint", 1, False),
-    ("ls # it's here\ncerne push", 1, False),  # decision 6
+    ("ls # it's here\ncerne push # that's all", 1, False),  # decision 6
     ("echo hi # x; cerne push", 0, False),
     ("( cerne push ); if cerne x; then :; fi; env A=1 cerne push; git -c a=b commit", 0, False),  # decision 8
     ('git commit -m "$(cat <<\'EOF\'\nit\'s done\nEOF\n)" && cerne push', 1, True),
@@ -350,6 +357,48 @@ out = rows(report(w))
 for n, (command, count, commits) in enumerate(CASES):
     row = out.get(f"F-{9100 + 2 * n}", {})
     check(f"shell: {command!r}", (row.get("cerne_commands"), row.get("calls_before_commit")), (count, 0 if commits else None))
+
+# F-0787 crit. 18
+def built(w, tokens):
+    """One delivered card per (number, weighted tokens) pair; no tokens, no transcript."""
+    w.transcript("unrelated", t(1))
+    for n, value in tokens:
+        card(w, f"F-{n}")
+        if value:
+            w.transcript(f"Build F-{n}", t(12), [said(t(12), f"m{n}", (value, 0, 0, 0))])
+    return w.build()
+
+
+w = built(World(), [(9001, 300), (9002, 100), (9003, 500), (9004, 150), (9005, 600), (9006, 400), (9007, 0)])
+out = report(w)
+# Computed apart from the script, from the spec's definition: the logs of 300, 100, 500, 150, 600, 400 in that
+# (id) order, Random(20261228).shuffle of a copy 10000 times, the first 3 as the even side: 2079 draws reach
+# |median difference| = ln(500/150), so p = 2080/10001. Exhaustive check: 4 of the 20 splits do (0.2).
+check("the permutation p, without the card that has no transcript", round(out.get("p_permutation") or 0, 6), round(2080 / 10001, 6))
+summary = out.get("summary", {})
+check("counted, with transcript and Gauntlet record by side",
+      [pick(summary.get(s), "counted", "with_transcript", "gauntlet", "rework") for s in ("even", "odd")],
+      [(3, 3, 0, 0), (4, 3, 0, 0)])
+check("medians by side", [pick(summary.get(s, {}).get("median"), "tokens", "turns", "start_to_delivery_s") for s in ("even", "odd")],
+      [(150, 1, 86400), (500, 1, 86400)])
+check("the same input gives the same output", (w.run().stdout, w.run("--json").stdout), (w.run().stdout, w.run("--json").stdout))
+check("the text has the summary and both p", all(x in w.run().stdout for x in
+      ("| counted cards | 3 | 4 |", "| weighted tokens (median) | 150 | 500 |", "permutation test on weighted tokens: p = 0.2080",
+       "Fisher exact test on rework: p = 1.0000")), True)
+out = report(built(World(), [(9001, 10), (9002, 10), (9003, 20), (9004, 20)]))
+check("equal sides give p = 1", out.get("p_permutation"), 1)
+out = report(built(World(), [(9002, 10)]))
+check("an empty side gives no p", pick(out, "p_permutation", "p_fisher"), (None, None))
+w = World()
+w.transcript("unrelated", t(1))
+for i in range(20):
+    for number, limit in ((9300 + 2 * i, 8), (9301 + 2 * i, 16)):
+        card(w, f"F-{number}")
+        if i < limit:
+            w.event(t(14), f"F-{number}", "gauntlet.critic_pass", majors="1")
+out = report(w.build())
+# both tails of this table are equally likely: whole numbers keep the tie (decision 9)
+check("Fisher for 8 against 16 in 20, with no transcript", round(out.get("p_fisher") or 0, 3), 0.022)
 
 sys.exit(1 if failed else 0)
 PY
