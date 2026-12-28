@@ -115,25 +115,7 @@ func readOrigin(repoDir string) (string, error) {
 	return "", errors.New("no origin url")
 }
 
-// redactURL drops the userinfo of a scheme URL (a token must not reach an
-// error message or an HTTP body) and the password of an scp-form one. The
-// authority ends at the first "/", so an "@" in the path stays intact.
-func redactURL(u string) string {
-	if scheme, rest, ok := strings.Cut(u, "://"); ok {
-		auth, path, hasPath := strings.Cut(rest, "/")
-		auth = auth[strings.LastIndex(auth, "@")+1:]
-		if hasPath {
-			return scheme + "://" + auth + "/" + path
-		}
-		return scheme + "://" + auth
-	}
-	if at := strings.Index(u, "@"); at > 0 && !strings.Contains(u[:at], "/") {
-		if c := strings.Index(u[:at], ":"); c >= 0 {
-			return u[:c] + u[at:]
-		}
-	}
-	return u
-}
+func redactURL(u string) string { return gitaddr.Redact(u) }
 
 // isLocalBackend is IsLocalPath plus Windows drive paths, and a user-less scp
 // form (host:path) is a remote.

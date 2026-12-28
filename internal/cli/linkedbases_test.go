@@ -624,3 +624,27 @@ func filesWith(t *testing.T, root string, words ...string) []string {
 	}
 	return found
 }
+
+// F-0763 crit. 5: a password net/url cannot read is refused too, by link and by
+// settings set: nothing is written and the message does not repeat it.
+func TestBackendLinkRefusesUnparsedSecret(t *testing.T) {
+	reader, _ := linkedFixture(t)
+	before := reader.cernerc(t)
+	for _, url := range []string{"https://u:p%ss3cret@h.example/o/r", "https://u:12#s3cret@h.example/o/r"} {
+		for _, args := range [][]string{
+			{"backend", "link", "p", url},
+			{"settings", "set", "knowledge.bases", `[{"name":"p","backend":"` + url + `"}]`, "--scope", "project"},
+		} {
+			out, errOut, err := reader.run(t, args...)
+			if err == nil || !strings.Contains(err.Error(), "password or token") {
+				t.Errorf("%v: %v", args, err)
+			}
+			if said := fmt.Sprint(out, errOut, err); strings.Contains(said, "s3cret") {
+				t.Errorf("%v echoes the secret: %s", args, said)
+			}
+			if got := reader.cernerc(t); got != before {
+				t.Fatalf("%v wrote:\n%s", args, got)
+			}
+		}
+	}
+}

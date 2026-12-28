@@ -86,17 +86,35 @@ func HostPath(u string) (scheme, hostPath string, ok bool) {
 
 // CarriesSecret reports an address whose userinfo must not be written down or
 // reach a process argument list: a password anywhere, or any userinfo over
-// http (a token is often the user name).
+// http (a token is often the user name). An address net/url does not read, or
+// reads with no user because a "#" or "?" cut the password, carries one when
+// Redact would take something out of it; never over ssh.
 func CarriesSecret(u string) bool {
 	if parsed, err := url.Parse(u); err == nil && parsed.User != nil {
 		_, password := parsed.User.Password()
 		return password || parsed.Scheme == "http" || parsed.Scheme == "https"
 	}
-	if strings.Contains(u, "://") {
-		return false
+	return Redact(u) != u && !strings.HasPrefix(u, "ssh://")
+}
+
+// Redact drops the userinfo of a scheme URL (a token must not reach an error
+// message or an HTTP body) and the password of an scp-form one. The authority
+// ends at the first "/", so an "@" in the path stays intact.
+func Redact(u string) string {
+	if scheme, rest, ok := strings.Cut(u, "://"); ok {
+		auth, path, hasPath := strings.Cut(rest, "/")
+		auth = auth[strings.LastIndex(auth, "@")+1:]
+		if hasPath {
+			return scheme + "://" + auth + "/" + path
+		}
+		return scheme + "://" + auth
 	}
-	at := strings.Index(u, "@")
-	return at > 0 && !strings.Contains(u[:at], "/") && strings.Contains(u[:at], ":")
+	if at := strings.Index(u, "@"); at > 0 && !strings.Contains(u[:at], "/") {
+		if c := strings.Index(u[:at], ":"); c >= 0 {
+			return u[:c] + u[at:]
+		}
+	}
+	return u
 }
 
 // Normalize is the identity of a backend, whatever its spelling: a remote is

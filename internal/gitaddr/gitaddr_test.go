@@ -84,3 +84,27 @@ func TestNormalizeMissingFolderKeepsItsAddress(t *testing.T) {
 		t.Errorf("Normalize = %q, want %q", got, before)
 	}
 }
+
+// F-0763 crit. 5: an address net/url rejects, or reads with no user because a
+// "#" or "?" cuts the password short, still carries its secret.
+func TestCarriesSecretUnparsed(t *testing.T) {
+	for u, want := range map[string]bool{
+		"https://u:p%ss@h/r":  true,
+		"https://u:pa ss@h/r": true,
+		"https://u:pa#ss@h/r": true,
+		"https://u:12#ss@h/r": true,
+		"https://u:pa?ss@h/r": true,
+		"https://u:12?ss@h/r": true,
+		`https://u:pa"ss@h/r`: true,
+		"https://tok@h:x/r":   true,
+		"git://u:p%ss@h/r":    true,
+		"ssh://git@h:x/r":     false,
+		"ssh://u:p%ss@h/r":    false, // ssh never takes a password from the URL
+		"https://h:x/r":       false,
+		"https://h/r@x":       false,
+	} {
+		if got := CarriesSecret(u); got != want {
+			t.Errorf("CarriesSecret(%q) = %v, want %v", u, got, want)
+		}
+	}
+}
