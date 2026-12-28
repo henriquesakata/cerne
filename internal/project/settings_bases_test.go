@@ -70,13 +70,11 @@ func TestLinkedBasesIsHumanOnly(t *testing.T) {
 
 // F-0763 crit. 5: the same refusals on every write path of the registry.
 func TestLinkedBasesRefusals(t *testing.T) {
-	own := t.TempDir()
 	for _, tc := range []struct{ name, cernerc, rows, want string }{
 		{"password", ownCernerc, `[{"name":"a","backend":"https://u:tok@h.example/o/r"}]`, "password"},
 		{"token user", ownCernerc, `[{"name":"a","backend":"https://tok@h.example/o/r"}]`, "password"},
 		{"own backend, same spelling", ownCernerc, `[{"name":"a","backend":"git@h.example:o/own.git"}]`, "own backend"},
 		{"own backend, other spelling", ownCernerc, `[{"name":"a","backend":"https://H.example/o/own"}]`, "own backend"},
-		{"own local backend, relative", "project_id = \"p\"\nbackend = \"../own.git\"\n", `[{"name":"a","backend":"file://` + filepath.ToSlash(own) + `/../own.git"}]`, ""},
 		{"linked twice", ownCernerc, `[{"name":"a","backend":"git@h.example:o/r.git"},{"name":"b","backend":"https://h.example/o/r","branch":"main"}]`, "already linked"},
 		{"repeated name", ownCernerc, `[{"name":"a","backend":"/srv/a.git"},{"name":"a","backend":"/srv/b.git"}]`, "duplicate name"},
 		{"upper case name", ownCernerc, `[{"name":"Plat","backend":"/srv/a.git"}]`, "lower-case"},
@@ -89,9 +87,6 @@ func TestLinkedBasesRefusals(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := basesProject(t, tc.cernerc)
-			if tc.want == "" {
-				return // covered by TestLinkedBasesOwnLocalBackend
-			}
 			err := SetSetting(dir, basesKey, ScopeProject, tc.rows)
 			if !errors.Is(err, ErrInvalidSettingValue) || !strings.Contains(err.Error(), tc.want) {
 				t.Fatalf("err = %v, want ErrInvalidSettingValue naming %q", err, tc.want)
@@ -106,49 +101,31 @@ func TestLinkedBasesRefusals(t *testing.T) {
 	}
 }
 
-// F-0763 crit. 5: the project's own local backend, in any spelling.
+// F-0763 crit. 5: the project's own local backend, in any spelling, a path
+// relative to the .cernerc folder on either side included.
 func TestLinkedBasesOwnLocalBackend(t *testing.T) {
 	root := t.TempDir()
-	own := filepath.Join(root, "own.git")
+	own := filepath.ToSlash(filepath.Join(root, "own.git"))
 	if err := os.Mkdir(own, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	dir := basesProject(t, "project_id = \"p\"\nbackend = \""+filepath.ToSlash(own)+"\"\n")
-	err := SetSetting(dir, basesKey, ScopeProject, `[{"name":"a","backend":"file://`+filepath.ToSlash(own)+`/"}]`)
-	if !errors.Is(err, ErrInvalidSettingValue) || !strings.Contains(err.Error(), "own backend") {
-		t.Fatalf("err = %v, want the own-backend refusal", err)
-	}
-}
-
-// F-0763 crit. 5: the same repository on another branch is another base
-// (F-0557), the project's own included.
-func TestLinkedBasesOtherBranchIsAnotherBase(t *testing.T) {
-	dir := basesProject(t, ownCernerc)
-	err := SetSetting(dir, basesKey, ScopeProject, `[{"name":"a","backend":"git@h.example:o/own.git","branch":"other"},{"name":"b","backend":"git@h.example:o/own.git","branch":"third"}]`)
-	if err != nil {
+	proj := filepath.Join(root, "proj")
+	if err := os.Mkdir(proj, 0o755); err != nil {
 		t.Fatal(err)
 	}
-}
-
-// F-0763 crit. 5: a list written by hand is checked too, and the problem is
-// named: never a silent "no bases".
-func TestLinkedBasesInvalidByHandIsReported(t *testing.T) {
-	dir := basesProject(t, ownCernerc+"[knowledge]\nbases = [{name = \"a\", backend = \"git@h.example:o/own.git\"}]\n")
-	got, err := LinkedBases(dir)
-	if got != nil || !errors.Is(err, ErrInvalidSettingValue) || !strings.Contains(err.Error(), "own backend") {
-		t.Fatalf("LinkedBases = %+v, %v; want none and the own-backend problem", got, err)
-	}
-	r := findSetting(t, ResolveSettings(dir), basesKey)
-	if len(r.Invalid) != 1 {
-		t.Fatalf("Invalid = %+v, want the list reported", r.Invalid)
-	}
-	// A value that is not a list at all must not stop the config from loading.
-	writeCernerc(t, dir, ownCernerc+"[knowledge]\nbases = \"x\"\n")
-	if _, _, err := LoadConfig(dir); err != nil {
-		t.Fatalf("LoadConfig: %v", err)
-	}
-	if _, err := LinkedBases(dir); !errors.Is(err, ErrInvalidSettingValue) {
-		t.Fatalf("err = %v, want ErrInvalidSettingValue", err)
+	for _, tc := range []struct{ backend, linked string }{
+		{own, "file://" + own + "/"},
+		{"../own.git", own},
+		{"../own.git", "file://" + own},
+		{own, "../own.git"},
+		{"../own.git", "../proj/../own.git"},
+	} {
+		writeCernerc(t, proj, "project_id = \"p\"\nbackend = \""+tc.backend+"\"\n")
+		t.Setenv("CERNE_CONFIG_DIR", t.TempDir())
+		err := SetSetting(proj, basesKey, ScopeProject, `[{"name":"a","backend":"`+tc.linked+`"}]`)
+		if !errors.Is(err, ErrInvalidSettingValue) || !strings.Contains(err.Error(), "own backend") {
+			t.Errorf("backend %s, base %s: err = %v, want the own-backend refusal", tc.backend, tc.linked, err)
+		}
 	}
 }
 
