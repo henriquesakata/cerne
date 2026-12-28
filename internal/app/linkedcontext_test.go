@@ -490,8 +490,8 @@ func TestLinkedContextReason(t *testing.T) {
 	// Notes no longer in force do not make a component a common one.
 	o.rule(store.Note{ID: "N-9000", Title: "Estorno", Components: []string{"data"}, State: domain.NoteSuperseded})
 	o.rule(store.Note{ID: "N-8999", Title: "Estorno", Components: []string{"data"}, State: domain.NoteSuperseded})
-	o.write("entities/notes/N-9010.json", `{"id":"N-9010\n## fake","title":"Estorno","state":"active"}`)
-	o.write("content/notes/N-9010.md", "# Estorno\n")
+	o.write("entities/notes/N-9010.json", `{"id":"N-9010\n## fake","title":"Estorno cpf máscara telefone endereço bairro","state":"active"}`)
+	o.write("content/notes/N-9010.md", "# Estorno cpf máscara telefone endereço bairro\n")
 	o.publish()
 	dir := linkedReader(t, o.base("plat"))
 	refresh(t, dir, o.base("plat"))
@@ -505,6 +505,18 @@ func TestLinkedContextReason(t *testing.T) {
 	if !strings.HasPrefix(why, "component data, text: ") || len(strings.Split(why, ", ")) != 1+linkedWords ||
 		!strings.Contains(why, "estorno") || !strings.Contains(why, "máscara") {
 		t.Errorf("why = %q", why)
+	}
+}
+
+// F-0765 crit. 2, 7: a note only for its subject is not brought under a
+// component it shares, so only the card that answers cuts it.
+func TestLinkedContextSubjectNoteIsByText(t *testing.T) {
+	repo := linkedCardRepo(t)
+	b := choiceBase(t, "plat", "", store.Note{ID: "N-9001", Title: "Estorno de cobrança", Components: []string{"auth"}, When: []string{domain.TriggerSubject}})
+	card(t, repo, "Estorno", "# S\n\nestorno\n", b)
+	r := RankLinkedNotes(repo, "F-0002", []Base{b}, nil)
+	if got := r.Contexts()["plat:N-9001"]; got != byText {
+		t.Errorf("context = %q", got)
 	}
 }
 
