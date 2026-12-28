@@ -219,6 +219,12 @@ func TestPromoteShowFindsTodaysName(t *testing.T) {
 	}
 }
 
+// withoutHeader drops the frontmatter of a note's document.
+func withoutHeader(doc string) string {
+	_, body, _ := strings.Cut(strings.TrimPrefix(doc, "---\n"), "\n---\n")
+	return body
+}
+
 // F-0767 crit. 9: a note with a trigger or a forbidden word stays in force with
 // them, its text one line pointing at the base's rule, and both still fire.
 func TestPromoteKeepsWhatWarns(t *testing.T) {
@@ -231,7 +237,7 @@ func TestPromoteKeepsWhatWarns(t *testing.T) {
 	n := reader.note(t, "N-0002")
 	body, _ := store.LoadNoteContent(reader.repo, "N-0002")
 	if n.State != domain.NoteActive || n.PromotedTo == nil || len(n.When) != 1 || len(n.Forbid) != 1 ||
-		!strings.HasSuffix(body, "# shipment\n\nThis rule now lives in plat:N-0002: shipment.\n") {
+		strings.TrimSpace(withoutHeader(body)) != "This rule now lives in plat:N-0002: shipment." {
 		t.Fatalf("%+v\n%q", n, body)
 	}
 	hook, err := execCerneStdin(t, bashJSON(t, "sess-p", reader.dir, "git push origin x"), "hook", "tool-notes", "--format", "claude")
@@ -502,5 +508,55 @@ func TestPromoteRefusedRowSaysOnlyWhy(t *testing.T) {
 		if strings.Contains(out, no) {
 			t.Errorf("a refused row says %q:\n%s", no, out)
 		}
+	}
+}
+
+// F-0767 crit. 10: an agent reads where the rule went before the old text.
+func TestPromoteShowSaysWhereBeforeTheText(t *testing.T) {
+	reader, _ := promoteFixture(t)
+	reader.ok(t, "note", "promote", "N-0001", "--to", "plat", "--yes")
+	for _, cmd := range [][]string{{"show", "N-0001"}, {"note", "show", "N-0001"}} {
+		out := reader.ok(t, cmd...)
+		reason, where, text := strings.Index(out, "reason: promoted"), strings.Index(out, "promoted to: plat:"), strings.Index(out, "# reader rule")
+		if reason < 0 || where < reason || text < where || strings.Count(out, "promoted to: plat:") != 1 {
+			t.Errorf("%v: reason %d, promoted to %d, text %d:\n%s", cmd, reason, where, text, out)
+		}
+	}
+}
+
+// F-0767 crit. 9: a check another agent tried and that held stays so: the rule
+// did not change, only the text that says where it is.
+func TestPromoteKeepsACoveredCheck(t *testing.T) {
+	reader, _ := promoteFixture(t)
+	reader.newNote(t, "a rule with a check", "Do it.", "--when", "bash:git push")
+	before, err := store.ReviewContentHash(reader.repo, "note", "N-0002")
+	if err != nil {
+		t.Fatal(err)
+	}
+	reader.save(t, func() error {
+		return store.SaveRuleCheck(reader.repo, "N-0002", store.RuleCheck{File: "a_test.go", TextHash: before, Caught: true})
+	})
+	reader.save(t, func() error {
+		return store.SaveRuleCheck(reader.repo, "N-0002", store.RuleCheck{File: "old_test.go", TextHash: "stale", Caught: true})
+	})
+	reader.ok(t, "note", "promote", "N-0002", "--to", "plat", "--yes")
+	after, err := store.ReviewContentHash(reader.repo, "note", "N-0002")
+	if err != nil || after == before {
+		t.Fatalf("%q %v", after, err)
+	}
+	checks, err := store.LoadRuleChecks(reader.repo, "N-0002")
+	if err != nil || checks.Of("a_test.go").TextHash != after || checks.Of("old_test.go").TextHash != "stale" {
+		t.Fatalf("%+v %v", checks, err)
+	}
+}
+
+// F-0767 crit. 5: a note of the base that is no longer in force is not pointed
+// at.
+func TestPromoteAsRefusesARetiredNote(t *testing.T) {
+	reader, plat := promoteFixture(t)
+	plat.baseNote(t, store.Note{ID: "N-0002", Title: "an old rule", State: domain.NoteSuperseded})
+	out := reader.ok(t, "note", "promote", "N-0001", "--to", "plat", "--as", "plat:N-0002", "--dry-run")
+	if !strings.Contains(out, "refused: plat:N-0002 is no longer in force in plat") {
+		t.Fatalf("table:\n%s", out)
 	}
 }

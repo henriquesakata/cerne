@@ -309,3 +309,30 @@ func TestPromoteTableSaysTheBaseHasNoIndex(t *testing.T) {
 		}
 	}
 }
+
+// F-0767 crit. 5: the target is asked again inside the write: retired after the
+// table, nothing points at it.
+func TestPromoteWriteRefusesARetiredTarget(t *testing.T) {
+	promoteSetup(t)
+	a := newPromoting(t, newLinkedOwner(t, "timeouts everywhere"), newLinkedOwner(t, "platform rule"))
+	seen, err := PromoteRows(a.repo, a.dir, []PromoteNote{{ID: "N-0001", As: "plat:N-0001"}}, "plat")
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := newPromotion(a.repo, a.dir, "plat")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := writeBase(p.projDir, p.base, func(repo string) (string, error) {
+		n, err := store.LoadNote(repo, "N-0001")
+		if err != nil {
+			return "", err
+		}
+		return "cerne: retire", retireNote(repo, n, domain.NoteSuperseded, "", "old")
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if target, err := p.take(seen.Rows[0], seen.Rows[0], DocAuthor{}); !errors.Is(err, ErrPromoteChanged) {
+		t.Fatalf("take = %q %v", target, err)
+	}
+}

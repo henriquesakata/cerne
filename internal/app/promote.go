@@ -293,7 +293,11 @@ func (p promotion) end(seen promoted, target store.Note, shown []string) error {
 		}
 		line := fmt.Sprintf("%s %s:%s: %s.", doclang.Display(doclang.PromotedRule, store.DocsLanguage(p.repoDir)),
 			p.base.Name, target.ID, strings.TrimRight(plainLine(target.Title), "."))
-		if err := writeNoteBody(p.repoDir, note.ID, note.Title, "# "+note.Title+"\n\n"+line); err != nil {
+		old, err := store.ReviewContentHash(p.repoDir, "note", note.ID)
+		if err != nil {
+			return "", err
+		}
+		if err := writeNoteBody(p.repoDir, note.ID, note.Title, line); err != nil {
 			return "", err
 		}
 		note.UpdatedAt = time.Now().UTC()
@@ -305,10 +309,36 @@ func (p promotion) end(seen promoted, target store.Note, shown []string) error {
 		if err := store.SaveNote(p.repoDir, note); err != nil {
 			return "", err
 		}
+		if err := p.keepChecked(note.ID, old); err != nil {
+			return "", err
+		}
 		return "cerne: promote " + note.ID, nil
 	})
 	if errors.Is(err, gitback.ErrNothingToCommit) {
 		return nil
 	}
 	return err
+}
+
+// keepChecked carries over the checks that read note id as it was (hash old):
+// the rule did not change, only the text that says where it is (F-0754).
+func (p promotion) keepChecked(id, old string) error {
+	checks, err := store.LoadRuleChecks(p.repoDir, id)
+	if err != nil {
+		return err
+	}
+	now, err := store.ReviewContentHash(p.repoDir, "note", id)
+	if err != nil {
+		return err
+	}
+	for _, c := range checks.Checks {
+		if c.TextHash != old {
+			continue
+		}
+		c.TextHash = now
+		if err := store.SaveRuleCheck(p.repoDir, id, c); err != nil {
+			return err
+		}
+	}
+	return nil
 }
