@@ -149,6 +149,7 @@ One line per functionality; `cerne guide "<name>"` returns how to use it, and `c
 - **Pendings and ideas:** cerne pending new, cerne pending list, cerne pending show, cerne pending promote, cerne pending link, cerne pending unlink, cerne pending resolve, cerne pending drop, cerne pending retag, cerne idea new, cerne idea list, cerne idea show, cerne idea promote, cerne idea resolve, cerne idea link, cerne idea unlink, cerne idea unpromote, cerne idea migrate, cerne idea drop, cerne idea retag, cerne idea edit, cerne idea restore (reference/ideas-pendings.md).
 - **War room:** cerne room open, cerne room join, cerne room leave, cerne room say, cerne room read, cerne room watch, cerne room list, cerne room close, cerne room propose, cerne room request-decision, cerne room pending, cerne room resolve, cerne room facilitator handoff, cerne room facilitator reset, cerne room minutes draft, cerne room minutes register, cerne room minutes show, cerne room minutes template (reference/war-room-channel.md).
 - **Settings and models:** cerne settings list, cerne settings get, cerne settings set, cerne settings unset, cerne models refresh (reference/validate-and-settings.md).
+- **Linked bases** (another project's knowledge, read only): `cerne show <name>:<id>` opens its note, decision, runbook, reference or research; cerne backend list. cerne backend link and cerne backend unlink are a person's acts (cerne guide "how do I link another project's base").
 
 ## Reference files
 
