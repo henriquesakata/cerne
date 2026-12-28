@@ -799,7 +799,11 @@ function PromotePanel({
     run(async () => {
       setAs(pointed)
       setResults(null)
-      const out = await promoteTable(to, chosen.map((n) => ({ id: n.id, ...(pointed[n.id] ? { as: pointed[n.id] } : {}) })))
+      const forced = (id: string) => table?.rows.some((r) => r.id === id && r.force)
+      const out = await promoteTable(
+        to,
+        chosen.map((n) => ({ id: n.id, ...(pointed[n.id] ? { as: pointed[n.id] } : forced(n.id) ? { force: true } : {}) })),
+      )
       setTable(out.ok ? out.table : null)
       if (!out.ok) setError(say(out, out.error))
     })
@@ -826,7 +830,7 @@ function PromotePanel({
 
   return (
     <section className="harvest">
-      <button type="button" onClick={() => setOpen(!open)}>
+      <button type="button" className="queue-btn" aria-expanded={open} onClick={() => setOpen(!open)}>
         {open ? t.notes.promoteClose : t.notes.promoteOpen}
       </button>
       {open && (
@@ -865,28 +869,26 @@ function PromotePanel({
               </li>
             ))}
           </ul>
-          <button type="button" disabled={busy || chosen.length === 0} onClick={() => void show(as)}>
-            {t.notes.promoteShow}
+          <button type="button" className="queue-btn" disabled={busy || chosen.length === 0} onClick={() => void show(as)}>
+            {busy && !table ? t.notes.promoteShowing : t.notes.promoteShow}
           </button>
           {table && (
             <>
               {table.copy_from && <p role="status" className="muted">{t.notes.promoteCopyFrom(table.copy_from)}</p>}
-              <ul className="entity-list">
+              <ul className="entity-list promote-table">
                 {table.rows.map((r) => (
-                  <PromoteRowView key={r.id} base={table.base} row={r} busy={busy} onForce={(on) => forceRow(r.id, on)} onPoint={(target) => void show({ ...as, [r.id]: target })} />
+                  <PromoteRowView key={`${r.id} ${r.as ?? ''}`} base={table.base} row={r} busy={busy} onForce={(on) => forceRow(r.id, on)} onPoint={(target) => void show({ ...as, [r.id]: target })} />
                 ))}
               </ul>
-              <div className="forbid-actions">
-                <button type="button" className="forbid-primary" disabled={busy || count === 0} onClick={() => void confirm()}>
-                  {t.notes.promoteConfirm(count, table.base)}
-                </button>
-              </div>
+              <button type="button" className="queue-btn-primary" disabled={busy || count === 0} onClick={() => void confirm()}>
+                {busy ? t.notes.promoteBusy : t.notes.promoteConfirm(count, table.base)}
+              </button>
             </>
           )}
           {results && (
             <ul role="status" className="harvest-notes">
               {results.map((r) => (
-                <li key={r.id}>{outcome(r)}</li>
+                <li key={r.id} className={r.failure && 'error'}>{outcome(r)}</li>
               ))}
             </ul>
           )}
@@ -937,21 +939,26 @@ function PromoteRowView({
     return kind ? words[kind] + s.slice(kind.length) : s
   }
   const similar = row.similar?.[0]
-  const closest = similar ?? row.by_words
-  const closestLine = similar
-    ? t.notes.promoteClosest(named(similar))
-    : row.by_words
-      ? t.notes.promoteClosestWords(named(row.by_words))
-      : row.no_index
-        ? t.notes.promoteNoIndex
-        : refused
-          ? ''
-          : t.notes.promoteNoClosest
+  // A similar note is named by its refusal.
+  const closestLine =
+    row.action !== 'create' || similar
+      ? ''
+      : row.by_words
+        ? t.notes.promoteClosest(named(row.by_words))
+        : row.no_index
+          ? t.notes.promoteNoIndex
+          : refused
+            ? ''
+            : t.notes.promoteNoClosest
+  // The note a refusal says to point at comes before the closest one.
+  const told = row.refusals?.find((p) => ['differs', 'glossary', 'gone_superseded'].includes(p.code))?.values
+  const pointAt = told?.new ?? told?.target ?? (similar ?? row.by_words)?.id
   const refusals = (row.refusals ?? []).map((p) => {
     const why = t.notes.promoteRefusal[p.code]?.(p.values ?? {}) ?? p.text
+    const passed = p.force && row.force
     return (
-      <p key={p.code + p.text} className="harvest-reason form-error">
-        {p.force && row.force ? t.notes.promotePassed(why) : t.notes.promoteRefused(why)}
+      <p key={p.code + p.text} className={passed ? 'harvest-reason' : 'harvest-reason form-error'}>
+        {passed ? t.notes.promotePassed(why) : t.notes.promoteRefused(why)}
       </p>
     )
   })
@@ -960,15 +967,15 @@ function PromoteRowView({
     <li className="harvest-item">
       <strong>{row.id}</strong> {row.title}
       {refused && refusals}
-      {action && <p className="harvest-reason">{action}</p>}
+      {action && <p className="harvest-reason promote-effect">{action}</p>}
       {open && (
         <>
-          {closestLine && <p className="harvest-reason">{closestLine}</p>}
           {!refused && (
-            <p className="harvest-reason">
+            <p className="harvest-reason promote-effect">
               {row.keeps?.length ? t.notes.promoteKept(row.keeps.map((k) => words[k] ?? k).join(', ')) : t.notes.promoteRetired}
             </p>
           )}
+          {closestLine && <p className="harvest-reason">{closestLine}</p>}
           {!refused && !!row.not_sent?.length && <p className="harvest-reason promote-not-sent">{t.notes.promoteNotSent(row.not_sent.map(notSent).join(' · '))}</p>}
           {!!row.only_here?.length && <p className="harvest-reason">{t.notes.promoteOnlyHere(row.only_here.join(' · '))}</p>}
         </>
@@ -977,18 +984,22 @@ function PromoteRowView({
       {open && (
         <div className="harvest-actions">
           {row.refusals?.some((p) => p.force) && (
-            <label>
+            <label className="promote-force">
               <input type="checkbox" checked={!!row.force} onChange={(e) => onForce(e.target.checked)} /> {t.notes.promoteForce}
             </label>
           )}
-          {closest && (
-            <button type="button" disabled={busy} onClick={() => onPoint(closest.id)}>{t.notes.promotePointAt(closest.id)}</button>
+          {row.as ? (
+            <button type="button" className="queue-btn" disabled={busy} onClick={() => onPoint('')}>{t.notes.promoteUnpoint}</button>
+          ) : (
+            pointAt && (
+              <button type="button" className="queue-btn" disabled={busy} onClick={() => onPoint(pointAt)}>{t.notes.promotePointAt(pointAt)}</button>
+            )
           )}
-          <label className="harvest-field">
+          <label className="harvest-field promote-as">
             <span>{t.notes.promoteAs}</span>
-            <input value={other} placeholder={`${base}:N-0001`} onChange={(e) => setOther(e.target.value)} />
+            <input value={other} placeholder={`${base}:N-…`} onChange={(e) => setOther(e.target.value)} />
           </label>
-          <button type="button" disabled={busy || other.trim() === (row.as ?? '')} onClick={() => onPoint(other.trim())}>{t.notes.promoteAsApply}</button>
+          <button type="button" className="queue-btn" disabled={busy || !other.trim() || other.trim() === row.as} onClick={() => onPoint(other.trim())}>{t.notes.promoteAsApply}</button>
         </div>
       )}
     </li>

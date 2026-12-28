@@ -1806,7 +1806,7 @@ async function postPromote<T>(path: string, body: unknown): Promise<{ ok: true; 
 
 export async function promoteTable(
   to: string,
-  notes: { id: string; as?: string }[],
+  notes: { id: string; as?: string; force?: boolean }[],
 ): Promise<{ ok: true; table: PromoteTable } | PromoteError> {
   const out = await postPromote<PromoteTable>('promote/table', { to, notes })
   return out.ok ? { ok: true, table: out.body } : out

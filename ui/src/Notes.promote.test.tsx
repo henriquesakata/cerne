@@ -107,6 +107,39 @@ describe('Notes: promote to a linked base', () => {
     await waitFor(() => expect(promoteNotes).toHaveBeenCalledWith({ base: 'plat', rows: [{ ...row, force: true }, other] }))
   })
 
+  // F-0767 crit. 4, 5: pointing one note makes the table again and keeps what
+  // the person chose on the others; a pointed note can stop pointing.
+  it('keeps a forced row when another one is pointed, and lets it stop pointing', async () => {
+    const other: PromoteRow = { ...row, id: 'N-0002', title: 'only here' }
+    const pointed: PromoteRow = { ...row, as: 'plat:N-0009', action: 'point', target: { id: 'plat:N-0009', title: 'almost the same' }, similar: [], refusals: [] }
+    vi.mocked(promoteTable)
+      .mockResolvedValueOnce({ ok: true, table: { base: 'plat', rows: [row, other] } })
+      .mockResolvedValue({ ok: true, table: { base: 'plat', rows: [pointed, { ...other, force: true }] } })
+    vi.mocked(fetchState).mockResolvedValue({ ...state, note_candidates: { 'N-0001': 'plat', 'N-0002': 'plat' } })
+    render(<Notes />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Levar a uma base ligada' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Ver a tabela' }))
+    fireEvent.click((await screen.findAllByRole('checkbox', { name: /Criar esta mesmo assim/ }))[1])
+    fireEvent.click(screen.getAllByRole('button', { name: 'Apontar para plat:N-0009' })[0])
+    await waitFor(() => expect(promoteTable).toHaveBeenLastCalledWith('plat', [{ id: 'N-0001', as: 'plat:N-0009' }, { id: 'N-0002', force: true }]))
+    fireEvent.click(await screen.findByRole('button', { name: 'Deixar de apontar' }))
+    await waitFor(() => expect(promoteTable).toHaveBeenLastCalledWith('plat', [{ id: 'N-0001' }, { id: 'N-0002', force: true }]))
+  })
+
+  // F-0767 crit. 5: every refusal that says "point at" has its button.
+  it.each([
+    ['differs', { target: 'plat:N-0010', fields: 'text' }, 'plat:N-0010'],
+    ['glossary', { target: 'plat:N-0011', term: 'Tenant' }, 'plat:N-0011'],
+    ['gone_superseded', { old: 'plat:N-0010', new: 'plat:N-0012' }, 'plat:N-0012'],
+  ])('offers the note a %s refusal names', async (code, values, id) => {
+    vi.mocked(promoteTable).mockResolvedValue({ ok: true, table: { base: 'plat', rows: [{ ...row, refusals: [{ code, values, text: 'x', force: false }] }] } })
+    render(<Notes />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Levar a uma base ligada' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Ver a tabela' }))
+    await screen.findByText(new RegExp(`"Apontar para ${id}"`))
+    expect(screen.getByRole('button', { name: `Apontar para ${id}` })).toBeEnabled()
+  })
+
   // F-0767 crit. 14: a failure is said in the viewer's language too.
   it('says a failure and an unread table in the viewer language', async () => {
     vi.mocked(promoteTable)
