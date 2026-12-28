@@ -1,13 +1,17 @@
 package cli
 
 import (
+	"errors"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/henriquesakata/cerne/internal/app"
 	"github.com/henriquesakata/cerne/internal/domain"
+	"github.com/henriquesakata/cerne/internal/gitback"
 	"github.com/henriquesakata/cerne/internal/store"
 )
 
@@ -113,5 +117,283 @@ func TestPromoteRefusesARepeatedGlossaryTerm(t *testing.T) {
 	out := reader.ok(t, "note", "promote", "N-0002", "--to", "plat", "--dry-run", "--force")
 	if !strings.Contains(out, `refused: the glossary of plat already has the term "shipment" (plat:N-0002)`) || strings.Contains(out, "plat:N-0002 (--force passes it)") {
 		t.Fatalf("table:\n%s", out)
+	}
+}
+
+// baseNotes is what the base's server holds, read from a fresh clone.
+func (p linkedProj) baseNotes(t *testing.T) (string, []store.Note) {
+	t.Helper()
+	dir := filepath.Join(t.TempDir(), "see")
+	if err := gitback.Clone(p.origin, dir); err != nil {
+		t.Fatal(err)
+	}
+	notes, err := store.LoadAllNotes(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return dir, notes
+}
+
+// F-0767 crit. 6, 10: the base's note takes what says the rule and where it came
+// from, is in force, and the project's note is retired with its address, shown
+// under today's name of the base. Repeating does nothing.
+func TestPromoteCreatesAndRetires(t *testing.T) {
+	reader, plat := promoteFixture(t)
+	reader.newNote(t, "a rule that serves all", "Do it always.", "--component", "ops", "--facet", "process",
+		"--gist", "do it", "--question", "how do I do it?", "--informs", "N-0001", "--candidate-for", "plat")
+	out := reader.ok(t, "note", "promote", "N-0002", "--to", "plat", "--yes")
+	if !strings.Contains(out, "N-0002 → plat:N-0002: created in plat; retired here") {
+		t.Fatalf("promote:\n%s", out)
+	}
+	dir, notes := plat.baseNotes(t)
+	if len(notes) != 2 {
+		t.Fatalf("base holds %d notes", len(notes))
+	}
+	b := notes[1]
+	body, _ := store.LoadNoteContent(dir, b.ID)
+	if b.Title != "a rule that serves all" || b.State != domain.NoteActive || b.Gist != "do it" || len(b.Questions) != 1 ||
+		len(b.Facets) != 1 || len(b.Components) != 1 || len(b.Informs)+len(b.When)+len(b.Forbid) != 0 || b.ByAgent ||
+		!strings.Contains(body, "Do it always.") || strings.Count(body, "cerne_id") != 1 {
+		t.Fatalf("base note %+v\n%s", b, body)
+	}
+	if b.Origin == nil || b.Origin.ID != "N-0002" || filepath.Base(b.Origin.Backend) != filepath.Base(reader.origin) {
+		t.Fatalf("origin %+v", b.Origin)
+	}
+	n := reader.note(t, "N-0002")
+	if n.State != domain.NoteSuperseded || n.PromotedTo == nil || n.PromotedTo.ID != "N-0002" || n.CandidateFor != nil {
+		t.Fatalf("project note %+v", n)
+	}
+	for _, args := range [][]string{{"show", "N-0002"}, {"note", "show", "N-0002"}} {
+		if out := reader.ok(t, args...); !strings.Contains(out, "promoted to: plat:N-0002\n") {
+			t.Fatalf("%v:\n%s", args, out)
+		}
+	}
+	head := plat.head(t)
+	out = reader.ok(t, "note", "promote", "N-0002", "--to", "plat", "--yes")
+	if !strings.Contains(out, "N-0002: already promoted as plat:N-0002: nothing to do") || plat.head(t) != head {
+		t.Fatalf("repeat:\n%s", out)
+	}
+}
+
+// F-0767 crit. 10: show finds today's name of the base by the address: renamed,
+// unlinked, and two names for one address on two branches.
+func TestPromoteShowFindsTodaysName(t *testing.T) {
+	reader, plat := promoteFixture(t)
+	reader.ok(t, "note", "promote", "N-0001", "--to", "plat", "--yes")
+	path := filepath.Join(reader.dir, ".cernerc")
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	head, _, _ := strings.Cut(string(data), "\n[knowledge]")
+	row := func(name, branch string) string {
+		return "{name = \"" + name + "\", backend = \"" + filepath.ToSlash(plat.origin) + "\", branch = \"" + branch + "\"}"
+	}
+	link := func(rows ...string) {
+		text := head
+		if len(rows) > 0 {
+			text += "\n[knowledge]\nbases = [" + strings.Join(rows, ", ") + "]\n"
+		}
+		if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for want, rows := range map[string][]string{
+		"promoted to: core:N-0002\n": {row("other", "next"), row("core", "main")},
+		"promoted to: N-0002 of ":    nil,
+	} {
+		link(rows...)
+		if out := reader.ok(t, "show", "N-0001"); !strings.Contains(out, want) {
+			t.Errorf("want %q:\n%s", want, out)
+		}
+	}
+}
+
+// F-0767 crit. 9: a note with a trigger or a forbidden word stays in force with
+// them, its text one line pointing at the base's rule, and both still fire.
+func TestPromoteKeepsWhatWarns(t *testing.T) {
+	reader, plat := promoteFixture(t)
+	reader.newNote(t, "shipment", "A thing sent.", "--component", "glossary", "--forbid", "parcel", "--when", "bash:git push")
+	out := reader.ok(t, "note", "promote", "N-0002", "--to", "plat", "--yes")
+	if !strings.Contains(out, "N-0002 → plat:N-0002: created in plat; kept here as one line pointing there") {
+		t.Fatalf("promote:\n%s", out)
+	}
+	n := reader.note(t, "N-0002")
+	body, _ := store.LoadNoteContent(reader.repo, "N-0002")
+	if n.State != domain.NoteActive || n.PromotedTo == nil || len(n.When) != 1 || len(n.Forbid) != 1 ||
+		!strings.HasSuffix(body, "# shipment\n\nThis rule now lives in plat:N-0002: shipment.\n") {
+		t.Fatalf("%+v\n%q", n, body)
+	}
+	hook, err := execCerneStdin(t, bashJSON(t, "sess-p", reader.dir, "git push origin x"), "hook", "tool-notes", "--format", "claude")
+	if err != nil || !strings.Contains(hook, "N-0002 — shipment") {
+		t.Fatalf("the trigger no longer fires (%v): %s", err, hook)
+	}
+	reader.newNote(t, "a note that says the word", "Send the parcel.")
+	if out, _, _ := reader.run(t, "lint"); !strings.Contains(out, `uses "parcel"`) {
+		t.Fatalf("the forbidden word no longer warns:\n%s", out)
+	}
+	if out := reader.ok(t, "note", "promote", "N-0002", "--to", "plat", "--yes"); !strings.Contains(out, "nothing to do") {
+		t.Fatalf("repeat:\n%s", out)
+	}
+	if _, notes := plat.baseNotes(t); len(notes) != 2 || len(notes[1].Forbid) != 0 {
+		t.Fatalf("base %+v", notes)
+	}
+}
+
+// F-0767 crit. 5, 13: --as points at a note of the base and writes nothing
+// there; a base id is still refused as anything else.
+func TestPromoteAsPointsAndWritesNothingInTheBase(t *testing.T) {
+	reader, plat := promoteFixture(t)
+	head := plat.head(t)
+	for _, args := range [][]string{
+		{"note", "promote", "plat:N-0001", "--to", "plat", "--yes"},
+		{"note", "promote", "N-0001", "--to", "plat", "--as", "plat:N-0099", "--yes"},
+		{"note", "promote", "N-0001", "--to", "plat", "--as", "N-0001", "--yes"},
+		{"note", "promote", "N-0001", "N-0002", "--to", "plat", "--as", "plat:N-0001", "--yes"},
+	} {
+		if out, _, err := reader.run(t, args...); err == nil {
+			t.Errorf("%v passed:\n%s", args, out)
+		}
+	}
+	out := reader.ok(t, "note", "promote", "N-0001", "--to", "plat", "--as", "plat:N-0001", "--yes")
+	if !strings.Contains(out, "N-0001 → plat:N-0001: points at the note of plat; retired here") || plat.head(t) != head {
+		t.Fatalf("--as:\n%s", out)
+	}
+	if n := reader.note(t, "N-0001"); n.PromotedTo == nil || n.PromotedTo.ID != "N-0001" {
+		t.Fatalf("%+v", n)
+	}
+}
+
+// F-0767 crit. 4: an agent may not promote, and is told what it can do; without
+// a terminal and without --yes nothing is written; "n" cancels.
+func TestPromoteIsAPersonsAct(t *testing.T) {
+	reader, plat := promoteFixture(t)
+	before, head := reader.snapshot(t), plat.head(t)
+	same := func(what string) {
+		t.Helper()
+		if reader.snapshot(t) != before || plat.head(t) != head {
+			t.Fatalf("%s wrote", what)
+		}
+	}
+	t.Setenv("CERNE_ACTOR", "agent:test")
+	_, _, err := reader.run(t, "note", "promote", "N-0001", "--to", "plat", "--yes")
+	if !errors.Is(err, app.ErrHumanGate) || !strings.Contains(err.Error(), "cerne note candidate N-0001 --for plat") ||
+		!strings.Contains(err.Error(), "cerne note promote N-0001 --to plat --dry-run") {
+		t.Fatalf("agent: %v", err)
+	}
+	same("an agent")
+	t.Setenv("CERNE_ACTOR", "")
+	out, _, err := reader.run(t, "note", "promote", "N-0001", "--to", "plat")
+	if err == nil || !strings.Contains(out, "in plat: create a new note") || !strings.Contains(err.Error(), "--yes") {
+		t.Fatalf("no terminal: %v\n%s", err, out)
+	}
+	same("no terminal")
+	prev := promoteInteractive
+	defer func() { promoteInteractive = prev }()
+	promoteInteractive = func(io.Reader) bool { return true }
+	out, err = execCerneStdin(t, "n\n", "note", "promote", "N-0001", "--to", "plat", "--dir", reader.dir)
+	if err != nil || !strings.Contains(out, "Cancelled. Nothing was written.") {
+		t.Fatalf("n: %v\n%s", err, out)
+	}
+	same("a no")
+	out, err = execCerneStdin(t, "y\n", "note", "promote", "N-0001", "--to", "plat", "--dir", reader.dir)
+	if err != nil || !strings.Contains(out, "created in plat") {
+		t.Fatalf("y: %v\n%s", err, out)
+	}
+}
+
+// F-0767 crit. 12: a base that refuses the write changes nothing in the project,
+// and the message says so. crit. 13: nothing of the project moved.
+func TestPromoteWithoutWriteAccessChangesNothing(t *testing.T) {
+	reader, plat := promoteFixture(t)
+	reject(t, plat.origin)
+	before, head := reader.snapshot(t), plat.head(t)
+	_, errOut, err := reader.run(t, "note", "promote", "N-0001", "--to", "plat", "--yes")
+	if !errors.Is(err, app.ErrBaseWrite) || !strings.Contains(err.Error(), "nothing changed in this project") {
+		t.Fatalf("%v\n%s", err, errOut)
+	}
+	if reader.snapshot(t) != before || plat.head(t) != head {
+		t.Fatal("something changed")
+	}
+}
+
+func reject(t *testing.T, origin string) (allow func()) {
+	t.Helper()
+	hook := filepath.Join(origin, "hooks", "pre-receive")
+	if err := os.MkdirAll(filepath.Dir(hook), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(hook, []byte("#!/bin/sh\nexit 1\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return func() {
+		if err := os.Remove(hook); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// F-0767 crit. 11: the base's note is published and the end in the project
+// fails: repeating, on another machine with another clone of the project,
+// finishes it without a second note.
+func TestPromoteRepeatFinishesOnAnotherMachine(t *testing.T) {
+	reader, plat := promoteFixture(t)
+	allow := reject(t, reader.origin)
+	if out, _, err := reader.run(t, "note", "promote", "N-0001", "--to", "plat", "--yes"); err == nil {
+		t.Fatalf("the end in the project passed:\n%s", out)
+	}
+	if _, notes := plat.baseNotes(t); len(notes) != 2 {
+		t.Fatalf("base %+v", notes)
+	}
+	allow()
+
+	cernerc, err := os.ReadFile(filepath.Join(reader.dir, ".cernerc"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("CERNE_CACHE_DIR", t.TempDir())
+	other := linkedProj{name: "reader", dir: t.TempDir(), origin: reader.origin, repo: filepath.Join(os.Getenv("CERNE_CACHE_DIR"), "reader", "repo")}
+	if err := os.WriteFile(filepath.Join(other.dir, ".cernerc"), cernerc, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	other.ok(t, "pull")
+	out := other.ok(t, "note", "promote", "N-0001", "--to", "plat", "--yes")
+	if !strings.Contains(out, "already created as plat:N-0002") || !strings.Contains(out, "N-0001 → plat:N-0002") {
+		t.Fatalf("repeat:\n%s", out)
+	}
+	if _, notes := plat.baseNotes(t); len(notes) != 2 {
+		t.Fatalf("a second note: %+v", notes)
+	}
+	if other.note(t, "N-0001").State != domain.NoteSuperseded {
+		t.Fatal("not finished")
+	}
+}
+
+// F-0767 crit. 4, 11: what the person saw is what is written. A similar note
+// that reached the base, or a note that changed, after the table is refused and
+// the others go on; the check runs again on the tip the write sees.
+func TestPromoteRefusesWhatTheTableDidNotShow(t *testing.T) {
+	reader, plat := promoteFixture(t)
+	reader.newNote(t, "every command line has a timeout", "Always.")
+	reader.newNote(t, "a rule that serves all", "Do it.")
+	seen, err := app.PromoteRows(reader.repo, reader.dir, []app.PromoteNote{{ID: "N-0001"}, {ID: "N-0002"}, {ID: "N-0003"}}, "plat")
+	if err != nil {
+		t.Fatal(err)
+	}
+	plat.baseNote(t, store.Note{ID: "N-0002", Title: "every command line has a timeout"})
+	body := "# reader rule\n\nchanged\n"
+	reader.save(t, writeIn(reader.repo, "content/notes/N-0001.md", body))
+	got, err := app.Promote(reader.repo, reader.dir, seen, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 3 || got[0].Err == nil || got[1].Err == nil || got[2].Err != nil || got[2].Target != "plat:N-0003" {
+		t.Fatalf("%+v", got)
+	}
+	if !errors.Is(got[1].Err, app.ErrPromoteChanged) || !strings.Contains(got[1].Err.Error(), "plat:N-0002") {
+		t.Fatalf("similar: %v", got[1].Err)
+	}
+	if _, notes := plat.baseNotes(t); len(notes) != 3 {
+		t.Fatalf("base %+v", notes)
 	}
 }

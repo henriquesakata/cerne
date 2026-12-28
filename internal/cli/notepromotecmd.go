@@ -1,9 +1,11 @@
 package cli
 
 import (
+	"bufio"
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -112,6 +114,10 @@ func withLinked(entity any, projDir string) any {
 	return shown
 }
 
+// promoteInteractive reports whether promote may ask; a variable so tests force
+// either answer.
+var promoteInteractive = stdinIsInteractive
+
 type promoteOpts struct {
 	to, as             string
 	force, yes, dryRun bool
@@ -152,6 +158,12 @@ func runNotePromote(cmd *cobra.Command, dir string, ids []string, o promoteOpts)
 	if o.as != "" && len(ids) > 1 {
 		return fmt.Errorf("%w: --as points one note at one note of the base: run one command per note", app.ErrPromoteAs)
 	}
+	if !o.dryRun {
+		if err := app.CheckOwnerAct("promoting a note to a linked base"); err != nil {
+			all := strings.Join(ids, " ")
+			return fmt.Errorf("%w. What an agent does: mark it (cerne note candidate %s --for %s, one id at a time), run cerne note promote %s --to %s --dry-run and show the table to the person", err, ids[0], o.to, all, o.to)
+		}
+	}
 	ctx, err := resolveProject(dir)
 	if err != nil {
 		return err
@@ -170,7 +182,43 @@ func runNotePromote(cmd *cobra.Command, dir string, ids []string, o promoteOpts)
 		fmt.Fprintln(w, "Nothing was written (--dry-run).")
 		return nil
 	}
-	return errors.New("not written yet")
+	if !o.yes && !promotable(table, o.force) {
+		return errors.New("nothing to promote: see the reasons above")
+	}
+	if !o.yes {
+		in := cmd.InOrStdin()
+		if !promoteInteractive(in) {
+			return errors.New("nothing was written: without a terminal to ask, read the table and run again with --yes")
+		}
+		fmt.Fprint(w, "Proceed? [y/N] ")
+		line, _ := bufio.NewReader(in).ReadString('\n')
+		if a := strings.ToLower(strings.TrimSpace(line)); a != "y" && a != "yes" {
+			fmt.Fprintln(w, "Cancelled. Nothing was written.")
+			return nil
+		}
+	}
+	results, err := app.Promote(ctx.repoDir, ctx.projDir, table, o.force)
+	if err != nil {
+		return err
+	}
+	var failed []error
+	for _, r := range results {
+		if r.Err != nil {
+			fmt.Fprintf(w, "%s: not promoted: %v\n", r.ID, r.Err)
+			failed = append(failed, r.Err)
+			continue
+		}
+		fmt.Fprintln(w, r.Line(o.to))
+	}
+	if len(failed) > 0 {
+		return fmt.Errorf("%d of %d notes not promoted: %w", len(failed), len(results), failed[0])
+	}
+	return nil
+}
+
+// promotable reports whether a row of the table has anything to do.
+func promotable(t app.PromoteTable, force bool) bool {
+	return slices.ContainsFunc(t.Rows, func(r app.PromoteRow) bool { return r.Action == app.PromoteDone || !r.Blocked(force) })
 }
 
 // printPromoteTable prints the table; the Notes screen says each state in the

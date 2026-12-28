@@ -181,8 +181,8 @@ func PromoteRows(repoDir, projDir string, notes []PromoteNote, to string) (Promo
 		return PromoteTable{}, err
 	}
 	marks, err := EnforceMarks(p.projDir)
-	if err != nil {
-		return PromoteTable{}, err
+	if _, notGit := enforceGit(p.projDir, "rev-parse", "--git-dir"); err != nil && notGit == nil {
+		return PromoteTable{}, err // a check missed would retire a note that warns
 	}
 	out := PromoteTable{Base: to, Notice: b.Notice, Rows: []PromoteRow{}}
 	for _, req := range notes {

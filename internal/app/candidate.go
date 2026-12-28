@@ -20,7 +20,11 @@ import (
 
 // baseRef is the address of lb as a note keeps it: normalized, no credential.
 func baseRef(projDir string, lb project.LinkedBase) store.BaseRef {
-	return store.BaseRef{Backend: gitaddr.Normalize(gitaddr.Redact(lb.Backend), projectRoot(projDir)), Branch: lb.Branch}
+	return store.BaseRef{Backend: baseRefOf(projDir, lb.Backend), Branch: lb.Branch}
+}
+
+func baseRefOf(projDir, url string) string {
+	return gitaddr.Normalize(gitaddr.Redact(url), projectRoot(projDir))
 }
 
 // sameBackend reports whether the stored address of ref is the address url,

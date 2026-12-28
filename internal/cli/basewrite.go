@@ -27,8 +27,14 @@ func refuseBaseWrite(cmd *cobra.Command, args []string) error {
 	// 'note feedback' answers about what the card was shown, a base's notes
 	// too, and keeps the answer in this project (F-0765): its note lists pass.
 	feedback := cmd.Name() == "feedback" && cmd.Parent() != nil && cmd.Parent().Name() == "note"
+	// 'note promote --as' names the note of the base that already says the rule
+	// and writes nothing there (F-0767).
+	promote := cmd.Name() == "promote" && cmd.Parent() != nil && cmd.Parent().Name() == "note"
 	values := slices.Clone(args)
 	cmd.Flags().Visit(func(f *pflag.Flag) {
+		if promote && f.Name == "as" {
+			return
+		}
 		if feedback && (f.Name == "helped" || f.Name == "noise") {
 			return
 		}
