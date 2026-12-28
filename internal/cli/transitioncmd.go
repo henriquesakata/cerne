@@ -51,10 +51,11 @@ var transitionSpecs = []transitionSpec{
 		"  # gate: the plan must be filled in (not the stub) and pushed\n" +
 			"  cerne push && cerne feature start <id>\n" + lifecycleSeq},
 	{"complete", "Complete development (requires a real result)", domain.ActionComplete,
-		"  # gate: the result must be filled in (not the stub) and pushed, cite\n" +
+		"  # gate: the result must be filled in (not the stub), cite\n" +
 			"  # \"criterion N\" (pt-BR: \"critério N\") for each numbered spec criterion,\n" +
 			"  # and carry a \"## Gauntlet\" record (cited verdict, or the literal exemption)\n" +
-			"  cerne push && cerne feature complete <id>\n" + lifecycleSeq},
+			"  cerne feature complete <id> --file result.md   # stores it, checks and completes\n" +
+			"  cerne feature complete <id>                    # a result already pushed\n" + lifecycleSeq},
 	{"supersede", "Supersede a feature with another (requires --by and --reason)", domain.ActionSupersede, ""},
 	{"revert", "Walk a feature one step back: approved → candidate, in_development → approved, implemented → in_development, done → implemented (requires --reason)", domain.ActionRevert,
 		"  # one step back: the event keeps the why, the documents and the\n" +
@@ -288,7 +289,7 @@ func runTransition(cmd *cobra.Command, dir string, action domain.Action, id, by,
 		fmt.Fprintln(w, "  - mark each proving test with a comment `"+id+" crit. N` (a bug: `"+id+"`), or end an untested criterion with \"(manual verification)\" — complete refuses unmarked criteria")
 		fmt.Fprintln(w, "  - keep progress real-time: tick finished tasks in plan.md, gather evidence in result.md, cerne sync at each milestone")
 		f, _ := store.LoadFeature(ctx.repoDir, id)
-		fmt.Fprintf(w, "  - when done: fill in the result ('cerne result draft %s' scaffolds it): %s, before 'cerne feature complete'\n", id, app.EditDoc(f, "result.md"))
+		fmt.Fprintf(w, "  - when done: fill in the result ('cerne result draft %s' scaffolds it): %s\n", id, app.EditDoc(f, "result.md"))
 		printTaskIndex(w, ctx.projDir, ctx.repoDir, id, "", true) // E-0005 criterion 9: the session binds here
 	}
 	// Completing the last alive child of an epic scaffolds the epic's result
@@ -297,7 +298,7 @@ func runTransition(cmd *cobra.Command, dir string, action domain.Action, id, by,
 	if out.EpicReadyToClose != "" {
 		epic := out.EpicReadyToClose
 		ef, _ := store.LoadFeature(ctx.repoDir, epic)
-		fmt.Fprintf(cmd.OutOrStdout(), "↳ epic %s ready to close: fill in its result (%s), then run 'cerne feature complete %s'\n", epic, app.EditDoc(ef, "result.md"), epic)
+		fmt.Fprintf(cmd.OutOrStdout(), "↳ epic %s ready to close: fill in its result: run 'cerne pull', %s\n", epic, app.EditAndClose(epic, app.DocRef(ctx.projDir, ef, "result.md")))
 	}
 	if out.EpicNotReady != "" { // every child concluded, criteria still open (B-0144)
 		fmt.Fprintf(cmd.OutOrStdout(), "↳ epic %s is not ready to close: every child is concluded, but %d of its criteria are still open — 'cerne epic coverage %s' lists them; cite the child that proves each, or register the children still missing\n", out.EpicNotReady, out.EpicOpenCriteria, out.EpicNotReady)

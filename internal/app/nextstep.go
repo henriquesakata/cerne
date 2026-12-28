@@ -112,9 +112,19 @@ func DocRef(projDir string, f store.Feature, name string) string {
 
 // EditDoc is how every refusal and Next step tells the user to change feature
 // f's document filename: the copy 'cerne pull' materializes, then 'cerne
-// push' — never the backend path, which the user does not edit (B-0074).
+// push' — never the backend path, which the user does not edit (B-0074). The
+// result of a card in development closes it instead (F-0770).
 func EditDoc(f store.Feature, filename string) string {
-	return "run 'cerne pull', edit " + materialize.ProjectedDocPath(f.ID, f.Title, filename) + " and run 'cerne push'"
+	path := materialize.ProjectedDocPath(f.ID, f.Title, filename)
+	if filename == "result.md" && f.State == domain.StateInDevelopment {
+		return "run 'cerne pull', " + EditAndClose(f.ID, path)
+	}
+	return "run 'cerne pull', edit " + path + " and run 'cerne push'"
+}
+
+// EditAndClose says to edit the result at path and close the card with it.
+func EditAndClose(id, path string) string {
+	return "edit " + path + " and run 'cerne feature complete " + id + " --file " + path + "'"
 }
 
 // NextStepTail is " — next: <step> (run: <command>)" for id, or "" when the
@@ -223,7 +233,7 @@ func NextStep(repoDir, projDir, id string) (Step, error) {
 	case domain.StateInDevelopment:
 		// A card sent back (F-0612): the human's request comes before "complete".
 		if reason, rev, ok := SentBack(repoDir, f); ok {
-			s.Step = fmt.Sprintf("the delivery was sent back for changes: %q — fix it in the same PR, rewrite the result and run 'cerne feature complete %s' again", reason, id)
+			s.Step = fmt.Sprintf("the delivery was sent back for changes: %q — fix it in the same PR, then %s", reason, EditAndClose(id, DocRef(projDir, f, "result.md")))
 			if rev > 0 {
 				s.Command = fmt.Sprintf("cerne show %s --doc spec --rev %d", id, rev)
 				s.Step += " (the delivered spec is revision " + strconv.Itoa(rev) + ")"
@@ -235,7 +245,8 @@ func NextStep(repoDir, projDir, id string) (Step, error) {
 			return Step{}, err
 		}
 		if len(problems) == 1 && errors.Is(problems[0], domain.ErrGateResultRequired) {
-			return edit("the complete would refuse: "+domain.ErrGateResultRequired.Error(), "result.md")
+			s.Step = "the complete would refuse: " + domain.ErrGateResultRequired.Error() + " — " + EditAndClose(id, DocRef(projDir, f, "result.md"))
+			return s, nil
 		}
 		if err := joinProblems(problems); err != nil {
 			s.Step = "the complete would refuse: " + err.Error() // each already says what to edit (EditDoc)

@@ -34,7 +34,7 @@ cerne mints the canonical `F-NNNN` id and gates each transition on a real docume
    - A changed approved spec stales the approval until a human re-approves, and the plan then needs the same update (`cerne lint`: `plan-older-than-spec`): reference/lifecycle.md, *Editing an approved spec*.
    - An amendment goes into the text, never appended (F-0338): `cerne feature amend F-NNNN --doc spec|plan --file <doc.md> --reason "<why>"`; an appended `## Emenda` is flagged `appended-amendment`. In development an amend takes effect at once, with no re-approval; it is refused while another session has active work on the card (F-0485).
 4. **Implement** — build it per your project's stack and conventions; add tests; review.
-5. **Result** — `cerne feature start` scaffolds `result.md` (or `cerne result draft F-NNNN`); fill it as you finish, `cerne push`, then `cerne feature complete F-NNNN` (gate: a real result). Cost stamp: reference/lifecycle.md, *The cost stamp*. `cerne feature accept` is the only way to the actual `done`.
+5. **Result** — `cerne feature start` scaffolds `result.md` (or `cerne result draft F-NNNN`); fill it as you finish, then `cerne feature complete F-NNNN --file <result.md>` (gate: a real result). Cost stamp: reference/lifecycle.md, *The cost stamp*. `cerne feature accept` is the only way to the actual `done`.
 
 Terminal transitions when work is dropped or replaced: `cerne feature reject F-NNNN --reason "…"`; `cerne feature supersede F-NNNN --by F-MMMM --reason "…"`.
 
