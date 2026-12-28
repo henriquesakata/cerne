@@ -441,7 +441,7 @@ func (p promotion) fill(row *PromoteRow, as string, baseNotes []store.Note, use 
 		for _, c := range n.Components {
 			var near *NearComponentError
 			if errors.As(checkNear([]string{c}, use), &near) {
-				refuse(true, "near_component", val("component", near.Component, "near", near.Near), "component %q is close to %q of %s: --force creates the note with it anyway", near.Component, near.Near, p.base.Name)
+				refuse(true, "near_component", val("component", near.Component, "near", near.Near), "component %q is close to %q of %s: give the note here the word of %s (cerne note retag %s --component …), or create it with this one with --force", near.Component, near.Near, p.base.Name, p.base.Name, n.ID)
 			}
 		}
 		if slices.Contains(n.Components, domain.GlossaryComponent) {

@@ -76,7 +76,7 @@ func TestPromoteTableSaysEverything(t *testing.T) {
 	out := reader.ok(t, "note", "promote", "N-0002", "N-0003", "N-0099", "--to", "plat", "--dry-run")
 	// refused: why, and what helps to choose
 	for _, want := range []string{
-		"N-0002  a rule that serves all\n  refused: component \"giteas\" is close to \"gitea\" of plat: --force creates the note with it anyway (--force passes it)",
+		"N-0002  a rule that serves all\n  refused: component \"giteas\" is close to \"gitea\" of plat: give the note here the word of plat (cerne note retag N-0002 --component …), or create it with this one with --force (--force passes it)",
 		"closest there: plat:N-0001  platform rule (by its words)",
 		"only in this project: F-0009 · plat:N-0001 · assets/shot.png · scripts/run.sh",
 		"refused: similar to plat:N-0002 (every command line has a timeout): point at it with --as plat:N-0002, or create this one anyway with --force (--force passes it)",
