@@ -157,3 +157,32 @@ func candidateEvent(n store.Note) domain.Event {
 	}
 	return domain.NewEvent(n.ID, "note.candidate", p, EventActor())
 }
+
+// Candidates is, for each active note of notes marked for a linked base, the
+// label of that base in the project at projDir.
+func Candidates(projDir string, notes []store.Note) map[string]string {
+	out := map[string]string{}
+	for _, n := range notes {
+		if n.State == domain.NoteActive && n.CandidateFor != nil {
+			out[n.ID] = BaseRefLabel(projDir, *n.CandidateFor)
+		}
+	}
+	return out
+}
+
+// LinkedBaseNames are the names of the bases the project at projDir links, in
+// order; none for a list that is not read.
+func LinkedBaseNames(projDir string) []string {
+	if projDir == "" {
+		return nil
+	}
+	list, err := project.LinkedBases(projectRoot(projDir))
+	if err != nil {
+		return nil
+	}
+	var names []string
+	for _, b := range list {
+		names = append(names, b.Name)
+	}
+	return names
+}

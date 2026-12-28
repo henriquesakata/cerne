@@ -142,8 +142,12 @@ type stateResponse struct {
 	// (F-0573), for the Notes tab filter. Always present, never null.
 	UndeliveredNotes []string `json:"undelivered_notes"`
 	// UnreviewedNotes are the active notes an agent wrote that no person kept (F-0622).
-	UnreviewedNotes []string           `json:"unreviewed_notes"`
-	Capabilities    []store.Capability `json:"capabilities"` // F-0188: the functional taxonomy
+	UnreviewedNotes []string `json:"unreviewed_notes"`
+	// NoteCandidates (F-0767) is, by note id, the linked base an active note is
+	// marked for; LinkedBases the names there are to promote to.
+	NoteCandidates map[string]string  `json:"note_candidates,omitempty"`
+	LinkedBases    []string           `json:"linked_bases,omitempty"`
+	Capabilities   []store.Capability `json:"capabilities"` // F-0188: the functional taxonomy
 	// OpenClarifications counts the open [ESCLARECER]/[CLARIFY] markers per live
 	// entity (F-0195), so the board can flag a card waiting on the human without
 	// opening it. Derived from the docs on every request — never persisted. Only
@@ -331,6 +335,8 @@ func handleState(w http.ResponseWriter, repoDir, projDir string) {
 		NoteDeliveries:     app.NoteDeliveries(filepath.Dir(repoDir)),
 		UndeliveredNotes:   append([]string{}, app.UndeliveredNoteIDs(filepath.Dir(repoDir), notes)...),
 		UnreviewedNotes:    unreviewedNoteIDs(repoDir, notes),
+		NoteCandidates:     app.Candidates(projDir, notes),
+		LinkedBases:        app.LinkedBaseNames(projDir),
 		Capabilities:       capabilities,
 		OpenClarifications: countOpenClarifications(repoDir),
 		ActiveWork:         activeWorkByRef(repoDir),
