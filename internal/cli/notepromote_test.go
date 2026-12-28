@@ -397,3 +397,24 @@ func TestPromoteRefusesWhatTheTableDidNotShow(t *testing.T) {
 		t.Fatalf("base %+v", notes)
 	}
 }
+
+// F-0767 crit. 4: what will happen to the note here is part of what was seen:
+// one that gained a trigger would stay instead of being retired.
+func TestPromoteRefusesANoteThatNowWarns(t *testing.T) {
+	reader, plat := promoteFixture(t)
+	reader.newNote(t, "a rule that serves all", "Do it.")
+	seen, err := app.PromoteRows(reader.repo, reader.dir, []app.PromoteNote{{ID: "N-0002"}}, "plat")
+	if err != nil {
+		t.Fatal(err)
+	}
+	n := reader.note(t, "N-0002")
+	n.When = []string{"bash:git push"}
+	reader.save(t, func() error { return store.SaveNote(reader.repo, n) })
+	got, err := app.Promote(reader.repo, reader.dir, seen, false)
+	if err != nil || len(got) != 1 || !errors.Is(got[0].Err, app.ErrPromoteChanged) {
+		t.Fatalf("%v %+v", err, got)
+	}
+	if _, notes := plat.baseNotes(t); len(notes) != 1 {
+		t.Fatalf("base %+v", notes)
+	}
+}
