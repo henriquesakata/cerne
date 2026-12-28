@@ -78,10 +78,6 @@ type hookInput struct {
 	Prompt string `json:"prompt"`
 	// Source is the SessionStart origin; "compact" after a compaction (F-0368).
 	Source string `json:"source"`
-	// PermissionMode is the session's mode on every turn and tool event
-	// (R-0034; not on SessionStart): what decides whether an idle session
-	// takes a cross-session message (F-0491).
-	PermissionMode string `json:"permission_mode"`
 
 	// Cursor is set when Cursor sent the payload (F-0428).
 	Cursor *cursorInput `json:"-"`
