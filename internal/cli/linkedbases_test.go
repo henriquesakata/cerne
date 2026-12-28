@@ -258,7 +258,9 @@ func TestLinkedShow(t *testing.T) {
 			return store.SaveNote(plat.repo, store.Note{ID: "N-0002", Title: "old, see N-0001", State: domain.NoteSuperseded, SupersededBy: "N-0001", CreatedAt: time.Now()})
 		},
 		writeIn(plat.repo, "content/notes/N-0002.md", "# old\n\nReplaced by [[N-0001|the rule]]. See D-0001.\n"),
-		func() error { return store.AppendErrata(plat.repo, "N-0002", "PLATFORM-ERRATA about RB-0001", "ana", time.Now()) })
+		func() error {
+			return store.AppendErrata(plat.repo, "N-0002", "PLATFORM-ERRATA about RB-0001", "ana", time.Now())
+		})
 	reader.ok(t, "backend", "link", "plat", plat.origin)
 	reader.ok(t, "backend", "link", "third", third.origin)
 	platHead, thirdHead := plat.head(t), third.head(t)
@@ -641,6 +643,30 @@ func TestBackendLinkRefusesUnparsedSecret(t *testing.T) {
 			}
 			if said := fmt.Sprint(out, errOut, err); strings.Contains(said, "s3cret") {
 				t.Errorf("%v echoes the secret: %s", args, said)
+			}
+			if got := reader.cernerc(t); got != before {
+				t.Fatalf("%v wrote:\n%s", args, got)
+			}
+		}
+	}
+}
+
+// F-0763 crit. 5: an address that does not parse is refused whatever it hides,
+// and never repeated.
+func TestLinkedBaseRefusesAnUnreadableAddress(t *testing.T) {
+	reader, _ := linkedFixture(t)
+	before := reader.cernerc(t)
+	for _, url := range []string{"https://u:pa/s3cret@h.example/o/r", "ssh://u:p%s3cret@h.example/o/r"} {
+		for _, args := range [][]string{
+			{"backend", "link", "p", url},
+			{"settings", "set", "knowledge.bases", `[{"name":"p","backend":"` + url + `"}]`, "--scope", "project"},
+		} {
+			out, errOut, err := reader.run(t, args...)
+			if err == nil || !strings.Contains(err.Error(), "is not a valid URL") {
+				t.Errorf("%v: %v", args, err)
+			}
+			if said := fmt.Sprint(out, errOut, err); strings.Contains(said, "s3cret") {
+				t.Errorf("%v echoes the address: %s", args, said)
 			}
 			if got := reader.cernerc(t); got != before {
 				t.Fatalf("%v wrote:\n%s", args, got)

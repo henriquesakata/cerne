@@ -83,6 +83,9 @@ func checkBase(r map[string]string) error {
 	case gitaddr.CarriesSecret(r["backend"]):
 		return fmt.Errorf("base %s: the address carries a password or token, and .cernerc is committed: give the address without it (git's own credentials are used)", name)
 	}
+	if _, _, ok := gitaddr.HostPath(r["backend"]); !ok {
+		return fmt.Errorf("base %s: the address is not a valid URL; it is not repeated here because it may carry a password", r["name"])
+	}
 	if b := r["branch"]; b != "" && plumbing.NewBranchReferenceName(b).Validate() != nil {
 		return fmt.Errorf("base %s: branch %q: want a git branch name", r["name"], b)
 	}
