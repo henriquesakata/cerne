@@ -75,13 +75,13 @@ function anchorFor(root: HTMLElement | null): Anchor {
   return { top: rect.bottom - base.top, left: rect.left - base.left }
 }
 
-// F-0613: on the card's page the box sends the request itself. A promise
+// F-0613: on the card's page the box copies the request itself. A promise
 // from onQuote keeps the box open until it settles: resolved closes it, or,
 // resolved with a text, shows that text in place of the form (the outcome
 // where the person is) until a press outside or Esc; rejected shows the error
 // and keeps what was typed. The elided excerpt and the comment come apart too,
 // for a caller that frames its own message. note is a line in the box (who
-// receives it) and confirmLabel names the button (Send, Copy).
+// to do with it) and confirmLabel names the button (Copy).
 type Props = {
   onQuote: (quote: string, snippet: string, comment: string) => void | Promise<unknown>
   children: ReactNode

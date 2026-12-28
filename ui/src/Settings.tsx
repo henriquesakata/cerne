@@ -1033,9 +1033,7 @@ function SettingRow({
       </div>
       <div className="settings-row-control">
         <p id={effId} className="settings-effective">
-            {s.origin === 'default'
-                ? ts.effectiveDefault(fmt(s.value))
-                : ts.effective(fmt(s.value), ts.scopes[s.origin])}
+          {s.origin === 'default' ? ts.effectiveDefault(fmt(s.value)) : ts.effective(fmt(s.value), ts.scopes[s.origin])}
         </p>
         {control}
         <p className="settings-meta">

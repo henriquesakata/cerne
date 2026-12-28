@@ -1026,7 +1026,7 @@ describe('Settings — grupos (F-0413)', () => {
   it('F-0769 crit. 8: a descrição do grupo Geral não fala de canal', async () => {
     render(<Settings />)
     await screen.findByRole('listitem', { name: 'Test name' })
-    expect(screen.getByText('Nome do projeto.')).toBeInTheDocument()
+    expect(screen.getByText('Nome e tipo do projeto.')).toBeInTheDocument()
     expect(screen.queryByText(/canal/i)).toBeNull()
   })
 

@@ -606,8 +606,6 @@ function DocEditor({
   const [error, setError] = useState<string | null>(null)
   // F-0556: what the last answer did to the approval, shown by its chip.
   const [outcome, setOutcome] = useState<{ offset: number; approval: ApprovalOutcome } | null>(null)
-  // F-0613: who receives a change request asked on an excerpt. ponytail: the
-  // Agents panel fetches the same list; lift it to the page if two calls weigh.
 
   useEffect(() => {
     setError(null)
