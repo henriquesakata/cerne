@@ -72,7 +72,7 @@ func ParseTestMarks(file, text string) []TestMark {
 		if loc == nil {
 			continue
 		}
-		c := line[loc[0]:]
+		c := domain.WithoutBaseIDs(line[loc[0]:])
 		for _, m := range critMarkRe.FindAllStringSubmatch(c, -1) {
 			mk := TestMark{ID: m[1], File: file, Line: i + 1}
 			for _, d := range numRe.FindAllString(m[2], -1) {

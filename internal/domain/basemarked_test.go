@@ -45,10 +45,10 @@ func TestQualifyMarkedIDsMatchesQualifyIDs(t *testing.T) {
 		// Every word, and every run of words, as one highlight.
 		var starts, ends []int
 		for i := range len(text) {
-			if isIDByte(text[i]) && (i == 0 || !isIDByte(text[i-1])) {
+			if isWordRune(rune(text[i])) && (i == 0 || !isWordRune(rune(text[i-1]))) {
 				starts = append(starts, i)
 			}
-			if isIDByte(text[i]) && (i+1 == len(text) || !isIDByte(text[i+1])) {
+			if isWordRune(rune(text[i])) && (i+1 == len(text) || !isWordRune(rune(text[i+1]))) {
 				ends = append(ends, i+1)
 			}
 		}

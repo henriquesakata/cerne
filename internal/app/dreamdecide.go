@@ -515,7 +515,7 @@ func acceptDreamEachCase(repoDir, projDir string, p store.DreamProposal, reason 
 		// Only now are both new ids known: a text that cites a note it replaces
 		// cites its successor.
 		rename := func(text string) string {
-			return citedNoteID.ReplaceAllStringFunc(text, func(id string) string { return cmp.Or(renamed[id], id) })
+			return domain.ReplaceLocalIDs(citedNoteID, text, func(id string) string { return cmp.Or(renamed[id], id) })
 		}
 		after := 0
 		for i, succ := range made {

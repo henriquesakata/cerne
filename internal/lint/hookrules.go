@@ -75,7 +75,7 @@ func NoteRuleCount(body string) int {
 // reading order. A bare mention counts only where no form with a rule matched.
 func HookCitations(text string) []HookCitation {
 	var out []HookCitation
-	for i, line := range strings.Split(text, "\n") {
+	for i, line := range strings.Split(domain.WithoutBaseIDs(text), "\n") {
 		type hit struct {
 			start int
 			c     HookCitation

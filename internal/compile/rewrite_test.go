@@ -62,3 +62,12 @@ func TestRewriteSupersededRefs(t *testing.T) {
 		})
 	}
 }
+
+// F-0766 crit. 1
+func TestRewriteLeavesBaseIDs(t *testing.T) {
+	resolve := func(id string) (string, bool) { return "N-0002", id == "N-0001" }
+	got := rewriteSupersededRefs("N-0001, plat:N-0001 and [[plat:N-0001]]", resolve)
+	if want := "N-0002 (formerly N-0001), plat:N-0001 and [[plat:N-0001]]"; got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}

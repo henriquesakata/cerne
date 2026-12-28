@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { fetchState, fetchWikiIndex, type WikiIndex } from './api'
 import { entityHref } from './entityRoute'
 import Backlinks from './Backlinks'
-import Markdown from './Markdown'
+import Markdown, { BaseRefsContext } from './Markdown'
 import { LoadPending, Notice, useLiveLoad } from './liveLoad'
 import { useT, type Messages } from './i18n'
 import { entriesFrom } from './Palette'
@@ -420,9 +420,11 @@ export default function Vault({ hash }: { hash: string }) {
             ) : viewed.real ? (
               <div className="vault-doc-body doc" ref={bodyRef}>
                 {/* Another document starts over: no diagram or choice of the last one (F-0761). */}
-                <Markdown key={`${viewed.id}/${viewed.doc ?? ''}`} wikiHref={wikiHref} knownIds={known}>
-                  {stripLeadingTitle(viewed.content, viewed.title)}
-                </Markdown>
+                <BaseRefsContext.Provider value={viewed.baseRefs}>
+                  <Markdown key={`${viewed.id}/${viewed.doc ?? ''}`} wikiHref={wikiHref} knownIds={known}>
+                    {stripLeadingTitle(viewed.content, viewed.title)}
+                  </Markdown>
+                </BaseRefsContext.Provider>
               </div>
             ) : (
               <p className="muted">{t.vault.notWritten}</p>

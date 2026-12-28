@@ -4937,6 +4937,12 @@ button.vault-twist:hover { color: var(--fg); background: var(--surface-3); }
 .vault-doc-tabs a:hover { color: var(--fg); }
 .vault-doc-tabs a[aria-current='page'] { color: var(--fg); border-bottom-color: var(--fg); font-weight: 600; }
 .wikilink-broken { color: var(--muted); text-decoration: underline dotted; cursor: help; }
+/* A rule of a linked base opens nowhere in this screen: no link colour, the
+   title marked just enough to show where it ends, its id ready to copy. */
+.wikilink-base { cursor: help; }
+.wikilink-base-title { text-decoration: underline dotted var(--muted) 1px; text-underline-offset: 0.2em; }
+.wikilink-base-note { color: var(--muted); }
+.wikilink-base-id { white-space: nowrap; }
 /* Trilho: sumário e backlinks são o mesmo tipo de seção; o backlink perde a
    caixa da página da feature para não pesar ao lado do sumário. */
 .vault-side { display: flex; flex-direction: column; gap: 1.75rem; padding-left: 1rem; border-left: 1px solid var(--border-soft); font-size: 0.85rem; }

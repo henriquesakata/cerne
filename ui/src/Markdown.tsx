@@ -8,6 +8,7 @@ import { assetUrl } from './api'
 import MermaidBlock from './MermaidBlock'
 import { entityHref } from './entityRoute'
 import { remarkWikiLink } from './remarkWikiLink'
+import type { BaseRefs } from './api'
 
 // stripFrontmatter remove um bloco "---\n…\n---" no início do doc (o cerne
 // carimba cerne_id/imported_from ali) para que não seja renderizado como
@@ -471,6 +472,10 @@ function MarkdownPre(props: ComponentProps<'pre'>) {
 
 const components = { pre: MarkdownPre, a: MarkdownLink, img: MarkdownImage }
 
+// BaseRefsContext is what the server said of the linked-base ids the shown
+// documents cite (F-0766); a page with a document provides it.
+export const BaseRefsContext = createContext<BaseRefs | undefined>(undefined)
+
 // Markdown renderiza o conteúdo dos docs (spec/plan/result, decisões e
 // referências). O plugin remark-gfm habilita o GitHub Flavored Markdown —
 // tabelas, listas de tarefas, ~~tachado~~ e autolinks — que os docs do cerne
@@ -499,8 +504,15 @@ export default function Markdown({
   knownIds?: ReadonlySet<string>
 }) {
   const { t } = useT()
+  const refs = useContext(BaseRefsContext)
   const stripped = stripFrontmatter(children)
   const base = children.length - stripped.length
+  const citedBase = (cited: string, name: string, alias?: string) => {
+    const ref = refs?.[cited]
+    // The full id stays in sight: it is what the reader hands to cerne show.
+    if (!ref) return { text: alias, title: t.vault.baseUnknown(name) }
+    return { text: alias || ref.title, gone: ref.in_force ? undefined : t.vault.baseGone, title: t.vault.baseRef(cited) }
+  }
   return (
     <ChipContext.Provider value={{ onAnswer, onCorrect, chipNote }}>
       <ReactMarkdown
@@ -510,7 +522,7 @@ export default function Markdown({
           remarkGfm,
           [remarkUnder, under],
           [remarkClarify, { base, source: stripped }],
-          [remarkWikiLink, { resolve: wikiHref, known: knownIds, brokenTitle: t.vault.brokenLink }],
+          [remarkWikiLink, { resolve: wikiHref, known: knownIds, brokenTitle: t.vault.brokenLink, base: citedBase }],
         ]}
         components={components}
       >

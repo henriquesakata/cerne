@@ -82,6 +82,9 @@ func TestLinkedBasesRefusals(t *testing.T) {
 		{"underscore", ownCernerc, `[{"name":"a_b","backend":"/srv/a.git"}]`, "lower-case"},
 		{"wiki", ownCernerc, `[{"name":"wiki","backend":"/srv/a.git"}]`, "reserved"},
 		{"cerne", ownCernerc, `[{"name":"cerne","backend":"/srv/a.git"}]`, "reserved"},
+		{"card", ownCernerc, `[{"name":"card","backend":"/srv/a.git"}]`, "reserved"},
+		{"link", ownCernerc, `[{"name":"link","backend":"/srv/a.git"}]`, "reserved"},
+		{"tighten", ownCernerc, `[{"name":"tighten","backend":"/srv/a.git"}]`, "reserved"},
 		{"no backend", ownCernerc, `[{"name":"a"}]`, "backend is required"},
 		{"bad branch", ownCernerc, `[{"name":"a","backend":"/srv/a.git","branch":"-x"}]`, "branch"},
 	} {

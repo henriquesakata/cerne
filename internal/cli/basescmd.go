@@ -75,29 +75,36 @@ func newBackendUnlinkCmd(dir *string) *cobra.Command {
 			if err := app.UnlinkBase(ctx.projDir, args[0]); err != nil {
 				return err
 			}
-			fmt.Fprintf(cmd.OutOrStdout(), "Unlinked %s. %d document(s) of this project cite it: their %s:<id> no longer opens. Commit .cernerc.\n", args[0], citing, args[0])
+			fmt.Fprintf(cmd.OutOrStdout(), "Unlinked %s. %d document(s) of this project cite it: their %s:<id> no longer opens. Commit .cernerc.\n", args[0], len(citing), args[0])
+			for _, rel := range citing {
+				fmt.Fprintf(cmd.OutOrStdout(), "  %s\n", rel)
+			}
 			return nil
 		},
 	}
 }
 
-// citingDocs counts the project's documents that name an id of the base.
-func citingDocs(repoDir, name string) (int, error) {
-	n := 0
+// citingDocs lists the project's documents that name an id of the base, by
+// their path in the backend.
+func citingDocs(repoDir, name string) ([]string, error) {
+	var citing []string
 	err := filepath.WalkDir(filepath.Join(repoDir, "content"), func(p string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() || !strings.HasSuffix(p, ".md") {
 			return err
 		}
 		data, err := os.ReadFile(p)
 		if err == nil && domain.CitesBase(name, string(data)) {
-			n++
+			var rel string
+			if rel, err = filepath.Rel(repoDir, p); err == nil {
+				citing = append(citing, filepath.ToSlash(rel))
+			}
 		}
 		return err
 	})
 	if errors.Is(err, fs.ErrNotExist) {
 		err = nil
 	}
-	return n, err
+	return citing, err
 }
 
 // listedBase is one base of 'cerne backend list --json'.
