@@ -219,7 +219,17 @@ func runSearch(cmd *cobra.Command, dir, query, base string, limit int, asJSON, p
 			matched = min(matched, max(listLimit, defaultSearchLimit))
 		}
 		n := max(matched+min(len(works), maxWorkHits), len(answer.Current), len(answer.Abandoned), baseCovered(groups))
-		recordSearch(cmd, ctx.repoDir, query, n, append(top, baseShown...), answer.Current, false)
+		var order []string // the ids as read, for the reads by position
+		if len(groups) > 0 {
+			early, _ := baseIDs(before)
+			late, _ := baseIDs(after)
+			var between []string
+			if projectCovers {
+				between, late = late, nil
+			}
+			order = slices.Concat(early, resultIDs(opening), between, resultIDs(list), resultIDs(rest), workIDs(shownWorks), late)
+		}
+		recordSearch(cmd, ctx.repoDir, query, n, append(top, baseShown...), answer.Current, false, order...)
 
 		printSwaps(out, swaps)
 		if len(before) > 0 {
@@ -300,7 +310,23 @@ func runSearch(cmd *cobra.Command, dir, query, base string, limit int, asJSON, p
 	for _, r := range slices.Concat(results, answer.Current) {
 		shown[r.EntityID] = true
 	}
-	recordSearch(cmd, ctx.repoDir, query, max(len(top), len(answer.Current), len(answer.Abandoned), baseCovered(groups)), append(top, baseShown...), answer.Current, details)
+	var order []string // the ids as read, for the reads by position
+	if len(groups) > 0 {
+		early, _ := baseIDs(before)
+		late, _ := baseIDs(after)
+		current, listed, worked := resultIDs(answer.Current), resultIDs(results), workIDs(works)
+		switch {
+		case asJSON && len(before) > 0:
+			order = slices.Concat(early, late, listed, current, worked)
+		case asJSON && projectCovers:
+			order = slices.Concat(current, listed, worked, late)
+		case projectCovers:
+			order = slices.Concat(current, late, listed, worked)
+		default:
+			order = slices.Concat(early, listed, current, worked, late)
+		}
+	}
+	recordSearch(cmd, ctx.repoDir, query, max(len(top), len(answer.Current), len(answer.Abandoned), baseCovered(groups)), append(top, baseShown...), answer.Current, details, order...)
 
 	if asJSON {
 		hits := make([]searchHitJSON, len(results))
@@ -525,6 +551,22 @@ func printNothing(out io.Writer, query string, abandoned []index.EntityResult) {
 		return
 	}
 	fmt.Fprintf(out, "Nothing found for \"%s\".\n", query)
+}
+
+func resultIDs(rs []index.EntityResult) []string {
+	var ids []string
+	for _, r := range rs {
+		ids = append(ids, r.EntityID)
+	}
+	return ids
+}
+
+func workIDs(works []index.WorkResult) []string {
+	var ids []string
+	for _, w := range works {
+		ids = append(ids, w.ID)
+	}
+	return ids
 }
 
 // printNothingHere is printNothing when a linked base holds something: the

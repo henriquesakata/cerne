@@ -377,3 +377,39 @@ func TestLinkedSearchLooseBaseIsAGap(t *testing.T) {
 		t.Errorf("a question a base covers is a gap:\n%s", out)
 	}
 }
+
+// F-0764 crit. 1, 4: the log holds the ids in the order they were shown, so a
+// read is counted at its position.
+func TestLinkedSearchLogOrder(t *testing.T) {
+	reader, _ := searchFixture(t, []string{"cpf field of the old importer"}, "cpf field mask rule")
+	shown := func(args ...string) []string {
+		t.Helper()
+		reader.ok(t, args...)
+		data, err := os.ReadFile(strings.TrimSuffix(reader.repo, "repo") + "querylog.ndjson")
+		if err != nil {
+			t.Fatal(err)
+		}
+		lines := strings.Split(strings.TrimSpace(string(data)), "\n")
+		var q struct {
+			Shown []string `json:"shown"`
+		}
+		if err := json.Unmarshal([]byte(lines[len(lines)-1]), &q); err != nil {
+			t.Fatal(err)
+		}
+		return q.Shown
+	}
+	// The base covers what the project only touches: it is shown first.
+	for _, args := range [][]string{{"search", "cpf field mask"}, {"search", "cpf field mask", "--details"}, {"search", "cpf field mask", "--json"}} {
+		if got := shown(args...); !slices.Equal(got, []string{"plat:N-0001", "N-0001"}) {
+			t.Errorf("%v: shown = %v", args, got)
+		}
+	}
+	// The project covers: its group, then the base's.
+	reader.notes(t, "cpf field mask here")
+	reader.ok(t, "pull")
+	for _, args := range [][]string{{"search", "cpf field mask"}, {"search", "cpf field mask", "--details"}} {
+		if got := shown(args...); !slices.Equal(got, []string{"N-0001", "plat:N-0001"}) {
+			t.Errorf("%v: shown = %v", args, got)
+		}
+	}
+}

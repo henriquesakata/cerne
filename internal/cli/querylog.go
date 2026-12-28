@@ -34,7 +34,7 @@ func recordQuery(cmd *cobra.Command, repoDir, command, text string, n int, top [
 
 // recordSearch is recordQuery for a search, with the ids of the group in force
 // and whether the whole answer was asked for (F-0720).
-func recordSearch(cmd *cobra.Command, repoDir, text string, n int, top []string, current []index.EntityResult, details bool) {
+func recordSearch(cmd *cobra.Command, repoDir, text string, n int, top []string, current []index.EntityResult, details bool, shown ...string) {
 	channel, actor, ok := caller(cmd)
 	if !ok {
 		return
@@ -43,7 +43,7 @@ func recordSearch(cmd *cobra.Command, repoDir, text string, n int, top []string,
 	for _, r := range current {
 		ids = append(ids, r.EntityID)
 	}
-	app.RecordSearch(filepath.Dir(repoDir), time.Now(), app.ClaudeSession(), channel, actor, text, n, top, ids, details)
+	app.RecordSearch(filepath.Dir(repoDir), time.Now(), app.ClaudeSession(), channel, actor, text, n, top, ids, details, shown...)
 }
 
 // recordRead appends an entity show or context opened to the project's read

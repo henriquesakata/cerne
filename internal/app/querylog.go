@@ -59,10 +59,14 @@ func RecordSessionQuery(cacheDir string, now time.Time, session, cmd, channel, a
 
 // RecordSearch is RecordSessionQuery for a search of the terminal or the MCP
 // tool, with the ids of the group in force and whether it asked for the whole
-// answer (F-0720).
-func RecordSearch(cacheDir string, now time.Time, session, channel, actor, text string, n int, top, current []string, details bool) {
+// answer (F-0720). order is the ids as they were shown, when that is not
+// current then top (the linked bases' groups, F-0764).
+func RecordSearch(cacheDir string, now time.Time, session, channel, actor, text string, n int, top, current []string, details bool, order ...string) {
+	if len(order) == 0 {
+		order = slices.Concat(current, top)
+	}
 	var shown []string
-	for _, id := range slices.Concat(current, top) {
+	for _, id := range order {
 		if !slices.Contains(shown, id) {
 			shown = append(shown, id)
 		}
