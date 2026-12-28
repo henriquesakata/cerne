@@ -55,7 +55,7 @@ func rewriteOutsideInlineCode(line string, resolve func(id string) (string, bool
 
 // rewriteIDs replaces every resolvable id token in s with "<successor> (formerly <id>)".
 func rewriteIDs(s string, resolve func(id string) (string, bool)) string {
-	return entityIDRx.ReplaceAllStringFunc(s, func(id string) string {
+	return domain.ReplaceLocalIDs(entityIDRx, s, func(id string) string {
 		if succ, ok := resolve(id); ok {
 			return fmt.Sprintf("%s (formerly %s)", succ, id)
 		}

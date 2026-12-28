@@ -1268,8 +1268,9 @@ func refFindings(d scannedDoc, text string, needles []needle) []Finding {
 	var findings []Finding
 	isErrata := strings.HasPrefix(d.rel, "content/errata/")
 	folded := foldKey(text)
+	local := domain.WithoutBaseIDs(text) // plat:N-0001 is not this project's N-0001
 	for _, n := range needles {
-		detail := matchNeedle(n, text, folded)
+		detail := matchNeedle(n, local, text, folded)
 		if detail == "" {
 			continue
 		}
@@ -1333,7 +1334,7 @@ func perLineFindings(d scannedDoc, text string, n needle) []Finding {
 		}
 	}
 	var locs [][]int
-	locs = append(locs, n.rxID.rx.FindAllStringIndex(text, -1)...)
+	locs = append(locs, n.rxID.rx.FindAllStringIndex(domain.WithoutBaseIDs(text), -1)...)
 	if n.rxTitle.rx != nil {
 		locs = append(locs, n.rxTitle.rx.FindAllStringIndex(text, -1)...)
 	}
@@ -1356,8 +1357,9 @@ func perLineFindings(d scannedDoc, text string, n needle) []Finding {
 
 // matchNeedle returns the ref-to-superseded detail for the first matching
 // mention (by id, title or imported identifier), or "" when n is absent.
-func matchNeedle(n needle, text, folded string) string {
-	if n.rxID.match(text, folded) {
+// The id is looked for in local, the text without the ids of linked bases.
+func matchNeedle(n needle, local, text, folded string) string {
+	if n.rxID.match(local, folded) {
 		return fmt.Sprintf("mentions %s (\"%s\"), which is %s", n.id, n.title, stateLabel(n.state))
 	}
 	if n.rxTitle.match(text, folded) {
@@ -1387,7 +1389,7 @@ func lineAround(text string, loc []int) string {
 
 // ackRx matches the F-0089 acknowledgment marker on a line, capturing its
 // comma-separated id list: <!-- lint:ok-superseded D-0003[, D-0005…] -->.
-var ackRx = regexp.MustCompile(`(?i)<!--\s*lint:ok-superseded\s+([a-z]+-\d+(?:\s*,\s*[a-z]+-\d+)*)\s*-->`)
+var ackRx = regexp.MustCompile(`(?i)<!--\s*lint:ok-superseded\s+((?:[a-z][a-z0-9-]*:)*[a-z]+-\d+(?:\s*,\s*(?:[a-z][a-z0-9-]*:)*[a-z]+-\d+)*)\s*-->`)
 
 // acknowledgedOnLine reports whether line carries a lint:ok-superseded marker
 // that names id (case-insensitive, space-tolerant). It declares a mention of a
@@ -1424,8 +1426,8 @@ func markedOnLine(line string, rx *regexp.Regexp, id string) bool {
 // debt (F-0089, crit. 4-5). Returns false when n is absent.
 func allMentionsAcknowledged(text string, n needle) bool {
 	seen := false
-	allMarked := func(rx *wordMatcher) bool {
-		for _, loc := range rx.FindAllStringIndex(text, -1) {
+	allMarked := func(rx *wordMatcher, in string) bool {
+		for _, loc := range rx.FindAllStringIndex(in, -1) {
 			seen = true
 			if !acknowledgedOnLine(lineAround(text, loc), n.id) {
 				return false
@@ -1433,14 +1435,14 @@ func allMentionsAcknowledged(text string, n needle) bool {
 		}
 		return true
 	}
-	if !allMarked(n.rxID.rx) {
+	if !allMarked(n.rxID.rx, domain.WithoutBaseIDs(text)) {
 		return false
 	}
-	if n.rxTitle.rx != nil && !allMarked(n.rxTitle.rx) {
+	if n.rxTitle.rx != nil && !allMarked(n.rxTitle.rx, text) {
 		return false
 	}
 	for _, in := range n.imported {
-		if !allMarked(in.rx.rx) {
+		if !allMarked(in.rx.rx, text) {
 			return false
 		}
 	}
