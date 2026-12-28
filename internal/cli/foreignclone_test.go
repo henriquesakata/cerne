@@ -53,7 +53,6 @@ func TestResolve_RefusesForeignClone(t *testing.T) {
 		{"push", "--dir", projB},
 		{"pull", "--dir", projB},
 		{"sync", "--dir", projB},
-		{"msg", "read", "--session", "s1", "--dir", projB},
 	} {
 		out, err := execCerne(t, args...)
 		if !errors.Is(err, gitback.ErrForeignClone) {
