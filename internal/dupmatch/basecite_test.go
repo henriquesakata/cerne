@@ -11,3 +11,10 @@ func TestSimilarTitlesKeepBaseIDsApart(t *testing.T) {
 		t.Error("not similar")
 	}
 }
+
+// F-0766 crit. 1: a base id is not also the project's id of the same number.
+func TestSimilarTitlesDoNotCountABaseIDTwice(t *testing.T) {
+	if SimilarTitles("Follow plat:N-0001 in the upload", "Follow plat:N-0001 and N-0001 in the upload") {
+		t.Error("similar")
+	}
+}

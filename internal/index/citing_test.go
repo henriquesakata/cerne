@@ -80,3 +80,25 @@ func TestLiveCitingIgnoresBaseIDs(t *testing.T) {
 		t.Fatalf("LiveCiting = %v, %v", got, err)
 	}
 }
+
+// F-0766 crit. 1: the body is read the same way as the title.
+func TestLiveCitingIgnoresBaseIDsOfABody(t *testing.T) {
+	repo := t.TempDir()
+	if err := store.SaveDecision(repo, store.Decision{ID: "D-0001", Title: "After the base", State: domain.DecisionActive}); err != nil {
+		t.Fatal(err)
+	}
+	body := filepath.Join(repo, "content", "decisions", "D-0001.md")
+	if err := os.MkdirAll(filepath.Dir(body), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(body, []byte("We follow plat:N-0001.\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	db := filepath.Join(t.TempDir(), "index.db")
+	if err := Rebuild(repo, db, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := LiveCiting(db, []string{"N-0001"}); err != nil || len(got) != 0 {
+		t.Fatalf("LiveCiting = %v, %v", got, err)
+	}
+}
