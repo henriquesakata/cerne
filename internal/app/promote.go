@@ -258,7 +258,7 @@ func (p promotion) end(seen promoted, target store.Note, shown []string) error {
 			return "cerne: promote " + note.ID, nil
 		}
 		line := fmt.Sprintf("%s %s:%s: %s.", doclang.Display(doclang.PromotedRule, store.DocsLanguage(p.repoDir)),
-			p.base.Name, target.ID, strings.TrimRight(strings.Join(strings.Fields(target.Title), " "), "."))
+			p.base.Name, target.ID, strings.TrimRight(plainLine(target.Title), "."))
 		if err := writeNoteBody(p.repoDir, note.ID, note.Title, "# "+note.Title+"\n\n"+line); err != nil {
 			return "", err
 		}

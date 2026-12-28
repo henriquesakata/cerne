@@ -131,7 +131,7 @@ func (p promotion) asID(as string) (string, error) {
 }
 
 func (p promotion) qualified(n store.Note) PromoteBaseNote {
-	return PromoteBaseNote{ID: p.base.Name + ":" + n.ID, Title: strings.Join(strings.Fields(n.Title), " ")}
+	return PromoteBaseNote{ID: p.base.Name + ":" + n.ID, Title: plainLine(n.Title)}
 }
 
 // created are the base's notes made from note id of this project.

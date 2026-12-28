@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"strings"
 
 	"github.com/henriquesakata/cerne/internal/gitback"
 	"github.com/henriquesakata/cerne/internal/project"
@@ -44,7 +43,12 @@ func writeBase(projDir string, lb project.LinkedBase, mutate func(repoDir string
 	// mutateErr keeps a refusal of mutate as it is, apart from the failures of
 	// the base itself.
 	var mutateErr error
-	err = gitback.WithLock(gitback.LockPath(repo), func() error {
+	lock := gitback.LockPath(repo)
+	err = gitback.WithLock(lock, func() error {
+		// A first clone may last longer than the age at which a lock is stolen.
+		stop := make(chan struct{})
+		defer close(stop)
+		go keepFresh(lock, baseHeartbeat, stop)
 		tip, err := tipOfBase(repo, url, lb.Branch)
 		if err != nil {
 			return err
@@ -78,7 +82,8 @@ func writeBase(projDir string, lb project.LinkedBase, mutate func(repoDir string
 }
 
 // tipOfBase puts the write clone at repo on the branch of the link, at the
-// server's tip, and returns it.
+// server's tip, and returns it. The clone is disposable: when it cannot be put
+// there, it is removed and cloned once more.
 func tipOfBase(repo, url, branch string) (string, error) {
 	refs, err := gitback.RemoteRefs(url)
 	if err != nil {
@@ -88,33 +93,41 @@ func tipOfBase(repo, url, branch string) (string, error) {
 	if tip == "" {
 		return "", fmt.Errorf("%w: no branch %s there", errNotABackend, branch)
 	}
-	if !exists(filepath.Join(repo, ".git")) {
-		if err := gitback.CloneBranch(url, repo, branch); err != nil {
-			return "", err
-		}
+	if exists(repo) && checkoutTip(repo, url, branch, tip) == nil {
+		return tip, nil
 	}
-	if err := gitback.SetOriginURL(repo, url); err != nil {
+	if err := os.RemoveAll(repo); err != nil {
 		return "", err
+	}
+	if err := gitback.CloneBranch(url, repo, branch); err != nil {
+		return "", err
+	}
+	return tip, checkoutTip(repo, url, branch, tip)
+}
+
+func checkoutTip(repo, url, branch, tip string) error {
+	if err := gitback.SetOriginURL(repo, url); err != nil {
+		return err
 	}
 	if err := gitback.CheckBranch(repo, branch); err != nil {
-		return "", err
+		return err
 	}
 	if err := gitback.Fetch(repo); err != nil {
-		return "", err
+		return err
 	}
 	if err := gitback.ResetHard(repo, tip); err != nil {
-		return "", err
+		return err
 	}
 	if !exists(filepath.Join(repo, "project.json")) {
-		return "", fmt.Errorf("%w: branch %s holds no project.json", errNotABackend, branch)
+		return fmt.Errorf("%w: branch %s holds no project.json", errNotABackend, branch)
 	}
-	return tip, nil
+	return nil
 }
 
 // oneLineErr is an error of a base's server in one line: what it printed comes
 // from outside the project.
 type oneLineErr struct{ err error }
 
-func (e oneLineErr) Error() string { return strings.Join(strings.Fields(e.err.Error()), " ") }
+func (e oneLineErr) Error() string { return plainLine(e.err.Error()) }
 
 func (e oneLineErr) Unwrap() error { return e.err }

@@ -6,8 +6,10 @@ import (
 	"os/exec"
 	"path/filepath"
 	"testing"
+	"time"
 
 	"github.com/henriquesakata/cerne/internal/gitback"
+	"github.com/henriquesakata/cerne/internal/project"
 	"github.com/henriquesakata/cerne/internal/store"
 )
 
@@ -172,5 +174,79 @@ func TestPromoteWriteBaseBranchOfTheLink(t *testing.T) {
 	}
 	if refs["refs/heads/main"] != main || refs["refs/heads/shared"] == main {
 		t.Fatalf("refs %v", refs)
+	}
+}
+
+// F-0767 crit. 11: the write clone is disposable: a broken one does not stop
+// every later promotion from this machine.
+func TestPromoteWriteBaseReplacesABrokenClone(t *testing.T) {
+	for name, damage := range map[string]func(repo string) error{
+		"stale index.lock": func(repo string) error { return os.WriteFile(filepath.Join(repo, ".git", "index.lock"), nil, 0o644) },
+		"no HEAD":          func(repo string) error { return os.Remove(filepath.Join(repo, ".git", "HEAD")) },
+		"empty .git": func(repo string) error {
+			if err := os.RemoveAll(repo); err != nil {
+				return err
+			}
+			return os.MkdirAll(filepath.Join(repo, ".git"), 0o755)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			o := newLinkedOwner(t, "first")
+			dir := linkedReader(t, o.base("plat"))
+			if err := writeBase(dir, o.base("plat"), addNote("before")); err != nil {
+				t.Fatal(err)
+			}
+			write, err := filepath.Glob(filepath.Join(os.Getenv("CERNE_CACHE_DIR"), "linked", "*", "write", "repo"))
+			if err != nil || len(write) != 1 {
+				t.Fatalf("write clone: %v %v", write, err)
+			}
+			if err := damage(write[0]); err != nil {
+				t.Fatal(err)
+			}
+			if err := writeBase(dir, o.base("plat"), addNote("after the damage")); err != nil {
+				t.Fatal(err)
+			}
+			if len(o.onServer()) != 3 {
+				t.Fatalf("server: %v", o.onServer())
+			}
+		})
+	}
+}
+
+// F-0767 crit. 11: a long first clone keeps its lock: it is renewed while the
+// write runs, so another process does not take it as stale.
+func TestPromoteWriteBaseRenewsItsLock(t *testing.T) {
+	every := baseHeartbeat
+	baseHeartbeat = 5 * time.Millisecond
+	defer func() { baseHeartbeat = every }()
+	o := newLinkedOwner(t, "first")
+	dir := linkedReader(t, o.base("plat"))
+	old := time.Now().Add(-time.Hour)
+	if err := writeBase(dir, o.base("plat"), func(repo string) (string, error) {
+		lock := gitback.LockPath(repo)
+		if err := os.Chtimes(lock, old, old); err != nil {
+			return "", err
+		}
+		for stop := time.Now().Add(10 * time.Second); time.Now().Before(stop); time.Sleep(time.Millisecond) {
+			if fi, err := os.Stat(lock); err == nil && fi.ModTime().After(old.Add(time.Minute)) {
+				return "", nil
+			}
+		}
+		return "", errors.New("the lock was not renewed")
+	}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// F-0767 crit. 12: what a base's server prints is text from outside: no control
+// character of it reaches the message.
+func TestPromoteWriteBaseErrorIsPlain(t *testing.T) {
+	got := oneLineErr{errors.New("remote: \x1b[2J\x07denied\nagain")}.Error()
+	if got != "remote: [2J denied again" {
+		t.Fatalf("%q", got)
+	}
+	title := promotion{base: project.LinkedBase{Name: "plat"}}.qualified(store.Note{ID: "N-0001", Title: "a\x1b[31m\u202erule"}).Title
+	if title != "a [31m rule" {
+		t.Fatalf("%q", title)
 	}
 }
