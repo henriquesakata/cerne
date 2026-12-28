@@ -14,6 +14,7 @@ import benchmark_private as bp  # noqa: E402
 ENV = dict(os.environ, GIT_CONFIG_GLOBAL="/dev/null", GIT_CONFIG_NOSYSTEM="1", GIT_AUTHOR_NAME="t", GIT_AUTHOR_EMAIL="t@example.com",
            GIT_COMMITTER_NAME="t", GIT_COMMITTER_EMAIL="t@example.com")
 URL = "git@example.com:acme/docs.git"
+LSOF = bp.lsof
 
 
 def git(repo, *a):
@@ -389,9 +390,19 @@ class Snapshot(Runs):  # F-0753 crit. 26, 28
                 self.assertEqual(t["total"], {"input": 23, "output": 104, "write_5m": 20, "write_1h": 40, "cache_read": 200, "weighted": 638.0, "calls": 3})
                 self.assertEqual(line["own_calls"]["output"], 4)
 
+    def answer_when_seen(self, *what):
+        """lsof, and a word to the fake that listens once its port is among what was found."""
+        found = LSOF(*what)
+        for folder in self.round.running.values():
+            port = f"{folder}/box/tmp/port"
+            if os.path.exists(port) and any(name.endswith(f":{got(port)}") for _, _, name in found):
+                put(f"{folder}/box/tmp/seen", "")
+        return found
+
     def test_no_gauntlet_is_said(self):
-        self.mode("solve")
-        line, folder = self.one("B", "without", 1)
+        self.mode("listen")
+        with mock.patch.object(bp, "lsof", self.answer_when_seen):
+            line, folder = self.one("B", "without", 1)
         self.assertIsNone(line["snapshot"])
         self.assertFalse(os.path.exists(f"{folder}/before"))
         self.assertNotIn("before", line["tokens"])
@@ -401,7 +412,7 @@ class Snapshot(Runs):  # F-0753 crit. 26, 28
         self.assertNotIn("not a delivery", diff)
         self.assertEqual(line["private_commit"], self.private)
         self.assertEqual((line["model"], line["effort"], line["cli"]), ("fake-model", "medium", "0.0.0 (fake)"))
-        self.assertEqual(len(line["ports"]), 1)
+        self.assertEqual(line["ports"], [int(got(f"{folder}/box/tmp/port"))])
 
 
 class Ends(Runs):  # F-0753 crit. 18

@@ -112,5 +112,9 @@ else:
     if mode[0] == "slow":
         subprocess.Popen(["/bin/sleep", "300"], start_new_session=True)
         time.sleep(300)
-    time.sleep(3)
+    if mode[0] == "listen":  # until the test says the port was seen: how long that takes is the machine's
+        put("../tmp/port", str(server.getsockname()[1]))
+        until = time.time() + 60
+        while not os.path.exists("../tmp/seen") and time.time() < until:
+            time.sleep(0.1)
 emit({"type": "result", "subtype": "success", "is_error": mode[0] == "offline", "result": "API Error: 529 overloaded" if mode[0] == "offline" else "done"})
