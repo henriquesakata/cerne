@@ -32,11 +32,11 @@ func baseFacts(base, id string) BaseRef {
 
 func baseRefs(t *testing.T, spec string) []Finding {
 	t.Helper()
-	got, err := BaseRefFindings(sameIDs(t, spec), baseFacts)
+	all, err := RunBases(sameIDs(t, spec), 0, 0, 0, baseFacts)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return got
+	return slices.DeleteFunc(all, func(f Finding) bool { return !strings.HasPrefix(f.Rule, "base-") })
 }
 
 func details(findings []Finding) (out []string) {

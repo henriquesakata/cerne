@@ -35,7 +35,7 @@ type BaseCitation struct {
 // base name.
 func BaseCitations(text string) []BaseCitation {
 	var out []BaseCitation
-	for _, m := range textIDRe.FindAllStringIndex(text, -1) {
+	for _, m := range chainedIDs(text) {
 		start, end := m[0]+escapeLen(text, m[0], m[1]), m[1]
 		for {
 			name, _, chained := strings.Cut(text[start:end], ":")
@@ -52,6 +52,46 @@ func BaseCitations(text string) []BaseCitation {
 		}
 	}
 	return out
+}
+
+// chainedIDs is where textIDRe matches in the words of text that hold ":" before
+// the letters, "-" and a digit of an id. textIDRe starts with no literal and
+// costs too much to run over every document of a lint.
+func chainedIDs(text string) (out [][2]int) {
+	done := 0 // words read up to here
+	for from := 0; ; {
+		at := strings.IndexByte(text[from:], ':')
+		if at < 0 {
+			return out
+		}
+		at += from
+		from = at + 1
+		n := from
+		for n < len(text) && isASCIILetter(text[n]) {
+			n++
+		}
+		if n == from || n+1 >= len(text) || text[n] != '-' || text[n+1] < '0' || text[n+1] > '9' {
+			continue
+		}
+		lo, hi := at, n
+		for lo > done && isIDWordByte(text[lo-1]) {
+			lo--
+		}
+		for hi < len(text) && isIDWordByte(text[hi]) {
+			hi++
+		}
+		for _, m := range textIDRe.FindAllStringIndex(text[lo:hi], -1) {
+			out = append(out, [2]int{lo + m[0], lo + m[1]})
+		}
+		done, from = hi, hi
+	}
+}
+
+func isASCIILetter(c byte) bool { return c|0x20 >= 'a' && c|0x20 <= 'z' }
+
+// isIDWordByte reports a byte textIDRe can match.
+func isIDWordByte(c byte) bool {
+	return isASCIILetter(c) || c >= '0' && c <= '9' || c == '-' || c == ':'
 }
 
 // escapeLen is the length of what, in the first name of text[start:end], is the

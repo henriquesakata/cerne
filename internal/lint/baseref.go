@@ -2,14 +2,11 @@ package lint
 
 import (
 	"fmt"
-	"os"
-	"path/filepath"
 	"regexp"
 	"strings"
 
 	"github.com/henriquesakata/cerne/internal/domain"
 	"github.com/henriquesakata/cerne/internal/mdlink"
-	"github.com/henriquesakata/cerne/internal/store"
 )
 
 // Rules on the ids of linked bases a live document cites (F-0766). All
@@ -35,26 +32,10 @@ type BaseRef struct {
 	CopiedAt                  string
 }
 
-// BaseRefFindings warns about the ids of linked bases the live documents cite.
-// look is asked only for ids a document cites. A fenced block is a transcript,
-// not a citation. Today's markers clear a finding, with the full id.
-func BaseRefFindings(repoDir string, look func(base, id string) BaseRef) ([]Finding, error) {
-	docs, err := liveDocs(repoDir)
-	if err != nil {
-		return nil, err
-	}
-	var findings []Finding
-	notChecked := map[string]bool{}
-	for _, d := range docs {
-		data, err := os.ReadFile(filepath.Join(repoDir, filepath.FromSlash(d.rel)))
-		if err != nil {
-			return nil, err
-		}
-		findings = append(findings, docBaseRefs(d, string(data), look, notChecked)...)
-	}
-	return findings, nil
-}
-
+// docBaseRefs warns about the ids of linked bases a live document cites. look
+// is asked only for those. A fenced block is a transcript, not a citation.
+// Today's markers clear a finding, with the full id. notChecked keeps the bases
+// already said unchecked in this pass.
 func docBaseRefs(d scannedDoc, text string, look func(base, id string) BaseRef, notChecked map[string]bool) []Finding {
 	var findings []Finding
 	seen := map[string]bool{}
@@ -133,29 +114,4 @@ func docBaseRefs(d scannedDoc, text string, look func(base, id string) BaseRef, 
 		findings = append(findings, *f)
 	}
 	return findings
-}
-
-// liveDocs is the documents the citation rules read, loaded on its own.
-func liveDocs(repoDir string) ([]scannedDoc, error) {
-	features, err := store.LoadAllFeatures(repoDir)
-	if err != nil {
-		return nil, err
-	}
-	decisions, err := store.LoadAllDecisions(repoDir)
-	if err != nil {
-		return nil, err
-	}
-	references, err := store.LoadAllReferences(repoDir)
-	if err != nil {
-		return nil, err
-	}
-	runbooks, err := store.LoadAllRunbooks(repoDir)
-	if err != nil {
-		return nil, err
-	}
-	notes, err := store.LoadAllNotes(repoDir)
-	if err != nil {
-		return nil, err
-	}
-	return scannedDocs(repoDir, features, decisions, references, runbooks, notes)
 }

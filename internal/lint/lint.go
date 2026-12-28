@@ -318,6 +318,12 @@ func Run(repoDir string, ignore ...string) ([]Finding, error) {
 // callers that read stale_ready_days/stale_work_hours from .cernerc pass them
 // here instead.
 func RunConfig(repoDir string, staleReadyDays, staleWorkHours, staleDecisionDays int, ignore ...string) ([]Finding, error) {
+	return RunBases(repoDir, staleReadyDays, staleWorkHours, staleDecisionDays, nil, ignore...)
+}
+
+// RunBases is RunConfig plus the rules on the ids of linked bases (F-0766),
+// read from the text the pass already holds. A nil look skips them.
+func RunBases(repoDir string, staleReadyDays, staleWorkHours, staleDecisionDays int, look func(base, id string) BaseRef, ignore ...string) ([]Finding, error) {
 	features, err := store.LoadAllFeatures(repoDir)
 	if err != nil {
 		return nil, err
@@ -390,6 +396,7 @@ func RunConfig(repoDir string, staleReadyDays, staleWorkHours, staleDecisionDays
 		return fileNames
 	}
 	glossary := glossaryTerms(notes)
+	notChecked := map[string]bool{}
 	for _, d := range docs {
 		data, err := os.ReadFile(filepath.Join(repoDir, filepath.FromSlash(d.rel)))
 		if err != nil {
@@ -401,6 +408,9 @@ func RunConfig(repoDir string, staleReadyDays, staleWorkHours, staleDecisionDays
 		findings = append(findings, linkFindings(repoDir, d, text, names)...)
 		findings = append(findings, wikiLinkFindings(d, text, ids)...)
 		findings = append(findings, clarificationFindings(d, text)...)
+		if look != nil {
+			findings = append(findings, docBaseRefs(d, text, look, notChecked)...)
+		}
 		// unregistered-source is provenance of a decision — scoped to decisions and
 		// feature spec/plan/result only (F-0107), never runbooks/references/notes/errata.
 		if inUnregisteredSourceScope(d.rel) {
