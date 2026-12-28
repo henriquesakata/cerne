@@ -1,0 +1,64 @@
+package gitaddr
+
+import (
+	"os"
+	"path/filepath"
+	"testing"
+)
+
+// F-0763 crit. 5, 13: every spelling of one remote is one address, so the
+// copy, the "already linked" and the "own backend" refusals agree.
+func TestNormalizeRemoteSpellings(t *testing.T) {
+	want := Normalize("https://h.example/o/r", "")
+	for _, u := range []string{
+		"git@h.example:o/r.git", "git@H.Example:o/r", "ssh://git@h.example:22/o/r.git/",
+		"https://user@h.example:443/o/r", "http://h.example/o/r",
+	} {
+		if got := Normalize(u, ""); got != want {
+			t.Errorf("Normalize(%q) = %q, want %q", u, got, want)
+		}
+	}
+	for _, u := range []string{"git@h.example:o/R", "https://h.example:8443/o/r", "https://h.other/o/r"} {
+		if Normalize(u, "") == want {
+			t.Errorf("Normalize(%q) must differ from %q", u, want)
+		}
+	}
+}
+
+// F-0763 crit. 5: a local path is absolute, links resolved, relative to the
+// .cernerc folder.
+func TestNormalizeLocalPath(t *testing.T) {
+	base := t.TempDir()
+	real := filepath.Join(base, "real.git")
+	if err := os.Mkdir(real, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(real, filepath.Join(base, "link.git")); err != nil {
+		t.Skip("no symlinks here:", err)
+	}
+	want := Normalize(real, "/elsewhere")
+	for _, u := range []string{"real.git", "./link.git", "file://" + real} {
+		if got := Normalize(u, base); got != want {
+			t.Errorf("Normalize(%q) = %q, want %q", u, got, want)
+		}
+		if !Same(u, real, base) {
+			t.Errorf("Same(%q, %q) = false", u, real)
+		}
+	}
+	if Same("real.git", "other.git", base) || Same("git@c:x", `C:\x`, base) {
+		t.Error("different backends must not be the same")
+	}
+}
+
+// F-0763 crit. 5: a password, or any userinfo over http, is a secret.
+func TestCarriesSecret(t *testing.T) {
+	for u, want := range map[string]bool{
+		"https://u:tok@h/o/r": true, "https://tok@h/o/r": true, "ssh://git:pw@h/o/r": true,
+		"u:pw@h:o/r": true, "git@h:o/r": false, "ssh://git@h/o/r": false,
+		"https://h/o/r": false, "/srv/o/r": false,
+	} {
+		if got := CarriesSecret(u); got != want {
+			t.Errorf("CarriesSecret(%q) = %v, want %v", u, got, want)
+		}
+	}
+}

@@ -4,11 +4,11 @@ import (
 	"bufio"
 	"errors"
 	"fmt"
-	"net/url"
 	"os"
 	"path/filepath"
-	"regexp"
 	"strings"
+
+	"github.com/henriquesakata/cerne/internal/gitaddr"
 )
 
 // ErrForeignClone marks a cache clone whose origin is not the backend the
@@ -135,16 +135,9 @@ func redactURL(u string) string {
 	return u
 }
 
-var winDrive = regexp.MustCompile(`^[A-Za-z]:[\\/]`)
-
-// isLocalBackend is IsLocalPath plus Windows drive paths, which the scp-like
-// pattern would otherwise take for host "C".
-// A user-less scp form (host:path), which git accepts, is a remote too.
-func isLocalBackend(u string) bool {
-	return winDrive.MatchString(u) || (IsLocalPath(u) && !bareSCP.MatchString(u))
-}
-
-var bareSCP = regexp.MustCompile(`^[A-Za-z0-9_.-]+:`)
+// isLocalBackend is IsLocalPath plus Windows drive paths, and a user-less scp
+// form (host:path) is a remote.
+func isLocalBackend(u string) bool { return gitaddr.IsLocal(u) }
 
 func sameBackend(a, b string) bool {
 	a, b = fileURLToPath(strings.TrimSpace(a)), fileURLToPath(strings.TrimSpace(b))
@@ -164,60 +157,16 @@ func sameBackend(a, b string) bool {
 	return filepath.Clean(a) == filepath.Clean(b)
 }
 
-// fileURLToPath turns file:///x, file://localhost/x and file:///C:/x into a
-// path.
-func fileURLToPath(u string) string {
-	rest, ok := strings.CutPrefix(u, "file://")
-	if !ok {
-		return u
-	}
-	rest = strings.TrimPrefix(rest, "localhost")
-	if p, err := url.PathUnescape(rest); err == nil {
-		rest = p
-	}
-	if len(rest) > 2 && rest[0] == '/' && winDrive.MatchString(rest[1:]) {
-		rest = rest[1:]
-	}
-	return rest
-}
+func fileURLToPath(u string) string { return gitaddr.FileURLToPath(u) }
 
-// expandLocal makes a local path absolute (against the process cwd; callers
-// with a .cernerc directory resolve relative backends before calling).
-func expandLocal(u string) string {
-	if rest, ok := strings.CutPrefix(u, "~"); ok && (rest == "" || rest[0] == '/') {
-		if home, err := os.UserHomeDir(); err == nil {
-			u = home + rest
-		}
-	}
-	if abs, err := filepath.Abs(u); err == nil {
-		u = abs
-	}
-	return u
-}
+func expandLocal(u string) string { return gitaddr.ExpandLocal(u) }
 
-var defaultPorts = map[string]string{"ssh": "22", "https": "443", "http": "80"}
-
-// canonRemote folds the spellings of one remote: scp form and ssh://, the
-// user and password, the scheme's default port, a trailing slash or ".git",
-// and the host's case (the path's case is kept).
+// canonRemote folds the spellings of one remote of one scheme; the host and
+// path rule is gitaddr's, shared with the linked bases (F-0763).
 func canonRemote(u string) string {
-	scheme, host, port, path := "ssh", "", "", ""
-	if s, rest, ok := strings.Cut(u, "://"); ok {
-		pu, err := url.Parse(s + "://" + rest)
-		if err != nil {
-			return strings.TrimRight(u, "/")
-		}
-		scheme, host, port, path = pu.Scheme, pu.Hostname(), pu.Port(), pu.Path
-	} else {
-		rest := u[strings.Index(u, "@")+1:] // -1+1 = 0 when there is no user
-		host, path, _ = strings.Cut(rest, ":")
+	scheme, hostPath, ok := gitaddr.HostPath(u)
+	if !ok {
+		return strings.TrimRight(u, "/")
 	}
-	if port == defaultPorts[scheme] {
-		port = ""
-	}
-	if port != "" {
-		port = ":" + port
-	}
-	path = "/" + strings.TrimLeft(strings.TrimSuffix(strings.TrimRight(path, "/"), ".git"), "/")
-	return scheme + "://" + strings.ToLower(host) + port + path
+	return scheme + "://" + hostPath
 }
