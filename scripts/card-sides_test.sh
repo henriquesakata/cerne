@@ -347,6 +347,8 @@ CASES = [  # command, cerne commands, has a commit
     ("( cerne push ); if cerne x; then :; fi; env A=1 cerne push; git -c a=b commit", 0, False),  # decision 8
     ('git commit -m "$(cat <<\'EOF\'\nit\'s done\nEOF\n)" && cerne push', 1, True),
     ("git log --grep commit; git commit-tree x", 0, False),
+    ("cat <<-EOF\n\tx\n\tEOF\ncerne push", 1, False),  # the indented terminator ends it
+    ("rtk cerne push", 0, False),  # decision 8: only `rtk proxy`
 ]
 w = World()
 for n, (command, *_) in enumerate(CASES):
@@ -405,6 +407,90 @@ w = World()
 w.transcript("unrelated", t(1))
 card(w, "F-9002", level="padra\u0303o")
 check("a level written in decomposed Unicode", pick(rows(report(w.build())).get("F-9002"), "level_start"), ("padrão",))
+
+# F-0787 crit. 18
+# The expected p come from a few lines apart from the script, following the spec: logs in id order (sides
+# odd, even, odd, ...), Random(20261228).shuffle of a copy 10000 times, the first 3 as the even side.
+# First input: 4004 draws reach the observed difference (without the log: 5961; with means: 7975).
+# Second: an exact tie that floating point breaks, 5961 draws (without rounding to 9 decimals: 3961).
+for tokens, draws in (((120, 400, 900, 450, 120, 150), 4004), ((900, 1800, 100, 100, 200, 1800), 5961)):
+    out = report(built(World(), zip(range(9001, 9007), tokens)))
+    check(f"the permutation p of {tokens}", out.get("p_permutation"), (draws + 1) / 10001)
+
+# rework on cards with no transcript: 0 of 4 against 3 of 4 is 8/56; only those with a transcript would give 1
+w = World()
+w.transcript("unrelated", t(1))
+for n in range(9001, 9009):
+    card(w, f"F-{n}")
+    if n in (9001, 9002, 9004, 9006):
+        w.transcript(f"Build F-{n}", t(12), [said(t(12), f"m{n}", (10, 0, 0, 0))])
+    if n in (9003, 9005, 9007):
+        w.event(t(14), f"F-{n}", "gauntlet.critic_pass", majors="1")
+check("Fisher counts rework with and without a transcript", round(report(w.build()).get("p_fisher") or 0, 6), round(8 / 56, 6))
+
+# F-0787 crit. 11, 15, 17
+w = World()
+w.transcript("unrelated", t(1))
+signals(w, "F-9002", done(13, gauntlet_round="2"), back(14), done(20, gauntlet_round="1"), delivered=None)
+signals(w, "F-9004", delivered=t(15))
+signals(w, "F-9006", (t(14), "feature.accepted", {}), back(15), back(16))
+out = report(w.build(), "--per-side", "1")
+check("the first completion is the delivery, and orders the counted", (list(rows(out)), list(rows(out, "past_limit"))),
+      (["F-9002"], ["F-9006", "F-9004"]))
+check("the time to delivery ends at the first completion", pick(rows(out).get("F-9002"), "start_to_delivery_s"), (86400,))
+check("the highest judge round counts, not the last", pick(rows(out).get("F-9002"), "rework"), (["judge", "returned"],))
+check("accepted, reverted, reverted is a return", pick(rows(out, "past_limit").get("F-9006"), "rework"), (["returned"],))
+
+# F-0787 crit. 19
+w = World()
+w.transcript("unrelated", t(1))
+signals(w, "F-9101", back(16), done(17), back(30))  # its first return is the one that counts
+signals(w, "F-9103", back(18))
+signals(w, "F-9105", back(14))
+check("returns stop in time order, not id order", report(w.build()).get("stops"),
+      [{"rule": "2 cards returned to development", "card": "F-9101", "at": t(16)}])
+w = World()
+w.transcript("unrelated", t(1))
+for i in range(8):
+    signals(w, f"F-91{2 * i + 1:02d}", done(30 - i, gauntlet_round="2"))
+check("second rounds stop in time order, not id order", report(w.build()).get("stops"),
+      [{"rule": "8 cards took a second judge round", "card": "F-9101", "at": t(30)}])
+w = World()
+w.transcript("unrelated", t(1))
+for i, events in enumerate(([back(14)], [], [back(15)])):
+    signals(w, f"F-910{2 * i + 1}", *events, delivered=t(13, f"12:00:0{i}"))
+check("a card past the limit does not reach a stop", report(w.build(), "--per-side", "2").get("stops"), [])
+
+# F-0787 crit. 12
+w = World()
+card(w, "F-9002")
+# the later run has the first path
+w.transcript("Fix F-9002", t(13), brief="the longer brief of the later run",
+             lines=[said(t(13), "m2", (1, 0, 0, 0), bash("b2", "git commit -m x"))])
+w.transcript("Build F-9002", t(12), brief="early", lines=[said(t(12), "m1", (1, 0, 0, 0), bash("b1", "ls"))])
+row = rows(report(w.build())).get("F-9002")
+check("the first run is the earliest, and only its commit counts", pick(row, "runs", "brief_bytes", "calls_before_commit"), (2, 5, None))
+
+# F-0787 crit. 16
+w = World()
+w.transcript("unrelated", t(1))
+for id, before, after in (("F-9002", "leve", "padrão"), ("F-9004", "padrão", "leve")):
+    card(w, id)
+    w.doc(t(2), id, "spec", spec(before))
+    w.doc(t(11, "13:00:00"), id, "spec", spec(after))
+out = report(w.build())
+check("the level is the one at the start", (pick(rows(out).get("F-9002"), "level_registered", "level_start"),
+      {e["id"]: e["reason"] for e in out.get("excluded", [])}), (("leve", "padrão"), {"F-9004": "level is leve"}))
+
+# F-0787 crit. 11
+w = World()
+w.transcript("unrelated", t(1))
+signals(w, "F-9002", (t(12, "13:00:00"), "feature.reverted", {}), (t(12, "20:00:00"), "feature.started", {}))
+card(w, "F-9001", plan="a\nb\n", later="a\nc\n")
+out = report(w.build())
+check("of two starts in the window the first counts",
+      pick(rows(out).get("F-9002"), "approved_to_start_s", "start_to_delivery_s"), (86400, 86400))
+check("a replaced line of the plan is gained text", pick(rows(out).get("F-9001"), "plan_lines_start", "plan_gained"), (2, True))
 
 sys.exit(1 if failed else 0)
 PY
