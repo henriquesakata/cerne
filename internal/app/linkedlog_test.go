@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/henriquesakata/cerne/internal/domain"
 	"github.com/henriquesakata/cerne/internal/store"
 )
 
@@ -24,5 +25,24 @@ func TestLinkedDeliveriesStayApart(t *testing.T) {
 	top, total := deliveredSince(cache, at.Add(-time.Hour), []store.Note{{ID: "N-0001", Title: "Own"}})
 	if len(top) != 1 || top[0] != (NoteCount{"N-0001", "Own", 1, 0}) || total.MeasuredDeliveries != 1 || total.MeasuredUsed != 0 {
 		t.Errorf("stats: %+v %+v", top, total)
+	}
+}
+
+// F-0765 crit. 8: a card that answered only about a base's notes is not in the
+// project's series of answers.
+func TestLinkedAnswersStayOutOfTheWeeks(t *testing.T) {
+	at := time.Date(2026, 12, 1, 12, 0, 0, 0, time.UTC)
+	answer := func(card, helped, noise string, at time.Time) domain.Event {
+		ev := domain.NewEvent(card, eventNoteFeedback, map[string]string{"helped": helped, "noise": noise}, "agent")
+		ev.At = at
+		return ev
+	}
+	weeks, first := weekAnswers([]domain.Event{
+		answer("F-0001", "plat:N-0001", "", at.AddDate(0, 0, -30)),
+		answer("F-0002", "plat:N-0001", "plat:N-0002", at),
+		answer("F-0003", "plat:N-0001", "N-0002", at),
+	})
+	if got := weeks[monday(at)]; len(weeks) != 1 || got == nil || *got != (NotesAnswers{Cards: 1, Noise: 1}) || first != monday(at).Format(time.DateOnly) {
+		t.Errorf("weeks = %v %+v, first %s", weeks, got, first)
 	}
 }
