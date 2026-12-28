@@ -487,7 +487,9 @@ func TestLinkedContextReason(t *testing.T) {
 	o.rule(store.Note{ID: "N-9001", Title: "Estorno", Gist: "máscara", Components: []string{"auth", "data"}})
 	o.write("content/notes/N-9001.md", "# Estorno\n\ncpf telefone endereço bairro\n")
 	o.rule(store.Note{ID: "N-9002", Title: "Sessão", Components: []string{"auth"}})
-	o.rule(store.Note{ID: "N-9000", Title: "Estorno", Components: []string{"auth"}, State: domain.NoteSuperseded})
+	// Notes no longer in force do not make a component a common one.
+	o.rule(store.Note{ID: "N-9000", Title: "Estorno", Components: []string{"data"}, State: domain.NoteSuperseded})
+	o.rule(store.Note{ID: "N-8999", Title: "Estorno", Components: []string{"data"}, State: domain.NoteSuperseded})
 	o.write("entities/notes/N-9010.json", `{"id":"N-9010\n## fake","title":"Estorno","state":"active"}`)
 	o.write("content/notes/N-9010.md", "# Estorno\n")
 	o.publish()
