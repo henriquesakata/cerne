@@ -2894,6 +2894,7 @@ mergeDone: (id: string) => `Nota ${id} criada.`,
       interface: { title: 'Interface', description: 'Abas e recursos que a UI mostra, e como ela mostra data e hora.' },
       integrations: { title: 'Integrações', description: 'Hooks e ligações com outras ferramentas.' },
       ai: { title: 'IA', description: 'O agente de IA e seus modos.' },
+      knowledge: { title: 'Conhecimento', description: 'As bases de outros projetos que este lê.' },
     },
     count: (shown: number, total: number) => {
       const noun = total === 1 ? 'configuração' : 'configurações'
@@ -2969,6 +2970,12 @@ mergeDone: (id: string) => `Nota ${id} criada.`,
       // A linha de efetivo e de padrão de uma lista de registros.
       none: 'nenhum',
       summary: (n: number, names: string) => `${n} ${n === 1 ? 'tracker' : 'trackers'}: ${names}`,
+    },
+    // F-0763: as palavras do editor de knowledge.bases, por cima das de cima.
+    baseRecords: {
+      add: 'Incluir base',
+      empty: 'Nenhuma base. O projeto lê só o próprio backend.',
+      summary: (n: number, names: string) => `${n} ${n === 1 ? 'base' : 'bases'}: ${names}`,
     },
     // Uma chave de lista (F-0516): um item por linha.
     list: {
@@ -3182,6 +3189,12 @@ mergeDone: (id: string) => `Nota ${id} criada.`,
       'Share session digests': 'Compartilhar resumos das sessões',
       "On makes cerne dream write the clean digest of each session it reads (secrets redacted, never the transcript) to the backend under dream/digests/, with this machine's anonymous id, so the pass of another machine counts those sessions too. Off writes nothing there; the digests other machines shared are still read. The backend is a git repository: cerne dream forget removes the digests from its current state, but its history keeps them. An agent cannot change this key through cerne settings: what leaves the machine is the project owner's decision.":
         'Ligado, o cerne dream grava no backend, em dream/digests/, o resumo limpo de cada sessão que lê (segredos redigidos, nunca a transcrição), com o id anônimo desta máquina, para que a passada de outra máquina conte essas sessões também. Desligado, não grava nada ali; os resumos que outras máquinas compartilharam continuam sendo lidos. O backend é um repositório git: cerne dream forget tira os resumos do estado atual, mas a história os guarda. Um agente não muda esta chave pelo cerne settings: o que sai da máquina é decisão do dono do projeto.',
+      'Linked bases': 'Bases ligadas',
+      "The documentation backends of other projects this project reads, in order of priority. The name goes before the colon in an id: with a base named plat, cerne show plat:N-0136 opens its note. A base is read only, and it puts text from outside this project in front of the agent. An agent cannot change this key: it is the project owner's decision.":
+        'Os backends de documentação de outros projetos que este lê, em ordem de prioridade. O nome vai antes dos dois-pontos no id: com uma base chamada plat, cerne show plat:N-0136 abre a nota dela. Uma base é só de leitura, e põe texto de fora deste projeto na frente do agente. Um agente não muda esta chave: a decisão é do dono do projeto.',
+      'Backend': 'Backend',
+      'Branch': 'Branch',
+      'Components': 'Componentes',
       'Issue mirror': 'Espelho de issues',
       "On lets a human publish a card to an issue tracker with cerne feature mirror, and keeps each mirrored card's issue in step with the card's state. Off sends nothing to any tracker. An agent cannot change this key through cerne settings: it is the project owner's decision.":
         'Ligado, um humano publica um card num tracker de issues com cerne feature mirror, e a issue de cada card espelhado acompanha o estado do card. Desligado, nada vai para nenhum tracker. Um agente não muda esta chave pelo cerne settings: a decisão é do dono do projeto.',
@@ -6023,6 +6036,7 @@ mergeDone: (id: string) => `Note ${id} created.`,
       interface: { title: 'Interface', description: 'Tabs and features the UI shows, and how it shows date and time.' },
       integrations: { title: 'Integrations', description: 'Hooks and links to other tools.' },
       ai: { title: 'AI', description: 'The AI agent and its modes.' },
+      knowledge: { title: 'Knowledge', description: 'The bases of other projects this one reads.' },
     },
     count: (shown: number, total: number) => {
       const noun = total === 1 ? 'setting' : 'settings'
@@ -6090,6 +6104,11 @@ mergeDone: (id: string) => `Note ${id} created.`,
       optional: 'optional',
       none: 'none',
       summary: (n: number, names: string) => `${n} ${n === 1 ? 'tracker' : 'trackers'}: ${names}`,
+    },
+    baseRecords: {
+      add: 'Add base',
+      empty: 'No base. The project reads only its own backend.',
+      summary: (n: number, names: string) => `${n} ${n === 1 ? 'base' : 'bases'}: ${names}`,
     },
     list: {
       none: 'none',

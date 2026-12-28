@@ -90,6 +90,10 @@ type Config struct {
 	Guard          GuardConfig     `toml:"guard"`     // F-0225: commit-msg guard severity
 	Skills         SkillsConfig    `toml:"skills"`    // F-0542: optional skill sets the project chose
 	Git            GitConfig       `toml:"git"`       // F-0557: whose commits cerne writes, and on which backend branch
+	// Knowledge is the [knowledge] table (F-0763), kept as decoded so a value
+	// the registry refuses never stops the config from loading; read it with
+	// LinkedBases.
+	Knowledge any `toml:"knowledge"`
 }
 
 // GitConfig is the optional [git] block of .cernerc (F-0557): what a backend
@@ -682,6 +686,7 @@ func SaveConfig(dir string, c Config) error {
 		Guard                    *GuardConfig        `toml:"guard,omitempty"`
 		Skills                   *SkillsConfig       `toml:"skills,omitempty"`
 		Git                      *GitConfig          `toml:"git,omitempty"`
+		Knowledge                *wireKnowledge      `toml:"knowledge,omitempty"`
 	}
 	w := wire{ProjectID: c.ProjectID, Backend: c.Backend, DefaultScope: c.DefaultScope, OKF: c.OKF, SyncSkills: c.SyncSkills, AutocommitLock: c.AutocommitLock, PinBranch: c.PinBranch, PushPin: c.PushPin, PinWriter: c.PinWriter, CompileOnPush: c.CompileOnPush, UnregisteredSourceIgnore: c.UnregisteredSourceIgnore, ModulePaths: c.ModulePaths, ComponentPaths: c.ComponentPaths, TestRoots: c.TestRoots, TestPatterns: c.TestPatterns, StaleReadyDays: c.StaleReadyDays, StaleWorkHours: c.StaleWorkHours, StaleDecisionDays: c.StaleDecisionDays, RecentWorkDays: c.RecentWorkDays}
 	if !c.Gates.isZero() {
@@ -723,6 +728,9 @@ func SaveConfig(dir string, c Config) error {
 	if c.Skills != (SkillsConfig{}) {
 		sk := c.Skills
 		w.Skills = &sk
+	}
+	if rows := linkedRows(c.Knowledge); len(rows) > 0 {
+		w.Knowledge = &wireKnowledge{Bases: inlineRecords{fields: fieldIDs(declared(BasesSetting)), rows: rows}}
 	}
 	data, err := toml.Marshal(w)
 	if err != nil {

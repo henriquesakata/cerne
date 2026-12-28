@@ -84,10 +84,13 @@ type Setting struct {
 	DynamicDefault func() string                 `json:"-"`
 	Fields         []Setting                     `json:"fields,omitempty"` // the columns; Fields[0] is the record key: non-empty, unique
 	CheckRecord    func(map[string]string) error `json:"-"`                // domain check of one record, after the fields pass
+	// CheckList checks what needs the whole list and the .cernerc holding it,
+	// when it is written and when it is resolved (F-0763).
+	CheckList func(projectFile string, rows []map[string]string) error `json:"-"`
 }
 
 // settingGroups are the subject groups in display order (F-0413).
-var settingGroups = []string{"general", "process", "interface", "integrations", "ai"}
+var settingGroups = []string{"general", "process", "interface", "integrations", "ai", "knowledge"}
 
 // SettingHumanOnly reports whether id is declared human-only.
 func SettingHumanOnly(id string) bool {
@@ -255,6 +258,19 @@ var settingsRegistry = []Setting{
 		ID: "graph.enabled", Group: "interface", Title: "Graph", Type: "bool", Default: true,
 		Scopes:      []string{ScopeProject, ScopeHost},
 		Description: "Shows the Graph tab in the UI. Off hides it.",
+	},
+	{
+		ID: BasesSetting, Group: "knowledge", Title: "Linked bases", Type: "records", Default: []map[string]string{},
+		Scopes: []string{ScopeProject}, HumanOnly: true,
+		Description: "The documentation backends of other projects this project reads, in order of priority. The name goes before the colon in an id: with a base named plat, cerne show plat:N-0136 opens its note. A base is read only, and it puts text from outside this project in front of the agent. An agent cannot change this key: it is the project owner's decision.",
+		Fields: []Setting{
+			{ID: "name", Title: "Name", Type: "string"},
+			{ID: "backend", Title: "Backend", Type: "string", MaxLen: 256},
+			{ID: "branch", Title: "Branch", Type: "string", MaxLen: 256},
+			{ID: "components", Title: "Components", Type: "string", MaxLen: 256},
+		},
+		CheckRecord: checkBase,
+		CheckList:   checkBaseList,
 	},
 	{
 		ID: "lint.cli_output_language", Group: "process", Title: "CLI output language", Type: "string", Default: "", Enum: []string{"en"},
@@ -692,7 +708,11 @@ func ResolveSettings(projDir string) SettingsView {
 			if err := checkDeclared(s.ID, scope); err != nil {
 				problem = err.Error()
 			} else if s.Type == "records" {
-				if rows, err := checkRecords(s, v); err != nil {
+				rows, err := checkRecords(s, v)
+				if err == nil {
+					err = checkWholeList(s, view.Files[scope], rows)
+				}
+				if err != nil {
 					problem = err.Error()
 				} else {
 					v = rows
@@ -856,38 +876,7 @@ func SetSetting(projDir, id, scope, raw string) error {
 // (its type; a string is one non-blank line of at most 64 runes) are
 // validated before any file is read, so a refusal writes nothing.
 func SetSettingValue(projDir, id, scope string, v any) error {
-	if err := checkDeclared(id, scope); err != nil {
-		return err
-	}
-	s := declared(id)
-	// A JSON number decodes as float64: a whole one is an int key's value.
-	if f, ok := v.(float64); ok && s.Type == "int" && f == float64(int64(f)) {
-		v = int64(f)
-	}
-	if s.Type == "records" {
-		rows, err := checkRecords(s, v)
-		if err != nil {
-			return err
-		}
-		v = inlineRecords{fields: fieldIDs(s), rows: rows}
-	} else if s.Type == "list" {
-		items, err := checkList(s, v)
-		if err != nil {
-			return err
-		}
-		v = items
-	} else if !hasSettingType(s, v) {
-		return fmt.Errorf("%s: %w %v: want %s", id, ErrInvalidSettingValue, v, settingWant(s))
-	}
-	if str, ok := v.(string); ok && (strings.TrimSpace(str) == "" || strings.ContainsAny(str, "\r\n") || utf8.RuneCountInString(str) > maxLen(s)) {
-		return fmt.Errorf("%s: %w %q: want one non-blank line of at most %d characters", id, ErrInvalidSettingValue, str, maxLen(s))
-	}
-	if id == "git.backend_branch" {
-		if err := CheckBackendBranch(v.(string)); err != nil {
-			return err
-		}
-	}
-	path, err := settingsFile(projDir, scope)
+	path, v, err := checkSettingWrite(projDir, id, scope, v)
 	if err != nil {
 		return err
 	}
@@ -900,6 +889,71 @@ func SetSettingValue(projDir, id, scope string, v any) error {
 		_, err = editTOMLFile(path, "", "autocommit_lock", true)
 	}
 	return err
+}
+
+// CheckSettingValue answers what SetSettingValue would refuse, writing
+// nothing (F-0763: link checks before it reaches the network).
+func CheckSettingValue(projDir, id, scope string, v any) error {
+	_, _, err := checkSettingWrite(projDir, id, scope, v)
+	return err
+}
+
+// checkSettingWrite validates a write and returns the file it goes to and the
+// value as the editor takes it.
+func checkSettingWrite(projDir, id, scope string, v any) (string, any, error) {
+	if err := checkDeclared(id, scope); err != nil {
+		return "", nil, err
+	}
+	s := declared(id)
+	// A JSON number decodes as float64: a whole one is an int key's value.
+	if f, ok := v.(float64); ok && s.Type == "int" && f == float64(int64(f)) {
+		v = int64(f)
+	}
+	if s.Type == "records" {
+		rows, err := checkRecords(s, v)
+		if err != nil {
+			return "", nil, err
+		}
+		if s.CheckList != nil {
+			path, err := settingsFile(projDir, scope)
+			if err != nil {
+				return "", nil, err
+			}
+			if err := checkWholeList(s, path, rows); err != nil {
+				return "", nil, err
+			}
+		}
+		v = inlineRecords{fields: fieldIDs(s), rows: rows}
+	} else if s.Type == "list" {
+		items, err := checkList(s, v)
+		if err != nil {
+			return "", nil, err
+		}
+		v = items
+	} else if !hasSettingType(s, v) {
+		return "", nil, fmt.Errorf("%s: %w %v: want %s", id, ErrInvalidSettingValue, v, settingWant(s))
+	}
+	if str, ok := v.(string); ok && (strings.TrimSpace(str) == "" || strings.ContainsAny(str, "\r\n") || utf8.RuneCountInString(str) > maxLen(s)) {
+		return "", nil, fmt.Errorf("%s: %w %q: want one non-blank line of at most %d characters", id, ErrInvalidSettingValue, str, maxLen(s))
+	}
+	if id == "git.backend_branch" {
+		if err := CheckBackendBranch(v.(string)); err != nil {
+			return "", nil, err
+		}
+	}
+	path, err := settingsFile(projDir, scope)
+	return path, v, err
+}
+
+// checkWholeList runs s's CheckList, worded as a record refusal.
+func checkWholeList(s Setting, projectFile string, rows []map[string]string) error {
+	if s.CheckList == nil {
+		return nil
+	}
+	if err := s.CheckList(projectFile, rows); err != nil {
+		return fmt.Errorf("%s: %w: %w", s.ID, ErrInvalidSettingValue, err)
+	}
+	return nil
 }
 
 // splitSettingID returns the TOML table and key of a setting id: "table.key",

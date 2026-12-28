@@ -2276,7 +2276,7 @@ export type SettingScope = 'project' | 'host'
 export type SettingProblem = { scope: SettingScope; file: string; raw?: string; error: string }
 
 // Subject groups, in display order (F-0413); mirrors settingGroups in Go.
-export const SETTING_GROUPS = ['general', 'process', 'interface', 'integrations', 'ai'] as const
+export const SETTING_GROUPS = ['general', 'process', 'interface', 'integrations', 'ai', 'knowledge'] as const
 export type SettingGroup = (typeof SETTING_GROUPS)[number]
 
 export type ResolvedSetting = {

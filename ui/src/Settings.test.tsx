@@ -1532,6 +1532,40 @@ describe('Settings — a real click reaches the write (B-0025)', () => {
 
 // F-0449: the integration keys as the registry serves them (criteria 1 to 3).
 // Titles are fixture-only, outside the pt-BR catalog, so they render as given.
+// F-0763 crit. 5: the generic screen edits knowledge.bases under its own group,
+// in the words of a base, never of a tracker.
+describe('Settings — linked bases (F-0763)', () => {
+  const column = (id: string, title: string) =>
+    ({ id, title, type: 'string', default: '', scopes: ['project'], description: '' }) as NonNullable<ResolvedSetting['fields']>[number]
+  const view: SettingsView = {
+    files: { project: '/repo/.cernerc' },
+    settings: [
+      key({
+        id: 'knowledge.bases',
+        title: 'Linked bases',
+        type: 'records',
+        group: 'knowledge',
+        scopes: ['project'],
+        default: [],
+        value: [],
+        human_only: true,
+        fields: [column('name', 'Name'), column('backend', 'Backend'), column('branch', 'Branch'), column('components', 'Components')],
+      }),
+    ],
+  }
+
+  it('lists the group and speaks of bases', async () => {
+    fetchSettings.mockResolvedValue(view)
+    render(<Settings group="knowledge" />)
+    const item = await screen.findByRole('listitem', { name: 'Bases ligadas' })
+    expect(screen.getAllByText('Conhecimento').length).toBeGreaterThan(0)
+    expect(within(item).queryByText(/tracker/i)).toBeNull()
+    fireEvent.click(within(item).getByRole('button', { name: 'Incluir base' }))
+    expect((within(item).getByRole('textbox', { name: /Branch/ }) as HTMLInputElement).placeholder).toBe('opcional')
+    expect((within(item).getByRole('textbox', { name: /Backend/ }) as HTMLInputElement).placeholder).toBe('')
+  })
+})
+
 describe('Settings — integration keys (F-0449)', () => {
   const field = (id: string, title: string, over: Record<string, unknown> = {}) =>
     ({ id, title, type: 'string', default: '', scopes: ['project'], description: '', ...over }) as NonNullable<
