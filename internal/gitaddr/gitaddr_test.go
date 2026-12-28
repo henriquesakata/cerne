@@ -62,3 +62,25 @@ func TestCarriesSecret(t *testing.T) {
 		}
 	}
 }
+
+// F-0763 crit. 11: a local backend that is away for a while keeps its address,
+// so its copy is still found.
+func TestNormalizeMissingFolderKeepsItsAddress(t *testing.T) {
+	base := t.TempDir()
+	real := filepath.Join(base, "real")
+	link := filepath.Join(base, "link")
+	if err := os.MkdirAll(filepath.Join(real, "b.git"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(real, link); err != nil {
+		t.Skip("no symlinks here:", err)
+	}
+	u := filepath.Join(link, "b.git")
+	before := Normalize(u, "")
+	if err := os.Remove(filepath.Join(real, "b.git")); err != nil {
+		t.Fatal(err)
+	}
+	if got := Normalize(u, ""); got != before {
+		t.Errorf("Normalize = %q, want %q", got, before)
+	}
+}

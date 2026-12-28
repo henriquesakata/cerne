@@ -111,11 +111,20 @@ func Normalize(u, baseDir string) string {
 		}
 		return strings.TrimRight(u, "/")
 	}
-	p := local(u, baseDir)
+	return resolveLinks(local(u, baseDir))
+}
+
+// resolveLinks resolves the links of the part of p that exists: a folder that
+// is away for a while keeps its address.
+func resolveLinks(p string) string {
 	if r, err := filepath.EvalSymlinks(p); err == nil {
 		return r
 	}
-	return p
+	parent := filepath.Dir(p)
+	if parent == p {
+		return p
+	}
+	return filepath.Join(resolveLinks(parent), filepath.Base(p))
 }
 
 func local(u, baseDir string) string {
