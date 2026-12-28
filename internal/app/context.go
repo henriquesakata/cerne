@@ -1073,7 +1073,9 @@ func (p TaskPack) Text() string {
 			linked = fmt.Sprintf(" · linked %d", n)
 		}
 		switch {
-		case len(p.Items) == 0 && o["a"]+o["b"]+o["c"]+o["d"]+o["e"] > 0: // the document alone fills the budget
+		// The document alone fills the budget, which fit says with Compact;
+		// with the linked block alone cut, no item of the project left.
+		case len(p.Items) == 0 && (p.Compact || o["a"]+o["b"]+o["c"]+o["d"]+o["e"] > 0):
 			what = "left out every neighbourhood item"
 		case p.Compact:
 			what = "cut the list to id and title and left out"

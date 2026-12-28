@@ -11,9 +11,9 @@ import (
 
 var updateContextNoBases = flag.Bool("update-context-nobases", false, "rewrite internal/cli/testdata/f0765")
 
-// F-0765 crit. 4: without knowledge.bases, cerne context prints what the parent
-// of the feature printed, plain and --json, at a wide and at a tight budget:
-// the golden was written by that code.
+// F-0765 crit. 4: without knowledge.bases, cerne context prints what main
+// printed before the feature, plain and --json, at a wide and at a tight
+// budget: the golden was written by that code.
 func TestContextWithoutBasesKeepsTodaysOutput(t *testing.T) {
 	t.Setenv("CERNE_CACHE_DIR", t.TempDir())
 	t.Setenv("CERNE_CONFIG_DIR", t.TempDir())
@@ -38,10 +38,13 @@ func TestContextWithoutBasesKeepsTodaysOutput(t *testing.T) {
 	run("note", "new", "The worker logs every dropped job", "--file", body)
 	run("note", "new", "Queue names are lower case", "--file", body, "--component", "queue")
 	run("feature", "new", "Queue worker retries", "--origin", "agent", "--context", "The worker drops a job on the first error.", "--component", "queue")
+	// A card nothing reaches, whose document alone is past a small budget.
+	run("feature", "new", "Zzz qwerty", "--origin", "agent", "--context", "Xyzzy plugh.")
 	var got strings.Builder
 	for _, args := range [][]string{
 		{"context", "F-0001"}, {"context", "F-0001", "--json"},
 		{"context", "F-0001", "--budget", "60"}, {"context", "F-0001", "--budget", "60", "--json"},
+		{"context", "F-0002", "--budget", "60"}, {"context", "F-0002", "--budget", "60", "--json"},
 	} {
 		got.WriteString("$ cerne " + strings.Join(args, " ") + "\n" + run(args...))
 	}
