@@ -5,7 +5,9 @@
 package index
 
 import (
+	"crypto/sha256"
 	"database/sql"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"maps"
@@ -48,6 +50,15 @@ const (
 		snippet(docs, 5, '«', '»', '…', 12), superseded_by
 		FROM docs WHERE docs MATCH ?%s ORDER BY rank LIMIT ?`
 )
+
+// Schema names the layout Rebuild writes, derived from its own statements, so
+// an index another version of cerne built is never read as this one's
+// (F-0763: the index of a linked copy carries it in its file name).
+func Schema() string {
+	sum := sha256.Sum256([]byte(createTableSQL + createMetaSQL + createWhenSQL + createCaveatWhenSQL +
+		createPassagesSQL + createWorksSQL + experiencesMarkSQL))
+	return hex.EncodeToString(sum[:4])
+}
 
 // Experience, called once per Rebuild or Update, returns the function that
 // gives the text of the experience document of a delivered card (F-0697), ""
