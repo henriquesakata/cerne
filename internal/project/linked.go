@@ -125,28 +125,20 @@ type wireKnowledge struct {
 // MarshalTOML writes the records as their inline literal.
 func (r inlineRecords) MarshalTOML() ([]byte, error) { return []byte(r.literal()), nil }
 
-// linkedRows is the string fields of a decoded [knowledge] bases list.
-func linkedRows(knowledge any) []map[string]string {
-	table, _ := knowledge.(map[string]any)
-	var rows []map[string]string
-	add := func(m map[string]any) {
-		row := map[string]string{}
-		for k, v := range m {
-			row[k], _ = v.(string)
-		}
-		rows = append(rows, row)
+// linkedRows is the decoded [knowledge] bases list as SaveConfig writes it
+// back. One the registry refuses is an error: rewriting it would drop what the
+// person wrote.
+func linkedRows(knowledge any) ([]map[string]string, error) {
+	if knowledge == nil {
+		return nil, nil
 	}
-	switch l := table["bases"].(type) {
-	case []map[string]any:
-		for _, m := range l {
-			add(m)
-		}
-	case []any:
-		for _, item := range l {
-			if m, ok := item.(map[string]any); ok {
-				add(m)
-			}
-		}
+	table, ok := knowledge.(map[string]any)
+	if !ok {
+		return nil, fmt.Errorf("%w: knowledge is not a table", ErrInvalidSettingValue)
 	}
-	return rows
+	v, ok := table["bases"]
+	if !ok {
+		return nil, nil
+	}
+	return checkRecords(declared(BasesSetting), v)
 }

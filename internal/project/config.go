@@ -729,7 +729,11 @@ func SaveConfig(dir string, c Config) error {
 		sk := c.Skills
 		w.Skills = &sk
 	}
-	if rows := linkedRows(c.Knowledge); len(rows) > 0 {
+	rows, err := linkedRows(c.Knowledge)
+	if err != nil {
+		return fmt.Errorf("%s not written, fix %s in it first: %w", filepath.Join(dir, configFilename), BasesSetting, err)
+	}
+	if len(rows) > 0 {
 		w.Knowledge = &wireKnowledge{Bases: inlineRecords{fields: fieldIDs(declared(BasesSetting)), rows: rows}}
 	}
 	data, err := toml.Marshal(w)

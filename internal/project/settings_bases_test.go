@@ -151,3 +151,26 @@ func TestLinkedBasesInvalidByHandIsReported(t *testing.T) {
 		t.Fatalf("err = %v, want ErrInvalidSettingValue", err)
 	}
 }
+
+// F-0763 crit. 1: writing another key never loses what a person wrote in this
+// one: a list SaveConfig cannot write back refuses the write.
+func TestSaveConfigKeepsAHandWrittenList(t *testing.T) {
+	for _, knowledge := range []string{
+		"[knowledge]\nbases = [{name = \"a\", backend = \"/srv/a.git\", components = [\"x\", \"y\"]}]\n",
+		"[knowledge]\nbases = \"x\"\n",
+		"[knowledge]\nbases = [\"x\"]\n",
+		"[knowledge]\nbases = [{name = \"a\", backend = \"/srv/a.git\", extra = \"y\"}]\n",
+	} {
+		dir := basesProject(t, ownCernerc+knowledge)
+		cfg, _, err := LoadConfig(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := SaveConfig(dir, cfg); !errors.Is(err, ErrInvalidSettingValue) {
+			t.Errorf("SaveConfig over %q = %v, want ErrInvalidSettingValue", knowledge, err)
+		}
+		if got, _ := os.ReadFile(filepath.Join(dir, ".cernerc")); string(got) != ownCernerc+knowledge {
+			t.Errorf("the file changed:\n%s", got)
+		}
+	}
+}
