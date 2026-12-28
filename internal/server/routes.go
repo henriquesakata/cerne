@@ -236,11 +236,11 @@ func dataRoutes() []dataRoute {
 		{"GET", "/decisions/{id}", true, func(w http.ResponseWriter, r *http.Request, repoDir, projDir, _ string) {
 			handleDecisionDetail(w, repoDir, projDir, r.PathValue("id"))
 		}},
-		{"GET", "/references/{id}", true, func(w http.ResponseWriter, r *http.Request, repoDir, _, _ string) {
-			handleReferenceDetail(w, repoDir, r.PathValue("id"))
+		{"GET", "/references/{id}", true, func(w http.ResponseWriter, r *http.Request, repoDir, projDir, _ string) {
+			handleReferenceDetail(w, repoDir, projDir, r.PathValue("id"))
 		}},
-		{"GET", "/runbooks/{id}", true, func(w http.ResponseWriter, r *http.Request, repoDir, _, _ string) {
-			handleRunbookDetail(w, repoDir, r.PathValue("id"))
+		{"GET", "/runbooks/{id}", true, func(w http.ResponseWriter, r *http.Request, repoDir, projDir, _ string) {
+			handleRunbookDetail(w, repoDir, projDir, r.PathValue("id"))
 		}},
 		{"GET", "/notes/{id}", true, func(w http.ResponseWriter, r *http.Request, repoDir, projDir, _ string) {
 			handleNoteDetail(w, repoDir, projDir, r.PathValue("id"))
@@ -249,8 +249,8 @@ func dataRoutes() []dataRoute {
 		{"GET", "/research", false, func(w http.ResponseWriter, _ *http.Request, repoDir, _, _ string) {
 			handleResearchList(w, repoDir)
 		}},
-		{"GET", "/research/{id}", false, func(w http.ResponseWriter, r *http.Request, repoDir, _, _ string) {
-			handleResearchDetail(w, repoDir, r.PathValue("id"))
+		{"GET", "/research/{id}", false, func(w http.ResponseWriter, r *http.Request, repoDir, projDir, _ string) {
+			handleResearchDetail(w, repoDir, projDir, r.PathValue("id"))
 		}},
 		{"GET", "/conventions-export", true, func(w http.ResponseWriter, _ *http.Request, repoDir, _, _ string) {
 			handleConventionsExport(w, repoDir)

@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import Markdown from './Markdown'
+import Markdown, { BaseRefsContext } from './Markdown'
 import Backlinks from './Backlinks'
 import ErrataSection from './ErrataSection'
 import DocAuthors from './DocAuthors'
@@ -221,10 +221,12 @@ export function ResearchDetail({ id }: { id: string }) {
         {section(t.research.follows, follows)}
         {section(t.research.followedBy, data.followed_by, true)}
       </header>
-      <article className="doc">
-        {data.doc ? <Markdown>{data.doc}</Markdown> : <p className="muted">{t.common.noDoc}</p>}
-      </article>
-      <ErrataSection content={data.errata} />
+      <BaseRefsContext.Provider value={data.base_refs}>
+        <article className="doc">
+          {data.doc ? <Markdown>{data.doc}</Markdown> : <p className="muted">{t.common.noDoc}</p>}
+        </article>
+      </BaseRefsContext.Provider>
+      <ErrataSection content={data.errata} refs={data.base_refs} />
       <section className="research-sources">
         <h2>{t.research.sources}</h2>
         {data.sources.length === 0 ? (

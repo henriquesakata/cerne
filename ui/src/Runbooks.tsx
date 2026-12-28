@@ -5,7 +5,7 @@ import {
   type SetStateAction,
 } from 'react'
 import AnswerableDoc from './AnswerableDoc'
-import Markdown from './Markdown'
+import Markdown, { BaseRefsContext } from './Markdown'
 import ErrataSection from './ErrataSection'
 import Backlinks from './Backlinks'
 import ReviewLine from './ReviewLine'
@@ -213,24 +213,26 @@ export function RunbookDetail({ id }: { id: string }) {
         <ReviewLine kind="runbooks" id={rb.id} review={rb.review} active={rb.state === 'active'} onKept={() => void load.reload()} />
         <DocAuthors writes={data.writes ?? []} inline />
       </header>
-      <ErrataSection content={data.errata} />
+      <ErrataSection content={data.errata} refs={data.base_refs} />
       <Backlinks id={id} />
-      <article className="doc">
-        {data.doc ? (
-          rb.state === 'active' ? (
-            <AnswerableDoc
-              id={rb.id}
-              docPath={`content/runbooks/${rb.id}.md`}
-              content={data.doc}
-              onSaved={() => void load.reload()}
-            />
+      <BaseRefsContext.Provider value={data.base_refs}>
+        <article className="doc">
+          {data.doc ? (
+            rb.state === 'active' ? (
+              <AnswerableDoc
+                id={rb.id}
+                docPath={`content/runbooks/${rb.id}.md`}
+                content={data.doc}
+                onSaved={() => void load.reload()}
+              />
+            ) : (
+              <Markdown>{data.doc}</Markdown>
+            )
           ) : (
-            <Markdown>{data.doc}</Markdown>
-          )
-        ) : (
-          <p className="muted">{t.common.noDoc}</p>
-        )}
-      </article>
+            <p className="muted">{t.common.noDoc}</p>
+          )}
+        </article>
+      </BaseRefsContext.Provider>
     </main>
   )
 }

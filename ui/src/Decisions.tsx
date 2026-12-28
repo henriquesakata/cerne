@@ -5,7 +5,7 @@ import {
   type SetStateAction,
 } from 'react'
 import AnswerableDoc from './AnswerableDoc'
-import Markdown from './Markdown'
+import Markdown, { BaseRefsContext } from './Markdown'
 import ErrataSection from './ErrataSection'
 import Backlinks from './Backlinks'
 import EnforcedBy from './EnforcedBy'
@@ -227,25 +227,27 @@ export function DecisionDetail({ id }: { id: string }) {
           </p>
         )}
       </header>
-      <ErrataSection content={data.errata} />
+      <ErrataSection content={data.errata} refs={data.base_refs} />
       <EnforcedBy id={id} on={data.enforced_by} />
       <Backlinks id={id} />
-      <article className="doc">
-        {data.doc ? (
-          d.state === 'active' ? (
-            <AnswerableDoc
-              id={d.id}
-              docPath={`content/decisions/${d.id}.md`}
-              content={data.doc}
-              onSaved={() => void load.reload()}
-            />
+      <BaseRefsContext.Provider value={data.base_refs}>
+        <article className="doc">
+          {data.doc ? (
+            d.state === 'active' ? (
+              <AnswerableDoc
+                id={d.id}
+                docPath={`content/decisions/${d.id}.md`}
+                content={data.doc}
+                onSaved={() => void load.reload()}
+              />
+            ) : (
+              <Markdown>{data.doc}</Markdown>
+            )
           ) : (
-            <Markdown>{data.doc}</Markdown>
-          )
-        ) : (
-          <p className="muted">{t.common.noDoc}</p>
-        )}
-      </article>
+            <p className="muted">{t.common.noDoc}</p>
+          )}
+        </article>
+      </BaseRefsContext.Provider>
     </main>
   )
 }

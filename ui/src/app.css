@@ -5515,3 +5515,4 @@ details.dream-block[open] { padding-bottom: 1rem; }
 .lessons .doc :is(h3, h4) { font-size: 0.95rem; }
 /* A card id never breaks at its hyphen, there and on the Dreaming panel. */
 .lessons .wikilink, .dream-block .wikilink { white-space: nowrap; }
+.wikilink-base { text-decoration: underline dotted; cursor: help; }

@@ -136,3 +136,24 @@ func (r *baseReader) look(name, id string) lint.BaseRef {
 	}
 	return ref
 }
+
+// CitedBaseDoc is what a screen says of one id of a linked base.
+type CitedBaseDoc struct {
+	Title   string `json:"title"`
+	State   string `json:"state,omitempty"`
+	InForce bool   `json:"in_force"`
+}
+
+// CitedBaseDocs is, for each id of a linked base that texts cite and the copy
+// on this machine holds, its title and state, by "base:ID". Any other id is
+// absent: the screen then shows it as written.
+func CitedBaseDocs(projDir string, texts ...string) map[string]CitedBaseDoc {
+	r := baseReader{projDir: projDir}
+	out := map[string]CitedBaseDoc{}
+	for _, c := range domain.BaseCitations(strings.Join(texts, "\n")) {
+		if ref := r.look(c.Base, c.ID); ref.Found {
+			out[c.Base+":"+c.ID] = CitedBaseDoc{ref.Title, ref.State, ref.InForce}
+		}
+	}
+	return out
+}

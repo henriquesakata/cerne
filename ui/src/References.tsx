@@ -6,7 +6,7 @@ import {
   type SetStateAction,
 } from 'react'
 import AnswerableDoc from './AnswerableDoc'
-import Markdown from './Markdown'
+import Markdown, { BaseRefsContext } from './Markdown'
 import Backlinks from './Backlinks'
 import Tag, { tagCounts } from './Tag'
 import {
@@ -325,22 +325,24 @@ export function ReferenceDetail({ id }: { id: string }) {
         )}
       </header>
       <Backlinks id={id} />
-      <article className="doc">
-        {data.doc ? (
-          ref.state === 'current' ? (
-            <AnswerableDoc
-              id={ref.id}
-              docPath={`content/references/${ref.id}.md`}
-              content={data.doc}
-              onSaved={() => void load.reload()}
-            />
+      <BaseRefsContext.Provider value={data.base_refs}>
+        <article className="doc">
+          {data.doc ? (
+            ref.state === 'current' ? (
+              <AnswerableDoc
+                id={ref.id}
+                docPath={`content/references/${ref.id}.md`}
+                content={data.doc}
+                onSaved={() => void load.reload()}
+              />
+            ) : (
+              <Markdown>{data.doc}</Markdown>
+            )
           ) : (
-            <Markdown>{data.doc}</Markdown>
-          )
-        ) : (
-          <p className="muted">{t.common.noDoc}</p>
-        )}
-      </article>
+            <p className="muted">{t.common.noDoc}</p>
+          )}
+        </article>
+      </BaseRefsContext.Provider>
     </main>
   )
 }

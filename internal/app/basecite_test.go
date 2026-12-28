@@ -2,6 +2,7 @@ package app
 
 import (
 	"errors"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -102,5 +103,20 @@ func TestCheckCallIgnoresBaseIDs(t *testing.T) {
 	}
 	if got := loadEnforceSeen(cache, seenCheck, "N-0001"); len(got) != 1 {
 		t.Errorf("seen %v for the project's note", got)
+	}
+}
+
+// F-0766 crit. 2: what the screen says of a cited id, from the copy alone.
+func TestCitedBaseDocs(t *testing.T) {
+	o := newLinkedOwner(t, "platform\nrule")
+	projDir := linkedReader(t, o.base("plat"))
+	if got := CitedBaseDocs(projDir, "plat:N-0001"); len(got) != 0 {
+		t.Errorf("without a copy: %v", got)
+	}
+	refresh(t, projDir, o.base("plat"))
+	got := CitedBaseDocs(projDir, "see [[plat:N-0001]], N-0001", "plat:N-0009 and far:N-0001")
+	want := map[string]CitedBaseDoc{"plat:N-0001": {Title: "platform rule", State: "active", InForce: true}}
+	if !maps.Equal(got, want) {
+		t.Errorf("CitedBaseDocs = %v, want %v", got, want)
 	}
 }
