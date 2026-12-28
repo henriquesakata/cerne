@@ -438,3 +438,69 @@ func TestLinkedSearchPullRepairsTheIndex(t *testing.T) {
 		t.Errorf("after pull:\n%s", out)
 	}
 }
+
+// F-0764 crit. 2: 6 lines in all at the command, the rest counted per base.
+func TestLinkedSearchSixInAll(t *testing.T) {
+	matching := []string{"cpf field mask one", "cpf field mask two", "cpf field mask three", "cpf field mask four",
+		"deploy window", "retry queue", "night batch", "backup policy", "release notes"}
+	reader, _ := searchFixture(t, []string{"invoice number format"}, matching...)
+	for _, name := range []string{"web", "ops"} {
+		other := newLinkedProj(t, name, "seed")
+		other.notes(t, matching...)
+		reader.ok(t, "backend", "link", name, other.origin)
+	}
+	out := reader.ok(t, "search", "cpf field mask")
+	if got := len(regexp.MustCompile(`(?m)^(plat|web|ops):N-`).FindAllString(out, -1)); got != 6 {
+		t.Errorf("%d lines of the bases, want 6:\n%s", got, out)
+	}
+	inOrder(t, out, "1 more in plat: ", "1 more in web: ", "4 in force in ops: ")
+}
+
+// F-0764 crit. 7: the MCP search tool answers with the bases' lines, through
+// the real command, summary, details and base.
+func TestMCP_LinkedSearch(t *testing.T) {
+	reader, _ := searchFixture(t, []string{"invoice number format"}, "cpf field mask rule")
+	cs, _, stop := startMCP(t, reader.dir)
+	for _, args := range []map[string]any{
+		{"query": "cpf field mask"},
+		{"query": "cpf field mask", "base": "plat"},
+	} {
+		if got := callTool(t, cs, "search", args); !strings.Contains(got, "In force in plat:\nplat:N-0001 [active] cpf field mask rule") {
+			t.Errorf("%v:\n%s", args, got)
+		}
+	}
+	got := callTool(t, cs, "search", map[string]any{"query": "cpf field mask", "details": true})
+	var j struct {
+		Bases []struct {
+			Base    string `json:"base"`
+			Results []struct {
+				Base     string `json:"base"`
+				EntityID string `json:"entity_id"`
+			} `json:"results"`
+		} `json:"bases"`
+	}
+	if err := json.Unmarshal([]byte(got), &j); err != nil {
+		t.Fatalf("%v\n%s", err, got)
+	}
+	if len(j.Bases) != 1 || len(j.Bases[0].Results) != 1 || j.Bases[0].Results[0].Base != "plat" || j.Bases[0].Results[0].EntityID != "plat:N-0001" {
+		t.Errorf("details: %+v", j)
+	}
+	if err := stop(); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// F-0764 crit. 6: a search starts no update of a base, though one is due.
+func TestLinkedSearchStartsNoRefresh(t *testing.T) {
+	reader, _ := searchFixture(t, []string{"invoice number format"}, "cpf field mask rule")
+	ageCopy(t, reader.dir, "plat")
+	startBaseRefresh = func(string, string, app.Base) (<-chan struct{}, error) {
+		t.Error("search started an update of a base")
+		done := make(chan struct{})
+		close(done)
+		return done, nil
+	}
+	for _, args := range [][]string{{"search", "cpf field mask"}, {"search", "cpf field mask", "--details"}, {"search", "cpf field mask", "--base", "plat"}, {"search", "plat:N-0001", "--json"}} {
+		reader.ok(t, args...)
+	}
+}
