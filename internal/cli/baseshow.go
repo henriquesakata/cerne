@@ -18,10 +18,6 @@ import (
 
 // show of a linked base's document (F-0763).
 
-// baseKinds are the kinds a linked base answers for: knowledge, not the work
-// of the other project.
-var baseKinds = []string{"note", "decision", "runbook", "reference", "research"}
-
 type showOpts struct {
 	doc                       string
 	asJSON, all, consolidated bool
@@ -66,7 +62,7 @@ func runShowLinked(cmd *cobra.Command, dir, name, id string, opts showOpts) (han
 	if !ok {
 		return true, fmt.Errorf("%q: %w", id, ErrUnknownIDPrefix)
 	}
-	if !slices.Contains(baseKinds, kind) {
+	if !slices.Contains(app.BaseKinds, kind) {
 		return true, fmt.Errorf("%s:%s is not read here: of another project's base only notes, decisions, runbooks, references and research open; its cards, works, ideas and pendings are read in that project", name, id)
 	}
 	b := bases[i]
