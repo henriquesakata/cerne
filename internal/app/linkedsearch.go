@@ -104,10 +104,11 @@ func searchBase(b Base, query, id string, perBase int) BaseGroup {
 	g.Covers = g.ByID || index.CoversQuery(items[:min(len(items), perBase)])
 	// Text of a base comes from outside the project: one line each, so it
 	// cannot pose as a line of the answer.
-	line := func(s string) string { return domain.QualifyIDs(b.Name, strings.Join(strings.Fields(s), " ")) }
+	flat := func(s string) string { return strings.Join(strings.Fields(s), " ") }
+	line := func(s string) string { return domain.QualifyIDs(b.Name, flat(s)) }
 	for i := range items {
 		r := &items[i]
-		r.EntityID, r.Title, r.Snippet = b.Name+":"+r.EntityID, line(r.Title), line(r.Snippet)
+		r.EntityID, r.Title, r.Snippet = b.Name+":"+r.EntityID, line(r.Title), domain.QualifyMarkedIDs(b.Name, flat(r.Snippet))
 		if r.SupersededBy != "" {
 			r.SupersededBy = b.Name + ":" + r.SupersededBy
 		}

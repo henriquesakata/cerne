@@ -263,3 +263,28 @@ func TestLinkedSearchGuide(t *testing.T) {
 		}
 	}
 }
+
+// F-0764 crit. 3, 7: no id of a base comes out without its name, the snippets
+// included, where the highlight splits the id: text, --json and MCP.
+func TestLinkedSearchSnippetIDs(t *testing.T) {
+	reader, _ := searchFixture(t, []string{"invoice number format"}, "read 0002 before the deploy", "see N-0001 before anything")
+	bare := regexp.MustCompile(`(^|[^:A-Za-z])«?N»?-«?0`)
+	outs := map[string]string{
+		"--details": reader.ok(t, "search", "0001", "--base", "plat", "--details"),
+		"--json":    reader.ok(t, "search", "0001", "--json"),
+	}
+	cs, _, stop := startMCP(t, reader.dir)
+	outs["mcp"] = callTool(t, cs, "search", map[string]any{"query": "0001", "details": true})
+	if err := stop(); err != nil {
+		t.Fatal(err)
+	}
+	for how, out := range outs {
+		_, base, ok := strings.Cut(out, "plat:N-0002")
+		if !ok || !strings.Contains(out, "«plat:N-0001»") {
+			t.Errorf("%s: the snippet does not name the base:\n%s%s", how, out, base)
+		}
+		if how != "--json" && how != "mcp" && bare.MatchString(out) {
+			t.Errorf("%s: an id without its base:\n%s", how, out)
+		}
+	}
+}

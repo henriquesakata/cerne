@@ -50,7 +50,9 @@ func QualifyIDs(base, text string) string {
 		if open > 0 && !jsonEscapeRe.MatchString(before[max(0, open-6):]) {
 			switch c := text[open-1]; {
 			case c == '/':
-				if last != open-1 { // a list of ids (F-0001/F-0002) is not a path
+				// A list of ids (F-0001/F-0002, a highlight closing on the
+				// first one included) is not a path.
+				if last != open-1 && (last < 0 || text[last:open-1] != "»") {
 					continue
 				}
 			case isIDByte(c) || c == '-':
@@ -118,4 +120,25 @@ func CitesBase(base, text string) bool {
 		}
 	}
 	return false
+}
+
+// markedIDRe is an id as a search snippet may carry it: the highlight marks
+// («») split it where the index splits words.
+var markedIDRe = regexp.MustCompile(`«*(?i:` + FeatureIDPrefix() + `|RB|HO|CV|[DRNHCPIQW])[«»]*-[«»]*[0-9]{4,}»*`)
+
+// QualifyMarkedIDs is QualifyIDs over a search snippet: a mark that touches an
+// id moves outside the whole of it first.
+func QualifyMarkedIDs(base, snippet string) string {
+	whole := markedIDRe.ReplaceAllStringFunc(snippet, func(m string) string {
+		open, closed := strings.Count(m, "«"), strings.Count(m, "»")
+		id := strings.NewReplacer("«", "", "»", "").Replace(m)
+		if open > 0 && open >= closed {
+			id = "«" + id
+		}
+		if closed > 0 && closed >= open {
+			id += "»"
+		}
+		return id
+	})
+	return QualifyIDs(base, whole)
 }
