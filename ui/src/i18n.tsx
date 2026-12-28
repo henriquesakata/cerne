@@ -2975,6 +2975,7 @@ mergeDone: (id: string) => `Nota ${id} criada.`,
     baseRecords: {
       add: 'Incluir base',
       empty: 'Nenhuma base. O projeto lê só o próprio backend.',
+      none: 'nenhuma',
       summary: (n: number, names: string) => `${n} ${n === 1 ? 'base' : 'bases'}: ${names}`,
     },
     // Uma chave de lista (F-0516): um item por linha.
@@ -6108,6 +6109,7 @@ mergeDone: (id: string) => `Note ${id} created.`,
     baseRecords: {
       add: 'Add base',
       empty: 'No base. The project reads only its own backend.',
+      none: 'none',
       summary: (n: number, names: string) => `${n} ${n === 1 ? 'base' : 'bases'}: ${names}`,
     },
     list: {

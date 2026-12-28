@@ -1561,8 +1561,18 @@ describe('Settings — linked bases (F-0763)', () => {
     expect(screen.getAllByText('Conhecimento').length).toBeGreaterThan(0)
     expect(within(item).queryByText(/tracker/i)).toBeNull()
     fireEvent.click(within(item).getByRole('button', { name: 'Incluir base' }))
-    expect((within(item).getByRole('textbox', { name: /Branch/ }) as HTMLInputElement).placeholder).toBe('opcional')
+    expect((within(item).getByRole('textbox', { name: /Branch/ }) as HTMLInputElement).placeholder).toBe('main')
+    expect((within(item).getByRole('textbox', { name: /Componentes/ }) as HTMLInputElement).placeholder).toBe('opcional')
     expect((within(item).getByRole('textbox', { name: /Backend/ }) as HTMLInputElement).placeholder).toBe('')
+  })
+
+  it('gives the address the room the short columns do not take', async () => {
+    fetchSettings.mockResolvedValue(view)
+    render(<Settings group="knowledge" />)
+    const item = await screen.findByRole('listitem', { name: 'Bases ligadas' })
+    const narrow = within(item).getAllByRole('columnheader').filter((h) => h.className === 'settings-records-narrow')
+    expect(narrow.map((h) => h.textContent)).toEqual(['Nome', 'Branch', 'Componentes'])
+    expect(within(item).queryByText(/nenhum$/)).toBeNull()
   })
 })
 

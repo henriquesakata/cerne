@@ -1118,7 +1118,9 @@ type RecordRow = Record<string, string>
 
 // The columns a record may leave empty.
 // ponytail: the registry marks no field optional; these are the ones there are.
-const OPTIONAL_FIELDS = ['label', 'branch', 'components']
+const OPTIONAL_FIELDS = ['label', 'components']
+// The columns that hold an address: they take the room the others leave.
+const ADDRESS_FIELDS = ['url', 'backend']
 
 // recordTexts is the editor's words for one records key: the trackers', or a
 // base's on top of them (F-0763).
@@ -1195,7 +1197,7 @@ function RecordsEditor({
           <thead>
             <tr>
               {fields.map((f) => (
-                <th key={f.id} scope="col" className={f.id === 'url' ? undefined : 'settings-records-narrow'}>
+                <th key={f.id} scope="col" className={ADDRESS_FIELDS.includes(f.id) ? undefined : 'settings-records-narrow'}>
                   {tx(f.title)}
                 </th>
               ))}
@@ -1238,7 +1240,7 @@ function RecordsEditor({
                             spellCheck={false}
                             autoCapitalize="off"
                             autoComplete="off"
-                            placeholder={OPTIONAL_FIELDS.includes(f.id) ? tr.optional : undefined}
+                            placeholder={f.id === 'branch' ? 'main' : OPTIONAL_FIELDS.includes(f.id) ? tr.optional : undefined}
                             aria-label={label}
                             aria-disabled={lock}
                             onChange={(e) => set(r, f.id, e.target.value)}
