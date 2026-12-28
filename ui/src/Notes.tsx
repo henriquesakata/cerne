@@ -848,7 +848,7 @@ function PromotePanel({
             </select>
           </label>
           {listed.length === 0 && <p className="muted">{t.notes.promoteNone}</p>}
-          <ul className="harvest-notes">
+          <ul className="harvest-notes promote-list">
             {listed.map((n) => (
               <li key={n.id}>
                 <label>

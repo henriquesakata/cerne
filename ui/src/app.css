@@ -3999,6 +3999,7 @@ button.tag {
 .harvest-field { display: flex; flex-direction: column; gap: 0.15rem; flex: 1 1 10rem; font-size: 0.78rem; color: var(--muted); }
 .harvest-field input, .harvest-field select { min-width: 0; font: inherit; font-size: 0.85rem; color: var(--fg); }
 .harvest-notes { margin: 0.25rem 0; padding-left: 1.1rem; font-size: 0.85rem; }
+.promote-list { list-style: none; padding-left: 0; }
 .harvest-closest { margin: 0.3rem 0; }
 
 /* Lint stale-while-revalidate (F-0155): marcador discreto de revalidação. */
