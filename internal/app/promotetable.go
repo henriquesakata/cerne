@@ -438,11 +438,21 @@ func (p promotion) fill(row *PromoteRow, as string, baseNotes []store.Note, use 
 		if len(row.Similar) > 0 {
 			refuse(true, "similar", val("target", row.Similar[0].ID, "title", row.Similar[0].Title), "similar to %s (%s): point at it with --as %s, or create this one anyway with --force", row.Similar[0].ID, row.Similar[0].Title, row.Similar[0].ID)
 		}
+		var nears []*NearComponentError
+		var words []string // the components in the words of the base
 		for _, c := range n.Components {
 			var near *NearComponentError
 			if errors.As(checkNear([]string{c}, use), &near) {
-				refuse(true, "near_component", val("component", near.Component, "near", near.Near), "component %q is close to %q of %s: give the note here the word of %s (cerne note retag %s --component …), or create it with this one with --force", near.Component, near.Near, p.base.Name, p.base.Name, n.ID)
+				nears, c = append(nears, near), near.Near
 			}
+			if !slices.Contains(words, c) {
+				words = append(words, c)
+			}
+		}
+		for _, near := range nears {
+			// --force: this project may still use its own word on other notes.
+			retag := fmt.Sprintf("cerne note retag %s --component %s --force", n.ID, strings.Join(words, ","))
+			refuse(true, "near_component", val("component", near.Component, "near", near.Near, "retag", retag), "component %q is close to %q of %s: give the note here the word of %s (%s), or create it with this one with --force", near.Component, near.Near, p.base.Name, p.base.Name, retag)
 		}
 		if slices.Contains(n.Components, domain.GlossaryComponent) {
 			if taken := glossaryTaken(baseNotes, n.Title); taken != "" {

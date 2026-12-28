@@ -6,6 +6,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -76,7 +77,7 @@ func TestPromoteTableSaysEverything(t *testing.T) {
 	out := reader.ok(t, "note", "promote", "N-0002", "N-0003", "N-0099", "--to", "plat", "--dry-run")
 	// refused: why, and what helps to choose
 	for _, want := range []string{
-		"N-0002  a rule that serves all\n  refused: component \"giteas\" is close to \"gitea\" of plat: give the note here the word of plat (cerne note retag N-0002 --component …), or create it with this one with --force (--force passes it)",
+		"N-0002  a rule that serves all\n  refused: component \"giteas\" is close to \"gitea\" of plat: give the note here the word of plat (cerne note retag N-0002 --component gitea --force), or create it with this one with --force (--force passes it)",
 		"closest there: plat:N-0001  platform rule (by its words)",
 		"only in this project: F-0009 · plat:N-0001 · assets/shot.png · scripts/run.sh",
 		"refused: similar to plat:N-0002 (every command line has a timeout): point at it with --as plat:N-0002, or create this one anyway with --force (--force passes it)",
@@ -558,5 +559,25 @@ func TestPromoteAsRefusesARetiredNote(t *testing.T) {
 	out := reader.ok(t, "note", "promote", "N-0001", "--to", "plat", "--as", "plat:N-0002", "--dry-run")
 	if !strings.Contains(out, "refused: plat:N-0002 is no longer in force in plat") {
 		t.Fatalf("table:\n%s", out)
+	}
+}
+
+// F-0767 crit. 4: the command a near component names does solve it, and keeps
+// the note's other components.
+func TestPromoteNearComponentAdviceWorks(t *testing.T) {
+	reader, plat := promoteFixture(t)
+	plat.baseNote(t, store.Note{ID: "N-0002", Title: "every command line has a timeout", Components: []string{"gitea"}})
+	reader.newNote(t, "a rule that serves all", "Always.", "--component", "dates,giteas")
+	out := reader.ok(t, "note", "promote", "N-0002", "--to", "plat", "--dry-run")
+	advice := regexp.MustCompile(`\(cerne (note retag [^)]*)\)`).FindStringSubmatch(out)
+	if advice == nil {
+		t.Fatalf("no command to use the base's word:\n%s", out)
+	}
+	reader.ok(t, strings.Fields(advice[1])...)
+	if out = reader.ok(t, "note", "promote", "N-0002", "--to", "plat", "--dry-run"); strings.Contains(out, "refused:") {
+		t.Errorf("still refused after the advice:\n%s", out)
+	}
+	if list := reader.ok(t, "note", "list"); !strings.Contains(list, "dates") {
+		t.Errorf("the other component was lost:\n%s", list)
 	}
 }

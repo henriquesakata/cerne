@@ -2306,7 +2306,7 @@ const ptBR = {
       gone_superseded: (v: PromoteValues) => `esta nota já virou ${v.old}, que ${v.new} substituiu: use "Apontar para ${v.new}"`,
       gone_retired: (v: PromoteValues) => `esta nota já virou ${v.old}, que foi aposentada lá: aponte para uma em vigor no campo "Já existe lá"`,
       similar: (v: PromoteValues) => `há uma nota parecida na base, ${v.target} (${v.title})`,
-      near_component: (v: PromoteValues) => `o componente "${v.component}" é quase igual a "${v.near}" da base (para usar o de lá: cerne note retag, no terminal)`,
+      near_component: (v: PromoteValues) => `o componente "${v.component}" é quase igual a "${v.near}" da base (para usar o de lá, no terminal: ${v.retag})`,
       glossary: (v: PromoteValues) => `o glossário da base já tem o termo "${v.term}": use "Apontar para ${v.target}"`,
     } as PromoteSentences,
     promoteFailure: {
@@ -5536,7 +5536,7 @@ const en: Messages = {
       gone_superseded: (v: PromoteValues) => `this note already became ${v.old}, which ${v.new} superseded: use "Point at ${v.new}"`,
       gone_retired: (v: PromoteValues) => `this note already became ${v.old}, which was retired there: point at one in force in the "Already there" field`,
       similar: (v: PromoteValues) => `the base has a similar note, ${v.target} (${v.title})`,
-      near_component: (v: PromoteValues) => `component "${v.component}" is close to "${v.near}" of the base (to use that one: cerne note retag, in the terminal)`,
+      near_component: (v: PromoteValues) => `component "${v.component}" is close to "${v.near}" of the base (to use that one, in the terminal: ${v.retag})`,
       glossary: (v: PromoteValues) => `the glossary of the base already has the term "${v.term}": use "Point at ${v.target}"`,
     } as PromoteSentences,
     promoteFailure: {
