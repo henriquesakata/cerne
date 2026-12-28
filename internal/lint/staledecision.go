@@ -72,7 +72,7 @@ func staleDecisionFindings(repoDir string, features []store.Feature, decisions [
 			if err != nil {
 				return nil, err
 			}
-			text := string(data)
+			text := domain.WithoutBaseIDs(string(data))
 			for _, loc := range decisionMentionRx.FindAllStringIndex(text, -1) {
 				id := strings.ToUpper(text[loc[0]:loc[1]])
 				if active[id] && id != self && !slices.Contains(ids, id) {

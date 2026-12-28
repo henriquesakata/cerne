@@ -1,5 +1,5 @@
 import { Suspense, lazy, useEffect, useState, type MouseEvent } from 'react'
-import Markdown from './Markdown'
+import Markdown, { BaseRefsContext } from './Markdown'
 import { lineDiff } from './lineDiff'
 import ApprovalDiff from './ApprovalDiff'
 import { countOpen } from './clarify'
@@ -429,7 +429,7 @@ function FeatureView({ id }: { id: string }) {
           </p>
         )}
       </header>
-      <ErrataSection content={detail.errata} />
+      <ErrataSection content={detail.errata} refs={detail.base_refs} />
       {/* F-0497: the reference panels share one row while collapsed; an open
           one takes the whole width below the others. */}
       <div className="feature-refs">
@@ -467,23 +467,25 @@ function FeatureView({ id }: { id: string }) {
                 )
               })}
             </nav>
-            <DocEditor
-              featureId={f.id}
-              state={f.state}
-              title={f.title}
-              doc={tab}
-              content={detail.docs[tab]}
-              hasRealContent={detail.docs_real[tab]}
-              updatedAt={detail.docs_updated[tab]}
-              draft={drafts[tab]}
-              onDraft={(d) => {
-                // An open draft pins its tab: a live state change must not
-                // move the page away from what the person is writing.
-                if (d) setPicked(tab)
-                setDrafts((all) => ({ ...all, [tab]: d }))
-              }}
-              onSaved={load}
-            />
+            <BaseRefsContext.Provider value={detail.base_refs}>
+              <DocEditor
+                featureId={f.id}
+                state={f.state}
+                title={f.title}
+                doc={tab}
+                content={detail.docs[tab]}
+                hasRealContent={detail.docs_real[tab]}
+                updatedAt={detail.docs_updated[tab]}
+                draft={drafts[tab]}
+                onDraft={(d) => {
+                  // An open draft pins its tab: a live state change must not
+                  // move the page away from what the person is writing.
+                  if (d) setPicked(tab)
+                  setDrafts((all) => ({ ...all, [tab]: d }))
+                }}
+                onSaved={load}
+              />
+            </BaseRefsContext.Provider>
             <DocAuthors writes={(detail.writes ?? []).filter((w) => w.doc === tab)} />
           </section>
           <aside className="side">

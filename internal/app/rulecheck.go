@@ -142,7 +142,7 @@ func SeeEnforceCommand(cacheDir, projDir, sess, agent, command string) error {
 	}
 	if checkCallRe.MatchString(command) {
 		var calls []enforceSeen
-		for _, id := range checkNoteRe.FindAllString(command, -1) {
+		for _, id := range checkNoteRe.FindAllString(domain.WithoutBaseIDs(command), -1) {
 			calls = append(calls, enforceSeen{Kind: seenCheck, ID: strings.ToUpper(id), Session: sess, Agent: agent, At: time.Now().UTC()})
 		}
 		if err := appendEnforceSeen(cacheDir, calls); err != nil {

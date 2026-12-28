@@ -1,0 +1,176 @@
+{
+ "reserved": [
+  "card",
+  "cerne",
+  "link",
+  "tighten",
+  "wiki"
+ ],
+ "texts": [
+  {
+   "text": "see plat:N-0136",
+   "cites": [
+    "plat N-0136"
+   ],
+   "local": ""
+  },
+  {
+   "text": "see [[plat:N-0136]] and N-0136",
+   "cites": [
+    "plat N-0136"
+   ],
+   "local": "N-0136"
+  },
+  {
+   "text": "plat:n-0136, _plat:D-0002_",
+   "cites": [
+    "plat N-0136",
+    "plat D-0002"
+   ],
+   "local": ""
+  },
+  {
+   "text": "plat:ops:N-0001",
+   "cites": [
+    "plat ops:N-0001"
+   ],
+   "local": ""
+  },
+  {
+   "text": "(plat:F-0001), http:N-0001",
+   "cites": [
+    "plat F-0001",
+    "http N-0001"
+   ],
+   "local": ""
+  },
+  {
+   "text": "a-b2:RB-0007",
+   "cites": [
+    "a-b2 RB-0007"
+   ],
+   "local": ""
+  },
+  {
+   "text": "Ver:N-0136",
+   "cites": [],
+   "local": "N-0136"
+  },
+  {
+   "text": "Ver:plat:N-0001",
+   "cites": [
+    "plat N-0001"
+   ],
+   "local": ""
+  },
+  {
+   "text": "regra: N-0136",
+   "cites": [],
+   "local": "N-0136"
+  },
+  {
+   "text": "Plat:N-0001 1plat:N-0002 x-Plat:N-0003",
+   "cites": [],
+   "local": "N-0001 N-0002 N-0003"
+  },
+  {
+   "text": "plat: N-0001 plat :N-0002",
+   "cites": [],
+   "local": "N-0001 N-0002"
+  },
+  {
+   "text": "(N-0136)",
+   "cites": [],
+   "local": "N-0136"
+  },
+  {
+   "text": "https://host/N-0136",
+   "cites": [],
+   "local": "N-0136"
+  },
+  {
+   "text": "docs/N-0136.md",
+   "cites": [],
+   "local": "N-0136"
+  },
+  {
+   "text": "nada aqui",
+   "cites": [],
+   "local": ""
+  },
+  {
+   "text": "Decisão:D-0004",
+   "cites": [],
+   "local": "D-0004"
+  },
+  {
+   "text": "após:N-0136 versão:N-0137 Padrão:D-0004",
+   "cites": [],
+   "local": "N-0136 N-0137 D-0004"
+  },
+  {
+   "text": "Decisão:D-0004 após:N-0136 versão:N-0137 Padrão:D-0005",
+   "cites": [],
+   "local": "D-0004 N-0136 N-0137 D-0005"
+  },
+  {
+   "text": "Decisão:plat:D-0004",
+   "cites": [
+    "plat D-0004"
+   ],
+   "local": ""
+  },
+  {
+   "text": "cerne_id:F-0001 após_id:F-0002",
+   "cites": [],
+   "local": "F-0001 F-0002"
+  },
+  {
+   "text": "x\\nid:N-0136",
+   "cites": [
+    "id N-0136"
+   ],
+   "local": ""
+  },
+  {
+   "text": "\\nplat:N-0001 \\tplat:N-0002 \\u003cplat:N-0003",
+   "cites": [
+    "plat N-0001",
+    "plat N-0002",
+    "plat N-0003"
+   ],
+   "local": ""
+  },
+  {
+   "text": "x\\n_plat:N-0001",
+   "cites": [
+    "plat N-0001"
+   ],
+   "local": ""
+  },
+  {
+   "text": "x\\nwiki:N-0136 \\n:N-0137 \\nVer:N-0138",
+   "cites": [],
+   "local": "N-0136 N-0137 N-0138"
+  },
+  {
+   "text": "wiki:N-0136 cerne:N-0137",
+   "cites": [],
+   "local": "N-0136 N-0137"
+  },
+  {
+   "text": "card:F-0001 link:N-0002 tighten:F-0003 [card:F-0004]",
+   "cites": [],
+   "local": "F-0001 N-0002 F-0003 F-0004"
+  },
+  {
+   "text": "plat:card:N-0001 card:plat:N-0002 relax:N-0003",
+   "cites": [
+    "plat card:N-0001",
+    "plat N-0002",
+    "relax N-0003"
+   ],
+   "local": ""
+  }
+ ]
+}

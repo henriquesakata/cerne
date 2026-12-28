@@ -38,7 +38,7 @@ func refreshBases(cmd *cobra.Command, ctx projCtx) {
 	}
 	started := map[string]<-chan struct{}{}
 	for _, b := range bases {
-		if b.RepoDir != "" && b.Notice == "" && gitback.SyncedWithin(b.RepoDir, baseFresh) {
+		if b.RepoDir != "" && b.Notice == "" && gitback.SyncedWithin(b.RepoDir, baseFresh) && !b.IndexFailed() {
 			continue
 		}
 		done, err := startBaseRefresh(ctx.projDir, ctx.repoDir+".base-"+b.Name+".log", b)

@@ -399,6 +399,8 @@ type featureDetailResponse struct {
 	InformedBy  []store.Reference `json:"informed_by"` // external sources that motivated this feature
 	Children    []store.Feature   `json:"children"`    // features that decompose this one (epic view)
 	Errata      string            `json:"errata"`      // additive corrections (F-0163); "" when none
+	// BaseRefs are the ids of linked bases the documents cite (F-0766).
+	BaseRefs map[string]app.CitedBaseDoc `json:"base_refs,omitempty"`
 	// ActiveWork is this card's active works, as /api/state lists them (F-0674).
 	ActiveWork []activeWorkItem `json:"active_work"`
 	// Dreamed is set when an accepted proposal of the dreaming opened the card
@@ -642,7 +644,7 @@ func handleFeatureDetail(w http.ResponseWriter, repoDir, projDir, id string) {
 		dreamed = nil
 	}
 	activeWork := append([]activeWorkItem{}, activeWorkByRef(repoDir)[f.ID]...)
-	writeJSON(w, http.StatusOK, featureDetailResponse{Dreamed: dreamed, ActiveWork: activeWork, RiskDecision: riskDecision, Feature: f, Docs: docs, DocsReal: real, DocsUpdated: updated, DocsHash: hashes, Artifacts: artifacts, InformedBy: informedBy, Children: children, Errata: errata, SpecChangedAfterApproval: specChanged, ApprovalDelta: delta, DeliveryDelta: dd, SentBack: sb, ApprovalBaselineMissing: app.ApprovalBaselineMissing(repoDir, f), RoastRounds: rounds, PlanRoastRounds: planRounds, ApproveReadiness: readiness, Bar: bar, JudgeQuestion: judgeQuestion, ApproveAdvice: advice, Writes: writes})
+	writeJSON(w, http.StatusOK, featureDetailResponse{Dreamed: dreamed, ActiveWork: activeWork, RiskDecision: riskDecision, Feature: f, Docs: docs, DocsReal: real, DocsUpdated: updated, DocsHash: hashes, Artifacts: artifacts, InformedBy: informedBy, Children: children, Errata: errata, BaseRefs: app.CitedBaseDocs(projDir, docs.Spec, docs.Plan, docs.Result, errata), SpecChangedAfterApproval: specChanged, ApprovalDelta: delta, DeliveryDelta: dd, SentBack: sb, ApprovalBaselineMissing: app.ApprovalBaselineMissing(repoDir, f), RoastRounds: rounds, PlanRoastRounds: planRounds, ApproveReadiness: readiness, Bar: bar, JudgeQuestion: judgeQuestion, ApproveAdvice: advice, Writes: writes})
 }
 
 // informedByRefs returns the external references whose Informs backlink targets
@@ -691,13 +693,14 @@ func listArtifacts(repoDir, id string) ([]artifact, error) {
 // decisionDetailResponse is the GET /api/decisions/{id} payload: the entity
 // plus its content document (empty when the doc file is absent).
 type decisionDetailResponse struct {
-	Decision    store.Decision    `json:"decision"`
-	Doc         string            `json:"doc"`
-	ContentHash string            `json:"content_hash"`          // app.ContentHash of doc, the If-Match of a write (F-0464)
-	InformedBy  []store.Reference `json:"informed_by"`           // external sources that motivated this decision
-	Errata      string            `json:"errata"`                // additive corrections (F-0163); "" when none
-	Writes      []app.DocWrite    `json:"writes"`                // who wrote it, oldest first; [] when none (F-0621)
-	EnforcedBy  []app.Enforcement `json:"enforced_by,omitempty"` // F-0754
+	Decision    store.Decision              `json:"decision"`
+	Doc         string                      `json:"doc"`
+	ContentHash string                      `json:"content_hash"`          // app.ContentHash of doc, the If-Match of a write (F-0464)
+	InformedBy  []store.Reference           `json:"informed_by"`           // external sources that motivated this decision
+	Errata      string                      `json:"errata"`                // additive corrections (F-0163); "" when none
+	Writes      []app.DocWrite              `json:"writes"`                // who wrote it, oldest first; [] when none (F-0621)
+	EnforcedBy  []app.Enforcement           `json:"enforced_by,omitempty"` // F-0754
+	BaseRefs    map[string]app.CitedBaseDoc `json:"base_refs,omitempty"`   // F-0766
 }
 
 // enforcedBy is the checks in the code that confirm the rule of id (F-0754);
@@ -737,16 +740,17 @@ func handleDecisionDetail(w http.ResponseWriter, repoDir, projDir, id string) {
 		writeJSON(w, http.StatusInternalServerError, errorBody(err.Error()))
 		return
 	}
-	writeJSON(w, http.StatusOK, decisionDetailResponse{Decision: d, Doc: doc, ContentHash: app.ContentHash([]byte(doc)), InformedBy: informedBy, Errata: errata, Writes: writes, EnforcedBy: enforcedBy(repoDir, projDir, id)})
+	writeJSON(w, http.StatusOK, decisionDetailResponse{BaseRefs: app.CitedBaseDocs(projDir, doc, errata), Decision: d, Doc: doc, ContentHash: app.ContentHash([]byte(doc)), InformedBy: informedBy, Errata: errata, Writes: writes, EnforcedBy: enforcedBy(repoDir, projDir, id)})
 }
 
 // referenceDetailResponse is the GET /api/references/{id} payload.
 type referenceDetailResponse struct {
-	Reference store.Reference `json:"reference"`
-	Doc       string          `json:"doc"`
+	Reference store.Reference             `json:"reference"`
+	Doc       string                      `json:"doc"`
+	BaseRefs  map[string]app.CitedBaseDoc `json:"base_refs,omitempty"` // F-0766
 }
 
-func handleReferenceDetail(w http.ResponseWriter, repoDir, id string) {
+func handleReferenceDetail(w http.ResponseWriter, repoDir, projDir, id string) {
 	ref, err := store.LoadReference(repoDir, id)
 	if errors.Is(err, store.ErrNotFound) {
 		writeJSON(w, http.StatusNotFound, errorBody("reference not found"))
@@ -761,19 +765,20 @@ func handleReferenceDetail(w http.ResponseWriter, repoDir, id string) {
 		writeJSON(w, http.StatusInternalServerError, errorBody(err.Error()))
 		return
 	}
-	writeJSON(w, http.StatusOK, referenceDetailResponse{Reference: ref, Doc: doc})
+	writeJSON(w, http.StatusOK, referenceDetailResponse{Reference: ref, Doc: doc, BaseRefs: app.CitedBaseDocs(projDir, doc)})
 }
 
 // runbookDetailResponse is the GET /api/runbooks/{id} payload.
 type runbookDetailResponse struct {
-	Runbook     store.Runbook  `json:"runbook"`
-	Doc         string         `json:"doc"`
-	ContentHash string         `json:"content_hash"` // app.ContentHash of doc, the If-Match of a write (F-0464)
-	Errata      string         `json:"errata"`       // additive corrections (F-0163); "" when none
-	Writes      []app.DocWrite `json:"writes"`       // who wrote it, oldest first; [] when none (F-0621)
+	Runbook     store.Runbook               `json:"runbook"`
+	Doc         string                      `json:"doc"`
+	ContentHash string                      `json:"content_hash"`        // app.ContentHash of doc, the If-Match of a write (F-0464)
+	Errata      string                      `json:"errata"`              // additive corrections (F-0163); "" when none
+	Writes      []app.DocWrite              `json:"writes"`              // who wrote it, oldest first; [] when none (F-0621)
+	BaseRefs    map[string]app.CitedBaseDoc `json:"base_refs,omitempty"` // F-0766
 }
 
-func handleRunbookDetail(w http.ResponseWriter, repoDir, id string) {
+func handleRunbookDetail(w http.ResponseWriter, repoDir, projDir, id string) {
 	rb, err := store.LoadRunbook(repoDir, id)
 	if errors.Is(err, store.ErrNotFound) {
 		writeJSON(w, http.StatusNotFound, errorBody("runbook not found"))
@@ -798,20 +803,21 @@ func handleRunbookDetail(w http.ResponseWriter, repoDir, id string) {
 		writeJSON(w, http.StatusInternalServerError, errorBody(err.Error()))
 		return
 	}
-	writeJSON(w, http.StatusOK, runbookDetailResponse{Runbook: rb, Doc: doc, ContentHash: app.ContentHash([]byte(doc)), Errata: errata, Writes: writes})
+	writeJSON(w, http.StatusOK, runbookDetailResponse{BaseRefs: app.CitedBaseDocs(projDir, doc, errata), Runbook: rb, Doc: doc, ContentHash: app.ContentHash([]byte(doc)), Errata: errata, Writes: writes})
 }
 
 // noteDetailResponse is the GET /api/notes/{id} payload.
 type noteDetailResponse struct {
-	Note        store.Note           `json:"note"`
-	Doc         string               `json:"doc"`
-	ContentHash string               `json:"content_hash"`                // app.ContentHash of doc, the If-Match of a write (F-0464)
-	Errata      string               `json:"errata"`                      // additive corrections (F-0163); "" when none
-	ByChannel   map[string]int       `json:"by_channel,omitempty"`        // F-0577
-	Recent      []app.RecentDelivery `json:"recent_deliveries,omitempty"` // F-0577
-	Writes      []app.DocWrite       `json:"writes"`                      // who wrote it, oldest first; [] when none (F-0621)
-	Unreviewed  bool                 `json:"unreviewed"`                  // F-0622
-	EnforcedBy  []app.Enforcement    `json:"enforced_by,omitempty"`       // F-0754
+	Note        store.Note                  `json:"note"`
+	Doc         string                      `json:"doc"`
+	ContentHash string                      `json:"content_hash"`                // app.ContentHash of doc, the If-Match of a write (F-0464)
+	Errata      string                      `json:"errata"`                      // additive corrections (F-0163); "" when none
+	ByChannel   map[string]int              `json:"by_channel,omitempty"`        // F-0577
+	Recent      []app.RecentDelivery        `json:"recent_deliveries,omitempty"` // F-0577
+	Writes      []app.DocWrite              `json:"writes"`                      // who wrote it, oldest first; [] when none (F-0621)
+	Unreviewed  bool                        `json:"unreviewed"`                  // F-0622
+	EnforcedBy  []app.Enforcement           `json:"enforced_by,omitempty"`       // F-0754
+	BaseRefs    map[string]app.CitedBaseDoc `json:"base_refs,omitempty"`         // F-0766
 }
 
 func handleNoteDetail(w http.ResponseWriter, repoDir, projDir, id string) {
@@ -840,7 +846,7 @@ func handleNoteDetail(w http.ResponseWriter, repoDir, projDir, id string) {
 		writeJSON(w, http.StatusInternalServerError, errorBody(err.Error()))
 		return
 	}
-	writeJSON(w, http.StatusOK, noteDetailResponse{Note: n, Doc: doc, ContentHash: app.ContentHash([]byte(doc)), Errata: errata, Writes: writes, Unreviewed: app.NoteUnreviewed(repoDir, n),
+	writeJSON(w, http.StatusOK, noteDetailResponse{BaseRefs: app.CitedBaseDocs(projDir, doc, errata), Note: n, Doc: doc, ContentHash: app.ContentHash([]byte(doc)), Errata: errata, Writes: writes, Unreviewed: app.NoteUnreviewed(repoDir, n),
 		ByChannel: app.NoteDeliveries(cache)[id].ByChannel, Recent: app.RecentNoteDeliveries(cache, id, n.When), EnforcedBy: enforcedBy(repoDir, projDir, id)})
 }
 

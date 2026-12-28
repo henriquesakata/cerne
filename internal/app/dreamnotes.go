@@ -194,7 +194,7 @@ func noteCiteLines(ctx context.Context, projDir string, ids []string) ([]NoteCit
 // citedIDs is which of ids, in canonical form, text cites, whatever the case.
 func citedIDs(text []byte, ids []string) []string {
 	var cited []string
-	for _, m := range noteIDInText.FindAllIndex(text, -1) {
+	for _, m := range noteIDInText.FindAllStringIndex(domain.WithoutBaseIDs(string(text)), -1) {
 		id := strings.ToUpper(string(text[m[0]:m[1]]))
 		// a longer word ("RN-0001", "N-0001a") is another one: NoteCitePattern's rule
 		before, after := bytes.TrimRight(text[:m[0]], "_"), bytes.TrimLeft(text[m[1]:], "_")

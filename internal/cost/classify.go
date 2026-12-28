@@ -72,7 +72,7 @@ func (s *roleScan) feed(line []byte) {
 			s.fenced = s.fenced || fenceRe.MatchString(b) && critRe.MatchString(b)
 			s.asked = s.asked || first && askedA.MatchString(b) && askedB.MatchString(b)
 			if first {
-				s.cited = append(s.cited, idRe.FindAllString(fenceBlockRe.ReplaceAllString(b, ""), -1)...)
+				s.cited = append(s.cited, idRe.FindAllString(domain.WithoutBaseIDs(fenceBlockRe.ReplaceAllString(b, "")), -1)...)
 			}
 		}
 	case bytes.Contains(line, assistantKey):

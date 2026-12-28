@@ -24,6 +24,9 @@ var ownerRules = map[string]string{
 	RuleDirectionBehind:          OwnerPerson,
 	// the agent's
 	RuleRefToSuperseded:        OwnerAgent,
+	RuleBaseRefNotInForce:      OwnerAgent,
+	RuleBaseRefNotFound:        OwnerAgent,
+	RuleBaseNotChecked:         OwnerAgent,
 	RuleBrokenLink:             OwnerAgent,
 	RuleOrphanContent:          OwnerAgent,
 	RuleMissingGateDoc:         OwnerAgent,

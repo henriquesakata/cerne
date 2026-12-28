@@ -271,6 +271,21 @@ describe('the decided proposals (F-0738)', () => {
     expect(within(p).queryByRole('button')).not.toBeInTheDocument()
   })
 
+  // F-0766 crit. 1: a rule of a linked base is neither renamed nor linked.
+  it('leaves a base id as written beside the notes it replaced', async () => {
+    const both: DreamProposal = {
+      ...past(34, '20'), kind: 'conflict', from: 'notes', target: 'N-0001,N-0002', title: undefined, question: 'Which day?', when: 'As plat:N-0009 and N-0010 say.', kept: 'both', result: 'N-0003', result_also: 'N-0004', text: '',
+      sides: [{ id: 'N-0001', quote: 'On Tuesdays.', other: 'Loser two.', own: { text: 'Unlike N-0002, as plat:N-0002 says.' } }, { id: 'N-0002', quote: 'When green.', other: 'Loser one.', own: { text: 'Any day.' } }],
+    }
+    vi.mocked(fetchDreamDecided).mockResolvedValue([both])
+    open('en', '34')
+    const p = await panel()
+    await within(p).findByRole('heading', { level: 2, name: 'Which day?' })
+    expect(p).toHaveTextContent('Unlike N-0004, as plat:N-0002 says.')
+    expect(within(p).getByRole('link', { name: 'N-0010' })).toBeInTheDocument()
+    expect(within(p).queryByRole('link', { name: 'N-0009' })).not.toBeInTheDocument()
+  })
+
   // F-0740 crit. 6: an older cerne that rewrote the queue dropped the two keys
   it('shows no empty block for an each-in-its-case answer that lost its texts', async () => {
     const lost: DreamProposal = {

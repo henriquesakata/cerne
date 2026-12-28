@@ -121,7 +121,7 @@ const StalePendingAfter = 30 * 24 * time.Hour
 
 // advisoryRules are the warning-severity rules: printed like any other, but
 // they never fail 'cerne lint' on their own.
-var advisoryRules = map[string]bool{RuleStalePending: true, RulePreconditionMalformed: true, RuleErrataPending: true, RuleRunStalled: true, RuleAppendedAmendment: true, RuleStatusInBody: true, RuleWorkOutlivedFeature: true, RuleSpecCLILiteralPT: true, RulePlanOlderThanSpec: true, RuleStaleDecision: true, RuleReviewDue: true, RuleCriterionTestsConfig: true, RuleEpicMarkOtherChild: true, RuleComponentSingleUse: true, RuleComponentSameRoot: true, RuleComponentNoteOnly: true, RuleNoteUnreachable: true, RuleNoteUndelivered: true, RuleClarifyManyRecommended: true, RuleInstructionBrokenPath: true, RuleInstructionFileLagging: true, RuleForbiddenTerm: true, RuleCitedCodeChanged: true, RuleInstructionInContent: true, RuleOverdueCaveat: true, RuleDeadTrigger: true, RuleEnforcesInactive: true, RuleEnforcesGone: true, RuleDirectionBehind: true}
+var advisoryRules = map[string]bool{RuleStalePending: true, RulePreconditionMalformed: true, RuleErrataPending: true, RuleRunStalled: true, RuleAppendedAmendment: true, RuleStatusInBody: true, RuleWorkOutlivedFeature: true, RuleSpecCLILiteralPT: true, RulePlanOlderThanSpec: true, RuleStaleDecision: true, RuleReviewDue: true, RuleCriterionTestsConfig: true, RuleEpicMarkOtherChild: true, RuleComponentSingleUse: true, RuleComponentSameRoot: true, RuleComponentNoteOnly: true, RuleNoteUnreachable: true, RuleNoteUndelivered: true, RuleClarifyManyRecommended: true, RuleInstructionBrokenPath: true, RuleInstructionFileLagging: true, RuleForbiddenTerm: true, RuleCitedCodeChanged: true, RuleInstructionInContent: true, RuleOverdueCaveat: true, RuleDeadTrigger: true, RuleEnforcesInactive: true, RuleEnforcesGone: true, RuleDirectionBehind: true, RuleBaseRefNotInForce: true, RuleBaseRefNotFound: true, RuleBaseNotChecked: true}
 
 // Advisory reports whether rule is a warning that does not fail the lint.
 func Advisory(rule string) bool { return advisoryRules[rule] }
@@ -168,7 +168,7 @@ func DropGauntletRules(findings []Finding, gauntletOn bool) []Finding {
 func Blocking(f Finding) bool { return !Advisory(f.Rule) && !f.Downgraded }
 
 // RuleOrder is the deterministic report order of the lint rules.
-var RuleOrder = []string{RuleRefToSuperseded, RuleBrokenLink, RuleOrphanContent, RuleMissingGateDoc, RuleWikiSourceUnknown, RuleParentNotFound, RuleParentTerminal, RuleEpicOpenChildren, RuleEpicBehindChildren, RuleEpicUnplanned, RuleStaleCandidate, RuleStaleReady, RuleStaleWork, RuleStaleNote, RuleStaleDecision, RuleIncompleteDoc, RuleUntaggedLive, RuleUnregisteredSource, RuleDriftSuspect, RuleOpenClarification, RuleClarifyUnescapedPipe, RuleClarifyManyRecommended, RuleCapabilityOrphan, RuleSpecChangedAfterApproval, RuleResultMissingEvidence, RuleResultMissingGauntlet, RuleDuplicateLive, RuleStalePending, RuleSpecMissingBar, RulePreconditionMalformed, RuleErrataPending, RuleRunStalled, RuleAppendedAmendment, RuleStatusInBody, RuleWorkOutlivedFeature, RuleSpecCLILiteralPT, RulePlanOlderThanSpec, RuleHookCitesMissingRule, RuleCriterionWithoutTest, RuleOrphanCriterionTest, RuleCriterionTestsConfig, RuleComponentSingleUse, RuleComponentSameRoot, RuleComponentNoteOnly, RuleNoteUnreachable, RuleReferenceGone, RuleInstructionBrokenPath, RuleInstructionFileLagging, RuleForbiddenTerm, RuleNoteUndelivered, RuleReviewDue, RuleEpicMarkOtherChild, RuleCitedCodeChanged, RuleInstructionInContent, RuleOverdueCaveat, RuleDeadTrigger, RuleEnforcesInactive, RuleEnforcesGone, RuleDirectionBehind}
+var RuleOrder = []string{RuleRefToSuperseded, RuleBrokenLink, RuleOrphanContent, RuleMissingGateDoc, RuleWikiSourceUnknown, RuleParentNotFound, RuleParentTerminal, RuleEpicOpenChildren, RuleEpicBehindChildren, RuleEpicUnplanned, RuleStaleCandidate, RuleStaleReady, RuleStaleWork, RuleStaleNote, RuleStaleDecision, RuleIncompleteDoc, RuleUntaggedLive, RuleUnregisteredSource, RuleDriftSuspect, RuleOpenClarification, RuleClarifyUnescapedPipe, RuleClarifyManyRecommended, RuleCapabilityOrphan, RuleSpecChangedAfterApproval, RuleResultMissingEvidence, RuleResultMissingGauntlet, RuleDuplicateLive, RuleStalePending, RuleSpecMissingBar, RulePreconditionMalformed, RuleErrataPending, RuleRunStalled, RuleAppendedAmendment, RuleStatusInBody, RuleWorkOutlivedFeature, RuleSpecCLILiteralPT, RulePlanOlderThanSpec, RuleHookCitesMissingRule, RuleCriterionWithoutTest, RuleOrphanCriterionTest, RuleCriterionTestsConfig, RuleComponentSingleUse, RuleComponentSameRoot, RuleComponentNoteOnly, RuleNoteUnreachable, RuleReferenceGone, RuleInstructionBrokenPath, RuleInstructionFileLagging, RuleForbiddenTerm, RuleNoteUndelivered, RuleReviewDue, RuleEpicMarkOtherChild, RuleCitedCodeChanged, RuleInstructionInContent, RuleOverdueCaveat, RuleDeadTrigger, RuleEnforcesInactive, RuleEnforcesGone, RuleDirectionBehind, RuleBaseRefNotInForce, RuleBaseRefNotFound, RuleBaseNotChecked}
 
 var ruleRank = map[string]int{
 	RuleRefToSuperseded:          0,
@@ -230,6 +230,9 @@ var ruleRank = map[string]int{
 	RuleEnforcesInactive:         56,
 	RuleEnforcesGone:             57,
 	RuleDirectionBehind:          58,
+	RuleBaseRefNotInForce:        59,
+	RuleBaseRefNotFound:          60,
+	RuleBaseNotChecked:           61,
 }
 
 // Finding is one lint problem detected in the backend.
@@ -315,6 +318,12 @@ func Run(repoDir string, ignore ...string) ([]Finding, error) {
 // callers that read stale_ready_days/stale_work_hours from .cernerc pass them
 // here instead.
 func RunConfig(repoDir string, staleReadyDays, staleWorkHours, staleDecisionDays int, ignore ...string) ([]Finding, error) {
+	return RunBases(repoDir, staleReadyDays, staleWorkHours, staleDecisionDays, nil, ignore...)
+}
+
+// RunBases is RunConfig plus the rules on the ids of linked bases (F-0766),
+// read from the text the pass already holds. A nil look skips them.
+func RunBases(repoDir string, staleReadyDays, staleWorkHours, staleDecisionDays int, look func(base, id string) BaseRef, ignore ...string) ([]Finding, error) {
 	features, err := store.LoadAllFeatures(repoDir)
 	if err != nil {
 		return nil, err
@@ -387,6 +396,7 @@ func RunConfig(repoDir string, staleReadyDays, staleWorkHours, staleDecisionDays
 		return fileNames
 	}
 	glossary := glossaryTerms(notes)
+	notChecked := map[string]bool{}
 	for _, d := range docs {
 		data, err := os.ReadFile(filepath.Join(repoDir, filepath.FromSlash(d.rel)))
 		if err != nil {
@@ -398,6 +408,9 @@ func RunConfig(repoDir string, staleReadyDays, staleWorkHours, staleDecisionDays
 		findings = append(findings, linkFindings(repoDir, d, text, names)...)
 		findings = append(findings, wikiLinkFindings(d, text, ids)...)
 		findings = append(findings, clarificationFindings(d, text)...)
+		if look != nil {
+			findings = append(findings, docBaseRefs(d, text, look, notChecked)...)
+		}
 		// unregistered-source is provenance of a decision — scoped to decisions and
 		// feature spec/plan/result only (F-0107), never runbooks/references/notes/errata.
 		if inUnregisteredSourceScope(d.rel) {
@@ -1268,8 +1281,9 @@ func refFindings(d scannedDoc, text string, needles []needle) []Finding {
 	var findings []Finding
 	isErrata := strings.HasPrefix(d.rel, "content/errata/")
 	folded := foldKey(text)
+	local := domain.WithoutBaseIDs(text) // plat:N-0001 is not this project's N-0001
 	for _, n := range needles {
-		detail := matchNeedle(n, text, folded)
+		detail := matchNeedle(n, local, text, folded)
 		if detail == "" {
 			continue
 		}
@@ -1333,7 +1347,7 @@ func perLineFindings(d scannedDoc, text string, n needle) []Finding {
 		}
 	}
 	var locs [][]int
-	locs = append(locs, n.rxID.rx.FindAllStringIndex(text, -1)...)
+	locs = append(locs, n.rxID.rx.FindAllStringIndex(domain.WithoutBaseIDs(text), -1)...)
 	if n.rxTitle.rx != nil {
 		locs = append(locs, n.rxTitle.rx.FindAllStringIndex(text, -1)...)
 	}
@@ -1356,8 +1370,9 @@ func perLineFindings(d scannedDoc, text string, n needle) []Finding {
 
 // matchNeedle returns the ref-to-superseded detail for the first matching
 // mention (by id, title or imported identifier), or "" when n is absent.
-func matchNeedle(n needle, text, folded string) string {
-	if n.rxID.match(text, folded) {
+// The id is looked for in local, the text without the ids of linked bases.
+func matchNeedle(n needle, local, text, folded string) string {
+	if n.rxID.match(local, folded) {
 		return fmt.Sprintf("mentions %s (\"%s\"), which is %s", n.id, n.title, stateLabel(n.state))
 	}
 	if n.rxTitle.match(text, folded) {
@@ -1387,7 +1402,7 @@ func lineAround(text string, loc []int) string {
 
 // ackRx matches the F-0089 acknowledgment marker on a line, capturing its
 // comma-separated id list: <!-- lint:ok-superseded D-0003[, D-0005…] -->.
-var ackRx = regexp.MustCompile(`(?i)<!--\s*lint:ok-superseded\s+([a-z]+-\d+(?:\s*,\s*[a-z]+-\d+)*)\s*-->`)
+var ackRx = regexp.MustCompile(`(?i)<!--\s*lint:ok-superseded\s+((?:[a-z][a-z0-9-]*:)*[a-z]+-\d+(?:\s*,\s*(?:[a-z][a-z0-9-]*:)*[a-z]+-\d+)*)\s*-->`)
 
 // acknowledgedOnLine reports whether line carries a lint:ok-superseded marker
 // that names id (case-insensitive, space-tolerant). It declares a mention of a
@@ -1424,8 +1439,8 @@ func markedOnLine(line string, rx *regexp.Regexp, id string) bool {
 // debt (F-0089, crit. 4-5). Returns false when n is absent.
 func allMentionsAcknowledged(text string, n needle) bool {
 	seen := false
-	allMarked := func(rx *wordMatcher) bool {
-		for _, loc := range rx.FindAllStringIndex(text, -1) {
+	allMarked := func(rx *wordMatcher, in string) bool {
+		for _, loc := range rx.FindAllStringIndex(in, -1) {
 			seen = true
 			if !acknowledgedOnLine(lineAround(text, loc), n.id) {
 				return false
@@ -1433,14 +1448,14 @@ func allMentionsAcknowledged(text string, n needle) bool {
 		}
 		return true
 	}
-	if !allMarked(n.rxID.rx) {
+	if !allMarked(n.rxID.rx, domain.WithoutBaseIDs(text)) {
 		return false
 	}
-	if n.rxTitle.rx != nil && !allMarked(n.rxTitle.rx) {
+	if n.rxTitle.rx != nil && !allMarked(n.rxTitle.rx, text) {
 		return false
 	}
 	for _, in := range n.imported {
-		if !allMarked(in.rx.rx) {
+		if !allMarked(in.rx.rx, text) {
 			return false
 		}
 	}

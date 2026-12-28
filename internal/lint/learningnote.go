@@ -75,6 +75,7 @@ func learningOfConcluded(n store.Note, state map[string]domain.FeatureState, com
 // (regexp's \b is ASCII-only, so a pt-BR letter next to the id would slip by).
 func containsWord(s, id string) bool {
 	isWord := func(r rune) bool { return r == '_' || unicode.IsLetter(r) || unicode.IsDigit(r) }
+	s = domain.WithoutBaseIDs(s)
 	for from := 0; ; {
 		i := strings.Index(s[from:], id)
 		if i < 0 {

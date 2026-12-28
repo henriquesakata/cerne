@@ -329,6 +329,7 @@ type Commit struct{ Sha, Subject, Other string }
 // citesID reports whether msg holds id as a whole word: before it the start or
 // a char that is no letter, digit or hyphen; after it the end or a non-digit.
 func citesID(msg, id string) bool {
+	msg = domain.WithoutBaseIDs(msg)
 	for off := 0; ; {
 		i := strings.Index(msg[off:], id)
 		if i < 0 {
@@ -370,7 +371,7 @@ var featureIDRe = regexp.MustCompile(domain.FeatureIDPrefix() + `-\d+`)
 // otherFeatureID returns the first feature id in subject, as a whole word,
 // that is not id; "" when there is none.
 func otherFeatureID(subject, id string) string {
-	for _, loc := range featureIDRe.FindAllStringIndex(subject, -1) {
+	for _, loc := range featureIDRe.FindAllStringIndex(domain.WithoutBaseIDs(subject), -1) {
 		if loc[0] > 0 && isIDChar(subject[loc[0]-1]) {
 			continue
 		}

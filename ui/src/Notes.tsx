@@ -6,7 +6,7 @@ import {
   type SetStateAction,
 } from 'react'
 import AnswerableDoc from './AnswerableDoc'
-import Markdown, { stripFrontmatter } from './Markdown'
+import Markdown, { BaseRefsContext, stripFrontmatter } from './Markdown'
 import ErrataSection from './ErrataSection'
 import Backlinks from './Backlinks'
 import EnforcedBy from './EnforcedBy'
@@ -499,26 +499,28 @@ export function NoteDetail({ id }: { id: string }) {
             </section>
           )
         ))}
-      <ErrataSection content={data.errata} />
+      <ErrataSection content={data.errata} refs={data.base_refs} />
       <EnforcedBy id={id} on={data.enforced_by} />
       <DeliverySection by={data.by_channel} recent={data.recent_deliveries} />
       <Backlinks id={id} />
-      <article className="doc">
-        {data.doc ? (
-          n.state === 'active' ? (
-            <AnswerableDoc
-              id={n.id}
-              docPath={`content/notes/${n.id}.md`}
-              content={data.doc}
-              onSaved={() => void load.reload()}
-            />
+      <BaseRefsContext.Provider value={data.base_refs}>
+        <article className="doc">
+          {data.doc ? (
+            n.state === 'active' ? (
+              <AnswerableDoc
+                id={n.id}
+                docPath={`content/notes/${n.id}.md`}
+                content={data.doc}
+                onSaved={() => void load.reload()}
+              />
+            ) : (
+              <Markdown>{data.doc}</Markdown>
+            )
           ) : (
-            <Markdown>{data.doc}</Markdown>
-          )
-        ) : (
-          <p className="muted">{t.common.noDoc}</p>
-        )}
-      </article>
+            <p className="muted">{t.common.noDoc}</p>
+          )}
+        </article>
+      </BaseRefsContext.Provider>
     </main>
   )
 }

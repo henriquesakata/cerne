@@ -8,6 +8,7 @@ import (
 
 	"github.com/go-git/go-git/v5/plumbing"
 
+	"github.com/henriquesakata/cerne/internal/domain"
 	"github.com/henriquesakata/cerne/internal/gitaddr"
 )
 
@@ -20,9 +21,6 @@ const (
 
 // baseName is a name an id can carry before the colon (plat:N-0136).
 var baseName = regexp.MustCompile(`^[a-z][a-z0-9-]*$`)
-
-// reservedBaseNames already mean something before a colon (wiki:lessons/x).
-var reservedBaseNames = map[string]bool{"wiki": true, "cerne": true}
 
 // LinkedBase is one entry of knowledge.bases, the list's order its priority.
 type LinkedBase struct {
@@ -76,7 +74,7 @@ func checkBase(r map[string]string) error {
 	switch name := r["name"]; {
 	case !baseName.MatchString(name):
 		return fmt.Errorf("name %q: want lower-case letters, digits and hyphens, starting with a letter", name)
-	case reservedBaseNames[name]:
+	case domain.ReservedBaseName(name):
 		return fmt.Errorf("name %q is reserved: cerne already uses it before a colon", name)
 	case strings.TrimSpace(r["backend"]) == "":
 		return fmt.Errorf("base %s: backend is required", name)

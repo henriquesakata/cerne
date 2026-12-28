@@ -236,7 +236,7 @@ func searchWithGlossary(repoDir, dbPath, query string, limit int, perDoc, histor
 	go func() {
 		defer close(done)
 		if !perDoc {
-			current, currentErr = currentGroup(dbPath, query, alt)
+			current, currentErr = currentGroup(dbPath, query, alt, currentLimit)
 		}
 	}()
 	answer, err := listAndSwaps(search, query, alt, swaps, limit, perDoc)
@@ -277,14 +277,14 @@ func Replacements(repoDir string, abandoned []index.EntityResult, shown map[stri
 }
 
 // currentGroup is the group in force of query and, when the glossary swapped a
-// word, of alt.
-func currentGroup(dbPath, query, alt string) ([]index.EntityResult, error) {
+// word, of alt, at most limit entries (all of them when limit is negative).
+func currentGroup(dbPath, query, alt string, limit int) ([]index.EntityResult, error) {
 	var groups []index.EntityResult
 	for _, q := range []string{query, alt} {
 		if q == "" {
 			continue
 		}
-		group, err := index.SearchCurrent(dbPath, q, currentLimit)
+		group, err := index.SearchCurrent(dbPath, q, limit)
 		if err != nil {
 			return nil, err
 		}
@@ -296,7 +296,7 @@ func currentGroup(dbPath, query, alt string) ([]index.EntityResult, error) {
 	}
 	current, seen := []index.EntityResult{}, map[string]bool{}
 	for _, r := range groups {
-		if !seen[r.EntityID] && len(current) < currentLimit {
+		if !seen[r.EntityID] && len(current) != limit {
 			seen[r.EntityID] = true
 			current = append(current, r)
 		}

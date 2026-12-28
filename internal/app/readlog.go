@@ -102,7 +102,7 @@ func unreadSearches(cacheDir string, since, now time.Time) (out SearchOutcomes, 
 		reads[r.Session] = append(reads[r.Session], r)
 	}
 	counts, last := map[string]*queryGroup{}, map[string][]string{}
-	queries := readQueries(cacheDir)
+	queries := answeredQueries(cacheDir)
 	detailed := map[string][]QueryRecord{}
 	for _, q := range queries {
 		if q.Command == "search" && q.Details {

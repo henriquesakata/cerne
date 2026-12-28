@@ -202,7 +202,7 @@ func rewriteRunbookCrossLinks(repoDir string, remap map[string]string) error {
 			return "[" + sub[1] + "](" + relLink(newDir, cur) + frag + ")"
 		})
 		for _, b := range bares {
-			out = b.rx.ReplaceAllString(out, b.to)
+			out = domain.ReplaceLocalIDs(b.rx, out, func(string) string { return b.to })
 		}
 		if out == string(data) {
 			return nil

@@ -10,6 +10,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/henriquesakata/cerne/internal/domain"
 	"github.com/henriquesakata/cerne/internal/slug"
 )
 
@@ -39,8 +40,11 @@ var idToken = regexp.MustCompile(`(?i)\b[A-Z]+-\d+\b`)
 // rendered as a sorted key so two sets compare by equality.
 func idSet(title string) string {
 	var ids []string
-	for _, m := range idToken.FindAllString(title, -1) {
+	for _, m := range idToken.FindAllString(domain.WithoutBaseIDs(title), -1) {
 		ids = append(ids, strings.ToUpper(m))
+	}
+	for _, c := range domain.BaseCitations(title) {
+		ids = append(ids, c.Base+":"+c.ID)
 	}
 	sort.Strings(ids)
 	ids = slices.Compact(ids) // a set: a repeated id is the same id

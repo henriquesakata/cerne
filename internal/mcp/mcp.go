@@ -122,6 +122,9 @@ const baseIDPattern = `^([a-z][a-z0-9-]*:)?[A-Z]+-\d{4,}$`
 
 var baseIDRe = regexp.MustCompile(baseIDPattern)
 
+// baseNameRe is the name of a linked base, as the id pattern takes it.
+var baseNameRe = regexp.MustCompile(`^[a-z][a-z0-9-]*$`)
+
 type noArgs struct{}
 
 type statusArgs struct {
@@ -141,8 +144,9 @@ type searchArgs struct {
 	Query string `json:"query" jsonschema:"full-text query over every document"`
 	Limit *int   `json:"limit,omitempty" jsonschema:"maximum number of results, 1 to 50 (default: 5 after the entries in force that open the answer; 10 with details)"`
 	// Details asks for the second step (F-0720).
-	Details bool `json:"details,omitempty" jsonschema:"the whole answer as JSON: snippets, matching documents and works; ask only when the summary is not enough"`
-	History bool `json:"history,omitempty" jsonschema:"also what the project abandoned: superseded, rejected, obsolete and retired entities"`
+	Details bool   `json:"details,omitempty" jsonschema:"the whole answer as JSON: snippets, matching documents and works; ask only when the summary is not enough"`
+	History bool   `json:"history,omitempty" jsonschema:"also what the project abandoned: superseded, rejected, obsolete and retired entities"`
+	Base    string `json:"base,omitempty" jsonschema:"name of one linked base: search only what it has in force, without the 3-line limit; not with history"`
 }
 
 type showArgs struct {
@@ -246,7 +250,7 @@ func addProjectTools(s *sdk.Server, exec Exec, write bool) {
 		})
 	add(s, g, exec, "next", "What to do next: active features grouped by their next action, plus the documentation debts lint finds.", nil,
 		func(noArgs) ([]string, error) { return []string{"next", "--json"}, nil })
-	add(s, g, exec, "search", "Find entities and documents by subject (full-text). What the project abandoned is left out and counted, with what replaced it; history true brings it. Answers a summary, one line per entity: up to 3 entries in force, then the best other results of any kind, then what else is in force; when that knowledge covers little of the query, the other results come first and the answer says so. Read one with show; call again with details true for snippets and the whole answer.",
+	add(s, g, exec, "search", "Find entities and documents by subject (full-text). What the project abandoned is left out and counted, with what replaced it; history true brings it. Answers a summary, one line per entity: up to 3 entries in force, then the best other results of any kind, then what else is in force; when that knowledge covers little of the query, the other results come first and the answer says so. Read one with show; call again with details true for snippets and the whole answer. With linked bases, each one with an answer gets its own group, ids as <base>:<id>; base searches that one alone.",
 		func(p map[string]*jsonschema.Schema) {
 			p["query"].MinLength = jsonschema.Ptr(1)
 			p["limit"].Type, p["limit"].Types = "integer", nil
@@ -262,6 +266,12 @@ func addProjectTools(s *sdk.Server, exec Exec, write bool) {
 			}
 			if in.History {
 				args = append(args, "--history")
+			}
+			if in.Base != "" {
+				if !baseNameRe.MatchString(in.Base) {
+					return nil, fmt.Errorf("base %q is not the name of a linked base: %w", in.Base, ErrBadArgument)
+				}
+				args = append(args, "--base="+in.Base)
 			}
 			if in.Limit != nil {
 				if *in.Limit < 1 || *in.Limit > 50 {

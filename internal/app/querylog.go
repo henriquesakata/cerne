@@ -59,10 +59,14 @@ func RecordSessionQuery(cacheDir string, now time.Time, session, cmd, channel, a
 
 // RecordSearch is RecordSessionQuery for a search of the terminal or the MCP
 // tool, with the ids of the group in force and whether it asked for the whole
-// answer (F-0720).
-func RecordSearch(cacheDir string, now time.Time, session, channel, actor, text string, n int, top, current []string, details bool) {
+// answer (F-0720). order is the ids as they were shown, when that is not
+// current then top (the linked bases' groups, F-0764).
+func RecordSearch(cacheDir string, now time.Time, session, channel, actor, text string, n int, top, current []string, details bool, order ...string) {
+	if len(order) == 0 {
+		order = slices.Concat(current, top)
+	}
 	var shown []string
-	for _, id := range slices.Concat(current, top) {
+	for _, id := range order {
 		if !slices.Contains(shown, id) {
 			shown = append(shown, id)
 		}
@@ -141,6 +145,30 @@ func readQueries(cacheDir string) []QueryRecord {
 	return out
 }
 
+// answeredQueries is readQueries for the usage reports, where a search that
+// counted nothing did answer when its session then read a line of a linked
+// base it showed.
+func answeredQueries(cacheDir string) []QueryRecord {
+	reads := map[string][]readRecord{}
+	for _, r := range readReads(cacheDir) {
+		reads[r.Session] = append(reads[r.Session], r)
+	}
+	queries := readQueries(cacheDir)
+	for i, q := range queries {
+		if q.Results == 0 && q.Session != "" && baseLineRead(q, reads[q.Session]) {
+			queries[i].Results = 1
+		}
+	}
+	return queries
+}
+
+// baseLineRead is whether reads opened a line of a linked base that q showed.
+// A base that only touches the question counts no result, so that the question
+// stays a gap, though its lines may be what answered (F-0764).
+func baseLineRead(q QueryRecord, reads []readRecord) bool {
+	return followed(q, slices.DeleteFunc(slices.Clone(reads), func(r readRecord) bool { return !strings.Contains(r.ID, ":") }))
+}
+
 // loggedQuery tells a line of the query log from any other JSON.
 func loggedQuery(q QueryRecord) bool { return q.Command != "" }
 
@@ -167,7 +195,7 @@ type queryGroup struct {
 func QueryUsage(cacheDir string, since time.Time) QueryStats {
 	st := QueryStats{ByCommand: map[string]int{}, ByChannel: map[string]int{}, ByActor: map[string]int{}}
 	all, none, guideNone := map[string]*queryGroup{}, map[string]*queryGroup{}, map[string]*queryGroup{}
-	for i, q := range readQueries(cacheDir) {
+	for i, q := range answeredQueries(cacheDir) {
 		if i == 0 {
 			ts := q.TS
 			st.LogSince = &ts

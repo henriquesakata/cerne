@@ -18,16 +18,16 @@ import (
 )
 
 func newSearchCmd() *cobra.Command {
-	var dir string
+	var dir, base string
 	var limit int
 	var asJSON, perDoc, worksOnly, details, history bool
 	cmd := &cobra.Command{
 		Use:   "search <query>",
 		Short: "Full-text search over what the project still follows (--history: what it abandoned too)",
-		Long:  "Full-text search. What the project abandoned (superseded, rejected, obsolete, retired) is left out; when some of it matches,\none line says how much, what replaced it and the command that lists it: --history. Searching an id always finds it.\nThe answer is a summary: up to 3 entries in force, then the best other results of any kind (5, or --limit),\nthen what else is in force, one line each, and the active works. Read one with 'cerne show <id>'; --details prints snippets and the whole answer.\nMatching works (W-) are listed after the results; --works lists only them, so it answers \"is someone already on this?\".",
+		Long:  "Full-text search. What the project abandoned (superseded, rejected, obsolete, retired) is left out; when some of it matches,\none line says how much, what replaced it and the command that lists it: --history. Searching an id always finds it.\nThe answer is a summary: up to 3 entries in force, then the best other results of any kind (5, or --limit),\nthen what else is in force, one line each, and the active works. Read one with 'cerne show <id>'; --details prints snippets and the whole answer.\nMatching works (W-) are listed after the results; --works lists only them, so it answers \"is someone already on this?\".\nWith linked bases, each base that has an answer gets its own group of the notes, decisions, runbooks, references and research in force,\nup to 3 lines per base and 6 in all, ids as <base>:<id>; --base <name> searches that base alone, without those limits.",
 		Args:  cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runSearch(cmd, dir, args[0], limit, asJSON, perDoc, worksOnly, details, history)
+			return runSearch(cmd, dir, args[0], base, limit, asJSON, perDoc, worksOnly, details, history)
 		},
 	}
 	cmd.Flags().StringVar(&dir, "dir", "", "project directory (defaults to cwd)")
@@ -38,6 +38,7 @@ func newSearchCmd() *cobra.Command {
 	cmd.Flags().BoolVar(&asJSON, "json", false, "machine-readable JSON output")
 	cmd.Flags().BoolVar(&details, "details", false, "the whole answer, with snippets, matching documents and every listed work")
 	cmd.Flags().BoolVar(&history, "history", false, "also what the project abandoned (superseded, rejected, obsolete, retired), with its state and what replaced it")
+	cmd.Flags().StringVar(&base, "base", "", "search one linked base only, with no limit on its lines")
 	cmd.MarkFlagsMutuallyExclusive("details", "per-doc")
 	cmd.MarkFlagsMutuallyExclusive("details", "works")
 	return cmd
@@ -84,7 +85,7 @@ type workHitJSON struct {
 	Title string `json:"title"`
 }
 
-func runSearch(cmd *cobra.Command, dir, query string, limit int, asJSON, perDoc, worksOnly, details, history bool) (err error) {
+func runSearch(cmd *cobra.Command, dir, query, base string, limit int, asJSON, perDoc, worksOnly, details, history bool) (err error) {
 	// Offline by design: search reads the cached clone and the local index,
 	// never the remote. 'cerne pull' is the sync point that refreshes both.
 	ctx, err := resolvePaths(dir)
@@ -97,6 +98,19 @@ func runSearch(cmd *cobra.Command, dir, query string, limit int, asJSON, perDoc,
 		return err
 	}
 	out := cmd.OutOrStdout()
+	// The linked bases are read from the copies this machine has (F-0764).
+	bases, notices := app.OpenBases(ctx.projDir)
+	if name := baseTarget(bases, base, query); name != "" {
+		for _, f := range []struct {
+			flag string
+			set  bool
+		}{{"--works", worksOnly}, {"--per-doc", perDoc}, {"--history", history}} {
+			if f.set {
+				return fmt.Errorf("%w: %s is about this project's own documents, and a linked base answers with what it has in force; drop it or search without the base", errBaseFlag, f.flag)
+			}
+		}
+		return runSearchBase(cmd, ctx.repoDir, bases, notices, name, query, limit, asJSON, details)
+	}
 	if _, err := os.Stat(dbPath); errors.Is(err, os.ErrNotExist) || (err == nil && !index.HasWorks(dbPath)) {
 		// (a missing index, or one built before works were indexed)
 		// In --json mode stdout must stay pure JSON, so build the index silently.
@@ -159,10 +173,24 @@ func runSearch(cmd *cobra.Command, dir, query string, limit int, asJSON, perDoc,
 	if history {
 		find = app.SearchWithGlossary
 	}
+	// The bases are queried beside the project's own index; --per-doc and
+	// --history talk about the project alone.
+	var groups []app.BaseGroup
+	searched := make(chan struct{})
+	go func() {
+		defer close(searched)
+		if !perDoc && !history && (len(bases) > 0 || len(notices) > 0) {
+			groups = linkedGroups(cmd, bases, notices, query, baseLines, basesLines)
+		}
+	}()
 	answer, err := find(ctx.repoDir, dbPath, query, fetch, perDoc)
+	<-searched
 	if err != nil {
 		return err
 	}
+	projectCovers := len(answer.Current) > 0 && !answer.Weak
+	before, after := splitGroups(groups, projectCovers)
+	baseShown, baseMatched := baseIDs(groups)
 	results, broadened, swaps := answer.Results, answer.Broadened, answer.Swaps
 
 	// The works group is a bonus: a failure to read it never fails the search.
@@ -190,21 +218,37 @@ func runSearch(cmd *cobra.Command, dir, query string, limit int, asJSON, perDoc,
 		if listLimit >= 0 {
 			matched = min(matched, max(listLimit, defaultSearchLimit))
 		}
-		n := max(matched+min(len(works), maxWorkHits), len(answer.Current), len(answer.Abandoned))
-		recordSearch(cmd, ctx.repoDir, query, n, top, answer.Current, false)
+		n := max(matched+min(len(works), maxWorkHits), len(answer.Current), len(answer.Abandoned), baseCovered(groups))
+		var order []string // the ids as read, for the reads by position
+		if len(groups) > 0 {
+			early, _ := baseIDs(before)
+			late, _ := baseIDs(after)
+			var between []string
+			if projectCovers {
+				between, late = late, nil
+			}
+			order = slices.Concat(early, resultIDs(opening), between, resultIDs(list), resultIDs(rest), workIDs(shownWorks), late)
+		}
+		recordSearch(cmd, ctx.repoDir, query, n, append(top, baseShown...), answer.Current, false, order...)
 
 		printSwaps(out, swaps)
+		if len(before) > 0 {
+			fmt.Fprintln(out, baseBlocks(before, query, false))
+		}
 		if len(answer.Current) == 0 && len(results) == 0 && worksTotal == 0 {
-			printNothing(out, query, answer.Abandoned)
+			printNothingHere(out, query, answer.Abandoned, baseMatched)
 		}
 		uncovered := len(answer.Current) == 0 && (len(results) > 0 || worksTotal > 0)
 		switch {
 		case answer.Weak:
-			fmt.Fprintln(out, weakNotice)
+			fmt.Fprintln(out, inProject(weakNotice, before))
 		case uncovered:
-			fmt.Fprintln(out, nothingInForceNotice)
+			fmt.Fprintln(out, inProject(nothingInForceNotice, before))
 		default:
 			printGroup(out, currentTitle, opening)
+		}
+		if projectCovers {
+			printBasesAfter(out, after, query, false)
 		}
 		if len(list) > 0 {
 			if len(answer.Current) > 0 || uncovered {
@@ -231,6 +275,9 @@ func runSearch(cmd *cobra.Command, dir, query string, limit int, asJSON, perDoc,
 			printGroup(out, restTitle, rest)
 		}
 		printWorks(out, shownWorks, len(shownWorks), query)
+		if !projectCovers {
+			printBasesAfter(out, after, query, false)
+		}
 
 		shown := map[string]bool{}
 		for _, r := range slices.Concat(opening, list, rest) {
@@ -263,7 +310,23 @@ func runSearch(cmd *cobra.Command, dir, query string, limit int, asJSON, perDoc,
 	for _, r := range slices.Concat(results, answer.Current) {
 		shown[r.EntityID] = true
 	}
-	recordSearch(cmd, ctx.repoDir, query, max(len(top), len(answer.Current), len(answer.Abandoned)), top, answer.Current, details)
+	var order []string // the ids as read, for the reads by position
+	if len(groups) > 0 {
+		early, _ := baseIDs(before)
+		late, _ := baseIDs(after)
+		current, listed, worked := resultIDs(answer.Current), resultIDs(results), workIDs(works)
+		switch {
+		case asJSON && len(before) > 0:
+			order = slices.Concat(early, late, listed, current, worked)
+		case asJSON && projectCovers:
+			order = slices.Concat(current, listed, worked, late)
+		case projectCovers:
+			order = slices.Concat(current, late, listed, worked)
+		default:
+			order = slices.Concat(early, listed, current, worked, late)
+		}
+	}
+	recordSearch(cmd, ctx.repoDir, query, max(len(top), len(answer.Current), len(answer.Abandoned), baseCovered(groups)), append(top, baseShown...), answer.Current, details, order...)
 
 	if asJSON {
 		hits := make([]searchHitJSON, len(results))
@@ -303,8 +366,20 @@ func runSearch(cmd *cobra.Command, dir, query string, limit int, asJSON, perDoc,
 			Works          []workHitJSON  `json:"works"`
 			WorksTotal     int            `json:"works_total"`
 			Abandoned      *abandonedJSON `json:"abandoned,omitempty"` // left out (F-0746); absent with --history
+			// Bases is the linked bases' groups (F-0764); absent without one.
+			Bases []baseGroupJSON `json:"bases,omitempty"`
 		}
-		rest := tail{broadened, swaps, !perDoc && len(current) == 0, answer.Weak, syncedAtJSON(synced), workHitsJSON(works), worksTotal, abandoned}
+		rest := tail{broadened, swaps, !perDoc && len(current) == 0, answer.Weak, syncedAtJSON(synced), workHitsJSON(works), worksTotal, abandoned, baseGroupsJSON(append(before, after...), query)}
+		if len(before) > 0 { // a base that alone covers the question is read first
+			first := rest.Bases
+			rest.Bases = nil
+			return enc.Encode(struct {
+				Bases   []baseGroupJSON `json:"bases"`
+				Results any             `json:"results"`
+				Current []entityHitJSON `json:"current"`
+				tail
+			}{first, payload, current, rest})
+		}
 		if answer.Weak { // what is read first comes first, as in the text
 			return enc.Encode(struct {
 				Results any             `json:"results"`
@@ -330,9 +405,18 @@ func runSearch(cmd *cobra.Command, dir, query string, limit int, asJSON, perDoc,
 	}()
 	if details && len(answer.Current) > 0 && !answer.Weak {
 		printGroup(out, currentTitle, answer.Current)
+		if len(after) > 0 {
+			printBasesAfter(out, after, query, true)
+		}
 		fmt.Fprintln(out)
 	}
 	printSwaps(out, swaps)
+	if len(before) > 0 {
+		fmt.Fprintln(out, baseBlocks(before, query, details))
+	}
+	if !projectCovers {
+		defer func() { printBasesAfter(out, after, query, details) }()
+	}
 	weak := func() {
 		if answer.Weak {
 			_, _, rest := answer.Shown(-1)
@@ -345,14 +429,18 @@ func runSearch(cmd *cobra.Command, dir, query string, limit int, asJSON, perDoc,
 		if answer.Weak {
 			notice = weakNotice
 		}
-		fmt.Fprintln(out, notice)
+		fmt.Fprintln(out, inProject(notice, before))
 		if len(results) > 0 {
 			fmt.Fprintln(out, "\nOther results:")
 		}
 	}
+	// After a base's group the results need their title, or they read as its own.
+	if details && projectCovers && len(after) > 0 && len(results) > 0 {
+		fmt.Fprintln(out, "Other results:")
+	}
 	if len(results) == 0 {
 		if len(answer.Current) == 0 {
-			printNothing(out, query, answer.Abandoned)
+			printNothingHere(out, query, answer.Abandoned, baseMatched)
 		}
 		weak()
 		printWorks(out, works, worksTotal, query)
@@ -467,6 +555,48 @@ func printNothing(out io.Writer, query string, abandoned []index.EntityResult) {
 		return
 	}
 	fmt.Fprintf(out, "Nothing found for \"%s\".\n", query)
+}
+
+func resultIDs(rs []index.EntityResult) []string {
+	var ids []string
+	for _, r := range rs {
+		ids = append(ids, r.EntityID)
+	}
+	return ids
+}
+
+func workIDs(works []index.WorkResult) []string {
+	var ids []string
+	for _, w := range works {
+		ids = append(ids, w.ID)
+	}
+	return ids
+}
+
+// printNothingHere is printNothing when a linked base holds something: the
+// nothing is the project's alone.
+func printNothingHere(out io.Writer, query string, abandoned []index.EntityResult, inBases int) {
+	if inBases > 0 && len(abandoned) == 0 {
+		fmt.Fprintf(out, "Nothing in this project matches \"%s\".\n", query)
+		return
+	}
+	printNothing(out, query, abandoned)
+}
+
+// inProject narrows a "nothing in force" notice to the project when a base
+// that covers the question was just printed.
+func inProject(notice string, before []app.BaseGroup) string {
+	if len(before) == 0 {
+		return notice
+	}
+	return strings.Replace(notice, "in force covers", "in force in this project covers", 1)
+}
+
+// printBasesAfter prints the groups that follow the project's answer.
+func printBasesAfter(out io.Writer, groups []app.BaseGroup, query string, details bool) {
+	if len(groups) > 0 {
+		fmt.Fprint(out, "\n"+baseBlocks(groups, query, details))
+	}
 }
 
 // printAbandoned says how many abandoned entities matched and were left out,

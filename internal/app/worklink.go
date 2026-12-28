@@ -156,7 +156,7 @@ func UncoveredCards(repoDir, hoID string) ([]string, error) {
 		text = text[:i]
 	}
 	var out []string
-	for _, id := range cardIDRe.FindAllString(text+"\n"+h.Next, -1) {
+	for _, id := range cardIDRe.FindAllString(domain.WithoutBaseIDs(text+"\n"+h.Next), -1) {
 		if slices.Contains(h.Refs, id) || slices.Contains(out, id) {
 			continue
 		}

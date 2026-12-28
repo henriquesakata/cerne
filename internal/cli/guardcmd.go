@@ -92,7 +92,7 @@ func runGuardCommitMsg(cmd *cobra.Command, msgPath string) error {
 func guardCitedIDs(msg, branch string) []string {
 	seen := map[string]bool{}
 	var ids []string
-	raws := append(guardIDRe.FindAllString(msg, -1), domain.BranchIDs(branch)...)
+	raws := append(guardIDRe.FindAllString(domain.WithoutBaseIDs(msg), -1), domain.BranchIDs(branch)...)
 	for _, raw := range raws {
 		id := strings.ToUpper(raw)
 		if !seen[id] {

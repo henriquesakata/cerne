@@ -32,7 +32,7 @@ func CheckPaidCited(repoDir string, f store.Feature) error {
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return err
 	}
-	result = visibleText(result)
+	result = []byte(domain.WithoutBaseIDs(string(visibleText(result))))
 	var cite, unlink []string
 	for _, p := range paid {
 		if !regexp.MustCompile(`\b` + regexp.QuoteMeta(p.ID) + `\b`).Match(result) {

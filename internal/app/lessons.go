@@ -242,7 +242,7 @@ func checkLessons(repoDir string, pass LessonsPass, raw []RawLesson) ([4][]lesso
 		part := slices.Index(lessonParts[:], strings.TrimSpace(r.Part))
 		line := lessonLine{text: RedactSecrets(oneLine(r.Text))}
 		unread := false
-		for _, id := range append(slices.Clone(r.Cards), cardIDRe.FindAllString(r.Text, -1)...) {
+		for _, id := range append(slices.Clone(r.Cards), cardIDRe.FindAllString(domain.WithoutBaseIDs(r.Text), -1)...) {
 			id = strings.TrimSpace(id)
 			if _, err := store.LoadFeature(repoDir, id); err != nil || !slices.Contains(pass.Cards, id) {
 				unread = true
@@ -341,7 +341,7 @@ func IngestLessons(repoDir, projDir string, pass LessonsPass, raw []RawLesson, r
 		page := fitLessons(lang, pass.Component, parts, dropped)
 		res = LessonsIngest{Received: len(raw), Dropped: dropped}
 		var cited []string
-		for _, id := range cardIDRe.FindAllString(page, -1) {
+		for _, id := range cardIDRe.FindAllString(domain.WithoutBaseIDs(page), -1) {
 			if !slices.Contains(cited, cardSource+id) {
 				cited = append(cited, cardSource+id)
 			}
@@ -560,7 +560,7 @@ func sameLesson(a, b string) bool {
 	if strings.HasPrefix(a, "**") && lead(a) == lead(b) {
 		return true
 	}
-	ca, cb := cardIDRe.FindAllString(a, -1), cardIDRe.FindAllString(b, -1)
+	ca, cb := cardIDRe.FindAllString(domain.WithoutBaseIDs(a), -1), cardIDRe.FindAllString(domain.WithoutBaseIDs(b), -1)
 	shared := 0
 	for _, id := range ca {
 		if slices.Contains(cb, id) {

@@ -204,7 +204,12 @@ export type ActiveWorkItem = {
   no_plan?: boolean
 }
 
+// BaseRefs is the title and state of each linked-base id a document cites, by
+// "base:ID" (F-0766); an id the local copy does not hold is absent.
+export type BaseRefs = Record<string, { title: string; state?: string; in_force: boolean }>
+
 export type FeatureDetail = {
+  base_refs?: BaseRefs
   feature: Feature
   active_work?: ActiveWorkItem[] // F-0674: os W- ativos deste card
   docs: FeatureDocs
@@ -1323,6 +1328,7 @@ export type DecisionDetail = {
   errata: string // correções aditivas (F-0163); "" quando não há
   writes?: DocWrite[] // F-0621: quem escreveu; ausente em servidor antigo
   enforced_by?: Enforcement[] // F-0754
+  base_refs?: BaseRefs // F-0766
 }
 // Enforcement mirrors app.Enforcement (F-0754): a check in the code that
 // confirms the rule. state and check are absent on a decision.
@@ -1339,8 +1345,8 @@ export type Enforcement = {
     attempts: { tried: string; command: string; output: string; caught: boolean; bypass?: string; rare?: string }[]
   }
 }
-export type ReferenceDetail = { reference: Reference; doc: string }
-export type RunbookDetail = { runbook: Runbook; doc: string; content_hash?: string; errata: string; writes?: DocWrite[] }
+export type ReferenceDetail = { reference: Reference; doc: string; base_refs?: BaseRefs }
+export type RunbookDetail = { runbook: Runbook; doc: string; content_hash?: string; errata: string; writes?: DocWrite[]; base_refs?: BaseRefs }
 export type NoteDelivery = { ts: string; channel: string; target: string }
 export type NoteDetail = {
   note: Note
@@ -1352,6 +1358,7 @@ export type NoteDetail = {
   writes?: DocWrite[] // F-0621
   unreviewed?: boolean // F-0622
   enforced_by?: Enforcement[] // F-0754
+  base_refs?: BaseRefs // F-0766
 }
 
 export async function fetchDecision(id: string): Promise<DecisionDetail> {
@@ -1390,6 +1397,7 @@ export type ResearchDetail = {
   sources: Reference[]
   followed_by: ResearchLink[]
   writes?: DocWrite[] // F-0670: quem fez a pesquisa; ausente em servidor antigo
+  base_refs?: BaseRefs // F-0766
 }
 
 export async function fetchResearchList(): Promise<ResearchItem[]> {
