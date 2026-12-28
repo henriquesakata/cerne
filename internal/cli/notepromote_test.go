@@ -74,22 +74,31 @@ func TestPromoteTableSaysEverything(t *testing.T) {
 	t.Setenv("CERNE_ACTOR", "agent:test")
 	before, head := reader.snapshot(t), plat.head(t)
 	out := reader.ok(t, "note", "promote", "N-0002", "N-0003", "N-0099", "--to", "plat", "--dry-run")
+	// refused: why, and what helps to choose
 	for _, want := range []string{
-		"N-0002  a rule that serves all",
-		"in plat: create a new note",
+		"N-0002  a rule that serves all\n  refused: component \"giteas\" is close to \"gitea\" of plat: --force creates the note with it anyway (--force passes it)",
 		"closest there: plat:N-0001  platform rule (by its words)",
-		"here: stays in force as one line pointing there (it has triggers)",
-		"does not go: trigger bash:git push",
 		"only in this project: F-0009 · plat:N-0001 · assets/shot.png · scripts/run.sh",
-		`refused: component "giteas" is close to "gitea" of plat: --force creates the note with it anyway (--force passes it)`,
-		"closest there: plat:N-0002  every command line has a timeout",
-		"here: retired, with the address of the base's note",
 		"refused: similar to plat:N-0002 (every command line has a timeout): point at it with --as plat:N-0002, or create this one anyway with --force (--force passes it)",
+		"closest there: plat:N-0002  every command line has a timeout",
 		"refused: no such note in this project",
 		"Nothing was written (--dry-run).",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("table lacks %q:\n%s", want, out)
+		}
+	}
+	// taken: what would happen
+	forced := reader.ok(t, "note", "promote", "N-0002", "N-0003", "--to", "plat", "--dry-run", "--force")
+	for _, want := range []string{
+		"in plat: create a new note",
+		"here: stays in force as one line pointing there (it has triggers)",
+		"does not go: trigger bash:git push",
+		"here: retired, with the address of the base's note",
+		"passed by --force: similar to plat:N-0002",
+	} {
+		if !strings.Contains(forced, want) {
+			t.Errorf("table lacks %q:\n%s", want, forced)
 		}
 	}
 	if reader.snapshot(t) != before || plat.head(t) != head {
@@ -475,5 +484,23 @@ func TestPromoteForceIsPerNote(t *testing.T) {
 	got, err := app.Promote(reader.repo, reader.dir, seen)
 	if err != nil || len(got) != 2 || got[0].Err != nil || !errors.Is(got[1].Err, app.ErrPromoteRefused) {
 		t.Fatalf("%v %+v", err, got)
+	}
+}
+
+// F-0767 crit. 4: a refused row says why first, and nothing of what would
+// happen to it.
+func TestPromoteRefusedRowSaysOnlyWhy(t *testing.T) {
+	reader, plat := promoteFixture(t)
+	plat.baseNote(t, store.Note{ID: "N-0002", Title: "every command line has a timeout"})
+	reader.newNote(t, "every command line has a timeout", "See F-0009.", "--when", "bash:git push", "--force")
+	out := reader.ok(t, "note", "promote", "N-0002", "--to", "plat", "--dry-run")
+	if !strings.Contains(out, "N-0002  every command line has a timeout\n  refused: similar to plat:N-0002") ||
+		!strings.Contains(out, "closest there: plat:N-0002") || !strings.Contains(out, "only in this project: F-0009") {
+		t.Fatalf("table:\n%s", out)
+	}
+	for _, no := range []string{"in plat:", "  here:", "does not go:"} {
+		if strings.Contains(out, no) {
+			t.Errorf("a refused row says %q:\n%s", no, out)
+		}
 	}
 }

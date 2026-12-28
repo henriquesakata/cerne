@@ -234,17 +234,25 @@ func printPromoteTable(w io.Writer, t app.PromoteTable) {
 		if r.Target != nil {
 			target = strings.TrimSpace(r.Target.ID + "  " + r.Target.Title)
 		}
+		// A refused row says why, then what helps to choose: nothing of what
+		// would happen to it.
+		refused := r.Blocked()
+		if refused {
+			printRefusals(w, r)
+		}
 		switch r.Action {
 		case app.PromoteCreate:
-			if r.Title != "" {
+			if r.Title != "" && !refused {
 				fmt.Fprintf(w, "  in %s: create a new note\n", t.Base)
 			}
 		case app.PromotePoint:
-			if target != "" {
+			if target != "" && !refused {
 				fmt.Fprintf(w, "  in %s: point at %s\n", t.Base, target)
 			}
 		case app.PromoteFinish:
-			fmt.Fprintf(w, "  in %s: already created as %s; only the end here is left\n", t.Base, target)
+			if !refused {
+				fmt.Fprintf(w, "  in %s: already created as %s; only the end here is left\n", t.Base, target)
+			}
 		case app.PromoteDone:
 			fmt.Fprintf(w, "  already promoted as %s: nothing to do\n", r.Target.ID)
 		}
@@ -256,30 +264,39 @@ func printPromoteTable(w io.Writer, t app.PromoteTable) {
 				fmt.Fprintf(w, "  closest there: %s  %s (by its words)\n", r.ByWords.ID, r.ByWords.Title)
 			case r.NoIndex:
 				fmt.Fprintln(w, "  closest there: not looked for, the base has no index to ask")
-			default:
+			case !refused:
 				fmt.Fprintln(w, "  closest there: none the duplicate guard finds")
 			}
-			if len(r.Keeps) > 0 {
-				fmt.Fprintf(w, "  here: stays in force as one line pointing there (it has %s)\n", strings.Join(r.Keeps, ", "))
-			} else {
-				fmt.Fprintln(w, "  here: retired, with the address of the base's note")
-			}
-			if len(r.NotSent) > 0 {
-				fmt.Fprintf(w, "  does not go: %s\n", strings.Join(r.NotSent, " · "))
+			if !refused {
+				if len(r.Keeps) > 0 {
+					fmt.Fprintf(w, "  here: stays in force as one line pointing there (it has %s)\n", strings.Join(r.Keeps, ", "))
+				} else {
+					fmt.Fprintln(w, "  here: retired, with the address of the base's note")
+				}
+				if len(r.NotSent) > 0 {
+					fmt.Fprintf(w, "  does not go: %s\n", strings.Join(r.NotSent, " · "))
+				}
 			}
 			if len(r.OnlyHere) > 0 {
 				fmt.Fprintf(w, "  only in this project: %s\n", strings.Join(r.OnlyHere, " · "))
 			}
 		}
-		for _, p := range r.Refusals {
-			switch {
-			case !p.Force:
-				fmt.Fprintf(w, "  refused: %s\n", p.Text)
-			case r.Force:
-				fmt.Fprintf(w, "  passed by --force: %s\n", p.Text)
-			default:
-				fmt.Fprintf(w, "  refused: %s (--force passes it)\n", p.Text)
-			}
+		if !refused {
+			printRefusals(w, r)
+		}
+	}
+}
+
+// printRefusals prints the reasons against row r, passed by --force or not.
+func printRefusals(w io.Writer, r app.PromoteRow) {
+	for _, p := range r.Refusals {
+		switch {
+		case !p.Force:
+			fmt.Fprintf(w, "  refused: %s\n", p.Text)
+		case r.Force:
+			fmt.Fprintf(w, "  passed by --force: %s\n", p.Text)
+		default:
+			fmt.Fprintf(w, "  refused: %s (--force passes it)\n", p.Text)
 		}
 	}
 }
