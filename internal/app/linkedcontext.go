@@ -55,9 +55,19 @@ type LinkedItem struct {
 // baseCandidate is a note of a base that may take a line: step 0 is by text
 // and component, 1 by text, 2 by component.
 type baseCandidate struct {
-	LinkedItem
-	step    int
-	context string
+	id           string // with the base's name
+	base         Base
+	note         store.Note
+	why, context string
+	step         int
+}
+
+// item is the candidate as its line: built only for the ones listed, since it
+// reads the base.
+func (c baseCandidate) item() LinkedItem {
+	return LinkedItem{ID: c.id, Base: c.base.Name, Kind: "note", Title: baseLine(c.base.Name, c.note.Title),
+		State: string(c.note.State), Gist: baseLine(c.base.Name, c.note.Gist),
+		Unreviewed: NoteUnreviewed(c.base.RepoDir, c.note), Why: c.why}
 }
 
 // LinkedNotes is what the linked bases hold for one card.
@@ -174,9 +184,7 @@ func linkedOf(b Base, query string, components []string) ([]baseCandidate, error
 		if len(words) > 0 {
 			why = append(why, "text: "+strings.Join(words[:min(len(words), linkedWords)], ", "))
 		}
-		return baseCandidate{LinkedItem{ID: b.Name + ":" + n.ID, Base: b.Name, Kind: "note",
-			Title: baseLine(b.Name, n.Title), State: string(n.State), Gist: baseLine(b.Name, n.Gist),
-			Unreviewed: NoteUnreviewed(b.RepoDir, n), Why: strings.Join(why, ", ")}, step, context}
+		return baseCandidate{id: b.Name + ":" + n.ID, base: b, note: n, why: strings.Join(why, ", "), context: context, step: step}
 	}
 	var out []baseCandidate
 	taken := map[string]bool{}
@@ -216,7 +224,7 @@ func linkedOf(b Base, query string, components []string) ([]baseCandidate, error
 func (r LinkedNotes) Contexts() map[string]string {
 	out := map[string]string{}
 	for _, c := range r.candidates {
-		out[c.ID] = c.context
+		out[c.id] = c.context
 	}
 	return out
 }
@@ -236,8 +244,8 @@ func (p *TaskPack) addLinked(cut PackCut, budget int) {
 	// component brought (F-0743).
 	var in []baseCandidate
 	for _, c := range r.candidates {
-		if cut.OwnNoise[c.ID] || c.context != byText && cut.Cut[c.ID].Noise {
-			p.LinkedLeftOut = append(p.LinkedLeftOut, c.ID)
+		if cut.OwnNoise[c.id] || c.context != byText && cut.Cut[c.id].Noise {
+			p.LinkedLeftOut = append(p.LinkedLeftOut, c.id)
 			continue
 		}
 		in = append(in, c)
@@ -245,10 +253,10 @@ func (p *TaskPack) addLinked(cut PackCut, budget int) {
 	// Inside a step: what helped in that component, then the rest, then what
 	// was left unread.
 	group := func(c baseCandidate) int {
-		if cut.Helped[NoteContext{Note: c.ID, Context: c.context}] {
+		if cut.Helped[NoteContext{Note: c.id, Context: c.context}] {
 			return 0
 		}
-		if _, rejected := cut.Cut[c.ID]; rejected && c.context != byText {
+		if _, rejected := cut.Cut[c.id]; rejected && c.context != byText {
 			return 2
 		}
 		return 1
@@ -258,7 +266,7 @@ func (p *TaskPack) addLinked(cut PackCut, budget int) {
 	})
 	var lines []LinkedItem
 	for _, c := range in[:min(len(in), linkedLines)] {
-		lines = append(lines, c.LinkedItem)
+		lines = append(lines, c.item())
 	}
 	keep := func(n int) {
 		p.Linked = lines[:n]
