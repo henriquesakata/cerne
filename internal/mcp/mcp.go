@@ -115,6 +115,13 @@ const idPattern = `^[A-Z]+-\d{4,}$`
 
 var idRe = regexp.MustCompile(idPattern)
 
+// baseIDPattern also takes the id of a linked base (plat:N-0136): show reads
+// it, and a write tool forwards it so the command's refusal names the project
+// that owns it (F-0763).
+const baseIDPattern = `^([a-z][a-z0-9-]*:)?[A-Z]+-\d{4,}$`
+
+var baseIDRe = regexp.MustCompile(baseIDPattern)
+
 type noArgs struct{}
 
 type statusArgs struct {
@@ -139,7 +146,7 @@ type searchArgs struct {
 }
 
 type showArgs struct {
-	ID string `json:"id" jsonschema:"entity id, e.g. F-0363, D-0001, N-0028, R-0061, RB-0001"`
+	ID string `json:"id" jsonschema:"entity id, e.g. F-0363, D-0001, N-0028, R-0061, RB-0001, or plat:N-0136 for a document of the linked base plat"`
 }
 
 type contextArgs struct {
@@ -265,9 +272,9 @@ func addProjectTools(s *sdk.Server, exec Exec, write bool) {
 			return args, nil
 		})
 	add(s, g, exec, "show", "Read one entity by id: its metadata and its documents.",
-		func(p map[string]*jsonschema.Schema) { p["id"].Pattern = idPattern },
+		func(p map[string]*jsonschema.Schema) { p["id"].Pattern = baseIDPattern },
 		func(in showArgs) ([]string, error) {
-			if !idRe.MatchString(in.ID) {
+			if !baseIDRe.MatchString(in.ID) {
 				return nil, fmt.Errorf("id %q is not a cerne id (e.g. F-0363): %w", in.ID, ErrBadArgument)
 			}
 			return []string{"show", in.ID, "--json"}, nil
@@ -360,7 +367,7 @@ func addWriteTools(s *sdk.Server, g *gate, exec Exec) {
 			// Checked as forwarded. The command trims the title too, and an
 			// empty one means the body's heading: so does a blank one here.
 			in.Reason, in.Title = strings.TrimSpace(in.Reason), strings.TrimSpace(in.Title)
-			if !idRe.MatchString(in.ID) {
+			if !baseIDRe.MatchString(in.ID) {
 				return nil, "", fmt.Errorf("id %q is not a cerne id (e.g. N-0028): %w", in.ID, ErrBadArgument)
 			}
 			if err := required("reason", in.Reason); err != nil {
@@ -371,7 +378,7 @@ func addWriteTools(s *sdk.Server, g *gate, exec Exec) {
 			}
 			args := []string{"note", "supersede", in.ID, "--reason=" + in.Reason}
 			if in.By != "" {
-				if !idRe.MatchString(in.By) {
+				if !baseIDRe.MatchString(in.By) {
 					return nil, "", fmt.Errorf("by %q is not a cerne id (e.g. N-0029): %w", in.By, ErrBadArgument)
 				}
 				args = append(args, "--by="+in.By)
@@ -707,7 +714,7 @@ func writeShape(p map[string]*jsonschema.Schema) {
 				s.Type, s.Types = "string", nil
 			}
 		case "id", "by":
-			s.Pattern = idPattern
+			s.Pattern = baseIDPattern
 		case "components", "facets", "informs":
 			if s.Items != nil {
 				s.Items.Pattern = `^[^,\-][^,]*$`
