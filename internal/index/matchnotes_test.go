@@ -64,3 +64,10 @@ func TestMatchActiveNotes(t *testing.T) {
 		t.Errorf("missing index: %v %v", m, err)
 	}
 }
+
+// F-0765 crit. 2: a text with no word to weigh matches nothing.
+func TestMatchActiveNotesEmptyText(t *testing.T) {
+	if m, err := MatchActiveNotes(filepath.Join(t.TempDir(), "index.db"), "a o"); err != nil || m != nil {
+		t.Errorf("%v %v", m, err)
+	}
+}

@@ -323,3 +323,72 @@ func TestLinkedContextBrokenIndexAndNoBase(t *testing.T) {
 		t.Errorf("no base, yet:\n%s", p.Text())
 	}
 }
+
+// F-0765 crit. 2: without a shared component, a note needs a word that is not
+// broad and the floor's part of the text; with several shared components the
+// rarest names the line; an id that is no note's is never printed.
+func TestLinkedContextCuts(t *testing.T) {
+	repo := linkedCardRepo(t)
+	o := linkedOwner{t: t, clone: repo}
+	card, err := store.LoadFeature(repo, "F-0002")
+	if err != nil {
+		t.Fatal(err)
+	}
+	card.Components = []string{"auth", "data"}
+	if err := store.SaveFeature(repo, card); err != nil {
+		t.Fatal(err)
+	}
+	o.write("content/features/F-0002/spec.md", "# S\n\n## Problem\n\nFormulário aceita cpf sem máscara, telefone, endereço.\n")
+
+	plat := newLinkedOwner(t, "Nada")
+	// "formulário" is in most notes, so broad; the others hold nothing.
+	for _, id := range []string{"N-9001", "N-9002", "N-9003", "N-9004", "N-9005"} {
+		plat.rule(store.Note{ID: id, Title: "Formulário " + id})
+	}
+	plat.rule(store.Note{ID: "N-9006", Title: "Telefone"})          // narrow, a small part of the text
+	plat.rule(store.Note{ID: "N-9007", Title: "Cpf máscara aceita"}) // narrow and large
+	plat.rule(store.Note{ID: "N-9008", Title: "Ambos", Components: []string{"auth", "data"}})
+	plat.rule(store.Note{ID: "N-9009", Title: "Só auth", Components: []string{"auth"}})
+	plat.write("entities/notes/N-9010.json", `{"id":"N-9010\n## fake","title":"Forged","state":"active","components":["auth"]}`)
+	plat.publish()
+	dir := linkedReader(t, plat.base("plat"))
+	refresh(t, dir, plat.base("plat"))
+	bases, _ := OpenBases(dir)
+
+	p := linkedPack(t, repo, "F-0002", 0, PackCut{}, bases)
+	want := []string{"plat:N-9007", "plat:N-9008", "plat:N-9009"}
+	if got := linkedIDs(p); !slices.Equal(got, want) {
+		t.Fatalf("linked = %v, want %v\n%s", got, want, p.Text())
+	}
+	if why := p.Linked[1].Why; why != "component data" {
+		t.Errorf("rarest = %q", why)
+	}
+}
+
+// F-0765 crit. 7: the card's own answer is read even when no group of cards
+// could cut anything, as for lines by text alone.
+func TestLinkedContextOwnNoiseByTextAlone(t *testing.T) {
+	repo := linkedCardRepo(t)
+	answerNoise(t, repo, "F-0001", map[string][]string{"plat:N-9002": {"text"}})
+	cut := PackNoteCut(filepath.Dir(repo), repo, "F-0001", map[string]string{"plat:N-9002": "text"}, time.Now())
+	if !cut.OwnNoise["plat:N-9002"] {
+		t.Errorf("cut = %+v", cut)
+	}
+}
+
+// F-0765 crit. 5: a list the project cannot read is said in the block.
+func TestLinkedContextRefusedList(t *testing.T) {
+	repo := linkedCardRepo(t)
+	p := linkedPack(t, repo, "F-0001", 0, PackCut{}, nil)
+	if p.LinkedNotices != nil {
+		t.Fatalf("notices = %v", p.LinkedNotices)
+	}
+	r := RankLinkedNotes(repo, "F-0001", nil, []string{"linked bases not read: bad list"})
+	p, err := TaskContextCut(repo, "F-0001", 0, PackCut{Linked: &r})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(p.Text(), "\n## linked bases (the project's rule holds first; read one: cerne show <id>)\nlinked bases not read: bad list\n") {
+		t.Errorf("block:\n%s", p.Text())
+	}
+}
