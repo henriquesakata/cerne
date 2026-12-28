@@ -93,6 +93,15 @@ func TestQualifyIDsKeepsWordsAndEscapesWhole(t *testing.T) {
 	}
 }
 
+// F-0766 crit. 1: the reserved names are the table's, no more and no less, and
+// the UI compares its list with the same.
+func TestReservedBaseNames(t *testing.T) {
+	want := citeTable(t).Reserved
+	if got := domain.ReservedBaseNames; !slices.Equal(got, want) {
+		t.Errorf("reserved names = %v, want %v", got, want)
+	}
+}
+
 // F-0766 crit. 1
 func TestReplaceLocalIDs(t *testing.T) {
 	rx := regexp.MustCompile(`\bN-[0-9]+\b`)

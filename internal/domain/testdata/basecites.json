@@ -1,6 +1,9 @@
 {
  "reserved": [
+  "card",
   "cerne",
+  "link",
+  "tighten",
   "wiki"
  ],
  "texts": [
@@ -154,6 +157,20 @@
    "text": "wiki:N-0136 cerne:N-0137",
    "cites": [],
    "local": "N-0136 N-0137"
+  },
+  {
+   "text": "card:F-0001 link:N-0002 tighten:F-0003 [card:F-0004]",
+   "cites": [],
+   "local": "F-0001 N-0002 F-0003 F-0004"
+  },
+  {
+   "text": "plat:card:N-0001 card:plat:N-0002 relax:N-0003",
+   "cites": [
+    "plat card:N-0001",
+    "plat N-0002",
+    "relax N-0003"
+   ],
+   "local": ""
   }
  ]
 }

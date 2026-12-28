@@ -2,6 +2,7 @@ package domain
 
 import (
 	"regexp"
+	"slices"
 	"strings"
 	"unicode/utf8"
 )
@@ -11,9 +12,17 @@ import (
 // reader of those citations in prose; an id expression that runs on free text
 // runs on WithoutBaseIDs of it.
 
-// ReservedBaseName reports a word that already means something before a colon
-// (wiki:lessons/x), so it never names a base.
-func ReservedBaseName(name string) bool { return name == "wiki" || name == "cerne" }
+// ReservedBaseName reports a word that already means something before a colon,
+// so it never names a base. ui/src/baseIds.ts has the same list.
+func ReservedBaseName(name string) bool { return slices.Contains(reservedBaseNames, name) }
+
+var reservedBaseNames = []string{
+	"card",    // the source of a delivered card in a dream pass (card:F-0012)
+	"cerne",   // cerne's own links (cerne:N-0001)
+	"link",    // found before an id in the data of existing projects
+	"tighten", // the id of a risk proposal (tighten:F-0012)
+	"wiki",    // wiki links (wiki:lessons/x)
+}
 
 // BaseCitation is an id of a linked base cited in a text, at [Start, End).
 type BaseCitation struct {

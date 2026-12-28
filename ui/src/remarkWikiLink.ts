@@ -1,3 +1,4 @@
+import { RESERVED } from './baseIds'
 type MdNode = {
   type: string
   value?: string
@@ -45,7 +46,7 @@ function split(value: string, opts: WikiLinkOptions): MdNode[] | null {
     const name = m[1]
     const id = m[2].toUpperCase()
     // wiki: and cerne: are no base names (domain.ReservedBaseName).
-    const base = name && name !== 'wiki' && name !== 'cerne' ? opts.base?.(`${name}:${id}`, name, m[3]?.trim()) : undefined
+    const base = name && !RESERVED.includes(name) ? opts.base?.(`${name}:${id}`, name, m[3]?.trim()) : undefined
     const href = name ? null : opts.resolve(id)
     if (href === null && !base) continue
     hit = true

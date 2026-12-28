@@ -3,7 +3,7 @@ import { resolve } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { render } from '@testing-library/react'
 import '@testing-library/jest-dom/vitest'
-import { localIds } from './baseIds'
+import { localIds, RESERVED } from './baseIds'
 import Lessons from './Lessons'
 import { I18nProvider } from './i18n'
 
@@ -17,9 +17,10 @@ describe('an id with a base name is not this project\'s (F-0766)', () => {
   })
 
   // F-0766 crit. 1: the Go reader reads the same table (domain/basecite_test.go).
-  const table: { texts: { text: string; local: string }[] } = JSON.parse(
+  const table: { reserved: string[]; texts: { text: string; local: string }[] } = JSON.parse(
     readFileSync(resolve(__dirname, '../../internal/domain/testdata/basecites.json'), 'utf-8'),
   )
+  it('reserves the same words', () => expect(RESERVED).toEqual(table.reserved))
   it.each(table.texts)('agrees with the Go reader on $text', ({ text, local }) => {
     expect((text.match(localIds(/\b(?:RB|[FDN])-\d{4}/g)) ?? []).join(' ')).toBe(local)
   })
