@@ -89,3 +89,24 @@ func TestProfilesGuardExistingChecks(t *testing.T) {
 		}
 	}
 }
+
+// B-0177: the dev profile says how to wait for a long command. Two waits in
+// one message outlive the 5 min prompt cache, and the whole context is rewritten.
+func TestDevProfileWaitsOncePerMessage(t *testing.T) {
+	b, err := os.ReadFile("../.claude/agents/dev.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, l := range strings.Split(string(b), "\n") {
+		if !strings.Contains(l, "one wait per message") {
+			continue
+		}
+		for _, want := range []string{"at most 170 s", "Never two waits or two long commands in the same message", "5 min", "cache"} {
+			if !strings.Contains(l, want) {
+				t.Errorf("wait rule lacks %q", want)
+			}
+		}
+		return
+	}
+	t.Error(`dev.md has no line with "one wait per message"`)
+}
