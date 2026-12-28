@@ -229,3 +229,37 @@ func TestLinkedSearchIsNotAGap(t *testing.T) {
 		t.Errorf("log:\n%s", log)
 	}
 }
+
+// F-0764 crit. 4: a project that only touches the question (weak) lets the
+// base that covers it go first; its own group stays after the list.
+func TestLinkedSearchWeakProject(t *testing.T) {
+	reader, _ := searchFixture(t, []string{"cpf field of the old importer"}, "cpf field mask rule")
+	out := reader.ok(t, "search", "cpf field mask")
+	inOrder(t, out, "In force in plat:", "plat:N-0001 [", "Nothing in force in this project covers most of this search.", "N-0001 [active] cpf field of the old importer")
+}
+
+// F-0764 crit. 6: the search reads the copies: the backend being gone changes
+// nothing.
+func TestLinkedSearchUsesNoNetwork(t *testing.T) {
+	reader, plat := searchFixture(t, []string{"invoice number format"}, "cpf field mask rule")
+	if err := os.RemoveAll(plat.origin); err != nil {
+		t.Fatal(err)
+	}
+	if out := reader.ok(t, "search", "cpf field mask"); !strings.Contains(out, "plat:N-0001 [active]") || strings.Contains(out, "not consulted") {
+		t.Errorf("without the backend:\n%s", out)
+	}
+}
+
+// F-0764 crit. 9: the guide explains the groups and --base.
+func TestLinkedSearchGuide(t *testing.T) {
+	out, err := execCerne(t, "guide", "how do I search only one linked base")
+	if err != nil {
+		t.Fatal(err)
+	}
+	first, _, _ := strings.Cut(strings.TrimPrefix(out, "## "), "\n## ")
+	for _, want := range []string{"In force in plat:", "loosely related", "--base plat", "not consulted"} {
+		if !strings.Contains(first, want) {
+			t.Errorf("the first section misses %q:\n%s", want, first)
+		}
+	}
+}
