@@ -285,7 +285,7 @@ func addSearches(u *CardUsage, queries []QueryRecord, sessionReads map[string][]
 		u.Searches.Total++
 		end := q.TS.Add(readWindow)
 		switch {
-		case q.Results == 0:
+		case q.Results == 0 && !baseLineRead(q, within(sessionReads[q.Session], readAt, q.TS, end)):
 			u.Searches.NoResult++
 		case followed(q, within(sessionReads[q.Session], readAt, q.TS, end)) || askedDetails(q, within(detailed[q.Session], queryAt, q.TS, end)):
 		case now.Sub(q.TS) >= readWindow:

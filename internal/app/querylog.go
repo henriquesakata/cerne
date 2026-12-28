@@ -145,6 +145,30 @@ func readQueries(cacheDir string) []QueryRecord {
 	return out
 }
 
+// answeredQueries is readQueries for the usage reports, where a search that
+// counted nothing did answer when its session then read a line of a linked
+// base it showed.
+func answeredQueries(cacheDir string) []QueryRecord {
+	reads := map[string][]readRecord{}
+	for _, r := range readReads(cacheDir) {
+		reads[r.Session] = append(reads[r.Session], r)
+	}
+	queries := readQueries(cacheDir)
+	for i, q := range queries {
+		if q.Results == 0 && q.Session != "" && baseLineRead(q, reads[q.Session]) {
+			queries[i].Results = 1
+		}
+	}
+	return queries
+}
+
+// baseLineRead is whether reads opened a line of a linked base that q showed.
+// A base that only touches the question counts no result, so that the question
+// stays a gap, though its lines may be what answered (F-0764).
+func baseLineRead(q QueryRecord, reads []readRecord) bool {
+	return followed(q, slices.DeleteFunc(slices.Clone(reads), func(r readRecord) bool { return !strings.Contains(r.ID, ":") }))
+}
+
 // loggedQuery tells a line of the query log from any other JSON.
 func loggedQuery(q QueryRecord) bool { return q.Command != "" }
 
@@ -171,7 +195,7 @@ type queryGroup struct {
 func QueryUsage(cacheDir string, since time.Time) QueryStats {
 	st := QueryStats{ByCommand: map[string]int{}, ByChannel: map[string]int{}, ByActor: map[string]int{}}
 	all, none, guideNone := map[string]*queryGroup{}, map[string]*queryGroup{}, map[string]*queryGroup{}
-	for i, q := range readQueries(cacheDir) {
+	for i, q := range answeredQueries(cacheDir) {
 		if i == 0 {
 			ts := q.TS
 			st.LogSince = &ts
