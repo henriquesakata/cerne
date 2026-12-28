@@ -32,7 +32,7 @@ const row: PromoteRow = {
   keeps: ['triggers'],
   not_sent: ['trigger bash:git push'],
   only_here: ['scripts/run.sh'],
-  refusals: [{ text: 'similar to plat:N-0009', force: true }],
+  refusals: [{ code: 'similar', values: { target: 'plat:N-0009', title: 'almost the same' }, text: 'similar to plat:N-0009: point at it with --as plat:N-0009', force: true }],
 }
 
 vi.mock('./api', async (importOriginal) => ({
@@ -40,7 +40,7 @@ vi.mock('./api', async (importOriginal) => ({
   fetchState: vi.fn(async () => state),
   fetchDreamProposals: vi.fn(async () => ({ proposals: [], accepted: 0, rejected: 0 })),
   promoteTable: vi.fn(),
-  promoteNotes: vi.fn(async () => ({ ok: true, results: [{ id: 'N-0001', line: 'N-0001 → plat:N-0009: points at the note of plat; kept here as one line pointing there' }] })),
+  promoteNotes: vi.fn(async () => ({ ok: true, results: [{ id: 'N-0001', action: 'point', target: 'plat:N-0009', kept: true }] })),
 }))
 vi.mock('./live', () => ({ useLiveVersion: () => 0, useProjects: () => ({ activePid: 'a', projects: [{ pid: 'a', dream: false }] }) }))
 
@@ -70,20 +70,55 @@ describe('Notes: promote to a linked base', () => {
     render(<Notes />)
     fireEvent.click(await screen.findByRole('button', { name: 'Levar a uma base ligada' }))
     fireEvent.click(screen.getByRole('button', { name: 'Ver a tabela' }))
-    await screen.findByText(/similar to plat:N-0009/)
+    // the sentence is the screen's, in its language and with its controls
+    await screen.findByText(/há uma nota parecida na base, plat:N-0009 \(almost the same\)/)
+    expect(document.body.textContent).not.toMatch(/--as|--force|similar to/)
     expect(promoteTable).toHaveBeenLastCalledWith('plat', [{ id: 'N-0001' }])
-    expect(screen.getByText(/trigger|gatilho/i, { selector: '.promote-not-sent' })).toHaveTextContent('bash:git push')
+    // a refused row says why and nothing of what would happen to it
+    expect(screen.queryByText(/criar uma nota nova/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/bash:git push/)).not.toBeInTheDocument()
     expect(screen.getByText(/scripts\/run\.sh/)).toBeInTheDocument()
     // refused: nothing to confirm until forced or pointed
     expect(screen.getByRole('button', { name: /^Levar 0/ })).toBeDisabled()
-    fireEvent.click(screen.getByRole('checkbox', { name: /Criar mesmo assim/ }))
+    fireEvent.click(screen.getByRole('checkbox', { name: /Criar esta mesmo assim/ }))
     expect(screen.getByRole('button', { name: /^Levar 1/ })).toBeEnabled()
+    expect(screen.getByText(/gatilho bash:git push/)).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Apontar para plat:N-0009' }))
     await waitFor(() => expect(promoteTable).toHaveBeenLastCalledWith('plat', [{ id: 'N-0001', as: 'plat:N-0009' }]))
     await screen.findByText(/aponta para plat:N-0009/)
     fireEvent.click(screen.getByRole('button', { name: /^Levar 1/ }))
-    await screen.findByText(/kept here as one line pointing there/)
-    expect(promoteNotes).toHaveBeenCalledWith({ base: 'plat', rows: [pointed] }, true)
+    await screen.findByText(/N-0001 → plat:N-0009: aponta para a nota de plat; fica aqui como uma linha/)
+    expect(promoteNotes).toHaveBeenCalledWith({ base: 'plat', rows: [pointed] })
+  })
+
+  // F-0767 crit. 4: forcing is a choice of each note, sent on its row.
+  it('forces only the row the person ticked', async () => {
+    const other: PromoteRow = { ...row, id: 'N-0002', title: 'only here' }
+    vi.mocked(promoteTable).mockResolvedValue({ ok: true, table: { base: 'plat', rows: [row, other] } })
+    vi.mocked(fetchState).mockResolvedValue({ ...state, note_candidates: { 'N-0001': 'plat', 'N-0002': 'plat' } })
+    render(<Notes />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Levar a uma base ligada' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Ver a tabela' }))
+    const boxes = await screen.findAllByRole('checkbox', { name: /Criar esta mesmo assim/ })
+    fireEvent.click(boxes[0])
+    fireEvent.click(screen.getByRole('button', { name: /^Levar 1/ }))
+    await waitFor(() => expect(promoteNotes).toHaveBeenCalledWith({ base: 'plat', rows: [{ ...row, force: true }, other] }))
+  })
+
+  // F-0767 crit. 14: a failure is said in the viewer's language too.
+  it('says a failure and an unread table in the viewer language', async () => {
+    vi.mocked(promoteTable)
+      .mockResolvedValueOnce({ ok: false, error: 'the base was not consulted: x', code: 'base_unread', values: { base: 'plat' } })
+      .mockResolvedValue({ ok: true, table: { base: 'plat', rows: [{ ...row, refusals: [] }] } })
+    vi.mocked(promoteNotes).mockResolvedValueOnce({ ok: true, results: [{ id: 'N-0001', action: 'create', kept: false, failure: { code: 'end_warns', values: { copy: 'plat:N-0010', keeps: 'triggers' }, text: 'the rule is in the base' } }] })
+    render(<Notes />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Levar a uma base ligada' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Ver a tabela' }))
+    await screen.findByText(/A base plat não foi consultada/)
+    fireEvent.click(screen.getByRole('button', { name: 'Ver a tabela' }))
+    fireEvent.click(await screen.findByRole('button', { name: /^Levar 1/ }))
+    await screen.findByText(/plat:N-0010.*agora tem gatilhos/)
+    expect(document.body.textContent).not.toMatch(/the rule is in the base|not consulted/)
   })
 
   it('offers nothing without a linked base', async () => {

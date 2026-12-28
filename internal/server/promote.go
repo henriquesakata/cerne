@@ -2,6 +2,7 @@ package server
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 
 	"github.com/henriquesakata/cerne/internal/app"
@@ -27,7 +28,7 @@ func handlePromoteTable(w http.ResponseWriter, r *http.Request, repoDir, projDir
 	}
 	table, err := app.PromoteRows(repoDir, projDir, req.Notes, req.To)
 	if err != nil {
-		writeJSON(w, http.StatusUnprocessableEntity, errorBody(err.Error()))
+		promoteRefused(w, err, req.To)
 		return
 	}
 	writeJSON(w, http.StatusOK, table)
@@ -49,22 +50,35 @@ func handlePromote(w http.ResponseWriter, r *http.Request, repoDir, projDir stri
 	}
 	results, err := app.Promote(repoDir, projDir, req.Table)
 	if err != nil {
-		writeJSON(w, http.StatusUnprocessableEntity, errorBody(err.Error()))
+		promoteRefused(w, err, req.Table.Base)
 		return
 	}
+	type failure struct {
+		app.PromoteFailure
+		Text string `json:"text"` // the command's words, for a code the screen does not know
+	}
 	type result struct {
-		ID    string `json:"id"`
-		Line  string `json:"line,omitempty"`
-		Error string `json:"error,omitempty"`
+		app.PromoteResult
+		Failure *failure `json:"failure,omitempty"`
 	}
 	out := make([]result, len(results))
 	for i, res := range results {
-		out[i] = result{ID: res.ID}
-		if res.Err != nil {
-			out[i].Error = res.Err.Error()
-		} else {
-			out[i].Line = res.Line(req.Table.Base)
+		out[i] = result{PromoteResult: res}
+		if res.Err == nil {
+			continue
 		}
+		f := &failure{Text: res.Err.Error()}
+		var why *app.PromoteError
+		if errors.As(res.Err, &why) {
+			f.PromoteFailure = why.PromoteFailure
+		}
+		out[i].Failure = f
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"results": out})
+}
+
+// promoteRefused answers an error that stops the whole table.
+func promoteRefused(w http.ResponseWriter, err error, to string) {
+	code, values := app.PromoteCode(err, to)
+	writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"error": err.Error(), "code": code, "values": values})
 }

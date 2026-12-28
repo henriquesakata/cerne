@@ -28,11 +28,11 @@ var ErrPromoteRefused = errors.New("refused")
 
 // PromoteResult is what was done with one row; Err says why nothing was.
 type PromoteResult struct {
-	ID     string
-	Target string // plat:N-0136
-	Action string
-	Kept   bool // stays in force here as one line
-	Err    error
+	ID     string `json:"id"`
+	Target string `json:"target,omitempty"` // plat:N-0136
+	Action string `json:"action"`
+	Kept   bool   `json:"kept"` // stays in force here as one line
+	Err    error  `json:"-"`
 }
 
 // Line is a result in words, the same on the command and on the screen.
@@ -82,16 +82,21 @@ func Promote(repoDir, projDir string, seen PromoteTable) ([]PromoteResult, error
 			res.Target = row.Target.ID
 		case row.Blocked():
 			var why []string
+			var refusals []PromoteRefusal
 			for _, r := range row.Refusals {
 				if !row.Force || !r.Force {
-					why = append(why, r.Text)
+					why, refusals = append(why, r.Text), append(refusals, r)
 				}
 			}
-			res.Err = fmt.Errorf("%w: %s", ErrPromoteRefused, strings.Join(why, "; "))
+			res.Err = &PromoteError{PromoteFailure{Code: "refused", Refusals: refusals},
+				fmt.Errorf("%w: %s", ErrPromoteRefused, strings.Join(why, "; "))}
 		case changedSince(p.base.Name, was, row) != nil:
 			res.Err = changedSince(p.base.Name, was, row)
 		default:
 			res.Target, res.Err = p.take(row, was, by)
+			if errors.Is(res.Err, ErrBaseWrite) {
+				res.Err = failed("base_write", map[string]string{"base": p.base.Name}, res.Err)
+			}
 		}
 		out = append(out, res)
 	}
@@ -108,12 +113,18 @@ func changedSince(base string, was, now PromoteRow) error {
 		return r.Target.ID
 	}
 	if id := unseen(was.Similar, now.Similar); id != "" {
-		return fmt.Errorf("%w: %s now has the similar note %s", ErrPromoteChanged, base, id)
+		return similarArrived(base, id)
 	}
 	if was.Action != now.Action || target(was) != target(now) || was.Sum != now.Sum || !slices.Equal(was.Keeps, now.Keeps) {
-		return ErrPromoteChanged
+		return errRowChanged()
 	}
 	return nil
+}
+
+func errRowChanged() error { return failed("changed", nil, ErrPromoteChanged) }
+
+func similarArrived(base, id string) error {
+	return failed("changed_similar", map[string]string{"target": id}, fmt.Errorf("%w: %s now has the similar note %s", ErrPromoteChanged, base, id))
 }
 
 // unseen is the first of now that seen does not hold, "" when all were shown.
@@ -133,7 +144,7 @@ func (p promotion) take(row, was PromoteRow, by DocAuthor) (string, error) {
 		return "", err
 	}
 	if n.sum() != was.Sum {
-		return "", ErrPromoteChanged
+		return "", errRowChanged()
 	}
 	var target store.Note
 	err = writeBase(p.projDir, p.base, func(base string) (string, error) {
@@ -150,7 +161,8 @@ func (p promotion) take(row, was PromoteRow, by DocAuthor) (string, error) {
 		}
 		if row.Action == PromotePoint {
 			if id := strings.TrimPrefix(row.Target.ID, p.base.Name+":"); !use(id) {
-				return "", fmt.Errorf("%w: %s is no longer in force", ErrPromoteChanged, row.Target.ID)
+				return "", failed("as_gone", map[string]string{"target": row.Target.ID},
+					fmt.Errorf("%w: %s is no longer in force", ErrPromoteChanged, row.Target.ID))
 			}
 			return "", nil
 		}
@@ -163,24 +175,27 @@ func (p promotion) take(row, was PromoteRow, by DocAuthor) (string, error) {
 				return "", err
 			}
 			if len(diff) > 0 {
-				return "", fmt.Errorf("%w: %s", ErrPromoteRefused, p.differsRefusal(inForce[0], diff))
+				return "", failed("differs", p.differsValues(inForce[0], diff),
+					fmt.Errorf("%w: %s", ErrPromoteRefused, p.differsRefusal(inForce[0], diff)))
 			}
 			target = inForce[0]
 			return "", nil
 		}
 		if len(gone) > 0 {
-			return "", fmt.Errorf("%w: %s", ErrPromoteRefused, p.goneRefusal(gone[len(gone)-1]))
+			code, values := p.goneValues(gone[len(gone)-1])
+			return "", failed(code, values, fmt.Errorf("%w: %s", ErrPromoteRefused, p.goneRefusal(gone[len(gone)-1])))
 		}
 		var similar []PromoteBaseNote
 		for _, o := range similarNotes(notes, n.Title, nil) {
 			similar = append(similar, p.qualified(o))
 		}
 		if id := unseen(was.Similar, similar); id != "" {
-			return "", fmt.Errorf("%w: %s now has the similar note %s", ErrPromoteChanged, p.base.Name, id)
+			return "", similarArrived(p.base.Name, id)
 		}
 		if slices.Contains(n.Components, domain.GlossaryComponent) {
 			if id := glossaryTaken(notes, n.Title); id != "" {
-				return "", fmt.Errorf("%w: the glossary of %s already has the term %q (%s:%s)", ErrPromoteRefused, p.base.Name, n.Title, p.base.Name, id)
+				return "", failed("glossary", map[string]string{"term": n.Title, "target": p.base.Name + ":" + id},
+					fmt.Errorf("%w: the glossary of %s already has the term %q (%s:%s)", ErrPromoteRefused, p.base.Name, n.Title, p.base.Name, id))
 			}
 		}
 		origin := store.BaseRef{Backend: baseRefOf(p.projDir, p.ownURL), Branch: p.ownBranch, ID: n.ID}
@@ -196,15 +211,31 @@ func (p promotion) take(row, was PromoteRow, by DocAuthor) (string, error) {
 	}
 	qualified := p.base.Name + ":" + target.ID
 	err = p.end(n, target, row.Keeps)
+	var why *PromoteError
 	switch {
-	case errors.Is(err, errPromotedElsewhere) && row.Action == PromotePoint:
-		return "", fmt.Errorf("%w; %s was already a note of %s and stays", err, qualified, p.base.Name)
+	case err == nil:
+		return qualified, nil
 	case errors.Is(err, errPromotedElsewhere):
-		return "", fmt.Errorf("%w; retire %s, the copy just made, in %s", err, qualified, p.base.Name)
-	case err != nil:
-		return "", fmt.Errorf("the rule is in the base as %s, the end here failed; run the command again: %w", qualified, err)
+		why = &PromoteError{PromoteFailure{Code: "promoted_elsewhere"}, fmt.Errorf("%w; retire %s, the copy just made, in %s", err, qualified, p.base.Name)}
+		if row.Action == PromotePoint {
+			why.Code, why.err = "promoted_elsewhere_point", fmt.Errorf("%w; %s was already a note of %s and stays", err, qualified, p.base.Name)
+		}
+		var at *PromoteError
+		if errors.As(err, &at) {
+			why.Values = at.Values
+		}
+	default:
+		why = &PromoteError{PromoteFailure{Code: "end_failed"}, fmt.Errorf("the rule is in the base as %s, the end here failed; run the command again: %w", qualified, err)}
+		var at *PromoteError
+		if errors.As(err, &at) {
+			why.Code, why.Values = "end_"+at.Code, at.Values
+		}
 	}
-	return qualified, nil
+	if why.Values == nil {
+		why.Values = map[string]string{}
+	}
+	why.Values["copy"], why.Values["base"] = qualified, p.base.Name
+	return "", why
 }
 
 // end is what happens to the project's note once target is published: retired
@@ -223,7 +254,8 @@ func (p promotion) end(seen promoted, target store.Note, shown []string) error {
 			return "", nil // another run ended it
 		}
 		if n.PromotedTo != nil {
-			return "", fmt.Errorf("%w: %s went to %s", errPromotedElsewhere, n.ID, BaseRefLabel(p.projDir, *n.PromotedTo))
+			return "", failed("", refValues(p.projDir, *n.PromotedTo, map[string]string{}),
+				fmt.Errorf("%w: %s went to %s", errPromotedElsewhere, n.ID, BaseRefLabel(p.projDir, *n.PromotedTo)))
 		}
 		if n.State != domain.NoteActive || n.sum() != seen.sum() {
 			return "", ErrPromoteChanged
@@ -231,7 +263,8 @@ func (p promotion) end(seen promoted, target store.Note, shown []string) error {
 		if open, err := p.openErratum(n.ID); err != nil {
 			return "", err
 		} else if open {
-			return "", fmt.Errorf("%w: %s now has an erratum that is not in the text", ErrPromoteChanged, n.ID)
+			return "", failed("erratum", map[string]string{"id": n.ID},
+				fmt.Errorf("%w: %s now has an erratum that is not in the text", ErrPromoteChanged, n.ID))
 		}
 		marks, err := p.marks()
 		if err != nil {
@@ -243,7 +276,8 @@ func (p promotion) end(seen promoted, target store.Note, shown []string) error {
 			if len(keeps) > 0 {
 				has = strings.Join(keeps, ", ")
 			}
-			return "", fmt.Errorf("%w: %s now has %s, so what happens to it here is not what was shown", ErrPromoteChanged, n.ID, has)
+			return "", failed("warns", map[string]string{"id": n.ID, "keeps": strings.Join(keeps, ",")},
+				fmt.Errorf("%w: %s now has %s, so what happens to it here is not what was shown", ErrPromoteChanged, n.ID, has))
 		}
 		note := n.Note
 		note.PromotedTo, note.CandidateFor = &ref, nil

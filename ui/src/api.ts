@@ -1732,56 +1732,85 @@ export interface PromoteBaseNote {
   title: string
 }
 
+// A refusal or a failure is a code and its values: the screen writes the
+// sentence in the viewer's language; text is the command's.
+export interface PromoteRefusal {
+  code: string
+  values?: Record<string, string>
+  text: string
+  force: boolean
+}
+
+export interface PromoteFailure {
+  code?: string
+  values?: Record<string, string>
+  refusals?: PromoteRefusal[]
+  text: string
+}
+
 export interface PromoteRow {
   id: string
   as?: string
+  force?: boolean
   title: string
   action: 'create' | 'point' | 'finish' | 'done'
   target?: PromoteBaseNote
   similar?: PromoteBaseNote[]
+  by_words?: PromoteBaseNote
+  no_index?: boolean
   keeps?: string[]
   not_sent?: string[]
   only_here?: string[]
-  refusals?: { text: string; force: boolean }[]
+  refusals?: PromoteRefusal[]
   sum?: string
 }
 
 export interface PromoteTable {
   base: string
+  copy_from?: string
   notice?: string
   rows: PromoteRow[]
 }
 
 export interface PromoteResult {
   id: string
-  line?: string
-  error?: string
+  action: PromoteRow['action']
+  target?: string
+  kept: boolean
+  failure?: PromoteFailure
 }
 
-async function postPromote<T>(path: string, body: unknown): Promise<{ ok: true; body: T } | { ok: false; error: string }> {
+// PromoteError is why a whole table was not answered.
+export interface PromoteError {
+  ok: false
+  error: string
+  code?: string
+  values?: Record<string, string>
+}
+
+async function postPromote<T>(path: string, body: unknown): Promise<{ ok: true; body: T } | PromoteError> {
   const r = await fetch(`${base()}/notes/${path}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   })
-  if (!r.ok) return { ok: false, error: await errorMessage(r) }
-  return { ok: true, body: (await r.json()) as T }
+  if (r.ok) return { ok: true, body: (await r.json()) as T }
+  const why = (await r.clone().json().catch(() => null)) as { code?: string; values?: Record<string, string> } | null
+  return { ok: false, error: await errorMessage(r), code: why?.code, values: why?.values }
 }
 
 export async function promoteTable(
   to: string,
   notes: { id: string; as?: string }[],
-): Promise<{ ok: true; table: PromoteTable } | { ok: false; error: string }> {
+): Promise<{ ok: true; table: PromoteTable } | PromoteError> {
   const out = await postPromote<PromoteTable>('promote/table', { to, notes })
   return out.ok ? { ok: true, table: out.body } : out
 }
 
-// promoteNotes sends back the table the person saw: a row that changed is refused.
-export async function promoteNotes(
-  table: PromoteTable,
-  force: boolean,
-): Promise<{ ok: true; results: PromoteResult[] } | { ok: false; error: string }> {
-  const out = await postPromote<{ results: PromoteResult[] }>('promote', { table, force })
+// promoteNotes sends back the table the person saw, with the rows they forced:
+// a row that changed is refused.
+export async function promoteNotes(table: PromoteTable): Promise<{ ok: true; results: PromoteResult[] } | PromoteError> {
+  const out = await postPromote<{ results: PromoteResult[] }>('promote', { table })
   return out.ok ? { ok: true, results: out.body.results } : out
 }
 

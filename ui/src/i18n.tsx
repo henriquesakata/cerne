@@ -37,6 +37,14 @@ import type {
 // Messages type, so a key missing from `en` is a compile error. Lifecycle
 // state DATA stays English ('candidate', …); only labels translate here.
 
+type PromoteValues = Record<string, string>
+// PromoteSentences are the sentences of the codes a promotion answers with.
+export type PromoteSentences = Record<string, (v: PromoteValues) => string>
+const whereTo = (v: PromoteValues) => (v.backend ? `${v.to} (${v.backend})` : v.to)
+// listed is a comma list of keys said with words.
+const listed = (keys: string | undefined, words: Record<string, string>) =>
+  (keys ?? '').split(',').filter(Boolean).map((k) => words[k] ?? k).join(', ')
+
 const ptBR = {
   // F-0618: the proposals of the pass over the sessions, on the Notes tab.
   dream: {
@@ -2282,9 +2290,47 @@ const ptBR = {
       'forbidden word': 'palavra proibida',
       link: 'vínculo',
     },
-    promoteRefused: (why: string, force: boolean) => `recusada: ${why}${force ? ' (dá para criar mesmo assim)' : ''}`,
+    promoteRefused: (why: string) => `recusada: ${why}`,
+    promoteRefusal: {
+      not_found: () => 'esta nota não existe no projeto',
+      superseded: (v: PromoteValues) => `substituída por ${v.by}: só uma nota em vigor é levada`,
+      retired: () => 'aposentada: só uma nota em vigor é levada',
+      already_promoted: (v: PromoteValues) => `já foi levada para ${whereTo(v)}`,
+      erratum: (v: PromoteValues) => `tem uma errata que não está no texto, e a base publicaria a versão errada: substitua ${v.id} pelo texto corrigido (no terminal, cerne note supersede) e leve a sucessora`,
+      as_unknown: (v: PromoteValues) => `${v.target} não é uma nota da base`,
+      as_gone: (v: PromoteValues) => `${v.target} não está mais em vigor na base`,
+      differs: (v: PromoteValues) => `${v.target} já foi criada a partir desta nota e as duas diferem (${listed(v.fields, { title: 'título', text: 'texto', gist: 'resumo', questions: 'perguntas', tags: 'tags' })}): use "Apontar para ${v.target}" para aceitar o que a base diz, ou corrija a nota lá` ,
+      gone_superseded: (v: PromoteValues) => `esta nota já virou ${v.old}, que ${v.new} substituiu: aponte para ${v.new} no campo "Já existe lá"`,
+      gone_retired: (v: PromoteValues) => `esta nota já virou ${v.old}, que foi aposentada lá: aponte para uma em vigor no campo "Já existe lá"`,
+      similar: (v: PromoteValues) => `há uma nota parecida na base, ${v.target} (${v.title}): use "Apontar para ${v.target}" ou marque "Criar esta mesmo assim"`,
+      near_component: (v: PromoteValues) => `o componente "${v.component}" é quase igual a "${v.near}" da base: marque "Criar esta mesmo assim" para criar assim mesmo`,
+      glossary: (v: PromoteValues) => `o glossário da base já tem o termo "${v.term}": use "Já existe lá" com ${v.target}`,
+    } as PromoteSentences,
+    promoteFailure: {
+      changed: () => 'mudou desde que a tabela foi mostrada: veja a tabela de novo',
+      changed_similar: (v: PromoteValues) => `a base agora tem a nota parecida ${v.target}: veja a tabela de novo`,
+      base_write: (v: PromoteValues) => `a base ${v.base} não aceitou a gravação (sem permissão, o servidor recusou ou não respondeu); nada mudou neste projeto`,
+      end_failed: (v: PromoteValues) => `a regra já está na base como ${v.copy}, mas o fim aqui falhou: veja a tabela de novo para terminar`,
+      end_erratum: (v: PromoteValues) => `a regra já está na base como ${v.copy}, mas ${v.id} agora tem uma errata que não está no texto`,
+      end_warns: (v: PromoteValues) => `a regra já está na base como ${v.copy}, mas a nota daqui agora tem ${listed(v.keeps, { triggers: 'gatilhos', 'a check': 'uma verificação', 'forbidden words': 'palavras proibidas' }) || 'nada que avise sozinho'}: veja a tabela de novo para terminar`,
+      promoted_elsewhere: (v: PromoteValues) => `a nota foi para ${whereTo(v)} nesse meio tempo: aposente ${v.copy}, a cópia recém-criada, na base ${v.base}`,
+      promoted_elsewhere_point: (v: PromoteValues) => `a nota foi para ${whereTo(v)} nesse meio tempo; ${v.copy} já existia na base e continua`,
+      no_such_base: (v: PromoteValues) => `nenhuma base ligada se chama ${v.base}`,
+      base_unread: (v: PromoteValues) => `A base ${v.base} não foi consultada: não há cópia dela para ler`,
+      as_invalid: (v: PromoteValues) => `"Já existe lá" espera uma nota da base, como ${v.base}:N-0001`,
+    } as PromoteSentences,
+    promoteCopyFrom: (date: string) => `A base não pôde ser atualizada; a cópia em uso é de ${date}.`,
+    promoteClosestWords: (note: string) => `a mais parecida lá: ${note} (pelas palavras)`,
+    promoteNoIndex: 'a mais parecida lá: não procurada, a base não tem índice para consultar',
+    promoteDid: {
+      create: (base: string) => `criada em ${base}`,
+      point: (base: string) => `aponta para a nota de ${base}`,
+      finish: (base: string) => `já estava criada em ${base}`,
+    },
+    promoteKeptHere: 'fica aqui como uma linha que aponta para lá',
+    promoteRetiredHere: 'aposentada aqui',
     promotePassed: (why: string) => `aceita mesmo assim: ${why}`,
-    promoteForce: 'Criar mesmo assim, apesar de nota parecida ou componente quase igual',
+    promoteForce: 'Criar esta mesmo assim',
     promotePointAt: (id: string) => `Apontar para ${id}`,
     promoteAs: 'Já existe lá',
     promoteAsApply: 'Usar esta',
@@ -5470,9 +5516,47 @@ const en: Messages = {
       'forbidden word': 'forbidden word',
       link: 'link',
     },
-    promoteRefused: (why: string, force: boolean) => `refused: ${why}${force ? ' (--force passes it)' : ''}`,
-    promotePassed: (why: string) => `passed by --force: ${why}`,
-    promoteForce: 'Create anyway, despite a similar note or a near component',
+    promoteRefused: (why: string) => `refused: ${why}`,
+    promoteRefusal: {
+      not_found: () => 'no such note in this project',
+      superseded: (v: PromoteValues) => `superseded by ${v.by}: only a note in force is promoted`,
+      retired: () => 'retired: only a note in force is promoted',
+      already_promoted: (v: PromoteValues) => `already promoted to ${whereTo(v)}`,
+      erratum: (v: PromoteValues) => `it has an erratum that is not in the text, so the base would publish the wrong version: supersede ${v.id} with the corrected text (in the terminal, cerne note supersede) and promote the successor`,
+      as_unknown: (v: PromoteValues) => `${v.target} is not a note of the base`,
+      as_gone: (v: PromoteValues) => `${v.target} is no longer in force in the base`,
+      differs: (v: PromoteValues) => `${v.target} was already created from this note and the two differ (${listed(v.fields, { title: 'title', text: 'text', gist: 'gist', questions: 'questions', tags: 'tags' })}): use "Point at ${v.target}" to accept what the base says, or correct the note there`,
+      gone_superseded: (v: PromoteValues) => `this note already became ${v.old}, which ${v.new} superseded: point at ${v.new} in the "Already there" field`,
+      gone_retired: (v: PromoteValues) => `this note already became ${v.old}, which was retired there: point at one in force in the "Already there" field`,
+      similar: (v: PromoteValues) => `the base has a similar note, ${v.target} (${v.title}): use "Point at ${v.target}" or tick "Create this one anyway"`,
+      near_component: (v: PromoteValues) => `component "${v.component}" is close to "${v.near}" of the base: tick "Create this one anyway" to create it with it`,
+      glossary: (v: PromoteValues) => `the glossary of the base already has the term "${v.term}": use "Already there" with ${v.target}`,
+    } as PromoteSentences,
+    promoteFailure: {
+      changed: () => 'it changed since the table was shown: show the table again',
+      changed_similar: (v: PromoteValues) => `the base now has the similar note ${v.target}: show the table again`,
+      base_write: (v: PromoteValues) => `the base ${v.base} did not take the write (no permission, its server refused it or did not answer); nothing changed in this project`,
+      end_failed: (v: PromoteValues) => `the rule is in the base as ${v.copy}, but the end here failed: show the table again to finish`,
+      end_erratum: (v: PromoteValues) => `the rule is in the base as ${v.copy}, but ${v.id} now has an erratum that is not in the text`,
+      end_warns: (v: PromoteValues) => `the rule is in the base as ${v.copy}, but the note here now has ${listed(v.keeps, { triggers: 'triggers', 'a check': 'a check', 'forbidden words': 'forbidden words' }) || 'nothing that warns by itself'}: show the table again to finish`,
+      promoted_elsewhere: (v: PromoteValues) => `the note went to ${whereTo(v)} meanwhile: retire ${v.copy}, the copy just made, in ${v.base}`,
+      promoted_elsewhere_point: (v: PromoteValues) => `the note went to ${whereTo(v)} meanwhile; ${v.copy} was already a note of the base and stays`,
+      no_such_base: (v: PromoteValues) => `no linked base is named ${v.base}`,
+      base_unread: (v: PromoteValues) => `The base ${v.base} was not consulted: there is no copy of it to read`,
+      as_invalid: (v: PromoteValues) => `"Already there" takes a note of the base, such as ${v.base}:N-0001`,
+    } as PromoteSentences,
+    promoteCopyFrom: (date: string) => `The base could not be updated; the copy in use is from ${date}.`,
+    promoteClosestWords: (note: string) => `closest there: ${note} (by its words)`,
+    promoteNoIndex: 'closest there: not looked for, the base has no index to ask',
+    promoteDid: {
+      create: (base: string) => `created in ${base}`,
+      point: (base: string) => `points at the note of ${base}`,
+      finish: (base: string) => `was already created in ${base}`,
+    },
+    promoteKeptHere: 'kept here as one line pointing there',
+    promoteRetiredHere: 'retired here',
+    promotePassed: (why: string) => `passed anyway: ${why}`,
+    promoteForce: 'Create this one anyway',
     promotePointAt: (id: string) => `Point at ${id}`,
     promoteAs: 'Already there',
     promoteAsApply: 'Use this one',

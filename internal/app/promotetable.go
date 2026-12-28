@@ -46,8 +46,10 @@ type PromoteBaseNote struct {
 
 // PromoteRefusal is one reason a row is not taken; Force says --force passes it.
 type PromoteRefusal struct {
-	Text  string `json:"text"`
-	Force bool   `json:"force"`
+	Code   string            `json:"code"`
+	Values map[string]string `json:"values,omitempty"`
+	Text   string            `json:"text"`
+	Force  bool              `json:"force"`
 }
 
 // PromoteRow is one note of the table.
@@ -84,6 +86,8 @@ func (r PromoteRow) Blocked() bool {
 // PromoteTable is the table for one base.
 type PromoteTable struct {
 	Base string `json:"base"`
+	// CopyFrom is the date of the copy read when it could not be updated.
+	CopyFrom string `json:"copy_from,omitempty"`
 	// Notice is what must be said of the copy of the base read; "" when current.
 	Notice string       `json:"notice,omitempty"`
 	Rows   []PromoteRow `json:"rows"`
@@ -189,6 +193,18 @@ func (p promotion) differsRefusal(n store.Note, fields []string) string {
 	return fmt.Sprintf("%s was already created from this note and the two differ (%s): point at it with --as %s to accept what the base says, or correct it there and run the command again", q, strings.Join(fields, ", "), q)
 }
 
+func (p promotion) differsValues(n store.Note, fields []string) map[string]string {
+	return map[string]string{"target": p.base.Name + ":" + n.ID, "fields": strings.Join(fields, ",")}
+}
+
+func (p promotion) goneValues(n store.Note) (string, map[string]string) {
+	q := p.base.Name + ":"
+	if n.SupersededBy != "" {
+		return "gone_superseded", map[string]string{"old": q + n.ID, "new": q + n.SupersededBy}
+	}
+	return "gone_retired", map[string]string{"old": q + n.ID}
+}
+
 // goneRefusal is why a note of the base made from this one, no longer in force,
 // is not used again.
 func (p promotion) goneRefusal(n store.Note) string {
@@ -228,6 +244,9 @@ func PromoteRows(repoDir, projDir string, notes []PromoteNote, to string) (Promo
 		return PromoteTable{}, err
 	}
 	out := PromoteTable{Base: to, Notice: b.Notice, Rows: []PromoteRow{}}
+	if b.Notice != "" {
+		out.CopyFrom = CopyDate(b.SyncedAt)
+	}
 	for _, req := range notes {
 		req.ID = domain.CanonicalID(req.ID)
 		if slices.ContainsFunc(out.Rows, func(r PromoteRow) bool { return r.ID == req.ID }) {
@@ -333,15 +352,22 @@ func (p promotion) warns(n store.Note, marks []lint.EnforceMark) (notSent, keeps
 func (p promotion) fill(row *PromoteRow, as string, baseNotes []store.Note, use map[string]map[string]int, marks []lint.EnforceMark) error {
 	n, err := p.load(row.ID)
 	if errors.Is(err, store.ErrNotFound) {
-		row.Refusals = append(row.Refusals, PromoteRefusal{Text: "no such note in this project"})
+		row.Refusals = append(row.Refusals, PromoteRefusal{Code: "not_found", Text: "no such note in this project"})
 		return nil
 	}
 	if err != nil {
 		return err
 	}
 	row.Title, row.Sum = n.Title, n.sum()
-	refuse := func(force bool, format string, args ...any) {
-		row.Refusals = append(row.Refusals, PromoteRefusal{fmt.Sprintf(format, args...), force})
+	refuse := func(force bool, code string, values map[string]string, format string, args ...any) {
+		row.Refusals = append(row.Refusals, PromoteRefusal{code, values, fmt.Sprintf(format, args...), force})
+	}
+	val := func(kv ...string) map[string]string {
+		m := map[string]string{}
+		for i := 0; i < len(kv); i += 2 {
+			m[kv[i]] = kv[i+1]
+		}
+		return m
 	}
 	byID := func(id string) *PromoteBaseNote {
 		i := slices.IndexFunc(baseNotes, func(o store.Note) bool { return o.ID == id })
@@ -360,16 +386,16 @@ func (p promotion) fill(row *PromoteRow, as string, baseNotes []store.Note, use 
 	}
 	switch {
 	case n.State != domain.NoteActive && n.SupersededBy != "":
-		refuse(false, "superseded by %s: only a note in force is promoted", n.SupersededBy)
+		refuse(false, "superseded", val("by", n.SupersededBy), "superseded by %s: only a note in force is promoted", n.SupersededBy)
 	case n.State != domain.NoteActive:
-		refuse(false, "retired: only a note in force is promoted")
+		refuse(false, "retired", nil, "retired: only a note in force is promoted")
 	case n.PromotedTo != nil:
-		refuse(false, "already promoted to %s", BaseRefLabel(p.projDir, *n.PromotedTo))
+		refuse(false, "already_promoted", refValues(p.projDir, *n.PromotedTo, val()), "already promoted to %s", BaseRefLabel(p.projDir, *n.PromotedTo))
 	}
 	if open, err := p.openErratum(n.ID); err != nil {
 		return err
 	} else if open {
-		refuse(false, "it has an erratum that is not in the text, so the base would publish the wrong version: put the corrected text in a file, run cerne note supersede %s with --file and --reason, and promote the successor, which keeps the mark", n.ID)
+		refuse(false, "erratum", val("id", n.ID), "it has an erratum that is not in the text, so the base would publish the wrong version: put the corrected text in a file, run cerne note supersede %s with --file and --reason, and promote the successor, which keeps the mark", n.ID)
 	}
 
 	inForce, gone := p.created(baseNotes, n.ID)
@@ -378,9 +404,9 @@ func (p promotion) fill(row *PromoteRow, as string, baseNotes []store.Note, use 
 		row.Action = PromotePoint
 		switch t := byID(as); {
 		case t == nil:
-			refuse(false, "%s:%s is not a note of %s", p.base.Name, as, p.base.Name)
+			refuse(false, "as_unknown", val("target", p.base.Name+":"+as), "%s:%s is not a note of %s", p.base.Name, as, p.base.Name)
 		case !slices.ContainsFunc(baseNotes, func(o store.Note) bool { return o.ID == as && o.State == domain.NoteActive }):
-			refuse(false, "%s is no longer in force in %s", t.ID, p.base.Name)
+			refuse(false, "as_gone", val("target", t.ID), "%s is no longer in force in %s", t.ID, p.base.Name)
 		default:
 			row.Target = t
 		}
@@ -393,10 +419,11 @@ func (p promotion) fill(row *PromoteRow, as string, baseNotes []store.Note, use 
 			return err
 		}
 		if len(diff) > 0 {
-			refuse(false, "%s", p.differsRefusal(inForce[0], diff))
+			refuse(false, "differs", p.differsValues(inForce[0], diff), "%s", p.differsRefusal(inForce[0], diff))
 		}
 	case len(gone) > 0:
-		refuse(false, "%s", p.goneRefusal(gone[len(gone)-1]))
+		code, values := p.goneValues(gone[len(gone)-1])
+		refuse(false, code, values, "%s", p.goneRefusal(gone[len(gone)-1]))
 	}
 
 	for _, o := range similarNotes(baseNotes, n.Title, nil) {
@@ -409,17 +436,17 @@ func (p promotion) fill(row *PromoteRow, as string, baseNotes []store.Note, use 
 	}
 	if row.Action == PromoteCreate {
 		if len(row.Similar) > 0 {
-			refuse(true, "similar to %s (%s): point at it with --as %s, or create this one anyway with --force", row.Similar[0].ID, row.Similar[0].Title, row.Similar[0].ID)
+			refuse(true, "similar", val("target", row.Similar[0].ID, "title", row.Similar[0].Title), "similar to %s (%s): point at it with --as %s, or create this one anyway with --force", row.Similar[0].ID, row.Similar[0].Title, row.Similar[0].ID)
 		}
 		for _, c := range n.Components {
 			var near *NearComponentError
 			if errors.As(checkNear([]string{c}, use), &near) {
-				refuse(true, "component %q is close to %q of %s: --force creates the note with it anyway", near.Component, near.Near, p.base.Name)
+				refuse(true, "near_component", val("component", near.Component, "near", near.Near), "component %q is close to %q of %s: --force creates the note with it anyway", near.Component, near.Near, p.base.Name)
 			}
 		}
 		if slices.Contains(n.Components, domain.GlossaryComponent) {
 			if taken := glossaryTaken(baseNotes, n.Title); taken != "" {
-				refuse(false, "the glossary of %s already has the term %q (%s:%s): point at it with --as %s:%s", p.base.Name, n.Title, p.base.Name, taken, p.base.Name, taken)
+				refuse(false, "glossary", val("term", n.Title, "target", p.base.Name+":"+taken), "the glossary of %s already has the term %q (%s:%s): point at it with --as %s:%s", p.base.Name, n.Title, p.base.Name, taken, p.base.Name, taken)
 			}
 		}
 	}
