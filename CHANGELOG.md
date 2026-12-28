@@ -26,7 +26,9 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
 
 - `cerne hook install`, `cerne update` and the automatic renewal delete
   `.github/extensions/cerne/extension.mjs` when it is a copy cerne published and
-  git does not track it. If git tracks it, delete it yourself and commit:
+  git does not track it. If git tracks the project's Copilot hooks, the
+  automatic renewal skips them, and the file stays until `cerne hook install`
+  or `cerne update`. If git tracks the extension, delete it yourself and commit:
   `git rm .github/extensions/cerne/extension.mjs`.
 
 ## [0.23.1] - 2026-12-27
