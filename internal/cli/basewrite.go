@@ -1,0 +1,56 @@
+package cli
+
+import (
+	"errors"
+	"fmt"
+	"slices"
+
+	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
+
+	"github.com/henriquesakata/cerne/internal/domain"
+	"github.com/henriquesakata/cerne/internal/project"
+)
+
+// The refusal of a write to an id of a linked base (F-0763).
+
+// errLinkedBaseID refuses a command that is not a read on an id of a base.
+var errLinkedBaseID = errors.New("an id of a linked base")
+
+// refuseBaseWrite is the one gate of a write to an id of a linked base: any
+// command but the reads that takes such an id as an argument or a flag value.
+// A project that links no base is left as it was.
+func refuseBaseWrite(cmd *cobra.Command, args []string) error {
+	if cmd.Parent() == cmd.Root() && (cmd.Name() == "show" || cmd.Name() == "search") {
+		return nil
+	}
+	values := slices.Clone(args)
+	cmd.Flags().Visit(func(f *pflag.Flag) {
+		if s, ok := f.Value.(pflag.SliceValue); ok {
+			values = append(values, s.GetSlice()...)
+		} else if f.Name != "dir" {
+			values = append(values, f.Value.String())
+		}
+	})
+	for _, v := range values {
+		name, id, ok := domain.BaseIDArgument(v)
+		if !ok {
+			continue
+		}
+		dir := "."
+		if f := cmd.Flag("dir"); f != nil && f.Value.String() != "" {
+			dir = f.Value.String()
+		}
+		bases, err := project.LinkedBases(dir)
+		if err != nil || len(bases) == 0 {
+			return nil
+		}
+		i := slices.IndexFunc(bases, func(b project.LinkedBase) bool { return b.Name == name })
+		if i < 0 {
+			return fmt.Errorf("%w: %s:%s: this project links no base named %s, and it writes only its own ids", errLinkedBaseID, name, id, name)
+		}
+		return fmt.Errorf("%w: %s:%s belongs to the base %s, which this project only reads: nothing was written. Do it in the project that owns it (backend %s): run the command there, with %s. To read it here: 'cerne show %s:%s'",
+			errLinkedBaseID, name, id, name, backendForDisplay(bases[i].Backend), id, name, id)
+	}
+	return nil
+}
