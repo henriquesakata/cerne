@@ -83,3 +83,51 @@ func TestBaseIDInTheOtherLintReaders(t *testing.T) {
 		t.Errorf("criterion marks: %v", got)
 	}
 }
+
+// F-0766 crit. 1: a swapped glossary term is reported line by line, and a line
+// that cites the base's note of the same number is not one of them.
+func TestBaseIDIsNotALineOfASwappedTerm(t *testing.T) {
+	dir := sameIDs(t, "use N-0001 here\nand plat:N-0001 there\n")
+	now := time.Now().UTC()
+	for _, n := range []store.Note{
+		{ID: "N-0001", Title: "old term", State: domain.NoteSuperseded, SupersededBy: "N-0002", Components: []string{domain.GlossaryComponent}, CreatedAt: now},
+		{ID: "N-0002", Title: "new term", State: domain.NoteActive, Components: []string{domain.GlossaryComponent}, CreatedAt: now},
+	} {
+		if err := store.SaveNote(dir, n); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got := ruleFindings(t, dir, RuleRefToSuperseded)
+	if len(got) != 1 || got[0].Line != 1 {
+		t.Errorf("want line 1 alone, got %v", got)
+	}
+}
+
+// F-0766 crit. 1: the marker clears the project's mention; the base's id on an
+// unmarked line is not a second one.
+func TestBaseIDNeedsNoMarkerOfTheProjects(t *testing.T) {
+	dir := sameIDs(t, "N-0001 is history <!-- lint:ok-superseded N-0001 -->\nplat:N-0001 holds\n")
+	if got := ruleFindings(t, dir, RuleRefToSuperseded); len(got) != 0 {
+		t.Errorf("%v", got)
+	}
+}
+
+// F-0766 crit. 1: a delivered card that cites the base's decision keeps none
+// of this project's in force.
+func TestBaseIDKeepsNoDecisionAlive(t *testing.T) {
+	dir, old := t.TempDir(), time.Now().UTC().Add(-400*24*time.Hour)
+	for _, err := range []error{
+		store.SaveFeature(dir, store.Feature{ID: "F-0001", Title: "Rejected", State: domain.StateRejected, CreatedAt: old, UpdatedAt: old}),
+		store.SaveFeature(dir, store.Feature{ID: "F-0002", Title: "Delivered", State: domain.StateDone, CreatedAt: old, UpdatedAt: old}),
+		store.SaveDecision(dir, store.Decision{ID: "D-0001", Title: "Old", State: domain.DecisionActive, Facets: []string{"code"}, CreatedAt: old, UpdatedAt: old}),
+	} {
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	writeDoc(t, dir, "content/features/F-0001/spec.md", "follows D-0001\n")
+	writeDoc(t, dir, "content/features/F-0002/spec.md", "follows plat:D-0001\n")
+	if got := ruleFindings(t, dir, RuleStaleDecision); len(got) != 1 {
+		t.Errorf("want D-0001 stale, got %v", got)
+	}
+}
