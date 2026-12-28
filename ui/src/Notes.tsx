@@ -24,6 +24,11 @@ import {
   harvestTake,
   type HarvestItem,
   mergeNotes,
+  promoteNotes,
+  promoteTable,
+  type PromoteResult,
+  type PromoteRow,
+  type PromoteTable,
   saveNoteForbid,
   type Note,
   type NoteDelivery,
@@ -58,6 +63,7 @@ export default function Notes({ undelivered: onlyAtStart = false }: { undelivere
   const [mergedId, setMergedId] = useState('')
   const [onlyUndelivered, setOnlyUndelivered] = useState(onlyAtStart)
   const [onlyUnreviewed, setOnlyUnreviewed] = useState(false)
+  const [onlyCandidates, setOnlyCandidates] = useState(false)
   const { t } = useT()
 
   // Filter options are derived from every loaded note (not the filtered set), so
@@ -80,8 +86,11 @@ export default function Notes({ undelivered: onlyAtStart = false }: { undelivere
     setSelComponents(new Set())
     setOnlyUndelivered(false)
     setOnlyUnreviewed(false)
+    setOnlyCandidates(false)
   }
-  const hasFilter = selFacets.size > 0 || selComponents.size > 0 || onlyUndelivered || onlyUnreviewed
+  const hasFilter = selFacets.size > 0 || selComponents.size > 0 || onlyUndelivered || onlyUnreviewed || onlyCandidates
+  const candidates = load.data?.note_candidates ?? {}
+  const bases = load.data?.linked_bases ?? []
   const undelivered = new Set(load.data?.undelivered_notes ?? [])
   const unreviewed = new Set(load.data?.unreviewed_notes ?? [])
   const hasOptions = allFacets.length > 0 || allComponents.length > 0
@@ -91,7 +100,7 @@ export default function Notes({ undelivered: onlyAtStart = false }: { undelivere
   const matches = (n: Note): boolean => {
     const fOk = selFacets.size === 0 || (n.facets ?? []).some((f) => selFacets.has(f))
     const cOk = selComponents.size === 0 || (n.components ?? []).some((c) => selComponents.has(c))
-    return fOk && cOk && (!onlyUndelivered || undelivered.has(n.id)) && (!onlyUnreviewed || unreviewed.has(n.id))
+    return fOk && cOk && (!onlyUndelivered || undelivered.has(n.id)) && (!onlyUnreviewed || unreviewed.has(n.id)) && (!onlyCandidates || n.id in candidates)
   }
   const delivered = load.data?.note_deliveries ?? {}
   const countOf = (n: Note) => delivered[n.id]?.deliveries ?? 0
@@ -115,6 +124,14 @@ export default function Notes({ undelivered: onlyAtStart = false }: { undelivere
         {t.notes.counts(shown.length)}{hasFilter && t.common.ofTotal(notes.length)}
       </p>
       <HarvestPanel />
+      {bases.length > 0 && (
+        <PromotePanel
+          bases={bases}
+          notes={notes.filter((n) => n.state === 'active' && (n.id in candidates || picked.has(n.id)))}
+          candidates={candidates}
+          onDone={() => void load.reload()}
+        />
+      )}
       <DreamingButton />
       <label className="note-sort">
         {t.notes.sortLabel}{' '}
@@ -140,6 +157,12 @@ export default function Notes({ undelivered: onlyAtStart = false }: { undelivere
         />{' '}
         {t.notes.unreviewedFilter}
       </label>
+      {Object.keys(candidates).length > 0 && (
+        <label className="note-sort">
+          <input type="checkbox" checked={onlyCandidates} onChange={(e) => setOnlyCandidates(e.target.checked)} />{' '}
+          {t.notes.candidateFilter}
+        </label>
+      )}
       {hasOptions && (
         <div className="note-filter">
           {allFacets.length > 0 && (
@@ -228,6 +251,7 @@ export default function Notes({ undelivered: onlyAtStart = false }: { undelivere
                       <span className="card-id">{n.id}</span>
                       <span className="entity-title">{n.title}</span>
                       {unreviewed.has(n.id) && <span className="chip chip-unreviewed">{t.notes.unreviewedMark}</span>}
+                      {n.id in candidates && <span className="chip">{t.notes.candidateMark(candidates[n.id])}</span>}
                       {n.superseded_by && (
                         <span className="card-superseded-by">→ {n.superseded_by}</span>
                       )}
@@ -713,5 +737,210 @@ function DreamingButton() {
         {!!n && <Waiting n={n} />}
       </a>
     </p>
+  )
+}
+
+// PromotePanel is the Notes tab's "Promote to a linked base" (F-0767): the
+// candidates (and the notes ticked in the list), the table of 'cerne note
+// promote' and one confirmation. What is sent back is the table on the screen,
+// so a row that changed since is refused.
+function PromotePanel({
+  bases,
+  notes,
+  candidates,
+  onDone,
+}: {
+  bases: string[]
+  notes: Note[]
+  candidates: Record<string, string>
+  onDone: () => void
+}) {
+  const { t } = useT()
+  const [open, setOpen] = useState(false)
+  const [to, setTo] = useState(bases[0])
+  const [left, setLeft] = useState<Set<string>>(() => new Set())
+  const [as, setAs] = useState<Record<string, string>>({})
+  const [table, setTable] = useState<PromoteTable | null>(null)
+  const [force, setForce] = useState(false)
+  const [results, setResults] = useState<PromoteResult[] | null>(null)
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  // A candidate for another base is listed only under its own.
+  const listed = notes.filter((n) => !candidates[n.id] || candidates[n.id] === to || !bases.includes(candidates[n.id]))
+  const chosen = listed.filter((n) => !left.has(n.id))
+
+  const run = async (act: () => Promise<void>) => {
+    setBusy(true)
+    setError('')
+    try {
+      await act()
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+  const show = (pointed: Record<string, string>) =>
+    run(async () => {
+      setAs(pointed)
+      setResults(null)
+      const out = await promoteTable(to, chosen.map((n) => ({ id: n.id, ...(pointed[n.id] ? { as: pointed[n.id] } : {}) })))
+      setTable(out.ok ? out.table : null)
+      if (!out.ok) setError(out.error)
+    })
+  const confirm = () =>
+    run(async () => {
+      if (!table) return
+      const out = await promoteNotes(table, force)
+      if (!out.ok) return setError(out.error)
+      setResults(out.results)
+      setTable(null)
+      onDone()
+    })
+  const takes = (r: PromoteRow) => r.action !== 'done' && !(r.refusals ?? []).some((p) => !force || !p.force)
+  const count = table?.rows.filter(takes).length ?? 0
+
+  return (
+    <section className="harvest">
+      <button type="button" onClick={() => setOpen(!open)}>
+        {open ? t.notes.promoteClose : t.notes.promoteOpen}
+      </button>
+      {open && (
+        <>
+          <p className="muted">{t.notes.promoteIntro}</p>
+          <label className="note-sort">
+            {t.notes.promoteBase}{' '}
+            <select
+              value={to}
+              onChange={(e) => {
+                setTo(e.target.value)
+                setTable(null)
+                setAs({})
+              }}
+            >
+              {bases.map((b) => (
+                <option key={b} value={b}>{b}</option>
+              ))}
+            </select>
+          </label>
+          {listed.length === 0 && <p className="muted">{t.notes.promoteNone}</p>}
+          <ul className="harvest-notes">
+            {listed.map((n) => (
+              <li key={n.id}>
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={!left.has(n.id)}
+                    onChange={() => {
+                      toggleIn(setLeft)(n.id)
+                      setTable(null)
+                    }}
+                  />{' '}
+                  {n.id} {n.title}
+                </label>
+              </li>
+            ))}
+          </ul>
+          <button type="button" disabled={busy || chosen.length === 0} onClick={() => void show(as)}>
+            {t.notes.promoteShow}
+          </button>
+          {table && (
+            <>
+              {table.notice && <p role="status" className="muted">{table.notice}</p>}
+              <ul className="entity-list">
+                {table.rows.map((r) => (
+                  <PromoteRowView key={r.id} base={table.base} row={r} force={force} busy={busy} onPoint={(target) => void show({ ...as, [r.id]: target })} />
+                ))}
+              </ul>
+              <label className="note-sort">
+                <input type="checkbox" checked={force} onChange={(e) => setForce(e.target.checked)} /> {t.notes.promoteForce}
+              </label>
+              <div className="forbid-actions">
+                <button type="button" className="forbid-primary" disabled={busy || count === 0} onClick={() => void confirm()}>
+                  {t.notes.promoteConfirm(count, table.base)}
+                </button>
+              </div>
+            </>
+          )}
+          {results && (
+            <ul role="status" className="harvest-notes">
+              {results.map((r) => (
+                <li key={r.id}>{r.error ? t.notes.promoteFailed(r.id, r.error) : r.line}</li>
+              ))}
+            </ul>
+          )}
+          {error && <p role="alert" className="form-error">{error}</p>}
+        </>
+      )}
+    </section>
+  )
+}
+
+// PromoteRowView is one note of the table, in the command's words.
+function PromoteRowView({
+  base,
+  row,
+  force,
+  busy,
+  onPoint,
+}: {
+  base: string
+  row: PromoteRow
+  force: boolean
+  busy: boolean
+  onPoint: (target: string) => void
+}) {
+  const { t } = useT()
+  const [other, setOther] = useState(row.as ?? '')
+  const target = row.target ? `${row.target.id}  ${row.target.title}`.trim() : ''
+  const action =
+    row.action === 'done'
+      ? t.notes.promoteDone(row.target?.id ?? '')
+      : row.action === 'finish'
+        ? t.notes.promoteFinish(base, target)
+        : row.action === 'point'
+          ? target && t.notes.promotePoint(base, target)
+          : row.title && t.notes.promoteCreate(base)
+  const words = t.notes.promoteWords as Record<string, string>
+  // "trigger bash:git push": the kind is a word of the screen, the rest is data.
+  const notSent = (s: string) => {
+    const kind = Object.keys(words).find((k) => s.startsWith(k + ' '))
+    return kind ? words[kind] + s.slice(kind.length) : s
+  }
+  const similar = row.similar?.[0]
+  return (
+    <li className="harvest-item">
+      <strong>{row.id}</strong> {row.title}
+      {action && <p className="harvest-reason">{action}</p>}
+      {row.title && row.action !== 'done' && (
+        <>
+          <p className="harvest-reason">
+            {similar ? t.notes.promoteClosest(`${similar.id}  ${similar.title}`) : t.notes.promoteNoClosest}
+          </p>
+          <p className="harvest-reason">
+            {row.keeps?.length ? t.notes.promoteKept(row.keeps.map((k) => words[k] ?? k).join(', ')) : t.notes.promoteRetired}
+          </p>
+          {!!row.not_sent?.length && <p className="harvest-reason promote-not-sent">{t.notes.promoteNotSent(row.not_sent.map(notSent).join(' · '))}</p>}
+          {!!row.only_here?.length && <p className="harvest-reason">{t.notes.promoteOnlyHere(row.only_here.join(' · '))}</p>}
+        </>
+      )}
+      {(row.refusals ?? []).map((p) => (
+        <p key={p.text} className="harvest-reason form-error">
+          {p.force && force ? t.notes.promotePassed(p.text) : t.notes.promoteRefused(p.text, p.force)}
+        </p>
+      ))}
+      {row.title && row.action !== 'done' && (
+        <div className="harvest-actions">
+          {similar && (
+            <button type="button" disabled={busy} onClick={() => onPoint(similar.id)}>{t.notes.promotePointAt(similar.id)}</button>
+          )}
+          <label className="harvest-field">
+            <span>{t.notes.promoteAs}</span>
+            <input value={other} placeholder={`${base}:N-0001`} onChange={(e) => setOther(e.target.value)} />
+          </label>
+          <button type="button" disabled={busy || other.trim() === (row.as ?? '')} onClick={() => onPoint(other.trim())}>{t.notes.promoteAsApply}</button>
+        </div>
+      )}
+    </li>
   )
 }

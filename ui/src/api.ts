@@ -136,6 +136,10 @@ export type StateResponse = {
   note_deliveries?: Record<string, { deliveries: number; last_delivery: string }>
   undelivered_notes?: string[]
   unreviewed_notes?: string[] // F-0622: active notes an agent wrote that no person kept
+  // F-0767: by note id, the linked base an active note is marked for, and the
+  // bases there are to promote to; only `cerne ui` acts on them.
+  note_candidates?: Record<string, string>
+  linked_bases?: string[]
   capabilities?: Capability[] // F-0188 (ausente em servidor antigo)
   // F-0195: marcadores [ESCLARECER] abertos por entidade viva, derivados dos
   // docs a cada request. Só entidades com pendência; ausente em servidor antigo.
@@ -1720,6 +1724,65 @@ export async function harvestLeave(file: string): Promise<SaveOutcome> {
   })
   if (!r.ok) return { ok: false, error: await errorMessage(r) }
   return { ok: true }
+}
+
+// The table of 'cerne note promote' (F-0767): what promoting would do.
+export interface PromoteBaseNote {
+  id: string
+  title: string
+}
+
+export interface PromoteRow {
+  id: string
+  as?: string
+  title: string
+  action: 'create' | 'point' | 'finish' | 'done'
+  target?: PromoteBaseNote
+  similar?: PromoteBaseNote[]
+  keeps?: string[]
+  not_sent?: string[]
+  only_here?: string[]
+  refusals?: { text: string; force: boolean }[]
+  sum?: string
+}
+
+export interface PromoteTable {
+  base: string
+  notice?: string
+  rows: PromoteRow[]
+}
+
+export interface PromoteResult {
+  id: string
+  line?: string
+  error?: string
+}
+
+async function postPromote<T>(path: string, body: unknown): Promise<{ ok: true; body: T } | { ok: false; error: string }> {
+  const r = await fetch(`${base()}/notes/${path}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  })
+  if (!r.ok) return { ok: false, error: await errorMessage(r) }
+  return { ok: true, body: (await r.json()) as T }
+}
+
+export async function promoteTable(
+  to: string,
+  notes: { id: string; as?: string }[],
+): Promise<{ ok: true; table: PromoteTable } | { ok: false; error: string }> {
+  const out = await postPromote<PromoteTable>('promote/table', { to, notes })
+  return out.ok ? { ok: true, table: out.body } : out
+}
+
+// promoteNotes sends back the table the person saw: a row that changed is refused.
+export async function promoteNotes(
+  table: PromoteTable,
+  force: boolean,
+): Promise<{ ok: true; results: PromoteResult[] } | { ok: false; error: string }> {
+  const out = await postPromote<{ results: PromoteResult[] }>('promote', { table, force })
+  return out.ok ? { ok: true, results: out.body.results } : out
 }
 
 // mergeNotes funde notas ativas numa nota nova (POST /api/notes/merge, F-0574):
