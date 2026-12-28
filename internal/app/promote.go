@@ -192,15 +192,17 @@ func (p promotion) take(row, was PromoteRow, force bool, by DocAuthor) (string, 
 		return "", err
 	}
 	qualified := p.base.Name + ":" + target.ID
-	if err := p.end(n, target, len(row.Keeps) > 0); err != nil {
+	if err := p.end(n, target, row.Keeps); err != nil {
 		return "", fmt.Errorf("the rule is in the base as %s, the end here failed; run the command again: %w", qualified, err)
 	}
 	return qualified, nil
 }
 
 // end is what happens to the project's note once target is published: retired
-// with its address, or, when it warns by itself, one line pointing at it.
-func (p promotion) end(seen promoted, target store.Note, keep bool) error {
+// with its address, or, when it warns by itself, one line pointing at it. It
+// reads the note's errata and warnings as they are now, under the project's
+// lock; shown is what the table said keeps it in force.
+func (p promotion) end(seen promoted, target store.Note, shown []string) error {
 	ref := baseRef(p.projDir, p.base)
 	ref.ID = target.ID
 	err := mutateAndSnapshotLatest(p.repoDir, p.projDir, func() (string, error) {
@@ -214,13 +216,30 @@ func (p promotion) end(seen promoted, target store.Note, keep bool) error {
 		if n.State != domain.NoteActive || n.PromotedTo != nil || n.sum() != seen.sum() {
 			return "", ErrPromoteChanged
 		}
+		if open, err := p.openErratum(n.ID); err != nil {
+			return "", err
+		} else if open {
+			return "", fmt.Errorf("%w: %s now has an erratum that is not in the text", ErrPromoteChanged, n.ID)
+		}
+		marks, err := p.marks()
+		if err != nil {
+			return "", err
+		}
+		_, keeps := p.warns(n.Note, marks)
+		if !slices.Equal(keeps, shown) {
+			has := "nothing that warns by itself"
+			if len(keeps) > 0 {
+				has = strings.Join(keeps, ", ")
+			}
+			return "", fmt.Errorf("%w: %s now has %s, so what happens to it here is not what was shown", ErrPromoteChanged, n.ID, has)
+		}
 		note := n.Note
 		note.PromotedTo, note.CandidateFor = &ref, nil
 		if err := store.AppendEvent(p.repoDir, domain.NewEvent(note.ID, "note.promoted",
 			map[string]string{"backend": ref.Backend, "branch": ref.Branch, "id": ref.ID}, EventActor())); err != nil {
 			return "", err
 		}
-		if !keep {
+		if len(keeps) == 0 {
 			if err := retireNote(p.repoDir, note, domain.NoteSuperseded, "", "promoted to a linked base"); err != nil {
 				return "", err
 			}

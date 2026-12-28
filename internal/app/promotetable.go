@@ -216,9 +216,9 @@ func PromoteRows(repoDir, projDir string, notes []PromoteNote, to string) (Promo
 	if err != nil {
 		return PromoteTable{}, err
 	}
-	marks, err := EnforceMarks(p.projDir)
-	if _, notGit := enforceGit(p.projDir, "rev-parse", "--git-dir"); err != nil && notGit == nil {
-		return PromoteTable{}, err // a check missed would retire a note that warns
+	marks, err := p.marks()
+	if err != nil {
+		return PromoteTable{}, err
 	}
 	out := PromoteTable{Base: to, Notice: b.Notice, Rows: []PromoteRow{}}
 	for _, req := range notes {
@@ -263,6 +263,49 @@ func (n promoted) sum() string {
 		strings.Join(n.Components, ","), n.Gist, strings.Join(n.Questions, "\n")}, "\x00")))
 }
 
+// openErratum reports an erratum of note id that is not in its text.
+func (p promotion) openErratum(id string) (bool, error) {
+	errata, err := store.LoadErrata(p.repoDir, id)
+	return err == nil && withoutFrontmatter(errata) != "", err
+}
+
+// marks are the check marks of the project's code; a directory that is no git
+// repository has none. A check missed would retire a note that warns.
+func (p promotion) marks() ([]lint.EnforceMark, error) {
+	marks, err := EnforceMarks(p.projDir)
+	if _, notGit := enforceGit(p.projDir, "rev-parse", "--git-dir"); err != nil && notGit == nil {
+		return nil, err
+	}
+	return marks, nil
+}
+
+// warns is how note n warns by itself in the project: notSent what stays
+// behind, keeps what holds it in force here.
+func (p promotion) warns(n store.Note, marks []lint.EnforceMark) (notSent, keeps []string) {
+	for _, w := range n.When {
+		if w != domain.TriggerSubject {
+			notSent = append(notSent, "trigger "+w)
+		}
+	}
+	if len(notSent) > 0 {
+		keeps = append(keeps, "triggers")
+	}
+	enforced := Enforcements(p.repoDir, p.projDir, n.ID, marks)
+	for _, e := range enforced {
+		notSent = append(notSent, "check "+e.File)
+	}
+	if len(enforced) > 0 {
+		keeps = append(keeps, "a check")
+	}
+	for _, w := range n.Forbid {
+		notSent = append(notSent, "forbidden word "+w)
+	}
+	if len(n.Forbid) > 0 {
+		keeps = append(keeps, "forbidden words")
+	}
+	return notSent, keeps
+}
+
 // fill completes row, gathering every reason against it rather than the first.
 func (p promotion) fill(row *PromoteRow, as string, baseNotes []store.Note, use map[string]map[string]int, marks []lint.EnforceMark) error {
 	n, err := p.load(row.ID)
@@ -300,11 +343,9 @@ func (p promotion) fill(row *PromoteRow, as string, baseNotes []store.Note, use 
 	case n.PromotedTo != nil:
 		refuse(false, "already promoted to %s", BaseRefLabel(p.projDir, *n.PromotedTo))
 	}
-	errata, err := store.LoadErrata(p.repoDir, n.ID)
-	if err != nil {
+	if open, err := p.openErratum(n.ID); err != nil {
 		return err
-	}
-	if withoutFrontmatter(errata) != "" {
+	} else if open {
 		refuse(false, "it has an erratum that is not in the text, so the base would publish the wrong version: put the corrected text in a file, run cerne note supersede %s with --file and --reason, and promote the successor, which keeps the mark", n.ID)
 	}
 
@@ -357,27 +398,7 @@ func (p promotion) fill(row *PromoteRow, as string, baseNotes []store.Note, use 
 		}
 	}
 
-	enforced := Enforcements(p.repoDir, p.projDir, n.ID, marks)
-	for _, w := range n.When {
-		if w != domain.TriggerSubject {
-			row.NotSent = append(row.NotSent, "trigger "+w)
-		}
-	}
-	if len(row.NotSent) > 0 {
-		row.Keeps = append(row.Keeps, "triggers")
-	}
-	for _, e := range enforced {
-		row.NotSent = append(row.NotSent, "check "+e.File)
-	}
-	if len(enforced) > 0 {
-		row.Keeps = append(row.Keeps, "a check")
-	}
-	for _, w := range n.Forbid {
-		row.NotSent = append(row.NotSent, "forbidden word "+w)
-	}
-	if len(n.Forbid) > 0 {
-		row.Keeps = append(row.Keeps, "forbidden words")
-	}
+	row.NotSent, row.Keeps = p.warns(n.Note, marks)
 	for _, id := range n.Informs {
 		row.NotSent = append(row.NotSent, "link "+id)
 	}

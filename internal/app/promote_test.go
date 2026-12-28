@@ -4,8 +4,11 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
+	"time"
 
+	"github.com/henriquesakata/cerne/internal/domain"
 	"github.com/henriquesakata/cerne/internal/gitback"
 	"github.com/henriquesakata/cerne/internal/project"
 	"github.com/henriquesakata/cerne/internal/store"
@@ -180,4 +183,77 @@ func TestPromoteWriteRefusesADifferentNoteOfTheSameOrigin(t *testing.T) {
 	if n, err := store.LoadNote(a.repo, "N-0001"); err != nil || n.PromotedTo != nil {
 		t.Fatalf("%+v %v", n, err)
 	}
+}
+
+// F-0767 crit. 8, 9: what lands on the note while the base is being written is
+// seen by the end in the project: an erratum refuses it, and what now warns by
+// itself keeps it. The rule is in the base by then, and the next run finishes.
+func TestPromoteEndReadsTheNoteAsItIs(t *testing.T) {
+	for _, c := range []struct {
+		name, says string
+		change     func(t *testing.T, p promoting)
+		keeps      bool
+	}{
+		{name: "erratum", says: "erratum", change: func(t *testing.T, p promoting) {
+			p.write(t, func() error { return store.AppendErrata(p.repo, "N-0001", "not so", "human", time.Now()) })
+		}},
+		{name: "trigger", says: "triggers", keeps: true, change: func(t *testing.T, p promoting) {
+			p.edit(t, func(n *store.Note) { n.When = []string{"bash:git push"} })
+		}},
+		{name: "forbidden word", says: "forbidden words", keeps: true, change: func(t *testing.T, p promoting) {
+			p.edit(t, func(n *store.Note) { n.Forbid = []string{"parcel"} })
+		}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			promoteSetup(t)
+			base := newLinkedOwner(t, "platform rule")
+			a := newPromoting(t, newLinkedOwner(t, "timeouts everywhere"), base)
+			seen := a.table(t)
+			reconcileHookBeforePush = func(int) {
+				reconcileHookBeforePush = nil
+				c.change(t, a)
+			}
+			defer func() { reconcileHookBeforePush = nil }()
+			r := a.promote(t, seen)
+			if r.Err == nil || !strings.Contains(r.Err.Error(), "plat:N-0002") || !strings.Contains(r.Err.Error(), c.says) {
+				t.Fatalf("end: %+v", r)
+			}
+			if n, err := store.LoadNote(a.repo, "N-0001"); err != nil || n.State != domain.NoteActive || n.PromotedTo != nil {
+				t.Fatalf("%+v %v", n, err)
+			}
+			if !c.keeps {
+				return
+			}
+			again := a.table(t)
+			if again.Rows[0].Action != PromoteFinish || len(again.Rows[0].Keeps) != 1 {
+				t.Fatalf("table: %+v", again.Rows[0])
+			}
+			if r := a.promote(t, again); r.Err != nil || !r.Kept {
+				t.Fatalf("finish: %+v", r)
+			}
+			if n, err := store.LoadNote(a.repo, "N-0001"); err != nil || n.State != domain.NoteActive || n.PromotedTo == nil {
+				t.Fatalf("%+v %v", n, err)
+			}
+		})
+	}
+}
+
+// write is a change of the project's backend by someone else.
+func (p promoting) write(t *testing.T, fn func() error) {
+	t.Helper()
+	if err := mutateAndSnapshotLatest(p.repo, p.dir, func() (string, error) { return "test: change", fn() }); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func (p promoting) edit(t *testing.T, change func(n *store.Note)) {
+	t.Helper()
+	p.write(t, func() error {
+		n, err := store.LoadNote(p.repo, "N-0001")
+		if err != nil {
+			return err
+		}
+		change(&n)
+		return store.SaveNote(p.repo, n)
+	})
 }
