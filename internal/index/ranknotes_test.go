@@ -26,6 +26,11 @@ func TestRankNotes(t *testing.T) {
 		}
 		writeContent(t, repoDir, "content/notes/"+id+".md", "# "+title+"\n\n"+body+"\n")
 	}
+	// A question of a note is not read by the ranking.
+	if err := store.SaveNote(repoDir, store.Note{ID: "N-0005", Title: "Sem nada", State: domain.NoteActive, CreatedAt: now, Questions: []string{"estorno do cpf com máscara?"}}); err != nil {
+		t.Fatal(err)
+	}
+	writeContent(t, repoDir, "content/notes/N-0005.md", "# Sem nada\n")
 	filler := strings.Repeat("lorem ipsum dolor ", 200)
 	note("N-0001", "Painel", "estorno cpf máscara "+filler, domain.NoteActive)
 	note("N-0002", "Estorno do cpf", "curto", domain.NoteActive)

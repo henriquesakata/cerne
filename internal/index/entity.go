@@ -495,8 +495,9 @@ var noteScoresSQL = fmt.Sprintf(`SELECT entity_id, -bm25(docs, 1.0, 0, 0, 0, %g,
 
 // RankNotes is every active note that holds one of the first maxTerms words of
 // query, by the bm25 of its best document, in one query (F-0765); terms are
-// those words. The questions are not read. The index is opened read-only,
-// never built: a missing one answers nothing.
+// those words. The questions weigh nothing, so a note matched by them alone is
+// left out: a column filter on the MATCH says the same four times slower. The
+// index is opened read-only, never built: a missing one answers nothing.
 func RankNotes(dbPath, query string, maxTerms int) (notes []NoteScore, terms []string, err error) {
 	terms = searchTerms(query)
 	if len(terms) == 0 {
@@ -512,7 +513,7 @@ func RankNotes(dbPath, query string, maxTerms int) (notes []NoteScore, terms []s
 	for i, t := range terms {
 		parts[i] = termQuery(t)
 	}
-	rows, err := db.Query(noteScoresSQL, unasked+"("+strings.Join(parts, " OR ")+")")
+	rows, err := db.Query(noteScoresSQL, strings.Join(parts, " OR "))
 	if err != nil {
 		return nil, terms, wrapBusy(err)
 	}
@@ -523,7 +524,7 @@ func RankNotes(dbPath, query string, maxTerms int) (notes []NoteScore, terms []s
 		if err := rows.Scan(&n.ID, &n.Score); err != nil {
 			return nil, terms, err
 		}
-		if !seen[n.ID] { // its best document comes first
+		if n.Score > 0 && !seen[n.ID] { // its best document comes first
 			seen[n.ID] = true
 			notes = append(notes, n)
 		}
