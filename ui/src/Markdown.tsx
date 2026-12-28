@@ -509,9 +509,9 @@ export default function Markdown({
   const base = children.length - stripped.length
   const citedBase = (cited: string, name: string, alias?: string) => {
     const ref = refs?.[cited]
-    if (!ref) return { text: alias ? `${alias} (${cited})` : cited, title: t.vault.baseRef(cited, name) }
-    const where = ref.in_force ? name : `${name}, ${t.vault.baseGone}`
-    return { text: `${alias || ref.title} (${where})`, title: t.vault.baseRef(cited, name) }
+    // The full id stays in sight: it is what the reader hands to cerne show.
+    if (!ref) return { text: alias, title: t.vault.baseUnknown(name) }
+    return { text: alias || ref.title, gone: ref.in_force ? undefined : t.vault.baseGone, title: t.vault.baseRef(cited) }
   }
   return (
     <ChipContext.Provider value={{ onAnswer, onCorrect, chipNote }}>

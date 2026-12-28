@@ -36,7 +36,7 @@ describe('document pages show a cited rule of a linked base', () => {
     ['research', <ResearchDetail id="Q-0001" />],
   ])('%s', async (_, page) => {
     const { container } = render(<I18nProvider>{page}</I18nProvider>)
-    await waitFor(() => expect(container.querySelector('.wikilink-base')?.textContent).toBe('Use the mask input (plat)'))
+    await waitFor(() => expect(container.querySelector('.wikilink-base')?.textContent).toBe('Use the mask input (plat:N-0136)'))
   })
 
   it('the vault document carries them', async () => {

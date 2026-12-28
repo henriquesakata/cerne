@@ -29,21 +29,22 @@ function show(md: string, value: BaseRefs | undefined = refs) {
 
 describe('a wiki-link to a rule of a linked base (F-0766)', () => {
   // F-0766 crit. 2
-  it('shows the title and the base name, never a link to the local note', () => {
+  it('shows the title and the full id, never a link to the local note', () => {
     const { container, cited } = show('see [[plat:N-0136]], [[plat:n-0136|the mask]] and [[plat:D-0002]]')
     expect(cited.map((c) => c.textContent)).toEqual([
-      'Use the mask input (plat)',
-      'the mask (plat)',
-      'Old choice (plat, no longer in force)',
+      'Use the mask input (plat:N-0136)',
+      'the mask (plat:N-0136)',
+      'Old choice (plat:D-0002, no longer in force)',
     ])
-    expect(cited[0]).toHaveAttribute('title', 'plat:N-0136: in base plat, read it with cerne show')
+    expect(cited[0]).toHaveAttribute('title', 'Read it with: cerne show plat:N-0136')
     expect(container.querySelector('a')).toBeNull()
   })
 
   // F-0766 crit. 2
-  it('shows the full id without a copy', () => {
+  it('shows the full id, and does not say the base has it, without a copy', () => {
     const { container, cited } = show('[[plat:N-0136]] [[far:N-0001|the alias]]', {})
     expect(cited.map((c) => c.textContent)).toEqual(['plat:N-0136', 'the alias (far:N-0001)'])
+    expect(cited[0]).toHaveAttribute('title', 'Not in the local copy of base plat')
     expect(container.querySelector('a')).toBeNull()
   })
 
