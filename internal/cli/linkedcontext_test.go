@@ -32,7 +32,7 @@ func linkedCards(t *testing.T) (reader, plat linkedProj) {
 	for id, st := range map[string]domain.FeatureState{"F-0001": domain.StateInDevelopment, "F-0002": domain.StateApproved} {
 		writes = append(writes, func() error {
 			return store.SaveFeature(reader.repo, store.Feature{ID: id, Title: "Card " + id, State: st, Components: []string{"auth"}, CreatedAt: now, UpdatedAt: now})
-		}, writeIn(reader.repo, "content/features/"+id+"/spec.md", realDoc(id, "Spec.")),
+		}, writeIn(reader.repo, "content/features/"+id+"/spec.md", realDoc(id, "Mask the taxpayer number.")),
 			writeIn(reader.repo, "content/features/"+id+"/result.md", realDoc(id, "Result.")))
 	}
 	reader.save(t, writes...)
@@ -53,7 +53,7 @@ func TestContextLinkedFeedbackLoop(t *testing.T) {
 	baseHead := plat.head(t)
 
 	out := reader.ok(t, "context", "F-0001")
-	if !strings.Contains(out, "\nplat:N-9001  Mask the taxpayer number  · component auth\n") {
+	if !strings.Contains(out, "\nplat:N-9001  Mask the taxpayer number  · component auth, text: mask, taxpayer, number\n") {
 		t.Fatalf("context:\n%s", out)
 	}
 	if log := deliveryLog(t, reader.repo); !strings.Contains(log, `"note":"plat:N-9001","channel":"context","target":"F-0001","session":"s1","context":"component:auth","pack":true`) {
@@ -117,7 +117,7 @@ func TestContextLinkedJSON(t *testing.T) {
 	if err := json.Unmarshal([]byte(reader.ok(t, "context", "F-0002", "--json")), &p); err != nil {
 		t.Fatal(err)
 	}
-	want := app.LinkedItem{ID: "plat:N-9001", Base: "plat", Kind: "note", Title: "Mask the taxpayer number", State: "active", Why: "component auth"}
+	want := app.LinkedItem{ID: "plat:N-9001", Base: "plat", Kind: "note", Title: "Mask the taxpayer number", State: "active", Why: "component auth, text: mask, taxpayer, number"}
 	if len(p.Linked) != 1 || p.Linked[0] != want {
 		t.Errorf("linked = %+v", p.Linked)
 	}
@@ -172,7 +172,7 @@ func TestMCP_ContextLinked(t *testing.T) {
 	cs, _, stop := startMCP(t, reader.dir)
 	defer func() { _ = stop() }()
 	text := callTool(t, cs, "context", map[string]any{"id": "F-0002"})
-	for _, want := range []string{`"linked": [`, `"id": "plat:N-9001"`, `"base": "plat"`, `"why": "component auth"`} {
+	for _, want := range []string{`"linked": [`, `"id": "plat:N-9001"`, `"base": "plat"`, `"why": "component auth, text: mask, taxpayer, number"`} {
 		if !strings.Contains(text, want) {
 			t.Errorf("context tool lacks %s:\n%s", want, text)
 		}

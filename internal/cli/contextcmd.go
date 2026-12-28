@@ -50,8 +50,9 @@ func newContextCmd() *cobra.Command {
 			"left unread last. A linked note is never left out. " +
 			"A note whose rule a check enforces before the push ('cerne note check') comes only when linked: the package counts them and --all lists them in their rings. " +
 			"With linked bases ('cerne backend link'), up to five of their active notes follow in a block of their own, " +
-			"each id with the base's name: by the card's component or by the words of its title and problem, each line " +
-			"saying which; the project's rules hold first, then the bases in the configured order. The budget cuts this " +
+			"at most three of one base, each id with the base's name: those the base's index ranks best for the card's " +
+			"title and whole spec, each line saying the shared component and the words that matched; the project's rules " +
+			"hold first, then the bases in the configured order. The budget cuts this " +
 			"block before any ring. " +
 			"It closes with the counts of what shares a component and " +
 			"stays on demand. Past --budget (estimated tokens) the items of rings (d), (c) and (b) leave first, then " +
