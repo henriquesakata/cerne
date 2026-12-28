@@ -1,5 +1,6 @@
 import { Fragment, useEffect, useRef, useState } from 'react'
 import { decideDream, dreamRef, fetchDreamDecided, type DreamCard, type DreamDecision, type DreamProposal } from './api'
+import { localIds } from './baseIds'
 import { useDreamQueue } from './dreamQueue'
 import { DREAMING, entityHref } from './entityRoute'
 import { useInstant, useT, type Messages } from './i18n'
@@ -476,7 +477,7 @@ function Fold({ title, count, open, children }: { title: string; count: number; 
 
 // Linked is a sentence with its ids as links and its `names` in mono.
 function Linked({ children }: { children: string }) {
-  return <>{children.split(/(`[^`]+`|\b[A-Z]{1,2}-\d{4,}\b)/).map((x, i) => (i % 2 === 0 ? x : x[0] === '`' ? <code key={i}>{x.slice(1, -1)}</code> : <Entity key={i} id={x} />))}</>
+  return <>{children.split(new RegExp('(`[^`]+`|' + localIds(/\b[A-Z]{1,2}-\d{4,}\b/).source + ')')).map((x, i) => (i % 2 === 0 ? x : x[0] === '`' ? <code key={i}>{x.slice(1, -1)}</code> : <Entity key={i} id={x} />))}</>
 }
 
 // Reason comes first: it is what weighs most in the decision. The retirement of
@@ -794,7 +795,7 @@ function Replacement({ p, i, text, reason, record }: { p: DreamProposal; i: numb
 // replaced note becomes its successor's; made is them, in the order of the sides.
 function cited(p: DreamProposal, text: string, made: (string | undefined)[]) {
   const old = (p.sides ?? []).map((s) => s.id).filter(isNote)
-  return text.replace(/\bN-\d+\b/g, (id) => made[old.indexOf(id)] ?? id)
+  return text.replace(localIds(/\bN-\d+\b/g), (id) => made[old.indexOf(id)] ?? id)
 }
 
 type PlaceList = { key: 'when' | 'components'; was: string[]; now: string[] }
