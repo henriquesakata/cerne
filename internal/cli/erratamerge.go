@@ -95,20 +95,25 @@ func runShowRunbookView(cmd *cobra.Command, dir, id string, consolidated bool, r
 		return err
 	}
 	recordRead(cmd, ctx.repoDir, id)
+	return printRunbookView(cmd, ctx.repoDir, id, consolidated, rev)
+}
+
+// printRunbookView prints the view of runbook id of the clone at repoDir.
+func printRunbookView(cmd *cobra.Command, repoDir, id string, consolidated bool, rev int) error {
 	w := cmd.OutOrStdout()
 	if rev != 0 {
-		body, err := store.LoadRevision(ctx.repoDir, id, rev)
+		body, err := store.LoadRevision(repoDir, id, rev)
 		if err != nil {
 			return err
 		}
 		fmt.Fprint(w, body)
 		return nil
 	}
-	body, err := store.LoadRunbookContent(ctx.repoDir, id)
+	body, err := store.LoadRunbookContent(repoDir, id)
 	if err != nil {
 		return err
 	}
-	doc, err := store.LoadErrata(ctx.repoDir, id)
+	doc, err := store.LoadErrata(repoDir, id)
 	if err != nil {
 		return err
 	}
