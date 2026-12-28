@@ -147,7 +147,7 @@ def card_events(backend, until):
     cards = {}
     for at, e in sorted(events, key=lambda pair: pair[0]):
         if at <= until:
-            cards.setdefault(e["entity_id"], []).append((at, e["type"], e.get("payload") or {}))
+            cards.setdefault(e["entity_id"], []).append((at, e["type"], e.get("payload") or {}, e["at"]))
     return cards
 
 
@@ -163,10 +163,50 @@ def seconds(start, end):
     return None if start is None or end is None else round((end - start).total_seconds())
 
 
+# The state a lifecycle event leaves the card in; a revert steps one back.
+STATES = {"feature.created": 0, "feature.approved": 1, "feature.started": 2, "feature.completed": 3, "feature.accepted": 4}
+IMPLEMENTED = STATES["feature.completed"]
+
+
+def signals(events):
+    """The rework signals of a card, whether the Gauntlet left a record, and when each stop signal first showed."""
+    state, majors, rounds, verdict, returned, judged = 0, None, 0, False, None, None
+    for _, kind, payload, raw in events:
+        if kind == "feature.reverted":
+            if state == IMPLEMENTED:
+                returned = returned or raw
+            state -= 1
+        state = STATES.get(kind, state)
+        if kind == "gauntlet.critic_pass" and majors is None:
+            majors = int(payload.get("majors") or 0)
+        verdict = verdict or kind == "gauntlet.verdict"
+        if kind == "feature.completed":
+            n = int(payload.get("gauntlet_round") or 0)
+            rounds = max(rounds, n)
+            if n >= 2:
+                judged = judged or raw
+    rework = [name for name, on in (("critic", majors), ("judge", judged), ("returned", returned)) if on]
+    return rework, majors is not None or verdict or rounds >= 1, {"returned": returned, "judge": judged}
+
+
+STOPS = (("returned", 2, "2 cards returned to development"), ("judge", 8, "8 cards took a second judge round"))
+
+
+def stops_of(counted, stopping):
+    """The stop rules the counted cards of the odd side reached, each at the event that completed it."""
+    out = []
+    for signal, limit, rule in STOPS:
+        hits = sorted((instant(at), row["id"], at) for row in counted if row["side"] == "odd"
+                      and (at := stopping[row["id"]][signal]))
+        if len(hits) >= limit:
+            out.append({"rule": rule, "card": hits[limit - 1][1], "at": hits[limit - 1][2]})
+    return out
+
+
 def look_at(card, events, history, args, window, parent):
     """(row, None) for a card that takes part, (None, reason) for one left out."""
     since, recruit, _ = window
-    starts = [at for at, kind, _ in events if kind == "feature.started"]
+    starts = [at for at, kind, *_ in events if kind == "feature.started"]
     if not card.startswith("F-"):
         return None, "not a feature (F-) card"
     if card == SELF:
@@ -183,8 +223,8 @@ def look_at(card, events, history, args, window, parent):
         return None, f"level is {level_of(spec) or 'not given'}"
     if real_lines(history.read(card, "plan", since)):
         return None, "plan already written at the start of the window"
-    approved = max((at for at, kind, _ in events if kind == "feature.approved" and at < start), default=None)
-    delivered = next((at for at, kind, _ in events if kind == "feature.completed" and at > start), None)
+    approved = max((at for at, kind, *_ in events if kind == "feature.approved" and at < start), default=None)
+    delivered = next((at for at, kind, *_ in events if kind == "feature.completed" and at > start), None)
     plan = real_lines(history.read(card, "plan", start))
     return {
         "id": card, "side": "odd" if int(card[2:]) % 2 else "even",
@@ -199,18 +239,19 @@ def look_at(card, events, history, args, window, parent):
 def measure(args, window, runs):
     cards = card_events(args.backend, window[2])
     history = History(args.backend)
-    eligible, excluded, quiet = [], [], 0
+    eligible, excluded, quiet, stopping = [], [], 0, {}
     known = {os.path.basename(p)[:-len(".json")] for p in glob.glob(
         os.path.join(glob.escape(args.backend), "entities", "features", "*.json"))}
     for card in sorted(known | set(cards)):
         events = cards.get(card, [])
-        if not any(at >= window[0] and kind in LIFECYCLE for at, kind, _ in events):
+        if not any(at >= window[0] and kind in LIFECYCLE for at, kind, *_ in events):
             quiet += card in known
             continue
         row, reason, *delivered = look_at(card, events, history, args, window, parent_of(args.backend, card))
         if reason:
             excluded.append({"id": card, "reason": reason})
         else:
+            row["rework"], row["gauntlet"], stopping[card] = signals(events)
             eligible.append((delivered[0], row))
     counted, past, open_cards, taken = [], [], [], {"even": 0, "odd": 0}
     for delivered, row in sorted((p for p in eligible if p[0]), key=lambda p: (p[0], p[1]["id"])):
@@ -220,12 +261,14 @@ def measure(args, window, runs):
     return {"since": args.since, "recruit_until": args.recruit_until, "until": args.until,
             "per_side": args.per_side, "level": args.level,
             "cards": {"counted": counted, "not_delivered": open_cards, "past_limit": past},
-            "excluded": excluded, "no_event": quiet}
+            "excluded": excluded, "no_event": quiet, "stops": stops_of(counted, stopping)}
 
 
 def cell(value):
     if value is None:
         return ""
+    if isinstance(value, list):
+        return ",".join(value) or "no"
     if isinstance(value, bool):
         return "yes" if value else "no"
     return str(value).replace("|", "\\|")
@@ -240,7 +283,8 @@ def table(head, body):
 COLUMNS = [("card", "id"), ("side", "side"), ("level at registration", "level_registered"), ("level at start", "level_start"),
            ("spec bytes at registration", "spec_bytes_registered"), ("spec bytes at start", "spec_bytes_start"),
            ("plan lines at start", "plan_lines_start"), ("plan gained text", "plan_gained"),
-           ("approval to start (s)", "approved_to_start_s"), ("start to delivery (s)", "start_to_delivery_s")]
+           ("approval to start (s)", "approved_to_start_s"), ("start to delivery (s)", "start_to_delivery_s"),
+           ("rework", "rework"), ("gauntlet record", "gauntlet")]
 
 
 def as_text(data):
@@ -252,6 +296,7 @@ def as_text(data):
                                          [[row.get(key) for _, key in COLUMNS] for row in data["cards"][group]])]
     out += ["\n## Excluded\n", table(["card", "reason"], [[e["id"], e["reason"]] for e in data["excluded"]]),
             f"\n{data['no_event']} cards with no lifecycle event in the window"]
+    out += ["\n## Stop rules\n", table(["rule", "card", "at"], [[s["rule"], s["card"], s["at"]] for s in data["stops"]])]
     return "\n".join(out)
 
 

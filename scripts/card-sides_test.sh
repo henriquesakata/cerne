@@ -204,5 +204,69 @@ check("the first delivered count, in delivery order", list(rows(out)), ["F-9004"
 check("past the limit", list(rows(out, "past_limit")), ["F-9002"])
 check("started and not delivered by --until", list(rows(out, "not_delivered")), ["F-9001", "F-9008"])
 
+# F-0787 crit. 15
+w = World()
+w.transcript("unrelated", t(1))
+
+
+def signals(w, id, *events, **kw):
+    card(w, id, **kw)
+    for at, kind, payload in events:
+        w.event(at, id, kind, **payload)
+
+
+def done(day, **payload):
+    return (t(day), "feature.completed", payload)
+
+
+def critic(day, majors):
+    return (t(day), "gauntlet.critic_pass", {"majors": majors})
+
+
+def back(day):
+    return (t(day), "feature.reverted", {"reason": "x"})
+
+
+signals(w, "F-9002", critic(14, "1"))
+signals(w, "F-9004", done(14, gauntlet_round="2"))
+signals(w, "F-9006", back(14))
+signals(w, "F-9008", back(12), delivered=None)  # leaves in development: back to approved
+signals(w, "F-9010", (t(14), "feature.accepted", {}), back(15))  # an undone acceptance
+signals(w, "F-9012", critic(50, "3"), done(50, gauntlet_round="3"), back(51))  # after --until
+signals(w, "F-9014", critic(14, "0"), critic(15, "2"), done(16, gauntlet_round="1"))
+signals(w, "F-9016")
+signals(w, "F-9018", (t(14), "gauntlet.verdict", {"round": "1"}))
+w.build()
+out = report(w)
+got = {**rows(out), **rows(out, "not_delivered")}
+check("each of the three signals is rework", [pick(got.get(f"F-90{n}"), "rework") for n in ("02", "04", "06")],
+      [(["critic"],), (["judge"],), (["returned"],)])
+check("no signal is no rework", [pick(got.get(f"F-90{n}"), "rework") for n in ("08", "10", "12", "14", "16")], [([],)] * 5)
+check("the Gauntlet record", [got.get(f"F-90{n}", {}).get("gauntlet") for n in ("02", "04", "06", "14", "16", "18")],
+      [True, True, False, True, False, True])
+
+
+# F-0787 crit. 19
+def stops(returns=0, judged=0, even=0):
+    """Ten delivered odd cards, of which `returns` came back and `judged` took a second round."""
+    w = World()
+    w.transcript("unrelated", t(1))
+    for i in range(10):
+        events = [back(14 + i)] if i < returns else []
+        events += [done(14 + i, gauntlet_round="2")] if i < judged else []
+        signals(w, f"F-91{2 * i + 1:02d}", *events, delivered=t(13, f"12:00:{i:02d}"))
+    for i in range(even):
+        signals(w, f"F-92{2 * i:02d}", back(14), done(15, gauntlet_round="2"))
+    return report(w.build()).get("stops")
+
+
+check("one return does not stop", stops(returns=1), [])
+check("the second return stops, at its event", stops(returns=3),
+      [{"rule": "2 cards returned to development", "card": "F-9103", "at": t(15)}])
+check("seven second rounds do not stop", stops(judged=7), [])
+check("the eighth second round stops, at its event", stops(judged=9),
+      [{"rule": "8 cards took a second judge round", "card": "F-9115", "at": t(21)}])
+check("the even side never stops", stops(even=9), [])
+
 sys.exit(1 if failed else 0)
 PY
