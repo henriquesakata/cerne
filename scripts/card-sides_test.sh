@@ -100,5 +100,109 @@ for bad in ("2026-01-10", "2026-01-10T00:00:00", "2026-13-01T00:00:00Z"):
     refused(f"instant {bad}", "not an RFC 3339 instant", w.run(window=(bad, RECRUIT, UNTIL)))
     refused(f"last instant {bad}", "not an RFC 3339 instant", w.run(window=(SINCE, RECRUIT, bad)))
 
+# The cards of each side: one builder of an invented card, used by every scenario below.
+def spec(level="padrão", extra=""):
+    return f"---\ncerne_id: x\n---\n\n**Nível:** {level} — invented\n{extra}"
+
+
+HEADINGS = "---\ncerne_id: x\n---\n\n# Plan\n\n<!-- guidance\nstill guidance -->\n\n## Tasks\n> Plano pendente\n"
+
+
+def card(w, id, approved=t(11), started=t(12), delivered=t(13), level="padrão", registered=t(2), plan=None, later=None,
+         later_at=t(12, "18:00:00"), parent=None, spec_at_start=""):
+    w.doc(registered, id, "spec", spec(level))
+    w.doc(registered, id, "plan", "\ufeff" + HEADINGS)
+    w.event(registered, id, "feature.created")
+    if approved:
+        w.event(approved, id, "feature.approved")
+    if spec_at_start:
+        w.doc(t(11, "13:00:00"), id, "spec", spec(level, spec_at_start))
+    if plan:
+        w.doc(t(11, "14:00:00"), id, "plan", HEADINGS + plan)
+    if started:
+        w.event(started, id, "feature.started")
+    if later is not None:
+        w.doc(later_at, id, "plan", HEADINGS + later)
+    if delivered:
+        w.event(delivered, id, "feature.completed")
+    if parent:
+        w.parents[id] = parent
+
+
+def report(w, *extra, **kw):
+    p = w.run("--json", *extra, **kw)
+    try:
+        return json.loads(p.stdout)
+    except ValueError:
+        return {"error": p.stderr or p.stdout}
+
+
+def rows(out, group="counted"):
+    return {r["id"]: r for r in out.get("cards", {}).get(group, [])}
+
+
+def pick(row, *keys):
+    return tuple((row or {}).get(k) for k in keys)
+
+
+# F-0787 crit. 11
+w = World()
+w.transcript("unrelated", t(1))
+# fractions of 1 and 7 digits: 86399.62 s from the last approval to the start
+card(w, "F-9002", approved=t(11, "09:00:00"), started="2026-01-12T12:00:00.1234567Z", plan="one\ntwo\n\nthree\n",
+     spec_at_start="more text\n", later="one\ntwo\nthree\nfour\n")
+w.event("2026-01-11T12:00:00.5Z", "F-9002", "feature.approved")
+card(w, "F-9001", delivered=None, plan="one line\n", later="one line\nstep\n")
+card(w, "F-9003", plan="a\nb\n", later="a\n")
+card(w, "F-9005", plan="a\n", later="a\nb\n", later_at=t(14))
+# F-0787 crit. 16
+card(w, "F-9010", level="leve")
+card(w, "T-9012")
+card(w, "F-9014", parent="E-9000")
+card(w, "F-9016")
+w.doc(t(3), "F-9016", "plan", HEADINGS + "already planned\n")
+card(w, "F-9018", started=t(9), delivered=None)
+w.event(t(12), "F-9018", "feature.started")
+card(w, "F-9020", started=t(42), delivered=t(43))
+card(w, "F-9022", started=None, delivered=None)
+card(w, "F-0787")
+card(w, "F-9024", approved=None, started=None, delivered=None)
+w.build()
+out = report(w)
+even, odd = rows(out).get("F-9002"), rows(out, "not_delivered").get("F-9001")
+check("side by parity", (pick(even, "side"), pick(odd, "side"), pick(rows(out).get("F-9003"), "side")), (("even",), ("odd",), ("odd",)))
+size = lambda extra: len(spec(extra=extra).encode())
+check("level and spec bytes at registration and at the start",
+      pick(even, "level_registered", "level_start", "spec_bytes_registered", "spec_bytes_start"),
+      ("padrão", "padrão", size(""), size("more text\n")))
+check("real lines of the plan at the start", (pick(even, "plan_lines_start"), pick(odd, "plan_lines_start")), ((3,), (1,)))
+check("times", pick(even, "approved_to_start_s", "start_to_delivery_s"), (86400, 86400))
+check("a plan that gained a line is marked, also undelivered",
+      (pick(even, "plan_gained"), pick(odd, "plan_gained", "start_to_delivery_s")), ((True,), (True, None)))
+check("a plan that lost a line, or gained one after delivery, is not marked",
+      [rows(out).get(c, {}).get("plan_gained") for c in ("F-9003", "F-9005")], [False, False])
+check("the excluded, each with its reason", {e["id"]: e["reason"] for e in out.get("excluded", [])}, {
+    "F-9010": "level is leve", "T-9012": "not a feature (F-) card", "F-9014": "has a parent (E-9000)",
+    "F-9016": "plan already written at the start of the window", "F-9018": "started before the window",
+    "F-9020": "started after the recruitment ended", "F-9022": "not started in the window", "F-0787": "built this script"})
+check("cards with no lifecycle event", out.get("no_event"), 1)
+text = w.run().stdout
+check("the text has a table with the sides", ("| F-9002 | even |" in text, "| F-9001 | odd |" in text,
+                                             "| F-9010 | level is leve |" in text), (True, True, True))
+
+# F-0787 crit. 17
+w = World()
+w.transcript("unrelated", t(1))
+card(w, "F-9002", delivered=t(15))
+card(w, "F-9004", delivered=t(13))
+card(w, "F-9006", delivered=t(14))
+card(w, "F-9008", delivered=None)
+card(w, "F-9001", delivered=t(50))  # after --until
+w.build()
+out = report(w, "--per-side", "2")
+check("the first delivered count, in delivery order", list(rows(out)), ["F-9004", "F-9006"])
+check("past the limit", list(rows(out, "past_limit")), ["F-9002"])
+check("started and not delivered by --until", list(rows(out, "not_delivered")), ["F-9001", "F-9008"])
+
 sys.exit(1 if failed else 0)
 PY

@@ -6,9 +6,15 @@
 <backend> is the clone of the documents repository, <transcripts> the Claude Code projects folder and
 <repository> the main checkout of the code. The three instants are RFC 3339.
 """
-import argparse, datetime, glob, json, os, re, sys
+import argparse, datetime, glob, json, os, re, subprocess, sys
 
 INSTANT = re.compile(r"(\d{4}-\d\d-\d\d)[Tt](\d\d:\d\d:\d\d)(\.\d+)?([Zz]|[+-]\d\d:\d\d)")
+SELF = "F-0787"  # the card that built this script is never counted
+LIFECYCLE = {"feature.approved", "feature.started", "feature.completed", "feature.accepted", "feature.reverted"}
+LEVELS = {"leve": "leve", "light": "leve", "padrao": "padrão", "padrão": "padrão", "standard": "padrão",
+          "avancado": "avançado", "avançado": "avançado", "advanced": "avançado"}
+LEVEL = re.compile(r"[ \t>*_-]*(?:N(?:í|i\u0301|i)vel|Level)[*_]*[ \t]*:[*_ \t]*([^\W\d_]+)(.*)")
+STUBS = ("> Spec pendente", "> Plano pendente", "> Resultado pendente", "> Decisão pendente")  # internal/doccheck
 
 
 def instant(text):
@@ -63,6 +69,192 @@ def builder_runs(transcripts, repo):
     return sorted(runs, key=lambda r: (r["at"], r["path"]))
 
 
+def level_of(spec):
+    """The level of the spec's metadata line, as internal/doccheck/level.go reads it."""
+    fenced = False
+    for line in re.sub(r"(?s)<!--.*?-->", "", spec.decode("utf-8", "replace")).split("\n"):
+        if line.lstrip().startswith(("```", "~~~")):
+            fenced = not fenced
+            continue
+        m = None if fenced else LEVEL.match(line)
+        if m:
+            if m[2].startswith("-") or m[2].lstrip(" \t*_").startswith("|"):
+                return None
+            return LEVELS.get(m[1].lower())
+    return None
+
+
+def real_lines(doc):
+    """The lines that are content and not scaffold, as doccheck.HasRealContent decides."""
+    lines = doc.decode("utf-8", "replace").removeprefix("\ufeff").split("\n")
+    start = 0
+    if lines[0].strip() == "---":
+        start = next((i + 1 for i in range(1, len(lines)) if lines[i].strip() == "---"), 0)
+    out, comment = [], False
+    for line in map(str.strip, lines[start:]):
+        if not line:
+            continue
+        if comment:
+            comment = "-->" not in line
+        elif line.startswith("<!--"):
+            comment = "-->" not in line
+        elif not line.startswith(("#", *STUBS)):
+            out.append(line)
+    return out
+
+
+class History:
+    """The specs and plans of the backend as they were at an instant."""
+
+    def __init__(self, backend):
+        self.backend, self.commits, commit = backend, {}, None
+        log = self.git("-c", "core.quotePath=false", "log", "--first-parent", "--format=@%H %ct", "--name-only",
+                       "--", "content/features")
+        for line in log.decode().split("\n"):
+            if line.startswith("@"):
+                commit = line[1:].split()
+            elif line:
+                self.commits.setdefault(line, []).append((int(commit[1]), commit[0]))  # newest first
+
+    def git(self, *args):
+        p = subprocess.run(["git", "-C", self.backend, *args], capture_output=True)
+        if p.returncode:
+            sys.exit(f"git failed in the backend: {p.stderr.decode(errors='replace').strip()}")
+        return p.stdout
+
+    def read(self, card, name, at=None, first=False):
+        """The document at its last commit up to `at`, or at its first one; empty when there is none."""
+        path = f"content/features/{card}/{name}.md"
+        commits = self.commits.get(path, [])
+        if first:
+            commits = commits[-1:]
+        sha = next((sha for when, sha in commits if at is None or when <= at.timestamp()), None)
+        if not sha:
+            return b""
+        p = subprocess.run(["git", "-C", self.backend, "show", f"{sha}:{path}"], capture_output=True)
+        return p.stdout if p.returncode == 0 else b""  # the commit removed it
+
+
+def card_events(backend, until):
+    """Every card's events up to `until`, in time order; the files are not."""
+    events = []
+    for path in sorted(glob.glob(os.path.join(glob.escape(backend), "events", "*.ndjson"))):
+        with open(path, encoding="utf-8") as f:
+            for line in f:
+                if line.strip():
+                    e = json.loads(line)
+                    events.append((instant(e["at"]), e))
+    cards = {}
+    for at, e in sorted(events, key=lambda pair: pair[0]):
+        if at <= until:
+            cards.setdefault(e["entity_id"], []).append((at, e["type"], e.get("payload") or {}))
+    return cards
+
+
+def parent_of(backend, card):
+    try:
+        with open(os.path.join(backend, "entities", "features", card + ".json"), encoding="utf-8") as f:
+            return json.load(f).get("parent")
+    except FileNotFoundError:
+        return None
+
+
+def seconds(start, end):
+    return None if start is None or end is None else round((end - start).total_seconds())
+
+
+def look_at(card, events, history, args, window, parent):
+    """(row, None) for a card that takes part, (None, reason) for one left out."""
+    since, recruit, _ = window
+    starts = [at for at, kind, _ in events if kind == "feature.started"]
+    if not card.startswith("F-"):
+        return None, "not a feature (F-) card"
+    if card == SELF:
+        return None, "built this script"
+    if parent:
+        return None, f"has a parent ({parent})"
+    if any(at <= since for at in starts):
+        return None, "started before the window"
+    start = next((at for at in starts if at <= recruit), None)
+    if not start:
+        return None, "started after the recruitment ended" if starts else "not started in the window"
+    spec, registered = history.read(card, "spec", start), history.read(card, "spec", first=True)
+    if level_of(spec) != args.level:
+        return None, f"level is {level_of(spec) or 'not given'}"
+    if real_lines(history.read(card, "plan", since)):
+        return None, "plan already written at the start of the window"
+    approved = max((at for at, kind, _ in events if kind == "feature.approved" and at < start), default=None)
+    delivered = next((at for at, kind, _ in events if kind == "feature.completed" and at > start), None)
+    plan = real_lines(history.read(card, "plan", start))
+    return {
+        "id": card, "side": "odd" if int(card[2:]) % 2 else "even",
+        "level_registered": level_of(registered), "level_start": level_of(spec),
+        "spec_bytes_registered": len(registered), "spec_bytes_start": len(spec),
+        "plan_lines_start": len(plan),
+        "plan_gained": bool(set(real_lines(history.read(card, "plan", delivered or window[2]))) - set(plan)),
+        "approved_to_start_s": seconds(approved, start), "start_to_delivery_s": seconds(start, delivered),
+    }, None, delivered
+
+
+def measure(args, window, runs):
+    cards = card_events(args.backend, window[2])
+    history = History(args.backend)
+    eligible, excluded, quiet = [], [], 0
+    known = {os.path.basename(p)[:-len(".json")] for p in glob.glob(
+        os.path.join(glob.escape(args.backend), "entities", "features", "*.json"))}
+    for card in sorted(known | set(cards)):
+        events = cards.get(card, [])
+        if not any(at >= window[0] and kind in LIFECYCLE for at, kind, _ in events):
+            quiet += card in known
+            continue
+        row, reason, *delivered = look_at(card, events, history, args, window, parent_of(args.backend, card))
+        if reason:
+            excluded.append({"id": card, "reason": reason})
+        else:
+            eligible.append((delivered[0], row))
+    counted, past, open_cards, taken = [], [], [], {"even": 0, "odd": 0}
+    for delivered, row in sorted((p for p in eligible if p[0]), key=lambda p: (p[0], p[1]["id"])):
+        taken[row["side"]] += 1
+        (counted if taken[row["side"]] <= args.per_side else past).append(row)
+    open_cards = [row for delivered, row in eligible if not delivered]
+    return {"since": args.since, "recruit_until": args.recruit_until, "until": args.until,
+            "per_side": args.per_side, "level": args.level,
+            "cards": {"counted": counted, "not_delivered": open_cards, "past_limit": past},
+            "excluded": excluded, "no_event": quiet}
+
+
+def cell(value):
+    if value is None:
+        return ""
+    if isinstance(value, bool):
+        return "yes" if value else "no"
+    return str(value).replace("|", "\\|")
+
+
+def table(head, body):
+    out = ["| " + " | ".join(head) + " |", "|" + " --- |" * len(head)]
+    out += ["| " + " | ".join(map(cell, line)) + " |" for line in body]
+    return "\n".join(out if body else ["none"])
+
+
+COLUMNS = [("card", "id"), ("side", "side"), ("level at registration", "level_registered"), ("level at start", "level_start"),
+           ("spec bytes at registration", "spec_bytes_registered"), ("spec bytes at start", "spec_bytes_start"),
+           ("plan lines at start", "plan_lines_start"), ("plan gained text", "plan_gained"),
+           ("approval to start (s)", "approved_to_start_s"), ("start to delivery (s)", "start_to_delivery_s")]
+
+
+def as_text(data):
+    out = [f"Window: since {data['since']}, recruitment until {data['recruit_until']}, observed until {data['until']}; "
+           f"level {data['level']}, {data['per_side']} delivered cards per side."]
+    for title, group in (("Counted cards", "counted"), ("Started, not delivered", "not_delivered"),
+                         ("Delivered past the limit", "past_limit")):
+        out += [f"\n## {title}\n", table([name for name, _ in COLUMNS],
+                                         [[row.get(key) for _, key in COLUMNS] for row in data["cards"][group]])]
+    out += ["\n## Excluded\n", table(["card", "reason"], [[e["id"], e["reason"]] for e in data["excluded"]]),
+            f"\n{data['no_event']} cards with no lifecycle event in the window"]
+    return "\n".join(out)
+
+
 def read_inputs(args):
     window = [instant(v) for v in (args.since, args.recruit_until, args.until)]
     if not os.path.isdir(args.backend):
@@ -87,11 +279,17 @@ def main():
         ap.add_argument(name)
     for name in ("--since", "--recruit-until", "--until"):
         ap.add_argument(name, required=True, help="RFC 3339 instant")
+    ap.add_argument("--per-side", type=int, default=20)
+    ap.add_argument("--level", default="padrão")
+    ap.add_argument("--json", action="store_true")
     args = ap.parse_args()
+    args.level = LEVELS.get(args.level.lower()) or ap.error(f"unknown level: {args.level}")
     try:
-        read_inputs(args)
+        window, runs = read_inputs(args)
     except ValueError as e:
         sys.exit(str(e))
+    data = measure(args, window, runs)
+    print(json.dumps(data, ensure_ascii=False, indent=1) if args.json else as_text(data))
 
 
 main()
