@@ -477,7 +477,7 @@ function Fold({ title, count, open, children }: { title: string; count: number; 
 
 // Linked is a sentence with its ids as links and its `names` in mono.
 function Linked({ children }: { children: string }) {
-  return <>{children.split(new RegExp('(`[^`]+`|' + localIds(/\b[A-Z]{1,2}-\d{4,}\b/).source + ')')).map((x, i) => (i % 2 === 0 ? x : x[0] === '`' ? <code key={i}>{x.slice(1, -1)}</code> : <Entity key={i} id={x} />))}</>
+  return <>{children.split(new RegExp('(`[^`]+`|' + localIds(/\b[A-Z]{1,2}-\d{4,}\b/).source + ')', 'u')).map((x, i) => (i % 2 === 0 ? x : x[0] === '`' ? <code key={i}>{x.slice(1, -1)}</code> : <Entity key={i} id={x} />))}</>
 }
 
 // Reason comes first: it is what weighs most in the decision. The retirement of

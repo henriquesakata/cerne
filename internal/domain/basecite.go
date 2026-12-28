@@ -3,6 +3,7 @@ package domain
 import (
 	"regexp"
 	"strings"
+	"unicode/utf8"
 )
 
 // A document of the project may cite an id of a linked base (F-0766):
@@ -21,18 +22,18 @@ type BaseCitation struct {
 }
 
 // BaseCitations are the ids of a linked base in text, in order. A name glued to
-// more of a word (the "er" of Ver:) or a reserved one is no base name.
+// more of a word (the "er" of Ver:, the "o" of Decisão:) or a reserved one is no
+// base name.
 func BaseCitations(text string) []BaseCitation {
 	var out []BaseCitation
 	for _, m := range textIDRe.FindAllStringIndex(text, -1) {
-		start, end := m[0], m[1]
+		start, end := m[0]+escapeLen(text, m[0], m[1]), m[1]
 		for {
 			name, _, chained := strings.Cut(text[start:end], ":")
 			if !chained {
 				break
 			}
-			at := underscoresBefore(text, start)
-			if at > 0 && (isIDByte(text[at-1]) || text[at-1] == '-') || ReservedBaseName(name) {
+			if name == "" || name[0] < 'a' || name[0] > 'z' || glued(text, start) || ReservedBaseName(name) {
 				start += len(name) + 1
 				continue
 			}
@@ -42,6 +43,26 @@ func BaseCitations(text string) []BaseCitation {
 		}
 	}
 	return out
+}
+
+// escapeLen is the length of what, in the first name of text[start:end], is the
+// tail of an escape of encoded JSON: the "n" of "\nplat:N-0001".
+func escapeLen(text string, start, end int) int {
+	if start == 0 || text[start-1] != '\\' || !strings.Contains(text[start:end], ":") {
+		return 0
+	}
+	return len(escapeTailRe.FindString(text[start:end]))
+}
+
+// glued reports whether what starts at at is the end of a longer word, italics
+// aside: a letter, a mark (a decomposed accent), a digit or "-" comes before.
+func glued(text string, at int) bool {
+	at = underscoresBefore(text, at)
+	if jsonEscapeRe.MatchString(text[max(0, at-6):at]) {
+		return false
+	}
+	r, size := utf8.DecodeLastRuneInString(text[:at])
+	return size > 0 && (isWordRune(r) || r == '-')
 }
 
 // notAnID replaces the bytes of a base id: no word, no space and no markdown.
