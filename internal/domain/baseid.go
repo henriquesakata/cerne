@@ -2,6 +2,7 @@ package domain
 
 import (
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -168,14 +169,5 @@ func BaseIDArgument(value string) (base, id string, ok bool) {
 
 // CitesBase reports whether text names an id of the base.
 func CitesBase(base, text string) bool {
-	for _, m := range textIDRe.FindAllStringIndex(text, -1) {
-		// The match holds the whole chain of names; a word glued before it
-		// (splat:) is another base.
-		at := underscoresBefore(text, m[0])
-		glued := at > 0 && (isIDByte(text[at-1]) || text[at-1] == '-')
-		if !glued && strings.HasPrefix(text[m[0]:m[1]], base+":") {
-			return true
-		}
-	}
-	return false
+	return slices.ContainsFunc(BaseCitations(text), func(c BaseCitation) bool { return c.Base == base })
 }
