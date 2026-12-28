@@ -7,7 +7,6 @@ import (
 	"strconv"
 	"strings"
 	"testing"
-
 )
 
 // runRoomIn is runRoom with stdin, for --minutes - (T-0022).
