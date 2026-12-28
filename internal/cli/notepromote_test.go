@@ -76,7 +76,7 @@ func TestPromoteTableSaysEverything(t *testing.T) {
 	for _, want := range []string{
 		"N-0002  a rule that serves all",
 		"in plat: create a new note",
-		"closest there: none the duplicate guard finds",
+		"closest there: plat:N-0001  platform rule (by its words)",
 		"here: stays in force as one line pointing there (it has triggers)",
 		"does not go: trigger bash:git push",
 		"only in this project: F-0009 · plat:N-0001 · assets/shot.png · scripts/run.sh",
@@ -442,5 +442,19 @@ func TestPromoteFinishRefusesAnEditedNote(t *testing.T) {
 	reader.ok(t, "note", "promote", "N-0002", "--to", "plat", "--as", "plat:N-0002", "--yes")
 	if reader.note(t, "N-0002").State != domain.NoteSuperseded {
 		t.Fatal("--as did not finish")
+	}
+}
+
+// F-0767 crit. 4: the same rule under another title is shown as the closest by
+// its words; it informs and refuses nothing.
+func TestPromoteTableShowsTheClosestByItsWords(t *testing.T) {
+	reader, plat := promoteFixture(t)
+	plat.save(t, func() error {
+		return store.SaveNote(plat.repo, store.Note{ID: "N-0002", Title: "network calls carry a deadline", State: domain.NoteActive, CreatedAt: time.Now()})
+	}, writeIn(plat.repo, "content/notes/N-0002.md", "# network calls carry a deadline\n\nEvery curl and git command in a script gets a timeout.\n"))
+	reader.newNote(t, "every command line has a timeout", "A curl or git command without one hangs the script.")
+	out := reader.ok(t, "note", "promote", "N-0002", "--to", "plat", "--dry-run")
+	if !strings.Contains(out, "closest there: plat:N-0002  network calls carry a deadline (by its words)") || strings.Contains(out, "refused") {
+		t.Fatalf("table:\n%s", out)
 	}
 }

@@ -294,3 +294,18 @@ func TestPromoteToTwoBasesAtOnce(t *testing.T) {
 		t.Fatalf("%+v %v", n, err)
 	}
 }
+
+// F-0767 crit. 4: a base with no index to ask is not said to hold nothing like
+// the note.
+func TestPromoteTableSaysTheBaseHasNoIndex(t *testing.T) {
+	broken := filepath.Join(t.TempDir(), "index.db")
+	if err := os.WriteFile(broken, []byte("not a database"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, index := range []string{broken, filepath.Join(t.TempDir(), "none.db")} {
+		found, noIndex := promotion{index: index}.byWords(promoted{Note: store.Note{Title: "timeouts everywhere"}}, nil)
+		if found != nil || !noIndex {
+			t.Errorf("%s: %v %v", index, found, noIndex)
+		}
+	}
+}

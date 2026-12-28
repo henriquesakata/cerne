@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/henriquesakata/cerne/internal/domain"
+	"github.com/henriquesakata/cerne/internal/index"
 	"github.com/henriquesakata/cerne/internal/lint"
 	"github.com/henriquesakata/cerne/internal/project"
 	"github.com/henriquesakata/cerne/internal/store"
@@ -56,6 +57,10 @@ type PromoteRow struct {
 	Target *PromoteBaseNote `json:"target,omitempty"`
 	// Similar are the base's notes the duplicate guard finds, the closest first.
 	Similar []PromoteBaseNote `json:"similar,omitempty"`
+	// ByWords is the base's note closest to the text, when the guard finds
+	// none: it informs and refuses nothing. NoIndex: there was no index to ask.
+	ByWords *PromoteBaseNote `json:"by_words,omitempty"`
+	NoIndex bool             `json:"no_index,omitempty"`
 	// Keeps is what holds the note in force here, as a line pointing at the
 	// base's rule: "triggers", "a check", "forbidden words"; none retires it.
 	Keeps []string `json:"keeps,omitempty"`
@@ -95,8 +100,8 @@ var (
 type promotion struct {
 	repoDir, projDir string
 	base             project.LinkedBase
-	// read is the read copy of the base the table is made from.
-	read string
+	// read and index are the read copy of the base the table is made from.
+	read, index string
 	// own is this project's address, the origin of what it promotes.
 	ownURL, ownBranch string
 }
@@ -207,7 +212,7 @@ func PromoteRows(repoDir, projDir string, notes []PromoteNote, to string) (Promo
 	if b.RepoDir == "" {
 		return PromoteTable{}, fmt.Errorf("%w: %s", ErrBaseUnread, b.Notice)
 	}
-	p.read = b.RepoDir
+	p.read, p.index = b.RepoDir, b.IndexPath
 	baseNotes, err := store.LoadAllNotes(b.RepoDir)
 	if err != nil {
 		return PromoteTable{}, err
@@ -261,6 +266,22 @@ func (p promotion) load(id string) (promoted, error) {
 func (n promoted) sum() string {
 	return ContentHash([]byte(strings.Join([]string{n.Title, n.body, strings.Join(n.Facets, ","),
 		strings.Join(n.Components, ","), n.Gist, strings.Join(n.Questions, "\n")}, "\x00")))
+}
+
+// byWords is the base's note in force that shares the most words with n, for
+// the same rule under another title; noIndex when the base could not be asked.
+func (p promotion) byWords(n promoted, baseNotes []store.Note) (found *PromoteBaseNote, noIndex bool) {
+	ranked, _, err := index.RankNotes(p.index, n.Title+"\n"+n.Gist+"\n"+n.body, linkedTerms)
+	if err != nil || !exists(p.index) {
+		return nil, true
+	}
+	for _, r := range ranked {
+		if i := slices.IndexFunc(baseNotes, func(o store.Note) bool { return o.ID == r.ID && o.State == domain.NoteActive }); i >= 0 {
+			q := p.qualified(baseNotes[i])
+			return &q, false
+		}
+	}
+	return nil, false
 }
 
 // openErratum reports an erratum of note id that is not in its text.
@@ -380,6 +401,9 @@ func (p promotion) fill(row *PromoteRow, as string, baseNotes []store.Note, use 
 		if row.Target == nil || row.Target.ID != p.base.Name+":"+o.ID {
 			row.Similar = append(row.Similar, p.qualified(o))
 		}
+	}
+	if row.Action == PromoteCreate && len(row.Similar) == 0 {
+		row.ByWords, row.NoIndex = p.byWords(n, baseNotes)
 	}
 	if row.Action == PromoteCreate {
 		if len(row.Similar) > 0 {

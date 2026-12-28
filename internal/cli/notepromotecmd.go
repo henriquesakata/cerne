@@ -252,6 +252,10 @@ func printPromoteTable(w io.Writer, t app.PromoteTable, force bool) {
 			switch {
 			case len(r.Similar) > 0:
 				fmt.Fprintf(w, "  closest there: %s  %s\n", r.Similar[0].ID, r.Similar[0].Title)
+			case r.ByWords != nil:
+				fmt.Fprintf(w, "  closest there: %s  %s (by its words)\n", r.ByWords.ID, r.ByWords.Title)
+			case r.NoIndex:
+				fmt.Fprintln(w, "  closest there: not looked for, the base has no index to ask")
 			default:
 				fmt.Fprintln(w, "  closest there: none the duplicate guard finds")
 			}
