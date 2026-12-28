@@ -400,5 +400,11 @@ out = report(w.build())
 # both tails of this table are equally likely: whole numbers keep the tie (decision 9)
 check("Fisher for 8 against 16 in 20, with no transcript", round(out.get("p_fisher") or 0, 3), 0.022)
 
+# a spec saved with decomposed accents is the same level, as internal/doccheck reads it
+w = World()
+w.transcript("unrelated", t(1))
+card(w, "F-9002", level="padra\u0303o")
+check("a level written in decomposed Unicode", pick(rows(report(w.build())).get("F-9002"), "level_start"), ("padrão",))
+
 sys.exit(1 if failed else 0)
 PY

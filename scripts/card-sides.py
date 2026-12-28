@@ -6,7 +6,7 @@
 <backend> is the clone of the documents repository, <transcripts> the Claude Code projects folder and
 <repository> the main checkout of the code. The three instants are RFC 3339.
 """
-import argparse, datetime, glob, json, math, os, random, re, statistics, subprocess, sys
+import argparse, datetime, glob, json, math, os, random, re, statistics, subprocess, sys, unicodedata
 
 INSTANT = re.compile(r"(\d{4}-\d\d-\d\d)[Tt](\d\d:\d\d:\d\d)(\.\d+)?([Zz]|[+-]\d\d:\d\d)")
 SELF = "F-0787"  # the card that built this script is never counted
@@ -72,8 +72,8 @@ def builder_runs(transcripts, repo):
 
 def level_of(spec):
     """The level of the spec's metadata line, as internal/doccheck/level.go reads it."""
-    fenced = False
-    for line in re.sub(r"(?s)<!--.*?-->", "", spec.decode("utf-8", "replace")).split("\n"):
+    fenced, text = False, unicodedata.normalize("NFC", spec.decode("utf-8", "replace"))
+    for line in re.sub(r"(?s)<!--.*?-->", "", text).split("\n"):
         if line.lstrip().startswith(("```", "~~~")):
             fenced = not fenced
             continue
@@ -377,7 +377,7 @@ def as_text(data):
 
 
 CARD_ID = re.compile(r"\b[FTBE]-\d{4}\b")
-# ponytail: a heredoc marker inside quotes or a comment also opens one, because heredocs go first
+# ponytail: a heredoc marker inside quotes, a comment or arithmetic `$((1<<n))` also opens one
 HEREDOC = re.compile(r"""(?<!<)<<(-?)[ \t]*(["']?)\\?([A-Za-z_]\w*)\2""")
 QUOTED = re.compile(r"""\\(.)|\$?'[^']*'|"(?:\\.|[^"\\])*"|(?<![^\s;|&()])#[^\n]*""", re.S)
 ASSIGNED = r"(?:[A-Za-z_]\w*=\S*\s+)*"
