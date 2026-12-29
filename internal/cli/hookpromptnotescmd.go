@@ -217,7 +217,7 @@ func unshownHits(cacheDir, sess string, hits []index.TitleHit) []index.TitleHit 
 
 // aboutHintLine asks for one act and says where it ends (N-0306).
 const aboutHintLine = "cerne: before you write the spec, ask the base once: `cerne context --about \"<question>\"`, " +
-	"repeating --about for 2 to 4 short questions; what it does not answer, the project has not recorded."
+	"repeating --about for 2 to 4 short questions; where it says nothing in force answers, go on to the code."
 
 // aboutHintKey marks, in the prompt reminder's list, that the session got the
 // line; no note id looks like it.

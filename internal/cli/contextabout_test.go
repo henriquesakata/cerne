@@ -25,7 +25,7 @@ func TestContextAboutCmd(t *testing.T) {
 	out := mustCerne(t, args...)
 	for _, want := range []string{"## sourdough proofing, cold oven\n",
 		"Sourdough proofing needs a cold oven — proof overnight in the fridge\n",
-		"## kubernetes ingress\nNothing in force answers this question"} {
+		"## kubernetes ingress\nNo note, decision or runbook in force answers this question."} {
 		if !strings.Contains(out, want) {
 			t.Errorf("output lacks %q:\n%s", want, out)
 		}

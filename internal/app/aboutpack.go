@@ -502,7 +502,7 @@ func (q AboutQuestion) write(b *strings.Builder) {
 	}
 	switch {
 	case q.Unanswered:
-		b.WriteString("Nothing in force answers this question: the project has not recorded it.\n")
+		b.WriteString("No note, decision or runbook in force answers this question.\n")
 	case len(q.Items) > 0:
 	case len(q.Elsewhere) > 0:
 		b.WriteString("Listed under another question: " + strings.Join(q.Elsewhere, ", ") + "\n")

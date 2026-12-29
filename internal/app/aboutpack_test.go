@@ -131,7 +131,7 @@ func TestAboutPackSaysWhatNothingAnswers(t *testing.T) {
 		if !q.Unanswered || len(q.Items) != 0 {
 			t.Fatalf("%v: %+v", qs, q)
 		}
-		if !strings.Contains(p.Text(), "## kubernetes ingress certificates\nNothing in force answers this question: the project has not recorded it.\n") {
+		if !strings.Contains(p.Text(), "## kubernetes ingress certificates\nNo note, decision or runbook in force answers this question.\n") {
 			t.Fatalf("text:\n%s", p.Text())
 		}
 	}

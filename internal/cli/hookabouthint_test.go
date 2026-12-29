@@ -17,7 +17,7 @@ import (
 const longRequest = "alpha bravo charlie delta echo foxtrot golf hotel india juliet kilo lima mike november oscar papa"
 
 const aboutLine = "cerne: before you write the spec, ask the base once: `cerne context --about \"<question>\"`, " +
-	"repeating --about for 2 to 4 short questions; what it does not answer, the project has not recorded."
+	"repeating --about for 2 to 4 short questions; where it says nothing in force answers, go on to the code."
 
 func promptHint(t *testing.T, sess, projDir, prompt string, extra ...string) string {
 	t.Helper()
