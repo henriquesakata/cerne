@@ -218,7 +218,7 @@ func runSearch(cmd *cobra.Command, dir, query, base string, limit int, asJSON, p
 
 		printSwaps(out, swaps)
 		if len(before) > 0 {
-			fmt.Fprintln(out, baseBlocks(before, query, false))
+			fmt.Fprintln(out, baseBlocks(before, query, false, false))
 		}
 		if len(answer.Current) == 0 && len(results) == 0 && worksTotal == 0 {
 			printNothingHere(out, query, answer.Abandoned, baseMatched)
@@ -391,7 +391,7 @@ func runSearch(cmd *cobra.Command, dir, query, base string, limit int, asJSON, p
 	}
 	printSwaps(out, swaps)
 	if len(before) > 0 {
-		fmt.Fprintln(out, baseBlocks(before, query, details))
+		fmt.Fprintln(out, baseBlocks(before, query, details, false))
 	}
 	if !projectCovers {
 		defer func() { printBasesAfter(out, after, query, details) }()
@@ -597,7 +597,7 @@ func inProject(notice string, before []app.BaseGroup) string {
 // printBasesAfter prints the groups that follow the project's answer.
 func printBasesAfter(out io.Writer, groups []app.BaseGroup, query string, details bool) {
 	if len(groups) > 0 {
-		fmt.Fprint(out, "\n"+baseBlocks(groups, query, details))
+		fmt.Fprint(out, "\n"+baseBlocks(groups, query, details, false))
 	}
 }
 

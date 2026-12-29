@@ -99,7 +99,7 @@ func runSearchBase(cmd *cobra.Command, repoDir string, bases []app.Base, notices
 			Bases []baseGroupJSON `json:"bases"`
 		}{append([]baseGroupJSON{}, baseGroupsJSON(groups, query)...)})
 	}
-	io.WriteString(out, baseBlocks(groups, query, details))
+	io.WriteString(out, baseBlocks(groups, query, details, true))
 	if n == 0 {
 		fmt.Fprintf(out, "Nothing in force in %s matches \"%s\".\n", name, query)
 	}
@@ -169,7 +169,9 @@ func isIDQuery(query string) bool {
 }
 
 // baseBlocks is the groups as text, a blank line between two; "" with none.
-func baseBlocks(groups []app.BaseGroup, query string, details bool) string {
+// alone is a search of one base: only there, or on a group that covers the
+// question, is what was left out listed with a command (F-0790).
+func baseBlocks(groups []app.BaseGroup, query string, details, alone bool) string {
 	var blocks []string
 	for _, g := range groups {
 		var b strings.Builder
@@ -202,7 +204,11 @@ func baseBlocks(groups []app.BaseGroup, query string, details bool) string {
 			default:
 				what = "loosely related in"
 			}
-			fmt.Fprintf(&b, "%d %s %s: %s\n", g.Left, what, g.Base, baseCommand(g.Base, query))
+			fmt.Fprintf(&b, "%d %s %s", g.Left, what, g.Base)
+			if alone || g.Covers {
+				fmt.Fprintf(&b, ": %s", baseCommand(g.Base, query))
+			}
+			fmt.Fprintln(&b)
 		}
 		blocks = append(blocks, b.String())
 	}

@@ -82,7 +82,8 @@ func TestLinkedSearchFourCases(t *testing.T) {
 	if out := reader.ok(t, "search", "invoice number format"); strings.Contains(out, "plat") {
 		t.Errorf("a base with no answer is named:\n%s", out)
 	}
-	if out := reader.ok(t, "search", "kubernetes"); strings.Contains(out, "plat") || !strings.Contains(out, `Nothing found for "kubernetes".`) {
+	// F-0790 crit. 1: the closing line names plat as asked; still no group of it.
+	if out := reader.ok(t, "search", "kubernetes"); strings.Contains(out, "plat:") || strings.Contains(out, "In plat") || !strings.Contains(out, `Nothing found for "kubernetes".`) {
 		t.Errorf("none:\n%s", out)
 	}
 	// A base that only touches the question comes after the project.
@@ -98,9 +99,15 @@ func TestLinkedSearchLeftOutCommandRuns(t *testing.T) {
 		"deploy window", "retry queue", "night batch", "backup policy", "release notes")
 	query := `cpf field's "mask" $HOME`
 	out := reader.ok(t, "search", query)
-	m := regexp.MustCompile(`(?m)^1 more in plat: (cerne search .*)$`).FindStringSubmatch(out)
-	if m == nil || strings.Count(out, "plat:N-") != 3 {
+	// F-0790 crit. 3 changes crit. 2 of F-0764: this question is only loosely
+	// related to the group, so the text counts what is left and the command to
+	// run comes from the --json, which keeps it.
+	m := regexp.MustCompile(`"command": (".*")`).FindStringSubmatch(reader.ok(t, "search", query, "--json"))
+	if m == nil || !strings.Contains(out, "\n1 more in plat\n") || strings.Count(out, "plat:N-") != 3 {
 		t.Fatalf("summary:\n%s", out)
+	}
+	if err := json.Unmarshal([]byte(m[1]), &m[1]); err != nil {
+		t.Fatal(err)
 	}
 	raw, err := exec.Command("sh", "-c", `printf '%s\0' `+strings.TrimPrefix(m[1], "cerne ")).Output()
 	if err != nil {
@@ -306,7 +313,9 @@ func TestLinkedSearchCountsMatchTheirCommands(t *testing.T) {
 		other.notes(t, slices.Concat(matching, filler)...)
 		reader.ok(t, "backend", "link", name, other.origin)
 	}
-	left := regexp.MustCompile(`(?m)^(\d+) (?:more|in force|loosely related) in (\S+): cerne (search .*)$`)
+	// F-0790 crit. 3 changes crit. 2 of F-0764: a loosely related group counts
+	// without printing the command; the one to run is then the --json's.
+	left := regexp.MustCompile(`(?m)^(\d+) (?:more|in force|loosely related) in ([a-z]+)(?:: cerne (search .*))?$`)
 	for _, query := range []string{"F-0042", "cpf field mask", `cpf field's "mask" $HOME`, "-cpf field mask"} {
 		// --dir goes before the "--" a question starting with "-" needs.
 		search := func(args ...string) string {
@@ -323,6 +332,9 @@ func TestLinkedSearchCountsMatchTheirCommands(t *testing.T) {
 			t.Errorf("%q: %d left-out lines, want one per base:\n%s", query, len(found), out)
 		}
 		for _, m := range found {
+			if m[3] == "" {
+				m[3] = strings.TrimPrefix(baseCommand(m[2], query), "cerne ")
+			}
 			raw, err := exec.Command("sh", "-c", `printf '%s\0' `+m[3]).Output()
 			if err != nil {
 				t.Fatalf("sh %q: %v", m[3], err)
@@ -605,5 +617,39 @@ func TestLinkedSearchAskedLineNotInJSON(t *testing.T) {
 		if !json.Valid([]byte(out)) || strings.Contains(out, "already asked") || strings.Contains(out, `"base": "web"`) {
 			t.Errorf("%v:\n%s", args, out)
 		}
+	}
+}
+
+// F-0790 crit. 3: in a search of the project, a group that does not cover the
+// question counts what it left out without the command that lists it; one
+// that covers keeps the command.
+func TestLinkedSearchLooseGroupHasNoCommand(t *testing.T) {
+	matching := []string{"cpf field mask one", "cpf field mask two", "cpf field mask three", "cpf field mask four",
+		"deploy window", "retry queue", "night batch", "backup policy", "release notes"}
+	reader, _ := searchFixture(t, []string{"invoice number format"}, matching...)
+	for _, args := range [][]string{{"search", "cpf field zebra"}, {"search", "cpf field zebra", "--details"}} {
+		out := reader.ok(t, args...)
+		if !strings.Contains(out, "In plat, loosely related:") || !strings.Contains(out, "\n1 more in plat\n") || strings.Contains(out, "--base plat") {
+			t.Errorf("%v:\n%s", args, out)
+		}
+	}
+	if out := reader.ok(t, "search", "cpf field mask"); !strings.Contains(out, "\n1 more in plat: cerne search --base plat 'cpf field mask'\n") {
+		t.Errorf("the group that covers lost its command:\n%s", out)
+	}
+	if out := reader.ok(t, "search", "cpf field zebra", "--base", "plat", "--limit", "2"); !strings.Contains(out, "2 more in plat: cerne search --base plat ") {
+		t.Errorf("--base with --limit:\n%s", out)
+	}
+	// With no place left in the answer, the group is only its count.
+	for _, name := range []string{"web", "ops"} {
+		other := newLinkedProj(t, name, "seed")
+		other.notes(t, matching...)
+		reader.ok(t, "backend", "link", name, other.origin)
+	}
+	if out := reader.ok(t, "search", "cpf field zebra"); !strings.HasSuffix(strings.SplitAfter(out, "loosely related in ops")[0], "\n4 loosely related in ops") || strings.Contains(out, "--base ops") {
+		t.Errorf("no place left:\n%s", out)
+	}
+	// crit. 7: the --json keeps the command.
+	if out := reader.ok(t, "search", "cpf field zebra", "--json"); !strings.Contains(out, `"command": "cerne search --base plat 'cpf field zebra'"`) {
+		t.Errorf("--json lost the command:\n%s", out)
 	}
 }
