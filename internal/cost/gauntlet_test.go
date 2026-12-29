@@ -136,3 +136,71 @@ func TestGauntletCostStatsReadsTheNewestAnchor(t *testing.T) {
 		t.Errorf("leve = %+v, want %+v", got.ByLevel["leve"], want)
 	}
 }
+
+// TestGauntletCostStatsSplitsCriticOnly (F-0772): a card whose bar is critic
+// only has its own sample, so neither median pulls the other.
+// F-0772 crit. 8
+func TestGauntletCostStatsSplitsCriticOnly(t *testing.T) {
+	repo := t.TempDir()
+	in := func(n int64) Counters { return cc(n, 0, 0, 0) }
+	for i, id := range []string{"F-0001", "F-0002", "F-0003"} {
+		stampedFeature(t, repo, id, domain.StateDone, "leve", in(1000), map[string]Counters{"critic": in(400), "judge": in(int64(100 * (i + 1)))})
+	}
+	for i, id := range []string{"F-0004", "F-0005", "F-0006"} {
+		stampedFeature(t, repo, id, domain.StateDone, "leve", in(1000), map[string]Counters{"critic": in(int64(10 * (i + 1)))})
+		spec := "---\ncerne_id: " + id + "\n---\n\n# t\n\n**Nível:** leve — porquê\n\nBarra: só o crítico (sem par)\n"
+		if err := os.WriteFile(filepath.Join(repo, "content", "features", id, "spec.md"), []byte(spec), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := GauntletCostStats(repo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	full := GauntletSample{Features: 3, Enough: true, MedianTokens: 600, MedianShare: 0.6}
+	if got.GauntletSample != full || got.ByLevel["leve"] != full {
+		t.Errorf("overall = %+v, leve = %+v, want %+v", got.GauntletSample, got.ByLevel["leve"], full)
+	}
+	if want := (GauntletSample{Features: 3, Enough: true, MedianTokens: 20, MedianShare: 0.02}); got.CriticOnly != want {
+		t.Errorf("critic only = %+v, want %+v", got.CriticOnly, want)
+	}
+}
+
+// A task that inherits its bar belongs to the sample of the bar that speaks
+// for it: its parent's.
+// F-0772 crit. 8
+func TestGauntletCostStatsInheritedBar(t *testing.T) {
+	for name, parentBar := range map[string]string{"critic only": "Barra: só o crítico (sem par)", "named": "Barra: o jeito de hoje — docs/x.md"} {
+		t.Run(name, func(t *testing.T) {
+			repo := t.TempDir()
+			spec := func(id, bar string) {
+				t.Helper()
+				dir := filepath.Join(repo, "content", "features", id)
+				if err := os.MkdirAll(dir, 0o755); err != nil {
+					t.Fatal(err)
+				}
+				body := "---\ncerne_id: " + id + "\n---\n\n# t\n\n**Nível:** leve — porquê\n\n" + bar + "\n"
+				if err := os.WriteFile(filepath.Join(dir, "spec.md"), []byte(body), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			spec("F-0001", parentBar)
+			for _, id := range []string{"T-0001", "T-0002", "T-0003"} {
+				stampedFeature(t, repo, id, domain.StateDone, "", cc(1000, 0, 0, 0), map[string]Counters{"critic": cc(100, 0, 0, 0)})
+				spec(id, "Barra: herdada de F-0001 (mesma entrega)")
+			}
+			got, err := GauntletCostStats(repo)
+			if err != nil {
+				t.Fatal(err)
+			}
+			full, only := 3, 0
+			if name == "critic only" {
+				full, only = 0, 3
+			}
+			if got.Features != full || got.CriticOnly.Features != only || got.ByLevel["leve"].Features != full {
+				t.Errorf("full = %d, critic only = %d, leve = %d; want %d, %d, %d",
+					got.Features, got.CriticOnly.Features, got.ByLevel["leve"].Features, full, only, full)
+			}
+		})
+	}
+}

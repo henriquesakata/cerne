@@ -2111,12 +2111,12 @@ const ptBR = {
     approveImpediments: 'O que impede a aprovação:',
     approvePending: 'Pendente antes de aprovar:',
     approveBlocked: 'Resolva os impedimentos marcados antes de aprovar.',
-    barFormsIntro: 'A seção Verificação da spec precisa de uma das três formas literais:',
+    barFormsIntro: 'A seção Verificação da spec precisa de uma destas formas literais:',
     impediment: (code: ApproveImpediment['code'], message: string) =>
       ({
         'spec-missing': 'Spec ausente ou ainda no esqueleto',
         'bar-missing': 'Spec sem linha "Barra:" (seção Verificação)',
-        'bar-malformed': 'Linha "Barra:" fora das três formas aceitas',
+        'bar-malformed': 'Linha "Barra:" fora das formas aceitas',
         'judge-question-missing': 'Spec com barra mas sem linha "Pergunta ao juiz:"',
         'judge-question-misplaced': `Pergunta ao juiz fora da seção Verificação (linha ${/line (\d+)/.exec(message)?.[1] ?? '?'}) — mova-a para baixo da barra`,
         'open-clarification': `Esclarecimento aberto: ${message}`,
@@ -3124,6 +3124,16 @@ mergeDone: (id: string) => `Nota ${id} criada.`,
     elsewhere: (n: number) => `${n > 1 ? `Em ${n} outras worktrees` : 'Em outra worktree'}, sem valer aqui:`,
     elsewhereMore: (n: number) => `e mais ${n}`,
     elsewhereAt: (value: string, dir: string, branch?: string) => `${value} em ${dir} (${branch ? `branch ${branch}` : 'HEAD destacado'})`,
+    gauntletCost: {
+      unknown: (needed: number, n: number | undefined, criticOnly: number) =>
+        `Custo: pelo menos dois agentes a mais por entrega (um crítico e um juiz cego), e cresce com o tamanho da mudança. O valor deste projeto aparece aqui depois de ${needed} features medidas${n === undefined ? '' : ` (${n} de ${needed} até agora${criticOnly ? `; ${criticOnly} de ${needed} só com o crítico` : ''})`}.`,
+      measured: (share: string, tokens: string, n: number) =>
+        `Custo medido neste projeto (crítico e juiz): ${share} do custo de um card, ${tokens} tokens ponderados (mediana de ${n} features).`,
+      criticOnlyToo: (share: string, tokens: string, n: number) => `Só com o crítico: ${share}, ${tokens} tokens ponderados (${n} features).`,
+      criticOnly: (share: string, tokens: string, n: number) =>
+        `Custo medido neste projeto, nos cards só com o crítico: ${share} do custo de um card, ${tokens} tokens ponderados (mediana de ${n} features).`,
+      judgeNotMeasured: (n: number, needed: number) => `O custo com crítico e juiz ainda não foi medido aqui (${n} de ${needed} features).`,
+    },
     inheritedFrom: (scope: string) => `Herdado de ${scope}`,
     precedence: 'Projeto vence Host, que vence o padrão.',
     scopeFixed: {
@@ -5452,12 +5462,12 @@ const en: Messages = {
     approveImpediments: 'What stops the approval:',
     approvePending: 'Pending before approving:',
     approveBlocked: 'Resolve the marked impediments before approving.',
-    barFormsIntro: "The spec's Verificação section needs one of the three literal forms:",
+    barFormsIntro: "The spec's Verificação section needs one of these literal forms:",
     impediment: (code: ApproveImpediment['code'], message: string) =>
       ({
         'spec-missing': 'Spec missing or still the template stub',
         'bar-missing': 'Spec has no "Barra:" line (Verificação section)',
-        'bar-malformed': '"Barra:" line outside the three accepted forms',
+        'bar-malformed': '"Barra:" line outside the accepted forms',
         'judge-question-missing': 'Spec has a bar but no "Pergunta ao juiz:" line',
         'judge-question-misplaced': `Judge question outside the Verificação section (line ${/line (\d+)/.exec(message)?.[1] ?? '?'}) — move it under the bar`,
         'open-clarification': `Open clarification: ${message}`,
@@ -6455,6 +6465,16 @@ mergeDone: (id: string) => `Note ${id} created.`,
     elsewhere: (n: number) => `${n > 1 ? `In ${n} other worktrees` : 'In another worktree'}, not in effect here:`,
     elsewhereMore: (n: number) => `and ${n} more`,
     elsewhereAt: (value: string, dir: string, branch?: string) => `${value} in ${dir} (${branch ? `branch ${branch}` : 'detached HEAD'})`,
+    gauntletCost: {
+      unknown: (needed: number, n: number | undefined, criticOnly: number) =>
+        `Cost: at least two more agents per delivery (a critic and a blind judge), and it grows with the size of the change. This project's own figure shows here after ${needed} measured features${n === undefined ? '' : ` (${n} of ${needed} so far${criticOnly ? `; ${criticOnly} of ${needed} with the critic only` : ''})`}.`,
+      measured: (share: string, tokens: string, n: number) =>
+        `Cost measured in this project (critic and judge): ${share} of a card's cost, ${tokens} weighted tokens (median of ${n} features).`,
+      criticOnlyToo: (share: string, tokens: string, n: number) => `With the critic only: ${share}, ${tokens} weighted tokens (${n} features).`,
+      criticOnly: (share: string, tokens: string, n: number) =>
+        `Cost measured in this project, on cards with the critic only: ${share} of a card's cost, ${tokens} weighted tokens (median of ${n} features).`,
+      judgeNotMeasured: (n: number, needed: number) => `The cost with critic and judge is not measured here yet (${n} of ${needed} features).`,
+    },
     inheritedFrom: (scope: string) => `Inherited from ${scope}`,
     precedence: 'Project beats Host, which beats the default.',
     scopeFixed: {

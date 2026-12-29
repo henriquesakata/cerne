@@ -93,7 +93,7 @@ func resultGauntletFindings(repoDir string, features []store.Feature, events []d
 		if f.State == domain.StateInDevelopment && gauntletStarted(repoDir, f.ID) {
 			// complete reads this result with the strict reader: once a
 			// record is started, the lint charges what complete refuses (B-0111)
-			out = append(out, gauntletFinding(repoDir, f, features, false)...)
+			out = append(out, cardGauntletFinding(repoDir, f, features, events, false)...)
 			continue
 		}
 		if f.State != domain.StateImplemented && f.State != domain.StateDone {
@@ -103,7 +103,7 @@ func resultGauntletFindings(repoDir string, features []store.Feature, events []d
 			continue
 		}
 		legacy := !completedAfter(last, f.ID, resultGauntletStrictSince)
-		out = append(out, gauntletFinding(repoDir, f, features, legacy)...)
+		out = append(out, cardGauntletFinding(repoDir, f, features, events, legacy)...)
 	}
 	return out
 }
@@ -166,6 +166,39 @@ func specBarRule(repoDir string, f store.Feature, features []store.Feature) (ski
 		}
 	}
 	return false, strict, ""
+}
+
+// cardGauntletFinding is the record one card owes, shared by the lint loop and
+// CheckResult. A critic-only bar (F-0772) is proved by a pass of the critic in
+// events, the backend's log, and by nothing the result says; any other bar, by
+// the result's record.
+func cardGauntletFinding(repoDir string, f store.Feature, features []store.Feature, events []domain.Event, legacy bool) []Finding {
+	if !doccheck.BarCriticOnly(specOf(repoDir, f.ID)) {
+		return gauntletFinding(repoDir, f, features, legacy)
+	}
+	if criticPassRecorded(events, f.ID) {
+		return nil
+	}
+	l := store.DocsLanguage(repoDir)
+	return []Finding{{
+		Rule:   RuleResultMissingGauntlet,
+		Entity: f.ID,
+		File:   filepath.ToSlash(filepath.Join("content", "features", f.ID, "result.md")),
+		Detail: fmt.Sprintf(`no critic pass recorded: %s (%s) — feature %s: the spec's bar is "%s: %s", which owes a recorded pass of the critic, and a line written in the result does not count. Record one: cerne gauntlet critic %s --pass 1 --majors <n> --minors <n> (with majors or minors, one --fixed, --refuted or --limit per major and one --minor- form per minor)`,
+			f.ID, f.Title, f.State, doclang.Display(doclang.BarLabel, l), doclang.Display(doclang.CriticOnly, l), f.ID),
+	}}
+}
+
+// criticPassRecorded reports a pass of the critic over card id that can be
+// read: an event with an unreadable payload is no pass.
+func criticPassRecorded(events []domain.Event, id string) bool {
+	return slices.ContainsFunc(events, func(ev domain.Event) bool {
+		if ev.EntityID != id || ev.Type != domain.EventCriticPass {
+			return false
+		}
+		_, err := domain.ParseCriticPass(ev.Payload)
+		return err == nil
+	})
 }
 
 // gauntletFinding is the per-feature result-missing-gauntlet check, shared by
@@ -462,8 +495,8 @@ func (r gauntletRecord) problem(l doclang.Lang) string {
 func gauntletForm(l doclang.Lang) string {
 	d := func(t doclang.Term) string { return doclang.Display(t, l) }
 	bar := d(doclang.BarLabel)
-	return fmt.Sprintf(`a "%s:" line + one "%s N — <%s|%s|%s>: \"<judge's quote>\"" line per round + a "%s:" line with a disposition per finding, or the literal exemption "%s: %s (<justification>)"`,
-		bar, d(doclang.Round), d(doclang.Win), d(doclang.Loss), d(doclang.Tie), d(doclang.CriticFindings), bar, d(doclang.NotApplicable))
+	return fmt.Sprintf(`a "%s:" line + one "%s N — <%s|%s|%s>: \"<judge's quote>\"" line per round + a "%s:" line with a disposition per finding, or the literal exemption "%s: %s (<justification>)" (a spec with "%s: %s (<reason>)" owes no such record, only a pass recorded with cerne gauntlet critic)`,
+		bar, d(doclang.Round), d(doclang.Win), d(doclang.Loss), d(doclang.Tie), d(doclang.CriticFindings), bar, d(doclang.NotApplicable), bar, d(doclang.CriticOnly))
 }
 
 // GauntletVerdict reads a result's Gauntlet outcome for the accept queue

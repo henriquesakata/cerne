@@ -207,5 +207,6 @@ func errataText(repoDir string, f store.Feature) []byte {
 // reader (no legacy tolerance) — the gate at `complete` (F-0303).
 func CheckResult(repoDir string, f store.Feature) []Finding {
 	features, _ := store.LoadAllFeatures(repoDir) // unreadable: no inheriting task is seen
-	return append(evidenceFinding(nil, repoDir, f), gauntletFinding(repoDir, f, features, false)...)
+	events, _ := store.ReadEvents(repoDir)        // unreadable: no critic pass is seen
+	return append(evidenceFinding(nil, repoDir, f), cardGauntletFinding(repoDir, f, features, events, false)...)
 }
