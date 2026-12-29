@@ -2,6 +2,7 @@ package spectmpl_test
 
 import (
 	"reflect"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -229,8 +230,10 @@ func TestWithoutGauntlet(t *testing.T) {
 				t.Errorf("%s: light scaffold still says %q:\n%s", name, banned, light)
 			}
 		}
-		if !strings.Contains(light, "TDD), 1:1") {
-			t.Errorf("%s: light scaffold lost the test-plan guide", name)
+		// What Verification asks for besides the bar stays in light mode.
+		kept := map[string]string{"pt": "difícil de provar", "en": "hard to prove"}[name]
+		if !strings.Contains(flat(light), kept) {
+			t.Errorf("%s: light scaffold lost the test guide", name)
 		}
 	}
 	if got := spectmpl.WithoutGauntlet("Barra: minha — escrita pelo autor\n"); got != "Barra: minha — escrita pelo autor\n" {
@@ -295,4 +298,96 @@ func TestTemplateSaysTheApproveChargesTheLevel(t *testing.T) {
 			t.Errorf("%s template lacks %q", lang, want)
 		}
 	}
+}
+
+// flat is the text with its line wrapping undone.
+func flat(s string) string { return strings.Join(strings.Fields(s), " ") }
+
+// section is the guidance of the i-th section of the template in language l,
+// or what sits above the first one when i is -1.
+func section(l doclang.Lang, i int) string {
+	parts := strings.Split(spectmpl.BodyIn(l), "\n## ")
+	return flat(parts[i+1])
+}
+
+func assertAsks(t *testing.T, l doclang.Lang, i int, wants, banned []string) {
+	t.Helper()
+	got := section(l, i)
+	for _, w := range wants {
+		if !strings.Contains(got, w) {
+			t.Errorf("%s: section %d lacks %q:\n%s", l, i, w, got)
+		}
+	}
+	for _, b := range banned {
+		if strings.Contains(got, b) {
+			t.Errorf("%s: section %d still says %q", l, i, b)
+		}
+	}
+}
+
+// F-0796 crit. 1: the seven sections, in the same order, in both languages.
+func TestTemplateKeepsTheSevenSections(t *testing.T) {
+	for l, want := range map[doclang.Lang][]string{
+		doclang.PT: {"Problema", "Objetivo e critérios de aceitação", "Decisões do design", "Desenho", "Verificação", "Execução recomendada (agente)", "Fora de escopo"},
+		doclang.EN: {"Problem", "Goal and acceptance criteria", "Design decisions", "Design", "Verification", "Recommended execution (agent)", "Out of scope"},
+	} {
+		var got []string
+		for _, line := range strings.Split(spectmpl.BodyIn(l), "\n") {
+			if h, ok := strings.CutPrefix(line, "## "); ok {
+				got = append(got, h)
+			}
+		}
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("%s: sections = %v, want %v", l, got, want)
+		}
+	}
+}
+
+// F-0796 crit. 2: the template opens with the rule in two questions.
+func TestTemplateOpensWithTheTwoQuestions(t *testing.T) {
+	assertAsks(t, doclang.PT, -1, []string{"o agente acharia isto lendo o código? Ele iria procurar?", "Quando as duas respostas forem sim, fica de fora."}, nil)
+	assertAsks(t, doclang.EN, -1, []string{"would the agent find this by reading the code? Would it go looking for it?", "When both answers are yes, leave it out."}, nil)
+}
+
+// F-0796 crit. 3: the demand and the criteria always, "N/A" elsewhere; the
+// bar always with the Gauntlet, and no word of it without.
+func TestTemplateSaysWhatAlwaysGoesIn(t *testing.T) {
+	assertAsks(t, doclang.PT, -1, []string{"A demanda (o Problema) e os critérios vêm sempre", `escreva só "N/A" quando nada passar nas duas perguntas`, "a barra, na Verificação, também vem sempre"}, nil)
+	assertAsks(t, doclang.EN, -1, []string{"The demand (the Problem) and the criteria always go in", `write only "N/A" when nothing passes the two questions`, "the bar, in Verification, always goes in too"}, nil)
+	mentionsBar := regexp.MustCompile(`(?i)\b(barra|bar|gauntlet)\b`)
+	for _, l := range doclang.Langs() {
+		light := spectmpl.WithoutGauntlet(spectmpl.BodyIn(l))
+		if m := mentionsBar.FindString(light); m != "" {
+			t.Errorf("%s: light template says %q:\n%s", l, m, light)
+		}
+		if !strings.Contains(light, `"N/A"`) {
+			t.Errorf("%s: light template lost the N/A rule", l)
+		}
+	}
+}
+
+// F-0796 crit. 4: the Problem asks for the pain and one or two proofs.
+func TestTemplateProblemAsksForThePain(t *testing.T) {
+	assertAsks(t, doclang.PT, 0, []string{"A dor de HOJE", "para quem e por que agora", "uma ou duas provas em arquivo.go:linha", "não um mapa do código"}, []string{"ancorado em código real"})
+	assertAsks(t, doclang.EN, 0, []string{"The pain TODAY", "for whom and why now", "one or two proofs as file.go:line", "not a map of the code"}, []string{"anchored in real code"})
+}
+
+// F-0796 crit. 5: the Design asks for the approach, the contracts and where
+// else the change shows, never the files to edit.
+func TestTemplateDesignAsksWhereElseItShows(t *testing.T) {
+	assertAsks(t, doclang.PT, 3, []string{"A abordagem técnica", "comando, formato, evento, texto de tela", `"Onde mais aparece"`, "por busca antes do approve", "textos, avisos, telas, leitores do mesmo dado e dados de teste", "Não liste os arquivos a editar"}, []string{"Por módulo"})
+	assertAsks(t, doclang.EN, 3, []string{"The technical approach", "command, format, event, on-screen text", `"Where else it shows"`, "by search before the approve", "texts, warnings, screens, readers of the same data and test data", "Do not list the files to edit"}, []string{"By module"})
+}
+
+// F-0796 crit. 6: Verification asks for the bar, the focused commands and what
+// is hard to prove, not one test per criterion.
+func TestTemplateVerificationAsksForNoTestList(t *testing.T) {
+	assertAsks(t, doclang.PT, 4, []string{"Barra", "comandos de teste focados", "só o que for difícil de provar ou manual", "Não liste um teste por critério", "a marca no teste"}, []string{"1:1", "Plano de testes"})
+	assertAsks(t, doclang.EN, 4, []string{"Bar", "focused test commands", "only what is hard to prove or manual", "Do not list one test per criterion", "the mark in the test"}, []string{"1:1", "Test plan"})
+}
+
+// F-0796 crit. 7: the recommended execution is one line.
+func TestTemplateExecutionIsOneLine(t *testing.T) {
+	assertAsks(t, doclang.PT, 5, []string{"Uma linha", "A ordem do trabalho, só quando ela importa"}, []string{"mesmo agente"})
+	assertAsks(t, doclang.EN, 5, []string{"One line", "The order of the work, only when it matters"}, []string{"same agent"})
 }
