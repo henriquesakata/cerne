@@ -85,6 +85,17 @@ type workHitJSON struct {
 	Title string `json:"title"`
 }
 
+// ensureIndex builds the local index when it is missing, or was built before
+// works were indexed, saying so on out.
+func ensureIndex(out io.Writer, repoDir, dbPath string) error {
+	_, err := os.Stat(dbPath)
+	if errors.Is(err, os.ErrNotExist) || (err == nil && !index.HasWorks(dbPath)) {
+		fmt.Fprintln(out, "Building index...")
+		return app.RebuildIndex(repoDir, dbPath, priorSyncedAt(dbPath))
+	}
+	return err
+}
+
 func runSearch(cmd *cobra.Command, dir, query, base string, limit int, asJSON, perDoc, worksOnly, details, history bool) (err error) {
 	// Offline by design: search reads the cached clone and the local index,
 	// never the remote. 'cerne pull' is the sync point that refreshes both.
@@ -111,16 +122,12 @@ func runSearch(cmd *cobra.Command, dir, query, base string, limit int, asJSON, p
 		}
 		return runSearchBase(cmd, ctx.repoDir, bases, notices, name, query, limit, asJSON, details)
 	}
-	if _, err := os.Stat(dbPath); errors.Is(err, os.ErrNotExist) || (err == nil && !index.HasWorks(dbPath)) {
-		// (a missing index, or one built before works were indexed)
-		// In --json mode stdout must stay pure JSON, so build the index silently.
-		if !asJSON {
-			fmt.Fprintln(out, "Building index...")
-		}
-		if err := app.RebuildIndex(ctx.repoDir, dbPath, priorSyncedAt(dbPath)); err != nil {
-			return err
-		}
-	} else if err != nil {
+	// In --json mode stdout must stay pure JSON, so build the index silently.
+	building := out
+	if asJSON {
+		building = io.Discard
+	}
+	if err := ensureIndex(building, ctx.repoDir, dbPath); err != nil {
 		return err
 	}
 
