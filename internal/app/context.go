@@ -192,7 +192,7 @@ func taskContext(repoDir, id string, budget int, content bool, cut PackCut) (Tas
 		Components: t.f.Components, Budget: budget}
 	p.setCut(left, cut)
 	for _, n := range notes {
-		if holdsAlways(n) && !cut.Covered[n.ID] && !slices.ContainsFunc(items, func(it ContextItem) bool { return it.ID == n.ID }) {
+		if holdsAlways(n) && !cut.Covered[n.ID] && !slices.ContainsFunc(p.Items, func(it ContextItem) bool { return it.ID == n.ID }) {
 			p.AlwaysMore++
 		}
 	}

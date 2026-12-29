@@ -198,3 +198,15 @@ func TestContextPackTextOnlyIsNotEmpty(t *testing.T) {
 		t.Fatalf("items %v, field %d:\n%s", ringIDs(p.Items), p.TextLeftOut, p.Text())
 	}
 }
+
+// F-0792 crit. 6, the accepted exception: the line counts in the ceiling, so
+// where it is longer than the one short (d) line it replaces, a budget that
+// just holds the package without the cut takes lines of the other blocks.
+func TestContextPackTextLineLongerThanWhatItReplaces(t *testing.T) {
+	repo := textRepo(t, 0)
+	wide, _ := textPacks(t, repo, DefaultContextBudget)
+	all, cut := textPacks(t, repo, (len(wide.Text())+3)/4)
+	if all.Omitted != nil || cut.Omitted == nil || len(cut.Items) >= len(otherRings(all.Items)) {
+		t.Fatalf("omitted: without the cut %v, with it %v:\n%s", all.Omitted, cut.Omitted, cut.Text())
+	}
+}
