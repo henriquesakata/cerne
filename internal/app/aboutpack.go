@@ -402,7 +402,10 @@ func aboutCards(repoDir string, found []aboutFound) []AboutCard {
 	facts, notes := newEventFacts(events), activeNotes(repoDir)
 	var out []AboutCard
 	for _, h := range ranked {
-		if p, err := precedentIn(repoDir, h.id, facts, notes); err == nil && len(out) < precedentMax {
+		if len(out) == precedentMax {
+			break
+		}
+		if p, err := precedentIn(repoDir, h.id, facts, notes); err == nil { // a card that cannot be read is no precedent
 			out = append(out, AboutCard{ID: p.ID, Line: plainLine(p.Line())})
 		}
 	}
