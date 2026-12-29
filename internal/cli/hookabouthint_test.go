@@ -2,6 +2,7 @@ package cli
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -111,5 +112,32 @@ func TestPromptSuggestsNothingWhereItShould(t *testing.T) {
 	}
 	if out := promptHint(t, "sess-off", projDir, longRequest); out != "" {
 		t.Errorf("setting off: %s", out)
+	}
+}
+
+// F-0774 crit. 8: a turn the person did not write gets no line and leaves the
+// session's one mark for the person's own request.
+func TestPromptHintIgnoresInjectedTurns(t *testing.T) {
+	projDir, _, repoDir := setupProject(t)
+	seedEditNotes(t, repoDir, map[string][2]string{"N-0001": {"Webhook do cliente retorna timeout após deploy", "b"}})
+	for i, prompt := range []string{
+		"<task-notification>\n<task-id>t1</task-id>\n" + longRequest,
+		"Another Claude session sent a message:\n<cross-session-message from=\"s\">\n" + longRequest,
+		"<cross-session-message from=\"s\">\n" + longRequest,
+		"<teammate-message teammate_id=\"a\">\n" + longRequest,
+		"\n<system-reminder>\n" + longRequest,
+	} {
+		sess := fmt.Sprintf("sess-%d", i)
+		if out := promptHint(t, sess, projDir, prompt); out != "" {
+			t.Errorf("%q: %s", prompt[:30], out)
+		}
+		if out := promptHint(t, sess, projDir, longRequest); !strings.Contains(out, "--about") {
+			t.Errorf("%q: the person's request got %q", prompt[:30], out)
+		}
+	}
+	// The titles are still matched in an injected turn.
+	out := promptHint(t, "sess-titles", projDir, "<system-reminder>\nwebhook do cliente retorna timeout após deploy")
+	if !strings.Contains(out, "N-0001") {
+		t.Errorf("titles in an injected turn: %q", out)
 	}
 }

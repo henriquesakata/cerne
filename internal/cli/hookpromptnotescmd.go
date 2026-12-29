@@ -223,11 +223,22 @@ const aboutHintLine = "cerne: before you write the spec, ask the base once: `cer
 // line; no note id looks like it.
 const aboutHintKey = "context-about-hint"
 
+// injectedTurns open the prompts a host or another session writes: Claude Code
+// runs UserPromptSubmit for them too.
+var injectedTurns = []string{"<task-notification", "Another Claude session sent a message:",
+	"<cross-session-message", "<teammate-message", "<system-reminder>"}
+
+// injectedTurn reports a prompt the person did not write.
+func injectedTurn(prompt string) bool {
+	prompt = strings.TrimSpace(prompt)
+	return slices.ContainsFunc(injectedTurns, func(p string) bool { return strings.HasPrefix(prompt, p) })
+}
+
 // aboutHint is the line for a long request no title matched, in a session
 // bound to no card, once per session (F-0774); "" otherwise. A missing index
 // is a search that did not run.
 func aboutHint(cacheDir, sess, prompt string, cfg project.Config, projDir string) string {
-	if !index.LongRequest(prompt) || app.SeenPromptNotes(cacheDir, sess)[aboutHintKey] {
+	if injectedTurn(prompt) || !index.LongRequest(prompt) || app.SeenPromptNotes(cacheDir, sess)[aboutHintKey] {
 		return ""
 	}
 	if _, err := os.Stat(filepath.Join(cacheDir, "index.db")); err != nil {
