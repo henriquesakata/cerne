@@ -9,27 +9,191 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
 
 ## [Unreleased]
 
+## [0.24.0] - 2026-12-29
+
+### Highlights
+
+- **A project can read the rules of another one.** Link the documentation of a
+  common project, and its rules in force show up in `cerne search`, in the
+  package of each card and in `cerne ui`, read only. A rule that serves every
+  project can be promoted there.
+  ([#628](https://github.com/henriquesakata/cerne/pull/628),
+  [#631](https://github.com/henriquesakata/cerne/pull/631),
+  [#632](https://github.com/henriquesakata/cerne/pull/632),
+  [#635](https://github.com/henriquesakata/cerne/pull/635),
+  [#639](https://github.com/henriquesakata/cerne/pull/639))
+- **Ask before you write the spec.** `cerne context --about "<question>"` says
+  what the project already knows about a request that has no card yet.
+  ([#650](https://github.com/henriquesakata/cerne/pull/650))
+- **Less ceremony to deliver.** A light card starts without a plan and has a
+  shorter result, and `cerne feature complete <id> --file result.md` closes a
+  card in one command.
+  ([#659](https://github.com/henriquesakata/cerne/pull/659),
+  [#638](https://github.com/henriquesakata/cerne/pull/638))
+- **A bug an agent finds no longer waits for a person.** An independent agent
+  checks the report, and a confirmed check approves the card. A setting brings
+  the old flow back. ([#646](https://github.com/henriquesakata/cerne/pull/646))
+- **The Gauntlet has a cheaper form and shows its cost.** A card can ask for the
+  critic only. ([#658](https://github.com/henriquesakata/cerne/pull/658))
+
+### Added
+
+- Linked bases: `cerne backend link <name> <url>` links the documentation
+  backend of another project, and `cerne show <name>:<id>` reads one document of
+  it. `cerne backend list` shows each base and the date of its copy, and
+  `cerne backend unlink` says how many documents cite it. The list lives in
+  `knowledge.bases`, in `.cernerc`. Only a person links or unlinks. cerne never
+  writes to a base through one of its ids. The copies are local; `cerne pull`
+  and `cerne next` update them.
+  ([#628](https://github.com/henriquesakata/cerne/pull/628))
+- A **Linked bases** page in Settings: link a base after testing the access, put
+  the bases in order, choose the components that count, update a copy and
+  unlink. ([#639](https://github.com/henriquesakata/cerne/pull/639))
+- `cerne search` also asks every linked base, from the local copies, and shows
+  what each one has in force in a group of its own. `--base <name>` searches one
+  base. When nothing covers the question, the answer says which bases were
+  already asked. The MCP `search` tool takes `base`.
+  ([#631](https://github.com/henriquesakata/cerne/pull/631),
+  [#647](https://github.com/henriquesakata/cerne/pull/647))
+- `cerne context <id>` lists one note of each linked base that serves the card,
+  up to five, and says why each one came. `cerne note feedback` takes their ids.
+  ([#632](https://github.com/henriquesakata/cerne/pull/632))
+- A document can cite a rule of a linked base, as in `plat:N-0136`.
+  `cerne lint` warns when that rule is no longer in force, when it does not
+  exist and when the base could not be checked.
+  ([#631](https://github.com/henriquesakata/cerne/pull/631))
+- `cerne note candidate <id> --for <base>` marks a note that would serve every
+  project, and `cerne note promote <id> --to <base>` writes it there after
+  showing what will happen. The Notes screen does the same. Only a person
+  promotes. The promoted note says where it came from, and the ids it cites from
+  its old project read `origin:N-0006`.
+  ([#635](https://github.com/henriquesakata/cerne/pull/635),
+  [#649](https://github.com/henriquesakata/cerne/pull/649))
+- `cerne context --about "<question>"`, repeatable, answers with the notes,
+  decisions and runbooks in force, the delivered cards most like the question
+  and one line per linked base. `--file <path>` adds the notes tied to a file.
+  The MCP `context` tool takes `about` and `file`.
+  ([#650](https://github.com/henriquesakata/cerne/pull/650))
+- `cerne feature complete <id> --file <result.md>` stores the result, checks it,
+  sends it and closes the card. A refusal writes nothing.
+  ([#638](https://github.com/henriquesakata/cerne/pull/638))
+- `cerne bug verify <id>` records the check of a bug an agent found, and
+  `gates.bug_check` turns that approval on or off. The card says when a check
+  approved it, and its page opens the report.
+  ([#646](https://github.com/henriquesakata/cerne/pull/646))
+- `Bar: critic only (<reason>)` is a new form of the bar line, for a change with
+  nothing of the same kind to compare side by side.
+  `cerne feature approve <id> --check`, `cerne settings list`, `cerne init` and
+  the Settings screen say what the Gauntlet costs, with this project's own
+  figure from 3 features on.
+  ([#658](https://github.com/henriquesakata/cerne/pull/658))
+- `cerne bug new` takes `--capability`.
+  ([#645](https://github.com/henriquesakata/cerne/pull/645))
+
+### Changed
+
+- A bug an agent finds is approved by the check of another agent. The agent that
+  only finds it can no longer approve it, even with `gates.approve = "auto"`.
+  ([#646](https://github.com/henriquesakata/cerne/pull/646))
+- A feature approved at level light starts without a plan. The result of a light
+  card has two sections, Result and Acceptance, plus Gauntlet when the bar is
+  named. A plan you do write is used as before.
+  ([#659](https://github.com/henriquesakata/cerne/pull/659))
+- `cerne gauntlet critic` also asks for the minor findings (`--minors`, zero is
+  fine), each with its answer, and every `--fixed` names its proof.
+  ([#654](https://github.com/henriquesakata/cerne/pull/654))
+- The bundle of `cerne gauntlet artifact` asks the critic about the shape of the
+  code, shows where the diff grew and lists the recorded fixes to confirm.
+  ([#652](https://github.com/henriquesakata/cerne/pull/652),
+  [#654](https://github.com/henriquesakata/cerne/pull/654))
+- A refused `feature new`, `bug new`, `epic new`, `task new` or
+  `feature complete` lists every problem at once, instead of one per run.
+  ([#645](https://github.com/henriquesakata/cerne/pull/645),
+  [#638](https://github.com/henriquesakata/cerne/pull/638))
+- The end-of-turn reminder stays silent when the card is up to date. Otherwise
+  it names what is missing. `cerne push` and `cerne sync` say whether the card
+  can be completed. ([#648](https://github.com/henriquesakata/cerne/pull/648))
+- `cerne lint`, `cerne next` and `cerne push --dry-run` check again only what
+  changed, with the same findings. `cerne lint --verbose` says how many
+  documents were checked again.
+  ([#641](https://github.com/henriquesakata/cerne/pull/641))
+- From 10 active notes without a condition on, `cerne lint` and `cerne next`
+  point to `cerne dream --notes`, which proposes one for each.
+  ([#660](https://github.com/henriquesakata/cerne/pull/660))
+- The session-start rules teach `cerne context --about` and name the modules of
+  a project that has two or more.
+  ([#645](https://github.com/henriquesakata/cerne/pull/645),
+  [#650](https://github.com/henriquesakata/cerne/pull/650))
+- The first Dashboard chart marks the weeks with few cards with a hollow dot and
+  their count, and the weekly chart in Costs marks the same weeks.
+  ([#662](https://github.com/henriquesakata/cerne/pull/662))
+
+### Fixed
+
+- The Lint page of `cerne ui` shows the warnings that only the commands gave,
+  such as a trigger that matches no file and a note no agent received.
+  ([#661](https://github.com/henriquesakata/cerne/pull/661))
+- `cerne feature complete` refuses a result that still has an open question.
+  ([#656](https://github.com/henriquesakata/cerne/pull/656))
+- Text written after the blocks cerne adds to a result is no longer lost when
+  they are written again, and `cerne result draft` no longer makes the next
+  `cerne push` conflict.
+  ([#638](https://github.com/henriquesakata/cerne/pull/638))
+- A blind judge started as a subagent no longer receives the session's task and
+  the list of work in progress, which could tell it which side was yours.
+  ([#640](https://github.com/henriquesakata/cerne/pull/640))
+
 ### Removed
 
-- The project channel is gone (F-0769): the pinned chat of the War Room,
-  `cerne msg`, the message box on a card's page, the wake of idle sessions,
-  the Copilot extension, `cerne feature wait`'s exit 4 and the
-  `channel.human_name` setting. War Room rooms, card notices and
-  `cerne feature wait` stay. Messages already on disk are left alone and read by
-  nothing.
-- To message the agent of a card, open its session: the Agents panel has
-  `claude --resume` for Claude Code; for Codex, Cursor, Gemini, Copilot and
-  Droid, open the session in the agent's own app. A change request on an excerpt
-  is now copied, for you to paste into the agent.
+- The project channel is gone: the pinned chat of the War Room, `cerne msg`, the
+  message box on a card's page, the wake of idle sessions, the Copilot
+  extension, exit code 4 of `cerne feature wait` and the `channel.human_name`
+  setting. War Room rooms, card notices and `cerne feature wait` stay. Messages
+  already on disk are left alone and read by nothing.
+  ([#627](https://github.com/henriquesakata/cerne/pull/627))
 
 ### Upgrading
 
-- `cerne hook install`, `cerne update` and the automatic renewal delete
-  `.github/extensions/cerne/extension.mjs` when it is a copy cerne published and
-  git does not track it. If git tracks the project's Copilot hooks, the
-  automatic renewal skips them, and the file stays until `cerne hook install`
-  or `cerne update`. If git tracks the extension, delete it yourself and commit:
-  `git rm .github/extensions/cerne/extension.mjs`.
+Everything not listed here needs no action.
+
+- **Update the binary.** Run `cerne update` in a project, or
+  `brew upgrade henriquesakata/tap/cerne`, or run the install script again, or
+  `go install github.com/henriquesakata/cerne/cmd/cerne@v0.24.0` (details in
+  INSTALL.md, *Updating*). `cerne --version` then prints `cerne 0.24.0`. A
+  `cerne ui` that is already open offers to restart into the new binary.
+- **Update every machine that works on the project.** An older cerne:
+  - ignores the linked bases and `gates.bug_check`;
+  - erases the candidate mark of a note when it changes that note;
+  - asks a light feature for a plan, and a critic-only card for a judge.
+- **Bugs an agent finds stop waiting for you**, in projects that already exist
+  too. To keep approving them yourself, set **Bug check** to Manual in Settings,
+  or run `cerne settings set gates.bug_check off --scope project` in your own
+  terminal.
+- **The hooks and the authoring guide changed.** They renew on their own at the
+  next agent session start, unless your git tracks them or you edited them: then
+  run `cerne update`, and commit what changed.
+- **To message the agent of a card, open its session.** The Agents panel has
+  `claude --resume` for Claude Code; for Codex, Cursor, Gemini, Copilot and
+  Droid, open the session in the agent's own app. A change request on an excerpt
+  is now copied, for you to paste into the agent.
+- **If git tracks `.github/extensions/cerne/extension.mjs`**, delete it and
+  commit: `git rm .github/extensions/cerne/extension.mjs`. An untracked copy
+  that cerne published is deleted for you.
+- **A script that calls `cerne gauntlet critic`** needs `--minors <n>`, and a
+  proof in each `--fixed`:
+  `"<scenario>; <fix> | proof: <file:line, or ran: command -> output>"`.
+
+### Known limitations
+
+- `cerne serve` does not know the linked bases of the projects it serves.
+- A linked base is read with the git access of each machine. Without it, cerne
+  says that the base was not consulted.
+- A search of one word can count as covered by a rule that only mentions the
+  word, so the answer does not say that nothing covers it.
+- The end-of-turn reminder notices that the evidence may be old only in Claude
+  Code, Codex and Copilot, and not after files edited by a shell command.
+
+**Full changelog:** [v0.23.1...v0.24.0](https://github.com/henriquesakata/cerne/compare/v0.23.1...v0.24.0)
 
 ## [0.23.1] - 2026-12-27
 
@@ -4224,7 +4388,8 @@ Everything not listed here needs no action.
 First release published on GitHub. Versions 0.1.0 to 0.12.0 were released
 before the move and have no public release notes.
 
-[Unreleased]: https://github.com/henriquesakata/cerne/compare/v0.23.1...HEAD
+[Unreleased]: https://github.com/henriquesakata/cerne/compare/v0.24.0...HEAD
+[0.24.0]: https://github.com/henriquesakata/cerne/compare/v0.23.1...v0.24.0
 [0.23.1]: https://github.com/henriquesakata/cerne/compare/v0.23.0...v0.23.1
 [0.23.0]: https://github.com/henriquesakata/cerne/compare/v0.22.0...v0.23.0
 [0.22.0]: https://github.com/henriquesakata/cerne/compare/v0.21.3...v0.22.0

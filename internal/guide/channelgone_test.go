@@ -45,9 +45,9 @@ func TestChangelogExplainsTheChannelRemoval(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, after, ok := strings.Cut(string(raw), "The project channel is gone (F-0769)")
+	_, after, ok := strings.Cut(string(raw), "The project channel is gone")
 	if !ok {
-		t.Fatal("no F-0769 entry")
+		t.Fatal("no entry for the removed channel")
 	}
 	entry, _, _ := strings.Cut(strings.ReplaceAll(after, "\r\n", "\n"), "\n## [")
 	for _, want := range []string{"cerne msg", "channel.human_name", "claude --resume", "own app", "copied", "git rm .github/extensions/cerne/extension.mjs"} {
