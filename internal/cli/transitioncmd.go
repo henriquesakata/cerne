@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"slices"
 	"strings"
 
@@ -11,6 +12,7 @@ import (
 
 	"github.com/henriquesakata/cerne/internal/app"
 	"github.com/henriquesakata/cerne/internal/doclang"
+	"github.com/henriquesakata/cerne/internal/doccheck"
 	"github.com/henriquesakata/cerne/internal/domain"
 	"github.com/henriquesakata/cerne/internal/gauntlet"
 	"github.com/henriquesakata/cerne/internal/hooks"
@@ -329,6 +331,48 @@ func printStartNextStep(cmd *cobra.Command, ctx projCtx, id string) {
 	printTaskIndex(w, ctx.projDir, ctx.repoDir, id, "", true) // E-0005 criterion 9: the session binds here
 }
 
+// printAcceptedBar says which bar and judge question an approve would accept.
+func printAcceptedBar(w io.Writer, ctx projCtx, id string) error {
+	bar, err := app.AcceptedBar(ctx.repoDir, id)
+	if err != nil {
+		return err
+	}
+	if bar == "" || !ctx.cfg.Gates.GauntletEnabled() { // light mode (F-0364): no bar is charged
+		fmt.Fprintln(w, lightModeApprove)
+		return nil
+	}
+	fmt.Fprintf(w, "Approving accepts its bar:\n  %s\n", bar)
+	question, exempt, err := app.AcceptedJudgeQuestion(ctx.repoDir, id)
+	if err != nil {
+		return err
+	}
+	switch {
+	case exempt:
+		fmt.Fprintln(w, barExemptApprove)
+	case question != "":
+		fmt.Fprintf(w, "Approving accepts its judge question:\n  %s\n", question)
+	}
+	return nil
+}
+
+// printLightLevel says in one line what the light level of the spec being
+// checked leaves out (F-0779), so the person knows what approving accepts. An
+// unreadable spec says nothing: the check's impediments speak.
+func printLightLevel(w io.Writer, ctx projCtx, id string) {
+	spec, err := os.ReadFile(app.FeatureDocPath(ctx.repoDir, id, "spec.md"))
+	if level, _ := doccheck.SpecLevel(spec); err != nil || level != "leve" || domain.IsEpicID(id) {
+		return
+	}
+	plan, gauntlet := "", ""
+	if domain.NeedsPlan(id, false) {
+		plan = "this card with no plan required, and "
+	}
+	if doccheck.BarNamed(spec) {
+		gauntlet = ", plus Gauntlet for its named bar"
+	}
+	fmt.Fprintf(w, "Light level: approving accepts %sa result born with only the Result and Acceptance sections%s.\n", plan, gauntlet)
+}
+
 // printCompleteNextStep ends a complete with the one block of what stays
 // outside cerne (F-0402 crit. 5): the cost stamp when --no-stamp skipped it,
 // the human accept, and the delivery line when the feature carries a link
@@ -514,26 +558,11 @@ func runApproveCheck(w io.Writer, ctx projCtx, id string) error {
 				fmt.Fprintf(w, "  - %s: %s\n", im.Code, im.Message)
 			}
 		}
-		bar, err := app.AcceptedBar(ctx.repoDir, id)
-		if err != nil {
+		if err := printAcceptedBar(w, ctx, id); err != nil {
 			return err
 		}
-		if bar == "" || !ctx.cfg.Gates.GauntletEnabled() { // light mode (F-0364): no bar is charged
-			fmt.Fprintln(w, lightModeApprove)
-		} else {
-			fmt.Fprintf(w, "Approving accepts its bar:\n  %s\n", bar)
-			question, exempt, err := app.AcceptedJudgeQuestion(ctx.repoDir, id)
-			if err != nil {
-				return err
-			}
-			switch {
-			case exempt:
-				fmt.Fprintln(w, barExemptApprove)
-			case question != "":
-				fmt.Fprintf(w, "Approving accepts its judge question:\n  %s\n", question)
-			}
-		}
 	}
+	printLightLevel(w, ctx, id)
 	// Warnings never count as impediments (F-0353): the exit code ignores them.
 	warnings, err := app.ApproveWarnings(ctx.repoDir, ctx.projDir, id)
 	if err != nil {
