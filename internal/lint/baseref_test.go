@@ -32,7 +32,7 @@ func baseFacts(base, id string) BaseRef {
 
 func baseRefs(t *testing.T, spec string) []Finding {
 	t.Helper()
-	all, err := RunBases(sameIDs(t, spec), 0, 0, 0, baseFacts)
+	all, err := RunBases(sameIDs(t, spec), 0, 0, 0, baseFacts, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

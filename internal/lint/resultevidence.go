@@ -105,45 +105,53 @@ func resultMentions(result []byte) map[int]bool {
 	return out
 }
 
+// lastCompletions indexes the latest complete event of each feature, built once
+// per rule instead of scanning the log for every card (F-0777).
+func lastCompletions(events []domain.Event) map[string]time.Time {
+	last := map[string]time.Time{}
+	for _, e := range events {
+		if e.Type == "feature.completed" && e.At.After(last[e.EntityID]) {
+			last[e.EntityID] = e.At
+		}
+	}
+	return last
+}
+
 // completedAfter reports whether the feature's latest complete event lands
 // after the adoption cutoff. No complete event on record means legacy history
 // (imported or pre-event-log) — grandfathered.
-func completedAfter(events []domain.Event, id string, since time.Time) bool {
-	var last time.Time
-	for _, e := range events {
-		if e.EntityID == id && e.Type == "feature.completed" && e.At.After(last) {
-			last = e.At
-		}
-	}
-	return !last.IsZero() && last.After(since)
+func completedAfter(last map[string]time.Time, id string, since time.Time) bool {
+	at := last[id]
+	return !at.IsZero() && at.After(since)
 }
 
 // resultEvidenceFindings flags implemented/done features (completed after the
 // cutoff) whose result.md does not cite every numbered acceptance criterion of
 // the spec (F-0272). Reads the canonical backend content/ tree — implemented
 // prose is history and never materialized under .docs/.
-func resultEvidenceFindings(repoDir string, features []store.Feature, events []domain.Event) []Finding {
+func resultEvidenceFindings(pass *Pass, repoDir string, features []store.Feature, events []domain.Event) []Finding {
 	var out []Finding
+	last := lastCompletions(events)
 	for _, f := range features {
 		if f.State != domain.StateImplemented && f.State != domain.StateDone {
 			continue
 		}
-		if !completedAfter(events, f.ID, resultEvidenceSince) {
+		if !completedAfter(last, f.ID, resultEvidenceSince) {
 			continue
 		}
-		out = append(out, evidenceFinding(repoDir, f)...)
+		out = append(out, evidenceFinding(pass, repoDir, f)...)
 	}
 	return out
 }
 
 // evidenceFinding is the per-feature result-missing-evidence check, shared by
 // the lint loop and CheckResult.
-func evidenceFinding(repoDir string, f store.Feature) []Finding {
+func evidenceFinding(pass *Pass, repoDir string, f store.Feature) []Finding {
 	spec, err := os.ReadFile(filepath.Join(repoDir, "content", "features", f.ID, "spec.md"))
 	if err != nil {
 		return nil
 	}
-	criteria := specCriteria(spec)
+	criteria := pass.criteria("content/features/"+f.ID+"/spec.md", spec)
 	if len(criteria) == 0 {
 		return nil
 	}
@@ -152,8 +160,12 @@ func evidenceFinding(repoDir string, f store.Feature) []Finding {
 	if err != nil {
 		result = nil // gate doc coverage is missing-gate-doc's job; here absence = zero evidence
 	}
-	mentions := resultMentions(StripHTMLComments(result))
-	for n := range resultMentions(errataText(repoDir, f)) { // the errata completes what the result lacks (F-0305)
+	mentions := map[int]bool{}
+	for _, n := range pass.cited(filepath.ToSlash(resultPath), result) {
+		mentions[n] = true
+	}
+	// the errata completes what the result lacks (F-0305)
+	for _, n := range pass.cited("content/errata/"+f.ID+".md", errataText(repoDir, f)) {
 		mentions[n] = true
 	}
 	var missing []string
@@ -195,5 +207,5 @@ func errataText(repoDir string, f store.Feature) []byte {
 // reader (no legacy tolerance) — the gate at `complete` (F-0303).
 func CheckResult(repoDir string, f store.Feature) []Finding {
 	features, _ := store.LoadAllFeatures(repoDir) // unreadable: no inheriting task is seen
-	return append(evidenceFinding(repoDir, f), gauntletFinding(repoDir, f, features, false)...)
+	return append(evidenceFinding(nil, repoDir, f), gauntletFinding(repoDir, f, features, false)...)
 }

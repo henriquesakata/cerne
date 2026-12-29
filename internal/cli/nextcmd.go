@@ -112,6 +112,7 @@ func newNextCmd() *cobra.Command {
 		Short: "Work queue: active features (by action) plus lint debts; with an id, that feature's next step",
 		Args:  cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			defer rememberReads(cmd)() // one run reads each list once (F-0777)
 			if n := app.MissingSessionNotice(); n != "" { // F-0588: the hook that would have warned never ran
 				fmt.Fprintln(cmd.ErrOrStderr(), n)
 			}
@@ -239,7 +240,7 @@ func runNext(cmd *cobra.Command, dir string, asJSON, all bool) error {
 		return err
 	}
 	prStates := startPRStates(ctx.cfg, ctx.projDir, features)
-	findings, err := app.ProjectLint(ctx.repoDir, ctx.projDir, ctx.cfg)
+	findings, err := lintReusing(cmd, ctx.repoDir, ctx.projDir, ctx.cfg)
 	if err != nil {
 		return err
 	}
@@ -315,7 +316,7 @@ func runNext(cmd *cobra.Command, dir string, asJSON, all bool) error {
 		}
 		// Concluded children are not enough: the epic's complete still charges
 		// its criteria (B-0144).
-		if allConcluded && app.EpicOpenCriteria(ctx.repoDir, ctx.projDir, f, features) == 0 {
+		if allConcluded && app.EpicOpenCriteriaScanned(ctx.repoDir, ctx.projDir, f, features, scanTests(cmd)) == 0 {
 			q.EpicsReadyToClose = append(q.EpicsReadyToClose, f)
 		}
 	}
@@ -782,6 +783,9 @@ func criticConvergence(repoDir string, f store.Feature) []gauntlet.PassMajors {
 	}
 	result, _ := os.ReadFile(filepath.Join(repoDir, "content", "features", f.ID, "result.md"))
 	verdict, _ := lint.GauntletVerdict(result)
+	if verdict != "win" && verdict != "tie" {
+		return nil // no other verdict converges: the event log is not read
+	}
 	passes, err := app.CriticPasses(repoDir, f.ID)
 	if err != nil {
 		return nil

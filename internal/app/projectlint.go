@@ -20,14 +20,20 @@ import (
 // the source ignores and the Gauntlet mode (F-0364) — the one entry point
 // every lint surface shares (lint, lint --staged, push --dry-run, next).
 // projDir resolves the registry settings (lint.stale_decision_days, F-0385);
-// repoDir may be a staged copy of the backend.
-func ProjectLint(repoDir, projDir string, cfg project.Config) ([]lint.Finding, error) {
-	findings, err := lint.RunBases(repoDir, cfg.StaleReadyWindowDays(), cfg.StaleWorkWindowHours(), project.StaleDecisionDays(projDir), (&baseReader{projDir: projDir}).look, cfg.SourceIgnore()...)
+// repoDir may be a staged copy of the backend. pass, when not nil, takes what
+// did not change from what an earlier call kept (F-0777).
+func ProjectLint(repoDir, projDir string, cfg project.Config, pass *lint.Pass) ([]lint.Finding, error) {
+	if !pass.HasState() {
+		pass.State(func() string { return BackendState(repoDir) })
+	}
+	findings, err := lint.RunBases(repoDir, cfg.StaleReadyWindowDays(), cfg.StaleWorkWindowHours(), project.StaleDecisionDays(projDir), (&baseReader{projDir: projDir}).look, pass, cfg.SourceIgnore()...)
 	if err != nil {
 		return nil, err
 	}
-	findings = append(findings, undeliveredFindings(repoDir, cfg)...)
-	findings = append(findings, deadTriggerFindings(repoDir, projDir)...)
+	if notes, err := store.LoadAllNotes(repoDir); err == nil { // a failure only drops the two rules
+		findings = append(findings, undeliveredFindings(notes, cfg)...)
+		findings = append(findings, deadTriggerFindings(repoDir, projDir, notes)...)
+	}
 	lint.Sort(findings)
 	return LintMode(findings, cfg.Gates), nil
 }
@@ -54,11 +60,7 @@ func lastDeliveries(cacheDir string) map[string]time.Time {
 // project cache (internal/lint cannot import this package). The cache comes
 // from the project, not from beside repoDir: lint --staged and push --dry-run
 // lint a staged copy elsewhere. A read failure only drops the rule.
-func undeliveredFindings(repoDir string, cfg project.Config) []lint.Finding {
-	notes, err := store.LoadAllNotes(repoDir)
-	if err != nil {
-		return nil
-	}
+func undeliveredFindings(notes []store.Note, cfg project.Config) []lint.Finding {
 	cacheDir, err := project.CacheDir(cfg.ProjectID)
 	if err != nil {
 		return nil
@@ -88,11 +90,7 @@ var gitLsFiles = func(ctx context.Context, dir string) ([]byte, error) {
 // internal/lint cannot list (F-0727). They come from projDir, never from
 // repoDir, and git is asked only when an active edit: trigger exists. Any
 // failure only drops the rule.
-func deadTriggerFindings(repoDir, projDir string) []lint.Finding {
-	notes, err := store.LoadAllNotes(repoDir)
-	if err != nil {
-		return nil
-	}
+func deadTriggerFindings(repoDir, projDir string, notes []store.Note) []lint.Finding {
 	caveats, err := store.LoadAllCaveats(repoDir)
 	if err != nil {
 		return nil

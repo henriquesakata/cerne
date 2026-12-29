@@ -147,7 +147,7 @@ func TestResultEvidenceFindings(t *testing.T) {
 			writeDoc(t, dir, "content/features/F-0001/result.md", tc.result)
 			events := []domain.Event{{EntityID: "F-0001", Type: "feature.completed", At: tc.completedAt}}
 
-			got := resultEvidenceFindings(dir, []store.Feature{f}, events)
+			got := resultEvidenceFindings(nil, dir, []store.Feature{f}, events)
 			if tc.wantDetail == "" {
 				if len(got) != 0 {
 					t.Fatalf("want no findings, got %v", got)

@@ -30,7 +30,7 @@ func TestProjectLintRunsNoteUndelivered(t *testing.T) {
 	t.Setenv("CERNE_CACHE_DIR", filepath.Dir(cache))
 	cfg := project.Config{ProjectID: filepath.Base(cache)}
 	count := func() (n int, detail string) {
-		findings, err := ProjectLint(repoDir, projDir, cfg)
+		findings, err := ProjectLint(repoDir, projDir, cfg, nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -78,7 +78,7 @@ func TestProjectLintUndeliveredOnAStagedRoot(t *testing.T) {
 		t.Fatal(err)
 	}
 	RecordNoteDeliveries(filepath.Join(root, "p"), now.AddDate(0, 0, -60), DeliveryEdit, "a.go", "", []string{"N-0002"})
-	findings, err := ProjectLint(staged, t.TempDir(), cfg)
+	findings, err := ProjectLint(staged, t.TempDir(), cfg, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
