@@ -152,3 +152,10 @@ func TestContextAboutHelpOfFile(t *testing.T) {
 		t.Fatalf("usage = %q", usage)
 	}
 }
+
+// F-0774 crit. 3: the help says the cap of delivered cards is per question.
+func TestContextAboutHelpOfCards(t *testing.T) {
+	if long := newContextCmd().Long; !strings.Contains(long, "up to three delivered cards like each question") {
+		t.Fatalf("help = %q", long)
+	}
+}
