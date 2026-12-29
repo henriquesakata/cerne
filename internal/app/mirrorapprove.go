@@ -115,13 +115,20 @@ func promoteIdeaOnStatus(repoDir, projDir string, cfg project.MirrorConfig, i st
 	_, f, err := PromoteIdea(repoDir, projDir, i.ID, PromoteOptions{})
 	switch {
 	case errors.Is(err, ErrIdeaNotActive): // a person promoted it meanwhile
-	case errors.Is(err, ErrSimilarExists) || errors.Is(err, ErrDuplicateTitle):
+	case isTitleTaken(err):
 		rep.Notes = append(rep.Notes, fmt.Sprintf("cerne: mirror sync: %s not promoted from %s %s (%s): its title is taken by a live card; promote it with another title: cerne idea promote %s --title \"…\"", i.ID, i.Mirror.Tracker, i.Mirror.ID, st, i.ID))
 	case err != nil: // left active: the next sync tries again
 		rep.Warnings = append(rep.Warnings, fmt.Sprintf("cerne: mirror sync: %s not promoted from %s %s (%s): %v", i.ID, i.Mirror.Tracker, i.Mirror.ID, st, err))
 	default:
 		rep.Promoted = append(rep.Promoted, f.ID)
 	}
+}
+
+// isTitleTaken reports a card refused first for a title a live card has or
+// nearly has (F-0775: a later problem of the list does not pick the path).
+func isTitleTaken(err error) bool {
+	first := Refusals(err)[0]
+	return errors.Is(first, ErrSimilarExists) || errors.Is(first, ErrDuplicateTitle)
 }
 
 // releasePromotionHold clears the hold of idea id, whose issue the sync saw
@@ -208,10 +215,7 @@ func createCardFromIssue(repoDir, projDir string, tc tracker.Config, r tracker.R
 		}
 		title := ideaTitle(r) // whole, up to maxIdeaTitle (B-0108)
 		context := fmt.Sprintf(origin, r.ID, tc.Name, r.Status) + "\n\n" + ideaBody(r.Body)
-		n, err := prepareFeature("F", title, "", "", nil, nil, spectmpl.StubWithContextIn(lang, title, context), false, "", "")
-		if err != nil {
-			return "", err
-		}
+		n := prepareFeature("F", title, "", "", nil, nil, spectmpl.StubWithContextIn(lang, title, context), false, "", "")
 		n.origin, _, _ = resolveOrigin("") // a blank quote is the only error
 		n.light = !projectGates(projDir).GauntletEnabled()
 		if f, _, err = n.mint(repoDir); err != nil {
