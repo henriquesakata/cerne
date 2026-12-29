@@ -226,7 +226,8 @@ const aboutHintKey = "context-about-hint"
 // injectedTurns open the prompts a host or another session writes: Claude Code
 // runs UserPromptSubmit for them too.
 var injectedTurns = []string{"<task-notification", "Another Claude session sent a message:",
-	"<cross-session-message", "<teammate-message", "<system-reminder>"}
+	"<cross-session-message", "<teammate-message", "<system-reminder>",
+	"<ci-monitor-event", "<scheduled-task", "<agent-message", "<bash-input>"}
 
 // injectedTurn reports a prompt the person did not write.
 func injectedTurn(prompt string) bool {

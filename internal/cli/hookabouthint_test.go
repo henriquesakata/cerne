@@ -126,13 +126,17 @@ func TestPromptHintIgnoresInjectedTurns(t *testing.T) {
 		"<cross-session-message from=\"s\">\n" + longRequest,
 		"<teammate-message teammate_id=\"a\">\n" + longRequest,
 		"\n<system-reminder>\n" + longRequest,
+		"<ci-monitor-event>\n" + longRequest,
+		"<scheduled-task name=\"s\">\n" + longRequest,
+		"<agent-message from=\"a\">\n" + longRequest,
+		"<bash-input>" + longRequest + "</bash-input>",
 	} {
 		sess := fmt.Sprintf("sess-%d", i)
 		if out := promptHint(t, sess, projDir, prompt); out != "" {
-			t.Errorf("%q: %s", prompt[:30], out)
+			t.Errorf("%q: %s", prompt[:20], out)
 		}
 		if out := promptHint(t, sess, projDir, longRequest); !strings.Contains(out, "--about") {
-			t.Errorf("%q: the person's request got %q", prompt[:30], out)
+			t.Errorf("%q: the person's request got %q", prompt[:20], out)
 		}
 	}
 	// The titles are still matched in an injected turn.
