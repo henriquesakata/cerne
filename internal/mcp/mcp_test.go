@@ -613,3 +613,29 @@ func TestMCP_ContextAbout(t *testing.T) {
 		}
 	}
 }
+
+// F-0792 crit. 10: the all parameter of context says where the notes of the
+// card's text are counted when it is left out.
+func TestMCP_ContextAllNamesTheCountedNotes(t *testing.T) {
+	res, err := connect(t, (&fakeExec{}).run).ListTools(context.Background(), nil)
+	if err != nil {
+		t.Fatalf("tools/list: %v", err)
+	}
+	for _, tool := range res.Tools {
+		if tool.Name != "context" {
+			continue
+		}
+		b, _ := json.Marshal(tool.InputSchema)
+		var s struct {
+			Properties map[string]struct{ Description string } `json:"properties"`
+		}
+		if err := json.Unmarshal(b, &s); err != nil {
+			t.Fatal(err)
+		}
+		if got := s.Properties["all"].Description; !strings.Contains(got, "text_left_out") {
+			t.Fatalf("all = %q, want it to name text_left_out", got)
+		}
+		return
+	}
+	t.Fatal("no context tool")
+}
