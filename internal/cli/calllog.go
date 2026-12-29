@@ -2,9 +2,11 @@ package cli
 
 import (
 	"errors"
+	"io"
 	"os"
 	"regexp"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -95,8 +97,10 @@ func commandWord(w string) string {
 // code.
 func Execute(root *cobra.Command, args []string) error {
 	root.SetArgs(args)
+	written := countOutput(root)
+	start := time.Now()
 	cmd, err := root.ExecuteC()
-	recordCall(cmd, err, args)
+	recordCall(cmd, err, args, time.Since(start), written.Load())
 	return err
 }
 
@@ -104,7 +108,7 @@ func Execute(root *cobra.Command, args []string) error {
 // project: the path, the flag names, never a value. It prints nothing and
 // never fails nor panics (N-0021); outside a project there is no log. args is
 // the command line, read only for a --dir cobra never parsed.
-func recordCall(cmd *cobra.Command, err error, args []string) {
+func recordCall(cmd *cobra.Command, err error, args []string, took time.Duration, written int64) {
 	defer func() { _ = recover() }()
 	if cmd == nil {
 		return
@@ -131,7 +135,8 @@ func recordCall(cmd *cobra.Command, err error, args []string) {
 	if cacheDir == "" {
 		return
 	}
-	rec := app.CallRecord{TS: time.Now(), Command: path, Channel: channel, Actor: actor, OK: err == nil, Session: app.ClaudeSession()}
+	rec := app.CallRecord{TS: time.Now(), Command: path, Channel: channel, Actor: actor, OK: err == nil, Session: app.ClaudeSession(),
+		Millis: max(took.Milliseconds(), 1), Bytes: written}
 	cmd.Flags().Visit(func(f *pflag.Flag) { rec.Flags = append(rec.Flags, f.Name) })
 	if err != nil {
 		rec.Class, rec.Word, rec.Suggestion = classifyCall(cmd, err)
@@ -174,4 +179,42 @@ func dirArg(cmd *cobra.Command, args []string) (string, bool) {
 		}
 	}
 	return "", false
+}
+
+// countWriter counts what a command writes on one of its streams (F-0781).
+type countWriter struct {
+	w io.Writer
+	n *atomic.Int64
+}
+
+func (c *countWriter) Write(p []byte) (int, error) {
+	n, err := c.w.Write(p)
+	c.n.Add(int64(n))
+	return n, err
+}
+
+// countOutput puts a byte counter around root's output and error streams.
+func countOutput(root *cobra.Command) *atomic.Int64 {
+	n := new(atomic.Int64)
+	root.SetOut(&countWriter{root.OutOrStdout(), n})
+	root.SetErr(&countWriter{root.ErrOrStderr(), n})
+	return n
+}
+
+// underCount is what a counted stream writes to; w itself when it is not one.
+func underCount(w io.Writer) io.Writer {
+	if c, ok := w.(*countWriter); ok {
+		return c.w
+	}
+	return w
+}
+
+// forChild is the writer to hand a child process for the stream w: the file
+// itself when w only counts over one, so the child still sees its terminal
+// (its bytes are then not counted), else w.
+func forChild(w io.Writer) io.Writer {
+	if f, ok := underCount(w).(*os.File); ok {
+		return f
+	}
+	return w
 }

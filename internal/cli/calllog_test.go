@@ -351,8 +351,8 @@ func TestRecordCallNeverPanics(t *testing.T) {
 			t.Fatalf("recordCall panicked: %v", r)
 		}
 	}()
-	recordCall(nil, errors.New("boom"), nil)
-	recordCall(&cobra.Command{Use: "orphan"}, nil, []string{"--dir"})
+	recordCall(nil, errors.New("boom"), nil, 0, 0)
+	recordCall(&cobra.Command{Use: "orphan"}, nil, []string{"--dir"}, 0, 0)
 }
 
 // F-0591 crit. 5: recording appends without reading the log, so a long log
@@ -371,7 +371,7 @@ func TestRecordCallIsCheap(t *testing.T) {
 	}
 	start := time.Now()
 	for range 100 {
-		recordCall(cmd, nil, nil)
+		recordCall(cmd, nil, nil, 0, 0)
 	}
 	d := time.Since(start)
 	t.Logf("100 records over a 10 MB log: %v", d)

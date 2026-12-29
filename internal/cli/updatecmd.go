@@ -461,7 +461,7 @@ func replaceBinary(out, errOut io.Writer, exe string) (part, string) {
 // (crit. 6); the binary changed when <prefix>/bin/cerne now points elsewhere.
 func brewUpgrade(out, errOut io.Writer, resolved string) (part, string) {
 	c := exec.Command(brewCommand, "upgrade", brewFormula)
-	c.Stdout, c.Stderr = out, errOut
+	c.Stdout, c.Stderr = forChild(out), forChild(errOut)
 	if err := c.Run(); err != nil {
 		return part{name: "binary", state: stNotDone, detail: "brew upgrade failed: " + err.Error(), fix: "brew upgrade " + brewFormula}, ""
 	}
@@ -477,7 +477,7 @@ func brewUpgrade(out, errOut io.Writer, resolved string) (part, string) {
 // process would install its own, older hooks and guide.
 func reexecFiles(cmd *cobra.Command, newExe, projDir string) error {
 	c := exec.Command(newExe, "update", "--files-only", "--dir", projDir)
-	c.Stdout, c.Stderr = cmd.OutOrStdout(), cmd.ErrOrStderr()
+	c.Stdout, c.Stderr = forChild(cmd.OutOrStdout()), forChild(cmd.ErrOrStderr())
 	if err := c.Run(); err != nil {
 		return fmt.Errorf("cerne update: the new binary (%s) did not finish renewing the project files (%v) — run: cerne update", newExe, err)
 	}

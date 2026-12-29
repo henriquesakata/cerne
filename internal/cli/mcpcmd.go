@@ -180,7 +180,7 @@ func jsonExec(projDir string, readOnly bool) mcp.Exec {
 		}
 		root.SetArgs(args)
 		cmd, err := root.ExecuteContextC(mcpContext(readOnly))
-		recordCall(cmd, err, args) // a read-only server records nothing (F-0530 crit. 8)
+		recordCall(cmd, err, args, 0, 0) // a read-only server records nothing (F-0530 crit. 8)
 		if err != nil {
 			return nil, mcpRefusal(err)
 		}

@@ -30,7 +30,7 @@ func surviveClosedOutput(cmd *cobra.Command) {
 	root := cmd.Root()
 	// Another writer: cerne mcp runs this command in process, and its signals
 	// are the server's.
-	if endless[cmd.CommandPath()] || root.OutOrStdout() != os.Stdout {
+	if endless[cmd.CommandPath()] || underCount(root.OutOrStdout()) != os.Stdout {
 		return
 	}
 	// Notify, not Ignore: an ignored signal would be inherited by the git
@@ -39,11 +39,20 @@ func surviveClosedOutput(cmd *cobra.Command) {
 	// A terminal never closes on its writer, and a program cerne runs (brew)
 	// draws its progress only when it gets the terminal itself.
 	if !isatty.IsTerminal(os.Stdout.Fd()) {
-		root.SetOut(unreadOK{os.Stdout})
+		dropUnread(root.OutOrStdout(), os.Stdout, root.SetOut)
 	}
-	if root.ErrOrStderr() == os.Stderr && !isatty.IsTerminal(os.Stderr.Fd()) {
-		root.SetErr(unreadOK{os.Stderr})
+	if underCount(root.ErrOrStderr()) == os.Stderr && !isatty.IsTerminal(os.Stderr.Fd()) {
+		dropUnread(root.ErrOrStderr(), os.Stderr, root.SetErr)
 	}
+}
+
+// dropUnread puts unreadOK on f's stream, under the byte counter when there is one.
+func dropUnread(stream io.Writer, f *os.File, set func(io.Writer)) {
+	if c, ok := stream.(*countWriter); ok {
+		c.w = unreadOK{f}
+		return
+	}
+	set(unreadOK{f})
 }
 
 // unreadOK drops what its reader left without reading, so a command that

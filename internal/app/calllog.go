@@ -49,6 +49,11 @@ type CallRecord struct {
 	Suggestion string    `json:"suggestion,omitempty"`
 	// Session is the Claude Code session the call ran in (F-0664); absent when none.
 	Session string `json:"session,omitempty"`
+	// Millis and Bytes are how long the command took and what it wrote to its
+	// output and error streams (F-0781). A measured call has at least 1 ms, so
+	// Millis zero is a line written before the measure.
+	Millis int64 `json:"ms,omitempty"`
+	Bytes  int64 `json:"bytes,omitempty"`
 }
 
 // failed is a call that went wrong: a findings exit ran and answered, so it is
