@@ -51,6 +51,7 @@ func aboutRepo(t *testing.T, extra ...func(o linkedOwner)) AboutRequest {
 	card("E-0004", "Sourdough proofing epic", "", domain.StateImplemented)
 	card("F-0005", "Sourdough proofing sensor", "E-0004", domain.StateImplemented)
 	card("F-0006", "Sourdough proofing report", "", domain.StateImplemented)
+	card("E-0007", "Sourdough proofing childless epic", "", domain.StateDone)
 	for _, f := range extra {
 		f(o)
 	}
@@ -161,7 +162,7 @@ func TestAboutPackShowsDeliveredCards(t *testing.T) {
 			t.Errorf("line: %q", c.Line)
 		}
 	}
-	if len(ids) != 3 || slices.Contains(ids, "F-0003") || slices.Contains(ids, "E-0004") {
+	if len(ids) != 3 || slices.Contains(ids, "F-0003") || slices.Contains(ids, "E-0004") || slices.Contains(ids, "E-0007") {
 		t.Fatalf("cards = %v", ids)
 	}
 	if !strings.Contains(p.Text(), "\n## delivered cards like this (read one: cerne show <id>)\n") {
@@ -341,5 +342,19 @@ func TestAboutPackTakesNoCardForOneStrayWord(t *testing.T) {
 	p := aboutOf(t, r, "croissant lamination butter")
 	if !p.Questions[0].Unanswered || len(p.Cards) != 1 || p.Cards[0].ID != "F-0008" {
 		t.Errorf("a card no note stands for: %+v", p)
+	}
+}
+
+// F-0774 crit. 3: an epic is no delivered card, with children or without.
+func TestAboutPackListsNoEpic(t *testing.T) {
+	r := aboutRepo(t, func(o linkedOwner) {
+		now := time.Now().UTC()
+		if err := store.SaveFeature(o.clone, store.Feature{ID: "E-0009", Title: "Croissant lamination epic", State: domain.StateDone, CreatedAt: now, UpdatedAt: now}); err != nil {
+			o.t.Fatal(err)
+		}
+		o.write("content/features/E-0009/spec.md", "# Croissant lamination epic\n\n## Problem\n\nButter melts.\n")
+	})
+	if p := aboutOf(t, r, "croissant lamination butter"); len(p.Cards) != 0 {
+		t.Fatalf("cards = %+v", p.Cards)
 	}
 }

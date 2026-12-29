@@ -11,6 +11,7 @@ import (
 
 	"github.com/henriquesakata/cerne/internal/domain"
 	"github.com/henriquesakata/cerne/internal/index"
+	"github.com/henriquesakata/cerne/internal/lint"
 	"github.com/henriquesakata/cerne/internal/store"
 )
 
@@ -373,10 +374,9 @@ func aboutCards(repoDir string, found []aboutFound) []AboutCard {
 	if err != nil {
 		return nil
 	}
-	delivered, parents := map[string]bool{}, map[string]bool{}
+	delivered := map[string]bool{}
 	for _, f := range feats {
-		parents[f.Parent] = true
-		delivered[f.ID] = f.State == domain.StateImplemented || f.State == domain.StateDone
+		delivered[f.ID] = (f.State == domain.StateImplemented || f.State == domain.StateDone) && !lint.IsEpic(f.ID, feats)
 	}
 	type hit struct {
 		id           string
@@ -385,7 +385,7 @@ func aboutCards(repoDir string, found []aboutFound) []AboutCard {
 	hits := map[string]*hit{}
 	for _, f := range found {
 		for place, r := range f.listed {
-			if !delivered[r.EntityID] || parents[r.EntityID] || !r.HoldsMost() {
+			if !delivered[r.EntityID] || !r.HoldsMost() {
 				continue
 			}
 			h := hits[r.EntityID]
