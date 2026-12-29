@@ -1,6 +1,6 @@
 ---
 name: dev
-description: Senior implementer for cerne. Use to implement one approved feature (F-NNNN) delegated by the tech lead, following its plan.md, with strict TDD, focused tests, a draft PR and a result.md with evidence.
+description: Senior implementer for cerne. Use to implement one approved feature (F-NNNN) delegated by the tech lead, following its plan.md (its spec.md when there is no plan), with strict TDD, focused tests, a draft PR and a result.md with evidence.
 tools: Read, Grep, Glob, Bash, Write, Edit
 model: sonnet
 maxTurns: 400
