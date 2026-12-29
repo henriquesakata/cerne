@@ -7,23 +7,23 @@ import (
 	"strings"
 )
 
-// refusal is one reason a creation is refused and the option that solves it,
+// problem is one reason a creation is refused and the option that solves it,
 // empty when the reason has none of its own.
-type refusal struct {
+type problem struct {
 	option string
 	err    error
 }
 
 // refusalList is every problem of one refused creation, in the order found
 // (F-0775): an agent fixes all of them in one run.
-type refusalList []refusal
+type refusalList []problem
 
 func (l *refusalList) add(option string, err error) {
 	// The same bad value given twice is one problem.
-	if err == nil || slices.ContainsFunc(*l, func(r refusal) bool { return r.err.Error() == err.Error() }) {
+	if err == nil || slices.ContainsFunc(*l, func(r problem) bool { return r.err.Error() == err.Error() }) {
 		return
 	}
-	*l = append(*l, refusal{option, err})
+	*l = append(*l, problem{option, err})
 }
 
 // err is nil, the only refusal as it came (today's message and value), or the list.
