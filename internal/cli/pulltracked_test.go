@@ -13,7 +13,6 @@ const (
 	trackedInstructions = ".github/instructions/cerne.instructions.md"
 	trackedReview       = ".github/instructions/cerne-review.instructions.md"
 	trackedGuide        = ".claude/skills/cerne-authoring/SKILL.md"
-	trackedLearned      = ".claude/skills/learned-deploy-gotcha/SKILL.md"
 )
 
 // trackedOld writes "old" at each path and, when commit is set, has the
@@ -67,7 +66,7 @@ func pullSkills(t *testing.T, projDir string) (out, note string) {
 // B-0183
 func TestPullLeavesTheFilesGitTracks(t *testing.T) {
 	projDir, _ := markedNoteProject(t)
-	all := []string{trackedInstructions, trackedReview, trackedGuide, trackedLearned}
+	all := []string{trackedInstructions, trackedReview, trackedGuide}
 	trackedOld(t, projDir, true, all...)
 
 	out, note := pullSkills(t, projDir)
@@ -79,7 +78,7 @@ func TestPullLeavesTheFilesGitTracks(t *testing.T) {
 	if strings.Count(note, "\n") != 1 {
 		t.Fatalf("want one line about the files left, got %q:\n%s", note, out)
 	}
-	for _, want := range []string{trackedInstructions, trackedReview, ".claude/skills/cerne-authoring", ".claude/skills/learned-deploy-gotcha", "cerne skill install", "cerne skill sync"} {
+	for _, want := range []string{trackedInstructions, trackedReview, ".claude/skills/cerne-authoring", "cerne skill install"} {
 		if !strings.Contains(note, want) {
 			t.Errorf("the line does not name %q: %s", want, note)
 		}
@@ -96,14 +95,11 @@ func TestPullLeavesTheFilesGitTracks(t *testing.T) {
 
 // B-0183
 func TestPullRenewsWhatGitDoesNotTrack(t *testing.T) {
-	projDir, learnedSkill := markedNoteProject(t)
-	trackedOld(t, projDir, false, trackedInstructions, trackedGuide, trackedLearned)
-	if err := os.Remove(learnedSkill); err != nil {
-		t.Fatal(err)
-	}
+	projDir, _ := markedNoteProject(t)
+	trackedOld(t, projDir, false, trackedInstructions, trackedGuide)
 
 	out, note := pullSkills(t, projDir)
-	for _, p := range []string{trackedInstructions, trackedReview, trackedGuide, trackedLearned} {
+	for _, p := range []string{trackedInstructions, trackedReview, trackedGuide} {
 		if got := readRel(t, projDir, p); got == "" || got == "old" {
 			t.Errorf("%s was not renewed or created:\n%s", p, out)
 		}
@@ -113,41 +109,45 @@ func TestPullRenewsWhatGitDoesNotTrack(t *testing.T) {
 	}
 
 	// tracked and current: nothing to say
-	gitRun(t, projDir, "add", "-f", trackedInstructions, trackedReview, trackedGuide, trackedLearned)
+	gitRun(t, projDir, "add", "-f", trackedInstructions, trackedReview, trackedGuide)
 	if out, note := pullSkills(t, projDir); note != "" {
 		t.Errorf("nothing differs, yet: %s\n%s", note, out)
 	}
 }
 
-// B-0183: a tracked folder the sync would delete stays too: the learned skills
-// turned off, and the optional skills turned off.
-func TestPullKeepsTrackedFoldersItWouldDelete(t *testing.T) {
+// B-0183: a tracked file deleted locally is not recreated with another content.
+func TestPullLeavesADeletedTrackedInstructionsFile(t *testing.T) {
 	projDir, _ := markedNoteProject(t)
-	optional := ".claude/skills/cerne-brainstorming/SKILL.md"
-	trackedOld(t, projDir, true, optional)
-	managed := "Generated from N-0001 by `cerne skill sync`"
-	trackedOld(t, projDir, true, trackedLearned)
-	if err := os.WriteFile(filepath.Join(projDir, filepath.FromSlash(trackedLearned)), []byte(managed), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if err := project.SetSuperpowersSkills(projDir, false); err != nil {
-		t.Fatal(err)
-	}
-	if out, err := execCerne(t, "settings", "set", "skills.learned", "false", "--scope", "project", "--dir", projDir); err != nil {
-		t.Fatalf("settings: %v\n%s", err, out)
-	}
-	// the setting removes the folder at once, on purpose; bring it back as a pulled commit would
-	trackedOld(t, projDir, false, trackedLearned)
-	if err := os.WriteFile(filepath.Join(projDir, filepath.FromSlash(trackedLearned)), []byte(managed), 0o644); err != nil {
-		t.Fatal(err)
+	trackedOld(t, projDir, true, trackedInstructions, trackedReview)
+	for _, p := range []string{trackedInstructions, trackedReview} {
+		if err := os.Remove(filepath.Join(projDir, filepath.FromSlash(p))); err != nil {
+			t.Fatal(err)
+		}
 	}
 
 	out, note := pullSkills(t, projDir)
-	if readRel(t, projDir, optional) != "old" || readRel(t, projDir, trackedLearned) != managed {
-		t.Fatalf("a tracked folder was removed or rewritten:\n%s", out)
+	for _, p := range []string{trackedInstructions, trackedReview} {
+		if readRel(t, projDir, p) != "" {
+			t.Errorf("%s was recreated:\n%s", p, out)
+		}
+		if !strings.Contains(note, p) {
+			t.Errorf("the line does not name %s: %q", p, note)
+		}
 	}
-	if !strings.Contains(note, ".claude/skills/cerne-brainstorming") || !strings.Contains(note, ".claude/skills/learned-deploy-gotcha") {
-		t.Errorf("the line does not name them: %q", note)
+}
+
+// B-0183: the optional folders turned off are removed as before, once; the
+// next session start does not say it updated what it did not.
+func TestSessionStartSaysNothingTwiceAboutOptionalLeftovers(t *testing.T) {
+	projDir, _ := markedNoteProject(t)
+	trackedOld(t, projDir, true, ".claude/skills/cerne-brainstorming/SKILL.md")
+	if err := project.SetSuperpowersSkills(projDir, false); err != nil {
+		t.Fatal(err)
+	}
+
+	staleManagedNotice(projDir, true)
+	if again := staleManagedNotice(projDir, true); strings.Contains(again, "updated canonical skill(s)") {
+		t.Errorf("second session start says it updated:\n%s", again)
 	}
 }
 

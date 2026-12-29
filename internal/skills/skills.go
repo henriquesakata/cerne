@@ -172,7 +172,7 @@ func InstallExcept(projDir string, skip []string, agents ...hooks.Provider) ([]R
 		// F-0544: with the choice off, an optional folder is a leftover of a
 		// choice turned off on another clone. The error only repeats the
 		// skipped results: a renewal never fails on a folder it must leave.
-		removed, _ := removeOptional(projDir, skip)
+		removed, _ := RemoveOptional(projDir)
 		results = append(results, removed...)
 	}
 	return results, nil
@@ -182,11 +182,6 @@ func InstallExcept(projDir string, skip []string, agents ...hooks.Provider) ([]R
 // and from every agent's skills folder (F-0542), one result per folder
 // removed. A folder reached through a symlink is left alone, as skipped.
 func RemoveOptional(projDir string) ([]Result, error) {
-	return removeOptional(projDir, nil)
-}
-
-// removeOptional is RemoveOptional that leaves the folders in skip.
-func removeOptional(projDir string, skip []string) ([]Result, error) {
 	var dirs []string
 	for _, t := range targets {
 		if t.skillsDir != "" { // "" would be the project root
@@ -199,7 +194,7 @@ func removeOptional(projDir string, skip []string) ([]Result, error) {
 	for _, root := range roots {
 		for _, name := range optionalNames {
 			rel := root + "/" + name
-			if _, err := os.Lstat(filepath.Join(projDir, filepath.FromSlash(rel))); err != nil || slices.Contains(skip, rel) {
+			if _, err := os.Lstat(filepath.Join(projDir, filepath.FromSlash(rel))); err != nil {
 				continue
 			}
 			if link := symlinkOnPath(projDir, rel); link != "" {
@@ -470,6 +465,36 @@ func StaleFolders(projDir string, agents ...hooks.Provider) []string {
 		}
 	}
 	return out
+}
+
+// Pending is the skill folders and Copilot instructions files InstallExcept to
+// these agents would write, project-relative and slash-separated: the caller
+// holds back the ones the project's git tracks (B-0183). A missing file counts,
+// so a tracked one deleted locally is not recreated. It only reads.
+func Pending(projDir string, agents ...hooks.Provider) []string {
+	out := StaleFolders(projDir, agents...)
+	if !slices.Contains(agents, hooks.ProviderCopilot) {
+		return out
+	}
+	if CopilotInstructionsState(projDir) != hooks.FileOK {
+		out = append(out, targets[hooks.ProviderCopilot].instructions)
+	}
+	if CopilotReviewState(projDir) != hooks.FileOK {
+		out = append(out, copilotReviewFile)
+	}
+	return out
+}
+
+// InstructionsPath is the file behind one of the names Stale gives Copilot's
+// instructions files, "" for any other name.
+func InstructionsPath(name string) string {
+	switch name {
+	case "copilot instructions":
+		return targets[hooks.ProviderCopilot].instructions
+	case "copilot review instructions":
+		return copilotReviewFile
+	}
+	return ""
 }
 
 // skillCurrent reports whether skill s under root holds SKILL.md and every

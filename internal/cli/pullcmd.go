@@ -3,7 +3,6 @@ package cli
 import (
 	"errors"
 	"fmt"
-	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -281,14 +280,16 @@ func pullSyncSkills(cmd *cobra.Command, ctx projCtx) error {
 		return p != hooks.ProviderClaude && p != hooks.ProviderCopilot
 	})
 	// B-0183: what the project's git tracks is the project's to commit.
-	held := heldByGit(ctx.projDir, pullAgents, learnedPending(ctx)...)
+	held := heldByGit(ctx.projDir, pullAgents)
 	if canonical, err := skills.InstallExcept(ctx.projDir, held, pullAgents...); err != nil {
 		fmt.Fprintf(cmd.ErrOrStderr(), "warning: canonical skill sync failed: %v\n", err)
 	} else {
 		printSkillResults(cmd.OutOrStdout(), canonical)
 	}
-	printHeld(cmd.OutOrStdout(), held)
-	results, err := syncLearned(ctx, cmd.ErrOrStderr(), held...)
+	if len(held) > 0 {
+		fmt.Fprintln(cmd.OutOrStdout(), "cerne: "+leftoverNote(held))
+	}
+	results, err := syncLearned(ctx, cmd.ErrOrStderr())
 	if err != nil {
 		return err
 	}
@@ -297,31 +298,6 @@ func pullSyncSkills(cmd *cobra.Command, ctx projCtx) error {
 		printMigrationNote(cmd.OutOrStdout(), results)
 	}
 	return nil
-}
-
-// learnedPending is what syncLearned would change. On an unreadable entity it
-// is empty: the sync then fails before writing anything.
-func learnedPending(ctx projCtx) []string {
-	var items []skills.Learned
-	if project.LearnedSkills(ctx.projDir) {
-		var err error
-		if items, err = skills.LoadPromoted(ctx.repoDir); err != nil {
-			return nil
-		}
-	}
-	return skills.LearnedPending(ctx.projDir, items)
-}
-
-// printHeld says in one line what the pull left behind and how to renew it.
-func printHeld(out io.Writer, held []string) {
-	if len(held) == 0 {
-		return
-	}
-	note := "cerne: " + leftoverNote(held)
-	if slices.ContainsFunc(held, func(p string) bool { return strings.Contains(p, "/"+skills.LearnedPrefix) }) {
-		note += " (`cerne skill sync` for the learned ones)"
-	}
-	fmt.Fprintln(out, note)
 }
 
 // readBodies reads each .docs-relative path into memory (the unsent edits to
