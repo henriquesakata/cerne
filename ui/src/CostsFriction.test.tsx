@@ -255,3 +255,57 @@ describe('Custos — coluna Intervenções (F-0687)', () => {
     expect(within(asc).getAllByRole('row').slice(1).map((r) => within(r).getAllByRole('cell')[0].textContent)).toEqual(['F-0003', 'F-0001', 'F-0002'])
   })
 })
+
+describe('Custos — tempo e tamanho por comando do cerne (F-0781)', () => {
+  const show = async (cerne: Record<string, unknown>) => {
+    api.fetchCostDetail.mockResolvedValue(
+      detail(undefined, null, { calls: 5, failed: 0, source: 'local-logs', sessions_without_log: 0, ...cerne }),
+    )
+    render(<CostDetailPage id="F-0001" />)
+    const h = await screen.findByRole('heading', { level: 2, name: 'Atrito do cerne' })
+    return h.closest('section') as HTMLElement
+  }
+  const cells = (table: HTMLElement) =>
+    within(table)
+      .getAllByRole('row')
+      .map((r) => Array.from(r.children, (c) => c.textContent))
+
+  // F-0781 crit. 8
+  it('lista os comandos do que mais demorou ao que menos demorou, com os dois totais', async () => {
+    const sec = await show({
+      by_command: {
+        show: { calls: 3, ms: 900, bytes: 2048 },
+        lint: { calls: 1, ms: 12500, bytes: 82944 },
+        status: { calls: 1 },
+      },
+      total: { ms: 13400, bytes: 84992 },
+      unmeasured: 1,
+    })
+    expect(cells(within(sec).getByRole('table', { name: 'Tempo e tamanho por comando' }))).toEqual([
+      ['Comando', 'Chamadas', 'Tempo', 'Tamanho'],
+      ['lint', '1', '12,5 s', '81 KB'],
+      ['show', '3', '900 ms', '2 KB'],
+      ['status', '1', 'sem medida', 'sem medida'],
+      ['Total', '5', '13,4 s', '83 KB'],
+    ])
+    expect(sec).toHaveTextContent('1 chamada sem medida ficou de fora dos totais.')
+    expect(sec).toHaveTextContent(/o que o comando escreveu/)
+  })
+
+  // F-0781 crit. 6, 8
+  it('só com chamadas antigas, diz sem medida e nunca zero', async () => {
+    const sec = await show({ by_command: { show: { calls: 2 } }, unmeasured: 2 })
+    expect(cells(within(sec).getByRole('table', { name: 'Tempo e tamanho por comando' })).slice(1)).toEqual([
+      ['show', '2', 'sem medida', 'sem medida'],
+      ['Total', '2', 'sem medida', 'sem medida'],
+    ])
+    expect(sec).toHaveTextContent('2 chamadas sem medida ficaram de fora dos totais.')
+  })
+
+  // F-0781 crit. 6, 7
+  it('com um carimbo de antes da medida, diz sem medida sem tabela', async () => {
+    const sec = await show({})
+    expect(within(sec).getByText('Tempo e tamanho por comando: sem medida.')).toBeInTheDocument()
+    expect(within(sec).queryByRole('table', { name: 'Tempo e tamanho por comando' })).toBeNull()
+  })
+})
