@@ -221,10 +221,10 @@ func ReadDeliveryAt(dir, pinBranch, ref string) (Delivery, error) {
 func (d Delivery) Cites(id string) bool { return citedBy(d.commits, id) }
 
 // TreeFile is a file of a commit's tree: its path from the repository root,
-// its size and its object name.
+// its size, its object name and its git mode.
 type TreeFile struct {
-	Path, Object string
-	Size         int64
+	Path, Object, Mode string
+	Size               int64
 }
 
 // RepoPrefix is dir's path from the repository root, with a trailing slash;
@@ -255,7 +255,7 @@ func TreeFiles(dir, ref, sub string) ([]TreeFile, error) {
 			continue
 		}
 		size, _ := strconv.ParseInt(f[3], 10, 64)
-		files = append(files, TreeFile{Path: path, Object: f[2], Size: size})
+		files = append(files, TreeFile{Path: path, Object: f[2], Mode: f[0], Size: size})
 	}
 	return files, nil
 }
