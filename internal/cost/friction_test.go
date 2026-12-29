@@ -507,3 +507,44 @@ func TestMainCompactionLeavesTheSubagentsContext(t *testing.T) { // F-0687 crit.
 		t.Fatalf("friction = %+v, want 4 reads, 1 re-read (the subagent's), 1 compaction", got)
 	}
 }
+
+// TestProjectTopRereadsSumEveryCard (B-0186): the project view's list counts a
+// path over every card and is cut once, at the end, so it is the same whatever
+// the order the cards are folded in. z.go, re-read least in each card, is the
+// project's most re-read file; a card read from its stamp adds the paths the
+// stamp kept.
+func TestProjectTopRereadsSumEveryCard(t *testing.T) { // B-0186
+	in := fixture(t)
+	in.ProjectDir = "/w/p"
+	for _, card := range []string{"1", "2", "3"} {
+		id, sess := "F-000"+card, "s"+card
+		saveFeature(t, in.RepoDir, id, "in_development")
+		lines := []string{userLine(sess, at(0), "go", nil)}
+		read := func(path string) {
+			n := strconv.Itoa(len(lines))
+			lines = append(lines, tmsg{ts: at(len(lines)), id: sess + "m" + n, req: sess + "r" + n, c: cc(1, 0, 0, 0), tools: []ttool{readCall(sess+"t"+n, path)}}.line(sess))
+		}
+		for _, own := range []string{"a", "b", "c", "d", "e"} {
+			for range 3 {
+				read("/w/p/" + own + card + ".go")
+			}
+		}
+		read("/w/p/z.go")
+		read("/w/p/z.go")
+		writeLines(t, in.Roots[0], "-tmp-p/"+sess+".jsonl", lines...)
+		turnBind(t, in.CacheDir, sess, id, at(-5), false)
+	}
+	stamp := stampReport("F-0004", cc(1, 0, 0, 0), 1)
+	stamp.Friction = &Friction{Rereads: 5, TopRereads: []PathCount{{"a1.go", 3}, {"z.go", 2}}}
+	saveFeature(t, in.RepoDir, "F-0004", "done")
+	writeResult(t, in.RepoDir, "F-0004", mustStamp(t, resultDoc("F-0004"), stamp))
+	turnBind(t, in.CacheDir, "s4", "F-0004", at(-5), false) // its transcript is gone
+
+	want := []PathCount{{"a1.go", 5}, {"z.go", 5}, {"a2.go", 2}, {"a3.go", 2}, {"b1.go", 2}}
+	for range 20 { // a map's order changes from one run to the next
+		got := compute(t, in, "").Friction
+		if got.Rereads != 38 || !reflect.DeepEqual(got.TopRereads, want) {
+			t.Fatalf("project friction = %+v, want 38 re-reads and %v", got, want)
+		}
+	}
+}
