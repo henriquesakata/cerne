@@ -239,7 +239,7 @@ func runNext(cmd *cobra.Command, dir string, asJSON, all bool) error {
 		return err
 	}
 	prStates := startPRStates(ctx.cfg, ctx.projDir, features)
-	findings, err := app.ProjectLint(ctx.repoDir, ctx.projDir, ctx.cfg)
+	findings, err := lintReusing(ctx.repoDir, ctx.projDir, ctx.cfg)
 	if err != nil {
 		return err
 	}

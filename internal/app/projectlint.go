@@ -20,9 +20,10 @@ import (
 // the source ignores and the Gauntlet mode (F-0364) — the one entry point
 // every lint surface shares (lint, lint --staged, push --dry-run, next).
 // projDir resolves the registry settings (lint.stale_decision_days, F-0385);
-// repoDir may be a staged copy of the backend.
-func ProjectLint(repoDir, projDir string, cfg project.Config) ([]lint.Finding, error) {
-	findings, err := lint.RunBases(repoDir, cfg.StaleReadyWindowDays(), cfg.StaleWorkWindowHours(), project.StaleDecisionDays(projDir), (&baseReader{projDir: projDir}).look, nil, cfg.SourceIgnore()...)
+// repoDir may be a staged copy of the backend. pass, when not nil, takes what
+// did not change from what an earlier call kept (F-0777).
+func ProjectLint(repoDir, projDir string, cfg project.Config, pass *lint.Pass) ([]lint.Finding, error) {
+	findings, err := lint.RunBases(repoDir, cfg.StaleReadyWindowDays(), cfg.StaleWorkWindowHours(), project.StaleDecisionDays(projDir), (&baseReader{projDir: projDir}).look, pass, cfg.SourceIgnore()...)
 	if err != nil {
 		return nil, err
 	}

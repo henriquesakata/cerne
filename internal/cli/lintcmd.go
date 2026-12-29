@@ -105,8 +105,8 @@ type basePass struct {
 }
 
 // lintBase lints the snapshot clone: the "before" side of the staged diff.
-func lintBase(baseDir, dir string, cfg project.Config) basePass {
-	base, err := projectLint(baseDir, dir, cfg)
+func lintBase(baseDir, dir string, cfg project.Config, pass *lint.Pass) basePass {
+	base, err := projectLint(baseDir, dir, cfg, pass)
 	if err != nil {
 		return basePass{err: err}
 	}
@@ -137,16 +137,8 @@ func runLint(cmd *cobra.Command, dir string, fixTasks, staged, all, scoped bool,
 		}
 		return nil
 	}
-	// Default staged mode: the base pass over the clone is independent of the
-	// tree pass, so it runs alongside it (F-0404). It is waited for below, where
-	// the sequential code used to run it, so errors keep their order. A cache of
-	// the base by HEAD is out: time-based rules would age inside it.
-	var baseCh chan basePass
-	if editOnly && concurrentPasses {
-		baseCh = make(chan basePass, 1)
-		go func() { baseCh <- lintBase(edits.base, dir, cfg) }()
-	}
-	findings, err := projectLint(repoDir, dir, cfg)
+	passes := startLintPasses(cmd, dir, cfg, edits.base, editOnly)
+	findings, err := passes.tree(repoDir)
 	if err != nil {
 		return err
 	}
@@ -233,12 +225,7 @@ func runLint(cmd *cobra.Command, dir string, fixTasks, staged, all, scoped bool,
 	// (F-0382, the before x after of golangci-lint's new-from-rev).
 	var otherCount, fixedCount int
 	if editOnly {
-		var bp basePass
-		if baseCh != nil {
-			bp = <-baseCh
-		} else {
-			bp = lintBase(edits.base, dir, cfg)
-		}
+		bp := passes.base()
 		if bp.err != nil {
 			return bp.err
 		}

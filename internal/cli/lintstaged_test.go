@@ -238,7 +238,7 @@ func TestDiffFindings(t *testing.T) {
 func noLintOrCopy(t *testing.T) {
 	t.Helper()
 	oldLint, oldCopy := projectLint, copyTree
-	projectLint = func(string, string, project.Config) ([]lint.Finding, error) {
+	projectLint = func(string, string, project.Config, *lint.Pass) ([]lint.Finding, error) {
 		t.Fatalf("project lint ran with no local edits")
 		return nil, nil
 	}
@@ -371,7 +371,7 @@ func treeFindings(t *testing.T, projDir, repoDir string, overlay map[string]stri
 	for rel, body := range overlay {
 		mustWrite(t, filepath.Join(root, filepath.FromSlash(rel)), body)
 	}
-	got, err := projectLint(root, projDir, cfg)
+	got, err := projectLint(root, projDir, cfg, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -395,7 +395,7 @@ func TestLintStagedTreeParity(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want, err := projectLint(repoDir, projDir, cfg)
+	want, err := projectLint(repoDir, projDir, cfg, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -518,7 +518,7 @@ func TestLintStagedPassesRunConcurrently(t *testing.T) {
 	started := 0
 	both := make(chan struct{})
 	old := projectLint
-	projectLint = func(repo, proj string, cfg project.Config) ([]lint.Finding, error) {
+	projectLint = func(repo, proj string, cfg project.Config, pass *lint.Pass) ([]lint.Finding, error) {
 		mu.Lock()
 		started++
 		if started == 2 {
@@ -530,7 +530,7 @@ func TestLintStagedPassesRunConcurrently(t *testing.T) {
 		case <-time.After(10 * time.Second):
 			t.Errorf("the other pass never started: passes are sequential")
 		}
-		return old(repo, proj, cfg)
+		return old(repo, proj, cfg, pass)
 	}
 	t.Cleanup(func() { projectLint = old })
 

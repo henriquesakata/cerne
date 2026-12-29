@@ -26,7 +26,7 @@ func deadTriggers(t *testing.T, projDir string, when ...string) []string {
 	if err := store.SaveNote(repoDir, store.Note{ID: "N-0001", Title: "N-0001", State: domain.NoteActive, When: when, CreatedAt: lintNow()}); err != nil {
 		t.Fatal(err)
 	}
-	findings, err := ProjectLint(repoDir, projDir, project.Config{ProjectID: "p"})
+	findings, err := ProjectLint(repoDir, projDir, project.Config{ProjectID: "p"}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

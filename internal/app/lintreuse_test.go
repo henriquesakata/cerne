@@ -1,0 +1,147 @@
+package app
+
+import (
+	"bytes"
+	"os"
+	"path/filepath"
+	"reflect"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/henriquesakata/cerne/internal/domain"
+	"github.com/henriquesakata/cerne/internal/lint"
+	"github.com/henriquesakata/cerne/internal/project"
+	"github.com/henriquesakata/cerne/internal/store"
+)
+
+// lintReuseFixture is a backend with delivered cards that lack evidence, the
+// project cache of its project id and the cfg that reads it.
+func lintReuseFixture(t *testing.T) (repoDir, projDir, file string, cfg project.Config) {
+	t.Helper()
+	cache := t.TempDir()
+	t.Setenv("CERNE_CACHE_DIR", cache)
+	cfg = project.Config{ProjectID: "p", Backend: "backend-a"}
+	if err := os.MkdirAll(filepath.Join(cache, "p"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	repoDir, projDir = t.TempDir(), t.TempDir()
+	now := time.Now().UTC()
+	for _, id := range []string{"F-0001", "F-0002", "F-0003"} {
+		if err := store.SaveFeature(repoDir, store.Feature{ID: id, Title: id, State: domain.StateImplemented, CreatedAt: now, UpdatedAt: now}); err != nil {
+			t.Fatal(err)
+		}
+		if err := store.AppendEvent(repoDir, domain.Event{EntityID: id, Type: "feature.completed", At: now}); err != nil {
+			t.Fatal(err)
+		}
+		dir := filepath.Join(repoDir, "content", "features", id)
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		for doc, body := range map[string]string{"spec.md": "## Objetivo e critérios de aceitação\n\n1. narwhal " + id + ".\n", "result.md": "narwhal " + id + "\n"} {
+			if err := os.WriteFile(filepath.Join(dir, doc), []byte(body), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	return repoDir, projDir, filepath.Join(cache, "p", "lint-reuse.json"), cfg
+}
+
+// reusingLint is one command: open, one pass, save.
+func reusingLint(t *testing.T, repoDir, projDir string, cfg project.Config) ([]lint.Finding, int, int) {
+	t.Helper()
+	r := OpenLintReuse(cfg)
+	pass := r.Pass()
+	findings, err := ProjectLint(repoDir, projDir, cfg, pass)
+	if err != nil {
+		t.Error(err)
+	}
+	SaveLintReuse(cfg, r)
+	checked, reused := pass.Counts()
+	return findings, checked, reused
+}
+
+// F-0777 crit. 8: the file lives in the machine cache, outside the backend,
+// and holds no document text.
+func TestLintReuseFileInTheMachineCache(t *testing.T) {
+	repoDir, projDir, file, cfg := lintReuseFixture(t)
+	reusingLint(t, repoDir, projDir, cfg)
+	data, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if bytes.Contains(data, []byte("narwhal")) {
+		t.Fatalf("document text in the file:\n%s", data)
+	}
+	if _, checked, reused := reusingLint(t, repoDir, projDir, cfg); checked != 0 || reused == 0 {
+		t.Fatalf("second call: checked %d, reused %d", checked, reused)
+	}
+}
+
+// F-0777 crit. 3, 7: another cerne build, another backend or an unreadable file
+// are ignored, without error.
+func TestLintReuseIgnoredFile(t *testing.T) {
+	repoDir, projDir, file, cfg := lintReuseFixture(t)
+	want, cold, _ := reusingLint(t, repoDir, projDir, cfg)
+	build := lintBuild
+	t.Cleanup(func() { lintBuild = build })
+	other := cfg
+	other.Backend = "backend-b"
+	truncate := func() {
+		data, err := os.ReadFile(file)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(file, data[:len(data)/2], 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, c := range []struct {
+		name   string
+		cfg    project.Config
+		before func()
+	}{
+		{"new cerne build", cfg, func() { lintBuild = func() string { return "next" } }},
+		{"other backend", other, func() {}},
+		{"truncated file", cfg, truncate},
+		{"unreadable file", cfg, func() {
+			if err := os.WriteFile(file, []byte("not json"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}},
+	} {
+		lintBuild = build
+		reusingLint(t, repoDir, projDir, cfg) // a good file of this build and backend
+		c.before()
+		got, checked, reused := reusingLint(t, repoDir, projDir, c.cfg)
+		if !reflect.DeepEqual(got, want) || checked != cold || reused != 0 {
+			t.Errorf("%s: checked %d (cold %d), reused %d, findings %v", c.name, checked, cold, reused, got)
+		}
+	}
+}
+
+// F-0777 crit. 6: calls running at once each return what one alone returns,
+// and the file is left whole.
+func TestLintReuseConcurrentCalls(t *testing.T) {
+	repoDir, projDir, _, cfg := lintReuseFixture(t)
+	want, err := ProjectLint(repoDir, projDir, cfg, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var wg sync.WaitGroup
+	for range 8 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for range 5 {
+				if got, _, _ := reusingLint(t, repoDir, projDir, cfg); !reflect.DeepEqual(got, want) {
+					t.Errorf("concurrent call returned %v, want %v", got, want)
+				}
+			}
+		}()
+	}
+	wg.Wait()
+	if _, checked, reused := reusingLint(t, repoDir, projDir, cfg); checked != 0 || reused == 0 {
+		t.Fatalf("after the concurrent calls the file must still be whole: checked %d, reused %d", checked, reused)
+	}
+}
