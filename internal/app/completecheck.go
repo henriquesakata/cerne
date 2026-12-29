@@ -1,10 +1,12 @@
 package app
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
 	"time"
@@ -100,6 +102,7 @@ func resultProblems(repoDir, projDir string, f store.Feature, rewritten bool) ([
 	}
 	if noDoc == nil { // on an empty result, evidence and Gauntlet only repeat it
 		add(checkRecordToEdit(repoDir, f, projectGates(projDir)))
+		add(checkResultQuestions(repoDir, f))
 	}
 	add(CheckPaidCited(repoDir, f))
 	return problems, nil
@@ -137,6 +140,27 @@ func checkRecordToEdit(repoDir string, f store.Feature, gates project.GatesConfi
 		return fmt.Errorf("%w\n— %s", err, EditDoc(f, "result.md"))
 	}
 	return nil
+}
+
+// checkResultQuestions refuses a result that still asks something (B-0181): a
+// draft with an open marker would close the card as if it were the delivery.
+func checkResultQuestions(repoDir string, f store.Feature) error {
+	items, err := ListClarifications(repoDir, f.ID)
+	if err != nil {
+		return err
+	}
+	var open strings.Builder
+	n := 0
+	for _, c := range items {
+		if path.Base(c.Doc) == "result.md" {
+			n++
+			open.WriteString("\n  - " + cmp.Or(c.Question, c.Raw))
+		}
+	}
+	if n == 0 {
+		return nil
+	}
+	return fmt.Errorf("%w — %d open question(s) in it:%s\n— write what is known in their place: %s", ErrResultIncomplete, n, open.String(), EditDoc(f, "result.md"))
 }
 
 // checkStartDocs is the document gate of every action but the complete, whose

@@ -97,3 +97,23 @@ func TestCompleteOneProblemKeepsItsText(t *testing.T) {
 		t.Fatalf("err = %v, want the document gate alone", err)
 	}
 }
+
+// B-0181: a result that still asks something is not finished. A question shown
+// as code is an example, and a criterion said PENDENTE is a declared state.
+func TestCompleteRefusesAnOpenQuestionInTheResult(t *testing.T) {
+	body := func(line string) string { return resultBody(gateCite1234+"\n"+line+"\n", gateGauntletNA) }
+
+	t.Run("open", func(t *testing.T) {
+		repoDir, projDir, _ := newFeatureBackend(t)
+		seedCompletable(t, repoDir, gateSpecNumbered, body("[ESCLARECER: qual foi a saída do teste?]"))
+		_, err := TransitionFeature(repoDir, projDir, "F-0001", domain.ActionComplete, "", "", nil)
+		wantAll(t, err, []error{ErrResultIncomplete}, "1 open question", "qual foi a saída do teste?", "result.md")
+	})
+	t.Run("code and pending", func(t *testing.T) {
+		repoDir, projDir, _ := newFeatureBackend(t)
+		seedCompletable(t, repoDir, gateSpecNumbered, body("- critério 4: PENDENTE, depende da release; a forma é `[ESCLARECER: x]`"))
+		if _, err := TransitionFeature(repoDir, projDir, "F-0001", domain.ActionComplete, "", "", nil); err != nil {
+			t.Fatalf("complete refused: %v", err)
+		}
+	})
+}
