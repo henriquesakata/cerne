@@ -16,6 +16,9 @@ var (
 	ErrGateResultRequired = errors.New("result document required")
 )
 
+// IsBugID reports that id is a bug card (B-), one kind of the feature family.
+func IsBugID(id string) bool { return strings.HasPrefix(id, "B-") }
+
 // IsFeatureID reports whether id names a feature-shaped entity: a legacy
 // feature (F-), a declared epic (E-), a task (T-) or a bug report (B-, T-0006).
 // All four share the

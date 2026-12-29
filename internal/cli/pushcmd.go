@@ -146,14 +146,7 @@ func runPush(cmd *cobra.Command, dir string, dryRun, force bool, reason, only st
 
 	// F-0555: an edited result of an implemented feature goes by the amend path,
 	// ahead of the ordinary documents; any refusal aborts the whole push.
-	var docs, amends []pushedDoc
-	for _, d := range changed {
-		if d.amend {
-			amends = append(amends, d)
-		} else {
-			docs = append(docs, d)
-		}
-	}
+	docs, amends := splitAmends(changed)
 	if len(amends) > 0 && strings.TrimSpace(reason) == "" {
 		return fmt.Errorf("%w: pass --reason \"<why>\" (nothing sent)", errPushNeedsReason)
 	}
@@ -267,6 +260,7 @@ func runPush(cmd *cobra.Command, dir string, dryRun, force bool, reason, only st
 	if len(amends) > 0 {
 		fmt.Fprintf(cmd.OutOrStdout(), "Sent: %d result amend(s).\n", len(amends))
 	}
+	printCardStatus(cmd.OutOrStdout(), ctx, docs)
 	// A push that leaves an approved feature stale says so (F-0318): the
 	// comparison is the one every surface reads, so a format-only push or a
 	// revert to the approved text prints nothing.
@@ -278,6 +272,18 @@ func runPush(cmd *cobra.Command, dir string, dryRun, force bool, reason, only st
 	}
 	maybeCompileOnPush(cmd, ctx)
 	return nil
+}
+
+// splitAmends separates the amends from the ordinary documents of a push.
+func splitAmends(changed []pushedDoc) (docs, amends []pushedDoc) {
+	for _, d := range changed {
+		if d.amend {
+			amends = append(amends, d)
+		} else {
+			docs = append(docs, d)
+		}
+	}
+	return docs, amends
 }
 
 // pushedSpecStaleness maps the feature of each spec in docs to whether its
@@ -514,21 +520,11 @@ func collectChangedDocs(repoDir, docsDir string, manifest map[string]string, war
 		if err != nil {
 			return err
 		}
-		var raw []byte
-		want, tracked := manifest[rel]
-		if strings.HasPrefix(rel, "current/features/") {
-			// F-0714: the cerne_base line of a draft is never sent, and alone it
-			// is no change.
-			if tracked && docHash(blocks, rel, body) == want {
-				return nil
-			}
-			raw, body = body, []byte(app.StripDraftBase(string(body)))
-		}
-		sum := docHash(blocks, rel, body)
-		switch {
-		case tracked && sum == want:
+		body, raw, sum, unchanged := sentForm(blocks, manifest, rel, body)
+		if unchanged {
 			return nil // tracked and unchanged
-		case !tracked && !acceptableNewDoc(rel, manifest):
+		}
+		if _, tracked := manifest[rel]; !tracked && !acceptableNewDoc(rel, manifest) {
 			if block, ok := untrackedFrozenBlock(repoDir, rel, body); ok {
 				frozen = append(frozen, block)
 				return nil
@@ -581,6 +577,23 @@ func collectChangedDocs(repoDir, docsDir string, manifest map[string]string, war
 		return nil, fmt.Errorf("%w: %s", app.ErrFeatureFrozen, strings.Join(frozen, "\n"))
 	}
 	return docs, nil
+}
+
+// sentForm is what push sends of the .docs/ document rel, its raw bytes (a
+// feature document only) and its manifest hash; unchanged when the manifest
+// already holds it, so push and the end-of-turn reminder agree (F-0771).
+func sentForm(blocks, manifest map[string]string, rel string, body []byte) (send, raw []byte, sum string, unchanged bool) {
+	want, tracked := manifest[rel]
+	if strings.HasPrefix(rel, "current/features/") {
+		// F-0714: the cerne_base line of a draft is never sent, and alone it
+		// is no change.
+		if tracked && docHash(blocks, rel, body) == want {
+			return body, body, want, true
+		}
+		raw, body = body, []byte(app.StripDraftBase(string(body)))
+	}
+	sum = docHash(blocks, rel, body)
+	return body, raw, sum, tracked && sum == want
 }
 
 // changedAsset is the image at p when push has to send it, nil otherwise. A

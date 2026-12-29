@@ -343,6 +343,8 @@ function FeatureView({ id }: { id: string }) {
   if (!detail) return <LoadPending load={live} message={t.feature.loadError} />
 
   const f = detail.feature
+  const bugChecks = detail.artifacts.filter((a) => BUG_CHECK.test(a.name))
+  const diagrams = detail.artifacts.filter((a) => !BUG_CHECK.test(a.name))
   const tab = picked ?? stageTab(f.state, detail.docs_real)
 
   return (
@@ -530,10 +532,11 @@ function FeatureView({ id }: { id: string }) {
                 onChanged={load}
               />
             )}
-            {!(isFrozen(f.state) && detail.artifacts.length === 0) && (
+            <BugCheckSection featureId={f.id} reports={bugChecks} />
+            {!(isFrozen(f.state) && diagrams.length === 0) && (
               <DiagramsSection
                 featureId={f.id}
-                artifacts={detail.artifacts}
+                artifacts={diagrams}
                 llmMode={llmMode}
                 frozen={isFrozen(f.state)}
                 onOpen={(d) => setDiagram(d)}
@@ -762,6 +765,34 @@ function DocEditor({
         </QuoteComment>
       )}
     </div>
+  )
+}
+
+// BUG_CHECK matches the report 'cerne bug verify' leaves with the card's
+// artifacts, stamped with its time (F-0789).
+const BUG_CHECK = /^bug-check-(\d{4})(\d\d)(\d\d)T(\d\d)(\d\d)([\d.]+Z)\.md$/
+
+// BugCheckSection lists the independent checks of a bug, newest first; each
+// opens to read.
+function BugCheckSection({ featureId, reports }: { featureId: string; reports: FeatureDetail['artifacts'] }) {
+  const { t } = useT()
+  const instant = useInstant()
+  const [open, setOpen] = useState<string | null>(null)
+  if (reports.length === 0) return null
+  return (
+    <section className="artifacts">
+      <h2>{t.feature.bugCheck}</h2>
+      <ul>
+        {[...reports].reverse().map((a) => (
+          <li key={a.path}>
+            <button className="diagram-link" title={a.name} onClick={() => setOpen(a.name)}>
+              {instant(a.name.replace(BUG_CHECK, '$1-$2-$3T$4:$5:$6'), 'datetime') || a.name}
+            </button>
+          </li>
+        ))}
+      </ul>
+      {open && <RoastModal featureId={featureId} name={open} onClose={() => setOpen(null)} />}
+    </section>
   )
 }
 
@@ -1040,6 +1071,9 @@ function RoastModal({
   const { t } = useT()
   const [content, setContent] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+  // A bug check keeps its verdict and source in the frontmatter, which the
+  // reading view drops.
+  const check = BUG_CHECK.test(name) ? /^---\n[^]*?^verdict: (.*)\nsource: (.*)$/m.exec(content ?? '') : null
 
   useEffect(() => {
     setContent(null)
@@ -1082,6 +1116,7 @@ function RoastModal({
           <p className="muted">{t.feature.roastLoading}</p>
         ) : (
           <article className="doc">
+            {check && <p>{t.feature.bugCheckVerdict(check[1], check[2])}</p>}
             <Markdown>{content}</Markdown>
           </article>
         )}

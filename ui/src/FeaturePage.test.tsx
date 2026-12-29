@@ -2296,3 +2296,84 @@ describe('FeaturePage diagrams in the documents (F-0761)', () => {
     expect(document.querySelector('article.doc pre')).toHaveTextContent('plan')
   })
 })
+
+// F-0789 crit. 9: o selo da conferência no cabeçalho, nos dois idiomas.
+describe('FeaturePage — selo da conferência independente (F-0789)', () => {
+  for (const [lang, label] of [
+    ['pt-BR', 'Aprovada por conferência'],
+    ['en', 'Approved by a check'],
+  ] as const) {
+    it(`${lang}: o selo, sem o da aprovação automática`, async () => {
+      localStorage.setItem('cerne-lang', lang)
+      const d = detail('approved')
+      payload = { ...d, feature: { ...d.feature, approved_via: 'check' } }
+      render(
+        <I18nProvider>
+          <FeaturePage id="F-0221" />
+        </I18nProvider>,
+      )
+      await screen.findByText('Feature de teste')
+      expect(screen.getByText(label)).toHaveClass('badge')
+      expect(screen.getByText(label)).not.toHaveClass('badge-auto')
+    })
+  }
+})
+
+// F-0789: o relatório da conferência é leitura, não diagrama.
+describe('FeaturePage — relatório da conferência (F-0789)', () => {
+  it('fica numa seção própria e abre para ler, fora dos diagramas', async () => {
+    localStorage.setItem('cerne-lang', 'pt-BR')
+    const name = 'bug-check-20261229T065604.593Z.md'
+    vi.mocked(fetchArtifactText).mockResolvedValueOnce(
+      '---\nchecked_at: 2026-12-29T06:56:04Z\nverdict: unsure\nsource: spec F-0001 critério 2\ndigest: abc\n---\n\nNão reproduzi.\n',
+    )
+    payload = {
+      ...detail('candidate'),
+      artifacts: [
+        { name, path: `content/artifacts/F-0221/${name}` },
+        { name: 'fluxo.mmd', path: 'content/artifacts/F-0221/fluxo.mmd' },
+      ],
+    }
+    render(
+      <I18nProvider>
+        <FeaturePage id="F-0221" />
+      </I18nProvider>,
+    )
+    const section = (await screen.findByRole('heading', { name: 'Conferência independente' })).closest('section')!
+    fireEvent.click(within(section).getByRole('button'))
+    expect(await screen.findByText('Veredito: sem certeza. Fonte: spec F-0001 critério 2')).toBeInTheDocument()
+    expect(screen.getByRole('dialog', { name })).toHaveTextContent('Não reproduzi.')
+    const diagrams = screen.getByRole('heading', { name: 'Diagramas' }).closest('section')!
+    expect(diagrams).toHaveTextContent('fluxo.mmd')
+    expect(diagrams).not.toHaveTextContent('bug-check')
+  })
+
+  it('sem fonte gravada, mostra só o veredito', async () => {
+    localStorage.setItem('cerne-lang', 'en')
+    const name = 'bug-check-20261229T065604.593Z.md'
+    vi.mocked(fetchArtifactText).mockResolvedValueOnce(
+      '---\nchecked_at: 2026-12-29T06:56:04Z\nverdict: not-a-bug\nsource: \ndigest: abc\n---\n\nBy design.\n',
+    )
+    payload = { ...detail('rejected'), artifacts: [{ name, path: `content/artifacts/F-0221/${name}` }] }
+    render(
+      <I18nProvider>
+        <FeaturePage id="F-0221" />
+      </I18nProvider>,
+    )
+    const section = (await screen.findByRole('heading', { name: 'Independent check' })).closest('section')!
+    fireEvent.click(within(section).getByRole('button'))
+    expect(await screen.findByText('Verdict: not a bug.')).toBeInTheDocument()
+  })
+
+  it('sem conferência, não há seção', async () => {
+    localStorage.setItem('cerne-lang', 'pt-BR')
+    payload = detail('candidate')
+    render(
+      <I18nProvider>
+        <FeaturePage id="F-0221" />
+      </I18nProvider>,
+    )
+    await screen.findByText('Feature de teste')
+    expect(screen.queryByRole('heading', { name: 'Conferência independente' })).toBeNull()
+  })
+})

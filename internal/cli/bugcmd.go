@@ -36,6 +36,7 @@ func newBugCmd() *cobra.Command {
 	cmd.PersistentFlags().StringVar(&dir, "dir", "", "project directory (defaults to cwd)")
 	_ = cmd.PersistentFlags().MarkHidden("dir")
 	cmd.AddCommand(verbs.MarkChat(newBugNewCmd(&dir)))
+	cmd.AddCommand(verbs.MarkLifecycle(newBugVerifyCmd(&dir)))
 	return cmd
 }
 
@@ -49,7 +50,7 @@ func newBugNewCmd(dir *string) *cobra.Command {
 			"Steps to reproduce, Expected × actual) and the regression-test bar already filled. When the origin " +
 			"is a human — you at a terminal, or an agent relaying their words with --on-behalf — the card is " +
 			"born approved: start it right away. A bug an agent found by itself (no --on-behalf) is born " +
-			"candidate and waits for a human approve. Completing needs a real result.md; accept stays human. " +
+			"candidate: an independent agent checks it (cerne bug verify; cerne guide \"check a bug an agent found\"), and with gates.bug_check off it waits for a human approve. Completing needs a real result.md; accept stays human. " +
 			"A bug is born without an approve, so this is where its level is charged: the command requires a level — --level, or a Level line in the --file report — and refuses without one. " +
 			"--fixes links the delivered feature and inherits its facets, components and capabilities; a --capability you pass wins over the inherited one. The title argument may be omitted when the body (--file or stdin) opens with a `# ` heading: that heading becomes the title.",
 		Example: "  cerne bug new \"<what breaks>\" --context \"<what happens, where>\" --steps \"<numbered steps>\" --expected \"<should happen × happened>\" --level <light|standard|advanced> --on-behalf \"<the human's words>\"\n" +

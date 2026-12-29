@@ -192,8 +192,9 @@ func (p promotion) writeRule(base string, row, was PromoteRow, n promoted, by Do
 		return store.Note{}, "", err
 	}
 	origin := store.BaseRef{Backend: baseRefOf(p.projDir, p.ownURL), Branch: p.ownBranch, ID: n.ID}
-	target, err := createNoteLocked(base, noteInput{title: n.Title, body: n.body, facets: n.Facets, components: n.Components,
-		gist: n.Gist, questions: n.Questions, force: row.Force, by: by, origin: &origin})
+	w, _ := p.written(n)
+	target, err := createNoteLocked(base, noteInput{title: w.Title, body: w.body, facets: w.Facets, components: w.Components,
+		gist: w.Gist, questions: w.Questions, force: row.Force, by: by, origin: &origin})
 	if err != nil {
 		return store.Note{}, "", err
 	}
@@ -206,7 +207,7 @@ func (p promotion) alreadyMade(base string, notes []store.Note, n promoted) (*st
 	inForce, gone := p.created(notes, n.ID)
 	switch {
 	case len(inForce) > 0:
-		diff, err := differences(base, inForce[0], n)
+		diff, err := p.unlike(base, inForce[0], n)
 		if err != nil {
 			return nil, err
 		}
@@ -227,7 +228,8 @@ func (p promotion) alreadyMade(base string, notes []store.Note, n promoted) (*st
 // table did not show.
 func (p promotion) refusedAtTip(notes []store.Note, was PromoteRow, n promoted) error {
 	var similar []PromoteBaseNote
-	for _, o := range similarNotes(notes, n.Title, nil) {
+	w, _ := p.written(n)
+	for _, o := range similarEither(notes, n.Title, w.Title) {
 		similar = append(similar, p.qualified(o))
 	}
 	if id := unseen(was.Similar, similar); id != "" {
@@ -291,7 +293,7 @@ func (p promotion) end(seen promoted, target store.Note, shown []string) error {
 		if len(shown) == 0 {
 			err = retireNote(p.repoDir, note, domain.NoteSuperseded, "", "promoted to a linked base")
 		} else {
-			err = p.leaveLine(note, target)
+			err = p.leaveLine(note, target.ID)
 		}
 		if err != nil {
 			return "", err
@@ -336,10 +338,11 @@ func (p promotion) stillAsSeen(n, seen promoted, shown []string) error {
 		fmt.Errorf("%w: %s now has %s, so what happens to it here is not what was shown", ErrPromoteChanged, n.ID, has))
 }
 
-// leaveLine keeps note in force as one line pointing at target of the base.
-func (p promotion) leaveLine(note, target store.Note) error {
+// leaveLine keeps note in force as one line, with its title here, pointing at
+// note target of the base.
+func (p promotion) leaveLine(note store.Note, target string) error {
 	line := fmt.Sprintf("%s %s:%s: %s.", doclang.Display(doclang.PromotedRule, store.DocsLanguage(p.repoDir)),
-		p.base.Name, target.ID, strings.TrimRight(plainLine(target.Title), "."))
+		p.base.Name, target, strings.TrimRight(plainLine(note.Title), "."))
 	old, err := store.ReviewContentHash(p.repoDir, "note", note.ID)
 	if err != nil {
 		return err

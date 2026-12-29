@@ -5,6 +5,7 @@ import (
 	"fmt"
 
 	"github.com/henriquesakata/cerne/internal/project"
+	"github.com/henriquesakata/cerne/internal/store"
 )
 
 // ErrHumanGate is the sentinel for a lifecycle gate reserved to humans
@@ -46,9 +47,10 @@ func autoVia(gate string, agentAct bool) string {
 type actSource int
 
 const (
-	srcCLI  actSource = iota // the environment declares the actor
-	srcUI                    // the cerne ui form: the person, whatever env the server runs in
-	srcSeed                  // a scripted seed (cerne demo): nobody crosses a gate, nothing is marked
+	srcCLI   actSource = iota // the environment declares the actor
+	srcUI                     // the cerne ui form: the person, whatever env the server runs in
+	srcSeed                   // a scripted seed (cerne demo): nobody crosses a gate, nothing is marked
+	srcCheck                  // the independent check of a bug (F-0789): neither a person's act nor a gate set to auto
 )
 
 // agentAct reports whether a transition is an agent's act: only a CLI call
@@ -100,6 +102,26 @@ func CheckHumanFacilitatorReset() error {
 		return fmt.Errorf("%w: recovering a room's facilitation is a human act — ask a human to run 'cerne room facilitator reset' in their own terminal%s", ErrHumanGate, humanEscape)
 	}
 	return nil
+}
+
+// markApproval stamps on f who approved it. A person's approval clears an
+// agent's earlier mark (F-0515) and the undone one (F-0789); the tracker's is
+// the person's move on the issue (F-0567).
+func markApproval(repoDir string, f *store.Feature, gate string, src actSource, ta *trackerApproval) {
+	f.ApprovedVia, f.ApprovedStatus, f.ApprovalHeld, f.ApprovedCheck = autoVia(gate, agentAct(src)), "", false, ""
+	switch {
+	case src == srcCheck:
+		f.ApprovedVia = ApprovedByCheck
+		if checks, err := bugChecks(repoDir, f.ID); err == nil && len(checks) > 0 {
+			f.ApprovedCheck = checks[len(checks)-1]["file"]
+		}
+		return
+	case ta != nil:
+		f.ApprovedVia, f.ApprovedStatus = project.GateTracker, ta.Status
+	}
+	if ta != nil || !agentAct(src) {
+		f.ApprovalUndone = false
+	}
 }
 
 // projectGates loads the [gates] block from the project's .cernerc; a missing

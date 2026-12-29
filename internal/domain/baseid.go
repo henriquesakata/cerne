@@ -170,3 +170,71 @@ func BaseIDArgument(value string) (base, id string, ok bool) {
 func CitesBase(base, text string) bool {
 	return slices.ContainsFunc(BaseCitations(text), func(c BaseCitation) bool { return c.Base == base })
 }
+
+// OriginName is the word before an id of the project a promoted note came from
+// (F-0791): origin:N-0006 is no document of who reads the note.
+const OriginName = "origin"
+
+// OriginIDs is text of this project as the linked base to will read it, and the
+// ids it marked, each once: an id of the base loses its name, any other gets
+// origin: before it, one more when it already is an id of another note's origin.
+// plat:origin:N-0001 is no document of plat and stays, and so does an id in an
+// address, a path, a file name or a link target.
+func OriginIDs(to, text string) (out string, marked []string) {
+	var b strings.Builder
+	done := 0
+	targets := linkTargetRe.FindAllStringSubmatchIndex(text, -1)
+	for _, at := range idsToQualify(text) {
+		if inFileName(text, at) || inTarget(targets, at[0]) {
+			continue
+		}
+		start := at[0]
+		name, rest, named := strings.Cut(text[start:at[1]], ":")
+		for named && ReservedBaseName(name) { // card:F-0012 names no base
+			start += len(name) + 1
+			name, rest, named = strings.Cut(rest, ":")
+		}
+		switch {
+		case named && name == to && strings.HasPrefix(rest, OriginName+":"):
+		case named && name == to:
+			b.WriteString(text[done:start])
+			done = start + len(name) + 1
+		default:
+			b.WriteString(text[done:start])
+			b.WriteString(OriginName + ":")
+			done = start
+			if id := canonicalCited(text[start:at[1]]); !slices.Contains(marked, id) {
+				marked = append(marked, id)
+			}
+		}
+	}
+	b.WriteString(text[done:])
+	return b.String(), marked
+}
+
+// canonicalCited is a cited id as it is listed: the id upper-cased.
+func canonicalCited(s string) string {
+	i := strings.LastIndexByte(s, ':') + 1
+	return s[:i] + strings.ToUpper(s[i:])
+}
+
+var (
+	// fileWordRe is the rest of the word an id starts, path separators included.
+	fileWordRe  = regexp.MustCompile(`^[A-Za-z0-9_~./-]*`)
+	extensionRe = regexp.MustCompile(`\.[a-z][A-Za-z0-9]{1,7}$`)
+	// linkTargetRe is where a markdown link points: inline, or on the line of a
+	// reference definition. The group that matched is the target.
+	linkTargetRe = regexp.MustCompile(`\]\(\s*(<[^>\n]*>|[^)\s]*)|(?m:^ {0,3}\[[^\]^\n][^\]\n]*\]:[ \t]*(<[^>\n]*>|\S+)(?:[ \t]+["'(].*)?\r?$)`)
+)
+
+// inTarget reports a position inside one of the link targets.
+func inTarget(targets [][]int, at int) bool {
+	return slices.ContainsFunc(targets, func(m []int) bool {
+		return m[2] <= at && at < m[3] || m[4] <= at && at < m[5]
+	})
+}
+
+// inFileName reports an id that names a file.
+func inFileName(text string, at [2]int) bool {
+	return extensionRe.MatchString(strings.TrimRight(fileWordRe.FindString(text[at[0]:]), "./-"))
+}

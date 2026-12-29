@@ -115,7 +115,9 @@ func TestLifecycleMarksMatchDomainActions(t *testing.T) {
 	featureVerbs := map[string]bool{"feature accept": true, "feature deliver": true}
 	// import mints entities straight into any state (implemented, superseded),
 	// past every human gate — lifecycle in every mode (F-0323 crit. 4).
-	gateBypass := map[string]bool{"import": true}
+	// bug verify approves a bug by an independent check (F-0789 crit. 11): the
+	// chat, which may register bugs, must not approve them with it.
+	gateBypass := map[string]bool{"import": true, "bug verify": true}
 	// feature feedback is the owner's verdict on a risk accept (F-0518): a
 	// human act an agent must not reach through chat, so it is lifecycle.
 	ownerAct := map[string]bool{"feature feedback": true}
