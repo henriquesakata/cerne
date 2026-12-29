@@ -385,7 +385,7 @@ func aboutCards(repoDir string, found []aboutFound) []AboutCard {
 	hits := map[string]*hit{}
 	for _, f := range found {
 		for place, r := range f.listed {
-			if !delivered[r.EntityID] || parents[r.EntityID] {
+			if !delivered[r.EntityID] || parents[r.EntityID] || !r.HoldsMost() {
 				continue
 			}
 			h := hits[r.EntityID]

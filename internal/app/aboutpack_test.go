@@ -209,28 +209,28 @@ func TestAboutPackKeepsTheBudget(t *testing.T) {
 		o.rule(store.Note{ID: "N-0201", Title: "Kneading loop holds the lock", When: []string{"edit:kitchen/**"}})
 	})
 	r.Files = []string{"kitchen/mixer.go"}
-	whole := aboutOf(t, r, "invoice rounding webhook retries", "cold oven sourdough")
+	whole := aboutOf(t, r, "invoice rounding webhook retries", "sourdough proofing cold")
 	r.Budget = len(whole.Text())/4 - 20
-	p := aboutOf(t, r, "invoice rounding webhook retries", "cold oven sourdough")
+	p := aboutOf(t, r, "invoice rounding webhook retries", "sourdough proofing cold")
 	if text := p.Text(); len(text) > r.Budget*4 || len(p.Cards) == len(whole.Cards) || len(p.Files) != 1 ||
 		!strings.Contains(text, "\nLeft out by --budget: ") ||
 		!strings.Contains(text, `List them: a higher --budget, or cerne search "<question>".`) {
 		t.Fatalf("budget %d, %d bytes:\n%s", r.Budget, len(p.Text()), p.Text())
 	}
 	r.Budget = 1
-	p = aboutOf(t, r, "invoice rounding webhook retries", "cold oven sourdough")
+	p = aboutOf(t, r, "invoice rounding webhook retries", "sourdough proofing cold")
 	text := p.Text()
-	for _, want := range []string{"## cold oven sourdough\n", "## invoice rounding webhook retries  (covered only in part)\n",
-		"Left out by --budget.\n", "Left out by --budget: 2 answers, 1 note on the files, 3 delivered cards."} {
+	for _, want := range []string{"## sourdough proofing cold\n", "## invoice rounding webhook retries  (covered only in part)\n",
+		"Left out by --budget.\n", "Left out by --budget: 4 answers, 1 note on the files, 3 delivered cards."} {
 		if !strings.Contains(text, want) {
 			t.Errorf("text lacks %q:\n%s", want, text)
 		}
 	}
 	r.Budget = len(whole.Text())/4 - 1
-	for p = aboutOf(t, r, "invoice rounding webhook retries", "cold oven sourdough"); len(p.Files) > 0; r.Budget -= 10 {
-		p = aboutOf(t, r, "invoice rounding webhook retries", "cold oven sourdough")
+	for p = aboutOf(t, r, "invoice rounding webhook retries", "sourdough proofing cold"); len(p.Files) > 0; r.Budget -= 10 {
+		p = aboutOf(t, r, "invoice rounding webhook retries", "sourdough proofing cold")
 	}
-	if len(p.Cards) != 0 || len(p.Questions[0].Items) != 1 {
+	if len(p.Cards) != 0 || len(p.Questions[0].Items) != 3 {
 		t.Fatalf("the file notes leave after the cards and before the answers:\n%s", p.Text())
 	}
 }
@@ -312,5 +312,34 @@ func TestAboutPackNamesABasesIDsOnce(t *testing.T) {
 		if s := p.Linked[0].Summary; !strings.Contains(s, "plat:N-0100") || strings.Contains(s, "plat:plat:") {
 			t.Errorf("%s summary = %q", id, s)
 		}
+	}
+}
+
+// F-0774 crit. 3: a card is like a question only when it holds every term of it
+// or more than half: one stray word of three brings none. A card that answers
+// what no note answers is still listed.
+func TestAboutPackTakesNoCardForOneStrayWord(t *testing.T) {
+	r := aboutRepo(t, func(o linkedOwner) {
+		now := time.Now().UTC()
+		if err := store.SaveFeature(o.clone, store.Feature{ID: "F-0008", Title: "Croissant lamination report", State: domain.StateDone, CreatedAt: now, UpdatedAt: now}); err != nil {
+			o.t.Fatal(err)
+		}
+		o.write("content/features/F-0008/spec.md", "# Croissant lamination report\n\n## Problem\n\nButter melts.\n")
+	})
+	cards := func(q string) (ids []string) {
+		for _, c := range aboutOf(t, r, q).Cards {
+			ids = append(ids, c.ID)
+		}
+		return ids
+	}
+	if got := cards("sourdough kubernetes ingress"); len(got) != 0 {
+		t.Errorf("one word of three: %v", got)
+	}
+	if got := cards("sourdough proofing ingress"); len(got) != 3 {
+		t.Errorf("two words of three: %v", got)
+	}
+	p := aboutOf(t, r, "croissant lamination butter")
+	if !p.Questions[0].Unanswered || len(p.Cards) != 1 || p.Cards[0].ID != "F-0008" {
+		t.Errorf("a card no note stands for: %+v", p)
 	}
 }
