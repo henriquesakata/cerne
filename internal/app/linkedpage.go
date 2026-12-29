@@ -67,7 +67,7 @@ func ViewBases(projDir string) ([]BaseView, error) {
 
 func viewBase(b Base) BaseView {
 	v := BaseView{Name: b.Name, Address: shownAddress(b.Backend), Branch: b.Branch, Components: b.Components,
-		State: b.State, Reason: hideUser(b.Reason, b.Backend)}
+		State: b.State, Reason: HideAddressUser(b.Reason, b.Backend)}
 	if b.RepoDir != "" {
 		v.SyncedAt, v.Counts, v.Available = &b.SyncedAt, BaseCounts(b.RepoDir), baseComponents(b.RepoDir)
 	}
@@ -75,10 +75,10 @@ func viewBase(b Base) BaseView {
 }
 
 // shownAddress is u without its password and without its user.
-func shownAddress(u string) string { return hideUser(gitaddr.Redact(u), u) }
+func shownAddress(u string) string { return HideAddressUser(gitaddr.Redact(u), u) }
 
-// hideUser takes the user of the address u out of a text that may repeat it.
-func hideUser(text, u string) string {
+// HideAddressUser takes the user of the address u out of a text that may repeat it.
+func HideAddressUser(text, u string) string {
 	authority := u
 	if _, rest, ok := strings.Cut(u, "://"); ok {
 		authority, _, _ = strings.Cut(rest, "/")
@@ -210,7 +210,7 @@ func RefreshNamedBase(projDir, name string) error {
 	for _, lb := range list {
 		if lb.Name == name {
 			if err := RefreshBase(projDir, lb); err != nil {
-				return &accessError{errors.New(hideUser(err.Error(), lb.Backend))}
+				return &accessError{errors.New(HideAddressUser(err.Error(), lb.Backend))}
 			}
 			return nil
 		}

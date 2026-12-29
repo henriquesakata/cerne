@@ -89,9 +89,9 @@ func TestLinkedShownAddressHasNoUser(t *testing.T) {
 			t.Errorf("shownAddress(%q) = %q, want %q", in, got, want)
 		}
 	}
-	got := hideUser("ssh: git@host.example: Permission denied for git@host.example:team/plat.git", "git@host.example:team/plat.git")
+	got := HideAddressUser("ssh: git@host.example: Permission denied for git@host.example:team/plat.git", "git@host.example:team/plat.git")
 	if strings.Contains(got, "git@") {
-		t.Fatalf("hideUser left the user: %q", got)
+		t.Fatalf("HideAddressUser left the user: %q", got)
 	}
 }
 
