@@ -19,7 +19,7 @@ import (
 // prints before cutting it.
 const maxSummaryResult = 1500
 
-var listItem = regexp.MustCompile(`^([-*+]|\d+[.)]) `)
+var listItem = regexp.MustCompile(`^([-*+]|\d{1,3}[.)]) `)
 
 // defaultView narrows a feature's documents for the text read that asked for
 // none of them: a delivered card's summary, else the document of its stage.

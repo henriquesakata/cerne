@@ -111,6 +111,7 @@ func TestCutAtParagraph(t *testing.T) {
 		{"list items", "- aaaa\n- bbbb\n  more\n- cccc", "- aaaa", true},
 		{"numbered items", "1. aaaa\n2. bbbb\n3. cccc", "1. aaaa", true},
 		{"intro and numbered items", "in:\n1) aa\n2) bb\n3) cc", "in:\n1) aa", true},
+		{"a year is not an item", "aa landed in\n2026. bbbb\n\ncc", "aa landed in\n2026. bbbb", true},
 		{"a heading is not the end", "aaaa\n\n### b\n\nccccccc", "aaaa", true},
 		{"a heading keeps its paragraph", "### b\n\nccccccccccccc\n\ndd", "### b\n\nccccccccccccc", true},
 		{"fence", "aa\n\n```\nbbbb\n\ncccc\n```", "aa", true},
