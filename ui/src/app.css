@@ -5531,3 +5531,12 @@ details.dream-block[open] { padding-bottom: 1rem; }
 .lessons .doc :is(h3, h4) { font-size: 0.95rem; }
 /* A card id never breaks at its hyphen, there and on the Dreaming panel. */
 .lessons .wikilink, .dream-block .wikilink { white-space: nowrap; }
+/* F-0768: the Linked bases page. One column: every block wraps at 375px. */
+.bases-panel { min-width: 0; }
+.bases-panel > p, .bases-state p, .bases-problem p { max-width: 70ch; margin: 0.4rem 0; font-size: 0.9rem; }
+.bases-list { list-style: none; margin: 0.75rem 0 0; padding: 0; border-top: 1px solid var(--border); }
+.bases-item { padding: 0.9rem 0; border-bottom: 1px solid var(--border-soft); overflow-wrap: anywhere; }
+.bases-item p { margin: 0.25rem 0; font-size: 0.9rem; }
+.bases-state, .bases-problem { margin: 0.5rem 0; }
+.bases-state details, .bases-problem details { font-size: 0.85rem; color: var(--muted); }
+.bases-state summary, .bases-problem summary { cursor: pointer; }

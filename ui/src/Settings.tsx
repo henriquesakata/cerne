@@ -20,6 +20,7 @@ import { FixBlock } from './Harness'
 import { checkProjectName } from './projectName'
 import AISettings, { groupTitleId } from './AISettings'
 import RiskGatePanel from './RiskGatePanel'
+import LinkedBases from './LinkedBases'
 import Elsewhere from './Elsewhere'
 
 // Settings (F-0315): the active project's settings, derived from the registry
@@ -48,6 +49,9 @@ function formatValue(v: unknown, ts: Texts): string {
   if (v === '') return ts.empty
   return typeof v === 'string' ? v : JSON.stringify(v)
 }
+
+// The key the Linked bases page edits, so it takes no row of its own (F-0768).
+const BASES_KEY = 'knowledge.bases'
 
 // The DOM id of a row's control, where the focus goes when what the user
 // pressed goes away (a reset, an "Edit in …" shortcut, a remounted field).
@@ -209,8 +213,10 @@ export default function Settings({ group: asked = 'general' }: { group?: Setting
   const groups = SETTING_GROUPS.filter((g) => (g === 'general' ? true : all.some((s) => groupOf(s) === g)))
 
   const aiPage = group === 'ai' && q === ''
+  // The Linked bases page shows with no registry too: cerne serve has none.
+  const basesPage = asked === 'knowledge' && q === ''
   // The AI panel edits the llm.* keys; the group's other keys are rows below it (B-0155).
-  const rows = aiPage ? shown.filter((s) => !s.id.startsWith('llm.')) : shown
+  const rows = aiPage ? shown.filter((s) => !s.id.startsWith('llm.')) : basesPage ? [] : shown
   // The scope selector and the file escape: under the headline on the AI page.
   const scopeUI = view ? (
     <>
@@ -310,7 +316,7 @@ export default function Settings({ group: asked = 'general' }: { group?: Setting
           </p>
             </>
           )}
-          {view && (
+          {(view || basesPage) && (
             <header className="settings-group-head">
               <h2 id={groupTitleId} className="settings-group-title">{q === '' ? ts.groups[group].title : ts.resultsAll}</h2>
               <p className="settings-hint settings-group-sub">{q === '' ? ts.groups[group].description : ''}</p>
@@ -321,6 +327,7 @@ export default function Settings({ group: asked = 'general' }: { group?: Setting
               outside the Project | Host selector below (F-0493). It is no
               registry key, so a search finds it by its own texts. */}
           {(q === '' ? group === 'interface' : dateTimeMatches(q, ts.datetime)) && <DateTimePrefs />}
+          {basesPage && <LinkedBases key={activePid} />}
           {view ? (
           <>
           {aiPage ? (
@@ -334,7 +341,7 @@ export default function Settings({ group: asked = 'general' }: { group?: Setting
               {scopeUI}
             </AISettings>
           ) : (
-            scopeUI
+            !basesPage && scopeUI
           )}
           {(view.errors ?? []).map((e) => (
             <Notice
@@ -348,10 +355,21 @@ export default function Settings({ group: asked = 'general' }: { group?: Setting
             <h2 id={aiRowsId} className="settings-group-title settings-ai-rows">{ts.aiRows}</h2>
           )}
           {rows.length === 0 ? (
-            aiPage ? null : <p className="settings-empty">{ts.noMatch(query.trim())}</p>
+            aiPage || basesPage ? null : <p className="settings-empty">{ts.noMatch(query.trim())}</p>
           ) : (
             <ul className="settings-list" aria-labelledby={aiPage ? aiRowsId : undefined}>
-              {rows.map((s) => (
+              {rows.map((s) =>
+                s.id === BASES_KEY ? (
+                  <li key={s.id} className="settings-row" aria-label={tx(s.title)}>
+                    <div className="settings-row-text">
+                      <h3 className="settings-title">{tx(s.title)}</h3>
+                      <p className="settings-desc">{tx(s.description)}</p>
+                    </div>
+                    <a href="#/settings/knowledge" onClick={() => setQuery('')}>
+                      {t.bases.open}
+                    </a>
+                  </li>
+                ) : (
                 <SettingRow
                   key={s.id}
                   s={s}
@@ -367,14 +385,15 @@ export default function Settings({ group: asked = 'general' }: { group?: Setting
                   onWrite={(ws, run) => write(s.id, ws, run)}
                   onScope={(to) => switchScope(s.id, to)}
                 />
-              ))}
+                ),
+              )}
             </ul>
           )}
           {/* Beside the two risk lists (F-0518): what the gate learned. */}
           {q === '' && group === 'process' && all.some((s) => s.id === 'gates.accept' && s.value === 'risk') && <RiskGatePanel key={activePid} />}
           </>
           ) : (
-            <LoadPending load={load} message={ts.loadError} />
+            !basesPage && <LoadPending load={load} message={ts.loadError} />
           )}
         </div>
       </div>
@@ -1118,20 +1137,14 @@ type RecordRow = Record<string, string>
 
 // The columns a record may leave empty.
 // ponytail: the registry marks no field optional; these are the ones there are.
-const OPTIONAL_FIELDS = ['label', 'components']
+const OPTIONAL_FIELDS = ['label']
 // The columns that hold an address: they take the room the others leave.
-const ADDRESS_FIELDS = ['url', 'backend']
-
-// recordTexts is the editor's words for one records key: the trackers', or a
-// base's on top of them (F-0763).
-function recordTexts(s: ResolvedSetting, tracker: Texts['records'], base: Texts['baseRecords']): Texts['records'] {
-  return s.id === 'knowledge.bases' ? { ...tracker, ...base } : tracker
-}
+const ADDRESS_FIELDS = ['url']
 
 // recordsSummary says a records value in one line: how many, and their keys.
 function recordsSummary(s: ResolvedSetting, v: unknown, ts: Texts): string {
   const rows = Array.isArray(v) ? (v as RecordRow[]) : []
-  const tr = recordTexts(s, ts.records, ts.baseRecords)
+  const tr = ts.records
   if (rows.length === 0) return tr.none
   const key = s.fields?.[0]?.id ?? ''
   return tr.summary(rows.length, rows.map((r) => r[key] ?? '').join(', '))
@@ -1167,7 +1180,7 @@ function RecordsEditor({
   onSave: (rows: RecordRow[]) => void
 }) {
   const { t } = useT()
-  const tr = recordTexts(s, t.settings.records, t.settings.baseRecords)
+  const tr = t.settings.records
   const uid = useId()
   const fields = s.fields ?? []
   const [rows, setRows] = useState<RecordRow[]>(() => (Array.isArray(current) ? current.map((r: RecordRow) => ({ ...r })) : []))
@@ -1240,7 +1253,7 @@ function RecordsEditor({
                             spellCheck={false}
                             autoCapitalize="off"
                             autoComplete="off"
-                            placeholder={f.id === 'branch' ? 'main' : OPTIONAL_FIELDS.includes(f.id) ? tr.optional : undefined}
+                            placeholder={OPTIONAL_FIELDS.includes(f.id) ? tr.optional : undefined}
                             aria-label={label}
                             aria-disabled={lock}
                             onChange={(e) => set(r, f.id, e.target.value)}
