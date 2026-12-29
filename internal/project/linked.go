@@ -108,6 +108,16 @@ func checkBase(r map[string]string) error {
 	return nil
 }
 
+// CheckNewBaseName refuses, when a base is linked, a name that a list already
+// written keeps being read with: "origin" says whose ids a promoted note cites
+// (F-0791). checkBase runs on reading too, so it is not there.
+func CheckNewBaseName(name string) error {
+	if name != domain.OriginName {
+		return nil
+	}
+	return refused("name_reserved", "name", fmt.Errorf("name %q is reserved: in a promoted note, origin:N-0006 is an id of the project the note came from", name))
+}
+
 // checkBaseList holds what needs the whole list or the project's own backend:
 // no base is the project itself, none is linked twice. projectFile is the
 // .cernerc the list lives in.

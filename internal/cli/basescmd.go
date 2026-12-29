@@ -132,6 +132,9 @@ func newBackendListCmd(dir *string) *cobra.Command {
 						fmt.Fprintf(w, "  all its %d active note(s) compete for its line in 'cerne context': 'components' in knowledge.bases narrows it\n", l.Counts["note"])
 					}
 				}
+				if w := app.BaseNameWarning(l.Name); w != "" {
+					printNotices(cmd.ErrOrStderr(), []string{w})
+				}
 				if l.Notice != "" {
 					fmt.Fprintf(w, "  %s\n", l.Notice)
 				}
