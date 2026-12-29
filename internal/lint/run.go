@@ -50,7 +50,8 @@ func loadEntities(repoDir string) (e entities, err error) {
 // textResult is what the rules read from the backend's files: nothing in it
 // depends on the day, so a Reuse keeps it for an unchanged backend (F-0777).
 type textResult struct {
-	Findings  []Finding
+	Findings  []Finding           // appended before what the day decides
+	Tail      []Finding           // and after it: Sort is not stable, so the order counts
 	Changed   []Finding           // review-due: content changed after its review
 	Specced   map[string]bool     // candidates with a written spec
 	InForce   map[string]bool     // decisions a live or delivered entity cites
@@ -75,14 +76,16 @@ func RunBases(repoDir string, staleReadyDays, staleWorkHours, staleDecisionDays 
 		return nil, err
 	}
 	now := time.Now()
-	findings := slices.Concat(text.Findings, text.Changed)
-	findings = append(findings, staleCandidateFindings(e.features, text.Specced, now)...)
-	findings = append(findings, staleDecisionFindings(e.decisions, text.InForce, text.Abandoned, staleDecisionDays, now)...)
-	findings = append(findings, reviewAgeFindings(e.decisions, e.notes, e.runbooks, staleDecisionDays, now)...)
-	findings = append(findings, staleReadyFindings(e.features, staleReadyDays, now)...)
-	findings = append(findings, staleWorkFindings(e.works, staleWorkHours, now)...)
-	findings = append(findings, stalePendingFindings(e.pendings, now)...)
-	findings = append(findings, overdueCaveatFindings(e.caveats, now)...)
+	findings := slices.Concat(text.Findings,
+		staleCandidateFindings(e.features, text.Specced, now),
+		staleDecisionFindings(e.decisions, text.InForce, text.Abandoned, staleDecisionDays, now),
+		reviewDueFindings(e.decisions, e.notes, e.runbooks, text.Changed, staleDecisionDays, now),
+		directionFindings(e.decisions),
+		staleReadyFindings(e.features, staleReadyDays, now),
+		staleWorkFindings(e.works, staleWorkHours, now),
+		stalePendingFindings(e.pendings, now),
+		overdueCaveatFindings(e.caveats, now),
+		text.Tail)
 	Sort(findings)
 	return findings, nil
 }
@@ -125,17 +128,17 @@ func textFindings(repoDir string, e entities, look func(base, id string) BaseRef
 	if err != nil {
 		return t, err
 	}
-	for _, rules := range []func() ([]Finding, error){
+	if t.Findings, err = gather(
 		func() ([]Finding, error) { return docFindings(c, look, pass, ignore, t.Probes) },
 		func() ([]Finding, error) { return structureFindings(c, pass) },
+	); err != nil {
+		return t, err
+	}
+	if t.Tail, err = gather(
 		func() ([]Finding, error) { return healthFindings(c) },
 		func() ([]Finding, error) { return historyFindings(c, pass) },
-	} {
-		found, err := rules()
-		if err != nil {
-			return t, err
-		}
-		t.Findings = append(t.Findings, found...)
+	); err != nil {
+		return t, err
 	}
 	if t.Specced, err = speccedCandidates(repoDir, c.features); err != nil {
 		return t, err
@@ -145,6 +148,18 @@ func textFindings(repoDir string, e entities, look func(base, id string) BaseRef
 	}
 	t.Changed, err = reviewChangedFindings(repoDir, c.decisions, c.notes, c.runbooks)
 	return t, err
+}
+
+// gather is the findings of the rules, in the order given.
+func gather(rules ...func() ([]Finding, error)) (out []Finding, err error) {
+	for _, rule := range rules {
+		found, err := rule()
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, found...)
+	}
+	return out, nil
 }
 
 // knownIDs is every id a wiki-link resolves to.
@@ -275,7 +290,7 @@ func structureFindings(c corpus, pass *Pass) ([]Finding, error) {
 		return nil, err
 	}
 	return slices.Concat(orphans, gates, wikiSources, parentFindings(c.features),
-		referenceGoneFindings(c.references), instructions, unplanned, directionFindings(c.decisions)), nil
+		referenceGoneFindings(c.references), instructions, unplanned), nil
 }
 
 // healthFindings is the rules over documents still being worked on and tags.

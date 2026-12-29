@@ -52,28 +52,33 @@ func reviewedEntities(decisions []store.Decision, notes []store.Note, runbooks [
 	return out
 }
 
-// reviewAgeFindings is the review-due findings the day decides. windowDays<=0
-// is the 180-day default of stale-decision; now is injected so the rule is
-// deterministic under test.
-func reviewAgeFindings(decisions []store.Decision, notes []store.Note, runbooks []store.Runbook, windowDays int, now time.Time) []Finding {
+// reviewDueFindings is review-due, entity by entity: the age, which the day
+// decides, then the content finding of changed (reviewChangedFindings).
+// windowDays<=0 is the 180-day default of stale-decision; now is injected so the
+// rule is deterministic under test.
+func reviewDueFindings(decisions []store.Decision, notes []store.Note, runbooks []store.Runbook, changed []Finding, windowDays int, now time.Time) []Finding {
 	if windowDays <= 0 {
 		windowDays = defaultStaleDecisionDays
 	}
 	window := time.Duration(windowDays) * 24 * time.Hour
+	edited := map[string]Finding{}
+	for _, f := range changed {
+		edited[f.Entity] = f
+	}
 	var findings []Finding
 	for _, r := range reviewedEntities(decisions, notes, runbooks) {
-		if !r.ageApplies {
-			continue
-		}
 		base, last := r.created, "never reviewed"
 		if r.rv != nil {
 			base, last = r.rv.At, "last reviewed "+r.rv.At.Format(time.DateOnly)
 		} else if reviewDueSince.After(base) {
 			base = reviewDueSince
 		}
-		if age := now.Sub(base); age > window {
+		if age := now.Sub(base); r.ageApplies && age > window {
 			findings = append(findings, Finding{Rule: RuleReviewDue, Entity: r.id, Fix: r.keep(), Detail: fmt.Sprintf(
 				"%s %s: %s, %d days past the %d-day review window — confirm it still holds with '%s'", r.kind, r.id, last, int(age.Hours()/24)-windowDays, windowDays, r.keep())})
+		}
+		if f, ok := edited[r.id]; ok {
+			findings = append(findings, f)
 		}
 	}
 	return findings
