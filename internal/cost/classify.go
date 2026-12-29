@@ -45,22 +45,37 @@ var (
 	diffKey    = []byte(`DIFF (`)
 )
 
-// roleScan reads one subagent transcript line by line, in the pass readSession
-// already makes, and keeps only what classifyRole needs: no line is kept but
-// the last reply's.
+// roleScan reads one subagent transcript line by line, in the pass its
+// fileScan makes, and keeps only what classifyRole needs: no line is kept but
+// the last reply's, and that one only until settle. The fields are exported
+// for the scan cache (B-0184).
 type roleScan struct {
-	seenFirst     bool
-	asked, fenced bool
-	committed     bool     // a Bash call ran `git commit` (F-0601)
-	lastReply     []byte   // the last assistant line holding a text block
-	cited         []string // the feature ids (F-/T-) the first message cites, sorted (F-0411)
+	SeenFirst     bool
+	Asked, Fenced bool
+	Committed     bool     // a Bash call ran `git commit` (F-0601)
+	Verdict       bool     // the last reply ends in the verdict line
+	lastReply     []byte   // the last assistant line holding a text block, not yet settled
+	Cited         []string // the feature ids (F-/T-) the first message cites, sorted (F-0411)
+}
+
+// settle turns the pending last reply into Verdict.
+func (s *roleScan) settle() {
+	if s.lastReply == nil {
+		return
+	}
+	var l authorLine
+	s.Verdict = false
+	if json.Unmarshal(s.lastReply, &l) == nil {
+		_, s.Verdict = gauntlet.VerdictLine(strings.Join(blockTexts(l.Message.Content, false), "\n"))
+	}
+	s.lastReply = nil
 }
 
 func (s *roleScan) feed(line []byte) {
 	switch {
 	case bytes.Contains(line, userKey):
-		first := !s.seenFirst
-		s.seenFirst = true
+		first := !s.SeenFirst
+		s.SeenFirst = true
 		if !first && !(bytes.Contains(line, toolResultKey) && bytes.Contains(line, diffKey)) {
 			return
 		}
@@ -69,18 +84,18 @@ func (s *roleScan) feed(line []byte) {
 			return
 		}
 		for _, b := range blockTexts(l.Message.Content, !first) {
-			s.fenced = s.fenced || fenceRe.MatchString(b) && critRe.MatchString(b)
-			s.asked = s.asked || first && askedA.MatchString(b) && askedB.MatchString(b)
+			s.Fenced = s.Fenced || fenceRe.MatchString(b) && critRe.MatchString(b)
+			s.Asked = s.Asked || first && askedA.MatchString(b) && askedB.MatchString(b)
 			if first {
-				s.cited = append(s.cited, idRe.FindAllString(domain.WithoutBaseIDs(fenceBlockRe.ReplaceAllString(b, "")), -1)...)
+				s.Cited = append(s.Cited, idRe.FindAllString(domain.WithoutBaseIDs(fenceBlockRe.ReplaceAllString(b, "")), -1)...)
 			}
 		}
 	case bytes.Contains(line, assistantKey):
 		if bytes.Contains(line, textKey) {
 			s.lastReply = line
 		}
-		if !s.committed && bytes.Contains(line, toolUseKey) {
-			s.committed = commits(line)
+		if !s.Committed && bytes.Contains(line, toolUseKey) {
+			s.Committed = commits(line)
 		}
 	}
 }
@@ -93,16 +108,11 @@ func (s *roleScan) classifyRole(kind string) string {
 	if kind == "dev" {
 		return "" // a builder, whatever it read or quoted: the one precedence roleOf and the backfill share
 	}
-	var l authorLine
-	judge := s.asked
-	if s.lastReply != nil && json.Unmarshal(s.lastReply, &l) == nil {
-		_, ok := gauntlet.VerdictLine(strings.Join(blockTexts(l.Message.Content, false), "\n"))
-		judge = judge || ok
-	}
+	s.settle()
 	switch {
-	case judge:
+	case s.Asked || s.Verdict:
 		return "judge"
-	case kind == "code-reviewer" || s.fenced:
+	case kind == "code-reviewer" || s.Fenced:
 		return "critic"
 	}
 	return ""
@@ -137,8 +147,9 @@ func blockTexts(raw json.RawMessage, results bool) []string {
 
 // citedIDs is the ids the first message cites, sorted, once each.
 func (s *roleScan) citedIDs() []string {
-	slices.Sort(s.cited)
-	return slices.Compact(s.cited)
+	slices.Sort(s.Cited)
+	s.Cited = slices.Compact(s.Cited)
+	return s.Cited
 }
 
 // commits reports whether an assistant line holds a Bash call running git

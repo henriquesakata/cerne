@@ -242,8 +242,6 @@ func (r *Report) rollup(repoDir string) error {
 // the ledger — and attribute and dedup across it, so a message counts in one
 // place only; the entity view then keeps what lands on id, and the
 // unattributed messages of its own sessions.
-// ponytail: the entity view re-reads every ledger session (~0.5 s per 120 MB);
-// a per-entity index if the ledger grows past what that tolerates.
 func own(in Inputs, id string) (Report, error) {
 	r := Report{ID: id, ByModel: map[string]Counters{}}
 	binds, exists, err := readLedger(in.CacheDir)
@@ -336,18 +334,15 @@ func own(in Inputs, id string) (Report, error) {
 	if err != nil {
 		return Report{ID: id, ByModel: map[string]Counters{}}, err
 	}
-	for sess, tf := range copilotFiles {
-		files[sess] = tf
-	}
+	maps.Copy(files, copilotFiles)
 	var codexFiles map[string][]tfile
 	if len(codexSess) > 0 { // the walk of the Codex home only runs when the ledger has a Codex session (N-0276)
 		if codexFiles, err = codexSessionFiles(in.CodexRoots, codexSess); err != nil {
 			return Report{ID: id, ByModel: map[string]Counters{}}, err
 		}
 	}
-	for sess, tf := range codexFiles {
-		files[sess] = tf
-	}
+	maps.Copy(files, codexFiles)
+	scans := loadSessions(in.CacheDir, claudeSess, files)
 	type owned struct {
 		msg
 		entity string
@@ -393,14 +388,17 @@ func own(in Inputs, id string) (Report, error) {
 				r.copilot().note(sess, check)
 			}
 		default:
-			msgs, ticks, err = readSession(sess, files[sess])
+			msgs, ticks, err = foldSession(sess, files[sess], scans[sess])
+			delete(scans, sess) // folded: the events need not outlive it
 		}
 		if err != nil {
 			return Report{ID: id, ByModel: map[string]Counters{}}, err
 		}
 		pullBack(bySess[sess], ticks)
 		spawn := spawnTimes(msgs)
-		if !isCopilot[sess] && !isCodex[sess] { // the Copilot and Codex sessions are not timed (F-0629, F-0669)
+		// Out of scope, nothing of it can land on id. The Copilot and Codex
+		// sessions are not timed (F-0629, F-0669).
+		if inScope[sess] && !isCopilot[sess] && !isCodex[sess] {
 			read[sess] = timed{ticks, spawn}
 		}
 		for _, m := range msgs {
