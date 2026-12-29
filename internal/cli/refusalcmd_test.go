@@ -109,3 +109,51 @@ func TestRefusalSurvivesUnreachableBackend(t *testing.T) {
 		t.Fatalf("err = %v, want today's context refusal alone", err)
 	}
 }
+
+// F-0775 crit. 1: a --file that cannot be read hides neither a blank title
+// given as an argument nor a flag that conflicts with --file whatever it holds.
+func TestUnreadableFileKeepsWhatItCannotSupply(t *testing.T) {
+	t.Setenv("CERNE_ACTOR", "")
+	projDir, _, _ := setupProject(t)
+	missing := filepath.Join(t.TempDir(), "nope.md")
+	for _, tc := range []struct {
+		args []string
+		want []string
+	}{
+		{[]string{"bug", "new", "  "}, []string{"2 problems", "give a title"}},
+		{[]string{"feature", "new", "A", "--context", "c"}, []string{"2 problems", "--file/stdin and --context are mutually exclusive"}},
+		{[]string{"bug", "new", "B", "--context", "c"}, []string{"2 problems", "--file/stdin and --context are mutually exclusive"}},
+		{[]string{"bug", "new", "C", "--steps", "1. x"}, []string{"2 problems", "--steps/--expected are mutually exclusive"}},
+		{[]string{"bug", "new", "D", "--expected", "y"}, []string{"2 problems", "--steps/--expected are mutually exclusive"}},
+	} {
+		t.Run(strings.Join(tc.args, " "), func(t *testing.T) {
+			_, err := execCerne(t, append(tc.args, "--file", missing, "--dir", projDir)...)
+			if err == nil || !errors.Is(err, os.ErrNotExist) {
+				t.Fatalf("err = %v, want the file error among the problems", err)
+			}
+			for _, w := range tc.want {
+				if !strings.Contains(err.Error(), w) {
+					t.Errorf("refusal lacks %q:\n%v", w, err)
+				}
+			}
+		})
+	}
+}
+
+// F-0775 crit. 1: an invalid --level over a report that has its own asks to
+// drop the flag, not to correct it and be refused again.
+func TestInvalidLevelOverReportLevel(t *testing.T) {
+	t.Setenv("CERNE_ACTOR", "")
+	projDir, _, _ := setupProject(t)
+	report := filepath.Join(t.TempDir(), "r.md")
+	if err := os.WriteFile(report, []byte("**Nível:** leve\n\n## Contexto\nx\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	_, err := execCerne(t, "bug", "new", "Titulo", "--file", report, "--level", "médio", "--dir", projDir)
+	if !errors.Is(err, errBugLevelTwice) || errors.Is(err, errBugLevelInvalid) {
+		t.Fatalf("err = %v, want only the level given twice", err)
+	}
+	if out, err := execCerne(t, "bug", "new", "Titulo", "--file", report, "--dir", projDir); err != nil {
+		t.Fatalf("the second run the refusal leads to: %v\n%s", err, out)
+	}
+}

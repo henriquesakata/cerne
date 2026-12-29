@@ -16,6 +16,7 @@ import (
 type newRequest struct {
 	title, body, onBehalf, links string
 	unreadable                   bool // --file/stdin failed: what it may hold is not charged
+	fromFile                     bool // --file was passed, readable or not
 	refused                      []error
 }
 
@@ -42,25 +43,32 @@ func readNewRequest(cmd *cobra.Command, args []string, file, onBehalf string) *n
 		r.links, _ = cmd.Flags().GetString("link")
 	}
 	body, err := readOptionalBody(cmd, file)
-	r.body, r.unreadable = body, err != nil
+	r.body, r.unreadable, r.fromFile = body, err != nil, file != ""
 	r.refuse(err)
 	title, err := newTitle(args, r.body)
 	r.title = title
-	if !r.unreadable {
+	// Only a title not given as an argument can come from the file.
+	if !r.unreadable || len(args) > 0 {
 		r.refuse(err)
 	}
 	return r
 }
 
+// fullDoc reports that the whole document comes from --file or stdin: a body,
+// or a --file that could not be read, which the other text flags conflict with
+// whatever it holds.
+func (r *newRequest) fullDoc() bool {
+	return strings.TrimSpace(r.body) != "" || (r.unreadable && r.fromFile)
+}
+
 // checkText is the context gate (F-0120): the text comes from --file/stdin or
 // from --context, one of the two. doc names the document in the refusal.
 func (r *newRequest) checkText(context, doc string) {
-	hasBody, hasContext := strings.TrimSpace(r.body) != "", strings.TrimSpace(context) != ""
+	full, hasContext := r.fullDoc(), strings.TrimSpace(context) != ""
 	switch {
-	case r.unreadable:
-	case hasBody && hasContext:
+	case full && hasContext:
 		r.refuse(fmt.Errorf("--file/stdin and --context are mutually exclusive: the full %s already carries the context", doc))
-	case !hasBody && !hasContext:
+	case !full && !hasContext && !r.unreadable:
 		r.refuse(errFeatureContextRequired)
 	}
 }
@@ -68,11 +76,18 @@ func (r *newRequest) checkText(context, doc string) {
 // checkBugReport refuses --steps/--expected beside a full report and charges
 // the level a bug is born with (F-0611); it returns the level to write.
 func (r *newRequest) checkBugReport(steps, expected, level string) string {
-	hasBody := strings.TrimSpace(r.body) != ""
-	if hasBody && (strings.TrimSpace(steps) != "" || strings.TrimSpace(expected) != "") {
+	if r.fullDoc() && (strings.TrimSpace(steps) != "" || strings.TrimSpace(expected) != "") {
 		r.refuse(fmt.Errorf("--file/stdin and --steps/--expected are mutually exclusive: the full report already carries them"))
 	}
-	if level = strings.TrimSpace(level); level != "" {
+	level = strings.TrimSpace(level)
+	_, bodyHasLevel := doccheck.SpecLevel([]byte(r.body))
+	// The report has its level: any --level is one too many, and saying it is
+	// invalid would ask for a fix the next run refuses.
+	if level != "" && bodyHasLevel {
+		r.refuse(errBugLevelTwice)
+		return ""
+	}
+	if level != "" {
 		l, ok := doccheck.NormalizeLevel(level)
 		if !ok {
 			r.refuse(fmt.Errorf("%w: got %q", errBugLevelInvalid, level))
@@ -80,12 +95,7 @@ func (r *newRequest) checkBugReport(steps, expected, level string) string {
 		}
 		level = l
 	}
-	_, bodyHasLevel := doccheck.SpecLevel([]byte(r.body))
-	switch {
-	case r.unreadable:
-	case hasBody && level != "" && bodyHasLevel:
-		r.refuse(errBugLevelTwice)
-	case level == "" && !bodyHasLevel:
+	if level == "" && !bodyHasLevel && !r.unreadable {
 		r.refuse(errBugLevelRequired)
 	}
 	return level
