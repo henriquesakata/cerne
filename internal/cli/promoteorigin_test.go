@@ -25,7 +25,7 @@ func TestPromoteTableSeparatesIDsFromFiles(t *testing.T) {
 	reader.newNote(t, "a rule", "See plat:N-0001, scripts/run.sh.", "--gist", "Read N-0006 first", "--question", "where is shot.png of F-0010?")
 	out := reader.ok(t, "note", "promote", "N-0002", "--to", "plat", "--dry-run")
 	for _, want := range []string{
-		"  goes with origin: before it: N-0006 · F-0010\n",
+		"  ids that are not the base's, written as: origin:N-0006 · origin:F-0010\n",
 		"  only in this project: scripts/run.sh · shot.png\n",
 	} {
 		if !strings.Contains(out, want) {
@@ -51,9 +51,9 @@ func TestShowOfAnOriginID(t *testing.T) {
 	for _, c := range []struct {
 		p  linkedProj
 		id string
-	}{{reader, "plat:origin:N-0006"}, {reader, "plat:origin:outra:N-0001"}, {plat, "origin:N-0006"}, {reader, "origin:outra:N-0001"}} {
+	}{{reader, "plat:origin:N-0006"}, {reader, "plat:origin:outra:N-0001"}, {plat, "origin:N-0006"}, {reader, "origin:outra:N-0001"}, {plat, "origin:origin:N-0006"}, {reader, "plat:origin:origin:N-0006"}} {
 		_, _, err := c.p.run(t, "show", c.id)
-		if err == nil || !strings.Contains(err.Error(), "the project the note came from") || strings.Contains(err.Error(), "linked base") {
+		if err == nil || !strings.Contains(err.Error(), "the project the note came from") || strings.Contains(err.Error(), "linked base") || strings.Contains(err.Error(), "not to origin") {
 			t.Errorf("show %s: %v", c.id, err)
 		}
 	}

@@ -308,7 +308,7 @@ func printPromoteFacts(w io.Writer, r app.PromoteRow, refused bool) {
 		}
 	}
 	if len(r.OriginIDs) > 0 {
-		fmt.Fprintf(w, "  goes with origin: before it: %s\n", strings.Join(r.OriginIDs, " · "))
+		fmt.Fprintf(w, "  ids that are not the base's, written as: origin:%s\n", strings.Join(r.OriginIDs, " · origin:"))
 	}
 	if len(r.OnlyHere) > 0 {
 		fmt.Fprintf(w, "  only in this project: %s\n", strings.Join(r.OnlyHere, " · "))

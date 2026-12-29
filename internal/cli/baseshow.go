@@ -34,10 +34,10 @@ type showBaseJSON struct {
 // promoted note came from (F-0791) opens nowhere; any other is a linked base's.
 func runShowQualified(cmd *cobra.Command, dir, name, id string, opts showOpts) (handled bool, err error) {
 	switch {
-	case strings.HasPrefix(id, domain.OriginName+":"):
-		return true, originIDError(name+":"+id, "not to "+name)
 	case name == domain.OriginName && !linksBase(dir, name):
 		return true, originIDError(name+":"+id, "not to this one")
+	case name != domain.OriginName && strings.HasPrefix(id, domain.OriginName+":"):
+		return true, originIDError(name+":"+id, "not to "+name)
 	}
 	return runShowLinked(cmd, dir, name, id, opts)
 }

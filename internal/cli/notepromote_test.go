@@ -79,7 +79,7 @@ func TestPromoteTableSaysEverything(t *testing.T) {
 	for _, want := range []string{
 		"N-0002  a rule that serves all\n  refused: component \"giteas\" is close to \"gitea\" of plat: give the note here the word of plat (cerne note retag N-0002 --component gitea --force), or create it with this one with --force (--force passes it)",
 		"closest there: plat:N-0001  platform rule (by its words)",
-		"goes with origin: before it: F-0009\n",
+		"ids that are not the base's, written as: origin:F-0009\n",
 		"only in this project: assets/shot.png · scripts/run.sh",
 		"refused: similar to plat:N-0002 (every command line has a timeout): point at it with --as plat:N-0002, or create this one anyway with --force (--force passes it)",
 		"closest there: plat:N-0002  every command line has a timeout",
@@ -503,7 +503,7 @@ func TestPromoteRefusedRowSaysOnlyWhy(t *testing.T) {
 	reader.newNote(t, "every command line has a timeout", "See F-0009.", "--when", "bash:git push", "--force")
 	out := reader.ok(t, "note", "promote", "N-0002", "--to", "plat", "--dry-run")
 	if !strings.Contains(out, "N-0002  every command line has a timeout\n  refused: similar to plat:N-0002") ||
-		!strings.Contains(out, "closest there: plat:N-0002") || !strings.Contains(out, "goes with origin: before it: F-0009") {
+		!strings.Contains(out, "closest there: plat:N-0002") || !strings.Contains(out, "written as: origin:F-0009") {
 		t.Fatalf("table:\n%s", out)
 	}
 	for _, no := range []string{"in plat:", "  here:", "does not go:"} {
