@@ -315,7 +315,7 @@ func runNext(cmd *cobra.Command, dir string, asJSON, all bool) error {
 		}
 		// Concluded children are not enough: the epic's complete still charges
 		// its criteria (B-0144).
-		if allConcluded && app.EpicOpenCriteria(ctx.repoDir, ctx.projDir, f, features) == 0 {
+		if allConcluded && app.EpicOpenCriteriaScanned(ctx.repoDir, ctx.projDir, f, features, scanTests) == 0 {
 			q.EpicsReadyToClose = append(q.EpicsReadyToClose, f)
 		}
 	}
@@ -782,6 +782,9 @@ func criticConvergence(repoDir string, f store.Feature) []gauntlet.PassMajors {
 	}
 	result, _ := os.ReadFile(filepath.Join(repoDir, "content", "features", f.ID, "result.md"))
 	verdict, _ := lint.GauntletVerdict(result)
+	if verdict != "win" && verdict != "tie" {
+		return nil // no other verdict converges: the event log is not read
+	}
 	passes, err := app.CriticPasses(repoDir, f.ID)
 	if err != nil {
 		return nil

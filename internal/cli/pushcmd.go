@@ -380,12 +380,7 @@ func reportDryRun(cmd *cobra.Command, ctx projCtx, docs []pushedDoc) error {
 		}
 		fmt.Fprintf(out, "  %s\n", d.backendRel)
 	}
-	root, _, cleanup, err := stagedLintRoot(ctx.repoDir, ctx.projDir, false)
-	if err != nil {
-		return err
-	}
-	defer cleanup()
-	findings, err := lintReusing(root, ctx.projDir, ctx.cfg)
+	findings, err := dryRunLint(ctx)
 	if err != nil {
 		return err
 	}

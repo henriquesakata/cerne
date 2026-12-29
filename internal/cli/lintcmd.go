@@ -111,7 +111,7 @@ func lintBase(baseDir, dir string, cfg project.Config, pass *lint.Pass) basePass
 		return basePass{err: err}
 	}
 	if project.CLIOutputLanguage(dir) == "en" {
-		lits, err := lint.SpecCLILiteralFindings(baseDir)
+		lits, err := specLiterals(pass, baseDir)
 		if err != nil {
 			return basePass{err: err}
 		}
@@ -138,6 +138,7 @@ func runLint(cmd *cobra.Command, dir string, fixTasks, staged, all, scoped bool,
 		return nil
 	}
 	passes := startLintPasses(cmd, dir, cfg, edits.base, editOnly)
+	defer passes.save()
 	findings, err := passes.tree(repoDir)
 	if err != nil {
 		return err
@@ -189,18 +190,18 @@ func runLint(cmd *cobra.Command, dir string, fixTasks, staged, all, scoped bool,
 			if err != nil {
 				return err
 			}
-			events, err := store.ReadEvents(repoDir)
+			tested, err := passes.criterionTests(repoDir, driftCtx.projDir, features)
 			if err != nil {
 				return err
 			}
-			findings = append(findings, lint.CriterionTestFindings(repoDir, features, events, app.ScanProjectTests(driftCtx.projDir, cfg))...)
+			findings = append(findings, tested...)
 		}
 		lint.Sort(findings)
 	}
 	// Spec CLI literals in pt-BR (F-0353): only a project that declares its CLI
 	// output English asks for them.
 	if project.CLIOutputLanguage(dir) == "en" {
-		lits, err := lint.SpecCLILiteralFindings(repoDir)
+		lits, err := specLiterals(passes.linted, repoDir)
 		if err != nil {
 			return err
 		}
