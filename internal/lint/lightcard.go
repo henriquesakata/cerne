@@ -31,6 +31,18 @@ func LightCard(repoDir, id string) bool {
 	return level == "leve"
 }
 
+// OwesNoRecord reports that card id's result, as given, owes no Gauntlet record
+// and carries none: the card is light and its spec's bar is exempt (F-0779).
+// Whoever reads the record reads it as exempt. An empty result is no result.
+func OwesNoRecord(repoDir, id string, result []byte) bool {
+	return len(result) > 0 && len(gauntletSections(StripHTMLComments(result))) == 0 && lightExempt(repoDir, id, specOf(repoDir, id))
+}
+
+// lightExempt is the rule behind it: a light card whose bar has no round to run.
+func lightExempt(repoDir, id string, spec []byte) bool {
+	return doccheck.BarExempt(spec) && LightCard(repoDir, id)
+}
+
 // missingSections is doccheck.MissingSections of the document at rel, less what
 // a light card's result does not owe (F-0779): it owes the Result and the
 // Acceptance, and the Gauntlet when the card's bar has a name.

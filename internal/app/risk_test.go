@@ -296,7 +296,7 @@ func TestRiskGauntletWin(t *testing.T) {
 		{"Gauntlet off", bar + "Rodada 1 — vitória: \"o nosso\"\n", false, false, "off"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			c, verdict := riskGauntlet([]byte(tc.result), tc.on)
+			c, verdict := riskGauntlet([]byte(tc.result), tc.on, false)
 			if c.Holds != tc.holds || verdict != tc.verdict || c.Found == "" {
 				t.Errorf("= holds %v, verdict %q, found %q; want holds %v, verdict %q and a reason", c.Holds, verdict, c.Found, tc.holds, tc.verdict)
 			}

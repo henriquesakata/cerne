@@ -230,8 +230,9 @@ func assessWith(repoDir string, env riskEnv, f store.Feature) RiskAssessment {
 		}
 	}
 	// A native task with an inherited bar is judged by its parent's rounds.
-	result, _ := os.ReadFile(FeatureDocPath(repoDir, gauntletSource(repoDir, f), "result.md"))
-	r.Gauntlet, r.Verdict = riskGauntlet(result, cfg.Gates.GauntletEnabled())
+	source := gauntletSource(repoDir, f)
+	result, _ := os.ReadFile(FeatureDocPath(repoDir, source, "result.md"))
+	r.Gauntlet, r.Verdict = riskGauntlet(result, cfg.Gates.GauntletEnabled(), lint.OwesNoRecord(repoDir, source, result))
 	if rounds := lint.GauntletRoundList(result); len(rounds) > 0 {
 		r.Round = rounds[len(rounds)-1].N
 	}
@@ -526,12 +527,12 @@ func someOf(items []string) string {
 // real bar. A tie, a loss, an exempt bar, a last round with no readable
 // verdict (an older win never stands in for it), no round and the Gauntlet
 // off never hold.
-func riskGauntlet(result []byte, gauntletOn bool) (c RiskCheck, verdict string) {
+func riskGauntlet(result []byte, gauntletOn, owesNone bool) (c RiskCheck, verdict string) {
 	if !gauntletOn {
 		return RiskCheck{Found: "the Gauntlet is off in this project (light mode)"}, "off"
 	}
 	// An exempt bar is recorded as exempt, whatever its alternative rounds say.
-	if lint.GauntletExempt(result) {
+	if owesNone || lint.GauntletExempt(result) {
 		return RiskCheck{Found: "the Gauntlet's bar is exempt (not applicable or waived): no win against a real bar"}, "exempt"
 	}
 	rounds := lint.GauntletRoundList(result)

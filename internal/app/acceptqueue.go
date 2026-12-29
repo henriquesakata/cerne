@@ -92,6 +92,9 @@ func AcceptQueue(repoDir string) ([]AcceptRow, error) {
 		}
 		result, _ := os.ReadFile(filepath.Join(repoDir, "content", "features", f.ID, "result.md")) // missing result: every field is NotInformed
 		row := summarizeResult(result)
+		if lint.OwesNoRecord(repoDir, f.ID, result) {
+			row.Gauntlet = "exempt"
+		}
 		row.ID, row.Title, row.ImplementedAt = f.ID, f.Title, f.UpdatedAt
 		row.AcceptCommand = "cerne feature accept " + f.ID
 		rows = append(rows, row)
