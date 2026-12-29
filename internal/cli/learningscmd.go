@@ -139,7 +139,7 @@ func runFeatureLearnings(cmd *cobra.Command, dir, featureID, since string, skip,
 		fmt.Fprintf(out, "%d older feature(s) not listed (concluded before %s; --since %s lists them)\n", rep.OlderFeatures, rep.Cutoff, learningsHistoryHint.Format(learningsDay))
 	}
 	if len(rep.Features) > 0 {
-		fmt.Fprintln(out, learningsTail("F-NNNN"))
+		fmt.Fprintln(out, learningsTail(ctx.projDir, "F-NNNN"))
 	}
 	return nil
 }
@@ -166,17 +166,18 @@ func cutRunes(s string, n int) string {
 // learningsTail is the closing guidance: record it or skip it, and how to find
 // the note a learning may complement or replace. It names no note: the agent
 // finds it (F-0401).
-func learningsTail(id string) string {
+func learningsTail(projDir, id string) string {
 	return fmt.Sprintf("durable for the next agent? record it: cerne note new \"<title>\" --informs %s --component <topic> (add golden-path for a procedure); nothing durable: cerne feature learnings --skip %s\n", id, id) +
 		"a rule a machine can confirm becomes a check too (a test, a lint rule or a hook) with the comment '" + lint.EnforceMarkWord + " N-x' next to it, not only a note: cerne guide \"how do I mark a check that enforces a note\"\n" +
 		"a note older than the card already said it: cerne feature learnings --skip " + id + " --covered-by N-x\n" +
 		"complements or replaces an existing note? find it with 'cerne note list --path <file>' or 'cerne search \"<terms>\"', then 'cerne note errata N-x ...' or record the new note and 'cerne note supersede N-x --by <new id> --reason \"...\"'\n" +
-		"an erratum of a note that informs it, or 'cerne note link N-x --informs " + id + "', after the conclusion already takes this card off the list"
+		"an erratum of a note that informs it, or 'cerne note link N-x --informs " + id + "', after the conclusion already takes this card off the list" +
+		linkedNoteRule(projDir)
 }
 
 // printCompleteLearnings is the read-only prompt after a complete (F-0401):
 // silent without items, and silent on any failure — it never decides the exit.
-func printCompleteLearnings(w io.Writer, repoDir, id string) {
+func printCompleteLearnings(w io.Writer, repoDir, projDir, id string) {
 	rep, err := app.Learnings(repoDir, app.LearningsOpts{Feature: id, All: true})
 	if err != nil || len(rep.Features) == 0 {
 		return
@@ -184,5 +185,5 @@ func printCompleteLearnings(w io.Writer, repoDir, id string) {
 	f := rep.Features[0]
 	fmt.Fprintf(w, "Learnings in the result of %s:\n", id)
 	printLearningItems(w, f.Items, learningsPromptItems)
-	fmt.Fprintln(w, learningsTail(id))
+	fmt.Fprintln(w, learningsTail(projDir, id))
 }

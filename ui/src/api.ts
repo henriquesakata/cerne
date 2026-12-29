@@ -98,6 +98,10 @@ export type Note = {
   state: string
   superseded_by?: string
   reason?: string
+  // F-0767: on a base's note, where it came from; on a project's, the base's
+  // note that now holds the rule.
+  origin?: { backend: string; branch: string; id?: string }
+  promoted_to?: { backend: string; branch: string; id?: string }
   informs?: string[] // F-/D- ids this knowledge informs
   facets?: string[] // closed axis (D-0002): infra|code|data|process|auth
   components?: string[] // open, slugified subsystem/tool axis (D-0002)
@@ -136,6 +140,10 @@ export type StateResponse = {
   note_deliveries?: Record<string, { deliveries: number; last_delivery: string }>
   undelivered_notes?: string[]
   unreviewed_notes?: string[] // F-0622: active notes an agent wrote that no person kept
+  // F-0767: by note id, the linked base an active note is marked for, and the
+  // bases there are to promote to; only `cerne ui` acts on them.
+  note_candidates?: Record<string, string>
+  linked_bases?: string[]
   capabilities?: Capability[] // F-0188 (ausente em servidor antigo)
   // F-0195: marcadores [ESCLARECER] abertos por entidade viva, derivados dos
   // docs a cada request. Só entidades com pendência; ausente em servidor antigo.
@@ -1350,6 +1358,7 @@ export type RunbookDetail = { runbook: Runbook; doc: string; content_hash?: stri
 export type NoteDelivery = { ts: string; channel: string; target: string }
 export type NoteDetail = {
   note: Note
+  promoted_base?: string // F-0767: today's name of the base of note.promoted_to
   doc: string
   content_hash?: string
   errata: string
@@ -1720,6 +1729,94 @@ export async function harvestLeave(file: string): Promise<SaveOutcome> {
   })
   if (!r.ok) return { ok: false, error: await errorMessage(r) }
   return { ok: true }
+}
+
+// The table of 'cerne note promote' (F-0767): what promoting would do.
+export interface PromoteBaseNote {
+  id: string
+  title: string
+}
+
+// A refusal or a failure is a code and its values: the screen writes the
+// sentence in the viewer's language; text is the command's.
+export interface PromoteRefusal {
+  code: string
+  values?: Record<string, string>
+  text: string
+  force: boolean
+}
+
+export interface PromoteFailure {
+  code?: string
+  values?: Record<string, string>
+  refusals?: PromoteRefusal[]
+  text: string
+}
+
+export interface PromoteRow {
+  id: string
+  as?: string
+  force?: boolean
+  title: string
+  action: 'create' | 'point' | 'finish' | 'done'
+  target?: PromoteBaseNote
+  similar?: PromoteBaseNote[]
+  by_words?: PromoteBaseNote
+  no_index?: boolean
+  keeps?: string[]
+  not_sent?: string[]
+  only_here?: string[]
+  refusals?: PromoteRefusal[]
+  sum?: string
+}
+
+export interface PromoteTable {
+  base: string
+  copy_from?: string
+  notice?: string
+  rows: PromoteRow[]
+}
+
+export interface PromoteResult {
+  id: string
+  action: PromoteRow['action']
+  target?: string
+  kept: boolean
+  failure?: PromoteFailure
+}
+
+// PromoteError is why a whole table was not answered.
+export interface PromoteError {
+  ok: false
+  error: string
+  code?: string
+  values?: Record<string, string>
+}
+
+async function postPromote<T>(path: string, body: unknown): Promise<{ ok: true; body: T } | PromoteError> {
+  const r = await fetch(`${base()}/notes/${path}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  })
+  if (r.ok) return { ok: true, body: (await r.json()) as T }
+  const why = (await r.clone().json().catch(() => null)) as { code?: string; values?: Record<string, string> } | null
+  return { ok: false, error: await errorMessage(r), code: why?.code, values: why?.values }
+}
+
+export async function promoteTable(
+  to: string,
+  notes: { id: string; as?: string; force?: boolean }[],
+): Promise<{ ok: true; table: PromoteTable } | PromoteError> {
+  const out = await postPromote<PromoteTable>('promote/table', { to, notes })
+  return out.ok ? { ok: true, table: out.body } : out
+}
+
+// promoteNotes sends back the table the person saw, with the rows they forced:
+// a row that changed is refused.
+export async function promoteNotes(table: PromoteTable): Promise<{ ok: true; results: PromoteResult[] } | PromoteError> {
+  const out = await postPromote<{ results: PromoteResult[] }>('promote', { table })
+  return out.ok ? { ok: true, results: out.body.results } : out
 }
 
 // mergeNotes funde notas ativas numa nota nova (POST /api/notes/merge, F-0574):

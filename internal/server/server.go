@@ -142,8 +142,12 @@ type stateResponse struct {
 	// (F-0573), for the Notes tab filter. Always present, never null.
 	UndeliveredNotes []string `json:"undelivered_notes"`
 	// UnreviewedNotes are the active notes an agent wrote that no person kept (F-0622).
-	UnreviewedNotes []string           `json:"unreviewed_notes"`
-	Capabilities    []store.Capability `json:"capabilities"` // F-0188: the functional taxonomy
+	UnreviewedNotes []string `json:"unreviewed_notes"`
+	// NoteCandidates (F-0767) is, by note id, the linked base an active note is
+	// marked for; LinkedBases the names there are to promote to.
+	NoteCandidates map[string]string  `json:"note_candidates,omitempty"`
+	LinkedBases    []string           `json:"linked_bases,omitempty"`
+	Capabilities   []store.Capability `json:"capabilities"` // F-0188: the functional taxonomy
 	// OpenClarifications counts the open [ESCLARECER]/[CLARIFY] markers per live
 	// entity (F-0195), so the board can flag a card waiting on the human without
 	// opening it. Derived from the docs on every request — never persisted. Only
@@ -315,12 +319,6 @@ func handleState(w http.ResponseWriter, repoDir, projDir string) {
 	if proj.Modules == nil {
 		proj.Modules = []string{} // contract: modules is always a list
 	}
-	stale := []string{}
-	for _, f := range features {
-		if changed, _, _ := lint.SpecChangedAfterApproval(repoDir, f); changed {
-			stale = append(stale, f.ID)
-		}
-	}
 	writeJSON(w, http.StatusOK, stateResponse{
 		Project:            proj,
 		Features:           features,
@@ -331,15 +329,29 @@ func handleState(w http.ResponseWriter, repoDir, projDir string) {
 		NoteDeliveries:     app.NoteDeliveries(filepath.Dir(repoDir)),
 		UndeliveredNotes:   append([]string{}, app.UndeliveredNoteIDs(filepath.Dir(repoDir), notes)...),
 		UnreviewedNotes:    unreviewedNoteIDs(repoDir, notes),
+		NoteCandidates:     app.Candidates(projDir, notes),
+		LinkedBases:        app.LinkedBaseNames(projDir),
 		Capabilities:       capabilities,
 		OpenClarifications: countOpenClarifications(repoDir),
 		ActiveWork:         activeWorkByRef(repoDir),
-		StaleApprovals:     stale,
+		StaleApprovals:     staleApprovals(repoDir, features),
 		Gauntlet:           gauntletMode(projDir),
 		FirstSteps:         firstSteps(repoDir, knowledge),
 		Knowledge:          knowledge,
 		LocalBackend:       localBackend(projDir),
 	})
+}
+
+// staleApprovals lists the features whose spec changed after the approval;
+// never nil.
+func staleApprovals(repoDir string, features []store.Feature) []string {
+	stale := []string{}
+	for _, f := range features {
+		if changed, _, _ := lint.SpecChangedAfterApproval(repoDir, f); changed {
+			stale = append(stale, f.ID)
+		}
+	}
+	return stale
 }
 
 // localBackend is app.LocalBackendWithoutRemote for the project at projDir; ""
@@ -818,6 +830,8 @@ type noteDetailResponse struct {
 	Unreviewed  bool                        `json:"unreviewed"`                  // F-0622
 	EnforcedBy  []app.Enforcement           `json:"enforced_by,omitempty"`       // F-0754
 	BaseRefs    map[string]app.CitedBaseDoc `json:"base_refs,omitempty"`         // F-0766
+	// PromotedBase is today's name of the base a promoted note points at (F-0767).
+	PromotedBase string `json:"promoted_base,omitempty"`
 }
 
 func handleNoteDetail(w http.ResponseWriter, repoDir, projDir, id string) {
@@ -846,7 +860,11 @@ func handleNoteDetail(w http.ResponseWriter, repoDir, projDir, id string) {
 		writeJSON(w, http.StatusInternalServerError, errorBody(err.Error()))
 		return
 	}
-	writeJSON(w, http.StatusOK, noteDetailResponse{BaseRefs: app.CitedBaseDocs(projDir, doc, errata), Note: n, Doc: doc, ContentHash: app.ContentHash([]byte(doc)), Errata: errata, Writes: writes, Unreviewed: app.NoteUnreviewed(repoDir, n),
+	promotedBase := ""
+	if n.PromotedTo != nil && projDir != "" {
+		promotedBase = app.BaseName(projDir, *n.PromotedTo)
+	}
+	writeJSON(w, http.StatusOK, noteDetailResponse{PromotedBase: promotedBase, BaseRefs: app.CitedBaseDocs(projDir, doc, errata), Note: n, Doc: doc, ContentHash: app.ContentHash([]byte(doc)), Errata: errata, Writes: writes, Unreviewed: app.NoteUnreviewed(repoDir, n),
 		ByChannel: app.NoteDeliveries(cache)[id].ByChannel, Recent: app.RecentNoteDeliveries(cache, id, n.When), EnforcedBy: enforcedBy(repoDir, projDir, id)})
 }
 

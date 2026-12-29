@@ -204,6 +204,9 @@ type nextJSON struct {
 	// DreamPending (F-0723): the dream proposals, of the project and personal,
 	// that wait for a person.
 	DreamPending int `json:"dream_pending,omitempty"`
+	// Candidates (F-0767): the notes marked for a linked base, waiting for a
+	// person to promote them.
+	Candidates int `json:"candidates,omitempty"`
 	// NoDirection (F-0749): no active decision says where the project goes.
 	NoDirection bool `json:"no_direction,omitempty"`
 	riskGate    app.RiskGateView
@@ -380,6 +383,7 @@ func runNext(cmd *cobra.Command, dir string, asJSON, all bool) error {
 		}
 	}
 
+	q.Candidates = candidateCount(ctx.repoDir)
 	q.RunbookPreflight = nextPreflights(ctx.repoDir, app.MRHost(ctx.cfg.Delivery))
 
 	// What the risk gate asks its owner (F-0518): informational, never the agent's.
@@ -473,12 +477,7 @@ func runNext(cmd *cobra.Command, dir string, asJSON, all bool) error {
 		}
 		fmt.Fprintln(out)
 	}
-	// F-0723: the person reads no `cerne next`, so the line asks the agent to
-	// pass it on; deciding is a human act (F-0618).
-	if q.DreamPending > 0 {
-		printed = true
-		fmt.Fprintf(out, "DREAM PROPOSALS (%d) — tell the person: they decide, never the agent, on the Dreaming screen of cerne ui (Knowledge › Notes) or with 'cerne dream accept|reject <n|pN>'; 'cerne dream pending' lists them\n\n", q.DreamPending)
-	}
+	printed = printForThePerson(out, q) || printed
 	if q.NoDirection { // F-0749
 		fmt.Fprint(out, "No decision says where the project goes, so no session starts knowing it. Tell the person: they write it, you may draft it — cerne guide \"how do I write the direction of the project\".\n\n")
 	}
@@ -801,4 +800,30 @@ func criticConvergenceLine(w []gauntlet.PassMajors) string {
 		ns, ms = append(ns, strconv.Itoa(p.N)), append(ms, strconv.Itoa(p.Majors))
 	}
 	return fmt.Sprintf("critic converging: passes %s found %s majors after the judge's win — ask the owner for a cap on critic passes; what is left becomes a documented limit", strings.Join(ns, ", "), strings.Join(ms, ", "))
+}
+
+// candidateCount is how many notes in force are marked for a linked base
+// (F-0767); a failure to read them counts none.
+func candidateCount(repoDir string) int {
+	notes, _ := store.LoadAllNotes(repoDir)
+	count := 0
+	for _, n := range notes {
+		if n.State == domain.NoteActive && n.CandidateFor != nil {
+			count++
+		}
+	}
+	return count
+}
+
+// printForThePerson prints what only a person decides, and reports whether it
+// printed. The person reads no `cerne next`, so each line asks the agent to
+// pass it on (F-0723, F-0618).
+func printForThePerson(out io.Writer, q nextJSON) bool {
+	if q.DreamPending > 0 {
+		fmt.Fprintf(out, "DREAM PROPOSALS (%d) — tell the person: they decide, never the agent, on the Dreaming screen of cerne ui (Knowledge › Notes) or with 'cerne dream accept|reject <n|pN>'; 'cerne dream pending' lists them\n\n", q.DreamPending)
+	}
+	if q.Candidates > 0 {
+		fmt.Fprintf(out, "CANDIDATES (%d) — notes marked for a linked base wait for a person to promote them ('cerne note promote', or the Notes screen of cerne ui); 'cerne note list --candidate' lists them\n\n", q.Candidates)
+	}
+	return q.DreamPending > 0 || q.Candidates > 0
 }

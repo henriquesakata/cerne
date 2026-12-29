@@ -50,6 +50,8 @@ jobs:
         run: sh scripts/benchmark_test.sh
       - name: benchmark report
         run: sh scripts/benchmark-report_test.sh
+      - name: card sides script
+        run: sh scripts/card-sides_test.sh
       - run: go vet ./...
       # -timeout 30m is required, not decorative: the default is 10 min per
       # package and internal/cli + internal/app spawn real git per test (F-0289).
