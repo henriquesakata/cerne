@@ -31,6 +31,9 @@ type GauntletSample struct {
 type GauntletStats struct {
 	GauntletSample
 	ByLevel map[string]GauntletSample
+	// Unread marks a sample that measured nothing because the backend was not
+	// read, so its zeros are no count.
+	Unread bool
 	// CriticOnly is the sample of the cards whose bar is critic only
 	// (F-0772): they are in neither GauntletSample nor ByLevel.
 	CriticOnly GauntletSample
@@ -66,7 +69,7 @@ func medianSample(ps []costPoint) GauntletSample {
 func GauntletCostStats(repoDir string) (GauntletStats, error) {
 	features, err := store.LoadAllFeatures(repoDir)
 	if err != nil {
-		return GauntletStats{}, err
+		return GauntletStats{Unread: true}, err
 	}
 	var all, criticOnly []costPoint
 	byLevel := map[string][]costPoint{}
@@ -85,9 +88,14 @@ func GauntletCostStats(repoDir string) (GauntletStats, error) {
 		p.share = p.tokens / total
 		spec, err := os.ReadFile(filepath.Join(repoDir, "content", "features", f.ID, "spec.md"))
 		if err != nil && !errors.Is(err, fs.ErrNotExist) {
-			return GauntletStats{}, err
+			return GauntletStats{Unread: true}, err
 		}
-		if doccheck.BarCriticOnly(spec) {
+		speaking := doccheck.SpeakingSpec(spec, func(id string) []byte {
+			// A parent that cannot be read leaves the card in the full sample.
+			b, _ := os.ReadFile(filepath.Join(repoDir, "content", "features", id, "spec.md"))
+			return b
+		})
+		if doccheck.BarCriticOnly(speaking) {
 			criticOnly = append(criticOnly, p)
 			continue
 		}

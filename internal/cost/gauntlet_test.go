@@ -165,3 +165,42 @@ func TestGauntletCostStatsSplitsCriticOnly(t *testing.T) {
 		t.Errorf("critic only = %+v, want %+v", got.CriticOnly, want)
 	}
 }
+
+// A task that inherits its bar belongs to the sample of the bar that speaks
+// for it: its parent's.
+// F-0772 crit. 8
+func TestGauntletCostStatsInheritedBar(t *testing.T) {
+	for name, parentBar := range map[string]string{"critic only": "Barra: só o crítico (sem par)", "named": "Barra: o jeito de hoje — docs/x.md"} {
+		t.Run(name, func(t *testing.T) {
+			repo := t.TempDir()
+			spec := func(id, bar string) {
+				t.Helper()
+				dir := filepath.Join(repo, "content", "features", id)
+				if err := os.MkdirAll(dir, 0o755); err != nil {
+					t.Fatal(err)
+				}
+				body := "---\ncerne_id: " + id + "\n---\n\n# t\n\n**Nível:** leve — porquê\n\n" + bar + "\n"
+				if err := os.WriteFile(filepath.Join(dir, "spec.md"), []byte(body), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			spec("F-0001", parentBar)
+			for _, id := range []string{"T-0001", "T-0002", "T-0003"} {
+				stampedFeature(t, repo, id, domain.StateDone, "", cc(1000, 0, 0, 0), map[string]Counters{"critic": cc(100, 0, 0, 0)})
+				spec(id, "Barra: herdada de F-0001 (mesma entrega)")
+			}
+			got, err := GauntletCostStats(repo)
+			if err != nil {
+				t.Fatal(err)
+			}
+			full, only := 3, 0
+			if name == "critic only" {
+				full, only = 0, 3
+			}
+			if got.Features != full || got.CriticOnly.Features != only || got.ByLevel["leve"].Features != full {
+				t.Errorf("full = %d, critic only = %d, leve = %d; want %d, %d, %d",
+					got.Features, got.CriticOnly.Features, got.ByLevel["leve"].Features, full, only, full)
+			}
+		})
+	}
+}

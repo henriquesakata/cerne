@@ -275,6 +275,15 @@ func BarInherited(body []byte) (string, bool) {
 	return id, ok
 }
 
+// SpeakingSpec is the spec whose bar speaks for a card: its own, or its
+// parent's when the bar is inherited (T-0007). read returns a card's spec.
+func SpeakingSpec(spec []byte, read func(id string) []byte) []byte {
+	if parent, ok := BarInherited(spec); ok {
+		return read(parent)
+	}
+	return spec
+}
+
 // BarNamed reports a spec with a bar a Gauntlet record answers to: valid,
 // neither exempt nor inherited. It names a reference, or asks for the critic
 // only (BarCriticOnly).
