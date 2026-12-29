@@ -380,3 +380,30 @@ func TestCompleteFileOtherSessionUnderAStamp(t *testing.T) {
 		t.Fatalf("err = %v, want ErrContentConflict showing the line", err)
 	}
 }
+
+// F-0770 crit. 3: a .docs/ copy edited while the card was completing is left
+// as it is, and the output says to pull.
+func TestCompleteFileKeepsAnEditMadeMeanwhile(t *testing.T) {
+	projDir, _, _ := completeFileProject(t, "Spec.")
+	local := localResult(projDir)
+	read := readDocFile
+	t.Cleanup(func() { readDocFile = read })
+	readDocFile = func(p string) ([]byte, error) {
+		if p == local {
+			mustWrite(t, local, "Edited meanwhile.\n")
+		}
+		return read(p)
+	}
+
+	out, err := runCompleteFile(t, projDir, bodyFile(t, realDoc("F-0001", "Result from the file.")))
+	if err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	if got := readText(t, local); got != "Edited meanwhile.\n" {
+		t.Errorf("the edit was overwritten:\n%s", got)
+	}
+	if !strings.Contains(out, "run 'cerne pull'") {
+		t.Errorf("no warning:\n%s", out)
+	}
+}
+

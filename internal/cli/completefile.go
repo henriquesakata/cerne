@@ -24,6 +24,9 @@ var errUnsentResultEdit = errors.New("the .docs/ copy of the result has an edit 
 type completeFile struct {
 	path string
 	res  app.ResultFile
+	// The .docs/ copy of the result and its text when the command started:
+	// finish writes over it only while it still holds that text.
+	copyPath, copyText string
 }
 
 // addCompleteFileFlags declares --file and its version flags.
@@ -64,6 +67,9 @@ func (c *completeFile) complete(ctx projCtx, id string, d *app.Delivery, force b
 	fromDocs(c.res.From, ctx.projDir, c.path)
 	if f, err := store.LoadFeature(ctx.repoDir, id); err == nil {
 		f.ID = id
+		c.copyPath = filepath.Join(ctx.projDir, filepath.FromSlash(app.DocRef(ctx.projDir, f, "result.md")))
+		raw, _ := os.ReadFile(c.copyPath) // none is ""
+		c.copyText = string(raw)
 		if c.res.Refusal, err = unsentResultRefusal(ctx.projDir, f, c.res.Body); err != nil {
 			return app.TransitionOutcome{}, err
 		}
@@ -145,7 +151,9 @@ func (c *completeFile) finish(cmd *cobra.Command, ctx projCtx, id string) {
 	if c == nil {
 		return
 	}
-	if _, err := refreshResultCopy(ctx, id); err != nil {
+	if now, _ := readDocFile(c.copyPath); string(now) != c.copyText {
+		fmt.Fprintln(cmd.OutOrStdout(), "warning: the .docs/ copy of the result was edited while the card was completing, so it was left as it is: run 'cerne pull'")
+	} else if _, err := refreshResultCopy(ctx, id); err != nil {
 		fmt.Fprintf(cmd.OutOrStdout(), "warning: the .docs/ copy of the result was not updated (%v): run 'cerne pull'\n", err)
 	}
 	printMerge(cmd.OutOrStdout(), c.res.From, id, "result")
