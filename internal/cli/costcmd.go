@@ -225,16 +225,30 @@ func stampCost(ctx projCtx, id string, movedToDone bool) (out stampOutcome, err 
 // another machine. A log that cannot be read leaves it not measured and is
 // the error returned.
 func withCerneUse(ctx projCtx, r *cost.Report) error {
-	if r.Source == "stamp" {
+	return cerneUseAside(ctx, r.ID)(r)
+}
+
+// cerneUseAside starts reading id's cerne friction and returns what puts it on
+// the report: the logs and the transcripts are read side by side (B-0184).
+func cerneUseAside(ctx projCtx, id string) func(*cost.Report) error {
+	var u *cost.CerneUse
+	var err error
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		// the cache dir is the one the ledger lives in (every cost reader derives it so)
+		u, err = app.CerneUseOf(filepath.Dir(ctx.repoDir), ctx.repoDir, id)
+	}()
+	return func(r *cost.Report) error {
+		if r.Source == "stamp" {
+			return nil
+		}
+		if <-done; err != nil {
+			return err
+		}
+		r.Cerne = u
 		return nil
 	}
-	// the cache dir is the one the ledger lives in (every cost reader derives it so)
-	u, err := app.CerneUseOf(filepath.Dir(ctx.repoDir), ctx.repoDir, r.ID)
-	if err != nil {
-		return err
-	}
-	r.Cerne = u
-	return nil
 }
 
 func runCost(cmd *cobra.Command, dir, id string, asJSON bool) error {
@@ -250,13 +264,15 @@ func runCost(cmd *cobra.Command, dir, id string, asJSON bool) error {
 			return err
 		}
 	}
+	putCerneUse := func(*cost.Report) error { return nil }
+	if id != "" {
+		putCerneUse = cerneUseAside(ctx, id)
+	}
 	r, err := cost.Compute(cost.Inputs{CacheDir: filepath.Dir(ctx.repoDir), RepoDir: ctx.repoDir, ProjectDir: ctx.projDir, Roots: claudeRoots(), CopilotRoots: copilotRoots(), CodexRoots: codexRoots()}, id)
 	if err != nil {
 		return err
 	}
-	if id != "" {
-		_ = withCerneUse(ctx, &r) // a log that cannot be read reads as not measured; --stamp warns
-	}
+	_ = putCerneUse(&r) // a log that cannot be read reads as not measured; --stamp warns
 	out := cmd.OutOrStdout()
 	if asJSON {
 		enc := json.NewEncoder(out)

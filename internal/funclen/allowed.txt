@@ -188,13 +188,12 @@ internal/cost/codexusage.go - readCodexSession 92
 internal/cost/copilot.go - CopilotAuthorModel 80
 internal/cost/copilotturn.go - scanCopilotTurn 63
 internal/cost/copilotusage.go - readCopilotSession 119
-internal/cost/cost.go - own 259
+internal/cost/cost.go - own 241
 internal/cost/friction.go - addFriction 84
 internal/cost/snapshot.go - Harvest 111
 internal/cost/stamp.go - block 77
 internal/cost/timing.go - addTimes 62
 internal/cost/tools.go - addTools 87
-internal/cost/transcript.go - readSession 114
 internal/cost/turnweb.go - scanClaudeTurn 113
 internal/cost/usage.go - ReadUsage 70
 internal/doclang/protocol.go - build 61

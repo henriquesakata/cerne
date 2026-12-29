@@ -10,6 +10,7 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/henriquesakata/cerne/internal/domain"
@@ -242,8 +243,6 @@ func (r *Report) rollup(repoDir string) error {
 // the ledger — and attribute and dedup across it, so a message counts in one
 // place only; the entity view then keeps what lands on id, and the
 // unattributed messages of its own sessions.
-// ponytail: the entity view re-reads every ledger session (~0.5 s per 120 MB);
-// a per-entity index if the ledger grows past what that tolerates.
 func own(in Inputs, id string) (Report, error) {
 	r := Report{ID: id, ByModel: map[string]Counters{}}
 	binds, exists, err := readLedger(in.CacheDir)
@@ -254,10 +253,7 @@ func own(in Inputs, id string) (Report, error) {
 		r.Reason = "no session bound"
 		return r, nil
 	}
-	att, err := newAttributor(in.RepoDir)
-	if err != nil {
-		return r, err
-	}
+	events, res := attributorAside(in.RepoDir), newResolver(in.RepoDir)
 	bySess := map[string][]Bind{}
 	for _, b := range binds {
 		bySess[b.Session] = append(bySess[b.Session], b)
@@ -272,7 +268,7 @@ func own(in Inputs, id string) (Report, error) {
 			claude = claude && b.Harness == HarnessClaudeCode
 			copilot = copilot && b.Harness == HarnessCopilot
 			codex = codex && b.Harness == HarnessCodex
-			mine = mine || att.res.resolve(b.Entity) == id
+			mine = mine || res.resolve(b.Entity) == id
 		}
 		switch {
 		case !claude && !copilot && !codex && mine:
@@ -286,6 +282,9 @@ func own(in Inputs, id string) (Report, error) {
 	}
 	sort.Strings(other)
 	if id != "" && len(other) > 0 {
+		if _, err := events(); err != nil {
+			return r, err
+		}
 		return Report{ID: id, ByModel: map[string]Counters{}},
 			fmt.Errorf("%w; bound under another harness: %s", ErrUnsupportedHarness, strings.Join(other, ", "))
 	}
@@ -301,7 +300,8 @@ func own(in Inputs, id string) (Report, error) {
 		if id != "" {
 			r.Reason += " to " + id
 		}
-		return r, nil
+		_, err = events()
+		return r, err
 	}
 	for _, sess := range universe {
 		bs := bySess[sess]
@@ -317,37 +317,16 @@ func own(in Inputs, id string) (Report, error) {
 		return universe[i] < universe[j]
 	})
 
-	var claudeSess, copilotSess, codexSess []string
-	for _, sess := range universe {
-		switch {
-		case isCopilot[sess]:
-			copilotSess = append(copilotSess, sess)
-		case isCodex[sess]:
-			codexSess = append(codexSess, sess)
-		default:
-			claudeSess = append(claudeSess, sess)
-		}
-	}
-	files, err := sessionFiles(in.Roots, claudeSess)
+	claudeSess, files, err := harnessFiles(in, universe, isCopilot, isCodex)
 	if err != nil {
 		return Report{ID: id, ByModel: map[string]Counters{}}, err
 	}
-	copilotFiles, err := copilotSessionFiles(in.CopilotRoots, copilotSess)
+	folds := foldSessions(in.CacheDir, claudeSess, files)
+	att, err := events()
 	if err != nil {
 		return Report{ID: id, ByModel: map[string]Counters{}}, err
 	}
-	for sess, tf := range copilotFiles {
-		files[sess] = tf
-	}
-	var codexFiles map[string][]tfile
-	if len(codexSess) > 0 { // the walk of the Codex home only runs when the ledger has a Codex session (N-0276)
-		if codexFiles, err = codexSessionFiles(in.CodexRoots, codexSess); err != nil {
-			return Report{ID: id, ByModel: map[string]Counters{}}, err
-		}
-	}
-	for sess, tf := range codexFiles {
-		files[sess] = tf
-	}
+	att.res = res // what the scope already resolved
 	type owned struct {
 		msg
 		entity string
@@ -393,14 +372,16 @@ func own(in Inputs, id string) (Report, error) {
 				r.copilot().note(sess, check)
 			}
 		default:
-			msgs, ticks, err = readSession(sess, files[sess])
+			msgs, ticks, err = folds[sess].msgs, folds[sess].ticks, folds[sess].err
 		}
 		if err != nil {
 			return Report{ID: id, ByModel: map[string]Counters{}}, err
 		}
 		pullBack(bySess[sess], ticks)
 		spawn := spawnTimes(msgs)
-		if !isCopilot[sess] && !isCodex[sess] { // the Copilot and Codex sessions are not timed (F-0629, F-0669)
+		// Out of scope, nothing of it can land on id. The Copilot and Codex
+		// sessions are not timed (F-0629, F-0669).
+		if inScope[sess] && !isCopilot[sess] && !isCodex[sess] {
 			read[sess] = timed{ticks, spawn}
 		}
 		for _, m := range msgs {
@@ -502,6 +483,39 @@ func own(in Inputs, id string) (Report, error) {
 	sort.Strings(r.FromStamp)
 	r.unknownRole()
 	return r, nil
+}
+
+// harnessFiles lists the logs of sessions, each under its own harness's home,
+// and which of the sessions are Claude Code's.
+func harnessFiles(in Inputs, sessions []string, isCopilot, isCodex map[string]bool) (claudeSess []string, files map[string][]tfile, err error) {
+	var copilotSess, codexSess []string
+	for _, sess := range sessions {
+		switch {
+		case isCopilot[sess]:
+			copilotSess = append(copilotSess, sess)
+		case isCodex[sess]:
+			codexSess = append(codexSess, sess)
+		default:
+			claudeSess = append(claudeSess, sess)
+		}
+	}
+	files, err = sessionFiles(in.Roots, claudeSess)
+	if err != nil {
+		return nil, nil, err
+	}
+	copilotFiles, err := copilotSessionFiles(in.CopilotRoots, copilotSess)
+	if err != nil {
+		return nil, nil, err
+	}
+	maps.Copy(files, copilotFiles)
+	var codexFiles map[string][]tfile
+	if len(codexSess) > 0 { // the walk of the Codex home only runs when the ledger has a Codex session (N-0276)
+		if codexFiles, err = codexSessionFiles(in.CodexRoots, codexSess); err != nil {
+			return nil, nil, err
+		}
+	}
+	maps.Copy(files, codexFiles)
+	return claudeSess, files, nil
 }
 
 // copilot is the report's Copilot block, allocated on first use.
@@ -946,7 +960,15 @@ func newAttributor(repoDir string) (attributor, error) {
 	for _, evs := range life {
 		sort.SliceStable(evs, func(i, j int) bool { return evs[i].at.Before(evs[j].at) })
 	}
-	return attributor{res: resolver{repo: repoDir, memo: map[string]string{}}, closes: closes, life: life}, nil
+	return attributor{res: newResolver(repoDir), closes: closes, life: life}, nil
+}
+
+// attributorAside starts reading the event log and returns what waits for it:
+// the transcripts are read meanwhile (B-0184).
+func attributorAside(repoDir string) func() (attributor, error) {
+	get := sync.OnceValues(func() (attributor, error) { return newAttributor(repoDir) })
+	go get()
+	return get
 }
 
 // entity is m's entity and role under its session's binds (sorted by TS) and
@@ -1001,6 +1023,10 @@ func (a attributor) closed(b Bind, t time.Time) bool {
 type resolver struct {
 	repo string
 	memo map[string]string
+}
+
+func newResolver(repoDir string) resolver {
+	return resolver{repo: repoDir, memo: map[string]string{}}
 }
 
 // resolve: an F-/E-/T- is itself; a W- with exactly one feature-shaped ref is
