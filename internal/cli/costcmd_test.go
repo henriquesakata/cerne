@@ -1097,7 +1097,8 @@ func TestCostCarriesCerneFriction(t *testing.T) { // F-0689 crit. 1, 7
 		t.Fatal(err)
 	}
 	want := &cost.CerneUse{Calls: 2, Failed: 1, FailedByClass: map[string]int{app.CallUnknownFlag: 1}, FailedByCommand: map[string]int{"feature new": 1},
-		HookBytes: map[string]int{app.HookGate: 321}, Source: cost.CerneUseLocal, SessionsWithoutLog: 1}
+		HookBytes: map[string]int{app.HookGate: 321}, Source: cost.CerneUseLocal, SessionsWithoutLog: 1,
+		ByCommand: map[string]cost.CerneCommand{"feature new": {Calls: 1}, "show": {Calls: 1}}, Unmeasured: 2}
 	if !reflect.DeepEqual(r.Cerne, want) {
 		t.Fatalf("cost --json cerne = %+v, want %+v", r.Cerne, want)
 	}

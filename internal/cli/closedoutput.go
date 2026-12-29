@@ -9,19 +9,14 @@ import (
 
 	"github.com/mattn/go-isatty"
 	"github.com/spf13/cobra"
+
+	"github.com/henriquesakata/cerne/internal/app"
 )
 
 // endless are the commands that run until something stops them. Their reader
 // leaving (`cerne room watch … | head -1`) is one of those things, so they keep
 // the default SIGPIPE, which ends the process.
-var endless = map[string]bool{
-	"cerne feature wait": true,
-	"cerne mcp":          true,
-	"cerne room read":    true,
-	"cerne room watch":   true,
-	"cerne serve":        true,
-	"cerne ui":           true,
-}
+var endless = app.EndlessCommands
 
 // surviveClosedOutput lets cmd finish when nobody reads its output anymore
 // (B-0161): `cerne push 2>&1 | head -1` used to die by SIGPIPE at the next
