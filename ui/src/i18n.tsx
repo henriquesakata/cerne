@@ -2283,7 +2283,7 @@ const ptBR = {
     promoteKept: (why: string) => `aqui: continua em vigor como uma linha que aponta para lá (tem ${why})`,
     promoteRetired: 'aqui: aposentada, com o endereço da nota da base',
     promoteNotSent: (list: string) => `não vai: ${list}`,
-    promoteOrigin: (list: string) => `vão com origin: na frente: ${list}`,
+    promoteOrigin: (list: string) => `ids que não são da base, gravados como: ${list}`,
     promoteOnlyHere: (list: string) => `arquivos e imagens que ninguém da base abre: ${list}`,
     promoteWords: {
       triggers: 'gatilhos',
@@ -5612,7 +5612,7 @@ const en: Messages = {
     promoteKept: (why: string) => `here: stays in force as one line pointing there (it has ${why})`,
     promoteRetired: "here: retired, with the address of the base's note",
     promoteNotSent: (list: string) => `does not go: ${list}`,
-    promoteOrigin: (list: string) => `goes with origin: before it: ${list}`,
+    promoteOrigin: (list: string) => `ids that are not the base's, written as: ${list}`,
     promoteOnlyHere: (list: string) => `files and images nobody from the base can open: ${list}`,
     promoteWords: {
       triggers: 'triggers',

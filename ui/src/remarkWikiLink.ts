@@ -30,10 +30,10 @@ export type WikiLinkOptions = {
 // The optional name of a linked base is what mdlink leaves out (F-0766).
 // An id of the project a promoted note came from (F-0791), bare or cited from
 // a base (plat:origin:N-0006), in a wiki-link or in running text.
-const ORIGIN_ID = '(?:[a-z][a-z0-9-]*:)?origin:(?:[a-z][a-z0-9-]*:)?[A-Za-z]+-\\d+'
+const ORIGIN_ID = '(?:[a-z][a-z0-9-]*:)?origin:(?:[a-z][a-z0-9-]*:)*[A-Za-z]+-\\d{4,}'
 const WIKI_RX = new RegExp(
   `\\[\\[(${ORIGIN_ID})(?:\\|([^\\]\\n]*))?\\]\\]` +
-    `|(?<![\\p{L}\\p{N}_:/-])(${ORIGIN_ID})` +
+    `|(?<![\\p{L}\\p{N}_:-])(?<!://\\S*)(${ORIGIN_ID})` +
     '|\\[\\[(?:([a-z][a-z0-9-]*):)?([A-Za-z]+-\\d+)(?:\\|([^\\]\\n]*))?\\]\\]',
   'gu',
 )
@@ -57,8 +57,8 @@ function split(value: string, opts: WikiLinkOptions): MdNode[] | null {
     if (origin) {
       hit = true
       if (m.index > last) out.push({ type: 'text', value: value.slice(last, m.index) })
-      const children: MdNode[] = [{ type: 'text', value: m[2]?.trim() || origin }]
-      out.push({ type: 'wikiOrigin', children, data: { hName: 'span', hProperties: { className: 'wikilink-base wikilink-base-title', title: opts.originTitle } } })
+      const children = baseLabel(origin, { text: m[2]?.trim(), title: opts.originTitle ?? '' })
+      out.push({ type: 'wikiOrigin', children, data: { hName: 'span', hProperties: { className: 'wikilink-base', title: opts.originTitle } } })
       last = m.index + m[0].length
       continue
     }

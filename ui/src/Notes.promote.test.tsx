@@ -177,7 +177,7 @@ describe('Notes: whose ids a promoted note cites', () => {
 
   it('separates the ids from the files', async () => {
     await open({ ...row, refusals: [], similar: [], origin_ids: ['N-0006', 'outra:N-0001'] })
-    await screen.findByText('vão com origin: na frente: N-0006 · outra:N-0001')
+    await screen.findByText("ids que não são da base, gravados como: origin:N-0006 · origin:outra:N-0001")
     expect(screen.getByText('arquivos e imagens que ninguém da base abre: scripts/run.sh')).toBeInTheDocument()
   })
 

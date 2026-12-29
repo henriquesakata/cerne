@@ -977,7 +977,7 @@ function PromoteRowView({
           )}
           {closestLine && <p className="harvest-reason">{closestLine}</p>}
           {!refused && !!row.not_sent?.length && <p className="harvest-reason promote-not-sent">{t.notes.promoteNotSent(row.not_sent.map(notSent).join(' · '))}</p>}
-          {!!row.origin_ids?.length && <p className="harvest-reason">{t.notes.promoteOrigin(row.origin_ids.join(' · '))}</p>}
+          {!!row.origin_ids?.length && <p className="harvest-reason">{t.notes.promoteOrigin(row.origin_ids.map((id) => `origin:${id}`).join(' · '))}</p>}
           {!!row.only_here?.length && <p className="harvest-reason">{t.notes.promoteOnlyHere(row.only_here.join(' · '))}</p>}
         </>
       )}
