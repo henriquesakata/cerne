@@ -78,13 +78,15 @@ func RouteBug(repoDir, projDir string, f store.Feature) (BugRoute, string, error
 	if slices.ContainsFunc(checks, func(p map[string]string) bool { return p["verdict"] == verdictNotABug }) {
 		return BugRoutePerson, "an independent check answered not-a-bug, so a person decides", nil
 	}
-	if n := len(checks); n > 0 && checks[n-1]["verdict"] == VerdictUnsure {
+	// Any unsure of this report holds: a confirmed that was held after it does
+	// not answer it.
+	if len(checks) > 0 {
 		digest, err := reportDigest(repoDir, f.ID)
 		if err != nil {
 			return BugRouteNone, "", err
 		}
-		if checks[n-1]["digest"] == digest {
-			return BugRouteComplete, "the last check was unsure and the report has not changed since", nil
+		if slices.ContainsFunc(checks, func(c map[string]string) bool { return c["verdict"] == VerdictUnsure && c["digest"] == digest }) {
+			return BugRouteComplete, "a check was unsure and the report has not changed since", nil
 		}
 	}
 	return BugRouteCheck, "", nil

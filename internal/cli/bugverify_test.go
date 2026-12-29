@@ -236,7 +236,11 @@ func TestBugVerifyHeldAfterUnsure(t *testing.T) {
 	mustVerify(t, projDir, id, "unsure")
 	assertHeld(t, projDir, repoDir, id, "has not changed")
 
-	mustVerify(t, projDir, id, "unsure")
+	// The held confirmed is now the last check; the unsure still carries the report.
+	assertHeld(t, projDir, repoDir, id, "has not changed")
+	if step := run(t, "next", id, "--dir", projDir); !strings.Contains(step, "complete it") {
+		t.Errorf("next after a held confirmed:\n%s", step)
+	}
 	body := spectmpl.BugBodyIn(doclang.PT, "breaks at save, with the trace", "1. save twice", "saves × crashes", "padrão")
 	if out, err := execCerne(t, "feature", "spec", id, "--file", writeBodyFile(t, body), "--dir", projDir); err != nil {
 		t.Fatalf("spec: %v\n%s", err, out)
