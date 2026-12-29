@@ -1,6 +1,7 @@
 package project
 
 import (
+	"errors"
 	"fmt"
 	"path/filepath"
 	"regexp"
@@ -68,24 +69,41 @@ func branchOrMain(b string) string {
 	return b
 }
 
+// RecordRefusal is why a record was refused, for a screen that says it in its
+// own words (F-0768): a code and the field to correct. It reads as the error it
+// wraps.
+type RecordRefusal struct {
+	Code, Field string
+	err         error
+}
+
+func (r *RecordRefusal) Error() string { return r.err.Error() }
+
+func (r *RecordRefusal) Unwrap() error { return r.err }
+
+func refused(code, field string, err error) error { return &RecordRefusal{code, field, err} }
+
 // checkBase is the CheckRecord of knowledge.bases. It never echoes the
 // address: it may carry a secret.
 func checkBase(r map[string]string) error {
 	switch name := r["name"]; {
+	// An address written as the name may carry a password: not repeated.
+	case strings.Contains(name, "@") || strings.Contains(name, "://"):
+		return refused("name_invalid", "name", errors.New("name: it looks like an address, which is not repeated here; want lower-case letters, digits and hyphens, starting with a letter"))
 	case !baseName.MatchString(name):
-		return fmt.Errorf("name %q: want lower-case letters, digits and hyphens, starting with a letter", name)
+		return refused("name_invalid", "name", fmt.Errorf("name %q: want lower-case letters, digits and hyphens, starting with a letter", name))
 	case domain.ReservedBaseName(name):
-		return fmt.Errorf("name %q is reserved: cerne already uses it before a colon", name)
+		return refused("name_reserved", "name", fmt.Errorf("name %q is reserved: cerne already uses it before a colon", name))
 	case strings.TrimSpace(r["backend"]) == "":
-		return fmt.Errorf("base %s: backend is required", name)
+		return refused("backend_required", "backend", fmt.Errorf("base %s: backend is required", name))
 	case gitaddr.CarriesSecret(r["backend"]):
-		return fmt.Errorf("base %s: the address carries a password or token, and .cernerc is committed: give the address without it (git's own credentials are used)", name)
+		return refused("backend_secret", "backend", fmt.Errorf("base %s: the address carries a password or token, and .cernerc is committed: give the address without it (git's own credentials are used)", name))
 	}
 	if _, _, ok := gitaddr.HostPath(r["backend"]); !ok {
-		return fmt.Errorf("base %s: the address is not a valid URL; it is not repeated here because it may carry a password", r["name"])
+		return refused("backend_invalid", "backend", fmt.Errorf("base %s: the address is not a valid URL; it is not repeated here because it may carry a password", r["name"]))
 	}
 	if b := r["branch"]; b != "" && plumbing.NewBranchReferenceName(b).Validate() != nil {
-		return fmt.Errorf("base %s: branch %q: want a git branch name", r["name"], b)
+		return refused("branch_invalid", "branch", fmt.Errorf("base %s: branch %q: want a git branch name", r["name"], b))
 	}
 	return nil
 }
@@ -106,11 +124,11 @@ func checkBaseList(projectFile string, rows []map[string]string) error {
 	for _, r := range rows {
 		branch := branchOrMain(r["branch"])
 		if own != "" && branch == branchOrMain(ownBranch) && gitaddr.Same(r["backend"], own, dir) {
-			return fmt.Errorf("base %s: that is this project's own backend; a project does not link itself", r["name"])
+			return refused("own_backend", "backend", fmt.Errorf("base %s: that is this project's own backend; a project does not link itself", r["name"]))
 		}
 		id := gitaddr.Normalize(r["backend"], dir) + "\n" + branch
 		if other, ok := seen[id]; ok {
-			return fmt.Errorf("base %s: that backend and branch are already linked as %s", r["name"], other)
+			return refused("already_linked", "backend", fmt.Errorf("base %s: that backend and branch are already linked as %s", r["name"], other))
 		}
 		seen[id] = r["name"]
 	}

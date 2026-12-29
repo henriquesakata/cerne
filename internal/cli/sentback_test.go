@@ -35,7 +35,7 @@ func TestRevertOnlySendBackNeedsAPushedResult(t *testing.T) {
 		t.Fatalf("push unchanged: %v\n%s", err, out)
 	}
 	_, err := execCerne(t, "feature", "complete", id, "--dir", projDir)
-	if !errors.Is(err, app.ErrSentBackResultUnchanged) || !strings.Contains(err.Error(), "edit the result in .docs/") || !strings.Contains(err.Error(), "o botão sumiu") {
+	if !errors.Is(err, app.ErrSentBackResultUnchanged) || !strings.Contains(err.Error(), "cerne feature complete "+id+" --file .docs/current/features/") || !strings.Contains(err.Error(), "o botão sumiu") {
 		t.Fatalf("complete with the result unchanged = %v, want ErrSentBackResultUnchanged with the way out", err)
 	}
 

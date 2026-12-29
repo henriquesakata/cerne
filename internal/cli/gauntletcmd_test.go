@@ -278,7 +278,7 @@ func TestGauntletRecordPassesTheCompleteGate(t *testing.T) {
 	}
 	body, _ := os.ReadFile(res)
 	os.WriteFile(filepath.Join(repoDir, "content", "features", "F-0001", "result.md"), body, 0o644)
-	if err := app.CheckCompleteResult(repoDir, f, project.GatesConfig{}); err != nil {
+	if err := errors.Join(app.CheckResultRecord(repoDir, f, project.GatesConfig{}), app.CheckPaidCited(repoDir, f)); err != nil {
 		t.Errorf("gate refused the recorded result: %v", err)
 	}
 }
@@ -322,7 +322,7 @@ func TestGauntletRecordEnglishPassesTheCompleteGate(t *testing.T) {
 	}
 	f, _ := store.LoadFeature(repoDir, "F-0001")
 	os.WriteFile(filepath.Join(repoDir, "content", "features", "F-0001", "result.md"), body, 0o644)
-	if err := app.CheckCompleteResult(repoDir, f, project.GatesConfig{}); err != nil {
+	if err := errors.Join(app.CheckResultRecord(repoDir, f, project.GatesConfig{}), app.CheckPaidCited(repoDir, f)); err != nil {
 		t.Errorf("gate refused the English result: %v", err)
 	}
 }

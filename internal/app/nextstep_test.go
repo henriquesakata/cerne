@@ -1,6 +1,7 @@
 package app
 
 import (
+	"errors"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -163,11 +164,11 @@ func TestNextStep(t *testing.T) {
 				if err := checkActionDocs(store.Feature{ID: "F-0001"}, domain.ActionComplete, docs); err != nil {
 					t.Errorf("complete suggested but the doc gate refuses: %v", err)
 				}
-				if err := CheckCompleteResult(repo, f, projectGates(proj)); err != nil {
+				if err := errors.Join(checkRecordToEdit(repo, f, projectGates(proj)), CheckPaidCited(repo, f)); err != nil {
 					t.Errorf("complete suggested but the result gate refuses: %v", err)
 				}
 			case tc.state == domain.StateInDevelopment:
-				if CheckCompleteResult(repo, f, projectGates(proj)) == nil {
+				if errors.Join(checkRecordToEdit(repo, f, projectGates(proj)), CheckPaidCited(repo, f)) == nil {
 					docs, _ := FeatureDocSet(repo, "F-0001")
 					if checkActionDocs(store.Feature{ID: "F-0001"}, domain.ActionComplete, docs) == nil {
 						t.Error("an edit step was returned but no complete gate refuses")

@@ -304,6 +304,9 @@ func TestResultFindingsNameStateAndPath(t *testing.T) {
 			t.Fatalf("%s: want evidence + gauntlet findings, got %+v", state, got)
 		}
 		_, cmd := Correction(state, f.ID, "result")
+		if state == domain.StateInDevelopment { // F-0770: the edit goes in with the close
+			cmd = "cerne feature complete " + f.ID + " --file <result.md>"
+		}
 		for _, fd := range got {
 			if !strings.Contains(fd.Detail, "feature "+string(state)+":") {
 				t.Errorf("%s %s: detail lacks the state: %q", state, fd.Rule, fd.Detail)

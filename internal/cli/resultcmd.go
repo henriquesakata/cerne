@@ -3,6 +3,7 @@ package cli
 import (
 	"errors"
 	"fmt"
+	"io"
 	"strings"
 
 	"github.com/spf13/cobra"
@@ -100,8 +101,27 @@ func runResultDraft(cmd *cobra.Command, dir, id string) error {
 	if err != nil {
 		return err
 	}
-	fmt.Fprintf(out, "%s's result drafted and pushed — run 'cerne pull' to review.\n", id)
+	reportResultDraft(out, ctx, f)
 	return nil
+}
+
+// reportResultDraft ends a draft that wrote the result: the .docs/ copy gets
+// it too (F-0770), unless it holds an edit not sent, so the next push does not
+// conflict.
+func reportResultDraft(w io.Writer, ctx projCtx, f store.Feature) {
+	refreshed := false
+	_, _, unsent, err := resultCopy(ctx.projDir, f)
+	if err == nil && !unsent {
+		refreshed, err = refreshResultCopy(ctx, f.ID)
+	}
+	if err != nil {
+		fmt.Fprintf(w, "warning: the .docs/ copy of the result was not updated: %v\n", err)
+	}
+	next := "run 'cerne pull' to review"
+	if refreshed {
+		next = "review it in the .docs/ copy"
+	}
+	fmt.Fprintf(w, "%s's result drafted and pushed — %s.\n", f.ID, next)
 }
 
 // BuildResultDraftPrompt assembles the English prompt instructing the LLM to write a

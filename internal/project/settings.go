@@ -1166,7 +1166,7 @@ func checkRecords(s Setting, v any) ([]map[string]string, error) {
 			// Below 0x20 and DEL: strconv.Quote would write an escape (\x01, \a)
 			// that the TOML parser then rejects.
 			if strings.ContainsFunc(str, func(r rune) bool { return r < 0x20 || r == 0x7f }) || utf8.RuneCountInString(str) > maxLen(s.Fields[j]) {
-				return nil, bad(i, "%s: want one line of at most %d characters, with no control character", name, maxLen(s.Fields[j]))
+				return nil, refused("too_long", name, bad(i, "%s: want one line of at most %d characters, with no control character", name, maxLen(s.Fields[j])))
 			}
 			if str != "" {
 				rec[name] = str
@@ -1174,9 +1174,9 @@ func checkRecords(s Setting, v any) ([]map[string]string, error) {
 		}
 		switch {
 		case strings.TrimSpace(rec[key]) == "":
-			return nil, bad(i, "%s is required", key)
+			return nil, refused("required", key, bad(i, "%s is required", key))
 		case seen[rec[key]]:
-			return nil, bad(i, "duplicate %s %q", key, rec[key])
+			return nil, refused("duplicate", key, bad(i, "duplicate %s %q", key, rec[key]))
 		}
 		seen[rec[key]] = true
 		if s.CheckRecord != nil {

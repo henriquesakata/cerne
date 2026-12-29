@@ -78,7 +78,7 @@ func SentBack(repoDir string, f store.Feature) (reason string, rev int, ok bool)
 // CheckSentBackResult is the complete's gate for a card sent back (F-0612).
 func CheckSentBackResult(repoDir string, f store.Feature) error {
 	if reason, _, ok := SentBack(repoDir, f); ok {
-		return fmt.Errorf("%w: %q — edit the result in .docs/ to record the adjustment ('cerne pull' first if it is not there), then 'cerne push'", ErrSentBackResultUnchanged, reason)
+		return fmt.Errorf("%w: %q — record the adjustment in the result: %s", ErrSentBackResultUnchanged, reason, EditDoc(f, "result.md"))
 	}
 	return nil
 }

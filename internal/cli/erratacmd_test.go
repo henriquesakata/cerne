@@ -208,7 +208,11 @@ func TestDraftCommandsRefuseClosedFeature(t *testing.T) {
 		for state, id := range ids {
 			out, err := execCerne(t, doc, "draft", id, "--dir", projDir)
 			if state == domain.StateInDevelopment {
-				if err != nil || !strings.Contains(out, "run 'cerne push'") {
+				closing := "run 'cerne push'"
+				if doc == "result" { // F-0770: the result of a card in development closes it
+					closing = "run 'cerne feature complete " + id + " --file .docs/current/features/"
+				}
+				if err != nil || !strings.Contains(out, closing) {
 					t.Fatalf("%s draft %s (%s): err = %v, want the prompt:\n%s", doc, id, state, err, out)
 				}
 				continue
@@ -217,7 +221,7 @@ func TestDraftCommandsRefuseClosedFeature(t *testing.T) {
 			if !errors.Is(err, app.ErrFeatureFrozen) || !strings.Contains(err.Error(), want) {
 				t.Fatalf("%s draft %s (%s): err = %v, want ErrFeatureFrozen naming %q", doc, id, state, err, want)
 			}
-			if strings.Contains(out, "- id: "+id) || strings.Contains(out, "run 'cerne push'") {
+			if strings.Contains(out, "- id: "+id) || strings.Contains(out, "run 'cerne push'") || strings.Contains(out, "run 'cerne feature complete") {
 				t.Fatalf("%s draft %s (%s) printed the prompt:\n%s", doc, id, state, out)
 			}
 		}

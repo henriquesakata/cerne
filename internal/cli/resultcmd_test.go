@@ -182,3 +182,52 @@ func TestResultDraftEpicCarriesCoverage(t *testing.T) {
 		t.Errorf("a feature that is no epic got the coverage:\n%s", out)
 	}
 }
+
+// draftingProject is completeFileProject with a provider that drafts a result.
+func draftingProject(t *testing.T) (projDir, repoDir string) {
+	t.Helper()
+	projDir, _, repoDir = completeFileProject(t, "Spec.")
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = io.WriteString(w, `{"content":[{"type":"text","text":"## Resultado\n\nEntregue. A emissão de boletos passou a rodar no fechamento, sem planilha intermediária.\n\n## Aceitação\n\n1. ATENDIDO — TestX prova a emissão para um pedido aprovado, com o boleto gravado no fechamento."}]}`)
+	}))
+	t.Cleanup(srv.Close)
+	t.Setenv("TEST_BYO_KEY", "sk-byo")
+	enableByoKey(t, projDir, srv.URL, "TEST_BYO_KEY")
+	return projDir, repoDir
+}
+
+// F-0770 crit. 6: what result draft writes reaches the .docs/ copy, so an edit
+// over it pushes with no conflict.
+func TestResultDraftRefreshesTheLocalCopy(t *testing.T) {
+	projDir, repoDir := draftingProject(t)
+	out := execCerneOKOut(t, "result", "draft", "F-0001", "--dir", projDir)
+	local := localResult(projDir)
+	mustWrite(t, local, readText(t, local)+"\nRevisado.\n")
+
+	if push, err := execCerne(t, "push", "--dir", projDir); err != nil {
+		t.Fatalf("push after result draft: %v\n%s", err, push)
+	}
+	stored := backendDoc(t, repoDir, "F-0001", "result")
+	if !strings.Contains(stored, "Entregue.") || !strings.Contains(stored, "Revisado.") {
+		t.Errorf("backend result lost the draft or the edit:\n%s", stored)
+	}
+	if strings.Contains(out, "cerne pull") {
+		t.Errorf("output still sends to pull:\n%s", out)
+	}
+}
+
+// F-0770 crit. 6: an edit not sent keeps the copy as it is.
+func TestResultDraftKeepsAnUnsentEdit(t *testing.T) {
+	projDir, _ := draftingProject(t)
+	local := localResult(projDir)
+	edited := readText(t, local) + "\nMinha.\n"
+	mustWrite(t, local, edited)
+
+	out := execCerneOKOut(t, "result", "draft", "F-0001", "--dir", projDir)
+	if got := readText(t, local); got != edited {
+		t.Errorf("unsent edit overwritten:\n%s", got)
+	}
+	if !strings.Contains(out, "cerne pull") {
+		t.Errorf("output does not send to pull:\n%s", out)
+	}
+}

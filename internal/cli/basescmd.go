@@ -2,21 +2,15 @@ package cli
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
-	"io/fs"
-	"os"
-	"path/filepath"
 	"strings"
 	"time"
 
 	"github.com/spf13/cobra"
 
 	"github.com/henriquesakata/cerne/internal/app"
-	"github.com/henriquesakata/cerne/internal/domain"
 	"github.com/henriquesakata/cerne/internal/project"
-	"github.com/henriquesakata/cerne/internal/store"
 )
 
 // The commands that link, list and unlink a base (F-0763).
@@ -46,7 +40,7 @@ func newBackendLinkCmd(dir *string) *cobra.Command {
 				return err
 			}
 			w := cmd.OutOrStdout()
-			fmt.Fprintf(w, "Linked %s (%s, branch %s): copy from %s with %s.\n", b.Name, backendForDisplay(b.Backend), b.Branch, app.CopyDate(b.SyncedAt), countLine(baseCounts(b.RepoDir)))
+			fmt.Fprintf(w, "Linked %s (%s, branch %s): copy from %s with %s.\n", b.Name, backendForDisplay(b.Backend), b.Branch, app.CopyDate(b.SyncedAt), countLine(app.BaseCounts(b.RepoDir)))
 			fmt.Fprintf(w, "Open one of its documents with 'cerne show %s:<id>'. Commit .cernerc so the other checkouts link it too.\n", b.Name)
 			return nil
 		},
@@ -68,7 +62,7 @@ func newBackendUnlinkCmd(dir *string) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			citing, err := citingDocs(ctx.repoDir, args[0])
+			citing, err := app.CitingDocs(ctx.repoDir, args[0])
 			if err != nil {
 				return err
 			}
@@ -82,29 +76,6 @@ func newBackendUnlinkCmd(dir *string) *cobra.Command {
 			return nil
 		},
 	}
-}
-
-// citingDocs lists the project's documents that name an id of the base, by
-// their path in the backend.
-func citingDocs(repoDir, name string) ([]string, error) {
-	var citing []string
-	err := filepath.WalkDir(filepath.Join(repoDir, "content"), func(p string, d fs.DirEntry, err error) error {
-		if err != nil || d.IsDir() || !strings.HasSuffix(p, ".md") {
-			return err
-		}
-		data, err := os.ReadFile(p)
-		if err == nil && domain.CitesBase(name, string(data)) {
-			var rel string
-			if rel, err = filepath.Rel(repoDir, p); err == nil {
-				citing = append(citing, filepath.ToSlash(rel))
-			}
-		}
-		return err
-	})
-	if errors.Is(err, fs.ErrNotExist) {
-		err = nil
-	}
-	return citing, err
 }
 
 // listedBase is one base of 'cerne backend list --json'.
@@ -134,7 +105,7 @@ func newBackendListCmd(dir *string) *cobra.Command {
 			for _, b := range bases {
 				l := listedBase{Name: b.Name, Backend: backendForDisplay(b.Backend), Branch: b.Branch, Components: b.Components, Notice: b.Notice}
 				if b.RepoDir != "" {
-					l.SyncedAt, l.Counts = &b.SyncedAt, baseCounts(b.RepoDir)
+					l.SyncedAt, l.Counts = &b.SyncedAt, app.BaseCounts(b.RepoDir)
 				}
 				list = append(list, l)
 			}
@@ -170,38 +141,6 @@ func newBackendListCmd(dir *string) *cobra.Command {
 	}
 	cmd.Flags().BoolVar(&asJSON, "json", false, "machine-readable JSON output")
 	return cmd
-}
-
-// baseCounts is what a copy holds in force, per kind that opens.
-func baseCounts(repoDir string) map[string]int {
-	counts := map[string]int{}
-	notes, _ := store.LoadAllNotes(repoDir)
-	for _, n := range notes {
-		if n.State == domain.NoteActive {
-			counts["note"]++
-		}
-	}
-	decisions, _ := store.LoadAllDecisions(repoDir)
-	for _, d := range decisions {
-		if d.State == domain.DecisionActive {
-			counts["decision"]++
-		}
-	}
-	runbooks, _ := store.LoadAllRunbooks(repoDir)
-	for _, r := range runbooks {
-		if r.State == domain.RunbookActive {
-			counts["runbook"]++
-		}
-	}
-	refs, _ := store.LoadAllReferences(repoDir)
-	for _, r := range refs {
-		if r.State == domain.ReferenceCurrent {
-			counts["reference"]++
-		}
-	}
-	research, _ := store.LoadReadableResearch(repoDir)
-	counts["research"] = len(research)
-	return counts
 }
 
 func countLine(c map[string]int) string {

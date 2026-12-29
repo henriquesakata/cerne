@@ -74,8 +74,21 @@ func handleSettingsGet(w http.ResponseWriter, projDir string) {
 	elsewhere, _ := project.SettingsElsewhere(projDir, ids...)
 	for i, s := range view.Settings {
 		view.Settings[i].Elsewhere = elsewhere[s.ID]
+		if s.ID == project.BasesSetting {
+			withoutAddresses(&view.Settings[i])
+		}
 	}
 	writeJSON(w, http.StatusOK, view)
+}
+
+// withoutAddresses takes the linked bases out of the settings view (F-0768):
+// an address has a user, and /api/bases is where the page reads them without
+// it. The key stays, with why a stored list is refused.
+func withoutAddresses(s *project.ResolvedSetting) {
+	s.Value, s.Stored, s.Elsewhere = []map[string]string{}, nil, nil
+	for i := range s.Invalid {
+		s.Invalid[i].Raw = ""
+	}
 }
 
 // handleSettingsPut writes {"scope", "value"} for key id and answers with the

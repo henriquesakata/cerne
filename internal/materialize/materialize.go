@@ -826,22 +826,13 @@ func copyFeatureDocs(repoDir, docsDir string, f store.Feature, okf bool, manifes
 		if err != nil {
 			return "", err
 		}
-		if okf {
-			if filename == "spec.md" {
-				if description = specDescription(body, descriptionMaxRunes); description != "" {
-					descs[f.ID] = description
-				}
+		if okf && filename == "spec.md" {
+			if description = specDescription(body, descriptionMaxRunes); description != "" {
+				descs[f.ID] = description
 			}
-			docType := strings.TrimSuffix(filename, ".md")
-			body = okfFrontmatter(okfMeta{Type: docType, Title: f.Title, Timestamp: okfTime(f.UpdatedAt)}, body)
 		}
 		rel := "current/features/" + dirName + "/" + filename
-		var sum string
-		if filename == "spec.md" {
-			sum, err = writeWithErrata(repoDir, docsDir, rel, f.ID, false, body, blocks)
-		} else {
-			sum, err = writeFile(docsDir, rel, body)
-		}
+		sum, err := WriteDocCopy(repoDir, docsDir, rel, f, filename, body, okf, blocks)
 		if err != nil {
 			return "", err
 		}
@@ -871,6 +862,20 @@ func copyFeatureDocs(repoDir, docsDir string, f store.Feature, okf bool, manifes
 		}
 	}
 	return strings.Join(links, ", "), nil
+}
+
+// WriteDocCopy writes the stored document filename of f to rel under docsDir
+// in the form 'cerne pull' materializes, and returns its manifest hash. blocks
+// collects a spec's errata block; the other documents have none.
+func WriteDocCopy(repoDir, docsDir, rel string, f store.Feature, filename string, body []byte, okf bool, blocks map[string]string) (string, error) {
+	if okf {
+		docType := strings.TrimSuffix(filename, ".md")
+		body = okfFrontmatter(okfMeta{Type: docType, Title: f.Title, Timestamp: okfTime(f.UpdatedAt)}, body)
+	}
+	if filename == "spec.md" {
+		return writeWithErrata(repoDir, docsDir, rel, f.ID, false, body, blocks)
+	}
+	return writeFile(docsDir, rel, body)
 }
 
 // writeFeatureIndex emits the OKF index.md concept for a feature: a type:feature

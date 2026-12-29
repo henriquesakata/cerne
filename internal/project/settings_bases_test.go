@@ -154,3 +154,18 @@ func TestSaveConfigKeepsAHandWrittenList(t *testing.T) {
 		}
 	}
 }
+
+// F-0768 crit. 9: a name that is itself an address is refused without being
+// repeated: it may carry a password.
+func TestBaseNameThatIsAnAddressIsNotRepeated(t *testing.T) {
+	for _, name := range []string{"https://someone:hunter2@host.example/x.git", "someone:hunter2@host.example", "file://hunter2"} {
+		err := checkBase(map[string]string{"name": name, "backend": "/srv/x.git"})
+		if err == nil || strings.Contains(err.Error(), "hunter2") {
+			t.Errorf("checkBase(name %q) = %v", name, err)
+		}
+	}
+	err := checkBase(map[string]string{"name": "Bad", "backend": "/srv/x.git"})
+	if want := `name "Bad": want lower-case letters, digits and hyphens, starting with a letter`; err == nil || err.Error() != want {
+		t.Errorf("checkBase(name Bad) = %v, want %q", err, want)
+	}
+}
