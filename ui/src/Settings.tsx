@@ -311,9 +311,11 @@ export default function Settings({ group: asked = 'general' }: { group?: Setting
             value={query}
             onChange={(e) => setQuery(e.target.value)}
           />
+          {!basesPage && (
           <p className="counts" aria-live="polite">
             {ts.count(shown.length, pool.length)}
           </p>
+          )}
             </>
           )}
           {(view || basesPage) && (

@@ -69,6 +69,8 @@ describe('Linked bases in Settings', () => {
     expect(link.getAttribute('aria-current')).toBe('page')
     expect(screen.getByRole('heading', { level: 2, name: 'Bases ligadas' })).toBeTruthy()
     expect(screen.queryByRole('table')).toBeNull()
+    // The counter of rows means nothing on a page with none.
+    expect(screen.queryByText(/^1 configuração$/)).toBeNull()
   })
 
   // F-0768 crit. 1
