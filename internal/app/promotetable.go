@@ -70,8 +70,10 @@ type PromoteRow struct {
 	Keeps []string `json:"keeps,omitempty"`
 	// NotSent is what stays behind: it speaks of this project.
 	NotSent []string `json:"not_sent,omitempty"`
-	// OnlyHere are the ids, files and images the text cites that a reader of
-	// the base cannot open.
+	// OriginIDs are the ids the base's note carries with origin: before them.
+	OriginIDs []string `json:"origin_ids,omitempty"`
+	// OnlyHere are the files and images the text cites that a reader of the
+	// base cannot open.
 	OnlyHere []string         `json:"only_here,omitempty"`
 	Refusals []PromoteRefusal `json:"refusals,omitempty"`
 	// Sum is what the note said when the row was made.
@@ -377,7 +379,8 @@ func (p promotion) fill(row *PromoteRow, as string, baseNotes []store.Note, use 
 	if err := p.choose(row, as, n, baseNotes); err != nil {
 		return err
 	}
-	for _, o := range similarNotes(baseNotes, n.Title, nil) {
+	w, ids := p.written(n)
+	for _, o := range similarNotes(baseNotes, w.Title, nil) {
 		if row.Target == nil || row.Target.ID != p.base.Name+":"+o.ID {
 			row.Similar = append(row.Similar, p.qualified(o))
 		}
@@ -387,12 +390,16 @@ func (p promotion) fill(row *PromoteRow, as string, baseNotes []store.Note, use 
 			row.ByWords, row.NoIndex = p.byWords(n, baseNotes)
 		}
 		p.refuseCreate(row, n, baseNotes, use)
+		refuseTooLong(row, w)
 	}
 	row.NotSent, row.Keeps = p.warns(n.Note, marks)
 	for _, id := range n.Informs {
 		row.NotSent = append(row.NotSent, "link "+id)
 	}
-	row.OnlyHere = citedOnlyHere(p.projDir, n.ID, n.Title+"\n"+n.body)
+	if row.Action != PromotePoint { // pointing writes nothing in the base
+		row.OriginIDs = ids
+	}
+	row.OnlyHere = citedOnlyHere(p.projDir, strings.Join(append([]string{n.Title, n.body, n.Gist}, n.Questions...), "\n"))
 	return nil
 }
 
@@ -442,7 +449,7 @@ func (p promotion) choose(row *PromoteRow, as string, n promoted, baseNotes []st
 		row.Action = PromoteFinish
 		q := p.qualified(inForce[0])
 		row.Target = &q
-		diff, err := differences(p.read, inForce[0], n)
+		diff, err := p.unlike(p.read, inForce[0], n)
 		if err != nil {
 			return err
 		}
@@ -507,23 +514,14 @@ var (
 	mdTargetRe = regexp.MustCompile(`\]\(\s*<?([^)\s>#]+)`)
 )
 
-// citedOnlyHere are the ids, files and images of text that live in this project:
-// a reader of a base cannot open them. An id qualified with a base's name is
-// one too, the name being this project's.
-func citedOnlyHere(projDir, self, text string) []string {
+// citedOnlyHere are the files and images of text that live in this project: a
+// reader of a base cannot open them.
+func citedOnlyHere(projDir, text string) []string {
 	var out []string
 	add := func(s string) {
 		if !slices.Contains(out, s) {
 			out = append(out, s)
 		}
-	}
-	for _, id := range domain.LocalIDs(text) {
-		if id != self {
-			add(id)
-		}
-	}
-	for _, c := range domain.BaseCitations(text) {
-		add(c.Base + ":" + c.ID)
 	}
 	for _, m := range mdTargetRe.FindAllStringSubmatch(text, -1) {
 		if !strings.Contains(m[1], "://") && !strings.HasPrefix(m[1], "mailto:") {
