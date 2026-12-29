@@ -2453,6 +2453,62 @@ export async function unsetSetting(id: string, scope: SettingScope): Promise<Set
   return (await r.json()) as SettingsView
 }
 
+// ---- linked bases (F-0768) ----
+
+export type LinkedBaseView = {
+  name: string
+  // The address without password or user.
+  address: string
+  branch: string
+  components?: string[]
+  synced_at?: string
+  counts?: Record<string, number>
+  state?: 'no_copy' | 'other_version' | 'update_failed'
+  reason?: string
+  // When the update that gave reason was tried.
+  failed_at?: string
+  available?: { name: string; count: number }[]
+}
+
+export type BasesView = { bases: LinkedBaseView[]; invalid?: string; writable: boolean }
+
+// BaseError is a refused write of a base: its code and the field to correct.
+export class BaseError extends Error {
+  code: string
+  field: string
+  constructor(message: string, code = '', field = '') {
+    super(message)
+    this.code = code
+    this.field = field
+  }
+}
+
+export async function fetchBases(): Promise<BasesView> {
+  const r = await fetch(`${base()}/bases`)
+  if (!r.ok) throw new Error(await errorMessage(r))
+  return (await r.json()) as BasesView
+}
+
+async function writeBases(method: string, path: string, body: unknown = {}): Promise<void> {
+  const r = await fetch(`${base()}/bases${path}`, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
+  if (r.ok) return
+  const e = (await r.json().catch(() => ({}))) as { error?: string; code?: string; field?: string }
+  throw new BaseError(e.error ?? `HTTP ${r.status}`, e.code, e.field)
+}
+
+export const refreshBase = (name: string) => writeBases('POST', `/${encodeURIComponent(name)}/refresh`)
+// linkBase stays open while the server makes the first copy.
+export const linkBase = (name: string, url: string, branch: string) => writeBases('POST', '', { name, url, branch })
+export const unlinkBase = (name: string) => writeBases('DELETE', `/${encodeURIComponent(name)}`)
+export const orderBases = (names: string[]) => writeBases('PUT', '/order', { names })
+export const setBaseComponents = (name: string, components: string[]) => writeBases('PUT', `/${encodeURIComponent(name)}/components`, { components })
+
+export async function fetchBaseCitations(name: string): Promise<string[]> {
+  const r = await fetch(`${base()}/bases/${encodeURIComponent(name)}/citations`)
+  if (!r.ok) throw new Error(await errorMessage(r))
+  return ((await r.json()) as { documents: string[] }).documents
+}
+
 // renameProject renames the active project in its backend (F-0331) and
 // returns the name as stored (trimmed by the server).
 export async function renameProject(name: string): Promise<string> {
