@@ -144,9 +144,13 @@ type TaskPack struct {
 	LinkedOrder   []string     `json:"linked_order,omitempty"`
 	LinkedNotices []string     `json:"linked_notices,omitempty"`
 	LinkedLeftOut []string     `json:"linked_left_out,omitempty"`
+	// TextLeftOut counts the notes only the card's text brings, when the package
+	// does not list them (PackCut.SkipTextOnly) and the budget cut nothing.
+	TextLeftOut int `json:"text_left_out,omitempty"`
 
 	demand  onDemandSet // what OnDemand counts, recounted at each cut
 	leftWhy string      // whom the notes of LeftOut did not serve, all together
+	textCut int         // what TextLeftOut counted before the budget silenced it
 }
 
 // TaskContext assembles the package of id within budget tokens (<= 0: the
@@ -186,14 +190,7 @@ func taskContext(repoDir, id string, budget int, content bool, cut PackCut) (Tas
 	items, left := t.neighbourhood(repoDir, notes, refs, decs, true, content, cut)
 	p := TaskPack{ID: t.f.ID, Title: t.f.Title, State: string(t.f.State), Items: items,
 		Components: t.f.Components, Budget: budget}
-	var groups NoteRejection
-	for _, n := range left {
-		r := cut.Cut[n.ID]
-		groups.Epic, groups.Context = groups.Epic || r.Epic, groups.Context || r.Context
-		p.LeftOut = append(p.LeftOut, LeftOut{ID: n.ID, Title: n.Title, Why: NotServedBy(r, cut.Epic)})
-	}
-	p.leftWhy = NotServedBy(groups, cut.Epic)
-	p.Covered = slices.Sorted(maps.Keys(cut.Covered))
+	p.setCut(left, cut)
 	for _, n := range notes {
 		if holdsAlways(n) && !cut.Covered[n.ID] && !slices.ContainsFunc(items, func(it ContextItem) bool { return it.ID == n.ID }) {
 			p.AlwaysMore++
@@ -235,7 +232,30 @@ func taskContext(repoDir, id string, budget int, content bool, cut PackCut) (Tas
 	p.Precedents = precedentsOf(repoDir, t)
 	p.fit(budget)
 	p.addLinked(cut, budget)
+	if p.Omitted != nil { // the budget's own notice speaks (F-0792)
+		p.TextLeftOut = 0
+	}
 	return p, nil
+}
+
+// setCut records what cut keeps out of the package: the notes left out, the
+// covered ones and, with SkipTextOnly, ring (d), which leaves the items and is
+// counted (F-0792).
+func (p *TaskPack) setCut(left []store.Note, cut PackCut) {
+	var groups NoteRejection
+	for _, n := range left {
+		r := cut.Cut[n.ID]
+		groups.Epic, groups.Context = groups.Epic || r.Epic, groups.Context || r.Context
+		p.LeftOut = append(p.LeftOut, LeftOut{ID: n.ID, Title: n.Title, Why: NotServedBy(r, cut.Epic)})
+	}
+	p.leftWhy = NotServedBy(groups, cut.Epic)
+	p.Covered = slices.Sorted(maps.Keys(cut.Covered))
+	if cut.SkipTextOnly {
+		all := len(p.Items)
+		p.Items = slices.DeleteFunc(p.Items, func(it ContextItem) bool { return it.Ring == "d" })
+		p.TextLeftOut = all - len(p.Items)
+		p.textCut = p.TextLeftOut
+	}
 }
 
 // TaskIndex is what a binding point prints (criterion 9): the notes of rings
@@ -1007,6 +1027,27 @@ func (it ContextItem) head(compact bool) string {
 	return s + "\n"
 }
 
+// unlistedText counts the notes the neighbourhood does not list: the other
+// rules of every card, the covered ones and those only the card's text brings,
+// the last only while the budget cut nothing.
+func (p TaskPack) unlistedText() string {
+	var b strings.Builder
+	if p.AlwaysMore > 0 {
+		fmt.Fprintf(&b, "%d more hold in every card: cerne note list --when always\n", p.AlwaysMore)
+	}
+	if n := len(p.Covered); n == 1 {
+		b.WriteString("1 note is covered by a check that fails before the push, and comes only when linked: cerne note list --covered\n")
+	} else if n > 1 {
+		fmt.Fprintf(&b, "%d notes are covered by a check that fails before the push, and come only when linked: cerne note list --covered\n", n)
+	}
+	if n := p.TextLeftOut; n == 1 && p.Omitted == nil {
+		fmt.Fprintf(&b, "1 note only shares words with this card and is not listed: cerne context %s --all\n", p.ID)
+	} else if n > 1 && p.Omitted == nil {
+		fmt.Fprintf(&b, "%d notes only share words with this card and are not listed: cerne context %s --all\n", n, p.ID)
+	}
+	return b.String()
+}
+
 // Text is the package as `cerne context` prints it.
 func (p TaskPack) Text() string {
 	var b strings.Builder
@@ -1034,17 +1075,10 @@ func (p TaskPack) Text() string {
 	for _, it := range p.Items {
 		b.WriteString(it.line(p.Compact))
 	}
-	if len(p.Items) == 0 && !p.Compact && len(p.LeftOut) == 0 {
+	if len(p.Items) == 0 && !p.Compact && len(p.LeftOut) == 0 && p.textCut == 0 {
 		fmt.Fprintf(&b, "(empty: nothing links to %s, and no active note matches its paths, components or terms)\n", p.ID)
 	}
-	if p.AlwaysMore > 0 {
-		fmt.Fprintf(&b, "%d more hold in every card: cerne note list --when always\n", p.AlwaysMore)
-	}
-	if n := len(p.Covered); n == 1 {
-		b.WriteString("1 note is covered by a check that fails before the push, and comes only when linked: cerne note list --covered\n")
-	} else if n > 1 {
-		fmt.Fprintf(&b, "%d notes are covered by a check that fails before the push, and come only when linked: cerne note list --covered\n", n)
-	}
+	b.WriteString(p.unlistedText())
 	if len(p.LeftOut) > 0 {
 		ids := make([]string, len(p.LeftOut))
 		for i, n := range p.LeftOut {

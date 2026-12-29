@@ -38,6 +38,9 @@ type PackCut struct {
 	// OwnNoise are the notes the card's own standing answer calls noise; only
 	// the linked bases' lines leave for it (F-0765).
 	OwnNoise map[string]bool
+	// SkipTextOnly leaves out what only the card's text brings, ring (d), and
+	// counts it (F-0792).
+	SkipTextOnly bool
 }
 
 // noteReceipt is one measurable context delivery of a note to a card.

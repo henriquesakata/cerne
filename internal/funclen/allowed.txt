@@ -20,8 +20,8 @@ internal/app/clarifygate.go - CheckOpenClarifications 81
 internal/app/collisions.go - EpicCollisions 69
 internal/app/component.go - ComponentUsage 68
 internal/app/context.go - linkedTo 65
-internal/app/context.go - taskContext 74
-internal/app/context.go TaskPack Text 85
+internal/app/context.go - taskContext 70
+internal/app/context.go TaskPack Text 78
 internal/app/context.go task neighbourhood 178
 internal/app/costs.go - Costs 89
 internal/app/dashboard.go - dashCards 99
