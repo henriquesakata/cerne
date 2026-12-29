@@ -192,7 +192,7 @@ func TestStopCardFallsBackWhenAReadFails(t *testing.T) {
 			c := newDevCard(t)
 			c.sendResult(t, wholeResult)
 			transcript := breakIt(t, c)
-			wantParts(t, c.stop(t, transcript), "cerne: feature "+c.id+" is in development as this turn ends. Before stopping, reflect finished tasks in plan.md")
+			wantParts(t, c.stop(t, transcript), "cerne: feature "+c.id+" is in development as this turn ends. Before stopping, accumulate evidence in result.md")
 			if r := c.stop(t, transcript); r != "" {
 				t.Errorf("once per session and card, got:\n%s", r)
 			}
