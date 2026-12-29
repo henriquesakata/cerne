@@ -146,14 +146,7 @@ func runPush(cmd *cobra.Command, dir string, dryRun, force bool, reason, only st
 
 	// F-0555: an edited result of an implemented feature goes by the amend path,
 	// ahead of the ordinary documents; any refusal aborts the whole push.
-	var docs, amends []pushedDoc
-	for _, d := range changed {
-		if d.amend {
-			amends = append(amends, d)
-		} else {
-			docs = append(docs, d)
-		}
-	}
+	docs, amends := splitAmends(changed)
 	if len(amends) > 0 && strings.TrimSpace(reason) == "" {
 		return fmt.Errorf("%w: pass --reason \"<why>\" (nothing sent)", errPushNeedsReason)
 	}
@@ -267,6 +260,7 @@ func runPush(cmd *cobra.Command, dir string, dryRun, force bool, reason, only st
 	if len(amends) > 0 {
 		fmt.Fprintf(cmd.OutOrStdout(), "Sent: %d result amend(s).\n", len(amends))
 	}
+	printCardStatus(cmd.OutOrStdout(), ctx, docs)
 	// A push that leaves an approved feature stale says so (F-0318): the
 	// comparison is the one every surface reads, so a format-only push or a
 	// revert to the approved text prints nothing.
@@ -278,6 +272,18 @@ func runPush(cmd *cobra.Command, dir string, dryRun, force bool, reason, only st
 	}
 	maybeCompileOnPush(cmd, ctx)
 	return nil
+}
+
+// splitAmends separates the amends from the ordinary documents of a push.
+func splitAmends(changed []pushedDoc) (docs, amends []pushedDoc) {
+	for _, d := range changed {
+		if d.amend {
+			amends = append(amends, d)
+		} else {
+			docs = append(docs, d)
+		}
+	}
+	return docs, amends
 }
 
 // pushedSpecStaleness maps the feature of each spec in docs to whether its
