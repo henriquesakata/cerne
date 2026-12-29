@@ -471,3 +471,26 @@ describe('a week with few cards', () => {
     expect(within(e).getAllByRole('listitem')[1]).toHaveTextContent(/, n=5, few cards$/)
   })
 })
+
+describe('the note of the spend evolution', () => {
+  const note = (ns: number[]) => drawEvolution(ns).querySelector('.dash-note')!.textContent!.replace(/\u00a0/g, ' ')
+
+  // F-0786 crit. 4
+  it('quotes the last week with the minimum sample, and names it', () => {
+    expect(note([30, 8, 5])).toMatch(/; última semana com 8 cards ou mais: 2 mi \(W49\)\.$/)
+    expect(note([30, 30])).toMatch(/; última semana com 8 cards ou mais: 2 mi \(W50\)\.$/)
+  })
+
+  // F-0786 crit. 4
+  it('quotes the latest week with its count when none has the sample', () => {
+    expect(note([7, 5])).toMatch(/; última: 2 mi \(W50, 5 cards\)\.$/)
+    expect(note([7, 1])).toMatch(/; última: 2 mi \(W50, 1 card\)\.$/)
+  })
+
+  // F-0786 crit. 4, 8
+  it('says it in English', () => {
+    localStorage.setItem('cerne-lang', 'en')
+    expect(note([8, 5])).toMatch(/; latest week with 8 cards or more: 1M \(W49\)\.$/)
+    expect(note([7, 5])).toMatch(/; latest: 2M \(W50, 5 cards\)\.$/)
+  })
+})

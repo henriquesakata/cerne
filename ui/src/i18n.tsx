@@ -454,7 +454,10 @@ const ptBR = {
     },
     charts: {
       evolution: 'Evolução do consumo',
-      evolutionNote: (from: string, to: string, last: string) => `Custo mediano por card em cada semana, de ${from} a ${to}; última: ${last}.`,
+      evolutionNote: (from: string, to: string, value: string, week: string, n: number, min: number) =>
+        n >= min
+          ? `Custo mediano por card em cada semana, de ${from} a ${to}; última semana com ${min} cards ou mais: ${value} (${week}).`
+          : `Custo mediano por card em cada semana, de ${from} a ${to}; última: ${value} (${week}, ${n === 1 ? '1 card' : `${n} cards`}).`,
       delivered: 'Quanto entregamos?',
       spend: 'Para onde foi o gasto?',
       spendNote: 'Tokens ponderados por papel do agente.',
@@ -3862,7 +3865,10 @@ const en: Messages = {
     },
     charts: {
       evolution: 'How consumption changed',
-      evolutionNote: (from: string, to: string, last: string) => `Median cost per card each week, from ${from} to ${to}; latest: ${last}.`,
+      evolutionNote: (from: string, to: string, value: string, week: string, n: number, min: number) =>
+        n >= min
+          ? `Median cost per card each week, from ${from} to ${to}; latest week with ${min} cards or more: ${value} (${week}).`
+          : `Median cost per card each week, from ${from} to ${to}; latest: ${value} (${week}, ${n === 1 ? '1 card' : `${n} cards`}).`,
       delivered: 'How much did we deliver?',
       spend: 'Where did the spend go?',
       spendNote: 'Weighted tokens by agent role.',
