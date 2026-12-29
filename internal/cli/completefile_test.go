@@ -407,3 +407,29 @@ func TestCompleteFileKeepsAnEditMadeMeanwhile(t *testing.T) {
 	}
 }
 
+
+// F-0770 crit. 2: with --file the refusal points at that file alone, never at
+// the .docs/ copy, a push or the path.
+func TestCompleteFileRefusalNamesTheFile(t *testing.T) {
+	projDir, _, repoDir := completeFileProject(t, "## Objetivo e critérios de aceitação\n\n1. um")
+	if err := store.SavePending(repoDir, store.Pending{ID: "P-0001", Title: "Debt", State: domain.PendingPromoted, PromotedTo: "F-0001"}); err != nil {
+		t.Fatal(err)
+	}
+	commitBackend(t, repoDir)
+	file := bodyFile(t, "# Result\n\nNo proof here.\n")
+
+	_, err := runCompleteFile(t, projDir, file)
+	if !errors.Is(err, app.ErrResultIncomplete) || !errors.Is(err, app.ErrPaidPendingUncited) {
+		t.Fatalf("err = %v", err)
+	}
+	msg := err.Error()
+	for _, gone := range []string{"cerne push", "cerne pull", ".docs/", file, "<result.md>"} {
+		if strings.Contains(msg, gone) {
+			t.Errorf("refusal names %q:\n%s", gone, msg)
+		}
+	}
+	if !strings.HasSuffix(msg, "nothing was written: fix these, changing the result in the file you passed with --file, then run the same command again") {
+		t.Errorf("refusal does not end with the one instruction:\n%s", msg)
+	}
+}
+

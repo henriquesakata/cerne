@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/henriquesakata/cerne/internal/domain"
+	"github.com/henriquesakata/cerne/internal/lint"
 	"github.com/henriquesakata/cerne/internal/project"
 	"github.com/henriquesakata/cerne/internal/store"
 	"github.com/henriquesakata/cerne/internal/telemetry"
@@ -39,6 +40,35 @@ func joinProblems(problems []error) error {
 		return problems[0]
 	}
 	return completeRefusal(problems)
+}
+
+// fileNothingWritten ends the refusal of a complete --file. The path is never
+// repeated (N-0214).
+const fileNothingWritten = "nothing was written: fix these, changing the result in the file you passed with --file, then run the same command again"
+
+// reworded is a refusal with other words: errors.Is still sees the original.
+type reworded struct {
+	error
+	text string
+}
+
+func (r reworded) Error() string { return r.text }
+func (r reworded) Unwrap() error { return r.error }
+
+// refusal joins the problems of a complete. With a file, the instructions that
+// name the .docs/ copy, which holds another text, give way to one at the end.
+func refusal(f store.Feature, fromFile bool, problems []error) error {
+	if !fromFile || len(problems) == 0 {
+		return joinProblems(problems)
+	}
+	edit := EditDoc(f, "result.md")
+	words := strings.NewReplacer("\n— "+edit, "", " — "+edit, "", edit, "in the file you passed",
+		lint.CloseResultFix(f.ID), "fix it in the file you passed")
+	for i, p := range problems {
+		problems[i] = reworded{p, words.Replace(p.Error())}
+	}
+	err := joinProblems(problems)
+	return reworded{err, err.Error() + "\n" + fileNothingWritten}
 }
 
 // completeProblems runs every check of a complete (F-0770): the result
@@ -101,7 +131,7 @@ func checkCompletion(repoDir, projDir string, f store.Feature, ref string, file 
 	if err != nil {
 		return err
 	}
-	if err := joinProblems(problems); err != nil || !wrote {
+	if err := refusal(f, file != nil, problems); err != nil || !wrote {
 		return err
 	}
 	return file.by.recordDocEdited(repoDir, f.ID, "result", f.State, extra)
