@@ -116,7 +116,7 @@ func installProvider(projDir string, p hooks.Provider, primaryWritten bool, skip
 		out = append(out, pr)
 	}
 	if t.instructions != "" {
-		for _, ir := range writeInstructions(projDir, t.instructions, rel+"/SKILL.md") {
+		for _, ir := range writeInstructions(projDir, t.instructions, rel+"/SKILL.md", skip) {
 			ir.Agent = p
 			out = append(out, ir)
 		}
@@ -178,7 +178,7 @@ func installCopilotSkills(projDir string, t target, primaryWritten bool, skip []
 		}
 		out = append(out, res)
 	}
-	for _, ir := range writeInstructions(projDir, t.instructions, rel+"/"+guideName+"/SKILL.md") {
+	for _, ir := range writeInstructions(projDir, t.instructions, rel+"/"+guideName+"/SKILL.md", skip) {
 		ir.Agent = hooks.ProviderCopilot
 		out = append(out, ir)
 	}
@@ -242,12 +242,16 @@ func copilotReviewInstructions() string {
 
 // writeInstructions writes cerne's own instructions files: the registration
 // floor plus the pointer to the skill, and the code-review file. Never through
-// a symlink.
-func writeInstructions(projDir, rel, skillPath string) []Result {
-	return []Result{
-		writeManaged(projDir, rel, guideName+" instructions", copilotInstructions(skillPath), "the registration rules"),
-		writeManaged(projDir, copilotReviewFile, guideName+" review instructions", copilotReviewInstructions(), "the review instructions"),
+// a symlink, and not the files in skip.
+func writeInstructions(projDir, rel, skillPath string, skip []string) []Result {
+	var out []Result
+	if !slices.Contains(skip, rel) {
+		out = append(out, writeManaged(projDir, rel, guideName+" instructions", copilotInstructions(skillPath), "the registration rules"))
 	}
+	if !slices.Contains(skip, copilotReviewFile) {
+		out = append(out, writeManaged(projDir, copilotReviewFile, guideName+" review instructions", copilotReviewInstructions(), "the review instructions"))
+	}
+	return out
 }
 
 func writeManaged(projDir, rel, name, content, what string) Result {

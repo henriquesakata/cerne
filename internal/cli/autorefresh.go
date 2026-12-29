@@ -136,6 +136,13 @@ func trackedPaths(projDir string, paths []string) []string {
 	return tracked
 }
 
+// heldByGit is the rule the session start and the pull share (B-0099, B-0183):
+// of what an automatic install for agents would change, plus extra, what the
+// project's git tracks and is therefore left for the project to renew.
+func heldByGit(projDir string, agents []hooks.Provider, extra ...string) []string {
+	return trackedPaths(projDir, append(skills.Pending(projDir, agents...), extra...))
+}
+
 // refreshLockStale is how long a lock file is believed: a renewal takes well
 // under a second, so an older one belongs to a process that died.
 const refreshLockStale = 30 * time.Second

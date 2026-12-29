@@ -135,12 +135,13 @@ const learnedOffNote = "Learned skills are turned off (skills.learned = false), 
 
 // syncLearned reconciles the learned-* folders with the promoted entities, or
 // removes them all when skills.learned is off. Two entities on one folder:
-// the lower id keeps it and a warning goes to errOut.
-func syncLearned(ctx projCtx, errOut io.Writer) ([]skills.Result, error) {
+// the lower id keeps it and a warning goes to errOut. The folders in skip are
+// left as they are.
+func syncLearned(ctx projCtx, errOut io.Writer, skip ...string) ([]skills.Result, error) {
 	if !project.LearnedSkills(ctx.projDir) {
 		// skills.learned is off, in a .cernerc another clone may have committed:
 		// the generated folders go and nothing is written (F-0663).
-		return skills.RemoveLearned(ctx.projDir)
+		return skills.RemoveLearned(ctx.projDir, skip...)
 	}
 	items, err := skills.LoadPromoted(ctx.repoDir)
 	if err != nil {
@@ -149,7 +150,7 @@ func syncLearned(ctx projCtx, errOut io.Writer) ([]skills.Result, error) {
 	for _, w := range skills.LearnedCollisions(items) {
 		fmt.Fprintf(errOut, "warning: %s\n", w)
 	}
-	return skills.SyncLearned(ctx.projDir, items)
+	return skills.SyncLearned(ctx.projDir, items, skip...)
 }
 
 func newSkillPromoteCmd() *cobra.Command {

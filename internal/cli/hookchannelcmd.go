@@ -373,7 +373,7 @@ func staleManagedNotice(projDir string, syncSkills bool) string {
 	// with the command that renews it.
 	_, firstStale := staleManaged(projDir)
 	agents := staleProviders(projDir, firstStale)
-	trackedFolders := trackedPaths(projDir, skills.StaleFolders(projDir, agents...))
+	trackedFolders := heldByGit(projDir, agents)
 	if syncSkills && len(firstStale) > 0 {
 		var now []string
 		for _, n := range firstStale {
@@ -452,6 +452,9 @@ func staleManagedNotice(projDir string, syncSkills bool) string {
 // names it: "x" is under the project's skills root, "x (codex)" under that
 // agent's. "" for a name that is no such folder ("x (left over...)").
 func skillFolder(projDir, name string) string {
+	if file := skills.InstructionsPath(name); file != "" {
+		return file
+	}
 	root := skills.ProjectSkillsDir(projDir)
 	name, note, noted := strings.Cut(name, " (")
 	if noted {

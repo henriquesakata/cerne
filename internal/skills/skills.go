@@ -147,9 +147,9 @@ func Install(projDir string, providers ...hooks.Provider) ([]Result, error) {
 }
 
 // InstallExcept delivers the skills to exactly the given agents, Claude Code's
-// .claude/skills only when it is among them (B-0174), and leaves out the skill
-// folders in skip, project-relative and slash-separated (B-0099: the ones the
-// project's git tracks).
+// .claude/skills only when it is among them (B-0174), and leaves as they are the
+// skill folders and instructions files in skip, project-relative and
+// slash-separated (B-0099: the ones the project's git tracks).
 func InstallExcept(projDir string, skip []string, agents ...hooks.Provider) ([]Result, error) {
 	claude := slices.Contains(agents, hooks.ProviderClaude)
 	var results []Result
@@ -172,7 +172,7 @@ func InstallExcept(projDir string, skip []string, agents ...hooks.Provider) ([]R
 		// F-0544: with the choice off, an optional folder is a leftover of a
 		// choice turned off on another clone. The error only repeats the
 		// skipped results: a renewal never fails on a folder it must leave.
-		removed, _ := RemoveOptional(projDir)
+		removed, _ := removeOptional(projDir, skip)
 		results = append(results, removed...)
 	}
 	return results, nil
@@ -182,6 +182,11 @@ func InstallExcept(projDir string, skip []string, agents ...hooks.Provider) ([]R
 // and from every agent's skills folder (F-0542), one result per folder
 // removed. A folder reached through a symlink is left alone, as skipped.
 func RemoveOptional(projDir string) ([]Result, error) {
+	return removeOptional(projDir, nil)
+}
+
+// removeOptional is RemoveOptional that leaves the folders in skip.
+func removeOptional(projDir string, skip []string) ([]Result, error) {
 	var dirs []string
 	for _, t := range targets {
 		if t.skillsDir != "" { // "" would be the project root
@@ -194,7 +199,7 @@ func RemoveOptional(projDir string) ([]Result, error) {
 	for _, root := range roots {
 		for _, name := range optionalNames {
 			rel := root + "/" + name
-			if _, err := os.Lstat(filepath.Join(projDir, filepath.FromSlash(rel))); err != nil {
+			if _, err := os.Lstat(filepath.Join(projDir, filepath.FromSlash(rel))); err != nil || slices.Contains(skip, rel) {
 				continue
 			}
 			if link := symlinkOnPath(projDir, rel); link != "" {

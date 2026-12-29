@@ -42,23 +42,24 @@ const managedMarker = "by `cerne skill sync`"
 //
 // When <projDir>/.claude/skills exists, learned-* live there; managed copies
 // under .cursor/skills/ are pruned. When only .cursor exists, learned-* sync
-// to .cursor/skills/ instead (F-0527).
-func SyncLearned(projDir string, items []Learned) ([]Result, error) {
+// to .cursor/skills/ instead (F-0527). The folders in skip, project-relative and
+// slash-separated, are neither written nor removed (B-0183).
+func SyncLearned(projDir string, items []Learned, skip ...string) ([]Result, error) {
 	want := WantLearned(items)
 	skillsDir := ProjectSkillsDir(projDir)
-	results, err := syncLearnedInto(skillsDir, want, "")
+	results, err := syncLearnedInto(projDir, skillsDir, want, "", skip)
 	if err != nil {
 		return nil, err
 	}
 	// Copilot reads its own folder when it is not the project's (F-0630).
 	if cd := CopilotDir(projDir); cd != skillsDir && copilotDetected(projDir) {
-		more, err := syncLearnedInto(cd, want, hooks.ProviderCopilot)
+		more, err := syncLearnedInto(projDir, cd, want, hooks.ProviderCopilot, skip)
 		if err != nil {
 			return nil, err
 		}
 		results = append(results, more...)
 	}
-	if err := pruneManagedLearnedCursor(projDir); err != nil {
+	if err := pruneManagedLearnedCursor(projDir, skip); err != nil {
 		return nil, err
 	}
 	return results, nil
@@ -69,11 +70,18 @@ func copilotDetected(projDir string) bool {
 }
 
 // syncLearnedInto reconciles the learned-* folders of one skills root with want.
-func syncLearnedInto(skillsDir string, want map[string]string, agent hooks.Provider) ([]Result, error) {
+func syncLearnedInto(projDir, skillsDir string, want map[string]string, agent hooks.Provider, skip []string) ([]Result, error) {
+	root, err := filepath.Rel(projDir, skillsDir)
+	if err != nil {
+		return nil, err
+	}
+	held := func(name string) bool { return slices.Contains(skip, filepath.ToSlash(root)+"/"+name) }
 	results := make([]Result, 0, len(want))
 	names := make([]string, 0, len(want))
 	for name := range want {
-		names = append(names, name)
+		if !held(name) {
+			names = append(names, name)
+		}
 	}
 	sort.Strings(names)
 	for _, name := range names {
@@ -94,7 +102,7 @@ func syncLearnedInto(skillsDir string, want map[string]string, agent hooks.Provi
 		if !e.IsDir() || !strings.HasPrefix(e.Name(), learnedPrefix) {
 			continue
 		}
-		if _, ok := want[e.Name()]; ok {
+		if _, ok := want[e.Name()]; ok || held(e.Name()) {
 			continue
 		}
 		if err := os.RemoveAll(filepath.Join(skillsDir, e.Name())); err != nil {
@@ -131,7 +139,7 @@ func ProjectSkillsDir(projDir string) string {
 // pruneManagedLearnedCursor drops cerne-managed learned-* from .cursor/skills
 // when .claude/skills is the primary target, so Third-Party Imports does not
 // list each skill twice.
-func pruneManagedLearnedCursor(projDir string) error {
+func pruneManagedLearnedCursor(projDir string, skip []string) error {
 	claude := filepath.Join(projDir, ".claude", "skills")
 	if _, err := os.Stat(claude); err != nil {
 		return nil
@@ -148,7 +156,7 @@ func pruneManagedLearnedCursor(projDir string) error {
 		if !e.IsDir() || !strings.HasPrefix(e.Name(), learnedPrefix) {
 			continue
 		}
-		if !isManagedLearned(filepath.Join(cursor, e.Name())) {
+		if slices.Contains(skip, ".cursor/skills/"+e.Name()) || !isManagedLearned(filepath.Join(cursor, e.Name())) {
 			continue
 		}
 		if err := os.RemoveAll(filepath.Join(cursor, e.Name())); err != nil {
@@ -261,7 +269,7 @@ func LearnedName(name string) (string, error) {
 // skills trees (.claude, .cursor, .github), whatever the project's agents:
 // skills.learned off leaves none behind (F-0663). A folder without the
 // provenance marker is somebody else's and stays.
-func RemoveLearned(projDir string) ([]Result, error) {
+func RemoveLearned(projDir string, skip ...string) ([]Result, error) {
 	var results []Result
 	for _, rel := range []string{".claude/skills", ".cursor/skills", githubSkills} {
 		root := filepath.Join(projDir, filepath.FromSlash(rel))
@@ -274,7 +282,7 @@ func RemoveLearned(projDir string) ([]Result, error) {
 		}
 		for _, e := range entries {
 			dir := filepath.Join(root, e.Name())
-			if !e.IsDir() || !strings.HasPrefix(e.Name(), learnedPrefix) || !isManagedLearned(dir) {
+			if !e.IsDir() || !strings.HasPrefix(e.Name(), learnedPrefix) || slices.Contains(skip, rel+"/"+e.Name()) || !isManagedLearned(dir) {
 				continue
 			}
 			if err := os.RemoveAll(dir); err != nil {
