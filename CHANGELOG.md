@@ -145,11 +145,11 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
 
 ### Removed
 
-- The project channel: the pinned chat of the War Room, `cerne msg`, the message
-  box on a card's page, the wake of idle sessions, the Copilot extension, exit
-  code 4 of `cerne feature wait` and the `channel.human_name` setting. War Room
-  rooms, card notices and `cerne feature wait` stay. Messages already on disk
-  are left alone and read by nothing.
+- The project channel is gone: the pinned chat of the War Room, `cerne msg`, the
+  message box on a card's page, the wake of idle sessions, the Copilot
+  extension, exit code 4 of `cerne feature wait` and the `channel.human_name`
+  setting. War Room rooms, card notices and `cerne feature wait` stay. Messages
+  already on disk are left alone and read by nothing.
   ([#627](https://github.com/henriquesakata/cerne/pull/627))
 
 ### Upgrading
