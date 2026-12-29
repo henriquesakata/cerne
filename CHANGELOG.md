@@ -9,6 +9,68 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
 
 ## [Unreleased]
 
+## [0.24.1] - 2026-12-29
+
+### Added
+
+- The cost of a card shows how long each cerne command took and how much it
+  wrote. `cerne cost <id> --json` has it in `cerne.by_command` and
+  `cerne.total`, and the card's cost page in `cerne ui` in a table, slowest
+  first. Commands that run until you stop them, and work left in the
+  background, stay out. The local log keeps names, counts, times and sizes,
+  never an argument.
+  ([#665](https://github.com/henriquesakata/cerne/pull/665))
+
+### Changed
+
+- A result asks only for what the code does not tell: decisions the spec did not
+  make, deviations, accepted limits and what was not verified. A new one is born
+  without the "What changed" section; a result that has it is accepted as
+  before.
+  ([#663](https://github.com/henriquesakata/cerne/pull/663))
+- `cerne feature complete` no longer asks for a line about a criterion that has
+  a test marked with its number (`F-NNNN crit. N`). It writes one line of its own
+  that names those criteria. Where the project does not check the marks, every
+  criterion still needs its line.
+  ([#663](https://github.com/henriquesakata/cerne/pull/663))
+- `cerne cost` no longer reads every agent transcript again on each call. On
+  2.8 GB of transcripts, a call went from 37 s to about 0.5 s for a card and
+  1.1 s for the project, with the same numbers. The first call after the update
+  still reads everything.
+  ([#668](https://github.com/henriquesakata/cerne/pull/668))
+
+### Fixed
+
+- `cerne gauntlet record` stores the sentence the judge quoted when a label comes
+  before it, such as `Deciding sentence: "..."`. It stored the first sentence of
+  the reply. When no line of the reply is a quote, it now warns and points to
+  `--quote`.
+  ([#667](https://github.com/henriquesakata/cerne/pull/667))
+- The most re-read files in the project view of `cerne cost --json` are the same
+  on every run, and a file re-read a little in many cards now counts.
+  ([#669](https://github.com/henriquesakata/cerne/pull/669))
+
+### Upgrading
+
+Everything not listed here needs no action.
+
+- **Update the binary.** Run `cerne update` in a project, or
+  `brew upgrade henriquesakata/tap/cerne`, or run the install script again, or
+  `go install github.com/henriquesakata/cerne/cmd/cerne@v0.24.1` (details in
+  INSTALL.md, *Updating*). `cerne --version` then prints `cerne 0.24.1`. A
+  `cerne ui` that is already open offers to restart into the new binary.
+- **The authoring guide changed.** It renews on its own at the next agent session
+  start, unless your git tracks it or you edited it: then run `cerne update`, and
+  commit what changed.
+- **Update every machine that works on the project.** An older cerne still asks
+  for a line about every criterion when it completes a card.
+
+### Known limitations
+
+- Commands that ran before the update show their time and size as not measured.
+
+**Full changelog:** [v0.24.0...v0.24.1](https://github.com/henriquesakata/cerne/compare/v0.24.0...v0.24.1)
+
 ## [0.24.0] - 2026-12-29
 
 ### Highlights
@@ -4388,7 +4450,8 @@ Everything not listed here needs no action.
 First release published on GitHub. Versions 0.1.0 to 0.12.0 were released
 before the move and have no public release notes.
 
-[Unreleased]: https://github.com/henriquesakata/cerne/compare/v0.24.0...HEAD
+[Unreleased]: https://github.com/henriquesakata/cerne/compare/v0.24.1...HEAD
+[0.24.1]: https://github.com/henriquesakata/cerne/compare/v0.24.0...v0.24.1
 [0.24.0]: https://github.com/henriquesakata/cerne/compare/v0.23.1...v0.24.0
 [0.23.1]: https://github.com/henriquesakata/cerne/compare/v0.23.0...v0.23.1
 [0.23.0]: https://github.com/henriquesakata/cerne/compare/v0.22.0...v0.23.0
