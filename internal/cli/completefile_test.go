@@ -284,3 +284,99 @@ func TestCompleteFileFlagsNeedTheFile(t *testing.T) {
 		}
 	}
 }
+
+const fixCommit = "https://example.com/o/r/commit/0123456789abcdef"
+
+// deliveredThenSentBack completes F-0001 with a file, with the delivery block
+// and the cost stamp cerne writes, and sends the card back.
+func deliveredThenSentBack(t *testing.T) (projDir, repoDir, file string) {
+	t.Helper()
+	projDir, _, repoDir = completeFileProject(t, "Spec.")
+	costSessions(t, repoDir)
+	file = bodyFile(t, realDoc("F-0001", "Result from the file."))
+	if out, err := runCompleteFile(t, projDir, file, "--commit", fixCommit); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	if got := backendDoc(t, repoDir, "F-0001", "result"); !strings.Contains(got, "## Entrega") || !strings.Contains(got, "## Custo") {
+		t.Fatalf("fixture: no stamped blocks:\n%s", got)
+	}
+	execCerneOKOut(t, "feature", "revert", "F-0001", "--reason", "button missing", "--dir", projDir)
+	return projDir, repoDir, file
+}
+
+// F-0770 crit. 2: what cerne stamped in the stored result is no rewrite: the
+// same file is still the result that was sent back.
+func TestCompleteFileSentBackSameFile(t *testing.T) {
+	for _, base := range []bool{false, true} {
+		t.Run(map[bool]string{false: "plain", true: "base"}[base], func(t *testing.T) {
+			projDir, repoDir, file := deliveredThenSentBack(t)
+			var extra []string
+			if base {
+				extra = []string{"--base", app.ContentHash([]byte(backendDoc(t, repoDir, "F-0001", "result")))[:12]}
+			}
+			_, err := runCompleteFile(t, projDir, file, extra...)
+			if !errors.Is(err, app.ErrSentBackResultUnchanged) {
+				t.Fatalf("err = %v, want ErrSentBackResultUnchanged", err)
+			}
+		})
+	}
+}
+
+// F-0770 crit. 5: cerne's own stamp is nobody's text: the corrected file goes
+// through, keeping the stored cost and delivery blocks over its own.
+func TestCompleteFileSentBackCorrected(t *testing.T) {
+	projDir, repoDir, _ := deliveredThenSentBack(t)
+	stored := backendDoc(t, repoDir, "F-0001", "result")
+	custo := stored[strings.Index(stored, "## Custo"):]
+	fixed := realDoc("F-0001", "Result corrected.\n\n```\n## Custo\nquoted\n```") + "\n## Custo\n\nInvented, lower.\n"
+
+	if out, err := runCompleteFile(t, projDir, bodyFile(t, fixed)); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	assertCompletedWith(t, projDir, repoDir, "Result corrected.")
+	got := backendDoc(t, repoDir, "F-0001", "result")
+	for _, want := range []string{strings.TrimSpace(custo), "```\n## Custo\nquoted\n```", "## Entrega", fixCommit} {
+		if !strings.Contains(got, want) {
+			t.Errorf("result lacks %q:\n%s", want, got)
+		}
+	}
+	if strings.Contains(got, "Invented, lower.") {
+		t.Errorf("the file's cost block replaced the stored one:\n%s", got)
+	}
+}
+
+// F-0770 crit. 5: a result pushed before a complete that stamped the delivery
+// takes a corrected file too.
+func TestCompleteFileAfterAPlainComplete(t *testing.T) {
+	projDir, _, repoDir := completeFileProject(t, "Spec.")
+	execCerneOKOut(t, "feature", "complete", "F-0001", "--commit", fixCommit, "--no-stamp", "--dir", projDir)
+	execCerneOKOut(t, "feature", "revert", "F-0001", "--reason", "button missing", "--dir", projDir)
+
+	if out, err := runCompleteFile(t, projDir, bodyFile(t, realDoc("F-0001", "Result corrected."))); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	assertCompletedWith(t, projDir, repoDir, "Result corrected.")
+}
+
+// F-0770 crit. 5: another session's change stays another's when cerne's cost
+// stamp is the last write.
+func TestCompleteFileOtherSessionUnderAStamp(t *testing.T) {
+	projDir, repoDir, file := deliveredThenSentBack(t)
+	execCerneOKOut(t, "feature", "complete", "F-0001", "--file", bodyFile(t, realDoc("F-0001", "Result corrected.")), "--dir", projDir)
+	theirs := strings.Replace(backendDoc(t, repoDir, "F-0001", "result"), "Result corrected.", "Result corrected.\nTheirs.", 1)
+	t.Setenv("CERNE_SESSION", "sess-them")
+	if _, _, err := app.AmendFeatureResult(repoDir, projDir, "F-0001", theirs, "their fix"); err != nil {
+		t.Fatal(err)
+	}
+	stamped := strings.Replace(backendDoc(t, repoDir, "F-0001", "result"), "## Custo\n", "## Custo\n\nStamped again.\n", 1)
+	if _, _, err := app.AmendFeatureResult(repoDir, projDir, "F-0001", stamped, cost.ReasonStamp); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("CERNE_SESSION", "sess-me")
+	execCerneOKOut(t, "feature", "revert", "F-0001", "--reason", "again", "--dir", projDir)
+
+	_, err := runCompleteFile(t, projDir, file)
+	if !errors.Is(err, app.ErrContentConflict) || !strings.Contains(err.Error(), "- Theirs.") {
+		t.Fatalf("err = %v, want ErrContentConflict showing the line", err)
+	}
+}

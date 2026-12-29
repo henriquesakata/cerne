@@ -138,8 +138,16 @@ func (r *ResultFile) write(repoDir string, f store.Feature) (wrote bool, extra m
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return false, nil, err
 	}
-	if string(stored) == content {
+	// cerne's own blocks are nobody's edit: a file that differs only in them is
+	// the stored result (F-0770: a card sent back stays sent back), and one that
+	// changes the text keeps them.
+	blocks := cerneBlocks(f, string(stored))
+	if authoredText(string(stored), blocks) == authoredText(content, blocks) {
 		return false, nil, nil
+	}
+	content = carryBlocks(content, string(stored), blocks)
+	r.From.cerneOnly = func(before, after []byte) bool {
+		return authoredText(string(before), blocks) == authoredText(string(after), blocks)
 	}
 	text, extra, err := r.From.check(repoDir, f, "result", stored, content, r.by)
 	if err != nil || text == string(stored) { // a merge can add up to it
