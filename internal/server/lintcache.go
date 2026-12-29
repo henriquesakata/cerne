@@ -4,8 +4,10 @@ import (
 	"sync"
 	"time"
 
+	"github.com/henriquesakata/cerne/internal/app"
 	"github.com/henriquesakata/cerne/internal/gitback"
 	"github.com/henriquesakata/cerne/internal/lint"
+	"github.com/henriquesakata/cerne/internal/project"
 	"github.com/henriquesakata/cerne/internal/telemetry"
 )
 
@@ -24,7 +26,7 @@ const lintCacheTTL = 60 * time.Second
 // the clock. lintBroadcast announces a finished revalidation (pid); the
 // `cerne ui` server injects the SSE hub's broadcast, everywhere else no-op.
 var (
-	lintRunner    = lint.RunConfig
+	lintRunner    = runLint
 	lintNow       = time.Now
 	lintBroadcast = func(pid string) {}
 )
@@ -49,10 +51,24 @@ type lintRevalState struct {
 	again   bool
 }
 
-// lintParams carries the config knobs of one pass.
+// lintParams carries the config knobs of one pass. cfg is set on `cerne ui`
+// with a readable .cernerc: the pass is then app.ProjectLint.
 type lintParams struct {
 	staleReadyDays, staleWorkHours, staleDecisionDays int
-	ignore                         []string
+	ignore                                            []string
+	projDir                                           string
+	cfg                                               *project.Config
+}
+
+// projectLint is the pass every command shares; a var so a test can stand in
+// for a rule it does not have yet.
+var projectLint = app.ProjectLint
+
+func runLint(repoDir string, p lintParams) ([]lint.Finding, error) {
+	if p.cfg != nil {
+		return projectLint(repoDir, p.projDir, *p.cfg, nil)
+	}
+	return lint.RunConfig(repoDir, p.staleReadyDays, p.staleWorkHours, p.staleDecisionDays, p.ignore...)
 }
 
 // lintFor returns findings for repoDir with stale-while-revalidate semantics
@@ -83,7 +99,7 @@ func lintFor(op *telemetry.Op, projectID, repoDir string, p lintParams) ([]lint.
 	}
 	stop := op.Phase("lint")
 	start := time.Now()
-	findings, err := lintRunner(repoDir, p.staleReadyDays, p.staleWorkHours, p.staleDecisionDays, p.ignore...)
+	findings, err := lintRunner(repoDir, p)
 	stop()
 	if err != nil {
 		return nil, false, err
@@ -125,7 +141,7 @@ func scheduleLintRevalidation(projectID, repoDir string, p lintParams) {
 			head, herr := gitback.HeadSHA(repoDir)
 			start := time.Now()
 			stop := op.Phase("lint")
-			findings, err := lintRunner(repoDir, p.staleReadyDays, p.staleWorkHours, p.staleDecisionDays, p.ignore...)
+			findings, err := lintRunner(repoDir, p)
 			stop()
 			if err != nil || herr != nil {
 				op.End("error")
