@@ -19,7 +19,7 @@ func TestGuideExplainsTheLintPage(t *testing.T) {
 		if len(got) == 0 || got[0].Source != "faq" {
 			t.Fatalf("%q: first entry = %+v", q, got)
 		}
-		for _, want := range []string{"cerne next", "cerne push --dry-run", "read the project's code", "one minute", "cerne serve"} {
+		for _, want := range []string{"cerne next", "cerne push --dry-run", "read the project's code", "one minute", "cerne serve", "cannot be read"} {
 			if !strings.Contains(got[0].Text, want) {
 				t.Errorf("%q: the answer lacks %q:\n%s", q, want, got[0].Text)
 			}
