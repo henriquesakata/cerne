@@ -8,6 +8,7 @@ import (
 	"os"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -134,25 +135,7 @@ func runSearch(cmd *cobra.Command, dir, query, base string, limit int, asJSON, p
 	}
 
 	if worksOnly {
-		works, total, err := index.SearchWorks(dbPath, query, maxWorksOnly)
-		if err != nil {
-			return err
-		}
-		if asJSON {
-			enc := json.NewEncoder(out)
-			enc.SetIndent("", "  ")
-			return enc.Encode(struct {
-				Works         []workHitJSON `json:"works"`
-				WorksTotal    int           `json:"works_total"`
-				IndexSyncedAt *string       `json:"index_synced_at"`
-			}{workHitsJSON(works), total, syncedAtJSON(synced)})
-		}
-		if len(works) == 0 {
-			fmt.Fprintf(out, "No works match \"%s\".\n", query)
-			return nil
-		}
-		printWorks(out, works, total, "")
-		return nil
+		return printWorksOnly(out, dbPath, query, synced, asJSON)
 	}
 
 	// The summary lists summaryLimit entities (or --limit) after dropping the
@@ -464,6 +447,29 @@ func runSearch(cmd *cobra.Command, dir, query, base string, limit int, asJSON, p
 	}
 	weak()
 	printWorks(out, works, worksTotal, query)
+	return nil
+}
+
+// printWorksOnly is the --works listing.
+func printWorksOnly(out io.Writer, dbPath, query string, synced *time.Time, asJSON bool) error {
+	works, total, err := index.SearchWorks(dbPath, query, maxWorksOnly)
+	if err != nil {
+		return err
+	}
+	if asJSON {
+		enc := json.NewEncoder(out)
+		enc.SetIndent("", "  ")
+		return enc.Encode(struct {
+			Works         []workHitJSON `json:"works"`
+			WorksTotal    int           `json:"works_total"`
+			IndexSyncedAt *string       `json:"index_synced_at"`
+		}{workHitsJSON(works), total, syncedAtJSON(synced)})
+	}
+	if len(works) == 0 {
+		fmt.Fprintf(out, "No works match \"%s\".\n", query)
+		return nil
+	}
+	printWorks(out, works, total, "")
 	return nil
 }
 
