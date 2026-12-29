@@ -6,9 +6,9 @@ import "github.com/henriquesakata/cerne/internal/store"
 // with its own id sequence. Born approved when the origin resolves to human
 // (the report is the approval), candidate when an agent found it itself. With
 // fixes it links the delivered feature and inherits the tags the caller left
-// out. The spec is the three-field report (spectmpl.BugBodyIn).
-func CreateBugWithSpec(repoDir, projDir, title, module, fixes string, facets, components []string, specBody string, force bool, owner, priority, onBehalf string, by DocAuthor, links []string) (store.Feature, error) {
-	return createFeatureCore(repoDir, projDir, "B", title, module, "", facets, components, specBody, force, owner, priority, fixes, by, onBehalf, nil, links)
+// out (F-0775: a capability passed wins over the inherited one). The spec is the three-field report (spectmpl.BugBodyIn).
+func CreateBugWithSpec(repoDir, projDir, title, module, fixes string, facets, components, capabilities []string, specBody string, force bool, owner, priority, onBehalf string, by DocAuthor, links []string, refused ...error) (store.Feature, error) {
+	return createFeatureCore(repoDir, projDir, "B", title, module, "", facets, components, specBody, force, owner, priority, fixes, by, onBehalf, capabilities, links, refused...)
 }
 
 // CreateBugByHuman is CreateBugWithSpec for a person at the UI form: the origin

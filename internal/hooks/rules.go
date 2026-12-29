@@ -38,6 +38,20 @@ func SessionRules(gauntletOn bool, l doclang.Lang, knowledge bool) string {
 	return head + "\n" + GauntletRule + "\n" + registerTail
 }
 
+// WithModules names the project's modules in the creation commands of the
+// session rules (F-0775): with two or more, a card without --module is
+// refused. With fewer, rules come back as they are.
+func WithModules(rules string, modules []string) string {
+	if len(modules) < 2 {
+		return rules
+	}
+	flag := " --module <" + strings.Join(modules, "|") + ">"
+	for _, command := range []string{`cerne feature new "<title>"`, `cerne bug new "<what breaks>"`} {
+		rules = strings.ReplaceAll(rules, command, command+flag)
+	}
+	return rules
+}
+
 // knowledgeRules is the session text of a project with project.knowledge on
 // (F-0547): no feature script, no human gates, no Gauntlet — the project
 // writes notes and references, not features. The language line names the
