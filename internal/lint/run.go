@@ -56,6 +56,7 @@ type textResult struct {
 	InForce   map[string]bool     // decisions a live or delivered entity cites
 	Abandoned map[string][]string // decision → the abandoned features citing it
 	Looks     []lookedUp          // what linked bases answered
+	Probes    map[string]bool     // link targets whose existence git cannot vouch for
 	Docs      int                 // documents the pass read through the Reuse
 }
 
@@ -67,8 +68,8 @@ func RunBases(repoDir string, staleReadyDays, staleWorkHours, staleDecisionDays 
 	if err != nil {
 		return nil, err
 	}
-	text, err := pass.text(look, ignore, func(look func(base, id string) BaseRef) (textResult, error) {
-		return textFindings(repoDir, e, look, pass, ignore)
+	text, err := pass.text(repoDir, look, ignore, func(dir string, look func(base, id string) BaseRef) (textResult, error) {
+		return textFindings(dir, e, look, pass, ignore)
 	})
 	if err != nil {
 		return nil, err
@@ -119,12 +120,13 @@ func loadCorpus(repoDir string, e entities) (c corpus, err error) {
 
 // textFindings runs every rule that reads the backend's files.
 func textFindings(repoDir string, e entities, look func(base, id string) BaseRef, pass *Pass, ignore []string) (t textResult, err error) {
+	t.Probes = map[string]bool{}
 	c, err := loadCorpus(repoDir, e)
 	if err != nil {
 		return t, err
 	}
 	for _, rules := range []func() ([]Finding, error){
-		func() ([]Finding, error) { return docFindings(c, look, pass, ignore) },
+		func() ([]Finding, error) { return docFindings(c, look, pass, ignore, t.Probes) },
 		func() ([]Finding, error) { return structureFindings(c, pass) },
 		func() ([]Finding, error) { return healthFindings(c) },
 		func() ([]Finding, error) { return historyFindings(c, pass) },
@@ -166,7 +168,7 @@ func knownIDs(c corpus) map[string]bool {
 // rules (ref-to-superseded, broken-link) run only over authored docs — the
 // generated wiki regenerates from source and is validated separately by
 // wikiSourceFindings (F-0090).
-func docFindings(c corpus, look func(base, id string) BaseRef, pass *Pass, ignore []string) ([]Finding, error) {
+func docFindings(c corpus, look func(base, id string) BaseRef, pass *Pass, ignore []string, probes map[string]bool) ([]Finding, error) {
 	needles, err := buildNeedles(c.repoDir, c.features, c.decisions, c.references, c.runbooks, c.notes, c.historicals)
 	if err != nil {
 		return nil, err
@@ -194,7 +196,7 @@ func docFindings(c corpus, look func(base, id string) BaseRef, pass *Pass, ignor
 		text := string(data)
 		findings = append(findings, pass.refs(d, text, needles)...)
 		findings = append(findings, forbidFindings(d, text, glossary)...)
-		findings = append(findings, linkFindings(c.repoDir, d, text, names)...)
+		findings = append(findings, linkFindings(d, text, targetExists(c.repoDir, probes), names)...)
 		findings = append(findings, wikiLinkFindings(d, text, ids)...)
 		findings = append(findings, clarificationFindings(d, text)...)
 		if look != nil {
@@ -213,6 +215,19 @@ func docFindings(c corpus, look func(base, id string) BaseRef, pass *Pass, ignor
 	findings = append(findings, research...)
 	accepted, err := acceptedLinkFindings(c.repoDir, docs, needles, findings)
 	return append(findings, accepted...), err
+}
+
+// targetExists is the broken-link rule's question to the filesystem. An answer
+// no state of the backend settles — nothing there, a folder, a path outside —
+// goes into probes, so a stored result is served only while it holds.
+func targetExists(repoDir string, probes map[string]bool) func(rel string) bool {
+	return func(rel string) bool {
+		info, err := os.Stat(filepath.Join(repoDir, filepath.FromSlash(rel)))
+		if err != nil || info.IsDir() || !filepath.IsLocal(filepath.FromSlash(rel)) {
+			probes[rel] = err == nil
+		}
+		return err == nil
+	}
 }
 
 // researchFindings checks a research body for broken links only: it has no

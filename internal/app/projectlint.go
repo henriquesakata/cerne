@@ -24,7 +24,7 @@ import (
 // did not change from what an earlier call kept (F-0777).
 func ProjectLint(repoDir, projDir string, cfg project.Config, pass *lint.Pass) ([]lint.Finding, error) {
 	if !pass.HasState() {
-		pass.State(BackendState(repoDir))
+		pass.State(func() string { return BackendState(repoDir) })
 	}
 	findings, err := lint.RunBases(repoDir, cfg.StaleReadyWindowDays(), cfg.StaleWorkWindowHours(), project.StaleDecisionDays(projDir), (&baseReader{projDir: projDir}).look, pass, cfg.SourceIgnore()...)
 	if err != nil {

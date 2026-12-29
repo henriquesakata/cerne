@@ -2,7 +2,10 @@ package lint
 
 import (
 	"bytes"
+	"os"
+	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -160,7 +163,7 @@ func TestReuseWholeResultByState(t *testing.T) {
 		t.Helper()
 		r := LoadReuse(data, "s")
 		p := r.Pass()
-		p.State(state)
+		p.State(func() string { return state })
 		got, err := RunBases(dir, 0, 0, 0, look, p)
 		if err != nil {
 			t.Fatal(err)
@@ -196,5 +199,91 @@ func TestReuseWholeResultByState(t *testing.T) {
 	}
 	if !found {
 		t.Fatalf("a base that answers otherwise must be heard: %v", got)
+	}
+}
+
+// F-0777 crit. 2: a test file that is a symlink is read again when its target
+// changes.
+func TestReuseScansALinkedTestFileByItsTarget(t *testing.T) {
+	dir, target := t.TempDir(), filepath.Join(t.TempDir(), "real.go")
+	mustWrite := func(body string) {
+		t.Helper()
+		if err := os.WriteFile(target, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	mustWrite("// F-0001 crit. 1, 2\n")
+	if err := os.Symlink(target, filepath.Join(dir, "a_test.go")); err != nil {
+		t.Skip("no symlinks here:", err)
+	}
+	r := LoadReuse(nil, "s")
+	r.ScanTestMarks(dir, nil, nil)
+	mustWrite("// F-0001 crit. 1\n")
+	got := LoadReuse(encodeReuse(t, r), "s").ScanTestMarks(dir, nil, nil)
+	if len(got.Marks) != 1 || !reflect.DeepEqual(got.Marks[0].Nums, []int{1}) {
+		t.Fatalf("the mark the target lost is still counted: %+v", got.Marks)
+	}
+}
+
+// F-0777 crit. 2, 6: what is computed while the files change under it is not
+// kept for the state they had before.
+func TestReuseKeepsNothingOfAStateThatMoved(t *testing.T) {
+	dir := reuseBackend(t)
+	states := []string{"state-1", "state-2"}
+	r := LoadReuse(nil, "s")
+	p := r.Pass()
+	p.State(func() string {
+		s := states[0]
+		states = states[min(1, len(states)-1):]
+		return s
+	})
+	if _, err := RunBases(dir, 0, 0, 0, nil, p); err != nil {
+		t.Fatal(err)
+	}
+	if data := encodeReuse(t, r); strings.Contains(string(data), "state-1") {
+		t.Fatalf("kept under a state that no longer holds: %s", data)
+	}
+}
+
+// F-0777 crit. 2, 4: the broken-link rule asks the filesystem for what no
+// state of git names (an empty folder, a file outside the backend); a stored
+// result is served only while those answers hold.
+func TestReuseAsksTheFilesystemAgain(t *testing.T) {
+	for _, tc := range []struct{ name, link, target string }{
+		{"empty folder", "vazia", "content/features/F-0003/vazia"},
+		{"outside the backend", "../../../../fora.md", "../fora.md"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := filepath.Join(t.TempDir(), "repo")
+			writeDoc(t, dir, "content/features/F-0003/spec.md", "Ver [x]("+tc.link+").\n")
+			if err := store.SaveFeature(dir, store.Feature{ID: "F-0003", Title: "Viva", State: domain.StateCandidate}); err != nil {
+				t.Fatal(err)
+			}
+			target := filepath.Join(dir, filepath.FromSlash(tc.target))
+			if err := os.MkdirAll(target, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			broken := func(data []byte) (bool, []byte) {
+				t.Helper()
+				r := LoadReuse(data, "s")
+				p := r.Pass()
+				p.State(func() string { return "state-1" })
+				got, err := RunBases(dir, 0, 0, 0, nil, p)
+				if err != nil {
+					t.Fatal(err)
+				}
+				return slices.ContainsFunc(got, func(f Finding) bool { return f.Rule == RuleBrokenLink }), encodeReuse(t, r)
+			}
+			found, data := broken(nil)
+			if found {
+				t.Fatal("the target exists")
+			}
+			if err := os.Remove(target); err != nil {
+				t.Fatal(err)
+			}
+			if found, _ := broken(data); !found {
+				t.Fatal("the target is gone and the stored result still answers")
+			}
+		})
 	}
 }

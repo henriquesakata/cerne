@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -50,6 +51,7 @@ type fileMarks struct {
 type keptText struct {
 	State  string
 	Result textResult
+	still  func() bool // nil: taken from the file as it was
 }
 
 // maxTexts bounds Texts.
@@ -89,6 +91,7 @@ func (r *Reuse) Encode() ([]byte, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	out := r.kept
+	out.Texts = slices.DeleteFunc(slices.Clone(out.Texts), func(k keptText) bool { return k.still != nil && !k.still() })
 	if !r.docsUsed { // every pass had its whole result: nothing was dropped
 		out.Criteria, out.Cited, out.Decisions, out.Orders, out.Refs = r.old.Criteria, r.old.Cited, r.old.Decisions, r.old.Orders, r.old.Refs
 	}
@@ -110,38 +113,45 @@ type Pass struct {
 	needles string          // digest of this pass's needles
 	state   string          // identity of the files linted, "" when unknown
 	reused  int             // documents of a whole stored result
+	still   func() bool     // the files are still the ones state names
+
+	tree func() (string, error) // builds the files to lint, nil when they are there
+	has  func(rel string) bool  // whether tree would hold rel
 }
 
 // State names the files this pass lints, for a caller that can tell cheaply: an
-// equal state is equal files, so their whole textual result is reused.
-func (p *Pass) State(state string) {
-	if p != nil {
-		p.state = state
+// equal state is equal files, so their whole textual result is reused. state is
+// asked again before what was computed is kept, which it is not if the files
+// moved meanwhile. "" is a state nobody can name.
+func (p *Pass) State(state func() string) {
+	if p == nil {
+		return
 	}
+	named := state()
+	p.state, p.still = named, sync.OnceValue(func() bool { return state() == named })
 }
 
-// HasState reports whether State was given one.
-func (p *Pass) HasState() bool { return p != nil && p.state != "" }
+// HasState reports whether State was called.
+func (p *Pass) HasState() bool { return p != nil && p.still != nil }
 
-// Stored reports whether the textual result of the pass's state is kept, so
-// the pass will read no document.
-func (p *Pass) Stored(ignore []string) bool {
-	_, ok := p.stored(textKey(p, true, ignore))
-	return ok
+// Tree says the files to lint are not on disk yet: build makes them, and is
+// called only when nothing stored answers; has tells whether they would hold
+// rel, a path relative to their root.
+func (p *Pass) Tree(build func() (string, error), has func(rel string) bool) {
+	if p != nil {
+		p.tree, p.has = build, has
+	}
 }
 
 // textKey is the state plus what else decides the textual result.
 func textKey(p *Pass, looks bool, ignore []string) string {
-	if !p.HasState() {
+	if p == nil || p.state == "" {
 		return ""
 	}
 	return fmt.Sprintf("%s %t %q", p.state, looks, ignore)
 }
 
 func (p *Pass) stored(key string) (textResult, bool) {
-	if key == "" {
-		return textResult{}, false
-	}
 	p.r.mu.Lock()
 	defer p.r.mu.Unlock()
 	for _, t := range p.r.old.Texts {
@@ -152,18 +162,49 @@ func (p *Pass) stored(key string) (textResult, bool) {
 	return textResult{}, false
 }
 
-// text is compute, unless the whole result for these files is stored and every
-// linked base still answers the same.
-func (p *Pass) text(look func(base, id string) BaseRef, ignore []string, compute func(func(base, id string) BaseRef) (textResult, error)) (textResult, error) {
-	key := textKey(p, look != nil, ignore)
-	if key == "" {
-		return compute(look)
+// files is where the files of the pass are, building them when they are not.
+func (p *Pass) files(repoDir string) (string, error) {
+	if p == nil || p.tree == nil {
+		return repoDir, nil
 	}
-	t, ok := p.stored(key)
-	if ok && !slices.ContainsFunc(t.Looks, func(l lookedUp) bool { return refDigest(look(l.Base, l.ID)) != l.Ref }) {
-		p.reused = t.Docs
-		p.keepText(key, t)
-		return t, nil
+	return p.tree()
+}
+
+// holds reports whether every filesystem and linked-base answer t was computed
+// from is still the same.
+func (p *Pass) holds(t textResult, repoDir string, look func(base, id string) BaseRef) bool {
+	has := p.has
+	if has == nil {
+		has = func(rel string) bool {
+			_, err := os.Stat(filepath.Join(repoDir, filepath.FromSlash(rel)))
+			return err == nil
+		}
+	}
+	for rel, was := range t.Probes {
+		if has(rel) != was {
+			return false
+		}
+	}
+	return !slices.ContainsFunc(t.Looks, func(l lookedUp) bool { return refDigest(look(l.Base, l.ID)) != l.Ref })
+}
+
+// text is compute over the files of the pass, unless their whole result is
+// stored and holds.
+func (p *Pass) text(repoDir string, look func(base, id string) BaseRef, ignore []string, compute func(string, func(base, id string) BaseRef) (textResult, error)) (textResult, error) {
+	key := textKey(p, look != nil, ignore)
+	if key != "" {
+		if t, ok := p.stored(key); ok && p.holds(t, repoDir, look) {
+			p.reused = t.Docs
+			p.keepText(key, t, nil)
+			return t, nil
+		}
+	}
+	dir, err := p.files(repoDir)
+	if err != nil {
+		return textResult{}, err
+	}
+	if key == "" {
+		return compute(dir, look)
 	}
 	var looks []lookedUp
 	recording := look
@@ -174,10 +215,10 @@ func (p *Pass) text(look func(base, id string) BaseRef, ignore []string, compute
 			return ref
 		}
 	}
-	t, err := compute(recording)
+	t, err := compute(dir, recording)
 	if err == nil {
 		t.Looks, t.Docs = looks, len(p.docs)
-		p.keepText(key, t)
+		p.keepText(key, t, p.still)
 	}
 	return t, err
 }
@@ -186,25 +227,27 @@ func (p *Pass) text(look func(base, id string) BaseRef, ignore []string, compute
 // outside them, is kept: for a rule run beside the pass. Like the textual
 // result, compute must not depend on the day.
 func (p *Pass) Findings(name, extra string, compute func() ([]Finding, error)) ([]Finding, error) {
-	if !p.HasState() {
+	if p == nil || p.state == "" {
 		return compute()
 	}
 	key := fmt.Sprintf("%s %s %s", p.state, name, extra)
 	t, ok := p.stored(key)
+	var still func() bool
 	if !ok {
+		still = p.still
 		var err error
 		if t.Findings, err = compute(); err != nil {
 			return nil, err
 		}
 	}
-	p.keepText(key, t)
+	p.keepText(key, t, still)
 	return slices.Clone(t.Findings), nil // the caller sorts and marks what it gets
 }
 
-func (p *Pass) keepText(key string, t textResult) {
+func (p *Pass) keepText(key string, t textResult, still func() bool) {
 	p.r.mu.Lock()
 	defer p.r.mu.Unlock()
-	p.r.kept.Texts = append(p.r.kept.Texts, keptText{key, t})
+	p.r.kept.Texts = append(p.r.kept.Texts, keptText{key, t, still})
 }
 
 // Pass starts one pass.
@@ -325,6 +368,12 @@ func needleDigest(needles []needle) string {
 // fileMarks is the marks of the test file at path, read only when what r kept
 // is of another size, time or name; false when it cannot be read.
 func (r *Reuse) fileMarks(path, rel string, info fs.FileInfo) ([]TestMark, bool) {
+	if info.Mode()&fs.ModeSymlink != 0 { // the read follows it: so must the key
+		var err error
+		if info, err = os.Stat(path); err != nil {
+			return nil, false
+		}
+	}
 	var f fileMarks
 	stored := false
 	if r != nil {

@@ -1268,14 +1268,13 @@ func errataAckFromRx(text string, rx *regexp.Regexp, id string) int {
 //
 // names lists the backend files by base name (built lazily, once per run) to
 // suggest the path of a moved file.
-func linkFindings(repoDir string, d scannedDoc, text string, names func() map[string][]string) []Finding {
-	docDir := filepath.FromSlash(path.Dir(d.rel))
+func linkFindings(d scannedDoc, text string, exists func(rel string) bool, names func() map[string][]string) []Finding {
 	var findings []Finding
 	for _, r := range mdlink.Refs(text, false) {
 		clean, _, _ := strings.Cut(r.Target, "#")
 		// Any stat failure (not just fs.ErrNotExist) means the target is
 		// unreachable from the doc, e.g. characters invalid on the OS.
-		if _, err := os.Stat(filepath.Join(repoDir, docDir, filepath.FromSlash(clean))); err == nil {
+		if exists(path.Join(path.Dir(d.rel), filepath.ToSlash(clean))) {
 			continue
 		}
 		if brokenAcked(d, text, r) {

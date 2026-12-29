@@ -68,8 +68,9 @@ func SaveLintReuse(cfg project.Config, r *lint.Reuse) {
 }
 
 // BackendState names the files of the backend clone at repoDir: its commit
-// plus the content of whatever differs from it. git finds that without this
-// process reading a document. "" when repoDir is not a clone or git fails.
+// plus the content of whatever it does not settle. git finds that without this
+// process reading a document. "" when repoDir is not a clone, git fails or a
+// file there can change unseen.
 func BackendState(repoDir string) string {
 	if _, err := os.Stat(filepath.Join(repoDir, ".git")); err != nil {
 		return "" // git would answer for a repository above it
@@ -78,7 +79,7 @@ func BackendState(repoDir string) string {
 	if err != nil {
 		return ""
 	}
-	changes, err := gitback.WorktreeChanges(repoDir)
+	changes, err := gitback.FilesAside(repoDir)
 	if err != nil {
 		return ""
 	}

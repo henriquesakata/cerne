@@ -176,3 +176,30 @@ func TestLintReuseBackendState(t *testing.T) {
 		t.Fatalf("no clone, no state: %q", state)
 	}
 }
+
+// F-0777 crit. 2: a file git ignores is still a file the lint reads, and a
+// symlink answers with a target git does not watch.
+func TestLintReuseStateSeesWhatGitHides(t *testing.T) {
+	repoDir, _, _ := newFeatureBackend(t)
+	write := func(rel, body string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(repoDir, rel), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(".gitignore", "*.tmp\n")
+	before := BackendState(repoDir)
+	write("x.tmp", "one")
+	if state := BackendState(repoDir); state == "" || state == before {
+		t.Fatalf("an ignored file must change the state: %q", state)
+	}
+	if err := os.Symlink(t.TempDir(), filepath.Join(repoDir, "elsewhere")); err != nil {
+		t.Skip("no symlinks here:", err)
+	}
+	if _, err := gitback.CommitAndPush(repoDir, "a link"); err != nil {
+		t.Fatal(err)
+	}
+	if state := BackendState(repoDir); state != "" {
+		t.Fatalf("a backend with a symlink has no state: %q", state)
+	}
+}

@@ -250,3 +250,30 @@ func TestLintReuseSeesEveryKindOfChange(t *testing.T) {
 		t.Fatalf("another edit must be linted:\n%s", out)
 	}
 }
+
+// F-0777 crit. 2, 4: a linked base that answers otherwise makes push --dry-run
+// lint the edited tree again: what is stored for an edit comes from a tree
+// that has the edit, never from the backend without it.
+func TestLintReuseDryRunWhenTheLinkedBaseChanges(t *testing.T) {
+	reader, plat := citedBase(t, "plat:N-9001\n")
+	reader.save(t, func() error {
+		return store.SaveFeature(reader.repo, store.Feature{ID: "F-0001", Title: "Viva", State: domain.StateCandidate, Facets: []string{"code"}, CreatedAt: time.Now(), UpdatedAt: time.Now()})
+	}, writeIn(reader.repo, "content/features/F-0001/spec.md", "---\ncerne_id: F-0001\n---\n\n# F-0001\n\nplat:N-9001\n"))
+	reader.ok(t, "backend", "link", "plat", plat.origin)
+	reader.ok(t, "pull")
+	found, _ := filepath.Glob(filepath.Join(reader.dir, ".docs", "current", "features", "F-0001-*", "spec.md"))
+	if len(found) != 1 {
+		t.Fatalf("specs of F-0001: %v", found)
+	}
+	mustWrite(t, found[0], "---\ncerne_id: F-0001\n---\n\n# F-0001\n\nplat:N-9001\nVer [x](./novo.md).\n")
+	dryRun := func() string { return run(t, reader.dir, "push", "--dry-run") }
+	if out := dryRun(); !strings.Contains(out, "novo.md") {
+		t.Fatalf("the edit's broken link:\n%s", out)
+	}
+	reader.ok(t, "backend", "unlink", "plat")
+	for i := range 2 {
+		if out := dryRun(); !strings.Contains(out, "novo.md") || !strings.Contains(out, "base plat is not linked") {
+			t.Fatalf("run %d after the base changed its answer:\n%s", i+1, out)
+		}
+	}
+}

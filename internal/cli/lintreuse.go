@@ -5,7 +5,10 @@ import (
 	"encoding/hex"
 	"fmt"
 	"io"
+	"os"
 	"path/filepath"
+	"slices"
+	"strings"
 
 	"github.com/spf13/cobra"
 
@@ -139,25 +142,32 @@ func (p *lintPasses) report(label string, pass *lint.Pass) {
 
 // dryRunLint is the lint of the tree with the local edits, for push --dry-run.
 // An equal backend and equal edits have their textual result stored, and then
-// the tree is not even built (F-0777).
+// the tree is not even built (F-0777). Whatever is computed, is computed on the
+// tree.
 func dryRunLint(ctx projCtx) ([]lint.Finding, error) {
 	reuse := openLintReuse(ctx.cfg)
+	if reuse == nil {
+		reuse = lint.LoadReuse(nil, "") // the pass still has to carry the tree
+	}
 	pass := reuse.Pass()
-	root := ctx.repoDir
-	state, err := stagedState(ctx)
+	_, edited, err := stagedState(ctx)
 	if err != nil {
 		return nil, err
 	}
-	pass.State(state)
-	if state == "" || !pass.Stored(ctx.cfg.SourceIgnore()) {
-		staged, _, cleanup, err := stagedLintRoot(ctx.repoDir, ctx.projDir, false)
-		if err != nil {
-			return nil, err
+	pass.State(func() string {
+		state, _, _ := stagedState(ctx) // unreadable now: no state, nothing kept
+		return state
+	})
+	cleanup := func() {}
+	defer func() { cleanup() }()
+	pass.Tree(func() (string, error) {
+		root, _, done, err := stagedLintRoot(ctx.repoDir, ctx.projDir, false)
+		if err == nil {
+			cleanup = done
 		}
-		defer cleanup()
-		root = staged
-	}
-	findings, err := projectLint(root, ctx.projDir, ctx.cfg, pass)
+		return root, err
+	}, stagedHolds(ctx.repoDir, edited))
+	findings, err := projectLint(ctx.repoDir, ctx.projDir, ctx.cfg, pass)
 	if err == nil {
 		app.SaveLintReuse(ctx.cfg, reuse)
 	}
@@ -165,26 +175,45 @@ func dryRunLint(ctx projCtx) ([]lint.Finding, error) {
 }
 
 // stagedState names what the staged tree would hold: the backend's state and
-// every local edit over it; "" when the backend's state is unknown.
-func stagedState(ctx projCtx) (string, error) {
+// every local edit over it, whose backend paths it returns; "" when the
+// backend's state is unknown.
+func stagedState(ctx projCtx) (string, []string, error) {
 	backend := app.BackendState(ctx.repoDir)
-	if backend == "" {
-		return "", nil
-	}
 	manifest, err := project.LoadManifest(ctx.projDir)
 	if err != nil {
-		return "", err
+		return "", nil, err
 	}
 	docs, err := collectChangedDocs(ctx.repoDir, filepath.Join(ctx.projDir, ".docs"), manifest, io.Discard)
 	if err != nil {
-		return "", err
+		return "", nil, err
 	}
 	h := sha256.New()
 	fmt.Fprintf(h, "staged %s\n", backend)
+	var edited []string
 	for _, d := range docs {
 		if d.refused == nil {
+			edited = append(edited, d.backendRel)
 			fmt.Fprintf(h, "%q %x\n", d.backendRel, sha256.Sum256(d.body))
 		}
 	}
-	return hex.EncodeToString(h.Sum(nil)), nil
+	if backend == "" {
+		return "", edited, nil
+	}
+	return hex.EncodeToString(h.Sum(nil)), edited, nil
+}
+
+// stagedHolds answers whether the staged tree of edited would hold rel, without
+// building it: an edit, or what stagedLintRoot copies from the clone.
+func stagedHolds(repoDir string, edited []string) func(rel string) bool {
+	return func(rel string) bool {
+		if slices.ContainsFunc(edited, func(e string) bool { return e == rel || strings.HasPrefix(e, rel+"/") }) {
+			return true
+		}
+		top, _, _ := strings.Cut(rel, "/")
+		if rel != "." && filepath.IsLocal(rel) && top != "project.json" && !slices.Contains(stagedSubtrees, top) {
+			return false
+		}
+		_, err := os.Stat(filepath.Join(repoDir, filepath.FromSlash(rel)))
+		return err == nil
+	}
 }
