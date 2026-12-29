@@ -120,7 +120,7 @@ func TestBugVerifyConfirmedApproves(t *testing.T) {
 		t.Errorf("backend commits %s → %s, want one", before, after)
 	}
 	files := gitOut(t, origin, "show", "--name-only", "--format=", "main")
-	for _, want := range []string{"content/artifacts/" + id + "/bug-check-", "content/features/" + id, "events/"} {
+	for _, want := range []string{"content/artifacts/" + id + "/bug-check-", "content/approved/" + id + "/spec.md", "events/"} {
 		if !strings.Contains(files, want) {
 			t.Errorf("the commit lacks %s:\n%s", want, files)
 		}
