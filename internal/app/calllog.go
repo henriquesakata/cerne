@@ -54,6 +54,9 @@ type CallRecord struct {
 	// Millis zero is a line written before the measure.
 	Millis int64 `json:"ms,omitempty"`
 	Bytes  int64 `json:"bytes,omitempty"`
+	// Background is a call of a process nobody waited on as their own work
+	// (project.BackgroundEnv): it is in no card's time or size.
+	Background bool `json:"bg,omitempty"`
 }
 
 // failed is a call that went wrong: a findings exit ran and answered, so it is

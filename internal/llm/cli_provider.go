@@ -16,6 +16,8 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"github.com/henriquesakata/cerne/internal/project"
 )
 
 // ModeClaudeCLI is the provider mode that shells to the Claude Code CLI
@@ -204,6 +206,7 @@ func execRun(ctx context.Context, dir, name string, args []string, stdin string)
 func agentRun(ctx context.Context, dir, name string, args []string, stdin string) (string, string, error) {
 	extra, _ := ctx.Value(envKey{}).([]string)
 	env := append(append(os.Environ(), extra...), "CERNE_ACTOR=agent", DenyLifecycleEnv+"=1")
+	env = project.Backgrounded(env)
 	return execRunEnv(ctx, dir, name, args, stdin, env)
 }
 

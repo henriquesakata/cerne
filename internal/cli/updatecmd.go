@@ -478,6 +478,8 @@ func brewUpgrade(out, errOut io.Writer, resolved string) (part, string) {
 func reexecFiles(cmd *cobra.Command, newExe, projDir string) error {
 	c := exec.Command(newExe, "update", "--files-only", "--dir", projDir)
 	c.Stdout, c.Stderr = forChild(cmd.OutOrStdout()), forChild(cmd.ErrOrStderr())
+	// its time is inside this update's, or nobody's when cerne ui ran it
+	c.Env = project.Backgrounded(os.Environ())
 	if err := c.Run(); err != nil {
 		return fmt.Errorf("cerne update: the new binary (%s) did not finish renewing the project files (%v) — run: cerne update", newExe, err)
 	}

@@ -91,3 +91,17 @@ func TestCallUsageReadsOldAndNewLines(t *testing.T) {
 		t.Fatalf("by command = %+v", st.ByCommand)
 	}
 }
+
+// F-0781 crit. 4, 6: what a background process took and wrote is not the card's,
+// and is no unmeasured call either.
+func TestCerneUseLeavesBackgroundCallsOut(t *testing.T) {
+	got := timedLog(t,
+		CallRecord{Command: "compile", Millis: 100, Bytes: 10},
+		CallRecord{Command: "compile", Millis: 900_000, Bytes: 5000, Background: true},
+		CallRecord{Command: "update", Background: true},
+	)
+	want := map[string]cost.CerneCommand{"compile": {Calls: 1, CerneSpent: spent(100, 10)}}
+	if got.Calls != 3 || !reflect.DeepEqual(got.ByCommand, want) || !reflect.DeepEqual(got.Total, spent(100, 10)) || got.Unmeasured != 0 {
+		t.Fatalf("calls = %d, by command = %+v, total = %+v, unmeasured = %d", got.Calls, got.ByCommand, got.Total, got.Unmeasured)
+	}
+}

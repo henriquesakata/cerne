@@ -136,7 +136,7 @@ func recordCall(cmd *cobra.Command, err error, args []string, took time.Duration
 		return
 	}
 	rec := app.CallRecord{TS: time.Now(), Command: path, Channel: channel, Actor: actor, OK: err == nil, Session: app.ClaudeSession(),
-		Millis: max(took.Milliseconds(), 1), Bytes: written}
+		Millis: max(took.Milliseconds(), 1), Bytes: written, Background: os.Getenv(project.BackgroundEnv) != ""}
 	cmd.Flags().Visit(func(f *pflag.Flag) { rec.Flags = append(rec.Flags, f.Name) })
 	if err != nil {
 		rec.Class, rec.Word, rec.Suggestion = classifyCall(cmd, err)

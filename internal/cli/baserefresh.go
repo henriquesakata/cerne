@@ -127,6 +127,7 @@ func baseRefreshCmd(exe, projDir, name string, log *os.File) *exec.Cmd {
 	c.Stdin = nil // /dev/null
 	c.Stdout = log
 	c.Stderr = log
+	c.Env = project.Backgrounded(os.Environ())
 	return c
 }
 

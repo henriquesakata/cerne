@@ -140,7 +140,7 @@ var EndlessCommands = map[string]bool{
 // addSpent sums a call's time and bytes on its command and on the card. A call
 // with no time was logged before the measure: it is counted as left out.
 func addSpent(out *cost.CerneUse, c CallRecord) {
-	if EndlessCommands["cerne "+c.Command] {
+	if c.Background || EndlessCommands["cerne "+c.Command] {
 		return
 	}
 	if out.ByCommand == nil {

@@ -1399,6 +1399,7 @@ func runBounded(c *exec.Cmd, timeout time.Duration, lockPath string) ([]byte, er
 func wikiCompileCmd(exe, projDir string) *exec.Cmd {
 	c := exec.Command(exe, "compile", "--dir", projDir)
 	c.Dir = projDir
+	c.Env = project.Backgrounded(os.Environ())
 	c.SysProcAttr = ownProcessGroup()
 	return c
 }
