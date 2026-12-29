@@ -151,11 +151,16 @@ func dryRunLint(ctx projCtx) ([]lint.Finding, error) {
 		reuse = lint.LoadReuse(nil, "") // the pass still has to carry the tree
 	}
 	pass := reuse.Pass()
-	_, edited, err := stagedState(ctx)
+	named, edited, err := stagedState(ctx)
 	if err != nil {
 		return nil, err
 	}
+	asked := false
 	pass.State(func() string {
+		if !asked { // the first answer is the one just computed
+			asked = true
+			return named
+		}
 		state, _, _ := stagedState(ctx) // unreadable now: no state, nothing kept
 		return state
 	})
