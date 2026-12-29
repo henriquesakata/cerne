@@ -153,8 +153,8 @@ func TestAboutPackMarksAPartialAnswer(t *testing.T) {
 	}
 }
 
-// F-0774 crit. 3: apart, up to three delivered cards, no epic, none still in
-// development.
+// F-0774 crit. 3: apart, up to three delivered cards per question, no epic,
+// none still in development.
 func TestAboutPackShowsDeliveredCards(t *testing.T) {
 	p := aboutOf(t, aboutRepo(t), "sourdough proofing")
 	var ids []string
@@ -430,5 +430,39 @@ func TestAboutCardLinePrintsOnlyMeasures(t *testing.T) {
 		if got := cardLine(p); got != c.want {
 			t.Errorf("line = %q, want %q", got, c.want)
 		}
+	}
+}
+
+// F-0774 crit. 3: up to three delivered cards per question, each card once,
+// the best of each question first, then the seconds and the thirds; a card two
+// questions rank takes one place, and the later one takes its next.
+func TestAboutPackTakesThreeCardsPerQuestion(t *testing.T) {
+	r := aboutRepo(t, func(o linkedOwner) {
+		now := time.Now().UTC()
+		for i, what := range []string{"report", "timer", "alarm", "sensor"} {
+			id, title := fmt.Sprintf("F-%04d", 11+i), "Croissant lamination "+what
+			if err := store.SaveFeature(o.clone, store.Feature{ID: id, Title: title, State: domain.StateDone, CreatedAt: now, UpdatedAt: now}); err != nil {
+				o.t.Fatal(err)
+			}
+			o.write("content/features/"+id+"/spec.md", "# "+title+"\n\n## Problem\n\nButter melts.\n")
+		}
+	})
+	cards := func(questions ...string) (ids []string) {
+		for _, c := range aboutOf(t, r, questions...).Cards {
+			ids = append(ids, c.ID)
+		}
+		return ids
+	}
+	const dough, butter, melting = "sourdough proofing", "croissant lamination", "croissant lamination butter"
+	a, b := cards(dough), cards(butter)
+	if len(a) != 3 || len(b) != 3 {
+		t.Fatalf("alone: %v, %v", a, b)
+	}
+	if got, want := cards(dough, butter), []string{a[0], b[0], a[1], b[1], a[2], b[2]}; !slices.Equal(got, want) {
+		t.Errorf("two subjects = %v, want %v", got, want)
+	}
+	got := cards(butter, melting)
+	if len(got) != 4 || got[0] != b[0] || got[2] != b[1] || got[3] != b[2] || slices.Contains(b, got[1]) {
+		t.Errorf("shared cards = %v, best of %q = %v", got, butter, b)
 	}
 }

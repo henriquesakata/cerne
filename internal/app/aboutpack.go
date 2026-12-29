@@ -1,10 +1,8 @@
 package app
 
 import (
-	"cmp"
 	"errors"
 	"fmt"
-	"maps"
 	"slices"
 	"strings"
 	"sync"
@@ -88,7 +86,7 @@ const (
 	// aboutGroup is how much of the group in force is asked for, so that the
 	// kinds the package leaves out take none of the aboutItems places.
 	aboutGroup = 20
-	// aboutCardMax caps the delivered cards.
+	// aboutCardMax caps the delivered cards of one question.
 	aboutCardMax = 3
 	// aboutListed is how much of a search's list is read for delivered cards.
 	aboutListed = 50
@@ -379,9 +377,9 @@ func aboutItem(repoDir string, r index.EntityResult, gist func(string) string) A
 	return it
 }
 
-// aboutCards is up to aboutCardMax delivered cards among what the searches
-// list: those more questions find first, then the best placed. No epic. It
-// fails open: with no cards read, the package goes on without them.
+// aboutCards is up to aboutCardMax delivered cards per question, each card
+// once: the best of each question first, then the seconds, then the thirds. No
+// epic. It fails open: with no cards read, the package goes on without them.
 func aboutCards(repoDir string, found []aboutFound) []AboutCard {
 	feats, err := store.LoadAllFeatures(repoDir)
 	if err != nil {
@@ -391,36 +389,30 @@ func aboutCards(repoDir string, found []aboutFound) []AboutCard {
 	for _, f := range feats {
 		delivered[f.ID] = (f.State == domain.StateImplemented || f.State == domain.StateDone) && !lint.IsEpic(f.ID, feats)
 	}
-	type hit struct {
-		id           string
-		times, place int
-	}
-	hits := map[string]*hit{}
-	for _, f := range found {
-		for place, r := range f.listed {
-			if !delivered[r.EntityID] || !r.HoldsMost() {
+	events, _ := store.ReadEvents(repoDir) // none: the lines carry no measure
+	facts, notes := newEventFacts(events), activeNotes(repoDir)
+	taken := map[string]bool{}
+	perQuestion := make([][]AboutCard, len(found))
+	for q, f := range found {
+		for _, r := range f.listed {
+			if len(perQuestion[q]) == aboutCardMax {
+				break
+			}
+			if !delivered[r.EntityID] || !r.HoldsMost() || taken[r.EntityID] {
 				continue
 			}
-			h := hits[r.EntityID]
-			if h == nil {
-				h = &hit{id: r.EntityID, place: place}
-				hits[r.EntityID] = h
+			if p, err := precedentIn(repoDir, r.EntityID, facts, notes); err == nil { // a card that cannot be read is no precedent
+				taken[r.EntityID] = true
+				perQuestion[q] = append(perQuestion[q], AboutCard{ID: p.ID, Line: plainLine(cardLine(p))})
 			}
-			h.times, h.place = h.times+1, min(h.place, place)
 		}
 	}
-	ranked := slices.SortedFunc(maps.Values(hits), func(a, b *hit) int {
-		return cmp.Or(cmp.Compare(b.times, a.times), cmp.Compare(a.place, b.place), strings.Compare(a.id, b.id))
-	})
-	events, _ := store.ReadEvents(repoDir) // none: the measures say not measured
-	facts, notes := newEventFacts(events), activeNotes(repoDir)
 	var out []AboutCard
-	for _, h := range ranked {
-		if len(out) == aboutCardMax {
-			break
-		}
-		if p, err := precedentIn(repoDir, h.id, facts, notes); err == nil { // a card that cannot be read is no precedent
-			out = append(out, AboutCard{ID: p.ID, Line: plainLine(cardLine(p))})
+	for place := range aboutCardMax {
+		for _, cards := range perQuestion {
+			if place < len(cards) {
+				out = append(out, cards[place])
+			}
 		}
 	}
 	return out
