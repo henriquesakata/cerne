@@ -88,6 +88,8 @@ const (
 	// aboutGroup is how much of the group in force is asked for, so that the
 	// kinds the package leaves out take none of the aboutItems places.
 	aboutGroup = 20
+	// aboutCardMax caps the delivered cards.
+	aboutCardMax = 3
 	// aboutListed is how much of a search's list is read for delivered cards.
 	aboutListed = 50
 )
@@ -377,7 +379,7 @@ func aboutItem(repoDir string, r index.EntityResult, gist func(string) string) A
 	return it
 }
 
-// aboutCards is up to precedentMax delivered cards among what the searches
+// aboutCards is up to aboutCardMax delivered cards among what the searches
 // list: those more questions find first, then the best placed. No epic. It
 // fails open: with no cards read, the package goes on without them.
 func aboutCards(repoDir string, found []aboutFound) []AboutCard {
@@ -414,7 +416,7 @@ func aboutCards(repoDir string, found []aboutFound) []AboutCard {
 	facts, notes := newEventFacts(events), activeNotes(repoDir)
 	var out []AboutCard
 	for _, h := range ranked {
-		if len(out) == precedentMax {
+		if len(out) == aboutCardMax {
 			break
 		}
 		if p, err := precedentIn(repoDir, h.id, facts, notes); err == nil { // a card that cannot be read is no precedent
