@@ -269,6 +269,8 @@ func TestNoSentenceOfTheSkillBeforeF0675IsLost(t *testing.T) {
 // start, with the reason: a sentence changed on purpose is listed here in the
 // commit that changes it. Every other moved sentence is carried whole.
 var f0675Rewritten = []string{
+	// F-0778: only an open feature prints the document of its stage.
+	"`.docs/CONTEXT.md` maps what is live and the note components; reading a feature prints",
 	// F-0770: the close takes the result with --file, so no push before it.
 	"5. **Result** — `cerne feature start` scaffolds `result.md`",
 	// F-0769: the channel verbs left the list.
