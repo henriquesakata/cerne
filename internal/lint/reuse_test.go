@@ -287,3 +287,59 @@ func TestReuseAsksTheFilesystemAgain(t *testing.T) {
 		})
 	}
 }
+
+// F-0777 crit. 4: every rule the day decides is judged on each call, over a
+// stored textual result: only the entities' dates move, never the state.
+func TestReuseJudgesEveryTimeRuleOnEachCall(t *testing.T) {
+	dir := t.TempDir()
+	entities := func(at time.Time) {
+		t.Helper()
+		for _, err := range []error{
+			store.SaveFeature(dir, store.Feature{ID: "F-0001", Title: "Sem spec", State: domain.StateCandidate, CreatedAt: at, UpdatedAt: at}),
+			store.SaveFeature(dir, store.Feature{ID: "F-0002", Title: "Pronta", State: domain.StateImplemented, CreatedAt: at, UpdatedAt: at}),
+			store.SaveDecision(dir, store.Decision{ID: "D-0001", Title: "Sem uso", State: domain.DecisionActive, CreatedAt: at, UpdatedAt: at}),
+			store.SaveNote(dir, store.Note{ID: "N-0001", Title: "Sem revisão", State: domain.NoteActive, CreatedAt: at}),
+			store.SaveWork(dir, store.Work{ID: "W-0001", Title: "Parado", State: domain.WorkActive, CreatedAt: at, UpdatedAt: at}),
+			store.SavePending(dir, store.Pending{ID: "P-0001", Title: "Antiga", State: domain.PendingOpen, CreatedAt: at}),
+			store.SaveCaveat(dir, store.Caveat{ID: "CV-0001", Title: "Vence", Until: at.AddDate(0, 0, 30).Format(time.DateOnly), State: domain.CaveatActive, CreatedAt: at, UpdatedAt: at}),
+		} {
+			if err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	run := func(data []byte) (map[string]bool, []byte) {
+		t.Helper()
+		r := LoadReuse(data, "s")
+		p := r.Pass()
+		p.State(func() string { return "state-1" })
+		found, err := RunBases(dir, 1, 1, 1, nil, p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		rules := map[string]bool{}
+		for _, f := range found {
+			rules[f.Rule] = true
+		}
+		return rules, encodeReuse(t, r)
+	}
+	writeDoc(t, dir, "content/features/F-0003/spec.md", "Segue D-0001.\n")
+	if err := store.SaveFeature(dir, store.Feature{ID: "F-0003", Title: "Largada", State: domain.StateRejected}); err != nil {
+		t.Fatal(err)
+	}
+	timed := []string{RuleStaleCandidate, RuleStaleReady, RuleStaleDecision, RuleReviewDue, RuleStaleWork, RuleStalePending, RuleOverdueCaveat}
+	entities(time.Now().UTC())
+	rules, data := run(nil)
+	for _, rule := range timed {
+		if rules[rule] {
+			t.Fatalf("%s fires on what was just created: %v", rule, rules)
+		}
+	}
+	entities(time.Now().UTC().AddDate(-2, 0, 0))
+	rules, _ = run(data)
+	for _, rule := range timed {
+		if !rules[rule] {
+			t.Errorf("%s was not judged again: %v", rule, rules)
+		}
+	}
+}
