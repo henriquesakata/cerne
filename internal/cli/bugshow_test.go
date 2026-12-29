@@ -13,17 +13,17 @@ func TestShowApprovedByCheck(t *testing.T) {
 	mustVerify(t, projDir, id, "confirmed", fromSpec...)
 	file := loadCard(t, repoDir, id).ApprovedCheck
 	const line = "approved: by an independent check ("
-	wantAll(t, "show", run(t, "show", id, "--dir", projDir), line+file+")")
+	wantAll(t, "show", runOK(t, "show", id, "--dir", projDir), line+file+")")
 
 	body := strings.Replace(bugSpec(t, repoDir, id), "breaks at save", "breaks at save, twice", 1)
-	run(t, "feature", "spec", id, "--file", writeBodyFile(t, body), "--dir", projDir)
+	runOK(t, "feature", "spec", id, "--file", writeBodyFile(t, body), "--dir", projDir)
 	t.Setenv("CERNE_ACTOR", "human")
-	run(t, "feature", "approve", id, "--dir", projDir)
-	wantNone(t, "show after a person's re-approval", run(t, "show", id, "--dir", projDir), line)
+	runOK(t, "feature", "approve", id, "--dir", projDir)
+	wantNone(t, "show after a person's re-approval", runOK(t, "show", id, "--dir", projDir), line)
 
 	t.Setenv("CERNE_ACTOR", "agent")
 	other := agentBug(t, projDir, "Load hangs", "--force")
 	mustVerify(t, projDir, other, "confirmed", fromSpec...)
-	run(t, "feature", "revert", other, "--reason", "no", "--dir", projDir)
-	wantNone(t, "show after the revert", run(t, "show", other, "--dir", projDir), line)
+	runOK(t, "feature", "revert", other, "--reason", "no", "--dir", projDir)
+	wantNone(t, "show after the revert", runOK(t, "show", other, "--dir", projDir), line)
 }

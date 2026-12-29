@@ -122,6 +122,12 @@ const baseIDPattern = `^([a-z][a-z0-9-]*:)?[A-Z]+-\d{4,}$`
 
 var baseIDRe = regexp.MustCompile(baseIDPattern)
 
+// showIDPattern also takes an id of the project a promoted note came from
+// (origin:N-0006), which show answers by saying whose it is (F-0791).
+const showIDPattern = `^([a-z][a-z0-9-]*:)?(origin:([a-z][a-z0-9-]*:)*)?[A-Z]+-\d{4,}$`
+
+var showIDRe = regexp.MustCompile(showIDPattern)
+
 // baseNameRe is the name of a linked base, as the id pattern takes it.
 var baseNameRe = regexp.MustCompile(`^[a-z][a-z0-9-]*$`)
 
@@ -282,9 +288,9 @@ func addProjectTools(s *sdk.Server, exec Exec, write bool) {
 			return args, nil
 		})
 	add(s, g, exec, "show", "Read one entity by id: its metadata and its documents.",
-		func(p map[string]*jsonschema.Schema) { p["id"].Pattern = baseIDPattern },
+		func(p map[string]*jsonschema.Schema) { p["id"].Pattern = showIDPattern },
 		func(in showArgs) ([]string, error) {
-			if !baseIDRe.MatchString(in.ID) {
+			if !showIDRe.MatchString(in.ID) {
 				return nil, fmt.Errorf("id %q is not a cerne id (e.g. F-0363): %w", in.ID, ErrBadArgument)
 			}
 			return []string{"show", in.ID, "--json"}, nil

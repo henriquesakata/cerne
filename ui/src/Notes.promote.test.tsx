@@ -165,6 +165,31 @@ describe('Notes: promote to a linked base', () => {
   })
 })
 
+// F-0791 crit. 6, 12: the ids that go marked and the files nobody can open are
+// two lines, and a line the mark takes past the cap is said in the screen's words.
+describe('Notes: whose ids a promoted note cites', () => {
+  const open = async (r: PromoteRow) => {
+    vi.mocked(promoteTable).mockResolvedValue({ ok: true, table: { base: 'plat', rows: [r] } })
+    render(<Notes />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Levar a uma base ligada' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Ver a tabela' }))
+  }
+
+  it('separates the ids from the files', async () => {
+    await open({ ...row, refusals: [], similar: [], origin_ids: ['N-0006', 'outra:N-0001'] })
+    await screen.findByText("ids que não são da base, gravados como: origin:N-0006 · origin:outra:N-0001")
+    expect(screen.getByText('arquivos e imagens que ninguém da base abre: scripts/run.sh')).toBeInTheDocument()
+  })
+
+  it.each([
+    ['gist_too_long', /com origin: na frente dos ids, o resumo passa a ter 167 caracteres/],
+    ['question_too_long', /com origin: na frente dos ids, uma pergunta passa a ter 167 caracteres/],
+  ])('says why %s is refused', async (code, why) => {
+    await open({ ...row, refusals: [{ code, values: { id: 'N-0001', runes: '167' }, text: 'x', force: false }] })
+    await screen.findByText(why)
+  })
+})
+
 // F-0767 crit. 10, 14: the note's page says where the rule went, under today's
 // name, and on a base's note where it came from.
 describe('NoteDetail: linked bases', () => {
