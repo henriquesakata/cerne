@@ -18,11 +18,20 @@ import (
 // reuseSentinel is a word only document bodies hold.
 const reuseSentinel = "quokka"
 
-// reusedProject is a pulled project over a throwaway backend with 300 delivered
-// cards, the notes, references and decisions the costly rules read, one live
-// card to edit and an epic with a task. lines is the length of the long
-// documents: short for what only compares outputs, so it also runs under -race.
-func reusedProject(t *testing.T, lines int) (projDir, repoDir string) {
+// testFile writes a test file of the project that marks criteria of card id,
+// with lines of code after the mark.
+func testFile(t *testing.T, projDir, id, crits string, lines int) {
+	t.Helper()
+	code := strings.Repeat("\tif got := run(); got != want { t.Fatalf(\"%s\", got) }\n", lines)
+	mustWriteAt(t, filepath.Join(projDir, "pkg", id+"_test.go"), "// "+id+" crit. "+crits+"\npackage pkg\n"+code)
+}
+
+// reusedProject is a pulled project over a throwaway backend with cards
+// delivered cards, each with its test file and most with an erratum, the notes,
+// references and decisions the costly rules read, one live card to edit and an
+// epic with a task. lines is the length of the long documents: short for what
+// only compares outputs, so it also runs under -race.
+func reusedProject(t *testing.T, cards, lines int) (projDir, repoDir string) {
 	t.Helper()
 	projDir, _, repoDir = setupProject(t)
 	now := time.Now().UTC()
@@ -35,11 +44,13 @@ func reusedProject(t *testing.T, lines int) (projDir, repoDir string) {
 		}
 	}
 	doc := func(rel, content string) { writeBackendDoc(t, repoDir, rel, content) }
-	for i := 1; i <= 300; i++ {
+	for i := 1; i <= cards; i++ {
 		id := fmt.Sprintf("F-%04d", i)
 		feature(store.Feature{ID: id, Title: "Entrega " + id, State: domain.StateDone})
-		if err := store.AppendEvent(repoDir, domain.Event{EntityID: id, Type: "feature.completed", At: now}); err != nil {
-			t.Fatal(err)
+		for _, event := range []string{"feature.started", "feature.completed"} {
+			if err := store.AppendEvent(repoDir, domain.Event{EntityID: id, Type: event, At: now}); err != nil {
+				t.Fatal(err)
+			}
 		}
 		doc("content/features/"+id+"/spec.md", body(id, "## Objetivo e critérios de aceitação\n\n1. Um.\n2. Dois.\n\n"+prose))
 		doc("content/features/"+id+"/plan.md", body(id, "## Passos\n\n"+id+"\n"))
@@ -47,6 +58,12 @@ func reusedProject(t *testing.T, lines int) (projDir, repoDir string) {
 		if i%50 == 0 {
 			cites = "critério 1: teste.\n" // the old debt: no evidence for 2
 		}
+		doc("content/errata/"+id+".md", body(id, "## errata\n\n"+prose))
+		crits := "1, 2"
+		if i%70 == 0 {
+			crits = "1" // old debt: criterion 2 without a test
+		}
+		testFile(t, projDir, id, crits, lines*5)
 		doc("content/features/"+id+"/result.md", body(id, "## Aceitação\n\n"+cites+"\n"+prose+"\n## Gauntlet\n\nBarra: não aplicável (refactor)\n"))
 	}
 	for i := 1; i <= 100; i++ {
@@ -121,7 +138,7 @@ func run(t *testing.T, projDir string, args ...string) string {
 // reuse off, filling the store and reading it, and the store holds no document
 // text.
 func TestLintReuseSameOutputInEveryForm(t *testing.T) {
-	projDir, _ := reusedProject(t, 3)
+	projDir, _ := reusedProject(t, 300, 3)
 	editSpec(t, projDir)
 	on := openLintReuse
 	off := func(project.Config) *lint.Reuse { return nil }
@@ -173,7 +190,7 @@ func reuseCounts(out string) map[string][2]string {
 // F-0777 crit. 2, 9: an edited document is the only one checked again and its
 // finding shows in the next call, with no cleaning command.
 func TestLintReuseChecksTheEditedDocumentAgain(t *testing.T) {
-	projDir, repoDir := reusedProject(t, 3)
+	projDir, repoDir := reusedProject(t, 300, 3)
 	first := run(t, projDir, "lint", "--verbose")
 	if c := reuseCounts(first)[""]; c[0] == "0" || c[1] != "0" {
 		t.Fatalf("first call: %v\n%s", c, first)
@@ -196,12 +213,40 @@ func TestLintReuseChecksTheEditedDocumentAgain(t *testing.T) {
 // F-0777 crit. 5, 9: with the store full, lint --staged checks nothing in the
 // base pass and only the edited document in the tree pass.
 func TestLintReuseStagedPassesShareTheStore(t *testing.T) {
-	projDir, _ := reusedProject(t, 3)
+	projDir, _ := reusedProject(t, 300, 3)
 	run(t, projDir, "lint")
 	editSpec(t, projDir)
 	out := run(t, projDir, "lint", "--staged", "--verbose")
 	got := reuseCounts(out)
 	if got["(backend copy)"][0] != "0" || got["(backend copy)"][1] == "0" || got["(with your edits)"][0] != "1" {
 		t.Fatalf("counts per pass: %v\n%s", got, out)
+	}
+}
+
+// F-0777 crit. 2: a changed test file is read again, and so is what depends on
+// it; an edit of the backend not yet committed is seen; and another local edit
+// is linted by push --dry-run, not the one stored before.
+func TestLintReuseSeesEveryKindOfChange(t *testing.T) {
+	projDir, repoDir := reusedProject(t, 40, 3)
+	run(t, projDir, "lint")
+	testFile(t, projDir, "F-0007", "1", 1)
+	if out := run(t, projDir, "lint"); !strings.Contains(out, `marked "F-0007 crit. 2"`) {
+		t.Fatalf("the criterion whose mark left the test file is missing:\n%s", out)
+	}
+	writeBackendDoc(t, repoDir, "content/features/F-0009/result.md", "---\ncerne_id: F-0009\n---\n\n## Aceitação\n\nsem prova.\n")
+	if out := run(t, projDir, "lint"); !strings.Contains(out, "content/features/F-0009/result.md") {
+		t.Fatalf("an uncommitted edit of the backend is not seen:\n%s", out)
+	}
+	commitBackend(t, repoDir)
+	execCerneOK(t, "pull", "--dir", projDir)
+	editSpec(t, projDir)
+	first := run(t, projDir, "push", "--dry-run")
+	if again := run(t, projDir, "push", "--dry-run"); again != first || !strings.Contains(again, "novo.md") {
+		t.Fatalf("the same edit, from the store:\n%s\nwant:\n%s", again, first)
+	}
+	found, _ := filepath.Glob(filepath.Join(projDir, ".docs", "current", "features", "F-0902-*", "spec.md"))
+	mustWrite(t, found[0], "---\ncerne_id: F-0902\n---\n\n# F-0902\n\nVer [w](./outro.md).\n")
+	if out := run(t, projDir, "push", "--dry-run"); !strings.Contains(out, "outro.md") || strings.Contains(out, "novo.md") {
+		t.Fatalf("another edit must be linted:\n%s", out)
 	}
 }

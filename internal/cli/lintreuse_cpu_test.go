@@ -24,11 +24,11 @@ func cpuTime(t *testing.T) time.Duration {
 }
 
 // F-0777 crit. 1: the second run over an unchanged backend and copy returns the
-// same output for at most a third of the CPU of the first.
+// same output for at most a third of the CPU of the first. The fixture carries
+// what a real project pays for on every call: many documents, a test file per
+// delivered card, and a local edit, which push --dry-run lints over a staged tree.
 func TestLintReuseSecondRunCostsAThird(t *testing.T) {
-	// about 20 KB a document, as a real backend's: what the rules read, not the
-	// number of files opened, is the cost
-	projDir, _ := reusedProject(t, 200)
+	projDir, _ := reusedProject(t, 600, 25)
 	editSpec(t, projDir) // push --dry-run needs something to send
 	measure := func(args []string) (string, time.Duration) {
 		before := cpuTime(t)
