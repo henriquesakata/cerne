@@ -322,7 +322,7 @@ func TestGauntletCriticPullsThenSends(t *testing.T) { // F-0694 crit. 1
 	spec := "---\ncerne_id: F-0001\n---\n\n# Alpha\n\nrascunho local nao enviado.\n"
 	mustWrite(t, specSlot, spec)
 
-	out, err := execCerne(t, "gauntlet", "critic", "F-0001", "--pass", "1", "--majors", "1", "--fixed", "a", "--dir", projDir)
+	out, err := execCerne(t, "gauntlet", "critic", "F-0001", "--pass", "1", "--majors", "1", "--fixed", provedFix, "--minors", "0", "--dir", projDir)
 	if err != nil {
 		t.Fatalf("critic: %v\n%s", err, out)
 	}
@@ -344,7 +344,7 @@ func TestGauntletCriticStopsOnPullConflict(t *testing.T) { // F-0694 crit. 1
 	local := strings.Replace(recordResultPT, "ok\n", "texto local\n", 1)
 	mustWrite(t, res, local)
 
-	out, err := execCerne(t, "gauntlet", "critic", "F-0001", "--pass", "1", "--majors", "0", "--dir", projDir)
+	out, err := execCerne(t, "gauntlet", "critic", "F-0001", "--pass", "1", "--majors", "0", "--minors", "0", "--dir", projDir)
 	if err == nil || !strings.Contains(err.Error(), "nothing recorded") {
 		t.Fatalf("err = %v, want 'nothing recorded'\n%s", err, out)
 	}
@@ -361,7 +361,7 @@ func TestGauntletCriticNoPushStaysLocal(t *testing.T) { // F-0694 crit. 2
 	pushFromSecondClone(t, origin, remoteResult(strings.Replace(recordResultPT, "ok\n", "texto do dev\n", 1)))
 	failGauntletPush(t) // a send would fail the command
 
-	out, err := execCerne(t, "gauntlet", "critic", "F-0001", "--pass", "1", "--majors", "0", "--no-push", "--dir", projDir)
+	out, err := execCerne(t, "gauntlet", "critic", "F-0001", "--pass", "1", "--majors", "0", "--minors", "0", "--no-push", "--dir", projDir)
 	if err != nil {
 		t.Fatalf("critic: %v\n%s", err, out)
 	}
