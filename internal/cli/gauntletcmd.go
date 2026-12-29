@@ -868,6 +868,16 @@ type gauntletLogPass struct {
 	Critic *gauntletLogCritic `json:"critic,omitempty"`
 }
 
+// emptyLog says which passes the log lists, so that a card with only critic
+// passes does not read as if they were lost.
+func emptyLog(id string, criticPasses int) string {
+	s := id + " has no pass of 'cerne gauntlet pass' recorded and no round in its result"
+	if criticPasses > 0 {
+		s += fmt.Sprintf("; 'cerne gauntlet critic' recorded %d, listed here only with the notes of 'cerne gauntlet pass'", criticPasses)
+	}
+	return s
+}
+
 func runGauntletLog(cmd *cobra.Command, dir, id string, asJSON bool) error {
 	if !gauntletIDRe.MatchString(id) {
 		return fmt.Errorf("%q: %w", id, errGauntletBadID)
@@ -912,7 +922,7 @@ func runGauntletLog(cmd *cobra.Command, dir, id string, asJSON bool) error {
 		}{id, passes, rounds})
 	}
 	if len(passes) == 0 && len(rounds) == 0 {
-		fmt.Fprintf(w, "%s has no pass recorded and no round in its result\n", id)
+		fmt.Fprintln(w, emptyLog(id, len(counts)))
 	}
 	for _, p := range passes {
 		fmt.Fprintf(w, "Pass %d  %s  %s\n", p.N, p.At, short(p.Head))

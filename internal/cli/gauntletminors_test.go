@@ -122,3 +122,29 @@ func TestGauntletLogMinors(t *testing.T) { // F-0788 crit. 8
 		}
 	}
 }
+
+// With no 'gauntlet pass' note the log lists nothing, and must not read as if
+// the critic's record were lost.
+func TestGauntletLogCriticWithoutNotes(t *testing.T) { // F-0788 crit. 8
+	projDir, repoDir := gauntletFixture(t)
+	log := func() string {
+		out, err := execCerne(t, "gauntlet", "log", "F-0001", "--dir", projDir)
+		if err != nil {
+			t.Fatalf("%v\n%s", err, out)
+		}
+		return out
+	}
+	const none = "F-0001 has no pass of 'cerne gauntlet pass' recorded and no round in its result"
+	if out := log(); !strings.Contains(out, none+"\n") {
+		t.Errorf("no pass at all: %s", out)
+	}
+	for _, n := range []int{1, 2} {
+		if _, err := app.RecordCriticPass(repoDir, projDir, "F-0001", gauntlet.CriticPass{N: n}); err != nil {
+			t.Fatal(err)
+		}
+		want := fmt.Sprintf("%s; 'cerne gauntlet critic' recorded %d, listed here only with the notes of 'cerne gauntlet pass'\n", none, n)
+		if out := log(); !strings.Contains(out, want) {
+			t.Errorf("missing %q: %s", want, out)
+		}
+	}
+}

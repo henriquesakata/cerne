@@ -20,7 +20,8 @@ var (
 	ErrCriticBlank  = errors.New("the text is blank")
 	ErrCriticMinors = errors.New("--minors must be 0 or more")
 	ErrCriticProof  = errors.New(`a fix names its proof: write "<the finding's whole scenario>; <the fix> | proof: <proof>", ` +
-		`the proof a file:line or "ran: <command> -> <what it showed>", as in "an empty list panics; guard added | proof: list.go:42"`)
+		`the proof one place, one file:line with nothing after it or "ran: <command> -> <what it showed>" ` +
+		`(a second place or a caveat goes before "| proof:"), as in "an empty list panics; guard added | proof: list.go:42"`)
 )
 
 // CriticPass is one pass of the critic over a delivery (F-0593): the number
@@ -99,7 +100,19 @@ func (f findings) check(pass int) error {
 	return nil
 }
 
-var fileLineRe = regexp.MustCompile(`^\S+:\d+(-\d+)?$`)
+var fileLineRe = regexp.MustCompile(`^\S+:(\d+)(?:-(\d+))?$`)
+
+// fileLine reports one file:line, or a range of lines that exists: no line 0
+// and no end before the start.
+func fileLine(s string) bool {
+	m := fileLineRe.FindStringSubmatch(s)
+	if m == nil {
+		return false
+	}
+	start, errStart := strconv.Atoi(m[1])
+	end, errEnd := strconv.Atoi(cmp.Or(m[2], m[1]))
+	return errStart == nil && errEnd == nil && start > 0 && end >= start
+}
 
 // hasProof reports the form "<scenario>; <fix> | proof: <proof>", read at the
 // last mark. Only the form: no file is opened and no command is run.
@@ -118,7 +131,7 @@ func hasProof(s string) bool {
 		command, shown, _ := strings.Cut(ran, "->")
 		return strings.TrimSpace(command) != "" && strings.TrimSpace(shown) != ""
 	}
-	return fileLineRe.MatchString(proof)
+	return fileLine(proof)
 }
 
 // RenderCritic assembles the critic line from passes in language l: the

@@ -161,6 +161,10 @@ func TestCriticPassCheckProof(t *testing.T) { // F-0788 crit. 3
 		"a; b | proof:   ":                                                 false,
 		"a; b | proof: the unit test":                                      false,
 		"a; b | proof: list.go":                                            false,
+		"a; b | proof: list.go:3-3":                                        true,
+		"a; b | proof: list.go:0":                                          false,
+		"a; b | proof: list.go:0-4":                                        false,
+		"a; b | proof: list.go:9-3":                                        false,
 		"a; b | proof: list.go: 42":                                        false,
 		"a; b | proof: see list.go:42":                                     false,
 		"a; b | proof: ran: go test ./list":                                false,
@@ -183,7 +187,9 @@ func TestCriticPassCheckProof(t *testing.T) { // F-0788 crit. 3
 				continue
 			}
 			// The refusal shows the refused text and a ready example.
-			for _, want := range []string{"pass 1: " + flag + " " + fmt.Sprintf("%q", text), "| proof: list.go:42", "ran: <command> -> <what it showed>"} {
+			// F-0788 crit. 3: and says the proof is one place.
+			for _, want := range []string{"pass 1: " + flag + " " + fmt.Sprintf("%q", text), "| proof: list.go:42", "ran: <command> -> <what it showed>",
+				"the proof one place", "one file:line with nothing after it", `a second place or a caveat goes before "| proof:"`} {
 				if !strings.Contains(err.Error(), want) {
 					t.Errorf("%s %q: refusal lacks %q: %v", flag, text, want, err)
 				}
