@@ -773,8 +773,8 @@ describe('Kanban — marca do card aprovado já planejado (F-0674)', () => {
 // é o da aprovação automática.
 describe('Kanban — selo da conferência independente (F-0789)', () => {
   for (const [lang, label] of [
-    ['pt-BR', 'Aprovada por conferência independente'],
-    ['en', 'Approved by an independent check'],
+    ['pt-BR', 'Aprovada por conferência'],
+    ['en', 'Approved by a check'],
   ] as const) {
     it(`${lang}: o selo no card conferido, e só nele`, async () => {
       localStorage.setItem('cerne-lang', lang)

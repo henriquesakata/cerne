@@ -1537,7 +1537,7 @@ const ptBR = {
     // F-0515: o card cruzou um gate sem ato humano (gates.approve/accept = auto).
     approvedAuto: 'Aprovada sem revisão humana',
     // F-0789: uma conferência independente aprovou o bug.
-    approvedCheck: 'Aprovada por conferência independente',
+    approvedCheck: 'Aprovada por conferência',
     // F-0567: o tracker aprovou o card; o status de aprovação vai no title.
     approvedTracker: (kind: string, key: string) => `Aprovada no ${kind} (${key})`,
     acceptedAuto: 'Aceita sem revisão humana',
@@ -2036,6 +2036,9 @@ const ptBR = {
     generateWithAI: 'Gerar com IA',
     generateDisabledTitle:
       'Disponível nos modos de IA “assinatura” ou “chave própria” — troque o modo em Gestão.',
+    bugCheck: 'Conferência independente',
+    bugCheckVerdict: (verdict: string, source: string) =>
+      `Veredito: ${({ confirmed: 'confirmado', 'not-a-bug': 'não é bug', unsure: 'sem certeza' } as Record<string, string>)[verdict] ?? verdict}. Fonte: ${source}`,
     roast: 'Roast da spec',
     roastRun: 'Rodar roast',
     roastRunning: 'Roast em andamento… (3 críticos em paralelo)',
@@ -4900,7 +4903,7 @@ const en: Messages = {
     staleApproval: 'approval stale',
     staleApprovalTitle: 'The spec changed since approval — re-approve before starting',
     approvedAuto: 'Approved without human review',
-    approvedCheck: 'Approved by an independent check',
+    approvedCheck: 'Approved by a check',
     approvedTracker: (kind: string, key: string) => `Approved in ${kind} (${key})`,
     acceptedAuto: 'Accepted without human review',
     acceptedRisk: 'Accepted as low risk',
@@ -5371,6 +5374,9 @@ const en: Messages = {
     generateWithAI: 'Generate with AI',
     generateDisabledTitle:
       'Available in the “subscription” or “own key” AI modes — switch the mode in Manage.',
+    bugCheck: 'Independent check',
+    bugCheckVerdict: (verdict: string, source: string) =>
+      `Verdict: ${({ confirmed: 'confirmed', 'not-a-bug': 'not a bug', unsure: 'unsure' } as Record<string, string>)[verdict] ?? verdict}. Source: ${source}`,
     roast: 'Spec roast',
     roastRun: 'Run roast',
     roastRunning: 'Roast running… (3 critics in parallel)',
