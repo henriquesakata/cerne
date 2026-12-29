@@ -271,3 +271,17 @@ func TestBasesRoutesNameThatIsAnAddress(t *testing.T) {
 		}
 	}
 }
+
+// F-0768 crit. 9: a .cernerc that does not parse is not a project with no
+// base, and the answer repeats no password of it.
+func TestBasesRoutesUnparsableConfig(t *testing.T) {
+	h, _, projDir, _ := basesServer(t)
+	broken := "[knowledge]\nbases = [{name = \"plat\", backend = https://someone:hunter2@host.example/x.git}]\n"
+	if err := os.WriteFile(filepath.Join(projDir, ".cernerc"), []byte(broken), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	got := getBases(t, h)
+	if !strings.Contains(got.Invalid, "cannot parse config file") || strings.Contains(got.Invalid, "hunter2") || len(got.Bases) != 0 {
+		t.Fatalf("unparsable = %+v", got)
+	}
+}

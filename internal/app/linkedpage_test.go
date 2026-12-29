@@ -224,3 +224,16 @@ func TestLinkedRefreshNamedKeepsWhatFailed(t *testing.T) {
 	}
 	wantRefusal(t, RefreshNamedBase(dir, "plat"), "not_a_backend", "backend")
 }
+
+// F-0768 crit. 9: a .cernerc that does not parse is an error of the list, never
+// an empty one.
+func TestLinkedViewBasesUnparsableConfig(t *testing.T) {
+	dir := linkedReader(t)
+	if err := os.WriteFile(filepath.Join(dir, ".cernerc"), []byte("[knowledge\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	views, err := ViewBases(dir)
+	if !errors.Is(err, project.ErrConfigParse) || views != nil {
+		t.Fatalf("ViewBases = %+v, %v", views, err)
+	}
+}

@@ -2,6 +2,7 @@ package app
 
 import (
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -64,6 +65,12 @@ func (e *reworded) Unwrap() error { return e.err }
 // list the registry refuses is an error.
 func ViewBases(projDir string) ([]BaseView, error) {
 	root := projectRoot(projDir)
+	// A file that does not parse leaves the list empty, which is not what it holds.
+	for _, p := range project.ResolveSettings(root).Errors {
+		if p.Scope == project.ScopeProject {
+			return nil, fmt.Errorf("%s: %w", p.File, &reworded{project.ErrConfigParse, p.Error})
+		}
+	}
 	list, err := project.LinkedBases(root)
 	if err != nil {
 		return nil, err
