@@ -103,6 +103,9 @@ func runSearchBase(cmd *cobra.Command, repoDir string, bases []app.Base, notices
 	if n == 0 {
 		fmt.Fprintf(out, "Nothing in force in %s matches \"%s\".\n", name, query)
 	}
+	if !isIDQuery(query) && !slices.ContainsFunc(groups, func(g app.BaseGroup) bool { return g.Covers }) {
+		fmt.Fprintf(out, "The same search without --base asks this project and every linked base at once: %s\n", searchCommand("", query))
+	}
 	return nil
 }
 
@@ -215,12 +218,15 @@ func baseBlocks(groups []app.BaseGroup, query string, details, alone bool) strin
 	return strings.Join(blocks, "\n")
 }
 
-// baseCommand lists a base's whole group; quoted to run as printed.
-func baseCommand(name, query string) string {
+// baseCommand lists a base's whole group.
+func baseCommand(name, query string) string { return searchCommand(" --base "+name, query) }
+
+// searchCommand is the search of query with flags, quoted to run as printed.
+func searchCommand(flags, query string) string {
 	if strings.HasPrefix(query, "-") {
-		return "cerne search --base " + name + " -- " + app.QuoteArg(query)
+		flags += " --"
 	}
-	return "cerne search --base " + name + " " + app.QuoteArg(query)
+	return "cerne search" + flags + " " + app.QuoteArg(query)
 }
 
 // baseGroupJSON is the --json shape of a base's group.

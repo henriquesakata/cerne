@@ -653,3 +653,28 @@ func TestLinkedSearchLooseGroupHasNoCommand(t *testing.T) {
 		t.Errorf("--json lost the command:\n%s", out)
 	}
 }
+
+// F-0790 crit. 4: a search of one base that finds nothing covering it points
+// at the search that asks everyone; a search by id does not.
+func TestLinkedSearchBaseAloneHint(t *testing.T) {
+	reader, _ := searchFixture(t, []string{"invoice number format"}, "cpf field mask rule")
+	const hint = "The same search without --base asks this project and every linked base at once: cerne search "
+	for query, quoted := range map[string]string{
+		"quokka":          `'quokka'`,          // nothing
+		"cpf field zebra": `'cpf field zebra'`, // only touched
+		"-quokka":         `-- '-quokka'`,
+	} {
+		out, err := execCerne(t, "search", "--dir", reader.dir, "--base", "plat", "--", query)
+		if err != nil || !strings.HasSuffix(out, "\n"+hint+quoted+"\n") || strings.Contains(out, "already asked") {
+			t.Errorf("%q: %v\n%s", query, err, out)
+		}
+	}
+	for _, args := range [][]string{
+		{"search", "cpf field mask", "--base", "plat"}, {"search", "plat:N-0009"}, {"search", "plat:N-0001"},
+		{"search", "N-0009", "--base", "plat"}, {"search", "quokka", "--base", "plat", "--json"},
+	} {
+		if out := reader.ok(t, args...); strings.Contains(out, "without --base") {
+			t.Errorf("%v:\n%s", args, out)
+		}
+	}
+}
