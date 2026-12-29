@@ -1,7 +1,9 @@
 package cli
 
 import (
+	"context"
 	"fmt"
+	"github.com/spf13/cobra"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -312,4 +314,38 @@ func TestLintReuseSameOutputWithALinkedBase(t *testing.T) {
 		t.Fatalf("the base's new answer:\n%s", out)
 	}
 	compare("after the base changed")
+}
+
+// F-0777 crit. 2: inside cerne mcp, a process that outlives its calls, no list
+// is kept from one read to the next.
+func TestLintReuseKeepsNoListsInTheMCPServer(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		ctx  context.Context
+		want int
+	}{{"cli", context.Background(), 1}, {"mcp", mcpContext(false), 0}, {"mcp read-only", mcpContext(true), 0}} {
+		t.Run(tc.name, func(t *testing.T) {
+			_, _, repoDir := setupProject(t)
+			if err := store.SaveNote(repoDir, store.Note{ID: "N-0001", Title: "n", State: domain.NoteActive}); err != nil {
+				t.Fatal(err)
+			}
+			cmd := &cobra.Command{}
+			cmd.SetContext(tc.ctx)
+			defer rememberReads(cmd)()
+			count := func() int {
+				notes, err := store.LoadAllNotes(repoDir)
+				if err != nil {
+					t.Fatal(err)
+				}
+				return len(notes)
+			}
+			count()
+			if err := os.Remove(filepath.Join(repoDir, "entities", "notes", "N-0001.json")); err != nil {
+				t.Fatal(err)
+			}
+			if got := count(); got != tc.want {
+				t.Fatalf("%d notes after another process removed it, want %d", got, tc.want)
+			}
+		})
+	}
 }

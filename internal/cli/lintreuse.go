@@ -21,27 +21,47 @@ import (
 // openLintReuse is a variable so a test can compare with the reuse off.
 var openLintReuse = app.OpenLintReuse
 
+// rememberReads keeps each entity list from its first read until release, only
+// in a command that runs and ends: cerne mcp answers many calls in one process,
+// with guide and project tools on separate gates.
+func rememberReads(cmd *cobra.Command) (release func()) {
+	if _, served := cmd.Context().Value(mcpChannel{}).(bool); served {
+		return func() {}
+	}
+	return store.Remember()
+}
+
+// saveReuse writes what the run used, unless cmd runs under a --read-only MCP
+// server, which reads what is stored and writes nothing (F-0530 crit. 8).
+func saveReuse(cmd *cobra.Command, cfg project.Config, reuse *lint.Reuse) {
+	if readOnly, _ := cmd.Context().Value(mcpChannel{}).(bool); !readOnly {
+		app.SaveLintReuse(cfg, reuse)
+	}
+}
+
 // lintReusing is one project lint that takes what did not change from the last
 // one (F-0777).
-func lintReusing(repoDir, projDir string, cfg project.Config) ([]lint.Finding, error) {
+func lintReusing(cmd *cobra.Command, repoDir, projDir string, cfg project.Config) ([]lint.Finding, error) {
 	reuse := openLintReuse(cfg)
 	findings, err := projectLint(repoDir, projDir, cfg, reuse.Pass())
 	if err == nil {
-		app.SaveLintReuse(cfg, reuse)
+		saveReuse(cmd, cfg, reuse)
 	}
 	return findings, err
 }
 
 // scanTests is the project's test marks for one command, reading again only
 // the test files that changed (F-0777).
-func scanTests(projDir string, cfg project.Config) lint.TestIndex {
-	reuse := openLintReuse(cfg)
-	if reuse == nil {
-		return app.ScanProjectTests(projDir, cfg)
+func scanTests(cmd *cobra.Command) func(string, project.Config) lint.TestIndex {
+	return func(projDir string, cfg project.Config) lint.TestIndex {
+		reuse := openLintReuse(cfg)
+		if reuse == nil {
+			return app.ScanProjectTests(projDir, cfg)
+		}
+		idx := reuse.ScanTestMarks(projDir, cfg.TestRoots, cfg.TestPatterns)
+		saveReuse(cmd, cfg, reuse)
+		return idx
 	}
-	idx := reuse.ScanTestMarks(projDir, cfg.TestRoots, cfg.TestPatterns)
-	app.SaveLintReuse(cfg, reuse)
-	return idx
 }
 
 // lintPasses are the passes of one 'cerne lint' over one reuse: the tree being

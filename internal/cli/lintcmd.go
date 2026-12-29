@@ -29,7 +29,7 @@ func newLintCmd() *cobra.Command {
 		Short: "Detect stale documentation in the backend",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			defer store.Remember()() // one run reads each list once (F-0777)
+			defer rememberReads(cmd)() // one run reads each list once (F-0777)
 			// Changed, not != "": a blank --feature must fail, not widen to the project.
 			for _, name := range []string{"feature", "parent"} {
 				if v, _ := cmd.Flags().GetString(name); cmd.Flags().Changed(name) && strings.TrimSpace(v) == "" {
