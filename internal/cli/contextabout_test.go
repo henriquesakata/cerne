@@ -144,3 +144,11 @@ func TestContextAboutLinkedBase(t *testing.T) {
 		t.Fatalf("output:\n%s", out)
 	}
 }
+
+// F-0774 crit. 4: the help says what a relative --file is relative to.
+func TestContextAboutHelpOfFile(t *testing.T) {
+	usage := newContextCmd().Flags().Lookup("file").Usage
+	if !strings.Contains(usage, "relative to the project root or absolute") {
+		t.Fatalf("usage = %q", usage)
+	}
+}

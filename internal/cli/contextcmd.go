@@ -82,7 +82,7 @@ func newContextCmd() *cobra.Command {
 	cmd.Flags().IntVar(&budget, "budget", app.DefaultContextBudget, "ceiling in estimated tokens (~4 bytes each)")
 	cmd.Flags().BoolVar(&asJSON, "json", false, "machine-readable JSON output")
 	cmd.Flags().StringArrayVar(&about.questions, "about", nil, "ask what the base knows, with no card id (repeatable)")
-	cmd.Flags().StringArrayVar(&about.files, "file", nil, "with --about, add the notes tied to this file of the project (repeatable)")
+	cmd.Flags().StringArrayVar(&about.files, "file", nil, "with --about, add the notes tied to this file, its path relative to the project root or absolute (repeatable)")
 	cmd.Flags().BoolVar(&all, "all", false, "every note of the neighbourhood, also those delivered cards called noise and those a check covers, in the usual order")
 	return cmd
 }
