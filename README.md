@@ -114,7 +114,7 @@ You:    (reads the spec on the board) Approve.
 Agent:  cerne feature start F-0012       with the plan
         ... builds it, opens the pull request ...
         cerne feature complete F-0012 --file result.md
-                                         the result, with the evidence for each criterion
+                                         the result, with what the code does not tell
 You:    (reads the result) Accept.       F-0012 is done
 A week later, another agent:
 Agent:  cerne context F-0012             the feature, with the decisions and notes behind it

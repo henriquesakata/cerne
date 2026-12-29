@@ -141,7 +141,7 @@ func TestCompleteFileRefusalWritesNothing(t *testing.T) {
 			t.Errorf("err does not match %v:\n%v", sentinel, err)
 		}
 	}
-	for _, want := range []string{"2 problems", "criterion(s) 1, 2", "Gauntlet", "F-0001 crit. N"} {
+	for _, want := range []string{"2 problems", "criterion(s) 2 (", "Gauntlet", "F-0001 crit. N"} { // F-0795: criterion 1 is marked, it owes no line
 		if err == nil || !strings.Contains(err.Error(), want) {
 			t.Errorf("refusal lacks %q:\n%v", want, err)
 		}

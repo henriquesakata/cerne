@@ -104,7 +104,7 @@ func TestSkillMdKeepsTheRules(t *testing.T) {
 			"Hand the critic one file path under the rule \"read exactly this file, do not run git, do not read the repository\".",
 			"Never fix the bar inside the delivery it is judging: route a hole in the bar as a separate improvement (a new feature, or a note).",
 			"A `Round N` line carries the judge's quoted verdict; a critic-only pass (no judge) goes on the `Critic findings` line, never on a `Round N` line.",
-			"`cerne feature complete` refuses a result whose record `cerne lint` would flag (a numbered criterion never cited, or no valid `## Gauntlet`), and `--force` does not cross it.",
+			"`cerne feature complete` refuses a result whose record `cerne lint` would flag (a numbered criterion neither cited nor proved by its mark, or no valid `## Gauntlet`), and `--force` does not cross it.",
 		},
 		"errata for the concluded":     {"is **history: its body is immutable**", "do **not** rewrite it and do **not** reopen it. Append an **erratum** instead"},
 		"do not turn the Gauntlet off": {"Do not switch it yourself to get past a gate: turning the Gauntlet off is the project owner's decision"},
@@ -292,6 +292,9 @@ var f0675Rewritten = []string{
 	// both whole.
 	"2. **Spec** — `cerne pull`, author `.docs/current/features/F-NNNN-<slug>/spec.md`",
 	"- An amendment goes into the text, never appended (F-0338):",
+	// F-0795: a criterion with a marked test owes no line in the result.
+	"- **Closing:** the `result.md` cites each criterion in words",
+	"`cerne feature complete` refuses a result whose record",
 }
 
 // f0758Rewritten are the sentences of cerne-self-learning (2026-12-26) changed
@@ -424,6 +427,8 @@ var f0475Rewritten = []string{
 	"5. **Rollback e troubleshooting** — how to undo/recover (flag destructive steps), common failures as",
 	"The plan template prompts this lookup in Estratégia and asks you to **cite the applicable N-NNNN ids",
 	"- **Register pendings when you close a feature:** for every debt you would write in the result's *Dé",
+	// F-0795: a criterion proved by its mark is not "never cited".
+	"`cerne feature complete` itself refuses a result whose record",
 	"**Accept queue (F-0875).** `cerne accept queue [--json]` lists the features in implemented, oldest f",
 	"The result rules count it too: a `critério N` cited in an errata entry clears `result-missing-eviden",
 	// B-0086: step 1 of the Feature loop names the origin choice.

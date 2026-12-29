@@ -177,7 +177,7 @@ func insert(result string, l doclang.Lang, line string) string {
 	masked := strings.Split(maskComments(result), "\n")
 	var out string
 	if start, end := gauntletSpan(masked); start < 0 {
-		heading := "## " + doclang.Sections(doclang.Result, l)[5]
+		heading := "## " + doclang.Section(doclang.Result, "Gauntlet", l)
 		out = strings.TrimRight(result, "\n") + "\n\n" + heading + "\n\n" + line + "\n"
 	} else {
 		at := start

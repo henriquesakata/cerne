@@ -54,7 +54,7 @@ func startCard(t *testing.T, projDir, repoDir, title string, seq int, level, bar
 // F-0779 crit. 5
 func TestResultOfALightCardIsBornShort(t *testing.T) {
 	projDir, _, repoDir := setupProject(t)
-	const short, full = "Resultado|Aceitação", "Resultado|Aceitação|O que mudou|Débitos e follow-ups|Aprendizados e desvios|Gauntlet"
+	const short, full = "Resultado|Aceitação", "Resultado|Aceitação|Débitos e follow-ups|Aprendizados e desvios|Gauntlet"
 	named := startCard(t, projDir, repoDir, "Alfa ajusta rótulo", 1, "leve", namedBarLines)
 	waived := startCard(t, projDir, repoDir, "Bravo muda contrato", 2, "leve", waivedBarLine)
 	std := startCard(t, projDir, repoDir, "Charlie troca formato", 3, "padrão", namedBarLines)

@@ -130,7 +130,7 @@ func summarizeResult(result []byte) AcceptRow {
 	// Débitos counts as reported only with a bullet list or an explicit "Nenhum":
 	// a table or prose is no list, and "0" would affirm there are no debts.
 	bullets := false
-	for _, line := range strings.Split(string(lint.StripHTMLComments(result)), "\n") {
+	for _, line := range strings.Split(doclang.WithoutMarkedTestLines(string(lint.StripHTMLComments(result))), "\n") {
 		// Code is output, not a declaration. The fence closes only with its own
 		// character, at least as long as the opening (CommonMark), so a ``` inside
 		// a ~~~ is code too.

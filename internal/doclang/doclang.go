@@ -112,10 +112,10 @@ const (
 	specProblem      = 0 // where feature new seeds the context
 	specCriteria     = 1 // its numbered items are the acceptance contract
 	resultOutcome    = 0 // what the delivery ships
-	resultDebts      = 3 // what the delivery left open
-	resultLearnings  = 4 // what the delivery taught
+	resultDebts      = 2 // what the delivery left open
+	resultLearnings  = 3 // what the delivery taught
 	specVerification = 4 // where the bar and the judge's question live
-	resultGauntlet   = 5 // the loop's record
+	resultGauntlet   = 4 // the loop's record
 )
 
 // ProblemHeadings returns the heading of the spec's problem section in every
@@ -179,8 +179,8 @@ var sections = map[Kind]map[Lang][]string{
 		EN: {"Strategy", "Task sequence", "Dependencies and order", "Risks and rollback", "Constraints for the agent", "Definition of done"},
 	},
 	Result: {
-		PT: {"Resultado", "Aceitação", "O que mudou", "Débitos e follow-ups", "Aprendizados e desvios", "Gauntlet"},
-		EN: {"Result", "Acceptance", "What changed", "Debts and follow-ups", "Learnings and deviations", "Gauntlet"},
+		PT: {"Resultado", "Aceitação", "Débitos e follow-ups", "Aprendizados e desvios", "Gauntlet"},
+		EN: {"Result", "Acceptance", "Debts and follow-ups", "Learnings and deviations", "Gauntlet"},
 	},
 	Decision: {
 		PT: {"Contexto", "Decisão", "Consequências", "Alternativas consideradas", "Implementação e relações"},

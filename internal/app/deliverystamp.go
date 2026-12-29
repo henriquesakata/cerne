@@ -7,6 +7,7 @@ import (
 
 	"github.com/henriquesakata/cerne/internal/cost"
 	"github.com/henriquesakata/cerne/internal/doccheck"
+	"github.com/henriquesakata/cerne/internal/doclang"
 	"github.com/henriquesakata/cerne/internal/store"
 )
 
@@ -136,6 +137,48 @@ func deliveryBlock(commits, prs []string) string {
 	return "## Entrega\n\n" + b.String()
 }
 
+// markedSpan locates the line of the marked criteria, outside code fences.
+func markedSpan(result string) (start, end int, ok bool) {
+	var fence doccheck.Fence
+	off := 0
+	for _, line := range strings.SplitAfter(result, "\n") {
+		text := strings.TrimRight(line, "\r\n")
+		if !fence.Line(text) && doclang.IsMarkedTestLine(text) {
+			return off, off + len(line), true
+		}
+		off += len(line)
+	}
+	return 0, 0, false
+}
+
+// stampMarked rewrites the line of the criteria a complete accepted by their
+// test marks (F-0795): the earlier one out, then the new one after "## Entrega",
+// else before "## Custo", else at the end. No marked criterion, no line.
+func stampMarked(result string, marked []int, l doclang.Lang) string {
+	for {
+		start, end, ok := markedSpan(result)
+		if !ok {
+			break
+		}
+		result = replaceBlock(result, start, end, "")
+	}
+	if len(marked) == 0 {
+		return result
+	}
+	line := doclang.MarkedTestLine(marked, l) + "\n"
+	at := len(result)
+	if _, end, ok := entregaSpan(result); ok {
+		at = end
+	} else if start, _, ok := cost.CustoSpan(result); ok {
+		at = start
+	}
+	out := strings.TrimRight(result[:at], "\n") + "\n\n" + line
+	if rest := strings.TrimLeft(result[at:], "\n"); rest != "" {
+		out += "\n" + rest
+	}
+	return out
+}
+
 // StampDelivery writes the "## Entrega" block into result: replacing the real
 // existing block in place, else inserted before "## Custo" when there is one,
 // else appended at the end. With no link it returns result unchanged.
@@ -146,6 +189,9 @@ func StampDelivery(result string, commits, prs []string) string {
 	}
 	if start, end, ok := entregaSpan(result); ok {
 		return replaceBlock(result, start, end, blk)
+	}
+	if start, _, ok := markedSpan(result); ok { // the line stays beside the block (F-0795)
+		return result[:start] + blk + "\n" + result[start:]
 	}
 	if start, _, ok := cost.CustoSpan(result); ok {
 		return result[:start] + blk + "\n" + result[start:]

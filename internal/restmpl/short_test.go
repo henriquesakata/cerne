@@ -12,7 +12,7 @@ import (
 func TestShortStubKeepsOnlyItsSectionsInBothLanguages(t *testing.T) {
 	for _, l := range []doclang.Lang{doclang.PT, doclang.EN} {
 		names := doclang.Sections(doclang.Result, l)
-		for gauntlet, want := range map[bool][]string{false: names[:2], true: {names[0], names[1], names[5]}} {
+		for gauntlet, want := range map[bool][]string{false: names[:2], true: {names[0], names[1], names[4]}} {
 			stub := ShortStubIn(l, "t", gauntlet)
 			var got []string
 			for _, line := range strings.Split(string(doccheck.StripHTMLComments([]byte(stub))), "\n") {

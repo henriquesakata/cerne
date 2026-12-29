@@ -205,3 +205,22 @@ func stampDeliveryInResult(repoDir string, f store.Feature) error {
 	}
 	return os.WriteFile(path, []byte(body), 0o644)
 }
+
+// stampMarkedInResult writes the line of the marked criteria into f's result in
+// the backend clone (F-0795), with or without a delivery link; the write joins
+// the caller's critical section.
+func stampMarkedInResult(repoDir string, f store.Feature, marked []int) error {
+	path := FeatureDocPath(repoDir, f.ID, "result.md")
+	raw, err := os.ReadFile(path)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	body := stampMarked(string(raw), marked, store.DocsLanguage(repoDir))
+	if body == string(raw) {
+		return nil
+	}
+	return os.WriteFile(path, []byte(body), 0o644)
+}

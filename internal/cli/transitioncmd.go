@@ -54,7 +54,7 @@ var transitionSpecs = []transitionSpec{
 			"  cerne push && cerne feature start <id>\n" + lifecycleSeq},
 	{"complete", "Complete development (requires a real result)", domain.ActionComplete,
 		"  # gate: the result must be filled in (not the stub), cite\n" +
-			"  # \"criterion N\" (pt-BR: \"critério N\") for each numbered spec criterion,\n" +
+			"  # \"criterion N\" (pt-BR: \"critério N\") for each criterion with no marked test,\n" +
 			"  # and carry a \"## Gauntlet\" record (cited verdict, or the literal exemption)\n" +
 			"  cerne feature complete <id> --file result.md   # stores it, checks and completes\n" +
 			"  cerne feature complete <id>                    # a result already pushed\n" + lifecycleSeq},

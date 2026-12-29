@@ -64,7 +64,7 @@ func LearningItems(result string) []string {
 func learningLines(result string) []string {
 	var lines []string
 	in := false
-	for _, l := range strings.Split(commentRe.ReplaceAllString(result, ""), "\n") {
+	for _, l := range strings.Split(doclang.WithoutMarkedTestLines(commentRe.ReplaceAllString(result, "")), "\n") {
 		if h, ok := strings.CutPrefix(l, "## "); ok {
 			in = doclang.IsLearningsSection(h)
 			continue

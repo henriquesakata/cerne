@@ -25,14 +25,15 @@ Current result content (stub or partial draft; may be empty):
 Write a COMPLETE, honest result, in Markdown, with exactly these sections in this order:
 ## Result
 ## Acceptance
-## What changed
 ## Debts and follow-ups
 ## Learnings and deviations
 ## Gauntlet
 
 Authoring rules:
 - Record what was DELIVERED, not what was planned.
-- In "Acceptance", verify each numbered spec criterion as met/unmet (the marks of the language note) with EVIDENCE (test name, file:line, numbers) — binary, 1:1, no "looks done".
+- The code is already documentation: write only what cannot be found in the code or is very hard to find there — the decisions the spec did not make, the deviations, the accepted limits, what was not verified. Do not list files, functions or modules.
+- A criterion with a test marked in the code needs no line: write one for each criterion with no marked test or with a reservation, and for every criterion when the context does not say which have a marked test.
+- In "Acceptance", give each criterion you write there as met/unmet (the marks of the language note) with EVIDENCE (test name, file:line, numbers) — binary, 1:1, no "looks done".
 - Show evidence, not assertion. Debts and deferred items become concrete follow-ups (a new feature/case), not an orphan TODO.
 - Mark any uncertainty with the ambiguity marker instead of guessing.
 - Size by the work: a small delivery has short sections; "N/A" where it does not apply (never in the "Gauntlet" section). Do not inflate.
@@ -50,5 +51,5 @@ this project's documentation is in English. Write the WHOLE document in English,
 - metadata labels: **Type:** (New feature | Fix | Refactor), **Origin:**, **Level:** (light | standard | advanced), **Spec:**, **Branch:**, **Exit (Gauntlet):**, **Date:**, **Agent:**, **Owner:**; an unknown value is "unknown"; the agent line reads "<model id>" or "human", never an effort: the ## Custo block, written by cerne cost --stamp, measures it;
 - Gauntlet: "Bar:", "Method:", "Exit:"; the exemptions "Bar: not applicable (<justification>)" and "Bar: waived by human decision (<quote>)"; a round line of the form: Round N — win|loss|tie: "<quote of the judge>"; "Critic findings:";
 - "Bar: critic only (<reason>)" asks for the critic and no judge: it suits a change of behaviour, contract or format with nothing of the same class to compare side by side;
-- evidence: cite "criterion N" for every numbered criterion; mark each MET or UNMET.
+- evidence: cite a numbered criterion as "criterion N"; mark each MET or UNMET.
 Keep an execution map's "Etapa N: ID (title)" lines exactly in that format: it is parsed, not prose.

@@ -36,5 +36,5 @@ this project's documentation is in Brazilian Portuguese (pt-BR). Write the WHOLE
 - metadata labels: **Tipo:** (Novo recurso | Corretivo | Refactor), **Origem:**, **Nível:** (leve | padrão | avançado), **Spec:**, **Branch:**, **Saída (Gauntlet):**, **Data:**, **Agente:**, **Dono:**; an unknown value is "desconhecido"; the agent line reads "<model id>" or "humano", never an effort: the ## Custo block, written by cerne cost --stamp, measures it;
 - Gauntlet: "Barra:", "Método:", "Saída:"; the exemptions "Barra: não aplicável (<justification>)" and "Barra: dispensada por decisão humana (<quote>)"; a round line of the form: Rodada N — vitória|derrota|empate: "<quote of the judge>"; "Achados do crítico:";
 - "Barra: só o crítico (<reason>)" asks for the critic and no judge: it suits a change of behaviour, contract or format with nothing of the same class to compare side by side;
-- evidence: cite "critério N" for every numbered criterion; mark each ATENDIDO or PENDENTE.
+- evidence: cite a numbered criterion as "critério N"; mark each ATENDIDO or PENDENTE.
 Keep an execution map's "Etapa N: ID (title)" lines exactly in that format: it is parsed, not prose.
