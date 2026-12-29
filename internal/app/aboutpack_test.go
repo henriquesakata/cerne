@@ -13,6 +13,7 @@ import (
 
 	"github.com/henriquesakata/cerne/internal/domain"
 	"github.com/henriquesakata/cerne/internal/index"
+	"github.com/henriquesakata/cerne/internal/project"
 	"github.com/henriquesakata/cerne/internal/store"
 )
 
@@ -375,5 +376,15 @@ func TestAboutPackHugeBudget(t *testing.T) {
 	r.Budget = math.MaxInt
 	if p := aboutOf(t, r, "sourdough proofing"); len(p.Omitted) != 0 || len(p.Cards) != 3 {
 		t.Fatalf("omitted = %v", p.Omitted)
+	}
+}
+
+// F-0774 crit. 2, 5: a linked base's snippet is one clipped line, its ids
+// named once.
+func TestAboutBaseSummaryIsClipped(t *testing.T) {
+	long := "see plat:N-0100 " + strings.Repeat("x", 6000)
+	it := baseAboutItem(Base{LinkedBase: project.LinkedBase{Name: "plat"}}, index.EntityResult{Result: index.Result{EntityID: "plat:D-0001", Kind: "decision", Snippet: long}})
+	if n := len([]rune(it.Summary)); n != baseLineMax+1 || !strings.HasPrefix(it.Summary, "see plat:N-0100 x") || !strings.HasSuffix(it.Summary, "…") {
+		t.Fatalf("%d runes: %.40q", n, it.Summary)
 	}
 }

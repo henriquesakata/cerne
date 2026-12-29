@@ -219,6 +219,7 @@ func groupOf(groups []BaseGroup, name string) (BaseGroup, bool) {
 func baseAboutItem(b Base, r index.EntityResult) AboutItem {
 	own := r
 	own.EntityID = strings.TrimPrefix(r.EntityID, b.Name+":")
+	own.Snippet = clippedLine(searchMarks.Replace(r.Snippet)) // its ids are named already
 	it := aboutItem(b.RepoDir, own, func(g string) string { return baseLine(b.Name, g) })
 	it.ID, it.Base, it.Title = r.EntityID, b.Name, r.Title
 	return it
