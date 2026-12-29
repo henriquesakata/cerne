@@ -1,6 +1,7 @@
 package lint
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 
@@ -31,5 +32,65 @@ func TestNoteReachFindings(t *testing.T) {
 	}
 	if got := noteReachFindings(notes[:2]); len(got) != 0 {
 		t.Fatalf("every note reachable: %+v", got)
+	}
+}
+
+// reachNotes is bare active notes with no condition, linked ones of them linked
+// to a card, and timed ones with a condition.
+func reachNotes(bare, linked, timed int) []store.Note {
+	var notes []store.Note
+	for i := range bare + timed {
+		n := store.Note{ID: fmt.Sprintf("N-%04d", i+1), State: domain.NoteActive}
+		if i < linked {
+			n.Informs = []string{"F-0001"}
+		}
+		if i >= bare {
+			n.When = []string{"edit:internal/x.go"}
+		}
+		notes = append(notes, n)
+	}
+	return notes
+}
+
+// F-0783 crit. 1, 2, 4: 10 or more active notes without a condition are one
+// line with both numbers, the pass and who accepts; a link does not take a note
+// out of the count, and a retired note is in neither number.
+func TestNoteReachFindingsManyWithoutCondition(t *testing.T) {
+	line := func(bare, active int) string {
+		return fmt.Sprintf("%d of %d active notes have no condition, so no edit or command shows them: run 'cerne dream --notes' — "+
+			"it proposes a condition for each, and a person accepts them by group", bare, active)
+	}
+	retired := []store.Note{
+		{ID: "N-0901", State: domain.NoteSuperseded},
+		{ID: "N-0902", State: domain.NoteSuperseded, When: []string{"always"}},
+	}
+	for name, c := range map[string]struct {
+		notes []store.Note
+		want  string
+	}{
+		"12 of 20, five linked": {reachNotes(12, 5, 8), line(12, 20)},
+		"exactly 10":            {reachNotes(10, 0, 0), line(10, 10)},
+		"10 all linked":         {reachNotes(10, 10, 1), line(10, 11)},
+		"retired left out":      {append(reachNotes(10, 0, 2), retired...), line(10, 12)},
+	} {
+		got := noteReachFindings(c.notes)
+		want := Finding{Rule: RuleNoteUnreachable, Fix: NoteReachPass, Detail: c.want}
+		if len(got) != 1 || got[0] != want {
+			t.Errorf("%s: %+v, want %+v", name, got, want)
+		}
+	}
+}
+
+// F-0783 crit. 5: below 10 the line is the one of before, byte for byte.
+func TestNoteReachFindingsFewWithoutCondition(t *testing.T) {
+	want := Finding{Rule: RuleNoteUnreachable, Fix: "cerne note link <id> --informs <F-…>", Detail: "4 active notes have no trigger and no link, " +
+		"so they reach an agent only through a shared component, a file both cite or a search: N-0006, N-0007, N-0008, N-0009 — give one a trigger " +
+		"('cerne note when <id> edit:<path>|bash:<words>') or link it to the work it informs ('cerne note link <id> --informs <F-…>')"}
+	// 9 without a condition, five of them linked: the four others are counted.
+	if got := noteReachFindings(reachNotes(9, 5, 3)); len(got) != 1 || got[0] != want {
+		t.Fatalf("%+v, want %+v", got, want)
+	}
+	if got := noteReachFindings(reachNotes(9, 9, 0)); len(got) != 0 {
+		t.Fatalf("9 all linked: %+v", got)
 	}
 }
