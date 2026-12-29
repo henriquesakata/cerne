@@ -109,7 +109,7 @@ func resultProblems(repoDir, projDir string, f store.Feature, rewritten bool, ma
 		add(CheckSentBackResult(repoDir, f))
 	}
 	if noDoc == nil { // on an empty result, evidence and Gauntlet only repeat it
-		add(checkRecordToEdit(repoDir, f, projectGates(projDir), marked))
+		add(checkRecordToEdit(repoDir, f, projectGates(projDir), marked...))
 		add(checkResultQuestions(repoDir, f))
 	}
 	add(CheckPaidCited(repoDir, f))
@@ -144,7 +144,7 @@ func ResultStatus(repoDir, projDir, id, sess string) (sent time.Time, problems [
 }
 
 // checkRecordToEdit is CheckResultRecord naming the file to edit.
-func checkRecordToEdit(repoDir string, f store.Feature, gates project.GatesConfig, marked []int) error {
+func checkRecordToEdit(repoDir string, f store.Feature, gates project.GatesConfig, marked ...int) error {
 	if err := CheckResultRecord(repoDir, f, gates, marked...); err != nil {
 		return fmt.Errorf("%w\n— %s", err, EditDoc(f, "result.md"))
 	}
