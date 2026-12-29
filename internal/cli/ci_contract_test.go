@@ -4,7 +4,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strconv"
 	"strings"
 	"testing"
@@ -13,12 +12,7 @@ import (
 // readWorkflow reads a GitHub Actions workflow from the repository root.
 func readWorkflow(t *testing.T, name string) string {
 	t.Helper()
-	_, file, _, ok := runtime.Caller(0)
-	if !ok {
-		t.Fatal("runtime.Caller failed")
-	}
-	root := filepath.Clean(filepath.Join(filepath.Dir(file), "..", ".."))
-	data, err := os.ReadFile(filepath.Join(root, ".github", "workflows", name))
+	data, err := os.ReadFile(filepath.Join("..", "..", ".github", "workflows", name))
 	if err != nil {
 		t.Fatalf("read %s: %v", name, err)
 	}
@@ -129,8 +123,10 @@ func pinRepos(t *testing.T) (origin, job, racer string) {
 // combined output and error.
 func runPin(t *testing.T, job, pinCmd string) (string, error) {
 	t.Helper()
-	_, file, _, _ := runtime.Caller(0)
-	script := filepath.Join(filepath.Dir(file), "..", "..", pinScript)
+	script, err := filepath.Abs(filepath.Join("..", "..", pinScript)) // the script runs in job
+	if err != nil {
+		t.Fatal(err)
+	}
 	cmd := exec.Command("sh", script)
 	cmd.Dir = job
 	cmd.Env = append(os.Environ(), "PIN_CMD="+pinCmd, "PIN_PAUSE=0", "PIN_ATTEMPTS=3")
@@ -220,10 +216,33 @@ func TestPinPushRetriesWhenMainAdvances(t *testing.T) {
 
 func readPinScript(t *testing.T) string {
 	t.Helper()
-	_, file, _, _ := runtime.Caller(0)
-	data, err := os.ReadFile(filepath.Join(filepath.Dir(file), "..", "..", pinScript))
+	data, err := os.ReadFile(filepath.Join("..", "..", pinScript))
 	if err != nil {
 		t.Fatal(err)
 	}
 	return string(data)
+}
+
+// TestNoTestFindsTheRepoByItsBuildPath: `go build -trimpath` (often set with
+// `go env -w` to share the build cache between worktrees) replaces the path
+// runtime.Caller returns, so a test that reads repository files through it
+// fails on that machine. `go test` runs each package in its own folder: a
+// relative path is enough.
+func TestNoTestFindsTheRepoByItsBuildPath(t *testing.T) { // B-0185
+	call := "runtime." + "Caller(" // split, or this file would match itself
+	for _, dir := range []string{"cmd", "e2e", "internal"} {
+		err := filepath.WalkDir(filepath.Join("..", "..", dir), func(path string, _ os.DirEntry, err error) error {
+			if err != nil || !strings.HasSuffix(path, "_test.go") {
+				return err
+			}
+			data, err := os.ReadFile(path)
+			if err == nil && strings.Contains(string(data), call) {
+				t.Errorf("%s uses %s...): read repository files by a relative path", path, call)
+			}
+			return err
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
 }
