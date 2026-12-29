@@ -117,15 +117,33 @@ describe('Linked bases in Settings', () => {
   })
 
   // F-0768 crit. 6
-  it('keeps the failure of a retry on the row, with what to do', async () => {
+  it('says a retry that fails again in one line, the reason being already there', async () => {
     api.refreshBase.mockRejectedValue(new BaseError('ls-remote: repository not found', 'access', 'backend'))
     render(<LinkedBases />)
     const item = await row('ops')
     fireEvent.click(within(item).getByRole('button', { name: 'Tentar de novo: ops' }))
     const alert = await within(item).findByRole('alert')
+    expect(alert.textContent).toBe('Tentamos de novo agora e ops continua sem atualizar.')
+  })
+
+  // F-0768 crit. 6
+  it('keeps a retry refused for another reason on the row, with what to do', async () => {
+    api.refreshBase.mockRejectedValue(new BaseError('another update of this base is running: ops', 'busy'))
+    render(<LinkedBases />)
+    const item = await row('ops')
+    fireEvent.click(within(item).getByRole('button', { name: 'Tentar de novo: ops' }))
+    const alert = await within(item).findByRole('alert')
     expect(alert.textContent).toContain('Não foi possível atualizar ops.')
-    expect(alert.textContent).toContain('repository not found')
-    expect(alert.textContent).toContain('Confira o endereço')
+    expect(alert.textContent).toContain('Espere um pouco')
+  })
+
+  // F-0768 crit. 6: git says why on its "fatal:" line, not on its last one.
+  it('takes the reason from the line where git says it', async () => {
+    const reason = "git ls-remote: fatal: '/srv/ops.git' does not appear to be a git repository fatal: Could not read from remote repository. Please make sure you have the correct access rights and the repository exists. (exit status 128)"
+    api.fetchBases.mockResolvedValue(view([{ ...ops, reason }]))
+    render(<LinkedBases />)
+    const item = await row('ops')
+    expect(within(item).getByText("A base não foi consultada. '/srv/ops.git' does not appear to be a git repository")).toBeTruthy()
   })
 
   // F-0768 crit. 8

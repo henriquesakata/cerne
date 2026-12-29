@@ -19,6 +19,10 @@ type Run = (op: Op, name: string, write: () => Promise<void>) => Promise<boolean
 // The fields of the link form, by the field a refusal names.
 const fieldId = (field: string) => `bases-new-${field}`
 
+// gitCause is why git says it failed: its first "fatal:" sentence, where the
+// last line is only advice. undefined for another error.
+const gitCause = (raw: string) => /fatal: (.+?)(?= fatal:| Please |\n|$)/.exec(raw)?.[1]
+
 // Problem is a failure in three parts: what failed, why in one line, what to
 // do. The server's text stays under Details.
 function Problem({ lead, error }: { lead: string; error: unknown }) {
@@ -28,7 +32,7 @@ function Problem({ lead, error }: { lead: string; error: unknown }) {
   const code = error instanceof BaseError ? b.codes[error.code] : undefined
   return (
     <div className="bases-problem" role="alert">
-      <FailureView lead={lead} cause={code?.reason} raw={raw} fixLabel={b.copyFix} details={b.details} />
+      <FailureView lead={lead} cause={code?.reason ?? gitCause(raw)} raw={raw} fixLabel={b.copyFix} details={b.details} />
       {code && <p>{code.fix}</p>}
     </div>
   )
@@ -218,7 +222,7 @@ function BaseRow({ base, writable, busy, failure, run, first, last, onMove, onUn
         <div className="bases-state">
           {base.reason ? (
             <>
-              <FailureView lead={b.state[base.state]} raw={base.reason} fixLabel={b.copyFix} details={b.details} />
+              <FailureView lead={b.state[base.state]} cause={gitCause(base.reason)} raw={base.reason} fixLabel={b.copyFix} details={b.details} />
               <p>{b.stateFix}</p>
             </>
           ) : (
@@ -242,9 +246,16 @@ function BaseRow({ base, writable, busy, failure, run, first, last, onMove, onUn
           <Unlink name={base.name} busy={busy} onUnlink={onUnlink} />
         </div>
       )}
-      {(failure?.op === 'refresh' || failure?.op === 'components' || failure?.op === 'unlink') && failure.name === base.name && (
-        <Problem lead={b.failed[failure.op](base.name)} error={failure.error} />
-      )}
+      {(failure?.op === 'refresh' || failure?.op === 'components' || failure?.op === 'unlink') &&
+        failure.name === base.name &&
+        // A retry that failed for the reason already shown says only that.
+        (failure.op === 'refresh' && base.reason && failure.error instanceof BaseError && failure.error.code === 'access' ? (
+          <p className="form-error" role="alert">
+            {b.stillFailing(base.name)}
+          </p>
+        ) : (
+          <Problem lead={b.failed[failure.op](base.name)} error={failure.error} />
+        ))}
     </li>
   )
 }
