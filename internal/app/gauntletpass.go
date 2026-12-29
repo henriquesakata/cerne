@@ -25,6 +25,12 @@ import (
 //	           fixed    JSON array of strings, one per major with that
 //	           refuted  disposition ("[]" when none); their lengths add
 //	           limits   up to majors
+//	           minors   the minors the critic found, in decimal ("3")
+//	           minor_fixed, minor_refuted, minor_limits
+//	                    the same three lists for the minors
+//
+// The four minor keys come together; a pass with none of them was recorded
+// before F-0788 and has no record of minors, never zero.
 //
 // A later event with the same pass replaces the earlier one: the latest of
 // each number counts.
@@ -48,19 +54,29 @@ func RecordCriticPass(repoDir, projDir, id string, p gauntlet.CriticPass) (repla
 			return "", err
 		}
 		replaced = slices.ContainsFunc(passes, func(q gauntlet.CriticPass) bool { return q.N == p.N })
-		payload := map[string]string{
-			"pass":    strconv.Itoa(p.N),
-			"majors":  strconv.Itoa(p.Majors),
-			"fixed":   jsonList(p.Fixed),
-			"refuted": jsonList(p.Refuted),
-			"limits":  jsonList(p.Limits),
-		}
-		if err := store.AppendEvent(repoDir, domain.NewEvent(id, criticPassEvent, payload, EventActor())); err != nil {
+		if err := store.AppendEvent(repoDir, domain.NewEvent(id, criticPassEvent, criticPayload(p), EventActor())); err != nil {
 			return "", err
 		}
 		return fmt.Sprintf("cerne: critic pass %d of %s", p.N, id), nil
 	})
 	return replaced, err
+}
+
+func criticPayload(p gauntlet.CriticPass) map[string]string {
+	payload := map[string]string{
+		"pass":    strconv.Itoa(p.N),
+		"majors":  strconv.Itoa(p.Majors),
+		"fixed":   jsonList(p.Fixed),
+		"refuted": jsonList(p.Refuted),
+		"limits":  jsonList(p.Limits),
+	}
+	if p.Minors != nil {
+		payload["minors"] = strconv.Itoa(*p.Minors)
+		payload["minor_fixed"] = jsonList(p.MinorFixed)
+		payload["minor_refuted"] = jsonList(p.MinorRefuted)
+		payload["minor_limits"] = jsonList(p.MinorLimits)
+	}
+	return payload
 }
 
 func jsonList(l []string) string {
@@ -91,20 +107,13 @@ func criticPassesByID(evs []domain.Event) (passes map[string][]gauntlet.CriticPa
 		if ev.Type != criticPassEvent {
 			continue
 		}
-		n, errN := strconv.Atoi(ev.Payload["pass"])
-		majors, errM := strconv.Atoi(ev.Payload["majors"])
-		p := gauntlet.CriticPass{N: n, Majors: majors}
-		if err := errors.Join(errN, errM,
-			json.Unmarshal([]byte(ev.Payload["fixed"]), &p.Fixed),
-			json.Unmarshal([]byte(ev.Payload["refuted"]), &p.Refuted),
-			json.Unmarshal([]byte(ev.Payload["limits"]), &p.Limits)); err != nil {
+		p, err := parseCriticPass(ev.Payload)
+		if err != nil {
 			if bad[ev.EntityID] == nil {
 				bad[ev.EntityID] = fmt.Errorf("%s event %s of %s: %w", criticPassEvent, ev.ID, ev.EntityID, err)
 			}
 			continue
 		}
-		// a disposition stored as JSON null reads as none, never nil
-		p.Fixed, p.Refuted, p.Limits = nonNil(p.Fixed), nonNil(p.Refuted), nonNil(p.Limits)
 		if latest[ev.EntityID] == nil {
 			latest[ev.EntityID] = map[int]gauntlet.CriticPass{}
 		}
@@ -118,6 +127,40 @@ func criticPassesByID(evs []domain.Event) (passes map[string][]gauntlet.CriticPa
 		out[id] = slices.SortedFunc(maps.Values(m), func(a, b gauntlet.CriticPass) int { return cmp.Compare(a.N, b.N) })
 	}
 	return out, bad
+}
+
+var errCriticMinorKeys = errors.New("minors, minor_fixed, minor_refuted and minor_limits come together")
+
+func parseCriticPass(payload map[string]string) (gauntlet.CriticPass, error) {
+	n, errN := strconv.Atoi(payload["pass"])
+	majors, errM := strconv.Atoi(payload["majors"])
+	p := gauntlet.CriticPass{N: n, Majors: majors}
+	err := errors.Join(errN, errM, parseList(payload["fixed"], &p.Fixed),
+		parseList(payload["refuted"], &p.Refuted), parseList(payload["limits"], &p.Limits))
+	present := 0
+	for _, k := range []string{"minors", "minor_fixed", "minor_refuted", "minor_limits"} {
+		if _, ok := payload[k]; ok {
+			present++
+		}
+	}
+	switch present {
+	case 0:
+	case 4:
+		minors, errN := strconv.Atoi(payload["minors"])
+		p.Minors = &minors
+		err = errors.Join(err, errN, parseList(payload["minor_fixed"], &p.MinorFixed),
+			parseList(payload["minor_refuted"], &p.MinorRefuted), parseList(payload["minor_limits"], &p.MinorLimits))
+	default:
+		err = errors.Join(err, errCriticMinorKeys)
+	}
+	return p, err
+}
+
+// parseList reads a stored JSON list; a JSON null reads as none, never nil.
+func parseList(raw string, l *[]string) error {
+	err := json.Unmarshal([]byte(raw), l)
+	*l = nonNil(*l)
+	return err
 }
 
 func nonNil(l []string) []string {

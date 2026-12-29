@@ -46,18 +46,18 @@ func TestRenderCritic(t *testing.T) { // F-0593 crit. 3
 		l    doclang.Lang
 		want string
 	}{
-		{doclang.PT, "Achados do crítico: 3 graves em 2 passadas (r1 2, r4 1) — corrigidos 2 (r1: a, b); refutados 0; aceitos como limite 1 (r4: teto de rodadas)"},
-		{doclang.EN, "Critic findings: 3 majors in 2 passes (r1 2, r4 1) — fixed 2 (r1: a, b); refuted 0; accepted as a limit 1 (r4: teto de rodadas)"},
+		{doclang.PT, "Achados do crítico: 3 graves em 2 passadas (r1 2, r4 1) — corrigidos 2 (r1: a, b); refutados 0; aceitos como limite 1 (r4: teto de rodadas); menores: sem registro"},
+		{doclang.EN, "Critic findings: 3 majors in 2 passes (r1 2, r4 1) — fixed 2 (r1: a, b); refuted 0; accepted as a limit 1 (r4: teto de rodadas); minors: no record"},
 	} {
 		if got := RenderCritic(passes, c.l); got != c.want {
 			t.Errorf("%s:\n got %q\nwant %q", c.l, got, c.want)
 		}
 	}
 	one := []CriticPass{{N: 2, Majors: 1, Refuted: []string{"x.go:3"}}}
-	if got, want := RenderCritic(one, doclang.PT), "Achados do crítico: 1 grave em 1 passada (r2 1) — corrigidos 0; refutados 1 (r2: x.go:3); aceitos como limite 0"; got != want {
+	if got, want := RenderCritic(one, doclang.PT), "Achados do crítico: 1 grave em 1 passada (r2 1) — corrigidos 0; refutados 1 (r2: x.go:3); aceitos como limite 0; menores: sem registro"; got != want {
 		t.Errorf("singular pt-BR:\n got %q\nwant %q", got, want)
 	}
-	if got, want := RenderCritic(one, doclang.EN), "Critic findings: 1 major in 1 pass (r2 1) — fixed 0; refuted 1 (r2: x.go:3); accepted as a limit 0"; got != want {
+	if got, want := RenderCritic(one, doclang.EN), "Critic findings: 1 major in 1 pass (r2 1) — fixed 0; refuted 1 (r2: x.go:3); accepted as a limit 0; minors: no record"; got != want {
 		t.Errorf("singular en:\n got %q\nwant %q", got, want)
 	}
 }
@@ -93,7 +93,7 @@ func TestRenderCriticF0080(t *testing.T) { // F-0593 crit. 3
 			t.Errorf("line lacks %q:\n%s", want, got)
 		}
 	}
-	if !strings.HasSuffix(got, "; aceitos como limite 0") {
+	if !strings.HasSuffix(got, "; aceitos como limite 0; menores: sem registro") {
 		t.Errorf("line does not end with the empty limits:\n%s", got)
 	}
 }
@@ -187,6 +187,42 @@ func TestCriticPassCheckProof(t *testing.T) { // F-0788 crit. 3
 				if !strings.Contains(err.Error(), want) {
 					t.Errorf("%s %q: refusal lacks %q: %v", flag, text, want, err)
 				}
+			}
+		}
+	}
+}
+
+// The minors end the line: counted apart, silent about a pass with no record
+// of them only when there is none, and never zero for an unrecorded one.
+func TestRenderCriticMinors(t *testing.T) { // F-0788 crit. 4
+	old := CriticPass{N: 1, Majors: 1, Fixed: []string{"a"}}
+	two := CriticPass{N: 2, Minors: intp(1), MinorFixed: []string{"b"}}
+	three := CriticPass{N: 3, Minors: intp(2), MinorFixed: []string{"c"}, MinorLimits: []string{"d\n e"}}
+	for name, c := range map[string]struct {
+		passes []CriticPass
+		pt, en string
+	}{
+		"mixed": {[]CriticPass{three, old, two},
+			"; menores: 3 em 2 passadas (r2 1, r3 2), sem registro em r1 — corrigidos 2 (r2: b; r3: c); refutados 0; aceitos como limite 1 (r3: d e)",
+			"; minors: 3 in 2 passes (r2 1, r3 2), no record for r1 — fixed 2 (r2: b; r3: c); refuted 0; accepted as a limit 1 (r3: d e)"},
+		"all recorded": {[]CriticPass{two, three},
+			"; menores: 3 em 2 passadas (r2 1, r3 2) — corrigidos 2 (r2: b; r3: c); refutados 0; aceitos como limite 1 (r3: d e)",
+			"; minors: 3 in 2 passes (r2 1, r3 2) — fixed 2 (r2: b; r3: c); refuted 0; accepted as a limit 1 (r3: d e)"},
+		"one, zero": {[]CriticPass{{N: 4, Minors: intp(0)}},
+			"; menores: 0 em 1 passada (r4 0) — corrigidos 0; refutados 0; aceitos como limite 0",
+			"; minors: 0 in 1 pass (r4 0) — fixed 0; refuted 0; accepted as a limit 0"},
+		"two without record": {[]CriticPass{old, {N: 5}, two},
+			"; menores: 1 em 1 passada (r2 1), sem registro em r1, r5 — corrigidos 1 (r2: b); refutados 0; aceitos como limite 0",
+			"; minors: 1 in 1 pass (r2 1), no record for r1, r5 — fixed 1 (r2: b); refuted 0; accepted as a limit 0"},
+		"all old": {[]CriticPass{old, {N: 5}}, "; menores: sem registro", "; minors: no record"},
+	} {
+		for l, want := range map[doclang.Lang]string{doclang.PT: c.pt, doclang.EN: c.en} {
+			line := RenderCritic(c.passes, l)
+			if !strings.HasSuffix(line, want) {
+				t.Errorf("%s %s:\n got %q\nwant suffix %q", name, l, line, want)
+			}
+			if !doclang.CriticLine(line) {
+				t.Errorf("%s %s: not read as the critic line: %q", name, l, line)
 			}
 		}
 	}
