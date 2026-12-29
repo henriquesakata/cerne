@@ -373,9 +373,13 @@ func TestMCP_ToolArgv(t *testing.T) {
 		{"search", map[string]any{"query": "x", "history": true}, []string{"search", "x", "--history"}}, // F-0746 crit. 9
 		{"search", map[string]any{"query": "x", "details": false, "limit": 5}, []string{"search", "x", "--limit", "5"}},
 		{"search", map[string]any{"query": "x", "details": true}, []string{"search", "x", "--json", "--details"}}, // F-0720 crit. 8
-		{"show", map[string]any{"id": "F-0363"}, []string{"show", "F-0363", "--json"}},
-		{"show", map[string]any{"id": "RB-0001"}, []string{"show", "RB-0001", "--json"}},
-		{"show", map[string]any{"id": "CV-0001"}, []string{"show", "CV-0001", "--json"}}, // F-0699 crit. 11
+		{"show", map[string]any{"id": "F-0363"}, []string{"show", "F-0363"}}, // F-0778 crit. 7
+		{"show", map[string]any{"id": "RB-0001"}, []string{"show", "RB-0001"}},
+		{"show", map[string]any{"id": "CV-0001"}, []string{"show", "CV-0001"}}, // F-0699 crit. 11
+		// F-0778 crit. 7: only doc and details change the command.
+		{"show", map[string]any{"id": "F-0363", "doc": "experience"}, []string{"show", "F-0363", "--doc", "experience"}},
+		{"show", map[string]any{"id": "F-0363", "details": true}, []string{"show", "F-0363", "--json"}},
+		{"show", map[string]any{"id": "F-0363", "doc": "plan", "details": true}, []string{"show", "F-0363", "--doc", "plan", "--json"}},
 		{"ask", map[string]any{"question": "why sqlite?"}, []string{"ask", "why sqlite?", "--json"}},
 		{"guide", map[string]any{"query": "change a setting"}, []string{"guide", "--json", "change a setting"}},
 	}
@@ -411,6 +415,8 @@ func TestMCP_RejectsFlagLikeArgs(t *testing.T) {
 		{"show", map[string]any{"id": "F-0001 --all"}},
 		{"show", map[string]any{}},
 		{"show", map[string]any{"id": "F-0001", "dir": "/etc"}},
+		{"show", map[string]any{"id": "F-0001", "doc": "errata"}}, // F-0778 crit. 7
+		{"show", map[string]any{"id": "F-0001", "doc": "--all"}},
 		{"search", map[string]any{"query": "-x"}},
 		{"search", map[string]any{"query": "--dir=/etc"}},
 		{"search", map[string]any{"query": ""}},

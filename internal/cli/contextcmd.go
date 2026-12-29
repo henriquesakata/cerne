@@ -36,7 +36,7 @@ func newContextCmd() *cobra.Command {
 		Use:   "context <id> | --about <question>",
 		Short: "The task package: a task's stage document, its epic and what informs it, within a token budget",
 		Long: "Prints what a feature, epic, task or bug needs to start: its document of the stage (the plan in " +
-			"development) whole, its errata when it has any, then the line naming its other documents as 'cerne show' prints it, its epic, " +
+			"development) whole, its errata when it has any, then the line naming its other documents as 'cerne show' prints it for an open card, its epic, " +
 			"and its neighbourhood in six rings — (a) what its documents and its " +
 			"epic's link by [[id]] or what informs them; (b) active notes whose edit: trigger or cited file matches a " +
 			"path its spec or plan cites; (c) active notes sharing a component, the least used first, without the ones only for their subject nor, once the task or its epic has a plan, the ones a file brings when it is edited: both are counted at the close, with the command that lists them; (d) up to five " +

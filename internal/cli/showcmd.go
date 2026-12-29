@@ -154,9 +154,9 @@ func newShowCmd() *cobra.Command {
 		Long: "Resolves a cerne_id by its prefix (F-/E-/T-/B-/D-/R-/N-/RB-/H-/C-/P-/I-/Q-/W-/HO-) and prints the metadata plus the entity's " +
 			"markdown body, read straight from the backend (store) — works for any entity, including " +
 			"already-implemented features that are not materialized in '.docs/'. A feature prints the document " +
-			"of its stage (spec; plan in development; result once implemented) and names the others: --doc " +
-			"prints a single feature document raw (spec|plan|result), --all prints every one, and --json is " +
-			"machine output with every document. wiki:lessons/<component> prints the lessons page of a component. " +
+			"of its stage and names the others; an implemented or done one comes summarised (its Result section, its " +
+			"experience, a line per document). --doc prints one document whole (spec|plan|result), --all every one, and " +
+			"--json is machine output with every document. wiki:lessons/<component> prints the lessons page of a component. " +
 			"An id with a base name before a colon (plat:N-0136) opens that note, decision, runbook, reference or research " +
 			"of a linked base (cerne backend link), read only.",
 		Args: cobra.ExactArgs(1),
@@ -562,7 +562,7 @@ func showEntity(cmd *cobra.Command, ctx projCtx, id, doc string, asJSON, all boo
 		return enc.Encode(j)
 	}
 	if f, ok := res.entity.(store.Feature); ok && !all {
-		res.stageView(f.State, id)
+		res.defaultView(ctx.repoDir, id, f.State)
 	}
 	if openErrata != nil { // say where the version that applies is
 		fmt.Fprintf(w, "%d open errata item(s) (%d without a step). What applies now: cerne show %s --consolidated\n", *openErrata, *steplessErrata, id)

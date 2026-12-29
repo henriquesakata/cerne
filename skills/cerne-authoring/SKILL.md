@@ -13,7 +13,7 @@ Not sure how to do something in cerne? `cerne guide` prints the catalog of every
 
 In a cerne-managed project the living documentation is owned by **cerne**: it holds the lifecycle of **features**, **decisions** (ADRs), **runbooks**, **notes** (durable team knowledge) and **references**, and is the source of truth for the current state. The backend (a git repo) is pinned by the committed `docs.lock`; `.cernerc` wires it. You author documents under `.docs/current/…` and push them back through cerne — you do **not** hand-create folders of loose markdown for tracked work.
 
-Start a session with `cerne next`, then a task with its package, `cerne context <id>`, not by reading `.docs/CONTEXT.md`: `.docs/CONTEXT.md` is the map of what is live. To open **one entity by its id** — any kind — run **`cerne show <id>`**, never a command like `cerne feature show`, which does not exist. The real state is line 1 of `cerne show` — a status line in the body is history. Details of `cerne show` (`--doc`, `--all`): reference/lifecycle.md, *Reading state: context, brief and show*.
+Start a session with `cerne next`, then a task with its package, `cerne context <id>`, not by reading `.docs/CONTEXT.md`: `.docs/CONTEXT.md` is the map of what is live. To open **one entity by its id** — any kind — run **`cerne show <id>`**, never a command like `cerne feature show`, which does not exist. The real state is line 1 of `cerne show` — a status line in the body is history. A delivered card comes summarised; details (`--doc`, `--all`): reference/lifecycle.md, *Reading state: context, brief and show*.
 
 ## When to use
 
@@ -138,7 +138,7 @@ The moment an external source (article, RFC, vendor/API doc, spec) **shapes** a 
 
 One line per functionality; `cerne guide "<name>"` returns how to use it, and `cerne guide` alone prints this catalog from the command tree.
 
-- **Read state:** cerne status, cerne brief, cerne tags, cerne next, cerne show, cerne context, cerne search, cerne ask, cerne graph, cerne stats, cerne savings, cerne cost, cerne harness, cerne gaps. `.docs/CONTEXT.md` maps what is live and the note components; reading a feature prints the document of its stage.
+- **Read state:** cerne status, cerne brief, cerne tags, cerne next, cerne show, cerne context, cerne search, cerne ask, cerne graph, cerne stats, cerne savings, cerne cost, cerne harness, cerne gaps. `.docs/CONTEXT.md` maps what is live and the note components; reading an open feature prints the document of its stage.
 - **Feature lifecycle:** cerne feature new, cerne feature spec, cerne feature approve, cerne feature start, cerne feature complete, cerne feature accept, cerne feature reject, cerne feature supersede, cerne feature revert, cerne feature amend, cerne feature errata, cerne feature deliver, cerne feature learnings, cerne feature wait (reference/lifecycle.md).
 - **Feature card:** cerne feature list, cerne feature set, cerne feature rename, cerne feature mirror, cerne feature retag, cerne feature capability, cerne feature reparent, cerne epic new, cerne epic coverage, cerne task new, cerne bug new, cerne capability list, cerne capability new, cerne capability retire, cerne capability bootstrap, cerne classify (reference/epics.md).
 - **Docs sync:** cerne pull, cerne push, cerne sync, cerne mirror sync, cerne lint, cerne init, cerne import, cerne hook install, cerne update, cerne mcp, cerne demo, cerne guide (reference/validate-and-settings.md, reference/mcp-and-demo.md).

@@ -53,7 +53,7 @@ In `cerne feature deliver F-NNNN --mr <url>` the `<url>` is the merge request li
 
 ### Reading one entity (cerne show)
 
-`cerne show` prints the document of its stage — the spec, the plan in development, the result once implemented — and closes with a line naming the others and their sizes; `--doc spec|plan|result` picks another, and `--all` brings them all (`--json` always carries every document).
+`cerne show` prints the document of its stage — the spec, the plan in development — and closes with a line naming the others and their sizes. An implemented or done card comes summarised: its Result section, its experience and a line per document; read the whole text with `--doc result`. `--doc spec|plan|result` picks another, and `--all` brings them all (`--json` always carries every document).
 
 ### Reading state: context, brief and show
 

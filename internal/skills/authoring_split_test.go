@@ -131,6 +131,8 @@ func TestSkillMdKeepsTheRules(t *testing.T) {
 // `cerne feature complete` itself; F-0418's bar forms follow the project's
 // documentation language instead of being pt-BR only.
 var rewritten = []string{
+	// F-0778: a delivered card comes summarised, not as its result.
+	"`cerne show` prints the document of its stage — the spec, the plan in development, the result once",
 	// F-0788: the hand-written template shows the critic line with the minors.
 	"Achados do crítico: <n> — corrigidos <…>; refutados <… com file:line>",
 	// F-0769: the project channel left, and its section of the war room reference.
@@ -267,6 +269,8 @@ func TestNoSentenceOfTheSkillBeforeF0675IsLost(t *testing.T) {
 // start, with the reason: a sentence changed on purpose is listed here in the
 // commit that changes it. Every other moved sentence is carried whole.
 var f0675Rewritten = []string{
+	// F-0778: only an open feature prints the document of its stage.
+	"`.docs/CONTEXT.md` maps what is live and the note components; reading a feature prints",
 	// F-0770: the close takes the result with --file, so no push before it.
 	"5. **Result** — `cerne feature start` scaffolds `result.md`",
 	// F-0769: the channel verbs left the list.

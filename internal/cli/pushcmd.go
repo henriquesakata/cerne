@@ -685,10 +685,10 @@ func frozenBlock(rel, id string, s domain.FeatureState) string {
 		unblock = "remove " + local + " (it blocks every push until removed; the amend reads it, so run that first)"
 	}
 	// `show --doc` has no errata document: where the path is an erratum (or none),
-	// plain `show <id>` is the read that includes it.
-	read := "cerne show " + id
+	// `show <id> --all` is the read that includes it; plain show is a summary (F-0778).
+	read := "cerne show " + id + " --all"
 	if kind == lint.CorrectByAmend {
-		read += " --doc " + doc
+		read = "cerne show " + id + " --doc " + doc
 	}
 	return fmt.Sprintf("frozen document: %s — %s is %s and 'cerne pull' does not materialize it.\n  correct it: %s\n  read it:    %s\n  unblock:    %s",
 		rel, id, s, fix, read, unblock)

@@ -250,7 +250,7 @@ internal/materialize/materialize.go - MaterializeAt 199
 internal/materialize/materialize.go - boardDataOf 65
 internal/materialize/materialize.go - fitContext 121
 internal/materialize/stats.go - ComputeStats 80
-internal/mcp/mcp.go - addProjectTools 97
+internal/mcp/mcp.go - addProjectTools 90
 internal/mcp/mcp.go - addWriteTools 148
 internal/mcp/project_files.go - NewProjectFileServer 131
 internal/project/config.go - SaveConfig 90

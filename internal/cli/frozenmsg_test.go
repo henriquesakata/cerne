@@ -377,5 +377,5 @@ func wantRead(state domain.FeatureState, id, doc string) string {
 	if kind, _ := lint.Correction(state, id, doc); kind == lint.CorrectByAmend {
 		return "cerne show " + id + " --doc " + doc
 	}
-	return "cerne show " + id
+	return "cerne show " + id + " --all"
 }
