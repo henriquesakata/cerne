@@ -602,6 +602,9 @@ func TestMCP_LinkedBase(t *testing.T) {
 	if !strings.Contains(got, "platform rule") || !strings.Contains(got, `"id": "plat:N-0001"`) {
 		t.Errorf("show:\n%s", got)
 	}
+	if text, want := callTool(t, cs, "show", map[string]any{"id": "plat:N-0001"}), reader.ok(t, "show", "plat:N-0001"); text != want || !strings.Contains(text, "platform rule") {
+		t.Errorf("show without details:\n%s\nwant\n%s", text, want)
+	}
 	for tool, args := range map[string]map[string]any{
 		"note_supersede": {"id": "plat:N-0001", "reason": "x"},
 		"note_new":       {"title": "t", "body": "b", "informs": []string{"plat:N-0001"}},
