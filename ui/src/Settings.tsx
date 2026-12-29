@@ -6,6 +6,8 @@ import {
   renameProject,
   unsetSetting,
   SETTING_GROUPS,
+  type GauntletCost,
+  type GauntletSample,
   type ResolvedSetting,
   type SettingGroup,
   type SettingScope,
@@ -22,6 +24,7 @@ import AISettings, { groupTitleId } from './AISettings'
 import RiskGatePanel from './RiskGatePanel'
 import LinkedBases from './LinkedBases'
 import Elsewhere from './Elsewhere'
+import { fmtShare, fmtTok } from './costFormat'
 
 // Settings (F-0315): the active project's settings, derived from the registry
 // F-0314 serves. The screen knows no key: title, description, type and scopes
@@ -386,6 +389,7 @@ export default function Settings({ group: asked = 'general' }: { group?: Setting
                   onTouch={() => clearSaved(s.id)}
                   tx={tx}
                   files={view.files}
+                  cost={s.id === 'gates.gauntlet' ? view.gauntlet_cost : undefined}
                   busy={busy.has(s.id)}
                   landed={landed[s.id] ?? 0}
                   failures={failures}
@@ -663,6 +667,18 @@ function DateTimePrefs() {
   )
 }
 
+// costLine says what the Gauntlet costs from the server's numbers (F-0772).
+function costLine(c: GauntletCost, ts: Texts, lang: string): string {
+  const t = ts.gauntletCost
+  const figures = (s: GauntletSample) =>
+    s.share === undefined || s.tokens === undefined ? null : ([fmtShare(s.share), fmtTok(s.tokens, lang), s.features] as const)
+  const full = figures(c)
+  const only = figures(c.critic_only)
+  if (full) return [t.measured(...full), only && t.criticOnlyToo(...only)].filter(Boolean).join(' ')
+  if (only) return `${t.criticOnly(...only)} ${t.judgeNotMeasured(c.features, c.needed)}`
+  return t.unknown(c.needed, c.features, c.critic_only.features)
+}
+
 function SettingRow({
   s,
   groupName,
@@ -671,6 +687,7 @@ function SettingRow({
   scope,
   tx,
   files,
+  cost,
   busy,
   landed,
   failures,
@@ -684,13 +701,15 @@ function SettingRow({
   scope: SettingScope
   tx: (src: string) => string
   files: SettingsView['files']
+  // Only on gates.gauntlet, and only from a server that measures it (F-0772).
+  cost?: GauntletCost
   busy: boolean
   landed: number
   failures: Readonly<Record<string, Failure>>
   onWrite: (scope: SettingScope, run: () => Promise<SettingsView>) => void
   onScope: (to: SettingScope) => void
 }) {
-  const { t } = useT()
+  const { t, lang } = useT()
   const ts = t.settings
   const uid = useId()
   const [intError, setIntError] = useState(false)
@@ -1056,6 +1075,11 @@ function SettingRow({
         <p id={descId} className="settings-desc">
           {desc}
         </p>
+        {cost && (
+          <p className="settings-hint" data-testid="gauntlet-cost">
+            {costLine(cost, ts, lang)}
+          </p>
+        )}
         <code className="settings-id">{s.id}</code>
         {/* The top escape shows the selected scope's file; a row writing
             elsewhere shows its own (critic C18). */}

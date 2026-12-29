@@ -3124,6 +3124,16 @@ mergeDone: (id: string) => `Nota ${id} criada.`,
     elsewhere: (n: number) => `${n > 1 ? `Em ${n} outras worktrees` : 'Em outra worktree'}, sem valer aqui:`,
     elsewhereMore: (n: number) => `e mais ${n}`,
     elsewhereAt: (value: string, dir: string, branch?: string) => `${value} em ${dir} (${branch ? `branch ${branch}` : 'HEAD destacado'})`,
+    gauntletCost: {
+      unknown: (needed: number, n: number, criticOnly: number) =>
+        `Custo: pelo menos dois agentes a mais por entrega (um crítico e um juiz cego), e cresce com o tamanho da mudança. O valor deste projeto aparece aqui depois de ${needed} features medidas (${n} de ${needed} até agora${criticOnly ? `; ${criticOnly} de ${needed} só com o crítico` : ''}).`,
+      measured: (share: string, tokens: string, n: number) =>
+        `Custo medido neste projeto (crítico e juiz): ${share} do custo de um card, ${tokens} tokens ponderados (mediana de ${n} features).`,
+      criticOnlyToo: (share: string, tokens: string, n: number) => `Só com o crítico: ${share}, ${tokens} tokens ponderados (${n} features).`,
+      criticOnly: (share: string, tokens: string, n: number) =>
+        `Custo medido neste projeto, nos cards só com o crítico: ${share} do custo de um card, ${tokens} tokens ponderados (mediana de ${n} features).`,
+      judgeNotMeasured: (n: number, needed: number) => `O custo com crítico e juiz ainda não foi medido aqui (${n} de ${needed} features).`,
+    },
     inheritedFrom: (scope: string) => `Herdado de ${scope}`,
     precedence: 'Projeto vence Host, que vence o padrão.',
     scopeFixed: {
@@ -6455,6 +6465,16 @@ mergeDone: (id: string) => `Note ${id} created.`,
     elsewhere: (n: number) => `${n > 1 ? `In ${n} other worktrees` : 'In another worktree'}, not in effect here:`,
     elsewhereMore: (n: number) => `and ${n} more`,
     elsewhereAt: (value: string, dir: string, branch?: string) => `${value} in ${dir} (${branch ? `branch ${branch}` : 'detached HEAD'})`,
+    gauntletCost: {
+      unknown: (needed: number, n: number, criticOnly: number) =>
+        `Cost: at least two more agents per delivery (a critic and a blind judge), and it grows with the size of the change. This project's own figure shows here after ${needed} measured features (${n} of ${needed} so far${criticOnly ? `; ${criticOnly} of ${needed} with the critic only` : ''}).`,
+      measured: (share: string, tokens: string, n: number) =>
+        `Cost measured in this project (critic and judge): ${share} of a card's cost, ${tokens} weighted tokens (median of ${n} features).`,
+      criticOnlyToo: (share: string, tokens: string, n: number) => `With the critic only: ${share}, ${tokens} weighted tokens (${n} features).`,
+      criticOnly: (share: string, tokens: string, n: number) =>
+        `Cost measured in this project, on cards with the critic only: ${share} of a card's cost, ${tokens} weighted tokens (median of ${n} features).`,
+      judgeNotMeasured: (n: number, needed: number) => `The cost with critic and judge is not measured here yet (${n} of ${needed} features).`,
+    },
     inheritedFrom: (scope: string) => `Inherited from ${scope}`,
     precedence: 'Project beats Host, which beats the default.',
     scopeFixed: {
