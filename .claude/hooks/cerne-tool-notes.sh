@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # PreToolUse/Bash hook installed by `cerne hook install` (F-0457). Pipes the
 # hook payload to `cerne hook tool-notes`, which delivers the session's pending
-# project-channel messages (B-0054: a shell command is a contact point) and
+# card notices (F-0504; a shell command is a contact point) and
 # matches the command against the bash: triggers declared on the active notes
 # (local index, no LLM, no network), adding up to 3 `id — title` lines to the
 # agent's context, each note once per session. It blocks a command only in a
