@@ -108,6 +108,7 @@ func runContextCard(cmd *cobra.Command, dir, id string, budget int, asJSON, all 
 		cut = app.PackNoteCut(filepath.Dir(ctx.repoDir), ctx.repoDir, id, contexts, time.Now())
 		_, _, writes := caller(cmd)
 		cut.Covered = app.CoveredNotes(filepath.Dir(ctx.repoDir), ctx.repoDir, ctx.projDir, nil, writes)
+		cut.SkipTextOnly = true // counted, not listed (F-0792)
 	}
 	cut.Linked = &linked
 	p, err := app.TaskContextCut(ctx.repoDir, id, budget, cut)

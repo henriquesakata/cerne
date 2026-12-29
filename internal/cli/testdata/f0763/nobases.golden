@@ -149,7 +149,7 @@ Tasks to keep in the same agent (shared context) and why; tasks that can be spli
 <!-- What will NOT be done now and why (or what becomes a follow-up). -->
 
 ## neighbourhood (a: linked · b: a path the spec or plan cites · c: a shared component · d: the search index · e: a glossary term it uses; read one: cerne show <id>)
-[d] N-0001  note  Retry with backoff
+1 note only shares words with this card and is not listed: cerne context F-0001 --all
 
 ## on demand
 F-0001 has no component: nothing is counted on demand

@@ -55,7 +55,7 @@ Tasks to keep in the same agent (shared context) and why; tasks that can be spli
 ## neighbourhood (a: linked · b: a path the spec or plan cites · c: a shared component · d: the search index · e: a glossary term it uses; read one: cerne show <id>)
 [c] N-0001  note  Retry with backoff  · queue
 [c] N-0003  note  Queue names are lower case  · queue
-[d] N-0002  note  The worker logs every dropped job
+1 note only shares words with this card and is not listed: cerne context F-0001 --all
 
 ## on demand (components queue)
 decisions: 0
@@ -88,13 +88,6 @@ $ cerne context F-0001 --json
       "state": "active",
       "ring": "c",
       "why": "queue"
-    },
-    {
-      "id": "N-0002",
-      "kind": "note",
-      "title": "The worker logs every dropped job",
-      "state": "active",
-      "ring": "d"
     }
   ],
   "components": [
@@ -123,7 +116,8 @@ $ cerne context F-0001 --json
     }
   ],
   "budget": 8000,
-  "compact": false
+  "compact": false,
+  "text_left_out": 1
 }
 $ cerne context F-0001 --budget 60
 F-0001  [candidate]  Queue worker retries
@@ -188,7 +182,7 @@ references: 0
 runbooks: 0
 rejected or superseded proposals: 0
 research: 0
-the budget of 60 tokens left out every neighbourhood item: a 0 · b 0 · c 2 · d 1 · e 0, and 0 ring (a) bodies — raise --budget, or read one: cerne show <id>
+the budget of 60 tokens left out every neighbourhood item: a 0 · b 0 · c 2 · d 0 · e 0, and 0 ring (a) bodies — raise --budget, or read one: cerne show <id>
 $ cerne context F-0001 --budget 60 --json
 {
   "id": "F-0001",
@@ -230,7 +224,7 @@ $ cerne context F-0001 --budget 60 --json
     "a": 0,
     "b": 0,
     "c": 2,
-    "d": 1,
+    "d": 0,
     "e": 0
   }
 }
