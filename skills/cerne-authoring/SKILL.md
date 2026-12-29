@@ -25,6 +25,8 @@ This skill is the **mechanics and lifecycle**. The *content* of each document (t
 
 cerne mints the canonical `F-NNNN` id and gates each transition on a real document. **Register at the start, not the end:** the first action when you pick up a task is step 1, *before* you build, so the work shows on the kanban from minute one; if the work is dropped, `reject` it. Full text of every step: `reference/lifecycle.md` (`cerne guide "feature loop"`).
 
+Before writing the spec, ask the base what it knows: `cerne context --about "<question>"`, repeating `--about` for 2 to 4 short questions (`--file <path>` adds the notes on a file).
+
 1. **Create** — `cerne feature new "<title>" --file spec.md [--module <module>] [--facet <f>] [--component <c>] [--parent F-NNNN] [--fixes F-NNNN] --on-behalf "<human's words>"|--origin agent` → candidate.
    - **Context is required at creation (F-0120):** a bare `feature new` is refused. `--file <spec.md>` (or stdin) births the candidate with the full spec; `--context "<why>"`, exclusive with it, is only a quick capture that seeds the Problem (pt-BR: Problema): write the spec in the same turn. A batch registers one complete card at a time.
    - `--parent F-NNNN` to join an epic (`reference/epics.md`), `--fixes F-NNNN` for a defect in a delivered one.

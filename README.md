@@ -106,6 +106,8 @@ You ask, and your agent runs cerne. A first feature, from the request to done:
 ```text
 You:    Add sign in with Google.
 Agent:  cerne next                       what is in flight, and what waits on you
+        cerne context --about "how do we sign people in?"
+                                         what the base already knows, before the spec
         cerne feature new "Sign in with Google" --file spec.md --on-behalf "Add sign in with Google."
                                          F-0012 lands on the board, with its spec and your words as the request
 You:    (reads the spec on the board) Approve.
