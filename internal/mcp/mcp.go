@@ -156,7 +156,40 @@ type searchArgs struct {
 }
 
 type showArgs struct {
-	ID string `json:"id" jsonschema:"entity id, e.g. F-0363, D-0001, N-0028, R-0061, RB-0001, or plat:N-0136 for a document of the linked base plat"`
+	ID      string `json:"id" jsonschema:"entity id, e.g. F-0363, D-0001, N-0028, R-0061, RB-0001, or plat:N-0136 for a document of the linked base plat"`
+	Doc     string `json:"doc,omitempty" jsonschema:"a card only: that document whole (the experience is its rework, critic findings and learnings)"`
+	Details bool   `json:"details,omitempty" jsonschema:"everything as JSON, every document of a card; ask only when the text is not enough"`
+}
+
+const showDescription = "Read one entity by id, as `cerne show` prints it: its metadata and, for a card, the document of its stage. A delivered card (implemented or done) comes summarised: its Result section, its experience and a line per document. Give doc for one document whole; details returns everything as JSON, ask for it only when the text is not enough."
+
+// showDocNames are the documents the show tool takes in doc (F-0778).
+var showDocNames = []string{"spec", "plan", "result", "experience"}
+
+func showShape(p map[string]*jsonschema.Schema) {
+	p["id"].Pattern = showIDPattern
+	for _, name := range showDocNames {
+		p["doc"].Enum = append(p["doc"].Enum, name)
+	}
+}
+
+// showArgv is the command of the show tool: the plain show, whose text the
+// command chooses by the entity's kind and state; only doc and details change it.
+func showArgv(in showArgs) ([]string, error) {
+	if !showIDRe.MatchString(in.ID) {
+		return nil, fmt.Errorf("id %q is not a cerne id (e.g. F-0363): %w", in.ID, ErrBadArgument)
+	}
+	args := []string{"show", in.ID}
+	if in.Doc != "" {
+		if !slices.Contains(showDocNames, in.Doc) {
+			return nil, fmt.Errorf("doc %q is not one of %s: %w", in.Doc, strings.Join(showDocNames, ", "), ErrBadArgument)
+		}
+		args = append(args, "--doc", in.Doc)
+	}
+	if in.Details {
+		args = append(args, "--json")
+	}
+	return args, nil
 }
 
 type contextArgs struct {
@@ -324,14 +357,7 @@ func addProjectTools(s *sdk.Server, exec Exec, write bool) {
 			}
 			return args, nil
 		})
-	add(s, g, exec, "show", "Read one entity by id: its metadata and its documents.",
-		func(p map[string]*jsonschema.Schema) { p["id"].Pattern = showIDPattern },
-		func(in showArgs) ([]string, error) {
-			if !showIDRe.MatchString(in.ID) {
-				return nil, fmt.Errorf("id %q is not a cerne id (e.g. F-0363): %w", in.ID, ErrBadArgument)
-			}
-			return []string{"show", in.ID, "--json"}, nil
-		})
+	add(s, g, exec, "show", showDescription, showShape, showArgv)
 	add(s, g, exec, "context", "The task package: a feature's stage document whole with its errata, its epic, and the notes, decisions and sources that inform it (the linked notes and decisions with their body and errata, the rest as id, title and one-line gist), within a token budget. Linked bases add `linked`, one note of each, up to five. Start a task here. With about instead of id, before a card exists: the notes, decisions and runbooks in force that answer each question, up to three delivered cards like each question, titles of what else search shows, and what nothing answers.",
 		func(p map[string]*jsonschema.Schema) {
 			p["id"].Pattern = idPattern

@@ -598,7 +598,7 @@ func TestMCP_LinkedBase(t *testing.T) {
 	reader, plat := linkedFixture(t)
 	reader.ok(t, "backend", "link", "plat", plat.origin)
 	cs, _, stop := startMCP(t, reader.dir)
-	got := callTool(t, cs, "show", map[string]any{"id": "plat:N-0001"})
+	got := callTool(t, cs, "show", map[string]any{"id": "plat:N-0001", "details": true})
 	if !strings.Contains(got, "platform rule") || !strings.Contains(got, `"id": "plat:N-0001"`) {
 		t.Errorf("show:\n%s", got)
 	}
