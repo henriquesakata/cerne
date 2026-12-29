@@ -2838,6 +2838,9 @@ details.backlinks-section > summary .backlinks-title { margin: 0; }
 .dash-process-scroll { overflow-x: auto; }
 .dash-process svg { width: 100%; min-width: 420px; height: auto; display: block; }
 .dash-process circle { fill: var(--accent); }
+/* F-0786: a week with few cards is a ring, filled with what is behind it so the line does not show through. */
+.dash-process circle.few { fill: var(--bg); stroke: var(--accent); stroke-width: 2; }
+.dash-process .dash-card circle.few { fill: var(--surface); }
 .dash-process .series-line { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; }
 .dash-process line { stroke: var(--muted); }
 .dash-process line.tick { stroke: var(--border-soft); }

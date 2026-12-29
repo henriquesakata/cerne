@@ -70,6 +70,19 @@ describe('the process panel in the Features tab of #/costs', () => {
     expect(panelCalls()).toBe(1)
   })
 
+  // F-0786 crit. 7
+  it('marks in the series the weeks under the minimum sample', async () => {
+    stub()
+    render(<Costs hash="#/costs" />)
+    await screen.findByRole('heading', { name: 'Série do processo' })
+    open('Série do processo')
+    await screen.findByText('2026-W10')
+    const svg = detail('Série do processo').querySelector('svg')!
+    expect(svg.querySelector('circle')).toHaveClass('few')
+    expect(svg.textContent).toContain('2 cards')
+    expect(svg.querySelector('title')!.textContent).toMatch(/, n=2, poucos cards$/)
+  })
+
   // F-0708 crit. 8
   it('opens the before and after of the change in the hash, in or out of the period', async () => {
     stub()

@@ -259,6 +259,7 @@ function useCardBlocks(rep: DashboardReport) {
           <div className="dash-process-scroll">
             <ProcessSeries
               report={{ weeks, markers: c.changes }}
+              minSample={rep.min_sample}
               width={FULL}
               format={(v) => fmtTok(v, lang)}
               partial={running}
@@ -266,7 +267,7 @@ function useCardBlocks(rep: DashboardReport) {
           </div>
           <ul className="sr-only">
             {weeks.map((w) => (
-              <li key={w.week}>{t.dashboard.processWeek(running(Date.parse(w.start)) ? `${w.week} (${t.costs.charts.partial})` : w.week, fmtTok(w.median, lang), w.n)}</li>
+              <li key={w.week}>{t.dashboard.processWeek(running(Date.parse(w.start)) ? `${w.week} (${t.costs.charts.partial})` : w.week, fmtTok(w.median, lang), w.n, w.n < rep.min_sample)}</li>
             ))}
           </ul>
           {c.changes.length > 0 && (

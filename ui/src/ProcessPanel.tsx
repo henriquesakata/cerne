@@ -149,11 +149,13 @@ export type SeriesData = { weeks: ProcessReport['weeks']; markers: { id: string;
 // dependency; the same values are in the weekly table, reachable without hover.
 export function ProcessSeries({
   report,
+  minSample,
   width = 640,
   format,
   partial = () => false,
 }: {
   report: SeriesData
+  minSample: number // a week with fewer cards says so (F-0786)
   width?: number
   format?: (v: number) => string
   partial?: (start: number) => boolean // the week is not over yet
@@ -163,7 +165,7 @@ export function ProcessSeries({
   const W = width
   const LEFT = 56
   const RIGHT = 16
-  const BOTTOM = 36
+  const CHAR = 6 // about one character of the 12px labels
   const ROW = 14
   const PLOT = 140
   const weekStart = report.weeks.map((w) => Date.parse(w.start))
@@ -173,12 +175,20 @@ export function ProcessSeries({
   const x = (ms: number) => LEFT + ((ms - lo) / Math.max(hi - lo, 1)) * (W - LEFT - RIGHT)
   const rowOf = labelRows(markerAt.map(x), report.markers.map((m) => m.id))
   const TOP = 20 + ROW * (Math.max(...rowOf, 0) + 1) // the change labels, then the tallest week's value
-  const H = TOP + PLOT + BOTTOM
   const top = Math.max(...report.weeks.map((w) => w.median), 1)
   const y = (v: number) => TOP + PLOT - (v / top) * PLOT
   const weeks = report.weeks
   const cx = (i: number) => x(weekStart[i] + 3.5 * DAY_MS)
   const slot = x(lo + 7 * DAY_MS) - x(lo)
+  // the lines under each week's name: "partial", and the count of a week with few cards
+  const under = weeks.map((w, i) => {
+    const lines = [...(partial(weekStart[i]) ? [t.costs.charts.partial] : []), ...(w.n < minSample ? [t.dashboard.weekCards(w.n)] : [])]
+    const one = lines.join(' · ')
+    // one line when it stays inside the drawing and clear of the neighbour's count
+    return lines.length > 1 && (one.length * CHAR) / 2 <= Math.min(W - cx(i), slot - 24) ? [one] : lines
+  })
+  const stacked = under.some((lines, i) => lines.length > 1 && written(i, weeks.length, slot))
+  const H = TOP + PLOT + (stacked ? 50 : 36) // the drawing grows down only
   // a week with no delivery breaks the line: nothing was measured there
   const runs: number[][] = []
   weekStart.forEach((s, i) => {
@@ -217,8 +227,8 @@ export function ProcessSeries({
         ))}
       {weeks.map((w, i) => (
         <g key={w.week}>
-          <circle cx={cx(i)} cy={y(w.median)} r={4}>
-            <title>{t.dashboard.processWeek(w.week, fmt(w.median), w.n)}</title>
+          <circle className={w.n < minSample ? 'few' : undefined} cx={cx(i)} cy={y(w.median)} r={4}>
+            <title>{t.dashboard.processWeek(w.week, fmt(w.median), w.n, w.n < minSample)}</title>
           </circle>
           {written(i, weeks.length, slot) && (
             <>
@@ -228,11 +238,11 @@ export function ProcessSeries({
               <text x={cx(i)} y={TOP + PLOT + 16} textAnchor="middle">
                 {w.week.slice(5)}
               </text>
-              {partial(weekStart[i]) && (
-                <text x={cx(i)} y={TOP + PLOT + 30} textAnchor="middle">
-                  {t.costs.charts.partial}
+              {under[i].map((line, k) => (
+                <text key={line} x={cx(i)} y={TOP + PLOT + 30 + 14 * k} textAnchor="middle">
+                  {line}
                 </text>
-              )}
+              ))}
             </>
           )}
         </g>
@@ -373,7 +383,7 @@ export function ProcessSeriesBlock({ data }: { data: ProcessReport }) {
           ) : (
             <>
               <div className="dash-process-scroll">
-                <ProcessSeries report={data} />
+                <ProcessSeries report={data} minSample={data.min_sample} />
               </div>
               <details className="dash-process-weeks">
                 <summary>{t.dashboard.processWeeksTable}</summary>

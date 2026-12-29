@@ -521,7 +521,8 @@ const ptBR = {
     firstStepReference: 'Registre uma fonte externa com cerne reference new.',
     firstStepAskLine: 'Consulte o que o projeto sabe: cerne ask.',
     firstStepsGuide: 'Guia da primeira semana',
-    processWeek: (week: string, median: string, n: number) => `${week}: mediana ${median}, n=${n}`,
+    processWeek: (week: string, median: string, n: number, few: boolean) => `${week}: mediana ${median}, n=${n}${few ? ', poucos cards' : ''}`,
+    weekCards: (n: number) => (n === 1 ? '1 card' : `${n} cards`),
     processSeriesLabel: (weeks: number, first: string, last: string, markers: string) =>
       `Mediana semanal do custo por feature entregue, ${weeks} semana(s), de ${first} a ${last}${markers ? `; marcos ${markers}` : ''}`,
     processWeeksTable: 'Valores semanais',
@@ -3928,7 +3929,8 @@ const en: Messages = {
     firstStepReference: 'Register an external source with cerne reference new.',
     firstStepAskLine: 'Query what the project knows: cerne ask.',
     firstStepsGuide: 'First-week guide',
-    processWeek: (week: string, median: string, n: number) => `${week}: median ${median}, n=${n}`,
+    processWeek: (week: string, median: string, n: number, few: boolean) => `${week}: median ${median}, n=${n}${few ? ', few cards' : ''}`,
+    weekCards: (n: number) => (n === 1 ? '1 card' : `${n} cards`),
     processSeriesLabel: (weeks: number, first: string, last: string, markers: string) =>
       `Weekly median cost per delivered feature, ${weeks} week(s), from ${first} to ${last}${markers ? `; markers ${markers}` : ''}`,
     processWeeksTable: 'Weekly values',

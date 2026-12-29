@@ -18,8 +18,8 @@ const cards: DashboardCards = {
   delivered: [col('2026-04-27', 2, { feature: 1, bug: 1 }), col('2026-05-04', 3, { epic: 1, task: 2 })],
   spend: [col('2026-04-27', 3e6, { builder: 2e6, review: 1e6 }), col('2026-05-04', 1e6, { main: 1e6 })],
   cost_weeks: [
-    { week: '2026-W18', start: '2026-04-27T00:00:00Z', median: 4e6, n: 3, delivered: 3 },
-    { week: '2026-W19', start: '2026-05-04T00:00:00Z', median: 2e6, n: 2, delivered: 2 },
+    { week: '2026-W18', start: '2026-04-27T00:00:00Z', median: 4e6, n: 30, delivered: 30 },
+    { week: '2026-W19', start: '2026-05-04T00:00:00Z', median: 2e6, n: 20, delivered: 20 },
   ],
   rework_weeks: [
     { week: '2026-W18', start: '2026-04-27T00:00:00Z', n: 4, median: 0, share: 0.25 },
@@ -271,7 +271,7 @@ describe('charts of the feature flow', () => {
 
   // F-0708 crit. 8, 10
   it('joins the weeks that follow each other, writes their values and names the running week partial', () => {
-    const week = (w: number, day: string, median: number) => ({ week: `2026-W${w}`, start: `${day}T00:00:00Z`, median, n: 3, delivered: 3 })
+    const week = (w: number, day: string, median: number) => ({ week: `2026-W${w}`, start: `${day}T00:00:00Z`, median, n: 9, delivered: 9 })
     render(
       <DashboardGraphs
         rep={report({ cards: { ...cards, changes: [], cost_weeks: [week(15, '2026-04-06', 4e6), week(16, '2026-04-13', 3e6), week(18, '2026-04-27', 1e6), week(19, '2026-05-04', 2e6)] } })}
@@ -402,5 +402,72 @@ describe('charts of a project with no feature flow', () => {
     expect(screen.getByRole('link', { name: 'Is the base growing?' })).toBeInTheDocument()
     expect(screen.getByText('searches and questions by agents')).toBeInTheDocument()
     expect(screen.getByText('41 of 120 cerne searches, by anyone')).toBeInTheDocument()
+  })
+})
+
+// weeks in a row, the last one (2026-05-04) running under the default `until`
+const costWeeks = (ns: number[]) =>
+  ns.map((n, i) => {
+    const start = new Date(Date.parse('2026-05-04T00:00:00Z') - (ns.length - 1 - i) * 7 * 864e5)
+    return { week: `2026-W${50 - (ns.length - 1 - i)}`, start: start.toISOString(), median: (i + 1) * 1e6, n, delivered: n }
+  })
+const drawEvolution = (ns: number[], extra: Partial<DashboardReport> = {}) => {
+  cleanup()
+  const graphs = <DashboardGraphs rep={report({ cards: { ...cards, changes: [], cost_weeks: costWeeks(ns) }, ...extra })} />
+  // without the provider the page speaks pt-BR
+  const { container } = render(localStorage.getItem('cerne-lang') ? <I18nProvider>{graphs}</I18nProvider> : graphs)
+  return container.querySelector<HTMLElement>('section.dash-span-full')!
+}
+const dots = (e: Element) => [...e.querySelectorAll('circle')]
+const hollow = (e: Element) => dots(e).map((c) => c.classList.contains('few'))
+// the lines under each week's name, dot by dot
+const under = (e: Element) =>
+  dots(e).map((c) => [...c.parentElement!.querySelectorAll('text:not(.costs-week-total)')].slice(1).map((t) => t.textContent))
+
+describe('a week with few cards', () => {
+  // F-0786 crit. 1, 3
+  it('is drawn hollow with its count under it, below the minimum sample only', () => {
+    const e = drawEvolution([1, 7, 8, 9], { until: '2026-05-20' })
+    expect(hollow(e)).toEqual([true, true, false, false])
+    expect(under(e)).toEqual([['1 card'], ['7 cards'], [], []])
+  })
+
+  // F-0786 crit. 1
+  it('joins the count to the running mark on one line where it fits, and stacks it where it does not', () => {
+    expect(under(drawEvolution([30, 5]))).toEqual([[], ['parcial · 5 cards']])
+    const narrow = drawEvolution(Array.from({ length: 19 }, (_, i) => (i === 18 ? 5 : 30)))
+    expect(under(narrow).at(-1)).toEqual(['parcial', '5 cards'])
+    const height = (e: Element) => Number(e.querySelector('svg')!.getAttribute('viewBox')!.split(' ')[3])
+    const tall = height(narrow)
+    expect(tall).toBe(height(drawEvolution(Array(19).fill(30))) + 14)
+  })
+
+  // F-0786 crit. 2, 6
+  it('stays hollow and says so in the tooltip and the list when there is no room for its label', () => {
+    const e = drawEvolution(Array.from({ length: 30 }, (_, i) => (i === 28 ? 5 : 30)))
+    expect(hollow(e)[28]).toBe(true)
+    expect(under(e)[28]).toEqual([])
+    expect(dots(e)[28].querySelector('title')!.textContent).toMatch(/, n=5, poucos cards$/)
+    const items = within(e).getAllByRole('listitem').map((li) => li.textContent)
+    expect(items.filter((t) => t!.endsWith(', poucos cards'))).toEqual([items[28]])
+  })
+
+  // F-0786 crit. 5
+  it('changes neither the line, the scale nor the values', () => {
+    const drawing = (e: Element) => ({
+      dots: dots(e).map((c) => [c.getAttribute('cx'), c.getAttribute('cy'), c.getAttribute('r')]),
+      lines: [...e.querySelectorAll('path.series-line')].map((p) => p.getAttribute('d')),
+      texts: [...e.querySelectorAll('.tick-label, .costs-week-total')].map((t) => [t.textContent, t.getAttribute('y')]),
+    })
+    const few = drawing(drawEvolution([2, 5]))
+    expect(few).toEqual(drawing(drawEvolution([30, 30])))
+  })
+
+  // F-0786 crit. 8
+  it('speaks English', () => {
+    localStorage.setItem('cerne-lang', 'en')
+    const e = drawEvolution([1, 5])
+    expect(under(e)).toEqual([['1 card'], ['partial · 5 cards']])
+    expect(within(e).getAllByRole('listitem')[1]).toHaveTextContent(/, n=5, few cards$/)
   })
 })
