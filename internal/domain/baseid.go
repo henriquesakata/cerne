@@ -170,3 +170,61 @@ func BaseIDArgument(value string) (base, id string, ok bool) {
 func CitesBase(base, text string) bool {
 	return slices.ContainsFunc(BaseCitations(text), func(c BaseCitation) bool { return c.Base == base })
 }
+
+// OriginName is the word before an id of the project a promoted note came from
+// (F-0791): origin:N-0006 is no document of who reads the note.
+const OriginName = "origin"
+
+// OriginIDs is text of this project as the linked base to will read it, and the
+// ids it marked, each once: an id of the base loses its name, any other gets
+// origin: before it. An id in an address, a path or a file name stays.
+func OriginIDs(to, text string) (out string, marked []string) {
+	var b strings.Builder
+	done := 0
+	for _, at := range idsToQualify(text) {
+		if inFileName(text, at) {
+			continue
+		}
+		start := at[0]
+		name, rest, named := strings.Cut(text[start:at[1]], ":")
+		for named && ReservedBaseName(name) { // card:F-0012 names no base
+			start += len(name) + 1
+			name, rest, named = strings.Cut(rest, ":")
+		}
+		switch {
+		case named && name == to:
+			b.WriteString(text[done:start])
+			done = start + len(name) + 1
+		case named && name == OriginName:
+		default:
+			b.WriteString(text[done:start])
+			b.WriteString(OriginName + ":")
+			done = start
+			if id := canonicalCited(text[start:at[1]]); !slices.Contains(marked, id) {
+				marked = append(marked, id)
+			}
+		}
+	}
+	b.WriteString(text[done:])
+	return b.String(), marked
+}
+
+// canonicalCited is a cited id as it is listed: the id upper-cased.
+func canonicalCited(s string) string {
+	i := strings.LastIndexByte(s, ':') + 1
+	return s[:i] + strings.ToUpper(s[i:])
+}
+
+var (
+	// fileWordRe is the rest of the word an id starts, path separators included.
+	fileWordRe  = regexp.MustCompile(`^[A-Za-z0-9_~./-]*`)
+	extensionRe = regexp.MustCompile(`\.[A-Za-z0-9]{1,8}$`)
+)
+
+// inFileName reports an id that names a file or is the target of a link.
+func inFileName(text string, at [2]int) bool {
+	if strings.HasSuffix(text[:at[0]], "](") {
+		return true
+	}
+	return extensionRe.MatchString(strings.TrimRight(fileWordRe.FindString(text[at[0]:]), "./-"))
+}
