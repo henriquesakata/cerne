@@ -700,6 +700,7 @@ func deleteEntity(backendDir, subdir, id string) error {
 	if err != nil {
 		return err
 	}
+	defer Forget()
 	err = os.Remove(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return fmt.Errorf("%w: %s", ErrNotFound, id)
@@ -710,6 +711,7 @@ func deleteEntity(backendDir, subdir, id string) error {
 // writeJSONFile writes e as pretty-printed JSON (2-space indent, trailing
 // newline) atomically: temp file in the same dir, then rename.
 func writeJSONFile(dir, filename string, e any) error {
+	defer Forget()
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
@@ -771,6 +773,13 @@ func loadAllEntities[T any](backendDir, subdir string) ([]T, error) {
 // read is left out instead of failing the whole list.
 func loadEntities[T any](backendDir, subdir string, skipUnreadable bool) ([]T, error) {
 	dir := filepath.Join(backendDir, filepath.FromSlash(subdir))
+	return remembered(fmt.Sprintf("%s %t", dir, skipUnreadable), func() ([]T, error) {
+		return readEntities[T](dir, skipUnreadable)
+	})
+}
+
+// readEntities is loadEntities from disk.
+func readEntities[T any](dir string, skipUnreadable bool) ([]T, error) {
 	dirEntries, err := os.ReadDir(dir)
 	if errors.Is(err, os.ErrNotExist) {
 		return []T{}, nil

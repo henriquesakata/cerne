@@ -145,6 +145,7 @@ func (p *lintPasses) report(label string, pass *lint.Pass) {
 // the tree is not even built (F-0777). Whatever is computed, is computed on the
 // tree.
 func dryRunLint(ctx projCtx) ([]lint.Finding, error) {
+	defer store.Remember()()
 	reuse := openLintReuse(ctx.cfg)
 	if reuse == nil {
 		reuse = lint.LoadReuse(nil, "") // the pass still has to carry the tree

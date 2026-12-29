@@ -10,6 +10,7 @@ import (
 	"github.com/henriquesakata/cerne/internal/gitback"
 	"github.com/henriquesakata/cerne/internal/lint"
 	"github.com/henriquesakata/cerne/internal/project"
+	"github.com/henriquesakata/cerne/internal/store"
 )
 
 // lintReuseFile holds, in the project cache, what the last lint read from each
@@ -72,6 +73,7 @@ func SaveLintReuse(cfg project.Config, r *lint.Reuse) {
 // process reading a document. "" when repoDir is not a clone, git fails or a
 // file there can change unseen.
 func BackendState(repoDir string) string {
+	store.Forget() // what is read next belongs to this state
 	if _, err := os.Stat(filepath.Join(repoDir, ".git")); err != nil {
 		return "" // git would answer for a repository above it
 	}

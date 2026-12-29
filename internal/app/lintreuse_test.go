@@ -203,3 +203,30 @@ func TestLintReuseStateSeesWhatGitHides(t *testing.T) {
 		t.Fatalf("a backend with a symlink has no state: %q", state)
 	}
 }
+
+// F-0777 crit. 2: what a command read before the backend was named is read
+// again, so no result is computed from an older list than its state.
+func TestLintReuseStateForgetsWhatWasRead(t *testing.T) {
+	repoDir, _, _ := newFeatureBackend(t)
+	defer store.Remember()()
+	count := func() int {
+		t.Helper()
+		notes, err := store.LoadAllNotes(repoDir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return len(notes)
+	}
+	before := count()
+	path := filepath.Join(repoDir, "entities", "notes", "N-0009.json")
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(`{"id":"N-0009","title":"de fora","state":"active"}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	BackendState(repoDir)
+	if got := count(); got != before+1 {
+		t.Fatalf("%d notes, want %d", got, before+1)
+	}
+}

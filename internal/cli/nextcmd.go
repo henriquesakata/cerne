@@ -112,6 +112,7 @@ func newNextCmd() *cobra.Command {
 		Short: "Work queue: active features (by action) plus lint debts; with an id, that feature's next step",
 		Args:  cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			defer store.Remember()() // one run reads each list once (F-0777)
 			if n := app.MissingSessionNotice(); n != "" { // F-0588: the hook that would have warned never ran
 				fmt.Fprintln(cmd.ErrOrStderr(), n)
 			}
