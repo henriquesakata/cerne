@@ -173,7 +173,19 @@ func checkoutMarks(repoDir, projDir string, f store.Feature) []int {
 	if err != nil {
 		cfg = project.Config{}
 	}
-	return lint.MarkedCriteria(repoDir, f, all, events, ScanProjectTests(projDir, cfg))
+	return lint.MarkedCriteria(repoDir, f, all, events, scanKept(projDir, cfg))
+}
+
+// scanKept is ScanProjectTests reading again only the test files that changed,
+// with the marks 'next' and the lint keep (F-0777).
+func scanKept(projDir string, cfg project.Config) lint.TestIndex {
+	reuse := OpenLintReuse(cfg)
+	if reuse == nil {
+		return ScanProjectTests(projDir, cfg)
+	}
+	idx := reuse.ScanTestMarks(projDir, cfg.TestRoots, cfg.TestPatterns)
+	SaveLintReuse(cfg, reuse)
+	return idx
 }
 
 // EpicOpenCriteria counts the criteria of epic its complete would refuse as

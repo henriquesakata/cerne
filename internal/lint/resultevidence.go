@@ -216,6 +216,12 @@ func errataText(repoDir string, f store.Feature) []byte {
 	return StripHTMLComments([]byte(er))
 }
 
+// LacksEvidence reports that the result of f cites not every criterion of its
+// spec, so that knowing the marked ones can change the check (F-0795).
+func LacksEvidence(repoDir string, f store.Feature) bool {
+	return len(evidenceFinding(nil, repoDir, f)) > 0
+}
+
 // CheckResult returns the result-record findings of ONE feature, ignoring the
 // adoption cutoffs and its state — except that the errata counts only once the
 // feature is closed (errataText): result-missing-evidence and

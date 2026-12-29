@@ -225,3 +225,25 @@ func TestReminderRunsNoGit(t *testing.T) {
 		t.Error("the reminder invoked git/ssh")
 	}
 }
+
+// F-0795 crit. 10: the test files are read only when a line is missing.
+func TestReminderScansTheTestsOnlyWhenALineIsMissing(t *testing.T) {
+	for result, want := range map[string]int{"critérios 1, 2 e 3: conferidos.\n": 0, "Nada.\n": 1} {
+		projDir, repoDir := markedCard(t, threeCriteria(false), bareResult+result)
+		marksFile(t, projDir, "1, 2, 3")
+		kept := filepath.Join(os.Getenv("CERNE_CACHE_DIR"), "*", "lint-reuse.json")
+		before, _ := filepath.Glob(kept)
+		for _, p := range before {
+			if err := os.Remove(p); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if _, _, err := cardMissing(repoDir, projDir, "F-0001", "s1"); err != nil {
+			t.Fatal(err)
+		}
+		// the marks cache of 'next' is written by a scan and by nothing else here
+		if found, _ := filepath.Glob(kept); len(found) != want {
+			t.Errorf("%q: marks cache = %v, want %d file(s)", result, found, want)
+		}
+	}
+}

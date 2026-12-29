@@ -134,7 +134,10 @@ func ResultStatus(repoDir, projDir, id, sess string) (sent time.Time, problems [
 	if err != nil {
 		return sent, nil, err
 	}
-	marked := checkoutMarks(repoDir, projDir, f)
+	var marked []int
+	if lint.LacksEvidence(repoDir, f) { // else no mark can change the answer
+		marked = checkoutMarks(repoDir, projDir, f)
+	}
 	errs, err := resultProblems(repoDir, projDir, f, false, marked)
 	words := reminderWords(f)
 	for _, e := range errs {
