@@ -483,3 +483,46 @@ func TestCompleteFileLocalCopyEdges(t *testing.T) {
 		}
 	})
 }
+
+// F-0770 crit. 5: what a person adds after cerne's blocks is their text: it
+// makes the result a new one and lands in the backend and in the copy.
+func TestCompleteFileKeepsTextAfterTheBlocks(t *testing.T) {
+	for name, tc := range map[string]struct{ edit, added string }{
+		"paragraph": {"Result first.", "Added by hand."},
+		"heading":   {"Result first.", "### follow-up\n\nLater."},
+		"only":      {"Result from the file.", "Added by hand."},
+	} {
+		t.Run(name, func(t *testing.T) {
+			projDir, repoDir, _ := deliveredThenSentBack(t)
+			local := localResult(projDir)
+			text := strings.Replace(readText(t, local), "Result from the file.", tc.edit, 1)
+			mustWrite(t, local, strings.TrimRight(text, "\n")+"\n\n"+tc.added+"\n")
+
+			if out, err := runCompleteFile(t, projDir, local); err != nil {
+				t.Fatalf("%v\n%s", err, out)
+			}
+			for where, got := range map[string]string{"backend": backendDoc(t, repoDir, "F-0001", "result"), "copy": readText(t, local)} {
+				for _, want := range []string{tc.edit, tc.added, "## Custo", "## Entrega"} {
+					if !strings.Contains(got, want) {
+						t.Errorf("%s lacks %q:\n%s", where, want, got)
+					}
+				}
+			}
+		})
+	}
+}
+
+// F-0770 crit. 5: without a new stamp the stored cost block is still there
+// after a file that has none.
+func TestCompleteFileNoStampKeepsTheCost(t *testing.T) {
+	projDir, repoDir, _ := deliveredThenSentBack(t)
+	stored := backendDoc(t, repoDir, "F-0001", "result")
+	custo := strings.TrimSpace(stored[strings.Index(stored, "## Custo"):])
+
+	if out, err := runCompleteFile(t, projDir, bodyFile(t, realDoc("F-0001", "Result corrected.")), "--no-stamp"); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	if got := backendDoc(t, repoDir, "F-0001", "result"); !strings.Contains(got, custo) {
+		t.Errorf("the cost block was lost:\n%s", got)
+	}
+}

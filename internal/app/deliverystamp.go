@@ -5,6 +5,7 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/henriquesakata/cerne/internal/cost"
 	"github.com/henriquesakata/cerne/internal/doccheck"
 	"github.com/henriquesakata/cerne/internal/store"
 )
@@ -15,7 +16,8 @@ import (
 
 var (
 	entregaHeadingRe = regexp.MustCompile(`^##[ \t]+Entrega[ \t]*$`)
-	custoHeadingRe   = regexp.MustCompile(`^##[ \t]+Custo[ \t]*$`)
+	// a line deliveryBlock writes
+	deliveryLineRe = regexp.MustCompile("^- (Commit: \\[`[^`]*`\\]|PR: \\[[^\\]]*\\])\\([^)]*\\)$")
 	h2Re             = regexp.MustCompile(`^##[ \t]`)
 	prURLRe          = regexp.MustCompile(`^https?://[^/]+/(.+?)(?:/-)?/(?:pull|pulls|merge_requests)/(\d+)/?$`)
 )
@@ -42,6 +44,37 @@ func sectionSpan(result string, heading *regexp.Regexp) (start, end int, ok bool
 		off += len(line)
 	}
 	return start, end, start >= 0
+}
+
+// entregaSpan is sectionSpan for "## Entrega", ending after its last link line
+// when it has one: what follows is a person's text (F-0770).
+func entregaSpan(result string) (start, end int, ok bool) {
+	start, end, ok = sectionSpan(result, entregaHeadingRe)
+	if !ok {
+		return start, end, ok
+	}
+	var fence doccheck.Fence
+	off, linksEnd := start, 0
+	for _, line := range strings.SplitAfter(result[start:end], "\n") {
+		text := strings.TrimRight(line, "\r\n")
+		off += len(line)
+		if !fence.Line(text) && deliveryLineRe.MatchString(text) {
+			linksEnd = off
+		}
+	}
+	if linksEnd > 0 {
+		end = linksEnd
+	}
+	return start, end, true
+}
+
+// replaceBlock puts blk where result[start:end] is, a blank line before what
+// follows.
+func replaceBlock(result string, start, end int, blk string) string {
+	if rest := strings.TrimLeft(result[end:], "\n"); rest != "" {
+		return result[:start] + blk + "\n" + rest
+	}
+	return result[:start] + blk
 }
 
 // commitLabel is the first 9 characters of the commit URL's last segment.
@@ -111,13 +144,10 @@ func StampDelivery(result string, commits, prs []string) string {
 	if blk == "" {
 		return result
 	}
-	if start, end, ok := sectionSpan(result, entregaHeadingRe); ok {
-		if end < len(result) {
-			return result[:start] + blk + "\n" + result[end:]
-		}
-		return result[:start] + blk
+	if start, end, ok := entregaSpan(result); ok {
+		return replaceBlock(result, start, end, blk)
 	}
-	if start, _, ok := sectionSpan(result, custoHeadingRe); ok {
+	if start, _, ok := cost.CustoSpan(result); ok {
 		return result[:start] + blk + "\n" + result[start:]
 	}
 	return strings.TrimRight(result, "\n") + "\n\n" + blk
