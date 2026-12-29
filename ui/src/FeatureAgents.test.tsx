@@ -123,11 +123,12 @@ describe('FeatureAgents (F-0486)', () => {
     expect(screen.getByText('TL do lote')).toBeInTheDocument()
   })
 
+  // B-0179: the answer comes late, after the origin is on screen
   it('B-0171: visto de outro computador (cerne serve), diz a origem e não oferece mensagem', async () => {
-    fetchFeatureAgents.mockResolvedValue({ unavailable: true })
+    fetchFeatureAgents.mockImplementation(() => new Promise((done) => setTimeout(() => done({ unavailable: true }), 50)))
     renderPanel({ work: 'W-2060' })
     expect(await screen.findByText(/criado pelo agente do dreaming/i, { selector: '.agents > p' })).toBeInTheDocument()
-    expect(screen.getByText(/só existe no cerne ui local/i)).toBeInTheDocument()
+    expect(await screen.findByText(/só existe no cerne ui local/i)).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /mensagem/i })).toBeNull()
   })
 
