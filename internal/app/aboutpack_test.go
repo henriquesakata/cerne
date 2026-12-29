@@ -3,6 +3,7 @@ package app
 import (
 	"fmt"
 	"maps"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -272,6 +273,44 @@ func TestAboutDeliveryCountsForTheNoteAndNoCard(t *testing.T) {
 	for _, id := range []string{"F-0001", "F-0003"} {
 		if cut := PackNoteCut(cache, r.RepoDir, id, map[string]string{"N-0001": "path:kitchen/mixer.go"}, now); len(cut.Cut) != 0 {
 			t.Fatalf("%s: cut %v", id, cut.Cut)
+		}
+	}
+}
+
+// F-0774 crit. 2: every id a base's line cites carries the base's name once,
+// in the summary of a decision, of a runbook and of a note with or without a
+// gist.
+func TestAboutPackNamesABasesIDsOnce(t *testing.T) {
+	now := time.Now().UTC()
+	plat := newLinkedOwner(t, "Unrelated rule")
+	plat.rule(store.Note{ID: "N-9101", Title: "Glaze with a gist", Gist: "brush it after N-0100"})
+	plat.rule(store.Note{ID: "N-9102", Title: "Crumb without a gist"})
+	plat.write("content/notes/N-9102.md", "# Crumb without a gist\n\nThe crumb follows N-0100 closely.\n")
+	if err := store.SaveDecision(plat.clone, store.Decision{ID: "D-9101", Title: "Lamination owner", State: domain.DecisionActive, CreatedAt: now}); err != nil {
+		t.Fatal(err)
+	}
+	plat.write("content/decisions/D-9101.md", "# Lamination owner\n\nLamination follows N-0100 closely.\n")
+	if err := store.SaveRunbook(plat.clone, store.Runbook{ID: "RB-9101", Title: "Proofer restart", State: domain.RunbookActive, CreatedAt: now}); err != nil {
+		t.Fatal(err)
+	}
+	plat.write("content/runbooks/RB-9101.md", "# Proofer restart\n\nProofer restart follows N-0100 closely.\n")
+	plat.publish()
+	dir := linkedReader(t)
+	cernerc := "project_id = \"reader\"\nbackend = \"/srv/reader.git\"\n[knowledge]\nbases = [{name = \"plat\", backend = \"" + plat.origin + "\"}]\n"
+	if err := os.WriteFile(filepath.Join(dir, ".cernerc"), []byte(cernerc), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	refresh(t, dir, plat.base("plat"))
+	bases, _ := OpenBases(dir)
+	for question, id := range map[string]string{"glaze gist": "plat:N-9101", "crumb closely": "plat:N-9102",
+		"lamination closely": "plat:D-9101", "proofer restart closely": "plat:RB-9101"} {
+		var p AboutPack
+		p.addLinked(bases, nil, []string{question})
+		if len(p.Linked) != 1 || p.Linked[0].ID != id {
+			t.Fatalf("%q: %+v", question, p.Linked)
+		}
+		if s := p.Linked[0].Summary; !strings.Contains(s, "plat:N-0100") || strings.Contains(s, "plat:plat:") {
+			t.Errorf("%s summary = %q", id, s)
 		}
 	}
 }

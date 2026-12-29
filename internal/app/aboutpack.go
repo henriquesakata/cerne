@@ -218,8 +218,8 @@ func groupOf(groups []BaseGroup, name string) (BaseGroup, bool) {
 func baseAboutItem(b Base, r index.EntityResult) AboutItem {
 	own := r
 	own.EntityID = strings.TrimPrefix(r.EntityID, b.Name+":")
-	it := aboutItem(b.RepoDir, own)
-	it.ID, it.Base, it.Title, it.Summary = r.EntityID, b.Name, r.Title, baseLine(b.Name, it.Summary)
+	it := aboutItem(b.RepoDir, own, func(g string) string { return baseLine(b.Name, g) })
+	it.ID, it.Base, it.Title = r.EntityID, b.Name, r.Title
 	return it
 }
 
@@ -326,7 +326,7 @@ func aboutQuestions(repoDir string, questions []string, found []aboutFound) []Ab
 				a.Elsewhere = append(a.Elsewhere, r.EntityID)
 				continue
 			}
-			it := aboutItem(repoDir, r)
+			it := aboutItem(repoDir, r, plainLine)
 			it.Question, it.pos = a.Question, pos
 			a.Items = append(a.Items, it)
 		}
@@ -348,8 +348,9 @@ func aboutQuestions(repoDir string, questions []string, found []aboutFound) []Ab
 var searchMarks = strings.NewReplacer("«", "", "»", "")
 
 // aboutItem is a search result as a line of the package: a note's gist, else
-// the snippet. Never a body (D-0011).
-func aboutItem(repoDir string, r index.EntityResult) AboutItem {
+// the snippet. Never a body (D-0011). gist makes the note's gist a line; the
+// snippet of a linked base comes with its ids named already.
+func aboutItem(repoDir string, r index.EntityResult, gist func(string) string) AboutItem {
 	it := AboutItem{ID: r.EntityID, Kind: r.Kind, Title: plainLine(r.Title), State: r.State,
 		Summary: plainLine(searchMarks.Replace(r.Snippet))}
 	if r.Kind != "note" {
@@ -357,7 +358,7 @@ func aboutItem(repoDir string, r index.EntityResult) AboutItem {
 	}
 	if n, err := store.LoadNote(repoDir, r.EntityID); err == nil {
 		if n.Gist != "" {
-			it.Summary = plainLine(n.Gist)
+			it.Summary = gist(n.Gist)
 		}
 		it.Unreviewed = NoteUnreviewed(repoDir, n)
 	}
