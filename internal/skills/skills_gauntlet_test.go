@@ -137,3 +137,23 @@ func TestCerneAuthoringDocumentsGauntletShape(t *testing.T) {
 		t.Errorf("crit5: the step before the critic is inside the list of the three roles")
 	}
 }
+
+// Every finding gets an answer, the minors too, and a fix is proved whole.
+func TestCerneAuthoringDocumentsEveryFinding(t *testing.T) { // F-0788 crit. 6
+	c := fullAuthoring(t)
+	for rule, sub := range map[string]string{
+		"whole scenario": "The proof of a fix reproduces the whole scenario the critic described, not only its main case.",
+		"partial fix":    "A partial fix is not **corrected**: record it as a limit, with what was fixed and what still happens.",
+		"minor limit":    "A minor may be accepted as a limit in one line, with the reason, without having to fix it.",
+		"severities":     "When the critic grades `blocker`, `important` and `low`, the first two are majors and the last is a minor.",
+		"command":        "cerne gauntlet critic F-NNNN --pass N --majors M --minors K",
+		"proof form":     `"<the finding's whole scenario>; <the fix> | proof: <proof>"`,
+	} {
+		if !strings.Contains(c, sub) {
+			t.Errorf("%s: skill missing %q", rule, sub)
+		}
+	}
+	if strings.Contains(c, "minor findings stay out of the count") {
+		t.Error("skill still leaves the minors out of the count")
+	}
+}
