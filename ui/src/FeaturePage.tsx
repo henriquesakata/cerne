@@ -477,6 +477,7 @@ function FeatureView({ id }: { id: string }) {
                 doc={tab}
                 content={detail.docs[tab]}
                 hasRealContent={detail.docs_real[tab]}
+                planNotRequired={detail.plan_not_required}
                 updatedAt={detail.docs_updated[tab]}
                 draft={drafts[tab]}
                 onDraft={(d) => {
@@ -587,6 +588,7 @@ function DocEditor({
   doc,
   content,
   hasRealContent,
+  planNotRequired,
   updatedAt,
   draft,
   onDraft,
@@ -598,6 +600,7 @@ function DocEditor({
   doc: DocTab
   content: string
   hasRealContent: boolean
+  planNotRequired?: boolean
   updatedAt: string | null
   // F-0498: the edit in progress lives in the page, one per tab, so a tab
   // switch or a live reload never drops it; undefined means not editing.
@@ -748,7 +751,7 @@ function DocEditor({
         // Stub: só scaffold (títulos + comentários-guia do template) ou vazio.
         // Não renderiza a orientação do template como se fosse conteúdo; o
         // scaffold continua no textarea ao clicar em Editar (guia de autoria).
-        <p className="muted">{t.feature.emptyDoc}</p>
+        <p className="muted">{planNotRequired && doc === 'plan' ? t.feature.noPlanRequired : t.feature.emptyDoc}</p>
       ) : isFrozen(state) ? (
         // A concluded card's documents are history: a change goes by errata.
         article
