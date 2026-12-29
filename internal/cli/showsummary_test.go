@@ -53,10 +53,12 @@ func TestShowSummaryOfDeliveredCard(t *testing.T) {
 			t.Fatal(err)
 		}
 		out := runOK(t, "show", id, "--dir", projDir)
+		// the header already gives the id, the state and the title
+		_, experience, _ := strings.Cut(exp.Text, "\n")
 		header := id + "  feature  [" + string(state) + "]  Parcelamento\n"
 		section := "\n## Resultado\n\nParcelas entregues.\n\n### Detalhe\n\nSem juros.\n"
 		at := -1
-		for _, part := range []string{header, section, "\n## experience\n" + exp.Text, "\n## documents\nspec (", "\nresult ("} {
+		for _, part := range []string{header, section, "\n## experience\n" + experience, "\n## documents\nspec (", "\nresult ("} {
 			i := strings.Index(out, part)
 			if i <= at {
 				t.Fatalf("%s: %q missing or out of order:\n%s", state, part, out)

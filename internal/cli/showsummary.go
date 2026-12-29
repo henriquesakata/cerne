@@ -53,7 +53,8 @@ func (r *showResult) summaryView(repoDir, id string) bool {
 	summary := []showDoc{{"", heading + "\n\n" + body}}
 	// no experience, or one that cannot be read: the summary goes without it
 	if exp, err := app.ExperienceOf(repoDir, id); err == nil {
-		summary = append(summary, showDoc{experienceDoc, strings.TrimRight(exp.Text, "\n")})
+		_, text, _ := strings.Cut(exp.Text, "\n") // its first line repeats the header
+		summary = append(summary, showDoc{experienceDoc, strings.TrimRight(text, "\n")})
 	}
 	var lines []string
 	for _, d := range app.OtherDocs("", docs) {
