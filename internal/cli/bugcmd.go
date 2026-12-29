@@ -40,7 +40,7 @@ func newBugCmd() *cobra.Command {
 }
 
 func newBugNewCmd(dir *string) *cobra.Command {
-	var module, fixes, facet, component, file, context, steps, expected, owner, priority, onBehalf, level string
+	var module, fixes, facet, component, capability, file, context, steps, expected, owner, priority, onBehalf, level string
 	var force bool
 	cmd := &cobra.Command{
 		Use:   "new [title]",
@@ -51,13 +51,13 @@ func newBugNewCmd(dir *string) *cobra.Command {
 			"born approved: start it right away. A bug an agent found by itself (no --on-behalf) is born " +
 			"candidate and waits for a human approve. Completing needs a real result.md; accept stays human. " +
 			"A bug is born without an approve, so this is where its level is charged: the command requires a level — --level, or a Level line in the --file report — and refuses without one. " +
-			"--fixes links the delivered feature and inherits its facets, components and capabilities. The title argument may be omitted when the body (--file or stdin) opens with a `# ` heading: that heading becomes the title.",
+			"--fixes links the delivered feature and inherits its facets, components and capabilities; a --capability you pass wins over the inherited one. The title argument may be omitted when the body (--file or stdin) opens with a `# ` heading: that heading becomes the title.",
 		Example: "  cerne bug new \"<what breaks>\" --context \"<what happens, where>\" --steps \"<numbered steps>\" --expected \"<should happen × happened>\" --level <light|standard|advanced> --on-behalf \"<the human's words>\"\n" +
 			"  cerne bug new \"<what breaks>\" --file report.md --level <light|standard|advanced> --fixes F-NNNN\n" +
 			"  cerne feature start B-NNNN     # no plan gate, no approve when the report is human",
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runBugNew(cmd, *dir, args, module, fixes, facet, component, file, context, steps, expected, force, owner, priority, onBehalf, level)
+			return runBugNew(cmd, *dir, args, module, fixes, facet, component, capability, file, context, steps, expected, force, owner, priority, onBehalf, level)
 		},
 	}
 	cmd.Flags().StringVar(&module, "module", "", "module the bug belongs to")
@@ -75,10 +75,11 @@ func newBugNewCmd(dir *string) *cobra.Command {
 	cmd.Flags().StringVar(&onBehalf, "on-behalf", "", onBehalfHelp)
 	addOriginFlag(cmd)
 	addLinkFlag(cmd)
+	cmd.Flags().StringVar(&capability, "capability", "", "capability nodes to link at birth (CSV of C- ids; validated before anything is written, one commit)")
 	return cmd
 }
 
-func runBugNew(cmd *cobra.Command, dir string, args []string, module, fixes, facet, component, file, context, steps, expected string, force bool, owner, priority, onBehalf, level string) error {
+func runBugNew(cmd *cobra.Command, dir string, args []string, module, fixes, facet, component, capability, file, context, steps, expected string, force bool, owner, priority, onBehalf, level string) error {
 	if err := requireFeatureFlowAt(dir); err != nil {
 		return err
 	}
@@ -92,7 +93,7 @@ func runBugNew(cmd *cobra.Command, dir string, args []string, module, fixes, fac
 	specBody := bugSpecBody(store.DocsLanguage(ctx.repoDir), r.body, context, steps, expected, level)
 	notice := componentNotice(cmd, ctx.repoDir, component)
 	f, err := app.CreateBugWithSpec(ctx.repoDir, ctx.projDir, r.title, module, strings.TrimSpace(fixes),
-		splitInforms(facet), splitInforms(component), specBody, force, owner, priority, r.onBehalf, app.DocAuthor{}, splitInforms(r.links), r.refused...)
+		splitInforms(facet), splitInforms(component), splitInforms(capability), specBody, force, owner, priority, r.onBehalf, app.DocAuthor{}, splitInforms(r.links), r.refused...)
 	if err != nil {
 		return err
 	}
