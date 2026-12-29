@@ -3,6 +3,7 @@ package cli
 import (
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -350,4 +351,36 @@ func atoi(t *testing.T, s string) int {
 		t.Fatal(err)
 	}
 	return n
+}
+
+// F-0789 crit. 8: a check decides one bug, so its approval takes no child
+// along, under either gate.
+func TestBugVerifyApprovesNoChild(t *testing.T) {
+	// "" is a shell no hook marked as an agent's, which the human gate lets by.
+	for name, c := range map[string]struct{ gate, actor string }{
+		"human": {"human", "agent"}, "auto": {"auto", "agent"}, "human, unmarked shell": {"human", ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			projDir, _, repoDir := checkProject(t)
+			setSetting(t, projDir, "gates.approve", c.gate)
+			setSetting(t, projDir, "gates.gauntlet", "off")
+			id := agentBug(t, projDir, "Save crashes")
+			bug := agentBug(t, projDir, "Load hangs", "--force")
+			mustVerify(t, projDir, bug, "not-a-bug")
+			seedCard(t, repoDir, store.Feature{ID: "F-0009", State: domain.StateCandidate, Parent: id}, realDoc("F-0009", "Child."))
+			run(t, "feature", "reparent", bug, id, "--dir", projDir)
+			before := map[string]store.Feature{bug: loadCard(t, repoDir, bug), "F-0009": loadCard(t, repoDir, "F-0009")}
+			t.Setenv("CERNE_ACTOR", c.actor)
+			out := mustVerify(t, projDir, id, "confirmed", fromSpec...)
+			if f := loadCard(t, repoDir, id); f.State != domain.StateApproved {
+				t.Fatalf("parent = %s\n%s", f.State, out)
+			}
+			for child, want := range before {
+				if got := loadCard(t, repoDir, child); !reflect.DeepEqual(got, want) {
+					t.Errorf("%s changed: %+v\n%s", child, got, out)
+				}
+			}
+			wantNone(t, "output", out, "F-0009", bug)
+		})
+	}
 }

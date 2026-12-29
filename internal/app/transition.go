@@ -685,7 +685,7 @@ func transitionFeature(op *telemetry.Op, repoDir, projDir, id string, action dom
 				return "", err
 			}
 			// The children ride the parent's approve (T-0007), in this commit.
-			if casc, err = cascadeApprove(repoDir, projDir, id, gauntletOn, agentAct(src)); err != nil {
+			if casc, err = cascadeApprove(repoDir, projDir, id, gauntletOn, src); err != nil {
 				return "", err
 			}
 		}
