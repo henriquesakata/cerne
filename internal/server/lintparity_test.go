@@ -147,7 +147,7 @@ func TestLintRouteMatchesProjectLint(t *testing.T) {
 }
 
 // F-0793 crit. 7: `cerne serve`, and `cerne ui` with an unreadable .cernerc,
-// answer the backend-only pass, so no id of a base is accused.
+// answer exactly the backend-only pass, so no id of a base is accused.
 func TestLintWithoutProjectIsBackendOnly(t *testing.T) {
 	for name, tc := range map[string]struct {
 		remote bool
@@ -156,20 +156,28 @@ func TestLintWithoutProjectIsBackendOnly(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			p := newParityProject(t)
 			p.writeCernerc(t, tc.extra)
+			var ready, work, decision int
+			var ignore []string
+			if cfg, _, err := project.LoadConfig(p.projDir); err == nil {
+				ready, work = cfg.StaleReadyWindowDays(), cfg.StaleWorkWindowHours()
+				decision, ignore = project.StaleDecisionDays(p.projDir), cfg.SourceIgnore()
+			} else if tc.remote {
+				t.Fatal(err) // only the unreadable case has no config
+			}
+			findings, err := lint.RunConfig(p.repoDir, ready, work, decision, ignore...)
+			must(t, err)
+			want := wantRows(findings)
+			if len(want) == 0 {
+				t.Fatal("the backend-only pass found nothing")
+			}
 			req := localRequest(http.MethodGet, "/api/lint", nil)
 			if tc.remote {
 				req = req.WithContext(context.WithValue(req.Context(), remoteKey{}, true))
 			}
 			rec := httptest.NewRecorder()
 			handleLint(rec, req, p.repoDir, p.projDir, "demo")
-			got, _ := routeRows(t, rec)
-			if len(got) == 0 {
-				t.Fatal("no findings at all")
-			}
-			for _, r := range got {
-				if slices.Contains(fiveRules, r.Rule) {
-					t.Errorf("accused: %+v", r)
-				}
+			if got, _ := routeRows(t, rec); !slices.Equal(got, want) {
+				t.Fatalf("route:\n%+v\nRunConfig:\n%+v", got, want)
 			}
 		})
 	}
