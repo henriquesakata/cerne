@@ -1,6 +1,6 @@
-# Production functions over 60 lines and the size each may not pass (N-0302).
+# Production functions over 60 lines and the size of each (N-0302).
 # <file> <receiver or -> <name> <lines>
-# This list only shrinks: never add a line or raise a number.
+# This list only shrinks: never add a line or raise a number, and lower the number when the function shrinks.
 internal/app/acceptmerged.go - AcceptMerged 72
 internal/app/acceptmerged.go - mergeOf 64
 internal/app/acceptqueue.go - summarizeResult 67

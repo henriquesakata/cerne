@@ -1,5 +1,5 @@
 // Package funclen_test fails when a production function is over 60 lines, or
-// when one that already is grows (N-0302).
+// when one that already is changes size and the list does not follow (N-0302).
 package funclen_test
 
 import (
@@ -117,10 +117,16 @@ func check(fsys fs.FS, allowed string) ([]string, error) {
 	var out []string
 	for key, lines := range sizes {
 		was, ok := listed[key]
-		if lines <= limit || (ok && lines <= was) {
+		if lines <= limit || (ok && lines == was) {
 			continue
 		}
 		file, fn := split(key)
+		if ok && lines < was {
+			// Slack in the list would let the function grow back in silence.
+			out = append(out, fmt.Sprintf("internal/funclen/allowed.txt: %s %s has %d lines now; the list says %d (N-0302). "+
+				"Lower its number to %d.", file, fn, lines, was, lines))
+			continue
+		}
 		allows, deny := "", "add it to the list"
 		if ok {
 			allows, deny = fmt.Sprintf("the list allows %d and ", was), "raise the number in the list"
@@ -229,6 +235,9 @@ func staleMsg(fn string) string {
 		"Remove its line from the list."
 }
 
+const shrankMsg = "internal/funclen/allowed.txt: a/a.go T.run has 69 lines now; the list says 70 (N-0302). " +
+	"Lower its number to 69."
+
 func assertCheck(t *testing.T, code, allowed string, want ...string) {
 	t.Helper()
 	got, err := check(tree(map[string]string{"a/a.go": code}), allowed)
@@ -247,9 +256,9 @@ func TestNewFunctionOverTheLimit(t *testing.T) {
 }
 
 // F-0782 crit. 2
-func TestListedFunctionThatGrew(t *testing.T) {
+func TestListedFunctionThatChangedSize(t *testing.T) {
 	const allowed = "# a comment\n\na/a.go T run 70\n"
-	assertCheck(t, src("func (t *T) run()", 69), allowed)
+	assertCheck(t, src("func (t *T) run()", 69), allowed, shrankMsg)
 	assertCheck(t, src("func (t *T) run()", 70), allowed)
 	assertCheck(t, src("func (t *T) run()", 71), allowed, grewMsg)
 	// The same name on another receiver is another function.
