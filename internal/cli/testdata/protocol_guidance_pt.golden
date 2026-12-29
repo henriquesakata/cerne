@@ -6,6 +6,8 @@ The spec's Verificação section needs one of the three literal forms:
   Barra: <referência nomeada + acesso (URL, comando ou arquivo que um crítico abre)>
   Barra: não aplicável (<justificativa de 1 linha>) — padrão alternativo: <teste/benchmark/invariante>
   Barra: dispensada por decisão humana (<citação curta da fala que dispensou>)
+or, to ask for the critic and no judge:
+  Barra: só o crítico (<motivo>)
 The check reads the backend: edit the spec (.docs/current/features/F-0001-*/spec.md), 'cerne push', and check again.
 Error: approve check found impediments: F-0001 has 1 (1 hard)
 error: approve check found impediments: F-0001 has 1 (1 hard)
@@ -22,6 +24,8 @@ The spec's Verificação section needs one of the three literal forms:
   Barra: <referência nomeada + acesso (URL, comando ou arquivo que um crítico abre)>
   Barra: não aplicável (<justificativa de 1 linha>) — padrão alternativo: <teste/benchmark/invariante>
   Barra: dispensada por decisão humana (<citação curta da fala que dispensou>)
+or, to ask for the critic and no judge:
+  Barra: só o crítico (<motivo>)
 The check reads the backend: edit the spec (.docs/current/features/F-0002-*/spec.md), 'cerne push', and check again.
 Error: approve check found impediments: F-0002 has 1 (1 hard)
 error: approve check found impediments: F-0002 has 1 (1 hard)

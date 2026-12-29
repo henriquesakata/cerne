@@ -35,8 +35,8 @@ func checkTaskBar(repoDir string, f store.Feature) error {
 	l := store.DocsLanguage(repoDir)
 	if _, err := doccheck.SpecBarIn(spec, l); err != nil {
 		bar := doclang.Display(doclang.BarLabel, l)
-		return fmt.Errorf(`%w: %s — %v; declare the task's own bar under the spec's verification section, one of: "%s: <named reference + access>", "%s: %s (…)", "%s: %s (…)" or "%s: %s %s", then 'cerne push'`,
-			ErrTaskBarRequired, f.ID, err, bar, bar, doclang.Display(doclang.NotApplicable, l), bar, doclang.Display(doclang.Waived, l), bar, doclang.Display(doclang.Inherited, l), parentOrSlot(f))
+		return fmt.Errorf(`%w: %s — %v; declare the task's own bar under the spec's verification section, one of: "%s: <named reference + access>", "%s: %s (…)", "%s: %s (…)", "%s: %s (…)" or "%s: %s %s", then 'cerne push'`,
+			ErrTaskBarRequired, f.ID, err, bar, bar, doclang.Display(doclang.NotApplicable, l), bar, doclang.Display(doclang.Waived, l), bar, doclang.Display(doclang.CriticOnly, l), bar, doclang.Display(doclang.Inherited, l), parentOrSlot(f))
 	}
 	parent, inherited := doccheck.BarInherited(spec)
 	if !inherited {

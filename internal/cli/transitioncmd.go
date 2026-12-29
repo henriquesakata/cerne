@@ -378,11 +378,15 @@ var barForms = map[doclang.Lang]string{
   Barra: <referência nomeada + acesso (URL, comando ou arquivo que um crítico abre)>
   Barra: não aplicável (<justificativa de 1 linha>) — padrão alternativo: <teste/benchmark/invariante>
   Barra: dispensada por decisão humana (<citação curta da fala que dispensou>)
+or, to ask for the critic and no judge:
+  Barra: só o crítico (<motivo>)
 `,
 	doclang.EN: `The spec's Verification section needs one of the three literal forms:
   Bar: <named reference + access (URL, command or file a critic opens)>
   Bar: not applicable (<one-line justification>) — alternative standard: <test/benchmark/invariant>
   Bar: waived by human decision (<short quote of the words that waived it>)
+or, to ask for the critic and no judge:
+  Bar: critic only (<reason>)
 `,
 }
 

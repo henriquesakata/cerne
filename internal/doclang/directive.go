@@ -66,6 +66,7 @@ func Directive(l Lang) string {
 		d(BarLabel), d(MethodLabel), d(ExitLabel), d(BarLabel), d(NotApplicable), d(BarLabel), d(Waived))
 	fmt.Fprintf(&b, "a round line of the form: %s N — %s|%s|%s: \"<quote of the judge>\"; \"%s:\";\n",
 		d(Round), d(Win), d(Loss), d(Tie), d(CriticFindings))
+	fmt.Fprintf(&b, "- \"%s: %s (<reason>)\" asks for the critic and no judge: it suits a change of behaviour, contract or format with nothing of the same class to compare side by side;\n", d(BarLabel), d(CriticOnly))
 	fmt.Fprintf(&b, "- evidence: cite \"%s N\" for every numbered criterion; mark each %s or %s.\n", d(Criterion), f.met, d(Unmet))
 	b.WriteString("Keep an execution map's \"Etapa N: ID (title)\" lines exactly in that format: it is parsed, not prose.\n")
 	return b.String()

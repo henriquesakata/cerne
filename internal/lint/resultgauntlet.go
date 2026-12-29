@@ -495,8 +495,8 @@ func (r gauntletRecord) problem(l doclang.Lang) string {
 func gauntletForm(l doclang.Lang) string {
 	d := func(t doclang.Term) string { return doclang.Display(t, l) }
 	bar := d(doclang.BarLabel)
-	return fmt.Sprintf(`a "%s:" line + one "%s N — <%s|%s|%s>: \"<judge's quote>\"" line per round + a "%s:" line with a disposition per finding, or the literal exemption "%s: %s (<justification>)"`,
-		bar, d(doclang.Round), d(doclang.Win), d(doclang.Loss), d(doclang.Tie), d(doclang.CriticFindings), bar, d(doclang.NotApplicable))
+	return fmt.Sprintf(`a "%s:" line + one "%s N — <%s|%s|%s>: \"<judge's quote>\"" line per round + a "%s:" line with a disposition per finding, or the literal exemption "%s: %s (<justification>)" (a spec with "%s: %s (<reason>)" owes no such record, only a pass recorded with cerne gauntlet critic)`,
+		bar, d(doclang.Round), d(doclang.Win), d(doclang.Loss), d(doclang.Tie), d(doclang.CriticFindings), bar, d(doclang.NotApplicable), bar, d(doclang.CriticOnly))
 }
 
 // GauntletVerdict reads a result's Gauntlet outcome for the accept queue

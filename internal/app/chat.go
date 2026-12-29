@@ -95,6 +95,7 @@ Filled example of the bar line (replace the whole <…> with the value): "` + ba
 
 or the line "` + bar + ` ` + d(doclang.NotApplicable) + ` (<1-line justification>) — ` + d(doclang.AlternativeStandard) + `: ` + ex.Alternative + `"
 or the line "` + bar + ` ` + d(doclang.Waived) + ` (<short quote of the words that waived it>)".
+- One further path has no comparison, the line "` + bar + ` ` + d(doclang.CriticOnly) + ` (<1-line reason>)" (no judge, no judge question): it suits a change of behaviour, contract or format with nothing of the same class to compare side by side.
 
 You never suggest the waiver — it only comes from the human's spontaneous refusal, and the recorded quote is what tells it from forgetfulness. A silent absence of a bar is never acceptable; a recorded waiver is.`
 }
