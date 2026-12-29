@@ -3,7 +3,6 @@ package lint
 import (
 	"os"
 	"path"
-	"path/filepath"
 	"slices"
 
 	"github.com/henriquesakata/cerne/internal/doccheck"
@@ -20,27 +19,29 @@ func LightCard(repoDir, id string) bool {
 	if domain.IsEpicID(id) {
 		return false
 	}
-	spec, err := os.ReadFile(store.ApprovedSpecPath(repoDir, id))
-	if err != nil {
-		spec, err = os.ReadFile(filepath.Join(repoDir, "content", "features", id, "spec.md"))
-	}
-	if err != nil {
-		return false
-	}
-	level, _ := doccheck.SpecLevel(spec)
+	level, _ := doccheck.SpecLevel(acceptedSpec(repoDir, id))
 	return level == "leve"
+}
+
+// acceptedSpec is the spec of card id the person approved, or the current one
+// when no approved copy exists; nil when unreadable.
+func acceptedSpec(repoDir, id string) []byte {
+	if spec, err := os.ReadFile(store.ApprovedSpecPath(repoDir, id)); err == nil {
+		return spec
+	}
+	return specOf(repoDir, id)
 }
 
 // OwesNoRecord reports that card id's result, as given, owes no Gauntlet record
 // and carries none: the card is light and its spec's bar is exempt (F-0779).
 // Whoever reads the record reads it as exempt. An empty result is no result.
 func OwesNoRecord(repoDir, id string, result []byte) bool {
-	return len(result) > 0 && len(gauntletSections(StripHTMLComments(result))) == 0 && lightExempt(repoDir, id, specOf(repoDir, id))
+	return len(result) > 0 && len(gauntletSections(StripHTMLComments(result))) == 0 && lightExempt(repoDir, id)
 }
 
 // lightExempt is the rule behind it: a light card whose bar has no round to run.
-func lightExempt(repoDir, id string, spec []byte) bool {
-	return doccheck.BarExempt(spec) && LightCard(repoDir, id)
+func lightExempt(repoDir, id string) bool {
+	return doccheck.BarExempt(acceptedSpec(repoDir, id)) && LightCard(repoDir, id)
 }
 
 // missingSections is doccheck.MissingSections of the document at rel, less what
@@ -53,7 +54,7 @@ func missingSections(repoDir, rel string, data []byte, kind doclang.Kind, l docl
 		return missing
 	}
 	owed := []string{doclang.Section(kind, "Result", l), doclang.Section(kind, "Acceptance", l)}
-	if doccheck.BarNamed(specOf(repoDir, id)) {
+	if doccheck.BarNamed(acceptedSpec(repoDir, id)) {
 		owed = append(owed, doclang.Section(kind, "Gauntlet", l))
 	}
 	return slices.DeleteFunc(missing, func(s string) bool { return !slices.Contains(owed, s) })

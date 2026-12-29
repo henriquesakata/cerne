@@ -56,3 +56,21 @@ func TestLightCardWithoutARecordReadsExempt(t *testing.T) {
 		}
 	}
 }
+
+// F-0779 crit. 7: the bar counts as the level does, by the spec the person
+// approved: writing an exemption after the approve waives no record.
+func TestLightBarEditedAfterTheApproveStillOwesTheRecord(t *testing.T) {
+	_, repo := nextStepRepo(t)
+	const result = "## Resultado\n\nok\n\n## Aceitação\n\nfeito\n"
+	if err := store.SaveFeature(repo, store.Feature{ID: "F-0001", Title: "a", State: domain.StateApproved}); err != nil {
+		t.Fatal(err)
+	}
+	nextStepDoc(t, repo, "F-0001", "spec.md", "# t\n\n**Nível:** leve\n\n## Verificação\n\nBarra: ref — acesso\n")
+	if err := keepApprovedSpec(repo, "F-0001"); err != nil {
+		t.Fatal(err)
+	}
+	nextStepDoc(t, repo, "F-0001", "spec.md", "# t\n\n**Nível:** leve\n\n## Verificação\n\nBarra: não aplicável (x)\n")
+	if lint.OwesNoRecord(repo, "F-0001", []byte(result)) {
+		t.Error("the approved bar has a name: the card owes its record")
+	}
+}

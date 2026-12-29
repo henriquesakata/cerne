@@ -168,7 +168,7 @@ func specBarRule(repoDir string, f store.Feature, features []store.Feature) (ski
 	}
 	// A light card whose bar has no round to run owes no record (F-0779): its
 	// result is born without the section.
-	skip = !strict && lightExempt(repoDir, f.ID, spec)
+	skip = !strict && lightExempt(repoDir, f.ID)
 	return skip, strict, ""
 }
 
