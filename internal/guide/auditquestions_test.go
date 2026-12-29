@@ -60,6 +60,8 @@ func readAuditQuestions(t *testing.T) []auditQuestion {
 // audit line, so the entry that explains the use measure keeps rank 1.
 // F-0716 crit. 7: "why is my feature not on the wiki page" is an audit line, so
 // the entry that gives the ceiling, the order and what to do keeps rank 1.
+// F-0783 crit. 6: the questions about many notes without a condition are audit
+// lines, so the entry that points to the pass keeps rank 1.
 func TestAuditQuestionsKeepRankOne(t *testing.T) {
 	qs := readAuditQuestions(t)
 	if len(qs) < 800 {

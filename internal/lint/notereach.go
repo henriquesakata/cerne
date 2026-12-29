@@ -11,17 +11,37 @@ import (
 // criterion 14): no edit or command shows them by declaration and no task
 // links them, so they reach an agent only through a component it shares with
 // the task, a file both cite, or a search.
+// From noteReachMany notes without a trigger on, linked or not, the line points
+// to the pass that proposes them instead (F-0783).
 // Advisory, one line with the count; the triage is the curator's.
 const RuleNoteUnreachable = "note-unreachable"
 
-// noteReachFindings is the one line of the active notes without When and
-// without Informs.
+// NoteReachPass is the Fix of the line about many notes without a condition.
+const NoteReachPass = "cerne dream --notes"
+
+const noteReachMany = 10
+
+// noteReachFindings is the one line of the active notes without When: all of
+// them when they are many, those also without Informs otherwise.
 func noteReachFindings(notes []store.Note) []Finding {
+	active, bare := 0, 0
 	var ids []string
 	for _, n := range notes {
-		if n.State == domain.NoteActive && len(n.When) == 0 && len(n.Informs) == 0 {
-			ids = append(ids, n.ID)
+		if n.State != domain.NoteActive {
+			continue
 		}
+		active++
+		if len(n.When) == 0 {
+			bare++
+			if len(n.Informs) == 0 {
+				ids = append(ids, n.ID)
+			}
+		}
+	}
+	if bare >= noteReachMany {
+		return []Finding{{Rule: RuleNoteUnreachable, Fix: NoteReachPass, Detail: fmt.Sprintf(
+			"%d of %d active notes have no condition, so no edit or command shows them: run '%s' — it proposes a condition for each, and a person accepts them by group",
+			bare, active, NoteReachPass)}}
 	}
 	if len(ids) == 0 {
 		return nil
