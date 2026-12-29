@@ -1765,6 +1765,7 @@ export interface PromoteRow {
   no_index?: boolean
   keeps?: string[]
   not_sent?: string[]
+  origin_ids?: string[]
   only_here?: string[]
   refusals?: PromoteRefusal[]
   sum?: string

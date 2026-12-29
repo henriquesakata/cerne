@@ -522,7 +522,7 @@ export default function Markdown({
           remarkGfm,
           [remarkUnder, under],
           [remarkClarify, { base, source: stripped }],
-          [remarkWikiLink, { resolve: wikiHref, known: knownIds, brokenTitle: t.vault.brokenLink, base: citedBase }],
+          [remarkWikiLink, { resolve: wikiHref, known: knownIds, brokenTitle: t.vault.brokenLink, base: citedBase, originTitle: t.vault.originId }],
         ]}
         components={components}
       >
