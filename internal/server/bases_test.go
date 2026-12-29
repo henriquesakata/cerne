@@ -207,3 +207,23 @@ func TestBasesRoutesAreLocal(t *testing.T) {
 		t.Fatalf("served = %s", rec.Body)
 	}
 }
+
+// F-0768 crit. 2, 9: the settings view, which the page does not read the bases
+// from, repeats no address of them, stored or refused.
+func TestBasesSettingsViewHasNoAddress(t *testing.T) {
+	h, _, projDir, _ := basesServer(t)
+	for _, row := range []string{
+		`{name = "plat", backend = "git@host.example:team/plat.git"}`,
+		`{name = "plat", backend = "git@host.example:team/plat.git", branch = "bad branch"}`,
+	} {
+		cernerc := "project_id = \"reader\"\nbackend = \"/srv/r.git\"\n[knowledge]\nbases = [" + row + "]\n"
+		if err := os.WriteFile(filepath.Join(projDir, ".cernerc"), []byte(cernerc), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		var view map[string]any
+		rec := doJSON(t, h, http.MethodGet, "/api/settings", "", &view)
+		if !strings.Contains(rec.Body.String(), "knowledge.bases") || strings.Contains(rec.Body.String(), "host.example") {
+			t.Fatalf("settings view = %s", rec.Body)
+		}
+	}
+}
