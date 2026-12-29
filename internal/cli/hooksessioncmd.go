@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -120,7 +119,8 @@ func newHookModuleRulesCmd() *cobra.Command {
 		Hidden: true,
 		Args:   cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			rules, err := io.ReadAll(cmd.InOrStdin())
+			// A silent pipe reads as empty (F-0157): nothing comes out.
+			rules, err := readOptionalBody(cmd, "")
 			if err != nil {
 				return nil // the script keeps its own text
 			}
@@ -132,7 +132,7 @@ func newHookModuleRulesCmd() *cobra.Command {
 			if cfg, projDir, err := project.LoadConfig(dir); err == nil {
 				modules = sessionModules(cfg, projDir)
 			}
-			fmt.Fprint(cmd.OutOrStdout(), hooks.WithModules(string(rules), modules))
+			fmt.Fprint(cmd.OutOrStdout(), hooks.WithModules(rules, modules))
 			return nil
 		},
 	}

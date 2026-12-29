@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 // F-0775 crit. 4, 5: in a project with two or more modules the creation
@@ -52,5 +53,41 @@ func TestSessionStartRulesNameModules(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// F-0775 crit. 4, 5: module-rules gives the rules back byte for byte, final
+// newlines included, and on a pipe that never sends a byte it ends with no
+// output, which the script reads as "keep your text" (F-0157).
+func TestModuleRulesStdin(t *testing.T) {
+	projDir, _, _ := setupProject(t)
+	t.Setenv("CLAUDE_PROJECT_DIR", projDir)
+	const rules = "cerne project rules\n- one — two\n\n\n."
+	if out, err := execCerneStdin(t, rules, "hook", "module-rules"); err != nil || out != rules {
+		t.Fatalf("module-rules = %q, %v; want the input back", out, err)
+	}
+
+	r, w, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	defer w.Close()
+	swapStdinBody(t, r)
+	old := os.Stdin
+	os.Stdin = r
+	t.Cleanup(func() { os.Stdin = old })
+	done := make(chan string, 1)
+	go func() {
+		out, _ := execCerne(t, "hook", "module-rules")
+		done <- out
+	}()
+	select {
+	case out := <-done:
+		if out != "" {
+			t.Fatalf("silent pipe printed %q", out)
+		}
+	case <-time.After(time.Minute): // a hang, not a speed budget
+		t.Fatal("module-rules hung on a silent pipe")
 	}
 }
