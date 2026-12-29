@@ -149,6 +149,21 @@ func VerifyBug(repoDir, projDir, id string, c BugCheck) (BugCheckResult, error) 
 	if err := c.validate(projDir); err != nil {
 		return BugCheckResult{}, err
 	}
+	// A check and an approval both write the card, so one that lands between the
+	// other's fetch and push is a conflict: judge again on the new tip.
+	var res BugCheckResult
+	var err error
+	for range autoWorkRemintRounds {
+		res, err = verifyOnce(repoDir, projDir, id, c)
+		var conflict *ConflictError
+		if !errors.As(err, &conflict) {
+			break
+		}
+	}
+	return res, err
+}
+
+func verifyOnce(repoDir, projDir, id string, c BugCheck) (BugCheckResult, error) {
 	if c.Verdict == VerdictConfirmed {
 		res, err := approveByCheck(repoDir, projDir, id, c)
 		if !errors.Is(err, errCheckHeld) {
@@ -180,7 +195,8 @@ func approveByCheck(repoDir, projDir, id string, c BugCheck) (BugCheckResult, er
 	return res, nil
 }
 
-// recordCheck writes a check that approves nothing.
+// recordCheck writes a check that approves nothing. It saves the card too:
+// events union-merge, so without it an approval in flight would not see it.
 func recordCheck(repoDir, projDir, id string, c BugCheck) (BugCheckResult, error) {
 	var res BugCheckResult
 	err := mutateAndSnapshotLatest(repoDir, projDir, func() (string, error) {
@@ -199,6 +215,10 @@ func recordCheck(repoDir, projDir, id string, c BugCheck) (BugCheckResult, error
 			return "", fmt.Errorf("%w: %s changed while it was checked — run the command again", ErrBugCheck, id)
 		}
 		res.Held = held
+		f.UpdatedAt = time.Now().UTC()
+		if err := store.SaveFeature(repoDir, f); err != nil {
+			return "", err
+		}
 		res.File, err = writeBugCheck(repoDir, id, c)
 		return fmt.Sprintf("cerne: bug check %s: %s", id, c.Verdict), err
 	})
