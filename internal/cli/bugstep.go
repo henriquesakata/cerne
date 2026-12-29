@@ -14,14 +14,20 @@ import (
 // that give a candidate bug's next step, and the registration's.
 
 // cardNextStep is app.NextStep as this caller sees it: the Backlog chat is
-// denied approve and bug verify, so the check's step is a person's there.
+// denied approve and bug verify, so on a candidate bug both are a person's there.
 func cardNextStep(ctx projCtx, id string) (app.Step, error) {
 	st, err := app.NextStep(ctx.repoDir, ctx.projDir, id)
-	if err == nil && st.CheckReason != "" && inChat() {
-		st.Actor, st.Command = app.ActorHuman, ""
-		st.Step = st.CheckReason + ": a human runs 'cerne feature approve " + domain.CanonicalID(id) + "'"
+	if err != nil || !st.BugApproval || !inChat() {
+		return st, err
 	}
-	return st, err
+	why, approve := st.CheckReason, "cerne feature approve "+domain.CanonicalID(id)
+	if st.Command == approve { // the key is off and gates.approve is auto
+		why = st.Step
+	}
+	if why != "" {
+		st.Actor, st.Command, st.Step = app.ActorHuman, "", why+": a human runs '"+approve+"'"
+	}
+	return st, nil
 }
 
 // printBugCheckNext ends the approve --check of a candidate bug with its next

@@ -316,6 +316,20 @@ func TestBugCheckDeniedToTheChat(t *testing.T) {
 	}
 }
 
+// F-0789 crit. 11: with the key off and gates.approve auto, the approve the
+// terminal gives the agent is a person's in the chat, which is denied it.
+func TestChatAsksAPersonWithTheKeyOff(t *testing.T) {
+	projDir, _ := routeProject(t)
+	setSetting(t, projDir, "gates.bug_check", "off")
+	setSetting(t, projDir, "gates.approve", "auto")
+	id := agentBug(t, projDir, "Save crashes")
+	wantAll(t, "terminal", run(t, "next", id, "--dir", projDir), "run: cerne feature approve "+id)
+	t.Setenv(llm.DenyLifecycleEnv, "1")
+	out := run(t, "next", id, "--dir", projDir)
+	wantAll(t, "chat", out, "the spec is ready: a human runs 'cerne feature approve "+id+"'")
+	wantNone(t, "chat", out, "run:")
+}
+
 // F-0789 crit. 7, 11: in the chat too, only the check's step changes hands, and
 // it says why.
 func TestChatKeepsTheReason(t *testing.T) {
@@ -342,7 +356,7 @@ func TestChatOpenClarification(t *testing.T) {
 				terminal := queueOutputs(t, projDir, id)
 				t.Setenv(llm.DenyLifecycleEnv, "1")
 				for what, out := range queueOutputs(t, projDir, id) {
-					if value == "off" && out != terminal[what] {
+					if value == "off" && gate == "human" && out != terminal[what] {
 						t.Errorf("%s in the chat:\n%s\nwant:\n%s", what, out, terminal[what])
 					}
 					if value == "on" || what == "next <id>" {
