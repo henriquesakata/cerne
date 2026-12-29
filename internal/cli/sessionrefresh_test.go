@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/henriquesakata/cerne/internal/gitback"
+	"github.com/henriquesakata/cerne/internal/project"
 )
 
 type refreshCall struct{ projDir, repoDir string }
@@ -27,6 +28,21 @@ func stubSessionRefresh(t *testing.T, err error) *[]refreshCall {
 	}
 	t.Cleanup(func() { startSessionRefresh = old })
 	return &calls
+}
+
+// blockSessionRefresh keeps a real cerne from starting the detached refresh of
+// projDir: with a directory where its log goes, the spawn gives up (fail-open).
+// Nobody waits on that process, so it would still be writing in the cache when
+// the test's TempDir is removed (B-0180).
+func blockSessionRefresh(t *testing.T, projDir string) {
+	t.Helper()
+	cacheDir, err := project.CacheDirAt(projDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(sessionRefreshLogPath(filepath.Join(cacheDir, "repo")), 0o755); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // F-0575 crit. 1 and 7: both session-start points fire the detached refresh

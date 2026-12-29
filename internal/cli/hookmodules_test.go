@@ -13,6 +13,8 @@ import (
 // commands of the session-start rules name them, through Claude Code's script
 // run against a real binary and through the binary's own session-context; with
 // fewer the rules stay as they are.
+//
+// B-0180: no process of the test outlives it (blockSessionRefresh).
 func TestSessionStartRulesNameModules(t *testing.T) {
 	bin := filepath.Join(t.TempDir(), "cerne")
 	if out, err := exec.Command("go", "build", "-o", bin, "../../cmd/cerne").CombinedOutput(); err != nil {
@@ -29,6 +31,7 @@ func TestSessionStartRulesNameModules(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			projDir, _, _ := setupProject(t, tc.modules...)
+			blockSessionRefresh(t, projDir)
 			script := exec.Command("bash", filepath.Join("..", "hooks", "assets", "cerne-register-reminder.sh"))
 			script.Stdin = strings.NewReader(`{"cwd":"` + projDir + `"}`)
 			script.Env = append(os.Environ(), "PATH="+filepath.Dir(bin)+string(os.PathListSeparator)+os.Getenv("PATH"), "CLAUDE_PROJECT_DIR="+projDir, "HOME="+t.TempDir())
