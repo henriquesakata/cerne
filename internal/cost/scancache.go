@@ -96,6 +96,29 @@ func loadSessions(cacheDir string, sessions []string, files map[string][]tfile) 
 	return out
 }
 
+// foldedSession is one session's messages and ticks.
+type foldedSession struct {
+	msgs  []msg
+	ticks []tick
+	err   error
+}
+
+// foldSessions is readSession over each session with the scans kept in
+// cacheDir. A session's fold depends on no other, so they run side by side.
+func foldSessions(cacheDir string, sessions []string, files map[string][]tfile) map[string]foldedSession {
+	scans := loadSessions(cacheDir, sessions, files)
+	folds := make([]foldedSession, len(sessions))
+	parallel(len(sessions), func(i int) {
+		f := &folds[i]
+		f.msgs, f.ticks, f.err = foldSession(sessions[i], files[sessions[i]], scans[sessions[i]])
+	})
+	out := make(map[string]foldedSession, len(sessions))
+	for i, sess := range sessions {
+		out[sess] = folds[i]
+	}
+	return out
+}
+
 // parallel calls fn(0..n-1) across GOMAXPROCS goroutines and waits.
 func parallel(n int, fn func(int)) {
 	var next atomic.Int64

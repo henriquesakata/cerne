@@ -342,7 +342,7 @@ func own(in Inputs, id string) (Report, error) {
 		}
 	}
 	maps.Copy(files, codexFiles)
-	scans := loadSessions(in.CacheDir, claudeSess, files)
+	folds := foldSessions(in.CacheDir, claudeSess, files)
 	type owned struct {
 		msg
 		entity string
@@ -388,8 +388,7 @@ func own(in Inputs, id string) (Report, error) {
 				r.copilot().note(sess, check)
 			}
 		default:
-			msgs, ticks, err = foldSession(sess, files[sess], scans[sess])
-			delete(scans, sess) // folded: the events need not outlive it
+			msgs, ticks, err = folds[sess].msgs, folds[sess].ticks, folds[sess].err
 		}
 		if err != nil {
 			return Report{ID: id, ByModel: map[string]Counters{}}, err

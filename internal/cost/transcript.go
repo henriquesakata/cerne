@@ -346,6 +346,11 @@ type folder struct {
 // is an error.
 func foldSession(sess string, files []tfile, scans []loadedScan) ([]msg, []tick, error) {
 	d := folder{sess: sess, byKey: map[string]int{}, tickAt: map[string]int{}, seen: map[string]bool{}, seenRes: map[string]bool{}}
+	n := 0
+	for _, l := range scans {
+		n += len(l.scan.Events)
+	}
+	d.ticks = make([]tick, 0, n)
 	for i, f := range files {
 		l := scans[i]
 		if errors.Is(l.err, fs.ErrNotExist) {
