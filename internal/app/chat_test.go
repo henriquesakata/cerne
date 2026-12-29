@@ -719,7 +719,7 @@ func TestBuildChatSystemPrompt_FourBacktickContract(t *testing.T) {
 	if !strings.Contains(prompt, "\n````cerne-proposta\n") {
 		t.Error("prompt does not open the proposal with four backticks")
 	}
-	if !strings.Contains(prompt, "\n````\n\nReally fill in") {
+	if !strings.Contains(prompt, "\n````\n\nWhat goes into the spec:") {
 		t.Error("prompt does not close the proposal with four backticks")
 	}
 	if strings.Contains(prompt, "\n```cerne-proposta\n") {
@@ -1188,5 +1188,28 @@ func TestBuildChatPromptNamesAttachedImages(t *testing.T) {
 	}
 	if !strings.Contains(got, chatImagesNote) || strings.Index(got, chatImagesNote) > strings.Index(got, "--- Conversation so far ---") {
 		t.Fatalf("the images note must come before the transcript:\n%s", got)
+	}
+}
+
+// F-0796 crit. 10: the Backlog chat teaches what the template asks for.
+func TestChatPromptTeachesTheTemplateRule(t *testing.T) {
+	for l, where := range map[doclang.Lang]string{doclang.PT: "Onde mais aparece", doclang.EN: "Where else it shows"} {
+		prompt := chatPromptIn(t, l)
+		for _, want := range []string{
+			"would the agent find this by reading the code? Would it go looking for it?",
+			"The demand and the acceptance criteria always go in",
+			"gets only \"N/A\"",
+			"for whom and why now", "not a map of the code",
+			"say how it is built", where, "do not list the files to edit",
+			"only what is hard to prove or manual", "no list of one test per criterion",
+			"one line, the suggested model capability", "only when it matters", "never a placeholder",
+		} {
+			if !strings.Contains(prompt, want) {
+				t.Errorf("%s: the chat prompt lacks %q", l, want)
+			}
+		}
+		if strings.Contains(prompt, "Really fill in") {
+			t.Errorf("%s: the chat prompt still asks for the long execution section", l)
+		}
 	}
 }

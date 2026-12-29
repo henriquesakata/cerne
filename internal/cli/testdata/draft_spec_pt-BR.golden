@@ -22,15 +22,14 @@ Write a COMPLETE, coherent spec for this feature, in Markdown, with exactly thes
 ## Fora de escopo
 
 Authoring rules:
-- Open with "Problema", anchored in real code (file.go:line) when possible; leave "Verificação" last.
+- Open with "Problema"; leave "Verificação" last.
+- What goes into the spec: before writing a sentence, ask two questions: would the agent find this by reading the code? Would it go looking for it? When both answers are yes, leave it out. The demand and the acceptance criteria always go in; another section where nothing passes the two questions gets only "N/A" (a quality-bar line the protocol asks for always goes in). "Problema": the pain today (what is missing or broken), for whom and why now, anchored in real code (file.go:line) with one or two proofs when possible, not a map of the code. "Desenho": say how it is built (the technical approach, and explicit contracts between the parts: command, format, event, on-screen text, signatures, schemas), then a short list "Onde mais aparece": the other places the change reaches, found by searching (texts, warnings, screens, readers of the same data, test data); do not list the files to edit. "Verificação": the focused test commands and only what is hard to prove or manual; no list of one test per criterion, the mark in the test already links them. "Execução recomendada (agente)": one line, the suggested model capability (generic vocabulary, consistent with the Level) and effort; add the order of the work only when it matters, never a placeholder.
 - Numbered, testable acceptance criteria; for behaviour use EARS, in the form given in the language note at the end. Structural invariants as a direct assertion.
 - Mark any uncertainty with the ambiguity marker instead of guessing.
-- In "Desenho", anchor in real files/packages with explicit contracts (signatures, schemas); do not omit the "how".
 - Include in the metadata lines "**Nível:** <leve|padrão|avançado> — <justificativa em 1 frase>", judging the complexity of the implementation; do not name LLM models or vendors.
 - Do not include a status metadata line (Draft, Done, ...): the lifecycle is card data (cerne status), never prose that ages.
 - Include the Origin line: what triggered it, with whom/where and the date, in the shape of this example line: **Origem:** "Relato de agente: cerne push falha em worktree paralelo (sessão 2026-05-14)".
 - A metadata field whose value you do not know: write the unknown value in it — never guess; knowing only part, write the part and the unknown value for the rest. Type and Level are closed vocabularies: choose one of the values.
-- In "Execução recomendada (agente)": the suggested model capability (generic vocabulary, consistent with the Level) and effort; which tasks to keep in the same agent (shared context) and why; which are separable.
 
 STOP STANDARD (Gauntlet protocol)
 
