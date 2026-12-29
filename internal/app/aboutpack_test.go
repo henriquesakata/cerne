@@ -160,7 +160,7 @@ func TestAboutPackShowsDeliveredCards(t *testing.T) {
 	var ids []string
 	for _, c := range p.Cards {
 		ids = append(ids, c.ID)
-		if !strings.Contains(c.Line, c.ID) || !strings.Contains(c.Line, "rework") {
+		if !strings.HasPrefix(c.Line, c.ID+" [") {
 			t.Errorf("line: %q", c.Line)
 		}
 	}
@@ -410,5 +410,25 @@ func TestAboutPackShortensAPartialAnswer(t *testing.T) {
 	whole, part := p.Questions[0], p.Questions[1]
 	if len(part.Items) != 2 || len(whole.Items) != 3 || !slices.Equal(whole.Elsewhere, aboutIDs(part.Items)) {
 		t.Fatalf("partial = %v, covered = %v elsewhere %v", aboutIDs(part.Items), aboutIDs(whole.Items), whole.Elsewhere)
+	}
+}
+
+// F-0774 crit. 3: a card's line has its state and only the measures taken.
+func TestAboutCardLinePrintsOnlyMeasures(t *testing.T) {
+	p := Precedent{ID: "F-0001", State: "done", Title: "Proofing timer"}
+	for _, c := range []struct {
+		rework *CostRework
+		critic *CostCritic
+		rounds []PrecedentRound
+		want   string
+	}{
+		{nil, nil, nil, "F-0001 [done] Proofing timer"},
+		{&CostRework{Total: 1}, nil, []PrecedentRound{{N: 1, Outcome: "win"}}, "F-0001 [done] Proofing timer — rework 1 · rounds lost 0"},
+		{nil, &CostCritic{Majors: 2}, []PrecedentRound{{N: 1, Outcome: "loss"}}, "F-0001 [done] Proofing timer — critic majors 2 · rounds lost 1"},
+	} {
+		p.Rework, p.Critic, p.Rounds = c.rework, c.critic, c.rounds
+		if got := cardLine(p); got != c.want {
+			t.Errorf("line = %q, want %q", got, c.want)
+		}
 	}
 }

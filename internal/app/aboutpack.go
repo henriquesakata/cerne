@@ -418,7 +418,7 @@ func aboutCards(repoDir string, found []aboutFound) []AboutCard {
 			break
 		}
 		if p, err := precedentIn(repoDir, h.id, facts, notes); err == nil { // a card that cannot be read is no precedent
-			out = append(out, AboutCard{ID: p.ID, Line: plainLine(p.Line())})
+			out = append(out, AboutCard{ID: p.ID, Line: plainLine(cardLine(p))})
 		}
 	}
 	return out
@@ -532,4 +532,30 @@ func (it AboutItem) line() string {
 		s += " — " + it.Summary
 	}
 	return s
+}
+
+// cardLine is a delivered card in one line: its id, state and title, then the
+// measures taken of it (Precedent.Line says every one, taken or not).
+func cardLine(p Precedent) string {
+	var measures []string
+	if p.Rework != nil {
+		measures = append(measures, fmt.Sprintf("rework %d", p.Rework.Total))
+	}
+	if p.Critic != nil {
+		measures = append(measures, fmt.Sprintf("critic majors %d", p.Critic.Majors))
+	}
+	if p.Rounds != nil {
+		lost := 0
+		for _, r := range p.Rounds {
+			if r.Outcome == "loss" {
+				lost++
+			}
+		}
+		measures = append(measures, fmt.Sprintf("rounds lost %d", lost))
+	}
+	line := p.ID + " [" + p.State + "] " + cutText(p.Title, precedentCut)
+	if len(measures) > 0 {
+		line += " — " + strings.Join(measures, " · ")
+	}
+	return line
 }
