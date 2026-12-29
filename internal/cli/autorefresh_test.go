@@ -264,6 +264,7 @@ func TestAutoRefreshWhileTheReminderScriptRuns(t *testing.T) {
 		t.Fatalf("build: %v\n%s", err, out)
 	}
 	projDir := oldProject(t, claudeOnly()...)
+	blockSessionRefresh(t, projDir)
 	script := filepath.Join(projDir, ".claude", "hooks", "cerne-register-reminder.sh")
 	cmd := exec.Command("bash", script)
 	cmd.Stdin = strings.NewReader(`{"cwd":"` + projDir + `","session_id":"s1"}`)
