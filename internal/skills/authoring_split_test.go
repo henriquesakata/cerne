@@ -288,6 +288,10 @@ var f0675Rewritten = []string{
 	// F-0750: both verb lists gain `questions`.
 	"- **Decisions (ADRs):** cerne decision new, cerne decision list,",
 	"- **Runbooks:** cerne runbook new, cerne runbook errata,",
+	// F-0779: shortened to fit the size budget; reference/lifecycle.md says
+	// both whole.
+	"2. **Spec** — `cerne pull`, author `.docs/current/features/F-NNNN-<slug>/spec.md`",
+	"- An amendment goes into the text, never appended (F-0338):",
 }
 
 // f0758Rewritten are the sentences of cerne-self-learning (2026-12-26) changed
