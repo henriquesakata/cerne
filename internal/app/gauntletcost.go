@@ -15,14 +15,17 @@ import (
 // settings and cerne init, and the same numbers for the ui.
 
 type gauntletSample struct {
-	Features int      `json:"features"`
+	Features *int     `json:"features,omitempty"` // absent when the backend was not read
 	Needed   int      `json:"needed"`
 	Share    *float64 `json:"share,omitempty"`  // only with enough features
 	Tokens   *float64 `json:"tokens,omitempty"` // only with enough features
 }
 
-func gauntletSampleOf(s cost.GauntletSample) gauntletSample {
-	out := gauntletSample{Features: s.Features, Needed: cost.MinGauntletSample}
+func gauntletSampleOf(s cost.GauntletSample, unread bool) gauntletSample {
+	out := gauntletSample{Needed: cost.MinGauntletSample}
+	if !unread {
+		out.Features = &s.Features
+	}
 	if s.Enough {
 		out.Share, out.Tokens = &s.MedianShare, &s.MedianTokens
 	}
@@ -45,7 +48,7 @@ type SettingsView struct {
 // WithGauntletCost adds to view the cost measured for the project at projDir.
 func WithGauntletCost(view project.SettingsView, projDir string) SettingsView {
 	st := projectGauntletStats(projDir)
-	return SettingsView{view, GauntletCost{gauntletSampleOf(st.GauntletSample), gauntletSampleOf(st.CriticOnly)}}
+	return SettingsView{view, GauntletCost{gauntletSampleOf(st.GauntletSample, st.Unread), gauntletSampleOf(st.CriticOnly, st.Unread)}}
 }
 
 // ProjectGauntletCostText says what the Gauntlet costs for the project at
@@ -55,20 +58,17 @@ func ProjectGauntletCostText(projDir string) string {
 }
 
 // projectGauntletStats measures the backend clone already on disk, with no
-// pull: no project, no clone or a failed read measures nothing.
+// pull: no project, no clone or a failed read is Unread.
 func projectGauntletStats(projDir string) cost.GauntletStats {
 	cfg, _, err := project.LoadConfig(projDir)
 	if err != nil {
-		return cost.GauntletStats{}
+		return cost.GauntletStats{Unread: true}
 	}
 	repoDir, err := learnedRepo(cfg.ProjectID)
 	if err != nil {
-		return cost.GauntletStats{}
+		return cost.GauntletStats{Unread: true}
 	}
-	st, err := cost.GauntletCostStats(repoDir)
-	if err != nil {
-		return cost.GauntletStats{}
-	}
+	st, _ := cost.GauntletCostStats(repoDir) // a failed read is Unread
 	return st
 }
 
@@ -101,7 +101,11 @@ func criticOnlyGauntletCostText(st cost.GauntletStats) string {
 	if st.CriticOnly.Enough {
 		return criticOnlyCost(st.CriticOnly)
 	}
-	return noSampleText + fmt.Sprintf("(%d of %d so far with the critic only)", st.CriticOnly.Features, cost.MinGauntletSample)
+	text := noSampleCost("one more agent per delivery (a critic)")
+	if st.Unread {
+		return text
+	}
+	return text + fmt.Sprintf(" (%d of %d so far with the critic only)", st.CriticOnly.Features, cost.MinGauntletSample)
 }
 
 func criticOnlyCost(s cost.GauntletSample) string {
@@ -113,23 +117,39 @@ func medianCost(s cost.GauntletSample) string {
 		stats.Tokens(s.MedianTokens), percent(s.MedianShare), s.Features)
 }
 
-var noSampleText = fmt.Sprintf("Gauntlet cost: at least two more agents per delivery (a critic and a blind judge), "+
-	"and it grows with the size of the change. This project's own figure shows here after %d measured features ", cost.MinGauntletSample)
+// noSampleCost is what to expect before there is a sample, of a delivery that
+// adds at least agents.
+func noSampleCost(agents string) string {
+	return fmt.Sprintf("Gauntlet cost: at least %s, and it grows with the size of the change. "+
+		"This project's own figure shows here after %d measured features", agents, cost.MinGauntletSample)
+}
 
+// noGauntletSample is the text without a sample, with the count so far unless
+// the backend was not read.
 func noGauntletSample(st cost.GauntletStats) string {
-	soFar := fmt.Sprintf("(%d of %d so far", st.Features, cost.MinGauntletSample)
+	text := noSampleCost("two more agents per delivery (a critic and a blind judge)")
+	if st.Unread {
+		return text
+	}
+	soFar := fmt.Sprintf(" (%d of %d so far", st.Features, cost.MinGauntletSample)
 	if n := st.CriticOnly.Features; n > 0 {
 		soFar += fmt.Sprintf("; %d of %d with the critic only", n, cost.MinGauntletSample)
 	}
-	return noSampleText + soFar + ")"
+	return text + soFar + ")"
 }
 
 // criticOnlyCard reports a card answered by a critic-only bar: its own, or its
 // parent's when the bar is inherited (T-0007).
 func criticOnlyCard(repoDir, id string) bool {
 	spec, _ := os.ReadFile(FeatureDocPath(repoDir, id, "spec.md"))
-	if parent, ok := doccheck.BarInherited(spec); ok {
-		spec, _ = os.ReadFile(FeatureDocPath(repoDir, parent, "spec.md"))
-	}
-	return doccheck.BarCriticOnly(spec)
+	return criticOnlySpeaks(repoDir, spec)
+}
+
+// criticOnlySpeaks reports whether the bar that speaks for spec's card asks
+// for the critic only.
+func criticOnlySpeaks(repoDir string, spec []byte) bool {
+	return doccheck.BarCriticOnly(doccheck.SpeakingSpec(spec, func(id string) []byte {
+		parent, _ := os.ReadFile(FeatureDocPath(repoDir, id, "spec.md"))
+		return parent
+	}))
 }

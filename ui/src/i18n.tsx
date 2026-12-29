@@ -2116,7 +2116,7 @@ const ptBR = {
       ({
         'spec-missing': 'Spec ausente ou ainda no esqueleto',
         'bar-missing': 'Spec sem linha "Barra:" (seção Verificação)',
-        'bar-malformed': 'Linha "Barra:" fora das três formas aceitas',
+        'bar-malformed': 'Linha "Barra:" fora das formas aceitas',
         'judge-question-missing': 'Spec com barra mas sem linha "Pergunta ao juiz:"',
         'judge-question-misplaced': `Pergunta ao juiz fora da seção Verificação (linha ${/line (\d+)/.exec(message)?.[1] ?? '?'}) — mova-a para baixo da barra`,
         'open-clarification': `Esclarecimento aberto: ${message}`,
@@ -3125,8 +3125,8 @@ mergeDone: (id: string) => `Nota ${id} criada.`,
     elsewhereMore: (n: number) => `e mais ${n}`,
     elsewhereAt: (value: string, dir: string, branch?: string) => `${value} em ${dir} (${branch ? `branch ${branch}` : 'HEAD destacado'})`,
     gauntletCost: {
-      unknown: (needed: number, n: number, criticOnly: number) =>
-        `Custo: pelo menos dois agentes a mais por entrega (um crítico e um juiz cego), e cresce com o tamanho da mudança. O valor deste projeto aparece aqui depois de ${needed} features medidas (${n} de ${needed} até agora${criticOnly ? `; ${criticOnly} de ${needed} só com o crítico` : ''}).`,
+      unknown: (needed: number, n: number | undefined, criticOnly: number) =>
+        `Custo: pelo menos dois agentes a mais por entrega (um crítico e um juiz cego), e cresce com o tamanho da mudança. O valor deste projeto aparece aqui depois de ${needed} features medidas${n === undefined ? '' : ` (${n} de ${needed} até agora${criticOnly ? `; ${criticOnly} de ${needed} só com o crítico` : ''})`}.`,
       measured: (share: string, tokens: string, n: number) =>
         `Custo medido neste projeto (crítico e juiz): ${share} do custo de um card, ${tokens} tokens ponderados (mediana de ${n} features).`,
       criticOnlyToo: (share: string, tokens: string, n: number) => `Só com o crítico: ${share}, ${tokens} tokens ponderados (${n} features).`,
@@ -5467,7 +5467,7 @@ const en: Messages = {
       ({
         'spec-missing': 'Spec missing or still the template stub',
         'bar-missing': 'Spec has no "Barra:" line (Verificação section)',
-        'bar-malformed': '"Barra:" line outside the three accepted forms',
+        'bar-malformed': '"Barra:" line outside the accepted forms',
         'judge-question-missing': 'Spec has a bar but no "Pergunta ao juiz:" line',
         'judge-question-misplaced': `Judge question outside the Verificação section (line ${/line (\d+)/.exec(message)?.[1] ?? '?'}) — move it under the bar`,
         'open-clarification': `Open clarification: ${message}`,
@@ -6466,8 +6466,8 @@ mergeDone: (id: string) => `Note ${id} created.`,
     elsewhereMore: (n: number) => `and ${n} more`,
     elsewhereAt: (value: string, dir: string, branch?: string) => `${value} in ${dir} (${branch ? `branch ${branch}` : 'detached HEAD'})`,
     gauntletCost: {
-      unknown: (needed: number, n: number, criticOnly: number) =>
-        `Cost: at least two more agents per delivery (a critic and a blind judge), and it grows with the size of the change. This project's own figure shows here after ${needed} measured features (${n} of ${needed} so far${criticOnly ? `; ${criticOnly} of ${needed} with the critic only` : ''}).`,
+      unknown: (needed: number, n: number | undefined, criticOnly: number) =>
+        `Cost: at least two more agents per delivery (a critic and a blind judge), and it grows with the size of the change. This project's own figure shows here after ${needed} measured features${n === undefined ? '' : ` (${n} of ${needed} so far${criticOnly ? `; ${criticOnly} of ${needed} with the critic only` : ''})`}.`,
       measured: (share: string, tokens: string, n: number) =>
         `Cost measured in this project (critic and judge): ${share} of a card's cost, ${tokens} weighted tokens (median of ${n} features).`,
       criticOnlyToo: (share: string, tokens: string, n: number) => `With the critic only: ${share}, ${tokens} weighted tokens (${n} features).`,

@@ -671,12 +671,12 @@ function DateTimePrefs() {
 function costLine(c: GauntletCost, ts: Texts, lang: string): string {
   const t = ts.gauntletCost
   const figures = (s: GauntletSample) =>
-    s.share === undefined || s.tokens === undefined ? null : ([fmtShare(s.share), fmtTok(s.tokens, lang), s.features] as const)
+    s.share === undefined || s.tokens === undefined ? null : ([fmtShare(s.share), fmtTok(s.tokens, lang), s.features!] as const)
   const full = figures(c)
   const only = figures(c.critic_only)
   if (full) return [t.measured(...full), only && t.criticOnlyToo(...only)].filter(Boolean).join(' ')
-  if (only) return `${t.criticOnly(...only)} ${t.judgeNotMeasured(c.features, c.needed)}`
-  return t.unknown(c.needed, c.features, c.critic_only.features)
+  if (only) return `${t.criticOnly(...only)} ${t.judgeNotMeasured(c.features!, c.needed)}`
+  return t.unknown(c.needed, c.features, c.critic_only.features ?? 0)
 }
 
 function SettingRow({

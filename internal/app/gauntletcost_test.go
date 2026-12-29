@@ -3,6 +3,7 @@ package app
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/henriquesakata/cerne/internal/project"
@@ -37,6 +38,9 @@ const (
 		"This project's own figure shows here after 3 measured features "
 	fullSample = "Gauntlet cost measured in this project (critic + judge): median 250 weighted tokens per feature, 25% of its cost, over 3 delivered features; " +
 		"light: 250 tokens, 25% (3 features)"
+	noCriticSample = "Gauntlet cost: at least one more agent per delivery (a critic), and it grows with the size of the change. " +
+		"This project's own figure shows here after 3 measured features "
+	seeAbove   = "what the Gauntlet costs is on the line above"
 	onlySample = "Gauntlet cost measured in this project, on cards with the critic only: median 100 weighted tokens per feature, 10% of its cost, over 3 delivered features"
 )
 
@@ -88,7 +92,7 @@ func TestProjectGauntletCostText(t *testing.T) {
 // an error.
 // F-0772 crit. 5
 func TestProjectGauntletCostTextWithoutAClone(t *testing.T) {
-	want := noSample + "(0 of 3 so far)"
+	want := strings.TrimSpace(noSample)
 	if got := ProjectGauntletCostText(t.TempDir()); got != want {
 		t.Errorf("no project: %q", got)
 	}
@@ -114,10 +118,10 @@ func TestWithGauntletCost(t *testing.T) {
 	measure(t, repoDir, 3, 1)
 	got := WithGauntletCost(project.ResolveSettings(projDir), projDir)
 	full, only := got.GauntletCost.gauntletSample, got.GauntletCost.CriticOnly
-	if full.Features != 3 || full.Needed != 3 || full.Share == nil || *full.Share != 0.25 || full.Tokens == nil || *full.Tokens != 250 {
+	if full.Features == nil || *full.Features != 3 || full.Needed != 3 || full.Share == nil || *full.Share != 0.25 || full.Tokens == nil || *full.Tokens != 250 {
 		t.Errorf("full = %+v", full)
 	}
-	if only.Features != 1 || only.Needed != 3 || only.Share != nil || only.Tokens != nil {
+	if only.Features == nil || *only.Features != 1 || only.Needed != 3 || only.Share != nil || only.Tokens != nil {
 		t.Errorf("critic only = %+v", only)
 	}
 	if len(got.Settings) == 0 {
@@ -139,13 +143,13 @@ func TestApproveCheckSaysTheCost(t *testing.T) {
 		full, criticOnly int
 		want             []string
 	}{
-		{"named, none", "leve", namedBar, 0, 0, []string{noSample + "(0 of 3 so far)", light(noSample + "(0 of 3 so far)")}},
-		{"named, two", "leve", namedBar, 2, 0, []string{noSample + "(2 of 3 so far)", light(noSample + "(2 of 3 so far)")}},
+		{"named, none", "leve", namedBar, 0, 0, []string{noSample + "(0 of 3 so far)", light(seeAbove)}},
+		{"named, two", "leve", namedBar, 2, 0, []string{noSample + "(2 of 3 so far)", light(seeAbove)}},
 		{"named, three", "leve", namedBar, 3, 0, []string{fullSample, light("the Gauntlet took 25% of a light feature's cost here")}},
 		{"not applicable, two", "padrão", notApplBar, 2, 0, []string{without(noSample + "(2 of 3 so far)")}},
 		{"not applicable, three", "padrão", notApplBar, 3, 0, []string{without("it took 25% of a feature's cost here")}},
-		{"critic only, none", "leve", criticBar, 3, 0, []string{noSample + "(0 of 3 so far with the critic only)"}},
-		{"critic only, two", "leve", criticBar, 0, 2, []string{noSample + "(2 of 3 so far with the critic only)"}},
+		{"critic only, none", "leve", criticBar, 3, 0, []string{noCriticSample + "(0 of 3 so far with the critic only)"}},
+		{"critic only, two", "leve", criticBar, 0, 2, []string{noCriticSample + "(2 of 3 so far with the critic only)"}},
 		{"critic only, three", "leve", criticBar, 3, 3, []string{onlySample}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -197,5 +201,44 @@ func TestAcceptQueueCriticOnly(t *testing.T) {
 		if got[id] != w {
 			t.Errorf("%s gauntlet = %q, want %q", id, got[id], w)
 		}
+	}
+}
+
+// An unread backend gives no count, in the numbers as in the text.
+// F-0772 crit. 5
+func TestWithGauntletCostWithoutAClone(t *testing.T) {
+	projDir := t.TempDir()
+	got := WithGauntletCost(project.ResolveSettings(projDir), projDir).GauntletCost
+	if got.Features != nil || got.CriticOnly.Features != nil || got.Needed != 3 {
+		t.Errorf("cost = %+v, want needed alone", got)
+	}
+}
+
+// A task answers with the bar of its parent in the check too.
+// F-0772 crit. 6, 8
+func TestApproveCheckInheritedBar(t *testing.T) {
+	for _, tc := range []struct{ name, parentBar, codes, first string }{
+		{"critic-only parent", criticBar, "gauntlet-cost", noCriticSample + "(0 of 3 so far with the critic only)"},
+		{"named parent", namedBar, "gauntlet-cost,light-with-bar", noSample + "(0 of 3 so far)"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			repoDir, projDir, _ := newFeatureBackend(t)
+			for id, bar := range map[string]string{"F-0001": tc.parentBar, "T-0001": "Barra: herdada de F-0001 (mesma entrega)"} {
+				p := FeatureDocPath(repoDir, id, "spec.md")
+				if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(p, []byte(adviceSpec("leve", bar)), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			got := ApproveAdvices(repoDir, projDir, "T-0001")
+			if c := adviceCodes(got); c != tc.codes {
+				t.Fatalf("codes = %q, want %q (%+v)", c, tc.codes, got)
+			}
+			if got[0].Message != tc.first {
+				t.Errorf("advice =\n  %q\nwant\n  %q", got[0].Message, tc.first)
+			}
+		})
 	}
 }

@@ -2414,8 +2414,9 @@ export type ResolvedSetting = {
 }
 
 // What the Gauntlet cost in the project (F-0772): share and tokens only with
-// `needed` measured features or more.
-export type GauntletSample = { features: number; needed: number; share?: number; tokens?: number }
+// `needed` measured features or more, and no `features` at all when the server
+// could not read the backend.
+export type GauntletSample = { features?: number; needed: number; share?: number; tokens?: number }
 export type GauntletCost = GauntletSample & { critic_only: GauntletSample }
 
 export type SettingsView = {

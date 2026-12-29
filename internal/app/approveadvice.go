@@ -73,7 +73,7 @@ func gauntletAdvices(repoDir, projDir, id string) []ApproveAdvice {
 	st, err := cost.GauntletCostStats(repoDir)
 	measured := err == nil
 	if !measured {
-		st = cost.GauntletStats{} // no number from a failed read
+		st = cost.GauntletStats{Unread: true} // no number from a failed read
 	}
 	l := store.DocsLanguage(repoDir)
 	notApplicableForm := doclang.Display(doclang.BarLabel, l) + ": " + doclang.Display(doclang.NotApplicable, l)
@@ -86,7 +86,7 @@ func gauntletAdvices(repoDir, projDir, id string) []ApproveAdvice {
 			`level %s with "%s": a behaviour or contract change usually goes through the Gauntlet — %s; approving accepts the declared justification: "%s"`,
 			levelEN[level], notApplicableForm, took, justification)}}
 	}
-	criticOnly := doccheck.BarCriticOnly(spec)
+	criticOnly := criticOnlySpeaks(repoDir, spec)
 	var out []ApproveAdvice
 	if measured {
 		text := gauntletCostText(st)
@@ -102,13 +102,16 @@ func gauntletAdvices(repoDir, projDir, id string) []ApproveAdvice {
 }
 
 // lightWithBarAdvice says a light change may need no bar, and what the
-// Gauntlet costs.
+// Gauntlet costs: in a few words when the cost line above already says it.
 func lightWithBarAdvice(st cost.GauntletStats, l doclang.Lang, notApplicableForm string) ApproveAdvice {
 	slot := "<por que os testes bastam>"
 	if l == doclang.EN {
 		slot = "<why the tests suffice>"
 	}
-	took := gauntletCostText(st)
+	took := "what the Gauntlet costs is on the line above"
+	if st.Unread { // no cost line above
+		took = gauntletCostText(st)
+	}
 	if p := measuredShare(st, "leve"); p != "" {
 		took = "the Gauntlet took " + p + " cost here"
 	}

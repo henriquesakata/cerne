@@ -128,7 +128,7 @@ func TestApproveCheckAdviceFailOpen(t *testing.T) {
 				t.Errorf("the lines before the advice changed:\n--- before\n%s\n--- after\n%s", before, out)
 			}
 			if strings.Contains(out, "gauntlet-cost") || !strings.Contains(out, "light-with-bar: ") ||
-				!strings.Contains(out, noSampleCost) {
+				!strings.Contains(out, strings.TrimSpace(noSampleCost)) || strings.Contains(out, "so far") {
 				t.Errorf("want the cost advice skipped and the level advice with no number:\n%s", out)
 			}
 		})

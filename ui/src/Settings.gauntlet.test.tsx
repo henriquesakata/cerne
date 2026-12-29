@@ -81,6 +81,15 @@ describe('the cost of the Gauntlet in Settings', () => {
     expect(box('Other', 'about gates.other')).not.toBeNull()
   })
 
+  it('leaves the count out when the server could not read the backend', async () => {
+    const unread = { needed: 3, critic_only: { needed: 3 } }
+    expect(await line('en', unread)).toBe(
+      "Cost: at least two more agents per delivery (a critic and a blind judge), and it grows with the size of the change. This project's own figure shows here after 3 measured features.",
+    )
+    cleanup()
+    expect(await line('pt-BR', unread)).toContain('depois de 3 features medidas.')
+  })
+
   it('shows nothing with an older server', async () => {
     expect(await line('en', undefined)).toBeUndefined()
   })

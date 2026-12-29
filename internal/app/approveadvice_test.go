@@ -124,7 +124,7 @@ func TestApproveAdvicesNotEnough(t *testing.T) {
 	got := ApproveAdvices(repoDir, projDir, "F-0001")
 	want := []ApproveAdvice{
 		{AdviceGauntletCost, noSample + "(1 of 3 so far)"},
-		{AdviceLightWithBar, `level light with a named bar: when the tests suffice, a light change can use "Barra: não aplicável (<por que os testes bastam>)" — ` + noSample + "(1 of 3 so far)"},
+		{AdviceLightWithBar, `level light with a named bar: when the tests suffice, a light change can use "Barra: não aplicável (<por que os testes bastam>)" — ` + seeAbove},
 	}
 	if len(got) != len(want) {
 		t.Fatalf("advice = %+v, want %+v", got, want)
@@ -194,7 +194,7 @@ func TestApproveAdvicesFailOpen(t *testing.T) {
 			}
 			breakIt(t, repoDir)
 			got := ApproveAdvices(repoDir, projDir, "F-0001")
-			want := []ApproveAdvice{{AdviceLightWithBar, `level light with a named bar: when the tests suffice, a light change can use "Barra: não aplicável (<por que os testes bastam>)" — ` + noSample + "(0 of 3 so far)"}}
+			want := []ApproveAdvice{{AdviceLightWithBar, `level light with a named bar: when the tests suffice, a light change can use "Barra: não aplicável (<por que os testes bastam>)" — ` + strings.TrimSpace(noSample)}}
 			if !reflect.DeepEqual(got, want) {
 				t.Fatalf("advice = %+v, want %+v", got, want)
 			}
