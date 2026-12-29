@@ -40,6 +40,8 @@ func newNoteCmd() *cobra.Command {
 	cmd.AddCommand(verbs.MarkLocal(newNoteFeedbackCmd(&dir)))
 	cmd.AddCommand(verbs.MarkLocal(newNoteCheckCmd(&dir)))
 	cmd.AddCommand(newNoteRetireCmd(&dir))
+	cmd.AddCommand(verbs.MarkChat(newNoteCandidateCmd(&dir)))
+	cmd.AddCommand(verbs.MarkLocal(newNotePromoteCmd(&dir)))
 	cmd.AddCommand(newNoteSupersedeCmd(&dir), legacyName(newNoteSupersedeCmd(&dir), "substituir"))
 	cmd.AddCommand(verbs.MarkChat(newNoteMergeCmd(&dir)))
 	cmd.AddCommand(verbs.MarkChat(newErrataCmd(&dir)))
@@ -88,7 +90,7 @@ func deliveryJSON(d app.DeliveryStat, measured bool) deliveryFields {
 }
 
 func newNoteListCmd(dir *string) *cobra.Command {
-	var all, asJSON, unreviewed, covered bool
+	var all, asJSON, unreviewed, covered, candidate bool
 	var facet, component, onPath, when string
 	cmd := &cobra.Command{
 		Use:   "list",
@@ -105,13 +107,14 @@ func newNoteListCmd(dir *string) *cobra.Command {
 			"--json for structured output.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runNoteList(cmd, *dir, all, asJSON, unreviewed, covered, facet, component, onPath, when)
+			return runNoteList(cmd, *dir, all, asJSON, unreviewed, covered, candidate, facet, component, onPath, when)
 		},
 	}
 	cmd.Flags().BoolVar(&all, "all", false, "include superseded notes (history)")
 	cmd.Flags().BoolVar(&asJSON, "json", false, "machine-readable JSON output")
 	cmd.Flags().BoolVar(&unreviewed, "unreviewed", false, "only the notes an agent wrote that no person has kept")
 	cmd.Flags().BoolVar(&covered, "covered", false, "only the notes a check enforces before the push")
+	cmd.Flags().BoolVar(&candidate, "candidate", false, "only the notes marked as candidates for a linked base")
 	cmd.Flags().StringVar(&facet, "facet", "", "filter by facet (e.g. infra)")
 	cmd.Flags().StringVar(&component, "component", "", "filter by components, any of them (CSV, e.g. gitea,kpack)")
 	cmd.Flags().StringVar(&when, "when", "", "only the notes that hold then: always, subject, edit, bash, edit:<path> or 'bash:<command>'")
@@ -166,7 +169,7 @@ func holdsWhen(when string) (func(trig string) bool, error) {
 	return nil, fmt.Errorf("--when %q is no condition: use always, subject, edit, bash, edit:<path> or 'bash:<command>'", when)
 }
 
-func runNoteList(cmd *cobra.Command, dir string, all, asJSON, onlyUnreviewed, onlyCovered bool, facet, component, onPath, when string) error {
+func runNoteList(cmd *cobra.Command, dir string, all, asJSON, onlyUnreviewed, onlyCovered, onlyCandidates bool, facet, component, onPath, when string) error {
 	holds, err := holdsWhen(when)
 	if err != nil {
 		return err
@@ -200,6 +203,9 @@ func runNoteList(cmd *cobra.Command, dir string, all, asJSON, onlyUnreviewed, on
 			continue
 		}
 		if onlyCovered && !covered[n.ID] {
+			continue
+		}
+		if onlyCandidates && n.CandidateFor == nil {
 			continue
 		}
 		if onlyUnreviewed && !app.NoteUnreviewed(ctx.repoDir, n) {
@@ -273,6 +279,7 @@ func runNoteList(cmd *cobra.Command, dir string, all, asJSON, onlyUnreviewed, on
 		if n.SupersededBy != "" {
 			tags = append(tags, "→ "+n.SupersededBy)
 		}
+		tags = append(tags, promoteTags(ctx.projDir, n)...)
 		if m := matched[n.ID]; m != nil {
 			tags = append(tags, "matched "+strings.Join(m, ","))
 		}
@@ -287,17 +294,24 @@ func runNoteList(cmd *cobra.Command, dir string, all, asJSON, onlyUnreviewed, on
 		fmt.Fprintln(w, line)
 	}
 	if len(shown) == 0 {
-		if onPath != "" {
-			fmt.Fprintf(w, "No active notes cite %s (the index is rebuilt by 'cerne pull').\n", onPath)
-		} else if onlyCovered {
-			fmt.Fprintln(w, "No note is covered: a check carries 'cerne:enforces N-NNNN' and another agent tried to break it ('cerne note check N-NNNN').")
-		} else if all {
-			fmt.Fprintln(w, "No notes registered. Use 'cerne note new \"<title>\"' to register durable knowledge.")
-		} else {
-			fmt.Fprintln(w, "No active notes. Use 'cerne note new \"<title>\"' to register one, or 'cerne note list --all' to see history.")
-		}
+		fmt.Fprintln(w, emptyNoteList(onPath, onlyCandidates, onlyCovered, all))
 	}
 	return nil
+}
+
+// emptyNoteList is what an empty 'note list' says, by the filter asked.
+func emptyNoteList(onPath string, onlyCandidates, onlyCovered, all bool) string {
+	switch {
+	case onPath != "":
+		return fmt.Sprintf("No active notes cite %s (the index is rebuilt by 'cerne pull').", onPath)
+	case onlyCandidates:
+		return "No note waits to be promoted: mark one with 'cerne note candidate <id> --for <base>'."
+	case onlyCovered:
+		return "No note is covered: a check carries 'cerne:enforces N-NNNN' and another agent tried to break it ('cerne note check N-NNNN')."
+	case all:
+		return "No notes registered. Use 'cerne note new \"<title>\"' to register durable knowledge."
+	}
+	return "No active notes. Use 'cerne note new \"<title>\"' to register one, or 'cerne note list --all' to see history."
 }
 
 func newNoteTagsCmd(dir *string) *cobra.Command {
@@ -467,12 +481,8 @@ func runNoteShow(cmd *cobra.Command, dir, id string, asJSON bool) error {
 	for _, f := range feedback {
 		fmt.Fprintf(w, "feedback on %s: helped on %d card(s), noise on %d\n", f.Context, f.Helped, f.Noise)
 	}
-	if n.SupersededBy != "" {
-		fmt.Fprintf(w, "superseded by: %s\n", n.SupersededBy)
-	}
-	if n.Reason != "" {
-		fmt.Fprintf(w, "reason: %s\n", n.Reason)
-	}
+	writeSuccession(w, n.SupersededBy, n.Reason)
+	printPromoteRefs(w, ctx.projDir, n)
 	body, err := store.LoadNoteContent(ctx.repoDir, id)
 	if err != nil {
 		return fmt.Errorf("note %s body: %w", id, err)
@@ -490,7 +500,7 @@ func runNoteShow(cmd *cobra.Command, dir, id string, asJSON bool) error {
 }
 
 func newNoteNewCmd(dir *string) *cobra.Command {
-	var informs, file, facet, component, gist, forbid, fromIdea string
+	var informs, file, facet, component, gist, forbid, fromIdea, candidateFor string
 	var when, questions []string
 	var force bool
 	cmd := &cobra.Command{
@@ -510,7 +520,7 @@ func newNoteNewCmd(dir *string) *cobra.Command {
 			"Personal/machine knowledge (paths, preferences) does NOT go here — it stays in local memory. The title argument may be omitted when the body (--file or stdin) opens with a `# ` heading: that heading becomes the title.",
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runNoteNew(cmd, *dir, args, informs, file, facet, component, gist, forbid, fromIdea, when, questions, force)
+			return runNoteNew(cmd, *dir, args, informs, file, facet, component, gist, forbid, fromIdea, candidateFor, when, questions, force)
 		},
 	}
 	cmd.Flags().StringVar(&informs, "informs", "", "comma-separated F-/E-/T-/B-/D-/RB-/N-/I- ids this note informs")
@@ -522,11 +532,12 @@ func newNoteNewCmd(dir *string) *cobra.Command {
 	cmd.Flags().StringArrayVar(&questions, "question", nil, "a question the note answers (repeatable, at most 5): the search finds the note by it")
 	cmd.Flags().StringVar(&forbid, "forbid", "", "glossary term only: words the project does not use for it (comma-separated, at least 4 characters each)")
 	cmd.Flags().StringVar(&fromIdea, "from-idea", "", "turn the active idea I-NNNN into this note in one commit: its title, body and tags are inherited (what you pass replaces them, per axis), the idea resolves pointing at the note and its sources follow (F-0571)")
+	cmd.Flags().StringVar(&candidateFor, "candidate-for", "", "mark the note as a candidate for that linked base: a person promotes it there ('cerne note promote')")
 	cmd.Flags().BoolVar(&force, "force", false, "bypass the duplicate-registration guard (F-0324) for a consciously distinct note, and accept a component near an existing one (E-0005; check 'cerne tags' first)")
 	return verbs.MarkChatTool(cmd)
 }
 
-func runNoteNew(cmd *cobra.Command, dir string, args []string, informs, file, facet, component, gist, forbid, fromIdea string, when, questions []string, force bool) error {
+func runNoteNew(cmd *cobra.Command, dir string, args []string, informs, file, facet, component, gist, forbid, fromIdea, candidateFor string, when, questions []string, force bool) error {
 	// An explicit --gist is validated even when blank (CreateNote reads "" as
 	// none), before the body is read or anything is written.
 	if cmd.Flags().Changed("gist") {
@@ -539,6 +550,9 @@ func runNoteNew(cmd *cobra.Command, dir string, args []string, informs, file, fa
 	body, err := readOptionalBody(cmd, file)
 	if err != nil {
 		return err
+	}
+	if fromIdea != "" && candidateFor != "" {
+		return fmt.Errorf("--candidate-for does not go with --from-idea: make the note, then 'cerne note candidate <id> --for %s'", candidateFor)
 	}
 	if fromIdea != "" {
 		return runNoteFromIdea(cmd, dir, args, fromIdea, body, informs, facet, component, gist, forbid, when, questions, force)
@@ -553,7 +567,12 @@ func runNoteNew(cmd *cobra.Command, dir string, args []string, informs, file, fa
 	}
 	notice := componentNotice(cmd, ctx.repoDir, component)
 	untagged := untaggedNotice(cmd, facet, component)
-	n, err := app.CreateNote(ctx.repoDir, ctx.projDir, title, body, splitInforms(informs), splitInforms(facet), splitInforms(component), when, gist, splitInforms(forbid), false, force, questions...)
+	var n store.Note
+	if candidateFor != "" {
+		n, err = app.CreateCandidateNote(ctx.repoDir, ctx.projDir, title, body, splitInforms(informs), splitInforms(facet), splitInforms(component), when, gist, splitInforms(forbid), force, candidateFor, questions...)
+	} else {
+		n, err = app.CreateNote(ctx.repoDir, ctx.projDir, title, body, splitInforms(informs), splitInforms(facet), splitInforms(component), when, gist, splitInforms(forbid), false, force, questions...)
+	}
 	if err != nil {
 		return err
 	}

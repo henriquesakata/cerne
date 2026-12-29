@@ -572,3 +572,16 @@ func TestToolNamesMatchServer(t *testing.T) {
 		t.Fatalf("WriteToolNames = %v: a new write tool needs its own spec (F-0530 crit. 7)", WriteToolNames)
 	}
 }
+
+// F-0767 crit. 14: promoting is a person's act: MCP has no tool for it.
+func TestMCP_NoPromoteTool(t *testing.T) {
+	res, err := connectWith(t, (&fakeExec{}).run, true).ListTools(context.Background(), nil)
+	if err != nil {
+		t.Fatalf("tools/list: %v", err)
+	}
+	for _, tool := range res.Tools {
+		if strings.Contains(tool.Name, "promot") || strings.Contains(tool.Name, "candidate") {
+			t.Errorf("MCP gained the tool %s", tool.Name)
+		}
+	}
+}
