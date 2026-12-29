@@ -13,7 +13,7 @@ Not sure how to do something in cerne? `cerne guide` prints the catalog of every
 
 In a cerne-managed project the living documentation is owned by **cerne**: it holds the lifecycle of **features**, **decisions** (ADRs), **runbooks**, **notes** (durable team knowledge) and **references**, and is the source of truth for the current state. The backend (a git repo) is pinned by the committed `docs.lock`; `.cernerc` wires it. You author documents under `.docs/current/…` and push them back through cerne — you do **not** hand-create folders of loose markdown for tracked work.
 
-Start a session with `cerne next`, then a task with its package, `cerne context <id>`, not by reading `.docs/CONTEXT.md`: `.docs/CONTEXT.md` is the map of what is live. To open **one entity by its id** — any kind — run **`cerne show <id>`**, never a command like `cerne feature show`, which does not exist. The real state is line 1 of `cerne show` — a status line in the body is history. Details of `cerne show` (`--doc`, `--all`): reference/lifecycle.md, *Reading state: context, brief and show*.
+Start a session with `cerne next`, then a task with its package, `cerne context <id>`, not by reading `.docs/CONTEXT.md`: `.docs/CONTEXT.md` is the map of what is live. To open **one entity by its id** — any kind — run **`cerne show <id>`**, never a command like `cerne feature show`, which does not exist. The real state is line 1 of `cerne show` — a status line in the body is history. A delivered card comes summarised; details (`--doc`, `--all`): reference/lifecycle.md, *Reading state: context, brief and show*.
 
 ## When to use
 

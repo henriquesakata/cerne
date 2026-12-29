@@ -131,6 +131,8 @@ func TestSkillMdKeepsTheRules(t *testing.T) {
 // `cerne feature complete` itself; F-0418's bar forms follow the project's
 // documentation language instead of being pt-BR only.
 var rewritten = []string{
+	// F-0778: a delivered card comes summarised, not as its result.
+	"`cerne show` prints the document of its stage — the spec, the plan in development, the result once",
 	// F-0788: the hand-written template shows the critic line with the minors.
 	"Achados do crítico: <n> — corrigidos <…>; refutados <… com file:line>",
 	// F-0769: the project channel left, and its section of the war room reference.

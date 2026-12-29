@@ -30,7 +30,7 @@ func newMCPCmd() *cobra.Command {
 			"project-scoped config (the client starts it in the project root), or args [\"mcp\", \"--dir\", \"/path/to/project\"]\n" +
 			"in a global one.\n" +
 			"Tools: status, brief, next, search, show, context, ask, guide, tags, gaps, note_new, note_supersede, reference_new, runbook_new, research_new.\n" +
-			"The first ten read: each runs the command of the same name with --json and returns its output unchanged.\n" +
+			"The first ten read: each runs the command of the same name with --json and returns its output unchanged (search and show return its text).\n" +
 			"The last five write the backend as cerne note new, note supersede, reference new, runbook new and research new do, with the\n" +
 			"body on stdin and the same refusals; none passes --force, and none creates or moves a feature or a decision.\n" +
 			"They neither create nor change a golden-path note (a person can promote one to an agent skill only through the CLI), and they record\n" +

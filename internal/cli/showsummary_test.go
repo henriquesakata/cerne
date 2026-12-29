@@ -3,6 +3,7 @@ package cli
 import (
 	"encoding/json"
 	"fmt"
+	"os"
 	"strings"
 	"testing"
 	"time"
@@ -185,4 +186,19 @@ func TestShowSummaryKeepsErrataAndAmendments(t *testing.T) {
 	commitBackend(t, repoDir)
 	out := runOK(t, "show", "F-0001", "--dir", projDir)
 	wantAll(t, "summary", out, "\n## documents\n", "\n## amendments\nspec r1 · ", "emendaunica", "\n## errata\n", "errataunica")
+}
+
+// F-0778 crit. 9: the help of show, the MCP help and the skill say a delivered
+// card comes summarised and how to ask for the whole text.
+func TestShowSummaryIsTaught(t *testing.T) {
+	wantAll(t, "show --help", runOK(t, "show", "--help"), "comes summarised", "--doc")
+	wantAll(t, "mcp --help", runOK(t, "mcp", "--help"), "search and show return its text")
+	lifecycle, err := os.ReadFile("../../skills/cerne-authoring/reference/lifecycle.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantAll(t, "lifecycle.md", string(lifecycle), "comes summarised", "`--doc result`")
+	out := runOK(t, "guide", "how do I read a delivered card")
+	first, _, _ := strings.Cut(out, "\n## ")
+	wantAll(t, "guide", first, "How do I read a delivered card", "--doc result")
 }
