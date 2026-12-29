@@ -9,7 +9,6 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
-	"time"
 
 	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/spf13/cobra"
@@ -180,9 +179,9 @@ func jsonExec(projDir string, readOnly bool) mcp.Exec {
 			args = append(args, "--dir", projDir)
 		}
 		root.SetArgs(args)
-		start := time.Now()
+		start := callClock()
 		cmd, err := root.ExecuteContextC(mcpContext(readOnly))
-		took, res, refused := time.Since(start), out.Bytes(), error(nil)
+		took, res, refused := callClock().Sub(start), out.Bytes(), error(nil)
 		if err != nil {
 			res, refused = nil, mcpRefusal(err)
 		}

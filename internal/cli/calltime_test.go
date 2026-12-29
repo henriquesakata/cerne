@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -116,5 +117,29 @@ func TestCallLogKeepsMCPResponseSize(t *testing.T) {
 		if got[i].Channel != "mcp" || got[i].Bytes != int64(want) || got[i].Millis <= 0 {
 			t.Errorf("line %d = %+v, want %d bytes and a duration", i, got[i], want)
 		}
+	}
+}
+
+// F-0781 crit. 1, 2: the duration is the clock's difference around the run, at
+// least 1 ms, at both places that write the line.
+func TestCallLogDurationIsTheRunsClock(t *testing.T) {
+	projDir, _, repoDir := setupProject(t)
+	t.Chdir(projDir)
+	var step time.Duration
+	now := time.Date(2026, 12, 29, 9, 0, 0, 0, time.UTC)
+	old := callClock
+	callClock = func() time.Time { now = now.Add(step); return now }
+	t.Cleanup(func() { callClock = old })
+	for _, step = range []time.Duration{1500 * time.Millisecond, 0} {
+		if _, _, err := execRecorded(t, "brief"); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := jsonExec(projDir, false)([]string{"status", "--json"}, ""); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got := callLog(t, filepath.Dir(repoDir))
+	if len(got) != 4 || got[0].Millis != 1500 || got[1].Millis != 1500 || got[2].Millis != 1 || got[3].Millis != 1 {
+		t.Fatalf("lines = %+v, want 1500, 1500, 1, 1 ms", got)
 	}
 }

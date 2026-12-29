@@ -98,9 +98,9 @@ func commandWord(w string) string {
 func Execute(root *cobra.Command, args []string) error {
 	root.SetArgs(args)
 	written := countOutput(root)
-	start := time.Now()
+	start := callClock()
 	cmd, err := root.ExecuteC()
-	recordCall(cmd, err, args, time.Since(start), written.Load())
+	recordCall(cmd, err, args, callClock().Sub(start), written.Load())
 	return err
 }
 
@@ -218,3 +218,6 @@ func forChild(w io.Writer) io.Writer {
 	}
 	return w
 }
+
+// callClock times a command for its call log line.
+var callClock = time.Now
