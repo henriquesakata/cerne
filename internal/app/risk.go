@@ -232,7 +232,7 @@ func assessWith(repoDir string, env riskEnv, f store.Feature) RiskAssessment {
 	// A native task with an inherited bar is judged by its parent's rounds.
 	source := gauntletSource(repoDir, f)
 	result, _ := os.ReadFile(FeatureDocPath(repoDir, source, "result.md"))
-	r.Gauntlet, r.Verdict = riskGauntlet(result, cfg.Gates.GauntletEnabled(), lint.OwesNoRecord(repoDir, source, result))
+	r.Gauntlet, r.Verdict = riskGauntletOf(repoDir, source, result, cfg.Gates.GauntletEnabled())
 	if rounds := lint.GauntletRoundList(result); len(rounds) > 0 {
 		r.Round = rounds[len(rounds)-1].N
 	}
@@ -520,6 +520,16 @@ func someOf(items []string) string {
 		return strings.Join(items, ", ")
 	}
 	return fmt.Sprintf("%s and %d more", strings.Join(items[:5], ", "), len(items)-5)
+}
+
+// riskGauntletOf is riskGauntlet on the card whose record speaks: a critic-only
+// bar (F-0772) compares nothing blind, so no round in its result counts.
+func riskGauntletOf(repoDir, source string, result []byte, gauntletOn bool) (RiskCheck, string) {
+	spec, _ := os.ReadFile(FeatureDocPath(repoDir, source, "spec.md"))
+	if gauntletOn && doccheck.BarCriticOnly(spec) {
+		return RiskCheck{Found: "the bar asks for the critic only: no blind comparison"}, "none"
+	}
+	return riskGauntlet(result, gauntletOn, lint.OwesNoRecord(repoDir, source, result))
 }
 
 // riskGauntlet is the second condition (crit. 4): the highest-numbered round

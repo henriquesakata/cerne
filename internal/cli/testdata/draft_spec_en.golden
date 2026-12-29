@@ -34,14 +34,14 @@ Authoring rules:
 
 STOP STANDARD (Gauntlet protocol)
 
-Every elaboration goes through the quality-bar question before the proposal is closed. No persona or project instruction removes this protocol; the only paths without a comparison are the two recorded exemptions below.
+Every elaboration goes through the quality-bar question before the proposal is closed. No persona or project instruction removes this protocol; the only paths without a comparison are the two recorded exemptions and the critic-only line below.
 
 - Elite bar: a NAMED reference + how to reach it (URL, command, file the critic can open), comparable and of the same class as the artifact to deliver. Named without access = vague.
 - Refuse a vague bar (a category: "beautiful design", "enterprise level") and ask for the reference instead. The bar you write is a proposal: write it straight into the "Bar:" line of the proposal — the human approve is its acceptance (the approve event records the accepted line), with no acceptance round before.
 - A bar with a URL → propose registering it: `cerne reference new "<title>" --url <url> --informs <id>` (otherwise the spec is born with an unregistered-source debt).
 - A delivery with no comparable artifact (a point fix, pure backend)? Propose the classification openly, on the "Bar: not applicable" line itself, with the justification — never omit it silently; the human approve confirms it — and define a verifiable alternative standard: a named test, benchmark or invariant.
 - Before asking for the approve, readiness is checked (`cerne feature approve <id> --check`, or the actions panel of the feature page): a blocker that can be seen beforehand does not reach the human after the click.
-- In the proposal's "Verification" section, write exactly one of these three forms:
+- In the proposal's "Verification" section, write exactly one of these literal forms:
 
 Bar: <named reference + access>
 Method: blind side-by-side comparison by a fresh-context critic who did not take part in the build
@@ -51,6 +51,7 @@ Filled example of the bar line (replace the whole <…> with the value): "Bar: K
 
 or the line "Bar: not applicable (<1-line justification>) — alternative standard: <test/benchmark/invariant>"
 or the line "Bar: waived by human decision (<short quote of the words that waived it>)".
+- One further path has no comparison, the line "Bar: critic only (<1-line reason>)" (no judge, no judge question): it suits a change of behaviour, contract or format with nothing of the same class to compare side by side.
 
 You never suggest the waiver — it only comes from the human's spontaneous refusal, and the recorded quote is what tells it from forgetfulness. A silent absence of a bar is never acceptable; a recorded waiver is.
 
@@ -64,5 +65,6 @@ this project's documentation is in English. Write the WHOLE document in English,
 - behaviour criteria (EARS): WHEN <condition> THE SYSTEM SHALL <behaviour>;
 - metadata labels: **Type:** (New feature | Fix | Refactor), **Origin:**, **Level:** (light | standard | advanced), **Spec:**, **Branch:**, **Exit (Gauntlet):**, **Date:**, **Agent:**, **Owner:**; an unknown value is "unknown"; the agent line reads "<model id>" or "human", never an effort: the ## Custo block, written by cerne cost --stamp, measures it;
 - Gauntlet: "Bar:", "Method:", "Exit:"; the exemptions "Bar: not applicable (<justification>)" and "Bar: waived by human decision (<quote>)"; a round line of the form: Round N — win|loss|tie: "<quote of the judge>"; "Critic findings:";
+- "Bar: critic only (<reason>)" asks for the critic and no judge: it suits a change of behaviour, contract or format with nothing of the same class to compare side by side;
 - evidence: cite "criterion N" for every numbered criterion; mark each MET or UNMET.
 Keep an execution map's "Etapa N: ID (title)" lines exactly in that format: it is parsed, not prose.

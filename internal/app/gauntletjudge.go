@@ -10,7 +10,7 @@ import (
 )
 
 // The judge pack of a Gauntlet round (F-0596) is two events of the feature in
-// the backend's event log, in the style of criticPassEvent. A pack is open
+// the backend's event log, in the style of domain.EventCriticPass. A pack is open
 // from its judgePackEvent until the judgeVerdictEvent that cites it; packs of
 // different pair labels (F-0657) are open at once, and the latest pack of
 // each label counts.
@@ -30,8 +30,8 @@ const (
 )
 
 // ErrNoJudgeQuestion reports a bar with no question for the judge: not
-// applicable, waived, or a named bar whose spec holds none.
-var ErrNoJudgeQuestion = errors.New("the spec has no judge question to ask (bar not applicable, waived, or the question line missing)")
+// applicable, waived, critic only, or a named bar whose spec holds none.
+var ErrNoJudgeQuestion = errors.New("the spec has no judge question to ask (bar not applicable, waived or critic only, or the question line missing)")
 
 // JudgePack is an open judge pack: the id of its event, the side of the
 // delivery and the UTC time it was drawn.

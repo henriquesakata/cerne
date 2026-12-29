@@ -208,7 +208,7 @@ func StubWithContext(title, context string) string {
 // project (F-0364) gets a scaffold that does not ask for a bar.
 const (
 	gauntletGuidePT = ` Padrão de parada (Gauntlet),
-uma das três formas: Barra (referência nomeada + acesso) + Método (comparação cega, crítico
+uma destas formas literais: Barra (referência nomeada + acesso) + Método (comparação cega, crítico
 fresco) + Saída (vencer/empatar; parar perdendo só por encerramento humano); "Barra: não
 aplicável (<justificativa de 1 linha>) — padrão alternativo: <teste/benchmark/invariante>";
 ou "Barra: dispensada por decisão humana". Com barra nomeada, logo abaixo de Saída: vai
@@ -216,9 +216,11 @@ ou "Barra: dispensada por decisão humana". Com barra nomeada, logo abaixo de Sa
 Quando vale o Gauntlet: mudança de comportamento, de contrato, de formato persistido ou de UI
 com escolha de desenho. Quando os testes bastam (efeito único e local, ou correção com teste de
 regressão): "Barra: não aplicável (<por que os testes bastam>)" — o approve --check mostra o
-custo medido do Gauntlet no projeto.`
+custo medido do Gauntlet no projeto.
+"Barra: só o crítico (<motivo>)" (sem juiz e sem pergunta): mudança de comportamento, de
+contrato ou de formato sem nada da mesma classe para pôr lado a lado.`
 	gauntletGuideEN = ` Stopping standard (Gauntlet),
-one of three forms: Bar (named reference + access) + Method (blind comparison, fresh
+one of these literal forms: Bar (named reference + access) + Method (blind comparison, fresh
 critic) + Exit (win/tie; stopping while losing only by a recorded human decision); "Bar: not
 applicable (<one-line justification>) — alternative standard: <test/benchmark/invariant>";
 or "Bar: waived by human decision (<quote of the words that waived it>)". With a named bar,
@@ -226,7 +228,9 @@ right below Exit: goes "Question for the judge: <the question the blind judge an
 When the Gauntlet pays: a change of behaviour, of contract, of persisted format, or of UI with a
 design choice. When the tests suffice (a single, local effect, or a fix with a regression test):
 "Bar: not applicable (<why the tests suffice>)" — approve --check shows the Gauntlet cost
-measured in the project.`
+measured in the project.
+"Bar: critic only (<reason>)" (no judge, no question): a change of behaviour, contract or
+format with nothing of the same class to compare side by side.`
 )
 
 var gauntletGuides = strings.NewReplacer(gauntletGuidePT, "", gauntletGuideEN, "")

@@ -1137,6 +1137,7 @@ func TestGauntletContractFormsRoundTrip(t *testing.T) {
 // TestBuildChatSystemPrompt_EnglishGolden (F-0447 crit. 1, 2): the English
 // project's chat prompt, with and without an execution channel, byte for byte.
 // Regenerate only on a deliberate prompt change: CHAT_GOLDEN_UPDATE=1.
+// F-0772 crit. 7
 func TestBuildChatSystemPrompt_EnglishGolden(t *testing.T) {
 	for name, channel := range map[string]bool{"chat_prompt_en.golden": true, "chat_prompt_en_nochannel.golden": false} {
 		repoDir, projDir := chatFixture(t)

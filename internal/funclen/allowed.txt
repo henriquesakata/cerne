@@ -142,7 +142,7 @@ internal/cli/hookstopcmd.go - runHookStopCheck 113
 internal/cli/hooktoolnotescmd.go - runHookToolNotes 137
 internal/cli/importcmd.go - runImport 154
 internal/cli/importcmd.go - runImportAgentIngest 75
-internal/cli/initcmd.go - runInit 335
+internal/cli/initcmd.go - runInit 330
 internal/cli/learningscmd.go - runFeatureLearnings 70
 internal/cli/linkscmd.go - runLinksSuggest 114
 internal/cli/lintcmd.go - runLint 167
@@ -167,7 +167,7 @@ internal/cli/roomcmd.go - newRoomCloseCmd 77
 internal/cli/roomwatch.go - roomWatchLoop 74
 internal/cli/root.go - Root 137
 internal/cli/searchcmd.go - runSearch 355
-internal/cli/settingscmd.go - newSettingsGetCmd 68
+internal/cli/settingscmd.go - newSettingsGetCmd 61
 internal/cli/showcmd.go - newShowCmd 62
 internal/cli/showcmd.go - resolveEntity 135
 internal/cli/showcmd.go - showEntity 293

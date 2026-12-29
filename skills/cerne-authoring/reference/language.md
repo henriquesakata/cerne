@@ -18,6 +18,7 @@ Reading is bilingual in every project: lint and the gates accept either vocabula
 | EARS criterion | `WHEN <condition> THE SYSTEM SHALL <behaviour>` | `QUANDO <condição> O SISTEMA DEVE <comportamento>` |
 | Bar | `Bar: <named reference + access>` | `Barra: <referência + acesso>` |
 | Method and exit lines | `Method:` / `Exit:` | `Método:` / `Saída:` |
+| Critic only | `Bar: critic only (<reason>)` | `Barra: só o crítico (<motivo>)` |
 | No applicable bar | `Bar: not applicable (<justification>) — alternative standard: <…>` | `Barra: não aplicável (<justificativa>) — padrão alternativo: <…>` |
 | Waived by a human | `Bar: waived by human decision (<quote>)` | `Barra: dispensada por decisão humana (<citação>)` |
 | Evidence citation | `criterion N`, `criteria N-M` | `critério N`, `critérios N-M` |

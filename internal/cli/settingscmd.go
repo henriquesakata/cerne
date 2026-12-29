@@ -41,7 +41,7 @@ func newSettingsListCmd(dir *string) *cobra.Command {
 			if asJSON {
 				enc := json.NewEncoder(out)
 				enc.SetIndent("", "  ")
-				return enc.Encode(view)
+				return enc.Encode(app.WithGauntletCost(view, *dir))
 			}
 			w := tabwriter.NewWriter(out, 0, 4, 2, ' ', 0)
 			fmt.Fprintln(w, "KEY\tTYPE\tVALUE\tDEFAULT\tORIGIN")
@@ -50,6 +50,7 @@ func newSettingsListCmd(dir *string) *cobra.Command {
 			}
 			w.Flush()
 			fmt.Fprintln(out)
+			printGauntletCost(out, *dir)
 			for _, scope := range []string{project.ScopeProject, project.ScopeHost} {
 				if f, ok := view.Files[scope]; ok {
 					fmt.Fprintf(out, "%s: %s\n", scope, f)
@@ -98,14 +99,7 @@ func newSettingsGetCmd(dir *string) *cobra.Command {
 				}
 			}
 			defer printSettingProblems(cmd.ErrOrStderr(), view, s.ID)
-			// F-0728: stderr only, so stdout stays the value.
-			if diffs, _ := project.SettingsElsewhere(*dir, s.ID); len(diffs[s.ID]) > 0 {
-				where := "another worktree"
-				if n := len(diffs[s.ID]); n > 1 {
-					where = fmt.Sprintf("%d other worktrees", n)
-				}
-				fmt.Fprintf(cmd.ErrOrStderr(), "note: %s has another value in %s, not in effect here: %s\n", s.ID, where, project.DescribeElsewhere(diffs[s.ID]))
-			}
+			printGetNotes(cmd.ErrOrStderr(), *dir, s.ID)
 			// The effective value or, with --all, every scope's in precedence
 			// order (git config --get-all); a key no scope sets is its default.
 			scopes, values := []string{s.Origin}, []any{s.Value}
@@ -139,6 +133,28 @@ func newSettingsGetCmd(dir *string) *cobra.Command {
 	cmd.Flags().BoolVar(&showOrigin, "show-origin", false, `prefix the value with the file it came from ("file:<path>", or "default")`)
 	cmd.Flags().BoolVar(&showScope, "show-scope", false, "prefix the value with the scope it came from (project, host or default)")
 	return cmd
+}
+
+// printGauntletCost writes what the Gauntlet costs, said where a person turns
+// it on (F-0772).
+func printGauntletCost(w io.Writer, dir string) {
+	fmt.Fprintln(w, app.ProjectGauntletCostText(dir)+".")
+}
+
+// printGetNotes writes what get says beside the value: stderr only, so stdout
+// stays the value.
+func printGetNotes(w io.Writer, dir, id string) {
+	// F-0728
+	if diffs, _ := project.SettingsElsewhere(dir, id); len(diffs[id]) > 0 {
+		where := "another worktree"
+		if n := len(diffs[id]); n > 1 {
+			where = fmt.Sprintf("%d other worktrees", n)
+		}
+		fmt.Fprintf(w, "note: %s has another value in %s, not in effect here: %s\n", id, where, project.DescribeElsewhere(diffs[id]))
+	}
+	if id == "gates.gauntlet" {
+		printGauntletCost(w, dir)
+	}
 }
 
 func newSettingsSetCmd(dir *string) *cobra.Command {

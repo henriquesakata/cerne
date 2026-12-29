@@ -78,7 +78,7 @@ func handleSettingsGet(w http.ResponseWriter, projDir string) {
 			withoutAddresses(&view.Settings[i])
 		}
 	}
-	writeJSON(w, http.StatusOK, view)
+	writeJSON(w, http.StatusOK, app.WithGauntletCost(view, projDir))
 }
 
 // withoutAddresses takes the linked bases out of the settings view (F-0768):

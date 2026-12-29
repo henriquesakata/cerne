@@ -570,6 +570,8 @@ describe('FeaturePage approve readiness (F-0308)', () => {
     const forms = screen.getByText(/Barra: <referência nomeada \+ acesso/)
     expect(forms).toHaveTextContent('Barra: não aplicável (<justificativa de 1 linha>) — padrão alternativo: <teste/benchmark/invariante>')
     expect(forms).toHaveTextContent('Barra: dispensada por decisão humana (<citação curta da fala que dispensou>)')
+    // F-0772 crit. 1
+    expect(forms).toHaveTextContent('Barra: só o crítico (<motivo>)')
 
     cleanup()
     payload = {

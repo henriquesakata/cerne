@@ -3,7 +3,6 @@ package app
 import (
 	"cmp"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"maps"
 	"slices"
@@ -14,8 +13,8 @@ import (
 	"github.com/henriquesakata/cerne/internal/store"
 )
 
-// criticPassEvent records one pass of the critic over a feature (F-0593) in
-// the backend's event log. It is the one definition of the record; the
+// domain.EventCriticPass records one pass of the critic over a feature
+// (F-0593) in the backend's event log. It is the one definition of the record; the
 // Gauntlet readers that come after it read gauntlet.* events by entity id:
 //
 //	type       "gauntlet.critic_pass"
@@ -33,8 +32,7 @@ import (
 // before F-0788 and has no record of minors, never zero.
 //
 // A later event with the same pass replaces the earlier one: the latest of
-// each number counts.
-const criticPassEvent = "gauntlet.critic_pass"
+// each number counts. domain.ParseCriticPass reads the payload.
 
 // RecordCriticPass appends pass p of feature id to the backend's event log
 // and syncs it at once (the path of SetFeatureDelivery). replaced reports a
@@ -54,7 +52,7 @@ func RecordCriticPass(repoDir, projDir, id string, p gauntlet.CriticPass) (repla
 			return "", err
 		}
 		replaced = slices.ContainsFunc(passes, func(q gauntlet.CriticPass) bool { return q.N == p.N })
-		if err := store.AppendEvent(repoDir, domain.NewEvent(id, criticPassEvent, criticPayload(p), EventActor())); err != nil {
+		if err := store.AppendEvent(repoDir, domain.NewEvent(id, domain.EventCriticPass, criticPayload(p), EventActor())); err != nil {
 			return "", err
 		}
 		return fmt.Sprintf("cerne: critic pass %d of %s", p.N, id), nil
@@ -104,16 +102,17 @@ func criticPassesByID(evs []domain.Event) (passes map[string][]gauntlet.CriticPa
 	bad = map[string]error{}
 	latest := map[string]map[int]gauntlet.CriticPass{}
 	for _, ev := range evs {
-		if ev.Type != criticPassEvent {
+		if ev.Type != domain.EventCriticPass {
 			continue
 		}
-		p, err := parseCriticPass(ev.Payload)
+		rec, err := domain.ParseCriticPass(ev.Payload)
 		if err != nil {
 			if bad[ev.EntityID] == nil {
-				bad[ev.EntityID] = fmt.Errorf("%s event %s of %s: %w", criticPassEvent, ev.ID, ev.EntityID, err)
+				bad[ev.EntityID] = fmt.Errorf("%s event %s of %s: %w", domain.EventCriticPass, ev.ID, ev.EntityID, err)
 			}
 			continue
 		}
+		p := gauntlet.CriticPass(rec)
 		if latest[ev.EntityID] == nil {
 			latest[ev.EntityID] = map[int]gauntlet.CriticPass{}
 		}
@@ -127,45 +126,4 @@ func criticPassesByID(evs []domain.Event) (passes map[string][]gauntlet.CriticPa
 		out[id] = slices.SortedFunc(maps.Values(m), func(a, b gauntlet.CriticPass) int { return cmp.Compare(a.N, b.N) })
 	}
 	return out, bad
-}
-
-var errCriticMinorKeys = errors.New("minors, minor_fixed, minor_refuted and minor_limits come together")
-
-func parseCriticPass(payload map[string]string) (gauntlet.CriticPass, error) {
-	n, errN := strconv.Atoi(payload["pass"])
-	majors, errM := strconv.Atoi(payload["majors"])
-	p := gauntlet.CriticPass{N: n, Majors: majors}
-	err := errors.Join(errN, errM, parseList(payload["fixed"], &p.Fixed),
-		parseList(payload["refuted"], &p.Refuted), parseList(payload["limits"], &p.Limits))
-	present := 0
-	for _, k := range []string{"minors", "minor_fixed", "minor_refuted", "minor_limits"} {
-		if _, ok := payload[k]; ok {
-			present++
-		}
-	}
-	switch present {
-	case 0:
-	case 4:
-		minors, errN := strconv.Atoi(payload["minors"])
-		p.Minors = &minors
-		err = errors.Join(err, errN, parseList(payload["minor_fixed"], &p.MinorFixed),
-			parseList(payload["minor_refuted"], &p.MinorRefuted), parseList(payload["minor_limits"], &p.MinorLimits))
-	default:
-		err = errors.Join(err, errCriticMinorKeys)
-	}
-	return p, err
-}
-
-// parseList reads a stored JSON list; a JSON null reads as none, never nil.
-func parseList(raw string, l *[]string) error {
-	err := json.Unmarshal([]byte(raw), l)
-	*l = nonNil(*l)
-	return err
-}
-
-func nonNil(l []string) []string {
-	if l == nil {
-		return []string{}
-	}
-	return l
 }

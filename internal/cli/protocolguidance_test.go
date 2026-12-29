@@ -106,7 +106,7 @@ func TestNext_EnglishBarCause(t *testing.T) {
 func TestApproveCheck_EnglishBarForms(t *testing.T) {
 	out := protocolGuidanceTranscript(t, "en")
 	for _, want := range []string{
-		"The spec's Verification section needs one of the three literal forms:\n",
+		"The spec's Verification section needs one of these literal forms:\n",
 		"  Bar: <named reference + access (URL, command or file a critic opens)>\n",
 		"  Bar: not applicable (<one-line justification>) — alternative standard: <test/benchmark/invariant>\n",
 		"  Bar: waived by human decision (<short quote of the words that waived it>)\n",

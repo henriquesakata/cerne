@@ -125,8 +125,8 @@ func TestFeatureDetailApproveAdvice(t *testing.T) {
 		return got.Advice
 	}
 	if a := get("F-0001"); a == nil || len(*a) != 2 || (*a)[0].Code != "gauntlet-cost" || (*a)[1].Code != "light-with-bar" ||
-		!strings.Contains((*a)[0].Message, "not enough measured features yet") {
-		t.Fatalf("F-0001 approve_advice = %+v, want gauntlet-cost (not enough) + light-with-bar", a)
+		!strings.Contains((*a)[0].Message, "(0 of 3 so far)") {
+		t.Fatalf("F-0001 approve_advice = %+v, want gauntlet-cost (no sample) + light-with-bar", a)
 	}
 	if a := get("F-0002"); a != nil {
 		t.Fatalf("F-0002 (no bar) approve_advice = %+v, want omitted", *a)
