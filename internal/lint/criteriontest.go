@@ -708,3 +708,15 @@ func joinInts(ns []int) string {
 	}
 	return strings.Join(s, ", ")
 }
+
+// MarkedCriteria returns the numbered criteria of f, in order, that a test mark
+// proves, where the mark rule applies to f: nil for a card started before the
+// rule, when no test file was found, and for an epic, which its children prove
+// (F-0795).
+func MarkedCriteria(repoDir string, f store.Feature, all []store.Feature, events []domain.Event, idx TestIndex) []int {
+	if !underCriterionRule(f, events) || idx.Files == 0 || IsEpic(f.ID, all) {
+		return nil
+	}
+	_, tested, _ := CriterionCoverage(repoDir, f.ID, idx)
+	return tested
+}

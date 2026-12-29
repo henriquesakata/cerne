@@ -18,6 +18,9 @@ func cerneBlocks(f store.Feature, stored string) []blockSpan {
 	if len(f.DeliveryCommits())+len(f.DeliveryMRs()) > 0 {
 		blocks = append(blocks, entregaSpan)
 	}
+	if _, _, ok := markedSpan(stored); ok { // before "## Custo", whose span would take it
+		blocks = append(blocks, markedSpan)
+	}
 	if _, _, ok := cost.AnchorCounters(stored); ok {
 		blocks = append(blocks, cost.CustoSpan)
 	}

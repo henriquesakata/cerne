@@ -105,12 +105,19 @@ func CheckCriterionTests(repoDir, projDir string, f store.Feature) error {
 // CheckCriterionTestsAt is CheckCriterionTests reading the marks from the
 // files of ref's tree instead of the disk ("" is the checkout) (F-0592).
 func CheckCriterionTestsAt(repoDir, projDir string, f store.Feature, ref string) error {
+	_, err := criterionGate(repoDir, projDir, f, ref)
+	return err
+}
+
+// criterionGate is CheckCriterionTestsAt plus the criteria of f the marks
+// prove, which owe no line in the result (F-0795); none where the rule is off.
+func criterionGate(repoDir, projDir string, f store.Feature, ref string) (marked []int, refused error) {
 	if !project.CriterionTestsEnabled(projDir) {
-		return nil
+		return nil, nil
 	}
 	events, err := store.ReadEvents(repoDir)
 	if err != nil {
-		return nil // the gate never blocks on an unreadable log
+		return nil, nil // the gate never blocks on an unreadable log
 	}
 	cfg, _, err := project.LoadConfig(projDir)
 	if err != nil {
@@ -118,16 +125,19 @@ func CheckCriterionTestsAt(repoDir, projDir string, f store.Feature, ref string)
 	}
 	// An epic is proven by its children (F-0534); whether f is one is known
 	// only from the whole list. An unreadable list leaves f charged as a plain feature.
-	all, _ := store.LoadAllFeatures(repoDir)
+	all, listErr := store.LoadAllFeatures(repoDir)
 	idx := ScanProjectTests(projDir, cfg)
 	if ref != "" {
 		if idx, err = scanRefTests(projDir, cfg, ref); err != nil {
-			return fmt.Errorf("reading the test files of %s: %w", ref, err)
+			return nil, fmt.Errorf("reading the test files of %s: %w", ref, err)
 		}
+	}
+	if listErr == nil { // unreadable: f may be an epic, so every line is owed
+		marked = lint.MarkedCriteria(repoDir, f, all, events, idx)
 	}
 	findings := lint.CheckCriterionTests(repoDir, f, all, events, idx)
 	if len(findings) == 0 {
-		return nil
+		return marked, nil
 	}
 	var b strings.Builder
 	// A checkout that is not the delivery has no mark of it: say so first
@@ -142,7 +152,7 @@ func CheckCriterionTestsAt(repoDir, projDir string, f store.Feature, ref string)
 		b.WriteString("\n  - " + fi.Detail)
 	}
 	b.WriteString("\n— mark each proving test with a comment `" + f.ID + " crit. N` (a bug: `" + f.ID + "`), or disable the rule with `cerne settings set lint.criterion_tests false --scope project`")
-	return fmt.Errorf("%w — %s", ErrCriterionTestMissing, b.String())
+	return marked, fmt.Errorf("%w — %s", ErrCriterionTestMissing, b.String())
 }
 
 // EpicOpenCriteria counts the criteria of epic its complete would refuse as

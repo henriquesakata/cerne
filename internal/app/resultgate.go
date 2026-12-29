@@ -21,8 +21,8 @@ var ErrResultIncomplete = errors.New("incomplete result")
 // lint's result rules (evidence per criterion, Gauntlet record) right after
 // completion. Both call lint.CheckResult, so they cannot drift apart. In light
 // mode (F-0364) LintMode leaves only the evidence per criterion.
-func CheckResultRecord(repoDir string, f store.Feature, gates project.GatesConfig) error {
-	findings := LintMode(lint.CheckResult(repoDir, f), gates)
+func CheckResultRecord(repoDir string, f store.Feature, gates project.GatesConfig, marked ...int) error {
+	findings := LintMode(lint.CheckResult(repoDir, f, marked...), gates)
 	if len(findings) == 0 {
 		return nil
 	}

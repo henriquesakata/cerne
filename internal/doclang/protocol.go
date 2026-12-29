@@ -396,3 +396,38 @@ func JudgeQuestionLine(line string, inCode bool) (value string, ok bool) {
 	}
 	return "", false
 }
+
+// markedTest is, per language, the two keywords and the note of the line a
+// complete writes for the criteria it accepted by their test marks (F-0795).
+var markedTest = map[Lang]struct{ one, many, note string }{
+	PT: {"Critério", "Critérios", "teste marcado no código (linha do cerne)"},
+	EN: {"Criterion", "Criteria", "test marked in the code (cerne line)"},
+}
+
+// MarkedTestLine is that line in language l; it reads as the citation of nums.
+func MarkedTestLine(nums []int, l Lang) string {
+	w, ok := markedTest[l]
+	if !ok {
+		w = markedTest[PT]
+	}
+	word := w.many
+	if len(nums) == 1 {
+		word = w.one
+	}
+	list := make([]string, len(nums))
+	for i, n := range nums {
+		list[i] = strconv.Itoa(n)
+	}
+	return word + " " + strings.Join(list, ", ") + ": " + w.note
+}
+
+var markedTestRe = func() *regexp.Regexp {
+	var parts []string
+	for _, w := range markedTest {
+		parts = append(parts, `(?:`+w.one+`|`+w.many+`) \d+(?:, \d+)*: `+regexp.QuoteMeta(w.note))
+	}
+	return regexp.MustCompile(`^(?:` + strings.Join(parts, `|`) + `)\s*$`)
+}()
+
+// IsMarkedTestLine reports a line MarkedTestLine wrote, in any language.
+func IsMarkedTestLine(line string) bool { return markedTestRe.MatchString(line) }

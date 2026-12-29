@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -145,8 +146,9 @@ func resultEvidenceFindings(pass *Pass, repoDir string, features []store.Feature
 }
 
 // evidenceFinding is the per-feature result-missing-evidence check, shared by
-// the lint loop and CheckResult.
-func evidenceFinding(pass *Pass, repoDir string, f store.Feature) []Finding {
+// the lint loop and CheckResult. marked are the criteria a test mark proves
+// right now, which owe no line (F-0795).
+func evidenceFinding(pass *Pass, repoDir string, f store.Feature, marked ...int) []Finding {
 	spec, err := os.ReadFile(filepath.Join(repoDir, "content", "features", f.ID, "spec.md"))
 	if err != nil {
 		return nil
@@ -160,7 +162,13 @@ func evidenceFinding(pass *Pass, repoDir string, f store.Feature) []Finding {
 	if err != nil {
 		result = nil // gate doc coverage is missing-gate-doc's job; here absence = zero evidence
 	}
+	if domain.TitleEditable(f.State) {
+		result = withoutMarkedLine(result)
+	}
 	mentions := map[int]bool{}
+	for _, n := range marked {
+		mentions[n] = true
+	}
 	for _, n := range pass.cited(filepath.ToSlash(resultPath), result) {
 		mentions[n] = true
 	}
@@ -187,6 +195,14 @@ func evidenceFinding(pass *Pass, repoDir string, f store.Feature) []Finding {
 	}}
 }
 
+// withoutMarkedLine drops the line of the marked criteria from a live card's
+// result: it is of an earlier complete, and the next one writes it again
+// (F-0795).
+func withoutMarkedLine(result []byte) []byte {
+	lines := strings.Split(string(result), "\n")
+	return []byte(strings.Join(slices.DeleteFunc(lines, doclang.IsMarkedTestLine), "\n"))
+}
+
 // errataText returns the feature's errata without HTML comments, for the
 // result presence rules (F-0305) — only once the feature is past the live
 // states: while live the result itself is the document to fix, and the
@@ -204,9 +220,10 @@ func errataText(repoDir string, f store.Feature) []byte {
 // adoption cutoffs and its state — except that the errata counts only once the
 // feature is closed (errataText): result-missing-evidence and
 // result-missing-gauntlet, in RuleOrder. It reads only the strict Gauntlet
-// reader (no legacy tolerance) — the gate at `complete` (F-0303).
-func CheckResult(repoDir string, f store.Feature) []Finding {
+// reader (no legacy tolerance) — the gate at `complete` (F-0303). marked are
+// the criteria the gate accepts by their test marks (F-0795).
+func CheckResult(repoDir string, f store.Feature, marked ...int) []Finding {
 	features, _ := store.LoadAllFeatures(repoDir) // unreadable: no inheriting task is seen
 	events, _ := store.ReadEvents(repoDir)        // unreadable: no critic pass is seen
-	return append(evidenceFinding(nil, repoDir, f), cardGauntletFinding(repoDir, f, features, events, false)...)
+	return append(evidenceFinding(nil, repoDir, f, marked...), cardGauntletFinding(repoDir, f, features, events, false)...)
 }

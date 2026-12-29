@@ -72,19 +72,27 @@ func refusal(f store.Feature, fromFile bool, problems []error) error {
 // when this complete brings a result that differs from the stored one. The
 // second return is a failure to read, not a finding.
 func completeProblems(repoDir, projDir string, f store.Feature, ref string, rewritten bool) ([]error, error) {
-	problems, err := resultProblems(repoDir, projDir, f, rewritten)
+	problems, _, err := completeFindings(repoDir, projDir, f, ref, rewritten)
+	return problems, err
+}
+
+// completeFindings is completeProblems plus the criteria accepted by their test
+// marks, from the one scan of the test files (F-0795).
+func completeFindings(repoDir, projDir string, f store.Feature, ref string, rewritten bool) ([]error, []int, error) {
+	marked, untested := criterionGate(repoDir, projDir, f, ref)
+	problems, err := resultProblems(repoDir, projDir, f, rewritten, marked)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	if err := CheckCriterionTestsAt(repoDir, projDir, f, ref); err != nil {
-		problems = append(problems, err)
+	if untested != nil {
+		problems = append(problems, untested)
 	}
-	return problems, nil
+	return problems, marked, nil
 }
 
 // resultProblems is the part of completeProblems that reads the result
 // document, not the code.
-func resultProblems(repoDir, projDir string, f store.Feature, rewritten bool) ([]error, error) {
+func resultProblems(repoDir, projDir string, f store.Feature, rewritten bool, marked []int) ([]error, error) {
 	docs, err := FeatureDocSet(repoDir, f.ID)
 	if err != nil {
 		return nil, err
@@ -101,7 +109,7 @@ func resultProblems(repoDir, projDir string, f store.Feature, rewritten bool) ([
 		add(CheckSentBackResult(repoDir, f))
 	}
 	if noDoc == nil { // on an empty result, evidence and Gauntlet only repeat it
-		add(checkRecordToEdit(repoDir, f, projectGates(projDir)))
+		add(checkRecordToEdit(repoDir, f, projectGates(projDir), marked))
 		add(checkResultQuestions(repoDir, f))
 	}
 	add(CheckPaidCited(repoDir, f))
@@ -126,7 +134,8 @@ func ResultStatus(repoDir, projDir, id, sess string) (sent time.Time, problems [
 	if err != nil {
 		return sent, nil, err
 	}
-	errs, err := resultProblems(repoDir, projDir, f, false)
+	marked, _ := criterionGate(repoDir, projDir, f, "") // the reminder speaks of the result only
+	errs, err := resultProblems(repoDir, projDir, f, false, marked)
 	words := reminderWords(f)
 	for _, e := range errs {
 		problems = append(problems, strings.Join(strings.Fields(words.Replace(e.Error())), " "))
@@ -135,8 +144,8 @@ func ResultStatus(repoDir, projDir, id, sess string) (sent time.Time, problems [
 }
 
 // checkRecordToEdit is CheckResultRecord naming the file to edit.
-func checkRecordToEdit(repoDir string, f store.Feature, gates project.GatesConfig) error {
-	if err := CheckResultRecord(repoDir, f, gates); err != nil {
+func checkRecordToEdit(repoDir string, f store.Feature, gates project.GatesConfig, marked []int) error {
+	if err := CheckResultRecord(repoDir, f, gates, marked...); err != nil {
 		return fmt.Errorf("%w\n— %s", err, EditDoc(f, "result.md"))
 	}
 	return nil
@@ -182,14 +191,19 @@ func checkCompletion(repoDir, projDir string, f store.Feature, ref string, file 
 	if err != nil {
 		return err
 	}
-	problems, err := completeProblems(repoDir, projDir, f, ref, wrote)
+	problems, marked, err := completeFindings(repoDir, projDir, f, ref, wrote)
 	if err != nil {
 		return err
 	}
-	if err := refusal(f, file != nil, problems); err != nil || !wrote {
+	if err := refusal(f, file != nil, problems); err != nil {
 		return err
 	}
-	return file.by.recordDocEdited(repoDir, f.ID, "result", f.State, extra)
+	if wrote { // the event is of the author's text, before cerne's line
+		if err := file.by.recordDocEdited(repoDir, f.ID, "result", f.State, extra); err != nil {
+			return err
+		}
+	}
+	return stampMarkedInResult(repoDir, f, marked)
 }
 
 // ResultFile is the result a 'feature complete --file' brings (F-0770).
