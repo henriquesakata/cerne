@@ -71,7 +71,8 @@ type Feature struct {
 	// ApprovedVia (F-0515) is "auto" when an agent approved under [gates]
 	// approve = "auto", "tracker" when the sync recorded the person's move of
 	// the linked issue (F-0567); empty for a person's approval typed or
-	// dragged. Never back-filled.
+	// dragged. "check" when an independent check approved a bug (F-0789).
+	// Never back-filled.
 	ApprovedVia string `json:"approved_via,omitempty"`
 	// ApprovedStatus (F-0567) is, on a card approved_via "tracker", the
 	// status its linked issue held when the sync recorded the approval.
@@ -80,6 +81,12 @@ type Feature struct {
 	// approval a person reverted: the mirror sync does not approve it again
 	// until it sees the issue outside every approval status.
 	ApprovalHeld bool `json:"approval_held,omitempty"`
+	// ApprovalUndone (F-0789) marks a bug whose approval was reverted: the
+	// independent check no longer approves it; a person's approval clears it.
+	ApprovalUndone bool `json:"approval_undone,omitempty"`
+	// ApprovedCheck (F-0789) is, on a card approved_via "check", the report
+	// file of the check under content/artifacts/<id>/.
+	ApprovedCheck string `json:"approved_check,omitempty"`
 	// AcceptMode (F-0518) is the owner's mark for the risk gate: "human" holds
 	// the card for a person, "auto" waives its sensitive-area condition; empty
 	// lets the gate decide.
@@ -700,6 +707,7 @@ func deleteEntity(backendDir, subdir, id string) error {
 	if err != nil {
 		return err
 	}
+	defer Forget()
 	err = os.Remove(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return fmt.Errorf("%w: %s", ErrNotFound, id)
@@ -710,6 +718,7 @@ func deleteEntity(backendDir, subdir, id string) error {
 // writeJSONFile writes e as pretty-printed JSON (2-space indent, trailing
 // newline) atomically: temp file in the same dir, then rename.
 func writeJSONFile(dir, filename string, e any) error {
+	defer Forget()
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
@@ -771,6 +780,13 @@ func loadAllEntities[T any](backendDir, subdir string) ([]T, error) {
 // read is left out instead of failing the whole list.
 func loadEntities[T any](backendDir, subdir string, skipUnreadable bool) ([]T, error) {
 	dir := filepath.Join(backendDir, filepath.FromSlash(subdir))
+	return remembered(fmt.Sprintf("%s %t", dir, skipUnreadable), func() ([]T, error) {
+		return readEntities[T](dir, skipUnreadable)
+	})
+}
+
+// readEntities is loadEntities from disk.
+func readEntities[T any](dir string, skipUnreadable bool) ([]T, error) {
 	dirEntries, err := os.ReadDir(dir)
 	if errors.Is(err, os.ErrNotExist) {
 		return []T{}, nil

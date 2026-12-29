@@ -870,12 +870,7 @@ func (r showResult) renderText(w io.Writer, linked ...string) {
 		for _, u := range e.DeliveryMRs() {
 			fmt.Fprintf(w, "delivery mr: %s\n", u)
 		}
-		switch {
-		case e.ApprovedVia == project.GateAuto: // F-0515: an agent under [gates] approve = "auto"
-			fmt.Fprintln(w, "approved: automatically (no human act)")
-		case e.ApprovedVia == project.GateTracker && e.Mirror != nil: // F-0567: the person's move on the tracker
-			fmt.Fprintf(w, "approved: in %s (%s, %s)\n", kindName(e.Mirror.Kind), e.Mirror.ID, e.ApprovedStatus)
-		}
+		writeApproval(w, e)
 		switch e.AcceptedVia {
 		case project.GateMerge: // F-0488: the human's merge was the acceptance
 			fmt.Fprintf(w, "accepted: on merge of %s\n", strings.Join(e.DeliveryMRs(), ", "))
@@ -1339,5 +1334,17 @@ func kindName(kind string) string {
 func writeSkill(w io.Writer, name string) {
 	if learned, err := skills.LearnedName(name); err == nil {
 		fmt.Fprintf(w, "skill: %s\n", learned)
+	}
+}
+
+// writeApproval says how a card was approved when not by a person's own act.
+func writeApproval(w io.Writer, e store.Feature) {
+	switch {
+	case e.ApprovedVia == app.ApprovedByCheck: // F-0789: the independent check of a bug
+		fmt.Fprintf(w, "approved: by an independent check (%s)\n", e.ApprovedCheck)
+	case e.ApprovedVia == project.GateAuto: // F-0515: an agent under [gates] approve = "auto"
+		fmt.Fprintln(w, "approved: automatically (no human act)")
+	case e.ApprovedVia == project.GateTracker && e.Mirror != nil: // F-0567: the person's move on the tracker
+		fmt.Fprintf(w, "approved: in %s (%s, %s)\n", kindName(e.Mirror.Kind), e.Mirror.ID, e.ApprovedStatus)
 	}
 }

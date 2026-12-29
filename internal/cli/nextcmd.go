@@ -63,6 +63,16 @@ var nextGroups = []nextGroup{
 // after. An epic has no PR: it stays in awaiting_accept (F-0598).
 var awaitingMerge = nextGroup{domain.StateImplemented, false, "awaiting_merge", "WAITING FOR THE MERGE", "the human's merge of the PR into the default branch is the acceptance — after it, run 'cerne feature accept --merged'"}
 
+// queueGroups is the order of the queue: under a merge gate, the merge wait
+// comes before the accept, which keeps the epics (F-0598).
+func queueGroups(mergeGate bool) []nextGroup {
+	if !mergeGate {
+		return nextGroups
+	}
+	i := slices.IndexFunc(nextGroups, func(g nextGroup) bool { return g.queue == "awaiting_accept" })
+	return slices.Insert(slices.Clone(nextGroups), i, awaitingMerge)
+}
+
 // nextPendingCap bounds the open-pendings block of cerne next; the rest is
 // counted and left to 'cerne pending list'.
 const nextPendingCap = 10
@@ -112,6 +122,7 @@ func newNextCmd() *cobra.Command {
 		Short: "Work queue: active features (by action) plus lint debts; with an id, that feature's next step",
 		Args:  cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			defer rememberReads(cmd)() // one run reads each list once (F-0777)
 			if n := app.MissingSessionNotice(); n != "" { // F-0588: the hook that would have warned never ran
 				fmt.Fprintln(cmd.ErrOrStderr(), n)
 			}
@@ -135,6 +146,8 @@ type nextFeature struct {
 	ApprovalStale bool `json:"approval_stale"`
 	// Commands (F-0371): the exact commands still missing, finish_delivery only.
 	Commands []string `json:"commands,omitempty"`
+	// Next (F-0789): a candidate bug's own next step.
+	Next app.Step `json:"next,omitzero"`
 	// PRs (F-0599): the state of each open delivery PR, as the forge reports it.
 	PRs []app.PRStatus `json:"prs,omitempty"`
 	// Holders (F-0650): the works of another session or actor on an
@@ -239,7 +252,7 @@ func runNext(cmd *cobra.Command, dir string, asJSON, all bool) error {
 		return err
 	}
 	prStates := startPRStates(ctx.cfg, ctx.projDir, features)
-	findings, err := app.ProjectLint(ctx.repoDir, ctx.projDir, ctx.cfg)
+	findings, err := lintReusing(cmd, ctx.repoDir, ctx.projDir, ctx.cfg)
 	if err != nil {
 		return err
 	}
@@ -257,11 +270,7 @@ func runNext(cmd *cobra.Command, dir string, asJSON, all bool) error {
 	}
 
 	mergeGate := ctx.cfg.Gates.AcceptsOnMerge() // merge, or risk (F-0516)
-	groups := nextGroups
-	if mergeGate { // the merge wait comes before the accept, which keeps the epics (F-0598)
-		i := slices.IndexFunc(groups, func(g nextGroup) bool { return g.queue == "awaiting_accept" })
-		groups = slices.Insert(slices.Clone(groups), i, awaitingMerge)
-	}
+	groups := queueGroups(mergeGate)
 	var inDev []string // in development or approved: a planned card waiting in the queue is held too (F-0674)
 	for _, f := range features {
 		if f.State == domain.StateInDevelopment || f.State == domain.StateApproved {
@@ -292,6 +301,7 @@ func runNext(cmd *cobra.Command, dir string, asJSON, all bool) error {
 	}
 
 	addPRStates(cmd, &q, prStates)
+	addBugSteps(ctx, &q)
 
 	// Epics ready to close (F-0214): in_development with every child concluded
 	// or dead (implemented/done/rejected/superseded) and no criterion open — the result is likely
@@ -315,7 +325,7 @@ func runNext(cmd *cobra.Command, dir string, asJSON, all bool) error {
 		}
 		// Concluded children are not enough: the epic's complete still charges
 		// its criteria (B-0144).
-		if allConcluded && app.EpicOpenCriteria(ctx.repoDir, ctx.projDir, f, features) == 0 {
+		if allConcluded && app.EpicOpenCriteriaScanned(ctx.repoDir, ctx.projDir, f, features, scanTests(cmd)) == 0 {
 			q.EpicsReadyToClose = append(q.EpicsReadyToClose, f)
 		}
 	}
@@ -508,7 +518,7 @@ func runNext(cmd *cobra.Command, dir string, asJSON, all bool) error {
 				fmt.Fprintf(out, "    merged PR: complete and accept are missing (%s)\n", f.MergedPR)
 			}
 			printPRLines(out, f, g.Queue == awaitingMerge.queue)
-			for _, c := range f.Commands {
+			for _, c := range f.under() {
 				fmt.Fprintln(out, "    "+c)
 			}
 		}
@@ -753,7 +763,7 @@ func runNextByID(cmd *cobra.Command, dir, id string, asJSON bool) error {
 		return err
 	}
 	refreshBases(cmd, ctx)
-	st, err := app.NextStep(ctx.repoDir, ctx.projDir, id)
+	st, err := cardNextStep(ctx, id)
 	if err != nil {
 		return err
 	}
@@ -782,6 +792,9 @@ func criticConvergence(repoDir string, f store.Feature) []gauntlet.PassMajors {
 	}
 	result, _ := os.ReadFile(filepath.Join(repoDir, "content", "features", f.ID, "result.md"))
 	verdict, _ := lint.GauntletVerdict(result)
+	if verdict != "win" && verdict != "tie" {
+		return nil // no other verdict converges: the event log is not read
+	}
 	passes, err := app.CriticPasses(repoDir, f.ID)
 	if err != nil {
 		return nil

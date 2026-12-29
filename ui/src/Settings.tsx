@@ -748,12 +748,21 @@ function SettingRow({
   // A bool is an affirmative checkbox: the title is its visible label, the
   // description sits below the title (aria-describedby).
   // A string key whose only values are on/off is a switch, written as on/off.
-  const onOff = s.type === 'string' && s.enum?.length === 2 && s.enum.includes('on') && s.enum.includes('off')
+  // gates.bug_check is not a switch: its values are two ways of approving, and
+  // the one that takes the person out is the one to ask about (F-0789).
+  const asksFor = s.id === 'gates.bug_check' ? 'on' : undefined
+  const onOff = !asksFor && s.type === 'string' && s.enum?.length === 2 && s.enum.includes('on') && s.enum.includes('off')
   const isToggle = s.type === 'bool' || onOff
   const titleNode = <span id={titleId}>{tx(s.title)}</span>
   // The question a human-only key asks before it leaves its default: a toggle
   // turns on or off, a select changes to the value picked (F-0515).
   const turningOn = pending === true || pending === 'on'
+  // Dropping the stored value is a change too: it asks when the default is the
+  // value this key asks about.
+  const reset = () => {
+    if (asksFor && String(s.default) === asksFor && s.value !== asksFor) setPending(asksFor)
+    else onWrite(ws, () => unsetSetting(s.id, ws))
+  }
   const file = ws === 'project' ? '.cernerc' : 'settings.toml'
   let ask = ''
   if (confirming && !isToggle) {
@@ -846,7 +855,7 @@ function SettingRow({
               if (busy) return
               // A human-only select asks before it leaves its default, like
               // the toggles (F-0515: the approve and accept gates).
-              if (s.human_only && next !== String(s.default)) {
+              if (s.human_only && (asksFor ? next === asksFor : next !== String(s.default))) {
                 setPending(next)
                 return
               }
@@ -1071,7 +1080,7 @@ function SettingRow({
               className="settings-switch"
               aria-describedby={titleId}
               aria-disabled={lock}
-              onClick={busy ? undefined : () => onWrite(ws, () => unsetSetting(s.id, ws))}
+              onClick={busy ? undefined : reset}
             >
               {/* Named when it acts outside the selected scope (critic C10). */}
               {ws === scope ? ts.reset : ts.resetIn(label(ws))}
@@ -1107,7 +1116,7 @@ function SettingRow({
               className="settings-switch"
               aria-describedby={titleId}
               aria-disabled={lock}
-              onClick={busy ? undefined : () => onWrite(ws, () => unsetSetting(s.id, ws))}
+              onClick={busy ? undefined : reset}
             >
               {ts.removeInvalid}
             </button>

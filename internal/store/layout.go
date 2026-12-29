@@ -147,6 +147,7 @@ func SaveProject(backendDir string, p Project) error {
 // AppendEvent appends the event as one NDJSON line to
 // events/<YYYY-MM>.ndjson, partitioned by ev.At in UTC.
 func AppendEvent(backendDir string, ev domain.Event) error {
+	defer Forget()
 	ev.Payload = stampOrigin(ev.Payload)
 	line, err := ev.MarshalNDJSON()
 	if err != nil {
@@ -225,6 +226,13 @@ func ReadEventsOfType(backendDir, eventType string) ([]domain.Event, error) {
 
 // readEvents decodes the lines of the log that contain text.
 func readEvents(backendDir, text string) ([]domain.Event, error) {
+	return remembered("events "+backendDir+" "+text, func() ([]domain.Event, error) {
+		return decodeEvents(backendDir, text)
+	})
+}
+
+// decodeEvents is readEvents from disk.
+func decodeEvents(backendDir, text string) ([]domain.Event, error) {
 	dir := filepath.Join(backendDir, eventsSubdir)
 	dirEntries, err := os.ReadDir(dir) // sorted by filename
 	if errors.Is(err, os.ErrNotExist) {

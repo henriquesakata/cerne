@@ -8,6 +8,7 @@ import (
 	"os"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/spf13/cobra"
 
@@ -134,25 +135,7 @@ func runSearch(cmd *cobra.Command, dir, query, base string, limit int, asJSON, p
 	}
 
 	if worksOnly {
-		works, total, err := index.SearchWorks(dbPath, query, maxWorksOnly)
-		if err != nil {
-			return err
-		}
-		if asJSON {
-			enc := json.NewEncoder(out)
-			enc.SetIndent("", "  ")
-			return enc.Encode(struct {
-				Works         []workHitJSON `json:"works"`
-				WorksTotal    int           `json:"works_total"`
-				IndexSyncedAt *string       `json:"index_synced_at"`
-			}{workHitsJSON(works), total, syncedAtJSON(synced)})
-		}
-		if len(works) == 0 {
-			fmt.Fprintf(out, "No works match \"%s\".\n", query)
-			return nil
-		}
-		printWorks(out, works, total, "")
-		return nil
+		return printWorksOnly(out, dbPath, query, synced, asJSON)
 	}
 
 	// The summary lists summaryLimit entities (or --limit) after dropping the
@@ -190,6 +173,8 @@ func runSearch(cmd *cobra.Command, dir, query, base string, limit int, asJSON, p
 	}
 	projectCovers := len(answer.Current) > 0 && !answer.Weak
 	before, after := splitGroups(groups, projectCovers)
+	// Deferred first, so it closes the answer (F-0790).
+	defer printAskedAll(out, query, asJSON || perDoc || history || projectCovers, bases, groups)
 	baseShown, baseMatched := baseIDs(groups)
 	results, broadened, swaps := answer.Results, answer.Broadened, answer.Swaps
 
@@ -233,7 +218,7 @@ func runSearch(cmd *cobra.Command, dir, query, base string, limit int, asJSON, p
 
 		printSwaps(out, swaps)
 		if len(before) > 0 {
-			fmt.Fprintln(out, baseBlocks(before, query, false))
+			fmt.Fprintln(out, baseBlocks(before, query, false, false))
 		}
 		if len(answer.Current) == 0 && len(results) == 0 && worksTotal == 0 {
 			printNothingHere(out, query, answer.Abandoned, baseMatched)
@@ -299,13 +284,7 @@ func runSearch(cmd *cobra.Command, dir, query, base string, limit int, asJSON, p
 	}
 
 	// The log counts what the search showed: entities, then the works listed.
-	var top []string
-	for _, r := range results {
-		top = append(top, r.EntityID)
-	}
-	for _, w := range works {
-		top = append(top, w.ID)
-	}
+	top := append(resultIDs(results), workIDs(works)...)
 	shown := map[string]bool{}
 	for _, r := range slices.Concat(results, answer.Current) {
 		shown[r.EntityID] = true
@@ -412,7 +391,7 @@ func runSearch(cmd *cobra.Command, dir, query, base string, limit int, asJSON, p
 	}
 	printSwaps(out, swaps)
 	if len(before) > 0 {
-		fmt.Fprintln(out, baseBlocks(before, query, details))
+		fmt.Fprintln(out, baseBlocks(before, query, details, false))
 	}
 	if !projectCovers {
 		defer func() { printBasesAfter(out, after, query, details) }()
@@ -464,6 +443,29 @@ func runSearch(cmd *cobra.Command, dir, query, base string, limit int, asJSON, p
 	}
 	weak()
 	printWorks(out, works, worksTotal, query)
+	return nil
+}
+
+// printWorksOnly is the --works listing.
+func printWorksOnly(out io.Writer, dbPath, query string, synced *time.Time, asJSON bool) error {
+	works, total, err := index.SearchWorks(dbPath, query, maxWorksOnly)
+	if err != nil {
+		return err
+	}
+	if asJSON {
+		enc := json.NewEncoder(out)
+		enc.SetIndent("", "  ")
+		return enc.Encode(struct {
+			Works         []workHitJSON `json:"works"`
+			WorksTotal    int           `json:"works_total"`
+			IndexSyncedAt *string       `json:"index_synced_at"`
+		}{workHitsJSON(works), total, syncedAtJSON(synced)})
+	}
+	if len(works) == 0 {
+		fmt.Fprintf(out, "No works match \"%s\".\n", query)
+		return nil
+	}
+	printWorks(out, works, total, "")
 	return nil
 }
 
@@ -595,7 +597,7 @@ func inProject(notice string, before []app.BaseGroup) string {
 // printBasesAfter prints the groups that follow the project's answer.
 func printBasesAfter(out io.Writer, groups []app.BaseGroup, query string, details bool) {
 	if len(groups) > 0 {
-		fmt.Fprint(out, "\n"+baseBlocks(groups, query, details))
+		fmt.Fprint(out, "\n"+baseBlocks(groups, query, details, false))
 	}
 }
 

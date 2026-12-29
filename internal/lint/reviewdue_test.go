@@ -34,7 +34,7 @@ func rdReview(t *testing.T, dir, kind, id string, days int) *store.Review {
 
 func rdFindings(t *testing.T, dir string, ds []store.Decision, ns []store.Note, rs []store.Runbook) map[string]string {
 	t.Helper()
-	got, err := reviewDueFindings(dir, ds, ns, rs, 0, rdNow)
+	got, err := reviewDue(dir, ds, ns, rs, 0, rdNow)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -113,7 +113,7 @@ func TestReviewDueCountsFromTheRuleEntry(t *testing.T) {
 	dir := t.TempDir()
 	n := rdNote("N-0001", 1000, false, nil)
 	run := func(now time.Time) int {
-		got, err := reviewDueFindings(dir, nil, []store.Note{n}, nil, 0, now)
+		got, err := reviewDue(dir, nil, []store.Note{n}, nil, 0, now)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -178,4 +178,10 @@ func TestReviewDueSkipsDurableNotesByAge(t *testing.T) {
 	if got := rdFindings(t, dir, nil, []store.Note{n}, nil); !strings.Contains(got["N-0001"], "changed") {
 		t.Fatalf("durable note with changed content not flagged: %v", got)
 	}
+}
+
+// reviewDue is both halves of the rule, as RunBases joins them.
+func reviewDue(dir string, ds []store.Decision, ns []store.Note, rs []store.Runbook, days int, now time.Time) ([]Finding, error) {
+	changed, err := reviewChangedFindings(dir, ds, ns, rs)
+	return reviewDueFindings(ds, ns, rs, changed, days, now), err
 }

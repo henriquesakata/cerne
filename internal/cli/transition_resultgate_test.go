@@ -14,6 +14,12 @@ import (
 func startedFeature(t *testing.T) (projDir, repoDir, id string) {
 	t.Helper()
 	projDir, _, repoDir = setupProject(t)
+	return projDir, repoDir, startFeature(t, projDir, repoDir)
+}
+
+// startFeature brings a new feature of the project to in_development.
+func startFeature(t *testing.T, projDir, repoDir string) (id string) {
+	t.Helper()
 	id = newFeature(t, projDir, "Feature A", 1)
 	writeDoc(t, repoDir, id, "spec.md", realDoc(id, "Problema real."))
 	commitBackend(t, repoDir)
@@ -25,7 +31,7 @@ func startedFeature(t *testing.T) (projDir, repoDir, id string) {
 	if _, err := execCerne(t, "feature", "start", id, "--dir", projDir); err != nil {
 		t.Fatalf("start: %v", err)
 	}
-	return projDir, repoDir, id
+	return id
 }
 
 // TestCompleteRefusalMessageAndNoForce (F-0303 crit. 6): the refusal carries

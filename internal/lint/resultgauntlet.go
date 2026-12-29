@@ -88,6 +88,7 @@ func legacyGauntletRecorded(section string) bool {
 // result-missing-evidence, charging the loop instead of the criteria.
 func resultGauntletFindings(repoDir string, features []store.Feature, events []domain.Event) []Finding {
 	var out []Finding
+	last := lastCompletions(events)
 	for _, f := range features {
 		if f.State == domain.StateInDevelopment && gauntletStarted(repoDir, f.ID) {
 			// complete reads this result with the strict reader: once a
@@ -98,10 +99,10 @@ func resultGauntletFindings(repoDir string, features []store.Feature, events []d
 		if f.State != domain.StateImplemented && f.State != domain.StateDone {
 			continue
 		}
-		if !completedAfter(events, f.ID, resultGauntletSince) {
+		if !completedAfter(last, f.ID, resultGauntletSince) {
 			continue
 		}
-		legacy := !completedAfter(events, f.ID, resultGauntletStrictSince)
+		legacy := !completedAfter(last, f.ID, resultGauntletStrictSince)
 		out = append(out, gauntletFinding(repoDir, f, features, legacy)...)
 	}
 	return out
