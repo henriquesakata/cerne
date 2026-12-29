@@ -40,4 +40,14 @@ for file in scripts/preflight.sh .github/workflows/ci.yml; do
     && ok "$file runs internal/funclen" || bad "$file does not run internal/funclen"
 done
 
+# F-0782 crit. 8: a flag kept with 'go env -w' (an -overlay, a -skip) would turn
+# a check off with no trace in the diff, so no go command of the preflight reads
+# that file. The fake go says what it was given.
+fakego=$(mktemp -d)
+printf '#!/bin/sh\necho "GOENV=$GOENV"\n' > "$fakego/go"
+chmod +x "$fakego/go"
+seen=$(PATH="$fakego:$PATH" sh "$root/scripts/preflight.sh" | grep '^GOENV=' | sort -u)
+rm -r "$fakego"
+[ "$seen" = "GOENV=off" ] && ok "the preflight ignores the go env file" || bad "the preflight reads the go env file: $seen"
+
 [ $fail = 0 ]

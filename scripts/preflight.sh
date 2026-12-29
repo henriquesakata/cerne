@@ -9,7 +9,7 @@
 #
 # The environment is stripped like the CI runner's: a test that passes only in
 # an agent shell (CLAUDECODE, CERNE_ACTOR, CODEX_THREAD_ID...) or only with
-# your ~/.gitconfig fails here too.
+# your ~/.gitconfig or your 'go env -w' settings fails here too.
 #
 # A new test in internal/cli, internal/app or internal/server that checks the
 # whole repo (a contract, a golden, a list that must cover every verb) needs a
@@ -21,7 +21,7 @@ GUARDS='English|Golden|KeepsTodays|Contract|^TestEvery|^TestNo[A-Z]|LifecycleMar
 
 if [ -z "${PREFLIGHT_CLEAN:-}" ]; then
 	exec env -i PREFLIGHT_CLEAN=1 HOME="$HOME" PATH="$PATH" TMPDIR="${TMPDIR:-/tmp}" \
-		GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 sh "$0" "$@"
+		GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 GOENV=off sh "$0" "$@"
 fi
 cd "$(dirname "$0")/.."
 
