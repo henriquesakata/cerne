@@ -427,6 +427,8 @@ var f0475Rewritten = []string{
 	"5. **Rollback e troubleshooting** — how to undo/recover (flag destructive steps), common failures as",
 	"The plan template prompts this lookup in Estratégia and asks you to **cite the applicable N-NNNN ids",
 	"- **Register pendings when you close a feature:** for every debt you would write in the result's *Dé",
+	// F-0795: a criterion proved by its mark is not "never cited".
+	"`cerne feature complete` itself refuses a result whose record",
 	"**Accept queue (F-0875).** `cerne accept queue [--json]` lists the features in implemented, oldest f",
 	"The result rules count it too: a `critério N` cited in an errata entry clears `result-missing-eviden",
 	// B-0086: step 1 of the Feature loop names the origin choice.

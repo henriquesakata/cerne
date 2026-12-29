@@ -171,7 +171,7 @@ func BuildResultDraftPrompt(l doclang.Lang, f store.Feature, specContent, planCo
 	b.WriteString("\nAuthoring rules:\n")
 	b.WriteString("- Record what was DELIVERED, not what was planned.\n")
 	b.WriteString(resultKeepsRule)
-	b.WriteString("- In " + heading(doclang.Result, l, "Acceptance") + ", verify each numbered spec criterion as met/unmet (the marks of the language note) with EVIDENCE (test name, file:line, numbers) — binary, 1:1, no \"looks done\".\n")
+	b.WriteString("- In " + heading(doclang.Result, l, "Acceptance") + ", give each criterion you write there as met/unmet (the marks of the language note) with EVIDENCE (test name, file:line, numbers) — binary, 1:1, no \"looks done\".\n")
 	if coverage != "" {
 		b.WriteString("- This feature is an epic: in " + heading(doclang.Result, l, "Acceptance") + ", write one line per numbered criterion of the epic, transcribed from the Coverage above: the child it cites, its state, its PRs, its Gauntlet rounds and its proof (the marked and manual counts, the epic's own test marks or the manual verification). " +
 			"Mark a criterion met only for a criterion the coverage says covered; an open one is unmet, with the coverage's reason. Write nothing the coverage does not carry.\n")

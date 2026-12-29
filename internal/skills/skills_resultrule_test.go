@@ -41,3 +41,17 @@ func TestTheDevProfileTeachesWhatTheResultKeeps(t *testing.T) {
 		t.Error("dev profile still asks for the What changed section")
 	}
 }
+
+// F-0795 crit. 11: the Gauntlet reference and the template say it too.
+func TestNoReferenceAsksALineOfEveryCriterion(t *testing.T) {
+	c := fullAuthoring(t)
+	for _, stale := range []string{
+		"the result still cites `criterion N`, pt-BR `critério N`)",
+		"a numbered criterion never cited",
+		"**Acceptance** (pt-BR: Aceitação) — each numbered spec criterion →",
+	} {
+		if strings.Contains(c, stale) {
+			t.Errorf("skill still says %q", stale)
+		}
+	}
+}

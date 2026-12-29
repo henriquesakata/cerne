@@ -31,3 +31,19 @@ func TestGuideAnswersWhatGoesInTheResult(t *testing.T) {
 		}
 	}
 }
+
+// F-0795 crit. 11: no help or prompt still asks a line of every criterion.
+func TestNoHelpOrPromptAsksALineOfEveryCriterion(t *testing.T) {
+	help, err := execCerne(t, "feature", "complete", "--help")
+	if err != nil || !strings.Contains(help, "no marked test") || strings.Contains(help, "for each numbered spec criterion") {
+		t.Errorf("complete --help: %v\n%s", err, help)
+	}
+	for _, l := range doclang.Langs() {
+		p := BuildResultDraftPrompt(l, store.Feature{ID: "F-0007"}, "spec", "plan", "", "")
+		for _, stale := range []string{"for every numbered criterion", "verify each numbered spec criterion"} {
+			if strings.Contains(p, stale) {
+				t.Errorf("%s prompt still says %q", l, stale)
+			}
+		}
+	}
+}

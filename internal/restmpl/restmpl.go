@@ -57,7 +57,7 @@ concreto do modelo que rodou, não uma categoria genérica. -->
 diferente. O resultado de cima, antes do detalhe. -->
 
 ## Aceitação
-<!-- Cada critério de aceitação da spec → ATENDIDO/PENDENTE, com EVIDÊNCIA (nome do teste, arquivo:linha,
+<!-- O critério de aceitação escrito aqui → ATENDIDO/PENDENTE, com EVIDÊNCIA (nome do teste, arquivo:linha,
 números). Binário e 1:1 com a spec — nada de "parece pronto". Cite "critério N" (forma literal) para o
 critério sem teste marcado ou com ressalva: é o que o cerne feature complete confere. O critério com teste
 marcado no código (um comentário "F-NNNN crit. N") não precisa de linha: o complete grava a dele. Se a marca
@@ -107,7 +107,7 @@ record: the concrete id of the model that ran, not a generic category. -->
 as different. The bottom line, before the detail. -->
 
 ## Acceptance
-<!-- Each acceptance criterion of the spec → MET/UNMET, with EVIDENCE (test name, file:line,
+<!-- An acceptance criterion written here → MET/UNMET, with EVIDENCE (test name, file:line,
 numbers). Binary and 1:1 with the spec — no "looks done". Cite "criterion N" (literal form) for a criterion
 with no marked test or with a reservation: it is what cerne feature complete checks. A criterion whose test is
 marked in the code (a comment "F-NNNN crit. N") needs no line: the complete writes its own. Where the mark
