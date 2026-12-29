@@ -4,6 +4,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/henriquesakata/cerne/internal/doclang"
 )
 
 // debts runs summarizeResult over a result whose pendings section is body.
@@ -101,5 +103,13 @@ func TestAcceptQueueTiesById(t *testing.T) {
 	}
 	if got := strings.Join(ids, ","); got != "F-0900,F-0902,F-0903,F-0901" {
 		t.Fatalf("order = %s, want F-0900,F-0902,F-0903,F-0901", got)
+	}
+}
+
+// F-0795 crit. 7: cerne's line is not the author's production evidence.
+func TestSummarizeResultSkipsTheMarkedLine(t *testing.T) {
+	row := summarizeResult([]byte("## Produção\n\n" + doclang.MarkedTestLine([]int{1}, doclang.PT) + "\n"))
+	if row.Production != NotInformed {
+		t.Errorf("production = %q", row.Production)
 	}
 }

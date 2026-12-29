@@ -247,3 +247,46 @@ func TestReminderScansTheTestsOnlyWhenALineIsMissing(t *testing.T) {
 		}
 	}
 }
+
+// F-0795 crit. 7: cerne's line, last in the learnings section, is no learning.
+func TestMarkedLineIsNoLearning(t *testing.T) {
+	for _, lang := range []string{"pt-BR", "en"} {
+		for _, learnt := range []string{"N/A.", "- licao-x"} {
+			projDir, repoDir := markedCardIn(t, lang, threeCriteria(false), bareResult+"Nada.\n\n## Aprendizados e desvios\n\n"+learnt+"\n")
+			marksFile(t, projDir, "1, 2, 3")
+			out, err := completeMarked(t, projDir)
+			if err != nil {
+				t.Fatalf("complete: %v\n%s", err, out)
+			}
+			triage, err := execCerne(t, "feature", "learnings", "--dir", projDir)
+			if err != nil {
+				t.Fatalf("learnings: %v\n%s", err, triage)
+			}
+			line := doclang.MarkedTestLine([]int{1, 2, 3}, doclang.Lang(lang))
+			if !strings.Contains(storedResult(t, repoDir), line) || strings.Contains(out+triage, line) {
+				t.Errorf("%s %q: the line is read as a learning:\n%s\n%s", lang, learnt, out, triage)
+			}
+		}
+	}
+}
+
+// F-0795 crit. 4: the marks of --ref accept the criteria, the checkout has none.
+func TestCompleteRefAcceptsCriteriaByTheMarksOfTheBranch(t *testing.T) {
+	projDir, repoDir := riskProject(t, []string{"code"}, "vitória", false, map[string]string{
+		"internal/x/x.go": "package x\n", "internal/x/x_test.go": "package x\n\n// F-0001 crit. 1, 2\n"})
+	writeDocRaw(t, repoDir, "F-0001", "result.md", bareResult+"Nada.\n\n## Gauntlet\n\n"+waivedBarLine+"\n")
+	writeDocRaw(t, repoDir, "F-0001", "spec.md", strings.Replace(threeCriteria(false), "3. Faz a terceira.\n", "", 1))
+	ev := domain.NewEvent("F-0001", "feature.started", nil, "agent")
+	ev.At = time.Date(2030, 1, 1, 0, 0, 0, 0, time.UTC)
+	if err := store.AppendEvent(repoDir, ev); err != nil {
+		t.Fatal(err)
+	}
+	commitBackend(t, repoDir)
+	gitRun(t, projDir, "checkout", "-q", "main")
+	if out, err := completeMarked(t, projDir, "--ref", "feat/x"); err != nil {
+		t.Fatalf("complete --ref: %v\n%s", err, out)
+	}
+	if got := storedResult(t, repoDir); !strings.Contains(got, "\nCritérios 1, 2: "+markedNote+"\n") {
+		t.Errorf("result = %s", got)
+	}
+}

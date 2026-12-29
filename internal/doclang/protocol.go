@@ -2,6 +2,7 @@ package doclang
 
 import (
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -428,6 +429,12 @@ var markedTestRe = func() *regexp.Regexp {
 	}
 	return regexp.MustCompile(`^(?:` + strings.Join(parts, `|`) + `)\s*$`)
 }()
+
+// WithoutMarkedTestLines is text without cerne's lines of the marked criteria:
+// what a reader of a result section takes as the author's.
+func WithoutMarkedTestLines(text string) string {
+	return strings.Join(slices.DeleteFunc(strings.Split(text, "\n"), IsMarkedTestLine), "\n")
+}
 
 // IsMarkedTestLine reports a line MarkedTestLine wrote, in any language.
 func IsMarkedTestLine(line string) bool { return markedTestRe.MatchString(line) }

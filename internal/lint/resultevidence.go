@@ -5,7 +5,6 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -162,8 +161,8 @@ func evidenceFinding(pass *Pass, repoDir string, f store.Feature, marked ...int)
 	if err != nil {
 		result = nil // gate doc coverage is missing-gate-doc's job; here absence = zero evidence
 	}
-	if domain.TitleEditable(f.State) {
-		result = withoutMarkedLine(result)
+	if domain.TitleEditable(f.State) { // the line is of an earlier complete (F-0795)
+		result = []byte(doclang.WithoutMarkedTestLines(string(result)))
 	}
 	mentions := map[int]bool{}
 	for _, n := range marked {
@@ -193,14 +192,6 @@ func evidenceFinding(pass *Pass, repoDir string, f store.Feature, marked ...int)
 		File:   filepath.ToSlash(resultPath),
 		Detail: fmt.Sprintf(`result.md has no evidence for spec criterion(s) %s (%s) — feature %s: %s. Form: cite "%s" with the proof of each one`, strings.Join(missing, ", "), f.Title, f.State, resultFix(f, `citing "`+cite+`"`), cite),
 	}}
-}
-
-// withoutMarkedLine drops the line of the marked criteria from a live card's
-// result: it is of an earlier complete, and the next one writes it again
-// (F-0795).
-func withoutMarkedLine(result []byte) []byte {
-	lines := strings.Split(string(result), "\n")
-	return []byte(strings.Join(slices.DeleteFunc(lines, doclang.IsMarkedTestLine), "\n"))
 }
 
 // errataText returns the feature's errata without HTML comments, for the

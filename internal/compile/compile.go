@@ -441,7 +441,7 @@ func resultSection(repoDir, id string) string {
 	var body []string
 	var fence doccheck.Fence
 	in := false
-	for _, line := range strings.Split(string(result), "\n") {
+	for _, line := range strings.Split(doclang.WithoutMarkedTestLines(string(result)), "\n") {
 		if !fence.Line(line) && (strings.HasPrefix(line, "# ") || strings.HasPrefix(line, "## ")) {
 			if in {
 				break
