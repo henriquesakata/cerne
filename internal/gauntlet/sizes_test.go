@@ -122,3 +122,116 @@ func TestCommitSizesRootCommit(t *testing.T) { // F-0773 crit. 1
 		t.Fatalf("CommitSizes = %+v, %v; want %+v", got, err, want)
 	}
 }
+
+// cardSizes is CommitSizes over the commits citing F-0001 on main.
+func cardSizes(t *testing.T, dir string) []FileLines {
+	t.Helper()
+	_, commits, _, _, err := FeatureCommits(dir, "", "", "F-0001", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := CommitSizes(dir, commits, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return got
+}
+
+// The card's commits on branches merged later: no one commit holds every file.
+func TestCommitSizesParallelBranches(t *testing.T) { // F-0773 crit. 1
+	dir := t.TempDir()
+	git(t, dir, "init", "-q", "-b", "main")
+	write(t, dir, "base.txt", "base\n")
+	commitAll(t, dir, "base")
+	git(t, dir, "checkout", "-q", "-b", "a")
+	write(t, dir, "from_a.go", lines(30, "a"))
+	write(t, dir, "shared.go", lines(3, "s"))
+	commitAll(t, dir, "feat: a (F-0001)")
+	git(t, dir, "checkout", "-q", "-b", "b", "main")
+	write(t, dir, "from_b.go", lines(4, "b"))
+	commitAll(t, dir, "feat: b (F-0001)")
+	git(t, dir, "checkout", "-q", "main")
+	git(t, dir, "merge", "-q", "--no-ff", "-m", "merge a", "a")
+	git(t, dir, "merge", "-q", "--no-ff", "-m", "merge b", "b")
+	want := []FileLines{
+		{Path: "from_a.go", After: 30, New: 30},
+		{Path: "from_b.go", After: 4, New: 4},
+		{Path: "shared.go", After: 3, New: 3},
+	}
+	if got := cardSizes(t, dir); !slices.Equal(got, want) {
+		t.Fatalf("CommitSizes = %+v; want %+v", got, want)
+	}
+}
+
+// Another card renames a file between two commits of the card.
+func TestCommitSizesRenamedByAnotherCard(t *testing.T) { // F-0773 crit. 1
+	dir := t.TempDir()
+	git(t, dir, "init", "-q", "-b", "main")
+	write(t, dir, "base.txt", "base\n")
+	commitAll(t, dir, "base")
+	write(t, dir, "x.go", lines(8, "x"))
+	commitAll(t, dir, "feat: one (F-0001)")
+	git(t, dir, "mv", "x.go", "y.go")
+	commitAll(t, dir, "refactor: another card")
+	write(t, dir, "z.go", lines(2, "z"))
+	commitAll(t, dir, "feat: two (F-0001)")
+	want := []FileLines{{Path: "x.go", After: 8, New: 8}, {Path: "z.go", After: 2, New: 2}}
+	if got := cardSizes(t, dir); !slices.Equal(got, want) {
+		t.Fatalf("CommitSizes = %+v; want %+v", got, want)
+	}
+}
+
+// addedIn counts the lines a patch adds to path, -1 when it does not name it.
+func addedIn(patch, path string) int {
+	n, in := -1, false
+	for _, l := range strings.Split(patch, "\n") {
+		switch {
+		case strings.HasPrefix(l, "diff --git "):
+			if in = strings.HasSuffix(l, " b/"+path); in && n < 0 {
+				n = 0
+			}
+		case in && strings.HasPrefix(l, "+") && !strings.HasPrefix(l, "+++ "):
+			n++
+		}
+	}
+	return n
+}
+
+// With the user's diff.relative and diff.renames=false, the table and every
+// diff of the bundle still name the same files with the same new lines.
+func TestDiffsAgreeWithTheTable(t *testing.T) { // F-0773 crit. 1
+	dir := sizesFixture(t)
+	branch, _, err := Diff(dir, "", "", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	delta, err := DeltaDiff(dir, "main", "", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	card, commits, _, _, err := FeatureCommits(dir, "feature/x", "", "F-0001", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	table, err := DiffSizes(dir, "", "", nil, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	cardTable, err := CommitSizes(dir, commits, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name, patch string
+		files       []FileLines
+	}{{"branch", branch, table}, {"delta", delta, table}, {"commits", card, cardTable}} {
+		for _, f := range tc.files {
+			if got := addedIn(tc.patch, f.Path); got != f.New {
+				t.Errorf("%s: %s: the diff adds %d lines, the table says %d", tc.name, f.Path, got, f.New)
+			}
+		}
+		if len(tc.files) == 0 {
+			t.Errorf("%s: empty table", tc.name)
+		}
+	}
+}
