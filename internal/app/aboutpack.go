@@ -82,6 +82,9 @@ type AboutPack struct {
 const (
 	// aboutItems caps the answers of one question.
 	aboutItems = 5
+	// aboutItemsPartial caps them when the question is covered only in part:
+	// they are its weakest answers.
+	aboutItemsPartial = 2
 	// aboutGroup is how much of the group in force is asked for, so that the
 	// kinds the package leaves out take none of the aboutItems places.
 	aboutGroup = 20
@@ -94,7 +97,10 @@ var aboutKinds = []string{"note", "decision", "runbook"}
 
 // aboutFound is what the search says for one question: what is in force and
 // the list the cards are picked from.
-type aboutFound struct{ items, listed []index.EntityResult }
+type aboutFound struct {
+	items, listed []index.EntityResult
+	partial       bool // no item of the aboutItems covers most of the question
+}
 
 // AboutContext builds the package from the cached clone and index as they are:
 // no network, no model.
@@ -304,7 +310,12 @@ func aboutSearch(repoDir, dbPath, question string) (aboutFound, error) {
 	if err != nil {
 		return aboutFound{}, err
 	}
-	return aboutFound{group[:min(len(group), aboutItems)], answer.Results}, nil
+	group = group[:min(len(group), aboutItems)]
+	partial := len(group) > 0 && !index.CoversQuery(group)
+	if partial { // cut here, so what leaves competes for no place
+		group = group[:min(len(group), aboutItemsPartial)]
+	}
+	return aboutFound{group, answer.Results, partial}, nil
 }
 
 // aboutQuestions lists each document once, under the question that placed it
@@ -321,8 +332,7 @@ func aboutQuestions(repoDir string, questions []string, found []aboutFound) []Ab
 	}
 	out := make([]AboutQuestion, len(questions))
 	for q, f := range found {
-		a := AboutQuestion{Question: questions[q], Items: []AboutItem{}, Unanswered: len(f.items) == 0,
-			Partial: len(f.items) > 0 && !index.CoversQuery(f.items)}
+		a := AboutQuestion{Question: questions[q], Items: []AboutItem{}, Unanswered: len(f.items) == 0, Partial: f.partial}
 		for pos, r := range f.items {
 			if best[r.EntityID].question != q {
 				a.Elsewhere = append(a.Elsewhere, r.EntityID)

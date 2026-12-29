@@ -388,3 +388,27 @@ func TestAboutBaseSummaryIsClipped(t *testing.T) {
 		t.Fatalf("%d runes: %.40q", n, it.Summary)
 	}
 }
+
+// F-0774 crit. 1, 6: a question covered only in part lists its two best
+// answers, a covered one five; what the cut left out is not listed elsewhere
+// and takes no place from another question.
+func TestAboutPackShortensAPartialAnswer(t *testing.T) {
+	r := aboutRepo(t, func(o linkedOwner) {
+		for i := range 6 {
+			o.rule(store.Note{ID: fmt.Sprintf("N-%04d", 301+i), Title: fmt.Sprintf("Webhook retries case %c", 'a'+i)})
+		}
+	})
+	const partial, covered = "webhook retries kubernetes ingress", "webhook retries"
+	alone := aboutOf(t, r, partial).Questions[0]
+	if !alone.Partial || len(alone.Items) != 2 || len(alone.Elsewhere) != 0 {
+		t.Fatalf("partial alone: %+v", alone)
+	}
+	if q := aboutOf(t, r, covered).Questions[0]; q.Partial || len(q.Items) != 5 {
+		t.Fatalf("covered alone: %+v", q)
+	}
+	p := aboutOf(t, r, partial, covered)
+	whole, part := p.Questions[0], p.Questions[1]
+	if len(part.Items) != 2 || len(whole.Items) != 3 || !slices.Equal(whole.Elsewhere, aboutIDs(part.Items)) {
+		t.Fatalf("partial = %v, covered = %v elsewhere %v", aboutIDs(part.Items), aboutIDs(whole.Items), whole.Elsewhere)
+	}
+}
