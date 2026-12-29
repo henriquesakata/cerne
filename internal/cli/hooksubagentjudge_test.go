@@ -246,3 +246,45 @@ func TestSubagentBlockHidesListPastBlankLineInTitle(t *testing.T) {
 		}
 	}
 }
+
+// B-0176: every card a bound work refs counts, not only the first, and each
+// keeps its own packs: a pair label of one card closes nothing of another.
+func TestSubagentBlockHidesForAnyCardOfTheWork(t *testing.T) {
+	for _, c := range []struct {
+		name  string
+		draws func(t *testing.T, projDir, repoDir string)
+	}{
+		{"open on the second ref", func(t *testing.T, projDir, repoDir string) {
+			drawPack(t, projDir, repoDir, "F-0002", "")
+		}},
+		{"same pair label closed on the first ref", func(t *testing.T, projDir, repoDir string) {
+			drawPack(t, projDir, repoDir, "F-0002", "tela")
+			drawPack(t, projDir, repoDir, "F-0001", "tela")
+			packs, err := app.OpenJudgePacks(repoDir, "F-0001")
+			if err != nil || len(packs) != 1 {
+				t.Fatalf("packs = %v, %v", packs, err)
+			}
+			if err := app.CloseJudgePack(repoDir, projDir, "F-0001", packs[0].ID, 1, "A", "win"); err != nil {
+				t.Fatal(err)
+			}
+		}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			projDir, repoDir := blindFixture(t, true)
+			newFeature(t, projDir, "Feature B", 2)
+			startBoundWork(t, projDir, repoDir, "sess-q", "Fila de dois cards", "--ref", "F-0001,F-0002")
+			c.draws(t, projDir, repoDir)
+			ctx := codexSubagentContext(t, codexSubagentPayload(t, "sess-q", projDir))
+			if strings.Contains(ctx, "THIS SESSION'S") || strings.Contains(ctx, "- BEFORE acting") {
+				t.Errorf("a blind judge would read the task:\n%s", ctx)
+			}
+		})
+	}
+}
+
+func drawPack(t *testing.T, projDir, repoDir, id, pair string) {
+	t.Helper()
+	if err := app.RecordJudgePack(repoDir, projDir, id, "A", 1, pair); err != nil {
+		t.Fatal(err)
+	}
+}

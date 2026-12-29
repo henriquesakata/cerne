@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/henriquesakata/cerne/internal/app"
+	"github.com/henriquesakata/cerne/internal/domain"
 	"github.com/henriquesakata/cerne/internal/project"
 	"github.com/henriquesakata/cerne/internal/store"
 )
@@ -35,15 +36,20 @@ func sessionCard(projectID, sess, agent string) (repoDir, id string, w *store.Wo
 	return repoDir, bound, nil, true
 }
 
-// judging reports that the session's card has a judge pack drawn less than
-// judgeWindow ago and with no verdict: a subagent born now may be the blind
-// judge (B-0176). False on any error: the block then goes out whole (N-0021).
+// judging reports that a card of the session, the bound one or any the bound
+// work refs, has a judge pack drawn less than judgeWindow ago and with no
+// verdict: a subagent born now may be the blind judge (B-0176). False on any
+// error: the block then goes out whole (N-0021).
 func judging(projectID, sess, agent string) bool {
-	repoDir, id, _, ok := sessionCard(projectID, sess, agent)
+	repoDir, id, w, ok := sessionCard(projectID, sess, agent)
 	if !ok || id == "" {
 		return false
 	}
-	packs, err := app.OpenJudgePacks(repoDir, id)
+	cards := []string{id}
+	if w != nil {
+		cards = slices.DeleteFunc(slices.Clone(w.Refs), func(r string) bool { return !domain.IsFeatureID(r) })
+	}
+	packs, err := app.OpenJudgePacks(repoDir, cards...)
 	if err != nil {
 		return false
 	}
