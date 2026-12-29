@@ -51,7 +51,7 @@ export default function Lint() {
           {t.lint.title} {staleBadge}
         </h1>
         <p className="notice">{t.lint.noProblems}</p>
-        <p className="notice">{t.lint.codeRules}</p>
+        <p className="counts">{t.lint.codeRules}</p>
       </main>
     )
   }
@@ -86,6 +86,7 @@ export default function Lint() {
         {t.lint.counts(findings.length - advisory)}
         {advisory > 0 && ` · ${t.lint.advisoryCount(advisory)}`}
       </p>
+      <p className="counts">{t.lint.codeRules}</p>
       {rules.map((rule) => {
         const list = byRule.get(rule) ?? []
         if (list.length === 0) return null
@@ -107,7 +108,6 @@ export default function Lint() {
           </section>
         )
       })}
-      <p className="notice">{t.lint.codeRules}</p>
     </main>
   )
 }

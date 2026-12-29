@@ -119,13 +119,14 @@ describe('Lint — the rules of ProjectLint (F-0793)', () => {
     }
   })
 
-  // F-0793 crit. 4: said after the list, and also when there is nothing to list.
+  // F-0793 crit. 4: a muted line by the counts, above the list; on an empty page,
+  // below the success box. Never a success box itself.
   it.each([
-    ['pt-BR', [], 'O comando cerne lint confere também as regras que leem o código do projeto.'],
-    ['en', [], "The cerne lint command also checks the rules that read the project's code."],
-    ['pt-BR', [{ rule: 'broken-link', detail: 'x' }], 'O comando cerne lint confere também as regras que leem o código do projeto.'],
-    ['en', [{ rule: 'broken-link', detail: 'x' }], "The cerne lint command also checks the rules that read the project's code."],
-  ])('says in %s what only cerne lint checks', async (lang, findings, sentence) => {
+    ['pt-BR', [], 'O comando cerne lint confere também as regras que leem o código do projeto.', 'Nenhum problema encontrado.'],
+    ['en', [], "The cerne lint command also checks the rules that read the project's code.", 'No problem found.'],
+    ['pt-BR', [{ rule: 'broken-link', detail: 'x' }], 'O comando cerne lint confere também as regras que leem o código do projeto.', '1 problema(s)'],
+    ['en', [{ rule: 'broken-link', detail: 'x' }], "The cerne lint command also checks the rules that read the project's code.", '1 problem(s)'],
+  ])('says in %s what only cerne lint checks', async (lang, findings, sentence, above) => {
     localStorage.setItem('cerne-lang', lang)
     vi.mocked(fetchLintStatus).mockResolvedValueOnce({ findings, stale: false })
     render(
@@ -134,9 +135,13 @@ describe('Lint — the rules of ProjectLint (F-0793)', () => {
       </I18nProvider>,
     )
     const code = await screen.findByText('cerne lint', { selector: 'code' })
-    expect(code.closest('p')).toHaveTextContent(sentence)
+    const line = code.closest('p')!
+    expect(line).toHaveTextContent(sentence)
+    expect(line).toHaveClass('counts')
+    expect(line).not.toHaveClass('notice')
+    expect(line.previousElementSibling).toHaveTextContent(above)
     for (const h of screen.queryAllByRole('heading', { level: 2 })) {
-      expect(h.compareDocumentPosition(code) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+      expect(line.compareDocumentPosition(h) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     }
   })
 })
