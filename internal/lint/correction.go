@@ -37,11 +37,20 @@ func Correction(state domain.FeatureState, id, doc string) (CorrectionKind, stri
 	}
 }
 
+// CloseResultFix is how the result of a card in development is corrected: the
+// edit goes in with the close (F-0770).
+func CloseResultFix(id string) string {
+	return "edit the result in .docs/current/features/ and run 'cerne feature complete " + id + " --file <result.md>'"
+}
+
 // resultFix renders, in English like every message an agent reads (N-0068,
 // F-0418), the way to correct the result of f in its state; section names what the errata must carry for
 // the rule that fired (the lint reads the errata, F-0305).
 func resultFix(f store.Feature, section string) string {
 	kind, cmd := Correction(f.State, f.ID, "result")
+	if f.State == domain.StateInDevelopment {
+		return CloseResultFix(f.ID)
+	}
 	switch kind {
 	case CorrectByPush:
 		return "edit the result in .docs/current/features/ and run '" + cmd + "'"
