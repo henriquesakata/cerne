@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/henriquesakata/cerne/internal/app"
+	"github.com/henriquesakata/cerne/internal/doclang"
 	"github.com/henriquesakata/cerne/internal/domain"
 	"github.com/henriquesakata/cerne/internal/store"
 )
@@ -36,7 +37,13 @@ func marksFile(t *testing.T, projDir, nums string) {
 // rule, with the given spec and result.
 func markedCard(t *testing.T, spec, result string) (projDir, repoDir string) {
 	t.Helper()
-	projDir, _, repoDir = setupProject(t)
+	return markedCardIn(t, "pt-BR", spec, result)
+}
+
+// markedCardIn is markedCard in a project documented in lang.
+func markedCardIn(t *testing.T, lang, spec, result string) (projDir, repoDir string) {
+	t.Helper()
+	projDir, _, repoDir = setupProjectIn(t, lang)
 	startCard(t, projDir, repoDir, "Alfa ajusta rótulo", 1, "leve", waivedBarLine)
 	writeDocRaw(t, repoDir, "F-0001", "spec.md", spec)
 	writeDocRaw(t, repoDir, "F-0001", "result.md", result)
@@ -203,4 +210,18 @@ func materializedResultPath(t *testing.T, projDir, id string) string {
 		t.Fatalf("materialized result of %s: %v %v", id, found, err)
 	}
 	return found[0]
+}
+
+// F-0795 crit. 10: the reminder words no refusal of the marks, so it runs no git.
+func TestReminderRunsNoGit(t *testing.T) {
+	projDir, repoDir := markedCard(t, threeCriteria(false), bareResult+"Nada.\n")
+	marksFile(t, projDir, "1")
+	called := failingNetTools(t)
+	_, missing, err := cardMissing(repoDir, projDir, "F-0001", "s1")
+	if err != nil || !strings.Contains(strings.Join(missing, "\n"), "criterion(s) 2, 3 (") {
+		t.Fatalf("reminder = %q, %v", missing, err)
+	}
+	if called() {
+		t.Error("the reminder invoked git/ssh")
+	}
 }

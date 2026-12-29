@@ -155,6 +155,27 @@ func criterionGate(repoDir, projDir string, f store.Feature, ref string) (marked
 	return marked, fmt.Errorf("%w — %s", ErrCriterionTestMissing, b.String())
 }
 
+// checkoutMarks is the criteria of f the test marks of the checkout prove, for
+// a reader that words no refusal: unlike criterionGate it runs no git (F-0795).
+func checkoutMarks(repoDir, projDir string, f store.Feature) []int {
+	if !project.CriterionTestsEnabled(projDir) {
+		return nil
+	}
+	events, err := store.ReadEvents(repoDir)
+	if err != nil {
+		return nil
+	}
+	all, err := store.LoadAllFeatures(repoDir)
+	if err != nil {
+		return nil // f may be an epic
+	}
+	cfg, _, err := project.LoadConfig(projDir)
+	if err != nil {
+		cfg = project.Config{}
+	}
+	return lint.MarkedCriteria(repoDir, f, all, events, ScanProjectTests(projDir, cfg))
+}
+
 // EpicOpenCriteria counts the criteria of epic its complete would refuse as
 // untested (B-0144): the criterion-without-test findings of the same gate, so
 // 0 whenever the gate is off, blind or cannot read the log. all is where the

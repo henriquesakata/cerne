@@ -134,7 +134,7 @@ func ResultStatus(repoDir, projDir, id, sess string) (sent time.Time, problems [
 	if err != nil {
 		return sent, nil, err
 	}
-	marked, _ := criterionGate(repoDir, projDir, f, "") // the reminder speaks of the result only
+	marked := checkoutMarks(repoDir, projDir, f)
 	errs, err := resultProblems(repoDir, projDir, f, false, marked)
 	words := reminderWords(f)
 	for _, e := range errs {
