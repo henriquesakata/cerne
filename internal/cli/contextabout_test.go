@@ -180,3 +180,10 @@ func TestContextAboutTitlesAreSearchLines(t *testing.T) {
 		t.Fatalf("a title is not a delivery:\n%s", log)
 	}
 }
+
+// F-0774 crit. 3: the help lists the titles among the parts of the package.
+func TestContextAboutHelpOfTitles(t *testing.T) {
+	if long := newContextCmd().Long; !strings.Contains(long, "titles of what else cerne search shows") {
+		t.Fatalf("help = %q", long)
+	}
+}

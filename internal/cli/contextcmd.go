@@ -62,7 +62,8 @@ func newContextCmd() *cobra.Command {
 			"no network, no model. --json for structured output.\n\n" +
 			"Before a card exists, --about <question> (repeatable, 2 to 4 short questions) prints one package instead: " +
 			"the notes, decisions and runbooks in force that answer them, each once, under the question that brought it, " +
-			"and up to three delivered cards like each question; a question nothing in force answers says so. --file <path> " +
+			"up to three delivered cards like each question, and up to three titles of what else cerne search shows " +
+			"for it; a question nothing in force answers says so. --file <path> " +
 			"(repeatable) adds the notes tied to a file of the project.",
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
