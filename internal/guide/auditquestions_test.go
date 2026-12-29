@@ -182,3 +182,16 @@ func TestRetireNoteQuestionRanksFirst(t *testing.T) {
 		t.Fatalf("rank 1 = %+v", got)
 	}
 }
+
+// F-0786 crit. 9: the question about a hollow dot in the spend chart gets the
+// Dashboard entry in first place (both wordings are also pinned in
+// audit_questions.tsv).
+func TestHollowDotQuestionRanksFirst(t *testing.T) {
+	for _, q := range []string{"por que o ponto de uma semana está vazado no gráfico de consumo", "why is a week's dot hollow in the spend chart"} {
+		got := guide.Search(guide.Corpus(cli.Root()), q, 1)
+		if len(got) != 1 || !strings.HasPrefix(got[0].Title, "How do I see at a glance whether the project is getting") ||
+			!strings.Contains(got[0].Text, "hollow dot") {
+			t.Fatalf("%q: rank 1 = %+v", q, got)
+		}
+	}
+}

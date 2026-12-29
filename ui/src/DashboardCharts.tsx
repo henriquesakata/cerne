@@ -229,6 +229,8 @@ function useCardBlocks(rep: DashboardReport) {
   return (c: DashboardCards) => {
     const weeks = c.cost_weeks
     const last = weeks[weeks.length - 1]
+    // the note quotes a number to trust, when there is one
+    const quoted = [...weeks].reverse().find((w) => w.n >= rep.min_sample) ?? last
     const running = (start: number) => start + 7 * DAY_MS > Date.parse(`${rep.until}T12:00:00Z`)
     // the weeks of the other charts, to the running one; one with no delivery is empty
     const rework: (DashboardColumn & { empty?: boolean })[] = []
@@ -255,10 +257,11 @@ function useCardBlocks(rep: DashboardReport) {
     }))
     return [
       weeks.length >= 2 && (
-        <Block key="evolution" title={d.evolution} href="#/costs" span="dash-span-full" note={d.evolutionNote(day(weeks[0].start), day(last.start), fmtTok(last.median, lang))}>
+        <Block key="evolution" title={d.evolution} href="#/costs" span="dash-span-full" note={d.evolutionNote(day(weeks[0].start), day(last.start), fmtTok(quoted.median, lang), quoted.week.slice(5), quoted.n, rep.min_sample)}>
           <div className="dash-process-scroll">
             <ProcessSeries
               report={{ weeks, markers: c.changes }}
+              minSample={rep.min_sample}
               width={FULL}
               format={(v) => fmtTok(v, lang)}
               partial={running}
@@ -266,7 +269,7 @@ function useCardBlocks(rep: DashboardReport) {
           </div>
           <ul className="sr-only">
             {weeks.map((w) => (
-              <li key={w.week}>{t.dashboard.processWeek(running(Date.parse(w.start)) ? `${w.week} (${t.costs.charts.partial})` : w.week, fmtTok(w.median, lang), w.n)}</li>
+              <li key={w.week}>{t.dashboard.processWeek(running(Date.parse(w.start)) ? `${w.week} (${t.costs.charts.partial})` : w.week, fmtTok(w.median, lang), w.n, w.n < rep.min_sample)}</li>
             ))}
           </ul>
           {c.changes.length > 0 && (
