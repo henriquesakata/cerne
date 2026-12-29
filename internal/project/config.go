@@ -382,6 +382,9 @@ type GatesConfig struct {
 	// F-0518: "not needed" answers on as many cards held by one pattern or
 	// facet open a proposal to drop it; unset = 3.
 	RiskRelaxAfterN *int64 `toml:"risk_relax_after,omitempty"`
+	// F-0789: "" or "on" = a bug an agent found is approved by an independent
+	// check; any other value = a person approves it.
+	BugCheck string `toml:"bug_check,omitempty"`
 }
 
 // RiskRelaxAfter is how many cards held by one pattern or facet the owner
@@ -424,10 +427,14 @@ func (g GatesConfig) GauntletEnabled() bool {
 	return g.Gauntlet != "off"
 }
 
+// BugCheckEnabled resolves gates.bug_check (F-0789): on when absent or empty;
+// any stored value other than "on" turns it off, so a typo keeps the person.
+func (g GatesConfig) BugCheckEnabled() bool { return g.BugCheck == "" || g.BugCheck == "on" }
+
 // isZero reports whether the block carries nothing worth persisting (the
 // struct holds a slice, so it is not ==-comparable).
 func (g GatesConfig) isZero() bool {
-	return g.Approve == "" && g.Accept == "" && g.Revert == "" && g.WorkGate == "" && len(g.WorkGateAllow) == 0 && g.WorkGateHint == "" && g.CommitTrailer == "" && g.Gauntlet == "" && g.RiskPaths == nil && g.RiskFacets == nil && g.RiskCalibrationN == nil && g.RiskRelaxAfterN == nil
+	return g.Approve == "" && g.Accept == "" && g.Revert == "" && g.WorkGate == "" && len(g.WorkGateAllow) == 0 && g.WorkGateHint == "" && g.CommitTrailer == "" && g.Gauntlet == "" && g.RiskPaths == nil && g.RiskFacets == nil && g.RiskCalibrationN == nil && g.RiskRelaxAfterN == nil && g.BugCheck == ""
 }
 
 // RiskHumanPaths are the path globs whose change always needs a person under
