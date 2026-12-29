@@ -71,3 +71,21 @@ func TestGuideAnswersNarrowingABase(t *testing.T) {
 		}
 	}
 }
+
+// F-0767 crit. 15: the guide explains the two steps, marking and promoting.
+func TestGuideAnswersPromoting(t *testing.T) {
+	corpus := guide.Corpus(cli.Root())
+	for q, want := range map[string]string{
+		"how do I mark a note as a candidate for a linked base":   "cerne note candidate <id> --for <base>",
+		"this rule serves every project, not only this one":       "cerne note candidate <id> --for <base>",
+		"how do I promote a note to a linked base":                "cerne note promote <id> --to <base>",
+		"how do I take a rule of this project to the common base": "cerne note promote <id> --to <base>",
+		"can an agent promote a note to the base":                 "cerne note promote <id> --to <base>",
+		"note promote refused because the note has an erratum":    "cerne note promote <id> --to <base>",
+	} {
+		got := guide.Search(corpus, q, 3)
+		if len(got) == 0 || got[0].Source != "faq" || !strings.Contains(got[0].Text, want) {
+			t.Errorf("%q: the first answer is not the entry that says %q: %+v", q, want, got)
+		}
+	}
+}

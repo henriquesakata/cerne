@@ -128,10 +128,11 @@ func newHookLangRulesCmd() *cobra.Command {
 				dir, _ = os.Getwd()
 			}
 			var l doclang.Lang
+			var rule string // F-0767: here, so an installed script carries it too
 			if cfg, projDir, err := project.LoadConfig(dir); err == nil {
-				l = sessionDocsLang(cfg, projDir)
+				l, rule = sessionDocsLang(cfg, projDir), linkedNoteRule(projDir)
 			}
-			fmt.Fprintln(cmd.OutOrStdout(), hooks.LangRules(l))
+			fmt.Fprintln(cmd.OutOrStdout(), hooks.LangRules(l)+rule)
 			return nil
 		},
 	}
@@ -156,7 +157,7 @@ func newHookSessionRulesCmd() *cobra.Command {
 			if err != nil || !project.KnowledgeMode(projDir) {
 				return nil
 			}
-			fmt.Fprintln(cmd.OutOrStdout(), hooks.SessionRules(cfg.Gates.GauntletEnabled(), sessionDocsLang(cfg, projDir), true)+"\n\n"+guide.Names(cmd.Root()))
+			fmt.Fprintln(cmd.OutOrStdout(), hooks.SessionRules(cfg.Gates.GauntletEnabled(), sessionDocsLang(cfg, projDir), true)+linkedNoteRule(projDir)+"\n\n"+guide.Names(cmd.Root()))
 			return nil
 		},
 	}
@@ -371,7 +372,7 @@ func runHookSessionContext(cmd *cobra.Command, format string) {
 		work = activeWorkLines(cfg.ProjectID)
 	}
 	var parts app.HookParts // F-0668: what each piece weighs, before they are joined
-	text := hooks.SessionRules(cfg.Gates.GauntletEnabled(), sessionDocsLang(cfg, projDir), project.KnowledgeMode(projDir))
+	text := hooks.SessionRules(cfg.Gates.GauntletEnabled(), sessionDocsLang(cfg, projDir), project.KnowledgeMode(projDir)) + linkedNoteRule(projDir)
 	parts.Rules = len(text)
 	if guideLine != "" {
 		text += "\n\n" + guideLine

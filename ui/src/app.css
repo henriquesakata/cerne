@@ -3998,7 +3998,17 @@ button.tag {
 .harvest-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin-top: 0.4rem; }
 .harvest-field { display: flex; flex-direction: column; gap: 0.15rem; flex: 1 1 10rem; font-size: 0.78rem; color: var(--muted); }
 .harvest-field input, .harvest-field select { min-width: 0; font: inherit; font-size: 0.85rem; color: var(--fg); }
+.harvest-reason.form-error { color: var(--danger); }
+/* F-0767: what happens to a note reads in ink; what only informs stays muted. */
+.promote-effect { color: var(--fg); }
+.promote-as { flex: 0 1 13rem; }
+.promote-as input { padding: 0.25rem 0.5rem; border: 1px solid var(--border-field); border-radius: 6px; background: var(--surface); }
+.promote-as input:focus-visible { outline: 2px solid var(--fg); outline-offset: 1px; }
+.harvest-actions:has(.promote-as) { align-items: flex-end; }
+.promote-force { font-size: 0.85rem; padding-bottom: 0.25rem; }
+.promote-table { margin: 0.75rem 0; }
 .harvest-notes { margin: 0.25rem 0; padding-left: 1.1rem; font-size: 0.85rem; }
+.promote-list { list-style: none; padding-left: 0; margin: 0.5rem 0 0.75rem; line-height: 1.7; }
 .harvest-closest { margin: 0.3rem 0; }
 
 /* Lint stale-while-revalidate (F-0155): marcador discreto de revalidação. */

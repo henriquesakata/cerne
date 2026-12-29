@@ -144,3 +144,16 @@ func ReplaceLocalIDs(rx *regexp.Regexp, text string, repl func(string) string) s
 	b.WriteString(text[done:])
 	return b.String()
 }
+
+// LocalIDs are this project's entity ids in the prose of text, in order, each
+// once: not an id of a base, nor one inside an address or a path.
+func LocalIDs(text string) []string {
+	blank := WithoutBaseIDs(text)
+	var out []string
+	for _, at := range idsToQualify(blank) {
+		if id := strings.ToUpper(blank[at[0]:at[1]]); !slices.Contains(out, id) {
+			out = append(out, id)
+		}
+	}
+	return out
+}

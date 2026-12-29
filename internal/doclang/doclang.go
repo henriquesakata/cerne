@@ -344,6 +344,9 @@ const (
 	// SourceLabel opens the line of a runbook of the dreaming that links what
 	// it came from (F-0734): "Origem: [[N-0001]]".
 	SourceLabel
+	// PromotedRule opens the one line a note keeps once its rule moved to a
+	// linked base (F-0767).
+	PromotedRule
 	numTerms
 )
 
@@ -399,6 +402,7 @@ var terms = map[Term]map[Lang]form{
 	TreeProgress:        {PT: {`[ÁA]rvore`, "Árvore: <n> resolvidas · <n> abertas · <n> suposições"}, EN: {`Tree`, "Tree: <n> resolved · <n> open · <n> assumptions"}},
 	ProposeNow:          {PT: {`prop(?:õ|o)e j(?:á|a)`, "propõe já"}, EN: {`propose now`, "propose now"}},
 	SourceLabel:         {PT: {`Origem`, "Origem"}, EN: {`Source`, "Source"}},
+	PromotedRule:        {PT: {`Esta\s+regra\s+agora\s+está\s+em`, "Esta regra agora está em"}, EN: {`This\s+rule\s+now\s+lives\s+in`, "This rule now lives in"}},
 	AlternativeStandard: {PT: {`padr(?:ã|a\x{0303}|a)o alternativo`, "padrão alternativo"}, EN: {`alternative standard`, "alternative standard"}},
 }
 
