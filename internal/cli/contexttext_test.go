@@ -74,3 +74,25 @@ func itemIDs(p app.TaskPack) []string {
 	}
 	return out
 }
+
+// F-0792 crit. 10: the help of the command and of --all say that the notes of
+// the card's text are counted, and how to see them.
+func TestContextTextNotesHelp(t *testing.T) {
+	cmd := newContextCmd()
+	for what, c := range map[string]struct {
+		text  string
+		wants []string
+	}{
+		"long":  {cmd.Long, []string{"only share words with the card are counted, not listed", "--all lists up to five", "text_left_out"}},
+		"--all": {cmd.Flags().Lookup("all").Usage, []string{"only share words with the card (up to five)"}},
+	} {
+		for _, want := range c.wants {
+			if !strings.Contains(c.text, want) {
+				t.Errorf("%s lacks %q:\n%s", what, want, c.text)
+			}
+		}
+		if strings.Contains(c.text, "(d) up to five") {
+			t.Errorf("%s still promises up to five without --all", what)
+		}
+	}
+}

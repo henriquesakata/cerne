@@ -33,7 +33,8 @@ import (
 //	    not the ones only for their subject nor, once there is a plan, the ones
 //	    a file brings, which are counted on demand (F-0748);
 //	(d) up to five active notes the search index ranks for its title and the
-//	    first paragraph of its problem;
+//	    first paragraph of its problem; cerne context only counts them unless
+//	    --all asks for them (PackCut.SkipTextOnly, F-0792);
 //	(e) the active glossary notes whose term or forbidden word its title, spec
 //	    or plan uses as a whole word (F-0550) — no body; not in TaskIndex;
 //	(f) up to alwaysMax active notes that hold in every card (F-0748).

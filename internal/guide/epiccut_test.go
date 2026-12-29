@@ -42,3 +42,18 @@ func TestGuideAnswersWhyANoteIsNotInThePackage(t *testing.T) {
 		}
 	}
 }
+
+// F-0792 crit. 10: asked about the line that counts the notes of the card's
+// text, the guide answers with the package entry, the field and --all.
+func TestGuideAnswersTheNotesThatOnlyShareWords(t *testing.T) {
+	q := "why does the package say some notes only share words with the card"
+	got := Search(Corpus(&cobra.Command{Use: "cerne"}), q, 1)
+	if len(got) == 0 || !strings.HasPrefix(got[0].Title, "Why did a note not appear in the package") {
+		t.Fatalf("%q: rank 1 is not the entry: %+v", q, got)
+	}
+	for _, want := range []string{"only shares words", "counted, not listed", "`--all` lists up to five", "text_left_out"} {
+		if !strings.Contains(got[0].Text, want) {
+			t.Errorf("answer lacks %q", want)
+		}
+	}
+}
