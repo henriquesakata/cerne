@@ -149,7 +149,7 @@ internal/cli/importcmd.go - runImportAgentIngest 75
 internal/cli/initcmd.go - runInit 335
 internal/cli/learningscmd.go - runFeatureLearnings 70
 internal/cli/linkscmd.go - runLinksSuggest 114
-internal/cli/lintcmd.go - runLint 179
+internal/cli/lintcmd.go - runLint 167
 internal/cli/mcpcmd.go - newMCPCmd 85
 internal/cli/nextcmd.go - runNext 381
 internal/cli/nextdoses.go - doseCommand 125
@@ -241,7 +241,6 @@ internal/lint/baseref.go - docBaseRefs 79
 internal/lint/componenttags.go - componentTagFindings 62
 internal/lint/criteriontest.go - criterionFindings 80
 internal/lint/drift.go - DriftFindings 71
-internal/lint/lint.go - RunBases 247
 internal/lint/lint.go - buildNeedles 100
 internal/lint/lint.go - incompleteDocFindings 74
 internal/lint/lint.go - orphanFindings 78
@@ -249,7 +248,6 @@ internal/lint/lint.go - parentFindings 73
 internal/lint/lint.go - scannedDocs 89
 internal/lint/lint.go - staleNoteFindings 65
 internal/lint/resultgauntlet.go - parseGauntlet 95
-internal/lint/staledecision.go - staleDecisionFindings 134
 internal/llm/cli_provider.go cliProvider completeClaude 61
 internal/llm/cli_provider.go cliProvider completeCodex 95
 internal/llm/cli_provider.go cliProvider completeCopilot 62
