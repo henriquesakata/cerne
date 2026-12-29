@@ -114,3 +114,20 @@ func TestCerneAuthoringDocumentsGauntletCritic(t *testing.T) {
 		}
 	}
 }
+
+// The new tests run as the CI runs them before the critic reads, and a
+// finding about the shape of the code is a finding like any other.
+func TestCerneAuthoringDocumentsGauntletShape(t *testing.T) {
+	c := fullAuthoring(t)
+	for crit, sub := range map[string]string{
+		// F-0773 crit. 5
+		"crit5": "run the new tests with the CI's timezone and locale and add their output to the bundle with `--evidence <file>`",
+		// F-0773 crit. 6
+		"crit6/disposition": "A finding about the shape of the code gets a disposition like any other",
+		"crit6/worse":       "a fix the critic asked for that leaves the shape worse is written down in that pass's notes",
+	} {
+		if !strings.Contains(c, sub) {
+			t.Errorf("%s: skill missing %q", crit, sub)
+		}
+	}
+}
