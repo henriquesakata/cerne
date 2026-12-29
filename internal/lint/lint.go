@@ -415,7 +415,7 @@ func incompleteDocFindings(repoDir string, features []store.Feature, decisions [
 				}
 			}
 		} else {
-			missing = doccheck.MissingSections(data, kind, docsLang)
+			missing = missingSections(repoDir, rel, data, kind, docsLang)
 		}
 		if len(missing) > 0 {
 			findings = append(findings, Finding{

@@ -14,6 +14,7 @@
 package restmpl
 
 import (
+	"fmt"
 	"regexp"
 	"strings"
 
@@ -148,6 +149,26 @@ func TaskBarNote(l doclang.Lang, bar string) string {
 // StubIn is Stub in language l.
 func StubIn(l doclang.Lang, title string) string {
 	return "# " + strings.TrimSpace(title) + "\n\n" + BodyIn(l)
+}
+
+// ShortStubIn is StubIn for a card of level light (F-0779): the Result and
+// Acceptance sections of the same template, and the Gauntlet one when gauntlet
+// says the card's bar has a name.
+func ShortStubIn(l doclang.Lang, title string, gauntlet bool) string {
+	parts := strings.Split(StubIn(l, title), "\n## ")
+	note := "<!-- Nível leve: só estas seções. Acrescente \"## %s\" ou \"## %s\" se houver o que registrar. -->\n"
+	if l == doclang.EN {
+		note = "<!-- Light level: these sections only. Add \"## %s\" or \"## %s\" when there is something to record. -->\n"
+	}
+	names := doclang.Sections(doclang.Result, l)
+	out := parts[0] + "\n" + fmt.Sprintf(note, names[3], names[4])
+	for _, part := range parts[1:] {
+		heading, _, _ := strings.Cut(part, "\n")
+		if heading == names[0] || heading == names[1] || gauntlet && heading == names[5] {
+			out += "\n## " + strings.TrimRight(part, "\n") + "\n"
+		}
+	}
+	return out
 }
 
 // Stub returns the result body cerne scaffolds when a feature enters

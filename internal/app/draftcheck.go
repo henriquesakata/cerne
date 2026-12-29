@@ -211,6 +211,7 @@ func stubLines(repoDir string, f store.Feature, doc string) func(string) bool {
 			add(plantmpl.StubIn(l, f.Title))
 		case "result":
 			add(restmpl.StubIn(l, f.Title))
+			add(restmpl.ShortStubIn(l, f.Title, true))
 			if spec, err := os.ReadFile(FeatureDocPath(repoDir, f.ID, "spec.md")); err == nil && isTask(f.ID) {
 				if bar, err := doccheck.SpecBar(spec); err == nil {
 					add(restmpl.TaskBarNote(l, bar))

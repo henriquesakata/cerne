@@ -1221,14 +1221,26 @@ func writeResultStub(repoDir, id, title string) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return err
 	}
+	content := "---\ncerne_id: " + id + "\n---\n\n" + resultStub(repoDir, id, title)
+	return os.WriteFile(path, []byte(content), 0o644)
+}
+
+// resultStub is the result card id is born with: the short one at level light
+// (F-0779), whose Gauntlet section comes with a named bar; a task's ends with
+// the bar its spec declares.
+func resultStub(repoDir, id, title string) string {
 	l := store.DocsLanguage(repoDir)
-	content := "---\ncerne_id: " + id + "\n---\n\n" + restmpl.StubIn(l, title)
-	if spec, err := os.ReadFile(FeatureDocPath(repoDir, id, "spec.md")); err == nil && isTask(id) {
+	spec, err := os.ReadFile(FeatureDocPath(repoDir, id, "spec.md"))
+	stub := restmpl.StubIn(l, title)
+	if lint.LightCard(repoDir, id) {
+		stub = restmpl.ShortStubIn(l, title, doccheck.BarNamed(spec))
+	}
+	if err == nil && isTask(id) {
 		if bar, err := doccheck.SpecBar(spec); err == nil {
-			content += restmpl.TaskBarNote(l, bar) // the record a task owes follows its spec (T-0007)
+			stub += restmpl.TaskBarNote(l, bar) // the record a task owes follows its spec (T-0007)
 		}
 	}
-	return os.WriteFile(path, []byte(content), 0o644)
+	return stub
 }
 
 // writeEpicResultStub is writeResultStub's epic-closure counterpart (F-0214):
