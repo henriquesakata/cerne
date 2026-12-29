@@ -1612,7 +1612,7 @@ func handleCreateFeature(w http.ResponseWriter, r *http.Request, repoDir, projDi
 	} else {
 		f, err = app.CreateFeature(repoDir, projDir, req.Title, req.Module, req.Parent, req.Facets, req.Components)
 	}
-	if errors.Is(err, app.ErrSimilarExists) {
+	if errors.Is(app.Refusals(err)[0], app.ErrSimilarExists) {
 		// Duplicate-registration guard (F-0147): the human sees the same
 		// match list the CLI prints. 409: the conflict is with existing state.
 		writeJSON(w, http.StatusConflict, errorBody(err.Error()))

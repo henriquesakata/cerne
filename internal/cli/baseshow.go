@@ -100,8 +100,23 @@ func runShowLinked(cmd *cobra.Command, dir, name, id string, opts showOpts) (han
 	if !opts.asJSON {
 		fmt.Fprintf(w, "base: %s — copy of %s, read only\n", name, app.CopyDate(b.SyncedAt))
 	}
-	_, err = io.WriteString(w, domain.QualifyIDs(name, out.String()))
+	_, err = io.WriteString(w, strings.ReplaceAll(domain.QualifyIDs(name, out.String()), otherBackendDash, "-"))
 	return true, err
+}
+
+// otherBackendDash stands for the dash of an id of a third backend while a
+// base's note is rendered, so QualifyIDs does not give it the base's name: the
+// base has another note of that number (B-0178). A Unicode noncharacter, which
+// no document holds.
+const otherBackendDash = "\uFDD0"
+
+// markOtherBackends does it to where a base's note came from and went to.
+func markOtherBackends(n store.Note) {
+	for _, r := range []*store.BaseRef{n.Origin, n.PromotedTo} {
+		if r != nil {
+			r.ID = strings.Replace(r.ID, "-", otherBackendDash, 1)
+		}
+	}
 }
 
 // baseError is a failure of reading a base: its ids carry the base's name, its

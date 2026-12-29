@@ -118,69 +118,46 @@ func runFeatureLikeNew(cmd *cobra.Command, dir string, args []string, module, pa
 	if err := requireFeatureFlowAt(dir); err != nil {
 		return err
 	}
-	// An explicit blank --on-behalf must not read as "flag not passed" (T-0005).
-	if cmd.Flags().Changed("on-behalf") && strings.TrimSpace(onBehalf) == "" {
-		return app.ErrOnBehalfEmpty
-	}
-	onBehalf, err := checkOriginChoice(cmd, onBehalf)
+	r := readNewRequest(cmd, args, file, onBehalf)
+	r.checkText(context, "spec")
+	ctx, err := r.project(dir)
 	if err != nil {
 		return err
 	}
-	if err := checkChatLink(cmd); err != nil {
-		return err
-	}
-	body, err := readOptionalBody(cmd, file)
-	if err != nil {
-		return err
-	}
-	title, err := newTitle(args, body)
-	if err != nil {
-		return err
-	}
-	hasBody := strings.TrimSpace(body) != ""
+	specBody := r.body
 	hasContext := strings.TrimSpace(context) != ""
-	if hasBody && hasContext {
-		return fmt.Errorf("--file/stdin and --context are mutually exclusive: the full spec already carries the context")
-	}
-	if !hasBody && !hasContext {
-		return errFeatureContextRequired
-	}
-	ctx, err := resolveProject(dir)
-	if err != nil {
-		return err
-	}
-	specBody := body
 	if hasContext {
-		specBody = spectmpl.StubWithContextIn(store.DocsLanguage(ctx.repoDir), title, context)
+		specBody = spectmpl.StubWithContextIn(store.DocsLanguage(ctx.repoDir), r.title, context)
 	}
 	notice := componentNotice(cmd, ctx.repoDir, component)
-	links, _ := cmd.Flags().GetString("link")
-	f, err := app.CreateLike(ctx.repoDir, ctx.projDir, prefix, title, module, parent, fixes,
-		splitInforms(facet), splitInforms(component), splitInforms(capability), specBody, force, owner, priority, onBehalf, splitInforms(links))
+	f, err := app.CreateLike(ctx.repoDir, ctx.projDir, prefix, r.title, module, parent, fixes,
+		splitInforms(facet), splitInforms(component), splitInforms(capability), specBody, force, owner, priority, r.onBehalf, splitInforms(r.links), r.refused...)
 	if err != nil {
 		return err
 	}
 	notice()
-	if f.Parent != "" && app.EpicPlanStub(ctx.repoDir, f.Parent) {
-		fmt.Fprintf(cmd.OutOrStdout(), "epic plan scaffolded — fill it in before approve\n")
-	}
-	if hasBody {
-		fmt.Fprintf(cmd.OutOrStdout(), "✓ %s created (%s) with spec — already synced. Run 'cerne pull' to materialize it locally.\n", f.ID, f.State)
-		printBirthNotes(cmd.OutOrStdout(), ctx, f)
-		printLinked(cmd.OutOrStdout(), links)
-		related := printRelated(cmd.OutOrStdout(), ctx, f, app.ComparisonText(title, body, false), nil)
-		imps := printApproveReadiness(cmd.OutOrStdout(), ctx.repoDir, ctx.projDir, f.ID)
-		printNewCardNextStep(cmd.OutOrStdout(), ctx, f, false, related, imps)
-		return nil
-	}
-	fmt.Fprintf(cmd.OutOrStdout(), "%s created (%s) with its context seeded into the spec.\n", f.ID, f.State)
-	printBirthNotes(cmd.OutOrStdout(), ctx, f)
-	printLinked(cmd.OutOrStdout(), links)
-	related := printRelated(cmd.OutOrStdout(), ctx, f, app.ComparisonText(title, specBody, false), nil)
-	// The seeded spec is already a written one for lint and --check (F-0308).
-	imps := printApproveReadiness(cmd.OutOrStdout(), ctx.repoDir, ctx.projDir, f.ID)
-	printNewCardNextStep(cmd.OutOrStdout(), ctx, f, true, related, imps)
+	printCardCreated(cmd, ctx, f, r, specBody, hasContext)
 	return nil
+}
+
+// printCardCreated says what was written and what comes next, for a card born
+// with a full spec or with its context seeded.
+func printCardCreated(cmd *cobra.Command, ctx projCtx, f store.Feature, r *newRequest, specBody string, hasContext bool) {
+	out := cmd.OutOrStdout()
+	if f.Parent != "" && app.EpicPlanStub(ctx.repoDir, f.Parent) {
+		fmt.Fprintf(out, "epic plan scaffolded — fill it in before approve\n")
+	}
+	if hasContext {
+		fmt.Fprintf(out, "%s created (%s) with its context seeded into the spec.\n", f.ID, f.State)
+	} else {
+		fmt.Fprintf(out, "✓ %s created (%s) with spec — already synced. Run 'cerne pull' to materialize it locally.\n", f.ID, f.State)
+	}
+	printBirthNotes(out, ctx, f)
+	printLinked(out, r.links)
+	related := printRelated(out, ctx, f, app.ComparisonText(r.title, specBody, false), nil)
+	// The seeded spec is already a written one for lint and --check (F-0308).
+	imps := printApproveReadiness(out, ctx.repoDir, ctx.projDir, f.ID)
+	printNewCardNextStep(out, ctx, f, hasContext, related, imps)
 }
 
 // printBirthNotes is what a card's birth says about its parent's gates

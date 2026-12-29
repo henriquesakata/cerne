@@ -39,6 +39,7 @@ func classifyCall(cmd *cobra.Command, err error) (class, word, suggestion string
 	var noValue *pflag.ValueRequiredError
 	var badSyntax *pflag.InvalidSyntaxError
 	var badArgs *argsError
+	err = app.Refusals(err)[0] // F-0775: a list takes the class of its first problem
 	switch {
 	case errors.Is(err, app.ErrHumanGate), errors.Is(err, verbs.ErrLifecycleDenied):
 		return app.CallHumanGate, "", ""

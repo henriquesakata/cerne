@@ -169,22 +169,21 @@ func CreateTaskWithSpec(repoDir, projDir, title, module, parent string, facets, 
 // committed-parent required. Everything else — guards, stub, event, sync — is
 // identical across the three. A spec body is recorded as written by by — the
 // zero DocAuthor resolves this process's (F-0375); cerne's stub by nobody.
-func createFeatureCore(repoDir, projDir, prefix, title, module, parent string, facets, components []string, specBody string, force bool, owner, priority, fixes string, by DocAuthor, onBehalf string, capabilities, links []string) (store.Feature, error) {
+func createFeatureCore(repoDir, projDir, prefix, title, module, parent string, facets, components []string, specBody string, force bool, owner, priority, fixes string, by DocAuthor, onBehalf string, capabilities, links []string, refused ...error) (store.Feature, error) {
 	origin, quote, err := resolveOrigin(onBehalf)
 	if err != nil {
 		return store.Feature{}, err
 	}
-	return createFeatureOrigin(repoDir, projDir, prefix, title, module, parent, facets, components, specBody, force, owner, priority, fixes, by, origin, quote, capabilities, links)
+	return createFeatureOrigin(repoDir, projDir, prefix, title, module, parent, facets, components, specBody, force, owner, priority, fixes, by, origin, quote, capabilities, links, refused...)
 }
 
 // createFeatureOrigin is createFeatureCore with the origin already resolved
 // (T-0006: the UI form is human by construction, whatever CERNE_ACTOR says).
-func createFeatureOrigin(repoDir, projDir, prefix, title, module, parent string, facets, components []string, specBody string, force bool, owner, priority, fixes string, by DocAuthor, origin, quote string, capabilities, links []string) (store.Feature, error) {
-	n, err := prepareFeature(prefix, title, module, parent, facets, components, specBody, force, owner, priority)
-	n.fixes = fixes
-	if err != nil {
-		return store.Feature{}, err
-	}
+// refused is what the command already found wrong: with any, nothing is
+// written and it is listed with what the backend refuses (F-0775).
+func createFeatureOrigin(repoDir, projDir, prefix, title, module, parent string, facets, components []string, specBody string, force bool, owner, priority, fixes string, by DocAuthor, origin, quote string, capabilities, links []string, refused ...error) (store.Feature, error) {
+	n := prepareFeature(prefix, title, module, parent, facets, components, specBody, force, owner, priority)
+	n.fixes, n.command = fixes, refused
 	n.capabilities, n.links = capabilities, links
 	n.origin, n.onBehalf = origin, quote
 	if strings.TrimSpace(specBody) != "" {
@@ -194,220 +193,30 @@ func createFeatureOrigin(repoDir, projDir, prefix, title, module, parent string,
 		n.author = by
 	}
 	n.light = !projectGates(projDir).GauntletEnabled()
-	// The whole creation — duplicate guard, id mint, entity+spec+event writes —
-	// runs inside ONE critical section of the backend lock (F-0121): a
-	// concurrent local process can neither sweep the half-written state into
-	// its own commit nor mint the same id.
+	return n.create(repoDir, projDir)
+}
+
+// create runs the whole creation — duplicate guard, id mint, entity+spec+event
+// writes — inside ONE critical section of the backend lock (F-0121): a
+// concurrent local process can neither sweep the half-written state into its
+// own commit nor mint the same id.
+func (n newFeature) create(repoDir, projDir string) (store.Feature, error) {
 	var f store.Feature
-	err = MutateAndSnapshot(repoDir, projDir, func() (msg string, err error) {
+	checked := false
+	err := MutateAndSnapshot(repoDir, projDir, func() (msg string, err error) {
+		checked = true
 		f, msg, err = n.mint(repoDir)
 		return msg, err
 	})
 	if err != nil {
+		// A backend that could not be synced does not hide what is already
+		// known to be wrong with the request.
+		if known := n.known().err(); !checked && known != nil {
+			return store.Feature{}, known
+		}
 		return store.Feature{}, err
 	}
 	return f, nil
-}
-
-// newFeature is a creation request already normalized outside the lock;
-// mint writes it inside the caller's critical section, so a caller with its
-// own mutation (an idea's promotion, F-0312) creates the feature atomically
-// with its other writes.
-type newFeature struct {
-	prefix, title, module, parent, specBody, owner, priority string
-	facets, components                                       []string
-	capabilities                                             []string // F-0510: validated C- ids a promote links at birth
-	links                                                    []string // F-0647: I-/P- ids a creation links at birth, validated before the id is spent
-	force                                                    bool
-	fromIdea                                                 string    // F-0312: the idea a promote mints it from
-	fixes                                                    string    // F-0321: the feature this one corrects
-	origin, onBehalf                                         string    // T-0005: who asked for it, and the quote when an agent relays a human
-	light                                                    bool      // F-0364: light mode — scaffold without the bar guide
-	author                                                   DocAuthor // F-0375: the spec body's writer; zero for a stub
-}
-
-func prepareFeature(prefix, title, module, parent string, facets, components []string, specBody string, force bool, owner, priority string) (newFeature, error) {
-	title = strings.TrimSpace(title)
-	if title == "" {
-		return newFeature{}, fmt.Errorf("the feature title cannot be empty")
-	}
-	normFacets, err := domain.NormalizeFacets(facets)
-	if err != nil {
-		return newFeature{}, err
-	}
-	normPriority, err := domain.NormalizePriority(priority)
-	if err != nil {
-		return newFeature{}, err
-	}
-	if c := domain.CanonicalID(parent); c != "" {
-		parent = c // a blank parent stays raw so validateParent refuses it
-	}
-	return newFeature{prefix: prefix, title: title, module: module, parent: parent, specBody: specBody,
-		owner: strings.TrimSpace(owner), priority: normPriority, facets: normFacets,
-		components: domain.NormalizeComponents(components), force: force}, nil
-}
-
-// mint runs the guards, mints the id and writes entity, spec and event; it
-// returns the backend commit message. The caller holds the backend lock.
-func (n newFeature) mint(repoDir string) (store.Feature, string, error) {
-	prefix, title, module, parent, specBody, force, fixes := n.prefix, n.title, n.module, n.parent, n.specBody, n.force, n.fixes
-	var f store.Feature
-	err := func() error {
-		proj, err := store.LoadProject(repoDir)
-		if err != nil {
-			return err
-		}
-		if err := ValidateModule(module, proj.Modules); err != nil {
-			return err
-		}
-		if err := checkDuplicateTitle(repoDir, title); err != nil {
-			return err
-		}
-		forced, err := guardRegistration(repoDir, title, force)
-		if err != nil {
-			return err
-		}
-		if n.capabilities, err = activeCapabilities(repoDir, n.capabilities); err != nil {
-			return err // before NextID: a bad C- id mints nothing (F-0514)
-		}
-		if n.links, err = linkableAtBirth(repoDir, n.links); err != nil {
-			return err // before NextID too: a bad I-/P- id mints nothing (F-0647)
-		}
-		id, err := store.NextID(repoDir, prefix)
-		if err != nil {
-			return err
-		}
-		if parent != "" {
-			if err := validateParent(repoDir, id, parent); err != nil {
-				return err
-			}
-		}
-		if fixes != "" {
-			if err := validateFixes(repoDir, id, fixes); err != nil {
-				return err
-			}
-		}
-		state := domain.StateCandidate
-		facets, components := n.facets, n.components
-		capabilities := n.capabilities
-		if prefix == "B" {
-			// T-0006: a human report is its own approval; a bug the agent found
-			// waits for the human. --fixes lends the target's tags where the
-			// caller gave none.
-			if n.origin == "human" {
-				state = domain.StateApproved
-			}
-			if fixes != "" {
-				tgt, err := store.LoadFeature(repoDir, fixes)
-				if err != nil {
-					return err
-				}
-				if len(facets) == 0 {
-					facets = tgt.Facets
-				}
-				if len(components) == 0 {
-					components = tgt.Components
-				}
-				capabilities = tgt.Capabilities
-			}
-		}
-		if err := checkComponents(repoDir, components, force); err != nil {
-			return err
-		}
-		if prefix == "T" {
-			// A task is born approved: its human gate is the parent PRD's, which
-			// therefore must be committed (past candidacy) itself.
-			p, err := store.LoadFeature(repoDir, parent)
-			if err != nil {
-				return err
-			}
-			if p.State == domain.StateCandidate {
-				return fmt.Errorf("%w: %s — approve the PRD before decomposing it", ErrParentNotCommitted, parent)
-			}
-			state = domain.StateApproved
-		}
-		now := time.Now().UTC()
-		f = store.Feature{
-			ID:           id,
-			Title:        title,
-			Module:       module,
-			Parent:       parent,
-			Fixes:        fixes,
-			State:        state,
-			Facets:       facets,
-			Components:   components,
-			Capabilities: capabilities,
-			Owner:        n.owner,
-			Priority:     n.priority,
-			FromIdea:     n.fromIdea,
-			Origin:       n.origin,
-			CreatedAt:    now,
-			UpdatedAt:    now,
-		}
-		if err := store.SaveFeature(repoDir, f); err != nil {
-			return err
-		}
-		if strings.TrimSpace(specBody) != "" {
-			if n.light {
-				specBody = spectmpl.WithoutGauntlet(specBody)
-			}
-			if _, err := writeSpecBody(repoDir, id, specBody, true); err != nil {
-				return err
-			}
-		} else if err := writeSpecStub(repoDir, id, title, n.light); err != nil {
-			return err
-		}
-		// F-0235: a parent gaining its first (or another) child is decomposition —
-		// scaffold its plan-with-execution-map now, not only at approve (F-0213),
-		// so the epic is never registered without a plan slot. No-op if a real
-		// plan already exists; fires in any parent state, candidate included.
-		if parent != "" {
-			p, err := store.LoadFeature(repoDir, parent)
-			if err != nil {
-				return err
-			}
-			if err := writePlanStub(repoDir, parent, p.Title); err != nil {
-				return err
-			}
-		}
-		payload := map[string]string{"title": title, "module": module}
-		if parent != "" {
-			payload["parent"] = parent
-		}
-		if fixes != "" {
-			payload["fixes"] = fixes
-		}
-		if n.onBehalf != "" {
-			payload["on_behalf"] = n.onBehalf
-		}
-		if prefix == "B" && state == domain.StateApproved {
-			payload["approved"] = "by report"
-		}
-		if forced {
-			// The guard saw live similars and --force overrode it (F-0147) —
-			// leave the audit trail on the creation event.
-			payload["guard"] = "forced"
-		}
-		ev := domain.NewEvent(id, "feature.created", payload, EventActor())
-		if err := store.AppendEvent(repoDir, ev); err != nil {
-			return err
-		}
-		if err := linkAtBirth(repoDir, &f, n.links); err != nil {
-			return err
-		}
-		if n.author == (DocAuthor{}) {
-			return nil
-		}
-		return n.author.recordDocEdited(repoDir, id, "spec", f.State, nil)
-	}()
-	if err != nil {
-		return store.Feature{}, "", err
-	}
-	msg := fmt.Sprintf("cerne: create %s (%s)", f.ID, title)
-	if len(n.links) > 0 {
-		msg += "; link " + strings.Join(n.links, ", ")
-	}
-	return f, msg, nil
 }
 
 // RetagFeature sets the tag axes of a feature in the backend clone at repoDir.
@@ -1556,9 +1365,9 @@ func resolveOrigin(onBehalf string) (origin, quote string, err error) {
 // creation flow for F-/E-/T- (the fixes link, the task parent rule), plus
 // the C- ids linked at birth — validated inside the creation's own mutation, so
 // a bad id mints nothing.
-func CreateLike(repoDir, projDir, prefix, title, module, parent, fixes string, facets, components, capabilities []string, specBody string, force bool, owner, priority, onBehalf string, links []string) (store.Feature, error) {
+func CreateLike(repoDir, projDir, prefix, title, module, parent, fixes string, facets, components, capabilities []string, specBody string, force bool, owner, priority, onBehalf string, links []string, refused ...error) (store.Feature, error) {
 	if prefix == "T" && strings.TrimSpace(parent) == "" {
-		return store.Feature{}, ErrParentRequired
+		parent, refused = "", append(refused, ErrParentRequired)
 	}
-	return createFeatureCore(repoDir, projDir, prefix, title, module, parent, facets, components, specBody, force, owner, priority, strings.TrimSpace(fixes), DocAuthor{}, onBehalf, capabilities, links)
+	return createFeatureCore(repoDir, projDir, prefix, title, module, parent, facets, components, specBody, force, owner, priority, strings.TrimSpace(fixes), DocAuthor{}, onBehalf, capabilities, links, refused...)
 }

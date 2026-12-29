@@ -601,6 +601,9 @@ func dupConflictBody(err error) map[string]any {
 	if len(lines) > 0 {
 		body["error"] = fmt.Sprintf("a similar registration already exists: %s", strings.Join(lines, "; "))
 	}
+	for _, other := range app.Refusals(err)[1:] { // F-0775: the rest of the list
+		body["error"] = fmt.Sprintf("%s\n%s", body["error"], other)
+	}
 	return body
 }
 
@@ -657,13 +660,13 @@ func handleChatRegister(w http.ResponseWriter, r *http.Request, repoDir, projDir
 	author := chatAuthor(projDir, req.Model, req.Provider, servedRemotely(r))
 	f, err := app.CreateFeatureWithSpecBy(repoDir, projDir, req.Title, module, parent, req.Facets, req.Components, req.SpecBody, author)
 	// F-0254: a bad parent degrades to no parent instead of failing the
-	// registration — the refusal happens before anything is written, so the
-	// retry is clean. Only the parent errors qualify; everything else is fatal.
-	if parent != "" && (errors.Is(err, app.ErrParentNotFound) || errors.Is(err, app.ErrParentTerminal)) {
+	// registration; the retry is clean, nothing was written. Only a parent error
+	// that is the first problem qualifies: every earlier check passed (F-0775).
+	if first := app.Refusals(err)[0]; parent != "" && (errors.Is(first, app.ErrParentNotFound) || errors.Is(first, app.ErrParentTerminal)) {
 		warning = fmt.Sprintf("registered without parent %s: %v", parent, err)
 		f, err = app.CreateFeatureWithSpecBy(repoDir, projDir, req.Title, module, "", req.Facets, req.Components, req.SpecBody, author)
 	}
-	if errors.Is(err, app.ErrSimilarExists) {
+	if errors.Is(app.Refusals(err)[0], app.ErrSimilarExists) {
 		writeJSON(w, http.StatusConflict, dupConflictBody(err))
 		return
 	}

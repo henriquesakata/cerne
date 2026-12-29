@@ -32,7 +32,7 @@ internal/app/docauthor.go - docAuthor 64
 internal/app/draftbase.go - judgeDraft 72
 internal/app/dream.go - IngestDream 75
 internal/app/dream.go - checkDreamProposal 83
-internal/app/dreamcheck.go - acceptDreamCheck 80
+internal/app/dreamcheck.go - acceptDreamCheck 77
 internal/app/dreamcondition.go - noteMisses 74
 internal/app/dreamconflict.go dreamNotesCheck conflict 88
 internal/app/dreamdecide.go - acceptDream 167
@@ -55,11 +55,10 @@ internal/app/errata.go - addErrataLinked 103
 internal/app/errataitems.go - MergeErrata 62
 internal/app/feature.go - AmendFeatureDoc 116
 internal/app/feature.go - saveFeatureDoc 90
-internal/app/feature.go newFeature mint 160
 internal/app/graph.go - BuildGraph 163
 internal/app/handoff.go - AmendHandoff 93
 internal/app/handoff.go - HandoffWork 104
-internal/app/idea.go - PromoteIdea 72
+internal/app/idea.go - PromoteIdea 69
 internal/app/knowledgestats.go - KnowledgeStats 113
 internal/app/learnings.go - Learnings 62
 internal/app/linkedcontext.go - linkedOf 66
@@ -109,7 +108,6 @@ internal/cli/baseshow.go - runShowLinked 70
 internal/cli/bindindex.go - printTaskIndex 78
 internal/cli/briefcmd.go - collectBrief 93
 internal/cli/briefcmd.go - renderBrief 64
-internal/cli/bugcmd.go - runBugNew 81
 internal/cli/capabilitycmd.go - runCapabilityList 85
 internal/cli/clarifycmd.go - newClarifyAnswerCmd 82
 internal/cli/clarifycmd.go - newClarifyListCmd 79
@@ -126,7 +124,6 @@ internal/cli/dreamlessonscmd.go - runDreamLessons 68
 internal/cli/dreamnotescmd.go - ingestDreamNotes 64
 internal/cli/dreamnotescmd.go - printDreamConflict 73
 internal/cli/dreamnotescmd.go - printDreamNote 171
-internal/cli/epictaskcmd.go - runFeatureLikeNew 68
 internal/cli/featurelistcmd.go - runFeatureList 104
 internal/cli/featurewaitcmd.go - runFeatureWait 89
 internal/cli/gauntletcmd.go - runGauntletArtifact 147

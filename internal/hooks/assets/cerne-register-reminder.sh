@@ -90,6 +90,12 @@ printf .
 if [ "${CLAUDE_CODE_SESSION_ATTENDED:-}" = 0 ]; then
   rules=$(printf '%s' "$rules" | sed 's/ To be woken when the human acts (F-0460): .*$/ At a human gate no person attends this session: leave no cerne feature wait running (its process would not end), just stop./')
 fi
+# The creation commands name the project's modules (F-0775), before the count
+# below. With no cerne, an older one or a failure, the text stays as built.
+if command -v cerne >/dev/null 2>&1; then
+  named=$(printf '%s' "$rules" | cerne hook module-rules 2>/dev/null) || named=""
+  case $named in 'cerne project rules'*) rules=$named ;; esac
+fi
 rules=${rules%.}
 printf '%s' "$rules"
 

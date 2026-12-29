@@ -178,7 +178,7 @@ func writeIdeaError(w http.ResponseWriter, err error, repoDir, id string) {
 			body["idea"] = i // the newer version, so the screen can offer to reload it
 		}
 		writeJSON(w, http.StatusConflict, body)
-	case errors.Is(err, app.ErrSimilarExists):
+	case errors.Is(app.Refusals(err)[0], app.ErrSimilarExists):
 		writeJSON(w, http.StatusConflict, dupConflictBody(err))
 	default:
 		writeJSON(w, http.StatusUnprocessableEntity, errorBody(err.Error()))
