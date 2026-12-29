@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/henriquesakata/cerne/internal/doccheck"
+	"github.com/henriquesakata/cerne/internal/doclang"
 	"github.com/henriquesakata/cerne/internal/domain"
 	"github.com/henriquesakata/cerne/internal/lint"
 	"github.com/henriquesakata/cerne/internal/restmpl"
@@ -21,7 +22,6 @@ func TestSectionsCanonical(t *testing.T) {
 	want := []string{
 		"Resultado",
 		"Aceitação",
-		"O que mudou",
 		"Débitos e follow-ups",
 		"Aprendizados e desvios",
 		"Gauntlet",
@@ -148,4 +148,32 @@ func TestLeftoverGauntletGuideDoesNotVouch(t *testing.T) {
 		}
 	}
 	t.Fatalf("an untouched Gauntlet guide counted as a record:\n%s", result)
+}
+
+// F-0795 crit. 1
+func TestTheTemplateHasNoWhatChangedSection(t *testing.T) {
+	for l, gone := range map[doclang.Lang]string{doclang.PT: "O que mudou", doclang.EN: "What changed"} {
+		if body := restmpl.BodyIn(l); strings.Contains(body, gone) {
+			t.Errorf("%s template still has %q", l, gone)
+		}
+	}
+}
+
+// F-0795 crit. 2
+func TestTheTemplateAsksOnlyForWhatTheCodeDoesNotTell(t *testing.T) {
+	for l, wants := range map[doclang.Lang][]string{
+		doclang.PT: {"escreva só o que não se encontra no código ou é muito difícil de encontrar nele",
+			"decisões que a spec não tomou", "desvios", "limites aceitos", "não foi verificado",
+			"Não liste arquivos, funções nem módulos", "sem teste marcado"},
+		doclang.EN: {"write only what cannot be found in the code or is very hard to find there",
+			"decisions the spec did not make", "deviations", "accepted limits", "not verified",
+			"Do not list files, functions or modules", "no marked test"},
+	} {
+		body := strings.Join(strings.Fields(restmpl.BodyIn(l)), " ")
+		for _, want := range wants {
+			if !strings.Contains(body, want) {
+				t.Errorf("%s template missing %q", l, want)
+			}
+		}
+	}
 }

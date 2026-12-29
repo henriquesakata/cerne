@@ -40,7 +40,10 @@ var Body = `<!-- COMO USAR: este é o registro do que a feature ENTREGOU (não o
 número de testes, arquivo:linha, saída de comando — não afirmação ("pronto" sem prova não vale). A Aceitação
 é binária e 1:1 com os critérios da spec. Preencha cada seção e remova estas linhas-guia. Marque qualquer
 incerteza com [ESCLARECER: pergunta específica]. Dimensione pelo trabalho: entrega pequena tem seções curtas
-— não infle. É o portão de cerne feature complete. -->
+— não infle. É o portão de cerne feature complete.
+O código já é documentação: escreva só o que não se encontra no código ou é muito difícil de encontrar nele
+— as decisões que a spec não tomou, os desvios, os limites aceitos e o que não foi verificado.
+Não liste arquivos, funções nem módulos: o diff e o git log já dizem. -->
 
 <!-- METADADOS (preencha como linhas **Spec:** / **Data:** / **Agente:**):
 Spec: link para a spec que esta entrega fecha (./spec.md) — a fonte dos critérios.
@@ -50,24 +53,23 @@ Não escreva o esforço: ele sai medido no ## Custo, pelo cerne cost --stamp. É
 concreto do modelo que rodou, não uma categoria genérica. -->
 
 ## Resultado
-<!-- Em 1-2 frases: o que foi entregue e o estado (entregue / parcial). O resultado de cima, antes do detalhe. -->
+<!-- Em 1-2 frases: o que foi entregue e o estado (entregue / parcial), com o que uma pessoa nota de
+diferente. O resultado de cima, antes do detalhe. -->
 
 ## Aceitação
 <!-- Cada critério de aceitação da spec → ATENDIDO/PENDENTE, com EVIDÊNCIA (nome do teste, arquivo:linha,
-números). Binário e 1:1 com a spec — nada de "parece pronto". Cite "critério N" (forma literal) para cada
-critério numerado: é o que o cerne feature complete confere. -->
-
-## O que mudou
-<!-- As mudanças concretas que entraram, do ponto de vista de quem lê: arquivos/módulos criados e editados,
-comandos novos, comportamento observável. Ancore no real. -->
+números). Binário e 1:1 com a spec — nada de "parece pronto". Cite "critério N" (forma literal) para o
+critério sem teste marcado ou com ressalva: é o que o cerne feature complete confere. O critério com teste
+marcado no código (um comentário "F-NNNN crit. N") não precisa de linha: o complete grava a dele. Se a marca
+não vale para o card (conferência desligada, projeto sem teste, card antigo, épico), cite cada critério. -->
 
 ## Débitos e follow-ups
 <!-- O que ficou de fora ou incompleto, dívidas conhecidas e itens adiados — como trabalho concreto (vira
 feature/caso novo), não TODO órfão. "Nenhum" quando não houver. -->
 
 ## Aprendizados e desvios
-<!-- O que aprendeu, o que faria diferente, e desvios intencionais do plano/spec (o que mudou e por quê).
-Conciso; "N/A" se nada notável. -->
+<!-- As decisões que a spec não tomou, os desvios do plano/spec (o que e por quê), os limites aceitos, o que
+não foi verificado e o que aprendeu. Conciso; "N/A" se nada notável. -->
 
 ## Gauntlet
 <!-- Registro do loop de comparação; o cerne feature complete recusa o result sem ele (menos num card só com o crítico, que deve a passada
@@ -88,7 +90,10 @@ var BodyEN = `<!-- HOW TO USE: this is the record of what the feature DELIVERED 
 number of tests, file:line, command output — not assertion ("done" without proof does not count). Acceptance
 is binary and 1:1 with the spec criteria. Fill in every section and remove these guide lines. Mark any
 uncertainty with [CLARIFY: specific question]. Size it by the work: a small delivery has short sections
-— do not inflate. It is the gate of cerne feature complete. -->
+— do not inflate. It is the gate of cerne feature complete.
+The code is already documentation: write only what cannot be found in the code or is very hard to find there
+— the decisions the spec did not make, the deviations, the accepted limits and what was not verified.
+Do not list files, functions or modules: the diff and git log already say. -->
 
 <!-- METADATA (fill in as lines **Spec:** / **Date:** / **Agent:**):
 Spec: link to the spec this delivery closes (./spec.md) — the source of the criteria.
@@ -98,24 +103,23 @@ Do not write the effort: it comes measured in the ## Custo block, by cerne cost 
 record: the concrete id of the model that ran, not a generic category. -->
 
 ## Result
-<!-- In 1-2 sentences: what was delivered and its state (delivered / partial). The bottom line, before the detail. -->
+<!-- In 1-2 sentences: what was delivered and its state (delivered / partial), with what a person notices
+as different. The bottom line, before the detail. -->
 
 ## Acceptance
 <!-- Each acceptance criterion of the spec → MET/UNMET, with EVIDENCE (test name, file:line,
-numbers). Binary and 1:1 with the spec — no "looks done". Cite "criterion N" (literal form) for every
-numbered criterion: it is what cerne feature complete checks. -->
-
-## What changed
-<!-- The concrete changes that went in, from the reader's point of view: files/modules created and edited,
-new commands, observable behaviour. Anchor it in what is real. -->
+numbers). Binary and 1:1 with the spec — no "looks done". Cite "criterion N" (literal form) for a criterion
+with no marked test or with a reservation: it is what cerne feature complete checks. A criterion whose test is
+marked in the code (a comment "F-NNNN crit. N") needs no line: the complete writes its own. Where the mark
+does not count for the card (check off, project with no test, old card, epic), cite every criterion. -->
 
 ## Debts and follow-ups
 <!-- What was left out or incomplete, known debts and deferred items — as concrete work (it becomes a new
 feature/case), not an orphan TODO. "None" when there is nothing. -->
 
 ## Learnings and deviations
-<!-- What you learned, what you would do differently, and intentional deviations from the plan/spec (what changed and why).
-Concise; "N/A" if nothing notable. -->
+<!-- The decisions the spec did not make, the deviations from the plan/spec (what and why), the accepted limits,
+what was not verified and what you learned. Concise; "N/A" if nothing notable. -->
 
 ## Gauntlet
 <!-- Record of the comparison loop; cerne feature complete refuses the result without it (except on a critic-only card, which owes the pass
@@ -163,10 +167,10 @@ func ShortStubIn(l doclang.Lang, title string, gauntlet bool) string {
 		note = "<!-- Light level: these sections only. Add \"## %s\" or \"## %s\" when there is something to record. -->\n"
 	}
 	names := doclang.Sections(doclang.Result, l)
-	out := parts[0] + "\n" + fmt.Sprintf(note, names[3], names[4])
+	out := parts[0] + "\n" + fmt.Sprintf(note, names[2], names[3])
 	for _, part := range parts[1:] {
 		heading, _, _ := strings.Cut(part, "\n")
-		if heading == names[0] || heading == names[1] || gauntlet && heading == names[5] {
+		if heading == names[0] || heading == names[1] || gauntlet && heading == names[4] {
 			out += "\n## " + strings.TrimRight(part, "\n") + "\n"
 		}
 	}
