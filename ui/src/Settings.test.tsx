@@ -2279,3 +2279,53 @@ describe('Settings — plural das outras worktrees (F-0728)', () => {
     expect(screen.getByRole('listitem', { name: 'Dois' }).textContent).toContain(two)
   })
 })
+
+// F-0789 crit. 1: a conferência é um seletor Automático/Manual, e a pergunta é
+// para voltar ao automático, que tira a pessoa.
+describe('Settings — conferência de bug (F-0789)', () => {
+  const check = (value: string) =>
+    key({ id: 'gates.bug_check', title: 'Bug check', type: 'string', default: 'on', enum: ['on', 'off'], scopes: ['project'], value, human_only: true })
+  const load = (value: string) => fetchSettings.mockResolvedValue(fixture({ settings: [check(value)] }))
+
+  beforeEach(() => {
+    window.location.hash = '#/settings'
+    putSetting.mockResolvedValue(fixture())
+  })
+
+  for (const [lang, name, labels] of [
+    ['pt-BR', 'Conferência de bug', ['Automático', 'Manual']],
+    ['en', 'Bug check', ['Automatic', 'Manual']],
+  ] as const) {
+    it(`${lang}: um seletor com os dois rótulos`, async () => {
+      localStorage.setItem('cerne-lang', lang)
+      load('on')
+      render(
+        <I18nProvider>
+          <Settings />
+        </I18nProvider>,
+      )
+      const r = await screen.findByRole('listitem', { name })
+      expect(within(r).getAllByRole('option').map((o) => o.textContent)).toEqual(labels)
+      expect(within(r).queryByRole('checkbox')).toBeNull()
+    })
+  }
+
+  it('passar para manual grava direto, sem pergunta', async () => {
+    load('on')
+    render(<Settings />)
+    const r = await screen.findByRole('listitem', { name: 'Conferência de bug' })
+    fireEvent.change(within(r).getByRole('combobox'), { target: { value: 'off' } })
+    await waitFor(() => expect(putSetting).toHaveBeenCalledWith('gates.bug_check', 'project', 'off'))
+  })
+
+  it('passar para automático pergunta antes', async () => {
+    load('off')
+    render(<Settings />)
+    const r = await screen.findByRole('listitem', { name: 'Conferência de bug' })
+    fireEvent.change(within(r).getByRole('combobox'), { target: { value: 'on' } })
+    expect(putSetting).not.toHaveBeenCalled()
+    const group = within(r).getByRole('group', { name: /agente independente confere/ })
+    fireEvent.click(within(group).getByRole('button', { name: 'Mudar' }))
+    await waitFor(() => expect(putSetting).toHaveBeenCalledWith('gates.bug_check', 'project', 'on'))
+  })
+})

@@ -768,3 +768,26 @@ describe('Kanban — marca do card aprovado já planejado (F-0674)', () => {
     expect(tip).toHaveTextContent('passagem HO-0034 de agent:m-9994a981')
   })
 })
+
+// F-0789 crit. 9: o bug aprovado pela conferência leva um selo próprio, que não
+// é o da aprovação automática.
+describe('Kanban — selo da conferência independente (F-0789)', () => {
+  for (const [lang, label] of [
+    ['pt-BR', 'Aprovada por conferência independente'],
+    ['en', 'Approved by an independent check'],
+  ] as const) {
+    it(`${lang}: o selo no card conferido, e só nele`, async () => {
+      localStorage.setItem('cerne-lang', lang)
+      payload = { ...state(), features: [feature('F-0001', { approved_via: 'check' }), feature('F-0002', { approved_via: 'auto' })] }
+      render(
+        <I18nProvider>
+          <Kanban />
+        </I18nProvider>,
+      )
+      await waitFor(() => expect(cardOf('F-0001')).toBeInTheDocument())
+      expect(cardOf('F-0001')).toHaveTextContent(label)
+      expect(cardOf('F-0001')?.querySelector('.badge-auto')).toBeNull()
+      expect(cardOf('F-0002')).not.toHaveTextContent(label)
+    })
+  }
+})

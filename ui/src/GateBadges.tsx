@@ -9,7 +9,8 @@ import { KIND_NAMES } from './MirrorBadge'
 // owner's accept mode (F-0518) shows too: passing alone is the warning. A card
 // the risk gate holds (F-0521) says why: the reasons are in the title and the
 // accessible name. A card the tracker approved (F-0567) names the issue, with
-// the approval status on hover.
+// the approval status on hover. A bug an independent check approved (F-0789)
+// has its own badge.
 export default function GateBadges({ feature }: { feature: Pick<Feature, 'state' | 'approved_via' | 'approved_status' | 'mirror' | 'accepted_via' | 'accepted_risk' | 'accept_mode' | 'held_risk'> }) {
   const { t } = useT()
   return (
@@ -17,6 +18,7 @@ export default function GateBadges({ feature }: { feature: Pick<Feature, 'state'
       {feature.accept_mode === 'human' && <span className="badge">{t.riskGate.modes.human}</span>}
       {feature.accept_mode === 'auto' && <span className="badge badge-auto">{t.riskGate.modes.auto}</span>}
       {feature.approved_via === 'auto' && <span className="badge badge-auto">{t.kanban.approvedAuto}</span>}
+      {feature.approved_via === 'check' && <span className="badge">{t.kanban.approvedCheck}</span>}
       {feature.approved_via === 'tracker' && feature.mirror && (
         <span className="badge" title={feature.approved_status}>
           {t.kanban.approvedTracker(KIND_NAMES[feature.mirror.kind] ?? feature.mirror.kind, feature.mirror.id)}

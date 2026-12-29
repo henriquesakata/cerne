@@ -2296,3 +2296,25 @@ describe('FeaturePage diagrams in the documents (F-0761)', () => {
     expect(document.querySelector('article.doc pre')).toHaveTextContent('plan')
   })
 })
+
+// F-0789 crit. 9: o selo da conferência no cabeçalho, nos dois idiomas.
+describe('FeaturePage — selo da conferência independente (F-0789)', () => {
+  for (const [lang, label] of [
+    ['pt-BR', 'Aprovada por conferência independente'],
+    ['en', 'Approved by an independent check'],
+  ] as const) {
+    it(`${lang}: o selo, sem o da aprovação automática`, async () => {
+      localStorage.setItem('cerne-lang', lang)
+      const d = detail('approved')
+      payload = { ...d, feature: { ...d.feature, approved_via: 'check' } }
+      render(
+        <I18nProvider>
+          <FeaturePage id="F-0221" />
+        </I18nProvider>,
+      )
+      await screen.findByText('Feature de teste')
+      expect(screen.getByText(label)).toHaveClass('badge')
+      expect(screen.getByText(label)).not.toHaveClass('badge-auto')
+    })
+  }
+})
