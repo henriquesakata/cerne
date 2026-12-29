@@ -41,7 +41,7 @@ func completeSpec(body string) string {
 		body += "\n## " + h + "\n\nN/A.\n"
 	}
 	if _, ok := doccheck.SpecLevel([]byte(body)); !ok { // F-0611: the approve charges the level
-		body += "\n**Nível:** leve\n"
+		body += "\n**Nível:** padrão\n"
 	}
 	return body
 }

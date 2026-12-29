@@ -529,7 +529,7 @@ func riskGauntletOf(repoDir, source string, result []byte, gauntletOn bool) (Ris
 	if gauntletOn && doccheck.BarCriticOnly(spec) {
 		return RiskCheck{Found: "the bar asks for the critic only: no blind comparison"}, "none"
 	}
-	return riskGauntlet(result, gauntletOn)
+	return riskGauntlet(result, gauntletOn, lint.OwesNoRecord(repoDir, source, result))
 }
 
 // riskGauntlet is the second condition (crit. 4): the highest-numbered round
@@ -537,12 +537,12 @@ func riskGauntletOf(repoDir, source string, result []byte, gauntletOn bool) (Ris
 // real bar. A tie, a loss, an exempt bar, a last round with no readable
 // verdict (an older win never stands in for it), no round and the Gauntlet
 // off never hold.
-func riskGauntlet(result []byte, gauntletOn bool) (c RiskCheck, verdict string) {
+func riskGauntlet(result []byte, gauntletOn, owesNone bool) (c RiskCheck, verdict string) {
 	if !gauntletOn {
 		return RiskCheck{Found: "the Gauntlet is off in this project (light mode)"}, "off"
 	}
 	// An exempt bar is recorded as exempt, whatever its alternative rounds say.
-	if lint.GauntletExempt(result) {
+	if owesNone || lint.GauntletExempt(result) {
 		return RiskCheck{Found: "the Gauntlet's bar is exempt (not applicable or waived): no win against a real bar"}, "exempt"
 	}
 	rounds := lint.GauntletRoundList(result)

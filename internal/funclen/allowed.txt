@@ -96,7 +96,7 @@ internal/app/runbookrun.go - RecordRunStep 100
 internal/app/runbookrun.go - StartRun 87
 internal/app/skilllog.go - SkillUsage 69
 internal/app/synonyms.go - synonymPairs 63
-internal/app/transition.go - transitionFeature 569
+internal/app/transition.go - transitionFeature 566
 internal/app/usage.go - Usage 69
 internal/app/work.go - startWorkTx 122
 internal/app/workcosts.go - WorkCosts 83
@@ -175,8 +175,8 @@ internal/cli/showcmd.go showResult renderText 270
 internal/cli/speccmd.go - runSpecCheck 70
 internal/cli/statuscmd.go - runStatus 159
 internal/cli/stdinbody.go - readOptionalBody 62
-internal/cli/transitioncmd.go - runApproveCheck 110
-internal/cli/transitioncmd.go - runTransition 174
+internal/cli/transitioncmd.go - runApproveCheck 95
+internal/cli/transitioncmd.go - runTransition 149
 internal/cli/uicmd.go - joinUI 100
 internal/cli/workcmd.go - runWorkList 65
 internal/cli/workcmd.go - runWorkStart 72

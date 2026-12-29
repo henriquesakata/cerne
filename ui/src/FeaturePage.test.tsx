@@ -805,6 +805,36 @@ describe('FeaturePage roast section (F-0271/F-0277)', () => {
   })
 })
 
+// F-0779: a card that starts without a plan says so where the empty document
+// text would ask the person to write one.
+describe('FeaturePage plan tab of a card that needs no plan (F-0779)', () => {
+  const notRequired = 'Este card começa sem plano. Se quiser um, clique em Editar.'
+  const empty = 'Vazio — clique em Editar para escrever.'
+  // A concluded card has no Edit button to point at.
+  const frozen = 'Este card não precisou de plano.'
+  // F-0779 crit. 10
+  it.each([
+    ['bug', 'B-0001', 'approved', true, notRequired],
+    ['light feature', 'F-0221', 'approved', true, notRequired],
+    ['standard feature', 'F-0221', 'approved', false, empty],
+    ['concluded light feature', 'F-0221', 'done', true, frozen],
+  ] as const)('%s without a plan', async (_, id, state, waived, text) => {
+    const base = detail(state)
+    payload = {
+      ...base,
+      feature: { ...base.feature, id },
+      plan_not_required: waived || undefined,
+      docs_real: { spec: true, plan: false, result: false },
+    }
+    render(<FeaturePage id={id} />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Plano' }))
+    expect(await screen.findByText(text)).toBeInTheDocument()
+    for (const other of [notRequired, empty, frozen].filter((t) => t !== text)) {
+      expect(screen.queryByText(other)).not.toBeInTheDocument()
+    }
+  })
+})
+
 // F-0275: roast do plano — botão próprio (só com plano real), lista de
 // rodadas separada da spec, e badge quando spec OU plano mudaram depois.
 describe('FeaturePage plan roast (F-0275)', () => {

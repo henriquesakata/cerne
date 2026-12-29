@@ -279,6 +279,13 @@ func countOpenClarifications(repoDir string) map[string]int {
 	return open
 }
 
+// planNotRequired reports that the start of card id charges no plan (F-0779).
+// A document set that cannot be read says false: the tab reads as before.
+func planNotRequired(repoDir, id string) bool {
+	docs, err := app.FeatureDocSet(repoDir, id)
+	return err == nil && !domain.NeedsPlan(id, docs.Light)
+}
+
 func handleState(w http.ResponseWriter, repoDir, projDir string) {
 	proj, err := store.LoadProject(repoDir)
 	if err != nil {
@@ -402,15 +409,18 @@ func handleWork(w http.ResponseWriter, repoDir string) {
 
 // featureDetailResponse is the GET /api/features/{id} payload.
 type featureDetailResponse struct {
-	Feature     store.Feature     `json:"feature"`
-	Docs        featureDocs       `json:"docs"`
-	DocsReal    featureDocReal    `json:"docs_real"`    // per-doc: carries real content beyond the scaffold (vs stub)
-	DocsUpdated featureDocTimes   `json:"docs_updated"` // per-doc last-commit time; nil when uncommitted
-	DocsHash    featureDocHashes  `json:"docs_hash"`    // per-doc app.ContentHash, the If-Match of a write (F-0464)
-	Artifacts   []artifact        `json:"artifacts"`
-	InformedBy  []store.Reference `json:"informed_by"` // external sources that motivated this feature
-	Children    []store.Feature   `json:"children"`    // features that decompose this one (epic view)
-	Errata      string            `json:"errata"`      // additive corrections (F-0163); "" when none
+	Feature  store.Feature  `json:"feature"`
+	Docs     featureDocs    `json:"docs"`
+	DocsReal featureDocReal `json:"docs_real"` // per-doc: carries real content beyond the scaffold (vs stub)
+	// PlanNotRequired says the start charges this card no plan (F-0779), so
+	// the empty plan tab says that instead of asking for one.
+	PlanNotRequired bool              `json:"plan_not_required,omitempty"`
+	DocsUpdated     featureDocTimes   `json:"docs_updated"` // per-doc last-commit time; nil when uncommitted
+	DocsHash        featureDocHashes  `json:"docs_hash"`    // per-doc app.ContentHash, the If-Match of a write (F-0464)
+	Artifacts       []artifact        `json:"artifacts"`
+	InformedBy      []store.Reference `json:"informed_by"` // external sources that motivated this feature
+	Children        []store.Feature   `json:"children"`    // features that decompose this one (epic view)
+	Errata          string            `json:"errata"`      // additive corrections (F-0163); "" when none
 	// BaseRefs are the ids of linked bases the documents cite (F-0766).
 	BaseRefs map[string]app.CitedBaseDoc `json:"base_refs,omitempty"`
 	// ActiveWork is this card's active works, as /api/state lists them (F-0674).
@@ -656,7 +666,7 @@ func handleFeatureDetail(w http.ResponseWriter, repoDir, projDir, id string) {
 		dreamed = nil
 	}
 	activeWork := append([]activeWorkItem{}, activeWorkByRef(repoDir)[f.ID]...)
-	writeJSON(w, http.StatusOK, featureDetailResponse{Dreamed: dreamed, ActiveWork: activeWork, RiskDecision: riskDecision, Feature: f, Docs: docs, DocsReal: real, DocsUpdated: updated, DocsHash: hashes, Artifacts: artifacts, InformedBy: informedBy, Children: children, Errata: errata, BaseRefs: app.CitedBaseDocs(projDir, docs.Spec, docs.Plan, docs.Result, errata), SpecChangedAfterApproval: specChanged, ApprovalDelta: delta, DeliveryDelta: dd, SentBack: sb, ApprovalBaselineMissing: app.ApprovalBaselineMissing(repoDir, f), RoastRounds: rounds, PlanRoastRounds: planRounds, ApproveReadiness: readiness, Bar: bar, JudgeQuestion: judgeQuestion, ApproveAdvice: advice, Writes: writes})
+	writeJSON(w, http.StatusOK, featureDetailResponse{Dreamed: dreamed, ActiveWork: activeWork, RiskDecision: riskDecision, Feature: f, Docs: docs, DocsReal: real, PlanNotRequired: planNotRequired(repoDir, id), DocsUpdated: updated, DocsHash: hashes, Artifacts: artifacts, InformedBy: informedBy, Children: children, Errata: errata, BaseRefs: app.CitedBaseDocs(projDir, docs.Spec, docs.Plan, docs.Result, errata), SpecChangedAfterApproval: specChanged, ApprovalDelta: delta, DeliveryDelta: dd, SentBack: sb, ApprovalBaselineMissing: app.ApprovalBaselineMissing(repoDir, f), RoastRounds: rounds, PlanRoastRounds: planRounds, ApproveReadiness: readiness, Bar: bar, JudgeQuestion: judgeQuestion, ApproveAdvice: advice, Writes: writes})
 }
 
 // informedByRefs returns the external references whose Informs backlink targets
