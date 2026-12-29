@@ -757,6 +757,12 @@ function SettingRow({
   // The question a human-only key asks before it leaves its default: a toggle
   // turns on or off, a select changes to the value picked (F-0515).
   const turningOn = pending === true || pending === 'on'
+  // Dropping the stored value is a change too: it asks when the default is the
+  // value this key asks about.
+  const reset = () => {
+    if (asksFor && String(s.default) === asksFor && s.value !== asksFor) setPending(asksFor)
+    else onWrite(ws, () => unsetSetting(s.id, ws))
+  }
   const file = ws === 'project' ? '.cernerc' : 'settings.toml'
   let ask = ''
   if (confirming && !isToggle) {
@@ -1074,7 +1080,7 @@ function SettingRow({
               className="settings-switch"
               aria-describedby={titleId}
               aria-disabled={lock}
-              onClick={busy ? undefined : () => onWrite(ws, () => unsetSetting(s.id, ws))}
+              onClick={busy ? undefined : reset}
             >
               {/* Named when it acts outside the selected scope (critic C10). */}
               {ws === scope ? ts.reset : ts.resetIn(label(ws))}
@@ -1110,7 +1116,7 @@ function SettingRow({
               className="settings-switch"
               aria-describedby={titleId}
               aria-disabled={lock}
-              onClick={busy ? undefined : () => onWrite(ws, () => unsetSetting(s.id, ws))}
+              onClick={busy ? undefined : reset}
             >
               {ts.removeInvalid}
             </button>

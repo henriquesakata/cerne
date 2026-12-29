@@ -2328,4 +2328,16 @@ describe('Settings — conferência de bug (F-0789)', () => {
     fireEvent.click(within(group).getByRole('button', { name: 'Mudar' }))
     await waitFor(() => expect(putSetting).toHaveBeenCalledWith('gates.bug_check', 'project', 'on'))
   })
+
+  // "Redefinir" volta ao padrão, que é o automático: tira a pessoa do mesmo jeito.
+  it('redefinir a partir de manual pergunta antes', async () => {
+    fetchSettings.mockResolvedValue(fixture({ settings: [{ ...check('off'), origin: 'project', stored: { project: 'off' } }] }))
+    render(<Settings />)
+    const r = await screen.findByRole('listitem', { name: 'Conferência de bug' })
+    fireEvent.click(within(r).getByRole('button', { name: 'Redefinir neste escopo' }))
+    expect(unsetSetting).not.toHaveBeenCalled()
+    const group = within(r).getByRole('group', { name: /agente independente confere/ })
+    fireEvent.click(within(group).getByRole('button', { name: 'Mudar' }))
+    await waitFor(() => expect(putSetting).toHaveBeenCalledWith('gates.bug_check', 'project', 'on'))
+  })
 })
