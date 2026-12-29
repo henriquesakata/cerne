@@ -10,7 +10,7 @@ import (
 )
 
 // The judge pack of a Gauntlet round (F-0596) is two events of the feature in
-// the backend's event log, in the style of criticPassEvent. A pack is open
+// the backend's event log, in the style of domain.EventCriticPass. A pack is open
 // from its judgePackEvent until the judgeVerdictEvent that cites it; packs of
 // different pair labels (F-0657) are open at once, and the latest pack of
 // each label counts.

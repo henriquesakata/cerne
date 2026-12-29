@@ -1,10 +1,13 @@
 package app
 
 import (
+	"errors"
 	"strings"
 	"testing"
 
 	"github.com/henriquesakata/cerne/internal/domain"
+	"github.com/henriquesakata/cerne/internal/gauntlet"
+	"github.com/henriquesakata/cerne/internal/project"
 	"github.com/henriquesakata/cerne/internal/store"
 )
 
@@ -54,5 +57,28 @@ func TestStartTaskWithCriticOnlyBar(t *testing.T) {
 				t.Fatalf("start: %v", err)
 			}
 		})
+	}
+}
+
+// complete refuses a critic-only card until a pass of the critic is recorded,
+// by the command that records it, and asks for no section in the result.
+// F-0772 crit. 2, 3
+func TestCompleteCriticOnlyCard(t *testing.T) {
+	repoDir, projDir, _ := newFeatureBackend(t)
+	spec := "# Spec\n\nConteúdo real da spec, sem critérios numerados.\n\n## Verificação\n\n" + criticOnlyBar
+	seedCompletable(t, repoDir, spec, resultBody("", ""))
+	_, err := TransitionFeature(repoDir, projDir, "F-0001", domain.ActionComplete, "", "", nil)
+	if !errors.Is(err, ErrResultIncomplete) || !strings.Contains(err.Error(), "cerne gauntlet critic F-0001 --pass 1") {
+		t.Fatalf("err = %v, want ErrResultIncomplete naming the command", err)
+	}
+	if err := CheckResultRecord(repoDir, reload(t, repoDir, "F-0001"), project.GatesConfig{Gauntlet: "off"}); err != nil {
+		t.Errorf("Gauntlet off charges nothing, got %v", err)
+	}
+	minors := 0
+	if _, err := RecordCriticPass(repoDir, projDir, "F-0001", gauntlet.CriticPass{N: 1, Minors: &minors}); err != nil {
+		t.Fatalf("RecordCriticPass: %v", err)
+	}
+	if _, err := TransitionFeature(repoDir, projDir, "F-0001", domain.ActionComplete, "", "", nil); err != nil {
+		t.Fatalf("complete with a recorded pass: %v", err)
 	}
 }
