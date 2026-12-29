@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -100,8 +99,8 @@ func TestStopCloseoutTextByCardKind(t *testing.T) {
 func checkFeatureText(t *testing.T, id string) {
 	t.Helper()
 	run, _ := closeoutStop(t, id, "sess-"+id)
-	want := "cerne: feature " + id + " is in development as this turn ends. Before stopping, reflect finished tasks in plan.md, accumulate evidence in result.md, and `cerne sync` — the board should show real progress, not the last session's snapshot."
-	if out := run(""); !strings.Contains(out, strconv.Quote(want)[1:len(strconv.Quote(want))-1]) {
-		t.Errorf("feature reminder changed:\n%s", out)
-	}
+	// F-0771: with nothing sent the generic request gives way to what is missing.
+	wantParts(t, run(""), "cerne: feature "+id+" is in development as this turn ends. Before stopping, this is still pending:",
+		"result.md was not sent by this session: reflect finished tasks in plan.md, accumulate the evidence in it and run `cerne sync`",
+		"result document required", "The board should show real progress, not the last session's snapshot.")
 }
