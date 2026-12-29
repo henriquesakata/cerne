@@ -660,9 +660,8 @@ func handleChatRegister(w http.ResponseWriter, r *http.Request, repoDir, projDir
 	author := chatAuthor(projDir, req.Model, req.Provider, servedRemotely(r))
 	f, err := app.CreateFeatureWithSpecBy(repoDir, projDir, req.Title, module, parent, req.Facets, req.Components, req.SpecBody, author)
 	// F-0254: a bad parent degrades to no parent instead of failing the
-	// registration — the refusal happens before anything is written, so the
-	// retry is clean. Only the parent errors qualify; everything else is fatal.
-	// F-0775: only when it is the first problem, so every earlier check passed.
+	// registration; the retry is clean, nothing was written. Only a parent error
+	// that is the first problem qualifies: every earlier check passed (F-0775).
 	if first := app.Refusals(err)[0]; parent != "" && (errors.Is(first, app.ErrParentNotFound) || errors.Is(first, app.ErrParentTerminal)) {
 		warning = fmt.Sprintf("registered without parent %s: %v", parent, err)
 		f, err = app.CreateFeatureWithSpecBy(repoDir, projDir, req.Title, module, "", req.Facets, req.Components, req.SpecBody, author)

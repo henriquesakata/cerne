@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -77,22 +78,64 @@ func newHookGauntletRuleCmd() *cobra.Command {
 	}
 }
 
-// sessionDocsLang is the project's documentation language for the session
-// text, or "" when it cannot be resolved (no clone yet, a foreign clone, no
-// project.json): the hooks fail open, so the text then stays neutral (F-0475).
-func sessionDocsLang(cfg project.Config, projDir string) doclang.Lang {
+// sessionProject is the project's backend clone and its project.json for the
+// session text; ok is false when they cannot be resolved (no clone yet, a
+// foreign clone, no project.json): the hooks fail open.
+func sessionProject(cfg project.Config, projDir string) (string, store.Project, bool) {
 	cacheDir, err := project.CacheDir(cfg.ProjectID)
 	if err != nil {
-		return ""
+		return "", store.Project{}, false
 	}
 	repoDir, err := guardedRepoDir(cacheDir, cfg, projDir)
 	if err != nil {
-		return ""
+		return "", store.Project{}, false
 	}
-	if _, err := store.LoadProject(repoDir); err != nil {
+	p, err := store.LoadProject(repoDir)
+	return repoDir, p, err == nil
+}
+
+// sessionDocsLang is the project's documentation language for the session
+// text, or "" when it cannot be resolved: the text then stays neutral (F-0475).
+func sessionDocsLang(cfg project.Config, projDir string) doclang.Lang {
+	repoDir, _, ok := sessionProject(cfg, projDir)
+	if !ok {
 		return ""
 	}
 	return store.DocsLanguage(repoDir)
+}
+
+// sessionModules is the project's modules, none when they cannot be read.
+func sessionModules(cfg project.Config, projDir string) []string {
+	_, p, _ := sessionProject(cfg, projDir)
+	return p.Modules
+}
+
+// newHookModuleRulesCmd filters, for Claude Code's SessionStart script, the
+// rules it built on stdin into the ones that name the project's modules
+// (F-0775). Outside a project the text comes back as it went in.
+func newHookModuleRulesCmd() *cobra.Command {
+	return &cobra.Command{
+		Use:    "module-rules",
+		Short:  "SessionStart plumbing: name the project's modules in the rules on stdin (F-0775)",
+		Hidden: true,
+		Args:   cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			rules, err := io.ReadAll(cmd.InOrStdin())
+			if err != nil {
+				return nil // the script keeps its own text
+			}
+			dir := os.Getenv("CLAUDE_PROJECT_DIR")
+			if dir == "" {
+				dir, _ = os.Getwd()
+			}
+			var modules []string
+			if cfg, projDir, err := project.LoadConfig(dir); err == nil {
+				modules = sessionModules(cfg, projDir)
+			}
+			fmt.Fprint(cmd.OutOrStdout(), hooks.WithModules(string(rules), modules))
+			return nil
+		},
+	}
 }
 
 // newHookCommandNamesCmd prints the two-line "cerne commands (names only)" block for Claude Code's
@@ -372,7 +415,7 @@ func runHookSessionContext(cmd *cobra.Command, format string) {
 		work = activeWorkLines(cfg.ProjectID)
 	}
 	var parts app.HookParts // F-0668: what each piece weighs, before they are joined
-	text := hooks.SessionRules(cfg.Gates.GauntletEnabled(), sessionDocsLang(cfg, projDir), project.KnowledgeMode(projDir)) + linkedNoteRule(projDir)
+	text := hooks.WithModules(hooks.SessionRules(cfg.Gates.GauntletEnabled(), sessionDocsLang(cfg, projDir), project.KnowledgeMode(projDir)), sessionModules(cfg, projDir)) + linkedNoteRule(projDir)
 	parts.Rules = len(text)
 	if guideLine != "" {
 		text += "\n\n" + guideLine
