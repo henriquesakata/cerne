@@ -54,7 +54,8 @@ func newGauntletArtifactCmd() *cobra.Command {
 			"and --evidence <file> (repeatable) adds runtime output, whole, in its own fence before the diff. " +
 			"--ref <branch> reads that branch instead of HEAD, so the bundle is built from any checkout. " +
 			"With passes recorded by 'cerne gauntlet pass', the criteria fence carries the notes of every pass in place of the deviations, " +
-			"and from two passes on a DELTA fence (the diff since the head of the pass before the last, or since --since) comes before the full diff.",
+			"and from two passes on a DELTA fence (the diff since the head of the pass before the last, or since --since) comes before the full diff. " +
+			"Every fix recorded by 'cerne gauntlet critic' is listed in its own fence, for the critic to confirm the whole scenario is gone.",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return runGauntletArtifact(cmd, dir, args[0], base, notes, out, ref, since, excludes, evidence, commits)
@@ -110,19 +111,13 @@ func runGauntletArtifact(cmd *cobra.Command, dir, id, base, notesPath, outPath, 
 		}
 		notes = string(b)
 	}
-	var evidence []gauntlet.Evidence
-	for _, p := range evidencePaths {
-		b, err := os.ReadFile(p)
-		if err != nil {
-			return fmt.Errorf("reading --evidence: %w", err)
-		}
-		name := filepath.Base(p)
-		for i, e := range evidence {
-			if e.Name == name {
-				return fmt.Errorf("%w: %s and %s", errGauntletEvidenceName, evidencePaths[i], p)
-			}
-		}
-		evidence = append(evidence, gauntlet.Evidence{Name: name, Body: string(b)})
+	evidence, err := readEvidence(evidencePaths)
+	if err != nil {
+		return err
+	}
+	passes, err := app.CriticPasses(ctx.repoDir, id)
+	if err != nil {
+		return err
 	}
 	diff, files, mode, err := readArtifactDiff(cmd, ctx, id, base, ref, excludes, byCommits)
 	if err != nil {
@@ -160,6 +155,7 @@ func runGauntletArtifact(cmd *cobra.Command, dir, id, base, notesPath, outPath, 
 	}
 	text, err := gauntlet.Assemble(gauntlet.Input{
 		History:   history,
+		Passes:    passes,
 		Delta:     delta,
 		DeltaFrom: shown,
 		DeltaTo:   deltaTo,
@@ -195,6 +191,25 @@ func runGauntletArtifact(cmd *cobra.Command, dir, id, base, notesPath, outPath, 
 	fmt.Fprintf(cmd.ErrOrStderr(), "cerne: gauntlet artifact for %s → %s (%d bytes; %s, excluded: %s%s)\n",
 		id, outPath, len(text), mode, strings.Join(append([]string{"ui/dist", "docs.lock"}, excludes...), ", "), evNote)
 	return nil
+}
+
+// readEvidence reads each --evidence file; two of one name would share a fence.
+func readEvidence(paths []string) ([]gauntlet.Evidence, error) {
+	var evidence []gauntlet.Evidence
+	for _, p := range paths {
+		b, err := os.ReadFile(p)
+		if err != nil {
+			return nil, fmt.Errorf("reading --evidence: %w", err)
+		}
+		name := filepath.Base(p)
+		for i, e := range evidence {
+			if e.Name == name {
+				return nil, fmt.Errorf("%w: %s and %s", errGauntletEvidenceName, paths[i], p)
+			}
+		}
+		evidence = append(evidence, gauntlet.Evidence{Name: name, Body: string(b)})
+	}
+	return evidence, nil
 }
 
 // readArtifactDiff is the bundle's diff, the files it created or enlarged and
@@ -452,7 +467,7 @@ func gauntletResultSlot(projDir, id string) (string, error) {
 }
 
 var (
-	errGauntletCriticFlags  = errors.New("--fixed, --refuted and --limit describe a pass: give --pass and --majors too")
+	errGauntletCriticFlags  = errors.New("--fixed, --refuted, --limit and their --minor- forms describe a pass: give --pass, --majors and --minors too")
 	errGauntletNoCriticPass = errors.New("no critic pass recorded")
 )
 
@@ -460,31 +475,42 @@ func newGauntletCriticCmd() *cobra.Command {
 	var dir string
 	var noPush bool
 	var p gauntlet.CriticPass
+	var minors int
 	cmd := &cobra.Command{
 		Use:   "critic <id>",
 		Short: "Record a pass of the critic and rewrite the critic line of the result",
 		Long: "Pulls the backend, records one pass of the critic in it at once (a gauntlet.critic_pass event of the feature), then rewrites " +
 			"the critic findings line under '## Gauntlet' of the result in .docs/ from every pass recorded and sends that result (only it); " +
 			"a pull conflict stops it before anything is recorded. --no-push skips the pull and the send: the line stays in .docs/ until 'cerne push'. " +
-			"--pass N --majors M takes one --fixed, --refuted or --limit per major, each with its text: what was fixed, " +
-			"the file:line that refutes it, or where the limit is documented; a count that does not add up to --majors is refused. " +
+			"--pass N --majors M --minors K takes one --fixed, --refuted or --limit per major and one --minor-fixed, --minor-refuted " +
+			"or --minor-limit per minor (blocker and important findings are majors, low ones are minors), each with its text; " +
+			"a count that does not add up is refused. A fix reads '<the finding's whole scenario>; <the fix> | proof: <proof>', " +
+			"the proof a file:line or 'ran: <command> -> <what it showed>'; only the form is checked. A refutation names the file:line " +
+			"that refutes it, a limit what still happens. " +
 			"Recording a pass number again replaces it. Without --pass, the line is rewritten from the passes already recorded. " +
 			"Words follow the project's documentation language.",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			record := cmd.Flags().Changed("pass")
-			if !record && len(p.Fixed)+len(p.Refuted)+len(p.Limits) > 0 {
+			if !record && len(p.Fixed)+len(p.Refuted)+len(p.Limits)+len(p.MinorFixed)+len(p.MinorRefuted)+len(p.MinorLimits) > 0 {
 				return errGauntletCriticFlags
+			}
+			if record {
+				p.Minors = &minors
 			}
 			return runGauntletCritic(cmd, dir, args[0], record, noPush, p)
 		},
 	}
 	cmd.Flags().IntVar(&p.N, "pass", 0, "the pass number (the round it belongs to); without it, only rewrite the line")
 	cmd.Flags().IntVar(&p.Majors, "majors", 0, "the majors the critic found in the pass")
-	cmd.Flags().StringArrayVar(&p.Fixed, "fixed", nil, "a major fixed, in a few words (repeatable, one per major)")
+	cmd.Flags().StringArrayVar(&p.Fixed, "fixed", nil, "a major fixed: '<scenario>; <fix> | proof: <proof>' (repeatable, one per major)")
 	cmd.Flags().StringArrayVar(&p.Refuted, "refuted", nil, "a major refuted, with the file:line that refutes it (repeatable)")
 	cmd.Flags().StringArrayVar(&p.Limits, "limit", nil, "a major accepted as a documented limit, and where (repeatable)")
-	cmd.MarkFlagsRequiredTogether("pass", "majors")
+	cmd.Flags().IntVar(&minors, "minors", 0, "the minors the critic found in the pass (0 when none)")
+	cmd.Flags().StringArrayVar(&p.MinorFixed, "minor-fixed", nil, "a minor fixed, in the form of --fixed (repeatable, one per minor)")
+	cmd.Flags().StringArrayVar(&p.MinorRefuted, "minor-refuted", nil, "a minor refuted, with the file:line that refutes it (repeatable)")
+	cmd.Flags().StringArrayVar(&p.MinorLimits, "minor-limit", nil, "a minor accepted as a limit, in one line with the reason (repeatable)")
+	cmd.MarkFlagsRequiredTogether("pass", "majors", "minors")
 	cmd.Flags().BoolVar(&noPush, "no-push", false, "write the line in .docs/ only: no pull before, no send after")
 	cmd.Flags().StringVar(&dir, "dir", "", "project directory (defaults to cwd)")
 	_ = cmd.Flags().MarkHidden("dir")
@@ -792,7 +818,7 @@ func newGauntletLogCmd() *cobra.Command {
 		Use:   "log <id>",
 		Short: "List the critic passes recorded for a feature and the judge's rounds of its result",
 		Long: "Lists each pass recorded by 'cerne gauntlet pass' (number, date, short sha and its notes, indented; " +
-			"with the counts of 'cerne gauntlet critic' when that pass number has them), then the rounds read from the result. " +
+			"with the counts of 'cerne gauntlet critic' when that pass number has them, majors and minors), then the rounds read from the result. " +
 			"--json prints the same. Read-only; a finished feature is accepted.",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -810,11 +836,46 @@ type gauntletLogCritic struct {
 	Fixed   int `json:"fixed"`
 	Refuted int `json:"refuted"`
 	Limits  int `json:"limits"`
+	// nil for a pass recorded without minors: null, never zero.
+	Minors       *int `json:"minors"`
+	MinorFixed   *int `json:"minor_fixed"`
+	MinorRefuted *int `json:"minor_refuted"`
+	MinorLimits  *int `json:"minor_limits"`
+}
+
+func logCritic(p gauntlet.CriticPass) *gauntletLogCritic {
+	c := &gauntletLogCritic{Majors: p.Majors, Fixed: len(p.Fixed), Refuted: len(p.Refuted), Limits: len(p.Limits), Minors: p.Minors}
+	if p.Minors != nil {
+		fixed, refuted, limits := len(p.MinorFixed), len(p.MinorRefuted), len(p.MinorLimits)
+		c.MinorFixed, c.MinorRefuted, c.MinorLimits = &fixed, &refuted, &limits
+	}
+	return c
+}
+
+func (c gauntletLogCritic) String() string {
+	severity := func(n int, noun string, fixed, refuted, limits int) string {
+		return fmt.Sprintf("%s (%d fixed, %d refuted, %d limits)", plural(n, noun), fixed, refuted, limits)
+	}
+	minors := "minors: no record"
+	if c.Minors != nil {
+		minors = severity(*c.Minors, "minor", *c.MinorFixed, *c.MinorRefuted, *c.MinorLimits)
+	}
+	return severity(c.Majors, "major", c.Fixed, c.Refuted, c.Limits) + "; " + minors
 }
 
 type gauntletLogPass struct {
 	store.GauntletPass
 	Critic *gauntletLogCritic `json:"critic,omitempty"`
+}
+
+// emptyLog says which passes the log lists, so that a card with only critic
+// passes does not read as if they were lost.
+func emptyLog(id string, criticPasses int) string {
+	s := id + " has no pass of 'cerne gauntlet pass' recorded and no round in its result"
+	if criticPasses > 0 {
+		s += fmt.Sprintf("; 'cerne gauntlet critic' recorded %d, listed here only with the notes of 'cerne gauntlet pass'", criticPasses)
+	}
+	return s
 }
 
 func runGauntletLog(cmd *cobra.Command, dir, id string, asJSON bool) error {
@@ -841,7 +902,7 @@ func runGauntletLog(cmd *cobra.Command, dir, id string, asJSON bool) error {
 		lp := gauntletLogPass{GauntletPass: p}
 		for _, c := range counts {
 			if c.N == p.N {
-				lp.Critic = &gauntletLogCritic{c.Majors, len(c.Fixed), len(c.Refuted), len(c.Limits)}
+				lp.Critic = logCritic(c)
 			}
 		}
 		passes = append(passes, lp)
@@ -861,12 +922,12 @@ func runGauntletLog(cmd *cobra.Command, dir, id string, asJSON bool) error {
 		}{id, passes, rounds})
 	}
 	if len(passes) == 0 && len(rounds) == 0 {
-		fmt.Fprintf(w, "%s has no pass recorded and no round in its result\n", id)
+		fmt.Fprintln(w, emptyLog(id, len(counts)))
 	}
 	for _, p := range passes {
 		fmt.Fprintf(w, "Pass %d  %s  %s\n", p.N, p.At, short(p.Head))
 		if c := p.Critic; c != nil {
-			fmt.Fprintf(w, "  critic: %s (%d fixed, %d refuted, %d limits)\n", plural(c.Majors, "major"), c.Fixed, c.Refuted, c.Limits)
+			fmt.Fprintf(w, "  critic: %s\n", c)
 		}
 		for _, l := range strings.Split(strings.TrimRight(p.Notes, "\n"), "\n") {
 			fmt.Fprintf(w, "    %s\n", l)

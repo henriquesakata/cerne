@@ -105,7 +105,7 @@ func TestGauntletArtifactHistory(t *testing.T) { // F-0594 crit. 4, 5, 7
 	recordPass(t, projDir, "nota da um\n")
 	if b, _, err := artifactOut(t, projDir); err != nil || strings.Contains(b, "=== DELTA") ||
 		!strings.Contains(b, "## Histórico das passadas") || !strings.Contains(b, "### Passada 1 ("+h1[:7]+")") ||
-		!strings.Contains(b, "Não reporte de novo um achado que já tem destino, salvo se o DELTA o reabrir.") {
+		!strings.Contains(b, "Só não reporte de novo um achado refutado ou aceito como limite, salvo se o DELTA o reabrir.") {
 		t.Errorf("one pass: err=%v\n%s", err, b)
 	}
 	h2 := commitFile(t, projDir, "a.go")
@@ -186,7 +186,7 @@ func TestGauntletLog(t *testing.T) { // F-0594 crit. 9
 	}
 	h1 := strings.TrimSpace(gitIn(t, projDir, "rev-parse", "HEAD"))
 	recordPass(t, projDir, "linha um\nlinha dois\n")
-	if _, err := app.RecordCriticPass(repoDir, projDir, "F-0001", gauntlet.CriticPass{N: 1, Majors: 1, Fixed: []string{"x"}}); err != nil {
+	if _, err := app.RecordCriticPass(repoDir, projDir, "F-0001", gauntlet.CriticPass{N: 1, Majors: 1, Fixed: []string{provedFix}}); err != nil {
 		t.Fatal(err)
 	}
 	os.WriteFile(filepath.Join(repoDir, "content", "features", "F-0001", "result.md"), []byte("## Gauntlet\n\nRodada 1 — vitória: \"ok\"\n"), 0o644)
