@@ -69,7 +69,7 @@ internal/app/mirror.go - MirrorFeature 71
 internal/app/mirror.go - syncMirror 117
 internal/app/movebackend.go - MoveBackend 100
 internal/app/nextstep.go - NextStep 149
-internal/app/note.go - createNoteLocked 83
+internal/app/note.go - createNoteLocked 77
 internal/app/note.go - writeSuccessor 119
 internal/app/noteharvest.go - ListHarvest 89
 internal/app/noteharvest.go - parseMemoryItem 63
@@ -151,11 +151,11 @@ internal/cli/learningscmd.go - runFeatureLearnings 70
 internal/cli/linkscmd.go - runLinksSuggest 114
 internal/cli/lintcmd.go - runLint 179
 internal/cli/mcpcmd.go - newMCPCmd 85
-internal/cli/nextcmd.go - runNext 385
+internal/cli/nextcmd.go - runNext 381
 internal/cli/nextdoses.go - doseCommand 125
 internal/cli/notecheckcmd.go - newNoteCheckCmd 70
-internal/cli/notecmd.go - runNoteList 133
-internal/cli/notecmd.go - runNoteShow 114
+internal/cli/notecmd.go - runNoteList 129
+internal/cli/notecmd.go - runNoteShow 110
 internal/cli/notecmd.go - runNoteSupersede 83
 internal/cli/noteharvest.go - newNoteHarvestCmd 119
 internal/cli/prelint.go - stagedLintRoot 64
@@ -273,10 +273,10 @@ internal/server/chat.go - handleChat 178
 internal/server/chat.go - handleChatRegister 80
 internal/server/chattools.go - decodeTyped 62
 internal/server/roast.go - handleRoast 102
-internal/server/routes.go - dataRoutes 411
+internal/server/routes.go - dataRoutes 401
 internal/server/server.go - handleFeatureDetail 135
 internal/server/server.go - handleGenerateDiagram 80
-internal/server/server.go - handleState 66
+internal/server/server.go - handleState 62
 internal/server/uimulti.go - NewUIMultiHost 127
 internal/skills/providers.go - writePointer 71
 internal/stats/process.go - computeRework 85
