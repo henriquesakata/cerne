@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"time"
 
@@ -137,10 +138,19 @@ var EndlessCommands = map[string]bool{
 	"cerne ui":           true,
 }
 
+// ranUntilStopped tells whether c's time is how long someone let it run: an
+// endless command, but room read only when a flag told it to wait for messages.
+func ranUntilStopped(c CallRecord) bool {
+	if c.Command == "room read" {
+		return slices.Contains(c.Flags, "follow") || slices.Contains(c.Flags, "once")
+	}
+	return EndlessCommands["cerne "+c.Command]
+}
+
 // addSpent sums a call's time and bytes on its command and on the card. A call
 // with no time was logged before the measure: it is counted as left out.
 func addSpent(out *cost.CerneUse, c CallRecord) {
-	if c.Background || EndlessCommands["cerne "+c.Command] {
+	if c.Background || ranUntilStopped(c) {
 		return
 	}
 	if out.ByCommand == nil {

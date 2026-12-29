@@ -105,3 +105,18 @@ func TestCerneUseLeavesBackgroundCallsOut(t *testing.T) {
 		t.Fatalf("calls = %d, by command = %+v, total = %+v, unmeasured = %d", got.Calls, got.ByCommand, got.Total, got.Unmeasured)
 	}
 }
+
+// F-0781 crit. 5: room read answers at once unless told to wait, so only then
+// is it out; feature wait is out however it was called.
+func TestCerneUseCountsOneShotRoomRead(t *testing.T) {
+	got := timedLog(t,
+		CallRecord{Command: "room read", Millis: 20, Bytes: 900, Flags: []string{"since"}},
+		CallRecord{Command: "room read", Millis: 600_000, Bytes: 1, Flags: []string{"follow"}},
+		CallRecord{Command: "room read", Millis: 600_000, Bytes: 1, Flags: []string{"once", "since"}},
+		CallRecord{Command: "feature wait", Millis: 600_000, Flags: []string{"for"}},
+	)
+	want := map[string]cost.CerneCommand{"room read": {Calls: 1, CerneSpent: spent(20, 900)}}
+	if !reflect.DeepEqual(got.ByCommand, want) || !reflect.DeepEqual(got.Total, spent(20, 900)) {
+		t.Fatalf("by command = %+v, total = %+v", got.ByCommand, got.Total)
+	}
+}
