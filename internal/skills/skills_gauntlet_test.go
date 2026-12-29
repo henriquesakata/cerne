@@ -157,3 +157,19 @@ func TestCerneAuthoringDocumentsEveryFinding(t *testing.T) { // F-0788 crit. 6
 		t.Error("skill still leaves the minors out of the count")
 	}
 }
+
+// The proof is one place, a case that remains has a rule, and the hand-written
+// template shows the line as cerne writes it now.
+func TestCerneAuthoringDocumentsOneProof(t *testing.T) { // F-0788 crit. 6
+	c := fullAuthoring(t)
+	for rule, sub := range map[string]string{
+		"one place":      "The proof is one place: one `file:line` with nothing after it, or one `ran:`; name a second place or a caveat before `| proof:`.",
+		"remaining case": "If the case that remains is in the scenario the critic described, the finding is a limit, not fixed; if it is not, the finding is fixed and what remains is said in the fix text, before the proof.",
+		"template en":    "accepted as a limit <…>; minors: <m> in <k> passes (r1 <m>, …) — fixed <…>; refuted <…>; accepted as a limit <…>",
+		"template pt-BR": "aceitos como limite <…>; menores: <m> em <k> passadas (r1 <m>, …) — corrigidos <…>; refutados <…>; aceitos como limite <…>",
+	} {
+		if !strings.Contains(c, sub) {
+			t.Errorf("%s: skill missing %q", rule, sub)
+		}
+	}
+}

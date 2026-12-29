@@ -42,7 +42,7 @@ Three roles, three separate agents. Keeping them separate *is* the protocol — 
 
 Every critic finding gets an explicit disposition, on the record: **corrected**, **refuted with evidence** (the existing code already handles it — name the `file:line`), or **accepted as a documented limit** (a declared debt or a follow-up feature). "Considered" is not a disposition; a finding that quietly disappears is a defect you chose to ship.
 
-Every finding means the minors too. The proof of a fix reproduces the whole scenario the critic described, not only its main case. A partial fix is not **corrected**: record it as a limit, with what was fixed and what still happens. A minor may be accepted as a limit in one line, with the reason, without having to fix it. When the critic grades `blocker`, `important` and `low`, the first two are majors and the last is a minor.
+Every finding means the minors too. The proof of a fix reproduces the whole scenario the critic described, not only its main case. A partial fix is not **corrected**: record it as a limit, with what was fixed and what still happens. A minor may be accepted as a limit in one line, with the reason, without having to fix it. When the critic grades `blocker`, `important` and `low`, the first two are majors and the last is a minor. The proof is one place: one `file:line` with nothing after it, or one `ran:`; name a second place or a caveat before `| proof:`. If the case that remains is in the scenario the critic described, the finding is a limit, not fixed; if it is not, the finding is fixed and what remains is said in the fix text, before the proof.
 
 A finding about the shape of the code gets a disposition like any other (a method or function that joins several steps, a class or module that mixes responsibilities, repetition). Fixing one finding must not cost the shape in silence: a fix the critic asked for that leaves the shape worse is written down in that pass's notes (`cerne gauntlet pass F-NNNN --notes <file>`).
 
@@ -58,11 +58,11 @@ Then record the loop under its own heading, one line per round:
 ## Gauntlet
 Bar: <reference + access>
 Round <n> — <win|loss|tie>: "<short quote of the judge's verdict>"
-Critic findings: <n> — fixed <…>; refuted <… with file:line>; accepted as a limit <…>
+Critic findings: <n> majors in <k> passes (r1 <n>, …) — fixed <…>; refuted <… with file:line>; accepted as a limit <…>; minors: <m> in <k> passes (r1 <m>, …) — fixed <…>; refuted <…>; accepted as a limit <…>
 
 Barra: <referência + acesso>
 Rodada <n> — <vitória|derrota|empate>: "<citação curta do veredito do juiz>"
-Achados do crítico: <n> — corrigidos <…>; refutados <… com file:line>; aceitos como limite <…>
+Achados do crítico: <n> graves em <k> passadas (r1 <n>, …) — corrigidos <…>; refutados <… com file:line>; aceitos como limite <…>; menores: <m> em <k> passadas (r1 <m>, …) — corrigidos <…>; refutados <…>; aceitos como limite <…>
 ```
 
 The quoted verdict is what makes the record checkable at the human `accept` gate: a Gauntlet section with no quoted verdict per round and no disposition per finding cannot be told apart from a loop that never ran.
