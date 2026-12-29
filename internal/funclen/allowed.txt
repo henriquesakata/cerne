@@ -22,7 +22,7 @@ internal/app/component.go - ComponentUsage 68
 internal/app/context.go - linkedTo 65
 internal/app/context.go - taskContext 74
 internal/app/context.go TaskPack Text 85
-internal/app/context.go task neighbourhood 211
+internal/app/context.go task neighbourhood 178
 internal/app/costs.go - Costs 89
 internal/app/dashboard.go - dashCards 99
 internal/app/dashboardbase.go - dashBase 70

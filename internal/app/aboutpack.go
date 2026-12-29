@@ -3,6 +3,7 @@ package app
 import (
 	"cmp"
 	"errors"
+	"fmt"
 	"maps"
 	"slices"
 	"strings"
@@ -17,6 +18,14 @@ import (
 type AboutRequest struct {
 	RepoDir, DBPath string
 	Questions       []string
+	// Files are paths relative to the project root, slash-separated; Covered
+	// the notes a check enforces (CoveredNotes), left out of their block.
+	Files   []string
+	Covered map[string]bool
+	// Bases and Notices are those of OpenBases.
+	Bases   []Base
+	Notices []string
+	Budget  int
 }
 
 // AboutItem is one note, decision or runbook of the package, under the question
@@ -29,6 +38,9 @@ type AboutItem struct {
 	Summary    string `json:"summary,omitempty"`
 	Unreviewed bool   `json:"unreviewed,omitempty"`
 	Question   string `json:"question,omitempty"`
+	Why        string `json:"why,omitempty"`             // the trigger or cited path that brought a file's note
+	Base       string `json:"base,omitempty"`            // the linked base it comes from
+	Partial    bool   `json:"covered_in_part,omitempty"` // of a base's line
 	pos        int    // its place in the question's answer
 }
 
@@ -52,6 +64,17 @@ type AboutCard struct {
 type AboutPack struct {
 	Questions []AboutQuestion `json:"questions"`
 	Cards     []AboutCard     `json:"cards,omitempty"`
+	// Files are the notes tied to the files given, apart from the answers.
+	Files         []AboutItem `json:"files,omitempty"`
+	Covered       []string    `json:"covered,omitempty"`
+	Linked        []AboutItem `json:"linked,omitempty"`
+	LinkedNotices []string    `json:"linked_notices,omitempty"`
+	Budget        int         `json:"budget"`
+	// Omitted counts, per part, what the budget cut.
+	Omitted map[string]int `json:"omitted,omitempty"`
+	// Failed are the bases whose copy could not be searched, for
+	// MarkFailedIndexes.
+	Failed []BaseGroup `json:"-"`
 }
 
 // The cuts of the package.
@@ -90,7 +113,170 @@ func AboutContext(r AboutRequest) (AboutPack, error) {
 	if err := errors.Join(errs...); err != nil {
 		return AboutPack{}, err
 	}
-	return AboutPack{Questions: aboutQuestions(r.RepoDir, questions, found), Cards: aboutCards(r.RepoDir, found)}, nil
+	p := AboutPack{Questions: aboutQuestions(r.RepoDir, questions, found), Cards: aboutCards(r.RepoDir, found),
+		Budget: r.Budget}
+	if p.Budget <= 0 {
+		p.Budget = DefaultContextBudget
+	}
+	if err := p.addFiles(r); err != nil {
+		return AboutPack{}, err
+	}
+	p.addLinked(r.Bases, r.Notices, questions)
+	p.fit()
+	return p, nil
+}
+
+// addFiles lists the notes tied to the files of r, as ring (b) of the task
+// package does, without those a question listed already.
+func (p *AboutPack) addFiles(r AboutRequest) error {
+	if len(r.Files) == 0 {
+		return nil
+	}
+	notes, err := store.LoadAllNotes(r.RepoDir)
+	if err != nil {
+		return err
+	}
+	byID := map[string]store.Note{}
+	for _, n := range notes {
+		byID[n.ID] = n
+	}
+	listed := map[string]bool{}
+	for _, q := range p.Questions {
+		for _, it := range q.Items {
+			listed[it.ID] = true
+		}
+	}
+	for _, h := range pathHits(r.DBPath, notes, r.Files) {
+		n := byID[h.id]
+		switch {
+		case n.State != domain.NoteActive || listed[h.id]:
+		case r.Covered[h.id]:
+			p.Covered = append(p.Covered, h.id)
+		default:
+			p.Files = append(p.Files, AboutItem{ID: n.ID, Kind: "note", Title: plainLine(n.Title), State: string(n.State),
+				Summary: plainLine(n.Gist), Unreviewed: NoteUnreviewed(r.RepoDir, n), Why: h.why})
+		}
+	}
+	return nil
+}
+
+// addLinked puts one line of each linked base, at most linkedLines, and says
+// which bases were not consulted.
+func (p *AboutPack) addLinked(bases []Base, notices, questions []string) {
+	if len(bases) == 0 {
+		p.LinkedNotices = notices
+		return
+	}
+	groups := make([][]BaseGroup, len(questions))
+	var wg sync.WaitGroup
+	for i, q := range questions {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			groups[i] = SearchBases(bases, q, -1, -1)
+		}()
+	}
+	wg.Wait()
+	for _, b := range bases {
+		var best *AboutItem
+		for i, q := range questions {
+			g, ok := groupOf(groups[i], b.Name)
+			if !ok {
+				continue
+			}
+			if g.Notice != "" && !slices.Contains(p.LinkedNotices, g.Notice) {
+				p.LinkedNotices = append(p.LinkedNotices, g.Notice)
+				if g.Failed {
+					p.Failed = append(p.Failed, g)
+				}
+			}
+			at := slices.IndexFunc(g.Items, func(r index.EntityResult) bool { return slices.Contains(aboutKinds, r.Kind) })
+			if at < 0 || best != nil && (!best.Partial || !g.Covers) {
+				continue
+			}
+			it := baseAboutItem(b, g.Items[at])
+			it.Question, it.Partial = q, !g.Covers
+			best = &it
+		}
+		if best != nil && len(p.Linked) < linkedLines {
+			p.Linked = append(p.Linked, *best)
+		}
+	}
+}
+
+// groupOf is the group of base name.
+func groupOf(groups []BaseGroup, name string) (BaseGroup, bool) {
+	i := slices.IndexFunc(groups, func(g BaseGroup) bool { return g.Base == name })
+	if i < 0 {
+		return BaseGroup{}, false
+	}
+	return groups[i], true
+}
+
+// baseAboutItem is a result of a linked base as a line: its texts come from
+// outside the project and name the base's ids.
+func baseAboutItem(b Base, r index.EntityResult) AboutItem {
+	own := r
+	own.EntityID = strings.TrimPrefix(r.EntityID, b.Name+":")
+	it := aboutItem(b.RepoDir, own)
+	it.ID, it.Base, it.Title, it.Summary = r.EntityID, b.Name, r.Title, baseLine(b.Name, it.Summary)
+	return it
+}
+
+// fit cuts from the end until the text fits the budget: the linked lines, the
+// cards, the file notes, then the answers. The questions, and what says nothing
+// answers one, never leave.
+func (p *AboutPack) fit() {
+	for len(p.Text()) > p.Budget*4 && p.cutOne() {
+	}
+}
+
+// cutOne leaves out one line and counts it; false when nothing is left to cut.
+func (p *AboutPack) cutOne() bool {
+	if p.Omitted == nil {
+		p.Omitted = map[string]int{}
+	}
+	switch {
+	case len(p.Linked) > 0:
+		p.Linked, p.Omitted["linked"] = p.Linked[:len(p.Linked)-1], p.Omitted["linked"]+1
+	case len(p.Cards) > 0:
+		p.Cards, p.Omitted["cards"] = p.Cards[:len(p.Cards)-1], p.Omitted["cards"]+1
+	case len(p.Files) > 0:
+		p.Files, p.Omitted["files"] = p.Files[:len(p.Files)-1], p.Omitted["files"]+1
+	default:
+		return p.cutAnswer()
+	}
+	return true
+}
+
+// cutAnswer leaves out the weakest answer: of a question covered in part
+// first, then the one placed worst in its question.
+func (p *AboutPack) cutAnswer() bool {
+	worst := -1
+	for q, a := range p.Questions {
+		if len(a.Items) == 0 {
+			continue
+		}
+		if worst < 0 {
+			worst = q
+			continue
+		}
+		w := p.Questions[worst]
+		if a.Partial && !w.Partial || a.Partial == w.Partial && a.Items[len(a.Items)-1].pos >= w.Items[len(w.Items)-1].pos {
+			worst = q
+		}
+	}
+	if worst < 0 {
+		return false
+	}
+	items := p.Questions[worst].Items
+	id := items[len(items)-1].ID
+	p.Questions[worst].Items = items[:len(items)-1]
+	for q := range p.Questions { // no question points at a line that left
+		p.Questions[q].Elsewhere = slices.DeleteFunc(p.Questions[q].Elsewhere, func(e string) bool { return e == id })
+	}
+	p.Omitted["answers"]++
+	return true
 }
 
 // distinctLines is each text on one line, the repeated ones once.
@@ -230,13 +416,74 @@ func (p AboutPack) Text() string {
 	for _, q := range p.Questions {
 		q.write(&b)
 	}
+	p.writeFiles(&b)
 	if len(p.Cards) > 0 {
 		b.WriteString("\n## delivered cards like this (read one: cerne show <id>)\n")
 		for _, c := range p.Cards {
 			b.WriteString(c.Line + "\n")
 		}
 	}
+	p.writeLinked(&b)
+	p.writeOmitted(&b)
 	return b.String()
+}
+
+// writeFiles prints the block of the files given.
+func (p AboutPack) writeFiles(b *strings.Builder) {
+	if len(p.Files)+len(p.Covered) == 0 {
+		return
+	}
+	b.WriteString("\n## notes on the files given\n")
+	for _, it := range p.Files {
+		b.WriteString(it.line() + "  · " + it.Why + "\n")
+	}
+	if n := len(p.Covered); n == 1 {
+		b.WriteString("1 note on these files is covered by a check that fails before the push: --all lists it.\n")
+	} else if n > 1 {
+		fmt.Fprintf(b, "%d notes on these files are covered by a check that fails before the push: --all lists them.\n", n)
+	}
+}
+
+// writeLinked prints the lines of the linked bases.
+func (p AboutPack) writeLinked(b *strings.Builder) {
+	if len(p.Linked)+len(p.LinkedNotices) == 0 {
+		return
+	}
+	b.WriteString("\n## linked bases (the project's rule holds first; read one: cerne show <id>)\n")
+	for _, it := range p.Linked {
+		b.WriteString(it.line() + "  · " + it.Question)
+		if it.Partial {
+			b.WriteString(" (covered only in part)")
+		}
+		b.WriteString("\n")
+	}
+	for _, n := range p.LinkedNotices {
+		b.WriteString(n + "\n")
+	}
+}
+
+// omittedParts names each part the budget cuts, in the package's order.
+var omittedParts = []struct{ key, one, many string }{
+	{"answers", "answer", "answers"},
+	{"files", "note on the files", "notes on the files"},
+	{"cards", "delivered card", "delivered cards"},
+	{"linked", "linked base line", "linked base lines"},
+}
+
+// writeOmitted says what the budget cut and how to list it.
+func (p AboutPack) writeOmitted(b *strings.Builder) {
+	var parts []string
+	for _, o := range omittedParts {
+		switch n := p.Omitted[o.key]; {
+		case n == 1:
+			parts = append(parts, "1 "+o.one)
+		case n > 1:
+			parts = append(parts, fmt.Sprintf("%d %s", n, o.many))
+		}
+	}
+	if len(parts) > 0 {
+		b.WriteString("\nLeft out by --budget: " + strings.Join(parts, ", ") + ". List them: a higher --budget, or cerne search \"<question>\".\n")
+	}
 }
 
 // write prints one question and its answers.
@@ -246,14 +493,17 @@ func (q AboutQuestion) write(b *strings.Builder) {
 		b.WriteString("  (covered only in part)")
 	}
 	b.WriteString("\n")
-	if q.Unanswered {
-		b.WriteString("Nothing in force answers this question: the project has not recorded it.\n")
-	}
 	for _, it := range q.Items {
 		b.WriteString(it.line() + "\n")
 	}
-	if len(q.Items) == 0 && len(q.Elsewhere) > 0 {
+	switch {
+	case q.Unanswered:
+		b.WriteString("Nothing in force answers this question: the project has not recorded it.\n")
+	case len(q.Items) > 0:
+	case len(q.Elsewhere) > 0:
 		b.WriteString("Listed under another question: " + strings.Join(q.Elsewhere, ", ") + "\n")
+	default:
+		b.WriteString("Left out by --budget.\n")
 	}
 }
 

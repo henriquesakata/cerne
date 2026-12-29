@@ -66,7 +66,7 @@ func newContextCmd() *cobra.Command {
 			"(repeatable) adds the notes tied to a file of the project.",
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			about.dir, about.budget, about.asJSON = dir, budget, asJSON
+			about.dir, about.budget, about.asJSON, about.all = dir, budget, asJSON, all
 			asked := cmd.Flags().Changed("about")
 			if err := checkContextArgs(args, asked, about); err != nil {
 				return err

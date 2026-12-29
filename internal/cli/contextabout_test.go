@@ -81,3 +81,66 @@ func TestContextAboutArguments(t *testing.T) {
 		}
 	}
 }
+
+// F-0774 crit. 4, 9: --file takes a path of the project, existing or not,
+// absolute or relative to its root, and refuses one outside it, by "..", as an
+// absolute path or through a link.
+func TestContextAboutFilePaths(t *testing.T) {
+	projDir, _, _ := aboutProject(t)
+	mustCerne(t, "note", "new", "Mixer lock order", "--when", "edit:kitchen/**", "--dir", projDir)
+	outside := t.TempDir()
+	if err := os.Symlink(outside, filepath.Join(projDir, "away")); err != nil {
+		t.Skip("no symlinks here: " + err.Error())
+	}
+	ask := []string{"context", "--about", "sourdough proofing", "--dir", projDir}
+	for _, f := range []string{"kitchen/mixer.go", filepath.Join(projDir, "kitchen", "new.go")} {
+		if out := mustCerne(t, append(ask, "--file", f)...); !strings.Contains(out, "Mixer lock order  · edit:kitchen/**") {
+			t.Errorf("--file %s:\n%s", f, out)
+		}
+	}
+	for _, f := range []string{"../x.go", "kitchen/../../x.go", filepath.Join(outside, "x.go"), "away/x.go", ".", ""} {
+		out, err := execCerne(t, append(ask, "--file", f)...)
+		if !errors.Is(err, errOutsideProject) {
+			t.Errorf("--file %q: err = %v\n%s", f, err, out)
+		}
+	}
+}
+
+// F-0774 crit. 2, 4: the notes an agent gets are logged under the context
+// "about", with no card; a person's run logs nothing.
+func TestContextAboutLogsTheDelivery(t *testing.T) {
+	noSession(t)
+	t.Setenv("CERNE_ACTOR", "")
+	for _, k := range []string{"CLAUDECODE", "CURSOR_AGENT", "COPILOT_CLI", "CODEX_THREAD_ID"} {
+		t.Setenv(k, "")
+	}
+	projDir, _, repoDir := aboutProject(t)
+	log := filepath.Join(filepath.Dir(repoDir), "notedelivery.ndjson")
+	mustCerne(t, "context", "--about", "sourdough proofing", "--dir", projDir)
+	if raw, err := os.ReadFile(log); err == nil {
+		t.Fatalf("a person's run logged: %s", raw)
+	}
+	t.Setenv("CLAUDECODE", "1")
+	mustCerne(t, "context", "--about", "sourdough proofing", "--dir", projDir)
+	if got := deliveryLog(t, repoDir); !strings.Contains(got, `"note":"N-0001","channel":"context","context":"about","pack":true`) {
+		t.Fatalf("log:\n%s", got)
+	}
+}
+
+// F-0774 crit. 5: --budget reaches the package.
+func TestContextAboutBudget(t *testing.T) {
+	projDir, _, _ := aboutProject(t)
+	out := mustCerne(t, "context", "--about", "sourdough proofing", "--budget", "1", "--dir", projDir)
+	if !strings.Contains(out, "Left out by --budget: 1 answer.") || strings.Contains(out, "cold oven") {
+		t.Fatalf("output:\n%s", out)
+	}
+}
+
+// F-0774 crit. 2: a linked base's line comes under its own id.
+func TestContextAboutLinkedBase(t *testing.T) {
+	reader, _ := linkedCards(t)
+	out := reader.ok(t, "context", "--about", "mask the taxpayer number")
+	if !strings.Contains(out, "\nplat:N-9001  note  Mask the taxpayer number") {
+		t.Fatalf("output:\n%s", out)
+	}
+}

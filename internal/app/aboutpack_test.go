@@ -2,6 +2,7 @@ package app
 
 import (
 	"fmt"
+	"maps"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -164,5 +165,113 @@ func TestAboutPackShowsDeliveredCards(t *testing.T) {
 	}
 	if !strings.Contains(p.Text(), "\n## delivered cards like this (read one: cerne show <id>)\n") {
 		t.Fatalf("text:\n%s", p.Text())
+	}
+}
+
+// F-0774 crit. 4: --file adds the notes tied to the path by a trigger or a
+// citation, with the reason; one a question listed is not repeated, and a
+// covered one is counted.
+func TestAboutPackAddsTheNotesOfFiles(t *testing.T) {
+	r := aboutRepo(t, func(o linkedOwner) {
+		o.rule(store.Note{ID: "N-0201", Title: "Kneading loop holds the lock", Gist: "release it first", When: []string{"edit:kitchen/**"}})
+		o.rule(store.Note{ID: "N-0202", Title: "Ledger writer", Gist: "append only"})
+		o.write("content/notes/N-0202.md", "# Ledger writer\n\nSee `kitchen/mixer.go` before a change.\n")
+		o.rule(store.Note{ID: "N-0203", Title: "Checked rule", When: []string{"edit:kitchen/mixer.go"}})
+		o.rule(store.Note{ID: "N-0204", Title: "Sourdough starter ratio", When: []string{"edit:kitchen/mixer.go"}})
+		o.rule(store.Note{ID: "N-0205", Title: "Old mixer rule", When: []string{"edit:kitchen/mixer.go"}, State: domain.NoteSuperseded})
+	})
+	r.Files, r.Covered = []string{"kitchen/mixer.go"}, map[string]bool{"N-0203": true}
+	p := aboutOf(t, r, "sourdough starter ratio")
+	why := map[string]string{}
+	for _, it := range p.Files {
+		why[it.ID] = it.Why
+	}
+	want := map[string]string{"N-0201": "edit:kitchen/**", "N-0202": "kitchen/mixer.go"}
+	if !maps.Equal(why, want) || !slices.Equal(p.Covered, []string{"N-0203"}) {
+		t.Fatalf("files = %v covered = %v", why, p.Covered)
+	}
+	text := p.Text()
+	for _, want := range []string{"\n## notes on the files given\n",
+		"N-0201  note  Kneading loop holds the lock — release it first  · edit:kitchen/**\n",
+		"1 note on these files is covered by a check that fails before the push: --all lists it.\n"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("text lacks %q:\n%s", want, text)
+		}
+	}
+}
+
+// F-0774 crit. 5: past the budget the cards leave first, then the file notes,
+// then the answers, those covered in part first; a line says what left and how
+// to list it, and no question leaves.
+func TestAboutPackKeepsTheBudget(t *testing.T) {
+	r := aboutRepo(t, func(o linkedOwner) {
+		o.rule(store.Note{ID: "N-0201", Title: "Kneading loop holds the lock", When: []string{"edit:kitchen/**"}})
+	})
+	r.Files = []string{"kitchen/mixer.go"}
+	whole := aboutOf(t, r, "invoice rounding webhook retries", "cold oven sourdough")
+	r.Budget = len(whole.Text())/4 - 20
+	p := aboutOf(t, r, "invoice rounding webhook retries", "cold oven sourdough")
+	if text := p.Text(); len(text) > r.Budget*4 || len(p.Cards) == len(whole.Cards) || len(p.Files) != 1 ||
+		!strings.Contains(text, "\nLeft out by --budget: ") ||
+		!strings.Contains(text, `List them: a higher --budget, or cerne search "<question>".`) {
+		t.Fatalf("budget %d, %d bytes:\n%s", r.Budget, len(p.Text()), p.Text())
+	}
+	r.Budget = 1
+	p = aboutOf(t, r, "invoice rounding webhook retries", "cold oven sourdough")
+	text := p.Text()
+	for _, want := range []string{"## cold oven sourdough\n", "## invoice rounding webhook retries  (covered only in part)\n",
+		"Left out by --budget.\n", "Left out by --budget: 2 answers, 1 note on the files, 3 delivered cards."} {
+		if !strings.Contains(text, want) {
+			t.Errorf("text lacks %q:\n%s", want, text)
+		}
+	}
+	r.Budget = len(whole.Text())/4 - 1
+	for p = aboutOf(t, r, "invoice rounding webhook retries", "cold oven sourdough"); len(p.Files) > 0; r.Budget -= 10 {
+		p = aboutOf(t, r, "invoice rounding webhook retries", "cold oven sourdough")
+	}
+	if len(p.Cards) != 0 || len(p.Questions[0].Items) != 1 {
+		t.Fatalf("the file notes leave after the cards and before the answers:\n%s", p.Text())
+	}
+}
+
+// F-0774 crit. 2, 5: a linked base answers one line, the base's name in the id
+// and the question that brought it; an unconsulted base is said.
+func TestAboutPackAsksTheLinkedBases(t *testing.T) {
+	r := aboutRepo(t)
+	r.Bases = linkedRules(t)
+	p := aboutOf(t, r, "rotação de chaves", "cpf máscara formulário")
+	var ids []string
+	for _, it := range p.Linked {
+		ids = append(ids, it.Base)
+		if !strings.HasPrefix(it.ID, it.Base+":N-") || it.Question == "" {
+			t.Errorf("linked line: %+v", it)
+		}
+	}
+	if !slices.Equal(ids, []string{"plat", "infra"}) {
+		t.Fatalf("one line a base, in order: %+v", p.Linked)
+	}
+	text := p.Text()
+	for _, want := range []string{"\n## linked bases (the project's rule holds first; read one: cerne show <id>)\n", "plat:N-9004  note  Rotação de chaves", "gone"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("text lacks %q:\n%s", want, text)
+		}
+	}
+}
+
+// F-0774 crit. 2: the delivery of the package, with no card, counts for the
+// note and cuts no card's package.
+func TestAboutDeliveryCountsForTheNoteAndNoCard(t *testing.T) {
+	cache := t.TempDir()
+	now := time.Now()
+	RecordNoteUse(cache, "N-0009", "s0", now.Add(-time.Hour))
+	RecordPackDeliveries(cache, now, "", "s1", []string{"N-0001"}, map[string]string{"N-0001": "about"})
+	if got := NoteDeliveries(cache)["N-0001"].Count; got != 1 {
+		t.Fatalf("count = %d", got)
+	}
+	r := aboutRepo(t)
+	for _, id := range []string{"F-0001", "F-0003"} {
+		if cut := PackNoteCut(cache, r.RepoDir, id, map[string]string{"N-0001": "path:kitchen/mixer.go"}, now); len(cut.Cut) != 0 {
+			t.Fatalf("%s: cut %v", id, cut.Cut)
+		}
 	}
 }
