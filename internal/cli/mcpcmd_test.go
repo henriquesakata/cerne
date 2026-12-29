@@ -181,6 +181,7 @@ var allCalls = []struct {
 	{"context", map[string]any{"id": "F-0001"}, []string{"context", "F-0001", "--json"}},
 	{"context", map[string]any{"id": "F-0001", "budget": 1}, []string{"context", "F-0001", "--json", "--budget", "1"}},
 	{"context", map[string]any{"id": "F-0001", "all": true}, []string{"context", "F-0001", "--json", "--all"}},
+	{"context", map[string]any{"about": []any{"Postgres"}, "file": []any{"main.go"}}, []string{"context", "--json", "--about=Postgres", "--file=main.go"}}, // F-0774 crit. 9
 	{"ask", map[string]any{"question": "qual banco usar?"}, []string{"ask", "qual banco usar?", "--json"}},
 	{"guide", map[string]any{"query": "settings"}, []string{"guide", "settings", "--json"}},
 	{"tags", map[string]any{}, []string{"tags", "--json"}},                           // F-0536 crit. 1
@@ -1167,5 +1168,23 @@ func TestMCP_PluginRootServesSessionCwd(t *testing.T) { // F-0626 crit. 9
 	}
 	if _, err := os.Stat(filepath.Join(os.Getenv("CERNE_CACHE_DIR"), "plugin-root-project")); !os.IsNotExist(err) {
 		t.Errorf("the plugin root's project was resolved: cache stat err %v", err)
+	}
+}
+
+// F-0774 crit. 9: through the real command, a file outside the project is
+// refused.
+func TestMCPContextAboutRefusesAPathOutside(t *testing.T) {
+	projDir := contextProject(t)
+	cs, _, stop := startMCP(t, projDir)
+	res, err := cs.CallTool(context.Background(), &sdk.CallToolParams{Name: "context",
+		Arguments: map[string]any{"about": []any{"conta"}, "file": []any{"../x.go"}}})
+	if err != nil || !res.IsError {
+		t.Fatalf("err=%v res=%+v", err, res)
+	}
+	if text := res.Content[0].(*sdk.TextContent).Text; !strings.Contains(text, errOutsideProject.Error()) {
+		t.Errorf("refusal: %s", text)
+	}
+	if err := stop(); err != nil {
+		t.Fatalf("cerne mcp: %v", err)
 	}
 }

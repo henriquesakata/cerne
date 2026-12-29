@@ -38,7 +38,7 @@
     { "name": "next", "description": "Active features grouped by their next action, plus the documentation debts lint finds." },
     { "name": "search", "description": "Find entities by subject: a summary with the knowledge in force first; details on request." },
     { "name": "show", "description": "Read one entity by id: its metadata and its documents." },
-    { "name": "context", "description": "The task package: a feature's stage document, its epic and the notes and decisions that inform it, within a token budget." },
+    { "name": "context", "description": "The task package: a feature's stage document, its epic and the notes and decisions that inform it, within a token budget; with about, what the base knows before a card exists." },
     { "name": "ask", "description": "The sources that answer a question, ranked, with snippets. Makes no LLM call." },
     { "name": "guide", "description": "How to use cerne itself: the matching sections of its skill, command help and FAQ." },
     { "name": "tags", "description": "The components in use, with the count per kind, and the closed set of facets: read it before tagging." },

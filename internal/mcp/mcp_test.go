@@ -585,3 +585,31 @@ func TestMCP_NoPromoteTool(t *testing.T) {
 		}
 	}
 }
+
+// F-0774 crit. 9: the context tool takes exactly one of id and about, file
+// only with about, and a value that starts with "-" goes as a value.
+func TestMCP_ContextAbout(t *testing.T) {
+	for _, c := range []struct {
+		args map[string]any
+		want []string // nil: refused before any command
+	}{
+		{map[string]any{"id": "F-0001"}, []string{"context", "F-0001", "--json"}},
+		{map[string]any{"about": []any{"a, b", "-c"}}, []string{"context", "--json", "--about=a, b", "--about=-c"}},
+		{map[string]any{"about": []any{"a"}, "file": []any{"main.go", "-x.go"}, "budget": 9, "all": true},
+			[]string{"context", "--json", "--about=a", "--file=main.go", "--file=-x.go", "--budget", "9", "--all"}},
+		{map[string]any{"id": "F-0001", "about": []any{"a"}}, nil},
+		{map[string]any{}, nil},
+		{map[string]any{"about": []any{}}, nil},
+		{map[string]any{"id": "F-0001", "file": []any{"main.go"}}, nil},
+		{map[string]any{"file": []any{"main.go"}}, nil},
+	} {
+		fe := &fakeExec{}
+		text, isErr := callArgs(t, connect(t, fe.run), "context", c.args)
+		switch {
+		case c.want == nil && (!isErr || len(fe.calls) != 0):
+			t.Errorf("%v: isError=%v text=%q calls=%q, want a refusal", c.args, isErr, text, fe.calls)
+		case c.want != nil && (isErr || len(fe.calls) != 1 || !reflect.DeepEqual(fe.calls[0], c.want)):
+			t.Errorf("%v: isError=%v text=%q calls=%q, want %q", c.args, isErr, text, fe.calls, c.want)
+		}
+	}
+}
