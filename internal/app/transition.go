@@ -1066,6 +1066,6 @@ func resetForRevert(f *store.Feature, from domain.FeatureState) {
 		// F-0567: a linked card's undone approval holds until the
 		// sync sees its issue leave the approval statuses.
 		f.ApprovedVia, f.ApprovedStatus, f.ApprovalHeld = "", "", f.Mirror != nil
-		f.ApprovedCheck, f.ApprovalUndone = "", isBug(f.ID)
+		f.ApprovedCheck, f.ApprovalUndone = "", domain.IsBugID(f.ID)
 	}
 }

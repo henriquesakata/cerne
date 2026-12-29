@@ -55,8 +55,6 @@ const (
 	BugRouteTracker                  // the person who moves the linked issue
 )
 
-func isBug(id string) bool { return strings.HasPrefix(id, "B-") }
-
 // trackerOwns reports that the approval of f is the move of its issue.
 func trackerOwns(projDir string, f store.Feature) bool {
 	return f.Mirror != nil && projectGates(projDir).ApproveGate() == project.GateTracker
@@ -64,7 +62,7 @@ func trackerOwns(projDir string, f store.Feature) bool {
 
 // RouteBug says who decides candidate bug f and, past the plain check, why.
 func RouteBug(repoDir, projDir string, f store.Feature) (BugRoute, string, error) {
-	if !isBug(f.ID) || f.State != domain.StateCandidate || !BugCheckOn(projDir) {
+	if !domain.IsBugID(f.ID) || f.State != domain.StateCandidate || !BugCheckOn(projDir) {
 		return BugRouteNone, "", nil
 	}
 	if trackerOwns(projDir, f) {
@@ -209,7 +207,7 @@ func recordCheck(repoDir, projDir, id string, c BugCheck) (BugCheckResult, error
 // confirmed, says why it is only recorded.
 func gateBugCheck(repoDir, projDir string, f store.Feature, c BugCheck) (held string, err error) {
 	switch {
-	case !isBug(f.ID):
+	case !domain.IsBugID(f.ID):
 		return "", fmt.Errorf("%w: %s is not a bug", ErrBugCheck, f.ID)
 	case f.State != domain.StateCandidate:
 		return "", fmt.Errorf("%w: %s is %s, and only a candidate bug is checked", ErrBugCheck, f.ID, f.State)
@@ -271,7 +269,7 @@ func bugStep(repoDir, projDir string, f store.Feature, why string, open bool, ap
 	}
 	if route == BugRouteNone {
 		s, err := approve()
-		s.BugApproval = isBug(f.ID)
+		s.BugApproval = domain.IsBugID(f.ID)
 		return s, err
 	}
 	s := Step{State: string(f.State), Actor: ActorHuman, BugApproval: true}
