@@ -152,19 +152,23 @@ describe('Linked bases in Settings', () => {
 
   // F-0768 crit. 6, 10
   it.each([
-    ["remote: Repository not found. fatal: repository 'https://host.example/a.git/' not found", /Não há repositório git nesse endereço/],
-    ["fatal: unable to access 'https://host.example/a.git/': Could not resolve host: host.example", /O servidor do endereço não foi encontrado/],
-    ['git@host.example: Permission denied (publickey). fatal: Could not read from remote repository.', /recusou a credencial/],
-    ["fatal: could not read Username for 'https://host.example': terminal prompts disabled", /recusou a credencial/],
-    ['ssh: connect to host host.example port 22: Connection refused fatal: Could not read from remote repository.', /O servidor não respondeu/],
-    ['not a cerne backend: no branch docs there', /A branch não existe nesse endereço/],
-    ['not a cerne backend: branch main holds no project.json', /Não há documentação do cerne/],
-    ['fatal: something git never said before', /something git never said before/],
-  ])('says git\'s reason in the language of the viewer: %s', async (reason, said) => {
+    ["remote: Repository not found. fatal: repository 'https://host.example/a.git/' not found", /Não há repositório git nesse endereço/, /^Confira o endereço/],
+    ["fatal: unable to access 'https://host.example/a.git/': Could not resolve host: host.example", /O servidor do endereço não foi encontrado/, /^Confira a rede/],
+    ['git@host.example: Permission denied (publickey). fatal: Could not read from remote repository.', /recusou a credencial/, /^Renove a credencial/],
+    ["fatal: could not read Username for 'https://host.example': terminal prompts disabled", /recusou a credencial/, /^Renove a credencial/],
+    ['ssh: connect to host host.example port 22: Connection refused fatal: Could not read from remote repository.', /O servidor não está atendendo/, /^Espere um pouco/],
+    // The server is what failed: git's access has nothing to be checked.
+    ["fatal: unable to access 'https://host.example/a.git/': The requested URL returned error: 503", /O servidor não está atendendo/, /^Espere um pouco/],
+    ["fatal: unable to access 'https://host.example/a.git/': The requested URL returned error: 403", /recusou a credencial/, /^Renove a credencial/],
+    ['not a cerne backend: no branch docs there', /A branch não existe nesse endereço/, /desligue a base e ligue de novo/],
+    ['not a cerne backend: branch main holds no project.json', /Não há documentação do cerne/, /desligue a base e ligue de novo/],
+    ['fatal: something git never said before', /something git never said before/, /^Confira o acesso ao endereço/],
+  ])('says git\'s reason in the language of the viewer: %s', async (reason, said, fix) => {
     api.fetchBases.mockResolvedValue(view([{ ...ops, reason }]))
     render(<LinkedBases />)
     const item = await row('ops')
     expect(within(item).getAllByText(said)[0].className).toBe('form-error')
+    expect(within(item).getByText(fix)).toBeTruthy()
   })
 
   // F-0768 crit. 6: a base that looks fine can be checked too.

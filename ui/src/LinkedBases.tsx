@@ -23,20 +23,20 @@ const fieldId = (field: string) => `bases-new-${field}`
 
 // What git says, by the reason the page says in the language of the viewer.
 const GIT_REASONS: [RegExp, keyof BaseTexts['git']][] = [
-  [/permission denied|authentication failed|could not read (username|password)|access denied/i, 'denied'],
-  [/repository.* not found|not appear to be a git repository/i, 'noRepo'],
+  [/permission denied|authentication failed|could not read (username|password)|access denied|returned error: 40[13]/i, 'denied'],
+  [/repository.* not found|not appear to be a git repository|returned error: 404/i, 'noRepo'],
   [/could not resolve host/i, 'noHost'],
-  [/timed out|connection refused|failed to connect|no route to host/i, 'noAnswer'],
+  [/timed out|connection refused|failed to connect|no route to host|returned error: 5\d\d/i, 'noAnswer'],
   [/no branch .+ there/, 'noBranch'],
   [/holds no project\.json/, 'notCerne'],
 ]
 
-// gitCause is why a copy could not be made. For what is not in GIT_REASONS it is
-// git's first "fatal:" sentence, since its last line is only advice; undefined
-// for another error.
-const gitCause = (raw: string, b: BaseTexts) => {
+// gitCause is why a copy could not be made and what to do. For what is not in
+// GIT_REASONS the reason is git's first "fatal:" sentence, since its last line is
+// only advice; none for another error.
+const gitCause = (raw: string, b: BaseTexts): { reason?: string; fix?: string } => {
   const known = GIT_REASONS.find(([said]) => said.test(raw))
-  return known ? b.git[known[1]] : /fatal: (.+?)(?= fatal:| Please |\n|$)/.exec(raw)?.[1]
+  return known ? b.git[known[1]] : { reason: /fatal: (.+?)(?= fatal:| Please |\n|$)/.exec(raw)?.[1] }
 }
 
 // Problem is a failure in three parts: what failed, why in one line, what to
@@ -46,10 +46,11 @@ function Problem({ lead, error }: { lead: string; error: unknown }) {
   const b = t.bases
   const raw = error instanceof Error ? error.message : String(error)
   const code = error instanceof BaseError ? b.codes[error.code] : undefined
+  const why = code?.reason ? code : { ...code, ...gitCause(raw, b) }
   return (
     <div className="bases-problem" role="alert">
-      <FailureView lead={lead} cause={code?.reason ?? gitCause(raw, b)} raw={raw} fixLabel={b.copyFix} details={b.details}>
-        {code && <p>{code.fix}</p>}
+      <FailureView lead={lead} cause={why.reason} raw={raw} fixLabel={b.copyFix} details={b.details}>
+        {why.fix && <p>{why.fix}</p>}
       </FailureView>
     </div>
   )
@@ -232,6 +233,7 @@ function BaseRow({ base, writable, busy, failure, onRefresh, onSave, first, last
   const c = base.counts
   const holds = [c && b.counts(c.note ?? 0, c.decision ?? 0, c.runbook ?? 0), base.synced_at && b.copy(formatInstant(base.synced_at, 'datetime', prefs))].filter(Boolean)
   const idle = busy === null
+  const why = gitCause(base.reason ?? '', b)
   const updating = busy === `refresh ${base.name}`
   // One button checks the base: in the failure when there is one, else among the actions.
   const refresh = writable && (
@@ -276,8 +278,8 @@ function BaseRow({ base, writable, busy, failure, onRefresh, onSave, first, last
       {base.state && (
         <div className="bases-state">
           {base.reason ? (
-            <FailureView lead={b.state[base.state]} cause={gitCause(base.reason, b)} raw={base.reason} fixLabel={b.copyFix} details={b.details}>
-              <p>{b.stateFix}</p>
+            <FailureView lead={b.state[base.state]} cause={why.reason} raw={base.reason} fixLabel={b.copyFix} details={b.details}>
+              <p>{why.fix ?? b.stateFix}</p>
               {refresh}
             </FailureView>
           ) : (
