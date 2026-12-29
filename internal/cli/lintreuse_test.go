@@ -20,14 +20,13 @@ const reuseSentinel = "quokka"
 
 // reusedProject is a pulled project over a throwaway backend with 300 delivered
 // cards, the notes, references and decisions the costly rules read, one live
-// card to edit and an epic with a task.
-func reusedProject(t *testing.T) (projDir, repoDir string) {
+// card to edit and an epic with a task. lines is the length of the long
+// documents: short for what only compares outputs, so it also runs under -race.
+func reusedProject(t *testing.T, lines int) (projDir, repoDir string) {
 	t.Helper()
 	projDir, _, repoDir = setupProject(t)
 	now := time.Now().UTC()
-	// Long documents (about 20 KB), as a real backend's: what the rules read, not
-	// the number of files opened, is the cost.
-	prose := strings.Repeat("O "+reuseSentinel+" confere cada passada do processo, sem pular etapa; o critério vale para a entrega. Ver D-0001.\n", 200)
+	prose := strings.Repeat("O "+reuseSentinel+" confere cada passada do processo, sem pular etapa; o critério vale para a entrega. Ver D-0001.\n", lines)
 	body := func(id, text string) string { return "---\ncerne_id: " + id + "\n---\n\n# " + id + "\n\n" + text }
 	feature := func(f store.Feature) {
 		f.CreatedAt, f.UpdatedAt = now, now
@@ -122,7 +121,7 @@ func run(t *testing.T, projDir string, args ...string) string {
 // reuse off, filling the store and reading it, and the store holds no document
 // text.
 func TestLintReuseSameOutputInEveryForm(t *testing.T) {
-	projDir, _ := reusedProject(t)
+	projDir, _ := reusedProject(t, 3)
 	editSpec(t, projDir)
 	on := openLintReuse
 	off := func(project.Config) *lint.Reuse { return nil }
@@ -174,7 +173,7 @@ func reuseCounts(out string) map[string][2]string {
 // F-0777 crit. 2, 9: an edited document is the only one checked again and its
 // finding shows in the next call, with no cleaning command.
 func TestLintReuseChecksTheEditedDocumentAgain(t *testing.T) {
-	projDir, repoDir := reusedProject(t)
+	projDir, repoDir := reusedProject(t, 3)
 	first := run(t, projDir, "lint", "--verbose")
 	if c := reuseCounts(first)[""]; c[0] == "0" || c[1] != "0" {
 		t.Fatalf("first call: %v\n%s", c, first)
@@ -197,7 +196,7 @@ func TestLintReuseChecksTheEditedDocumentAgain(t *testing.T) {
 // F-0777 crit. 5, 9: with the store full, lint --staged checks nothing in the
 // base pass and only the edited document in the tree pass.
 func TestLintReuseStagedPassesShareTheStore(t *testing.T) {
-	projDir, _ := reusedProject(t)
+	projDir, _ := reusedProject(t, 3)
 	run(t, projDir, "lint")
 	editSpec(t, projDir)
 	out := run(t, projDir, "lint", "--staged", "--verbose")
