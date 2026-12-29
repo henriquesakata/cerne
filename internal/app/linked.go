@@ -184,6 +184,11 @@ func UnlinkBase(projDir, name string) error {
 	return project.SetSettingValue(root, project.BasesSetting, project.ScopeProject, left)
 }
 
+// ponytail: every write of the list is read here, then stored by
+// SetSettingValue, with no lock across the two: two writes a few ms apart (two
+// windows, or the page and the command) can lose one. The way out is to compute
+// the new list under .cernerc.lock, inside editTOMLFile.
+//
 // baseRows is the stored list as it is written; a list the registry refuses is
 // an error, so a write never replaces what it could not read.
 func baseRows(root string) ([]map[string]string, error) {
