@@ -112,15 +112,25 @@ func appendGauntletEvent(repoDir, projDir, id, typ string, payload map[string]st
 	})
 }
 
-// OpenJudgePacks are the packs of feature id with no verdict after them, in
-// the order they were drawn, read from the local clone of the backend: the
-// latest pack of each label counts, and a verdict closes the pack it cites (one
-// that cites none closes the pack without a label).
-func OpenJudgePacks(repoDir, id string) ([]JudgePack, error) {
+// OpenJudgePacks are the packs of the features ids with no verdict after them,
+// card by card and in the order they were drawn, from one read of the local
+// clone's event log.
+func OpenJudgePacks(repoDir string, ids ...string) ([]JudgePack, error) {
 	evs, err := store.ReadEvents(repoDir)
 	if err != nil {
 		return nil, err
 	}
+	var open []JudgePack
+	for _, id := range ids {
+		open = append(open, openPacksOf(evs, id)...)
+	}
+	return open, nil
+}
+
+// openPacksOf folds the events of one card: the latest pack of each label
+// counts, and a verdict closes the pack it cites (one that cites none closes
+// the pack without a label).
+func openPacksOf(evs []domain.Event, id string) []JudgePack {
 	var open []JudgePack
 	drop := func(keep func(JudgePack) bool) {
 		kept := open[:0]
@@ -148,7 +158,7 @@ func OpenJudgePacks(repoDir, id string) ([]JudgePack, error) {
 			}
 		}
 	}
-	return open, nil
+	return open
 }
 
 // ErrJudgePackOpen refuses a second pack while one has no verdict: a reply
