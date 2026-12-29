@@ -50,4 +50,4 @@ Record the answer yourself with the `cerne bug verify` command the guide gives. 
 
 ## Return (at most 40 lines)
 
-Verdict: `approve` or `request changes`. Then findings, most severe first, one per line: `file:line — problem — why it matters — what would be acceptable`, with severity `blocker`, `important` or `low`. Only `blocker`/`important` (or a medium security issue) send the change back; `low` is listed for the result's declared limits. End with what you could not verify.
+Verdict: `approve` or `request changes`. Then findings, most severe first, one per line: `file:line — problem — why it matters — what would be acceptable`, with severity `blocker`, `important` or `low`. Only `blocker`/`important` (or a medium security issue) send the change back; `low` is a minor: it gets an answer too (fixed, refuted or accepted as a limit), even if only one line. End with what you could not verify.

@@ -190,14 +190,15 @@ func TestAssembleBugReport(t *testing.T) {
 }
 
 func TestAssembleHistory(t *testing.T) { // F-0594 crit. 4
+	// F-0788 crit. 5: the rule covers only refuted and limits.
 	hist := []Pass{{N: 1, Head: "aaaaaaa", Notes: "desvio um\n"}, {N: 2, Head: "bbbbbbb", Notes: "achado A refutado\n"}}
 	cases := []struct {
 		lang    doclang.Lang
 		ordered []string
 	}{
-		{doclang.PT, []string{"=== CRITÉRIOS (início) ===", "## Histórico das passadas", "Não reporte de novo um achado que já tem destino, salvo se o DELTA o reabrir.",
+		{doclang.PT, []string{"=== CRITÉRIOS (início) ===", "## Histórico das passadas", "Só não reporte de novo um achado refutado ou aceito como limite, salvo se o DELTA o reabrir.",
 			"### Passada 1 (aaaaaaa)", "desvio um", "### Passada 2 (bbbbbbb)", "achado A refutado", "=== CRITÉRIOS (fim) ==="}},
-		{doclang.EN, []string{"=== CRITERIA (start) ===", "## Pass history", "Do not report again a finding that already has a disposition unless the DELTA reopens it.",
+		{doclang.EN, []string{"=== CRITERIA (start) ===", "## Pass history", "Only a finding that was refuted or accepted as a limit is not to be reported again, unless the DELTA reopens it.",
 			"### Pass 1 (aaaaaaa)", "desvio um", "### Pass 2 (bbbbbbb)", "=== CRITERIA (end) ==="}},
 	}
 	for _, tc := range cases {

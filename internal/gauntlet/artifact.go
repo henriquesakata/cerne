@@ -33,6 +33,9 @@ type Input struct {
 	// History is the notes of each recorded pass (F-0594): when not empty it
 	// takes the place of Notes in the criteria fence.
 	History []Pass
+	// Passes are the recorded passes of the critic: the bundle asks to confirm
+	// each fix in them (F-0788).
+	Passes []CriticPass
 	// Delta is the diff since DeltaFrom (a short sha or ref), in its own fence
 	// before the diff's; empty for none.
 	Delta, DeltaFrom string
@@ -57,9 +60,9 @@ type fences struct {
 
 var fenceText = map[doclang.Lang]fences{
 	doclang.PT: {"=== CRITÉRIOS (início) ===", "=== CRITÉRIOS (fim) ===", "=== DIFF (início) ===", "=== DIFF (fim) ===", "Desvios declarados pelo builder", "=== EVIDÊNCIA: ", " (início) ===", " (fim) ===",
-		"Histórico das passadas", "Não reporte de novo um achado que já tem destino, salvo se o DELTA o reabrir.", "Passada", "=== DELTA: ", " (início) ===", " (fim) ==="},
+		"Histórico das passadas", "Só não reporte de novo um achado refutado ou aceito como limite, salvo se o DELTA o reabrir.", "Passada", "=== DELTA: ", " (início) ===", " (fim) ==="},
 	doclang.EN: {"=== CRITERIA (start) ===", "=== CRITERIA (end) ===", "=== DIFF (start) ===", "=== DIFF (end) ===", "Builder's declared deviations", "=== EVIDENCE: ", " (start) ===", " (end) ===",
-		"Pass history", "Do not report again a finding that already has a disposition unless the DELTA reopens it.", "Pass", "=== DELTA: ", " (start) ===", " (end) ==="},
+		"Pass history", "Only a finding that was refuted or accepted as a limit is not to be reported again, unless the DELTA reopens it.", "Pass", "=== DELTA: ", " (start) ===", " (end) ==="},
 }
 
 type section struct{ heading, text string }
@@ -107,7 +110,8 @@ func planContracts(plan string) []string {
 }
 
 // Assemble renders the critic's single-file bundle: the criteria fence (spec
-// criteria, plan contracts, builder notes) then the diff fence.
+// criteria, plan contracts, builder notes), the fixes to confirm, then the diff
+// fence.
 func Assemble(in Input) (string, error) {
 	f, ok := fenceText[in.Lang]
 	if !ok {
@@ -146,6 +150,7 @@ func Assemble(in Input) (string, error) {
 	}
 	var b strings.Builder
 	b.WriteString(f.critStart + "\n" + strings.Join(parts, "\n\n") + "\n" + f.critEnd + "\n\n")
+	writeFixes(&b, in.Lang, in.Passes)
 	writeWhatElse(&b, in.Lang)
 	writeFileTable(&b, in.Lang, in.Files)
 	for _, e := range in.Evidence {
