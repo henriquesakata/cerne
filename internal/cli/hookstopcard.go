@@ -15,9 +15,16 @@ import (
 	"github.com/henriquesakata/cerne/internal/store"
 )
 
+// stopStaleSubdir holds one marker per (session, card) told that its evidence
+// may be old, named "<session> <card>"; apart from the closeout's marker.
+const stopStaleSubdir = "stop-stale"
+
+const oldEvidenceItem = "the evidence in result.md may be old: a project file was edited after the result was last sent — check it and run `cerne sync`"
+
 // cardCloseout is the closeout of a card in development (F-0771): silent when
 // its result is in order, else it names what is missing, once per session and
-// card. A read that fails leaves the generic reminder (N-0021).
+// card, and says once that the evidence may be old. A read that fails leaves
+// the generic reminder (N-0021).
 func cardCloseout(cacheDir, repoDir, projDir, id string, in hookInput) (string, func()) {
 	// A subagent running in the background owns the card for now: stay
 	// silent without a marker, so the reminder comes the turn it finishes.
@@ -27,14 +34,47 @@ func cardCloseout(cacheDir, repoDir, projDir, id string, in hookInput) (string, 
 			return "", nil
 		}
 	}
-	_, missing, err := cardMissing(repoDir, projDir, id, in.SessionID)
+	// The cheap reads first: the transcript only when the notice is still unsent.
+	sent, missing, err := cardMissing(repoDir, projDir, id, in.SessionID)
+	staleMarker := filepath.Join(cacheDir, stopStaleSubdir, in.SessionID+" "+id)
+	old := false
+	if err == nil {
+		old, err = oldEvidence(staleMarker, projDir, sent, in)
+	}
 	if err != nil {
 		return rationed(cacheDir, in.SessionID, id, id, genericCardReminder(id))
 	}
-	if len(missing) == 0 {
+	var pending []string
+	var marks []func()
+	if len(missing) > 0 {
+		if _, mark := rationed(cacheDir, in.SessionID, id, id, id); mark != nil {
+			pending, marks = missing, append(marks, mark)
+		}
+	}
+	if old {
+		pending, marks = append(pending, oldEvidenceItem), append(marks, writeMarker(staleMarker, id))
+	}
+	if len(pending) == 0 {
 		return "", nil
 	}
-	return rationed(cacheDir, in.SessionID, id, id, cardReminder(id, missing))
+	return cardReminder(id, pending), func() {
+		for _, mark := range marks {
+			mark()
+		}
+	}
+}
+
+// oldEvidence reports an edit of a project file after the result was last sent,
+// not yet told to the session. Cursor's transcript does not show the edits.
+func oldEvidence(marker, projDir string, sent time.Time, in hookInput) (bool, error) {
+	if sent.IsZero() || in.cursor() || in.TranscriptPath == "" {
+		return false, nil
+	}
+	if _, err := os.Stat(marker); err == nil {
+		return false, nil
+	}
+	edit, err := cost.LastProjectEdit(in.TranscriptPath, projDir)
+	return edit.After(sent), err
 }
 
 // cardKind names the card in the reminder; a bug has no plan.md (F-0651).

@@ -359,9 +359,14 @@ func rationed(cacheDir, sess, id, key, msg string) (string, func()) {
 			return "", nil
 		}
 	}
-	return msg, func() {
-		if err := os.MkdirAll(filepath.Dir(marker), 0o755); err == nil {
-			_ = os.WriteFile(marker, []byte(key+"\n"), 0o644)
+	return msg, writeMarker(marker, key)
+}
+
+// writeMarker records a delivered reminder, best effort.
+func writeMarker(path, key string) func() {
+	return func() {
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err == nil {
+			_ = os.WriteFile(path, []byte(key+"\n"), 0o644)
 		}
 	}
 }
