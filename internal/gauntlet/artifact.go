@@ -25,6 +25,9 @@ type Input struct {
 	Plan  string // plan.md, or "" when absent
 	Notes string // the builder's declared deviations, optional
 	Diff  string
+	// Files is what the diff created or enlarged, the largest growth first:
+	// the table that says where it concentrated.
+	Files []FileLines
 	// Evidence is runtime output, each file in its own fence before the diff.
 	Evidence []Evidence
 	// History is the notes of each recorded pass (F-0594): when not empty it
@@ -143,6 +146,8 @@ func Assemble(in Input) (string, error) {
 	}
 	var b strings.Builder
 	b.WriteString(f.critStart + "\n" + strings.Join(parts, "\n\n") + "\n" + f.critEnd + "\n\n")
+	writeWhatElse(&b, in.Lang)
+	writeFileTable(&b, in.Lang, in.Files)
 	for _, e := range in.Evidence {
 		body := e.Body
 		if !strings.HasSuffix(body, "\n") {

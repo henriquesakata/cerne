@@ -77,6 +77,15 @@ func excludeArgs(excludes []string) []string {
 	return out
 }
 
+// diffArgs is how every diff of the bundle, and the table read beside them, is
+// asked of git, so that the user's config (relative paths, no renames) cannot
+// make them disagree on which files there are and what they are called.
+func diffArgs(cmd string, excludes []string, rev ...string) []string {
+	args := []string{cmd, "--no-color", "--no-ext-diff", "--no-textconv", "-M", "--no-relative"}
+	args = append(append(args, rev...), "--", ".")
+	return append(args, excludeArgs(excludes)...)
+}
+
 // ResolveRef checks that ref names a commit in dir and returns its SHA;
 // otherwise ErrBadRef (F-0592): the one door a --ref goes through.
 func ResolveRef(dir, ref string) (string, error) {
@@ -103,8 +112,7 @@ func DiffAt(dir, base, pinBranch string, excludes []string, ref string) (diff, u
 	if err != nil {
 		return "", "", err
 	}
-	args := append([]string{"diff", "--no-color", "--no-ext-diff", "--no-textconv", base + "..." + ref, "--", "."}, excludeArgs(excludes)...)
-	out, err := runGit(dir, args...)
+	out, err := runGit(dir, diffArgs("diff", excludes, base+"..."+ref)...)
 	return out, base, err
 }
 
@@ -221,10 +229,10 @@ func ReadDeliveryAt(dir, pinBranch, ref string) (Delivery, error) {
 func (d Delivery) Cites(id string) bool { return citedBy(d.commits, id) }
 
 // TreeFile is a file of a commit's tree: its path from the repository root,
-// its size and its object name.
+// its size, its object name and its git mode.
 type TreeFile struct {
-	Path, Object string
-	Size         int64
+	Path, Object, Mode string
+	Size               int64
 }
 
 // RepoPrefix is dir's path from the repository root, with a trailing slash;
@@ -255,7 +263,7 @@ func TreeFiles(dir, ref, sub string) ([]TreeFile, error) {
 			continue
 		}
 		size, _ := strconv.ParseInt(f[3], 10, 64)
-		files = append(files, TreeFile{Path: path, Object: f[2], Size: size})
+		files = append(files, TreeFile{Path: path, Object: f[2], Mode: f[0], Size: size})
 	}
 	return files, nil
 }
@@ -408,8 +416,7 @@ func FeatureCommits(dir, base, pinBranch, id string, excludes []string) (diff st
 			}
 			continue
 		}
-		args := append([]string{"show", "--no-color", "--no-ext-diff", "--no-textconv", "--format=commit %h %s", f[0], "--", "."}, excludeArgs(excludes)...)
-		out, err := runGit(dir, args...)
+		out, err := runGit(dir, diffArgs("show", excludes, "--format=commit %h %s", f[0])...)
 		if err != nil {
 			return "", nil, nil, "", err
 		}
@@ -438,5 +445,5 @@ func DeltaDiff(dir, from, to string, excludes []string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return runGit(dir, append([]string{"diff", "--no-color", "--no-ext-diff", "--no-textconv", from + ".." + to, "--", "."}, excludeArgs(excludes)...)...)
+	return runGit(dir, diffArgs("diff", excludes, from+".."+to)...)
 }

@@ -124,34 +124,9 @@ func runGauntletArtifact(cmd *cobra.Command, dir, id, base, notesPath, outPath, 
 		}
 		evidence = append(evidence, gauntlet.Evidence{Name: name, Body: string(b)})
 	}
-	var diff, usedBase string
-	mode := ""
-	if byCommits {
-		var found []gauntlet.Commit
-		var skipped []gauntlet.Commit
-		diff, found, skipped, usedBase, err = gauntlet.FeatureCommits(ctx.projDir, base, ctx.cfg.PinBranch, id, excludes)
-		if err != nil {
-			return err
-		}
-		for _, c := range found {
-			fmt.Fprintf(cmd.ErrOrStderr(), "%s %s\n", c.Sha, c.Subject)
-		}
-		for _, c := range skipped {
-			fmt.Fprintf(cmd.ErrOrStderr(), "skipped %s %s (subject cites %s)\n", c.Sha, c.Subject, c.Other)
-		}
-		mode = fmt.Sprintf("%d commits citing %s on %s", len(found), id, usedBase)
-	} else {
-		diff, usedBase, err = gauntlet.DiffAt(ctx.projDir, base, ctx.cfg.PinBranch, excludes, ref)
-		if err != nil {
-			return err
-		}
-		head := cmp.Or(ref, "HEAD")
-		mode = "diff " + usedBase + ".." + head
-		if strings.TrimSpace(diff) == "" {
-			fmt.Fprintf(cmd.ErrOrStderr(), "warning: empty diff against %s; for a feature already merged pass --commits, and add runtime output with --evidence\n", usedBase)
-		} else if cites, err := gauntlet.CitesID(ctx.projDir, usedBase, head, id); err == nil && !cites {
-			fmt.Fprintf(cmd.ErrOrStderr(), "warning: no commit from %s to %s cites %s: this checkout may not be its delivery; pass --ref <branch>\n", usedBase, head, id)
-		}
+	diff, files, mode, err := readArtifactDiff(cmd, ctx, id, base, ref, excludes, byCommits)
+	if err != nil {
+		return err
 	}
 	var history []gauntlet.Pass
 	for _, p := range hist.Passes {
@@ -193,6 +168,7 @@ func runGauntletArtifact(cmd *cobra.Command, dir, id, base, notesPath, outPath, 
 		Plan:      readFeatureDoc(ctx.repoDir, id, "plan.md"),
 		Notes:     notes,
 		Diff:      diff,
+		Files:     files,
 		Evidence:  evidence,
 	})
 	if err != nil {
@@ -219,6 +195,48 @@ func runGauntletArtifact(cmd *cobra.Command, dir, id, base, notesPath, outPath, 
 	fmt.Fprintf(cmd.ErrOrStderr(), "cerne: gauntlet artifact for %s → %s (%d bytes; %s, excluded: %s%s)\n",
 		id, outPath, len(text), mode, strings.Join(append([]string{"ui/dist", "docs.lock"}, excludes...), ", "), evNote)
 	return nil
+}
+
+// readArtifactDiff is the bundle's diff, the files it created or enlarged and
+// how the diff was taken, for the closing line: the card's commits or the
+// branch's diff. What the reader should know about it goes to stderr.
+func readArtifactDiff(cmd *cobra.Command, ctx projCtx, id, base, ref string, excludes []string, byCommits bool) (string, []gauntlet.FileLines, string, error) {
+	if byCommits {
+		return readCommitsDiff(cmd, ctx, id, base, excludes)
+	}
+	diff, usedBase, err := gauntlet.DiffAt(ctx.projDir, base, ctx.cfg.PinBranch, excludes, ref)
+	if err != nil {
+		return "", nil, "", err
+	}
+	files, err := gauntlet.DiffSizes(ctx.projDir, usedBase, ctx.cfg.PinBranch, excludes, ref)
+	if err != nil {
+		return "", nil, "", err
+	}
+	head := cmp.Or(ref, "HEAD")
+	if strings.TrimSpace(diff) == "" {
+		fmt.Fprintf(cmd.ErrOrStderr(), "warning: empty diff against %s; for a feature already merged pass --commits, and add runtime output with --evidence\n", usedBase)
+	} else if cites, err := gauntlet.CitesID(ctx.projDir, usedBase, head, id); err == nil && !cites {
+		fmt.Fprintf(cmd.ErrOrStderr(), "warning: no commit from %s to %s cites %s: this checkout may not be its delivery; pass --ref <branch>\n", usedBase, head, id)
+	}
+	return diff, files, "diff " + usedBase + ".." + head, nil
+}
+
+func readCommitsDiff(cmd *cobra.Command, ctx projCtx, id, base string, excludes []string) (string, []gauntlet.FileLines, string, error) {
+	diff, found, skipped, usedBase, err := gauntlet.FeatureCommits(ctx.projDir, base, ctx.cfg.PinBranch, id, excludes)
+	if err != nil {
+		return "", nil, "", err
+	}
+	for _, c := range found {
+		fmt.Fprintf(cmd.ErrOrStderr(), "%s %s\n", c.Sha, c.Subject)
+	}
+	for _, c := range skipped {
+		fmt.Fprintf(cmd.ErrOrStderr(), "skipped %s %s (subject cites %s)\n", c.Sha, c.Subject, c.Other)
+	}
+	files, err := gauntlet.CommitSizes(ctx.projDir, found, excludes)
+	if err != nil {
+		return "", nil, "", err
+	}
+	return diff, files, fmt.Sprintf("%d commits citing %s on %s", len(found), id, usedBase), nil
 }
 
 // The backend writes of a round, vars so a test can fail them.
