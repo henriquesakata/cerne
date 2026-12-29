@@ -182,3 +182,7 @@ func PromptTitles(ctx context.Context, dbPath, prompt string, limit int) ([]Titl
 	}
 	return out, nil
 }
+
+// LongRequest reports a request with more significant terms than PromptTitles
+// reads as a question, counted over the whole of it.
+func LongRequest(prompt string) bool { return len(stemSet(prompt)) > pasteTerms }

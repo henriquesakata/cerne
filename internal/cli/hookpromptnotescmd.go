@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -140,19 +141,10 @@ func promptNotesBlock(dir, sess, prompt string) (string, []string) {
 	if err != nil || ctx.Err() != nil {
 		return "", nil
 	}
-	// Read both lists (what the edit block showed is not repeated), write only
-	// the prompt's own: a reminder the agent may ignore must never silence the
-	// more specific on-edit warning.
-	seen := app.SeenNotes(cacheDir, sess)
-	for id := range app.SeenPromptNotes(cacheDir, sess) {
-		seen[id] = true
+	if len(hits) == 0 {
+		return aboutHint(cacheDir, sess, prompt, cfg, projDir), nil
 	}
-	var fresh []index.TitleHit
-	for _, h := range hits {
-		if !seen[h.ID] {
-			fresh = append(fresh, h)
-		}
-	}
+	fresh := unshownHits(cacheDir, sess, hits)
 	if len(fresh) == 0 {
 		return "", nil
 	}
@@ -203,4 +195,53 @@ func promptNotesBlock(dir, sess, prompt string) (string, []string) {
 		fmt.Fprintf(&b, " (%s)", reason)
 	}
 	return b.String(), ids
+}
+
+// unshownHits are the hits the session was not shown. It reads both lists (what
+// the edit block showed is not repeated) and writes only the prompt's own: a
+// reminder the agent may ignore must never silence the more specific on-edit
+// warning.
+func unshownHits(cacheDir, sess string, hits []index.TitleHit) []index.TitleHit {
+	seen := app.SeenNotes(cacheDir, sess)
+	for id := range app.SeenPromptNotes(cacheDir, sess) {
+		seen[id] = true
+	}
+	var fresh []index.TitleHit
+	for _, h := range hits {
+		if !seen[h.ID] {
+			fresh = append(fresh, h)
+		}
+	}
+	return fresh
+}
+
+// aboutHintLine asks for one act and says where it ends (N-0306).
+const aboutHintLine = "cerne: before you write the spec, ask the base once: `cerne context --about \"<question>\"`, " +
+	"repeating --about for 2 to 4 short questions; what it does not answer, the project has not recorded."
+
+// aboutHintKey marks, in the prompt reminder's list, that the session got the
+// line; no note id looks like it.
+const aboutHintKey = "context-about-hint"
+
+// aboutHint is the line for a long request no title matched, in a session
+// bound to no card, once per session (F-0774); "" otherwise. A missing index
+// is a search that did not run.
+func aboutHint(cacheDir, sess, prompt string, cfg project.Config, projDir string) string {
+	if !index.LongRequest(prompt) || app.SeenPromptNotes(cacheDir, sess)[aboutHintKey] {
+		return ""
+	}
+	if _, err := os.Stat(filepath.Join(cacheDir, "index.db")); err != nil {
+		return ""
+	}
+	repoDir, err := guardedRepoDir(cacheDir, cfg, projDir)
+	if err != nil {
+		return ""
+	}
+	if _, card := promptContext(cacheDir, repoDir, sess); card != "" {
+		return ""
+	}
+	if app.MarkPromptNotesSeen(cacheDir, sess, []string{aboutHintKey}) != nil {
+		return ""
+	}
+	return aboutHintLine
 }
