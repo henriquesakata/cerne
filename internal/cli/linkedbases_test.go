@@ -248,6 +248,40 @@ func TestBackendListAndUnlink(t *testing.T) {
 	}
 }
 
+// B-0178: a base's note says where it came from and where it went, and the ids
+// of those other backends do not take the base's name: plat:N-0001 is another rule.
+func TestLinkedShowOriginOfAPromotedNote(t *testing.T) {
+	reader, plat := linkedFixture(t)
+	third := newLinkedProj(t, "third", "third rule")
+	plat.save(t, func() error {
+		return store.SaveNote(plat.repo, store.Note{ID: "N-0002", Title: "came from shop, see N-0001", State: domain.NoteSuperseded, CreatedAt: time.Now(),
+			Origin:     &store.BaseRef{Backend: "/srv/shop.git", Branch: "main", ID: "N-0001"},
+			PromotedTo: &store.BaseRef{Backend: filepath.ToSlash(third.origin), Branch: "main", ID: "N-0001"}})
+	})
+	reader.ok(t, "backend", "link", "plat", plat.origin)
+	reader.ok(t, "backend", "link", "third", third.origin)
+
+	out := reader.ok(t, "show", "plat:N-0002")
+	for _, want := range []string{"came from shop, see plat:N-0001\n", "\norigin: N-0001 of /srv/shop.git, branch main\n", "\npromoted to: third:N-0001\n"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("show plat:N-0002 misses %q:\n%s", want, out)
+		}
+	}
+	var j struct {
+		Entity struct {
+			ID         string        `json:"id"`
+			Origin     store.BaseRef `json:"origin"`
+			PromotedTo store.BaseRef `json:"promoted_to"`
+		} `json:"entity"`
+	}
+	if err := json.Unmarshal([]byte(reader.ok(t, "show", "plat:N-0002", "--json")), &j); err != nil {
+		t.Fatal(err)
+	}
+	if j.Entity.ID != "plat:N-0002" || j.Entity.Origin.ID != "N-0001" || j.Entity.PromotedTo.ID != "N-0001" {
+		t.Fatalf("json = %+v", j)
+	}
+}
+
 // F-0763 crit. 6, 8, 9, 16: show plat:ID opens the base's document with its
 // errata, every id carrying the name; the read is logged in the reader's cache.
 func TestLinkedShow(t *testing.T) {

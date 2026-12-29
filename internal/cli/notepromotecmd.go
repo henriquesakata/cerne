@@ -98,8 +98,8 @@ func promoteLines(projDir string, n store.Note) []string {
 	return lines
 }
 
-// withLinked adds promoteLines to the note 'show' renders.
-func withLinked(entity any, projDir string) any {
+// withLinked adds promoteLines to the note 'show' renders, a linked base's too.
+func withLinked(entity any, projDir string, ofBase bool) any {
 	shown, ok := entity.(noteShow)
 	if !ok {
 		n, isNote := entity.(store.Note)
@@ -107,6 +107,9 @@ func withLinked(entity any, projDir string) any {
 			return entity
 		}
 		shown = noteShow{Note: n}
+	}
+	if ofBase {
+		markOtherBackends(shown.Note)
 	}
 	if shown.Linked = promoteLines(projDir, shown.Note); shown.Linked == nil {
 		return entity
