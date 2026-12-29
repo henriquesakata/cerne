@@ -310,8 +310,8 @@ func showEntity(cmd *cobra.Command, ctx projCtx, id, doc string, asJSON, all boo
 			return err
 		}
 	}
-	if base == nil && (res.kind == "note" || res.kind == "decision") {
-		res.addProject(ctx, id)
+	if res.kind == "note" || res.kind == "decision" {
+		res.addProject(ctx, id, base != nil)
 	}
 	er, err := store.LoadErrata(ctx.repoDir, id)
 	if err != nil {
@@ -830,11 +830,14 @@ func readRealDoc(path string) string {
 	return strings.TrimRight(string(data), "\n")
 }
 
-// addProject adds what only this project says of its own note or decision: the
-// checks that enforce it and, of a note, its lines about linked bases (F-0767).
-func (r *showResult) addProject(ctx projCtx, id string) {
-	r.enforced = app.Enforcements(ctx.repoDir, ctx.projDir, id, enforceMarks(ctx))
-	r.entity = withLinked(r.entity, ctx.projDir)
+// addProject adds what this project says of a note or decision: of its own, the
+// checks that enforce it, and of any note, a linked base's too, its lines about
+// linked bases (F-0767, B-0178).
+func (r *showResult) addProject(ctx projCtx, id string, ofBase bool) {
+	if !ofBase {
+		r.enforced = app.Enforcements(ctx.repoDir, ctx.projDir, id, enforceMarks(ctx))
+	}
+	r.entity = withLinked(r.entity, ctx.projDir, ofBase)
 }
 
 // renderText prints the entity; linked are the lines of a note about linked
