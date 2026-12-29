@@ -103,7 +103,7 @@ describe('Linked bases in Settings', () => {
 
   // F-0768 crit. 6
   it('shows why a base does not answer, the copy in use and a retry', async () => {
-    const stale: LinkedBaseView = { ...plat, state: 'update_failed', reason: 'ls-remote: could not resolve host' }
+    const stale: LinkedBaseView = { ...plat, state: 'update_failed', reason: 'ls-remote: could not resolve host', failed_at: '2026-12-30T12:00:00Z' }
     api.fetchBases.mockResolvedValueOnce(view([stale])).mockResolvedValue(view([plat]))
     api.refreshBase.mockResolvedValue(undefined)
     render(<LinkedBases />)
@@ -115,6 +115,7 @@ describe('Linked bases in Settings', () => {
     expect(within(item).getByText('ls-remote: could not resolve host').tagName).toBe('PRE')
     expect(within(item).queryByRole('button', { name: 'Atualizar plat' })).toBeNull()
     expect(within(item).getByText(/^Cópia de .*28/)).toBeTruthy()
+    expect(within(item).getByText(/^Última tentativa em .*30/)).toBeTruthy()
     fireEvent.click(within(item).getByRole('button', { name: 'Tentar de novo: plat' }))
     await waitFor(() => expect(within(item).queryByText(/não pôde ser atualizada/)).toBeNull())
     expect(api.refreshBase).toHaveBeenCalledWith('plat')

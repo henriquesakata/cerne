@@ -51,8 +51,10 @@ type Base struct {
 	SyncedAt time.Time
 	// Notice is what the output that uses the base must say; "" when current.
 	Notice string
-	// State and Reason are what Notice is made of (F-0768).
+	// State and Reason are what Notice is made of (F-0768); FailedAt is when the
+	// update that gave Reason was tried.
 	State, Reason string
+	FailedAt      time.Time
 }
 
 // baseHeartbeat is how often an update renews its lock: a first copy may last
@@ -87,7 +89,9 @@ func openBase(projDir string, lb project.LinkedBase) Base {
 	if err != nil {
 		return b.because(baseNoCopy, err.Error())
 	}
-	why := failureReason(dir)
+	last := lastFailure(dir)
+	why := last.Reason
+	b.FailedAt = last.At
 	gen := currentGen(dir)
 	repoDir, db := filepath.Join(gen, "repo"), genIndex(gen)
 	if gen == "" || !exists(db) {
@@ -405,11 +409,12 @@ func recordFailure(dir string, err error) {
 	}
 }
 
-func failureReason(dir string) string {
+// lastFailure is the update that failed since one last succeeded; zero with none.
+func lastFailure(dir string) baseFailure {
 	var f baseFailure
 	data, err := os.ReadFile(filepath.Join(dir, "failed.json"))
 	if err != nil || json.Unmarshal(data, &f) != nil {
-		return ""
+		return baseFailure{}
 	}
-	return f.Reason
+	return f
 }

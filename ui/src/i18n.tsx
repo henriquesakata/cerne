@@ -2665,6 +2665,7 @@ mergeDone: (id: string) => `Nota ${id} criada.`,
     branch: 'Branch',
     counts: (n: number, d: number, r: number) => `${n} ${n === 1 ? 'nota' : 'notas'} · ${d} ${d === 1 ? 'decisão' : 'decisões'} · ${r} ${r === 1 ? 'runbook' : 'runbooks'}`,
     copy: (date: string) => `Cópia de ${date}`,
+    tried: (date: string) => `Última tentativa em ${date}`,
     // Ao lado do nome, quando a base não está em dia.
     chip: { no_copy: 'Sem cópia', other_version: 'Cópia de outra versão', update_failed: 'Não atualizou' },
     state: {
@@ -5987,6 +5988,7 @@ mergeDone: (id: string) => `Note ${id} created.`,
     branch: 'Branch',
     counts: (n: number, d: number, r: number) => `${n} ${n === 1 ? 'note' : 'notes'} · ${d} ${d === 1 ? 'decision' : 'decisions'} · ${r} ${r === 1 ? 'runbook' : 'runbooks'}`,
     copy: (date: string) => `Copy from ${date}`,
+    tried: (date: string) => `Last try on ${date}`,
     // Beside the name, when the base is not up to date.
     chip: { no_copy: 'No copy', other_version: 'Copy of another version', update_failed: 'Not updated' },
     state: {

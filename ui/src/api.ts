@@ -2465,6 +2465,8 @@ export type LinkedBaseView = {
   counts?: Record<string, number>
   state?: 'no_copy' | 'other_version' | 'update_failed'
   reason?: string
+  // When the update that gave reason was tried.
+  failed_at?: string
   available?: { name: string; count: number }[]
 }
 

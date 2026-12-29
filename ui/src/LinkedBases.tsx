@@ -231,7 +231,8 @@ function BaseRow({ base, writable, busy, failure, onRefresh, onSave, first, last
   const [unlinking, setUnlinking] = useState(false)
   const titleId = `base-${base.name}`
   const c = base.counts
-  const holds = [c && b.counts(c.note ?? 0, c.decision ?? 0, c.runbook ?? 0), base.synced_at && b.copy(formatInstant(base.synced_at, 'datetime', prefs))].filter(Boolean)
+  const when = (iso: string) => formatInstant(iso, 'datetime', prefs)
+  const holds = [c && b.counts(c.note ?? 0, c.decision ?? 0, c.runbook ?? 0), base.synced_at && b.copy(when(base.synced_at)), base.failed_at && b.tried(when(base.failed_at))].filter(Boolean)
   const idle = busy === null
   const why = gitCause(base.reason ?? '', b)
   const updating = busy === `refresh ${base.name}`

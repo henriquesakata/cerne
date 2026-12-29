@@ -29,6 +29,7 @@ type BaseView struct {
 	Counts     map[string]int  `json:"counts,omitempty"`
 	State      string          `json:"state,omitempty"`
 	Reason     string          `json:"reason,omitempty"`
+	FailedAt   *time.Time      `json:"failed_at,omitempty"`
 	Available  []BaseComponent `json:"available,omitempty"`
 }
 
@@ -85,6 +86,9 @@ func ViewBases(projDir string) ([]BaseView, error) {
 func viewBase(b Base) BaseView {
 	v := BaseView{Name: b.Name, Address: shownAddress(b.Backend), Branch: b.Branch, Components: b.Components,
 		State: b.State, Reason: HideAddressUser(b.Reason, b.Backend)}
+	if !b.FailedAt.IsZero() {
+		v.FailedAt = &b.FailedAt
+	}
 	if b.RepoDir != "" {
 		v.SyncedAt, v.Counts, v.Available = &b.SyncedAt, BaseCounts(b.RepoDir), baseComponents(b.RepoDir)
 	}

@@ -58,7 +58,7 @@ func TestLinkedViewBases(t *testing.T) {
 	}
 	p := views[0]
 	if p.Name != "plat" || p.Address != filepath.ToSlash(o.origin) || p.Branch != "main" || p.Counts["note"] != 2 ||
-		p.SyncedAt == nil || p.State != "" || !slices.Equal(p.Available, []BaseComponent{{"api", 1}}) {
+		p.SyncedAt == nil || p.FailedAt != nil || p.State != "" || !slices.Equal(p.Available, []BaseComponent{{"api", 1}}) {
 		t.Fatalf("plat = %+v", p)
 	}
 	if g := views[1]; g.State != "no_copy" || g.Reason == "" || g.SyncedAt != nil || g.Counts != nil {
@@ -70,7 +70,7 @@ func TestLinkedViewBases(t *testing.T) {
 	}
 	_ = RefreshBase(dir, o.base("plat"))
 	views, _ = ViewBases(dir)
-	if p := views[0]; p.State != "update_failed" || p.Reason == "" || p.SyncedAt == nil {
+	if p := views[0]; p.State != "update_failed" || p.Reason == "" || p.SyncedAt == nil || p.FailedAt == nil || p.FailedAt.Before(*p.SyncedAt) {
 		t.Fatalf("plat without its backend = %+v", p)
 	}
 	b := openBase(dir, o.base("plat"))
