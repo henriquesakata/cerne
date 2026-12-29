@@ -94,3 +94,27 @@ func TestCountedOutputStaysTheStream(t *testing.T) {
 		t.Errorf("counted = %d, want 4", written.Load())
 	}
 }
+
+// F-0781 crit. 2: a call through cerne mcp keeps the bytes of the response the
+// tool gets back, the answer or the refusal.
+func TestCallLogKeepsMCPResponseSize(t *testing.T) {
+	projDir, _, repoDir := setupProject(t)
+	exec := jsonExec(projDir, false)
+	out, err := exec([]string{"status", "--json"}, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, refusal := exec([]string{"show", "F-9999", "--json"}, "")
+	if refusal == nil {
+		t.Fatal("show F-9999: no error")
+	}
+	got := callLog(t, filepath.Dir(repoDir))
+	if len(got) != 2 || len(out) == 0 {
+		t.Fatalf("lines = %+v, want 2", got)
+	}
+	for i, want := range []int{len(out), len(refusal.Error())} {
+		if got[i].Channel != "mcp" || got[i].Bytes != int64(want) || got[i].Millis <= 0 {
+			t.Errorf("line %d = %+v, want %d bytes and a duration", i, got[i], want)
+		}
+	}
+}
