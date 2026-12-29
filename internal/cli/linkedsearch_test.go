@@ -678,3 +678,36 @@ func TestLinkedSearchBaseAloneHint(t *testing.T) {
 		}
 	}
 }
+
+// F-0790 crit. 9: the guide explains the closing line and when to use --base.
+func TestLinkedSearchAskedLineGuide(t *testing.T) {
+	out, err := execCerne(t, "guide", "cerne search says this search already asked this project and its linked bases, should I use --base")
+	if err != nil {
+		t.Fatal(err)
+	}
+	first, _, _ := strings.Cut(strings.TrimPrefix(out, "## "), "\n## ")
+	for _, want := range []string{"already asked this project and its linked bases", "without `--base`", "asks them all"} {
+		if !strings.Contains(first, want) {
+			t.Errorf("the first section misses %q:\n%s", want, first)
+		}
+	}
+}
+
+// F-0790 crit. 7, 8: the MCP search tool says it with the command's text, and
+// the question is still a gap.
+func TestMCP_LinkedSearchAskedLine(t *testing.T) {
+	reader, _ := searchFixture(t, []string{"invoice number format"}, "cpf field mask rule")
+	cs, _, stop := startMCP(t, reader.dir)
+	if got := callTool(t, cs, "search", map[string]any{"query": "quokka"}); !strings.HasSuffix(got, askedLine("plat")) {
+		t.Errorf("search:\n%s", got)
+	}
+	if got := callTool(t, cs, "search", map[string]any{"query": "yak", "base": "plat"}); !strings.Contains(got, "without --base") {
+		t.Errorf("search of a base:\n%s", got)
+	}
+	if err := stop(); err != nil {
+		t.Fatal(err)
+	}
+	if out := reader.ok(t, "gaps"); !strings.Contains(out, "quokka") || !strings.Contains(out, "yak") {
+		t.Errorf("gaps:\n%s", out)
+	}
+}
