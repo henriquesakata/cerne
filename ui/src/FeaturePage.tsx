@@ -751,7 +751,13 @@ function DocEditor({
         // Stub: só scaffold (títulos + comentários-guia do template) ou vazio.
         // Não renderiza a orientação do template como se fosse conteúdo; o
         // scaffold continua no textarea ao clicar em Editar (guia de autoria).
-        <p className="muted">{planNotRequired && doc === 'plan' ? t.feature.noPlanRequired : t.feature.emptyDoc}</p>
+        <p className="muted">
+          {!planNotRequired || doc !== 'plan'
+            ? t.feature.emptyDoc
+            : isFrozen(state)
+              ? t.feature.neededNoPlan
+              : t.feature.noPlanRequired}
+        </p>
       ) : isFrozen(state) ? (
         // A concluded card's documents are history: a change goes by errata.
         article

@@ -808,13 +808,16 @@ describe('FeaturePage roast section (F-0271/F-0277)', () => {
 describe('FeaturePage plan tab of a card that needs no plan (F-0779)', () => {
   const notRequired = 'Este card começa sem plano. Se quiser um, clique em Editar.'
   const empty = 'Vazio — clique em Editar para escrever.'
+  // A concluded card has no Edit button to point at.
+  const frozen = 'Este card não precisou de plano.'
   // F-0779 crit. 10
   it.each([
-    ['bug', 'B-0001', true],
-    ['light feature', 'F-0221', true],
-    ['standard feature', 'F-0221', false],
-  ])('%s without a plan', async (_, id, waived) => {
-    const base = detail('approved')
+    ['bug', 'B-0001', 'approved', true, notRequired],
+    ['light feature', 'F-0221', 'approved', true, notRequired],
+    ['standard feature', 'F-0221', 'approved', false, empty],
+    ['concluded light feature', 'F-0221', 'done', true, frozen],
+  ] as const)('%s without a plan', async (_, id, state, waived, text) => {
+    const base = detail(state)
     payload = {
       ...base,
       feature: { ...base.feature, id },
@@ -823,8 +826,10 @@ describe('FeaturePage plan tab of a card that needs no plan (F-0779)', () => {
     }
     render(<FeaturePage id={id} />)
     fireEvent.click(await screen.findByRole('button', { name: 'Plano' }))
-    expect(await screen.findByText(waived ? notRequired : empty)).toBeInTheDocument()
-    expect(screen.queryByText(waived ? empty : notRequired)).not.toBeInTheDocument()
+    expect(await screen.findByText(text)).toBeInTheDocument()
+    for (const other of [notRequired, empty, frozen].filter((t) => t !== text)) {
+      expect(screen.queryByText(other)).not.toBeInTheDocument()
+    }
   })
 })
 

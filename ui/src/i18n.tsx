@@ -2029,6 +2029,7 @@ const ptBR = {
     writerUnknown: 'desconhecido',
     emptyDoc: 'Vazio — clique em Editar para escrever.',
     noPlanRequired: 'Este card começa sem plano. Se quiser um, clique em Editar.',
+    neededNoPlan: 'Este card não precisou de plano.',
     diagrams: 'Diagramas',
     generateNeedsMode:
       'A geração automática precisa do modo de IA “assinatura” ou “chave própria”. Troque o modo em Gestão.',
@@ -5372,6 +5373,7 @@ const en: Messages = {
     writerUnknown: 'unknown',
     emptyDoc: 'Empty — click Edit to write.',
     noPlanRequired: 'This card starts without a plan. If you want one, click Edit.',
+    neededNoPlan: 'This card needed no plan.',
     diagrams: 'Diagrams',
     generateNeedsMode:
       'Automatic generation needs the “subscription” or “own key” AI mode. Switch the mode in Manage.',
