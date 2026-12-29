@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import '@testing-library/jest-dom/vitest'
 import Lint from './Lint'
 import { fetchLintStatus } from './api'
+import { I18nProvider } from './i18n'
 
 vi.mock('./api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./api')>()),
@@ -18,6 +19,7 @@ vi.mock('./live', () => ({ useLiveVersion: () => live.version }))
 
 beforeEach(() => {
   cleanup()
+  localStorage.clear()
   live.version = 0
 })
 
@@ -83,5 +85,58 @@ describe('Lint — decisão parada (F-0385)', () => {
     render(<Lint />)
     expect(await screen.findByText(/Decisão parada/)).toBeInTheDocument()
     expect(screen.getByText(/every component \(cli, ui\)/)).toBeInTheDocument()
+  })
+})
+
+// The five rules app.ProjectLint adds to the backend-only pass (F-0793).
+const FIVE = {
+  'base-ref-not-in-force': ['Menção a regra de outra base que saiu de vigor', "Mention of a linked base's rule no longer in force"],
+  'base-ref-not-found': ['Menção a id que a base não tem', 'Mention of an id the base does not have'],
+  'base-not-checked': ['Base ligada não conferida', 'Linked base not checked'],
+  'note-undelivered': ['Nota que nenhum agente recebeu', 'Note no agent received'],
+  'dead-trigger': ['Gatilho morto (nenhum arquivo do projeto)', 'Dead trigger (no project file matches)'],
+}
+
+describe('Lint — the rules of ProjectLint (F-0793)', () => {
+  // F-0793 crit. 3
+  it.each([
+    ['pt-BR', 0],
+    ['en', 1],
+  ])('names the five rules in %s', async (lang, i) => {
+    localStorage.setItem('cerne-lang', lang)
+    vi.mocked(fetchLintStatus).mockResolvedValueOnce({
+      findings: Object.keys(FIVE).map((rule) => ({ rule, detail: rule, advisory: true })),
+      stale: false,
+    })
+    render(
+      <I18nProvider>
+        <Lint />
+      </I18nProvider>,
+    )
+    await screen.findByText('dead-trigger')
+    for (const names of Object.values(FIVE)) {
+      expect(screen.getByRole('heading', { level: 2, name: `${names[i]} 1` })).toBeInTheDocument()
+    }
+  })
+
+  // F-0793 crit. 4: said after the list, and also when there is nothing to list.
+  it.each([
+    ['pt-BR', [], 'O comando cerne lint confere também as regras que leem o código do projeto.'],
+    ['en', [], "The cerne lint command also checks the rules that read the project's code."],
+    ['pt-BR', [{ rule: 'broken-link', detail: 'x' }], 'O comando cerne lint confere também as regras que leem o código do projeto.'],
+    ['en', [{ rule: 'broken-link', detail: 'x' }], "The cerne lint command also checks the rules that read the project's code."],
+  ])('says in %s what only cerne lint checks', async (lang, findings, sentence) => {
+    localStorage.setItem('cerne-lang', lang)
+    vi.mocked(fetchLintStatus).mockResolvedValueOnce({ findings, stale: false })
+    render(
+      <I18nProvider>
+        <Lint />
+      </I18nProvider>,
+    )
+    const code = await screen.findByText('cerne lint', { selector: 'code' })
+    expect(code.closest('p')).toHaveTextContent(sentence)
+    for (const h of screen.queryAllByRole('heading', { level: 2 })) {
+      expect(h.compareDocumentPosition(code) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    }
   })
 })

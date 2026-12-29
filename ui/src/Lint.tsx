@@ -51,6 +51,7 @@ export default function Lint() {
           {t.lint.title} {staleBadge}
         </h1>
         <p className="notice">{t.lint.noProblems}</p>
+        <p className="notice">{t.lint.codeRules}</p>
       </main>
     )
   }
@@ -106,6 +107,7 @@ export default function Lint() {
           </section>
         )
       })}
+      <p className="notice">{t.lint.codeRules}</p>
     </main>
   )
 }

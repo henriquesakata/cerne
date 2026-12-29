@@ -44,6 +44,14 @@ describe('gateCounts', () => {
     expect(gateCounts([], findings)).toEqual({ approve: 0, accept: 0, lint: 1, total: 1 })
   })
 
+  // F-0793 crit. 9
+  it('keeps the five rules of ProjectLint out of the problem count', () => {
+    const findings = ['base-ref-not-in-force', 'base-ref-not-found', 'base-not-checked', 'note-undelivered', 'dead-trigger'].map(
+      (rule) => ({ rule, advisory: true }),
+    )
+    expect(gateCounts([], findings)).toEqual({ approve: 0, accept: 0, lint: 0, total: 0 })
+  })
+
   it('zera quando nada aguarda — o estado vazio da faixa', () => {
     expect(gateCounts([f('F-1', 'done'), f('F-2', 'in_development')], [])).toEqual({
       approve: 0,
