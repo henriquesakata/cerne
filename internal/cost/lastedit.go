@@ -12,7 +12,7 @@ import (
 )
 
 // LastProjectEdit is when an editing tool last changed a file of the project at
-// projDir, documents under .docs/ aside, in the whole session of the
+// projDir, documents under a .docs/ aside, in the whole session of the
 // transcript, subagents included; zero when none did (F-0771). A failed edit
 // does not count, and a shell command's edit is not seen. Only the time leaves
 // it: no path or content of the transcript (N-0191).
@@ -49,7 +49,8 @@ func (e *projectEdits) inProject(path string) bool {
 	}
 	rel, err := filepath.Rel(e.root, realPath(path))
 	rel = filepath.ToSlash(rel)
-	return err == nil && rel != ".." && !strings.HasPrefix(rel, "../") && rel != ".docs" && !strings.HasPrefix(rel, ".docs/")
+	// A .docs/ at any depth: a worktree inside the project has its own.
+	return err == nil && rel != ".." && !strings.HasPrefix(rel, "../") && !slices.Contains(strings.Split(rel, "/"), ".docs")
 }
 
 // realPath resolves the symlinks of the part of path that exists (macOS /var),

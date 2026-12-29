@@ -127,7 +127,14 @@ func TestStopCardNamesAHalfResult(t *testing.T) {
 	c := newDevCard(t)
 	c.sendResult(t, "Entregue. Critério 1 provado.")
 	r := c.stop(t, "")
-	wantParts(t, r, c.id, "criterion(s) 2 (")
+	// The hook never tells the agent to close the card: it says what is wrong,
+	// the expected form and how to send the fix.
+	wantParts(t, r, c.id, "criterion(s) 2 (", "Form: cite", "fix it in result.md and run `cerne sync`")
+	for _, no := range []string{"cerne feature complete", "cerne pull"} {
+		if strings.Contains(r, no) {
+			t.Errorf("reminder carries %q:\n%s", no, r)
+		}
+	}
 	if strings.Contains(r, "not sent by this session") {
 		t.Errorf("the result was sent:\n%s", r)
 	}
@@ -141,7 +148,7 @@ func TestStopCardNamesAResultNotSentByThisSession(t *testing.T) {
 	if err := app.BindSession(filepath.Dir(c.repoDir), c.sess, c.id); err != nil {
 		t.Fatal(err)
 	}
-	wantParts(t, c.stop(t, ""), c.id, "result.md was not sent by this session", "cerne sync")
+	wantParts(t, c.stop(t, ""), c.id, "result.md was not sent by this session", "check the stored result", "this session's evidence", "cerne sync")
 	if r := c.stop(t, ""); r != "" {
 		t.Errorf("once per session and card, got:\n%s", r)
 	}
@@ -159,6 +166,16 @@ func TestStopCardNamesAnUnsentResultEdit(t *testing.T) {
 	}
 	if again := c.stop(t, ""); again != "" {
 		t.Errorf("once per session and card, got:\n%s", again)
+	}
+}
+
+// F-0771 crit. 2: a file push refuses is not something to sync.
+func TestStopCardIgnoresAFilePushRefuses(t *testing.T) {
+	c := newDevCard(t)
+	c.sendResult(t, wholeResult)
+	c.edit(t, "notes.md", "Rascunho.")
+	if r := c.stop(t, ""); r != "" {
+		t.Errorf("stray file: got\n%s", r)
 	}
 }
 

@@ -107,13 +107,16 @@ func cardMissing(repoDir, projDir, id, sess string) (sent time.Time, missing []s
 		return sent, nil, err
 	}
 	if sent.IsZero() {
-		todo := "reflect finished tasks in plan.md, accumulate the evidence in it"
-		if cardKind(id) == "bug" {
-			todo = "accumulate the regression test's evidence in it"
+		item, err := unsentResultItem(repoDir, id)
+		if err != nil {
+			return sent, nil, err
 		}
-		missing = append(missing, "result.md was not sent by this session: "+todo+" and run `cerne sync`")
+		missing = append(missing, item)
 	}
 	missing = append(missing, problems...)
+	if len(problems) > 0 {
+		missing = append(missing, "fix it in result.md and run `cerne sync`")
+	}
 	unsent, err := unsentCardDocs(projDir, id)
 	for _, p := range unsent {
 		missing = append(missing, p+" is edited and not sent: run `cerne sync`")
@@ -121,8 +124,22 @@ func cardMissing(repoDir, projDir, id, sess string) (sent time.Time, missing []s
 	return sent, missing, err
 }
 
+// unsentResultItem asks for the result this session has not sent. A stored one
+// needs an edit first: a sync alone has nothing to send.
+func unsentResultItem(repoDir, id string) (string, error) {
+	docs, err := app.FeatureDocSet(repoDir, id)
+	todo := "reflect finished tasks in plan.md, accumulate the evidence in it"
+	if cardKind(id) == "bug" {
+		todo = "accumulate the regression test's evidence in it"
+	}
+	if docs.HasResult {
+		todo = "check the stored result, update it with this session's evidence"
+	}
+	return "result.md was not sent by this session: " + todo + " and run `cerne sync`", err
+}
+
 // unsentCardDocs lists the documents of card id's .docs/ folder that differ
-// from what the manifest holds.
+// from what the manifest holds and push would send.
 func unsentCardDocs(projDir, id string) ([]string, error) {
 	manifest, err := project.LoadManifest(projDir)
 	if err != nil {
@@ -157,7 +174,8 @@ func unsentCardDocs(projDir, id string) ([]string, error) {
 				return nil, err
 			}
 			rel := features + "/" + d.Name() + "/" + f.Name()
-			if _, _, _, unchanged := sentForm(blocks, manifest, rel, body); !unchanged {
+			_, tracked := manifest[rel]
+			if _, _, _, unchanged := sentForm(blocks, manifest, rel, body); !unchanged && (tracked || acceptableNewDoc(rel, manifest)) {
 				unsent = append(unsent, ".docs/"+rel)
 			}
 		}

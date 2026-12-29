@@ -137,6 +137,7 @@ func TestLastProjectEdit(t *testing.T) {
 		{path: in("d.go"), minute: 3},
 		{path: in(".docs/current/result.md"), minute: 20},
 		{path: outside, minute: 21},
+		{path: in(".claude/worktrees/w1/.docs/current/result.md"), minute: 23},
 		{path: in("failed.go"), minute: 22, failed: true},
 	}
 	for name, write := range editTranscripts {

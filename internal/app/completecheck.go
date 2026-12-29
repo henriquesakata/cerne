@@ -107,7 +107,8 @@ func resultProblems(repoDir, projDir string, f store.Feature, rewritten bool) ([
 
 // ResultStatus is what the end-of-turn reminder reads about feature id's
 // result (F-0771): when session sess last sent it (zero: never) and what the
-// complete's document checks still say about it, one line each.
+// complete's document checks still say about it, one line each, without the
+// instructions that close the card.
 func ResultStatus(repoDir, projDir, id, sess string) (sent time.Time, problems []string, err error) {
 	writes, err := DocWrites(repoDir, id)
 	if err != nil {
@@ -123,8 +124,9 @@ func ResultStatus(repoDir, projDir, id, sess string) (sent time.Time, problems [
 		return sent, nil, err
 	}
 	errs, err := resultProblems(repoDir, projDir, f, false)
+	words := reminderWords(f)
 	for _, e := range errs {
-		problems = append(problems, strings.Join(strings.Fields(e.Error()), " "))
+		problems = append(problems, strings.Join(strings.Fields(words.Replace(e.Error())), " "))
 	}
 	return sent, problems, err
 }
@@ -231,4 +233,12 @@ func CompleteFeatureWithFile(repoDir, projDir, id string, d *Delivery, force boo
 	}
 	op.End(status)
 	return out, err
+}
+
+// reminderWords takes out of a document check of f the instructions that close
+// the card, which the end-of-turn reminder never gives.
+func reminderWords(f store.Feature) *strings.Replacer {
+	edit := EditDoc(f, "result.md")
+	return strings.NewReplacer("\n— "+edit, "", " — "+edit, "", " ("+edit+")", "", "the result: "+edit, "the result",
+		" — feature "+string(f.State)+": "+lint.CloseResultFix(f.ID), "")
 }
