@@ -143,6 +143,31 @@ func splitGroups(groups []app.BaseGroup, projectCovers bool) (before, after []ap
 	return before, after
 }
 
+// printAskedAll closes a search nothing covers by naming who it asked
+// (F-0790). quiet is a search that has no such line: --json, --per-doc and
+// --history, which ask no base, and one the project covers.
+func printAskedAll(out io.Writer, query string, quiet bool, bases []app.Base, groups []app.BaseGroup) {
+	if quiet || isIDQuery(query) || slices.ContainsFunc(groups, func(g app.BaseGroup) bool { return g.Covers }) {
+		return
+	}
+	// A base with nothing to show has no group, so the names are the bases'.
+	var asked []string
+	for _, b := range bases {
+		if !slices.ContainsFunc(groups, func(g app.BaseGroup) bool { return g.Base == b.Name && g.Failed }) {
+			asked = append(asked, b.Name)
+		}
+	}
+	if len(asked) > 0 {
+		fmt.Fprintf(out, "Nothing in force covers this question, and this search already asked this project and its linked bases (%s). To try other words, search without --base: one search asks them all.\n", strings.Join(asked, ", "))
+	}
+}
+
+// isIDQuery is whether the query looks up an id, of this project or of a base.
+func isIDQuery(query string) bool {
+	_, _, qualified := domain.SplitQualifiedID(query)
+	return qualified || entityID.MatchString(strings.ToUpper(strings.TrimSpace(query)))
+}
+
 // baseBlocks is the groups as text, a blank line between two; "" with none.
 func baseBlocks(groups []app.BaseGroup, query string, details bool) string {
 	var blocks []string

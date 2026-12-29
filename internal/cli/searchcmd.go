@@ -173,6 +173,8 @@ func runSearch(cmd *cobra.Command, dir, query, base string, limit int, asJSON, p
 	}
 	projectCovers := len(answer.Current) > 0 && !answer.Weak
 	before, after := splitGroups(groups, projectCovers)
+	// Deferred first, so it closes the answer (F-0790).
+	defer printAskedAll(out, query, asJSON || perDoc || history || projectCovers, bases, groups)
 	baseShown, baseMatched := baseIDs(groups)
 	results, broadened, swaps := answer.Results, answer.Broadened, answer.Swaps
 
@@ -282,13 +284,7 @@ func runSearch(cmd *cobra.Command, dir, query, base string, limit int, asJSON, p
 	}
 
 	// The log counts what the search showed: entities, then the works listed.
-	var top []string
-	for _, r := range results {
-		top = append(top, r.EntityID)
-	}
-	for _, w := range works {
-		top = append(top, w.ID)
-	}
+	top := append(resultIDs(results), workIDs(works)...)
 	shown := map[string]bool{}
 	for _, r := range slices.Concat(results, answer.Current) {
 		shown[r.EntityID] = true

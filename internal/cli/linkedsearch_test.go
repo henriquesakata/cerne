@@ -522,3 +522,88 @@ func TestLinkedSearchSnippetChain(t *testing.T) {
 		}
 	}
 }
+
+// askedLine closes a search that neither the project nor a base covers.
+func askedLine(names string) string {
+	return "Nothing in force covers this question, and this search already asked this project and its linked bases (" + names +
+		"). To try other words, search without --base: one search asks them all.\n"
+}
+
+// twoBases is searchFixture with plat and then web linked.
+func twoBases(t *testing.T) (reader, web linkedProj) {
+	t.Helper()
+	reader, _ = searchFixture(t, []string{"invoice number format"}, "cpf field mask rule")
+	web = newLinkedProj(t, "web", "seed")
+	web.notes(t, "deploy window freeze")
+	reader.ok(t, "backend", "link", "web", web.origin)
+	reader.ok(t, "pull")
+	return reader, web
+}
+
+// F-0790 crit. 1: a question nothing covers ends by naming every base it
+// asked, one with nothing to show included.
+func TestLinkedSearchSaysWhoWasAsked(t *testing.T) {
+	reader, _ := twoBases(t)
+	for _, args := range [][]string{
+		{"search", "cpf field zebra"}, {"search", "cpf field zebra", "--details"}, // plat only touches it, web holds nothing
+		{"search", "quokka"}, {"search", "quokka", "--details"}, // nothing anywhere
+		{"search", "invoice number zebra"}, // the project only touches it
+	} {
+		if out := reader.ok(t, args...); !strings.HasSuffix(out, "\n"+askedLine("plat, web")) || strings.Count(out, "already asked") != 1 {
+			t.Errorf("%v:\n%s", args, out)
+		}
+	}
+	// The line comes after what --details closes with.
+	reader.notes(t, "invoice number format", "cpf field zebra of old")
+	reader.ok(t, "note", "retire", "N-0002", "--reason", "gone")
+	out := reader.ok(t, "search", "cpf field zebra", "--details")
+	inOrder(t, out, "abandoned result left out", askedLine("plat, web"))
+}
+
+// F-0790 crit. 2: a base that was not consulted is not named as consulted,
+// and keeps its own notice.
+func TestLinkedSearchAskedLineLeavesOutTheUnread(t *testing.T) {
+	reader, _ := twoBases(t)
+	bases, _ := app.OpenBases(reader.dir)
+	if err := os.Remove(bases[1].IndexPath); err != nil {
+		t.Fatal(err)
+	}
+	out := reader.ok(t, "search", "quokka")
+	if !strings.HasSuffix(out, askedLine("plat")) || !strings.Contains(out, "base web was not consulted") {
+		t.Errorf("web has no copy:\n%s", out)
+	}
+	if err := os.Remove(bases[0].IndexPath); err != nil {
+		t.Fatal(err)
+	}
+	out = reader.ok(t, "search", "quokka")
+	if strings.Contains(out, "already asked") || strings.Count(out, "was not consulted") != 2 {
+		t.Errorf("no base has a copy:\n%s", out)
+	}
+}
+
+// F-0790 crit. 5: no line when somebody covers the question, on a search by
+// id, or with a flag that does not ask the bases.
+func TestLinkedSearchNoAskedLine(t *testing.T) {
+	reader, _ := twoBases(t)
+	for _, args := range [][]string{
+		{"search", "invoice number format"}, {"search", "invoice number format", "--details"},
+		{"search", "cpf field mask"}, {"search", "cpf field mask", "--details"},
+		{"search", "F-0764"}, {"search", "f-0764", "--details"}, {"search", "outra:N-0001"}, {"search", "plat:N-0009"},
+		{"search", "quokka", "--per-doc"}, {"search", "quokka", "--history"}, {"search", "quokka", "--works"},
+	} {
+		if out := reader.ok(t, args...); strings.Contains(out, "already asked") {
+			t.Errorf("%v:\n%s", args, out)
+		}
+	}
+}
+
+// F-0790 crit. 7: the --json does not change.
+func TestLinkedSearchAskedLineNotInJSON(t *testing.T) {
+	reader, _ := twoBases(t)
+	for _, args := range [][]string{{"search", "quokka", "--json"}, {"search", "cpf field zebra", "--json"}} {
+		out := reader.ok(t, args...)
+		if !json.Valid([]byte(out)) || strings.Contains(out, "already asked") || strings.Contains(out, `"base": "web"`) {
+			t.Errorf("%v:\n%s", args, out)
+		}
+	}
+}
