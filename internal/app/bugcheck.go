@@ -304,9 +304,10 @@ func bugStep(repoDir, projDir string, f store.Feature, why string, open bool, ap
 	case open:
 		s.Step = why + ": a human answers them, then an independent check decides it"
 	case route == BugRouteComplete:
+		s.CheckReason = reason
 		s.Actor, s.Step = ActorAgent, reason+": complete it (cerne pull, edit its spec.md, cerne push), then check it again ("+checkGuide+")"
 	default:
-		s.Actor = ActorAgent
+		s.Actor, s.CheckReason = ActorAgent, why
 		s.Step = why + " and an independent check decides it: start an agent with a fresh context that did not find the bug (" + checkGuide + "); if you cannot start one, ask a person to run " + human
 		s.Command = "cerne bug verify " + f.ID + ` --verdict <confirmed|not-a-bug|unsure> --source "<where the expected behavior is written>" --file <report.md>`
 	}

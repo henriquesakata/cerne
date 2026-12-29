@@ -286,24 +286,70 @@ func TestEpicApprovalAndCandidateBugs(t *testing.T) {
 	}
 }
 
+// queueOutputs is the two places the chat gets the next step from: approve
+// --check is denied to it.
+func queueOutputs(t *testing.T, projDir, id string) map[string]string {
+	t.Helper()
+	return map[string]string{
+		"next <id>": run(t, "next", id, "--dir", projDir),
+		"next":      run(t, "next", "--dir", projDir),
+	}
+}
+
 // F-0789 crit. 11: the Backlog chat is denied the check and asks a person.
 func TestBugCheckDeniedToTheChat(t *testing.T) {
+	projDir, repoDir := routeProject(t)
+	t.Setenv(llm.DenyLifecycleEnv, "1")
+	out := newAgentBugOutput(t, projDir)
+	wantAll(t, "bug new", out, "human approve: ask a human to run 'cerne feature approve B-0001'")
+	wantNone(t, "bug new", out, "bug verify")
+	for _, gate := range []string{"human", "auto"} {
+		setSetting(t, projDir, "gates.approve", gate)
+		for what, step := range queueOutputs(t, projDir, "B-0001") {
+			wantAll(t, gate+" "+what, step, "the spec is ready", "a human runs 'cerne feature approve B-0001'")
+			wantNone(t, gate+" "+what, step, "bug verify")
+		}
+	}
+	_, err := verifyBug(t, projDir, "B-0001", "confirmed", fromSpec...)
+	if err == nil || loadCard(t, repoDir, "B-0001").State != domain.StateCandidate {
+		t.Fatalf("the chat ran bug verify: %v", err)
+	}
+}
+
+// F-0789 crit. 7, 11: in the chat too, only the check's step changes hands, and
+// it says why.
+func TestChatKeepsTheReason(t *testing.T) {
+	projDir, _ := routeProject(t)
+	id := agentBug(t, projDir, "Save crashes")
+	mustVerify(t, projDir, id, "unsure")
+	t.Setenv(llm.DenyLifecycleEnv, "1")
+	for what, out := range queueOutputs(t, projDir, id) {
+		wantAll(t, what, out, "has not changed", "a human runs 'cerne feature approve "+id+"'")
+		wantNone(t, what, out, "check it again", "bug verify")
+	}
+}
+
+// F-0789 crit. 7, 11: an open clarification is a person's step already, and
+// with the key off the chat says what everyone else is told.
+func TestChatOpenClarification(t *testing.T) {
 	for _, value := range []string{"on", "off"} {
-		t.Run(value, func(t *testing.T) {
-			projDir, repoDir := routeProject(t)
-			setSetting(t, projDir, "gates.bug_check", value)
-			setSetting(t, projDir, "gates.approve", "auto")
-			t.Setenv(llm.DenyLifecycleEnv, "1")
-			out := newAgentBugOutput(t, projDir)
-			wantAll(t, "bug new", out, "human approve: ask a human to run 'cerne feature approve B-0001'")
-			wantNone(t, "bug new", out, "bug verify")
-			step := run(t, "next", "B-0001", "--dir", projDir)
-			wantAll(t, "next", step, "a human runs 'cerne feature approve B-0001'")
-			wantNone(t, "next", step, "bug verify")
-			_, err := verifyBug(t, projDir, "B-0001", "confirmed", fromSpec...)
-			if err == nil || loadCard(t, repoDir, "B-0001").State != domain.StateCandidate {
-				t.Fatalf("the chat ran bug verify: %v", err)
-			}
-		})
+		for _, gate := range []string{"human", "auto"} {
+			t.Run(value+"/"+gate, func(t *testing.T) {
+				projDir, _ := routeProject(t)
+				setSetting(t, projDir, "gates.bug_check", value)
+				setSetting(t, projDir, "gates.approve", gate)
+				id := agentBug(t, projDir, "Save crashes", "--context", "breaks at save [ESCLARECER: which exporter?]")
+				terminal := queueOutputs(t, projDir, id)
+				t.Setenv(llm.DenyLifecycleEnv, "1")
+				for what, out := range queueOutputs(t, projDir, id) {
+					if value == "off" && out != terminal[what] {
+						t.Errorf("%s in the chat:\n%s\nwant:\n%s", what, out, terminal[what])
+					}
+					if value == "on" || what == "next <id>" {
+						wantAll(t, what, out, "which exporter?")
+					}
+				}
+			})
+		}
 	}
 }

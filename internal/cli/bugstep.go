@@ -14,12 +14,12 @@ import (
 // that give a candidate bug's next step, and the registration's.
 
 // cardNextStep is app.NextStep as this caller sees it: the Backlog chat is
-// denied approve and bug verify, so a candidate bug waits for a person there.
+// denied approve and bug verify, so the check's step is a person's there.
 func cardNextStep(ctx projCtx, id string) (app.Step, error) {
 	st, err := app.NextStep(ctx.repoDir, ctx.projDir, id)
-	if err == nil && st.BugApproval && inChat() {
+	if err == nil && st.CheckReason != "" && inChat() {
 		st.Actor, st.Command = app.ActorHuman, ""
-		st.Step = "the spec is ready: a human runs 'cerne feature approve " + domain.CanonicalID(id) + "'"
+		st.Step = st.CheckReason + ": a human runs 'cerne feature approve " + domain.CanonicalID(id) + "'"
 	}
 	return st, err
 }
@@ -29,7 +29,7 @@ func cardNextStep(ctx projCtx, id string) (app.Step, error) {
 // keep the check's own ending.
 func printBugCheckNext(w io.Writer, ctx projCtx, id string) bool {
 	st, err := cardNextStep(ctx, id)
-	if err != nil || st.State != string(domain.StateCandidate) || !st.BugApproval || !inChat() && !app.BugCheckOn(ctx.projDir) {
+	if err != nil || st.State != string(domain.StateCandidate) || !st.BugApproval || !app.BugCheckOn(ctx.projDir) {
 		return false
 	}
 	fmt.Fprintf(w, "Next: %s.\n", st.Step)
@@ -43,7 +43,7 @@ func printBugCheckNext(w io.Writer, ctx projCtx, id string) bool {
 // <id> gives, in place of the group's.
 func addBugSteps(ctx projCtx, q *nextJSON) {
 	i := slices.IndexFunc(q.Groups, func(g nextGroupJSON) bool { return g.Queue == "candidates" })
-	if i < 0 || !inChat() && !app.BugCheckOn(ctx.projDir) {
+	if i < 0 || !app.BugCheckOn(ctx.projDir) {
 		return
 	}
 	marked := false

@@ -51,6 +51,9 @@ type Step struct {
 	// BugApproval marks the step that gets a candidate bug approved (F-0789);
 	// not part of the JSON contract.
 	BugApproval bool `json:"-"`
+	// CheckReason is why, on a step that is the independent check's (or
+	// completing the report for one), and empty on a person's.
+	CheckReason string `json:"-"`
 }
 
 // ImplementedOwes lists what an implemented feature still owes the agent
