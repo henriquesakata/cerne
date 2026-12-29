@@ -32,6 +32,12 @@ type BaseRef struct {
 	CopiedAt                  string
 }
 
+// ofOrigin reports an id of the project a promoted note came from (F-0791),
+// as written or as read from a base: no base answers for it.
+func ofOrigin(c domain.BaseCitation) bool {
+	return c.Base == domain.OriginName || strings.HasPrefix(c.ID, domain.OriginName+":")
+}
+
 // docBaseRefs warns about the ids of linked bases a live document cites. look
 // is asked only for those. A fenced block is a transcript, not a citation.
 // Today's markers clear a finding, with the full id. notChecked keeps the bases
@@ -59,7 +65,7 @@ func docBaseRefs(d scannedDoc, text string, look func(base, id string) BaseRef, 
 		}
 		for _, c := range domain.BaseCitations(line) {
 			full := c.Base + ":" + c.ID
-			if seen[full] {
+			if seen[full] || ofOrigin(c) {
 				continue
 			}
 			ref := look(c.Base, c.ID)
