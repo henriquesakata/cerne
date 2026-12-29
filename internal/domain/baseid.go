@@ -177,12 +177,15 @@ const OriginName = "origin"
 
 // OriginIDs is text of this project as the linked base to will read it, and the
 // ids it marked, each once: an id of the base loses its name, any other gets
-// origin: before it. An id in an address, a path or a file name stays.
+// origin: before it, one more when it already is an id of another note's origin.
+// plat:origin:N-0001 is no document of plat and stays, and so does an id in an
+// address, a path, a file name or a link target.
 func OriginIDs(to, text string) (out string, marked []string) {
 	var b strings.Builder
 	done := 0
+	targets := linkTargetRe.FindAllStringSubmatchIndex(text, -1)
 	for _, at := range idsToQualify(text) {
-		if inFileName(text, at) {
+		if inFileName(text, at) || inTarget(targets, at[0]) {
 			continue
 		}
 		start := at[0]
@@ -192,10 +195,10 @@ func OriginIDs(to, text string) (out string, marked []string) {
 			name, rest, named = strings.Cut(rest, ":")
 		}
 		switch {
+		case named && name == to && strings.HasPrefix(rest, OriginName+":"):
 		case named && name == to:
 			b.WriteString(text[done:start])
 			done = start + len(name) + 1
-		case named && name == OriginName:
 		default:
 			b.WriteString(text[done:start])
 			b.WriteString(OriginName + ":")
@@ -218,13 +221,20 @@ func canonicalCited(s string) string {
 var (
 	// fileWordRe is the rest of the word an id starts, path separators included.
 	fileWordRe  = regexp.MustCompile(`^[A-Za-z0-9_~./-]*`)
-	extensionRe = regexp.MustCompile(`\.[A-Za-z0-9]{1,8}$`)
+	extensionRe = regexp.MustCompile(`\.[a-z][A-Za-z0-9]{1,7}$`)
+	// linkTargetRe is where a markdown link points: inline, or on the line of a
+	// reference definition. The group that matched is the target.
+	linkTargetRe = regexp.MustCompile(`\]\(\s*(<[^>\n]*>|[^)\s]*)|(?m:^ {0,3}\[[^\]^\n][^\]\n]*\]:[ \t]*(<[^>\n]*>|\S+)(?:[ \t]+["'(].*)?\r?$)`)
 )
 
-// inFileName reports an id that names a file or is the target of a link.
+// inTarget reports a position inside one of the link targets.
+func inTarget(targets [][]int, at int) bool {
+	return slices.ContainsFunc(targets, func(m []int) bool {
+		return m[2] <= at && at < m[3] || m[4] <= at && at < m[5]
+	})
+}
+
+// inFileName reports an id that names a file.
 func inFileName(text string, at [2]int) bool {
-	if strings.HasSuffix(text[:at[0]], "](") {
-		return true
-	}
 	return extensionRe.MatchString(strings.TrimRight(fileWordRe.FindString(text[at[0]:]), "./-"))
 }
