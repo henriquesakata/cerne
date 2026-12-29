@@ -1274,7 +1274,7 @@ func linkFindings(d scannedDoc, text string, exists func(rel string) bool, names
 		clean, _, _ := strings.Cut(r.Target, "#")
 		// Any stat failure (not just fs.ErrNotExist) means the target is
 		// unreachable from the doc, e.g. characters invalid on the OS.
-		if exists(path.Join(path.Dir(d.rel), filepath.ToSlash(clean))) {
+		if exists(linkTarget(d.rel, r.Target)) {
 			continue
 		}
 		if brokenAcked(d, text, r) {

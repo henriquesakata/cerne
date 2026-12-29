@@ -3,6 +3,7 @@ package lint
 import (
 	"bytes"
 	"os"
+	"path"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -277,6 +278,10 @@ func TestReuseAsksTheFilesystemAgain(t *testing.T) {
 			found, data := broken(nil)
 			if found {
 				t.Fatal("the target exists")
+			}
+			// F-0777 crit. 8: a link target is text of the document
+			if strings.Contains(string(data), path.Base(tc.link)) {
+				t.Fatalf("the store holds what the document says: %s", data)
 			}
 			if err := os.Remove(target); err != nil {
 				t.Fatal(err)

@@ -1,11 +1,16 @@
 package lint
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/henriquesakata/cerne/internal/domain"
@@ -57,7 +62,8 @@ type textResult struct {
 	InForce   map[string]bool     // decisions a live or delivered entity cites
 	Abandoned map[string][]string // decision → the abandoned features citing it
 	Looks     []lookedUp          // what linked bases answered
-	Probes    map[string]bool     // link targets whose existence git cannot vouch for
+	Probed    []string            // documents with a link git cannot vouch for
+	Answers   string              // digest of what the filesystem said of their links
 	Docs      int                 // documents the pass read through the Reuse
 }
 
@@ -123,13 +129,12 @@ func loadCorpus(repoDir string, e entities) (c corpus, err error) {
 
 // textFindings runs every rule that reads the backend's files.
 func textFindings(repoDir string, e entities, look func(base, id string) BaseRef, pass *Pass, ignore []string) (t textResult, err error) {
-	t.Probes = map[string]bool{}
 	c, err := loadCorpus(repoDir, e)
 	if err != nil {
 		return t, err
 	}
 	if t.Findings, err = gather(
-		func() ([]Finding, error) { return docFindings(c, look, pass, ignore, t.Probes) },
+		func() ([]Finding, error) { return docFindings(c, look, pass, ignore, &t.Probed) },
 		func() ([]Finding, error) { return structureFindings(c, pass) },
 	); err != nil {
 		return t, err
@@ -146,6 +151,7 @@ func textFindings(repoDir string, e entities, look func(base, id string) BaseRef
 	if t.InForce, t.Abandoned, err = decisionCitations(pass, repoDir, c.features, c.decisions, c.notes, c.runbooks); err != nil {
 		return t, err
 	}
+	t.Answers = linkAnswers(t.Probed, readIn(repoDir), existsIn(repoDir))
 	t.Changed, err = reviewChangedFindings(repoDir, c.decisions, c.notes, c.runbooks)
 	return t, err
 }
@@ -183,7 +189,7 @@ func knownIDs(c corpus) map[string]bool {
 // rules (ref-to-superseded, broken-link) run only over authored docs — the
 // generated wiki regenerates from source and is validated separately by
 // wikiSourceFindings (F-0090).
-func docFindings(c corpus, look func(base, id string) BaseRef, pass *Pass, ignore []string, probes map[string]bool) ([]Finding, error) {
+func docFindings(c corpus, look func(base, id string) BaseRef, pass *Pass, ignore []string, probed *[]string) ([]Finding, error) {
 	needles, err := buildNeedles(c.repoDir, c.features, c.decisions, c.references, c.runbooks, c.notes, c.historicals)
 	if err != nil {
 		return nil, err
@@ -211,7 +217,11 @@ func docFindings(c corpus, look func(base, id string) BaseRef, pass *Pass, ignor
 		text := string(data)
 		findings = append(findings, pass.refs(d, text, needles)...)
 		findings = append(findings, forbidFindings(d, text, glossary)...)
-		findings = append(findings, linkFindings(d, text, targetExists(c.repoDir, probes), names)...)
+		unvouched := false
+		findings = append(findings, linkFindings(d, text, targetExists(c.repoDir, &unvouched), names)...)
+		if unvouched {
+			*probed = append(*probed, d.rel)
+		}
 		findings = append(findings, wikiLinkFindings(d, text, ids)...)
 		findings = append(findings, clarificationFindings(d, text)...)
 		if look != nil {
@@ -232,15 +242,52 @@ func docFindings(c corpus, look func(base, id string) BaseRef, pass *Pass, ignor
 	return append(findings, accepted...), err
 }
 
-// targetExists is the broken-link rule's question to the filesystem. An answer
-// no state of the backend settles — nothing there, a folder, a path outside —
-// goes into probes, so a stored result is served only while it holds.
-func targetExists(repoDir string, probes map[string]bool) func(rel string) bool {
+// targetExists is the broken-link rule's question to the filesystem. unvouched
+// is set by an answer no state of the backend settles: nothing there, a folder,
+// a path outside.
+func targetExists(repoDir string, unvouched *bool) func(rel string) bool {
 	return func(rel string) bool {
 		info, err := os.Stat(filepath.Join(repoDir, filepath.FromSlash(rel)))
 		if err != nil || info.IsDir() || !filepath.IsLocal(filepath.FromSlash(rel)) {
-			probes[rel] = err == nil
+			*unvouched = true
 		}
+		return err == nil
+	}
+}
+
+// linkTarget is where the link target of the document at docRel points,
+// relative to the root of the files linted.
+func linkTarget(docRel, target string) string {
+	clean, _, _ := strings.Cut(target, "#")
+	return path.Join(path.Dir(docRel), filepath.ToSlash(clean))
+}
+
+// linkAnswers is the identity of what the filesystem says of every link of docs,
+// with no text of theirs (F-0777 crit. 8); "" when one cannot be read.
+func linkAnswers(docs []string, read func(rel string) ([]byte, error), exists func(rel string) bool) string {
+	h := sha256.New()
+	for _, rel := range docs {
+		data, err := read(rel)
+		if err != nil {
+			return ""
+		}
+		for _, r := range mdlink.Refs(string(data), false) {
+			target := linkTarget(rel, r.Target)
+			fmt.Fprintf(h, "%q %q %t\n", rel, target, exists(target))
+		}
+	}
+	return hex.EncodeToString(h.Sum(nil))
+}
+
+func readIn(repoDir string) func(rel string) ([]byte, error) {
+	return func(rel string) ([]byte, error) {
+		return os.ReadFile(filepath.Join(repoDir, filepath.FromSlash(rel)))
+	}
+}
+
+func existsIn(repoDir string) func(rel string) bool {
+	return func(rel string) bool {
+		_, err := os.Stat(filepath.Join(repoDir, filepath.FromSlash(rel)))
 		return err == nil
 	}
 }

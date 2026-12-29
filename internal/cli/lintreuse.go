@@ -5,6 +5,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -192,7 +193,7 @@ func dryRunLint(ctx projCtx) ([]lint.Finding, error) {
 			cleanup = done
 		}
 		return root, err
-	}, stagedHolds(ctx.repoDir, edited))
+	}, stagedHolds(ctx.repoDir, edited), stagedRead(ctx.repoDir, edited))
 	findings, err := projectLint(ctx.repoDir, ctx.projDir, ctx.cfg, pass)
 	if err == nil {
 		app.SaveLintReuse(ctx.cfg, reuse)
@@ -201,9 +202,9 @@ func dryRunLint(ctx projCtx) ([]lint.Finding, error) {
 }
 
 // stagedState names what the staged tree would hold: the backend's state and
-// every local edit over it, whose backend paths it returns; "" when the
+// every local edit over it, whose bytes it returns by backend path; "" when the
 // backend's state is unknown.
-func stagedState(ctx projCtx) (string, []string, error) {
+func stagedState(ctx projCtx) (string, map[string][]byte, error) {
 	backend := app.BackendState(ctx.repoDir)
 	manifest, err := project.LoadManifest(ctx.projDir)
 	if err != nil {
@@ -215,10 +216,10 @@ func stagedState(ctx projCtx) (string, []string, error) {
 	}
 	h := sha256.New()
 	fmt.Fprintf(h, "staged %s\n", backend)
-	var edited []string
+	edited := map[string][]byte{}
 	for _, d := range docs {
 		if d.refused == nil {
-			edited = append(edited, d.backendRel)
+			edited[d.backendRel] = d.body
 			fmt.Fprintf(h, "%q %x\n", d.backendRel, sha256.Sum256(d.body))
 		}
 	}
@@ -230,9 +231,9 @@ func stagedState(ctx projCtx) (string, []string, error) {
 
 // stagedHolds answers whether the staged tree of edited would hold rel, without
 // building it: an edit, or what stagedLintRoot copies from the clone.
-func stagedHolds(repoDir string, edited []string) func(rel string) bool {
+func stagedHolds(repoDir string, edited map[string][]byte) func(rel string) bool {
 	return func(rel string) bool {
-		if slices.ContainsFunc(edited, func(e string) bool { return e == rel || strings.HasPrefix(e, rel+"/") }) {
+		if slices.ContainsFunc(slices.Collect(maps.Keys(edited)), func(e string) bool { return e == rel || strings.HasPrefix(e, rel+"/") }) {
 			return true
 		}
 		top, _, _ := strings.Cut(rel, "/")
@@ -241,5 +242,15 @@ func stagedHolds(repoDir string, edited []string) func(rel string) bool {
 		}
 		_, err := os.Stat(filepath.Join(repoDir, filepath.FromSlash(rel)))
 		return err == nil
+	}
+}
+
+// stagedRead is the bytes the staged tree of edited would hold at rel.
+func stagedRead(repoDir string, edited map[string][]byte) func(rel string) ([]byte, error) {
+	return func(rel string) ([]byte, error) {
+		if body, ok := edited[rel]; ok {
+			return body, nil
+		}
+		return os.ReadFile(filepath.Join(repoDir, filepath.FromSlash(rel)))
 	}
 }

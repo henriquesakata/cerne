@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
-	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -115,8 +114,9 @@ type Pass struct {
 	reused  int             // documents of a whole stored result
 	still   func() bool     // the files are still the ones state names
 
-	tree func() (string, error) // builds the files to lint, nil when they are there
-	has  func(rel string) bool  // whether tree would hold rel
+	tree func() (string, error)       // builds the files to lint, nil when they are there
+	has  func(rel string) bool        // whether tree would hold rel
+	read func(string) ([]byte, error) // what tree would hold at rel
 }
 
 // State names the files this pass lints, for a caller that can tell cheaply: an
@@ -136,10 +136,10 @@ func (p *Pass) HasState() bool { return p != nil && p.still != nil }
 
 // Tree says the files to lint are not on disk yet: build makes them, and is
 // called only when nothing stored answers; has tells whether they would hold
-// rel, a path relative to their root.
-func (p *Pass) Tree(build func() (string, error), has func(rel string) bool) {
+// rel, a path relative to their root, and read what they would hold there.
+func (p *Pass) Tree(build func() (string, error), has func(rel string) bool, read func(rel string) ([]byte, error)) {
 	if p != nil {
-		p.tree, p.has = build, has
+		p.tree, p.has, p.read = build, has, read
 	}
 }
 
@@ -173,17 +173,12 @@ func (p *Pass) files(repoDir string) (string, error) {
 // holds reports whether every filesystem and linked-base answer t was computed
 // from is still the same.
 func (p *Pass) holds(t textResult, repoDir string, look func(base, id string) BaseRef) bool {
-	has := p.has
-	if has == nil {
-		has = func(rel string) bool {
-			_, err := os.Stat(filepath.Join(repoDir, filepath.FromSlash(rel)))
-			return err == nil
-		}
+	has, read := p.has, p.read
+	if p.tree == nil {
+		has, read = existsIn(repoDir), readIn(repoDir)
 	}
-	for rel, was := range t.Probes {
-		if has(rel) != was {
-			return false
-		}
+	if linkAnswers(t.Probed, read, has) != t.Answers {
+		return false
 	}
 	return !slices.ContainsFunc(t.Looks, func(l lookedUp) bool { return refDigest(look(l.Base, l.ID)) != l.Ref })
 }
