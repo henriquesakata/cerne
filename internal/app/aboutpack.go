@@ -228,7 +228,7 @@ func baseAboutItem(b Base, r index.EntityResult) AboutItem {
 // cards, the file notes, then the answers. The questions, and what says nothing
 // answers one, never leave.
 func (p *AboutPack) fit() {
-	for len(p.Text()) > p.Budget*4 && p.cutOne() {
+	for (len(p.Text())+3)/4 > p.Budget && p.cutOne() { // no product: a huge --budget would overflow
 	}
 }
 

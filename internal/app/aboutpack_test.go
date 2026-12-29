@@ -3,6 +3,7 @@ package app
 import (
 	"fmt"
 	"maps"
+	"math"
 	"os"
 	"path/filepath"
 	"slices"
@@ -356,5 +357,14 @@ func TestAboutPackListsNoEpic(t *testing.T) {
 	})
 	if p := aboutOf(t, r, "croissant lamination butter"); len(p.Cards) != 0 {
 		t.Fatalf("cards = %+v", p.Cards)
+	}
+}
+
+// F-0774 crit. 5: a huge --budget cuts nothing.
+func TestAboutPackHugeBudget(t *testing.T) {
+	r := aboutRepo(t)
+	r.Budget = math.MaxInt
+	if p := aboutOf(t, r, "sourdough proofing"); len(p.Omitted) != 0 || len(p.Cards) != 3 {
+		t.Fatalf("omitted = %v", p.Omitted)
 	}
 }
