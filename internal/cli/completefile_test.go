@@ -433,3 +433,53 @@ func TestCompleteFileRefusalNamesTheFile(t *testing.T) {
 	}
 }
 
+
+// F-0770 crit. 5: the version is checked against the tip of origin, so a write
+// this machine has not fetched refuses.
+func TestCompleteFileSeesAWriteFromAnotherClone(t *testing.T) {
+	projDir, origin, repoDir := completeFileProject(t, "Spec.")
+	mine := bodyFile(t, realDoc("F-0001", "Mine."))
+	rel := "content/features/F-0001/result.md"
+	other := filepath.Join(t.TempDir(), "other")
+	if err := gitback.Clone(origin, other); err != nil {
+		t.Fatal(err)
+	}
+	mustWrite(t, filepath.Join(other, filepath.FromSlash(rel)), backendDoc(t, repoDir, "F-0001", "result")+"\nTheirs.\n")
+	if _, err := gitback.CommitAndPush(other, "their write"); err != nil {
+		t.Fatal(err)
+	}
+
+	_, err := runCompleteFile(t, projDir, mine)
+	if !errors.Is(err, app.ErrContentConflict) || !strings.Contains(err.Error(), "- Theirs.") {
+		t.Fatalf("err = %v, want ErrContentConflict showing the line", err)
+	}
+}
+
+// F-0770 crit. 3: a project never pulled gets no copy, and a conflict copy of
+// the result goes away with the refresh.
+func TestCompleteFileLocalCopyEdges(t *testing.T) {
+	t.Run("never pulled", func(t *testing.T) {
+		projDir, _, _ := completeFileProject(t, "Spec.")
+		if err := os.RemoveAll(filepath.Join(projDir, ".docs")); err != nil {
+			t.Fatal(err)
+		}
+		if out, err := runCompleteFile(t, projDir, bodyFile(t, realDoc("F-0001", "Final."))); err != nil {
+			t.Fatalf("%v\n%s", err, out)
+		}
+		if got := localResult(projDir); got != "" {
+			t.Errorf("a copy was written: %s", got)
+		}
+	})
+	t.Run("conflict copy", func(t *testing.T) {
+		projDir, _, _ := completeFileProject(t, "Spec.")
+		rel, _ := filepath.Rel(filepath.Join(projDir, ".docs"), localResult(projDir))
+		stash := conflictCopyPath(filepath.Join(projDir, ".docs"), filepath.ToSlash(rel))
+		mustWriteAt(t, stash, "their remote copy\n")
+		if out, err := runCompleteFile(t, projDir, bodyFile(t, realDoc("F-0001", "Final."))); err != nil {
+			t.Fatalf("%v\n%s", err, out)
+		}
+		if _, err := os.Stat(stash); !errors.Is(err, os.ErrNotExist) {
+			t.Errorf("conflict copy kept: %v", err)
+		}
+	})
+}
