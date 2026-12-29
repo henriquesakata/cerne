@@ -1057,16 +1057,6 @@ func checkActionDocs(f store.Feature, action domain.Action, docs domain.DocSet) 
 	return nil
 }
 
-// CheckCompleteResult is the result-record part of the complete gate: the
-// lint's result rules (F-0303) and the debts the result must cite (F-0885),
-// stopping at the first. The complete itself lists every one (completeProblems).
-func CheckCompleteResult(repoDir string, f store.Feature, gates project.GatesConfig) error {
-	if err := checkRecordToEdit(repoDir, f, gates); err != nil {
-		return err
-	}
-	return CheckPaidCited(repoDir, f)
-}
-
 // resetForRevert is the entity-field effect of a revert from state from: the
 // one place the transition and a Ready card's send-back (F-0612) both use.
 func resetForRevert(f *store.Feature, from domain.FeatureState) {
