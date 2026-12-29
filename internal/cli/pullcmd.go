@@ -279,10 +279,15 @@ func pullSyncSkills(cmd *cobra.Command, ctx projCtx) error {
 	pullAgents := slices.DeleteFunc(hooks.DefaultProviders(ctx.projDir), func(p hooks.Provider) bool {
 		return p != hooks.ProviderClaude && p != hooks.ProviderCopilot
 	})
-	if canonical, err := skills.InstallAgents(ctx.projDir, pullAgents...); err != nil {
+	// B-0183: what the project's git tracks is the project's to commit.
+	held := heldByGit(ctx.projDir, pullAgents)
+	if canonical, err := skills.InstallExcept(ctx.projDir, held, pullAgents...); err != nil {
 		fmt.Fprintf(cmd.ErrOrStderr(), "warning: canonical skill sync failed: %v\n", err)
 	} else {
 		printSkillResults(cmd.OutOrStdout(), canonical)
+	}
+	if len(held) > 0 {
+		fmt.Fprintln(cmd.OutOrStdout(), "cerne: "+leftoverNote(held))
 	}
 	results, err := syncLearned(ctx, cmd.ErrOrStderr())
 	if err != nil {

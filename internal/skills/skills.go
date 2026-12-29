@@ -147,9 +147,9 @@ func Install(projDir string, providers ...hooks.Provider) ([]Result, error) {
 }
 
 // InstallExcept delivers the skills to exactly the given agents, Claude Code's
-// .claude/skills only when it is among them (B-0174), and leaves out the skill
-// folders in skip, project-relative and slash-separated (B-0099: the ones the
-// project's git tracks).
+// .claude/skills only when it is among them (B-0174), and leaves as they are the
+// skill folders and instructions files in skip, project-relative and
+// slash-separated (B-0099: the ones the project's git tracks).
 func InstallExcept(projDir string, skip []string, agents ...hooks.Provider) ([]Result, error) {
 	claude := slices.Contains(agents, hooks.ProviderClaude)
 	var results []Result
@@ -465,6 +465,36 @@ func StaleFolders(projDir string, agents ...hooks.Provider) []string {
 		}
 	}
 	return out
+}
+
+// Pending is the skill folders and Copilot instructions files InstallExcept to
+// these agents would write, project-relative and slash-separated: the caller
+// holds back the ones the project's git tracks (B-0183). A missing file counts,
+// so a tracked one deleted locally is not recreated. It only reads.
+func Pending(projDir string, agents ...hooks.Provider) []string {
+	out := StaleFolders(projDir, agents...)
+	if !slices.Contains(agents, hooks.ProviderCopilot) {
+		return out
+	}
+	if CopilotInstructionsState(projDir) != hooks.FileOK {
+		out = append(out, targets[hooks.ProviderCopilot].instructions)
+	}
+	if CopilotReviewState(projDir) != hooks.FileOK {
+		out = append(out, copilotReviewFile)
+	}
+	return out
+}
+
+// InstructionsPath is the file behind one of the names Stale gives Copilot's
+// instructions files, "" for any other name.
+func InstructionsPath(name string) string {
+	switch name {
+	case "copilot instructions":
+		return targets[hooks.ProviderCopilot].instructions
+	case "copilot review instructions":
+		return copilotReviewFile
+	}
+	return ""
 }
 
 // skillCurrent reports whether skill s under root holds SKILL.md and every
