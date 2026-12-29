@@ -134,9 +134,21 @@ func parallel(n int, fn func(int)) {
 }
 
 // loadScan is the scan of sess's file f: the cached one, when the file still
-// begins with what it read, plus the lines after it. The file is opened even
-// on a hit, so one that cannot be read still says so.
+// begins with what it read, plus the lines after it. An untouched file is not
+// even opened.
 func loadScan(cacheDir, sess string, f tfile) (fileScan, error) {
+	var path string
+	var e scanEntry
+	hit := false
+	if cacheDir != "" {
+		path = scanPath(cacheDir, sess, f.rel)
+		e, hit = readScanEntry(path)
+	}
+	if hit && e.Offset == e.Size { // opening the file is what a warm call would mostly wait for
+		if st, err := os.Stat(f.abs); err == nil && st.Size() == e.Size && st.ModTime().UnixNano() == e.ModTime {
+			return e.Scan, nil
+		}
+	}
 	file, err := os.Open(f.abs)
 	if err != nil {
 		return fileScan{}, err
@@ -147,13 +159,6 @@ func loadScan(cacheDir, sess string, f tfile) (fileScan, error) {
 		return fileScan{}, err
 	}
 	size, mtime := st.Size(), st.ModTime().UnixNano()
-	var path string
-	var e scanEntry
-	hit := false
-	if cacheDir != "" {
-		path = scanPath(cacheDir, sess, f.rel)
-		e, hit = readScanEntry(path)
-	}
 	if !hit || !e.prefixOf(file, size, mtime) {
 		e = scanEntry{Size: -1}
 	}
