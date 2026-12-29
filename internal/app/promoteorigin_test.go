@@ -1,6 +1,7 @@
 package app
 
 import (
+	"errors"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -115,7 +116,7 @@ func TestPromoteFinishesAMarkedNote(t *testing.T) {
 				t.Fatal(err)
 			}
 			again := p.table(t)
-			if again.Rows[0].Action != PromoteFinish || again.Rows[0].Blocked() {
+			if again.Rows[0].Action != PromoteFinish || again.Rows[0].Blocked() || again.Rows[0].OriginIDs != nil {
 				t.Fatalf("table: %+v", again.Rows[0])
 			}
 			if r := p.promote(t, again); r.Err != nil || r.Target != "plat:N-0002" {
@@ -173,4 +174,27 @@ func mustNotes(t *testing.T, o linkedOwner) []store.Note {
 		t.Fatal(err)
 	}
 	return notes
+}
+
+// F-0791 crit. 1: a title the base has is still reported when the mark changes
+// the one that will be written, in the table and at the tip.
+func TestPromoteFindsTheTitleAsItIsHere(t *testing.T) {
+	promoteSetup(t)
+	base := newLinkedOwner(t, "rollbacks of F-0007")
+	p := newPromoting(t, newLinkedOwner(t, "rollbacks of F-0007"), base)
+	row := p.table(t).Rows[0]
+	if len(row.Similar) != 1 || row.Similar[0].ID != "plat:N-0001" {
+		t.Errorf("table: %+v", row)
+	}
+	pr, err := newPromotion(p.repo, p.dir, "plat")
+	if err != nil {
+		t.Fatal(err)
+	}
+	n, err := pr.load("N-0001")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := pr.refusedAtTip(mustNotes(t, base), PromoteRow{}, n); !errors.Is(err, ErrPromoteChanged) {
+		t.Errorf("at the tip: %v", err)
+	}
 }

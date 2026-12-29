@@ -229,7 +229,7 @@ func (p promotion) alreadyMade(base string, notes []store.Note, n promoted) (*st
 func (p promotion) refusedAtTip(notes []store.Note, was PromoteRow, n promoted) error {
 	var similar []PromoteBaseNote
 	w, _ := p.written(n)
-	for _, o := range similarNotes(notes, w.Title, nil) {
+	for _, o := range similarEither(notes, n.Title, w.Title) {
 		similar = append(similar, p.qualified(o))
 	}
 	if id := unseen(was.Similar, similar); id != "" {

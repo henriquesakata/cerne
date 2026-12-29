@@ -1,6 +1,7 @@
 package app
 
 import (
+	"slices"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -26,6 +27,18 @@ func (p promotion) written(n promoted) (w promoted, ids []string) {
 		w.Questions = append(w.Questions, mark(q))
 	}
 	return w, ids
+}
+
+// similarEither are the base's notes like the title as it is here or as it will
+// be written: the mark adds words, and a base may hold either.
+func similarEither(notes []store.Note, here, written string) []store.Note {
+	out := similarNotes(notes, written, nil)
+	for _, o := range similarNotes(notes, here, nil) {
+		if !slices.ContainsFunc(out, func(s store.Note) bool { return s.ID == o.ID }) {
+			out = append(out, o)
+		}
+	}
+	return out
 }
 
 // unlike are the parts in which note target of the base says something else

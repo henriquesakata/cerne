@@ -380,7 +380,7 @@ func (p promotion) fill(row *PromoteRow, as string, baseNotes []store.Note, use 
 		return err
 	}
 	w, ids := p.written(n)
-	for _, o := range similarNotes(baseNotes, w.Title, nil) {
+	for _, o := range similarEither(baseNotes, n.Title, w.Title) {
 		if row.Target == nil || row.Target.ID != p.base.Name+":"+o.ID {
 			row.Similar = append(row.Similar, p.qualified(o))
 		}
@@ -396,7 +396,7 @@ func (p promotion) fill(row *PromoteRow, as string, baseNotes []store.Note, use 
 	for _, id := range n.Informs {
 		row.NotSent = append(row.NotSent, "link "+id)
 	}
-	if row.Action != PromotePoint { // pointing writes nothing in the base
+	if row.Action == PromoteCreate { // nothing else writes in the base
 		row.OriginIDs = ids
 	}
 	row.OnlyHere = citedOnlyHere(p.projDir, strings.Join(append([]string{n.Title, n.body, n.Gist}, n.Questions...), "\n"))
