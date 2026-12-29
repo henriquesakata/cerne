@@ -2348,6 +2348,23 @@ describe('FeaturePage — relatório da conferência (F-0789)', () => {
     expect(diagrams).not.toHaveTextContent('bug-check')
   })
 
+  it('sem fonte gravada, mostra só o veredito', async () => {
+    localStorage.setItem('cerne-lang', 'en')
+    const name = 'bug-check-20261229T065604.593Z.md'
+    vi.mocked(fetchArtifactText).mockResolvedValueOnce(
+      '---\nchecked_at: 2026-12-29T06:56:04Z\nverdict: not-a-bug\nsource: \ndigest: abc\n---\n\nBy design.\n',
+    )
+    payload = { ...detail('rejected'), artifacts: [{ name, path: `content/artifacts/F-0221/${name}` }] }
+    render(
+      <I18nProvider>
+        <FeaturePage id="F-0221" />
+      </I18nProvider>,
+    )
+    const section = (await screen.findByRole('heading', { name: 'Independent check' })).closest('section')!
+    fireEvent.click(within(section).getByRole('button'))
+    expect(await screen.findByText('Verdict: not a bug.')).toBeInTheDocument()
+  })
+
   it('sem conferência, não há seção', async () => {
     localStorage.setItem('cerne-lang', 'pt-BR')
     payload = detail('candidate')

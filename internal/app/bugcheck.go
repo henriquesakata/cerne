@@ -157,10 +157,10 @@ func VerifyBug(repoDir, projDir, id string, c BugCheck) (BugCheckResult, error) 
 		res, err = verifyOnce(repoDir, projDir, id, c)
 		var conflict *ConflictError
 		if !errors.As(err, &conflict) {
-			break
+			return res, err
 		}
 	}
-	return res, err
+	return res, fmt.Errorf("%w: %s kept changing while it was checked — run the command again: %w", ErrBugCheck, id, err)
 }
 
 func verifyOnce(repoDir, projDir, id string, c BugCheck) (BugCheckResult, error) {

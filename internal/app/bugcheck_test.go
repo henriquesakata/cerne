@@ -2,6 +2,7 @@ package app
 
 import (
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/henriquesakata/cerne/internal/doclang"
@@ -89,5 +90,26 @@ func TestVerifyBugRaceAfterAnApproval(t *testing.T) {
 	f, lerr := store.LoadFeature(a.repo, id)
 	if got := verdictsOf(t, a.repo, id); lerr != nil || f.State != domain.StateApproved || len(got) != 1 {
 		t.Errorf("state = %s, checks = %v, %v", f.State, got, lerr)
+	}
+}
+
+// F-0789: when every round loses the race, the error says what to do.
+func TestVerifyBugRaceRunsOut(t *testing.T) {
+	a, b, id := raceSetup(t)
+	reconcileHookBeforePush = func(int) {
+		mine := reconcileHookBeforePush
+		reconcileHookBeforePush = nil
+		defer func() { reconcileHookBeforePush = mine }()
+		b.on(t, func() {
+			if _, err := VerifyBug(b.repo, b.dir, id, check(VerdictUnsure)); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+	defer func() { reconcileHookBeforePush = nil }()
+	var err error
+	a.on(t, func() { _, err = VerifyBug(a.repo, a.dir, id, check(verdictNotABug)) })
+	if !errors.Is(err, ErrBugCheck) || !strings.Contains(err.Error(), "run the command again") {
+		t.Fatalf("err = %v", err)
 	}
 }

@@ -2038,7 +2038,7 @@ const ptBR = {
       'Disponível nos modos de IA “assinatura” ou “chave própria” — troque o modo em Gestão.',
     bugCheck: 'Conferência independente',
     bugCheckVerdict: (verdict: string, source: string) =>
-      `Veredito: ${({ confirmed: 'confirmado', 'not-a-bug': 'não é bug', unsure: 'sem certeza' } as Record<string, string>)[verdict] ?? verdict}. Fonte: ${source}`,
+      `Veredito: ${({ confirmed: 'confirmado', 'not-a-bug': 'não é bug', unsure: 'sem certeza' } as Record<string, string>)[verdict] ?? verdict}.${source && ` Fonte: ${source}`}`,
     roast: 'Roast da spec',
     roastRun: 'Rodar roast',
     roastRunning: 'Roast em andamento… (3 críticos em paralelo)',
@@ -5376,7 +5376,7 @@ const en: Messages = {
       'Available in the “subscription” or “own key” AI modes — switch the mode in Manage.',
     bugCheck: 'Independent check',
     bugCheckVerdict: (verdict: string, source: string) =>
-      `Verdict: ${({ confirmed: 'confirmed', 'not-a-bug': 'not a bug', unsure: 'unsure' } as Record<string, string>)[verdict] ?? verdict}. Source: ${source}`,
+      `Verdict: ${({ confirmed: 'confirmed', 'not-a-bug': 'not a bug', unsure: 'unsure' } as Record<string, string>)[verdict] ?? verdict}.${source && ` Source: ${source}`}`,
     roast: 'Spec roast',
     roastRun: 'Run roast',
     roastRunning: 'Roast running… (3 critics in parallel)',
