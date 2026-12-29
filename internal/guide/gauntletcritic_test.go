@@ -22,3 +22,18 @@ func TestGuideAnswersCriticNeedsNoPush(t *testing.T) {
 		}
 	}
 }
+
+// F-0788 crit. 6: asked how to record a minor, the guide answers first with
+// the command and the four rules.
+func TestGuideAnswersMinorFinding(t *testing.T) {
+	// F-0788 crit. 6
+	got := Search(Corpus(&cobra.Command{Use: "cerne"}), "how do I record a minor finding of the critic", 1)
+	if len(got) == 0 || !strings.HasPrefix(got[0].Title, "How do I record a minor finding of the critic?") {
+		t.Fatalf("rank 1 is not the minor entry: %+v", got)
+	}
+	for _, want := range []string{"--minors", "--minor-limit", "| proof:", "whole scenario", "partial fix", "in one line", "`blocker` and `important`"} {
+		if !strings.Contains(got[0].Text, want) {
+			t.Errorf("answer lacks %q", want)
+		}
+	}
+}

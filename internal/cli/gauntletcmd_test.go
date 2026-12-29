@@ -466,6 +466,9 @@ func TestGauntletArtifactCommitsSkippedOnStderr(t *testing.T) {
 	}
 }
 
+// provedFix is a fix in the form the critic command accepts.
+const provedFix = "cenario; conserto | proof: a.go:1"
+
 // criticFixture: a pt-BR project with F-0001 (its result in .docs/) and
 // F-0002 (in the backend only).
 func criticFixture(t *testing.T) (projDir, origin, repoDir, res string) {
@@ -512,14 +515,14 @@ func TestGauntletCriticRecordsThePass(t *testing.T) { // F-0593 crit. 1, 9
 	if err != nil {
 		t.Fatal(err)
 	}
-	out, err := execCerne(t, "gauntlet", "critic", "F-0001", "--pass", "1", "--majors", "2", "--fixed", "a", "--refuted", "x.go:3", "--dir", projDir)
+	out, err := execCerne(t, "gauntlet", "critic", "F-0001", "--pass", "1", "--majors", "2", "--fixed", provedFix, "--refuted", "x.go:3", "--minors", "0", "--dir", projDir)
 	if err != nil {
 		t.Fatalf("%v\n%s", err, out)
 	}
 	if want := "cerne: critic pass 1 of F-0001 recorded in the backend (2 majors in 1 pass); critic line rewritten in the result and sent it\n"; !strings.Contains(out, want) {
 		t.Errorf("stdout %q lacks %q", out, want)
 	}
-	line := "Achados do crítico: 2 graves em 1 passada (r1 2) — corrigidos 1 (r1: a); refutados 1 (r1: x.go:3); aceitos como limite 0"
+	line := "Achados do crítico: 2 graves em 1 passada (r1 2) — corrigidos 1 (r1: " + provedFix + "); refutados 1 (r1: x.go:3); aceitos como limite 0; menores: 0 em 1 passada (r1 0) — corrigidos 0; refutados 0; aceitos como limite 0"
 	if b, _ := os.ReadFile(res); !strings.Contains(string(b), "internal/cost/stamp.go`)\n"+line+"\n") {
 		t.Errorf("result:\n%s", b)
 	}
@@ -538,19 +541,19 @@ func TestGauntletCriticRecordsThePass(t *testing.T) { // F-0593 crit. 1, 9
 func TestGauntletCriticReplacesAPass(t *testing.T) { // F-0593 crit. 4
 	projDir, _, _, res := criticFixture(t)
 	for _, args := range [][]string{
-		{"--pass", "3", "--majors", "1", "--fixed", "old"},
-		{"--pass", "1", "--majors", "0"},
+		{"--pass", "3", "--majors", "1", "--fixed", "old; f | proof: a.go:1", "--minors", "0"},
+		{"--pass", "1", "--majors", "0", "--minors", "0"},
 	} {
 		if out, err := execCerne(t, append([]string{"gauntlet", "critic", "F-0001", "--no-push", "--dir", projDir}, args...)...); err != nil || strings.Contains(out, "replaced") {
 			t.Fatalf("%v: %v\n%s", args, err, out)
 		}
 	}
-	out, err := execCerne(t, "gauntlet", "critic", "F-0001", "--pass", "3", "--majors", "2", "--fixed", "new", "--limit", "teto", "--no-push", "--dir", projDir)
+	out, err := execCerne(t, "gauntlet", "critic", "F-0001", "--pass", "3", "--majors", "2", "--fixed", "new; f | proof: a.go:1", "--limit", "teto", "--minors", "0", "--no-push", "--dir", projDir)
 	if err != nil || !strings.Contains(out, "replaced pass 3") || !strings.Contains(out, "(2 majors in 2 passes)") {
 		t.Fatalf("%v\n%s", err, out)
 	}
 	b, _ := os.ReadFile(res)
-	if want := "Achados do crítico: 2 graves em 2 passadas (r1 0, r3 2) — corrigidos 1 (r3: new); refutados 0; aceitos como limite 1 (r3: teto)\n"; !strings.Contains(string(b), want) || strings.Contains(string(b), "old") || strings.Count(string(b), "Achados do crítico") != 1 {
+	if want := "Achados do crítico: 2 graves em 2 passadas (r1 0, r3 2) — corrigidos 1 (r3: new; f | proof: a.go:1); refutados 0; aceitos como limite 1 (r3: teto); menores: 0 em 2 passadas (r1 0, r3 0) — corrigidos 0; refutados 0; aceitos como limite 0\n"; !strings.Contains(string(b), want) || strings.Contains(string(b), "old") || strings.Count(string(b), "Achados do crítico") != 1 {
 		t.Errorf("result:\n%s", b)
 	}
 }
@@ -564,7 +567,7 @@ func TestGauntletCriticRewritesWithoutPass(t *testing.T) { // F-0593 crit. 6
 	if b, _ := os.ReadFile(res); string(b) != recordResultPT {
 		t.Errorf("the refusal wrote:\n%s", b)
 	}
-	if out, err := execCerne(t, "gauntlet", "critic", "F-0001", "--pass", "2", "--majors", "1", "--fixed", "a", "--no-push", "--dir", projDir); err != nil {
+	if out, err := execCerne(t, "gauntlet", "critic", "F-0001", "--pass", "2", "--majors", "1", "--fixed", provedFix, "--minors", "0", "--no-push", "--dir", projDir); err != nil {
 		t.Fatalf("%v\n%s", err, out)
 	}
 	os.WriteFile(res, []byte(recordResultPT), 0o644) // the line lost in .docs/
@@ -573,7 +576,7 @@ func TestGauntletCriticRewritesWithoutPass(t *testing.T) { // F-0593 crit. 6
 	if err != nil || strings.Contains(out, "recorded in the backend") {
 		t.Fatalf("%v\n%s", err, out)
 	}
-	if b, _ := os.ReadFile(res); !strings.Contains(string(b), "Achados do crítico: 1 grave em 1 passada (r2 1) — corrigidos 1 (r2: a); refutados 0; aceitos como limite 0\n") {
+	if b, _ := os.ReadFile(res); !strings.Contains(string(b), "Achados do crítico: 1 grave em 1 passada (r2 1) — corrigidos 1 (r2: "+provedFix+"); refutados 0; aceitos como limite 0; menores: 0 em 1 passada (r2 0) — corrigidos 0; refutados 0; aceitos como limite 0\n") {
 		t.Errorf("result:\n%s", b)
 	}
 	if after := len(criticEvents(t, repoDir)); after != before {
@@ -588,12 +591,12 @@ func TestGauntletCriticRefusals(t *testing.T) { // F-0593 crit. 2, 7
 		want error
 		msg  string
 	}{
-		"sum":              {[]string{"F-0001", "--pass", "4", "--majors", "2", "--fixed", "a"}, gauntlet.ErrCriticSum, "pass 4: --majors 2 but 1 dispositions (--fixed, --refuted, --limit); every major needs exactly one"},
-		"not materialized": {[]string{"F-0002", "--pass", "1", "--majors", "1", "--fixed", "a"}, errGauntletNotMaterialized, ""},
+		"sum":              {[]string{"F-0001", "--pass", "4", "--majors", "2", "--fixed", provedFix, "--minors", "0"}, gauntlet.ErrCriticSum, "pass 4: --majors 2 but 1 dispositions (--fixed, --refuted, --limit); every major needs exactly one"},
+		"not materialized": {[]string{"F-0002", "--pass", "1", "--majors", "1", "--fixed", provedFix, "--minors", "0"}, errGauntletNotMaterialized, ""},
 		"no pass":          {[]string{"F-0001", "--fixed", "a"}, errGauntletCriticFlags, ""},
-		"bad id":           {[]string{"F-1/x", "--pass", "1", "--majors", "0"}, errGauntletBadID, ""},
-		"blank text":       {[]string{"F-0001", "--pass", "1", "--majors", "1", "--fixed", " "}, gauntlet.ErrCriticBlank, `pass 1: --fixed " "`},
-		"negative majors":  {[]string{"F-0001", "--pass", "1", "--majors=-1"}, gauntlet.ErrCriticMajors, "pass 1: --majors -1"},
+		"bad id":           {[]string{"F-1/x", "--pass", "1", "--majors", "0", "--minors", "0"}, errGauntletBadID, ""},
+		"blank text":       {[]string{"F-0001", "--pass", "1", "--majors", "1", "--fixed", " ", "--minors", "0"}, gauntlet.ErrCriticBlank, `pass 1: --fixed " "`},
+		"negative majors":  {[]string{"F-0001", "--pass", "1", "--majors=-1", "--minors", "0"}, gauntlet.ErrCriticMajors, "pass 1: --majors -1"},
 	} {
 		out, err := execCerne(t, append([]string{"gauntlet", "critic"}, append(c.args, "--no-push", "--dir", projDir)...)...)
 		if !errors.Is(err, c.want) || !strings.Contains(fmt.Sprint(err), c.msg) {

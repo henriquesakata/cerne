@@ -137,3 +137,40 @@ func TestCerneAuthoringDocumentsGauntletShape(t *testing.T) {
 		t.Errorf("crit5: the step before the critic is inside the list of the three roles")
 	}
 }
+
+// Every finding gets an answer, the minors too, and a fix is proved whole.
+func TestCerneAuthoringDocumentsEveryFinding(t *testing.T) { // F-0788 crit. 6
+	c := fullAuthoring(t)
+	for rule, sub := range map[string]string{
+		"whole scenario": "The proof of a fix reproduces the whole scenario the critic described, not only its main case.",
+		"partial fix":    "A partial fix is not **corrected**: record it as a limit, with what was fixed and what still happens.",
+		"minor limit":    "A minor may be accepted as a limit in one line, with the reason, without having to fix it.",
+		"severities":     "When the critic grades `blocker`, `important` and `low`, the first two are majors and the last is a minor.",
+		"command":        "cerne gauntlet critic F-NNNN --pass N --majors M --minors K",
+		"proof form":     `"<the finding's whole scenario>; <the fix> | proof: <proof>"`,
+	} {
+		if !strings.Contains(c, sub) {
+			t.Errorf("%s: skill missing %q", rule, sub)
+		}
+	}
+	if strings.Contains(c, "minor findings stay out of the count") {
+		t.Error("skill still leaves the minors out of the count")
+	}
+}
+
+// The proof is one place, a case that remains has a rule, and the hand-written
+// template shows the line as cerne writes it now.
+func TestCerneAuthoringDocumentsOneProof(t *testing.T) { // F-0788 crit. 6
+	c := fullAuthoring(t)
+	for rule, sub := range map[string]string{
+		"one place":      "The proof is one place: one `file:line` with nothing after it, or one `ran:`; name a second place or a caveat before `| proof:`.",
+		"any member":     "A scenario about any member of a set (a metric, a service, an input) is fixed only when no member is left out: before you record it as fixed, look in the code for an exception, and record it as a limit if one is left out.",
+		"remaining case": "If the case that remains is in the scenario the critic described, the finding is a limit, not fixed; if it is not, the finding is fixed and what remains is said in the fix text, before the proof.",
+		"template en":    "accepted as a limit <…>; minors: <m> in <k> passes (r1 <m>, …) — fixed <…>; refuted <…>; accepted as a limit <…>",
+		"template pt-BR": "aceitos como limite <…>; menores: <m> em <k> passadas (r1 <m>, …) — corrigidos <…>; refutados <…>; aceitos como limite <…>",
+	} {
+		if !strings.Contains(c, sub) {
+			t.Errorf("%s: skill missing %q", rule, sub)
+		}
+	}
+}

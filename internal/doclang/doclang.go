@@ -298,6 +298,11 @@ const (
 	Fixed
 	Refuted
 	AcceptedLimit
+	// Minors opens the part of the line about them; NoRecord and NoRecordFor
+	// stand for the passes recorded without them (F-0788).
+	Minors
+	NoRecord
+	NoRecordFor
 	// Win, Loss and Tie are the outcome of a round.
 	Win
 	Loss
@@ -377,6 +382,9 @@ var terms = map[Term]map[Lang]form{
 	Fixed:               {PT: {`corrigidos`, "corrigidos"}, EN: {`fixed`, "fixed"}},
 	Refuted:             {PT: {`refutados`, "refutados"}, EN: {`refuted`, "refuted"}},
 	AcceptedLimit:       {PT: {`aceitos\s+como\s+limite`, "aceitos como limite"}, EN: {`accepted\s+as\s+a\s+limit`, "accepted as a limit"}},
+	Minors:              {PT: {`menores`, "menores"}, EN: {`minors`, "minors"}},
+	NoRecord:            {PT: {`sem\s+registro`, "sem registro"}, EN: {`no\s+record`, "no record"}},
+	NoRecordFor:         {PT: {`sem\s+registro\s+em`, "sem registro em"}, EN: {`no\s+record\s+for`, "no record for"}},
 	Win:                 {PT: {`vit(?:ó|o\x{0301}|o)ria`, "vitória"}, EN: {`win`, "win"}},
 	Loss:                {PT: {`derrota`, "derrota"}, EN: {`loss`, "loss"}},
 	Tie:                 {PT: {`empate`, "empate"}, EN: {`tie`, "tie"}},

@@ -657,9 +657,11 @@ func TestNextCriticConvergence(t *testing.T) {
 	}
 	for _, c := range cases {
 		for i, m := range c.majors {
-			p := gauntlet.CriticPass{N: i + 1, Majors: m, Fixed: make([]string, m)}
+			// F-0788 crit. 7: the minors of a pass change no warning.
+			minors := 2
+			p := gauntlet.CriticPass{N: i + 1, Majors: m, Fixed: make([]string, m), Minors: &minors, MinorLimits: []string{"y", "z"}}
 			for j := range p.Fixed {
-				p.Fixed[j] = "x"
+				p.Fixed[j] = provedFix
 			}
 			if _, err := app.RecordCriticPass(repoDir, projDir, c.id, p); err != nil {
 				t.Fatal(err)
