@@ -175,7 +175,7 @@ internal/cli/settingscmd.go - newSettingsGetCmd 68
 internal/cli/showcmd.go - newShowCmd 62
 internal/cli/showcmd.go - resolveEntity 135
 internal/cli/showcmd.go - showEntity 293
-internal/cli/showcmd.go showResult renderText 275
+internal/cli/showcmd.go showResult renderText 270
 internal/cli/speccmd.go - runSpecCheck 70
 internal/cli/statuscmd.go - runStatus 159
 internal/cli/stdinbody.go - readOptionalBody 62
