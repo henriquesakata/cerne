@@ -86,3 +86,17 @@ func TestCreateSingleRefusalUnchanged(t *testing.T) {
 		t.Fatalf("err = %v, want %q", err, want)
 	}
 }
+
+// F-0775 crit. 7: a backend that cannot be synced does not hide what is
+// already known to be wrong with the request.
+func TestKnownRefusalSurvivesFailedSync(t *testing.T) {
+	repoDir, projDir, _ := newFeatureBackend(t)
+	gitOut(t, repoDir, "checkout", "-q", "-b", "elsewhere")
+	if _, err := CreateFeature(repoDir, projDir, "X", "", "", nil, nil); !errors.Is(err, gitback.ErrBranchMismatch) {
+		t.Fatalf("fixture: err = %v, want the sync to fail", err)
+	}
+	_, err := CreateFeature(repoDir, projDir, "X", "", "", []string{"bogus"}, nil)
+	if !errors.Is(err, domain.ErrUnknownFacet) || errors.Is(err, gitback.ErrBranchMismatch) {
+		t.Fatalf("err = %v, want the facet refusal", err)
+	}
+}

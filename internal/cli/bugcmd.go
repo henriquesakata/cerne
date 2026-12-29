@@ -9,6 +9,7 @@ import (
 
 	"github.com/henriquesakata/cerne/internal/app"
 	"github.com/henriquesakata/cerne/internal/doccheck"
+	"github.com/henriquesakata/cerne/internal/doclang"
 	"github.com/henriquesakata/cerne/internal/domain"
 	"github.com/henriquesakata/cerne/internal/spectmpl"
 	"github.com/henriquesakata/cerne/internal/store"
@@ -81,82 +82,55 @@ func runBugNew(cmd *cobra.Command, dir string, args []string, module, fixes, fac
 	if err := requireFeatureFlowAt(dir); err != nil {
 		return err
 	}
-	if cmd.Flags().Changed("on-behalf") && strings.TrimSpace(onBehalf) == "" {
-		return app.ErrOnBehalfEmpty
-	}
-	onBehalf, err := checkOriginChoice(cmd, onBehalf)
+	r := readNewRequest(cmd, args, file, onBehalf)
+	r.checkText(context, "report")
+	level = r.checkBugReport(steps, expected, level)
+	ctx, err := r.project(dir)
 	if err != nil {
 		return err
 	}
-	if err := checkChatLink(cmd); err != nil {
-		return err
-	}
-	body, err := readOptionalBody(cmd, file)
-	if err != nil {
-		return err
-	}
-	title, err := newTitle(args, body)
-	if err != nil {
-		return err
-	}
-	hasBody, hasContext := strings.TrimSpace(body) != "", strings.TrimSpace(context) != ""
-	if hasBody && hasContext {
-		return fmt.Errorf("--file/stdin and --context are mutually exclusive: the full report already carries the context")
-	}
-	if hasBody && (strings.TrimSpace(steps) != "" || strings.TrimSpace(expected) != "") {
-		return fmt.Errorf("--file/stdin and --steps/--expected are mutually exclusive: the full report already carries them")
-	}
-	if !hasBody && !hasContext {
-		return errFeatureContextRequired
-	}
-	if level = strings.TrimSpace(level); level != "" {
-		l, ok := doccheck.NormalizeLevel(level)
-		if !ok {
-			return fmt.Errorf("%w: got %q", errBugLevelInvalid, level)
-		}
-		level = l
-	}
-	_, bodyHasLevel := doccheck.SpecLevel([]byte(body))
-	switch {
-	case hasBody && level != "" && bodyHasLevel:
-		return errBugLevelTwice
-	case level == "" && !bodyHasLevel:
-		return errBugLevelRequired
-	}
-	ctx, err := resolveProject(dir)
-	if err != nil {
-		return err
-	}
-	lang := store.DocsLanguage(ctx.repoDir)
-	specBody := body
-	if hasContext {
-		specBody = spectmpl.BugBodyIn(lang, context, steps, expected, level)
-	} else if _, err := doccheck.SpecBarIn([]byte(body), lang); err != nil {
-		// A born-approved report never meets the approve gate: give it the
-		// regression-test exemption unless the file brought a valid bar.
-		specBody = strings.TrimRight(body, "\n") + "\n\n" + spectmpl.BugBarIn(lang) + "\n"
-	}
-	if hasBody && level != "" {
-		specBody = insertBeforeFirstSection(specBody, doccheck.LevelLine(lang, level))
-	}
+	specBody := bugSpecBody(store.DocsLanguage(ctx.repoDir), r.body, context, steps, expected, level)
 	notice := componentNotice(cmd, ctx.repoDir, component)
-	links, _ := cmd.Flags().GetString("link")
-	f, err := app.CreateBugWithSpec(ctx.repoDir, ctx.projDir, title, module, strings.TrimSpace(fixes),
-		splitInforms(facet), splitInforms(component), specBody, force, owner, priority, onBehalf, app.DocAuthor{}, splitInforms(links))
+	f, err := app.CreateBugWithSpec(ctx.repoDir, ctx.projDir, r.title, module, strings.TrimSpace(fixes),
+		splitInforms(facet), splitInforms(component), specBody, force, owner, priority, r.onBehalf, app.DocAuthor{}, splitInforms(r.links), r.refused...)
 	if err != nil {
 		return err
 	}
 	notice()
-	fmt.Fprintf(cmd.OutOrStdout(), "%s created (%s) with its report as the spec. Run 'cerne pull' to materialize it locally.\n", f.ID, f.State)
-	printLinked(cmd.OutOrStdout(), links)
-	related := printRelated(cmd.OutOrStdout(), ctx, f, app.ComparisonText(title, specBody, true), nil)
-	if f.State == domain.StateApproved {
-		fmt.Fprintf(cmd.OutOrStdout(), "Next step: the human report is the approval — run 'cerne feature start %s' now, no plan needed.\n", f.ID)
-		return nil
-	}
-	imps := printApproveReadiness(cmd.OutOrStdout(), ctx.repoDir, ctx.projDir, f.ID)
-	printNewCardNextStep(cmd.OutOrStdout(), ctx, f, hasContext, related, imps)
+	printBugCreated(cmd, ctx, f, r, specBody, strings.TrimSpace(context) != "")
 	return nil
+}
+
+// bugSpecBody is the spec a bug is born with: the report seeded from the flags,
+// or the full one with what a born-approved card needs.
+func bugSpecBody(lang doclang.Lang, body, context, steps, expected, level string) string {
+	if strings.TrimSpace(context) != "" {
+		return spectmpl.BugBodyIn(lang, context, steps, expected, level)
+	}
+	specBody := body
+	if _, err := doccheck.SpecBarIn([]byte(body), lang); err != nil {
+		// A born-approved report never meets the approve gate: give it the
+		// regression-test exemption unless the file brought a valid bar.
+		specBody = strings.TrimRight(body, "\n") + "\n\n" + spectmpl.BugBarIn(lang) + "\n"
+	}
+	if strings.TrimSpace(body) != "" && level != "" {
+		specBody = insertBeforeFirstSection(specBody, doccheck.LevelLine(lang, level))
+	}
+	return specBody
+}
+
+// printBugCreated says what was written and what comes next.
+func printBugCreated(cmd *cobra.Command, ctx projCtx, f store.Feature, r *newRequest, specBody string, hasContext bool) {
+	out := cmd.OutOrStdout()
+	fmt.Fprintf(out, "%s created (%s) with its report as the spec. Run 'cerne pull' to materialize it locally.\n", f.ID, f.State)
+	printLinked(out, r.links)
+	related := printRelated(out, ctx, f, app.ComparisonText(r.title, specBody, true), nil)
+	if f.State == domain.StateApproved {
+		fmt.Fprintf(out, "Next step: the human report is the approval — run 'cerne feature start %s' now, no plan needed.\n", f.ID)
+		return
+	}
+	imps := printApproveReadiness(out, ctx.repoDir, ctx.projDir, f.ID)
+	printNewCardNextStep(out, ctx, f, hasContext, related, imps)
 }
 
 // insertBeforeFirstSection puts line, as its own paragraph, before the first

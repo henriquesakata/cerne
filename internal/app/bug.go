@@ -7,8 +7,8 @@ import "github.com/henriquesakata/cerne/internal/store"
 // (the report is the approval), candidate when an agent found it itself. With
 // fixes it links the delivered feature and inherits the tags the caller left
 // out. The spec is the three-field report (spectmpl.BugBodyIn).
-func CreateBugWithSpec(repoDir, projDir, title, module, fixes string, facets, components []string, specBody string, force bool, owner, priority, onBehalf string, by DocAuthor, links []string) (store.Feature, error) {
-	return createFeatureCore(repoDir, projDir, "B", title, module, "", facets, components, specBody, force, owner, priority, fixes, by, onBehalf, nil, links)
+func CreateBugWithSpec(repoDir, projDir, title, module, fixes string, facets, components []string, specBody string, force bool, owner, priority, onBehalf string, by DocAuthor, links []string, refused ...error) (store.Feature, error) {
+	return createFeatureCore(repoDir, projDir, "B", title, module, "", facets, components, specBody, force, owner, priority, fixes, by, onBehalf, nil, links, refused...)
 }
 
 // CreateBugByHuman is CreateBugWithSpec for a person at the UI form: the origin
