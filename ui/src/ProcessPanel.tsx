@@ -184,8 +184,8 @@ export function ProcessSeries({
   const under = weeks.map((w, i) => {
     const lines = [...(partial(weekStart[i]) ? [t.costs.charts.partial] : []), ...(w.n < minSample ? [t.dashboard.weekCards(w.n)] : [])]
     const one = lines.join(' · ')
-    // one line when it stays inside the drawing and clear of the neighbour's count
-    return lines.length > 1 && (one.length * CHAR) / 2 <= Math.min(W - cx(i), slot - 24) ? [one] : lines
+    // one line when it stays clear of the neighbour's count; the edge is farther than that
+    return lines.length > 1 && (one.length * CHAR) / 2 <= slot - 24 ? [one] : lines
   })
   const stacked = under.some((lines, i) => lines.length > 1 && written(i, weeks.length, slot))
   const H = TOP + PLOT + (stacked ? 50 : 36) // the drawing grows down only
