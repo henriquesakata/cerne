@@ -24,12 +24,16 @@ import (
 // (F-0124): B-0073 overrides the pt-BR literal F-0875 criterion 3 asked for.
 const NotInformed = "not reported"
 
+// criticOnlyVerdict stands where a judge's verdict would, on a card whose bar
+// asks for none (F-0772).
+const criticOnlyVerdict = "critic only (the bar asks for no judge)"
+
 // AcceptRow is one implemented feature waiting for the human's accept.
 type AcceptRow struct {
 	ID              string    `json:"id"`
 	Title           string    `json:"title"`
 	ImplementedAt   time.Time `json:"implemented_at"` // the entity's last update, as the stale-ready lint ages it
-	Gauntlet        string    `json:"gauntlet"`       // win | loss | tie | exempt | NotInformed
+	Gauntlet        string    `json:"gauntlet"`       // win | loss | tie | exempt | criticOnlyVerdict | NotInformed
 	Production      string    `json:"production"`     // the first production-evidence line, or NotInformed
 	Pending         []string  `json:"pending"`
 	PendingReported bool      `json:"pending_reported"` // false = the result declares no pendings section or marker
@@ -92,6 +96,9 @@ func AcceptQueue(repoDir string) ([]AcceptRow, error) {
 		}
 		result, _ := os.ReadFile(filepath.Join(repoDir, "content", "features", f.ID, "result.md")) // missing result: every field is NotInformed
 		row := summarizeResult(result)
+		if row.Gauntlet == NotInformed && criticOnlyCard(repoDir, f.ID) {
+			row.Gauntlet = criticOnlyVerdict
+		}
 		row.ID, row.Title, row.ImplementedAt = f.ID, f.Title, f.UpdatedAt
 		row.AcceptCommand = "cerne feature accept " + f.ID
 		rows = append(rows, row)

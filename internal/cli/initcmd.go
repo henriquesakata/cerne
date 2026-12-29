@@ -3,6 +3,7 @@ package cli
 import (
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -350,12 +351,7 @@ func runInit(cmd *cobra.Command, targetDir, name, backend string, modules []stri
 		fmt.Fprintln(out, "Added .docs/ to .gitignore (the generated projection; never commit it).")
 	}
 
-	if !joined {
-		fmt.Fprintln(out, `Gauntlet is off (light mode). Turn it on in the Settings screen of cerne ui, or run: cerne settings set gates.gauntlet on --scope project`)
-	}
-	if knowledge {
-		fmt.Fprintln(out, "Because this is a knowledge project, the Gauntlet and criterion tests are off and the edit gate is on. Undo: cerne settings set gates.gauntlet on --scope project; cerne settings set lint.criterion_tests true --scope project; remove work_gate under [gates] in .cernerc.")
-	}
+	printGauntletNotice(out, targetDir, joined, knowledge)
 	toCommit := ".cernerc, docs.lock and .gitattributes"
 	if docsIgnored {
 		toCommit = ".cernerc, docs.lock, .gitattributes and .gitignore"
@@ -408,6 +404,21 @@ func runInit(cmd *cobra.Command, targetDir, name, backend string, modules []stri
 	}
 	fmt.Fprintln(out, "First week: "+guide.FirstWeekURL)
 	return nil
+}
+
+// printGauntletNotice says how a new project starts without the Gauntlet and,
+// to a new or a joining one, what it costs (F-0772). A new project reads both
+// on one line, under the ceiling of the closing (F-0580).
+func printGauntletNotice(out io.Writer, dir string, joined, knowledge bool) {
+	if joined {
+		printGauntletCost(out, dir)
+	} else {
+		fmt.Fprint(out, `Gauntlet is off (light mode). Turn it on in the Settings screen of cerne ui, or run: cerne settings set gates.gauntlet on --scope project — `)
+		printGauntletCost(out, dir)
+	}
+	if knowledge {
+		fmt.Fprintln(out, "Because this is a knowledge project, the Gauntlet and criterion tests are off and the edit gate is on. Undo: cerne settings set gates.gauntlet on --scope project; cerne settings set lint.criterion_tests true --scope project; remove work_gate under [gates] in .cernerc.")
+	}
 }
 
 // instructionLimit is the size above which init asks to slim an instruction

@@ -3,13 +3,11 @@ package app
 import (
 	"fmt"
 	"os"
-	"strings"
 
 	"github.com/henriquesakata/cerne/internal/clarify"
 	"github.com/henriquesakata/cerne/internal/cost"
 	"github.com/henriquesakata/cerne/internal/doccheck"
 	"github.com/henriquesakata/cerne/internal/doclang"
-	"github.com/henriquesakata/cerne/internal/stats"
 	"github.com/henriquesakata/cerne/internal/store"
 )
 
@@ -80,7 +78,7 @@ func gauntletAdvices(repoDir, projDir, id string) []ApproveAdvice {
 	l := store.DocsLanguage(repoDir)
 	notApplicableForm := doclang.Display(doclang.BarLabel, l) + ": " + doclang.Display(doclang.NotApplicable, l)
 	if notApplicable {
-		took := "not enough measured features yet to show its cost here"
+		took := gauntletCostText(st)
 		if p := measuredShare(st, level); p != "" {
 			took = "it took " + p + " cost here"
 		}
@@ -88,42 +86,34 @@ func gauntletAdvices(repoDir, projDir, id string) []ApproveAdvice {
 			`level %s with "%s": a behaviour or contract change usually goes through the Gauntlet — %s; approving accepts the declared justification: "%s"`,
 			levelEN[level], notApplicableForm, took, justification)}}
 	}
+	criticOnly := doccheck.BarCriticOnly(spec)
 	var out []ApproveAdvice
 	if measured {
-		out = append(out, ApproveAdvice{AdviceGauntletCost, gauntletCostMessage(st)})
+		text := gauntletCostText(st)
+		if criticOnly {
+			text = criticOnlyGauntletCostText(st)
+		}
+		out = append(out, ApproveAdvice{AdviceGauntletCost, text})
 	}
-	if level == "leve" && !doccheck.BarCriticOnly(spec) {
-		slot := "<por que os testes bastam>"
-		if l == doclang.EN {
-			slot = "<why the tests suffice>"
-		}
-		took := "not enough measured features yet to show the Gauntlet's cost here"
-		if p := measuredShare(st, level); p != "" {
-			took = "the Gauntlet took " + p + " cost here"
-		}
-		out = append(out, ApproveAdvice{AdviceLightWithBar, fmt.Sprintf(
-			`level light with a named bar: when the tests suffice, a light change can use "%s (%s)" — %s`, notApplicableForm, slot, took)})
+	if level == "leve" && !criticOnly {
+		out = append(out, lightWithBarAdvice(st, l, notApplicableForm))
 	}
 	return out
 }
 
-// gauntletCostMessage is the measured cost overall, then per level with
-// enough features; no number below the minimum sample.
-func gauntletCostMessage(st cost.GauntletStats) string {
-	const head = "Gauntlet cost measured in this project (critic + judge): "
-	if !st.Enough {
-		return head + fmt.Sprintf("not enough measured features yet (%d of %d needed)", st.Features, cost.MinGauntletSample)
+// lightWithBarAdvice says a light change may need no bar, and what the
+// Gauntlet costs.
+func lightWithBarAdvice(st cost.GauntletStats, l doclang.Lang, notApplicableForm string) ApproveAdvice {
+	slot := "<por que os testes bastam>"
+	if l == doclang.EN {
+		slot = "<why the tests suffice>"
 	}
-	var b strings.Builder
-	b.WriteString(head)
-	fmt.Fprintf(&b, "median %s weighted tokens per feature, %s of its cost, over %d delivered features",
-		stats.Tokens(st.MedianTokens), percent(st.MedianShare), st.Features)
-	for _, level := range []string{"leve", "padrão", "avançado"} {
-		if s := st.ByLevel[level]; s.Enough {
-			fmt.Fprintf(&b, "; %s: %s tokens, %s (%d features)", levelEN[level], stats.Tokens(s.MedianTokens), percent(s.MedianShare), s.Features)
-		}
+	took := gauntletCostText(st)
+	if p := measuredShare(st, "leve"); p != "" {
+		took = "the Gauntlet took " + p + " cost here"
 	}
-	return b.String()
+	return ApproveAdvice{AdviceLightWithBar, fmt.Sprintf(
+		`level light with a named bar: when the tests suffice, a light change can use "%s (%s)" — %s`, notApplicableForm, slot, took)}
 }
 
 // measuredShare is the median share at level ("20% of a light feature's"),

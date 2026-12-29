@@ -115,15 +115,16 @@ func TestApproveAdvices(t *testing.T) {
 }
 
 // TestApproveAdvicesNotEnough (F-0390 crit. 1-2): below 3 measured features
-// the advice says so, with no number.
+// the advice says what to expect (F-0772), with no number of cost.
+// F-0772 crit. 6
 func TestApproveAdvicesNotEnough(t *testing.T) {
 	repoDir, projDir, _ := newFeatureBackend(t)
 	seedCandidateSpec(t, repoDir, "F-0001", adviceSpec("leve", namedBar))
 	measuredFeature(t, repoDir, "F-0002", "leve", 200)
 	got := ApproveAdvices(repoDir, projDir, "F-0001")
 	want := []ApproveAdvice{
-		{AdviceGauntletCost, "Gauntlet cost measured in this project (critic + judge): not enough measured features yet (1 of 3 needed)"},
-		{AdviceLightWithBar, `level light with a named bar: when the tests suffice, a light change can use "Barra: não aplicável (<por que os testes bastam>)" — not enough measured features yet to show the Gauntlet's cost here`},
+		{AdviceGauntletCost, noSample + "(1 of 3 so far)"},
+		{AdviceLightWithBar, `level light with a named bar: when the tests suffice, a light change can use "Barra: não aplicável (<por que os testes bastam>)" — ` + noSample + "(1 of 3 so far)"},
 	}
 	if len(got) != len(want) {
 		t.Fatalf("advice = %+v, want %+v", got, want)
@@ -193,7 +194,7 @@ func TestApproveAdvicesFailOpen(t *testing.T) {
 			}
 			breakIt(t, repoDir)
 			got := ApproveAdvices(repoDir, projDir, "F-0001")
-			want := []ApproveAdvice{{AdviceLightWithBar, `level light with a named bar: when the tests suffice, a light change can use "Barra: não aplicável (<por que os testes bastam>)" — not enough measured features yet to show the Gauntlet's cost here`}}
+			want := []ApproveAdvice{{AdviceLightWithBar, `level light with a named bar: when the tests suffice, a light change can use "Barra: não aplicável (<por que os testes bastam>)" — ` + noSample + "(0 of 3 so far)"}}
 			if !reflect.DeepEqual(got, want) {
 				t.Fatalf("advice = %+v, want %+v", got, want)
 			}

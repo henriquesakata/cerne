@@ -10,11 +10,14 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/henriquesakata/cerne/internal/app"
+	"github.com/henriquesakata/cerne/internal/cost"
+	"github.com/henriquesakata/cerne/internal/domain"
 	"github.com/henriquesakata/cerne/internal/gitback"
 	"github.com/henriquesakata/cerne/internal/project"
 	"github.com/henriquesakata/cerne/internal/store"
@@ -717,5 +720,57 @@ func TestSettingsShowsKnowledgeInitKeysOff(t *testing.T) {
 		if v := by[id].Value; v != "off" && v != false {
 			t.Errorf("%s = %v, want off", id, v)
 		}
+	}
+}
+
+// GET /api/settings carries what the Gauntlet cost, in numbers, from the clone
+// on disk; without one, or with one it cannot read, it still answers 200.
+// F-0772 crit. 5
+func TestSettingsEndpointServesTheGauntletCost(t *testing.T) {
+	for _, n := range []int{0, 2, 3} {
+		t.Run(fmt.Sprint(n), func(t *testing.T) {
+			t.Setenv("CERNE_CACHE_DIR", t.TempDir())
+			h, _, _ := settingsBackend(t, "")
+			cache, err := project.CacheDir("p")
+			if err != nil {
+				t.Fatal(err)
+			}
+			repo := filepath.Join(cache, "repo")
+			if err := store.InitLayout(repo, store.Project{Name: "P"}); err != nil {
+				t.Fatal(err)
+			}
+			total := cost.Counters{Input: 1000}
+			for i := range n {
+				id := fmt.Sprintf("F-000%d", i+1)
+				if err := store.SaveFeature(repo, store.Feature{ID: id, Title: "t", State: domain.StateDone}); err != nil {
+					t.Fatal(err)
+				}
+				doc, err := cost.Stamp("# t\n", cost.Report{ID: id, Counters: total, Messages: 1,
+					ByModel: map[string]cost.Counters{"m": total}, ByRole: map[string]cost.Counters{"critic": {Input: 250}}})
+				if err != nil {
+					t.Fatal(err)
+				}
+				p := filepath.Join(repo, "content", "features", id)
+				if err := os.MkdirAll(p, 0o755); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.WriteFile(filepath.Join(p, "result.md"), []byte(doc), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			var got struct {
+				Cost map[string]any `json:"gauntlet_cost"`
+			}
+			if rec := doJSON(t, h, http.MethodGet, "/api/settings", "", &got); rec.Code != http.StatusOK {
+				t.Fatalf("status %d: %s", rec.Code, rec.Body.String())
+			}
+			want := map[string]any{"features": float64(n), "needed": 3.0, "critic_only": map[string]any{"features": 0.0, "needed": 3.0}}
+			if n == 3 {
+				want["share"], want["tokens"] = 0.25, 250.0
+			}
+			if !reflect.DeepEqual(got.Cost, want) {
+				t.Errorf("gauntlet_cost = %v, want %v", got.Cost, want)
+			}
+		})
 	}
 }

@@ -17,9 +17,14 @@ func adviceSpecDoc(id, level string) string {
 	return realDoc(id, "**Nível:** "+level+" — porquê\n\n## Objetivo e critérios de aceitação\n\n1. um")
 }
 
+// noSampleCost opens the Gauntlet cost text before the project has a sample
+// (F-0772).
+const noSampleCost = "Gauntlet cost: at least two more agents per delivery (a critic and a blind judge), and it grows with the size of the change. " +
+	"This project's own figure shows here after 3 measured features "
+
 // TestApproveCheckAdvice (F-0390 crit. 1, 2, 6): on a light spec naming a bar
-// the check prints an Advice section — the measured cost (not enough here,
-// with no number) and the light-with-bar advice — after everything else, and
+// the check prints an Advice section — what to expect from the cost (no sample
+// here, F-0772 crit. 6) and the light-with-bar advice — after everything else, and
 // still exits 0; an impediment keeps its own exit with the advice beside it.
 func TestApproveCheckAdvice(t *testing.T) {
 	projDir, _, repoDir := setupProject(t)
@@ -34,7 +39,7 @@ func TestApproveCheckAdvice(t *testing.T) {
 	}
 	head := "Advice (it never blocks the approve):\n"
 	for _, want := range []string{
-		head + "  - gauntlet-cost: Gauntlet cost measured in this project (critic + judge): not enough measured features yet (0 of 3 needed)\n",
+		head + "  - gauntlet-cost: " + noSampleCost + "(0 of 3 so far)\n",
 		`  - light-with-bar: level light with a named bar: when the tests suffice, a light change can use "Barra: não aplicável (<por que os testes bastam>)"`,
 		"is approvable",
 	} {
@@ -123,7 +128,7 @@ func TestApproveCheckAdviceFailOpen(t *testing.T) {
 				t.Errorf("the lines before the advice changed:\n--- before\n%s\n--- after\n%s", before, out)
 			}
 			if strings.Contains(out, "gauntlet-cost") || !strings.Contains(out, "light-with-bar: ") ||
-				!strings.Contains(out, "not enough measured features yet to show the Gauntlet's cost here") {
+				!strings.Contains(out, noSampleCost) {
 				t.Errorf("want the cost advice skipped and the level advice with no number:\n%s", out)
 			}
 		})
