@@ -67,7 +67,9 @@ func TestCerneUseCountsCallsInTheBindingWindow(t *testing.T) {
 		FailedByClass:      map[string]int{CallUnknownFlag: 3, CallUnknownCommand: 1},
 		FailedByCommand:    map[string]int{"feature new": 2, "status": 1, "show": 1},
 		Source:             cost.CerneUseLocal,
-		SessionsWithoutLog: 1}
+		SessionsWithoutLog: 1,
+		ByCommand:          map[string]cost.CerneCommand{"show": {Calls: 1}, "feature new": {Calls: 3}, "lint": {Calls: 1}, "status": {Calls: 1}},
+		Unmeasured:         6}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("CerneUseOf(F-0001) = %+v, want %+v", got, want)
 	}

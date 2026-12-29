@@ -26,4 +26,24 @@ type CerneUse struct {
 	// an anchor stamped before them still reads.
 	NotesDelivered *int `json:"notes_delivered,omitempty"`
 	NotesUsed      *int `json:"notes_used,omitempty"`
+	// ByCommand is every command the card ran, keyed like FailedByCommand, and
+	// Total what their measured calls took and wrote; the commands that run
+	// until stopped are in neither (F-0781). Unmeasured counts the calls logged
+	// before the measure. Additive: an anchor stamped before them still reads.
+	ByCommand  map[string]CerneCommand `json:"by_command,omitempty"`
+	Total      *CerneSpent             `json:"total,omitempty"`
+	Unmeasured int                     `json:"unmeasured,omitempty"`
+}
+
+// CerneCommand is one command's calls on a card; its CerneSpent is nil when
+// none of them was measured, never zero.
+type CerneCommand struct {
+	Calls int `json:"calls"`
+	*CerneSpent
+}
+
+// CerneSpent is the wall time commands took and the bytes they wrote.
+type CerneSpent struct {
+	Millis int64 `json:"ms"`
+	Bytes  int64 `json:"bytes"`
 }

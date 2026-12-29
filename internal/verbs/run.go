@@ -18,6 +18,7 @@ import (
 	"github.com/spf13/pflag"
 
 	"github.com/henriquesakata/cerne/internal/gitback"
+	"github.com/henriquesakata/cerne/internal/project"
 	"github.com/henriquesakata/cerne/internal/store"
 )
 
@@ -224,7 +225,7 @@ func execute(ctx context.Context, argv []string, stdin string, env Env) Result {
 
 	c := exec.CommandContext(ctx, env.Bin, argv...)
 	c.Dir = env.ProjDir
-	c.Env = append(os.Environ(),
+	c.Env = append(project.Backgrounded(os.Environ()),
 		"CERNE_ACTOR=agent",
 		"CERNE_ORIGIN=chat",
 		"CERNE_CONVERSATION="+env.Conversation,

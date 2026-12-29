@@ -12,6 +12,16 @@ export const fmtDur = (sec: number) => {
   return m % 60 === 0 ? `${m / 60}h` : `${Math.floor(m / 60)}h ${m % 60}min`
 }
 
+// fmtMs: how long a command took (F-0781). Under an hour it keeps the seconds
+// fmtDur rounds off: 71s and 95s are what the table is there to tell apart.
+export function fmtMs(ms: number, lang: string): string {
+  if (ms < 1000) return `${ms}ms`
+  if (ms < 59_950) return `${new Intl.NumberFormat(lang, { maximumFractionDigits: 1 }).format(ms / 1000)}s`
+  const sec = Math.round(ms / 1000)
+  if (sec >= 3600 || sec % 60 === 0) return fmtDur(sec)
+  return `${Math.floor(sec / 60)}min ${sec % 60}s`
+}
+
 export const fmtPct = (v: number) => `${Math.round(v * 100)}%`
 // fmtShare: a small part is not nothing.
 export const fmtShare = (v: number) => (v > 0 && v < 0.005 ? '<1%' : fmtPct(v))

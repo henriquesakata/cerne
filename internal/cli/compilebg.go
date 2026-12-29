@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/henriquesakata/cerne/internal/compile"
+	"github.com/henriquesakata/cerne/internal/project"
 )
 
 // The background-compile sidecars sit NEXT TO the backend clone (same rule as
@@ -103,10 +104,16 @@ var startBackgroundCompile = func(ctx projCtx) error {
 		return err
 	}
 	defer logFile.Close()
-	c := exec.Command(exe, "compile", "--dir", ctx.projDir)
-	c.Dir = ctx.projDir
+	return backgroundCompileCmd(exe, ctx.projDir, logFile).Start()
+}
+
+// backgroundCompileCmd is the detached compile: no stdin, both streams in log.
+func backgroundCompileCmd(exe, projDir string, log *os.File) *exec.Cmd {
+	c := exec.Command(exe, "compile", "--dir", projDir)
+	c.Dir = projDir
 	c.Stdin = nil // /dev/null
-	c.Stdout = logFile
-	c.Stderr = logFile
-	return c.Start()
+	c.Stdout = log
+	c.Stderr = log
+	c.Env = project.Backgrounded(os.Environ())
+	return c
 }

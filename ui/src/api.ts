@@ -829,6 +829,11 @@ export type CostCerneUse = {
   notes_used?: number
   source: string
   sessions_without_log: number
+  // F-0781: every command the card ran and what the measured calls took and
+  // wrote; a command or total without ms is not measured, never zero.
+  by_command?: Record<string, { calls: number; ms?: number; bytes?: number }>
+  total?: { ms: number; bytes: number }
+  unmeasured?: number
 }
 
 export type CostFeature = {

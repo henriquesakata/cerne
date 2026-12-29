@@ -11,7 +11,7 @@ internal/app/capabilitybootstrap.go - ApplyCapabilityProposal 109
 internal/app/cardusage.go - buildCardUsage 73
 internal/app/cascade.go - cascadeAccept 67
 internal/app/caveat.go - CreateCaveat 68
-internal/app/cernecost.go - CerneUseOf 93
+internal/app/cernecost.go - CerneUseOf 88
 internal/app/chat.go - BuildChatSystemPrompt 151
 internal/app/citedcode.go - CitedCodeFindings 66
 internal/app/clarify.go - clarifyDocs 140

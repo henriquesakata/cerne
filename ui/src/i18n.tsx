@@ -962,10 +962,18 @@ const ptBR = {
       colCommand: 'Comando',
       unknownCommand: 'comando desconhecido',
       moreCommands: (n: number) => `mais ${n} ${n === 1 ? 'comando' : 'comandos'}`,
-      colFailed: 'Vezes',
+      colFailed: 'Falhas',
       hooks: 'Texto injetado por hook',
       colHook: 'Hook',
       colBytes: 'Tamanho',
+      // F-0781: quanto cada comando demorou e escreveu.
+      byTime: 'Tempo e tamanho por comando',
+      colTime: 'Tempo',
+      timeNotMeasured: 'Tempo e tamanho por comando: sem medida.',
+      unmeasured: (n: number) =>
+        n === 1 ? '1 chamada sem medida ficou de fora dos totais.' : `${n} chamadas sem medida ficaram de fora dos totais.`,
+      timeNote:
+        'O tamanho é o que o comando escreveu: se o agente cortou a saída, entrou menos na conversa. Comandos que rodam no fundo ou até alguém parar ficam de fora.',
       // F-0692: as notas entregues às sessões do card e as que serviram depois.
       notesDelivered: 'Notas entregues',
       notesUsed: 'Notas usadas depois',
@@ -4381,10 +4389,17 @@ const en: Messages = {
       colCommand: 'Command',
       unknownCommand: 'unknown command',
       moreCommands: (n: number) => `${n} more ${n === 1 ? 'command' : 'commands'}`,
-      colFailed: 'Times',
+      colFailed: 'Failures',
       hooks: 'Text injected by hook',
       colHook: 'Hook',
       colBytes: 'Size',
+      // F-0781: how long each command took and how much it wrote.
+      byTime: 'Time and size by command',
+      colTime: 'Time',
+      timeNotMeasured: 'Time and size by command: not measured.',
+      unmeasured: (n: number) => `${n} unmeasured ${n === 1 ? 'call is' : 'calls are'} left out of the totals.`,
+      timeNote:
+        'Size is what the command wrote: if the agent cut the output, less reached the conversation. Commands that run in the background or until stopped are left out.',
       // F-0692: the notes delivered to the card's sessions and the ones used afterwards.
       notesDelivered: 'Notes delivered',
       notesUsed: 'Notes used afterwards',

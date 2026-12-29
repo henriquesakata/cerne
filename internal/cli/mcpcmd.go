@@ -179,13 +179,25 @@ func jsonExec(projDir string, readOnly bool) mcp.Exec {
 			args = append(args, "--dir", projDir)
 		}
 		root.SetArgs(args)
+		start := callClock()
 		cmd, err := root.ExecuteContextC(mcpContext(readOnly))
-		recordCall(cmd, err, args) // a read-only server records nothing (F-0530 crit. 8)
+		took, res, refused := callClock().Sub(start), out.Bytes(), error(nil)
 		if err != nil {
-			return nil, mcpRefusal(err)
+			res, refused = nil, mcpRefusal(err)
 		}
-		return out.Bytes(), nil
+		// a read-only server records nothing (F-0530 crit. 8)
+		recordCall(cmd, err, args, took, responseSize(res, refused))
+		return res, refused
 	}
+}
+
+// responseSize is the bytes of what the tool gets back: the output, or the
+// refusal's text.
+func responseSize(out []byte, refused error) int64 {
+	if refused != nil {
+		return int64(len(refused.Error()))
+	}
+	return int64(len(out))
 }
 
 // mcpRefused is a CLI refusal reworded for an MCP client; it still matches the

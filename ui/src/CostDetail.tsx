@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { fetchCostDetail, fetchCosts, type CostCounters, type CostDetail, type CostFeature, type CostsReport } from './api'
 import { LoadNotice, LoadPending, useLiveLoad } from './liveLoad'
 import { useT } from './i18n'
-import { fmtBytes, fmtDur, fmtPct, fmtRate, fmtShare, fmtTimes, fmtTok } from './costFormat'
+import { fmtBytes, fmtDur, fmtMs, fmtPct, fmtRate, fmtShare, fmtTimes, fmtTok } from './costFormat'
 import { activityTime, agentSeconds, levelPosition, ROLE_ORDER, roleSeg, tokenTypes, topTools, type LevelPosition } from './costStats'
 import { LevelHistogram, ReviewTrail } from './CostCharts'
 import { Bars } from './UsageCharts'
@@ -618,6 +618,7 @@ function CerneSection({ d }: { d: CostDetail }) {
         )}
       </dl>
       {c.notes_delivered === undefined && <p className="muted">{m.notesNotMeasured}</p>}
+      <CerneTime c={c} />
       <div className="costs-cuts">
         {table(m.byClass, m.colClass, m.colFailed, rows(c.failed_by_class).map(([k, n]) => [k, <code>{k}</code>, num(n)]))}
         {table(
@@ -632,6 +633,63 @@ function CerneSection({ d }: { d: CostDetail }) {
       <p className="muted">{m.note}</p>
       <p className="muted">{m.failureNote}</p>
       {c.sessions_without_log > 0 && <p className="muted">{m.partial(c.sessions_without_log)}</p>}
+    </>
+  )
+}
+
+// CerneTime: cada comando do cerne do card com o tempo que levou e o que escreveu,
+// do que mais demorou para o que menos demorou, e os totais (F-0781); o que não
+// tem medida diz isso, nunca zero.
+function CerneTime({ c }: { c: NonNullable<CostDetail['report']['cerne']> }) {
+  const { t, lang } = useT()
+  const m = t.costs.cerne
+  if (!c.by_command) return <p className="muted">{m.timeNotMeasured}</p>
+  const rows = Object.entries(c.by_command).sort(
+    (a, b) => (b[1].ms ?? -1) - (a[1].ms ?? -1) || b[1].calls - a[1].calls || a[0].localeCompare(b[0]),
+  )
+  const num = (n: number) => new Intl.NumberFormat(lang).format(n)
+  const cells = (calls: number, x?: { ms?: number; bytes?: number }) => (
+    <>
+      <td className="num">{num(calls)}</td>
+      <td className={x?.ms === undefined ? 'num costs-unmeasured' : 'num'}>
+        {x?.ms === undefined ? t.costs.notMeasured : fmtMs(x.ms, lang)}
+      </td>
+      <td className={x?.ms === undefined ? 'num costs-unmeasured' : 'num'}>
+        {x?.ms === undefined ? t.costs.notMeasured : fmtBytes(x.bytes ?? 0, lang)}
+      </td>
+    </>
+  )
+  return (
+    <>
+      <div className="dash-process-scroll">
+        <table aria-label={m.byTime}>
+          <thead>
+            <tr>
+              <th>{m.colCommand}</th>
+              <th className="num">{m.calls}</th>
+              <th className="num">{m.colTime}</th>
+              <th className="num">{m.colBytes}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map(([k, v]) => (
+              <tr key={k}>
+                <th scope="row">{k === '' ? m.unknownCommand : <code>{k}</code>}</th>
+                {cells(v.calls, v)}
+              </tr>
+            ))}
+            <tr className="costs-total">
+              <th scope="row">{t.costs.total}</th>
+              {cells(
+                rows.reduce((n, [, v]) => n + v.calls, 0),
+                c.total,
+              )}
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      {!!c.unmeasured && <p className="muted">{m.unmeasured(c.unmeasured)}</p>}
+      <p className="muted">{m.timeNote}</p>
     </>
   )
 }

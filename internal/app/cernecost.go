@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"time"
 
@@ -78,12 +79,7 @@ func CerneUseOf(cacheDir, repoDir, id string) (*cost.CerneUse, error) {
 		if b.EntityOfCall(c.Session, c.TS, prev, next, c.OK) != id {
 			continue
 		}
-		out.Calls++
-		if c.failed() {
-			out.Failed++
-			out.FailedByClass[c.Class]++
-			out.FailedByCommand[c.Command]++
-		}
+		countCall(out, c)
 	}
 	for _, h := range hooks {
 		if b.EntityAtOrNext(h.Session, h.TS) == id {
@@ -117,6 +113,68 @@ func CerneUseOf(cacheDir, repoDir, id string) (*cost.CerneUse, error) {
 		}
 	}
 	return out, nil
+}
+
+// countCall puts one of the card's calls in out.
+func countCall(out *cost.CerneUse, c CallRecord) {
+	out.Calls++
+	if c.failed() {
+		out.Failed++
+		out.FailedByClass[c.Class]++
+		out.FailedByCommand[c.Command]++
+	}
+	addSpent(out, c)
+}
+
+// EndlessCommands run until something stops them: their time is how long
+// someone let them run, so it is in no card's time (F-0781), and they keep the
+// default SIGPIPE (B-0161).
+var EndlessCommands = map[string]bool{
+	"cerne feature wait": true,
+	"cerne mcp":          true,
+	"cerne room read":    true,
+	"cerne room watch":   true,
+	"cerne serve":        true,
+	"cerne ui":           true,
+}
+
+// ranUntilStopped tells whether c's time is how long someone let it run: an
+// endless command, but room read only when a flag told it to wait for messages.
+func ranUntilStopped(c CallRecord) bool {
+	if c.Command == "room read" {
+		return slices.Contains(c.Flags, "follow") || slices.Contains(c.Flags, "once")
+	}
+	return EndlessCommands["cerne "+c.Command]
+}
+
+// addSpent sums a call's time and bytes on its command and on the card. A call
+// with no time was logged before the measure: it is counted as left out.
+func addSpent(out *cost.CerneUse, c CallRecord) {
+	if c.Background || ranUntilStopped(c) {
+		return
+	}
+	if out.ByCommand == nil {
+		out.ByCommand = map[string]cost.CerneCommand{}
+	}
+	cmd := out.ByCommand[c.Command]
+	cmd.Calls++
+	if c.Millis == 0 {
+		out.Unmeasured++
+	} else {
+		cmd.CerneSpent = addCallSpent(cmd.CerneSpent, c)
+		out.Total = addCallSpent(out.Total, c)
+	}
+	out.ByCommand[c.Command] = cmd
+}
+
+// addCallSpent adds c to s, which is nil before the first measured call.
+func addCallSpent(s *cost.CerneSpent, c CallRecord) *cost.CerneSpent {
+	if s == nil {
+		s = &cost.CerneSpent{}
+	}
+	s.Millis += c.Millis
+	s.Bytes += c.Bytes
+	return s
 }
 
 // logLines are the lines of an ndjson log: nil for a log that does not exist,
