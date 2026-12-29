@@ -19,16 +19,16 @@ var (
 )
 
 var (
-	quotedLineRe = regexp.MustCompile(`^[*_]*["“«]\s*(.+?)\s*["”»][*_]*\.?[*_]*$`)
-	// After a label the quote is one pair alone: a second pair of the same kind is prose.
-	labelledQuoteRe = regexp.MustCompile(`^[*_]*([^:"“”«»]{1,40}):[*_\s]*(?:"([^"]+)"|“([^“”]+)”|«([^«»]+)»)[*_]*\.?[*_]*$`)
-	itemMarkerRe    = regexp.MustCompile(`^(?:\d+[.)]|[-*+])(?:\s+|$)`)
-	sentenceRe      = regexp.MustCompile(`^.*?[.!?](?:\s|$)`)
-	innerQuoteRe    = regexp.MustCompile(`["“”«»]`)
-	headingRe       = regexp.MustCompile(`^##[ \t]+(.*?)[ \t]*$`)
-	markersRe       = regexp.MustCompile(`^` + doclang.LineMarkers)
-	commentRe       = regexp.MustCompile("(?s)(^|[^`])(<!--.*?-->)")
-	continuedRe     = regexp.MustCompile(`^(?:[ \t]+\S|[-*+][ \t]|\d+[.)][ \t]|\()`)
+	quotedLineRe = regexp.MustCompile(`^["“«]\s*(.+?)\s*["”»]\.?$`)
+	// Bold, underscore or a label around the quote: one pair alone, a second pair of its kind is prose.
+	markedQuoteRe = regexp.MustCompile(`^[*_]*(?:([^:"“”«»]{1,40}):[*_\s]*)?(?:"([^"]+)"|“([^“”]+)”|«([^«»]+)»)[*_]*\.?[*_]*$`)
+	itemMarkerRe  = regexp.MustCompile(`^(?:>\s*)*(?:(?:\d+[.)]|[-*+])(?:\s+|$))?`)
+	sentenceRe    = regexp.MustCompile(`^.*?[.!?](?:\s|$)`)
+	innerQuoteRe  = regexp.MustCompile(`["“”«»]`)
+	headingRe     = regexp.MustCompile(`^##[ \t]+(.*?)[ \t]*$`)
+	markersRe     = regexp.MustCompile(`^` + doclang.LineMarkers)
+	commentRe     = regexp.MustCompile("(?s)(^|[^`])(<!--.*?-->)")
+	continuedRe   = regexp.MustCompile(`^(?:[ \t]+\S|[-*+][ \t]|\d+[.)][ \t]|\()`)
 )
 
 // VerdictLine reads the last non-empty line of text as the judge's verdict
@@ -99,13 +99,13 @@ func HasQuoteLine(verdictFile string) bool {
 	return ok
 }
 
-// quoteLine reads a line that is only a quote, alone or after a short label
-// that names the deciding sentence ("Frase que decide:", "**Quote:**").
+// quoteLine reads a line that is only a quote, alone or after a label that
+// names the deciding sentence ("Frase que decide:", "**Quote:**").
 func quoteLine(ln string) string {
 	if m := quotedLineRe.FindStringSubmatch(ln); m != nil {
 		return cleanQuote(m[1])
 	}
-	if m := labelledQuoteRe.FindStringSubmatch(ln); m != nil && doclang.DecidingLabel(m[1]) {
+	if m := markedQuoteRe.FindStringSubmatch(ln); m != nil && (m[1] == "" || doclang.DecidingLabel(m[1])) {
 		return cleanQuote(m[2] + m[3] + m[4])
 	}
 	return ""

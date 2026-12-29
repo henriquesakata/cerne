@@ -128,7 +128,7 @@ internal/cli/featurewaitcmd.go - runFeatureWait 89
 internal/cli/gauntletcmd.go - runGauntletArtifact 118
 internal/cli/gauntletcmd.go - runGauntletCritic 74
 internal/cli/gauntletcmd.go - runGauntletJudgePack 66
-internal/cli/gauntletcmd.go - runGauntletRecord 99
+internal/cli/gauntletcmd.go - runGauntletRecord 96
 internal/cli/guidecmd.go - newGuideCmd 76
 internal/cli/hookchannelcmd.go - staleManagedNotice 82
 internal/cli/hookchannelcmd.go - writeHookChannel 94

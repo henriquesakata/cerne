@@ -267,6 +267,19 @@ func TestGauntletRecordSendFailure(t *testing.T) { // F-0610 crit. 6
 	}
 }
 
+// The warning is about the line already written, so a failed send keeps it.
+func TestGauntletRecordWarnsWhenTheSendFails(t *testing.T) { // B-0182
+	projDir, _, repoDir, _ := judgeFixture(t, judgeSpecPT)
+	if err := app.RecordJudgePack(repoDir, projDir, "F-0001", "A", 1, ""); err != nil {
+		t.Fatal(err)
+	}
+	failGauntletPush(t)
+	out, err := execCerne(t, "gauntlet", "record", "F-0001", "--verdict", writeVerdict(t, "x.\nVEREDITO: A\n"), "--dir", projDir)
+	if err == nil || !strings.Contains(out, "so its first sentence was recorded") {
+		t.Fatalf("err = %v\n%s", err, out)
+	}
+}
+
 // The critic line goes the same way, with its own reason and output.
 func TestGauntletRecordCriticSends(t *testing.T) { // F-0610 crit. 7
 	projDir, origin, _, _ := judgeFixture(t, judgeSpecPT)
