@@ -1526,6 +1526,11 @@ func handleLint(w http.ResponseWriter, r *http.Request, repoDir, projDir, projec
 			staleDecisionDays: project.StaleDecisionDays(projDir),
 			ignore:            cfg.SourceIgnore(),
 		}
+		// `cerne serve` has no list of linked bases: every base:ID would be accused.
+		if !servedRemotely(r) {
+			cfg.Gates = project.GatesConfig{} // the cache keeps every rule; the mode cuts below
+			p.projDir, p.cfg = projDir, &cfg
+		}
 	}
 	// Stale-while-revalidate per backend HEAD (F-0153/F-0155): the request
 	// never waits for a pass when any cache exists; histograms measure only
