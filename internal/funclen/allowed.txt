@@ -126,7 +126,7 @@ internal/cli/dreamnotescmd.go - printDreamConflict 73
 internal/cli/dreamnotescmd.go - printDreamNote 171
 internal/cli/featurelistcmd.go - runFeatureList 104
 internal/cli/featurewaitcmd.go - runFeatureWait 89
-internal/cli/gauntletcmd.go - runGauntletArtifact 123
+internal/cli/gauntletcmd.go - runGauntletArtifact 118
 internal/cli/gauntletcmd.go - runGauntletCritic 74
 internal/cli/gauntletcmd.go - runGauntletJudgePack 66
 internal/cli/gauntletcmd.go - runGauntletRecord 99

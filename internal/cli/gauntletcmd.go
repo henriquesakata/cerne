@@ -54,7 +54,8 @@ func newGauntletArtifactCmd() *cobra.Command {
 			"and --evidence <file> (repeatable) adds runtime output, whole, in its own fence before the diff. " +
 			"--ref <branch> reads that branch instead of HEAD, so the bundle is built from any checkout. " +
 			"With passes recorded by 'cerne gauntlet pass', the criteria fence carries the notes of every pass in place of the deviations, " +
-			"and from two passes on a DELTA fence (the diff since the head of the pass before the last, or since --since) comes before the full diff.",
+			"and from two passes on a DELTA fence (the diff since the head of the pass before the last, or since --since) comes before the full diff. " +
+			"Every fix recorded by 'cerne gauntlet critic' is listed in its own fence, for the critic to confirm the whole scenario is gone.",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return runGauntletArtifact(cmd, dir, args[0], base, notes, out, ref, since, excludes, evidence, commits)
@@ -110,19 +111,13 @@ func runGauntletArtifact(cmd *cobra.Command, dir, id, base, notesPath, outPath, 
 		}
 		notes = string(b)
 	}
-	var evidence []gauntlet.Evidence
-	for _, p := range evidencePaths {
-		b, err := os.ReadFile(p)
-		if err != nil {
-			return fmt.Errorf("reading --evidence: %w", err)
-		}
-		name := filepath.Base(p)
-		for i, e := range evidence {
-			if e.Name == name {
-				return fmt.Errorf("%w: %s and %s", errGauntletEvidenceName, evidencePaths[i], p)
-			}
-		}
-		evidence = append(evidence, gauntlet.Evidence{Name: name, Body: string(b)})
+	evidence, err := readEvidence(evidencePaths)
+	if err != nil {
+		return err
+	}
+	passes, err := app.CriticPasses(ctx.repoDir, id)
+	if err != nil {
+		return err
 	}
 	diff, files, mode, err := readArtifactDiff(cmd, ctx, id, base, ref, excludes, byCommits)
 	if err != nil {
@@ -160,6 +155,7 @@ func runGauntletArtifact(cmd *cobra.Command, dir, id, base, notesPath, outPath, 
 	}
 	text, err := gauntlet.Assemble(gauntlet.Input{
 		History:   history,
+		Passes:    passes,
 		Delta:     delta,
 		DeltaFrom: shown,
 		DeltaTo:   deltaTo,
@@ -195,6 +191,25 @@ func runGauntletArtifact(cmd *cobra.Command, dir, id, base, notesPath, outPath, 
 	fmt.Fprintf(cmd.ErrOrStderr(), "cerne: gauntlet artifact for %s → %s (%d bytes; %s, excluded: %s%s)\n",
 		id, outPath, len(text), mode, strings.Join(append([]string{"ui/dist", "docs.lock"}, excludes...), ", "), evNote)
 	return nil
+}
+
+// readEvidence reads each --evidence file; two of one name would share a fence.
+func readEvidence(paths []string) ([]gauntlet.Evidence, error) {
+	var evidence []gauntlet.Evidence
+	for _, p := range paths {
+		b, err := os.ReadFile(p)
+		if err != nil {
+			return nil, fmt.Errorf("reading --evidence: %w", err)
+		}
+		name := filepath.Base(p)
+		for i, e := range evidence {
+			if e.Name == name {
+				return nil, fmt.Errorf("%w: %s and %s", errGauntletEvidenceName, paths[i], p)
+			}
+		}
+		evidence = append(evidence, gauntlet.Evidence{Name: name, Body: string(b)})
+	}
+	return evidence, nil
 }
 
 // readArtifactDiff is the bundle's diff, the files it created or enlarged and
