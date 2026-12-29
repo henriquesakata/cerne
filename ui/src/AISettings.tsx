@@ -86,8 +86,9 @@ export function parseFailure(raw: string): { cause: string; fix?: string } {
 
 // FailureView is a failed call reduced to one line of cause, the fix command in
 // mono with its own copy button, and the raw text under "Details". The Ask
-// screen shows the same when an answer fails.
-export function FailureView({ lead, cause, raw, fixLabel, details }: { lead: string; cause?: string; raw: string; fixLabel: string; details: string }) {
+// screen shows the same when an answer fails. children, what to do about it,
+// comes before the raw text.
+export function FailureView({ lead, cause, raw, fixLabel, details, children }: { lead: string; cause?: string; raw: string; fixLabel: string; details: string; children?: ReactNode }) {
   const f = parseFailure(raw)
   return (
     <>
@@ -95,6 +96,7 @@ export function FailureView({ lead, cause, raw, fixLabel, details }: { lead: str
         {lead} {cause ?? f.cause}
       </p>
       {f.fix && <FixBlock command={f.fix} label={fixLabel} />}
+      {children}
       <details>
         <summary>{details}</summary>
         <pre className="ai-raw">{raw}</pre>

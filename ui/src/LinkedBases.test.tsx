@@ -89,7 +89,7 @@ describe('Linked bases in Settings', () => {
     expect(within(item).getByText('host.example:team/plat.git')).toBeTruthy()
     expect(within(item).getByText('3 notas · 1 decisão · 2 runbooks')).toBeTruthy()
     expect(within(item).getByText(/^Cópia de .*28/)).toBeTruthy()
-    expect(within(await row('ops')).getByText('Sem cópia nesta máquina')).toBeTruthy()
+    expect(within(await row('ops')).getByText('Sem cópia')).toBeTruthy()
   })
 
   // F-0768 crit. 7
@@ -109,7 +109,11 @@ describe('Linked bases in Settings', () => {
     render(<LinkedBases />)
     const item = await row('plat')
     expect(within(item).getByText(/não pôde ser atualizada/)).toBeTruthy()
-    expect(within(item).getAllByText(/could not resolve host/).length).toBeGreaterThan(0)
+    expect(within(item).getByText('Não atualizou')).toBeTruthy()
+    // In the viewer's language; git's own words stay under Details.
+    expect(within(item).getByText(/O servidor do endereço não foi encontrado/)).toBeTruthy()
+    expect(within(item).getByText('ls-remote: could not resolve host').tagName).toBe('PRE')
+    expect(within(item).queryByRole('button', { name: 'Atualizar plat' })).toBeNull()
     expect(within(item).getByText(/^Cópia de .*28/)).toBeTruthy()
     fireEvent.click(within(item).getByRole('button', { name: 'Tentar de novo: plat' }))
     await waitFor(() => expect(within(item).queryByText(/não pôde ser atualizada/)).toBeNull())
@@ -143,7 +147,38 @@ describe('Linked bases in Settings', () => {
     api.fetchBases.mockResolvedValue(view([{ ...ops, reason }]))
     render(<LinkedBases />)
     const item = await row('ops')
-    expect(within(item).getByText("A base não foi consultada. '/srv/ops.git' does not appear to be a git repository")).toBeTruthy()
+    expect(within(item).getByText(/^A base não foi consultada\. Não há repositório git nesse endereço/)).toBeTruthy()
+  })
+
+  // F-0768 crit. 6, 10
+  it.each([
+    ["remote: Repository not found. fatal: repository 'https://host.example/a.git/' not found", /Não há repositório git nesse endereço/],
+    ["fatal: unable to access 'https://host.example/a.git/': Could not resolve host: host.example", /O servidor do endereço não foi encontrado/],
+    ['git@host.example: Permission denied (publickey). fatal: Could not read from remote repository.', /recusou a credencial/],
+    ["fatal: could not read Username for 'https://host.example': terminal prompts disabled", /recusou a credencial/],
+    ['ssh: connect to host host.example port 22: Connection refused fatal: Could not read from remote repository.', /O servidor não respondeu/],
+    ['not a cerne backend: no branch docs there', /A branch não existe nesse endereço/],
+    ['not a cerne backend: branch main holds no project.json', /Não há documentação do cerne/],
+    ['fatal: something git never said before', /something git never said before/],
+  ])('says git\'s reason in the language of the viewer: %s', async (reason, said) => {
+    api.fetchBases.mockResolvedValue(view([{ ...ops, reason }]))
+    render(<LinkedBases />)
+    const item = await row('ops')
+    expect(within(item).getAllByText(said)[0].className).toBe('form-error')
+  })
+
+  // F-0768 crit. 6: a base that looks fine can be checked too.
+  it('updates a base on request, and turns to the failure when it does not answer', async () => {
+    const stale: LinkedBaseView = { ...plat, state: 'update_failed', reason: 'ls-remote: could not resolve host' }
+    api.fetchBases.mockResolvedValueOnce(view([plat])).mockResolvedValue(view([stale]))
+    api.refreshBase.mockRejectedValue(new BaseError('ls-remote: could not resolve host', 'access', 'backend'))
+    render(<LinkedBases />)
+    const item = await row('plat')
+    fireEvent.click(within(item).getByRole('button', { name: 'Atualizar plat' }))
+    const alert = await within(item).findByRole('alert')
+    // The first time, nothing was tried before.
+    expect(alert.textContent).toBe('Não foi possível atualizar plat.')
+    await waitFor(() => expect(document.activeElement).toBe(within(item).getByRole('button', { name: 'Tentar de novo: plat' })))
   })
 
   // F-0768 crit. 8

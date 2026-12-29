@@ -5531,22 +5531,45 @@ details.dream-block[open] { padding-bottom: 1rem; }
 .lessons .doc :is(h3, h4) { font-size: 0.95rem; }
 /* A card id never breaks at its hyphen, there and on the Dreaming panel. */
 .lessons .wikilink, .dream-block .wikilink { white-space: nowrap; }
-/* F-0768: the Linked bases page. One column: every block wraps at 375px. */
+/* F-0768: the Linked bases page. What a base is on the left, what can be done
+   with it on the right; at 375px one column, and every address wraps. */
 .bases-panel { min-width: 0; }
-.bases-panel > p, .bases-state p, .bases-problem p { max-width: 70ch; margin: 0.4rem 0; font-size: 0.9rem; }
+.bases-panel p { max-width: 70ch; font-size: 0.9rem; }
+.bases-panel > p { margin: 0.4rem 0; }
 .bases-list { list-style: none; margin: 0.75rem 0 0; padding: 0; border-top: 1px solid var(--border); }
-.bases-item { padding: 0.9rem 0; border-bottom: 1px solid var(--border-soft); overflow-wrap: anywhere; }
-.bases-item p { margin: 0.25rem 0; font-size: 0.9rem; }
-.bases-state, .bases-problem { margin: 0.5rem 0; overflow-wrap: anywhere; }
-.bases-state details, .bases-problem details { font-size: 0.85rem; color: var(--muted); }
+.bases-item { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.6rem 1.5rem; padding: 1rem 0; border-bottom: 1px solid var(--border-soft); overflow-wrap: anywhere; }
+.bases-item > * { grid-column: 1 / -1; min-width: 0; }
+.bases-item > .bases-about { grid-column: 1; }
+.bases-item > .bases-actions { grid-column: 2; }
+.bases-item p { margin: 0; }
+.bases-about { display: grid; gap: 0.25rem; }
+.bases-name { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.6rem; }
+.bases-name .settings-title { margin: 0; }
+.bases-chip { background: color-mix(in srgb, var(--danger) 12%, transparent); color: var(--danger); }
+.bases-where, .bases-holds { color: var(--muted); }
+.bases-where code { font-weight: 400; color: inherit; }
+.bases-holds { display: flex; flex-wrap: wrap; gap: 0 1rem; }
+.bases-state, .bases-problem { display: grid; justify-items: start; gap: 0.5rem; padding: 0.75rem 0.9rem; border: 1px solid color-mix(in srgb, var(--danger) 45%, transparent); border-radius: 6px; overflow-wrap: anywhere; }
+.bases-state p, .bases-problem p, .bases-state pre { margin: 0; }
+.bases-state details, .bases-problem details { max-width: 100%; font-size: 0.85rem; color: var(--muted); }
 .bases-state summary, .bases-problem summary { cursor: pointer; }
-.bases-actions, .bases-confirm { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin-top: 0.5rem; }
-.bases-confirm { flex-basis: 100%; }
-.bases-confirm > p { flex-basis: 100%; }
-.bases-panel .bases-danger { color: var(--danger); }
-.bases-components fieldset { border: 0; margin: 0.25rem 0 0; padding: 0; }
-.bases-components label { display: block; padding: 0.15rem 0; font-size: 0.9rem; }
-.bases-form { display: grid; grid-template-columns: minmax(0, 26rem); gap: 0.6rem; margin-top: 1.5rem; }
-.bases-form label { display: block; margin-bottom: 0.2rem; font-size: 0.9rem; }
+.bases-actions { display: flex; flex-wrap: wrap; align-items: center; align-self: start; gap: 0.5rem; }
+.bases-confirm { display: grid; gap: 0.6rem; }
+.bases-panel .bases-danger { border-color: var(--danger); color: var(--danger); }
+.bases-components fieldset { display: grid; gap: 0.35rem; border: 0; margin: 0.35rem 0 0; padding: 0; }
+.bases-components legend { padding: 0; margin-bottom: 0.35rem; }
+.bases-components label { justify-self: start; font-size: 0.9rem; }
+.bases-components .ai-actions { margin-top: 0.25rem; }
+.bases-form { display: grid; grid-template-columns: minmax(0, 28rem); gap: 0.9rem; margin-top: 2rem; }
+.bases-form .settings-title { margin: 0; }
+.bases-form label { display: block; margin-bottom: 0.25rem; font-size: 0.9rem; }
 .bases-form p { margin: 0; }
-.bases-said:empty { margin: 0; }
+.bases-form .settings-text + .settings-hint { margin-top: 0.3rem; font-size: 0.85rem; }
+.bases-panel > .bases-said { position: sticky; bottom: 1rem; width: fit-content; max-width: 100%; margin: 1.25rem 0 0; padding: 0.5rem 0.9rem; border: 1px solid var(--border-strong); border-radius: 6px; background: var(--surface); overflow-wrap: anywhere; }
+/* What takes the focus never stops under it. */
+.bases-panel :is(input, button, h3, summary) { scroll-margin-bottom: 6rem; }
+.bases-panel > .bases-said:empty { position: static; margin: 0; padding: 0; border: 0; }
+@media (max-width: 700px) {
+  .bases-item { grid-template-columns: minmax(0, 1fr); }
+  .bases-item > .bases-actions { grid-column: 1; }
+}

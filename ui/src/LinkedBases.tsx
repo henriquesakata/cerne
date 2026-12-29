@@ -12,16 +12,32 @@ import { LoadNotice, LoadPending, useLiveLoad } from './liveLoad'
 
 // A refused write: what was tried, on which base, and the server's words.
 type Op = 'refresh' | 'link' | 'order' | 'components' | 'unlink'
-type Failure = { op: Op; name: string; error: unknown }
+// again: a refresh of a base that already did not answer.
+type Failure = { op: Op; name: string; error: unknown; again?: boolean }
+type BaseTexts = ReturnType<typeof useT>['t']['bases']
 // run is one write and the list read again after it; false when refused.
 type Run = (op: Op, name: string, write: () => Promise<void>) => Promise<boolean>
 
 // The fields of the link form, by the field a refusal names.
 const fieldId = (field: string) => `bases-new-${field}`
 
-// gitCause is why git says it failed: its first "fatal:" sentence, where the
-// last line is only advice. undefined for another error.
-const gitCause = (raw: string) => /fatal: (.+?)(?= fatal:| Please |\n|$)/.exec(raw)?.[1]
+// What git says, by the reason the page says in the language of the viewer.
+const GIT_REASONS: [RegExp, keyof BaseTexts['git']][] = [
+  [/permission denied|authentication failed|could not read (username|password)|access denied/i, 'denied'],
+  [/repository.* not found|not appear to be a git repository/i, 'noRepo'],
+  [/could not resolve host/i, 'noHost'],
+  [/timed out|connection refused|failed to connect|no route to host/i, 'noAnswer'],
+  [/no branch .+ there/, 'noBranch'],
+  [/holds no project\.json/, 'notCerne'],
+]
+
+// gitCause is why a copy could not be made. For what is not in GIT_REASONS it is
+// git's first "fatal:" sentence, since its last line is only advice; undefined
+// for another error.
+const gitCause = (raw: string, b: BaseTexts) => {
+  const known = GIT_REASONS.find(([said]) => said.test(raw))
+  return known ? b.git[known[1]] : /fatal: (.+?)(?= fatal:| Please |\n|$)/.exec(raw)?.[1]
+}
 
 // Problem is a failure in three parts: what failed, why in one line, what to
 // do. The server's text stays under Details.
@@ -32,8 +48,9 @@ function Problem({ lead, error }: { lead: string; error: unknown }) {
   const code = error instanceof BaseError ? b.codes[error.code] : undefined
   return (
     <div className="bases-problem" role="alert">
-      <FailureView lead={lead} cause={code?.reason ?? gitCause(raw)} raw={raw} fixLabel={b.copyFix} details={b.details} />
-      {code && <p>{code.fix}</p>}
+      <FailureView lead={lead} cause={code?.reason ?? gitCause(raw, b)} raw={raw} fixLabel={b.copyFix} details={b.details}>
+        {code && <p>{code.fix}</p>}
+      </FailureView>
     </div>
   )
 }
@@ -94,47 +111,39 @@ function Components({ base, writable, busy, onSave }: { base: LinkedBaseView; wr
   )
 }
 
-// Unlink asks how many documents cite the base before it takes it off.
-function Unlink({ name, busy, onUnlink }: { name: string; busy: string | null; onUnlink: () => void }) {
+// Unlink says how many documents cite the base and asks before it takes it off.
+function Unlink({ name, busy, onUnlink, onCancel }: { name: string; busy: string | null; onUnlink: () => void; onCancel: () => void }) {
   const { t } = useT()
   const b = t.bases
-  const [asked, setAsked] = useState<{ cited?: number; error?: unknown } | null>(null)
-  const ask = () => {
-    setAsked({})
+  const [count, setCount] = useState<{ cited?: number; error?: unknown }>({})
+  useEffect(() => {
+    let live = true
     fetchBaseCitations(name).then(
-      (docs) => setAsked((a) => a && { cited: docs.length }),
-      (error: unknown) => setAsked((a) => a && { error }),
+      (docs) => live && setCount({ cited: docs.length }),
+      (error: unknown) => live && setCount({ error }),
     )
-  }
-  const cancel = () => {
-    setAsked(null)
-    document.getElementById(`unlink-${name}`)?.focus()
-  }
+    return () => {
+      live = false
+    }
+  }, [name])
   return (
-    <>
-      <button id={`unlink-${name}`} type="button" className="ai-outline" aria-label={b.unlinkNamed(name)} aria-expanded={asked !== null} aria-disabled={busy !== null || undefined} onClick={busy === null ? ask : undefined}>
-        {b.unlink}
-      </button>
-      {asked && (
-        <div className="bases-confirm">
-          {asked.error !== undefined ? (
-            <Problem lead={b.failed.unlink(name)} error={asked.error} />
-          ) : (
-            <p role="status">{asked.cited === undefined ? b.counting : b.cited(name, asked.cited)}</p>
-          )}
-          <p className="ai-actions">
-            {asked.cited !== undefined && (
-              <button type="button" className="ai-outline bases-danger" aria-disabled={busy !== null || undefined} onClick={busy === null ? onUnlink : undefined}>
-                {b.confirmUnlink(name)}
-              </button>
-            )}
-            <button type="button" className="ai-outline" onClick={cancel}>
-              {b.cancel}
-            </button>
-          </p>
-        </div>
+    <div className="bases-confirm">
+      {count.error !== undefined ? (
+        <Problem lead={b.failed.unlink(name)} error={count.error} />
+      ) : (
+        <p role="status">{count.cited === undefined ? b.counting : b.cited(name, count.cited)}</p>
       )}
-    </>
+      <p className="ai-actions">
+        {count.cited !== undefined && (
+          <button type="button" className="ai-outline bases-danger" aria-disabled={busy !== null || undefined} onClick={busy === null ? onUnlink : undefined}>
+            {b.confirmUnlink(name)}
+          </button>
+        )}
+        <button type="button" className="ai-outline" onClick={onCancel}>
+          {b.cancel}
+        </button>
+      </p>
+    </div>
   )
 }
 
@@ -156,7 +165,7 @@ function LinkForm({ busy, failure, run, onLinked }: { busy: string | null; failu
     setTyped({ name: '', backend: '', branch: '' })
     onLinked(name)
   }
-  const field = (id: keyof typeof typed, label: string, hint?: string) => (
+  const field = (id: keyof typeof typed, label: string, hint?: string, placeholder?: string) => (
     <div>
       <label htmlFor={fieldId(id)}>{label}</label>
       <input
@@ -164,6 +173,7 @@ function LinkForm({ busy, failure, run, onLinked }: { busy: string | null; failu
         type="text"
         className="settings-text"
         value={typed[id]}
+        placeholder={placeholder}
         spellCheck={false}
         autoCapitalize="off"
         autoComplete="off"
@@ -183,16 +193,18 @@ function LinkForm({ busy, failure, run, onLinked }: { busy: string | null; failu
       <h3 className="settings-title">{b.linkTitle}</h3>
       {field('name', b.name, b.nameHint)}
       {field('backend', b.address, b.addressHint)}
-      {field('branch', b.branchOptional)}
+      {field('branch', b.branchOptional, undefined, 'main')}
       <p>
         <button type="submit" className="ai-use" aria-disabled={busy !== null || undefined}>
           {b.link}
         </button>
       </p>
-      <p className="settings-hint" aria-live="polite">
-        {busy?.startsWith('link ') ? b.linking : ''}
-      </p>
-      {failure?.op === 'link' && <Problem lead={b.failed.link()} error={failure.error} />}
+      <div>
+        <p className="settings-hint" aria-live="polite">
+          {busy?.startsWith('link ') ? b.linking : ''}
+        </p>
+        {failure?.op === 'link' && <Problem lead={b.failed.link()} error={failure.error} />}
+      </div>
     </form>
   )
 }
@@ -202,7 +214,7 @@ type RowProps = {
   writable: boolean
   busy: string | null
   failure: Failure | null
-  onRetry: () => void
+  onRefresh: () => void
   onSave: (components: string[]) => Promise<boolean>
   // Its place in the list, and what moves it or takes it off.
   first: boolean
@@ -211,60 +223,93 @@ type RowProps = {
   onUnlink: () => void
 }
 
-function BaseRow({ base, writable, busy, failure, onRetry, onSave, first, last, onMove, onUnlink }: RowProps) {
+function BaseRow({ base, writable, busy, failure, onRefresh, onSave, first, last, onMove, onUnlink }: RowProps) {
   const { t } = useT()
   const b = t.bases
   const prefs = useDatePrefs()
+  const [unlinking, setUnlinking] = useState(false)
   const titleId = `base-${base.name}`
   const c = base.counts
+  const holds = [c && b.counts(c.note ?? 0, c.decision ?? 0, c.runbook ?? 0), base.synced_at && b.copy(formatInstant(base.synced_at, 'datetime', prefs))].filter(Boolean)
+  const idle = busy === null
+  const updating = busy === `refresh ${base.name}`
+  // One button checks the base: in the failure when there is one, else among the actions.
+  const refresh = writable && (
+    <button id={`refresh-${base.name}`} type="button" className="ai-outline" aria-label={base.state ? b.retryNamed(base.name) : b.refreshNamed(base.name)} aria-disabled={!idle || undefined} onClick={idle ? onRefresh : undefined}>
+      {base.state ? (updating ? b.retrying : b.retry) : updating ? b.refreshing : b.refresh}
+    </button>
+  )
   return (
     <li className="bases-item" aria-labelledby={titleId}>
-      <h3 id={titleId} className="settings-title" tabIndex={-1}>
-        {base.name}
-      </h3>
-      <p className="bases-where">
-        <code>{base.address}</code> <span className="settings-hint">{`${b.branch} ${base.branch}`}</span>
-      </p>
-      {c && <p className="bases-counts">{b.counts(c.note ?? 0, c.decision ?? 0, c.runbook ?? 0)}</p>}
-      <p className="settings-hint">{base.synced_at ? b.copy(formatInstant(base.synced_at, 'datetime', prefs)) : b.noCopy}</p>
-      {base.state && (
-        <div className="bases-state">
-          {base.reason ? (
-            <>
-              <FailureView lead={b.state[base.state]} cause={gitCause(base.reason)} raw={base.reason} fixLabel={b.copyFix} details={b.details} />
-              <p>{b.stateFix}</p>
-            </>
-          ) : (
-            <p className="form-error">{b.state[base.state]}</p>
-          )}
-          {writable && (
-            <button type="button" className="ai-outline" aria-label={b.retryNamed(base.name)} aria-disabled={busy !== null || undefined} onClick={busy === null ? onRetry : undefined}>
-              {busy === `refresh ${base.name}` ? b.retrying : b.retry}
-            </button>
-          )}
+      <div className="bases-about">
+        <div className="bases-name">
+          <h3 id={titleId} className="settings-title" tabIndex={-1}>
+            {base.name}
+          </h3>
+          {base.state && <span className="chip bases-chip">{b.chip[base.state]}</span>}
         </div>
-      )}
-      <Components base={base} writable={writable} busy={busy} onSave={onSave} />
+        <p className="bases-where">
+          <code>{base.address}</code> {`${b.branch} ${base.branch}`}
+        </p>
+        {holds.length > 0 && (
+          <p className="bases-holds">
+            {holds.map((x) => (
+              <span key={x}>{x}</span>
+            ))}
+          </p>
+        )}
+        <Components base={base} writable={writable} busy={busy} onSave={onSave} />
+      </div>
       {writable && (
         <div className="bases-actions">
+          {!base.state && refresh}
           {([[-1, '↑', first, b.up, 'up'], [1, '↓', last, b.down, 'down']] as const).map(([by, arrow, end, label, id]) => (
-            <button key={id} id={`${id}-${base.name}`} type="button" className="ai-outline" aria-label={label(base.name)} aria-disabled={end || busy !== null || undefined} onClick={end || busy !== null ? undefined : () => onMove(by)}>
+            <button key={id} id={`${id}-${base.name}`} type="button" className="ai-outline" aria-label={label(base.name)} aria-disabled={end || !idle || undefined} onClick={end || !idle ? undefined : () => onMove(by)}>
               {arrow}
             </button>
           ))}
-          <Unlink name={base.name} busy={busy} onUnlink={onUnlink} />
+          <button id={`unlink-${base.name}`} type="button" className="ai-outline" aria-label={b.unlinkNamed(base.name)} aria-expanded={unlinking} aria-disabled={!idle || undefined} onClick={idle ? () => setUnlinking(true) : undefined}>
+            {b.unlink}
+          </button>
+        </div>
+      )}
+      {base.state && (
+        <div className="bases-state">
+          {base.reason ? (
+            <FailureView lead={b.state[base.state]} cause={gitCause(base.reason, b)} raw={base.reason} fixLabel={b.copyFix} details={b.details}>
+              <p>{b.stateFix}</p>
+              {refresh}
+            </FailureView>
+          ) : (
+            <>
+              <p className="form-error">{b.state[base.state]}</p>
+              {refresh}
+            </>
+          )}
         </div>
       )}
       {(failure?.op === 'refresh' || failure?.op === 'components' || failure?.op === 'unlink') &&
         failure.name === base.name &&
-        // A retry that failed for the reason already shown says only that.
+        // The reason is already in the row: this says only what was tried, and
+        // the first time the row itself shows it.
         (failure.op === 'refresh' && base.reason && failure.error instanceof BaseError && failure.error.code === 'access' ? (
-          <p className="form-error" role="alert">
-            {b.stillFailing(base.name)}
+          <p className={failure.again ? 'form-error' : 'sr-only'} role="alert">
+            {failure.again ? b.stillFailing(base.name) : b.failed.refresh(base.name)}
           </p>
         ) : (
           <Problem lead={b.failed[failure.op](base.name)} error={failure.error} />
         ))}
+      {unlinking && (
+        <Unlink
+          name={base.name}
+          busy={busy}
+          onUnlink={onUnlink}
+          onCancel={() => {
+            setUnlinking(false)
+            document.getElementById(`unlink-${base.name}`)?.focus()
+          }}
+        />
+      )}
     </li>
   )
 }
@@ -301,7 +346,7 @@ export default function LinkedBases() {
       await write()
     } catch (error) {
       landed = false
-      setFailure({ op, name, error })
+      setFailure({ op, name, error, again: data.bases.some((x) => x.name === name && x.state !== undefined) })
     }
     await load.reload()
     setBusy(null)
@@ -314,10 +359,11 @@ export default function LinkedBases() {
     setFocusTo(`${by < 0 ? 'up' : 'down'}-${name}`)
     if (await run('order', name, () => orderBases(names))) setSaid(b.moved(name, at + by + 1, names.length))
   }
-  const retry = async (name: string) => {
-    if (!(await run('refresh', name, () => refreshBase(name)))) return
-    setSaid(b.refreshed(name))
-    setFocusTo(`base-${name}`)
+  const refresh = async ({ name, state }: LinkedBaseView) => {
+    const landed = await run('refresh', name, () => refreshBase(name))
+    if (landed) setSaid(b.refreshed(name))
+    // The button moves when the base starts or stops answering.
+    setFocusTo(landed && state ? `base-${name}` : `refresh-${name}`)
   }
   const save = async (name: string, components: string[]) => {
     const landed = await run('components', name, () => setBaseComponents(name, components))
@@ -341,9 +387,6 @@ export default function LinkedBases() {
     <section className="ai-panel bases-panel" aria-label={t.settings.groups.knowledge.title}>
       <LoadNotice load={load} />
       {!data.writable && <p className="settings-hint">{b.serve}</p>}
-      <p className="bases-said" aria-live="polite">
-        {said}
-      </p>
       {data.invalid !== undefined ? (
         <div className="bases-state">
           <p className="form-error">{b.invalid}</p>
@@ -369,7 +412,7 @@ export default function LinkedBases() {
                     writable={data.writable}
                     busy={busy}
                     failure={failure}
-                    onRetry={() => retry(base.name)}
+                    onRefresh={() => refresh(base)}
                     onSave={(components) => save(base.name, components)}
                     first={at === 0}
                     last={at === data.bases.length - 1}
@@ -383,6 +426,10 @@ export default function LinkedBases() {
           {data.writable && <LinkForm busy={busy} failure={failure} run={run} onLinked={linked} />}
         </>
       )}
+      {/* Last, and stuck to the foot of the window: the row acted on may be anywhere. */}
+      <p className="bases-said" aria-live="polite">
+        {said}
+      </p>
     </section>
   )
 }
