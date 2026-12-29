@@ -164,6 +164,7 @@ func TestCerneAuthoringDocumentsOneProof(t *testing.T) { // F-0788 crit. 6
 	c := fullAuthoring(t)
 	for rule, sub := range map[string]string{
 		"one place":      "The proof is one place: one `file:line` with nothing after it, or one `ran:`; name a second place or a caveat before `| proof:`.",
+		"any member":     "A scenario about any member of a set (a metric, a service, an input) is fixed only when no member is left out: before you record it as fixed, look in the code for an exception, and record it as a limit if one is left out.",
 		"remaining case": "If the case that remains is in the scenario the critic described, the finding is a limit, not fixed; if it is not, the finding is fixed and what remains is said in the fix text, before the proof.",
 		"template en":    "accepted as a limit <…>; minors: <m> in <k> passes (r1 <m>, …) — fixed <…>; refuted <…>; accepted as a limit <…>",
 		"template pt-BR": "aceitos como limite <…>; menores: <m> em <k> passadas (r1 <m>, …) — corrigidos <…>; refutados <…>; aceitos como limite <…>",
