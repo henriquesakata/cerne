@@ -353,7 +353,7 @@ func runNext(cmd *cobra.Command, dir string, asJSON, all bool) error {
 	// approval on its feature's line (F-0318): not twice. Wiki debt with the
 	// wiki off is nobody's work (F-0316), and the tag cleanup and the reach of
 	// the notes are the curator's, not a session's (E-0005): lint still shows
-	// them.
+	// them. Many notes without a condition are one command away (F-0783).
 	caveats, err := activeCaveats(ctx.repoDir)
 	if err != nil {
 		return err
@@ -368,7 +368,7 @@ func runNext(cmd *cobra.Command, dir string, asJSON, all bool) error {
 	findings = slices.DeleteFunc(findings, func(f lint.Finding) bool {
 		return f.Rule == lint.RuleStalePending || f.Rule == lint.RuleOverdueCaveat || f.Rule == lint.RuleSpecChangedAfterApproval || f.Downgraded ||
 			f.Rule == lint.RuleComponentSingleUse || f.Rule == lint.RuleComponentSameRoot || f.Rule == lint.RuleComponentNoteOnly ||
-			f.Rule == lint.RuleNoteUnreachable
+			(f.Rule == lint.RuleNoteUnreachable && f.Fix != lint.NoteReachPass)
 	})
 	for _, f := range findings {
 		q.Debts = append(q.Debts, newNextFinding(f))
