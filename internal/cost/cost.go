@@ -463,6 +463,14 @@ func own(in Inputs, id string) (Report, error) {
 		r.unknownRole()
 		return r, nil
 	}
+	r.addEntities(byEntity, stamped)
+	r.unknownRole()
+	return r, nil
+}
+
+// addEntities folds every entity's share into the project view, and names the
+// ones read from their stamp.
+func (r *Report) addEntities(byEntity map[string]*share, stamped map[string]bool) {
 	r.perEntity = byEntity
 	for e, s := range byEntity {
 		r.addShare(s)
@@ -481,8 +489,9 @@ func own(in Inputs, id string) (Report, error) {
 		}
 	}
 	sort.Strings(r.FromStamp)
-	r.unknownRole()
-	return r, nil
+	if r.Friction != nil {
+		r.Friction.TopRereads = projectRereads(byEntity)
+	}
 }
 
 // harnessFiles lists the logs of sessions, each under its own harness's home,

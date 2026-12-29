@@ -219,7 +219,31 @@ func topPaths(m map[string]int, n int) []PathCount {
 	return out
 }
 
+// projectRereads is the project's most re-read paths: each path summed over
+// every card, then cut once (B-0186). Cutting per card first would lose the
+// path re-read a little in many of them. A share read from an anchor has only
+// the paths the anchor kept.
+func projectRereads(byEntity map[string]*share) []PathCount {
+	sum := map[string]int{}
+	for _, s := range byEntity {
+		switch {
+		case s.Friction == nil: // not measured
+		case s.rereads != nil:
+			for p, n := range s.rereads {
+				sum[p] += n
+			}
+		default:
+			for _, p := range s.Friction.TopRereads {
+				sum[p.Path] += p.Count
+			}
+		}
+	}
+	return topPaths(sum, topRereads)
+}
+
 // merge adds o to f and returns the result, a copy; nil only when both are.
+// Two cut lists do not add up to the list of both, so the sum has no
+// TopRereads: projectRereads makes it from the shares.
 func (f *Friction) merge(o *Friction) *Friction {
 	if o == nil {
 		return f
@@ -228,13 +252,5 @@ func (f *Friction) merge(o *Friction) *Friction {
 		c := *o
 		return &c
 	}
-	out := &Friction{f.Prompts + o.Prompts, f.Interrupts + o.Interrupts, f.Compactions + o.Compactions, f.Reads + o.Reads, f.DistinctFiles + o.DistinctFiles, f.Rereads + o.Rereads, nil}
-	m := map[string]int{}
-	for _, x := range [][]PathCount{f.TopRereads, o.TopRereads} {
-		for _, p := range x {
-			m[p.Path] += p.Count
-		}
-	}
-	out.TopRereads = topPaths(m, topRereads)
-	return out
+	return &Friction{f.Prompts + o.Prompts, f.Interrupts + o.Interrupts, f.Compactions + o.Compactions, f.Reads + o.Reads, f.DistinctFiles + o.DistinctFiles, f.Rereads + o.Rereads, nil}
 }
