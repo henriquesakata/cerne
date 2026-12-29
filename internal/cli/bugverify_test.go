@@ -239,7 +239,7 @@ func TestBugVerifyHeldAfterUnsure(t *testing.T) {
 
 	// The held confirmed is now the last check; the unsure still carries the report.
 	assertHeld(t, projDir, repoDir, id, "has not changed")
-	if step := run(t, "next", id, "--dir", projDir); !strings.Contains(step, "complete it") {
+	if step := runOK(t, "next", id, "--dir", projDir); !strings.Contains(step, "complete it") {
 		t.Errorf("next after a held confirmed:\n%s", step)
 	}
 	body := spectmpl.BugBodyIn(doclang.PT, "breaks at save, with the trace", "1. save twice", "saves × crashes", "padrão")
@@ -368,7 +368,7 @@ func TestBugVerifyApprovesNoChild(t *testing.T) {
 			bug := agentBug(t, projDir, "Load hangs", "--force")
 			mustVerify(t, projDir, bug, "not-a-bug")
 			seedCard(t, repoDir, store.Feature{ID: "F-0009", State: domain.StateCandidate, Parent: id}, realDoc("F-0009", "Child."))
-			run(t, "feature", "reparent", bug, id, "--dir", projDir)
+			runOK(t, "feature", "reparent", bug, id, "--dir", projDir)
 			before := map[string]store.Feature{bug: loadCard(t, repoDir, bug), "F-0009": loadCard(t, repoDir, "F-0009")}
 			t.Setenv("CERNE_ACTOR", c.actor)
 			out := mustVerify(t, projDir, id, "confirmed", fromSpec...)

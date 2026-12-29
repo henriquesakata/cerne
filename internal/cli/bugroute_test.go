@@ -47,15 +47,6 @@ func newAgentBugOutput(t *testing.T, projDir string) string {
 	return printed
 }
 
-func run(t *testing.T, args ...string) string {
-	t.Helper()
-	out, err := execCerne(t, args...)
-	if err != nil {
-		t.Fatalf("%v: %v\n%s", args, err, out)
-	}
-	return out
-}
-
 func wantAll(t *testing.T, what, out string, wants ...string) {
 	t.Helper()
 	for _, w := range wants {
@@ -108,9 +99,9 @@ func TestBugNewKeyOffIsUnchanged(t *testing.T) {
 func nextOutputs(t *testing.T, projDir, id string) map[string]string {
 	t.Helper()
 	return map[string]string{
-		"next <id>": run(t, "next", id, "--dir", projDir),
-		"next":      run(t, "next", "--dir", projDir),
-		"--check":   run(t, "feature", "approve", id, "--check", "--dir", projDir),
+		"next <id>": runOK(t, "next", id, "--dir", projDir),
+		"next":      runOK(t, "next", "--dir", projDir),
+		"--check":   runOK(t, "feature", "approve", id, "--check", "--dir", projDir),
 	}
 }
 
@@ -191,7 +182,7 @@ func TestAgentApproveOfACandidateBug(t *testing.T) {
 				for _, a := range shellWords.FindAllString(m[1], -1) { // as a shell would
 					args = append(args, strings.Trim(a, `"`))
 				}
-				run(t, append(args, "--dir", projDir)...)
+				runOK(t, append(args, "--dir", projDir)...)
 			}
 			t.Setenv("CERNE_ACTOR", "human")
 			if out, err := approve(t, projDir, id); err != nil {
@@ -254,7 +245,7 @@ func TestAgentReapprovesAnApprovedBug(t *testing.T) {
 	id := agentBug(t, projDir, "Save crashes")
 	mustVerify(t, projDir, id, "confirmed", fromSpec...)
 	body := strings.Replace(bugSpec(t, repoDir, id), "breaks at save", "breaks at save, twice", 1)
-	run(t, "feature", "spec", id, "--file", writeBodyFile(t, body), "--dir", projDir)
+	runOK(t, "feature", "spec", id, "--file", writeBodyFile(t, body), "--dir", projDir)
 	if out, err := approve(t, projDir, id); err != nil {
 		t.Fatalf("re-approval: %v\n%s", err, out)
 	}
@@ -273,9 +264,9 @@ func TestEpicApprovalAndCandidateBugs(t *testing.T) {
 			setSetting(t, projDir, "gates.gauntlet", "off")
 			id := agentBug(t, projDir, "Save crashes")
 			seedCard(t, repoDir, store.Feature{ID: "E-0001", State: domain.StateCandidate}, realDoc("E-0001", "Épico."))
-			run(t, "feature", "reparent", id, "E-0001", "--dir", projDir)
+			runOK(t, "feature", "reparent", id, "E-0001", "--dir", projDir)
 			t.Setenv("CERNE_ACTOR", actor)
-			out := run(t, "feature", "approve", "E-0001", "--force", "--dir", projDir)
+			out := runOK(t, "feature", "approve", "E-0001", "--force", "--dir", projDir)
 			if f := loadCard(t, repoDir, id); f.State != want {
 				t.Errorf("%s = %s, want %s\n%s", id, f.State, want, out)
 			}
@@ -291,8 +282,8 @@ func TestEpicApprovalAndCandidateBugs(t *testing.T) {
 func queueOutputs(t *testing.T, projDir, id string) map[string]string {
 	t.Helper()
 	return map[string]string{
-		"next <id>": run(t, "next", id, "--dir", projDir),
-		"next":      run(t, "next", "--dir", projDir),
+		"next <id>": runOK(t, "next", id, "--dir", projDir),
+		"next":      runOK(t, "next", "--dir", projDir),
 	}
 }
 
@@ -323,9 +314,9 @@ func TestChatAsksAPersonWithTheKeyOff(t *testing.T) {
 	setSetting(t, projDir, "gates.bug_check", "off")
 	setSetting(t, projDir, "gates.approve", "auto")
 	id := agentBug(t, projDir, "Save crashes")
-	wantAll(t, "terminal", run(t, "next", id, "--dir", projDir), "run: cerne feature approve "+id)
+	wantAll(t, "terminal", runOK(t, "next", id, "--dir", projDir), "run: cerne feature approve "+id)
 	t.Setenv(llm.DenyLifecycleEnv, "1")
-	out := run(t, "next", id, "--dir", projDir)
+	out := runOK(t, "next", id, "--dir", projDir)
 	wantAll(t, "chat", out, "the spec is ready: a human runs 'cerne feature approve "+id+"'")
 	wantNone(t, "chat", out, "run:")
 }
