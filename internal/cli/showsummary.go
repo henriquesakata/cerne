@@ -2,6 +2,7 @@ package cli
 
 import (
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 	"unicode/utf8"
@@ -17,6 +18,8 @@ import (
 // maxSummaryResult is how many characters of the Result section the summary
 // prints before cutting it.
 const maxSummaryResult = 1500
+
+var listItem = regexp.MustCompile(`^([-*+]|\d+[.)]) `)
 
 // defaultView narrows a feature's documents for the text read that asked for
 // none of them: a delivered card's summary, else the document of its stage.
@@ -64,7 +67,7 @@ func (r *showResult) summaryView(repoDir, id string) bool {
 // cutAtParagraph keeps the whole paragraphs of s that fit in max characters,
 // and the first one even when it alone does not; cut reports that text was
 // left out. A paragraph ends at a blank line or before a list item, never
-// inside a code fence.
+// inside a code fence, and a heading is never the end.
 // ponytail: one paragraph longer than max is printed whole.
 func cutAtParagraph(s string, max int) (string, bool) {
 	if utf8.RuneCountInString(s) <= max {
@@ -74,12 +77,14 @@ func cutAtParagraph(s string, max int) (string, bool) {
 	end, off := 0, 0
 	for _, line := range strings.SplitAfter(s, "\n") {
 		blank := strings.TrimSpace(line) == ""
-		item := strings.HasPrefix(line, "- ") || strings.HasPrefix(line, "* ")
-		if !fence.Line(strings.TrimRight(line, "\n")) && (blank || item) && off > 0 {
-			if end > 0 && utf8.RuneCountInString(strings.TrimSpace(s[:off])) > max {
+		if !fence.Line(strings.TrimRight(line, "\n")) && (blank || listItem.MatchString(line)) && off > 0 {
+			kept := strings.TrimSpace(s[:off])
+			if end > 0 && utf8.RuneCountInString(kept) > max {
 				break
 			}
-			end = off
+			if !strings.HasPrefix(kept[strings.LastIndex(kept, "\n")+1:], "#") {
+				end = off
+			}
 		}
 		off += len(line)
 	}
