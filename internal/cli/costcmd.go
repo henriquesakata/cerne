@@ -50,6 +50,7 @@ func newCostCmd() *cobra.Command {
 			"thread's, a By role block (builder, critic, judge, other, main) follows the per-model one. Without <id>, the project view per entity. Tokens only — no monetary value. Copilot premium requests are shown apart: a request multiplier, never tokens or money. Codex tokens come with their rollouts as provenance, and Codex reports no money value. Not " +
 			"'cerne savings', which measures the reading an agent is spared. An id with children (an epic) also " +
 			"sums their stamped anchors and names the children without one. --json for structured output. " +
+			"In it, cerne.by_command has the calls, wall time and bytes written of each cerne command the card ran, and cerne.total their sum (commands that run until stopped left out). " +
 			"--stamp, after 'cerne feature complete' and before the human accept, writes the cost into the " +
 			"feature's result as a '## Custo' block with a machine-readable anchor (re-stamping replaces it).",
 		Args: cobra.MaximumNArgs(1),
