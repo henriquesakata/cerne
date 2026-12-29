@@ -92,7 +92,7 @@ func gauntletAdvices(repoDir, projDir, id string) []ApproveAdvice {
 	if measured {
 		out = append(out, ApproveAdvice{AdviceGauntletCost, gauntletCostMessage(st)})
 	}
-	if level == "leve" {
+	if level == "leve" && !doccheck.BarCriticOnly(spec) {
 		slot := "<por que os testes bastam>"
 		if l == doclang.EN {
 			slot = "<why the tests suffice>"

@@ -21,7 +21,7 @@ var ErrTaskBarRequired = errors.New("task spec declares no valid bar")
 func isTask(id string) bool { return strings.HasPrefix(id, "T-") }
 
 // checkTaskBar is the start's bar gate of a task (T-0007): its spec declares a
-// valid bar in one of the four forms, and an inherited one names the task's
+// valid bar in one of the literal forms, and an inherited one names the task's
 // own parent, whose spec names a bar a Gauntlet round answers to. Any other
 // feature passes; so does every start in light mode (the caller skips it).
 func checkTaskBar(repoDir string, f store.Feature) error {
