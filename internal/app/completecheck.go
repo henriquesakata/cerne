@@ -62,7 +62,8 @@ func refusal(f store.Feature, fromFile bool, problems []error) error {
 		return joinProblems(problems)
 	}
 	edit := EditDoc(f, "result.md")
-	words := strings.NewReplacer("\n— "+edit, "", " — "+edit, "", edit, "in the file you passed",
+	words := strings.NewReplacer("\n— "+edit, "", " — "+edit, "",
+		"the result: "+edit, "the result in the file you passed with --file", edit, "in the file you passed",
 		lint.CloseResultFix(f.ID), "fix it in the file you passed")
 	for i, p := range problems {
 		problems[i] = reworded{p, words.Replace(p.Error())}

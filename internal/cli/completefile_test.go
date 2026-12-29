@@ -318,6 +318,9 @@ func TestCompleteFileSentBackSameFile(t *testing.T) {
 			if !errors.Is(err, app.ErrSentBackResultUnchanged) {
 				t.Fatalf("err = %v, want ErrSentBackResultUnchanged", err)
 			}
+			if !strings.Contains(err.Error(), "record the adjustment in the result in the file you passed with --file\n") {
+				t.Errorf("sentence: %v", err)
+			}
 		})
 	}
 }
