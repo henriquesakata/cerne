@@ -46,15 +46,6 @@ func joinProblems(problems []error) error {
 // repeated (N-0214).
 const fileNothingWritten = "nothing was written: fix these, changing the result in the file you passed with --file, then run the same command again"
 
-// reworded is a refusal with other words: errors.Is still sees the original.
-type reworded struct {
-	error
-	text string
-}
-
-func (r reworded) Error() string { return r.text }
-func (r reworded) Unwrap() error { return r.error }
-
 // refusal joins the problems of a complete. With a file, the instructions that
 // name the .docs/ copy, which holds another text, give way to one at the end.
 func refusal(f store.Feature, fromFile bool, problems []error) error {
@@ -66,10 +57,10 @@ func refusal(f store.Feature, fromFile bool, problems []error) error {
 		"the result: "+edit, "the result in the file you passed with --file", edit, "in the file you passed",
 		lint.CloseResultFix(f.ID), "fix it in the file you passed")
 	for i, p := range problems {
-		problems[i] = reworded{p, words.Replace(p.Error())}
+		problems[i] = &reworded{p, words.Replace(p.Error())}
 	}
 	err := joinProblems(problems)
-	return reworded{err, err.Error() + "\n" + fileNothingWritten}
+	return &reworded{err, err.Error() + "\n" + fileNothingWritten}
 }
 
 // completeProblems runs every check of a complete (F-0770): the result

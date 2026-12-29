@@ -68,7 +68,7 @@ internal/app/links.go - FilterLinkSuggestions 92
 internal/app/mirror.go - MirrorFeature 71
 internal/app/mirror.go - syncMirror 117
 internal/app/movebackend.go - MoveBackend 100
-internal/app/nextstep.go - NextStep 149
+internal/app/nextstep.go - NextStep 146
 internal/app/note.go - createNoteLocked 77
 internal/app/note.go - writeSuccessor 119
 internal/app/noteharvest.go - ListHarvest 89
@@ -97,7 +97,7 @@ internal/app/runbookrun.go - RecordRunStep 100
 internal/app/runbookrun.go - StartRun 87
 internal/app/skilllog.go - SkillUsage 69
 internal/app/synonyms.go - synonymPairs 63
-internal/app/transition.go - transitionFeature 583
+internal/app/transition.go - transitionFeature 573
 internal/app/usage.go - Usage 69
 internal/app/work.go - startWorkTx 122
 internal/app/workcosts.go - WorkCosts 83
@@ -180,7 +180,7 @@ internal/cli/speccmd.go - runSpecCheck 70
 internal/cli/statuscmd.go - runStatus 159
 internal/cli/stdinbody.go - readOptionalBody 62
 internal/cli/transitioncmd.go - runApproveCheck 119
-internal/cli/transitioncmd.go - runTransition 181
+internal/cli/transitioncmd.go - runTransition 174
 internal/cli/uicmd.go - joinUI 100
 internal/cli/workcmd.go - runWorkList 65
 internal/cli/workcmd.go - runWorkStart 72
@@ -255,7 +255,6 @@ internal/llm/cli_provider.go cliProvider completeCodex 95
 internal/llm/cli_provider.go cliProvider completeCopilot 62
 internal/materialize/materialize.go - MaterializeAt 199
 internal/materialize/materialize.go - boardDataOf 65
-internal/materialize/materialize.go - copyFeatureDocs 62
 internal/materialize/materialize.go - fitContext 121
 internal/materialize/stats.go - ComputeStats 80
 internal/mcp/mcp.go - addProjectTools 112
