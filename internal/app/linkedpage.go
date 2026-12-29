@@ -52,16 +52,6 @@ type listError struct{ error }
 
 func (e *listError) Unwrap() error { return e.error }
 
-// reworded is an error in other words: it still is what it wraps.
-type reworded struct {
-	err  error
-	text string
-}
-
-func (e *reworded) Error() string { return e.text }
-
-func (e *reworded) Unwrap() error { return e.err }
-
 // ViewBases is the bases the project at projDir links, in order of priority. A
 // list the registry refuses is an error.
 func ViewBases(projDir string) ([]BaseView, error) {
@@ -69,7 +59,7 @@ func ViewBases(projDir string) ([]BaseView, error) {
 	// A file that does not parse leaves the list empty, which is not what it holds.
 	for _, p := range project.ResolveSettings(root).Errors {
 		if p.Scope == project.ScopeProject {
-			return nil, fmt.Errorf("%s: %w", p.File, &reworded{project.ErrConfigParse, p.Error})
+			return nil, fmt.Errorf("%s: %w", p.File, reworded{project.ErrConfigParse, p.Error})
 		}
 	}
 	list, err := project.LinkedBases(root)
@@ -231,7 +221,7 @@ func RefreshNamedBase(projDir, name string) error {
 	for _, lb := range list {
 		if lb.Name == name {
 			if err := RefreshBase(projDir, lb); err != nil {
-				return &accessError{&reworded{err, HideAddressUser(err.Error(), lb.Backend)}}
+				return &accessError{reworded{err, HideAddressUser(err.Error(), lb.Backend)}}
 			}
 			return nil
 		}
