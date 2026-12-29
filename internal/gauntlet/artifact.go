@@ -146,6 +146,7 @@ func Assemble(in Input) (string, error) {
 	}
 	var b strings.Builder
 	b.WriteString(f.critStart + "\n" + strings.Join(parts, "\n\n") + "\n" + f.critEnd + "\n\n")
+	writeWhatElse(&b, in.Lang)
 	writeFileTable(&b, in.Lang, in.Files)
 	for _, e := range in.Evidence {
 		body := e.Body

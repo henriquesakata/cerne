@@ -10,6 +10,35 @@ import (
 // maxTableFiles keeps the table a pointer, not a second copy of the diff.
 const maxTableFiles = 20
 
+// attackText is what the critic looks for besides the criteria. It names no
+// number of lines: a limit depends on the language and the project.
+var attackText = map[doclang.Lang]string{
+	doclang.PT: `=== O QUE MAIS ATACAR (início) ===
+Além dos critérios, ataque:
+- Método ou função grande, que junta vários passos: aponte o método e diga que passos ele junta.
+- Classe ou módulo que mistura responsabilidades: julgue pela coesão, por quem tem a informação (especialista) e pelo acoplamento, e diga o que está junto e não devia. O tamanho da classe não é achado.
+- Repetição dentro do próprio diff.
+- Teste que depende de fuso horário, idioma, relógio, ordem ou rede.
+=== O QUE MAIS ATACAR (fim) ===
+`,
+	doclang.EN: `=== WHAT ELSE TO ATTACK (start) ===
+Besides the criteria, attack:
+- A large method or function that joins several steps: point at the method and say which steps it joins.
+- A class or module that mixes responsibilities: judge it by cohesion, by who holds the information (expert) and by coupling, and say what is together and should not be. The size of the class is not a finding.
+- Repetition within the diff itself.
+- A test that depends on the time zone, the locale, the clock, ordering or the network.
+=== WHAT ELSE TO ATTACK (end) ===
+`,
+}
+
+func writeWhatElse(b *strings.Builder, lang doclang.Lang) {
+	text, ok := attackText[lang]
+	if !ok {
+		text = attackText[doclang.PT]
+	}
+	b.WriteString(text + "\n")
+}
+
 type shapeText struct {
 	start, end, note, head, left string
 }
