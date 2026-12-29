@@ -46,6 +46,9 @@ func cascadeApprove(repoDir, projDir, parentID string, gauntletOn, agentAct bool
 		return keptByHumanGate(parentID, children), nil
 	}
 	var out cascaded
+	if children, out.lines, err = holdForCheck(repoDir, projDir, children, agentAct); err != nil {
+		return out, err
+	}
 	for _, c := range children {
 		imps, err := approveReadiness(repoDir, c.ID, gauntletOn)
 		if err != nil {

@@ -1,0 +1,88 @@
+package cli
+
+import (
+	"fmt"
+	"io"
+	"slices"
+
+	"github.com/henriquesakata/cerne/internal/app"
+	"github.com/henriquesakata/cerne/internal/domain"
+	"github.com/henriquesakata/cerne/internal/store"
+)
+
+// The CLI side of the independent check of a bug (F-0789): the three places
+// that give a candidate bug's next step, and the registration's.
+
+// cardNextStep is app.NextStep as this caller sees it: the Backlog chat is
+// denied approve and bug verify, so a candidate bug waits for a person there.
+func cardNextStep(ctx projCtx, id string) (app.Step, error) {
+	st, err := app.NextStep(ctx.repoDir, ctx.projDir, id)
+	if err == nil && st.BugApproval && inChat() {
+		st.Actor, st.Command = app.ActorHuman, ""
+		st.Step = "the spec is ready: a human runs 'cerne feature approve " + domain.CanonicalID(id) + "'"
+	}
+	return st, err
+}
+
+// printBugCheckNext ends the approve --check of a candidate bug with its next
+// step, and reports whether it did; any other card, and a bug with the key off,
+// keep the check's own ending.
+func printBugCheckNext(w io.Writer, ctx projCtx, id string) bool {
+	st, err := cardNextStep(ctx, id)
+	if err != nil || st.State != string(domain.StateCandidate) || !st.BugApproval || !inChat() && !app.BugCheckOn(ctx.projDir) {
+		return false
+	}
+	fmt.Fprintf(w, "Next: %s.\n", st.Step)
+	if st.Command != "" {
+		fmt.Fprintf(w, "run: %s\n", st.Command)
+	}
+	return true
+}
+
+// addBugSteps puts under each candidate bug of the queue the step cerne next
+// <id> gives, in place of the group's.
+func addBugSteps(ctx projCtx, q *nextJSON) {
+	i := slices.IndexFunc(q.Groups, func(g nextGroupJSON) bool { return g.Queue == "candidates" })
+	if i < 0 || !inChat() && !app.BugCheckOn(ctx.projDir) {
+		return
+	}
+	marked := false
+	for j, f := range q.Groups[i].Features {
+		st, err := cardNextStep(ctx, f.ID)
+		if err != nil || !st.BugApproval {
+			continue // fail open: the group's line stands
+		}
+		q.Groups[i].Features[j].Next, marked = st, true
+	}
+	if marked {
+		q.Groups[i].Action += " — a card with its own next line follows that line instead"
+	}
+}
+
+// under is the lines printed below a queued card.
+func (f nextFeature) under() []string {
+	if f.Next.Step == "" {
+		return f.Commands
+	}
+	lines := []string{"next: " + f.Next.Step}
+	if f.Next.Command != "" {
+		lines = append(lines, "run: "+f.Next.Command)
+	}
+	return lines
+}
+
+// printApprovalAsk ends a candidate's birth: a bug the check decides gets the
+// check's step, everything else asks a person and waits (F-0426).
+func printApprovalAsk(w io.Writer, ctx projCtx, f store.Feature, accepts string) {
+	route, _, err := app.RouteBug(ctx.repoDir, ctx.projDir, f)
+	if err != nil || route != app.BugRouteCheck || inChat() {
+		fmt.Fprintf(w, "  - human approve: ask a human to run 'cerne feature approve %s'%s and stop — an agent does not approve its own spec and does not implement an unapproved feature\n", f.ID, accepts)
+		fmt.Fprintln(w, waitStep(f.ID, domain.StateApproved))
+		return
+	}
+	fmt.Fprintf(w, "  - independent check, instead of asking a person: once nothing is listed (or the check is refused at the end), start an agent with a fresh context that did not find the bug and give it the card id and the code, never your reasoning\n")
+	fmt.Fprintf(w, "  - record its answer: cerne bug verify %s --verdict <confirmed|not-a-bug|unsure> --source \"<where the expected behavior is written>\" --file <report.md>\n", f.ID)
+	fmt.Fprintf(w, "  - after a confirmed, fix it right away: cerne feature start %s — do not wait for a person\n", f.ID)
+	fmt.Fprintln(w, `  - read first: cerne guide "check a bug an agent found"`)
+	fmt.Fprintf(w, "  - cannot start another agent? ask a person to run 'cerne feature approve %s' and stop: never check your own finding\n", f.ID)
+}

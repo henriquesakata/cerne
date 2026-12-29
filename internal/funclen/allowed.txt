@@ -151,7 +151,7 @@ internal/cli/learningscmd.go - runFeatureLearnings 70
 internal/cli/linkscmd.go - runLinksSuggest 114
 internal/cli/lintcmd.go - runLint 179
 internal/cli/mcpcmd.go - newMCPCmd 85
-internal/cli/nextcmd.go - runNext 381
+internal/cli/nextcmd.go - runNext 378
 internal/cli/nextdoses.go - doseCommand 125
 internal/cli/notecheckcmd.go - newNoteCheckCmd 70
 internal/cli/notecmd.go - runNoteList 129
@@ -179,7 +179,7 @@ internal/cli/showcmd.go showResult renderText 275
 internal/cli/speccmd.go - runSpecCheck 70
 internal/cli/statuscmd.go - runStatus 159
 internal/cli/stdinbody.go - readOptionalBody 62
-internal/cli/transitioncmd.go - runApproveCheck 119
+internal/cli/transitioncmd.go - runApproveCheck 110
 internal/cli/transitioncmd.go - runTransition 174
 internal/cli/uicmd.go - joinUI 100
 internal/cli/workcmd.go - runWorkList 65

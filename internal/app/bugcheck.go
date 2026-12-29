@@ -258,3 +258,83 @@ func writeBugCheck(repoDir, id string, c BugCheck) (string, error) {
 	payload := map[string]string{"verdict": c.Verdict, "source": source, "digest": digest, "file": name}
 	return name, store.AppendEvent(repoDir, domain.NewEvent(id, eventBugChecked, payload, EventActor()))
 }
+
+// checkGuide is the text a checking agent is pointed to.
+const checkGuide = `cerne guide "check a bug an agent found"`
+
+// bugStep is the next step of an approvable candidate (F-0789): the check's for
+// a bug it decides, otherwise approve, the step every other card takes.
+func bugStep(repoDir, projDir string, f store.Feature, why string, open bool, approve func() (Step, error)) (Step, error) {
+	route, reason, err := RouteBug(repoDir, projDir, f)
+	if err != nil {
+		return Step{}, err
+	}
+	if route == BugRouteNone {
+		s, err := approve()
+		s.BugApproval = isBug(f.ID)
+		return s, err
+	}
+	s := Step{State: string(f.State), Actor: ActorHuman, BugApproval: true}
+	human := "'cerne feature approve " + f.ID + "'"
+	switch {
+	case route == BugRoutePerson:
+		s.Step = why + "; " + reason + ": a human runs " + human
+	case route == BugRouteTracker:
+		s.Step = why + "; " + reason + ": a human moves it, then 'cerne mirror sync' records it"
+	case open:
+		s.Step = why + ": a human answers them, then an independent check decides it"
+	case route == BugRouteComplete:
+		s.Actor, s.Step = ActorAgent, reason+": complete it (cerne pull, edit its spec.md, cerne push), then check it again ("+checkGuide+")"
+	default:
+		s.Actor = ActorAgent
+		s.Step = why + " and an independent check decides it: start an agent with a fresh context that did not find the bug (" + checkGuide + "); if you cannot start one, ask a person to run " + human
+		s.Command = "cerne bug verify " + f.ID + ` --verdict <confirmed|not-a-bug|unsure> --source "<where the expected behavior is written>" --file <report.md>`
+	}
+	return s, nil
+}
+
+// CheckApproveGate is the human gate of a typed approve. A candidate bug the
+// check decides is not an agent's to approve, whatever gates.approve says.
+func CheckApproveGate(repoDir, projDir, id string) error {
+	gate := projectGates(projDir).ApproveGate()
+	f, err := store.LoadFeature(repoDir, id)
+	if err != nil || !AgentEnv() {
+		return CheckHumanGate(gate) // the transition names a missing card
+	}
+	route, why, err := RouteBug(repoDir, projDir, f)
+	switch {
+	case err != nil:
+		return err
+	case route == BugRouteNone:
+		return CheckHumanGate(gate)
+	case route == BugRoutePerson || route == BugRouteTracker:
+		return fmt.Errorf("%w: %s — a person approves %s, not an agent%s", ErrHumanGate, why, f.ID, humanEscape)
+	}
+	return fmt.Errorf("%w: an agent does not approve a bug it found: an independent agent checks it and cerne bug verify %s records the answer — read '%s'%s", ErrHumanGate, f.ID, checkGuide, humanEscape)
+}
+
+// holdForCheck keeps out of an agent's approval of an epic the candidate bugs
+// that are not its to approve, with a line for each (F-0789). A person takes
+// them all, and that approval clears the undone mark.
+func holdForCheck(repoDir, projDir string, children []store.Feature, agentAct bool) (rest []store.Feature, lines []string, err error) {
+	if !agentAct {
+		for i := range children {
+			children[i].ApprovalUndone = false
+		}
+		return children, nil, nil
+	}
+	for _, c := range children {
+		route, why, err := RouteBug(repoDir, projDir, c)
+		switch {
+		case err != nil:
+			return nil, nil, err
+		case route == BugRouteNone:
+			rest = append(rest, c)
+		case route == BugRoutePerson || route == BugRouteTracker:
+			lines = append(lines, fmt.Sprintf("%s stays in candidate: %s", c.ID, why))
+		default:
+			lines = append(lines, fmt.Sprintf("%s stays in candidate: it needs the independent check — cerne bug verify %s records it", c.ID, c.ID))
+		}
+	}
+	return rest, lines, nil
+}

@@ -48,6 +48,9 @@ type Step struct {
 	// Commands is every command an implemented feature still owes (Command is
 	// the first); not part of the JSON contract.
 	Commands []string `json:"-"`
+	// BugApproval marks the step that gets a candidate bug approved (F-0789);
+	// not part of the JSON contract.
+	BugApproval bool `json:"-"`
 }
 
 // ImplementedOwes lists what an implemented feature still owes the agent
@@ -205,7 +208,7 @@ func NextStep(repoDir, projDir, id string) (Step, error) {
 				return s, nil
 			}
 		}
-		return humanAct(gates.ApproveGate(), "approve", why)
+		return bugStep(repoDir, projDir, f, why, len(open) > 0, func() (Step, error) { return humanAct(gates.ApproveGate(), "approve", why) })
 	case domain.StateApproved:
 		if err := CheckStartNotStale(repoDir, f); err != nil {
 			return humanAct(gates.ApproveGate(), "approve", "the spec changed since approval: it needs a re-approval")

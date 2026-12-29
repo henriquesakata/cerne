@@ -192,7 +192,7 @@ func runTransition(cmd *cobra.Command, dir string, action domain.Action, id, by,
 	// gate, only on undoing an acceptance (F-0712), depends on the card's state,
 	// so app.TransitionFeature judges it under the lock.
 	if action == domain.ActionApprove {
-		if err := app.CheckHumanGate(ctx.cfg.Gates.ApproveGate()); err != nil {
+		if err := app.CheckApproveGate(ctx.repoDir, ctx.projDir, id); err != nil {
 			return err
 		}
 		// The Gauntlet bar gate is not here: it lives in the shared transition
@@ -538,6 +538,16 @@ func runApproveCheck(w io.Writer, ctx projCtx, id string) error {
 	if len(imps) > 0 {
 		return fmt.Errorf("%w: %s has %d (%d hard)", errCheckImpediments, id, len(imps), hard)
 	}
+	printCheckNext(w, ctx, id)
+	return nil
+}
+
+// printCheckNext ends an approve --check with no impediment: who approves, or
+// the check a candidate bug gets (F-0789).
+func printCheckNext(w io.Writer, ctx projCtx, id string) {
+	if printBugCheckNext(w, ctx, id) {
+		return
+	}
 	if app.CheckHumanGate(ctx.cfg.Gates.ApproveGate()) != nil {
 		fmt.Fprintf(w, "Next: ask a human to run 'cerne feature approve %s'.\n", id)
 		if hooks.Unattended() {
@@ -548,7 +558,6 @@ func runApproveCheck(w io.Writer, ctx projCtx, id string) error {
 	} else {
 		fmt.Fprintf(w, "Next: cerne feature approve %s\n", id)
 	}
-	return nil
 }
 
 // printApproveReadiness ends a spec write with the candidate's approve
@@ -636,8 +645,7 @@ func printNewCardNextStep(w io.Writer, ctx projCtx, f store.Feature, seeded bool
 	if ctx.cfg.Gates.GauntletEnabled() {
 		accepts = fmt.Sprintf(" (approving accepts the `%s:` line you proposed)", doclang.Display(doclang.BarLabel, store.DocsLanguage(ctx.repoDir)))
 	}
-	fmt.Fprintf(w, "  - human approve: ask a human to run 'cerne feature approve %s'%s and stop — an agent does not approve its own spec and does not implement an unapproved feature\n", f.ID, accepts)
-	fmt.Fprintln(w, waitStep(f.ID, domain.StateApproved))
+	printApprovalAsk(w, ctx, f, accepts)
 }
 
 // waitStep is the line that teaches the background wait at a human gate
