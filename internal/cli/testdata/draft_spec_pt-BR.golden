@@ -41,7 +41,7 @@ Every elaboration goes through the quality-bar question before the proposal is c
 - A bar with a URL → propose registering it: `cerne reference new "<title>" --url <url> --informs <id>` (otherwise the spec is born with an unregistered-source debt).
 - A delivery with no comparable artifact (a point fix, pure backend)? Propose the classification openly, on the "Barra: não aplicável" line itself, with the justification — never omit it silently; the human approve confirms it — and define a verifiable alternative standard: a named test, benchmark or invariant.
 - Before asking for the approve, readiness is checked (`cerne feature approve <id> --check`, or the actions panel of the feature page): a blocker that can be seen beforehand does not reach the human after the click.
-- In the proposal's "Verificação" section, write exactly one of these three forms:
+- In the proposal's "Verificação" section, write exactly one of these literal forms:
 
 Barra: <named reference + access>
 Método: comparação cega, lado a lado, por crítico de contexto fresco que não participou da construção

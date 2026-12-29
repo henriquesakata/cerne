@@ -10,7 +10,7 @@ A new project starts with it off (light mode), so the [first-week guide](../firs
 
 ## Which form a delivery takes
 
-Each spec takes one of three forms, so a delivery pays only for what helps it:
+The bar line takes the form that fits the delivery, so it pays only for what helps it:
 
 - Tests only: a single, local effect, or a fix with a regression test.
 - Critic only: a change of behaviour, contract or format with nothing of the same class to put side by side.

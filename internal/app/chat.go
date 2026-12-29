@@ -85,7 +85,7 @@ Every elaboration goes through the quality-bar question before the proposal is c
 - A bar with a URL → propose registering it: ` + "`cerne reference new \"<title>\" --url <url> --informs <id>`" + ` (otherwise the spec is born with an unregistered-source debt).
 - A delivery with no comparable artifact (a point fix, pure backend)? Propose the classification openly, on the "` + bar + ` ` + d(doclang.NotApplicable) + `" line itself, with the justification — never omit it silently; the human approve confirms it — and define a verifiable alternative standard: a named test, benchmark or invariant.
 - Before asking for the approve, readiness is checked (` + "`cerne feature approve <id> --check`" + `, or the actions panel of the feature page): a blocker that can be seen beforehand does not reach the human after the click.
-- In the proposal's "` + verification + `" section, write exactly one of these three forms:
+- In the proposal's "` + verification + `" section, write exactly one of these literal forms:
 
 ` + bar + ` <named reference + access>
 ` + method + ` ` + ex.Method + `
@@ -338,7 +338,7 @@ func BuildChatSystemPrompt(repoDir, projDir string, cfg project.Config, channel 
 	b.WriteString("Mark any uncertainty with the ambiguity marker instead of guessing. ")
 	// F-0270: the fill instruction lives here, next to the template the model
 	// actually completes — the protocol block above explains, this line binds.
-	b.WriteString("In the \"" + doclang.Section(doclang.Spec, "Verification", l) + "\" section, include the lines of the " + ChatGauntletMarker + " — " + doclang.Display(doclang.BarLabel, l) + "/" + doclang.Display(doclang.MethodLabel, l) + "/" + doclang.Display(doclang.ExitLabel, l) + ", or one of the two recorded exemptions; a proposal without them is incomplete. ")
+	b.WriteString("In the \"" + doclang.Section(doclang.Spec, "Verification", l) + "\" section, include the lines of the " + ChatGauntletMarker + " — " + doclang.Display(doclang.BarLabel, l) + "/" + doclang.Display(doclang.MethodLabel, l) + "/" + doclang.Display(doclang.ExitLabel, l) + ", or the critic-only line, or one of the recorded exemptions; a proposal without them is incomplete. ")
 	b.WriteString("Optionally add a line \"" + doclang.Display(doclang.JudgeQuestionLabel, l) + ": <the question the blind judge answers>\" under the bar. ")
 	b.WriteString("Outside this block, just talk — only produce it when ready for the user to confirm the registration.\n\n")
 	// F-0250 criteria 4/7: per-passage feedback comes back as a normal turn —

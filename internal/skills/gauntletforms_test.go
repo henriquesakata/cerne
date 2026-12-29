@@ -2,6 +2,7 @@ package skills
 
 import (
 	"os"
+	"regexp"
 	"strings"
 	"testing"
 )
@@ -39,6 +40,41 @@ func TestEveryTextSaysWhenEachBarFormApplies(t *testing.T) {
 		}
 		if !strings.Contains(string(b), "Bar: critic only (") || !strings.Contains(string(b), "Barra: só o crítico (") {
 			t.Errorf("%s lacks the critic-only form", p)
+		}
+	}
+}
+
+// No text counts the bar forms: the count went stale with the critic-only one.
+// The template and the skill say what a critic-only card owes instead of the
+// round.
+// F-0772 crit. 7
+func TestNoTextCountsTheBarForms(t *testing.T) {
+	counts := regexp.MustCompile(`(?i)(three|four|five) (literal |accepted )?forms|(three|four|five) forms:|três formas|one of the two recorded exemptions;`)
+	for _, p := range []string{
+		"../app/chat.go", "../cli/transitioncmd.go", "../spectmpl/spectmpl.go",
+		"../../ui/src/i18n.tsx", "../guide/faq.md", "../../docs/explanation/the-gauntlet.md",
+		"../../skills/cerne-authoring/reference/gauntlet.md", "../../skills/cerne-authoring/reference/epics.md",
+	} {
+		b, err := os.ReadFile(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if found := counts.FindString(string(b)); found != "" {
+			t.Errorf("%s counts the bar forms: %q", p, found)
+		}
+	}
+	for p, wants := range map[string][]string{
+		"../restmpl/restmpl.go":                 {"except on a critic-only card", "menos num card só com o crítico"},
+		"../../skills/cerne-authoring/SKILL.md": {"A critic-only card runs the critic, no judge.", "A critic-only card owes the recorded pass, not the round."},
+	} {
+		b, err := os.ReadFile(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, want := range wants {
+			if !strings.Contains(string(b), want) {
+				t.Errorf("%s does not say %q", p, want)
+			}
 		}
 	}
 }

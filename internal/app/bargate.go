@@ -55,7 +55,7 @@ func CheckSpecSections(repoDir, id string) error {
 var ErrSpecMissingBar = errors.New("spec has no valid Gauntlet bar")
 
 // CheckSpecBar refuses when the feature's spec names no Gauntlet bar in one of
-// the three literal forms (F-0545 crit. 1). A missing spec passes — doc
+// the literal bar forms (F-0545 crit. 1). A missing spec passes — doc
 // presence is the document gate's concern. The predicate is doccheck.SpecBar,
 // shared with the lint rule and the approve readiness (F-0308).
 func CheckSpecBar(repoDir, id string) error {
@@ -72,7 +72,7 @@ func CheckSpecBar(repoDir, id string) error {
 		return nil
 	}
 	if _, err := specBarFor(id, data, store.DocsLanguage(repoDir)); err != nil {
-		// One line (F-0308 crit. 11): the three literal forms are taught by the
+		// One line (F-0308 crit. 11): the literal bar forms are taught by the
 		// check, not repeated in every refusal.
 		return fmt.Errorf("%w: %v — run 'cerne feature approve %s --check' for the accepted forms", ErrSpecMissingBar, err, id)
 	}

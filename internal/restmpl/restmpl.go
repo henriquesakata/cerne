@@ -69,7 +69,8 @@ feature/caso novo), não TODO órfão. "Nenhum" quando não houver. -->
 Conciso; "N/A" se nada notável. -->
 
 ## Gauntlet
-<!-- Registro do loop de comparação; o cerne feature complete recusa o result sem ele. Escreva fora deste
+<!-- Registro do loop de comparação; o cerne feature complete recusa o result sem ele (menos num card só com o crítico, que deve a passada
+gravada com cerne gauntlet critic). Escreva fora deste
 comentário, uma linha por item (as formas literais abaixo, sem o rótulo antes dos dois-pontos):
 Linha da barra: Barra: <referência nomeada + acesso (URL, comando ou arquivo)>
 Linha de cada rodada: Rodada N — <vitória|derrota|empate>: "<citação curta do veredito do juiz>"
@@ -116,7 +117,8 @@ feature/case), not an orphan TODO. "None" when there is nothing. -->
 Concise; "N/A" if nothing notable. -->
 
 ## Gauntlet
-<!-- Record of the comparison loop; cerne feature complete refuses the result without it. Write outside this
+<!-- Record of the comparison loop; cerne feature complete refuses the result without it (except on a critic-only card, which owes the pass
+recorded with cerne gauntlet critic). Write outside this
 comment, one line per item (the literal forms below, without the label before the colon):
 Bar line: Bar: <named reference + access (URL, command or file)>
 Line of each round: Round N — <win|loss|tie>: "<short quote of the judge's verdict>"
