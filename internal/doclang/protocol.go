@@ -364,6 +364,17 @@ var unmetRe = func() *regexp.Regexp {
 // UnmetCriterion reports an acceptance line that marks a criterion unmet.
 func UnmetCriterion(line string) bool { return unmetRe.MatchString(line) }
 
+// decidingLabelRe is the whole label: an article, the noun that names the line
+// and only what qualifies it as the deciding one.
+var decidingLabelRe = regexp.MustCompile(`(?i)^[\s*_]*(?:(?:a|o|the)\s+)?` +
+	`(?:(?:frase|cita[çc][aã]o|trecho)(?:\s+(?:que\s+decide|decisiv[ao]))?|linha\s+(?:que\s+decide|decisiva)` +
+	`|(?:deciding|decisive)\s+(?:sentence|quote|line)|(?:sentence|quote)(?:\s+that\s+decides)?)` +
+	`(?:\s+for\s+the\s+verdict)?[\s*_]*$`)
+
+// DecidingLabel reports whether label, the text before a colon in the judge's
+// reply, names the sentence that decides, in any language.
+func DecidingLabel(label string) bool { return decidingLabelRe.MatchString(label) }
+
 // judgeLineRe is the judge's fixed last line alone: "VEREDITO: A", "VERDICT: TIE".
 var judgeLineRe = regexp.MustCompile(`(?i)^[\s*_]*` + alt(VerdictLabel) + `[*_]*[ \t]*:[ \t]*[*_]*[ \t]*(A|B|` + alt(TieLetter) + `)[*_\s.]*$`)
 

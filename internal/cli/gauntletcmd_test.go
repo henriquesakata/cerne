@@ -1271,3 +1271,22 @@ func TestGauntletUsage(t *testing.T) { // F-0683 crit. 5, 2
 		t.Errorf("err = %v\n%s", err, o)
 	}
 }
+
+func TestGauntletRecordWarnsOnTheFirstSentence(t *testing.T) { // B-0182
+	projDir, _ := gauntletFixture(t)
+	materializeResult(t, projDir, recordResultPT)
+	const warning = "so its first sentence was recorded"
+	for body, warns := range map[string]bool{
+		"Motivo um. Motivo dois.\nVEREDITO: B\n":                     true,
+		"Motivo.\n**Frase que decide:** \"A certa.\"\nVEREDITO: B\n": false,
+	} {
+		out, err := execCerne(t, "gauntlet", "record", "--no-push", "F-0001", "--verdict", writeVerdict(t, body), "--ours", "A", "--dir", projDir)
+		if err != nil || strings.Contains(out, warning) != warns || strings.Contains(out, "--quote") != warns {
+			t.Errorf("%q: warns=%v: %v\n%s", body, warns, err, out)
+		}
+	}
+	out, err := execCerne(t, "gauntlet", "record", "--no-push", "F-0001", "--verdict", writeVerdict(t, "Motivo.\nVEREDITO: B\n"), "--ours", "A", "--quote", "minha", "--dir", projDir)
+	if err != nil || strings.Contains(out, warning) {
+		t.Errorf("--quote must not warn: %v\n%s", err, out)
+	}
+}

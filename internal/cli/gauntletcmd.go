@@ -290,7 +290,8 @@ func newGauntletRecordCmd() *cobra.Command {
 			"a pull conflict stops it before anything is written. --no-push skips the pull and the send: the line stays in .docs/ until 'cerne push'. " +
 			"--verdict <file> --ours A|B reads the judge's reply: its last non-empty line must be VEREDITO: A|B|EMPATE " +
 			"(or VERDICT: A|B|TIE); the line recorded is the next round, as win, loss or tie for our side. " +
-			"The quote defaults to the last fully quoted line before the verdict, else the reply's first sentence; --quote overrides it. " +
+			"The quote defaults to the last line before the verdict that is only a quote, alone or after a label that only names the deciding line ('Quote:', 'Deciding sentence:'; also in a '>' block), " +
+			"else the reply's first sentence, with a warning; --quote overrides it. " +
 			"--pair <label> resolves the reply against the pack opened with that label by 'judge-pack --pair' and closes only it; " +
 			"without it, one open pack is closed and several are refused, listing their labels. " +
 			"--critic \"<line>\" appends the critic's findings line instead. Words follow the project's documentation language.",
@@ -406,13 +407,10 @@ func runGauntletRecord(cmd *cobra.Command, dir, id, verdictPath, ours, quote, cr
 			return fmt.Errorf("the judge pack of %s could not be closed in the backend, the result is unchanged; run the same command again: %w", id, err)
 		}
 	}
+	fmt.Fprint(cmd.OutOrStdout(), firstSentenceWarning(round, quote, string(verdict))) // before the send, which may fail
 	tail := "; run 'cerne push' to send it"
 	if !noPush {
-		rel, err := filepath.Rel(filepath.Join(ctx.projDir, ".docs"), slot)
-		if err == nil {
-			err = gauntletPush(cmd, dir, false, false, reason, filepath.ToSlash(rel))
-		}
-		if err != nil {
+		if err := sendGauntletResult(cmd, dir, ctx.projDir, slot, reason); err != nil {
 			return fmt.Errorf("the line is in .docs/ but was not sent: run 'cerne push': %w", err)
 		}
 		tail = " and sent it"
@@ -420,6 +418,25 @@ func runGauntletRecord(cmd *cobra.Command, dir, id, verdictPath, ours, quote, cr
 	fmt.Fprintf(cmd.OutOrStdout(), "cerne: recorded %s in %s result%s\n", what, id, tail)
 	fmt.Fprint(cmd.OutOrStdout(), fromPack)
 	return nil
+}
+
+// sendGauntletResult sends the result at slot, and only it, to the backend.
+func sendGauntletResult(cmd *cobra.Command, dir, projDir, slot, reason string) error {
+	rel, err := filepath.Rel(filepath.Join(projDir, ".docs"), slot)
+	if err != nil {
+		return err
+	}
+	return gauntletPush(cmd, dir, false, false, reason, filepath.ToSlash(rel))
+}
+
+// firstSentenceWarning tells that no line of the reply served as the quote, so
+// the round just written holds its first sentence; "" otherwise.
+func firstSentenceWarning(round bool, quote, verdict string) string {
+	if !round || strings.TrimSpace(quote) != "" || gauntlet.HasQuoteLine(verdict) {
+		return ""
+	}
+	return "cerne: warning: no line of the reply is a quote, so its first sentence was recorded; " +
+		"--quote \"<sentence>\" chooses it (this round is written already: correct its line in .docs/ and run 'cerne push')\n"
 }
 
 // pickJudgePack is the pack a reply resolves against: the one labelled pair,

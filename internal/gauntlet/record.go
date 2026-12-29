@@ -20,13 +20,15 @@ var (
 
 var (
 	quotedLineRe = regexp.MustCompile(`^["“«]\s*(.+?)\s*["”»]\.?$`)
-	itemMarkerRe = regexp.MustCompile(`^(?:\d+[.)]|[-*+])(?:\s+|$)`)
-	sentenceRe   = regexp.MustCompile(`^.*?[.!?](?:\s|$)`)
-	innerQuoteRe = regexp.MustCompile(`["“”«»]`)
-	headingRe    = regexp.MustCompile(`^##[ \t]+(.*?)[ \t]*$`)
-	markersRe    = regexp.MustCompile(`^` + doclang.LineMarkers)
-	commentRe    = regexp.MustCompile("(?s)(^|[^`])(<!--.*?-->)")
-	continuedRe  = regexp.MustCompile(`^(?:[ \t]+\S|[-*+][ \t]|\d+[.)][ \t]|\()`)
+	// Bold, underscore or a label around the quote: one pair alone, a second pair of its kind is prose.
+	markedQuoteRe = regexp.MustCompile(`^[*_]*(?:([^:"“”«»]{1,40}):[*_\s]*)?(?:"([^"]+)"|“([^“”]+)”|«([^«»]+)»)[*_]*\.?[*_]*$`)
+	itemMarkerRe  = regexp.MustCompile(`^(?:>\s*)*(?:(?:\d+[.)]|[-*+])(?:\s+|$))?`)
+	sentenceRe    = regexp.MustCompile(`^.*?[.!?](?:\s|$)`)
+	innerQuoteRe  = regexp.MustCompile(`["“”«»]`)
+	headingRe     = regexp.MustCompile(`^##[ \t]+(.*?)[ \t]*$`)
+	markersRe     = regexp.MustCompile(`^` + doclang.LineMarkers)
+	commentRe     = regexp.MustCompile("(?s)(^|[^`])(<!--.*?-->)")
+	continuedRe   = regexp.MustCompile(`^(?:[ \t]+\S|[-*+][ \t]|\d+[.)][ \t]|\()`)
 )
 
 // VerdictLine reads the last non-empty line of text as the judge's verdict
@@ -39,8 +41,8 @@ func VerdictLine(text string) (string, bool) {
 
 // AddRound records the next round in result's Gauntlet section from the
 // judge's reply: the winner on its last non-empty line against ours (A or B).
-// quote overrides the citation; without it the last fully quoted line before
-// the verdict is used, else the first sentence of the reply. It returns the
+// quote overrides the citation; without it the last quote line before the
+// verdict is used (quoteLine), else the first sentence of the reply. It returns the
 // new result, the round's number and the outcome word written.
 func AddRound(result string, l doclang.Lang, verdictFile, ours, quote string) (out string, n int, outcome string, err error) {
 	ours = strings.ToUpper(strings.TrimSpace(ours))
@@ -60,7 +62,7 @@ func AddRound(result string, l doclang.Lang, verdictFile, ours, quote string) (o
 		term = doclang.Win
 	}
 	if quote = cleanQuote(quote); quote == "" {
-		quote = chooseQuote(lines[:len(lines)-1])
+		quote, _ = chooseQuote(lines[:len(lines)-1])
 	}
 	if quote == "" {
 		return "", 0, "", ErrNoQuote
@@ -89,24 +91,44 @@ func cleanQuote(s string) string {
 	return strings.Join(strings.Fields(innerQuoteRe.ReplaceAllString(s, "'")), " ")
 }
 
-func chooseQuote(body []string) string {
+// HasQuoteLine reports whether the judge's reply has a line to quote; without
+// one AddRound records its first sentence.
+func HasQuoteLine(verdictFile string) bool {
+	lines := strings.Split(strings.TrimRight(verdictFile, " \t\r\n"), "\n")
+	_, ok := chooseQuote(lines[:len(lines)-1])
+	return ok
+}
+
+// quoteLine reads a line that is only a quote, alone or after a label that
+// names the deciding sentence ("Frase que decide:", "**Quote:**").
+func quoteLine(ln string) string {
+	if m := quotedLineRe.FindStringSubmatch(ln); m != nil {
+		return cleanQuote(m[1])
+	}
+	if m := markedQuoteRe.FindStringSubmatch(ln); m != nil && (m[1] == "" || doclang.DecidingLabel(m[1])) {
+		return cleanQuote(m[2] + m[3] + m[4])
+	}
+	return ""
+}
+
+// chooseQuote is the quote of the reply's body and whether a quote line gave
+// it; false means the first sentence.
+func chooseQuote(body []string) (string, bool) {
 	body = append([]string{}, body...)
 	// The strip also feeds the fallback: a sentence opening with "2024. " loses it (accepted, it reads like a list marker).
 	for i, ln := range body { // a numbered or bulleted judge reply: the marker is not the sentence
 		body[i] = itemMarkerRe.ReplaceAllString(strings.TrimSpace(ln), "")
 	}
 	for i := len(body) - 1; i >= 0; i-- {
-		if m := quotedLineRe.FindStringSubmatch(body[i]); m != nil {
-			if q := cleanQuote(m[1]); q != "" {
-				return q
-			}
+		if q := quoteLine(body[i]); q != "" {
+			return q, true
 		}
 	}
 	text := strings.Join(strings.Fields(strings.Join(body, " ")), " ")
 	if m := sentenceRe.FindString(text); m != "" {
 		text = m
 	}
-	return cleanQuote(text)
+	return cleanQuote(text), false
 }
 
 // maskComments blanks every HTML comment (the lint's own notion: template
