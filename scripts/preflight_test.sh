@@ -41,7 +41,7 @@ for file in scripts/preflight.sh .github/workflows/ci.yml; do
 done
 
 # F-0782 crit. 8: what only one machine has must not turn the function size
-# check off with no trace in the diff: a flag in the environment or kept with
+# check off with no trace in the diff: a go or git setting in the environment or kept with
 # 'go env -w' (an -overlay, a -skip), or a file git ignores. The fake go says
 # where the check ran and with which settings.
 fakego=$(mktemp -d)
@@ -51,7 +51,7 @@ sed "s|@root@|$root|" > "$fakego/go" <<'EOF'
 [ "$PWD" != "@root@" ] && [ -f internal/funclen/allowed.txt ] && echo "funclen on the commit, GOENV=$GOENV GOFLAGS=$GOFLAGS"
 EOF
 chmod +x "$fakego/go"
-seen=$(PATH="$fakego:$PATH" PREFLIGHT_CLEAN=1 GOFLAGS=-skip=. GOENV=/x sh "$root/scripts/preflight.sh" 2>&1 | grep '^funclen')
+seen=$(PATH="$fakego:$PATH" PREFLIGHT_CLEAN=1 GOFLAGS=-skip=. GOENV=/x GIT_DIR=/x sh "$root/scripts/preflight.sh" 2>&1 | grep '^funclen')
 rm -r "$fakego"
 [ "$seen" = "funclen on the commit, GOENV=off GOFLAGS=" ] \
   && ok "the machine's settings and ignored files do not reach the size check" || bad "the size check depends on the machine: $seen"

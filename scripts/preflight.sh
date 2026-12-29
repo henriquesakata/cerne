@@ -26,15 +26,17 @@ fi
 cd "$(dirname "$0")/.."
 
 # The function size check, first and apart: on a clean clone and without the
-# machine's go settings, so that no ignored file, 'go env -w' or exported flag
+# machine's go and git settings, so that no ignored file or exported variable
 # turns it off with no trace in the diff (F-0782). The other steps do read the go
 # env file: scripts/benchmark.sh sets up its runs there.
 commit=$(mktemp -d)
 trap 'rm -rf "$commit"' EXIT
-git clone -q --shared --no-checkout . "$commit"
-git -C "$commit" checkout -q HEAD -- go.mod go.sum internal/funclen ':(glob)**/*.go'
-(cd "$commit" && env -i HOME="$HOME" PATH="$PATH" TMPDIR="${TMPDIR:-/tmp}" GOENV=off \
-	go test ./internal/funclen -count=1)
+env -i HOME="$HOME" PATH="$PATH" TMPDIR="${TMPDIR:-/tmp}" \
+	GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 GOENV=off sh -euc '
+	git clone -q --shared --no-checkout --template= . "$1"
+	cd "$1"
+	git checkout -q HEAD -- go.mod go.sum internal/funclen ":(glob)**/*.go"
+	go test ./internal/funclen -count=1' sh "$commit"
 
 go vet ./...
 nice go test $(go list ./... | grep -v -e '/internal/cli$' -e '/internal/app$' -e '/internal/server$' -e '/e2e$') -count=1 -timeout 30m
