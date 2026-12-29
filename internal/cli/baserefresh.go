@@ -66,6 +66,9 @@ func refreshBases(cmd *cobra.Command, ctx projCtx) {
 	}
 	after, _ := app.OpenBases(ctx.projDir)
 	for _, b := range after {
+		if w := app.BaseNameWarning(b.Name); w != "" {
+			printNotices(stderr, []string{w})
+		}
 		switch {
 		case late[b.Name] && b.RepoDir != "":
 			fmt.Fprintf(stderr, "cerne: base %s is still updating; the copy in use is from %s\n", b.Name, app.CopyDate(b.SyncedAt))

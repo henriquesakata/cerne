@@ -21,12 +21,22 @@ export type WikiLinkOptions = {
   // base renders [[name:ID]], a rule of a linked base (F-0766): never a link,
   // as no page of the ui opens a document of a base.
   base?: (cited: string, name: string, alias?: string) => BaseLink
+  // tooltip of an id of a note's origin: no page of this project holds it
+  originTitle?: string
 }
 
 // Same pattern as internal/mdlink/mdlink.go (N-0076): id-form only, optional
 // alias, no alternation. [[some title]] is not a wiki-link by design (F-0167).
 // The optional name of a linked base is what mdlink leaves out (F-0766).
-const WIKI_RX = /\[\[(?:([a-z][a-z0-9-]*):)?([A-Za-z]+-\d+)(?:\|([^\]\n]*))?\]\]/g
+// An id of the project a promoted note came from (F-0791), bare or cited from
+// a base (plat:origin:N-0006), in a wiki-link or in running text.
+const ORIGIN_ID = '(?:[a-z][a-z0-9-]*:)?origin:(?:[a-z][a-z0-9-]*:)*[A-Za-z]+-\\d{4,}'
+const WIKI_RX = new RegExp(
+  `\\[\\[(${ORIGIN_ID})(?:\\|([^\\]\\n]*))?\\]\\]` +
+    `|(?<![\\p{L}\\p{N}_:-])(?<!://\\S*)(${ORIGIN_ID})` +
+    '|\\[\\[(?:([a-z][a-z0-9-]*):)?([A-Za-z]+-\\d+)(?:\\|([^\\]\\n]*))?\\]\\]',
+  'gu',
+)
 
 // baseLabel is what is cited, marked, then its full id; the id alone when the
 // base says nothing of it.
@@ -43,15 +53,24 @@ function split(value: string, opts: WikiLinkOptions): MdNode[] | null {
   let last = 0
   let hit = false
   for (const m of value.matchAll(WIKI_RX)) {
-    const name = m[1]
-    const id = m[2].toUpperCase()
+    const origin = m[1] ?? m[3]
+    if (origin) {
+      hit = true
+      if (m.index > last) out.push({ type: 'text', value: value.slice(last, m.index) })
+      const children = baseLabel(origin, { text: m[2]?.trim(), title: opts.originTitle ?? '' })
+      out.push({ type: 'wikiOrigin', children, data: { hName: 'span', hProperties: { className: 'wikilink-base', title: opts.originTitle } } })
+      last = m.index + m[0].length
+      continue
+    }
+    const name = m[4]
+    const id = m[5].toUpperCase()
     // wiki: and cerne: are no base names (domain.ReservedBaseName).
-    const base = name && !RESERVED.includes(name) ? opts.base?.(`${name}:${id}`, name, m[3]?.trim()) : undefined
+    const base = name && !RESERVED.includes(name) ? opts.base?.(`${name}:${id}`, name, m[6]?.trim()) : undefined
     const href = name ? null : opts.resolve(id)
     if (href === null && !base) continue
     hit = true
     if (m.index > last) out.push({ type: 'text', value: value.slice(last, m.index) })
-    const label: MdNode[] = [{ type: 'text', value: m[3]?.trim() || id }]
+    const label: MdNode[] = [{ type: 'text', value: m[6]?.trim() || id }]
     out.push(
       base
         ? { type: 'wikiBase', children: baseLabel(`${name}:${id}`, base), data: { hName: 'span', hProperties: { className: 'wikilink-base', title: base.title } } }
@@ -73,7 +92,7 @@ export function remarkWikiLink(opts: WikiLinkOptions) {
     if (!node.children || node.type === 'link') return
     const next: MdNode[] = []
     for (const c of node.children) {
-      const parts = c.type === 'text' && c.value?.includes('[[') ? split(c.value, opts) : null
+      const parts = c.type === 'text' && (c.value?.includes('[[') || c.value?.includes('origin:')) ? split(c.value, opts) : null
       if (parts) next.push(...parts)
       else {
         walk(c)

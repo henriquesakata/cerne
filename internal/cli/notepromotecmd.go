@@ -133,9 +133,10 @@ func newNotePromoteCmd(dir *string) *cobra.Command {
 		Short: "Take notes to a linked base, where every project that links it reads them (a person's act)",
 		Long: "Promotes notes of this project to a linked base (F-0767). A table comes first: for each note, what happens " +
 			"in the base, the closest note there, what happens here, what does not go (triggers, checks, forbidden " +
-			"words and links speak of this project), what the text cites that only this project can open, and every " +
+			"words and links speak of this project), the ids that go with origin: before them, the files and images only this project can open, and every " +
 			"reason against it. Then it asks. The base's note takes the title, text, gist, questions and tags, with " +
-			"where it came from, and is in force at once. Here, a note with a trigger, a check or a forbidden word " +
+			"where it came from, and is in force at once. An id of this project goes as origin:N-0006, one " +
+			"of the base loses the base's name. Here, a note with a trigger, a check or a forbidden word " +
 			"stays in force as one line pointing at the base's rule; any other is retired with its address. " +
 			"--as plat:N-0236 points at a note the base already has, one note per command. --force creates a note " +
 			"despite a similar one or a near component. Only what reached the base's server counts, so running the " +
@@ -305,6 +306,9 @@ func printPromoteFacts(w io.Writer, r app.PromoteRow, refused bool) {
 		if len(r.NotSent) > 0 {
 			fmt.Fprintf(w, "  does not go: %s\n", strings.Join(r.NotSent, " · "))
 		}
+	}
+	if len(r.OriginIDs) > 0 {
+		fmt.Fprintf(w, "  ids that are not the base's, written as: origin:%s\n", strings.Join(r.OriginIDs, " · origin:"))
 	}
 	if len(r.OnlyHere) > 0 {
 		fmt.Fprintf(w, "  only in this project: %s\n", strings.Join(r.OnlyHere, " · "))

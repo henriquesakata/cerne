@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/henriquesakata/cerne/internal/domain"
 	"github.com/henriquesakata/cerne/internal/gitaddr"
 	"github.com/henriquesakata/cerne/internal/gitback"
 	"github.com/henriquesakata/cerne/internal/index"
@@ -83,6 +84,15 @@ func OpenBases(projDir string) (bases []Base, notices []string) {
 	return bases, notices
 }
 
+// BaseNameWarning is what is said of a base linked before its name was kept for
+// cerne (F-0791); "" for any other.
+func BaseNameWarning(name string) string {
+	if name != domain.OriginName {
+		return ""
+	}
+	return fmt.Sprintf("base %s: the name is now kept for origin:N-0006, an id of the project a promoted note came from; unlink it (cerne backend unlink %s) and link it under another name", name, name)
+}
+
 func openBase(projDir string, lb project.LinkedBase) Base {
 	b := Base{LinkedBase: lb}
 	dir, err := baseDir(projDir, lb)
@@ -139,6 +149,9 @@ func CopyDate(t time.Time) string { return t.UTC().Format("2006-01-02 15:04 UTC"
 // .cernerc. A step that fails records nothing. A person's act: the caller
 // checks CheckHumanSetting.
 func LinkBase(projDir, name, url, branch string) (Base, error) {
+	if err := project.CheckNewBaseName(name); err != nil {
+		return Base{}, err
+	}
 	root := projectRoot(projDir)
 	rows, err := baseRows(root)
 	if err != nil {
