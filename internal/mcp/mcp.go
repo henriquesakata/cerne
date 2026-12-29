@@ -124,7 +124,7 @@ var baseIDRe = regexp.MustCompile(baseIDPattern)
 
 // showIDPattern also takes an id of the project a promoted note came from
 // (origin:N-0006), which show answers by saying whose it is (F-0791).
-const showIDPattern = `^([a-z][a-z0-9-]*:)?(origin:([a-z][a-z0-9-]*:)?)?[A-Z]+-\d{4,}$`
+const showIDPattern = `^([a-z][a-z0-9-]*:)?(origin:([a-z][a-z0-9-]*:)*)?[A-Z]+-\d{4,}$`
 
 var showIDRe = regexp.MustCompile(showIDPattern)
 
