@@ -316,3 +316,11 @@ func TestRepositoryCheckRefusesAWrongRoot(t *testing.T) {
 		t.Error("an empty tree passed")
 	}
 }
+
+// TestMain runs outside what go's test cache watches. Reading the repository
+// inside a test too is what makes a change in any file run the check again.
+func TestRepositoryIsReadForTheCache(t *testing.T) {
+	if _, err := checkRepository(os.DirFS("../..")); err != nil {
+		t.Fatal(err)
+	}
+}
