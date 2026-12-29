@@ -33,6 +33,7 @@ func newHookCmd() *cobra.Command {
 	cmd.AddCommand(agentHook(newHookSessionContextCmd()))
 	cmd.AddCommand(agentHook(newHookGauntletRuleCmd()))
 	cmd.AddCommand(agentHook(newHookLangRulesCmd()))
+	cmd.AddCommand(agentHook(newHookModuleRulesCmd()))
 	cmd.AddCommand(agentHook(newHookSessionRulesCmd()))
 	cmd.AddCommand(agentHook(newHookCommandNamesCmd()))
 	cmd.AddCommand(agentHook(newHookChannelCmd()))

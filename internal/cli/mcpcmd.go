@@ -205,6 +205,9 @@ func (e *mcpRefused) Unwrap() error { return e.err }
 func mcpRefusal(err error) error {
 	var sim *app.SimilarExistsError
 	var near *app.NearComponentError
+	if len(app.Refusals(err)) > 1 {
+		return mcpRefusedList(err)
+	}
 	switch {
 	case errors.As(err, &sim) && len(sim.Live) > 0:
 		var b strings.Builder
@@ -228,4 +231,13 @@ func mcpRefusal(err error) error {
 		return &mcpRefused{msg, err}
 	}
 	return err
+}
+
+// mcpRefusedList keeps every line of a list of problems (F-0775) and, when one
+// of them offers --force, says the client has none (F-0537).
+func mcpRefusedList(err error) error {
+	if !errors.Is(err, app.ErrSimilarExists) && !errors.Is(err, app.ErrNearComponent) {
+		return err
+	}
+	return &mcpRefused{err.Error() + "\nan MCP client cannot pass --force: if it is a different thing, ask a human to register it from the CLI", err}
 }

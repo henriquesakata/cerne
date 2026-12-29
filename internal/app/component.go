@@ -139,19 +139,27 @@ func checkComponents(repoDir string, comps []string, force bool) error {
 
 // checkNear is checkComponents against the vocabulary use (ComponentUsage).
 func checkNear(comps []string, use map[string]map[string]int) error {
+	if near := nearComponents(comps, use); len(near) > 0 {
+		return near[0]
+	}
+	return nil
+}
+
+// nearComponents is every name of comps that checkComponents refuses, in order
+// (F-0775: a creation lists them all).
+func nearComponents(comps []string, use map[string]map[string]int) []*NearComponentError {
+	var refused []*NearComponentError
 	vocab := slices.Sorted(maps.Keys(use))
 	for _, c := range comps {
 		if use[c] != nil {
 			continue
 		}
 		near, ok := domain.NearComponent(c, vocab)
-		if ok && use[near] == nil {
-			return &NearComponentError{Component: c, Near: near, BothNew: true}
-		}
 		if ok {
-			return &NearComponentError{Component: c, Near: near}
+			refused = append(refused, &NearComponentError{Component: c, Near: near, BothNew: use[near] == nil})
+			continue
 		}
 		vocab = append(vocab, c) // a later new name of the same write is checked against it
 	}
-	return nil
+	return refused
 }

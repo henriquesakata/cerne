@@ -50,7 +50,7 @@ func dreamDecisionStatus(err error) int {
 	switch {
 	case errors.Is(err, app.ErrDreamUnknown):
 		return http.StatusNotFound
-	case errors.Is(err, app.ErrDreamDecided), errors.Is(err, app.ErrDreamStale), errors.Is(err, app.ErrSimilarExists):
+	case errors.Is(err, app.ErrDreamDecided), errors.Is(err, app.ErrDreamStale), errors.Is(app.Refusals(err)[0], app.ErrSimilarExists):
 		return http.StatusConflict
 	}
 	return http.StatusUnprocessableEntity

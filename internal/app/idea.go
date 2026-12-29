@@ -323,14 +323,11 @@ func PromoteIdea(repoDir, projDir, id string, o PromoteOptions) (store.Idea, sto
 		if o.SetComponents {
 			components = o.Components
 		}
-		n, err := prepareFeature("F", title, o.Module, "", facets, components, spectmpl.StubWithContextIn(store.DocsLanguage(repoDir), title, context), o.Force, "", "")
-		if err != nil {
-			return "", err
-		}
+		n := prepareFeature("F", title, o.Module, "", facets, components, spectmpl.StubWithContextIn(store.DocsLanguage(repoDir), title, context), o.Force, "", "")
 		if n.capabilities, err = knownCapabilities(repoDir, o.Capabilities); err != nil {
 			return "", err
 		}
-		if o.RequireComplete {
+		if o.RequireComplete && len(n.refused) == 0 { // a bad value is mint's to list
 			if err := refuseIncompleteCard(repoDir, i.ID, n); err != nil {
 				return "", err
 			}

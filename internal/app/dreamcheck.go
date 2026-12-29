@@ -230,10 +230,7 @@ func acceptDreamCheck(repoDir, projDir string, p store.DreamProposal, module, ca
 			Note: note.ID, Quote: oneLine(p.Proof[0].Text), Rule: k.Rule, How: k.How, Where: k.Where,
 			Message: k.Message, Passes: k.Passes, Fails: k.Fails, Warns: k.Warns, Limits: oneLine(p.Reason),
 		})
-		n, err := prepareFeature("F", firstNonEmpty(p.Title, dreamTitle(k.Rule)), module, "", facets, note.Components, body, false, "", "")
-		if err != nil {
-			return "", err
-		}
+		n := prepareFeature("F", firstNonEmpty(p.Title, dreamTitle(k.Rule)), module, "", facets, note.Components, body, false, "", "")
 		n.capabilities = capabilities
 		n.origin, n.author, n.light = "human", by, !projectGates(projDir).GauntletEnabled()
 		if card, _, err = n.mint(repoDir); err != nil {

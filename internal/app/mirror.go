@@ -350,7 +350,7 @@ func syncMirror(repoDir, projDir string, cards bool) (MirrorSyncReport, error) {
 	for _, in := range approvedOutside {
 		f, created, err := createCardFromIssue(repoDir, projDir, in.tc, in.r)
 		switch {
-		case errors.Is(err, ErrSimilarExists) || errors.Is(err, ErrDuplicateTitle): // a title like a live card's: the issue arrives as an idea
+		case isTitleTaken(err): // a title like a live card's: the issue arrives as an idea
 			rep.Warnings = append(rep.Warnings, fmt.Sprintf("cerne: mirror sync <- %s %s: no card (%v); imported as an idea", in.tc.Name, in.r.ID, err))
 			fresh = append(fresh, importedIdea(in.tc, in.r))
 		case err != nil: // left unlinked: the next sync tries again
