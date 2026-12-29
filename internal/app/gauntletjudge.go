@@ -30,8 +30,8 @@ const (
 )
 
 // ErrNoJudgeQuestion reports a bar with no question for the judge: not
-// applicable, waived, or a named bar whose spec holds none.
-var ErrNoJudgeQuestion = errors.New("the spec has no judge question to ask (bar not applicable, waived, or the question line missing)")
+// applicable, waived, critic only, or a named bar whose spec holds none.
+var ErrNoJudgeQuestion = errors.New("the spec has no judge question to ask (bar not applicable, waived or critic only, or the question line missing)")
 
 // JudgePack is an open judge pack: the id of its event, the side of the
 // delivery and the UTC time it was drawn.
