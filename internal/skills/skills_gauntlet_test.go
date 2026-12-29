@@ -130,4 +130,10 @@ func TestCerneAuthoringDocumentsGauntletShape(t *testing.T) {
 			t.Errorf("%s: skill missing %q", crit, sub)
 		}
 	}
+	// It is a step, not one of the three roles: its own paragraph, ahead of them.
+	// F-0773 crit. 5
+	step, roles := strings.Index(c, "\n\n**Before the critic**"), strings.Index(c, "Three roles, three separate agents")
+	if step < 0 || step > roles {
+		t.Errorf("crit5: the step before the critic is inside the list of the three roles")
+	}
 }
