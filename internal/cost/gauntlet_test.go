@@ -136,3 +136,32 @@ func TestGauntletCostStatsReadsTheNewestAnchor(t *testing.T) {
 		t.Errorf("leve = %+v, want %+v", got.ByLevel["leve"], want)
 	}
 }
+
+// TestGauntletCostStatsSplitsCriticOnly (F-0772): a card whose bar is critic
+// only has its own sample, so neither median pulls the other.
+// F-0772 crit. 8
+func TestGauntletCostStatsSplitsCriticOnly(t *testing.T) {
+	repo := t.TempDir()
+	in := func(n int64) Counters { return cc(n, 0, 0, 0) }
+	for i, id := range []string{"F-0001", "F-0002", "F-0003"} {
+		stampedFeature(t, repo, id, domain.StateDone, "leve", in(1000), map[string]Counters{"critic": in(400), "judge": in(int64(100 * (i + 1)))})
+	}
+	for i, id := range []string{"F-0004", "F-0005", "F-0006"} {
+		stampedFeature(t, repo, id, domain.StateDone, "leve", in(1000), map[string]Counters{"critic": in(int64(10 * (i + 1)))})
+		spec := "---\ncerne_id: " + id + "\n---\n\n# t\n\n**Nível:** leve — porquê\n\nBarra: só o crítico (sem par)\n"
+		if err := os.WriteFile(filepath.Join(repo, "content", "features", id, "spec.md"), []byte(spec), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := GauntletCostStats(repo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	full := GauntletSample{Features: 3, Enough: true, MedianTokens: 600, MedianShare: 0.6}
+	if got.GauntletSample != full || got.ByLevel["leve"] != full {
+		t.Errorf("overall = %+v, leve = %+v, want %+v", got.GauntletSample, got.ByLevel["leve"], full)
+	}
+	if want := (GauntletSample{Features: 3, Enough: true, MedianTokens: 20, MedianShare: 0.02}); got.CriticOnly != want {
+		t.Errorf("critic only = %+v, want %+v", got.CriticOnly, want)
+	}
+}

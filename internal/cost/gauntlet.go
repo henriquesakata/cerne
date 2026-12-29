@@ -31,12 +31,33 @@ type GauntletSample struct {
 type GauntletStats struct {
 	GauntletSample
 	ByLevel map[string]GauntletSample
+	// CriticOnly is the sample of the cards whose bar is critic only
+	// (F-0772): they are in neither GauntletSample nor ByLevel.
+	CriticOnly GauntletSample
+}
+
+// costPoint is one feature's Gauntlet spend: weighted tokens and share of its
+// own cost.
+type costPoint struct{ tokens, share float64 }
+
+// medianSample is the sample over ps: the medians only with enough of them.
+func medianSample(ps []costPoint) GauntletSample {
+	s := GauntletSample{Features: len(ps), Enough: len(ps) >= MinGauntletSample}
+	if s.Enough {
+		tokens, shares := make([]float64, len(ps)), make([]float64, len(ps))
+		for i, p := range ps {
+			tokens[i], shares[i] = p.tokens, p.share
+		}
+		s.MedianTokens, s.MedianShare = stats.Median(tokens), stats.Median(shares)
+	}
+	return s
 }
 
 // GauntletCostStats measures what the Gauntlet cost in this project (F-0390):
 // over every implemented or done feature whose stamped "## Custo" anchor
 // carries a critic or judge role (F-0384), their weighted tokens (the client
 // weights of the process panel) and that spend's share of the feature's own.
+// A card whose spec asks for the critic only (F-0772) goes to CriticOnly.
 // It reads the anchors only — never the transcripts — so the approve check
 // stays cheap.
 // ponytail: every implemented/done result is read per call (~400 results per
@@ -47,9 +68,8 @@ func GauntletCostStats(repoDir string) (GauntletStats, error) {
 	if err != nil {
 		return GauntletStats{}, err
 	}
-	type point struct{ tokens, share float64 }
-	var all []point
-	byLevel := map[string][]point{}
+	var all, criticOnly []costPoint
+	byLevel := map[string][]costPoint{}
 	for _, f := range features {
 		if f.State != domain.StateImplemented && f.State != domain.StateDone {
 			continue
@@ -61,31 +81,24 @@ func GauntletCostStats(repoDir string) (GauntletStats, error) {
 		if !ok || (!hasCritic && !hasJudge) || total == 0 {
 			continue
 		}
-		p := point{Weighted(critic.add(judge)), 0}
+		p := costPoint{Weighted(critic.add(judge)), 0}
 		p.share = p.tokens / total
-		all = append(all, p)
 		spec, err := os.ReadFile(filepath.Join(repoDir, "content", "features", f.ID, "spec.md"))
 		if err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return GauntletStats{}, err
 		}
+		if doccheck.BarCriticOnly(spec) {
+			criticOnly = append(criticOnly, p)
+			continue
+		}
+		all = append(all, p)
 		if level, ok := doccheck.SpecLevel(spec); ok {
 			byLevel[level] = append(byLevel[level], p)
 		}
 	}
-	sample := func(ps []point) GauntletSample {
-		s := GauntletSample{Features: len(ps), Enough: len(ps) >= MinGauntletSample}
-		if s.Enough {
-			tokens, shares := make([]float64, len(ps)), make([]float64, len(ps))
-			for i, p := range ps {
-				tokens[i], shares[i] = p.tokens, p.share
-			}
-			s.MedianTokens, s.MedianShare = stats.Median(tokens), stats.Median(shares)
-		}
-		return s
-	}
-	out := GauntletStats{GauntletSample: sample(all), ByLevel: map[string]GauntletSample{}}
+	out := GauntletStats{GauntletSample: medianSample(all), CriticOnly: medianSample(criticOnly), ByLevel: map[string]GauntletSample{}}
 	for level, ps := range byLevel {
-		out.ByLevel[level] = sample(ps)
+		out.ByLevel[level] = medianSample(ps)
 	}
 	return out, nil
 }
