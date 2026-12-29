@@ -124,6 +124,10 @@ func reportResultDraft(w io.Writer, ctx projCtx, f store.Feature) {
 	fmt.Fprintf(w, "%s's result drafted and pushed — %s.\n", f.ID, next)
 }
 
+// resultKeepsRule is what a result holds (F-0795), for the drafting model.
+const resultKeepsRule = "- The code is already documentation: write only what cannot be found in the code or is very hard to find there — the decisions the spec did not make, the deviations, the accepted limits, what was not verified. Do not list files, functions or modules.\n" +
+	"- A criterion with a test marked in the code needs no line: write one for each criterion with no marked test or with a reservation, and for every criterion when the context does not say which have a marked test.\n"
+
 // BuildResultDraftPrompt assembles the English prompt instructing the LLM to write a
 // COMPLETE result (closeout) for a feature, feeding the spec (the acceptance
 // criteria to verify) and the plan (what "done" was) as context. It requests the
@@ -166,6 +170,7 @@ func BuildResultDraftPrompt(l doclang.Lang, f store.Feature, specContent, planCo
 	writeSections(&b, doclang.Result, l)
 	b.WriteString("\nAuthoring rules:\n")
 	b.WriteString("- Record what was DELIVERED, not what was planned.\n")
+	b.WriteString(resultKeepsRule)
 	b.WriteString("- In " + heading(doclang.Result, l, "Acceptance") + ", verify each numbered spec criterion as met/unmet (the marks of the language note) with EVIDENCE (test name, file:line, numbers) — binary, 1:1, no \"looks done\".\n")
 	if coverage != "" {
 		b.WriteString("- This feature is an epic: in " + heading(doclang.Result, l, "Acceptance") + ", write one line per numbered criterion of the epic, transcribed from the Coverage above: the child it cites, its state, its PRs, its Gauntlet rounds and its proof (the marked and manual counts, the epic's own test marks or the manual verification). " +

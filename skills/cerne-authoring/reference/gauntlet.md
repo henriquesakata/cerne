@@ -64,7 +64,7 @@ The judge decides the exit — **win or tie** — and you use a new judge every 
 
 A critic-only card owes no `## Gauntlet` record: `cerne feature complete` asks for a pass recorded with `cerne gauntlet critic <id> --pass 1 --majors <n> --minors <n>`, and a line written by hand in the result does not count. It rewrites the `Critic findings` line itself.
 
-`result.md` maps each numbered spec criterion to its evidence and must cite the number in words — `criterion N` (pt-BR: `critério N`; `criteria 1-3` for a range) — because that literal citation is what `cerne lint` looks for: the `result-missing-evidence` rule flags an implemented feature whose result never mentions a criterion the spec numbered. Evidence is a test name, a `file:line`, a number; "atendido" on its own is an assertion.
+`result.md` maps to its evidence each numbered spec criterion with no marked test, or with a reservation, and must cite the number in words — `criterion N` (pt-BR: `critério N`; `criteria 1-3` for a range) — because that literal citation is what `cerne lint` looks for: the `result-missing-evidence` rule flags an implemented feature whose result never mentions a criterion the spec numbered. Evidence is a test name, a `file:line`, a number; "atendido" on its own is an assertion.
 
 Then record the loop under its own heading, one line per round:
 

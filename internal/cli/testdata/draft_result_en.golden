@@ -25,13 +25,14 @@ Current result content (stub or partial draft; may be empty):
 Write a COMPLETE, honest result, in Markdown, with exactly these sections in this order:
 ## Result
 ## Acceptance
-## What changed
 ## Debts and follow-ups
 ## Learnings and deviations
 ## Gauntlet
 
 Authoring rules:
 - Record what was DELIVERED, not what was planned.
+- The code is already documentation: write only what cannot be found in the code or is very hard to find there — the decisions the spec did not make, the deviations, the accepted limits, what was not verified. Do not list files, functions or modules.
+- A criterion with a test marked in the code needs no line: write one for each criterion with no marked test or with a reservation, and for every criterion when the context does not say which have a marked test.
 - In "Acceptance", verify each numbered spec criterion as met/unmet (the marks of the language note) with EVIDENCE (test name, file:line, numbers) — binary, 1:1, no "looks done".
 - Show evidence, not assertion. Debts and deferred items become concrete follow-ups (a new feature/case), not an orphan TODO.
 - Mark any uncertainty with the ambiguity marker instead of guessing.
