@@ -461,7 +461,7 @@ func TestMCP_InputSchemasCarryLimits(t *testing.T) {
 	for key, want := range map[string]map[string]any{
 		"search.limit": {"minimum": 1.0, "maximum": 50.0},
 		"search.query": {"minLength": 1.0},
-		"show.id":      {"pattern": `^([a-z][a-z0-9-]*:)?[A-Z]+-\d{4,}$`}, // F-0763 crit. 19: the id of a linked base too
+		"show.id":      {"pattern": `^([a-z][a-z0-9-]*:)?(origin:([a-z][a-z0-9-]*:)?)?[A-Z]+-\d{4,}$`}, // F-0763 crit. 19: the id of a linked base too; F-0791: of a note's origin
 		"ask.question": {"minLength": 1.0},
 		"guide.query":  {"minLength": 1.0},
 	} {
