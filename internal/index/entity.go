@@ -54,7 +54,11 @@ type EntityResult struct {
 	Place    int     // of one SearchLive left out: its line in the list with the abandoned
 	best     int64   // rowid of the best document, for its snippet
 	asked    string  // the questions of the best document, when read (F-0742)
+	terms    int     // of a Partial line: how many terms were searched
 }
+
+// HoldsMost reports a line with every term of its search, or more than half.
+func (r EntityResult) HoldsMost() bool { return !r.Partial || r.Coverage*2 > r.terms }
 
 // SearchEntities is SearchBroad with one line per entity (F-0367). Entities
 // with every term in one document (exact, bm25 order) come first. When they
@@ -362,7 +366,7 @@ func coverageRank(db *sql.DB, terms []string, filter string, asked bool) ([]Enti
 	score := make(map[string]int, len(res))
 	for i := range res {
 		res[i].Coverage = len(covered[res[i].EntityID])
-		res[i].Partial = true
+		res[i].Partial, res[i].terms = true, len(terms)
 		score[res[i].EntityID] = res[i].Coverage + titleHits(res[i].Title+"\n"+res[i].asked, terms)
 	}
 	sort.SliceStable(res, func(i, j int) bool { return score[res[i].EntityID] > score[res[j].EntityID] })

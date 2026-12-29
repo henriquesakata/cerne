@@ -255,3 +255,18 @@ func TestPromptTitlesCamelCase(t *testing.T) {
 		})
 	}
 }
+
+// F-0774 crit. 8: a request is long past 15 significant terms, wherever in it
+// they are.
+func TestLongRequest(t *testing.T) {
+	fifteen := "alpha bravo charlie delta echo foxtrot golf hotel india juliet kilo lima mike november oscar"
+	if LongRequest(fifteen + " the and please oscar") {
+		t.Error("15 terms are not long")
+	}
+	if !LongRequest(fifteen + " papa") {
+		t.Error("16 terms are long")
+	}
+	if !LongRequest(fifteen + strings.Repeat(" alpha", 200) + " quebec") {
+		t.Error("a term past the window of PromptTitles still counts")
+	}
+}

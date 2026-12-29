@@ -22,7 +22,7 @@ internal/app/component.go - ComponentUsage 68
 internal/app/context.go - linkedTo 65
 internal/app/context.go - taskContext 74
 internal/app/context.go TaskPack Text 85
-internal/app/context.go task neighbourhood 211
+internal/app/context.go task neighbourhood 178
 internal/app/costs.go - Costs 89
 internal/app/dashboard.go - dashCards 99
 internal/app/dashboardbase.go - dashBase 70
@@ -112,7 +112,6 @@ internal/cli/capabilitycmd.go - runCapabilityList 85
 internal/cli/clarifycmd.go - newClarifyAnswerCmd 82
 internal/cli/clarifycmd.go - newClarifyListCmd 79
 internal/cli/compilecmd.go - ingestPending 80
-internal/cli/contextcmd.go - newContextCmd 80
 internal/cli/costcmd.go - renderCost 76
 internal/cli/costcmd.go - runCostBackfill 105
 internal/cli/costcmd.go - runCostBackfillEffort 72
@@ -136,7 +135,7 @@ internal/cli/hookchannelcmd.go - writeHookChannel 94
 internal/cli/hookcmd.go - runHookInstall 78
 internal/cli/hookgatecmd.go - runHookBindWork 199
 internal/cli/hookgatecmd.go - runHookWorkGate 115
-internal/cli/hookpromptnotescmd.go - promptNotesBlock 82
+internal/cli/hookpromptnotescmd.go - promptNotesBlock 73
 internal/cli/hookprovenancecmd.go - orphanPushMessage 61
 internal/cli/hooksessioncmd.go - runHookSessionContext 145
 internal/cli/hookstopcmd.go - runHookStopCheck 113
@@ -167,7 +166,7 @@ internal/cli/resultcmd.go - runResultDraft 61
 internal/cli/roomcmd.go - newRoomCloseCmd 77
 internal/cli/roomwatch.go - roomWatchLoop 74
 internal/cli/root.go - Root 137
-internal/cli/searchcmd.go - runSearch 359
+internal/cli/searchcmd.go - runSearch 355
 internal/cli/settingscmd.go - newSettingsGetCmd 68
 internal/cli/showcmd.go - newShowCmd 62
 internal/cli/showcmd.go - resolveEntity 135
@@ -252,7 +251,7 @@ internal/materialize/materialize.go - MaterializeAt 199
 internal/materialize/materialize.go - boardDataOf 65
 internal/materialize/materialize.go - fitContext 121
 internal/materialize/stats.go - ComputeStats 80
-internal/mcp/mcp.go - addProjectTools 112
+internal/mcp/mcp.go - addProjectTools 97
 internal/mcp/mcp.go - addWriteTools 148
 internal/mcp/project_files.go - NewProjectFileServer 131
 internal/project/config.go - SaveConfig 90

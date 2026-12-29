@@ -473,40 +473,7 @@ func (t task) neighbourhood(repoDir string, notes []store.Note, refs []store.Ref
 
 	// (b) a trigger before a citation, the more specific first.
 	dbPath := filepath.Join(filepath.Dir(repoDir), "index.db")
-	paths := citedPaths(t.docs["spec"] + "\n" + t.docs["plan"])
-	type hit struct {
-		id, why string
-		score   int
-	}
-	var hits []hit
-	for _, n := range notes {
-		if n.State != domain.NoteActive {
-			continue
-		}
-		h := hit{id: n.ID}
-		for _, trig := range n.When {
-			for _, p := range paths {
-				if s := domain.PathTriggerScore(trig, p); s+3 > h.score {
-					h.score, h.why = s+3, trig
-				}
-			}
-		}
-		if h.score > 3 {
-			hits = append(hits, h)
-		}
-	}
-	for id, c := range notesCitingPaths(dbPath, paths) {
-		if !slices.ContainsFunc(hits, func(h hit) bool { return h.id == id }) {
-			hits = append(hits, hit{id, c.why, c.score})
-		}
-	}
-	slices.SortFunc(hits, func(a, b hit) int {
-		if a.score != b.score {
-			return b.score - a.score
-		}
-		return strings.Compare(a.id, b.id)
-	})
-	for _, h := range hits {
+	for _, h := range pathHits(dbPath, notes, citedPaths(t.docs["spec"]+"\n"+t.docs["plan"])) {
 		add(h.id, "b", h.why)
 	}
 
@@ -519,7 +486,7 @@ func (t task) neighbourhood(repoDir string, notes []store.Note, refs []store.Ref
 			}
 		}
 	}
-	var byTag []hit
+	var byTag []ringHit
 	for _, n := range notes {
 		if n.State != domain.NoteActive || seen[n.ID] || waitsElsewhere(n, t.planned()) {
 			continue
@@ -531,10 +498,10 @@ func (t task) neighbourhood(repoDir string, notes []store.Note, refs []store.Ref
 			}
 		}
 		if tag != "" {
-			byTag = append(byTag, hit{n.ID, tag, use[tag]})
+			byTag = append(byTag, ringHit{n.ID, tag, use[tag]})
 		}
 	}
-	slices.SortFunc(byTag, func(a, b hit) int {
+	slices.SortFunc(byTag, func(a, b ringHit) int {
 		if a.score != b.score {
 			return a.score - b.score
 		}
@@ -545,7 +512,7 @@ func (t task) neighbourhood(repoDir string, notes []store.Note, refs []store.Ref
 	})
 	// What helped a delivered card in that component first, what was left
 	// unread there or in the epic last (F-0743).
-	group := func(h hit) int {
+	group := func(h ringHit) int {
 		if cut.Helped[NoteContext{Note: h.id, Context: "component:" + h.why}] {
 			return 0
 		}
@@ -554,7 +521,7 @@ func (t task) neighbourhood(repoDir string, notes []store.Note, refs []store.Ref
 		}
 		return 1
 	}
-	slices.SortStableFunc(byTag, func(a, b hit) int { return group(a) - group(b) })
+	slices.SortStableFunc(byTag, func(a, b ringHit) int { return group(a) - group(b) })
 	for _, h := range byTag {
 		add(h.id, "c", h.why)
 	}
@@ -580,6 +547,47 @@ func (t task) neighbourhood(repoDir string, notes []store.Note, refs []store.Ref
 		out = []ContextItem{}
 	}
 	return out, left
+}
+
+// ringHit is a note a ring picked, why, and the score that orders it.
+type ringHit struct {
+	id, why string
+	score   int
+}
+
+// pathHits are the notes a trigger or a citation ties to paths, the more
+// specific first. Only active notes are matched by trigger; a cited one is the
+// caller's to filter.
+func pathHits(dbPath string, notes []store.Note, paths []string) []ringHit {
+	var hits []ringHit
+	for _, n := range notes {
+		if n.State != domain.NoteActive {
+			continue
+		}
+		h := ringHit{id: n.ID}
+		for _, trig := range n.When {
+			for _, p := range paths {
+				if s := domain.PathTriggerScore(trig, p); s+3 > h.score {
+					h.score, h.why = s+3, trig
+				}
+			}
+		}
+		if h.score > 3 {
+			hits = append(hits, h)
+		}
+	}
+	for id, c := range notesCitingPaths(dbPath, paths) {
+		if !slices.ContainsFunc(hits, func(h ringHit) bool { return h.id == id }) {
+			hits = append(hits, ringHit{id, c.why, c.score})
+		}
+	}
+	slices.SortFunc(hits, func(a, b ringHit) int {
+		if a.score != b.score {
+			return b.score - a.score
+		}
+		return strings.Compare(a.id, b.id)
+	})
+	return hits
 }
 
 // holdsAlways reports an active note of every card (F-0748).

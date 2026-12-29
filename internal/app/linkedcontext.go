@@ -173,11 +173,16 @@ func plainLine(text string) string {
 
 // baseLine is plainLine of a base's text, clipped, its ids named.
 func baseLine(base, text string) string {
+	return domain.QualifyIDs(base, clippedLine(text))
+}
+
+// clippedLine is plainLine cut at baseLineMax.
+func clippedLine(text string) string {
 	text = plainLine(text)
 	if r := []rune(text); len(r) > baseLineMax {
 		text = string(r[:baseLineMax]) + "…"
 	}
-	return domain.QualifyIDs(base, text)
+	return text
 }
 
 // linkedOf is the candidates of one base, best first: the active notes its

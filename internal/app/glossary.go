@@ -167,6 +167,10 @@ func (a SearchAnswer) Shown(limit int) (opening, list, rest []index.EntityResult
 	return opening, list, rest
 }
 
+// SummaryLines is the list of cerne search's default answer, the limit it
+// gives Shown.
+const SummaryLines = 5
+
 // currentLimit caps the group in force; --limit sizes the list only.
 const currentLimit = 5
 
