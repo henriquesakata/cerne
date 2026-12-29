@@ -7,6 +7,7 @@ The spec's Verificação section needs one of the three literal forms:
   Barra: não aplicável (<justificativa de 1 linha>) — padrão alternativo: <teste/benchmark/invariante>
   Barra: dispensada por decisão humana (<citação curta da fala que dispensou>)
 The check reads the backend: edit the spec (.docs/current/features/F-0001-*/spec.md), 'cerne push', and check again.
+Light level: approving accepts this card with no plan required, and a result born with only the Result and Acceptance sections.
 Error: approve check found impediments: F-0001 has 1 (1 hard)
 error: approve check found impediments: F-0001 has 1 (1 hard)
 $ cerne feature approve F-0001
@@ -23,6 +24,7 @@ The spec's Verificação section needs one of the three literal forms:
   Barra: não aplicável (<justificativa de 1 linha>) — padrão alternativo: <teste/benchmark/invariante>
   Barra: dispensada por decisão humana (<citação curta da fala que dispensou>)
 The check reads the backend: edit the spec (.docs/current/features/F-0002-*/spec.md), 'cerne push', and check again.
+Light level: approving accepts this card with no plan required, and a result born with only the Result and Acceptance sections.
 Error: approve check found impediments: F-0002 has 1 (1 hard)
 error: approve check found impediments: F-0002 has 1 (1 hard)
 $ cerne feature approve F-0002
@@ -38,6 +40,7 @@ Under the bar, in the spec's Verificação section, one line:
   Pergunta ao juiz: <a pergunta que o juiz cego responde>
   Question for the judge: <the question the blind judge answers>
 The check reads the backend: edit the spec (.docs/current/features/F-0003-*/spec.md), 'cerne push', and check again.
+Light level: approving accepts this card with no plan required, and a result born with only the Result and Acceptance sections, plus Gauntlet for its named bar.
 Advice (it never blocks the approve):
   - gauntlet-cost: Gauntlet cost measured in this project (critic + judge): not enough measured features yet (0 of 3 needed)
   - light-with-bar: level light with a named bar: when the tests suffice, a light change can use "Barra: não aplicável (<por que os testes bastam>)" — not enough measured features yet to show the Gauntlet's cost here
