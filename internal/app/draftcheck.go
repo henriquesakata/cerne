@@ -32,6 +32,9 @@ type DraftBase struct {
 	Merge    string // the version --merge names, 12 or more hex characters; "": no --merge (F-0719)
 	// Merged is set by a write that stored the draft merged with that version.
 	Merged *DraftMerge
+	// cerneOnly, when set, tells a write that only changed cerne's own blocks:
+	// it is nobody's (F-0770).
+	cerneOnly func(before, after []byte) bool
 }
 
 // DraftMerge is what a merge brought into a draft.
@@ -79,7 +82,7 @@ func (d *DraftBase) check(repoDir string, f store.Feature, doc string, cur []byt
 		}
 		return draft, nil, nil
 	}
-	writes, base, mode := draftHistory(repoDir, f.ID, doc, d.Hash)
+	writes, base, mode := draftHistory(repoDir, f.ID, doc, d.Hash, d.cerneOnly)
 	who := draftWriter{session: by.payload()["session"], actor: domain.ActorLabel(EventActor())}
 	v := judgeDraft(writes, cur, []byte(draft), who, stubLines(repoDir, f, doc), mode)
 	if d.Merge != "" { // the draft is merged, or nothing is written
@@ -133,11 +136,15 @@ func mergeDraft(id, doc string, base []byte, draft string, cur []byte) (string, 
 // one when no version hashes so, the last one when hash is "". base is that
 // version's content, when the mode is draftBased. A history that cannot be read
 // is empty: the current text then counts as nobody's.
-func draftHistory(repoDir, id, doc, hash string) (writes []draftWrite, base []byte, mode draftMode) {
+// skip, when not nil, leaves out the writes it names.
+func draftHistory(repoDir, id, doc, hash string, skip func(before, after []byte) bool) (writes []draftWrite, base []byte, mode draftMode) {
 	path := "content/features/" + id + "/" + doc + ".md"
 	mode, limit := draftNoBase, 1
 	if hash != "" {
 		mode, limit = draftUnfound, 0
+	}
+	if skip != nil {
+		limit = 0 // the last write that counts may be any number back
 	}
 	versions, err := gitback.FileVersions(repoDir, path, limit)
 	if err != nil {
@@ -154,6 +161,12 @@ func draftHistory(repoDir, id, doc, hash string) (writes []draftWrite, base []by
 		base, mode = versions[i].Content, draftBased
 		versions = slices.DeleteFunc(versions, func(v gitback.FileVersion) bool { return !since[v.SHA] })
 		break
+	}
+	if skip != nil {
+		versions = slices.DeleteFunc(versions, func(v gitback.FileVersion) bool { return skip(v.Before, v.Content) })
+		if hash == "" {
+			versions = versions[:min(len(versions), 1)]
+		}
 	}
 	writes = make([]draftWrite, len(versions))
 	for i, v := range versions {

@@ -95,10 +95,10 @@ func WaitDoneCommand(id string) string {
 	return "cerne feature wait " + id + " --for done"
 }
 
-// docRef names the file the agent edits: the materialized copy under .docs/
+// DocRef names the file the agent edits: the materialized copy under .docs/
 // as it is on disk (a title renamed since the pull keeps the old folder), else
 // where the next pull puts it — never the backend path (B-0074).
-func docRef(projDir string, f store.Feature, name string) string {
+func DocRef(projDir string, f store.Feature, name string) string {
 	dir := filepath.Join(projDir, ".docs", "current", "features")
 	if ents, err := os.ReadDir(dir); err == nil {
 		for _, e := range ents {
@@ -112,9 +112,19 @@ func docRef(projDir string, f store.Feature, name string) string {
 
 // EditDoc is how every refusal and Next step tells the user to change feature
 // f's document filename: the copy 'cerne pull' materializes, then 'cerne
-// push' — never the backend path, which the user does not edit (B-0074).
+// push' — never the backend path, which the user does not edit (B-0074). The
+// result of a card in development closes it instead (F-0770).
 func EditDoc(f store.Feature, filename string) string {
-	return "run 'cerne pull', edit " + materialize.ProjectedDocPath(f.ID, f.Title, filename) + " and run 'cerne push'"
+	path := materialize.ProjectedDocPath(f.ID, f.Title, filename)
+	if filename == "result.md" && f.State == domain.StateInDevelopment {
+		return "run 'cerne pull', " + EditAndClose(f.ID, path)
+	}
+	return "run 'cerne pull', edit " + path + " and run 'cerne push'"
+}
+
+// EditAndClose says to edit the result at path and close the card with it.
+func EditAndClose(id, path string) string {
+	return "edit " + path + " and run 'cerne feature complete " + id + " --file " + path + "'"
 }
 
 // NextStepTail is " — next: <step> (run: <command>)" for id, or "" when the
@@ -134,7 +144,7 @@ func NextStepTail(repoDir, projDir, id string) string {
 
 // NextStep decides the next step of feature id by CALLING the checks the
 // transitions run (ApproveReadiness, CheckStartNotStale, checkActionDocs,
-// checkTaskBar, guardParallelStart, CheckCompleteResult, PrecheckStamp) — it copies none, so
+// checkTaskBar, guardParallelStart, completeProblems, PrecheckStamp) — it copies none, so
 // it never sends the agent to a command a gate refuses; the start's plan
 // warning (F-0377) rides on its step. Read-only.
 func NextStep(repoDir, projDir, id string) (Step, error) {
@@ -153,7 +163,7 @@ func NextStep(repoDir, projDir, id string) (Step, error) {
 	gates := projectGates(projDir)
 	s := Step{State: string(f.State), Actor: ActorAgent}
 	edit := func(msg, doc string) (Step, error) {
-		s.Step = msg + " — edit " + docRef(projDir, f, doc) + " and run 'cerne push'"
+		s.Step = msg + " — edit " + DocRef(projDir, f, doc) + " and run 'cerne push'"
 		return s, nil
 	}
 	// A human act: with the project's gate set to auto it is the agent's, with the command.
@@ -223,26 +233,23 @@ func NextStep(repoDir, projDir, id string) (Step, error) {
 	case domain.StateInDevelopment:
 		// A card sent back (F-0612): the human's request comes before "complete".
 		if reason, rev, ok := SentBack(repoDir, f); ok {
-			s.Step = fmt.Sprintf("the delivery was sent back for changes: %q — fix it in the same PR, rewrite the result and run 'cerne feature complete %s' again", reason, id)
+			s.Step = fmt.Sprintf("the delivery was sent back for changes: %q — fix it in the same PR, then %s", reason, EditAndClose(id, DocRef(projDir, f, "result.md")))
 			if rev > 0 {
 				s.Command = fmt.Sprintf("cerne show %s --doc spec --rev %d", id, rev)
 				s.Step += " (the delivered spec is revision " + strconv.Itoa(rev) + ")"
 			}
 			return s, nil
 		}
-		docs, err := FeatureDocSet(repoDir, id)
+		problems, err := completeProblems(repoDir, projDir, f, "", false)
 		if err != nil {
 			return Step{}, err
 		}
-		if err := checkActionDocs(f, domain.ActionComplete, docs); err != nil {
-			return edit("the complete would refuse: "+errors.Unwrap(err).Error(), "result.md")
-		}
-		if err := CheckCompleteResult(repoDir, f, gates); err != nil {
-			s.Step = "the complete would refuse: " + err.Error() // the error already says what to edit (EditDoc)
+		if len(problems) == 1 && errors.Is(problems[0], domain.ErrGateResultRequired) {
+			s.Step = "the complete would refuse: " + domain.ErrGateResultRequired.Error() + " — " + EditAndClose(id, DocRef(projDir, f, "result.md"))
 			return s, nil
 		}
-		if err := CheckCriterionTests(repoDir, projDir, f); err != nil {
-			s.Step = "the complete would refuse: " + err.Error()
+		if err := joinProblems(problems); err != nil {
+			s.Step = "the complete would refuse: " + err.Error() // each already says what to edit (EditDoc)
 			return s, nil
 		}
 		s.Step, s.Command = "complete the feature", "cerne feature complete "+id
