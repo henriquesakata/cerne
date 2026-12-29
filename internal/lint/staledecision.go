@@ -45,7 +45,7 @@ var decisionMentionRx = &wordMatcher{rx: regexp.MustCompile(`(?i)D-\d+`), needSt
 // a keep holds until a new signal — windowDays more without a live citation,
 // or an overlapping decision created after it. windowDays<=0 is the 180-day
 // default; now is injected so the rule is deterministic under test.
-func staleDecisionFindings(repoDir string, features []store.Feature, decisions []store.Decision, notes []store.Note, runbooks []store.Runbook, windowDays int, now time.Time) ([]Finding, error) {
+func staleDecisionFindings(pass *Pass, repoDir string, features []store.Feature, decisions []store.Decision, notes []store.Note, runbooks []store.Runbook, windowDays int, now time.Time) ([]Finding, error) {
 	if windowDays <= 0 {
 		windowDays = defaultStaleDecisionDays
 	}
@@ -72,9 +72,7 @@ func staleDecisionFindings(repoDir string, features []store.Feature, decisions [
 			if err != nil {
 				return nil, err
 			}
-			text := domain.WithoutBaseIDs(string(data))
-			for _, loc := range decisionMentionRx.FindAllStringIndex(text, -1) {
-				id := strings.ToUpper(text[loc[0]:loc[1]])
+			for _, id := range pass.decisionIDs(rel, string(data)) {
 				if active[id] && id != self && !slices.Contains(ids, id) {
 					ids = append(ids, id)
 				}

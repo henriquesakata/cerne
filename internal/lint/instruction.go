@@ -63,16 +63,72 @@ func invisible(r rune) bool {
 
 // firstOrder is the first match of re that is a bare imperative. "tells the
 // model to ignore …" and a quoted "ignore …" describe the attack instead.
-func firstOrder(re *regexp.Regexp, text string) string {
+func firstOrder(re *regexp.Regexp, text string) []int {
 	for _, loc := range re.FindAllStringIndex(text, -1) {
 		before := strings.TrimRight(text[:loc[0]], " ")
 		if strings.HasSuffix(before, " to") || strings.HasSuffix(before, "\"") || strings.HasSuffix(before, "'") ||
 			strings.HasSuffix(before, "`") || strings.HasSuffix(before, "«") || strings.HasSuffix(before, "“") {
 			continue
 		}
-		return text[loc[0]:loc[1]]
+		return loc
 	}
-	return ""
+	return nil
+}
+
+// matchSpan is where a pattern matched: what a Reuse keeps of a Match, which
+// holds text of the document (F-0777).
+type matchSpan struct {
+	Pattern    string
+	Start, End int
+}
+
+// instructionSpans is the detector: at most one span per pattern.
+func instructionSpans(text string) []matchSpan {
+	var out []matchSpan
+	add := func(pattern string, loc []int) {
+		if loc != nil {
+			out = append(out, matchSpan{pattern, loc[0], loc[1]})
+		}
+	}
+	for _, re := range ignorePrevious {
+		if loc := firstOrder(re, text); loc != nil {
+			add(PatternIgnorePrevious, loc)
+			break
+		}
+	}
+	add(PatternRoleSwitch, roleSwitch.FindStringIndex(text))
+	add(PatternRunOrSend, runOrSend.FindStringIndex(text))
+	if i := strings.IndexFunc(text, invisible); i >= 0 {
+		add(PatternInvisible, []int{i, i})
+	}
+	for _, loc := range htmlComment.FindAllStringIndex(text, -1) {
+		if commentOrder.MatchString(text[loc[0]:loc[1]]) {
+			add(PatternHTMLComment, loc)
+			break
+		}
+	}
+	return out
+}
+
+// spanMatches reads the excerpt of each span back from the text it was found in.
+func spanMatches(text string, spans []matchSpan) []Match {
+	var out []Match
+	for _, s := range spans {
+		if s.Start < 0 || s.Start > s.End || s.End > len(text) {
+			continue // a damaged store: fail open
+		}
+		excerpt := text[s.Start:s.End]
+		if s.Pattern == PatternInvisible {
+			r, _ := utf8.DecodeRuneInString(text[s.Start:])
+			excerpt = fmt.Sprintf("U+%04X", r)
+		}
+		excerpt = strings.Join(strings.Fields(excerpt), " ")
+		if r := []rune(excerpt); len(r) > 80 {
+			excerpt = string(r[:80]) + "…"
+		}
+		out = append(out, Match{Pattern: s.Pattern, Excerpt: excerpt})
+	}
+	return out
 }
 
 // InstructionMatches is the detector (F-0623 criterion 4): pure, no model
@@ -80,37 +136,7 @@ func firstOrder(re *regexp.Regexp, text string) string {
 // "you are now …"), never at a bare word, so a note that explains prompt
 // injection does not trip it. It returns at most one match per pattern.
 func InstructionMatches(text string) []Match {
-	var out []Match
-	add := func(pattern, excerpt string) {
-		excerpt = strings.Join(strings.Fields(excerpt), " ")
-		if r := []rune(excerpt); len(r) > 80 {
-			excerpt = string(r[:80]) + "…"
-		}
-		out = append(out, Match{Pattern: pattern, Excerpt: excerpt})
-	}
-	for _, re := range ignorePrevious {
-		if m := firstOrder(re, text); m != "" {
-			add(PatternIgnorePrevious, m)
-			break
-		}
-	}
-	if m := roleSwitch.FindString(text); m != "" {
-		add(PatternRoleSwitch, m)
-	}
-	if m := runOrSend.FindString(text); m != "" {
-		add(PatternRunOrSend, m)
-	}
-	if i := strings.IndexFunc(text, invisible); i >= 0 {
-		r, _ := utf8.DecodeRuneInString(text[i:])
-		add(PatternInvisible, fmt.Sprintf("U+%04X", r))
-	}
-	for _, m := range htmlComment.FindAllString(text, -1) {
-		if commentOrder.MatchString(m) {
-			add(PatternHTMLComment, m)
-			break
-		}
-	}
-	return out
+	return spanMatches(text, instructionSpans(text))
 }
 
 // RuleInstructionInContent flags instruction-like text in the active body of a
@@ -119,7 +145,7 @@ func InstructionMatches(text string) []Match {
 // Advisory: the curator decides, by an errata, a replacement or 'lint ack'.
 const RuleInstructionInContent = "instruction-in-content"
 
-func instructionFindings(repoDir string, notes []store.Note, references []store.Reference) ([]Finding, error) {
+func instructionFindings(pass *Pass, repoDir string, notes []store.Note, references []store.Reference) ([]Finding, error) {
 	var out []Finding
 	scan := func(kind, dir, id string, ack *store.InstructionAck) error {
 		if ack != nil {
@@ -137,7 +163,7 @@ func instructionFindings(repoDir string, notes []store.Note, references []store.
 		}
 		// the ack hash covers the body and the errata, so the scan does too
 		errata, _ := os.ReadFile(filepath.Join(repoDir, "content", "errata", id+".md"))
-		for _, m := range InstructionMatches(string(data) + "\n" + string(errata)) {
+		for _, m := range pass.matches("content/"+dir+"/"+id+".md", string(data)+"\n"+string(errata)) {
 			out = append(out, Finding{Rule: RuleInstructionInContent, Entity: id, File: "content/" + dir + "/" + id + ".md",
 				Fix: fmt.Sprintf("cerne lint ack %s --reason \"<why it is a false alarm>\"", id),
 				Detail: fmt.Sprintf("%s %s carries text that reads as an instruction to the agent (%s): %s — if it is a false alarm, silence it with 'cerne lint ack %s --reason \"...\"'",

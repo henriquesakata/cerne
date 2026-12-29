@@ -176,7 +176,7 @@ func TestStaleDecisionFindings(t *testing.T) {
 			for rel, body := range c.docs {
 				writeDoc(t, dir, rel, body)
 			}
-			got, err := staleDecisionFindings(dir, c.features, c.decisions, c.notes, c.runbooks, 0, sdNow)
+			got, err := staleDecisionFindings(nil, dir, c.features, c.decisions, c.notes, c.runbooks, 0, sdNow)
 			if err != nil {
 				t.Fatalf("staleDecisionFindings: %v", err)
 			}

@@ -185,11 +185,11 @@ const badGauntlet = "## Gauntlet\n\nBarra: x\n\nRodada 1 — vitória\n"
 func TestResultEvidenceReadsErrata(t *testing.T) {
 	spec := "## Objetivo e critérios de aceitação\n\n1. a\n2. b\n3. c\n"
 	dir, f := writeResultFixture(t, domain.StateImplemented, spec, "critérios 1 e 2\n")
-	if got := evidenceFinding(dir, f); len(got) != 1 {
+	if got := evidenceFinding(nil, dir, f); len(got) != 1 {
 		t.Fatalf("want a finding before errata, got %+v", got)
 	}
 	addErrata(t, dir, "critério 3 provado\n")
-	if got := evidenceFinding(dir, f); len(got) != 0 {
+	if got := evidenceFinding(nil, dir, f); len(got) != 0 {
 		t.Fatalf("want no finding, got %+v", got)
 	}
 }

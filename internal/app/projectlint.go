@@ -22,7 +22,7 @@ import (
 // projDir resolves the registry settings (lint.stale_decision_days, F-0385);
 // repoDir may be a staged copy of the backend.
 func ProjectLint(repoDir, projDir string, cfg project.Config) ([]lint.Finding, error) {
-	findings, err := lint.RunBases(repoDir, cfg.StaleReadyWindowDays(), cfg.StaleWorkWindowHours(), project.StaleDecisionDays(projDir), (&baseReader{projDir: projDir}).look, cfg.SourceIgnore()...)
+	findings, err := lint.RunBases(repoDir, cfg.StaleReadyWindowDays(), cfg.StaleWorkWindowHours(), project.StaleDecisionDays(projDir), (&baseReader{projDir: projDir}).look, nil, cfg.SourceIgnore()...)
 	if err != nil {
 		return nil, err
 	}

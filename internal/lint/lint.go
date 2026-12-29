@@ -318,12 +318,12 @@ func Run(repoDir string, ignore ...string) ([]Finding, error) {
 // callers that read stale_ready_days/stale_work_hours from .cernerc pass them
 // here instead.
 func RunConfig(repoDir string, staleReadyDays, staleWorkHours, staleDecisionDays int, ignore ...string) ([]Finding, error) {
-	return RunBases(repoDir, staleReadyDays, staleWorkHours, staleDecisionDays, nil, ignore...)
+	return RunBases(repoDir, staleReadyDays, staleWorkHours, staleDecisionDays, nil, nil, ignore...)
 }
 
 // RunBases is RunConfig plus the rules on the ids of linked bases (F-0766),
 // read from the text the pass already holds. A nil look skips them.
-func RunBases(repoDir string, staleReadyDays, staleWorkHours, staleDecisionDays int, look func(base, id string) BaseRef, ignore ...string) ([]Finding, error) {
+func RunBases(repoDir string, staleReadyDays, staleWorkHours, staleDecisionDays int, look func(base, id string) BaseRef, pass *Pass, ignore ...string) ([]Finding, error) {
 	features, err := store.LoadAllFeatures(repoDir)
 	if err != nil {
 		return nil, err
@@ -403,7 +403,7 @@ func RunBases(repoDir string, staleReadyDays, staleWorkHours, staleDecisionDays 
 			return nil, err
 		}
 		text := string(data)
-		findings = append(findings, refFindings(d, text, needles)...)
+		findings = append(findings, pass.refs(d, text, needles)...)
 		findings = append(findings, forbidFindings(d, text, glossary)...)
 		findings = append(findings, linkFindings(repoDir, d, text, names)...)
 		findings = append(findings, wikiLinkFindings(d, text, ids)...)
@@ -464,7 +464,7 @@ func RunBases(repoDir string, staleReadyDays, staleWorkHours, staleDecisionDays 
 
 	findings = append(findings, referenceGoneFindings(references)...)
 
-	instructions, err := instructionFindings(repoDir, notes, references)
+	instructions, err := instructionFindings(pass, repoDir, notes, references)
 	if err != nil {
 		return nil, err
 	}
@@ -482,7 +482,7 @@ func RunBases(repoDir string, staleReadyDays, staleWorkHours, staleDecisionDays 
 	}
 	findings = append(findings, stale...)
 
-	staleDecisions, err := staleDecisionFindings(repoDir, features, decisions, notes, runbooks, staleDecisionDays, time.Now())
+	staleDecisions, err := staleDecisionFindings(pass, repoDir, features, decisions, notes, runbooks, staleDecisionDays, time.Now())
 	if err != nil {
 		return nil, err
 	}
@@ -543,7 +543,7 @@ func RunBases(repoDir string, staleReadyDays, staleWorkHours, staleDecisionDays 
 	findings = append(findings, staleNoteFindings(repoDir, features, decisions, notes, events)...)
 	findings = append(findings, specChangedFindings(repoDir, features)...)
 	findings = append(findings, planOlderThanSpecFindings(repoDir, features, events)...)
-	findings = append(findings, resultEvidenceFindings(repoDir, features, events)...)
+	findings = append(findings, resultEvidenceFindings(pass, repoDir, features, events)...)
 	findings = append(findings, resultGauntletFindings(repoDir, features, events)...)
 	findings = append(findings, errataPendingFindings(repoDir, runbooks)...)
 	findings = append(findings, duplicateLiveFindings(notes, decisions, references, events)...)
