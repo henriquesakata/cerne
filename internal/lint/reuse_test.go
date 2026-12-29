@@ -3,6 +3,7 @@ package lint
 import (
 	"bytes"
 	"reflect"
+	"strings"
 	"testing"
 	"time"
 
@@ -144,5 +145,56 @@ func TestReuseDropsWhatTheRunDidNotUse(t *testing.T) {
 	_, checked, _ := reusingRun(t, dir, LoadReuse(after, "s"))
 	if checked != 1 {
 		t.Fatalf("checked %d, want the reverted document again", checked)
+	}
+}
+
+// F-0777 crit. 2, 4, 7: an equal state takes the whole textual result, another
+// state computes it, the day is judged on every call, and a linked base that
+// answers differently is not served the stored finding.
+func TestReuseWholeResultByState(t *testing.T) {
+	dir := reuseBackend(t)
+	writeDoc(t, dir, "content/features/F-0003/spec.md", "zebrafish depende de F-0002 e de plat:N-0009.\n")
+	ref := BaseRef{Linked: true, Found: true, InForce: true, Title: "narval"}
+	look := func(string, string) BaseRef { return ref }
+	run := func(data []byte, state string) ([]Finding, int, []byte) {
+		t.Helper()
+		r := LoadReuse(data, "s")
+		p := r.Pass()
+		p.State(state)
+		got, err := RunBases(dir, 0, 0, 0, look, p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		checked, _ := p.Counts()
+		return got, checked, encodeReuse(t, r)
+	}
+	want, _, data := run(nil, "state-1")
+	writeDoc(t, dir, "content/features/F-0001/result.md", "nada.\n")
+	if got, checked, _ := run(data, "state-1"); !reflect.DeepEqual(got, want) || checked != 0 {
+		t.Fatalf("an equal state reads no document: checked %d, %v", checked, got)
+	}
+	if got, checked, _ := run(data, "state-2"); reflect.DeepEqual(got, want) || checked != 1 {
+		t.Fatalf("another state computes: checked %d, %v", checked, got)
+	}
+	writeDoc(t, dir, "content/features/F-0001/result.md", "critério 1: zebrafish.\n")
+	now := time.Now().UTC().Add(-60 * 24 * time.Hour)
+	if err := store.SavePending(dir, store.Pending{ID: "P-0001", Title: "Antiga", State: domain.PendingOpen, From: "F-0003", CreatedAt: now}); err != nil {
+		t.Fatal(err)
+	}
+	got, _, _ := run(data, "state-1")
+	if len(got) != len(want)+1 {
+		t.Fatalf("what the day decides is judged on every call: %v", got)
+	}
+	if _, _, stored := run(data, "state-1"); strings.Contains(string(stored), "narval") {
+		t.Fatalf("what a base answers is kept as an identity, never as text: %s", stored)
+	}
+	ref = BaseRef{Linked: true, Found: true, State: "retired"}
+	got, _, _ = run(data, "state-1")
+	found := false
+	for _, f := range got {
+		found = found || f.Rule == RuleBaseRefNotInForce
+	}
+	if !found {
+		t.Fatalf("a base that answers otherwise must be heard: %v", got)
 	}
 }

@@ -582,10 +582,11 @@ func TestStaleCandidateFindings(t *testing.T) {
 	writeDoc(t, dir, "content/features/F-0003/spec.md",
 		"---\ncerne_id: F-0003\n---\n\n# Parada com spec\n\nProblema real, objetivo e critérios de aceitação.\n")
 
-	got, err := staleCandidateFindings(dir, features, now)
+	specced, err := speccedCandidates(dir, features)
 	if err != nil {
-		t.Fatalf("staleCandidateFindings: %v", err)
+		t.Fatalf("speccedCandidates: %v", err)
 	}
+	got := staleCandidateFindings(features, specced, now)
 	want := []Finding{
 		{Rule: RuleStaleCandidate, Entity: "F-0001",
 			Detail: "candidate for 40 days without a spec — reject it or advance it with a spec"},

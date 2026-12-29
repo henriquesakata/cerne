@@ -28,27 +28,10 @@ const defaultStaleDecisionDays = 180
 // ref-to-superseded uses (wordMatcher, B-0101), for every decision in one pass.
 var decisionMentionRx = &wordMatcher{rx: regexp.MustCompile(`(?i)D-\d+`), needStart: true, needEnd: true}
 
-// staleDecisionFindings flags an active decision on one of two signals of the
-// entity graph, never on age alone (a founding decision is the most durable):
-//
-//  1. it is cited only by abandoned features (rejected/superseded) — at
-//     least one — and by no live feature, delivered feature
-//     (implemented/done: the decision is in force in what shipped), active
-//     note (body or --informs), active runbook or other active decision, and
-//     has not been reviewed for more than windowDays. A reference's
-//     --informs is the source that motivated it, no proof of use: it never
-//     counts;
-//  2. every one of its components is on a newer active decision created
-//     after its last review (D-0002 axis) — a possible successor.
-//
-// The review is ReviewedAt ('cerne decision keep') or, unreviewed, CreatedAt:
-// a keep holds until a new signal — windowDays more without a live citation,
-// or an overlapping decision created after it. windowDays<=0 is the 180-day
-// default; now is injected so the rule is deterministic under test.
-func staleDecisionFindings(pass *Pass, repoDir string, features []store.Feature, decisions []store.Decision, notes []store.Note, runbooks []store.Runbook, windowDays int, now time.Time) ([]Finding, error) {
-	if windowDays <= 0 {
-		windowDays = defaultStaleDecisionDays
-	}
+// decisionCitations is what stale-decision reads from documents: the active
+// decisions a live or delivered entity cites, and the abandoned features that
+// cite each one.
+func decisionCitations(pass *Pass, repoDir string, features []store.Feature, decisions []store.Decision, notes []store.Note, runbooks []store.Runbook) (inForce map[string]bool, abandonedBy map[string][]string, err error) {
 	active := map[string]bool{}
 	for _, d := range decisions {
 		if d.State == domain.DecisionActive {
@@ -56,11 +39,11 @@ func staleDecisionFindings(pass *Pass, repoDir string, features []store.Feature,
 		}
 	}
 	if len(active) == 0 {
-		return nil, nil
+		return nil, nil, nil
 	}
 
-	inForce := map[string]bool{}         // cited by a live or delivered entity
-	abandonedBy := map[string][]string{} // decision → "F-0001 rejected", in feature order
+	inForce = map[string]bool{}         // cited by a live or delivered entity
+	abandonedBy = map[string][]string{} // decision → "F-0001 rejected", in feature order
 	// mentions returns the active decisions the docs at rels cite, minus self.
 	mentions := func(self string, rels ...string) ([]string, error) {
 		var ids []string
@@ -80,13 +63,22 @@ func staleDecisionFindings(pass *Pass, repoDir string, features []store.Feature,
 		}
 		return ids, nil
 	}
+	if err := citedByCards(repoDir, features, mentions, inForce, abandonedBy); err != nil {
+		return nil, nil, err
+	}
+	err = citedByKnowledge(decisions, notes, runbooks, mentions, inForce)
+	return inForce, abandonedBy, err
+}
+
+// citedByCards marks what each feature's documents cite, by the feature's state.
+func citedByCards(repoDir string, features []store.Feature, mentions func(self string, rels ...string) ([]string, error), inForce map[string]bool, abandonedBy map[string][]string) error {
 	for _, f := range features {
 		entries, err := os.ReadDir(filepath.Join(repoDir, "content", "features", f.ID))
 		if errors.Is(err, fs.ErrNotExist) {
 			continue
 		}
 		if err != nil {
-			return nil, err
+			return err
 		}
 		var rels []string
 		for _, e := range entries {
@@ -96,7 +88,7 @@ func staleDecisionFindings(pass *Pass, repoDir string, features []store.Feature,
 		}
 		ids, err := mentions("", rels...)
 		if err != nil {
-			return nil, err
+			return err
 		}
 		for _, id := range ids {
 			if f.State == domain.StateRejected || f.State == domain.StateSuperseded {
@@ -106,6 +98,11 @@ func staleDecisionFindings(pass *Pass, repoDir string, features []store.Feature,
 			}
 		}
 	}
+	return nil
+}
+
+// citedByKnowledge marks what active notes, runbooks and decisions cite.
+func citedByKnowledge(decisions []store.Decision, notes []store.Note, runbooks []store.Runbook, mentions func(self string, rels ...string) ([]string, error), inForce map[string]bool) error {
 	markLive := func(self, rel string) error {
 		ids, err := mentions(self, rel)
 		for _, id := range ids {
@@ -121,24 +118,47 @@ func staleDecisionFindings(pass *Pass, repoDir string, features []store.Feature,
 			inForce[id] = true
 		}
 		if err := markLive("", "content/notes/"+n.ID+".md"); err != nil {
-			return nil, err
+			return err
 		}
 	}
 	for _, rb := range runbooks {
 		if rb.State == domain.RunbookActive {
 			if err := markLive("", "content/runbooks/"+rb.ID+".md"); err != nil {
-				return nil, err
+				return err
 			}
 		}
 	}
 	for _, d := range decisions {
 		if d.State == domain.DecisionActive {
 			if err := markLive(d.ID, "content/decisions/"+d.ID+".md"); err != nil {
-				return nil, err
+				return err
 			}
 		}
 	}
+	return nil
+}
 
+// staleDecisionFindings flags an active decision on one of two signals of the
+// entity graph, never on age alone (a founding decision is the most durable):
+//
+//  1. it is cited only by abandoned features (rejected/superseded) — at
+//     least one — and by no live feature, delivered feature
+//     (implemented/done: the decision is in force in what shipped), active
+//     note (body or --informs), active runbook or other active decision, and
+//     has not been reviewed for more than windowDays. A reference's
+//     --informs is the source that motivated it, no proof of use: it never
+//     counts;
+//  2. every one of its components is on a newer active decision created
+//     after its last review (D-0002 axis) — a possible successor.
+//
+// The review is ReviewedAt ('cerne decision keep') or, unreviewed, CreatedAt:
+// a keep holds until a new signal — windowDays more without a live citation,
+// or an overlapping decision created after it. windowDays<=0 is the 180-day
+// default; now is injected so the rule is deterministic under test.
+func staleDecisionFindings(decisions []store.Decision, inForce map[string]bool, abandonedBy map[string][]string, windowDays int, now time.Time) []Finding {
+	if windowDays <= 0 {
+		windowDays = defaultStaleDecisionDays
+	}
 	window := time.Duration(windowDays) * 24 * time.Hour
 	var findings []Finding
 	for _, d := range decisions {
@@ -175,7 +195,7 @@ func staleDecisionFindings(pass *Pass, repoDir string, features []store.Feature,
 			Detail: fmt.Sprintf("%s — confirm it with 'cerne decision keep %[2]s', retire it with 'cerne decision retire %[2]s --reason \"…\"' or supersede it with 'cerne decision supersede %[2]s --by %[3]s --reason \"…\"'", strings.Join(reasons, "; "), d.ID, by),
 		})
 	}
-	return findings, nil
+	return findings
 }
 
 // containsAll reports whether every element of sub is in set.

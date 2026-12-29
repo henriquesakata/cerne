@@ -176,7 +176,7 @@ func TestStaleDecisionFindings(t *testing.T) {
 			for rel, body := range c.docs {
 				writeDoc(t, dir, rel, body)
 			}
-			got, err := staleDecisionFindings(nil, dir, c.features, c.decisions, c.notes, c.runbooks, 0, sdNow)
+			got, err := staleDecision(dir, c.features, c.decisions, c.notes, c.runbooks, 0, sdNow)
 			if err != nil {
 				t.Fatalf("staleDecisionFindings: %v", err)
 			}
@@ -321,4 +321,10 @@ func TestStaleDecisionIgnoresReferences(t *testing.T) {
 	if !slices.ContainsFunc(got, func(f Finding) bool { return f.Rule == RuleStaleDecision && f.Entity == "D-0001" }) {
 		t.Fatalf("a reference informing D-0001 silenced signal 1: %+v", got)
 	}
+}
+
+// staleDecision reads the citations and judges them, as RunBases does.
+func staleDecision(dir string, features []store.Feature, decisions []store.Decision, notes []store.Note, runbooks []store.Runbook, days int, now time.Time) ([]Finding, error) {
+	inForce, abandoned, err := decisionCitations(nil, dir, features, decisions, notes, runbooks)
+	return staleDecisionFindings(decisions, inForce, abandoned, days, now), err
 }

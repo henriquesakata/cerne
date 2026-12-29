@@ -1,0 +1,310 @@
+package lint
+
+import (
+	"errors"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"slices"
+	"time"
+
+	"github.com/henriquesakata/cerne/internal/domain"
+	"github.com/henriquesakata/cerne/internal/mdlink"
+	"github.com/henriquesakata/cerne/internal/store"
+)
+
+// entities is what the judgements of every call read: state, never documents.
+type entities struct {
+	features  []store.Feature
+	decisions []store.Decision
+	runbooks  []store.Runbook
+	notes     []store.Note
+	works     []store.Work
+	pendings  []store.Pending
+	caveats   []store.Caveat
+}
+
+func loadEntities(repoDir string) (e entities, err error) {
+	if e.features, err = store.LoadAllFeatures(repoDir); err != nil {
+		return e, err
+	}
+	if e.decisions, err = store.LoadAllDecisions(repoDir); err != nil {
+		return e, err
+	}
+	if e.runbooks, err = store.LoadAllRunbooks(repoDir); err != nil {
+		return e, err
+	}
+	if e.notes, err = store.LoadAllNotes(repoDir); err != nil {
+		return e, err
+	}
+	if e.works, err = store.LoadAllWorks(repoDir); err != nil {
+		return e, err
+	}
+	if e.pendings, err = store.LoadAllPendings(repoDir); err != nil {
+		return e, err
+	}
+	e.caveats, err = store.LoadAllCaveats(repoDir)
+	return e, err
+}
+
+// textResult is what the rules read from the backend's files: nothing in it
+// depends on the day, so a Reuse keeps it for an unchanged backend (F-0777).
+type textResult struct {
+	Findings  []Finding
+	Changed   []Finding           // review-due: content changed after its review
+	Specced   map[string]bool     // candidates with a written spec
+	InForce   map[string]bool     // decisions a live or delivered entity cites
+	Abandoned map[string][]string // decision → the abandoned features citing it
+	Looks     []lookedUp          // what linked bases answered
+	Docs      int                 // documents the pass read through the Reuse
+}
+
+// RunBases is RunConfig plus the rules on the ids of linked bases (F-0766),
+// read from the text the pass already holds. A nil look skips them. pass, when
+// not nil, takes what did not change from what an earlier call kept (F-0777).
+func RunBases(repoDir string, staleReadyDays, staleWorkHours, staleDecisionDays int, look func(base, id string) BaseRef, pass *Pass, ignore ...string) ([]Finding, error) {
+	e, err := loadEntities(repoDir)
+	if err != nil {
+		return nil, err
+	}
+	text, err := pass.text(look, ignore, func(look func(base, id string) BaseRef) (textResult, error) {
+		return textFindings(repoDir, e, look, pass, ignore)
+	})
+	if err != nil {
+		return nil, err
+	}
+	now := time.Now()
+	findings := slices.Concat(text.Findings, text.Changed)
+	findings = append(findings, staleCandidateFindings(e.features, text.Specced, now)...)
+	findings = append(findings, staleDecisionFindings(e.decisions, text.InForce, text.Abandoned, staleDecisionDays, now)...)
+	findings = append(findings, reviewAgeFindings(e.decisions, e.notes, e.runbooks, staleDecisionDays, now)...)
+	findings = append(findings, staleReadyFindings(e.features, staleReadyDays, now)...)
+	findings = append(findings, staleWorkFindings(e.works, staleWorkHours, now)...)
+	findings = append(findings, stalePendingFindings(e.pendings, now)...)
+	findings = append(findings, overdueCaveatFindings(e.caveats, now)...)
+	Sort(findings)
+	return findings, nil
+}
+
+// corpus is the entities only the textual rules read.
+type corpus struct {
+	entities
+	repoDir      string
+	references   []store.Reference
+	historicals  []store.Historical
+	ideas        []store.Idea
+	capabilities []store.Capability
+	events       []domain.Event
+}
+
+func loadCorpus(repoDir string, e entities) (c corpus, err error) {
+	c = corpus{entities: e, repoDir: repoDir}
+	if c.references, err = store.LoadAllReferences(repoDir); err != nil {
+		return c, err
+	}
+	if c.historicals, err = store.LoadAllHistoricals(repoDir); err != nil {
+		return c, err
+	}
+	// Ideas (F-0312) are loaded only to resolve [[I-NNNN]] wiki-links: raw
+	// material feeds no rule — a deliberate exclusion, not an omission.
+	if c.ideas, err = store.LoadAllIdeas(repoDir); err != nil {
+		return c, err
+	}
+	if c.capabilities, err = store.LoadAllCapabilities(repoDir); err != nil {
+		return c, err
+	}
+	c.events, err = store.ReadEvents(repoDir)
+	return c, err
+}
+
+// textFindings runs every rule that reads the backend's files.
+func textFindings(repoDir string, e entities, look func(base, id string) BaseRef, pass *Pass, ignore []string) (t textResult, err error) {
+	c, err := loadCorpus(repoDir, e)
+	if err != nil {
+		return t, err
+	}
+	for _, rules := range []func() ([]Finding, error){
+		func() ([]Finding, error) { return docFindings(c, look, pass, ignore) },
+		func() ([]Finding, error) { return structureFindings(c, pass) },
+		func() ([]Finding, error) { return healthFindings(c) },
+		func() ([]Finding, error) { return historyFindings(c, pass) },
+	} {
+		found, err := rules()
+		if err != nil {
+			return t, err
+		}
+		t.Findings = append(t.Findings, found...)
+	}
+	if t.Specced, err = speccedCandidates(repoDir, c.features); err != nil {
+		return t, err
+	}
+	if t.InForce, t.Abandoned, err = decisionCitations(pass, repoDir, c.features, c.decisions, c.notes, c.runbooks); err != nil {
+		return t, err
+	}
+	t.Changed, err = reviewChangedFindings(repoDir, c.decisions, c.notes, c.runbooks)
+	return t, err
+}
+
+// knownIDs is every id a wiki-link resolves to.
+func knownIDs(c corpus) map[string]bool {
+	ids := knownEntityIDs(c.features, c.decisions, c.references, c.runbooks, c.notes, c.historicals)
+	for _, p := range c.pendings {
+		ids[mdlink.CanonicalID(p.ID)] = true
+	}
+	for _, i := range c.ideas {
+		ids[mdlink.CanonicalID(i.ID)] = true
+	}
+	// Every other kind the store holds (W-, C-, HO-, ...) resolves too, from the
+	// same layout table EntityExists reads (B-0022).
+	for _, id := range store.EntityIDs(c.repoDir) {
+		ids[mdlink.CanonicalID(id)] = true
+	}
+	return ids
+}
+
+// docFindings is the rules over the text of the authored documents. The text
+// rules (ref-to-superseded, broken-link) run only over authored docs — the
+// generated wiki regenerates from source and is validated separately by
+// wikiSourceFindings (F-0090).
+func docFindings(c corpus, look func(base, id string) BaseRef, pass *Pass, ignore []string) ([]Finding, error) {
+	needles, err := buildNeedles(c.repoDir, c.features, c.decisions, c.references, c.runbooks, c.notes, c.historicals)
+	if err != nil {
+		return nil, err
+	}
+	docs, err := scannedDocs(c.repoDir, c.features, c.decisions, c.references, c.runbooks, c.notes)
+	if err != nil {
+		return nil, err
+	}
+	ids := knownIDs(c)
+	var fileNames map[string][]string
+	names := func() map[string][]string {
+		if fileNames == nil {
+			fileNames = backendFileNames(c.repoDir)
+		}
+		return fileNames
+	}
+	glossary := glossaryTerms(c.notes)
+	notChecked := map[string]bool{}
+	var findings []Finding
+	for _, d := range docs {
+		data, err := os.ReadFile(filepath.Join(c.repoDir, filepath.FromSlash(d.rel)))
+		if err != nil {
+			return nil, err
+		}
+		text := string(data)
+		findings = append(findings, pass.refs(d, text, needles)...)
+		findings = append(findings, forbidFindings(d, text, glossary)...)
+		findings = append(findings, linkFindings(c.repoDir, d, text, names)...)
+		findings = append(findings, wikiLinkFindings(d, text, ids)...)
+		findings = append(findings, clarificationFindings(d, text)...)
+		if look != nil {
+			findings = append(findings, docBaseRefs(d, text, look, notChecked)...)
+		}
+		// unregistered-source is provenance of a decision — scoped to decisions and
+		// feature spec/plan/result only (F-0107), never runbooks/references/notes/errata.
+		if inUnregisteredSourceScope(d.rel) {
+			findings = append(findings, unregisteredSourceFindings(d, text, c.references, ignore)...)
+		}
+	}
+	research, err := researchFindings(c.repoDir, ids)
+	if err != nil {
+		return nil, err
+	}
+	findings = append(findings, research...)
+	accepted, err := acceptedLinkFindings(c.repoDir, docs, needles, findings)
+	return append(findings, accepted...), err
+}
+
+// researchFindings checks a research body for broken links only: it has no
+// lifecycle, so the aging rules and the provenance rule have nothing to say.
+func researchFindings(repoDir string, ids map[string]bool) ([]Finding, error) {
+	researches, err := store.LoadAllResearch(repoDir)
+	if err != nil {
+		return nil, err
+	}
+	var findings []Finding
+	for _, q := range researches {
+		rel := "content/research/" + q.ID + ".md"
+		data, err := os.ReadFile(filepath.Join(repoDir, filepath.FromSlash(rel)))
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		findings = append(findings, wikiLinkFindings(scannedDoc{entity: q.ID, rel: rel}, string(data), ids)...)
+	}
+	return findings, nil
+}
+
+// structureFindings is the rules over how the entities and their files fit.
+func structureFindings(c corpus, pass *Pass) ([]Finding, error) {
+	orphans, err := orphanFindings(c.repoDir, c.features, c.decisions, c.references, c.runbooks, c.notes)
+	if err != nil {
+		return nil, err
+	}
+	gates, err := gateFindings(c.repoDir, c.features)
+	if err != nil {
+		return nil, err
+	}
+	wikiSources, err := wikiSourceFindings(c.repoDir, c.features, c.decisions, c.references, c.runbooks, c.notes)
+	if err != nil {
+		return nil, err
+	}
+	instructions, err := instructionFindings(pass, c.repoDir, c.notes, c.references)
+	if err != nil {
+		return nil, err
+	}
+	unplanned, err := epicUnplannedFindings(c.repoDir, c.features)
+	if err != nil {
+		return nil, err
+	}
+	return slices.Concat(orphans, gates, wikiSources, parentFindings(c.features),
+		referenceGoneFindings(c.references), instructions, unplanned, directionFindings(c.decisions)), nil
+}
+
+// healthFindings is the rules over documents still being worked on and tags.
+func healthFindings(c corpus) ([]Finding, error) {
+	incomplete, err := incompleteDocFindings(c.repoDir, c.features, c.decisions, c.runbooks)
+	if err != nil {
+		return nil, err
+	}
+	preconditions, err := preconditionFindings(c.repoDir, c.runbooks)
+	if err != nil {
+		return nil, err
+	}
+	stalled, err := RunStalledFindings(c.repoDir, c.works)
+	if err != nil {
+		return nil, err
+	}
+	return slices.Concat(incomplete, preconditions, stalled,
+		untaggedLiveFindings(c.features, c.decisions, c.references, c.notes, c.runbooks),
+		componentTagFindings(componentUses(c.features, c.notes, c.decisions, c.references, c.runbooks, c.pendings), c.notes),
+		noteReachFindings(c.notes), capabilityOrphanFindings(c.features, c.capabilities)), nil
+}
+
+// historyFindings is the rules that read the event log or settled documents.
+func historyFindings(c corpus, pass *Pass) ([]Finding, error) {
+	specBar, err := specBarFindings(c.repoDir, c.features)
+	if err != nil {
+		return nil, err
+	}
+	amendments, err := appendedAmendmentFindings(c.repoDir, c.features)
+	if err != nil {
+		return nil, err
+	}
+	statusLines, err := statusInBodyFindings(c.repoDir, c.features)
+	if err != nil {
+		return nil, err
+	}
+	return slices.Concat(
+		staleNoteFindings(c.repoDir, c.features, c.decisions, c.notes, c.events),
+		specChangedFindings(c.repoDir, c.features),
+		planOlderThanSpecFindings(c.repoDir, c.features, c.events),
+		resultEvidenceFindings(pass, c.repoDir, c.features, c.events),
+		resultGauntletFindings(c.repoDir, c.features, c.events),
+		errataPendingFindings(c.repoDir, c.runbooks),
+		duplicateLiveFindings(c.notes, c.decisions, c.references, c.events),
+		workOutlivedFeatureFindings(c.works, c.features, c.events),
+		specBar, amendments, statusLines), nil
+}

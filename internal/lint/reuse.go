@@ -5,6 +5,8 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"io/fs"
+	"os"
 	"slices"
 	"strings"
 	"sync"
@@ -21,6 +23,8 @@ import (
 type Reuse struct {
 	mu        sync.Mutex
 	old, kept reuseTables // as loaded; what this run used
+	docsUsed  bool        // a pass went through the per-document tables
+	scanned   bool        // the run went through the test files
 }
 
 type reuseTables struct {
@@ -30,11 +34,44 @@ type reuseTables struct {
 	Decisions map[string][]string    // document → decision ids it mentions
 	Orders    map[string][]matchSpan // note or reference → instruction-like spans
 	Refs      map[string][]Finding   // document and needles → ref-to-superseded
+	Texts     []keptText             // whole textual results, newest first
+	Files     map[string]fileMarks   // test file → its marks
+}
+
+// fileMarks is the marks of a test file: ids, numbers and lines. A test file
+// is known by path, size and modification time, so that it need not be read.
+type fileMarks struct {
+	Rel         string
+	Size, MTime int64
+	Marks       []TestMark
+}
+
+// keptText is the textual result of one state of one backend.
+type keptText struct {
+	State  string
+	Result textResult
+}
+
+// maxTexts bounds Texts.
+// ponytail: newest 8 keys (a lint pass uses three); key them per command if
+// alternating commands ever evict each other.
+const maxTexts = 8
+
+// lookedUp is one answer of a linked base a textual result depends on.
+type lookedUp struct {
+	Base, ID string
+	Ref      string // digest of the answer: a title is not stored
+}
+
+func refDigest(r BaseRef) string {
+	sum := sha256.Sum256(fmt.Appendf(nil, "%#v", r))
+	return hex.EncodeToString(sum[:])
 }
 
 func emptyTables(stamp string) reuseTables {
 	return reuseTables{Stamp: stamp, Criteria: map[string][]int{}, Cited: map[string][]int{},
-		Decisions: map[string][]string{}, Orders: map[string][]matchSpan{}, Refs: map[string][]Finding{}}
+		Decisions: map[string][]string{}, Orders: map[string][]matchSpan{}, Refs: map[string][]Finding{},
+		Files: map[string]fileMarks{}}
 }
 
 // LoadReuse reads what Encode wrote under the same stamp: the version of the
@@ -51,7 +88,19 @@ func LoadReuse(data []byte, stamp string) *Reuse {
 func (r *Reuse) Encode() ([]byte, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	return json.Marshal(r.kept)
+	out := r.kept
+	if !r.docsUsed { // every pass had its whole result: nothing was dropped
+		out.Criteria, out.Cited, out.Decisions, out.Orders, out.Refs = r.old.Criteria, r.old.Cited, r.old.Decisions, r.old.Orders, r.old.Refs
+	}
+	if !r.scanned {
+		out.Files = r.old.Files
+	}
+	for _, t := range r.old.Texts {
+		if len(out.Texts) < maxTexts && !slices.ContainsFunc(out.Texts, func(k keptText) bool { return k.State == t.State }) {
+			out.Texts = append(out.Texts, t)
+		}
+	}
+	return json.Marshal(out)
 }
 
 // Pass is one lint pass over a Reuse; a nil Pass computes everything.
@@ -59,6 +108,103 @@ type Pass struct {
 	r       *Reuse
 	docs    map[string]bool // rel → checked again
 	needles string          // digest of this pass's needles
+	state   string          // identity of the files linted, "" when unknown
+	reused  int             // documents of a whole stored result
+}
+
+// State names the files this pass lints, for a caller that can tell cheaply: an
+// equal state is equal files, so their whole textual result is reused.
+func (p *Pass) State(state string) {
+	if p != nil {
+		p.state = state
+	}
+}
+
+// HasState reports whether State was given one.
+func (p *Pass) HasState() bool { return p != nil && p.state != "" }
+
+// Stored reports whether the textual result of the pass's state is kept, so
+// the pass will read no document.
+func (p *Pass) Stored(ignore []string) bool {
+	_, ok := p.stored(textKey(p, true, ignore))
+	return ok
+}
+
+// textKey is the state plus what else decides the textual result.
+func textKey(p *Pass, looks bool, ignore []string) string {
+	if !p.HasState() {
+		return ""
+	}
+	return fmt.Sprintf("%s %t %q", p.state, looks, ignore)
+}
+
+func (p *Pass) stored(key string) (textResult, bool) {
+	if key == "" {
+		return textResult{}, false
+	}
+	p.r.mu.Lock()
+	defer p.r.mu.Unlock()
+	for _, t := range p.r.old.Texts {
+		if t.State == key {
+			return t.Result, true
+		}
+	}
+	return textResult{}, false
+}
+
+// text is compute, unless the whole result for these files is stored and every
+// linked base still answers the same.
+func (p *Pass) text(look func(base, id string) BaseRef, ignore []string, compute func(func(base, id string) BaseRef) (textResult, error)) (textResult, error) {
+	key := textKey(p, look != nil, ignore)
+	if key == "" {
+		return compute(look)
+	}
+	t, ok := p.stored(key)
+	if ok && !slices.ContainsFunc(t.Looks, func(l lookedUp) bool { return refDigest(look(l.Base, l.ID)) != l.Ref }) {
+		p.reused = t.Docs
+		p.keepText(key, t)
+		return t, nil
+	}
+	var looks []lookedUp
+	recording := look
+	if look != nil {
+		recording = func(base, id string) BaseRef {
+			ref := look(base, id)
+			looks = append(looks, lookedUp{base, id, refDigest(ref)})
+			return ref
+		}
+	}
+	t, err := compute(recording)
+	if err == nil {
+		t.Looks, t.Docs = looks, len(p.docs)
+		p.keepText(key, t)
+	}
+	return t, err
+}
+
+// Findings is compute, unless its result for these files and extra, the inputs
+// outside them, is kept: for a rule run beside the pass. Like the textual
+// result, compute must not depend on the day.
+func (p *Pass) Findings(name, extra string, compute func() ([]Finding, error)) ([]Finding, error) {
+	if !p.HasState() {
+		return compute()
+	}
+	key := fmt.Sprintf("%s %s %s", p.state, name, extra)
+	t, ok := p.stored(key)
+	if !ok {
+		var err error
+		if t.Findings, err = compute(); err != nil {
+			return nil, err
+		}
+	}
+	p.keepText(key, t)
+	return slices.Clone(t.Findings), nil // the caller sorts and marks what it gets
+}
+
+func (p *Pass) keepText(key string, t textResult) {
+	p.r.mu.Lock()
+	defer p.r.mu.Unlock()
+	p.r.kept.Texts = append(p.r.kept.Texts, keptText{key, t})
 }
 
 // Pass starts one pass.
@@ -82,7 +228,7 @@ func (p *Pass) Counts() (checked, reused int) {
 			reused++
 		}
 	}
-	return checked, reused
+	return checked, reused + p.reused
 }
 
 // recall is compute, unless a value for this content is already stored.
@@ -100,6 +246,7 @@ func recall[V any](p *Pass, table func(*reuseTables) map[string]V, rel, content 
 	}
 	p.docs[rel] = p.docs[rel] || !stored
 	p.r.mu.Lock()
+	p.r.docsUsed = true
 	table(&p.r.kept)[key] = v
 	p.r.mu.Unlock()
 	return v
@@ -173,4 +320,29 @@ func needleDigest(needles []needle) string {
 		h.Write([]byte{'\n'})
 	}
 	return hex.EncodeToString(h.Sum(nil))
+}
+
+// fileMarks is the marks of the test file at path, read only when what r kept
+// is of another size, time or name; false when it cannot be read.
+func (r *Reuse) fileMarks(path, rel string, info fs.FileInfo) ([]TestMark, bool) {
+	var f fileMarks
+	stored := false
+	if r != nil {
+		r.mu.Lock()
+		f, stored = r.old.Files[path]
+		r.mu.Unlock()
+	}
+	if !stored || f.Rel != rel || f.Size != info.Size() || f.MTime != info.ModTime().UnixNano() {
+		b, err := os.ReadFile(path)
+		if err != nil {
+			return nil, false
+		}
+		f = fileMarks{rel, info.Size(), info.ModTime().UnixNano(), ParseTestMarks(rel, string(b))}
+	}
+	if r != nil {
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		r.scanned, r.kept.Files[path] = true, f
+	}
+	return f.Marks, true
 }
