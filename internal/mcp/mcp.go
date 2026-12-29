@@ -154,9 +154,11 @@ type showArgs struct {
 }
 
 type contextArgs struct {
-	ID     string `json:"id" jsonschema:"feature, epic, task or bug id, e.g. F-0363, T-0017"`
-	Budget *int   `json:"budget,omitempty" jsonschema:"ceiling in estimated tokens, 1 to 200000 (default 8000)"`
-	All    bool   `json:"all,omitempty" jsonschema:"also the notes the package leaves out because delivered cards called them noise (listed in left_out)"`
+	ID     string   `json:"id,omitempty" jsonschema:"feature, epic, task or bug id, e.g. F-0363, T-0017; give it or about, never both"`
+	About  []string `json:"about,omitempty" jsonschema:"before a card exists, 2 to 4 short questions: what the base knows about them"`
+	File   []string `json:"file,omitempty" jsonschema:"with about, files of the project whose notes to add"`
+	Budget *int     `json:"budget,omitempty" jsonschema:"ceiling in estimated tokens, 1 to 200000 (default 8000)"`
+	All    bool     `json:"all,omitempty" jsonschema:"also the notes the package leaves out: those delivered cards called noise (listed in left_out) and, with file, those a check covers"`
 }
 
 type askArgs struct {
@@ -227,6 +229,41 @@ func NewServer(version string, exec Exec, write bool) *sdk.Server {
 	return s
 }
 
+// contextArgv is the command of the context tool: the package of one card, or
+// of some questions. A value goes glued to its flag, so it never reads as one.
+func contextArgv(in contextArgs) ([]string, error) {
+	var args []string
+	switch {
+	case in.ID != "" && len(in.About) > 0, in.ID == "" && len(in.About) == 0:
+		return nil, fmt.Errorf("give exactly one of id and about: %w", ErrBadArgument)
+	case len(in.About) == 0 && len(in.File) > 0:
+		return nil, fmt.Errorf("file only goes with about: %w", ErrBadArgument)
+	case len(in.About) == 0:
+		if !idRe.MatchString(in.ID) {
+			return nil, fmt.Errorf("id %q is not a cerne id (e.g. T-0017): %w", in.ID, ErrBadArgument)
+		}
+		args = []string{"context", in.ID, "--json"}
+	default:
+		args = []string{"context", "--json"}
+		for _, q := range in.About {
+			args = append(args, "--about="+q)
+		}
+		for _, f := range in.File {
+			args = append(args, "--file="+f)
+		}
+	}
+	if in.Budget != nil {
+		if *in.Budget < 1 || *in.Budget > 200000 {
+			return nil, fmt.Errorf("budget %d is outside 1..200000: %w", *in.Budget, ErrBadArgument)
+		}
+		args = append(args, "--budget", strconv.Itoa(*in.Budget))
+	}
+	if in.All {
+		args = append(args, "--all")
+	}
+	return args, nil
+}
+
 // addProjectTools registers the reading tools, and with write the recording
 // ones, on s. A tool already there (the guide) is replaced.
 func addProjectTools(s *sdk.Server, exec Exec, write bool) {
@@ -289,28 +326,13 @@ func addProjectTools(s *sdk.Server, exec Exec, write bool) {
 			}
 			return []string{"show", in.ID, "--json"}, nil
 		})
-	add(s, g, exec, "context", "The task package: a feature's stage document whole with its errata, its epic, and the notes, decisions and sources that inform it (the linked notes and decisions with their body and errata, the rest as id, title and one-line gist), within a token budget. Linked bases add `linked`, one note of each, up to five. Start a task here.",
+	add(s, g, exec, "context", "The task package: a feature's stage document whole with its errata, its epic, and the notes, decisions and sources that inform it (the linked notes and decisions with their body and errata, the rest as id, title and one-line gist), within a token budget. Linked bases add `linked`, one note of each, up to five. Start a task here. With about instead of id, before a card exists: the notes, decisions and runbooks in force that answer each question, up to three delivered cards like them, and what nothing answers.",
 		func(p map[string]*jsonschema.Schema) {
 			p["id"].Pattern = idPattern
 			p["budget"].Type, p["budget"].Types = "integer", nil
 			p["budget"].Minimum, p["budget"].Maximum = jsonschema.Ptr(1.0), jsonschema.Ptr(200000.0)
 		},
-		func(in contextArgs) ([]string, error) {
-			if !idRe.MatchString(in.ID) {
-				return nil, fmt.Errorf("id %q is not a cerne id (e.g. T-0017): %w", in.ID, ErrBadArgument)
-			}
-			args := []string{"context", in.ID, "--json"}
-			if in.Budget != nil {
-				if *in.Budget < 1 || *in.Budget > 200000 {
-					return nil, fmt.Errorf("budget %d is outside 1..200000: %w", *in.Budget, ErrBadArgument)
-				}
-				args = append(args, "--budget", strconv.Itoa(*in.Budget))
-			}
-			if in.All {
-				args = append(args, "--all")
-			}
-			return args, nil
-		})
+		contextArgv)
 	add(s, g, exec, "ask", "Retrieve the sources that answer a question, ranked, with snippets. Makes no LLM call: you answer from the sources.",
 		func(p map[string]*jsonschema.Schema) { p["question"].MinLength = jsonschema.Ptr(1) },
 		func(in askArgs) ([]string, error) {
