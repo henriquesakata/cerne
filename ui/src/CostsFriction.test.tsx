@@ -129,7 +129,7 @@ describe('Custos — atrito do cerne do detalhe (F-0689)', () => {
     )
     render(<CostDetailPage id="F-0001" />)
     const sec = await block()
-    const term = (name: string) => within(sec).getByText(name).closest('div') as HTMLElement
+    const term = (name: string) => within(sec).getByText(name, { selector: 'dt' }).closest('div') as HTMLElement
     expect(term('Chamadas')).toHaveTextContent('40')
     expect(term('Falhas')).toHaveTextContent('12')
     const classes = within(sec).getByRole('table', { name: 'Falhas por classe' })
@@ -276,17 +276,21 @@ describe('Custos — tempo e tamanho por comando do cerne (F-0781)', () => {
       by_command: {
         show: { calls: 3, ms: 900, bytes: 2048 },
         lint: { calls: 1, ms: 12500, bytes: 82944 },
+        cost: { calls: 1, ms: 95400, bytes: 1024 },
+        push: { calls: 1, ms: 71300, bytes: 1024 },
         status: { calls: 1 },
       },
-      total: { ms: 13400, bytes: 84992 },
+      total: { ms: 180100, bytes: 87040 },
       unmeasured: 1,
     })
     expect(cells(within(sec).getByRole('table', { name: 'Tempo e tamanho por comando' }))).toEqual([
       ['Comando', 'Chamadas', 'Tempo', 'Tamanho'],
-      ['lint', '1', '12,5 s', '81 KB'],
-      ['show', '3', '900 ms', '2 KB'],
+      ['cost', '1', '1min 35s', '1 KB'],
+      ['push', '1', '1min 11s', '1 KB'],
+      ['lint', '1', '12,5s', '81 KB'],
+      ['show', '3', '900ms', '2 KB'],
       ['status', '1', 'sem medida', 'sem medida'],
-      ['Total', '5', '13,4 s', '83 KB'],
+      ['Total', '7', '3min', '85 KB'],
     ])
     expect(sec).toHaveTextContent('1 chamada sem medida ficou de fora dos totais.')
     expect(sec).toHaveTextContent(/o que o comando escreveu/)

@@ -651,8 +651,12 @@ function CerneTime({ c }: { c: NonNullable<CostDetail['report']['cerne']> }) {
   const cells = (calls: number, x?: { ms?: number; bytes?: number }) => (
     <>
       <td className="num">{num(calls)}</td>
-      <td className="num">{x?.ms === undefined ? t.costs.notMeasured : fmtMs(x.ms, lang)}</td>
-      <td className="num">{x?.ms === undefined ? t.costs.notMeasured : fmtBytes(x.bytes ?? 0, lang)}</td>
+      <td className={x?.ms === undefined ? 'num costs-unmeasured' : 'num'}>
+        {x?.ms === undefined ? t.costs.notMeasured : fmtMs(x.ms, lang)}
+      </td>
+      <td className={x?.ms === undefined ? 'num costs-unmeasured' : 'num'}>
+        {x?.ms === undefined ? t.costs.notMeasured : fmtBytes(x.bytes ?? 0, lang)}
+      </td>
     </>
   )
   return (

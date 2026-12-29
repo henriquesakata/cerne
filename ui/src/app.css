@@ -2957,6 +2957,8 @@ details.backlinks-section > summary .backlinks-title { margin: 0; }
 .costs tbody tr:first-child > * { border-top: 0; }
 .costs tbody th { font-weight: 600; }
 .costs .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* Words, not a figure: they wrap, so the size column fits a phone (F-0781). */
+.costs .costs-unmeasured { white-space: normal; color: var(--muted); }
 /* .costs na frente: o .dash-process td (0,1,1) também pinta border-top. */
 .costs .costs-total > * { border-top: 1px solid var(--border-strong); font-weight: 600; }
 
