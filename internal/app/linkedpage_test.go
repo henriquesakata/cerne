@@ -3,12 +3,14 @@ package app
 import (
 	"errors"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
 
 	"github.com/henriquesakata/cerne/internal/domain"
+	"github.com/henriquesakata/cerne/internal/gitback"
 	"github.com/henriquesakata/cerne/internal/project"
 	"github.com/henriquesakata/cerne/internal/store"
 )
@@ -199,4 +201,26 @@ func TestLinkedCitingDocs(t *testing.T) {
 	if err != nil || !slices.Equal(got, []string{"content/notes/N-0001.md"}) {
 		t.Fatalf("CitingDocs = %v, %v", got, err)
 	}
+}
+
+// F-0768 crit. 6: a retry that did not try, or that found no branch, says so:
+// only the text of the error loses the user of the address.
+func TestLinkedRefreshNamedKeepsWhatFailed(t *testing.T) {
+	o := newLinkedOwner(t, "a")
+	dir := linkedReader(t, o.base("plat"))
+	refresh(t, dir, o.base("plat"))
+	copyDir, err := baseDir(dir, o.base("plat"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := gitback.WithLock(filepath.Join(copyDir, "lock"), func() error {
+		wantRefusal(t, RefreshNamedBase(dir, "plat"), "busy", "")
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := exec.Command("git", "--git-dir", o.origin, "update-ref", "-d", "refs/heads/main").CombinedOutput(); err != nil {
+		t.Fatalf("update-ref: %s %v", out, err)
+	}
+	wantRefusal(t, RefreshNamedBase(dir, "plat"), "not_a_backend", "backend")
 }

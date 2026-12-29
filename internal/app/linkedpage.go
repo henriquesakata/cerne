@@ -50,6 +50,16 @@ type listError struct{ error }
 
 func (e *listError) Unwrap() error { return e.error }
 
+// reworded is an error in other words: it still is what it wraps.
+type reworded struct {
+	err  error
+	text string
+}
+
+func (e *reworded) Error() string { return e.text }
+
+func (e *reworded) Unwrap() error { return e.err }
+
 // ViewBases is the bases the project at projDir links, in order of priority. A
 // list the registry refuses is an error.
 func ViewBases(projDir string) ([]BaseView, error) {
@@ -210,7 +220,7 @@ func RefreshNamedBase(projDir, name string) error {
 	for _, lb := range list {
 		if lb.Name == name {
 			if err := RefreshBase(projDir, lb); err != nil {
-				return &accessError{errors.New(HideAddressUser(err.Error(), lb.Backend))}
+				return &accessError{&reworded{err, HideAddressUser(err.Error(), lb.Backend)}}
 			}
 			return nil
 		}

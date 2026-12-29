@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -11,6 +12,7 @@ import (
 
 	"github.com/henriquesakata/cerne/internal/app"
 	"github.com/henriquesakata/cerne/internal/domain"
+	"github.com/henriquesakata/cerne/internal/gitback"
 	"github.com/henriquesakata/cerne/internal/store"
 )
 
@@ -225,5 +227,30 @@ func TestBasesSettingsViewHasNoAddress(t *testing.T) {
 		if !strings.Contains(rec.Body.String(), "knowledge.bases") || strings.Contains(rec.Body.String(), "host.example") {
 			t.Fatalf("settings view = %s", rec.Body)
 		}
+	}
+}
+
+// F-0768 crit. 6: the retry route answers a locked copy and a deleted branch
+// with their own codes, not as an access that failed.
+func TestBasesRetryCodes(t *testing.T) {
+	h, _, _, base := basesServer(t)
+	callBases(t, h, http.MethodPost, "/api/bases", linkBody("plat", base), http.StatusOK)
+	copies, err := filepath.Glob(filepath.Join(os.Getenv("CERNE_CACHE_DIR"), "linked", "*"))
+	if err != nil || len(copies) != 1 {
+		t.Fatalf("copies = %v %v", copies, err)
+	}
+	if err := gitback.WithLock(filepath.Join(copies[0], "lock"), func() error {
+		if e := callBases(t, h, http.MethodPost, "/api/bases/plat/refresh", `{}`, http.StatusConflict); e.Code != "busy" {
+			t.Errorf("locked = %+v", e)
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := exec.Command("git", "--git-dir", base, "update-ref", "-d", "refs/heads/main").CombinedOutput(); err != nil {
+		t.Fatalf("update-ref: %s %v", out, err)
+	}
+	if e := callBases(t, h, http.MethodPost, "/api/bases/plat/refresh", `{}`, http.StatusUnprocessableEntity); e.Code != "not_a_backend" {
+		t.Errorf("no branch = %+v", e)
 	}
 }
