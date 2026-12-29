@@ -2,8 +2,8 @@
 # SubagentStart hook installed by `cerne hook install` (F-0150). SessionStart
 # does not fire inside subagents, so every subagent would otherwise start blind
 # to cerne; this hook injects the condensed cerne rules plus the live work list
-# via additionalContext at spawn, plus the session's pending channel messages
-# (F-0325, peeked: the parent session still gets them). It degrades silently
+# via additionalContext at spawn, plus the session's task
+# (F-0661). It degrades silently
 # (exit 0, no output) when the cerne binary is absent or the directory is not a
 # cerne project — it must never break a subagent spawn. Tool-managed — do not
 # edit; fix it upstream in internal/hooks/assets/ and re-run
@@ -40,7 +40,7 @@ $channel"
 fi
 
 # The JSON envelope is built in Go (encoding/json): every control character a
-# channel message may carry is escaped, so the envelope is always valid.
+# card title may carry is escaped, so the envelope is always valid.
 # The payload goes by environment so the envelope can log the block's size (F-0668).
 printf '%s' "$ctx" | CERNE_HOOK_PAYLOAD="$payload" cerne hook envelope --event SubagentStart 2>/dev/null || true
 exit 0
