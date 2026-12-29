@@ -148,9 +148,9 @@ type TaskPack struct {
 	// does not list them (PackCut.SkipTextOnly) and the budget cut nothing.
 	TextLeftOut int `json:"text_left_out,omitempty"`
 
-	demand  onDemandSet // what OnDemand counts, recounted at each cut
-	leftWhy string      // whom the notes of LeftOut did not serve, all together
-	textCut int         // what TextLeftOut counted before the budget silenced it
+	demand   onDemandSet // what OnDemand counts, recounted at each cut
+	leftWhy  string      // whom the notes of LeftOut did not serve, all together
+	textOnly bool        // only the card's text brought notes, so the package is not empty
 }
 
 // TaskContext assembles the package of id within budget tokens (<= 0: the
@@ -254,7 +254,7 @@ func (p *TaskPack) setCut(left []store.Note, cut PackCut) {
 		all := len(p.Items)
 		p.Items = slices.DeleteFunc(p.Items, func(it ContextItem) bool { return it.Ring == "d" })
 		p.TextLeftOut = all - len(p.Items)
-		p.textCut = p.TextLeftOut
+		p.textOnly = len(p.Items) == 0 && p.TextLeftOut > 0
 	}
 }
 
@@ -1075,7 +1075,7 @@ func (p TaskPack) Text() string {
 	for _, it := range p.Items {
 		b.WriteString(it.line(p.Compact))
 	}
-	if len(p.Items) == 0 && !p.Compact && len(p.LeftOut) == 0 && p.textCut == 0 {
+	if len(p.Items) == 0 && !p.Compact && len(p.LeftOut) == 0 && !p.textOnly {
 		fmt.Fprintf(&b, "(empty: nothing links to %s, and no active note matches its paths, components or terms)\n", p.ID)
 	}
 	b.WriteString(p.unlistedText())
