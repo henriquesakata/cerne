@@ -538,7 +538,8 @@ func TestLinkedSearchSnippetChain(t *testing.T) {
 // askedLine closes a search that neither the project nor a base covers.
 func askedLine(names string) string {
 	return "Nothing in force covers this question, and this search already asked this project and its linked bases (" + names +
-		"). To try other words, search without --base: one search asks them all.\n"
+		"): --base would only list more of the loosely related. To try other words, put them all in one search without --base, " +
+		"which asks them all; if nothing covers it either, answer that no rule was found.\n"
 }
 
 // twoBases is searchFixture with plat and then web linked.
@@ -686,7 +687,7 @@ func TestLinkedSearchAskedLineGuide(t *testing.T) {
 		t.Fatal(err)
 	}
 	first, _, _ := strings.Cut(strings.TrimPrefix(out, "## "), "\n## ")
-	for _, want := range []string{"already asked this project and its linked bases", "without `--base`", "asks them all"} {
+	for _, want := range []string{"already asked this project and its linked bases", "without `--base`", "asks them all", "put them all in one search"} {
 		if !strings.Contains(first, want) {
 			t.Errorf("the first section misses %q:\n%s", want, first)
 		}

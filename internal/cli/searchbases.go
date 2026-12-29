@@ -161,7 +161,9 @@ func printAskedAll(out io.Writer, query string, quiet bool, bases []app.Base, gr
 		}
 	}
 	if len(asked) > 0 {
-		fmt.Fprintf(out, "Nothing in force covers this question, and this search already asked this project and its linked bases (%s). To try other words, search without --base: one search asks them all.\n", strings.Join(asked, ", "))
+		fmt.Fprintf(out, "Nothing in force covers this question, and this search already asked this project and its linked bases (%s): "+
+			"--base would only list more of the loosely related. To try other words, put them all in one search without --base, "+
+			"which asks them all; if nothing covers it either, answer that no rule was found.\n", strings.Join(asked, ", "))
 	}
 }
 
