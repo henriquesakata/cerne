@@ -262,20 +262,29 @@ func TestAboutPackAsksTheLinkedBases(t *testing.T) {
 }
 
 // F-0774 crit. 2: the delivery of the package, with no card, counts for the
-// note and cuts no card's package.
+// note and cuts no card's package, even beside an unread delivery of a real
+// card in the same group.
 func TestAboutDeliveryCountsForTheNoteAndNoCard(t *testing.T) {
 	cache := t.TempDir()
 	now := time.Now()
+	group := map[string]string{"N-0001": "path:kitchen/mixer.go"}
 	RecordNoteUse(cache, "N-0009", "s0", now.Add(-time.Hour))
 	RecordPackDeliveries(cache, now, "", "s1", []string{"N-0001"}, map[string]string{"N-0001": "about"})
 	if got := NoteDeliveries(cache)["N-0001"].Count; got != 1 {
 		t.Fatalf("count = %d", got)
 	}
+	// Two cards that left a note unread cut it: one with no card must not be
+	// the second of them.
+	RecordPackDeliveries(cache, now, "", "s2", []string{"N-0001"}, group)
+	RecordPackDeliveries(cache, now, "F-0001", "s3", []string{"N-0001"}, group)
 	r := aboutRepo(t)
-	for _, id := range []string{"F-0001", "F-0003"} {
-		if cut := PackNoteCut(cache, r.RepoDir, id, map[string]string{"N-0001": "path:kitchen/mixer.go"}, now); len(cut.Cut) != 0 {
-			t.Fatalf("%s: cut %v", id, cut.Cut)
-		}
+	if cut := PackNoteCut(cache, r.RepoDir, "F-0003", group, now); len(cut.Cut) != 0 {
+		t.Fatalf("cut %v", cut.Cut)
+	}
+	// The group does cut with a second real card, so the fixture can fail.
+	RecordPackDeliveries(cache, now, "F-0002", "s4", []string{"N-0001"}, group)
+	if cut := PackNoteCut(cache, r.RepoDir, "F-0003", group, now); len(cut.Cut) != 1 {
+		t.Fatalf("control: cut %v", cut.Cut)
 	}
 }
 
