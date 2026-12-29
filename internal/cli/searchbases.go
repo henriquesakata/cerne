@@ -99,9 +99,12 @@ func runSearchBase(cmd *cobra.Command, repoDir string, bases []app.Base, notices
 			Bases []baseGroupJSON `json:"bases"`
 		}{append([]baseGroupJSON{}, baseGroupsJSON(groups, query)...)})
 	}
-	io.WriteString(out, baseBlocks(groups, query, details))
+	io.WriteString(out, baseBlocks(groups, query, details, true))
 	if n == 0 {
 		fmt.Fprintf(out, "Nothing in force in %s matches \"%s\".\n", name, query)
+	}
+	if !isIDQuery(query) && !slices.ContainsFunc(groups, func(g app.BaseGroup) bool { return g.Covers }) {
+		fmt.Fprintf(out, "The same search without --base asks this project and every linked base at once: %s\n", searchCommand("", query))
 	}
 	return nil
 }
@@ -143,8 +146,37 @@ func splitGroups(groups []app.BaseGroup, projectCovers bool) (before, after []ap
 	return before, after
 }
 
+// printAskedAll closes a search nothing covers by naming who it asked
+// (F-0790). quiet is a search that has no such line: --json, --per-doc and
+// --history, which ask no base, and one the project covers.
+func printAskedAll(out io.Writer, query string, quiet bool, bases []app.Base, groups []app.BaseGroup) {
+	if quiet || isIDQuery(query) || slices.ContainsFunc(groups, func(g app.BaseGroup) bool { return g.Covers }) {
+		return
+	}
+	// A base with nothing to show has no group, so the names are the bases'.
+	var asked []string
+	for _, b := range bases {
+		if !slices.ContainsFunc(groups, func(g app.BaseGroup) bool { return g.Base == b.Name && g.Failed }) {
+			asked = append(asked, b.Name)
+		}
+	}
+	if len(asked) > 0 {
+		fmt.Fprintf(out, "Nothing in force covers this question, and this search already asked this project and its linked bases (%s): "+
+			"--base would only list more of the loosely related. To try other words, put them all in one search without --base, "+
+			"which asks them all; if nothing covers it either, answer that no rule was found.\n", strings.Join(asked, ", "))
+	}
+}
+
+// isIDQuery is whether the query looks up an id, of this project or of a base.
+func isIDQuery(query string) bool {
+	_, _, qualified := domain.SplitQualifiedID(query)
+	return qualified || entityID.MatchString(strings.ToUpper(strings.TrimSpace(query)))
+}
+
 // baseBlocks is the groups as text, a blank line between two; "" with none.
-func baseBlocks(groups []app.BaseGroup, query string, details bool) string {
+// alone is a search of one base: only there, or on a group that covers the
+// question, is what was left out listed with a command (F-0790).
+func baseBlocks(groups []app.BaseGroup, query string, details, alone bool) string {
 	var blocks []string
 	for _, g := range groups {
 		var b strings.Builder
@@ -177,19 +209,26 @@ func baseBlocks(groups []app.BaseGroup, query string, details bool) string {
 			default:
 				what = "loosely related in"
 			}
-			fmt.Fprintf(&b, "%d %s %s: %s\n", g.Left, what, g.Base, baseCommand(g.Base, query))
+			fmt.Fprintf(&b, "%d %s %s", g.Left, what, g.Base)
+			if alone || g.Covers {
+				fmt.Fprintf(&b, ": %s", baseCommand(g.Base, query))
+			}
+			fmt.Fprintln(&b)
 		}
 		blocks = append(blocks, b.String())
 	}
 	return strings.Join(blocks, "\n")
 }
 
-// baseCommand lists a base's whole group; quoted to run as printed.
-func baseCommand(name, query string) string {
+// baseCommand lists a base's whole group.
+func baseCommand(name, query string) string { return searchCommand(" --base "+name, query) }
+
+// searchCommand is the search of query with flags, quoted to run as printed.
+func searchCommand(flags, query string) string {
 	if strings.HasPrefix(query, "-") {
-		return "cerne search --base " + name + " -- " + app.QuoteArg(query)
+		flags += " --"
 	}
-	return "cerne search --base " + name + " " + app.QuoteArg(query)
+	return "cerne search" + flags + " " + app.QuoteArg(query)
 }
 
 // baseGroupJSON is the --json shape of a base's group.

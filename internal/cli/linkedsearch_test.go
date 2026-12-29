@@ -82,7 +82,8 @@ func TestLinkedSearchFourCases(t *testing.T) {
 	if out := reader.ok(t, "search", "invoice number format"); strings.Contains(out, "plat") {
 		t.Errorf("a base with no answer is named:\n%s", out)
 	}
-	if out := reader.ok(t, "search", "kubernetes"); strings.Contains(out, "plat") || !strings.Contains(out, `Nothing found for "kubernetes".`) {
+	// F-0790 crit. 1: the closing line names plat as asked; still no group of it.
+	if out := reader.ok(t, "search", "kubernetes"); strings.Contains(out, "plat:") || strings.Contains(out, "In plat") || !strings.Contains(out, `Nothing found for "kubernetes".`) {
 		t.Errorf("none:\n%s", out)
 	}
 	// A base that only touches the question comes after the project.
@@ -98,9 +99,15 @@ func TestLinkedSearchLeftOutCommandRuns(t *testing.T) {
 		"deploy window", "retry queue", "night batch", "backup policy", "release notes")
 	query := `cpf field's "mask" $HOME`
 	out := reader.ok(t, "search", query)
-	m := regexp.MustCompile(`(?m)^1 more in plat: (cerne search .*)$`).FindStringSubmatch(out)
-	if m == nil || strings.Count(out, "plat:N-") != 3 {
+	// F-0790 crit. 3 changes crit. 2 of F-0764: this question is only loosely
+	// related to the group, so the text counts what is left and the command to
+	// run comes from the --json, which keeps it.
+	m := regexp.MustCompile(`"command": (".*")`).FindStringSubmatch(reader.ok(t, "search", query, "--json"))
+	if m == nil || !strings.Contains(out, "\n1 more in plat\n") || strings.Count(out, "plat:N-") != 3 {
 		t.Fatalf("summary:\n%s", out)
+	}
+	if err := json.Unmarshal([]byte(m[1]), &m[1]); err != nil {
+		t.Fatal(err)
 	}
 	raw, err := exec.Command("sh", "-c", `printf '%s\0' `+strings.TrimPrefix(m[1], "cerne ")).Output()
 	if err != nil {
@@ -306,7 +313,9 @@ func TestLinkedSearchCountsMatchTheirCommands(t *testing.T) {
 		other.notes(t, slices.Concat(matching, filler)...)
 		reader.ok(t, "backend", "link", name, other.origin)
 	}
-	left := regexp.MustCompile(`(?m)^(\d+) (?:more|in force|loosely related) in (\S+): cerne (search .*)$`)
+	// F-0790 crit. 3 changes crit. 2 of F-0764: a loosely related group counts
+	// without printing the command; the one to run is then the --json's.
+	left := regexp.MustCompile(`(?m)^(\d+) (?:more|in force|loosely related) in ([a-z]+)(?:: cerne (search .*))?$`)
 	for _, query := range []string{"F-0042", "cpf field mask", `cpf field's "mask" $HOME`, "-cpf field mask"} {
 		// --dir goes before the "--" a question starting with "-" needs.
 		search := func(args ...string) string {
@@ -323,6 +332,9 @@ func TestLinkedSearchCountsMatchTheirCommands(t *testing.T) {
 			t.Errorf("%q: %d left-out lines, want one per base:\n%s", query, len(found), out)
 		}
 		for _, m := range found {
+			if m[3] == "" {
+				m[3] = strings.TrimPrefix(baseCommand(m[2], query), "cerne ")
+			}
 			raw, err := exec.Command("sh", "-c", `printf '%s\0' `+m[3]).Output()
 			if err != nil {
 				t.Fatalf("sh %q: %v", m[3], err)
@@ -519,6 +531,199 @@ func TestLinkedSearchSnippetChain(t *testing.T) {
 		_, snippet, _ := strings.Cut(out, "\n  # ")
 		if !strings.Contains(snippet, "plat:ops:N-0002") {
 			t.Errorf("%q:\n%s", query, out)
+		}
+	}
+}
+
+// askedLine closes a search that neither the project nor a base covers.
+func askedLine(names string) string {
+	return "Nothing in force covers this question, and this search already asked this project and its linked bases (" + names +
+		"): --base would only list more of the loosely related. To try other words, put them all in one search without --base, " +
+		"which asks them all; if nothing covers it either, answer that no rule was found.\n"
+}
+
+// twoBases is searchFixture with plat and then web linked.
+func twoBases(t *testing.T) (reader, web linkedProj) {
+	t.Helper()
+	reader, _ = searchFixture(t, []string{"invoice number format"}, "cpf field mask rule")
+	web = newLinkedProj(t, "web", "seed")
+	web.notes(t, "deploy window freeze")
+	reader.ok(t, "backend", "link", "web", web.origin)
+	reader.ok(t, "pull")
+	return reader, web
+}
+
+// F-0790 crit. 1: a question nothing covers ends by naming every base it
+// asked, one with nothing to show included.
+func TestLinkedSearchSaysWhoWasAsked(t *testing.T) {
+	reader, _ := twoBases(t)
+	for _, args := range [][]string{
+		{"search", "cpf field zebra"}, {"search", "cpf field zebra", "--details"}, // plat only touches it, web holds nothing
+		{"search", "quokka"}, {"search", "quokka", "--details"}, // nothing anywhere
+		{"search", "invoice number zebra"}, // the project only touches it
+	} {
+		if out := reader.ok(t, args...); !strings.HasSuffix(out, "\n"+askedLine("plat, web")) || strings.Count(out, "already asked") != 1 {
+			t.Errorf("%v:\n%s", args, out)
+		}
+	}
+	// The line comes after what --details closes with.
+	reader.notes(t, "invoice number format", "cpf field zebra of old")
+	reader.ok(t, "note", "retire", "N-0002", "--reason", "gone")
+	out := reader.ok(t, "search", "cpf field zebra", "--details")
+	inOrder(t, out, "abandoned result left out", askedLine("plat, web"))
+}
+
+// F-0790 crit. 2: a base that was not consulted is not named as consulted,
+// and keeps its own notice.
+func TestLinkedSearchAskedLineLeavesOutTheUnread(t *testing.T) {
+	reader, _ := twoBases(t)
+	bases, _ := app.OpenBases(reader.dir)
+	if err := os.Remove(bases[1].IndexPath); err != nil {
+		t.Fatal(err)
+	}
+	out := reader.ok(t, "search", "quokka")
+	if !strings.HasSuffix(out, askedLine("plat")) || !strings.Contains(out, "base web was not consulted") {
+		t.Errorf("web has no copy:\n%s", out)
+	}
+	if err := os.Remove(bases[0].IndexPath); err != nil {
+		t.Fatal(err)
+	}
+	out = reader.ok(t, "search", "quokka")
+	if strings.Contains(out, "already asked") || strings.Count(out, "was not consulted") != 2 {
+		t.Errorf("no base has a copy:\n%s", out)
+	}
+}
+
+// F-0790 crit. 5: no line when somebody covers the question, on a search by
+// id, or with a flag that does not ask the bases.
+func TestLinkedSearchNoAskedLine(t *testing.T) {
+	reader, _ := twoBases(t)
+	for _, args := range [][]string{
+		{"search", "invoice number format"}, {"search", "invoice number format", "--details"},
+		{"search", "cpf field mask"}, {"search", "cpf field mask", "--details"},
+		{"search", "F-0764"}, {"search", "f-0764", "--details"}, {"search", "outra:N-0001"}, {"search", "plat:N-0009"},
+		{"search", "quokka", "--per-doc"}, {"search", "quokka", "--history"}, {"search", "quokka", "--works"},
+	} {
+		if out := reader.ok(t, args...); strings.Contains(out, "already asked") {
+			t.Errorf("%v:\n%s", args, out)
+		}
+	}
+}
+
+// F-0790 crit. 7: the --json does not change.
+func TestLinkedSearchAskedLineNotInJSON(t *testing.T) {
+	reader, _ := twoBases(t)
+	for _, args := range [][]string{{"search", "quokka", "--json"}, {"search", "cpf field zebra", "--json"}} {
+		out := reader.ok(t, args...)
+		if !json.Valid([]byte(out)) || strings.Contains(out, "already asked") || strings.Contains(out, `"base": "web"`) {
+			t.Errorf("%v:\n%s", args, out)
+		}
+	}
+}
+
+// F-0790 crit. 3: in a search of the project, a group that does not cover the
+// question counts what it left out without the command that lists it; one
+// that covers keeps the command.
+func TestLinkedSearchLooseGroupHasNoCommand(t *testing.T) {
+	matching := []string{"cpf field mask one", "cpf field mask two", "cpf field mask three", "cpf field mask four",
+		"deploy window", "retry queue", "night batch", "backup policy", "release notes"}
+	reader, _ := searchFixture(t, []string{"invoice number format"}, matching...)
+	for _, args := range [][]string{{"search", "cpf field zebra"}, {"search", "cpf field zebra", "--details"}} {
+		out := reader.ok(t, args...)
+		if !strings.Contains(out, "In plat, loosely related:") || !strings.Contains(out, "\n1 more in plat\n") || strings.Contains(out, "--base plat") {
+			t.Errorf("%v:\n%s", args, out)
+		}
+	}
+	if out := reader.ok(t, "search", "cpf field mask"); !strings.Contains(out, "\n1 more in plat: cerne search --base plat 'cpf field mask'\n") {
+		t.Errorf("the group that covers lost its command:\n%s", out)
+	}
+	if out := reader.ok(t, "search", "cpf field zebra", "--base", "plat", "--limit", "2"); !strings.Contains(out, "2 more in plat: cerne search --base plat ") {
+		t.Errorf("--base with --limit:\n%s", out)
+	}
+	// With no place left in the answer, the group is only its count.
+	for _, name := range []string{"web", "ops"} {
+		other := newLinkedProj(t, name, "seed")
+		other.notes(t, matching...)
+		reader.ok(t, "backend", "link", name, other.origin)
+	}
+	if out := reader.ok(t, "search", "cpf field zebra"); !strings.HasSuffix(strings.SplitAfter(out, "loosely related in ops")[0], "\n4 loosely related in ops") || strings.Contains(out, "--base ops") {
+		t.Errorf("no place left:\n%s", out)
+	}
+	// crit. 7: the --json keeps the command.
+	if out := reader.ok(t, "search", "cpf field zebra", "--json"); !strings.Contains(out, `"command": "cerne search --base plat 'cpf field zebra'"`) {
+		t.Errorf("--json lost the command:\n%s", out)
+	}
+}
+
+// F-0790 crit. 4: a search of one base that finds nothing covering it points
+// at the search that asks everyone; a search by id does not.
+func TestLinkedSearchBaseAloneHint(t *testing.T) {
+	reader, _ := searchFixture(t, []string{"invoice number format"}, "cpf field mask rule")
+	const hint = "The same search without --base asks this project and every linked base at once: cerne search "
+	for query, quoted := range map[string]string{
+		"quokka":          `'quokka'`,          // nothing
+		"cpf field zebra": `'cpf field zebra'`, // only touched
+		"-quokka":         `-- '-quokka'`,
+	} {
+		out, err := execCerne(t, "search", "--dir", reader.dir, "--base", "plat", "--", query)
+		if err != nil || !strings.HasSuffix(out, "\n"+hint+quoted+"\n") || strings.Contains(out, "already asked") {
+			t.Errorf("%q: %v\n%s", query, err, out)
+		}
+	}
+	for _, args := range [][]string{
+		{"search", "cpf field mask", "--base", "plat"}, {"search", "plat:N-0009"}, {"search", "plat:N-0001"},
+		{"search", "N-0009", "--base", "plat"}, {"search", "quokka", "--base", "plat", "--json"},
+	} {
+		if out := reader.ok(t, args...); strings.Contains(out, "without --base") {
+			t.Errorf("%v:\n%s", args, out)
+		}
+	}
+}
+
+// F-0790 crit. 9: the guide explains the closing line and when to use --base.
+func TestLinkedSearchAskedLineGuide(t *testing.T) {
+	out, err := execCerne(t, "guide", "cerne search says this search already asked this project and its linked bases, should I use --base")
+	if err != nil {
+		t.Fatal(err)
+	}
+	first, _, _ := strings.Cut(strings.TrimPrefix(out, "## "), "\n## ")
+	for _, want := range []string{"already asked this project and its linked bases", "without `--base`", "asks them all", "put them all in one search"} {
+		if !strings.Contains(first, want) {
+			t.Errorf("the first section misses %q:\n%s", want, first)
+		}
+	}
+}
+
+// F-0790 crit. 7, 8: the MCP search tool says it with the command's text, and
+// the question is still a gap.
+func TestMCP_LinkedSearchAskedLine(t *testing.T) {
+	reader, _ := searchFixture(t, []string{"invoice number format"}, "cpf field mask rule")
+	cs, _, stop := startMCP(t, reader.dir)
+	if got := callTool(t, cs, "search", map[string]any{"query": "quokka"}); !strings.HasSuffix(got, askedLine("plat")) {
+		t.Errorf("search:\n%s", got)
+	}
+	if got := callTool(t, cs, "search", map[string]any{"query": "yak", "base": "plat"}); !strings.Contains(got, "without --base") {
+		t.Errorf("search of a base:\n%s", got)
+	}
+	if err := stop(); err != nil {
+		t.Fatal(err)
+	}
+	if out := reader.ok(t, "gaps"); !strings.Contains(out, "quokka") || !strings.Contains(out, "yak") {
+		t.Errorf("gaps:\n%s", out)
+	}
+}
+
+// F-0790 crit. 6: with no linked base a question nothing answers prints what
+// it printed before, byte for byte.
+func TestLinkedSearchNoBasesNoAskedLine(t *testing.T) {
+	t.Setenv("CERNE_ACTOR", "")
+	t.Setenv("CERNE_CONFIG_DIR", t.TempDir())
+	t.Setenv("CERNE_CACHE_DIR", t.TempDir())
+	bare := newLinkedProj(t, "bare", "rule")
+	bare.ok(t, "search", "rule") // builds the index, which says so once
+	for _, args := range [][]string{{"search", "quokka"}, {"search", "quokka", "--details"}} {
+		if out := bare.ok(t, args...); out != "Nothing found for \"quokka\".\n" {
+			t.Errorf("%v: %q", args, out)
 		}
 	}
 }
