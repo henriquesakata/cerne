@@ -54,6 +54,7 @@ func TestHookStopCheckRemindsFeatureProgress(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("SaveFeature: %v", err)
 	}
+	writeDoc(t, repoDir, "F-0042", "plan.md", "## Estratégia\n\nFazer.\n") // only a card with a plan is sent to it (F-0779)
 	cacheDir := filepath.Dir(repoDir)
 	if err := app.BindSession(cacheDir, "sess-stop-f", "F-0042"); err != nil {
 		t.Fatalf("BindSession: %v", err)
@@ -190,6 +191,7 @@ func TestHookStopCheckHarvestsCost(t *testing.T) {
 	if err := store.SaveFeature(repoDir, store.Feature{ID: "F-0042", Title: "coisa", State: domain.StateInDevelopment, CreatedAt: now, UpdatedAt: now}); err != nil {
 		t.Fatal(err)
 	}
+	writeDoc(t, repoDir, "F-0042", "plan.md", "## Estratégia\n\nFazer.\n") // only a card with a plan is sent to it (F-0779)
 	cacheDir := filepath.Dir(repoDir)
 	root := t.TempDir()
 	t.Setenv("CLAUDE_CONFIG_DIR", root)

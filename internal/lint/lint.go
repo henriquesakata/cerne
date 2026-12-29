@@ -415,7 +415,7 @@ func incompleteDocFindings(repoDir string, features []store.Feature, decisions [
 				}
 			}
 		} else {
-			missing = doccheck.MissingSections(data, kind, docsLang)
+			missing = missingSections(repoDir, rel, data, kind, docsLang)
 		}
 		if len(missing) > 0 {
 			findings = append(findings, Finding{
@@ -1891,7 +1891,7 @@ func gateFindings(repoDir string, features []store.Feature) ([]Finding, error) {
 		default:
 			continue
 		}
-		if domain.CheckGate(f.ID, domain.ActionStart, domain.DocSet{HasPlan: false}) == nil {
+		if domain.CheckGate(f.ID, domain.ActionStart, domain.DocSet{Light: LightCard(repoDir, f.ID)}) == nil {
 			required = removeDoc(required, "plan.md")
 		}
 		for _, doc := range required {

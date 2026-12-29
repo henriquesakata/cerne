@@ -376,3 +376,46 @@ func TestOwnedCountsSkipDowngraded(t *testing.T) {
 		t.Fatalf("person = %d, want 2 (stale-pending counts, downgraded does not)", got)
 	}
 }
+
+// F-0783 crit. 3, 5: with 10 or more notes without a condition cerne next
+// suggests the pass; below that the reach of the notes stays out of the queue.
+func TestNextDosesNotesWithoutCondition(t *testing.T) {
+	projDir, _, repoDir := setupProject(t)
+	at := time.Now().UTC()
+	save := func(i int) {
+		n := store.Note{ID: fmt.Sprintf("N-%04d", i), Title: fmt.Sprintf("nota %d", i), State: domain.NoteActive,
+			Components: []string{"x"}, CreatedAt: at, UpdatedAt: at}
+		if err := store.SaveNote(repoDir, n); err != nil {
+			t.Fatal(err)
+		}
+	}
+	next := func(flag ...string) string {
+		out, err := execCerne(t, append(append([]string{"next"}, flag...), "--dir", projDir)...)
+		if err != nil {
+			t.Fatalf("next %v: %v", flag, err)
+		}
+		return out
+	}
+	for i := range 9 {
+		save(i + 1)
+	}
+	for _, flag := range [][]string{nil, {"--all"}} {
+		if out := next(flag...); strings.Contains(out, "NOTE-UNREACHABLE") {
+			t.Errorf("9 notes, %v: the line is in the queue:\n%s", flag, out)
+		}
+	}
+	save(10)
+	out := next()
+	line := ""
+	for _, l := range strings.Split(out, "\n") {
+		if strings.Contains(l, "NOTE-UNREACHABLE") {
+			line = l
+		}
+	}
+	if !strings.HasSuffix(line, " → cerne dream --notes") {
+		t.Errorf("10 notes: line %q in:\n%s", line, out)
+	}
+	if out := next("--all"); !strings.Contains(out, "10 of 10 active notes have no condition") {
+		t.Errorf("--all lacks the line:\n%s", out)
+	}
+}

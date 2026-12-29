@@ -82,6 +82,15 @@ var (
 	supersedeOk = regexp.MustCompile(`<!-- lint:ok-superseded ([A-Z]{1,2}-\d+) -->`)
 )
 
+// noteReachDose is the command of note-unreachable: the pass when the Fix is
+// that one, else the link of one note.
+func noteReachDose(fix string) string {
+	if fix == lint.NoteReachPass {
+		return lint.NoteReachPass
+	}
+	return "cerne note link <id> --informs <F-…>"
+}
+
 // kindOf names the command group of an entity; "" when the id is of another one.
 func kindOf(id string) string {
 	if domain.IsFeatureID(id) {
@@ -161,7 +170,7 @@ func doseCommand(f lint.Finding, state domain.FeatureState) string {
 		return "cerne tags"
 	case lint.RuleNoteUnreachable:
 		if f.Fix != "" {
-			return "cerne note link <id> --informs <F-…>"
+			return noteReachDose(f.Fix)
 		}
 	case lint.RuleNoteUndelivered:
 		if f.Fix != "" {

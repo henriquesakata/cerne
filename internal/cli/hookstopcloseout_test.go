@@ -101,6 +101,6 @@ func checkFeatureText(t *testing.T, id string) {
 	run, _ := closeoutStop(t, id, "sess-"+id)
 	// F-0771: with nothing sent the generic request gives way to what is missing.
 	wantParts(t, run(""), "cerne: feature "+id+" is in development as this turn ends. Before stopping, this is still pending:",
-		"result.md was not sent by this session: reflect finished tasks in plan.md, accumulate the evidence in it and run `cerne sync`",
+		"result.md was not sent by this session: accumulate the evidence in it and run `cerne sync`",
 		"result document required", "The board should show real progress, not the last session's snapshot.")
 }

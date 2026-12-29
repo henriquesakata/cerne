@@ -131,7 +131,8 @@ func specOf(repoDir, id string) []byte {
 // inherited one owes none while its parent names a bar (why says when it does
 // not); a named one owes a round — and so does a parent whose tasks inherit
 // its bar. strict then means an exemption written in the result does not
-// count. Every other feature is read by its result alone, as before.
+// count. So is a light card with an exempt bar owed nothing (F-0779). Every
+// other feature is read by its result alone, as before.
 func specBarRule(repoDir string, f store.Feature, features []store.Feature) (skip, strict bool, why string) {
 	spec := specOf(repoDir, f.ID)
 	if strings.HasPrefix(f.ID, "T-") {
@@ -165,7 +166,10 @@ func specBarRule(repoDir string, f store.Feature, features []store.Feature) (ski
 			strict = true
 		}
 	}
-	return false, strict, ""
+	// A light card whose bar has no round to run owes no record (F-0779): its
+	// result is born without the section.
+	skip = !strict && lightExempt(repoDir, f.ID)
+	return skip, strict, ""
 }
 
 // cardGauntletFinding is the record one card owes, shared by the lint loop and

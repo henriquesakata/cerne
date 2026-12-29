@@ -3640,6 +3640,8 @@ details.backlinks-section > summary .backlinks-title { margin: 0; }
 
 /* O resto do botão vem do controle-base da página (B-0064). */
 .doc-edit-toggle { position: absolute; top: 0.4rem; right: 0; }
+/* Sem "Atualizado há …" acima, o texto de documento vazio divide a linha com o botão. */
+.doc-edit-toggle + p { padding-right: 5rem; }
 
 /* "Atualizado há …" — discreto, no topo da visualização, sem encostar no
    botão Editar (que flutua à direita). */

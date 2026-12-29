@@ -96,7 +96,10 @@ func AcceptQueue(repoDir string) ([]AcceptRow, error) {
 		}
 		result, _ := os.ReadFile(filepath.Join(repoDir, "content", "features", f.ID, "result.md")) // missing result: every field is NotInformed
 		row := summarizeResult(result)
-		if row.Gauntlet == NotInformed && criticOnlyCard(repoDir, f.ID) {
+		switch {
+		case lint.OwesNoRecord(repoDir, f.ID, result):
+			row.Gauntlet = "exempt"
+		case row.Gauntlet == NotInformed && criticOnlyCard(repoDir, f.ID):
 			row.Gauntlet = criticOnlyVerdict
 		}
 		row.ID, row.Title, row.ImplementedAt = f.ID, f.Title, f.UpdatedAt

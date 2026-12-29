@@ -2032,6 +2032,8 @@ const ptBR = {
     writerHuman: 'humano',
     writerUnknown: 'desconhecido',
     emptyDoc: 'Vazio — clique em Editar para escrever.',
+    noPlanRequired: 'Este card começa sem plano. Se quiser um, clique em Editar.',
+    neededNoPlan: 'Este card não precisou de plano.',
     diagrams: 'Diagramas',
     generateNeedsMode:
       'A geração automática precisa do modo de IA “assinatura” ou “chave própria”. Troque o modo em Gestão.',
@@ -2925,6 +2927,10 @@ mergeDone: (id: string) => `Nota ${id} criada.`,
       'stale-note': 'Nota obsoleta (trabalho informado encerrado)',
       'stale-decision': 'Decisão parada (sinal de abandono)',
       'dead-trigger': 'Gatilho morto (nenhum arquivo do projeto)',
+      'base-ref-not-in-force': 'Menção a regra de outra base que saiu de vigor',
+      'base-ref-not-found': 'Menção a id que a base não tem',
+      'base-not-checked': 'Base ligada não conferida',
+      'note-undelivered': 'Nota que nenhum agente recebeu',
       'enforces-inactive': 'Marca de verificação para nota ou decisão fora de vigor',
       'enforces-gone': 'Nota que perdeu a verificação',
       'direction-behind': 'Rumo do projeto sem conferência recente',
@@ -2932,6 +2938,11 @@ mergeDone: (id: string) => `Nota ${id} criada.`,
     error: (e: string) => `Erro ao rodar o lint: ${e}`,
     title: 'Lint',
     updating: 'atualizando…',
+    codeRules: (
+      <>
+        O comando <code>cerne lint</code> confere também as regras que leem o código do projeto.
+      </>
+    ),
     noProblems: 'Nenhum problema encontrado.',
     counts: (n: number) => `${n} problema(s)`,
     advisoryCount: (n: number) => `${n} aviso(s)`,
@@ -5388,6 +5399,8 @@ const en: Messages = {
     writerHuman: 'human',
     writerUnknown: 'unknown',
     emptyDoc: 'Empty — click Edit to write.',
+    noPlanRequired: 'This card starts without a plan. If you want one, click Edit.',
+    neededNoPlan: 'This card needed no plan.',
     diagrams: 'Diagrams',
     generateNeedsMode:
       'Automatic generation needs the “subscription” or “own key” AI mode. Switch the mode in Manage.',
@@ -6272,6 +6285,10 @@ mergeDone: (id: string) => `Note ${id} created.`,
       'stale-note': 'Stale note (informed work closed)',
       'stale-decision': 'Stale decision (sign of abandonment)',
       'dead-trigger': 'Dead trigger (no project file matches)',
+      'base-ref-not-in-force': 'Mention of a linked base\'s rule no longer in force',
+      'base-ref-not-found': 'Mention of an id the base does not have',
+      'base-not-checked': 'Linked base not checked',
+      'note-undelivered': 'Note no agent received',
       'enforces-inactive': 'Check mark for a note or decision not in force',
       'enforces-gone': 'Note that lost its check',
       'direction-behind': 'Direction of the project not confirmed lately',
@@ -6279,6 +6296,11 @@ mergeDone: (id: string) => `Note ${id} created.`,
     error: (e: string) => `Failed to run lint: ${e}`,
     title: 'Lint',
     updating: 'updating…',
+    codeRules: (
+      <>
+        The <code>cerne lint</code> command also checks the rules that read the project's code.
+      </>
+    ),
     noProblems: 'No problem found.',
     counts: (n: number) => `${n} problem(s)`,
     advisoryCount: (n: number) => `${n} advisory`,

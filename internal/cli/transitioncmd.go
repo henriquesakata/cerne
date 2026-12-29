@@ -4,12 +4,14 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"slices"
 	"strings"
 
 	"github.com/spf13/cobra"
 
 	"github.com/henriquesakata/cerne/internal/app"
+	"github.com/henriquesakata/cerne/internal/doccheck"
 	"github.com/henriquesakata/cerne/internal/doclang"
 	"github.com/henriquesakata/cerne/internal/domain"
 	"github.com/henriquesakata/cerne/internal/gauntlet"
@@ -247,24 +249,8 @@ func runTransition(cmd *cobra.Command, dir string, action domain.Action, id, by,
 	for _, epic := range out.Propagated {
 		fmt.Fprintf(cmd.OutOrStdout(), "  ↳ epic %s started along with it (a child entered development)\n", epic)
 	}
-	// Approving a feature scaffolds its plan stub; starting scaffolds its result
-	// stub: point the author at the doc the next gate will require. A
-	// re-approval or a baseline record (F-0318) says so, and says the start is
-	// open only when its document gate would pass.
 	if action == domain.ActionApprove {
-		switch {
-		case out.Baseline:
-			fmt.Fprintln(cmd.OutOrStdout(), "Approval baseline recorded: the current spec is now the approved version.")
-		case out.From == domain.StateApproved:
-			fmt.Fprintln(cmd.OutOrStdout(), "Approval renewed: the current spec is now the approved version.")
-		}
-		docs, err := app.FeatureDocSet(ctx.repoDir, id)
-		if out.From == domain.StateApproved && err == nil && domain.CheckGate(id, domain.ActionStart, docs) == nil {
-			fmt.Fprintf(cmd.OutOrStdout(), "Next step: 'cerne feature start %s' is open again.\n", id)
-		} else {
-			f, _ := store.LoadFeature(ctx.repoDir, id)
-			fmt.Fprintf(cmd.OutOrStdout(), "Next step: fill in the plan ('cerne plan draft %s' scaffolds it): %s, before 'cerne feature start'.\n", id, app.EditDoc(f, "plan.md"))
-		}
+		printApproveNextStep(cmd.OutOrStdout(), ctx, id, out)
 	}
 	if action == domain.ActionComplete {
 		// The transition is the act that counts: a stamp that cannot be made
@@ -281,16 +267,7 @@ func runTransition(cmd *cobra.Command, dir string, action domain.Action, id, by,
 		printCompleteNotes(cmd.OutOrStdout(), ctx.repoDir, ctx.projDir, id)
 	}
 	if action == domain.ActionStart {
-		printTaskAdvice(cmd.OutOrStdout(), ctx, id) // a task has no approve check (T-0007)
-		// The moment-of-action guidance rides stdout, every harness (F-0426).
-		w := cmd.OutOrStdout()
-		fmt.Fprintln(w, "Next step:")
-		fmt.Fprintln(w, "  - before the code: consult the active notes (cerne note list, filter with --facet/--component) and cite the applicable conventions in plan.md")
-		fmt.Fprintln(w, "  - mark each proving test with a comment `"+id+" crit. N` (a bug: `"+id+"`), or end an untested criterion with \"(manual verification)\" — complete refuses unmarked criteria")
-		fmt.Fprintln(w, "  - keep progress real-time: tick finished tasks in plan.md, gather evidence in result.md, cerne sync at each milestone")
-		f, _ := store.LoadFeature(ctx.repoDir, id)
-		fmt.Fprintf(w, "  - when done: fill in the result ('cerne result draft %s' scaffolds it): %s\n", id, app.EditDoc(f, "result.md"))
-		printTaskIndex(w, ctx.projDir, ctx.repoDir, id, "", true) // E-0005 criterion 9: the session binds here
+		printStartNextStep(cmd, ctx, id)
 	}
 	// Completing the last alive child of an epic scaffolds the epic's result
 	// (F-0214): point the author at it so the closure isn't left to be noticed
@@ -307,6 +284,93 @@ func runTransition(cmd *cobra.Command, dir string, action domain.Action, id, by,
 		printCompleteNextStep(cmd.OutOrStdout(), ctx.repoDir, id, noStamp, ctx.cfg.Gates)
 	}
 	return nil
+}
+
+// printApproveNextStep points the author at what comes after an approve: the
+// plan the start will charge, or the start itself when the card owes no plan
+// (F-0779). A re-approval or a baseline record (F-0318) says so, and says the
+// start is open only when its document gate would pass.
+func printApproveNextStep(w io.Writer, ctx projCtx, id string, out app.TransitionOutcome) {
+	switch {
+	case out.Baseline:
+		fmt.Fprintln(w, "Approval baseline recorded: the current spec is now the approved version.")
+	case out.From == domain.StateApproved:
+		fmt.Fprintln(w, "Approval renewed: the current spec is now the approved version.")
+	}
+	docs, err := app.FeatureDocSet(ctx.repoDir, id)
+	switch {
+	case out.From == domain.StateApproved && err == nil && domain.CheckGate(id, domain.ActionStart, docs) == nil:
+		fmt.Fprintf(w, "Next step: 'cerne feature start %s' is open again.\n", id)
+	case err == nil && !domain.NeedsPlan(id, docs.Light):
+		if out.To != domain.StateApproved {
+			return // a baseline of a card already in development
+		}
+		fmt.Fprintf(w, "Next step: 'cerne feature start %s'. No plan is required; 'cerne plan draft %s' writes one if you want it.\n", id, id)
+	default:
+		f, _ := store.LoadFeature(ctx.repoDir, id)
+		fmt.Fprintf(w, "Next step: fill in the plan ('cerne plan draft %s' scaffolds it): %s, before 'cerne feature start'.\n", id, app.EditDoc(f, "plan.md"))
+	}
+}
+
+// printStartNextStep is the moment-of-action guidance of a start, on stdout for
+// every harness (F-0426). A card that started without a plan hears nothing of
+// one (F-0779): its progress goes in the result.
+func printStartNextStep(cmd *cobra.Command, ctx projCtx, id string) {
+	printTaskAdvice(cmd.OutOrStdout(), ctx, id) // a task has no approve check (T-0007)
+	cite, tick := "the spec or the result", "gather evidence in result.md"
+	if docs, err := app.FeatureDocSet(ctx.repoDir, id); err != nil || docs.HasPlan {
+		cite, tick = "plan.md", "tick finished tasks in plan.md, gather evidence in result.md"
+	}
+	w := cmd.OutOrStdout()
+	fmt.Fprintln(w, "Next step:")
+	fmt.Fprintln(w, "  - before the code: consult the active notes (cerne note list, filter with --facet/--component) and cite the applicable conventions in "+cite)
+	fmt.Fprintln(w, "  - mark each proving test with a comment `"+id+" crit. N` (a bug: `"+id+"`), or end an untested criterion with \"(manual verification)\" — complete refuses unmarked criteria")
+	fmt.Fprintln(w, "  - keep progress real-time: "+tick+", cerne sync at each milestone")
+	f, _ := store.LoadFeature(ctx.repoDir, id)
+	fmt.Fprintf(w, "  - when done: fill in the result ('cerne result draft %s' scaffolds it): %s\n", id, app.EditDoc(f, "result.md"))
+	printTaskIndex(w, ctx.projDir, ctx.repoDir, id, "", true) // E-0005 criterion 9: the session binds here
+}
+
+// printAcceptedBar says which bar and judge question an approve would accept.
+func printAcceptedBar(w io.Writer, ctx projCtx, id string) error {
+	bar, err := app.AcceptedBar(ctx.repoDir, id)
+	if err != nil {
+		return err
+	}
+	if bar == "" || !ctx.cfg.Gates.GauntletEnabled() { // light mode (F-0364): no bar is charged
+		fmt.Fprintln(w, lightModeApprove)
+		return nil
+	}
+	fmt.Fprintf(w, "Approving accepts its bar:\n  %s\n", bar)
+	question, exempt, err := app.AcceptedJudgeQuestion(ctx.repoDir, id)
+	if err != nil {
+		return err
+	}
+	switch {
+	case exempt:
+		fmt.Fprintln(w, barExemptApprove)
+	case question != "":
+		fmt.Fprintf(w, "Approving accepts its judge question:\n  %s\n", question)
+	}
+	return nil
+}
+
+// printLightLevel says in one line what the light level of the spec being
+// checked leaves out (F-0779), so the person knows what approving accepts. An
+// unreadable spec says nothing: the check's impediments speak.
+func printLightLevel(w io.Writer, ctx projCtx, id string) {
+	spec, err := os.ReadFile(app.FeatureDocPath(ctx.repoDir, id, "spec.md"))
+	if level, _ := doccheck.SpecLevel(spec); err != nil || level != "leve" || domain.IsEpicID(id) {
+		return
+	}
+	plan, gauntlet := "", ""
+	if domain.NeedsPlan(id, false) {
+		plan = "this card with no plan required, and "
+	}
+	if doccheck.BarNamed(spec) {
+		gauntlet = ", plus Gauntlet for its named bar"
+	}
+	fmt.Fprintf(w, "Light level: approving accepts %sa result born with only the Result and Acceptance sections%s.\n", plan, gauntlet)
 }
 
 // printCompleteNextStep ends a complete with the one block of what stays
@@ -498,26 +562,11 @@ func runApproveCheck(w io.Writer, ctx projCtx, id string) error {
 				fmt.Fprintf(w, "  - %s: %s\n", im.Code, im.Message)
 			}
 		}
-		bar, err := app.AcceptedBar(ctx.repoDir, id)
-		if err != nil {
+		if err := printAcceptedBar(w, ctx, id); err != nil {
 			return err
 		}
-		if bar == "" || !ctx.cfg.Gates.GauntletEnabled() { // light mode (F-0364): no bar is charged
-			fmt.Fprintln(w, lightModeApprove)
-		} else {
-			fmt.Fprintf(w, "Approving accepts its bar:\n  %s\n", bar)
-			question, exempt, err := app.AcceptedJudgeQuestion(ctx.repoDir, id)
-			if err != nil {
-				return err
-			}
-			switch {
-			case exempt:
-				fmt.Fprintln(w, barExemptApprove)
-			case question != "":
-				fmt.Fprintf(w, "Approving accepts its judge question:\n  %s\n", question)
-			}
-		}
 	}
+	printLightLevel(w, ctx, id)
 	// Warnings never count as impediments (F-0353): the exit code ignores them.
 	warnings, err := app.ApproveWarnings(ctx.repoDir, ctx.projDir, id)
 	if err != nil {

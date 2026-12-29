@@ -174,7 +174,7 @@ func TestApproveRefusesSpecWithNoLevel(t *testing.T) {
 	mustExec(t, projDir, "feature", "retag", id, "--facet", "code", "--component", "cli")
 	mustExec(t, projDir, "feature", "capability", id, "C-0001")
 	// completeSpec adds the level the fixtures carry: strip it for this case.
-	noLevel := strings.ReplaceAll(completeSpec(realDoc(id, "Problema real descrito aqui.")), "\n**Nível:** leve\n", "")
+	noLevel := strings.ReplaceAll(completeSpec(realDoc(id, "Problema real descrito aqui.")), "\n**Nível:** padrão\n", "")
 	writeDocRaw(t, repoDir, id, "spec.md", noLevel)
 	commitBackend(t, repoDir)
 

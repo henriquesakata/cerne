@@ -85,9 +85,10 @@ func cardKind(id string) string {
 	return "feature"
 }
 
-// genericCardReminder is the reminder when what is missing cannot be read.
+// genericCardReminder is the reminder when what is missing cannot be read. It
+// cannot tell whether the card has a plan, so it names none (F-0779).
 func genericCardReminder(id string) string {
-	todo := "reflect finished tasks in plan.md, accumulate evidence in result.md,"
+	todo := "accumulate evidence in result.md"
 	if cardKind(id) == "bug" {
 		todo = "accumulate the regression test's evidence in result.md"
 	}
@@ -128,9 +129,12 @@ func cardMissing(repoDir, projDir, id, sess string) (sent time.Time, missing []s
 // needs an edit first: a sync alone has nothing to send.
 func unsentResultItem(repoDir, id string) (string, error) {
 	docs, err := app.FeatureDocSet(repoDir, id)
-	todo := "reflect finished tasks in plan.md, accumulate the evidence in it"
-	if cardKind(id) == "bug" {
+	todo := "accumulate the evidence in it"
+	switch {
+	case cardKind(id) == "bug":
 		todo = "accumulate the regression test's evidence in it"
+	case docs.HasPlan: // a card without one is sent to none (F-0779)
+		todo = "reflect finished tasks in plan.md, accumulate the evidence in it"
 	}
 	if docs.HasResult {
 		todo = "check the stored result, update it with this session's evidence"
