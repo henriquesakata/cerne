@@ -73,6 +73,14 @@ describe('the cost of the Gauntlet in Settings', () => {
     expect(await line('pt-BR', { features: 1, needed: 3, critic_only: only })).toContain('O custo com crítico e juiz ainda não foi medido aqui (1 de 3 features).')
   })
 
+  it('reads the cost with the switch', async () => {
+    const text = await line('en', { ...full, critic_only: none })
+    const box = (name: string, description: string) =>
+      within(screen.getByRole('listitem', { name })).queryByRole('checkbox', { description })
+    expect(box('Gauntlet', `about gates.gauntlet ${text}`)).not.toBeNull()
+    expect(box('Other', 'about gates.other')).not.toBeNull()
+  })
+
   it('shows nothing with an older server', async () => {
     expect(await line('en', undefined)).toBeUndefined()
   })

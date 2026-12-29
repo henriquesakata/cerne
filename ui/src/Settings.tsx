@@ -731,6 +731,7 @@ function SettingRow({
   }
   const titleId = `${uid}-title`
   const descId = `${uid}-desc`
+  const costId = `${uid}-cost`
   // A key that does not take the selected scope writes to the one it takes.
   const ws = s.scopes.includes(scope) ? scope : s.scopes[0]
   const current = valueAt(s, ws)
@@ -832,7 +833,7 @@ function SettingRow({
           type="checkbox"
           checked={on}
           aria-labelledby={titleId}
-          aria-describedby={descId}
+          aria-describedby={cost ? `${descId} ${costId}` : descId}
           aria-disabled={lock}
           onChange={(e) => {
             const next = onOff ? (e.target.checked ? 'on' : 'off') : e.target.checked
@@ -1076,7 +1077,7 @@ function SettingRow({
           {desc}
         </p>
         {cost && (
-          <p className="settings-hint" data-testid="gauntlet-cost">
+          <p id={costId} className="settings-cost" data-testid="gauntlet-cost">
             {costLine(cost, ts, lang)}
           </p>
         )}
