@@ -503,7 +503,7 @@ func TestPromoteRefusedRowSaysOnlyWhy(t *testing.T) {
 	reader.newNote(t, "every command line has a timeout", "See F-0009.", "--when", "bash:git push", "--force")
 	out := reader.ok(t, "note", "promote", "N-0002", "--to", "plat", "--dry-run")
 	if !strings.Contains(out, "N-0002  every command line has a timeout\n  refused: similar to plat:N-0002") ||
-		!strings.Contains(out, "closest there: plat:N-0002") || !strings.Contains(out, "only in this project: F-0009") {
+		!strings.Contains(out, "closest there: plat:N-0002") || !strings.Contains(out, "goes with origin: before it: F-0009") {
 		t.Fatalf("table:\n%s", out)
 	}
 	for _, no := range []string{"in plat:", "  here:", "does not go:"} {
