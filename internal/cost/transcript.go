@@ -101,46 +101,65 @@ type tfile struct{ rel, abs string }
 func sessionFiles(roots, sessions []string) (map[string][]tfile, error) {
 	files := map[string][]tfile{}
 	seen := map[string]bool{} // rel: the first root wins
-	add := func(sess, rel, abs string) {
-		if !seen[rel] {
-			seen[rel] = true
-			files[sess] = append(files[sess], tfile{rel: rel, abs: abs})
-		}
-	}
 	for _, root := range roots {
 		projects := filepath.Join(root, "projects")
 		slugs, err := readDir(projects)
 		if err != nil {
 			return nil, err
 		}
-		for _, slug := range slugs {
-			if !slug.IsDir() {
-				continue
+		found := make([][]sessFile, len(slugs))
+		errs := make([]error, len(slugs))
+		parallel(len(slugs), func(i int) {
+			if slugs[i].IsDir() {
+				found[i], errs[i] = slugFiles(filepath.Join(projects, slugs[i].Name()), slugs[i].Name(), sessions)
 			}
-			dir := filepath.Join(projects, slug.Name())
-			entries, err := readDir(dir)
-			if err != nil {
-				return nil, err
+		})
+		for i := range slugs { // merged in listing order, as a serial walk
+			if errs[i] != nil {
+				return nil, errs[i]
 			}
-			names := make(map[string]bool, len(entries))
-			for _, e := range entries {
-				names[e.Name()] = true
-			}
-			for _, sess := range sessions {
-				if names[sess+".jsonl"] {
-					add(sess, slug.Name()+"/"+sess+".jsonl", filepath.Join(dir, sess+".jsonl"))
-				}
-				if !names[sess] {
-					continue
-				}
-				subs, err := subagentFiles(dir, slug.Name(), sess)
-				if err != nil {
-					return nil, err
-				}
-				for _, f := range subs {
-					add(sess, f.rel, f.abs)
+			for _, f := range found[i] {
+				if !seen[f.rel] {
+					seen[f.rel] = true
+					files[f.sess] = append(files[f.sess], f.tfile)
 				}
 			}
+		}
+	}
+	return files, nil
+}
+
+// sessFile is one transcript file and the session it belongs to.
+type sessFile struct {
+	sess string
+	tfile
+}
+
+// slugFiles lists the transcripts of sessions under one project slug's
+// directory dir.
+func slugFiles(dir, slug string, sessions []string) ([]sessFile, error) {
+	entries, err := readDir(dir)
+	if err != nil {
+		return nil, err
+	}
+	names := make(map[string]bool, len(entries))
+	for _, e := range entries {
+		names[e.Name()] = true
+	}
+	var files []sessFile
+	for _, sess := range sessions {
+		if names[sess+".jsonl"] {
+			files = append(files, sessFile{sess, tfile{rel: slug + "/" + sess + ".jsonl", abs: filepath.Join(dir, sess+".jsonl")}})
+		}
+		if !names[sess] {
+			continue
+		}
+		subs, err := subagentFiles(dir, slug, sess)
+		if err != nil {
+			return nil, err
+		}
+		for _, f := range subs {
+			files = append(files, sessFile{sess, f})
 		}
 	}
 	return files, nil
