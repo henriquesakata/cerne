@@ -165,6 +165,25 @@ func Exemption(value string) (t Term, l Lang, inner string, complete, ok bool) {
 	return 0, "", "", false, false
 }
 
+// criticOnlyRe is the critic-only form in any language; group 1: its
+// parenthesis, "" when it has none; group 2: the text inside.
+var criticOnlyRe = regexp.MustCompile(`(?i)^` + alt(CriticOnly) + `\b\s*(\()?([^)]*)`)
+
+// CriticOnlyBar reads a bar value as the critic-only form (F-0772). ok reports
+// that the value opens as it (so it is not a named reference); inner is the
+// parenthesized text, and complete reports that the form reached its
+// parentheses at all.
+func CriticOnlyBar(value string) (inner string, complete, ok bool) {
+	sub := criticOnlyRe.FindStringSubmatch(value)
+	if sub == nil {
+		return "", false, false
+	}
+	if sub[1] == "" {
+		return "", false, true
+	}
+	return sub[2], true, true
+}
+
 // Inheritance reads a bar value as the inherited form a task may declare
 // (T-0007): "herdada de <id>" / "inherited from <id>". ok reports that the
 // value opens as the form; id is the parent's id it names, upper-cased, ""
