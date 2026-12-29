@@ -1,10 +1,13 @@
 package app
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"os"
 	"path/filepath"
 
+	"github.com/henriquesakata/cerne/internal/gitback"
 	"github.com/henriquesakata/cerne/internal/lint"
 	"github.com/henriquesakata/cerne/internal/project"
 )
@@ -62,4 +65,31 @@ func SaveLintReuse(cfg project.Config, r *lint.Reuse) {
 	if data, err := r.Encode(); err == nil {
 		_ = project.WriteFileAtomic(dir, lintReuseFile, data)
 	}
+}
+
+// BackendState names the files of the backend clone at repoDir: its commit
+// plus the content of whatever differs from it. git finds that without this
+// process reading a document. "" when repoDir is not a clone or git fails.
+func BackendState(repoDir string) string {
+	if _, err := os.Stat(filepath.Join(repoDir, ".git")); err != nil {
+		return "" // git would answer for a repository above it
+	}
+	head, err := gitback.HeadSHA(repoDir)
+	if err != nil {
+		return ""
+	}
+	changes, err := gitback.WorktreeChanges(repoDir)
+	if err != nil {
+		return ""
+	}
+	h := sha256.New()
+	fmt.Fprintf(h, "%s\n", head)
+	for _, c := range changes {
+		data, err := os.ReadFile(filepath.Join(repoDir, filepath.FromSlash(c.Path)))
+		if err != nil && !c.Deleted {
+			return ""
+		}
+		fmt.Fprintf(h, "%q %t %x\n", c.Path, c.Deleted, sha256.Sum256(data))
+	}
+	return hex.EncodeToString(h.Sum(nil))
 }

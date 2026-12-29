@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/henriquesakata/cerne/internal/domain"
+	"github.com/henriquesakata/cerne/internal/gitback"
 	"github.com/henriquesakata/cerne/internal/lint"
 	"github.com/henriquesakata/cerne/internal/project"
 	"github.com/henriquesakata/cerne/internal/store"
@@ -143,5 +144,35 @@ func TestLintReuseConcurrentCalls(t *testing.T) {
 	wg.Wait()
 	if _, checked, reused := reusingLint(t, repoDir, projDir, cfg); checked != 0 || reused == 0 {
 		t.Fatalf("after the concurrent calls the file must still be whole: checked %d, reused %d", checked, reused)
+	}
+}
+
+// F-0777 crit. 2: the state of a clone changes with a commit, with an edit not
+// committed and with a new file; a folder that is no clone has none.
+func TestLintReuseBackendState(t *testing.T) {
+	repoDir, _, _ := newFeatureBackend(t)
+	first := BackendState(repoDir)
+	if first == "" || first != BackendState(repoDir) {
+		t.Fatalf("an unchanged clone keeps its state: %q", first)
+	}
+	seen := map[string]bool{first: true}
+	for _, body := range []string{"one", "two"} {
+		if err := os.WriteFile(filepath.Join(repoDir, "extra.md"), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		state := BackendState(repoDir)
+		if state == "" || seen[state] {
+			t.Fatalf("an uncommitted %q must change the state", body)
+		}
+		seen[state] = true
+	}
+	if _, err := gitback.CommitAndPush(repoDir, "extra"); err != nil {
+		t.Fatal(err)
+	}
+	if state := BackendState(repoDir); state == "" || seen[state] {
+		t.Fatal("a commit must change the state")
+	}
+	if state := BackendState(t.TempDir()); state != "" {
+		t.Fatalf("no clone, no state: %q", state)
 	}
 }

@@ -150,6 +150,12 @@ func CheckCriterionTestsAt(repoDir, projDir string, f store.Feature, ref string)
 // 0 whenever the gate is off, blind or cannot read the log. all is where the
 // epic finds its children.
 func EpicOpenCriteria(repoDir, projDir string, epic store.Feature, all []store.Feature) int {
+	return EpicOpenCriteriaScanned(repoDir, projDir, epic, all, ScanProjectTests)
+}
+
+// EpicOpenCriteriaScanned is EpicOpenCriteria with the caller's scan of the
+// test files (next reuses the marks of unchanged files, F-0777).
+func EpicOpenCriteriaScanned(repoDir, projDir string, epic store.Feature, all []store.Feature, scan func(string, project.Config) lint.TestIndex) int {
 	if !project.CriterionTestsEnabled(projDir) {
 		return 0
 	}
@@ -162,7 +168,7 @@ func EpicOpenCriteria(repoDir, projDir string, epic store.Feature, all []store.F
 		cfg = project.Config{}
 	}
 	n := 0
-	for _, fi := range lint.CheckCriterionTests(repoDir, epic, all, events, ScanProjectTests(projDir, cfg)) {
+	for _, fi := range lint.CheckCriterionTests(repoDir, epic, all, events, scan(projDir, cfg)) {
 		if fi.Rule == lint.RuleCriterionWithoutTest {
 			n++
 		}
