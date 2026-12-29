@@ -9,7 +9,6 @@ import (
 
 	"github.com/henriquesakata/cerne/internal/domain"
 	"github.com/henriquesakata/cerne/internal/index"
-	"github.com/henriquesakata/cerne/internal/lint"
 	"github.com/henriquesakata/cerne/internal/store"
 )
 
@@ -387,7 +386,7 @@ func aboutCards(repoDir string, found []aboutFound) []AboutCard {
 	}
 	delivered := map[string]bool{}
 	for _, f := range feats {
-		delivered[f.ID] = (f.State == domain.StateImplemented || f.State == domain.StateDone) && !lint.IsEpic(f.ID, feats)
+		delivered[f.ID] = (f.State == domain.StateImplemented || f.State == domain.StateDone) && !packageEpic(f.ID, feats)
 	}
 	events, _ := store.ReadEvents(repoDir) // none: the lines carry no measure
 	facts, notes := newEventFacts(events), activeNotes(repoDir)
@@ -416,6 +415,12 @@ func aboutCards(repoDir string, found []aboutFound) []AboutCard {
 		}
 	}
 	return out
+}
+
+// packageEpic is an epic as the package leaves it out: an E- card, or a card
+// with a child that is not a task. lint.IsEpic counts the tasks too.
+func packageEpic(id string, all []store.Feature) bool {
+	return domain.IsEpicID(id) || slices.ContainsFunc(all, func(c store.Feature) bool { return c.Parent == id && !domain.IsTaskID(c.ID) })
 }
 
 // Text is the package as `cerne context --about` prints it.

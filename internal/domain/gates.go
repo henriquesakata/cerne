@@ -54,6 +54,11 @@ func IsEpicID(id string) bool {
 	return strings.HasPrefix(id, "E-")
 }
 
+// IsTaskID reports whether id is a task.
+func IsTaskID(id string) bool {
+	return strings.HasPrefix(id, "T-")
+}
+
 // CheckGate verifies the document required by action exists in docs.
 //
 // Gates are per-action: each action checks only its own required document.

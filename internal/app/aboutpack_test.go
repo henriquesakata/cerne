@@ -466,3 +466,27 @@ func TestAboutPackTakesThreeCardsPerQuestion(t *testing.T) {
 		t.Errorf("shared cards = %v, best of %q = %v", got, butter, b)
 	}
 }
+
+// F-0774 crit. 3: tasks do not make an epic of a card; a child that is not a
+// task does.
+func TestAboutPackKeepsACardWithTasks(t *testing.T) {
+	r := aboutRepo(t, func(o linkedOwner) {
+		now := time.Now().UTC()
+		for _, c := range []struct{ id, title, parent string }{
+			{"F-0021", "Brioche glazing station", ""}, {"T-0022", "Brioche glazing brush", "F-0021"},
+			{"F-0023", "Brioche glazing program", ""}, {"F-0024", "Brioche glazing nozzle", "F-0023"},
+		} {
+			if err := store.SaveFeature(o.clone, store.Feature{ID: c.id, Title: c.title, Parent: c.parent, State: domain.StateDone, CreatedAt: now, UpdatedAt: now}); err != nil {
+				o.t.Fatal(err)
+			}
+			o.write("content/features/"+c.id+"/spec.md", "# "+c.title+"\n\n## Problem\n\nSugar burns.\n")
+		}
+	})
+	var ids []string
+	for _, c := range aboutOf(t, r, "brioche glazing").Cards {
+		ids = append(ids, c.ID)
+	}
+	if !slices.Contains(ids, "F-0021") || slices.Contains(ids, "F-0023") {
+		t.Fatalf("cards = %v, want the card with a task and not the one with a feature child", ids)
+	}
+}
