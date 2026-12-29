@@ -454,7 +454,10 @@ const ptBR = {
     },
     charts: {
       evolution: 'Evolução do consumo',
-      evolutionNote: (from: string, to: string, last: string) => `Custo mediano por card em cada semana, de ${from} a ${to}; última: ${last}.`,
+      evolutionNote: (from: string, to: string, value: string, week: string, n: number, min: number) =>
+        n >= min
+          ? `Custo mediano por card em cada semana, de ${from} a ${to}; última semana com ${min} cards ou mais: ${value} (${week}).`
+          : `Custo mediano por card em cada semana, de ${from} a ${to}; última: ${value} (${week}, ${n === 1 ? '1 card' : `${n} cards`}).`,
       delivered: 'Quanto entregamos?',
       spend: 'Para onde foi o gasto?',
       spendNote: 'Tokens ponderados por papel do agente.',
@@ -521,7 +524,8 @@ const ptBR = {
     firstStepReference: 'Registre uma fonte externa com cerne reference new.',
     firstStepAskLine: 'Consulte o que o projeto sabe: cerne ask.',
     firstStepsGuide: 'Guia da primeira semana',
-    processWeek: (week: string, median: string, n: number) => `${week}: mediana ${median}, n=${n}`,
+    processWeek: (week: string, median: string, n: number, few: boolean) => `${week}: mediana ${median}, n=${n}${few ? ', poucos cards' : ''}`,
+    weekCards: (n: number) => (n === 1 ? '1 card' : `${n} cards`),
     processSeriesLabel: (weeks: number, first: string, last: string, markers: string) =>
       `Mediana semanal do custo por feature entregue, ${weeks} semana(s), de ${first} a ${last}${markers ? `; marcos ${markers}` : ''}`,
     processWeeksTable: 'Valores semanais',
@@ -3872,7 +3876,10 @@ const en: Messages = {
     },
     charts: {
       evolution: 'How consumption changed',
-      evolutionNote: (from: string, to: string, last: string) => `Median cost per card each week, from ${from} to ${to}; latest: ${last}.`,
+      evolutionNote: (from: string, to: string, value: string, week: string, n: number, min: number) =>
+        n >= min
+          ? `Median cost per card each week, from ${from} to ${to}; latest week with ${min} cards or more: ${value} (${week}).`
+          : `Median cost per card each week, from ${from} to ${to}; latest: ${value} (${week}, ${n === 1 ? '1 card' : `${n} cards`}).`,
       delivered: 'How much did we deliver?',
       spend: 'Where did the spend go?',
       spendNote: 'Weighted tokens by agent role.',
@@ -3939,7 +3946,8 @@ const en: Messages = {
     firstStepReference: 'Register an external source with cerne reference new.',
     firstStepAskLine: 'Query what the project knows: cerne ask.',
     firstStepsGuide: 'First-week guide',
-    processWeek: (week: string, median: string, n: number) => `${week}: median ${median}, n=${n}`,
+    processWeek: (week: string, median: string, n: number, few: boolean) => `${week}: median ${median}, n=${n}${few ? ', few cards' : ''}`,
+    weekCards: (n: number) => (n === 1 ? '1 card' : `${n} cards`),
     processSeriesLabel: (weeks: number, first: string, last: string, markers: string) =>
       `Weekly median cost per delivered feature, ${weeks} week(s), from ${first} to ${last}${markers ? `; markers ${markers}` : ''}`,
     processWeeksTable: 'Weekly values',
