@@ -711,3 +711,18 @@ func TestMCP_LinkedSearchAskedLine(t *testing.T) {
 		t.Errorf("gaps:\n%s", out)
 	}
 }
+
+// F-0790 crit. 6: with no linked base a question nothing answers prints what
+// it printed before, byte for byte.
+func TestLinkedSearchNoBasesNoAskedLine(t *testing.T) {
+	t.Setenv("CERNE_ACTOR", "")
+	t.Setenv("CERNE_CONFIG_DIR", t.TempDir())
+	t.Setenv("CERNE_CACHE_DIR", t.TempDir())
+	bare := newLinkedProj(t, "bare", "rule")
+	bare.ok(t, "search", "rule") // builds the index, which says so once
+	for _, args := range [][]string{{"search", "quokka"}, {"search", "quokka", "--details"}} {
+		if out := bare.ok(t, args...); out != "Nothing found for \"quokka\".\n" {
+			t.Errorf("%v: %q", args, out)
+		}
+	}
+}
