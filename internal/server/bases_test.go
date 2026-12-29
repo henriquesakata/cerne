@@ -254,3 +254,20 @@ func TestBasesRetryCodes(t *testing.T) {
 		t.Errorf("no branch = %+v", e)
 	}
 }
+
+// F-0768 crit. 9: a hand-written name that is an address shows its password on
+// no route.
+func TestBasesRoutesNameThatIsAnAddress(t *testing.T) {
+	h, _, projDir, _ := basesServer(t)
+	cernerc := "project_id = \"reader\"\nbackend = \"/srv/r.git\"\n[knowledge]\nbases = [{name = \"https://someone:hunter2@host.example/x.git\", backend = \"/srv/x.git\"}]\n"
+	if err := os.WriteFile(filepath.Join(projDir, ".cernerc"), []byte(cernerc), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, path := range []string{"/api/bases", "/api/settings"} {
+		var got map[string]any
+		rec := doJSON(t, h, http.MethodGet, path, "", &got)
+		if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), "lower-case letters") || strings.Contains(rec.Body.String(), "hunter2") {
+			t.Errorf("GET %s = %d %s", path, rec.Code, rec.Body)
+		}
+	}
+}

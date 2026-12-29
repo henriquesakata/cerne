@@ -1,6 +1,7 @@
 package project
 
 import (
+	"errors"
 	"fmt"
 	"path/filepath"
 	"regexp"
@@ -86,6 +87,9 @@ func refused(code, field string, err error) error { return &RecordRefusal{code, 
 // address: it may carry a secret.
 func checkBase(r map[string]string) error {
 	switch name := r["name"]; {
+	// An address written as the name may carry a password: not repeated.
+	case strings.Contains(name, "@") || strings.Contains(name, "://"):
+		return refused("name_invalid", "name", errors.New("name: it looks like an address, which is not repeated here; want lower-case letters, digits and hyphens, starting with a letter"))
 	case !baseName.MatchString(name):
 		return refused("name_invalid", "name", fmt.Errorf("name %q: want lower-case letters, digits and hyphens, starting with a letter", name))
 	case domain.ReservedBaseName(name):
