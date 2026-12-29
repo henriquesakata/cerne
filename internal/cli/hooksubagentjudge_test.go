@@ -217,3 +217,32 @@ func TestEnvelopeCutsListFromOlderScriptText(t *testing.T) {
 		t.Errorf("got:\n%q\nwant prefix %q", out, want)
 	}
 }
+
+// B-0176: a work title may hold a blank line; nothing of the list is left
+// after it, with or without caveats to follow.
+func TestSubagentBlockHidesListPastBlankLineInTitle(t *testing.T) {
+	for _, name := range []string{"claude", "copilot"} {
+		for _, caveats := range []bool{true, false} {
+			t.Run(name+map[bool]string{true: "/caveats", false: "/no caveats"}[caveats], func(t *testing.T) {
+				projDir, repoDir := blindFixture(t, true)
+				startBoundWork(t, projDir, repoDir, "sess-c", "Multi line title\n\nsecond paragraph SECRET-TAIL")
+				startBoundWork(t, projDir, repoDir, "sess-d", "Judge of the delivery", "--ref", "F-0001")
+				if !caveats {
+					if out, err := execCerne(t, "caveat", "done", "CV-0001", "--note", "fim", "--dir", projDir); err != nil {
+						t.Fatalf("%v\n%s", err, out)
+					}
+				}
+				openPack(t, projDir, repoDir)
+				ctx := harnessBlocks[name](t, projDir)
+				for _, bad := range []string{"SECRET-TAIL", "Judge of the delivery", "F-0001"} {
+					if strings.Contains(ctx, bad) {
+						t.Errorf("a blind judge would read %q:\n%s", bad, ctx)
+					}
+				}
+				if got := strings.Contains(ctx, "## Caveats"); got != caveats {
+					t.Errorf("caveats in the block = %v, want %v:\n%s", got, caveats, ctx)
+				}
+			})
+		}
+	}
+}
