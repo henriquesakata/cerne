@@ -10,7 +10,8 @@ var errUnwatched = errors.New("gitback: a file can change without git seeing it"
 
 // FilesAside lists every file of workdir whose content HEAD does not settle:
 // changed, untracked or ignored. It fails when git cannot settle the rest: no
-// git binary, or a tracked symlink, whose target git does not watch.
+// git binary, or a tracked symlink or submodule, whose content git does not
+// watch from here.
 func FilesAside(workdir string) ([]Change, error) {
 	if gitBin() == "" {
 		return nil, errUnwatched
@@ -19,8 +20,10 @@ func FilesAside(workdir string) ([]Change, error) {
 	if err != nil {
 		return nil, err
 	}
-	if strings.HasPrefix(index, "120000 ") || strings.Contains(index, "\x00120000 ") {
-		return nil, errUnwatched
+	for _, mode := range []string{"120000 ", "160000 "} { // a symlink, a submodule
+		if strings.HasPrefix(index, mode) || strings.Contains(index, "\x00"+mode) {
+			return nil, errUnwatched
+		}
 	}
 	out, err := gitRun(workdir, "status", "--porcelain", "-z", "--untracked-files=all", "--no-renames", "--ignored")
 	if err != nil {

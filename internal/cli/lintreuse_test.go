@@ -277,3 +277,39 @@ func TestLintReuseDryRunWhenTheLinkedBaseChanges(t *testing.T) {
 		}
 	}
 }
+
+// F-0777 crit. 4: with a linked base, every form prints the same with and
+// without the store, before and after the base changes what it answers.
+func TestLintReuseSameOutputWithALinkedBase(t *testing.T) {
+	reader, plat := citedBase(t, "plat:N-9001, plat:N-9002, plat:N-9999\n")
+	reader.ok(t, "backend", "link", "plat", plat.origin)
+	reader.ok(t, "pull")
+	on := openLintReuse
+	t.Cleanup(func() { openLintReuse = on })
+	age := regexp.MustCompile(`age: \S+`) // the holders' age is the clock's
+	forms := [][]string{{"lint"}, {"lint", "--json"}, {"lint", "--staged"}, {"next"}, {"next", "--json"}, {"push", "--dry-run"}}
+	compare := func(when string) {
+		t.Helper()
+		for _, args := range forms {
+			out := func() string { return age.ReplaceAllString(run(t, reader.dir, args...), "age:") }
+			openLintReuse = func(project.Config) *lint.Reuse { return nil }
+			want := out()
+			openLintReuse = on
+			for range 2 {
+				if got := out(); got != want {
+					t.Errorf("%s, %s:\n%s\nwant:\n%s", strings.Join(args, " "), when, got, want)
+				}
+			}
+		}
+	}
+	compare("the base as linked")
+	plat.save(t, func() error {
+		return store.SaveNote(plat.repo, store.Note{ID: "N-9001", Title: "holds no more", State: domain.NoteSuperseded, SupersededBy: "N-9002", CreatedAt: time.Now()})
+	})
+	reader.ok(t, "backend", "unlink", "plat") // and again: a fresh copy
+	reader.ok(t, "backend", "link", "plat", plat.origin)
+	if out := run(t, reader.dir, "lint"); !strings.Contains(out, "holds no more") {
+		t.Fatalf("the base's new answer:\n%s", out)
+	}
+	compare("after the base changed")
+}
