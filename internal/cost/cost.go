@@ -282,6 +282,9 @@ func own(in Inputs, id string) (Report, error) {
 	}
 	sort.Strings(other)
 	if id != "" && len(other) > 0 {
+		if _, err := events(); err != nil {
+			return r, err
+		}
 		return Report{ID: id, ByModel: map[string]Counters{}},
 			fmt.Errorf("%w; bound under another harness: %s", ErrUnsupportedHarness, strings.Join(other, ", "))
 	}

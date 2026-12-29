@@ -2,6 +2,7 @@ package cost
 
 import (
 	"bytes"
+	"errors"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -275,4 +276,23 @@ func TestScanCacheUnwritable(t *testing.T) {
 	}
 	wantOutput(t, in, 111)
 	wantOutput(t, in, 111)
+}
+
+// B-0184: the event log is read beside the transcripts, and one that cannot be
+// read still comes before what the ledger alone tells.
+func TestUnreadableEventsComeBeforeUnsupportedHarness(t *testing.T) {
+	in := oneSession(t)
+	if err := AppendBind(in.CacheDir, Bind{Session: "z", Entity: "F-0001", Harness: "other", TS: at(1)}); err != nil {
+		t.Fatal(err)
+	}
+	dir := filepath.Join(in.RepoDir, "events")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "2026-01.ndjson"), []byte("{torn\n{torn\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Compute(in, "F-0001"); err == nil || errors.Is(err, ErrUnsupportedHarness) {
+		t.Fatalf("err = %v, want the event log's", err)
+	}
 }
