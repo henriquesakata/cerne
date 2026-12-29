@@ -37,8 +37,9 @@ type cascaded struct {
 // child along (crit. 2), and the outcome says so: the CLI refuses the parent
 // first, and the UI calls the core with no gate of its own. A child an
 // agent's act carries under the auto gate is marked like its parent (F-0515).
-func cascadeApprove(repoDir, projDir, parentID string, gauntletOn, agentAct bool) (cascaded, error) {
-	children, err := childrenOf(repoDir, parentID, func(c store.Feature) bool { return c.State == cascadeFrom[domain.ActionApprove] })
+// A check decides one bug, so its approval carries no child (F-0789).
+func cascadeApprove(repoDir, projDir, parentID string, gauntletOn bool, src actSource) (cascaded, error) {
+	children, err := childrenOf(repoDir, parentID, func(c store.Feature) bool { return src != srcCheck && c.State == cascadeFrom[domain.ActionApprove] })
 	if err != nil {
 		return cascaded{}, err
 	}
@@ -46,6 +47,9 @@ func cascadeApprove(repoDir, projDir, parentID string, gauntletOn, agentAct bool
 		return keptByHumanGate(parentID, children), nil
 	}
 	var out cascaded
+	if children, out.lines, err = holdForCheck(repoDir, projDir, children, agentAct(src)); err != nil {
+		return out, err
+	}
 	for _, c := range children {
 		imps, err := approveReadiness(repoDir, c.ID, gauntletOn)
 		if err != nil {
@@ -60,7 +64,7 @@ func cascadeApprove(repoDir, projDir, parentID string, gauntletOn, agentAct bool
 			continue
 		}
 		payload := map[string]string{"cascade_from": parentID}
-		if c.ApprovedVia = autoVia(projectGates(projDir).ApproveGate(), agentAct); c.ApprovedVia != "" {
+		if c.ApprovedVia = autoVia(projectGates(projDir).ApproveGate(), agentAct(src)); c.ApprovedVia != "" {
 			payload["via"] = c.ApprovedVia // F-0515
 		}
 		if !gauntletOn {

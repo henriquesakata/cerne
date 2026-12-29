@@ -213,6 +213,11 @@ var settingsRegistry = []Setting{
 		Description: "Who approves a spec. A person (human): only a person approves; an agent is refused. Automatic (auto): an agent may approve too, and a card an agent approves is marked approved without human review. By the tracker (tracker): moving the linked Jira issue to one of the tracker's approved_statuses (Settings, Integrations, Issue trackers) is the approval, and cerne mirror sync records it as the person's, with the issue key and status; a card linked to no issue is still approved by a person. An agent cannot change this key through cerne settings: it is the project owner's decision. The guard stops the cerne settings command and asks in the Settings screen; an agent that edits .cernerc by hand or calls the local settings API of cerne ui still changes it.",
 	},
 	{
+		ID: "gates.bug_check", Group: "process", Title: "Bug check", Type: "string", Default: "on", Enum: []string{"on", "off"},
+		Scopes: []string{ScopeProject}, HumanOnly: true,
+		Description: "Who approves a bug an agent found. Automatic (on): an independent agent checks the report, a confirmed check approves the card and the agent that found it fixes it next; a person is asked only when the check does not confirm. The check spends the agent's tokens. With gates.accept set to auto, or to risk on a low-risk delivery, no person looks at that bug. Manual (off): there is no check and the bug follows gates.approve. Any stored value other than on counts as off. An agent cannot change this key through cerne settings: it is the project owner's decision.",
+	},
+	{
 		ID: "gates.gauntlet", Group: "process", Title: "Gauntlet", Type: "string", Default: "on", Enum: []string{"on", "off"},
 		Scopes: []string{ScopeProject}, HumanOnly: true,
 		Description: "Turns the Gauntlet on or off for this project. With off (light mode), approve accepts a spec without a bar, complete accepts a result without a ## Gauntlet section, and lint stops charging both. Only the literal off turns it off; any other stored value counts as on. An agent cannot change this key through cerne settings: it is the project owner's decision.",
@@ -745,9 +750,19 @@ func ResolveSettings(projDir string) SettingsView {
 				r.Value, r.Origin = v, scope
 			}
 		}
-		view.Settings = append(view.Settings, r)
+		view.Settings = append(view.Settings, failClosed(r))
 	}
 	return view
+}
+
+// failClosed shows gates.bug_check as off under a stored value that is not one
+// of its own (F-0789): that is how it is read, and its default is the value
+// that takes the person out. An empty value counts as absent.
+func failClosed(r ResolvedSetting) ResolvedSetting {
+	if r.ID == "gates.bug_check" && r.Origin == OriginDefault && slices.ContainsFunc(r.Invalid, func(p SettingProblem) bool { return p.Raw != `""` }) {
+		r.Value, r.Origin = "off", r.Invalid[0].Scope
+	}
+	return r
 }
 
 // hasSettingType reports whether v is a value of s's declared type.

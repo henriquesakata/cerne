@@ -446,11 +446,7 @@ func transitionFeature(op *telemetry.Op, repoDir, projDir, id string, action dom
 		case domain.ActionReject:
 			f.Reason = reason
 		case domain.ActionApprove:
-			// F-0515: a person's re-approval clears an agent's earlier mark.
-			f.ApprovedVia, f.ApprovedStatus, f.ApprovalHeld = autoVia(gates.ApproveGate(), agentAct(src)), "", false
-			if ta != nil { // F-0567: the person's move on the tracker
-				f.ApprovedVia, f.ApprovedStatus = project.GateTracker, ta.Status
-			}
+			markApproval(repoDir, &f, gates.ApproveGate(), src, ta)
 		case domain.ActionAccept:
 			// F-0515: an agent's own accept under accept = "auto"; the merge
 			// (m, F-0488) is the human's and marks itself below.
@@ -689,7 +685,7 @@ func transitionFeature(op *telemetry.Op, repoDir, projDir, id string, action dom
 				return "", err
 			}
 			// The children ride the parent's approve (T-0007), in this commit.
-			if casc, err = cascadeApprove(repoDir, projDir, id, gauntletOn, agentAct(src)); err != nil {
+			if casc, err = cascadeApprove(repoDir, projDir, id, gauntletOn, src); err != nil {
 				return "", err
 			}
 		}
@@ -1070,5 +1066,6 @@ func resetForRevert(f *store.Feature, from domain.FeatureState) {
 		// F-0567: a linked card's undone approval holds until the
 		// sync sees its issue leave the approval statuses.
 		f.ApprovedVia, f.ApprovedStatus, f.ApprovalHeld = "", "", f.Mirror != nil
+		f.ApprovedCheck, f.ApprovalUndone = "", domain.IsBugID(f.ID)
 	}
 }
