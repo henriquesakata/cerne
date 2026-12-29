@@ -25,6 +25,39 @@ func packContexts(repoDir, id string) map[string]string {
 	return out
 }
 
+// contextLong is the long help of cerne context.
+const contextLong = "Prints what a feature, epic, task or bug needs to start: its document of the stage (the plan in " +
+	"development) whole, its errata when it has any, then the line naming its other documents as 'cerne show' prints it, its epic, " +
+	"and its neighbourhood in six rings — (a) what its documents and its " +
+	"epic's link by [[id]] or what informs them; (b) active notes whose edit: trigger or cited file matches a " +
+	"path its spec or plan cites; (c) active notes sharing a component, the least used first, without the ones only for their subject nor, once the task or its epic has a plan, the ones a file brings when it is edited: both are counted at the close, with the command that lists them; (d) active notes " +
+	"the search index ranks for its title and problem: few of them serve, so the notes that only share words with " +
+	"the card are counted, not listed (--json: text_left_out), and --all lists up to five; (e) the glossary notes whose term or forbidden word its title, spec or plan uses, listed after (a) and cut after (d), (c) and (b); (f) up to ten notes that hold in every card, listed first and never cut. The active notes and decisions of ring " +
+	"(a), which the author linked, come with their body and errata; every other item is an id, a title and a one-line " +
+	"gist — read a body with 'cerne show <id>'. " +
+	"Up to three delivered cards like it follow as precedents (rework, critic passes, Gauntlet rounds, cerne failures, " +
+	"notes the learnings triage kept), read from the backend; the budget never cuts them. " +
+	"A note of rings (b) and (c) that delivered cards answered noise for (the siblings of an open epic, or the " +
+	"cards that got it in the same context in the last 30 days, from this machine's log) is left out and named in " +
+	"a Left out line; --all lists it. In ring (c) what already helped in that component comes first and what was " +
+	"left unread last. A linked note is never left out. " +
+	"A note whose rule a check enforces before the push ('cerne note check') comes only when linked: the package counts them and --all lists them in their rings. " +
+	"With linked bases ('cerne backend link'), one active note of each, up to five, follows in a block of their own, " +
+	"each id with the base's name: the one the base's index ranks best for the card's " +
+	"title and whole spec, each line saying the shared component and the words that matched; the project's rules " +
+	"hold first, then the bases in the configured order. The budget cuts this " +
+	"block before any ring. " +
+	"It closes with the counts of what shares a component and " +
+	"stays on demand. Past --budget (estimated tokens) the items of rings (d), (c) and (b) leave first, then " +
+	"the ring (a) bodies, the longest first; only then what is left drops to id and title, and the ring (a) " +
+	"items leave last; the document and its errata are never cut. Reads the local clone and index as they are: " +
+	"no network, no model. --json for structured output.\n\n" +
+	"Before a card exists, --about <question> (repeatable, 2 to 4 short questions) prints one package instead: " +
+	"the notes, decisions and runbooks in force that answer them, each once, under the question that brought it, " +
+	"up to three delivered cards like each question, and up to three titles of what else cerne search shows " +
+	"for it; a question nothing in force answers says so. --file <path> " +
+	"(repeatable) adds the notes tied to a file of the project."
+
 // newContextCmd is the task package (E-0005): what a task needs to start, in
 // one read, within a budget.
 func newContextCmd() *cobra.Command {
@@ -35,38 +68,8 @@ func newContextCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "context <id> | --about <question>",
 		Short: "The task package: a task's stage document, its epic and what informs it, within a token budget",
-		Long: "Prints what a feature, epic, task or bug needs to start: its document of the stage (the plan in " +
-			"development) whole, its errata when it has any, then the line naming its other documents as 'cerne show' prints it, its epic, " +
-			"and its neighbourhood in six rings — (a) what its documents and its " +
-			"epic's link by [[id]] or what informs them; (b) active notes whose edit: trigger or cited file matches a " +
-			"path its spec or plan cites; (c) active notes sharing a component, the least used first, without the ones only for their subject nor, once the task or its epic has a plan, the ones a file brings when it is edited: both are counted at the close, with the command that lists them; (d) active notes " +
-			"the search index ranks for its title and problem: few of them serve, so the notes that only share words with " +
-			"the card are counted, not listed (--json: text_left_out), and --all lists up to five; (e) the glossary notes whose term or forbidden word its title, spec or plan uses, listed after (a) and cut after (d), (c) and (b); (f) up to ten notes that hold in every card, listed first and never cut. The active notes and decisions of ring " +
-			"(a), which the author linked, come with their body and errata; every other item is an id, a title and a one-line " +
-			"gist — read a body with 'cerne show <id>'. " +
-			"Up to three delivered cards like it follow as precedents (rework, critic passes, Gauntlet rounds, cerne failures, " +
-			"notes the learnings triage kept), read from the backend; the budget never cuts them. " +
-			"A note of rings (b) and (c) that delivered cards answered noise for (the siblings of an open epic, or the " +
-			"cards that got it in the same context in the last 30 days, from this machine's log) is left out and named in " +
-			"a Left out line; --all lists it. In ring (c) what already helped in that component comes first and what was " +
-			"left unread last. A linked note is never left out. " +
-			"A note whose rule a check enforces before the push ('cerne note check') comes only when linked: the package counts them and --all lists them in their rings. " +
-			"With linked bases ('cerne backend link'), one active note of each, up to five, follows in a block of their own, " +
-			"each id with the base's name: the one the base's index ranks best for the card's " +
-			"title and whole spec, each line saying the shared component and the words that matched; the project's rules " +
-			"hold first, then the bases in the configured order. The budget cuts this " +
-			"block before any ring. " +
-			"It closes with the counts of what shares a component and " +
-			"stays on demand. Past --budget (estimated tokens) the items of rings (d), (c) and (b) leave first, then " +
-			"the ring (a) bodies, the longest first; only then what is left drops to id and title, and the ring (a) " +
-			"items leave last; the document and its errata are never cut. Reads the local clone and index as they are: " +
-			"no network, no model. --json for structured output.\n\n" +
-			"Before a card exists, --about <question> (repeatable, 2 to 4 short questions) prints one package instead: " +
-			"the notes, decisions and runbooks in force that answer them, each once, under the question that brought it, " +
-			"up to three delivered cards like each question, and up to three titles of what else cerne search shows " +
-			"for it; a question nothing in force answers says so. --file <path> " +
-			"(repeatable) adds the notes tied to a file of the project.",
-		Args: cobra.MaximumNArgs(1),
+		Long:  contextLong,
+		Args:  cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			about.dir, about.budget, about.asJSON, about.all = dir, budget, asJSON, all
 			asked := cmd.Flags().Changed("about")
