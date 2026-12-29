@@ -55,7 +55,7 @@ Tasks to keep in the same agent (shared context) and why; tasks that can be spli
 ## neighbourhood (a: linked · b: a path the spec or plan cites · c: a shared component · d: the search index · e: a glossary term it uses; read one: cerne show <id>)
 [c] N-0001  note  Retry with backoff  · queue
 [c] N-0003  note  Queue names are lower case  · queue
-1 note only shares words with this card and is not listed: cerne context F-0001 --all
+1 note only shares words with this card, and such notes rarely serve: not listed (--all lists it)
 
 ## on demand (components queue)
 decisions: 0

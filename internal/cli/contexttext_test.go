@@ -20,7 +20,7 @@ func TestContextTextNotes(t *testing.T) {
 	for _, title := range []string{"Conta digital pede documento", "Abrir conta exige selfie"} {
 		mustCerne(t, "note", "new", title, "--dir", projDir)
 	}
-	const line = "2 notes only share words with this card and are not listed: cerne context F-0001 --all\n"
+	const line = "2 notes only share words with this card, and such notes rarely serve: not listed (--all lists them)\n"
 
 	read := func(extra ...string) (app.TaskPack, string) {
 		t.Helper()

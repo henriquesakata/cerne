@@ -16,8 +16,8 @@ import (
 )
 
 const (
-	textOne  = "1 note only shares words with this card and is not listed: cerne context T-0002 --all\n"
-	textFive = "5 notes only share words with this card and are not listed: cerne context T-0002 --all\n"
+	textOne  = "1 note only shares words with this card, and such notes rarely serve: not listed (--all lists it)\n"
+	textFive = "5 notes only share words with this card, and such notes rarely serve: not listed (--all lists them)\n"
 )
 
 // textRepo is contextFixture, whose N-0009 only the text of T-0002 brings,
@@ -230,7 +230,7 @@ func TestContextPackTextUnderADocumentPastTheBudget(t *testing.T) {
 				t.Fatal(err)
 			}
 			if len(p.Items) != c.items || p.Omitted == nil || p.TextLeftOut != c.want || !textField(t, p) ||
-				!strings.Contains(p.Text(), "with this card and ") || strings.Contains(p.Text(), "(empty:") {
+				!strings.Contains(p.Text(), "with this card, and such notes rarely serve") || strings.Contains(p.Text(), "(empty:") {
 				t.Fatalf("items %v, omitted %v, field %d:\n%s", ringIDs(p.Items), p.Omitted, p.TextLeftOut, p.Text()[len(p.Text())-900:])
 			}
 		})

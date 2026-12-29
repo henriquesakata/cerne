@@ -1054,9 +1054,9 @@ func (p TaskPack) unlistedText() string {
 		fmt.Fprintf(&b, "%d notes are covered by a check that fails before the push, and come only when linked: cerne note list --covered\n", n)
 	}
 	if n := p.TextLeftOut; n == 1 && !p.budgetCut() {
-		fmt.Fprintf(&b, "1 note only shares words with this card and is not listed: cerne context %s --all\n", p.ID)
+		b.WriteString("1 note only shares words with this card, and such notes rarely serve: not listed (--all lists it)\n")
 	} else if n > 1 && !p.budgetCut() {
-		fmt.Fprintf(&b, "%d notes only share words with this card and are not listed: cerne context %s --all\n", n, p.ID)
+		fmt.Fprintf(&b, "%d notes only share words with this card, and such notes rarely serve: not listed (--all lists them)\n", n)
 	}
 	return b.String()
 }
