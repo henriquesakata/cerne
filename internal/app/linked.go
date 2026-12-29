@@ -51,11 +51,16 @@ type Base struct {
 	SyncedAt time.Time
 	// Notice is what the output that uses the base must say; "" when current.
 	Notice string
+	// State and Reason are what Notice is made of (F-0768).
+	State, Reason string
 }
 
 // baseHeartbeat is how often an update renews its lock: a first copy may last
 // longer than the age at which a lock is stolen.
 var baseHeartbeat = 20 * time.Second
+
+// afterBaseCopy is what a test changes while a link copies.
+var afterBaseCopy = func() {}
 
 // OpenBases is the bases the project at projDir links, in order of priority,
 // each opened on the copy this machine has: no lock, no network. notices are
@@ -80,28 +85,45 @@ func openBase(projDir string, lb project.LinkedBase) Base {
 	b := Base{LinkedBase: lb}
 	dir, err := baseDir(projDir, lb)
 	if err != nil {
-		b.Notice = fmt.Sprintf("base %s was not consulted: %v", lb.Name, err)
-		return b
+		return b.because(baseNoCopy, err.Error())
 	}
 	why := failureReason(dir)
 	gen := currentGen(dir)
 	repoDir, db := filepath.Join(gen, "repo"), genIndex(gen)
 	if gen == "" || !exists(db) {
-		switch {
-		case why != "":
-		case gen != "":
-			why = "its copy was made by another version of cerne; run 'cerne pull'"
-		default:
-			why = "this machine has no copy of it yet; 'cerne pull' and 'cerne next' make one"
+		if why == "" && gen != "" {
+			return b.because(baseOtherVersion, "")
 		}
-		b.Notice = fmt.Sprintf("base %s was not consulted: %s", lb.Name, why)
-		return b
+		return b.because(baseNoCopy, why)
 	}
 	b.RepoDir, b.IndexPath = repoDir, db
 	b.SyncedAt, _ = gitback.SyncedAt(repoDir)
 	if why != "" {
-		b.Notice = fmt.Sprintf("base %s could not be updated (%s); the copy in use is from %s", lb.Name, why, CopyDate(b.SyncedAt))
+		return b.because(baseUpdateFailed, why)
 	}
+	return b
+}
+
+// The states of a base that is not current.
+const (
+	baseNoCopy       = "no_copy"
+	baseOtherVersion = "other_version"
+	baseUpdateFailed = "update_failed"
+)
+
+// because is b in state, with the sentence of its Notice.
+func (b Base) because(state, reason string) Base {
+	b.State, b.Reason = state, reason
+	switch {
+	case state == baseUpdateFailed:
+		b.Notice = fmt.Sprintf("base %s could not be updated (%s); the copy in use is from %s", b.Name, reason, CopyDate(b.SyncedAt))
+		return b
+	case state == baseOtherVersion:
+		reason = "its copy was made by another version of cerne; run 'cerne pull'"
+	case reason == "":
+		reason = "this machine has no copy of it yet; 'cerne pull' and 'cerne next' make one"
+	}
+	b.Notice = fmt.Sprintf("base %s was not consulted: %s", b.Name, reason)
 	return b
 }
 
@@ -130,8 +152,14 @@ func LinkBase(projDir, name, url, branch string) (Base, error) {
 	// A link that fails records no failure: the copy may be one another project
 	// of the machine already reads.
 	if err := refreshBase(root, lb, false); err != nil {
-		return Base{}, fmt.Errorf("base %s not linked, nothing was recorded: %w", name, err)
+		return Base{}, fmt.Errorf("base %s not linked, nothing was recorded: %w", name, &accessError{err})
 	}
+	afterBaseCopy()
+	// Read again: the first copy takes long, and the list may have changed.
+	if rows, err = baseRows(root); err != nil {
+		return Base{}, err
+	}
+	rows = append(rows, row)
 	if err := project.SetSettingValue(root, project.BasesSetting, project.ScopeProject, rows); err != nil {
 		return Base{}, err
 	}
@@ -160,7 +188,7 @@ func UnlinkBase(projDir, name string) error {
 // an error, so a write never replaces what it could not read.
 func baseRows(root string) ([]map[string]string, error) {
 	if _, err := project.LinkedBases(root); err != nil {
-		return nil, fmt.Errorf("%w; fix the list by hand, or remove it with 'cerne settings unset %s --scope project'", err, project.BasesSetting)
+		return nil, fmt.Errorf("%w; fix the list by hand, or remove it with 'cerne settings unset %s --scope project'", &listError{err}, project.BasesSetting)
 	}
 	for _, s := range project.ResolveSettings(root).Settings {
 		if s.ID == project.BasesSetting {
