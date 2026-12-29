@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { BaseError, fetchBaseCitations, fetchBases, linkBase, orderBases, refreshBase, setBaseComponents, unlinkBase, type LinkedBaseView } from './api'
 import { FailureView } from './AISettings'
 import { formatInstant } from './datetime'
@@ -41,20 +41,28 @@ function Problem({ lead, error }: { lead: string; error: unknown }) {
 // Components says which components of a base are read and, from the ones its
 // notes carry, lets the person choose. A stored one the base no longer has
 // stays checked until they take it off.
-function Components({ base, writable, busy, run }: { base: LinkedBaseView; writable: boolean; busy: string | null; run: Run }) {
+function Components({ base, writable, busy, onSave }: { base: LinkedBaseView; writable: boolean; busy: string | null; onSave: (components: string[]) => Promise<boolean> }) {
   const { t } = useT()
   const b = t.bases
   const [draft, setDraft] = useState<string[] | null>(null)
+  const box = useRef<HTMLDivElement>(null)
+  const open = draft !== null
+  const wasOpen = useRef(false)
+  useEffect(() => {
+    if (open) box.current?.querySelector<HTMLElement>('input, .bases-cancel')?.focus()
+    else if (wasOpen.current) box.current?.querySelector<HTMLElement>('.settings-switch')?.focus()
+    wasOpen.current = open
+  }, [open])
   const chosen = base.components ?? []
   const has = base.available ?? []
   const gone = chosen.filter((c) => !has.some((h) => h.name === c))
   const options = [...has.map((h) => ({ name: h.name, label: b.component(h.name, h.count) })), ...gone.map((name) => ({ name, label: b.gone(name) }))]
   const toggle = (name: string) => setDraft((d) => (d?.includes(name) ? d.filter((c) => c !== name) : [...(d ?? []), name]))
   const save = async () => {
-    if (await run('components', base.name, () => setBaseComponents(base.name, draft ?? []))) setDraft(null)
+    if (await onSave(draft ?? [])) setDraft(null)
   }
   return (
-    <div className="bases-components">
+    <div className="bases-components" ref={box}>
       <p>
         {b.components}: {chosen.length ? chosen.join(', ') : b.allComponents}{' '}
         {writable && base.synced_at && draft === null && (
@@ -76,7 +84,7 @@ function Components({ base, writable, busy, run }: { base: LinkedBaseView; writa
             <button type="button" className="ai-use" aria-disabled={busy !== null || undefined} onClick={busy === null ? save : undefined}>
               {b.save}
             </button>
-            <button type="button" className="ai-outline" onClick={() => setDraft(null)}>
+            <button type="button" className="ai-outline bases-cancel" onClick={() => setDraft(null)}>
               {b.cancel}
             </button>
           </p>
@@ -194,7 +202,8 @@ type RowProps = {
   writable: boolean
   busy: string | null
   failure: Failure | null
-  run: Run
+  onRetry: () => void
+  onSave: (components: string[]) => Promise<boolean>
   // Its place in the list, and what moves it or takes it off.
   first: boolean
   last: boolean
@@ -202,7 +211,7 @@ type RowProps = {
   onUnlink: () => void
 }
 
-function BaseRow({ base, writable, busy, failure, run, first, last, onMove, onUnlink }: RowProps) {
+function BaseRow({ base, writable, busy, failure, onRetry, onSave, first, last, onMove, onUnlink }: RowProps) {
   const { t } = useT()
   const b = t.bases
   const prefs = useDatePrefs()
@@ -210,7 +219,7 @@ function BaseRow({ base, writable, busy, failure, run, first, last, onMove, onUn
   const c = base.counts
   return (
     <li className="bases-item" aria-labelledby={titleId}>
-      <h3 id={titleId} className="settings-title">
+      <h3 id={titleId} className="settings-title" tabIndex={-1}>
         {base.name}
       </h3>
       <p className="bases-where">
@@ -229,13 +238,13 @@ function BaseRow({ base, writable, busy, failure, run, first, last, onMove, onUn
             <p className="form-error">{b.state[base.state]}</p>
           )}
           {writable && (
-            <button type="button" className="ai-outline" aria-label={b.retryNamed(base.name)} aria-disabled={busy !== null || undefined} onClick={busy === null ? () => run('refresh', base.name, () => refreshBase(base.name)) : undefined}>
+            <button type="button" className="ai-outline" aria-label={b.retryNamed(base.name)} aria-disabled={busy !== null || undefined} onClick={busy === null ? onRetry : undefined}>
               {busy === `refresh ${base.name}` ? b.retrying : b.retry}
             </button>
           )}
         </div>
       )}
-      <Components base={base} writable={writable} busy={busy} run={run} />
+      <Components base={base} writable={writable} busy={busy} onSave={onSave} />
       {writable && (
         <div className="bases-actions">
           {([[-1, '↑', first, b.up, 'up'], [1, '↓', last, b.down, 'down']] as const).map(([by, arrow, end, label, id]) => (
@@ -270,12 +279,14 @@ export default function LinkedBases() {
   const [failure, setFailure] = useState<Failure | null>(null)
   // What the last write did, said to a screen reader and on screen.
   const [said, setSaid] = useState('')
-  // The button pressed to move a row, which the reordering may blur.
+  // Where the focus goes once a write lands: the button pressed may be gone.
   const [focusTo, setFocusTo] = useState<string | null>(null)
   useEffect(() => {
     if (focusTo === null || busy !== null) return
     setFocusTo(null)
-    document.getElementById(focusTo)?.focus()
+    const target = document.getElementById(focusTo)
+    target?.focus()
+    target?.scrollIntoView?.({ block: 'nearest' })
   }, [focusTo, busy])
 
   const data = load.data
@@ -303,8 +314,27 @@ export default function LinkedBases() {
     setFocusTo(`${by < 0 ? 'up' : 'down'}-${name}`)
     if (await run('order', name, () => orderBases(names))) setSaid(b.moved(name, at + by + 1, names.length))
   }
-  const unlink = async (name: string) => {
-    if (await run('unlink', name, () => unlinkBase(name))) setSaid(b.unlinked(name))
+  const retry = async (name: string) => {
+    if (!(await run('refresh', name, () => refreshBase(name)))) return
+    setSaid(b.refreshed(name))
+    setFocusTo(`base-${name}`)
+  }
+  const save = async (name: string, components: string[]) => {
+    const landed = await run('components', name, () => setBaseComponents(name, components))
+    if (landed) setSaid(b.componentsSaved(name))
+    return landed
+  }
+  // The row goes: its neighbour takes the focus, or the form with none left.
+  const unlink = async (at: number) => {
+    const { name } = data.bases[at]
+    const next = data.bases[at + 1] ?? data.bases[at - 1]
+    if (!(await run('unlink', name, () => unlinkBase(name)))) return
+    setSaid(b.unlinked(name))
+    setFocusTo(next ? `base-${next.name}` : fieldId('name'))
+  }
+  const linked = (name: string) => {
+    setSaid(b.linked(name))
+    setFocusTo(`base-${name}`)
   }
 
   return (
@@ -339,17 +369,18 @@ export default function LinkedBases() {
                     writable={data.writable}
                     busy={busy}
                     failure={failure}
-                    run={run}
+                    onRetry={() => retry(base.name)}
+                    onSave={(components) => save(base.name, components)}
                     first={at === 0}
                     last={at === data.bases.length - 1}
                     onMove={(by) => move(at, by)}
-                    onUnlink={() => unlink(base.name)}
+                    onUnlink={() => unlink(at)}
                   />
                 ))}
               </ol>
             </>
           )}
-          {data.writable && <LinkForm busy={busy} failure={failure} run={run} onLinked={(name) => setSaid(b.linked(name))} />}
+          {data.writable && <LinkForm busy={busy} failure={failure} run={run} onLinked={linked} />}
         </>
       )}
     </section>

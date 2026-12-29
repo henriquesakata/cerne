@@ -342,3 +342,89 @@ describe('t.bases', () => {
     expect(keys(messages('pt-BR')).sort()).toEqual(keys(messages('en')).sort())
   })
 })
+
+// The control pressed goes away in each of these: the focus must not fall to
+// the document.
+describe('Linked bases: where the focus goes', () => {
+  const heading = (name: string) => screen.getByRole('heading', { level: 3, name })
+  const focused = (el: () => Element) => waitFor(() => expect(document.activeElement).toBe(el()))
+  const press = (scope: HTMLElement, name: string) => {
+    const button = within(scope).getByRole('button', { name })
+    button.focus()
+    fireEvent.click(button)
+  }
+
+  // F-0768 crit. 3
+  it.each([
+    ['the first checkbox', [{ name: 'api', count: 2 }, { name: 'web', count: 1 }], (item: HTMLElement) => within(item).getByRole('checkbox', { name: /api/ })],
+    ['Cancel, with no component to check', [], (item: HTMLElement) => within(item).getByRole('button', { name: 'Cancelar' })],
+  ])('opening Choose goes to %s', async (_, available, target) => {
+    api.fetchBases.mockResolvedValue(view([{ ...plat, available }]))
+    render(<LinkedBases />)
+    const item = await row('plat')
+    press(item, 'Escolher componentes de plat')
+    await focused(() => target(item))
+  })
+
+  // F-0768 crit. 3
+  it('closing the choice goes back to Choose', async () => {
+    render(<LinkedBases />)
+    const item = await row('plat')
+    press(item, 'Escolher componentes de plat')
+    press(item, 'Cancelar')
+    await focused(() => within(item).getByRole('button', { name: 'Escolher componentes de plat' }))
+  })
+
+  // F-0768 crit. 3
+  it('saving the choice goes back to Choose and announces it', async () => {
+    api.setBaseComponents.mockResolvedValue(undefined)
+    render(<LinkedBases />)
+    const item = await row('plat')
+    press(item, 'Escolher componentes de plat')
+    press(item, 'Salvar')
+    await focused(() => within(item).getByRole('button', { name: 'Escolher componentes de plat' }))
+    expect(screen.getByText('Componentes de plat salvos.').closest('[aria-live]')).toBeTruthy()
+  })
+
+  // F-0768 crit. 6
+  it('a retry that works goes to the title of the base and announces it', async () => {
+    api.fetchBases.mockResolvedValueOnce(view([ops])).mockResolvedValue(view([{ ...plat, name: 'ops' }]))
+    api.refreshBase.mockResolvedValue(undefined)
+    render(<LinkedBases />)
+    press(await row('ops'), 'Tentar de novo: ops')
+    await focused(() => heading('ops'))
+    expect(screen.getByText('ops atualizada.').closest('[aria-live]')).toBeTruthy()
+  })
+
+  // F-0768 crit. 5
+  it.each([
+    ['the next row', ['plat', 'ops', 'web'], 'ops', () => heading('web')],
+    ['the previous row, for the last one', ['plat', 'ops'], 'ops', () => heading('plat')],
+    ['the form, with no base left', ['plat'], 'plat', () => field('Nome')],
+  ])('a confirmed unlink goes to %s', async (_, names, gone, target) => {
+    const bases = names.map((name) => ({ ...plat, name }))
+    api.fetchBases.mockResolvedValueOnce(view(bases)).mockResolvedValue(view(bases.filter((x) => x.name !== gone)))
+    api.fetchBaseCitations.mockResolvedValue([])
+    api.unlinkBase.mockResolvedValue(undefined)
+    render(<LinkedBases />)
+    const item = await row(gone)
+    press(item, `Desligar ${gone}`)
+    fireEvent.click(await within(item).findByRole('button', { name: `Confirmar: desligar ${gone}` }))
+    await focused(target)
+  })
+
+  // F-0768 crit. 4
+  it('a link that lands goes to the title of the new base, in view', async () => {
+    const scroll = vi.fn()
+    Element.prototype.scrollIntoView = scroll
+    api.fetchBases.mockResolvedValueOnce(view([ops])).mockResolvedValue(view([ops, plat]))
+    api.linkBase.mockResolvedValue(undefined)
+    render(<LinkedBases />)
+    await row('ops')
+    fill()
+    fireEvent.click(screen.getByRole('button', { name: 'Ligar base' }))
+    await focused(() => heading('plat'))
+    expect(scroll.mock.contexts).toContain(heading('plat'))
+    delete (Element.prototype as Partial<Element>).scrollIntoView
+  })
+})
