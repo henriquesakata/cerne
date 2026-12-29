@@ -30,6 +30,33 @@ type showBaseJSON struct {
 	SyncedAt time.Time `json:"synced_at"`
 }
 
+// runShowQualified is show of an id with a name before it: one of the project a
+// promoted note came from (F-0791) opens nowhere; any other is a linked base's.
+func runShowQualified(cmd *cobra.Command, dir, name, id string, opts showOpts) (handled bool, err error) {
+	switch {
+	case strings.HasPrefix(id, domain.OriginName+":"):
+		return true, originIDError(name+":"+id, "not to "+name)
+	case name == domain.OriginName && !linksBase(dir, name):
+		return true, originIDError(name+":"+id, "not to this one")
+	}
+	return runShowLinked(cmd, dir, name, id, opts)
+}
+
+func originIDError(cited, notWhose string) error {
+	return fmt.Errorf("%s: that document belongs to the project the note came from, %s: origin: marks an id of that project, and it does not open from here (the note's \"origin:\" line has its address)", cited, notWhose)
+}
+
+// linksBase reports whether the project links a base of that name: a list
+// written before "origin" was reserved is still read.
+func linksBase(dir, name string) bool {
+	ctx, err := resolvePaths(dir)
+	if err != nil {
+		return false
+	}
+	bases, _ := app.OpenBases(ctx.projDir)
+	return slices.ContainsFunc(bases, func(b app.Base) bool { return b.Name == name })
+}
+
 // runShowLinked shows name:id from the copy of the linked base, every id of
 // the output carrying the name. handled is false for a project that links no
 // base: show then answers as it always did.

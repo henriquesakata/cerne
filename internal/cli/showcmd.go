@@ -162,7 +162,7 @@ func newShowCmd() *cobra.Command {
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if base, id, ok := domain.SplitQualifiedID(args[0]); ok {
-				if handled, err := runShowLinked(cmd, dir, base, id, showOpts{doc, asJSON, all, consolidated, rev}); handled {
+				if handled, err := runShowQualified(cmd, dir, base, id, showOpts{doc, asJSON, all, consolidated, rev}); handled {
 					return err
 				}
 			}
