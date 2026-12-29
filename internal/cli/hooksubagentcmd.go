@@ -49,7 +49,7 @@ func runHookSubagentContext(cmd *cobra.Command, format string) {
 	if copilot && copilotPluginYields(in.CWD) { // F-0626
 		return
 	}
-	_, projDir, err := project.LoadConfig(in.CWD)
+	cfg, projDir, err := project.LoadConfig(in.CWD)
 	if err != nil {
 		return
 	}
@@ -71,6 +71,9 @@ func runHookSubagentContext(cmd *cobra.Command, format string) {
 	ctx := rules
 	if c := strings.TrimSuffix(start.String(), "\n"); c != "" {
 		ctx += "\n\n" + c
+	}
+	if judging(cfg.ProjectID, in.SessionID, in.AgentID) { // B-0176
+		ctx = withoutWorkList(ctx)
 	}
 	var env any = subagentContext{AdditionalContext: ctx}
 	if !copilot {
