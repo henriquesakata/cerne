@@ -172,7 +172,16 @@ func TestDuplicateGuardRefusesBeforeTheComponentCheck(t *testing.T) {
 	} {
 		// A feature with the very title of a live one meets the exact-title
 		// guard; the others the similarity guard.
-		if err := write(); err == nil || errors.Is(err, ErrNearComponent) || (name != "feature" && !errors.Is(err, ErrSimilarExists)) {
+		err := write()
+		if name == "feature" {
+			// F-0775 crit. 1: a creation lists the near component too, after the
+			// duplicate title, which stays the first refusal.
+			if err == nil || !errors.Is(Refusals(err)[0], ErrDuplicateTitle) {
+				t.Errorf("feature both duplicate and near-named: err = %v, want the duplicate title first", err)
+			}
+			continue
+		}
+		if err == nil || errors.Is(err, ErrNearComponent) || !errors.Is(err, ErrSimilarExists) {
 			t.Errorf("%s both duplicate and near-named: err = %v, want the duplicate guard first", name, err)
 		}
 	}

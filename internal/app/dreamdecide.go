@@ -816,6 +816,9 @@ func (e *dreamRefused) Unwrap() error { return e.err }
 // dreamAcceptError is err as the accept of proposal ref says it. each is the two
 // sides of a contradiction answered "both" (F-0740).
 func dreamAcceptError(err error, ref, kind string, each ...string) error {
+	if len(Refusals(err)) > 1 {
+		return err // F-0775: one sentence about one problem would hide the rest
+	}
 	var similar *SimilarExistsError
 	var why, taken string // taken: the live items whose title the accept ran into
 	switch {
