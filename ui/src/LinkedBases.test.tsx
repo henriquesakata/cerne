@@ -427,4 +427,17 @@ describe('Linked bases: where the focus goes', () => {
     expect(scroll.mock.contexts).toContain(heading('plat'))
     delete (Element.prototype as Partial<Element>).scrollIntoView
   })
+
+  // F-0768 crit. 4: the search of Settings hides the page without losing what a
+  // link under way has.
+  it('keeps what was typed while the settings are searched', async () => {
+    render(<Settings group="knowledge" />)
+    await row('plat')
+    type('Nome', 'plat2')
+    const search = screen.getByRole('searchbox')
+    fireEvent.change(search, { target: { value: 'bases' } })
+    expect(screen.queryByRole('textbox', { name: 'Nome' })).toBeNull()
+    fireEvent.change(search, { target: { value: '' } })
+    expect(field('Nome').value).toBe('plat2')
+  })
 })

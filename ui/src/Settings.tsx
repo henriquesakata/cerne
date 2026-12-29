@@ -329,7 +329,12 @@ export default function Settings({ group: asked = 'general' }: { group?: Setting
               outside the Project | Host selector below (F-0493). It is no
               registry key, so a search finds it by its own texts. */}
           {(q === '' ? group === 'interface' : dateTimeMatches(q, ts.datetime)) && <DateTimePrefs />}
-          {basesPage && <LinkedBases key={activePid} />}
+          {/* Hidden, not unmounted, by a search: a link under way keeps its form. */}
+          {asked === 'knowledge' && (
+            <div hidden={q !== ''}>
+              <LinkedBases key={activePid} />
+            </div>
+          )}
           {view ? (
           <>
           {aiPage ? (
