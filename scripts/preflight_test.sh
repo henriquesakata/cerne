@@ -40,14 +40,20 @@ for file in scripts/preflight.sh .github/workflows/ci.yml; do
     && ok "$file runs internal/funclen" || bad "$file does not run internal/funclen"
 done
 
-# F-0782 crit. 8: a flag kept with 'go env -w' (an -overlay, a -skip) would turn
-# a check off with no trace in the diff, so no go command of the preflight reads
-# that file. The fake go says what it was given.
+# F-0782 crit. 8: what only one machine has must not turn the function size
+# check off with no trace in the diff: a flag in the environment or kept with
+# 'go env -w' (an -overlay, a -skip), or a file git ignores. The fake go says
+# where the check ran and with which settings.
 fakego=$(mktemp -d)
-printf '#!/bin/sh\necho "GOENV=$GOENV"\n' > "$fakego/go"
+sed "s|@root@|$root|" > "$fakego/go" <<'EOF'
+#!/bin/sh
+[ "$*" = "test ./internal/funclen -count=1" ] || exit 0
+[ "$PWD" != "@root@" ] && [ -f internal/funclen/allowed.txt ] && echo "funclen on the commit, GOENV=$GOENV GOFLAGS=$GOFLAGS"
+EOF
 chmod +x "$fakego/go"
-seen=$(PATH="$fakego:$PATH" sh "$root/scripts/preflight.sh" | grep '^GOENV=' | sort -u)
+seen=$(PATH="$fakego:$PATH" PREFLIGHT_CLEAN=1 GOFLAGS=-skip=. GOENV=/x sh "$root/scripts/preflight.sh" 2>&1 | grep '^funclen')
 rm -r "$fakego"
-[ "$seen" = "GOENV=off" ] && ok "the preflight ignores the go env file" || bad "the preflight reads the go env file: $seen"
+[ "$seen" = "funclen on the commit, GOENV=off GOFLAGS=" ] \
+  && ok "the machine's settings and ignored files do not reach the size check" || bad "the size check depends on the machine: $seen"
 
 [ $fail = 0 ]
