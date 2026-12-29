@@ -94,7 +94,7 @@ func TestSkillMdKeepsTheRules(t *testing.T) {
 		"never import a new case": {"not for registering a single new case"},
 		"external source":         {"register it — as you use it, **without waiting to be asked**", "Register **only the sources that actually informed the outcome**"},
 		"note over local memory":  {"**Durable, team-relevant project knowledge → `cerne note new`.**", "**Personal or machine-specific knowledge → stays in local Claude Code memory, never pushed.**"},
-		"the cycle":               {"**Register at the start, not the end:**", "then `cerne feature complete F-NNNN` (gate: a real result)", "`cerne feature accept` is the only way to the actual `done`."},
+		"the cycle":               {"**Register at the start, not the end:**", "then `cerne feature complete F-NNNN --file <result.md>` (gate: a real result)", "`cerne feature accept` is the only way to the actual `done`."},
 		// B-0138: where the live snapshot lives and when the pin advances stay in session (F-0675 had moved them).
 		"docs.lock off the pin branch": {"(the live snapshot lives in the gitignored `.docs/.snapshot`), the pin advances on the first cerne operation on the pin branch after merge"},
 		"lint before the push":         {"`cerne lint --staged` — runs every lint rule over your **local** `.docs/` edits"},
@@ -213,6 +213,8 @@ var rewritten = []string{
 	"Any **other** superseded entity an errata names",
 	"`cerne drift pending` lists them (`cerne next` shows the count) — treat a pending entry as a work item: read the applied",
 	"All three paths end in an **additive errata**",
+	// F-0770: the close takes the result with --file, so no push before it.
+	"5. **Result** — `cerne feature start` scaffolds `result.md`",
 	// F-0744: brief and status show what is live and count what is finished.
 	"- **Read the breakdown, don't hand-maintain it:** `cerne status` shows an",
 }
@@ -263,6 +265,8 @@ func TestNoSentenceOfTheSkillBeforeF0675IsLost(t *testing.T) {
 // start, with the reason: a sentence changed on purpose is listed here in the
 // commit that changes it. Every other moved sentence is carried whole.
 var f0675Rewritten = []string{
+	// F-0770: the close takes the result with --file, so no push before it.
+	"5. **Result** — `cerne feature start` scaffolds `result.md`",
 	// F-0769: the channel verbs left the list.
 	"- **Channel and war room:**",
 	// F-0758: the closing bar is the one in this skill; cerne-self-learning is merged.

@@ -66,24 +66,38 @@ func newHookEnvelopeCmd() *cobra.Command {
 			if err != nil {
 				return err
 			}
+			// F-0668: the script passes its payload by environment, so an older
+			// cerne ignores it and a run without it logs nothing.
+			in, ok := envelopePayload()
+			// B-0176: decided here, so hooks already installed get it.
+			if ok {
+				text = envelopeText(text, in)
+			}
 			var c sessionContext
 			c.HookSpecificOutput.HookEventName = event
 			c.HookSpecificOutput.AdditionalContext = text
 			if err := json.NewEncoder(cmd.OutOrStdout()).Encode(c); err != nil {
 				return err
 			}
-			// F-0668: the script passes its payload by environment, so an older
-			// cerne ignores it and a run without it logs nothing.
-			if raw := os.Getenv("CERNE_HOOK_PAYLOAD"); raw != "" {
-				if in, err := decodeHookInput(strings.NewReader(raw)); err == nil {
-					recordHook(in.CWD, in, "claude", app.HookRecord{Hook: app.HookSubagent, Event: event, Bytes: len(text)})
-				}
+			if ok {
+				recordHook(in.CWD, in, "claude", app.HookRecord{Hook: app.HookSubagent, Event: event, Bytes: len(text)})
 			}
 			return nil
 		},
 	}
 	cmd.Flags().StringVar(&event, "event", "SubagentStart", "hookEventName of the envelope")
 	return cmd
+}
+
+// envelopePayload is the hook payload the SubagentStart script passes by
+// environment, false without a readable one.
+func envelopePayload() (hookInput, bool) {
+	raw := os.Getenv("CERNE_HOOK_PAYLOAD")
+	if raw == "" {
+		return hookInput{}, false
+	}
+	in, err := decodeHookInput(strings.NewReader(raw))
+	return in, err == nil
 }
 
 // boardDeadline bounds the session-start board (F-0409 crit. 3); loadBoard is
@@ -305,28 +319,23 @@ func withinDeadline(f func() string) string {
 }
 
 // sessionTask is what a subagent learns of its session's task (E-0005
-// criterion 10): the task the session is bound to — a feature-family id, or
-// the first one a bound work refs — the index of the notes that inform it and
-// the package command. "" without such a binding or on any error (fail-open).
+// criterion 10): the task of sessionCard, the index of the notes that inform it
+// and the package command. "" without such a binding, while the session is
+// judging (B-0176) or on any error (fail-open).
 func sessionTask(projectID, projDir, sess, agent string) string {
-	cacheDir, err := project.CacheDir(projectID)
-	if err != nil {
+	repoDir, id, w, ok := sessionCard(projectID, sess, agent)
+	if !ok || judging(projectID, sess, agent) {
 		return ""
 	}
-	repoDir := filepath.Join(cacheDir, "repo")
-	bound, ok, err := app.CurrentBinding(cacheDir, repoDir, sess, agent)
-	if err != nil || !ok {
-		return ""
-	}
-	id, through := bound, ""
-	if w, err := store.LoadWork(repoDir, bound); err == nil {
-		id, through = taskRef(w.Refs), " (bound through "+bound+")"
+	through := ""
+	if w != nil {
 		if id == "" { // a work with no card still names itself (F-0661)
 			return fmt.Sprintf("THIS SESSION'S WORK: %s — %s [%s] (no card among its refs; details: cerne show %s)\n", w.ID, w.Title, w.State, w.ID)
 		}
+		through = " (bound through " + w.ID + ")"
 	}
 	f, err := store.LoadFeature(repoDir, id)
-	if id == "" || err != nil {
+	if err != nil {
 		return ""
 	}
 	var b strings.Builder

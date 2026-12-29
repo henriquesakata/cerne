@@ -111,15 +111,24 @@ func AnchorCounters(result string) (own, unattributed Counters, ok bool) {
 	return a.Counters, a.Unattributed, ok
 }
 
+// CustoSpan is the [start, end) of result's real "## Custo" block: what a
+// stamp replaces.
+func CustoSpan(result string) (start, end int, ok bool) {
+	start, end, _, ok = custoSection(result)
+	return start, end, ok
+}
+
 // custoSection locates the real "## Custo" section of result, ignoring fenced
 // code blocks by the CommonMark rule (a quoted example, nested blocks included,
 // must not hijack the stamp, C7, F-0561): the first such
-// heading outside a fence, up to the next "## " heading outside one or the end,
-// as [start, end) byte offsets, plus the last anchor line inside it.
+// heading outside a fence, up to its last anchor line, where the block cerne
+// writes ends (F-0770: what follows is a person's text), else up to the next
+// "## " heading outside a fence or the end, as [start, end) byte offsets, plus
+// that anchor.
 func custoSection(result string) (start, end int, anchorJSON string, ok bool) {
 	start, end = -1, len(result)
 	var fence doccheck.Fence
-	off := 0
+	off, anchorEnd := 0, 0
 	for _, line := range strings.SplitAfter(result, "\n") {
 		text := strings.TrimRight(line, "\r\n")
 		switch {
@@ -129,13 +138,19 @@ func custoSection(result string) (start, end int, anchorJSON string, ok bool) {
 				start = off
 			}
 		case nextSectionRe.MatchString(text):
-			return start, off, anchorJSON, true
+			end = off
 		default:
 			if m := anchorRe.FindStringSubmatch(text); m != nil {
-				anchorJSON = m[1]
+				anchorJSON, anchorEnd = m[1], off+len(line)
 			}
 		}
+		if end < len(result) {
+			break
+		}
 		off += len(line)
+	}
+	if anchorEnd > 0 {
+		end = anchorEnd
 	}
 	return start, end, anchorJSON, start >= 0
 }
@@ -156,8 +171,8 @@ func Stamp(result string, r Report) (string, error) {
 	if !ok {
 		return strings.TrimRight(result, "\n") + "\n\n" + blk, nil
 	}
-	if end < len(result) {
-		return result[:start] + blk + "\n" + result[end:], nil
+	if rest := strings.TrimLeft(result[end:], "\n"); rest != "" {
+		return result[:start] + blk + "\n" + rest, nil
 	}
 	return result[:start] + blk, nil
 }

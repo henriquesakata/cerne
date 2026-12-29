@@ -1,0 +1,197 @@
+package app
+
+import (
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"github.com/henriquesakata/cerne/internal/domain"
+	"github.com/henriquesakata/cerne/internal/lint"
+	"github.com/henriquesakata/cerne/internal/project"
+	"github.com/henriquesakata/cerne/internal/store"
+	"github.com/henriquesakata/cerne/internal/telemetry"
+)
+
+// completeRefusal is a complete refused by two or more checks: every one in a
+// numbered list, each still matched by errors.Is.
+type completeRefusal []error
+
+func (r completeRefusal) Error() string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "the complete is refused with %d problems:", len(r))
+	for i, err := range r {
+		fmt.Fprintf(&b, "\n%d. %s", i+1, strings.ReplaceAll(err.Error(), "\n", "\n   "))
+	}
+	return b.String()
+}
+
+// Unwrap is what errors.Is walks.
+func (r completeRefusal) Unwrap() []error { return r }
+
+// joinProblems is nil, the only problem as it is, or the numbered list.
+func joinProblems(problems []error) error {
+	switch len(problems) {
+	case 0:
+		return nil
+	case 1:
+		return problems[0]
+	}
+	return completeRefusal(problems)
+}
+
+// fileNothingWritten ends the refusal of a complete --file. The path is never
+// repeated (N-0214).
+const fileNothingWritten = "nothing was written: fix these, changing the result in the file you passed with --file, then run the same command again"
+
+// refusal joins the problems of a complete. With a file, the instructions that
+// name the .docs/ copy, which holds another text, give way to one at the end.
+func refusal(f store.Feature, fromFile bool, problems []error) error {
+	if !fromFile || len(problems) == 0 {
+		return joinProblems(problems)
+	}
+	edit := EditDoc(f, "result.md")
+	words := strings.NewReplacer("\n— "+edit, "", " — "+edit, "",
+		"the result: "+edit, "the result in the file you passed with --file", edit, "in the file you passed",
+		lint.CloseResultFix(f.ID), "fix it in the file you passed")
+	for i, p := range problems {
+		problems[i] = &reworded{p, words.Replace(p.Error())}
+	}
+	err := joinProblems(problems)
+	return &reworded{err, err.Error() + "\n" + fileNothingWritten}
+}
+
+// completeProblems runs every check of a complete (F-0770): the result
+// document, the card sent back, the result record, the paid pendings and the
+// marked tests, read from ref's tree ("" is the checkout). rewritten is true
+// when this complete brings a result that differs from the stored one. The
+// second return is a failure to read, not a finding.
+func completeProblems(repoDir, projDir string, f store.Feature, ref string, rewritten bool) ([]error, error) {
+	docs, err := FeatureDocSet(repoDir, f.ID)
+	if err != nil {
+		return nil, err
+	}
+	var problems []error
+	add := func(err error) {
+		if err != nil {
+			problems = append(problems, err)
+		}
+	}
+	noDoc := checkActionDocs(f, domain.ActionComplete, docs)
+	add(noDoc)
+	if !rewritten {
+		add(CheckSentBackResult(repoDir, f))
+	}
+	if noDoc == nil { // on an empty result, evidence and Gauntlet only repeat it
+		add(checkRecordToEdit(repoDir, f, projectGates(projDir)))
+	}
+	add(CheckPaidCited(repoDir, f))
+	add(CheckCriterionTestsAt(repoDir, projDir, f, ref))
+	return problems, nil
+}
+
+// checkRecordToEdit is CheckResultRecord naming the file to edit.
+func checkRecordToEdit(repoDir string, f store.Feature, gates project.GatesConfig) error {
+	if err := CheckResultRecord(repoDir, f, gates); err != nil {
+		return fmt.Errorf("%w\n— %s", err, EditDoc(f, "result.md"))
+	}
+	return nil
+}
+
+// checkStartDocs is the document gate of every action but the complete, whose
+// own is one item of completeProblems.
+func checkStartDocs(repoDir string, f store.Feature, action domain.Action) error {
+	docs, err := FeatureDocSet(repoDir, f.ID)
+	if err != nil || action == domain.ActionComplete {
+		return err
+	}
+	return checkActionDocs(f, action, docs)
+}
+
+// checkCompletion is the complete's gate: every problem in one refusal. A
+// result brought by --file is written first, so the checks read it, and its
+// event is recorded only once they pass: the event marks this session as the
+// writer on this machine, which a refusal must not leave.
+func checkCompletion(repoDir, projDir string, f store.Feature, ref string, file *ResultFile) error {
+	wrote, extra, err := file.write(repoDir, f)
+	if err != nil {
+		return err
+	}
+	problems, err := completeProblems(repoDir, projDir, f, ref, wrote)
+	if err != nil {
+		return err
+	}
+	if err := refusal(f, file != nil, problems); err != nil || !wrote {
+		return err
+	}
+	return file.by.recordDocEdited(repoDir, f.ID, "result", f.State, extra)
+}
+
+// ResultFile is the result a 'feature complete --file' brings (F-0770).
+type ResultFile struct {
+	Body    string
+	From    *DraftBase // the version the file started from
+	Refusal error      // the .docs/ copy has an edit not sent: refused before the version
+	by      DocAuthor
+}
+
+// write stores the file as f's result in the backend clone, inside the
+// transition's critical section, under the version rules of 'feature spec'.
+// wrote is false for no file and for one already stored; extra goes on the
+// write's event.
+func (r *ResultFile) write(repoDir string, f store.Feature) (wrote bool, extra map[string]string, err error) {
+	if r == nil {
+		return false, nil, nil
+	}
+	if r.Refusal != nil {
+		return false, nil, r.Refusal
+	}
+	if err := checkCerneID(f.ID, r.Body); err != nil {
+		return false, nil, err
+	}
+	content, err := stampedDoc(f.ID, "result", r.Body, false)
+	if err != nil {
+		return false, nil, err
+	}
+	path := FeatureDocPath(repoDir, f.ID, "result.md")
+	stored, err := os.ReadFile(path)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return false, nil, err
+	}
+	// cerne's own blocks are nobody's edit: a file that differs only in them is
+	// the stored result (F-0770: a card sent back stays sent back), and one that
+	// changes the text keeps them.
+	blocks := cerneBlocks(f, string(stored))
+	if authoredText(string(stored), blocks) == authoredText(content, blocks) {
+		return false, nil, nil
+	}
+	content = carryBlocks(content, string(stored), blocks)
+	r.From.cerneOnly = func(before, after []byte) bool {
+		return authoredText(string(before), blocks) == authoredText(string(after), blocks)
+	}
+	text, extra, err := r.From.check(repoDir, f, "result", stored, content, r.by)
+	if err != nil || text == string(stored) { // a merge can add up to it
+		return false, nil, err
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return false, nil, err
+	}
+	return true, extra, os.WriteFile(path, []byte(text), 0o644)
+}
+
+// CompleteFeatureWithFile is the complete of TransitionFeatureAt with the
+// result brought as a file: stored, checked and completed in one commit, or
+// nothing written.
+func CompleteFeatureWithFile(repoDir, projDir, id string, d *Delivery, force bool, ref string, file *ResultFile) (TransitionOutcome, error) {
+	file.by = docAuthor(projDir) // the transcript read stays outside the lock
+	op := telemetry.StartOp("backend")
+	out, err := transitionFeature(op, repoDir, projDir, id, domain.ActionComplete, "", "", d, force, nil, srcCLI, nil, ref, file)
+	status := "ok"
+	if err != nil {
+		status = "error"
+	}
+	op.End(status)
+	return out, err
+}

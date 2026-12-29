@@ -24,7 +24,7 @@ func TestTransitionCompleteRequiresResultRecord(t *testing.T) {
 	if rec.Code != http.StatusUnprocessableEntity {
 		t.Fatalf("status = %d, want 422; body: %s", rec.Code, rec.Body.String())
 	}
-	for _, want := range []string{"incomplete result", "## Gauntlet", ".docs/current/features/F-0001-feature-a/result.md", "cerne push"} {
+	for _, want := range []string{"incomplete result", "## Gauntlet", ".docs/current/features/F-0001-feature-a/result.md", "cerne feature complete F-0001 --file"} {
 		if !strings.Contains(got["error"], want) {
 			t.Fatalf("error = %q, want it to contain %q", got["error"], want)
 		}
