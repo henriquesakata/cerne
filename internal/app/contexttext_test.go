@@ -210,3 +210,29 @@ func TestContextPackTextLineLongerThanWhatItReplaces(t *testing.T) {
 		t.Fatalf("omitted: without the cut %v, with it %v:\n%s", all.Omitted, cut.Omitted, cut.Text())
 	}
 }
+
+// F-0792 crit. 5: a document alone past the ceiling cuts no line, so the
+// count is still said: raising the budget is not what brings those notes.
+func TestContextPackTextUnderADocumentPastTheBudget(t *testing.T) {
+	for name, c := range map[string]struct {
+		when        []string
+		items, want int
+	}{"only text notes": {nil, 0, 2}, "with a note of every card": {[]string{domain.TriggerAlways}, 1, 1}} {
+		t.Run(name, func(t *testing.T) {
+			repo := linkedCardRepo(t)
+			linkedOwner{t: t, clone: repo}.write("content/features/F-0002/spec.md",
+				"# S\n\n## Problem\n\nO formulário aceita cpf sem máscara.\n\n"+strings.Repeat("Texto longo da spec. ", 2100)+"\n")
+			saveTextNote(t, repo, store.Note{ID: "N-0001", Title: "Máscara do cpf", When: c.when})
+			saveTextNote(t, repo, store.Note{ID: "N-0002", Title: "Máscara do cpf"})
+			rebuildText(t, repo)
+			p, err := TaskContextCut(repo, "F-0002", 0, PackCut{SkipTextOnly: true})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(p.Items) != c.items || p.Omitted == nil || p.TextLeftOut != c.want || !textField(t, p) ||
+				!strings.Contains(p.Text(), "with this card and ") || strings.Contains(p.Text(), "(empty:") {
+				t.Fatalf("items %v, omitted %v, field %d:\n%s", ringIDs(p.Items), p.Omitted, p.TextLeftOut, p.Text()[len(p.Text())-900:])
+			}
+		})
+	}
+}

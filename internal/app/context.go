@@ -233,7 +233,7 @@ func taskContext(repoDir, id string, budget int, content bool, cut PackCut) (Tas
 	p.Precedents = precedentsOf(repoDir, t)
 	p.fit(budget)
 	p.addLinked(cut, budget)
-	if p.Omitted != nil { // the budget's own notice speaks (F-0792)
+	if p.budgetCut() { // the budget's own notice speaks (F-0792)
 		p.TextLeftOut = 0
 	}
 	return p, nil
@@ -1028,6 +1028,18 @@ func (it ContextItem) head(compact bool) string {
 	return s + "\n"
 }
 
+// budgetCut reports that the budget left something out. A package compacted, or
+// with every count of Omitted at zero, lost nothing: its document alone is past
+// the ceiling.
+func (p TaskPack) budgetCut() bool {
+	for _, n := range p.Omitted {
+		if n > 0 {
+			return true
+		}
+	}
+	return p.OmittedBodies > 0
+}
+
 // unlistedText counts the notes the neighbourhood does not list: the other
 // rules of every card, the covered ones and those only the card's text brings,
 // the last only while the budget cut nothing.
@@ -1041,9 +1053,9 @@ func (p TaskPack) unlistedText() string {
 	} else if n > 1 {
 		fmt.Fprintf(&b, "%d notes are covered by a check that fails before the push, and come only when linked: cerne note list --covered\n", n)
 	}
-	if n := p.TextLeftOut; n == 1 && p.Omitted == nil {
+	if n := p.TextLeftOut; n == 1 && !p.budgetCut() {
 		fmt.Fprintf(&b, "1 note only shares words with this card and is not listed: cerne context %s --all\n", p.ID)
-	} else if n > 1 && p.Omitted == nil {
+	} else if n > 1 && !p.budgetCut() {
 		fmt.Fprintf(&b, "%d notes only share words with this card and are not listed: cerne context %s --all\n", n, p.ID)
 	}
 	return b.String()
