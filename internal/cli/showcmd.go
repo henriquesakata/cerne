@@ -562,7 +562,7 @@ func showEntity(cmd *cobra.Command, ctx projCtx, id, doc string, asJSON, all boo
 		return enc.Encode(j)
 	}
 	if f, ok := res.entity.(store.Feature); ok && !all {
-		res.stageView(f.State, id)
+		res.defaultView(ctx.repoDir, id, f.State)
 	}
 	if openErrata != nil { // say where the version that applies is
 		fmt.Fprintf(w, "%d open errata item(s) (%d without a step). What applies now: cerne show %s --consolidated\n", *openErrata, *steplessErrata, id)

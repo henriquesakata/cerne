@@ -434,26 +434,37 @@ func featureSource(repoDir string, f store.Feature) EntitySource {
 		Content: withErrata(repoDir, f.ID, content)}
 }
 
-// resultSection is the bounded text of the feature's result section, in any
-// documentation language, without the template's comments; "" when it has none.
+// resultSection is the bounded text of the feature's result section.
 func resultSection(repoDir, id string) string {
-	result := doccheck.StripHTMLComments([]byte(readFile(filepath.Join(repoDir, "content", "features", id, "result.md"))))
-	var body []string
+	_, body := ResultSection(readFile(filepath.Join(repoDir, "content", "features", id, "result.md")))
+	return clip(body, maxResultExcerptChars)
+}
+
+// ResultSection is the heading line and the body of the section of a result
+// that says what was delivered, in any documentation language, without the
+// template's comments nor cerne's marked-criteria line; "" when it has none.
+// It ends at the next heading of its level, so the blocks cerne writes under
+// their own ("## Entrega", "## Custo") stay out.
+func ResultSection(result string) (heading, body string) {
+	var lines []string
 	var fence doccheck.Fence
 	in := false
-	for _, line := range strings.Split(doclang.WithoutMarkedTestLines(string(result)), "\n") {
+	text := string(doccheck.StripHTMLComments([]byte(result)))
+	for _, line := range strings.Split(doclang.WithoutMarkedTestLines(text), "\n") {
 		if !fence.Line(line) && (strings.HasPrefix(line, "# ") || strings.HasPrefix(line, "## ")) {
 			if in {
 				break
 			}
-			in = doclang.IsResultSection(strings.TrimPrefix(line, "## "))
+			if in = doclang.IsResultSection(strings.TrimPrefix(line, "## ")); in {
+				heading = strings.TrimSpace(line)
+			}
 			continue
 		}
 		if in {
-			body = append(body, line)
+			lines = append(lines, line)
 		}
 	}
-	return clip(strings.TrimSpace(strings.Join(body, "\n")), maxResultExcerptChars)
+	return heading, strings.TrimSpace(strings.Join(lines, "\n"))
 }
 
 func decisionSource(repoDir string, d store.Decision) EntitySource {
