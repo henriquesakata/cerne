@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/henriquesakata/cerne/internal/domain"
 	"github.com/henriquesakata/cerne/internal/lint"
@@ -69,6 +70,19 @@ func refusal(f store.Feature, fromFile bool, problems []error) error {
 // when this complete brings a result that differs from the stored one. The
 // second return is a failure to read, not a finding.
 func completeProblems(repoDir, projDir string, f store.Feature, ref string, rewritten bool) ([]error, error) {
+	problems, err := resultProblems(repoDir, projDir, f, rewritten)
+	if err != nil {
+		return nil, err
+	}
+	if err := CheckCriterionTestsAt(repoDir, projDir, f, ref); err != nil {
+		problems = append(problems, err)
+	}
+	return problems, nil
+}
+
+// resultProblems is the part of completeProblems that reads the result
+// document, not the code.
+func resultProblems(repoDir, projDir string, f store.Feature, rewritten bool) ([]error, error) {
 	docs, err := FeatureDocSet(repoDir, f.ID)
 	if err != nil {
 		return nil, err
@@ -88,8 +102,31 @@ func completeProblems(repoDir, projDir string, f store.Feature, ref string, rewr
 		add(checkRecordToEdit(repoDir, f, projectGates(projDir)))
 	}
 	add(CheckPaidCited(repoDir, f))
-	add(CheckCriterionTestsAt(repoDir, projDir, f, ref))
 	return problems, nil
+}
+
+// ResultStatus is what the end-of-turn reminder reads about feature id's
+// result (F-0771): when session sess last sent it (zero: never) and what the
+// complete's document checks still say about it, one line each.
+func ResultStatus(repoDir, projDir, id, sess string) (sent time.Time, problems []string, err error) {
+	writes, err := DocWrites(repoDir, id)
+	if err != nil {
+		return sent, nil, err
+	}
+	for _, w := range writes {
+		if w.Doc == "result" && w.Session == sess {
+			sent = w.At
+		}
+	}
+	f, err := store.LoadFeature(repoDir, id)
+	if err != nil {
+		return sent, nil, err
+	}
+	errs, err := resultProblems(repoDir, projDir, f, false)
+	for _, e := range errs {
+		problems = append(problems, strings.Join(strings.Fields(e.Error()), " "))
+	}
+	return sent, problems, err
 }
 
 // checkRecordToEdit is CheckResultRecord naming the file to edit.
