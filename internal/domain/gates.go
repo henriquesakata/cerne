@@ -8,6 +8,15 @@ import (
 // DocSet reports which lifecycle documents exist for a feature.
 type DocSet struct {
 	HasSpec, HasPlan, HasResult bool
+	// Light says the person approved the card at level light (F-0779). The
+	// domain reads no document: whoever fills the set informs it.
+	Light bool
+}
+
+// NeedsPlan reports whether the start of card id charges a plan: a task or a
+// bug never does (F-0203, T-0006), nor a card of level light (F-0779).
+func NeedsPlan(id string, light bool) bool {
+	return !light && !strings.HasPrefix(id, "T-") && !strings.HasPrefix(id, "B-")
 }
 
 var (
@@ -69,9 +78,8 @@ func IsTaskID(id string) bool {
 // reaching complete requires having passed the approve and start gates —
 // not by CheckGate.
 //
-// The only id-dependent rule is the T-/B- light gate (F-0203, T-0006): a task's or bug's start
-// needs no plan of its own — its why lives in the parent PRD. Nothing else
-// ever derives from the prefix; epic behavior stays structural.
+// The only rule that depends on the card is NeedsPlan, the start's. Nothing
+// else ever derives from the prefix; epic behavior stays structural.
 func CheckGate(id string, action Action, docs DocSet) error {
 	switch action {
 	case ActionApprove:
@@ -79,7 +87,7 @@ func CheckGate(id string, action Action, docs DocSet) error {
 			return ErrGateSpecRequired
 		}
 	case ActionStart:
-		if !docs.HasPlan && !strings.HasPrefix(id, "T-") && !strings.HasPrefix(id, "B-") {
+		if !docs.HasPlan && NeedsPlan(id, docs.Light) {
 			return ErrGatePlanRequired
 		}
 	case ActionComplete:

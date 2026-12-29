@@ -678,10 +678,7 @@ func transitionFeature(op *telemetry.Op, repoDir, projDir, id string, action dom
 		// spec stub written at create time). No-op if a real plan already exists.
 		// Every approve — a re-approval too — keeps the spec it accepted.
 		if action == domain.ActionApprove {
-			if err := writePlanStub(repoDir, id, f.Title); err != nil {
-				return "", err
-			}
-			if err := keepApprovedSpec(repoDir, id); err != nil {
+			if err := writeApprovalDocs(repoDir, id, f.Title); err != nil {
 				return "", err
 			}
 			// The children ride the parent's approve (T-0007), in this commit.
@@ -931,6 +928,19 @@ func keepApprovedSpec(repoDir, id string) error {
 	return os.WriteFile(path, data, 0o644)
 }
 
+// writeApprovalDocs writes what an approve leaves beside the card: the copy of
+// the spec it accepted (F-0318) and, when the start will charge a plan
+// (F-0779), the plan stub. The copy comes first: the level is read from it.
+func writeApprovalDocs(repoDir, id, title string) error {
+	if err := keepApprovedSpec(repoDir, id); err != nil {
+		return err
+	}
+	if !domain.NeedsPlan(id, lint.LightCard(repoDir, id)) {
+		return nil
+	}
+	return writePlanStub(repoDir, id, title)
+}
+
 // ValidateTransitionFlags enforces which flags each action accepts:
 // supersede requires both, reject requires --reason only, every other
 // action forbids both.
@@ -979,7 +989,7 @@ func FeatureDocPath(repoDir, id, filename string) string {
 // FeatureDocSet reports which lifecycle documents of the feature exist in
 // the backend with real (non-stub) content.
 func FeatureDocSet(repoDir, id string) (domain.DocSet, error) {
-	var ds domain.DocSet
+	ds := domain.DocSet{Light: lint.LightCard(repoDir, id)}
 	var err error
 	if ds.HasSpec, err = isRealDoc(FeatureDocPath(repoDir, id, "spec.md")); err != nil {
 		return ds, err
