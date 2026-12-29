@@ -530,7 +530,11 @@ func (p AboutPack) writeTitles(b *strings.Builder) {
 	}
 	b.WriteString("\n## more the search shows, titles only (read one: cerne show <id>)\n")
 	for _, x := range p.Titles {
-		b.WriteString(x.ID + " [" + x.State + "] " + x.Title + "\n")
+		state := " "
+		if x.State != "" {
+			state = " [" + x.State + "] "
+		}
+		b.WriteString(x.ID + state + x.Title + "\n")
 	}
 }
 

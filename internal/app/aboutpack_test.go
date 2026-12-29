@@ -594,3 +594,11 @@ func TestAboutPackCutsTheTitlesFirst(t *testing.T) {
 		t.Fatalf("text:\n%s", text)
 	}
 }
+
+// F-0774 crit. 3: a line of something with no state prints no empty brackets.
+func TestAboutPackTitleWithNoState(t *testing.T) {
+	p := AboutPack{Titles: []AboutTitle{{ID: "Q-0001", Kind: "question", Title: "Where does the time go?"}}}
+	if text := p.Text(); !strings.Contains(text, "\nQ-0001 Where does the time go?\n") {
+		t.Fatalf("text:\n%s", text)
+	}
+}
