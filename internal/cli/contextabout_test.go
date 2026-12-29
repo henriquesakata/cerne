@@ -159,3 +159,24 @@ func TestContextAboutHelpOfCards(t *testing.T) {
 		t.Fatalf("help = %q", long)
 	}
 }
+
+// F-0774 crit. 3: every title is a line cerne search prints for the question,
+// and a title is not logged as a delivered note.
+func TestContextAboutTitlesAreSearchLines(t *testing.T) {
+	noSession(t)
+	t.Setenv("CLAUDECODE", "1")
+	projDir, _, repoDir := aboutProject(t)
+	mustCerne(t, "feature", "new", "Sourdough proofing timer", "--context", "the dough drifts", "--origin", "agent", "--dir", projDir)
+	var got struct{ Titles []struct{ ID, Kind, State, Title string } }
+	out := mustCerne(t, "context", "--about", "sourdough proofing", "--json", "--dir", projDir)
+	if err := json.Unmarshal([]byte(out), &got); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	search := mustCerne(t, "search", "sourdough proofing", "--dir", projDir)
+	if len(got.Titles) != 1 || got.Titles[0].State != "candidate" || got.Titles[0].Kind != "feature" || !strings.Contains(search, got.Titles[0].ID) {
+		t.Fatalf("titles %+v, search:\n%s", got.Titles, search)
+	}
+	if log := deliveryLog(t, repoDir); strings.Contains(log, got.Titles[0].ID) {
+		t.Fatalf("a title is not a delivery:\n%s", log)
+	}
+}

@@ -58,10 +58,20 @@ type AboutCard struct {
 	Line string `json:"line"`
 }
 
+// AboutTitle is a line cerne search shows for a question and the package does
+// not carry: a title, not a delivery.
+type AboutTitle struct {
+	ID    string `json:"id"`
+	Kind  string `json:"kind"`
+	State string `json:"state"`
+	Title string `json:"title"`
+}
+
 // AboutPack is what the base knows about some questions, before a card exists.
 type AboutPack struct {
 	Questions []AboutQuestion `json:"questions"`
 	Cards     []AboutCard     `json:"cards,omitempty"`
+	Titles    []AboutTitle    `json:"titles,omitempty"`
 	// Files are the notes tied to the files given, apart from the answers.
 	Files         []AboutItem `json:"files,omitempty"`
 	Covered       []string    `json:"covered,omitempty"`
@@ -89,15 +99,18 @@ const (
 	aboutCardMax = 3
 	// aboutListed is how much of a search's list is read for delivered cards.
 	aboutListed = 50
+	// aboutTitleMax caps the titles of one question.
+	aboutTitleMax = 3
 )
 
 // aboutKinds are the kinds that answer a question: what the project follows.
 var aboutKinds = []string{"note", "decision", "runbook"}
 
-// aboutFound is what the search says for one question: what is in force and
-// the list the cards are picked from.
+// aboutFound is what the search says for one question: what is in force, the
+// list the cards are picked from and the lines cerne search prints.
 type aboutFound struct {
 	items, listed []index.EntityResult
+	shown         []index.EntityResult
 	partial       bool // no item of the aboutItems covers most of the question
 }
 
@@ -127,6 +140,7 @@ func AboutContext(r AboutRequest) (AboutPack, error) {
 	if err := p.addFiles(r); err != nil {
 		return AboutPack{}, err
 	}
+	p.Titles = aboutTitles(p.ids(), found) // after the files: what is listed is left out
 	p.addLinked(r.Bases, r.Notices, questions)
 	p.fit()
 	return p, nil
@@ -146,12 +160,7 @@ func (p *AboutPack) addFiles(r AboutRequest) error {
 	for _, n := range notes {
 		byID[n.ID] = n
 	}
-	listed := map[string]bool{}
-	for _, q := range p.Questions {
-		for _, it := range q.Items {
-			listed[it.ID] = true
-		}
-	}
+	listed := p.ids()
 	for _, h := range pathHits(r.DBPath, notes, r.Files) {
 		n := byID[h.id]
 		switch {
@@ -164,6 +173,23 @@ func (p *AboutPack) addFiles(r AboutRequest) error {
 		}
 	}
 	return nil
+}
+
+// ids are the documents the package lists so far.
+func (p AboutPack) ids() map[string]bool {
+	ids := map[string]bool{}
+	for _, q := range p.Questions {
+		for _, it := range q.Items {
+			ids[it.ID] = true
+		}
+	}
+	for _, c := range p.Cards {
+		ids[c.ID] = true
+	}
+	for _, it := range p.Files {
+		ids[it.ID] = true
+	}
+	return ids
 }
 
 // addLinked puts one line of each linked base, at most linkedLines, and says
@@ -230,8 +256,8 @@ func baseAboutItem(b Base, r index.EntityResult) AboutItem {
 	return it
 }
 
-// fit cuts from the end until the text fits the budget: the linked lines, the
-// cards, the file notes, then the answers. The questions, and what says nothing
+// fit cuts from the end until the text fits the budget: the titles, the linked
+// lines, the cards, the file notes, then the answers. The questions, and what says nothing
 // answers one, never leave.
 func (p *AboutPack) fit() {
 	for (len(p.Text())+3)/4 > p.Budget && p.cutOne() { // no product: a huge --budget would overflow
@@ -244,6 +270,8 @@ func (p *AboutPack) cutOne() bool {
 		p.Omitted = map[string]int{}
 	}
 	switch {
+	case len(p.Titles) > 0:
+		p.Titles, p.Omitted["titles"] = p.Titles[:len(p.Titles)-1], p.Omitted["titles"]+1
 	case len(p.Linked) > 0:
 		p.Linked, p.Omitted["linked"] = p.Linked[:len(p.Linked)-1], p.Omitted["linked"]+1
 	case len(p.Cards) > 0:
@@ -314,7 +342,8 @@ func aboutSearch(repoDir, dbPath, question string) (aboutFound, error) {
 	if partial { // cut here, so what leaves competes for no place
 		group = group[:min(len(group), aboutItemsPartial)]
 	}
-	return aboutFound{group, answer.Results, partial}, nil
+	opening, list, rest := answer.Shown(SummaryLines)
+	return aboutFound{group, answer.Results, slices.Concat(opening, list, rest), partial}, nil
 }
 
 // aboutQuestions lists each document once, under the question that placed it
@@ -406,15 +435,50 @@ func aboutCards(repoDir string, found []aboutFound) []AboutCard {
 			}
 		}
 	}
-	var out []AboutCard
-	for place := range aboutCardMax {
-		for _, cards := range perQuestion {
-			if place < len(cards) {
-				out = append(out, cards[place])
+	return inTurns(perQuestion)
+}
+
+// inTurns joins the lines of each question: the first of each, then the
+// seconds, and so on.
+func inTurns[T any](perQuestion [][]T) (out []T) {
+	for place, more := 0, true; more; place++ {
+		more = false
+		for _, lines := range perQuestion {
+			if place < len(lines) {
+				out, more = append(out, lines[place]), true
 			}
 		}
 	}
 	return out
+}
+
+// aboutTitles is up to aboutTitleMax lines per question of what the search
+// shows and taken does not hold, the open cards first, each id once.
+func aboutTitles(taken map[string]bool, found []aboutFound) []AboutTitle {
+	perQuestion := make([][]AboutTitle, len(found))
+	for q, f := range found {
+		lines := slices.Clone(f.shown)
+		slices.SortStableFunc(lines, func(a, b index.EntityResult) int { return openRank(a) - openRank(b) })
+		for _, r := range lines {
+			if len(perQuestion[q]) < aboutTitleMax && !taken[r.EntityID] {
+				taken[r.EntityID] = true
+				perQuestion[q] = append(perQuestion[q], AboutTitle{r.EntityID, r.Kind, r.State, plainLine(r.Title)})
+			}
+		}
+	}
+	return inTurns(perQuestion)
+}
+
+// openRank puts the cards still open (candidate, approved, in development)
+// before the other lines.
+func openRank(r index.EntityResult) int {
+	switch domain.FeatureState(r.State) {
+	case domain.StateCandidate, domain.StateApproved, domain.StateInDevelopment:
+		if domain.IsFeatureID(r.EntityID) {
+			return 0
+		}
+	}
+	return 1
 }
 
 // packageEpic is an epic as the package leaves it out: an E- card, or a card
@@ -437,6 +501,7 @@ func (p AboutPack) Text() string {
 			b.WriteString(c.Line + "\n")
 		}
 	}
+	p.writeTitles(&b)
 	p.writeLinked(&b)
 	p.writeOmitted(&b)
 	return b.String()
@@ -455,6 +520,17 @@ func (p AboutPack) writeFiles(b *strings.Builder) {
 		b.WriteString("1 note on these files is covered by a check that fails before the push: --all lists it.\n")
 	} else if n > 1 {
 		fmt.Fprintf(b, "%d notes on these files are covered by a check that fails before the push: --all lists them.\n", n)
+	}
+}
+
+// writeTitles prints the lines the search shows and the package does not carry.
+func (p AboutPack) writeTitles(b *strings.Builder) {
+	if len(p.Titles) == 0 {
+		return
+	}
+	b.WriteString("\n## more the search shows, titles only (read one: cerne show <id>)\n")
+	for _, x := range p.Titles {
+		b.WriteString(x.ID + " [" + x.State + "] " + x.Title + "\n")
 	}
 }
 
@@ -481,6 +557,7 @@ var omittedParts = []struct{ key, one, many string }{
 	{"answers", "answer", "answers"},
 	{"files", "note on the files", "notes on the files"},
 	{"cards", "delivered card", "delivered cards"},
+	{"titles", "search title", "search titles"},
 	{"linked", "linked base line", "linked base lines"},
 }
 

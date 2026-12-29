@@ -68,7 +68,7 @@ type entityHitJSON struct {
 // is the list of the summary, after the entries in force that open it (F-0720, F-0756).
 const (
 	defaultSearchLimit = 10
-	summaryLimit       = 5
+	summaryLimit       = app.SummaryLines
 )
 
 // maxWorkHits caps the works group (F-0408).

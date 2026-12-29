@@ -213,7 +213,9 @@ func TestAboutPackKeepsTheBudget(t *testing.T) {
 	})
 	r.Files = []string{"kitchen/mixer.go"}
 	whole := aboutOf(t, r, "invoice rounding webhook retries", "sourdough proofing cold")
-	r.Budget = len(whole.Text())/4 - 20
+	bare := whole
+	bare.Titles = nil // the titles leave first
+	r.Budget = len(bare.Text())/4 + 10
 	p := aboutOf(t, r, "invoice rounding webhook retries", "sourdough proofing cold")
 	if text := p.Text(); len(text) > r.Budget*4 || len(p.Cards) == len(whole.Cards) || len(p.Files) != 1 ||
 		!strings.Contains(text, "\nLeft out by --budget: ") ||
@@ -224,7 +226,7 @@ func TestAboutPackKeepsTheBudget(t *testing.T) {
 	p = aboutOf(t, r, "invoice rounding webhook retries", "sourdough proofing cold")
 	text := p.Text()
 	for _, want := range []string{"## sourdough proofing cold\n", "## invoice rounding webhook retries  (covered only in part)\n",
-		"Left out by --budget.\n", "Left out by --budget: 4 answers, 1 note on the files, 3 delivered cards."} {
+		"Left out by --budget.\n", "Left out by --budget: 4 answers, 1 note on the files, 3 delivered cards, "} {
 		if !strings.Contains(text, want) {
 			t.Errorf("text lacks %q:\n%s", want, text)
 		}
@@ -488,5 +490,107 @@ func TestAboutPackKeepsACardWithTasks(t *testing.T) {
 	}
 	if !slices.Contains(ids, "F-0021") || slices.Contains(ids, "F-0023") {
 		t.Fatalf("cards = %v, want the card with a task and not the one with a feature child", ids)
+	}
+}
+
+// ryeRepo adds, to the bakery, a subject no note answers: two references, two
+// open cards, a delivered card and a work.
+func ryeRepo(t *testing.T) AboutRequest {
+	t.Helper()
+	return aboutRepo(t, func(o linkedOwner) {
+		now := time.Now().UTC()
+		must := func(err error) {
+			if err != nil {
+				o.t.Fatal(err)
+			}
+		}
+		for _, id := range []string{"R-0011", "R-0012"} {
+			must(store.SaveReference(o.clone, store.Reference{ID: id, Title: "Rye levain atlas " + id, State: domain.ReferenceCurrent, CreatedAt: now}))
+			o.write("content/references/"+id+".md", "# Rye levain atlas "+id+"\n\nA book.\n")
+		}
+		for id, st := range map[string]domain.FeatureState{"F-0031": domain.StateCandidate, "F-0032": domain.StateInDevelopment, "F-0033": domain.StateDone} {
+			must(store.SaveFeature(o.clone, store.Feature{ID: id, Title: "Rye levain logger " + id, State: st, CreatedAt: now, UpdatedAt: now}))
+			o.write("content/features/"+id+"/spec.md", "# Rye levain logger "+id+"\n\n## Problem\n\nNobody writes it down.\n")
+		}
+		must(store.SaveWork(o.clone, store.Work{ID: "W-0001", Title: "Rye levain cleanup", State: domain.WorkActive, Actor: "agent", CreatedAt: now, UpdatedAt: now}))
+	})
+}
+
+func titleIDs(p AboutPack) (ids []string) {
+	for _, x := range p.Titles {
+		ids = append(ids, x.ID)
+	}
+	return ids
+}
+
+// F-0774 crit. 3: up to three titles of what the search shows and the package
+// does not carry, the open cards first, never a work.
+func TestAboutPackAddsTitlesOfTheSearch(t *testing.T) {
+	p := aboutOf(t, ryeRepo(t), "rye levain")
+	ids := titleIDs(p)
+	if len(ids) != 3 || !slices.Equal(slices.Sorted(slices.Values(ids[:2])), []string{"F-0031", "F-0032"}) || !strings.HasPrefix(ids[2], "R-00") {
+		t.Fatalf("titles = %v, want the two open cards and one reference; no delivered card, no work:\n%s", ids, p.Text())
+	}
+	at := slices.IndexFunc(p.Titles, func(x AboutTitle) bool { return x.ID == "F-0031" })
+	if got, want := p.Titles[at], (AboutTitle{ID: "F-0031", Kind: "feature", State: "candidate", Title: "Rye levain logger F-0031"}); got != want {
+		t.Errorf("title = %+v, want %+v", got, want)
+	}
+	text := p.Text()
+	for _, want := range []string{"\n## more the search shows, titles only (read one: cerne show <id>)\n", "\nF-0031 [candidate] Rye levain logger F-0031\n"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("text lacks %q:\n%s", want, text)
+		}
+	}
+	if strings.Index(text, "## more the search shows") < strings.Index(text, "## delivered cards like this") {
+		t.Errorf("the titles come after the cards:\n%s", text)
+	}
+}
+
+// F-0774 crit. 3: each title once; the later question gives its place to its
+// next line, and the lines alternate between the questions.
+func TestAboutPackListsEachTitleOnce(t *testing.T) {
+	r := ryeRepo(t)
+	first := titleIDs(aboutOf(t, r, "rye levain"))
+	both := titleIDs(aboutOf(t, r, "rye levain", "levain rye"))
+	if len(first) != 3 || len(both) != 4 || both[0] != first[0] || both[2] != first[1] || both[3] != first[2] || slices.Contains(first, both[1]) {
+		t.Fatalf("one question %v, two %v", first, both)
+	}
+}
+
+// F-0774 crit. 3: only the lines the search prints by default feed the titles,
+// not the rest of what was read for cards.
+func TestAboutPackTitlesComeFromTheShownLines(t *testing.T) {
+	r := aboutRepo(t, func(o linkedOwner) {
+		now := time.Now().UTC()
+		for i := range 12 {
+			id := fmt.Sprintf("R-%04d", 21+i)
+			if err := store.SaveReference(o.clone, store.Reference{ID: id, Title: "Spelt autolyse", State: domain.ReferenceCurrent, CreatedAt: now}); err != nil {
+				o.t.Fatal(err)
+			}
+			o.write("content/references/"+id+".md", "# Spelt autolyse\n\nA book.\n")
+		}
+		if err := store.SaveFeature(o.clone, store.Feature{ID: "F-0041", Title: "Oven rota", State: domain.StateCandidate, CreatedAt: now, UpdatedAt: now}); err != nil {
+			o.t.Fatal(err)
+		}
+		o.write("content/features/F-0041/spec.md", "# Oven rota\n\n## Problem\n\nThe spelt autolyse waits for the oven.\n")
+	})
+	if ids := titleIDs(aboutOf(t, r, "spelt autolyse")); len(ids) != 3 || slices.Contains(ids, "F-0041") {
+		t.Fatalf("titles = %v, want three references: the open card is past what the search prints", ids)
+	}
+}
+
+// F-0774 crit. 5: the titles are the first the budget cuts, with their count.
+func TestAboutPackCutsTheTitlesFirst(t *testing.T) {
+	r := ryeRepo(t)
+	whole := aboutOf(t, r, "rye levain")
+	r.Budget = (len(whole.Text())+3)/4 - 1
+	p := aboutOf(t, r, "rye levain")
+	if len(p.Titles) >= len(whole.Titles) || len(p.Cards) != len(whole.Cards) || !strings.Contains(p.Text(), "Left out by --budget: ") ||
+		!strings.Contains(p.Text(), "search title") {
+		t.Fatalf("budget %d:\n%s", r.Budget, p.Text())
+	}
+	r.Budget = 1
+	if text := aboutOf(t, r, "rye levain").Text(); !strings.Contains(text, "1 delivered card, 3 search titles.") {
+		t.Fatalf("text:\n%s", text)
 	}
 }
