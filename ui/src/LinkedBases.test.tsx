@@ -1,7 +1,7 @@
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, render, renderHook, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { BaseError, type BasesView, type LinkedBaseView, type SettingsView } from './api'
-import { I18nProvider } from './i18n'
+import { I18nProvider, useT, type Lang } from './i18n'
 import LinkedBases from './LinkedBases'
 import Settings from './Settings'
 
@@ -306,5 +306,19 @@ describe('Linked bases: the writes', () => {
     fireEvent.click(within(item).getByRole('button', { name: 'Desligar plat' }))
     expect((await within(item).findByRole('alert')).textContent).toContain('HTTP 500')
     expect(within(item).queryByRole('button', { name: 'Confirmar: desligar plat' })).toBeNull()
+  })
+})
+
+// F-0768 crit. 10: the codes of a refusal are a free record, so the types do
+// not hold the two languages to the same ones.
+describe('t.bases', () => {
+  const messages = (lang: Lang) => {
+    localStorage.setItem('cerne-lang', lang)
+    return renderHook(() => useT(), { wrapper: I18nProvider }).result.current.t.bases
+  }
+  const keys = (o: object): string[] => Object.entries(o).flatMap(([k, v]) => (v && typeof v === 'object' ? keys(v).map((s) => `${k}.${s}`) : [k]))
+
+  it('F-0768 crit. 10: same keys in every language', () => {
+    expect(keys(messages('pt-BR')).sort()).toEqual(keys(messages('en')).sort())
   })
 })
