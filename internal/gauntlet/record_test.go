@@ -320,3 +320,36 @@ func TestPrepNoteIsNotARoundInEnglish(t *testing.T) { // F-0649 crit. 3
 		t.Errorf("n=%d err=%v", n, err)
 	}
 }
+
+func TestQuoteAfterALabel(t *testing.T) { // B-0182
+	const right, first = "A frase certa.", "Motivo um."
+	for name, c := range map[string]struct{ line, want string }{
+		"pt":                  {`Frase que decide: "A frase certa."`, right},
+		"pt bold label":       {`**Frase que decide:** "A frase certa."`, right},
+		"colon outside bold":  {`**Frase que decide**: "A frase certa."`, right},
+		"bold whole line":     {`**Frase que decide: "A frase certa."**`, right},
+		"bold quote":          {`Frase que decide: **"A frase certa."**`, right},
+		"bold no label":       {`**"A frase certa."**`, right},
+		"list marker":         {`- **A frase que decide:** “A frase certa.”`, right},
+		"numbered":            {`2. Citação: «A frase certa.»`, right},
+		"underscore":          {`__Frase decisiva:__ "A frase certa."`, right},
+		"en":                  {`Deciding sentence: "A frase certa."`, right},
+		"en long":             {`**The sentence that decides:** "A frase certa".`, "A frase certa"},
+		"en quote":            {`Quote: "A frase certa."`, right},
+		"other quote inside":  {`Frase que decide: “O botão "Salvar" some.”`, "O botão 'Salvar' some."},
+		"argument":            {`**Imagem A:** o subtítulo destaca "última: 6,3 mi" e o ponto é igual`, first},
+		"argument ends quote": {`**Imagem A:** o subtítulo destaca "última: 6,3 mi"`, first},
+		"colon before quote":  {`O subtítulo destaca: "última: 6,3 mi"`, first},
+		"label and prose":     {`Frase que decide: o subtítulo "última: 6,3 mi"`, first},
+		"two quotes":          {`Frase que decide: "a" é melhor que "b"`, first},
+		"other label":         {`**Imagem A:** "última: 6,3 mi"`, first},
+	} {
+		out, _, _, err := AddRound(resultBarOnly, doclang.PT, "Motivo um. Motivo dois.\n"+c.line+"\nVEREDITO: A\n", "A", "")
+		if err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+		if !strings.Contains(out, ": \""+c.want+"\"\n") {
+			t.Errorf("%s: want quote %q in\n%s", name, c.want, out)
+		}
+	}
+}

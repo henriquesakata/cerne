@@ -364,6 +364,12 @@ var unmetRe = func() *regexp.Regexp {
 // UnmetCriterion reports an acceptance line that marks a criterion unmet.
 func UnmetCriterion(line string) bool { return unmetRe.MatchString(line) }
 
+var decidingLabelRe = regexp.MustCompile(`(?i)frase|cita|sentence|quote|decid|decis`)
+
+// DecidingLabel reports whether label, the text before a colon in the judge's
+// reply, names the sentence that decides, in any language.
+func DecidingLabel(label string) bool { return decidingLabelRe.MatchString(label) }
+
 // judgeLineRe is the judge's fixed last line alone: "VEREDITO: A", "VERDICT: TIE".
 var judgeLineRe = regexp.MustCompile(`(?i)^[\s*_]*` + alt(VerdictLabel) + `[*_]*[ \t]*:[ \t]*[*_]*[ \t]*(A|B|` + alt(TieLetter) + `)[*_\s.]*$`)
 
