@@ -36,6 +36,10 @@ func sweepStaleTrees(cacheDir string) {
 // copyTree is a variable so a test can prove the no-edits path never copies (F-0393).
 var copyTree = linkTreeFiles
 
+// stagedSubtrees are the folders of the backend a staged tree copies, beside
+// project.json.
+var stagedSubtrees = []string{"entities", "content", "events"}
+
 // stagedLintRoot assembles a backend-shaped tree for linting local edits without
 // touching the backend: it copies the cache clone's entities/, content/ and events/ (the
 // pulled snapshot — entity STATE, markdown and the event log; every directory
@@ -72,7 +76,7 @@ func stagedLintRoot(repoDir, projDir string, skipEmpty bool) (string, stagedEdit
 		return "", stagedEdits{}, nil, err
 	}
 	cleanup := func() { _ = os.RemoveAll(root) }
-	for _, sub := range []string{"entities", "content", "events"} {
+	for _, sub := range stagedSubtrees {
 		if err := copyTree(filepath.Join(repoDir, sub), filepath.Join(root, sub)); err != nil {
 			cleanup()
 			return "", stagedEdits{}, nil, err

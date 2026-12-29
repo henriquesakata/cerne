@@ -43,7 +43,7 @@ func TestBaseRefSuccessorChain(t *testing.T) {
 				t.Fatal(err)
 			}
 			r := baseReader{opened: true, bases: []Base{{LinkedBase: project.LinkedBase{Name: "plat"}, RepoDir: "copy"}}, docs: map[string]map[string]baseDoc{"plat": c.docs}, failed: map[string]string{}}
-			findings, err := lint.RunBases(repo, 0, 0, 0, r.look)
+			findings, err := lint.RunBases(repo, 0, 0, 0, r.look, nil)
 			if err != nil {
 				t.Fatal(err)
 			}

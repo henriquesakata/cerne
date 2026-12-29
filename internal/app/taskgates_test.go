@@ -371,7 +371,7 @@ func TestTaskGauntletRulesQuietInLightMode(t *testing.T) {
 				t.Fatal(err)
 			}
 			gateErr := CheckResultRecord(repoDir, reload(t, repoDir, "T-0002"), cfg.Gates)
-			findings, err := ProjectLint(repoDir, projDir, cfg)
+			findings, err := ProjectLint(repoDir, projDir, cfg, nil)
 			if err != nil {
 				t.Fatal(err)
 			}

@@ -318,257 +318,7 @@ func Run(repoDir string, ignore ...string) ([]Finding, error) {
 // callers that read stale_ready_days/stale_work_hours from .cernerc pass them
 // here instead.
 func RunConfig(repoDir string, staleReadyDays, staleWorkHours, staleDecisionDays int, ignore ...string) ([]Finding, error) {
-	return RunBases(repoDir, staleReadyDays, staleWorkHours, staleDecisionDays, nil, ignore...)
-}
-
-// RunBases is RunConfig plus the rules on the ids of linked bases (F-0766),
-// read from the text the pass already holds. A nil look skips them.
-func RunBases(repoDir string, staleReadyDays, staleWorkHours, staleDecisionDays int, look func(base, id string) BaseRef, ignore ...string) ([]Finding, error) {
-	features, err := store.LoadAllFeatures(repoDir)
-	if err != nil {
-		return nil, err
-	}
-	decisions, err := store.LoadAllDecisions(repoDir)
-	if err != nil {
-		return nil, err
-	}
-	references, err := store.LoadAllReferences(repoDir)
-	if err != nil {
-		return nil, err
-	}
-	runbooks, err := store.LoadAllRunbooks(repoDir)
-	if err != nil {
-		return nil, err
-	}
-	notes, err := store.LoadAllNotes(repoDir)
-	if err != nil {
-		return nil, err
-	}
-	historicals, err := store.LoadAllHistoricals(repoDir)
-	if err != nil {
-		return nil, err
-	}
-	works, err := store.LoadAllWorks(repoDir)
-	if err != nil {
-		return nil, err
-	}
-	pendings, err := store.LoadAllPendings(repoDir)
-	if err != nil {
-		return nil, err
-	}
-	// Ideas (F-0312) are loaded only to resolve [[I-NNNN]] wiki-links: raw
-	// material feeds no rule — a deliberate exclusion, not an omission.
-	ideas, err := store.LoadAllIdeas(repoDir)
-	if err != nil {
-		return nil, err
-	}
-
-	needles, err := buildNeedles(repoDir, features, decisions, references, runbooks, notes, historicals)
-	if err != nil {
-		return nil, err
-	}
-	docs, err := scannedDocs(repoDir, features, decisions, references, runbooks, notes)
-	if err != nil {
-		return nil, err
-	}
-
-	// The text rules (ref-to-superseded, broken-link) are authored-content rules
-	// and run only over authored docs — the generated wiki regenerates from
-	// source and is validated separately by wikiSourceFindings (F-0090).
-	ids := knownEntityIDs(features, decisions, references, runbooks, notes, historicals)
-	for _, p := range pendings {
-		ids[mdlink.CanonicalID(p.ID)] = true
-	}
-	for _, i := range ideas {
-		ids[mdlink.CanonicalID(i.ID)] = true
-	}
-	// Every other kind the store holds (W-, C-, HO-, ...) resolves too, from the
-	// same layout table EntityExists reads (B-0022).
-	for _, id := range store.EntityIDs(repoDir) {
-		ids[mdlink.CanonicalID(id)] = true
-	}
-	var findings []Finding
-	var fileNames map[string][]string
-	names := func() map[string][]string {
-		if fileNames == nil {
-			fileNames = backendFileNames(repoDir)
-		}
-		return fileNames
-	}
-	glossary := glossaryTerms(notes)
-	notChecked := map[string]bool{}
-	for _, d := range docs {
-		data, err := os.ReadFile(filepath.Join(repoDir, filepath.FromSlash(d.rel)))
-		if err != nil {
-			return nil, err
-		}
-		text := string(data)
-		findings = append(findings, refFindings(d, text, needles)...)
-		findings = append(findings, forbidFindings(d, text, glossary)...)
-		findings = append(findings, linkFindings(repoDir, d, text, names)...)
-		findings = append(findings, wikiLinkFindings(d, text, ids)...)
-		findings = append(findings, clarificationFindings(d, text)...)
-		if look != nil {
-			findings = append(findings, docBaseRefs(d, text, look, notChecked)...)
-		}
-		// unregistered-source is provenance of a decision — scoped to decisions and
-		// feature spec/plan/result only (F-0107), never runbooks/references/notes/errata.
-		if inUnregisteredSourceScope(d.rel) {
-			findings = append(findings, unregisteredSourceFindings(d, text, references, ignore)...)
-		}
-	}
-
-	// A research body is checked for broken links only: it has no lifecycle, so
-	// the aging rules and the provenance rule have nothing to say about it.
-	researches, err := store.LoadAllResearch(repoDir)
-	if err != nil {
-		return nil, err
-	}
-	for _, q := range researches {
-		rel := "content/research/" + q.ID + ".md"
-		data, err := os.ReadFile(filepath.Join(repoDir, filepath.FromSlash(rel)))
-		if errors.Is(err, fs.ErrNotExist) {
-			continue
-		}
-		if err != nil {
-			return nil, err
-		}
-		findings = append(findings, wikiLinkFindings(scannedDoc{entity: q.ID, rel: rel}, string(data), ids)...)
-	}
-
-	accepted, err := acceptedLinkFindings(repoDir, docs, needles, findings)
-	if err != nil {
-		return nil, err
-	}
-	findings = append(findings, accepted...)
-
-	orphans, err := orphanFindings(repoDir, features, decisions, references, runbooks, notes)
-	if err != nil {
-		return nil, err
-	}
-	findings = append(findings, orphans...)
-
-	gates, err := gateFindings(repoDir, features)
-	if err != nil {
-		return nil, err
-	}
-	findings = append(findings, gates...)
-
-	wikiSources, err := wikiSourceFindings(repoDir, features, decisions, references, runbooks, notes)
-	if err != nil {
-		return nil, err
-	}
-	findings = append(findings, wikiSources...)
-
-	findings = append(findings, parentFindings(features)...)
-
-	findings = append(findings, referenceGoneFindings(references)...)
-
-	instructions, err := instructionFindings(repoDir, notes, references)
-	if err != nil {
-		return nil, err
-	}
-	findings = append(findings, instructions...)
-
-	unplanned, err := epicUnplannedFindings(repoDir, features)
-	if err != nil {
-		return nil, err
-	}
-	findings = append(findings, unplanned...)
-
-	stale, err := staleCandidateFindings(repoDir, features, time.Now())
-	if err != nil {
-		return nil, err
-	}
-	findings = append(findings, stale...)
-
-	staleDecisions, err := staleDecisionFindings(repoDir, features, decisions, notes, runbooks, staleDecisionDays, time.Now())
-	if err != nil {
-		return nil, err
-	}
-	findings = append(findings, staleDecisions...)
-
-	reviewDue, err := reviewDueFindings(repoDir, decisions, notes, runbooks, staleDecisionDays, time.Now())
-	if err != nil {
-		return nil, err
-	}
-	findings = append(findings, reviewDue...)
-
-	findings = append(findings, directionFindings(decisions)...)
-
-	findings = append(findings, staleReadyFindings(features, staleReadyDays, time.Now())...)
-
-	findings = append(findings, staleWorkFindings(works, staleWorkHours, time.Now())...)
-
-	findings = append(findings, stalePendingFindings(pendings, time.Now())...)
-
-	caveats, err := store.LoadAllCaveats(repoDir)
-	if err != nil {
-		return nil, err
-	}
-	findings = append(findings, overdueCaveatFindings(caveats, time.Now())...)
-
-	incomplete, err := incompleteDocFindings(repoDir, features, decisions, runbooks)
-	if err != nil {
-		return nil, err
-	}
-	findings = append(findings, incomplete...)
-
-	preFindings, err := preconditionFindings(repoDir, runbooks)
-	if err != nil {
-		return nil, err
-	}
-	findings = append(findings, preFindings...)
-
-	stalled, err := RunStalledFindings(repoDir, works)
-	if err != nil {
-		return nil, err
-	}
-	findings = append(findings, stalled...)
-
-	findings = append(findings, untaggedLiveFindings(features, decisions, references, notes, runbooks)...)
-	findings = append(findings, componentTagFindings(componentUses(features, notes, decisions, references, runbooks, pendings), notes)...)
-	findings = append(findings, noteReachFindings(notes)...)
-
-	capabilities, err := store.LoadAllCapabilities(repoDir)
-	if err != nil {
-		return nil, err
-	}
-	findings = append(findings, capabilityOrphanFindings(features, capabilities)...)
-
-	events, err := store.ReadEvents(repoDir)
-	if err != nil {
-		return nil, err
-	}
-	findings = append(findings, staleNoteFindings(repoDir, features, decisions, notes, events)...)
-	findings = append(findings, specChangedFindings(repoDir, features)...)
-	findings = append(findings, planOlderThanSpecFindings(repoDir, features, events)...)
-	findings = append(findings, resultEvidenceFindings(repoDir, features, events)...)
-	findings = append(findings, resultGauntletFindings(repoDir, features, events)...)
-	findings = append(findings, errataPendingFindings(repoDir, runbooks)...)
-	findings = append(findings, duplicateLiveFindings(notes, decisions, references, events)...)
-	findings = append(findings, workOutlivedFeatureFindings(works, features, events)...)
-
-	specBar, err := specBarFindings(repoDir, features)
-	if err != nil {
-		return nil, err
-	}
-	findings = append(findings, specBar...)
-
-	amendments, err := appendedAmendmentFindings(repoDir, features)
-	if err != nil {
-		return nil, err
-	}
-	findings = append(findings, amendments...)
-
-	statusLines, err := statusInBodyFindings(repoDir, features)
-	if err != nil {
-		return nil, err
-	}
-	findings = append(findings, statusLines...)
-
-	Sort(findings)
-	return findings, nil
+	return RunBases(repoDir, staleReadyDays, staleWorkHours, staleDecisionDays, nil, nil, ignore...)
 }
 
 // capabilityOrphanFindings (F-0188): once the project curates a capability
@@ -1518,14 +1268,13 @@ func errataAckFromRx(text string, rx *regexp.Regexp, id string) int {
 //
 // names lists the backend files by base name (built lazily, once per run) to
 // suggest the path of a moved file.
-func linkFindings(repoDir string, d scannedDoc, text string, names func() map[string][]string) []Finding {
-	docDir := filepath.FromSlash(path.Dir(d.rel))
+func linkFindings(d scannedDoc, text string, exists func(rel string) bool, names func() map[string][]string) []Finding {
 	var findings []Finding
 	for _, r := range mdlink.Refs(text, false) {
 		clean, _, _ := strings.Cut(r.Target, "#")
 		// Any stat failure (not just fs.ErrNotExist) means the target is
 		// unreachable from the doc, e.g. characters invalid on the OS.
-		if _, err := os.Stat(filepath.Join(repoDir, docDir, filepath.FromSlash(clean))); err == nil {
+		if exists(linkTarget(d.rel, r.Target)) {
 			continue
 		}
 		if brokenAcked(d, text, r) {
@@ -1844,22 +1593,12 @@ func orphanFindings(repoDir string, features []store.Feature, decisions []store.
 // it keeps the candidate inbox honest without policing fresh or progressing work.
 const staleCandidateDays = 30
 
-// staleCandidateFindings flags features parked in candidate past
-// staleCandidateDays with no real spec.md — registered work that was never
-// elaborated nor rejected. A candidate that already has a real spec is
-// progressing (it just needs `approve`) and a candidate inside its grace window
-// was likely just minted, so both stay silent; only the abandoned, specless
-// ones are reported. now is injected so the rule is deterministic under test —
-// Run passes time.Now().
-func staleCandidateFindings(repoDir string, features []store.Feature, now time.Time) ([]Finding, error) {
-	threshold := time.Duration(staleCandidateDays) * 24 * time.Hour
-	var findings []Finding
+// speccedCandidates is the candidates whose spec is written: what
+// stale-candidate reads from documents (F-0777).
+func speccedCandidates(repoDir string, features []store.Feature) (map[string]bool, error) {
+	out := map[string]bool{}
 	for _, f := range features {
 		if f.State != domain.StateCandidate {
-			continue
-		}
-		age := now.Sub(f.CreatedAt)
-		if age < threshold {
 			continue
 		}
 		real, err := isRealFile(filepath.Join(repoDir, "content", "features", f.ID, "spec.md"))
@@ -1867,6 +1606,27 @@ func staleCandidateFindings(repoDir string, features []store.Feature, now time.T
 			return nil, err
 		}
 		if real {
+			out[f.ID] = true
+		}
+	}
+	return out, nil
+}
+
+// staleCandidateFindings flags features parked in candidate past
+// staleCandidateDays with no real spec.md: registered and then abandoned
+// without ever being advanced. A real spec (even unapproved) counts as
+// progress and silences the finding; other states are exempt regardless of
+// age since they have already moved on from "just an idea". now is injected
+// so the rule is deterministic under test.
+func staleCandidateFindings(features []store.Feature, specced map[string]bool, now time.Time) []Finding {
+	threshold := time.Duration(staleCandidateDays) * 24 * time.Hour
+	var findings []Finding
+	for _, f := range features {
+		if f.State != domain.StateCandidate || specced[f.ID] {
+			continue
+		}
+		age := now.Sub(f.CreatedAt)
+		if age < threshold {
 			continue
 		}
 		findings = append(findings, Finding{
@@ -1875,7 +1635,7 @@ func staleCandidateFindings(repoDir string, features []store.Feature, now time.T
 			Detail: fmt.Sprintf("candidate for %d days without a spec — reject it or advance it with a spec", int(age.Hours()/24)),
 		})
 	}
-	return findings, nil
+	return findings
 }
 
 // defaultStaleReadyDays mirrors project.Config.StaleReadyWindowDays' 14-day

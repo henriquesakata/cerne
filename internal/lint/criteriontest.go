@@ -99,6 +99,16 @@ func ScanTestMarks(projDir string, roots, patterns []string) TestIndex {
 // ScanDiskRoots is ScanTestMarks over exactly the given roots, projDir not
 // among them unless listed (F-0592: the roots a ref cannot read).
 func ScanDiskRoots(projDir string, roots, patterns []string) TestIndex {
+	return (*Reuse)(nil).scanDiskRoots(projDir, roots, patterns)
+}
+
+// ScanTestMarks is ScanTestMarks reading again only the test files whose size
+// or modification time changed since r kept their marks (F-0777).
+func (r *Reuse) ScanTestMarks(projDir string, roots, patterns []string) TestIndex {
+	return r.scanDiskRoots(projDir, append([]string{projDir}, roots...), patterns)
+}
+
+func (keep *Reuse) scanDiskRoots(projDir string, roots, patterns []string) TestIndex {
 	if len(patterns) == 0 {
 		patterns = DefaultTestPatterns
 	}
@@ -126,16 +136,14 @@ func ScanDiskRoots(projDir string, roots, patterns []string) TestIndex {
 			if err != nil || info.Size() > maxTestFileBytes {
 				return nil
 			}
-			b, err := os.ReadFile(p)
-			if err != nil {
-				return nil
-			}
-			idx.Files++
 			rel := p
 			if x, err := filepath.Rel(projDir, p); err == nil && !strings.HasPrefix(x, "..") {
 				rel = x
 			}
-			idx.Marks = append(idx.Marks, ParseTestMarks(filepath.ToSlash(rel), string(b))...)
+			if marks, ok := keep.fileMarks(p, filepath.ToSlash(rel), info); ok {
+				idx.Files++
+				idx.Marks = append(idx.Marks, marks...)
+			}
 			return nil
 		})
 	}
