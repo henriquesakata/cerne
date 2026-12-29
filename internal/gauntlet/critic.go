@@ -13,46 +13,111 @@ import (
 
 // Sentinels of a critic pass: each one refuses before anything is written.
 var (
-	ErrCriticSum    = errors.New("every major needs exactly one")
+	ErrCriticSum    = errors.New("needs exactly one")
 	ErrCriticPass   = errors.New("--pass must be 1 or more")
 	ErrCriticMajors = errors.New("--majors must be 0 or more")
-	ErrCriticBlank  = errors.New("each disposition names its major: the text is blank")
+	ErrCriticBlank  = errors.New("the text is blank")
+	ErrCriticMinors = errors.New("--minors must be 0 or more")
+	ErrCriticProof  = errors.New(`a fix names its proof: write "<the finding's whole scenario>; <the fix> | proof: <proof>", ` +
+		`the proof a file:line or "ran: <command> -> <what it showed>", as in "an empty list panics; guard added | proof: list.go:42"`)
 )
 
 // CriticPass is one pass of the critic over a delivery (F-0593): the number
-// the tech lead gave it, the majors the critic found and the disposition of
-// each major, one text per finding.
+// the tech lead gave it, the majors and the minors the critic found and the
+// disposition of each, one text per finding.
 type CriticPass struct {
 	N       int      `json:"n"`
 	Majors  int      `json:"majors"`
 	Fixed   []string `json:"fixed"`
 	Refuted []string `json:"refuted"`
 	Limits  []string `json:"limits"`
+	// Minors nil is a pass with no record of them, never zero (F-0788).
+	Minors       *int     `json:"minors"`
+	MinorFixed   []string `json:"minor_fixed"`
+	MinorRefuted []string `json:"minor_refuted"`
+	MinorLimits  []string `json:"minor_limits"`
 }
 
-// Check refuses a pass numbered below 1, a negative --majors, a disposition
-// with a blank text, and dispositions that do not add up to the majors.
+// findings is one severity of a pass, so that majors and minors are checked
+// and rendered by the same code.
+type findings struct {
+	noun, prefix           string
+	n                      int
+	negative               error
+	fixed, refuted, limits []string
+}
+
+func (p CriticPass) majorFindings() findings {
+	return findings{"major", "", p.Majors, ErrCriticMajors, p.Fixed, p.Refuted, p.Limits}
+}
+
+func (p CriticPass) minorFindings() findings {
+	f := findings{"minor", "minor-", 0, ErrCriticMinors, p.MinorFixed, p.MinorRefuted, p.MinorLimits}
+	if p.Minors != nil {
+		f.n = *p.Minors
+	}
+	return f
+}
+
+// Check refuses a pass numbered below 1, a negative count, a disposition with
+// a blank text, a fix without its proof, and dispositions that do not add up
+// to their count.
 func (p CriticPass) Check() error {
 	if p.N < 1 {
 		return ErrCriticPass
 	}
-	if p.Majors < 0 {
-		return fmt.Errorf("pass %d: --majors %d: %w", p.N, p.Majors, ErrCriticMajors)
+	for _, f := range []findings{p.majorFindings(), p.minorFindings()} {
+		if err := f.check(p.N); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (f findings) check(pass int) error {
+	if f.n < 0 {
+		return fmt.Errorf("pass %d: --%ss %d: %w", pass, f.noun, f.n, f.negative)
 	}
 	for _, d := range []struct {
 		flag  string
 		texts []string
-	}{{"fixed", p.Fixed}, {"refuted", p.Refuted}, {"limit", p.Limits}} {
+	}{{"fixed", f.fixed}, {"refuted", f.refuted}, {"limit", f.limits}} {
 		for _, s := range d.texts {
 			if strings.TrimSpace(s) == "" {
-				return fmt.Errorf("pass %d: --%s %q: %w", p.N, d.flag, s, ErrCriticBlank)
+				return fmt.Errorf("pass %d: --%s%s %q: each disposition names its %s: %w", pass, f.prefix, d.flag, s, f.noun, ErrCriticBlank)
+			}
+			if d.flag == "fixed" && !hasProof(s) {
+				return fmt.Errorf("pass %d: --%sfixed %q: %w", pass, f.prefix, s, ErrCriticProof)
 			}
 		}
 	}
-	if k := len(p.Fixed) + len(p.Refuted) + len(p.Limits); k != p.Majors {
-		return fmt.Errorf("pass %d: --majors %d but %d dispositions (--fixed, --refuted, --limit); %w", p.N, p.Majors, k, ErrCriticSum)
+	if k := len(f.fixed) + len(f.refuted) + len(f.limits); k != f.n {
+		return fmt.Errorf("pass %d: --%ss %d but %d dispositions (--%sfixed, --%srefuted, --%slimit); every %s %w",
+			pass, f.noun, f.n, k, f.prefix, f.prefix, f.prefix, f.noun, ErrCriticSum)
 	}
 	return nil
+}
+
+var fileLineRe = regexp.MustCompile(`^\S+:\d+(-\d+)?$`)
+
+// hasProof reports the form "<scenario>; <fix> | proof: <proof>", read at the
+// last mark. Only the form: no file is opened and no command is run.
+func hasProof(s string) bool {
+	const mark = "| proof:"
+	i := strings.LastIndex(s, mark)
+	if i < 0 {
+		return false
+	}
+	scenario, fix, _ := strings.Cut(s[:i], ";")
+	if strings.TrimSpace(scenario) == "" || strings.TrimSpace(fix) == "" {
+		return false
+	}
+	proof := strings.TrimSpace(s[i+len(mark):])
+	if ran, ok := strings.CutPrefix(proof, "ran:"); ok {
+		command, shown, _ := strings.Cut(ran, "->")
+		return strings.TrimSpace(command) != "" && strings.TrimSpace(shown) != ""
+	}
+	return fileLineRe.MatchString(proof)
 }
 
 // RenderCritic assembles the critic line from passes in language l: the

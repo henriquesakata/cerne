@@ -9,6 +9,11 @@ import (
 	"github.com/henriquesakata/cerne/internal/doclang"
 )
 
+// proved is a fix in the form a pass accepts.
+const proved = "cenario; conserto | proof: a.go:1"
+
+func intp(n int) *int { return &n }
+
 func TestCriticPassCheck(t *testing.T) { // F-0593 crit. 2
 	for _, c := range []struct {
 		name string
@@ -16,13 +21,13 @@ func TestCriticPassCheck(t *testing.T) { // F-0593 crit. 2
 		want error
 		msg  string
 	}{
-		{"sum short", CriticPass{N: 3, Majors: 2, Fixed: []string{"a"}}, ErrCriticSum, "pass 3: --majors 2 but 1 dispositions (--fixed, --refuted, --limit); every major needs exactly one"},
-		{"adds up", CriticPass{N: 1, Majors: 3, Fixed: []string{"a"}, Refuted: []string{"b"}, Limits: []string{"c"}}, nil, ""},
+		{"sum short", CriticPass{N: 3, Majors: 2, Fixed: []string{proved}}, ErrCriticSum, "pass 3: --majors 2 but 1 dispositions (--fixed, --refuted, --limit); every major needs exactly one"},
+		{"adds up", CriticPass{N: 1, Majors: 3, Fixed: []string{proved}, Refuted: []string{"b"}, Limits: []string{"c"}}, nil, ""},
 		{"no major", CriticPass{N: 15}, nil, ""},
 		{"pass 0", CriticPass{N: 0}, ErrCriticPass, "--pass must be 1 or more"},
 		{"negative majors", CriticPass{N: 2, Majors: -1}, ErrCriticMajors, "pass 2: --majors -1: --majors must be 0 or more"},
 		{"blank fixed", CriticPass{N: 1, Majors: 1, Fixed: []string{""}}, ErrCriticBlank, `pass 1: --fixed "": each disposition names its major: the text is blank`},
-		{"blank refuted", CriticPass{N: 1, Majors: 2, Fixed: []string{"a"}, Refuted: []string{" \t\n"}}, ErrCriticBlank, "pass 1: --refuted"},
+		{"blank refuted", CriticPass{N: 1, Majors: 2, Fixed: []string{proved}, Refuted: []string{" \t\n"}}, ErrCriticBlank, "pass 1: --refuted"},
 		{"blank limit", CriticPass{N: 1, Majors: 1, Limits: []string{"  "}}, ErrCriticBlank, "pass 1: --limit"},
 	} {
 		err := c.p.Check()
@@ -70,7 +75,7 @@ func TestRenderCriticF0080(t *testing.T) { // F-0593 crit. 3
 			if p.N == 12 && j == 0 {
 				p.Refuted = append(p.Refuted, fmt.Sprintf("achado %d", k))
 			} else {
-				p.Fixed = append(p.Fixed, fmt.Sprintf("achado %d", k))
+				p.Fixed = append(p.Fixed, fmt.Sprintf("achado %d; feito | proof: a.go:%d", k, k))
 			}
 		}
 		if err := p.Check(); err != nil {
@@ -116,5 +121,73 @@ func TestSetCritic(t *testing.T) { // F-0593 crit. 5
 	crlf := strings.ReplaceAll(in, "\n", "\r\n")
 	if got := SetCritic(crlf, doclang.PT, line); got != strings.ReplaceAll(want, "\n", "\r\n") {
 		t.Errorf("CRLF:\n got %q", got)
+	}
+}
+
+// The minors are counted apart and checked as the majors are.
+func TestCriticPassCheckMinors(t *testing.T) { // F-0788 crit. 1, 2
+	for _, c := range []struct {
+		name string
+		p    CriticPass
+		want error
+		msg  string
+	}{
+		{"zero in both", CriticPass{N: 1, Minors: intp(0)}, nil, ""},
+		{"adds up", CriticPass{N: 1, Minors: intp(3), MinorFixed: []string{proved}, MinorRefuted: []string{"b"}, MinorLimits: []string{"c"}}, nil, ""},
+		{"negative", CriticPass{N: 2, Minors: intp(-1)}, ErrCriticMinors, "pass 2: --minors -1: --minors must be 0 or more"},
+		{"sum short", CriticPass{N: 3, Minors: intp(2), MinorLimits: []string{"a"}}, ErrCriticSum, "pass 3: --minors 2 but 1 dispositions (--minor-fixed, --minor-refuted, --minor-limit); every minor needs exactly one"},
+		{"sum over", CriticPass{N: 3, Minors: intp(0), MinorRefuted: []string{"a"}}, ErrCriticSum, "--minors 0 but 1 dispositions"},
+		{"blank", CriticPass{N: 1, Minors: intp(1), MinorLimits: []string{" "}}, ErrCriticBlank, `pass 1: --minor-limit " ": each disposition names its minor: the text is blank`},
+		{"no record takes none", CriticPass{N: 1, MinorLimits: []string{"a"}}, ErrCriticSum, "--minors 0 but 1"},
+		{"minors do not pay a major", CriticPass{N: 1, Majors: 1, Minors: intp(1), MinorLimits: []string{"a"}}, ErrCriticSum, "--majors 1 but 0"},
+	} {
+		err := c.p.Check()
+		if !errors.Is(err, c.want) || (c.want == nil) != (err == nil) || !strings.Contains(fmt.Sprint(err), c.msg) {
+			t.Errorf("%s: err = %v, want %v containing %q", c.name, err, c.want, c.msg)
+		}
+	}
+}
+
+// Only the form of the proof is checked, after the last "| proof:".
+func TestCriticPassCheckProof(t *testing.T) { // F-0788 crit. 3
+	for text, ok := range map[string]bool{
+		"an empty list panics; guard added | proof: list.go:42":            true,
+		"an empty list panics; guard added | proof: pkg/list_test.go:4-19": true,
+		"a; b; c | proof: ran: go test ./list -> ok, 3 tests":              true,
+		"a; b | proof: nope | proof: list.go:1":                            true,
+		"a; b | proof: list.go:1 | proof: nope":                            false,
+		"guard added":                                                      false,
+		"a; b | proof:":                                                    false,
+		"a; b | proof:   ":                                                 false,
+		"a; b | proof: the unit test":                                      false,
+		"a; b | proof: list.go":                                            false,
+		"a; b | proof: list.go: 42":                                        false,
+		"a; b | proof: see list.go:42":                                     false,
+		"a; b | proof: ran: go test ./list":                                false,
+		"a; b | proof: ran: go test ./list -> ":                            false,
+		"a; b | proof: ran: -> ok":                                         false,
+		"the fix alone | proof: list.go:42":                                false,
+		"; guard added | proof: list.go:42":                                false,
+		"an empty list panics; | proof: list.go:42":                        false,
+	} {
+		for flag, p := range map[string]CriticPass{
+			"--fixed":       {N: 1, Majors: 1, Fixed: []string{text}},
+			"--minor-fixed": {N: 1, Minors: intp(1), MinorFixed: []string{text}},
+		} {
+			err := p.Check()
+			if ok != (err == nil) || (!ok && !errors.Is(err, ErrCriticProof)) {
+				t.Errorf("%s %q: err = %v, want accepted=%v", flag, text, err, ok)
+				continue
+			}
+			if ok {
+				continue
+			}
+			// The refusal shows the refused text and a ready example.
+			for _, want := range []string{"pass 1: " + flag + " " + fmt.Sprintf("%q", text), "| proof: list.go:42", "ran: <command> -> <what it showed>"} {
+				if !strings.Contains(err.Error(), want) {
+					t.Errorf("%s %q: refusal lacks %q: %v", flag, text, want, err)
+				}
+			}
+		}
 	}
 }
