@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { BaseError, fetchBases, refreshBase, type LinkedBaseView } from './api'
+import { useEffect, useState, type FormEvent } from 'react'
+import { BaseError, fetchBaseCitations, fetchBases, linkBase, orderBases, refreshBase, setBaseComponents, unlinkBase, type LinkedBaseView } from './api'
 import { FailureView } from './AISettings'
 import { formatInstant } from './datetime'
 import { useDatePrefs, useT } from './i18n'
@@ -11,7 +11,13 @@ import { LoadNotice, LoadPending, useLiveLoad } from './liveLoad'
 // The server says whether this place writes: cerne serve only shows.
 
 // A refused write: what was tried, on which base, and the server's words.
-type Failure = { op: 'refresh'; name: string; error: unknown }
+type Op = 'refresh' | 'link' | 'order' | 'components' | 'unlink'
+type Failure = { op: Op; name: string; error: unknown }
+// run is one write and the list read again after it; false when refused.
+type Run = (op: Op, name: string, write: () => Promise<void>) => Promise<boolean>
+
+// The fields of the link form, by the field a refusal names.
+const fieldId = (field: string) => `bases-new-${field}`
 
 // Problem is a failure in three parts: what failed, why in one line, what to
 // do. The server's text stays under Details.
@@ -28,7 +34,171 @@ function Problem({ lead, error }: { lead: string; error: unknown }) {
   )
 }
 
-function BaseRow({ base, writable, busy, failure, onRetry }: { base: LinkedBaseView; writable: boolean; busy: string | null; failure: Failure | null; onRetry: () => void }) {
+// Components says which components of a base are read and, from the ones its
+// notes carry, lets the person choose. A stored one the base no longer has
+// stays checked until they take it off.
+function Components({ base, writable, busy, run }: { base: LinkedBaseView; writable: boolean; busy: string | null; run: Run }) {
+  const { t } = useT()
+  const b = t.bases
+  const [draft, setDraft] = useState<string[] | null>(null)
+  const chosen = base.components ?? []
+  const has = base.available ?? []
+  const gone = chosen.filter((c) => !has.some((h) => h.name === c))
+  const options = [...has.map((h) => ({ name: h.name, label: b.component(h.name, h.count) })), ...gone.map((name) => ({ name, label: b.gone(name) }))]
+  const toggle = (name: string) => setDraft((d) => (d?.includes(name) ? d.filter((c) => c !== name) : [...(d ?? []), name]))
+  const save = async () => {
+    if (await run('components', base.name, () => setBaseComponents(base.name, draft ?? []))) setDraft(null)
+  }
+  return (
+    <div className="bases-components">
+      <p>
+        {b.components}: {chosen.length ? chosen.join(', ') : b.allComponents}{' '}
+        {writable && base.synced_at && draft === null && (
+          <button type="button" className="settings-switch" aria-label={b.chooseNamed(base.name)} onClick={() => setDraft(chosen)}>
+            {b.choose}
+          </button>
+        )}
+      </p>
+      {writable && !base.synced_at && <p className="settings-hint">{b.noList}</p>}
+      {draft !== null && (
+        <fieldset>
+          <legend className="settings-hint">{options.length ? b.chooseHint : b.noComponents}</legend>
+          {options.map((o) => (
+            <label key={o.name}>
+              <input type="checkbox" checked={draft.includes(o.name)} onChange={() => toggle(o.name)} /> {o.label}
+            </label>
+          ))}
+          <p className="ai-actions">
+            <button type="button" className="ai-use" aria-disabled={busy !== null || undefined} onClick={busy === null ? save : undefined}>
+              {b.save}
+            </button>
+            <button type="button" className="ai-outline" onClick={() => setDraft(null)}>
+              {b.cancel}
+            </button>
+          </p>
+        </fieldset>
+      )}
+    </div>
+  )
+}
+
+// Unlink asks how many documents cite the base before it takes it off.
+function Unlink({ name, busy, onUnlink }: { name: string; busy: string | null; onUnlink: () => void }) {
+  const { t } = useT()
+  const b = t.bases
+  const [asked, setAsked] = useState<{ cited?: number; error?: unknown } | null>(null)
+  const ask = () => {
+    setAsked({})
+    fetchBaseCitations(name).then(
+      (docs) => setAsked((a) => a && { cited: docs.length }),
+      (error: unknown) => setAsked((a) => a && { error }),
+    )
+  }
+  const cancel = () => {
+    setAsked(null)
+    document.getElementById(`unlink-${name}`)?.focus()
+  }
+  return (
+    <>
+      <button id={`unlink-${name}`} type="button" className="ai-outline" aria-label={b.unlinkNamed(name)} aria-expanded={asked !== null} aria-disabled={busy !== null || undefined} onClick={busy === null ? ask : undefined}>
+        {b.unlink}
+      </button>
+      {asked && (
+        <div className="bases-confirm">
+          {asked.error !== undefined ? (
+            <Problem lead={b.failed.unlink(name)} error={asked.error} />
+          ) : (
+            <p role="status">{asked.cited === undefined ? b.counting : b.cited(name, asked.cited)}</p>
+          )}
+          <p className="ai-actions">
+            {asked.cited !== undefined && (
+              <button type="button" className="ai-outline bases-danger" aria-disabled={busy !== null || undefined} onClick={busy === null ? onUnlink : undefined}>
+                {b.confirmUnlink(name)}
+              </button>
+            )}
+            <button type="button" className="ai-outline" onClick={cancel}>
+              {b.cancel}
+            </button>
+          </p>
+        </div>
+      )}
+    </>
+  )
+}
+
+// LinkForm keeps what was typed when the link is refused, and focuses the
+// field the refusal names.
+function LinkForm({ busy, failure, run, onLinked }: { busy: string | null; failure: Failure | null; run: Run; onLinked: (name: string) => void }) {
+  const { t } = useT()
+  const b = t.bases
+  const [typed, setTyped] = useState({ name: '', backend: '', branch: '' })
+  const wrong = failure?.op === 'link' && failure.error instanceof BaseError ? failure.error.field : ''
+  useEffect(() => {
+    if (wrong) document.getElementById(fieldId(wrong))?.focus()
+  }, [wrong, failure])
+  const submit = async (e: FormEvent) => {
+    e.preventDefault()
+    if (busy !== null) return
+    const name = typed.name.trim()
+    if (!(await run('link', name, () => linkBase(name, typed.backend.trim(), typed.branch.trim())))) return
+    setTyped({ name: '', backend: '', branch: '' })
+    onLinked(name)
+  }
+  const field = (id: keyof typeof typed, label: string, hint?: string) => (
+    <div>
+      <label htmlFor={fieldId(id)}>{label}</label>
+      <input
+        id={fieldId(id)}
+        type="text"
+        className="settings-text"
+        value={typed[id]}
+        spellCheck={false}
+        autoCapitalize="off"
+        autoComplete="off"
+        aria-invalid={wrong === id || undefined}
+        aria-describedby={hint ? `${fieldId(id)}-hint` : undefined}
+        onChange={(e) => setTyped({ ...typed, [id]: e.target.value })}
+      />
+      {hint && (
+        <p id={`${fieldId(id)}-hint`} className="settings-hint">
+          {hint}
+        </p>
+      )}
+    </div>
+  )
+  return (
+    <form className="bases-form" onSubmit={submit} aria-busy={busy?.startsWith('link ') || undefined}>
+      <h3 className="settings-title">{b.linkTitle}</h3>
+      {field('name', b.name, b.nameHint)}
+      {field('backend', b.address, b.addressHint)}
+      {field('branch', b.branchOptional)}
+      <p>
+        <button type="submit" className="ai-use" aria-disabled={busy !== null || undefined}>
+          {b.link}
+        </button>
+      </p>
+      <p className="settings-hint" aria-live="polite">
+        {busy?.startsWith('link ') ? b.linking : ''}
+      </p>
+      {failure?.op === 'link' && <Problem lead={b.failed.link()} error={failure.error} />}
+    </form>
+  )
+}
+
+type RowProps = {
+  base: LinkedBaseView
+  writable: boolean
+  busy: string | null
+  failure: Failure | null
+  run: Run
+  // Its place in the list, and what moves it or takes it off.
+  first: boolean
+  last: boolean
+  onMove: (by: -1 | 1) => void
+  onUnlink: () => void
+}
+
+function BaseRow({ base, writable, busy, failure, run, first, last, onMove, onUnlink }: RowProps) {
   const { t } = useT()
   const b = t.bases
   const prefs = useDatePrefs()
@@ -55,13 +225,26 @@ function BaseRow({ base, writable, busy, failure, onRetry }: { base: LinkedBaseV
             <p className="form-error">{b.state[base.state]}</p>
           )}
           {writable && (
-            <button type="button" className="ai-outline" aria-label={b.retryNamed(base.name)} aria-disabled={busy !== null || undefined} onClick={busy === null ? onRetry : undefined}>
+            <button type="button" className="ai-outline" aria-label={b.retryNamed(base.name)} aria-disabled={busy !== null || undefined} onClick={busy === null ? () => run('refresh', base.name, () => refreshBase(base.name)) : undefined}>
               {busy === `refresh ${base.name}` ? b.retrying : b.retry}
             </button>
           )}
         </div>
       )}
-      {failure?.name === base.name && <Problem lead={b.failed[failure.op](base.name)} error={failure.error} />}
+      <Components base={base} writable={writable} busy={busy} run={run} />
+      {writable && (
+        <div className="bases-actions">
+          {([[-1, '↑', first, b.up, 'up'], [1, '↓', last, b.down, 'down']] as const).map(([by, arrow, end, label, id]) => (
+            <button key={id} id={`${id}-${base.name}`} type="button" className="ai-outline" aria-label={label(base.name)} aria-disabled={end || busy !== null || undefined} onClick={end || busy !== null ? undefined : () => onMove(by)}>
+              {arrow}
+            </button>
+          ))}
+          <Unlink name={base.name} busy={busy} onUnlink={onUnlink} />
+        </div>
+      )}
+      {(failure?.op === 'refresh' || failure?.op === 'components' || failure?.op === 'unlink') && failure.name === base.name && (
+        <Problem lead={b.failed[failure.op](base.name)} error={failure.error} />
+      )}
     </li>
   )
 }
@@ -74,46 +257,88 @@ export default function LinkedBases() {
   // The one write under way: they all change the same list.
   const [busy, setBusy] = useState<string | null>(null)
   const [failure, setFailure] = useState<Failure | null>(null)
+  // What the last write did, said to a screen reader and on screen.
+  const [said, setSaid] = useState('')
+  // The button pressed to move a row, which the reordering may blur.
+  const [focusTo, setFocusTo] = useState<string | null>(null)
+  useEffect(() => {
+    if (focusTo === null || busy !== null) return
+    setFocusTo(null)
+    document.getElementById(focusTo)?.focus()
+  }, [focusTo, busy])
 
   const data = load.data
   if (!data) return <LoadPending load={load} message={b.loadError} />
 
-  // run is one write and the list read again after it, landed or refused.
-  const run = async (op: Failure['op'], name: string, write: () => Promise<void>) => {
+  const run: Run = async (op, name, write) => {
     setBusy(`${op} ${name}`)
     setFailure(null)
+    setSaid('')
+    let landed = true
     try {
       await write()
     } catch (error) {
+      landed = false
       setFailure({ op, name, error })
     }
     await load.reload()
     setBusy(null)
+    return landed
+  }
+  const move = async (at: number, by: -1 | 1) => {
+    const names = data.bases.map((x) => x.name)
+    const [name] = names.splice(at, 1)
+    names.splice(at + by, 0, name)
+    setFocusTo(`${by < 0 ? 'up' : 'down'}-${name}`)
+    if (await run('order', name, () => orderBases(names))) setSaid(b.moved(name, at + by + 1, names.length))
+  }
+  const unlink = async (name: string) => {
+    if (await run('unlink', name, () => unlinkBase(name))) setSaid(b.unlinked(name))
   }
 
   return (
     <section className="ai-panel bases-panel" aria-label={t.settings.groups.knowledge.title}>
       <LoadNotice load={load} />
       {!data.writable && <p className="settings-hint">{b.serve}</p>}
+      <p className="bases-said" aria-live="polite">
+        {said}
+      </p>
       {data.invalid !== undefined ? (
         <div className="bases-state">
           <p className="form-error">{b.invalid}</p>
           <pre className="ai-raw">{data.invalid}</pre>
           <p>{b.invalidFix}</p>
         </div>
-      ) : data.bases.length === 0 ? (
-        <>
-          <p>{b.empty}</p>
-          {data.writable && <p>{b.firstStep}</p>}
-        </>
       ) : (
         <>
-          <p className="settings-hint">{b.order}</p>
-          <ol className="bases-list" aria-label={b.listLabel}>
-            {data.bases.map((base) => (
-              <BaseRow key={base.name} base={base} writable={data.writable} busy={busy} failure={failure} onRetry={() => run('refresh', base.name, () => refreshBase(base.name))} />
-            ))}
-          </ol>
+          {data.bases.length === 0 ? (
+            <>
+              <p>{b.empty}</p>
+              {data.writable && <p>{b.firstStep}</p>}
+            </>
+          ) : (
+            <>
+              <p className="settings-hint">{b.order}</p>
+              {failure?.op === 'order' && <Problem lead={b.failed.order()} error={failure.error} />}
+              <ol className="bases-list" aria-label={b.listLabel}>
+                {data.bases.map((base, at) => (
+                  <BaseRow
+                    key={base.name}
+                    base={base}
+                    writable={data.writable}
+                    busy={busy}
+                    failure={failure}
+                    run={run}
+                    first={at === 0}
+                    last={at === data.bases.length - 1}
+                    onMove={(by) => move(at, by)}
+                    onUnlink={() => unlink(base.name)}
+                  />
+                ))}
+              </ol>
+            </>
+          )}
+          {data.writable && <LinkForm busy={busy} failure={failure} run={run} onLinked={(name) => setSaid(b.linked(name))} />}
         </>
       )}
     </section>

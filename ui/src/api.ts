@@ -2495,6 +2495,17 @@ async function writeBases(method: string, path: string, body: unknown = {}): Pro
 }
 
 export const refreshBase = (name: string) => writeBases('POST', `/${encodeURIComponent(name)}/refresh`)
+// linkBase stays open while the server makes the first copy.
+export const linkBase = (name: string, url: string, branch: string) => writeBases('POST', '', { name, url, branch })
+export const unlinkBase = (name: string) => writeBases('DELETE', `/${encodeURIComponent(name)}`)
+export const orderBases = (names: string[]) => writeBases('PUT', '/order', { names })
+export const setBaseComponents = (name: string, components: string[]) => writeBases('PUT', `/${encodeURIComponent(name)}/components`, { components })
+
+export async function fetchBaseCitations(name: string): Promise<string[]> {
+  const r = await fetch(`${base()}/bases/${encodeURIComponent(name)}/citations`)
+  if (!r.ok) throw new Error(await errorMessage(r))
+  return ((await r.json()) as { documents: string[] }).documents
+}
 
 // renameProject renames the active project in its backend (F-0331) and
 // returns the name as stored (trimmed by the server).

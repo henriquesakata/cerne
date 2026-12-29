@@ -5540,3 +5540,13 @@ details.dream-block[open] { padding-bottom: 1rem; }
 .bases-state, .bases-problem { margin: 0.5rem 0; }
 .bases-state details, .bases-problem details { font-size: 0.85rem; color: var(--muted); }
 .bases-state summary, .bases-problem summary { cursor: pointer; }
+.bases-actions, .bases-confirm { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin-top: 0.5rem; }
+.bases-confirm { flex-basis: 100%; }
+.bases-confirm > p { flex-basis: 100%; }
+.bases-panel .bases-danger { color: var(--danger); }
+.bases-components fieldset { border: 0; margin: 0.25rem 0 0; padding: 0; }
+.bases-components label { display: block; padding: 0.15rem 0; font-size: 0.9rem; }
+.bases-form { display: grid; grid-template-columns: minmax(0, 26rem); gap: 0.6rem; margin-top: 1.5rem; }
+.bases-form label { display: block; margin-bottom: 0.2rem; font-size: 0.9rem; }
+.bases-form p { margin: 0; }
+.bases-said:empty { margin: 0; }

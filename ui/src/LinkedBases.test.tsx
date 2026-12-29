@@ -9,6 +9,11 @@ const api = vi.hoisted(() => ({
   fetchSettings: vi.fn(),
   fetchBases: vi.fn(),
   refreshBase: vi.fn(),
+  linkBase: vi.fn(),
+  unlinkBase: vi.fn(),
+  orderBases: vi.fn(),
+  setBaseComponents: vi.fn(),
+  fetchBaseCitations: vi.fn(),
 }))
 vi.mock('./api', async (importOriginal) => ({ ...(await importOriginal<typeof import('./api')>()), ...api }))
 vi.mock('./live', () => ({
@@ -151,5 +156,155 @@ describe('Linked bases in Settings', () => {
     )
     const item = await row('plat')
     expect(within(item).getByText('3 notes · 1 decision · 2 runbooks')).toBeTruthy()
+  })
+})
+
+const field = (name: string) => screen.getByRole('textbox', { name }) as HTMLInputElement
+const type = (name: string, value: string) => fireEvent.change(field(name), { target: { value } })
+const fill = () => {
+  type('Nome', 'plat')
+  type('Endereço do backend', 'git@host.example:team/plat.git')
+  type('Branch (opcional)', 'docs')
+}
+
+describe('Linked bases: the writes', () => {
+  // F-0768 crit. 4
+  it('links, showing that it is working while the first copy is made', async () => {
+    api.fetchBases.mockResolvedValueOnce(view([])).mockResolvedValue(view([plat]))
+    let done = () => {}
+    api.linkBase.mockReturnValue(new Promise<void>((ok) => (done = ok)))
+    render(<LinkedBases />)
+    await screen.findByText(/Comece/)
+    fill()
+    fireEvent.click(screen.getByRole('button', { name: 'Ligar base' }))
+    expect(screen.getByText(/mais de 10 segundos/)).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Ligar base' }).getAttribute('aria-disabled')).toBe('true')
+    fireEvent.click(screen.getByRole('button', { name: 'Ligar base' }))
+    expect(api.linkBase).toHaveBeenCalledTimes(1)
+    expect(api.linkBase).toHaveBeenCalledWith('plat', 'git@host.example:team/plat.git', 'docs')
+    done()
+    await row('plat')
+    expect(field('Nome').value).toBe('')
+    expect(screen.getByText(/plat ligada/)).toBeTruthy()
+  })
+
+  // F-0768 crit. 4, 9
+  it.each([
+    ['access', 'backend', 'Endereço do backend', 'repository not found'],
+    ['name_reserved', 'name', 'Nome', 'o cerne já usa esse nome'],
+    ['branch_invalid', 'branch', 'Branch (opcional)', 'Não é um nome de branch do git'],
+  ])('keeps what was typed and says what to correct (%s)', async (code, at, label, says) => {
+    api.fetchBases.mockResolvedValue(view([]))
+    api.linkBase.mockRejectedValue(new BaseError('base plat not linked, nothing was recorded: repository not found', code, at))
+    render(<LinkedBases />)
+    await screen.findByText(/Comece/)
+    fill()
+    fireEvent.click(screen.getByRole('button', { name: 'Ligar base' }))
+    const alert = await screen.findByRole('alert')
+    expect(alert.textContent).toContain('A base não foi ligada.')
+    expect(alert.textContent).toContain(says)
+    expect(within(alert).getByText('Detalhes')).toBeTruthy()
+    expect(field('Endereço do backend').value).toBe('git@host.example:team/plat.git')
+    expect(field('Nome').value).toBe('plat')
+    await waitFor(() => expect(document.activeElement).toBe(field(label)))
+    expect(field(label).getAttribute('aria-invalid')).toBe('true')
+  })
+
+  // F-0768 crit. 4
+  it('can be closed while a link is under way', async () => {
+    api.fetchBases.mockResolvedValue(view([]))
+    let done = () => {}
+    api.linkBase.mockReturnValue(new Promise<void>((ok) => (done = ok)))
+    const error = vi.spyOn(console, 'error')
+    const page = render(<LinkedBases />)
+    await screen.findByText(/Comece/)
+    fill()
+    fireEvent.click(screen.getByRole('button', { name: 'Ligar base' }))
+    page.unmount()
+    done()
+    await Promise.resolve()
+    expect(error).not.toHaveBeenCalled()
+  })
+
+  // F-0768 crit. 3
+  it('moves a base with a button, keeps the focus on it and announces the place', async () => {
+    api.fetchBases.mockResolvedValueOnce(view()).mockResolvedValue(view([ops, plat]))
+    api.orderBases.mockResolvedValue(undefined)
+    render(<LinkedBases />)
+    await row('plat')
+    expect(screen.getByText(/decide qual regra vale em conflito/)).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Subir plat' }).getAttribute('aria-disabled')).toBe('true')
+    const down = screen.getByRole('button', { name: 'Descer plat' })
+    down.focus()
+    fireEvent.click(down)
+    await screen.findByText('plat está em 2º de 2.')
+    expect(api.orderBases).toHaveBeenCalledWith(['ops', 'plat'])
+    expect(screen.getByText('plat está em 2º de 2.').closest('[aria-live]')).toBeTruthy()
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Descer plat' }))
+    expect(screen.getAllByRole('listitem').map((li) => li.getAttribute('aria-labelledby'))).toEqual(['base-ops', 'base-plat'])
+  })
+
+  // F-0768 crit. 3, 9
+  it('says the list changed in another window and shows it', async () => {
+    api.fetchBases.mockResolvedValueOnce(view()).mockResolvedValue(view([plat]))
+    api.orderBases.mockRejectedValue(new BaseError('the linked bases changed since they were shown; load them again', 'changed'))
+    render(<LinkedBases />)
+    await row('plat')
+    fireEvent.click(screen.getByRole('button', { name: 'Descer plat' }))
+    const alert = await screen.findByRole('alert')
+    expect(alert.textContent).toContain('A ordem não mudou.')
+    expect(alert.textContent).toContain('em outra janela')
+    await waitFor(() => expect(screen.queryByRole('listitem', { name: 'ops' })).toBeNull())
+  })
+
+  // F-0768 crit. 3
+  it('chooses the components from the ones the base has, keeping a gone one', async () => {
+    api.fetchBases.mockResolvedValue(view([{ ...plat, components: ['old'], available: [{ name: 'api', count: 2 }, { name: 'web', count: 1 }] }]))
+    api.setBaseComponents.mockResolvedValue(undefined)
+    render(<LinkedBases />)
+    const item = await row('plat')
+    expect(within(item).getByText(/old/)).toBeTruthy()
+    fireEvent.click(within(item).getByRole('button', { name: 'Escolher componentes de plat' }))
+    const old = within(item).getByRole('checkbox', { name: /old/ }) as HTMLInputElement
+    expect(old.checked).toBe(true)
+    expect(within(item).getByText(/a base não tem mais/)).toBeTruthy()
+    fireEvent.click(within(item).getByRole('checkbox', { name: /api \(2 notas\)/ }))
+    fireEvent.click(within(item).getByRole('button', { name: 'Salvar' }))
+    await waitFor(() => expect(api.setBaseComponents).toHaveBeenCalledWith('plat', ['old', 'api']))
+  })
+
+  // F-0768 crit. 3
+  it('has no component list for a base with no copy, and says why', async () => {
+    render(<LinkedBases />)
+    const item = await row('ops')
+    expect(within(item).queryByRole('button', { name: 'Escolher componentes de ops' })).toBeNull()
+    expect(within(item).getByText(/Sem cópia, não há de onde tirar a lista/)).toBeTruthy()
+  })
+
+  // F-0768 crit. 5
+  it('counts the citations and asks before unlinking', async () => {
+    api.fetchBaseCitations.mockResolvedValue(['content/a.md', 'content/b.md'])
+    api.unlinkBase.mockResolvedValue(undefined)
+    render(<LinkedBases />)
+    const item = await row('plat')
+    fireEvent.click(within(item).getByRole('button', { name: 'Desligar plat' }))
+    expect(await within(item).findByText(/2 documentos deste projeto citam plat/)).toBeTruthy()
+    expect(api.unlinkBase).not.toHaveBeenCalled()
+    fireEvent.click(within(item).getByRole('button', { name: 'Cancelar' }))
+    expect(within(item).queryByText(/citam plat/)).toBeNull()
+    expect(document.activeElement).toBe(within(item).getByRole('button', { name: 'Desligar plat' }))
+    fireEvent.click(within(item).getByRole('button', { name: 'Desligar plat' }))
+    fireEvent.click(await within(item).findByRole('button', { name: 'Confirmar: desligar plat' }))
+    await waitFor(() => expect(api.unlinkBase).toHaveBeenCalledWith('plat'))
+  })
+
+  // F-0768 crit. 5
+  it('does not unlink when the citations cannot be counted', async () => {
+    api.fetchBaseCitations.mockRejectedValue(new Error('HTTP 500'))
+    render(<LinkedBases />)
+    const item = await row('plat')
+    fireEvent.click(within(item).getByRole('button', { name: 'Desligar plat' }))
+    expect((await within(item).findByRole('alert')).textContent).toContain('HTTP 500')
+    expect(within(item).queryByRole('button', { name: 'Confirmar: desligar plat' })).toBeNull()
   })
 })
