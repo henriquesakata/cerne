@@ -16,7 +16,7 @@ var (
 	ErrBarMalformed = errors.New(`malformed "Barra:" line`)
 )
 
-// The three literal forms a spec may carry (cerne-authoring skill, F-0270).
+// The literal forms a spec may carry (cerne-authoring skill, F-0270).
 // Accent alternations tolerate NFC, NFD (darwin paste) and the bare unaccented
 // spelling, mirroring the lint-side mention matching. An exemption's
 // parenthesized text runs to ")" or to the end of the line: hard-wrapped
@@ -78,13 +78,16 @@ func barValueIn(value string, l doclang.Lang) (exempt bool, err error) {
 		}
 		return true, exemptionError(l, inner, complete, `"`+doclang.Display(t, el)+`" `+need)
 	}
+	if inner, complete, ok := doclang.CriticOnlyBar(plain); ok {
+		return false, exemptionError(l, inner, complete, `"`+doclang.Display(doclang.CriticOnly, l)+`" needs its one-line reason in parentheses`)
+	}
 	if id, el, ok := doclang.Inheritance(plain); ok && id == "" {
 		return false, malformed(l, `"%s" needs the parent's id: "%s: %s <id>"`, doclang.Display(doclang.Inherited, el), label, doclang.Display(doclang.Inherited, el))
 	}
 	return false, nil
 }
 
-// exemptionError checks an exemption form's parenthesized text: missing or
+// exemptionError checks the parenthesized text of an exemption or critic-only form: missing or
 // blank gets need, a template slot is named as such; l is the language of
 // the bar line's label.
 func exemptionError(l doclang.Lang, inner string, complete bool, need string) error {
@@ -206,15 +209,15 @@ func blankComments(body string) string { return string(stripComments([]byte(body
 // SpecJudgeQuestion returns the question the blind judge answers, read from the
 // Verificação section of a spec body. With a bar named and no written question
 // there it returns ErrJudgeQuestionMissing — or a *MisplacedJudgeQuestion when
-// the line exists elsewhere. A spec whose bar is "não aplicável", waived, or
-// absent owes none (the bar gate speaks for the last), and so does an
+// the line exists elsewhere. A spec whose bar is critic only, "não aplicável",
+// waived, or absent owes none (the bar gate speaks for the last), and so does an
 // inherited one: the parent's spec carries it (T-0007). Guide comments are
 // stripped first, as SpecBar does.
 func SpecJudgeQuestion(body []byte) (string, error) {
 	if _, inherited := BarInherited(body); inherited {
 		return "", nil
 	}
-	if _, err := SpecBar(body); err != nil || BarExempt(body) {
+	if _, err := SpecBar(body); err != nil || BarExempt(body) || BarCriticOnly(body) {
 		return "", nil
 	}
 	inCode, inVerif, misplaced := false, false, 0
@@ -272,10 +275,32 @@ func BarInherited(body []byte) (string, bool) {
 	return id, ok
 }
 
-// BarNamed reports a spec whose valid bar names a reference: neither exempt
-// nor inherited — the bar a Gauntlet round answers to.
+// SpeakingSpec is the spec whose bar speaks for a card: its own, or its
+// parent's when the bar is inherited (T-0007). read returns a card's spec.
+func SpeakingSpec(spec []byte, read func(id string) []byte) []byte {
+	if parent, ok := BarInherited(spec); ok {
+		return read(parent)
+	}
+	return spec
+}
+
+// BarNamed reports a spec with a bar a Gauntlet record answers to: valid,
+// neither exempt nor inherited. It names a reference, or asks for the critic
+// only (BarCriticOnly).
 func BarNamed(body []byte) bool {
 	_, inherited := BarInherited(body)
 	_, err := SpecBar(body)
 	return err == nil && !inherited && !BarExempt(body)
+}
+
+// BarCriticOnly reports a spec whose valid bar asks for the critic only
+// (F-0772): a recorded pass of the critic answers to it, and no judge.
+func BarCriticOnly(body []byte) bool {
+	bar, err := SpecBar(body)
+	if err != nil {
+		return false
+	}
+	_, value, _ := strings.Cut(bar, ":")
+	_, _, ok := doclang.CriticOnlyBar(strings.TrimSpace(emphasis.Replace(value)))
+	return ok
 }

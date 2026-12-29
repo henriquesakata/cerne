@@ -69,7 +69,8 @@ feature/caso novo), não TODO órfão. "Nenhum" quando não houver. -->
 Conciso; "N/A" se nada notável. -->
 
 ## Gauntlet
-<!-- Registro do loop de comparação; o cerne feature complete recusa o result sem ele. Escreva fora deste
+<!-- Registro do loop de comparação; o cerne feature complete recusa o result sem ele (menos num card só com o crítico, que deve a passada
+gravada com cerne gauntlet critic). Escreva fora deste
 comentário, uma linha por item (as formas literais abaixo, sem o rótulo antes dos dois-pontos):
 Linha da barra: Barra: <referência nomeada + acesso (URL, comando ou arquivo)>
 Linha de cada rodada: Rodada N — <vitória|derrota|empate>: "<citação curta do veredito do juiz>"
@@ -116,7 +117,8 @@ feature/case), not an orphan TODO. "None" when there is nothing. -->
 Concise; "N/A" if nothing notable. -->
 
 ## Gauntlet
-<!-- Record of the comparison loop; cerne feature complete refuses the result without it. Write outside this
+<!-- Record of the comparison loop; cerne feature complete refuses the result without it (except on a critic-only card, which owes the pass
+recorded with cerne gauntlet critic). Write outside this
 comment, one line per item (the literal forms below, without the label before the colon):
 Bar line: Bar: <named reference + access (URL, command or file)>
 Line of each round: Round N — <win|loss|tie>: "<short quote of the judge's verdict>"
@@ -140,9 +142,9 @@ func BodyIn(l doclang.Lang) string {
 // sits inside a guide comment, so the scaffold still reads as a stub.
 func TaskBarNote(l doclang.Lang, bar string) string {
 	if l == doclang.EN {
-		return "<!-- This task's bar, declared in its spec: a named bar owes a round in this section; not applicable, waived or inherited owes none. " + bar + " -->\n"
+		return "<!-- This task's bar, declared in its spec: a named bar owes a round in this section; not applicable, waived or inherited owes none; \"critic only\" owes a pass recorded with cerne gauntlet critic and no round. " + bar + " -->\n"
 	}
-	return "<!-- Barra desta task, declarada na spec: barra nomeada pede uma rodada nesta seção; não aplicável, dispensada ou herdada não pede rodada. " + bar + " -->\n"
+	return "<!-- Barra desta task, declarada na spec: barra nomeada pede uma rodada nesta seção; não aplicável, dispensada ou herdada não pede rodada; \"só o crítico\" pede uma passada gravada com cerne gauntlet critic e nenhuma rodada. " + bar + " -->\n"
 }
 
 // StubIn is Stub in language l.

@@ -20,7 +20,7 @@ cerne init --name my-project
 `init` ends with the steps to take now: the dashboard, the interview, the request to your agent and the approval. `cerne next` then adds the accept step:
 
 ```text
-Gauntlet is off (light mode). Turn it on in the Settings screen of cerne ui, or run: cerne settings set gates.gauntlet on --scope project
+Gauntlet is off (light mode). Turn it on in the Settings screen of cerne ui, or run: cerne settings set gates.gauntlet on --scope project — Gauntlet cost: at least two more agents per delivery (a critic and a blind judge), and it grows with the size of the change. This project's own figure shows here after 3 measured features (0 of 3 so far).
 Next steps:
   1. Open the dashboard: cerne ui  (http://localhost:7717)
   2. Ask your agent: "Use cerne to interview me about this project: ask what agents must know, show me what you will record and wait for my yes before writing (cerne guide "interview")."

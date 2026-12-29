@@ -1125,14 +1125,15 @@ function RoastModal({
   )
 }
 
-// As três formas literais da barra (F-0308), o mesmo texto que o
+// As formas literais da barra (F-0308), o mesmo texto que o
 // 'cerne feature approve --check' imprime: são texto de spec, por isso ficam em
 // pt-BR nos dois idiomas da UI.
 const JUDGE_FORMS = `Pergunta ao juiz: <a pergunta que o juiz cego responde>
 Question for the judge: <the question the blind judge answers>`
 const BAR_FORMS = `Barra: <referência nomeada + acesso (URL, comando ou arquivo que um crítico abre)>
 Barra: não aplicável (<justificativa de 1 linha>) — padrão alternativo: <teste/benchmark/invariante>
-Barra: dispensada por decisão humana (<citação curta da fala que dispensou>)`
+Barra: dispensada por decisão humana (<citação curta da fala que dispensou>)
+Barra: só o crítico (<motivo>)`
 
 type ActionSpec = {
   action: TransitionAction

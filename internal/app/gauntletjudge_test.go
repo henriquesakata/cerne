@@ -26,6 +26,13 @@ func judgeEvents(t *testing.T, dir string) []domain.Event {
 	return out
 }
 
+// F-0772: a critic-only card has no judge, and the refusal names that.
+func TestErrNoJudgeQuestionNamesTheCriticOnlyBar(t *testing.T) {
+	if !strings.Contains(ErrNoJudgeQuestion.Error(), "critic only") {
+		t.Errorf("%q does not name the critic-only bar", ErrNoJudgeQuestion)
+	}
+}
+
 func TestJudgeQuestion(t *testing.T) { // F-0596 crit. 2, 4
 	repoDir, _, _ := newFeatureBackend(t)
 	seedCandidateSpec(t, repoDir, "E-0001", specBarAndQ)

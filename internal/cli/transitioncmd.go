@@ -374,15 +374,19 @@ var errCheckImpediments error = classed{"approve check found impediments", app.E
 // is English; the forms are text written inside the spec, so they follow the
 // project's documentation language (N-0068, F-0418).
 var barForms = map[doclang.Lang]string{
-	doclang.PT: `The spec's Verificação section needs one of the three literal forms:
+	doclang.PT: `The spec's Verificação section needs one of these literal forms:
   Barra: <referência nomeada + acesso (URL, comando ou arquivo que um crítico abre)>
   Barra: não aplicável (<justificativa de 1 linha>) — padrão alternativo: <teste/benchmark/invariante>
   Barra: dispensada por decisão humana (<citação curta da fala que dispensou>)
+or, to ask for the critic and no judge:
+  Barra: só o crítico (<motivo>)
 `,
-	doclang.EN: `The spec's Verification section needs one of the three literal forms:
+	doclang.EN: `The spec's Verification section needs one of these literal forms:
   Bar: <named reference + access (URL, command or file a critic opens)>
   Bar: not applicable (<one-line justification>) — alternative standard: <test/benchmark/invariant>
   Bar: waived by human decision (<short quote of the words that waived it>)
+or, to ask for the critic and no judge:
+  Bar: critic only (<reason>)
 `,
 }
 

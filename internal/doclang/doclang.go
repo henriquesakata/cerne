@@ -274,6 +274,9 @@ const (
 	NotApplicable
 	Waived
 	WaivedOpen
+	// CriticOnly is the bar form that asks for the critic and no judge
+	// (F-0772).
+	CriticOnly
 	// Inherited is the bar form only a task declares (T-0007): "herdada de
 	// <id do pai>" — the parent's named bar and Gauntlet round cover it.
 	Inherited
@@ -368,6 +371,7 @@ var terms = map[Term]map[Lang]form{
 	NotApplicable:       {PT: {`n(?:ã|a\x{0303}|a)o[\s-]+aplic(?:á|a\x{0301}|a)vel`, "não aplicável"}, EN: {`not[\s-]+applicable`, "not applicable"}},
 	Waived:              {PT: {`dispensada\s+por\s+decis(?:ã|a\x{0303}|a)o\s+humana`, "dispensada por decisão humana"}, EN: {`waived\s+by\s+human\s+decision`, "waived by human decision"}},
 	WaivedOpen:          {PT: {re: `dispensada`}, EN: {re: `waived\s+by\b`}},
+	CriticOnly:          {PT: {`(?:s(?:ó|o\x{0301}|o)|apenas)[\s-]+o[\s-]+cr(?:í|i\x{0301}|i)tico`, "só o crítico"}, EN: {`critic[\s-]+only`, "critic only"}},
 	Inherited:           {PT: {`herdad[ao]\s+de`, "herdada de"}, EN: {`inherited\s+from`, "inherited from"}},
 	MethodLabel:         {PT: {`M(?:é|e\x{0301}|e)todo`, "Método"}, EN: {`Method`, "Method"}},
 	ExitLabel:           {PT: {`Sa(?:í|i\x{0301}|i)da`, "Saída"}, EN: {`Exit`, "Exit"}},
