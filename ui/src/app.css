@@ -5537,7 +5537,7 @@ details.dream-block[open] { padding-bottom: 1rem; }
 .bases-list { list-style: none; margin: 0.75rem 0 0; padding: 0; border-top: 1px solid var(--border); }
 .bases-item { padding: 0.9rem 0; border-bottom: 1px solid var(--border-soft); overflow-wrap: anywhere; }
 .bases-item p { margin: 0.25rem 0; font-size: 0.9rem; }
-.bases-state, .bases-problem { margin: 0.5rem 0; }
+.bases-state, .bases-problem { margin: 0.5rem 0; overflow-wrap: anywhere; }
 .bases-state details, .bases-problem details { font-size: 0.85rem; color: var(--muted); }
 .bases-state summary, .bases-problem summary { cursor: pointer; }
 .bases-actions, .bases-confirm { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin-top: 0.5rem; }
