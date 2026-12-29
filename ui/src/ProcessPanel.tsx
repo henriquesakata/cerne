@@ -239,7 +239,7 @@ export function ProcessSeries({
                 {w.week.slice(5)}
               </text>
               {under[i].map((line, k) => (
-                <text key={line} x={cx(i)} y={TOP + PLOT + 30 + 14 * k} textAnchor="middle">
+                <text key={line} className={w.n < minSample ? 'few' : undefined} x={cx(i)} y={TOP + PLOT + 30 + 14 * k} textAnchor="middle">
                   {line}
                 </text>
               ))}

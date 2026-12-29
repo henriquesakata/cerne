@@ -430,6 +430,7 @@ describe('a week with few cards', () => {
     const e = drawEvolution([1, 7, 8, 9], { until: '2026-05-20' })
     expect(hollow(e)).toEqual([true, true, false, false])
     expect(under(e)).toEqual([['1 card'], ['7 cards'], [], []])
+    expect([...e.querySelectorAll('text.few')].map((n) => n.textContent)).toEqual(['1 card', '7 cards'])
   })
 
   // F-0786 crit. 1

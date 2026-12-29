@@ -2846,6 +2846,7 @@ details.backlinks-section > summary .backlinks-title { margin: 0; }
 .dash-process line.tick { stroke: var(--border-soft); }
 .dash-process line.axis { stroke: var(--border); }
 .dash-process text { fill: var(--muted); font-size: 12px; }
+.dash-process text.few { fill: var(--fg); }
 .dash-process-weeks summary { cursor: pointer; }
 .dash-process table { width: 100%; border-collapse: collapse; }
 .dash-process th,
