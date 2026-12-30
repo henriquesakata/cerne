@@ -46,6 +46,8 @@ jobs:
         run: sh scripts/note-relevance_test.sh
       - name: search relevance script
         run: sh scripts/search-relevance_test.sh
+      - name: compare speed script
+        run: sh scripts/compare-speed_test.sh
       - name: benchmark script
         run: sh scripts/benchmark_test.sh
       - name: benchmark report
