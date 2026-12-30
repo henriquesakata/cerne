@@ -2347,7 +2347,7 @@ describe('Settings — conferência de bug (F-0789)', () => {
 describe('Settings — nível que exige plano (F-0797)', () => {
   const plan = key({
     id: 'gates.plan',
-    title: 'Plan required from',
+    title: 'Features that need a plan',
     type: 'string',
     default: 'standard',
     enum: ['standard', 'advanced'],
@@ -2365,8 +2365,8 @@ describe('Settings — nível que exige plano (F-0797)', () => {
   })
 
   for (const [lang, name, labels, sentence, asks, change] of [
-    ['pt-BR', 'Plano exigido a partir do nível', ['Padrão e avançado', 'Só o avançado'], /O nível a partir do qual/, /a feature de nível padrão começa sem plano/, 'Mudar'],
-    ['en', 'Plan required from', ['Standard and advanced', 'Advanced only'], /The level from which/, /a standard feature starts without a plan/, 'Change'],
+    ['pt-BR', 'Features que precisam de plano', ['Padrão e avançada', 'Só a avançada'], /O nível a partir do qual/, /a feature de nível padrão começa sem plano/, 'Mudar'],
+    ['en', 'Features that need a plan', ['Standard and advanced', 'Advanced only'], /The level from which/, /a standard feature starts without a plan/, 'Change'],
   ] as const) {
     it(`${lang}: textos e pergunta antes de dispensar o plano`, async () => {
       localStorage.setItem('cerne-lang', lang)
