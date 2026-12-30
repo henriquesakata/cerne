@@ -799,7 +799,7 @@ function BugCheckSection({
   return (
     <section className="artifacts">
       <h2>{t.feature.bugCheck}</h2>
-      {vote && <p>{t.feature.bugVote[vote]}</p>}
+      {vote && <p className="bug-vote">{t.feature.bugVote[vote]}</p>}
       <ul>
         {[...reports].reverse().map((a) => (
           <li key={a.path}>

@@ -2402,12 +2402,12 @@ describe('FeaturePage — relatório da conferência (F-0789)', () => {
 
   // F-0802 crit. 8
   it.each([
-    ['pt-BR', 'second_vote', 'Falta um segundo voto: quem registrou o bug pede a outro agente uma nova conferência.'],
-    ['pt-BR', 'reject', 'Para rejeitar: o agente que registrou o bug rejeita o card.'],
-    ['pt-BR', 'person', 'Uma pessoa decide: aprovar ou rejeitar o card.'],
-    ['en', 'second_vote', 'A second vote is due: whoever registered the bug asks another agent to check it.'],
-    ['en', 'reject', 'To be rejected: the agent that registered the bug rejects the card.'],
-    ['en', 'person', 'A person decides: approve or reject the card.'],
+    ['pt-BR', 'second_vote', 'Reprovado por uma conferência: quem registrou o bug pede um segundo voto a outro agente.'],
+    ['pt-BR', 'reject', 'Reprovado: o agente que registrou o bug rejeita o card.'],
+    ['pt-BR', 'person', 'Conferência sem conclusão: uma pessoa aprova ou rejeita o card.'],
+    ['en', 'second_vote', 'Refuted by one check: whoever registered the bug asks another agent for a second vote.'],
+    ['en', 'reject', 'Refuted: the agent that registered the bug rejects the card.'],
+    ['en', 'person', 'Inconclusive check: a person approves or rejects the card.'],
   ] as const)('%s: diz a situação %s e quem age', async (lang, situation, line) => {
     localStorage.setItem('cerne-lang', lang)
     const name = 'bug-check-20261229T065604.593Z.md'
