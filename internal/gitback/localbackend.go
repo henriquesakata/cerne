@@ -49,7 +49,7 @@ func RemoteRefs(url string) (map[string]string, error) {
 		err := runWithNetTimeout("ls-remote", func(ctx context.Context) error {
 			cmd := newGitCmd(ctx, "", "ls-remote", url)
 			cmd.WaitDelay = 2 * time.Second
-			if err := finishGitCmd(cmd, []string{"ls-remote"}); err != nil {
+			if err := runGitCmd(cmd, []string{"ls-remote"}); err != nil {
 				return err
 			}
 			out = builderText(cmd.Stdout)

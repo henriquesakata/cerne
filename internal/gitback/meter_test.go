@@ -38,6 +38,13 @@ func TestMeterCountsNetworkTrips(t *testing.T) {
 		})
 	}
 	m := telemetry.StartMeter()
+	if _, err := RemoteRefs(origin); err != nil {
+		t.Fatal(err)
+	}
+	if r := m.Stop(); r.Trips != 1 || r.GitMs != 0 {
+		t.Errorf("ls-remote: %+v, want one trip and no git time", r)
+	}
+	m = telemetry.StartMeter()
 	for range 3 {
 		if _, err := WorktreeChanges(clone1); err != nil {
 			t.Fatal(err)
