@@ -889,6 +889,7 @@ func TestWorkReminder(t *testing.T) {
 func TestSettingsRegistryGroups(t *testing.T) {
 	want := map[string]string{
 		"gates.gauntlet":           "process",
+		"gates.plan":               "process",
 		"lint.stale_decision_days": "process",
 		"lint.cli_output_language": "process",
 		"graph.enabled":            "interface",

@@ -385,6 +385,9 @@ type GatesConfig struct {
 	// F-0789: "" or "on" = a bug an agent found is approved by an independent
 	// check; any other value = a person approves it.
 	BugCheck string `toml:"bug_check,omitempty"`
+	// F-0797: "advanced" = only an advanced card needs a plan; any other value
+	// = standard cards need one too.
+	Plan string `toml:"plan,omitempty"`
 }
 
 // RiskRelaxAfter is how many cards held by one pattern or facet the owner
@@ -433,8 +436,11 @@ func (g GatesConfig) BugCheckEnabled() bool { return g.BugCheck == "" || g.BugCh
 
 // isZero reports whether the block carries nothing worth persisting (the
 // struct holds a slice, so it is not ==-comparable).
+// PlanOnlyAdvanced reports [gates] plan = "advanced" (F-0797).
+func (g GatesConfig) PlanOnlyAdvanced() bool { return g.Plan == "advanced" }
+
 func (g GatesConfig) isZero() bool {
-	return g.Approve == "" && g.Accept == "" && g.Revert == "" && g.WorkGate == "" && len(g.WorkGateAllow) == 0 && g.WorkGateHint == "" && g.CommitTrailer == "" && g.Gauntlet == "" && g.RiskPaths == nil && g.RiskFacets == nil && g.RiskCalibrationN == nil && g.RiskRelaxAfterN == nil && g.BugCheck == ""
+	return g.Approve == "" && g.Accept == "" && g.Revert == "" && g.WorkGate == "" && len(g.WorkGateAllow) == 0 && g.WorkGateHint == "" && g.CommitTrailer == "" && g.Gauntlet == "" && g.RiskPaths == nil && g.RiskFacets == nil && g.RiskCalibrationN == nil && g.RiskRelaxAfterN == nil && g.BugCheck == "" && g.Plan == ""
 }
 
 // RiskHumanPaths are the path globs whose change always needs a person under
