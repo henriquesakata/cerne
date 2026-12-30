@@ -53,13 +53,93 @@ func newQueueCmd() *cobra.Command {
 	var dir string
 	cmd := &cobra.Command{
 		Use:   "queue",
-		Short: "The writes not yet in the backend (work log, note feedback, learnings skip)",
-		Args:  cobra.NoArgs,
+		Short: "List the writes not yet in the backend; retry or drop one",
+		Long: "'work log', 'note feedback' and 'feature learnings --skip' answer once their request is stored on this " +
+			"machine, and a background process writes it (F-0806). Lists, in the order of arrival, what waits and what " +
+			"the backend refused (set aside, with the reason), each with its text.",
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, args []string) error { return runQueueList(cmd, dir) },
 	}
 	cmd.PersistentFlags().StringVar(&dir, "dir", "", "project directory (defaults to cwd)")
 	_ = cmd.PersistentFlags().MarkHidden("dir")
-	cmd.AddCommand(newQueueApplyCmd(&dir))
+	cmd.AddCommand(newQueueApplyCmd(&dir), newQueueRetryCmd(&dir), newQueueDropCmd(&dir))
 	return cmd
+}
+
+func runQueueList(cmd *cobra.Command, dir string) error {
+	ctx, err := resolvePaths(dir)
+	if err != nil {
+		return err
+	}
+	all, err := app.QueuedRequests(ctx.repoDir)
+	if err != nil {
+		return err
+	}
+	out := cmd.OutOrStdout()
+	if len(all) == 0 {
+		fmt.Fprintln(out, "nothing waits: every write is in the backend")
+		return nil
+	}
+	for _, r := range all {
+		state := "waiting since " + r.At.Local().Format("2006-01-02 15:04")
+		if r.Aside != "" {
+			state = "set aside"
+		}
+		fmt.Fprintf(out, "%s  %s  %s\n", r.Code, state, r.What)
+		if r.Aside != "" {
+			fmt.Fprintf(out, "    refused: %s\n", r.Aside)
+		}
+		if r.Text != "" {
+			fmt.Fprintf(out, "    %s\n", strings.ReplaceAll(r.Text, "\n", "\n    "))
+		}
+	}
+	return nil
+}
+
+func newQueueRetryCmd(dir *string) *cobra.Command {
+	return &cobra.Command{
+		Use:   "retry <code>",
+		Short: "Write a set aside request now",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			ctx, err := resolvePaths(*dir)
+			if err != nil {
+				return err
+			}
+			what := ""
+			if all, err := app.QueuedRequests(ctx.repoDir); err == nil {
+				for _, r := range all {
+					if r.Code == args[0] {
+						what = r.What
+					}
+				}
+			}
+			if err := app.RetryQueued(ctx.repoDir, args[0]); err != nil {
+				return err
+			}
+			fmt.Fprintf(cmd.OutOrStdout(), "written: %s (%s)\n", what, args[0])
+			return nil
+		},
+	}
+}
+
+func newQueueDropCmd(dir *string) *cobra.Command {
+	return &cobra.Command{
+		Use:   "drop <code>",
+		Short: "Discard a request, waiting or set aside: its text is not written",
+		Args:  cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			ctx, err := resolvePaths(*dir)
+			if err != nil {
+				return err
+			}
+			if err := app.DropQueued(ctx.repoDir, args[0]); err != nil {
+				return err
+			}
+			fmt.Fprintf(cmd.OutOrStdout(), "dropped %s\n", args[0])
+			return nil
+		},
+	}
 }
 
 // newQueueApplyCmd is the queue's own process, started detached: errors go to

@@ -194,3 +194,74 @@ func TestNextCallOpensTheQueue(t *testing.T) {
 		t.Fatalf("opened %d right after a failed try", n)
 	}
 }
+
+// F-0806 crit. 11: the list shows what waits and what was set aside, with each
+// text; retry and drop resolve a request.
+func TestQueueListRetryDrop(t *testing.T) {
+	projDir, _, repoDir := queueProject(t)
+	holdQueueProcess(t, nil)
+	run := func(args ...string) string {
+		t.Helper()
+		out, err := execCerne(t, append(append([]string{"queue"}, args...), "--dir", projDir)...)
+		if err != nil {
+			t.Fatal(err, out)
+		}
+		return out
+	}
+	if out := run(); !strings.Contains(out, "nothing waits") {
+		t.Fatalf("empty = %q", out)
+	}
+	mustCerne(t, "work", "log", "W-0001", "first text", "--dir", projDir)
+	mustCerne(t, "work", "start", "another", "--dir", projDir) // a write on the spot takes it first
+	mustCerne(t, "work", "log", "W-0001", "second text", "--dir", projDir)
+	mustCerne(t, "work", "log", "W-0002", "third text", "--dir", projDir)
+	q := waitingIn(t, repoDir)
+	if len(q) != 2 {
+		t.Fatalf("queue = %+v", q)
+	}
+	out := run()
+	for _, want := range []string{q[0].Code, "waiting since ", "work log on W-0001", "second text", q[1].Code, "third text"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("list lacks %q:\n%s", want, out)
+		}
+	}
+	if out := run("drop", q[0].Code); !strings.Contains(out, "dropped "+q[0].Code) {
+		t.Fatalf("drop = %q", out)
+	}
+	if left := waitingIn(t, repoDir); len(left) != 0 || entries(t, repoDir) != 1 {
+		t.Fatalf("left = %+v, entries = %d", left, entries(t, repoDir))
+	}
+
+	mustCerne(t, "work", "log", "W-0001", "for a closed work", "--dir", projDir)
+	code := waitingIn(t, repoDir)[0].Code
+	mustCerne(t, "work", "done", "W-0001", "--dir", projDir) // the drain applies it first
+	mustCerne(t, "work", "log", "W-0002", "x", "--dir", projDir)
+	code = waitingIn(t, repoDir)[0].Code
+	setAsideForTest(t, repoDir, code, "the backend said no")
+	if out := run(); !strings.Contains(out, code+"  set aside") || !strings.Contains(out, "the backend said no") {
+		t.Fatalf("list = %q", out)
+	}
+	if out := run("retry", code); !strings.Contains(out, "written: work log on W-0002 ("+code+")") || len(waitingIn(t, repoDir)) != 0 {
+		t.Fatalf("retry = %q, queue = %+v", out, waitingIn(t, repoDir))
+	}
+	if out, err := execCerne(t, "queue", "retry", "q-nothing", "--dir", projDir); err == nil {
+		t.Fatalf("retry of an unknown code: %q", out)
+	}
+}
+
+// setAsideForTest marks the stored request code as refused for why.
+func setAsideForTest(t *testing.T, repoDir, code, why string) {
+	t.Helper()
+	files, _ := filepath.Glob(filepath.Join(filepath.Dir(repoDir), "queue", "*"+code+".json"))
+	if len(files) != 1 {
+		t.Fatalf("files = %v", files)
+	}
+	data, err := os.ReadFile(files[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	data = append(bytes.TrimSuffix(bytes.TrimSpace(data), []byte("}")), []byte(`,"aside":"`+why+`"}`)...)
+	if err := os.WriteFile(files[0], data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+}
