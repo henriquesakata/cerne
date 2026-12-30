@@ -29,7 +29,7 @@ func TestIngestDream_TheEventCarriesHowThePassRan(t *testing.T) {
 func TestIngestDreamNotes_TheEventCarriesHowThePassRan(t *testing.T) {
 	repo, proj, pass := notesFilterFixture(t)
 	run := DreamRun{Version: "1.2.3", Mode: "delegation", Work: "W-0009", Pass: "abc", Shared: true, Unmeasured: "why"}
-	if _, err := IngestDreamNotes(repo, proj, pass, 1, nil, run, dreamNow); err != nil {
+	if _, err := IngestDreamNotes(repo, proj, pass, []int{1}, nil, run, dreamNow); err != nil {
 		t.Fatal(err)
 	}
 	p := dreamEvent(t, repo, "dream.notes_ingested").Payload

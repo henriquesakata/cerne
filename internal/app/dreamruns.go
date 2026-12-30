@@ -22,7 +22,8 @@ import (
 const (
 	dreamOfSessions = "sessions"
 	dreamOfNotes    = "notes"
-	dreamOfLessons  = "lessons" // the page of one component (F-0752)
+	dreamOfLessons  = "lessons"   // the page of one component (F-0752)
+	dreamOfDue      = "notes_due" // the short pass over the notes (F-0801)
 )
 
 // The states of a pass's cost.
@@ -187,6 +188,9 @@ func (c dreamCollections) run() DreamPassRun {
 	first, last := c[0], c[len(c)-1]
 	r := DreamPassRun{At: first.At, Type: c.kind(), Version: last.Payload["version"], Mode: last.Payload["mode"],
 		Read: payloadInt(last, "read") + payloadInt(last, "notes"), Dropped: map[string]int{}}
+	if last.Payload["due"] == "true" { // its proposals and its marks are the notes'
+		r.Type = dreamOfDue
+	}
 	earlier := 0
 	for _, e := range c[:len(c)-1] {
 		earlier += payloadInt(e, "accepted")

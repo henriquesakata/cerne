@@ -97,7 +97,7 @@ func TestDreamConditionForANoteWithoutNoise(t *testing.T) {
 		t.Fatalf("the evidence goes with the proposal: %+v, %v", kept, dropped)
 	}
 
-	got, err := IngestDreamNotes(repo, proj, pass, 1, rawNotes(t, triggerRaw("N-0004", `"when":["edit:internal/cli/**"],"gist":"do it",`)), DreamRun{}, time.Now())
+	got, err := IngestDreamNotes(repo, proj, pass, []int{1}, rawNotes(t, triggerRaw("N-0004", `"when":["edit:internal/cli/**"],"gist":"do it",`)), DreamRun{}, time.Now())
 	if err != nil || len(got.Queued) != 1 || got.Queued[0].Gist != "do it" {
 		t.Fatalf("ingest: %+v, %v", got, err)
 	}
@@ -142,7 +142,7 @@ func TestDreamConditionSaysWhereItWouldHaveFired(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got, err := IngestDreamNotes(repo, proj, pass, 1, rawNotes(t, `[
+	got, err := IngestDreamNotes(repo, proj, pass, []int{1}, rawNotes(t, `[
 		{"kind":"trigger","target":"N-0002","when":["bash:git tag","bash:make"],"reason":"r"},
 		{"kind":"trigger","target":"N-0004","when":["edit:internal/cli/**"],"gist":"do it","reason":"r"},
 		{"kind":"trigger","target":"N-0005","when":["always"],"reason":"r"}]`), DreamRun{}, time.Now())

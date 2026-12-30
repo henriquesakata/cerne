@@ -168,7 +168,7 @@ func eachQueued(t *testing.T, a, b string, own map[string]string) (repo, proj, c
 		}
 		sides = append(sides, eachSide(id, quotes[id], "New words from "+id+".", text))
 	}
-	got, err := IngestDreamNotes(repo, proj, pass, 1, rawNotes(t, eachRaw(t, eachCondition, sides...)), DreamRun{}, time.Now())
+	got, err := IngestDreamNotes(repo, proj, pass, []int{1}, rawNotes(t, eachRaw(t, eachCondition, sides...)), DreamRun{}, time.Now())
 	if err != nil || len(got.Queued) != 1 || got.Queued[0].When == "" {
 		t.Fatalf("%+v %v", got, err)
 	}

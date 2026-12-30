@@ -592,6 +592,7 @@ func RetagNote(repoDir, projDir, id string, facets, components []string, setFace
 		if err != nil {
 			return "", err
 		}
+		before := n.Components
 		if setFacets {
 			nf, err := domain.NormalizeFacets(facets)
 			if err != nil {
@@ -608,7 +609,7 @@ func RetagNote(repoDir, projDir, id string, facets, components []string, setFace
 		if err := store.SaveNote(repoDir, n); err != nil {
 			return "", err
 		}
-		ev := noteRetaggedEvent(n)
+		ev := noteRetaggedEvent(n, before)
 		if err := store.AppendEvent(repoDir, ev); err != nil {
 			return "", err
 		}
@@ -637,10 +638,13 @@ func setNoteComponents(repoDir string, n *store.Note, components []string, force
 	return nil
 }
 
-func noteRetaggedEvent(n store.Note) domain.Event {
+// noteRetaggedEvent records the tags of n; before is the components it had, so
+// that a change of facets alone is not read as a change of place (F-0801).
+func noteRetaggedEvent(n store.Note, before []string) domain.Event {
 	return domain.NewEvent(n.ID, "note.retagged", map[string]string{
-		"facets":     strings.Join(n.Facets, ","),
-		"components": strings.Join(n.Components, ","),
+		"facets":            strings.Join(n.Facets, ","),
+		"components":        strings.Join(n.Components, ","),
+		"components_before": strings.Join(before, ","),
 	}, EventActor())
 }
 
