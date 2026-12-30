@@ -8,15 +8,16 @@ import (
 // DocSet reports which lifecycle documents exist for a feature.
 type DocSet struct {
 	HasSpec, HasPlan, HasResult bool
-	// Light says the person approved the card at level light (F-0779). The
-	// domain reads no document: whoever fills the set informs it.
-	Light bool
+	// PlanWaived says the card owes no plan: it is light (F-0779) or [gates]
+	// plan frees it (F-0797). The domain reads no document and no
+	// configuration: whoever fills the set informs it.
+	PlanWaived bool
 }
 
 // NeedsPlan reports whether the start of card id charges a plan: a task or a
-// bug never does (F-0203, T-0006), nor a card of level light (F-0779).
-func NeedsPlan(id string, light bool) bool {
-	return !light && !strings.HasPrefix(id, "T-") && !strings.HasPrefix(id, "B-")
+// bug never does (F-0203, T-0006), nor a card the caller says is waived.
+func NeedsPlan(id string, waived bool) bool {
+	return !waived && !strings.HasPrefix(id, "T-") && !strings.HasPrefix(id, "B-")
 }
 
 var (
@@ -87,7 +88,7 @@ func CheckGate(id string, action Action, docs DocSet) error {
 			return ErrGateSpecRequired
 		}
 	case ActionStart:
-		if !docs.HasPlan && NeedsPlan(id, docs.Light) {
+		if !docs.HasPlan && NeedsPlan(id, docs.PlanWaived) {
 			return ErrGatePlanRequired
 		}
 	case ActionComplete:

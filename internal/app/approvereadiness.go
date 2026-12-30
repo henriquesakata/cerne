@@ -69,7 +69,7 @@ func approveReadiness(repoDir, id string, gauntletOn bool) ([]ApproveImpediment,
 	if err := checkReapprove(repoDir, f); err != nil {
 		return nil, err
 	}
-	docs, err := FeatureDocSet(repoDir, id)
+	docs, err := FeatureDocSet(repoDir, "", id) // only the spec is read here
 	if err != nil {
 		return nil, err
 	}

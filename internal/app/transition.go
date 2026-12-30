@@ -390,7 +390,8 @@ func transitionFeature(op *telemetry.Op, repoDir, projDir, id string, action dom
 		if err != nil {
 			return "", err
 		}
-		if err := checkStartDocs(repoDir, f, action); err != nil {
+		planWaived, err := checkStartDocs(repoDir, projDir, f, action)
+		if err != nil {
 			return "", err
 		}
 		// Gauntlet bar gate (F-0295): a property of the spec, not of who
@@ -506,15 +507,7 @@ func transitionFeature(op *telemetry.Op, repoDir, projDir, id string, action dom
 				payload["works"] = strings.Join(crossedWorks, ",")
 			}
 		}
-		// Light mode is part of the record (F-0364): an approve or complete
-		// that skipped the Gauntlet says so on its event, auditable even after
-		// .cernerc flips back.
-		if !gauntletOn && (action == domain.ActionApprove || action == domain.ActionComplete) {
-			if payload == nil {
-				payload = map[string]string{}
-			}
-			payload["gauntlet"] = "off"
-		}
+		payload = markSkipped(payload, id, action, gauntletOn, planWaived)
 		// So is what the risk gate measured (F-0516), accepted or held.
 		if risk != nil {
 			if payload == nil {
@@ -678,7 +671,7 @@ func transitionFeature(op *telemetry.Op, repoDir, projDir, id string, action dom
 		// spec stub written at create time). No-op if a real plan already exists.
 		// Every approve — a re-approval too — keeps the spec it accepted.
 		if action == domain.ActionApprove {
-			if err := writeApprovalDocs(repoDir, id, f.Title); err != nil {
+			if err := writeApprovalDocs(repoDir, projDir, id, f.Title); err != nil {
 				return "", err
 			}
 			// The children ride the parent's approve (T-0007), in this commit.
@@ -842,7 +835,7 @@ func propagateStartToAncestors(repoDir, childID string) (started []string, stale
 		if parent.State != domain.StateApproved {
 			break // candidate needs approval; in_development/terminal: nothing to do
 		}
-		docs, err := FeatureDocSet(repoDir, parent.ID)
+		docs, err := FeatureDocSet(repoDir, "", parent.ID)
 		if err != nil {
 			return started, "", err
 		}
@@ -931,11 +924,11 @@ func keepApprovedSpec(repoDir, id string) error {
 // writeApprovalDocs writes what an approve leaves beside the card: the copy of
 // the spec it accepted (F-0318) and, when the start will charge a plan
 // (F-0779), the plan stub. The copy comes first: the level is read from it.
-func writeApprovalDocs(repoDir, id, title string) error {
+func writeApprovalDocs(repoDir, projDir, id, title string) error {
 	if err := keepApprovedSpec(repoDir, id); err != nil {
 		return err
 	}
-	if !domain.NeedsPlan(id, lint.LightCard(repoDir, id)) {
+	if !domain.NeedsPlan(id, lint.PlanWaived(repoDir, id, projectGates(projDir))) {
 		return nil
 	}
 	return writePlanStub(repoDir, id, title)
@@ -988,8 +981,8 @@ func FeatureDocPath(repoDir, id, filename string) string {
 
 // FeatureDocSet reports which lifecycle documents of the feature exist in
 // the backend with real (non-stub) content.
-func FeatureDocSet(repoDir, id string) (domain.DocSet, error) {
-	ds := domain.DocSet{Light: lint.LightCard(repoDir, id)}
+func FeatureDocSet(repoDir, projDir, id string) (domain.DocSet, error) {
+	ds := domain.DocSet{PlanWaived: lint.PlanWaived(repoDir, id, projectGates(projDir))}
 	var err error
 	if ds.HasSpec, err = isRealDoc(FeatureDocPath(repoDir, id, "spec.md")); err != nil {
 		return ds, err

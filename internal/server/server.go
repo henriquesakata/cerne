@@ -255,7 +255,7 @@ func activeWorkByRef(repoDir string) map[string][]activeWorkItem {
 		for _, ref := range w.Refs {
 			it := item
 			if domain.IsFeatureID(ref) {
-				ds, err := app.FeatureDocSet(repoDir, ref)
+				ds, err := app.FeatureDocSet(repoDir, "", ref) // only the plan's presence is read
 				it.NoPlan = err == nil && !ds.HasPlan
 			}
 			byRef[ref] = append(byRef[ref], it)
@@ -281,9 +281,9 @@ func countOpenClarifications(repoDir string) map[string]int {
 
 // planNotRequired reports that the start of card id charges no plan (F-0779).
 // A document set that cannot be read says false: the tab reads as before.
-func planNotRequired(repoDir, id string) bool {
-	docs, err := app.FeatureDocSet(repoDir, id)
-	return err == nil && !domain.NeedsPlan(id, docs.Light)
+func planNotRequired(repoDir, projDir, id string) bool {
+	docs, err := app.FeatureDocSet(repoDir, projDir, id)
+	return err == nil && !domain.NeedsPlan(id, docs.PlanWaived)
 }
 
 func handleState(w http.ResponseWriter, repoDir, projDir string) {
@@ -666,7 +666,7 @@ func handleFeatureDetail(w http.ResponseWriter, repoDir, projDir, id string) {
 		dreamed = nil
 	}
 	activeWork := append([]activeWorkItem{}, activeWorkByRef(repoDir)[f.ID]...)
-	writeJSON(w, http.StatusOK, featureDetailResponse{Dreamed: dreamed, ActiveWork: activeWork, RiskDecision: riskDecision, Feature: f, Docs: docs, DocsReal: real, PlanNotRequired: planNotRequired(repoDir, id), DocsUpdated: updated, DocsHash: hashes, Artifacts: artifacts, InformedBy: informedBy, Children: children, Errata: errata, BaseRefs: app.CitedBaseDocs(projDir, docs.Spec, docs.Plan, docs.Result, errata), SpecChangedAfterApproval: specChanged, ApprovalDelta: delta, DeliveryDelta: dd, SentBack: sb, ApprovalBaselineMissing: app.ApprovalBaselineMissing(repoDir, f), RoastRounds: rounds, PlanRoastRounds: planRounds, ApproveReadiness: readiness, Bar: bar, JudgeQuestion: judgeQuestion, ApproveAdvice: advice, Writes: writes})
+	writeJSON(w, http.StatusOK, featureDetailResponse{Dreamed: dreamed, ActiveWork: activeWork, RiskDecision: riskDecision, Feature: f, Docs: docs, DocsReal: real, PlanNotRequired: planNotRequired(repoDir, projDir, id), DocsUpdated: updated, DocsHash: hashes, Artifacts: artifacts, InformedBy: informedBy, Children: children, Errata: errata, BaseRefs: app.CitedBaseDocs(projDir, docs.Spec, docs.Plan, docs.Result, errata), SpecChangedAfterApproval: specChanged, ApprovalDelta: delta, DeliveryDelta: dd, SentBack: sb, ApprovalBaselineMissing: app.ApprovalBaselineMissing(repoDir, f), RoastRounds: rounds, PlanRoastRounds: planRounds, ApproveReadiness: readiness, Bar: bar, JudgeQuestion: judgeQuestion, ApproveAdvice: advice, Writes: writes})
 }
 
 // informedByRefs returns the external references whose Informs backlink targets

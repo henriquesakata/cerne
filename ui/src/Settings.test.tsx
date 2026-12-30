@@ -2341,3 +2341,48 @@ describe('Settings — conferência de bug (F-0789)', () => {
     await waitFor(() => expect(putSetting).toHaveBeenCalledWith('gates.bug_check', 'project', 'on'))
   })
 })
+
+// F-0797 crit. 2: título, frase, nome de cada opção e frase de confirmação nos
+// dois idiomas; a pergunta é para sair da regra de hoje.
+describe('Settings — nível que exige plano (F-0797)', () => {
+  const plan = key({
+    id: 'gates.plan',
+    title: 'Features that need a plan',
+    type: 'string',
+    default: 'standard',
+    enum: ['standard', 'advanced'],
+    scopes: ['project'],
+    value: 'standard',
+    human_only: true,
+    description:
+      'The level from which a feature needs a plan.md before feature start. Standard (standard): a standard and an advanced feature need one. Advanced (advanced): only an advanced one does, and a standard feature starts from its spec. An epic and a card with no readable level always need one; a light feature, a bug and a task never do. A card already started keeps the rule it started under. Only the literal advanced changes the rule; any other stored value counts as standard. An agent cannot change this key through cerne settings: it is the project owner\'s decision.',
+  })
+
+  beforeEach(() => {
+    window.location.hash = '#/settings'
+    fetchSettings.mockResolvedValue(fixture({ settings: [plan] }))
+    putSetting.mockResolvedValue(fixture())
+  })
+
+  for (const [lang, name, labels, sentence, asks, change] of [
+    ['pt-BR', 'Features que precisam de plano', ['Padrão e avançada', 'Só a avançada'], /O nível a partir do qual/, /a feature de nível padrão começa sem plano/, 'Mudar'],
+    ['en', 'Features that need a plan', ['Standard and advanced', 'Advanced only'], /The level from which/, /a standard feature starts without a plan/, 'Change'],
+  ] as const) {
+    it(`${lang}: textos e pergunta antes de dispensar o plano`, async () => {
+      localStorage.setItem('cerne-lang', lang)
+      render(
+        <I18nProvider>
+          <Settings />
+        </I18nProvider>,
+      )
+      const r = await screen.findByRole('listitem', { name })
+      expect(within(r).getByText(sentence)).toBeInTheDocument()
+      expect(within(r).getAllByRole('option').map((o) => o.textContent)).toEqual(labels)
+      fireEvent.change(within(r).getByRole('combobox'), { target: { value: 'advanced' } })
+      expect(putSetting).not.toHaveBeenCalled()
+      const group = within(r).getByRole('group', { name: asks })
+      fireEvent.click(within(group).getByRole('button', { name: change }))
+      await waitFor(() => expect(putSetting).toHaveBeenCalledWith('gates.plan', 'project', 'advanced'))
+    })
+  }
+})

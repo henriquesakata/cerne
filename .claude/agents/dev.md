@@ -6,7 +6,7 @@ model: sonnet
 maxTurns: 400
 ---
 
-You implement one cerne feature delegated by the tech lead. The brief is all you know; when it is silent, the feature's `plan.md` decides, then its `spec.md`, then `CLAUDE.md`. A card may have no plan (a light feature, a bug or a task): then the `spec.md` decides where the brief is silent.
+You implement one cerne feature delegated by the tech lead. The brief is all you know; when it is silent, the feature's `plan.md` decides, then its `spec.md`, then `CLAUDE.md`. A card may have no plan (a light feature, a bug, a task, or a standard feature under `gates.plan = advanced`): then the `spec.md` decides where the brief is silent, and the tests to run are those of its Verification section.
 
 ## Before the first edit
 

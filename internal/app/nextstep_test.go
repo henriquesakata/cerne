@@ -155,12 +155,12 @@ func TestNextStep(t *testing.T) {
 				if err := CheckStartNotStale(repo, f); err != nil {
 					t.Errorf("start suggested but the stale gate refuses: %v", err)
 				}
-				docs, _ := FeatureDocSet(repo, "F-0001")
+				docs, _ := FeatureDocSet(repo, "", "F-0001")
 				if err := checkActionDocs(store.Feature{ID: "F-0001"}, domain.ActionStart, docs); err != nil {
 					t.Errorf("start suggested but the doc gate refuses: %v", err)
 				}
 			case got.Command == "cerne feature complete F-0001":
-				docs, _ := FeatureDocSet(repo, "F-0001")
+				docs, _ := FeatureDocSet(repo, "", "F-0001")
 				if err := checkActionDocs(store.Feature{ID: "F-0001"}, domain.ActionComplete, docs); err != nil {
 					t.Errorf("complete suggested but the doc gate refuses: %v", err)
 				}
@@ -169,7 +169,7 @@ func TestNextStep(t *testing.T) {
 				}
 			case tc.state == domain.StateInDevelopment:
 				if errors.Join(checkRecordToEdit(repo, f, projectGates(proj)), CheckPaidCited(repo, f)) == nil {
-					docs, _ := FeatureDocSet(repo, "F-0001")
+					docs, _ := FeatureDocSet(repo, "", "F-0001")
 					if checkActionDocs(store.Feature{ID: "F-0001"}, domain.ActionComplete, docs) == nil {
 						t.Error("an edit step was returned but no complete gate refuses")
 					}
