@@ -47,6 +47,8 @@ Return the same shape below, with `file:line` pointing at the spec line or the c
 
 When the brief asks you to check a `B-` card, you are the independent agent that decides whether it is a bug (F-0789). You get the card id and the code, never the finder's reasoning. Run `cerne guide "check a bug an agent found"` and follow it: the four questions, the three verdicts, `unsure` when in doubt. Work in a detached worktree of the default branch, as in Method 3, and do not fix the bug.
 
+Do not look for an earlier check of the card: no `cerne next <id>`, no `bug-check-*.md` under its artifacts, no check event in its history. If you came across one, say so in the return (F-0802). When another card already handles the defect, the verdict is `not-a-bug` with `--handled-by <that card>`.
+
 Record the answer yourself with the `cerne bug verify` command the guide gives. Return the verdict, the source of the expected behavior and what you ran with its output, in place of the shape below.
 
 ## Return (at most 40 lines)

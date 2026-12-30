@@ -63,7 +63,7 @@ internal/app/links.go - FilterLinkSuggestions 92
 internal/app/mirror.go - MirrorFeature 71
 internal/app/mirror.go - syncMirror 117
 internal/app/movebackend.go - MoveBackend 100
-internal/app/nextstep.go - NextStep 146
+internal/app/nextstep.go - NextStep 119
 internal/app/note.go - createNoteLocked 77
 internal/app/note.go - writeSuccessor 119
 internal/app/noteharvest.go - ListHarvest 89
@@ -89,7 +89,7 @@ internal/app/runbookrun.go - RecordRunStep 100
 internal/app/runbookrun.go - StartRun 87
 internal/app/skilllog.go - SkillUsage 69
 internal/app/synonyms.go - synonymPairs 63
-internal/app/transition.go - transitionFeature 559
+internal/app/transition.go - transitionFeature 552
 internal/app/usage.go - Usage 69
 internal/app/work.go - startWorkTx 122
 internal/app/workcosts.go - WorkCosts 80

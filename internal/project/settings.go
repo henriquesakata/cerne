@@ -215,7 +215,7 @@ var settingsRegistry = []Setting{
 	{
 		ID: "gates.bug_check", Group: "process", Title: "Bug check", Type: "string", Default: "on", Enum: []string{"on", "off"},
 		Scopes: []string{ScopeProject}, HumanOnly: true,
-		Description: "Who approves a bug an agent found. Automatic (on): an independent agent checks the report, a confirmed check approves the card and the agent that found it fixes it next; a person is asked only when the check does not confirm. The check spends the agent's tokens. With gates.accept set to auto, or to risk on a low-risk delivery, no person looks at that bug. Manual (off): there is no check and the bug follows gates.approve. Any stored value other than on counts as off. An agent cannot change this key through cerne settings: it is the project owner's decision.",
+		Description: "Who approves a bug an agent found. Automatic (on): an independent agent checks the report, a confirmed check approves the card and the agent that found it fixes it next. A not-a-bug asks for one more check, by another agent; two let the agent reject the bug, and checks that disagree, or stay unsure, go to a person. Each check spends the agent's tokens. With gates.accept set to auto, or to risk on a low-risk delivery, no person looks at that bug. Manual (off): there is no check and the bug follows gates.approve. Any stored value other than on counts as off. An agent cannot change this key through cerne settings: it is the project owner's decision.",
 	},
 	{
 		ID: "gates.gauntlet", Group: "process", Title: "Gauntlet", Type: "string", Default: "on", Enum: []string{"on", "off"},

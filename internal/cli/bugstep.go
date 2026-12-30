@@ -24,8 +24,12 @@ func cardNextStep(ctx projCtx, id string) (app.Step, error) {
 	if st.Command == approve { // the key is off and gates.approve is auto
 		why = st.Step
 	}
+	run := "'" + approve + "'"
+	if st.VoteRun != "" { // F-0802: a voted bug is not only approved
+		run = st.VoteRun
+	}
 	if why != "" {
-		st.Actor, st.Command, st.Step = app.ActorHuman, "", why+": a human runs '"+approve+"'"
+		st.Actor, st.Command, st.Step = app.ActorHuman, "", why+": a human runs "+run
 	}
 	return st, nil
 }
@@ -43,6 +47,15 @@ func printBugCheckNext(w io.Writer, ctx projCtx, id string) bool {
 		fmt.Fprintf(w, "run: %s\n", st.Command)
 	}
 	return true
+}
+
+// checkImpedimentsEnd closes an approve --check that lists impediments: on a
+// voted bug its step still comes last, ahead of completing the report (F-0802).
+func checkImpedimentsEnd(w io.Writer, ctx projCtx, id string, n, hard int) error {
+	if st, err := cardNextStep(ctx, id); err == nil && st.VoteRun != "" {
+		printBugCheckNext(w, ctx, id)
+	}
+	return fmt.Errorf("%w: %s has %d (%d hard)", errCheckImpediments, id, n, hard)
 }
 
 // addBugSteps puts under each candidate bug of the queue the step cerne next

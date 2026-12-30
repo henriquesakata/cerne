@@ -282,7 +282,7 @@ func transitionFeature(op *telemetry.Op, repoDir, projDir, id string, action dom
 	// serialized by the lock, and no concurrent process can sweep the writes.
 	// A revert reads the tip of origin: its human gate depends on the state a
 	// stale clone may not have seen (F-0612).
-	err := mutateAndSnapshotOp(op, repoDir, projDir, action == domain.ActionRevert || len(checks) > 0 || file != nil, func() (string, error) {
+	err := mutateAndSnapshotOp(op, repoDir, projDir, action == domain.ActionRevert || len(checks) > 0 || file != nil || endsCandidateBug(repoDir, projDir, id, action, src), func() (string, error) {
 		f, err := store.LoadFeature(repoDir, id)
 		if errors.Is(err, store.ErrNotFound) {
 			return "", fmt.Errorf("feature %s not found in backend", id)
@@ -295,15 +295,8 @@ func transitionFeature(op *telemetry.Op, repoDir, projDir, id string, action dom
 				return "", err
 			}
 		}
-		if action == domain.ActionSupersede {
-			if by == id {
-				return "", fmt.Errorf("--by cannot be the feature itself (%s)", id)
-			}
-			if _, err := store.LoadFeature(repoDir, by); errors.Is(err, store.ErrNotFound) {
-				return "", fmt.Errorf("feature %s (--by) not found in backend", by)
-			} else if err != nil {
-				return "", err
-			}
+		if err := checkEnding(repoDir, projDir, f, action, by, src); err != nil {
+			return "", err
 		}
 
 		// Stale-approval gate (F-0318): the spec to implement is the one a human
@@ -1071,4 +1064,39 @@ func resetForRevert(f *store.Feature, from domain.FeatureState) {
 		f.ApprovedVia, f.ApprovedStatus, f.ApprovalHeld = "", "", f.Mirror != nil
 		f.ApprovedCheck, f.ApprovalUndone = "", domain.IsBugID(f.ID)
 	}
+}
+
+// endsCandidateBug reports an agent ending a bug the clone still shows as
+// candidate, which reads the tip of origin first: a check made on another
+// machine may forbid it (F-0802).
+func endsCandidateBug(repoDir, projDir, id string, action domain.Action, src actSource) bool {
+	if !domain.IsBugID(id) || !ends(action) || !agentAct(src) || !BugCheckOn(projDir) {
+		return false
+	}
+	f, err := store.LoadFeature(repoDir, id)
+	return err == nil && f.State == domain.StateCandidate
+}
+
+// ends reports an action that drops a card for good.
+func ends(action domain.Action) bool {
+	return action == domain.ActionReject || action == domain.ActionSupersede
+}
+
+// checkEnding is what a reject or a supersede owes beyond the state machine: a
+// --by that names another card, and the lock of the second vote (F-0802).
+func checkEnding(repoDir, projDir string, f store.Feature, action domain.Action, by string, src actSource) error {
+	if action == domain.ActionSupersede {
+		if by == f.ID {
+			return fmt.Errorf("--by cannot be the feature itself (%s)", f.ID)
+		}
+		if _, err := store.LoadFeature(repoDir, by); errors.Is(err, store.ErrNotFound) {
+			return fmt.Errorf("feature %s (--by) not found in backend", by)
+		} else if err != nil {
+			return err
+		}
+	}
+	if !ends(action) || !agentAct(src) {
+		return nil
+	}
+	return checkAgentEndsBug(repoDir, projDir, f)
 }

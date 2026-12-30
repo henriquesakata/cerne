@@ -42,7 +42,10 @@ var transitionSpecs = []transitionSpec{
 			"  # an approved spec edited since its approval blocks the start until re-approved:\n" +
 			"  cerne feature approve <id>           # renews the approval with the current spec\n" + lifecycleSeq},
 	{"reject", "End a card nobody will finish: candidate, approved, in_development or implemented → rejected (requires --reason)", domain.ActionReject,
-		"  # terminal, with no way back; agent or human, no gate. Documents and\n" +
+		"  # a candidate bug is the exception (gates.bug_check): after one not-a-bug\n" +
+			"  # an agent waits for the second vote, and checks that disagree or two\n" +
+			"  # unsure are for a person to end\n" +
+			"  # terminal, with no way back; agent or human, no gate. Documents and\n" +
 			"  # delivery links stay, the card's works close, its pendings and ideas reopen\n" +
 			"  cerne feature reject <id> --reason \"the vendor API was discontinued\"\n" +
 			"  # refused while another session works on the card; confirm with it first:\n" +
@@ -60,7 +63,11 @@ var transitionSpecs = []transitionSpec{
 			"  # and carry a \"## Gauntlet\" record (cited verdict, or the literal exemption)\n" +
 			"  cerne feature complete <id> --file result.md   # stores it, checks and completes\n" +
 			"  cerne feature complete <id>                    # a result already pushed\n" + lifecycleSeq},
-	{"supersede", "Supersede a feature with another (requires --by and --reason)", domain.ActionSupersede, ""},
+	{"supersede", "Supersede a feature with another (requires --by and --reason)", domain.ActionSupersede,
+		"  # a candidate bug is the exception (gates.bug_check): after one not-a-bug\n" +
+			"  # an agent waits for the second vote, and checks that disagree or two\n" +
+			"  # unsure are for a person to end\n" +
+			"  cerne feature supersede <id> --by <new-id> --reason \"replaced by the new card\"\n" + lifecycleSeq},
 	{"revert", "Walk a feature one step back: approved → candidate, in_development → approved, implemented → in_development, done → implemented (requires --reason)", domain.ActionRevert,
 		"  # one step back: the event keeps the why, the documents and the\n" +
 			"  # delivery links stay intact; only undoing an acceptance is a human\n" +
@@ -601,7 +608,7 @@ func runApproveCheck(w io.Writer, ctx projCtx, id string) error {
 		fmt.Fprintf(w, "Do not answer them yourself: leave the questions for the human, with the approve request: 'cerne clarify list %s'.\n", id)
 	}
 	if len(imps) > 0 {
-		return fmt.Errorf("%w: %s has %d (%d hard)", errCheckImpediments, id, len(imps), hard)
+		return checkImpedimentsEnd(w, ctx, id, len(imps), hard)
 	}
 	printCheckNext(w, ctx, id)
 	return nil

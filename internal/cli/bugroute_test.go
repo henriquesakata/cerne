@@ -123,8 +123,7 @@ func TestNextStepOfACandidateBug(t *testing.T) {
 			}
 			mustVerify(t, projDir, id, "not-a-bug")
 			for what, out := range nextOutputs(t, projDir, id) {
-				wantAll(t, what, out, "answered not-a-bug", "a human runs 'cerne feature approve "+id+"'")
-				wantNone(t, what, out, "cerne bug verify")
+				wantAll(t, what, out, "answered not-a-bug", "takes a second vote", "cerne bug verify "+id) // F-0802
 			}
 		})
 	}
@@ -201,11 +200,12 @@ func TestAgentApproveRefusalNamesWhoDecides(t *testing.T) {
 	setSetting(t, projDir, "gates.approve", "auto")
 	id := agentBug(t, projDir, "Save crashes")
 	mustVerify(t, projDir, id, "not-a-bug")
+	mustVerify(t, projDir, id, "unsure") // one not-a-bug is the agent's to take to a second vote (F-0802)
 	_, err := approve(t, projDir, id)
 	if err == nil {
-		t.Fatal("approved after a not-a-bug")
+		t.Fatal("approved after checks that disagree")
 	}
-	wantAll(t, "refusal", err.Error(), "not-a-bug", "a person")
+	wantAll(t, "refusal", err.Error(), "disagreed", "a human decides")
 	wantNone(t, "refusal", err.Error(), "bug verify")
 
 	linked := agentBug(t, projDir, "Load hangs", "--force")

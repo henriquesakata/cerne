@@ -38,9 +38,12 @@ func agentBug(t *testing.T, projDir, title string, extra ...string) string {
 	return strings.Fields(out[strings.Index(out, "B-"):])[0]
 }
 
+var reports int
+
 func verifyBug(t *testing.T, projDir, id, verdict string, extra ...string) (string, error) {
 	t.Helper()
-	report := writeBodyFile(t, "ran `cerne x`, got a crash\n")
+	reports++ // the same report does not vote twice (F-0802)
+	report := writeBodyFile(t, "ran `cerne x`, got a crash, run "+strconv.Itoa(reports)+"\n")
 	args := append([]string{"bug", "verify", id, "--verdict", verdict, "--file", report, "--dir", projDir}, extra...)
 	return execCerne(t, args...)
 }
@@ -160,7 +163,7 @@ func TestBugVerifyReadsTheRemoteTip(t *testing.T) {
 	t.Setenv("CERNE_CACHE_DIR", cacheB)
 	out := mustVerify(t, other, id, "confirmed", fromSpec...)
 	repoB := filepath.Join(cacheB, "demo", "repo")
-	if f := loadCard(t, repoB, id); f.State != domain.StateCandidate || !strings.Contains(out, "not-a-bug") {
+	if f := loadCard(t, repoB, id); f.State != domain.StateCandidate || !strings.Contains(out, "disagreed") {
 		t.Errorf("state = %s, output:\n%s", f.State, out)
 	}
 }
@@ -169,8 +172,8 @@ func TestBugVerifyReadsTheRemoteTip(t *testing.T) {
 func TestBugVerifyNotConfirmed(t *testing.T) {
 	projDir, _, repoDir := checkProject(t)
 	for verdict, wants := range map[string][]string{
-		"not-a-bug": {"stays candidate", `cerne feature reject %s --reason "…"`, "ask a person"},
-		"unsure":    {"stays candidate", "complete the report", "check it again", "ask a person"},
+		"not-a-bug": {"stays candidate", "takes a second vote", "cerne bug verify %s", "ask a person"}, // F-0802
+		"unsure":    {"stays candidate", "complete it", "check it again"},
 	} {
 		id := agentBug(t, projDir, "Save crashes on "+verdict, "--force")
 		out := mustVerify(t, projDir, id, verdict)
@@ -205,7 +208,7 @@ func TestBugVerifyHeldAfterNotABug(t *testing.T) {
 	projDir, _, repoDir := checkProject(t)
 	id := agentBug(t, projDir, "Save crashes")
 	mustVerify(t, projDir, id, "not-a-bug")
-	assertHeld(t, projDir, repoDir, id, "answered not-a-bug")
+	assertHeld(t, projDir, repoDir, id, "checks disagreed") // F-0802
 }
 
 // F-0789 crit. 4: so does an undone approval, until a person approves.
@@ -231,6 +234,7 @@ func TestBugVerifyHeldAfterUndoneApproval(t *testing.T) {
 }
 
 // F-0789 crit. 4: an unsure asks for a better report; the changed one approves.
+// F-0802 crit. 1: the step of completing the report, before and after it changes.
 func TestBugVerifyHeldAfterUnsure(t *testing.T) {
 	projDir, _, repoDir := checkProject(t)
 	id := agentBug(t, projDir, "Save crashes")
@@ -383,4 +387,20 @@ func TestBugVerifyApprovesNoChild(t *testing.T) {
 			wantNone(t, "output", out, "F-0009", bug)
 		})
 	}
+}
+
+// F-0789 crit. 4: a held confirmed says why also when the spec owes something,
+// which the next step names first.
+func TestBugVerifyHeldSaysWhyPastAnImpediment(t *testing.T) {
+	projDir, _, repoDir := checkProject(t)
+	unsure := agentBug(t, projDir, "Save crashes")
+	mustVerify(t, projDir, unsure, "unsure")
+	stripTags(t, projDir, repoDir, unsure)
+	assertHeld(t, projDir, repoDir, unsure, "has not changed")
+
+	undone := agentBug(t, projDir, "Export hangs")
+	mustVerify(t, projDir, undone, "confirmed", fromSpec...)
+	runOK(t, "feature", "revert", undone, "--reason", "later", "--dir", projDir)
+	stripTags(t, projDir, repoDir, undone)
+	assertHeld(t, projDir, repoDir, undone, "approval was undone")
 }

@@ -254,6 +254,8 @@ export type FeatureDetail = {
   // omitidos quando vazios): o que impede o approve e a linha da barra que o
   // approve aceita.
   approve_readiness?: ApproveImpediment[]
+  // F-0802: onde o segundo voto deixou o bug candidato; ausente fora dos três casos.
+  bug_vote?: 'second_vote' | 'reject' | 'person'
   bar?: string
   // F-0381: a pergunta ao juiz que o approve aceita junto da barra.
   judge_question?: string

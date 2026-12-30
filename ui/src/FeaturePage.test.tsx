@@ -2400,6 +2400,41 @@ describe('FeaturePage — relatório da conferência (F-0789)', () => {
     expect(await screen.findByText('Verdict: not a bug.')).toBeInTheDocument()
   })
 
+  // F-0802 crit. 8
+  it.each([
+    ['pt-BR', 'second_vote', 'Reprovado por uma conferência: quem registrou o bug pede um segundo voto a outro agente.'],
+    ['pt-BR', 'reject', 'Reprovado: o agente que registrou o bug rejeita o card.'],
+    ['pt-BR', 'person', 'Conferência sem conclusão: uma pessoa aprova ou rejeita o card.'],
+    ['en', 'second_vote', 'Refuted by one check: whoever registered the bug asks another agent for a second vote.'],
+    ['en', 'reject', 'Refuted: the agent that registered the bug rejects the card.'],
+    ['en', 'person', 'Inconclusive check: a person approves or rejects the card.'],
+  ] as const)('%s: diz a situação %s e quem age', async (lang, situation, line) => {
+    localStorage.setItem('cerne-lang', lang)
+    const name = 'bug-check-20261229T065604.593Z.md'
+    payload = { ...detail('candidate'), bug_vote: situation, artifacts: [{ name, path: `content/artifacts/F-0221/${name}` }] }
+    render(
+      <I18nProvider>
+        <FeaturePage id="F-0221" />
+      </I18nProvider>,
+    )
+    const heading = lang === 'en' ? 'Independent check' : 'Conferência independente'
+    const section = (await screen.findByRole('heading', { name: heading })).closest('section')!
+    expect(within(section).getByText(line)).toBeInTheDocument()
+  })
+
+  it('sem situação, a seção fica como está', async () => {
+    localStorage.setItem('cerne-lang', 'pt-BR')
+    const name = 'bug-check-20261229T065604.593Z.md'
+    payload = { ...detail('candidate'), artifacts: [{ name, path: `content/artifacts/F-0221/${name}` }] }
+    render(
+      <I18nProvider>
+        <FeaturePage id="F-0221" />
+      </I18nProvider>,
+    )
+    const section = (await screen.findByRole('heading', { name: 'Conferência independente' })).closest('section')!
+    expect(section.querySelector('p')).toBeNull()
+  })
+
   it('sem conferência, não há seção', async () => {
     localStorage.setItem('cerne-lang', 'pt-BR')
     payload = detail('candidate')

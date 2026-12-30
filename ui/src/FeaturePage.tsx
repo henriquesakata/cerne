@@ -533,7 +533,7 @@ function FeatureView({ id }: { id: string }) {
                 onChanged={load}
               />
             )}
-            <BugCheckSection featureId={f.id} reports={bugChecks} />
+            <BugCheckSection featureId={f.id} reports={bugChecks} vote={detail.bug_vote} />
             {!(isFrozen(f.state) && diagrams.length === 0) && (
               <DiagramsSection
                 featureId={f.id}
@@ -783,7 +783,15 @@ const BUG_CHECK = /^bug-check-(\d{4})(\d\d)(\d\d)T(\d\d)(\d\d)([\d.]+Z)\.md$/
 
 // BugCheckSection lists the independent checks of a bug, newest first; each
 // opens to read.
-function BugCheckSection({ featureId, reports }: { featureId: string; reports: FeatureDetail['artifacts'] }) {
+function BugCheckSection({
+  featureId,
+  reports,
+  vote,
+}: {
+  featureId: string
+  reports: FeatureDetail['artifacts']
+  vote: FeatureDetail['bug_vote']
+}) {
   const { t } = useT()
   const instant = useInstant()
   const [open, setOpen] = useState<string | null>(null)
@@ -791,6 +799,7 @@ function BugCheckSection({ featureId, reports }: { featureId: string; reports: F
   return (
     <section className="artifacts">
       <h2>{t.feature.bugCheck}</h2>
+      {vote && <p className="bug-vote">{t.feature.bugVote[vote]}</p>}
       <ul>
         {[...reports].reverse().map((a) => (
           <li key={a.path}>
