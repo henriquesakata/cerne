@@ -13,6 +13,7 @@ import (
 	"github.com/henriquesakata/cerne/internal/gitback"
 	"github.com/henriquesakata/cerne/internal/oslock"
 	"github.com/henriquesakata/cerne/internal/store"
+	"github.com/henriquesakata/cerne/internal/telemetry"
 )
 
 // queueApplyLock is the lock whose holder alone applies the queue.
@@ -22,7 +23,7 @@ const queueApplyLock = "queue.lock"
 // tests' seams: between a request's push and its removal, between an owner's
 // last request and its release of the lock, and between a drop asked and the
 // lock it takes.
-var queueHookBeforeRemove, queueHookBeforeRelease, queueHookBeforeDrop func()
+var queueHookBeforeRemove, queueHookBeforeRelease, queueHookBeforeDrop, queueHookBeforeWait func()
 
 // ApplyQueue is the queue's own process: it applies what waits for the clone at
 // repoDir unless another process is at it, or one of its tries failed less than
@@ -58,11 +59,12 @@ func applyAsOwner(repoDir string, now time.Time, wait bool) (held bool, err erro
 		return false, err
 	}
 	defer func() { _ = lock.Close() }()
-	take := oslock.TryLock
 	if wait {
-		take = oslock.Lock
+		err = waitForQueue(lock)
+	} else {
+		err = oslock.TryLock(lock)
 	}
-	if err := take(lock); errors.Is(err, oslock.ErrHeld) {
+	if errors.Is(err, oslock.ErrHeld) {
 		return true, nil
 	} else if err != nil {
 		return false, err
@@ -72,6 +74,16 @@ func applyAsOwner(repoDir string, now time.Time, wait bool) (held bool, err erro
 		queueHookBeforeRelease()
 	}
 	return false, err
+}
+
+// waitForQueue takes the queue's lock after its owner; the wait is cerne's own
+// time, never network (F-0806 crit. 14).
+func waitForQueue(lock *os.File) error {
+	defer telemetry.LockWait()()
+	if queueHookBeforeWait != nil {
+		queueHookBeforeWait()
+	}
+	return oslock.Lock(lock)
 }
 
 // waiting is how many requests are still to be applied.
@@ -101,18 +113,8 @@ func applyPending(repoDir string, now time.Time) error {
 			continue
 		}
 		refused, err := applyRequest(repoDir, r, &fetched)
-		switch {
-		case refused != nil:
-			r.Aside = refused.Error()
-			err = saveRequest(r)
-		case err == nil:
-			applied = true
-			if queueHookBeforeRemove != nil {
-				queueHookBeforeRemove()
-			}
-			err = os.Remove(r.file)
-		}
-		if err != nil {
+		applied = applied || refused == nil && err == nil
+		if err := settle(repoDir, r, refused, err, now); err != nil {
 			markFailed(repoDir, now)
 			return &heldError{r.Code, r.what(), err}
 		}
@@ -121,6 +123,31 @@ func applyPending(repoDir string, now time.Time) error {
 	if applied {
 		refreshIndex(repoDir, true)
 	}
+	return nil
+}
+
+// settle takes r out of the queue's head after a try: written, set aside for
+// refused, or kept with one more try counted when err came from outside.
+func settle(repoDir string, r queued, refused, err error, now time.Time) error {
+	switch {
+	case refused != nil:
+		r.Aside = refused.Error()
+		if err := saveRequest(r); err != nil {
+			return err
+		}
+	case err != nil:
+		r.Tries++
+		_ = saveRequest(r) // the count is only a measure: the request waits either way
+		return err
+	default:
+		if queueHookBeforeRemove != nil {
+			queueHookBeforeRemove()
+		}
+		if err := os.Remove(r.file); err != nil {
+			return err
+		}
+	}
+	logOutcome(repoDir, r, now)
 	return nil
 }
 

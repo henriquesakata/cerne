@@ -68,7 +68,7 @@ func HoldQueue(repoDir string) (release func(), err error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := oslock.Lock(lock); err != nil {
+	if err := waitForQueue(lock); err != nil {
 		_ = lock.Close()
 		return nil, err
 	}
