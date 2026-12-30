@@ -6,9 +6,12 @@ import (
 	"path/filepath"
 	"reflect"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/henriquesakata/cerne/internal/telemetry"
 )
 
 // F-0668 crit. 1, 4: one line with time, session, hook, event, bytes, parts
@@ -95,21 +98,28 @@ func TestRecordHookFailsSilently(t *testing.T) {
 }
 
 // F-0668 crit. 1: the record has no free-text field. Every string it can carry
-// is named here (the session id, the hook name, the event name, note ids); a
-// new string field fails this until someone decides it is not text.
+// is named here (the session id, the hook name, the event name, note ids, the
+// cerne version); a new string field fails this until someone decides it is not
+// text. The measures (F-0805) hold numbers, and phases by their fixed names.
 func TestHookRecordHasNoTextField(t *testing.T) {
-	allowed := map[string]bool{"Session": true, "Hook": true, "Event": true, "Notes": true}
-	for _, ty := range []reflect.Type{reflect.TypeOf(HookRecord{}), reflect.TypeOf(HookParts{})} {
+	allowed := map[string]bool{"HookRecord.Session": true, "HookRecord.Hook": true, "HookRecord.Event": true, "HookRecord.Notes": true,
+		"HookRecord.Version": true, "Measures.Phases": true}
+	known := []reflect.Type{reflect.TypeOf(HookRecord{}), reflect.TypeOf(HookParts{}), reflect.TypeOf(telemetry.Measures{}), reflect.TypeOf(telemetry.IndexMeasure{})}
+	for _, ty := range known {
 		for i := 0; i < ty.NumField(); i++ {
 			f := ty.Field(i)
-			switch f.Type.Kind() {
-			case reflect.Int, reflect.Bool:
-			case reflect.Struct, reflect.Pointer:
-				if f.Type != reflect.TypeOf(time.Time{}) && f.Type != reflect.TypeOf(&HookParts{}) {
+			ft := f.Type
+			if ft.Kind() == reflect.Pointer {
+				ft = ft.Elem()
+			}
+			switch ft.Kind() {
+			case reflect.Int, reflect.Int64, reflect.Bool:
+			case reflect.Struct:
+				if ft != reflect.TypeOf(time.Time{}) && !slices.Contains(known, ft) {
 					t.Fatalf("%s.%s has type %v: is it text?", ty.Name(), f.Name, f.Type)
 				}
 			default: // string, []string, map...
-				if ty != reflect.TypeOf(HookRecord{}) || !allowed[f.Name] {
+				if !allowed[ty.Name()+"."+f.Name] {
 					t.Fatalf("%s.%s has type %v and is not in the allow-list of ids and names", ty.Name(), f.Name, f.Type)
 				}
 			}

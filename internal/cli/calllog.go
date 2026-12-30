@@ -108,7 +108,7 @@ func Execute(root *cobra.Command, args []string) error {
 	measures := meter.Stop()
 	took := callClock().Sub(start)
 	recordCall(cmd, err, args, took, written.Load(), &measures)
-	recordSlowHook(cmd, args, took)
+	recordSlowHook(cmd, args, took, &measures)
 	return err
 }
 

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/henriquesakata/cerne/internal/app"
+	"github.com/henriquesakata/cerne/internal/version"
 )
 
 // stepClock makes every reading of the command clock step later than the one
@@ -53,6 +54,10 @@ func TestHookLogKeepsDuration(t *testing.T) {
 	if len(recs) != 1 || recs[0].Millis != 40 || recs[0].Bytes == 0 {
 		t.Fatalf("delivery line = %+v, want 40 ms", recs)
 	}
+	// F-0805 crit. 4: where the time went and in which version, as a call says.
+	if recs[0].Measures == nil || recs[0].Measures.CPUMs == nil || recs[0].Version != version.Short() {
+		t.Errorf("delivery line = %+v, want measures and the version", recs[0])
+	}
 
 	step = 999 * time.Millisecond
 	execHook(t, bashJSON(t, "s1", projDir, "ls"), "hook", "tool-notes")
@@ -67,6 +72,9 @@ func TestHookLogKeepsDuration(t *testing.T) {
 	_, recs = readHookLog(t, cache)
 	if len(recs) != 2 || recs[1].Hook != app.HookToolNotes || recs[1].Millis != 1000 || recs[1].Bytes != 0 {
 		t.Fatalf("slow run with nothing = %+v, want a 0-byte tool-notes line of 1000 ms", recs)
+	}
+	if recs[1].Measures == nil || recs[1].Version == "" {
+		t.Errorf("slow run with nothing = %+v, want measures and the version", recs[1])
 	}
 
 	// Not a hook run: cerne hook install and the detached refresh.

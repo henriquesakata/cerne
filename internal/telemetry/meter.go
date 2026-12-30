@@ -88,6 +88,21 @@ func StartMeter() *Meter {
 // (F-0149) started since it did.
 func (m *Meter) Stop() Measures {
 	meter.CompareAndSwap(m, nil)
+	return m.read()
+}
+
+// Read is what the running command's meter has read so far, the meter left
+// running; nil with none.
+func Read() *Measures {
+	m := meter.Load()
+	if m == nil {
+		return nil
+	}
+	r := m.read()
+	return &r
+}
+
+func (m *Meter) read() Measures {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	r := Measures{WaitMs: m.wait.total.Milliseconds(), GitMs: m.git.total.Milliseconds(), NetMs: m.net.total.Milliseconds(),

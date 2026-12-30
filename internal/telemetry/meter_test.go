@@ -82,3 +82,25 @@ func TestMeterPhasesAndEffect(t *testing.T) {
 	}
 	Git()() // after Stop: nothing to record on, no panic
 }
+
+// F-0805 crit. 4: a hook's line is written before the process ends: Read says
+// what the meter has so far and leaves it running.
+func TestMeterRead(t *testing.T) {
+	if Read() != nil {
+		t.Error("read something with no meter")
+	}
+	advance := fakeClock(t)
+	m := StartMeter()
+	g := Git()
+	advance(10)
+	g()
+	if r := Read(); r == nil || r.GitMs != 10 {
+		t.Errorf("read = %+v, want 10 ms of git", r)
+	}
+	g = Git()
+	advance(5)
+	g()
+	if r := m.Stop(); r.GitMs != 15 {
+		t.Errorf("git = %d after Read, want 15", r.GitMs)
+	}
+}

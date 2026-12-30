@@ -8,6 +8,8 @@ import (
 
 	"github.com/henriquesakata/cerne/internal/app"
 	"github.com/henriquesakata/cerne/internal/project"
+	"github.com/henriquesakata/cerne/internal/telemetry"
+	"github.com/henriquesakata/cerne/internal/version"
 )
 
 // hookRun is the command Execute is running: when it started and whether a
@@ -44,6 +46,7 @@ func recordHook(dir string, in hookInput, format string, rec app.HookRecord) {
 		return
 	}
 	rec.Millis = hookMillis() // before the reads below: the text is out
+	rec.Measures, rec.Version = hookMeasures(telemetry.Read()), version.Short()
 	cacheDir, ok := hookCacheDir(dir)
 	if !ok {
 		return
@@ -56,9 +59,17 @@ func recordHook(dir string, in hookInput, format string, rec app.HookRecord) {
 	hookRun.logged = true
 }
 
+// hookMeasures is m without what only a pull or a push says of itself.
+func hookMeasures(m *telemetry.Measures) *telemetry.Measures {
+	if m != nil {
+		m.NoEffect = nil
+	}
+	return m
+}
+
 // recordSlowHook logs a hook run of 1 s or more that handed over nothing
 // (F-0805): the agent waited for it all the same. Silent on any failure.
-func recordSlowHook(cmd *cobra.Command, args []string, took time.Duration) {
+func recordSlowHook(cmd *cobra.Command, args []string, took time.Duration, measures *telemetry.Measures) {
 	defer func() { _ = recover() }()
 	if hookRun.logged || took < time.Second || cmd == nil {
 		return
@@ -77,7 +88,8 @@ func recordSlowHook(cmd *cobra.Command, args []string, took time.Duration) {
 	if !ok {
 		return
 	}
-	app.RecordHook(cacheDir, app.HookRecord{TS: time.Now(), Hook: name, Millis: int(took.Milliseconds())})
+	app.RecordHook(cacheDir, app.HookRecord{TS: time.Now(), Hook: name, Millis: int(took.Milliseconds()),
+		Version: version.Short(), Measures: hookMeasures(measures)})
 }
 
 // hookOf is the hook log's name for the hook cmd runs, the subcommand's own

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/henriquesakata/cerne/internal/stats"
+	"github.com/henriquesakata/cerne/internal/telemetry"
 )
 
 // hookLogFile is an append-only ndjson at the cache root, like calllog.ndjson
@@ -54,6 +55,9 @@ type HookRecord struct {
 	// Millis is how long the process had run when it handed the text over, or
 	// when it ended with none (F-0805); absent on a line written before.
 	Millis int `json:"ms,omitempty"`
+	// Version and Measures are as in a CallRecord, up to the same instant.
+	Version  string              `json:"version,omitempty"`
+	Measures *telemetry.Measures `json:"measures,omitempty"`
 }
 
 // slowHookMillis is from how long a run that handed over nothing is kept.
