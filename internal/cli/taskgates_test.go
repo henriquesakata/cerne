@@ -107,8 +107,8 @@ func TestStartTaskWarnsStandardWithoutBar(t *testing.T) {
 
 // TestFeatureNewParentCommittedHintsTask (T-0007 crit. 8): a feature born under
 // a parent already approved (or beyond) points at 'cerne task new', the path
-// born approved — a hint only, the feature is still a candidate F-; under a
-// candidate parent there is no hint.
+// born approved — a hint only, the feature is still a candidate F-. F-0804
+// crit. 6: under a candidate parent the hint says the task is approved with it.
 func TestFeatureNewParentCommittedHintsTask(t *testing.T) {
 	projDir, _, repoDir := setupProject(t)
 	seedCard(t, repoDir, store.Feature{ID: "E-0001", State: domain.StateInDevelopment}, realDoc("E-0001", "Épico."))
@@ -127,8 +127,8 @@ func TestFeatureNewParentCommittedHintsTask(t *testing.T) {
 	if err != nil {
 		t.Fatalf("feature new: %v\n%s", err, out)
 	}
-	if strings.Contains(out, "cerne task new") {
-		t.Fatalf("a candidate parent gets no hint:\n%s", out)
+	if !strings.Contains(out, "E-0002 is a candidate: 'cerne task new \"<title>\" --parent E-0002'") {
+		t.Fatalf("a candidate parent gets the hint too:\n%s", out)
 	}
 }
 

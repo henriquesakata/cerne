@@ -38,6 +38,10 @@ func docDir(t *testing.T, proj, id string) string {
 // other step under CERNE_ACTOR=agent; the count is measured twice: the acts
 // the test had to hand a human, and the lifecycle events the backend records
 // with a non-agent actor, less the ones a cascade carried.
+//
+// F-0804 crit. 1, 2, 3: the tasks may be born with the epic still a candidate.
+// The epic's approve takes them along, so the count stays two; a task the
+// check holds back costs one approve of its own, three in all.
 func TestFunnelHumanActsCount(t *testing.T) {
 	bars := []string{
 		funnelBar,
@@ -49,8 +53,13 @@ func TestFunnelHumanActsCount(t *testing.T) {
 		"Barra: não aplicável (passo mecânico)\n",
 		"Barra: herdada de E-0001\n",
 	}
-	for _, n := range []int{1, 3} {
-		t.Run(fmt.Sprintf("N=%d", n), func(t *testing.T) {
+	for _, c := range []struct {
+		n            int
+		early        bool // tasks registered while the epic is a candidate
+		held, wanted int  // the task the check holds back (0: none), and the human acts
+	}{{n: 1, wanted: 2}, {n: 3, wanted: 2}, {n: 3, early: true, wanted: 2}, {n: 3, early: true, held: 2, wanted: 3}} {
+		n := c.n
+		t.Run(fmt.Sprintf("N=%d early=%v held=%d", n, c.early, c.held), func(t *testing.T) {
 			t.Setenv("CERNE_CACHE_DIR", t.TempDir())
 			t.Setenv("CERNE_ACTOR", "agent")
 			origin := filepath.Join(t.TempDir(), "origin.git")
@@ -95,14 +104,35 @@ func TestFunnelHumanActsCount(t *testing.T) {
 			}
 
 			agent("epic", "new", "Funil enxuto", "--origin", "agent", "--file", specFile("# Funil enxuto\n\n## Problema\n\nAtos humanos demais por épico.\n\n## Verificação\n\n"+funnelBar), "--facet", "process", "--component", "e2e")
-			human("feature", "approve", "E-0001")
-
+			if !c.early {
+				human("feature", "approve", "E-0001")
+			}
+			taskSpec := func(i int, bar string) string {
+				return fmt.Sprintf("# Passo %d\n\n## Problema\n\nUm passo do funil.\n\n## Verificação\n\n%s", i, bar)
+			}
+			born := map[bool]string{false: "(approved)", true: "(candidate)"}[c.early]
 			for i := range n {
-				out := agent("task", "new", fmt.Sprintf("Passo %d", i+1), "--origin", "agent", "--parent", "E-0001", "--facet", "process", "--component", "e2e",
-					"--file", specFile(fmt.Sprintf("# Passo %d\n\n## Problema\n\nUm passo do funil.\n\n## Verificação\n\n%s", i+1, bars[i])))
-				if !strings.Contains(out, "(approved)") {
-					t.Fatalf("a task is born approved:\n%s", out)
+				bar := bars[i]
+				if i+1 == c.held {
+					bar = "Só testes.\n"
 				}
+				out := agent("task", "new", fmt.Sprintf("Passo %d", i+1), "--origin", "agent", "--parent", "E-0001", "--facet", "process", "--component", "e2e",
+					"--file", specFile(taskSpec(i+1, bar)))
+				if !strings.Contains(out, born) {
+					t.Fatalf("task not born %s:\n%s", born, out)
+				}
+			}
+			if c.early {
+				out, err := cerne(t, append([]string{"feature", "start", "T-0001"}, dir...)...)
+				if err == nil || !strings.Contains(out+err.Error(), "'cerne feature approve E-0001'") {
+					t.Fatalf("start of a candidate task = %v\n%s", err, out)
+				}
+				human("feature", "approve", "E-0001")
+			}
+			if c.held > 0 {
+				id := fmt.Sprintf("T-%04d", c.held)
+				write(id, "spec.md", "---\ncerne_id: "+id+"\n---\n\n"+completeSpec(taskSpec(c.held, bars[c.held-1])))
+				human("feature", "approve", id)
 			}
 			write("E-0001", "plan.md", "---\ncerne_id: E-0001\n---\n\n# Plano\n\n## Estratégia\n\nUma task por passo, cada uma com a própria barra.\n")
 			for i := range n {
@@ -115,8 +145,8 @@ func TestFunnelHumanActsCount(t *testing.T) {
 			agent("feature", "complete", "E-0001", "--no-stamp")
 			human("feature", "accept", "E-0001")
 
-			if acts != 2 {
-				t.Fatalf("human acts = %d, want 2", acts)
+			if acts != c.wanted {
+				t.Fatalf("human acts = %d, want %d", acts, c.wanted)
 			}
 			cache, err := project.CacheDir(cfg.ProjectID)
 			if err != nil {
@@ -130,7 +160,7 @@ func TestFunnelHumanActsCount(t *testing.T) {
 				}
 				f, err := store.LoadFeature(repo, id)
 				if err != nil || f.State != domain.StateDone {
-					t.Fatalf("%s = %s, %v; want done after the two human acts", id, f.State, err)
+					t.Fatalf("%s = %s, %v; want done after the human acts", id, f.State, err)
 				}
 			}
 			evs, err := store.ReadEvents(repo)
@@ -143,8 +173,8 @@ func TestFunnelHumanActsCount(t *testing.T) {
 					humanActs = append(humanActs, ev.EntityID+" "+ev.Type)
 				}
 			}
-			if len(humanActs) != 2 {
-				t.Fatalf("lifecycle events by a human, outside a cascade = %v, want the epic's approve and accept", humanActs)
+			if len(humanActs) != c.wanted {
+				t.Fatalf("lifecycle events by a human, outside a cascade = %v, want %d: the epic's approve and accept, and the held task's approve", humanActs, c.wanted)
 			}
 		})
 	}

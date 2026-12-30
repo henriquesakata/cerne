@@ -83,11 +83,11 @@ func newTaskNewCmd(dir *string) *cobra.Command {
 	var force bool
 	cmd := &cobra.Command{
 		Use:   "new <title>",
-		Short: "Create a task, born approved under a committed PRD",
-		Long: "Creates a task (T-): an execution unit of a PRD already past its human gate. --parent is " +
-			"mandatory and must name a committed feature or epic (approved or beyond); the task is born " +
-			"approved and its start needs no plan of its own — the why lives in the parent PRD. Completing " +
-			"still requires a real result.md.",
+		Short: "Create a task, a step of an epic or feature, approved with its parent",
+		Long: "Creates a task (T-). Use it for a step of an epic or feature that already explains why, " +
+			"and can be approved and accepted along with it. --parent is mandatory: under a candidate " +
+			"parent the task is born a candidate and the parent's approve takes it along; under an approved " +
+			"one it is born approved. It needs no plan of its own; completing still requires a real result.md.",
 		Example: "  cerne task new \"<step>\" --parent F-NNNN --context \"<what this step does>\"\n" +
 			"  cerne feature start T-NNNN     # no plan gate\n" +
 			"  cerne feature complete T-NNNN  # result.md still required",
@@ -97,7 +97,7 @@ func newTaskNewCmd(dir *string) *cobra.Command {
 		},
 	}
 	cmd.Flags().StringVar(&module, "module", "", "module the task belongs to")
-	cmd.Flags().StringVar(&parent, "parent", "", "the committed F-/E- this task decomposes (required)")
+	cmd.Flags().StringVar(&parent, "parent", "", "the F-/E- this task is a step of (required)")
 	cmd.Flags().StringVar(&facet, "facet", "", "facets (CSV; closed set: infra,code,data,process,auth)")
 	cmd.Flags().StringVar(&component, "component", "", "components (CSV; subsystem/tool, e.g. gitback,materialize)")
 	cmd.Flags().StringVar(&file, "file", "", "file with the full spec body (defaults to piped stdin)")
@@ -161,11 +161,18 @@ func printCardCreated(cmd *cobra.Command, ctx projCtx, f store.Feature, r *newRe
 }
 
 // printBirthNotes is what a card's birth says about its parent's gates
-// (T-0007): a candidate born under a parent already past approval hears that
-// 'cerne task new' is the path born approved (crit. 8 — a hint, nothing
-// changes); a task gets its level advice (crit. 6).
+// (T-0007): a task hears whose approval it is under (F-0804 crit. 5), then its
+// level advice (crit. 6); another candidate born under a parent hears that
+// 'cerne task new' is the lighter path (crit. 8 — a hint, nothing changes).
 func printBirthNotes(w io.Writer, ctx projCtx, f store.Feature) {
-	if f.State == domain.StateCandidate && f.Parent != "" {
+	switch {
+	case strings.HasPrefix(f.ID, "T-"):
+		if parent := app.ApprovalCarrier(ctx.repoDir, f); parent != "" {
+			fmt.Fprintf(w, "%s waits for the approval of its parent %s, which approves it along.\n", f.ID, parent)
+		} else {
+			fmt.Fprintf(w, "%s is born approved: its parent %s is past approval.\n", f.ID, f.Parent)
+		}
+	case f.State == domain.StateCandidate && f.Parent != "":
 		if hint, err := parentTaskHint(ctx.repoDir, f.Parent); err == nil && hint != "" {
 			fmt.Fprintf(w, "Hint: %s (%s stays a candidate)\n", hint, f.ID)
 		}
@@ -173,18 +180,22 @@ func printBirthNotes(w io.Writer, ctx projCtx, f store.Feature) {
 	printTaskAdvice(w, ctx, f.ID)
 }
 
-// parentTaskHint is the sentence for a parent already past candidate: 'cerne
-// task new' is the path born approved. Empty for a candidate parent; an error
-// when the parent does not exist. Shared by the birth and 'spec check --parent'.
+// parentTaskHint is the sentence that points at 'cerne task new' under a
+// parent. Empty for a candidate bug, which takes no task; an error when the
+// parent does not exist. Shared by the birth and 'spec check --parent'.
 func parentTaskHint(repoDir, parentID string) (string, error) {
 	p, err := store.LoadFeature(repoDir, parentID)
 	if err != nil {
 		return "", err
 	}
-	if p.State == domain.StateCandidate {
+	create := fmt.Sprintf("'cerne task new \"<title>\" --parent %s' creates a task", p.ID)
+	switch {
+	case p.State != domain.StateCandidate:
+		return fmt.Sprintf("%s is already %s: %s born approved, with no approve of its own", p.ID, p.State, create), nil
+	case domain.IsBugID(p.ID):
 		return "", nil
 	}
-	return fmt.Sprintf("%s is already %s: 'cerne task new \"<title>\" --parent %s' creates a task born approved, with no approve of its own", p.ID, p.State, p.ID), nil
+	return fmt.Sprintf("%s is a candidate: %s that is approved and accepted along with it", p.ID, create), nil
 }
 
 // printTaskAdvice is the approve check's level advice for a task, which has
