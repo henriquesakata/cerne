@@ -77,12 +77,20 @@ func searchTerms(query string) []string {
 	return kept
 }
 
+// keptWords say that something was kept, not what: "o que eu guardei sobre X?"
+// asks about X (F-0809). Folded.
+var keptWords = map[string]bool{
+	"guardei": true, "guardado": true, "guardados": true, "guardada": true, "guardadas": true,
+	"salvei": true, "salvo": true, "salvos": true, "salva": true, "salvas": true,
+	"anotei": true, "registrei": true, "saved": true, "kept": true, "stored": true,
+}
+
 // SubjectStems is the set of folded, stemmed words of text that name a subject:
 // no stopword, no auxiliary, nothing under 3 runes. Empty when none is left.
 func SubjectStems(text string) map[string]bool {
 	set := map[string]bool{}
 	for _, t := range keywordTerms(text) {
-		if f := slug.Fold(t); !searchStopwords[t] && !promptStopwords[f] {
+		if f := slug.Fold(t); !searchStopwords[t] && !promptStopwords[f] && !keptWords[f] {
 			set[stem(f)] = true
 		}
 	}
