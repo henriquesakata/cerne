@@ -1,0 +1,33 @@
+=== CRITERIA (start) ===
+## Goal and acceptance criteria
+
+1. WHEN a THE SYSTEM SHALL b.
+
+## Constraints for the agent
+
+Do not change public API routes outside the ones named above. Stop for review before any database migration.
+
+## Order
+
+The key goes to the secrets store before the deploy.
+
+## Owner adjustments
+
+- Keep the password form.
+=== CRITERIA (end) ===
+
+=== WHAT ELSE TO ATTACK (start) ===
+Besides the criteria, attack:
+- A large method or function that joins several steps: point at the method and say which steps it joins.
+- A class or module that mixes responsibilities: judge it by cohesion, by who holds the information (expert) and by coupling, and say what is together and should not be. The size of the class is not a finding.
+- Repetition within the diff itself.
+- A test that depends on the time zone, the locale, the clock, ordering or the network.
+=== WHAT ELSE TO ATTACK (end) ===
+
+=== PROJECT RULES (start) ===
+No active project note applies to the files of this diff.
+=== PROJECT RULES (end) ===
+
+=== DIFF (start) ===
+d
+=== DIFF (end) ===

@@ -14,7 +14,7 @@ import (
 // ErrNoCriteria means the spec has no acceptance criteria section.
 var ErrNoCriteria = errors.New("spec has no acceptance criteria section")
 
-// constraintsIdx is the position of the constraints section in the plan
+// constraintsIdx is the position of the constraints section in the old plan
 // template (pinned by TestConstraintsIndexPinned).
 const constraintsIdx = 4
 
@@ -92,13 +92,13 @@ func splitSections(md string) []section {
 func planContracts(plan string) []string {
 	template := map[string]bool{}
 	for _, l := range doclang.Langs() {
-		for _, h := range doclang.Sections(doclang.Plan, l) {
+		for _, h := range doclang.LegacyPlanSections(l) {
 			template[strings.ToLower(h)] = true
 		}
 	}
 	constraints := map[string]bool{}
 	for _, l := range doclang.Langs() {
-		s := doclang.Sections(doclang.Plan, l)
+		s := doclang.LegacyPlanSections(l)
 		constraints[strings.ToLower(s[constraintsIdx])] = true
 	}
 	var out []string

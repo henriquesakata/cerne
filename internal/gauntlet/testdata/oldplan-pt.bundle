@@ -1,0 +1,37 @@
+=== CRITÉRIOS (início) ===
+## Objetivo e critérios de aceitação
+
+1. QUANDO x O SISTEMA DEVE y.
+
+```
+## nao e secao
+```
+
+## Restrições para o agente
+
+- Não mudar o formato de data já usado nos relatórios.
+
+## Ordem
+
+Criar o índice antes de publicar a rota.
+
+## Ajustes com aval do dono
+
+- A coluna de desconto fica de fora.
+=== CRITÉRIOS (fim) ===
+
+=== O QUE MAIS ATACAR (início) ===
+Além dos critérios, ataque:
+- Método ou função grande, que junta vários passos: aponte o método e diga que passos ele junta.
+- Classe ou módulo que mistura responsabilidades: julgue pela coesão, por quem tem a informação (especialista) e pelo acoplamento, e diga o que está junto e não devia. O tamanho da classe não é achado.
+- Repetição dentro do próprio diff.
+- Teste que depende de fuso horário, idioma, relógio, ordem ou rede.
+=== O QUE MAIS ATACAR (fim) ===
+
+=== REGRAS DO PROJETO (início) ===
+Nenhuma nota do projeto em vigor vale para os arquivos deste diff.
+=== REGRAS DO PROJETO (fim) ===
+
+=== DIFF (início) ===
+d
+=== DIFF (fim) ===

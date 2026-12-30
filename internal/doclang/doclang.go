@@ -200,6 +200,23 @@ var sections = map[Kind]map[Lang][]string{
 	},
 }
 
+// legacyPlan are the headings of the plan template before F-0803. Plans written
+// on it stay in the backend, and the critic's bundle reads them as before.
+var legacyPlan = map[Lang][]string{
+	PT: {"Estratégia", "Sequência de tarefas", "Dependências e ordem", "Riscos e rollback", "Restrições para o agente", "Definição de pronto"},
+	EN: {"Strategy", "Task sequence", "Dependencies and order", "Risks and rollback", "Constraints for the agent", "Definition of done"},
+}
+
+// LegacyPlanSections returns the headings of the old plan template in language
+// l, in template order.
+func LegacyPlanSections(l Lang) []string {
+	list, ok := legacyPlan[l]
+	if !ok {
+		list = legacyPlan[PT]
+	}
+	return append([]string(nil), list...)
+}
+
 // Sections returns the canonical headings of kind k in language l, in
 // template order. A language outside the catalog reads as PT.
 func Sections(k Kind, l Lang) []string {
