@@ -52,7 +52,7 @@ var transitionSpecs = []transitionSpec{
 	{"start", "Start development (requires a real plan when the card owes one)", domain.ActionStart,
 		"  # gate: the plan must be filled in (not the stub) and pushed. A light feature,\n" +
 			"  # a bug and a task owe none; a standard feature owes none under\n" +
-			"  # gates.plan = advanced ('cerne feature approve <id> --check' says)\n" +
+			"  # gates.plan = advanced ('cerne next <id>' says what this one lacks)\n" +
 			"  cerne push && cerne feature start <id>\n" + lifecycleSeq},
 	{"complete", "Complete development (requires a real result)", domain.ActionComplete,
 		"  # gate: the result must be filled in (not the stub), cite\n" +

@@ -125,7 +125,16 @@ func EditDoc(f store.Feature, filename string) string {
 	if filename == "result.md" && f.State == domain.StateInDevelopment {
 		return "run 'cerne pull', " + EditAndClose(f.ID, path)
 	}
-	return "run 'cerne pull', edit " + path + " and run 'cerne push'"
+	return "run 'cerne pull', edit " + path + newPlanHint(f.ID, filename) + " and run 'cerne push'"
+}
+
+// newPlanHint says how plan.md is created by hand: the approve writes none for
+// a card that owed no plan, and the push refuses a new file with no cerne_id.
+func newPlanHint(id, filename string) string {
+	if filename != "plan.md" {
+		return ""
+	}
+	return " (no such file? create it, opening with the lines '---', 'cerne_id: " + id + "' and '---')"
 }
 
 // EditAndClose says to edit the result at path and close the card with it.
@@ -169,7 +178,7 @@ func NextStep(repoDir, projDir, id string) (Step, error) {
 	gates := projectGates(projDir)
 	s := Step{State: string(f.State), Actor: ActorAgent}
 	edit := func(msg, doc string) (Step, error) {
-		s.Step = msg + " — edit " + DocRef(projDir, f, doc) + " and run 'cerne push'"
+		s.Step = msg + " — edit " + DocRef(projDir, f, doc) + newPlanHint(id, doc) + " and run 'cerne push'"
 		return s, nil
 	}
 	// A human act: with the project's gate set to auto it is the agent's, with the command.

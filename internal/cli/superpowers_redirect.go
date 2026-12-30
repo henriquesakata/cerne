@@ -31,7 +31,7 @@ func superpowersRedirect(projDir string, paths []string) string {
 		case hasPrefixFold(rel, "docs/superpowers/plans/"):
 			return "cerne holds this project's plans: " + rel + " would be a stray file. " +
 				"A plan belongs to an approved feature: register the feature first if it has no id (cerne feature new \"<title>\" --file <spec.md>, plus " + provenanceHint + "), " +
-				"and ask a human to approve it (cerne feature approve <id> creates plan.md). " +
+				"and ask a human to approve it (cerne feature approve <id> creates plan.md, unless the card needs no plan: a light feature, or a standard one under gates.plan = advanced). " +
 				"Then cerne pull, edit .docs/current/features/<id>-<slug>/plan.md, and cerne push. " + draftHint
 		}
 	}
