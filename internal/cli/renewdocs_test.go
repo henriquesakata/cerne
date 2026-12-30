@@ -145,3 +145,29 @@ func TestAWriteFromTheLocalCopyLeavesNothingToSend(t *testing.T) {
 		t.Errorf("the copy still reads as unsent: %s", out)
 	}
 }
+
+// F-0805 crit. 10: a write that puts or removes nothing under .docs/ takes the
+// clone's lock no second time and makes no temporary folder.
+func TestAWriteOfNoDocumentTakesNoSecondLock(t *testing.T) {
+	measuredProject(t)
+	mustCerne(t, "work", "start", "Revisar o envio")
+	taken, lock := 0, renewLock
+	t.Cleanup(func() { renewLock = lock })
+	renewLock = func(path string, fn func() error) error { taken++; return lock(path, fn) }
+
+	mustCerne(t, "note", "new", "Uma nota", "--file", noteFile(t))
+	if taken != 1 {
+		t.Fatalf("note new renewed under %d locks, want 1", taken)
+	}
+	taken = 0
+	mustCerne(t, "work", "log", "W-0001", "nota")
+	mustCerne(t, "work", "start", "Outro trabalho")
+	if taken != 0 {
+		t.Errorf("writes of no document took the lock %d times", taken)
+	}
+	// A temporary folder it could not make would be warned about.
+	t.Setenv("TMPDIR", filepath.Join(t.TempDir(), "none"))
+	if out := mustCerne(t, "work", "log", "W-0001", "outra"); strings.Contains(out, "not renewed") {
+		t.Errorf("a temporary folder was asked for: %s", out)
+	}
+}

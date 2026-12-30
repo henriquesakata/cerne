@@ -85,18 +85,22 @@ func (r *docsRenewal) add(cmd *cobra.Command, repoDir string, paths []string) er
 		return err
 	}
 	if r.renewal == nil {
-		if r.renewal, err = materialize.NewRenewal(); err != nil {
-			return err
-		}
-		r.projDir, r.repoDir = projDir, repoDir
+		r.renewal, r.projDir, r.repoDir = materialize.NewRenewal(), projDir, repoDir
 	}
 	_, okf := manifest["index.md"]
 	return r.renewal.Add(repoDir, paths, cfg.DefaultScope, okf, manifest)
 }
 
-// apply puts what was staged under .docs/, under the lock a pull takes.
+// renewLock is the lock apply takes; a test counts it.
+var renewLock = gitback.WithLock
+
+// apply puts what was staged under .docs/, under the lock a pull takes. A
+// write of no document (a work's log, a feedback) waits for no lock.
 func (r *docsRenewal) apply() error {
-	return gitback.WithLock(gitback.LockPath(r.repoDir), func() error {
+	if manifest, err := project.LoadManifest(r.projDir); err != nil || r.renewal.Empty(manifest) {
+		return err
+	}
+	return renewLock(gitback.LockPath(r.repoDir), func() error {
 		manifest, err := project.LoadManifest(r.projDir)
 		if err != nil {
 			return err
