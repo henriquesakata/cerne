@@ -149,9 +149,18 @@ func Usage(repoDir, cacheDir string, now time.Time, days int) (UsageReport, erro
 // callBlocks is the two blocks of the call log, read once for both.
 func callBlocks(repoDir, cacheDir string, since, now time.Time, days int) (CallStats, CallTimes, error) {
 	log := readCallLog(cacheDir)
+	// Both only read the log: side by side, the report does not wait for one
+	// after the other.
+	var times CallTimes
+	var err error
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		times, err = callSpeed(cacheDir, repoDir, log, since, now)
+	}()
 	calls := callUsage(cacheDir, log, since)
 	calls.Daily = periodDays(calls.Daily, calls.LogSince, since, days)
-	times, err := callSpeed(cacheDir, repoDir, log, since, now)
+	<-done
 	return calls, times, err
 }
 

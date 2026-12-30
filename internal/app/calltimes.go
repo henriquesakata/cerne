@@ -102,6 +102,20 @@ const (
 
 var releaseVersion = regexp.MustCompile(`^\d+\.\d+\.\d+$`)
 
+// releases tells whether a version is a release, X.Y.Z, each one matched once:
+// a log repeats a handful of them.
+func releases() func(string) bool {
+	seen := map[string]bool{}
+	return func(version string) bool {
+		is, ok := seen[version]
+		if !ok {
+			is = releaseVersion.MatchString(version)
+			seen[version] = is
+		}
+		return is
+	}
+}
+
 // CallSpeed reads this machine's call and hook logs from since on; now gives
 // the zone of the weeks. A torn line is skipped and a missing log reads empty.
 func CallSpeed(cacheDir, repoDir string, since, now time.Time) (CallTimes, error) {
@@ -110,13 +124,15 @@ func CallSpeed(cacheDir, repoDir string, since, now time.Time) (CallTimes, error
 
 // callSpeed is CallSpeed over the call log already read.
 func callSpeed(cacheDir, repoDir string, log []CallRecord, since, now time.Time) (CallTimes, error) {
-	own := make([]CallRecord, 0, len(log)) // the agents' own calls, the whole log
-	for _, c := range log {
-		if c.Actor == "agent" && !c.Background && !ranUntilStopped(c) {
+	// The agents' own calls, of the whole log and of the period: by pointer, as
+	// a log has tens of thousands.
+	own := make([]*CallRecord, 0, len(log))
+	for i := range log {
+		if c := &log[i]; c.Actor == "agent" && !c.Background && !ranUntilStopped(*c) {
 			own = append(own, c)
 		}
 	}
-	var period []CallRecord
+	period := make([]*CallRecord, 0, len(own))
 	for _, c := range own {
 		if !c.TS.Before(since) {
 			period = append(period, c)
@@ -136,10 +152,10 @@ func callSpeed(cacheDir, repoDir string, log []CallRecord, since, now time.Time)
 }
 
 // ownMs is a measured call's wall time less its time in other programs.
-func ownMs(c CallRecord) int64 { return max(c.Millis-c.Measures.WaitMs, 0) }
+func ownMs(c *CallRecord) int64 { return max(c.Millis-c.Measures.WaitMs, 0) }
 
 // timed tells whether c says where its time went.
-func timed(c CallRecord) bool { return c.Measures != nil && c.Millis > 0 }
+func timed(c *CallRecord) bool { return c.Measures != nil && c.Millis > 0 }
 
 // times gathers one row's numbers.
 type times struct {
@@ -148,7 +164,7 @@ type times struct {
 	git, net, lock, indexWork int64
 }
 
-func (t *times) add(c CallRecord) {
+func (t *times) add(c *CallRecord) {
 	t.calls++
 	if c.Millis > 0 {
 		t.wall = append(t.wall, float64(c.Millis))
@@ -205,14 +221,14 @@ func sortedRows(m map[string]*times) []CallRow {
 	return out
 }
 
-func addRow(m map[string]*times, name string, c CallRecord) {
+func addRow(m map[string]*times, name string, c *CallRecord) {
 	if m[name] == nil {
 		m[name] = &times{}
 	}
 	m[name].add(c)
 }
 
-func commandRows(period []CallRecord) []CallRow {
+func commandRows(period []*CallRecord) []CallRow {
 	m := map[string]*times{}
 	for _, c := range period {
 		addRow(m, c.Command, c)
@@ -229,7 +245,7 @@ func hookRows(cacheDir string, since time.Time) []CallRow {
 	for _, l := range bytes.Split(raw, []byte("\n")) {
 		var h HookRecord
 		if json.Unmarshal(l, &h) == nil && h.Hook != "" && !h.TS.IsZero() && !h.TS.Before(since) {
-			addRow(m, h.Hook, CallRecord{Millis: int64(h.Millis)})
+			addRow(m, h.Hook, &CallRecord{Millis: int64(h.Millis)})
 		}
 	}
 	return sortedRows(m)
@@ -252,7 +268,7 @@ func firstOfVersion(log []CallRecord) map[commandVersion]time.Time {
 }
 
 // judgeTarget says which commands are off the target (F-0805 crit. 1).
-func judgeTarget(rows []CallRow, period []CallRecord, first map[commandVersion]time.Time) {
+func judgeTarget(rows []CallRow, period []*CallRecord, first map[commandVersion]time.Time) {
 	judged := map[string][]float64{}
 	for _, c := range period {
 		if timed(c) && !c.TS.Equal(first[commandVersion{c.Command, c.Version}]) {
@@ -281,7 +297,7 @@ func judgeTarget(rows []CallRow, period []CallRecord, first map[commandVersion]t
 	}
 }
 
-func noEffectCalls(period []CallRecord) []CallCount {
+func noEffectCalls(period []*CallRecord) []CallCount {
 	n := map[string]int{}
 	for _, c := range period {
 		if c.Measures != nil && c.Measures.NoEffect != nil && *c.Measures.NoEffect {
@@ -304,8 +320,8 @@ func noEffectCalls(period []CallRecord) []CallCount {
 // readsInARow counts the show and note show calls of a session that started
 // under 0.5 s after the previous one ended: one call would have done them
 // (Q-0040's method). TS is a call's end.
-func readsInARow(period []CallRecord) int {
-	ends := map[string][]CallRecord{}
+func readsInARow(period []*CallRecord) int {
+	ends := map[string][]*CallRecord{}
 	for _, c := range period {
 		if c.Session != "" && c.Millis > 0 && (c.Command == "show" || c.Command == "note show") {
 			ends[c.Session] = append(ends[c.Session], c)
@@ -328,8 +344,9 @@ func readsInARow(period []CallRecord) int {
 func releaseInUse(log []CallRecord) string {
 	var version string
 	var at time.Time
+	release := releases()
 	for _, c := range log {
-		if releaseVersion.MatchString(c.Version) && !c.TS.Before(at) {
+		if release(c.Version) && !c.TS.Before(at) {
 			version, at = c.Version, c.TS
 		}
 	}
@@ -339,7 +356,7 @@ func releaseInUse(log []CallRecord) string {
 // sample is the measured calls of one command in one release.
 type sample struct{ own, cpu, lock, index, other []float64 }
 
-func (s *sample) add(c CallRecord) {
+func (s *sample) add(c *CallRecord) {
 	m := c.Measures
 	var index int64
 	if m.Index != nil {
@@ -354,10 +371,11 @@ func (s *sample) add(c CallRecord) {
 
 // compareReleases marks each row against the earlier release and returns the
 // commands that got worse, the whole log read (F-0805 crit. 5).
-func compareReleases(rows []CallRow, log []CallRecord, inUse string) []CallChange {
+func compareReleases(rows []CallRow, log []*CallRecord, inUse string) []CallChange {
 	samples := map[string]map[string]*sample{} // command, version
+	release := releases()
 	for _, c := range log {
-		if !timed(c) || c.Measures.CPUMs == nil || !releaseVersion.MatchString(c.Version) {
+		if !timed(c) || c.Measures.CPUMs == nil || !release(c.Version) {
 			continue
 		}
 		if samples[c.Command] == nil {
@@ -431,7 +449,7 @@ func weekStart(t time.Time, loc *time.Location) time.Time {
 
 // weekWaits is the agents' wait and the cards completed, for every week the
 // period touches, each counted whole, from the log's first one on.
-func weekWaits(cacheDir, repoDir string, log []CallRecord, since, now time.Time) ([]WeekWait, error) {
+func weekWaits(cacheDir, repoDir string, log []*CallRecord, since, now time.Time) ([]WeekWait, error) {
 	out := []WeekWait{}
 	if len(log) == 0 {
 		return out, nil
