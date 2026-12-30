@@ -99,8 +99,9 @@ func TestInitKnowledgePushesPin(t *testing.T) {
 		}
 		return out, cfg
 	}
-	if out, cfg := run(gitRepoDir(t), "--knowledge"); !cfg.PushPin || cfg.PinBranch == "" || !strings.Contains(out, undo) {
-		t.Errorf("knowledge: push_pin=%v pin_branch=%q, want both and the undo:\n%s", cfg.PushPin, cfg.PinBranch, out)
+	// The new repository has no origin yet: the closing promises no push.
+	if out, cfg := run(gitRepoDir(t), "--knowledge"); !cfg.PushPin || cfg.PinBranch == "" || !strings.Contains(out, undo) || !strings.Contains(out, "once this repository has an origin") {
+		t.Errorf("knowledge: push_pin=%v pin_branch=%q, want both, the condition and the undo:\n%s", cfg.PushPin, cfg.PinBranch, out)
 	}
 	if out, cfg := run(t.TempDir(), "--knowledge"); cfg.PushPin || strings.Contains(out, "push_pin") {
 		t.Errorf("knowledge outside a repository: push_pin=%v:\n%s", cfg.PushPin, out)

@@ -87,10 +87,18 @@ func TestSettingsPushPin(t *testing.T) {
 	if err := SetSetting(projDir, "push_pin", ScopeProject, "true"); err != nil {
 		t.Fatal(err)
 	}
-	if cfg, _, err := LoadConfig(projDir); err != nil || !cfg.PushPin {
-		t.Errorf("push_pin = %v (%v), want true", cfg.PushPin, err)
+	// Like pin_branch, on brings the commit it publishes; off leaves it.
+	if cfg, _, err := LoadConfig(projDir); err != nil || !cfg.PushPin || !cfg.AutocommitLock {
+		t.Errorf("push_pin = %v, autocommit_lock = %v (%v), want both true", cfg.PushPin, cfg.AutocommitLock, err)
 	}
 	if got := findSetting(t, ResolveSettings(projDir), "push_pin"); got.Value != true || got.Origin != ScopeProject {
 		t.Errorf("setting = %+v, want true from project", got)
+	}
+	off, _ := settingsFixture(t, "", "", false)
+	if err := SetSetting(off, "push_pin", ScopeProject, "false"); err != nil {
+		t.Fatal(err)
+	}
+	if cfg, _, err := LoadConfig(off); err != nil || cfg.PushPin || cfg.AutocommitLock {
+		t.Errorf("push_pin = %v, autocommit_lock = %v (%v), want both false", cfg.PushPin, cfg.AutocommitLock, err)
 	}
 }

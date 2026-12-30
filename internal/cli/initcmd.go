@@ -411,7 +411,7 @@ func printPin(out io.Writer, cfg project.Config) {
 		fmt.Fprintf(out, "docs.lock is pinned to %s: other branches and worktrees keep the snapshot in .docs/.snapshot (pin_branch in .cernerc).\n", cfg.PinBranch)
 	}
 	if cfg.PushPin {
-		fmt.Fprintln(out, "Its commit is pushed to origin on its own, never together with a commit of yours. Undo: cerne settings set push_pin false --scope project.")
+		fmt.Fprintln(out, "With this folder at the root of the repository, and once this repository has an origin, its commit is pushed on its own, never together with a commit of yours. Undo: cerne settings set push_pin false --scope project.")
 	}
 }
 

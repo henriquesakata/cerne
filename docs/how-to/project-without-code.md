@@ -27,6 +27,6 @@ The Ideas screen of `cerne ui` holds what you left for later. An idea is not che
 ## What `init --knowledge` changes
 
 - It turns the feature flow off (`features.enabled`): the kanban and the other card screens leave the menu, and `cerne feature new` refuses. `cerne settings set features.enabled true --scope project` brings them back.
-- In a git repository it turns `push_pin` on: cerne pushes the `docs.lock` commit by itself, only when no commit of yours waits to be pushed. Each write that changes a document then takes a few seconds more. Undo with `cerne settings set push_pin false --scope project`.
+- In a git repository it turns `push_pin` on: once the repository has an `origin`, and with the project at its root, cerne pushes the `docs.lock` commit by itself, only when no commit of yours waits to be pushed. Each write that changes a document then takes a few seconds more. Undo with `cerne settings set push_pin false --scope project`.
 
 An existing project turns the mark on with `cerne settings set project.knowledge true --scope project`, which changes no other key; `cerne next` then suggests `push_pin`.

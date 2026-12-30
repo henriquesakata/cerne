@@ -374,7 +374,7 @@ var settingsRegistry = []Setting{
 		// F-0180, declared by F-0809. Top-level too.
 		ID: "push_pin", Group: "process", Title: "Publish docs.lock", Type: "bool", Default: false,
 		Scopes:      []string{ScopeProject},
-		Description: "On pushes the docs.lock commit to origin right after cerne makes it, when the only commits ahead of origin's pin_branch are docs.lock commits: your own unpublished work is never pushed. It needs pin_branch, that branch checked out and a remote. Each write that changes a document then waits for a fetch and a push. Off leaves the commit on this machine until you push.",
+		Description: "On pushes the docs.lock commit to origin right after cerne makes it, when the only commits ahead of origin's pin_branch are docs.lock commits: your own unpublished work is never pushed. It needs pin_branch, that branch checked out and a remote; turning it on also turns autocommit_lock on. Each write that changes a document then waits for a fetch and a push. Off leaves the commit on this machine until you push.",
 	},
 	{
 		ID: "project.knowledge", Group: "general", Title: "Knowledge project", Type: "bool", Default: false,
@@ -463,7 +463,7 @@ var settingsRegistry = []Setting{
 	{
 		ID: "hooks.work_reminder", Group: "integrations", Title: "Work reminder", Type: "bool", Default: true,
 		Scopes:      []string{ScopeProject, ScopeHost},
-		Description: "On reminds the agent at the end of a Claude Code turn, in two cases. In a session bound to no work, after a turn of more than two tool calls or with a file edit, to open one with cerne work start, so its tokens and time are recorded when it closes (once per session); in a knowledge project only a file edit counts. On a work whose log is still empty, after a turn of five or more tool calls, to record its findings with cerne work log (once per session and work). Each reminder continues the turn, so it costs one turn continuation. Off drops both; the rest of the stop check stays.",
+		Description: "On reminds the agent at the end of a Claude Code turn, in two cases. In a session bound to no work, after a turn of more than two tool calls or with a file edit, to open one with cerne work start, so its tokens and time are recorded when it closes (once per session). On a work whose log is still empty, after a turn of five or more tool calls, to record its findings with cerne work log (once per session and work). In a knowledge project both wait for a turn that edited a file. Each reminder continues the turn, so it costs one turn continuation. Off drops both; the rest of the stop check stays.",
 	},
 	{
 		ID: "hooks.card_birth_reminder", Group: "integrations", Title: "Card birth reminder", Type: "bool", Default: true,
@@ -923,8 +923,9 @@ func SetSettingValue(projDir, id, scope string, v any) error {
 	if _, err = editTOMLFile(path, table, key, v); err != nil {
 		return err
 	}
-	if id == "pin_branch" {
-		// A pin without the auto-commit leaves docs.lock modified (F-0546, as init writes both).
+	if id == "pin_branch" || id == "push_pin" && v == true {
+		// A pin without the auto-commit leaves docs.lock modified (F-0546, as init
+		// writes both), and push_pin then has no commit to publish (F-0809).
 		_, err = editTOMLFile(path, "", "autocommit_lock", true)
 	}
 	return err
