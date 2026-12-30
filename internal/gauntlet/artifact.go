@@ -25,6 +25,8 @@ type Input struct {
 	Plan  string // plan.md, or "" when absent
 	Notes string // the builder's declared deviations, optional
 	Diff  string
+	// Rules is the project rules block, always written, before the diff.
+	Rules Rules
 	// Files is what the diff created or enlarged, the largest growth first:
 	// the table that says where it concentrated.
 	Files []FileLines
@@ -160,6 +162,7 @@ func Assemble(in Input) (string, error) {
 		}
 		b.WriteString(f.evPre + e.Name + f.evStart + "\n" + body + f.evPre + e.Name + f.evEnd + "\n\n")
 	}
+	writeRules(&b, in.Lang, in.Rules)
 	if d := strings.TrimRight(in.Delta, "\n"); d != "" {
 		span := in.DeltaFrom + ".." + cmp.Or(in.DeltaTo, "HEAD")
 		b.WriteString(f.deltaPre + span + f.deltaStart + "\n" + d + "\n" + f.deltaPre + span + f.deltaEnd + "\n\n")
