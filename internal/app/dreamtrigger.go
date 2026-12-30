@@ -211,10 +211,11 @@ func moveNote(repoDir, projDir string, p store.DreamProposal, check func() error
 		}
 		var events []domain.Event
 		if p.NewComponents != nil {
+			before := n.Components
 			if err := setNoteComponents(repoDir, &n, *p.NewComponents, false); err != nil {
 				return "", err
 			}
-			events = append(events, noteRetaggedEvent(n))
+			events = append(events, noteRetaggedEvent(n, before))
 		}
 		if p.NewWhen != nil {
 			if n.When, err = domain.NormalizeNoteTriggers(*p.NewWhen); err != nil {

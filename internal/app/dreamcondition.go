@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/henriquesakata/cerne/internal/cost"
 	"github.com/henriquesakata/cerne/internal/domain"
@@ -18,6 +19,15 @@ import (
 // that learned again what it says.
 type noteMiss struct{ Missed, Relearned []string }
 
+// missSign is one card that missed a note or learned it again, and when that
+// was known: the card's answer, its first delivery or the triage of its
+// learnings. A zero at is a card delivered before the log.
+type missSign struct {
+	note, card string
+	at         time.Time
+	relearned  bool
+}
+
 // noteMisses is the noteMiss of every note that has one. A card missed a note
 // when its answer says the note helped and only a search brought it, or when
 // its delivered result cites the note, in force when the card started, its
@@ -28,17 +38,20 @@ func noteMisses(repoDir, cacheDir string) (map[string]noteMiss, error) {
 	if err != nil {
 		return nil, err
 	}
-	out := map[string]noteMiss{}
-	miss := func(note, card string) {
-		m := out[note]
-		m.Missed = append(m.Missed, card)
-		out[note] = m
+	cited, err := citedMissSigns(repoDir, cacheDir, events)
+	if err != nil {
+		return nil, err
 	}
-	answers := cardAnswers(events)
-	for card, a := range answers {
+	return groupMisses(append(eventMissSigns(events), cited...)), nil
+}
+
+// eventMissSigns is the misses the events alone say.
+func eventMissSigns(events []domain.Event) []missSign {
+	var out []missSign
+	for card, a := range cardAnswers(events) {
 		for _, note := range a.helped {
 			if c := a.contexts[note]; len(c) > 0 && !slices.ContainsFunc(c, func(x string) bool { return x != "search" }) {
-				miss(note, card)
+				out = append(out, missSign{note: note, card: card, at: a.at})
 			}
 		}
 	}
@@ -47,11 +60,15 @@ func noteMisses(repoDir, cacheDir string) (map[string]noteMiss, error) {
 			continue
 		}
 		for _, note := range canonicalList(ev.Payload["covered_by"]) {
-			m := out[note]
-			m.Relearned = append(m.Relearned, ev.EntityID)
-			out[note] = m
+			out = append(out, missSign{note: note, card: ev.EntityID, at: ev.At, relearned: true})
 		}
 	}
+	return out
+}
+
+// citedMissSigns is the misses only the documents of the delivered cards say:
+// it opens them all, about a second on a large project.
+func citedMissSigns(repoDir, cacheDir string, events []domain.Event) ([]missSign, error) {
 	notes, err := store.LoadAllNotes(repoDir)
 	if err != nil {
 		return nil, err
@@ -70,7 +87,9 @@ func noteMisses(repoDir, cacheDir string) (map[string]noteMiss, error) {
 	if err != nil {
 		return nil, err
 	}
-	log := readNoteLog(cacheDir)
+	var out []missSign
+	log, answers := readNoteLog(cacheDir), cardAnswers(events)
+	_, delivered := completions(events)
 	for _, f := range deliveredCards(features) {
 		doc := func(name string) []byte {
 			raw, _ := os.ReadFile(FeatureDocPath(repoDir, f.ID, name)) // none yet cites nothing
@@ -86,16 +105,31 @@ func noteMisses(repoDir, cacheDir string) (map[string]noteMiss, error) {
 		for _, note := range cited {
 			_, answered := answers[f.ID].contexts[note]
 			if !answered && shown[note] == nil && !slices.Contains(planned, note) && checkCoveredBy(repoDir, f.ID, note, events) == nil {
-				miss(note, f.ID)
+				out = append(out, missSign{note: note, card: f.ID, at: delivered[f.ID]})
 			}
 		}
+	}
+	return out, nil
+}
+
+// groupMisses is the cards of signs per note, each once and in order.
+func groupMisses(signs []missSign) map[string]noteMiss {
+	out := map[string]noteMiss{}
+	for _, s := range signs {
+		m := out[s.note]
+		if s.relearned {
+			m.Relearned = append(m.Relearned, s.card)
+		} else {
+			m.Missed = append(m.Missed, s.card)
+		}
+		out[s.note] = m
 	}
 	for note, m := range out {
 		slices.Sort(m.Missed)
 		slices.Sort(m.Relearned)
 		out[note] = noteMiss{slices.Compact(m.Missed), slices.Compact(m.Relearned)}
 	}
-	return out, nil
+	return out
 }
 
 // deliveredCards are the features that reached implemented or done, epics out.

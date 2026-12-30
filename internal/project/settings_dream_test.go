@@ -2,6 +2,7 @@ package project
 
 import (
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -55,6 +56,29 @@ func TestDreamSettings_DeclaredAndRead(t *testing.T) {
 	}
 	if err := SetSetting(projDir, "dream.interval_days", ScopeProject, "0"); !errors.Is(err, ErrInvalidSettingValue) {
 		t.Fatalf("interval 0: %v, want ErrInvalidSettingValue", err)
+	}
+}
+
+// F-0801 crit. 12: class 2 of D-0010: on, of the integrations, anyone's to change.
+func TestDreamNotesDueSetting(t *testing.T) {
+	r := dreamSetting(t, "dream.notes_due")
+	if r.Group != "integrations" || r.Type != "int" || r.Default != int64(5) || r.HumanOnly || !strings.Contains(r.Description, "tokens") || !slices.Equal(r.Scopes, []string{ScopeProject, ScopeHost}) {
+		t.Fatalf("dream.notes_due = %+v; want group integrations, int, 5, open to agents, naming the token cost, project and host scoped", r)
+	}
+	projDir, _ := settingsFixture(t, "", "", false)
+	if n := DreamNotesDue(projDir); n != 5 {
+		t.Fatalf("default = %d, want 5", n)
+	}
+	for _, v := range []string{"0", "12"} {
+		if err := SetSetting(projDir, "dream.notes_due", ScopeProject, v); err != nil {
+			t.Fatal(err)
+		}
+		if n := DreamNotesDue(projDir); fmt.Sprint(n) != v {
+			t.Fatalf("read back %d, want %s", n, v)
+		}
+	}
+	if err := SetSetting(projDir, "dream.notes_due", ScopeProject, "-1"); !errors.Is(err, ErrInvalidSettingValue) {
+		t.Fatalf("-1: %v, want ErrInvalidSettingValue", err)
 	}
 }
 

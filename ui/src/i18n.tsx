@@ -63,6 +63,8 @@ const ptBR = {
     // F-0752: a página de lições de um componente.
     lessonsFrom: (n: number) => (n === 1 ? 'de 1 card' : `de ${n} cards`),
     lessonsDue: (c: string, n: number) => `A página de lições de ${c} pode ser refeita: ${n} cards entregues depois dela. Rode`,
+    // F-0801: as notas que esperam a passada curta.
+    notesDue: (n: number) => `${n === 1 ? 'Os cards mostraram 1 nota' : `Os cards mostraram ${n} notas`} no lugar errado desde a última revisão. Peça ao seu agente para rodar`,
     lessonsAdded: (n: number) => `Entram (${n})`,
     lessonsRemoved: (n: number) => `Saem (${n})`,
     lessonsChanged: (n: number) => `Mudam (${n})`,
@@ -1084,7 +1086,7 @@ const ptBR = {
       passes: 'Passadas do dreaming',
       none: 'Nenhuma passada no período.',
       cols: ['Data', 'Tipo', 'Versão do cerne', 'Lidas', 'Recebidas', 'Na fila', 'Descartadas', 'Decisão', 'Custo ponderado'],
-      types: { sessions: 'sessões', notes: 'notas', lessons: 'lições' } as Record<string, string>,
+      types: { sessions: 'sessões', notes: 'notas', notes_due: 'notas (curta)', lessons: 'lições' } as Record<string, string>,
       personal: (n: number) => `+${n} ${n === 1 ? 'pessoal' : 'pessoais'}`,
       // os motivos do descarte, pela chave que a coleta grava
       dropped: {
@@ -1120,6 +1122,7 @@ const ptBR = {
         'drops-a-context-that-helped': 'tiraria um contexto em que ajudou',
         'cards-not-read': 'respostas dos cards não lidas',
         'breaks-a-glossary-rule': 'quebraria uma regra do glossário',
+        'not-a-change-of-place': 'não muda o lugar da nota',
         'runbook-format': 'fora do formato de runbook',
         'fewer-than-3-steps': 'menos de 3 passos',
         'runbook-title-taken': 'título de um runbook ativo',
@@ -3412,6 +3415,9 @@ mergeDone: (id: string) => `Nota ${id} criada.`,
       'Days between dream passes': 'Dias entre passadas do dream',
       'With dream.enabled on, cerne next reminds you to run cerne dream when the last pass is older than this many days and the project has new sessions since.':
         'Com dream.enabled ligado, o cerne next lembra de rodar o cerne dream quando a última passada tem mais que esta quantidade de dias e o projeto tem sessões novas desde então.',
+      'Notes that wait for a review of their place': 'Notas à espera de revisão do lugar',
+      "With dream.enabled on, cerne next tells the agent to run cerne dream --notes --due once this many notes wait: the ones that, since their last review, two or more cards called noise (and more than they helped), or two or more missed or learned again. The review spends the agent's tokens, and a person accepts or rejects each change it proposes. cerne never runs it on its own. 0 turns the reminder off.":
+        'Com dream.enabled ligado, o cerne next diz ao agente para rodar o cerne dream --notes --due quando esta quantidade de notas espera: as que, desde a última revisão, dois cards ou mais chamaram de ruído (e mais do que ajudaram), ou de que dois ou mais sentiram falta ou reaprenderam. A revisão gasta tokens do agente, e uma pessoa aceita ou rejeita cada mudança que ela propõe. O cerne nunca a roda sozinho. 0 desliga o aviso.',
       'Notes per suggestion': 'Notas por sugestão',
       "The most notes a binding point (feature start, work start --ref, handoff take, a subagent's start) and the prompt reminder show, each with why it appeared. The rest stays one command away: cerne context <id>.":
         'O máximo de notas que um ponto de ligação (feature start, work start --ref, handoff take, início de um subagente) e o lembrete do prompt mostram, cada uma com o motivo. O resto fica a um comando: cerne context <id>.',
@@ -3502,6 +3508,7 @@ const en: Messages = {
     blocked: (n: number) => `${n} more cannot be accepted now.`,
     lessonsFrom: (n: number) => (n === 1 ? 'from 1 card' : `from ${n} cards`),
     lessonsDue: (c: string, n: number) => `The lessons page of ${c} can be redone: ${n} cards delivered since. Run`,
+    notesDue: (n: number) => `The cards showed ${n === 1 ? '1 note' : `${n} notes`} in the wrong place since the last review. Ask your agent to run`,
     lessonsAdded: (n: number) => `In (${n})`,
     lessonsRemoved: (n: number) => `Out (${n})`,
     lessonsChanged: (n: number) => `Changed (${n})`,
@@ -4515,7 +4522,7 @@ const en: Messages = {
       passes: 'Dreaming passes',
       none: 'No pass in the period.',
       cols: ['Date', 'Type', 'cerne version', 'Read', 'Received', 'Queued', 'Dropped', 'Decision', 'Weighted cost'],
-      types: { sessions: 'sessions', notes: 'notes', lessons: 'lessons' } as Record<string, string>,
+      types: { sessions: 'sessions', notes: 'notes', notes_due: 'notes (short)', lessons: 'lessons' } as Record<string, string>,
       personal: (n: number) => `+${n} personal`,
       dropped: {
         'unknown-kind': 'unknown kind',
@@ -4550,6 +4557,7 @@ const en: Messages = {
         'drops-a-context-that-helped': 'would drop a context where it helped',
         'cards-not-read': 'card answers not read',
         'breaks-a-glossary-rule': 'would break a glossary rule',
+        'not-a-change-of-place': 'not a change of place',
         'runbook-format': 'not in the runbook format',
         'fewer-than-3-steps': 'fewer than 3 steps',
         'runbook-title-taken': 'title of an active runbook',

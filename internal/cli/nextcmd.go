@@ -24,6 +24,7 @@ import (
 	"github.com/henriquesakata/cerne/internal/gitback"
 	"github.com/henriquesakata/cerne/internal/guide"
 	"github.com/henriquesakata/cerne/internal/lint"
+	"github.com/henriquesakata/cerne/internal/llm"
 	"github.com/henriquesakata/cerne/internal/materialize"
 	"github.com/henriquesakata/cerne/internal/project"
 	"github.com/henriquesakata/cerne/internal/store"
@@ -236,6 +237,25 @@ type nextCaveat struct {
 type nextLocalBackend struct {
 	Path    string `json:"path"`
 	Command string `json:"command"`
+}
+
+// dreamReminders is what the dreaming has to read. on is dream.enabled.
+func dreamReminders(ctx projCtx, on bool, events []domain.Event) []string {
+	if !on {
+		return nil
+	}
+	var out []string
+	// F-0618: sessions piled up since the last pass; file times only.
+	if app.DreamDue(ctx.projDir, filepath.Dir(ctx.repoDir), on, project.DreamIntervalDays(ctx.projDir), events, cost.ClaudeRoots(), time.Now()) {
+		out = append(out, "The project has sessions that no dream pass has read: run 'cerne dream' to look for what repeats across them.")
+	}
+	// F-0801: notes in the wrong place, only where the pass that moves them runs.
+	if limit := project.DreamNotesDue(ctx.projDir); limit > 0 && dreamNotesRunIn(llm.ResolveMode(ctx.cfg.LLM.Mode)) {
+		if n, err := app.NotesDue(ctx.repoDir); err == nil && n >= limit {
+			out = append(out, fmt.Sprintf("The cards showed %d notes in the wrong place since their last review: run '%s' to propose where each should show up. It reads only those notes and spends tokens; a person accepts each change.", n, dreamPassCommand(true)))
+		}
+	}
+	return out
 }
 
 // runNext consolidates `status --active` and `lint` into one agent-facing work
@@ -456,10 +476,9 @@ func runNext(cmd *cobra.Command, dir string, asJSON, all bool) error {
 		spoke = true
 		fmt.Fprintln(out, docsTrackedLine)
 	}
-	// F-0618: sessions piled up since the last pass; file times only.
-	if dreamOn && app.DreamDue(ctx.projDir, filepath.Dir(ctx.repoDir), dreamOn, project.DreamIntervalDays(ctx.projDir), events, cost.ClaudeRoots(), time.Now()) {
+	for _, line := range dreamReminders(ctx, dreamOn, events) {
 		spoke = true
-		fmt.Fprintln(out, "The project has sessions that no dream pass has read: run 'cerne dream' to look for what repeats across them.")
+		fmt.Fprintln(out, line)
 	}
 	if spoke {
 		fmt.Fprintln(out)

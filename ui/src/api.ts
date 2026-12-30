@@ -3394,6 +3394,14 @@ export async function fetchDreamDecided(): Promise<DreamProposal[]> {
   return ((await r.json()) as Pick<DreamQueue, 'proposals'>).proposals
 }
 
+// fetchDreamDue lê quantas notas esperam a passada curta (F-0801): só a tela
+// Dreaming pede.
+export async function fetchDreamDue(): Promise<number> {
+  const r = await fetch(`${base()}/dream/due`)
+  if (!r.ok) throw new Error(await errorMessage(r))
+  return ((await r.json()) as { waiting: number }).waiting
+}
+
 // DreamDecision é o que aceitar devolve: o id da nota feita ou mudada, o diff de
 // uma instrução e a pasta da memória do agente numa proposta pessoal.
 export interface DreamDecision {

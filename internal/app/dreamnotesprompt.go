@@ -14,13 +14,14 @@ import (
 type dreamNoteData struct {
 	use      map[string]DeliveryStat
 	critic   map[string]int // times each note went to a critic (F-0780)
-	since    time.Time // when this machine started to count; zero when it never did
+	since    time.Time      // when this machine started to count; zero when it never did
 	files    map[string][]string
 	filesErr error
 	decided  map[string][]store.DreamProposal
 	cards    map[string]NoteCards // what the cards answered (F-0730)
 	misses   map[string]noteMiss  // F-0748
 	checks   map[string]dreamCheckCard
+	place    map[string][]string // the short pass's own lines (F-0801)
 }
 
 // useLines is the use of a note on this machine, as the review reads it: what
@@ -55,7 +56,7 @@ func renderDreamNote(n store.Note, text string, d dreamNoteData) string {
 	if c, ok := d.cards[n.ID]; ok {
 		fmt.Fprintf(&b, "Cards: %s\n", RedactSecrets(oneLine(c.Line())))
 	}
-	for _, line := range missLines(d.misses[n.ID].Missed, d.misses[n.ID].Relearned) {
+	for _, line := range append(missLines(d.misses[n.ID].Missed, d.misses[n.ID].Relearned), d.place[n.ID]...) {
 		b.WriteString(line + "\n")
 	}
 	switch c := d.checks[n.ID]; {
@@ -126,15 +127,30 @@ In doubt, keep it: a good note that leaves costs more than a useless one that st
 // dreamCardsCriterion is how to read the Cards lines (F-0730 crit. 2, 6): noise
 // only says where to look first, and never takes a note out.
 func dreamCardsCriterion(unread bool) string {
-	read := "- A \"Cards:\" line says what the delivered cards answered about the note: on how many it helped and on how many it was noise, with their ids, then the same counts for each context it was shown in. A card that was shown the note in two contexts counts once in the first numbers and in both contexts. A note without the line was not answered by any card.\n"
-	if unread {
-		read = "- The cards' answers were not read (the event log did not open): no note has a \"Cards:\" line, which says nothing about them.\n"
-	}
-	return read + `- Noise in a context means the note showed up where it did not serve, not that it is wrong.
+	return dreamCardsRead(unread) + `- Noise in a context means the note showed up where it did not serve, not that it is wrong.
 - A note that was noise in several contexts and never helped is one of the first to check: start there, and ask it the same two questions.
 - Noise is never a reason nor a proof for a note to leave.
 `
 }
+
+// dreamCardsRead says what a "Cards:" line holds, or that none was read.
+func dreamCardsRead(unread bool) string {
+	read := "- A \"Cards:\" line says what the delivered cards answered about the note: on how many it helped and on how many it was noise, with their ids, then the same counts for each context it was shown in. A card that was shown the note in two contexts counts once in the first numbers and in both contexts. A note without the line was not answered by any card.\n"
+	if unread {
+		read = "- The cards' answers were not read (the event log did not open): no note has a \"Cards:\" line, which says nothing about them.\n"
+	}
+	return read
+}
+
+// dreamTriggerAnswer is the "trigger" kind, of the whole pass and of the short
+// one (F-0732, F-0801).
+const dreamTriggerAnswer = `- trigger: the note is right and shows up in the wrong place, or does not say when it holds. The text does not change. Propose it for a note with noise in its "Cards:" line (it was noise in one context and helps, or should, in another), and, with "when", for a note with "Triggers: (none)", one with a "Missed on:" line or one with a "Learned again by:" line: say in "reason" what shows it. Give "when" (the whole new list of conditions), "components" (the whole new list), or both: leave a key out when that list stays, [] clears it. A note without noise takes "when" alone or with "components". The conditions, to choose by what the one who needs the note is doing:
+  - edit:<path> (an exact versioned file, or <dir>/**): whoever changes those files needs it;
+  - bash:<words> (the first words of a shell command, as "bash:git tag"): whoever runs that command needs it;
+  - always: a rule of every card, whatever its subject. Rare: it costs every task;
+  - subject: only who looks for its subject needs it, with no command or file that calls for it. It takes no other condition.
+  When the note has "Gist: (none)", give also "gist": the one line an agent reads when the note shows up, what to do or avoid, 160 characters at most. A component is one the project already uses. Never drop a context where the note helped: cerne refuses the proposal.
+`
 
 const dreamNotesAnswer = `Kinds of proposal (field "kind"), with "target" the N- id it changes and "reason" why, in a sentence, for the person who decides:
 - retire: the note leaves. "why" is one of:
@@ -143,13 +159,7 @@ const dreamNotesAnswer = `Kinds of proposal (field "kind"), with "target" the N-
   - "duplicate": another active note says the same. "proof" names the one that stays: {"note": "N-0002"}. It cannot leave in this same answer.
 - merge: two or more notes become one. "target" is their ids separated by commas. "proof" quotes each of them.
 - supersede: the note gets shorter, or loses what is not worth keeping. No proof is needed: the person compares both texts.
-- trigger: the note is right and shows up in the wrong place, or does not say when it holds. The text does not change. Propose it for a note with noise in its "Cards:" line (it was noise in one context and helps, or should, in another), and, with "when", for a note with "Triggers: (none)", one with a "Missed on:" line or one with a "Learned again by:" line: say in "reason" what shows it. Give "when" (the whole new list of conditions), "components" (the whole new list), or both: leave a key out when that list stays, [] clears it. A note without noise takes "when" alone or with "components". The conditions, to choose by what the one who needs the note is doing:
-  - edit:<path> (an exact versioned file, or <dir>/**): whoever changes those files needs it;
-  - bash:<words> (the first words of a shell command, as "bash:git tag"): whoever runs that command needs it;
-  - always: a rule of every card, whatever its subject. Rare: it costs every task;
-  - subject: only who looks for its subject needs it, with no command or file that calls for it. It takes no other condition.
-  When the note has "Gist: (none)", give also "gist": the one line an agent reads when the note shows up, what to do or avoid, 160 characters at most. A component is one the project already uses. Never drop a context where the note helped: cerne refuses the proposal.
-- runbook: the note is a procedure, something someone executes from start to end. "title" and "text" are the runbook, "removed" lists what the note said and the runbook does not. When the note only is the procedure, it leaves and points at the runbook. When it mixes a decision, a reason or a trap with the procedure, give also "keeps" (the whole new body of the note, without the steps) and "gist": the note gets shorter and points at the runbook. The runbook does not show up when a file is edited, as the triggers of a note do.
+` + dreamTriggerAnswer + `- runbook: the note is a procedure, something someone executes from start to end. "title" and "text" are the runbook, "removed" lists what the note said and the runbook does not. When the note only is the procedure, it leaves and points at the runbook. When it mixes a decision, a reason or a trap with the procedure, give also "keeps" (the whole new body of the note, without the steps) and "gist": the note gets shorter and points at the runbook. The runbook does not show up when a file is edited, as the triggers of a note do.
 merge and supersede also need "text" (the whole new body, in markdown), "gist" (the one line an agent needs when the note shows up: what to do or avoid, 160 characters at most) and "removed" (a list with each thing the old text said and the new one does not; [] when nothing left). "title" is optional. The new note inherits the triggers, the components and the links.
 
 cerne checks every quote before a person sees the proposal, and drops the ones that fail:

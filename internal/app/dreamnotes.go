@@ -39,6 +39,32 @@ type DreamNotesPass struct {
 	// The instruction files the request showed (F-0735): the only ones a side of
 	// a "conflict" proposal may be.
 	Instructions []string `json:"instructions,omitempty"`
+	// The notes of each part (F-0801), so that a collection says which were read.
+	PartNotes [][]string `json:"part_notes,omitempty"`
+	// Due: the short pass, over the notes in the wrong place alone (F-0801).
+	Due bool `json:"due,omitempty"`
+	// Collected: every part was, so the pass has no more cost to come.
+	Collected bool `json:"collected,omitempty"`
+}
+
+// read is the notes of the answered parts, in order. A pass an older cerne
+// wrote does not say which were in each: all of them, once every part has an
+// answer, else none.
+func (p DreamNotesPass) read(answered []int) []string {
+	if p.PartNotes == nil {
+		if len(answered) < p.Parts {
+			return nil
+		}
+		return slices.Sorted(maps.Keys(p.Hashes))
+	}
+	var out []string
+	for _, i := range answered {
+		if i >= 1 && i <= len(p.PartNotes) {
+			out = append(out, p.PartNotes[i-1]...)
+		}
+	}
+	slices.Sort(out)
+	return out
 }
 
 // dreamNotesPartChars is the most characters of notes one part of the request
@@ -49,7 +75,14 @@ const dreamNotesPartChars = 100_000
 // names; it says how many there are.
 const dreamNotesFilesMax = 30
 
-const dreamNotesPassFile = "notes-pass.json"
+// dreamNotesPassFile is where a pass is kept: the short one has its own, so
+// neither takes the place of the other (F-0801).
+func dreamNotesPassFile(due bool) string {
+	if due {
+		return "due-pass.json"
+	}
+	return "notes-pass.json"
+}
 
 // SaveDreamNotesPass keeps the pass in dir, beside the request it wrote and the
 // answers to it: each worktree of the project has its own.
@@ -58,14 +91,15 @@ func SaveDreamNotesPass(dir string, pass DreamNotesPass) error {
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(filepath.Join(dir, dreamNotesPassFile), data, 0o600)
+	return os.WriteFile(filepath.Join(dir, dreamNotesPassFile(pass.Due)), data, 0o600)
 }
 
-// LoadDreamNotesPass reads the pass SaveDreamNotesPass kept; ErrNoDreamPass
-// when there is none.
-func LoadDreamNotesPass(dir string) (DreamNotesPass, error) {
+// LoadDreamNotesPass reads the pass SaveDreamNotesPass kept, the short one when
+// due; ErrNoDreamPass when there is none.
+func LoadDreamNotesPass(dir string, due bool) (DreamNotesPass, error) {
 	var pass DreamNotesPass
-	data, err := os.ReadFile(filepath.Join(dir, dreamNotesPassFile))
+	file := dreamNotesPassFile(due)
+	data, err := os.ReadFile(filepath.Join(dir, file))
 	if errors.Is(err, fs.ErrNotExist) {
 		return pass, ErrNoDreamPass
 	}
@@ -73,7 +107,7 @@ func LoadDreamNotesPass(dir string) (DreamNotesPass, error) {
 		return pass, err
 	}
 	if err := json.Unmarshal(data, &pass); err != nil {
-		return pass, fmt.Errorf("%s: %w", dreamNotesPassFile, err)
+		return pass, fmt.Errorf("%s: %w", file, err)
 	}
 	return pass, nil
 }
@@ -264,47 +298,69 @@ func dreamNoteParts(notes []dreamNoteBlock, limit int) [][]dreamNoteBlock {
 	return parts
 }
 
+// newDreamNotesPass is the pass over notes, with each one's mark and place.
+func newDreamNotesPass(repoDir string, notes []store.Note, now time.Time) (DreamNotesPass, error) {
+	pass := DreamNotesPass{At: now.UTC(), Hashes: map[string]string{}, When: map[string][]string{}, Components: map[string][]string{}}
+	for _, n := range notes {
+		h, err := store.ReviewContentHash(repoDir, "note", n.ID)
+		if err != nil {
+			return pass, err
+		}
+		pass.Hashes[n.ID], pass.When[n.ID], pass.Components[n.ID] = h, n.When, n.Components
+	}
+	return pass, nil
+}
+
+// dreamNoteBlocks is notes as the request shows them. d comes with what only
+// the caller knows and leaves with the rest; a non-nil cardsErr says the
+// answers of the cards were not read.
+func dreamNoteBlocks(repoDir, projDir, cacheDir string, notes []store.Note, hashes map[string]string, d dreamNoteData) (blocks []dreamNoteBlock, cardsErr, err error) {
+	queue, err := store.LoadDreamProposals(repoDir)
+	if err != nil {
+		return nil, nil, err
+	}
+	d.use, d.critic, d.since = NoteDeliveries(cacheDir), CriticDeliveries(cacheDir), NoteDeliveriesSince(cacheDir)
+	d.decided = dreamNotesDecided(repoDir, projDir, queue, hashes)
+	d.checks, _ = dreamCheckCards(repoDir) // unread: the ingestion holds every note
+	d.files, d.filesErr = noteCitations(projDir, slices.Sorted(maps.Keys(hashes)))
+	d.cards, cardsErr = noteCardCounts(repoDir) // unread: the request says so (N-0021)
+	for _, n := range notes {
+		text, err := dreamNoteText(repoDir, n.ID)
+		if err != nil {
+			return nil, nil, err
+		}
+		b := renderDreamNote(n, text, d)
+		blocks = append(blocks, dreamNoteBlock{note: n, block: b, size: utf8.RuneCountInString(b)})
+	}
+	return blocks, cardsErr, nil
+}
+
+func dreamBlockIDs(blocks []dreamNoteBlock) []string {
+	var ids []string
+	for _, b := range blocks {
+		ids = append(ids, b.note.ID)
+	}
+	return ids
+}
+
 // BuildDreamNotes writes the request of a pass over the notes (F-0724): every
 // active note once, whole, with its use on this machine and the files that cite
 // it, in as many parts as they need. file is the path of a part's request
 // ("md") or answer ("json"). Nothing is written and no session is read.
 func BuildDreamNotes(repoDir, projDir, cacheDir, focus string, file func(part int, ext string) string, now time.Time, instr ...lint.InstructionFile) (DreamNotesPass, []string, error) {
-	pass := DreamNotesPass{At: now.UTC(), Hashes: map[string]string{}, When: map[string][]string{}, Components: map[string][]string{}}
 	all, err := store.LoadAllNotes(repoDir)
 	if err != nil {
-		return pass, nil, err
+		return DreamNotesPass{}, nil, err
 	}
-	var active []store.Note
-	var ids []string
-	for _, n := range all {
-		if n.State == domain.NoteActive {
-			active, ids = append(active, n), append(ids, n.ID)
-			pass.When[n.ID], pass.Components[n.ID] = n.When, n.Components
-		}
-	}
-	for _, id := range ids {
-		if pass.Hashes[id], err = store.ReviewContentHash(repoDir, "note", id); err != nil {
-			return pass, nil, err
-		}
-	}
-	queue, err := store.LoadDreamProposals(repoDir)
+	active := slices.DeleteFunc(slices.Clone(all), func(n store.Note) bool { return n.State != domain.NoteActive })
+	pass, err := newDreamNotesPass(repoDir, active, now)
 	if err != nil {
 		return pass, nil, err
 	}
-	d := dreamNoteData{use: NoteDeliveries(cacheDir), critic: CriticDeliveries(cacheDir), since: NoteDeliveriesSince(cacheDir), decided: dreamNotesDecided(repoDir, projDir, queue, pass.Hashes)}
-	d.checks, _ = dreamCheckCards(repoDir) // unread: the ingestion holds every note
-	d.files, d.filesErr = noteCitations(projDir, ids)
-	var cardsErr error
-	d.cards, cardsErr = noteCardCounts(repoDir) // unread: the request says so (N-0021)
-	d.misses, _ = noteMisses(repoDir, cacheDir) // unread: the ingestion drops the proposals
-	blocks := make([]dreamNoteBlock, 0, len(active))
-	for _, n := range active {
-		text, err := dreamNoteText(repoDir, n.ID)
-		if err != nil {
-			return pass, nil, err
-		}
-		b := renderDreamNote(n, text, d)
-		blocks = append(blocks, dreamNoteBlock{note: n, block: b, size: utf8.RuneCountInString(b)})
+	misses, _ := noteMisses(repoDir, cacheDir) // unread: the ingestion drops the proposals
+	blocks, cardsErr, err := dreamNoteBlocks(repoDir, projDir, cacheDir, active, pass.Hashes, dreamNoteData{misses: misses})
+	if err != nil {
+		return pass, nil, err
 	}
 	use, err := ComponentUsage(repoDir)
 	if err != nil {
@@ -317,6 +373,9 @@ func BuildDreamNotes(repoDir, projDir, cacheDir, focus string, file func(part in
 	pass.Instructions = shown
 	parts := dreamNoteParts(blocks, dreamNotesPartChars)
 	pass.Parts = len(parts)
+	for _, part := range parts {
+		pass.PartNotes = append(pass.PartNotes, dreamBlockIDs(part))
+	}
 	return pass, dreamNotesPrompts(store.DocsLanguage(repoDir), parts, cardsErr != nil, project.FeaturesEnabled(projDir), slices.Sorted(maps.Keys(use)), DreamRunbookLines(repoDir), sources, focus, file), nil
 }
 

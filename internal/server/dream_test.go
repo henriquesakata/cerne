@@ -15,6 +15,7 @@ import (
 	"github.com/henriquesakata/cerne/internal/app"
 	"github.com/henriquesakata/cerne/internal/domain"
 	"github.com/henriquesakata/cerne/internal/gitback"
+	"github.com/henriquesakata/cerne/internal/project"
 	"github.com/henriquesakata/cerne/internal/store"
 )
 
@@ -566,4 +567,40 @@ func TestFeatureDetail_CreatedByTheDreaming(t *testing.T) {
 			t.Error("the detail is local only: another computer would not see the origin")
 		}
 	}
+}
+
+// F-0801 crit. 15: the count of the notes that wait has a route of its own, and
+// is 0 with the dreaming off.
+func TestDreamRoutes_NotesDue(t *testing.T) {
+	h, repoDir, projDir, _ := dreamServer(t)
+	waiting := func(want int) {
+		t.Helper()
+		var got struct{ Waiting *int }
+		if rec := doJSON(t, h, http.MethodGet, "/api/dream/due", "", &got); rec.Code != http.StatusOK || got.Waiting == nil || *got.Waiting != want {
+			t.Fatalf("GET = %d %s; want %d waiting", rec.Code, rec.Body, want)
+		}
+	}
+	n, err := app.CreateNote(repoDir, projDir, "Whales sing in the deep", "body", nil, nil, nil, nil, "", nil, true, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(projDir, ".cernerc"), []byte("project_id = \"p\"\nbackend = \"/srv/p.git\"\n[dream]\nenabled = true\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	waiting(0)
+	if err := app.MutateAndSnapshot(repoDir, projDir, func() (string, error) {
+		for _, card := range []string{"F-0901", "F-0902"} {
+			if err := store.AppendEvent(repoDir, domain.NewEvent(card, "feature.note_feedback", map[string]string{"noise": n.ID, "contexts": "{}"}, "human")); err != nil {
+				return "", err
+			}
+		}
+		return "cerne: answers", nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	waiting(1)
+	if err := project.SetSetting(projDir, "dream.enabled", project.ScopeProject, "false"); err != nil {
+		t.Fatal(err)
+	}
+	waiting(0)
 }

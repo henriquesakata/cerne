@@ -440,6 +440,11 @@ var settingsRegistry = []Setting{
 		Description: "The most notes a binding point (feature start, work start --ref, handoff take, a subagent's start) and the prompt reminder show, each with why it appeared. The rest stays one command away: cerne context <id>.",
 	},
 	{
+		ID: "dream.notes_due", Group: "integrations", Title: "Notes that wait for a review of their place", Type: "int", Default: int64(5), AllowZero: true,
+		Scopes:      []string{ScopeProject, ScopeHost},
+		Description: "With dream.enabled on, cerne next tells the agent to run cerne dream --notes --due once this many notes wait: the ones that, since their last review, two or more cards called noise (and more than they helped), or two or more missed or learned again. The review spends the agent's tokens, and a person accepts or rejects each change it proposes. cerne never runs it on its own. 0 turns the reminder off.",
+	},
+	{
 		ID: "hooks.research_reminder", Group: "integrations", Title: "Research reminder", Type: "bool", Default: true,
 		Scopes:      []string{ScopeProject, ScopeHost},
 		Description: "On reminds the agent, at the end of a Claude Code turn with 3 or more web searches or fetches and no research recorded, to record it with cerne research new, once per session. Off drops only that reminder; the rest of the stop check stays.",
@@ -1300,6 +1305,17 @@ func DreamIntervalDays(projDir string) int {
 		}
 	}
 	return 7
+}
+
+// DreamNotesDue is dream.notes_due: how many notes wait before cerne next says
+// so (F-0801); 0 never.
+func DreamNotesDue(projDir string) int {
+	for _, s := range ResolveSettings(projDir).Settings {
+		if n, ok := s.Value.(int64); ok && s.ID == "dream.notes_due" {
+			return int(n)
+		}
+	}
+	return 5
 }
 
 // DreamReviewFeedback is dream.review_feedback: whether the pass also reads

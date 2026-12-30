@@ -23,7 +23,7 @@ func conflictQueued(t *testing.T, a, b string) (repo, proj, cache string) {
 	repo, proj, cache, pass := conflictFixture(t)
 	quotes := map[string]string{"N-0001": conflictN1, "N-0002": conflictN2, "D-0001": conflictD, "CLAUDE.md": conflictClaud}
 	raw := conflictRaw(t, side(a, quotes[a], "New words from "+a+"."), side(b, quotes[b], "New words from "+b+"."))
-	got, err := IngestDreamNotes(repo, proj, pass, 1, rawNotes(t, raw), DreamRun{}, time.Now())
+	got, err := IngestDreamNotes(repo, proj, pass, []int{1}, rawNotes(t, raw), DreamRun{}, time.Now())
 	if err != nil || len(got.Queued) != 1 {
 		t.Fatalf("%+v %v", got, err)
 	}
@@ -189,7 +189,7 @@ func TestDreamResultOf_Conflicts(t *testing.T) {
 	raw = raw[:len(raw)-1] + "," + conflictRaw(t, n1, file)[1:]
 	raw = raw[:len(raw)-1] + "," + conflictRaw(t, n2, dec)[1:]
 	since := time.Now().Add(-time.Hour)
-	if got, err := IngestDreamNotes(repo, proj, pass, 1, rawNotes(t, raw), DreamRun{}, time.Now()); err != nil || len(got.Queued) != 3 {
+	if got, err := IngestDreamNotes(repo, proj, pass, []int{1}, rawNotes(t, raw), DreamRun{}, time.Now()); err != nil || len(got.Queued) != 3 {
 		t.Fatalf("%+v %v", got, err)
 	}
 	result := func() DreamResult {
@@ -329,7 +329,7 @@ func TestFilterDreamNotes_ConflictQuotePassages(t *testing.T) {
 		t.Errorf("a file's quote with two passages: %v", dropped)
 	}
 	// queued, it is not stale: a person can answer it
-	got, err := IngestDreamNotes(repo, proj, pass, 1, rawNotes(t, conflictRaw(t, side("N-0001", a+" […] "+b, "Say Tuesdays there."), file)), DreamRun{}, time.Now())
+	got, err := IngestDreamNotes(repo, proj, pass, []int{1}, rawNotes(t, conflictRaw(t, side("N-0001", a+" […] "+b, "Say Tuesdays there."), file)), DreamRun{}, time.Now())
 	if err != nil || len(got.Queued) != 1 {
 		t.Fatalf("%+v %v", got, err)
 	}

@@ -49,6 +49,13 @@ describe('Uso dos agentes — bloco Dreaming', () => {
     for (const want of ['notas', '172', '36 abertas', 'não medido']) expect(notes).toContain(want)
   })
 
+  // F-0801 crit. 16
+  it('diz qual das duas revisões das notas foi', () => {
+    render(<DreamBlock dream={{ ...report, passes: [pass({ type: 'notes_due', read: 12, dropped: { 'not-a-change-of-place': 2 } })] }} />)
+    const [short] = rows('Passadas do dreaming')
+    for (const want of ['notas (curta)', '12', 'não muda o lugar da nota: 2']) expect(short).toContain(want)
+  })
+
   // F-0731 crit. 8
   it('a taxa de aceite só aparece com 5 decididas, e os motivos escritos aparecem', () => {
     render(<DreamBlock dream={report} />)

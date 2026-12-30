@@ -33,13 +33,11 @@ internal/app/draftbase.go - judgeDraft 72
 internal/app/dream.go - IngestDream 75
 internal/app/dream.go - checkDreamProposal 83
 internal/app/dreamcheck.go - acceptDreamCheck 77
-internal/app/dreamcondition.go - noteMisses 74
 internal/app/dreamconflict.go dreamNotesCheck conflict 88
 internal/app/dreamdecide.go - acceptDream 167
 internal/app/dreamdecide.go - acceptDreamEachCase 67
 internal/app/dreamnotesfilter.go - FilterDreamNotes 72
-internal/app/dreamnotesfilter.go - IngestDreamNotes 68
-internal/app/dreamnotesfilter.go dreamNotesCheck proposal 94
+internal/app/dreamnotesfilter.go dreamNotesCheck proposal 75
 internal/app/dreamnotesprompt.go - dreamNotesPrompts 61
 internal/app/dreamprompt.go - BuildDreamPrompt 71
 internal/app/dreamruns.go - DreamPasses 71
@@ -116,7 +114,6 @@ internal/cli/democmd.go - runDemo 214
 internal/cli/dreamcmd.go - newDreamPendingCmd 77
 internal/cli/dreamcmd.go - runDream 147
 internal/cli/dreamlessonscmd.go - runDreamLessons 68
-internal/cli/dreamnotescmd.go - ingestDreamNotes 64
 internal/cli/dreamnotescmd.go - printDreamConflict 73
 internal/cli/dreamnotescmd.go - printDreamNote 171
 internal/cli/featurelistcmd.go - runFeatureList 104
@@ -143,7 +140,7 @@ internal/cli/learningscmd.go - runFeatureLearnings 70
 internal/cli/linkscmd.go - runLinksSuggest 114
 internal/cli/lintcmd.go - runLint 167
 internal/cli/mcpcmd.go - newMCPCmd 85
-internal/cli/nextcmd.go - runNext 378
+internal/cli/nextcmd.go - runNext 377
 internal/cli/nextdoses.go - doseCommand 125
 internal/cli/notecheckcmd.go - newNoteCheckCmd 70
 internal/cli/notecmd.go - runNoteList 129
@@ -261,7 +258,7 @@ internal/server/chat.go - handleChat 178
 internal/server/chat.go - handleChatRegister 80
 internal/server/chattools.go - decodeTyped 62
 internal/server/roast.go - handleRoast 102
-internal/server/routes.go - dataRoutes 401
+internal/server/routes.go - dataRoutes 400
 internal/server/server.go - handleFeatureDetail 135
 internal/server/server.go - handleGenerateDiagram 80
 internal/server/server.go - handleState 62

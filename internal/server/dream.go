@@ -8,6 +8,7 @@ import (
 
 	"github.com/henriquesakata/cerne/internal/app"
 	"github.com/henriquesakata/cerne/internal/harness"
+	"github.com/henriquesakata/cerne/internal/project"
 )
 
 // The dream routes (F-0618) are local-ui only: they read this machine's
@@ -33,7 +34,7 @@ func handleDreamList(w http.ResponseWriter, repoDir, projDir string) {
 // handleDreamDecided is GET /api/dream/decided: {"proposals"}, the accepted
 // and the rejected ones, the newest decision first (F-0738). It is apart from
 // the open ones because every screen reads those.
-func handleDreamDecided(w http.ResponseWriter, repoDir string) {
+func handleDreamDecided(w http.ResponseWriter, _ *http.Request, repoDir, _, _ string) {
 	views, err := app.DreamDecidedViews(repoDir, filepath.Dir(repoDir))
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, errorBody(err.Error()))
@@ -43,6 +44,21 @@ func handleDreamDecided(w http.ResponseWriter, repoDir string) {
 		views = []app.DreamView{}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"proposals": views})
+}
+
+// handleDreamDue is GET /api/dream/due: {"waiting"}, how many notes wait for
+// the short pass, by the count of cerne next (F-0801); 0 with dream.enabled
+// off. It is apart from the open proposals because every screen reads those.
+func handleDreamDue(w http.ResponseWriter, _ *http.Request, repoDir, projDir, _ string) {
+	n := 0
+	if on, _ := project.DreamEnabled(projDir); on {
+		var err error
+		if n, err = app.NotesDue(repoDir); err != nil {
+			writeJSON(w, http.StatusInternalServerError, errorBody(err.Error()))
+			return
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]int{"waiting": n})
 }
 
 // dreamDecisionStatus maps a refusal to its HTTP status.
