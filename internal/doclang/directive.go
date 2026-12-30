@@ -90,7 +90,6 @@ func Reply(l Lang) string {
 // prose inside a form it was told to copy exactly.
 type Prose struct {
 	Method, Exit, BarExample, Alternative string // the Gauntlet header values and the filled bar example
-	Parallel                              string // the mark of a task that does not depend on the previous ones
 	Severities, NoFindings                string // the roast severity set and the empty-report sentence
 	WhereIs, HowToAdjust, SourcesRead     string // the three headings of a codex live-query answer
 	LevelLine, OriginExample              string // the Level metadata line and the Origin example of a spec
@@ -105,7 +104,6 @@ var proseForms = map[Lang]Prose{
 		Exit:           "vencer ou empatar; derrota abre nova rodada; parar perdendo só por encerramento humano registrado",
 		BarExample:     "modo spec do Kiro — kiro.dev/docs/specs; mesma classe: conduzir humano até spec completa",
 		Alternative:    "<teste/benchmark/invariante>",
-		Parallel:       "[paralela]",
 		Severities:     "[alta|média|baixa]",
 		NoFindings:     "sem achados relevantes",
 		WhereIs:        "Onde está",
@@ -124,7 +122,6 @@ var proseForms = map[Lang]Prose{
 		Exit:           "win or tie; a loss opens a new round; stopping while losing only by a recorded human closure",
 		BarExample:     "Kiro's spec mode — kiro.dev/docs/specs; same class: guide a human to a complete spec",
 		Alternative:    "<test/benchmark/invariant>",
-		Parallel:       "[parallel]",
 		Severities:     "[high|medium|low]",
 		NoFindings:     "no relevant findings",
 		WhereIs:        "Where it is",

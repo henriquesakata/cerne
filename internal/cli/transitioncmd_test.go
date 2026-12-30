@@ -205,7 +205,7 @@ func TestApproveScaffoldsPlanStub(t *testing.T) {
 	if err != nil {
 		t.Fatalf("approve should scaffold plan.md: %v", err)
 	}
-	for _, want := range []string{"## Estratégia", "## Sequência de tarefas", "## Definição de pronto"} {
+	for _, want := range []string{"## Regras que valem aqui", "## Armadilhas", "## Ordem"} {
 		if !strings.Contains(string(data), want) {
 			t.Fatalf("scaffolded plan missing section %q:\n%s", want, data)
 		}

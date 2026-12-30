@@ -5,9 +5,9 @@ import (
 	"testing"
 )
 
-// F-0779 crit. 13: the end-of-turn reminder sends nobody to a plan the card
-// does not have.
-func TestStopReminderNamesThePlanOnlyWhenThereIsOne(t *testing.T) {
+// F-0779 crit. 13; F-0803 crit. 12: the end-of-turn reminder sends nobody to
+// the plan, with a plan written or not.
+func TestStopReminderNamesNoPlan(t *testing.T) {
 	projDir, _, repoDir := setupProject(t)
 	light := startCard(t, projDir, repoDir, "Alfa ajusta rótulo", 1, "leve", waivedBarLine)
 	std := startCard(t, projDir, repoDir, "Bravo muda contrato", 2, "padrão", namedBarLines)
@@ -18,7 +18,7 @@ func TestStopReminderNamesThePlanOnlyWhenThereIsOne(t *testing.T) {
 	if out, err := execCerne(t, "bug", "new", "Salvar quebra", "--context", "O salvar falha", "--level", "padrão", "--dir", projDir); err != nil {
 		t.Fatalf("bug new: %v\n%s", err, out)
 	}
-	for id, names := range map[string]bool{light: false, parent: false, "T-0001": false, "B-0001": false, std: true} {
+	for id, names := range map[string]bool{light: false, parent: false, "T-0001": false, "B-0001": false, std: false} {
 		item, err := unsentResultItem(repoDir, id)
 		if err != nil {
 			t.Fatal(err)
