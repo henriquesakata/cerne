@@ -143,7 +143,7 @@ func BackfillRoles(in Inputs, since time.Time) (Backfill, error) {
 		if err != nil {
 			return out, err
 		}
-		pullBack(bySess[sess], ticks)
+		att.pullBack(bySess[sess], ticks)
 		spawn := spawnTimes(msgs)
 		for _, m := range msgs {
 			if m.agent == "" || m.class == "" || (m.key != "" && seen[m.key]) {
@@ -171,7 +171,7 @@ func BackfillRoles(in Inputs, since time.Time) (Backfill, error) {
 			case !b.Retro:
 				// The parent's main bind moving while the subagent runs (a
 				// TL rebinding with a judge in flight) puts it on two entities.
-				if e, ok := mainAt(bySess[sess], m.ts); ok {
+				if e, ok := mainAt(bySess[sess], m.agent, m.ts); ok {
 					g.entities[att.res.resolve(e)] = true
 				}
 			}
@@ -267,11 +267,11 @@ func BackfillRoles(in Inputs, since time.Time) (Backfill, error) {
 	return out, nil
 }
 
-// mainAt is the entity of the last main-thread bind at or before ts.
-func mainAt(binds []Bind, ts time.Time) (string, bool) {
+// mainAt is the entity of the last main-thread bind in force for agent at ts.
+func mainAt(binds []Bind, agent string, ts time.Time) (string, bool) {
 	id := ""
 	for _, b := range binds {
-		if b.Agent == "" && !b.Retro && !b.start().After(ts) {
+		if b.Agent == "" && !b.Retro && !b.start(agent).After(ts) {
 			id = b.Entity
 		}
 	}
