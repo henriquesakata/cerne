@@ -18,7 +18,6 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
   One that helped a delivered card that got it by that component still comes,
   and `--all` holds none back. `cerne feature start`, `cerne work start --ref`,
   `cerne handoff take` and a subagent's start follow the same rule.
-
 - `cerne context` fills its five notes chosen by content first with the ones
   that served delivered cards like this one: cards whose title and problem share
   words with it, and that cite the note or answered that it helped. The line
