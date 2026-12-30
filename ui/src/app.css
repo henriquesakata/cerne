@@ -5159,7 +5159,7 @@ button.vault-twist:hover { color: var(--fg); background: var(--surface-3); }
 .usage-scroll { overflow-x: auto; }
 @media (max-width: 720px) { .usage-block .usage-skills th.usage-num { white-space: normal; } }
 /* F-0805: a row header reads as a cell, not as a column header. */
-.usage-block .manage-table tbody th { font: inherit; color: inherit; text-align: left; white-space: nowrap; border-bottom: 0; padding: 0.35rem 0.5rem; }
+.usage-block .manage-table tbody th { padding: 0.45rem 0.5rem; border-bottom: 1px solid var(--surface-3); font-size: 0.9rem; font-weight: 400; text-align: left; vertical-align: middle; white-space: nowrap; }
 /* The two lists side by side share their columns, so the halves are equal;
    under 60rem the pair becomes one column. */
 .usage-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 2rem; }
