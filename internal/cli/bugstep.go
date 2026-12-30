@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"io"
 	"slices"
-	"strings"
 
 	"github.com/henriquesakata/cerne/internal/app"
 	"github.com/henriquesakata/cerne/internal/domain"
@@ -69,7 +68,7 @@ func addCardSteps(ctx projCtx, q *nextJSON) {
 	}
 	bugCheck, marked := app.BugCheckOn(ctx.projDir), false
 	for j, f := range q.Groups[i].Features {
-		task := strings.HasPrefix(f.ID, "T-")
+		task := domain.IsTaskID(f.ID)
 		if !task && !bugCheck {
 			continue
 		}
