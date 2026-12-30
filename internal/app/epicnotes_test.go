@@ -317,3 +317,28 @@ func TestPackNoteCutUnreadable(t *testing.T) {
 		t.Fatalf("unreadable events: %+v", got)
 	}
 }
+
+// F-0800: the history of the notes decodes the use and context lines alone, and
+// every other reader still gets the whole log.
+func TestLoadNoteLogOfSomeChannels(t *testing.T) {
+	cache := t.TempDir()
+	for i, channel := range []string{DeliveryContext, DeliveryReminder, "bash", DeliveryUse, "edit"} {
+		deliver(cache, i, channel, "F-0001", "s", "", "N-0001")
+	}
+	channels := func(want ...string) (got []string) {
+		log, err := loadNoteLog(cache, want...)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, d := range log {
+			got = append(got, d.Channel)
+		}
+		return got
+	}
+	if got := channels(DeliveryUse, DeliveryContext); !slices.Equal(got, []string{DeliveryContext, DeliveryUse}) {
+		t.Errorf("two channels: %v", got)
+	}
+	if got := channels(); len(got) != 5 {
+		t.Errorf("no channel named is the whole log: %v", got)
+	}
+}
