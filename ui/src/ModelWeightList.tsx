@@ -6,7 +6,7 @@ import { useT } from './i18n'
 export function ModelWeightList({ list }: { list?: ModelWeights[] | null }) {
   const { t, lang } = useT()
   if (!list?.length) return null
-  const n = (v: number) => v.toLocaleString(lang, { maximumFractionDigits: 5 })
+  const n = new Intl.NumberFormat(lang, { maximumFractionDigits: 5 }).format
   const names = t.costs.weightNames
   return (
     <div className="costs-weights">
