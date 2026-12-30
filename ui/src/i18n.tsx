@@ -2058,7 +2058,7 @@ const ptBR = {
     writerHuman: 'humano',
     writerUnknown: 'desconhecido',
     emptyDoc: 'Vazio — clique em Editar para escrever.',
-    noPlanRequired: 'Este card começa sem plano. Se quiser um, clique em Editar.',
+    noPlanRequired: 'Este card não precisa de plano. Para escrever um mesmo assim:',
     neededNoPlan: 'Este card não precisou de plano.',
     diagrams: 'Diagramas',
     generateNeedsMode:
@@ -2091,13 +2091,6 @@ const ptBR = {
         : `Revisão da spec: ${date ? `rodada de ${date}` : 'rodada sem data'}${r.screen ? ' pelos críticos da tela' : ''}, ${verdict}; ${
             { same: 'o texto é o mesmo', changed: 'a spec mudou depois dela', unknown: 'não dá para saber se o texto mudou' }[r.state]
           }.`,
-    planRoast: 'Roast do plano',
-    planRoastRun: 'Rodar roast do plano',
-    planRoastRunning: 'Roast do plano em andamento… (3 críticos em paralelo)',
-    planRoastEmpty:
-      'Nenhum roast do plano ainda. Três críticos de contexto fresco julgam o plano CONTRA a spec (conformidade por critério, sequência e dependências, riscos e rollback).',
-    planRoastNeedsPlan: 'Disponível quando o plano tiver conteúdo real.',
-    planRoastChanged: 'Plano mudou depois desta rodada',
     roastClose: 'Fechar',
     roastLoading: 'Carregando…',
     actionLabels: {
@@ -5479,7 +5472,7 @@ const en: Messages = {
     writerHuman: 'human',
     writerUnknown: 'unknown',
     emptyDoc: 'Empty — click Edit to write.',
-    noPlanRequired: 'This card starts without a plan. If you want one, click Edit.',
+    noPlanRequired: 'This card needs no plan. To write one anyway:',
     neededNoPlan: 'This card needed no plan.',
     diagrams: 'Diagrams',
     generateNeedsMode:
@@ -5512,13 +5505,6 @@ const en: Messages = {
         : `Spec review: ${date ? `round of ${date}` : 'undated round'}${r.screen ? ' by the screen critics' : ''}, ${verdict}; ${
             { same: 'same text', changed: 'the spec changed after it', unknown: 'cannot tell whether the spec changed' }[r.state]
           }.`,
-    planRoast: 'Plan roast',
-    planRoastRun: 'Run plan roast',
-    planRoastRunning: 'Plan roast running… (3 critics in parallel)',
-    planRoastEmpty:
-      'No plan roast yet. Three fresh-context critics judge the plan AGAINST the spec (per-criterion conformity, sequence and dependencies, risks and rollback).',
-    planRoastNeedsPlan: 'Available once the plan has real content.',
-    planRoastChanged: 'Plan changed after this round',
     roastClose: 'Close',
     roastLoading: 'Loading…',
     actionLabels: {

@@ -6,96 +6,111 @@ import (
 	"testing"
 
 	"github.com/henriquesakata/cerne/internal/doccheck"
+	"github.com/henriquesakata/cerne/internal/doclang"
 	"github.com/henriquesakata/cerne/internal/plantmpl"
 	"github.com/henriquesakata/cerne/internal/spectmpl"
 )
 
-// TestSectionsCanonical pins the canonical sections and their order. Ordering is
-// load-bearing (strategy/tasks first, definition-of-done last), so it is asserted.
+var langs = []doclang.Lang{doclang.PT, doclang.EN}
+
+// F-0803 crit. 1: three sections, in this order, in both languages.
 func TestSectionsCanonical(t *testing.T) {
-	want := []string{
-		"Estratégia",
-		"Sequência de tarefas",
-		"Dependências e ordem",
-		"Riscos e rollback",
-		"Restrições para o agente",
-		"Definição de pronto",
+	want := map[doclang.Lang][]string{
+		doclang.PT: {"Regras que valem aqui", "Armadilhas", "Ordem"},
+		doclang.EN: {"Rules that apply here", "Traps", "Order"},
 	}
-	if !reflect.DeepEqual(plantmpl.Sections, want) {
-		t.Fatalf("Sections = %v, want %v", plantmpl.Sections, want)
+	if !reflect.DeepEqual(plantmpl.Sections, want[doclang.PT]) {
+		t.Errorf("Sections = %v", plantmpl.Sections)
 	}
-}
-
-// TestBodyHasSectionsInOrder ensures every canonical section is present in the
-// template body as a level-2 heading, in the Sections order.
-func TestBodyHasSectionsInOrder(t *testing.T) {
-	prev := -1
-	for _, s := range plantmpl.Sections {
-		i := strings.Index(plantmpl.Body, "## "+s)
-		if i < 0 {
-			t.Fatalf("Body missing section heading %q", s)
+	for _, l := range langs {
+		prev, body := -1, plantmpl.BodyIn(l)
+		for _, s := range want[l] {
+			i := strings.Index(body, "\n## "+s+"\n")
+			if i <= prev {
+				t.Errorf("%s: section %q missing or out of order", l, s)
+			}
+			prev = i
 		}
-		if i < prev {
-			t.Fatalf("section %q appears out of canonical order", s)
-		}
-		prev = i
-	}
-}
-
-// TestBodyHasGuidanceMarkers checks the body teaches the shared ambiguity marker
-// and the plan-specific authoring rules: TDD (test-first), right-sizing (zero
-// ceremony), criterion traceability, and the binary definition-of-done.
-func TestBodyHasGuidanceMarkers(t *testing.T) {
-	wants := []string{
-		spectmpl.AmbiguityMarker,       // same marker across the lifecycle
-		"Teste primeiro",               // TDD ordering
-		"Dimensione pelo trabalho",     // auto-sizing / zero ceremony
-		"citando o número do critério", // requirement traceability
-		"ATENDIDO/PENDENTE",            // binary, reproducible done-check
-	}
-	for _, want := range wants {
-		if !strings.Contains(plantmpl.Body, want) {
-			t.Fatalf("Body missing guidance %q", want)
+		if got := strings.Count(body, "\n## "); got != 3 {
+			t.Errorf("%s: %d sections, want 3", l, got)
 		}
 	}
 }
 
-// TestStub composes the scaffold cerne writes when a feature is approved: title
-// heading then the template body.
+// F-0803 crit. 2: the empty section is deleted, one line may be the whole
+// plan, and that line is what the start gate accepts.
+func TestGuidanceAllowsOneLine(t *testing.T) {
+	for l, want := range map[doclang.Lang][]string{
+		doclang.PT: {"apague a seção", "uma linha", "Nada a acrescentar à spec.", "[ESCLARECER: "},
+		doclang.EN: {"delete the section", "one line", "Nothing to add to the spec.", "[CLARIFY: "},
+	} {
+		for _, w := range want {
+			if !strings.Contains(plantmpl.BodyIn(l), w) {
+				t.Errorf("%s: guidance missing %q", l, w)
+			}
+		}
+	}
+	doc := "---\ncerne_id: F-0001\n---\n\n# T\n\nNothing to add to the spec.\n"
+	if !doccheck.HasRealContent([]byte(doc)) {
+		t.Error("the one-line plan reads as a stub")
+	}
+	if !strings.Contains(plantmpl.Body, spectmpl.AmbiguityMarker) {
+		t.Error("PT body lost the ambiguity marker")
+	}
+}
+
+// F-0803 crit. 3: no task list, strategy, definition of done, spec link,
+// branch or bar is asked for.
+func TestBodyAsksForNoScript(t *testing.T) {
+	for _, l := range langs {
+		for _, h := range doclang.LegacyPlanSections(l) {
+			if strings.Contains(plantmpl.BodyIn(l), "## "+h) {
+				t.Errorf("%s: still has %q", l, h)
+			}
+		}
+		for _, bad := range []string{"**Spec:**", "**Branch:**", "Gauntlet", "spec.md", "Status:"} {
+			if strings.Contains(plantmpl.BodyIn(l), bad) {
+				t.Errorf("%s: still asks for %q", l, bad)
+			}
+		}
+	}
+}
+
 func TestStub(t *testing.T) {
 	s := plantmpl.Stub("  Conciliação bancária  ")
-	if !strings.HasPrefix(s, "# Conciliação bancária\n\n") {
-		t.Fatalf("Stub should start with the trimmed title heading:\n%s", s)
-	}
-	if !strings.Contains(s, plantmpl.Body) {
-		t.Fatalf("Stub should embed the template Body")
+	if !strings.HasPrefix(s, "# Conciliação bancária\n\n") || !strings.Contains(s, plantmpl.Body) {
+		t.Fatalf("Stub = trimmed title + Body, got:\n%s", s)
 	}
 }
 
-// TestStubReadsAsStub is the gate-critical property: a freshly scaffolded plan
-// (cerne_id frontmatter + the template) must NOT count as real content, so the
-// feature start gate stays closed until the author fills it in.
+// F-0803 crit. 4: the unfilled plan reads as empty, new model and old, in both
+// languages, with and without children.
 func TestStubReadsAsStub(t *testing.T) {
-	doc := "---\ncerne_id: F-0001\n---\n\n" + plantmpl.Stub("Conciliação bancária")
-	if doccheck.HasRealContent([]byte(doc)) {
-		t.Fatalf("a scaffolded plan stub must read as a stub (gate must stay closed):\n%s", doc)
-	}
-}
-
-// TestBodyPullsConventionNotes: the template instructs the author to look up
-// convention notes for the scope (cerne note tags → note list --component) and
-// to cite the applicable N-NNNN ids in the plan (F-0165, criterion 6) — so the
-// lookup happens before coding and the plan carries the governing conventions.
-func TestBodyPullsConventionNotes(t *testing.T) {
-	for _, want := range []string{"cerne note tags", "note list --component", "N-NNNN"} {
-		if !strings.Contains(plantmpl.Body, want) {
-			t.Errorf("Body missing convention-lookup guidance %q", want)
+	kids := []plantmpl.EpicChild{{ID: "T-0001", Title: "x"}}
+	for _, l := range langs {
+		for _, children := range [][]plantmpl.EpicChild{nil, kids} {
+			for name, stub := range map[string]string{
+				"new": plantmpl.StubForEpicIn(l, "T", children),
+				"old": plantmpl.LegacyStubForEpicIn(l, "T", children),
+			} {
+				if doccheck.HasRealContent([]byte("---\ncerne_id: F-0001\n---\n\n" + stub)) {
+					t.Errorf("%s %s (%d children) reads as real content:\n%s", l, name, len(children), stub)
+				}
+			}
 		}
 	}
 }
 
-// TestStubForEpicNoChildren: with no children StubForEpic must be
-// byte-identical to Stub (spec criterion 2 — no change for a plain feature).
+func TestBodyPullsConventionNotes(t *testing.T) {
+	for _, l := range langs {
+		for _, want := range []string{"cerne note tags", "note list --component", "N-NNNN"} {
+			if !strings.Contains(plantmpl.BodyIn(l), want) {
+				t.Errorf("%s: missing %q", l, want)
+			}
+		}
+	}
+}
+
 func TestStubForEpicNoChildren(t *testing.T) {
 	title := "Conciliação bancária"
 	if got, want := plantmpl.StubForEpic(title, nil), plantmpl.Stub(title); got != want {
@@ -103,81 +118,25 @@ func TestStubForEpicNoChildren(t *testing.T) {
 	}
 }
 
-// TestStubForEpicWithChildren pins the canonical execution-map format
-// scaffolded into "Dependências e ordem": one numbered step per child, in
-// order, plus the authoring TODO guide (spec criterion 1).
+// F-0803 crit. 5: the execution map lands in the Order section, in the same
+// line format.
 func TestStubForEpicWithChildren(t *testing.T) {
 	children := []plantmpl.EpicChild{
 		{ID: "T-0001", Title: "room manager no server"},
 		{ID: "T-0003", Title: "UI WarRoom"},
-		{ID: "T-0004", Title: "CLI cerne room"},
 	}
 	s := plantmpl.StubForEpic("Épico X", children)
-
-	if !strings.Contains(s, "## Dependências e ordem") {
-		t.Fatalf("missing section heading:\n%s", s)
+	_, order, ok := strings.Cut(s, "\n## Ordem\n")
+	if !ok {
+		t.Fatalf("no Ordem section:\n%s", s)
 	}
-	wants := []string{
+	for _, want := range []string{
 		"Etapa 1: T-0001 (room manager no server)",
 		"Etapa 2: T-0003 (UI WarRoom)",
-		"Etapa 3: T-0004 (CLI cerne room)",
 		"TODO: agrupe em etapas — mesma etapa = paralelas",
-	}
-	for _, want := range wants {
-		if !strings.Contains(s, want) {
-			t.Errorf("missing %q in:\n%s", want, s)
+	} {
+		if !strings.Contains(order, want) {
+			t.Errorf("missing %q in the Ordem section:\n%s", want, s)
 		}
-	}
-	// the map must land inside "Dependências e ordem", before the next section.
-	depIdx := strings.Index(s, "## Dependências e ordem")
-	nextIdx := strings.Index(s, "## Riscos e rollback")
-	mapIdx := strings.Index(s, "Etapa 1:")
-	if !(depIdx < mapIdx && mapIdx < nextIdx) {
-		t.Fatalf("execution map must sit inside Dependências e ordem, before Riscos e rollback:\n%s", s)
-	}
-}
-
-// TestStubForEpicWithChildrenReadsAsStub: the epic scaffold — TODO map
-// included — still counts as a stub until the author actually fills a
-// section (spec criterion 4, doccheck gate).
-func TestStubForEpicWithChildrenReadsAsStub(t *testing.T) {
-	children := []plantmpl.EpicChild{{ID: "T-0001", Title: "x"}}
-	doc := "---\ncerne_id: F-0001\n---\n\n" + plantmpl.StubForEpic("Épico X", children)
-	if doccheck.HasRealContent([]byte(doc)) {
-		t.Fatalf("epic plan scaffold must still read as a stub:\n%s", doc)
-	}
-}
-
-// TestBodyDropsStatusField pins F-0338 criterion 12: like the spec template
-// (spectmpl), the plan METADADOS no longer ask for a **Status:** line — the
-// state is data on the card, and a copy in prose goes stale. The other
-// metadata fields stay.
-func TestBodyDropsStatusField(t *testing.T) {
-	if strings.Contains(plantmpl.Body, "Status:") {
-		t.Fatalf("Body must not ask for a Status: metadata line:\n%s", plantmpl.Body)
-	}
-	if !strings.Contains(plantmpl.Body, "**Spec:** / **Branch:** / **Saída (Gauntlet):**") {
-		t.Fatalf("Body must keep the Spec / Branch / Saída (Gauntlet) metadata fields:\n%s", plantmpl.Body)
-	}
-}
-
-// TestBodyCarriesGauntletExit pins F-0275 criterion 6: the plan scaffold asks
-// for the Gauntlet exit — inherit the spec's bar, or say in one line why the
-// loop does not apply — as METADATA guidance, never as a canonical section.
-// Adding it to Sections would make every existing plan incomplete-doc, which
-// is the enforcement the criterion explicitly excludes.
-func TestBodyCarriesGauntletExit(t *testing.T) {
-	for _, want := range []string{"Saída (Gauntlet)", "herde a barra da spec", "não se aplica"} {
-		if !strings.Contains(plantmpl.Body, want) {
-			t.Errorf("plan template missing %q", want)
-		}
-	}
-	for _, s := range plantmpl.Sections {
-		if strings.Contains(s, "Gauntlet") {
-			t.Fatalf("Gauntlet must stay out of Sections (it would become a lint gate): %v", plantmpl.Sections)
-		}
-	}
-	if len(plantmpl.Sections) != 6 {
-		t.Fatalf("Sections = %d, want the 6 canonical plan sections unchanged: %v", len(plantmpl.Sections), plantmpl.Sections)
 	}
 }

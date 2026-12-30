@@ -66,4 +66,4 @@ this project's documentation is in English. Write the WHOLE document in English,
 - Gauntlet: "Bar:", "Method:", "Exit:"; the exemptions "Bar: not applicable (<justification>)" and "Bar: waived by human decision (<quote>)"; a round line of the form: Round N — win|loss|tie: "<quote of the judge>"; "Critic findings:";
 - "Bar: critic only (<reason>)" asks for the critic and no judge: it suits a change of behaviour, contract or format with nothing of the same class to compare side by side;
 - evidence: cite a numbered criterion as "criterion N"; mark each MET or UNMET.
-Keep an execution map's "Etapa N: ID (title)" lines exactly in that format: it is parsed, not prose.
+Keep an execution map's "Etapa N: ID (title)" lines exactly in that format: the agent that runs the epic follows it.

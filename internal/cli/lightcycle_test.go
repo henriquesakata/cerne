@@ -184,7 +184,8 @@ func TestCascadeApproveLightChildWritesNoPlan(t *testing.T) {
 	}
 }
 
-// F-0779 crit. 13
+// F-0779 crit. 13; F-0803 crit. 12: no start sends the builder to tick or cite
+// in the plan, with a plan written or not.
 func TestStartWithoutPlanNamesNoPlan(t *testing.T) {
 	projDir, _, repoDir := setupProject(t)
 	light, _ := approveCard(t, projDir, repoDir, "Alfa ajusta rótulo", 1, "leve")
@@ -200,7 +201,7 @@ func TestStartWithoutPlanNamesNoPlan(t *testing.T) {
 	}
 	writeDoc(t, repoDir, "T-0001", "spec.md", lightSpec("T-0001", "leve", "Barra: não aplicável (os testes bastam)"))
 	commitBackend(t, repoDir)
-	for id, names := range map[string]bool{light: false, "B-0001": false, "T-0001": false, std: true} {
+	for id, names := range map[string]bool{light: false, "B-0001": false, "T-0001": false, std: false} {
 		out, err := execCerne(t, "feature", "start", id, "--force", "--dir", projDir)
 		if err != nil {
 			t.Fatalf("start %s: %v\n%s", id, err, out)

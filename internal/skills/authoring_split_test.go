@@ -224,6 +224,19 @@ var rewritten = []string{
 	"5. **Result** — `cerne feature start` scaffolds `result.md`",
 	// F-0744: brief and status show what is live and count what is finished.
 	"- **Read the breakdown, don't hand-maintain it:** `cerne status` shows an",
+	// F-0803: the plan keeps three optional sections, and the critic reads no order.
+	"- **An amendment goes into the text, never appended (F-0338).** When a criterion of an approved spec",
+	"cerne scaffolds `plan.md` from a canonical template when you **approve** a feature (the same one `ce",
+	"The result **closes the loop**: the spec sets the acceptance criteria, the plan defines done",
+	"- **builders** implement the plan TDD",
+	"A plan is the bridge from an approved spec to code: it says **how** to build, never re-stating **wha",
+	"**Right-size it:** a trivial change is a single task, and sections that don't apply collapse to one ",
+	"Point at the spec; don't duplicate it.",
+	"Per task: real file paths (create/edit/delete), **test first** (TDD) then the minimal implementation",
+	"Literal instructions — the agent follows them to the letter.",
+	"It is the `cerne feature complete` gate.",
+	"The evidence behind this structure (context engineering / lost-in-the-middle, plan-and-solve decompo",
+	"The critic's bundle: `cerne gauntlet artifact F-NNNN --out <file>` writes one file with the spec cri",
 }
 
 // b0015Renames maps the pt-BR names and placeholders the 2026-11-13 snapshot

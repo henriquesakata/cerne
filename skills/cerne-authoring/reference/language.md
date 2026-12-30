@@ -7,7 +7,7 @@ Reading is bilingual in every project: lint and the gates accept either vocabula
 | Document | English sections | Portuguese sections |
 |---|---|---|
 | Spec | Problem · Goal and acceptance criteria · Design decisions · Design · Verification · Recommended execution (agent) · Out of scope | Problema · Objetivo e critérios de aceitação · Decisões do design · Desenho · Verificação · Execução recomendada (agente) · Fora de escopo |
-| Plan | Strategy · Task sequence · Dependencies and order · Risks and rollback · Constraints for the agent · Definition of done | Estratégia · Sequência de tarefas · Dependências e ordem · Riscos e rollback · Restrições para o agente · Definição de pronto |
+| Plan | Rules that apply here · Traps · Order | Regras que valem aqui · Armadilhas · Ordem |
 | Result | Result · Acceptance · Debts and follow-ups · Learnings and deviations · Gauntlet | Resultado · Aceitação · Débitos e follow-ups · Aprendizados e desvios · Gauntlet |
 | Decision | Context · Decision · Consequences · Alternatives considered · Implementation and relations | Contexto · Decisão · Consequências · Alternativas consideradas · Implementação e relações |
 | Runbook | When to use · Prerequisites · Procedure · Verification · Rollback and troubleshooting | Quando usar · Pré-requisitos · Procedimento · Verificação · Rollback e troubleshooting |

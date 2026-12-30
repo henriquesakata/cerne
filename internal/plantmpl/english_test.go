@@ -54,7 +54,7 @@ func TestStub_PortugueseUnchanged(t *testing.T) {
 
 func TestStubForEpicIn_English(t *testing.T) {
 	stub := StubForEpicIn(doclang.EN, "Epic", []EpicChild{{ID: "F-0002", Title: "Child"}})
-	if !strings.Contains(stub, "## Dependencies and order\n\n<!-- Mapa de execução:\nEtapa 1: F-0002 (Child)\n") {
+	if !strings.Contains(stub, "## Order\n\n<!-- Mapa de execução:\nEtapa 1: F-0002 (Child)\n") {
 		t.Errorf("execution map not placed under the English section:\n%s", stub)
 	}
 	if StubForEpicIn(doclang.PT, "Épico", []EpicChild{{ID: "F-0002", Title: "Filha"}}) != StubForEpic("Épico", []EpicChild{{ID: "F-0002", Title: "Filha"}}) {

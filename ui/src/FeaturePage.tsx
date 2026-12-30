@@ -1,4 +1,4 @@
-import { Suspense, lazy, useEffect, useState, type MouseEvent } from 'react'
+import { Fragment, Suspense, lazy, useEffect, useState, type MouseEvent } from 'react'
 import Markdown, { BaseRefsContext } from './Markdown'
 import { lineDiff } from './lineDiff'
 import ApprovalDiff from './ApprovalDiff'
@@ -27,7 +27,6 @@ import {
   postTransition,
   transitionBody,
   renameFeature,
-  roastPlan,
   roastSpec,
   saveFeatureDoc,
   setFeatureParent,
@@ -347,6 +346,10 @@ function FeatureView({ id }: { id: string }) {
   const f = detail.feature
   const bugChecks = detail.artifacts.filter((a) => BUG_CHECK.test(a.name))
   const diagrams = detail.artifacts.filter((a) => !BUG_CHECK.test(a.name))
+  // F-0803: the plan tab of a card that needs none and has none is off; the
+  // page leaves it for the spec, and an open draft keeps it on.
+  const planOff = !!detail.plan_not_required && !detail.docs_real.plan && !drafts.plan
+  if (planOff && picked === 'plan') setPicked('spec')
   const tab = picked ?? stageTab(f.state, detail.docs_real)
 
   return (
@@ -455,19 +458,30 @@ function FeatureView({ id }: { id: string }) {
             <nav className="tabs">
               {(['spec', 'plan', 'result'] as DocTab[]).map((d) => {
                 const open = countOpen(detail.docs[d])
+                const off = d === 'plan' && planOff
                 return (
-                  <button
-                    key={d}
-                    className={d === tab ? 'tab active' : 'tab'}
-                    onClick={() => setPicked(d)}
-                  >
-                    {t.feature.tabs[d]}
-                    {open > 0 && (
-                      <span className="clarify-count" title={t.clarify.openCount(open)}>
-                        {open}
+                  <Fragment key={d}>
+                    <button
+                      className={d === tab ? 'tab active' : 'tab'}
+                      // Not 'disabled': the tab keeps focus, and with it the reason.
+                      aria-disabled={off || undefined}
+                      aria-describedby={off ? 'plan-off-reason' : undefined}
+                      onClick={() => !off && setPicked(d)}
+                      onKeyDown={(e) => off && e.key === 'Escape' && e.currentTarget.blur()}
+                    >
+                      {t.feature.tabs[d]}
+                      {open > 0 && (
+                        <span className="clarify-count" title={t.clarify.openCount(open)}>
+                          {open}
+                        </span>
+                      )}
+                    </button>
+                    {off && (
+                      <span id="plan-off-reason" role="tooltip" className="tab-reason">
+                        {isFrozen(f.state) ? t.feature.neededNoPlan : <>{t.feature.noPlanRequired} <code>cerne plan draft {f.id}</code></>}
                       </span>
                     )}
-                  </button>
+                  </Fragment>
                 )
               })}
             </nav>
@@ -479,7 +493,6 @@ function FeatureView({ id }: { id: string }) {
                 doc={tab}
                 content={detail.docs[tab]}
                 hasRealContent={detail.docs_real[tab]}
-                planNotRequired={detail.plan_not_required}
                 updatedAt={detail.docs_updated[tab]}
                 draft={drafts[tab]}
                 onDraft={(d) => {
@@ -553,8 +566,6 @@ function FeatureView({ id }: { id: string }) {
               <RoastSection
                 featureId={f.id}
                 rounds={detail.roast_rounds}
-                planRounds={detail.plan_roast_rounds}
-                planReal={!!detail.docs_real?.plan}
                 llmMode={llmMode}
                 onRefresh={load}
               />
@@ -592,7 +603,6 @@ function DocEditor({
   doc,
   content,
   hasRealContent,
-  planNotRequired,
   updatedAt,
   draft,
   onDraft,
@@ -604,7 +614,6 @@ function DocEditor({
   doc: DocTab
   content: string
   hasRealContent: boolean
-  planNotRequired?: boolean
   updatedAt: string | null
   // F-0498: the edit in progress lives in the page, one per tab, so a tab
   // switch or a live reload never drops it; undefined means not editing.
@@ -756,11 +765,7 @@ function DocEditor({
         // Não renderiza a orientação do template como se fosse conteúdo; o
         // scaffold continua no textarea ao clicar em Editar (guia de autoria).
         <p className="muted">
-          {!planNotRequired || doc !== 'plan'
-            ? t.feature.emptyDoc
-            : isFrozen(state)
-              ? t.feature.neededNoPlan
-              : t.feature.noPlanRequired}
+          {t.feature.emptyDoc}
         </p>
       ) : isFrozen(state) ? (
         // A concluded card's documents are history: a change goes by errata.
@@ -920,15 +925,11 @@ function DiagramsSection({
 function RoastSection({
   featureId,
   rounds,
-  planRounds,
-  planReal,
   llmMode,
   onRefresh,
 }: {
   featureId: string
   rounds: RoastRound[]
-  planRounds: RoastRound[]
-  planReal: boolean
   llmMode: LLMMode | null
   onRefresh: () => void
 }) {
@@ -938,36 +939,6 @@ function RoastSection({
   const [error, setError] = useState<string | null>(null)
   const [partial, setPartial] = useState(false)
   const [open, setOpen] = useState<string | null>(null)
-  // F-0275: estado próprio do roast do plano — compartilhar error/partial com
-  // o da spec acende o aviso no painel errado.
-  const [planRunning, setPlanRunning] = useState(false)
-  const [planError, setPlanError] = useState<string | null>(null)
-  const [planPartial, setPlanPartial] = useState(false)
-
-  const runPlan = () => {
-    setPlanRunning(true)
-    setPlanError(null)
-    setPlanPartial(false)
-    roastPlan(featureId)
-      .then((res) => {
-        if (!res.ok) {
-          setPlanError(res.error)
-          return
-        }
-        if (!res.generated) {
-          setPlanError(t.feature.generateNeedsMode)
-          return
-        }
-        setPlanPartial(res.partial)
-        appendAssistantToFeatureChat(featureId, res.report)
-        onRefresh()
-      })
-      .catch((e: unknown) =>
-        setPlanError(e instanceof Error ? e.message : String(e)),
-      )
-      .finally(() => setPlanRunning(false))
-  }
-
   const run = () => {
     setRunning(true)
     setError(null)
@@ -1027,46 +998,6 @@ function RoastSection({
         title={delegated ? t.feature.generateDisabledTitle : undefined}
       >
         {running ? t.feature.roastRunning : t.feature.roastRun}
-      </button>
-
-      <h2>{t.feature.planRoast}</h2>
-      {planError && <p className="form-error">{planError}</p>}
-      {planPartial && <p className="muted">{t.feature.roastPartial}</p>}
-      {planRounds.length > 0 ? (
-        <ul>
-          {planRounds.map((r) => (
-            <li key={r.name}>
-              <button
-                className="diagram-link"
-                title={r.name}
-                onClick={() => setOpen(r.name)}
-              >
-                {(r.at && instant(r.at, 'datetime')) || r.name}
-              </button>
-              {r.spec_changed && (
-                <span className="roast-stale">{t.feature.roastSpecChanged}</span>
-              )}
-              {r.plan_changed && (
-                <span className="roast-stale">{t.feature.planRoastChanged}</span>
-              )}
-            </li>
-          ))}
-        </ul>
-      ) : (
-        <p className="muted">{t.feature.planRoastEmpty}</p>
-      )}
-      <button
-        onClick={runPlan}
-        disabled={planRunning || delegated || !planReal}
-        title={
-          delegated
-            ? t.feature.generateDisabledTitle
-            : !planReal
-              ? t.feature.planRoastNeedsPlan
-              : undefined
-        }
-      >
-        {planRunning ? t.feature.planRoastRunning : t.feature.planRoastRun}
       </button>
       {open && (
         <RoastModal

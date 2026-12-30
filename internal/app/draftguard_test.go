@@ -71,6 +71,18 @@ func TestWriteStampedDraftRefusesPreamble(t *testing.T) {
 	}
 }
 
+// F-0803 crit. 11: the one-line plan the prompt asks for is written; a plan with
+// no heading is still refused.
+func TestWriteStampedDraftTakesTheOneLinePlan(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "plan.md")
+	if err := WriteStampedDraft(path, "F-0001", "plan", "# Title\n\nNothing to add to the spec.\n"); err != nil {
+		t.Fatalf("one-line plan refused: %v", err)
+	}
+	if err := WriteStampedDraft(path, "F-0001", "plan", "I wrote the plan."); !errors.Is(err, ErrNotADocument) {
+		t.Fatalf("a plan with no heading = %v, want ErrNotADocument", err)
+	}
+}
+
 // TestWriteStampedDraftStamps pins the write path: cerne's own cerne_id
 // frontmatter followed by the trimmed body, never the model's frontmatter.
 func TestWriteStampedDraftStamps(t *testing.T) {

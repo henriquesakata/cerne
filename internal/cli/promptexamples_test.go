@@ -28,12 +28,6 @@ func TestDraftPromptsDictateNoEnglishExampleSentence(t *testing.T) {
 			}
 		}
 	}
-	if !strings.Contains(prompts["plan"], doclang.Examples(doclang.PT).Parallel) {
-		t.Errorf("the pt plan prompt does not use the pt parallel mark %q", doclang.Examples(doclang.PT).Parallel)
-	}
-	if !strings.Contains(BuildPlanDraftPrompt(doclang.EN, f, "spec", "", kids), doclang.Examples(doclang.EN).Parallel) {
-		t.Error("the en plan prompt does not use the en parallel mark")
-	}
 }
 
 // F-0447 round 2: the rules the pt-BR prompts carried before the translation
@@ -46,7 +40,7 @@ func TestDraftPromptsKeepTheRulesOfTheOriginals(t *testing.T) {
 		ex := doclang.Examples(l)
 		rules := map[string][]string{
 			BuildSpecDraftPrompt(l, f, ""):                                                {"anchored in real code (file.go:line)", "say how it is built", ex.LevelLine, ex.OriginExample, "do not name LLM models or vendors", "Do not include a status metadata line"},
-			BuildPlanDraftPrompt(l, f, "spec", "", kids):                                  {"each task leaves the repository green", "Never commit a red state", "test first (TDD)", "citing the number of the spec criterion", "the exact Conventional Commit message"},
+			BuildPlanDraftPrompt(l, f, "spec", "", kids):                                  {"delete each one that has nothing to add", "one line per rule", "steps that cannot be undone", "only when the order changes the result", "Do not write a task list"}, // F-0803
 			BuildResultDraftPrompt(l, f, "spec", "plan", "", ""):                          {"Record what was DELIVERED, not what was planned", "binary, 1:1", "never invent a round"},
 			BuildDecisionDraftPrompt(l, store.Decision{ID: "D-0001", Title: "Use X"}, ""): {ex.DecisionVoice, ex.DecisionTitle, "ALWAYS list the negatives/trade-offs", "give 2+ options with pros/cons"},
 			BuildRunbookDraftPrompt(l, store.Runbook{ID: "RB-0001", Title: "Rotate"}, ""): {ex.ExpectedOutput, "numbered steps, action first, copyable commands"},

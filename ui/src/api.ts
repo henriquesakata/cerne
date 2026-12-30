@@ -247,9 +247,6 @@ export type FeatureDetail = {
   // recente primeiro; o corpo de cada rodada é buscado sob demanda via
   // fetchArtifactText ao abrir o modal de leitura.
   roast_rounds: RoastRound[]
-  // rodadas do roast do PLANO (F-0275), lista própria sob o mesmo modelo —
-  // uma rodada de plano nunca se confunde com uma de spec.
-  plan_roast_rounds: RoastRound[]
   // F-0308, só para candidatas e aprovações vencidas (o reaprovar, F-0318;
   // omitidos quando vazios): o que impede o approve e a linha da barra que o
   // approve aceita.
@@ -335,10 +332,6 @@ export type RoastRound = {
   name: string
   at: string | null
   spec_changed: boolean
-  // rodada de plano (F-0275): o plano se julga CONTRA a spec, então tanto a
-  // spec quanto o plano mudarem invalidam os vereditos. Sempre false numa
-  // rodada de spec, cujo relatório não carimba plano.
-  plan_changed: boolean
   // F-0785: only an agent's round has one.
   verdict?: ReviewVerdict
 }
@@ -1292,23 +1285,16 @@ export type RoastResult =
 // roastSpec dispara o roast adversarial da spec: 3 personas de contexto
 // fresco em paralelo no servidor; o relatório é persistido junto à candidata.
 export async function roastSpec(featureId: string): Promise<RoastResult> {
-  return runRoast(featureId, 'spec')
+  return runRoast(featureId)
 }
 
-// roastPlan (F-0275) dispara o roast do plano: mesmas mecânicas, personas
-// próprias, e os críticos recebem spec E plano (o plano se julga contra a
-// spec). A rodada é persistida sob o prefixo plan-roast-, ao lado das da spec.
-export async function roastPlan(featureId: string): Promise<RoastResult> {
-  return runRoast(featureId, 'plan')
-}
-
-async function runRoast(featureId: string, doc: 'spec' | 'plan'): Promise<RoastResult> {
+async function runRoast(featureId: string): Promise<RoastResult> {
   const r = await fetch(
     `${base()}/features/${encodeURIComponent(featureId)}/roast`,
     {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ doc }),
+      body: JSON.stringify({ doc: 'spec' }),
     },
   )
   if (!r.ok) return { ok: false, error: await errorMessage(r) }

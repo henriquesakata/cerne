@@ -209,6 +209,7 @@ func stubLines(repoDir string, f store.Feature, doc string) func(string) bool {
 			children, _ := epicChildren(repoDir, f.ID)
 			add(plantmpl.StubForEpicIn(l, f.Title, children))
 			add(plantmpl.StubIn(l, f.Title))
+			add(plantmpl.LegacyStubForEpicIn(l, f.Title, children)) // a plan.md of before F-0803
 		case "result":
 			add(restmpl.StubIn(l, f.Title))
 			add(restmpl.ShortStubIn(l, f.Title, true))

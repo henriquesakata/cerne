@@ -322,19 +322,15 @@ func printApproveNextStep(w io.Writer, ctx projCtx, id string, out app.Transitio
 }
 
 // printStartNextStep is the moment-of-action guidance of a start, on stdout for
-// every harness (F-0426). A card that started without a plan hears nothing of
-// one (F-0779): its progress goes in the result.
+// every harness (F-0426). It never sends the work to the plan: the progress goes
+// in the result (F-0803).
 func printStartNextStep(cmd *cobra.Command, ctx projCtx, id string) {
 	printTaskAdvice(cmd.OutOrStdout(), ctx, id) // a task has no approve check (T-0007)
-	cite, tick := "the spec or the result", "gather evidence in result.md"
-	if docs, err := app.FeatureDocSet(ctx.repoDir, ctx.projDir, id); err != nil || docs.HasPlan {
-		cite, tick = "plan.md", "tick finished tasks in plan.md, gather evidence in result.md"
-	}
 	w := cmd.OutOrStdout()
 	fmt.Fprintln(w, "Next step:")
-	fmt.Fprintln(w, "  - before the code: consult the active notes (cerne note list, filter with --facet/--component) and cite the applicable conventions in "+cite)
+	fmt.Fprintln(w, "  - before the code: consult the active notes (cerne note list, filter with --facet/--component) and cite the applicable conventions in the spec or the result")
 	fmt.Fprintln(w, "  - mark each proving test with a comment `"+id+" crit. N` (a bug: `"+id+"`), or end an untested criterion with \"(manual verification)\" — complete refuses unmarked criteria")
-	fmt.Fprintln(w, "  - keep progress real-time: "+tick+", cerne sync at each milestone")
+	fmt.Fprintln(w, "  - keep progress real-time: gather evidence in result.md, cerne sync at each milestone")
 	f, _ := store.LoadFeature(ctx.repoDir, id)
 	fmt.Fprintf(w, "  - when done: fill in the result ('cerne result draft %s' scaffolds it): %s\n", id, app.EditDoc(f, "result.md"))
 	printTaskIndex(w, ctx.projDir, ctx.repoDir, id, "", true) // E-0005 criterion 9: the session binds here

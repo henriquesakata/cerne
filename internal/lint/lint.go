@@ -437,9 +437,6 @@ func incompleteDocFindings(repoDir string, features []store.Feature, decisions [
 		if err := check("content/features/"+f.ID+"/spec.md", specKind); err != nil {
 			return nil, err
 		}
-		if err := check("content/features/"+f.ID+"/plan.md", doclang.Plan); err != nil {
-			return nil, err
-		}
 		if err := check("content/features/"+f.ID+"/result.md", doclang.Result); err != nil {
 			return nil, err
 		}

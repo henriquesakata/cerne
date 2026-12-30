@@ -46,20 +46,26 @@ func TestBuildPlanDraftPrompt(t *testing.T) {
 			if !strings.HasSuffix(prompt, doclang.Directive(l)) {
 				t.Fatalf("prompt does not end with the %s directive", l)
 			}
-			// The plan rules: test-first, criterion traceability, right-sizing, binary done-check.
-			for _, want := range []string{"test first", "number of the spec criterion", "Size by the work", "binary checklist"} {
+			// F-0803 crit. 11: only what adds, and the one line when nothing does.
+			for _, want := range []string{"would not find alone", "delete", "one line per rule", "note's number",
+				"# Bank reconciliation", "nothing to add to the spec", "only when the order changes the result"} {
 				if !strings.Contains(prompt, want) {
 					t.Fatalf("prompt missing authoring guidance %q:\n%s", want, prompt)
+				}
+			}
+			for _, gone := range []string{"test first", "Conventional Commit", "binary checklist", "file:line"} {
+				if strings.Contains(prompt, gone) {
+					t.Fatalf("prompt still asks for %q:\n%s", gone, prompt)
 				}
 			}
 		})
 	}
 }
 
-// TestBuildPlanDraftPromptListsChildren (F-0213 crit.3): when the feature is an
+// TestBuildPlanDraftPromptListsChildren (F-0213 crit.3, F-0803 crit. 5): when the feature is an
 // epic (has children), the prompt lists the roster (id, title, state) and asks
-// for the canonical execution-map format, whose "Etapa" lines stay as the
-// parser reads them in every language.
+// for the canonical execution-map format, whose "Etapa" lines are the same in
+// every language.
 func TestBuildPlanDraftPromptListsChildren(t *testing.T) {
 	f := store.Feature{ID: "F-0211", Title: "Epic", State: domain.StateApproved}
 	children := []store.Feature{
