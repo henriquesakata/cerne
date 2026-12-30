@@ -139,6 +139,10 @@ func enqueue(repoDir, projDir string, r queued, now time.Time) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	// Refused now, as on the spot: the request would never apply.
+	if err := gitback.CheckBranch(repoDir, g.Branch()); err != nil {
+		return "", err
+	}
 	birth, err := gitback.TrackingHeadSHA(repoDir)
 	if err != nil && !errors.Is(err, gitback.ErrNoCommits) {
 		return "", err

@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/henriquesakata/cerne/internal/gitback"
+	"github.com/henriquesakata/cerne/internal/project"
 )
 
 // queueWork is logWork with a known agent session.
@@ -119,6 +120,23 @@ func TestEnqueueRefusesWhatTheCopyRefuses(t *testing.T) {
 		if err := c.run(); !errors.Is(err, c.want) {
 			t.Errorf("%s: err = %v, want %v", name, err, c.want)
 		}
+	}
+	if q := mustReadQueue(t, repoDir); len(q) != 0 {
+		t.Fatalf("queue = %+v, want empty", q)
+	}
+}
+
+// F-0806 crit. 2, 9: a project that names another backend branch than the
+// clone's is refused at birth, as a write on the spot is: queued, it would
+// never apply and would hold every write of the other worktrees.
+func TestEnqueueRefusesAnotherBackendBranch(t *testing.T) {
+	repoDir, projDir, origin := queueWork(t)
+	cfg := project.Config{ProjectID: "demo", Backend: origin, Git: project.GitConfig{BackendBranch: "elsewhere"}}
+	if err := project.SaveConfig(projDir, cfg); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := EnqueueWorkLog(repoDir, projDir, "W-0001", "", "x", logNow); !errors.Is(err, gitback.ErrBranchMismatch) {
+		t.Fatalf("err = %v, want the branch mismatch", err)
 	}
 	if q := mustReadQueue(t, repoDir); len(q) != 0 {
 		t.Fatalf("queue = %+v, want empty", q)
