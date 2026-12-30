@@ -10,7 +10,8 @@
 <p align="center">
   <strong>A knowledge base for AI agents.</strong><br>
   Agents record and read features, decisions and what they learned, as versioned data in a git repository you choose.<br>
-  They read only what is current. You approve the spec and accept the result.
+  They read only what is current. You approve the spec and accept the result.<br>
+  cerne learns from use: each delivered feature says which notes helped, and cerne adjusts what it shows. You approve any change to when a note appears.
 </p>
 
 <p align="center">
