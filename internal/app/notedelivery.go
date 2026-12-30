@@ -130,6 +130,11 @@ func RecordPackDeliveries(cacheDir string, now time.Time, target, sess string, i
 }
 
 func recordDeliveries(cacheDir string, now time.Time, channel, target, sess string, ids []string, contexts map[string]string, pack bool) {
+	recordNoteLines(filepath.Join(cacheDir, deliveryFile), now, channel, target, sess, ids, contexts, pack)
+}
+
+// recordNoteLines appends one noteDelivery per id to the log at path.
+func recordNoteLines(path string, now time.Time, channel, target, sess string, ids []string, contexts map[string]string, pack bool) {
 	var buf bytes.Buffer
 	for _, id := range ids {
 		line, err := json.Marshal(noteDelivery{now.UTC(), id, channel, target, sess, contexts[id], pack})
@@ -141,7 +146,7 @@ func recordDeliveries(cacheDir string, now time.Time, channel, target, sess stri
 	if buf.Len() == 0 {
 		return
 	}
-	appendNDJSON(filepath.Join(cacheDir, deliveryFile), buf.Bytes())
+	appendNDJSON(path, buf.Bytes())
 }
 
 // appendNDJSON appends whole lines to a private log at path. Callers drop the

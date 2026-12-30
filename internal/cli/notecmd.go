@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -46,6 +47,45 @@ func newNoteCmd() *cobra.Command {
 	cmd.AddCommand(verbs.MarkChat(newNoteMergeCmd(&dir)))
 	cmd.AddCommand(verbs.MarkChat(newErrataCmd(&dir)))
 	return cmd
+}
+
+// writeNoteDeliveries writes what this machine's logs say of where the note
+// went, for 'note show'.
+func writeNoteDeliveries(w io.Writer, cache, id string, when []string) {
+	d := app.NoteDeliveries(cache)[id]
+	measured := !app.NoteUseSince(cache).IsZero()
+	fmt.Fprintf(w, "deliveries: %d\n", d.Count)
+	if d.Count > 0 {
+		fmt.Fprintf(w, "last delivery: %s\n", d.Last.UTC().Format(time.RFC3339))
+		var parts []string
+		for _, ch := range deliveryChannels {
+			if c := d.ByChannel[ch]; c > 0 {
+				part := fmt.Sprintf("%s %d", channelLabel(ch), c)
+				if measured {
+					part += fmt.Sprintf(" (used %d)", d.UsedByChannel[ch])
+				}
+				parts = append(parts, part)
+			}
+		}
+		fmt.Fprintf(w, "by channel: %s\n", strings.Join(parts, " · "))
+		if measured {
+			fmt.Fprintf(w, "used after delivery: %d of %d\n", d.Used, d.Count)
+		}
+		fmt.Fprintln(w, "recent deliveries:")
+		for _, r := range app.RecentNoteDeliveries(cache, id, when) {
+			fmt.Fprintf(w, "  %s  %s", r.TS.UTC().Format(time.RFC3339), channelLabel(r.Channel))
+			if r.Target != "" {
+				fmt.Fprintf(w, "  %s", r.Target)
+			}
+			fmt.Fprintln(w)
+		}
+	}
+	if measured {
+		fmt.Fprintf(w, "spontaneous reads: %d\n", d.Spontaneous)
+	}
+	if c := app.CriticDeliveries(cache)[id]; c > 0 {
+		fmt.Fprintf(w, "sent to the critic: %d time(s)\n", c)
+	}
 }
 
 // deliveryFields are the delivery log's two numbers in a note's JSON (F-0572).
@@ -419,8 +459,9 @@ func runNoteShow(cmd *cobra.Command, dir, id string, asJSON bool) error {
 			ByChannel map[string]int        `json:"by_channel,omitempty"`
 			Recent    []app.RecentDelivery  `json:"recent_deliveries,omitempty"`
 			Feedback  []app.ContextFeedback `json:"feedback,omitempty"`
+			Critic    int                   `json:"critic_deliveries,omitempty"` // F-0780
 			Body      string                `json:"body"`
-		}{n, deliveryJSON(d, measured), d.ByChannel, app.RecentNoteDeliveries(cache, id, n.When), feedback, body})
+		}{n, deliveryJSON(d, measured), d.ByChannel, app.RecentNoteDeliveries(cache, id, n.When), feedback, app.CriticDeliveries(cache)[id], body})
 	}
 	fmt.Fprintf(w, "%s  [%s]  %s\n", n.ID, n.State, n.Title)
 	if n.Durable {
@@ -447,37 +488,7 @@ func runNoteShow(cmd *cobra.Command, dir, id string, asJSON bool) error {
 	printQuestions(w, n.Questions)
 	writeEnforcements(w, app.Enforcements(ctx.repoDir, ctx.projDir, id, enforceMarks(ctx)))
 	cache := filepath.Dir(ctx.repoDir)
-	d := app.NoteDeliveries(cache)[id]
-	measured := !app.NoteUseSince(cache).IsZero()
-	fmt.Fprintf(w, "deliveries: %d\n", d.Count)
-	if d.Count > 0 {
-		fmt.Fprintf(w, "last delivery: %s\n", d.Last.UTC().Format(time.RFC3339))
-		var parts []string
-		for _, ch := range deliveryChannels {
-			if c := d.ByChannel[ch]; c > 0 {
-				part := fmt.Sprintf("%s %d", channelLabel(ch), c)
-				if measured {
-					part += fmt.Sprintf(" (used %d)", d.UsedByChannel[ch])
-				}
-				parts = append(parts, part)
-			}
-		}
-		fmt.Fprintf(w, "by channel: %s\n", strings.Join(parts, " · "))
-		if measured {
-			fmt.Fprintf(w, "used after delivery: %d of %d\n", d.Used, d.Count)
-		}
-		fmt.Fprintln(w, "recent deliveries:")
-		for _, r := range app.RecentNoteDeliveries(cache, id, n.When) {
-			fmt.Fprintf(w, "  %s  %s", r.TS.UTC().Format(time.RFC3339), channelLabel(r.Channel))
-			if r.Target != "" {
-				fmt.Fprintf(w, "  %s", r.Target)
-			}
-			fmt.Fprintln(w)
-		}
-	}
-	if measured {
-		fmt.Fprintf(w, "spontaneous reads: %d\n", d.Spontaneous)
-	}
+	writeNoteDeliveries(w, cache, id, n.When)
 	for _, f := range feedback {
 		fmt.Fprintf(w, "feedback on %s: helped on %d card(s), noise on %d\n", f.Context, f.Helped, f.Noise)
 	}

@@ -21,6 +21,7 @@ const MinCardGroup = 8
 // UsageTotals is what the records of a set of cards add up to.
 type UsageTotals struct {
 	NotesShown  int         `json:"notes_shown"`
+	NotesCritic int         `json:"notes_sent_to_critic,omitempty"`
 	NotesOpened int         `json:"notes_opened"`
 	NotesCut    *int        `json:"notes_cut"` // null when no card measured it
 	CutCards    int         `json:"cards_with_cut_measured"`
@@ -34,6 +35,7 @@ func newUsageTotals() UsageTotals {
 
 func (t *UsageTotals) add(u *CardUsage) {
 	t.NotesShown += len(u.Shown)
+	t.NotesCritic += len(u.Critic)
 	for _, n := range u.Shown {
 		if n.Opened {
 			t.NotesOpened++
