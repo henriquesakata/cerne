@@ -69,6 +69,17 @@ func TestPullIndexUpdatesWhatChanged(t *testing.T) {
 	note := func(title string, state domain.NoteState, informs ...string) func() {
 		return func() { saveNoteInforming(t, repoDir, "N-0001", title, state, informs...) }
 	}
+	lessons := func(body string) func() {
+		return func() {
+			page := lessonsPath(repoDir, "hooks")
+			if err := os.MkdirAll(filepath.Dir(page), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(page, []byte(body), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
 	spec := FeatureDocPath(repoDir, "F-0002", "spec.md")
 	for i, step := range []struct {
 		name  string
@@ -87,6 +98,23 @@ func TestPullIndexUpdatesWhatChanged(t *testing.T) {
 		{"note edited, informing no card", note("outra nota", domain.NoteActive)},
 		{"note informs again", note("outra nota", domain.NoteActive, "F-0002")},
 		{"note retired", note("outra nota", domain.NoteSuperseded, "F-0002")},
+		{"event of a card", func() {
+			if err := store.AppendEvent(repoDir, criticEv("e-1", "F-0002", "1", "2", `["a","b"]`)); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		{"card moved under a parent", func() {
+			f, err := store.LoadFeature(repoDir, "F-0002")
+			if err != nil {
+				t.Fatal(err)
+			}
+			f.Parent = "F-0001"
+			if err := store.SaveFeature(repoDir, f); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		{"lessons page created", lessons("# hooks\n\nprimeira\n")},
+		{"lessons page edited", lessons("# hooks\n\nsegunda\n")},
 		{"card removed", func() {
 			for _, p := range []string{filepath.Join(repoDir, "entities", "features", "F-0002.json"), filepath.Dir(spec)} {
 				if err := os.RemoveAll(p); err != nil {
