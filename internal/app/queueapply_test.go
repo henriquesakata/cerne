@@ -222,3 +222,25 @@ func TestApplyQueueKeepsTheRequestsOrigin(t *testing.T) {
 		}
 	}
 }
+
+// F-0806 crit. 4, 8: one fetch covers a whole round, since only the lock's
+// holder applies codes: a write on the spot does not wait for one per request.
+func TestApplyQueueFetchesOncePerRound(t *testing.T) {
+	repoDir, projDir, origin := queueWork(t)
+	for _, text := range []string{"a", "b", "c"} {
+		mustEnqueueLog(t, repoDir, projDir, text)
+	}
+	trace := filepath.Join(t.TempDir(), "trace")
+	t.Setenv("GIT_TRACE2_EVENT", trace)
+	apply(t, repoDir)
+	events, err := os.ReadFile(trace)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n := strings.Count(string(events), `"name":"fetch"`); n != 1 {
+		t.Fatalf("%d fetches for 3 requests, want 1", n)
+	}
+	if _, texts := originState(t, origin); !slices.Equal(texts, []string{"a", "b", "c"}) {
+		t.Fatalf("log = %q", texts)
+	}
+}

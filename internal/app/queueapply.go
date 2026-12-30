@@ -93,12 +93,12 @@ func applyPending(repoDir string, now time.Time) error {
 	if err != nil {
 		return err
 	}
-	applied := false
+	applied, fetched := false, false
 	for _, r := range all {
 		if r.Aside != "" {
 			continue
 		}
-		refused, err := applyRequest(repoDir, r)
+		refused, err := applyRequest(repoDir, r, &fetched)
 		switch {
 		case refused != nil:
 			r.Aside = refused.Error()
@@ -125,10 +125,10 @@ func applyPending(repoDir string, now time.Time) error {
 // applyRequest lands r on the backend in one commit that carries its code,
 // unless the remote branch already has one that does. refused is the backend's
 // rule saying no; err is any other failure. It writes to the clone only: no
-// project folder, .docs/ or docs.lock.
-func applyRequest(repoDir string, r queued) (refused, err error) {
+// project folder, .docs/ or docs.lock. fetched says the round already fetched.
+func applyRequest(repoDir string, r queued, fetched *bool) (refused, err error) {
 	err = gitback.WithLock(gitback.LockPath(repoDir), func() error {
-		base, err := readyFor(repoDir, r)
+		base, err := readyFor(repoDir, r, fetched)
 		if err != nil {
 			return err
 		}
@@ -158,9 +158,11 @@ func applyRequest(repoDir string, r queued) (refused, err error) {
 	return nil, err
 }
 
-// readyFor puts the clone on r's branch and identity, clean, at the remote's
-// tip as fetched now, and returns that commit.
-func readyFor(repoDir string, r queued) (string, error) {
+// readyFor puts the clone on r's branch and identity, clean, and returns the
+// commit to apply it on: the remote's tip, fetched once per round. Only the
+// queue's lock holder applies codes, so the fetch before the first request
+// covers the search of the others.
+func readyFor(repoDir string, r queued, fetched *bool) (string, error) {
 	as := gitback.AsCerne
 	if r.AsUser {
 		as = gitback.AsUser
@@ -181,7 +183,12 @@ func readyFor(repoDir string, r queued) (string, error) {
 	if err := gitback.ResetHard(repoDir, base); err != nil {
 		return "", err
 	}
-	return fastForwardToOrigin(nil, repoDir, base)
+	if *fetched {
+		return base, nil
+	}
+	base, err = fastForwardToOrigin(nil, repoDir, base)
+	*fetched = err == nil
+	return base, err
 }
 
 // systemError reports an error of this machine, not of the request: what the
