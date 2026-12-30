@@ -641,6 +641,7 @@ export type UsageReport = {
   hooks: HookStats
   skills: SkillStats
   tools: ToolStats
+  call_times?: CallTimes // F-0805; an older cerne sends none
 }
 
 // Espelho de app.ToolStats (F-0684): as chamadas de ferramenta por agente no período.
@@ -704,6 +705,49 @@ export type CallStats = {
   log_since: string | null
   sessions: CallSessions
   guide_unhelpful: GuideMiss[]
+}
+
+// Espelho de app.CallTimes (F-0805): onde os agentes esperaram o cerne. Um
+// tempo ausente é não medido, nunca zero.
+export type CallRow = {
+  name: string
+  calls: number
+  median_ms?: number
+  p90_ms?: number
+  sum_ms?: number
+  measured: number
+  own_median_ms?: number
+  git_ms?: number
+  net_ms?: number
+  lock_ms?: number
+  index_ms?: number
+  target?: 'off' | 'ok' | 'few' // ausente num gancho
+  judged?: number
+  judged_own_ms?: number
+  over?: number
+  compare?: 'worse' | 'same' | 'few'
+}
+export type CallChange = {
+  cmd: string
+  before_version: string
+  own_before_ms: number
+  own_after_ms: number
+  cpu_before_ms: number
+  cpu_after_ms: number
+  part: 'lock' | 'index' | 'other'
+  part_before_ms: number
+  part_after_ms: number
+}
+export type WeekWait = { week: string; wait_ms: number; cards: number; per_card_ms?: number; open?: boolean }
+export type CallTimes = {
+  version?: string
+  commands: CallRow[]
+  hooks: CallRow[]
+  worse: CallChange[]
+  no_effect: CallCount[]
+  reads_in_a_row: number
+  weeks: WeekWait[]
+  log_since: string | null
 }
 
 export async function fetchUsage(days: number): Promise<UsageReport> {
