@@ -334,7 +334,6 @@ type modelsListResponse struct {
 // any other mode is ErrNoListing and a missing key ErrAPIKeyMissing, both
 // without touching the network. One page of up to 1000 models.
 func ListModels(ctx context.Context, cfg project.LLMConfig) ([]models.Entry, error) {
-	defer telemetry.Network()()
 	raw := cfg
 	cfg = cfg.WithDefaults()
 	if mode := ResolveMode(cfg.Mode); mode == ModeDelegation || mode == ModeClaudeCLI || mode == ModeCodexCLI || mode == ModeGeminiCLI || mode == ModeCursorCLI || mode == ModeCopilotCLI {
@@ -355,6 +354,7 @@ func ListModels(ctx context.Context, cfg project.LLMConfig) ([]models.Entry, err
 		return nil, err
 	}
 	p := &httpProvider{apiKey: key, httpClient: http.DefaultClient}
+	defer telemetry.Network()()
 	resp, err := p.send(req, "Models")
 	if err != nil {
 		return nil, err
