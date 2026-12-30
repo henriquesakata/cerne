@@ -54,6 +54,17 @@ type Step struct {
 	// CheckReason is why, on a step that is the independent check's (or
 	// completing the report for one), and empty on a person's.
 	CheckReason string `json:"-"`
+	// VoteRun is set on the three situations of the second vote (F-0802): the
+	// commands a person is asked to run where an agent cannot act.
+	VoteRun string `json:"-"`
+}
+
+// inline is the step with its command, on one line.
+func (s Step) inline() string {
+	if s.Command == "" {
+		return s.Step
+	}
+	return s.Step + " (run: " + s.Command + ")"
 }
 
 // ImplementedOwes lists what an implemented feature still owes the agent
@@ -150,11 +161,7 @@ func NextStepTail(repoDir, projDir, id string) string {
 	if err != nil {
 		return ""
 	}
-	tail := " — next: " + st.Step
-	if st.Command != "" {
-		tail += " (run: " + st.Command + ")"
-	}
-	return tail
+	return " — next: " + st.inline()
 }
 
 // NextStep decides the next step of feature id by CALLING the checks the
@@ -193,34 +200,7 @@ func NextStep(repoDir, projDir, id string) (Step, error) {
 	}
 	switch f.State {
 	case domain.StateCandidate:
-		imps, err := ApproveReadiness(repoDir, projDir, id)
-		if err != nil {
-			return Step{}, err
-		}
-		var open []string
-		for _, im := range imps {
-			switch {
-			case im.Code == ImpedimentOpenClarification:
-				open = append(open, im.Message)
-			case im.Hard:
-				return edit(im.Code+": "+im.Message, "spec.md")
-			default:
-				s.Step = im.Code + ": " + im.Message + " (yours to fix)"
-				return s, nil
-			}
-		}
-		why := "the spec is ready"
-		if len(open) > 0 {
-			why += "; open clarifications: " + strings.Join(open, " | ")
-		}
-		if f.Mirror != nil { // F-0567: under the tracker gate the approval is the move on the tracker
-			if sts := approvedStatusesOf(projDir, f.Mirror.Tracker); len(sts) > 0 {
-				s.Actor, s.Step = ActorHuman, fmt.Sprintf("%s: a human moves %s %s to one of its approved_statuses (%s), then 'cerne mirror sync' records the approval",
-					why, f.Mirror.Tracker, f.Mirror.ID, strings.Join(sts, ", "))
-				return s, nil
-			}
-		}
-		return bugStep(repoDir, projDir, f, why, len(open) > 0, func() (Step, error) { return humanAct(gates.ApproveGate(), "approve", why) })
+		return candidateStep(repoDir, projDir, f, s, edit, humanAct)
 	case domain.StateApproved:
 		if err := CheckStartNotStale(repoDir, f); err != nil {
 			return humanAct(gates.ApproveGate(), "approve", "the spec changed since approval: it needs a re-approval")
@@ -307,4 +287,44 @@ func NextStep(repoDir, projDir, id string) (Step, error) {
 		return Step{}, fmt.Errorf("%w: %q on %s", domain.ErrUnknownState, f.State, id)
 	}
 	return s, nil
+}
+
+// candidateStep is NextStep for a candidate; s, edit and humanAct are its own.
+func candidateStep(repoDir, projDir string, f store.Feature, s Step, edit func(msg, doc string) (Step, error), humanAct func(gate, action, why string) (Step, error)) (Step, error) {
+	id, gates := f.ID, projectGates(projDir)
+	route, why, err := RouteBug(repoDir, projDir, f)
+	if err != nil {
+		return Step{}, err
+	}
+	if vote, ok := voteStep(id, route, why); ok {
+		return vote, nil
+	}
+	imps, err := ApproveReadiness(repoDir, projDir, id)
+	if err != nil {
+		return Step{}, err
+	}
+	var open []string
+	for _, im := range imps {
+		switch {
+		case im.Code == ImpedimentOpenClarification:
+			open = append(open, im.Message)
+		case im.Hard:
+			return edit(im.Code+": "+im.Message, "spec.md")
+		default:
+			s.Step = im.Code + ": " + im.Message + " (yours to fix)"
+			return s, nil
+		}
+	}
+	why = "the spec is ready"
+	if len(open) > 0 {
+		why += "; open clarifications: " + strings.Join(open, " | ")
+	}
+	if f.Mirror != nil { // F-0567: under the tracker gate the approval is the move on the tracker
+		if sts := approvedStatusesOf(projDir, f.Mirror.Tracker); len(sts) > 0 {
+			s.Actor, s.Step = ActorHuman, fmt.Sprintf("%s: a human moves %s %s to one of its approved_statuses (%s), then 'cerne mirror sync' records the approval",
+				why, f.Mirror.Tracker, f.Mirror.ID, strings.Join(sts, ", "))
+			return s, nil
+		}
+	}
+	return bugStep(repoDir, projDir, f, why, len(open) > 0, func() (Step, error) { return humanAct(gates.ApproveGate(), "approve", why) })
 }

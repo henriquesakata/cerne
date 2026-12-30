@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"time"
 
@@ -48,11 +47,14 @@ func BugCheckOn(projDir string) bool {
 type BugRoute int
 
 const (
-	BugRouteNone     BugRoute = iota // not a candidate bug, or the key is off
-	BugRouteCheck                    // the independent check
-	BugRouteComplete                 // the check, after the report is completed
-	BugRoutePerson                   // a person, by what already happened to it
-	BugRouteTracker                  // the person who moves the linked issue
+	BugRouteNone       BugRoute = iota // not a candidate bug, or the key is off
+	BugRouteCheck                      // the independent check
+	BugRouteComplete                   // the check, after the report is completed
+	BugRoutePerson                     // a person, by what already happened to it
+	BugRouteTracker                    // the person who moves the linked issue
+	BugRouteSecondVote                 // one not-a-bug: another check votes (F-0802)
+	BugRouteReject                     // the agent rejects it
+	BugRouteDisputed                   // a person, by what the checks said
 )
 
 // trackerOwns reports that the approval of f is the move of its issue.
@@ -71,25 +73,7 @@ func RouteBug(repoDir, projDir string, f store.Feature) (BugRoute, string, error
 	if f.ApprovalUndone {
 		return BugRoutePerson, "its approval was undone, so a person decides", nil
 	}
-	checks, err := bugChecks(repoDir, f.ID)
-	if err != nil {
-		return BugRouteNone, "", err
-	}
-	if slices.ContainsFunc(checks, func(p map[string]string) bool { return p["verdict"] == verdictNotABug }) {
-		return BugRoutePerson, "an independent check answered not-a-bug, so a person decides", nil
-	}
-	// Any unsure of this report holds: a confirmed that was held after it does
-	// not answer it.
-	if len(checks) > 0 {
-		digest, err := reportDigest(repoDir, f.ID)
-		if err != nil {
-			return BugRouteNone, "", err
-		}
-		if slices.ContainsFunc(checks, func(c map[string]string) bool { return c["verdict"] == VerdictUnsure && c["digest"] == digest }) {
-			return BugRouteComplete, "a check was unsure and the report has not changed since", nil
-		}
-	}
-	return BugRouteCheck, "", nil
+	return routeByChecks(repoDir, f.ID)
 }
 
 // bugChecks are the payloads of bug id's checks, oldest first.
@@ -117,7 +101,8 @@ func reportDigest(repoDir, id string) (string, error) {
 }
 
 // BugCheck is what the checking agent brings.
-type BugCheck struct{ Verdict, Source, Report string }
+// HandledBy is the card that already handles the defect, on a not-a-bug.
+type BugCheck struct{ Verdict, Source, Report, HandledBy string }
 
 // BugCheckResult is what a recorded check did: the report file, and either the
 // approval or, for a confirmed that does not approve, why not.
@@ -133,6 +118,8 @@ func (c BugCheck) validate(projDir string) error {
 		return fmt.Errorf("%w: gates.bug_check is off, so a person approves this bug", ErrBugCheck)
 	case c.Verdict != VerdictConfirmed && c.Verdict != verdictNotABug && c.Verdict != VerdictUnsure:
 		return fmt.Errorf("%w: --verdict takes one of confirmed, not-a-bug, unsure; got %q", ErrBugCheck, c.Verdict)
+	case c.HandledBy != "" && c.Verdict != verdictNotABug:
+		return fmt.Errorf("%w: --handled-by goes only with --verdict not-a-bug", ErrBugCheck)
 	case strings.TrimSpace(c.Report) == "":
 		return fmt.Errorf("%w: the report is empty — pass it with --file or on stdin", ErrBugCheck)
 	case c.Verdict == VerdictConfirmed && strings.TrimSpace(c.Source) == "":
@@ -146,6 +133,9 @@ func (c BugCheck) validate(projDir string) error {
 // check or a revert made on another machine is seen.
 func VerifyBug(repoDir, projDir, id string, c BugCheck) (BugCheckResult, error) {
 	id = domain.CanonicalID(id)
+	if c.HandledBy != "" {
+		c.HandledBy = domain.CanonicalID(c.HandledBy)
+	}
 	if err := c.validate(projDir); err != nil {
 		return BugCheckResult{}, err
 	}
@@ -235,25 +225,35 @@ func gateBugCheck(repoDir, projDir string, f store.Feature, c BugCheck) (held st
 		return "", fmt.Errorf("%w: %s is %s, and only a candidate bug is checked", ErrBugCheck, f.ID, f.State)
 	case trackerOwns(projDir, f):
 		return "", fmt.Errorf("%w: %s is linked to %s and gates.approve is tracker, so moving the issue is its approval", ErrBugCheck, f.ID, f.Mirror.ID)
-	case c.Verdict != VerdictConfirmed:
+	}
+	if err := checkNotRecorded(repoDir, f.ID, c.Report); err != nil {
+		return "", err
+	}
+	if err := checkHandledBy(repoDir, f.ID, c.HandledBy); err != nil {
+		return "", err
+	}
+	if c.Verdict != VerdictConfirmed {
 		return "", nil
 	}
-	imps, err := ApproveReadiness(repoDir, projDir, f.ID)
-	if err != nil {
-		return "", err
-	}
-	if len(imps) > 0 {
-		var lines strings.Builder
-		for _, im := range imps {
-			fmt.Fprintf(&lines, "\n  - %s: %s", im.Code, im.Message)
-		}
-		return "", fmt.Errorf("%w: 'cerne feature approve %s --check' still lists:%s", ErrBugCheck, f.ID, lines.String())
-	}
+	return holdConfirmed(repoDir, projDir, f)
+}
+
+// holdConfirmed says why a confirmed of f does not approve, judged before the
+// impediments: they refuse only where it would approve (F-0802).
+func holdConfirmed(repoDir, projDir string, f store.Feature) (held string, err error) {
 	route, why, err := RouteBug(repoDir, projDir, f)
-	if err != nil || route == BugRouteCheck {
+	if err != nil || route != BugRouteCheck {
+		return why, err
+	}
+	imps, err := ApproveReadiness(repoDir, projDir, f.ID)
+	if err != nil || len(imps) == 0 {
 		return "", err
 	}
-	return why, nil
+	var lines strings.Builder
+	for _, im := range imps {
+		fmt.Fprintf(&lines, "\n  - %s: %s", im.Code, im.Message)
+	}
+	return "", fmt.Errorf("%w: 'cerne feature approve %s --check' still lists:%s", ErrBugCheck, f.ID, lines.String())
 }
 
 // writeBugCheck writes the report under the card's artifacts and the event
@@ -266,8 +266,13 @@ func writeBugCheck(repoDir, id string, c BugCheck) (string, error) {
 	now := time.Now().UTC()
 	name := "bug-check-" + now.Format("20060102T150405.000Z") + ".md"
 	source := strings.Join(strings.Fields(c.Source), " ")
-	body := fmt.Sprintf("---\nchecked_at: %s\nverdict: %s\nsource: %s\ndigest: %s\n---\n\n%s\n",
-		now.Format(time.RFC3339), c.Verdict, source, digest, strings.TrimSpace(c.Report))
+	payload := map[string]string{"verdict": c.Verdict, "source": source, "digest": digest, "file": name}
+	var handled string
+	if c.HandledBy != "" {
+		handled, payload["handled_by"] = "handled_by: "+c.HandledBy+"\n", c.HandledBy
+	}
+	body := fmt.Sprintf("---\nchecked_at: %s\nverdict: %s\nsource: %s\n%sdigest: %s\n---\n\n%s\n",
+		now.Format(time.RFC3339), c.Verdict, source, handled, digest, strings.TrimSpace(c.Report))
 	dir := filepath.Join(repoDir, "content", "artifacts", id)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return "", err
@@ -275,7 +280,6 @@ func writeBugCheck(repoDir, id string, c BugCheck) (string, error) {
 	if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o644); err != nil {
 		return "", err
 	}
-	payload := map[string]string{"verdict": c.Verdict, "source": source, "digest": digest, "file": name}
 	return name, store.AppendEvent(repoDir, domain.NewEvent(id, eventBugChecked, payload, EventActor()))
 }
 
@@ -309,7 +313,7 @@ func bugStep(repoDir, projDir string, f store.Feature, why string, open bool, ap
 	default:
 		s.Actor, s.CheckReason = ActorAgent, why
 		s.Step = why + " and an independent check decides it: start an agent with a fresh context that did not find the bug (" + checkGuide + "); if you cannot start one, ask a person to run " + human
-		s.Command = "cerne bug verify " + f.ID + ` --verdict <confirmed|not-a-bug|unsure> --source "<where the expected behavior is written>" --file <report.md>`
+		s.Command = verifyTemplate(f.ID)
 	}
 	return s, nil
 }
@@ -323,6 +327,9 @@ func CheckApproveGate(repoDir, projDir, id string) error {
 		return CheckHumanGate(gate) // the transition names a missing card
 	}
 	route, why, err := RouteBug(repoDir, projDir, f)
+	if s, ok := voteStep(f.ID, route, why); ok {
+		return fmt.Errorf("%w: %s%s", ErrHumanGate, s.inline(), humanEscape)
+	}
 	switch {
 	case err != nil:
 		return err
@@ -346,9 +353,12 @@ func holdForCheck(repoDir, projDir string, children []store.Feature, agentAct bo
 	}
 	for _, c := range children {
 		route, why, err := RouteBug(repoDir, projDir, c)
+		s, voted := voteStep(c.ID, route, why)
 		switch {
 		case err != nil:
 			return nil, nil, err
+		case voted:
+			lines = append(lines, c.ID+" stays in candidate: "+s.inline())
 		case route == BugRouteNone:
 			rest = append(rest, c)
 		case route == BugRoutePerson || route == BugRouteTracker:

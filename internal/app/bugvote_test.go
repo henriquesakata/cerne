@@ -1,6 +1,12 @@
 package app
 
-import "testing"
+import (
+	"errors"
+	"testing"
+
+	"github.com/henriquesakata/cerne/internal/domain"
+	"github.com/henriquesakata/cerne/internal/store"
+)
 
 func vote(verdict string, kv ...string) map[string]string {
 	m := map[string]string{"verdict": verdict}
@@ -72,4 +78,57 @@ func TestFoldChecksDetails(t *testing.T) {
 	if f := foldChecks([]map[string]string{vote(VerdictConfirmed)}, gone); f.at != bugToCheck {
 		t.Errorf("confirmed alone = %+v", f)
 	}
+}
+
+// F-0802 crit. 5: only an agent ending a candidate bug reads the remote tip.
+func TestEndsCandidateBug(t *testing.T) {
+	t.Setenv("CERNE_ACTOR", "agent")
+	a, _, bug := raceSetup(t)
+	a.on(t, func() {
+		feature := store.Feature{ID: "F-0001", State: domain.StateCandidate}
+		if err := store.SaveFeature(a.repo, feature); err != nil {
+			t.Fatal(err)
+		}
+		for name, c := range map[string]struct {
+			id     string
+			action domain.Action
+			src    actSource
+			actor  string
+			want   bool
+		}{
+			"agent reject":    {bug, domain.ActionReject, srcCLI, "agent", true},
+			"agent supersede": {bug, domain.ActionSupersede, srcCLI, "agent", true},
+			"agent approve":   {bug, domain.ActionApprove, srcCLI, "agent", false},
+			"person":          {bug, domain.ActionReject, srcCLI, "human", false},
+			"screen":          {bug, domain.ActionReject, srcUI, "agent", false},
+			"not a bug":       {"F-0001", domain.ActionReject, srcCLI, "agent", false},
+		} {
+			t.Setenv("CERNE_ACTOR", c.actor)
+			if got := endsCandidateBug(a.repo, a.dir, c.id, c.action, c.src); got != c.want {
+				t.Errorf("%s = %v, want %v", name, got, c.want)
+			}
+		}
+	})
+}
+
+// F-0802 crit. 5: a clone that saw no check does not reject what the other one
+// left to a person.
+func TestStaleCloneDoesNotReject(t *testing.T) {
+	a, b, id := raceSetup(t)
+	a.on(t, func() {
+		for _, verdict := range []string{verdictNotABug, VerdictConfirmed} {
+			if _, err := VerifyBug(a.repo, a.dir, id, check(verdict)); err != nil {
+				t.Fatal(err)
+			}
+		}
+	})
+	b.on(t, func() {
+		if got := verdictsOf(t, b.repo, id); len(got) != 0 {
+			t.Fatalf("the stale clone already has %v", got)
+		}
+		_, err := TransitionFeature(b.repo, b.dir, id, domain.ActionReject, "", "x", nil)
+		if !errors.Is(err, ErrHumanGate) {
+			t.Fatalf("err = %v, want the lock", err)
+		}
+	})
 }

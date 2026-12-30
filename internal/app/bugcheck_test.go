@@ -2,6 +2,7 @@ package app
 
 import (
 	"errors"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -29,8 +30,11 @@ func raceSetup(t *testing.T) (a, b promoting, id string) {
 	return a, newPromoting(t, own, base), id
 }
 
+var checkRuns int
+
 func check(verdict string) BugCheck {
-	return BugCheck{Verdict: verdict, Source: "the spec", Report: "ran it\n"}
+	checkRuns++ // the same report does not vote twice (F-0802)
+	return BugCheck{Verdict: verdict, Source: "the spec", Report: "ran it, run " + strconv.Itoa(checkRuns) + "\n"}
 }
 
 // verifyWhile runs a's check and, between its fetch and its push, b's.

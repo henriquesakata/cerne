@@ -21,9 +21,12 @@ func newBugVerifyCmd(dir *string) *cobra.Command {
 		Long: "Records what an independent agent answered about a candidate bug (gates.bug_check, on by default): the report " +
 			"goes to the card's artifacts and, on confirmed, the card is approved in the same commit. not-a-bug and unsure leave " +
 			"it candidate, and so does a confirmed after a not-a-bug, after an undone approval, or after an unsure over the same " +
-			"report. The agent that found the bug does not check it: read cerne guide \"check a bug an agent found\" first. " +
+			"report. One not-a-bug takes a second vote from another fresh agent; two, or one naming the card that handles it " +
+			"(--handled-by), let an agent reject the bug; checks that disagree, or two unsure, go to a person. The same report " +
+			"is not recorded twice. The agent that found the bug does not check it: read cerne guide \"check a bug an agent found\" first. " +
 			"The report is read from --file, or from stdin.",
 		Example: "  cerne bug verify B-NNNN --verdict confirmed --source \"spec F-NNNN crit. 2\" --file report.md\n" +
+			"  cerne bug verify B-NNNN --verdict not-a-bug --handled-by F-NNNN --file report.md\n" +
 			"  cerne bug verify B-NNNN --verdict unsure --file report.md",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -32,6 +35,7 @@ func newBugVerifyCmd(dir *string) *cobra.Command {
 	}
 	cmd.Flags().StringVar(&c.Verdict, "verdict", "", "what the check answered (closed set: confirmed,not-a-bug,unsure)")
 	cmd.Flags().StringVar(&c.Source, "source", "", "where the expected behavior is written; required on confirmed")
+	cmd.Flags().StringVar(&c.HandledBy, "handled-by", "", "on not-a-bug: the card that already handles the defect; an agent may then reject the bug with no second vote")
 	cmd.Flags().StringVar(&file, "file", "", "file with the check's report: what was run and its output (defaults to piped stdin)")
 	return cmd
 }
@@ -51,12 +55,13 @@ func runBugVerify(cmd *cobra.Command, dir, id, file string, c app.BugCheck) erro
 	if err != nil {
 		return err
 	}
-	printBugCheck(cmd.OutOrStdout(), id, c.Verdict, res)
+	printBugCheck(cmd.OutOrStdout(), ctx, id, c.Verdict, res)
 	return nil
 }
 
-// printBugCheck says what the check did to the card and what comes next.
-func printBugCheck(w io.Writer, id, verdict string, res app.BugCheckResult) {
+// printBugCheck says what the check did to the card and what comes next: on a
+// card it left candidate, the step cerne next <id> gives (F-0802).
+func printBugCheck(w io.Writer, ctx projCtx, id, verdict string, res app.BugCheckResult) {
 	report := "content/artifacts/" + id + "/" + res.File
 	if res.Approved {
 		fmt.Fprintf(w, "%s: candidate → approved (independent check; report: %s)\n", id, report)
@@ -64,12 +69,13 @@ func printBugCheck(w io.Writer, id, verdict string, res app.BugCheckResult) {
 		return
 	}
 	fmt.Fprintf(w, "%s stays candidate (%s recorded; report: %s)\n", id, verdict, report)
-	switch {
-	case res.Held != "":
-		fmt.Fprintf(w, "Next step: %s — ask a person to run 'cerne feature approve %s'.\n", res.Held, id)
-	case verdict == app.VerdictUnsure:
-		fmt.Fprintf(w, "Next step: complete the report (cerne pull, edit its spec.md, cerne push) and check it again, or ask a person to run 'cerne feature approve %s'.\n", id)
-	default:
-		fmt.Fprintf(w, "Next step: whoever registered it may reject the card (cerne feature reject %s --reason \"…\") or ask a person to decide.\n", id)
+	st, err := cardNextStep(ctx, id)
+	if err != nil { // the check is recorded: fail open
+		fmt.Fprintf(w, "Next step: run 'cerne next %s'.\n", id)
+		return
+	}
+	fmt.Fprintf(w, "Next step: %s.\n", st.Step)
+	if st.Command != "" {
+		fmt.Fprintf(w, "run: %s\n", st.Command)
 	}
 }

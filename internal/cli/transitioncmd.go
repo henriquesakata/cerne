@@ -601,7 +601,7 @@ func runApproveCheck(w io.Writer, ctx projCtx, id string) error {
 		fmt.Fprintf(w, "Do not answer them yourself: leave the questions for the human, with the approve request: 'cerne clarify list %s'.\n", id)
 	}
 	if len(imps) > 0 {
-		return fmt.Errorf("%w: %s has %d (%d hard)", errCheckImpediments, id, len(imps), hard)
+		return checkImpedimentsEnd(w, ctx, id, len(imps), hard)
 	}
 	printCheckNext(w, ctx, id)
 	return nil
