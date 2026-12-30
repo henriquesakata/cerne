@@ -163,7 +163,7 @@ func runStatus(cmd *cobra.Command, dir string, all, active, asJSON, open bool) e
 	}
 
 	if len(features) == 0 && !(all && len(historicals) > 0) {
-		fmt.Fprintln(out, "No features yet. Create the first one with 'cerne feature new'.")
+		fmt.Fprintln(out, "No features yet. "+firstEntityHint(ctx.projDir, "Create the first one with 'cerne feature new'."))
 		return nil
 	}
 
