@@ -13,6 +13,7 @@ import (
 type Pricer struct {
 	cat  models.Catalog
 	used map[string]models.ModelWeights
+	flat bool
 }
 
 // NewPricer prices by cat.
@@ -20,13 +21,23 @@ func NewPricer(cat models.Catalog) *Pricer {
 	return &Pricer{cat: cat, used: map[string]models.ModelWeights{}}
 }
 
+// Flat is a pricer that sums every model by the flat weights: a set with one
+// number in the old sum is summed by it, all of it, so that no total, median,
+// chart or comparison adds the two sums (F-0776).
+func (p *Pricer) Flat() *Pricer {
+	return &Pricer{cat: p.cat, used: map[string]models.ModelWeights{}, flat: true}
+}
+
+// IsFlat reports whether p is the pricer of the old sum.
+func (p *Pricer) IsFlat() bool { return p.flat }
+
 // of is the weights of model, today's flat ones when the catalog has none.
 func (p *Pricer) of(model string) models.Weights {
 	if u, ok := p.used[model]; ok {
 		return u.Weights
 	}
 	w, ok := p.cat.WeightsOf(model)
-	if !ok {
+	if !ok || p.flat {
 		w = models.OldWeights()
 	}
 	p.used[model] = models.ModelWeights{Model: model, Weights: w, Old: !ok}

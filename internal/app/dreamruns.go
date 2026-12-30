@@ -225,7 +225,7 @@ func apiCost(p *cost.Pricer, e domain.Event) (DreamCost, bool) {
 	if c == (cost.Counters{}) {
 		return DreamCost{State: dreamUnmeasured, Reason: e.Payload["unmeasured"]}, true
 	}
-	return DreamCost{State: dreamMeasured, Model: e.Payload["model"], Weighted: p.Weigh(e.Payload["model"], c), Tokens: c.Input + c.Output}, true
+	return DreamCost{State: dreamMeasured, Model: e.Payload["model"], Weighted: p.Weigh(e.Payload["model"], c), OldSum: p.IsFlat(), Tokens: c.Input + c.Output}, true
 }
 
 func (c dreamCollections) cost(repoDir string, p *cost.Pricer) DreamCost {
@@ -401,6 +401,10 @@ func DreamPasses(repoDir string, events []domain.Event, since, until time.Time) 
 	inPeriod := func(i int) bool { return !groups[i][0].At.Before(since) && groups[i][0].At.Before(until) }
 	spent, accepted := 0.0, 0
 	pricer := NewPricer()
+	pricer = sumBy(pricer, slices.ContainsFunc(groups, func(c dreamCollections) bool {
+		at := c[0].At
+		return !at.Before(since) && at.Before(until) && c.cost(repoDir, pricer).OldSum
+	}))
 	for i, c := range groups {
 		if !inPeriod(i) {
 			continue

@@ -62,6 +62,8 @@ type DashboardCards struct {
 	Spend     []DashboardColumn `json:"spend"`     // by role: builder, main, review, other
 	// SpendOldSum: the columns by role are by the flat weights (F-0776).
 	SpendOldSum bool `json:"spend_old_sum,omitempty"`
+	// Unpriced: a model of these cards has no weights in the catalog (F-0776).
+	Unpriced bool `json:"unpriced,omitempty"`
 	// CostWeeks is the whole history, whatever the period; ReworkWeeks the
 	// chart's weeks.
 	CostWeeks   []stats.WeekCost   `json:"cost_weeks"`
@@ -86,6 +88,7 @@ type DashboardBase struct {
 	UseSince  *time.Time        `json:"use_since"`
 	WorkSpend []DashboardColumn `json:"work_spend"` // from two measured works on, with TopWorks and Changes
 	// OldSumWorks counts the charted works whose cost is by the flat weights (F-0776).
+	Unpriced    bool               `json:"unpriced,omitempty"` // a model of these works has no weights (F-0776)
 	OldSumWorks int                `json:"old_sum_works,omitempty"`
 	TopWorks    []DashboardItem    `json:"top_works"`
 	Changes     []stats.Marker     `json:"changes"`
@@ -247,6 +250,9 @@ func (p dashPeriod) side(at time.Time) int {
 	return 0
 }
 
+// shows reports whether the dashboard charts or compares what happened at at.
+func (p dashPeriod) shows(at time.Time) bool { return p.side(at) != 0 || !at.Before(p.cols.first) }
+
 // dashSample holds one indicator's items on each side.
 type dashSample struct{ cur, prev []float64 }
 
@@ -397,8 +403,7 @@ func dashCards(rep *DashboardReport, p dashPeriod, repoDir string, events []doma
 	out := &DashboardCards{Delivered: p.cols.empty(), Spend: p.cols.empty(), CostWeeks: panel.Weeks,
 		ReworkWeeks: []stats.ReworkWeek{}, Changes: []DashboardChange{}, Models: []DashboardModel{}, TopCards: []DashboardItem{}}
 	rep.Cards = out
-	var deliveries, spend, lead, defeats dashSample
-	models := map[string]float64{}
+	var deliveries, lead, defeats dashSample
 	var costed []dashSpent
 	ids, completed := completions(events)
 	for _, id := range ids {
@@ -420,17 +425,9 @@ func dashCards(rep *DashboardReport, p dashPeriod, repoDir string, events []doma
 		if !ok || r.Counters == (cost.Counters{}) {
 			continue
 		}
-		weighted := pricer.Sum(r.Counters, r.ByModel)
-		spend.add(side, weighted)
-		costed = append(costed, dashSpent{at, r, weighted})
-		if side == 1 {
-			for m, v := range pricer.ByModel(r.Counters, r.ByModel) {
-				models[m] += v
-			}
-			out.TopCards = append(out.TopCards, DashboardItem{ID: id, Title: f.Title, Weighted: weighted})
-		}
+		costed = append(costed, dashSpent{id: id, title: f.Title, at: at, side: side, report: r})
 	}
-	out.SpendOldSum = addRoleSpend(pricer, p.cols, out.Spend, costed)
+	spend := dashCardSpend(out, p, costed)
 	for _, s := range samples {
 		if _, known := byID[s.ID]; known && s.HasGauntlet {
 			v := 0.0
@@ -462,47 +459,68 @@ func dashCards(rep *DashboardReport, p dashPeriod, repoDir string, events []doma
 		}
 		out.Changes = append(out.Changes, c)
 	}
-	for m, v := range models {
+	return nil
+}
+
+// dashSpent is one delivery's cost.
+type dashSpent struct {
+	id, title string
+	at        time.Time
+	side      int
+	report    cost.Report
+}
+
+// dashCardSpend fills the cards' spend: the columns by role, the models and the
+// costliest cards. One delivery of either period with tokens no split by model
+// covers puts all of it in the flat weights (F-0776).
+func dashCardSpend(out *DashboardCards, p dashPeriod, cards []dashSpent) (spend dashSample) {
+	pricer, old := NewPricer(), false
+	for _, c := range cards {
+		pricer.Sum(c.report.Counters, c.report.ByModel)
+		old = old || !pricer.Covers(c.report.Counters, c.report.ByModel)
+	}
+	out.Unpriced = len(pricer.Unpriced()) > 0
+	pricer = sumBy(pricer, old)
+	byModel := map[string]float64{}
+	for _, c := range cards {
+		weighted := pricer.Sum(c.report.Counters, c.report.ByModel)
+		spend.add(c.side, weighted)
+		if c.side != 1 {
+			continue
+		}
+		for m, v := range pricer.ByModel(c.report.Counters, c.report.ByModel) {
+			byModel[m] += v
+		}
+		out.TopCards = append(out.TopCards, DashboardItem{ID: c.id, Title: c.title, Weighted: weighted})
+	}
+	for m, v := range byModel {
 		out.Models = append(out.Models, DashboardModel{m, v})
 	}
 	slices.SortFunc(out.Models, func(a, b DashboardModel) int {
 		return cmp.Or(cmp.Compare(b.Weighted, a.Weighted), strings.Compare(a.Model, b.Model))
 	})
 	out.TopCards = costliestItems(out.TopCards)
-	return nil
+	out.SpendOldSum = addRoleSpend(pricer, p.cols, out.Spend, cards)
+	return spend
 }
 
-// dashSpent is one delivery's cost, for the columns by role.
-type dashSpent struct {
-	at       time.Time
-	report   cost.Report
-	weighted float64
-}
-
-// addRoleSpend fills the columns by role. A card with no role split by model
-// puts every card's columns in the flat weights, so a column never adds the
-// two sums together (F-0776).
+// addRoleSpend fills the columns by role. A card with a role no split by model
+// covers, or a flat pricer, puts every card's columns in the flat weights.
 func addRoleSpend(p *cost.Pricer, cols dashCols, out []DashboardColumn, cards []dashSpent) (old bool) {
+	old = p.IsFlat()
 	for _, c := range cards {
 		for role, v := range c.report.ByRole {
 			old = old || !p.Covers(v, c.report.ByRoleModel[role])
 		}
 	}
+	p = sumBy(p, old)
 	for _, c := range cards {
 		byRole := map[string]float64{}
 		for role, v := range c.report.ByRole {
-			if old {
-				byRole[role] = cost.OldWeighted(v)
-			} else {
-				byRole[role] = p.Sum(v, c.report.ByRoleModel[role])
-			}
+			byRole[role] = p.Sum(v, c.report.ByRoleModel[role])
 		}
-		switch {
-		case len(byRole) > 0:
-		case old:
-			byRole["unknown"] = cost.OldWeighted(c.report.Counters)
-		default:
-			byRole["unknown"] = c.weighted
+		if len(byRole) == 0 {
+			byRole["unknown"] = p.Sum(c.report.Counters, c.report.ByModel)
 		}
 		for _, role := range slices.Sorted(maps.Keys(byRole)) { // one order, so two reads sum the same
 			cols.add(out, c.at, roleGroup(role), byRole[role])

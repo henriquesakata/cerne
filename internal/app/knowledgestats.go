@@ -103,6 +103,8 @@ type KnowledgeReport struct {
 	ByVersion    []UsageGroup    `json:"by_version"`
 	BySuggestMax []UsageGroup    `json:"by_suggest_max"`
 	Cards        []KnowledgeCard `json:"cards"`
+	// Unpriced are the models of the listed cards with no weights (F-0776).
+	Unpriced []string `json:"models_without_weights,omitempty"`
 }
 
 // KnowledgeStats reports the cards first completed at or after since (zero:
@@ -136,6 +138,7 @@ func KnowledgeStats(repoDir string, since, now time.Time) (KnowledgeReport, erro
 	if err != nil {
 		return rep, err
 	}
+	listed := NewPricer() // the models of the listed cards only
 	passes, _ := criticPassesByID(events)
 	byID := map[string]store.Feature{}
 	for _, f := range feats {
@@ -185,7 +188,7 @@ func KnowledgeStats(repoDir string, since, now time.Time) (KnowledgeReport, erro
 			rounds := len(lint.GauntletRoundList(bodies[s.ID]))
 			o.GauntletRounds, o.GauntletLosses = &rounds, &losses
 		}
-		cost, stamped, err := readCost(repoDir, f, s.CompletedAt, pricer)
+		cost, stamped, err := readCost(repoDir, f, s.CompletedAt, listed)
 		if err != nil {
 			return rep, err
 		}
@@ -207,17 +210,9 @@ func KnowledgeStats(repoDir string, since, now time.Time) (KnowledgeReport, erro
 		}
 		rep.Cards = append(rep.Cards, c)
 	}
-	sorted := func(m map[string]*UsageGroup, less func(a, b string) int) []UsageGroup {
-		out := []UsageGroup{}
-		for _, g := range m {
-			g.TooFew = g.Cards < MinCardGroup
-			out = append(out, *g)
-		}
-		slices.SortFunc(out, func(a, b UsageGroup) int { return less(a.Value, b.Value) })
-		return out
-	}
-	rep.ByVersion = sorted(versions, strings.Compare)
-	rep.BySuggestMax = sorted(limits, func(a, b string) int { return cmp.Or(cmp.Compare(len(a), len(b)), strings.Compare(a, b)) })
+	rep.Unpriced = listed.Unpriced()
+	rep.ByVersion = sortedGroups(versions, strings.Compare)
+	rep.BySuggestMax = sortedGroups(limits, func(a, b string) int { return cmp.Or(cmp.Compare(len(a), len(b)), strings.Compare(a, b)) })
 	return rep, nil
 }
 
@@ -227,4 +222,15 @@ func answeredNotes(joined string) []string {
 		return []string{}
 	}
 	return strings.Split(joined, ",")
+}
+
+// sortedGroups are m's groups by value, each marked when too small to compare.
+func sortedGroups(m map[string]*UsageGroup, less func(a, b string) int) []UsageGroup {
+	out := []UsageGroup{}
+	for _, g := range m {
+		g.TooFew = g.Cards < MinCardGroup
+		out = append(out, *g)
+	}
+	slices.SortFunc(out, func(a, b UsageGroup) int { return less(a.Value, b.Value) })
+	return out
 }

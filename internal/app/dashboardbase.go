@@ -10,6 +10,7 @@ import (
 
 	"github.com/henriquesakata/cerne/internal/domain"
 	"github.com/henriquesakata/cerne/internal/lint"
+	"github.com/henriquesakata/cerne/internal/models"
 	"github.com/henriquesakata/cerne/internal/stats"
 	"github.com/henriquesakata/cerne/internal/store"
 )
@@ -179,7 +180,15 @@ func dashThemes(out *DashboardBase, items []liveItem, since time.Time) {
 func dashWorks(rep *DashboardReport, p dashPeriod, repoDir string, works []store.Work) error {
 	out := rep.Base
 	var closed, spend dashSample
-	pricer := NewPricer()
+	var charted []*store.WorkCost
+	for _, w := range works {
+		closed := w.State == domain.WorkDone || w.State == domain.WorkAbandoned
+		if closed && w.Cost != nil && p.shows(workEnd(w)) && costStaysOnWork(w) {
+			charted = append(charted, w.Cost)
+		}
+	}
+	pricer, weights := worksSums(charted, nil)
+	out.Unpriced = slices.ContainsFunc(weights, func(w models.ModelWeights) bool { return w.Old })
 	cols := p.cols.empty()
 	top := []DashboardItem{}
 	for _, w := range works {
@@ -193,8 +202,8 @@ func dashWorks(rep *DashboardReport, p dashPeriod, repoDir string, works []store
 		if w.Cost == nil || w.Cost.Unmeasured != "" || !costStaysOnWork(w) {
 			continue
 		}
-		weighted, _, old := workWeighted(pricer, w.Cost)
-		out.OldSumWorks += count(old)
+		weighted, _, _ := workWeighted(pricer, w.Cost)
+		out.OldSumWorks += count(p.shows(end) && noSplit(w.Cost))
 		spend.add(side, weighted)
 		p.cols.add(cols, end, "work", weighted)
 		if side == 1 {

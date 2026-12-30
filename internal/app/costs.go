@@ -162,6 +162,7 @@ type CostsReport struct {
 	ModelWeights []models.ModelWeights `json:"model_weights"`
 	// RolesOldSum: a listed card has no role split by model, so every role
 	// part of the list is by the flat weights.
+	OldSum      bool                 `json:"old_sum,omitempty"` // every total is by the flat weights (F-0776)
 	RolesOldSum bool                 `json:"roles_old_sum,omitempty"`
 	Mean        float64              `json:"mean"`
 	Median      float64              `json:"median"`
@@ -323,7 +324,7 @@ func Costs(repoDir string, q CostsQuery, now time.Time) (CostsReport, error) {
 // summarize fills what the report says of its matched features.
 func (r *CostsReport) summarize(feats map[string]store.Feature) {
 	r.Coverage.Matched = len(r.Features)
-	r.ModelWeights, r.RolesOldSum = listWeights(r.Features)
+	r.ModelWeights, r.OldSum, r.RolesOldSum = listSums(r.Features)
 	var costs []float64
 	for _, f := range r.Features {
 		costs = append(costs, f.Weighted)
@@ -568,24 +569,56 @@ func weighCard(d *CostDetail, p *cost.Pricer) {
 	d.ModelWeights = p.Weights()
 }
 
-// listWeights are the weights of the models of fs; when a card of fs has its
-// roles by the flat weights, every card's are, so the list's role sums and
-// charts hold one unit.
-func listWeights(fs []CostFeature) ([]models.ModelWeights, bool) {
-	p, oldRoleSum := NewPricer(), false
+// listSums puts every number of the listed cards in one sum (F-0776): a card
+// with tokens no split by model covers puts every total in the flat weights,
+// and a role part that is flat puts every role there. It returns the weights
+// applied and which of the two happened.
+func listSums(fs []CostFeature) (weights []models.ModelWeights, oldTotals, oldRoleSum bool) {
+	p := NewPricer()
 	for _, f := range fs {
 		p.Sum(f.Tokens, f.ByModel)
+		oldTotals = oldTotals || !p.Covers(f.Tokens, f.ByModel)
 		oldRoleSum = oldRoleSum || slices.Contains(f.OldSum, oldRoles)
 	}
-	for _, f := range fs {
-		if !oldRoleSum || len(f.ByRole) == 0 {
-			continue
+	oldRoleSum = oldRoleSum || oldTotals
+	for i := range fs {
+		if oldTotals {
+			flatTotals(&fs[i], p.Flat())
 		}
-		for role, c := range f.ByRole {
-			f.WeightedByRole[role] = cost.OldWeighted(c)
+		if oldRoleSum {
+			flatRoles(&fs[i])
 		}
 	}
-	return p.Weights(), oldRoleSum
+	return appliedWeights(p, oldTotals), oldTotals, oldRoleSum
+}
+
+// flatTotals sums f's total, models and efforts by the flat pricer.
+func flatTotals(f *CostFeature, flat *cost.Pricer) {
+	f.Weighted, f.WeightedByModel = flat.Sum(f.Tokens, f.ByModel), flat.ByModel(f.Tokens, f.ByModel)
+	f.WeightedByEffort = map[string]float64{}
+	for e, c := range f.ByEffort {
+		f.WeightedByEffort[e] = cost.OldWeighted(c)
+	}
+	if len(f.ByEffort) == 0 {
+		f.WeightedByEffort["unknown"] = f.Weighted
+	}
+}
+
+// flatRoles sums f's role parts, and the Gauntlet's share of them, by the flat
+// weights.
+func flatRoles(f *CostFeature) {
+	if len(f.ByRole) == 0 {
+		f.WeightedByRole = map[string]float64{"unknown": cost.OldWeighted(f.Tokens)}
+		return
+	}
+	f.WeightedByRole = map[string]float64{}
+	var whole float64
+	for _, role := range slices.Sorted(maps.Keys(f.ByRole)) {
+		f.WeightedByRole[role] = cost.OldWeighted(f.ByRole[role])
+		whole += f.WeightedByRole[role]
+	}
+	share := (f.WeightedByRole["critic"] + f.WeightedByRole["judge"]) / whole
+	f.GauntletShare = &share
 }
 
 // matches reports whether f passes q's filters.

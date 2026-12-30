@@ -2,7 +2,9 @@ package app
 
 import (
 	"fmt"
+	"github.com/henriquesakata/cerne/internal/models"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/henriquesakata/cerne/internal/cost"
@@ -71,14 +73,22 @@ func workCostLine(c store.WorkCost) string {
 	if c.ActiveSeconds != nil {
 		active = cost.FormatDuration(*c.ActiveSeconds) + " active"
 	}
-	return fmt.Sprintf("cost recorded: %d tokens (%.0f weighted), %s", tokens, c.Weighted, active)
+	line := fmt.Sprintf("cost recorded: %d tokens (%.0f weighted), %s", tokens, c.Weighted, active)
+	p := NewPricer()
+	for m := range c.TokensByModel {
+		p.Weigh(m, cost.Counters{})
+	}
+	if old := p.Unpriced(); len(old) > 0 {
+		line += "; flat weights for " + strings.Join(old, ", ") + ": no weights in the model catalog"
+	}
+	return line
 }
 
 // workWeighted is a recorded work cost as it reads today: summed again from
 // its split by model, or the stored number, which is by the flat weights (old)
 // — a work closed before F-0776 has no split.
 func workWeighted(p *cost.Pricer, c *store.WorkCost) (total float64, byModel map[string]float64, old bool) {
-	if len(c.TokensByModel) == 0 {
+	if noSplit(c) {
 		return c.Weighted, c.ByModel, c.Unmeasured == ""
 	}
 	split := make(map[string]cost.Counters, len(c.TokensByModel))
@@ -86,5 +96,27 @@ func workWeighted(p *cost.Pricer, c *store.WorkCost) (total float64, byModel map
 		split[m] = cost.Counters(t)
 	}
 	all := cost.Counters{Input: c.Input, CacheCreation: c.CacheCreation, CacheRead: c.CacheRead, Output: c.Output, CacheCreation1h: c.CacheCreation1h}
-	return p.Sum(all, split), p.ByModel(all, split), false
+	return p.Sum(all, split), p.ByModel(all, split), p.IsFlat()
+}
+
+// noSplit reports a recorded cost with only its stored number, in the old sum.
+func noSplit(c *store.WorkCost) bool { return len(c.TokensByModel) == 0 }
+
+// worksSums is the pricer the costs of ws are summed by — the flat one when a
+// measured one has no split by model (F-0776) — and the weights it applied to
+// them and to the models of the API passes beside them.
+func worksSums(ws []*store.WorkCost, apiModels []string) (*cost.Pricer, []models.ModelWeights) {
+	p, old := NewPricer(), false
+	for _, c := range ws {
+		old = old || (c.Unmeasured == "" && noSplit(c))
+		for m := range c.ByModel {
+			if m != "unknown" {
+				p.Weigh(m, cost.Counters{})
+			}
+		}
+	}
+	for _, m := range apiModels {
+		p.Weigh(m, cost.Counters{})
+	}
+	return sumBy(p, old), appliedWeights(p, old)
 }

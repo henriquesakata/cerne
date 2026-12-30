@@ -8,6 +8,7 @@ import (
 
 	"github.com/henriquesakata/cerne/internal/cost"
 	"github.com/henriquesakata/cerne/internal/domain"
+	"github.com/henriquesakata/cerne/internal/models"
 	"github.com/henriquesakata/cerne/internal/store"
 )
 
@@ -46,6 +47,9 @@ type WorkCostsReport struct {
 	ActiveSeconds int64         `json:"active_seconds"`
 	Closed        int           `json:"closed"`   // works closed in the period whose cost stays on themselves
 	Measured      int           `json:"measured"` // of those, with a recorded cost
+	// ModelWeights are those of the works' models; in the flat sum only the
+	// models with no weights, which names them (F-0776).
+	ModelWeights []models.ModelWeights `json:"model_weights,omitempty"`
 	// OldSum counts the listed works whose number is by the flat weights.
 	OldSum int `json:"old_sum,omitempty"`
 	// Models names every model of the project's works, in or out of the period,
@@ -72,7 +76,6 @@ func WorkCosts(repoDir string, since, until time.Time) (WorkCostsReport, error) 
 			dreamed[on] = append(dreamed[on], c.kind())
 		}
 	}
-	pricer := NewPricer()
 	rep := WorkCostsReport{Since: since.Format(time.DateOnly), Until: until.Format(time.DateOnly), Works: []WorkCostRow{}, Models: []string{}}
 	to := until.AddDate(0, 0, 1)
 	slices.SortFunc(works, func(a, b store.Work) int { return workEnd(b).Compare(workEnd(a)) })
@@ -86,18 +89,17 @@ func WorkCosts(repoDir string, since, until time.Time) (WorkCostsReport, error) 
 			}
 		}
 	}
-	for _, w := range works {
-		closed := w.State == domain.WorkDone || w.State == domain.WorkAbandoned
-		if end := workEnd(w); !closed || end.Before(since) || !end.Before(to) || !costStaysOnWork(w) {
-			continue
-		}
+	listed := closedWorks(works, since, to)
+	pricer, weights := worksSums(recordedCosts(listed), passModels(passes, since, to))
+	rep.ModelWeights = weights
+	for _, w := range listed {
 		rep.Closed++
 		c := w.Cost
 		if c == nil {
 			continue // closed before the cost was recorded: counted, not listed
 		}
 		row := workRow(pricer, w, dreamed[w.ID], own[w.ID])
-		rep.OldSum += count(row.OldSum)
+		rep.OldSum += count(c.Unmeasured == "" && noSplit(c))
 		if c.Unmeasured == "" {
 			rep.Measured++
 			rep.Weighted += row.Weighted
@@ -122,7 +124,7 @@ func WorkCosts(repoDir string, since, until time.Time) (WorkCostsReport, error) 
 		}
 		at := p[0].At.UTC().Format(time.RFC3339)
 		row := WorkCostRow{Actor: last.Actor, State: string(domain.WorkDone), Refs: []string{}, StartedAt: at, EndedAt: at,
-			Weighted: got.Weighted, Tokens: got.Tokens, Unmeasured: got.Reason, Dream: p.kind(), Model: got.Model}
+			Weighted: got.Weighted, OldSum: got.OldSum, Tokens: got.Tokens, Unmeasured: got.Reason, Dream: p.kind(), Model: got.Model}
 		if got.Model != "" {
 			row.WeightedByModel = map[string]float64{got.Model: got.Weighted}
 		}
@@ -135,6 +137,39 @@ func WorkCosts(repoDir string, since, until time.Time) (WorkCostsReport, error) 
 		rep.Works = append(rep.Works, row)
 	}
 	return rep, nil
+}
+
+// closedWorks are the works the list counts: closed in [since, to), their
+// cost their own.
+func closedWorks(works []store.Work, since, to time.Time) []store.Work {
+	return slices.DeleteFunc(slices.Clone(works), func(w store.Work) bool {
+		closed := w.State == domain.WorkDone || w.State == domain.WorkAbandoned
+		end := workEnd(w)
+		return !closed || end.Before(since) || !end.Before(to) || !costStaysOnWork(w)
+	})
+}
+
+// recordedCosts are the costs ws recorded at close.
+func recordedCosts(ws []store.Work) []*store.WorkCost {
+	var out []*store.WorkCost
+	for _, w := range ws {
+		if w.Cost != nil {
+			out = append(out, w.Cost)
+		}
+	}
+	return out
+}
+
+// passModels are the models of the API passes collected in [since, to).
+func passModels(passes []dreamCollections, since, to time.Time) []string {
+	var out []string
+	for _, p := range passes {
+		at, model := p[0].At, p[len(p)-1].Payload["model"]
+		if model != "" && !at.Before(since) && at.Before(to) {
+			out = append(out, model)
+		}
+	}
+	return out
 }
 
 // workRow is the row of closed work w, which carried the dreamed pass types and
