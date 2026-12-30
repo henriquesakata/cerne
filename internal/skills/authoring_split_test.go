@@ -131,6 +131,9 @@ func TestSkillMdKeepsTheRules(t *testing.T) {
 // `cerne feature complete` itself; F-0418's bar forms follow the project's
 // documentation language instead of being pt-BR only.
 var rewritten = []string{
+	// F-0804: a task may be born under a candidate parent, as a candidate.
+	"Decompose it with `cerne task new",
+	"`--parent` on a task must name a committed feature/epic",
 	// F-0778: a delivered card comes summarised, not as its result.
 	"`cerne show` prints the document of its stage — the spec, the plan in development, the result once",
 	// F-0788: the hand-written template shows the critic line with the minors.
