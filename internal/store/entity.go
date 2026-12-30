@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"runtime"
 	"slices"
 	"sort"
 	"strings"
@@ -788,6 +787,11 @@ func loadEntities[T any](backendDir, subdir string, skipUnreadable bool) ([]T, e
 	})
 }
 
+// entityReaders is how many files of a list are read at once. Measured on 12
+// cores (F-0800): 12 readers take the same time as 4 and half as much processor
+// again, spent waiting in the kernel.
+const entityReaders = 4
+
 // readEntities is loadEntities from disk, the files read in parallel (F-0800).
 func readEntities[T any](dir string, skipUnreadable bool) ([]T, error) {
 	dirEntries, err := os.ReadDir(dir)
@@ -808,7 +812,7 @@ func readEntities[T any](dir string, skipUnreadable bool) ([]T, error) {
 	list, errs := make([]T, len(ids)), make([]error, len(ids))
 	var next atomic.Int64
 	var wg sync.WaitGroup
-	for range min(runtime.GOMAXPROCS(0), len(ids)) {
+	for range min(entityReaders, len(ids)) {
 		wg.Go(func() {
 			for i := int(next.Add(1)) - 1; i < len(ids); i = int(next.Add(1)) - 1 {
 				list[i], errs[i] = readEntity[T](filepath.Join(dir, ids[i]+".json"), ids[i]) // a listed name has no separator
