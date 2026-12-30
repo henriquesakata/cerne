@@ -224,6 +224,9 @@ var rewritten = []string{
 	"5. **Result** — `cerne feature start` scaffolds `result.md`",
 	// F-0744: brief and status show what is live and count what is finished.
 	"- **Read the breakdown, don't hand-maintain it:** `cerne status` shows an",
+	// F-0808: `cerne runbook new` takes the tags, so one command does it.
+	"- **One-shot (`--file`/stdin):** `cerne runbook new \"<title>\" --file <runbook.md>`",
+	"Tag it (two axes, like notes/decisions) — but note the difference:",
 }
 
 // b0015Renames maps the pt-BR names and placeholders the 2026-11-13 snapshot
@@ -330,6 +333,8 @@ var f0758Rewritten = []string{
 	// F-0758: the reference file is guarded as bilingual (F-0475), so the
 	// section name is English-first.
 	"A result's \"Aprendizados e desvios\" is history",
+	// F-0808: `cerne runbook new` takes the tags, so one command does it.
+	"| Multi-step, reusable **procedure/workflow** (passes the promotion rule) | `cerne runbook new \"<title>\" --file <body.md>`",
 }
 
 // assertNoSentenceLost fails for every sentence of old that neither SKILL.md
