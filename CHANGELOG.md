@@ -9,44 +9,88 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
 
 ## [Unreleased]
 
+## [0.25.0] - 2026-12-30
+
+### Highlights
+
+- **The task package is quicker and shorter.** `cerne context` answers in about a
+  fifth of the time, brings first the notes that served similar cards, and leaves
+  a note about a file or a command for the moment it is needed.
+  ([#678](https://github.com/henriquesakata/cerne/pull/678),
+  [#676](https://github.com/henriquesakata/cerne/pull/676))
+- **You choose how much planning a card needs.** A setting lets a standard feature
+  start from its spec, the plan has a short form, and the spec template asks only
+  for what an agent would not find in the code.
+  ([#679](https://github.com/henriquesakata/cerne/pull/679),
+  [#687](https://github.com/henriquesakata/cerne/pull/687),
+  [#675](https://github.com/henriquesakata/cerne/pull/675))
+- **You see whether a critic read the spec before you approve it.**
+  ([#684](https://github.com/henriquesakata/cerne/pull/684))
+- **A knowledge project works like one.** Its agent consults the base before it
+  answers, puts each thing where it belongs, and asks you before it keeps its own
+  conclusions. ([#692](https://github.com/henriquesakata/cerne/pull/692))
+- **Costs weigh each model by its own price.** `cerne cost` no longer applies the
+  same weights to every model. ([#680](https://github.com/henriquesakata/cerne/pull/680))
+
 ### Added
 
-- `cerne runbook new` takes `--facet` and `--component`, and the MCP tool
-  `runbook_new` takes `facets` and `components`, so a runbook is born with its
-  tags instead of needing `cerne runbook retag` right after. As in the other
-  `new` commands, an unknown facet or a component near one in use is refused;
-  `--force` accepts the near component.
+- Setting `gates.plan`: the level from which a feature needs a plan before it
+  starts. `standard`, the default, asks standard and advanced features for one, as
+  before; `advanced` asks only the advanced ones. Epics always need one. Only a
+  person changes it.
+  ([#679](https://github.com/henriquesakata/cerne/pull/679))
+- `cerne spec review <id> --verdict approve|request-changes --file <findings.md>`
+  records what a critic said about a spec. `cerne feature approve <id> --check` and
+  the card's page then say whether a review exists, its verdict and whether the
+  spec changed after it, on standard and advanced cards. With the setting
+  `gates.spec_review` on `required`, `cerne feature approve` refuses a card with no
+  review unless you pass `--force`; `off` shows nothing.
+  ([#684](https://github.com/henriquesakata/cerne/pull/684))
 - `cerne dream --notes --due`: a short review of only the notes the delivered
   cards showed in the wrong place since their last review, 15 at most. It asks
   where each should show up and nothing else, so it reads a small part of what
   `cerne dream --notes` reads. Run it when `cerne next` says that notes wait,
   and keep the whole pass for retiring, merging or shortening notes and for
   many without a condition. A person accepts each proposal, as before.
+  ([#681](https://github.com/henriquesakata/cerne/pull/681))
 - Setting `dream.notes_due` (default 5, 0 turns it off): how many notes wait
   before `cerne next` says so. The Dreaming screen shows the count and the
   command, and Agent usage tells the two reviews apart.
+  ([#681](https://github.com/henriquesakata/cerne/pull/681))
+- `cerne runbook new` takes `--facet` and `--component`, and the MCP tool
+  `runbook_new` takes `facets` and `components`, so a runbook is born with its
+  tags instead of needing `cerne runbook retag` right after. As in the other
+  `new` commands, an unknown facet or a component near one in use is refused;
+  `--force` accepts the near component.
+  ([#688](https://github.com/henriquesakata/cerne/pull/688))
 - Setting `push_pin`, now in `cerne settings` and in the Settings screen: cerne
   pushes the `docs.lock` commit by itself when no other commit waits to be
   pushed. `cerne init --knowledge` turns it on, and `cerne next` suggests it in
   an existing knowledge project.
+  ([#692](https://github.com/henriquesakata/cerne/pull/692))
 - `cerne guide` gives a runbook template to save a social network post and
   another to save a video.
+  ([#692](https://github.com/henriquesakata/cerne/pull/692))
 - In a knowledge project, `cerne search`, `cerne ask`, the MCP tools and the
   Search and Ask screens say when active ideas are about the subject, with
   their ids. An idea never enters the results or the sources.
+  ([#692](https://github.com/henriquesakata/cerne/pull/692))
+- The bundle of `cerne gauntlet artifact` lists the project rules in force for the
+  files of the diff, 20 at most, so the critic can name the one a delivery breaks.
+  ([#677](https://github.com/henriquesakata/cerne/pull/677))
 
 ### Changed
 
-- A knowledge project (`project.knowledge`) gets session rules of its own: the
-  agent consults the base before it answers, puts each thing where it belongs,
-  and records what it concluded by itself only after your yes. The reminders at
-  the end of a turn follow the same rule. An existing project gets them with
-  the update; the other projects keep the rules they had.
-- The Ideas screen is back in a knowledge project with the feature flow off,
-  without the Promote button. `cerne idea list --search` finds an idea by its
-  id too.
-- With the feature flow off, `cerne brief`, `cerne status` and
-  `cerne feature list` no longer suggest `cerne feature new` on an empty base.
+- `cerne context` answers in about a fifth of the time: 1.2 s and 1.3 s became
+  about 0.2 s on two projects with nearly a thousand delivered cards each. The
+  local search index now keeps what it asks of those cards.
+  ([#678](https://github.com/henriquesakata/cerne/pull/678))
+- `cerne context` fills its five notes chosen by content first with the ones
+  that served delivered cards like this one: cards whose title and problem share
+  words with it, and that cite the note or answered that it helped. The line
+  names the card (`served F-NNNN, a delivered card like this one`). The search
+  by text fills what is left.
+  ([#678](https://github.com/henriquesakata/cerne/pull/678))
 - `cerne context` no longer lists a note with an `edit:` or `bash:` condition
   only because it shares a component with the card, whether or not the card
   has a plan: it comes when the file is edited or the command runs. The
@@ -54,20 +98,105 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
   One that helped a delivered card that got it by that component still comes,
   and `--all` holds none back. `cerne feature start`, `cerne work start --ref`,
   `cerne handoff take` and a subagent's start follow the same rule.
-- `cerne context` fills its five notes chosen by content first with the ones
-  that served delivered cards like this one: cards whose title and problem share
-  words with it, and that cite the note or answered that it helped. The line
-  names the card (`served F-0123, a delivered card like this one`). The search
-  by text fills what is left.
-- `cerne context` answers in about a fifth of the time: 1.0 s became 0.17 s on
-  two projects with nearly a thousand delivered cards each. The local search
-  index now keeps what it asks of those cards. The first write, `cerne search`
-  or `cerne pull` after the update rebuilds the index once.
+  ([#676](https://github.com/henriquesakata/cerne/pull/676))
+- `cerne show <id>` of a delivered card prints a summary: its Result section, its
+  experience and one line per document, with the command that prints it. `--all`,
+  `--doc` and `--json` answer as before, and so does an open card. The MCP tool
+  `show` returns this text instead of JSON, and takes `doc` and `details`.
+  ([#673](https://github.com/henriquesakata/cerne/pull/673),
+  [#691](https://github.com/henriquesakata/cerne/pull/691))
+- `cerne cost` and the Costs screens weigh the tokens of each model by that
+  model's own price, and weigh the one-hour cache apart. The unit is one input
+  token of Opus 5.6. A number whose split by model was never stored keeps the old
+  weights and says so.
+  ([#680](https://github.com/henriquesakata/cerne/pull/680))
+- The plan template has three optional sections: rules that apply, traps and order.
+  A plan can be one line saying that the spec is enough. The card's page disables
+  the Plan tab of a card that needs no plan and has none.
+  ([#687](https://github.com/henriquesakata/cerne/pull/687))
+- The spec template asks always for the request and the acceptance criteria, and
+  for the rest only what an agent would not find in the code or would not look for.
+  A section with nothing to say takes `N/A`. Specs already written pass as before.
+  ([#675](https://github.com/henriquesakata/cerne/pull/675))
+- `cerne task new` accepts a parent that waits for approval. The task is born a
+  candidate, and approving the parent approves it too, unless it has an open
+  question. A bug that waits for approval still takes no task.
+  ([#685](https://github.com/henriquesakata/cerne/pull/685))
+- `cerne guide`, the authoring guide and the session rules share one table that
+  says which card to open: bug, task, epic, feature or work.
+  ([#685](https://github.com/henriquesakata/cerne/pull/685))
+- A bug that an agent found and a check called not a bug gets a second check, by
+  another agent that does not know the first answer. Two checks that say so let
+  the agent reject it; checks that disagree, or stay unsure, go to a person.
+  `cerne bug verify --handled-by <card>` names the live card that already handles
+  the defect, and then one check is enough. It applies where `gates.bug_check` is
+  on. ([#683](https://github.com/henriquesakata/cerne/pull/683))
+- A knowledge project (`project.knowledge`) gets session rules of its own: the
+  agent consults the base before it answers, puts each thing where it belongs,
+  and records what it concluded by itself only after your yes. The reminders at
+  the end of a turn follow the same rule. An existing project gets them with
+  the update; the other projects keep the rules they had.
+  ([#692](https://github.com/henriquesakata/cerne/pull/692))
+- The Ideas screen is back in a knowledge project with the feature flow off,
+  without the Promote button. `cerne idea list --search` finds an idea by its
+  id too.
+  ([#692](https://github.com/henriquesakata/cerne/pull/692))
+- With the feature flow off, `cerne brief`, `cerne status` and
+  `cerne feature list` no longer suggest `cerne feature new` on an empty base.
+  ([#692](https://github.com/henriquesakata/cerne/pull/692))
 
 ### Fixed
 
+- `cerne pull` and the session start no longer rewrite the skill folders and
+  Copilot instructions files that your git tracks, which left every worktree with
+  changes to commit. One line names the file and says how to renew it.
+  ([#670](https://github.com/henriquesakata/cerne/pull/670))
+- The Backlog chat no longer loses its feature proposal in a project with cerne's
+  hooks installed.
+  ([#682](https://github.com/henriquesakata/cerne/pull/682))
 - The local search index held twice a card whose file and events changed in the
   same write.
+  ([#678](https://github.com/henriquesakata/cerne/pull/678))
+
+### Removed
+
+- The plan review in `cerne ui` is gone, with its button on the Plan tab. Reviews
+  already made stay on disk and are not shown. The `plan_roast_timeout` key in
+  `.cernerc` is ignored.
+  ([#687](https://github.com/henriquesakata/cerne/pull/687))
+
+### Upgrading
+
+Everything not listed here needs no action.
+
+- **Update the binary.** Run `cerne update` in a project, or
+  `brew upgrade henriquesakata/tap/cerne`, or run the install script again, or
+  `go install github.com/henriquesakata/cerne/cmd/cerne@v0.25.0` (details in
+  INSTALL.md, *Updating*). `cerne --version` then prints `cerne 0.25.0`. A
+  `cerne ui` that is already open offers to restart into the new binary.
+- **The hooks and the authoring guide changed.** They renew on their own at the
+  next agent session start, unless your git tracks them or you edited them: then
+  run `cerne update`, and commit what changed.
+- **The search index is rebuilt once**, at the first write, `cerne search` or
+  `cerne pull` after the update. That command takes longer.
+- **A script that reads `cerne show` of a delivered card** needs `--all`, `--doc`
+  or `--json` to get what it got before. A client of the MCP tool `show` that
+  parses JSON needs `details`.
+- **Do not compare a weighted cost you noted before with a new one.** Cards whose
+  split by model is stored are summed again with the new weights.
+- **Update every machine that works on the project.** An older cerne ignores
+  `gates.plan` and `gates.spec_review`, and lets an agent reject a bug with no
+  second check.
+
+### Known limitations
+
+- `cerne pull` takes a little longer: 20.7 s became 23.2 s on a large project.
+- `cerne cost` does not count the higher price of Haiku 5.5 prompts over 100k
+  tokens, of fast mode and of US-only routing.
+- `cerne serve`, `cerne search --works` and `cerne search --base` do not say when
+  ideas are about the subject.
+
+**Full changelog:** [v0.24.1...v0.25.0](https://github.com/henriquesakata/cerne/compare/v0.24.1...v0.25.0)
 
 ## [0.24.1] - 2026-12-29
 
@@ -4510,7 +4639,8 @@ Everything not listed here needs no action.
 First release published on GitHub. Versions 0.1.0 to 0.12.0 were released
 before the move and have no public release notes.
 
-[Unreleased]: https://github.com/henriquesakata/cerne/compare/v0.24.1...HEAD
+[Unreleased]: https://github.com/henriquesakata/cerne/compare/v0.25.0...HEAD
+[0.25.0]: https://github.com/henriquesakata/cerne/compare/v0.24.1...v0.25.0
 [0.24.1]: https://github.com/henriquesakata/cerne/compare/v0.24.0...v0.24.1
 [0.24.0]: https://github.com/henriquesakata/cerne/compare/v0.23.1...v0.24.0
 [0.23.1]: https://github.com/henriquesakata/cerne/compare/v0.23.0...v0.23.1
