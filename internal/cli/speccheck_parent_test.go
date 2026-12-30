@@ -14,11 +14,13 @@ func parentCheckProject(t *testing.T) (projDir, repoDir string) {
 	seedCard(t, repoDir, store.Feature{ID: "E-0001", State: domain.StateInDevelopment}, realDoc("E-0001", "Épico."))
 	seedCard(t, repoDir, store.Feature{ID: "E-0002", State: domain.StateCandidate}, realDoc("E-0002", "Outro épico."))
 	seedCard(t, repoDir, store.Feature{ID: "E-0003", State: domain.StateApproved}, realDoc("E-0003", "Épico aprovado."))
+	seedCard(t, repoDir, store.Feature{ID: "B-0001", State: domain.StateCandidate}, realDoc("B-0001", "Falha."))
 	return projDir, repoDir
 }
 
-// F-0695 crit. 1: a parent past candidate gets the birth's hint, a candidate
-// parent none, and nothing is written nor any id spent.
+// F-0695 crit. 1: a parent gets the birth's hint and nothing is written nor any
+// id spent. F-0804 crit. 6 gave the candidate parent one too; only a candidate
+// bug, which takes no task, has none.
 func TestSpecCheckParentHintsTask(t *testing.T) {
 	projDir, repoDir := parentCheckProject(t)
 	idBefore, _ := store.NextID(repoDir, "F")
@@ -26,15 +28,16 @@ func TestSpecCheckParentHintsTask(t *testing.T) {
 	for _, c := range []struct{ parent, want string }{
 		{"E-0001", "E-0001 is already in_development: 'cerne task new \"<title>\" --parent E-0001' creates a task born approved"},
 		{"E-0003", "E-0003 is already approved: 'cerne task new"},
+		{"E-0002", "E-0002 is a candidate: 'cerne task new"},
 	} {
 		out, err := execCerne(t, "spec", "check", "--file", titleSpec(t), "--parent", c.parent, "--dir", projDir)
 		if err != nil || !strings.Contains(out, "Hint: "+c.want) {
 			t.Fatalf("%s: %v\n%s", c.parent, err, out)
 		}
 	}
-	out, err := execCerne(t, "spec", "check", "--file", titleSpec(t), "--parent", "E-0002", "--dir", projDir)
+	out, err := execCerne(t, "spec", "check", "--file", titleSpec(t), "--parent", "B-0001", "--dir", projDir)
 	if err != nil || strings.Contains(out, "cerne task new") {
-		t.Fatalf("a candidate parent gets no hint: %v\n%s", err, out)
+		t.Fatalf("a candidate bug parent gets no hint: %v\n%s", err, out)
 	}
 	if idAfter, _ := store.NextID(repoDir, "F"); idAfter != idBefore || treeHash(t, repoDir) != treeBefore {
 		t.Fatalf("the check changed the backend: id %s->%s", idBefore, idAfter)
@@ -68,15 +71,15 @@ func TestSpecCheckParentJSON(t *testing.T) {
 	if _, ok := m["issues"]; !ok {
 		t.Fatalf("issues missing: %s", out)
 	}
-	// The shape follows the flag, not the parent's state: a candidate parent
+	// The shape follows the flag, not the parent's state: a candidate bug parent
 	// still gets the object, with an empty parent_hint.
-	out, err = execCerne(t, "spec", "check", "--file", titleSpec(t), "--parent", "E-0002", "--json", "--dir", projDir)
+	out, err = execCerne(t, "spec", "check", "--file", titleSpec(t), "--parent", "B-0001", "--json", "--dir", projDir)
 	m = nil
 	if err != nil || json.Unmarshal([]byte(out), &m) != nil {
-		t.Fatalf("candidate parent: not an object: %v\n%s", err, out)
+		t.Fatalf("candidate bug parent: not an object: %v\n%s", err, out)
 	}
 	if h, ok := m["parent_hint"].(string); !ok || h != "" {
-		t.Fatalf("candidate parent: want an empty parent_hint: %s", out)
+		t.Fatalf("candidate bug parent: want an empty parent_hint: %s", out)
 	}
 	out, _ = execCerne(t, "spec", "check", "--file", titleSpec(t), "--json", "--dir", projDir)
 	if !strings.HasPrefix(out, "[") {

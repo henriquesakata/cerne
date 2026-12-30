@@ -44,8 +44,8 @@ func TestCreateEpic(t *testing.T) {
 	}
 }
 
-// TestCreateTask pins criterion 2 (F-0203): a task is born approved — the
-// human gate was already paid on the parent PRD — linked to its parent.
+// TestCreateTask pins criterion 2 (F-0203): under an approved PRD a task is born
+// approved — the human gate was already paid — linked to its parent.
 func TestCreateTask(t *testing.T) {
 	repoDir, projDir, _ := newFeatureBackend(t)
 	prd, err := CreateFeature(repoDir, projDir, "PRD", "", "", nil, nil)
@@ -93,13 +93,11 @@ func TestCreateTaskUnderEpic(t *testing.T) {
 }
 
 // TestCreateTaskRefusals pins criterion 3 (F-0203): no parent, unknown parent
-// or an uncommitted parent refuses via sentinel with nothing written.
+// or a closed one refuses via sentinel with nothing written. F-0804 dropped the
+// candidate parent from the list: the task is born a candidate there
+// (taskcandidate_test.go).
 func TestCreateTaskRefusals(t *testing.T) {
 	repoDir, projDir, _ := newFeatureBackend(t)
-	prd, err := CreateFeature(repoDir, projDir, "PRD candidato", "", "", nil, nil)
-	if err != nil {
-		t.Fatalf("CreateFeature: %v", err)
-	}
 	rejected, err := CreateFeature(repoDir, projDir, "PRD rejeitado", "", "", nil, nil)
 	if err != nil {
 		t.Fatalf("CreateFeature: %v", err)
@@ -113,7 +111,6 @@ func TestCreateTaskRefusals(t *testing.T) {
 	}{
 		{"no parent", "", ErrParentRequired},
 		{"unknown parent", "F-9999", ErrParentNotFound},
-		{"candidate parent", prd.ID, ErrParentNotCommitted},
 		{"terminal parent", rejected.ID, ErrParentTerminal},
 	}
 	for _, c := range cases {

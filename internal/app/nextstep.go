@@ -289,9 +289,27 @@ func NextStep(repoDir, projDir, id string) (Step, error) {
 	return s, nil
 }
 
+// trackerStep is the step of a mirrored card under the tracker gate (F-0567):
+// the approval is a human's move on the tracker. False for any other card.
+func trackerStep(projDir string, f store.Feature, s Step, why string) (Step, bool) {
+	if f.Mirror == nil {
+		return s, false
+	}
+	sts := approvedStatusesOf(projDir, f.Mirror.Tracker)
+	if len(sts) == 0 {
+		return s, false
+	}
+	s.Actor, s.Step = ActorHuman, fmt.Sprintf("%s: a human moves %s %s to one of its approved_statuses (%s), then 'cerne mirror sync' records the approval",
+		why, f.Mirror.Tracker, f.Mirror.ID, strings.Join(sts, ", "))
+	return s, true
+}
+
 // candidateStep is NextStep for a candidate; s, edit and humanAct are its own.
 func candidateStep(repoDir, projDir string, f store.Feature, s Step, edit func(msg, doc string) (Step, error), humanAct func(gate, action, why string) (Step, error)) (Step, error) {
 	id, gates := f.ID, projectGates(projDir)
+	if s.Step = ClosedParentWay(repoDir, f); s.Step != "" {
+		return s, nil
+	}
 	route, why, err := RouteBug(repoDir, projDir, f)
 	if err != nil {
 		return Step{}, err
@@ -320,12 +338,11 @@ func candidateStep(repoDir, projDir string, f store.Feature, s Step, edit func(m
 	if len(open) > 0 {
 		why += "; open clarifications: " + strings.Join(open, " | ")
 	}
-	if f.Mirror != nil { // F-0567: under the tracker gate the approval is the move on the tracker
-		if sts := approvedStatusesOf(projDir, f.Mirror.Tracker); len(sts) > 0 {
-			s.Actor, s.Step = ActorHuman, fmt.Sprintf("%s: a human moves %s %s to one of its approved_statuses (%s), then 'cerne mirror sync' records the approval",
-				why, f.Mirror.Tracker, f.Mirror.ID, strings.Join(sts, ", "))
-			return s, nil
-		}
+	if st, ok := taskParentStep(repoDir, projDir, f, s, why, len(open) > 0); ok {
+		return st, nil
+	}
+	if st, ok := trackerStep(projDir, f, s, why); ok {
+		return st, nil
 	}
 	return bugStep(repoDir, projDir, f, why, len(open) > 0, func() (Step, error) { return humanAct(gates.ApproveGate(), "approve", why) })
 }

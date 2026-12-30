@@ -26,6 +26,7 @@ type newFeature struct {
 	fixes                                                    string      // F-0321: the feature this one corrects
 	origin, onBehalf                                         string      // T-0005: who asked for it, and the quote when an agent relays a human
 	light                                                    bool        // F-0364: light mode — scaffold without the bar guide
+	parentCandidate                                          bool        // F-0804: a task's parent, read by check
 	author                                                   DocAuthor   // F-0375: the spec body's writer; zero for a stub
 	command                                                  []error     // F-0775: what the command refused on its own; with any, mint writes nothing
 	refused                                                  refusalList // F-0775: bad facet and priority values, listed with the rest by mint
@@ -125,7 +126,7 @@ func (n *newFeature) check(repoDir string) (mintCheck, error) {
 		return c, err
 	}
 	if n.prefix == "T" && parentOK {
-		if err := n.checkCommittedParent(repoDir, &refused); err != nil {
+		if err := n.checkTaskParent(repoDir, &refused); err != nil {
 			return c, err
 		}
 	}
@@ -250,23 +251,26 @@ func (n *newFeature) checkNewComponents(repoDir string, refused *refusalList) er
 	return nil
 }
 
-// checkCommittedParent is the task rule: born approved, its human gate is the
-// parent PRD's, which therefore must be past candidacy.
-func (n *newFeature) checkCommittedParent(repoDir string, refused *refusalList) error {
+// checkTaskParent reads, in the birth's critical section, whether the task's
+// parent is still a candidate, so the task is born one (F-0804). A candidate
+// bug is refused: its check carries no child (F-0789).
+func (n *newFeature) checkTaskParent(repoDir string, refused *refusalList) error {
 	p, err := store.LoadFeature(repoDir, n.parent)
 	if err != nil {
 		return err
 	}
-	if p.State == domain.StateCandidate {
-		refused.add("--parent", fmt.Errorf("%w: %s — approve the PRD before decomposing it", ErrParentNotCommitted, n.parent))
+	n.parentCandidate = p.State == domain.StateCandidate
+	if n.parentCandidate && domain.IsBugID(p.ID) {
+		refused.add("--parent", fmt.Errorf("%w: %s — a person approves the bug first ('cerne feature approve %s'), or register a feature with --parent", errCandidateBugParent, p.ID, p.ID))
 	}
 	return nil
 }
 
-// birthState is candidate, except for a task and for a bug a human reported,
-// which are their own approval (T-0006: a bug the agent found waits).
+// birthState is candidate, except for a task under a parent past candidacy and
+// for a bug a human reported, which are their own approval (T-0006: a bug the
+// agent found waits).
 func (n newFeature) birthState() domain.FeatureState {
-	if n.prefix == "T" || (n.prefix == "B" && n.origin == "human") {
+	if (n.prefix == "T" && !n.parentCandidate) || (n.prefix == "B" && n.origin == "human") {
 		return domain.StateApproved
 	}
 	return domain.StateCandidate

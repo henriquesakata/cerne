@@ -188,7 +188,7 @@ func newSpecCheckCmd() *cobra.Command {
 	cmd.Flags().StringVar(&file, "file", "", "file with the spec body (defaults to stdin)")
 	cmd.Flags().StringVar(&title, "title", "", "the title the card will be born with: also show the duplicate guard's result and the candidates")
 	cmd.Flags().BoolVar(&asJSON, "json", false, "print the issues as JSON (an object with similar, related and left_out when --title is given, and parent_hint when --parent is)")
-	cmd.Flags().StringVar(&parent, "parent", "", "the parent the card will be born under: hint when it is already past candidate that 'task new' is born approved")
+	cmd.Flags().StringVar(&parent, "parent", "", "the parent the card will be born under: hint that 'task new' makes a step approved along with it")
 	return cmd
 }
 
