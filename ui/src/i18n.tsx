@@ -2084,10 +2084,10 @@ const ptBR = {
       'Nenhum roast ainda. Três críticos de contexto fresco (ambiguidade, escopo, risco) atacam a spec antes do gate de aprovação; o roast nunca aprova nem reprova.',
     roastSpecChanged: 'Spec mudou depois desta rodada',
     roastVerdict: (verdict?: ReviewVerdict): string =>
-      verdict === 'approve' ? 'veredito aprova' : verdict === 'request-changes' ? 'veredito pede mudanças' : 'sem veredito',
+      verdict === 'approve' ? 'veredito: aprova' : verdict === 'request-changes' ? 'veredito: pede mudanças' : 'sem veredito',
     specReview: (id: string, r: SpecReview, date: string, verdict: string) =>
       r.state === 'none'
-        ? `Revisão da spec: nenhuma rodada gravada. Rode um crítico de contexto novo e grave com cerne spec review ${id} (como: cerne guide "spec review").`
+        ? `Revisão da spec: nenhuma rodada gravada. Rode um crítico de contexto novo e grave com \`cerne spec review ${id}\` (como: \`cerne guide "spec review"\`).`
         : `Revisão da spec: ${date ? `rodada de ${date}` : 'rodada sem data'}${r.screen ? ' pelos críticos da tela' : ''}, ${verdict}; ${
             { same: 'o texto é o mesmo', changed: 'a spec mudou depois dela', unknown: 'não dá para saber se o texto mudou' }[r.state]
           }.`,
@@ -5505,10 +5505,10 @@ const en: Messages = {
       'No roast yet. Three fresh-context critics (ambiguity, scope, risk) attack the spec before the approval gate; the roast never approves or rejects.',
     roastSpecChanged: 'Spec changed after this round',
     roastVerdict: (verdict?: ReviewVerdict): string =>
-      verdict === 'approve' ? 'verdict approve' : verdict === 'request-changes' ? 'verdict request changes' : 'no verdict',
+      verdict === 'approve' ? 'verdict: approve' : verdict === 'request-changes' ? 'verdict: request changes' : 'no verdict',
     specReview: (id: string, r: SpecReview, date: string, verdict: string) =>
       r.state === 'none'
-        ? `Spec review: none recorded. Run a fresh-context critic and record it with cerne spec review ${id} (how: cerne guide "spec review").`
+        ? `Spec review: none recorded. Run a fresh-context critic and record it with \`cerne spec review ${id}\` (how: \`cerne guide "spec review"\`).`
         : `Spec review: ${date ? `round of ${date}` : 'undated round'}${r.screen ? ' by the screen critics' : ''}, ${verdict}; ${
             { same: 'same text', changed: 'the spec changed after it', unknown: 'cannot tell whether the spec changed' }[r.state]
           }.`,

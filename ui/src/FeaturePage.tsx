@@ -46,6 +46,7 @@ import {
 import { LoadNotice, LoadPending, useLiveLoad } from './liveLoad'
 import { useInstant, useT, type Lang } from './i18n'
 import ReasonField, { reasonOf } from './ReasonField'
+import { withCode } from './withCode'
 import { pageName } from './Nav'
 
 // Carregados sob demanda: o bundle do mermaid só chega ao
@@ -1307,11 +1308,13 @@ function ApprovalPanel({
           )}
           {specReview && (
             <p className="approve-bar spec-review">
-              {t.feature.specReview(
-                id,
-                specReview,
-                (specReview.at && instant(specReview.at, 'datetime')) || '',
-                t.feature.roastVerdict(specReview.verdict),
+              {withCode(
+                t.feature.specReview(
+                  id,
+                  specReview,
+                  (specReview.at && instant(specReview.at, 'datetime')) || '',
+                  t.feature.roastVerdict(specReview.verdict),
+                ),
               )}
             </p>
           )}

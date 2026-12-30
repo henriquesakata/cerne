@@ -2460,13 +2460,15 @@ describe('F-0785: a revisão da spec no painel de aprovação', () => {
 
   it.each([
     ['none', {}, /nenhuma rodada gravada.*cerne spec review F-0221.*cerne guide "spec review"/],
-    ['same', { at, verdict: 'approve' }, /rodada de .+, veredito aprova; o texto é o mesmo/],
-    ['changed', { at, verdict: 'request-changes' }, /veredito pede mudanças; a spec mudou depois dela/],
+    ['same', { at, verdict: 'approve' }, /rodada de .+, veredito: aprova; o texto é o mesmo/],
+    ['changed', { at, verdict: 'request-changes' }, /veredito: pede mudanças; a spec mudou depois dela/],
     ['same', { at, screen: true }, /pelos críticos da tela, sem veredito; o texto é o mesmo/],
     ['unknown', { screen: true }, /rodada sem data pelos críticos da tela, sem veredito; não dá para saber se o texto mudou/],
   ] as const)('estado %s mostra a linha, sem barra nenhuma', async (state, rest, line) => {
     const panel = await show({ spec_review: { state, ...rest } })
     expect(panel.querySelector('.spec-review')).toHaveTextContent(line)
+    // a command is code, so the card id never breaks in two lines
+    if (state === 'none') expect(panel.querySelector('.spec-review code')).toHaveTextContent('cerne spec review F-0221')
   })
 
   it('a linha aparece junto da barra e rotula o impedimento', async () => {

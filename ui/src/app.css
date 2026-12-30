@@ -2367,7 +2367,10 @@ a.badge-mirror:hover, a.badge-mirror:focus-visible { text-decoration: underline;
 }
 
 /* etiqueta de tipo na lista de diagramas */
-.artifacts li { display: flex; align-items: center; gap: 0.4rem; }
+.artifacts li { display: flex; flex-wrap: wrap; align-items: center; gap: 0 0.4rem; }
+.artifacts .diagram-link { text-align: left; }
+.artifacts .roast-stale { margin-left: 0; }
+.spec-review code { white-space: nowrap; }
 
 .diagram-tag {
   font-size: 0.65rem;
