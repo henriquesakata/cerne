@@ -15,7 +15,8 @@
 # the calls agents made in the last 7 days are only for reading.
 #
 # exit 0: nothing got worse. 1: a command got worse. 2: it could not measure,
-# or a command failed (even when another one got worse). Needs macOS.
+# or a command failed (even when another one got worse). 130 or 143: it was
+# interrupted, and the copies are gone all the same. Needs macOS.
 #
 # For scripts/compare-speed_test.sh, on any system:
 #   --judge <rows.json>      the decision alone, with ready numbers
@@ -30,6 +31,8 @@ ROUNDS = 3  # the first one warms the caches and does not count
 MIN_RATIO, MIN_EXTRA = 10, 200_000_000  # worse: more than 10% AND more than 0.2 billion instructions
 TIMEOUT = 600
 root, system = sys.argv[1:3]
+for name in [k for k in os.environ if k.startswith("GIT_")]:
+    del os.environ[name]  # a git hook sets GIT_DIR, which wins over git -C: the copies' git would write the real repository
 
 
 class Stop(Exception):
@@ -132,7 +135,7 @@ def copy_base(cache, to):
         # cp fails on a temporary file that vanished meanwhile; the reset says if the base is whole.
         subprocess.run(["cp", "-cR", cache, to], capture_output=True)
         try:
-            for lock in glob.glob(f"{glob.escape(to)}/repo/.git/*.lock"):
+            for lock in glob.glob(f"{glob.escape(to)}/repo/.git/**/*.lock", recursive=True):
                 os.remove(lock)
             git(f"{to}/repo", "reset", "-q", "--hard")
             git(f"{to}/repo", "clean", "-qfd")
@@ -226,7 +229,7 @@ def start(side, round_no, step, argv):
         try:
             code = p.wait(TIMEOUT)
         except subprocess.TimeoutExpired:
-            subprocess.run(["pkill", "-KILL", "-f", f"{side}/bin/cerne"], capture_output=True)  # p is only its time
+            kill_commands(f"{side}/bin")  # p is only its time
             return {"error": f"no answer in {TIMEOUT}s"}
         seconds = time.monotonic() - began
         with open(out, encoding="utf-8", errors="replace") as f:
@@ -343,6 +346,13 @@ def compare(before, after):
     if not project or not os.path.isdir(f"{cache}/repo/.git"):
         raise Stop(f"no copy of the base at {cache}/repo: run cerne pull")
     work = os.path.realpath(tempfile.mkdtemp(prefix="compare-speed-"))
+
+    def interrupted(number, _):
+        kill_commands(work)  # else the round would wait for the ones running
+        sys.exit(128 + number)
+
+    for s in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
+        signal.signal(s, interrupted)
     try:
         with ThreadPoolExecutor(3) as pool:
             copied = pool.submit(copy_base, cache, f"{work}/base")
@@ -364,13 +374,17 @@ def compare(before, after):
         remove(work)
 
 
+def kill_commands(folder):
+    """Kill what runs from or on a folder of this round, what cerne left in the background included."""
+    subprocess.run(["pkill", "-KILL", "-f", f"{folder}/"], capture_output=True)
+
+
 def remove(work):
     """Remove the copies, also when the person insists on Ctrl-C."""
     for s in (signal.SIGINT, signal.SIGTERM, signal.SIGHUP):
         signal.signal(s, signal.SIG_IGN)
     for _ in range(5):
-        # A command still running, or one cerne left in the background, would write the folder again.
-        subprocess.run(["pkill", "-KILL", "-f", f"{work}/"], capture_output=True)
+        kill_commands(work)  # one still running would write the folder again
         shutil.rmtree(work, ignore_errors=True)
         if not os.path.exists(work):
             return
@@ -393,8 +407,6 @@ def main():
     return compare(args.before, args.after)
 
 
-for s in (signal.SIGTERM, signal.SIGHUP):
-    signal.signal(s, lambda n, _: sys.exit(128 + n))
 try:
     sys.exit(main())
 except KeyboardInterrupt:

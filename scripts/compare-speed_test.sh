@@ -184,6 +184,10 @@ func main() {
 			}
 			time.Sleep(50 * time.Millisecond)
 		}
+	case "search": // the last call is dear on one side only: the smallest counts
+		if !first("a") && !first("b") {
+			burn(guideFirst)
+		}
 	case "guide": // the first call is dear on one side only
 		if first(cmd) {
 			burn(guideFirst)
@@ -229,6 +233,8 @@ now=$(date -u +%Y-%m-%dT%H:%M:%SZ)
   echo "{\"ts\":\"$now\",\"cmd\":\"show\",\"actor\":\"human\"}"
   echo "{\"ts\":\"$now\",\"cmd\":\"show\",\"actor\":\"agent\",\"bg\":true}"
   echo '{"ts":"2020-01-01T00:00:00Z","cmd":"show","actor":"agent"}'
+  echo "{\"ts\":\"$now\",\"cmd\":\"lint\",\"actor\":\"agent\"}"
+  echo "{\"ts\":\"$now\",\"cmd\":\"lint\",\"actor\":\"agent\",\"flags\":[\"staged\"]}"
 } >"$tmp/cache/p/calllog.ndjson"
 
 compare() {
@@ -247,6 +253,8 @@ compare
 code "an uncommitted change that costs more" 1
 has "show got worse, with the calls of the agents" '^show .* 2$'
 has "show is marked" '^WORSE show'
+has "only the calls with the flag count" '^lint --staged .* 1$'
+hasnt "the smallest of the counted rounds" '^WORSE search'
 has "next opens one more git" '^WORSE next: .*2.*3'
 hasnt "the warm-up round does not count" '^WORSE guide' # F-0807 crit. 5
 # F-0807 crit. 2: every command of the list ran (the fake refuses a push or a lint with no edit)
@@ -268,8 +276,38 @@ code "two refs" 1
 compare no-such-ref
 code "a ref that does not exist" 2
 
+# --- nothing runs before the copy and the block are proven (F-0807 crit. 3, 4) ---
+# With a sandbox that blocks nothing, any cerne that ran would leave $tmp/leak.
+GOCACHE=$(go env GOCACHE) GOPATH=$(go env GOPATH)
+export GOCACHE GOPATH
+mkdir -p "$tmp/open" "$tmp/away" "$tmp/home"
+printf '#!/bin/sh\nshift 2\nexec "$@"\n' >"$tmp/open/sandbox-exec"
+printf '#!/bin/sh\nfor a; do [ "$a" = -v ] && { printf "origin\\t%s (fetch)\\n"; exit; }; done\nexec "%s" "$@"\n' "$real" "$(command -v git)" >"$tmp/away/git"
+chmod +x "$tmp/open/sandbox-exec" "$tmp/away/git"
+(PATH="$tmp/open:$PATH" HOME="$tmp/home" && export PATH HOME && compare HEAD~1 HEAD; exit $got)
+got=$?
+code "a sandbox that blocks nothing" 2
+has "it says so" 'let a command write outside'
+[ -z "$(ls -A "$tmp/home" | grep compare-speed)" ] && ok "the probe is gone" || bad "the probe stayed in the home"
+(PATH="$tmp/away:$tmp/open:$PATH" HOME="$tmp/home" && export PATH HOME && compare HEAD~1 HEAD; exit $got)
+got=$?
+code "a copy on the real remote" 2
+has "it says so" "points outside the copy: $real"
+[ ! -e "$tmp/leak" ] && ok "no command ran in either" || bad "a command ran"
+
+# A git hook sets GIT_DIR, which wins over git -C: the script must not reach that repository.
+git -C "$P" remote add origin "$real"
+echo staged >"$P/staged" && git -C "$P" add staged
+was=$(git -C "$P" status --porcelain)
+(GIT_DIR="$P/.git" GIT_WORK_TREE="$P" GIT_INDEX_FILE="$P/.git/index" && export GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE && compare HEAD~1 HEAD; exit $got)
+got=$?
+code "run from a git hook" 1
+[ "$(git -C "$P" remote get-url origin)" = "$real" ] && [ "$(git -C "$P" status --porcelain)" = "$was" ] \
+  && ok "the hook's repository is as it was" || bad "the hook's repository changed: $(git -C "$P" remote get-url origin) $(git -C "$P" status --porcelain)"
+
 touch "$tmp/sleep" # every command hangs: stop it in the middle, as Ctrl-C does
-CERNE_CACHE_DIR="$tmp/cache" TMPDIR="$tmp/t" python3 - "$P/scripts/compare-speed.sh" "$tmp/t" >"$tmp/out" 2>&1 <<'PY'
+interrupt() { # interrupt <signal>
+  CERNE_CACHE_DIR="$tmp/cache" TMPDIR="$tmp/t" python3 - "$P/scripts/compare-speed.sh" "$tmp/t" "$1" >"$tmp/out" 2>&1 <<'PY'
 import glob, os, signal, subprocess, sys, time
 p = subprocess.Popen(["bash", sys.argv[1], "HEAD", "HEAD"], start_new_session=True)
 for _ in range(600):
@@ -280,10 +318,15 @@ else:
     p.terminate()
     sys.exit("no command started")
 time.sleep(1)
-os.killpg(p.pid, signal.SIGINT)
+os.killpg(p.pid, getattr(signal, sys.argv[3]))
 print("exit", p.wait(30))
 PY
+}
+interrupt SIGINT
 has "Ctrl-C stops it" '^exit 130$'
 clean "Ctrl-C"
+interrupt SIGTERM
+has "a kill stops it" '^exit 143$'
+clean "a kill"
 
 [ $fail = 0 ]
