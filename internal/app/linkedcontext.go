@@ -105,6 +105,20 @@ type LinkedNotes struct {
 	ranked [][]baseCandidate
 }
 
+// linkedQuery is what the bases are searched with: the title, the spec and the
+// plan (F-0803); with neither, the document of the stage.
+func linkedQuery(t task) string {
+	names := []string{"spec", "plan"}
+	if t.docs["spec"] == "" && t.docs["plan"] == "" {
+		names = StageDocs(t.f.State, slices.Collect(maps.Keys(t.docs)))
+	}
+	query := t.f.Title
+	for _, n := range names {
+		query += "\n" + withoutFrontmatter(t.docs[n])
+	}
+	return query
+}
+
 // RankLinkedNotes reads each base for card id, no lock and no network; notices
 // are those of OpenBases. No base and no notice, or an id that is no task,
 // is nothing.
@@ -117,11 +131,7 @@ func RankLinkedNotes(repoDir, id string, bases []Base, notices []string) LinkedN
 	if err != nil {
 		return r
 	}
-	doc, ok := t.docs["spec"]
-	if !ok {
-		doc = t.docs[StageDoc(t.f.State, slices.Collect(maps.Keys(t.docs)))]
-	}
-	query := t.f.Title + "\n" + withoutFrontmatter(doc)
+	query := linkedQuery(t)
 	r.ranked = make([][]baseCandidate, len(bases))
 	failed := make([]*BaseGroup, len(bases))
 	var wg sync.WaitGroup

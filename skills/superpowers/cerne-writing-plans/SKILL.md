@@ -30,24 +30,28 @@ writing it:
 3. `cerne pull`. When the card needs no plan (light, or standard under
    `gates.plan = advanced`), there is no file yet: `cerne plan draft <id>`
    brings one. Otherwise the approve created `.docs/current/features/<id>-<slug>/plan.md`
-   from the project's template; write the plan there and keep its headings:
-   the stub's headings set the language, so the whole plan is written in
-   it, never in the language of a guide answer, of an earlier conclusion or
-   of this skill. `cerne guide` does not know the project's language. Keep
-   the stub's metadata lines (Spec, Branch and the Gauntlet exit) filled;
-   the Gauntlet exit and any bar line take the stub's form
-   (`Saída (Gauntlet):` and `Barra:` in a pt-BR stub, `Exit (Gauntlet):`
-   and `Bar:` in an English one). Replace its guide comments with the
-   content.
+   from cerne's short template. This skill writes a detailed plan instead:
+   keep the frontmatter and the title, and replace the whole template (guide
+   comments and headings) with the six sections below.
 4. `cerne push` once the plan is written, and again after each fix.
 
-The parts of the plan below land in the stub's sections, under the headings
-it gives them (the English names here only say which is which): the Goal, Architecture
-and Tech Stack in Strategy; Global Constraints in Constraints for the agent;
-Review Focus in Risks and rollback; the tasks in Task sequence, each citing
-the spec criterion its test proves (`criterion N`, `critério N` in a pt-BR
-project); what unblocks what in Dependencies and order; every criterion and
-the test that proves it in Definition of done.
+The language is the project's `docs_language`, never that of a guide answer,
+of an earlier conclusion or of this skill: the DOCS LANGUAGE line of the
+session-start context names it, and the backend's `project.json` records it.
+`cerne guide` does not know the project's language. Write the whole plan in it, under its headings:
+
+| `en` | `pt-BR` | What goes there |
+|---|---|---|
+| Strategy | Estratégia | the Goal, Architecture and Tech Stack |
+| Task sequence | Sequência de tarefas | the tasks, each citing the spec criterion its test proves (`criterion N`, `critério N` in pt-BR) |
+| Dependencies and order | Dependências e ordem | what unblocks what |
+| Risks and rollback | Riscos e rollback | Review Focus |
+| Constraints for the agent | Restrições para o agente | Global Constraints |
+| Definition of done | Definição de pronto | every criterion and the test that proves it |
+
+Under the title, write the metadata lines: Spec, Branch and the Gauntlet exit
+(`Exit (Gauntlet):` and `Bar:` in `en`, `Saída (Gauntlet):` and `Barra:` in
+`pt-BR`). The Gauntlet exit inherits the spec's bar.
 
 ## Scope Check
 
@@ -84,18 +88,18 @@ independently testable deliverable.
 
 ## Plan Document Header
 
-**Every plan MUST start with this header** (the stub's title and metadata
-lines, then its first section; every heading as the stub writes it):
+**Every plan MUST start with this header** (the title and metadata lines, then
+the first section; headings in the project's language):
 
 ```markdown
-# [Feature Name] (the stub's title)
+# [Feature Name] (the title the file already has)
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Spec:** [the stub's line: the feature's spec.md — the plan
-argues from the spec, so the spec travels with it; executors read both]
+**Spec:** [the feature's spec.md — the plan argues from the spec, so the spec
+travels with it; executors read both]
 
-[The stub's other metadata lines, filled: Branch, and the Gauntlet exit.]
+[The other metadata lines, filled: Branch, and the Gauntlet exit.]
 
 ## Strategy
 
@@ -106,7 +110,7 @@ argues from the spec, so the spec travels with it; executors read both]
 **Tech Stack:** [Key technologies/libraries]
 ```
 
-**Two later sections of the stub carry the rest of the header:**
+**Two later sections of the plan carry the rest of the header:**
 
 ```markdown
 ## Risks and rollback

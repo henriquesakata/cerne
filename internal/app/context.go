@@ -120,12 +120,14 @@ type OnDemand struct {
 // counts per ring the items it left out; Compact means it also cut the items
 // left to id and title.
 type TaskPack struct {
-	ID         string         `json:"id"`
-	Title      string         `json:"title"`
-	State      string         `json:"state"`
-	Epic       *ContextRef    `json:"epic,omitempty"`
-	EpicPlan   string         `json:"epic_plan,omitempty"` // the command that reads the epic's plan, when the task has none
-	Doc        ContextDoc     `json:"doc"`
+	ID       string      `json:"id"`
+	Title    string      `json:"title"`
+	State    string      `json:"state"`
+	Epic     *ContextRef `json:"epic,omitempty"`
+	EpicPlan string      `json:"epic_plan,omitempty"` // the command that reads the epic's plan, when the task has none
+	Doc      ContextDoc  `json:"doc"`
+	// Plan is the whole plan of a card in development, after the spec (F-0803).
+	Plan       string         `json:"plan,omitempty"`
 	Errata     string         `json:"errata,omitempty"`     // the task's own, which corrects Doc: never cut either (B-0167)
 	OtherDocs  []OtherDoc     `json:"other_docs,omitempty"` // the documents past Doc, named and sized, never their body (F-0564)
 	Items      []ContextItem  `json:"items"`
@@ -220,16 +222,12 @@ func taskContext(repoDir, id string, budget int, content bool, cut PackCut) (Tas
 			p.EpicPlan = "cerne show " + t.epic.ID + " --doc plan" // the task's how is the epic's plan
 		}
 	}
-	name := StageDoc(t.f.State, slices.Collect(maps.Keys(t.docs)))
-	if name != "" {
-		p.Doc = ContextDoc{Name: name, Body: t.docs[name]}
-	}
+	p.setStageDocs(t.f.State, t.docs)
 	errata, err := store.LoadErrata(repoDir, t.f.ID)
 	if err != nil {
 		return TaskPack{}, err
 	}
 	p.Errata = withoutFrontmatter(errata)
-	p.OtherDocs = OtherDocs(name, t.docs)
 	feats, err := store.LoadAllFeatures(repoDir)
 	if err != nil {
 		return TaskPack{}, err
@@ -262,24 +260,36 @@ func TaskIndex(repoDir, id string, covered map[string]bool) ([]ContextItem, erro
 	return items, nil
 }
 
-// StageDoc is the document of a feature's stage (F-0338) among the real ones
-// in present: the most advanced up to the state's — the plan in development,
-// the result once implemented or done, the spec otherwise; "" for none.
-func StageDoc(state domain.FeatureState, present []string) string {
+// StageDocs are the documents of a feature's stage (F-0338) among the real ones
+// in present: in development the spec and then the plan, so a short plan hides
+// no criterion (F-0803); else the most advanced up to the state's — the result
+// once implemented or done, the spec otherwise. nil for none.
+func StageDocs(state domain.FeatureState, present []string) []string {
+	if state == domain.StateInDevelopment {
+		return slices.DeleteFunc(slices.Clone(docSlots[:2]), func(n string) bool { return !slices.Contains(present, n) })
+	}
 	upTo := 0
-	switch state {
-	case domain.StateInDevelopment:
-		upTo = 1
-	case domain.StateImplemented, domain.StateDone:
+	if state == domain.StateImplemented || state == domain.StateDone {
 		upTo = 2
 	}
-	pick := ""
-	for i, name := range docSlots {
-		if i <= upTo && slices.Contains(present, name) {
-			pick = name
+	for i := upTo; i >= 0; i-- {
+		if slices.Contains(present, docSlots[i]) {
+			return []string{docSlots[i]}
 		}
 	}
-	return pick
+	return nil
+}
+
+// setStageDocs puts the documents of the task's stage in p, and names the others.
+func (p *TaskPack) setStageDocs(state domain.FeatureState, docs map[string]string) {
+	names := StageDocs(state, slices.Collect(maps.Keys(docs)))
+	if len(names) > 0 {
+		p.Doc = ContextDoc{Name: names[0], Body: docs[names[0]]}
+	}
+	if len(names) > 1 {
+		p.Plan = docs[names[1]]
+	}
+	p.OtherDocs = OtherDocs(names, docs)
 }
 
 // OtherDoc is a feature document other than the one of its stage, by size.
@@ -288,12 +298,12 @@ type OtherDoc struct {
 	Lines int    `json:"lines"`
 }
 
-// OtherDocs lists the real documents in docs other than stage, in reading
-// order; nil for none.
-func OtherDocs(stage string, docs map[string]string) []OtherDoc {
+// OtherDocs lists the real documents in docs other than those of the stage, in
+// reading order; nil for none.
+func OtherDocs(stage []string, docs map[string]string) []OtherDoc {
 	var out []OtherDoc
 	for _, name := range docSlots {
-		if body, ok := docs[name]; ok && name != stage {
+		if body, ok := docs[name]; ok && !slices.Contains(stage, name) {
 			out = append(out, OtherDoc{name, strings.Count(body, "\n") + 1})
 		}
 	}
@@ -1011,6 +1021,23 @@ func (it ContextItem) head(compact bool) string {
 	return s + "\n"
 }
 
+// writeDocs writes the documents of the stage, the errata and the other
+// documents line.
+func (p TaskPack) writeDocs(b *strings.Builder) {
+	if p.Doc.Name != "" {
+		fmt.Fprintf(b, "\n## %s\n%s\n", p.Doc.Name, p.Doc.Body)
+	}
+	if p.Plan != "" {
+		fmt.Fprintf(b, "\n## plan\n%s\n", p.Plan)
+	}
+	if p.Errata != "" {
+		fmt.Fprintf(b, "\n## errata\n%s\n", p.Errata)
+	}
+	if line := OtherDocsLine(p.ID, p.OtherDocs); line != "" {
+		fmt.Fprintf(b, "\n%s\n", line)
+	}
+}
+
 // Text is the package as `cerne context` prints it.
 func (p TaskPack) Text() string {
 	var b strings.Builder
@@ -1021,15 +1048,7 @@ func (p TaskPack) Text() string {
 	if p.EpicPlan != "" {
 		fmt.Fprintf(&b, "the plan is the epic's: %s\n", p.EpicPlan)
 	}
-	if p.Doc.Name != "" {
-		fmt.Fprintf(&b, "\n## %s\n%s\n", p.Doc.Name, p.Doc.Body)
-	}
-	if p.Errata != "" {
-		fmt.Fprintf(&b, "\n## errata\n%s\n", p.Errata)
-	}
-	if line := OtherDocsLine(p.ID, p.OtherDocs); line != "" {
-		fmt.Fprintf(&b, "\n%s\n", line)
-	}
+	p.writeDocs(&b)
 	every := ""
 	if slices.ContainsFunc(p.Items, func(it ContextItem) bool { return it.Ring == "f" }) {
 		every = " · f: holds in every card"

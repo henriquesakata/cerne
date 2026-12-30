@@ -16,7 +16,6 @@ import {
   postRiskFeedback,
   postTransition,
   putAcceptMode,
-  roastPlan,
   roastSpec,
   saveFeatureDoc,
   unpromoteIdea,
@@ -44,7 +43,6 @@ const detail = (state: FeatureState): FeatureDetail => ({
   errata: '',
   spec_changed_after_approval: false,
   roast_rounds: [],
-  plan_roast_rounds: [],
 })
 
 let payload: FeatureDetail = detail('candidate')
@@ -65,12 +63,6 @@ vi.mock('./api', async (importOriginal) => ({
   postTransition: vi.fn(async () => ({
     ok: true as const,
     data: { id: 'F-0221', from: 'approved', to: 'candidate' },
-  })),
-  roastPlan: vi.fn(async () => ({
-    ok: true as const,
-    generated: true as const,
-    partial: false,
-    report: '# Roast do plano',
   })),
   roastSpec: vi.fn(async () => ({
     ok: true as const,
@@ -751,8 +743,8 @@ describe('FeaturePage roast section (F-0271/F-0277)', () => {
     payload = {
       ...detail('candidate'),
       roast_rounds: [
-        { name: 'roast-2.md', at: '2026-02-01T00:00:00Z', spec_changed: false, plan_changed: false },
-        { name: 'roast-1.md', at: '2026-01-01T00:00:00Z', spec_changed: true, plan_changed: false },
+        { name: 'roast-2.md', at: '2026-02-01T00:00:00Z', spec_changed: false },
+        { name: 'roast-1.md', at: '2026-01-01T00:00:00Z', spec_changed: true },
       ],
     }
     const { container } = render(<FeaturePage id="F-0221" />)
@@ -774,7 +766,7 @@ describe('FeaturePage roast section (F-0271/F-0277)', () => {
     vi.spyOn(navigator, 'language', 'get').mockReturnValue('en-US')
     payload = {
       ...detail('candidate'),
-      roast_rounds: [{ name: 'roast-2.md', at: '2026-02-01T13:05:00Z', spec_changed: false, plan_changed: false }],
+      roast_rounds: [{ name: 'roast-2.md', at: '2026-02-01T13:05:00Z', spec_changed: false }],
     }
     render(
       <I18nProvider>
@@ -787,7 +779,7 @@ describe('FeaturePage roast section (F-0271/F-0277)', () => {
   it('clique na rodada abre modal com o markdown; Esc fecha (critério 2)', async () => {
     payload = {
       ...detail('candidate'),
-      roast_rounds: [{ name: 'roast-2.md', at: '2026-02-01T00:00:00Z', spec_changed: false, plan_changed: false }],
+      roast_rounds: [{ name: 'roast-2.md', at: '2026-02-01T00:00:00Z', spec_changed: false }],
     }
     render(<FeaturePage id="F-0221" />)
     const item = await screen.findByTitle('roast-2.md')
@@ -805,99 +797,99 @@ describe('FeaturePage roast section (F-0271/F-0277)', () => {
   })
 })
 
-// F-0779: a card that starts without a plan says so where the empty document
-// text would ask the person to write one.
-describe('FeaturePage plan tab of a card that needs no plan (F-0779)', () => {
-  const notRequired = 'Este card começa sem plano. Se quiser um, clique em Editar.'
-  const empty = 'Vazio — clique em Editar para escrever.'
-  // A concluded card has no Edit button to point at.
-  const frozen = 'Este card não precisou de plano.'
-  // F-0779 crit. 10
+// F-0803: the plan tab of a card that needs no plan and has none is disabled,
+// in place, with the reason at hand. The server says who needs one (the rule of
+// the start gate), for each row of the spec's table.
+describe('FeaturePage plan tab of a card that needs no plan', () => {
+  const open = 'Este card não precisa de plano. Para escrever um mesmo assim: cerne plan draft '
+  const concluded = 'Este card não precisou de plano.'
+  const planTab = () => screen.findByRole('button', { name: 'Plano' })
+  const page = (id: string, state: FeatureState, waived: boolean, plan: boolean): FeatureDetail => ({
+    ...detail(state),
+    feature: { ...detail(state).feature, id },
+    plan_not_required: waived || undefined,
+    docs: { spec: '# Spec\n\nTexto da spec.', plan: plan ? '# Plano\n\nTexto do plano.' : '', result: '' },
+    docs_real: { spec: true, plan, result: false },
+  })
+
+  // F-0803 crit. 7, 8
   it.each([
-    ['bug', 'B-0001', 'approved', true, notRequired],
-    ['light feature', 'F-0221', 'approved', true, notRequired],
-    ['standard feature', 'F-0221', 'approved', false, empty],
-    ['concluded light feature', 'F-0221', 'done', true, frozen],
-    // F-0797 crit. 6: the server says it too for a standard card freed by
-    // gates.plan, before and after its start.
-    ['standard feature freed by gates.plan', 'F-0221', 'in_development', true, notRequired],
-  ] as const)('%s without a plan', async (_, id, state, waived, text) => {
-    const base = detail(state)
-    payload = {
-      ...base,
-      feature: { ...base.feature, id },
-      plan_not_required: waived || undefined,
-      docs_real: { spec: true, plan: false, result: false },
-    }
+    ['bug', 'B-0001', 'in_development', true, open + 'B-0001'],
+    ['task', 'T-0001', 'approved', true, open + 'T-0001'],
+    ['light feature', 'F-0221', 'candidate', true, open + 'F-0221'],
+    ['standard feature freed by gates.plan', 'F-0221', 'implemented', true, open + 'F-0221'],
+    ['concluded light feature', 'F-0221', 'done', true, concluded],
+    ['rejected bug', 'B-0001', 'rejected', true, concluded],
+  ] as const)('%s without a plan: disabled with its reason', async (_, id, state, waived, reason) => {
+    payload = page(id, state, waived, false)
     render(<FeaturePage id={id} />)
-    fireEvent.click(await screen.findByRole('button', { name: 'Plano' }))
-    expect(await screen.findByText(text)).toBeInTheDocument()
-    for (const other of [notRequired, empty, frozen].filter((t) => t !== text)) {
-      expect(screen.queryByText(other)).not.toBeInTheDocument()
-    }
+    const tab = await planTab()
+    expect(tab).toHaveAttribute('aria-disabled', 'true')
+    expect(tab).not.toBeDisabled() // focusable
+    expect(tab).toHaveAccessibleDescription(reason)
+    expect(screen.getByRole('tooltip', { hidden: true })).toHaveTextContent(reason)
+    fireEvent.click(tab)
+    expect(screen.getByText('Texto da spec.')).toBeInTheDocument()
+    expect(tab).not.toHaveClass('active')
+    tab.focus()
+    fireEvent.keyDown(tab, { key: 'Escape' }) // the reason goes with the focus
+    expect(tab).not.toHaveFocus()
+  })
+
+  // F-0803 crit. 8: a written plan, or a card that needs one, keeps the tab on.
+  it.each([
+    ['bug with a plan', 'B-0001', 'in_development', true, true],
+    ['concluded light feature with a plan', 'F-0221', 'done', true, true],
+    ['standard feature owing a plan', 'F-0221', 'approved', false, false],
+    ['concluded epic owing a plan', 'E-0001', 'done', false, false],
+  ] as const)('%s: enabled', async (_, id, state, waived, plan) => {
+    payload = page(id, state, waived, plan)
+    render(<FeaturePage id={id} />)
+    const tab = await planTab()
+    expect(tab).not.toHaveAttribute('aria-disabled')
+    fireEvent.click(tab)
+    expect(tab).toHaveClass('active')
+  })
+
+  // F-0803 crit. 7: the open tab that turns disabled sends the page to the spec
+  // and does not come back when the tab turns on again.
+  it('goes to the spec when the open tab turns disabled', async () => {
+    payload = page('F-0221', 'approved', false, false)
+    const { rerender } = render(<FeaturePage id="F-0221" />)
+    fireEvent.click(await planTab())
+    payload = page('F-0221', 'approved', true, false)
+    live.version = 1
+    rerender(<FeaturePage id="F-0221" />)
+    await waitFor(() => expect(screen.getByRole('button', { name: /^Spec/ })).toHaveClass('active'))
+    payload = page('F-0221', 'approved', false, false)
+    live.version = 2
+    rerender(<FeaturePage id="F-0221" />)
+    await waitFor(async () => expect(await planTab()).not.toHaveAttribute('aria-disabled'))
+    expect(screen.getByRole('button', { name: /^Spec/ })).toHaveClass('active')
+  })
+
+  // F-0803 crit. 8: an open draft keeps the tab on.
+  it('stays on while a draft is open', async () => {
+    payload = page('F-0221', 'approved', false, false)
+    const { rerender } = render(<FeaturePage id="F-0221" />)
+    fireEvent.click(await planTab())
+    fireEvent.click(screen.getByRole('button', { name: 'Editar' }))
+    payload = page('F-0221', 'approved', true, false)
+    live.version = 1
+    rerender(<FeaturePage id="F-0221" />)
+    await screen.findByRole('textbox')
+    expect(await planTab()).not.toHaveAttribute('aria-disabled')
+    expect(await planTab()).toHaveClass('active')
   })
 })
 
-// F-0275: roast do plano — botão próprio (só com plano real), lista de
-// rodadas separada da spec, e badge quando spec OU plano mudaram depois.
-describe('FeaturePage plan roast (F-0275)', () => {
-  it('sem plano real: botão do roast do plano fica desabilitado', async () => {
-    payload = { ...detail('approved'), docs_real: { spec: true, plan: false, result: false } }
-    render(<FeaturePage id="F-0221" />)
-    await waitFor(() =>
-      expect(screen.getByText('Rodar roast do plano')).toBeDisabled(),
-    )
-  })
-
-  it('com plano real: o botão dispara roastPlan', async () => {
+// F-0803 crit. 14: the card page offers no plan roast.
+describe('FeaturePage without the plan roast', () => {
+  it('offers the spec roast only', async () => {
     payload = { ...detail('approved'), docs_real: { spec: true, plan: true, result: false } }
     render(<FeaturePage id="F-0221" />)
-    await waitFor(() =>
-      expect(screen.getByText('Rodar roast do plano')).toBeEnabled(),
-    )
-    fireEvent.click(screen.getByText('Rodar roast do plano'))
-    await waitFor(() => expect(vi.mocked(roastPlan)).toHaveBeenCalledWith('F-0221'))
-  })
-
-  it('rodadas do plano listam separadas das da spec, com badge por documento', async () => {
-    payload = {
-      ...detail('approved'),
-      docs_real: { spec: true, plan: true, result: false },
-      plan_roast_rounds: [
-        {
-          name: 'plan-roast-20260815T120000.000000000Z.md',
-          at: '2026-08-15T12:00:00Z',
-          spec_changed: true,
-          plan_changed: false,
-        },
-      ],
-    }
-    render(<FeaturePage id="F-0221" />)
-    await waitFor(() =>
-      expect(screen.getByText(/Nenhum roast do plano ainda/i)).not.toBeInTheDocument(),
-    ).catch(() => {})
-    expect(screen.getByTitle('plan-roast-20260815T120000.000000000Z.md')).toBeInTheDocument()
-    expect(screen.getByText('Spec mudou depois desta rodada')).toBeInTheDocument()
-    expect(screen.queryByText('Plano mudou depois desta rodada')).not.toBeInTheDocument()
-  })
-
-  it('plano mudou depois da rodada: badge própria', async () => {
-    payload = {
-      ...detail('approved'),
-      docs_real: { spec: true, plan: true, result: false },
-      plan_roast_rounds: [
-        {
-          name: 'plan-roast-20260815T120000.000000000Z.md',
-          at: '2026-08-15T12:00:00Z',
-          spec_changed: false,
-          plan_changed: true,
-        },
-      ],
-    }
-    render(<FeaturePage id="F-0221" />)
-    await waitFor(() =>
-      expect(screen.getByText('Plano mudou depois desta rodada')).toBeInTheDocument(),
-    )
+    await screen.findByText('Gerar com IA')
+    expect(screen.queryByText(/roast do plano/i)).toBeNull()
   })
 })
 
@@ -2485,8 +2477,8 @@ describe('F-0785: a revisão da spec no painel de aprovação', () => {
     await show({
       spec_review: { state: 'changed', at, verdict: 'request-changes' },
       roast_rounds: [
-        { name: 'spec-review-1.md', at, spec_changed: true, plan_changed: false, verdict: 'request-changes' },
-        { name: 'roast-1.md', at, spec_changed: false, plan_changed: false },
+        { name: 'spec-review-1.md', at, spec_changed: true, verdict: 'request-changes' },
+        { name: 'roast-1.md', at, spec_changed: false },
       ],
     })
     const agent = screen.getByTitle('spec-review-1.md').closest('li') as HTMLElement

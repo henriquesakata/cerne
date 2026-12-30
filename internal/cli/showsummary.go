@@ -57,7 +57,7 @@ func (r *showResult) summaryView(repoDir, id string) bool {
 		summary = append(summary, showDoc{experienceDoc, strings.TrimRight(text, "\n")})
 	}
 	var lines []string
-	for _, d := range app.OtherDocs("", docs) {
+	for _, d := range app.OtherDocs(nil, docs) {
 		lines = append(lines, fmt.Sprintf("%s (%d lines): cerne show %s --doc %s", d.Name, d.Lines, id, d.Name))
 	}
 	summary = append(summary, showDoc{"documents", strings.Join(lines, "\n")})

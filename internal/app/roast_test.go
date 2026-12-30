@@ -159,3 +159,15 @@ func TestFormatRoastReport(t *testing.T) {
 		}
 	}
 }
+
+// A critic answering nothing is a failed critic, not a silent success: the
+// contract has a literal phrase for "nothing to report".
+func TestRunRoastEmptyAnswer(t *testing.T) {
+	prov := &stubRoastProvider{reply: func(_ context.Context, _ string) (string, error) {
+		return "   \n", nil
+	}}
+	rep := RunRoast(context.Background(), prov, doclang.PT, "F-0003", "T", "s", time.Second)
+	if !rep.Partial || !rep.AllFailed() {
+		t.Fatalf("all-empty round: partial=%v allFailed=%v, want true/true", rep.Partial, rep.AllFailed())
+	}
+}

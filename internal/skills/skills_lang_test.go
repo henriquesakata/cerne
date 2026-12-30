@@ -144,7 +144,6 @@ func proseFormPairs() []pair {
 	return []pair{
 		{lit(pt.ExpectedOutput), lit(en.ExpectedOutput)},
 		{lit(pt.DecisionVoice), lit(en.DecisionVoice)},
-		{lit(pt.Parallel), lit(en.Parallel)},
 		{regexp.MustCompile(`Nível:`), regexp.MustCompile(`Level:`)},
 		{regexp.MustCompile(`Em produção:`), regexp.MustCompile(`In production:`)},
 		{regexp.MustCompile(`PENDENTE`), regexp.MustCompile(`UNMET`)},

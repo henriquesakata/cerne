@@ -68,7 +68,7 @@ func Directive(l Lang) string {
 		d(Round), d(Win), d(Loss), d(Tie), d(CriticFindings))
 	fmt.Fprintf(&b, "- \"%s: %s (<reason>)\" asks for the critic and no judge: it suits a change of behaviour, contract or format with nothing of the same class to compare side by side;\n", d(BarLabel), d(CriticOnly))
 	fmt.Fprintf(&b, "- evidence: cite a numbered criterion as \"%s N\"; mark each %s or %s.\n", d(Criterion), f.met, d(Unmet))
-	b.WriteString("Keep an execution map's \"Etapa N: ID (title)\" lines exactly in that format: it is parsed, not prose.\n")
+	b.WriteString("Keep an execution map's \"Etapa N: ID (title)\" lines exactly in that format: the agent that runs the epic follows it.\n")
 	return b.String()
 }
 
@@ -90,9 +90,7 @@ func Reply(l Lang) string {
 // prose inside a form it was told to copy exactly.
 type Prose struct {
 	Method, Exit, BarExample, Alternative string // the Gauntlet header values and the filled bar example
-	Parallel                              string // the mark of a task that does not depend on the previous ones
 	Severities, NoFindings                string // the roast severity set and the empty-report sentence
-	Covered, Uncovered                    string // the two coverage-matrix verdicts of the plan roast
 	WhereIs, HowToAdjust, SourcesRead     string // the three headings of a codex live-query answer
 	LevelLine, OriginExample              string // the Level metadata line and the Origin example of a spec
 	DecisionVoice, DecisionTitle          string // how an ADR states its decision and titles itself
@@ -106,11 +104,8 @@ var proseForms = map[Lang]Prose{
 		Exit:           "vencer ou empatar; derrota abre nova rodada; parar perdendo só por encerramento humano registrado",
 		BarExample:     "modo spec do Kiro — kiro.dev/docs/specs; mesma classe: conduzir humano até spec completa",
 		Alternative:    "<teste/benchmark/invariante>",
-		Parallel:       "[paralela]",
 		Severities:     "[alta|média|baixa]",
 		NoFindings:     "sem achados relevantes",
-		Covered:        "coberto pela tarefa X",
-		Uncovered:      "descoberto",
 		WhereIs:        "Onde está",
 		HowToAdjust:    "Para ajustar",
 		SourcesRead:    "Fontes consultadas",
@@ -127,11 +122,8 @@ var proseForms = map[Lang]Prose{
 		Exit:           "win or tie; a loss opens a new round; stopping while losing only by a recorded human closure",
 		BarExample:     "Kiro's spec mode — kiro.dev/docs/specs; same class: guide a human to a complete spec",
 		Alternative:    "<test/benchmark/invariant>",
-		Parallel:       "[parallel]",
 		Severities:     "[high|medium|low]",
 		NoFindings:     "no relevant findings",
-		Covered:        "covered by task X",
-		Uncovered:      "uncovered",
 		WhereIs:        "Where it is",
 		HowToAdjust:    "How to adjust",
 		SourcesRead:    "Sources consulted",

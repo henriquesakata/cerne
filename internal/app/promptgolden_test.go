@@ -29,13 +29,11 @@ func checkPromptGolden(t *testing.T, name, got string) {
 	}
 }
 
-// TestRoastPromptGoldens (F-0447 crit. 1, 2): the spec and plan critics' prompts
+// TestRoastPromptGoldens (F-0447 crit. 1, 2): the spec critics' prompts
 // in both languages, closed by the reply-language line.
 func TestRoastPromptGoldens(t *testing.T) {
-	docs := []RoastDoc{{Label: "SPEC", Body: "## Goal\n\n1. WHEN x THE SYSTEM SHALL y"}, {Label: "PLANO", Body: "## Tasks\n\n1. Do y"}}
 	for _, l := range doclang.Langs() {
 		checkPromptGolden(t, "roast_spec_"+string(l)+".golden", BuildRoastPrompt(l, RoastPersonas[0], "F-0001", "Sign in", "## Goal\n\n1. WHEN x THE SYSTEM SHALL y"))
-		checkPromptGolden(t, "roast_plan_"+string(l)+".golden", BuildRoastPromptFor(l, PlanRoastPersonas[0], "F-0001", "Sign in", PlanRoastIntro, docs))
 	}
 }
 

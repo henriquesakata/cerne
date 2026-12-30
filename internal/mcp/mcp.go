@@ -360,7 +360,7 @@ func addProjectTools(s *sdk.Server, exec Exec, write bool) {
 			return args, nil
 		})
 	add(s, g, exec, "show", showDescription, showShape, showArgv)
-	add(s, g, exec, "context", "The task package: a feature's stage document whole with its errata, its epic, and the notes, decisions and sources that inform it (the linked notes and decisions with their body and errata, the rest as id, title and one-line gist), within a token budget. Linked bases add `linked`, one note of each, up to five. Start a task here. With about instead of id, before a card exists: the notes, decisions and runbooks in force that answer each question, up to three delivered cards like each question, titles of what else search shows, and what nothing answers.",
+	add(s, g, exec, "context", "The task package: a feature's stage document (the spec, then the plan, in development) whole with its errata, its epic, and the notes, decisions and sources that inform it (the linked notes and decisions with their body and errata, the rest as id, title and one-line gist), within a token budget. Linked bases add `linked`, one note of each, up to five. Start a task here. With about instead of id, before a card exists: the notes, decisions and runbooks in force that answer each question, up to three delivered cards like each question, titles of what else search shows, and what nothing answers.",
 		func(p map[string]*jsonschema.Schema) {
 			p["id"].Pattern = idPattern
 			p["budget"].Type, p["budget"].Types = "integer", nil

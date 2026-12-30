@@ -20,8 +20,8 @@ internal/app/clarifygate.go - CheckOpenClarifications 81
 internal/app/collisions.go - EpicCollisions 69
 internal/app/component.go - ComponentUsage 68
 internal/app/context.go - linkedTo 65
-internal/app/context.go - taskContext 74
-internal/app/context.go TaskPack Text 85
+internal/app/context.go - taskContext 70
+internal/app/context.go TaskPack Text 77
 internal/app/context.go task neighbourhood 121
 internal/app/costs.go - Costs 79
 internal/app/dashboard.go - dashCards 83
@@ -226,7 +226,7 @@ internal/lint/componenttags.go - componentTagFindings 62
 internal/lint/criteriontest.go - criterionFindings 80
 internal/lint/drift.go - DriftFindings 71
 internal/lint/lint.go - buildNeedles 100
-internal/lint/lint.go - incompleteDocFindings 74
+internal/lint/lint.go - incompleteDocFindings 71
 internal/lint/lint.go - orphanFindings 78
 internal/lint/lint.go - parentFindings 73
 internal/lint/lint.go - scannedDocs 89
@@ -253,9 +253,9 @@ internal/server/aisettings.go - handleLLMTest 80
 internal/server/chat.go - handleChat 178
 internal/server/chat.go - handleChatRegister 80
 internal/server/chattools.go - decodeTyped 62
-internal/server/roast.go - handleRoast 102
+internal/server/roast.go - handleRoast 78
 internal/server/routes.go - dataRoutes 400
-internal/server/server.go - handleFeatureDetail 125
+internal/server/server.go - handleFeatureDetail 120
 internal/server/server.go - handleGenerateDiagram 80
 internal/server/server.go - handleState 62
 internal/server/uimulti.go - NewUIMultiHost 127
