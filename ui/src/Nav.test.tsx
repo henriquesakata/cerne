@@ -497,6 +497,17 @@ describe('Nav — ideias importadas não lidas (F-0487)', () => {
     expect(countLink()).toBeNull()
   })
 
+  // F-0809 crit. 10
+  it('num projeto de conhecimento com o fluxo desligado, Ideias e a contagem voltam, e o resto do fluxo não', async () => {
+    mockProjects = [{ pid: 'p1', name: 'P1', features: false, knowledge: true }]
+    navIdeas = [idea('I-0001', { mirror: gh('1') })]
+    render(<Nav hash="#/" />)
+    await waitFor(() => expect(countLink()).toHaveAttribute('href', '#/ideas'))
+    const items = within(openGroup('Trabalho')).getAllByRole('menuitem').map((i) => i.textContent)
+    expect(items[0]).toMatch(/^Ideias/)
+    expect(items.slice(1)).toEqual(['War Room', 'Atividade', 'Passagens'])
+  })
+
   // F-0487 crit. 9
   it('em inglês, o rótulo acessível da contagem', async () => {
     localStorage.setItem('cerne-lang', 'en')

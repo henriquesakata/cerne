@@ -128,6 +128,10 @@ func TestListIdeasFilters(t *testing.T) {
 	if hit, _ := ListIdeas(repoDir, IdeaFilter{State: "all", Search: "CONCILIACAO"}); !slices.Equal(ids(hit), []string{"I-0002"}) {
 		t.Fatalf("search = %v, want [I-0002]", ids(hit))
 	}
+	// F-0809: an id finds its idea, so a notice can link to it.
+	if hit, _ := ListIdeas(repoDir, IdeaFilter{State: "all", Search: "i-0002"}); !slices.Equal(ids(hit), []string{"I-0002"}) {
+		t.Fatalf("search by id = %v, want [I-0002]", ids(hit))
+	}
 	if hit, _ := ListIdeas(repoDir, IdeaFilter{Search: "CONCILIACAO"}); len(hit) != 0 {
 		t.Fatalf("search over active = %v, want none (I-0002 is dropped)", ids(hit))
 	}

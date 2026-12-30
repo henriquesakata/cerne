@@ -2,7 +2,7 @@ import { lazy, Suspense, useEffect, useState } from 'react'
 import Kanban from './Kanban'
 import Backlog from './Backlog'
 import FeaturePage from './FeaturePage'
-import Nav, { isFlowRoute } from './Nav'
+import Nav, { flowHides } from './Nav'
 import Decisions, { DecisionDetail } from './Decisions'
 import References, { ReferenceDetail } from './References'
 import Research, { ResearchDetail } from './Research'
@@ -119,7 +119,7 @@ function Routed({ hash }: { hash: string }) {
   const mindmapOn = info?.mindmap !== false
   // A deep link to a tab turned off lands on the dashboard: the hash says so
   // too, so the nav marks Dashboard and Back skips the dead route (F-0315, C15).
-  const gated = (hash === '#/graph' && !graphOn) || (hash === '#/mindmap' && !mindmapOn) || (info?.features === false && isFlowRoute(hash))
+  const gated = (hash === '#/graph' && !graphOn) || (hash === '#/mindmap' && !mindmapOn) || flowHides(info, hash)
   useEffect(() => {
     if (gated) window.location.replace('#/')
   }, [gated])
@@ -222,6 +222,8 @@ function Routed({ hash }: { hash: string }) {
 // 2+ módulos sairia sem --module e seria recusado (crítica C16).
 function IdeasPage({ hash }: { hash: string }) {
   const { t } = useT()
+  const { projects, activePid } = useProjects()
+  const noFlow = projects.find((p) => p.pid === activePid)?.features === false
   const load = useLiveLoad(fetchState)
   // Here no candidate list sits beside the panel, so the promotion is said in a
   // live region, with the way to the new candidate (crítica C5) and the undo
@@ -274,7 +276,7 @@ function IdeasPage({ hash }: { hash: string }) {
               {undoError}
             </p>
           )}
-          <IdeasPanel modules={load.data.project.modules ?? []} onPromoted={onPromoted} hash={hash} />
+          <IdeasPanel modules={load.data.project.modules ?? []} onPromoted={onPromoted} hash={hash} noFlow={noFlow} />
         </>
       )}
     </main>

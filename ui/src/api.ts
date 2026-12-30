@@ -380,7 +380,7 @@ async function errorMessage(r: Response): Promise<string> {
 // refetches, então toda chamada de dados abaixo usa base() com o pid corrente.
 // graph/mindmap: settings graph.enabled (F-0315) e mindmap.enabled (F-0187/F-0314)
 // efetivos do projeto; ausente (servidor antigo) = ligado.
-export type ProjectInfo = { pid: string; name: string; graph?: boolean; mindmap?: boolean; features?: boolean; dream?: boolean }
+export type ProjectInfo = { pid: string; name: string; graph?: boolean; mindmap?: boolean; features?: boolean; dream?: boolean; knowledge?: boolean }
 
 let activePid = ''
 export function setApiProject(pid: string): void {
@@ -1560,7 +1560,12 @@ export type SearchResponse = {
   nothing_in_force?: boolean
   // F-0750: nenhum item de current cobre a maior parte da busca; results vem antes.
   weak_in_force?: boolean
+  ideas?: IdeaNotice
 }
+
+// IdeaNotice (F-0809): ideias ativas sobre o assunto da consulta, só num projeto
+// de conhecimento; ficam fora dos resultados e das fontes.
+export type IdeaNotice = { ids: string[]; total: number; command: string }
 
 export async function search(q: string, limit = 20): Promise<SearchResponse> {
   const r = await fetch(
@@ -1966,6 +1971,7 @@ export type AskAnswer = {
   needs_provider?: boolean
   answer?: string
   sources: AskSource[]
+  ideas?: IdeaNotice
 }
 
 // ask pergunta em linguagem natural sobre o estado vigente; a resposta vem do

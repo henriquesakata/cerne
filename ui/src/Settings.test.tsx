@@ -1777,7 +1777,7 @@ describe('Settings — hooks.work_reminder (F-0614)', () => {
     title: 'Work reminder',
     group: 'integrations',
     description:
-      "On reminds the agent at the end of a Claude Code turn, in two cases. In a session bound to no work, after a turn of more than two tool calls or with a file edit, to open one with cerne work start, so its tokens and time are recorded when it closes (once per session). On a work whose log is still empty, after a turn of five or more tool calls, to record its findings with cerne work log (once per session and work). Each reminder continues the turn, so it costs one turn continuation. Off drops both; the rest of the stop check stays.",
+      "On reminds the agent at the end of a Claude Code turn, in two cases. In a session bound to no work, after a turn of more than two tool calls or with a file edit, to open one with cerne work start, so its tokens and time are recorded when it closes (once per session); in a knowledge project only a file edit counts. On a work whose log is still empty, after a turn of five or more tool calls, to record its findings with cerne work log (once per session and work). Each reminder continues the turn, so it costs one turn continuation. Off drops both; the rest of the stop check stays.",
   })
   const view = (k = reminder): SettingsView => ({ files: { project: '/repo/.cernerc', host: '/h/settings.toml' }, settings: [k] })
 

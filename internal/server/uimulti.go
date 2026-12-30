@@ -181,6 +181,9 @@ type projectInfo struct {
 	// Dream is dream.enabled (F-0723): anything but true hides the Dreaming
 	// screen and its signs.
 	Dream bool `json:"dream"`
+	// Knowledge is project.knowledge (F-0809): its Ideas screen stays when
+	// Features is false.
+	Knowledge bool `json:"knowledge"`
 }
 
 // newProjectInfo resolves the project's tab gates once (project > host >
@@ -202,6 +205,8 @@ func newProjectInfo(pid, name, projDir string) projectInfo {
 			info.Features = s.Value != false
 		case "dream.enabled":
 			info.Dream = s.Value == true
+		case "project.knowledge":
+			info.Knowledge = s.Value == true
 		}
 	}
 	return info

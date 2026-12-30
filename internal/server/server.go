@@ -466,7 +466,7 @@ type featureDetailResponse struct {
 	// F-0785: whether a critic read this spec; only where ApproveReadiness is,
 	// and omitted when the review line does not show.
 	SpecReview *app.SpecReview `json:"spec_review,omitempty"`
-	Bar              string                  `json:"bar,omitempty"`
+	Bar        string          `json:"bar,omitempty"`
 	// JudgeQuestion is the judge question the approve would accept beside the
 	// bar (F-0381); omitted when empty (exempt bar, light mode, none yet).
 	JudgeQuestion string `json:"judge_question,omitempty"`
@@ -937,6 +937,17 @@ type searchResponse struct {
 	NothingInForce bool `json:"nothing_in_force,omitempty"`
 	// F-0750: no entry of current covers most of the query, so results come first.
 	WeakInForce bool `json:"weak_in_force,omitempty"`
+	// F-0809: ideas on the subject, never among the results.
+	Ideas *app.IdeaNotice `json:"ideas,omitempty"`
+}
+
+// relatedIdeas is the idea notice of a query, none on the remote serve: it has
+// no ideas route.
+func relatedIdeas(r *http.Request, projDir, repoDir, query string) *app.IdeaNotice {
+	if servedRemotely(r) {
+		return nil
+	}
+	return app.RelatedIdeas(projDir, repoDir, query)
 }
 
 // ensureIndex resolves the project's FTS index path and builds it on first
@@ -959,7 +970,7 @@ func ensureIndex(repoDir, projectID string) (string, error) {
 	return dbPath, nil
 }
 
-func handleSearch(w http.ResponseWriter, r *http.Request, repoDir, projectID string) {
+func handleSearch(w http.ResponseWriter, r *http.Request, repoDir, projDir, projectID string) {
 	query := strings.TrimSpace(r.URL.Query().Get("q"))
 	if query == "" {
 		writeJSON(w, http.StatusBadRequest, errorBody("provide the search term (parameter q)"))
@@ -986,7 +997,7 @@ func handleSearch(w http.ResponseWriter, r *http.Request, repoDir, projectID str
 		app.RecordSearch(filepath.Dir(repoDir), time.Now(), "", "ui", "human", query,
 			max(len(results), len(answer.Current)), entityIDs(results), entityIDs(answer.Current), false)
 	}
-	writeJSON(w, http.StatusOK, searchResponse{Current: searchHits(answer.Current), Results: searchHits(results), Broadened: broadened, Swaps: swaps, NothingInForce: len(answer.Current) == 0, WeakInForce: answer.Weak})
+	writeJSON(w, http.StatusOK, searchResponse{Current: searchHits(answer.Current), Results: searchHits(results), Broadened: broadened, Swaps: swaps, NothingInForce: len(answer.Current) == 0, WeakInForce: answer.Weak, Ideas: relatedIdeas(r, projDir, repoDir, query)})
 }
 
 func entityIDs(results []index.EntityResult) []string {
@@ -1049,6 +1060,8 @@ type askResponse struct {
 	NeedsProvider bool        `json:"needs_provider,omitempty"`
 	Answer        string      `json:"answer,omitempty"`
 	Sources       []askSource `json:"sources"`
+	// F-0809: ideas on the subject, never among the sources.
+	Ideas *app.IdeaNotice `json:"ideas,omitempty"`
 }
 
 // handleAsk answers a natural-language question over the wiki for a human in
@@ -1084,12 +1097,13 @@ func handleAsk(w http.ResponseWriter, r *http.Request, repoDir, projDir, project
 		ids[i] = s.Source
 	}
 	recordUIQuery(r, repoDir, "ask", query, ids)
+	ideas := relatedIdeas(r, projDir, repoDir, query)
 
 	// Load the config per-request: delegation (or no .cernerc) means there is no
 	// provider to answer for the human — return the sources, not a fabrication.
 	cfg, _, err := project.LoadConfig(projDir)
 	if err != nil || llm.ResolveMode(cfg.LLM.Mode) == llm.ModeDelegation {
-		writeJSON(w, http.StatusOK, askResponse{Answered: false, NeedsProvider: true, Sources: sources})
+		writeJSON(w, http.StatusOK, askResponse{Answered: false, NeedsProvider: true, Sources: sources, Ideas: ideas})
 		return
 	}
 	prov, err := llm.NewProvider(cfg.LLM)
@@ -1102,7 +1116,7 @@ func handleAsk(w http.ResponseWriter, r *http.Request, repoDir, projDir, project
 		writeJSON(w, http.StatusInternalServerError, errorBody(err.Error()))
 		return
 	}
-	writeJSON(w, http.StatusOK, askResponse{Answered: true, Answer: answer, Sources: sources})
+	writeJSON(w, http.StatusOK, askResponse{Answered: true, Answer: answer, Sources: sources, Ideas: ideas})
 }
 
 // generateDiagramRequest is the POST /api/features/{id}/diagram body: an

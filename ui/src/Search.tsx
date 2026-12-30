@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState, type FormEvent } from 'react'
-import { search, type SearchHit, type SearchSwap } from './api'
+import { search, type IdeaNotice as Notice, type SearchHit, type SearchSwap } from './api'
 import { entityHref } from './entityRoute'
 import { useT } from './i18n'
+import IdeaNotice from './IdeaNotice'
 import { IdRef } from './Usage'
 
 // Quantos itens em vigor abrem a resposta, como no resumo do cerne search (F-0756).
@@ -18,6 +19,7 @@ export default function Search({ initialQuery }: { initialQuery?: string }) {
   const [swaps, setSwaps] = useState<SearchSwap[]>([])
   const [uncovered, setUncovered] = useState(false)
   const [weak, setWeak] = useState(false)
+  const [ideas, setIdeas] = useState<Notice>()
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const { t } = useT()
@@ -42,6 +44,7 @@ export default function Search({ initialQuery }: { initialQuery?: string }) {
         setWeak(isWeak)
         setSwaps(r.swaps ?? [])
         setUncovered(r.nothing_in_force ?? false)
+        setIdeas(r.ideas)
         setBusy(false)
       })
       .catch((err: unknown) => {
@@ -90,6 +93,7 @@ export default function Search({ initialQuery }: { initialQuery?: string }) {
       {hits && !inForce && hits.length === 0 && (
         <p className="muted">{t.search.nothing}</p>
       )}
+      {hits && <IdeaNotice notice={ideas} />}
       {hits && uncovered && hits.length > 0 && (
         <p className="muted">{t.search.uncovered}</p>
       )}

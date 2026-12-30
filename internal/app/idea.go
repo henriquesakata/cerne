@@ -165,8 +165,8 @@ func saveImportedIdeas(repoDir, projDir string, ideas []store.Idea) ([]string, e
 }
 
 // IdeaFilter selects ideas for ListIdeas: State "" means active and all keeps
-// every state; Component is slugged; Search keeps the ideas whose title and
-// body contain every word of it, in any order, case- and accent-insensitively.
+// every state; Component is slugged; Search keeps the ideas whose id, title
+// and body contain every word of it, in any order, case- and accent-insensitively.
 // Empty fields do not filter.
 type IdeaFilter struct{ State, Component, Search string }
 
@@ -198,7 +198,7 @@ func ListIdeas(repoDir string, f IdeaFilter) ([]store.Idea, error) {
 	comp := slug.Make(f.Component)
 	out := []store.Idea{}
 	for _, i := range ideas {
-		text := slug.Fold(i.Title + " " + i.Body)
+		text := slug.Fold(i.ID + " " + i.Title + " " + i.Body)
 		if (state == "all" || string(i.State) == state) && (comp == "" || slices.Contains(i.Components, comp)) && !slices.ContainsFunc(words, func(w string) bool { return !strings.Contains(text, w) }) {
 			out = append(out, i)
 		}

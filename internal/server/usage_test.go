@@ -70,7 +70,7 @@ func TestSearchAndAskRecordUIQueries(t *testing.T) {
 		t.Fatalf("ask line = %+v", a)
 	}
 
-	remote := markRemote(func(w http.ResponseWriter, r *http.Request) { handleSearch(w, r, repoDir, "proj-ql") })
+	remote := markRemote(func(w http.ResponseWriter, r *http.Request) { handleSearch(w, r, repoDir, "", "proj-ql") })
 	rec := httptest.NewRecorder()
 	remote(rec, localRequest(http.MethodGet, "/api/search?q=boletos", nil))
 	if rec.Code != http.StatusOK {

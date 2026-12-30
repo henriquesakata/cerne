@@ -3,13 +3,13 @@ import { cleanup, fireEvent, render, screen, within } from '@testing-library/rea
 import '@testing-library/jest-dom/vitest'
 import Ask from './Ask'
 import { I18nProvider } from './i18n'
-import type { LLMConfig } from './api'
+import type { AskAnswer, LLMConfig } from './api'
 
 // F-0414 critério 3: Ask no longer picks the mode; it says which AI answers
 // and links to Settings › AI.
 
 const fetchLLMConfig = vi.fn<() => Promise<LLMConfig>>()
-const ask = vi.fn<(q: string, h: boolean) => Promise<never>>()
+const ask = vi.fn<(q: string, h: boolean) => Promise<AskAnswer>>()
 vi.mock('./api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./api')>()),
   fetchLLMConfig: () => fetchLLMConfig(),
@@ -72,5 +72,21 @@ describe('Ask (F-0414)', () => {
     expect(within(alert).getByText('claude /login')).toBeInTheDocument()
     expect(within(alert).getByText('Detalhes')).toBeInTheDocument()
     expect(within(alert).getByRole('link', { name: 'Testar em Configurações › IA' })).toHaveAttribute('href', '#/settings/ai')
+  })
+
+  // F-0809 crit. 8: the ideas on the subject are announced, not listed as sources.
+  it('F-0809 crit. 8: avisa das ideias sobre o assunto, fora das fontes', async () => {
+    ask.mockResolvedValue({ answered: false, needs_provider: true, sources: [], ideas: { ids: ['I-0001'], total: 1, command: 'cerne show I-0001' } })
+    render(
+      <I18nProvider>
+        <Ask />
+      </I18nProvider>,
+    )
+    await screen.findByText('Assinatura — Codex CLI · gpt-5')
+    fireEvent.change(screen.getByPlaceholderText(/SSO/), { target: { value: 'outbox' } })
+    fireEvent.submit(screen.getByRole('button', { name: /Perguntar|Pergunt/ }).closest('form')!)
+    expect(await screen.findByText(/Ideias sobre este assunto, ainda não avaliadas:/)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'I-0001' })).toHaveAttribute('href', '#/ideas?search=I-0001')
+    expect(screen.getByText('Nenhuma fonte recuperada.')).toBeInTheDocument()
   })
 })

@@ -77,6 +77,18 @@ func searchTerms(query string) []string {
 	return kept
 }
 
+// SubjectStems is the set of folded, stemmed words of text that name a subject:
+// no stopword, no auxiliary, nothing under 3 runes. Empty when none is left.
+func SubjectStems(text string) map[string]bool {
+	set := map[string]bool{}
+	for _, t := range keywordTerms(text) {
+		if f := slug.Fold(t); !searchStopwords[t] && !promptStopwords[f] {
+			set[stem(f)] = true
+		}
+	}
+	return set
+}
+
 // keywordTerms tokenizes on non-letter/digit runes, lowercases, drops terms
 // shorter than 3 runes and stopwords, and dedupes preserving order.
 func keywordTerms(query string) []string {
