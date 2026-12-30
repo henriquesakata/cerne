@@ -158,6 +158,20 @@ func ReconcileCommitPushMutate(repoDir, projDir, base, msg string, changes []Fil
 		if err := SyncBackend(repoDir, projDir); err != nil {
 			return err
 		}
+		// A base that is a queued request's unsent commit is left too: the
+		// event logs among changes were read from it (F-0806).
+		if base != "" {
+			to, err := gitback.UnsentMarked(repoDir, base, requestMark)
+			if err != nil {
+				return err
+			}
+			if to != "" {
+				if err := offOrphan(repoDir, base, to, changes); err != nil {
+					return err
+				}
+				base = to
+			}
+		}
 		// Start from a clean base tree: discards any uncommitted caller writes
 		// (already captured in `changes`) so the merge is fully deterministic.
 		if err := resetToBase(repoDir, base); err != nil {

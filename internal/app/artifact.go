@@ -323,8 +323,15 @@ var IndexNotice = func(error) {}
 
 // fastForwardToOrigin fetches and, when origin is ahead of base, moves the
 // clone onto it, returning the new base. A clone that diverged from origin
-// stays at base: that case belongs to the reconcile loop.
+// stays at base: that case belongs to the reconcile loop. An unsent commit of a
+// queued request is left first (F-0806).
 func fastForwardToOrigin(op *telemetry.Op, repoDir, base string) (string, error) {
+	if err := dropOrphan(repoDir); err != nil {
+		return base, err
+	}
+	if head, err := gitback.HeadSHA(repoDir); err == nil {
+		base = head
+	}
 	stop := op.Phase("fetch")
 	err := gitback.Fetch(repoDir)
 	stop()
