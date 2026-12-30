@@ -21,7 +21,7 @@ func TestCreateListsEveryRefusal(t *testing.T) {
 	next, _ := store.NextID(repoDir, "F")
 
 	_, err := CreateLike(repoDir, projDir, "F", "Outra", "nope", "F-9999", "F-8888",
-		[]string{"bogus", "code", "wrong"}, []string{"tests"}, []string{"C-9999"}, "", false, "", "p9", "", []string{"I-9999", "zzz"})
+		[]string{"bogus", "code", "wrong"}, []string{"tests"}, []string{"C-9999"}, "", false, "", "p9", "", false, []string{"I-9999", "zzz"})
 	if err == nil {
 		t.Fatal("want a refusal")
 	}

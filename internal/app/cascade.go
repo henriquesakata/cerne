@@ -43,57 +43,111 @@ func cascadeApprove(repoDir, projDir, parentID string, gauntletOn bool, src actS
 	if err != nil {
 		return cascaded{}, err
 	}
-	if CheckHumanGate(projectGates(projDir).ApproveGate()) != nil {
+	gate := projectGates(projDir).ApproveGate()
+	byReview := gate == project.GateReview && agentAct(src) // F-0810
+	if !byReview && CheckHumanGate(gate) != nil {
 		return keptByHumanGate(parentID, children), nil
 	}
 	var out cascaded
-	if children, out.lines, err = holdForCheck(repoDir, projDir, children, agentAct(src)); err != nil {
+	if children, out.lines, err = keepHeld(repoDir, gate, children); err != nil {
 		return out, err
 	}
-	for _, c := range children {
-		imps, err := gatedReadiness(repoDir, projDir, c.ID, gauntletOn)
+	rest, lines, err := holdForCheck(repoDir, projDir, children, agentAct(src))
+	if err != nil {
+		return out, err
+	}
+	out.lines = append(out.lines, lines...)
+	for _, c := range rest {
+		why, err := childWaits(repoDir, projDir, c, gauntletOn, byReview)
 		if err != nil {
 			return out, err
 		}
-		if len(imps) > 0 {
-			var codes []string
-			for _, im := range imps {
-				codes = append(codes, im.Code)
-			}
-			out.lines = append(out.lines, fmt.Sprintf("%s stays in candidate: %s — details: 'cerne feature approve %s --check'", c.ID, strings.Join(codes, ", "), c.ID))
+		if why != "" {
+			out.lines = append(out.lines, c.ID+" stays in candidate: "+why)
 			continue
 		}
-		payload := map[string]string{"cascade_from": parentID}
-		if c.ApprovedVia = autoVia(projectGates(projDir).ApproveGate(), agentAct(src)); c.ApprovedVia != "" {
-			payload["via"] = c.ApprovedVia // F-0515
-		}
-		if !gauntletOn {
-			payload["gauntlet"] = "off"
-		}
-		bar, err := AcceptedBar(repoDir, c.ID)
-		if err != nil {
-			return out, err
-		}
-		if bar != "" {
-			payload["bar"] = bar
-			q, _, err := AcceptedJudgeQuestion(repoDir, c.ID)
-			if err != nil {
-				return out, err
-			}
-			if q != "" {
-				payload["judge_question"] = q
-			}
-		}
-		if err := moveChild(repoDir, &c, domain.ActionApprove, payload, EventActor()); err != nil {
-			return out, err
-		}
-		if err := writeApprovalDocs(repoDir, projDir, c.ID, c.Title); err != nil {
+		if err := approveChild(repoDir, projDir, parentID, &c, gauntletOn, src); err != nil {
 			return out, err
 		}
 		out.moved = append(out.moved, c)
 		out.lines = append(out.lines, fmt.Sprintf("%s: %s → %s along with %s", c.ID, cascadeFrom[domain.ActionApprove], c.State, parentID))
 	}
 	return out, nil
+}
+
+// keepHeld keeps out of an approval of an epic the children on hold, whoever
+// approves it, with a line for each (F-0810).
+func keepHeld(repoDir, gate string, children []store.Feature) (rest []store.Feature, lines []string, err error) {
+	for _, c := range children {
+		by, state, err := heldBy(repoDir, gate, c)
+		if err != nil {
+			return nil, nil, err
+		}
+		if by == "" {
+			rest = append(rest, c)
+			continue
+		}
+		lines = append(lines, c.ID+" stays in candidate: "+holdLine(c.ID, by, state))
+	}
+	return rest, lines, nil
+}
+
+// childWaits says why candidate child c stays behind its parent's approval, ""
+// when it rides: under the spec review a feature or epic child meets the
+// conditions itself, and a bug waits for a person (F-0810).
+func childWaits(repoDir, projDir string, c store.Feature, gauntletOn, byReview bool) (string, error) {
+	switch {
+	case byReview && reviewKind(c.ID):
+		s, err := ReadReviewState(repoDir, projDir, c)
+		if err != nil {
+			return "", err
+		}
+		return strings.Join(s.Missing(c.ID), "; "), nil
+	case byReview && domain.IsBugID(c.ID):
+		return "a person approves it: 'cerne feature approve " + c.ID + "'", nil
+	}
+	imps, err := gatedReadiness(repoDir, projDir, c.ID, gauntletOn)
+	if err != nil || len(imps) == 0 {
+		return "", err
+	}
+	var codes []string
+	for _, im := range imps {
+		codes = append(codes, im.Code)
+	}
+	return fmt.Sprintf("%s — details: 'cerne feature approve %s --check'", strings.Join(codes, ", "), c.ID), nil
+}
+
+// approveChild approves c along with its parent, like a manual approve: the
+// event with its bar, the approved spec kept, the plan scaffolded.
+func approveChild(repoDir, projDir, parentID string, c *store.Feature, gauntletOn bool, src actSource) error {
+	payload := map[string]string{"cascade_from": parentID}
+	markApproval(repoDir, c, projectGates(projDir).ApproveGate(), src, nil)
+	payload = markVia(payload, domain.ActionApprove, *c)
+	if !gauntletOn {
+		payload["gauntlet"] = "off"
+	}
+	if err := addAcceptedBar(repoDir, c.ID, payload); err != nil {
+		return err
+	}
+	if err := moveChild(repoDir, c, domain.ActionApprove, payload, EventActor()); err != nil {
+		return err
+	}
+	return writeApprovalDocs(repoDir, projDir, c.ID, c.Title)
+}
+
+// addAcceptedBar puts on the approve event of id the bar and the judge
+// question it accepts.
+func addAcceptedBar(repoDir, id string, payload map[string]string) error {
+	bar, err := AcceptedBar(repoDir, id)
+	if err != nil || bar == "" {
+		return err
+	}
+	payload["bar"] = bar
+	q, _, err := AcceptedJudgeQuestion(repoDir, id)
+	if err == nil && q != "" {
+		payload["judge_question"] = q
+	}
+	return err
 }
 
 // cascadeAccept carries a parent's accept to its implemented tasks (T-0007

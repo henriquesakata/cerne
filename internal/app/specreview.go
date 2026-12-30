@@ -14,6 +14,7 @@ import (
 	"github.com/henriquesakata/cerne/internal/doccheck"
 	"github.com/henriquesakata/cerne/internal/doclang"
 	"github.com/henriquesakata/cerne/internal/domain"
+	"github.com/henriquesakata/cerne/internal/project"
 	"github.com/henriquesakata/cerne/internal/store"
 )
 
@@ -21,6 +22,8 @@ import (
 // critics persisted and what an agent recorded of its own critic.
 
 const reviewPrefix = "spec-review-"
+
+const eventSpecReviewed = "feature.spec_reviewed"
 
 // Verdicts of an agent's spec review round.
 const (
@@ -160,14 +163,16 @@ func reviewedLevel(spec []byte) bool {
 }
 
 // SpecReviewOf is the review state of feature id, or nil when the line does
-// not show: the key off, a light spec or one with no level, or an unreadable
-// spec.
+// not show: the key off, an unreadable spec, or — unless gates.approve is
+// review, where every level owes a round (F-0810) — a light spec or one with
+// no level.
 func SpecReviewOf(repoDir, projDir, id string) *SpecReview {
-	if projectGates(projDir).SpecReviewMode() == "off" {
+	gates := projectGates(projDir)
+	if gates.SpecReviewMode() == "off" {
 		return nil
 	}
 	spec, err := os.ReadFile(FeatureDocPath(repoDir, id, "spec.md"))
-	if err != nil || !reviewedLevel(spec) {
+	if err != nil || !reviewedLevel(spec) && (gates.ApproveGate() != project.GateReview || !reviewKind(id)) {
 		return nil
 	}
 	rounds, err := SpecRounds(repoDir, id, string(spec))
@@ -201,26 +206,81 @@ type SpecReviewRound struct {
 	Earlier bool
 }
 
+// SpecReviewResult is what a recorded round did: its file, and either the
+// approval it gave or what still misses for one.
+type SpecReviewResult struct {
+	File     string
+	Approved bool
+	Missing  []string
+	Cascade  []string
+}
+
 // RecordSpecReview writes round as a file of the card and its event, in one
-// backend commit, and returns the file name. It reads the tip of origin, so
-// the fingerprint is the backend's text, not a clone trailing it.
-func RecordSpecReview(repoDir, projDir, id string, round SpecReviewRound) (string, error) {
+// backend commit, and approves the card in that commit when the conditions of
+// the review hold (F-0810). It reads the tip of origin, so the fingerprint is
+// the backend's text, not a clone trailing it.
+func RecordSpecReview(repoDir, projDir, id string, round SpecReviewRound) (SpecReviewResult, error) {
 	if round.Verdict != ReviewApprove && round.Verdict != ReviewRequestChanges {
-		return "", fmt.Errorf("%w: --verdict takes one of approve, request-changes; got %q", ErrSpecReview, round.Verdict)
+		return SpecReviewResult{}, fmt.Errorf("%w: --verdict takes one of approve, request-changes; got %q", ErrSpecReview, round.Verdict)
 	}
 	if strings.TrimSpace(round.Findings) == "" {
-		return "", fmt.Errorf("%w: the findings are empty — pass them with --file or on stdin", ErrSpecReview)
+		return SpecReviewResult{}, fmt.Errorf("%w: the findings are empty — pass them with --file or on stdin", ErrSpecReview)
 	}
-	var name string
+	var res SpecReviewResult
+	err := retryConflict(func() (err error) {
+		res, err = reviewOnce(repoDir, projDir, id, round)
+		return err
+	})
+	return res, err
+}
+
+func reviewOnce(repoDir, projDir, id string, round SpecReviewRound) (SpecReviewResult, error) {
+	if round.Verdict == ReviewApprove && projectGates(projDir).ApproveGate() == project.GateReview {
+		var name string
+		out, err := approveByReview(repoDir, projDir, id, func(*store.Feature) (err error) {
+			_, name, err = writeRound(repoDir, id, round)
+			return err
+		})
+		if !errors.Is(err, errReviewHeld) {
+			return SpecReviewResult{File: name, Approved: err == nil, Cascade: out.Cascade}, err
+		}
+	}
+	return recordReview(repoDir, projDir, id, round)
+}
+
+// recordReview writes a round that approves nothing. It saves a card an
+// approve may move too: events union-merge, so without it an approval in
+// flight on another machine would not see a request for changes.
+func recordReview(repoDir, projDir, id string, round SpecReviewRound) (SpecReviewResult, error) {
+	var res SpecReviewResult
 	err := mutateAndSnapshotLatest(repoDir, projDir, func() (string, error) {
-		f, spec, err := reviewable(repoDir, id)
+		f, name, err := writeRound(repoDir, id, round)
 		if err != nil {
 			return "", err
 		}
-		name, err = writeSpecReview(repoDir, f, spec, round)
+		res.File = name
+		if f.State == domain.StateCandidate || f.State == domain.StateApproved {
+			f.UpdatedAt = time.Now().UTC()
+			if err := store.SaveFeature(repoDir, f); err != nil {
+				return "", err
+			}
+		}
+		if round.Verdict == ReviewApprove {
+			res.Missing, err = stillMissing(repoDir, projDir, f)
+		}
 		return fmt.Sprintf("cerne: spec review %s: %s", id, round.Verdict), err
 	})
-	return name, err
+	return res, err
+}
+
+// writeRound writes the round of card id into the clone.
+func writeRound(repoDir, id string, round SpecReviewRound) (store.Feature, string, error) {
+	f, spec, err := reviewable(repoDir, id)
+	if err != nil {
+		return f, "", err
+	}
+	name, err := writeSpecReview(repoDir, f, spec, round)
+	return f, name, err
 }
 
 // reviewable is the card and spec of id, or why it takes no review.
@@ -270,5 +330,5 @@ func writeSpecReview(repoDir string, f store.Feature, spec []byte, round SpecRev
 	if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o644); err != nil {
 		return "", err
 	}
-	return name, store.AppendEvent(repoDir, domain.NewEvent(f.ID, "feature.spec_reviewed", payload, EventActor()))
+	return name, store.AppendEvent(repoDir, domain.NewEvent(f.ID, eventSpecReviewed, payload, EventActor()))
 }

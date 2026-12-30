@@ -250,6 +250,8 @@ type PromoteOptions struct {
 	SetFacets, SetComponents bool
 	Capabilities             []string
 	RequireComplete          bool
+	Hold                     bool   // F-0810: the card is born on hold
+	OnBehalf                 string // the person's words, when an agent promotes for them
 }
 
 // refuseIncompleteCard asks cardImpediments — the approve check's own
@@ -332,8 +334,10 @@ func PromoteIdea(repoDir, projDir, id string, o PromoteOptions) (store.Idea, sto
 				return "", err
 			}
 		}
-		n.fromIdea = i.ID
-		n.origin, _, _ = resolveOrigin("") // a blank quote is the only error
+		n.fromIdea, n.hold = i.ID, o.Hold
+		if n.origin, n.onBehalf, err = resolveOrigin(o.OnBehalf); err != nil {
+			return "", err
+		}
 		n.light = !projectGates(projDir).GauntletEnabled()
 		if f, _, err = n.mint(repoDir); err != nil {
 			return "", err

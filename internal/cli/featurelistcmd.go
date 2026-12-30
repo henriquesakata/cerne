@@ -74,6 +74,7 @@ func newFeatureListCmd(dir *string) *cobra.Command {
 	cmd.Flags().StringVar(&sort, "sort", "", "sort order: priority (p0..p3 first, unset last, F-0204)")
 	cmd.Flags().BoolVar(&all, "all", false, "include superseded/rejected features (history)")
 	cmd.Flags().BoolVar(&asJSON, "json", false, "machine-readable JSON output")
+	cmd.Flags().Bool("hold", false, "only the candidates on hold, which wait for a person to release them (F-0810)")
 	return cmd
 }
 
@@ -150,6 +151,7 @@ func runFeatureList(cmd *cobra.Command, dir, state, module, parent, facet, compo
 		}
 		shown = append(shown, f)
 	}
+	shown = heldOnly(cmd, ctx.cfg.Gates.ApproveGate(), shown)
 
 	if sortBy == "priority" {
 		sort.SliceStable(shown, func(i, j int) bool {
@@ -162,12 +164,13 @@ func runFeatureList(cmd *cobra.Command, dir, state, module, parent, facet, compo
 		enc := json.NewEncoder(w)
 		enc.SetIndent("", "  ")
 		return enc.Encode(struct {
-			Features []store.Feature `json:"features"`
-		}{shown})
+			Features []onHoldMark `json:"features"`
+		}{markHolds(ctx.cfg.Gates.ApproveGate(), shown)})
 	}
 
 	if len(shown) == 0 {
-		noFilter := state == "" && module == "" && parent == "" && facet == "" && component == "" && owner == "" && originQ == "" && !all
+		held, _ := cmd.Flags().GetBool("hold")
+		noFilter := !held && state == "" && module == "" && parent == "" && facet == "" && component == "" && owner == "" && originQ == "" && !all
 		if noFilter && len(features) == 0 {
 			fmt.Fprintln(w, "No features yet. "+firstEntityHint(ctx.projDir, "Create the first one with 'cerne feature new'."))
 		} else {

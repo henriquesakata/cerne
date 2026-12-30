@@ -17,6 +17,9 @@ import (
 // denied approve and bug verify, so on a candidate bug both are a person's there.
 func cardNextStep(ctx projCtx, id string) (app.Step, error) {
 	st, err := app.NextStep(ctx.repoDir, ctx.projDir, id)
+	if err == nil {
+		st = chatReviewStep(ctx, domain.CanonicalID(id), st)
+	}
 	if err != nil || !st.BugApproval || !inChat() {
 		return st, err
 	}
@@ -54,6 +57,8 @@ func printBugCheckNext(w io.Writer, ctx projCtx, id string) bool {
 func checkImpedimentsEnd(w io.Writer, ctx projCtx, id string, n, hard int) error {
 	if st, err := cardNextStep(ctx, id); err == nil && st.VoteRun != "" {
 		printBugCheckNext(w, ctx, id)
+	} else {
+		printReviewNext(w, ctx, id, "Next: ", "run: ")
 	}
 	return fmt.Errorf("%w: %s has %d (%d hard)", errCheckImpediments, id, n, hard)
 }
@@ -62,6 +67,7 @@ func checkImpedimentsEnd(w io.Writer, ctx projCtx, id string, n, hard int) error
 // group's the one cerne next <id> gives: a bug the check decides (F-0789), a
 // task its parent decides (F-0804).
 func addCardSteps(ctx projCtx, q *nextJSON) {
+	takeHeld(ctx, q) // F-0810
 	i := slices.IndexFunc(q.Groups, func(g nextGroupJSON) bool { return g.Queue == "candidates" })
 	if i < 0 {
 		return
@@ -98,6 +104,12 @@ func (f nextFeature) under() []string {
 // printApprovalAsk ends a candidate's birth: a bug the check decides gets the
 // check's step, everything else asks a person and waits (F-0426).
 func printApprovalAsk(w io.Writer, ctx projCtx, f store.Feature, accepts string) {
+	if st, ok := printReviewNext(w, ctx, f.ID, "  - next: ", "  - run: "); ok {
+		if st.Actor == app.ActorHuman {
+			fmt.Fprintln(w, waitStep(f.ID, domain.StateApproved))
+		}
+		return
+	}
 	route, _, err := app.RouteBug(ctx.repoDir, ctx.projDir, f)
 	if err != nil || route != app.BugRouteCheck || inChat() {
 		fmt.Fprintf(w, "  - human approve: ask a human to run 'cerne feature approve %s'%s and stop — an agent does not approve its own spec and does not implement an unapproved feature\n", f.ID, accepts)

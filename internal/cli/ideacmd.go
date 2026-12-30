@@ -344,8 +344,8 @@ func newIdeaDropCmd(dir *string) *cobra.Command {
 }
 
 func newIdeaPromoteCmd(dir *string) *cobra.Command {
-	var title, module, facet, component, capability string
-	var force, allowIncomplete bool
+	var title, module, facet, component, capability, onBehalf string
+	var force, allowIncomplete, hold bool
 	cmd := &cobra.Command{
 		Use:   "promote <id>",
 		Short: "Turn an active idea into a candidate feature (active -> promoted), linked both ways",
@@ -368,6 +368,7 @@ func newIdeaPromoteCmd(dir *string) *cobra.Command {
 				Facets: splitInforms(facet), SetFacets: cmd.Flags().Changed("facet"),
 				Components: splitInforms(component), SetComponents: cmd.Flags().Changed("component"),
 				Capabilities: splitInforms(capability), RequireComplete: !allowIncomplete,
+				Hold: hold, OnBehalf: onBehalf,
 			})
 			if err != nil {
 				return err
@@ -386,6 +387,8 @@ func newIdeaPromoteCmd(dir *string) *cobra.Command {
 	cmd.Flags().StringVar(&facet, "facet", "", "the card's facets (CSV; closed set: infra,code,data,process,auth) — replaces the idea's")
 	cmd.Flags().StringVar(&component, "component", "", "the card's components (CSV; subsystem/tool, see 'cerne tags') — replaces the idea's")
 	cmd.Flags().StringVar(&capability, "capability", "", "capability ids to link the card to (CSV of C- ids, see 'cerne capability list --tree')")
+	cmd.Flags().BoolVar(&hold, "hold", false, holdFlagHelp)
+	cmd.Flags().StringVar(&onBehalf, "on-behalf", "", onBehalfHelp)
 	cmd.Flags().BoolVar(&allowIncomplete, "allow-incomplete", false, "create the card even with no tag, or with no capability while the project curates a taxonomy")
 	cmd.Flags().BoolVar(&force, "force", false, "bypass the created feature's duplicate-registration guard (F-0147), and accept a component near an existing one (E-0005; check 'cerne tags' first)")
 	return cmd

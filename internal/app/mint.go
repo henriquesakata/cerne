@@ -26,6 +26,7 @@ type newFeature struct {
 	fixes                                                    string      // F-0321: the feature this one corrects
 	origin, onBehalf                                         string      // T-0005: who asked for it, and the quote when an agent relays a human
 	light                                                    bool        // F-0364: light mode — scaffold without the bar guide
+	hold                                                     bool        // F-0810: born on hold
 	parentCandidate                                          bool        // F-0804: a task's parent, read by check
 	author                                                   DocAuthor   // F-0375: the spec body's writer; zero for a stub
 	command                                                  []error     // F-0775: what the command refused on its own; with any, mint writes nothing
@@ -296,6 +297,9 @@ func (n newFeature) write(repoDir string, c mintCheck) (store.Feature, error) {
 		Origin:       n.origin,
 		CreatedAt:    now,
 		UpdatedAt:    now,
+	}
+	if n.prefix != "T" { // a task follows its parent (F-0810)
+		f.Hold = &store.Hold{On: n.hold, By: EventActor(), At: now}
 	}
 	if err := store.SaveFeature(repoDir, f); err != nil {
 		return f, err

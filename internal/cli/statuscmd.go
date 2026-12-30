@@ -12,6 +12,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/henriquesakata/cerne/internal/app"
 	"github.com/henriquesakata/cerne/internal/domain"
 	"github.com/henriquesakata/cerne/internal/materialize"
 	"github.com/henriquesakata/cerne/internal/store"
@@ -114,14 +115,14 @@ func runStatus(cmd *cobra.Command, dir string, all, active, asJSON, open bool) e
 		enc := json.NewEncoder(out)
 		enc.SetIndent("", "  ")
 		if open {
-			return enc.Encode(openStatus(features, len(historicals), active, gauntlet, caveats))
+			return enc.Encode(openStatus(features, len(historicals), active, gauntlet, ctx.cfg.Gates.ApproveGate(), caveats))
 		}
 		return enc.Encode(struct {
-			Features    []store.Feature    `json:"features"`
+			Features    []onHoldMark       `json:"features"`
 			Historicals []store.Historical `json:"historicals"`
 			Gauntlet    string             `json:"gauntlet"`          // "on" | "off" (light mode, F-0364)
 			Caveats     []store.Caveat     `json:"caveats,omitempty"` // the active ones (F-0699)
-		}{features, historicals, gauntlet, caveats})
+		}{markHolds(ctx.cfg.Gates.ApproveGate(), features), historicals, gauntlet, caveats})
 	}
 	// Light mode is a choice the reader must see (F-0364): one line, only
 	// when the Gauntlet is off, so a project with it on reads as before —
@@ -176,31 +177,7 @@ func runStatus(cmd *cobra.Command, dir string, all, active, asJSON, open bool) e
 		groups = append(append([]statusGroup{}, statusDefaultGroups...), statusTerminalGroups...)
 	}
 
-	type renderGroup struct {
-		header   string
-		features []store.Feature
-	}
-	var shown []renderGroup
-	total, width := 0, 0
-	for _, g := range groups {
-		var fs []store.Feature
-		for _, f := range features {
-			if f.State == g.state {
-				fs = append(fs, f)
-			}
-		}
-		if len(fs) == 0 {
-			continue
-		}
-		for _, f := range fs {
-			if n := utf8.RuneCountInString(f.Module); n > width {
-				width = n
-			}
-		}
-		total += len(fs)
-		shown = append(shown, renderGroup{g.header, fs})
-	}
-
+	shown, total, width, held := statusRows(groups, features, ctx.cfg.Gates.ApproveGate())
 	for _, g := range shown {
 		fmt.Fprintf(out, "%s (%d)\n", g.header, len(g.features))
 		for _, f := range g.features {
@@ -208,6 +185,7 @@ func runStatus(cmd *cobra.Command, dir string, all, active, asJSON, open bool) e
 		}
 		fmt.Fprintln(out)
 	}
+	printOnHold(out, held)
 	const listDone = "cerne feature list --state done"
 	allDone := !full && done > 0 && pending == 0
 	var hidden []string // what --active leaves out
@@ -247,6 +225,34 @@ func runStatus(cmd *cobra.Command, dir string, all, active, asJSON, open bool) e
 	return nil
 }
 
+type statusSection struct {
+	header   string
+	features []store.Feature
+}
+
+// statusRows is the sections the table prints, the cards in them, the width of
+// the module column, and how many cards on hold it left out (F-0810).
+func statusRows(groups []statusGroup, features []store.Feature, gate string) (shown []statusSection, total, width, held int) {
+	for _, g := range groups {
+		var fs []store.Feature
+		for _, f := range features {
+			switch {
+			case f.State != g.state:
+			case app.HoldState(gate, f) != "":
+				held++
+			default:
+				fs = append(fs, f)
+				width = max(width, utf8.RuneCountInString(f.Module))
+			}
+		}
+		if len(fs) > 0 {
+			total += len(fs)
+			shown = append(shown, statusSection{g.header, fs})
+		}
+	}
+	return shown, total, width, held
+}
+
 type openEpic struct {
 	ID    string `json:"id"`
 	Title string `json:"title"`
@@ -264,7 +270,7 @@ type openCounts struct {
 }
 
 type openAnswer struct {
-	Features []store.Feature `json:"features"`
+	Features []onHoldMark    `json:"features"`
 	Epics    []openEpic      `json:"epics"`
 	Counts   openCounts      `json:"counts"`
 	Gauntlet string          `json:"gauntlet"`
@@ -273,8 +279,8 @@ type openAnswer struct {
 
 // openStatus is `status --json --open` (F-0744): what is live as data, what is
 // finished as numbers.
-func openStatus(features []store.Feature, historicals int, active bool, gauntlet string, caveats []store.Caveat) openAnswer {
-	a := openAnswer{Features: []store.Feature{}, Epics: []openEpic{}, Gauntlet: gauntlet, Caveats: caveats}
+func openStatus(features []store.Feature, historicals int, active bool, gauntlet, gate string, caveats []store.Caveat) openAnswer {
+	a := openAnswer{Features: []onHoldMark{}, Epics: []openEpic{}, Gauntlet: gauntlet, Caveats: caveats}
 	a.Counts.Historicals = historicals
 	for _, f := range features {
 		switch {
@@ -287,7 +293,7 @@ func openStatus(features []store.Feature, historicals int, active bool, gauntlet
 		case f.State == domain.StateImplemented && active:
 			a.Counts.Implemented++
 		default:
-			a.Features = append(a.Features, f)
+			a.Features = append(a.Features, onHoldMark{f, app.HoldState(gate, f)})
 		}
 	}
 	rows, finished := epicRows(features)

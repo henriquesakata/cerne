@@ -282,7 +282,7 @@ func transitionFeature(op *telemetry.Op, repoDir, projDir, id string, action dom
 	// serialized by the lock, and no concurrent process can sweep the writes.
 	// A revert reads the tip of origin: its human gate depends on the state a
 	// stale clone may not have seen (F-0612).
-	err := mutateAndSnapshotOp(op, repoDir, projDir, action == domain.ActionRevert || len(checks) > 0 || file != nil || endsCandidateBug(repoDir, projDir, id, action, src), func() (string, error) {
+	err := mutateAndSnapshotOp(op, repoDir, projDir, action == domain.ActionRevert || len(checks) > 0 || file != nil || action == domain.ActionApprove && agentAct(src) || endsCandidateBug(repoDir, projDir, id, action, src), func() (string, error) {
 		f, err := store.LoadFeature(repoDir, id)
 		if errors.Is(err, store.ErrNotFound) {
 			return "", fmt.Errorf("feature %s not found in backend", id)
@@ -295,7 +295,7 @@ func transitionFeature(op *telemetry.Op, repoDir, projDir, id string, action dom
 				return "", err
 			}
 		}
-		if err := checkEnding(repoDir, projDir, f, action, by, src); err != nil {
+		if err := checkAct(repoDir, projDir, f, action, by, src); err != nil {
 			return "", err
 		}
 
@@ -528,20 +528,7 @@ func transitionFeature(op *telemetry.Op, repoDir, projDir, id string, action dom
 				}
 			}
 		}
-		// The mark goes on the event too (F-0515); a merge carries its own.
-		var via string
-		switch action {
-		case domain.ActionApprove:
-			via = f.ApprovedVia
-		case domain.ActionAccept:
-			via = f.AcceptedVia
-		}
-		if via != "" && m == nil {
-			if payload == nil {
-				payload = map[string]string{}
-			}
-			payload["via"] = via
-		}
+		payload = markVia(payload, action, f)
 		actor := EventActor()
 		if m != nil {
 			payload, actor = m.payload(), mergeActor
@@ -1049,6 +1036,30 @@ func checkActionDocs(f store.Feature, action domain.Action, docs domain.DocSet) 
 	return nil
 }
 
+// markVia puts on the event who stands behind an approval or an acceptance
+// (F-0515), with the round of a review approval (F-0810); a merge replaces the
+// whole payload with its own.
+func markVia(payload map[string]string, action domain.Action, f store.Feature) map[string]string {
+	var via, file string
+	switch action {
+	case domain.ActionApprove:
+		via, file = f.ApprovedVia, f.ApprovedReview
+	case domain.ActionAccept:
+		via = f.AcceptedVia
+	}
+	if via == "" {
+		return payload
+	}
+	if payload == nil {
+		payload = map[string]string{}
+	}
+	payload["via"] = via
+	if file != "" {
+		payload["file"] = file
+	}
+	return payload
+}
+
 // resetForRevert is the entity-field effect of a revert from state from: the
 // one place the transition and a Ready card's send-back (F-0612) both use.
 func resetForRevert(f *store.Feature, from domain.FeatureState) {
@@ -1063,6 +1074,11 @@ func resetForRevert(f *store.Feature, from domain.FeatureState) {
 		// sync sees its issue leave the approval statuses.
 		f.ApprovedVia, f.ApprovedStatus, f.ApprovalHeld = "", "", f.Mirror != nil
 		f.ApprovedCheck, f.ApprovalUndone = "", domain.IsBugID(f.ID)
+		f.ApprovedReview = ""
+		// F-0810: without the mark the round that approved would approve again.
+		if reviewKind(f.ID) {
+			f.Hold = &store.Hold{On: true, By: EventActor(), At: time.Now().UTC()}
+		}
 	}
 }
 
@@ -1082,9 +1098,13 @@ func ends(action domain.Action) bool {
 	return action == domain.ActionReject || action == domain.ActionSupersede
 }
 
-// checkEnding is what a reject or a supersede owes beyond the state machine: a
-// --by that names another card, and the lock of the second vote (F-0802).
-func checkEnding(repoDir, projDir string, f store.Feature, action domain.Action, by string, src actSource) error {
+// checkAct is what an act owes beyond the state machine: an agent's approve
+// (F-0810); a reject or a supersede, a --by that names another card and the
+// lock of the second vote (F-0802).
+func checkAct(repoDir, projDir string, f store.Feature, action domain.Action, by string, src actSource) error {
+	if action == domain.ActionApprove && src == srcCLI && agentAct(src) {
+		return checkAgentApproval(repoDir, projDir, f)
+	}
 	if action == domain.ActionSupersede {
 		if by == f.ID {
 			return fmt.Errorf("--by cannot be the feature itself (%s)", f.ID)

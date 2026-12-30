@@ -1,12 +1,12 @@
 package cli
 
 import (
-	"fmt"
 
 	"github.com/spf13/cobra"
 
 	"github.com/henriquesakata/cerne/internal/app"
 	"github.com/henriquesakata/cerne/internal/domain"
+	"github.com/henriquesakata/cerne/internal/verbs"
 )
 
 // cerne spec review (F-0785): the record of an agent's spec critic.
@@ -20,6 +20,8 @@ func newSpecReviewCmd() *cobra.Command {
 		Long: "Records what a fresh-context critic answered about a card's spec: the findings go to the card's artifacts, " +
 			"stamped with the date, the verdict and the fingerprint of the backend's spec, and cerne feature approve --check " +
 			"and the card page show it. cerne runs no critic and calls no model: run the critic first (cerne guide \"spec review\"). " +
+			"Under gates.approve = review (the default), an approve verdict on the current text approves a feature or epic " +
+			"a person asked for in the same write, unless it is on hold or an impediment is left: the answer says which. " +
 			"Pass --spec-changed when the critic read a text the spec no longer has. The findings are read from --file, or from stdin.",
 		Example: "  cerne spec review F-NNNN --verdict approve --file findings.md\n" +
 			"  cerne spec review F-NNNN --verdict request-changes --spec-changed --file findings.md",
@@ -33,7 +35,7 @@ func newSpecReviewCmd() *cobra.Command {
 	cmd.Flags().BoolVar(&round.Earlier, "spec-changed", false, "the critic read a text the spec no longer has")
 	cmd.Flags().StringVar(&dir, "dir", "", "project directory (defaults to cwd)")
 	_ = cmd.Flags().MarkHidden("dir")
-	return cmd
+	return verbs.MarkLifecycle(cmd) // an approve may ride it: not the Backlog chat's (F-0810)
 }
 
 func runSpecReview(cmd *cobra.Command, dir, id, file string, round app.SpecReviewRound) error {
@@ -47,10 +49,10 @@ func runSpecReview(cmd *cobra.Command, dir, id, file string, round app.SpecRevie
 		return err
 	}
 	id = domain.CanonicalID(id)
-	name, err := app.RecordSpecReview(ctx.repoDir, ctx.projDir, id, round)
+	res, err := app.RecordSpecReview(ctx.repoDir, ctx.projDir, id, round)
 	if err != nil {
 		return err
 	}
-	fmt.Fprintf(cmd.OutOrStdout(), "%s: spec review recorded, verdict %s (content/artifacts/%s/%s)\n", id, round.Verdict, id, name)
+	recordedReview(cmd.OutOrStdout(), ctx, id, round.Verdict, res)
 	return nil
 }

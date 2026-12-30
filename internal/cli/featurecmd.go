@@ -83,6 +83,7 @@ func newFeatureNewCmd(dir *string) *cobra.Command {
 	addOriginFlag(cmd)
 	addLinkFlag(cmd)
 	cmd.Flags().StringVar(&capability, "capability", "", "capability nodes to link at birth (CSV of C- ids; validated before anything is written, one commit)")
+	addHoldFlag(cmd)
 	return verbs.MarkChatTool(cmd)
 }
 
@@ -348,7 +349,7 @@ func runFeatureRetag(cmd *cobra.Command, dir, id, facet, component string, setFa
 }
 
 func newFeatureSetCmd(dir *string) *cobra.Command {
-	var owner, priority, fixes, acceptMode, origin, onBehalf string
+	var owner, priority, fixes, acceptMode, origin, onBehalf, hold string
 	cmd := &cobra.Command{
 		Use:   "set <id>",
 		Short: "Set a feature's owner, priority, fixes link and/or accept mode in place (F-0204, F-0321, F-0518)",
@@ -360,18 +361,26 @@ func newFeatureSetCmd(dir *string) *cobra.Command {
 			"a person, auto waives the sensitive-area condition (the Gauntlet win and the tested criteria still count), " +
 			"gate lets the gate decide. An agent is refused it. " +
 			"--origin human|agent (B-0085) corrects who asked for the card, in any state, recording a correction event; " +
-			"--origin human needs --on-behalf with the human's words, and an agent shell is refused.",
+			"--origin human needs --on-behalf with the human's words, and an agent shell is refused.\n" +
+			"--hold on keeps a candidate feature, epic or bug in candidate: no agent approves it (F-0810). --hold off releases it, " +
+			"and under gates.approve = review approves it in the same write when the spec review's conditions hold; " +
+			"an agent releases only with --on-behalf carrying the person's words.",
 		Example: "  cerne feature set F-0001 --owner ana --priority p1\n" +
 			"  cerne feature set F-0001 --priority p0   # owner untouched\n" +
 			"  cerne feature set F-0002 --fixes F-0001  # F-0002 corrects a defect F-0001 shipped\n" +
 			"  cerne feature set F-0003 --accept-mode human  # the owner wants to look at this one\n" +
-			"  cerne feature set F-0003 --origin human --on-behalf \"the owner's words\"",
+			"  cerne feature set F-0003 --origin human --on-behalf \"the owner's words\"\n" +
+			"  cerne feature set F-0004 --hold on    # not now: it waits in candidate\n" +
+			"  cerne feature set F-0004 --hold off   # released (an agent adds --on-behalf)",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			fl := cmd.Flags()
-			if fl.Changed("on-behalf") && !fl.Changed("origin") ||
-				fl.Changed("origin") && (fl.Changed("owner") || fl.Changed("priority") || fl.Changed("fixes") || fl.Changed("accept-mode")) {
+			other := fl.Changed("owner") || fl.Changed("priority") || fl.Changed("fixes") || fl.Changed("accept-mode")
+			if fl.Changed("on-behalf") && !fl.Changed("origin") && !fl.Changed("hold") || fl.Changed("origin") && (other || fl.Changed("hold")) || fl.Changed("hold") && other {
 				return app.ErrOriginFlagConflict
+			}
+			if fl.Changed("hold") {
+				return runSetHold(cmd, *dir, args[0], hold, onBehalf)
 			}
 			if fl.Changed("accept-mode") {
 				// The owner's mark (F-0518 crit. 16): refused before anything the call carries is written.
@@ -400,13 +409,14 @@ func newFeatureSetCmd(dir *string) *cobra.Command {
 	cmd.Flags().StringVar(&fixes, "fixes", "", "feature ID this one fixes — empty clears")
 	cmd.Flags().StringVar(&acceptMode, "accept-mode", "", "the owner's mark for the risk gate, before the complete: human (needs a person), auto (may pass alone) or gate (the gate decides)")
 	cmd.Flags().StringVar(&origin, "origin", "", "correct the card's origin: human (needs --on-behalf) or agent; a human act (B-0085)")
-	cmd.Flags().StringVar(&onBehalf, "on-behalf", "", "the human's literal words, required by --origin human")
+	cmd.Flags().StringVar(&onBehalf, "on-behalf", "", "the human's literal words, required by --origin human and by an agent's --hold off")
+	cmd.Flags().StringVar(&hold, "hold", "", "on keeps the candidate waiting; off releases it")
 	return cmd
 }
 
 func runFeatureSet(cmd *cobra.Command, dir, id, owner, priority, fixes, acceptMode string, setOwner, setPriority, setFixes, setAcceptMode bool) error {
 	if !setOwner && !setPriority && !setFixes && !setAcceptMode {
-		return fmt.Errorf("pass at least --owner, --priority, --fixes, --accept-mode or --origin")
+		return fmt.Errorf("pass at least --owner, --priority, --fixes, --accept-mode, --hold or --origin")
 	}
 	ctx, err := resolveProject(dir)
 	if err != nil {

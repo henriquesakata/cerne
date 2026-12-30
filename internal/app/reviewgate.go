@@ -1,0 +1,460 @@
+package app
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/henriquesakata/cerne/internal/domain"
+	"github.com/henriquesakata/cerne/internal/lint"
+	"github.com/henriquesakata/cerne/internal/project"
+	"github.com/henriquesakata/cerne/internal/store"
+)
+
+// The spec review as the approval, and the hold that keeps a card a candidate
+// (F-0810). ReadReviewState is the one answer to "may the review approve this
+// card?": the gate, the round, the release, the next step and the cascade ask
+// it.
+
+// ApprovedByReview is the approved_via of a card the spec review approved.
+const ApprovedByReview = "review"
+
+// What a candidate says about waiting (HoldState).
+const (
+	HoldMarked = "marked" // a person or an agent put it on hold
+	HoldUnsaid = "unsaid" // it says nothing, so under review it waits
+)
+
+// maxChangeRounds is how many rounds asking for changes bring a person in.
+const maxChangeRounds = 3
+
+const eventHold = "feature.hold"
+
+// ErrHold is the sentinel of a refused hold or release: nothing is written.
+var ErrHold = errors.New("hold refused")
+
+// errReviewHeld aborts an approval the review does not give.
+var errReviewHeld = errors.New("the spec review does not approve")
+
+// reviewKind reports a card the spec review approves: a feature or an epic.
+func reviewKind(id string) bool { return domain.IsEpicID(id) || strings.HasPrefix(id, "F-") }
+
+// HoldState says what candidate f says about waiting under gate, the resolved
+// gates.approve: HoldMarked, HoldUnsaid or "". Only a candidate waits.
+func HoldState(gate string, f store.Feature) string {
+	switch {
+	case f.State != domain.StateCandidate:
+		return ""
+	case f.Hold != nil && f.Hold.On:
+		return HoldMarked
+	case f.Hold == nil && gate == project.GateReview && reviewKind(f.ID):
+		return HoldUnsaid
+	}
+	return ""
+}
+
+// heldBy is the card whose hold stops the approval of f, itself or a candidate
+// above it, and what that card says; "" when none does.
+func heldBy(repoDir, gate string, f store.Feature) (id, state string, err error) {
+	seen := map[string]bool{}
+	for {
+		if s := HoldState(gate, f); s != "" {
+			return f.ID, s, nil
+		}
+		if f.Parent == "" || seen[f.Parent] {
+			return "", "", nil
+		}
+		seen[f.Parent] = true
+		f, err = store.LoadFeature(repoDir, f.Parent)
+		if errors.Is(err, store.ErrNotFound) {
+			return "", "", nil
+		}
+		if err != nil {
+			return "", "", err
+		}
+	}
+}
+
+// holdLine says why card id waits for the hold of by, and who lifts it.
+func holdLine(id, by, state string) string {
+	why := "it is on hold"
+	switch {
+	case by != id:
+		why = by + " is on hold, which holds " + id
+	case state == HoldUnsaid:
+		why = "it says nothing about being on hold, so it waits to be released"
+	}
+	return why + ": a person releases it with 'cerne feature set " + by + " --hold off'"
+}
+
+// ReviewState is what the conditions of the spec review read of a card.
+type ReviewState struct {
+	HeldBy, Hold     string // the card whose hold stops it, and what it says
+	Agent            bool   // nobody asked for it: its origin is not human
+	Requests         int    // rounds asking for changes since its last approval
+	Imps             []ApproveImpediment
+	// On the current text: a round approves, a round asks for changes, and the
+	// latest of all rounds is one that approves it.
+	Approve, Request, Latest bool
+}
+
+// ReadReviewState reads the conditions of card f, a candidate or a stale
+// approval. spec-unreviewed is not one of its impediments: the rounds say it.
+func ReadReviewState(repoDir, projDir string, f store.Feature) (ReviewState, error) {
+	s := ReviewState{Agent: f.Origin != "human"}
+	var err error
+	if s.HeldBy, s.Hold, err = heldBy(repoDir, projectGates(projDir).ApproveGate(), f); err != nil {
+		return s, err
+	}
+	if s.Imps, err = ApproveReadiness(repoDir, projDir, f.ID); err != nil {
+		return s, err
+	}
+	s.Imps = slices.DeleteFunc(s.Imps, isSpecUnreviewed)
+	if s.Requests, err = changeRounds(repoDir, f.ID); err != nil {
+		return s, err
+	}
+	rounds, err := agentRounds(repoDir, f.ID)
+	if err != nil || len(rounds) == 0 {
+		return s, err
+	}
+	current := func(r Round) bool { return r.stamped && !r.SpecChanged }
+	on := func(verdict string) bool {
+		return slices.ContainsFunc(rounds, func(r Round) bool { return current(r) && r.Verdict == verdict })
+	}
+	s.Approve, s.Request = on(ReviewApprove), on(ReviewRequestChanges)
+	s.Latest = current(rounds[0]) && rounds[0].Verdict == ReviewApprove
+	return s, nil
+}
+
+// agentRounds are the rounds of cerne spec review, newest first; the screen
+// critics' have no verdict and do not count.
+func agentRounds(repoDir, id string) ([]Round, error) {
+	spec, err := os.ReadFile(FeatureDocPath(repoDir, id, "spec.md"))
+	if err != nil {
+		return nil, err
+	}
+	return collectRounds(repoDir, id, string(spec), reviewPrefix+"*.md")
+}
+
+// approvingRound is the file of the latest round, when it approves.
+func approvingRound(repoDir, id string) string {
+	rounds, err := agentRounds(repoDir, id)
+	if err != nil || len(rounds) == 0 || rounds[0].Verdict != ReviewApprove {
+		return ""
+	}
+	return rounds[0].Name
+}
+
+// changeRounds counts the request-changes rounds of id after its last approval.
+func changeRounds(repoDir, id string) (int, error) {
+	evs, err := store.ReadEvents(repoDir)
+	if err != nil {
+		return 0, err
+	}
+	var approved time.Time
+	for _, ev := range evs {
+		if ev.EntityID == id && ev.Type == eventTypes[domain.ActionApprove] && ev.At.After(approved) {
+			approved = ev.At
+		}
+	}
+	n := 0
+	for _, ev := range evs {
+		if ev.EntityID == id && ev.Type == eventSpecReviewed && ev.Payload["verdict"] == ReviewRequestChanges && ev.At.After(approved) {
+			n++
+		}
+	}
+	return n, nil
+}
+
+// noRound and cannotReview are the two sentences every "run the critic" step
+// and refusal share.
+func noRound(id string) string {
+	return "no spec review round on the current text approves it: run a fresh-context spec critic (cerne guide \"spec review\") and record it with 'cerne spec review " + id + " --verdict approve|request-changes --file <findings.md>'"
+}
+
+func cannotReview(id string) string {
+	return "; if you cannot start another agent, ask a person to run 'cerne feature approve " + id + "' — never review your own spec"
+}
+
+// Missing lists every condition card id lacks for the review to approve it.
+func (s ReviewState) Missing(id string) []string {
+	var out []string
+	if s.HeldBy != "" {
+		out = append(out, holdLine(id, s.HeldBy, s.Hold))
+	}
+	if s.Agent {
+		out = append(out, "its origin is not human: a person approves it")
+	}
+	if s.Requests >= maxChangeRounds {
+		out = append(out, fmt.Sprintf("%d rounds asked for changes since its last approval: a person approves it", s.Requests))
+	}
+	for _, im := range s.Imps {
+		out = append(out, im.Code+": "+im.Message)
+	}
+	switch {
+	case s.Approve && s.Request:
+		out = append(out, "one round on this text asked for changes and another approved it: a person approves it")
+	case s.Request:
+		out = append(out, "a round on the current text asks for changes: fix the spec and run the critic again")
+	case !s.Latest:
+		out = append(out, noRound(id)+cannotReview(id))
+	}
+	return out
+}
+
+// awaitsApproval reports a card an approve would move: a candidate, or one
+// whose approval went stale.
+func awaitsApproval(repoDir string, f store.Feature) bool {
+	if f.State == domain.StateCandidate {
+		return true
+	}
+	stale, _, _ := lint.SpecChangedAfterApproval(repoDir, f)
+	return stale
+}
+
+// ReviewDecides reports an approve of id that is an agent's under gates.approve
+// = review, which the transition judges, not the human gate.
+func ReviewDecides(projDir, id string) bool {
+	return AgentEnv() && projectGates(projDir).ApproveGate() == project.GateReview && (reviewKind(id) || domain.IsTaskID(id))
+}
+
+// checkAgentApproval is what an agent's approve of f owes (F-0810): the
+// conditions of the review, or at least no hold. Under tracker the only
+// approve that reaches here is the person's move on the issue.
+func checkAgentApproval(repoDir, projDir string, f store.Feature) error {
+	gate := projectGates(projDir).ApproveGate()
+	if gate == project.GateTracker || !awaitsApproval(repoDir, f) {
+		return nil
+	}
+	var missing []string
+	switch {
+	case gate == project.GateReview && reviewKind(f.ID):
+		s, err := ReadReviewState(repoDir, projDir, f)
+		if err != nil {
+			return err
+		}
+		missing = s.Missing(f.ID)
+	default:
+		by, state, err := heldBy(repoDir, gate, f)
+		if err != nil {
+			return err
+		}
+		if by != "" {
+			missing = []string{holdLine(f.ID, by, state)}
+		} else if gate == project.GateReview && domain.IsTaskID(f.ID) {
+			if missing, err = taskMissing(repoDir, projDir, f); err != nil {
+				return err
+			}
+		}
+	}
+	if len(missing) == 0 {
+		return nil
+	}
+	return fmt.Errorf("%w: an agent does not approve %s yet — missing:\n  - %s\n%s", ErrHumanGate, f.ID, strings.Join(missing, "\n  - "), strings.TrimPrefix(humanEscape, ". "))
+}
+
+// taskMissing is what keeps an agent from approving a task left behind: it is
+// approved only under a parent already approved, with no impediment.
+func taskMissing(repoDir, projDir string, f store.Feature) ([]string, error) {
+	p, err := store.LoadFeature(repoDir, f.Parent)
+	if f.Parent == "" || errors.Is(err, store.ErrNotFound) {
+		return []string{"it has no parent: a person approves it"}, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if p.State == domain.StateCandidate || !featureLive(p.State) && p.State != domain.StateImplemented && p.State != domain.StateDone {
+		return []string{"its parent " + p.ID + " is " + string(p.State) + ", not approved"}, nil
+	}
+	imps, err := ApproveReadiness(repoDir, projDir, f.ID)
+	var out []string
+	for _, im := range slices.DeleteFunc(imps, isSpecUnreviewed) {
+		out = append(out, im.Code+": "+im.Message)
+	}
+	return out, err
+}
+
+// retryConflict runs write again while another machine changes the card
+// between its fetch and its push, so it is judged on the new tip.
+func retryConflict(write func() error) error {
+	var err error
+	for range autoWorkRemintRounds {
+		err = write()
+		var conflict *ConflictError
+		if !errors.As(err, &conflict) {
+			break
+		}
+	}
+	return err
+}
+
+// approveByReview is the approve transition with before run ahead of it, in
+// its mutation; errReviewHeld leaves nothing written. before may change the
+// copy of the card the conditions read.
+func approveByReview(repoDir, projDir, id string, before func(*store.Feature) error) (TransitionOutcome, error) {
+	return transitionFeature(nil, repoDir, projDir, id, domain.ActionApprove, "", "", nil, false, nil, srcReview, nil, "", nil,
+		func(f store.Feature) error {
+			if !reviewKind(f.ID) || !awaitsApproval(repoDir, f) {
+				return errReviewHeld
+			}
+			if err := before(&f); err != nil {
+				return err
+			}
+			s, err := ReadReviewState(repoDir, projDir, f)
+			if err == nil && len(s.Missing(f.ID)) > 0 {
+				err = errReviewHeld
+			}
+			return err
+		})
+}
+
+// stillMissing is what a write that did not approve card f reports; nil where
+// the review does not decide it.
+func stillMissing(repoDir, projDir string, f store.Feature) ([]string, error) {
+	if projectGates(projDir).ApproveGate() != project.GateReview || !reviewKind(f.ID) || !awaitsApproval(repoDir, f) {
+		return nil, nil
+	}
+	s, err := ReadReviewState(repoDir, projDir, f)
+	return s.Missing(f.ID), err
+}
+
+// HoldResult is what SetFeatureHold did: the card, and either the approval its
+// release gave or what still misses for one.
+type HoldResult struct {
+	Feature  store.Feature
+	Approved bool
+	Missing  []string
+	Cascade  []string
+}
+
+// SetFeatureHold puts candidate id on hold or releases it (crit. 5); a release
+// that meets the conditions of the review approves in the same write. quote is
+// the person's words an agent's release carries.
+func SetFeatureHold(repoDir, projDir, id string, on bool, quote string) (HoldResult, error) {
+	id, quote = domain.CanonicalID(id), strings.TrimSpace(quote)
+	var res HoldResult
+	err := retryConflict(func() error {
+		res = HoldResult{}
+		if !on && projectGates(projDir).ApproveGate() == project.GateReview {
+			out, err := approveByReview(repoDir, projDir, id, func(f *store.Feature) error { return writeHold(repoDir, f, on, quote) })
+			if !errors.Is(err, errReviewHeld) {
+				res.Approved, res.Cascade = err == nil, out.Cascade
+				return err
+			}
+		}
+		return mutateAndSnapshotLatest(repoDir, projDir, func() (string, error) {
+			f, err := store.LoadFeature(repoDir, id)
+			if errors.Is(err, store.ErrNotFound) {
+				return "", fmt.Errorf("%w: %s not found in backend", ErrHold, id)
+			}
+			if err != nil {
+				return "", err
+			}
+			if err := writeHold(repoDir, &f, on, quote); err != nil {
+				return "", err
+			}
+			if err := store.SaveFeature(repoDir, f); err != nil {
+				return "", err
+			}
+			if !on {
+				if res.Missing, err = stillMissing(repoDir, projDir, f); err != nil {
+					return "", err
+				}
+			}
+			return fmt.Sprintf("cerne: hold %s %s", onOff(on), id), nil
+		})
+	})
+	if err != nil {
+		return HoldResult{}, err
+	}
+	res.Feature, err = store.LoadFeature(repoDir, id)
+	return res, err
+}
+
+func onOff(on bool) string {
+	if on {
+		return "on"
+	}
+	return "off"
+}
+
+// writeHold marks f, and appends the event; the caller saves the card. A mark
+// on a linked card holds the tracker sync too.
+func writeHold(repoDir string, f *store.Feature, on bool, quote string) error {
+	switch {
+	case domain.IsTaskID(f.ID):
+		return fmt.Errorf("%w: %s is a task, which follows its parent: hold the parent", ErrHold, f.ID)
+	case f.State != domain.StateCandidate:
+		return fmt.Errorf("%w: %s is %s, and only a candidate is held or released", ErrHold, f.ID, f.State)
+	}
+	f.Hold = &store.Hold{On: on, By: EventActor(), At: time.Now().UTC()}
+	f.ApprovalHeld = f.ApprovalHeld || on && f.Mirror != nil
+	payload := map[string]string{"hold": onOff(on)}
+	if quote != "" {
+		payload["on_behalf"] = quote
+	}
+	return store.AppendEvent(repoDir, domain.NewEvent(f.ID, eventHold, payload, EventActor()))
+}
+
+// AskedWords are the person's words card id was asked with: the quote of its
+// creation, or of the last correction of its origin.
+func AskedWords(repoDir, id string) string {
+	evs, err := store.ReadEvents(repoDir)
+	if err != nil {
+		return ""
+	}
+	words := ""
+	for _, ev := range evs {
+		if ev.EntityID == id && (ev.Type == "feature.created" || ev.Type == "feature.origin_corrected") {
+			words = ev.Payload["on_behalf"]
+		}
+	}
+	return words
+}
+
+// reviewStep is the next step of a card that waits for its hold, and of one
+// the spec review approves (crit. 10); ok false leaves today's step.
+func reviewStep(repoDir, projDir string, f store.Feature, s Step) (Step, bool, error) {
+	if domain.IsTaskID(f.ID) {
+		return s, false, nil
+	}
+	gate := projectGates(projDir).ApproveGate()
+	by, state, err := heldBy(repoDir, gate, f)
+	if err != nil {
+		return s, false, err
+	}
+	person := "a human runs 'cerne feature approve " + f.ID + "'"
+	if by != "" {
+		s.Actor, s.Step = ActorHuman, holdLine(f.ID, by, state)+" (an agent only with --on-behalf \"<the person's words>\", once they said so); meanwhile the spec, the tags and the capability can be completed"
+		return s, true, nil
+	}
+	if gate != project.GateReview || !reviewKind(f.ID) {
+		return s, false, nil
+	}
+	r, err := ReadReviewState(repoDir, projDir, f)
+	if err != nil {
+		return s, false, err
+	}
+	s.Actor = ActorHuman
+	switch {
+	case r.Agent:
+		s.Step = "its origin is not human: " + person
+	case r.Requests >= maxChangeRounds:
+		s.Step = fmt.Sprintf("%d rounds asked for changes since its last approval: %s", r.Requests, person)
+	case len(r.Imps) > 0:
+		s.Actor = ActorAgent
+		return s, false, nil
+	case r.Approve && r.Request:
+		s.Step = "one round on this text asked for changes and another approved it: " + person
+	case r.Request:
+		s.Actor, s.Step = ActorAgent, "the critic asked for changes on this text: fix the spec ("+EditDoc(f, "spec.md")+") and run the critic again (cerne guide \"spec review\")"+cannotReview(f.ID)
+	case !r.Latest:
+		s.Actor, s.Step = ActorAgent, noRound(f.ID)+cannotReview(f.ID)
+	default:
+		s.Actor, s.Step, s.Command = ActorAgent, "the spec review approved this text: approve it", "cerne feature approve "+f.ID
+	}
+	return s, true, nil
+}

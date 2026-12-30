@@ -190,6 +190,8 @@ type nextJSON struct {
 	EpicsReadyToClose []store.Feature `json:"epics_ready_to_close"`
 	OpenPendings      []store.Pending `json:"open_pendings"`
 	Debts             []nextFinding   `json:"debts"`
+	// OnHold (F-0810): the candidates waiting to be released, out of the queue.
+	OnHold []onHoldMark `json:"on_hold,omitempty"`
 	DriftPending      int             `json:"drift_pending"`
 	// RunbookPreflight (F-0874): runs in progress whose next step has open preconditions.
 	RunbookPreflight []nextPreflight `json:"runbook_preflight,omitempty"`
@@ -842,13 +844,14 @@ func candidateCount(repoDir string) int {
 // printed. The person reads no `cerne next`, so each line asks the agent to
 // pass it on (F-0723, F-0618).
 func printForThePerson(out io.Writer, q nextJSON) bool {
+	held := printOnHold(out, len(q.OnHold))
 	if q.DreamPending > 0 {
 		fmt.Fprintf(out, "DREAM PROPOSALS (%d) — tell the person: they decide, never the agent, on the Dreaming screen of cerne ui (Knowledge › Notes) or with 'cerne dream accept|reject <n|pN>'; 'cerne dream pending' lists them\n\n", q.DreamPending)
 	}
 	if q.Candidates > 0 {
 		fmt.Fprintf(out, "CANDIDATES (%d) — notes marked for a linked base wait for a person to promote them ('cerne note promote', or the Notes screen of cerne ui); 'cerne note list --candidate' lists them\n\n", q.Candidates)
 	}
-	return q.DreamPending > 0 || q.Candidates > 0
+	return held || q.DreamPending > 0 || q.Candidates > 0
 }
 
 // printPinHints suggests the keys that keep docs.lock out of the way, and

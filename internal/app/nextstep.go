@@ -203,7 +203,7 @@ func NextStep(repoDir, projDir, id string) (Step, error) {
 		return candidateStep(repoDir, projDir, f, s, edit, humanAct)
 	case domain.StateApproved:
 		if err := CheckStartNotStale(repoDir, f); err != nil {
-			return humanAct(gates.ApproveGate(), "approve", "the spec changed since approval: it needs a re-approval")
+			return staleStep(repoDir, projDir, f, s, humanAct)
 		}
 		docs, err := FeatureDocSet(repoDir, projDir, id)
 		if err != nil {
@@ -289,6 +289,15 @@ func NextStep(repoDir, projDir, id string) (Step, error) {
 	return s, nil
 }
 
+// staleStep is NextStep for an approval the spec moved past: the spec review
+// renews it where it approves (F-0810), a person otherwise.
+func staleStep(repoDir, projDir string, f store.Feature, s Step, humanAct func(gate, action, why string) (Step, error)) (Step, error) {
+	if st, ok, err := reviewStep(repoDir, projDir, f, s); err != nil || ok {
+		return st, err
+	}
+	return humanAct(projectGates(projDir).ApproveGate(), "approve", "the spec changed since approval: it needs a re-approval")
+}
+
 // trackerStep is the step of a mirrored card under the tracker gate (F-0567):
 // the approval is a human's move on the tracker. False for any other card.
 func trackerStep(projDir string, f store.Feature, s Step, why string) (Step, bool) {
@@ -310,6 +319,9 @@ func candidateStep(repoDir, projDir string, f store.Feature, s Step, edit func(m
 	if s.Step = ClosedParentWay(repoDir, f); s.Step != "" {
 		return s, nil
 	}
+	if st, ok, err := reviewStep(repoDir, projDir, f, s); err != nil || ok {
+		return st, err
+	}
 	route, why, err := RouteBug(repoDir, projDir, f)
 	if err != nil {
 		return Step{}, err
@@ -324,7 +336,8 @@ func candidateStep(repoDir, projDir string, f store.Feature, s Step, edit func(m
 	var open []string
 	for _, im := range imps {
 		switch {
-		case isSpecUnreviewed(im) && (route == BugRouteCheck || route == BugRouteComplete): // the check is the fresh reader (F-0785)
+		// The check is the fresh reader (F-0785); under review reviewStep asks for the round (F-0810).
+		case isSpecUnreviewed(im) && (route == BugRouteCheck || route == BugRouteComplete || reviewKind(id) && gates.ApproveGate() == project.GateReview):
 		case im.Code == ImpedimentOpenClarification:
 			open = append(open, im.Message)
 		case im.Hard:
