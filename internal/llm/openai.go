@@ -10,6 +10,8 @@ import (
 	"net/http"
 	"regexp"
 	"strings"
+
+	"github.com/henriquesakata/cerne/internal/telemetry"
 )
 
 // providerOpenAI is the OpenAI-compatible byo-key provider (F-0323 crit. 10):
@@ -87,6 +89,7 @@ type openaiToolCall struct {
 
 // complete runs one chat completion and returns the first choice.
 func (p *openaiProvider) complete(ctx context.Context, body openaiRequest) (finish string, msg openaiMessage, err error) {
+	defer telemetry.Network()()
 	reqBody, err := json.Marshal(body)
 	if err != nil {
 		return "", msg, err

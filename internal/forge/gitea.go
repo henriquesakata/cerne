@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/henriquesakata/cerne/internal/telemetry"
 	"github.com/henriquesakata/cerne/internal/version"
 )
 
@@ -29,7 +30,10 @@ var noRedirect = &http.Client{CheckRedirect: func(*http.Request, []*http.Request
 
 // HTTPDo sends the request; a variable so tests replace the transport.
 // Exported for the tracker adapters (F-0451..F-0453).
-var HTTPDo = func(req *http.Request) (*http.Response, error) { return noRedirect.Do(req) }
+var HTTPDo = func(req *http.Request) (*http.Response, error) {
+	defer telemetry.Network()()
+	return noRedirect.Do(req)
+}
 
 // CredentialFill asks `git credential fill` for the host's login: the secret is
 // the password= line, which on a Gitea host is an access token or the account
@@ -38,6 +42,7 @@ var HTTPDo = func(req *http.Request) (*http.Response, error) { return noRedirect
 var CredentialFill = fillCredential
 
 func fillCredential(ctx context.Context, host string) (user, secret string) {
+	defer telemetry.Git()()
 	cmd := exec.CommandContext(ctx, "git", "credential", "fill")
 	cmd.Stdin = strings.NewReader("protocol=https\nhost=" + host + "\n\n")
 	// No prompt, askpass program or GUI may open: a later entry wins over the

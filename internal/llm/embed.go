@@ -10,6 +10,8 @@ import (
 	"net/http"
 	"strings"
 	"time"
+
+	"github.com/henriquesakata/cerne/internal/telemetry"
 )
 
 // ErrEmbedModelMissing: the embeddings endpoint does not have the model (the
@@ -48,6 +50,7 @@ func embeddingsURL(base string) string {
 }
 
 func (e *ollamaEmbedder) Embed(ctx context.Context, texts []string) ([][]float32, error) {
+	defer telemetry.Network()()
 	body, err := json.Marshal(map[string]any{"model": e.model, "input": texts})
 	if err != nil {
 		return nil, err

@@ -18,6 +18,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/henriquesakata/cerne/internal/project"
+	"github.com/henriquesakata/cerne/internal/telemetry"
 )
 
 // ModeClaudeCLI is the provider mode that shells to the Claude Code CLI
@@ -225,6 +226,7 @@ const DenyLifecycleEnv = "CERNE_DENY_LIFECYCLE"
 // the server's own, which is what every non-agentic path wants (N-0011: an API
 // proxy configured in the shell must keep applying transparently).
 func execRunEnv(ctx context.Context, dir, name string, args []string, stdin string, env []string) (string, string, error) {
+	defer telemetry.Network()()
 	cmd := exec.CommandContext(ctx, name, args...)
 	cmd.Dir = dir
 	cmd.Env = env

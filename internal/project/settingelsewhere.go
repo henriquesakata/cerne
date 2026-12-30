@@ -15,6 +15,8 @@ import (
 	"time"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/henriquesakata/cerne/internal/telemetry"
 )
 
 // ElsewhereBudget bounds the whole look at the other worktrees (F-0728):
@@ -80,7 +82,7 @@ func scanWorktrees(ctx context.Context, projDir string, ids []string) (map[strin
 	if err != nil {
 		return nil, false
 	}
-	list, err := gitCommand(ctx, proj, "worktree", "list", "--porcelain").Output()
+	list, err := worktreeList(ctx, proj)
 	if err != nil {
 		return nil, false
 	}
@@ -262,4 +264,10 @@ func shownValue(v any) string {
 		out = string(r[:maxShownValue]) + "…"
 	}
 	return out
+}
+
+// worktreeList is `git worktree list --porcelain` of proj's repository.
+func worktreeList(ctx context.Context, proj string) ([]byte, error) {
+	defer telemetry.Git()()
+	return gitCommand(ctx, proj, "worktree", "list", "--porcelain").Output()
 }

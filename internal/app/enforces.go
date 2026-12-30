@@ -19,6 +19,7 @@ import (
 	"github.com/henriquesakata/cerne/internal/lint"
 	"github.com/henriquesakata/cerne/internal/project"
 	"github.com/henriquesakata/cerne/internal/store"
+	"github.com/henriquesakata/cerne/internal/telemetry"
 )
 
 // enforcesSubdir holds, per checkout, the files that carry a cerne:enforces
@@ -72,6 +73,7 @@ func saveEnforceCache(cacheDir, projDir string, c enforceCache) error {
 // enforceGit runs git in projDir, on that repository whatever the environment
 // of a hook says.
 func enforceGit(projDir string, args ...string) ([]byte, error) {
+	defer telemetry.Git()()
 	ctx, cancel := context.WithTimeout(context.Background(), enforceGitBudget)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "git", append([]string{"-C", projDir, "-c", "grep.fullName=false", "-c", "submodule.recurse=false"}, args...)...)

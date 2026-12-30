@@ -15,6 +15,7 @@ import (
 	"github.com/henriquesakata/cerne/internal/app"
 	"github.com/henriquesakata/cerne/internal/gitback"
 	"github.com/henriquesakata/cerne/internal/project"
+	"github.com/henriquesakata/cerne/internal/telemetry"
 )
 
 func newLockCmd() *cobra.Command {
@@ -269,10 +270,15 @@ func registerMergeDriverViaGit(projDir string) error {
 		{"merge.cerne-lock.driver", lockMergeDriverCommand()},
 	} {
 		// F-0474: already holds the expected value → no write.
-		if cur, err := exec.Command("git", "-C", projDir, "config", "--local", "--get", kv[0]).Output(); err == nil && strings.TrimSpace(string(cur)) == kv[1] {
+		done := telemetry.Git()
+		cur, err := exec.Command("git", "-C", projDir, "config", "--local", "--get", kv[0]).Output()
+		done()
+		if err == nil && strings.TrimSpace(string(cur)) == kv[1] {
 			continue
 		}
+		done = telemetry.Git()
 		out, err := exec.Command("git", "-C", projDir, "config", kv[0], kv[1]).CombinedOutput()
+		done()
 		if err != nil {
 			return fmt.Errorf("git config %s: %w: %s", kv[0], err, strings.TrimSpace(string(out)))
 		}

@@ -14,6 +14,7 @@ import (
 	"github.com/henriquesakata/cerne/internal/lint"
 	"github.com/henriquesakata/cerne/internal/project"
 	"github.com/henriquesakata/cerne/internal/store"
+	"github.com/henriquesakata/cerne/internal/telemetry"
 )
 
 // ProjectLint is the lint pass under the project's settings — the windows,
@@ -79,6 +80,7 @@ const gitLsFilesBudget = 2 * time.Second
 var gitLsFiles = func(ctx context.Context, dir string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, gitLsFilesBudget)
 	defer cancel()
+	defer telemetry.Git()()
 	cmd := exec.CommandContext(ctx, "git", "-C", dir, "ls-files", "-z", "--stage", "--cached", "--others",
 		"--directory", "--no-empty-directory", "--full-name", "--", ":/")
 	cmd.Env = gitback.ScrubbedEnv() // inside a hook git's variables override -C

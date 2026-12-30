@@ -24,6 +24,7 @@ import (
 
 	"github.com/henriquesakata/cerne/internal/domain"
 	"github.com/henriquesakata/cerne/internal/store"
+	"github.com/henriquesakata/cerne/internal/telemetry"
 	"github.com/henriquesakata/cerne/internal/version"
 )
 
@@ -308,6 +309,7 @@ func NewHTTPFetcher(timeout time.Duration) Fetcher {
 			return FetchResponse{}, err
 		}
 		req.Header.Set("User-Agent", "cerne/"+version.Version)
+		defer telemetry.Network()()
 		resp, err := client.Do(req)
 		if err != nil {
 			return FetchResponse{}, err

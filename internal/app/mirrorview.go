@@ -17,6 +17,7 @@ import (
 	"github.com/henriquesakata/cerne/internal/forge"
 	"github.com/henriquesakata/cerne/internal/project"
 	"github.com/henriquesakata/cerne/internal/store"
+	"github.com/henriquesakata/cerne/internal/telemetry"
 )
 
 // The read side of the mirror (F-0465): what the Mirror tab shows. Nothing here
@@ -289,7 +290,10 @@ func MirrorCommits(projDir, id string) ([]MirrorCommit, error) {
 	defer cancel()
 	probe := exec.CommandContext(ctx, "git", "-C", projDir, "rev-parse", "--git-dir")
 	probe.Env = append(os.Environ(), "LC_ALL=C") // git's message is matched below: keep it in English
-	if out, err := probe.CombinedOutput(); err != nil {
+	done := telemetry.Git()
+	out, err := probe.CombinedOutput()
+	done()
+	if err != nil {
 		if strings.Contains(string(out), "not a git repository") {
 			return nil, ErrNoGitRepo
 		}
@@ -297,8 +301,10 @@ func MirrorCommits(projDir, id string) ([]MirrorCommit, error) {
 	}
 	// git narrows by a case-insensitive Cerne: line and the id; the grammar
 	// (CitedCardIDs) decides, so F-00010 is not F-0001 and a subject is no trailer.
-	out, err := exec.CommandContext(ctx, "git", "-C", projDir, "log", "-i", "-E", "--all-match",
+	done = telemetry.Git()
+	out, err = exec.CommandContext(ctx, "git", "-C", projDir, "log", "-i", "-E", "--all-match",
 		"--grep=^cerne:", "--grep="+id, "--format=%H%x00%h%x00%s%x00%B%x1e").Output()
+	done()
 	if err != nil {
 		return nil, fmt.Errorf("git log: %w", err)
 	}

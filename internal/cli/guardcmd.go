@@ -13,6 +13,7 @@ import (
 	"github.com/henriquesakata/cerne/internal/domain"
 	"github.com/henriquesakata/cerne/internal/project"
 	"github.com/henriquesakata/cerne/internal/store"
+	"github.com/henriquesakata/cerne/internal/telemetry"
 )
 
 // Commit-time guardrail (F-0225): the single choke point every implementer —
@@ -108,6 +109,7 @@ func guardCitedIDs(msg, branch string) []string {
 // (detached HEAD, no git, not a repo) since an id cited only on the branch is
 // then simply not found there — the message is still checked.
 func currentBranch() string {
+	defer telemetry.Git()()
 	out, err := exec.Command("git", "symbolic-ref", "--short", "HEAD").Output()
 	if err != nil {
 		return ""

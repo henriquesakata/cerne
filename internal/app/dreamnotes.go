@@ -23,6 +23,7 @@ import (
 	"github.com/henriquesakata/cerne/internal/project"
 	"github.com/henriquesakata/cerne/internal/skills"
 	"github.com/henriquesakata/cerne/internal/store"
+	"github.com/henriquesakata/cerne/internal/telemetry"
 )
 
 // DreamNotesPass is what a pass over the notes read (F-0724): the mark of each
@@ -199,7 +200,9 @@ func noteCiteLines(ctx context.Context, projDir string, ids []string) ([]NoteCit
 	}
 	cmd := exec.CommandContext(ctx, "git", append(append(args, "--", "."), NoteCiteExcluded(projDir)...)...)
 	cmd.WaitDelay = time.Second // a child of git holding the pipe
+	done := telemetry.Git()
 	raw, err := cmd.Output()
+	done()
 	var exit *exec.ExitError
 	if errors.As(err, &exit) && exit.ExitCode() == 1 {
 		return nil, nil // git grep's "nothing found"

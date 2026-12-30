@@ -6,6 +6,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+
+	"github.com/henriquesakata/cerne/internal/telemetry"
 )
 
 // gitSetup is the state of the project's git integration (F-0644). Read-only and
@@ -21,6 +23,7 @@ type gitSetup struct {
 
 // gitSetupGit runs git in dir; ok is false when git could not answer at all.
 func gitSetupGit(dir string, args ...string) (out string, exit int, ok bool) {
+	defer telemetry.Git()()
 	c := exec.Command("git", args...)
 	c.Dir = dir
 	c.Env = append(os.Environ(), "LC_ALL=C")

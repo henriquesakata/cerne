@@ -14,6 +14,7 @@ import (
 
 	"github.com/henriquesakata/cerne/internal/models"
 	"github.com/henriquesakata/cerne/internal/project"
+	"github.com/henriquesakata/cerne/internal/telemetry"
 )
 
 // ErrNoProviderForDelegation is returned by NewProvider when the config resolves
@@ -272,6 +273,13 @@ func (p *httpProvider) post(ctx context.Context, body messagesRequest) (*http.Re
 	return p.send(req, "Messages")
 }
 
+// postWhole is post for a reply that is not streamed: the model has answered
+// by the time post returns, so that is the trip.
+func (p *httpProvider) postWhole(ctx context.Context, body messagesRequest) (*http.Response, error) {
+	defer telemetry.Network()()
+	return p.post(ctx, body)
+}
+
 // send sets the Anthropic API auth headers on req and returns a 2xx response;
 // any other status becomes an error naming api, the code and a truncated body.
 // The caller owns closing the body on success.
@@ -326,6 +334,7 @@ type modelsListResponse struct {
 // any other mode is ErrNoListing and a missing key ErrAPIKeyMissing, both
 // without touching the network. One page of up to 1000 models.
 func ListModels(ctx context.Context, cfg project.LLMConfig) ([]models.Entry, error) {
+	defer telemetry.Network()()
 	raw := cfg
 	cfg = cfg.WithDefaults()
 	if mode := ResolveMode(cfg.Mode); mode == ModeDelegation || mode == ModeClaudeCLI || mode == ModeCodexCLI || mode == ModeGeminiCLI || mode == ModeCursorCLI || mode == ModeCopilotCLI {
@@ -392,6 +401,7 @@ func (p *httpProvider) Complete(ctx context.Context, prompt string) (string, err
 // CompleteUsage is Complete that also returns the tokens the response reports
 // (F-0502); the usage travels with the call, never in the shared provider.
 func (p *httpProvider) CompleteUsage(ctx context.Context, prompt string) (string, Usage, error) {
+	defer telemetry.Network()()
 	content, err := anthropicUserContent(ctx, prompt)
 	if err != nil {
 		return "", Usage{}, err
@@ -447,7 +457,7 @@ func (p *httpProvider) CompleteTools(ctx context.Context, prompt string, tools [
 		if len(defs) > 0 {
 			req.ToolChoice = &anthropicToolChoice{Type: "auto", DisableParallelToolUse: true}
 		}
-		resp, err := p.post(ctx, req)
+		resp, err := p.postWhole(ctx, req)
 		if err != nil {
 			return "", err
 		}
@@ -511,6 +521,7 @@ type sseEvent struct {
 // onDelta. The return is the full concatenated text. An onDelta error aborts
 // the read and is returned as-is.
 func (p *httpProvider) Stream(ctx context.Context, prompt string, onDelta func(string) error) (string, error) {
+	defer telemetry.Network()()
 	content, err := anthropicUserContent(ctx, prompt)
 	if err != nil {
 		return "", err

@@ -17,6 +17,7 @@ import (
 	"github.com/henriquesakata/cerne/internal/doclang"
 	"github.com/henriquesakata/cerne/internal/domain"
 	"github.com/henriquesakata/cerne/internal/store"
+	"github.com/henriquesakata/cerne/internal/telemetry"
 )
 
 // The short pass over the notes (F-0801) reads again only the ones the cards
@@ -257,7 +258,9 @@ func notePlacesBefore(repoDir string, ids []string) (map[string][]string, error)
 	for _, id := range ids {
 		args = append(args, "entities/notes/"+id+".json")
 	}
+	done := telemetry.Git()
 	raw, err := exec.CommandContext(ctx, "git", args...).Output()
+	done()
 	if err != nil {
 		return nil, err
 	}
@@ -274,7 +277,9 @@ func notePlacesBefore(repoDir string, ids []string) (map[string][]string, error)
 	}
 	cat := exec.CommandContext(ctx, "git", "-C", repoDir, "cat-file", "--batch")
 	cat.Stdin = &ask
+	done = telemetry.Git()
 	blobs, err := cat.Output()
+	done()
 	if err != nil {
 		return nil, err
 	}

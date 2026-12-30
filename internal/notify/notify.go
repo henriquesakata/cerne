@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/henriquesakata/cerne/internal/project"
+	"github.com/henriquesakata/cerne/internal/telemetry"
 )
 
 // Event is the payload of a single transition (crit. 1): {id, kind, action,
@@ -59,6 +60,7 @@ func Send(cfg project.WebhookConfig, ev Event) error {
 		timeout = time.Duration(cfg.Timeout) * time.Second
 	}
 	client := &http.Client{Timeout: timeout}
+	defer telemetry.Network()()
 	resp, err := client.Do(req)
 	if err != nil {
 		return err
