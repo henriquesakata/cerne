@@ -360,6 +360,10 @@ function FeatureView({ id }: { id: string }) {
         <TitleEditor feature={f} onSaved={load} />
         <p className="feature-meta">
           <span className={`chip chip-${f.state} feature-state`}>{t.state[f.state]}</span>
+          {/* F-0812: o nível do agente da spec, em qualquer aba. */}
+          {detail.level && (
+            <span className="badge">{t.costs.filterNames.level}: {t.costs.levels[detail.level]}</span>
+          )}
           {/* F-0203: chip de papel — épico estrutural (filhos) ou declarado (E-);
               task pelo prefixo T-. */}
           {(detail.children.length > 0 || f.id.startsWith('E-')) && (
