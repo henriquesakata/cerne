@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -182,5 +183,44 @@ func TestSimilarWordsAndServedNotes(t *testing.T) {
 	result := "# r\n\nn-0007 e N-0008.\n\n## Custo\n\nN-0099\n"
 	if got := servedNotes(map[string]string{"spec": "N-0008", "result": result}, noteAnswer{helped: []string{"N-0009"}, noise: []string{"N-0007"}}); !slices.Equal(got, []string{"N-0008", "N-0009"}) {
 		t.Errorf("served = %q", got)
+	}
+}
+
+// F-0800 crit. 9: the notes of similar cards change ring (d) alone: the other
+// rings and the index of the binding point are the ones of an index without them.
+func TestSimilarCardsChangeOnlyRingD(t *testing.T) {
+	repo := contextFixture(t)
+	db := project.IndexPathForRepo(repo)
+	if err := index.Rebuild(repo, db, time.Time{}); err != nil {
+		t.Fatal(err)
+	}
+	look := func() (others, d []ContextItem, bind []ContextItem) {
+		t.Helper()
+		pack, err := TaskContext(repo, "T-0002", 1<<20)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, it := range pack.Items {
+			if it.Ring == "d" {
+				d = append(d, it)
+			} else {
+				others = append(others, it)
+			}
+		}
+		if bind, err = TaskIndex(repo, "T-0002", nil); err != nil {
+			t.Fatal(err)
+		}
+		return others, d, bind
+	}
+	execSQL(t, db, `UPDATE similar_cards SET served = 'N-0001 N-0007 N-0012 N-0020', size = 1`)
+	execSQL(t, db, `INSERT OR REPLACE INTO similar_words (word, cards) SELECT 'package', id FROM similar_cards`)
+	others, d, bind := look()
+	if !slices.ContainsFunc(d, func(it ContextItem) bool { return it.Why != "" }) {
+		t.Fatalf("fixture: no note of a similar card in ring d: %+v", d)
+	}
+	execSQL(t, db, `INSERT OR REPLACE INTO meta (key, value) VALUES ('indexed_head', 'later')`)
+	wantOthers, _, wantBind := look()
+	if !reflect.DeepEqual(others, wantOthers) || !reflect.DeepEqual(bind, wantBind) {
+		t.Errorf("other rings\n%+v\nwant\n%+v\nbinding\n%+v\nwant\n%+v", others, wantOthers, bind, wantBind)
 	}
 }

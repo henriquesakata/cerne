@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -200,5 +201,47 @@ func TestPrecedentsFromTheIndex(t *testing.T) {
 	execSQL(t, dbPath, `INSERT OR REPLACE INTO meta (key, value) VALUES ('indexed_head', 'later')`)
 	if got := of(); got == byDocs || slices.Contains([]string{"null", ""}, got) {
 		t.Errorf("with the documents gone they cannot give the same: %s", got)
+	}
+}
+
+// F-0800 crit. 1: a line of the event log that cannot be read leaves no card
+// with a lesson; once it is repaired, the next refresh indexes them all again.
+func TestRepairedEventLogRebuildsTheIndex(t *testing.T) {
+	_, repoDir, projDir, _ := remintFixture(t)
+	write := func(name string, mutate func() error) {
+		t.Helper()
+		if err := MutateAndSnapshot(repoDir, projDir, func() (string, error) { return name, mutate() }); err != nil {
+			t.Fatalf("%s: %v", name, err)
+		}
+	}
+	write("deliver", func() error {
+		setCard(t, repoDir, "F-0001", domain.StateDone, "")
+		return store.AppendEvent(repoDir, criticEv("ev-new", "F-0001", "1", "1", `["passeunico"]`))
+	})
+	logs, err := filepath.Glob(filepath.Join(repoDir, "events", "*.ndjson"))
+	if err != nil || len(logs) == 0 {
+		t.Fatalf("no event log: %v", err)
+	}
+	whole, err := os.ReadFile(logs[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	write("tear", func() error {
+		setCard(t, repoDir, "F-0001", domain.StateImplemented, "")
+		return os.WriteFile(logs[0], append(slices.Clone(whole), "{torn\n"...), 0o644)
+	})
+	dbPath := project.IndexPathForRepo(repoDir)
+	if strings.Contains(cardTables(t, dbPath), "passeunico") {
+		t.Fatal("fixture: the torn log still gave the critic pass")
+	}
+	if err := os.WriteFile(logs[0], whole, 0o644); err != nil { // a person repairs it with git
+		t.Fatal(err)
+	}
+	if out, err := exec.Command("git", "-C", repoDir, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qam", "repair").CombinedOutput(); err != nil {
+		t.Fatalf("git commit: %v\n%s", err, out)
+	}
+	CatchUpIndex(repoDir)
+	if got := cardTables(t, dbPath); !strings.Contains(got, "passeunico") {
+		t.Errorf("after the repair the index lacks the critic pass:\n%s", got)
 	}
 }
