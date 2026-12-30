@@ -321,16 +321,25 @@ func mergeRoleSplit(a share, roles map[string]Counters, f FeatureRoles) map[stri
 		out[role] = maps.Clone(split)
 	}
 	added := map[string]map[string]Counters{"critic": f.CriticByModel, "judge": f.JudgeByModel}
-	for _, role := range []string{"critic", "judge"} {
-		for _, from := range []string{"other", "unknown"} {
-			for m, c := range added[role] {
-				if old, ok := out[from][m]; ok {
-					if left := old.sub(old.min(c.like(a.Counters))); left == (Counters{}) {
-						delete(out[from], m)
-					} else {
-						out[from][m] = left
-					}
-				}
+	moved := map[string]Counters{}
+	for _, split := range added {
+		for m, c := range split {
+			moved[m] = moved[m].add(c.like(a.Counters))
+		}
+	}
+	// as mergeRoles: out of "other" first, the remainder out of "unknown"
+	for _, from := range []string{"other", "unknown"} {
+		for m, c := range moved {
+			old, ok := out[from][m]
+			if !ok {
+				continue
+			}
+			take := old.min(c)
+			moved[m] = c.sub(take)
+			if left := old.sub(take); left == (Counters{}) {
+				delete(out[from], m)
+			} else {
+				out[from][m] = left
 			}
 		}
 	}

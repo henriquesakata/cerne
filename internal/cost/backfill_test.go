@@ -631,3 +631,21 @@ func TestRolesEditKeepsTheSplitByModel(t *testing.T) {
 		t.Errorf("split = %v, want %v", a.ByRoleModel, want)
 	}
 }
+
+// F-0776 crit. 6: the moved tokens come out of "other" first and only the
+// remainder out of "unknown", in the split as in the roles.
+func TestRolesEditSplitCarriesTheRemainder(t *testing.T) {
+	const sonnet = "claude-sonnet-5-5"
+	part := func(n int64) map[string]Counters { return map[string]Counters{sonnet: cc(n, 0, 0, 0)} }
+	a := share{Counters: cc(100, 0, 0, 0), ByRole: map[string]Counters{"other": cc(30, 0, 0, 0), "unknown": cc(70, 0, 0, 0)},
+		ByRoleModel: map[string]map[string]Counters{"other": part(30), "unknown": part(70)}}
+	f := FeatureRoles{Judge: cc(40, 0, 0, 0), JudgeByModel: part(40)}
+	roles, ok := mergeRoles(a, f.Critic, f.Judge)
+	if !ok {
+		t.Fatal("inconsistent")
+	}
+	want := map[string]map[string]Counters{"unknown": part(60), "judge": part(40)}
+	if got := mergeRoleSplit(a, roles, f); !reflect.DeepEqual(got, want) {
+		t.Errorf("split = %v, want %v (roles %v)", got, want, roles)
+	}
+}
