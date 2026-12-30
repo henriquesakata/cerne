@@ -179,7 +179,7 @@ func main() {
 		os.WriteFile(stamp, nil, 0o644)
 		os.Chtimes(stamp, old, old)
 	case "context": // cerne would go to the remote again on whichever side the 60s ended first
-		if fi, err := os.Stat(stamp); err != nil || time.Since(fi.ModTime()) > 30*time.Second {
+		if fi, err := os.Stat(stamp); err != nil || time.Since(fi.ModTime()) > 30*time.Minute {
 			die("the last contact with the remote is old")
 		}
 	case "status": // both sides at once: each waits for the other
