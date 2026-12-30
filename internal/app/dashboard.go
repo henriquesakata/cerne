@@ -81,19 +81,19 @@ type DashboardBase struct {
 	Themes      []DashboardTheme  `json:"themes"`
 	Kinds       []DashboardKind   `json:"kinds"` // the live items
 	// Searches is what the period's searches led to, from 8 searches on.
-	Searches  *SearchOutcomes    `json:"searches"`
-	Notes     []NoteCount        `json:"notes"`
-	UseSince  *time.Time         `json:"use_since"`
-	WorkSpend []DashboardColumn  `json:"work_spend"` // from two measured works on, with TopWorks and Changes
+	Searches  *SearchOutcomes   `json:"searches"`
+	Notes     []NoteCount       `json:"notes"`
+	UseSince  *time.Time        `json:"use_since"`
+	WorkSpend []DashboardColumn `json:"work_spend"` // from two measured works on, with TopWorks and Changes
 	// OldSumWorks counts the charted works whose cost is by the flat weights (F-0776).
-	OldSumWorks int `json:"old_sum_works,omitempty"`
-	TopWorks  []DashboardItem    `json:"top_works"`
-	Changes   []stats.Marker     `json:"changes"`
-	Agents    []DashboardAgent   `json:"agents"`
-	Skills    []DashboardSkill   `json:"skills"`
-	Runbooks  []DashboardRunbook `json:"runbooks"`
-	Gaps      []Gap              `json:"gaps"`
-	Attention DashboardAttention `json:"attention"`
+	OldSumWorks int                `json:"old_sum_works,omitempty"`
+	TopWorks    []DashboardItem    `json:"top_works"`
+	Changes     []stats.Marker     `json:"changes"`
+	Agents      []DashboardAgent   `json:"agents"`
+	Skills      []DashboardSkill   `json:"skills"`
+	Runbooks    []DashboardRunbook `json:"runbooks"`
+	Gaps        []Gap              `json:"gaps"`
+	Attention   DashboardAttention `json:"attention"`
 }
 
 // DashboardTheme is one component's live items and those made in the period.

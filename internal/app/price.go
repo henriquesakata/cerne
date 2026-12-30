@@ -41,4 +41,3 @@ func weighParts(p *cost.Pricer, parts map[string]cost.Counters, split map[string
 	}
 	return out, old
 }
-

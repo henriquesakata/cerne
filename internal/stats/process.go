@@ -47,17 +47,17 @@ const (
 // as a delivery of its side and week (C13).
 type ProcessSample struct {
 	ID           string
-	CompletedAt  time.Time   // first feature.completed
-	Excluded     string      // "" (sampled) | "no_cost" | "epic"
-	Raw          [4]int64    // input, cache_creation, cache_read, output — the F-0309 anchor
-	Unattributed [4]int64    // the anchor's unattributed counters: its sessions' spend outside the binding (C5)
+	CompletedAt  time.Time // first feature.completed
+	Excluded     string    // "" (sampled) | "no_cost" | "epic"
+	Raw          [4]int64  // input, cache_creation, cache_read, output — the F-0309 anchor
+	Unattributed [4]int64  // the anchor's unattributed counters: its sessions' spend outside the binding (C5)
 	// Priced and UnattributedPriced are Raw and Unattributed by each model's
 	// own weights; nil when the anchor does not split them by model (F-0776).
 	Priced, UnattributedPriced *float64
-	HasGauntlet  bool        // false: out of the returns guard, never zero returns (crit. 5)
-	Returned     bool        // at least one "Rodada N — derrota"
-	Fixes        []time.Time // created_at of each feature whose fixes names ID (crit. 19)
-	Rework       *Rework     // F-0690: nil = no cycle events (no feature.created), out of the rework series
+	HasGauntlet                bool        // false: out of the returns guard, never zero returns (crit. 5)
+	Returned                   bool        // at least one "Rodada N — derrota"
+	Fixes                      []time.Time // created_at of each feature whose fixes names ID (crit. 19)
+	Rework                     *Rework     // F-0690: nil = no cycle events (no feature.created), out of the rework series
 }
 
 // Rework is one delivery's cycle rework (F-0690): amendments (doc_edited with
@@ -115,8 +115,8 @@ type Side struct {
 	// the binding, and bound / (bound + unattributed) over the side — how
 	// much of those sessions the cost above sees. Sessions never bound to a
 	// feature are invisible to the panel either way.
-	UnattributedMedian float64  `json:"unattributed_median"`
-	Coverage           float64  `json:"coverage"`
+	UnattributedMedian float64 `json:"unattributed_median"`
+	Coverage           float64 `json:"coverage"`
 	// UnattributedOldSum: the side compares by the models' weights but its
 	// unattributed tokens have no split by model, so the unattributed median
 	// and the coverage are by the flat weights (F-0776).
@@ -129,11 +129,11 @@ type Side struct {
 // MarkerReport is a marker judged before/after.
 type MarkerReport struct {
 	Marker
-	Before         Side      `json:"before"`
-	After          Side      `json:"after"`
-	Verdict        string    `json:"verdict"` // melhorou | piorou | inconclusivo
-	Code           string    `json:"code"`    // small_sample | window_cut | within_noise | cost | quality_guard | quality_worse_cost_flat | quality_better_cost_flat | cost_and_quality_worse
-	Reason         string    `json:"reason"`
+	Before  Side   `json:"before"`
+	After   Side   `json:"after"`
+	Verdict string `json:"verdict"` // melhorou | piorou | inconclusivo
+	Code    string `json:"code"`    // small_sample | window_cut | within_noise | cost | quality_guard | quality_worse_cost_flat | quality_better_cost_flat | cost_and_quality_worse
+	Reason  string `json:"reason"`
 	// OldSum: a delivery of one side has no split by model, so both sides are
 	// summed by the flat weights (F-0776).
 	OldSum         bool      `json:"old_sum,omitempty"`
@@ -199,17 +199,17 @@ type ReworkReport struct {
 type ProcessReport struct {
 	// Weights are those of the deliveries' models; OldSum says the weekly
 	// series is by the flat weights instead (F-0776).
-	Weights []models.ModelWeights `json:"model_weights"`
-	OldSum  bool                  `json:"old_sum,omitempty"`
-	Rework             ReworkReport   `json:"rework"`
-	Reason             string         `json:"reason,omitempty"` // no sample at all (crit. 16)
-	Weeks              []WeekCost     `json:"weeks"`
-	Markers            []MarkerReport `json:"markers"`
-	ExcludedNoCost     int            `json:"excluded_no_cost"`
-	ExcludedEpic       int            `json:"excluded_epic"`
-	ExcludedNoGauntlet int            `json:"excluded_no_gauntlet"` // samples out of the returns guard
-	MinSample          int            `json:"min_sample"`           // deliveries a side needs before any verdict
-	GuardLevel         float64        `json:"guard_level"`          // two-sided level of each guard's interval
+	Weights            []models.ModelWeights `json:"model_weights"`
+	OldSum             bool                  `json:"old_sum,omitempty"`
+	Rework             ReworkReport          `json:"rework"`
+	Reason             string                `json:"reason,omitempty"` // no sample at all (crit. 16)
+	Weeks              []WeekCost            `json:"weeks"`
+	Markers            []MarkerReport        `json:"markers"`
+	ExcludedNoCost     int                   `json:"excluded_no_cost"`
+	ExcludedEpic       int                   `json:"excluded_epic"`
+	ExcludedNoGauntlet int                   `json:"excluded_no_gauntlet"` // samples out of the returns guard
+	MinSample          int                   `json:"min_sample"`           // deliveries a side needs before any verdict
+	GuardLevel         float64               `json:"guard_level"`          // two-sided level of each guard's interval
 }
 
 // ComputeProcess builds the process panel from every delivery (excluded ones

@@ -31,10 +31,10 @@ var (
 // UsageRow is the token cost of one record of the pack: the four counters and
 // their weighted sum (the cost report's number). Label is set by BuildPack.
 type UsageRow struct {
-	Label                                   string
-	Weighted                                float64
+	Label    string
+	Weighted float64
 	// Weights are the rates Weighted applied, for the formula (F-0776).
-	Weights []models.Weights
+	Weights                                 []models.Weights
 	Input, CacheCreation, CacheRead, Output int64
 }
 

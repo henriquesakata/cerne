@@ -744,12 +744,12 @@ func newGauntletUsageCmd() *cobra.Command {
 		RunE: func(cmd *cobra.Command, args []string) error {
 			type row struct {
 				Weights       []models.ModelWeights `json:"model_weights"`
-				Path          string  `json:"path"`
-				Weighted      float64 `json:"weighted"`
-				Input         int64   `json:"input"`
-				CacheCreation int64   `json:"cache_creation"`
-				CacheRead     int64   `json:"cache_read"`
-				Output        int64   `json:"output"`
+				Path          string                `json:"path"`
+				Weighted      float64               `json:"weighted"`
+				Input         int64                 `json:"input"`
+				CacheCreation int64                 `json:"cache_creation"`
+				CacheRead     int64                 `json:"cache_read"`
+				Output        int64                 `json:"output"`
 			}
 			rows := make([]row, 0, len(args))
 			for _, p := range args {
