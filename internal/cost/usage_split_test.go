@@ -68,3 +68,18 @@ func TestReadUsageSplitsByModelUsage(t *testing.T) {
 		}
 	}
 }
+
+// F-0776 crit. 4: modelUsage does not say the one-hour cache write, so the
+// usage's is shared by each model's cache write and none is lost.
+func TestReadUsageSharesTheOneHourWrite(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "u.json")
+	line := `{"type":"result","usage":{"cache_creation_input_tokens":100,"cache_creation":{"ephemeral_1h_input_tokens":41}},` +
+		`"modelUsage":{"a":{"cacheCreationInputTokens":30},"b":{"cacheCreationInputTokens":70}}}`
+	if err := os.WriteFile(p, []byte(line+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	got, err := ReadUsage(p)
+	if err != nil || got.ByModel["a"].CacheCreation1h != 12 || got.ByModel["b"].CacheCreation1h != 29 {
+		t.Errorf("%+v, %v", got.ByModel, err)
+	}
+}
