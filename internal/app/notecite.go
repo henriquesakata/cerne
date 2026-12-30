@@ -12,6 +12,7 @@ import (
 	"github.com/henriquesakata/cerne/internal/domain"
 	"github.com/henriquesakata/cerne/internal/mdlink"
 	"github.com/henriquesakata/cerne/internal/store"
+	"github.com/henriquesakata/cerne/internal/telemetry"
 )
 
 // noteCiteTimeout bounds the git grep of a command that takes a note out
@@ -47,7 +48,9 @@ func WhoCites(repoDir, projDir string, ids []string) NoteCitations {
 	defer cancel()
 	rev := exec.CommandContext(ctx, "git", "-C", projDir, "rev-parse", "--show-prefix")
 	rev.WaitDelay = time.Second // a child of git holding the pipe
-	prefix, _ := rev.Output()   // no repository: unread below
+	done := telemetry.Git()
+	prefix, _ := rev.Output() // no repository: unread below
+	done()
 	out.Subfolder = strings.TrimSpace(string(prefix)) != ""
 	var err error
 	out.Code, err = noteCiteLines(ctx, projDir, canon)

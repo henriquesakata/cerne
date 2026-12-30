@@ -7,6 +7,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+
+	"github.com/henriquesakata/cerne/internal/telemetry"
 )
 
 // TrustState is whether the Copilot trusts a project folder (F-0638).
@@ -98,7 +100,9 @@ func trustCandidates(projDir string) []string {
 	out := []string{proj}
 	cmd := exec.Command("git", "rev-parse", "--show-toplevel", "--git-common-dir")
 	cmd.Dir = proj
+	done := telemetry.Git()
 	b, err := cmd.Output()
+	done()
 	if err != nil {
 		return out
 	}

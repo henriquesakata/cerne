@@ -5,6 +5,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+
+	"github.com/henriquesakata/cerne/internal/telemetry"
 )
 
 // GitHooksPath reports core.hooksPath from the project's .git/config [core]
@@ -17,7 +19,9 @@ func GitHooksPath(projDir string) (string, bool) {
 	if err != nil {
 		// .git is a file (worktree/submodule): git reads the common config.
 		if fi, serr := os.Stat(filepath.Join(projDir, ".git")); serr == nil && !fi.IsDir() {
+			done := telemetry.Git()
 			out, _ := exec.Command("git", "-C", projDir, "config", "--get", "core.hooksPath").Output()
+			done()
 			v := strings.TrimSpace(string(out))
 			return v, v != ""
 		}
@@ -63,7 +67,9 @@ func GitHooksDir(projDir string) (string, bool) {
 	case fi.IsDir():
 		return filepath.Join(projDir, ".git", "hooks"), true
 	}
+	done := telemetry.Git()
 	out, err := exec.Command("git", "-C", projDir, "rev-parse", "--git-path", "hooks").Output()
+	done()
 	dir := strings.TrimSpace(string(out))
 	if err != nil || dir == "" {
 		return "", false

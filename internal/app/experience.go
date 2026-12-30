@@ -61,21 +61,57 @@ func init() {
 	}
 }
 
+// changedBlobs reads what updateIndex compares, through one git process
+// (F-0805): the event logs at both commits, and the features and notes as old
+// had them.
+func changedBlobs(repoDir, old, head string, changed []string) (map[string][]byte, error) {
+	var specs []string
+	for _, p := range changed {
+		switch {
+		case isEventLog(p):
+			specs = append(specs, old+":"+p, head+":"+p)
+		case entityID(p, "features") != "", entityID(p, "notes") != "":
+			specs = append(specs, old+":"+p)
+		}
+	}
+	data, err := gitback.ReadBlobs(repoDir, specs)
+	if err != nil {
+		return nil, err
+	}
+	blobs := make(map[string][]byte, len(specs))
+	for i, spec := range specs {
+		blobs[spec] = data[i]
+	}
+	return blobs, nil
+}
+
+func isEventLog(p string) bool {
+	return strings.HasPrefix(p, "events/") && strings.HasSuffix(p, ".ndjson")
+}
+
+// entityID is the id of the entity file p of the kind, "" when p is not one.
+func entityID(p, kind string) string {
+	rest, ok := strings.CutPrefix(p, "entities/"+kind+"/")
+	if id, isJSON := strings.CutSuffix(rest, ".json"); ok && isJSON {
+		return id
+	}
+	return ""
+}
+
 // eventEntityIDs are the entities of the events appended to the log between
 // the commits old and head: the log is append-only NDJSON, so an event a card's
 // experience is made of (a critic pass) changes no file of the card (F-0697).
 // rewritten says a line of old is gone from head: someone repaired or edited
 // the log, and what was computed from it may be wrong for any card (F-0800).
-// Fail open: an unreadable file contributes nothing and the index keeps what
-// the paths named.
-func eventEntityIDs(repoDir, old, head string, changed []string) (ids []string, rewritten bool) {
+// The caller read blobs already: one it could not read made it build the index
+// whole.
+func eventEntityIDs(blobs map[string][]byte, old, head string, changed []string) (ids []string, rewritten bool) {
 	for _, p := range changed {
-		if !strings.HasPrefix(p, "events/") || !strings.HasSuffix(p, ".ndjson") {
+		if !isEventLog(p) {
 			continue
 		}
-		before, _, _ := gitback.FileBlobAt(repoDir, old, p)
-		after, ok, err := gitback.FileBlobAt(repoDir, head, p)
-		if err != nil || !ok {
+		before, after := blobs[old+":"+p], blobs[head+":"+p]
+		if after == nil {
 			continue
 		}
 		seen := map[string]bool{}
@@ -233,23 +269,44 @@ var ErrNoExperience = errors.New("no experience")
 // parentIDs are the parents, before and after, of the features whose entity
 // file changed: a card gains or loses its epic role when a child is created,
 // reparented or removed, and only the child's file changes (F-0697). Fail open.
-func parentIDs(repoDir, old string, changed []string) []string {
+func parentIDs(repoDir string, blobs map[string][]byte, old string, changed []string) []string {
 	var ids []string
 	for _, p := range changed {
-		rest, ok := strings.CutPrefix(p, "entities/features/")
-		if !ok || !strings.HasSuffix(rest, ".json") {
+		id := entityID(p, "features")
+		if id == "" {
 			continue
 		}
-		if f, err := store.LoadFeature(repoDir, strings.TrimSuffix(rest, ".json")); err == nil && f.Parent != "" {
+		if f, err := store.LoadFeature(repoDir, id); err == nil && f.Parent != "" {
 			ids = append(ids, f.Parent)
 		}
-		if blob, found, err := gitback.FileBlobAt(repoDir, old, p); err == nil && found {
-			var before struct {
-				Parent string `json:"parent"`
-			}
-			if json.Unmarshal(blob, &before) == nil && before.Parent != "" {
-				ids = append(ids, before.Parent)
-			}
+		var before struct {
+			Parent string `json:"parent"`
+		}
+		if json.Unmarshal(blobs[old+":"+p], &before) == nil && before.Parent != "" {
+			ids = append(ids, before.Parent)
+		}
+	}
+	return ids
+}
+
+// informedIDs are the cards the changed notes inform, before and after: a
+// delivered card's experience holds the titles of those notes, and only the
+// note's file changes (F-0805). Fail open.
+func informedIDs(repoDir string, blobs map[string][]byte, old string, changed []string) []string {
+	var ids []string
+	for _, p := range changed {
+		id := entityID(p, "notes")
+		if id == "" {
+			continue
+		}
+		if n, err := store.LoadNote(repoDir, id); err == nil {
+			ids = append(ids, n.Informs...)
+		}
+		var before struct {
+			Informs []string `json:"informs"`
+		}
+		if json.Unmarshal(blobs[old+":"+p], &before) == nil {
+			ids = append(ids, before.Informs...)
 		}
 	}
 	return ids

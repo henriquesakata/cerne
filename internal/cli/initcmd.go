@@ -21,6 +21,7 @@ import (
 	"github.com/henriquesakata/cerne/internal/skills"
 	"github.com/henriquesakata/cerne/internal/slug"
 	"github.com/henriquesakata/cerne/internal/store"
+	"github.com/henriquesakata/cerne/internal/telemetry"
 )
 
 // ErrCacheBackendMismatch: the project id's cache already holds a clone of a
@@ -469,6 +470,7 @@ func ensureDocsIgnored(dir string) (changed bool, err error) {
 		c := exec.Command("git", args...)
 		c.Dir, c.Stdout, c.Stderr = dir, &o, &e
 		c.Env = append(os.Environ(), "LC_ALL=C")
+		defer telemetry.Git()()
 		err := c.Run()
 		return strings.TrimSpace(o.String()), e.String(), err
 	}

@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -22,6 +23,7 @@ import (
 	"github.com/henriquesakata/cerne/internal/project"
 	"github.com/henriquesakata/cerne/internal/skills"
 	"github.com/henriquesakata/cerne/internal/store"
+	"github.com/henriquesakata/cerne/internal/telemetry"
 )
 
 func newPullCmd() *cobra.Command {
@@ -44,7 +46,9 @@ func newPullCmd() *cobra.Command {
 	return cmd
 }
 
-func runPull(cmd *cobra.Command, dir, scope string, okfFlag, force, syncSkillsFlag bool) error {
+func runPull(cmd *cobra.Command, dir, scope string, okfFlag, force, syncSkillsFlag bool) (err error) {
+	op := telemetry.StartOp("pull") // the phases the call log keeps (F-0805)
+	defer func() { endOp(op, err) }()
 	ctx, err := resolvePaths(dir)
 	if err != nil {
 		return err
@@ -67,14 +71,20 @@ func runPull(cmd *cobra.Command, dir, scope string, okfFlag, force, syncSkillsFl
 	var manifest map[string]string
 	var head string
 	var conflicts, merged []string
+	var changed bool // .docs/ got something new
 	// The commit .docs/ was last synced to: the merge base of an unsent edit
 	// (B-0041). Unreadable means no base, and the doc falls back to a conflict.
 	prevSnap, _ := syncedSnapshot(ctx.projDir)
 	// Hold the backend lock for the whole clone-touching section: bring the
 	// shared clone to the latest remote, materialize, and 3-way merge unsent
 	// edits — so a concurrent push cannot reset the worktree mid-materialize.
+	stopLockWait := op.Phase("lock_wait")
 	lockErr := gitback.WithLock(gitback.LockPath(ctx.repoDir), func() error {
-		if err := gitback.Fetch(ctx.repoDir); err != nil {
+		stopLockWait()
+		stop := op.Phase("fetch")
+		err := gitback.Fetch(ctx.repoDir)
+		stop()
+		if err != nil {
 			return err
 		}
 		theirs, err := gitback.TrackingHeadSHA(ctx.repoDir)
@@ -84,7 +94,10 @@ func runPull(cmd *cobra.Command, dir, scope string, okfFlag, force, syncSkillsFl
 			return err
 		}
 		if theirs != "" {
-			if err := gitback.ResetHard(ctx.repoDir, theirs); err != nil {
+			stop := op.Phase("reset")
+			err := gitback.ResetHard(ctx.repoDir, theirs)
+			stop()
+			if err != nil {
 				return err
 			}
 		}
@@ -95,26 +108,18 @@ func runPull(cmd *cobra.Command, dir, scope string, okfFlag, force, syncSkillsFl
 		if err != nil {
 			return err
 		}
-		var mine, stashed map[string][]byte
 		prevBlocks, err := store.LoadErrataBlocks(docsDir) // before the wipe
 		if err != nil {
 			return err
 		}
-		if !force && len(prevManifest) > 0 {
-			unsent, err := unpushedDocs(docsDir, prevManifest)
-			if err != nil {
-				return err
-			}
-			mine, err = readBodies(docsDir, unsent)
-			if err != nil {
-				return err
-			}
-			if stashed, err = readConflictCopies(docsDir); err != nil {
-				return err
-			}
+		mine, stashed, rewritten, err := localDocs(docsDir, prevManifest, force)
+		if err != nil {
+			return err
 		}
 
+		stop = op.Phase("materialize")
 		manifest, err = materialize.MaterializeAt(ctx.repoDir, docsDir, scope, okf, ctx.cfg.RecentWorkWindowDays(), time.Now())
+		stop()
 		if err != nil {
 			return err
 		}
@@ -159,58 +164,26 @@ func runPull(cmd *cobra.Command, dir, scope string, okfFlag, force, syncSkillsFl
 				}
 			}
 		}
+		changed = rewritten || head != prevSnap || !maps.Equal(prevManifest, manifest)
 		return project.SaveManifest(ctx.projDir, manifest)
 	})
 	if lockErr != nil {
 		return cacheRefreshError("syncing the cache clone", ctx.repoDir, ctx.cfg.Backend, lockErr)
 	}
 
-	// Self-heal the git integration (F-0644): .git/config never travels in a
-	// clone and a folder may become a repository after init, so the routine
-	// sync point installs what is missing and says which versioned files it
-	// wrote. Non-fatal.
-	wrote, err := installGitSetup(ctx.projDir)
-	if err != nil {
-		fmt.Fprintf(cmd.ErrOrStderr(), "warning: could not install cerne's git integration: %v\n", err)
-	}
-	if len(wrote) > 0 {
-		var did []string
-		for _, f := range wrote {
-			if f == ".gitignore" {
-				did = append(did, "added .docs/ to .gitignore")
-			} else {
-				_, attr := attrTarget(ctx.projDir)
-				did = append(did, `added "`+attr+`" to .gitattributes`)
-			}
-		}
-		fmt.Fprintf(cmd.ErrOrStderr(), "cerne: installed cerne's git integration here (%s): commit %s.\n", strings.Join(did, ", "), strings.Join(wrote, " and "))
-	}
-	if docsTracked(ctx.projDir) {
-		fmt.Fprintf(cmd.ErrOrStderr(), "cerne: %s\n", docsTrackedLine)
-	}
-	// F-0545: nor does .git/hooks, so the pull heals the hooks that sync the
-	// Superpowers skills at git pull/checkout. A skip (core.hooksPath, not a
-	// repo, a protected .git) stays silent: it would repeat on every pull.
-	// With hooks.auto_refresh off the hooks would change nothing: not written.
-	var installed []string
-	if project.AutoRefresh(ctx.projDir) {
-		for _, r := range hooks.InstallSyncGitHooks(ctx.projDir) {
-			if r.Status == hooks.StatusCreated || r.Status == hooks.StatusUpdated {
-				installed = append(installed, r.Asset)
-			}
-		}
-	}
-	if len(installed) > 0 {
-		fmt.Fprintf(cmd.ErrOrStderr(), "cerne: installed the git hooks %s: git pull and checkout now sync the Superpowers skills with skills.superpowers\n", strings.Join(installed, ", "))
-	}
+	healGitSetup(cmd, ctx.projDir)
 	// pull is the sync point: refresh the local search index alongside .docs/.
 	dbPath, err := project.IndexPath(ctx.cfg.ProjectID)
 	if err != nil {
 		return err
 	}
-	if err := app.RebuildIndex(ctx.repoDir, dbPath, time.Now()); err != nil {
+	stopIndex := op.Phase("index")
+	err = app.PullIndex(ctx.repoDir, dbPath, now())
+	stopIndex()
+	if err != nil {
 		return err
 	}
+	telemetry.NoEffect(!changed && len(conflicts)+len(merged) == 0)
 	nFeatures, nDecisions, nReferences, nNotes, nRunbooks := countManifest(manifest)
 	// notes and runbooks join the line only when there are some (B-0012)
 	extra := ""
@@ -267,6 +240,58 @@ func runPull(cmd *cobra.Command, dir, scope string, okfFlag, force, syncSkillsFl
 		return reportPullConflicts(cmd, conflicts)
 	}
 	return nil
+}
+
+// endOp ends op with the status of err.
+func endOp(op *telemetry.Op, err error) {
+	if err != nil {
+		op.End("error")
+		return
+	}
+	op.End("ok")
+}
+
+// healGitSetup installs what of cerne's git integration and git hooks is
+// missing in projDir, and says what it wrote. Never fatal.
+func healGitSetup(cmd *cobra.Command, projDir string) {
+	// Self-heal the git integration (F-0644): .git/config never travels in a
+	// clone and a folder may become a repository after init, so the routine
+	// sync point installs what is missing and says which versioned files it
+	// wrote. Non-fatal.
+	wrote, err := installGitSetup(projDir)
+	if err != nil {
+		fmt.Fprintf(cmd.ErrOrStderr(), "warning: could not install cerne's git integration: %v\n", err)
+	}
+	if len(wrote) > 0 {
+		var did []string
+		for _, f := range wrote {
+			if f == ".gitignore" {
+				did = append(did, "added .docs/ to .gitignore")
+			} else {
+				_, attr := attrTarget(projDir)
+				did = append(did, `added "`+attr+`" to .gitattributes`)
+			}
+		}
+		fmt.Fprintf(cmd.ErrOrStderr(), "cerne: installed cerne's git integration here (%s): commit %s.\n", strings.Join(did, ", "), strings.Join(wrote, " and "))
+	}
+	if docsTracked(projDir) {
+		fmt.Fprintf(cmd.ErrOrStderr(), "cerne: %s\n", docsTrackedLine)
+	}
+	// F-0545: nor does .git/hooks, so the pull heals the hooks that sync the
+	// Superpowers skills at git pull/checkout. A skip (core.hooksPath, not a
+	// repo, a protected .git) stays silent: it would repeat on every pull.
+	// With hooks.auto_refresh off the hooks would change nothing: not written.
+	var installed []string
+	if project.AutoRefresh(projDir) {
+		for _, r := range hooks.InstallSyncGitHooks(projDir) {
+			if r.Status == hooks.StatusCreated || r.Status == hooks.StatusUpdated {
+				installed = append(installed, r.Asset)
+			}
+		}
+	}
+	if len(installed) > 0 {
+		fmt.Fprintf(cmd.ErrOrStderr(), "cerne: installed the git hooks %s: git pull and checkout now sync the Superpowers skills with skills.superpowers\n", strings.Join(installed, ", "))
+	}
 }
 
 // pullSyncSkills runs the same reconcile as 'cerne skill sync' against the
@@ -568,6 +593,34 @@ func countManifest(manifest map[string]string) (features, decisions, references,
 		}
 	}
 	return len(featureDirs), decisions, references, notes, runbooks
+}
+
+// localDocs reads what the materialize is about to wipe from .docs/: the unsent
+// edits and the conflict copies to put back, none with force. rewritten tells
+// whether the pull writes back a document as it was: one deleted here, or an
+// edit force throws away (F-0805).
+func localDocs(docsDir string, manifest map[string]string, force bool) (mine, stashed map[string][]byte, rewritten bool, err error) {
+	if len(manifest) == 0 {
+		return nil, nil, false, nil
+	}
+	for rel := range manifest {
+		if _, err := os.Stat(filepath.Join(docsDir, filepath.FromSlash(rel))); errors.Is(err, os.ErrNotExist) {
+			rewritten = true
+			break
+		}
+	}
+	unsent, err := unpushedDocs(docsDir, manifest)
+	if force { // a document it cannot read is one more it writes again
+		return nil, nil, rewritten || err != nil || len(unsent) > 0, nil
+	}
+	if err != nil {
+		return nil, nil, false, err
+	}
+	if mine, err = readBodies(docsDir, unsent); err != nil {
+		return nil, nil, false, err
+	}
+	stashed, err = readConflictCopies(docsDir)
+	return mine, stashed, rewritten, err
 }
 
 // unpushedDocs returns the .docs/current/ documents (*.md) and images (F-0760:

@@ -20,10 +20,12 @@ import (
 
 	"github.com/henriquesakata/cerne/internal/app"
 	"github.com/henriquesakata/cerne/internal/domain"
+	"github.com/henriquesakata/cerne/internal/gitback"
 	"github.com/henriquesakata/cerne/internal/lint"
 	"github.com/henriquesakata/cerne/internal/llm"
 	"github.com/henriquesakata/cerne/internal/project"
 	"github.com/henriquesakata/cerne/internal/store"
+	"github.com/henriquesakata/cerne/internal/telemetry"
 )
 
 func newPushCmd() *cobra.Command {
@@ -35,7 +37,7 @@ func newPushCmd() *cobra.Command {
 		Short: "Send locally edited .docs/ documents back to the backend",
 		Args:  cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runPush(cmd, dir, dryRun, force, reason, "")
+			return sendChanges(cmd, dir, dryRun, force, reason)
 		},
 	}
 	cmd.Flags().StringVar(&dir, "dir", "", "project directory (defaults to cwd)")
@@ -72,6 +74,17 @@ type pushedDoc struct {
 	from       *app.DraftBase // what its cerne_base line names, nil when it has none (B-0154)
 	asset      bool           // an image of current/assets/ (F-0760): bytes, never a document
 	refused    error          // why the backend does not take this image, naming it; it is not read further
+}
+
+// sendChanges is the push of the push and sync commands: it says in the call
+// log whether anything reached the backend (F-0805).
+func sendChanges(cmd *cobra.Command, dir string, dryRun, force bool, reason string) error {
+	before := gitback.Pushes()
+	err := runPush(cmd, dir, dryRun, force, reason, "")
+	if err == nil && !dryRun {
+		telemetry.NoEffect(gitback.Pushes() == before)
+	}
+	return err
 }
 
 func runPush(cmd *cobra.Command, dir string, dryRun, force bool, reason, only string) error {

@@ -17,6 +17,7 @@ import (
 	"github.com/henriquesakata/cerne/internal/domain"
 	"github.com/henriquesakata/cerne/internal/project"
 	"github.com/henriquesakata/cerne/internal/store"
+	"github.com/henriquesakata/cerne/internal/telemetry"
 )
 
 // Why the ingestion drops a proposal of the pass over the notes (F-0724),
@@ -120,6 +121,7 @@ func (c dreamNotesCheck) holder(id string) string {
 
 // versionedFiles is what git ls-files prints in projDir.
 func versionedFiles(projDir string) (map[string]bool, error) {
+	defer telemetry.Git()()
 	raw, err := exec.Command("git", "-C", projDir, "ls-files", "-z").Output()
 	if err != nil {
 		return nil, fmt.Errorf("listing the versioned files of %s: %w", projDir, err)

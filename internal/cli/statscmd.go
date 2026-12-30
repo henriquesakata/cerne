@@ -15,7 +15,7 @@ import (
 
 func newStatsCmd() *cobra.Command {
 	var dir, since string
-	var asJSON, process, knowledge bool
+	var asJSON, process, knowledge, calls bool
 	cmd := &cobra.Command{
 		Use:   "stats",
 		Short: "Flow metrics (lead time, cycle time, throughput) from the event log",
@@ -28,11 +28,17 @@ func newStatsCmd() *cobra.Command {
 			"metric) judged before/after with its reason and quality guard. " +
 			"--knowledge prints what the delivered cards used, from the record complete writes on each (usage.card_record): " +
 			"notes shown, opened and cut, and reads by search position, by cerne version and notes.suggest_max; with --json, " +
-			"one line per card with its record and how its delivery went, null where not measured (F-0721).",
+			"one line per card with its record and how its delivery went, null where not measured (F-0721). " +
+			"--calls prints where the agents' wait on cerne was, from this machine's call and hook logs (F-0805): " +
+			"what got worse against the earlier release, what is off the 1 s target, the calls that were not needed, " +
+			"each command and hook, and the wait per delivered card week by week.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if knowledge {
 				return runKnowledgeStats(cmd, dir, since, asJSON)
+			}
+			if calls {
+				return runCallStats(cmd, dir, since, asJSON)
 			}
 			if process {
 				return runProcessStats(cmd, dir, asJSON)
@@ -42,10 +48,13 @@ func newStatsCmd() *cobra.Command {
 	}
 	cmd.Flags().StringVar(&dir, "dir", "", "project directory (defaults to cwd)")
 	_ = cmd.Flags().MarkHidden("dir")
-	cmd.Flags().StringVar(&since, "since", "", `restrict to features completed since this date (YYYY-MM-DD) or duration (e.g. "90d")`)
+	cmd.Flags().StringVar(&since, "since", "", `restrict to features completed, or with --calls to calls made, since this date (YYYY-MM-DD) or duration (e.g. "90d")`)
 	cmd.Flags().BoolVar(&asJSON, "json", false, "machine-readable JSON output")
 	cmd.Flags().BoolVar(&process, "process", false, "process performance: weighted tokens per delivered feature, quality guard and change markers (F-0321)")
 	cmd.Flags().BoolVar(&knowledge, "knowledge", false, "the knowledge each delivered card used, beside its outcome (F-0721)")
+	cmd.Flags().BoolVar(&calls, "calls", false, "where the agents waited on cerne: time per command and hook, what got worse, calls not needed (F-0805)")
+	cmd.MarkFlagsMutuallyExclusive("calls", "process")
+	cmd.MarkFlagsMutuallyExclusive("calls", "knowledge")
 	cmd.MarkFlagsMutuallyExclusive("process", "since")
 	cmd.MarkFlagsMutuallyExclusive("process", "knowledge")
 	return cmd

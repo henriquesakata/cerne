@@ -12,14 +12,20 @@ export const fmtDur = (sec: number) => {
   return m % 60 === 0 ? `${m / 60}h` : `${Math.floor(m / 60)}h ${m % 60}min`
 }
 
-// fmtMs: how long a command took (F-0781). Under an hour it keeps the seconds
-// fmtDur rounds off: 71s and 95s are what the table is there to tell apart.
+// fmtMs: a waiting time (F-0805): under 1 s in milliseconds, under 10 s with one
+// decimal, then 59s, 59m59s, 23h59m59s and 2d23h59m59s. The terminal's fmtWait
+// (internal/cli/statscalls.go) says the same.
 export function fmtMs(ms: number, lang: string): string {
   if (ms < 1000) return `${ms}ms`
-  if (ms < 59_950) return `${new Intl.NumberFormat(lang, { maximumFractionDigits: 1 }).format(ms / 1000)}s`
+  const tenths = Math.round(ms / 100)
+  if (tenths < 100) {
+    return `${new Intl.NumberFormat(lang, { minimumFractionDigits: 1, maximumFractionDigits: 1 }).format(tenths / 10)}s`
+  }
   const sec = Math.round(ms / 1000)
-  if (sec >= 3600 || sec % 60 === 0) return fmtDur(sec)
-  return `${Math.floor(sec / 60)}min ${sec % 60}s`
+  const days = Math.floor(sec / 86400)
+  const h = `${Math.floor(sec / 3600) % 24}h`
+  const m = `${Math.floor(sec / 60) % 60}m`
+  return `${days ? `${days}d` : ''}${sec >= 3600 ? h : ''}${sec >= 60 ? m : ''}${sec % 60}s`
 }
 
 export const fmtPct = (v: number) => `${Math.round(v * 100)}%`

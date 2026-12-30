@@ -5,7 +5,7 @@ internal/app/acceptmerged.go - AcceptMerged 72
 internal/app/acceptmerged.go - mergeOf 64
 internal/app/acceptqueue.go - summarizeResult 67
 internal/app/approvereadiness.go - approveReadiness 81
-internal/app/calllog.go - CallUsage 86
+internal/app/calllog.go - callUsage 81
 internal/app/callsession.go - callSessions 120
 internal/app/capabilitybootstrap.go - ApplyCapabilityProposal 109
 internal/app/cardusage.go - buildCardUsage 73
@@ -90,7 +90,7 @@ internal/app/runbookrun.go - StartRun 87
 internal/app/skilllog.go - SkillUsage 69
 internal/app/synonyms.go - synonymPairs 63
 internal/app/transition.go - transitionFeature 552
-internal/app/usage.go - Usage 69
+internal/app/usage.go - Usage 68
 internal/app/work.go - startWorkTx 122
 internal/app/workcosts.go - WorkCosts 80
 internal/app/worklink.go - LinkWorkRefs 74
@@ -146,7 +146,7 @@ internal/cli/notecmd.go - runNoteSupersede 83
 internal/cli/noteharvest.go - newNoteHarvestCmd 119
 internal/cli/prelint.go - stagedLintRoot 64
 internal/cli/pullcmd.go - reapplyUnsent 83
-internal/cli/pullcmd.go - runPull 224
+internal/cli/pullcmd.go - runPull 195
 internal/cli/pushcmd.go - collectChangedDocs 109
 internal/cli/pushcmd.go - runPush 199
 internal/cli/referencecmd.go - runReferenceList 76
@@ -214,8 +214,8 @@ internal/hooks/hooks.go - mergeSettings 383
 internal/importer/importer.go - assignEntity 75
 internal/importer/importer.go - scanCases 73
 internal/importer/superpowers.go - collectSuperpowers 101
-internal/index/index.go - Rebuild 65
-internal/index/index.go - Update 90
+internal/index/index.go - Rebuild 61
+internal/index/index.go - Update 87
 internal/index/index.go - collectRows 101
 internal/index/index.go - collectRowsFor 101
 internal/index/prompttitles.go - PromptTitles 114

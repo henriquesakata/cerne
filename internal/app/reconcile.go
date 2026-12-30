@@ -149,7 +149,12 @@ func ReconcileCommitPushMutate(repoDir, projDir, base, msg string, changes []Fil
 	var head string
 	var conflicts []Conflict
 	var remints map[string]string
+	op := telemetry.StartOp("backend") // the phases the call log keeps (F-0805)
+	status := "error"
+	defer func() { op.End(status) }()
+	stopLockWait := op.Phase("lock_wait")
 	lockErr := gitback.WithLock(gitback.LockPath(repoDir), func() error {
+		stopLockWait()
 		if err := SyncBackend(repoDir, projDir); err != nil {
 			return err
 		}
@@ -163,21 +168,26 @@ func ReconcileCommitPushMutate(repoDir, projDir, base, msg string, changes []Fil
 			run = func() (string, error) { return msg, mutate() }
 		}
 		var err error
-		head, conflicts, remints, err = remintLocked(nil, repoDir, base, msg, changes, run, false, ErrAutoWorkRaceLost)
+		head, conflicts, remints, err = remintLocked(op, repoDir, base, msg, changes, run, false, ErrAutoWorkRaceLost)
 		return err
 	})
 	if lockErr != nil {
 		return "", nil, nil, lockErr
 	}
 	if len(conflicts) > 0 {
+		status = "ok"
 		return "", conflicts, nil, nil
 	}
 	if head != "" {
-		if err := updateSnapshot(repoDir, projDir, head); err != nil {
+		stop := op.Phase("snapshot")
+		err := updateSnapshot(repoDir, projDir, head)
+		stop()
+		if err != nil {
 			return "", nil, nil, err
 		}
 		refreshIndex(repoDir, true)
 	}
+	status = "ok"
 	return head, nil, remints, nil
 }
 

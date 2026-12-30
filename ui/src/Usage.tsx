@@ -11,6 +11,7 @@ import GuideBlock, { GuideGaps, guideGaps, GuideMisses, guideMisses } from './Us
 import HooksBlock from './UsageHooks'
 import { Charts, Indicators } from './UsageOverview'
 import SkillsBlock, { neverCalled } from './UsageSkills'
+import SpeedBlock from './UsageSpeed'
 import ToolsBlock from './UsageTools'
 import CallSessions from './UsageSessions'
 import SynonymPairs, { repeatedPairs } from './UsageSynonyms'
@@ -91,6 +92,7 @@ export default function Usage() {
       {rep !== null && (
         <>
           <CallsBlock rep={rep} />
+          <SpeedBlock rep={rep} />
           <QueriesBlock rep={rep} />
           <QueryTable title={t.usage.top} rows={rep.queries.top} />
           <QueryTable title={t.usage.topNoResult} rows={rep.queries.top_no_result} />

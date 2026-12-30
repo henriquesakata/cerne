@@ -19,6 +19,7 @@ import (
 	"github.com/go-git/go-git/v5/plumbing"
 
 	"github.com/henriquesakata/cerne/internal/models"
+	"github.com/henriquesakata/cerne/internal/telemetry"
 	"github.com/henriquesakata/cerne/internal/tracker"
 )
 
@@ -1019,7 +1020,9 @@ func gitCommand(ctx context.Context, dir string, args ...string) *exec.Cmd {
 // gitRevParse is `git -C dir rev-parse arg`, "" on any failure.
 func gitRevParse(dir, arg string) string {
 	cmd := gitCommand(context.Background(), dir, "rev-parse", arg)
+	done := telemetry.Git()
 	out, err := cmd.Output()
+	done()
 	if err != nil {
 		return ""
 	}

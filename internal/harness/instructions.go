@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/henriquesakata/cerne/internal/lint"
+	"github.com/henriquesakata/cerne/internal/telemetry"
 )
 
 // instrGitBudget bounds each git call of the instruction-file reading; a var
@@ -50,6 +51,7 @@ var instrGitRun = func(projDir, stdin string, args ...string) ([]byte, error) {
 	if stdin != "" {
 		cmd.Stdin = strings.NewReader(stdin)
 	}
+	defer telemetry.Git()()
 	return cmd.Output()
 }
 

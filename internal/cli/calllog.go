@@ -16,7 +16,9 @@ import (
 	"github.com/henriquesakata/cerne/internal/domain"
 	"github.com/henriquesakata/cerne/internal/project"
 	"github.com/henriquesakata/cerne/internal/store"
+	"github.com/henriquesakata/cerne/internal/telemetry"
 	"github.com/henriquesakata/cerne/internal/verbs"
+	"github.com/henriquesakata/cerne/internal/version"
 )
 
 // classed is an exit whose text stays msg and that matches is by errors.Is:
@@ -99,8 +101,14 @@ func Execute(root *cobra.Command, args []string) error {
 	root.SetArgs(args)
 	written := countOutput(root)
 	start := callClock()
+	hookRun.start, hookRun.logged = start, false
+	defer func() { hookRun.start = time.Time{} }()
+	meter := telemetry.StartMeter()
 	cmd, err := root.ExecuteC()
-	recordCall(cmd, err, args, callClock().Sub(start), written.Load())
+	measures := meter.Stop()
+	took := callClock().Sub(start)
+	recordCall(cmd, err, args, took, written.Load(), &measures)
+	recordSlowHook(cmd, args, took, &measures)
 	return err
 }
 
@@ -108,7 +116,7 @@ func Execute(root *cobra.Command, args []string) error {
 // project: the path, the flag names, never a value. It prints nothing and
 // never fails nor panics (N-0021); outside a project there is no log. args is
 // the command line, read only for a --dir cobra never parsed.
-func recordCall(cmd *cobra.Command, err error, args []string, took time.Duration, written int64) {
+func recordCall(cmd *cobra.Command, err error, args []string, took time.Duration, written int64, measures *telemetry.Measures) {
 	defer func() { _ = recover() }()
 	if cmd == nil {
 		return
@@ -136,7 +144,11 @@ func recordCall(cmd *cobra.Command, err error, args []string, took time.Duration
 		return
 	}
 	rec := app.CallRecord{TS: time.Now(), Command: path, Channel: channel, Actor: actor, OK: err == nil, Session: app.ClaudeSession(),
-		Millis: max(took.Milliseconds(), 1), Bytes: written, Background: os.Getenv(project.BackgroundEnv) != ""}
+		Millis: max(took.Milliseconds(), 1), Bytes: written, Background: os.Getenv(project.BackgroundEnv) != "",
+		Version: version.Short(), Measures: measures}
+	if measures != nil && path != "pull" && path != "push" && path != "sync" {
+		measures.NoEffect = nil // said by a pull or a push another command ran inside it
+	}
 	cmd.Flags().Visit(func(f *pflag.Flag) { rec.Flags = append(rec.Flags, f.Name) })
 	if err != nil {
 		rec.Class, rec.Word, rec.Suggestion = classifyCall(cmd, err)

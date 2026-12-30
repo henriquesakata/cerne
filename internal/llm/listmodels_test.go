@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/henriquesakata/cerne/internal/project"
+	"github.com/henriquesakata/cerne/internal/telemetry"
 )
 
 // byoKey is a byo-key config aimed at srvURL with the key in TEST_LIST_KEY.
@@ -38,6 +39,17 @@ func TestListModelsSuccess(t *testing.T) {
 	}
 	if len(got) != 2 || got[0].ID != "m-1" || got[0].Label != "Model One" || got[1].ID != "m-2" {
 		t.Fatalf("listed = %+v", got)
+	}
+}
+
+// F-0805 crit. 2: a listing refused before any request is no network trip.
+func TestListModelsRefusedIsNoTrip(t *testing.T) {
+	m := telemetry.StartMeter()
+	if _, err := ListModels(context.Background(), byoKey("http://127.0.0.1:1")); !errors.Is(err, ErrAPIKeyMissing) {
+		t.Fatalf("err = %v, want the missing key", err)
+	}
+	if r := m.Stop(); r.Trips != 0 {
+		t.Errorf("trips = %d, want none", r.Trips)
 	}
 }
 

@@ -22,6 +22,7 @@ import (
 	"github.com/go-git/go-git/v5/plumbing/transport"
 
 	"github.com/henriquesakata/cerne/internal/gitaddr"
+	"github.com/henriquesakata/cerne/internal/telemetry"
 )
 
 var (
@@ -171,6 +172,7 @@ func goGitClone(url, workdir, branch string) error {
 	if err != nil {
 		return err
 	}
+	defer telemetry.Network()()
 	_, err = git.PlainClone(workdir, false, &git.CloneOptions{
 		URL:           url,
 		ReferenceName: plumbing.NewBranchReferenceName(branch),
@@ -467,7 +469,9 @@ func RemoteHeadSHA(workdir string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	listed := telemetry.Network()
 	refs, err := remote.List(&git.ListOptions{Auth: auth})
+	listed()
 	if errors.Is(err, transport.ErrEmptyRemoteRepository) {
 		return "", fmt.Errorf("%w: %s", ErrNoCommits, workdir)
 	}

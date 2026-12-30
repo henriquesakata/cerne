@@ -531,7 +531,7 @@ func side(all []ProcessSample, from, to time.Time, cutBy string, priced, split b
 		return s
 	}
 	c := costs(ss, priced)
-	s.Median, s.P25, s.P75 = Median(c), quantile(c, 0.25), quantile(c, 0.75)
+	s.Median, s.P25, s.P75 = Median(c), Quantile(c, 0.25), Quantile(c, 0.75)
 	var raw [4][]float64
 	for _, x := range ss {
 		for k := range raw {
@@ -719,8 +719,8 @@ func Median(v []float64) float64 {
 	return (s[n/2-1] + s[n/2]) / 2
 }
 
-// quantile is the nearest-rank p-quantile: the ceil(p·n)-th smallest value.
-func quantile(v []float64, p float64) float64 {
+// Quantile is the nearest-rank p-quantile: the ceil(p·n)-th smallest value.
+func Quantile(v []float64, p float64) float64 {
 	s := slices.Clone(v)
 	slices.Sort(s)
 	i := int(math.Ceil(p*float64(len(s)))) - 1

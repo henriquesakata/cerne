@@ -1430,3 +1430,92 @@ describe('Usage visual: numbers and charts on top, tables folded (F-0702)', () =
     expect(screen.getByRole('heading', { name: 'Onde os agentes erram' })).toBeInTheDocument()
   })
 })
+
+// F-0805: the panel of where the agents wait on cerne.
+describe('Usage — where the agents wait (F-0805)', () => {
+  const speed: NonNullable<UsageReport['call_times']> = {
+    version: '0.25.0',
+    commands: [
+      { name: 'pull', calls: 21, median_ms: 1400, p90_ms: 2100, sum_ms: 3_600_000, measured: 21, own_median_ms: 1400, git_ms: 0, net_ms: 350, lock_ms: 12, index_ms: 61_000, target: 'off', judged: 20, judged_own_ms: 1400, over: 18, compare: 'few' },
+      { name: 'push', calls: 50, median_ms: 600, p90_ms: 800, sum_ms: 30_000, measured: 50, own_median_ms: 600, git_ms: 0, net_ms: 0, lock_ms: 0, index_ms: 0, target: 'ok', judged: 49, judged_own_ms: 600, over: 0, compare: 'worse' },
+      { name: '', calls: 2, median_ms: 1, p90_ms: 1, sum_ms: 2, measured: 0, target: 'few', compare: 'few' },
+    ],
+    hooks: [{ name: 'subagent', calls: 30, median_ms: 2500, p90_ms: 2500, sum_ms: 75_000, measured: 21, own_median_ms: 2400, git_ms: 900, net_ms: 0, lock_ms: 0, index_ms: 0, target: 'off', judged: 20, judged_own_ms: 2400, over: 20 }],
+    unmeasured: 11,
+    worse: [{ cmd: 'push', before_version: '0.24.1', own_before_ms: 400, own_after_ms: 600, cpu_before_ms: 50, cpu_after_ms: 90, part: 'index', part_before_ms: 20, part_after_ms: 90 }],
+    no_effect: [{ cmd: 'pull', count: 21 }],
+    reads_in_a_row: 5,
+    weeks: [
+      { week: '2026-12-21', wait_ms: 3000, cards: 2, per_card_ms: 1500 },
+      { week: '2026-12-28', wait_ms: 500, cards: 0, open: true },
+    ],
+    log_since: iso(20 * day),
+  }
+  const show = async (call_times?: UsageReport['call_times']) => {
+    reports[7] = report({}, { call_times })
+    render(<Usage />)
+    await screen.findByRole('heading', { level: 2, name: /Onde os agentes erram/ })
+  }
+  const block = () => screen.getByRole('heading', { level: 2, name: /Onde os agentes esperam/ }).closest('section') as HTMLElement
+  const cells = (name: string) =>
+    within(within(block()).getByRole('table', { name }))
+      .getAllByRole('row')
+      .map((r) => Array.from(r.children, (c) => c.textContent))
+
+  // F-0805 crit. 4, 5
+  it('leads with what got worse, is off target and was not needed, then the tables', async () => {
+    await show(speed)
+    const b = block()
+    expect(b).toHaveTextContent('push: tempo próprio 400ms → 600ms, CPU 50ms → 90ms desde a 0.24.1. Cresceu mais: índice, 20ms → 90ms.')
+    expect(b).toHaveTextContent('pull: mediana do tempo próprio 1,4s; 18 de 20 chamadas acima de 1,0s.')
+    expect(b).toHaveTextContent('21 chamadas que não mudaram nada: pull 21')
+    expect(b).toHaveTextContent('5 leituras que um comando só teria feito')
+    expect(cells('Espera por comando').slice(1)).toEqual([
+      ['pull', '21', '1,4s', '2,1s', '1h0m0s', '1,4s', '0ms', '350ms', '12ms', '1m1s', 'fora da meta', 'sem base'],
+      ['push', '50', '600ms', '800ms', '30s', '600ms', '0ms', '0ms', '0ms', '0ms', 'na meta', 'piorou'],
+      ['comando desconhecido', '2', '1ms', '1ms', '2ms', '—', '—', '—', '—', '—', 'poucas chamadas', 'sem base'],
+    ])
+    expect(cells('Espera por hook').slice(1)).toEqual([['Início de subagente', '30', '2,5s', '2,5s', '1m15s', '2,4s', '900ms', '0ms', '0ms', '0ms', 'fora da meta']])
+    expect(b).toHaveTextContent('Hook Início de subagente: mediana do tempo próprio 2,4s; 20 de 20 chamadas acima de 1,0s.')
+    expect(b).toHaveTextContent('11 chamadas gravadas por um cerne mais antigo têm só a duração')
+    expect(cells('Espera por card entregue').slice(1)).toEqual([
+      ['21/12', '3,0s', '2', '1,5s'],
+      ['28/12 (semana em curso)', '500ms', '0', '—'],
+    ])
+    for (const t of within(b).getAllByRole('table')) {
+      expect(t.querySelectorAll('thead th').length).toBeGreaterThan(0)
+      expect(t.parentElement).toHaveClass('usage-scroll')
+    }
+  })
+
+  // F-0805 crit. 4
+  it('shows the ten commands waited on longest, and all of them on demand', async () => {
+    const commands = Array.from({ length: 12 }, (_, i) => ({ ...speed.commands[1], name: `c${i}` }))
+    await show({ ...speed, commands })
+    expect(cells('Espera por comando')).toHaveLength(11)
+    const more = within(block()).getByText('Mostrar os 12 comandos')
+    expect(more).toHaveAttribute('aria-expanded', 'false')
+    fireEvent.click(more)
+    expect(cells('Espera por comando')).toHaveLength(13)
+    expect(more).toHaveAttribute('aria-expanded', 'true')
+  })
+
+  // F-0805 crit. 5
+  it('says it cannot compare yet when no command has 50 calls on both sides', async () => {
+    await show({ ...speed, worse: [], commands: [speed.commands[0]] })
+    expect(block()).toHaveTextContent('Ainda não dá para comparar')
+  })
+
+  // F-0805 crit. 5: the whole log is read for this, so an empty period hides nothing.
+  it('shows what got worse in a period with no call', async () => {
+    await show({ ...speed, commands: [], hooks: [], no_effect: [], reads_in_a_row: 0, weeks: [], unmeasured: 0 })
+    expect(block()).toHaveTextContent('push: tempo próprio 400ms → 600ms')
+    expect(block()).toHaveTextContent('Nenhuma chamada')
+    expect(within(block()).queryByRole('table')).toBeNull()
+  })
+
+  it('has no block for an older cerne, which sends none', async () => {
+    await show(undefined)
+    expect(screen.queryByRole('heading', { name: /Onde os agentes esperam/ })).toBeNull()
+  })
+})

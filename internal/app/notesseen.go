@@ -11,6 +11,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/henriquesakata/cerne/internal/telemetry"
 )
 
 // notesSeenSubdir holds, per session, the note ids the work-gate already showed
@@ -78,6 +80,7 @@ func UniqueNames(ctx context.Context, repoRoot string) func(string) bool {
 	return func(name string) bool {
 		ctx, cancel := context.WithTimeout(ctx, uniqueBudget)
 		defer cancel()
+		defer telemetry.Git()()
 		out, err := exec.CommandContext(ctx, "git", "-C", repoRoot, "ls-files", "-z", "--",
 			":(glob)**/"+globEscaper.Replace(name)).Output()
 		if err != nil {

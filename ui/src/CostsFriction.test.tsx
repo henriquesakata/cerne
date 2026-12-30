@@ -284,12 +284,12 @@ describe('Custos — tempo e tamanho por comando do cerne (F-0781)', () => {
     })
     expect(cells(within(sec).getByRole('table', { name: 'Tempo e tamanho por comando' }))).toEqual([
       ['Comando', 'Chamadas', 'Tempo', 'Tamanho'],
-      ['cost', '1', '1min 35s', '1 KB'],
-      ['push', '1', '1min 11s', '1 KB'],
-      ['lint', '1', '12,5s', '81 KB'],
+      ['cost', '1', '1m35s', '1 KB'],
+      ['push', '1', '1m11s', '1 KB'],
+      ['lint', '1', '13s', '81 KB'],
       ['show', '3', '900ms', '2 KB'],
       ['status', '1', 'sem medida', 'sem medida'],
-      ['Total', '7', '3min', '85 KB'],
+      ['Total', '7', '3m0s', '85 KB'],
     ])
     expect(sec).toHaveTextContent('1 chamada sem medida ficou de fora dos totais.')
     expect(sec).toHaveTextContent(/o que o comando escreveu/)

@@ -232,16 +232,22 @@ func updateIndex(repoDir, dbPath, old, head string) error {
 	if err != nil {
 		return err
 	}
-	told, rewritten := eventEntityIDs(repoDir, old, head, paths)
+	blobs, err := changedBlobs(repoDir, old, head, paths)
+	if err != nil {
+		return err
+	}
+	told, rewritten := eventEntityIDs(blobs, old, head, paths)
 	if rewritten {
 		return errLogRewritten
 	}
-	ids := slices.Concat(index.IDsFromPaths(paths), told, parentIDs(repoDir, old, paths))
+	ids := slices.Concat(index.IDsFromPaths(paths), told,
+		parentIDs(repoDir, blobs, old, paths), informedIDs(repoDir, blobs, old, paths))
 	return index.Update(repoDir, dbPath, ids, time.Now())
 }
 
 // RebuildIndex builds the search index whole under the backend lock (B-0106):
-// the first search or ask, the ui's first query and cerne pull. Unlocked, it
+// the first search or ask and the ui's first query; cerne pull goes through
+// PullIndex, under the same lock (F-0805). Unlocked, it
 // could read the clone mid-reset of another process's SafePull and stamp the
 // new head on the old content, which every later refresh trusts.
 // ponytail: holds the lock for the whole build (seconds on a large backend),
@@ -252,6 +258,50 @@ func RebuildIndex(repoDir, dbPath string, syncedAt time.Time) error {
 	return gitback.WithLock(gitback.LockPath(repoDir), func() error {
 		return index.Rebuild(repoDir, dbPath, syncedAt)
 	})
+}
+
+// indexWholeEvery is how old the last whole build may be before the pull does
+// it again: what an update cannot see heals there (F-0805).
+const indexWholeEvery = 7 * 24 * time.Hour
+
+// PullIndex leaves the search index at dbPath holding the clone's HEAD, synced
+// at now, for cerne pull: it redoes what changed since the indexed commit, and
+// builds whole when that cannot give what a whole build would. It runs under
+// the backend lock, as RebuildIndex does.
+func PullIndex(repoDir, dbPath string, now time.Time) error {
+	return gitback.WithLock(gitback.LockPath(repoDir), func() error {
+		if updatedOnPull(repoDir, dbPath, now) && index.SameEntities(repoDir, dbPath) {
+			return nil
+		}
+		return index.Rebuild(repoDir, dbPath, now)
+	})
+}
+
+// updatedOnPull reports whether the index was brought to HEAD by an update;
+// false when there is none, its schema is older, its commit is not an ancestor,
+// its last whole build is too old or the update failed.
+func updatedOnPull(repoDir, dbPath string, now time.Time) bool {
+	// HasWorks first: an Update skips in silence a works or passages table the
+	// index lacks.
+	if !index.HasWorks(dbPath) {
+		return false
+	}
+	at, ok := index.RebuiltAt(dbPath)
+	if !ok || at.After(now) || now.Sub(at) > indexWholeEvery {
+		return false
+	}
+	old, ok := index.IndexedHead(dbPath)
+	head, err := gitback.HeadSHA(repoDir)
+	if !ok || err != nil {
+		return false
+	}
+	if old == head { // nothing to redo: record the sync
+		return index.Update(repoDir, dbPath, nil, now) == nil
+	}
+	if ahead, err := gitback.IsAncestor(repoDir, old, head); err != nil || !ahead {
+		return false
+	}
+	return updateIndex(repoDir, dbPath, old, head) == nil
 }
 
 // ErrIDRaceLost is returned when a re-minted id kept colliding with another
@@ -267,8 +317,8 @@ var RemintNotice func(oldID, newID string)
 
 // IndexNotice is told why the local search index could not be refreshed after
 // a write that already reached the backend, or after a refresh moved the clone
-// (F-0575). The write stands: the index is derived and `cerne pull` rebuilds it
-// (F-0394). The CLI root wires it to stderr.
+// (F-0575). The write stands: the index is derived and `cerne pull` brings it up
+// to date (F-0394). The CLI root wires it to stderr.
 var IndexNotice = func(error) {}
 
 // fastForwardToOrigin fetches and, when origin is ahead of base, moves the

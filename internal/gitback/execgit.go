@@ -29,6 +29,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/henriquesakata/cerne/internal/telemetry"
 )
 
 // gitBin is the resolved path of the git binary, "" when unavailable. Resolved
@@ -70,7 +72,9 @@ func gitVersionOK(path string) bool {
 	defer cancel()
 	cmd := exec.CommandContext(ctx, path, "--version")
 	cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0", "LC_ALL=C")
+	done := telemetry.Git()
 	out, err := cmd.Output()
+	done()
 	if err != nil {
 		return false
 	}
@@ -208,7 +212,7 @@ func gitRunNet(workdir, name string, args ...string) error {
 		if mux := sshMuxEnv(workdir); mux != "" {
 			cmd.Env = append(cmd.Env, "GIT_SSH_COMMAND="+mux)
 		}
-		return finishGitCmd(cmd, args)
+		return runGitCmd(cmd, args) // the trip runWithNetTimeout measures
 	})
 }
 
@@ -241,6 +245,9 @@ func newGitCmd(ctx context.Context, workdir string, args ...string) *exec.Cmd {
 		// depending on which backend ran. Turning it off is what makes the two
 		// byte-identical.
 		"-c", "core.autocrlf=false",
+		// A link or a copy made from outside moves a file's ctime, and git
+		// would then read the whole clone again on the next reset (F-0805).
+		"-c", "core.trustctime=false",
 	}, args...)...)
 	cmd.Dir = workdir
 	cmd.Env = append(ScrubbedEnv(),
@@ -310,7 +317,15 @@ func hasAnyPrefix(s string, prefixes []string) bool {
 	return false
 }
 
+// finishGitCmd runs a local git command and measures it as git time.
 func finishGitCmd(cmd *exec.Cmd, args []string) error {
+	defer telemetry.Git()()
+	return runGitCmd(cmd, args)
+}
+
+// runGitCmd runs cmd and words its failure; a network command calls it, so
+// its time is the trip's and not git's.
+func runGitCmd(cmd *exec.Cmd, args []string) error {
 	err := cmd.Run()
 	if err == nil {
 		return nil
@@ -592,7 +607,10 @@ func execClone(url, workdir, branch string) error {
 	// credentials still come from the helpers.
 	cmd.Env = append(cmd.Env, "GIT_ASKPASS=", "GCM_INTERACTIVE=never")
 	cmd.Env = append(cmd.Env, sshBatchEnv(url)...)
-	if err := finishGitCmd(cmd, []string{"clone"}); err != nil {
+	cloned := telemetry.Network()
+	err := runGitCmd(cmd, []string{"clone"})
+	cloned()
+	if err != nil {
 		msg := err.Error()
 		if strings.Contains(msg, "Remote branch "+branch+" not found") {
 			return errNoRemoteBranch
@@ -610,7 +628,7 @@ func execClone(url, workdir, branch string) error {
 		return errNoRemoteBranch
 	}
 	// git rewrites a local path to an absolute one; origin stays as named.
-	_, err := gitRun(workdir, "config", "remote."+remoteName+".url", url)
+	_, err = gitRun(workdir, "config", "remote."+remoteName+".url", url)
 	return err
 }
 
@@ -669,6 +687,7 @@ func MergeFile(base, mine, theirs []byte) (merged []byte, ok bool) {
 	// Exit 0 is a clean merge; a positive exit counts the conflicting hunks.
 	// Not gitRun: it trims the trailing newline off the document.
 	cmd := newGitCmd(context.Background(), dir, "merge-file", "-p", "mine", "base", "theirs")
+	defer telemetry.Git()()
 	if cmd.Run() != nil {
 		return nil, false
 	}

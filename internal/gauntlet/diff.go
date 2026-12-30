@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/henriquesakata/cerne/internal/domain"
+	"github.com/henriquesakata/cerne/internal/telemetry"
 )
 
 // ErrNoBase means no base ref could be found for the diff.
@@ -31,6 +32,7 @@ var ErrBadRef = errors.New("ref not found")
 var defaultExcludes = []string{"ui/dist", "docs.lock"}
 
 func runGit(dir string, args ...string) (string, error) {
+	defer telemetry.Git()()
 	cmd := exec.Command("git", args...)
 	cmd.Dir = dir
 	out, err := cmd.Output()
@@ -332,6 +334,7 @@ func TreeFiles(dir, ref, sub string) ([]TreeFile, error) {
 // ReadBlobs returns the content of each object, in order, through one
 // `git cat-file --batch`.
 func ReadBlobs(dir string, objects []string) ([][]byte, error) {
+	defer telemetry.Git()()
 	cmd := exec.Command("git", "cat-file", "--batch")
 	cmd.Dir = dir
 	cmd.Stdin = strings.NewReader(strings.Join(objects, "\n") + "\n")

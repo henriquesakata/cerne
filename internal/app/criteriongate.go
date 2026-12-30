@@ -14,6 +14,7 @@ import (
 	"github.com/henriquesakata/cerne/internal/lint"
 	"github.com/henriquesakata/cerne/internal/project"
 	"github.com/henriquesakata/cerne/internal/store"
+	"github.com/henriquesakata/cerne/internal/telemetry"
 )
 
 // ErrCriterionTestMissing is the sentinel for a complete attempted while a
@@ -85,6 +86,7 @@ func DeliveryRef(repoDir, projDir string, f store.Feature) (ref, base string, er
 
 // isAncestor reports whether a is reachable from b.
 func isAncestor(dir, a, b string) bool {
+	defer telemetry.Git()()
 	return exec.Command("git", "-C", dir, "merge-base", "--is-ancestor", a, b).Run() == nil
 }
 

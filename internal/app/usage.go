@@ -66,6 +66,9 @@ type UsageReport struct {
 	Hooks     HookStats      `json:"hooks"`
 	Skills    SkillStats     `json:"skills"`
 	Tools     ToolStats      `json:"tools"`
+	// CallTimes is where the agents' wait on cerne was, as `cerne stats --calls`
+	// says it (F-0805).
+	CallTimes CallTimes `json:"call_times"`
 	// Dream is the dreaming passes of the period, null while none ever ran
 	// (F-0731).
 	Dream *DreamReport `json:"dream"`
@@ -120,17 +123,16 @@ func Usage(repoDir, cacheDir string, now time.Time, days int) (UsageReport, erro
 	q.Unread, q.UnreadOutside = q.Searches.Unread, q.Searches.NoSession
 	q.SynonymPairs = synonymPairs(cacheDir, notes, since, q.TopNoResult)
 	top, tot := deliveredSince(cacheDir, since, notes)
-	calls := CallUsage(cacheDir, since)
-	calls.Daily = periodDays(calls.Daily, calls.LogSince, since, days)
-	var dream *DreamReport
-	if len(dreamGroups(events)) > 0 {
-		got, err := DreamPasses(repoDir, events, since, time.Date(y, m, d+1, 0, 0, 0, 0, now.Location()))
-		if err != nil {
-			return UsageReport{}, err
-		}
-		dream = &got
+	calls, times, err := callBlocks(repoDir, cacheDir, since, now, days)
+	if err != nil {
+		return UsageReport{}, err
+	}
+	dream, err := periodDreams(repoDir, events, since, time.Date(y, m, d+1, 0, 0, 0, 0, now.Location()))
+	if err != nil {
+		return UsageReport{}, err
 	}
 	return UsageReport{
+		CallTimes: times,
 		Dream:     dream,
 		Days:      days,
 		Since:     since,
@@ -142,6 +144,36 @@ func Usage(repoDir, cacheDir string, now time.Time, days int) (UsageReport, erro
 		Skills:    SkillUsage(cacheDir, since),
 		Tools:     ToolUsage(cacheDir, since),
 	}, nil
+}
+
+// callBlocks is the two blocks of the call log, read once for both.
+func callBlocks(repoDir, cacheDir string, since, now time.Time, days int) (CallStats, CallTimes, error) {
+	log := readCallLog(cacheDir)
+	// Both only read the log: side by side, the report does not wait for one
+	// after the other.
+	var times CallTimes
+	var err error
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		times, err = callSpeed(cacheDir, repoDir, log, since, now)
+	}()
+	calls := callUsage(cacheDir, log, since)
+	calls.Daily = periodDays(calls.Daily, calls.LogSince, since, days)
+	<-done
+	return calls, times, err
+}
+
+// periodDreams is the dreaming passes from since on; nil while none ever ran.
+func periodDreams(repoDir string, events []domain.Event, since, until time.Time) (*DreamReport, error) {
+	if len(dreamGroups(events)) == 0 {
+		return nil, nil
+	}
+	got, err := DreamPasses(repoDir, events, since, until)
+	if err != nil {
+		return nil, err
+	}
+	return &got, nil
 }
 
 // deliveredSince ranks the notes by deliveries from since on, most first;

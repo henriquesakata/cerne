@@ -11,6 +11,7 @@ import (
 	"github.com/henriquesakata/cerne/internal/forge"
 	"github.com/henriquesakata/cerne/internal/project"
 	"github.com/henriquesakata/cerne/internal/store"
+	"github.com/henriquesakata/cerne/internal/telemetry"
 )
 
 // NewDeliveryForge builds the forge client for [delivery] forge; a variable so
@@ -21,6 +22,7 @@ var NewDeliveryForge = forge.New
 // there is none). A variable so tests replace it. It reads local, uncommitted
 // git config: the one thing a pull request cannot rewrite.
 var originRemote = func(projDir string) string {
+	defer telemetry.Git()()
 	out, err := exec.Command("git", "-C", projDir, "remote", "get-url", "origin").Output()
 	if err != nil {
 		return ""

@@ -19,6 +19,8 @@ import (
 	"strings"
 	"time"
 	"unicode"
+
+	"github.com/henriquesakata/cerne/internal/telemetry"
 )
 
 // DeliveryForge is the read-only view of one repository on one forge.
@@ -157,6 +159,7 @@ func New(name, commitURL string) (DeliveryForge, error) {
 // RunCLI runs a forge CLI (gh, glab) and returns its stdout. A variable so
 // tests replace it, like app.MRState; the tracker adapters share it (F-0449).
 var RunCLI = func(ctx context.Context, name string, args ...string) ([]byte, error) {
+	defer telemetry.Network()()
 	cmd := exec.CommandContext(ctx, name, args...)
 	cmd.Env = cliEnv(name, callHost(name, args), os.Environ())
 	// The deadline kills the CLI, not a child (credential helper) still

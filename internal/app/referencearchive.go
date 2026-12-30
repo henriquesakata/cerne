@@ -17,6 +17,7 @@ import (
 	"github.com/henriquesakata/cerne/internal/project"
 	"github.com/henriquesakata/cerne/internal/sourceurl"
 	"github.com/henriquesakata/cerne/internal/store"
+	"github.com/henriquesakata/cerne/internal/telemetry"
 	"github.com/henriquesakata/cerne/internal/version"
 )
 
@@ -80,6 +81,7 @@ func (c WaybackClient) get(ctx context.Context, u string) (*http.Response, error
 		rt = waybackTransport
 	}
 	client := &http.Client{Transport: rt, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	defer telemetry.Network()()
 	return client.Do(req)
 }
 
@@ -562,6 +564,7 @@ func provePublic(ctx context.Context, raw string, ignore []string, rt http.Round
 		return archiveSkipped, "not an http(s) URL"
 	}
 	req.Header.Set("User-Agent", "cerne/"+version.Version)
+	defer telemetry.Network()()
 	resp, err := client.Do(req)
 	var hop refusedHop
 	if errors.As(err, &hop) {
