@@ -379,8 +379,8 @@ func showEntity(cmd *cobra.Command, ctx projCtx, id, doc string, asJSON, all boo
 		if workLog, err = store.LoadLog(ctx.repoDir, id); err != nil {
 			return err
 		}
-		if len(workLog) > 0 {
-			res.content = append(res.content, showDoc{name: "log", body: app.RenderWorkLog(workLog)})
+		if body := strings.TrimSpace(app.RenderWorkLog(workLog) + "\n" + app.QueuedLogText(ctx.repoDir, id)); body != "" {
+			res.content = append(res.content, showDoc{name: "log", body: body})
 		}
 		// F-0635: the research that concludes the work.
 		research, err := app.ResearchInforming(ctx.repoDir, id)

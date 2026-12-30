@@ -302,3 +302,31 @@ func TestNextListsHeldWrites(t *testing.T) {
 		t.Errorf("still listed after the drop:\n%s", out)
 	}
 }
+
+// F-0806 crit. 12: show marks a waiting entry as queued, and the end of the
+// turn does not ask for what waits; a set aside one is asked again.
+func TestQueuedEntryCountsAsWritten(t *testing.T) {
+	projDir, repoDir := findingsProject(t, "sess-queued")
+	holdQueueProcess(t, nil)
+	mustCerne(t, "work", "log", "W-0001", "found the leak", "--dir", projDir)
+	code := waitingIn(t, repoDir)[0].Code
+	if out := mustCerne(t, "show", "W-0001", "--dir", projDir); !strings.Contains(out, "queued "+code) || !strings.Contains(out, "found the leak") {
+		t.Fatalf("show lacks the queued entry:\n%s", out)
+	}
+	stop := func() string {
+		t.Helper()
+		tr := stopTranscript(t, toolCalls(minFindingCalls), nil)
+		out, err := execCerneStdin(t, stopWithTranscript(t, "sess-queued", projDir, tr), "hook", "stop-check")
+		if err != nil {
+			t.Fatal(err, out)
+		}
+		return out
+	}
+	if out := stop(); strings.Contains(out, "work log") {
+		t.Fatalf("asked for what waits:\n%s", out)
+	}
+	setAsideForTest(t, repoDir, code, "no")
+	if out := stop(); !strings.Contains(out, "work log") {
+		t.Fatalf("a set aside entry counted:\n%s", out)
+	}
+}
