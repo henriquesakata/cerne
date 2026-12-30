@@ -2487,3 +2487,43 @@ describe('F-0785: a revisão da spec no painel de aprovação', () => {
     expect(screen.getByTitle('roast-1.md').closest('li')).toHaveTextContent('sem veredito')
   })
 })
+
+// F-0812: the agent level shows next to the state, in the screen's language.
+describe('FeaturePage agent level badge (F-0812)', () => {
+  afterEach(() => localStorage.removeItem('cerne-lang'))
+
+  // F-0812 crit. 1, 2
+  it.each<[string, 'leve' | 'padrão' | 'avançado', string]>([
+    ['pt-BR', 'leve', 'Nível do agente: leve'],
+    ['pt-BR', 'padrão', 'Nível do agente: padrão'],
+    ['pt-BR', 'avançado', 'Nível do agente: avançado'],
+    ['en', 'leve', 'Agent level: light'],
+    ['en', 'padrão', 'Agent level: standard'],
+    ['en', 'avançado', 'Agent level: advanced'],
+  ])('%s, %s: right after the state, on any tab', async (lang, level, text) => {
+    localStorage.setItem('cerne-lang', lang)
+    payload = { ...detail('implemented'), level }
+    const { container } = render(
+      <I18nProvider>
+        <FeaturePage id="F-0221" />
+      </I18nProvider>,
+    )
+    const badge = await screen.findByText(text)
+    expect(badge).toHaveClass('badge')
+    expect(badge.previousElementSibling).toHaveClass('feature-state')
+    const tabs = container.querySelectorAll('button.tab')
+    expect(tabs).toHaveLength(3)
+    for (const tab of tabs) {
+      fireEvent.click(tab)
+      expect(screen.getByText(text)).toBeInTheDocument()
+    }
+  })
+
+  // F-0812 crit. 3
+  it('no level: no badge', async () => {
+    payload = detail('candidate')
+    render(<FeaturePage id="F-0221" />)
+    await screen.findByText('Feature de teste')
+    expect(screen.queryByText(/Nível do agente/)).not.toBeInTheDocument()
+  })
+})

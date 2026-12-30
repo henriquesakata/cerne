@@ -222,6 +222,7 @@ export type FeatureDetail = {
   active_work?: ActiveWorkItem[] // F-0674: os W- ativos deste card
   docs: FeatureDocs
   docs_real: FeatureDocReal
+  level?: string // F-0812: nível do agente lido da spec (leve, padrão, avançado)
   plan_not_required?: boolean // F-0779: o start deste card não cobra plano
   docs_updated: FeatureDocTimes
   docs_hash?: FeatureDocHashes
