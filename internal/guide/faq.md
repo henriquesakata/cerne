@@ -237,7 +237,7 @@ Pages and repositories go in by URL: `cerne reference new --url <url> --fetch` d
 - NotebookLM questions over the same sources: `notebooklm-py`. Install: `uv tool install "notebooklm-py[browser]"`, then `notebooklm login` (a Google account). It is an unofficial API that can break, and a master token login opens the whole Google account.
 
 ## Q: Is there a runbook template to save a social network post (LinkedIn, X, Instagram)? Modelo de runbook para guardar um post de rede social
-When the person asks for it, register it with `cerne runbook new "<title>" --file <file>`, in the documents' language, titled with their words ("Save a LinkedIn post"). In pt-BR the headings are Quando usar, Pré-requisitos, Procedimento, Verificação, Rollback e troubleshooting.
+When the person asks for it, register it with `cerne runbook new "<title>"`, the body on the standard input, in the documents' language, titled with their words ("Save a LinkedIn post"). In pt-BR the headings are Quando usar, Pré-requisitos, Procedimento, Verificação, Rollback e troubleshooting.
 
 ```markdown
 ## When to use
@@ -248,8 +248,8 @@ The link. The text too, when the network asks for a login.
 1. Ask for the link, and nothing else. You should see: a URL.
 2. `cerne search "<author or subject>"`. Already kept? Show it and stop.
 3. Open the link. No access? Ask the person to paste the text or a screenshot.
-4. Write a file: author, date, summary, the points that matter, and the text.
-5. `cerne reference new "<author>: <subject>" --url <link> --file <file> --component <subject>`. You should see: an R- id.
+4. Write the body: author, date, summary, the points that matter, and the text.
+5. `cerne reference new "<author>: <subject>" --url <link> --component <subject>`, the body on the standard input. You should see: an R- id.
 ## Verification
 `cerne search "<subject>"` lists the R- id.
 ## Rollback and troubleshooting
@@ -257,7 +257,7 @@ Wrong text: `cerne reference retire <id> --reason "<why>"`, then register it aga
 ```
 
 ## Q: Is there a runbook template to save a video (YouTube, a talk, a class)? Modelo de runbook para guardar um vídeo
-When the person asks for it, register it with `cerne runbook new "<title>" --file <file>`, in the documents' language, titled with their words ("Save a YouTube video"). In pt-BR the headings are Quando usar, Pré-requisitos, Procedimento, Verificação, Rollback e troubleshooting.
+When the person asks for it, register it with `cerne runbook new "<title>"`, the body on the standard input, in the documents' language, titled with their words ("Save a YouTube video"). In pt-BR the headings are Quando usar, Pré-requisitos, Procedimento, Verificação, Rollback e troubleshooting.
 
 ```markdown
 ## When to use
@@ -268,8 +268,8 @@ The link. A tool that gives the transcript, such as the `watch` skill; without i
 1. `cerne search "<title or subject>"`. Already kept? Show it and stop.
 2. Get the transcript. You should see: the speech as text.
 3. No tool, or no captions? Ask the person to paste the transcript, or keep the link with what they say about it, and write that it was not watched.
-4. Write a file: channel, date, summary, the points with their times, the transcript.
-5. `cerne reference new "<video title>" --url <link> --file <file> --component <subject>`. You should see: an R- id.
+4. Write the body: channel, date, summary, the points with their times, the transcript.
+5. `cerne reference new "<video title>" --url <link> --component <subject>`, the body on the standard input. You should see: an R- id.
 ## Verification
 `cerne ask "<something the video says>"` cites the R- id.
 ## Rollback and troubleshooting

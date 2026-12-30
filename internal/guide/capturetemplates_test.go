@@ -44,6 +44,10 @@ func TestGuideGivesCaptureRunbookTemplates(t *testing.T) {
 		if !strings.Contains(m[1], c.missingTool) || !strings.Contains(got[0].Text, "cerne runbook new") {
 			t.Errorf("%q: no way out without the tool, or no command:\n%s", c.q, got[0].Text)
 		}
+		// The work gate of a knowledge project refuses a file written in it.
+		if strings.Contains(got[0].Text, "--file") || strings.Count(got[0].Text, "standard input") != 2 {
+			t.Errorf("%q: the body must go through the standard input:\n%s", c.q, got[0].Text)
+		}
 	}
 }
 
