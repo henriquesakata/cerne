@@ -409,7 +409,7 @@ func own(in Inputs, id string) (Report, error) {
 		if err != nil {
 			return Report{ID: id, ByModel: map[string]Counters{}}, err
 		}
-		pullBack(bySess[sess], ticks)
+		att.pullBack(bySess[sess], ticks)
 		spawn := spawnTimes(msgs)
 		// Out of scope, nothing of it can land on id. The Copilot and Codex
 		// sessions are not timed (F-0629, F-0669).
@@ -906,8 +906,8 @@ func governing(binds []Bind, m msg, spawned time.Time) (Bind, bool) {
 			if b.Agent != "" && b.Agent == m.agent {
 				retro = &binds[i]
 			}
-		case b.start().After(m.ts):
-		case b.Agent == "" && !b.start().After(at):
+		case b.start(m.agent).After(m.ts):
+		case b.Agent == "" && !b.start(m.agent).After(at):
 			main = &binds[i]
 		case b.Agent != "" && b.Agent == m.agent:
 			own = &binds[i]
@@ -925,10 +925,12 @@ func governing(binds []Bind, m msg, spawned time.Time) (Bind, bool) {
 	return Bind{}, false
 }
 
-// start is the instant b begins governing: a Turn bind's pulled-back start
-// (pullBack), else its own TS.
-func (b Bind) start() time.Time {
-	if b.from.IsZero() {
+// start is the instant b begins governing agent's messages ("" is the main
+// thread): a Turn bind's pulled-back start (pullBack), else its own TS. A
+// subagent launched before TS with the previous card still open keeps that card
+// (C2, B-0188): for it b begins at TS.
+func (b Bind) start(agent string) time.Time {
+	if b.from.IsZero() || agent != "" && b.prevOpen {
 		return b.TS
 	}
 	return b.from
@@ -937,12 +939,12 @@ func (b Bind) start() time.Time {
 // pullBack gives each Turn bind of the main thread (binds sorted by TS) the
 // start of its claim: the last human prompt of the session before it (never
 // another session's message or a task notice: they wake the session, no person
-// asked), but never
-// before the previous main bind — so the card a session switches to owns the
-// turn that led to the switch, tokens and time alike (F-0528 crit. 9). A bind
-// without a prompt before it, or without Turn (an older ledger line), claims
-// from its own TS.
-func pullBack(binds []Bind, ticks []tick) {
+// asked), but never before the previous main bind, nor before the close of the
+// card it bound (B-0188) — so the card a session switches to owns the turn that
+// led to the switch, tokens and time alike (F-0528 crit. 9). A bind without a
+// prompt before it, or without Turn (an older ledger line), claims from its own
+// TS.
+func (a attributor) pullBack(binds []Bind, ticks []tick) {
 	var prompts []time.Time
 	for _, k := range ticks {
 		if k.typ == tickPrompt && k.human && k.m.agent == "" && !k.m.sidechain {
@@ -950,7 +952,7 @@ func pullBack(binds []Bind, ticks []tick) {
 		}
 	}
 	slices.SortFunc(prompts, func(a, b time.Time) int { return a.Compare(b) })
-	var prev time.Time
+	var prev *Bind
 	for i := range binds {
 		b := &binds[i]
 		if b.Agent != "" || b.Retro {
@@ -959,15 +961,23 @@ func pullBack(binds []Bind, ticks []tick) {
 		if b.Turn {
 			if j, _ := slices.BinarySearchFunc(prompts, b.TS, func(p, t time.Time) int { return p.Compare(t) }); j > 0 {
 				from := prompts[j-1]
-				if prev.After(from) {
-					from = prev
+				if prev != nil {
+					floor := prev.TS
+					if c, ok := a.closeOf(*prev); ok && !c.After(b.TS) {
+						floor = c
+					} else {
+						b.prevOpen = true
+					}
+					if floor.After(from) {
+						from = floor
+					}
 				}
 				if from.Before(b.TS) {
 					b.from = from
 				}
 			}
 		}
-		prev = b.TS
+		prev = b
 	}
 }
 
