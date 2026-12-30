@@ -19,10 +19,22 @@ type usageCounters struct {
 	CacheCreation int64 `json:"cache_creation_input_tokens"`
 	CacheRead     int64 `json:"cache_read_input_tokens"`
 	Output        int64 `json:"output_tokens"`
+	// CacheWrite splits CacheCreation by how long it was written for; absent
+	// from transcripts that do not say (F-0776).
+	CacheWrite struct {
+		OneHour int64 `json:"ephemeral_1h_input_tokens"`
+	} `json:"cache_creation"`
 }
 
 func (u usageCounters) counters() Counters {
-	return Counters{Input: u.Input, CacheCreation: u.CacheCreation, CacheRead: u.CacheRead, Output: u.Output}
+	return Counters{Input: u.Input, CacheCreation: u.CacheCreation, CacheRead: u.CacheRead, Output: u.Output, CacheCreation1h: u.CacheWrite.OneHour}
+}
+
+// Usage is a transcript's counters and their split by the model that spent
+// them; what no split names stays out of ByModel.
+type Usage struct {
+	Counters
+	ByModel map[string]Counters
 }
 
 // ReadUsage returns the token counters of path: a `claude -p` output
@@ -32,9 +44,48 @@ func (u usageCounters) counters() Counters {
 // A message seen in two files of a folder (a resume copy) counts once; a
 // result line and session messages of the same key in one folder are not
 // reconciled (a limit, not a case: a folder holds one form).
-func ReadUsage(path string) (Counters, error) {
+func ReadUsage(path string) (Usage, error) {
+	files, err := usageFiles(path)
+	if err != nil {
+		return Usage{}, fmt.Errorf("%s: %w: %v", path, ErrNoUsage, err)
+	}
+	total := Usage{ByModel: map[string]Counters{}}
+	found := false
+	byKey := map[string]usageMsg{}
+	for _, f := range files {
+		result, msgs, err := readUsageFile(f, byKey)
+		if err != nil {
+			return Usage{}, fmt.Errorf("%s: %w: %v", f, ErrNoUsage, err)
+		}
+		if result != nil { // the result line is the whole session: its messages are not added again
+			total.add(result.Usage.counters(), result.split(msgs, byKey))
+			found = true
+			for _, k := range msgs {
+				delete(byKey, k)
+			}
+		}
+	}
+	for _, m := range byKey {
+		total.add(m.c, map[string]Counters{m.model: m.c})
+		found = true
+	}
+	if !found {
+		return Usage{}, fmt.Errorf("%s: %w", path, ErrNoUsage)
+	}
+	return total, nil
+}
+
+func (u *Usage) add(c Counters, byModel map[string]Counters) {
+	u.Counters = u.Counters.add(c)
+	for m, v := range byModel {
+		u.ByModel[m] = u.ByModel[m].add(v)
+	}
+}
+
+// usageFiles is path, or the *.jsonl files under it when it is a folder.
+func usageFiles(path string) ([]string, error) {
 	files := []string{path}
-	if err := filepath.WalkDir(path, func(p string, d fs.DirEntry, err error) error {
+	err := filepath.WalkDir(path, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
@@ -45,89 +96,114 @@ func ReadUsage(path string) (Counters, error) {
 			files = append(files, p)
 		}
 		return nil
-	}); err != nil {
-		return Counters{}, fmt.Errorf("%s: %w: %v", path, ErrNoUsage, err)
-	}
-	var total Counters
-	found := false
-	byKey := map[string]Counters{}
-	for _, f := range files {
-		var result *Counters
-		var msgs []string
-		if err := eachLine(f, func(line []byte) {
-			if !bytes.Contains(line, usageKey) {
-				return
-			}
-			var top struct {
-				Type  string         `json:"type"`
-				Usage *usageCounters `json:"usage"`
-			}
-			if json.Unmarshal(line, &top) == nil && top.Type == "result" && top.Usage != nil {
-				c := top.Usage.counters()
-				result = &c
-				return
-			}
-			var l rawLine
-			if json.Unmarshal(line, &l) != nil || l.Type != "assistant" || l.Message.Usage == nil || l.Message.Model == "<synthetic>" {
-				return
-			}
-			u := l.Message.Usage
-			c := Counters{Input: u.Input, CacheCreation: u.CacheCreation, CacheRead: u.CacheRead, Output: u.Output}
-			key := l.Message.ID + "\x00" + l.RequestID
-			if l.Message.ID == "" || l.RequestID == "" {
-				key = fmt.Sprintf("%s\x00%d", f, len(msgs)) // no id to dedupe by: each line stands alone
-			}
-			if _, ok := byKey[key]; !ok {
-				msgs = append(msgs, key)
-			}
-			byKey[key] = byKey[key].max(c)
-		}); err != nil {
-			return Counters{}, fmt.Errorf("%s: %w: %v", f, ErrNoUsage, err)
+	})
+	return files, err
+}
+
+type usageMsg struct {
+	model string
+	c     Counters
+}
+
+// readUsageFile folds f's messages into byKey and returns their keys, and the
+// result line that sums the file up, when it has one.
+func readUsageFile(f string, byKey map[string]usageMsg) (result *runResult, msgs []string, err error) {
+	err = eachLine(f, func(line []byte) {
+		if !bytes.Contains(line, usageKey) {
+			return
 		}
-		if result == nil && len(msgs) == 0 {
-			result = wholeFileResult(f)
+		var top runResult
+		if json.Unmarshal(line, &top) == nil && top.isResult() {
+			result = &top
+			return
 		}
-		if result != nil { // the result line is the whole session: its messages are not added again
-			total, found = total.add(*result), true
-			for _, k := range msgs {
-				delete(byKey, k)
-			}
+		var l rawLine
+		if json.Unmarshal(line, &l) != nil || l.Type != "assistant" || l.Message.Usage == nil || l.Message.Model == "<synthetic>" {
+			return
+		}
+		key := l.Message.ID + "\x00" + l.RequestID
+		if l.Message.ID == "" || l.RequestID == "" {
+			key = fmt.Sprintf("%s\x00%d", f, len(msgs)) // no id to dedupe by: each line stands alone
+		}
+		m, ok := byKey[key]
+		if !ok {
+			msgs = append(msgs, key)
+			m.model = l.Message.Model
+		}
+		m.c = m.c.max(l.Message.Usage.counters())
+		byKey[key] = m
+	})
+	if err == nil && result == nil && len(msgs) == 0 {
+		result = wholeFileResult(f)
+	}
+	return result, msgs, err
+}
+
+// runResult is the line, or the file, a `claude -p` run sums itself up with.
+type runResult struct {
+	Type       string                `json:"type"`
+	Usage      *usageCounters        `json:"usage"`
+	ModelUsage map[string]modelUsage `json:"modelUsage"`
+}
+
+type modelUsage struct {
+	Input         int64 `json:"inputTokens"`
+	CacheCreation int64 `json:"cacheCreationInputTokens"`
+	CacheRead     int64 `json:"cacheReadInputTokens"`
+	Output        int64 `json:"outputTokens"`
+}
+
+func (r runResult) isResult() bool { return r.Type == "result" && r.Usage != nil }
+
+// split is the result's usage by model: the one model of the file's messages,
+// or of modelUsage, or the one whose modelUsage is the usage itself; else what
+// the messages of several models add up to, when that fits the usage. nil
+// when nothing names the model.
+func (r runResult) split(msgs []string, byKey map[string]usageMsg) map[string]Counters {
+	c := r.Usage.counters()
+	byModel := map[string]Counters{}
+	var sum Counters
+	for _, k := range msgs {
+		m := byKey[k]
+		byModel[m.model] = byModel[m.model].add(m.c)
+		sum = sum.add(m.c)
+	}
+	if len(byModel) == 1 {
+		for m := range byModel {
+			return map[string]Counters{m: c}
 		}
 	}
-	for _, c := range byKey {
-		total, found = total.add(c), true
+	for m, u := range r.ModelUsage {
+		same := Counters{Input: u.Input, CacheCreation: u.CacheCreation, CacheRead: u.CacheRead, Output: u.Output}
+		if len(r.ModelUsage) == 1 || same == c.like(same) {
+			return map[string]Counters{m: c}
+		}
 	}
-	if !found {
-		return Counters{}, fmt.Errorf("%s: %w", path, ErrNoUsage)
+	if sum.max(c) != c {
+		return nil
 	}
-	return total, nil
+	return byModel
 }
 
 // wholeFileResult reads f as one JSON value, the form of `claude -p
 // --output-format json` pretty-printed or, with --verbose, an array of events:
-// the object's usage when it is a result, or the last result of the array.
-func wholeFileResult(f string) *Counters {
+// the object when it is a result, or the last result of the array.
+func wholeFileResult(f string) *runResult {
 	b, err := os.ReadFile(f)
 	if err != nil {
 		return nil
 	}
-	type event struct {
-		Type  string         `json:"type"`
-		Usage *usageCounters `json:"usage"`
+	var one runResult
+	if json.Unmarshal(b, &one) == nil && one.isResult() {
+		return &one
 	}
-	var one event
-	if json.Unmarshal(b, &one) == nil && one.Type == "result" && one.Usage != nil {
-		c := one.Usage.counters()
-		return &c
-	}
-	var all []event
+	var all []runResult
 	if json.Unmarshal(b, &all) != nil {
 		return nil
 	}
 	for i := len(all) - 1; i >= 0; i-- {
-		if all[i].Type == "result" && all[i].Usage != nil {
-			c := all[i].Usage.counters()
-			return &c
+		if all[i].isResult() {
+			return &all[i]
 		}
 	}
 	return nil

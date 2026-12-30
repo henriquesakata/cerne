@@ -21,7 +21,7 @@ func cerneBlocks(f store.Feature, stored string) []blockSpan {
 	if _, _, ok := markedSpan(stored); ok { // before "## Custo", whose span would take it
 		blocks = append(blocks, markedSpan)
 	}
-	if _, _, ok := cost.AnchorCounters(stored); ok {
+	if _, ok := cost.AnchorReport(stored); ok {
 		blocks = append(blocks, cost.CustoSpan)
 	}
 	return blocks

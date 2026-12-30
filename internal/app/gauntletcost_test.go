@@ -36,12 +36,12 @@ func measure(t *testing.T, repoDir string, full, criticOnly int) {
 const (
 	noSample = "Gauntlet cost: at least two more agents per delivery (a critic and a blind judge), and it grows with the size of the change. " +
 		"This project's own figure shows here after 3 measured features "
-	fullSample = "Gauntlet cost measured in this project (critic + judge): median 250 weighted tokens per feature, 25% of its cost, over 3 delivered features; " +
-		"light: 250 tokens, 25% (3 features)"
+	fullSample = "Gauntlet cost measured in this project (critic + judge): median 250 weighted tokens per feature, 25% of its cost, over 3 delivered features (flat weights: stamps with no split by model); " +
+		"light: 250 tokens, 25% (3 features, flat weights)"
 	noCriticSample = "Gauntlet cost: at least one more agent per delivery (a critic), and it grows with the size of the change. " +
 		"This project's own figure shows here after 3 measured features "
 	seeAbove   = "what the Gauntlet costs is on the line above"
-	onlySample = "Gauntlet cost measured in this project, on cards with the critic only: median 100 weighted tokens per feature, 10% of its cost, over 3 delivered features"
+	onlySample = "Gauntlet cost measured in this project, on cards with the critic only: median 100 weighted tokens per feature, 10% of its cost, over 3 delivered features (flat weights: stamps with no split by model)"
 )
 
 // clonedProject is a project directory whose backend clone is on disk, empty.
@@ -75,7 +75,7 @@ func TestProjectGauntletCostText(t *testing.T) {
 		{"two", 2, 0, noSample + "(2 of 3 so far)"},
 		{"two and one critic only", 2, 1, noSample + "(2 of 3 so far; 1 of 3 with the critic only)"},
 		{"three", 3, 0, fullSample},
-		{"three of each", 3, 3, fullSample + "; cards with the critic only: median 100 weighted tokens per feature, 10% of its cost, over 3 delivered features"},
+		{"three of each", 3, 3, fullSample + "; cards with the critic only: median 100 weighted tokens per feature, 10% of its cost, over 3 delivered features (flat weights: stamps with no split by model)"},
 		{"critic only is enough", 1, 3, onlySample + ". The cost with critic and judge is not measured here yet (1 of 3 features)"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

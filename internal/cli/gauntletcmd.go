@@ -20,6 +20,7 @@ import (
 	"github.com/henriquesakata/cerne/internal/domain"
 	"github.com/henriquesakata/cerne/internal/gauntlet"
 	"github.com/henriquesakata/cerne/internal/lint"
+	"github.com/henriquesakata/cerne/internal/models"
 	"github.com/henriquesakata/cerne/internal/store"
 )
 
@@ -722,7 +723,9 @@ func usageRows(paths []string) ([]gauntlet.UsageRow, error) {
 		if err != nil {
 			return nil, err
 		}
-		rows = append(rows, gauntlet.UsageRow{Weighted: cost.Weighted(c), Input: c.Input, CacheCreation: c.CacheCreation, CacheRead: c.CacheRead, Output: c.Output})
+		pricer := app.NewPricer()
+		weighted := pricer.Sum(c.Counters, c.ByModel)
+		rows = append(rows, gauntlet.UsageRow{Weighted: weighted, Weights: ratesOf(pricer, c), Input: c.Input, CacheCreation: c.CacheCreation, CacheRead: c.CacheRead, Output: c.Output})
 	}
 	return rows, nil
 }
@@ -740,6 +743,7 @@ func newGauntletUsageCmd() *cobra.Command {
 		Args: cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			type row struct {
+				Weights       []models.ModelWeights `json:"model_weights"`
 				Path          string  `json:"path"`
 				Weighted      float64 `json:"weighted"`
 				Input         int64   `json:"input"`
@@ -753,7 +757,9 @@ func newGauntletUsageCmd() *cobra.Command {
 				if err != nil {
 					return err
 				}
-				rows = append(rows, row{p, cost.Weighted(c), c.Input, c.CacheCreation, c.CacheRead, c.Output})
+				pricer := app.NewPricer()
+				weighted := pricer.Sum(c.Counters, c.ByModel)
+				rows = append(rows, row{pricer.Weights(), p, weighted, c.Input, c.CacheCreation, c.CacheRead, c.Output})
 			}
 			w := cmd.OutOrStdout()
 			if asJSON {
@@ -762,7 +768,11 @@ func newGauntletUsageCmd() *cobra.Command {
 				return enc.Encode(rows)
 			}
 			for _, r := range rows {
-				fmt.Fprintf(w, "%s  weighted=%s input=%d cache_write=%d cache_read=%d output=%d\n", r.Path, gauntlet.FormatWeighted(r.Weighted, doclang.EN), r.Input, r.CacheCreation, r.CacheRead, r.Output)
+				note := ""
+				if old := flatModels(r.Weights); len(old) > 0 {
+					note = " (flat weights for " + strings.Join(old, ", ") + ": no price in the model catalog)"
+				}
+				fmt.Fprintf(w, "%s  weighted=%s input=%d cache_write=%d cache_read=%d output=%d%s\n", r.Path, gauntlet.FormatWeighted(r.Weighted, doclang.EN), r.Input, r.CacheCreation, r.CacheRead, r.Output, note)
 			}
 			return nil
 		},
@@ -954,4 +964,28 @@ func runGauntletLog(cmd *cobra.Command, dir, id string, asJSON bool) error {
 		fmt.Fprintf(w, "Round %d: %s\n", r.N, cmp.Or(r.Outcome, "unread"))
 	}
 	return nil
+}
+
+// ratesOf are the rates c's weighted sum applied: each model's and, for what
+// no model is named for, the flat ones.
+func ratesOf(p *cost.Pricer, c cost.Usage) []models.Weights {
+	var out []models.Weights
+	for _, w := range p.Weights() {
+		out = append(out, w.Weights)
+	}
+	if !p.Covers(c.Counters, c.ByModel) {
+		out = append(out, models.OldWeights())
+	}
+	return out
+}
+
+// flatModels names the models weighed by the flat weights.
+func flatModels(weights []models.ModelWeights) []string {
+	var out []string
+	for _, w := range weights {
+		if w.Old {
+			out = append(out, w.Model)
+		}
+	}
+	return out
 }

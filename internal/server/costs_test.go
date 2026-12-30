@@ -166,8 +166,8 @@ func TestCostsAggregates(t *testing.T) {
 	if r.Mean != 475 || r.Median != 400 {
 		t.Errorf("mean, median = %v, %v; want 475, 400", r.Mean, r.Median)
 	}
-	if want := map[string]float64{"input": 1, "cache_creation": 1.25, "cache_read": 0.1, "output": 5}; !mapsEqual(r.Weights, want) {
-		t.Errorf("weights = %v, want %v", r.Weights, want)
+	if len(r.ModelWeights) == 0 || r.ModelWeights[0].Output <= 0 { // F-0776 crit. 7
+		t.Errorf("model weights = %+v", r.ModelWeights)
 	}
 	if len(r.Weeks) != 2 || r.Weeks[0].Week != "2026-W40" || r.Weeks[0].N != 3 || r.Weeks[0].Median != 200 || r.Weeks[0].Mean != 300 ||
 		r.Weeks[1].Week != "2026-W42" || r.Weeks[1].N != 1 || r.Weeks[1].Median != 1000 {

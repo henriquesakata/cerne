@@ -234,12 +234,7 @@ type rawLine struct {
 		ID      string          `json:"id"`
 		Model   string          `json:"model"`
 		Content json.RawMessage `json:"content"` // only searched for tool_use / tool_result (F-0528)
-		Usage   *struct {
-			Input         int64 `json:"input_tokens"`
-			CacheCreation int64 `json:"cache_creation_input_tokens"`
-			CacheRead     int64 `json:"cache_read_input_tokens"`
-			Output        int64 `json:"output_tokens"`
-		} `json:"usage"`
+		Usage   *usageCounters  `json:"usage"`
 	} `json:"message"`
 }
 
@@ -316,7 +311,7 @@ func (s *fileScan) add(line []byte, sess, rel string) {
 	}
 	u := l.Message.Usage
 	e := event{Type: tickAssistant, Agent: l.AgentID, Model: l.Message.Model, Effort: l.Effort, Sidechain: l.IsSidechain,
-		C: Counters{Input: u.Input, CacheCreation: u.CacheCreation, CacheRead: u.CacheRead, Output: u.Output}}
+		C: u.counters()}
 	e.TS, _ = time.Parse(time.RFC3339Nano, l.Timestamp)
 	if l.Message.ID != "" && l.RequestID != "" {
 		e.Key = l.Message.ID + "\x00" + l.RequestID

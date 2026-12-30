@@ -70,7 +70,7 @@ func gauntletAdvices(repoDir, projDir, id string) []ApproveAdvice {
 	if notApplicable && level != "padrão" && level != "avançado" {
 		return nil
 	}
-	st, err := cost.GauntletCostStats(repoDir)
+	st, err := cost.GauntletCostStats(repoDir, NewPricer())
 	measured := err == nil
 	if !measured {
 		st = cost.GauntletStats{Unread: true} // no number from a failed read

@@ -16,6 +16,7 @@ import (
 	"github.com/henriquesakata/cerne/internal/domain"
 	"github.com/henriquesakata/cerne/internal/gauntlet"
 	"github.com/henriquesakata/cerne/internal/lint"
+	"github.com/henriquesakata/cerne/internal/models"
 	"github.com/henriquesakata/cerne/internal/restmpl"
 	"github.com/henriquesakata/cerne/internal/stats"
 	"github.com/henriquesakata/cerne/internal/store"
@@ -48,10 +49,13 @@ type CostFeature struct {
 	WeightedByRole   map[string]float64       `json:"weighted_by_role"`   // no role breakdown: all of it "unknown"
 	WeightedByModel  map[string]float64       `json:"weighted_by_model"`  // no model breakdown: all of it "unknown"
 	WeightedByEffort map[string]float64       `json:"weighted_by_effort"` // no effort breakdown: all of it "unknown"
-	GauntletShare    *float64                 `json:"gauntlet_share"`     // critic + judge over the whole; null with no role breakdown
-	HasGauntlet      bool                     `json:"has_gauntlet"`
-	Rounds           int                      `json:"rounds"`
-	Defeats          int                      `json:"defeats"`
+	// OldSum names the breakdowns the stamp does not split by model, so they
+	// keep the flat weights: "roles", "efforts", "unattributed" (F-0776).
+	OldSum        []string `json:"old_sum,omitempty"`
+	GauntletShare *float64 `json:"gauntlet_share"` // critic + judge over the whole; null with no role breakdown
+	HasGauntlet   bool     `json:"has_gauntlet"`
+	Rounds        int      `json:"rounds"`
+	Defeats       int      `json:"defeats"`
 	// Efforts: the measured efforts, heaviest first; with none measured, the
 	// one the result's Agente line declares (F-0279); else empty.
 	Efforts      []string            `json:"efforts"`
@@ -152,20 +156,24 @@ const topTools = 10
 
 // CostsReport is the costs screen (F-0391).
 type CostsReport struct {
-	Since      string               `json:"since"`
-	Until      string               `json:"until"`
-	Weights    map[string]float64   `json:"weights"`
-	Mean       float64              `json:"mean"`
-	Median     float64              `json:"median"`
-	Features   []CostFeature        `json:"features"`
-	Weeks      []CostWeek           `json:"weeks"`
-	Roles      map[string]float64   `json:"roles"`
-	Markers    []stats.MarkerReport `json:"markers"`
-	MinSample  int                  `json:"min_sample"`
-	GuardLevel float64              `json:"guard_level"`
-	Coverage   CostCoverage         `json:"coverage"`
-	Options    CostOptions          `json:"options"`
-	Tools      CostsTools           `json:"tools"` // F-0685: the top tools of the filtered cards
+	Since string `json:"since"`
+	Until string `json:"until"`
+	// ModelWeights are the weights of the models of the listed cards (F-0776).
+	ModelWeights []models.ModelWeights `json:"model_weights"`
+	// RolesOldSum: a listed card has no role split by model, so every role
+	// part of the list is by the flat weights.
+	RolesOldSum bool                 `json:"roles_old_sum,omitempty"`
+	Mean        float64              `json:"mean"`
+	Median      float64              `json:"median"`
+	Features    []CostFeature        `json:"features"`
+	Weeks       []CostWeek           `json:"weeks"`
+	Roles       map[string]float64   `json:"roles"`
+	Markers     []stats.MarkerReport `json:"markers"`
+	MinSample   int                  `json:"min_sample"`
+	GuardLevel  float64              `json:"guard_level"`
+	Coverage    CostCoverage         `json:"coverage"`
+	Options     CostOptions          `json:"options"`
+	Tools       CostsTools           `json:"tools"` // F-0685: the top tools of the filtered cards
 	// CacheRateMedian: the median rate of the filtered cards that have one (F-0686); null with none.
 	CacheRateMedian *float64 `json:"cache_rate_median"`
 	// The median of the critic's majors per level and per component over the
@@ -205,6 +213,9 @@ type CostDetail struct {
 	// WeightedUnattributed: what the card's sessions spent outside any binding,
 	// by the card's own weights (F-0705); never part of Weighted.
 	WeightedUnattributed float64 `json:"weighted_unattributed"`
+	// The weights the card's sums applied, and its total by token type (F-0776).
+	ModelWeights   []models.ModelWeights `json:"model_weights"`
+	WeightedByType map[string]float64    `json:"weighted_by_type"`
 }
 
 // CostRework is stats.Rework as the detail's JSON (F-0691).
@@ -246,12 +257,13 @@ func Costs(repoDir string, q CostsQuery, now time.Time) (CostsReport, error) {
 			epic[f.Parent] = true
 		}
 	}
-	rep := CostsReport{Since: q.Since.Format(time.DateOnly), Until: q.Until.Format(time.DateOnly), Weights: hubWeights(),
+	rep := CostsReport{Since: q.Since.Format(time.DateOnly), Until: q.Until.Format(time.DateOnly),
 		Features: []CostFeature{}, Weeks: []CostWeek{}, Roles: map[string]float64{}, Markers: []stats.MarkerReport{}, Unstamped: []CostUnstamped{}}
 	ids, completed := completions(events)
 	// a card whose critic event is malformed reads as "no record" (F-0688)
 	passes, _ := criticPassesByID(events)
 	var all []CostFeature
+	p := NewPricer()
 	toolsOf := map[string]*cost.ToolUse{} // each stamped card's measure, nil when it has none
 	for _, id := range ids {
 		at := completed[id]
@@ -264,7 +276,7 @@ func Costs(repoDir string, q CostsQuery, now time.Time) (CostsReport, error) {
 			rep.Coverage.Epics++
 			continue
 		}
-		d, ok, err := readCost(repoDir, f, at)
+		d, ok, err := readCost(repoDir, f, at, p)
 		if err != nil {
 			return CostsReport{}, err
 		}
@@ -293,19 +305,8 @@ func Costs(repoDir string, q CostsQuery, now time.Time) (CostsReport, error) {
 			rep.Features = append(rep.Features, f)
 		}
 	}
-	rep.Coverage.Matched = len(rep.Features)
 	rep.Tools = periodTools(rep.Features, toolsOf)
-	var costs []float64
-	for _, f := range rep.Features {
-		costs = append(costs, f.Weighted)
-		for role, v := range f.WeightedByRole {
-			rep.Roles[role] += v
-		}
-	}
-	rep.Mean, rep.Median = mean(costs), stats.Median(costs)
-	rep.CacheRateMedian = medianRate(rep.Features)
-	rep.CriticByLevel, rep.CriticByComponent = criticCuts(rep.Features, byID)
-	rep.Weeks = costWeeks(rep.Features)
+	rep.summarize(byID)
 	process, err := ProcessPerf(repoDir, now)
 	if err != nil {
 		return CostsReport{}, err
@@ -317,6 +318,23 @@ func Costs(repoDir string, q CostsQuery, now time.Time) (CostsReport, error) {
 		}
 	}
 	return rep, nil
+}
+
+// summarize fills what the report says of its matched features.
+func (r *CostsReport) summarize(feats map[string]store.Feature) {
+	r.Coverage.Matched = len(r.Features)
+	r.ModelWeights, r.RolesOldSum = listWeights(r.Features)
+	var costs []float64
+	for _, f := range r.Features {
+		costs = append(costs, f.Weighted)
+		for role, v := range f.WeightedByRole {
+			r.Roles[role] += v
+		}
+	}
+	r.Mean, r.Median = mean(costs), stats.Median(costs)
+	r.CacheRateMedian = medianRate(r.Features)
+	r.CriticByLevel, r.CriticByComponent = criticCuts(r.Features, feats)
+	r.Weeks = costWeeks(r.Features)
 }
 
 // periodTools sums the tools of fs from the anchors already read — no
@@ -388,7 +406,7 @@ func featureCostIn(repoDir, id string, facts eventFacts) (CostDetail, error) {
 	if err != nil {
 		return CostDetail{}, err
 	}
-	d, ok, err := readCost(repoDir, f, facts.completed[id])
+	d, ok, err := readCost(repoDir, f, facts.completed[id], NewPricer())
 	if err != nil {
 		return CostDetail{}, err
 	}
@@ -465,7 +483,7 @@ func criticOf(ps []gauntlet.CriticPass) *CostCritic {
 // (measured, else the result's declared one), the result's Gauntlet record and
 // the vendors its models name.
 // false with no anchor or an all-zero one (the process panel's no_cost).
-func readCost(repoDir string, f store.Feature, at time.Time) (CostDetail, bool, error) {
+func readCost(repoDir string, f store.Feature, at time.Time, p *cost.Pricer) (CostDetail, bool, error) {
 	body, err := os.ReadFile(FeatureDocPath(repoDir, f.ID, "result.md"))
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return CostDetail{}, false, fmt.Errorf("costs: read the result of %s: %w", f.ID, err)
@@ -480,24 +498,15 @@ func readCost(repoDir string, f store.Feature, at time.Time) (CostDetail, bool, 
 	}
 	level, _ := doccheck.SpecLevel(spec)
 	has, defeats := lint.GauntletRounds(body)
-	d := CostDetail{Report: r, RoundList: lint.GauntletRoundList(body), WeightedUnattributed: weigh(r.Unattributed)}
+	d := CostDetail{Report: r, RoundList: lint.GauntletRoundList(body)}
 	d.CostFeature = CostFeature{ID: f.ID, Title: f.Title, Level: level, State: f.State, CompletedAt: at,
-		Weighted: weigh(r.Counters), Tokens: r.Counters, ByRole: r.ByRole, ByModel: r.ByModel, ByEffort: r.ByEffort,
-		WeightedByEffort: map[string]float64{},
-		CacheRate:        cacheRate(r.Counters), HasGauntlet: has, Rounds: len(d.RoundList), Defeats: defeats, Efforts: []string{}, ModelEfforts: r.ModelEfforts, EffortSource: "unknown", Time: r.Timing}
+		Tokens: r.Counters, ByRole: r.ByRole, ByModel: r.ByModel, ByEffort: r.ByEffort,
+		CacheRate: cacheRate(r.Counters), HasGauntlet: has, Rounds: len(d.RoundList), Defeats: defeats, Efforts: []string{}, ModelEfforts: r.ModelEfforts, EffortSource: "unknown", Time: r.Timing}
 	if fr := r.Friction; fr != nil {
 		n := fr.Prompts + fr.Interrupts
 		d.Interventions = &n
 	}
-	for e, c := range r.ByEffort {
-		d.WeightedByEffort[e] = weigh(c)
-		if e != "unknown" {
-			d.Efforts = append(d.Efforts, e)
-		}
-	}
-	if len(r.ByEffort) == 0 {
-		d.WeightedByEffort["unknown"] = d.Weighted
-	}
+	weighCard(&d, p)
 	slices.SortFunc(d.Efforts, func(a, b string) int {
 		if c := cmp.Compare(d.WeightedByEffort[b], d.WeightedByEffort[a]); c != 0 {
 			return c
@@ -509,11 +518,6 @@ func readCost(repoDir string, f store.Feature, at time.Time) (CostDetail, bool, 
 	} else if e := restmpl.DeclaredEffort(body); e != "" {
 		d.Efforts, d.EffortSource = []string{e}, "declared"
 	}
-	d.WeightedByRole, d.WeightedByModel = weighedBy(r.ByRole, d.Weighted), weighedBy(r.ByModel, d.Weighted)
-	if len(r.ByRole) > 0 {
-		share := (d.WeightedByRole["critic"] + d.WeightedByRole["judge"]) / d.Weighted
-		d.GauntletShare = &share
-	}
 	// The vendor is the cost's: only the models that spent these tokens.
 	vendors := map[string]bool{}
 	for m := range r.ByModel {
@@ -523,6 +527,65 @@ func readCost(repoDir string, f store.Feature, at time.Time) (CostDetail, bool, 
 	d.Vendors = slices.Sorted(maps.Keys(vendors))
 	d.CacheRateByModel, d.CacheRateByRole = rates(r.ByModel), rates(r.ByRole)
 	return d, true, nil
+}
+
+// weighCard fills every weighted number of a card from its stamp (F-0776).
+func weighCard(d *CostDetail, p *cost.Pricer) {
+	r := d.Report
+	d.Weighted, d.WeightedByModel = p.Sum(r.Counters, r.ByModel), p.ByModel(r.Counters, r.ByModel)
+	d.WeightedByType = p.ByType(r.Counters, r.ByModel)
+	var old bool
+	if d.WeightedByRole, old = weighParts(p, r.ByRole, r.ByRoleModel); old {
+		d.OldSum = append(d.OldSum, oldRoles)
+	}
+	if d.WeightedByEffort, old = weighParts(p, r.ByEffort, r.ByEffortModel); old {
+		d.OldSum = append(d.OldSum, oldEfforts)
+	}
+	for e := range r.ByEffort {
+		if e != "unknown" {
+			d.Efforts = append(d.Efforts, e)
+		}
+	}
+	d.WeightedUnattributed = p.Sum(r.Unattributed, r.UnattributedByModel)
+	if !p.Covers(r.Unattributed, r.UnattributedByModel) {
+		d.WeightedUnattributed = cost.OldWeighted(r.Unattributed)
+		d.OldSum = append(d.OldSum, oldUnattributed)
+	}
+	if len(r.ByRole) > 0 {
+		// critic and judge over the sum of the role parts: one unit on both sides.
+		var whole float64
+		for _, role := range slices.Sorted(maps.Keys(d.WeightedByRole)) {
+			whole += d.WeightedByRole[role]
+		}
+		share := (d.WeightedByRole["critic"] + d.WeightedByRole["judge"]) / whole
+		d.GauntletShare = &share
+	} else {
+		d.WeightedByRole = map[string]float64{"unknown": d.Weighted}
+	}
+	if len(r.ByEffort) == 0 {
+		d.WeightedByEffort["unknown"] = d.Weighted
+	}
+	d.ModelWeights = p.Weights()
+}
+
+// listWeights are the weights of the models of fs; when a card of fs has its
+// roles by the flat weights, every card's are, so the list's role sums and
+// charts hold one unit.
+func listWeights(fs []CostFeature) ([]models.ModelWeights, bool) {
+	p, oldRoleSum := NewPricer(), false
+	for _, f := range fs {
+		p.Sum(f.Tokens, f.ByModel)
+		oldRoleSum = oldRoleSum || slices.Contains(f.OldSum, oldRoles)
+	}
+	for _, f := range fs {
+		if !oldRoleSum || len(f.ByRole) == 0 {
+			continue
+		}
+		for role, c := range f.ByRole {
+			f.WeightedByRole[role] = cost.OldWeighted(c)
+		}
+	}
+	return p.Weights(), oldRoleSum
 }
 
 // matches reports whether f passes q's filters.
@@ -632,13 +695,6 @@ func modelVendor(model string) string {
 	return ""
 }
 
-// hubWeights names the weights stats.Weighted applies, read from it — one
-// unit of each counter — so the screen never restates them.
-func hubWeights() map[string]float64 {
-	return map[string]float64{"input": stats.Weighted([4]int64{1, 0, 0, 0}), "cache_creation": stats.Weighted([4]int64{0, 1, 0, 0}),
-		"cache_read": stats.Weighted([4]int64{0, 0, 1, 0}), "output": stats.Weighted([4]int64{0, 0, 0, 1})}
-}
-
 // cacheRate is cache_read over input + cache_creation + cache_read (F-0686);
 // output is not input and stays out. nil with nothing in: not measurable, never 0.
 func cacheRate(c cost.Counters) *float64 {
@@ -671,23 +727,6 @@ func medianRate(fs []CostFeature) *float64 {
 	}
 	m := stats.Median(v)
 	return &m
-}
-
-// weighedBy is each part's weighted cost; with no breakdown the whole is
-// "unknown".
-func weighedBy(parts map[string]cost.Counters, whole float64) map[string]float64 {
-	out := make(map[string]float64, len(parts))
-	for k, c := range parts {
-		out[k] = weigh(c)
-	}
-	if len(parts) == 0 {
-		out["unknown"] = whole
-	}
-	return out
-}
-
-func weigh(c cost.Counters) float64 {
-	return stats.Weighted([4]int64{c.Input, c.CacheCreation, c.CacheRead, c.Output})
 }
 
 func mean(v []float64) float64 {

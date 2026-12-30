@@ -31,6 +31,9 @@ type FeatureRoles struct {
 	Critic Counters            `json:"critic"`
 	Judge  Counters            `json:"judge"`
 	Agents []AgentRole         `json:"agents"`
+	// The split of Critic and Judge by model (F-0776).
+	CriticByModel map[string]Counters `json:"critic_by_model,omitempty"`
+	JudgeByModel  map[string]Counters `json:"judge_by_model,omitempty"`
 	// NeedsAnchor: the anchor lacks the roles (else only binds are missing).
 	NeedsAnchor bool `json:"needs_anchor"`
 }
@@ -71,10 +74,34 @@ type agentGroup struct {
 	cited    []string // the feature ids its first prompt cites
 	entities map[string]bool
 	c        Counters // the messages some binding governs
+	byModel  map[string]Counters
 	first    time.Time
 	bound    bool // a bind already gives it its critic or judge role
 	skip     bool // a bind gives it another role: never touched
 	partial  bool // some messages are ungoverned or after the entity closed
+}
+
+func (g *agentGroup) add(m msg) {
+	g.c = g.c.add(m.c)
+	if g.byModel == nil {
+		g.byModel = map[string]Counters{}
+	}
+	g.byModel[m.model] = g.byModel[m.model].add(m.c)
+}
+
+// add counts subagent g on the feature, under the critic or the judge.
+func (f *FeatureRoles) add(g *agentGroup) {
+	into, split := &f.Critic, &f.CriticByModel
+	if g.class != "critic" {
+		into, split = &f.Judge, &f.JudgeByModel
+	}
+	*into = into.add(g.c)
+	if *split == nil {
+		*split = map[string]Counters{}
+	}
+	for m, c := range g.byModel {
+		(*split)[m] = (*split)[m].add(c)
+	}
 }
 
 // BackfillRoles classifies the subagents of the ledger's Claude Code sessions
@@ -149,7 +176,7 @@ func BackfillRoles(in Inputs, since time.Time) (Backfill, error) {
 				}
 			}
 			g.entities[att.res.resolve(b.Entity)] = true
-			g.c = g.c.add(m.c)
+			g.add(m)
 		}
 	}
 	keys := make([]agentKey, 0, len(groups))
@@ -208,11 +235,7 @@ func BackfillRoles(in Inputs, since time.Time) (Backfill, error) {
 				byFeature[ents[0]] = f
 			}
 			f.Agents = append(f.Agents, ar)
-			if g.class == "critic" {
-				f.Critic = f.Critic.add(g.c)
-			} else {
-				f.Judge = f.Judge.add(g.c)
-			}
+			f.add(g)
 			if g.partial {
 				out.Partial = append(out.Partial, ar)
 			}
@@ -265,6 +288,7 @@ func mergeRoles(a share, critic, judge Counters) (map[string]Counters, bool) {
 	if roles == nil {
 		roles = map[string]Counters{}
 	}
+	critic, judge = critic.like(a.Counters), judge.like(a.Counters)
 	moved := critic.add(judge)
 	for _, from := range []string{"other", "unknown"} {
 		if old, ok := roles[from]; ok {
@@ -365,7 +389,7 @@ func BackfillEffort(in Inputs) (EffortBackfill, error) {
 			out.HasEffort = append(out.HasEffort, f.ID)
 		case s == nil || s.Messages == 0 || slices.Contains(proj.FromStamp, f.ID): // pruned since the stamp: the anchor is all there is
 			out.NoTranscript = append(out.NoTranscript, f.ID)
-		case s.Counters != a.Counters:
+		case s.Counters.like(a.Counters) != a.Counters:
 			out.Drifted = append(out.Drifted, f.ID)
 		case len(s.ByEffort) == 0:
 			out.Unmeasured = append(out.Unmeasured, f.ID)
@@ -374,10 +398,23 @@ func BackfillEffort(in Inputs) (EffortBackfill, error) {
 			unknownShare(byEffort, s.Counters) // lines from before Claude Code recorded the effort
 			split := addSplit(nil, s.ByEffortModel)
 			unknownSplit(byEffort, split, s.ByModel)
+			asStamped(byEffort, split, a.Counters)
 			out.Features = append(out.Features, FeatureEffort{ID: f.ID, State: f.State, ByEffort: byEffort, ModelEfforts: s.ModelEfforts, ByEffortModel: split})
 		}
 	}
 	return out, nil
+}
+
+// asStamped counts the recomputed efforts as the anchor's total does.
+func asStamped(byEffort map[string]Counters, split map[string]map[string]Counters, total Counters) {
+	for e, c := range byEffort {
+		byEffort[e] = c.like(total)
+	}
+	for _, models := range split {
+		for m, c := range models {
+			models[m] = c.like(total)
+		}
+	}
 }
 
 // ErrBackfillEffortMismatch: the efforts do not partition the anchor's total.

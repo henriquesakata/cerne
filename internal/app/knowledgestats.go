@@ -129,8 +129,8 @@ func KnowledgeStats(repoDir string, since, now time.Time) (KnowledgeReport, erro
 			newest(answers, ev)
 		}
 	}
-	bodies := map[string][]byte{}
-	samples, _, err := samplesFrom(repoDir, events, feats, bodies)
+	bodies, pricer := map[string][]byte{}, NewPricer()
+	samples, _, err := samplesFrom(repoDir, events, feats, bodies, pricer)
 	if err != nil {
 		return rep, err
 	}
@@ -183,7 +183,7 @@ func KnowledgeStats(repoDir string, since, now time.Time) (KnowledgeReport, erro
 			rounds := len(lint.GauntletRoundList(bodies[s.ID]))
 			o.GauntletRounds, o.GauntletLosses = &rounds, &losses
 		}
-		cost, stamped, err := readCost(repoDir, f, s.CompletedAt)
+		cost, stamped, err := readCost(repoDir, f, s.CompletedAt, pricer)
 		if err != nil {
 			return rep, err
 		}

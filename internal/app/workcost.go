@@ -38,11 +38,14 @@ func measureWorkCost(repoDir, id string, now time.Time) store.WorkCost {
 		return store.WorkCost{MeasuredAt: now, Unmeasured: reason}
 	}
 	c := store.WorkCost{
-		Input: r.Counters.Input, CacheCreation: r.Counters.CacheCreation, CacheRead: r.Counters.CacheRead, Output: r.Counters.Output,
-		Weighted: cost.Weighted(r.Counters), ByModel: map[string]float64{}, MeasuredAt: now,
+		Input: r.Counters.Input, CacheCreation: r.Counters.CacheCreation, CacheRead: r.Counters.CacheRead, Output: r.Counters.Output, CacheCreation1h: r.Counters.CacheCreation1h,
+		ByModel: map[string]float64{}, TokensByModel: map[string]store.TokenCounters{}, MeasuredAt: now,
 	}
+	p := NewPricer()
+	c.Weighted = p.Sum(r.Counters, r.ByModel)
 	for m, mc := range r.ByModel {
-		c.ByModel[m] = cost.Weighted(mc)
+		c.ByModel[m] = p.Weigh(m, mc)
+		c.TokensByModel[m] = store.TokenCounters(mc)
 	}
 	if t := r.Timing; t != nil {
 		s := t.ActiveSeconds // B-0120: main thread plus subagents, the same base as the tokens
@@ -69,4 +72,19 @@ func workCostLine(c store.WorkCost) string {
 		active = cost.FormatDuration(*c.ActiveSeconds) + " active"
 	}
 	return fmt.Sprintf("cost recorded: %d tokens (%.0f weighted), %s", tokens, c.Weighted, active)
+}
+
+// workWeighted is a recorded work cost as it reads today: summed again from
+// its split by model, or the stored number, which is by the flat weights (old)
+// — a work closed before F-0776 has no split.
+func workWeighted(p *cost.Pricer, c *store.WorkCost) (total float64, byModel map[string]float64, old bool) {
+	if len(c.TokensByModel) == 0 {
+		return c.Weighted, c.ByModel, c.Unmeasured == ""
+	}
+	split := make(map[string]cost.Counters, len(c.TokensByModel))
+	for m, t := range c.TokensByModel {
+		split[m] = cost.Counters(t)
+	}
+	all := cost.Counters{Input: c.Input, CacheCreation: c.CacheCreation, CacheRead: c.CacheRead, Output: c.Output, CacheCreation1h: c.CacheCreation1h}
+	return p.Sum(all, split), p.ByModel(all, split), false
 }

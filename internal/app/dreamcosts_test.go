@@ -45,7 +45,7 @@ func TestWorkCosts_MarksTheDreamingPassesAndListsTheAPIOnes(t *testing.T) {
 	if marks["W-0001"] != "notes" || marks["W-0002"] != "" {
 		t.Errorf("marks = %v", marks)
 	}
-	want := cost.Weighted(cost.Counters{Input: 100, Output: 10})
+	want := cost.OldWeighted(cost.Counters{Input: 100, Output: 10})
 	if len(api) != 2 || api[0].Unmeasured != "no usage" || api[1].Weighted != want || api[1].Tokens != 110 || api[1].Dream != "sessions" || api[1].WeightedByModel["m-1"] != want {
 		t.Fatalf("API rows = %+v", api)
 	}

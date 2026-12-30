@@ -1,6 +1,7 @@
 package models
 
 import (
+	"fmt"
 	"regexp"
 	"strings"
 )
@@ -27,6 +28,16 @@ var idSuffix = regexp.MustCompile(`(\[[^\]]*\]|-\d{8})+$`)
 // stays whole, so 5 and 5-5 never meet.
 func sameModel(id string) string {
 	return strings.ReplaceAll(idSuffix.ReplaceAllString(strings.ToLower(id), ""), ".", "-")
+}
+
+// String reads the rates in one line.
+func (w Weights) String() string {
+	long := ""
+	if w.CacheCreation1h != 0 && w.CacheCreation1h != w.CacheCreation {
+		long = fmt.Sprintf(" (1 hour %g)", w.CacheCreation1h)
+	}
+	return fmt.Sprintf("input %g · cache write %g%s · cache read %g · output %g",
+		w.Input, w.CacheCreation, long, w.CacheRead, w.Output)
 }
 
 // WeightsOf returns model's weights: the entry with that id, else the one

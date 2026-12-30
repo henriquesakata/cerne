@@ -19,6 +19,7 @@ type gauntletSample struct {
 	Needed   int      `json:"needed"`
 	Share    *float64 `json:"share,omitempty"`  // only with enough features
 	Tokens   *float64 `json:"tokens,omitempty"` // only with enough features
+	OldSum   bool     `json:"old_sum,omitempty"`
 }
 
 func gauntletSampleOf(s cost.GauntletSample, unread bool) gauntletSample {
@@ -27,7 +28,7 @@ func gauntletSampleOf(s cost.GauntletSample, unread bool) gauntletSample {
 		out.Features = &s.Features
 	}
 	if s.Enough {
-		out.Share, out.Tokens = &s.MedianShare, &s.MedianTokens
+		out.Share, out.Tokens, out.OldSum = &s.MedianShare, &s.MedianTokens, s.OldSum
 	}
 	return out
 }
@@ -68,7 +69,7 @@ func projectGauntletStats(projDir string) cost.GauntletStats {
 	if err != nil {
 		return cost.GauntletStats{Unread: true}
 	}
-	st, _ := cost.GauntletCostStats(repoDir) // a failed read is Unread
+	st, _ := cost.GauntletCostStats(repoDir, NewPricer()) // a failed read is Unread
 	return st
 }
 
@@ -86,7 +87,11 @@ func gauntletCostText(st cost.GauntletStats) string {
 	b.WriteString("Gauntlet cost measured in this project (critic + judge): " + medianCost(st.GauntletSample))
 	for _, level := range []string{"leve", "padrão", "avançado"} {
 		if s := st.ByLevel[level]; s.Enough {
-			fmt.Fprintf(&b, "; %s: %s tokens, %s (%d features)", levelEN[level], stats.Tokens(s.MedianTokens), percent(s.MedianShare), s.Features)
+			old := ""
+			if s.OldSum {
+				old = ", flat weights"
+			}
+			fmt.Fprintf(&b, "; %s: %s tokens, %s (%d features%s)", levelEN[level], stats.Tokens(s.MedianTokens), percent(s.MedianShare), s.Features, old)
 		}
 	}
 	if st.CriticOnly.Enough {
@@ -113,8 +118,12 @@ func criticOnlyCost(s cost.GauntletSample) string {
 }
 
 func medianCost(s cost.GauntletSample) string {
-	return fmt.Sprintf("median %s weighted tokens per feature, %s of its cost, over %d delivered features",
+	text := fmt.Sprintf("median %s weighted tokens per feature, %s of its cost, over %d delivered features",
 		stats.Tokens(s.MedianTokens), percent(s.MedianShare), s.Features)
+	if s.OldSum {
+		text += " (flat weights: stamps with no split by model)"
+	}
+	return text
 }
 
 // noSampleCost is what to expect before there is a sample, of a delivery that

@@ -2,6 +2,7 @@ package cost
 
 import (
 	"cmp"
+	"maps"
 	"slices"
 
 	"github.com/henriquesakata/cerne/internal/models"
@@ -40,18 +41,57 @@ func (p *Pricer) Weigh(model string, c Counters) float64 { return weigh(p.of(mod
 func OldWeighted(c Counters) float64 { return weigh(models.OldWeights(), c) }
 
 func weigh(w models.Weights, c Counters) float64 {
-	return w.Sum(c.Input, c.CacheCreation, 0, c.CacheRead, c.Output)
+	return w.Sum(c.Input, c.CacheCreation, c.CacheCreation1h, c.CacheRead, c.Output)
+}
+
+// unsplit is the model key of the tokens no split by model covers.
+const unsplit = "unknown"
+
+// ByModel is each model's weighted part of total; what byModel does not cover
+// is "unknown", by the flat weights.
+func (p *Pricer) ByModel(total Counters, byModel map[string]Counters) map[string]float64 {
+	out := make(map[string]float64, len(byModel)+1)
+	rest := total
+	for m, c := range byModel {
+		out[m] = p.Weigh(m, c)
+		rest = rest.sub(c)
+	}
+	if rest != (Counters{}) || len(byModel) == 0 {
+		out[unsplit] += OldWeighted(rest)
+	}
+	return out
 }
 
 // Sum weighs total: each model's part by its own weights, and what byModel
-// does not cover by the old ones.
+// does not cover by the flat ones.
 func (p *Pricer) Sum(total Counters, byModel map[string]Counters) float64 {
+	parts := p.ByModel(total, byModel)
 	var v float64
-	for _, m := range sortedModels(byModel) { // one order, so two reads sum the same
-		v += p.Weigh(m, byModel[m])
-		total = total.sub(byModel[m])
+	for _, m := range slices.Sorted(maps.Keys(parts)) { // one order, so two reads sum the same
+		v += parts[m]
 	}
-	return v + OldWeighted(total)
+	return v
+}
+
+// ByType is Sum of total split by counter.
+func (p *Pricer) ByType(total Counters, byModel map[string]Counters) map[string]float64 {
+	only := map[string]func(Counters) Counters{
+		"input": func(c Counters) Counters { return Counters{Input: c.Input} },
+		"cache_creation": func(c Counters) Counters {
+			return Counters{CacheCreation: c.CacheCreation, CacheCreation1h: c.CacheCreation1h}
+		},
+		"cache_read": func(c Counters) Counters { return Counters{CacheRead: c.CacheRead} },
+		"output":     func(c Counters) Counters { return Counters{Output: c.Output} },
+	}
+	out := make(map[string]float64, len(only))
+	for key, pick := range only {
+		parts := make(map[string]Counters, len(byModel))
+		for m, c := range byModel {
+			parts[m] = pick(c)
+		}
+		out[key] = p.Sum(pick(total), parts)
+	}
+	return out
 }
 
 // Covers reports whether byModel splits all of part.
@@ -139,13 +179,4 @@ func unknownSplit(parts map[string]Counters, split map[string]map[string]Counter
 		}
 	}
 	split["unknown"] = rest
-}
-
-func sortedModels(m map[string]Counters) []string {
-	keys := make([]string, 0, len(m))
-	for k := range m {
-		keys = append(keys, k)
-	}
-	slices.Sort(keys)
-	return keys
 }

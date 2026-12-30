@@ -149,8 +149,14 @@ func TestBackfillRolesReports(t *testing.T) {
 		{ID: "F-0004", State: domain.StateImplemented, Judge: cc(1, 0, 0, 1), Agents: []AgentRole{{Session: "s5", Agent: "j", Role: "judge"}}},
 		{ID: "F-0011", State: domain.StateImplemented, NeedsAnchor: true, Critic: cc(10, 0, 0, 10), Agents: []AgentRole{{Session: "s11", Agent: "a", Role: "critic"}}},
 	} {
-		if !reflect.DeepEqual(byID[want.ID], want) {
-			t.Errorf("%s = %+v\nwant %+v", want.ID, byID[want.ID], want)
+		got := byID[want.ID]
+		// F-0776 crit. 6: each role's cost comes with its split by model.
+		if !pricer().Covers(got.Critic, got.CriticByModel) || !pricer().Covers(got.Judge, got.JudgeByModel) {
+			t.Errorf("%s: split by model %+v, %+v", want.ID, got.CriticByModel, got.JudgeByModel)
+		}
+		got.CriticByModel, got.JudgeByModel = nil, nil
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("%s = %+v\nwant %+v", want.ID, got, want)
 		}
 	}
 	if len(r.Features) != 4 {

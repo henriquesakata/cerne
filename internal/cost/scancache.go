@@ -31,7 +31,7 @@ const (
 	// snapshots, and the released cerne of the hooks reads it (N-0134).
 	scanDir = "scan"
 	// scanFormat is bumped by hand when what a scan holds or means changes.
-	scanFormat = "1"
+	scanFormat = "2"
 	printBlock = 64 << 10
 )
 

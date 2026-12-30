@@ -26,11 +26,14 @@ import (
 // escaped guard.
 // ponytail: reads every completed result per call (~600 small files on a large project); an index if the panel gets slow.
 func ProcessPerf(repoDir string, now time.Time) (stats.ProcessReport, error) {
-	samples, markers, err := processSamples(repoDir)
+	p := NewPricer()
+	samples, markers, err := processSamples(repoDir, p)
 	if err != nil {
 		return stats.ProcessReport{}, err
 	}
-	return stats.ComputeProcess(samples, markers, now), nil
+	r := stats.ComputeProcess(samples, markers, now)
+	r.Weights = p.Weights()
+	return r, nil
 }
 
 // reworkOf counts the cycle events of every card in one pass (F-0690): an
@@ -70,7 +73,8 @@ func reworkOf(events []domain.Event) map[string]*stats.Rework {
 	return out
 }
 
-func processSamples(repoDir string) ([]stats.ProcessSample, []stats.Marker, error) {
+// processSamples is samplesFrom over the backend clone at repoDir.
+func processSamples(repoDir string, p *cost.Pricer) ([]stats.ProcessSample, []stats.Marker, error) {
 	events, err := store.ReadEvents(repoDir)
 	if err != nil {
 		return nil, nil, err
@@ -79,13 +83,14 @@ func processSamples(repoDir string) ([]stats.ProcessSample, []stats.Marker, erro
 	if err != nil {
 		return nil, nil, err
 	}
-	return samplesFrom(repoDir, events, feats, nil)
+	return samplesFrom(repoDir, events, feats, nil, p)
 }
 
-// samplesFrom is processSamples over events and features already read, for a
-// caller that needs both for more than the panel (F-0708). A non-nil bodies
-// keeps each result it reads, for that caller to parse its cost from.
-func samplesFrom(repoDir string, events []domain.Event, feats []store.Feature, bodies map[string][]byte) ([]stats.ProcessSample, []stats.Marker, error) {
+// samplesFrom builds the panel's samples and markers from events and features
+// already read, for a caller that needs both for more than the panel (F-0708),
+// weighing each delivery with p. A non-nil bodies keeps each result it reads,
+// for that caller to parse its cost from.
+func samplesFrom(repoDir string, events []domain.Event, feats []store.Feature, bodies map[string][]byte, p *cost.Pricer) ([]stats.ProcessSample, []stats.Marker, error) {
 	rework := reworkOf(events)
 	ids, completed := completions(events)
 	fixes := map[string][]time.Time{}
@@ -126,26 +131,36 @@ func samplesFrom(repoDir string, events []domain.Event, feats []store.Feature, b
 		if bodies != nil {
 			bodies[id] = body
 		}
-		c, u, ok := cost.AnchorCounters(string(body))
+		r, ok := cost.AnchorReport(string(body))
 		has, derrotas := lint.GauntletRounds(body)
-		if !ok || c == (cost.Counters{}) {
+		if !ok || r.Counters == (cost.Counters{}) {
 			// the panel's guard reads sampled deliveries only; the dashboard
 			// counts the record of this one too (F-0708)
 			samples = append(samples, stats.ProcessSample{ID: id, CompletedAt: completed[id], Excluded: "no_cost", Rework: w, HasGauntlet: has, Returned: derrotas > 0, Fixes: fixes[id]})
 			continue
 		}
-		samples = append(samples, stats.ProcessSample{
-			ID:           id,
-			CompletedAt:  completed[id],
-			Raw:          [4]int64{c.Input, c.CacheCreation, c.CacheRead, c.Output},
-			Unattributed: [4]int64{u.Input, u.CacheCreation, u.CacheRead, u.Output},
-			HasGauntlet:  has,
-			Returned:     derrotas > 0,
-			Fixes:        fixes[id],
-			Rework:       w,
-		})
+		samples = append(samples, costSample(p, r, stats.ProcessSample{
+			ID: id, CompletedAt: completed[id], HasGauntlet: has, Returned: derrotas > 0, Fixes: fixes[id], Rework: w,
+		}))
 	}
 	return samples, markers, nil
+}
+
+// costSample puts on s the counters of its stamp r, and their sums by the
+// models' weights where the stamp splits them by model (F-0776).
+func costSample(p *cost.Pricer, r cost.Report, s stats.ProcessSample) stats.ProcessSample {
+	c, u := r.Counters, r.Unattributed
+	s.Raw = [4]int64{c.Input, c.CacheCreation, c.CacheRead, c.Output}
+	s.Unattributed = [4]int64{u.Input, u.CacheCreation, u.CacheRead, u.Output}
+	if p.Covers(c, r.ByModel) {
+		v := p.Sum(c, r.ByModel)
+		s.Priced = &v
+	}
+	if p.Covers(u, r.UnattributedByModel) {
+		v := p.Sum(u, r.UnattributedByModel)
+		s.UnattributedPriced = &v
+	}
+	return s
 }
 
 // processMarkers is the process changes: decisions with facet process and

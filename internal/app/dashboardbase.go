@@ -179,6 +179,7 @@ func dashThemes(out *DashboardBase, items []liveItem, since time.Time) {
 func dashWorks(rep *DashboardReport, p dashPeriod, repoDir string, works []store.Work) error {
 	out := rep.Base
 	var closed, spend dashSample
+	pricer := NewPricer()
 	cols := p.cols.empty()
 	top := []DashboardItem{}
 	for _, w := range works {
@@ -192,10 +193,12 @@ func dashWorks(rep *DashboardReport, p dashPeriod, repoDir string, works []store
 		if w.Cost == nil || w.Cost.Unmeasured != "" || !costStaysOnWork(w) {
 			continue
 		}
-		spend.add(side, w.Cost.Weighted)
-		p.cols.add(cols, end, "work", w.Cost.Weighted)
+		weighted, _, old := workWeighted(pricer, w.Cost)
+		out.OldSumWorks += count(old)
+		spend.add(side, weighted)
+		p.cols.add(cols, end, "work", weighted)
 		if side == 1 {
-			top = append(top, DashboardItem{ID: w.ID, Title: w.Title, Weighted: w.Cost.Weighted})
+			top = append(top, DashboardItem{ID: w.ID, Title: w.Title, Weighted: weighted})
 		}
 	}
 	rep.Indicators["works_closed"] = closed.indicator(p.known, countValue)

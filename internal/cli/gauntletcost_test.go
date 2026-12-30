@@ -37,7 +37,7 @@ func gauntletLine(n int) string {
 	if n < 3 {
 		return fmt.Sprintf("%s(%d of 3 so far).\n", noSampleCost, n)
 	}
-	return "Gauntlet cost measured in this project (critic + judge): median 250 weighted tokens per feature, 25% of its cost, over 3 delivered features.\n"
+	return "Gauntlet cost measured in this project (critic + judge): median 250 weighted tokens per feature, 25% of its cost, over 3 delivered features (flat weights: stamps with no split by model).\n"
 }
 
 // F-0772 crit. 5

@@ -18,6 +18,7 @@ import (
 	"github.com/henriquesakata/cerne/internal/app"
 	"github.com/henriquesakata/cerne/internal/cost"
 	"github.com/henriquesakata/cerne/internal/domain"
+	"github.com/henriquesakata/cerne/internal/models"
 	"github.com/henriquesakata/cerne/internal/store"
 )
 
@@ -273,6 +274,7 @@ func runCost(cmd *cobra.Command, dir, id string, asJSON bool) error {
 		return err
 	}
 	_ = putCerneUse(&r) // a log that cannot be read reads as not measured; --stamp warns
+	r.Price(app.NewPricer())
 	out := cmd.OutOrStdout()
 	if asJSON {
 		enc := json.NewEncoder(out)
@@ -280,6 +282,7 @@ func runCost(cmd *cobra.Command, dir, id string, asJSON bool) error {
 		return enc.Encode(r)
 	}
 	renderCost(out, r)
+	renderWeighted(out, r)
 	return nil
 }
 
@@ -635,7 +638,7 @@ func runCostBackfill(cmd *cobra.Command, dir string, since time.Time, apply, asJ
 			}
 		}
 		fmt.Fprintf(text, "%s  %s  critic %s, %.0f tokens · judge %s, %.0f tokens\n", f.ID, f.State,
-			plural(critics, "agent"), cost.Weighted(f.Critic), plural(judges, "agent"), cost.Weighted(f.Judge))
+			plural(critics, "agent"), app.NewPricer().Sum(f.Critic, f.CriticByModel), plural(judges, "agent"), app.NewPricer().Sum(f.Judge, f.JudgeByModel))
 		for _, a := range f.Agents {
 			note := ""
 			if a.Bound {
@@ -874,19 +877,59 @@ func completeStampLine(id string, o stampOutcome, err error, done bool) string {
 	case o.kind != stampWritten:
 		return "cost already stamped"
 	}
-	total := o.report.Counters
-	if o.report.Total != nil {
-		total = *o.report.Total
-	}
-	line := fmt.Sprintf("cost stamped: %.0f weighted tokens", cost.Weighted(total))
+	return stampedCostLine(o.report, app.NewPricer())
+}
+
+// stampedCostLine is the line of a written stamp: the total by each model's
+// weights and, of a card with no children, each role's share of it.
+func stampedCostLine(r cost.Report, p *cost.Pricer) string {
+	r.Price(p)
+	line := fmt.Sprintf("cost stamped: %.0f weighted tokens", r.Weighted)
 	// An epic's headline is own plus children, the role shares are own only:
 	// no shares rather than shares of another base.
-	if whole := cost.Weighted(o.report.Counters); o.report.Total == nil && len(o.report.ByRole) > 0 && whole > 0 {
-		shares := make([]string, 0, len(o.report.ByRole))
-		for _, role := range slices.Sorted(maps.Keys(o.report.ByRole)) {
-			shares = append(shares, fmt.Sprintf("%s %.0f%%", role, 100*cost.Weighted(o.report.ByRole[role])/whole))
-		}
-		line += " (" + strings.Join(shares, ", ") + ")"
+	if r.Total == nil && len(r.ByRole) > 0 && r.Weighted > 0 {
+		line += " (" + strings.Join(roleShares(r, p), ", ") + ")"
+	}
+	if len(r.WithoutWeights) > 0 {
+		line += "; flat weights for " + strings.Join(r.WithoutWeights, ", ") + ", no price in the model catalog"
 	}
 	return line
+}
+
+// roleShares is each role's share of the card: by the models' weights when
+// every role is split by model, else by the flat ones over the flat total,
+// never one sum over the other (F-0776).
+func roleShares(r cost.Report, p *cost.Pricer) []string {
+	roles := slices.Sorted(maps.Keys(r.ByRole))
+	old := slices.ContainsFunc(roles, func(role string) bool { return !p.Covers(r.ByRole[role], r.ByRoleModel[role]) })
+	shares := make([]string, 0, len(roles))
+	for _, role := range roles {
+		v := p.Sum(r.ByRole[role], r.ByRoleModel[role]) / r.Weighted
+		if old {
+			v = cost.OldWeighted(r.ByRole[role]) / cost.OldWeighted(r.Counters)
+		}
+		shares = append(shares, fmt.Sprintf("%s %.0f%%", role, 100*v))
+	}
+	return shares
+}
+
+// renderWeighted prints the report's weighted tokens and the weights they
+// were summed by (F-0776); nothing for a report with no tokens.
+func renderWeighted(out io.Writer, r cost.Report) {
+	if r.Weighted == 0 {
+		return
+	}
+	fmt.Fprintf(out, "Weighted tokens: %.0f (1 = one input token of the reference model)\n", r.Weighted)
+	renderWeights(out, r.Weights)
+}
+
+// renderWeights lists the weights applied, one line per model.
+func renderWeights(out io.Writer, weights []models.ModelWeights) {
+	for _, w := range weights {
+		note := ""
+		if w.Old {
+			note = "  (flat weights: no price in the model catalog)"
+		}
+		fmt.Fprintf(out, "  weights of %s: %s%s\n", w.Model, w.Weights, note)
+	}
 }

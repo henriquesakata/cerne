@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/henriquesakata/cerne/internal/models"
 )
 
 // EscapeWindow is how long after a delivery a fix linked to it counts as its
@@ -28,9 +30,6 @@ const (
 	// bootstrap and the score intervals are both conservative.
 	guardZ     = 2.241402727604947 // two-sided 97.5% normal quantile
 	guardLevel = 0.975
-	// Weights relative to one input token — a client project's custo-agentes.mjs, every
-	// cache write at the 5-minute rate: the F-0309 anchor does not split it.
-	weightInput, weightCacheCreation, weightCacheRead, weightOutput = 1.0, 1.25, 0.1, 5.0
 )
 
 // Verdict and guard literals, as the approved spec writes them.
@@ -52,6 +51,9 @@ type ProcessSample struct {
 	Excluded     string      // "" (sampled) | "no_cost" | "epic"
 	Raw          [4]int64    // input, cache_creation, cache_read, output — the F-0309 anchor
 	Unattributed [4]int64    // the anchor's unattributed counters: its sessions' spend outside the binding (C5)
+	// Priced and UnattributedPriced are Raw and Unattributed by each model's
+	// own weights; nil when the anchor does not split them by model (F-0776).
+	Priced, UnattributedPriced *float64
 	HasGauntlet  bool        // false: out of the returns guard, never zero returns (crit. 5)
 	Returned     bool        // at least one "Rodada N — derrota"
 	Fixes        []time.Time // created_at of each feature whose fixes names ID (crit. 19)
@@ -115,6 +117,10 @@ type Side struct {
 	// feature are invisible to the panel either way.
 	UnattributedMedian float64  `json:"unattributed_median"`
 	Coverage           float64  `json:"coverage"`
+	// UnattributedOldSum: the side compares by the models' weights but its
+	// unattributed tokens have no split by model, so the unattributed median
+	// and the coverage are by the flat weights (F-0776).
+	UnattributedOldSum bool     `json:"unattributed_old_sum,omitempty"`
 	WithGauntlet       int      `json:"with_gauntlet"`
 	ReturnedShare      float64  `json:"returned_share"` // of WithGauntlet
 	EscapedShare       *float64 `json:"escaped_share"`  // of N; null until the side's last delivery is 28 days old (C10)
@@ -128,6 +134,9 @@ type MarkerReport struct {
 	Verdict        string    `json:"verdict"` // melhorou | piorou | inconclusivo
 	Code           string    `json:"code"`    // small_sample | window_cut | within_noise | cost | quality_guard | quality_worse_cost_flat | quality_better_cost_flat | cost_and_quality_worse
 	Reason         string    `json:"reason"`
+	// OldSum: a delivery of one side has no split by model, so both sides are
+	// summed by the flat weights (F-0776).
+	OldSum         bool      `json:"old_sum,omitempty"`
 	Guarded        bool      `json:"guarded"`            // both guards evaluated: neither pending nor too thin (C9)
 	CutSide        string    `json:"cut_side,omitempty"` // window_cut: the side the neighbouring marker cut short
 	Cost           string    `json:"cost,omitempty"`     // n >= 8 only
@@ -188,6 +197,10 @@ type ReworkReport struct {
 
 // ProcessReport is the process panel (F-0321).
 type ProcessReport struct {
+	// Weights are those of the deliveries' models; OldSum says the weekly
+	// series is by the flat weights instead (F-0776).
+	Weights []models.ModelWeights `json:"model_weights"`
+	OldSum  bool                  `json:"old_sum,omitempty"`
 	Rework             ReworkReport   `json:"rework"`
 	Reason             string         `json:"reason,omitempty"` // no sample at all (crit. 16)
 	Weeks              []WeekCost     `json:"weeks"`
@@ -219,9 +232,10 @@ func ComputeProcess(samples []ProcessSample, markers []Marker, now time.Time) Pr
 		}
 		return strings.Compare(a.ID, b.ID)
 	})
-	r := ProcessReport{Weeks: weeks(ss), Markers: make([]MarkerReport, 0, len(ms)), MinSample: minSample, GuardLevel: guardLevel}
+	priced := perModel(sampled(ss))
+	r := ProcessReport{Weeks: weeks(ss, priced), OldSum: !priced, Markers: make([]MarkerReport, 0, len(ms)), MinSample: minSample, GuardLevel: guardLevel}
 	r.Rework = computeRework(ss, now)
-	all := side(ss, time.Time{}, time.Time{}, "", now)
+	all := side(ss, time.Time{}, time.Time{}, "", false, now)
 	r.ExcludedNoCost, r.ExcludedEpic, r.ExcludedNoGauntlet = all.ExcludedNoCost, all.ExcludedEpic, all.ExcludedNoGauntlet
 	if all.N == 0 {
 		r.Reason = "no feature with a stamped cost — depends on F-0309 (cerne cost <id> --stamp)"
@@ -236,7 +250,8 @@ func ComputeProcess(samples []ProcessSample, markers []Marker, now time.Time) Pr
 			to, cutAfter = ms[i+1].At, ms[i+1].ID
 		}
 		before, after := between(ss, from, m.At), between(ss, m.At, to)
-		mr := MarkerReport{Marker: m, Before: side(before, from, m.At, cutBefore, now), After: side(after, m.At, to, cutAfter, now)}
+		priced := perModel(sampled(before)) && perModel(sampled(after)) // one sum for both sides (F-0776)
+		mr := MarkerReport{Marker: m, OldSum: !priced, Before: side(before, from, m.At, cutBefore, priced, now), After: side(after, m.At, to, cutAfter, priced, now)}
 		judge(&mr, sampled(before), sampled(after), now)
 		r.Markers = append(r.Markers, mr)
 	}
@@ -367,7 +382,7 @@ func judge(m *MarkerReport, before, after []ProcessSample, now time.Time) {
 		m.Reason = fmt.Sprintf("small sample (n=%d before, n=%d after; %d per side needed)", b.N, a.N, minSample)
 		return
 	}
-	m.CostRatioCI = bootstrapCI(costs(before), costs(after), func(b, a []float64) float64 { return Median(a) / Median(b) })
+	m.CostRatioCI = bootstrapCI(costs(before, !m.OldSum), costs(after, !m.OldSum), func(b, a []float64) float64 { return Median(a) / Median(b) })
 	ratio := a.Median / b.Median
 	costText := fmt.Sprintf("median ratio %.2f (90%% CI %.2f–%.2f)", ratio, m.CostRatioCI[0], m.CostRatioCI[1])
 	switch {
@@ -500,7 +515,7 @@ func wilson(p float64, n int, z float64) (lo, hi float64) {
 
 // side summarizes one window's deliveries: counts over all, statistics over
 // the sampled ones.
-func side(all []ProcessSample, from, to time.Time, cutBy string, now time.Time) Side {
+func side(all []ProcessSample, from, to time.Time, cutBy string, priced bool, now time.Time) Side {
 	ss := sampled(all)
 	s := Side{From: from, To: to, CutBy: cutBy, Delivered: len(all), N: len(ss)}
 	for _, x := range all {
@@ -514,7 +529,7 @@ func side(all []ProcessSample, from, to time.Time, cutBy string, now time.Time) 
 	if len(ss) == 0 {
 		return s
 	}
-	c := costs(ss)
+	c := costs(ss, priced)
 	s.Median, s.P25, s.P75 = Median(c), quantile(c, 0.25), quantile(c, 0.75)
 	var raw [4][]float64
 	for _, x := range ss {
@@ -523,12 +538,7 @@ func side(all []ProcessSample, from, to time.Time, cutBy string, now time.Time) 
 		}
 	}
 	s.RawMedian = Raw{Median(raw[0]), Median(raw[1]), Median(raw[2]), Median(raw[3])}
-	un := make([]float64, len(ss))
-	for i, x := range ss {
-		un[i] = Weighted(x.Unattributed)
-	}
-	bound, total := sum(c), sum(c)+sum(un)
-	s.UnattributedMedian, s.Coverage = Median(un), bound/total
+	s.coverage(ss, priced)
 	r := returns(ss)
 	s.WithGauntlet, s.ReturnedShare, s.ExcludedNoGauntlet = len(r), mean(r), len(ss)-len(r)
 	// A delivery under 28 days old has not had time to reveal its defect: the
@@ -542,7 +552,7 @@ func side(all []ProcessSample, from, to time.Time, cutBy string, now time.Time) 
 
 // weeks is the cost series: one entry per ISO week holding a sampled delivery,
 // with every delivery of that week counted alongside.
-func weeks(ss []ProcessSample) []WeekCost {
+func weeks(ss []ProcessSample, priced bool) []WeekCost {
 	var all []WeekCost
 	var byWeek [][]float64
 	for _, s := range ss { // sorted by time: one week's deliveries are contiguous
@@ -556,7 +566,7 @@ func weeks(ss []ProcessSample) []WeekCost {
 		}
 		all[len(all)-1].Delivered++
 		if s.Excluded == "" {
-			byWeek[len(byWeek)-1] = append(byWeek[len(byWeek)-1], Weighted(s.Raw))
+			byWeek[len(byWeek)-1] = append(byWeek[len(byWeek)-1], s.cost(priced))
 		}
 	}
 	out := []WeekCost{}
@@ -591,20 +601,49 @@ func between(ss []ProcessSample, from, to time.Time) []ProcessSample {
 	return out
 }
 
-// Weighted is a counter set ([input, cache_creation, cache_read, output]) in
-// input-token units, by the hub weights above — shared with the Gauntlet cost
-// advice (F-0390).
-func Weighted(r [4]int64) float64 {
-	return float64(r[0])*weightInput + float64(r[1])*weightCacheCreation +
-		float64(r[2])*weightCacheRead + float64(r[3])*weightOutput
+// oldSum is a counter set ([input, cache_creation, cache_read, output]) by the
+// flat weights.
+func oldSum(r [4]int64) float64 {
+	return models.OldWeights().Sum(r[0], r[1], 0, r[2], r[3])
 }
 
-func costs(ss []ProcessSample) []float64 {
+// perModel reports whether every delivery of ss has its sum by the models'
+// weights: only then does a set use it, so no set mixes the two sums.
+func perModel(ss []ProcessSample) bool {
+	return !slices.ContainsFunc(ss, func(s ProcessSample) bool { return s.Priced == nil })
+}
+
+// cost is the delivery's weighted tokens, by the models' weights when priced.
+func (s ProcessSample) cost(priced bool) float64 {
+	if priced {
+		return *s.Priced
+	}
+	return oldSum(s.Raw)
+}
+
+func costs(ss []ProcessSample, priced bool) []float64 {
 	out := make([]float64, len(ss))
 	for i, s := range ss {
-		out[i] = Weighted(s.Raw)
+		out[i] = s.cost(priced)
 	}
 	return out
+}
+
+// coverage fills the side's unattributed median and coverage. Bound and
+// unattributed are divided, so both use one sum (F-0776).
+func (s *Side) coverage(ss []ProcessSample, priced bool) {
+	split := priced && !slices.ContainsFunc(ss, func(x ProcessSample) bool { return x.UnattributedPriced == nil })
+	s.UnattributedOldSum = priced && !split
+	un := make([]float64, len(ss))
+	for i, x := range ss {
+		if split {
+			un[i] = *x.UnattributedPriced
+		} else {
+			un[i] = oldSum(x.Unattributed)
+		}
+	}
+	bound := sum(costs(ss, split))
+	s.UnattributedMedian, s.Coverage = Median(un), bound/(bound+sum(un))
 }
 
 // returns is 1/0 per delivery with a Gauntlet record (crit. 4-5).

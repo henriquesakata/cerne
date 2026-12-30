@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/henriquesakata/cerne/internal/cost"
 	"github.com/henriquesakata/cerne/internal/domain"
 	"github.com/henriquesakata/cerne/internal/store"
 )
@@ -21,10 +22,13 @@ type WorkCostRow struct {
 	Refs          []string `json:"refs"`
 	ActiveSeconds *int64   `json:"active_seconds"`
 	Weighted      float64  `json:"weighted"`
-	Tokens        int64    `json:"tokens"`
-	Unmeasured    string   `json:"unmeasured,omitempty"`
-	Model         string   `json:"model,omitempty"`
-	DreamShared   bool     `json:"dream_shared,omitempty"`
+	// OldSum: the work has no split by model, so Weighted is the stored number,
+	// by the flat weights (F-0776).
+	OldSum      bool   `json:"old_sum,omitempty"`
+	Tokens      int64  `json:"tokens"`
+	Unmeasured  string `json:"unmeasured,omitempty"`
+	Model       string `json:"model,omitempty"`
+	DreamShared bool   `json:"dream_shared,omitempty"`
 	// Dream is the types of the dreaming passes the work carried (F-0731),
 	// comma-separated; a pass an API answered is a row of its own, with no id.
 	Dream string `json:"dream,omitempty"`
@@ -42,6 +46,8 @@ type WorkCostsReport struct {
 	ActiveSeconds int64         `json:"active_seconds"`
 	Closed        int           `json:"closed"`   // works closed in the period whose cost stays on themselves
 	Measured      int           `json:"measured"` // of those, with a recorded cost
+	// OldSum counts the listed works whose number is by the flat weights.
+	OldSum int `json:"old_sum,omitempty"`
 	// Models names every model of the project's works, in or out of the period,
 	// by first use: a model's place, and so its colour, never moves (F-0706).
 	Models []string `json:"models"`
@@ -66,6 +72,7 @@ func WorkCosts(repoDir string, since, until time.Time) (WorkCostsReport, error) 
 			dreamed[on] = append(dreamed[on], c.kind())
 		}
 	}
+	pricer := NewPricer()
 	rep := WorkCostsReport{Since: since.Format(time.DateOnly), Until: until.Format(time.DateOnly), Works: []WorkCostRow{}, Models: []string{}}
 	to := until.AddDate(0, 0, 1)
 	slices.SortFunc(works, func(a, b store.Work) int { return workEnd(b).Compare(workEnd(a)) })
@@ -89,13 +96,11 @@ func WorkCosts(repoDir string, since, until time.Time) (WorkCostsReport, error) 
 		if c == nil {
 			continue // closed before the cost was recorded: counted, not listed
 		}
-		row := WorkCostRow{ID: w.ID, Title: w.Title, Actor: w.Actor, State: string(w.State), Refs: append([]string{}, w.Refs...),
-			StartedAt: w.CreatedAt.UTC().Format(time.RFC3339), EndedAt: workEnd(w).UTC().Format(time.RFC3339),
-			ActiveSeconds: c.ActiveSeconds, Weighted: c.Weighted, WeightedByModel: c.ByModel, Unmeasured: c.Unmeasured,
-			Tokens: c.Input + c.CacheCreation + c.CacheRead + c.Output, Dream: strings.Join(dreamed[w.ID], ","), DreamShared: dreamed[w.ID] != nil && !own[w.ID]}
+		row := workRow(pricer, w, dreamed[w.ID], own[w.ID])
+		rep.OldSum += count(row.OldSum)
 		if c.Unmeasured == "" {
 			rep.Measured++
-			rep.Weighted += c.Weighted
+			rep.Weighted += row.Weighted
 			rep.Tokens += row.Tokens
 			if c.ActiveSeconds != nil {
 				rep.ActiveSeconds += *c.ActiveSeconds
@@ -105,7 +110,7 @@ func WorkCosts(repoDir string, since, until time.Time) (WorkCostsReport, error) 
 	}
 	for _, p := range slices.Backward(passes) {
 		last := p[len(p)-1]
-		got, api := apiCost(last)
+		got, api := apiCost(pricer, last)
 		if !api {
 			continue
 		}
@@ -130,6 +135,17 @@ func WorkCosts(repoDir string, since, until time.Time) (WorkCostsReport, error) 
 		rep.Works = append(rep.Works, row)
 	}
 	return rep, nil
+}
+
+// workRow is the row of closed work w, which carried the dreamed pass types and
+// was or was not opened by a pass (own).
+func workRow(pricer *cost.Pricer, w store.Work, dreamed []string, own bool) WorkCostRow {
+	c := w.Cost
+	weighted, byModel, old := workWeighted(pricer, c)
+	return WorkCostRow{ID: w.ID, Title: w.Title, Actor: w.Actor, State: string(w.State), Refs: append([]string{}, w.Refs...),
+		StartedAt: w.CreatedAt.UTC().Format(time.RFC3339), EndedAt: workEnd(w).UTC().Format(time.RFC3339),
+		ActiveSeconds: c.ActiveSeconds, Weighted: weighted, OldSum: old, WeightedByModel: byModel, Unmeasured: c.Unmeasured,
+		Tokens: c.Input + c.CacheCreation + c.CacheRead + c.Output, Dream: strings.Join(dreamed, ","), DreamShared: dreamed != nil && !own}
 }
 
 // workEnd is when a closed work ended. A recorded cost dates the close;

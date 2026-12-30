@@ -110,12 +110,12 @@ func anchor(result string) (share, bool) {
 	return a, json.Unmarshal([]byte(raw), &a) == nil
 }
 
-// AnchorCounters reads the own and the unattributed counters of result's v1
-// cost anchor — the process panel's one reader (F-0321), which shows its
-// coverage from the second: false with no real "## Custo" anchor.
-func AnchorCounters(result string) (own, unattributed Counters, ok bool) {
+// AnchorReport reads the v1 cost anchor of result — the process panel's one
+// reader (F-0321), which shows its coverage from the unattributed counters:
+// false with no real "## Custo" anchor.
+func AnchorReport(result string) (Report, bool) {
 	a, ok := anchor(result)
-	return a.Counters, a.Unattributed, ok
+	return Report{Counters: a.Counters, ByModel: a.ByModel, Unattributed: a.Unattributed, UnattributedByModel: a.UnattributedByModel}, ok
 }
 
 // CustoSpan is the [start, end) of result's real "## Custo" block: what a

@@ -65,7 +65,7 @@ func TestApproveAdvices(t *testing.T) {
 		wants                   []string
 	}{
 		{"light named bar", "leve", namedBar, "gauntlet-cost,light-with-bar", []string{
-			"Gauntlet cost measured in this project (critic + judge): median 250 weighted tokens per feature, 25% of its cost, over 4 delivered features; light: 200 tokens, 20% (3 features)",
+			"Gauntlet cost measured in this project (critic + judge): median 250 weighted tokens per feature, 25% of its cost, over 4 delivered features (flat weights: stamps with no split by model); light: 200 tokens, 20% (3 features, flat weights)",
 			`level light with a named bar: when the tests suffice, a light change can use "Barra: não aplicável (<por que os testes bastam>)" — the Gauntlet took 20% of a light feature's cost here`,
 		}},
 		{"standard named bar", "padrão", namedBar, "gauntlet-cost", nil},
