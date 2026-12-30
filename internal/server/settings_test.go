@@ -766,7 +766,7 @@ func TestSettingsEndpointServesTheGauntletCost(t *testing.T) {
 			}
 			want := map[string]any{"features": float64(n), "needed": 3.0, "critic_only": map[string]any{"features": 0.0, "needed": 3.0}}
 			if n == 3 {
-				want["share"], want["tokens"] = 0.25, 250.0
+				want["share"], want["tokens"], want["old_sum"] = 0.25, 250.0, true // F-0776: no split of the roles by model
 			}
 			if !reflect.DeepEqual(got.Cost, want) {
 				t.Errorf("gauntlet_cost = %v, want %v", got.Cost, want)
