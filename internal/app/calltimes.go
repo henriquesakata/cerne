@@ -3,15 +3,16 @@ package app
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"math"
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"time"
 
 	"github.com/henriquesakata/cerne/internal/cost"
-	"github.com/henriquesakata/cerne/internal/selfupdate"
 	"github.com/henriquesakata/cerne/internal/stats"
 	"github.com/henriquesakata/cerne/internal/store"
 )
@@ -34,8 +35,8 @@ type CallRow struct {
 	Net      *int64 `json:"net_ms,omitempty"`
 	Lock     *int64 `json:"lock_ms,omitempty"`
 	Index    *int64 `json:"index_ms,omitempty"`
-	// Target is "off", "ok" or "few" (too few to tell); empty for a hook.
-	Target string `json:"target,omitempty"`
+	// Target is "off", "ok" or "few" (too few to tell).
+	Target string `json:"target"`
 	// Judged, JudgedOwn and Over are what Target was decided on: the measured
 	// calls but the first of each version, their median own time and how many
 	// took over 1 s of it.
@@ -83,7 +84,11 @@ type CallTimes struct {
 	NoEffect    []CallCount `json:"no_effect"`
 	ReadsInARow int         `json:"reads_in_a_row"`
 	Weeks       []WeekWait  `json:"weeks"`
-	LogSince    *time.Time  `json:"log_since"` // the first call with a duration
+	// Unmeasured is how many calls and hook runs an older cerne logged, with a
+	// duration and nothing on where it went: Own, Git, Net, Lock and Index leave
+	// them out.
+	Unmeasured int        `json:"unmeasured"`
+	LogSince   *time.Time `json:"log_since"` // the first call with a duration
 }
 
 // Thresholds of the target (F-0805 crit. 1) and of the comparison (crit. 5).
@@ -102,6 +107,16 @@ const (
 )
 
 var releaseVersion = regexp.MustCompile(`^\d+\.\d+\.\d+$`)
+
+// newerRelease tells whether release a comes after b, "" before any other.
+func newerRelease(a, b string) bool {
+	parts := func(v string) []int {
+		var n [3]int
+		_, _ = fmt.Sscanf(v, "%d.%d.%d", &n[0], &n[1], &n[2])
+		return n[:]
+	}
+	return slices.Compare(parts(a), parts(b)) > 0
+}
 
 // releases tells whether a version is a release, X.Y.Z, each one matched once:
 // a log repeats a handful of them.
@@ -133,23 +148,38 @@ func callSpeed(cacheDir, repoDir string, log []CallRecord, since, now time.Time)
 			own = append(own, c)
 		}
 	}
-	period := make([]*CallRecord, 0, len(own))
-	for _, c := range own {
-		if !c.TS.Before(since) {
-			period = append(period, c)
-		}
+	runs := hookCalls(cacheDir)
+	hooks := make([]*CallRecord, len(runs))
+	for i := range runs {
+		hooks[i] = &runs[i]
 	}
-	st := CallTimes{Commands: commandRows(period), Hooks: hookRows(cacheDir, since),
+	period, hooks := callsFrom(own, since), callsFrom(hooks, since)
+	st := CallTimes{Commands: rowsOf(period), Hooks: rowsOf(hooks),
 		NoEffect: noEffectCalls(period), ReadsInARow: readsInARow(period)}
 	if len(own) > 0 {
 		st.LogSince = &own[0].TS
 	}
 	judgeTarget(st.Commands, period, firstOfVersion(log))
+	judgeTarget(st.Hooks, hooks, firstOfVersion(runs))
+	for _, r := range slices.Concat(st.Commands, st.Hooks) {
+		st.Unmeasured += r.Calls - r.Measured
+	}
 	st.Version = releaseInUse(log)
 	st.Worse = compareReleases(st.Commands, own, st.Version)
 	var err error
 	st.Weeks, err = weekWaits(cacheDir, repoDir, own, since, now)
 	return st, err
+}
+
+// callsFrom is the calls from since on.
+func callsFrom(calls []*CallRecord, since time.Time) []*CallRecord {
+	out := make([]*CallRecord, 0, len(calls))
+	for _, c := range calls {
+		if !c.TS.Before(since) {
+			out = append(out, c)
+		}
+	}
+	return out
 }
 
 // ownMs is a measured call's wall time less its time in other programs.
@@ -193,8 +223,15 @@ func (t *times) row(name string) CallRow {
 
 func medianMs(v []float64) int64 { return int64(math.Round(stats.Median(v))) }
 
-// sortedRows is the rows of m, the ones the agents waited on longest first.
-func sortedRows(m map[string]*times) []CallRow {
+// rowsOf is one row per command, the ones the agents waited on longest first.
+func rowsOf(calls []*CallRecord) []CallRow {
+	m := map[string]*times{}
+	for _, c := range calls {
+		if m[c.Command] == nil {
+			m[c.Command] = &times{}
+		}
+		m[c.Command].add(c)
+	}
 	out := make([]CallRow, 0, len(m))
 	for name, t := range m {
 		out = append(out, t.row(name))
@@ -208,34 +245,19 @@ func sortedRows(m map[string]*times) []CallRow {
 	return out
 }
 
-func addRow(m map[string]*times, name string, c *CallRecord) {
-	if m[name] == nil {
-		m[name] = &times{}
-	}
-	m[name].add(c)
-}
-
-func commandRows(period []*CallRecord) []CallRow {
-	m := map[string]*times{}
-	for _, c := range period {
-		addRow(m, c.Command, c)
-	}
-	return sortedRows(m)
-}
-
-// hookRows is a hook's calls and wall time: it measures nothing else.
+// hookCalls is the logged hook runs with a duration, each as a call of its hook.
 // ponytail: a run under 1 s that handed over nothing is not logged, so it is
 // not a call here.
-func hookRows(cacheDir string, since time.Time) []CallRow {
+func hookCalls(cacheDir string) []CallRecord {
 	raw, _ := os.ReadFile(filepath.Join(cacheDir, hookLogFile))
-	m := map[string]*times{}
+	var out []CallRecord
 	for _, l := range bytes.Split(raw, []byte("\n")) {
 		var h HookRecord
-		if json.Unmarshal(l, &h) == nil && h.Hook != "" && h.Millis > 0 && !h.TS.IsZero() && !h.TS.Before(since) {
-			addRow(m, h.Hook, &CallRecord{Millis: int64(h.Millis)})
+		if json.Unmarshal(l, &h) == nil && h.Hook != "" && h.Millis > 0 && !h.TS.IsZero() {
+			out = append(out, CallRecord{TS: h.TS, Command: h.Hook, Version: h.Version, Millis: int64(h.Millis), Measures: h.Measures})
 		}
 	}
-	return sortedRows(m)
+	return out
 }
 
 // commandVersion keys a command in one cerne version.
@@ -401,7 +423,7 @@ func compareReleases(rows []CallRow, log []*CallRecord, inUse string) []CallChan
 func earlierRelease(byVersion map[string]*sample, inUse string) string {
 	best := ""
 	for v, s := range byVersion {
-		if len(s.own) >= comparedCalls && selfupdate.Newer(inUse, v) && (best == "" || selfupdate.Newer(v, best)) {
+		if len(s.own) >= comparedCalls && newerRelease(inUse, v) && newerRelease(v, best) {
 			best = v
 		}
 	}

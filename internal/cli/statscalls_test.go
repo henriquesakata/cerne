@@ -51,13 +51,18 @@ func TestStatsCalls(t *testing.T) {
 	log(21, "pull", "0.25.0", 24*time.Hour, 1400, 200, &yes)
 	log(2, "status", "0.25.0", 24*time.Hour, 90, 10, nil)
 	log(1, "", "0.25.0", 24*time.Hour, 1, 1, nil) // a command cerne does not have
-	app.RecordHook(cache, app.HookRecord{TS: now, Hook: app.HookSubagent, Bytes: 10, Millis: 2500})
+	for i := range 21 {
+		app.RecordHook(cache, app.HookRecord{TS: now.Add(time.Duration(i-30) * time.Second), Hook: app.HookSubagent, Bytes: 10, Version: "0.25.0",
+			Millis: 2500, Measures: &telemetry.Measures{WaitMs: 100}})
+	}
+	app.RecordHook(cache, app.HookRecord{TS: now, Hook: app.HookGate, Bytes: 10, Millis: 80}) // an older cerne wrote it
 
 	out := mustCerne(t, "stats", "--calls", "--dir", projDir)
 	for _, want := range []string{
 		"Got worse", "push: median own 400ms -> 600ms, CPU 50ms -> 90ms (since 0.24.1); grew most: other 400ms -> 600ms",
 		"Off target", "pull: median own 1.4s, 20 of 20 calls over 1.0s",
-		"2 command(s) with too few calls to tell", "(unknown command)  1 ", "21 calls that changed nothing: pull 21",
+		"hook subagent: median own 2.4s, 20 of 20 calls over 1.0s", "3 commands or hooks with too few calls to tell",
+		"1 call(s) logged by an older cerne", "(unknown command)  1 ", "21 calls that changed nothing: pull 21",
 		"COMMAND", "can't yet", "HOOK", "subagent", "2.5s", "WEEK OF", "not over",
 	} {
 		if !strings.Contains(out, want) {

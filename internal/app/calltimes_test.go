@@ -102,7 +102,7 @@ func TestCallSpeedRows(t *testing.T) {
 	l.call(CallRecord{TS: at, Command: "feature wait", Millis: 90000})
 	l.call(CallRecord{TS: at.Add(-30 * 24 * time.Hour), Command: "push", Millis: 5000}) // out of the period
 	for _, h := range []HookRecord{
-		{Hook: HookSubagent, Bytes: 10, Millis: 200, TS: at},
+		{Hook: HookSubagent, Bytes: 10, Millis: 200, TS: at, Measures: &telemetry.Measures{WaitMs: 50, GitMs: 50, LockMs: 2}},
 		{Hook: HookSubagent, Millis: 1500, TS: at}, // a slow empty run
 		{Hook: HookSubagent, Bytes: 10, TS: at},    // before the measure
 	} {
@@ -119,9 +119,12 @@ func TestCallSpeedRows(t *testing.T) {
 		t.Errorf("push = %s, want %s", got, want)
 	}
 	h := row(t, got.Hooks, HookSubagent)
-	if got, want := line(h.Calls, h.Median, h.P90, h.Sum, ms(h.Own), h.Target, h.Compare),
-		"2 850 1500 1700 -"; got != want {
+	if got, want := line(h.Calls, h.Measured, h.Median, h.P90, h.Sum, ms(h.Own), ms(h.Git), ms(h.Net), ms(h.Lock), ms(h.Index), h.Target, h.Compare),
+		"2 1 850 1500 1700 150 50 0 2 0 few"; got != want {
 		t.Errorf("hook = %q, want %q", got, want)
+	}
+	if got.Unmeasured != 2 { // the push and the hook run with no measures
+		t.Errorf("unmeasured = %d, want 2", got.Unmeasured)
 	}
 }
 
@@ -147,6 +150,25 @@ func TestCallSpeedTarget(t *testing.T) {
 		if got := line(r.Target, r.Judged, r.JudgedOwn, r.Over); got != want {
 			t.Errorf("%s = %s, want %s", name, got, want)
 		}
+	}
+}
+
+// F-0805 crit. 4: a hook is judged as a command is, its first run of each
+// version left out.
+func TestCallSpeedHookTarget(t *testing.T) {
+	l := newSpeedLog(t)
+	at := speedNow.Add(-24 * time.Hour)
+	for i := range 21 {
+		own := 1200
+		if i == 0 {
+			own = 9000
+		}
+		RecordHook(l.cache, HookRecord{Hook: HookSubagent, Bytes: 10, Version: "0.25.0", TS: at.Add(time.Duration(i) * time.Minute),
+			Millis: own + 300, Measures: &telemetry.Measures{WaitMs: 300}})
+	}
+	r := row(t, l.read(time.Time{}).Hooks, HookSubagent)
+	if got, want := line(r.Target, r.Judged, r.JudgedOwn, r.Over), "off 20 1200 20"; got != want {
+		t.Errorf("hook = %s, want %s", got, want)
 	}
 }
 

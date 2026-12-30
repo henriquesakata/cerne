@@ -80,7 +80,7 @@ func renderCallStats(out io.Writer, st app.CallTimes) {
 		fmt.Fprintln(out, "Release in use: "+st.Version)
 	}
 	renderWorse(out, st)
-	renderOffTarget(out, st.Commands)
+	renderOffTarget(out, st)
 	renderNotNeeded(out, st)
 	renderCallRows(out, st)
 	renderWeeks(out, st.Weeks)
@@ -108,23 +108,27 @@ func renderWorse(out io.Writer, st app.CallTimes) {
 	}
 }
 
-func renderOffTarget(out io.Writer, rows []app.CallRow) {
+func renderOffTarget(out io.Writer, st app.CallTimes) {
 	fmt.Fprintln(out, "\nOff target (own time: median under 1.0s, at most 5% of calls over 1.0s):")
-	off, few := 0, 0
-	for _, r := range rows {
-		switch r.Target {
-		case "off":
-			off++
-			fmt.Fprintf(out, "  %s: median own %s, %d of %d calls over 1.0s\n", r.Name, fmtWait(r.JudgedOwn), r.Over, r.Judged)
-		case "few":
-			few++
+	off, few, all := 0, 0, len(st.Commands)+len(st.Hooks)
+	list := func(rows []app.CallRow, prefix string) {
+		for _, r := range rows {
+			switch r.Target {
+			case "off":
+				off++
+				fmt.Fprintf(out, "  %s%s: median own %s, %d of %d calls over 1.0s\n", prefix, r.Name, fmtWait(r.JudgedOwn), r.Over, r.Judged)
+			case "few":
+				few++
+			}
 		}
 	}
-	if off == 0 && few < len(rows) {
+	list(st.Commands, "")
+	list(st.Hooks, "hook ")
+	if off == 0 && few < all {
 		fmt.Fprintln(out, "  none")
 	}
 	if few > 0 {
-		fmt.Fprintf(out, "  %d command(s) with too few calls to tell (under 20 measured)\n", few)
+		fmt.Fprintf(out, "  %d commands or hooks with too few calls to tell (under 20 measured)\n", few)
 	}
 }
 
@@ -150,19 +154,28 @@ func renderCallRows(out io.Writer, st app.CallTimes) {
 	fmt.Fprintln(out)
 	w := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
 	fmt.Fprintln(w, "COMMAND\tCALLS\tMEDIAN\tP90\tSUM\tOWN\tGIT\tNET\tLOCK\tINDEX\tTARGET\tVS EARLIER")
-	for _, r := range st.Commands {
+	row := func(r app.CallRow) {
 		fmt.Fprintf(w, "%s\t%d\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", cmp.Or(r.Name, "(unknown command)"), r.Calls,
 			fmtWait(r.Median), fmtWait(r.P90), fmtWait(r.Sum), fmtMeasured(r.Own), fmtMeasured(r.Git),
 			fmtMeasured(r.Net), fmtMeasured(r.Lock), fmtMeasured(r.Index), targetText[r.Target], compareText[r.Compare])
 	}
+	for _, r := range st.Commands {
+		row(r)
+	}
 	if len(st.Hooks) > 0 {
-		fmt.Fprintln(w, "\nHOOK\tCALLS\tMEDIAN\tP90\tSUM")
+		fmt.Fprintln(w, "\nHOOK\tCALLS\tMEDIAN\tP90\tSUM\tOWN\tGIT\tNET\tLOCK\tINDEX\tTARGET\t")
 		for _, r := range st.Hooks {
-			fmt.Fprintf(w, "%s\t%d\t%s\t%s\t%s\n", r.Name, r.Calls, fmtWait(r.Median), fmtWait(r.P90), fmtWait(r.Sum))
+			row(r)
 		}
 	}
 	w.Flush()
 	fmt.Fprintln(out, "OWN is the median of the time less the other programs; GIT, NET, LOCK and INDEX are sums; - is not measured.")
+	if st.Unmeasured > 0 {
+		fmt.Fprintf(out, "%d call(s) logged by an older cerne have a duration and nothing on where it went: OWN, GIT, NET, LOCK and INDEX leave them out.\n", st.Unmeasured)
+	}
+	if len(st.Hooks) > 0 {
+		fmt.Fprintln(out, "A hook run under 1.0s that handed over nothing is not logged, so it is not counted.")
+	}
 }
 
 func renderWeeks(out io.Writer, weeks []app.WeekWait) {
