@@ -145,20 +145,34 @@ type CallStats struct {
 // topCallErrors is how many agent errors the report keeps.
 const topCallErrors = 10
 
-// CallUsage aggregates the calls from since on. A torn line is skipped and a
+// readCallLog is the lines of the call log. A torn line is skipped and a
 // missing or unreadable log reads as empty.
+func readCallLog(cacheDir string) []CallRecord {
+	raw, _ := os.ReadFile(filepath.Join(cacheDir, callLogFile))
+	lines := bytes.Split(raw, []byte("\n"))
+	out := make([]CallRecord, 0, len(lines))
+	for _, l := range lines {
+		var c CallRecord
+		if json.Unmarshal(l, &c) == nil && !c.TS.IsZero() {
+			out = append(out, c)
+		}
+	}
+	return out
+}
+
+// CallUsage aggregates the calls from since on.
 func CallUsage(cacheDir string, since time.Time) CallStats {
+	return callUsage(cacheDir, readCallLog(cacheDir), since)
+}
+
+// callUsage is CallUsage over the call log already read.
+func callUsage(cacheDir string, log []CallRecord, since time.Time) CallStats {
 	st := CallStats{ByCommand: map[string]ActorCount{}}
 	errs, gate := map[CallError]*CallError{}, map[CallError]*CallError{}
 	var all []CallRecord // agent lines before the cut too: a session may begin before the period
 	byDay := map[string]DayCalls{}
 	byCmd := map[string]CommandErrors{}
-	raw, _ := os.ReadFile(filepath.Join(cacheDir, callLogFile))
-	for _, l := range bytes.Split(raw, []byte("\n")) {
-		var c CallRecord
-		if json.Unmarshal(l, &c) != nil || c.TS.IsZero() {
-			continue
-		}
+	for _, c := range log {
 		if st.LogSince == nil {
 			ts := c.TS
 			st.LogSince = &ts
