@@ -56,6 +56,19 @@ func HoldState(gate string, f store.Feature) string {
 	return ""
 }
 
+// HoldStates is HoldState of every waiting card of features, by id, under the
+// key of projDir: what the screens draw (F-0810).
+func HoldStates(projDir string, features []store.Feature) map[string]string {
+	gate := projectGates(projDir).ApproveGate()
+	out := map[string]string{}
+	for _, f := range features {
+		if s := HoldState(gate, f); s != "" {
+			out[f.ID] = s
+		}
+	}
+	return out
+}
+
 // heldBy is the card whose hold stops the approval of f, itself or a candidate
 // above it, and what that card says; "" when none does.
 func heldBy(repoDir, gate string, f store.Feature) (id, state string, err error) {
@@ -348,7 +361,7 @@ func SetFeatureHold(repoDir, projDir, id string, on bool, quote string) (HoldRes
 		return mutateAndSnapshotLatest(repoDir, projDir, func() (string, error) {
 			f, err := store.LoadFeature(repoDir, id)
 			if errors.Is(err, store.ErrNotFound) {
-				return "", fmt.Errorf("%w: %s not found in backend", ErrHold, id)
+				return "", fmt.Errorf("%w: %s not found in backend", store.ErrNotFound, id)
 			}
 			if err != nil {
 				return "", err

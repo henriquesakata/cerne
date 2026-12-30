@@ -69,6 +69,39 @@ func handleAcceptMode(w http.ResponseWriter, r *http.Request, repoDir, projDir, 
 	writeJSON(w, http.StatusOK, createFeatureResponse{Feature: f})
 }
 
+// handleHold puts a candidate on hold or releases it (F-0810). The person at
+// the page needs no quote; a release may approve the card, and missing lists
+// what still keeps the spec review from it.
+func handleHold(w http.ResponseWriter, r *http.Request, repoDir, projDir, id string) {
+	if !localWrite(w, r) {
+		return
+	}
+	var req struct {
+		On *bool `json:"on"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.On == nil {
+		writeJSON(w, http.StatusBadRequest, errorBody("invalid request body"))
+		return
+	}
+	res, err := app.SetFeatureHold(repoDir, projDir, id, *req.On, "")
+	switch {
+	case errors.Is(err, store.ErrNotFound):
+		writeJSON(w, http.StatusNotFound, errorBody(err.Error()))
+	case errors.Is(err, app.ErrHold):
+		writeJSON(w, http.StatusConflict, errorBody(err.Error()))
+	case err != nil:
+		writeJSON(w, http.StatusInternalServerError, errorBody(err.Error()))
+	default:
+		writeJSON(w, http.StatusOK, holdResponse{Feature: res.Feature, Approved: res.Approved, Missing: res.Missing})
+	}
+}
+
+type holdResponse struct {
+	Feature  store.Feature `json:"feature"`
+	Approved bool          `json:"approved"`
+	Missing  []string      `json:"missing,omitempty"`
+}
+
 // handleRiskGate serves what the risk gate learned: the calibration, the
 // questions, the open proposals and the counts of the last ?days= days (30
 // by default).

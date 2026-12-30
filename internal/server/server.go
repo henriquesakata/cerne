@@ -161,7 +161,10 @@ type stateResponse struct {
 	// StaleApprovals lists the approved features whose spec differs from the
 	// approved one (F-0318), so the board badges them. Derived on every
 	// request through lint.SpecChangedAfterApproval; always present, never null.
-	StaleApprovals []string `json:"stale_approvals"`
+	// OnHold (F-0810) is, by id, why a candidate waits: "marked" or "unsaid"
+	// (it says nothing, under gates.approve = review). Always present.
+	OnHold         map[string]string `json:"on_hold"`
+	StaleApprovals []string          `json:"stale_approvals"`
 	// Gauntlet is "off" when the project runs in light mode (F-0364), "on"
 	// otherwise — the dashboard shows the choice.
 	Gauntlet string `json:"gauntlet"`
@@ -342,6 +345,7 @@ func handleState(w http.ResponseWriter, repoDir, projDir string) {
 		OpenClarifications: countOpenClarifications(repoDir),
 		ActiveWork:         activeWorkByRef(repoDir),
 		StaleApprovals:     staleApprovals(repoDir, features),
+		OnHold:             app.HoldStates(projDir, features),
 		Gauntlet:           gauntletMode(projDir),
 		FirstSteps:         firstSteps(repoDir, knowledge),
 		Knowledge:          knowledge,
@@ -428,6 +432,8 @@ type featureDetailResponse struct {
 	// BugVote is where a second vote left a candidate bug (F-0802):
 	// second_vote, reject or person; omitted otherwise.
 	BugVote string `json:"bug_vote,omitempty"`
+	// OnHold (F-0810) is this card's entry of /api/state's on_hold.
+	OnHold string `json:"on_hold,omitempty"`
 	// Dreamed is set when an accepted proposal of the dreaming opened the card
 	// (B-0171). It is the backend's, so every computer reads it.
 	Dreamed *app.DreamOrigin `json:"dreamed,omitempty"`
@@ -654,7 +660,7 @@ func handleFeatureDetail(w http.ResponseWriter, repoDir, projDir, id string) {
 		dreamed = nil
 	}
 	activeWork := append([]activeWorkItem{}, activeWorkByRef(repoDir)[f.ID]...)
-	writeJSON(w, http.StatusOK, featureDetailResponse{BugVote: app.BugVote(repoDir, projDir, f), Dreamed: dreamed, ActiveWork: activeWork, RiskDecision: riskDecision, Feature: f, Docs: docs, DocsReal: real, PlanNotRequired: planNotRequired(repoDir, projDir, id), DocsUpdated: updated, DocsHash: hashes, Artifacts: artifacts, InformedBy: informedBy, Children: children, Errata: errata, BaseRefs: app.CitedBaseDocs(projDir, docs.Spec, docs.Plan, docs.Result, errata), SpecChangedAfterApproval: specChanged, ApprovalDelta: delta, DeliveryDelta: dd, SentBack: sb, ApprovalBaselineMissing: app.ApprovalBaselineMissing(repoDir, f), RoastRounds: rounds, ApproveReadiness: ap.readiness, SpecReview: ap.review, Bar: ap.bar, JudgeQuestion: ap.judgeQuestion, ApproveAdvice: ap.advice, Writes: writes})
+	writeJSON(w, http.StatusOK, featureDetailResponse{BugVote: app.BugVote(repoDir, projDir, f), OnHold: app.HoldStates(projDir, []store.Feature{f})[f.ID], Dreamed: dreamed, ActiveWork: activeWork, RiskDecision: riskDecision, Feature: f, Docs: docs, DocsReal: real, PlanNotRequired: planNotRequired(repoDir, projDir, id), DocsUpdated: updated, DocsHash: hashes, Artifacts: artifacts, InformedBy: informedBy, Children: children, Errata: errata, BaseRefs: app.CitedBaseDocs(projDir, docs.Spec, docs.Plan, docs.Result, errata), SpecChangedAfterApproval: specChanged, ApprovalDelta: delta, DeliveryDelta: dd, SentBack: sb, ApprovalBaselineMissing: app.ApprovalBaselineMissing(repoDir, f), RoastRounds: rounds, ApproveReadiness: ap.readiness, SpecReview: ap.review, Bar: ap.bar, JudgeQuestion: ap.judgeQuestion, ApproveAdvice: ap.advice, Writes: writes})
 }
 
 // approvalFacts is what the page shows about approving a card.

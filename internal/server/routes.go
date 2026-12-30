@@ -202,6 +202,10 @@ func dataRoutes() []dataRoute {
 		{"PUT", "/features/{id}/accept-mode", false, func(w http.ResponseWriter, r *http.Request, repoDir, projDir, _ string) {
 			handleAcceptMode(w, r, repoDir, projDir, r.PathValue("id"))
 		}},
+		// F-0810: a person holds a candidate or releases it, local ui only.
+		{"PUT", "/features/{id}/hold", false, func(w http.ResponseWriter, r *http.Request, repoDir, projDir, _ string) {
+			handleHold(w, r, repoDir, projDir, r.PathValue("id"))
+		}},
 		{"GET", "/gate/risk", false, func(w http.ResponseWriter, r *http.Request, repoDir, projDir, _ string) {
 			handleRiskGate(w, r, repoDir, projDir)
 		}},
