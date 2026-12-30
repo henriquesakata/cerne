@@ -41,6 +41,10 @@ func TestHookStopCheckRemindsOpenWork(t *testing.T) {
 			t.Fatalf("output missing %q:\n%s", want, out)
 		}
 	}
+	// F-0803 crit. 12: no task to tick in the plan.
+	if strings.Contains(out, "plan.md") || strings.Contains(out, "finished tasks") {
+		t.Fatalf("the reminder still sends to the plan:\n%s", out)
+	}
 }
 
 // TestHookStopCheckRemindsFeatureProgress (F-0171 crit. 2): a session bound to
@@ -54,7 +58,7 @@ func TestHookStopCheckRemindsFeatureProgress(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("SaveFeature: %v", err)
 	}
-	writeDoc(t, repoDir, "F-0042", "plan.md", "## Estratégia\n\nFazer.\n") // only a card with a plan is sent to it (F-0779)
+	writeDoc(t, repoDir, "F-0042", "plan.md", "## Estratégia\n\nFazer.\n") // F-0803 crit. 12: a plan changes nothing in the reminder
 	cacheDir := filepath.Dir(repoDir)
 	if err := app.BindSession(cacheDir, "sess-stop-f", "F-0042"); err != nil {
 		t.Fatalf("BindSession: %v", err)
@@ -63,7 +67,7 @@ func TestHookStopCheckRemindsFeatureProgress(t *testing.T) {
 	if err != nil {
 		t.Fatalf("hook stop-check: %v\noutput: %s", err, out)
 	}
-	for _, want := range []string{"F-0042", "plan", "result", "cerne sync"} {
+	for _, want := range []string{"F-0042", "result", "cerne sync"} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("output missing %q:\n%s", want, out)
 		}
@@ -191,7 +195,7 @@ func TestHookStopCheckHarvestsCost(t *testing.T) {
 	if err := store.SaveFeature(repoDir, store.Feature{ID: "F-0042", Title: "coisa", State: domain.StateInDevelopment, CreatedAt: now, UpdatedAt: now}); err != nil {
 		t.Fatal(err)
 	}
-	writeDoc(t, repoDir, "F-0042", "plan.md", "## Estratégia\n\nFazer.\n") // only a card with a plan is sent to it (F-0779)
+	writeDoc(t, repoDir, "F-0042", "plan.md", "## Estratégia\n\nFazer.\n") // F-0803 crit. 12: a plan changes nothing in the reminder
 	cacheDir := filepath.Dir(repoDir)
 	root := t.TempDir()
 	t.Setenv("CLAUDE_CONFIG_DIR", root)
@@ -208,7 +212,7 @@ func TestHookStopCheckHarvestsCost(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s: stop-check: %v\n%s", sess, err, out)
 		}
-		for _, want := range []string{"F-0042", "plan", "result", "cerne sync"} {
+		for _, want := range []string{"F-0042", "result", "cerne sync"} {
 			if !strings.Contains(out, want) {
 				t.Fatalf("%s: reminder lost %q:\n%s", sess, want, out)
 			}

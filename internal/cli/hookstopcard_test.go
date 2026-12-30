@@ -316,3 +316,16 @@ func TestStopCardSkipsOldEvidenceOnCursor(t *testing.T) {
 		t.Errorf("cursor: %q, %v", out, err)
 	}
 }
+
+// F-0803 crit. 12: a card with a plan is asked for its result, never to tick
+// tasks in the plan.
+func TestStopCardAsksNoTickInThePlan(t *testing.T) {
+	c := newDevCard(t)
+	writeDoc(t, c.repoDir, c.id, "plan.md", realDoc(c.id, "Uma armadilha."))
+	commitBackend(t, c.repoDir)
+	r := c.stop(t, "")
+	wantParts(t, r, c.id, "result.md", "accumulate the evidence in it")
+	if strings.Contains(r, "plan.md") || strings.Contains(r, "finished tasks") {
+		t.Errorf("the reminder still sends to the plan:\n%s", r)
+	}
+}

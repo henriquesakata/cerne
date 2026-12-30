@@ -130,11 +130,8 @@ func cardMissing(repoDir, projDir, id, sess string) (sent time.Time, missing []s
 func unsentResultItem(repoDir, id string) (string, error) {
 	docs, err := app.FeatureDocSet(repoDir, "", id) // only the files' presence is read
 	todo := "accumulate the evidence in it"
-	switch {
-	case cardKind(id) == "bug":
+	if cardKind(id) == "bug" {
 		todo = "accumulate the regression test's evidence in it"
-	case docs.HasPlan: // a card without one is sent to none (F-0779)
-		todo = "reflect finished tasks in plan.md, accumulate the evidence in it"
 	}
 	if docs.HasResult {
 		todo = "check the stored result, update it with this session's evidence"

@@ -130,7 +130,7 @@ const resultKeepsRule = "- The code is already documentation: write only what ca
 
 // BuildResultDraftPrompt assembles the English prompt instructing the LLM to write a
 // COMPLETE result (closeout) for a feature, feeding the spec (the acceptance
-// criteria to verify) and the plan (what "done" was) as context. It requests the
+// criteria to verify) and the plan (rules, traps and order) as context. It requests the
 // canonical restmpl.Sections in order and the authoring rules: what shipped (not
 // planned), binary acceptance 1:1 with the numbered spec criteria backed by
 // evidence, honest debts as concrete follow-ups, the ambiguity
@@ -152,7 +152,7 @@ func BuildResultDraftPrompt(l doclang.Lang, f store.Feature, specContent, planCo
 	b.WriteString("---\n")
 	b.WriteString(strings.TrimSpace(specContent))
 	b.WriteString("\n---\n\n")
-	b.WriteString("Plan (CONTEXT — what \"done\" was):\n")
+	b.WriteString("Plan (CONTEXT — rules, traps and order of the build, not the definition of done; may be empty):\n")
 	b.WriteString("---\n")
 	b.WriteString(strings.TrimSpace(planContent))
 	b.WriteString("\n---\n\n")
