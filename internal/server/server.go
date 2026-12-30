@@ -657,8 +657,13 @@ func handleFeatureDetail(w http.ResponseWriter, repoDir, projDir, id string) {
 		dreamed = nil
 	}
 	activeWork := append([]activeWorkItem{}, activeWorkByRef(repoDir)[f.ID]...)
-	level, _ := doccheck.SpecLevel([]byte(docs.Spec))
-	writeJSON(w, http.StatusOK, featureDetailResponse{Level: level, BugVote: app.BugVote(repoDir, projDir, f), Dreamed: dreamed, ActiveWork: activeWork, RiskDecision: riskDecision, Feature: f, Docs: docs, DocsReal: real, PlanNotRequired: planNotRequired(repoDir, projDir, id), DocsUpdated: updated, DocsHash: hashes, Artifacts: artifacts, InformedBy: informedBy, Children: children, Errata: errata, BaseRefs: app.CitedBaseDocs(projDir, docs.Spec, docs.Plan, docs.Result, errata), SpecChangedAfterApproval: specChanged, ApprovalDelta: delta, DeliveryDelta: dd, SentBack: sb, ApprovalBaselineMissing: app.ApprovalBaselineMissing(repoDir, f), RoastRounds: rounds, ApproveReadiness: ap.readiness, SpecReview: ap.review, Bar: ap.bar, JudgeQuestion: ap.judgeQuestion, ApproveAdvice: ap.advice, Writes: writes})
+	writeJSON(w, http.StatusOK, featureDetailResponse{Level: specLevel(docs.Spec), BugVote: app.BugVote(repoDir, projDir, f), Dreamed: dreamed, ActiveWork: activeWork, RiskDecision: riskDecision, Feature: f, Docs: docs, DocsReal: real, PlanNotRequired: planNotRequired(repoDir, projDir, id), DocsUpdated: updated, DocsHash: hashes, Artifacts: artifacts, InformedBy: informedBy, Children: children, Errata: errata, BaseRefs: app.CitedBaseDocs(projDir, docs.Spec, docs.Plan, docs.Result, errata), SpecChangedAfterApproval: specChanged, ApprovalDelta: delta, DeliveryDelta: dd, SentBack: sb, ApprovalBaselineMissing: app.ApprovalBaselineMissing(repoDir, f), RoastRounds: rounds, ApproveReadiness: ap.readiness, SpecReview: ap.review, Bar: ap.bar, JudgeQuestion: ap.judgeQuestion, ApproveAdvice: ap.advice, Writes: writes})
+}
+
+// specLevel is the spec's agent level, "" when it has no readable one.
+func specLevel(spec string) string {
+	level, _ := doccheck.SpecLevel([]byte(spec))
+	return level
 }
 
 // approvalFacts is what the page shows about approving a card.
