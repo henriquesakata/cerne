@@ -454,10 +454,10 @@ type featureDetailResponse struct {
 	// RoastRounds lists the persisted adversarial spec critiques (F-0271/
 	// F-0277), newest first; empty when no roast ran yet. The report body is
 	// fetched per round via GET /artifacts/{id}/{name}.
-	RoastRounds []roastRound `json:"roast_rounds"`
+	RoastRounds []app.Round `json:"roast_rounds"`
 	// PlanRoastRounds is the same list for the plan critiques (F-0275), kept
 	// separate so a plan round never reads as a spec round.
-	PlanRoastRounds []roastRound `json:"plan_roast_rounds"`
+	PlanRoastRounds []app.Round `json:"plan_roast_rounds"`
 	// ApproveReadiness lists what stops a candidate's approve, and Bar is the
 	// bar line the approve would accept (F-0308) — candidates and stale
 	// approvals (the re-approve, F-0318) only, so the page tells before the
@@ -625,12 +625,12 @@ func handleFeatureDetail(w http.ResponseWriter, repoDir, projDir, id string) {
 	if reason, rev, ok := app.SentBack(repoDir, f); ok {
 		sb = &sentBackInfo{reason, rev}
 	}
-	planRounds, err := planRoastRounds(repoDir, id, docs.Spec, docs.Plan)
+	planRounds, err := app.PlanRounds(repoDir, id, docs.Spec, docs.Plan)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, errorBody(err.Error()))
 		return
 	}
-	rounds, err := roastRounds(repoDir, id, docs.Spec)
+	rounds, err := app.SpecRounds(repoDir, id, docs.Spec)
 	if err != nil {
 		writeJSON(w, http.StatusInternalServerError, errorBody(err.Error()))
 		return
@@ -704,7 +704,7 @@ func listArtifacts(repoDir, id string) ([]artifact, error) {
 		// (F-0277) — the detail serves them via roast_rounds instead. Only
 		// markdown is a report: a user diagram slugged "roast-…" (.excalidraw/
 		// .mmd) stays listed.
-		if isRoastReport(de.Name()) {
+		if app.IsRoundFile(de.Name()) {
 			continue
 		}
 		artifacts = append(artifacts, artifact{
