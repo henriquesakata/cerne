@@ -23,6 +23,7 @@ func TestGuideExplainsTheSpecReview(t *testing.T) {
 		"first line", "one finding per line", "could not check",
 		"standard or advanced", "before asking for the approval", "once",
 		"cerne spec review <id> --verdict", "--spec-changed",
+		"what the person asked", "nothing missing or added", // F-0810 crit. 13
 	} {
 		if !strings.Contains(got[0].Text, want) {
 			t.Errorf("answer lacks %q", want)

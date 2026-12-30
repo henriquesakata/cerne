@@ -267,7 +267,8 @@ func TestCreationWritesTheHold(t *testing.T) {
 	}
 }
 
-// F-0810 crit. 5: idea promote takes --hold and --on-behalf.
+// F-0810 crit. 5, 13: idea promote takes --hold and --on-behalf, and show says
+// the words the card was asked with.
 func TestPromoteIdeaHoldAndOnBehalf(t *testing.T) {
 	projDir, _, repoDir := setupProject(t)
 	out := execCerneOKOut(t, "idea", "new", "Export the report", "--facet", "code", "--component", "store", "--dir", projDir)
