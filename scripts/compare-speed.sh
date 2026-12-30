@@ -256,6 +256,11 @@ def git_processes(trace):
 
 def both(pool, sides, round_no, step, argv):
     """The same command on the two sides at the same time, so the machine's load weighs the same."""
+    for side in sides:
+        # cerne goes to the remote again 60s after the last contact (safePullWindow). In a slow round one
+        # side would get there before the other and open more git, so that contact is always recent.
+        for stamp in glob.glob(f"{glob.escape(side)}/cache/*/repo/.git/cerne-synced"):
+            os.utime(stamp)
     waits = [start(side, round_no, step, argv) for side in sides]
     return list(pool.map(lambda wait: wait(), waits))
 

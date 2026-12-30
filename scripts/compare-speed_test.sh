@@ -143,6 +143,8 @@ func burn(n int) {
 	fmt.Fprintln(os.Stderr, x)
 }
 
+const stamp = "../cache/p/repo/.git/cerne-synced"
+
 func die(why string) { fmt.Fprintln(os.Stderr, why); os.Exit(1) }
 
 // first says whether this is the first call of the command on this side.
@@ -171,6 +173,14 @@ func main() {
 		os.MkdirAll(".docs/current/runbooks", 0o755)
 		if first(cmd) {
 			os.WriteFile(".docs/current/runbooks/RB-1.md", []byte("x\n"), 0o644)
+		}
+		// a slow round: the last contact with the remote is already old
+		old := time.Now().Add(-time.Hour)
+		os.WriteFile(stamp, nil, 0o644)
+		os.Chtimes(stamp, old, old)
+	case "context": // cerne would go to the remote again on whichever side the 60s ended first
+		if fi, err := os.Stat(stamp); err != nil || time.Since(fi.ModTime()) > 30*time.Second {
+			die("the last contact with the remote is old")
 		}
 	case "status": // both sides at once: each waits for the other
 		side, _ := filepath.Abs("..")
