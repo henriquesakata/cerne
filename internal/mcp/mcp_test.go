@@ -131,6 +131,9 @@ func TestMCP_WriteToolArgv(t *testing.T) {
 			[]string{"reference", "new", "t", "--url=u", "--component=mcp", "--facet=code", "--informs=F-0530"}, "b"},
 		{"runbook_new", map[string]any{"body": "# Release\n\n1. tag"}, []string{"runbook", "new"}, "# Release\n\n1. tag"},
 		{"runbook_new", map[string]any{"body": "steps", "title": "Release"}, []string{"runbook", "new", "Release"}, "steps"},
+		// F-0808 crit. 3
+		{"runbook_new", map[string]any{"body": "steps", "title": "Release", "components": []any{"ci", "release"}, "facets": []any{"process"}},
+			[]string{"runbook", "new", "Release", "--component=ci,release", "--facet=process"}, "steps"},
 		{"runbook_new", map[string]any{"body": "# Release\r\n\r\n1. tag\r\n"}, []string{"runbook", "new"}, "# Release\r\n\r\n1. tag\r\n"}, // CRLF is one line break
 		// F-0530 crit. 6: the value checked is the value forwarded: titles, the
 		// reason and the URL go trimmed, and a blank optional title goes as none.
@@ -194,6 +197,12 @@ func TestMCP_GoldenPathStaysOut(t *testing.T) {
 		text, isErr = callArgs(t, connect(t, fe.run), "reference_new", map[string]any{"title": "t", "url": "u", "body": "b", "components": comps})
 		if !isErr || !strings.Contains(text, "agent skill") || len(fe.calls) != 0 {
 			t.Errorf("reference_new %v: isError=%v text=%q calls=%q, want a refusal before any command", comps, isErr, text, fe.calls)
+		}
+		// F-0808 crit. 3: a golden-path runbook becomes a skill too.
+		fe = &fakeExec{}
+		text, isErr = callArgs(t, connect(t, fe.run), "runbook_new", map[string]any{"body": "b", "components": comps})
+		if !isErr || !strings.Contains(text, "agent skill") || len(fe.calls) != 0 {
+			t.Errorf("runbook_new %v: isError=%v text=%q calls=%q, want a refusal before any command", comps, isErr, text, fe.calls)
 		}
 	}
 	for _, args := range []map[string]any{
@@ -297,6 +306,9 @@ func TestMCP_WriteToolsRefuseBadArgs(t *testing.T) {
 		{"reference_new", map[string]any{"title": "t\nx", "url": "u", "body": "b"}}, // an edge break trims away; an inner one stays
 		{"reference_new", map[string]any{"title": "t", "url": "https://example.org/\r\nX: y", "body": "b"}},
 		{"runbook_new", map[string]any{"title": "t\tx", "body": "b"}},
+		// F-0808 crit. 3
+		{"runbook_new", map[string]any{"body": "b", "components": []any{"a,b"}}},
+		{"runbook_new", map[string]any{"body": "b", "facets": []any{"-x"}}},
 		// A title the command derives from the body's "# " heading is checked too.
 		{"runbook_new", map[string]any{"body": "# Release\rInjected\n\n1. tag"}},
 		{"runbook_new", map[string]any{"body": "# Release \x1b[31mred\n\n1. tag"}},
