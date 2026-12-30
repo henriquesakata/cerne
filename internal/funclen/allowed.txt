@@ -22,7 +22,7 @@ internal/app/component.go - ComponentUsage 68
 internal/app/context.go - linkedTo 65
 internal/app/context.go - taskContext 74
 internal/app/context.go TaskPack Text 85
-internal/app/context.go task neighbourhood 133
+internal/app/context.go task neighbourhood 121
 internal/app/costs.go - Costs 79
 internal/app/dashboard.go - dashCards 99
 internal/app/dashboardbase.go - dashBase 70
@@ -41,7 +41,6 @@ internal/app/dreamnotesfilter.go - FilterDreamNotes 72
 internal/app/dreamnotesfilter.go - IngestDreamNotes 68
 internal/app/dreamnotesfilter.go dreamNotesCheck proposal 94
 internal/app/dreamnotesprompt.go - dreamNotesPrompts 61
-internal/app/dreamnotesprompt.go - renderDreamNote 64
 internal/app/dreamprompt.go - BuildDreamPrompt 71
 internal/app/dreamruns.go - DreamResultOf 115
 internal/app/dreamtrigger.go dreamNotesCheck place 76
@@ -71,11 +70,9 @@ internal/app/note.go - createNoteLocked 77
 internal/app/note.go - writeSuccessor 119
 internal/app/noteharvest.go - ListHarvest 89
 internal/app/noteharvest.go - parseMemoryItem 63
-internal/app/notepath.go - NotesForPath 109
 internal/app/noteshistory.go - notesHistory 68
 internal/app/pending.go - CreatePending 72
 internal/app/pending.go - PromotePendings 79
-internal/app/precedent.go - pickPrecedents 70
 internal/app/projectblock.go - ProjectBlock 79
 internal/app/prstate.go - ReadPRStates 103
 internal/app/reconcile.go - reconcileLocked 217
@@ -122,7 +119,7 @@ internal/cli/dreamnotescmd.go - printDreamConflict 73
 internal/cli/dreamnotescmd.go - printDreamNote 171
 internal/cli/featurelistcmd.go - runFeatureList 104
 internal/cli/featurewaitcmd.go - runFeatureWait 89
-internal/cli/gauntletcmd.go - runGauntletArtifact 118
+internal/cli/gauntletcmd.go - runGauntletArtifact 103
 internal/cli/gauntletcmd.go - runGauntletCritic 74
 internal/cli/gauntletcmd.go - runGauntletJudgePack 66
 internal/cli/gauntletcmd.go - runGauntletRecord 96
@@ -148,7 +145,7 @@ internal/cli/nextcmd.go - runNext 378
 internal/cli/nextdoses.go - doseCommand 125
 internal/cli/notecheckcmd.go - newNoteCheckCmd 70
 internal/cli/notecmd.go - runNoteList 129
-internal/cli/notecmd.go - runNoteShow 110
+internal/cli/notecmd.go - runNoteShow 81
 internal/cli/notecmd.go - runNoteSupersede 83
 internal/cli/noteharvest.go - newNoteHarvestCmd 119
 internal/cli/prelint.go - stagedLintRoot 64
@@ -221,8 +218,8 @@ internal/hooks/hooks.go - mergeSettings 383
 internal/importer/importer.go - assignEntity 75
 internal/importer/importer.go - scanCases 73
 internal/importer/superpowers.go - collectSuperpowers 101
-internal/index/index.go - Rebuild 93
-internal/index/index.go - Update 108
+internal/index/index.go - Rebuild 65
+internal/index/index.go - Update 90
 internal/index/index.go - collectRows 101
 internal/index/index.go - collectRowsFor 101
 internal/index/prompttitles.go - PromptTitles 114

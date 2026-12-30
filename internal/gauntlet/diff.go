@@ -86,6 +86,67 @@ func diffArgs(cmd string, excludes []string, rev ...string) []string {
 	return append(args, excludeArgs(excludes)...)
 }
 
+// ChangedFiles lists the files of the bundle's diff (F-0780), each as its
+// names relative to dir: of <base>...<ref> ("" is HEAD), or of commits when
+// there are any. A renamed file has its new and its old name; names met again
+// in a later commit are the same file.
+func ChangedFiles(dir, base, ref string, commits []Commit, excludes []string) ([][]string, error) {
+	cmd, revs := "diff", []string{base + "..." + cmp.Or(ref, "HEAD")}
+	if len(commits) > 0 {
+		cmd, revs = "show", []string{"--format="}
+		for _, c := range commits {
+			revs = append(revs, c.Sha)
+		}
+	}
+	out, err := runGit(dir, diffArgs(cmd, excludes, append([]string{"--name-status", "-z"}, revs...)...)...)
+	if err != nil {
+		return nil, err
+	}
+	prefix, err := RepoPrefix(dir)
+	if err != nil {
+		return nil, err
+	}
+	return namedFiles(strings.Split(out, "\x00"), prefix), nil
+}
+
+// namedFiles groups by file the fields of `--name-status -z`: a status, then
+// one path, or the old and the new one of a rename.
+func namedFiles(fields []string, prefix string) [][]string {
+	var files [][]string
+	file := map[string]int{} // name -> its index in files
+	for i := 0; i < len(fields); i++ {
+		status := strings.TrimLeft(fields[i], "\n")
+		if status == "" {
+			continue
+		}
+		n := 1
+		if status[0] == 'R' || status[0] == 'C' {
+			n = 2
+		}
+		var names []string
+		for ; n > 0 && i+1 < len(fields); n-- {
+			i++
+			names = append(names, strings.TrimPrefix(fields[i], prefix))
+		}
+		at := len(files)
+		for _, name := range names {
+			if seen, ok := file[name]; ok {
+				at = seen
+			}
+		}
+		if at == len(files) {
+			files = append(files, nil)
+		}
+		for _, name := range names {
+			if _, ok := file[name]; !ok {
+				file[name] = at
+				files[at] = append(files[at], name)
+			}
+		}
+	}
+	return files
+}
+
 // ResolveRef checks that ref names a commit in dir and returns its SHA;
 // otherwise ErrBadRef (F-0592): the one door a --ref goes through.
 func ResolveRef(dir, ref string) (string, error) {

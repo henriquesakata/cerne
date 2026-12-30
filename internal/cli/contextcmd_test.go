@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -9,6 +10,7 @@ import (
 
 	"github.com/henriquesakata/cerne/internal/app"
 	"github.com/henriquesakata/cerne/internal/domain"
+	"github.com/henriquesakata/cerne/internal/store"
 )
 
 // contextProject is a project with feature F-0001 (component gitea, a real
@@ -179,5 +181,47 @@ func TestContextCmdOtherDocsMatchShow(t *testing.T) {
 		if got, want := otherDocs(ctx), otherDocs(show); got != want || (want != "") != listed {
 			t.Fatalf("%s: context line %q, show line %q (listed: %v)", id, got, want, listed)
 		}
+	}
+}
+
+// writerFunc lets a test look at the backend while the command still runs.
+type writerFunc func([]byte) (int, error)
+
+func (f writerFunc) Write(p []byte) (int, error) { return f(p) }
+
+// F-0800 crit. 10: one 'cerne context' reads each entity list once, from the
+// shell and inside cerne mcp, and keeps none for the next call of that server.
+func TestContextReadsEachListOnce(t *testing.T) {
+	for name, ctx := range map[string]context.Context{"cli": context.Background(), "mcp": mcpContext(false)} {
+		t.Run(name, func(t *testing.T) {
+			projDir := contextProject(t)
+			repoDir := filepath.Join(os.Getenv("CERNE_CACHE_DIR"), "demo", "repo")
+			count := func() int {
+				notes, err := store.LoadAllNotes(repoDir)
+				if err != nil {
+					t.Fatal(err)
+				}
+				return len(notes)
+			}
+			during := 0
+			root := Root()
+			root.SetArgs([]string{"context", "F-0001", "--dir", projDir})
+			root.SetOut(writerFunc(func(p []byte) (int, error) { // the package is written whole, at the end
+				if err := os.Remove(filepath.Join(repoDir, "entities", "notes", "N-0002.json")); err != nil {
+					return 0, err
+				}
+				during = count()
+				return len(p), nil
+			}))
+			if err := root.ExecuteContext(ctx); err != nil {
+				t.Fatal(err)
+			}
+			if during != 2 {
+				t.Errorf("the command read the notes again: %d, want the 2 it had read", during)
+			}
+			if got := count(); got != 1 {
+				t.Errorf("%d notes after the command, want 1: the list outlived it", got)
+			}
+		})
 	}
 }

@@ -130,6 +130,11 @@ func RecordPackDeliveries(cacheDir string, now time.Time, target, sess string, i
 }
 
 func recordDeliveries(cacheDir string, now time.Time, channel, target, sess string, ids []string, contexts map[string]string, pack bool) {
+	recordNoteLines(filepath.Join(cacheDir, deliveryFile), now, channel, target, sess, ids, contexts, pack)
+}
+
+// recordNoteLines appends one noteDelivery per id to the log at path.
+func recordNoteLines(path string, now time.Time, channel, target, sess string, ids []string, contexts map[string]string, pack bool) {
 	var buf bytes.Buffer
 	for _, id := range ids {
 		line, err := json.Marshal(noteDelivery{now.UTC(), id, channel, target, sess, contexts[id], pack})
@@ -141,7 +146,7 @@ func recordDeliveries(cacheDir string, now time.Time, channel, target, sess stri
 	if buf.Len() == 0 {
 		return
 	}
-	appendNDJSON(filepath.Join(cacheDir, deliveryFile), buf.Bytes())
+	appendNDJSON(path, buf.Bytes())
 }
 
 // appendNDJSON appends whole lines to a private log at path. Callers drop the
@@ -211,14 +216,23 @@ func readNoteLog(cacheDir string) []noteDelivery {
 }
 
 // loadNoteLog is readNoteLog for a caller that tells a missing log from one it
-// cannot read (F-0717).
-func loadNoteLog(cacheDir string) ([]noteDelivery, error) {
+// cannot read (F-0717), or that wants the lines of some channels only: the
+// others are not even decoded (F-0800).
+func loadNoteLog(cacheDir string, channels ...string) ([]noteDelivery, error) {
 	raw, err := os.ReadFile(filepath.Join(cacheDir, deliveryFile))
 	if err != nil {
 		return nil, err
 	}
+	wanted := func(l []byte) bool {
+		return len(channels) == 0 || slices.ContainsFunc(channels, func(c string) bool {
+			return bytes.Contains(l, []byte(`"channel":"`+c+`"`)) // as recordDeliveries writes it
+		})
+	}
 	var all []noteDelivery
-	for _, l := range bytes.Split(raw, []byte("\n")) {
+	for l := range bytes.SplitSeq(raw, []byte("\n")) {
+		if !wanted(l) {
+			continue
+		}
 		var d noteDelivery
 		if json.Unmarshal(l, &d) == nil && d.Note != "" {
 			all = append(all, d)

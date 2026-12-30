@@ -231,32 +231,21 @@ func readEvents(backendDir, text string) ([]domain.Event, error) {
 	})
 }
 
-// decodeEvents is readEvents from disk.
+// decodeEvents is readEvents from the files.
 func decodeEvents(backendDir, text string) ([]domain.Event, error) {
-	dir := filepath.Join(backendDir, eventsSubdir)
-	dirEntries, err := os.ReadDir(dir) // sorted by filename
-	if errors.Is(err, os.ErrNotExist) {
-		return []domain.Event{}, nil
-	}
+	files, err := remembered("event files "+backendDir, func() ([]eventFile, error) { return readEventFiles(backendDir) })
 	if err != nil {
 		return nil, err
 	}
 	events := []domain.Event{}
-	for _, de := range dirEntries {
-		if de.IsDir() || !strings.HasSuffix(de.Name(), ".ndjson") {
-			continue
-		}
-		data, err := os.ReadFile(filepath.Join(dir, de.Name()))
-		if err != nil {
-			return nil, err
-		}
-		for _, line := range strings.Split(string(data), "\n") {
+	for _, f := range files {
+		for line := range strings.SplitSeq(f.lines, "\n") {
 			if strings.TrimSpace(line) == "" || !strings.Contains(line, text) {
 				continue
 			}
 			ev, err := domain.UnmarshalNDJSON([]byte(line))
 			if err != nil {
-				return nil, fmt.Errorf("%s: %w", de.Name(), err)
+				return nil, fmt.Errorf("%s: %w", f.name, err)
 			}
 			ev.Actor = domain.ActorLabel(ev.Actor) // F-0442: read only
 			if pa, ok := ev.Payload["actor"]; ok { // work.started carries the owner too
@@ -266,6 +255,33 @@ func decodeEvents(backendDir, text string) ([]domain.Event, error) {
 		}
 	}
 	return events, nil
+}
+
+// eventFile is one file of the event log as it is on disk.
+type eventFile struct{ name, lines string }
+
+// readEventFiles reads the event log in file-name order; none without the dir.
+func readEventFiles(backendDir string) ([]eventFile, error) {
+	dir := filepath.Join(backendDir, eventsSubdir)
+	dirEntries, err := os.ReadDir(dir) // sorted by filename
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	var files []eventFile
+	for _, de := range dirEntries {
+		if de.IsDir() || !strings.HasSuffix(de.Name(), ".ndjson") {
+			continue
+		}
+		data, err := os.ReadFile(filepath.Join(dir, de.Name()))
+		if err != nil {
+			return nil, err
+		}
+		files = append(files, eventFile{de.Name(), string(data)})
+	}
+	return files, nil
 }
 
 // NextID returns the next sequential ID for the prefix (a key of idSubdirs:

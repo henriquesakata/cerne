@@ -61,6 +61,9 @@ type CardUsage struct {
 	CutOpened []CutNote    `json:"cut_opened,omitempty"`
 	Searches  CardSearches `json:"searches"`
 	Opened    []string     `json:"opened,omitempty"`
+	// Critic is the notes the critic's bundle of the card listed (F-0780):
+	// they went to who checks, so they are in no count of Shown.
+	Critic []string `json:"critic,omitempty"`
 }
 
 // beforeFirstBind is how far back from a card's first binding the logs are
@@ -103,7 +106,11 @@ func cardRecord(repoDir, projDir, id string) (record string, err error) {
 // beside the clone repoDir in cacheDir, of the project at projDir; nil with no
 // use of the card here.
 func BuildCardUsage(cacheDir, repoDir, projDir, id string) (*CardUsage, error) {
-	return buildCardUsage(cacheDir, repoDir, projDir, id, time.Now())
+	u, err := buildCardUsage(cacheDir, repoDir, projDir, id, time.Now())
+	if u != nil {
+		u.Critic = criticNotes(cacheDir, domain.CanonicalID(id))
+	}
+	return u, err
 }
 
 func buildCardUsage(cacheDir, repoDir, projDir, id string, now time.Time) (*CardUsage, error) {

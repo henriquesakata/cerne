@@ -221,6 +221,9 @@ func refreshIndex(repoDir string, build bool) {
 	}
 }
 
+// errLogRewritten makes the index be built whole: the event log lost a line.
+var errLogRewritten = errors.New("the event log was rewritten; rebuild the index")
+
 // updateIndex redoes in the index at dbPath what changed from commit old to
 // head; an error means the index must be built whole. The caller holds the
 // lock of the clone at repoDir.
@@ -229,8 +232,11 @@ func updateIndex(repoDir, dbPath, old, head string) error {
 	if err != nil {
 		return err
 	}
-	ids := append(index.IDsFromPaths(paths), eventEntityIDs(repoDir, old, head, paths)...)
-	ids = append(ids, parentIDs(repoDir, old, paths)...)
+	told, rewritten := eventEntityIDs(repoDir, old, head, paths)
+	if rewritten {
+		return errLogRewritten
+	}
+	ids := slices.Concat(index.IDsFromPaths(paths), told, parentIDs(repoDir, old, paths))
 	return index.Update(repoDir, dbPath, ids, time.Now())
 }
 
