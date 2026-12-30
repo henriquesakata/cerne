@@ -21,7 +21,7 @@ func logProject(t *testing.T) (projDir, repoDir string) {
 
 func TestWorkLogPrintsLineAndWrites(t *testing.T) {
 	projDir, repoDir := logProject(t)
-	out, err := execCerne(t, "work", "log", "W-0001", "Sim, mergeia", "--actor", "owner", "--dir", projDir)
+	out, err := execCerne(t, "work", "log", "W-0001", "Sim, mergeia", "--actor", "owner", "--wait", "--dir", projDir)
 	if err != nil {
 		t.Fatalf("work log: %v\n%s", err, out)
 	}
@@ -36,7 +36,7 @@ func TestWorkLogPrintsLineAndWrites(t *testing.T) {
 
 func TestWorkLogTextFromStdinAndRefusals(t *testing.T) {
 	projDir, repoDir := logProject(t)
-	out, err := execCerneStdin(t, "pode aplicar em prod\n", "work", "log", "W-0001", "--dir", projDir)
+	out, err := execCerneStdin(t, "pode aplicar em prod\n", "work", "log", "W-0001", "--wait", "--dir", projDir)
 	if err != nil || !strings.Contains(out, "logged #1") {
 		t.Fatalf("stdin: %v\n%s", err, out)
 	}

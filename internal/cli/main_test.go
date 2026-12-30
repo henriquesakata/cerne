@@ -5,6 +5,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/henriquesakata/cerne/internal/app"
 )
@@ -34,9 +35,9 @@ func TestMain(m *testing.M) {
 	// B-0084: room join/open store a credential keyed by CERNE_SESSION, and
 	// room commands read it and the CERNE_ROOM_* variables; room tests opt in.
 	os.Unsetenv("CERNE_SESSION")
-	os.Unsetenv("CURSOR_CONVERSATION_ID") // F-0525: Cursor's conversation id must not leak into tests
+	os.Unsetenv("CURSOR_CONVERSATION_ID")       // F-0525: Cursor's conversation id must not leak into tests
 	os.Unsetenv("CLAUDE_CODE_SESSION_ATTENDED") // B-0162: nor its unattended marker
-	os.Unsetenv("CLAUDE_CODE_SESSION_ID") // F-0588: nor Claude Code's own session id
+	os.Unsetenv("CLAUDE_CODE_SESSION_ID")       // F-0588: nor Claude Code's own session id
 	os.Unsetenv("CERNE_ROOM_SESSION")
 	os.Unsetenv("CERNE_ROOM_FACILITATOR")
 	dir, err := os.MkdirTemp("", "cerne-config-")
@@ -54,6 +55,13 @@ func TestMain(m *testing.M) {
 	os.Setenv("CURSOR_CONFIG_DIR", filepath.Join(dir, "cursor")) // F-0513: nor Cursor's
 	claudeRoots = func() []string { return strings.Split(os.Getenv("CLAUDE_CONFIG_DIR"), ",") }
 	app.CostRoots = claudeRoots
+	// F-0806: no test spawns the queue's process (B-0180); it applies in
+	// process. A runner's CI would write on the spot and hide the queue.
+	os.Unsetenv("CI")
+	startQueue = func(_, repoDir string) error {
+		_ = app.ApplyQueue(repoDir, time.Now())
+		return nil
+	}
 	code := m.Run()
 	os.RemoveAll(dir)
 	os.Exit(code)

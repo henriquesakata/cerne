@@ -71,7 +71,7 @@ func TestContextLinkedFeedbackLoop(t *testing.T) {
 			t.Errorf("%v was not refused", args)
 		}
 	}
-	if out = reader.ok(t, "note", "feedback", "F-0001", "--noise", "plat:n-9001"); !strings.Contains(out, "0 helped, 1 noise") {
+	if out = reader.ok(t, "note", "feedback", "F-0001", "--noise", "plat:n-9001", "--wait"); !strings.Contains(out, "0 helped, 1 noise") {
 		t.Fatalf("feedback:\n%s", out)
 	}
 	events, err := store.ReadEvents(reader.repo)

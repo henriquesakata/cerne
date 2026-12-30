@@ -1,0 +1,175 @@
+package app
+
+import (
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"sync"
+	"time"
+
+	"github.com/henriquesakata/cerne/internal/oslock"
+)
+
+var (
+	// errQueueWaiting refuses a write on the spot while the requests that came
+	// before it cannot be applied: they enter the backend in the order they arrived.
+	errQueueWaiting = errors.New("queued requests could not be applied before this write; they stay in the queue")
+	// errNoQueued and errNotSetAside refuse a retry or a drop.
+	errNoQueued    = errors.New("no such queued request")
+	errNotSetAside = errors.New("the queued request is not set aside")
+	// errQueuedUnreadable refuses a retry of a file that does not open.
+	errQueuedUnreadable = errors.New("the queued request cannot be read; it can only be dropped")
+	errQueueBusy        = errors.New("the queue is being applied now; try again in a moment")
+	errQueuedRefused    = errors.New("the backend refused the queued request; it is set aside")
+)
+
+// drainQueue applies what waits for the clone at repoDir before a write on the
+// spot, after whoever is applying it. An empty queue costs one listing. It
+// must run before the clone's lock is taken, which is not reentrant.
+func drainQueue(repoDir string) error {
+	if err := ownQueue(repoDir, time.Now(), true); err != nil {
+		return heldWrite(repoDir, err)
+	}
+	return nil
+}
+
+// heldWrite is the refusal of a write the queue, that failed with err, holds.
+func heldWrite(repoDir string, err error) error {
+	n, _ := waiting(repoDir)
+	var held *heldError
+	if errors.As(err, &held) {
+		return fmt.Errorf("%w ('cerne queue' lists them; 'cerne queue drop %s' discards the one that holds them; %d queued): %w",
+			errQueueWaiting, held.code, n, err)
+	}
+	return fmt.Errorf("%w ('cerne queue' lists them; %d queued): %w", errQueueWaiting, n, err)
+}
+
+// heldError is the failure of the request that holds the queue.
+type heldError struct {
+	code, what string
+	err        error
+}
+
+func (e *heldError) Error() string {
+	return "request " + e.code + " (" + e.what + "): " + e.err.Error()
+}
+func (e *heldError) Unwrap() error { return e.err }
+
+// HoldQueue applies what waits and keeps the queue's lock until release, for a
+// write that changes the clone outside the clone's lock and commits all of it
+// (import, F-0806): the queue's process, which resets the clone, would wipe
+// what it wrote. Release before anything that writes on the spot, which waits
+// for this very lock. It may be called again; it lists the queue after
+// releasing, as every owner does.
+func HoldQueue(repoDir string) (release func(), err error) {
+	lock, err := queueLock(repoDir, queueApplyLock)
+	if err != nil {
+		return nil, err
+	}
+	if err := oslock.Lock(lock); err != nil {
+		_ = lock.Close()
+		return nil, err
+	}
+	if err := applyPending(repoDir, time.Now()); err != nil {
+		_ = lock.Close()
+		return nil, heldWrite(repoDir, err)
+	}
+	return sync.OnceFunc(func() {
+		_ = lock.Close()
+		// The write stands: a late request that cannot be applied now waits.
+		_ = ApplyQueue(repoDir, time.Now())
+	}), nil
+}
+
+// retryEvery is the least time between two tries of the queue's own process
+// after one that failed from outside.
+const retryEvery = time.Minute
+
+// failMark is the file whose time is that of the queue's last failed try.
+func failMark(repoDir string) string { return filepath.Join(filepath.Dir(repoDir), "queue.failed") }
+
+func failedLately(repoDir string, now time.Time) bool {
+	info, err := os.Stat(failMark(repoDir))
+	if err != nil {
+		return false
+	}
+	age := now.Sub(info.ModTime())
+	return age >= 0 && age < retryEvery
+}
+
+// markFailed records a failed try at now. Best effort: without the mark the
+// next call only tries sooner.
+func markFailed(repoDir string, now time.Time) {
+	if os.WriteFile(failMark(repoDir), nil, 0o600) == nil {
+		_ = os.Chtimes(failMark(repoDir), now, now)
+	}
+}
+
+// queuedByCode is the request code.
+func queuedByCode(repoDir, code string) (queued, error) {
+	all, err := readQueue(repoDir)
+	if err != nil {
+		return queued{}, err
+	}
+	i := slices.IndexFunc(all, func(r queued) bool { return r.Code == code })
+	if i < 0 {
+		return queued{}, fmt.Errorf("%w: %s", errNoQueued, code)
+	}
+	return all[i], nil
+}
+
+// RetryQueued puts a set aside request back in its place in the queue and
+// tries it now.
+func RetryQueued(repoDir, code string) error {
+	r, err := queuedByCode(repoDir, code)
+	switch {
+	case err != nil:
+		return err
+	case r.Aside == "":
+		return fmt.Errorf("%w: %s", errNotSetAside, code)
+	case r.Kind == "":
+		return fmt.Errorf("%w: %s", errQueuedUnreadable, code)
+	}
+	r.Aside = ""
+	if err := saveRequest(r); err != nil {
+		return err
+	}
+	return ApplyNow(repoDir, code)
+}
+
+// DropQueued discards a request, waiting or set aside, while no one applies the
+// queue. It owns the queue meanwhile, so it lists it again afterwards.
+func DropQueued(repoDir, code string) error {
+	if err := removeQueued(repoDir, code); err != nil {
+		return err
+	}
+	// The drop stands whatever becomes of the ones behind it.
+	_ = ApplyQueue(repoDir, time.Now())
+	return nil
+}
+
+// removeQueued is DropQueued under the queue's lock.
+func removeQueued(repoDir, code string) error {
+	r, err := queuedByCode(repoDir, code)
+	if err != nil {
+		return err
+	}
+	lock, err := queueLock(repoDir, queueApplyLock)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = lock.Close() }()
+	if err := oslock.TryLock(lock); errors.Is(err, oslock.ErrHeld) {
+		return fmt.Errorf("%w: %s", errQueueBusy, code)
+	} else if err != nil {
+		return err
+	}
+	// The failed try the drop answers no longer holds back the next one.
+	_ = os.Remove(failMark(repoDir))
+	if err := os.Remove(r.file); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	return nil
+}

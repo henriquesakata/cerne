@@ -38,7 +38,8 @@ func ProjectGit(projDir string) (project.GitConfig, error) {
 // committing — the two reconcile entries below, and the bootstrap commits of
 // import and of the UI's project registration — so a choice changed in the
 // CLI or in the Settings screen holds from the next write. An unreadable
-// .cernerc fails the write instead of guessing.
+// .cernerc fails the write instead of guessing. It also takes the clone off a
+// queued request's unsent commit (dropOrphan, F-0806).
 func SyncBackend(repoDir, projDir string) error {
 	g, err := ProjectGit(projDir)
 	if err != nil {
@@ -47,7 +48,10 @@ func SyncBackend(repoDir, projDir string) error {
 	if err := gitback.CheckBranch(repoDir, g.Branch()); err != nil {
 		return err
 	}
-	return gitback.SetCommitAs(repoDir, CommitAs(project.Config{Git: g}))
+	if err := gitback.SetCommitAs(repoDir, CommitAs(project.Config{Git: g})); err != nil {
+		return err
+	}
+	return dropOrphan(repoDir)
 }
 
 // SyncCommitAndPush is a bootstrap write of the project at projDir (import,
