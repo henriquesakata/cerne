@@ -23,7 +23,7 @@ func TestSettingsRegistryGates(t *testing.T) {
 		id     string
 		values []string
 	}{
-		{"gates.approve", []string{"human", "auto", "tracker"}},      // F-0567 adds tracker
+		{"gates.approve", []string{"review", "human", "auto", "tracker"}}, // F-0810 adds review
 		{"gates.accept", []string{"human", "merge", "auto", "risk"}}, // F-0516 adds risk
 	} {
 		i := slices.IndexFunc(settingsRegistry, func(s Setting) bool { return s.ID == tc.id })
@@ -32,8 +32,9 @@ func TestSettingsRegistryGates(t *testing.T) {
 			continue
 		}
 		s := settingsRegistry[i]
-		if s.Group != "process" || s.Type != "string" || s.Default != "human" || !s.HumanOnly || !slices.Equal(s.Scopes, []string{ScopeProject}) {
-			t.Errorf("%s = %+v, want process, string, default human, human only, scope [project]", tc.id, s)
+		def := map[string]string{"gates.approve": "review", "gates.accept": "human"}[tc.id]
+		if s.Group != "process" || s.Type != "string" || s.Default != def || !s.HumanOnly || !slices.Equal(s.Scopes, []string{ScopeProject}) {
+			t.Errorf("%s = %+v, want process, string, default %s, human only, scope [project]", tc.id, s, def)
 		}
 		if !slices.Equal(s.Enum, tc.values) {
 			t.Errorf("%s enum = %v, want %v", tc.id, s.Enum, tc.values)
@@ -66,9 +67,9 @@ func TestSettingsSetGatesWritesCernerc(t *testing.T) {
 	}{
 		{"gates.approve", "auto", GateAuto, GateHuman},
 		{"gates.approve", "human", GateHuman, GateHuman},
-		{"gates.accept", "auto", GateHuman, GateAuto},
-		{"gates.accept", "merge", GateHuman, GateMerge},
-		{"gates.accept", "human", GateHuman, GateHuman},
+		{"gates.accept", "auto", GateReview, GateAuto},
+		{"gates.accept", "merge", GateReview, GateMerge},
+		{"gates.accept", "human", GateReview, GateHuman},
 	} {
 		t.Run(tc.id+"="+tc.value, func(t *testing.T) {
 			projDir, _ := settingsFixture(t, gatesBlock, "", false)
@@ -99,7 +100,7 @@ func TestSettingsSetGatesWritesCernerc(t *testing.T) {
 	}
 }
 
-// TestSettingsUnsetGates: unset hands both keys back to the human default.
+// TestSettingsUnsetGates: unset hands both keys back to their defaults.
 // F-0515 crit. 2
 func TestSettingsUnsetGates(t *testing.T) {
 	projDir, _ := settingsFixture(t, gatesBlock+"approve = \"auto\"\naccept = \"merge\"\n", "", false)
@@ -107,16 +108,17 @@ func TestSettingsUnsetGates(t *testing.T) {
 		if err := UnsetSetting(projDir, id, ScopeProject); err != nil {
 			t.Fatalf("UnsetSetting %s: %v", id, err)
 		}
-		if s := findSetting(t, ResolveSettings(projDir), id); s.Value != "human" || s.Origin != OriginDefault {
-			t.Errorf("%s after unset = %v (%s), want human (default)", id, s.Value, s.Origin)
+		want := map[string]string{"gates.approve": "review", "gates.accept": "human"}[id]
+		if s := findSetting(t, ResolveSettings(projDir), id); s.Value != want || s.Origin != OriginDefault {
+			t.Errorf("%s after unset = %v (%s), want %s (default)", id, s.Value, s.Origin, want)
 		}
 	}
 	cfg, _, err := LoadConfig(projDir)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if cfg.Gates.ApproveGate() != GateHuman || cfg.Gates.AcceptGate() != GateHuman || cfg.Gates.Gauntlet != "off" {
-		t.Errorf("gates after unset = %+v, want human on both ends and gauntlet kept", cfg.Gates)
+	if cfg.Gates.ApproveGate() != GateReview || cfg.Gates.AcceptGate() != GateHuman || cfg.Gates.Gauntlet != "off" {
+		t.Errorf("gates after unset = %+v, want the defaults and gauntlet kept", cfg.Gates)
 	}
 }
 
@@ -128,7 +130,7 @@ func TestSettingsSetGatesInvalidValue(t *testing.T) {
 	rc := filepath.Join(projDir, ".cernerc")
 	before, _ := os.ReadFile(rc)
 	for _, tc := range []struct{ id, value, want string }{
-		{"gates.approve", "merge", "want one of: human, auto, tracker"},
+		{"gates.approve", "merge", "want one of: review, human, auto, tracker"},
 		{"gates.accept", "always", "want one of: human, merge, auto, risk"},
 	} {
 		err := SetSetting(projDir, tc.id, ScopeProject, tc.value)

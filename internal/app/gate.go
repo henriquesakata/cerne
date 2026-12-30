@@ -125,12 +125,11 @@ func markApproval(repoDir string, f *store.Feature, gate string, src actSource, 
 }
 
 // projectGates loads the [gates] block from the project's .cernerc; a missing
-// or unreadable config yields the zero value, whose accessors resolve to the
-// human default on both ends.
+// or unreadable config keeps a person on both ends.
 func projectGates(projDir string) project.GatesConfig {
 	cfg, _, err := project.LoadConfig(projDir)
 	if err != nil {
-		return project.GatesConfig{}
+		return project.GatesConfig{Approve: project.GateHuman}
 	}
 	return cfg.Gates
 }
