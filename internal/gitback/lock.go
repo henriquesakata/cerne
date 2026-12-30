@@ -8,6 +8,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/henriquesakata/cerne/internal/telemetry"
 )
 
 // ErrLockTimeout is the sentinel for WithLock failing to acquire the lock
@@ -47,7 +49,9 @@ func WithLock(lockPath string, fn func() error) error {
 // lock is a lockfile, not an OS lock: it is NOT released when the process dies
 // (only stolen once older than lockStaleAfter), so callers must not abandon fn.
 func WithLockWait(lockPath string, wait time.Duration, fn func() error) error {
+	waited := telemetry.LockWait()
 	release, err := acquireLock(lockPath, wait)
+	waited()
 	if err != nil {
 		return err
 	}

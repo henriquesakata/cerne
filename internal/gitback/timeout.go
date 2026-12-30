@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"os"
 	"time"
+
+	"github.com/henriquesakata/cerne/internal/telemetry"
 )
 
 // ErrNetworkTimeout is the sentinel for a network operation (push, fetch)
@@ -43,6 +45,7 @@ func netTimeoutFromEnv() time.Duration {
 func runWithNetTimeout(name string, op func(ctx context.Context) error) error {
 	ctx, cancel := context.WithTimeout(context.Background(), netTimeout)
 	defer cancel()
+	defer telemetry.Network()()
 	done := make(chan error, 1)
 	go func() { done <- op(ctx) }()
 	select {
