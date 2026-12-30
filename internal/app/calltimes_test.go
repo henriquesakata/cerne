@@ -129,7 +129,7 @@ func TestCallSpeedRows(t *testing.T) {
 	}
 }
 
-// F-0805 crit. 4: off target is a median own time of 1 s or more, or more than
+// F-0805 crit. 1, 4: off target is a median own time of 1 s or more, or more than
 // 5% of the calls over 1 s, judged with 20 measured calls or more, the first
 // call of each command in each version left out.
 func TestCallSpeedTarget(t *testing.T) {
