@@ -271,6 +271,9 @@ A plan holds only what the builder needs and would not find alone in the spec, t
 
 A card that needs none uses a written plan like any other: write it only when there is a rule, a trap or an order to tell.
 
+## Q: How do I roast a plan? Where did the plan roast go?
+The plan roast was removed: the card page roasts the spec only, and the server refuses a request for the plan one. Old plan rounds stay in the backend. The critic of the Gauntlet reads the plan's rules and traps with the built change (`cerne gauntlet artifact <id> --out <file>`).
+
 ## Q: Does a standard feature need a plan? Uma feature padrão precisa de plano? What does gates.plan do, and why did the approve create no plan.md?
 It does, unless the project sets `gates.plan = advanced` in the Settings screen of `cerne ui` (or `cerne settings set gates.plan advanced --scope project`, which only a person runs). With `advanced`, `cerne feature approve` writes no `plan.md` for a standard feature and `cerne feature start <id>` follows it at once; a plan you write anyway (`cerne plan draft <id>`) is used as usual, and the result keeps the standard sections. A light feature never needs a plan, and neither does a bug or a task. An advanced feature, one with no readable level and an epic (any feature with children) always need one. `cerne feature approve <id> --check` says what applies to the card. A card already started keeps the rule it started under, whatever the key says afterwards.
 
