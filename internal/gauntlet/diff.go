@@ -8,6 +8,7 @@ import (
 	"io"
 	"os/exec"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -84,6 +85,35 @@ func diffArgs(cmd string, excludes []string, rev ...string) []string {
 	args := []string{cmd, "--no-color", "--no-ext-diff", "--no-textconv", "-M", "--no-relative"}
 	args = append(append(args, rev...), "--", ".")
 	return append(args, excludeArgs(excludes)...)
+}
+
+// ChangedPaths lists the files of the bundle's diff, relative to dir (F-0780):
+// of <base>...<ref> ("" is HEAD), or of commits when there are any. A rename is
+// its old and its new path.
+func ChangedPaths(dir, base, ref string, commits []Commit, excludes []string) ([]string, error) {
+	cmd, revs := "diff", []string{base + "..." + cmp.Or(ref, "HEAD")}
+	if len(commits) > 0 {
+		cmd, revs = "show", []string{"--format="}
+		for _, c := range commits {
+			revs = append(revs, c.Sha)
+		}
+	}
+	out, err := runGit(dir, diffArgs(cmd, excludes, append([]string{"--no-renames", "--name-only", "-z"}, revs...)...)...)
+	if err != nil {
+		return nil, err
+	}
+	prefix, err := RepoPrefix(dir)
+	if err != nil {
+		return nil, err
+	}
+	var paths []string
+	for _, p := range strings.Split(out, "\x00") {
+		if p = strings.TrimPrefix(strings.TrimLeft(p, "\n"), prefix); p != "" {
+			paths = append(paths, p)
+		}
+	}
+	slices.Sort(paths)
+	return slices.Compact(paths), nil
 }
 
 // ResolveRef checks that ref names a commit in dir and returns its SHA;

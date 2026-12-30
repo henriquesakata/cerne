@@ -119,7 +119,7 @@ func runGauntletArtifact(cmd *cobra.Command, dir, id, base, notesPath, outPath, 
 	if err != nil {
 		return err
 	}
-	diff, files, mode, err := readArtifactDiff(cmd, ctx, id, base, ref, excludes, byCommits)
+	diff, err := readArtifactDiff(cmd, ctx, id, base, ref, excludes, byCommits)
 	if err != nil {
 		return err
 	}
@@ -153,6 +153,10 @@ func runGauntletArtifact(cmd *cobra.Command, dir, id, base, notesPath, outPath, 
 				hist.Passes[n-1].N, short(hist.Passes[n-1].Head), id)
 		}
 	}
+	rules, _, err := bundleRules(ctx, diff.paths)
+	if err != nil {
+		return err
+	}
 	text, err := gauntlet.Assemble(gauntlet.Input{
 		History:   history,
 		Passes:    passes,
@@ -163,13 +167,20 @@ func runGauntletArtifact(cmd *cobra.Command, dir, id, base, notesPath, outPath, 
 		Spec:      readFeatureDoc(ctx.repoDir, id, "spec.md"),
 		Plan:      readFeatureDoc(ctx.repoDir, id, "plan.md"),
 		Notes:     notes,
-		Diff:      diff,
-		Files:     files,
+		Diff:      diff.text,
+		Files:     diff.files,
+		Rules:     rules,
 		Evidence:  evidence,
 	})
 	if err != nil {
 		return fmt.Errorf("%s: %w", id, err)
 	}
+	return writeBundle(cmd, id, outPath, text, diff.mode, excludes, evidence)
+}
+
+// writeBundle writes the bundle to outPath, with the closing line on stderr, or
+// to stdout.
+func writeBundle(cmd *cobra.Command, id, outPath, text, mode string, excludes []string, evidence []gauntlet.Evidence) error {
 	if outPath == "" {
 		fmt.Fprint(cmd.OutOrStdout(), text)
 		return nil
@@ -212,20 +223,31 @@ func readEvidence(paths []string) ([]gauntlet.Evidence, error) {
 	return evidence, nil
 }
 
-// readArtifactDiff is the bundle's diff, the files it created or enlarged and
-// how the diff was taken, for the closing line: the card's commits or the
-// branch's diff. What the reader should know about it goes to stderr.
-func readArtifactDiff(cmd *cobra.Command, ctx projCtx, id, base, ref string, excludes []string, byCommits bool) (string, []gauntlet.FileLines, string, error) {
+// artifactDiff is what the bundle reads of the delivery: the diff, the files it
+// created or enlarged, every file it touched and how the diff was taken, for the
+// closing line.
+type artifactDiff struct {
+	text, mode string
+	files      []gauntlet.FileLines
+	paths      []string
+}
+
+// readArtifactDiff reads the card's commits or the branch's diff. What the reader should know about it goes to stderr.
+func readArtifactDiff(cmd *cobra.Command, ctx projCtx, id, base, ref string, excludes []string, byCommits bool) (artifactDiff, error) {
 	if byCommits {
 		return readCommitsDiff(cmd, ctx, id, base, excludes)
 	}
 	diff, usedBase, err := gauntlet.DiffAt(ctx.projDir, base, ctx.cfg.PinBranch, excludes, ref)
 	if err != nil {
-		return "", nil, "", err
+		return artifactDiff{}, err
 	}
 	files, err := gauntlet.DiffSizes(ctx.projDir, usedBase, ctx.cfg.PinBranch, excludes, ref)
 	if err != nil {
-		return "", nil, "", err
+		return artifactDiff{}, err
+	}
+	paths, err := gauntlet.ChangedPaths(ctx.projDir, usedBase, ref, nil, excludes)
+	if err != nil {
+		return artifactDiff{}, err
 	}
 	head := cmp.Or(ref, "HEAD")
 	if strings.TrimSpace(diff) == "" {
@@ -233,13 +255,13 @@ func readArtifactDiff(cmd *cobra.Command, ctx projCtx, id, base, ref string, exc
 	} else if cites, err := gauntlet.CitesID(ctx.projDir, usedBase, head, id); err == nil && !cites {
 		fmt.Fprintf(cmd.ErrOrStderr(), "warning: no commit from %s to %s cites %s: this checkout may not be its delivery; pass --ref <branch>\n", usedBase, head, id)
 	}
-	return diff, files, "diff " + usedBase + ".." + head, nil
+	return artifactDiff{diff, "diff " + usedBase + ".." + head, files, paths}, nil
 }
 
-func readCommitsDiff(cmd *cobra.Command, ctx projCtx, id, base string, excludes []string) (string, []gauntlet.FileLines, string, error) {
+func readCommitsDiff(cmd *cobra.Command, ctx projCtx, id, base string, excludes []string) (artifactDiff, error) {
 	diff, found, skipped, usedBase, err := gauntlet.FeatureCommits(ctx.projDir, base, ctx.cfg.PinBranch, id, excludes)
 	if err != nil {
-		return "", nil, "", err
+		return artifactDiff{}, err
 	}
 	for _, c := range found {
 		fmt.Fprintf(cmd.ErrOrStderr(), "%s %s\n", c.Sha, c.Subject)
@@ -249,9 +271,13 @@ func readCommitsDiff(cmd *cobra.Command, ctx projCtx, id, base string, excludes 
 	}
 	files, err := gauntlet.CommitSizes(ctx.projDir, found, excludes)
 	if err != nil {
-		return "", nil, "", err
+		return artifactDiff{}, err
 	}
-	return diff, files, fmt.Sprintf("%d commits citing %s on %s", len(found), id, usedBase), nil
+	paths, err := gauntlet.ChangedPaths(ctx.projDir, "", "", found, excludes)
+	if err != nil {
+		return artifactDiff{}, err
+	}
+	return artifactDiff{diff, fmt.Sprintf("%d commits citing %s on %s", len(found), id, usedBase), files, paths}, nil
 }
 
 // The backend writes of a round, vars so a test can fail them.
