@@ -101,7 +101,7 @@ func TestCreateExternalReferenceValidation(t *testing.T) {
 // is stored on the reference and the generic reverse lookup resolves it.
 func TestCreateExternalReferenceInformsRunbookNote(t *testing.T) {
 	repoDir, projDir, _ := newFeatureBackend(t)
-	if _, err := CreateRunbook(repoDir, projDir, "Deploy do serviço", "# Deploy\n\npassos"); err != nil {
+	if _, err := CreateRunbook(repoDir, projDir, "Deploy do serviço", "# Deploy\n\npassos", nil, nil, false); err != nil {
 		t.Fatalf("CreateRunbook: %v", err)
 	}
 	if _, err := CreateNote(repoDir, projDir, "Gotcha do build", "corpo", nil, nil, nil, nil, "", nil, false, false); err != nil {
@@ -137,7 +137,7 @@ func TestCreateExternalReferenceInformsRunbookNote(t *testing.T) {
 // also inform a runbook.
 func TestCreateNoteInformsRunbook(t *testing.T) {
 	repoDir, projDir, _ := newFeatureBackend(t)
-	if _, err := CreateRunbook(repoDir, projDir, "Recuperação", "# Recovery\n\npassos"); err != nil {
+	if _, err := CreateRunbook(repoDir, projDir, "Recuperação", "# Recovery\n\npassos", nil, nil, false); err != nil {
 		t.Fatalf("CreateRunbook: %v", err)
 	}
 	n, err := CreateNote(repoDir, projDir, "Nota operacional", "corpo", []string{"RB-0001"}, nil, nil, nil, "", nil, false, false)

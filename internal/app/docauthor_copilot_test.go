@@ -92,7 +92,7 @@ func TestCopilotNoteWriteRecordsAuthor(t *testing.T) {
 			t.Fatal(err)
 		}
 		check(t, "note new", newestEvent(t, repoDir))
-		if _, err := CreateRunbook(repoDir, projDir, "Runbook um", "corpo"); err != nil {
+		if _, err := CreateRunbook(repoDir, projDir, "Runbook um", "corpo", nil, nil, false); err != nil {
 			t.Fatal(err)
 		}
 		check(t, "runbook new", newestEvent(t, repoDir))

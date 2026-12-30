@@ -53,7 +53,7 @@ func runbookRaw(t *testing.T, fields map[string]any) string {
 
 func seedRunbook(t *testing.T, repo, proj, title string) store.Runbook {
 	t.Helper()
-	rb, err := CreateRunbook(repo, proj, title, runbookBody(repo, 3))
+	rb, err := CreateRunbook(repo, proj, title, runbookBody(repo, 3), nil, nil, false)
 	if err != nil {
 		t.Fatal(err)
 	}

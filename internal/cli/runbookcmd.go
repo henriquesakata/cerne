@@ -148,23 +148,28 @@ func runRunbookMigrate(cmd *cobra.Command, dir string, yes bool) error {
 }
 
 func newRunbookNewCmd(dir *string) *cobra.Command {
-	var file string
+	var file, facet, component string
+	var force bool
 	cmd := &cobra.Command{
 		Use:   "new [title]",
 		Short: "Create a runbook (active); one-shot with a --file/stdin body",
 		Long: "Creates an active runbook. With a body (--file or piped stdin) it is one-shot: born with real " +
 			"content, already committed and pushed — no draft+push cycle. Without a body, it is born as a stub of the " +
-			"template to fill in. The title argument may be omitted when the body (--file or stdin) opens with a `# ` heading: that heading becomes the title.",
+			"template to fill in. Use --facet (closed axis: infra,code,data,process,auth) and --component (subsystem/tool) " +
+			"to organize it from birth — both multi-valued, comma-separated. The title argument may be omitted when the body (--file or stdin) opens with a `# ` heading: that heading becomes the title.",
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runRunbookNew(cmd, *dir, args, file)
+			return runRunbookNew(cmd, *dir, args, file, facet, component, force)
 		},
 	}
 	cmd.Flags().StringVar(&file, "file", "", "file with the runbook body (defaults to piped stdin); one-shot, skips draft+push")
+	cmd.Flags().StringVar(&facet, "facet", "", "facets (comma-separated; closed set: infra,code,data,process,auth)")
+	cmd.Flags().StringVar(&component, "component", "", "components (comma-separated subsystem/tool tags, e.g. gitea,kpack)")
+	cmd.Flags().BoolVar(&force, "force", false, forceComponentHelp)
 	return cmd
 }
 
-func runRunbookNew(cmd *cobra.Command, dir string, args []string, file string) error {
+func runRunbookNew(cmd *cobra.Command, dir string, args []string, file, facet, component string, force bool) error {
 	body, err := readOptionalBody(cmd, file)
 	if err != nil {
 		return err
@@ -181,10 +186,12 @@ func runRunbookNew(cmd *cobra.Command, dir string, args []string, file string) e
 	if err != nil {
 		return err
 	}
-	rb, err := app.CreateRunbook(ctx.repoDir, ctx.projDir, title, body)
+	notice := componentNotice(cmd, ctx.repoDir, component)
+	rb, err := app.CreateRunbook(ctx.repoDir, ctx.projDir, title, body, splitInforms(facet), splitInforms(component), force)
 	if err != nil {
 		return err
 	}
+	notice()
 	// A runbook created with a body is already real content, committed and pushed
 	// by CreateRunbook (CommitAndSnapshot) — nothing to draft or push. A bodyless
 	// runbook is a stub: keep the draft + push next step.

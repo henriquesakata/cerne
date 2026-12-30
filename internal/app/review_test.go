@@ -22,7 +22,7 @@ func TestKeepStampsReviewOnTheThreeKinds(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			rb, err := CreateRunbook(repoDir, projDir, "Runbook", "corpo")
+			rb, err := CreateRunbook(repoDir, projDir, "Runbook", "corpo", nil, nil, false)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -66,7 +66,7 @@ func TestKeepStampsReviewOnTheThreeKinds(t *testing.T) {
 // F-0578 crit. 7: a keep changes no state; only an active runbook can be kept.
 func TestKeepRunbookNeverChangesState(t *testing.T) {
 	repoDir, projDir, _ := newFeatureBackend(t)
-	rb, err := CreateRunbook(repoDir, projDir, "Runbook", "corpo")
+	rb, err := CreateRunbook(repoDir, projDir, "Runbook", "corpo", nil, nil, false)
 	if err != nil {
 		t.Fatal(err)
 	}
