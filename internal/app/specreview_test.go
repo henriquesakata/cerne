@@ -5,7 +5,11 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
+
+	"github.com/henriquesakata/cerne/internal/domain"
+	"github.com/henriquesakata/cerne/internal/store"
 )
 
 const reviewSpec = "# Card\n\n**Level:** standard\n"
@@ -96,5 +100,16 @@ func TestSpecReviewOmitted(t *testing.T) {
 	repoDir, projDir := reviewFixture(t, `spec_review = "required"`, "# Card\n\n**Nível:** avançado\n", nil)
 	if r := SpecReviewOf(repoDir, projDir, "F-0001"); r == nil || r.State != "none" {
 		t.Errorf("required, advanced: %+v", r)
+	}
+}
+
+// F-0785 crit. 7: the tracker's approval refuses over the same list.
+func TestTrackerApproveBlockedBySpecReview(t *testing.T) {
+	repoDir, projDir := reviewFixture(t, `spec_review = "required"`, reviewSpec, nil)
+	if err := store.SaveFeature(repoDir, store.Feature{ID: "F-0001", Title: "x", State: domain.StateCandidate}); err != nil {
+		t.Fatal(err)
+	}
+	if got := trackerApproveBlocked(repoDir, projDir, "F-0001"); !strings.Contains(got, "spec-unreviewed: ") {
+		t.Errorf("blocked = %q", got)
 	}
 }

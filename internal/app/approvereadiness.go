@@ -34,6 +34,9 @@ const (
 	ImpedimentCapabilityMissing = "capability-missing"
 	// The spec has no level line in the closed set (F-0611).
 	ImpedimentLevelMissing = "level-missing"
+	// No review round on a standard or advanced candidate under
+	// gates.spec_review = "required" (F-0785).
+	ImpedimentSpecUnreviewed = "spec-unreviewed"
 )
 
 // ApproveImpediment is one reason a candidate cannot be approved yet. Hard
@@ -177,9 +180,9 @@ func AcceptedBar(repoDir, id string) (string, error) {
 
 // ErrIncompleteCard is the sentinel for an approve attempted over a card with
 // no tag, or with no capability while the project curates a taxonomy
-// (F-0336). Like ErrOpenClarifications it is enforced at the CLI and --force
+// (F-0336), or with no spec review where the project requires one (F-0785). Like ErrOpenClarifications it is enforced at the CLI and --force
 // crosses it; the shared core and the UI approve do not refuse it.
-var ErrIncompleteCard = errors.New("card missing tags or capability")
+var ErrIncompleteCard = errors.New("card missing tags, capability or spec review")
 
 // CheckIncompleteCard refuses when feature id's card lacks what the board
 // filters on, listing each impediment with the command that fixes it. It
@@ -209,6 +212,8 @@ func CheckIncompleteCard(repoDir, projDir, id string) error {
 			lacks = append(lacks, "with no capability")
 		case ImpedimentLevelMissing:
 			lacks = append(lacks, "with no level")
+		case ImpedimentSpecUnreviewed:
+			lacks = append(lacks, "with no spec review")
 		default:
 			continue
 		}
@@ -226,7 +231,54 @@ func CheckIncompleteCard(repoDir, projDir, id string) error {
 // light mode (gauntlet = "off") the bar is not charged, so neither the check
 // nor the UI button lists it — the core gate skips it the same way.
 func ApproveReadiness(repoDir, projDir, id string) ([]ApproveImpediment, error) {
-	return approveReadiness(repoDir, id, projectGates(projDir).GauntletEnabled())
+	imps, err := gatedReadiness(repoDir, projDir, id, projectGates(projDir).GauntletEnabled())
+	// An agent does not approve a bug its own check decides, so it is not told
+	// to get a review the check stands for (F-0785).
+	if err != nil || !AgentEnv() || !slices.ContainsFunc(imps, isSpecUnreviewed) {
+		return imps, err
+	}
+	f, err := store.LoadFeature(repoDir, id)
+	if err != nil {
+		return nil, err
+	}
+	route, _, err := RouteBug(repoDir, projDir, f)
+	if route == BugRouteCheck || route == BugRouteComplete || route == BugRouteSecondVote {
+		imps = slices.DeleteFunc(imps, isSpecUnreviewed)
+	}
+	return imps, err
+}
+
+func isSpecUnreviewed(im ApproveImpediment) bool { return im.Code == ImpedimentSpecUnreviewed }
+
+// gatedReadiness is approveReadiness plus spec-unreviewed (F-0785): under
+// gates.spec_review = "required", a first approval of a standard or advanced
+// spec with no review round. A bug a person reported is approved by the report
+// and owes none; a round on an earlier text, or one asking for changes, is a
+// round.
+func gatedReadiness(repoDir, projDir, id string, gauntletOn bool) ([]ApproveImpediment, error) {
+	imps, err := approveReadiness(repoDir, id, gauntletOn)
+	if err != nil || projectGates(projDir).SpecReviewMode() != "required" {
+		return imps, err
+	}
+	f, err := store.LoadFeature(repoDir, id)
+	if err != nil {
+		return nil, err
+	}
+	if f.State != domain.StateCandidate || (domain.IsBugID(f.ID) && f.Origin == "human") {
+		return imps, nil
+	}
+	spec, err := os.ReadFile(FeatureDocPath(repoDir, f.ID, "spec.md"))
+	if errors.Is(err, fs.ErrNotExist) || (err == nil && !reviewedLevel(spec)) {
+		return imps, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if rounds, err := SpecRounds(repoDir, f.ID, string(spec)); err != nil || len(rounds) > 0 {
+		return imps, err
+	}
+	return append(imps, ApproveImpediment{ImpedimentSpecUnreviewed, fmt.Sprintf(
+		"no spec review recorded — run a fresh-context spec critic and record it with 'cerne spec review %s --verdict approve|request-changes --file <findings.md>' (how: 'cerne guide \"spec review\"')", f.ID), false}), nil
 }
 
 func barImpediment(err error) ApproveImpediment {
