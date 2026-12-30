@@ -45,7 +45,7 @@ func newEpicNewCmd(dir *string) *cobra.Command {
 			"pass --context (or the full spec via --file/stdin).",
 		Example: "  cerne epic new \"<title>\" --context \"<1-3 sentences on why>\"\n" +
 			"  cerne task new \"<step>\" --parent E-NNNN --context \"...\"   # decompose it\n" +
-			"  cerne pull\n" + lifecycleSeq,
+			lifecycleSeq,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return runFeatureLikeNew(cmd, *dir, args, module, parent, facet, component, file, context, force, owner, priority, onBehalf, capability, "E", "")
@@ -151,7 +151,7 @@ func printCardCreated(cmd *cobra.Command, ctx projCtx, f store.Feature, r *newRe
 	if hasContext {
 		fmt.Fprintf(out, "%s created (%s) with its context seeded into the spec.\n", f.ID, f.State)
 	} else {
-		fmt.Fprintf(out, "✓ %s created (%s) with spec — already synced. Run 'cerne pull' to materialize it locally.\n", f.ID, f.State)
+		fmt.Fprintf(out, "✓ %s created (%s) with spec — already synced.\n", f.ID, f.State)
 	}
 	printBirthNotes(out, ctx, f)
 	printLinked(out, r.links)

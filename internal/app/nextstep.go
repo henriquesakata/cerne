@@ -128,15 +128,15 @@ func DocRef(projDir string, f store.Feature, name string) string {
 }
 
 // EditDoc is how every refusal and Next step tells the user to change feature
-// f's document filename: the copy 'cerne pull' materializes, then 'cerne
+// f's document filename: the .docs/ copy, then 'cerne
 // push' — never the backend path, which the user does not edit (B-0074). The
 // result of a card in development closes it instead (F-0770).
 func EditDoc(f store.Feature, filename string) string {
 	path := materialize.ProjectedDocPath(f.ID, f.Title, filename)
 	if filename == "result.md" && f.State == domain.StateInDevelopment {
-		return "run 'cerne pull', " + EditAndClose(f.ID, path)
+		return EditAndClose(f.ID, path)
 	}
-	return "run 'cerne pull', edit " + path + newPlanHint(f.ID, filename) + " and run 'cerne push'"
+	return "edit " + path + newPlanHint(f.ID, filename) + " and run 'cerne push'"
 }
 
 // newPlanHint says how plan.md is created by hand: the approve writes none for

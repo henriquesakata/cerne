@@ -98,7 +98,7 @@ func runSpecDraft(cmd *cobra.Command, dir, id string) error {
 	if err != nil {
 		return err
 	}
-	fmt.Fprintf(out, "%s's spec drafted and pushed — run 'cerne pull' to review.\n", id)
+	fmt.Fprintf(out, "%s's spec drafted and pushed — read it with 'cerne show %s --doc spec'.\n", id, id)
 	return nil
 }
 

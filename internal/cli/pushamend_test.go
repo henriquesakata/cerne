@@ -155,7 +155,13 @@ func TestPushImplementedSpecStaysFrozenAndDryRunListsAmend(t *testing.T) {
 // silently replaced: push refuses as a conflict and the remote amend stays.
 func TestPushAmendRefusesWhenRemoteMovedPastCopy(t *testing.T) {
 	projDir, origin, repoDir, id, resultPath := implementedResultProject(t)
-	// Another session amends the result; this .docs/ still holds the old copy.
+	// Another machine amends the result; this .docs/ still holds the old copy
+	// (the amend here renews it, F-0805, so it goes back to what was pulled).
+	pulled := readText(t, resultPath)
+	before, err := project.LoadManifest(projDir)
+	if err != nil {
+		t.Fatal(err)
+	}
 	other := filepath.Join(t.TempDir(), "other.md")
 	if err := os.WriteFile(other, []byte(implementedResultBody(id, "critério 2 provado por outra sessão.")), 0o644); err != nil {
 		t.Fatal(err)
@@ -163,12 +169,16 @@ func TestPushAmendRefusesWhenRemoteMovedPastCopy(t *testing.T) {
 	if out, err := execCerne(t, "feature", "amend", id, "--file", other, "--reason", "outra sessão", "--base", currentBase(t, projDir, id, "result"), "--dir", projDir); err != nil {
 		t.Fatalf("amend: %v\n%s", err, out)
 	}
+	mustWrite(t, resultPath, pulled)
+	if err := project.SaveManifest(projDir, before); err != nil {
+		t.Fatal(err)
+	}
 	theirs := backendResult(t, repoDir, id)
 	head0, _ := gitback.HeadSHA(origin)
 	if err := os.WriteFile(resultPath, []byte(implementedResultBody(id, "critério 2 provado pela cópia velha.")), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	_, err := execCerne(t, "push", "--reason", "cópia velha", "--dir", projDir)
+	_, err = execCerne(t, "push", "--reason", "cópia velha", "--dir", projDir)
 	if !errors.Is(err, app.ErrAmendBaseMoved) || !strings.Contains(err.Error(), "'cerne pull'") {
 		t.Fatalf("err = %v, want ErrAmendBaseMoved telling to run 'cerne pull'", err)
 	}
@@ -239,7 +249,7 @@ func TestPushMixedConflictKeepsAmendInManifest(t *testing.T) {
 	}
 	rel, _ := filepath.Rel(filepath.Join(projDir, ".docs"), resultPath)
 	if got, want := manifest[filepath.ToSlash(rel)], app.ContentHash([]byte(body)); got != want {
-		t.Fatalf("manifest hash of the amended result = %s, want %s", got, want)
+		t.Fatalf("manifest hash of the amended result = %s, want %s\nlocal=%q\nsent=%q\nout=%s", got, want, readText(t, resultPath), body, out)
 	}
 }
 

@@ -594,7 +594,7 @@ func runNoteNew(cmd *cobra.Command, dir string, args []string, informs, file, fa
 	// pull+inspect just to verify a complete operation. A bodyless note is a
 	// stub: keep the fill + push next step.
 	if strings.TrimSpace(body) != "" {
-		fmt.Fprintf(cmd.OutOrStdout(), "✓ %s created (active) with a body — already synced. Run 'cerne pull' to materialize locally.\n", n.ID)
+		fmt.Fprintf(cmd.OutOrStdout(), "✓ %s created (active) with a body — already synced.\n", n.ID)
 		untagged(n.ID)
 		return nil
 	}
@@ -627,7 +627,7 @@ func runNoteFromIdea(cmd *cobra.Command, dir string, args []string, ideaID, body
 		return err
 	}
 	notice()
-	fmt.Fprintf(cmd.OutOrStdout(), "✓ %s created (active) from %s — idea %s is now %s, already synced. Run 'cerne pull' to materialize locally.\n", n.ID, i.ID, i.ID, i.State)
+	fmt.Fprintf(cmd.OutOrStdout(), "✓ %s created (active) from %s — idea %s is now %s, already synced.\n", n.ID, i.ID, i.ID, i.State)
 	return nil
 }
 

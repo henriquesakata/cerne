@@ -39,7 +39,7 @@ func wantInOrder(t *testing.T, s string, wants ...string) {
 
 const (
 	stepCardNow    = "complete the card now, in this same turn, before any code"
-	stepSpec       = "write the real spec: cerne pull, fill .docs/current/features/"
+	stepSpec       = "write the real spec: fill .docs/current/features/"
 	stepTags       = "tag it: cerne feature retag "
 	stepCapability = "link its capability: cerne feature capability "
 	stepCheck      = "--check' and fix every impediment it lists except open clarifications"
@@ -254,7 +254,7 @@ func TestFeatureStartNextStep(t *testing.T) {
 		"before the code: consult the active notes (cerne note list, filter with --facet/--component) and cite the applicable conventions in the spec or the result",
 		"mark each proving test with a comment `F-0001 crit. N`", // F-0473 crit. 12
 		"keep progress real-time: gather evidence in result.md, cerne sync at each milestone", // F-0803 crit. 12
-		"when done: fill in the result ('cerne result draft F-0001' scaffolds it): run 'cerne pull', edit .docs/current/features/F-0001-exportar-o-kanban-em-csv/result.md and run 'cerne feature complete F-0001 --file .docs/current/features/F-0001-exportar-o-kanban-em-csv/result.md'") // B-0074
+		"when done: fill in the result ('cerne result draft F-0001' scaffolds it): edit .docs/current/features/F-0001-exportar-o-kanban-em-csv/result.md and run 'cerne feature complete F-0001 --file .docs/current/features/F-0001-exportar-o-kanban-em-csv/result.md'") // B-0074
 }
 
 // Criterion 8, end to end with agent hooks off (a hookless harness): the

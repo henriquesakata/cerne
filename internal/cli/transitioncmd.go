@@ -284,7 +284,7 @@ func runTransition(cmd *cobra.Command, dir string, action domain.Action, id, by,
 	if out.EpicReadyToClose != "" {
 		epic := out.EpicReadyToClose
 		ef, _ := store.LoadFeature(ctx.repoDir, epic)
-		fmt.Fprintf(cmd.OutOrStdout(), "↳ epic %s ready to close: fill in its result: run 'cerne pull', %s\n", epic, app.EditAndClose(epic, app.DocRef(ctx.projDir, ef, "result.md")))
+		fmt.Fprintf(cmd.OutOrStdout(), "↳ epic %s ready to close: fill in its result: %s\n", epic, app.EditAndClose(epic, app.DocRef(ctx.projDir, ef, "result.md")))
 	}
 	if out.EpicNotReady != "" { // every child concluded, criteria still open (B-0144)
 		fmt.Fprintf(cmd.OutOrStdout(), "↳ epic %s is not ready to close: every child is concluded, but %d of its criteria are still open — 'cerne epic coverage %s' lists them; cite the child that proves each, or register the children still missing\n", out.EpicNotReady, out.EpicOpenCriteria, out.EpicNotReady)
@@ -704,7 +704,7 @@ func printNewCardNextStep(w io.Writer, ctx projCtx, f store.Feature, seeded bool
 	fmt.Fprintln(w, "Next step:")
 	fmt.Fprintln(w, "  - complete the card now, in this same turn, before any code")
 	if seeded {
-		fmt.Fprintf(w, "  - write the real spec: cerne pull, fill .docs/current/features/%s-*/spec.md, cerne push\n", f.ID)
+		fmt.Fprintf(w, "  - write the real spec: fill .docs/current/features/%s-*/spec.md, cerne push\n", f.ID)
 	}
 	if len(f.Facets) == 0 || len(f.Components) == 0 {
 		fmt.Fprintf(w, "  - tag it: cerne feature retag %s --facet <f> --component <c>\n", f.ID)

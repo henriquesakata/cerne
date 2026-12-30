@@ -10,6 +10,7 @@ import (
 	"github.com/henriquesakata/cerne/internal/app"
 	"github.com/henriquesakata/cerne/internal/domain"
 	"github.com/henriquesakata/cerne/internal/gitback"
+	"github.com/henriquesakata/cerne/internal/project"
 )
 
 func backendDoc(t *testing.T, repoDir, id, doc string) string {
@@ -272,6 +273,13 @@ func TestDraftBaseFromTheDocsCopy(t *testing.T) {
 		if len(matches) != 1 {
 			t.Fatalf("materialized spec: %v", matches)
 		}
+		// The writes below come from another machine, which renews nothing
+		// here (F-0805): the copy and its manifest go back to what was pulled.
+		stale := readText(t, matches[0])
+		manifest, err := project.LoadManifest(projDir)
+		if err != nil {
+			t.Fatal(err)
+		}
 		// The last write is this session's: without a base the draft would be taken.
 		body := strings.Replace(showDocOut(t, projDir, "F-0001", "spec"), "Spec.", "Spec.\nMine later.", 1)
 		amendDoc(t, projDir, "F-0001", "spec", body, "r")
@@ -281,7 +289,11 @@ func TestDraftBaseFromTheDocsCopy(t *testing.T) {
 		amendDoc(t, projDir, "F-0001", "spec", theirs, "r")
 		t.Setenv("CERNE_SESSION", "sess-them")
 
-		_, err := tryAmend(t, projDir, matches[0])
+		mustWrite(t, matches[0], stale)
+		if err := project.SaveManifest(projDir, manifest); err != nil {
+			t.Fatal(err)
+		}
+		_, err = tryAmend(t, projDir, matches[0])
 		if !errors.Is(err, app.ErrContentConflict) {
 			t.Fatalf("okf %v: %v", okf, err)
 		}

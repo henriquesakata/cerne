@@ -404,8 +404,7 @@ func MaterializeAt(repoDir, docsDir, scope string, okf bool, recentDays int, now
 		if !decisionIsCurrent(d) {
 			continue
 		}
-		meta := okfMeta{Type: "decision", Title: d.Title, Timestamp: okfTime(d.UpdatedAt)}
-		line, err := copyEntry(repoDir, docsDir, "decisions", d.ID, d.Title, manifest, blocks, okf, meta, descs)
+		line, err := copyEntry(repoDir, docsDir, "decisions", d.ID, d.Title, manifest, blocks, okf, decisionMeta(d), descs)
 		if err != nil {
 			return nil, err
 		}
@@ -422,8 +421,7 @@ func MaterializeAt(repoDir, docsDir, scope string, okf bool, recentDays int, now
 		if !runbookIsCurrent(rb) {
 			continue
 		}
-		meta := okfMeta{Type: "runbook", Title: rb.Title, Timestamp: okfTime(rb.UpdatedAt)}
-		line, err := copyEntry(repoDir, docsDir, "runbooks", rb.ID, rb.Title, manifest, blocks, okf, meta, descs)
+		line, err := copyEntry(repoDir, docsDir, "runbooks", rb.ID, rb.Title, manifest, blocks, okf, runbookMeta(rb), descs)
 		if err != nil {
 			return nil, err
 		}
@@ -438,8 +436,7 @@ func MaterializeAt(repoDir, docsDir, scope string, okf bool, recentDays int, now
 		if !noteIsCurrent(n) {
 			continue
 		}
-		meta := okfMeta{Type: "note", Title: n.Title, Timestamp: okfTime(n.UpdatedAt), Informs: n.Informs}
-		if _, err := copyEntry(repoDir, docsDir, "notes", n.ID, n.Title, manifest, blocks, okf, meta, descs); err != nil {
+		if _, err := copyEntry(repoDir, docsDir, "notes", n.ID, n.Title, manifest, blocks, okf, noteMeta(n), descs); err != nil {
 			return nil, err
 		}
 		activeNotes++
@@ -452,8 +449,7 @@ func MaterializeAt(repoDir, docsDir, scope string, okf bool, recentDays int, now
 		if !referenceIsCurrent(r) {
 			continue
 		}
-		meta := okfMeta{Type: "reference", Title: r.Title, Timestamp: okfTime(r.UpdatedAt), Resource: r.URL, External: r.External, Informs: r.Informs}
-		if _, err := copyEntry(repoDir, docsDir, "references", r.ID, r.Title, manifest, blocks, okf, meta, descs); err != nil {
+		if _, err := copyEntry(repoDir, docsDir, "references", r.ID, r.Title, manifest, blocks, okf, referenceMeta(r), descs); err != nil {
 			return nil, err
 		}
 		currentRefs++

@@ -1,0 +1,267 @@
+package materialize
+
+import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"io/fs"
+	"maps"
+	"os"
+	"path"
+	"path/filepath"
+	"slices"
+	"strings"
+
+	"github.com/henriquesakata/cerne/internal/store"
+)
+
+func decisionMeta(d store.Decision) okfMeta {
+	return okfMeta{Type: "decision", Title: d.Title, Timestamp: okfTime(d.UpdatedAt)}
+}
+
+func runbookMeta(rb store.Runbook) okfMeta {
+	return okfMeta{Type: "runbook", Title: rb.Title, Timestamp: okfTime(rb.UpdatedAt)}
+}
+
+func noteMeta(n store.Note) okfMeta {
+	return okfMeta{Type: "note", Title: n.Title, Timestamp: okfTime(n.UpdatedAt), Informs: n.Informs}
+}
+
+func referenceMeta(r store.Reference) okfMeta {
+	return okfMeta{Type: "reference", Title: r.Title, Timestamp: okfTime(r.UpdatedAt), Resource: r.URL, External: r.External, Informs: r.Informs}
+}
+
+// entryKinds are the kinds of entity projected into .docs/current/<kind>/.
+var entryKinds = []string{"features", "decisions", "notes", "references", "runbooks"}
+
+// Renewal brings the .docs/ copies of what a command wrote up to the backend,
+// as a pull would, without reading the rest of it (F-0805). Add takes the text
+// while the clone holds the write; Apply puts it under .docs/ later, when the
+// clone may be elsewhere. Close removes what Add staged.
+type Renewal struct {
+	stage  string
+	fresh  map[string]string // rel -> manifest hash
+	blocks map[string]string // rel -> errata block
+	ids    map[string]bool   // entities written
+	files  []string          // wiki pages and images written
+}
+
+// NewRenewal is an empty one.
+func NewRenewal() (*Renewal, error) {
+	stage, err := os.MkdirTemp("", "cerne-renew-*")
+	if err != nil {
+		return nil, err
+	}
+	return &Renewal{stage: stage, fresh: map[string]string{}, blocks: map[string]string{}, ids: map[string]bool{}}, nil
+}
+
+// Close removes the staged files.
+func (r *Renewal) Close() { _ = os.RemoveAll(r.stage) }
+
+// Add stages the documents of what the backend paths name: of each entity, the
+// wiki pages and the images. scope is the pull's module; manifest says what
+// .docs/ already has of another one.
+func (r *Renewal) Add(repoDir string, paths []string, scope string, okf bool, manifest map[string]string) error {
+	seen := map[string]bool{}
+	for _, p := range paths {
+		parts := strings.Split(p, "/")
+		if parts[0] == "content" && len(parts) > 2 && (parts[1] == "wiki" || parts[1] == "assets") {
+			rel := strings.TrimPrefix(p, "content/")
+			if parts[1] == "assets" {
+				rel = "current/" + rel
+			}
+			r.files = append(r.files, rel)
+			delete(r.fresh, rel)
+			body, err := os.ReadFile(filepath.Join(repoDir, filepath.FromSlash(p)))
+			if errors.Is(err, fs.ErrNotExist) {
+				continue
+			} else if err != nil {
+				return err
+			}
+			if r.fresh[rel], err = writeFile(r.stage, rel, body); err != nil {
+				return err
+			}
+			continue
+		}
+		id := entityOfPath(parts)
+		if id == "" || seen[id] {
+			continue
+		}
+		seen[id], r.ids[id] = true, true
+		for _, rel := range rowsOf(r.fresh, id) { // an earlier write's
+			delete(r.fresh, rel)
+			delete(r.blocks, rel)
+		}
+		if err := stageEntity(repoDir, r.stage, id, scope, len(rowsOf(manifest, id)) > 0, okf, r.fresh, r.blocks); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// Apply renews the copies under docsDir with what was added. A copy that
+// differs from manifest is an edit not sent and stays; a document no longer
+// projected leaves. manifest is updated in place.
+func (r *Renewal) Apply(docsDir string, manifest map[string]string) error {
+	owned := slices.Clone(r.files)
+	for id := range r.ids {
+		owned = append(owned, rowsOf(manifest, id)...)
+	}
+	return applyStage(r.stage, docsDir, r.fresh, r.blocks, owned, manifest)
+}
+
+// entityOfPath is the id the backend path split in parts belongs to, "" when
+// it names no entity.
+func entityOfPath(parts []string) string {
+	switch {
+	case len(parts) == 3 && (parts[0] == "entities" || parts[0] == "content"):
+		return strings.TrimSuffix(parts[2], path.Ext(parts[2]))
+	case len(parts) == 4 && parts[0] == "content" && parts[1] == "features":
+		return parts[2]
+	}
+	return ""
+}
+
+// rowsOf are the manifest entries that are documents of id.
+func rowsOf(manifest map[string]string, id string) []string {
+	var rows []string
+	for rel := range manifest {
+		p := strings.Split(rel, "/")
+		if len(p) < 3 || p[0] != "current" || !slices.Contains(entryKinds, p[1]) {
+			continue
+		}
+		if name := strings.TrimSuffix(p[2], ".md"); name == id || strings.HasPrefix(name, id+"-") {
+			rows = append(rows, rel)
+		}
+	}
+	return rows
+}
+
+// stageEntity writes under stage what a pull projects for id, nothing when it
+// projects none. kept says the manifest already has it, so the scope does not
+// leave it out.
+func stageEntity(repoDir, stage, id, scope string, kept, okf bool, fresh, blocks map[string]string) error {
+	descs := map[string]string{}
+	exists := func(kind string) bool {
+		_, err := os.Stat(filepath.Join(repoDir, "entities", kind, id+".json"))
+		return err == nil
+	}
+	var err error
+	switch {
+	case exists("features"):
+		f, lerr := store.LoadFeature(repoDir, id)
+		if lerr != nil {
+			return lerr
+		}
+		f.ID = id
+		if (scope == "" || f.Module == scope || kept) && slices.Contains(contextGroupOrder, f.State) && featureDocIsCurrent(f, "result.md") {
+			_, err = copyFeatureDocs(repoDir, stage, f, okf, fresh, blocks, descs)
+		}
+	case exists("decisions"):
+		d, lerr := store.LoadDecision(repoDir, id)
+		if lerr != nil {
+			return lerr
+		}
+		if decisionIsCurrent(d) {
+			_, err = copyEntry(repoDir, stage, "decisions", id, d.Title, fresh, blocks, okf, decisionMeta(d), descs)
+		}
+	case exists("notes"):
+		n, lerr := store.LoadNote(repoDir, id)
+		if lerr != nil {
+			return lerr
+		}
+		if noteIsCurrent(n) {
+			_, err = copyEntry(repoDir, stage, "notes", id, n.Title, fresh, blocks, okf, noteMeta(n), descs)
+		}
+	case exists("references"):
+		r, lerr := store.LoadReference(repoDir, id)
+		if lerr != nil {
+			return lerr
+		}
+		if referenceIsCurrent(r) {
+			_, err = copyEntry(repoDir, stage, "references", id, r.Title, fresh, blocks, okf, referenceMeta(r), descs)
+		}
+	case exists("runbooks"):
+		rb, lerr := store.LoadRunbook(repoDir, id)
+		if lerr != nil {
+			return lerr
+		}
+		if runbookIsCurrent(rb) {
+			_, err = copyEntry(repoDir, stage, "runbooks", id, rb.Title, fresh, blocks, okf, runbookMeta(rb), descs)
+		}
+	}
+	return err
+}
+
+// applyStage moves the staged documents over the .docs/ copies that hold no
+// unsent edit, and removes the owned ones no longer staged.
+func applyStage(stage, docsDir string, fresh, blocks map[string]string, owned []string, manifest map[string]string) error {
+	old, err := store.LoadErrataBlocks(docsDir)
+	if err != nil {
+		return err
+	}
+	recorded := maps.Clone(old)
+	// unedited: no copy on disk, one equal to the new one, or one the manifest
+	// still hashes.
+	unedited := func(rel string) (bool, error) {
+		body, err := os.ReadFile(filepath.Join(docsDir, filepath.FromSlash(rel)))
+		if errors.Is(err, fs.ErrNotExist) {
+			return true, nil
+		} else if err != nil {
+			return false, err
+		}
+		// A copy already equal to the new text (a 'cerne feature spec --file'
+		// of the copy itself) has nothing left to send.
+		if staged, err := os.ReadFile(filepath.Join(stage, filepath.FromSlash(rel))); err == nil && bytes.Equal(staged, body) {
+			return true, nil
+		}
+		if b, err := store.StripErrataBlock(body, old[rel]); err == nil {
+			body = b
+		}
+		sum := sha256.Sum256(body)
+		return manifest[rel] == hex.EncodeToString(sum[:]), nil
+	}
+	for _, rel := range slices.Sorted(maps.Keys(fresh)) {
+		ok, err := unedited(rel)
+		if err != nil {
+			return err
+		}
+		if !ok {
+			continue
+		}
+		body, err := os.ReadFile(filepath.Join(stage, filepath.FromSlash(rel)))
+		if err != nil {
+			return err
+		}
+		if _, err := writeFile(docsDir, rel, body); err != nil {
+			return err
+		}
+		manifest[rel] = fresh[rel]
+		delete(recorded, rel)
+		if b := blocks[rel]; b != "" {
+			recorded[rel] = b
+		}
+	}
+	for _, rel := range owned {
+		if _, staged := fresh[rel]; staged {
+			continue
+		}
+		if ok, err := unedited(rel); err != nil {
+			return err
+		} else if !ok {
+			continue
+		}
+		p := filepath.Join(docsDir, filepath.FromSlash(rel))
+		if err := os.Remove(p); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
+		_ = os.Remove(filepath.Dir(p)) // only an emptied folder goes
+		delete(manifest, rel)
+		delete(recorded, rel)
+	}
+	if maps.Equal(old, recorded) {
+		return nil
+	}
+	return store.SaveErrataBlocks(docsDir, recorded)
+}

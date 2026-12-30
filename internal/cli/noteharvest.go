@@ -56,7 +56,7 @@ func newNoteHarvestCmd(dir *string) *cobra.Command {
 				if err != nil {
 					return err
 				}
-				fmt.Fprintf(cmd.OutOrStdout(), "✓ %s created (active) from %s. Run 'cerne pull' to materialize locally.\n", n.ID, take)
+				fmt.Fprintf(cmd.OutOrStdout(), "✓ %s created (active) from %s.\n", n.ID, take)
 				if len(splitInforms(facet))+len(splitInforms(component)) == 0 {
 					fmt.Fprintf(cmd.OutOrStdout(), "  %s has no tag: add them with 'cerne note retag %s --facet <facet> --component <component>' (the vocabulary: 'cerne tags')\n", n.ID, n.ID)
 				}

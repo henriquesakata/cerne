@@ -76,7 +76,7 @@ func TestUpdateIndexRunsFixedGitProcesses(t *testing.T) {
 			t.Fatal(err)
 		}
 		n := gitProcesses(t, func() {
-			if err := updateIndex(repoDir, db, old, head); err != nil {
+			if _, err := updateIndex(repoDir, db, old, head); err != nil {
 				t.Fatal(err)
 			}
 		})
@@ -198,7 +198,7 @@ func TestUpdateIndexRedoesTheCardsANoteInforms(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := updateIndex(repoDir, db, old, head); err != nil {
+		if _, err := updateIndex(repoDir, db, old, head); err != nil {
 			t.Fatal(err)
 		}
 		sameAsRebuilt(t, repoDir, db, step.name)

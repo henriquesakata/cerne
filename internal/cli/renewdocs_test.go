@@ -1,0 +1,132 @@
+package cli
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/henriquesakata/cerne/internal/gitback"
+)
+
+// localDoc is the .docs/ copy matched by glob, "" when there is none.
+func localDoc(t *testing.T, projDir, glob string) string {
+	t.Helper()
+	m, err := filepath.Glob(filepath.Join(projDir, ".docs", "current", filepath.FromSlash(glob)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(m) == 0 {
+		return ""
+	}
+	body, err := os.ReadFile(m[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(body)
+}
+
+func noteFile(t *testing.T) string {
+	t.Helper()
+	p := filepath.Join(t.TempDir(), "note.md")
+	if err := os.WriteFile(p, []byte("Texto da nota.\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return p
+}
+
+// F-0805 crit. 10: what a command writes is in .docs/ when it ends, and no
+// output sends the reader to 'cerne pull' for it.
+func TestAWriteRenewsItsLocalCopy(t *testing.T) {
+	projDir, _, _ := measuredProject(t)
+
+	out := mustCerne(t, "note", "new", "Uma nota", "--file", noteFile(t))
+	if strings.Contains(out, "cerne pull") {
+		t.Errorf("note new still sends to pull: %s", out)
+	}
+	if got := localDoc(t, projDir, "notes/N-0001-*.md"); !strings.Contains(got, "Texto da nota.") {
+		t.Errorf("note copy = %q", got)
+	}
+	out = mustCerne(t, "note", "errata", "N-0001", "Acrescento um fato.")
+	if got := localDoc(t, projDir, "notes/N-0001-*.md"); !strings.Contains(got, "Acrescento um fato.") {
+		t.Errorf("note copy lacks the erratum: %q\n%s", got, out)
+	}
+	// The manifest holds the renewed copy: nothing to send.
+	if out := mustCerne(t, "push"); !strings.Contains(out, "Nothing to send") {
+		t.Errorf("push after the renewals = %s", out)
+	}
+	mustCerne(t, "note", "retire", "N-0001", "--reason", "não vale mais")
+	if got := localDoc(t, projDir, "notes/N-0001-*.md"); got != "" {
+		t.Errorf("a retired note keeps its copy: %q", got)
+	}
+}
+
+// F-0805 crit. 10: an edit not sent is left as it is, and stays unsent.
+func TestAWriteLeavesAnUnsentEdit(t *testing.T) {
+	projDir, _, _ := measuredProject(t)
+	mustCerne(t, "note", "new", "Uma nota", "--file", noteFile(t))
+	m, _ := filepath.Glob(filepath.Join(projDir, ".docs", "current", "notes", "N-0001-*.md"))
+	if len(m) != 1 {
+		t.Fatalf("no local copy: %v", m)
+	}
+	if err := os.WriteFile(m[0], []byte("---\ncerne_id: N-0001\n---\n\nMinha edição.\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	mustCerne(t, "note", "errata", "N-0001", "Acrescento um fato.")
+	if got := localDoc(t, projDir, "notes/N-0001-*.md"); !strings.Contains(got, "Minha edição.") || strings.Contains(got, "Acrescento") {
+		t.Errorf("the unsent edit was touched: %q", got)
+	}
+	if out := mustCerne(t, "push"); strings.Contains(out, "Nothing to send") {
+		t.Errorf("the edit stopped being unsent: %s", out)
+	}
+}
+
+// F-0805 crit. 10: a feature document follows the card, gone when the card no
+// longer projects it.
+func TestAFeatureWriteRenewsItsDocuments(t *testing.T) {
+	projDir, repoDir, _ := measuredProject(t)
+	id := newFeature(t, projDir, "Feature A", 1)
+	if got := localDoc(t, projDir, "features/"+id+"-*/spec.md"); got == "" {
+		t.Fatal("feature new left no local spec")
+	}
+	spec := filepath.Join(t.TempDir(), "spec.md")
+	if err := os.WriteFile(spec, []byte(realDoc(id, "Outro problema.")), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if out := mustCerne(t, "feature", "spec", id, "--file", spec); strings.Contains(out, "cerne pull") {
+		t.Errorf("feature spec still sends to pull: %s", out)
+	}
+	if got := localDoc(t, projDir, "features/"+id+"-*/spec.md"); !strings.Contains(got, "Outro problema.") {
+		t.Errorf("spec copy = %q", got)
+	}
+	writeDoc(t, repoDir, id, "result.md", realDoc(id, "Entregue."))
+	commitBackend(t, repoDir)
+	mustCerne(t, "pull")
+	mustCerne(t, "feature", "reject", id, "--reason", "não vamos fazer")
+	if got := localDoc(t, projDir, "features/"+id+"-*/spec.md"); got != "" {
+		t.Errorf("a rejected card keeps its spec copy: %q", got)
+	}
+}
+
+// F-0805 crit. 10: only what the command itself wrote is renewed: a copy
+// renewed with another machine's write would be written over unseen.
+func TestAWriteLeavesWhatOthersPushedToThePull(t *testing.T) {
+	projDir, repoDir, _ := measuredProject(t)
+	mustCerne(t, "note", "new", "Uma nota", "--file", noteFile(t))
+	origin, err := gitback.RemoteURL(repoDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	other := filepath.Join(t.TempDir(), "other")
+	if err := gitback.Clone(origin, other); err != nil {
+		t.Fatal(err)
+	}
+	mustWrite(t, filepath.Join(other, "content", "notes", "N-0001.md"), "---\ncerne_id: N-0001\n---\n\nTexto de outra máquina.\n")
+	if _, err := gitback.CommitAndPush(other, "their note"); err != nil {
+		t.Fatal(err)
+	}
+	mustCerne(t, "note", "new", "Outra nota", "--file", noteFile(t))
+	if got := localDoc(t, projDir, "notes/N-0001-*.md"); strings.Contains(got, "outra máquina") {
+		t.Errorf("the other machine's text was brought in: %q", got)
+	}
+}

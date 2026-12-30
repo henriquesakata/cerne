@@ -151,6 +151,7 @@ func Root() *cobra.Command {
 	}
 	guardGroups(root)
 	markArgsErrors(root)
+	renewingDocs(root)
 	return root
 }
 

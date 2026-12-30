@@ -143,7 +143,6 @@ func runRunbookMigrate(cmd *cobra.Command, dir string, yes bool) error {
 	for _, m := range migrated {
 		fmt.Fprintf(out, "  %s → %s  %s\n", m.FromRef, m.ToRunbook, m.Title)
 	}
-	fmt.Fprintln(out, "Run 'cerne pull' to materialize.")
 	return nil
 }
 
@@ -196,7 +195,7 @@ func runRunbookNew(cmd *cobra.Command, dir string, args []string, file, facet, c
 	// by CreateRunbook (CommitAndSnapshot) — nothing to draft or push. A bodyless
 	// runbook is a stub: keep the draft + push next step.
 	if strings.TrimSpace(body) != "" {
-		fmt.Fprintf(cmd.OutOrStdout(), "✓ %s created (active) with a body — already synced. Run 'cerne pull' to materialize locally.\n", rb.ID)
+		fmt.Fprintf(cmd.OutOrStdout(), "✓ %s created (active) with a body — already synced.\n", rb.ID)
 		return nil
 	}
 	fmt.Fprintf(cmd.OutOrStdout(), "%s created (active). Next step: fill in the runbook ('cerne runbook draft %s' scaffolds it) and run 'cerne push'.\n", rb.ID, rb.ID)
@@ -353,7 +352,7 @@ func runRunbookDraft(cmd *cobra.Command, dir, id string) error {
 	if err != nil {
 		return err
 	}
-	fmt.Fprintf(out, "runbook %s drafted and pushed — run 'cerne pull' to review.\n", id)
+	fmt.Fprintf(out, "runbook %s drafted and pushed — read it with 'cerne show %s'.\n", id, id)
 	return nil
 }
 

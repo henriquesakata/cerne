@@ -101,7 +101,7 @@ func runPlanDraft(cmd *cobra.Command, dir, id string) error {
 	if err != nil {
 		return err
 	}
-	fmt.Fprintf(out, "%s's plan drafted and pushed — run 'cerne pull' to review.\n", id)
+	fmt.Fprintf(out, "%s's plan drafted and pushed — read it with 'cerne show %s --doc plan'.\n", id, id)
 	return nil
 }
 
