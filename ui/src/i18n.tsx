@@ -5134,7 +5134,7 @@ const en: Messages = {
     undoPromotionOf: (id: string) => `Undo the promotion of ${id}`,
     promotionUndone: 'Promotion undone — the idea is back in Ideas.',
     intro: 'Raw material nobody has evaluated yet — kept out of the candidates and the funnel.',
-    introNoFlow: 'What was left to look at later. Once you have, make it a note or drop it.',
+    introNoFlow: 'What you left to look at later. After looking, make it a note or drop it.',
     newIdea: 'New idea',
     placeholder: 'Jot down an idea and press Enter…',
     capture: 'Capture',

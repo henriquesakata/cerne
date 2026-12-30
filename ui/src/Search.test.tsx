@@ -227,7 +227,8 @@ describe('Search — ideias sobre o assunto (F-0809)', () => {
       </I18nProvider>,
     )
     const notice = (await screen.findByText(text, { exact: false })).closest('p')!
-    expect(notice).toHaveTextContent(more)
+    expect(notice).toContainElement(screen.getByRole('link', { name: more }))
+    expect(screen.getByRole('link', { name: more })).toHaveAttribute('href', '#/ideas')
     expect(screen.getByRole('link', { name: 'I-0004' })).toHaveAttribute('href', '#/ideas?search=I-0004')
     expect(screen.getByRole('link', { name: 'I-0001' })).toHaveAttribute('href', '#/ideas?search=I-0001')
     expect(screen.queryByRole('list')).toBeNull()

@@ -361,7 +361,7 @@ export default function IdeasPanel({ modules, onPromoted, hash, noFlow = false }
       )}
       {page && (
         <div className="filters" role="group" aria-label={t.ideas.stateFilter}>
-          {IDEA_STATES.map((s) => (
+          {IDEA_STATES.filter((s) => s !== 'promoted' || !noFlow || state === s || ofState(s).length > 0).map((s) => (
             <button
               key={s}
               type="button"

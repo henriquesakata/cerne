@@ -19,7 +19,12 @@ export default function IdeaNotice({ notice }: { notice?: Notice }) {
           </a>
         </Fragment>
       ))}
-      {more > 0 && <> {t.search.moreIdeas(more)}</>}
+      {more > 0 && (
+        <>
+          {' '}
+          <a href="#/ideas">{t.search.moreIdeas(more)}</a>
+        </>
+      )}
     </p>
   )
 }

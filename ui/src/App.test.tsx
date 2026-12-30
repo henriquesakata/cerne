@@ -276,6 +276,7 @@ describe('App — fluxo de features desligável (F-0589)', () => {
     expect(window.location.hash).toBe('#/ideas?search=outbox')
     expect(screen.queryByRole('button', { name: /Promover/ })).toBeNull()
     expect(screen.queryByText(/funil/)).toBeNull()
+    expect(screen.queryByText(/^Promovidas/)).toBeNull()
     window.location.hash = '#/kanban'
     await waitFor(() => expect(window.location.hash).toBe('#/'))
     vi.mocked(fetchIdeas).mockImplementation(async () => [])
