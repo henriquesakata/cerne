@@ -9,7 +9,7 @@ export default function IdeaNotice({ notice }: { notice?: Notice }) {
   if (!notice) return null
   const more = notice.total - notice.ids.length
   return (
-    <p className="muted">
+    <p className="muted idea-notice">
       {t.search.ideas}{' '}
       {notice.ids.map((id, i) => (
         <Fragment key={id}>
