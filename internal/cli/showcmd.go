@@ -267,6 +267,9 @@ func runShow(cmd *cobra.Command, dir, id, doc string, asJSON, all bool) error {
 	if err != nil {
 		return err
 	}
+	// The amends, the writers and the experience of a card each read the event
+	// log: it is read once (B-0189). Also inside cerne mcp, as in cerne context.
+	defer store.Remember()()
 	if component, ok := strings.CutPrefix(strings.ToLower(strings.TrimSpace(id)), index.LessonsPrefix); ok {
 		return showLessons(cmd, ctx, component, asJSON)
 	}
