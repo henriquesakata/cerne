@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"io"
 	"slices"
+	"strings"
 
 	"github.com/henriquesakata/cerne/internal/app"
 	"github.com/henriquesakata/cerne/internal/domain"
@@ -60,7 +61,7 @@ func checkImpedimentsEnd(w io.Writer, ctx projCtx, id string, n, hard int) error
 
 // addCardSteps puts under each candidate of the queue whose step is not the
 // group's the one cerne next <id> gives: a bug the check decides (F-0789), a
-// task approved along with its parent (F-0804).
+// task its parent decides (F-0804).
 func addCardSteps(ctx projCtx, q *nextJSON) {
 	i := slices.IndexFunc(q.Groups, func(g nextGroupJSON) bool { return g.Queue == "candidates" })
 	if i < 0 {
@@ -68,17 +69,13 @@ func addCardSteps(ctx projCtx, q *nextJSON) {
 	}
 	bugCheck, marked := app.BugCheckOn(ctx.projDir), false
 	for j, f := range q.Groups[i].Features {
-		card, err := store.LoadFeature(ctx.repoDir, f.ID)
-		if err != nil {
-			continue // fail open: the group's line stands
-		}
-		carried := app.ApprovalCarrier(ctx.repoDir, card) != ""
-		if !carried && !bugCheck {
+		task := strings.HasPrefix(f.ID, "T-")
+		if !task && !bugCheck {
 			continue
 		}
 		st, err := cardNextStep(ctx, f.ID)
-		if err != nil || (!carried && !st.BugApproval) {
-			continue
+		if err != nil || (!task && !st.BugApproval) {
+			continue // fail open: the group's line stands
 		}
 		q.Groups[i].Features[j].Next, marked = st, true
 	}

@@ -53,11 +53,8 @@ func TestTaskNewSaysWhoApproves(t *testing.T) {
 	commitBackend(t, repoDir)
 	for _, args := range [][]string{{"next", "T-0001"}, {"next"}, {"feature", "approve", "T-0001", "--check"}} {
 		out, _ := execCerne(t, append(args, "--dir", projDir)...)
-		if args[0] == "next" && len(args) == 1 { // the queue: the task's own line
-			if !strings.Contains(out, "cerne feature approve E-0001'") {
-				t.Errorf("cerne next does not ask for the parent's approve:\n%s", out)
-			}
-			continue
+		if strings.Contains(out, "never alone") { // crit. 2: a task left behind is approved alone
+			t.Errorf("%v denies the task's own approve:\n%s", args, out)
 		}
 		t.Run(strings.Join(args, " "), func(t *testing.T) { wantParentApprove(t, out, "E-0001", "T-0001") })
 	}

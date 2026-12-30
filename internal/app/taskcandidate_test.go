@@ -133,6 +133,8 @@ func TestStartRefusesCandidateTask(t *testing.T) {
 	}{
 		{domain.StateCandidate, "'cerne feature approve E-0001'"},
 		{domain.StateApproved, "'cerne feature approve T-0001'"},
+		{domain.StateRejected, "'cerne feature reject T-0001"},
+		{domain.StateSuperseded, "'cerne feature reject T-0001"},
 	} {
 		repoDir, projDir, _ := newFeatureBackend(t)
 		seedFeatureInState(t, repoDir, "E-0001", c.parent)
@@ -167,5 +169,57 @@ func TestNextStepCandidateTask(t *testing.T) {
 	nextStepDoc(t, repo, "T-0001", "spec.md", completeSpec(taskBody+"Só testes.\n"))
 	if s, err = NextStep(repo, proj, "T-0001"); err != nil || !strings.Contains(s.Step, "bar-missing") || strings.Contains(s.Step, "approve T-0001") {
 		t.Fatalf("step = %+v, %v; want what to fix in the spec", s, err)
+	}
+	// The parent's approve leaves behind a task with an open question.
+	nextStepDoc(t, repo, "T-0001", "spec.md", completeSpec(taskBody+"[ESCLARECER: qual cor? | azul | verde]\n\n"+exemptTaskBar))
+	s, err = NextStep(repo, proj, "T-0001")
+	if err != nil || !strings.Contains(s.Step, "'cerne clarify list T-0001'") || !strings.Contains(s.Step, "stays behind") || strings.Contains(s.Step, "takes T-0001 along") {
+		t.Fatalf("step = %+v, %v; want the open clarification answered before the parent's approve", s, err)
+	}
+}
+
+// F-0804: a task whose parent closed is not sent to its own approve.
+func TestNextStepCandidateTaskOfClosedParent(t *testing.T) {
+	proj, repo := nextStepRepo(t)
+	for _, state := range []domain.FeatureState{domain.StateRejected, domain.StateSuperseded} {
+		for _, f := range []store.Feature{
+			{ID: "E-0001", Title: "e", State: state},
+			{ID: "T-0001", Title: "t", Parent: "E-0001", State: domain.StateCandidate, Components: []string{"test"}},
+		} {
+			if err := store.SaveFeature(repo, f); err != nil {
+				t.Fatal(err)
+			}
+		}
+		nextStepDoc(t, repo, "T-0001", "spec.md", completeSpec(taskBody+exemptTaskBar))
+		s, err := NextStep(repo, proj, "T-0001")
+		if err != nil || !strings.Contains(s.Step, "'cerne feature reject T-0001") || strings.Contains(s.Step, "approve T-0001") {
+			t.Errorf("parent %s: step = %+v, %v; want the reject", state, s, err)
+		}
+	}
+}
+
+// F-0804 crit. 5: on the tracker too, what is asked for is the parent's approval.
+func TestNextStepMirroredCandidateTask(t *testing.T) {
+	repo, proj, _ := trackerApproveProject(t, "tracker", "Ready")
+	mirror := func(n string) *store.MirrorRef {
+		return &store.MirrorRef{Tracker: "pub", ID: n, URL: "https://fake.test/o/pub/" + n}
+	}
+	for _, c := range []struct {
+		parent *store.MirrorRef
+		want   string
+	}{{nil, "'cerne feature approve E-0001'"}, {mirror("7"), "moves pub 7"}} {
+		for _, f := range []store.Feature{
+			{ID: "E-0001", Title: "e", State: domain.StateCandidate, Mirror: c.parent},
+			{ID: "T-0001", Title: "t", Parent: "E-0001", State: domain.StateCandidate, Components: []string{"test"}, Mirror: mirror("8")},
+		} {
+			if err := store.SaveFeature(repo, f); err != nil {
+				t.Fatal(err)
+			}
+		}
+		nextStepDoc(t, repo, "T-0001", "spec.md", completeSpec(taskBody+exemptTaskBar))
+		s, err := NextStep(repo, proj, "T-0001")
+		if err != nil || !strings.Contains(s.Step, c.want) || strings.Contains(s.Step, "pub 8") {
+			t.Errorf("step = %+v, %v; want %s", s, err, c.want)
+		}
 	}
 }
