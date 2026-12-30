@@ -40,7 +40,9 @@ var ErrHold = errors.New("hold refused")
 var errReviewHeld = errors.New("the spec review does not approve")
 
 // reviewKind reports a card the spec review approves: a feature or an epic.
-func reviewKind(id string) bool { return domain.IsEpicID(id) || strings.HasPrefix(id, "F-") }
+func reviewKind(id string) bool {
+	return domain.IsFeatureID(id) && !domain.IsBugID(id) && !domain.IsTaskID(id)
+}
 
 // HoldState says what candidate f says about waiting under gate, the resolved
 // gates.approve: HoldMarked, HoldUnsaid or "". Only a candidate waits.
