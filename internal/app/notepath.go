@@ -39,10 +39,33 @@ type PathNote struct {
 // the bare name and nothing more specific, and nil means never. A file at the
 // repository root has no directory to cite, so it is name-only.
 func NotesForPath(ctx context.Context, cacheDir, repoDir, rel string, uniqueName func(string) bool) ([]PathNote, error) {
+	out, err := notesForPath(ctx, cacheDir, repoDir, rel, uniqueName)
+	if err != nil && (errors.Is(err, index.ErrBusy) || ctx.Err() != nil) {
+		return nil, nil
+	}
+	return out, err
+}
+
+// notesForPath is NotesForPath that says when the index could not be read
+// (index.ErrBusy) instead of answering with no note.
+func notesForPath(ctx context.Context, cacheDir, repoDir, rel string, uniqueName func(string) bool) ([]PathNote, error) {
 	rel = strings.Trim(filepath.ToSlash(rel), "/")
 	if rel == "" {
 		return nil, nil
 	}
+	out, err := citingNotes(ctx, cacheDir, repoDir, rel, uniqueName)
+	if err != nil {
+		return nil, err
+	}
+	if out, err = addTriggeredNotes(ctx, cacheDir, repoDir, rel, out); err != nil {
+		return nil, err
+	}
+	sortPathNotes(out)
+	return out, nil
+}
+
+// citingNotes is the active notes whose title or body cite rel.
+func citingNotes(ctx context.Context, cacheDir, repoDir, rel string, uniqueName func(string) bool) ([]PathNote, error) {
 	cands := map[string]int{} // phrase -> score
 	parts := strings.Split(rel, "/")
 	base := parts[len(parts)-1]
@@ -59,9 +82,6 @@ func NotesForPath(ctx context.Context, cacheDir, repoDir, rel string, uniqueName
 	}
 	hits, err := index.PhraseNotes(ctx, filepath.Join(cacheDir, "index.db"), phrases)
 	if err != nil {
-		if errors.Is(err, index.ErrBusy) || ctx.Err() != nil {
-			return nil, nil
-		}
 		return nil, err
 	}
 	uniq := -1 // memo: -1 unasked, 0 no, 1 yes
@@ -77,7 +97,7 @@ func NotesForPath(ctx context.Context, cacheDir, repoDir, rel string, uniqueName
 	var out []PathNote
 	for _, h := range hits {
 		if ctx.Err() != nil {
-			return nil, nil
+			return nil, ctx.Err()
 		}
 		best := 0
 		for p, sc := range cands {
@@ -102,13 +122,15 @@ func NotesForPath(ctx context.Context, cacheDir, repoDir, rel string, uniqueName
 		}
 		out = append(out, pn)
 	}
+	return out, nil
+}
+
+// addTriggeredNotes adds to out the notes that declare rel in an edit: trigger.
+func addTriggeredNotes(ctx context.Context, cacheDir, repoDir, rel string, out []PathNote) ([]PathNote, error) {
 	// Declared edit: triggers (F-0457) rank above any citation: 5 for an exact
 	// path, 4 for <dir>/**. A note both declaring and citing keeps the best.
 	trigs, err := index.NoteTriggers(ctx, filepath.Join(cacheDir, "index.db"))
 	if err != nil {
-		if errors.Is(err, index.ErrBusy) || ctx.Err() != nil {
-			return nil, nil
-		}
 		return nil, err
 	}
 	for _, tr := range trigs {
@@ -127,6 +149,11 @@ func NotesForPath(ctx context.Context, cacheDir, repoDir, rel string, uniqueName
 		}
 		out = append(out, pn)
 	}
+	return out, nil
+}
+
+// sortPathNotes puts the most specific first (NotesForPath).
+func sortPathNotes(out []PathNote) {
 	slices.SortFunc(out, func(a, b PathNote) int {
 		if a.Score != b.Score {
 			return b.Score - a.Score
@@ -145,7 +172,6 @@ func NotesForPath(ctx context.Context, cacheDir, repoDir, rel string, uniqueName
 		}
 		return strings.Compare(a.ID, b.ID)
 	})
-	return out, nil
 }
 
 // citesPath reports whether text contains p as a whole path token: the FTS

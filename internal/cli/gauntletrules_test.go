@@ -1,12 +1,17 @@
 package cli
 
 import (
+	"database/sql"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/henriquesakata/cerne/internal/app"
+	"github.com/henriquesakata/cerne/internal/index"
 )
 
 // rulesRig is the gauntlet fixture plus what its tests of the rules block add
@@ -263,4 +268,41 @@ func TestArtifactRulesCountABareNameInTheTreeUnderReview(t *testing.T) {
 
 	wantListed(t, r.block("--ref", "feature/x"), "N-0001")
 	wantListed(t, r.block("--commits", "--base", "feature/x"), "N-0001")
+}
+
+// An index that cannot be read is not an answer of "no rule": the command
+// fails and says how to recover.
+// F-0780 crit. 1, 5
+func TestArtifactRulesRefuseAnIndexTheyCannotRead(t *testing.T) {
+	r := newRulesRig(t)
+	r.note("Code rule", "x", "--when", "edit:code.go")
+	db := filepath.Join(filepath.Dir(r.repoDir), "index.db")
+	artifact := func() (string, error) {
+		return execCerne(t, "gauntlet", "artifact", "F-0001", "--dir", r.projDir)
+	}
+
+	lock, err := sql.Open("sqlite", db+"?_pragma=locking_mode(EXCLUSIVE)")
+	if err != nil {
+		t.Fatal(err)
+	}
+	lock.SetMaxOpenConns(1)
+	if _, err := lock.Exec("BEGIN EXCLUSIVE"); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := artifact(); !errors.Is(err, index.ErrBusy) || !strings.Contains(err.Error(), "run it again") {
+		t.Errorf("locked index: %v\n%s", err, out)
+	}
+	if err := lock.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := os.Remove(db); err != nil {
+		t.Fatal(err)
+	}
+	out, err := artifact()
+	if !errors.Is(err, app.ErrNoRulesIndex) || !strings.Contains(err.Error(), "'cerne pull'") {
+		t.Fatalf("missing index: %v\n%s", err, out)
+	}
+	r.run("pull")
+	wantListed(t, r.block(), "N-0001")
 }

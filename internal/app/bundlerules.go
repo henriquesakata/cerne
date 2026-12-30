@@ -3,12 +3,22 @@ package app
 import (
 	"cmp"
 	"context"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 
 	"github.com/henriquesakata/cerne/internal/domain"
+	"github.com/henriquesakata/cerne/internal/index"
 	"github.com/henriquesakata/cerne/internal/store"
 )
+
+// ErrNoRulesIndex means the search index the rules of the bundle are read from
+// is not there.
+var ErrNoRulesIndex = errors.New("the search index is missing, so the project rules cannot be read; run 'cerne pull' and build the bundle again")
 
 // FileRules is the notes of the critic's bundle (F-0780): the ones listed, how
 // many are past the limit and how many a check already enforces.
@@ -68,16 +78,9 @@ func rulesOfFiles(cacheDir, repoDir string, paths []string, unique func(string) 
 			active[n.ID] = &fileRule{PathNote: PathNote{ID: n.ID, Title: n.Title, Gist: n.Gist, Unreviewed: NoteUnreviewed(repoDir, n)}}
 		}
 	}
-	for _, p := range paths {
-		found, err := NotesForPath(context.Background(), cacheDir, repoDir, p, unique)
-		if err != nil {
+	if len(active) > 0 {
+		if err := countFiles(cacheDir, repoDir, paths, unique, active); err != nil {
 			return nil, err
-		}
-		for _, f := range found {
-			if r := active[f.ID]; r != nil {
-				r.files++
-				r.Score = max(r.Score, f.Score)
-			}
 		}
 	}
 	var out []fileRule
@@ -91,4 +94,32 @@ func rulesOfFiles(cacheDir, repoDir string, paths []string, unique func(string) 
 		}
 	}
 	return out, nil
+}
+
+// countFiles counts in active the files of paths each note applies to. Unlike
+// the hook, it fails when the index cannot be read: the critic would take "no
+// rule" for an answer.
+func countFiles(cacheDir, repoDir string, paths []string, unique func(string) bool, active map[string]*fileRule) error {
+	if _, err := os.Stat(filepath.Join(cacheDir, "index.db")); err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return ErrNoRulesIndex
+		}
+		return err
+	}
+	for _, p := range paths {
+		found, err := notesForPath(context.Background(), cacheDir, repoDir, p, unique)
+		if errors.Is(err, index.ErrBusy) {
+			return fmt.Errorf("reading the project rules, run it again: %w", err)
+		}
+		if err != nil {
+			return err
+		}
+		for _, f := range found {
+			if r := active[f.ID]; r != nil {
+				r.files++
+				r.Score = max(r.Score, f.Score)
+			}
+		}
+	}
+	return nil
 }

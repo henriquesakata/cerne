@@ -71,7 +71,6 @@ internal/app/note.go - createNoteLocked 77
 internal/app/note.go - writeSuccessor 119
 internal/app/noteharvest.go - ListHarvest 89
 internal/app/noteharvest.go - parseMemoryItem 63
-internal/app/notepath.go - NotesForPath 109
 internal/app/noteshistory.go - notesHistory 68
 internal/app/pending.go - CreatePending 72
 internal/app/pending.go - PromotePendings 79
