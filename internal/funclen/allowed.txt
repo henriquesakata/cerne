@@ -41,7 +41,6 @@ internal/app/dreamnotesfilter.go - FilterDreamNotes 72
 internal/app/dreamnotesfilter.go - IngestDreamNotes 68
 internal/app/dreamnotesfilter.go dreamNotesCheck proposal 94
 internal/app/dreamnotesprompt.go - dreamNotesPrompts 61
-internal/app/dreamnotesprompt.go - renderDreamNote 64
 internal/app/dreamprompt.go - BuildDreamPrompt 71
 internal/app/dreamruns.go - DreamPasses 71
 internal/app/dreamruns.go - DreamResultOf 115
@@ -150,7 +149,7 @@ internal/cli/nextcmd.go - runNext 378
 internal/cli/nextdoses.go - doseCommand 125
 internal/cli/notecheckcmd.go - newNoteCheckCmd 70
 internal/cli/notecmd.go - runNoteList 129
-internal/cli/notecmd.go - runNoteShow 110
+internal/cli/notecmd.go - runNoteShow 81
 internal/cli/notecmd.go - runNoteSupersede 83
 internal/cli/noteharvest.go - newNoteHarvestCmd 119
 internal/cli/prelint.go - stagedLintRoot 64

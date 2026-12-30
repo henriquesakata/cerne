@@ -13,6 +13,7 @@ import (
 // dreamNoteData is what the request says of a note besides its own fields.
 type dreamNoteData struct {
 	use      map[string]DeliveryStat
+	critic   map[string]int // times each note went to a critic (F-0780)
 	since    time.Time // when this machine started to count; zero when it never did
 	files    map[string][]string
 	filesErr error
@@ -20,6 +21,20 @@ type dreamNoteData struct {
 	cards    map[string]NoteCards // what the cards answered (F-0730)
 	misses   map[string]noteMiss  // F-0748
 	checks   map[string]dreamCheckCard
+}
+
+// useLines is the use of a note on this machine, as the review reads it: what
+// reached the agents that build and, apart, what went to critics (F-0780).
+func useLines(id string, d dreamNoteData) string {
+	out := "Use: not measured on this machine\n"
+	if !d.since.IsZero() {
+		s := d.use[id]
+		out = fmt.Sprintf("Use: %d deliveries, %d uses (this machine, since %s)\n", s.Count, s.uses(), d.since.Format("2006-01-02"))
+	}
+	if n := d.critic[id]; n > 0 {
+		out += fmt.Sprintf("Sent to a critic with the diff: %d time(s), not counted as delivered\n", n)
+	}
+	return out
 }
 
 // uses is the reads of a note: the ones after a delivery and the ones nobody prompted.
@@ -36,12 +51,7 @@ func renderDreamNote(n store.Note, text string, d dreamNoteData) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "=== Note %s ===\nTitle: %s\nGist: %s\nTriggers: %s\nComponents: %s\nLinks: %s\n", n.ID, RedactSecrets(oneLine(n.Title)), orNone(RedactSecrets(oneLine(n.Gist))),
 		orNone(RedactSecrets(strings.Join(n.When, ", "))), orNone(strings.Join(n.Components, ", ")), orNone(strings.Join(n.Informs, ", ")))
-	if d.since.IsZero() {
-		b.WriteString("Use: not measured on this machine\n")
-	} else {
-		s := d.use[n.ID]
-		fmt.Fprintf(&b, "Use: %d deliveries, %d uses (this machine, since %s)\n", s.Count, s.uses(), d.since.Format("2006-01-02"))
-	}
+	b.WriteString(useLines(n.ID, d))
 	if c, ok := d.cards[n.ID]; ok {
 		fmt.Fprintf(&b, "Cards: %s\n", RedactSecrets(oneLine(c.Line())))
 	}

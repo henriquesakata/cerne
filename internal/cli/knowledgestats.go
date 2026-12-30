@@ -71,6 +71,9 @@ func printUsageTotals(out io.Writer, indent string, cards int, t app.UsageTotals
 		}
 	}
 	fmt.Fprintf(out, "%s%d notes shown, %d opened; %s\n", indent, t.NotesShown, t.NotesOpened, cut)
+	if t.NotesCritic > 0 {
+		fmt.Fprintf(out, "%s%d notes sent to a critic with the diff, not counted as shown\n", indent, t.NotesCritic)
+	}
 	fmt.Fprintf(out, "%scut notes opened anyway: %s\n", indent, byPosition(t.CutOpened))
 	fmt.Fprintf(out, "%sreads by search position: %s\n", indent, byPosition(t.Reads))
 }

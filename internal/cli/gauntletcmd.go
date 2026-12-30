@@ -153,7 +153,7 @@ func runGauntletArtifact(cmd *cobra.Command, dir, id, base, notesPath, outPath, 
 				hist.Passes[n-1].N, short(hist.Passes[n-1].Head), id)
 		}
 	}
-	rules, _, err := bundleRules(ctx, diff.paths)
+	rules, sent, err := bundleRules(ctx, diff.paths)
 	if err != nil {
 		return err
 	}
@@ -175,7 +175,17 @@ func runGauntletArtifact(cmd *cobra.Command, dir, id, base, notesPath, outPath, 
 	if err != nil {
 		return fmt.Errorf("%s: %w", id, err)
 	}
-	return writeBundle(cmd, id, outPath, text, diff.mode, excludes, evidence)
+	return deliverBundle(cmd, ctx, id, sent, outPath, text, diff.mode, excludes, evidence)
+}
+
+// deliverBundle writes the bundle and, once it is written, logs the notes it
+// sent to the critic (F-0780).
+func deliverBundle(cmd *cobra.Command, ctx projCtx, id string, sent []string, outPath, text, mode string, excludes []string, evidence []gauntlet.Evidence) error {
+	if err := writeBundle(cmd, id, outPath, text, mode, excludes, evidence); err != nil {
+		return err
+	}
+	app.RecordCriticNotes(filepath.Dir(ctx.repoDir), time.Now(), id, sent)
+	return nil
 }
 
 // writeBundle writes the bundle to outPath, with the closing line on stderr, or
