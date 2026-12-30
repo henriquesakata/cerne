@@ -9,6 +9,7 @@ import (
 	"os"
 	"slices"
 	"strings"
+	"sync"
 
 	"github.com/henriquesakata/cerne/internal/doccheck"
 	"github.com/henriquesakata/cerne/internal/domain"
@@ -157,12 +158,12 @@ func cardTraits(facts eventFacts, id string, docs map[string]string) index.Card 
 }
 
 // traitsByDocs reads cardTraits from the documents of each card asked for: what
-// answers with no index. The events are read once.
-func traitsByDocs(repoDir string) func(id string) (index.Card, bool) {
+// answers for a card the index lacks. The events are read once.
+func traitsByDocs(repoDir string) func(id string) index.Card {
 	// fail open: with no events, no card has a lesson and the order is the old one
 	events, _ := store.ReadEvents(repoDir)
 	facts := newEventFacts(events)
-	return func(id string) (index.Card, bool) { return cardTraits(facts, id, realDocs(repoDir, id)), true }
+	return func(id string) index.Card { return cardTraits(facts, id, realDocs(repoDir, id)) }
 }
 
 // pickPrecedents chooses among feats up to precedentMax delivered cards
@@ -170,9 +171,8 @@ func traitsByDocs(repoDir string) func(id string) (index.Card, bool) {
 // card with a lesson — a critic major, a lost Gauntlet round or rework — comes
 // before a clean one (round 1 of F-0696: clean precedents warned of nothing);
 // inside each group, the most cited paths in common, then the most components in
-// common, then the newest. A card sharing neither is no precedent, nor is one
-// traits does not know.
-func pickPrecedents(feats []store.Feature, id string, specPaths, components []string, traits func(id string) (index.Card, bool)) []precedentPick {
+// common, then the newest. A card sharing neither is no precedent.
+func pickPrecedents(feats []store.Feature, id string, specPaths, components []string, traits func(id string) index.Card) []precedentPick {
 	parents := map[string]bool{}
 	for _, f := range feats {
 		parents[f.Parent] = true
@@ -187,10 +187,7 @@ func pickPrecedents(feats []store.Feature, id string, specPaths, components []st
 		if f.ID == id || parents[f.ID] || f.State != domain.StateImplemented && f.State != domain.StateDone {
 			continue
 		}
-		card, ok := traits(f.ID)
-		if !ok {
-			continue
-		}
+		card := traits(f.ID)
 		sharedP, sharedC := shared(card.Paths, specPaths), shared(f.Components, components)
 		if len(sharedP)+len(sharedC) == 0 {
 			continue
@@ -238,10 +235,13 @@ func precedentsOf(repoDir string, t task) []Precedent {
 		return nil // fail open: the package goes on without precedents
 	}
 	dbPath := project.IndexPathForRepo(repoDir)
-	cards, indexed := index.Cards(dbPath)
-	traits := func(id string) (index.Card, bool) { c, ok := cards[id]; return c, ok }
-	if !indexed {
-		traits = traitsByDocs(repoDir)
+	cards, _ := index.Cards(dbPath)
+	byDocs := sync.OnceValue(func() func(string) index.Card { return traitsByDocs(repoDir) })
+	traits := func(id string) index.Card {
+		if c, ok := cards[id]; ok {
+			return c
+		}
+		return byDocs()(id) // no index, or a delivery it has not seen
 	}
 	picks := pickPrecedents(feats, t.f.ID, citedPaths(t.docs["spec"]+"\n"+t.docs["plan"]), t.f.Components, traits)
 	ids := make([]string, len(picks))
