@@ -12,6 +12,7 @@ import QuoteComment from './QuoteComment'
 import Tag from './Tag'
 import DocAuthors from './DocAuthors'
 import GateBadges from './GateBadges'
+import { HoldBadge } from './Hold'
 import PlannedMark from './PlannedMark'
 import { AcceptModeControl, RiskFeedback } from './RiskFeedback'
 import {
@@ -379,6 +380,7 @@ function FeatureView({ id }: { id: string }) {
           {f.components?.map((x) => (
             <Tag key={`c-${x}`} axis="component" value={x} />
           ))}
+          <HoldBadge state={detail.on_hold} />
           <GateBadges feature={f} />
           {/* F-0674: card aprovado que um agente segura para implementar. */}
           {f.state === 'approved' && (detail.active_work?.length ?? 0) > 0 && (

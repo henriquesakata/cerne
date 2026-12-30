@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { fetchState, type Feature } from './api'
+import { fetchState, type Feature, type HoldState } from './api'
+import { HoldBadge } from './Hold'
 import Tag from './Tag'
 import MirrorBadge from './MirrorBadge'
 import BacklogChat, { ChatToolbar, HistoryMenu } from './BacklogChat'
@@ -62,6 +63,7 @@ export default function Backlog() {
   // F-0195: contagem de [ESCLARECER] abertos, mesma fonte do kanban. Servidor
   // antigo não manda o campo — ausência é "sem pendência", nunca erro.
   const [openClarifications, setOpenClarifications] = useState<Record<string, number>>({})
+  const [onHold, setOnHold] = useState<Record<string, HoldState>>({}) // F-0810
   const [error, setError] = useState<string | null>(null)
   const [refreshKey, setRefreshKey] = useState(0)
   const version = useLiveVersion()
@@ -115,6 +117,7 @@ export default function Backlog() {
       .then((s) => {
         setFeatures(s.features.filter((f) => f.state === 'candidate'))
         setOpenClarifications(s.open_clarifications ?? {})
+        setOnHold(s.on_hold ?? {})
         setError(null)
       })
       .catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)))
@@ -220,6 +223,7 @@ export default function Backlog() {
                   key={f.id}
                   feature={f}
                   pending={openClarifications[f.id] ?? 0}
+                  hold={onHold[f.id]}
                   onRefine={() => chats.refineFeature(f.id)}
                 />
               ))}
@@ -238,10 +242,12 @@ export default function Backlog() {
 function BacklogCard({
   feature,
   pending,
+  hold,
   onRefine,
 }: {
   feature: Feature
   pending: number
+  hold: HoldState | undefined
   onRefine: () => void
 }) {
   const { t } = useT()
@@ -252,6 +258,7 @@ function BacklogCard({
       <a className="card card-candidate" href={`#/f/${feature.id}`}>
         <span className="card-meta">
           <span className="card-id">{feature.id}</span>
+          <HoldBadge state={hold} />
           {pending > 0 && (
             <span className="badge badge-clarify" title={t.kanban.pendingClarifyTitle(pending)}>
               {t.kanban.pendingClarify(pending)}

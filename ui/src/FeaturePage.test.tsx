@@ -2527,3 +2527,24 @@ describe('FeaturePage agent level badge (F-0812)', () => {
     expect(screen.queryByText(/Nível do agente/)).not.toBeInTheDocument()
   })
 })
+
+// F-0810 crit. 5: a marca de espera na página do card, lida de on_hold.
+describe('FeaturePage hold mark (F-0810)', () => {
+  for (const [on_hold, words] of [
+    ['marked', 'Em espera'],
+    ['unsaid', 'Aguarda liberação'],
+  ] as const) {
+    it(`mostra "${words}" no card ${on_hold}`, async () => {
+      payload = { ...detail('candidate'), on_hold }
+      render(<FeaturePage id="F-0221" />)
+      expect(await screen.findByText(words)).toBeInTheDocument()
+    })
+  }
+
+  it('não mostra marca quando o servidor não diz que o card espera', async () => {
+    payload = detail('candidate')
+    render(<FeaturePage id="F-0221" />)
+    await screen.findByRole('heading', { level: 1 })
+    expect(screen.queryByText(/Em espera|Aguarda liberação/)).toBeNull()
+  })
+})

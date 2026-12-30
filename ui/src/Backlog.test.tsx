@@ -768,3 +768,19 @@ describe('Backlog — card ligado a uma issue (B-0063)', () => {
     expect(screen.getByText('F-0002').closest('a')?.querySelector('.badge-mirror')).toBeNull()
   })
 })
+
+// F-0810 crit. 5: a marca de espera no card. A tela lê on_hold e não refaz a
+// regra a partir de hold e da chave.
+describe('Backlog — marca de espera (F-0810)', () => {
+  it('diz "Em espera" no marcado, "Aguarda liberação" no que nada diz, e nada no resto', async () => {
+    payload = {
+      ...state([feature('F-0001'), feature('F-0002'), feature('F-0003', { hold: { on: true, at: '2026-12-30T00:00:00Z' } })]),
+      on_hold: { 'F-0001': 'marked', 'F-0002': 'unsaid' },
+    }
+    render(<Backlog />)
+    const card = async (id: string) => (await screen.findByText(id)).closest('a') as HTMLElement
+    expect(within(await card('F-0001')).getByText('Em espera')).toBeInTheDocument()
+    expect(within(await card('F-0002')).getByText('Aguarda liberação')).toBeInTheDocument()
+    expect(within(await card('F-0003')).queryByText(/Em espera|Aguarda liberação/)).toBeNull()
+  })
+})

@@ -37,6 +37,7 @@ export type Feature = {
   held_risk?: string[] // F-0521: the lines of what held the card at complete, as the CLI prints them
   accepted_risk?: string // F-0516: on accepted_via "risk", the three measurements in one line
   approved_via?: string // F-0515: "auto" when an agent approved under [gates] approve = "auto"; F-0567: "tracker" when the tracker approved; F-0789: "check" when an independent check did; F-0810: "review" when the spec review did
+  hold?: { on: boolean; by?: string; at: string } // F-0810: absent says nothing
   approved_review?: string // F-0810: on approved_via "review", the file of the round that approved
   approved_status?: string // F-0567: the issue status that approved the card under [gates] approve = "tracker"
   accept_mode?: 'human' | 'auto' // F-0518: the owner's mark for the risk gate; absent = the gate decides
@@ -129,6 +130,10 @@ export type Project = {
   modules: string[]
 }
 
+// HoldState (F-0810) is why a candidate waits: marked, or it never said either
+// way. The server decides it; the screens only draw it.
+export type HoldState = 'marked' | 'unsaid'
+
 export type StateResponse = {
   project: Project
   features: Feature[]
@@ -155,6 +160,7 @@ export type StateResponse = {
   // F-0318: features aprovadas cuja spec difere da aprovada (aprovação
   // vencida), para o badge do card. Ausente em servidor antigo.
   stale_approvals?: string[]
+  on_hold?: Record<string, HoldState> // F-0810 (ausente em servidor antigo)
   gauntlet?: 'on' | 'off' // F-0364: 'off' = modo leve; ausente em servidor antigo
   // T-0011: first steps of a new project; empty after the first accept.
   first_steps?: { key: 'ask' | 'approve' | 'accept' | 'note' | 'reference'; done: boolean }[]
@@ -218,6 +224,7 @@ export type ActiveWorkItem = {
 export type BaseRefs = Record<string, { title: string; state?: string; in_force: boolean }>
 
 export type FeatureDetail = {
+  on_hold?: HoldState // F-0810: omitted when the card is not waiting
   base_refs?: BaseRefs
   feature: Feature
   active_work?: ActiveWorkItem[] // F-0674: os W- ativos deste card

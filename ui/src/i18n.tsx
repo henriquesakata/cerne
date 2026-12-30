@@ -1589,6 +1589,14 @@ const ptBR = {
     copyBlock: 'Copiar bloco de código',
     copyFailed: 'Não foi possível copiar — selecione o texto',
   },
+  // F-0810: a marca de espera de um card candidato.
+  hold: {
+    badge: { marked: 'Em espera', unsaid: 'Aguarda liberação' },
+    title: {
+      marked: 'Posto em espera: fica como candidato até uma pessoa liberar.',
+      unsaid: 'Ninguém disse se deve esperar, então espera até ser liberado.',
+    },
+  },
   kanban: {
     loadError: (e: string) => `Erro ao carregar o estado: ${e}`,
     counts: (total: number, open: number, closed: number) =>
@@ -5093,6 +5101,13 @@ const en: Messages = {
     copied: 'Copied!',
     copyBlock: 'Copy code block',
     copyFailed: 'Could not copy — select the text',
+  },
+  hold: {
+    badge: { marked: 'On hold', unsaid: 'Waiting for release' },
+    title: {
+      marked: 'Put on hold: it stays a candidate until a person releases it.',
+      unsaid: 'Nobody said whether it should wait, so it waits until it is released.',
+    },
   },
   kanban: {
     loadError: (e: string) => `Failed to load state: ${e}`,
