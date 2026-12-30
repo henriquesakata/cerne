@@ -37,6 +37,20 @@ func dropOrphan(repoDir string) error {
 	return writeChanges(repoDir, dirty)
 }
 
+// leaveOrphan is the base a caller's changes are reconciled over: base itself,
+// or where to go back to when base is a queued request's unsent commit, whose
+// event log lines then leave the changes read from it.
+func leaveOrphan(repoDir, base string, changes []FileChange) (string, error) {
+	if base == "" {
+		return "", nil
+	}
+	to, err := gitback.UnsentMarked(repoDir, base, requestMark)
+	if err != nil || to == "" {
+		return base, err
+	}
+	return to, offOrphan(repoDir, base, to, changes)
+}
+
 // offOrphan rewrites, in changes authored on the commit from, each event log
 // as the one of to plus the lines the change added: the lines from has and to
 // does not are the dropped commit's and go nowhere.

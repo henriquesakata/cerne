@@ -55,29 +55,35 @@ func UnsentMarked(workdir, from, mark string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	target := ""
+	below, target, err := deepestMarked(c, theirs, mark)
+	if err != nil {
+		return "", err
+	}
+	if below != nil && target == below.Hash.String() {
+		return remote.Hash().String(), nil
+	}
+	return target, nil
+}
+
+// deepestMarked walks first parents from c down to the first commit theirs has,
+// below (nil when the walk ends at a root), and returns the parent of the last
+// commit on the way whose message has a line starting with mark.
+func deepestMarked(c, theirs *object.Commit, mark string) (below *object.Commit, target string, err error) {
 	for {
 		sent, err := c.IsAncestor(theirs)
-		if err != nil {
-			return "", err
-		}
-		if sent {
-			break
+		if err != nil || sent {
+			return c, target, err
 		}
 		if c.NumParents() == 0 {
-			return target, nil
+			return nil, target, nil
 		}
 		if strings.Contains("\n"+c.Message, "\n"+mark) {
 			target = c.ParentHashes[0].String()
 		}
 		if c, err = c.Parent(0); err != nil {
-			return "", err
+			return nil, "", err
 		}
 	}
-	if target == c.Hash.String() {
-		return remote.Hash().String(), nil
-	}
-	return target, nil
 }
 
 // CommitHasLine reports whether a commit of tip's history, down to since
