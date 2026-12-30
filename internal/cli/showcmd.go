@@ -154,7 +154,7 @@ func newShowCmd() *cobra.Command {
 		Long: "Resolves a cerne_id by its prefix (F-/E-/T-/B-/D-/R-/N-/RB-/H-/C-/P-/I-/Q-/W-/HO-) and prints the metadata plus the entity's " +
 			"markdown body, read straight from the backend (store) — works for any entity, including " +
 			"already-implemented features that are not materialized in '.docs/'. A feature prints the document " +
-			"of its stage and names the others; an implemented or done one comes summarised (its Result section, its " +
+			"of its stage (the spec, then the plan, in development) and names the others; an implemented or done one comes summarised (its Result section, its " +
 			"experience, a line per document). --doc prints one document whole (spec|plan|result), --all every one, and " +
 			"--json is machine output with every document. wiki:lessons/<component> prints the lessons page of a component. " +
 			"An id with a base name before a colon (plat:N-0136) opens that note, decision, runbook, reference or research " +
