@@ -47,6 +47,7 @@ type Entry struct {
 	Efforts       []string `json:"efforts,omitempty"`
 	DefaultEffort string   `json:"default_effort,omitempty"`
 	Visibility    string   `json:"visibility,omitempty"`
+	Weights       *Weights `json:"weights,omitempty"`
 	// Unlisted is the refresh's mark that the provider's last listing lacked
 	// this model: it resolves to delisted while set, and a listing that brings
 	// the model back clears it — so the baseline/hand visibility underneath is
@@ -124,6 +125,8 @@ func parseLayer(path string, data []byte) (Catalog, error) {
 		switch {
 		case e.ID == "":
 			return Catalog{}, fmt.Errorf("%w: %s: entry without id", ErrMalformed, path)
+		case e.Weights != nil && !e.Weights.priced():
+			return Catalog{}, fmt.Errorf("%w: %s: %s has weights with a rate missing", ErrMalformed, path, e.ID)
 		case e.Visibility != "" && e.Visibility != Current && e.Visibility != Legacy && e.Visibility != Delisted:
 			return Catalog{}, fmt.Errorf("%w: %s: %s has visibility %q", ErrMalformed, path, e.ID, e.Visibility)
 		}
@@ -275,6 +278,9 @@ func merge(base, layer Catalog) Catalog {
 		}
 		if e.Efforts != nil {
 			cur.Efforts = e.Efforts
+		}
+		if e.Weights != nil {
+			cur.Weights = e.Weights
 		}
 		if e.DefaultEffort != "" {
 			cur.DefaultEffort = e.DefaultEffort

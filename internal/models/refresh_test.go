@@ -232,7 +232,7 @@ func TestRefreshRelistsWhatReappears(t *testing.T) {
 // (collected 2026-11-05) holds older ids the baseline must pre-classify as
 // legacy, or the first refresh drops them on the top level as current. A
 // listing equal to the real one adds nothing and the top level stays the
-// four current entries.
+// baseline's current entries (the three of F-0776 among them).
 func TestBaselineClassifiesTheRealListing(t *testing.T) {
 	older := []string{"claude-opus-4-7", "claude-sonnet-4-6", "claude-opus-4-6", "claude-opus-4-5-20251101", "claude-sonnet-4-5-20250929"}
 	base := Baseline()
@@ -253,7 +253,7 @@ func TestBaselineClassifiesTheRealListing(t *testing.T) {
 			current = append(current, e.ID)
 		}
 	}
-	if want := []string{"claude-fable-5-1", "claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"}; !slices.Equal(current, want) {
+	if want := []string{"claude-fable-5-2", "claude-fable-5-1", "claude-opus-5-6", "claude-opus-5-5", "claude-sonnet-5-6", "claude-sonnet-5-5", "claude-haiku-5-5"}; !slices.Equal(current, want) {
 		t.Fatalf("top level = %v, want %v", current, want)
 	}
 }
