@@ -354,6 +354,10 @@ func TestRequiredSpecReviewAndBugs(t *testing.T) {
 	if _, err := execCerne(t, "feature", "approve", other, "--dir", projDir); !errors.Is(err, app.ErrIncompleteCard) {
 		t.Errorf("person approve of an agent bug: err = %v", err)
 	}
+	// Whoever reads it, the next step is the check, not a review.
+	if st, err := app.NextStep(repoDir, projDir, other); err != nil || strings.Contains(st.Step, "spec-unreviewed") || st.Command == "" {
+		t.Errorf("a person's next = %+v, %v; want the check", st, err)
+	}
 
 	// A person's report is its own approval, also after it was undone.
 	person, err := app.CreateBugByHuman(repoDir, projDir, "Tela branca ao abrir", "", []string{"code"}, []string{"store"}, reviewedSpecBody, app.DocAuthor{})
