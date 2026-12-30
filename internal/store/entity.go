@@ -333,16 +333,31 @@ type Work struct {
 	Cost      *WorkCost        `json:"cost,omitempty"` // F-0614: measured when the work closes; nil on a work that was never measured
 }
 
+// TokenCounters are one model's token counters, the shape of cost.Counters.
+type TokenCounters struct {
+	Input         int64 `json:"input"`
+	CacheCreation int64 `json:"cache_creation"`
+	CacheRead     int64 `json:"cache_read"`
+	Output        int64 `json:"output"`
+	// CacheCreation1h is the part of CacheCreation written for one hour.
+	CacheCreation1h int64 `json:"cache_creation_1h,omitempty"`
+}
+
 // WorkCost is the token cost and active time recorded on a closed work whose
 // cost stays on itself (F-0614). Unmeasured set means no counter is real.
 type WorkCost struct {
-	Input         int64              `json:"input"`
-	CacheCreation int64              `json:"cache_creation"`
-	CacheRead     int64              `json:"cache_read"`
-	Output        int64              `json:"output"`
-	Weighted      float64            `json:"weighted"`
-	ByModel       map[string]float64 `json:"by_model,omitempty"`
-	ActiveSeconds *int64             `json:"active_seconds,omitempty"`
+	Input         int64   `json:"input"`
+	CacheCreation int64   `json:"cache_creation"`
+	CacheRead     int64   `json:"cache_read"`
+	Output        int64   `json:"output"`
+	Weighted      float64 `json:"weighted"`
+	// CacheCreation1h is the part of CacheCreation written for one hour (F-0776).
+	CacheCreation1h int64              `json:"cache_creation_1h,omitempty"`
+	ByModel         map[string]float64 `json:"by_model,omitempty"`
+	// TokensByModel splits the counters by model, so the weighted numbers can
+	// be summed again (F-0776); absent from works closed before it.
+	TokensByModel map[string]TokenCounters `json:"tokens_by_model,omitempty"`
+	ActiveSeconds *int64                   `json:"active_seconds,omitempty"`
 	// PremiumRequests is the Copilot premium requests of the work, apart from
 	// the tokens (F-0629): a request multiplier, never tokens or money. Absent
 	// without a Copilot session.

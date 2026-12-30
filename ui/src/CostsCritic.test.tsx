@@ -57,7 +57,6 @@ const report = (extra: Record<string, unknown> = {}) =>
   ({
     since: '2026-09-28',
     until: '2026-10-18',
-    weights: { input: 1, cache_creation: 1.25, cache_read: 0.1, output: 5 },
     mean: 100,
     median: 100,
     features: [feat('F-0001', { critic: critic(3) }), feat('F-0002', { critic: null })],

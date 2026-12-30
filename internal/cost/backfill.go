@@ -31,6 +31,9 @@ type FeatureRoles struct {
 	Critic Counters            `json:"critic"`
 	Judge  Counters            `json:"judge"`
 	Agents []AgentRole         `json:"agents"`
+	// The split of Critic and Judge by model (F-0776).
+	CriticByModel map[string]Counters `json:"critic_by_model,omitempty"`
+	JudgeByModel  map[string]Counters `json:"judge_by_model,omitempty"`
 	// NeedsAnchor: the anchor lacks the roles (else only binds are missing).
 	NeedsAnchor bool `json:"needs_anchor"`
 }
@@ -71,10 +74,34 @@ type agentGroup struct {
 	cited    []string // the feature ids its first prompt cites
 	entities map[string]bool
 	c        Counters // the messages some binding governs
+	byModel  map[string]Counters
 	first    time.Time
 	bound    bool // a bind already gives it its critic or judge role
 	skip     bool // a bind gives it another role: never touched
 	partial  bool // some messages are ungoverned or after the entity closed
+}
+
+func (g *agentGroup) add(m msg) {
+	g.c = g.c.add(m.c)
+	if g.byModel == nil {
+		g.byModel = map[string]Counters{}
+	}
+	g.byModel[m.model] = g.byModel[m.model].add(m.c)
+}
+
+// add counts subagent g on the feature, under the critic or the judge.
+func (f *FeatureRoles) add(g *agentGroup) {
+	into, split := &f.Critic, &f.CriticByModel
+	if g.class != "critic" {
+		into, split = &f.Judge, &f.JudgeByModel
+	}
+	*into = into.add(g.c)
+	if *split == nil {
+		*split = map[string]Counters{}
+	}
+	for m, c := range g.byModel {
+		(*split)[m] = (*split)[m].add(c)
+	}
 }
 
 // BackfillRoles classifies the subagents of the ledger's Claude Code sessions
@@ -149,7 +176,7 @@ func BackfillRoles(in Inputs, since time.Time) (Backfill, error) {
 				}
 			}
 			g.entities[att.res.resolve(b.Entity)] = true
-			g.c = g.c.add(m.c)
+			g.add(m)
 		}
 	}
 	keys := make([]agentKey, 0, len(groups))
@@ -208,11 +235,7 @@ func BackfillRoles(in Inputs, since time.Time) (Backfill, error) {
 				byFeature[ents[0]] = f
 			}
 			f.Agents = append(f.Agents, ar)
-			if g.class == "critic" {
-				f.Critic = f.Critic.add(g.c)
-			} else {
-				f.Judge = f.Judge.add(g.c)
-			}
+			f.add(g)
 			if g.partial {
 				out.Partial = append(out.Partial, ar)
 			}
@@ -265,6 +288,7 @@ func mergeRoles(a share, critic, judge Counters) (map[string]Counters, bool) {
 	if roles == nil {
 		roles = map[string]Counters{}
 	}
+	critic, judge = critic.like(a.Counters), judge.like(a.Counters)
 	moved := critic.add(judge)
 	for _, from := range []string{"other", "unknown"} {
 		if old, ok := roles[from]; ok {
@@ -288,6 +312,49 @@ func mergeRoles(a share, critic, judge Counters) (map[string]Counters, bool) {
 	return roles, true
 }
 
+// mergeRoleSplit is the anchor's split of its roles by model after mergeRoles
+// gave roles: the critic's and the judge's added, their tokens taken out of the
+// parts they were counted in.
+func mergeRoleSplit(a share, roles map[string]Counters, f FeatureRoles) map[string]map[string]Counters {
+	out := map[string]map[string]Counters{}
+	for role, split := range a.ByRoleModel {
+		out[role] = maps.Clone(split)
+	}
+	added := map[string]map[string]Counters{"critic": f.CriticByModel, "judge": f.JudgeByModel}
+	moved := map[string]Counters{}
+	for _, split := range added {
+		for m, c := range split {
+			moved[m] = moved[m].add(c.like(a.Counters))
+		}
+	}
+	// as mergeRoles: out of "other" first, the remainder out of "unknown"
+	for _, from := range []string{"other", "unknown"} {
+		for m, c := range moved {
+			old, ok := out[from][m]
+			if !ok {
+				continue
+			}
+			take := old.min(c)
+			moved[m] = c.sub(take)
+			if left := old.sub(take); left == (Counters{}) {
+				delete(out[from], m)
+			} else {
+				out[from][m] = left
+			}
+		}
+	}
+	for role, split := range added {
+		for m, c := range split {
+			out = addModel(out, role, m, c.like(a.Counters))
+		}
+	}
+	maps.DeleteFunc(out, func(role string, split map[string]Counters) bool {
+		_, kept := roles[role]
+		return !kept || len(split) == 0
+	})
+	return out
+}
+
 var (
 	// ErrBackfillNoAnchor: the feature has no "## Custo" anchor to complete.
 	ErrBackfillNoAnchor = errors.New("the feature has no cost anchor to complete")
@@ -300,7 +367,8 @@ var (
 // in the result it returns the whole new result (asResult); otherwise the text
 // of an erratum carrying the same "## Custo" block with the roles — the
 // result of a done feature stays as it is.
-func RolesEdit(repoDir, id string, done bool, critic, judge Counters) (text string, asResult bool, err error) {
+func RolesEdit(repoDir, id string, done bool, f FeatureRoles) (text string, asResult bool, err error) {
+	critic, judge := f.Critic, f.Judge
 	section, a, inResult, ok := newestCusto(repoDir, id)
 	if !ok {
 		return "", false, fmt.Errorf("%w: %s", ErrBackfillNoAnchor, id)
@@ -309,6 +377,7 @@ func RolesEdit(repoDir, id string, done bool, critic, judge Counters) (text stri
 	if !ok {
 		return "", false, fmt.Errorf("%w: %s", ErrBackfillInconsistent, id)
 	}
+	a.ByRoleModel = mergeRoleSplit(a, roles, f)
 	a.ByRole = roles
 	section = putLine(section, rolesLineRe, breakdownLine("Por papel", roles), afterRolesRe)
 	return custoEdit(repoDir, id, done, inResult, section, a,
@@ -321,6 +390,8 @@ type FeatureEffort struct {
 	State        domain.FeatureState `json:"state"`
 	ByEffort     map[string]Counters `json:"by_effort"`
 	ModelEfforts map[string][]string `json:"model_efforts"`
+	// ByEffortModel splits ByEffort by model (F-0776).
+	ByEffortModel map[string]map[string]Counters `json:"by_effort_model,omitempty"`
 }
 
 // EffortBackfill is the report of BackfillEffort.
@@ -363,17 +434,32 @@ func BackfillEffort(in Inputs) (EffortBackfill, error) {
 			out.HasEffort = append(out.HasEffort, f.ID)
 		case s == nil || s.Messages == 0 || slices.Contains(proj.FromStamp, f.ID): // pruned since the stamp: the anchor is all there is
 			out.NoTranscript = append(out.NoTranscript, f.ID)
-		case s.Counters != a.Counters:
+		case s.Counters.like(a.Counters) != a.Counters:
 			out.Drifted = append(out.Drifted, f.ID)
 		case len(s.ByEffort) == 0:
 			out.Unmeasured = append(out.Unmeasured, f.ID)
 		default:
 			byEffort := maps.Clone(s.ByEffort)
 			unknownShare(byEffort, s.Counters) // lines from before Claude Code recorded the effort
-			out.Features = append(out.Features, FeatureEffort{ID: f.ID, State: f.State, ByEffort: byEffort, ModelEfforts: s.ModelEfforts})
+			split := addSplit(nil, s.ByEffortModel)
+			unknownSplit(byEffort, split, s.ByModel)
+			asStamped(byEffort, split, a.Counters)
+			out.Features = append(out.Features, FeatureEffort{ID: f.ID, State: f.State, ByEffort: byEffort, ModelEfforts: s.ModelEfforts, ByEffortModel: split})
 		}
 	}
 	return out, nil
+}
+
+// asStamped counts the recomputed efforts as the anchor's total does.
+func asStamped(byEffort map[string]Counters, split map[string]map[string]Counters, total Counters) {
+	for e, c := range byEffort {
+		byEffort[e] = c.like(total)
+	}
+	for _, models := range split {
+		for m, c := range models {
+			models[m] = c.like(total)
+		}
+	}
 }
 
 // ErrBackfillEffortMismatch: the efforts do not partition the anchor's total.
@@ -383,20 +469,20 @@ var ErrBackfillEffortMismatch = errors.New("the efforts do not sum to the anchor
 // esforço:" line) to id's newest cost anchor (F-0448), keeping everything
 // else; where it goes is RolesEdit's rule. byEffort must sum to the anchor's
 // counters: the efforts are a partition of the same tokens.
-func EffortEdit(repoDir, id string, done bool, byEffort map[string]Counters, modelEfforts map[string][]string) (text string, asResult bool, err error) {
+func EffortEdit(repoDir, id string, done bool, f FeatureEffort) (text string, asResult bool, err error) {
 	section, a, inResult, ok := newestCusto(repoDir, id)
 	if !ok {
 		return "", false, fmt.Errorf("%w: %s", ErrBackfillNoAnchor, id)
 	}
 	var sum Counters
-	for _, c := range byEffort {
+	for _, c := range f.ByEffort {
 		sum = sum.add(c)
 	}
 	if sum != a.Counters {
 		return "", false, fmt.Errorf("%w: %s", ErrBackfillEffortMismatch, id)
 	}
-	a.ByEffort, a.ModelEfforts = byEffort, modelEfforts
-	section = putLine(section, effortLineRe, breakdownLine("Por esforço", byEffort), modelLineRe)
+	a.ByEffort, a.ModelEfforts, a.ByEffortModel = f.ByEffort, f.ModelEfforts, f.ByEffortModel
+	section = putLine(section, effortLineRe, breakdownLine("Por esforço", f.ByEffort), modelLineRe)
 	return custoEdit(repoDir, id, done, inResult, section, a,
 		"Esforço do modelo recuperado das transcrições (`cerne cost backfill-effort`, F-0448): o anchor vigente, com o by_effort.")
 }

@@ -156,7 +156,7 @@ func TestDreamPasses_CostPerAcceptedUsesOnlyMeasuredPassesOfTheirOwn(t *testing.
 	if err != nil {
 		t.Fatal(err)
 	}
-	api := cost.Weighted(cost.Counters{Input: 100, Output: 10})
+	api := cost.OldWeighted(cost.Counters{Input: 100, Output: 10})
 	var states []string
 	for _, p := range got.Passes {
 		states = append(states, p.Cost.State+":"+p.Cost.On+strconv.FormatFloat(p.Cost.Weighted, 'f', 0, 64))

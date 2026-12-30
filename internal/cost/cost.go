@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/henriquesakata/cerne/internal/domain"
+	"github.com/henriquesakata/cerne/internal/models"
 	"github.com/henriquesakata/cerne/internal/store"
 )
 
@@ -32,22 +33,40 @@ type Counters struct {
 	CacheCreation int64 `json:"cache_creation"`
 	CacheRead     int64 `json:"cache_read"`
 	Output        int64 `json:"output"`
+	// CacheCreation1h is the part of CacheCreation written for one hour, where
+	// the transcript says so (F-0776).
+	CacheCreation1h int64 `json:"cache_creation_1h,omitempty"`
+}
+
+// like is c as total counts it: a total from before the one-hour split is
+// compared, and added up, without it.
+func (c Counters) like(total Counters) Counters {
+	if total.CacheCreation1h == 0 {
+		c.CacheCreation1h = 0
+	}
+	return c
 }
 
 func (c Counters) add(o Counters) Counters {
-	return Counters{c.Input + o.Input, c.CacheCreation + o.CacheCreation, c.CacheRead + o.CacheRead, c.Output + o.Output}
+	return c.with(o, func(a, b int64) int64 { return a + b })
 }
 
 func (c Counters) sub(o Counters) Counters {
-	return Counters{c.Input - o.Input, c.CacheCreation - o.CacheCreation, c.CacheRead - o.CacheRead, c.Output - o.Output}
+	return c.with(o, func(a, b int64) int64 { return a - b })
 }
 
 func (c Counters) min(o Counters) Counters {
-	return Counters{min(c.Input, o.Input), min(c.CacheCreation, o.CacheCreation), min(c.CacheRead, o.CacheRead), min(c.Output, o.Output)}
+	return c.with(o, func(a, b int64) int64 { return min(a, b) })
 }
 
 func (c Counters) max(o Counters) Counters {
-	return Counters{max(c.Input, o.Input), max(c.CacheCreation, o.CacheCreation), max(c.CacheRead, o.CacheRead), max(c.Output, o.Output)}
+	return c.with(o, func(a, b int64) int64 { return max(a, b) })
+}
+
+// with combines every counter of c and o with f.
+func (c Counters) with(o Counters, f func(a, b int64) int64) Counters {
+	return Counters{f(c.Input, o.Input), f(c.CacheCreation, o.CacheCreation), f(c.CacheRead, o.CacheRead),
+		f(c.Output, o.Output), f(c.CacheCreation1h, o.CacheCreation1h)}
 }
 
 // Report is the token cost of an entity (ID) or, with ID empty, of the whole
@@ -84,6 +103,16 @@ type Report struct {
 	Copilot                   *CopilotUsage       `json:"copilot,omitempty"`               // premium requests and checks of the Copilot sessions in scope; nil with none (F-0629)
 	Codex                     *CodexUsage         `json:"codex,omitempty"`                 // provenance and checks of the Codex sessions in scope; nil with none (F-0669)
 	perEntity                 map[string]*share   // project view: each entity's share, for BackfillEffort's single pass
+	// The split by model of the parts above (F-0776): absent from older stamps.
+	ByRoleModel         map[string]map[string]Counters `json:"by_role_model,omitempty"`
+	ByEffortModel       map[string]map[string]Counters `json:"by_effort_model,omitempty"`
+	UnattributedByModel map[string]Counters            `json:"unattributed_by_model,omitempty"`
+	// Set by Price (F-0776): the weighted tokens, the weights applied and the
+	// models the catalog had none for.
+	OldSum         bool                  `json:"old_sum,omitempty"` // the total is by the flat weights
+	Weighted       float64               `json:"weighted,omitempty"`
+	Weights        []models.ModelWeights `json:"weights,omitempty"`
+	WithoutWeights []string              `json:"models_without_weights,omitempty"`
 }
 
 // Inputs locate what Compute reads.
@@ -211,7 +240,7 @@ func (r *Report) rollup(repoDir string) error {
 	if len(byParent[r.ID]) == 0 {
 		return nil
 	}
-	ro := &Rollup{Stamped: []string{}, Missing: []string{}}
+	ro := &Rollup{Stamped: []string{}, Missing: []string{}, ByModel: map[string]Counters{}}
 	seen := map[string]bool{r.ID: true}
 	var walk func(id string)
 	walk = func(id string) {
@@ -222,6 +251,9 @@ func (r *Report) rollup(repoDir string) error {
 			seen[c.ID] = true
 			if a, ok := readAnchor(repoDir, c.ID); ok {
 				ro.Counters = ro.Counters.add(a.Counters)
+				for m, c := range a.ByModel {
+					ro.ByModel[m] = ro.ByModel[m].add(c)
+				}
 				ro.CopilotPremium += a.CopilotPremium
 				ro.Stamped = append(ro.Stamped, c.ID)
 			} else {
@@ -406,10 +438,7 @@ func own(in Inputs, id string) (Report, error) {
 		switch {
 		case o.entity == "":
 			if inScope[o.session] {
-				r.Unattributed = r.Unattributed.add(o.c)
-				if o.premium > 0 {
-					r.copilot().Unattributed += o.premium
-				}
+				r.addUnattributed(o.msg)
 			}
 		case id == "" || o.entity == id:
 			k := aggKey{o.entity, o.session, o.file}
@@ -457,7 +486,7 @@ func own(in Inputs, id string) (Report, error) {
 		if s := byEntity[id]; s != nil {
 			r.addShare(s)
 			if stamped[id] {
-				r.Source, r.Sessions, r.Unattributed = "stamp", s.Sessions, s.Unattributed
+				r.Source, r.Sessions, r.Unattributed, r.UnattributedByModel = "stamp", s.Sessions, s.Unattributed, s.UnattributedByModel
 			}
 		}
 		r.unknownRole()
@@ -614,6 +643,8 @@ func (r Report) Harnesses() []string {
 func (r *Report) unknownRole() {
 	unknownShare(r.ByRole, r.Counters)
 	unknownShare(r.ByEffort, r.Counters)
+	unknownSplit(r.ByRole, r.ByRoleModel, r.ByModel)
+	unknownSplit(r.ByEffort, r.ByEffortModel, r.ByModel)
 }
 
 // unknownShare names the part of total that breakdown m does not cover as its
@@ -728,19 +759,7 @@ func shares(agg map[aggKey]*fileAgg) map[string]*share {
 				}
 				s.CopilotPremiumByModel[b.Model] += b.Premium
 			}
-			if b.Role != "" {
-				if s.ByRole == nil {
-					s.ByRole = map[string]Counters{}
-				}
-				s.ByRole[b.Role] = s.ByRole[b.Role].add(b.Counters)
-			}
-			if b.Effort != "" {
-				if s.ByEffort == nil {
-					s.ByEffort = map[string]Counters{}
-				}
-				s.ByEffort[b.Effort] = s.ByEffort[b.Effort].add(b.Counters)
-				s.ModelEfforts = addEfforts(s.ModelEfforts, b.Model, b.Effort)
-			}
+			s.addBreakdowns(b)
 			s.Messages += b.Messages
 			s.widen(b.First.UTC().Format(time.RFC3339), b.Last.UTC().Format(time.RFC3339))
 		}
@@ -763,6 +782,38 @@ func shares(agg map[aggKey]*fileAgg) map[string]*share {
 		}
 	}
 	return out
+}
+
+// addBreakdowns counts bucket b on its role and effort, each with its split
+// by model (F-0776).
+func (s *share) addBreakdowns(b bucket) {
+	if b.Role != "" {
+		if s.ByRole == nil {
+			s.ByRole = map[string]Counters{}
+		}
+		s.ByRole[b.Role] = s.ByRole[b.Role].add(b.Counters)
+		s.ByRoleModel = addModel(s.ByRoleModel, b.Role, b.Model, b.Counters)
+	}
+	if b.Effort != "" {
+		if s.ByEffort == nil {
+			s.ByEffort = map[string]Counters{}
+		}
+		s.ByEffort[b.Effort] = s.ByEffort[b.Effort].add(b.Counters)
+		s.ByEffortModel = addModel(s.ByEffortModel, b.Effort, b.Model, b.Counters)
+		s.ModelEfforts = addEfforts(s.ModelEfforts, b.Model, b.Effort)
+	}
+}
+
+// addUnattributed counts message m, outside any binding, on the report.
+func (r *Report) addUnattributed(m msg) {
+	r.Unattributed = r.Unattributed.add(m.c)
+	if r.UnattributedByModel == nil {
+		r.UnattributedByModel = map[string]Counters{}
+	}
+	r.UnattributedByModel[m.model] = r.UnattributedByModel[m.model].add(m.c)
+	if m.premium > 0 {
+		r.copilot().Unattributed += m.premium
+	}
 }
 
 // addEfforts records that model ran at efforts, keeping each model's list
@@ -809,6 +860,7 @@ func (r *Report) addShare(s *share) {
 		}
 		r.ByEffort[e] = r.ByEffort[e].add(c)
 	}
+	r.ByRoleModel, r.ByEffortModel = addSplit(r.ByRoleModel, s.ByRoleModel), addSplit(r.ByEffortModel, s.ByEffortModel)
 	for m, es := range s.ModelEfforts {
 		r.ModelEfforts = addEfforts(r.ModelEfforts, m, es...)
 	}

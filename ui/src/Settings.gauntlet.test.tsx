@@ -94,3 +94,14 @@ describe('the cost of the Gauntlet in Settings', () => {
     expect(await line('en', undefined)).toBeUndefined()
   })
 })
+
+describe('the old sum of one Gauntlet sample (F-0776)', () => {
+  // F-0776 crit. 6
+  it('marks the sample it is of, not both', async () => {
+    const got = (await line('en', { ...full, old_sum: true, critic_only: only }))!
+    expect(got.indexOf('Old sum')).toBeGreaterThan(-1)
+    expect(got.indexOf('Old sum')).toBeLessThan(got.indexOf('With the critic'))
+    const other = (await line('en', { ...full, critic_only: { ...only, old_sum: true } }))!
+    expect(other.indexOf('Old sum')).toBeGreaterThan(other.indexOf('With the critic'))
+  })
+})

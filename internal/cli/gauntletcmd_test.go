@@ -1237,7 +1237,7 @@ func TestGauntletUsage(t *testing.T) { // F-0683 crit. 5, 2
 	d := t.TempDir()
 	a := usageFile(t, d, "a.json", 14, 32652, 191744, 4830)
 	b := usageFile(t, d, "b.json", 1, 0, 0, 0)
-	want := cost.Weighted(cost.Counters{Input: 14, CacheCreation: 32652, CacheRead: 191744, Output: 4830})
+	want := cost.OldWeighted(cost.Counters{Input: 14, CacheCreation: 32652, CacheRead: 191744, Output: 4830})
 	out, err := execCerne(t, "gauntlet", "usage", a, b)
 	if err != nil {
 		t.Fatalf("%v\n%s", err, out)

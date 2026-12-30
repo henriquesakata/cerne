@@ -42,6 +42,7 @@ type DreamCost struct {
 	Reason   string  `json:"reason,omitempty"`
 	Model    string  `json:"model,omitempty"` // API mode
 	Weighted float64 `json:"weighted"`
+	OldSum   bool    `json:"old_sum,omitempty"` // a work with no split by model (F-0776)
 	Tokens   int64   `json:"tokens"`
 }
 
@@ -86,6 +87,11 @@ type DreamReport struct {
 	Passes  []DreamPassRun `json:"passes"` // newest first
 	Rates   []DreamRate    `json:"rates"`
 	Reasons []DreamReason  `json:"reasons"`
+	// CostOldSum: PerAccepted adds a pass whose work has no split by model,
+	// whose stored number is by the flat weights (F-0776).
+	CostOldSum bool `json:"cost_old_sum,omitempty"`
+	// Unpriced are the API passes' models with no weights (F-0776).
+	Unpriced []string `json:"models_without_weights,omitempty"`
 	// PerAccepted is the weighted cost of the measured passes divided by their
 	// accepted proposals; CostLeftOut is how many passes are not in it.
 	PerAccepted *float64 `json:"per_accepted"`
@@ -217,7 +223,7 @@ func (c dreamCollections) run() DreamPassRun {
 }
 
 // apiCost is the cost of a pass an API answered, from its own event.
-func apiCost(e domain.Event) (DreamCost, bool) {
+func apiCost(p *cost.Pricer, e domain.Event) (DreamCost, bool) {
 	if mode := e.Payload["mode"]; mode == "" || mode == string(llm.ModeDelegation) {
 		return DreamCost{}, false
 	}
@@ -225,12 +231,12 @@ func apiCost(e domain.Event) (DreamCost, bool) {
 	if c == (cost.Counters{}) {
 		return DreamCost{State: dreamUnmeasured, Reason: e.Payload["unmeasured"]}, true
 	}
-	return DreamCost{State: dreamMeasured, Model: e.Payload["model"], Weighted: cost.Weighted(c), Tokens: c.Input + c.Output}, true
+	return DreamCost{State: dreamMeasured, Model: e.Payload["model"], Weighted: p.Weigh(e.Payload["model"], c), OldSum: p.IsFlat(), Tokens: c.Input + c.Output}, true
 }
 
-func (c dreamCollections) cost(repoDir string) DreamCost {
+func (c dreamCollections) cost(repoDir string, p *cost.Pricer) DreamCost {
 	last := c[len(c)-1]
-	if got, ok := apiCost(last); ok {
+	if got, ok := apiCost(p, last); ok {
 		return got
 	}
 	on := last.Payload["work"]
@@ -256,7 +262,8 @@ func (c dreamCollections) cost(repoDir string) DreamCost {
 	case w.Cost.Unmeasured != "":
 		return DreamCost{State: dreamUnmeasured, On: on, Reason: w.Cost.Unmeasured}
 	}
-	return DreamCost{State: dreamMeasured, On: on, Weighted: w.Cost.Weighted,
+	weighted, _, old := workWeighted(p, w.Cost)
+	return DreamCost{State: dreamMeasured, On: on, Weighted: weighted, OldSum: old,
 		Tokens: w.Cost.Input + w.Cost.CacheCreation + w.Cost.CacheRead + w.Cost.Output}
 }
 
@@ -356,6 +363,35 @@ func DreamOriginOf(repoDir, id string) (*DreamOrigin, error) {
 	return &DreamOrigin{Work: on, WorkTitle: w.Title}, nil
 }
 
+// decisions counts what the queue says of the proposals of pass i on r and on
+// the report's rates and reasons.
+func (rep *DreamReport) decisions(r *DreamPassRun, i int, queue []store.DreamProposal, passOf map[int]int) {
+	for _, p := range queue {
+		if at, ok := passOf[p.N]; !ok || at != i {
+			continue
+		}
+		j := slices.IndexFunc(rep.Rates, func(x DreamRate) bool { return x.Kind == p.Kind })
+		if j < 0 {
+			j = len(rep.Rates)
+			rep.Rates = append(rep.Rates, DreamRate{Kind: p.Kind})
+		}
+		switch p.Status {
+		case store.DreamAccepted:
+			r.Accepted++
+			rep.Rates[j].Accepted++
+		case store.DreamRejected:
+			r.Rejected++
+			rep.Rates[j].Rejected++
+			if p.RejectReason != "" {
+				rep.Reasons = append(rep.Reasons, DreamReason{N: p.N, Kind: p.Kind, Reason: p.RejectReason})
+			}
+		default:
+			r.Open++
+			rep.Rates[j].Open++
+		}
+	}
+}
+
 // DreamPasses is the passes that ran in [since, until), with what a person
 // decided of their proposals and what they cost. The personal proposals live
 // in each machine's cache: only their count is known.
@@ -370,36 +406,18 @@ func DreamPasses(repoDir string, events []domain.Event, since, until time.Time) 
 	charged := dreamCharged(groups)
 	inPeriod := func(i int) bool { return !groups[i][0].At.Before(since) && groups[i][0].At.Before(until) }
 	spent, accepted := 0.0, 0
+	pricer := NewPricer()
+	pricer = sumBy(pricer, slices.ContainsFunc(groups, func(c dreamCollections) bool {
+		at := c[0].At
+		return !at.Before(since) && at.Before(until) && c.cost(repoDir, pricer).OldSum
+	}))
 	for i, c := range groups {
 		if !inPeriod(i) {
 			continue
 		}
 		r := c.run()
-		for _, p := range queue {
-			if at, ok := passOf[p.N]; !ok || at != i {
-				continue
-			}
-			j := slices.IndexFunc(rep.Rates, func(x DreamRate) bool { return x.Kind == p.Kind })
-			if j < 0 {
-				j = len(rep.Rates)
-				rep.Rates = append(rep.Rates, DreamRate{Kind: p.Kind})
-			}
-			switch p.Status {
-			case store.DreamAccepted:
-				r.Accepted++
-				rep.Rates[j].Accepted++
-			case store.DreamRejected:
-				r.Rejected++
-				rep.Rates[j].Rejected++
-				if p.RejectReason != "" {
-					rep.Reasons = append(rep.Reasons, DreamReason{N: p.N, Kind: p.Kind, Reason: p.RejectReason})
-				}
-			default:
-				r.Open++
-				rep.Rates[j].Open++
-			}
-		}
-		r.Cost = c.cost(repoDir)
+		rep.decisions(&r, i, queue, passOf)
+		r.Cost = c.cost(repoDir, pricer)
 		owner, twice := charged[c.ownWork()]
 		switch twice = twice && owner != i && r.Cost.State == dreamMeasured; {
 		case twice:
@@ -412,11 +430,13 @@ func DreamPasses(repoDir string, events []domain.Event, since, until time.Time) 
 			}
 		case r.Cost.State == dreamMeasured:
 			spent, accepted = spent+r.Cost.Weighted, accepted+r.Accepted
+			rep.CostOldSum = rep.CostOldSum || r.Cost.OldSum
 		default:
 			rep.CostLeftOut++
 		}
 		rep.Passes = append(rep.Passes, r)
 	}
+	rep.Unpriced = pricer.Unpriced()
 	slices.Reverse(rep.Passes)
 	for i := range rep.Rates {
 		if x := &rep.Rates[i]; x.Accepted+x.Rejected >= dreamRateMin {

@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/henriquesakata/cerne/internal/cost"
 	"github.com/henriquesakata/cerne/internal/domain"
-	"github.com/henriquesakata/cerne/internal/stats"
 	"github.com/henriquesakata/cerne/internal/store"
 )
 
@@ -174,7 +174,7 @@ func TestStatsKnowledgeOutcomes(t *testing.T) {
 	want := map[string]any{
 		"returns": 1.0, "amendments": 1.0, "critic_passes": 1.0, "critic_majors": 2.0,
 		"gauntlet_rounds": 2.0, "gauntlet_defeats": 1.0, "fixes": 1.0,
-		"weighted_tokens": stats.Weighted([4]int64{100, 0, 0, 50}),
+		"weighted_tokens": cost.OldWeighted(cost.Counters{Input: 100, Output: 50}),
 		"note_feedback":   map[string]any{"helped": []any{"N-0001"}, "noise": []any{"N-0002"}},
 	}
 	if !reflect.DeepEqual(cards["F-0001"], want) {

@@ -149,8 +149,14 @@ func TestBackfillRolesReports(t *testing.T) {
 		{ID: "F-0004", State: domain.StateImplemented, Judge: cc(1, 0, 0, 1), Agents: []AgentRole{{Session: "s5", Agent: "j", Role: "judge"}}},
 		{ID: "F-0011", State: domain.StateImplemented, NeedsAnchor: true, Critic: cc(10, 0, 0, 10), Agents: []AgentRole{{Session: "s11", Agent: "a", Role: "critic"}}},
 	} {
-		if !reflect.DeepEqual(byID[want.ID], want) {
-			t.Errorf("%s = %+v\nwant %+v", want.ID, byID[want.ID], want)
+		got := byID[want.ID]
+		// F-0776 crit. 6: each role's cost comes with its split by model.
+		if !pricer().Covers(got.Critic, got.CriticByModel) || !pricer().Covers(got.Judge, got.JudgeByModel) {
+			t.Errorf("%s: split by model %+v, %+v", want.ID, got.CriticByModel, got.JudgeByModel)
+		}
+		got.CriticByModel, got.JudgeByModel = nil, nil
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("%s = %+v\nwant %+v", want.ID, got, want)
 		}
 	}
 	if len(r.Features) != 4 {
@@ -209,7 +215,7 @@ func TestRolesEdit(t *testing.T) {
 	anchored(t, in, "F-0002", domain.StateDone, total, map[string]Counters{"main": cc(100, 0, 0, 100), "other": cc(60, 0, 0, 60)})
 	critic, judge := cc(10, 0, 0, 10), cc(20, 0, 0, 20)
 
-	text, asResult, err := RolesEdit(repo, "F-0001", false, critic, judge)
+	text, asResult, err := RolesEdit(repo, "F-0001", false, FeatureRoles{Critic: critic, Judge: judge})
 	if err != nil || !asResult {
 		t.Fatalf("implemented: %v, asResult %v", err, asResult)
 	}
@@ -221,11 +227,11 @@ func TestRolesEdit(t *testing.T) {
 		!strings.Contains(text, "## Gauntlet") || strings.Count(text, "## Custo") != 1 {
 		t.Errorf("result lost its shape:\n%s", text)
 	}
-	if again, _, err := RolesEdit(repo, "F-0001", false, critic, judge); err != nil || again != text {
+	if again, _, err := RolesEdit(repo, "F-0001", false, FeatureRoles{Critic: critic, Judge: judge}); err != nil || again != text {
 		t.Errorf("same edit twice differs (err %v)", err)
 	}
 
-	text, asResult, err = RolesEdit(repo, "F-0002", true, critic, judge)
+	text, asResult, err = RolesEdit(repo, "F-0002", true, FeatureRoles{Critic: critic, Judge: judge})
 	if err != nil || asResult {
 		t.Fatalf("done: %v, asResult %v", err, asResult)
 	}
@@ -235,11 +241,11 @@ func TestRolesEdit(t *testing.T) {
 		t.Errorf("erratum anchor = %+v (ok %v), want other reduced by the moved tokens: %+v", a.ByRole, ok, want)
 	}
 
-	if _, _, err := RolesEdit(repo, "F-0001", false, cc(900, 0, 0, 0), cc(200, 0, 0, 0)); !errors.Is(err, ErrBackfillInconsistent) {
+	if _, _, err := RolesEdit(repo, "F-0001", false, FeatureRoles{Critic: cc(900, 0, 0, 0), Judge: cc(200, 0, 0, 0)}); !errors.Is(err, ErrBackfillInconsistent) {
 		t.Errorf("above the total: %v, want ErrBackfillInconsistent", err)
 	}
 	saveFeature(t, repo, "F-0009", domain.StateImplemented)
-	if _, _, err := RolesEdit(repo, "F-0009", false, critic, judge); !errors.Is(err, ErrBackfillNoAnchor) {
+	if _, _, err := RolesEdit(repo, "F-0009", false, FeatureRoles{Critic: critic, Judge: judge}); !errors.Is(err, ErrBackfillNoAnchor) {
 		t.Errorf("no anchor: %v, want ErrBackfillNoAnchor", err)
 	}
 }
@@ -479,8 +485,8 @@ func TestBackfillEffortReports(t *testing.T) {
 	}
 	want := EffortBackfill{
 		Features: []FeatureEffort{
-			{ID: "F-0001", State: domain.StateImplemented, ByEffort: full.ByEffort, ModelEfforts: full.ModelEfforts},
-			{ID: "F-0002", State: domain.StateDone, ByEffort: full.ByEffort, ModelEfforts: full.ModelEfforts},
+			{ID: "F-0001", State: domain.StateImplemented, ByEffort: full.ByEffort, ModelEfforts: full.ModelEfforts, ByEffortModel: full.ByEffortModel},
+			{ID: "F-0002", State: domain.StateDone, ByEffort: full.ByEffort, ModelEfforts: full.ModelEfforts, ByEffortModel: full.ByEffortModel},
 		},
 		HasEffort: []string{"F-0006"}, Drifted: []string{"F-0003"}, NoTranscript: []string{"F-0004"}, Unmeasured: []string{"F-0005"},
 	}
@@ -490,6 +496,10 @@ func TestBackfillEffortReports(t *testing.T) {
 	if !reflect.DeepEqual(snapshotTree(t, in), before) {
 		t.Error("the report wrote to the cache or the backend")
 	}
+}
+
+func effortOf(r Report) FeatureEffort {
+	return FeatureEffort{ByEffort: r.ByEffort, ModelEfforts: r.ModelEfforts, ByEffortModel: r.ByEffortModel}
 }
 
 // TestEffortEdit (F-0448 crit. 4, 5): the backfilled result is byte-identical
@@ -506,7 +516,7 @@ func TestEffortEdit(t *testing.T) {
 		t.Fatalf("fixture: no role breakdown to keep: %+v", full.ByRole)
 	}
 
-	text, asResult, err := EffortEdit(repo, "F-0001", false, full.ByEffort, full.ModelEfforts)
+	text, asResult, err := EffortEdit(repo, "F-0001", false, effortOf(full))
 	if err != nil || !asResult {
 		t.Fatalf("implemented: %v, asResult %v", err, asResult)
 	}
@@ -517,7 +527,7 @@ func TestEffortEdit(t *testing.T) {
 	effortFixture(t, in, "s2", "F-0002", domain.StateDone, true)
 	stampBeforeEffort(t, in, "F-0002", Counters{})
 	result, _ := os.ReadFile(filepath.Join(repo, "content", "features", "F-0002", "result.md"))
-	text, asResult, err = EffortEdit(repo, "F-0002", true, full.ByEffort, full.ModelEfforts)
+	text, asResult, err = EffortEdit(repo, "F-0002", true, effortOf(full))
 	if err != nil || asResult {
 		t.Fatalf("done: %v, asResult %v", err, asResult)
 	}
@@ -538,18 +548,18 @@ func TestEffortEdit(t *testing.T) {
 	stampBeforeEffort(t, in, "F-0003", Counters{})
 	erratumCusto(t, repo, "F-0003", full.Counters, nil, 12)
 	result, _ = os.ReadFile(filepath.Join(repo, "content", "features", "F-0003", "result.md"))
-	if text, asResult, err = EffortEdit(repo, "F-0003", false, full.ByEffort, full.ModelEfforts); err != nil || asResult || !strings.Contains(text, `"by_effort":`) {
+	if text, asResult, err = EffortEdit(repo, "F-0003", false, effortOf(full)); err != nil || asResult || !strings.Contains(text, `"by_effort":`) {
 		t.Errorf("implemented with an erratum anchor: %v, asResult %v\n%s", err, asResult, text)
 	}
 	if after, _ := os.ReadFile(filepath.Join(repo, "content", "features", "F-0003", "result.md")); string(after) != string(result) {
 		t.Error("the edit of an erratum anchor touched the result")
 	}
 
-	if _, _, err := EffortEdit(repo, "F-0001", false, map[string]Counters{"xhigh": cc(1, 0, 0, 0)}, nil); !errors.Is(err, ErrBackfillEffortMismatch) {
+	if _, _, err := EffortEdit(repo, "F-0001", false, FeatureEffort{ByEffort: map[string]Counters{"xhigh": cc(1, 0, 0, 0)}}); !errors.Is(err, ErrBackfillEffortMismatch) {
 		t.Errorf("efforts off the total: %v, want ErrBackfillEffortMismatch", err)
 	}
 	saveFeature(t, repo, "F-0009", domain.StateImplemented)
-	if _, _, err := EffortEdit(repo, "F-0009", false, full.ByEffort, full.ModelEfforts); !errors.Is(err, ErrBackfillNoAnchor) {
+	if _, _, err := EffortEdit(repo, "F-0009", false, effortOf(full)); !errors.Is(err, ErrBackfillNoAnchor) {
 		t.Errorf("no anchor: %v, want ErrBackfillNoAnchor", err)
 	}
 }
@@ -590,7 +600,52 @@ func TestBackfillEffortEdges(t *testing.T) {
 	if len(got.Features) != 1 || got.Features[0].ID != "F-0003" || !reflect.DeepEqual(got.Features[0].ByEffort, want) {
 		t.Fatalf("features = %+v, want F-0003 with %v", got.Features, want)
 	}
-	if _, _, err := EffortEdit(in.RepoDir, "F-0003", true, got.Features[0].ByEffort, got.Features[0].ModelEfforts); err != nil {
+	if _, _, err := EffortEdit(in.RepoDir, "F-0003", true, got.Features[0]); err != nil {
 		t.Errorf("EffortEdit with an unknown share: %v", err)
+	}
+}
+
+// F-0776 crit. 6: the roles added to a stamp that already splits by model keep
+// that split, the critic's and the judge's merged into it.
+func TestRolesEditKeepsTheSplitByModel(t *testing.T) {
+	in := fixture(t)
+	const opus, sonnet = "claude-opus-5-5", "claude-sonnet-5-5"
+	total, main, other := cc(100, 0, 0, 0), cc(70, 0, 0, 0), cc(30, 0, 0, 0)
+	saveFeature(t, in.RepoDir, "F-0001", domain.StateImplemented)
+	body, err := Stamp("# t\n\n## Resultado\n\nOk.\n", Report{ID: "F-0001", Counters: total, Messages: 1, Sessions: 1,
+		ByModel:     map[string]Counters{opus: main, sonnet: other},
+		ByRole:      map[string]Counters{"main": main, "other": other},
+		ByRoleModel: map[string]map[string]Counters{"main": {opus: main}, "other": {sonnet: other}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeResult(t, in.RepoDir, "F-0001", body)
+	judge := cc(20, 0, 0, 0)
+	text, _, err := RolesEdit(in.RepoDir, "F-0001", false, FeatureRoles{Judge: judge, JudgeByModel: map[string]Counters{sonnet: judge}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, _ := anchor(text)
+	want := map[string]map[string]Counters{"main": {opus: main}, "other": {sonnet: cc(10, 0, 0, 0)}, "judge": {sonnet: judge}}
+	if !reflect.DeepEqual(a.ByRoleModel, want) {
+		t.Errorf("split = %v, want %v", a.ByRoleModel, want)
+	}
+}
+
+// F-0776 crit. 6: the moved tokens come out of "other" first and only the
+// remainder out of "unknown", in the split as in the roles.
+func TestRolesEditSplitCarriesTheRemainder(t *testing.T) {
+	const sonnet = "claude-sonnet-5-5"
+	part := func(n int64) map[string]Counters { return map[string]Counters{sonnet: cc(n, 0, 0, 0)} }
+	a := share{Counters: cc(100, 0, 0, 0), ByRole: map[string]Counters{"other": cc(30, 0, 0, 0), "unknown": cc(70, 0, 0, 0)},
+		ByRoleModel: map[string]map[string]Counters{"other": part(30), "unknown": part(70)}}
+	f := FeatureRoles{Judge: cc(40, 0, 0, 0), JudgeByModel: part(40)}
+	roles, ok := mergeRoles(a, f.Critic, f.Judge)
+	if !ok {
+		t.Fatal("inconsistent")
+	}
+	want := map[string]map[string]Counters{"unknown": part(60), "judge": part(40)}
+	if got := mergeRoleSplit(a, roles, f); !reflect.DeepEqual(got, want) {
+		t.Errorf("split = %v, want %v (roles %v)", got, want, roles)
 	}
 }

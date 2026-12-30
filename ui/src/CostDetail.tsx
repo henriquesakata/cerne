@@ -7,6 +7,7 @@ import { activityTime, agentSeconds, levelPosition, ROLE_ORDER, roleSeg, tokenTy
 import { LevelHistogram, ReviewTrail } from './CostCharts'
 import { Bars } from './UsageCharts'
 import Detail from './UsageDetail'
+import { ModelWeightList } from './ModelWeightList'
 import { COUNTERS, modelList, ordered, Stacked, ToolTable, type ToolRow } from './Costs'
 
 // The cost page of one card (#/costs/<id>), read only.
@@ -42,11 +43,18 @@ export function CostDetailPage({ id }: { id: string }) {
   const m = t.costs.card
   const level = d.level ? (t.costs.levels[d.level] ?? d.level) : ''
   // An answer without the fields (another server) counts as a failure.
-  const cmp = list.data?.features && list.data.weights ? list.data : null
+  const cmp = list.data?.features ? list.data : null
   // A refresh that fails leaves the comparison already on screen.
   const failure = cmp ? null : (list.error ?? (list.data ? m.incomplete : null))
-  const position = cmp && d.level ? levelPosition(d, cmp.features, cmp.min_sample) : null
-  const tokens = tokenTypes(d.tokens, cmp?.weights)
+  // The level's cards and this one in one sum: the flat one when either side is
+  // in it, by the flat totals each carries (F-0776).
+  const oldSides = !!(cmp?.old_sum || d.old_total)
+  const sided = <T extends CostFeature>(f: T): T => (oldSides ? { ...f, weighted: f.weighted_flat } : f)
+  const here = sided(d)
+  const peers = cmp?.features.map(sided) ?? []
+  const position = cmp && d.level ? levelPosition(here, peers, cmp.min_sample) : null
+  const tokens = tokenTypes(d.weighted_by_type)
+  const old = (part: 'roles' | 'efforts') => d.old_sum?.includes(part) && <p className="muted">{t.costs.oldSum}</p>
   const agent = d.time ? agentSeconds(d.time) : 0
   const activity = activityTime(d.time)
   const tools = topTools(d.report.tools)
@@ -84,10 +92,11 @@ export function CostDetailPage({ id }: { id: string }) {
           <a href={`#/f/${encodeURIComponent(d.id)}`}>{t.costs.openFeature}</a>
         </p>
       </header>
-      <Indicators d={d} position={position} />
+      {d.old_total && <p className="muted">{t.costs.oldCard}</p>}
+      <Indicators d={d} position={position} oldRatio={oldSides && !d.old_total} />
       {!!d.weighted_unattributed && (
         <p className="muted costs-outside">
-          {m.leftOut(fmtTok(d.weighted_unattributed, lang))}{' '}
+          {m.leftOut(fmtTok(d.weighted_unattributed, lang) + (!d.old_total && d.old_sum?.includes('unattributed') ? ` (${t.costs.oldSumShort})` : ''))}{' '}
           <button type="button" onClick={() => setAsked(asked + 1)}>
             {m.seeLeftOut}
           </button>
@@ -106,7 +115,10 @@ export function CostDetailPage({ id }: { id: string }) {
         ) : 'small' in position ? (
           <p className="muted">{m.small(position.small, level, cmp.min_sample)}</p>
         ) : (
-          <LevelHistogram card={d} group={cmp.features} position={position} level={level} since={cmp.since} until={cmp.until} />
+          <>
+            <LevelHistogram card={here} group={peers} position={position} level={level} since={cmp.since} until={cmp.until} />
+            {oldSides && <p className="muted">{m.oldComparison}</p>}
+          </>
         )}
       </section>
       <div className="costs-three">
@@ -123,6 +135,7 @@ export function CostDetailPage({ id }: { id: string }) {
               {/* F-0705: with no main thread bound, the shares are of the others only; an
                   unmeasured part may hold it, so then nothing is said */}
               {!d.weighted_by_role.main && !d.weighted_by_role.unknown && <p className="muted">{m.noMain}</p>}
+              {old('roles')}
             </>
           ) : (
             <p className="muted">{t.costs.notMeasured}</p>
@@ -137,6 +150,7 @@ export function CostDetailPage({ id }: { id: string }) {
           <section key={title}>
             <h2>{title}</h2>
             <Stacked entries={ordered(weighted).map(([k, v]) => [k, name(k), v])} label={(parts) => `${title}: ${parts}`} listLabel={title} />
+            {title === t.costs.byEffort && old('efforts')}
           </section>
         ))}
       </div>
@@ -154,8 +168,9 @@ export function CostDetailPage({ id }: { id: string }) {
               }))}
             />
           ) : (
-            <p className="muted">{failure ? m.noWeights : m.weightsLoading}</p>
+            <p className="muted">{m.noWeights}</p>
           )}
+          <ModelWeightList list={d.model_weights} />
         </section>
         <section>
           <h2>{m.byActivity}</h2>
@@ -239,7 +254,7 @@ export function CostDetailPage({ id }: { id: string }) {
 
 // Indicators: the card's four numbers (F-0704), each with what gives it sense.
 // A measure the card does not have says so, never zero.
-function Indicators({ d, position }: { d: CostDetail; position: LevelPosition | null }) {
+function Indicators({ d, position, oldRatio }: { d: CostDetail; position: LevelPosition | null; oldRatio: boolean }) {
   const { t, lang } = useT()
   const m = t.costs.card
   const none = t.costs.notMeasured
@@ -250,14 +265,20 @@ function Indicators({ d, position }: { d: CostDetail; position: LevelPosition | 
     [
       t.costs.cols.weighted,
       fmtTok(d.weighted, lang),
-      ratio === null ? undefined : m.times(fmtTimes(ratio, lang)),
+      ratio === null ? undefined : m.times(fmtTimes(ratio, lang)) + (oldRatio ? ` · ${t.costs.oldSumShort}` : ''),
     ],
     [t.costs.cols.active, d.time ? fmtDur(agentSeconds(d.time)) : none, d.time ? m.subagents(fmtDur(d.time.sidechain_time?.active_seconds ?? 0)) : undefined],
     [t.costs.cols.cache, fmtRate(d.cache_rate), compactions === undefined ? m.noCompactions : m.compactions(compactions)],
     [
       t.costs.cols.gauntlet,
       d.gauntlet_share === null ? none : fmtPct(d.gauntlet_share),
-      played.length === 0 ? m.noRound : m.rounds(played.length, t.costs.outcomes[played[played.length - 1].outcome]),
+      [
+        played.length === 0 ? m.noRound : m.rounds(played.length, t.costs.outcomes[played[played.length - 1].outcome]),
+        // flat parts beside a total that is not
+        !d.old_total && d.old_sum?.includes('roles') && t.costs.oldSumShort,
+      ]
+        .filter(Boolean)
+        .join(' · '),
     ],
   ]
   return (
@@ -291,6 +312,9 @@ function TokenTables({ d }: { d: CostDetail }) {
     const rows: [string, CostCounters][] = whole
       ? [['unknown', d.tokens]]
       : ordered(weighted).map(([k]) => [k, raw[k] ?? { input: 0, cache_creation: 0, cache_read: 0, output: 0 }])
+    // The parts of a breakdown in the old sum add up to their own total, never
+    // to the card's: shares and the total row stay in one unit (F-0776).
+    const sum = whole ? d.weighted : rows.reduce((a, [k]) => a + (weighted[k] ?? 0), 0)
     return (
       <>
         <h3>{title}</h3>
@@ -319,7 +343,7 @@ function TokenTables({ d }: { d: CostDetail }) {
                     </td>
                   ))}
                   <td className="num">{num(weighted[k] ?? 0)}</td>
-                  <td className="num">{fmtPct(d.weighted ? (weighted[k] ?? 0) / d.weighted : 0)}</td>
+                  <td className="num">{fmtPct(sum ? (weighted[k] ?? (whole ? d.weighted : 0)) / sum : 0)}</td>
                   {rates && <td className="num">{fmtRate(whole ? d.cache_rate : rates[k])}</td>}
                 </tr>
               ))}
@@ -330,7 +354,7 @@ function TokenTables({ d }: { d: CostDetail }) {
                     {num(d.tokens[x])}
                   </td>
                 ))}
-                <td className="num">{num(d.weighted)}</td>
+                <td className="num">{num(sum)}</td>
                 <td className="num">100%</td>
                 {rates && <td className="num">{fmtRate(d.cache_rate)}</td>}
               </tr>
@@ -391,6 +415,7 @@ function Others({ d }: { d: CostDetail }) {
         <dd>
           {d.weighted_unattributed !== undefined && `${t.costs.rawCols.weighted} ${fmtTok(d.weighted_unattributed, lang)} · `}
           {line(d.report.unattributed)} <span className="muted">({t.costs.unattributedNote})</span>
+          {d.old_sum?.includes('unattributed') && <span className="muted"> {t.costs.oldSum}</span>}
         </dd>
       </div>
       <div>

@@ -22,7 +22,6 @@ vi.mock('./live', () => ({ useLiveVersion: () => 0 }))
 const featuresReport = {
   since: '2026-10-01',
   until: '2026-10-18',
-  weights: { input: 1, cache_creation: 1.25, cache_read: 0.1, output: 5 },
   mean: 0,
   median: 0,
   features: [],
@@ -571,5 +570,18 @@ describe('Custos — modelo da passada de API e trabalho compartilhado', () => {
     expect(t.textContent).toContain('dreaming: notas e outro trabalho')
     expect(t.querySelector('.costs-title')!.parentElement!.parentElement!.textContent).toContain('claude-x-1')
     expect(screen.getByText('2 registro(s) com dreaming no período, 2 com custo')).toBeInTheDocument()
+  })
+})
+
+describe('the works tab names a model with no weights (F-0776)', () => {
+  // F-0776 crit. 3
+  it('lists it with the old weights', async () => {
+    localStorage.setItem('cerne-lang', 'pt-BR')
+    api.fetchWorkCosts.mockResolvedValue(
+      report({ model_weights: [{ model: 'model-a', input: 1, cache_creation: 1.25, cache_read: 0.1, output: 5, old: true }] }),
+    )
+    view('#/costs?view=work')
+    const table = await screen.findByRole('table', { name: 'Pesos por modelo', hidden: true })
+    expect(table.textContent).toContain('model-a (pesos antigos: sem preço no catálogo)')
   })
 })

@@ -294,7 +294,7 @@ func TestProcessPerfCountsRework(t *testing.T) {
 			"feature.doc_edited:result:cost effort backfill (F-0448)",
 			"feature.approved", "feature.approved", "feature.reverted", "feature.approved")
 	}
-	samples, _, err := processSamples(repoDir)
+	samples, _, err := processSamples(repoDir, NewPricer())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -318,7 +318,7 @@ func TestProcessPerfLegacyDeliveryOutOfRework(t *testing.T) {
 	if r.Rework.N != 0 || r.Rework.ExcludedNoCycle != 1 {
 		t.Fatalf("rework = %+v, want n 0, excluded_no_cycle 1", r.Rework)
 	}
-	samples, _, _ := processSamples(repoDir)
+	samples, _, _ := processSamples(repoDir, NewPricer())
 	if samples[0].Rework != nil {
 		t.Fatalf("legacy delivery has rework %+v, want nil", samples[0].Rework)
 	}
@@ -333,7 +333,7 @@ func TestProcessPerfEpicCountsRework(t *testing.T) {
 		t.Fatal(err)
 	}
 	seedCycle(t, repoDir, "E-0001", 0, "feature.created", "feature.doc_edited:spec:a", "feature.doc_edited:spec:b")
-	samples, _, err := processSamples(repoDir)
+	samples, _, err := processSamples(repoDir, NewPricer())
 	if err != nil {
 		t.Fatal(err)
 	}

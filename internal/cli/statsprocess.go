@@ -4,12 +4,14 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/spf13/cobra"
 
 	"github.com/henriquesakata/cerne/internal/app"
+	"github.com/henriquesakata/cerne/internal/models"
 	"github.com/henriquesakata/cerne/internal/stats"
 )
 
@@ -34,7 +36,7 @@ func runProcessStats(cmd *cobra.Command, dir string, asJSON bool) error {
 
 func renderProcess(out io.Writer, r stats.ProcessReport) {
 	fmt.Fprintln(out, "Process performance — weighted tokens per delivered feature")
-	fmt.Fprintln(out, "  cost = input + 1.25×cache_creation + 0.1×cache_read + 5×output, from each feature's stamped cost anchor (F-0309);")
+	renderProcessFormula(out, r)
 	fmt.Fprintln(out, "  only sessions bound to the feature count — spend outside any binding is not in this panel; each side's coverage")
 	fmt.Fprintln(out, "  says how much of its bound sessions it sees. The level is not comparable to a series built from all transcripts.")
 	fmt.Fprintln(out)
@@ -55,6 +57,9 @@ func renderProcess(out io.Writer, r stats.ProcessReport) {
 			fmt.Fprintf(out, "  %s  %s  %s\n", m.ID, m.At.UTC().Format(time.DateOnly), m.Title)
 			renderSide(out, "before", m.Before)
 			renderSide(out, "after ", m.After)
+			if m.OldSum {
+				fmt.Fprintf(out, "    sum: flat weights (%s) on both sides — a delivery here has no split by model\n", models.OldWeights())
+			}
 			if m.Cost != "" {
 				fmt.Fprintf(out, "    guards: returned %s · escaped %s\n", m.Returned, m.Escaped)
 			}
@@ -64,6 +69,24 @@ func renderProcess(out io.Writer, r stats.ProcessReport) {
 	fmt.Fprintln(out)
 	fmt.Fprintf(out, "Excluded: %d delivered without a stamped cost · %d epic(s), features with children whose own cost is orchestration only"+
 		" · %d without a Gauntlet record (out of the returns guard only)\n", r.ExcludedNoCost, r.ExcludedEpic, r.ExcludedNoGauntlet)
+}
+
+// renderProcessFormula states the sum of the weekly series (F-0776); each
+// marker says its own, so the weights are listed whenever either used them.
+func renderProcessFormula(out io.Writer, r stats.ProcessReport) {
+	priced := !r.OldSum || slices.ContainsFunc(r.Markers, func(m stats.MarkerReport) bool { return !m.OldSum })
+	if r.OldSum {
+		fmt.Fprintf(out, "  weekly series: the four counters by the flat weights (%s), a delivery having no split by model,\n", models.OldWeights())
+		fmt.Fprintln(out, "  from each feature's stamped cost anchor (F-0309);")
+	} else {
+		fmt.Fprintln(out, "  cost = each model's four counters by that model's weights, from each feature's stamped cost anchor (F-0309):")
+	}
+	if priced && r.OldSum {
+		fmt.Fprintln(out, "  a marker not marked flat below is by each model's weights:")
+	}
+	if priced {
+		renderWeights(out, r.Weights)
+	}
 }
 
 func renderSide(out io.Writer, label string, s stats.Side) {
@@ -87,6 +110,9 @@ func renderSide(out io.Writer, label string, s stats.Side) {
 			stats.Tokens(s.Median), stats.Tokens(s.P25), stats.Tokens(s.P75), s.RawMedian.Input, s.RawMedian.CacheCreation,
 			s.RawMedian.CacheRead, s.RawMedian.Output, stats.Tokens(s.UnattributedMedian), s.Coverage*100,
 			s.ReturnedShare*100, s.WithGauntlet, escapedShare(s))
+		if s.UnattributedOldSum {
+			fmt.Fprint(out, " · unattributed median and coverage by the flat weights (no split by model)")
+		}
 	}
 	if s.CutBy != "" {
 		fmt.Fprintf(out, "  (window cut at %s)", s.CutBy)

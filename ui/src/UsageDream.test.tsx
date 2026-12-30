@@ -93,3 +93,11 @@ describe('Uso dos agentes — bloco Dreaming', () => {
     expect(within(document.body).getByText('Nenhuma passada no período.')).toBeInTheDocument()
   })
 })
+
+describe('a dreaming model with no weights (F-0776)', () => {
+  // F-0776 crit. 3
+  it('is named', () => {
+    render(<DreamBlock dream={{ ...report, models_without_weights: ['model-a'] }} />)
+    expect(document.body.textContent).toContain('model-a (pesos antigos: sem preço no catálogo)')
+  })
+})

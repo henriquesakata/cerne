@@ -57,15 +57,15 @@ func TestGauntletCostStats(t *testing.T) {
 	writeResult(t, repo, "F-0009", resultDoc("F-0009")+"\n## Custo\n\n<!-- cerne:cost v1 {not json} -->\n")
 	stampedFeature(t, repo, "F-0010", domain.StateDone, "leve", in(1000), nil)
 
-	got, err := GauntletCostStats(repo)
+	got, err := GauntletCostStats(repo, pricer())
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := GauntletSample{Features: 5, Enough: true, MedianTokens: 300, MedianShare: 0.2}
+	want := GauntletSample{Features: 5, Enough: true, MedianTokens: 300, MedianShare: 0.2, OldSum: true}
 	if got.GauntletSample != want {
 		t.Errorf("overall = %+v, want %+v", got.GauntletSample, want)
 	}
-	if l, want := got.ByLevel["leve"], (GauntletSample{Features: 3, Enough: true, MedianTokens: 200, MedianShare: 0.2}); l != want {
+	if l, want := got.ByLevel["leve"], (GauntletSample{Features: 3, Enough: true, MedianTokens: 200, MedianShare: 0.2, OldSum: true}); l != want {
 		t.Errorf("leve = %+v, want %+v", l, want)
 	}
 	if p := got.ByLevel["padrão"]; p.Enough || p.Features != 1 || p.MedianTokens != 0 || p.MedianShare != 0 {
@@ -79,7 +79,7 @@ func TestGauntletCostStatsNotEnough(t *testing.T) {
 	repo := t.TempDir()
 	stampedFeature(t, repo, "F-0001", domain.StateImplemented, "leve", cc(1000, 0, 0, 0), map[string]Counters{"critic": cc(100, 0, 0, 0)})
 	stampedFeature(t, repo, "F-0002", domain.StateDone, "leve", cc(1000, 0, 0, 0), map[string]Counters{"judge": cc(100, 0, 0, 0)})
-	got, err := GauntletCostStats(repo)
+	got, err := GauntletCostStats(repo, pricer())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -89,7 +89,7 @@ func TestGauntletCostStatsNotEnough(t *testing.T) {
 	if l := got.ByLevel["leve"]; l.Enough || l.MedianTokens != 0 {
 		t.Errorf("leve = %+v, want not enough", l)
 	}
-	empty, err := GauntletCostStats(t.TempDir())
+	empty, err := GauntletCostStats(t.TempDir(), pricer())
 	if err != nil || empty.Enough || empty.Features != 0 {
 		t.Errorf("empty backend = %+v, %v; want zero, not enough", empty, err)
 	}
@@ -124,11 +124,11 @@ func TestGauntletCostStatsReadsTheNewestAnchor(t *testing.T) {
 	// F-0003: a later erratum corrects the number.
 	erratumCusto(t, repo, "F-0003", in(1000), map[string]Counters{"critic": in(500)}, 13)
 
-	got, err := GauntletCostStats(repo)
+	got, err := GauntletCostStats(repo, pricer())
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := GauntletSample{Features: 3, Enough: true, MedianTokens: 200, MedianShare: 0.2}
+	want := GauntletSample{Features: 3, Enough: true, MedianTokens: 200, MedianShare: 0.2, OldSum: true}
 	if got.GauntletSample != want {
 		t.Errorf("overall = %+v, want %+v", got.GauntletSample, want)
 	}
@@ -153,15 +153,15 @@ func TestGauntletCostStatsSplitsCriticOnly(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	got, err := GauntletCostStats(repo)
+	got, err := GauntletCostStats(repo, pricer())
 	if err != nil {
 		t.Fatal(err)
 	}
-	full := GauntletSample{Features: 3, Enough: true, MedianTokens: 600, MedianShare: 0.6}
+	full := GauntletSample{Features: 3, Enough: true, MedianTokens: 600, MedianShare: 0.6, OldSum: true}
 	if got.GauntletSample != full || got.ByLevel["leve"] != full {
 		t.Errorf("overall = %+v, leve = %+v, want %+v", got.GauntletSample, got.ByLevel["leve"], full)
 	}
-	if want := (GauntletSample{Features: 3, Enough: true, MedianTokens: 20, MedianShare: 0.02}); got.CriticOnly != want {
+	if want := (GauntletSample{Features: 3, Enough: true, MedianTokens: 20, MedianShare: 0.02, OldSum: true}); got.CriticOnly != want {
 		t.Errorf("critic only = %+v, want %+v", got.CriticOnly, want)
 	}
 }
@@ -189,7 +189,7 @@ func TestGauntletCostStatsInheritedBar(t *testing.T) {
 				stampedFeature(t, repo, id, domain.StateDone, "", cc(1000, 0, 0, 0), map[string]Counters{"critic": cc(100, 0, 0, 0)})
 				spec(id, "Barra: herdada de F-0001 (mesma entrega)")
 			}
-			got, err := GauntletCostStats(repo)
+			got, err := GauntletCostStats(repo, pricer())
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -202,5 +202,35 @@ func TestGauntletCostStatsInheritedBar(t *testing.T) {
 					got.Features, got.CriticOnly.Features, got.ByLevel["leve"].Features, full, only, full)
 			}
 		})
+	}
+}
+
+// F-0776 crit. 2, 6, 8: cards stamped with the split by model are summed by
+// each model's weights; while too few have it, all are summed by the flat
+// ones, and the sample says so.
+func TestGauntletSampleNeverMixesTheTwoSums(t *testing.T) {
+	old := costPoint{oldTokens: 10, oldShare: 0.1}
+	newer := costPoint{tokens: 100, share: 0.5, oldTokens: 20, oldShare: 0.2, priced: true}
+	if got := medianSample([]costPoint{old, newer, newer}); !got.OldSum || got.MedianTokens != 20 || got.Features != 3 {
+		t.Errorf("two priced of three = %+v", got)
+	}
+	// F-0776 crit. 6: the priced cards alone are the sample only with min_sample
+	// (8) of them; before that no older card is dropped.
+	few := []costPoint{newer, newer, newer}
+	many := []costPoint{newer, newer, newer, newer, newer, newer, newer}
+	for range 97 {
+		few, many = append(few, old), append(many, old)
+	}
+	if got := medianSample(few); !got.OldSum || got.Features != 100 {
+		t.Errorf("three priced of a hundred = %+v", got)
+	}
+	if got := medianSample(many); !got.OldSum || got.Features != 104 {
+		t.Errorf("seven priced = %+v", got)
+	}
+	if got := medianSample(append(many, newer)); got.OldSum || got.MedianTokens != 100 || got.Features != 8 {
+		t.Errorf("eight priced = %+v", got)
+	}
+	if got := medianSample([]costPoint{newer, newer, newer}); got.OldSum || got.MedianTokens != 100 {
+		t.Errorf("all priced = %+v", got)
 	}
 }

@@ -5,6 +5,7 @@ import {
   type ProcessSide,
   type ReworkReport,
 } from './api'
+import { ModelWeightList } from './ModelWeightList'
 import { labelRows, written } from './CostCharts'
 import { useT, type Messages } from './i18n'
 import { useLiveLoad } from './liveLoad'
@@ -117,7 +118,10 @@ export function ProcessSideCell({ side }: { side: ProcessSide }) {
               <dt>{d.processRaw}</dt>
               <dd>{d.processRawLine(count(raw.input), count(raw.cache_creation), count(raw.cache_read), count(raw.output))}</dd>
               <dt>{d.processCoverage}</dt>
-              <dd>{d.processCoverageLine(fmtMtok(side.unattributed_median, lang), pct(side.coverage))}</dd>
+              <dd>
+                {d.processCoverageLine(fmtMtok(side.unattributed_median, lang), pct(side.coverage))}
+                {side.unattributed_old_sum && <p className="muted">{d.processOldCoverage}</p>}
+              </dd>
               <dt>{d.processReturned}</dt>
               <dd>{d.processReturnedLine(pct(side.returned_share), side.with_gauntlet)}</dd>
               <dt>{d.processEscaped}</dt>
@@ -413,6 +417,9 @@ export function ProcessSeriesBlock({ data }: { data: ProcessReport }) {
             </>
           )}
           <p className="muted">{t.dashboard.processScope}</p>
+          {/* the formula speaks for the weekly series; each marker says its own (F-0776) */}
+          {data.old_sum && <p className="muted">{t.dashboard.processOldFormula}</p>}
+          {(!data.old_sum || data.markers.some((m) => !m.old_sum)) && <ModelWeightList list={data.model_weights} />}
     </>
   )
 }
@@ -469,6 +476,7 @@ export function ProcessChanges({ data }: { data: ProcessReport }) {
                         </strong>
                         <br />
                         {processReasonText(m, data, t, lang)}
+                  {m.old_sum && <p className="muted">{t.costs.oldSum}</p>}
                       </td>
                     </tr>
                   ))}

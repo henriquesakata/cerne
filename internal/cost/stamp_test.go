@@ -235,8 +235,8 @@ func TestStampKeepsProseAroundNestedFence(t *testing.T) {
 	after := "\n## Notas\n\nprosa final\n"
 	doc := before + "## Custo\n\nbloco antigo\n\n" + real + "\n" + after
 
-	if own, _, ok := AnchorCounters(doc); !ok || own != cc(7, 0, 0, 0) {
-		t.Fatalf("AnchorCounters = %+v (%v), want the real anchor", own, ok)
+	if own, ok := AnchorReport(doc); !ok || own.Counters != cc(7, 0, 0, 0) {
+		t.Fatalf("AnchorReport = %+v (%v), want the real anchor", own.Counters, ok)
 	}
 	got := mustStamp(t, doc, stampReport("F-0001", cc(600, 0, 0, 0), 3))
 	if !strings.HasPrefix(got, before) || !strings.HasSuffix(got, after) {
@@ -303,19 +303,19 @@ func TestStampBlockNamesUnattributedAndRecovered(t *testing.T) {
 // reader (F-0321): the own counters of a stamped result; nothing from a quoted
 // example inside a code fence, nor from an empty body.
 func TestAnchorCountersReadsStampedResult(t *testing.T) {
-	got, err := Stamp("", Report{ID: "F-0001", Counters: Counters{1, 2, 3, 4}, Unattributed: Counters{5, 6, 7, 8}, Messages: 1})
+	got, err := Stamp("", Report{ID: "F-0001", Counters: Counters{1, 2, 3, 4, 0}, Unattributed: Counters{5, 6, 7, 8, 0}, Messages: 1})
 	if err != nil {
 		t.Fatalf("Stamp: %v", err)
 	}
-	if c, u, ok := AnchorCounters(got); !ok || c != (Counters{1, 2, 3, 4}) || u != (Counters{5, 6, 7, 8}) {
-		t.Fatalf("AnchorCounters = %+v, %+v, %v, want {1 2 3 4}, {5 6 7 8}, true", c, u, ok)
+	if r, ok := AnchorReport(got); !ok || r.Counters != (Counters{1, 2, 3, 4, 0}) || r.Unattributed != (Counters{5, 6, 7, 8, 0}) {
+		t.Fatalf("AnchorReport = %+v, %+v, %v, want {1 2 3 4}, {5 6 7 8}, true", r.Counters, r.Unattributed, ok)
 	}
 	fenced := "# F-0001\n\n```markdown\n" + got + "```\n"
-	if _, _, ok := AnchorCounters(fenced); ok {
-		t.Fatalf("AnchorCounters read a fenced example as the anchor")
+	if _, ok := AnchorReport(fenced); ok {
+		t.Fatalf("AnchorReport read a fenced example as the anchor")
 	}
-	if _, _, ok := AnchorCounters(""); ok {
-		t.Fatalf("AnchorCounters read an anchor from an empty body")
+	if _, ok := AnchorReport(""); ok {
+		t.Fatalf("AnchorReport read an anchor from an empty body")
 	}
 }
 

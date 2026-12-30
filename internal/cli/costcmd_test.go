@@ -197,7 +197,56 @@ func TestCostCommandJSONStable(t *testing.T) { // F-0528 crit. 10
     "cache_creation": 0,
     "cache_read": 0,
     "output": 5
-  }
+  },
+  "by_role_model": {
+    "main": {
+      "claude-opus-5-5": {
+        "input": 1,
+        "cache_creation": 10,
+        "cache_read": 100,
+        "output": 1000
+      }
+    },
+    "other": {
+      "claude-sonnet-5": {
+        "input": 2,
+        "cache_creation": 20,
+        "cache_read": 200,
+        "output": 2000
+      }
+    }
+  },
+  "unattributed_by_model": {
+    "claude-opus-5-5": {
+      "input": 5,
+      "cache_creation": 0,
+      "cache_read": 0,
+      "output": 5
+    }
+  },
+  "weighted": 10042,
+  "weights": [
+    {
+      "model": "claude-opus-5-5",
+      "input": 1,
+      "cache_creation": 1.25,
+      "cache_creation_1h": 2,
+      "cache_read": 0.05,
+      "output": 5,
+      "as_of": "2026-12-30",
+      "source": "https://platform.claude.com/docs/en/about-claude/pricing"
+    },
+    {
+      "model": "claude-sonnet-5",
+      "input": 0.5,
+      "cache_creation": 0.625,
+      "cache_creation_1h": 1,
+      "cache_read": 0.05,
+      "output": 2.5,
+      "as_of": "2026-12-30",
+      "source": "https://platform.claude.com/docs/en/about-claude/pricing"
+    }
+  ]
 }
 `
 	if out != golden {
@@ -998,11 +1047,11 @@ func TestCostBackfillEffortApplyCollectsFailures(t *testing.T) {
 	effortSessions(t)
 	writeTranscript(t, root, "sess-3.jsonl", withEffort(costLine("2026-11-01T10:02:00Z", "n1", "claude-opus-5-5", "", 1, 10, 100, 1000), "high"))
 	real := effortEdit
-	effortEdit = func(repoDir, id string, done bool, byEffort map[string]cost.Counters, pairs map[string][]string) (string, bool, error) {
+	effortEdit = func(repoDir, id string, done bool, f cost.FeatureEffort) (string, bool, error) {
 		if id == "F-0001" {
 			return "", false, errors.New("disk full")
 		}
-		return real(repoDir, id, done, byEffort, pairs)
+		return real(repoDir, id, done, f)
 	}
 	out, err := execCerne(t, "cost", "backfill-effort", "--apply", "--json", "--dir", projDir)
 	effortEdit = real

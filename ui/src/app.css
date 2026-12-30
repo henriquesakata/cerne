@@ -2914,7 +2914,12 @@ details.backlinks-section > summary .backlinks-title { margin: 0; }
 /* Contexto e resumo: o que entrou na conta, os pesos, e os três números. */
 .costs-context { margin: 1.25rem 0 0; }
 .costs-context p { margin: 0; }
-.costs-context .costs-weights { margin-top: 0.2rem; font-size: 0.85rem; color: var(--muted); }
+.costs-weights summary { cursor: pointer; width: fit-content; }
+.costs-weights summary:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; border-radius: 6px; }
+.costs-weights { font-size: 0.85rem; color: var(--muted); }
+.costs-weights thead .num { white-space: normal; }
+.costs-weights td:first-child { white-space: nowrap; }
+.costs-context .costs-weights { margin-top: 0.2rem; }
 .costs-context + .muted { margin: 0.75rem 0 0; }
 .costs-top { display: flex; flex-wrap: wrap; gap: 1rem 0; margin: 1.5rem 0 0; }
 .costs-top > div { padding-right: 2rem; margin-right: 2rem; border-right: 1px solid var(--border-soft); }

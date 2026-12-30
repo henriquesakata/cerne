@@ -171,10 +171,15 @@ export function WeekSpend({ features, since, until, now }: Period) {
   const { t, lang } = useT()
   const m = t.costs.charts
   const rank = (role: string) => ROLE_ORDER.indexOf(role) + 1 || ROLE_ORDER.length + 1
-  const total = spend(features)
+  // In the old sum (F-0776) the roles add up to their own total: the columns
+  // are drawn by it, so a column never holds two sums.
+  const cards = features.some((f) => f.old_sum?.includes('roles'))
+    ? features.map((f) => ({ ...f, weighted: Object.values(f.weighted_by_role).reduce((a, b) => a + b, 0) }))
+    : features
+  const total = spend(cards)
   return (
     <WeekColumns
-      weeks={weekSpend(features)}
+      weeks={weekSpend(cards)}
       total={total}
       since={since}
       until={until}

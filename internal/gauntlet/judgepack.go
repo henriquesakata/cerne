@@ -14,6 +14,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/henriquesakata/cerne/internal/doclang"
+	"github.com/henriquesakata/cerne/internal/models"
 )
 
 var packTime = time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC)
@@ -30,8 +31,10 @@ var (
 // UsageRow is the token cost of one record of the pack: the four counters and
 // their weighted sum (the cost report's number). Label is set by BuildPack.
 type UsageRow struct {
-	Label                                   string
-	Weighted                                float64
+	Label    string
+	Weighted float64
+	// Weights are the rates Weighted applied, for the formula (F-0776).
+	Weights                                 []models.Weights
 	Input, CacheCreation, CacheRead, Output int64
 }
 
@@ -211,9 +214,7 @@ func Request(question string, pairs [][2]string, l doclang.Lang, rows []UsageRow
 		for _, r := range rows {
 			fmt.Fprintf(&sb, "| %s | %s | %d | %d | %d | %d |\n", r.Label, FormatWeighted(r.Weighted, l), r.Input, r.CacheCreation, r.CacheRead, r.Output)
 		}
-		sb.WriteString(pick(
-			"\nPonderado = entrada + 1,25 × gravação no cache + 0,1 × leitura do cache + 5 × saída.\n",
-			"\nWeighted = input + 1.25 × cache write + 0.1 × cache read + 5 × output.\n"))
+		sb.WriteString(usageFormula(rows, l))
 	}
 	v, tie := "VERDICT", "TIE"
 	if pt {
@@ -232,3 +233,31 @@ var (
 	// ErrPackLeak refuses a pack whose masked text still holds a term that gives the origin away.
 	ErrPackLeak = errors.New("a term that reveals the origin is left after the mask")
 )
+
+// usageFormula states the sum the table used: each model's tokens by that
+// model's rates. It lists the rate sets and names no model, which could tell
+// the judge which side is which (F-0776).
+func usageFormula(rows []UsageRow, l doclang.Lang) string {
+	line := "- input × %g + cache write × %g (1 hour: %g) + cache read × %g + output × %g\n"
+	text := "\nWeighted = the sum of each model's tokens by that model's rates. The rates used:\n"
+	if l == doclang.PT {
+		line = "- entrada × %g + gravação no cache × %g (1 hora: %g) + leitura do cache × %g + saída × %g\n"
+		text = "\nPonderado = a soma dos tokens de cada modelo pelos pesos daquele modelo. Os pesos usados:\n"
+	}
+	var lines []string
+	for _, r := range rows {
+		for _, w := range r.Weights {
+			long := w.CacheCreation1h
+			if long == 0 {
+				long = w.CacheCreation
+			}
+			s := fmt.Sprintf(line, w.Input, w.CacheCreation, long, w.CacheRead, w.Output)
+			if l == doclang.PT {
+				s = strings.ReplaceAll(s, ".", ",")
+			}
+			lines = append(lines, s)
+		}
+	}
+	slices.Sort(lines)
+	return text + strings.Join(slices.Compact(lines), "")
+}

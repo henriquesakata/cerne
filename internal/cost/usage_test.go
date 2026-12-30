@@ -4,13 +4,12 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
-	"regexp"
-	"strconv"
 	"strings"
 	"testing"
 
 	"github.com/henriquesakata/cerne/internal/doclang"
 	"github.com/henriquesakata/cerne/internal/gauntlet"
+	"github.com/henriquesakata/cerne/internal/models"
 )
 
 func writeUsageFile(t *testing.T, path string, lines ...string) {
@@ -68,13 +67,13 @@ func TestReadUsage(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got, err := ReadUsage(filepath.Join(dir, tc.path))
-			if err != nil || got != tc.want {
+			if err != nil || got.Counters != tc.want {
 				t.Fatalf("ReadUsage = %+v, %v; want %+v", got, err, tc.want)
 			}
 		})
 	}
 	got, _ := ReadUsage(filepath.Join(dir, "one.json"))
-	if w := Weighted(got); w != 14+32652*1.25+191744*0.1+4830*5 {
+	if w := OldWeighted(got.Counters); w != 14+32652*1.25+191744*0.1+4830*5 {
 		t.Fatalf("Weighted = %v", w)
 	}
 }
@@ -109,7 +108,7 @@ func TestReadUsageMatchesTheCostReport(t *testing.T) {
 		want = want.add(m.c)
 	}
 	got, err := ReadUsage(p)
-	if err != nil || got != want {
+	if err != nil || got.Counters != want {
 		t.Fatalf("ReadUsage = %+v, %v; the cost report reads %+v", got, err, want)
 	}
 }
@@ -122,42 +121,30 @@ func TestReadUsageFolderDedupsAcrossFiles(t *testing.T) {
 	writeUsageFile(t, filepath.Join(dir, "sub", "b.jsonl"), asstA2)
 	got, err := ReadUsage(dir)
 	want := Counters{Input: 15, CacheCreation: 100, CacheRead: 3000, Output: 10}
-	if err != nil || got != want {
+	if err != nil || got.Counters != want {
 		t.Fatalf("ReadUsage = %+v, %v; want %+v", got, err, want)
 	}
 }
 
-// TestRequestWeightsSentenceMatchesWeighted: F-0683 crit. 2 — the weights the
-// judge reads in request.md are the ones cost.Weighted applies.
-func TestRequestWeightsSentenceMatchesWeighted(t *testing.T) {
-	re := regexp.MustCompile(`([\d.,]+) × `)
-	for _, l := range []doclang.Lang{doclang.EN, doclang.PT} {
-		req := requestWithOneRow(l)
-		var sentence string
-		for _, line := range strings.Split(req, "\n") {
-			if strings.HasPrefix(line, "Weighted = ") || strings.HasPrefix(line, "Ponderado = ") {
-				sentence = line
+// TestRequestStatesTheRatesTheTableUsed: F-0683 crit. 2, F-0776 crit. 9 — the
+// judge reads in request.md the rates each row's sum applied, and no model name.
+func TestRequestStatesTheRatesTheTableUsed(t *testing.T) {
+	opus, _ := models.Baseline().WeightsOf("claude-opus-5-5")
+	rows := []gauntlet.UsageRow{{Label: "A-1", Weights: []models.Weights{opus}}, {Label: "B-1", Weights: []models.Weights{opus, models.OldWeights()}}}
+	for l, want := range map[doclang.Lang][]string{
+		doclang.EN: {"- input × 1 + cache write × 1.25 (1 hour: 2) + cache read × 0.05 + output × 5\n",
+			"- input × 1 + cache write × 1.25 (1 hour: 1.25) + cache read × 0.1 + output × 5\n"},
+		doclang.PT: {"- entrada × 1 + gravação no cache × 1,25 (1 hora: 2) + leitura do cache × 0,05 + saída × 5\n",
+			"- entrada × 1 + gravação no cache × 1,25 (1 hora: 1,25) + leitura do cache × 0,1 + saída × 5\n"},
+	} {
+		req := gauntlet.Request("q?", [][2]string{{"A-1", "B-1"}}, l, rows)
+		for _, line := range want {
+			if strings.Count(req, line) != 1 {
+				t.Errorf("%v: %q not stated once:\n%s", l, line, req)
 			}
 		}
-		m := re.FindAllStringSubmatch(sentence, -1)
-		if len(m) != 3 {
-			t.Fatalf("%v: weights in %q: %v", l, sentence, m)
-		}
-		var got [3]float64
-		for i := range m {
-			v, err := strconv.ParseFloat(strings.Replace(m[i][1], ",", ".", 1), 64)
-			if err != nil {
-				t.Fatal(err)
-			}
-			got[i] = v
-		}
-		want := [3]float64{Weighted(Counters{CacheCreation: 1}), Weighted(Counters{CacheRead: 1}), Weighted(Counters{Output: 1})}
-		if got != want || Weighted(Counters{Input: 1}) != 1 {
-			t.Errorf("%v: sentence weights %v, cost.Weighted gives %v (input %v)", l, got, want, Weighted(Counters{Input: 1}))
+		if strings.Contains(req, "claude") {
+			t.Errorf("%v: the request names a model:\n%s", l, req)
 		}
 	}
-}
-
-func requestWithOneRow(l doclang.Lang) string {
-	return gauntlet.Request("q?", [][2]string{{"A-1", "B-1"}}, l, []gauntlet.UsageRow{{Label: "A-1"}})
 }

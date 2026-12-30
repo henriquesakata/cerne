@@ -28,7 +28,7 @@ const cards: DashboardCards = {
   changes: [
     { id: 'D-0001', title: 'Old change', at: '2026-01-01T00:00:00Z', verdict: 'inconclusivo', code: 'small_sample', guarded: true, before: null, after: 1e6 },
     { id: 'D-0002', title: 'Builder model', at: '2026-02-01T00:00:00Z', verdict: 'melhorou', code: 'cost', guarded: true, before: 2e6, after: 1.48e6 },
-    { id: 'D-0003', title: 'Noise', at: '2026-03-01T00:00:00Z', verdict: 'inconclusivo', code: 'within_noise', guarded: true, before: 2e6, after: 1.9e6 },
+    { id: 'D-0003', title: 'Noise', at: '2026-03-01T00:00:00Z', verdict: 'inconclusivo', code: 'within_noise', guarded: true, before: 2e6, after: 1.9e6, old_sum: true },
     { id: 'D-0004', title: 'Cheaper, worse', at: '2026-04-01T00:00:00Z', verdict: 'piorou', code: 'quality_guard', guarded: true, before: 2e6, after: 1e6 },
   ],
   models: [{ model: 'model-a', weighted: 3e6 }, { model: 'unknown', weighted: 1e6 }],
@@ -243,6 +243,9 @@ describe('charts of the feature flow', () => {
     expect(e.querySelectorAll('line[stroke-dasharray]')).toHaveLength(4)
     const changes = within(e).getAllByRole('link').filter((a) => a.getAttribute('href')!.includes('marker='))
     expect(changes.map((a) => a.getAttribute('href'))).toEqual(['#/costs?marker=D-0004', '#/costs?marker=D-0003', '#/costs?marker=D-0002'])
+    // F-0776 crit. 6: each change says when its own medians are in the old sum
+    expect(changes[1]).toHaveTextContent(/ · conta antiga$/)
+    expect(changes[2]).not.toHaveTextContent('conta antiga')
     expect(changes[2]).toHaveTextContent(/D-0002 · Builder model · 01\/02\/2026 · custo por card caiu 26%/)
     expect(changes[1]).toHaveTextContent('ainda não dá para dizer')
     expect(changes[0]).toHaveTextContent('qualidade piorou')
@@ -493,5 +496,21 @@ describe('the note of the spend evolution', () => {
     localStorage.setItem('cerne-lang', 'en')
     expect(note([8, 5])).toMatch(/; latest week with 8 cards or more: 1M \(W49\)\.$/)
     expect(note([7, 5])).toMatch(/; latest: 2M \(W50, 5 cards\)\.$/)
+  })
+})
+
+describe('a model with no weights on the dashboard (F-0776)', () => {
+  // F-0776 crit. 3
+  it('marks the works spend block, which links to Costs', () => {
+    render(<DashboardGraphs rep={off({ ...base, unpriced: true })} />)
+    expect(screen.getByText(/Há modelo sem pesos no catálogo/)).toBeInTheDocument()
+  })
+})
+
+describe('the dashboard with a delivery in the old sum (F-0776)', () => {
+  // F-0776 crit. 6
+  it('says so once, above the blocks', () => {
+    render(<DashboardGraphs rep={report({ cards: { ...cards, old_sum: true } })} />)
+    expect(screen.getAllByText(/Há entrega sem divisão por modelo/)).toHaveLength(1)
   })
 })

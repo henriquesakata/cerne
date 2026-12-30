@@ -163,15 +163,16 @@ func TestCostsAggregates(t *testing.T) {
 	if r.Since != "2026-09-28" || r.Until != "2026-10-18" {
 		t.Errorf("period = %s..%s", r.Since, r.Until)
 	}
-	if r.Mean != 475 || r.Median != 400 {
-		t.Errorf("mean, median = %v, %v; want 475, 400", r.Mean, r.Median)
+	// F-0776 crit. 3: F-0002's cache reads are Sonnet 5.5's, 2000 × 0.025 = 50.
+	if r.Mean != 437.5 || r.Median != 350 {
+		t.Errorf("mean, median = %v, %v; want 437.5, 350", r.Mean, r.Median)
 	}
-	if want := map[string]float64{"input": 1, "cache_creation": 1.25, "cache_read": 0.1, "output": 5}; !mapsEqual(r.Weights, want) {
-		t.Errorf("weights = %v, want %v", r.Weights, want)
+	if len(r.ModelWeights) == 0 || r.ModelWeights[0].Output <= 0 { // F-0776 crit. 7
+		t.Errorf("model weights = %+v", r.ModelWeights)
 	}
-	if len(r.Weeks) != 2 || r.Weeks[0].Week != "2026-W40" || r.Weeks[0].N != 3 || r.Weeks[0].Median != 200 || r.Weeks[0].Mean != 300 ||
+	if len(r.Weeks) != 2 || r.Weeks[0].Week != "2026-W40" || r.Weeks[0].N != 3 || r.Weeks[0].Median != 100 || r.Weeks[0].Mean != 250 ||
 		r.Weeks[1].Week != "2026-W42" || r.Weeks[1].N != 1 || r.Weeks[1].Median != 1000 {
-		t.Errorf("weeks = %+v, want W40 (n 3, median 200, mean 300) and W42 (n 1, 1000)", r.Weeks)
+		t.Errorf("weeks = %+v, want W40 (n 3, median 100, mean 250) and W42 (n 1, 1000)", r.Weeks)
 	}
 	if want := map[string]float64{"builder": 850, "critic": 30, "judge": 20, "main": 100, "other": 200, "unknown": 700}; !mapsEqual(r.Roles, want) {
 		t.Errorf("roles = %v, want %v", r.Roles, want)
@@ -455,7 +456,7 @@ func TestCostsReadTheErratumAnchor(t *testing.T) {
 		report: &cost.Report{ID: "F-0001", Counters: cost.Counters{Input: 40}, Messages: 2, Sessions: 1,
 			ByModel: map[string]cost.Counters{opus: tl, sonnet: dev}}}})
 	text, asResult, err := cost.EffortEdit(repoDir, "F-0001", true,
-		map[string]cost.Counters{"xhigh": tl, "medium": dev}, map[string][]string{opus: {"xhigh"}, sonnet: {"medium"}})
+		cost.FeatureEffort{ByEffort: map[string]cost.Counters{"xhigh": tl, "medium": dev}, ModelEfforts: map[string][]string{opus: {"xhigh"}, sonnet: {"medium"}}})
 	if err != nil || asResult {
 		t.Fatalf("EffortEdit: %v, asResult %v", err, asResult)
 	}

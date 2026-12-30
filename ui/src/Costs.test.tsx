@@ -31,6 +31,7 @@ vi.mock('./live', () => ({ useLiveVersion: () => live.version }))
 const zero = { input: 0, cache_creation: 0, cache_read: 0, output: 0 }
 const feat = (id: string, weighted: number, extra: Partial<CostFeature> = {}): CostFeature => ({
   id,
+  weighted_flat: weighted,
   title: `Feature ${id}`,
   level: 'padrão',
   state: 'implemented',
@@ -89,7 +90,6 @@ const marker: ProcessMarker = {
 const report = (extra: Partial<CostsReport> = {}): CostsReport => ({
   since: '2026-09-28',
   until: '2026-10-18',
-  weights: { input: 1, cache_creation: 1.25, cache_read: 0.1, output: 5 },
   mean: 475,
   median: 400,
   features: [
@@ -174,7 +174,6 @@ describe('Custos — topo e pesos (crit. 1)', () => {
     expect(within(top).getByText('Mediana por card').nextSibling).toHaveTextContent('400')
     expect(within(top).getByText('4 cards')).toBeInTheDocument()
     expect(screen.getByText(/4 de 6 entregue\(s\) no período com custo carimbado · 1 épico\(s\) fora/)).toBeInTheDocument()
-    expect(screen.getByText(/entrada 1 · escrita de cache 1,25 · leitura de cache 0,1 · saída 5/)).toBeInTheDocument()
     expect(api.fetchCosts).toHaveBeenCalledWith('')
     // No markdown "##" in prose: it wrapped mid-heading (TL, PR #68).
     expect(screen.getByText(/lido das seções Custo dos results; somente leitura\.$/)).toBeInTheDocument()
@@ -948,5 +947,40 @@ describe('Custos — ordem da página (F-0703)', () => {
     for (const name of ['Cards mais caros', 'Mediana por nível', 'Gasto por modelo']) {
       expect(screen.getByRole('list', { name })).toBeInTheDocument()
     }
+  })
+})
+
+describe('the weights by model (F-0776)', () => {
+  // F-0776 crit. 7, 9
+  it('lists each model with its own weights, and the one with no price on the old ones', async () => {
+    localStorage.setItem('cerne-lang', 'pt-BR')
+    api.fetchCosts.mockResolvedValue(
+      report({
+        roles_old_sum: true,
+        model_weights: [
+          { model: 'claude-sonnet-5-5', input: 0.5, cache_creation: 0.625, cache_creation_1h: 1, cache_read: 0.025, output: 2.5 },
+          { model: 'gpt-5', input: 1, cache_creation: 1.25, cache_read: 0.1, output: 5, old: true },
+        ],
+      }),
+    )
+    render(<Costs hash="#/costs" />)
+    const rows = within(await screen.findByRole('table', { name: 'Pesos por modelo', hidden: true })).getAllByRole('row', { hidden: true })
+    expect(rows.map((r) => Array.from(r.children, (c) => c.textContent))).toEqual([
+      ['Modelo', 'entrada', 'escrita de cache', 'escrita de cache de 1 h', 'leitura de cache', 'saída'],
+      ['claude-sonnet-5-5', '0,5', '0,625', '1', '0,025', '2,5'],
+      ['gpt-5 (pesos antigos: sem preço no catálogo)', '1', '1,25', '1,25', '0,1', '5'],
+    ])
+    // Both blocks drawn by role say it: the composition and the spend by week.
+    expect(screen.getAllByText(/Conta antiga/)).toHaveLength(2)
+  })
+})
+
+describe('a list in the old sum (F-0776)', () => {
+  // F-0776 crit. 6
+  it('says every number of the page is in the old sum', async () => {
+    localStorage.setItem('cerne-lang', 'pt-BR')
+    api.fetchCosts.mockResolvedValue(report({ old_sum: true }))
+    render(<Costs hash="#/costs" />)
+    expect(await screen.findByText(/todos os números daqui estão na conta antiga/)).toBeInTheDocument()
   })
 })

@@ -39,6 +39,7 @@ const detail = (extra: Partial<CostDetail> = {}) =>
     by_effort: {},
     weighted_by_role: { judge: 1000 },
     weighted_by_model: { 'claude-opus-5-5': 1000 },
+    weighted_by_type: { input: 100, cache_creation: 0, cache_read: 800, output: 100 },
     weighted_by_effort: { unknown: 1000 },
     gauntlet_share: 0.09,
     has_gauntlet: true,
@@ -78,11 +79,10 @@ const detail = (extra: Partial<CostDetail> = {}) =>
     ...extra,
   }) as unknown as CostDetail
 
-const list = (weights: unknown = { input: 1, cache_creation: 1.25, cache_read: 0.1, output: 5 }, extra: object = {}) =>
+const list = (extra: object = {}) =>
   ({
     since: '2026-09-28',
     until: '2026-10-18',
-    weights,
     min_sample: 3,
     features: ['F-0001', 'F-0002', 'F-0003', 'F-0004'].map((id, i) => ({ id, level: 'padrão', weighted: [1000, 100, 200, 300][i] })),
     ...extra,
@@ -162,7 +162,7 @@ describe('Custos — a página de um card (F-0704)', () => {
     expect(screen.getByText('Carregando a comparação com o nível…')).toBeInTheDocument()
     expect(bars('Tempo de agente por atividade')).toHaveLength(2)
     expect(indicator('Custo ponderado')).toEqual(['1 mil'])
-    expect(within(block('Em que tipo de token')).getByText('Carregando os pesos…')).toBeInTheDocument()
+    expect(bars('Em que tipo de token')).toHaveLength(4) // F-0776: the card brings its own cost by type
   })
 
   // F-0704 crit. 5
@@ -170,7 +170,7 @@ describe('Custos — a página de um card (F-0704)', () => {
     api.fetchCosts.mockRejectedValue(new Error('boom'))
     await open()
     expect(await screen.findByText(/A comparação com o nível não carregou: boom/)).toBeInTheDocument()
-    expect(within(block('Em que tipo de token')).getByText(/Sem os pesos/)).toBeInTheDocument()
+    expect(bars('Em que tipo de token')).toHaveLength(4)
     expect(indicator('Custo ponderado')).toEqual(['1 mil'])
   })
 
@@ -201,7 +201,32 @@ describe('Custos — a página de um card (F-0704)', () => {
     api.fetchCosts.mockResolvedValue({} as CostsReport)
     await open()
     expect(await screen.findByText(/A comparação com o nível não carregou/)).toBeInTheDocument()
-    expect(within(block('Em que tipo de token')).getByText(/Sem os pesos/)).toBeInTheDocument()
+    expect(bars('Em que tipo de token')).toHaveLength(4)
+  })
+
+  // F-0776 crit. 7
+  it('um servidor mais antigo, sem o custo por tipo nem os pesos, não derruba a página', async () => {
+    await open(detail({ weighted_by_type: undefined }))
+    expect(within(block('Em que tipo de token')).getByText(/não mandou o custo por tipo/)).toBeInTheDocument()
+    expect(screen.queryByRole('table', { name: 'Pesos por modelo', hidden: true })).toBeNull()
+  })
+
+  // F-0776 crit. 6, 7
+  it('os pesos por modelo do card, e a parte em conta antiga dividida pelo próprio total', async () => {
+    await open(
+      detail({
+        old_sum: ['roles', 'unattributed'],
+        weighted_by_role: { judge: 2000, builder: 2000 },
+        by_role: { judge: tokens, builder: tokens },
+        model_weights: [{ model: 'claude-opus-5-5', input: 1, cache_creation: 1.25, cache_creation_1h: 2, cache_read: 0.05, output: 5 }],
+      }),
+    )
+    const weights = within(screen.getByRole('table', { name: 'Pesos por modelo', hidden: true })).getAllByRole('row', { hidden: true })
+    expect(Array.from(weights[1].children, (c) => c.textContent)).toEqual(['claude-opus-5-5', '1', '1,25', '2', '0,05', '5'])
+    expect(within(block('Por papel')).getByText(/Conta antiga/)).toBeInTheDocument()
+    const rows = within(screen.getByRole('table', { name: 'Por papel', hidden: true })).getAllByRole('row', { hidden: true })
+    expect(text(rows[1])).toContain('50%')
+    expect(text(rows.at(-1)!)).toContain('4.000')
   })
 
   // F-0704 crit. 5
@@ -209,9 +234,9 @@ describe('Custos — a página de um card (F-0704)', () => {
     await open(detail({ level: '' }))
     expect(await screen.findByText('Este card não tem nível: não há com quem comparar.')).toBeInTheDocument()
     expect(await screen.findByRole('list', { name: 'Em que tipo de token' })).toBeInTheDocument()
-    expect(api.fetchCosts).toHaveBeenCalledWith('level=unknown')
+    await waitFor(() => expect(api.fetchCosts).toHaveBeenCalledWith('level=unknown'))
     cleanup()
-    api.fetchCosts.mockResolvedValue(list(undefined, { min_sample: 8 }))
+    api.fetchCosts.mockResolvedValue(list({ min_sample: 8 }))
     await open()
     expect(await screen.findByText('Só 4 cards de nível padrão no período; a comparação pede pelo menos 8.')).toBeInTheDocument()
     expect(screen.queryByRole('img', { name: /Custo de/ })).toBeNull()
@@ -378,5 +403,38 @@ describe('Custos — o que ficou fora do custo do card (F-0705)', () => {
     await open(withLoose())
     const row = within(block('Subagentes, não atribuído e provedores')).getByText(/^Não atribuído/).parentElement!
     expect(text(row.querySelector('dd')!)).toContain('Ponderado 60,2 mi · entrada 500 · escrita de cache 0 · leitura de cache 12.000 · saída 40')
+  })
+})
+
+describe('the card against a level in the old sum (F-0776)', () => {
+  const ids = ['F-0001', 'F-0002', 'F-0003', 'F-0004']
+  const level = (weighted: number[], extra: object = {}, flat?: number[]) =>
+    list({ features: ids.map((id, i) => ({ id, level: 'padrão', weighted: weighted[i], weighted_flat: flat?.[i] })), ...extra })
+
+  // F-0776 crit. 6: a card outside the list's period is compared by its flat total
+  it('a list in the old sum compares the card by its flat total, and says so', async () => {
+    api.fetchCosts.mockResolvedValue(level([1000, 1000, 1000, 1000], { old_sum: true }, [1000, 1000, 1000, 1000]))
+    await open(detail({ id: 'F-0009', weighted_flat: 4000 }))
+    await screen.findByRole('img', { name: /Custo de 4 cards/ })
+    expect(indicator('Custo ponderado')).toEqual(['1 mil', '4× a mediana do nível · conta antiga'])
+    expect(screen.getByText(/Comparação na conta antiga/)).toBeInTheDocument()
+  })
+
+  // F-0776 crit. 6
+  it('a flat card puts a priced level in the flat sum too, and says its own total is old', async () => {
+    api.fetchCosts.mockResolvedValue(level([100, 100, 100, 100], {}, [500, 500, 500, 500]))
+    await open(detail({ old_total: true, weighted_flat: 1000 }))
+    await screen.findByRole('img', { name: /Custo de 4 cards/ })
+    expect(indicator('Custo ponderado')).toEqual(['1 mil', '2× a mediana do nível'])
+    expect(screen.getByText(/Comparação na conta antiga/)).toBeInTheDocument()
+    expect(screen.getAllByText(/Nem todo token deste card está dividido por modelo/)).toHaveLength(1)
+  })
+
+  // F-0776 crit. 6
+  it('marks the left-out figure and the Gauntlet share when they are flat beside a priced total', async () => {
+    await open(detail({ old_sum: ['roles', 'unattributed'], weighted_unattributed: 500 }))
+    // a short mark: the whole sentence made the row of indicators wrap
+    expect(indicator('Fração do Gauntlet').join(' ')).toMatch(/ · conta antiga$/)
+    expect(document.querySelector('.costs-outside')!.textContent).toContain('500 (conta antiga)')
   })
 })

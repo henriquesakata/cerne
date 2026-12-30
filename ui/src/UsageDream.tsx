@@ -13,7 +13,13 @@ export default function DreamBlock({ dream }: { dream: DreamReport | null | unde
   const m = t.usage.dream
   const kind = (k: string) => (t.dream.kind as Record<string, string>)[k] ?? k
   const cost = (c: DreamPass['cost']) => {
-    if (c.state === 'measured') return fmtTok(c.weighted, lang)
+    if (c.state === 'measured')
+      return (
+        <span title={c.old_sum ? t.costs.oldSum : undefined}>
+          {fmtTok(c.weighted, lang)}
+          {c.old_sum && '*'}
+        </span>
+      )
     if (c.state === 'unmeasured') return <span className="muted">{c.reason ? m.unmeasuredWhy(c.reason) : m.unmeasured}</span>
     const on = c.on ?? ''
     return (
@@ -32,6 +38,10 @@ export default function DreamBlock({ dream }: { dream: DreamReport | null | unde
             {dream.per_accepted === null ? m.perAcceptedNone : m.perAccepted(fmtTok(dream.per_accepted, lang))}
             {dream.cost_left_out > 0 && <span className="muted"> · {m.leftOut(dream.cost_left_out)}</span>}
           </p>
+          {(dream.cost_old_sum || dream.passes.some((p) => p.cost.old_sum)) && <p className="muted">* {t.costs.oldSum}</p>}
+          {dream.models_without_weights?.map((model) => (
+            <p key={model} className="muted">{`${model} (${t.costs.noPrice})`}</p>
+          ))}
           <div className="usage-scroll">
             <table className="manage-table" aria-label={m.passes}>
               <thead>

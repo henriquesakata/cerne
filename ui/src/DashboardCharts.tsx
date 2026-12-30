@@ -191,6 +191,7 @@ export function DashboardGraphs({ rep }: { rep: DashboardReport }) {
   if (blocks.length === 0) return <p className="muted dash-empty">{rep.cards ? t.dashboard.charts.emptyCards : t.dashboard.charts.emptyBase}</p>
   return (
     <div className="dash-process dash-charts" ref={box}>
+      {rep.cards?.old_sum && <p className="muted">{t.dashboard.charts.oldNote}</p>}
       <div className="dash-grid">{blocks.filter((b) => b.props.span !== SMALL)}</div>
       {small.length > 0 && <div className="dash-small">{small}</div>}
     </div>
@@ -279,7 +280,7 @@ function useCardBlocks(rep: DashboardReport) {
                 .reverse()
                 .map((m) => (
                   <li key={m.id}>
-                    <a href={`#/costs?marker=${encodeURIComponent(m.id)}`}>{`${m.id} · ${m.title} · ${day(m.at)} · ${effect(m)}`}</a>
+                    <a href={`#/costs?marker=${encodeURIComponent(m.id)}`}>{`${m.id} · ${m.title} · ${day(m.at)} · ${effect(m)}${m.old_sum ? ` · ${t.costs.oldSumShort}` : ''}`}</a>
                   </li>
                 ))}
             </ul>
@@ -292,7 +293,7 @@ function useCardBlocks(rep: DashboardReport) {
         </Block>
       ),
       drawable(c.spend) && (
-        <Block key="spend" title={d.spend} href="#/costs" span="dash-span-half" note={d.spendNote}>
+        <Block key="spend" title={d.spend} href="#/costs" span="dash-span-half" note={[c.spend_old_sum ? d.spendOldNote : d.spendNote, c.unpriced && d.unpricedNote].filter(Boolean).join(' ')}>
           {draw(d.spend, c.spend, { parts: DASH_ROLES, name: (p) => d.roles[p] ?? p, seg: (p) => DASH_SEG[p] ?? 'costs-seg-unknown' })}
         </Block>
       ),
@@ -402,7 +403,7 @@ function useBaseBlocks(rep: DashboardReport) {
         })),
       ),
       drawable(b.work_spend) && (
-        <Block key="workspend" title={d.workSpend} href="#/costs?view=work" span={SMALL}>
+        <Block key="workspend" title={d.workSpend} href="#/costs?view=work" span={SMALL} note={[b.old_sum_works && t.costs.works.oldSum(b.old_sum_works), b.unpriced && d.unpricedNote].filter(Boolean).join(' ') || undefined}>
           {draw(d.workSpend, b.work_spend, { whole: 'costs-seg-1', width: 360, marks: b.changes })}
         </Block>
       ),
