@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"io"
 	"slices"
+	"strings"
 
 	"github.com/henriquesakata/cerne/internal/app"
 	"github.com/henriquesakata/cerne/internal/domain"
@@ -58,17 +59,22 @@ func checkImpedimentsEnd(w io.Writer, ctx projCtx, id string, n, hard int) error
 	return fmt.Errorf("%w: %s has %d (%d hard)", errCheckImpediments, id, n, hard)
 }
 
-// addBugSteps puts under each candidate bug of the queue the step cerne next
-// <id> gives, in place of the group's.
-func addBugSteps(ctx projCtx, q *nextJSON) {
+// addCardSteps puts under each candidate of the queue whose step is not the
+// group's the one cerne next <id> gives: a bug the check decides (F-0789), a
+// task its parent decides (F-0804).
+func addCardSteps(ctx projCtx, q *nextJSON) {
 	i := slices.IndexFunc(q.Groups, func(g nextGroupJSON) bool { return g.Queue == "candidates" })
-	if i < 0 || !app.BugCheckOn(ctx.projDir) {
+	if i < 0 {
 		return
 	}
-	marked := false
+	bugCheck, marked := app.BugCheckOn(ctx.projDir), false
 	for j, f := range q.Groups[i].Features {
+		task := strings.HasPrefix(f.ID, "T-")
+		if !task && !bugCheck {
+			continue
+		}
 		st, err := cardNextStep(ctx, f.ID)
-		if err != nil || !st.BugApproval {
+		if err != nil || (!task && !st.BugApproval) {
 			continue // fail open: the group's line stands
 		}
 		q.Groups[i].Features[j].Next, marked = st, true

@@ -321,7 +321,7 @@ func runNext(cmd *cobra.Command, dir string, asJSON, all bool) error {
 	}
 
 	addPRStates(cmd, &q, prStates)
-	addBugSteps(ctx, &q)
+	addCardSteps(ctx, &q)
 
 	// Epics ready to close (F-0214): in_development with every child concluded
 	// or dead (implemented/done/rejected/superseded) and no criterion open — the result is likely

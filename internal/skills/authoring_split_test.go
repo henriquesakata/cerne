@@ -131,6 +131,9 @@ func TestSkillMdKeepsTheRules(t *testing.T) {
 // `cerne feature complete` itself; F-0418's bar forms follow the project's
 // documentation language instead of being pt-BR only.
 var rewritten = []string{
+	// F-0804: a task may be born under a candidate parent, as a candidate.
+	"Decompose it with `cerne task new",
+	"`--parent` on a task must name a committed feature/epic",
 	// F-0778: a delivered card comes summarised, not as its result.
 	"`cerne show` prints the document of its stage — the spec, the plan in development, the result once",
 	// F-0788: the hand-written template shows the critic line with the minors.
@@ -224,6 +227,8 @@ var rewritten = []string{
 	// F-0803: the plan keeps three optional sections, and the critic reads no order.
 	"- **An amendment goes into the text, never appended (F-0338).** When a criterion of an approved spec",
 	"cerne scaffolds `plan.md` from a canonical template when you **approve** a feature (the same one `ce",
+	"The result **closes the loop**: the spec sets the acceptance criteria, the plan defines done",
+	"- **builders** implement the plan TDD",
 	"A plan is the bridge from an approved spec to code: it says **how** to build, never re-stating **wha",
 	"**Right-size it:** a trivial change is a single task, and sections that don't apply collapse to one ",
 	"Point at the spec; don't duplicate it.",

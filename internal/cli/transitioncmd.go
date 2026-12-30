@@ -616,6 +616,16 @@ func printCheckNext(w io.Writer, ctx projCtx, id string) {
 	if printBugCheckNext(w, ctx, id) {
 		return
 	}
+	if f, err := store.LoadFeature(ctx.repoDir, id); err == nil {
+		if way := app.ClosedParentWay(ctx.repoDir, f); way != "" {
+			fmt.Fprintf(w, "Next: %s.\n", way)
+			return
+		}
+		if parent := app.ApprovalCarrier(ctx.repoDir, f); parent != "" {
+			fmt.Fprintf(w, "%s is approved along with %s.\n", id, parent)
+			id = parent
+		}
+	}
 	if app.CheckHumanGate(ctx.cfg.Gates.ApproveGate()) != nil {
 		fmt.Fprintf(w, "Next: ask a human to run 'cerne feature approve %s'.\n", id)
 		if hooks.Unattended() {
@@ -712,6 +722,11 @@ func printNewCardNextStep(w io.Writer, ctx projCtx, f store.Feature, seeded bool
 	accepts := ""
 	if ctx.cfg.Gates.GauntletEnabled() {
 		accepts = fmt.Sprintf(" (approving accepts the `%s:` line you proposed)", doclang.Display(doclang.BarLabel, store.DocsLanguage(ctx.repoDir)))
+	}
+	if parent := app.ApprovalCarrier(ctx.repoDir, f); parent != "" { // F-0804: never the task alone
+		fmt.Fprintf(w, "  - human approve: ask a human to run 'cerne feature approve %s', which approves %s along%s once its check passes (an open clarification leaves it behind: get it answered first), and stop — an agent does not approve its own spec and does not implement an unapproved task\n", parent, f.ID, accepts)
+		fmt.Fprintln(w, waitStep(parent, domain.StateApproved))
+		return
 	}
 	printApprovalAsk(w, ctx, f, accepts)
 }

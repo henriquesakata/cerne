@@ -208,15 +208,15 @@ func newPendingPromoteCmd(dir *string) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "promote <id>...",
 		Short: "Turn one or more open pendings into the feature or task that pays them (open -> promoted)",
-		Long: "Creates a feature (candidate) or a task (under the origin, which must be past candidacy) that pays " +
-			"the given pendings, linked both ways: the generated spec opens with '**Origem:**' citing each " +
+		Long: "Creates a feature (candidate) or a task (under the origin: born approved, or a candidate approved " +
+			"along with a candidate origin) that pays the given pendings, linked both ways: the generated spec opens with '**Origem:**' citing each " +
 			"[[P-NNNN]] and its origin, and each pending records promoted_to. One pending: the entity inherits its " +
 			"title, tags and context. Several (--title required, feature only when the origins differ): one " +
 			"entity with a section per pending, the union of their tags and the origins' common module (or " +
 			"--module). Every pending is checked before anything is created. From then on each follows the " +
 			"entity: its accept resolves them, a reject reopens them, a 'supersede' moves them to the successor, " +
-			"and its complete refuses a result that does not cite them. The new entity enters the regular funnel " +
-			"with its own human gates.",
+			"and its complete refuses a result that does not cite them. A feature enters the regular funnel with " +
+			"its own human gates; a task is under its origin's.",
 		Args: cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx, err := resolveProject(*dir)

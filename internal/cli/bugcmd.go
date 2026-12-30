@@ -46,7 +46,8 @@ func newBugNewCmd(dir *string) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "new [title]",
 		Short: "Report a bug; born approved when a human asked for it",
-		Long: "Creates a bug report (B-): a lightweight correction card with a three-section spec (Context, " +
+		Long: "Use it when something that exists fails, does not do what was promised, or does what nobody would ask for on purpose. " +
+			"Creates a bug report (B-): a lightweight correction card with a three-section spec (Context, " +
 			"Steps to reproduce, Expected × actual) and the regression-test bar already filled. When the origin " +
 			"is a human — you at a terminal, or an agent relaying their words with --on-behalf — the card is " +
 			"born approved: start it right away. A bug an agent found by itself (no --on-behalf) is born " +
