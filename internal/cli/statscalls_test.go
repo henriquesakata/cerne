@@ -83,6 +83,25 @@ func TestStatsCalls(t *testing.T) {
 	}
 }
 
+// F-0805 crit. 5: what got worse is read from the whole log, so a period with
+// no call still shows it.
+func TestStatsCallsWorseOutsideThePeriod(t *testing.T) {
+	projDir, _, repoDir := setupProject(t)
+	for version, own := range map[string]int64{"0.24.1": 400, "0.25.0": 600} {
+		for i := range 50 {
+			cpu := own / 4
+			app.RecordCall(filepath.Dir(repoDir), app.CallRecord{TS: time.Now().Add(-30*24*time.Hour + time.Duration(i)*time.Second), Command: "push",
+				Actor: "agent", OK: true, Version: version, Millis: own, Measures: &telemetry.Measures{CPUMs: &cpu}})
+		}
+	}
+	out := mustCerne(t, "stats", "--calls", "--since", "7d", "--dir", projDir)
+	for _, want := range []string{"push: median own 400ms -> 600ms", "No agent calls logged in this period"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("text lacks %q:\n%s", want, out)
+		}
+	}
+}
+
 // F-0805 crit. 4: an empty log says so and prints no table.
 func TestStatsCallsNoLog(t *testing.T) {
 	projDir, _, _ := setupProject(t)

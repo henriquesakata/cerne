@@ -174,7 +174,7 @@ func TestCallSpeedHookTarget(t *testing.T) {
 
 // F-0805 crit. 4: the calls that were not needed are the ones with no effect,
 // and the reads of one session that start under 0.5 s after the previous one
-// ended: a group of n saves n-1.
+// ended: a group of n saves n-1. Reads side by side are not in a row.
 func TestCallSpeedNotNeeded(t *testing.T) {
 	l := newSpeedLog(t)
 	at := speedNow.Add(-24 * time.Hour)
@@ -186,6 +186,7 @@ func TestCallSpeedNotNeeded(t *testing.T) {
 	read("note show", "a", 10*s+700*m, 300*m) // starts 0.4 s after: same group
 	read("show", "a", 11*s+300*m, 300*m)      // 0.3 s: same group
 	read("show", "a", 12*s+100*m, 300*m)      // 0.5 s: a new group
+	read("show", "a", 12*s+200*m, 300*m)      // started while the one before ran
 	read("show", "b", 12*s+200*m, 300*m)      // another session
 	read("show", "", 12*s+300*m, 300*m)       // no session: not grouped
 	read("show", "", 12*s+400*m, 300*m)

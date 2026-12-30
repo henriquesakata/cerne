@@ -72,14 +72,17 @@ var compareText = map[string]string{"worse": "worse", "same": "no worse", "few":
 
 func renderCallStats(out io.Writer, st app.CallTimes) {
 	fmt.Fprintln(out, "Where the agents wait on cerne — this machine's logs, agent calls only")
-	if len(st.Commands) == 0 && len(st.Hooks) == 0 {
-		fmt.Fprintln(out, "\nNo agent calls logged in this period.")
-		return
-	}
 	if st.Version != "" {
 		fmt.Fprintln(out, "Release in use: "+st.Version)
 	}
-	renderWorse(out, st)
+	empty := len(st.Commands) == 0 && len(st.Hooks) == 0
+	if !empty || len(st.Worse) > 0 { // read from the whole log, whatever the period
+		renderWorse(out, st)
+	}
+	if empty {
+		fmt.Fprintln(out, "\nNo agent calls logged in this period.")
+		return
+	}
 	renderOffTarget(out, st)
 	renderNotNeeded(out, st)
 	renderCallRows(out, st)
@@ -174,7 +177,7 @@ func renderCallRows(out io.Writer, st app.CallTimes) {
 		fmt.Fprintf(out, "%d call(s) logged by an older cerne have a duration and nothing on where it went: OWN, GIT, NET, LOCK and INDEX leave them out.\n", st.Unmeasured)
 	}
 	if len(st.Hooks) > 0 {
-		fmt.Fprintln(out, "A hook run under 1.0s that handed over nothing is not logged, so it is not counted.")
+		fmt.Fprintln(out, "A hook run under 1.0s that handed over nothing is not logged: a hook's median and its share of calls over 1.0s read higher than they are.")
 	}
 }
 

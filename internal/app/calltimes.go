@@ -328,7 +328,8 @@ func noEffectCalls(period []*CallRecord) []CallCount {
 
 // readsInARow counts the show and note show calls of a session that started
 // under 0.5 s after the previous one ended: one call would have done them
-// (Q-0040's method). TS is a call's end.
+// (Q-0040's method). Calls side by side are no wait one after the other. TS is
+// a call's end.
 func readsInARow(period []*CallRecord) int {
 	ends := map[string][]*CallRecord{}
 	for _, c := range period {
@@ -341,7 +342,7 @@ func readsInARow(period []*CallRecord) int {
 		sort.Slice(calls, func(i, j int) bool { return calls[i].TS.Before(calls[j].TS) })
 		for i := 1; i < len(calls); i++ {
 			start := calls[i].TS.Add(-time.Duration(calls[i].Millis) * time.Millisecond)
-			if start.Sub(calls[i-1].TS) < inARowGap {
+			if gap := start.Sub(calls[i-1].TS); gap >= 0 && gap < inARowGap {
 				saved++
 			}
 		}
