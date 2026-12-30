@@ -130,3 +130,18 @@ func TestAWriteLeavesWhatOthersPushedToThePull(t *testing.T) {
 		t.Errorf("the other machine's text was brought in: %q", got)
 	}
 }
+
+// F-0805 crit. 10: a copy sent with --file is no longer an unsent edit.
+func TestAWriteFromTheLocalCopyLeavesNothingToSend(t *testing.T) {
+	projDir, _, _ := measuredProject(t)
+	id := newFeature(t, projDir, "Feature A", 1)
+	m, _ := filepath.Glob(filepath.Join(projDir, ".docs", "current", "features", id+"-*", "spec.md"))
+	if len(m) != 1 {
+		t.Fatalf("local spec: %v", m)
+	}
+	mustWrite(t, m[0], realDoc(id, "Escrito na cópia."))
+	mustCerne(t, "feature", "spec", id, "--file", m[0])
+	if out := mustCerne(t, "push"); !strings.Contains(out, "Nothing to send") {
+		t.Errorf("the copy still reads as unsent: %s", out)
+	}
+}
