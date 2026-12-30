@@ -41,8 +41,28 @@ func TestProcessCoverageNeverDividesTwoSums(t *testing.T) {
 	for i := range ss {
 		ss[i].Unattributed = ss[i].Raw
 	}
-	s := side(ss, time.Time{}, time.Time{}, "", true, at(200))
+	s := side(ss, time.Time{}, time.Time{}, "", true, false, at(200))
 	if !s.UnattributedOldSum || s.Coverage != 0.5 || s.Median*2 != s.UnattributedMedian {
 		t.Fatalf("side = %+v", s)
+	}
+}
+
+// F-0776 crit. 6, 8: the unattributed median and the coverage of a change use
+// one sum on both sides: one delivery of either side with no split of its
+// unattributed tokens puts both sides in the flat one.
+func TestProcessCoverageUsesOneSumOnBothSides(t *testing.T) {
+	m := marker("D-0001", at(40))
+	before, after := priced(spread(1000, 10, at(20))), priced(spread(1000, 10, at(41)))
+	for i := range before {
+		before[i].Unattributed = before[i].Raw
+		v := oldSum(before[i].Raw) / 2
+		before[i].UnattributedPriced = &v
+	}
+	for i := range after {
+		after[i].Unattributed = after[i].Raw
+	}
+	got := ComputeProcess(append(before, after...), []Marker{m}, at(200)).Markers[0]
+	if !got.Before.UnattributedOldSum || !got.After.UnattributedOldSum || got.Before.Coverage != 0.5 || got.After.Coverage != 0.5 {
+		t.Fatalf("before %+v\nafter %+v", got.Before, got.After)
 	}
 }

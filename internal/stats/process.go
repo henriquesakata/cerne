@@ -235,7 +235,7 @@ func ComputeProcess(samples []ProcessSample, markers []Marker, now time.Time) Pr
 	priced := perModel(sampled(ss))
 	r := ProcessReport{Weeks: weeks(ss, priced), OldSum: !priced, Markers: make([]MarkerReport, 0, len(ms)), MinSample: minSample, GuardLevel: guardLevel}
 	r.Rework = computeRework(ss, now)
-	all := side(ss, time.Time{}, time.Time{}, "", false, now)
+	all := side(ss, time.Time{}, time.Time{}, "", false, false, now)
 	r.ExcludedNoCost, r.ExcludedEpic, r.ExcludedNoGauntlet = all.ExcludedNoCost, all.ExcludedEpic, all.ExcludedNoGauntlet
 	if all.N == 0 {
 		r.Reason = "no feature with a stamped cost — depends on F-0309 (cerne cost <id> --stamp)"
@@ -251,7 +251,8 @@ func ComputeProcess(samples []ProcessSample, markers []Marker, now time.Time) Pr
 		}
 		before, after := between(ss, from, m.At), between(ss, m.At, to)
 		priced := perModel(sampled(before)) && perModel(sampled(after)) // one sum for both sides (F-0776)
-		mr := MarkerReport{Marker: m, OldSum: !priced, Before: side(before, from, m.At, cutBefore, priced, now), After: side(after, m.At, to, cutAfter, priced, now)}
+		split := priced && unattributedPerModel(sampled(before)) && unattributedPerModel(sampled(after))
+		mr := MarkerReport{Marker: m, OldSum: !priced, Before: side(before, from, m.At, cutBefore, priced, split, now), After: side(after, m.At, to, cutAfter, priced, split, now)}
 		judge(&mr, sampled(before), sampled(after), now)
 		r.Markers = append(r.Markers, mr)
 	}
@@ -515,7 +516,7 @@ func wilson(p float64, n int, z float64) (lo, hi float64) {
 
 // side summarizes one window's deliveries: counts over all, statistics over
 // the sampled ones.
-func side(all []ProcessSample, from, to time.Time, cutBy string, priced bool, now time.Time) Side {
+func side(all []ProcessSample, from, to time.Time, cutBy string, priced, split bool, now time.Time) Side {
 	ss := sampled(all)
 	s := Side{From: from, To: to, CutBy: cutBy, Delivered: len(all), N: len(ss)}
 	for _, x := range all {
@@ -538,7 +539,7 @@ func side(all []ProcessSample, from, to time.Time, cutBy string, priced bool, no
 		}
 	}
 	s.RawMedian = Raw{Median(raw[0]), Median(raw[1]), Median(raw[2]), Median(raw[3])}
-	s.coverage(ss, priced)
+	s.coverage(ss, priced, split)
 	r := returns(ss)
 	s.WithGauntlet, s.ReturnedShare, s.ExcludedNoGauntlet = len(r), mean(r), len(ss)-len(r)
 	// A delivery under 28 days old has not had time to reveal its defect: the
@@ -629,10 +630,15 @@ func costs(ss []ProcessSample, priced bool) []float64 {
 	return out
 }
 
+// unattributedPerModel reports whether every delivery of ss has its
+// unattributed tokens summed by the models' weights.
+func unattributedPerModel(ss []ProcessSample) bool {
+	return !slices.ContainsFunc(ss, func(s ProcessSample) bool { return s.UnattributedPriced == nil })
+}
+
 // coverage fills the side's unattributed median and coverage. Bound and
 // unattributed are divided, so both use one sum (F-0776).
-func (s *Side) coverage(ss []ProcessSample, priced bool) {
-	split := priced && !slices.ContainsFunc(ss, func(x ProcessSample) bool { return x.UnattributedPriced == nil })
+func (s *Side) coverage(ss []ProcessSample, priced, split bool) {
 	s.UnattributedOldSum = priced && !split
 	un := make([]float64, len(ss))
 	for i, x := range ss {
