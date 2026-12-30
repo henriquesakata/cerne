@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -197,11 +198,33 @@ func addRequest(repoDir string, r queued) (string, error) {
 			return q.Code, nil
 		}
 	}
+	if err := skipWaits(all, r); err != nil {
+		return "", err
+	}
 	b := make([]byte, 4)
 	rand.Read(b) // never fails per crypto/rand docs
 	r.Code = "q-" + hex.EncodeToString(b)
 	r.file = filepath.Join(queueDir(repoDir), fmt.Sprintf("%012d-%s.json", seq+1, r.Code))
 	return r.Code, saveRequest(r)
+}
+
+// skipWaits refuses a skip of a card another request already skips: applied, it
+// would only be set aside as done, a warning nobody needs.
+func skipWaits(all []queued, r queued) error {
+	if r.Kind != queuedSkip {
+		return nil
+	}
+	for _, q := range all {
+		if q.Kind != queuedSkip || q.Aside != "" {
+			continue
+		}
+		for _, id := range r.IDs {
+			if slices.Contains(q.IDs, id) {
+				return fmt.Errorf("%w: %s (%s, 'cerne queue' shows it)", ErrSkipQueued, id, q.Code)
+			}
+		}
+	}
+	return nil
 }
 
 // EnqueueWorkLog checks an entry of the work log as AppendWorkLog does, on the

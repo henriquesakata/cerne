@@ -334,3 +334,18 @@ func TestQueuedEntryCountsAsWritten(t *testing.T) {
 		t.Fatalf("a set aside entry counted:\n%s", out)
 	}
 }
+
+// F-0806 crit. 6: the second skip is refused at once, with the code that waits.
+func TestSecondLearningsSkipIsRefused(t *testing.T) {
+	projDir, _, repoDir := queueProject(t)
+	seedResultFeatures(t, repoDir, domain.StateImplemented)
+	writeDoc(t, repoDir, "F-0001", "result.md", realDoc("F-0001", learnBody))
+	commitBackend(t, repoDir)
+	holdQueueProcess(t, nil)
+	mustCerne(t, "feature", "learnings", "--skip", "F-0001", "--reason", "one", "--dir", projDir)
+	code := waitingIn(t, repoDir)[0].Code
+	_, err := execCerne(t, "feature", "learnings", "--skip", "F-0001", "--reason", "two", "--dir", projDir)
+	if !errors.Is(err, app.ErrAlreadyTriaged) || !strings.Contains(err.Error(), code) || len(waitingIn(t, repoDir)) != 1 {
+		t.Fatalf("err = %v, queue = %+v", err, waitingIn(t, repoDir))
+	}
+}

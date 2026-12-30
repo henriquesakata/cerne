@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -34,6 +35,9 @@ func queueWrite(cmd *cobra.Command, dir, what string, enqueue func(projCtx) (str
 		return false, nil
 	}
 	code, err := enqueue(ctx)
+	if errors.Is(err, app.ErrSkipQueued) {
+		return true, err // the queue itself confirms this one
+	}
 	if err != nil {
 		return false, nil
 	}
