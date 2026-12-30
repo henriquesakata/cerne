@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useRef, useState } from 'react'
-import { decideDream, dreamRef, fetchDreamDecided, type DreamCard, type DreamDecision, type DreamProposal } from './api'
+import { decideDream, dreamRef, fetchDreamDecided, fetchDreamDue, type DreamCard, type DreamDecision, type DreamProposal } from './api'
 import { localIds } from './baseIds'
 import { useDreamQueue } from './dreamQueue'
 import { DREAMING, entityHref } from './entityRoute'
@@ -106,6 +106,7 @@ export default function Dreaming({ hash }: { hash: string }) {
   const ask = asked[ref]
   const busy = !!ask && ask.error === undefined
   const wantsPast = !!tab || (!!ref && !!load?.data && !decided && !busy && !open.some((o) => dreamRef(o) === ref))
+  const due = useLiveLoad(fetchDreamDue).data ?? 0 // unread: nothing is said
   const history = useLiveLoad(wantsPast ? fetchDreamDecided : noneDecided, [wantsPast])
 
   if (!load) return null
@@ -214,6 +215,7 @@ export default function Dreaming({ hash }: { hash: string }) {
         <LoadNotice load={load} />
         <h1 ref={title} tabIndex={-1}>{t.dream.screen}</h1>
         <p>{t.dream.intro}</p>
+        {due > 0 && <p>{t.dream.notesDue(due)} <span className="dreaming-due"><code>cerne dream --notes --due</code>.</span></p>}
         {load.data.lessons_due?.map((d) => <p key={d.component}>{t.dream.lessonsDue(d.component, d.cards)} <code>cerne dream --lessons {d.component}</code>.</p>)}
       </header>
       <section className="dreaming-list" aria-label={t.dream.listLabel[state](shown.length)}>

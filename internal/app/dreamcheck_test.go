@@ -99,7 +99,7 @@ func checkAnswer(t *testing.T, over map[string]any) string {
 func checkQueued(t *testing.T) (repo, proj, cache string) {
 	t.Helper()
 	repo, proj, cache, pass := checkFixture(t)
-	got, err := IngestDreamNotes(repo, proj, pass, 1, rawNotes(t, checkAnswer(t, nil)), DreamRun{}, time.Now())
+	got, err := IngestDreamNotes(repo, proj, pass, []int{1}, rawNotes(t, checkAnswer(t, nil)), DreamRun{}, time.Now())
 	if err != nil || len(got.Queued) != 1 {
 		t.Fatalf("%+v %v", got, err)
 	}
@@ -388,7 +388,7 @@ func TestAcceptDream_WaitsForTheCard(t *testing.T) {
 	other := checkAnswer(t, map[string]any{"title": "Check the server import", "rule": "cmd/ does not import the server.", "proof": []any{map[string]any{"note": "N-0001", "text": checkOther}}})
 	answer := `[` + strings.Trim(checkAnswer(t, nil), "[]") + `,` + strings.Trim(other, "[]") +
 		`,{"kind":"retire","target":"N-0001","why":"in-code","proof":[{"file":"cmd/a.go","text":"package cmd\n// every file has one"}],"reason":"r"}]`
-	got, err := IngestDreamNotes(repo, proj, pass, 1, rawNotes(t, answer), DreamRun{}, time.Now())
+	got, err := IngestDreamNotes(repo, proj, pass, []int{1}, rawNotes(t, answer), DreamRun{}, time.Now())
 	if err != nil || len(got.Queued) != 3 {
 		t.Fatalf("%+v %v", got, err)
 	}
@@ -542,7 +542,7 @@ func TestDreamCheck_AnUnreadCardHolds(t *testing.T) {
 	} {
 		repo, proj, cache, pass := checkFixture(t)
 		other := checkAnswer(t, map[string]any{"title": "Check the server import", "rule": "cmd/ does not import the server.", "proof": []any{map[string]any{"note": "N-0001", "text": checkOther}}})
-		if _, err := IngestDreamNotes(repo, proj, pass, 1, rawNotes(t, `[`+strings.Trim(checkAnswer(t, nil), "[]")+`,`+strings.Trim(other, "[]")+`]`), DreamRun{}, time.Now()); err != nil {
+		if _, err := IngestDreamNotes(repo, proj, pass, []int{1}, rawNotes(t, `[`+strings.Trim(checkAnswer(t, nil), "[]")+`,`+strings.Trim(other, "[]")+`]`), DreamRun{}, time.Now()); err != nil {
 			t.Fatal(err)
 		}
 		got, err := AcceptDream(repo, proj, cache, nil, "1", "", "", "")
@@ -624,7 +624,7 @@ func TestFilterDreamNotes_CheckKeepsIndentation(t *testing.T) {
 func TestAcceptDream_CheckThatWarnsWithCases(t *testing.T) {
 	repo, proj, cache, pass := checkFixture(t)
 	answer := checkAnswer(t, map[string]any{"warns": true, "passes": "keep one\n\nkeep two", "fails": "bad one\nbad two", "reason": "It misses the third spelling."})
-	got, err := IngestDreamNotes(repo, proj, pass, 1, rawNotes(t, answer), DreamRun{}, time.Now())
+	got, err := IngestDreamNotes(repo, proj, pass, []int{1}, rawNotes(t, answer), DreamRun{}, time.Now())
 	if err != nil || len(got.Queued) != 1 || !got.Queued[0].Check.Warns {
 		t.Fatalf("%+v %v", got, err)
 	}
@@ -654,7 +654,7 @@ func TestAcceptDream_CheckThatWarnsWithCases(t *testing.T) {
 func TestAcceptDream_CheckCommentLinesHeadTheCases(t *testing.T) {
 	repo, proj, cache, pass := checkFixture(t)
 	answer := checkAnswer(t, map[string]any{"passes": "// a.go\nkeep one\nkeep two\n# b.go\nkeep three", "fails": "// a.go\nbad one"})
-	if _, err := IngestDreamNotes(repo, proj, pass, 1, rawNotes(t, answer), DreamRun{}, time.Now()); err != nil {
+	if _, err := IngestDreamNotes(repo, proj, pass, []int{1}, rawNotes(t, answer), DreamRun{}, time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	accepted, err := AcceptDream(repo, proj, cache, nil, "1", "", "", "")
@@ -683,7 +683,7 @@ func TestAcceptDream_CheckCommentLinesHeadTheCases(t *testing.T) {
 func TestDreamCheck_TwoRulesOfOneNote(t *testing.T) {
 	repo, proj, cache, pass := checkFixture(t)
 	other := checkAnswer(t, map[string]any{"title": "Forbid the server import", "rule": "cmd/ does not import the server.", "proof": []any{map[string]any{"note": "N-0001", "text": checkOther}}})
-	got, err := IngestDreamNotes(repo, proj, pass, 1, rawNotes(t, `[`+strings.Trim(checkAnswer(t, nil), "[]")+`,`+strings.Trim(other, "[]")+`]`), DreamRun{}, time.Now())
+	got, err := IngestDreamNotes(repo, proj, pass, []int{1}, rawNotes(t, `[`+strings.Trim(checkAnswer(t, nil), "[]")+`,`+strings.Trim(other, "[]")+`]`), DreamRun{}, time.Now())
 	if err != nil || len(got.Queued) != 2 {
 		t.Fatalf("%+v %v", got, err)
 	}
@@ -724,7 +724,7 @@ func TestDreamCheck_ACaseOnBothSides(t *testing.T) {
 	if err != nil || len(dropped[DreamDropSameExamples]) != 1 {
 		t.Fatalf("dropped %v %v", dropped, err)
 	}
-	if _, err := IngestDreamNotes(repo, proj, pass, 1, rawNotes(t, checkAnswer(t, nil)), DreamRun{}, time.Now()); err != nil {
+	if _, err := IngestDreamNotes(repo, proj, pass, []int{1}, rawNotes(t, checkAnswer(t, nil)), DreamRun{}, time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	queue, err := store.LoadDreamProposals(repo)
@@ -747,7 +747,7 @@ func TestDreamCheck_ACaseOnBothSides(t *testing.T) {
 // accept asks the same.
 func TestDreamCheck_AcceptReadsTheCommentLines(t *testing.T) {
 	repo, proj, cache, pass := checkFixture(t)
-	if _, err := IngestDreamNotes(repo, proj, pass, 1, rawNotes(t, checkAnswer(t, map[string]any{"passes": "// a.go\nvar ask = canAsk", "fails": "// a.go\nask := mode != 0"})), DreamRun{}, time.Now()); err != nil {
+	if _, err := IngestDreamNotes(repo, proj, pass, []int{1}, rawNotes(t, checkAnswer(t, map[string]any{"passes": "// a.go\nvar ask = canAsk", "fails": "// a.go\nask := mode != 0"})), DreamRun{}, time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	queue, err := store.LoadDreamProposals(repo)
@@ -1112,7 +1112,7 @@ func TestDreamOriginOf(t *testing.T) {
 			}); err != nil {
 				t.Fatal(err)
 			}
-			if _, err := IngestDreamNotes(repo, proj, pass, 1, rawNotes(t, checkAnswer(t, nil)), tc.run, time.Now()); err != nil {
+			if _, err := IngestDreamNotes(repo, proj, pass, []int{1}, rawNotes(t, checkAnswer(t, nil)), tc.run, time.Now()); err != nil {
 				t.Fatal(err)
 			}
 			card, err := AcceptDream(repo, proj, cache, nil, "1", "", "", "")

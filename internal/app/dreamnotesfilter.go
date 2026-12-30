@@ -45,6 +45,8 @@ const (
 	DreamDropHelped      = "drops-a-context-that-helped"
 	DreamDropCardsUnread = "cards-not-read"
 	DreamDropGlossary    = "breaks-a-glossary-rule"
+	// The short pass asks only where a note shows up (F-0801).
+	DreamDropNotPlace = "not-a-change-of-place"
 )
 
 const (
@@ -259,33 +261,14 @@ func (c dreamNotesCheck) proposal(r RawDreamNote) (store.DreamProposal, string) 
 		Sessions: []string{}, Excerpts: []store.DreamExcerpt{}} // a reader of the sessions' proposals finds empty lists
 	ids := strings.Fields(strings.ReplaceAll(r.Target, ",", " "))
 	p.Target = strings.Join(ids, ",")
+	if c.pass.Due && r.Kind != dreamKindTrigger {
+		return p, DreamDropNotPlace
+	}
 	switch r.Kind {
 	case dreamKindConflict:
 		return p, c.conflict(&p, r)
 	case "errata": // of a runbook that already covers the case: the note stays as it is
-		if !dreamRunbookErrata(p) {
-			return p, DreamDropKind // a note's erratum is not of this pass
-		}
-		if len(ids) != 1 || !dreamActiveRunbook(c.repoDir, ids[0]) {
-			return p, DreamDropTarget
-		}
-		p.Title, p.Text = "", strings.TrimSpace(r.Text)
-		switch {
-		case p.Reason == "":
-			return p, DreamDropNoReason
-		case p.Text == "":
-			return p, DreamDropText
-		case RedactSecrets(p.Text) != p.Text || strings.Contains(p.Text, redacted):
-			return p, DreamDropSecret
-		}
-		src := strings.TrimSpace(r.Note) // the note does not change: it is what tells this erratum apart
-		if !dreamNoteTarget(c.repoDir, src, true) {
-			return p, DreamDropTarget
-		}
-		if !c.mark(p, src) {
-			return p, DreamDropNoteChanged
-		}
-		return p, ""
+		return p, c.runbookErrata(&p, r, ids)
 	case "retire", "supersede", dreamKindTrigger, dreamKindRunbook, dreamKindCheck:
 		if len(ids) != 1 {
 			return p, DreamDropTarget
@@ -346,6 +329,33 @@ func (c dreamNotesCheck) proposal(r RawDreamNote) (store.DreamProposal, string) 
 		p.Proof = append(p.Proof, e)
 	}
 	return p, c.enough(&p, ids)
+}
+
+// runbookErrata checks an erratum of a runbook and fills its text.
+func (c dreamNotesCheck) runbookErrata(p *store.DreamProposal, r RawDreamNote, ids []string) string {
+	if !dreamRunbookErrata(*p) {
+		return DreamDropKind // a note's erratum is not of this pass
+	}
+	if len(ids) != 1 || !dreamActiveRunbook(c.repoDir, ids[0]) {
+		return DreamDropTarget
+	}
+	p.Title, p.Text = "", strings.TrimSpace(r.Text)
+	switch {
+	case p.Reason == "":
+		return DreamDropNoReason
+	case p.Text == "":
+		return DreamDropText
+	case RedactSecrets(p.Text) != p.Text || strings.Contains(p.Text, redacted):
+		return DreamDropSecret
+	}
+	src := strings.TrimSpace(r.Note) // the note does not change: it is what tells this erratum apart
+	if !dreamNoteTarget(c.repoDir, src, true) {
+		return DreamDropTarget
+	}
+	if !c.mark(*p, src) {
+		return DreamDropNoteChanged
+	}
+	return ""
 }
 
 // mark records the text of note id as the pass read it; false when it is not
@@ -554,11 +564,38 @@ type DreamNotesIngest struct {
 	LeftOutTotal int
 }
 
+// payload is what the event of the collection says.
+func (res DreamNotesIngest) payload(pass DreamNotesPass, answered []int, now time.Time) map[string]string {
+	counts := map[string]int{}
+	for reason, targets := range res.Dropped {
+		counts[reason] = len(targets)
+	}
+	payload := map[string]string{
+		"notes": strconv.Itoa(len(pass.Hashes)), "parts": strconv.Itoa(pass.Parts), "answered": strconv.Itoa(len(answered)),
+		"received": strconv.Itoa(res.Received), "accepted": strconv.Itoa(len(res.Queued)), "dropped": DreamDroppedText(counts), "left_out": strconv.Itoa(res.LeftOutTotal),
+		"notes_read": strings.Join(pass.read(answered), ","), // for another machine to know (F-0801)
+	}
+	if pass.Due {
+		payload["due"] = "true"
+	}
+	payload["created_at"] = now.UTC().Format(time.RFC3339Nano) // the proposals of this collection carry it
+	conflicts := 0
+	for _, p := range res.Queued {
+		if p.Kind == dreamKindConflict {
+			conflicts++
+		}
+	}
+	if conflicts > 0 {
+		payload["conflicts"] = strconv.Itoa(conflicts)
+	}
+	return payload
+}
+
 // IngestDreamNotes filters the answer against the pass and queues what passes
 // in the project's queue, in one backend commit with a dream.notes_ingested
 // event: its own, so this pass never silences the reminder of the sessions'
-// one. answered is how many parts the answer covers. No note changes.
-func IngestDreamNotes(repoDir, projDir string, pass DreamNotesPass, answered int, answer []RawDreamNote, run DreamRun, now time.Time) (DreamNotesIngest, error) {
+// one. answered is the parts the answer covers. No note changes.
+func IngestDreamNotes(repoDir, projDir string, pass DreamNotesPass, answered []int, answer []RawDreamNote, run DreamRun, now time.Time) (DreamNotesIngest, error) {
 	var res DreamNotesIngest
 	var raw []RawDreamNote
 	var base []RawDreamProposal
@@ -600,24 +637,7 @@ func IngestDreamNotes(repoDir, projDir string, pass DreamNotesPass, answered int
 				return "", err
 			}
 		}
-		counts := map[string]int{}
-		for reason, targets := range dropped {
-			counts[reason] = len(targets)
-		}
-		payload := map[string]string{
-			"notes": strconv.Itoa(len(pass.Hashes)), "parts": strconv.Itoa(pass.Parts), "answered": strconv.Itoa(answered),
-			"received": strconv.Itoa(len(raw)), "accepted": strconv.Itoa(len(kept)), "dropped": DreamDroppedText(counts), "left_out": strconv.Itoa(leftOutTotal),
-		}
-		payload["created_at"] = now.UTC().Format(time.RFC3339Nano) // the proposals of this collection carry it
-		conflicts := 0
-		for _, p := range kept {
-			if p.Kind == dreamKindConflict {
-				conflicts++
-			}
-		}
-		if conflicts > 0 {
-			payload["conflicts"] = strconv.Itoa(conflicts)
-		}
+		payload := res.payload(pass, answered, now)
 		run.payload(payload)
 		if err := store.AppendEvent(repoDir, domain.NewEvent("dream", "dream.notes_ingested", payload, EventActor())); err != nil {
 			return "", err
