@@ -166,8 +166,8 @@ func printCardCreated(cmd *cobra.Command, ctx projCtx, f store.Feature, r *newRe
 // level advice (crit. 6); another candidate born under a parent hears that
 // 'cerne task new' is the lighter path (crit. 8 — a hint, nothing changes).
 func printBirthNotes(w io.Writer, ctx projCtx, f store.Feature) {
-	switch {
-	case strings.HasPrefix(f.ID, "T-"):
+	switch id := f.ID; {
+	case strings.HasPrefix(id, "T-"):
 		if parent := app.ApprovalCarrier(ctx.repoDir, f); parent != "" {
 			fmt.Fprintf(w, "%s waits for the approval of its parent %s, which approves it along.\n", f.ID, parent)
 		} else {
