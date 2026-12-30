@@ -297,11 +297,11 @@ func printApproveNextStep(w io.Writer, ctx projCtx, id string, out app.Transitio
 	case out.From == domain.StateApproved:
 		fmt.Fprintln(w, "Approval renewed: the current spec is now the approved version.")
 	}
-	docs, err := app.FeatureDocSet(ctx.repoDir, id)
+	docs, err := app.FeatureDocSet(ctx.repoDir, ctx.projDir, id)
 	switch {
 	case out.From == domain.StateApproved && err == nil && domain.CheckGate(id, domain.ActionStart, docs) == nil:
 		fmt.Fprintf(w, "Next step: 'cerne feature start %s' is open again.\n", id)
-	case err == nil && !domain.NeedsPlan(id, docs.Light):
+	case err == nil && !domain.NeedsPlan(id, docs.PlanWaived):
 		if out.To != domain.StateApproved {
 			return // a baseline of a card already in development
 		}
@@ -318,7 +318,7 @@ func printApproveNextStep(w io.Writer, ctx projCtx, id string, out app.Transitio
 func printStartNextStep(cmd *cobra.Command, ctx projCtx, id string) {
 	printTaskAdvice(cmd.OutOrStdout(), ctx, id) // a task has no approve check (T-0007)
 	cite, tick := "the spec or the result", "gather evidence in result.md"
-	if docs, err := app.FeatureDocSet(ctx.repoDir, id); err != nil || docs.HasPlan {
+	if docs, err := app.FeatureDocSet(ctx.repoDir, ctx.projDir, id); err != nil || docs.HasPlan {
 		cite, tick = "plan.md", "tick finished tasks in plan.md, gather evidence in result.md"
 	}
 	w := cmd.OutOrStdout()
@@ -355,10 +355,20 @@ func printAcceptedBar(w io.Writer, ctx projCtx, id string) error {
 	return nil
 }
 
+// printPlanKeyLine says in one line that [gates] plan lets the card being
+// checked start with no plan (F-0797).
+func printPlanKeyLine(w io.Writer, ctx projCtx, id string) {
+	spec, err := os.ReadFile(app.FeatureDocPath(ctx.repoDir, id, "spec.md"))
+	if err == nil && lint.PlanKeyWaives(ctx.repoDir, id, spec, ctx.cfg.Gates) {
+		fmt.Fprintln(w, "gates.plan = advanced: this standard feature starts without a plan.")
+	}
+}
+
 // printLightLevel says in one line what the light level of the spec being
 // checked leaves out (F-0779), so the person knows what approving accepts. An
 // unreadable spec says nothing: the check's impediments speak.
 func printLightLevel(w io.Writer, ctx projCtx, id string) {
+	printPlanKeyLine(w, ctx, id) // a standard card's counterpart (F-0797)
 	spec, err := os.ReadFile(app.FeatureDocPath(ctx.repoDir, id, "spec.md"))
 	if level, _ := doccheck.SpecLevel(spec); err != nil || level != "leve" || domain.IsEpicID(id) {
 		return

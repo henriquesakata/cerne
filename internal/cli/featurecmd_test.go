@@ -372,7 +372,7 @@ func TestFeatureNewOneShotSpec(t *testing.T) {
 		t.Fatalf("spec.md = %q, want stamped one-shot body %q", spec, want)
 	}
 
-	ds, err := app.FeatureDocSet(repoDir, "F-0001")
+	ds, err := app.FeatureDocSet(repoDir, "", "F-0001")
 	if err != nil {
 		t.Fatalf("FeatureDocSet: %v", err)
 	}

@@ -216,7 +216,7 @@ func NextStep(repoDir, projDir, id string) (Step, error) {
 		if err := CheckStartNotStale(repoDir, f); err != nil {
 			return humanAct(gates.ApproveGate(), "approve", "the spec changed since approval: it needs a re-approval")
 		}
-		docs, err := FeatureDocSet(repoDir, id)
+		docs, err := FeatureDocSet(repoDir, projDir, id)
 		if err != nil {
 			return Step{}, err
 		}

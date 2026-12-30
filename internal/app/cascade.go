@@ -87,7 +87,7 @@ func cascadeApprove(repoDir, projDir, parentID string, gauntletOn bool, src actS
 		if err := moveChild(repoDir, &c, domain.ActionApprove, payload, EventActor()); err != nil {
 			return out, err
 		}
-		if err := writeApprovalDocs(repoDir, c.ID, c.Title); err != nil {
+		if err := writeApprovalDocs(repoDir, projDir, c.ID, c.Title); err != nil {
 			return out, err
 		}
 		out.moved = append(out.moved, c)

@@ -128,7 +128,7 @@ func cardMissing(repoDir, projDir, id, sess string) (sent time.Time, missing []s
 // unsentResultItem asks for the result this session has not sent. A stored one
 // needs an edit first: a sync alone has nothing to send.
 func unsentResultItem(repoDir, id string) (string, error) {
-	docs, err := app.FeatureDocSet(repoDir, id)
+	docs, err := app.FeatureDocSet(repoDir, "", id) // only the files' presence is read
 	todo := "accumulate the evidence in it"
 	switch {
 	case cardKind(id) == "bug":
