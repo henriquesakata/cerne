@@ -131,6 +131,13 @@ func TestSkillMdKeepsTheRules(t *testing.T) {
 // `cerne feature complete` itself; F-0418's bar forms follow the project's
 // documentation language instead of being pt-BR only.
 var rewritten = []string{
+	// F-0810: under gates.approve = review, the default, the spec review approves.
+	"**Approval and acceptance are human gates by default.**",
+	"Two points in the loop are reserved for a human",
+	"- **Start of the loop —**",
+	"Both gates are the owner's settings",
+	"**Only run `cerne feature approve`/`accept`",
+	"A spec whose content differs from the approved one stales the approval",
 	// F-0804: a task may be born under a candidate parent, as a candidate.
 	"Decompose it with `cerne task new",
 	"`--parent` on a task must name a committed feature/epic",
@@ -288,6 +295,13 @@ func TestNoSentenceOfTheSkillBeforeF0675IsLost(t *testing.T) {
 // start, with the reason: a sentence changed on purpose is listed here in the
 // commit that changes it. Every other moved sentence is carried whole.
 var f0675Rewritten = []string{
+	// F-0810: under gates.approve = review, the default, the spec review approves.
+	"**Approval and acceptance are human gates by default.**",
+	"Two points in the loop are reserved for a human",
+	"- **Start of the loop —**",
+	"Both gates are the owner's settings",
+	"**Only run `cerne feature approve`/`accept`",
+	"A spec whose content differs from the approved one stales the approval",
 	// F-0785: step 2 gains the spec critic; reworded to fit the size budget.
 	"`cerne feature approve --check` lists `untagged` and `capability-missing`; each comes",
 	"Re-tag with `cerne feature retag`; rename a component on every entity in one write",

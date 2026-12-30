@@ -35,7 +35,7 @@ Never run `git checkout`, `git switch`, `git stash` or `git reset` in the direct
 
 ## Spec review mode (before the human approve)
 
-When the brief asks for a spec review instead of a diff review, you read one spec of a feature not yet built and attack it before a human approves it:
+When the brief asks for a spec review instead of a diff review, you read one spec of a feature not yet built and attack it before it is approved (under `gates.approve = review` your verdict is the approval, so `approve` means nothing needs changing). First: does the spec deliver what the person asked (`cerne show <id>`, `asked:`), nothing missing and nothing added? A second pass also gets the earlier findings and what changed. Then:
 
 1. Every claim about what exists today. About the code (`file:line`, "all writes pass through Y"): open it and confirm or refute. About what a command or a screen does ("the system already does X"): run it and compare with the output, because the code may hold the text and another path may discard it. Run only what you have read, or run it in a throwaway project; what you could not run goes at the end, with what you could not verify. A refuted claim is a blocker.
 2. Every numeric promise (a time ceiling, a size limit, a count) that can be measured cheaply now: measure it (a timing over the real clone, read-only; a `wc -c`), and report the number. A promise the measurement already breaks is a blocker.
