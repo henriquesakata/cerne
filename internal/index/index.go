@@ -116,7 +116,7 @@ var layoutSQL = []string{
 // transaction.
 func Rebuild(repoDir, dbPath string, syncedAt time.Time) error {
 	defer telemetry.IndexWork(true)()
-	rebuiltAt := cmp.Or(syncedAt, time.Now()) // the build, not the fetch below
+	rebuiltAt := cmp.Or(syncedAt, time.Now()) // a search passes the prior sync: never newer than the build
 	if syncedAt.IsZero() {
 		// No pull time: the clone's last fetch is when it matched the backend.
 		syncedAt, _ = gitback.FetchedAt(repoDir)

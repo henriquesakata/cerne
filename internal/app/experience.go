@@ -103,8 +103,8 @@ func entityID(p, kind string) string {
 // experience is made of (a critic pass) changes no file of the card (F-0697).
 // rewritten says a line of old is gone from head: someone repaired or edited
 // the log, and what was computed from it may be wrong for any card (F-0800).
-// Fail open: an unreadable file contributes nothing and the index keeps what
-// the paths named.
+// The caller read blobs already: one it could not read made it build the index
+// whole.
 func eventEntityIDs(blobs map[string][]byte, old, head string, changed []string) (ids []string, rewritten bool) {
 	for _, p := range changed {
 		if !isEventLog(p) {
