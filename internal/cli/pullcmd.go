@@ -108,23 +108,13 @@ func runPull(cmd *cobra.Command, dir, scope string, okfFlag, force, syncSkillsFl
 		if err != nil {
 			return err
 		}
-		var mine, stashed map[string][]byte
 		prevBlocks, err := store.LoadErrataBlocks(docsDir) // before the wipe
 		if err != nil {
 			return err
 		}
-		if !force && len(prevManifest) > 0 {
-			unsent, err := unpushedDocs(docsDir, prevManifest)
-			if err != nil {
-				return err
-			}
-			mine, err = readBodies(docsDir, unsent)
-			if err != nil {
-				return err
-			}
-			if stashed, err = readConflictCopies(docsDir); err != nil {
-				return err
-			}
+		mine, stashed, rewritten, err := localDocs(docsDir, prevManifest, force)
+		if err != nil {
+			return err
 		}
 
 		stop = op.Phase("materialize")
@@ -174,7 +164,7 @@ func runPull(cmd *cobra.Command, dir, scope string, okfFlag, force, syncSkillsFl
 				}
 			}
 		}
-		changed = head != prevSnap || !maps.Equal(prevManifest, manifest)
+		changed = rewritten || head != prevSnap || !maps.Equal(prevManifest, manifest)
 		return project.SaveManifest(ctx.projDir, manifest)
 	})
 	if lockErr != nil {
@@ -603,6 +593,34 @@ func countManifest(manifest map[string]string) (features, decisions, references,
 		}
 	}
 	return len(featureDirs), decisions, references, notes, runbooks
+}
+
+// localDocs reads what the materialize is about to wipe from .docs/: the unsent
+// edits and the conflict copies to put back, none with force. rewritten tells
+// whether the pull writes back a document as it was: one deleted here, or an
+// edit force throws away (F-0805).
+func localDocs(docsDir string, manifest map[string]string, force bool) (mine, stashed map[string][]byte, rewritten bool, err error) {
+	if len(manifest) == 0 {
+		return nil, nil, false, nil
+	}
+	for rel := range manifest {
+		if _, err := os.Stat(filepath.Join(docsDir, filepath.FromSlash(rel))); errors.Is(err, os.ErrNotExist) {
+			rewritten = true
+			break
+		}
+	}
+	unsent, err := unpushedDocs(docsDir, manifest)
+	if force { // a document it cannot read is one more it writes again
+		return nil, nil, rewritten || err != nil || len(unsent) > 0, nil
+	}
+	if err != nil {
+		return nil, nil, false, err
+	}
+	if mine, err = readBodies(docsDir, unsent); err != nil {
+		return nil, nil, false, err
+	}
+	stashed, err = readConflictCopies(docsDir)
+	return mine, stashed, rewritten, err
 }
 
 // unpushedDocs returns the .docs/current/ documents (*.md) and images (F-0760:

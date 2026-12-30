@@ -95,6 +95,35 @@ func TestCallLineMeasures(t *testing.T) {
 	}
 }
 
+// F-0805 crit. 2: a pull that writes a document of .docs/ again had an effect,
+// though the backend has nothing new.
+func TestPullThatRestoresADocumentHasEffect(t *testing.T) {
+	projDir, _, last := measuredProject(t)
+	if out, err := execCerne(t, "feature", "new", "Alpha", "--context", "ctx"); err != nil {
+		t.Fatalf("feature new: %v\n%s", err, out)
+	}
+	last("pull")
+	spec := filepath.Join(projDir, ".docs", "current", "features", "F-0001-alpha", "spec.md")
+	for _, step := range []struct {
+		name  string
+		write func() error
+		args  []string
+		want  string
+	}{
+		{"nothing touched, --force", func() error { return nil }, []string{"--force"}, "no effect"},
+		{"document deleted", func() error { return os.Remove(spec) }, nil, "effect"},
+		{"document edited and kept", func() error { return os.WriteFile(spec, []byte("# Mine\n"), 0o644) }, nil, "no effect"},
+		{"edit thrown away by --force", func() error { return nil }, []string{"--force"}, "effect"},
+	} {
+		if err := step.write(); err != nil {
+			t.Fatal(err)
+		}
+		if m := last(append([]string{"pull"}, step.args...)...).Measures; effect(m.NoEffect) != step.want {
+			t.Errorf("%s: %s, want %s", step.name, effect(m.NoEffect), step.want)
+		}
+	}
+}
+
 // F-0805 crit. 2: no field of the line carries an id, an argument or a text.
 func TestCallLineCarriesNoArgument(t *testing.T) {
 	_, repoDir, last := measuredProject(t)
