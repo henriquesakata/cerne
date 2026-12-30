@@ -2,6 +2,7 @@ package cli
 
 import (
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -214,4 +215,42 @@ func openQueue(cmd *cobra.Command, args []string) {
 	if _, projDir, err := project.LoadConfig(start); err == nil {
 		_ = startQueue(projDir, repoDir)
 	}
+}
+
+// queueStale is how long a request waits before 'cerne next' says so.
+const queueStale = 10 * time.Minute
+
+// queuedOf is the queue 'cerne next' reads; an unreadable one lists nothing.
+func queuedOf(repoDir string) []app.QueuedRequest {
+	all, _ := app.QueuedRequests(repoDir)
+	return all
+}
+
+// heldWrites is what 'cerne next' lists: the set aside and the stale ones.
+func heldWrites(all []app.QueuedRequest, now time.Time) []app.QueuedRequest {
+	var out []app.QueuedRequest
+	for _, r := range all {
+		if r.Aside != "" || now.Sub(r.At) > queueStale {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+// printHeldWrites prints them, each with what resolves it, and reports whether
+// it printed.
+func printHeldWrites(out io.Writer, held []app.QueuedRequest) bool {
+	if len(held) == 0 {
+		return false
+	}
+	fmt.Fprintf(out, "WRITE QUEUE (%d) — writes that are not in the backend ('cerne queue' shows their text)\n", len(held))
+	for _, r := range held {
+		if r.Aside != "" {
+			fmt.Fprintf(out, "  %s  set aside, %s: %s\n    write it: cerne queue retry %s · or discard it: cerne queue drop %s\n", r.Code, r.What, r.Aside, r.Code, r.Code)
+			continue
+		}
+		fmt.Fprintf(out, "  %s  waiting since %s, %s\n    the next cerne call tries it again · or discard it: cerne queue drop %s\n", r.Code, r.At.Local().Format("2006-01-02 15:04"), r.What, r.Code)
+	}
+	fmt.Fprintln(out)
+	return true
 }

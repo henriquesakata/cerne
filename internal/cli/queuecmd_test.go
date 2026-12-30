@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/henriquesakata/cerne/internal/app"
 	"github.com/henriquesakata/cerne/internal/domain"
@@ -263,5 +264,41 @@ func setAsideForTest(t *testing.T, repoDir, code, why string) {
 	data = append(bytes.TrimSuffix(bytes.TrimSpace(data), []byte("}")), []byte(`,"aside":"`+why+`"}`)...)
 	if err := os.WriteFile(files[0], data, 0o600); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// F-0806 crit. 10: 'cerne next' lists what was set aside and what waits for
+// more than ten minutes, each with the command that resolves it, until then.
+func TestNextListsHeldWrites(t *testing.T) {
+	now := time.Date(2026, 12, 30, 12, 0, 0, 0, time.UTC)
+	got := heldWrites([]app.QueuedRequest{
+		{Code: "q-fresh", At: now.Add(-9 * time.Minute)},
+		{Code: "q-old", At: now.Add(-11 * time.Minute)},
+		{Code: "q-aside", At: now, Aside: "no"},
+	}, now)
+	if len(got) != 2 || got[0].Code != "q-old" || got[1].Code != "q-aside" {
+		t.Fatalf("held = %+v", got)
+	}
+
+	projDir, _, repoDir := queueProject(t)
+	holdQueueProcess(t, nil)
+	mustCerne(t, "work", "log", "W-0001", "x", "--dir", projDir)
+	code := waitingIn(t, repoDir)[0].Code
+	if out := mustCerne(t, "next", "--dir", projDir); strings.Contains(out, code) {
+		t.Fatalf("a fresh request is listed:\n%s", out)
+	}
+	setAsideForTest(t, repoDir, code, "the backend said no")
+	out := mustCerne(t, "next", "--dir", projDir)
+	for _, want := range []string{"WRITE QUEUE (1)", code + "  set aside, work log on W-0001: the backend said no", "cerne queue retry " + code, "cerne queue drop " + code} {
+		if !strings.Contains(out, want) {
+			t.Errorf("next lacks %q:\n%s", want, out)
+		}
+	}
+	if out := mustCerne(t, "next", "--json", "--dir", projDir); !strings.Contains(out, `"write_queue"`) {
+		t.Errorf("json lacks the queue:\n%s", out)
+	}
+	mustCerne(t, "queue", "drop", code, "--dir", projDir)
+	if out := mustCerne(t, "next", "--dir", projDir); strings.Contains(out, "WRITE QUEUE") {
+		t.Errorf("still listed after the drop:\n%s", out)
 	}
 }
