@@ -77,7 +77,7 @@ On a standard or advanced spec, before asking for the approval, once: a critic w
 
 1. Claims about today: open each `file:line`; for what a command or screen does, run it and compare (the code may drop the text), only what you have read, or in a throwaway project.
 2. Numbers cheap to measure now: measure it and report the number.
-3. Criteria: testable as written, failure path said? Do they contradict each other, a decision or a delivered card? Find a case where a delivery built as asked would still fail.
+3. Criteria: testable as written, failure path said? Do they contradict each other, a decision or a delivered card? Can each criterion, and the bar, be reached? Find a case where a delivery built as asked would still fail.
 4. What is left to the builder that will force a design decision mid-build.
 5. Other places reached: search texts, warnings, screens, readers of the same data and tests that pin today's behavior; name those not cited, against "Where else this shows up" (pt-BR "Onde mais aparece") if the spec has it.
 
