@@ -326,6 +326,13 @@ func approveByReview(repoDir, projDir, id string, before func(*store.Feature) er
 		})
 }
 
+// cardExists is false for an id the tip does not have: the write path says so
+// in its own words.
+func cardExists(repoDir, id string) bool {
+	_, err := store.LoadFeature(repoDir, id)
+	return !errors.Is(err, store.ErrNotFound)
+}
+
 // stillMissing is what a write that did not approve card f reports; nil where
 // the review does not decide it.
 func stillMissing(repoDir, projDir string, f store.Feature) ([]string, error) {
@@ -355,7 +362,7 @@ func SetFeatureHold(repoDir, projDir, id string, on bool, quote string) (HoldRes
 		res = HoldResult{}
 		if !on && projectGates(projDir).ApproveGate() == project.GateReview {
 			out, err := approveByReview(repoDir, projDir, id, func(f *store.Feature) error { return writeHold(repoDir, f, on, quote) })
-			if !errors.Is(err, errReviewHeld) {
+			if !errors.Is(err, errReviewHeld) && cardExists(repoDir, id) {
 				res.Approved, res.Cascade = err == nil, out.Cascade
 				return err
 			}

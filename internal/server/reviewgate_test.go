@@ -58,6 +58,7 @@ func TestHoldStateAndRoute(t *testing.T) {
 	}
 	put("F-0001", `{}`, http.StatusBadRequest)
 	put("F-0099", `{"on":true}`, http.StatusNotFound)
+	put("F-0099", `{"on":false}`, http.StatusNotFound)
 	if rec := doJSONWith(t, h, http.MethodPut, "/api/features/F-0001/hold", `{"on":true}`, crossOrigin, &map[string]any{}); rec.Code != http.StatusForbidden {
 		t.Fatalf("another origin: status %d", rec.Code)
 	}

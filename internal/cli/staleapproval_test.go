@@ -77,6 +77,7 @@ func section(out, header string) string {
 // its own queue, each feature carrying approval_stale.
 func TestNextStaleApproval(t *testing.T) {
 	projDir := staleFixture(t)
+	setSetting(t, projDir, "gates.approve", "human") // reads the human gate (F-0810)
 
 	out, err := execCerne(t, "next", "--dir", projDir)
 	if err != nil {
@@ -157,7 +158,7 @@ func TestPushSaysWhenItStalesAnApproval(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	const line = "F-0001: approval is now stale — spec changed since approval; a human re-approves with 'cerne feature approve F-0001' (start is blocked until then)"
+	const line = "F-0001: approval is now stale — spec changed since approval; it is approved again with 'cerne feature approve F-0001' (start is blocked until then)"
 	push := func(body string) string {
 		t.Helper()
 		mustWrite(t, specPath, body)

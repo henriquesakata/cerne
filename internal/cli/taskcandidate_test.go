@@ -32,6 +32,7 @@ func wantParentApprove(t *testing.T, out, parent, task string) {
 // F-0804 crit. 5
 func TestTaskNewSaysWhoApproves(t *testing.T) {
 	projDir, _, repoDir := setupProject(t)
+	setSetting(t, projDir, "gates.approve", "human") // reads the human gate (F-0810)
 	seedCard(t, repoDir, taggedCard("E-0001", domain.StateCandidate), realDoc("E-0001", "Épico."))
 	seedCard(t, repoDir, taggedCard("E-0002", domain.StateApproved), realDoc("E-0002", "Outro épico."))
 

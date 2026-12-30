@@ -20,6 +20,7 @@ func TestGateTextsUnattended(t *testing.T) {
 		}
 	}
 	projDir, _, repoDir := setupProject(t)
+	setSetting(t, projDir, "gates.approve", "human") // reads the human gate (F-0810)
 	out, err := cardNew(t, "Exportar o kanban em CSV", "--context", "o time pede", "--dir", projDir)
 	if err != nil {
 		t.Fatalf("feature new: %v\n%s", err, out)

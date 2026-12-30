@@ -241,7 +241,8 @@ func reviewOnce(repoDir, projDir, id string, round SpecReviewRound) (SpecReviewR
 			_, name, err = writeRound(repoDir, id, round)
 			return err
 		})
-		if !errors.Is(err, errReviewHeld) {
+		// A card the transition does not find is the record path's refusal.
+		if !errors.Is(err, errReviewHeld) && cardExists(repoDir, id) {
 			return SpecReviewResult{File: name, Approved: err == nil, Cascade: out.Cascade}, err
 		}
 	}

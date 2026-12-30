@@ -233,6 +233,7 @@ func TestApproveCheckSpecReviewLine(t *testing.T) {
 // F-0785 crit. 6
 func TestApproveCheckOmitsSpecReview(t *testing.T) {
 	projDir, _, _ := setupProject(t)
+	setSetting(t, projDir, "gates.approve", "human") // reads the human gate (F-0810)
 	setSetting(t, projDir, "gates.spec_review", "required")
 	light := reviewCard(t, projDir, "Card leve", strings.Replace(reviewedSpecBody, "padrão", "leve", 1))
 	bare := reviewCard(t, projDir, "Card sem nivel", strings.Replace(reviewedSpecBody, "**Nível:** padrão\n\n", "", 1))

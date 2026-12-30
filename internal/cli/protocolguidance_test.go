@@ -33,6 +33,7 @@ var guidanceBars = map[string][3]string{
 func protocolGuidanceTranscript(t *testing.T, lang string) string {
 	t.Helper()
 	projDir, origin, repoDir := setupProjectIn(t, lang)
+	setSetting(t, projDir, "gates.approve", "human") // reads the human gate (F-0810)
 	t.Setenv("CERNE_ACTOR", "") // the approve is evaluated as a human's
 	titles := []string{"Missing bar", "Placeholder slot", "Judge question absent"}
 	var b strings.Builder
