@@ -17,7 +17,7 @@
 # a PR.
 set -eu
 
-GUARDS='English|Golden|KeepsTodays|Contract|^TestEvery|^TestNo[A-Z]|LifecycleMarks|IsClassified|PromptBuilder|ProtocolGuidance|^TestRefusal|HarnessIndependent|^TestDecodeHookInput_CopilotCamelCase$|^TestMCP_ToolMatchesJSONCommand$'
+GUARDS='English|Golden|KeepsTodays|Contract|^TestEvery|^TestNo[A-Z]|^TestOnly[A-Z]|LifecycleMarks|IsClassified|PromptBuilder|ProtocolGuidance|^TestRefusal|HarnessIndependent|^TestDecodeHookInput_CopilotCamelCase$|^TestMCP_ToolMatchesJSONCommand$'
 
 if [ -z "${PREFLIGHT_CLEAN:-}" ]; then
 	exec env -i PREFLIGHT_CLEAN=1 HOME="$HOME" PATH="$PATH" TMPDIR="${TMPDIR:-/tmp}" \
