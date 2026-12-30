@@ -48,7 +48,7 @@ func newGauntletArtifactCmd() *cobra.Command {
 		Long: "Writes one file with two fenced parts: the spec's acceptance criteria plus the plan's contracts " +
 			"(and, with --notes, the builder's declared deviations), then the diff of the current branch against the base. " +
 			"Before the diff, a rules block lists the active notes that apply to the files of the diff (as 'cerne note list --path <file>' " +
-			"does, plus the 'always' ones), at most 20 and without the ones a check enforces; they are logged as sent to the critic. " +
+			"does, plus the 'always' ones), at most 20 and without the ones a check enforces (with --ref or --commits those stay); they are logged as sent to the critic. " +
 			"The base defaults to the merge-base with origin/<pin_branch>, origin/HEAD or main, in that order. " +
 			"ui/dist and docs.lock are left out of the diff; --exclude adds paths. Read-only: nothing is written to the backend. " +
 			"The spec and plan are read from the backend: push .docs/ edits first. " +
