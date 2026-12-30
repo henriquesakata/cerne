@@ -368,3 +368,14 @@ func TestRequiredSpecReviewAndBugs(t *testing.T) {
 		t.Error("a person's bug report owes a spec review")
 	}
 }
+
+// F-0785 crit. 7: with a question still open, the refusal names the new case
+// among what --force also crosses.
+func TestClarificationRefusalNamesSpecUnreviewed(t *testing.T) {
+	projDir, _ := requiredProject(t)
+	id := reviewCard(t, projDir, "Pergunta aberta", reviewedSpecBody+"\n[ESCLARECER: qual formato? | json | yaml]\n")
+	_, err := execCerne(t, "feature", "approve", id, "--dir", projDir)
+	if !errors.Is(err, app.ErrOpenClarifications) || !strings.Contains(err.Error(), "spec-unreviewed") {
+		t.Errorf("err = %v", err)
+	}
+}
