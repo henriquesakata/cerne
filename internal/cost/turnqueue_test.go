@@ -54,6 +54,27 @@ func TestQueueSubagentStaysOnTheOpenCard(t *testing.T) { // B-0188 crit. 1, 3
 	}
 }
 
+// TestQueueSubagentStaysAcrossAPrompt: a human prompt between the two starts
+// changes nothing for the subagent, which keeps the card open at its launch (C2
+// has no exception for it); the main thread's turn goes to the new card.
+func TestQueueSubagentStaysAcrossAPrompt(t *testing.T) { // B-0188 crit. 1, 3
+	in := fixture(t)
+	saveFeature(t, in.RepoDir, "F-0001", domain.StateInDevelopment)
+	saveFeature(t, in.RepoDir, "F-0002", domain.StateInDevelopment)
+	writeLines(t, in.Roots[0], "-tmp-p/s.jsonl",
+		tmsg{ts: at(1), id: "m1", req: "r", c: cc(1, 0, 0, 0)}.line("s"),
+		userLine("s", at(2), "now the other card", nil),
+		tmsg{ts: at(3), id: "m3", req: "r", c: cc(10, 0, 0, 0)}.line("s"))
+	writeLines(t, in.Roots[0], "-tmp-p/s/subagents/agent-x.jsonl",
+		tmsg{ts: at(4), id: "x4", req: "r", agent: "x", c: cc(0, 1, 0, 0)}.line("s"))
+	turnBind(t, in.CacheDir, "s", "F-0001", at(0), true)
+	turnBind(t, in.CacheDir, "s", "F-0002", at(5), true)
+	ents := compute(t, in, "").Entities
+	if ents["F-0001"] != cc(1, 1, 0, 0) || ents["F-0002"] != cc(10, 0, 0, 0) {
+		t.Fatalf("entities = %+v, want the subagent on F-0001 and m3 on F-0002", ents)
+	}
+}
+
 // TestQueueClaimStopsAtThePreviousClose: the second card's claim never reaches
 // before the close of the first; what ran after the close, a subagent
 // included, is the turn that led to the second card.
