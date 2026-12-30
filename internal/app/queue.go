@@ -156,7 +156,7 @@ func enqueue(repoDir, projDir string, r queued, now time.Time) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	defer lock.Close()
+	defer func() { _ = lock.Close() }()
 	if err := oslock.Lock(lock); err != nil {
 		return "", err
 	}

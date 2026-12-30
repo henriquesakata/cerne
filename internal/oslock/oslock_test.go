@@ -19,14 +19,14 @@ func TestTryLockExcludesUntilClosed(t *testing.T) {
 		return f
 	}
 	a, b := open(), open()
-	defer b.Close()
+	defer func() { _ = b.Close() }()
 	if err := TryLock(a); err != nil {
 		t.Fatalf("first TryLock: %v", err)
 	}
 	if err := TryLock(b); !errors.Is(err, ErrHeld) {
 		t.Fatalf("second TryLock = %v, want ErrHeld", err)
 	}
-	a.Close()
+	_ = a.Close()
 	if err := Lock(b); err != nil {
 		t.Fatalf("Lock after close: %v", err)
 	}

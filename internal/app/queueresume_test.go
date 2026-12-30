@@ -109,7 +109,7 @@ func TestQueueLockHolder(t *testing.T) {
 	if err := oslock.Lock(lock); err != nil {
 		t.Fatal(err)
 	}
-	os.Stdout.WriteString("held\n")
+	_, _ = os.Stdout.WriteString("held\n")
 	select {}
 }
 

@@ -48,7 +48,7 @@ func applyAsOwner(repoDir string, now time.Time) (held bool, err error) {
 	if err != nil {
 		return false, err
 	}
-	defer lock.Close()
+	defer func() { _ = lock.Close() }()
 	if err := oslock.TryLock(lock); errors.Is(err, oslock.ErrHeld) {
 		return true, nil
 	} else if err != nil {
