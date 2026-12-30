@@ -788,9 +788,9 @@ const ptBR = {
     until: 'Até',
     all: 'todos',
     unknownValue: 'desconhecido',
-    filterNames: { level: 'Nível da feature', model: 'Modelo', vendor: 'Vendor', effort: 'Esforço do modelo' },
+    filterNames: { level: 'Nível do agente', model: 'Modelo', vendor: 'Vendor', effort: 'Esforço do modelo' },
     filterCoverage: {
-      level: (n: number, of: number) => `porte da feature, declarado na spec, em ${n} de ${of}`,
+      level: (n: number, of: number) => `capacidade de modelo sugerida na spec para implementar, em ${n} de ${of}`,
       model: (n: number, of: number) => `modelo registrado em ${n} de ${of}`,
       vendor: (n: number, of: number) => `vendor conhecido em ${n} de ${of}, pelos modelos do custo (claude-* → Anthropic)`,
       effort: (n: number, of: number) =>
@@ -4313,9 +4313,9 @@ const en: Messages = {
     until: 'To',
     all: 'all',
     unknownValue: 'unknown',
-    filterNames: { level: 'Feature level', model: 'Model', vendor: 'Vendor', effort: 'Model effort' },
+    filterNames: { level: 'Agent level', model: 'Model', vendor: 'Vendor', effort: 'Model effort' },
     filterCoverage: {
-      level: (n: number, of: number) => `the feature's size, declared in the spec, in ${n} of ${of}`,
+      level: (n: number, of: number) => `model capability the spec suggests for the work, in ${n} of ${of}`,
       model: (n: number, of: number) => `model recorded in ${n} of ${of}`,
       vendor: (n: number, of: number) => `vendor known in ${n} of ${of}, from the cost's models (claude-* → Anthropic)`,
       effort: (n: number, of: number) =>

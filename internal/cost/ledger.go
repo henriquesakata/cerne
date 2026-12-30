@@ -48,9 +48,12 @@ type Bind struct {
 	// Lines without it keep the older rule.
 	Turn bool `json:"turn,omitempty"`
 	// from is where a Turn bind's claim starts: the last human prompt before
-	// it, never before the previous main bind (pullBack). Zero: TS.
-	from time.Time
-	TS   time.Time `json:"ts"`
+	// it, never before the previous main bind or the close of its card
+	// (pullBack). Zero: TS. prevOpen: that card was still open at TS, so its
+	// subagents stay on it (B-0188).
+	from     time.Time
+	prevOpen bool
+	TS       time.Time `json:"ts"`
 }
 
 // CurrentHarness names the harness this process runs under: claude-code when
