@@ -10,8 +10,8 @@ import (
 
 // bundleRules is the rules block of the critic's bundle for the files of its
 // diff (F-0780), and the ids of the notes it lists.
-func bundleRules(ctx projCtx, paths []string) (gauntlet.Rules, []string, error) {
-	found, err := app.RulesForFiles(filepath.Dir(ctx.repoDir), ctx.repoDir, ctx.projDir, paths, gauntlet.MaxRules)
+func bundleRules(ctx projCtx, diff artifactDiff) (gauntlet.Rules, []string, error) {
+	found, err := app.RulesForFiles(filepath.Dir(ctx.repoDir), ctx.repoDir, ctx.projDir, diff.paths, gauntlet.MaxRules, diff.tree == "")
 	if err != nil {
 		return gauntlet.Rules{}, nil, err
 	}

@@ -25,9 +25,11 @@ type fileRule struct {
 
 // RulesForFiles picks the notes in force for paths, relative to the project:
 // the ones 'note list --path' lists for each and the 'always' ones, which apply
-// to every file, less the covered. Those of more files come first, then the
+// to every file, less the covered. checkout says the files are the checkout's:
+// of another tree nothing is left out as covered, since its checks are read
+// from the checkout and the delivery may be what removes them. Those of more files come first, then the
 // most specific, and no more than limit are listed.
-func RulesForFiles(cacheDir, repoDir, projDir string, paths []string, limit int) (FileRules, error) {
+func RulesForFiles(cacheDir, repoDir, projDir string, paths []string, limit int, checkout bool) (FileRules, error) {
 	rules, err := rulesOfFiles(cacheDir, repoDir, projDir, paths)
 	if err != nil {
 		return FileRules{}, err
@@ -37,7 +39,10 @@ func RulesForFiles(cacheDir, repoDir, projDir string, paths []string, limit int)
 	for i, r := range rules {
 		ids[i] = r.ID
 	}
-	covered := CoveredNotes(cacheDir, repoDir, projDir, ids, true)
+	covered := map[string]bool{}
+	if checkout {
+		covered = CoveredNotes(cacheDir, repoDir, projDir, ids, true)
+	}
 	rules = slices.DeleteFunc(rules, func(r fileRule) bool { return covered[r.ID] })
 	out.Covered = len(ids) - len(rules)
 	slices.SortFunc(rules, func(a, b fileRule) int {

@@ -155,16 +155,7 @@ func TestArtifactRulesLeaveOutTheCoveredNotes(t *testing.T) {
 	r := newRulesRig(t)
 	r.note("Enforced", "x", "--when", "always")
 	r.note("Not enforced", "x", "--when", "always")
-	r.commit("guard.sh", "# cerne:enforces N-0001\nexit 2\n", "guard")
-	m := requestVersionRe.FindStringSubmatch(r.run("note", "check", "N-0001"))
-	answer := filepath.Join(t.TempDir(), "a.json")
-	if err := os.WriteFile(answer, []byte(fmt.Sprintf(`{"version":%q,"attempts":[{"tried":"x","command":"y","output":"z","caught":true}]}`, m[1])), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	r.run("note", "check", "N-0001", "--record", answer)
-	if out := r.run("note", "list", "--covered"); !strings.Contains(out, "N-0001") {
-		t.Fatalf("fixture: N-0001 is not covered:\n%s", out)
-	}
+	r.cover("N-0001", "guard.sh")
 
 	block := r.block()
 	wantListed(t, block, "N-0002")
@@ -228,4 +219,36 @@ func TestArtifactRulesWithNoRemote(t *testing.T) {
 		t.Fatal(err)
 	}
 	wantListed(t, r.block(), "N-0001")
+}
+
+// cover records a check that held for note id, whose mark is in file.
+func (r rulesRig) cover(id, file string) {
+	r.t.Helper()
+	r.commit(file, "# cerne:enforces "+id+"\nexit 2\n", "guard")
+	m := requestVersionRe.FindStringSubmatch(r.run("note", "check", id))
+	answer := filepath.Join(r.t.TempDir(), "a.json")
+	if err := os.WriteFile(answer, []byte(fmt.Sprintf(`{"version":%q,"attempts":[{"tried":"x","command":"y","output":"z","caught":true}]}`, m[1])), 0o644); err != nil {
+		r.t.Fatal(err)
+	}
+	r.run("note", "check", id, "--record", answer)
+	if out := r.run("note", "list", "--covered"); !strings.Contains(out, id) {
+		r.t.Fatalf("fixture: %s is not covered:\n%s", id, out)
+	}
+}
+
+// The checkout's checks say nothing of another tree: the delivery under review
+// may be the one that removes the guard.
+// F-0780 crit. 3, 6
+func TestArtifactRulesCoverNothingInAnotherTree(t *testing.T) {
+	r := newRulesRig(t)
+	r.note("Enforced", "x", "--when", "always")
+	gitIn(t, r.projDir, "checkout", "-q", "main")
+	r.cover("N-0001", "enf.sh")
+	gitIn(t, r.projDir, "checkout", "-q", "-b", "feature/y")
+	gitIn(t, r.projDir, "rm", "-q", "enf.sh")
+	r.commit("code.go", "package y\n", "F-0001 drops the guard")
+	gitIn(t, r.projDir, "checkout", "-q", "main")
+
+	wantListed(t, r.block("--ref", "feature/y"), "N-0001")
+	wantListed(t, r.block("--commits", "--base", "feature/y"), "N-0001")
 }
