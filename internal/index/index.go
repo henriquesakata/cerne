@@ -257,6 +257,7 @@ func Update(repoDir, dbPath string, ids []string, syncedAt time.Time) error {
 	if _, err := os.Stat(dbPath); err != nil {
 		return err
 	}
+	ids = slices.Compact(slices.Sorted(slices.Values(ids))) // an entity named twice would be indexed twice
 	head := cloneHead(repoDir)
 	rows, err := collectRowsFor(repoDir, ids)
 	if err != nil {
