@@ -202,25 +202,8 @@ func applyStage(stage, docsDir string, fresh, blocks map[string]string, owned []
 		return err
 	}
 	recorded := maps.Clone(old)
-	// unedited: no copy on disk, one equal to the new one, or one the manifest
-	// still hashes.
 	unedited := func(rel string) (bool, error) {
-		body, err := os.ReadFile(filepath.Join(docsDir, filepath.FromSlash(rel)))
-		if errors.Is(err, fs.ErrNotExist) {
-			return true, nil
-		} else if err != nil {
-			return false, err
-		}
-		// A copy already equal to the new text (a 'cerne feature spec --file'
-		// of the copy itself) has nothing left to send.
-		if staged, err := os.ReadFile(filepath.Join(stage, filepath.FromSlash(rel))); err == nil && bytes.Equal(staged, body) {
-			return true, nil
-		}
-		if b, err := store.StripErrataBlock(body, old[rel]); err == nil {
-			body = b
-		}
-		sum := sha256.Sum256(body)
-		return manifest[rel] == hex.EncodeToString(sum[:]), nil
+		return uneditedCopy(stage, docsDir, rel, old[rel], manifest[rel])
 	}
 	for _, rel := range slices.Sorted(maps.Keys(fresh)) {
 		ok, err := unedited(rel)
@@ -264,4 +247,25 @@ func applyStage(stage, docsDir string, fresh, blocks map[string]string, owned []
 		return nil
 	}
 	return store.SaveErrataBlocks(docsDir, recorded)
+}
+
+// uneditedCopy reports whether the .docs/ copy of rel holds no edit: there is
+// none, it equals the staged text (a 'cerne feature spec --file' of the copy
+// itself has nothing left to send), or the manifest hash want, without the
+// errata block recorded for it, still says it.
+func uneditedCopy(stage, docsDir, rel, block, want string) (bool, error) {
+	body, err := os.ReadFile(filepath.Join(docsDir, filepath.FromSlash(rel)))
+	if errors.Is(err, fs.ErrNotExist) {
+		return true, nil
+	} else if err != nil {
+		return false, err
+	}
+	if staged, err := os.ReadFile(filepath.Join(stage, filepath.FromSlash(rel))); err == nil && bytes.Equal(staged, body) {
+		return true, nil
+	}
+	if b, err := store.StripErrataBlock(body, block); err == nil {
+		body = b
+	}
+	sum := sha256.Sum256(body)
+	return want == hex.EncodeToString(sum[:]), nil
 }
