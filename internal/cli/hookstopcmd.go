@@ -261,8 +261,8 @@ func stopFindings(cacheDir, repoDir, projDir string, in hookInput) (string, func
 	if log, err := store.LoadLog(repoDir, id); err != nil || len(log) > 0 {
 		return "", nil
 	}
-	calls, err := cost.TurnToolCalls(in.TranscriptPath)
-	if err != nil || calls < minFindingCalls {
+	calls, edits, err := cost.TurnCalls(in.TranscriptPath)
+	if err != nil || calls < minFindingCalls || edits == 0 && project.KnowledgeProject(projDir) { // F-0809
 		return "", nil
 	}
 	msg := fmt.Sprintf("cerne: this turn made %d tool calls on %s and its log is still empty. If it is an investigation or a troubleshooting, "+

@@ -321,7 +321,6 @@ func TestTurnScanReadsOnce(t *testing.T) {
 	before := turnReads
 	_, _ = TurnToolList(main)
 	_, _, _ = TurnCalls(main)
-	_, _ = TurnToolCalls(main)
 	_, _, _ = TurnWebResearch(main)
 	if n := turnReads - before; n != 1 {
 		t.Fatalf("%d passes over the transcript; want 1", n)

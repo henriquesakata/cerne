@@ -202,7 +202,7 @@ func TestScanCodexTurnOnePass(t *testing.T) {
 	if _, _, err := TurnWebResearch(p); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := TurnToolCalls(p); err != nil {
+	if _, _, err := TurnCalls(p); err != nil {
 		t.Fatal(err)
 	}
 	if n := turnReads - before; n != 1 {

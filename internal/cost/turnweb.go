@@ -65,13 +65,6 @@ func TurnWebResearch(transcriptPath string) (webCalls int, registered bool, err 
 	return t.web, t.registered, err
 }
 
-// TurnToolCalls is how many tool calls the turn the transcript ends in made,
-// its subagents' included (F-0614): the work reminder's threshold.
-func TurnToolCalls(transcriptPath string) (int, error) {
-	t, err := scanTurn(transcriptPath)
-	return t.calls, err
-}
-
 // editTools are the tools that edit a file; Bash is never one (F-0646).
 var editTools = map[string]bool{"Edit": true, "Write": true, "MultiEdit": true, "NotebookEdit": true}
 
