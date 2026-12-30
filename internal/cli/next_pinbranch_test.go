@@ -54,3 +54,51 @@ func TestNextSuggestsPinBranch(t *testing.T) {
 		t.Errorf("pin_branch set: unexpected suggestion:\n%s", out)
 	}
 }
+
+// F-0809 crit. 13: a knowledge project with a remote and pin_branch is told how
+// to publish the pin until the key is in .cernerc, on or off; nothing is
+// turned on by itself.
+func TestNextSuggestsPushPin(t *testing.T) {
+	const suggestion = "cerne settings set push_pin true --scope project"
+	projDir, _, _ := setupProject(t)
+	gitRun(t, projDir, "init", "-q", "-b", "trunk")
+	gitRun(t, projDir, "add", ".cernerc")
+	gitRun(t, projDir, "commit", "-q", "-m", "init")
+	next := func() string {
+		t.Helper()
+		out, err := execCerne(t, "next", "--dir", projDir)
+		if err != nil {
+			t.Fatalf("next: %v\n%s", err, out)
+		}
+		return out
+	}
+	set := func(id, value string) {
+		t.Helper()
+		if err := project.SetSetting(projDir, id, project.ScopeProject, value); err != nil {
+			t.Fatal(err)
+		}
+	}
+	set("pin_branch", "trunk")
+	markKnowledge(t, projDir)
+	if out := next(); strings.Contains(out, "push_pin") {
+		t.Errorf("no remote: unexpected suggestion:\n%s", out)
+	}
+	gitRun(t, projDir, "remote", "add", "origin", t.TempDir())
+	if out := next(); !strings.Contains(out, suggestion) {
+		t.Errorf("missing suggestion:\n%s", out)
+	}
+	if cfg, _, _ := project.LoadConfig(projDir); cfg.PushPin {
+		t.Error("next turned push_pin on")
+	}
+	set("project.knowledge", "false")
+	if out := next(); strings.Contains(out, "push_pin") {
+		t.Errorf("code project: unexpected suggestion:\n%s", out)
+	}
+	set("project.knowledge", "true")
+	for _, v := range []string{"false", "true"} {
+		set("push_pin", v)
+		if out := next(); strings.Contains(out, "push_pin") {
+			t.Errorf("push_pin = %s in .cernerc: unexpected suggestion:\n%s", v, out)
+		}
+	}
+}

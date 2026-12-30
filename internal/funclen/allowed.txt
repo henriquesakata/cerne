@@ -132,12 +132,12 @@ internal/cli/hookstopcmd.go - runHookStopCheck 113
 internal/cli/hooktoolnotescmd.go - runHookToolNotes 137
 internal/cli/importcmd.go - runImport 154
 internal/cli/importcmd.go - runImportAgentIngest 75
-internal/cli/initcmd.go - runInit 330
+internal/cli/initcmd.go - runInit 328
 internal/cli/learningscmd.go - runFeatureLearnings 70
 internal/cli/linkscmd.go - runLinksSuggest 114
 internal/cli/lintcmd.go - runLint 167
 internal/cli/mcpcmd.go - newMCPCmd 85
-internal/cli/nextcmd.go - runNext 377
+internal/cli/nextcmd.go - runNext 368
 internal/cli/nextdoses.go - doseCommand 125
 internal/cli/notecheckcmd.go - newNoteCheckCmd 70
 internal/cli/notecmd.go - runNoteList 129
