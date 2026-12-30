@@ -9,6 +9,72 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
 
 ## [Unreleased]
 
+## [0.26.0] - 2026-12-30
+
+### Highlights
+
+- **`cerne pull` is much quicker.** It updates the local search index with what
+  changed, instead of building it again every time. On a large project, a pull
+  with nothing new does 95% less work: 29 s became under 2 s on a busy laptop.
+  ([#686](https://github.com/henriquesakata/cerne/pull/686))
+- **You see where your agents wait on cerne.** `cerne stats --calls` and the Agents
+  usage screen show the time of each command and hook, and where it went.
+  ([#686](https://github.com/henriquesakata/cerne/pull/686))
+- **cerne tells you when one of its commands got slower.** The same report compares
+  the version in use with an earlier one.
+  ([#686](https://github.com/henriquesakata/cerne/pull/686))
+
+### Added
+
+- `cerne stats --calls` (`--since 7d`, `--json`) and the block **Where the agents
+  wait** in the Agents usage screen. Both show, from this machine's logs: what got
+  slower than in an earlier version; which commands and hooks go over 1 s of cerne's
+  own time too often; the calls that changed nothing, or that one `cerne show`
+  would have done; the time of each command and hook, with the part of git, the
+  network, the lock and the index; and the wait per delivered card, week by week.
+  ([#686](https://github.com/henriquesakata/cerne/pull/686))
+- The local log of calls and hooks also keeps the cerne version, the CPU and where
+  the time went: numbers and fixed names, never an argument or a text. It stays on
+  your machine.
+  ([#686](https://github.com/henriquesakata/cerne/pull/686))
+
+### Changed
+
+- `cerne pull` updates the search index with only what changed since the last one.
+  It still builds it whole when there is no index, when it cannot trust the one
+  there is, and once every 7 days.
+  ([#686](https://github.com/henriquesakata/cerne/pull/686))
+- The index update after a write does less work too: `cerne work log` takes about a
+  third of the processor work it took, and `cerne push` less than half.
+  ([#686](https://github.com/henriquesakata/cerne/pull/686))
+- Waiting times read as `950ms`, `9.9s`, `59m59s` or `2d23h59m59s`, also in the time
+  per command of a card's cost page.
+  ([#686](https://github.com/henriquesakata/cerne/pull/686))
+
+### Upgrading
+
+Everything not listed here needs no action.
+
+- **Update the binary.** Run `cerne update` in a project, or
+  `brew upgrade henriquesakata/tap/cerne`, or run the install script again, or
+  `go install github.com/henriquesakata/cerne/cmd/cerne@v0.26.0` (details in
+  INSTALL.md, *Updating*). `cerne --version` then prints `cerne 0.26.0`. A
+  `cerne ui` that is already open offers to restart into the new binary.
+- **The first `cerne pull` after the update builds the search index whole**, once.
+  That pull takes longer.
+
+### Known limitations
+
+- The report says where the time went from this version on: older calls have only
+  their total time, or none. To say that a command got slower, it needs 50 calls of
+  it in each of the two versions.
+- A hook run under 1 s that delivered nothing is not logged, so a hook's median and
+  its share of runs over 1 s read higher than they are.
+- With an older cerne on the same machine and project, a card may keep the old title
+  of a note in the search index until the next whole build.
+
+**Full changelog:** [v0.25.0...v0.26.0](https://github.com/henriquesakata/cerne/compare/v0.25.0...v0.26.0)
+
 ## [0.25.0] - 2026-12-30
 
 ### Highlights
@@ -4639,7 +4705,8 @@ Everything not listed here needs no action.
 First release published on GitHub. Versions 0.1.0 to 0.12.0 were released
 before the move and have no public release notes.
 
-[Unreleased]: https://github.com/henriquesakata/cerne/compare/v0.25.0...HEAD
+[Unreleased]: https://github.com/henriquesakata/cerne/compare/v0.26.0...HEAD
+[0.26.0]: https://github.com/henriquesakata/cerne/compare/v0.25.0...v0.26.0
 [0.25.0]: https://github.com/henriquesakata/cerne/compare/v0.24.1...v0.25.0
 [0.24.1]: https://github.com/henriquesakata/cerne/compare/v0.24.0...v0.24.1
 [0.24.0]: https://github.com/henriquesakata/cerne/compare/v0.23.1...v0.24.0
