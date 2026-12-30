@@ -154,3 +154,57 @@ func baseDashboard(t *testing.T, repo string) DashboardReport {
 	}
 	return rep
 }
+
+// F-0776 crit. 6: a card partly split is flat in its total and every part, and
+// flagged; every listed card also carries its flat total.
+func TestCardWithAPartialSplitIsFlat(t *testing.T) {
+	t.Setenv("CERNE_CONFIG_DIR", t.TempDir())
+	repo, day := t.TempDir(), time.Date(2026, 10, 1, 12, 0, 0, 0, time.UTC)
+	r := oneCard("F-0001", true)
+	r.ByModel = map[string]cost.Counters{sumSonnet: {Output: 400}}
+	r.ByRole = map[string]cost.Counters{"critic": {Output: 400}, "main": {Output: 600}}
+	r.ByRoleModel = map[string]map[string]cost.Counters{"critic": r.ByModel, "main": {sumSonnet: {Output: 600}}}
+	seedPriced(t, repo, "F-0001", day, r)
+	seedPriced(t, repo, "F-0002", day, oneCard("F-0002", true))
+	d, err := FeatureCost(repo, "F-0001")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !d.OldTotal || d.Weighted != 5000 || d.WeightedFlat != 5000 || d.WeightedByRole["critic"] != 2000 || *d.GauntletShare != 0.4 {
+		t.Errorf("detail %+v", d.CostFeature)
+	}
+	n, err := FeatureCost(repo, "F-0002")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if n.OldTotal || n.Weighted != 2500 || n.WeightedFlat != 5000 {
+		t.Errorf("priced detail %+v", n.CostFeature)
+	}
+}
+
+// F-0776 crit. 6: an unsplit delivery outside the dashboard's periods puts its
+// weekly medians in the old sum, and the dashboard says so.
+func TestDashboardMarksThePanelsOldSum(t *testing.T) {
+	t.Setenv("CERNE_CONFIG_DIR", t.TempDir())
+	repo := newPanelBackend(t)
+	seedPriced(t, repo, "F-0001", dashAt(1, 5, 12), oneCard("F-0001", false))
+	seedPriced(t, repo, "F-0002", dashAt(5, 4, 12), oneCard("F-0002", true))
+	rep := dashboard(t, repo, 7)
+	if !rep.Cards.OldSum {
+		t.Errorf("cards %+v", rep.Cards)
+	}
+}
+
+// F-0776 crit. 3: the dream report names an API model with no weights.
+func TestDreamReportNamesAModelWithNoWeights(t *testing.T) {
+	t.Setenv("CERNE_CONFIG_DIR", t.TempDir())
+	repo := newPanelBackend(t)
+	events := []domain.Event{dreamEv(dreamT0, "dream", "dream.ingested", map[string]string{"mode": "byo-key", "model": "model-a", "input_tokens": "100", "output_tokens": "10"})}
+	got, err := DreamPasses(repo, events, dreamT0.Add(-time.Hour), dreamT0.Add(time.Hour))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(got.Unpriced, []string{"model-a"}) {
+		t.Errorf("unpriced = %v", got.Unpriced)
+	}
+}

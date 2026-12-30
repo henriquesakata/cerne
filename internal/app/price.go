@@ -1,8 +1,6 @@
 package app
 
 import (
-	"slices"
-
 	"github.com/henriquesakata/cerne/internal/cost"
 	"github.com/henriquesakata/cerne/internal/models"
 	"github.com/henriquesakata/cerne/internal/project"
@@ -50,15 +48,4 @@ func sumBy(p *cost.Pricer, old bool) *cost.Pricer {
 		return p.Flat()
 	}
 	return p
-}
-
-// appliedWeights lists what a set of models was summed by, p having priced
-// every one of them: each one's weights, or, for a set summed flat, only the
-// models with no weights — the others' were not applied.
-func appliedWeights(p *cost.Pricer, flat bool) []models.ModelWeights {
-	out := p.Weights()
-	if flat {
-		out = slices.DeleteFunc(out, func(w models.ModelWeights) bool { return !w.Old })
-	}
-	return out
 }

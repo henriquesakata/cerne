@@ -203,7 +203,7 @@ func dashWorks(rep *DashboardReport, p dashPeriod, repoDir string, works []store
 			continue
 		}
 		weighted, _, _ := workWeighted(pricer, w.Cost)
-		out.OldSumWorks += count(p.shows(end) && noSplit(w.Cost))
+		out.OldSumWorks += count(p.shows(end) && noSplit(pricer, w.Cost))
 		spend.add(side, weighted)
 		p.cols.add(cols, end, "work", weighted)
 		if side == 1 {

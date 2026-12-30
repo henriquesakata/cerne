@@ -62,6 +62,9 @@ type DashboardCards struct {
 	Spend     []DashboardColumn `json:"spend"`     // by role: builder, main, review, other
 	// SpendOldSum: the columns by role are by the flat weights (F-0776).
 	SpendOldSum bool `json:"spend_old_sum,omitempty"`
+	// OldSum: a delivery with no split by model puts the totals, the weekly
+	// medians or a change it enters in the flat weights.
+	OldSum bool `json:"old_sum,omitempty"`
 	// Unpriced: a model of these cards has no weights in the catalog (F-0776).
 	Unpriced bool `json:"unpriced,omitempty"`
 	// CostWeeks is the whole history, whatever the period; ReworkWeeks the
@@ -427,7 +430,7 @@ func dashCards(rep *DashboardReport, p dashPeriod, repoDir string, events []doma
 		}
 		costed = append(costed, dashSpent{id: id, title: f.Title, at: at, side: side, report: r})
 	}
-	spend := dashCardSpend(out, p, costed)
+	spend := dashCardSpend(out, p, costed, panel.OldSum)
 	for _, s := range samples {
 		if _, known := byID[s.ID]; known && s.HasGauntlet {
 			v := 0.0
@@ -473,13 +476,13 @@ type dashSpent struct {
 // dashCardSpend fills the cards' spend: the columns by role, the models and the
 // costliest cards. One delivery of either period with tokens no split by model
 // covers puts all of it in the flat weights (F-0776).
-func dashCardSpend(out *DashboardCards, p dashPeriod, cards []dashSpent) (spend dashSample) {
+func dashCardSpend(out *DashboardCards, p dashPeriod, cards []dashSpent, panelOld bool) (spend dashSample) {
 	pricer, old := NewPricer(), false
 	for _, c := range cards {
 		pricer.Sum(c.report.Counters, c.report.ByModel)
 		old = old || !pricer.Covers(c.report.Counters, c.report.ByModel)
 	}
-	out.Unpriced = len(pricer.Unpriced()) > 0
+	out.Unpriced, out.OldSum = len(pricer.Unpriced()) > 0, old || panelOld
 	pricer = sumBy(pricer, old)
 	byModel := map[string]float64{}
 	for _, c := range cards {

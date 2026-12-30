@@ -51,7 +51,12 @@ type CostFeature struct {
 	WeightedByEffort map[string]float64       `json:"weighted_by_effort"` // no effort breakdown: all of it "unknown"
 	// OldSum names the breakdowns the stamp does not split by model, so they
 	// keep the flat weights: "roles", "efforts", "unattributed" (F-0776).
-	OldSum        []string `json:"old_sum,omitempty"`
+	OldSum []string `json:"old_sum,omitempty"`
+	// OldTotal: not every token is split by model, so the total and everything
+	// under it is by the flat weights. WeightedFlat is that sum of any card, for
+	// a comparison with one in it (F-0776).
+	OldTotal      bool     `json:"old_total,omitempty"`
+	WeightedFlat  float64  `json:"weighted_flat"`
 	GauntletShare *float64 `json:"gauntlet_share"` // critic + judge over the whole; null with no role breakdown
 	HasGauntlet   bool     `json:"has_gauntlet"`
 	Rounds        int      `json:"rounds"`
@@ -532,7 +537,12 @@ func readCost(repoDir string, f store.Feature, at time.Time, p *cost.Pricer) (Co
 
 // weighCard fills every weighted number of a card from its stamp (F-0776).
 func weighCard(d *CostDetail, p *cost.Pricer) {
-	r := d.Report
+	r, catalog := d.Report, p
+	d.WeightedFlat = cost.OldWeighted(r.Counters)
+	p.Sum(r.Counters, r.ByModel) // prices every model of the card
+	if d.OldTotal = !p.Covers(r.Counters, r.ByModel); d.OldTotal {
+		p = p.Flat()
+	}
 	d.Weighted, d.WeightedByModel = p.Sum(r.Counters, r.ByModel), p.ByModel(r.Counters, r.ByModel)
 	d.WeightedByType = p.ByType(r.Counters, r.ByModel)
 	var old bool
@@ -566,7 +576,7 @@ func weighCard(d *CostDetail, p *cost.Pricer) {
 	if len(r.ByEffort) == 0 {
 		d.WeightedByEffort["unknown"] = d.Weighted
 	}
-	d.ModelWeights = p.Weights()
+	d.ModelWeights = catalog.Applied(d.OldTotal)
 }
 
 // listSums puts every number of the listed cards in one sum (F-0776): a card
@@ -589,7 +599,7 @@ func listSums(fs []CostFeature) (weights []models.ModelWeights, oldTotals, oldRo
 			flatRoles(&fs[i])
 		}
 	}
-	return appliedWeights(p, oldTotals), oldTotals, oldRoleSum
+	return p.Applied(oldTotals), oldTotals, oldRoleSum
 }
 
 // flatTotals sums f's total, models and efforts by the flat pricer.

@@ -766,25 +766,50 @@ func packUsage(oursUsage, barUsage []string, ours, bar int) (*gauntlet.PackUsage
 	return &gauntlet.PackUsage{Ours: rows[:ours], Bar: rows[ours:]}, note, nil
 }
 
-// usageRows reads the usage of each transcript, in order, and says what their
-// sums took by the flat weights; the first without one refuses, naming it.
-func usageRows(paths []string) (rows []gauntlet.UsageRow, note string, err error) {
-	rows = make([]gauntlet.UsageRow, 0, len(paths))
-	var flat []string
-	unsplit := false
+// transcriptSum is one transcript's usage and what it came to.
+type transcriptSum struct {
+	usage    cost.Usage
+	weighted float64
+	pricer   *cost.Pricer // priced every model of the transcript
+}
+
+// transcriptSums reads each transcript and sums them all in one sum, so a table
+// of them compares (F-0776): the flat one (old) when the split of any leaves
+// tokens over. The first with no usage refuses, naming it.
+func transcriptSums(paths []string) (sums []transcriptSum, old bool, err error) {
 	for _, p := range paths {
 		c, err := cost.ReadUsage(p)
 		if err != nil {
-			return nil, "", err
+			return nil, false, err
 		}
 		pricer := app.NewPricer()
 		weighted := pricer.Sum(c.Counters, c.ByModel)
-		rows = append(rows, gauntlet.UsageRow{Weighted: weighted, Weights: ratesOf(pricer, c), Input: c.Input, CacheCreation: c.CacheCreation, CacheRead: c.CacheRead, Output: c.Output})
-		flat = append(flat, pricer.Unpriced()...)
-		unsplit = unsplit || !pricer.Covers(c.Counters, c.ByModel)
+		old = old || !pricer.Covers(c.Counters, c.ByModel)
+		sums = append(sums, transcriptSum{c, weighted, pricer})
+	}
+	for i := range sums {
+		if old {
+			sums[i].weighted = cost.OldWeighted(sums[i].usage.Counters)
+		}
+	}
+	return sums, old, nil
+}
+
+// usageRows are the judge's rows of the transcripts, in order, and what their
+// sums took by the flat weights.
+func usageRows(paths []string) (rows []gauntlet.UsageRow, note string, err error) {
+	sums, old, err := transcriptSums(paths)
+	if err != nil {
+		return nil, "", err
+	}
+	var flat []string
+	for _, s := range sums {
+		c := s.usage
+		rows = append(rows, gauntlet.UsageRow{Weighted: s.weighted, Weights: ratesOf(s.pricer, old), Input: c.Input, CacheCreation: c.CacheCreation, CacheRead: c.CacheRead, Output: c.Output})
+		flat = append(flat, s.pricer.Unpriced()...)
 	}
 	slices.Sort(flat)
-	return rows, flatNote(slices.Compact(flat), unsplit), nil
+	return rows, flatNote(slices.Compact(flat), old), nil
 }
 
 func newGauntletUsageCmd() *cobra.Command {
@@ -801,7 +826,7 @@ func newGauntletUsageCmd() *cobra.Command {
 		RunE: func(cmd *cobra.Command, args []string) error {
 			type row struct {
 				Weights       []models.ModelWeights `json:"model_weights"`
-				OldSum        bool                  `json:"old_sum,omitempty"` // tokens no model is named for
+				OldSum        bool                  `json:"old_sum,omitempty"` // flat: a record has tokens no model is named for
 				Path          string                `json:"path"`
 				Weighted      float64               `json:"weighted"`
 				Input         int64                 `json:"input"`
@@ -809,15 +834,14 @@ func newGauntletUsageCmd() *cobra.Command {
 				CacheRead     int64                 `json:"cache_read"`
 				Output        int64                 `json:"output"`
 			}
+			sums, old, err := transcriptSums(args)
+			if err != nil {
+				return err
+			}
 			rows := make([]row, 0, len(args))
-			for _, p := range args {
-				c, err := cost.ReadUsage(p)
-				if err != nil {
-					return err
-				}
-				pricer := app.NewPricer()
-				weighted := pricer.Sum(c.Counters, c.ByModel)
-				rows = append(rows, row{pricer.Weights(), !pricer.Covers(c.Counters, c.ByModel), p, weighted, c.Input, c.CacheCreation, c.CacheRead, c.Output})
+			for i, s := range sums {
+				c := s.usage
+				rows = append(rows, row{s.pricer.Applied(old), old, args[i], s.weighted, c.Input, c.CacheCreation, c.CacheRead, c.Output})
 			}
 			w := cmd.OutOrStdout()
 			if asJSON {
@@ -1024,15 +1048,14 @@ func runGauntletLog(cmd *cobra.Command, dir, id string, asJSON bool) error {
 	return nil
 }
 
-// ratesOf are the rates c's weighted sum applied: each model's and, for what
-// no model is named for, the flat ones.
-func ratesOf(p *cost.Pricer, c cost.Usage) []models.Weights {
+// ratesOf are the rates a record's sum applied: each model's, or the flat ones.
+func ratesOf(p *cost.Pricer, old bool) []models.Weights {
+	if old {
+		return []models.Weights{models.OldWeights()}
+	}
 	var out []models.Weights
 	for _, w := range p.Weights() {
 		out = append(out, w.Weights)
-	}
-	if !p.Covers(c.Counters, c.ByModel) {
-		out = append(out, models.OldWeights())
 	}
 	return out
 }
@@ -1048,13 +1071,13 @@ func noWeightsNote(names []string) string {
 
 // flatNote says what a transcript's weighted sum took by the flat weights: the
 // models with none of their own and the tokens no model is named for.
-func flatNote(names []string, unsplit bool) string {
+func flatNote(names []string, old bool) string {
 	var notes []string
 	if note := noWeightsNote(names); note != "" {
 		notes = append(notes, note)
 	}
-	if unsplit {
-		notes = append(notes, "flat weights for the tokens no model is named for")
+	if old {
+		notes = append(notes, "flat weights for every record: one has tokens no model is named for")
 	}
 	return strings.Join(notes, "; ")
 }

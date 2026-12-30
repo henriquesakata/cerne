@@ -58,13 +58,25 @@ func weigh(w models.Weights, c Counters) float64 {
 // unsplit is the model key of the tokens no split by model covers.
 const unsplit = "unknown"
 
+// holding is the pricer total is summed by: p, or the flat one when byModel
+// leaves some of it over — one number is never part in each sum (F-0776).
+func (p *Pricer) holding(total Counters, byModel map[string]Counters) *Pricer {
+	if p.flat || p.Covers(total, byModel) {
+		return p
+	}
+	for m := range byModel {
+		p.of(m) // still named when it has no weights
+	}
+	return p.Flat()
+}
+
 // ByModel is each model's weighted part of total; what byModel does not cover
-// is "unknown", by the flat weights.
+// is "unknown". A split that leaves tokens over is flat, every part of it.
 func (p *Pricer) ByModel(total Counters, byModel map[string]Counters) map[string]float64 {
 	out := make(map[string]float64, len(byModel)+1)
-	rest := total
+	rest, q := total, p.holding(total, byModel)
 	for m, c := range byModel {
-		out[m] = p.Weigh(m, c)
+		out[m] = q.Weigh(m, c)
 		rest = rest.sub(c)
 	}
 	if rest != (Counters{}) || len(byModel) == 0 {
@@ -73,8 +85,8 @@ func (p *Pricer) ByModel(total Counters, byModel map[string]Counters) map[string
 	return out
 }
 
-// Sum weighs total: each model's part by its own weights, and what byModel
-// does not cover by the flat ones.
+// Sum weighs total: each model's part by its own weights, or, when byModel
+// does not cover it, all of it by the flat ones.
 func (p *Pricer) Sum(total Counters, byModel map[string]Counters) float64 {
 	parts := p.ByModel(total, byModel)
 	var v float64
@@ -94,13 +106,13 @@ func (p *Pricer) ByType(total Counters, byModel map[string]Counters) map[string]
 		"cache_read": func(c Counters) Counters { return Counters{CacheRead: c.CacheRead} },
 		"output":     func(c Counters) Counters { return Counters{Output: c.Output} },
 	}
-	out := make(map[string]float64, len(only))
+	out, q := make(map[string]float64, len(only)), p.holding(total, byModel)
 	for key, pick := range only {
 		parts := make(map[string]Counters, len(byModel))
 		for m, c := range byModel {
 			parts[m] = pick(c)
 		}
-		out[key] = p.Sum(pick(total), parts)
+		out[key] = q.Sum(pick(total), parts)
 	}
 	return out
 }
@@ -111,6 +123,17 @@ func (p *Pricer) Covers(part Counters, byModel map[string]Counters) bool {
 		part = part.sub(c)
 	}
 	return part == (Counters{})
+}
+
+// Applied lists what a set was summed by, p having priced every model of it:
+// each model's weights, or, for a set summed flat, only the models with no
+// weights — the others' were not applied.
+func (p *Pricer) Applied(flat bool) []models.ModelWeights {
+	out := p.Weights()
+	if flat {
+		out = slices.DeleteFunc(out, func(w models.ModelWeights) bool { return !w.Old })
+	}
+	return out
 }
 
 // Unpriced names the models weighed by the old weights.
@@ -134,17 +157,24 @@ func (p *Pricer) Weights() []models.ModelWeights {
 	return out
 }
 
-// Price weighs the report's total, own and children alike for an epic.
+// Price weighs the report's total, own and children alike for an epic: in the
+// flat sum, all of it, when a split leaves tokens over.
 func (r *Report) Price(p *Pricer) {
-	r.Weighted = p.Sum(r.Counters, r.ByModel)
+	var rest Counters
+	var children map[string]Counters
 	if r.Total != nil {
-		var children map[string]Counters
+		rest = r.Total.sub(r.Counters)
 		if r.Children != nil {
 			children = r.Children.ByModel
 		}
-		r.Weighted += p.Sum(r.Total.sub(r.Counters), children)
 	}
-	r.Weights, r.WithoutWeights = p.Weights(), p.Unpriced()
+	own, theirs := p.Sum(r.Counters, r.ByModel), p.Sum(rest, children)
+	r.OldSum = !p.Covers(r.Counters, r.ByModel) || !p.Covers(rest, children)
+	if r.OldSum {
+		own, theirs = OldWeighted(r.Counters), OldWeighted(rest)
+	}
+	r.Weighted = own + theirs
+	r.Weights, r.WithoutWeights = p.Applied(r.OldSum), p.Unpriced()
 }
 
 // addModel folds c, spent by model, into the split of key.

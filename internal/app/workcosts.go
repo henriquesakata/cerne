@@ -99,7 +99,7 @@ func WorkCosts(repoDir string, since, until time.Time) (WorkCostsReport, error) 
 			continue // closed before the cost was recorded: counted, not listed
 		}
 		row := workRow(pricer, w, dreamed[w.ID], own[w.ID])
-		rep.OldSum += count(c.Unmeasured == "" && noSplit(c))
+		rep.OldSum += count(c.Unmeasured == "" && noSplit(pricer, c))
 		if c.Unmeasured == "" {
 			rep.Measured++
 			rep.Weighted += row.Weighted

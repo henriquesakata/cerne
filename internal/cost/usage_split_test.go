@@ -41,7 +41,8 @@ func TestReadUsageSplitsByModel(t *testing.T) {
 }
 
 // F-0776 crit. 2, 6: a `claude -p` result of two models is split by its
-// modelUsage when that fits the usage; what the split leaves over has no model.
+// modelUsage when that fits the usage; a split that leaves tokens over is
+// summed flat, all of it.
 func TestReadUsageSplitsByModelUsage(t *testing.T) {
 	const haiku, sonnet = "claude-haiku-4-5-20251001", "claude-sonnet-5-5"
 	line := func(usage, s, h int) string {
@@ -52,7 +53,7 @@ func TestReadUsageSplitsByModelUsage(t *testing.T) {
 		weighted float64
 	}{
 		"the two add up to the usage": {line(2000, 1800, 200), 4750},
-		"one hundred left over":       {line(2100, 1800, 200), 5250},
+		"one hundred left over":       {line(2100, 1800, 200), 10500}, // tokens with no model: all flat
 		"more than the usage":         {line(1000, 1800, 200), 5000},
 	} {
 		p := filepath.Join(t.TempDir(), "u.json")

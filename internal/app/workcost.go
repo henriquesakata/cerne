@@ -44,6 +44,7 @@ func measureWorkCost(repoDir, id string, now time.Time) store.WorkCost {
 		ByModel: map[string]float64{}, TokensByModel: map[string]store.TokenCounters{}, MeasuredAt: now,
 	}
 	p := NewPricer()
+	p = sumBy(p, !p.Covers(r.Counters, r.ByModel))
 	c.Weighted = p.Sum(r.Counters, r.ByModel)
 	for m, mc := range r.ByModel {
 		c.ByModel[m] = p.Weigh(m, mc)
@@ -88,7 +89,7 @@ func workCostLine(c store.WorkCost) string {
 // its split by model, or the stored number, which is by the flat weights (old)
 // — a work closed before F-0776 has no split.
 func workWeighted(p *cost.Pricer, c *store.WorkCost) (total float64, byModel map[string]float64, old bool) {
-	if noSplit(c) {
+	if len(c.TokensByModel) == 0 {
 		return c.Weighted, c.ByModel, c.Unmeasured == ""
 	}
 	split := make(map[string]cost.Counters, len(c.TokensByModel))
@@ -96,11 +97,19 @@ func workWeighted(p *cost.Pricer, c *store.WorkCost) (total float64, byModel map
 		split[m] = cost.Counters(t)
 	}
 	all := cost.Counters{Input: c.Input, CacheCreation: c.CacheCreation, CacheRead: c.CacheRead, Output: c.Output, CacheCreation1h: c.CacheCreation1h}
-	return p.Sum(all, split), p.ByModel(all, split), p.IsFlat()
+	return p.Sum(all, split), p.ByModel(all, split), p.IsFlat() || !p.Covers(all, split)
 }
 
-// noSplit reports a recorded cost with only its stored number, in the old sum.
-func noSplit(c *store.WorkCost) bool { return len(c.TokensByModel) == 0 }
+// noSplit reports a recorded cost whose tokens are not all split by model, so
+// it is in the old sum.
+func noSplit(p *cost.Pricer, c *store.WorkCost) bool {
+	split := make(map[string]cost.Counters, len(c.TokensByModel))
+	for m, t := range c.TokensByModel {
+		split[m] = cost.Counters(t)
+	}
+	all := cost.Counters{Input: c.Input, CacheCreation: c.CacheCreation, CacheRead: c.CacheRead, Output: c.Output, CacheCreation1h: c.CacheCreation1h}
+	return len(split) == 0 || !p.Covers(all, split)
+}
 
 // worksSums is the pricer the costs of ws are summed by — the flat one when a
 // measured one has no split by model (F-0776) — and the weights it applied to
@@ -108,7 +117,7 @@ func noSplit(c *store.WorkCost) bool { return len(c.TokensByModel) == 0 }
 func worksSums(ws []*store.WorkCost, apiModels []string) (*cost.Pricer, []models.ModelWeights) {
 	p, old := NewPricer(), false
 	for _, c := range ws {
-		old = old || (c.Unmeasured == "" && noSplit(c))
+		old = old || (c.Unmeasured == "" && noSplit(p, c))
 		for m := range c.ByModel {
 			if m != "unknown" {
 				p.Weigh(m, cost.Counters{})
@@ -118,5 +127,5 @@ func worksSums(ws []*store.WorkCost, apiModels []string) (*cost.Pricer, []models
 	for _, m := range apiModels {
 		p.Weigh(m, cost.Counters{})
 	}
-	return sumBy(p, old), appliedWeights(p, old)
+	return sumBy(p, old), p.Applied(old)
 }

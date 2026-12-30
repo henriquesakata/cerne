@@ -106,3 +106,32 @@ func readResult(t *testing.T, repo, id string) string {
 	}
 	return string(raw)
 }
+
+// F-0776 crit. 6: a split that does not cover the counters is not summed beside
+// the flat rest: all of it is flat, in one number and in its parts.
+func TestPartlySplitNumberIsAllFlat(t *testing.T) {
+	const sonnet = "claude-sonnet-5-5"
+	p := NewPricer(models.Baseline())
+	total, some := Counters{Output: 2000}, map[string]Counters{sonnet: {Output: 1000}}
+	if got := p.Sum(total, some); got != 10000 {
+		t.Errorf("sum = %v", got)
+	}
+	if got := p.ByModel(total, some); got[sonnet] != 5000 || got["unknown"] != 5000 {
+		t.Errorf("by model = %v", got)
+	}
+	if got := p.ByType(total, some); got["output"] != 10000 {
+		t.Errorf("by type = %v", got)
+	}
+}
+
+// F-0776 crit. 6: an epic whose own tokens are split and whose children's are
+// not is summed flat, whole, and says so.
+func TestPriceOfAPartlySplitEpicIsFlat(t *testing.T) {
+	const sonnet = "claude-sonnet-5-5"
+	own := Counters{Output: 1000}
+	r := Report{Counters: own, ByModel: map[string]Counters{sonnet: own}, Total: &Counters{Output: 2000}, Children: &Rollup{Counters: own}}
+	r.Price(NewPricer(models.Baseline()))
+	if r.Weighted != 10000 || !r.OldSum || len(r.Weights) != 0 {
+		t.Errorf("weighted %v, old %v, weights %v", r.Weighted, r.OldSum, r.Weights)
+	}
+}

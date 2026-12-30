@@ -912,7 +912,7 @@ func stampedCostLine(r cost.Report, p *cost.Pricer) string {
 // never one sum over the other (F-0776).
 func roleShares(r cost.Report, p *cost.Pricer) []string {
 	roles := slices.Sorted(maps.Keys(r.ByRole))
-	old := slices.ContainsFunc(roles, func(role string) bool { return !p.Covers(r.ByRole[role], r.ByRoleModel[role]) })
+	old := r.OldSum || slices.ContainsFunc(roles, func(role string) bool { return !p.Covers(r.ByRole[role], r.ByRoleModel[role]) })
 	shares := make([]string, 0, len(roles))
 	for _, role := range roles {
 		v := p.Sum(r.ByRole[role], r.ByRoleModel[role]) / r.Weighted
@@ -930,7 +930,11 @@ func renderWeighted(out io.Writer, r cost.Report) {
 	if r.Weighted == 0 {
 		return
 	}
-	fmt.Fprintf(out, "Weighted tokens: %.0f (1 = one input token of the reference model)\n", r.Weighted)
+	unit := "1 = one input token of the reference model"
+	if r.OldSum {
+		unit = "flat weights: not every token is split by model"
+	}
+	fmt.Fprintf(out, "Weighted tokens: %.0f (%s)\n", r.Weighted, unit)
 	renderWeights(out, r.Weights)
 }
 

@@ -109,6 +109,7 @@ type Report struct {
 	UnattributedByModel map[string]Counters            `json:"unattributed_by_model,omitempty"`
 	// Set by Price (F-0776): the weighted tokens, the weights applied and the
 	// models the catalog had none for.
+	OldSum         bool                  `json:"old_sum,omitempty"` // the total is by the flat weights
 	Weighted       float64               `json:"weighted,omitempty"`
 	Weights        []models.ModelWeights `json:"weights,omitempty"`
 	WithoutWeights []string              `json:"models_without_weights,omitempty"`
