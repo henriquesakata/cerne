@@ -44,9 +44,11 @@ func init() {
 		if err != nil { // fail open: no events, no experiences
 			return func(store.Feature) index.Card { return index.Card{} }
 		}
-		facts, notes := newEventFacts(events), activeNotes(repoDir)
+		facts, notes, answers := newEventFacts(events), activeNotes(repoDir), cardAnswers(events)
 		return func(f store.Feature) index.Card {
-			card := cardTraits(facts, f.ID, realDocs(repoDir, f.ID))
+			docs := realDocs(repoDir, f.ID)
+			card := cardTraits(facts, f.ID, docs)
+			card.Words, card.Served = similarWords(f.Title, docs["spec"]), servedNotes(docs, answers[f.ID])
 			p, err := precedentIn(repoDir, f.ID, facts, notes)
 			if err != nil { // a card that cannot be read has no experience
 				return card

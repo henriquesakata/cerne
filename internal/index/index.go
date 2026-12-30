@@ -56,7 +56,8 @@ const (
 // (F-0763: the index of a linked copy carries it in its file name).
 func Schema() string {
 	sum := sha256.Sum256([]byte(createTableSQL + createMetaSQL + createWhenSQL + createCaveatWhenSQL +
-		createPassagesSQL + createWorksSQL + experiencesMarkSQL + createCardsSQL))
+		createPassagesSQL + createWorksSQL + experiencesMarkSQL +
+		createCardsSQL + createSimilarCardsSQL + createSimilarWordsSQL))
 	return hex.EncodeToString(sum[:4])
 }
 
@@ -98,6 +99,13 @@ type Result struct {
 	SupersededBy string // set on superseded features/decisions
 }
 
+// layoutSQL drops and creates every table of the index.
+var layoutSQL = []string{
+	dropTableSQL, createTableSQL, dropPassagesSQL, createPassagesSQL, dropWorksSQL, createWorksSQL,
+	dropMetaSQL, createMetaSQL, dropWhenSQL, createWhenSQL, dropCaveatWhenSQL, createCaveatWhenSQL, dropCardsSQL, createCardsSQL,
+	dropSimilarCardsSQL, createSimilarCardsSQL, dropSimilarWordsSQL, createSimilarWordsSQL,
+}
+
 // Rebuild drops and recreates the FTS index at dbPath from the backend at
 // repoDir. Every entity is indexed regardless of state: features get one row
 // per existing lifecycle doc (spec/plan/result), decisions and references one
@@ -132,8 +140,7 @@ func Rebuild(repoDir, dbPath string, syncedAt time.Time) error {
 		return err
 	}
 	defer tx.Rollback()
-	for _, q := range []string{dropTableSQL, createTableSQL, dropPassagesSQL, createPassagesSQL, dropWorksSQL, createWorksSQL,
-		dropMetaSQL, createMetaSQL, dropWhenSQL, createWhenSQL, dropCaveatWhenSQL, createCaveatWhenSQL, dropCardsSQL, createCardsSQL} {
+	for _, q := range layoutSQL {
 		if _, err := tx.Exec(q); err != nil {
 			return err
 		}
@@ -159,7 +166,7 @@ func Rebuild(repoDir, dbPath string, syncedAt time.Time) error {
 	if err := insertWorkRows(tx, workRows); err != nil {
 		return err
 	}
-	if err := insertCards(tx, rows); err != nil {
+	if err := updateCards(tx, nil, rows); err != nil {
 		return err
 	}
 	if err := setHead(tx, head); err != nil {

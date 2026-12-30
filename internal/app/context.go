@@ -488,21 +488,9 @@ func (t task) neighbourhood(repoDir string, notes []store.Note, refs []store.Ref
 		add(h.id, "c", h.why)
 	}
 
-	// (d) the index, by the title and the problem.
 	if content {
-		listed := 0
-		for id := range seen {
-			if strings.HasPrefix(id, "N-") {
-				listed++
-			}
-		}
-		ranked, _ := index.RankActiveNotes(dbPath, t.f.Title+"\n"+problemParagraph(t.docs["spec"]), contentRing+listed)
-		kept := 0
-		for _, id := range ranked {
-			if kept < contentRing && !seen[id] {
-				add(id, "d", "")
-				kept++
-			}
+		for _, h := range t.contentHits(dbPath, byID, seen, cut) {
+			add(h.id, "d", h.why)
 		}
 	}
 	if out == nil {

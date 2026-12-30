@@ -16,6 +16,18 @@ import (
 	"github.com/henriquesakata/cerne/internal/store"
 )
 
+func execSQL(t *testing.T, dbPath, query string) {
+	t.Helper()
+	db, err := sql.Open("sqlite", dbPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	if _, err := db.Exec(query); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // cardTables are what the index keeps of the delivered cards, as text.
 func cardTables(t *testing.T, dbPath string) string {
 	t.Helper()
@@ -24,7 +36,9 @@ func cardTables(t *testing.T, dbPath string) string {
 		t.Fatal(err)
 	}
 	defer db.Close()
-	rows, err := db.Query(`SELECT id || ' ' || paths || ' ' || lesson || ' ' || coalesce(precedent, '') FROM delivered ORDER BY id`)
+	rows, err := db.Query(`SELECT id || ' ' || paths || ' ' || lesson || ' ' || precedent FROM delivered
+		UNION ALL SELECT id || ' served ' || served || ' words ' || words || ' size ' || size FROM similar_cards
+		UNION ALL SELECT 'word ' || word || ' in ' || cards FROM similar_words ORDER BY 1`)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -70,7 +84,7 @@ func TestIndexedCardsFollowEveryWrite(t *testing.T) {
 				return err
 			}
 			return card("F-0002", domain.StateDone, "", "api")
-		}, "F-0002 "},
+		}, "F-0002 served N-0012 "},
 		{"text", func() error { return doc("F-0001", "plan", "# x\n\nMexe em `c/d.go`.\n") }, `c/d.go`},
 		{"components", func() error { return card("F-0001", domain.StateImplemented, "", "web") }, ""},
 		{"critic pass", func() error {
@@ -79,7 +93,7 @@ func TestIndexedCardsFollowEveryWrite(t *testing.T) {
 		{"note answer", func() error {
 			ev := domain.NewEvent("F-0001", eventNoteFeedback, map[string]string{"helped": "N-0044"}, "agent")
 			return store.AppendEvent(repoDir, ev)
-		}, ""},
+		}, "F-0001 served N-0044"},
 		{"gains a child", func() error { return card("F-0003", domain.StateCandidate, "F-0001", "web") }, ""},
 		{"goes back", func() error { return card("F-0002", domain.StateInDevelopment, "", "api") }, "F-0001 "},
 	}
@@ -183,14 +197,7 @@ func TestPrecedentsFromTheIndex(t *testing.T) {
 	}
 
 	// Another cerne wrote to the index since: the documents answer again.
-	db, err := sql.Open("sqlite", dbPath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
-	if _, err := db.Exec(`INSERT OR REPLACE INTO meta (key, value) VALUES ('indexed_head', 'later')`); err != nil {
-		t.Fatal(err)
-	}
+	execSQL(t, dbPath, `INSERT OR REPLACE INTO meta (key, value) VALUES ('indexed_head', 'later')`)
 	if got := of(); got == byDocs || slices.Contains([]string{"null", ""}, got) {
 		t.Errorf("with the documents gone they cannot give the same: %s", got)
 	}

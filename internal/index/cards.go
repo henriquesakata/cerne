@@ -14,6 +14,8 @@ type Card struct {
 	Paths      []string // the files its spec and plan cite
 	Lesson     bool     // a critic major, a lost Gauntlet round or rework
 	Precedent  []byte   // what a package shows of it, without its notes; nil when it cannot be read
+	Words      []string // the distinct words of its title and problem, in order
+	Served     []string // the notes that served it
 }
 
 // The delivered cards, one row each. The precedent, the longest column, comes
@@ -21,11 +23,11 @@ type Card struct {
 const (
 	dropCardsSQL   = `DROP TABLE IF EXISTS delivered`
 	createCardsSQL = `CREATE TABLE delivered (id TEXT PRIMARY KEY, paths TEXT, lesson INTEGER, precedent TEXT)`
-	// hasCardsSQL is 1 when the index has every delivered card: the table, and
+	// hasCardsSQL is 1 when the index has every delivered card: the tables, and
 	// the mark setHead leaves at the head last indexed. An older cerne that
 	// writes to the same index moves indexed_head without the mark, as in
 	// hasQuestionsSQL.
-	hasCardsSQL = `SELECT count(*) FROM sqlite_master WHERE name = 'delivered'
+	hasCardsSQL = `SELECT (SELECT count(*) FROM sqlite_master WHERE name IN ('delivered', 'similar_cards', 'similar_words')) = 3
 		AND (SELECT value FROM meta WHERE key = 'indexed_head') IS (SELECT value FROM meta WHERE key = 'cards_head')`
 )
 
@@ -40,10 +42,10 @@ func updateCards(tx *sql.Tx, ids []string, rows []row) error {
 			return err
 		}
 	}
-	return insertCards(tx, rows)
+	return insertCards(tx, ids, rows)
 }
 
-func insertCards(tx *sql.Tx, rows []row) error {
+func insertCards(tx *sql.Tx, ids []string, rows []row) error {
 	for _, r := range rows {
 		if r.card == nil {
 			continue
@@ -57,7 +59,7 @@ func insertCards(tx *sql.Tx, rows []row) error {
 			return err
 		}
 	}
-	return nil
+	return updateSimilar(tx, ids, rows)
 }
 
 // openCards opens the index at dbPath for reading the delivered cards; ok is

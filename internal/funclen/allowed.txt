@@ -22,7 +22,7 @@ internal/app/component.go - ComponentUsage 68
 internal/app/context.go - linkedTo 65
 internal/app/context.go - taskContext 74
 internal/app/context.go TaskPack Text 85
-internal/app/context.go task neighbourhood 133
+internal/app/context.go task neighbourhood 121
 internal/app/costs.go - Costs 89
 internal/app/dashboard.go - dashCards 99
 internal/app/dashboardbase.go - dashBase 70
@@ -223,7 +223,7 @@ internal/hooks/hooks.go - mergeSettings 383
 internal/importer/importer.go - assignEntity 75
 internal/importer/importer.go - scanCases 73
 internal/importer/superpowers.go - collectSuperpowers 101
-internal/index/index.go - Rebuild 66
+internal/index/index.go - Rebuild 65
 internal/index/index.go - Update 90
 internal/index/index.go - collectRows 101
 internal/index/index.go - collectRowsFor 101
