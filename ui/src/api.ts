@@ -254,6 +254,8 @@ export type FeatureDetail = {
   // omitidos quando vazios): o que impede o approve e a linha da barra que o
   // approve aceita.
   approve_readiness?: ApproveImpediment[]
+  // F-0785: whether a critic read this spec; absent where the line does not show.
+  spec_review?: SpecReview
   // F-0802: onde o segundo voto deixou o bug candidato; ausente fora dos três casos.
   bug_vote?: 'second_vote' | 'reject' | 'person'
   bar?: string
@@ -314,7 +316,7 @@ export type DocWrite = {
 // Impedimento ao approve (F-0308): duro = o núcleo recusa em qualquer
 // superfície; não duro = só o CLI recusa (--force atravessa).
 export type ApproveImpediment = {
-  code: 'spec-missing' | 'bar-missing' | 'bar-malformed' | 'judge-question-missing' | 'judge-question-misplaced' | 'open-clarification' | 'level-missing'
+  code: 'spec-missing' | 'bar-missing' | 'bar-malformed' | 'judge-question-missing' | 'judge-question-misplaced' | 'open-clarification' | 'level-missing' | 'spec-unreviewed'
   message: string
   hard: boolean
 }
@@ -337,6 +339,18 @@ export type RoastRound = {
   // spec quanto o plano mudarem invalidam os vereditos. Sempre false numa
   // rodada de spec, cujo relatório não carimba plano.
   plan_changed: boolean
+  // F-0785: only an agent's round has one.
+  verdict?: ReviewVerdict
+}
+
+// The review of a spec (F-0785): the latest round's date and verdict, and
+// whether the spec still is the text it read.
+export type ReviewVerdict = 'approve' | 'request-changes'
+export type SpecReview = {
+  state: 'none' | 'same' | 'changed' | 'unknown'
+  at?: string
+  verdict?: ReviewVerdict
+  screen?: boolean
 }
 
 export type TransitionResult = {

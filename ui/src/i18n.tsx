@@ -20,7 +20,7 @@ import {
   type InstantStyle,
   type StoredDatePrefs,
 } from './datetime'
-import type {
+import type { ReviewVerdict, SpecReview,
   ActiveWorkItem,
   ApproveAdvice,
   ApproveImpediment,
@@ -2083,6 +2083,14 @@ const ptBR = {
     roastEmpty:
       'Nenhum roast ainda. Três críticos de contexto fresco (ambiguidade, escopo, risco) atacam a spec antes do gate de aprovação; o roast nunca aprova nem reprova.',
     roastSpecChanged: 'Spec mudou depois desta rodada',
+    roastVerdict: (verdict?: ReviewVerdict): string =>
+      verdict === 'approve' ? 'veredito aprova' : verdict === 'request-changes' ? 'veredito pede mudanças' : 'sem veredito',
+    specReview: (id: string, r: SpecReview, date: string, verdict: string) =>
+      r.state === 'none'
+        ? `Revisão da spec: nenhuma rodada gravada. Rode um crítico de contexto novo e grave com cerne spec review ${id} (como: cerne guide "spec review").`
+        : `Revisão da spec: ${date ? `rodada de ${date}` : 'rodada sem data'}${r.screen ? ' pelos críticos da tela' : ''}, ${verdict}; ${
+            { same: 'o texto é o mesmo', changed: 'a spec mudou depois dela', unknown: 'não dá para saber se o texto mudou' }[r.state]
+          }.`,
     planRoast: 'Roast do plano',
     planRoastRun: 'Rodar roast do plano',
     planRoastRunning: 'Roast do plano em andamento… (3 críticos em paralelo)',
@@ -2157,6 +2165,7 @@ const ptBR = {
         'judge-question-missing': 'Spec com barra mas sem linha "Pergunta ao juiz:"',
         'judge-question-misplaced': `Pergunta ao juiz fora da seção Verificação (linha ${/line (\d+)/.exec(message)?.[1] ?? '?'}) — mova-a para baixo da barra`,
         'open-clarification': `Esclarecimento aberto: ${message}`,
+        'spec-unreviewed': 'Spec sem rodada de revisão: rode um crítico e grave com cerne spec review',
         'level-missing': (() => { const form = /`([^`]+)`/.exec(message)?.[1]; return form ? `Spec sem linha de nível — escreva ${form}` : message })(),
       })[code] ?? message,
     epic: 'Épico',
@@ -3016,6 +3025,7 @@ mergeDone: (id: string) => `Nota ${id} criada.`,
       'dream.notes_ingested': 'revisão das notas concluída',
       'dream.lessons_ingested': 'página de lições proposta',
       'feature.approved': 'aprovada',
+      'feature.spec_reviewed': 'spec revisada',
       'feature.started': 'iniciada',
       'feature.completed': 'concluída',
       'feature.rejected': 'rejeitada',
@@ -5494,6 +5504,14 @@ const en: Messages = {
     roastEmpty:
       'No roast yet. Three fresh-context critics (ambiguity, scope, risk) attack the spec before the approval gate; the roast never approves or rejects.',
     roastSpecChanged: 'Spec changed after this round',
+    roastVerdict: (verdict?: ReviewVerdict): string =>
+      verdict === 'approve' ? 'verdict approve' : verdict === 'request-changes' ? 'verdict request changes' : 'no verdict',
+    specReview: (id: string, r: SpecReview, date: string, verdict: string) =>
+      r.state === 'none'
+        ? `Spec review: none recorded. Run a fresh-context critic and record it with cerne spec review ${id} (how: cerne guide "spec review").`
+        : `Spec review: ${date ? `round of ${date}` : 'undated round'}${r.screen ? ' by the screen critics' : ''}, ${verdict}; ${
+            { same: 'same text', changed: 'the spec changed after it', unknown: 'cannot tell whether the spec changed' }[r.state]
+          }.`,
     planRoast: 'Plan roast',
     planRoastRun: 'Run plan roast',
     planRoastRunning: 'Plan roast running… (3 critics in parallel)',
@@ -5567,6 +5585,7 @@ const en: Messages = {
         'judge-question-missing': 'Spec has a bar but no "Pergunta ao juiz:" line',
         'judge-question-misplaced': `Judge question outside the Verificação section (line ${/line (\d+)/.exec(message)?.[1] ?? '?'}) — move it under the bar`,
         'open-clarification': `Open clarification: ${message}`,
+        'spec-unreviewed': 'Spec with no review round: run a critic and record it with cerne spec review',
         'level-missing': (() => { const form = /`([^`]+)`/.exec(message)?.[1]; return form ? `Spec with no level line — write ${form}` : message })(),
       })[code] ?? message,
     epic: 'Epic',
@@ -6418,6 +6437,7 @@ mergeDone: (id: string) => `Note ${id} created.`,
       'dream.notes_ingested': 'review of the notes finished',
       'dream.lessons_ingested': 'lessons page proposed',
       'feature.approved': 'approved',
+      'feature.spec_reviewed': 'spec reviewed',
       'feature.started': 'started',
       'feature.completed': 'completed',
       'feature.rejected': 'rejected',
