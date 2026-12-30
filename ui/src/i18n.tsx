@@ -2054,6 +2054,11 @@ const ptBR = {
     generateDisabledTitle:
       'Disponível nos modos de IA “assinatura” ou “chave própria” — troque o modo em Gestão.',
     bugCheck: 'Conferência independente',
+    bugVote: {
+      second_vote: 'Falta um segundo voto: quem registrou o bug pede a outro agente uma nova conferência.',
+      reject: 'Para rejeitar: o agente que registrou o bug rejeita o card.',
+      person: 'Uma pessoa decide: aprovar ou rejeitar o card.',
+    },
     bugCheckVerdict: (verdict: string, source: string) =>
       `Veredito: ${({ confirmed: 'confirmado', 'not-a-bug': 'não é bug', unsure: 'sem certeza' } as Record<string, string>)[verdict] ?? verdict}.${source && ` Fonte: ${source}`}`,
     roast: 'Roast da spec',
@@ -5439,6 +5444,11 @@ const en: Messages = {
     generateDisabledTitle:
       'Available in the “subscription” or “own key” AI modes — switch the mode in Manage.',
     bugCheck: 'Independent check',
+    bugVote: {
+      second_vote: 'A second vote is due: whoever registered the bug asks another agent to check it.',
+      reject: 'To be rejected: the agent that registered the bug rejects the card.',
+      person: 'A person decides: approve or reject the card.',
+    },
     bugCheckVerdict: (verdict: string, source: string) =>
       `Verdict: ${({ confirmed: 'confirmed', 'not-a-bug': 'not a bug', unsure: 'unsure' } as Record<string, string>)[verdict] ?? verdict}.${source && ` Source: ${source}`}`,
     roast: 'Spec roast',

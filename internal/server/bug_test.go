@@ -3,11 +3,15 @@ package server
 import (
 	"net/http"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
 	"github.com/henriquesakata/cerne/internal/app"
+	"github.com/henriquesakata/cerne/internal/doclang"
 	"github.com/henriquesakata/cerne/internal/domain"
+	"github.com/henriquesakata/cerne/internal/project"
+	"github.com/henriquesakata/cerne/internal/spectmpl"
 	"github.com/henriquesakata/cerne/internal/store"
 )
 
@@ -103,5 +107,64 @@ func TestServerBugLevel(t *testing.T) {
 	}
 	if after, _ := store.LoadAllFeatures(repoDir); len(after) != len(before) {
 		t.Fatal("a refused level wrote a card")
+	}
+}
+
+// F-0802 crit. 8: the card page gets the situation of a voted bug, and nothing
+// for any other card.
+func TestServerFeatureCarriesTheBugVote(t *testing.T) {
+	t.Setenv("CERNE_ACTOR", "agent")
+	repoDir, projDir, _ := newGitBackend(t)
+	if err := os.WriteFile(filepath.Join(projDir, ".cernerc"), []byte("[project]\nname = \"demo\"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	f, err := app.CreateBugWithSpec(repoDir, projDir, "Save crashes", "", "", []string{"code"}, []string{"store"}, nil,
+		spectmpl.BugBodyIn(doclang.PT, "breaks at save", "1. save", "saves", "padrão"), false, "", "", "", app.DocAuthor{}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	vote := func() string {
+		var got struct {
+			BugVote string `json:"bug_vote"`
+		}
+		rec := doJSON(t, New(repoDir, projDir, ""), http.MethodGet, "/api/features/"+f.ID, "", &got)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("%d %s", rec.Code, rec.Body.String())
+		}
+		return got.BugVote
+	}
+	check := func(verdict, report string) {
+		if _, err := app.VerifyBug(repoDir, projDir, f.ID, app.BugCheck{Verdict: verdict, Report: report}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := vote(); got != "" {
+		t.Errorf("no check: %q", got)
+	}
+	check("not-a-bug", "one")
+	if got := vote(); got != "second_vote" {
+		t.Errorf("one not-a-bug: %q", got)
+	}
+	check("not-a-bug", "two")
+	if got := vote(); got != "reject" {
+		t.Errorf("two: %q", got)
+	}
+	check("unsure", "three")
+	if got := vote(); got != "person" {
+		t.Errorf("disagreement: %q", got)
+	}
+	if err := project.SetSetting(projDir, "gates.bug_check", project.ScopeProject, "off"); err != nil {
+		t.Fatal(err)
+	}
+	if got := vote(); got != "" {
+		t.Errorf("key off: %q", got)
+	}
+	if err := project.SetSetting(projDir, "gates.bug_check", project.ScopeProject, "on"); err != nil {
+		t.Fatal(err)
+	}
+	// F-0802 crit. 5: the person at the screen ends it, whatever env the server runs in.
+	rec := doJSON(t, New(repoDir, projDir, ""), http.MethodPost, "/api/features/"+f.ID+"/transition", `{"action":"reject","reason":"by design"}`, &map[string]any{})
+	if rec.Code != http.StatusOK {
+		t.Fatalf("reject from the screen: %d %s", rec.Code, rec.Body.String())
 	}
 }
