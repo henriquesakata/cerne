@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { fetchState, type Feature, type HoldState } from './api'
-import { HoldBadge } from './Hold'
+import { HoldBadge, useHold } from './Hold'
 import Tag from './Tag'
 import MirrorBadge from './MirrorBadge'
 import BacklogChat, { ChatToolbar, HistoryMenu } from './BacklogChat'
@@ -68,6 +68,7 @@ export default function Backlog() {
   const [refreshKey, setRefreshKey] = useState(0)
   const version = useLiveVersion()
   const { t } = useT()
+  const holding = useHold(() => setRefreshKey((k) => k + 1))
   const chats = useBacklogChats()
   const wide = useWide()
   const [listOpen, setListOpen] = useState(() => readOpen(LIST_OPEN_KEY))
@@ -214,6 +215,7 @@ export default function Backlog() {
       {listOpen && (
         <div className="backlog-list-col" id="backlog-list">
           {error && <p className="backlog-note backlog-note-error">{t.backlog.loadError(error)}</p>}
+          {holding.notice}
           {!error && !features && <p className="backlog-note">{t.common.loading}</p>}
           {features && features.length === 0 && <p className="backlog-note">{t.backlog.empty}</p>}
           {features && features.length > 0 && (
@@ -224,6 +226,7 @@ export default function Backlog() {
                   feature={f}
                   pending={openClarifications[f.id] ?? 0}
                   hold={onHold[f.id]}
+                  holdButton={holding.button(f.id, onHold[f.id], 'backlog-card-refine')}
                   onRefine={() => chats.refineFeature(f.id)}
                 />
               ))}
@@ -243,11 +246,13 @@ function BacklogCard({
   feature,
   pending,
   hold,
+  holdButton,
   onRefine,
 }: {
   feature: Feature
   pending: number
   hold: HoldState | undefined
+  holdButton: ReactNode
   onRefine: () => void
 }) {
   const { t } = useT()
@@ -281,9 +286,12 @@ function BacklogCard({
           </span>
         )}
       </a>
-      <button type="button" className="backlog-card-refine" onClick={onRefine}>
-        {t.backlog.refineInChat}
-      </button>
+      <div className="backlog-card-actions">
+        <button type="button" className="backlog-card-refine" onClick={onRefine}>
+          {t.backlog.refineInChat}
+        </button>
+        {holdButton}
+      </div>
     </div>
   )
 }

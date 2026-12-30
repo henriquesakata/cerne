@@ -3341,6 +3341,21 @@ export async function putAcceptMode(id: string, mode: 'human' | 'auto' | 'gate')
   return ((await r.json()) as { feature: Feature }).feature
 }
 
+// HoldOutcome (F-0810) is what a hold or a release did: approved by the spec
+// review, or what still keeps it from that.
+export type HoldOutcome = { approved: boolean; missing?: string[] }
+
+// putHold puts a candidate on hold or releases it.
+export async function putHold(id: string, on: boolean): Promise<HoldOutcome> {
+  const r = await fetch(`${base()}/features/${encodeURIComponent(id)}/hold`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ on }),
+  })
+  if (!r.ok) throw new HTTPError(await errorMessage(r), r.status)
+  return (await r.json()) as HoldOutcome
+}
+
 export type GateProposal = {
   id: string
   kind: 'relax' | 'tighten'

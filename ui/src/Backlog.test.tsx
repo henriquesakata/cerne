@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import '@testing-library/jest-dom/vitest'
 import Backlog from './Backlog'
 import { readChats, writeChats, type Conversation } from './useBacklogChats'
-import type { ChatAnswer, ChatOverride, ChatTitle, CreateOutcome, Feature, LLMOptions, StateResponse } from './api'
+import type { ChatAnswer, ChatOverride, ChatTitle, CreateOutcome, Feature, HoldOutcome, LLMOptions, StateResponse } from './api'
 
 const feature = (id: string, extra: Partial<Feature> = {}): Feature => ({
   id,
@@ -38,6 +38,7 @@ const registerChatCandidate = vi.fn<
   ) => Promise<CreateOutcome>
 >()
 const fetchLLMOptions = vi.fn<() => Promise<LLMOptions>>()
+const putHold = vi.fn<(id: string, on: boolean) => Promise<HoldOutcome>>()
 // F-0310: nenhum teste depende de fetch real para o resumo do título.
 const summarizeChatTitle = vi.fn<() => Promise<ChatTitle>>()
 
@@ -56,6 +57,7 @@ vi.mock('./api', async (importOriginal) => ({
   ) => registerChatCandidate(title, specBody, facets, components, capability, parent, featureId),
   fetchLLMOptions: () => fetchLLMOptions(),
   summarizeChatTitle: () => summarizeChatTitle(),
+  putHold: (id: string, on: boolean) => putHold(id, on),
 }))
 
 beforeEach(() => {
@@ -63,6 +65,7 @@ beforeEach(() => {
   localStorage.clear()
   payload = state([])
   streamChat.mockReset()
+  putHold.mockReset()
   registerChatCandidate.mockReset()
   fetchLLMOptions.mockReset()
   fetchLLMOptions.mockResolvedValue({ mode: 'byo-key', models: [], defaultModel: '', providers: [], preferredProvider: '', imageProviders: [] })
@@ -782,5 +785,74 @@ describe('Backlog — marca de espera (F-0810)', () => {
     expect(within(await card('F-0001')).getByText('Em espera')).toBeInTheDocument()
     expect(within(await card('F-0002')).getByText('Aguarda liberação')).toBeInTheDocument()
     expect(within(await card('F-0003')).queryByText(/Em espera|Aguarda liberação/)).toBeNull()
+  })
+})
+
+// F-0810 crit. 5: o botão que segura e libera, só em F-, E- e B- candidatos.
+describe('Backlog — botão de espera (F-0810)', () => {
+  const card = (id: string) => screen.getByText(id).closest('.backlog-card') as HTMLElement
+
+  it('oferece liberar a quem espera, segurar ao resto e nada à task', async () => {
+    payload = {
+      ...state([feature('F-0001'), feature('E-0002'), feature('B-0003'), feature('T-0004')]),
+      on_hold: { 'F-0001': 'marked', 'E-0002': 'unsaid' },
+    }
+    render(<Backlog />)
+    await screen.findByText('F-0001')
+    expect(within(card('F-0001')).getByRole('button', { name: 'Liberar F-0001' })).toBeInTheDocument()
+    expect(within(card('E-0002')).getByRole('button', { name: 'Liberar E-0002' })).toBeInTheDocument()
+    expect(within(card('B-0003')).getByRole('button', { name: 'Pôr em espera B-0003' })).toBeInTheDocument()
+    expect(within(card('T-0004')).queryByRole('button', { name: /Liberar|espera/ })).toBeNull()
+  })
+
+  it('segura, recarrega a lista e mantém o foco no botão durante a gravação', async () => {
+    payload = state([feature('F-0001')])
+    let done: (v: HoldOutcome) => void = () => {}
+    putHold.mockReturnValue(new Promise((r) => (done = r)))
+    render(<Backlog />)
+    const button = await screen.findByRole('button', { name: 'Pôr em espera F-0001' })
+    button.focus()
+    fireEvent.click(button)
+    fireEvent.click(button)
+    expect(putHold).toHaveBeenCalledTimes(1)
+    expect(putHold).toHaveBeenCalledWith('F-0001', true)
+    expect(button).toHaveAttribute('aria-disabled', 'true')
+    expect(button).toHaveFocus()
+    payload = { ...payload, on_hold: { 'F-0001': 'marked' } }
+    await act(async () => done({ approved: false }))
+    expect(await screen.findByRole('button', { name: 'Liberar F-0001' })).toHaveFocus()
+    expect(screen.getByRole('status')).toHaveTextContent('F-0001 está em espera.')
+  })
+
+  it('diz que a revisão aprovou, mesmo com o card já fora da lista, e leva o foco ao aviso', async () => {
+    payload = { ...state([feature('F-0001')]), on_hold: { 'F-0001': 'marked' } }
+    putHold.mockImplementation(async () => {
+      payload = state([])
+      return { approved: true }
+    })
+    render(<Backlog />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Liberar F-0001' }))
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Liberar F-0001' })).toBeNull())
+    expect(putHold).toHaveBeenCalledWith('F-0001', false)
+    const status = screen.getByRole('status')
+    expect(status).toHaveTextContent('F-0001 liberado e aprovado pela revisão da spec.')
+    expect(status).toHaveFocus()
+  })
+
+  it('diz o que falta quando libera sem aprovar', async () => {
+    payload = { ...state([feature('F-0001')]), on_hold: { 'F-0001': 'marked' } }
+    putHold.mockResolvedValue({ approved: false, missing: ['its origin is not human: a person approves it'] })
+    render(<Backlog />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Liberar F-0001' }))
+    await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('F-0001 liberado, mas ainda não aprovado. Falta:'))
+    expect(within(screen.getByRole('status')).getByRole('listitem')).toHaveTextContent('its origin is not human: a person approves it')
+  })
+
+  it('mostra a recusa do servidor', async () => {
+    payload = state([feature('F-0001')])
+    putHold.mockRejectedValue(new Error('hold refused: F-0001 is approved'))
+    render(<Backlog />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Pôr em espera F-0001' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('hold refused: F-0001 is approved')
   })
 })

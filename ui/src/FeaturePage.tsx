@@ -12,7 +12,7 @@ import QuoteComment from './QuoteComment'
 import Tag from './Tag'
 import DocAuthors from './DocAuthors'
 import GateBadges from './GateBadges'
-import { HoldBadge } from './Hold'
+import { HoldBadge, useHold } from './Hold'
 import PlannedMark from './PlannedMark'
 import { AcceptModeControl, RiskFeedback } from './RiskFeedback'
 import {
@@ -315,6 +315,7 @@ function FeatureView({ id }: { id: string }) {
   const load = () => {
     void live.reload()
   }
+  const holding = useHold(load) // F-0810
 
   // F-0495: the sticky rail sits below the nav, whose height changes as it
   // wraps (width, language, a new item). The page watches it from outside:
@@ -387,6 +388,9 @@ function FeatureView({ id }: { id: string }) {
             <PlannedMark works={detail.active_work ?? []} detailed />
           )}
         </p>
+        {/* F-0810: hold and release, on a candidate; the notice outlives the button. */}
+        {f.state === 'candidate' && !f.id.startsWith('T-') && <p className="feature-note">{holding.button(f.id, detail.on_hold, 'title-edit-btn')}</p>}
+        {holding.notice}
         {/* What the risk gate measured to accept it (F-0516), in the open. */}
         {f.accepted_via === 'risk' && f.accepted_risk && <p className="feature-note feature-accepted-risk">{t.feature.acceptedRisk(f.accepted_risk)}</p>}
         {/* Why the risk gate held the card (F-0521): the lines complete printed. */}

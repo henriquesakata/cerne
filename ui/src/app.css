@@ -599,6 +599,9 @@ h2 {
   cursor: pointer;
 }
 
+.backlog-card-actions { display: flex; flex-wrap: wrap; gap: 0.3rem; }
+.backlog-card-refine[aria-disabled="true"],
+.feature .title-edit-btn[aria-disabled="true"] { opacity: 0.6; cursor: default; }
 .backlog-card-refine:hover { background: var(--surface-2); color: var(--fg); }
 .backlog-card-refine:focus-visible { outline: 2px solid var(--fg); outline-offset: 1px; }
 

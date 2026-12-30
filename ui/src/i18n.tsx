@@ -1591,6 +1591,12 @@ const ptBR = {
   },
   // F-0810: a marca de espera de um card candidato.
   hold: {
+    hold: 'Pôr em espera',
+    release: 'Liberar',
+    held: (id: string) => `${id} está em espera.`,
+    released: (id: string) => `${id} liberado.`,
+    approved: (id: string) => `${id} liberado e aprovado pela revisão da spec.`,
+    notApproved: (id: string) => `${id} liberado, mas ainda não aprovado. Falta:`,
     badge: { marked: 'Em espera', unsaid: 'Aguarda liberação' },
     title: {
       marked: 'Posto em espera: fica como candidato até uma pessoa liberar.',
@@ -5103,6 +5109,12 @@ const en: Messages = {
     copyFailed: 'Could not copy — select the text',
   },
   hold: {
+    hold: 'Put on hold',
+    release: 'Release',
+    held: (id: string) => `${id} is on hold.`,
+    released: (id: string) => `${id} released.`,
+    approved: (id: string) => `${id} released and approved by the spec review.`,
+    notApproved: (id: string) => `${id} released, but not approved yet. Still missing:`,
     badge: { marked: 'On hold', unsaid: 'Waiting for release' },
     title: {
       marked: 'Put on hold: it stays a candidate until a person releases it.',

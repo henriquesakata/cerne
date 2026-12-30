@@ -9,6 +9,7 @@ import {
   answerClarification,
   correctClarification,
   fetchArtifactText,
+  putHold,
   fetchFeature,
   fetchFeatureAgents,
   fetchPendings,
@@ -74,6 +75,7 @@ vi.mock('./api', async (importOriginal) => ({
   unpromoteIdea: vi.fn(),
   postRiskFeedback: vi.fn(async () => ({})),
   putAcceptMode: vi.fn(async () => ({})),
+  putHold: vi.fn(async () => ({ approved: false })),
   fetchSettings: vi.fn(async () => ({ settings: [{ id: 'gates.accept', value: acceptGate }], files: {} })),
 }))
 
@@ -2546,5 +2548,36 @@ describe('FeaturePage hold mark (F-0810)', () => {
     render(<FeaturePage id="F-0221" />)
     await screen.findByRole('heading', { level: 1 })
     expect(screen.queryByText(/Em espera|Aguarda liberação/)).toBeNull()
+  })
+})
+
+describe('FeaturePage hold button (F-0810)', () => {
+  it('libera o card em espera e diz que a revisão aprovou, depois de o botão sumir', async () => {
+    payload = { ...detail('candidate'), on_hold: 'unsaid' }
+    vi.mocked(putHold).mockImplementationOnce(async () => {
+      payload = detail('approved')
+      return { approved: true }
+    })
+    render(<FeaturePage id="F-0221" />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Liberar F-0221' }))
+    expect(await screen.findByText('F-0221 liberado e aprovado pela revisão da spec.')).toBeInTheDocument()
+    expect(putHold).toHaveBeenCalledWith('F-0221', false)
+    await waitFor(() => expect(screen.queryByRole('button', { name: /Liberar|em espera/ })).toBeNull())
+  })
+
+  it('segura o candidato liberado e mostra a recusa', async () => {
+    payload = detail('candidate')
+    vi.mocked(putHold).mockRejectedValueOnce(new Error('hold refused: no'))
+    render(<FeaturePage id="F-0221" />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Pôr em espera F-0221' }))
+    expect(await screen.findByText('hold refused: no')).toHaveAttribute('role', 'alert')
+    expect(putHold).toHaveBeenCalledWith('F-0221', true)
+  })
+
+  it('não oferece o botão fora de candidato', async () => {
+    payload = detail('approved')
+    render(<FeaturePage id="F-0221" />)
+    await screen.findByRole('heading', { level: 1 })
+    expect(screen.queryByRole('button', { name: /Liberar|em espera/ })).toBeNull()
   })
 })
