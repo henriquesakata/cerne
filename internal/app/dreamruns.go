@@ -90,6 +90,8 @@ type DreamReport struct {
 	// CostOldSum: PerAccepted adds a pass whose work has no split by model,
 	// whose stored number is by the flat weights (F-0776).
 	CostOldSum bool `json:"cost_old_sum,omitempty"`
+	// Unpriced are the API passes' models with no weights (F-0776).
+	Unpriced []string `json:"models_without_weights,omitempty"`
 	// PerAccepted is the weighted cost of the measured passes divided by their
 	// accepted proposals; CostLeftOut is how many passes are not in it.
 	PerAccepted *float64 `json:"per_accepted"`
@@ -434,6 +436,7 @@ func DreamPasses(repoDir string, events []domain.Event, since, until time.Time) 
 		}
 		rep.Passes = append(rep.Passes, r)
 	}
+	rep.Unpriced = pricer.Unpriced()
 	slices.Reverse(rep.Passes)
 	for i := range rep.Rates {
 		if x := &rep.Rates[i]; x.Accepted+x.Rejected >= dreamRateMin {
