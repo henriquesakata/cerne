@@ -495,3 +495,11 @@ describe('the note of the spend evolution', () => {
     expect(note([7, 5])).toMatch(/; latest: 2M \(W50, 5 cards\)\.$/)
   })
 })
+
+describe('a model with no weights on the dashboard (F-0776)', () => {
+  // F-0776 crit. 3
+  it('marks the works spend block, which links to Costs', () => {
+    render(<DashboardGraphs rep={off({ ...base, unpriced: true })} />)
+    expect(screen.getByText(/Há modelo sem pesos no catálogo/)).toBeInTheDocument()
+  })
+})

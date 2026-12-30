@@ -461,6 +461,7 @@ const ptBR = {
       delivered: 'Quanto entregamos?',
       spend: 'Para onde foi o gasto?',
       spendNote: 'Tokens ponderados por papel do agente.',
+    unpricedNote: 'Há modelo sem pesos no catálogo, somado pelos pesos antigos: veja qual em Custos.',
     spendOldNote: 'Tokens por papel do agente na conta antiga: há card sem divisão por modelo.',
       rework: 'Estamos refazendo trabalho?',
       reworkNote: 'Parte das entregas com retrabalho.',
@@ -534,6 +535,7 @@ const ptBR = {
     processEmpty: 'Nenhuma feature com custo carimbado — depende da F-0309 (cerne cost <id> --stamp).',
     processScope:
       'Tokens ponderados por feature entregue, só das sessões ligadas à feature; a cobertura de cada lado diz quanto dessas sessões o painel vê. O nível não é comparável a uma série feita de todos os transcripts.',
+    processOldCoverage: 'Cobertura na conta antiga: há entrega sem divisão do não atribuído por modelo.',
     processOldFormula: 'Série semanal na conta antiga (entrada + 1,25×escrita de cache + 0,1×leitura + 5×saída): há entrega sem divisão por modelo.',
     processNoMarkers: 'Nenhum marco: nenhuma decisão com facet process e component metric.',
     processCols: { marker: 'Marco', before: 'Antes', after: 'Depois', guard: 'Guarda', verdict: 'Veredito' },
@@ -746,6 +748,8 @@ const ptBR = {
     loadError: (e: string) => `Erro ao carregar os custos: ${e}`,
     loadOneError: (e: string) => `Erro ao carregar o custo: ${e}`,
     weights: 'Tokens ponderados pelos pesos de cada modelo (1 = um token de entrada do Opus 5.6). Sem preço em dinheiro.',
+    weightsNone: 'Modelos sem pesos no catálogo, somados pelos pesos antigos.',
+    oldTotals: 'Há card sem divisão por modelo: todos os números daqui estão na conta antiga (os pesos de antes, iguais para todo modelo).',
     weightsList: 'Pesos por modelo',
     weightsModel: 'Modelo',
     oneHour: 'escrita de cache de 1 h',
@@ -845,7 +849,7 @@ const ptBR = {
       states: { done: 'concluído', abandoned: 'abandonado' } as Record<string, string>,
       unmeasured: (why: string) => `não medido: ${why}`,
       // F-0706: indicadores e gráficos.
-      oldSum: (n: number) => `${n} ${n === 1 ? 'trabalho está' : 'trabalhos estão'} na conta antiga: sem divisão por modelo.`,
+      oldSum: (n: number) => `${n} ${n === 1 ? 'trabalho não tem' : 'trabalhos não têm'} divisão por modelo: todos os números daqui estão na conta antiga.`,
       unmeasuredCount: (n: number) => `${n} sem medida`,
       kpi: { spend: 'Tokens ponderados', median: 'Mediana por trabalho', top: 'Parte do mais caro', active: 'Tempo ativo' },
       week: 'Gasto por semana de fechamento (UTC) e por modelo',
@@ -919,6 +923,7 @@ const ptBR = {
       noLevelTitle: 'Comparação com o nível',
       small: (n: number, level: string, min: number) =>
         `Só ${n} ${n === 1 ? 'card' : 'cards'} de nível ${level} no período; a comparação pede pelo menos ${min}.`,
+      oldComparison: 'Comparação na conta antiga: há card do nível sem divisão por modelo.',
       noWeights: 'O servidor não mandou o custo por tipo de token.',
       tokenTables: 'Tokens por papel, modelo e esforço',
       other: 'Subagentes, não atribuído e provedores',
@@ -3904,6 +3909,7 @@ const en: Messages = {
       delivered: 'How much did we deliver?',
       spend: 'Where did the spend go?',
       spendNote: 'Weighted tokens by agent role.',
+    unpricedNote: 'A model has no weights in the catalog and is summed by the old ones: see which in Costs.',
     spendOldNote: 'Tokens by agent role in the old sum: a card has no split by model.',
       rework: 'Are we redoing work?',
       reworkNote: 'Share of deliveries with rework.',
@@ -3977,6 +3983,7 @@ const en: Messages = {
     processEmpty: 'No feature with a stamped cost — depends on F-0309 (cerne cost <id> --stamp).',
     processScope:
       'Weighted tokens per delivered feature, from the sessions bound to the feature only; each side\'s coverage says how much of those sessions the panel sees. The level is not comparable to a series built from all transcripts.',
+    processOldCoverage: 'Coverage in the old sum: a delivery does not split its unattributed tokens by model.',
     processOldFormula: 'Weekly series in the old sum (input + 1.25×cache write + 0.1×cache read + 5×output): a delivery has no split by model.',
     processNoMarkers: 'No markers: no decision has facet process and component metric.',
     processCols: { marker: 'Marker', before: 'Before', after: 'After', guard: 'Guard', verdict: 'Verdict' },
@@ -4188,6 +4195,8 @@ const en: Messages = {
     loadError: (e: string) => `Failed to load the costs: ${e}`,
     loadOneError: (e: string) => `Failed to load the cost: ${e}`,
     weights: "Weighted tokens by each model's own weights (1 = one input token of Opus 5.6). No money price.",
+    weightsNone: 'Models with no weights in the catalog, summed by the old ones.',
+    oldTotals: 'A card has no split by model: every number here is in the old sum (the earlier weights, the same for every model).',
     weightsList: 'Weights by model',
     weightsModel: 'Model',
     oneHour: '1-hour cache write',
@@ -4286,7 +4295,7 @@ const en: Messages = {
       states: { done: 'done', abandoned: 'abandoned' } as Record<string, string>,
       unmeasured: (why: string) => `not measured: ${why}`,
       // F-0706: indicators and charts.
-      oldSum: (n: number) => `${n} ${n === 1 ? 'work is' : 'works are'} in the old sum: no split by model.`,
+      oldSum: (n: number) => `${n} ${n === 1 ? 'work has' : 'works have'} no split by model: every number here is in the old sum.`,
       unmeasuredCount: (n: number) => `${n} not measured`,
       kpi: { spend: 'Weighted tokens', median: 'Median per work', top: 'Costliest work share', active: 'Active time' },
       week: 'Spend by week of close (UTC) and model',
@@ -4359,6 +4368,7 @@ const en: Messages = {
       noLevelTitle: 'Comparison with the level',
       small: (n: number, level: string, min: number) =>
         `Only ${n} ${level} ${n === 1 ? 'card' : 'cards'} in the period; the comparison needs at least ${min}.`,
+      oldComparison: 'Compared in the old sum: a card of this level has no split by model.',
       noWeights: 'The server sent no cost by token type.',
       tokenTables: 'Tokens by role, model and effort',
       other: 'Subagents, unattributed and providers',

@@ -707,6 +707,7 @@ export type ProcessVerdict = 'melhorou' | 'piorou' | 'inconclusivo'
 export type ProcessGuard = 'ok' | 'melhorou' | 'piorou' | 'inconclusivo' | 'pending'
 
 export type ProcessSide = {
+  unattributed_old_sum?: boolean // unattributed median and coverage by the old weights (F-0776)
   from: string
   to: string
   cut_by?: string
@@ -889,6 +890,7 @@ export type CostsReport = {
   since: string
   until: string
   model_weights?: ModelWeights[] // F-0776; absent from an older server
+  old_sum?: boolean // every total is by the old weights (F-0776)
   roles_old_sum?: boolean // every role part is by the old weights
   mean: number
   median: number
@@ -986,7 +988,8 @@ export type WorkCostsReport = {
   closed: number
   measured: number
   models?: string[] // the project's, by first use; absent from an older server (F-0706)
-  old_sum?: number // how many of the works are in the old sum (F-0776)
+  old_sum?: number // how many works have no split by model; with one, every number is in the old sum (F-0776)
+  model_weights?: ModelWeights[] // F-0776
 }
 
 export async function fetchWorkCosts(query: string): Promise<WorkCostsReport> {
@@ -3471,6 +3474,7 @@ export type DashboardCards = {
   delivered: DashboardColumn[]
   spend: DashboardColumn[]
   spend_old_sum?: boolean // F-0776
+  unpriced?: boolean // a model of these cards has no weights (F-0776)
   cost_weeks: ProcessReport['weeks']
   rework_weeks: ReworkReport['weeks']
   changes: DashboardChange[]
@@ -3488,6 +3492,7 @@ export type DashboardBase = {
   use_since: string | null
   work_spend: DashboardColumn[]
   old_sum_works?: number // F-0776
+  unpriced?: boolean // a model of these works has no weights (F-0776)
   top_works: DashboardItem[]
   changes: { id: string; title: string; at: string }[]
   agents: { agent: string; calls: number; failed: number }[]

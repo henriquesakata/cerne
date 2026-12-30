@@ -10,7 +10,7 @@ export function ModelWeightList({ list }: { list?: ModelWeights[] | null }) {
   const names = t.costs.weightNames
   return (
     <div className="costs-weights">
-      <p>{t.costs.weights}</p>
+      <p>{list.every((w) => w.old) ? t.costs.weightsNone : t.costs.weights}</p>
       <details>
         <summary>{t.costs.weightsList}</summary>
         <div className="dash-process-scroll">

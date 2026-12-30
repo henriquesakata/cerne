@@ -973,3 +973,13 @@ describe('the weights by model (F-0776)', () => {
     expect(screen.getAllByText(/Conta antiga/)).toHaveLength(2)
   })
 })
+
+describe('a list in the old sum (F-0776)', () => {
+  // F-0776 crit. 6
+  it('says every number of the page is in the old sum', async () => {
+    localStorage.setItem('cerne-lang', 'pt-BR')
+    api.fetchCosts.mockResolvedValue(report({ old_sum: true }))
+    render(<Costs hash="#/costs" />)
+    expect(await screen.findByText(/todos os números daqui estão na conta antiga/)).toBeInTheDocument()
+  })
+})

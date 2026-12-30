@@ -159,6 +159,7 @@ function CostsBody({ r, params }: { r: CostsReport; params: URLSearchParams }) {
   const context = (
     <div className="costs-context">
       <p>{t.costs.coverage(r.coverage.stamped, r.coverage.delivered, r.coverage.epics)}</p>
+      {r.old_sum && <p className="muted">{t.costs.oldTotals}</p>}
       <ModelWeightList list={r.model_weights} />
     </div>
   )

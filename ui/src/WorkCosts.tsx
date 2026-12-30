@@ -1,5 +1,6 @@
 import { Fragment, useId } from 'react'
 import { fetchWorkCosts, type WorkCostRow, type WorkCostsReport } from './api'
+import { ModelWeightList } from './ModelWeightList'
 import { WeekColumns } from './CostCharts'
 import { fmtDur, fmtShare, fmtTok } from './costFormat'
 import { median, modelSeg, weekSpend } from './costStats'
@@ -219,7 +220,8 @@ export default function WorkCostsBody({
             {r.closed > r.measured && <span> · {t.costs.works.unmeasuredCount(r.closed - r.measured)}</span>}
           </p>
         )}
-        {!!r.old_sum && <p className="muted">{t.costs.works.oldSum(r.works.filter((w) => w.old_sum).length)}</p>}
+        {!!r.old_sum && <p className="muted">{t.costs.works.oldSum(r.old_sum)}</p>}
+        <ModelWeightList list={r.model_weights} />
       </div>
       {r.works.length === 0 && r.closed === 0 && <p className="muted">{t.costs.works.empty}</p>}
       {r.works.some((w) => !w.unmeasured) && <Charts r={r} />}

@@ -292,7 +292,7 @@ function useCardBlocks(rep: DashboardReport) {
         </Block>
       ),
       drawable(c.spend) && (
-        <Block key="spend" title={d.spend} href="#/costs" span="dash-span-half" note={c.spend_old_sum ? d.spendOldNote : d.spendNote}>
+        <Block key="spend" title={d.spend} href="#/costs" span="dash-span-half" note={[c.spend_old_sum ? d.spendOldNote : d.spendNote, c.unpriced && d.unpricedNote].filter(Boolean).join(' ')}>
           {draw(d.spend, c.spend, { parts: DASH_ROLES, name: (p) => d.roles[p] ?? p, seg: (p) => DASH_SEG[p] ?? 'costs-seg-unknown' })}
         </Block>
       ),
@@ -402,7 +402,7 @@ function useBaseBlocks(rep: DashboardReport) {
         })),
       ),
       drawable(b.work_spend) && (
-        <Block key="workspend" title={d.workSpend} href="#/costs?view=work" span={SMALL} note={b.old_sum_works ? t.costs.works.oldSum(b.old_sum_works) : undefined}>
+        <Block key="workspend" title={d.workSpend} href="#/costs?view=work" span={SMALL} note={[b.old_sum_works && t.costs.works.oldSum(b.old_sum_works), b.unpriced && d.unpricedNote].filter(Boolean).join(' ') || undefined}>
           {draw(d.workSpend, b.work_spend, { whole: 'costs-seg-1', width: 360, marks: b.changes })}
         </Block>
       ),

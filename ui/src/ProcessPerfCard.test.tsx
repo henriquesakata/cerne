@@ -275,3 +275,14 @@ describe('ProcessPerfCard rework block (F-0690)', () => {
     expect(screen.getByText(/^7 /)).toBeInTheDocument() // crit. 5
   })
 })
+
+describe('unattributed tokens in the old sum (F-0776)', () => {
+  // F-0776 crit. 6, 8
+  it('each side says its coverage is by the old weights', async () => {
+    const m = mk('D-0001', { before: side(30, { unattributed_old_sum: true }) })
+    payload.current = report([m])
+    const { container } = render(<ProcessPerfPanel />)
+    await screen.findAllByText('D-0001')
+    expect(container.textContent).toContain('Cobertura na conta antiga')
+  })
+})

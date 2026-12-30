@@ -118,7 +118,10 @@ export function ProcessSideCell({ side }: { side: ProcessSide }) {
               <dt>{d.processRaw}</dt>
               <dd>{d.processRawLine(count(raw.input), count(raw.cache_creation), count(raw.cache_read), count(raw.output))}</dd>
               <dt>{d.processCoverage}</dt>
-              <dd>{d.processCoverageLine(fmtMtok(side.unattributed_median, lang), pct(side.coverage))}</dd>
+              <dd>
+                {d.processCoverageLine(fmtMtok(side.unattributed_median, lang), pct(side.coverage))}
+                {side.unattributed_old_sum && <p className="muted">{d.processOldCoverage}</p>}
+              </dd>
               <dt>{d.processReturned}</dt>
               <dd>{d.processReturnedLine(pct(side.returned_share), side.with_gauntlet)}</dd>
               <dt>{d.processEscaped}</dt>

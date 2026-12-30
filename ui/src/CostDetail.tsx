@@ -46,7 +46,10 @@ export function CostDetailPage({ id }: { id: string }) {
   const cmp = list.data?.features ? list.data : null
   // A refresh that fails leaves the comparison already on screen.
   const failure = cmp ? null : (list.error ?? (list.data ? m.incomplete : null))
-  const position = cmp && d.level ? levelPosition(d, cmp.features, cmp.min_sample) : null
+  // The level's cards and this one in one sum: the list's, which is the old
+  // one when a card of the level has no split by model (F-0776).
+  const here = { ...d, weighted: cmp?.features.find((f) => f.id === d.id)?.weighted ?? d.weighted }
+  const position = cmp && d.level ? levelPosition(here, cmp.features, cmp.min_sample) : null
   const tokens = tokenTypes(d.weighted_by_type)
   const old = (part: 'roles' | 'efforts') => d.old_sum?.includes(part) && <p className="muted">{t.costs.oldSum}</p>
   const agent = d.time ? agentSeconds(d.time) : 0
@@ -108,7 +111,10 @@ export function CostDetailPage({ id }: { id: string }) {
         ) : 'small' in position ? (
           <p className="muted">{m.small(position.small, level, cmp.min_sample)}</p>
         ) : (
-          <LevelHistogram card={d} group={cmp.features} position={position} level={level} since={cmp.since} until={cmp.until} />
+          <>
+            <LevelHistogram card={here} group={cmp.features} position={position} level={level} since={cmp.since} until={cmp.until} />
+            {cmp.old_sum && <p className="muted">{m.oldComparison}</p>}
+          </>
         )}
       </section>
       <div className="costs-three">

@@ -405,3 +405,18 @@ describe('Custos — o que ficou fora do custo do card (F-0705)', () => {
     expect(text(row.querySelector('dd')!)).toContain('Ponderado 60,2 mi · entrada 500 · escrita de cache 0 · leitura de cache 12.000 · saída 40')
   })
 })
+
+describe('the card against a level in the old sum (F-0776)', () => {
+  // F-0776 crit. 6
+  it('compares the card by the number the list summed it with, and says so', async () => {
+    api.fetchCosts.mockResolvedValue({
+      ...list(),
+      old_sum: true,
+      features: ['F-0001', 'F-0002', 'F-0003', 'F-0004'].map((id, i) => ({ id, level: 'padrão', weighted: [4000, 1000, 1000, 1000][i] })),
+    } as unknown as CostsReport)
+    await open()
+    await screen.findByRole('img', { name: /Custo de 4 cards/ })
+    expect(indicator('Custo ponderado')).toEqual(['1 mil', '4× a mediana do nível'])
+    expect(screen.getByText(/Comparação na conta antiga/)).toBeInTheDocument()
+  })
+})
