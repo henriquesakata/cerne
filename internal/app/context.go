@@ -1,6 +1,7 @@
 package app
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -30,8 +31,9 @@ import (
 //	(b) active notes whose edit: trigger, or whose cited file, matches a path
 //	    its spec or plan cites;
 //	(c) active notes sharing a component with it, the least used one first —
-//	    not the ones only for their subject nor, once there is a plan, the ones
-//	    a file brings, which are counted on demand (F-0748);
+//	    not the ones only for their subject (F-0748) nor the ones an edit or a
+//	    command brings, unless they helped a delivered card there (F-0799):
+//	    those are counted on demand;
 //	(d) up to five active notes the search index ranks for its title and the
 //	    first paragraph of its problem;
 //	(e) the active glossary notes whose term or forbidden word its title, spec
@@ -41,7 +43,8 @@ import (
 // It reads the bodies of the task, its epic and those ring (a) notes and
 // decisions only: the rest is entity metadata and the search index, opened
 // read-only and never built (criterion 16). No model, no network. TaskIndex,
-// what the binding points print, is the notes of rings (f) and (a) to (c), no body.
+// what the binding points print, is the notes of rings (f) and (a) to (c), no
+// body, with the ones that wait for their moment marked.
 
 // DefaultContextBudget is the package's ceiling in estimated tokens.
 const DefaultContextBudget = 8000
@@ -76,6 +79,8 @@ type ContextItem struct {
 	Body       string   `json:"body,omitempty"`
 	// Unreadable: a linked body the package could not read (critic L5).
 	Unreadable bool `json:"unreadable,omitempty"`
+
+	moment bool // a ring (c) note with an edit: or bash: condition (PackCut.Waits)
 }
 
 // LeftOut is a note the package does not list because a `noise` answer rejects
@@ -228,7 +233,7 @@ func taskContext(repoDir, id string, budget int, content bool, cut PackCut) (Tas
 	if err != nil {
 		return TaskPack{}, err
 	}
-	if p.demand, err = onDemand(repoDir, t.f.Components, notes, t.planned(), refs, decs, feats); err != nil {
+	if p.demand, err = onDemand(repoDir, t.f.Components, notes, refs, decs, feats); err != nil {
 		return TaskPack{}, err
 	}
 	p.OnDemand = p.demand.counts(p.Items)
@@ -239,8 +244,10 @@ func taskContext(repoDir, id string, budget int, content bool, cut PackCut) (Tas
 }
 
 // TaskIndex is what a binding point prints (criterion 9): the notes of rings
-// (a) to (c), in ring order, without the covered ones nothing links. It loads
-// no feature but the task and its epic.
+// (a) to (c), in ring order, without the covered ones nothing links. The ones
+// that wait for their moment are in it: the caller, which reads the history,
+// drops them by PackCut.Waits (F-0799). It loads no feature but the task and
+// its epic.
 func TaskIndex(repoDir, id string, covered map[string]bool) ([]ContextItem, error) {
 	t, err := loadTask(repoDir, id)
 	if err != nil {
@@ -250,7 +257,7 @@ func TaskIndex(repoDir, id string, covered map[string]bool) ([]ContextItem, erro
 	if err != nil {
 		return nil, err
 	}
-	items, _ := t.neighbourhood(repoDir, notes, nil, nil, false, false, PackCut{Covered: covered})
+	items, _ := t.neighbourhood(repoDir, notes, nil, nil, false, false, PackCut{Covered: covered, All: true})
 	return items, nil
 }
 
@@ -407,7 +414,7 @@ func (t task) neighbourhood(repoDir string, notes []store.Note, refs []store.Ref
 				return
 			}
 			it.Kind, it.Title, it.State, it.Gist, it.Sources = "note", n.Title, string(n.State), n.Gist, sources[id]
-			it.Unreviewed = NoteUnreviewed(repoDir, n)
+			it.Unreviewed, it.moment = NoteUnreviewed(repoDir, n), ring == "c" && holdsAtMoment(n)
 		} else if !full {
 			return
 		} else if strings.HasPrefix(id, "Q-") { // F-0718: no state to be in force; id and title only
@@ -477,52 +484,7 @@ func (t task) neighbourhood(repoDir string, notes []store.Note, refs []store.Ref
 		add(h.id, "b", h.why)
 	}
 
-	// (c) the least used shared component first, counted over active notes.
-	use := map[string]int{}
-	for _, n := range notes {
-		if n.State == domain.NoteActive {
-			for _, c := range n.Components {
-				use[c]++
-			}
-		}
-	}
-	var byTag []ringHit
-	for _, n := range notes {
-		if n.State != domain.NoteActive || seen[n.ID] || waitsElsewhere(n, t.planned()) {
-			continue
-		}
-		tag := ""
-		for _, c := range n.Components {
-			if slices.Contains(t.f.Components, c) && (tag == "" || use[c] < use[tag] || use[c] == use[tag] && c < tag) {
-				tag = c
-			}
-		}
-		if tag != "" {
-			byTag = append(byTag, ringHit{n.ID, tag, use[tag]})
-		}
-	}
-	slices.SortFunc(byTag, func(a, b ringHit) int {
-		if a.score != b.score {
-			return a.score - b.score
-		}
-		if c := strings.Compare(a.why, b.why); c != 0 {
-			return c
-		}
-		return strings.Compare(a.id, b.id)
-	})
-	// What helped a delivered card in that component first, what was left
-	// unread there or in the epic last (F-0743).
-	group := func(h ringHit) int {
-		if cut.Helped[NoteContext{Note: h.id, Context: "component:" + h.why}] {
-			return 0
-		}
-		if _, rejected := cut.Cut[h.id]; rejected {
-			return 2
-		}
-		return 1
-	}
-	slices.SortStableFunc(byTag, func(a, b ringHit) int { return group(a) - group(b) })
-	for _, h := range byTag {
+	for _, h := range t.componentHits(notes, seen, cut) {
 		add(h.id, "c", h.why)
 	}
 
@@ -553,6 +515,57 @@ func (t task) neighbourhood(repoDir string, notes []store.Note, refs []store.Ref
 type ringHit struct {
 	id, why string
 	score   int
+}
+
+// componentHits is ring (c): the active notes not in seen that share a component
+// with the task, the least used one first, counted over active notes. It marks
+// as seen a note that waits for its moment and that a `noise` answer rejects:
+// the search index does not bring it back either.
+func (t task) componentHits(notes []store.Note, seen map[string]bool, cut PackCut) []ringHit {
+	use := map[string]int{}
+	for _, n := range notes {
+		if n.State == domain.NoteActive {
+			for _, c := range n.Components {
+				use[c]++
+			}
+		}
+	}
+	var hits []ringHit
+	for _, n := range notes {
+		if n.State != domain.NoteActive || seen[n.ID] || waitsElsewhere(n) {
+			continue
+		}
+		tag := ""
+		for _, c := range n.Components {
+			if slices.Contains(t.f.Components, c) && (tag == "" || use[c] < use[tag] || use[c] == use[tag] && c < tag) {
+				tag = c
+			}
+		}
+		switch {
+		case tag == "":
+		case !cut.All && holdsAtMoment(n) && !cut.helpedIn(n.ID, tag):
+			if cut.Cut[n.ID].Noise {
+				seen[n.ID] = true
+			}
+		default:
+			hits = append(hits, ringHit{n.ID, tag, use[tag]})
+		}
+	}
+	// What helped a delivered card in that component first, what was left
+	// unread there or in the epic last (F-0743).
+	group := func(h ringHit) int {
+		if cut.helpedIn(h.id, h.why) {
+			return 0
+		}
+		if _, rejected := cut.Cut[h.id]; rejected {
+			return 2
+		}
+		return 1
+	}
+	slices.SortFunc(hits, func(a, b ringHit) int {
+		return cmp.Or(group(a)-group(b), a.score-b.score, strings.Compare(a.why, b.why), strings.Compare(a.id, b.id))
+	})
+	return hits
 }
 
 // pathHits are the notes a trigger or a citation ties to paths, the more
@@ -595,20 +608,19 @@ func holdsAlways(n store.Note) bool {
 	return n.State == domain.NoteActive && slices.Contains(n.When, domain.TriggerAlways)
 }
 
-// waitsElsewhere reports a note that a shared component does not bring
-// (F-0748): one only for its subject, one past the cap of ring (f) and, once
-// the work is planned, one that a file brings when it is edited.
-func waitsElsewhere(n store.Note, planned bool) bool {
-	return slices.Contains(n.When, domain.TriggerSubject) || holdsAlways(n) || planned && holdsOnFile(n)
+// waitsElsewhere reports a note that a shared component never brings (F-0748):
+// one only for its subject and one past the cap of ring (f).
+func waitsElsewhere(n store.Note) bool {
+	return slices.Contains(n.When, domain.TriggerSubject) || holdsAlways(n)
 }
 
-// holdsOnFile reports a note with an edit: condition.
-func holdsOnFile(n store.Note) bool {
-	return slices.ContainsFunc(n.When, func(w string) bool { return strings.HasPrefix(w, "edit:") })
-}
+// holdsAtMoment reports a note that an edit or a command brings when it happens.
+func holdsAtMoment(n store.Note) bool { return holdsOn(n, "edit:") || holdsOn(n, "bash:") }
 
-// planned reports whether the task, or its epic, has a plan.
-func (t task) planned() bool { return t.docs["plan"] != "" || t.epicDocs["plan"] != "" }
+// holdsOn reports a note with a condition of that kind.
+func holdsOn(n store.Note, kind string) bool {
+	return slices.ContainsFunc(n.When, func(w string) bool { return strings.HasPrefix(w, kind) })
+}
 
 // linkedTo lists what is linked to owner, in ring (a) order: what its documents
 // cite, what informs it or an idea it carries, and the relations a person
@@ -757,19 +769,19 @@ const shownIDs = 10
 // onDemandSet is what shares a component with the task and may stay on
 // demand (criterion 19), by kind in close order — decisions, references and
 // runbooks in force, rejected or superseded proposals, research, the notes a
-// component does not bring (F-0748) — with the components the list commands take.
+// component does not bring (F-0748, F-0799) — with the components the list commands take.
 type onDemandSet struct {
 	comps string
-	ids   [7][]string
+	ids   [8][]string
 }
 
 // onDemandKinds name the kinds of an onDemandSet, in order.
-var onDemandKinds = [7]string{"decisions", "references", "runbooks", "rejected or superseded proposals", "research",
-	"notes only for who looks for their subject", "notes that come when their file is edited"}
+var onDemandKinds = [8]string{"decisions", "references", "runbooks", "rejected or superseded proposals", "research",
+	"notes only for who looks for their subject", "notes that come when their file is edited",
+	"notes that come when their command runs"}
 
-// onDemand gathers the onDemandSet of a task with components comps; planned
-// says it has a plan.
-func onDemand(repoDir string, comps []string, notes []store.Note, planned bool, refs []store.Reference, ds []store.Decision, feats []store.Feature) (onDemandSet, error) {
+// onDemand gathers the onDemandSet of a task with components comps.
+func onDemand(repoDir string, comps []string, notes []store.Note, refs []store.Reference, ds []store.Decision, feats []store.Feature) (onDemandSet, error) {
 	set := onDemandSet{comps: strings.Join(comps, ",")}
 	if len(comps) == 0 {
 		return set, nil
@@ -812,12 +824,13 @@ func onDemand(repoDir string, comps []string, notes []store.Note, planned bool, 
 		}
 	}
 	for _, n := range notes {
-		switch {
-		case n.State != domain.NoteActive || !shares(n.Components):
-		case slices.Contains(n.When, domain.TriggerSubject):
-			set.ids[5] = append(set.ids[5], n.ID)
-		case planned && holdsOnFile(n):
-			set.ids[6] = append(set.ids[6], n.ID)
+		if n.State != domain.NoteActive || !shares(n.Components) {
+			continue
+		}
+		for k, kind := range []string{domain.TriggerSubject, "edit:", "bash:"} { // a note of a file and a command is in both lists
+			if holdsOn(n, kind) {
+				set.ids[5+k] = append(set.ids[5+k], n.ID)
+			}
 		}
 	}
 	return set, nil
@@ -860,6 +873,8 @@ func (s onDemandSet) counts(items []ContextItem) []OnDemand {
 			o.Command = "cerne note list --when subject --component " + s.comps
 		case k == 6:
 			o.Command = "cerne note list --when edit --component " + s.comps
+		case k == 7:
+			o.Command = "cerne note list --when bash --component " + s.comps
 		}
 		out = append(out, o)
 	}

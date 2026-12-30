@@ -29,66 +29,15 @@ func printTaskIndex(w io.Writer, projDir, repoDir, id, work string, command bool
 	if err != nil {
 		return
 	}
-	if len(items) == 0 {
-		app.RecordNoteCut(filepath.Dir(repoDir), time.Now(), id, app.ClaudeSession(), 0, nil) // F-0721
-		fmt.Fprintf(w, "No note informs %s by a link, a cited path or a shared component.\n", id)
-	} else if sess, cache := app.ClaudeSession(), filepath.Dir(repoDir); command && len(app.BindShownNotes(cache, sess, id)) > 0 {
-		// F-0700 crit. 5: the same command binding point again in the session.
-		fmt.Fprintf(w, "Notes already shown for %s in this session: %s (the list: cerne context %s)\n", id, strings.Join(app.BindShownNotes(cache, sess, id), ", "), id)
+	cache, sess := filepath.Dir(repoDir), app.ClaudeSession()
+	var already []string
+	if command && len(items) > 0 {
+		already = app.BindShownNotes(cache, sess, id)
+	}
+	if len(already) > 0 { // F-0700 crit. 5: the same command binding point again in the session.
+		fmt.Fprintf(w, "Notes already shown for %s in this session: %s (the list: cerne context %s)\n", id, strings.Join(already, ", "), id)
 	} else {
-		var rules []app.ContextItem // F-0748: on top of the cap and out of the cut, never in the place of a linked note
-		for _, it := range items {
-			if it.Ring == "f" {
-				rules = append(rules, it)
-			}
-		}
-		items = slices.DeleteFunc(items, func(it app.ContextItem) bool { return it.Ring == "f" })
-		items, left, why := cutList(cache, repoDir, id, items, time.Now()) // F-0717
-		if len(rules)+len(items) > 0 {
-			fmt.Fprintf(w, "Notes that inform %s (by a link, a cited path, a shared component or a rule of every card; a body: cerne show <id>):\n", id)
-		}
-		use := app.NoteUseByContext(cache)
-		items = app.OrderByUse(items, func(it app.ContextItem) app.NoteContext {
-			_, c := indexReason(it, id)
-			return app.NoteContext{Note: it.ID, Context: c}
-		}, use)
-		most := min(len(items), project.NoteSuggestMax(projDir))
-		shown := slices.Concat(rules, items[:most])
-		contexts := map[string]string{}
-		for _, it := range shown {
-			reason, c := indexReason(it, id)
-			contexts[it.ID] = c
-			if u := use[app.NoteContext{Note: it.ID, Context: c}]; u.Delivered >= app.MinMeasuredDeliveries {
-				reason += fmt.Sprintf("; used %d of %d here", u.Used, u.Delivered)
-			}
-			line := fmt.Sprintf("  [%s] %s  %s", it.Ring, it.ID, it.Title)
-			if it.Unreviewed {
-				line += app.UnreviewedMark // F-0622
-			}
-			if it.Gist != "" {
-				line += " — " + it.Gist
-			}
-			fmt.Fprintf(w, "%s (%s)\n", line, reason)
-		}
-		recordContextDeliveries(nil, repoDir, id, shown, contexts)
-		if command && sess != "" {
-			ids := make([]string, len(shown))
-			for i, it := range shown {
-				ids[i] = it.ID
-			}
-			_ = app.MarkBindNotesShown(cache, sess, id, ids)
-		}
-		var cut []string
-		for _, it := range items[most:] {
-			cut = append(cut, it.ID)
-		}
-		app.RecordNoteCut(cache, time.Now(), id, sess, len(shown), cut) // F-0721
-		if rest := len(cut); rest > 0 {
-			fmt.Fprintf(w, "  and %d more: cerne context %s\n", rest, id)
-		}
-		if len(left) > 0 {
-			fmt.Fprintf(w, "Left out (they did not serve %s): %s. All of them: cerne context %s --all\n", why, app.NamedIDs(left), id)
-		}
+		printIndexNotes(w, projDir, repoDir, id, items, command)
 	}
 	if precs, err := app.TaskPrecedents(repoDir, id); err == nil && len(precs) > 0 { // F-0696
 		fmt.Fprintf(w, "Precedents (delivered cards like %s; the rest: cerne context %s):\n", id, id)
@@ -103,25 +52,102 @@ func printTaskIndex(w io.Writer, projDir, repoDir, id, work string, command bool
 	fmt.Fprintf(w, "Task package: cerne context %s\n", id)
 }
 
-// cutList drops from a binding point's list what did not serve the card's epic
-// or the cards that got it in the same context; left is what it dropped, in
+// printIndexNotes prints the notes of the index of task id, and records them.
+func printIndexNotes(w io.Writer, projDir, repoDir, id string, items []app.ContextItem, command bool) {
+	cache, sess := filepath.Dir(repoDir), app.ClaudeSession()
+	var rules []app.ContextItem // F-0748: on top of the cap and out of the cut, never in the place of a linked note
+	for _, it := range items {
+		if it.Ring == "f" {
+			rules = append(rules, it)
+		}
+	}
+	items = slices.DeleteFunc(items, func(it app.ContextItem) bool { return it.Ring == "f" })
+	items, left, why := cutList(cache, repoDir, id, items, time.Now()) // F-0717
+	if len(rules)+len(items)+len(left) == 0 {
+		app.RecordNoteCut(cache, time.Now(), id, sess, 0, nil) // F-0721
+		fmt.Fprintf(w, "No note informs %s by a link, a cited path or a shared component.\n", id)
+		return
+	}
+	if len(rules)+len(items) > 0 {
+		fmt.Fprintf(w, "Notes that inform %s (by a link, a cited path, a shared component or a rule of every card; a body: cerne show <id>):\n", id)
+	}
+	use := app.NoteUseByContext(cache)
+	items = app.OrderByUse(items, func(it app.ContextItem) app.NoteContext {
+		_, c := indexReason(it, id)
+		return app.NoteContext{Note: it.ID, Context: c}
+	}, use)
+	most := min(len(items), project.NoteSuggestMax(projDir))
+	shown := slices.Concat(rules, items[:most])
+	printIndexLines(w, id, shown, use)
+	recordContextDeliveries(nil, repoDir, id, shown, indexContexts(shown, id))
+	if command && sess != "" {
+		_ = app.MarkBindNotesShown(cache, sess, id, itemIDs(shown))
+	}
+	cut := itemIDs(items[most:])
+	app.RecordNoteCut(cache, time.Now(), id, sess, len(shown), cut) // F-0721
+	if rest := len(cut); rest > 0 {
+		fmt.Fprintf(w, "  and %d more: cerne context %s\n", rest, id)
+	}
+	if len(left) > 0 {
+		fmt.Fprintf(w, "Left out (they did not serve %s): %s. All of them: cerne context %s --all\n", why, app.NamedIDs(left), id)
+	}
+}
+
+// printIndexLines prints one line per item: the note, its gist, and why it is
+// here.
+func printIndexLines(w io.Writer, id string, items []app.ContextItem, use map[app.NoteContext]app.ContextUse) {
+	for _, it := range items {
+		reason, c := indexReason(it, id)
+		if u := use[app.NoteContext{Note: it.ID, Context: c}]; u.Delivered >= app.MinMeasuredDeliveries {
+			reason += fmt.Sprintf("; used %d of %d here", u.Used, u.Delivered)
+		}
+		line := fmt.Sprintf("  [%s] %s  %s", it.Ring, it.ID, it.Title)
+		if it.Unreviewed {
+			line += app.UnreviewedMark // F-0622
+		}
+		if it.Gist != "" {
+			line += " — " + it.Gist
+		}
+		fmt.Fprintf(w, "%s (%s)\n", line, reason)
+	}
+}
+
+func itemIDs(items []app.ContextItem) []string {
+	var ids []string
+	for _, it := range items {
+		ids = append(ids, it.ID)
+	}
+	return ids
+}
+
+// indexContexts is the context the binding point gives each of its items.
+func indexContexts(items []app.ContextItem, id string) map[string]string {
+	out := map[string]string{}
+	for _, it := range items {
+		_, out[it.ID] = indexReason(it, id)
+	}
+	return out
+}
+
+// cutList drops from a binding point's list the notes that wait for their moment
+// (F-0799), which nothing names, and what did not serve the card's epic or the
+// cards that got it in the same context; left is what the latter dropped, in
 // list order, and why names whom it did not serve.
 func cutList(cache, repoDir, id string, items []app.ContextItem, now time.Time) (kept []app.ContextItem, left []string, why string) {
-	contexts := map[string]string{}
-	for _, it := range items {
-		_, contexts[domain.CanonicalID(it.ID)] = indexReason(it, id)
-	}
-	cut, epic := app.NoteCut(cache, repoDir, id, contexts, now)
+	history := app.PackNoteCut(cache, repoDir, id, indexContexts(items, id), now)
 	var groups app.NoteRejection
 	for _, it := range items {
-		if r, out := cut[domain.CanonicalID(it.ID)]; out {
+		if history.Waits(it) {
+			continue
+		}
+		if r, out := history.Cut[it.ID]; out {
 			left = append(left, it.ID)
 			groups.Epic, groups.Context = groups.Epic || r.Epic, groups.Context || r.Context
 		} else {
 			kept = append(kept, it)
 		}
 	}
-	return kept, left, app.NotServedBy(groups, epic)
+	return kept, left, app.NotServedBy(groups, history.Epic)
 }
 
 // indexReason is why a ring item reached the binding point, in words, and the

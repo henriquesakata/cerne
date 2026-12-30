@@ -64,6 +64,7 @@ func TestCoveredNoteIsNotPushed(t *testing.T) {
 	}
 	run("note", "new", "Never commit the generated bundle of the screen", "--file", body, "--component", "web", "--when", "bash:npm publish", "--when", "edit:ui/dist/**")
 	run("note", "new", "Answer in the language of the reader", "--file", body, "--when", "always")
+	run("note", "new", "Keep one accent colour", "--file", body, "--component", "web")
 	run("feature", "new", "Paint the button", "--context", "x", "--component", "web")
 	run("search", "bundle") // builds the index the hooks read
 	r.git(t, "init", "-q", "-b", "main")
@@ -82,7 +83,7 @@ func TestCoveredNoteIsNotPushed(t *testing.T) {
 	}
 	check := func(caught bool) {
 		t.Helper()
-		for _, id := range []string{"N-0001", "N-0002"} {
+		for _, id := range []string{"N-0001", "N-0002", "N-0003"} {
 			m := requestVersionRe.FindStringSubmatch(run("note", "check", id))
 			f := filepath.Join(t.TempDir(), "a.json")
 			if err := os.WriteFile(f, []byte(fmt.Sprintf(`{"version":%q,"attempts":[{"tried":"x","command":"y","output":"z","caught":%v}]}`, m[1], caught)), 0o644); err != nil {
@@ -91,7 +92,7 @@ func TestCoveredNoteIsNotPushed(t *testing.T) {
 			run("note", "check", id, "--record", f)
 		}
 	}
-	const every, always = "package index command edit prompt", "package index"
+	const every, always = "command edit prompt", "package index" // N-0001 waits for its file or command (F-0799)
 	step := 0
 	expect := func(what, one, two string) {
 		t.Helper()
@@ -102,8 +103,11 @@ func TestCoveredNoteIsNotPushed(t *testing.T) {
 		if got := r.pushed(t, fmt.Sprintf("t%d-", step), "N-0002"); got != two {
 			t.Errorf("%s: N-0002 came by %q, want %q", what, got, two)
 		}
+		if got := r.pushed(t, fmt.Sprintf("u%d-", step), "N-0003"); got != two { // a component's, covered along with it
+			t.Errorf("%s: N-0003 came by %q, want %q", what, got, two)
+		}
 	}
-	mark := "# " + lint.EnforceMarkWord + " N-0001, N-0002"
+	mark := "# " + lint.EnforceMarkWord + " N-0001, N-0002, N-0003"
 	expect("no mark", every, always)
 	write(mark + "\nexit 1\n")
 	commit()
@@ -115,7 +119,7 @@ func TestCoveredNoteIsNotPushed(t *testing.T) {
 	check(true)
 	expect("checked", "", "")
 
-	if out := run("context", "F-0001"); !strings.Contains(out, "2 notes are covered by a check that fails before the push, and come only when linked: cerne note list --covered\n") {
+	if out := run("context", "F-0001"); !strings.Contains(out, "3 notes are covered by a check that fails before the push, and come only when linked: cerne note list --covered\n") {
 		t.Errorf("the package does not count them:\n%s", out)
 	}
 	if out := run("note", "list", "--covered"); !strings.Contains(out, "N-0001") || !strings.Contains(out, "N-0002") {
@@ -157,11 +161,12 @@ func TestCoveredNoteIsNotPushed(t *testing.T) {
 	run("note", "link", "N-0001", "--informs", "F-0001")
 	expect("linked", "package index", "")
 	run("note", "retire", "N-0002", "--reason", "x")
+	run("note", "retire", "N-0003", "--reason", "x")
 	if out := run("context", "F-0001"); !strings.Contains(out, "1 note is covered by a check") {
 		t.Errorf("a retired note is still counted:\n%s", out)
 	}
 	if err := os.Rename(filepath.Join(projDir, ".git"), filepath.Join(projDir, "git-gone")); err != nil {
 		t.Fatal(err)
 	}
-	expect("the code cannot be read", every, "")
+	expect("the code cannot be read", "package index "+every, "")
 }

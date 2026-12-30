@@ -13,18 +13,6 @@ import (
 	"github.com/henriquesakata/cerne/internal/app"
 )
 
-// packContexts is the context the binding point gives each note of task id
-// (F-0717): read from its index, since the package's glossary ring claims notes
-// the index lists by path or component. A note outside the index has none.
-func packContexts(repoDir, id string) map[string]string {
-	out := map[string]string{}
-	items, _ := app.TaskIndex(repoDir, id, nil) // on error, no context (N-0021)
-	for _, it := range items {
-		_, out[it.ID] = indexReason(it, id)
-	}
-	return out
-}
-
 // newContextCmd is the task package (E-0005): what a task needs to start, in
 // one read, within a budget.
 func newContextCmd() *cobra.Command {
@@ -96,18 +84,27 @@ func runContextCard(cmd *cobra.Command, dir, id string, budget int, asJSON, all 
 	if err != nil {
 		return err
 	}
-	contexts := packContexts(ctx.repoDir, id)
+	// The context the binding point gives each note (F-0717): read from its
+	// index, since the package's glossary ring claims notes the index lists by
+	// path or component. A note outside the index has none.
+	index, _ := app.TaskIndex(ctx.repoDir, id, nil) // on error, no context (N-0021)
+	contexts := indexContexts(index, id)
 	// The linked bases are read from the copies this machine has: no
 	// network (F-0765).
 	bases, notices := app.OpenBases(ctx.projDir)
 	linked := app.RankLinkedNotes(ctx.repoDir, id, bases, notices)
 	markFailedIndexes(cmd, bases, linked.Failed)
 	maps.Copy(contexts, linked.Contexts())
-	var cut app.PackCut // --all leaves nothing out (F-0743)
+	cut := app.PackCut{All: all} // --all leaves nothing out (F-0743)
 	if !all {
 		cut = app.PackNoteCut(filepath.Dir(ctx.repoDir), ctx.repoDir, id, contexts, time.Now())
 		_, _, writes := caller(cmd)
 		cut.Covered = app.CoveredNotes(filepath.Dir(ctx.repoDir), ctx.repoDir, ctx.projDir, nil, writes)
+		for _, it := range index {
+			if cut.Waits(it) { // brought another way, if at all: never by the component (F-0799)
+				delete(contexts, it.ID)
+			}
+		}
 	}
 	cut.Linked = &linked
 	p, err := app.TaskContextCut(ctx.repoDir, id, budget, cut)
