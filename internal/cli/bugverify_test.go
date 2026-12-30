@@ -234,6 +234,7 @@ func TestBugVerifyHeldAfterUndoneApproval(t *testing.T) {
 }
 
 // F-0789 crit. 4: an unsure asks for a better report; the changed one approves.
+// F-0802 crit. 1: the step of completing the report, before and after it changes.
 func TestBugVerifyHeldAfterUnsure(t *testing.T) {
 	projDir, _, repoDir := checkProject(t)
 	id := agentBug(t, projDir, "Save crashes")

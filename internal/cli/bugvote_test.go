@@ -107,6 +107,25 @@ func editCard(t *testing.T, projDir, repoDir, id string, edit func(*store.Featur
 	}
 }
 
+// F-0802 crit. 1: an undone approval and the tracker decide before the table.
+func TestUndoneAndTrackerComeFirst(t *testing.T) {
+	projDir, repoDir := routeProject(t)
+	undone := agentBug(t, projDir, "Save crashes")
+	mustVerify(t, projDir, undone, "confirmed", fromSpec...)
+	runOK(t, "feature", "revert", undone, "--reason", "later", "--dir", projDir)
+	mustVerify(t, projDir, undone, "not-a-bug")
+	out := runOK(t, "next", undone, "--dir", projDir)
+	wantAll(t, "undone", out, "approval was undone")
+	wantNone(t, "undone", out, "second vote")
+
+	linked := bugIn(t, projDir, "second vote", "Export hangs")
+	linkIssue(t, projDir, repoDir, linked)
+	setSetting(t, projDir, "gates.approve", "tracker")
+	out = runOK(t, "next", linked, "--dir", projDir)
+	wantAll(t, "tracker", out, "issue AB-1")
+	wantNone(t, "tracker", out, "second vote")
+}
+
 // F-0802 crit. 1: a confirmed past "to check" is recorded and does not approve.
 func TestConfirmedAfterNotABugGoesToAPerson(t *testing.T) {
 	projDir, repoDir := routeProject(t)
