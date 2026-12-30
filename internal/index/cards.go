@@ -26,7 +26,9 @@ const (
 	// hasCardsSQL is 1 when the index has every delivered card: the tables, and
 	// the mark setHead leaves at the head last indexed. An older cerne that
 	// writes to the same index moves indexed_head without the mark, as in
-	// hasQuestionsSQL.
+	// hasQuestionsSQL. Whoever changes what a Card holds, the fields of its
+	// precedent or the rule of its words included, gives the mark another name:
+	// that is what rebuilds the indexes built until then.
 	hasCardsSQL = `SELECT (SELECT count(*) FROM sqlite_master WHERE name IN ('delivered', 'similar_cards', 'similar_words')) = 3
 		AND (SELECT value FROM meta WHERE key = 'indexed_head') IS (SELECT value FROM meta WHERE key = 'cards_head')`
 )
@@ -42,10 +44,6 @@ func updateCards(tx *sql.Tx, ids []string, rows []row) error {
 			return err
 		}
 	}
-	return insertCards(tx, ids, rows)
-}
-
-func insertCards(tx *sql.Tx, ids []string, rows []row) error {
 	for _, r := range rows {
 		if r.card == nil {
 			continue
