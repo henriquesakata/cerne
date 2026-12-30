@@ -23,33 +23,44 @@ const queueApplyLock = "queue.lock"
 var queueHookBeforeRemove, queueHookBeforeRelease func()
 
 // applyQueue is the queue's own process: it applies what waits for the clone at
-// repoDir unless another process is at it, and lists again after releasing the
-// lock, so a request that arrived while it was finishing does not wait for
-// another call.
+// repoDir unless another process is at it, or one of its tries failed less than
+// a minute ago.
 func applyQueue(repoDir string, now time.Time) error {
 	if failedLately(repoDir, now) {
 		return nil
 	}
+	return ownQueue(repoDir, now, false)
+}
+
+// ownQueue applies what waits, as the queue's owner; wait says to wait for the
+// lock instead of leaving the work to its holder. Every owner lists again after
+// releasing the lock: a request that arrived while it was finishing found the
+// lock taken, and must not wait for another call.
+func ownQueue(repoDir string, now time.Time, wait bool) error {
 	for {
 		n, err := waiting(repoDir)
 		if err != nil || n == 0 {
 			return err
 		}
-		if held, err := applyAsOwner(repoDir, now); held || err != nil {
+		if held, err := applyAsOwner(repoDir, now, wait); held || err != nil {
 			return err
 		}
 	}
 }
 
-// applyAsOwner applies what waits if the queue's lock is free; held reports
-// that another process has it, and will list again when it is done.
-func applyAsOwner(repoDir string, now time.Time) (held bool, err error) {
+// applyAsOwner applies what waits under the queue's lock; held reports that it
+// did not wait and another process has it.
+func applyAsOwner(repoDir string, now time.Time, wait bool) (held bool, err error) {
 	lock, err := queueLock(repoDir, queueApplyLock)
 	if err != nil {
 		return false, err
 	}
 	defer func() { _ = lock.Close() }()
-	if err := oslock.TryLock(lock); errors.Is(err, oslock.ErrHeld) {
+	take := oslock.TryLock
+	if wait {
+		take = oslock.Lock
+	}
+	if err := take(lock); errors.Is(err, oslock.ErrHeld) {
 		return true, nil
 	} else if err != nil {
 		return false, err

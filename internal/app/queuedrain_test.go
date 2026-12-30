@@ -235,3 +235,26 @@ func TestApplyQueueKeepsRequestOnAFilesystemError(t *testing.T) {
 		t.Fatalf("queue = %+v, want it waiting", q)
 	}
 }
+
+// F-0806 crit. 7: a write on the spot that owns the queue lists again after it
+// releases the lock: a request that arrived meanwhile does not wait.
+func TestDrainTakesARequestAtTheLastInstant(t *testing.T) {
+	repoDir, projDir, origin := queueWork(t)
+	mustEnqueueLog(t, repoDir, projDir, "first")
+	arrived := false
+	queueHookBeforeRemove = func() {
+		if arrived {
+			return
+		}
+		arrived = true
+		mustEnqueueLog(t, repoDir, projDir, "late")
+		apply(t, repoDir) // the late one's own process: the lock is taken
+	}
+	t.Cleanup(func() { queueHookBeforeRemove = nil })
+	if _, err := AppendWorkLog(repoDir, projDir, "W-0001", "", "spot", 0, logNow); err != nil {
+		t.Fatal(err)
+	}
+	if _, texts := originState(t, origin); !slices.Equal(texts, []string{"first", "late", "spot"}) || len(mustReadQueue(t, repoDir)) != 0 {
+		t.Fatalf("log = %q, queue = %+v, want first, late, spot and nothing waiting", texts, mustReadQueue(t, repoDir))
+	}
+}

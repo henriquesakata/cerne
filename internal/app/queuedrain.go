@@ -7,8 +7,6 @@ import (
 	"path/filepath"
 	"slices"
 	"time"
-
-	"github.com/henriquesakata/cerne/internal/oslock"
 )
 
 var (
@@ -26,20 +24,8 @@ var (
 // spot, after whoever is applying it. An empty queue costs one listing. It
 // must run before the clone's lock is taken, which is not reentrant.
 func drainQueue(repoDir string) error {
-	n, err := waiting(repoDir)
-	if err != nil || n == 0 {
-		return err
-	}
-	lock, err := queueLock(repoDir, queueApplyLock)
-	if err != nil {
-		return err
-	}
-	defer func() { _ = lock.Close() }()
-	if err := oslock.Lock(lock); err != nil {
-		return err
-	}
-	if err := applyPending(repoDir, time.Now()); err != nil {
-		n, _ = waiting(repoDir)
+	if err := ownQueue(repoDir, time.Now(), true); err != nil {
+		n, _ := waiting(repoDir)
 		return fmt.Errorf("%w (%d queued): %w", errQueueWaiting, n, err)
 	}
 	return nil
