@@ -6,7 +6,10 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"sync"
 	"time"
+
+	"github.com/henriquesakata/cerne/internal/oslock"
 )
 
 var (
@@ -25,10 +28,41 @@ var (
 // must run before the clone's lock is taken, which is not reentrant.
 func drainQueue(repoDir string) error {
 	if err := ownQueue(repoDir, time.Now(), true); err != nil {
-		n, _ := waiting(repoDir)
-		return fmt.Errorf("%w (%d queued): %w", errQueueWaiting, n, err)
+		return heldWrite(repoDir, err)
 	}
 	return nil
+}
+
+// heldWrite is the refusal of a write the queue, that failed with err, holds.
+func heldWrite(repoDir string, err error) error {
+	n, _ := waiting(repoDir)
+	return fmt.Errorf("%w (%d queued): %w", errQueueWaiting, n, err)
+}
+
+// HoldQueue applies what waits and keeps the queue's lock until release, for a
+// write that changes the clone outside the clone's lock and commits all of it
+// (import, F-0806): the queue's process, which resets the clone, would wipe
+// what it wrote. Release before anything that writes on the spot, which waits
+// for this very lock. It may be called again; it lists the queue after
+// releasing, as every owner does.
+func HoldQueue(repoDir string) (release func(), err error) {
+	lock, err := queueLock(repoDir, queueApplyLock)
+	if err != nil {
+		return nil, err
+	}
+	if err := oslock.Lock(lock); err != nil {
+		_ = lock.Close()
+		return nil, err
+	}
+	if err := applyPending(repoDir, time.Now()); err != nil {
+		_ = lock.Close()
+		return nil, heldWrite(repoDir, err)
+	}
+	return sync.OnceFunc(func() {
+		_ = lock.Close()
+		// The write stands: a late request that cannot be applied now waits.
+		_ = applyQueue(repoDir, time.Now())
+	}), nil
 }
 
 // retryEvery is the least time between two tries of the queue's own process

@@ -55,7 +55,12 @@ func TestResumeAfterDeathLeavesOneEffect(t *testing.T) {
 	writes := map[string]func(t *testing.T, repoDir, projDir, origin string){
 		"no write":      func(*testing.T, string, string, string) {},
 		"other machine": func(t *testing.T, _, _, origin string) { otherMachine(t, origin) },
-		"whole-clone commit": func(t *testing.T, repoDir, projDir, _ string) {
+		"import": func(t *testing.T, repoDir, projDir, _ string) {
+			release, err := HoldQueue(repoDir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			defer release()
 			if err := os.WriteFile(filepath.Join(repoDir, "imported.txt"), []byte("x"), 0o644); err != nil {
 				t.Fatal(err)
 			}
@@ -66,11 +71,6 @@ func TestResumeAfterDeathLeavesOneEffect(t *testing.T) {
 	}
 	for _, point := range []string{"before the commit", "between commit and push", "between push and removal"} {
 		for name, write := range writes {
-			// Known limit: import commits the whole clone, so the files a death
-			// before the commit left uncommitted would ride along with it.
-			if point == "before the commit" && name == "whole-clone commit" {
-				continue
-			}
 			t.Run(point+"/"+name, func(t *testing.T) {
 				repoDir, projDir, origin := queueWork(t)
 				mustEnqueueLog(t, repoDir, projDir, "once")

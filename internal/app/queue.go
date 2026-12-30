@@ -193,9 +193,9 @@ func addRequest(repoDir string, r queued) (string, error) {
 	return r.Code, saveRequest(r)
 }
 
-// enqueueWorkLog checks an entry of the work log as AppendWorkLog does, on the
+// EnqueueWorkLog checks an entry of the work log as AppendWorkLog does, on the
 // local copy, and queues it. A correction is never queued: it names a number.
-func enqueueWorkLog(repoDir, projDir, work, actor, text string, now time.Time) (string, error) {
+func EnqueueWorkLog(repoDir, projDir, work, actor, text string, now time.Time) (string, error) {
 	work, actor, text, err := cleanLog(work, actor, text)
 	if err != nil {
 		return "", err

@@ -107,7 +107,7 @@ func TestApplyQueueSetsARefusedRequestAside(t *testing.T) {
 		t.Fatal(err)
 	}
 	mustEnqueueLog(t, repoDir, projDir, "before")
-	closed, err := enqueueWorkLog(repoDir, projDir, "W-0002", "", "to a closed work", logNow)
+	closed, err := EnqueueWorkLog(repoDir, projDir, "W-0002", "", "to a closed work", logNow)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -256,5 +256,37 @@ func TestDrainTakesARequestAtTheLastInstant(t *testing.T) {
 	}
 	if _, texts := originState(t, origin); !slices.Equal(texts, []string{"first", "late", "spot"}) || len(mustReadQueue(t, repoDir)) != 0 {
 		t.Fatalf("log = %q, queue = %+v, want first, late, spot and nothing waiting", texts, mustReadQueue(t, repoDir))
+	}
+}
+
+// F-0806 crit. 5, 8: import writes into the clone with no lock and commits all
+// of it, so it holds the queue from before its first write: what waits is
+// applied first, and the queue's process leaves the clone alone meanwhile.
+func TestHoldQueueKeepsWhatImportWrites(t *testing.T) {
+	repoDir, projDir, origin := queueWork(t)
+	mustEnqueueLog(t, repoDir, projDir, "before import")
+	release, err := HoldQueue(repoDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer release()
+	if _, texts := originState(t, origin); !slices.Equal(texts, []string{"before import"}) {
+		t.Fatalf("log = %q, want the waiting request applied", texts)
+	}
+	imported := filepath.Join(repoDir, "imported.txt")
+	if err := os.WriteFile(imported, []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	mustEnqueueLog(t, repoDir, projDir, "during import")
+	apply(t, repoDir) // its process finds the lock taken
+	if _, err := os.Stat(imported); err != nil {
+		t.Fatalf("the queue's process wiped import's file: %v", err)
+	}
+	if _, err := SyncCommitAndPush(repoDir, projDir, "cerne: import 1 document(s)"); err != nil {
+		t.Fatal(err)
+	}
+	release()
+	if _, texts := originState(t, origin); !slices.Equal(texts, []string{"before import", "during import"}) || len(mustReadQueue(t, repoDir)) != 0 {
+		t.Fatalf("log = %q, want the late request applied on release", texts)
 	}
 }

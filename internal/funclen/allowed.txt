@@ -130,8 +130,8 @@ internal/cli/hookprovenancecmd.go - orphanPushMessage 61
 internal/cli/hooksessioncmd.go - runHookSessionContext 145
 internal/cli/hookstopcmd.go - runHookStopCheck 113
 internal/cli/hooktoolnotescmd.go - runHookToolNotes 137
-internal/cli/importcmd.go - runImport 154
-internal/cli/importcmd.go - runImportAgentIngest 75
+internal/cli/importcmd.go - runImport 141
+internal/cli/importcmd.go - runImportAgentIngest 67
 internal/cli/initcmd.go - runInit 328
 internal/cli/learningscmd.go - runFeatureLearnings 70
 internal/cli/linkscmd.go - runLinksSuggest 114

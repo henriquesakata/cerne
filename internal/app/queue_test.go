@@ -20,9 +20,9 @@ func queueWork(t *testing.T) (repoDir, projDir, origin string) {
 
 func mustEnqueueLog(t *testing.T, repoDir, projDir, text string) string {
 	t.Helper()
-	code, err := enqueueWorkLog(repoDir, projDir, "W-0001", "", text, logNow)
+	code, err := EnqueueWorkLog(repoDir, projDir, "W-0001", "", text, logNow)
 	if err != nil {
-		t.Fatalf("enqueueWorkLog(%q): %v", text, err)
+		t.Fatalf("EnqueueWorkLog(%q): %v", text, err)
 	}
 	return code
 }
@@ -104,9 +104,9 @@ func TestEnqueueRefusesWhatTheCopyRefuses(t *testing.T) {
 		run  func() error
 		want error
 	}{
-		"no work": {func() error { _, err := enqueueWorkLog(repoDir, projDir, "W-0009", "", "x", logNow); return err }, ErrLogWorkNotFound},
-		"empty":   {func() error { _, err := enqueueWorkLog(repoDir, projDir, "W-0001", "", " ", logNow); return err }, ErrLogEmpty},
-		"e-mail":  {func() error { _, err := enqueueWorkLog(repoDir, projDir, "W-0001", "", "a@b.com", logNow); return err }, ErrLogPersonal},
+		"no work": {func() error { _, err := EnqueueWorkLog(repoDir, projDir, "W-0009", "", "x", logNow); return err }, ErrLogWorkNotFound},
+		"empty":   {func() error { _, err := EnqueueWorkLog(repoDir, projDir, "W-0001", "", " ", logNow); return err }, ErrLogEmpty},
+		"e-mail":  {func() error { _, err := EnqueueWorkLog(repoDir, projDir, "W-0001", "", "a@b.com", logNow); return err }, ErrLogPersonal},
 		"no card": {func() error {
 			_, err := enqueueSkip(repoDir, projDir, []string{"F-0099"}, "r", nil, logNow)
 			return err
