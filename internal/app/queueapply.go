@@ -18,10 +18,11 @@ import (
 // queueApplyLock is the lock whose holder alone applies the queue.
 const queueApplyLock = "queue.lock"
 
-// queueHookBeforeRemove and queueHookBeforeRelease are tests' seams: between a
-// request's push and its removal, and between an owner's last request and its
-// release of the lock.
-var queueHookBeforeRemove, queueHookBeforeRelease func()
+// queueHookBeforeRemove, queueHookBeforeRelease and queueHookBeforeDrop are
+// tests' seams: between a request's push and its removal, between an owner's
+// last request and its release of the lock, and between a drop asked and the
+// lock it takes.
+var queueHookBeforeRemove, queueHookBeforeRelease, queueHookBeforeDrop func()
 
 // ApplyQueue is the queue's own process: it applies what waits for the clone at
 // repoDir unless another process is at it, or one of its tries failed less than

@@ -329,3 +329,23 @@ func TestDropARequestThatHoldsTheQueue(t *testing.T) {
 		t.Fatalf("log = %q", texts)
 	}
 }
+
+// F-0806 crit. 11: a request its owner wrote just before the drop got the lock
+// is not answered as dropped.
+func TestDropOfARequestJustWrittenSaysSo(t *testing.T) {
+	repoDir, projDir, origin := queueWork(t)
+	code := mustEnqueueLog(t, repoDir, projDir, "written meanwhile")
+	queueHookBeforeDrop = func() {
+		queueHookBeforeDrop = nil
+		if err := ApplyQueue(repoDir, logNow); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Cleanup(func() { queueHookBeforeDrop = nil })
+	if err := DropQueued(repoDir, code); !errors.Is(err, errNoQueued) {
+		t.Fatalf("drop = %v, want it gone", err)
+	}
+	if _, texts := originState(t, origin); !slices.Equal(texts, []string{"written meanwhile"}) {
+		t.Fatalf("log = %q", texts)
+	}
+}

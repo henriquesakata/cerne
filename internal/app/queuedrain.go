@@ -152,18 +152,22 @@ func DropQueued(repoDir, code string) error {
 
 // removeQueued is DropQueued under the queue's lock.
 func removeQueued(repoDir, code string) error {
-	r, err := queuedByCode(repoDir, code)
-	if err != nil {
-		return err
-	}
 	lock, err := queueLock(repoDir, queueApplyLock)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = lock.Close() }()
+	if queueHookBeforeDrop != nil {
+		queueHookBeforeDrop()
+	}
 	if err := oslock.TryLock(lock); errors.Is(err, oslock.ErrHeld) {
 		return fmt.Errorf("%w: %s", errQueueBusy, code)
 	} else if err != nil {
+		return err
+	}
+	// Looked up under the lock: one its owner just wrote is not dropped.
+	r, err := queuedByCode(repoDir, code)
+	if err != nil {
 		return err
 	}
 	// The failed try the drop answers no longer holds back the next one.
