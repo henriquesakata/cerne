@@ -1619,6 +1619,7 @@ const ptBR = {
     approvedAuto: 'Aprovada sem revisão humana',
     // F-0789: uma conferência independente aprovou o bug.
     approvedCheck: 'Aprovada por conferência',
+    approvedReview: 'Aprovada pela revisão da spec',
     // F-0567: o tracker aprovou o card; o status de aprovação vai no title.
     approvedTracker: (kind: string, key: string) => `Aprovada no ${kind} (${key})`,
     acceptedAuto: 'Aceita sem revisão humana',
@@ -5120,6 +5121,7 @@ const en: Messages = {
     staleApprovalTitle: 'The spec changed since approval — re-approve before starting',
     approvedAuto: 'Approved without human review',
     approvedCheck: 'Approved by a check',
+    approvedReview: 'Approved by the spec review',
     approvedTracker: (kind: string, key: string) => `Approved in ${kind} (${key})`,
     acceptedAuto: 'Accepted without human review',
     acceptedRisk: 'Accepted as low risk',
