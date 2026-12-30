@@ -414,14 +414,22 @@ func runNoteTags(cmd *cobra.Command, dir string, asJSON bool) error {
 func newNoteShowCmd(dir *string) *cobra.Command {
 	var asJSON bool
 	cmd := &cobra.Command{
-		Use:   "show <id>",
+		Use:   "show <id>...",
 		Short: "Show a note (metadata + body) read straight from the backend",
 		Long: "Prints the metadata (id, state, durable, informs, reason/successor) and the note's markdown body, " +
 			"both read straight from the backend (store) — immune to a stale '.docs/' projection. --json prints the " +
-			"note's fields (forbid included) plus its body.",
-		Args: cobra.ExactArgs(1),
+			"note's fields (forbid included) plus its body. Several ids print in the order asked, each as it " +
+			"would alone; one that fails does not stop the others, and with --json more than one is an array.",
+		Args: cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runNoteShow(cmd, *dir, args[0], asJSON)
+			return readEach(cmd, args, []string{""}, asJSON, func(id, _ string) error {
+				if len(args) > 1 { // the root gate left a base's id to fail alone
+					if err := refuseBaseWrite(cmd, []string{id}); err != nil {
+						return err
+					}
+				}
+				return runNoteShow(cmd, *dir, id, asJSON)
+			})
 		},
 	}
 	cmd.Flags().BoolVar(&asJSON, "json", false, "machine-readable JSON output")
