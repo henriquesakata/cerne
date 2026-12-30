@@ -3,6 +3,7 @@ package app
 import (
 	"encoding/json"
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -169,6 +170,9 @@ func TestBuildDreamNotesDue(t *testing.T) {
 		if !strings.Contains(request, want) {
 			t.Errorf("the request lacks %q", want)
 		}
+	}
+	if !regexp.MustCompile(`Until \d{4}-\d\d-\d\d it showed up on triggers: none`).MatchString(request) {
+		t.Error("the request does not say when the note moved")
 	}
 	if strings.Index(request, "=== Note N-0001") > strings.Index(request, "=== Note N-0002") {
 		t.Error("the note with most signals is not the first")

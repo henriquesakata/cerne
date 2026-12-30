@@ -124,6 +124,23 @@ func TestDreamNotesDue_InTheMiddleOfAWholePass(t *testing.T) {
 	}
 }
 
+// F-0801 crit. 4: past 15 notes the command says how many wait for the next pass.
+func TestDreamNotesDue_SaysHowManyWaitForTheNextPass(t *testing.T) {
+	projDir, repoDir := dreamNotesProject(t, "delegation")
+	var ids []string
+	for i := range 17 {
+		n, err := app.CreateNote(repoDir, projDir, strings.Repeat(string(rune('a'+i)), 6), "Body.", nil, nil, nil, nil, "", nil, true, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids = append(ids, n.ID)
+	}
+	noisyNotes(t, projDir, repoDir, ids...)
+	if out := dreamRun1(t, projDir, "--notes", "--due"); !strings.Contains(out, "15 note(s) the cards showed in the wrong place (2 more wait for the next pass)") {
+		t.Errorf("output:\n%s", out)
+	}
+}
+
 // F-0801 crit. 11: both passes on the work the first one opened: whichever is
 // collected first leaves it open, and the other closes it with the cost of both.
 func TestDreamNotesDue_OneWorkForBothPasses(t *testing.T) {
