@@ -25,8 +25,7 @@ const (
 var (
 	similarWordRe = regexp.MustCompile(`[a-z][a-z0-9_]{2,}`)
 	similarIDRe   = regexp.MustCompile(`(?i)\b[a-z]{1,2}-\d+\b`)
-	// ownNoteRe is a note of this base: one of another carries its name before a colon.
-	ownNoteRe = regexp.MustCompile(`(?i)(?:^|[^\w:-])(N-\d{4,})\b`)
+	servedNoteRe  = regexp.MustCompile(`(?i)(?:^|[^\w-])(N-\d{4,})\b`)
 )
 
 // similarWords are the distinct words of a card's title and problem, in order,
@@ -55,7 +54,7 @@ func servedNotes(docs map[string]string, answer noteAnswer) []string {
 				doc = doc[:start] + doc[end:]
 			}
 		}
-		for _, m := range ownNoteRe.FindAllStringSubmatch(doc, -1) {
+		for _, m := range servedNoteRe.FindAllStringSubmatch(domain.WithoutBaseIDs(doc), -1) {
 			served[domain.CanonicalID(m[1])] = true
 		}
 	}
