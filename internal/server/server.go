@@ -463,6 +463,9 @@ type featureDetailResponse struct {
 	// approvals (the re-approve, F-0318) only, so the page tells before the
 	// click; both omitted when empty.
 	ApproveReadiness []app.ApproveImpediment `json:"approve_readiness,omitempty"`
+	// F-0785: whether a critic read this spec; only where ApproveReadiness is,
+	// and omitted when the review line does not show.
+	SpecReview *app.SpecReview `json:"spec_review,omitempty"`
 	Bar              string                  `json:"bar,omitempty"`
 	// JudgeQuestion is the judge question the approve would accept beside the
 	// bar (F-0381); omitted when empty (exempt bar, light mode, none yet).
@@ -635,20 +638,10 @@ func handleFeatureDetail(w http.ResponseWriter, repoDir, projDir, id string) {
 		writeJSON(w, http.StatusInternalServerError, errorBody(err.Error()))
 		return
 	}
-	var readiness []app.ApproveImpediment
-	var advice []app.ApproveAdvice
-	var bar, judgeQuestion string
-	if f.State == domain.StateCandidate || specChanged {
-		advice = app.ApproveAdvices(repoDir, projDir, id)
-		if readiness, err = app.ApproveReadiness(repoDir, projDir, id); err == nil {
-			if bar, err = app.AcceptedBar(repoDir, id); err == nil && bar != "" {
-				judgeQuestion, _, err = app.AcceptedJudgeQuestion(repoDir, id)
-			}
-		}
-		if err != nil {
-			writeJSON(w, http.StatusInternalServerError, errorBody(err.Error()))
-			return
-		}
+	ap, err := readApproval(repoDir, projDir, id, f.State == domain.StateCandidate || specChanged)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, errorBody(err.Error()))
+		return
 	}
 	writes, err := app.DocWrites(repoDir, id)
 	if err != nil {
@@ -669,7 +662,33 @@ func handleFeatureDetail(w http.ResponseWriter, repoDir, projDir, id string) {
 		dreamed = nil
 	}
 	activeWork := append([]activeWorkItem{}, activeWorkByRef(repoDir)[f.ID]...)
-	writeJSON(w, http.StatusOK, featureDetailResponse{BugVote: app.BugVote(repoDir, projDir, f), Dreamed: dreamed, ActiveWork: activeWork, RiskDecision: riskDecision, Feature: f, Docs: docs, DocsReal: real, PlanNotRequired: planNotRequired(repoDir, projDir, id), DocsUpdated: updated, DocsHash: hashes, Artifacts: artifacts, InformedBy: informedBy, Children: children, Errata: errata, BaseRefs: app.CitedBaseDocs(projDir, docs.Spec, docs.Plan, docs.Result, errata), SpecChangedAfterApproval: specChanged, ApprovalDelta: delta, DeliveryDelta: dd, SentBack: sb, ApprovalBaselineMissing: app.ApprovalBaselineMissing(repoDir, f), RoastRounds: rounds, PlanRoastRounds: planRounds, ApproveReadiness: readiness, Bar: bar, JudgeQuestion: judgeQuestion, ApproveAdvice: advice, Writes: writes})
+	writeJSON(w, http.StatusOK, featureDetailResponse{BugVote: app.BugVote(repoDir, projDir, f), Dreamed: dreamed, ActiveWork: activeWork, RiskDecision: riskDecision, Feature: f, Docs: docs, DocsReal: real, PlanNotRequired: planNotRequired(repoDir, projDir, id), DocsUpdated: updated, DocsHash: hashes, Artifacts: artifacts, InformedBy: informedBy, Children: children, Errata: errata, BaseRefs: app.CitedBaseDocs(projDir, docs.Spec, docs.Plan, docs.Result, errata), SpecChangedAfterApproval: specChanged, ApprovalDelta: delta, DeliveryDelta: dd, SentBack: sb, ApprovalBaselineMissing: app.ApprovalBaselineMissing(repoDir, f), RoastRounds: rounds, PlanRoastRounds: planRounds, ApproveReadiness: ap.readiness, SpecReview: ap.review, Bar: ap.bar, JudgeQuestion: ap.judgeQuestion, ApproveAdvice: ap.advice, Writes: writes})
+}
+
+// approvalFacts is what the page shows about approving a card.
+type approvalFacts struct {
+	readiness          []app.ApproveImpediment
+	advice             []app.ApproveAdvice
+	review             *app.SpecReview
+	bar, judgeQuestion string
+}
+
+// readApproval reads them for a card with something to approve (a candidate or
+// a stale approval, open), and nothing for any other.
+func readApproval(repoDir, projDir, id string, open bool) (ap approvalFacts, err error) {
+	if !open {
+		return ap, nil
+	}
+	ap.advice = app.ApproveAdvices(repoDir, projDir, id)
+	ap.review = app.SpecReviewOf(repoDir, projDir, id)
+	if ap.readiness, err = app.ApproveReadiness(repoDir, projDir, id); err != nil {
+		return ap, err
+	}
+	if ap.bar, err = app.AcceptedBar(repoDir, id); err != nil || ap.bar == "" {
+		return ap, err
+	}
+	ap.judgeQuestion, _, err = app.AcceptedJudgeQuestion(repoDir, id)
+	return ap, err
 }
 
 // informedByRefs returns the external references whose Informs backlink targets
