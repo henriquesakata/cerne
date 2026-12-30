@@ -58,10 +58,9 @@ var ErrOnBehalfEmpty = errors.New("--on-behalf needs the human's words, not a bl
 // is an execution unit of a PRD, never free-floating (F-0203).
 var ErrParentRequired = errors.New("a task requires --parent (the F-/E- it decomposes)")
 
-// ErrParentNotCommitted is returned when a task's parent is still a candidate:
-// the task is born approved because the human gate was paid on the parent PRD,
-// which therefore must be past its own candidacy (F-0203).
-var ErrParentNotCommitted = errors.New("the parent feature is not committed yet (still candidate)")
+// errCandidateBugParent refuses a task under a candidate bug: the independent
+// check that may approve it carries no child (F-0789, F-0804).
+var errCandidateBugParent = errors.New("a candidate bug takes no task")
 
 // ErrTitleFrozen is returned when renaming a feature in a terminal state
 // (implemented/rejected/superseded): its title is frozen history.
@@ -153,10 +152,10 @@ func CreateFeatureWithSpecBy(repoDir, projDir, title, module, parent string, fac
 	return createFeatureCore(repoDir, projDir, "F", title, module, parent, facets, components, specBody, false, "", "", "", by, "", nil, nil)
 }
 
-// CreateTaskWithSpec creates a task (T-, F-0203): an execution unit of a
-// committed PRD, born approved — the human gate was paid on the parent. The
-// parent is mandatory and must be past candidacy; every refusal happens before
-// anything is written.
+// CreateTaskWithSpec creates a task (T-, F-0203): an execution unit of a PRD,
+// under the parent's human gate — born approved under one past candidacy, a
+// candidate under a candidate one, approved along with it (F-0804). The parent
+// is mandatory; every refusal happens before anything is written.
 func CreateTaskWithSpec(repoDir, projDir, title, module, parent string, facets, components []string, specBody string, force bool, owner, priority, onBehalf string) (store.Feature, error) {
 	if strings.TrimSpace(parent) == "" {
 		return store.Feature{}, ErrParentRequired
@@ -165,8 +164,8 @@ func CreateTaskWithSpec(repoDir, projDir, title, module, parent string, facets, 
 }
 
 // createFeatureCore is the shared creation flow behind F-/E-/T- (F-0203). The
-// prefix decides only the id sequence and the two task rules: born approved and
-// committed-parent required. Everything else — guards, stub, event, sync — is
+// prefix decides only the id sequence and the two task rules: parent required,
+// birth state following it. Everything else — guards, stub, event, sync — is
 // identical across the three. A spec body is recorded as written by by — the
 // zero DocAuthor resolves this process's (F-0375); cerne's stub by nobody.
 func createFeatureCore(repoDir, projDir, prefix, title, module, parent string, facets, components []string, specBody string, force bool, owner, priority, fixes string, by DocAuthor, onBehalf string, capabilities, links []string, refused ...error) (store.Feature, error) {
