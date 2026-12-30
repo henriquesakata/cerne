@@ -324,9 +324,10 @@ func TestDropARequestThatHoldsTheQueue(t *testing.T) {
 	if err := DropQueued(repoDir, r.Code); err != nil {
 		t.Fatal(err)
 	}
-	// The drop owned the queue: what was behind goes in without another call.
-	if _, texts := originState(t, origin); !slices.Equal(texts, []string{"behind it"}) || len(mustReadQueue(t, repoDir)) != 0 {
-		t.Fatalf("log = %q", texts)
+	// The drop answers without the network: what was behind is left, due now,
+	// to the process the call opens.
+	if _, texts := originState(t, origin); len(texts) != 0 || len(mustReadQueue(t, repoDir)) != 1 || !QueueDue(repoDir, time.Now()) {
+		t.Fatalf("log = %q, queue = %+v", texts, mustReadQueue(t, repoDir))
 	}
 }
 

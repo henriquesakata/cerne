@@ -229,8 +229,12 @@ func TestQueueListRetryDrop(t *testing.T) {
 	if out := run("drop", q[0].Code); !strings.Contains(out, "dropped "+q[0].Code) {
 		t.Fatalf("drop = %q", out)
 	}
-	if left := waitingIn(t, repoDir); len(left) != 0 || entries(t, repoDir) != 1 {
+	// The drop writes nothing itself; the call opens the process for the rest.
+	if left := waitingIn(t, repoDir); len(left) != 1 || entries(t, repoDir) != 1 {
 		t.Fatalf("left = %+v, entries = %d", left, entries(t, repoDir))
+	}
+	if err := app.ApplyQueue(repoDir, time.Now()); err != nil {
+		t.Fatal(err)
 	}
 
 	mustCerne(t, "work", "log", "W-0001", "for a closed work", "--dir", projDir)

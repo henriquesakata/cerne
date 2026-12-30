@@ -140,18 +140,9 @@ func RetryQueued(repoDir, code string) error {
 }
 
 // DropQueued discards a request, waiting or set aside, while no one applies the
-// queue. It owns the queue meanwhile, so it lists it again afterwards.
+// queue, and applies nothing: a drop answers without the network. What is left
+// is due at once to the queue's process, which whoever asked opens.
 func DropQueued(repoDir, code string) error {
-	if err := removeQueued(repoDir, code); err != nil {
-		return err
-	}
-	// The drop stands whatever becomes of the ones behind it.
-	_ = ApplyQueue(repoDir, time.Now())
-	return nil
-}
-
-// removeQueued is DropQueued under the queue's lock.
-func removeQueued(repoDir, code string) error {
 	lock, err := queueLock(repoDir, queueApplyLock)
 	if err != nil {
 		return err
