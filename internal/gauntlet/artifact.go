@@ -6,6 +6,7 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/henriquesakata/cerne/internal/doclang"
@@ -87,24 +88,29 @@ func splitSections(md string) []section {
 	return out
 }
 
-// planContracts keeps the constraints section and every section outside the
-// plan template: where the tech lead writes binding contracts and adjustments.
+// planContracts picks the plan's sections the critic reads: the rules, the
+// traps and the author's own, never the order (F-0803). A plan with any heading
+// of the old template is read as it was: the constraints section and every
+// section outside that template.
 func planContracts(plan string) []string {
-	template := map[string]bool{}
+	template, constraints := map[string]bool{}, map[string]bool{}
 	for _, l := range doclang.Langs() {
-		for _, h := range doclang.LegacyPlanSections(l) {
+		old := doclang.LegacyPlanSections(l)
+		for _, h := range old {
 			template[strings.ToLower(h)] = true
 		}
+		constraints[strings.ToLower(old[constraintsIdx])] = true
 	}
-	constraints := map[string]bool{}
-	for _, l := range doclang.Langs() {
-		s := doclang.LegacyPlanSections(l)
-		constraints[strings.ToLower(s[constraintsIdx])] = true
-	}
+	secs := splitSections(plan)
+	legacy := slices.ContainsFunc(secs, func(s section) bool { return template[strings.ToLower(s.heading)] })
 	var out []string
-	for _, s := range splitSections(plan) {
+	for _, s := range secs {
 		h := strings.ToLower(s.heading)
-		if constraints[h] || !template[h] {
+		keep := !doclang.IsOrderSection(s.heading)
+		if legacy {
+			keep = constraints[h] || !template[h]
+		}
+		if keep {
 			out = append(out, strings.TrimSpace(s.text))
 		}
 	}

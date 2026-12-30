@@ -111,6 +111,7 @@ const (
 const (
 	specProblem      = 0 // where feature new seeds the context
 	specCriteria     = 1 // its numbered items are the acceptance contract
+	planOrder        = 2 // the plan's order, which the critic's bundle leaves out
 	resultOutcome    = 0 // what the delivery ships
 	resultDebts      = 2 // what the delivery left open
 	resultLearnings  = 3 // what the delivery taught
@@ -148,6 +149,10 @@ func IsGauntletSection(heading string) bool { return IsSection(Result, resultGau
 // carries the Gauntlet bar and the judge's question, in any language.
 func IsVerificationSection(heading string) bool { return IsSection(Spec, specVerification, heading) }
 
+// IsOrderSection reports whether heading opens the plan's order section, in any
+// language.
+func IsOrderSection(heading string) bool { return IsSection(Plan, planOrder, heading) }
+
 // IsCriteriaSection reports whether heading opens the spec section whose
 // numbered items are the acceptance contract, in any language.
 func IsCriteriaSection(heading string) bool { return IsSection(Spec, specCriteria, heading) }
@@ -175,8 +180,8 @@ var sections = map[Kind]map[Lang][]string{
 		EN: {"Problem", "Goal and acceptance criteria", "Design decisions", "Design", "Verification", "Recommended execution (agent)", "Out of scope"},
 	},
 	Plan: {
-		PT: {"Estratégia", "Sequência de tarefas", "Dependências e ordem", "Riscos e rollback", "Restrições para o agente", "Definição de pronto"},
-		EN: {"Strategy", "Task sequence", "Dependencies and order", "Risks and rollback", "Constraints for the agent", "Definition of done"},
+		PT: {"Regras que valem aqui", "Armadilhas", "Ordem"},
+		EN: {"Rules that apply here", "Traps", "Order"},
 	},
 	Result: {
 		PT: {"Resultado", "Aceitação", "Débitos e follow-ups", "Aprendizados e desvios", "Gauntlet"},

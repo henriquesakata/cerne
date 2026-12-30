@@ -88,9 +88,11 @@ func TestIncompleteDocFindings(t *testing.T) {
 			t.Fatalf("SaveFeature: %v", err)
 		}
 	}
-	// F-0001: complete spec; plan missing "Riscos e rollback" → one finding.
+	// F-0803 crit. 9: a plan is never charged for a missing section, new model
+	// (F-0001) or old (F-0006).
 	writeDoc(t, dir, "content/features/F-0001/spec.md", docWith(spectmpl.Sections, "", ""))
-	writeDoc(t, dir, "content/features/F-0001/plan.md", docWith(plantmpl.Sections, "Riscos e rollback", ""))
+	writeDoc(t, dir, "content/features/F-0001/plan.md", docWith(plantmpl.Sections, "Armadilhas", ""))
+	writeDoc(t, dir, "content/features/F-0006/plan.md", docWith(doclang.LegacyPlanSections(doclang.PT), "Riscos e rollback", ""))
 	// F-0002: implemented with an INCOMPLETE result → not flagged (settled history,
 	// like the text-scan rules; only live work is enforced).
 	writeDoc(t, dir, "content/features/F-0002/spec.md", docWith(spectmpl.Sections, "", ""))
@@ -136,17 +138,14 @@ func TestIncompleteDocFindings(t *testing.T) {
 		t.Fatalf("incompleteDocFindings: %v", err)
 	}
 
-	// Exactly three: F-0001 plan + D-0001 + F-0006 spec.
-	if len(got) != 3 {
-		t.Fatalf("got %d findings, want 3: %+v", len(got), got)
+	// Exactly two: D-0001 + F-0006 spec.
+	if len(got) != 2 {
+		t.Fatalf("got %d findings, want 2: %+v", len(got), got)
 	}
 	for _, f := range got {
 		if f.Rule != RuleIncompleteDoc {
 			t.Errorf("finding rule = %q, want %q (%+v)", f.Rule, RuleIncompleteDoc, f)
 		}
-	}
-	if findFinding(got, "content/features/F-0001/plan.md", "Riscos e rollback") == nil {
-		t.Errorf("missing expected finding: F-0001 plan missing 'Riscos e rollback': %+v", got)
 	}
 	if findFinding(got, "content/decisions/D-0001.md", "Consequências") == nil {
 		t.Errorf("missing expected finding: D-0001 missing 'Consequências': %+v", got)
