@@ -5,7 +5,7 @@ internal/app/acceptmerged.go - AcceptMerged 72
 internal/app/acceptmerged.go - mergeOf 64
 internal/app/acceptqueue.go - summarizeResult 67
 internal/app/approvereadiness.go - approveReadiness 81
-internal/app/calllog.go - CallUsage 86
+internal/app/calllog.go - callUsage 81
 internal/app/callsession.go - callSessions 120
 internal/app/capabilitybootstrap.go - ApplyCapabilityProposal 109
 internal/app/cardusage.go - buildCardUsage 73
@@ -90,7 +90,7 @@ internal/app/runbookrun.go - StartRun 87
 internal/app/skilllog.go - SkillUsage 69
 internal/app/synonyms.go - synonymPairs 63
 internal/app/transition.go - transitionFeature 552
-internal/app/usage.go - Usage 69
+internal/app/usage.go - Usage 68
 internal/app/work.go - startWorkTx 122
 internal/app/workcosts.go - WorkCosts 80
 internal/app/worklink.go - LinkWorkRefs 74

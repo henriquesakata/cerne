@@ -2,6 +2,7 @@ package app
 
 import (
 	"fmt"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -280,5 +281,21 @@ func TestCallSpeedWorseSides(t *testing.T) {
 	want := "[{push 0.24.1 100 200 50 100 index 20 90}]"
 	if got.Version != "0.25.0" || fmt.Sprint(got.Worse) != want {
 		t.Errorf("version %q, worse = %v, want %s", got.Version, got.Worse, want)
+	}
+}
+
+// F-0805 crit. 4: the usage report carries the same numbers as CallSpeed, over
+// the same period.
+func TestUsageReportCallTimes(t *testing.T) {
+	l := newSpeedLog(t)
+	l.calls(2, "show", "0.25.0", speedNow.Add(-24*time.Hour), 300, 100, 1)
+	l.calls(1, "show", "0.25.0", speedNow.Add(-30*24*time.Hour), 300, 100, 1) // out of the 7 days
+	rep, err := Usage(l.repo, l.cache, speedNow, 7)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := l.read(rep.Since)
+	if !reflect.DeepEqual(rep.CallTimes, want) || row(t, rep.CallTimes.Commands, "show").Calls != 2 {
+		t.Errorf("report = %+v, want %+v", rep.CallTimes, want)
 	}
 }
