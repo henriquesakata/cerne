@@ -239,6 +239,9 @@ func TestAgentEndsACandidateBug(t *testing.T) {
 					if f := loadCard(t, repoDir, id); f.State != domain.StateCandidate {
 						t.Errorf("state = %s", f.State)
 					}
+					for _, m := range quotedCmd.FindAllStringSubmatch(err.Error(), -1) {
+						runOK(t, append(strings.Fields(m[1]), "--dir", projDir)...)
+					}
 					// A person ends it in any situation, in the terminal.
 					t.Setenv("CERNE_ACTOR", "human")
 					runOK(t, args...)
