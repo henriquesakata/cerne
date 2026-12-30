@@ -26,3 +26,13 @@ func TestSkillNamesTheBugException(t *testing.T) {
 		}
 	}
 }
+
+// F-0802 crit. 9: the rule of an agent's own bug tells the whole flow.
+func TestSkillTellsTheSecondVote(t *testing.T) {
+	epics := references(t)["epics.md"]
+	for _, want := range []string{"second vote", "cerne feature reject", "--handled-by", "a person"} {
+		if !strings.Contains(epics, want) {
+			t.Errorf("epics.md lacks %q", want)
+		}
+	}
+}
