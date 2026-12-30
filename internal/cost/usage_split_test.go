@@ -1,10 +1,13 @@
 package cost
 
 import (
+	"fmt"
 	"maps"
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/henriquesakata/cerne/internal/models"
 )
 
 // F-0776 crit. 2: a transcript's usage comes split by the model that spent it,
@@ -33,6 +36,35 @@ func TestReadUsageSplitsByModel(t *testing.T) {
 		got, err := ReadUsage(p)
 		if err != nil || got.Counters != cc(30, 0, 0, 0) || !maps.Equal(got.ByModel, tc.want) {
 			t.Errorf("%s: %+v, %v, want %v", name, got, err, tc.want)
+		}
+	}
+}
+
+// F-0776 crit. 2, 6: a `claude -p` result of two models is split by its
+// modelUsage when that fits the usage; what the split leaves over has no model.
+func TestReadUsageSplitsByModelUsage(t *testing.T) {
+	const haiku, sonnet = "claude-haiku-4-5-20251001", "claude-sonnet-5-5"
+	line := func(usage, s, h int) string {
+		return fmt.Sprintf(`{"type":"result","usage":{"output_tokens":%d},"modelUsage":{%q:{"outputTokens":%d},%q:{"outputTokens":%d}}}`, usage, sonnet, s, haiku, h)
+	}
+	for name, tc := range map[string]struct {
+		line     string
+		weighted float64
+	}{
+		"the two add up to the usage": {line(2000, 1800, 200), 4750},
+		"one hundred left over":       {line(2100, 1800, 200), 5250},
+		"more than the usage":         {line(1000, 1800, 200), 5000},
+	} {
+		p := filepath.Join(t.TempDir(), "u.json")
+		if err := os.WriteFile(p, []byte(tc.line+"\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		got, err := ReadUsage(p)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if v := NewPricer(models.Baseline()).Sum(got.Counters, got.ByModel); v != tc.weighted {
+			t.Errorf("%s: weighted %v (%v), want %v", name, v, got.ByModel, tc.weighted)
 		}
 	}
 }

@@ -6,8 +6,10 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
@@ -179,10 +181,36 @@ func (r runResult) split(msgs []string, byKey map[string]usageMsg) map[string]Co
 			return map[string]Counters{m: c}
 		}
 	}
+	if named := r.named(c); named != nil {
+		return named
+	}
 	if sum.max(c) != c {
 		return nil
 	}
 	return byModel
+}
+
+// named is modelUsage as the split of c, when what its models add up to fits
+// c; what they leave over has no model. nil when there is none or it does not
+// fit. modelUsage does not say the one-hour cache write, so c's is shared by
+// each model's cache write.
+func (r runResult) named(c Counters) map[string]Counters {
+	out := map[string]Counters{}
+	var sum Counters
+	var written, long int64 // cache write so far, and the one-hour part given out
+	for _, m := range slices.Sorted(maps.Keys(r.ModelUsage)) {
+		u := r.ModelUsage[m]
+		v := Counters{Input: u.Input, CacheCreation: u.CacheCreation, CacheRead: u.CacheRead, Output: u.Output}
+		if written += u.CacheCreation; c.CacheCreation > 0 {
+			v.CacheCreation1h = c.CacheCreation1h*min(written, c.CacheCreation)/c.CacheCreation - long
+			long += v.CacheCreation1h
+		}
+		out[m], sum = v, sum.add(v)
+	}
+	if len(out) == 0 || sum.max(c) != c {
+		return nil
+	}
+	return out
 }
 
 // wholeFileResult reads f as one JSON value, the form of `claude -p
