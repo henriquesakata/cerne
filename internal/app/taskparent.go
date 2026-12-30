@@ -23,9 +23,9 @@ func ApprovalCarrier(repoDir string, f store.Feature) string {
 	return p.ID
 }
 
-// closedParentWay is the way out for a candidate task whose parent was rejected
+// ClosedParentWay is the way out for a candidate task whose parent was rejected
 // or superseded: no approve opens it. Empty for any other card.
-func closedParentWay(repoDir string, f store.Feature) string {
+func ClosedParentWay(repoDir string, f store.Feature) string {
 	if !isTask(f.ID) || f.State != domain.StateCandidate {
 		return ""
 	}
@@ -40,7 +40,7 @@ func closedParentWay(repoDir string, f store.Feature) string {
 // a candidate task, naming the way out (F-0804), and a stale approval (F-0318).
 func checkStartState(repoDir string, f store.Feature) error {
 	if isTask(f.ID) && f.State == domain.StateCandidate {
-		way := closedParentWay(repoDir, f)
+		way := ClosedParentWay(repoDir, f)
 		if p := ApprovalCarrier(repoDir, f); p != "" {
 			way = fmt.Sprintf("its parent %s is still a candidate: a person runs 'cerne feature approve %s', which approves %s along once its check passes", p, p, f.ID)
 		}
@@ -53,14 +53,10 @@ func checkStartState(repoDir string, f store.Feature) error {
 }
 
 // taskParentStep is the next step of a ready candidate task its parent decides
-// (F-0804): the parent's approve, never the task's own, or the way out of a
-// closed parent. clarify: an open question, which the parent's approve leaves
-// behind. False when the task is approved alone, and for any other card.
+// (F-0804): the parent's approve, never the task's own. clarify: an open
+// question, which the parent's approve leaves behind, so no command is given.
+// False when the task is approved alone, and for any other card.
 func taskParentStep(repoDir, projDir string, f store.Feature, s Step, why string, clarify bool) (Step, bool) {
-	if way := closedParentWay(repoDir, f); way != "" {
-		s.Step = way
-		return s, true
-	}
 	parent := ApprovalCarrier(repoDir, f)
 	if parent == "" {
 		return s, false
@@ -76,7 +72,9 @@ func taskParentStep(repoDir, projDir string, f store.Feature, s Step, why string
 	}
 	cmd := "cerne feature approve " + parent
 	if projectGates(projDir).ApproveGate() == project.GateAuto {
-		s.Step, s.Command = why, cmd
+		if s.Step = why; !clarify {
+			s.Command = cmd
+		}
 		return s, true
 	}
 	s.Actor, s.Step = ActorHuman, why+": a human runs '"+cmd+"'"

@@ -60,6 +60,19 @@ func TestTaskNewSaysWhoApproves(t *testing.T) {
 	}
 }
 
+// F-0804: the check of a task whose parent closed does not ask for its approve.
+func TestApproveCheckOfClosedParentsTask(t *testing.T) {
+	projDir, _, repoDir := setupProject(t)
+	seedCard(t, repoDir, taggedCard("E-0001", domain.StateRejected), realDoc("E-0001", "Épico."))
+	task := taggedCard("T-0001", domain.StateCandidate)
+	task.Parent = "E-0001"
+	seedCard(t, repoDir, task, strings.ReplaceAll(exemptTaskSpec, "%s", "T-0001"))
+	out, _ := execCerne(t, "feature", "approve", "T-0001", "--check", "--dir", projDir)
+	if !strings.Contains(out, "'cerne feature reject T-0001") || strings.Contains(out, "cerne feature approve T-0001'") {
+		t.Errorf("want the way out of the closed parent:\n%s", out)
+	}
+}
+
 // F-0804 crit. 6
 func TestCandidateParentHintsTask(t *testing.T) {
 	projDir, _, repoDir := setupProject(t)

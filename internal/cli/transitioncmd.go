@@ -621,6 +621,10 @@ func printCheckNext(w io.Writer, ctx projCtx, id string) {
 		return
 	}
 	if f, err := store.LoadFeature(ctx.repoDir, id); err == nil {
+		if way := app.ClosedParentWay(ctx.repoDir, f); way != "" {
+			fmt.Fprintf(w, "Next: %s.\n", way)
+			return
+		}
 		if parent := app.ApprovalCarrier(ctx.repoDir, f); parent != "" {
 			fmt.Fprintf(w, "%s is approved along with %s.\n", id, parent)
 			id = parent

@@ -2,6 +2,8 @@ package app
 
 import (
 	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -178,6 +180,30 @@ func TestNextStepCandidateTask(t *testing.T) {
 	}
 }
 
+// F-0804: under the auto gate the agent runs the command it is given, so an
+// open clarification gives none.
+func TestNextStepCandidateTaskAutoGate(t *testing.T) {
+	repo, proj, _ := newFeatureBackend(t)
+	rc := "project_id = \"p\"\nbackend = \"b\"\n[gates]\napprove = \"auto\"\n"
+	if err := os.WriteFile(filepath.Join(proj, ".cernerc"), []byte(rc), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range []store.Feature{
+		{ID: "E-0001", Title: "e", State: domain.StateCandidate},
+		{ID: "T-0001", Title: "t", Parent: "E-0001", State: domain.StateCandidate, Components: []string{"test"}},
+	} {
+		if err := store.SaveFeature(repo, f); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for clarify, want := range map[string]string{"": "cerne feature approve E-0001", "[ESCLARECER: qual cor? | azul | verde]\n\n": ""} {
+		nextStepDoc(t, repo, "T-0001", "spec.md", completeSpec(taskBody+clarify+exemptTaskBar))
+		if s, err := NextStep(repo, proj, "T-0001"); err != nil || s.Command != want {
+			t.Errorf("clarify %q: step = %+v, %v; want command %q", clarify, s, err, want)
+		}
+	}
+}
+
 // F-0804: a task whose parent closed is not sent to its own approve.
 func TestNextStepCandidateTaskOfClosedParent(t *testing.T) {
 	proj, repo := nextStepRepo(t)
@@ -190,10 +216,12 @@ func TestNextStepCandidateTaskOfClosedParent(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		nextStepDoc(t, repo, "T-0001", "spec.md", completeSpec(taskBody+exemptTaskBar))
-		s, err := NextStep(repo, proj, "T-0001")
-		if err != nil || !strings.Contains(s.Step, "'cerne feature reject T-0001") || strings.Contains(s.Step, "approve T-0001") {
-			t.Errorf("parent %s: step = %+v, %v; want the reject", state, s, err)
+		for _, spec := range []string{taskBody + exemptTaskBar, taskBody + "Só testes.\n"} { // an unready spec is not worth finishing
+			nextStepDoc(t, repo, "T-0001", "spec.md", completeSpec(spec))
+			s, err := NextStep(repo, proj, "T-0001")
+			if err != nil || !strings.Contains(s.Step, "'cerne feature reject T-0001") || strings.Contains(s.Step, "approve T-0001") {
+				t.Errorf("parent %s: step = %+v, %v; want the reject", state, s, err)
+			}
 		}
 	}
 }

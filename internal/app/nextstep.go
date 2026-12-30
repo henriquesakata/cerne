@@ -307,6 +307,9 @@ func trackerStep(projDir string, f store.Feature, s Step, why string) (Step, boo
 // candidateStep is NextStep for a candidate; s, edit and humanAct are its own.
 func candidateStep(repoDir, projDir string, f store.Feature, s Step, edit func(msg, doc string) (Step, error), humanAct func(gate, action, why string) (Step, error)) (Step, error) {
 	id, gates := f.ID, projectGates(projDir)
+	if s.Step = ClosedParentWay(repoDir, f); s.Step != "" {
+		return s, nil
+	}
 	route, why, err := RouteBug(repoDir, projDir, f)
 	if err != nil {
 		return Step{}, err
