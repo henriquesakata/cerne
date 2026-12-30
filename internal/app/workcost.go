@@ -82,6 +82,9 @@ func workCostLine(c store.WorkCost) string {
 	if old := p.Unpriced(); len(old) > 0 {
 		line += "; flat weights for " + strings.Join(old, ", ") + ": no weights in the model catalog"
 	}
+	if noSplit(p, &c) {
+		line += "; flat weights: some tokens have no model named for them"
+	}
 	return line
 }
 

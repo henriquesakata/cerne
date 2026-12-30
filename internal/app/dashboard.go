@@ -41,6 +41,8 @@ type DashboardChange struct {
 	Code    string    `json:"code"`
 	Before  *float64  `json:"before"`
 	After   *float64  `json:"after"`
+	// OldSum: the two medians are by the flat weights (F-0776).
+	OldSum bool `json:"old_sum,omitempty"`
 }
 
 // DashboardModel is one model's weighted spend in the period.
@@ -453,7 +455,7 @@ func dashCards(rep *DashboardReport, p dashPeriod, repoDir string, events []doma
 		}
 	}
 	for _, m := range panel.Markers {
-		c := DashboardChange{ID: m.ID, Title: m.Title, At: m.At, Verdict: m.Verdict, Guarded: m.Guarded, Code: m.Code}
+		c := DashboardChange{ID: m.ID, Title: m.Title, At: m.At, Verdict: m.Verdict, Guarded: m.Guarded, Code: m.Code, OldSum: m.OldSum}
 		if m.Before.N > 0 {
 			c.Before = floatp(m.Before.Median)
 		}
@@ -474,15 +476,16 @@ type dashSpent struct {
 }
 
 // dashCardSpend fills the cards' spend: the columns by role, the models and the
-// costliest cards. One delivery of either period with tokens no split by model
-// covers puts all of it in the flat weights (F-0776).
+// costliest cards. One delivery of either period, or of the weekly medians beside
+// them (panelOld), with tokens no split by model covers puts all of it in the flat
+// weights (F-0776).
 func dashCardSpend(out *DashboardCards, p dashPeriod, cards []dashSpent, panelOld bool) (spend dashSample) {
-	pricer, old := NewPricer(), false
+	pricer, old := NewPricer(), panelOld
 	for _, c := range cards {
 		pricer.Sum(c.report.Counters, c.report.ByModel)
 		old = old || !pricer.Covers(c.report.Counters, c.report.ByModel)
 	}
-	out.Unpriced, out.OldSum = len(pricer.Unpriced()) > 0, old || panelOld
+	out.Unpriced, out.OldSum = len(pricer.Unpriced()) > 0, old
 	pricer = sumBy(pricer, old)
 	byModel := map[string]float64{}
 	for _, c := range cards {

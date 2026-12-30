@@ -416,7 +416,7 @@ describe('the card against a level in the old sum (F-0776)', () => {
     api.fetchCosts.mockResolvedValue(level([1000, 1000, 1000, 1000], { old_sum: true }, [1000, 1000, 1000, 1000]))
     await open(detail({ id: 'F-0009', weighted_flat: 4000 }))
     await screen.findByRole('img', { name: /Custo de 4 cards/ })
-    expect(indicator('Custo ponderado')).toEqual(['1 mil', '4× a mediana do nível'])
+    expect(indicator('Custo ponderado')).toEqual(['1 mil', '4× a mediana do nível · conta antiga'])
     expect(screen.getByText(/Comparação na conta antiga/)).toBeInTheDocument()
   })
 
@@ -433,7 +433,8 @@ describe('the card against a level in the old sum (F-0776)', () => {
   // F-0776 crit. 6
   it('marks the left-out figure and the Gauntlet share when they are flat beside a priced total', async () => {
     await open(detail({ old_sum: ['roles', 'unattributed'], weighted_unattributed: 500 }))
-    expect(indicator('Fração do Gauntlet').join(' ')).toContain('Conta antiga')
-    expect(document.querySelector('.costs-outside')!.textContent).toContain('Conta antiga')
+    // a short mark: the whole sentence made the row of indicators wrap
+    expect(indicator('Fração do Gauntlet').join(' ')).toMatch(/ · conta antiga$/)
+    expect(document.querySelector('.costs-outside')!.textContent).toContain('500 (conta antiga)')
   })
 })

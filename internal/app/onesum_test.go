@@ -143,6 +143,10 @@ func TestModelWithNoWeightsIsNamed(t *testing.T) {
 	if !strings.Contains(line, "flat weights for model-a: no weights in the model catalog") {
 		t.Errorf("line: %q", line)
 	}
+	line = workCostLine(store.WorkCost{Output: 2, TokensByModel: map[string]store.TokenCounters{sumSonnet: {Output: 1}}})
+	if !strings.Contains(line, "flat weights: some tokens have no model named for them") {
+		t.Errorf("partly split line: %q", line)
+	}
 }
 
 // baseDashboard is the dashboard of repo with the feature flow off.
@@ -190,8 +194,8 @@ func TestDashboardMarksThePanelsOldSum(t *testing.T) {
 	seedPriced(t, repo, "F-0001", dashAt(1, 5, 12), oneCard("F-0001", false))
 	seedPriced(t, repo, "F-0002", dashAt(5, 4, 12), oneCard("F-0002", true))
 	rep := dashboard(t, repo, 7)
-	if !rep.Cards.OldSum {
-		t.Errorf("cards %+v", rep.Cards)
+	if v := rep.Indicators["spend"].Value; !rep.Cards.OldSum || v == nil || *v != 5000 || rep.Cards.TopCards[0].Weighted != 5000 {
+		t.Errorf("cards %+v, spend %+v", rep.Cards, rep.Indicators["spend"])
 	}
 }
 

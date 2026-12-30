@@ -280,7 +280,7 @@ function useCardBlocks(rep: DashboardReport) {
                 .reverse()
                 .map((m) => (
                   <li key={m.id}>
-                    <a href={`#/costs?marker=${encodeURIComponent(m.id)}`}>{`${m.id} · ${m.title} · ${day(m.at)} · ${effect(m)}`}</a>
+                    <a href={`#/costs?marker=${encodeURIComponent(m.id)}`}>{`${m.id} · ${m.title} · ${day(m.at)} · ${effect(m)}${m.old_sum ? ` · ${t.costs.oldSumShort}` : ''}`}</a>
                   </li>
                 ))}
             </ul>

@@ -93,11 +93,10 @@ export function CostDetailPage({ id }: { id: string }) {
         </p>
       </header>
       {d.old_total && <p className="muted">{t.costs.oldCard}</p>}
-      <Indicators d={d} position={position} />
+      <Indicators d={d} position={position} oldRatio={oldSides && !d.old_total} />
       {!!d.weighted_unattributed && (
         <p className="muted costs-outside">
-          {m.leftOut(fmtTok(d.weighted_unattributed, lang))}{' '}
-          {!d.old_total && d.old_sum?.includes('unattributed') && `${t.costs.oldSum} `}
+          {m.leftOut(fmtTok(d.weighted_unattributed, lang) + (!d.old_total && d.old_sum?.includes('unattributed') ? ` (${t.costs.oldSumShort})` : ''))}{' '}
           <button type="button" onClick={() => setAsked(asked + 1)}>
             {m.seeLeftOut}
           </button>
@@ -255,7 +254,7 @@ export function CostDetailPage({ id }: { id: string }) {
 
 // Indicators: the card's four numbers (F-0704), each with what gives it sense.
 // A measure the card does not have says so, never zero.
-function Indicators({ d, position }: { d: CostDetail; position: LevelPosition | null }) {
+function Indicators({ d, position, oldRatio }: { d: CostDetail; position: LevelPosition | null; oldRatio: boolean }) {
   const { t, lang } = useT()
   const m = t.costs.card
   const none = t.costs.notMeasured
@@ -266,7 +265,7 @@ function Indicators({ d, position }: { d: CostDetail; position: LevelPosition | 
     [
       t.costs.cols.weighted,
       fmtTok(d.weighted, lang),
-      ratio === null ? undefined : m.times(fmtTimes(ratio, lang)),
+      ratio === null ? undefined : m.times(fmtTimes(ratio, lang)) + (oldRatio ? ` · ${t.costs.oldSumShort}` : ''),
     ],
     [t.costs.cols.active, d.time ? fmtDur(agentSeconds(d.time)) : none, d.time ? m.subagents(fmtDur(d.time.sidechain_time?.active_seconds ?? 0)) : undefined],
     [t.costs.cols.cache, fmtRate(d.cache_rate), compactions === undefined ? m.noCompactions : m.compactions(compactions)],
@@ -276,10 +275,10 @@ function Indicators({ d, position }: { d: CostDetail; position: LevelPosition | 
       [
         played.length === 0 ? m.noRound : m.rounds(played.length, t.costs.outcomes[played[played.length - 1].outcome]),
         // flat parts beside a total that is not
-        !d.old_total && d.old_sum?.includes('roles') && t.costs.oldSum,
+        !d.old_total && d.old_sum?.includes('roles') && t.costs.oldSumShort,
       ]
         .filter(Boolean)
-        .join(' '),
+        .join(' · '),
     ],
   ]
   return (

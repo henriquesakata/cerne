@@ -3479,6 +3479,7 @@ export type DashboardChange = {
   code: ProcessMarker['code']
   before: number | null
   after: number | null
+  old_sum?: boolean // the medians are by the flat weights (F-0776)
 }
 export type DashboardItem = { id: string; title: string; weighted: number }
 export type DashboardCards = {
