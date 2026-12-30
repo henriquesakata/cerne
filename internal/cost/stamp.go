@@ -35,6 +35,8 @@ var (
 // their state).
 type Rollup struct {
 	Counters Counters `json:"counters"`
+	// ByModel splits Counters for the children's weighted sum (F-0776).
+	ByModel map[string]Counters `json:"by_model,omitempty"`
 	// CopilotPremium sums the children's Copilot premium requests, apart from
 	// the tokens (F-0629).
 	CopilotPremium float64  `json:"copilot_premium,omitempty"`
@@ -67,9 +69,13 @@ type share struct {
 	Tools        *ToolUse            `json:"tools,omitempty"`    // additive (F-0685): nil is not measured, never zero
 	Friction     *Friction           `json:"friction,omitempty"` // additive (F-0687): nil is not measured, never zero
 	Cerne        *CerneUse           `json:"cerne,omitempty"`    // additive (F-0689): nil is not measured, never zero
-	rereads      map[string]int      // the paths behind Friction.TopRereads while shares fold
-	files        map[string]bool     // the distinct files behind Friction.DistinctFiles while shares fold
-	noFriction   bool                // a file lacked the measure: Friction would undercount
+	// The split by model of the parts above (F-0776), additive.
+	ByRoleModel         map[string]map[string]Counters `json:"by_role_model,omitempty"`
+	ByEffortModel       map[string]map[string]Counters `json:"by_effort_model,omitempty"`
+	UnattributedByModel map[string]Counters            `json:"unattributed_by_model,omitempty"`
+	rereads             map[string]int                 // the paths behind Friction.TopRereads while shares fold
+	files               map[string]bool                // the distinct files behind Friction.DistinctFiles while shares fold
+	noFriction          bool                           // a file lacked the measure: Friction would undercount
 	// Copilot premium requests (F-0629), additive and apart from the tokens: a
 	// request multiplier, never tokens or money.
 	CopilotPremium        float64            `json:"copilot_premium,omitempty"`
@@ -78,7 +84,8 @@ type share struct {
 
 func shareOf(r Report) share {
 	s := share{ID: r.ID, Counters: r.Counters, Sidechain: r.Sidechain, ByModel: r.ByModel, ByRole: r.ByRole, ByEffort: r.ByEffort, ModelEfforts: r.ModelEfforts, Messages: r.Messages, Timing: r.Timing, Tools: r.Tools, Friction: r.Friction, Cerne: r.Cerne,
-		Sessions: r.Sessions, First: r.First, Last: r.Last, Unattributed: r.Unattributed}
+		Sessions: r.Sessions, First: r.First, Last: r.Last, Unattributed: r.Unattributed,
+		ByRoleModel: r.ByRoleModel, ByEffortModel: r.ByEffortModel, UnattributedByModel: r.UnattributedByModel}
 	if c := r.Copilot; c != nil && c.PremiumRequests > 0 {
 		s.CopilotPremium, s.CopilotPremiumByModel = c.PremiumRequests, c.ByModel
 	}
@@ -367,7 +374,7 @@ func stampedReport(a share, ok bool) (Report, bool) {
 	if !ok {
 		return Report{}, false
 	}
-	r := Report{ID: a.ID, Source: "stamp", ByModel: map[string]Counters{}, Sessions: a.Sessions, Unattributed: a.Unattributed}
+	r := Report{ID: a.ID, Source: "stamp", ByModel: map[string]Counters{}, Sessions: a.Sessions, Unattributed: a.Unattributed, UnattributedByModel: a.UnattributedByModel}
 	r.addShare(&a)
 	r.unknownRole()
 	return r, true

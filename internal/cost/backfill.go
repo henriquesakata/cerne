@@ -309,7 +309,7 @@ func RolesEdit(repoDir, id string, done bool, critic, judge Counters) (text stri
 	if !ok {
 		return "", false, fmt.Errorf("%w: %s", ErrBackfillInconsistent, id)
 	}
-	a.ByRole = roles
+	a.ByRole, a.ByRoleModel = roles, nil
 	section = putLine(section, rolesLineRe, breakdownLine("Por papel", roles), afterRolesRe)
 	return custoEdit(repoDir, id, done, inResult, section, a,
 		"Custo por papel recuperado das transcrições (`cerne cost backfill-roles`, F-0396): o anchor vigente, com o by_role.")
@@ -321,6 +321,8 @@ type FeatureEffort struct {
 	State        domain.FeatureState `json:"state"`
 	ByEffort     map[string]Counters `json:"by_effort"`
 	ModelEfforts map[string][]string `json:"model_efforts"`
+	// ByEffortModel splits ByEffort by model (F-0776).
+	ByEffortModel map[string]map[string]Counters `json:"by_effort_model,omitempty"`
 }
 
 // EffortBackfill is the report of BackfillEffort.
@@ -370,7 +372,9 @@ func BackfillEffort(in Inputs) (EffortBackfill, error) {
 		default:
 			byEffort := maps.Clone(s.ByEffort)
 			unknownShare(byEffort, s.Counters) // lines from before Claude Code recorded the effort
-			out.Features = append(out.Features, FeatureEffort{ID: f.ID, State: f.State, ByEffort: byEffort, ModelEfforts: s.ModelEfforts})
+			split := addSplit(nil, s.ByEffortModel)
+			unknownSplit(byEffort, split, s.ByModel)
+			out.Features = append(out.Features, FeatureEffort{ID: f.ID, State: f.State, ByEffort: byEffort, ModelEfforts: s.ModelEfforts, ByEffortModel: split})
 		}
 	}
 	return out, nil
@@ -383,20 +387,20 @@ var ErrBackfillEffortMismatch = errors.New("the efforts do not sum to the anchor
 // esforço:" line) to id's newest cost anchor (F-0448), keeping everything
 // else; where it goes is RolesEdit's rule. byEffort must sum to the anchor's
 // counters: the efforts are a partition of the same tokens.
-func EffortEdit(repoDir, id string, done bool, byEffort map[string]Counters, modelEfforts map[string][]string) (text string, asResult bool, err error) {
+func EffortEdit(repoDir, id string, done bool, f FeatureEffort) (text string, asResult bool, err error) {
 	section, a, inResult, ok := newestCusto(repoDir, id)
 	if !ok {
 		return "", false, fmt.Errorf("%w: %s", ErrBackfillNoAnchor, id)
 	}
 	var sum Counters
-	for _, c := range byEffort {
+	for _, c := range f.ByEffort {
 		sum = sum.add(c)
 	}
 	if sum != a.Counters {
 		return "", false, fmt.Errorf("%w: %s", ErrBackfillEffortMismatch, id)
 	}
-	a.ByEffort, a.ModelEfforts = byEffort, modelEfforts
-	section = putLine(section, effortLineRe, breakdownLine("Por esforço", byEffort), modelLineRe)
+	a.ByEffort, a.ModelEfforts, a.ByEffortModel = f.ByEffort, f.ModelEfforts, f.ByEffortModel
+	section = putLine(section, effortLineRe, breakdownLine("Por esforço", f.ByEffort), modelLineRe)
 	return custoEdit(repoDir, id, done, inResult, section, a,
 		"Esforço do modelo recuperado das transcrições (`cerne cost backfill-effort`, F-0448): o anchor vigente, com o by_effort.")
 }

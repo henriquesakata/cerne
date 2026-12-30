@@ -455,7 +455,7 @@ func TestCostsReadTheErratumAnchor(t *testing.T) {
 		report: &cost.Report{ID: "F-0001", Counters: cost.Counters{Input: 40}, Messages: 2, Sessions: 1,
 			ByModel: map[string]cost.Counters{opus: tl, sonnet: dev}}}})
 	text, asResult, err := cost.EffortEdit(repoDir, "F-0001", true,
-		map[string]cost.Counters{"xhigh": tl, "medium": dev}, map[string][]string{opus: {"xhigh"}, sonnet: {"medium"}})
+		cost.FeatureEffort{ByEffort: map[string]cost.Counters{"xhigh": tl, "medium": dev}, ModelEfforts: map[string][]string{opus: {"xhigh"}, sonnet: {"medium"}}})
 	if err != nil || asResult {
 		t.Fatalf("EffortEdit: %v, asResult %v", err, asResult)
 	}

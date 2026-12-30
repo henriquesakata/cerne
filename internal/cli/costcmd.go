@@ -794,7 +794,7 @@ func runCostBackfillEffort(cmd *cobra.Command, dir string, apply, asJSON bool) e
 	outcome := effortOutcome{Applied: []effortApplied{}, Errors: []string{}}
 	for _, f := range r.Features {
 		ap := effortApplied{ID: f.ID, Wrote: "erratum"}
-		body, asResult, failed := effortEdit(ctx.repoDir, f.ID, f.State == domain.StateDone, f.ByEffort, f.ModelEfforts)
+		body, asResult, failed := effortEdit(ctx.repoDir, f.ID, f.State == domain.StateDone, f)
 		switch {
 		case failed != nil:
 		case asResult:

@@ -479,8 +479,8 @@ func TestBackfillEffortReports(t *testing.T) {
 	}
 	want := EffortBackfill{
 		Features: []FeatureEffort{
-			{ID: "F-0001", State: domain.StateImplemented, ByEffort: full.ByEffort, ModelEfforts: full.ModelEfforts},
-			{ID: "F-0002", State: domain.StateDone, ByEffort: full.ByEffort, ModelEfforts: full.ModelEfforts},
+			{ID: "F-0001", State: domain.StateImplemented, ByEffort: full.ByEffort, ModelEfforts: full.ModelEfforts, ByEffortModel: full.ByEffortModel},
+			{ID: "F-0002", State: domain.StateDone, ByEffort: full.ByEffort, ModelEfforts: full.ModelEfforts, ByEffortModel: full.ByEffortModel},
 		},
 		HasEffort: []string{"F-0006"}, Drifted: []string{"F-0003"}, NoTranscript: []string{"F-0004"}, Unmeasured: []string{"F-0005"},
 	}
@@ -490,6 +490,10 @@ func TestBackfillEffortReports(t *testing.T) {
 	if !reflect.DeepEqual(snapshotTree(t, in), before) {
 		t.Error("the report wrote to the cache or the backend")
 	}
+}
+
+func effortOf(r Report) FeatureEffort {
+	return FeatureEffort{ByEffort: r.ByEffort, ModelEfforts: r.ModelEfforts, ByEffortModel: r.ByEffortModel}
 }
 
 // TestEffortEdit (F-0448 crit. 4, 5): the backfilled result is byte-identical
@@ -506,7 +510,7 @@ func TestEffortEdit(t *testing.T) {
 		t.Fatalf("fixture: no role breakdown to keep: %+v", full.ByRole)
 	}
 
-	text, asResult, err := EffortEdit(repo, "F-0001", false, full.ByEffort, full.ModelEfforts)
+	text, asResult, err := EffortEdit(repo, "F-0001", false, effortOf(full))
 	if err != nil || !asResult {
 		t.Fatalf("implemented: %v, asResult %v", err, asResult)
 	}
@@ -517,7 +521,7 @@ func TestEffortEdit(t *testing.T) {
 	effortFixture(t, in, "s2", "F-0002", domain.StateDone, true)
 	stampBeforeEffort(t, in, "F-0002", Counters{})
 	result, _ := os.ReadFile(filepath.Join(repo, "content", "features", "F-0002", "result.md"))
-	text, asResult, err = EffortEdit(repo, "F-0002", true, full.ByEffort, full.ModelEfforts)
+	text, asResult, err = EffortEdit(repo, "F-0002", true, effortOf(full))
 	if err != nil || asResult {
 		t.Fatalf("done: %v, asResult %v", err, asResult)
 	}
@@ -538,18 +542,18 @@ func TestEffortEdit(t *testing.T) {
 	stampBeforeEffort(t, in, "F-0003", Counters{})
 	erratumCusto(t, repo, "F-0003", full.Counters, nil, 12)
 	result, _ = os.ReadFile(filepath.Join(repo, "content", "features", "F-0003", "result.md"))
-	if text, asResult, err = EffortEdit(repo, "F-0003", false, full.ByEffort, full.ModelEfforts); err != nil || asResult || !strings.Contains(text, `"by_effort":`) {
+	if text, asResult, err = EffortEdit(repo, "F-0003", false, effortOf(full)); err != nil || asResult || !strings.Contains(text, `"by_effort":`) {
 		t.Errorf("implemented with an erratum anchor: %v, asResult %v\n%s", err, asResult, text)
 	}
 	if after, _ := os.ReadFile(filepath.Join(repo, "content", "features", "F-0003", "result.md")); string(after) != string(result) {
 		t.Error("the edit of an erratum anchor touched the result")
 	}
 
-	if _, _, err := EffortEdit(repo, "F-0001", false, map[string]Counters{"xhigh": cc(1, 0, 0, 0)}, nil); !errors.Is(err, ErrBackfillEffortMismatch) {
+	if _, _, err := EffortEdit(repo, "F-0001", false, FeatureEffort{ByEffort: map[string]Counters{"xhigh": cc(1, 0, 0, 0)}}); !errors.Is(err, ErrBackfillEffortMismatch) {
 		t.Errorf("efforts off the total: %v, want ErrBackfillEffortMismatch", err)
 	}
 	saveFeature(t, repo, "F-0009", domain.StateImplemented)
-	if _, _, err := EffortEdit(repo, "F-0009", false, full.ByEffort, full.ModelEfforts); !errors.Is(err, ErrBackfillNoAnchor) {
+	if _, _, err := EffortEdit(repo, "F-0009", false, effortOf(full)); !errors.Is(err, ErrBackfillNoAnchor) {
 		t.Errorf("no anchor: %v, want ErrBackfillNoAnchor", err)
 	}
 }
@@ -590,7 +594,7 @@ func TestBackfillEffortEdges(t *testing.T) {
 	if len(got.Features) != 1 || got.Features[0].ID != "F-0003" || !reflect.DeepEqual(got.Features[0].ByEffort, want) {
 		t.Fatalf("features = %+v, want F-0003 with %v", got.Features, want)
 	}
-	if _, _, err := EffortEdit(in.RepoDir, "F-0003", true, got.Features[0].ByEffort, got.Features[0].ModelEfforts); err != nil {
+	if _, _, err := EffortEdit(in.RepoDir, "F-0003", true, got.Features[0]); err != nil {
 		t.Errorf("EffortEdit with an unknown share: %v", err)
 	}
 }

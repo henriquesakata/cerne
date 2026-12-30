@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/henriquesakata/cerne/internal/domain"
+	"github.com/henriquesakata/cerne/internal/models"
 	"github.com/henriquesakata/cerne/internal/store"
 )
 
@@ -84,6 +85,15 @@ type Report struct {
 	Copilot                   *CopilotUsage       `json:"copilot,omitempty"`               // premium requests and checks of the Copilot sessions in scope; nil with none (F-0629)
 	Codex                     *CodexUsage         `json:"codex,omitempty"`                 // provenance and checks of the Codex sessions in scope; nil with none (F-0669)
 	perEntity                 map[string]*share   // project view: each entity's share, for BackfillEffort's single pass
+	// The split by model of the parts above (F-0776): absent from older stamps.
+	ByRoleModel         map[string]map[string]Counters `json:"by_role_model,omitempty"`
+	ByEffortModel       map[string]map[string]Counters `json:"by_effort_model,omitempty"`
+	UnattributedByModel map[string]Counters            `json:"unattributed_by_model,omitempty"`
+	// Set by Price (F-0776): the weighted tokens, the weights applied and the
+	// models the catalog had none for.
+	Weighted       float64               `json:"weighted,omitempty"`
+	Weights        []models.ModelWeights `json:"weights,omitempty"`
+	WithoutWeights []string              `json:"models_without_weights,omitempty"`
 }
 
 // Inputs locate what Compute reads.
@@ -211,7 +221,7 @@ func (r *Report) rollup(repoDir string) error {
 	if len(byParent[r.ID]) == 0 {
 		return nil
 	}
-	ro := &Rollup{Stamped: []string{}, Missing: []string{}}
+	ro := &Rollup{Stamped: []string{}, Missing: []string{}, ByModel: map[string]Counters{}}
 	seen := map[string]bool{r.ID: true}
 	var walk func(id string)
 	walk = func(id string) {
@@ -222,6 +232,9 @@ func (r *Report) rollup(repoDir string) error {
 			seen[c.ID] = true
 			if a, ok := readAnchor(repoDir, c.ID); ok {
 				ro.Counters = ro.Counters.add(a.Counters)
+				for m, c := range a.ByModel {
+					ro.ByModel[m] = ro.ByModel[m].add(c)
+				}
 				ro.CopilotPremium += a.CopilotPremium
 				ro.Stamped = append(ro.Stamped, c.ID)
 			} else {
@@ -407,6 +420,10 @@ func own(in Inputs, id string) (Report, error) {
 		case o.entity == "":
 			if inScope[o.session] {
 				r.Unattributed = r.Unattributed.add(o.c)
+				if r.UnattributedByModel == nil {
+					r.UnattributedByModel = map[string]Counters{}
+				}
+				r.UnattributedByModel[o.model] = r.UnattributedByModel[o.model].add(o.c)
 				if o.premium > 0 {
 					r.copilot().Unattributed += o.premium
 				}
@@ -457,7 +474,7 @@ func own(in Inputs, id string) (Report, error) {
 		if s := byEntity[id]; s != nil {
 			r.addShare(s)
 			if stamped[id] {
-				r.Source, r.Sessions, r.Unattributed = "stamp", s.Sessions, s.Unattributed
+				r.Source, r.Sessions, r.Unattributed, r.UnattributedByModel = "stamp", s.Sessions, s.Unattributed, s.UnattributedByModel
 			}
 		}
 		r.unknownRole()
@@ -614,6 +631,8 @@ func (r Report) Harnesses() []string {
 func (r *Report) unknownRole() {
 	unknownShare(r.ByRole, r.Counters)
 	unknownShare(r.ByEffort, r.Counters)
+	unknownSplit(r.ByRole, r.ByRoleModel, r.ByModel)
+	unknownSplit(r.ByEffort, r.ByEffortModel, r.ByModel)
 }
 
 // unknownShare names the part of total that breakdown m does not cover as its
@@ -733,12 +752,14 @@ func shares(agg map[aggKey]*fileAgg) map[string]*share {
 					s.ByRole = map[string]Counters{}
 				}
 				s.ByRole[b.Role] = s.ByRole[b.Role].add(b.Counters)
+				s.ByRoleModel = addModel(s.ByRoleModel, b.Role, b.Model, b.Counters)
 			}
 			if b.Effort != "" {
 				if s.ByEffort == nil {
 					s.ByEffort = map[string]Counters{}
 				}
 				s.ByEffort[b.Effort] = s.ByEffort[b.Effort].add(b.Counters)
+				s.ByEffortModel = addModel(s.ByEffortModel, b.Effort, b.Model, b.Counters)
 				s.ModelEfforts = addEfforts(s.ModelEfforts, b.Model, b.Effort)
 			}
 			s.Messages += b.Messages
@@ -809,6 +830,7 @@ func (r *Report) addShare(s *share) {
 		}
 		r.ByEffort[e] = r.ByEffort[e].add(c)
 	}
+	r.ByRoleModel, r.ByEffortModel = addSplit(r.ByRoleModel, s.ByRoleModel), addSplit(r.ByEffortModel, s.ByEffortModel)
 	for m, es := range s.ModelEfforts {
 		r.ModelEfforts = addEfforts(r.ModelEfforts, m, es...)
 	}

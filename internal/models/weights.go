@@ -48,3 +48,29 @@ func (c Catalog) WeightsOf(model string) (Weights, bool) {
 func (w Weights) priced() bool {
 	return w.Input > 0 && w.CacheCreation > 0 && w.CacheRead > 0 && w.Output > 0
 }
+
+// ModelWeights are the weights a sum applied to one model; Old marks today's
+// flat weights, used for a model the catalog has none for.
+type ModelWeights struct {
+	Model string `json:"model"`
+	Weights
+	Old bool `json:"old,omitempty"`
+}
+
+// OldWeights are the flat weights every model had before F-0776: the reserve
+// for a model with no price, and for a number with no split by model.
+func OldWeights() Weights {
+	return Weights{Input: 1, CacheCreation: 1.25, CacheRead: 0.1, Output: 5}
+}
+
+// Sum is the weighted tokens of the counters; write1h is the part of
+// cacheWrite that was written for one hour.
+func (w Weights) Sum(input, cacheWrite, write1h, cacheRead, output int64) float64 {
+	long := w.CacheCreation1h
+	if long == 0 {
+		long = w.CacheCreation
+	}
+	write1h = min(write1h, cacheWrite)
+	return float64(input)*w.Input + float64(cacheWrite-write1h)*w.CacheCreation + float64(write1h)*long +
+		float64(cacheRead)*w.CacheRead + float64(output)*w.Output
+}

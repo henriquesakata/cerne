@@ -1,0 +1,151 @@
+package cost
+
+import (
+	"cmp"
+	"slices"
+
+	"github.com/henriquesakata/cerne/internal/models"
+)
+
+// Pricer sums counters with each model's own weights (F-0776) and remembers
+// which weights it applied, for the output to show.
+type Pricer struct {
+	cat  models.Catalog
+	used map[string]models.ModelWeights
+}
+
+// NewPricer prices by cat.
+func NewPricer(cat models.Catalog) *Pricer {
+	return &Pricer{cat: cat, used: map[string]models.ModelWeights{}}
+}
+
+// of is the weights of model, today's flat ones when the catalog has none.
+func (p *Pricer) of(model string) models.Weights {
+	if u, ok := p.used[model]; ok {
+		return u.Weights
+	}
+	w, ok := p.cat.WeightsOf(model)
+	if !ok {
+		w = models.OldWeights()
+	}
+	p.used[model] = models.ModelWeights{Model: model, Weights: w, Old: !ok}
+	return w
+}
+
+// Weigh is c, spent by model, in weighted tokens.
+func (p *Pricer) Weigh(model string, c Counters) float64 { return weigh(p.of(model), c) }
+
+// OldWeighted is c by the flat weights every model had before F-0776: the sum
+// of a number with no split by model.
+func OldWeighted(c Counters) float64 { return weigh(models.OldWeights(), c) }
+
+func weigh(w models.Weights, c Counters) float64 {
+	return w.Sum(c.Input, c.CacheCreation, 0, c.CacheRead, c.Output)
+}
+
+// Sum weighs total: each model's part by its own weights, and what byModel
+// does not cover by the old ones.
+func (p *Pricer) Sum(total Counters, byModel map[string]Counters) float64 {
+	var v float64
+	for _, m := range sortedModels(byModel) { // one order, so two reads sum the same
+		v += p.Weigh(m, byModel[m])
+		total = total.sub(byModel[m])
+	}
+	return v + OldWeighted(total)
+}
+
+// Covers reports whether byModel splits all of part.
+func (p *Pricer) Covers(part Counters, byModel map[string]Counters) bool {
+	for _, c := range byModel {
+		part = part.sub(c)
+	}
+	return part == (Counters{})
+}
+
+// Unpriced names the models weighed by the old weights.
+func (p *Pricer) Unpriced() []string {
+	var out []string
+	for _, w := range p.Weights() {
+		if w.Old {
+			out = append(out, w.Model)
+		}
+	}
+	return out
+}
+
+// Weights are the weights applied so far, by model.
+func (p *Pricer) Weights() []models.ModelWeights {
+	out := []models.ModelWeights{}
+	for _, w := range p.used {
+		out = append(out, w)
+	}
+	slices.SortFunc(out, func(a, b models.ModelWeights) int { return cmp.Compare(a.Model, b.Model) })
+	return out
+}
+
+// Price weighs the report's total, own and children alike for an epic.
+func (r *Report) Price(p *Pricer) {
+	r.Weighted = p.Sum(r.Counters, r.ByModel)
+	if r.Children != nil && r.Total != nil {
+		r.Weighted += p.Sum(r.Children.Counters, r.Children.ByModel)
+	}
+	r.Weights, r.WithoutWeights = p.Weights(), p.Unpriced()
+}
+
+// addModel folds c, spent by model, into the split of key.
+func addModel(m map[string]map[string]Counters, key, model string, c Counters) map[string]map[string]Counters {
+	if m == nil {
+		m = map[string]map[string]Counters{}
+	}
+	if m[key] == nil {
+		m[key] = map[string]Counters{}
+	}
+	m[key][model] = m[key][model].add(c)
+	return m
+}
+
+// addSplit folds the split from into into.
+func addSplit(into, from map[string]map[string]Counters) map[string]map[string]Counters {
+	for key, models := range from {
+		for model, c := range models {
+			into = addModel(into, key, model, c)
+		}
+	}
+	return into
+}
+
+// unknownSplit gives the "unknown" part of a breakdown its split by model:
+// what the other parts leave of each model. A breakdown whose other parts are
+// not all split has none, so it reads by the old weights.
+func unknownSplit(parts map[string]Counters, split map[string]map[string]Counters, byModel map[string]Counters) {
+	if _, ok := parts["unknown"]; !ok || split == nil {
+		return
+	}
+	rest := map[string]Counters{}
+	for m, c := range byModel {
+		rest[m] = c
+	}
+	for key, models := range split {
+		if key == "unknown" {
+			return
+		}
+		for m, c := range models {
+			rest[m] = rest[m].sub(c)
+		}
+	}
+	for m, c := range rest {
+		if c == (Counters{}) {
+			delete(rest, m)
+		}
+	}
+	split["unknown"] = rest
+}
+
+func sortedModels(m map[string]Counters) []string {
+	keys := make([]string, 0, len(m))
+	for k := range m {
+		keys = append(keys, k)
+	}
+	slices.Sort(keys)
+	return keys
+}
