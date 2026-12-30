@@ -107,7 +107,10 @@ func TestEnqueueRefusesWhatTheCopyRefuses(t *testing.T) {
 		"no work": {func() error { _, err := enqueueWorkLog(repoDir, projDir, "W-0009", "", "x", logNow); return err }, ErrLogWorkNotFound},
 		"empty":   {func() error { _, err := enqueueWorkLog(repoDir, projDir, "W-0001", "", " ", logNow); return err }, ErrLogEmpty},
 		"e-mail":  {func() error { _, err := enqueueWorkLog(repoDir, projDir, "W-0001", "", "a@b.com", logNow); return err }, ErrLogPersonal},
-		"no card": {func() error { _, err := enqueueSkip(repoDir, projDir, []string{"F-0099"}, "r", nil, logNow); return err }, ErrNoSuchFeature},
+		"no card": {func() error {
+			_, err := enqueueSkip(repoDir, projDir, []string{"F-0099"}, "r", nil, logNow)
+			return err
+		}, ErrNoSuchFeature},
 		"no note": {func() error {
 			_, err := enqueueFeedback(repoDir, projDir, filepath.Dir(repoDir), "F-0099", []string{"N-0001"}, nil, logNow)
 			return err
