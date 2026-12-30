@@ -56,26 +56,26 @@ const (
 // (F-0763: the index of a linked copy carries it in its file name).
 func Schema() string {
 	sum := sha256.Sum256([]byte(createTableSQL + createMetaSQL + createWhenSQL + createCaveatWhenSQL +
-		createPassagesSQL + createWorksSQL + experiencesMarkSQL))
+		createPassagesSQL + createWorksSQL + experiencesMarkSQL + createCardsSQL))
 	return hex.EncodeToString(sum[:4])
 }
 
-// Experience, called once per Rebuild or Update, returns the function that
-// gives the text of the experience document of a delivered card (F-0697), ""
-// when there is none: it reads the events and the notes once for the whole
-// batch. The app layer sets it: the experience is computed from events, cost
-// anchors and notes, which this package sits below. Nil indexes none.
-var Experience func(repoDir string) func(f store.Feature) string
+// DeliveredCard, called once per Rebuild or Update, returns the function that
+// gives what the index keeps of a delivered card: it reads the events and the
+// notes once for the whole batch. The app layer sets it: a card's experience
+// (F-0697) and precedent (F-0800) are computed from events, cost anchors and
+// notes, which this package sits below. Nil indexes none.
+var DeliveredCard func(repoDir string) func(f store.Feature) Card
 
-// experienceOf is Experience made once, on first use, for one collection of rows.
-func experienceOf(repoDir string) func() func(store.Feature) string {
-	var exp func(store.Feature) string
+// deliveredOf is DeliveredCard made once, on first use, for one collection of rows.
+func deliveredOf(repoDir string) func() func(store.Feature) Card {
+	var card func(store.Feature) Card
 	var made bool
-	return func() func(store.Feature) string {
-		if !made && Experience != nil {
-			exp, made = Experience(repoDir), true
+	return func() func(store.Feature) Card {
+		if !made && DeliveredCard != nil {
+			card, made = DeliveredCard(repoDir), true
 		}
-		return exp
+		return card
 	}
 }
 
@@ -84,6 +84,7 @@ type row struct {
 	entityID, kind, doc, state, title, body, supersededBy string
 	when                                                  []string // an active note's declared triggers (F-0457)
 	questions                                             string   // one per line (F-0742, F-0750)
+	card                                                  *Card    // on the first row of a delivered card (F-0800)
 }
 
 // Result is one search hit, ordered by bm25 rank.
@@ -131,41 +132,11 @@ func Rebuild(repoDir, dbPath string, syncedAt time.Time) error {
 		return err
 	}
 	defer tx.Rollback()
-	if _, err := tx.Exec(dropTableSQL); err != nil {
-		return err
-	}
-	if _, err := tx.Exec(createTableSQL); err != nil {
-		return err
-	}
-	if _, err := tx.Exec(dropPassagesSQL); err != nil {
-		return err
-	}
-	if _, err := tx.Exec(createPassagesSQL); err != nil {
-		return err
-	}
-	if _, err := tx.Exec(dropWorksSQL); err != nil {
-		return err
-	}
-	if _, err := tx.Exec(createWorksSQL); err != nil {
-		return err
-	}
-	if _, err := tx.Exec(dropMetaSQL); err != nil {
-		return err
-	}
-	if _, err := tx.Exec(createMetaSQL); err != nil {
-		return err
-	}
-	if _, err := tx.Exec(dropWhenSQL); err != nil {
-		return err
-	}
-	if _, err := tx.Exec(createWhenSQL); err != nil {
-		return err
-	}
-	if _, err := tx.Exec(dropCaveatWhenSQL); err != nil {
-		return err
-	}
-	if _, err := tx.Exec(createCaveatWhenSQL); err != nil {
-		return err
+	for _, q := range []string{dropTableSQL, createTableSQL, dropPassagesSQL, createPassagesSQL, dropWorksSQL, createWorksSQL,
+		dropMetaSQL, createMetaSQL, dropWhenSQL, createWhenSQL, dropCaveatWhenSQL, createCaveatWhenSQL, dropCardsSQL, createCardsSQL} {
+		if _, err := tx.Exec(q); err != nil {
+			return err
+		}
 	}
 	// An index built before F-0682 still has feature_files: clear it.
 	if _, err := tx.Exec(`DROP TABLE IF EXISTS feature_files`); err != nil {
@@ -186,6 +157,9 @@ func Rebuild(repoDir, dbPath string, syncedAt time.Time) error {
 		return err
 	}
 	if err := insertWorkRows(tx, workRows); err != nil {
+		return err
+	}
+	if err := insertCards(tx, rows); err != nil {
 		return err
 	}
 	if err := setHead(tx, head); err != nil {
@@ -209,12 +183,13 @@ func cloneHead(repoDir string) string {
 
 // setHead records the clone head the index now reflects, in the caller's
 // transaction (the same one that wrote synced_at), and marks that every
-// question and the lessons pages are indexed up to it (hasQuestionsSQL).
+// question, the lessons pages (hasQuestionsSQL) and the delivered cards
+// (hasCardsSQL) are indexed up to it.
 func setHead(tx *sql.Tx, head string) error {
 	if head == "" {
 		return nil
 	}
-	_, err := tx.Exec(`INSERT OR REPLACE INTO meta (key, value) VALUES ('indexed_head', ?), ('asked_head', ?), ('lessons_head', ?)`, head, head, head)
+	_, err := tx.Exec(`INSERT OR REPLACE INTO meta (key, value) VALUES ('indexed_head', ?), ('asked_head', ?), ('lessons_head', ?), ('cards_head', ?)`, head, head, head, head)
 	return err
 }
 
@@ -287,30 +262,11 @@ func Update(repoDir, dbPath string, ids []string, syncedAt time.Time) error {
 	if err := tx.QueryRow(`SELECT count(*) FROM sqlite_master WHERE name = 'works_fts' AND sql LIKE '%raw_title%'`).Scan(&hasWorks); err != nil {
 		return err
 	}
-	// An index built before declared triggers (F-0457) has no note_when: fail,
-	// so the caller rebuilds it whole instead of filling it for a few ids.
-	// Likewise one built before the caveats (F-0699) has no caveat_when.
-	var hasWhen int
-	if err := tx.QueryRow(`SELECT count(*) FROM sqlite_master WHERE name IN ('note_when', 'caveat_when')`).Scan(&hasWhen); err != nil {
+	if err := checkWhole(tx); err != nil {
 		return err
 	}
-	if hasWhen < 2 {
-		return errNoWhenTable
-	}
-	// Likewise an index without the questions column (F-0742).
-	var hasQuestions int
-	if err := tx.QueryRow(hasQuestionsSQL).Scan(&hasQuestions); err != nil {
+	if err := updateCards(tx, ids, rows); err != nil {
 		return err
-	}
-	if hasQuestions == 0 {
-		return errNoQuestions
-	}
-	var hasExperiences int
-	if err := tx.QueryRow(hasExperiencesSQL).Scan(&hasExperiences); err != nil {
-		return err
-	}
-	if hasExperiences == 0 {
-		return errNoExperiences
 	}
 	// Likewise an index without passages (F-0532) is skipped, not half-created:
 	// the freshness check rebuilds it whole.
@@ -361,6 +317,31 @@ func Update(repoDir, dbPath string, ids []string, syncedAt time.Time) error {
 		return err
 	}
 	return tx.Commit()
+}
+
+// checkWhole fails on an index an older cerne built, or wrote to since, so the
+// caller rebuilds it whole instead of filling it for a few ids (N-0275).
+func checkWhole(tx *sql.Tx) error {
+	for _, c := range []struct {
+		sql  string
+		want int
+		err  error
+	}{
+		// Declared triggers (F-0457) and caveats (F-0699).
+		{`SELECT count(*) FROM sqlite_master WHERE name IN ('note_when', 'caveat_when')`, 2, errNoWhenTable},
+		{hasQuestionsSQL, 1, errNoQuestions},
+		{hasExperiencesSQL, 1, errNoExperiences},
+		{hasCardsSQL, 1, errNoCards},
+	} {
+		var has int
+		if err := tx.QueryRow(c.sql).Scan(&has); err != nil {
+			return err
+		}
+		if has < c.want {
+			return c.err
+		}
+	}
+	return nil
 }
 
 // IDsFromPaths maps backend paths (as `git diff --name-only` prints them) to
@@ -577,13 +558,13 @@ func collectRows(repoDir string) ([]row, error) {
 	}
 
 	var rows []row
-	expOf := experienceOf(repoDir)
+	cardOf := deliveredOf(repoDir)
 	parents := map[string]bool{}
 	for _, f := range features {
 		parents[f.Parent] = true
 	}
 	for _, f := range features {
-		r, err := featureRows(repoDir, f, func() map[string]bool { return parents }, expOf)
+		r, err := featureRows(repoDir, f, func() map[string]bool { return parents }, cardOf)
 		if err != nil {
 			return nil, err
 		}
@@ -663,7 +644,7 @@ func lessonsRows(repoDir, id string) ([]row, error) {
 // no entity file (removed, or a kind that is not indexed) yields no rows.
 func collectRowsFor(repoDir string, ids []string) ([]row, error) {
 	sorted := slices.Sorted(slices.Values(ids))
-	expOf := experienceOf(repoDir)
+	cardOf := deliveredOf(repoDir)
 	var parents map[string]bool
 	parentsOf := func() map[string]bool { // read once, and only for a delivered card
 		if parents == nil {
@@ -694,7 +675,7 @@ func collectRowsFor(repoDir string, ids []string) ([]row, error) {
 			case "F":
 				var f store.Feature
 				if f, err = store.LoadFeature(repoDir, id); err == nil {
-					r, err = featureRows(repoDir, f, parentsOf, expOf)
+					r, err = featureRows(repoDir, f, parentsOf, cardOf)
 				}
 			case "D":
 				var d store.Decision
@@ -763,7 +744,7 @@ func collectRowsFor(repoDir string, ids []string) ([]row, error) {
 	return rows, nil
 }
 
-func featureRows(repoDir string, f store.Feature, parentsOf func() map[string]bool, expOf func() func(store.Feature) string) ([]row, error) {
+func featureRows(repoDir string, f store.Feature, parentsOf func() map[string]bool, cardOf func() func(store.Feature) Card) ([]row, error) {
 	var rows []row
 	base := row{entityID: f.ID, kind: "feature", state: string(f.State),
 		title: f.Title, supersededBy: f.SupersededBy}
@@ -799,11 +780,12 @@ func featureRows(repoDir string, f store.Feature, parentsOf func() map[string]bo
 	if !found {
 		rows = append(rows, base)
 	}
-	// The experience of a delivered card, never of an epic (F-0697).
-	if exp := expOf(); exp != nil && (f.State == domain.StateImplemented || f.State == domain.StateDone) && !parentsOf()[f.ID] {
-		if body := exp(f); body != "" {
+	if of := cardOf(); of != nil && (f.State == domain.StateImplemented || f.State == domain.StateDone) {
+		card := of(f)
+		rows[0].card = &card
+		if card.Experience != "" && !parentsOf()[f.ID] { // never of an epic (F-0697)
 			r := base
-			r.doc, r.body = "experience", body
+			r.doc, r.body = "experience", card.Experience
 			rows = append(rows, r)
 		}
 	}

@@ -66,10 +66,10 @@ func TestIndexWithOldExperienceMarkIsRebuiltOnce(t *testing.T) {
 // all of them or those a term matches.
 func TestExperienceIDs(t *testing.T) {
 	repoDir := seedBackend(t)
-	old := Experience
-	t.Cleanup(func() { Experience = old })
-	Experience = func(string) func(store.Feature) string {
-		return func(f store.Feature) string { return "experience of " + f.ID + " zeta" }
+	old := DeliveredCard
+	t.Cleanup(func() { DeliveredCard = old })
+	DeliveredCard = func(string) func(store.Feature) Card {
+		return func(f store.Feature) Card { return Card{Experience: "experience of " + f.ID + " zeta"} }
 	}
 	for _, id := range []string{"F-0002", "F-0003"} { // a candidate is not delivered: promote one
 		f, _ := store.LoadFeature(repoDir, id)

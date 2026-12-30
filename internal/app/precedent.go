@@ -1,6 +1,8 @@
 package app
 
 import (
+	"cmp"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
@@ -11,7 +13,9 @@ import (
 	"github.com/henriquesakata/cerne/internal/doccheck"
 	"github.com/henriquesakata/cerne/internal/domain"
 	"github.com/henriquesakata/cerne/internal/gauntlet"
+	"github.com/henriquesakata/cerne/internal/index"
 	"github.com/henriquesakata/cerne/internal/lint"
+	"github.com/henriquesakata/cerne/internal/project"
 	"github.com/henriquesakata/cerne/internal/store"
 )
 
@@ -89,12 +93,19 @@ func precedentIn(repoDir, id string, facts eventFacts, notes []store.Note) (Prec
 	for _, r := range d.RoundList {
 		p.Rounds = append(p.Rounds, PrecedentRound{N: r.N, Outcome: r.Outcome, Judge: judges[r.N]})
 	}
+	p.Notes = informing(notes, id)
+	return p, nil
+}
+
+// informing are the notes that --informs the card id.
+func informing(notes []store.Note, id string) []ContextRef {
+	var out []ContextRef
 	for _, n := range notes {
 		if slices.Contains(n.Informs, id) {
-			p.Notes = append(p.Notes, ContextRef{ID: n.ID, Title: n.Title})
+			out = append(out, ContextRef{ID: n.ID, Title: n.Title})
 		}
 	}
-	return p, nil
+	return out
 }
 
 // unstampedDetail is the part of FeatureCost that needs no cost anchor.
@@ -134,29 +145,38 @@ type precedentPick struct {
 	why string
 }
 
-// pickPrecedents chooses up to precedentMax delivered cards (implemented or
-// done, never an epic or the card itself) like the card id. A card with a
-// lesson — a critic major, a lost Gauntlet round or rework — comes before a
-// clean one (round 1 of F-0696: clean precedents warned of nothing); inside
-// each group, the most cited paths in common, then the most components in
-// common, then the newest. A card sharing neither is no precedent. Only the
-// candidates' documents are read, and the events once.
-//
-// ponytail: reads the spec and plan of every delivered card; an index of cited
-// paths if the backend grows past a few thousand cards.
-func pickPrecedents(repoDir, id string, specPaths, components []string) []precedentPick {
-	feats, err := store.LoadAllFeatures(repoDir)
-	if err != nil {
-		return nil // fail open: the package goes on without precedents
+// cardTraits is what the choice of precedents asks of the delivered card id:
+// the files its spec and plan cite, and whether it holds a lesson.
+func cardTraits(facts eventFacts, id string, docs map[string]string) index.Card {
+	return index.Card{
+		Paths: citedPaths(docs["spec"] + "\n" + docs["plan"]),
+		Lesson: slices.ContainsFunc(facts.passes[id], func(p gauntlet.CriticPass) bool { return p.Majors > 0 }) ||
+			facts.rework[id] != nil && facts.rework[id].Total() > 0 ||
+			slices.ContainsFunc(lint.GauntletRoundList([]byte(docs["result"])), func(r lint.RoundOutcome) bool { return r.Outcome == "loss" }),
 	}
+}
+
+// traitsByDocs reads cardTraits from the documents of each card asked for: what
+// answers with no index. The events are read once.
+func traitsByDocs(repoDir string) func(id string) (index.Card, bool) {
+	// fail open: with no events, no card has a lesson and the order is the old one
+	events, _ := store.ReadEvents(repoDir)
+	facts := newEventFacts(events)
+	return func(id string) (index.Card, bool) { return cardTraits(facts, id, realDocs(repoDir, id)), true }
+}
+
+// pickPrecedents chooses among feats up to precedentMax delivered cards
+// (implemented or done, never an epic or the card itself) like the card id. A
+// card with a lesson — a critic major, a lost Gauntlet round or rework — comes
+// before a clean one (round 1 of F-0696: clean precedents warned of nothing);
+// inside each group, the most cited paths in common, then the most components in
+// common, then the newest. A card sharing neither is no precedent, nor is one
+// traits does not know.
+func pickPrecedents(feats []store.Feature, id string, specPaths, components []string, traits func(id string) (index.Card, bool)) []precedentPick {
 	parents := map[string]bool{}
 	for _, f := range feats {
 		parents[f.Parent] = true
 	}
-	// fail open: with no events, no card has a lesson and the order is the old one
-	events, _ := store.ReadEvents(repoDir)
-	passes, _ := criticPassesByID(events)
-	rework := reworkOf(events)
 	type scored struct {
 		precedentPick
 		lesson       bool
@@ -167,18 +187,11 @@ func pickPrecedents(repoDir, id string, specPaths, components []string) []preced
 		if f.ID == id || parents[f.ID] || f.State != domain.StateImplemented && f.State != domain.StateDone {
 			continue
 		}
-		docs := realDocs(repoDir, f.ID)
-		var sharedP, sharedC []string
-		for _, p := range citedPaths(docs["spec"] + "\n" + docs["plan"]) {
-			if slices.Contains(specPaths, p) {
-				sharedP = append(sharedP, p)
-			}
+		card, ok := traits(f.ID)
+		if !ok {
+			continue
 		}
-		for _, c := range f.Components {
-			if slices.Contains(components, c) {
-				sharedC = append(sharedC, c)
-			}
-		}
+		sharedP, sharedC := shared(card.Paths, specPaths), shared(f.Components, components)
 		if len(sharedP)+len(sharedC) == 0 {
 			continue
 		}
@@ -187,26 +200,16 @@ func pickPrecedents(repoDir, id string, specPaths, components []string) []preced
 		if len(sharedP) > 0 {
 			why = strings.Join(sharedP, ", ")
 		}
-		lesson := slices.ContainsFunc(passes[f.ID], func(p gauntlet.CriticPass) bool { return p.Majors > 0 }) ||
-			rework[f.ID] != nil && rework[f.ID].Total() > 0 ||
-			slices.ContainsFunc(lint.GauntletRoundList([]byte(docs["result"])), func(r lint.RoundOutcome) bool { return r.Outcome == "loss" })
-		cands = append(cands, scored{precedentPick{f, why}, lesson, len(sharedP), len(sharedC)})
+		cands = append(cands, scored{precedentPick{f, why}, card.Lesson, len(sharedP), len(sharedC)})
 	}
 	slices.SortFunc(cands, func(a, b scored) int {
-		switch {
-		case a.lesson != b.lesson:
+		if a.lesson != b.lesson {
 			if a.lesson {
 				return -1
 			}
 			return 1
-		case a.paths != b.paths:
-			return b.paths - a.paths
-		case a.comps != b.comps:
-			return b.comps - a.comps
-		case !a.f.UpdatedAt.Equal(b.f.UpdatedAt):
-			return b.f.UpdatedAt.Compare(a.f.UpdatedAt)
 		}
-		return strings.Compare(b.f.ID, a.f.ID)
+		return cmp.Or(b.paths-a.paths, b.comps-a.comps, b.f.UpdatedAt.Compare(a.f.UpdatedAt), strings.Compare(b.f.ID, a.f.ID))
 	})
 	var out []precedentPick
 	for _, c := range cands[:min(len(cands), precedentMax)] {
@@ -215,19 +218,47 @@ func pickPrecedents(repoDir, id string, specPaths, components []string) []preced
 	return out
 }
 
-// precedentsOf is the precedents of task t: none for an epic. FeatureCost is
-// read only for the cards picked, never for every delivered one.
+// shared are the items of a that b also has, in the order of a.
+func shared(a, b []string) []string {
+	var out []string
+	for _, x := range a {
+		if slices.Contains(b, x) {
+			out = append(out, x)
+		}
+	}
+	return out
+}
+
+// precedentsOf is the precedents of task t: none for an epic. The search index
+// answers what it asks of every delivered card (F-0800); without one that has
+// them all, their documents do. The notes are always the ones of now.
 func precedentsOf(repoDir string, t task) []Precedent {
 	feats, err := store.LoadAllFeatures(repoDir)
 	if err != nil || slices.ContainsFunc(feats, func(f store.Feature) bool { return f.Parent == t.f.ID }) {
-		return nil
+		return nil // fail open: the package goes on without precedents
 	}
+	dbPath := project.IndexPathForRepo(repoDir)
+	cards, indexed := index.Cards(dbPath)
+	traits := func(id string) (index.Card, bool) { c, ok := cards[id]; return c, ok }
+	if !indexed {
+		traits = traitsByDocs(repoDir)
+	}
+	picks := pickPrecedents(feats, t.f.ID, citedPaths(t.docs["spec"]+"\n"+t.docs["plan"]), t.f.Components, traits)
+	ids := make([]string, len(picks))
+	for i, pk := range picks {
+		ids[i] = pk.f.ID
+	}
+	stored, notes := index.Precedents(dbPath, ids), activeNotes(repoDir)
 	var out []Precedent
-	for _, pk := range pickPrecedents(repoDir, t.f.ID, citedPaths(t.docs["spec"]+"\n"+t.docs["plan"]), t.f.Components) {
-		if p, err := PrecedentOf(repoDir, pk.f.ID); err == nil { // fail open: a card that cannot be read is no precedent
-			p.Why = pk.why
-			out = append(out, p)
+	for _, pk := range picks {
+		var p Precedent
+		if json.Unmarshal(stored[pk.f.ID], &p) == nil {
+			p.Notes = informing(notes, pk.f.ID)
+		} else if p, err = PrecedentOf(repoDir, pk.f.ID); err != nil { // fail open: a card that cannot be read is no precedent
+			continue
 		}
+		p.Why = pk.why
+		out = append(out, p)
 	}
 	return out
 }

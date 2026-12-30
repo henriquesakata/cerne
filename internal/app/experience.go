@@ -39,18 +39,22 @@ func learningsOf(repoDir, id string) string {
 }
 
 func init() {
-	index.Experience = func(repoDir string) func(store.Feature) string {
+	index.DeliveredCard = func(repoDir string) func(store.Feature) index.Card {
 		events, err := store.ReadEvents(repoDir)
 		if err != nil { // fail open: no events, no experiences
-			return func(store.Feature) string { return "" }
+			return func(store.Feature) index.Card { return index.Card{} }
 		}
 		facts, notes := newEventFacts(events), activeNotes(repoDir)
-		return func(f store.Feature) string {
+		return func(f store.Feature) index.Card {
+			card := cardTraits(facts, f.ID, realDocs(repoDir, f.ID))
 			p, err := precedentIn(repoDir, f.ID, facts, notes)
 			if err != nil { // a card that cannot be read has no experience
-				return ""
+				return card
 			}
-			return ExperienceText(p, learningsOf(repoDir, f.ID))
+			card.Experience = ExperienceText(p, learningsOf(repoDir, f.ID))
+			p.Notes = nil // the reader adds the ones of its moment
+			card.Precedent, _ = json.Marshal(p)
+			return card
 		}
 	}
 }

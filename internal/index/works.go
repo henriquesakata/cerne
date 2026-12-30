@@ -197,15 +197,16 @@ func runWorkQuery(db *sql.DB, match string, limit int) ([]WorkResult, int, error
 
 // HasWorks reports whether the index at dbPath has the works and passages
 // tables; an index built before works or passages were indexed (or with an
-// older works schema, or before experiences, F-0697, or their learnings, F-0720, or without every note's questions, F-0742) does not and must be rebuilt once (N-0275).
+// older works schema, or before experiences, F-0697, or their learnings, F-0720, without every note's questions, F-0742, or without the delivered cards, F-0800) does not and must be rebuilt once (N-0275).
 func HasWorks(dbPath string) bool {
 	db, err := openDB(dbPath)
 	if err != nil {
 		return false
 	}
 	defer db.Close()
-	var n, marked, asked int
+	var n, marked, asked, cards int
 	return db.QueryRow(`SELECT count(*) FROM sqlite_master WHERE (name = 'works_fts' AND sql LIKE '%raw_title%') OR name = 'passages'`).Scan(&n) == nil && n == 2 &&
 		db.QueryRow(hasExperiencesSQL).Scan(&marked) == nil && marked == 1 &&
-		db.QueryRow(hasQuestionsSQL).Scan(&asked) == nil && asked == 1
+		db.QueryRow(hasQuestionsSQL).Scan(&asked) == nil && asked == 1 &&
+		db.QueryRow(hasCardsSQL).Scan(&cards) == nil && cards == 1
 }

@@ -76,7 +76,6 @@ internal/app/notepath.go - NotesForPath 109
 internal/app/noteshistory.go - notesHistory 68
 internal/app/pending.go - CreatePending 72
 internal/app/pending.go - PromotePendings 79
-internal/app/precedent.go - pickPrecedents 70
 internal/app/processperf.go - samplesFrom 62
 internal/app/projectblock.go - ProjectBlock 79
 internal/app/prstate.go - ReadPRStates 103
@@ -224,8 +223,8 @@ internal/hooks/hooks.go - mergeSettings 383
 internal/importer/importer.go - assignEntity 75
 internal/importer/importer.go - scanCases 73
 internal/importer/superpowers.go - collectSuperpowers 101
-internal/index/index.go - Rebuild 93
-internal/index/index.go - Update 108
+internal/index/index.go - Rebuild 66
+internal/index/index.go - Update 90
 internal/index/index.go - collectRows 101
 internal/index/index.go - collectRowsFor 101
 internal/index/prompttitles.go - PromptTitles 114
