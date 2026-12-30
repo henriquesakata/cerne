@@ -329,7 +329,9 @@ In a cerne project the approval is `cerne feature approve <id>`, run by
 your human partner. You never run `cerne feature approve <id>`, not even
 when they say "approved" in the chat: ask them to run it, then confirm
 the feature reads approved (`cerne show <id>`) before you go on. The
-approve also creates the feature's `plan.md`, where the plan goes.
+approve also creates the feature's `plan.md`, where the plan goes. A light
+feature, and a standard one under `gates.plan = advanced`, gets none; when
+you still want a plan there, `cerne plan draft <id>` brings it.
 
 Two exceptions. If they opted out of the questions, the skill is done
 and the gate goes with it. A spike they said yes to may be built; it

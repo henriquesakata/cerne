@@ -27,7 +27,9 @@ writing it:
    flag. It closes by itself at `cerne feature start`. If the session stops
    before `cerne feature start`, close it yourself:
    `cerne work done W-… --note "<where it stopped>"`.
-3. `cerne pull`. The approve created `.docs/current/features/<id>-<slug>/plan.md`
+3. `cerne pull`. When the card needs no plan (light, or standard under
+   `gates.plan = advanced`), there is no file yet: `cerne plan draft <id>`
+   brings one. Otherwise the approve created `.docs/current/features/<id>-<slug>/plan.md`
    from the project's template; write the plan there and keep its headings:
    the stub's headings set the language, so the whole plan is written in
    it, never in the language of a guide answer, of an earlier conclusion or

@@ -49,8 +49,10 @@ var transitionSpecs = []transitionSpec{
 			"  cerne feature reject <id> --reason \"…\" --force\n" +
 			"  # done? undo the acceptance first (cerne feature revert). Replaced by\n" +
 			"  # another card? cerne feature supersede\n" + lifecycleSeq},
-	{"start", "Start development (requires a real plan)", domain.ActionStart,
-		"  # gate: the plan must be filled in (not the stub) and pushed\n" +
+	{"start", "Start development (requires a real plan when the card owes one)", domain.ActionStart,
+		"  # gate: the plan must be filled in (not the stub) and pushed. A light feature,\n" +
+			"  # a bug and a task owe none; a standard feature owes none under\n" +
+			"  # gates.plan = advanced ('cerne feature approve <id> --check' says)\n" +
 			"  cerne push && cerne feature start <id>\n" + lifecycleSeq},
 	{"complete", "Complete development (requires a real result)", domain.ActionComplete,
 		"  # gate: the result must be filled in (not the stub), cite\n" +

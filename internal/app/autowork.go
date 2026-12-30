@@ -92,8 +92,8 @@ func openAutoWorkUnless(repoDir string, f store.Feature, bound bool) error {
 // OpenAutoWorkForPush (F-0208 criterion 1) opens the pickup auto-work when the
 // pushed batch includes a plan.md belonging to a feature still `approved`: the
 // agent's first CLI touch on the backend after claiming the feature registers
-// presence, closing the blind window before `cerne feature start` (whose gate
-// requires a real plan and so lags the actual pickup by minutes to hours). Runs
+// presence, closing the blind window before `cerne feature start` (whose gate,
+// for a card that owes a plan, requires a real one and so lags the actual pickup by minutes to hours). Runs
 // inside the same reconcile lock as the push (via ReconcileCommitPushMutate),
 // so the auto-work lands in the same commit. Reuses openAutoWork's dedup: a
 // prior manual or auto work by the same actor on the feature suppresses it.
