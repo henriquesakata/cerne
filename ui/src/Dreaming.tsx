@@ -215,7 +215,7 @@ export default function Dreaming({ hash }: { hash: string }) {
         <LoadNotice load={load} />
         <h1 ref={title} tabIndex={-1}>{t.dream.screen}</h1>
         <p>{t.dream.intro}</p>
-        {due > 0 && <p>{t.dream.notesDue(due)} <code>cerne dream --notes --due</code>.</p>}
+        {due > 0 && <p>{t.dream.notesDue(due)} <span className="dreaming-due"><code>cerne dream --notes --due</code>.</span></p>}
         {load.data.lessons_due?.map((d) => <p key={d.component}>{t.dream.lessonsDue(d.component, d.cards)} <code>cerne dream --lessons {d.component}</code>.</p>)}
       </header>
       <section className="dreaming-list" aria-label={t.dream.listLabel[state](shown.length)}>
