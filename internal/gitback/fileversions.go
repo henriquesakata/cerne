@@ -85,6 +85,28 @@ func FileVersions(repoDir, path string, limit int) ([]FileVersion, error) {
 	return out, nil
 }
 
+// ReadBlobs reads each "<sha>:<path>" of the repo at repoDir, nil for one the
+// commit does not have: all of them through one git process, or one by one on
+// go-git with no binary (F-0805).
+func ReadBlobs(repoDir string, specs []string) ([][]byte, error) {
+	if len(specs) == 0 {
+		return nil, nil
+	}
+	if gitBin() != "" {
+		return catFiles(repoDir, specs)
+	}
+	out := make([][]byte, len(specs))
+	for i, spec := range specs {
+		sha, path, _ := strings.Cut(spec, ":")
+		data, _, err := FileBlobAt(repoDir, sha, path)
+		if err != nil {
+			return nil, err
+		}
+		out[i] = data
+	}
+	return out, nil
+}
+
 // catFiles reads each "<rev>:<path>" through one git process; nil for one that
 // does not exist. The bytes are exact: gitRun would trim them.
 func catFiles(repoDir string, specs []string) ([][]byte, error) {

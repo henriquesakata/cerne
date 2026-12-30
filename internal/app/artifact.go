@@ -232,11 +232,15 @@ func updateIndex(repoDir, dbPath, old, head string) error {
 	if err != nil {
 		return err
 	}
-	told, rewritten := eventEntityIDs(repoDir, old, head, paths)
+	blobs, err := changedBlobs(repoDir, old, head, paths)
+	if err != nil {
+		return err
+	}
+	told, rewritten := eventEntityIDs(blobs, old, head, paths)
 	if rewritten {
 		return errLogRewritten
 	}
-	ids := slices.Concat(index.IDsFromPaths(paths), told, parentIDs(repoDir, old, paths))
+	ids := slices.Concat(index.IDsFromPaths(paths), told, parentIDs(repoDir, blobs, old, paths))
 	return index.Update(repoDir, dbPath, ids, time.Now())
 }
 

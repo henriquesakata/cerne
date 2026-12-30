@@ -97,3 +97,22 @@ func TestChangedPathsSameWithAndWithoutGitBinary(t *testing.T) {
 		}
 	}
 }
+
+// F-0805 crit. 15: with or without the binary, a blob is its exact bytes, and
+// nil when the commit does not have it.
+func TestReadBlobsSameWithAndWithoutGitBinary(t *testing.T) {
+	requireGitBin(t)
+	dir := initRepoWith(t, map[string]string{"a.md": "um\n\n", "vazio.md": "", "decisão.md": "d"})
+	head := headOf(t, dir)
+	specs := []string{head + ":a.md", head + ":vazio.md", head + ":decisão.md", head + ":none.md"}
+	want := [][]byte{[]byte("um\n\n"), {}, []byte("d"), nil}
+	for _, name := range []string{"git binary", "go-git"} {
+		if name == "go-git" {
+			withoutGitBin(t)
+		}
+		got, err := ReadBlobs(dir, specs)
+		if err != nil || !reflect.DeepEqual(got, want) {
+			t.Errorf("%s: ReadBlobs = %q, %v, want %q", name, got, err, want)
+		}
+	}
+}
