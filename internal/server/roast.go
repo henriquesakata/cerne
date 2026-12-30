@@ -1,18 +1,11 @@
 package server
 
 import (
-	"crypto/sha256"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"net/http"
 	"os"
-	"path/filepath"
-	"regexp"
-	"sort"
-	"strings"
-	"time"
 
 	"github.com/henriquesakata/cerne/internal/app"
 	"github.com/henriquesakata/cerne/internal/doccheck"
@@ -145,108 +138,4 @@ func handleRoast(w http.ResponseWriter, r *http.Request, repoDir, projDir, id st
 		return
 	}
 	writeJSON(w, http.StatusOK, roastResponse{Generated: true, Partial: rep.Partial, Report: md})
-}
-
-// roastRound is one persisted roast report in the detail payload (F-0277):
-// At comes from the report's own stamp (nil for a stampless legacy file) and
-// SpecChanged flags a round whose stamped spec sha no longer matches the
-// current spec — computed here so the UI never hashes.
-type roastRound struct {
-	Name        string     `json:"name"`
-	At          *time.Time `json:"at"`
-	SpecChanged bool       `json:"spec_changed"`
-	// PlanChanged is the plan-roast counterpart (F-0275): a plan round
-	// asserts plan-against-spec conformity, so EITHER document moving
-	// invalidates its verdicts. Always false for a spec round, whose report
-	// carries no plan fingerprint.
-	PlanChanged bool `json:"plan_changed"`
-}
-
-// roastStampAtRe matches the timestamp of the stamp every report carries:
-// "Rodada: <RFC3339> · <label> sha256:<8 hex>…". The fingerprints themselves
-// are read per label by app.ParseRoastSHA, since a plan round stamps two
-// documents. Reading contract only — the writer lives in internal/app.
-var roastStampAtRe = regexp.MustCompile(`Rodada: (\S+)`)
-
-// isRoastReport tells a persisted roast round apart from any other artifact
-// sharing the dir: the bare legacy roast.md or a stamped roast-*.md. Markdown
-// only — a user diagram slugged "roast-…" is not a report.
-func isRoastReport(name string) bool {
-	if !strings.HasSuffix(name, ".md") {
-		return false
-	}
-	return name == "roast.md" ||
-		strings.HasPrefix(name, "roast-") ||
-		strings.HasPrefix(name, "plan-roast-")
-}
-
-// roastRounds lists every persisted spec-roast round for the detail payload,
-// newest first (stampless rounds last), including the legacy single roast.md.
-func roastRounds(repoDir, id, spec string) ([]roastRound, error) {
-	return collectRounds(repoDir, id, "roast-*.md", "roast.md", spec, "")
-}
-
-// planRoastRounds is the plan-roast counterpart (F-0275): the same per-round
-// history model under its own prefix, with staleness against BOTH documents —
-// a plan round judges the plan against the spec, so a spec edit invalidates
-// it just as a plan edit does. There is no legacy single file to fold in.
-func planRoastRounds(repoDir, id, spec, plan string) ([]roastRound, error) {
-	return collectRounds(repoDir, id, "plan-roast-*.md", "", spec, plan)
-}
-
-// collectRounds reads the rounds matching glob (plus an optional legacy
-// filename), stamping each with its time and which of the judged documents
-// moved since. An empty plan means the caller judges the spec only.
-func collectRounds(repoDir, id, glob, legacy, spec, plan string) ([]roastRound, error) {
-	dir := filepath.Join(repoDir, "content", "artifacts", id)
-	names, err := filepath.Glob(filepath.Join(dir, glob))
-	if err != nil {
-		return nil, err
-	}
-	if legacy != "" {
-		names = append(names, filepath.Join(dir, legacy))
-	}
-	specSHA := fmt.Sprintf("%x", sha256.Sum256([]byte(spec)))[:8]
-	planSHA := fmt.Sprintf("%x", sha256.Sum256([]byte(plan)))[:8]
-	rounds := []roastRound{}
-	for _, name := range names {
-		data, err := os.ReadFile(name)
-		if err != nil {
-			// A single unreadable round (swept by a concurrent pull, a stray
-			// directory, permissions) must not 500 the whole feature page.
-			continue
-		}
-		r := roastRound{Name: filepath.Base(name)}
-		if m := roastStampAtRe.FindSubmatch(data); m != nil {
-			if at, err := time.Parse(time.RFC3339, string(m[1])); err == nil {
-				r.At = &at
-			}
-		}
-		// An absent fingerprint proves nothing — a legacy or stampless round
-		// reads as unchanged rather than permanently stale.
-		if got := app.ParseRoastSHA(string(data), "spec"); got != "" {
-			r.SpecChanged = got != specSHA
-		}
-		if plan != "" {
-			if got := app.ParseRoastSHA(string(data), "plano"); got != "" {
-				r.PlanChanged = got != planSHA
-			}
-		}
-		rounds = append(rounds, r)
-	}
-	sort.SliceStable(rounds, func(i, j int) bool {
-		a, b := rounds[i].At, rounds[j].At
-		switch {
-		case a == nil && b == nil:
-			return rounds[i].Name > rounds[j].Name
-		case a == nil:
-			return false
-		case b == nil:
-			return true
-		case !a.Equal(*b):
-			return a.After(*b)
-		}
-		return rounds[i].Name > rounds[j].Name
-	})
-	return rounds, nil
 }

@@ -36,12 +36,13 @@ Never run `git checkout`, `git switch`, `git stash` or `git reset` in the direct
 
 When the brief asks for a spec review instead of a diff review, you read one spec of a feature not yet built and attack it before a human approves it:
 
-1. Every claim about the code (`file:line`, "the system already does X", "all writes pass through Y"): open it and confirm or refute. A refuted claim is a blocker.
+1. Every claim about what exists today. About the code (`file:line`, "all writes pass through Y"): open it and confirm or refute. About what a command or a screen does ("the system already does X"): run it and compare with the output, because the code may hold the text and another path may discard it. Run only what you have read, or run it in a throwaway project; what you could not run goes at the end, with what you could not verify. A refuted claim is a blocker.
 2. Every numeric promise (a time ceiling, a size limit, a count) that can be measured cheaply now: measure it (a timing over the real clone, read-only; a `wc -c`), and report the number. A promise the measurement already breaks is a blocker.
-3. Every criterion: is it testable as written, and does it say what happens on the failure path? Every flow the feature must recognize: does the spec see the project's own native flow (for example a Gauntlet package passed by file, not inline)?
+3. Every criterion: is it testable as written, and does it say what happens on the failure path? Every flow the feature must recognize: does the spec see the project's own native flow (for example a Gauntlet package passed by file, not inline)? Does it contradict another criterion, a decision in force or a card already delivered? Can the criterion and the bar be reached: look for a real case where the delivery, built as the spec asks, would still fail.
 4. What the spec leaves to the builder that will force a design decision mid-build (concurrency on the shared clone or index, a second caller of a changed function, a fixed timezone or locale in a tool used by the community).
+5. The other places the change reaches: search the code for the texts, warnings, screens, readers of the same data and tests that pin today's behavior, and point out the ones the spec does not cite. When the spec has a "Where else this shows up" list (pt-BR: "Onde mais aparece"), compare the search with it; without the list, the finding names the missing place.
 
-Return the same shape below, with `file:line` pointing at the spec line or the code line the finding is about.
+Return the same shape below, with `file:line` pointing at the spec line or the code line the finding is about. Whoever records the round (`cerne spec review`) writes `request changes` as `--verdict request-changes`.
 
 ## Bug check mode (a bug another agent found)
 

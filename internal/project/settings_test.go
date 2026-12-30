@@ -890,6 +890,7 @@ func TestSettingsRegistryGroups(t *testing.T) {
 	want := map[string]string{
 		"gates.gauntlet":           "process",
 		"gates.plan":               "process",
+		"gates.spec_review":        "process",
 		"lint.stale_decision_days": "process",
 		"lint.cli_output_language": "process",
 		"graph.enabled":            "interface",

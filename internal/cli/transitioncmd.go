@@ -585,7 +585,7 @@ func runApproveCheck(w io.Writer, ctx projCtx, id string) error {
 			return err
 		}
 	}
-	printLightLevel(w, ctx, id)
+	printSpecNotes(w, ctx, id)
 	// Warnings never count as impediments (F-0353): the exit code ignores them.
 	warnings, err := app.ApproveWarnings(ctx.repoDir, ctx.projDir, id)
 	if err != nil {

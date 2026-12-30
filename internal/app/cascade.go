@@ -51,7 +51,7 @@ func cascadeApprove(repoDir, projDir, parentID string, gauntletOn bool, src actS
 		return out, err
 	}
 	for _, c := range children {
-		imps, err := approveReadiness(repoDir, c.ID, gauntletOn)
+		imps, err := gatedReadiness(repoDir, projDir, c.ID, gauntletOn)
 		if err != nil {
 			return out, err
 		}

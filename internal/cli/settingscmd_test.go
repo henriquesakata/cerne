@@ -187,7 +187,7 @@ func TestSettingsGet(t *testing.T) {
 		}
 	}
 	if _, err := execCerne(t, "settings", "get", "nope.enabled", "--dir", projDir); !errors.Is(err, project.ErrUnknownSetting) ||
-		!strings.Contains(err.Error(), "known: ask.embed_model, ask.embed_url, ask.semantic, delivery.commit_url, delivery.forge, delivery.pr_url, dream.enabled, dream.focus, dream.delivered_cards, dream.interval_days, dream.review_feedback, dream.share_digests, features.enabled, gates.accept, gates.approve, gates.bug_check, gates.gauntlet, gates.plan, gates.risk_calibration, gates.risk_human_facets, gates.risk_human_paths, gates.risk_relax_after, git.backend_branch, git.commit_as, git.local_backend_ok, graph.enabled, knowledge.bases, lint.cli_output_language, lint.criterion_tests, lint.stale_decision_days, llm.base_url, llm.mode, llm.model, llm.provider, mindmap.enabled, mirror.close_on, mirror.enabled, mirror.trackers, pin_branch, project.knowledge, references.archive, skills.superpowers, skills.learned, ui.update_check, update.notify, usage.card_record, wiki.enabled") {
+		!strings.Contains(err.Error(), "known: ask.embed_model, ask.embed_url, ask.semantic, delivery.commit_url, delivery.forge, delivery.pr_url, dream.enabled, dream.focus, dream.delivered_cards, dream.interval_days, dream.review_feedback, dream.share_digests, features.enabled, gates.accept, gates.approve, gates.bug_check, gates.gauntlet, gates.plan, gates.spec_review, gates.risk_calibration, gates.risk_human_facets, gates.risk_human_paths, gates.risk_relax_after, git.backend_branch, git.commit_as, git.local_backend_ok, graph.enabled, knowledge.bases, lint.cli_output_language, lint.criterion_tests, lint.stale_decision_days, llm.base_url, llm.mode, llm.model, llm.provider, mindmap.enabled, mirror.close_on, mirror.enabled, mirror.trackers, pin_branch, project.knowledge, references.archive, skills.superpowers, skills.learned, ui.update_check, update.notify, usage.card_record, wiki.enabled") {
 		t.Errorf("unknown key: err = %v, want ErrUnknownSetting listing the known keys", err)
 	}
 }
@@ -588,5 +588,24 @@ func TestSettingsSetRiskListsRefusesAgent(t *testing.T) {
 	}
 	if out, _ := execCerne(t, "settings", "get", "gates.risk_human_facets", "--dir", projDir); out != `["auth","billing"]`+"\n" {
 		t.Errorf("get after the human set = %q", out)
+	}
+}
+
+// F-0785 crit. 9: an agent does not turn the spec review off or on.
+func TestSettingsSpecReviewRefusesAgent(t *testing.T) {
+	projDir, _ := settingsProject(t, "[gates]\nspec_review = \"required\"\n")
+	rc := filepath.Join(projDir, ".cernerc")
+	before, _ := os.ReadFile(rc)
+	t.Setenv("CERNE_ACTOR", "agent")
+	for _, args := range [][]string{
+		{"settings", "set", "gates.spec_review", "off", "--scope", "project", "--dir", projDir},
+		{"settings", "unset", "gates.spec_review", "--scope", "project", "--dir", projDir},
+	} {
+		if out, err := execCerne(t, args...); !errors.Is(err, app.ErrHumanGate) {
+			t.Errorf("%v: err = %v (%s), want ErrHumanGate", args[1], err, out)
+		}
+		if after, _ := os.ReadFile(rc); string(after) != string(before) {
+			t.Errorf("%v changed .cernerc:\n%s", args[1], after)
+		}
 	}
 }

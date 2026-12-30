@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -246,6 +247,7 @@ func holdConfirmed(repoDir, projDir string, f store.Feature) (held string, err e
 		return why, err
 	}
 	imps, err := ApproveReadiness(repoDir, projDir, f.ID)
+	imps = slices.DeleteFunc(imps, isSpecUnreviewed)
 	if err != nil || len(imps) == 0 {
 		return "", err
 	}

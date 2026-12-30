@@ -71,6 +71,20 @@ Start a session with `cerne next` (what to do now and the lint debts), then a ta
 
 - `--parent F-NNNN` decomposes an epic (`reference/epics.md`); `--fixes F-NNNN` marks the correction of a delivered feature's defect.
 
+### Spec review
+
+On a standard or advanced spec, before asking for the approval, once: a critic with a fresh context, that did not write the spec and can read the code, checks:
+
+1. Claims about today: open each `file:line`; for what a command or screen does, run it and compare (the code may drop the text), only what you have read, or in a throwaway project.
+2. Numbers cheap to measure now: measure it and report the number.
+3. Criteria: testable as written, failure path said? Do they contradict each other, a decision or a delivered card? Can each criterion, and the bar, be reached? Find a case where a delivery built as asked would still fail.
+4. What is left to the builder that will force a design decision mid-build.
+5. Other places reached: search texts, warnings, screens, readers of the same data and tests that pin today's behavior; name those not cited, against "Where else this shows up" (pt-BR "Onde mais aparece") if the spec has it.
+
+Answer: `approve` or `request-changes` on the first line, one finding per line with severity, then what you could not check.
+
+Record it: `cerne spec review <id> --verdict <verdict> --file <findings.md>` (or stdin); add `--spec-changed` if the spec changed after the critic read it.
+
 ### Editing an approved spec
 
 - An approved spec stays editable (F-0318): `cerne pull`, edit, `cerne push`. A spec whose content differs from the approved one stales the approval: `cerne feature start` refuses until a human re-approves; `cerne show` prints `approval: stale` and `cerne next` lists it as waiting for re-approval.

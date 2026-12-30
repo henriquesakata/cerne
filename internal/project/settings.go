@@ -228,6 +228,11 @@ var settingsRegistry = []Setting{
 		Description: "The level from which a feature needs a plan.md before feature start. Standard (standard): a standard and an advanced feature need one. Advanced (advanced): only an advanced one does, and a standard feature starts from its spec. An epic and a card with no readable level always need one; a light feature, a bug and a task never do. A card already started keeps the rule it started under. Only the literal advanced changes the rule; any other stored value counts as standard. An agent cannot change this key through cerne settings: it is the project owner's decision.",
 	},
 	{
+		ID: "gates.spec_review", Group: "process", Title: "Spec review", Type: "string", Default: "on", Enum: []string{"off", "on", "required"},
+		Scopes: []string{ScopeProject}, HumanOnly: true,
+		Description: "Whether the approval shows that a fresh-context critic read the spec, on a standard or advanced card. On (on): cerne feature approve --check and the card page say if a review round is recorded, its verdict and whether the spec changed after it. Required (required): a card with no round also lists spec-unreviewed, so the CLI approve refuses it without --force; the UI approve does not. Off (off): nothing is shown. cerne calls no model: the critic is your agent, and its pass spends the agent's tokens. Only the literals off and required change the default; any other stored value counts as on. An agent cannot change this key through cerne settings: it is the project owner's decision.",
+	},
+	{
 		ID: "gates.risk_calibration", Group: "process", Title: "Risk gate calibration", Type: "int", Default: int64(20), AllowZero: true,
 		Scopes: []string{ScopeProject}, HumanOnly: true,
 		Description: "Under the risk accept gate, how many of your answers the gate collects before it decides on its own. Until then it holds every delivery for the merge, records what it would have decided, and asks you on the card accepted at the merge whether the delivery needed you; a card you do not answer does not count. 0 turns calibration off. An agent cannot change this key through cerne settings: it is the project owner's decision.",

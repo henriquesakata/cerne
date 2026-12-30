@@ -20,7 +20,7 @@ import {
   type InstantStyle,
   type StoredDatePrefs,
 } from './datetime'
-import type {
+import type { ReviewVerdict, SpecReview,
   ActiveWorkItem,
   ApproveAdvice,
   ApproveImpediment,
@@ -2083,6 +2083,14 @@ const ptBR = {
     roastEmpty:
       'Nenhum roast ainda. Três críticos de contexto fresco (ambiguidade, escopo, risco) atacam a spec antes do gate de aprovação; o roast nunca aprova nem reprova.',
     roastSpecChanged: 'Spec mudou depois desta rodada',
+    roastVerdict: (verdict?: ReviewVerdict): string =>
+      verdict === 'approve' ? 'veredito: aprova' : verdict === 'request-changes' ? 'veredito: pede mudanças' : 'sem veredito',
+    specReview: (id: string, r: SpecReview, date: string, verdict: string) =>
+      r.state === 'none'
+        ? `Revisão da spec: nenhuma rodada gravada. Rode um crítico de contexto novo e grave com \`cerne spec review ${id}\` (como: \`cerne guide "spec review"\`).`
+        : `Revisão da spec: ${date ? `rodada de ${date}` : 'rodada sem data'}${r.screen ? ' pelos críticos da tela' : ''}, ${verdict}; ${
+            { same: 'o texto é o mesmo', changed: 'a spec mudou depois dela', unknown: 'não dá para saber se o texto mudou' }[r.state]
+          }.`,
     planRoast: 'Roast do plano',
     planRoastRun: 'Rodar roast do plano',
     planRoastRunning: 'Roast do plano em andamento… (3 críticos em paralelo)',
@@ -2157,6 +2165,7 @@ const ptBR = {
         'judge-question-missing': 'Spec com barra mas sem linha "Pergunta ao juiz:"',
         'judge-question-misplaced': `Pergunta ao juiz fora da seção Verificação (linha ${/line (\d+)/.exec(message)?.[1] ?? '?'}) — mova-a para baixo da barra`,
         'open-clarification': `Esclarecimento aberto: ${message}`,
+        'spec-unreviewed': 'Spec sem rodada de revisão: rode um crítico e grave com cerne spec review',
         'level-missing': (() => { const form = /`([^`]+)`/.exec(message)?.[1]; return form ? `Spec sem linha de nível — escreva ${form}` : message })(),
       })[code] ?? message,
     epic: 'Épico',
@@ -3016,6 +3025,7 @@ mergeDone: (id: string) => `Nota ${id} criada.`,
       'dream.notes_ingested': 'revisão das notas concluída',
       'dream.lessons_ingested': 'página de lições proposta',
       'feature.approved': 'aprovada',
+      'feature.spec_reviewed': 'spec revisada',
       'feature.started': 'iniciada',
       'feature.completed': 'concluída',
       'feature.rejected': 'rejeitada',
@@ -3312,6 +3322,9 @@ mergeDone: (id: string) => `Nota ${id} criada.`,
       "Turns the feature flow on or off for this project. Off hides Kanban, Brainstorming, Pendings, Ideas, Mirror and Manage from the UI, drops the gates strip and the feature cards from the Dashboard, applies the knowledge-project session rules and makes cerne feature new, epic new, task new, bug new, idea promote and pending promote refuse. Nothing is deleted: existing features stay open, searchable and shown, and turning the key on again brings every screen and command back. An agent cannot change this key through cerne settings: it is the project owner's decision.":
         'Desliga o fluxo de features neste projeto. Desligado, esconde Kanban, Brainstorming, Pendências, Ideias, Espelho e Gerenciar da interface, tira a faixa de gates e os cartões de features do Dashboard, aplica as regras de sessão de projeto de conhecimento e faz cerne feature new, epic new, task new, bug new, idea promote e pending promote recusarem. Nada é apagado: as features que existem continuam abertas, pesquisáveis e visíveis, e ligar a chave de novo traz de volta todas as telas e comandos. Um agente não pode mudar esta chave pelo cerne settings: a decisão é do dono do projeto.',
       'Features that need a plan': 'Features que precisam de plano',
+      'Spec review': 'Revisão da spec',
+      "Whether the approval shows that a fresh-context critic read the spec, on a standard or advanced card. On (on): cerne feature approve --check and the card page say if a review round is recorded, its verdict and whether the spec changed after it. Required (required): a card with no round also lists spec-unreviewed, so the CLI approve refuses it without --force; the UI approve does not. Off (off): nothing is shown. cerne calls no model: the critic is your agent, and its pass spends the agent's tokens. Only the literals off and required change the default; any other stored value counts as on. An agent cannot change this key through cerne settings: it is the project owner's decision.":
+        'Se a aprovação mostra que um crítico de contexto novo leu a spec, em card de nível padrão ou avançado. Ligada (on): o cerne feature approve --check e a página do card dizem se há uma rodada gravada, o veredito dela e se a spec mudou depois. Obrigatória (required): o card sem rodada também lista spec-unreviewed, e o approve do terminal recusa sem --force; a aprovação pela tela não recusa. Desligada (off): nada aparece. O cerne não chama modelo: o crítico é o seu agente, e a passada gasta tokens dele. Só os valores literais off e required mudam o padrão; qualquer outro valor gravado conta como on. Um agente não muda esta chave pelo cerne settings: a decisão é do dono do projeto.',
       "The level from which a feature needs a plan.md before feature start. Standard (standard): a standard and an advanced feature need one. Advanced (advanced): only an advanced one does, and a standard feature starts from its spec. An epic and a card with no readable level always need one; a light feature, a bug and a task never do. A card already started keeps the rule it started under. Only the literal advanced changes the rule; any other stored value counts as standard. An agent cannot change this key through cerne settings: it is the project owner's decision.":
         'O nível a partir do qual uma feature precisa de plan.md antes do feature start. Padrão (standard): a feature de nível padrão e a avançada precisam de um. Avançado (advanced): só a avançada precisa, e a de nível padrão começa a partir da spec. O épico e o card sem nível legível sempre precisam; a feature leve, o bug e a task nunca. Um card já iniciado segue a regra com que começou. Só o valor literal advanced muda a regra; qualquer outro valor gravado conta como standard. Um agente não muda esta chave pelo cerne settings: a decisão é do dono do projeto.',
       'Gauntlet': 'Gauntlet',
@@ -3502,6 +3515,9 @@ mergeDone: (id: string) => `Nota ${id} criada.`,
       'gates.bug_check:off': 'Manual',
       'gates.plan:standard': 'Padrão e avançada',
       'gates.plan:advanced': 'Só a avançada',
+      'gates.spec_review:off': 'Desligada',
+      'gates.spec_review:on': 'Aparece',
+      'gates.spec_review:required': 'Obrigatória',
       'gates.accept:human': 'Uma pessoa',
       'gates.accept:merge': 'No merge do PR',
       'gates.accept:auto': 'Automático',
@@ -5488,6 +5504,14 @@ const en: Messages = {
     roastEmpty:
       'No roast yet. Three fresh-context critics (ambiguity, scope, risk) attack the spec before the approval gate; the roast never approves or rejects.',
     roastSpecChanged: 'Spec changed after this round',
+    roastVerdict: (verdict?: ReviewVerdict): string =>
+      verdict === 'approve' ? 'verdict: approve' : verdict === 'request-changes' ? 'verdict: request changes' : 'no verdict',
+    specReview: (id: string, r: SpecReview, date: string, verdict: string) =>
+      r.state === 'none'
+        ? `Spec review: none recorded. Run a fresh-context critic and record it with \`cerne spec review ${id}\` (how: \`cerne guide "spec review"\`).`
+        : `Spec review: ${date ? `round of ${date}` : 'undated round'}${r.screen ? ' by the screen critics' : ''}, ${verdict}; ${
+            { same: 'same text', changed: 'the spec changed after it', unknown: 'cannot tell whether the spec changed' }[r.state]
+          }.`,
     planRoast: 'Plan roast',
     planRoastRun: 'Run plan roast',
     planRoastRunning: 'Plan roast running… (3 critics in parallel)',
@@ -5561,6 +5585,7 @@ const en: Messages = {
         'judge-question-missing': 'Spec has a bar but no "Pergunta ao juiz:" line',
         'judge-question-misplaced': `Judge question outside the Verificação section (line ${/line (\d+)/.exec(message)?.[1] ?? '?'}) — move it under the bar`,
         'open-clarification': `Open clarification: ${message}`,
+        'spec-unreviewed': 'Spec with no review round: run a critic and record it with cerne spec review',
         'level-missing': (() => { const form = /`([^`]+)`/.exec(message)?.[1]; return form ? `Spec with no level line — write ${form}` : message })(),
       })[code] ?? message,
     epic: 'Epic',
@@ -6412,6 +6437,7 @@ mergeDone: (id: string) => `Note ${id} created.`,
       'dream.notes_ingested': 'review of the notes finished',
       'dream.lessons_ingested': 'lessons page proposed',
       'feature.approved': 'approved',
+      'feature.spec_reviewed': 'spec reviewed',
       'feature.started': 'started',
       'feature.completed': 'completed',
       'feature.rejected': 'rejected',
@@ -6686,6 +6712,9 @@ mergeDone: (id: string) => `Note ${id} created.`,
       'gates.bug_check:off': 'Manual',
       'gates.plan:standard': 'Standard and advanced',
       'gates.plan:advanced': 'Advanced only',
+      'gates.spec_review:off': 'Off',
+      'gates.spec_review:on': 'Shown',
+      'gates.spec_review:required': 'Required',
       'gates.accept:human': 'A person',
       'gates.accept:merge': 'On the PR merge',
       'gates.accept:auto': 'Automatic',

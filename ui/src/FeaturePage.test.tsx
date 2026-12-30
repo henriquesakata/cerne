@@ -2447,3 +2447,51 @@ describe('FeaturePage — relatório da conferência (F-0789)', () => {
     expect(screen.queryByRole('heading', { name: 'Conferência independente' })).toBeNull()
   })
 })
+
+// F-0785 crit. 8
+describe('F-0785: a revisão da spec no painel de aprovação', () => {
+  const at = '2026-12-28T18:02:00Z'
+  const show = async (extra: Partial<FeatureDetail>) => {
+    payload = { ...detail('candidate'), ...extra }
+    render(<FeaturePage id="F-0221" />)
+    await screen.findByRole('heading', { name: 'Aprovação' })
+    return document.querySelector('.approval') as HTMLElement
+  }
+
+  it.each([
+    ['none', {}, /nenhuma rodada gravada.*cerne spec review F-0221.*cerne guide "spec review"/],
+    ['same', { at, verdict: 'approve' }, /rodada de .+, veredito: aprova; o texto é o mesmo/],
+    ['changed', { at, verdict: 'request-changes' }, /veredito: pede mudanças; a spec mudou depois dela/],
+    ['same', { at, screen: true }, /pelos críticos da tela, sem veredito; o texto é o mesmo/],
+    ['unknown', { screen: true }, /rodada sem data pelos críticos da tela, sem veredito; não dá para saber se o texto mudou/],
+  ] as const)('estado %s mostra a linha, sem barra nenhuma', async (state, rest, line) => {
+    const panel = await show({ spec_review: { state, ...rest } })
+    expect(panel.querySelector('.spec-review')).toHaveTextContent(line)
+    // a command is code, so the card id never breaks in two lines
+    if (state === 'none') expect(panel.querySelector('.spec-review code')).toHaveTextContent('cerne spec review F-0221')
+  })
+
+  it('a linha aparece junto da barra e rotula o impedimento', async () => {
+    const panel = await show({
+      spec_review: { state: 'none' },
+      bar: 'Barra: x',
+      approve_readiness: [{ code: 'spec-unreviewed', message: 'no spec review recorded', hard: false }],
+    })
+    expect(panel.querySelector('.spec-review')).toBeInTheDocument()
+    expect(panel).toHaveTextContent('Spec sem rodada de revisão')
+  })
+
+  it('a lista de rodadas traz as do agente com data, veredito e marca', async () => {
+    await show({
+      spec_review: { state: 'changed', at, verdict: 'request-changes' },
+      roast_rounds: [
+        { name: 'spec-review-1.md', at, spec_changed: true, plan_changed: false, verdict: 'request-changes' },
+        { name: 'roast-1.md', at, spec_changed: false, plan_changed: false },
+      ],
+    })
+    const agent = screen.getByTitle('spec-review-1.md').closest('li') as HTMLElement
+    expect(agent).toHaveTextContent('pede mudanças')
+    expect(agent).toHaveTextContent('Spec mudou depois desta rodada')
+    expect(screen.getByTitle('roast-1.md').closest('li')).toHaveTextContent('sem veredito')
+  })
+})

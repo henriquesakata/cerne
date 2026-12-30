@@ -21,11 +21,12 @@ import (
 func newSpecCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "spec",
-		Short: "Author a feature's spec (LLM layer)",
+		Short: "Author and review a feature's spec",
 	}
 	cmd.AddCommand(newSpecDraftCmd())
 	cmd.AddCommand(newSpecDiagramCmd())
 	cmd.AddCommand(newSpecCheckCmd())
+	cmd.AddCommand(newSpecReviewCmd())
 	return cmd
 }
 

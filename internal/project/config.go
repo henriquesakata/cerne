@@ -388,6 +388,8 @@ type GatesConfig struct {
 	// F-0797: "advanced" = only an advanced card needs a plan; any other value
 	// = standard cards need one too.
 	Plan string `toml:"plan,omitempty"`
+	// F-0785: "off" | "on" | "required"; absent or any other value = on.
+	SpecReview string `toml:"spec_review,omitempty"`
 }
 
 // RiskRelaxAfter is how many cards held by one pattern or facet the owner
@@ -434,13 +436,22 @@ func (g GatesConfig) GauntletEnabled() bool {
 // any stored value other than "on" turns it off, so a typo keeps the person.
 func (g GatesConfig) BugCheckEnabled() bool { return g.BugCheck == "" || g.BugCheck == "on" }
 
+// SpecReviewMode resolves gates.spec_review (F-0785): off and required only
+// as literals, anything else is on — the check shows and nothing is refused.
+func (g GatesConfig) SpecReviewMode() string {
+	if g.SpecReview == "off" || g.SpecReview == "required" {
+		return g.SpecReview
+	}
+	return "on"
+}
+
 // isZero reports whether the block carries nothing worth persisting (the
 // struct holds a slice, so it is not ==-comparable).
 // PlanOnlyAdvanced reports [gates] plan = "advanced" (F-0797).
 func (g GatesConfig) PlanOnlyAdvanced() bool { return g.Plan == "advanced" }
 
 func (g GatesConfig) isZero() bool {
-	return g.Approve == "" && g.Accept == "" && g.Revert == "" && g.WorkGate == "" && len(g.WorkGateAllow) == 0 && g.WorkGateHint == "" && g.CommitTrailer == "" && g.Gauntlet == "" && g.RiskPaths == nil && g.RiskFacets == nil && g.RiskCalibrationN == nil && g.RiskRelaxAfterN == nil && g.BugCheck == "" && g.Plan == ""
+	return g.Approve == "" && g.Accept == "" && g.Revert == "" && g.WorkGate == "" && len(g.WorkGateAllow) == 0 && g.WorkGateHint == "" && g.CommitTrailer == "" && g.Gauntlet == "" && g.RiskPaths == nil && g.RiskFacets == nil && g.RiskCalibrationN == nil && g.RiskRelaxAfterN == nil && g.BugCheck == "" && g.Plan == "" && g.SpecReview == ""
 }
 
 // RiskHumanPaths are the path globs whose change always needs a person under

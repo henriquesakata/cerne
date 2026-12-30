@@ -269,6 +269,12 @@ func TestNoSentenceOfTheSkillBeforeF0675IsLost(t *testing.T) {
 // start, with the reason: a sentence changed on purpose is listed here in the
 // commit that changes it. Every other moved sentence is carried whole.
 var f0675Rewritten = []string{
+	// F-0785: step 2 gains the spec critic; reworded to fit the size budget.
+	"`cerne feature approve --check` lists `untagged` and `capability-missing`; each comes",
+	"Re-tag with `cerne feature retag`; rename a component on every entity in one write",
+	"Criteria are numbered and testable; write behaviour in EARS,",
+	"Fix every impediment except open clarifications,",
+	"Only then ask a human to run `cerne feature approve F-NNNN`",
 	// F-0778: only an open feature prints the document of its stage.
 	"`.docs/CONTEXT.md` maps what is live and the note components; reading a feature prints",
 	// F-0770: the close takes the result with --file, so no push before it.

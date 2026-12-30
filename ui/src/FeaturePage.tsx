@@ -15,6 +15,7 @@ import GateBadges from './GateBadges'
 import PlannedMark from './PlannedMark'
 import { AcceptModeControl, RiskFeedback } from './RiskFeedback'
 import {
+  type SpecReview,
   answerClarification,
   correctClarification,
   fetchArtifactText,
@@ -45,6 +46,7 @@ import {
 import { LoadNotice, LoadPending, useLiveLoad } from './liveLoad'
 import { useInstant, useT, type Lang } from './i18n'
 import ReasonField, { reasonOf } from './ReasonField'
+import { withCode } from './withCode'
 import { pageName } from './Nav'
 
 // Carregados sob demanda: o bundle do mermaid só chega ao
@@ -517,6 +519,8 @@ function FeatureView({ id }: { id: string }) {
             />
             <SentBackPanel id={f.id} sentBack={detail.sent_back} delta={detail.delivery_delta} />
             <ApprovalPanel
+              id={f.id}
+              specReview={detail.spec_review}
               state={f.state}
               staleApproval={detail.spec_changed_after_approval}
               approvalDelta={detail.approval_delta}
@@ -1007,6 +1011,7 @@ function RoastSection({
               >
                 {(r.at && instant(r.at, 'datetime')) || r.name}
               </button>
+              <span className="muted"> {t.feature.roastVerdict(r.verdict)}</span>
               {r.spec_changed && (
                 <span className="roast-stale">{t.feature.roastSpecChanged}</span>
               )}
@@ -1258,6 +1263,8 @@ function SentBackPanel({
 // approve aceita e a pergunta ao juiz (F-0308/F-0381), os conselhos (F-0390) e
 // os impedimentos. Sem nada disso, não há card.
 function ApprovalPanel({
+  id,
+  specReview,
   state,
   staleApproval,
   approvalDelta,
@@ -1266,6 +1273,8 @@ function ApprovalPanel({
   judgeQuestion,
   advice = [],
 }: {
+  id: string
+  specReview?: SpecReview
   state: FeatureState
   staleApproval: boolean
   approvalDelta?: { approved: string; current: string }
@@ -1275,7 +1284,8 @@ function ApprovalPanel({
   advice?: ApproveAdvice[]
 }) {
   const { t } = useT()
-  const showReadiness = (state === 'candidate' || staleApproval) && (!!bar || readiness.length > 0)
+  const instant = useInstant()
+  const showReadiness = (state === 'candidate' || staleApproval) && (!!bar || readiness.length > 0 || !!specReview)
   if (!staleApproval && !showReadiness) return null
   const blocked = readiness.some((r) => r.hard)
 
@@ -1294,6 +1304,18 @@ function ApprovalPanel({
           {bar && judgeQuestion && (
             <p className="approve-bar">
               {t.feature.approveJudgeQuestion} <code>{judgeQuestion}</code>
+            </p>
+          )}
+          {specReview && (
+            <p className="approve-bar spec-review">
+              {withCode(
+                t.feature.specReview(
+                  id,
+                  specReview,
+                  (specReview.at && instant(specReview.at, 'datetime')) || '',
+                  t.feature.roastVerdict(specReview.verdict),
+                ),
+              )}
             </p>
           )}
           {bar && advice.length > 0 && (

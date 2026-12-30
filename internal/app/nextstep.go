@@ -306,6 +306,7 @@ func candidateStep(repoDir, projDir string, f store.Feature, s Step, edit func(m
 	var open []string
 	for _, im := range imps {
 		switch {
+		case isSpecUnreviewed(im) && (route == BugRouteCheck || route == BugRouteComplete): // the check is the fresh reader (F-0785)
 		case im.Code == ImpedimentOpenClarification:
 			open = append(open, im.Message)
 		case im.Hard:
