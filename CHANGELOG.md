@@ -9,6 +9,18 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
 
 ## [Unreleased]
 
+### Added
+
+- `cerne dream --notes --due`: a short review of only the notes the delivered
+  cards showed in the wrong place since their last review, 15 at most. It asks
+  where each should show up and nothing else, so it reads a small part of what
+  `cerne dream --notes` reads. Run it when `cerne next` says that notes wait,
+  and keep the whole pass for retiring, merging or shortening notes and for
+  many without a condition. A person accepts each proposal, as before.
+- Setting `dream.notes_due` (default 5, 0 turns it off): how many notes wait
+  before `cerne next` says so. The Dreaming screen shows the count and the
+  command, and Agent usage tells the two reviews apart.
+
 ### Changed
 
 - `cerne context` no longer lists a note with an `edit:` or `bash:` condition
