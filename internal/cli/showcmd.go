@@ -423,8 +423,7 @@ func showEntity(cmd *cobra.Command, ctx projCtx, id, doc string, asJSON, all boo
 	}
 	if f, ok := res.entity.(store.Feature); ok {
 		stale, _, _ := lint.SpecChangedAfterApproval(ctx.repoDir, f)
-		res.approvalStale = &stale
-		res.asked = app.AskedWords(ctx.repoDir, f.ID)
+		res.approvalStale, res.asked = &stale, app.AskedWords(ctx.repoDir, f.ID)
 		if f.State == domain.StateInDevelopment || f.State == domain.StateApproved { // F-0650, F-0674: fail open, a header line is not worth a refusal
 			if held, err := app.CardHolders(ctx.repoDir, f.ID); err == nil {
 				res.holders = held[f.ID]
@@ -864,10 +863,7 @@ func (r showResult) renderText(w io.Writer, linked ...string) {
 		if e.Origin != "" {
 			fmt.Fprintf(w, "origin: %s\n", e.Origin)
 		}
-		writeAsk(w, r.asked, e)
-		if r.approvalStale != nil && *r.approvalStale {
-			fmt.Fprintln(w, approvalStaleLine(e.ID))
-		}
+		writeAsk(w, r, e)
 		for _, h := range r.holders {
 			fmt.Fprintln(w, "held by "+h.Line())
 		}
@@ -1344,13 +1340,17 @@ func writeSkill(w io.Writer, name string) {
 	}
 }
 
-// writeAsk says the words the card was asked with and its hold (F-0810).
-func writeAsk(w io.Writer, asked string, e store.Feature) {
-	if asked != "" {
-		fmt.Fprintf(w, "asked: %s\n", asked)
+// writeAsk says the words the card was asked with, its hold (F-0810) and a
+// stale approval.
+func writeAsk(w io.Writer, r showResult, e store.Feature) {
+	if r.asked != "" {
+		fmt.Fprintf(w, "asked: %s\n", r.asked)
 	}
 	if e.Hold != nil && e.Hold.On && e.State == domain.StateCandidate {
 		fmt.Fprintf(w, "on hold: since %s, by %s\n", e.Hold.At.UTC().Format(time.DateOnly), e.Hold.By)
+	}
+	if r.approvalStale != nil && *r.approvalStale {
+		fmt.Fprintln(w, approvalStaleLine(e.ID))
 	}
 }
 

@@ -344,12 +344,11 @@ func handleState(w http.ResponseWriter, repoDir, projDir string) {
 		Capabilities:       capabilities,
 		OpenClarifications: countOpenClarifications(repoDir),
 		ActiveWork:         activeWorkByRef(repoDir),
-		StaleApprovals:     staleApprovals(repoDir, features),
-		OnHold:             app.HoldStates(projDir, features),
-		Gauntlet:           gauntletMode(projDir),
-		FirstSteps:         firstSteps(repoDir, knowledge),
-		Knowledge:          knowledge,
-		LocalBackend:       localBackend(projDir),
+		StaleApprovals:     staleApprovals(repoDir, features), OnHold: app.HoldStates(projDir, features),
+		Gauntlet:     gauntletMode(projDir),
+		FirstSteps:   firstSteps(repoDir, knowledge),
+		Knowledge:    knowledge,
+		LocalBackend: localBackend(projDir),
 	})
 }
 

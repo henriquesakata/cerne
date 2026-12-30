@@ -254,6 +254,18 @@ type PromoteOptions struct {
 	OnBehalf                 string // the person's words, when an agent promotes for them
 }
 
+// tags are the card's: the idea's, unless a promote flag replaces them.
+func (o PromoteOptions) tags(i store.Idea) (facets, components []string) {
+	facets, components = i.Facets, i.Components
+	if o.SetFacets {
+		facets = o.Facets
+	}
+	if o.SetComponents {
+		components = o.Components
+	}
+	return facets, components
+}
+
 // refuseIncompleteCard asks cardImpediments — the approve check's own
 // predicate — about the card n would mint, and names what it lacks and the
 // promote flags that complete it.
@@ -318,13 +330,7 @@ func PromoteIdea(repoDir, projDir, id string, o PromoteOptions) (store.Idea, sto
 			text = strings.TrimSpace(i.Title + "\n\n" + i.Body)
 		}
 		context := fmt.Sprintf("**Origem:** ideia [[%s]] (capturada em %s)\n\n%s", i.ID, i.CreatedAt.Format(time.DateOnly), text)
-		facets, components := i.Facets, i.Components
-		if o.SetFacets {
-			facets = o.Facets
-		}
-		if o.SetComponents {
-			components = o.Components
-		}
+		facets, components := o.tags(i)
 		n := prepareFeature("F", title, o.Module, "", facets, components, spectmpl.StubWithContextIn(store.DocsLanguage(repoDir), title, context), o.Force, "", "")
 		if n.capabilities, err = knownCapabilities(repoDir, o.Capabilities); err != nil {
 			return "", err

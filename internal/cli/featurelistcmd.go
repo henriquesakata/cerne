@@ -3,6 +3,7 @@ package cli
 import (
 	"encoding/json"
 	"fmt"
+	"io"
 	"slices"
 	"sort"
 	"strings"
@@ -161,16 +162,11 @@ func runFeatureList(cmd *cobra.Command, dir, state, module, parent, facet, compo
 
 	w := cmd.OutOrStdout()
 	if asJSON {
-		enc := json.NewEncoder(w)
-		enc.SetIndent("", "  ")
-		return enc.Encode(struct {
-			Features []onHoldMark `json:"features"`
-		}{markHolds(ctx.cfg.Gates.ApproveGate(), shown)})
+		return writeFeaturesJSON(w, ctx.cfg.Gates.ApproveGate(), shown)
 	}
 
 	if len(shown) == 0 {
-		held, _ := cmd.Flags().GetBool("hold")
-		noFilter := !held && state == "" && module == "" && parent == "" && facet == "" && component == "" && owner == "" && originQ == "" && !all
+		noFilter := !cmd.Flags().Changed("hold") && state == "" && module == "" && parent == "" && facet == "" && component == "" && owner == "" && originQ == "" && !all
 		if noFilter && len(features) == 0 {
 			fmt.Fprintln(w, "No features yet. "+firstEntityHint(ctx.projDir, "Create the first one with 'cerne feature new'."))
 		} else {
@@ -233,4 +229,12 @@ func joinFeatureStates() string {
 		parts[i] = string(s)
 	}
 	return strings.Join(parts, ", ")
+}
+
+func writeFeaturesJSON(w io.Writer, gate string, features []store.Feature) error {
+	enc := json.NewEncoder(w)
+	enc.SetIndent("", "  ")
+	return enc.Encode(struct {
+		Features []onHoldMark `json:"features"`
+	}{markHolds(gate, features)})
 }

@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
 
 	"github.com/henriquesakata/cerne/internal/app"
 	"github.com/henriquesakata/cerne/internal/lint"
@@ -375,8 +376,7 @@ func newFeatureSetCmd(dir *string) *cobra.Command {
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			fl := cmd.Flags()
-			other := fl.Changed("owner") || fl.Changed("priority") || fl.Changed("fixes") || fl.Changed("accept-mode")
-			if fl.Changed("on-behalf") && !fl.Changed("origin") && !fl.Changed("hold") || fl.Changed("origin") && (other || fl.Changed("hold")) || fl.Changed("hold") && other {
+			if setFlagsConflict(fl) {
 				return app.ErrOriginFlagConflict
 			}
 			if fl.Changed("hold") {
@@ -389,16 +389,7 @@ func newFeatureSetCmd(dir *string) *cobra.Command {
 				}
 			}
 			if fl.Changed("origin") {
-				ctx, err := resolveProject(*dir)
-				if err != nil {
-					return err
-				}
-				f, err := app.SetFeatureOrigin(ctx.repoDir, ctx.projDir, args[0], origin, onBehalf)
-				if err != nil {
-					return err
-				}
-				fmt.Fprintf(cmd.OutOrStdout(), "%s origin set to %s\n", f.ID, f.Origin)
-				return nil
+				return runSetOrigin(cmd, *dir, args[0], origin, onBehalf)
 			}
 			return runFeatureSet(cmd, *dir, args[0], owner, priority, fixes, acceptMode,
 				fl.Changed("owner"), fl.Changed("priority"), fl.Changed("fixes"), fl.Changed("accept-mode"))
@@ -412,6 +403,27 @@ func newFeatureSetCmd(dir *string) *cobra.Command {
 	cmd.Flags().StringVar(&onBehalf, "on-behalf", "", "the human's literal words, required by --origin human and by an agent's --hold off")
 	cmd.Flags().StringVar(&hold, "hold", "", "on keeps the candidate waiting; off releases it")
 	return cmd
+}
+
+// setFlagsConflict: --origin and --hold each stand alone, and --on-behalf
+// belongs to them.
+func setFlagsConflict(fl *pflag.FlagSet) bool {
+	other := fl.Changed("owner") || fl.Changed("priority") || fl.Changed("fixes") || fl.Changed("accept-mode")
+	origin, hold := fl.Changed("origin"), fl.Changed("hold")
+	return fl.Changed("on-behalf") && !origin && !hold || (origin || hold) && other || origin && hold
+}
+
+func runSetOrigin(cmd *cobra.Command, dir, id, origin, onBehalf string) error {
+	ctx, err := resolveProject(dir)
+	if err != nil {
+		return err
+	}
+	f, err := app.SetFeatureOrigin(ctx.repoDir, ctx.projDir, id, origin, onBehalf)
+	if err != nil {
+		return err
+	}
+	fmt.Fprintf(cmd.OutOrStdout(), "%s origin set to %s\n", f.ID, f.Origin)
+	return nil
 }
 
 func runFeatureSet(cmd *cobra.Command, dir, id, owner, priority, fixes, acceptMode string, setOwner, setPriority, setFixes, setAcceptMode bool) error {
