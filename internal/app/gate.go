@@ -49,11 +49,11 @@ func autoVia(gate string, agentAct bool) string {
 type actSource int
 
 const (
-	srcCLI   actSource = iota // the environment declares the actor
-	srcUI                     // the cerne ui form: the person, whatever env the server runs in
-	srcSeed                   // a scripted seed (cerne demo): nobody crosses a gate, nothing is marked
-	srcCheck                  // the independent check of a bug (F-0789): neither a person's act nor a gate set to auto
-	srcReview                 // the spec review approves (F-0810): no person's act, whoever ran the command
+	srcCLI    actSource = iota // the environment declares the actor
+	srcUI                      // the cerne ui form: the person, whatever env the server runs in
+	srcSeed                    // a scripted seed (cerne demo): nobody crosses a gate, nothing is marked
+	srcCheck                   // the independent check of a bug (F-0789): neither a person's act nor a gate set to auto
+	srcReview                  // the spec review approves (F-0810): no person's act, whoever ran the command
 )
 
 // agentAct reports whether a transition is an agent's act: a CLI call whose

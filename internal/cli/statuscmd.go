@@ -270,11 +270,11 @@ type openCounts struct {
 }
 
 type openAnswer struct {
-	Features []onHoldMark    `json:"features"`
-	Epics    []openEpic      `json:"epics"`
-	Counts   openCounts      `json:"counts"`
-	Gauntlet string          `json:"gauntlet"`
-	Caveats  []store.Caveat  `json:"caveats,omitempty"`
+	Features []onHoldMark   `json:"features"`
+	Epics    []openEpic     `json:"epics"`
+	Counts   openCounts     `json:"counts"`
+	Gauntlet string         `json:"gauntlet"`
+	Caveats  []store.Caveat `json:"caveats,omitempty"`
 }
 
 // openStatus is `status --json --open` (F-0744): what is live as data, what is

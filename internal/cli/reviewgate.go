@@ -173,7 +173,6 @@ func recordedReview(w io.Writer, ctx projCtx, id, verdict string, res app.SpecRe
 	printReviewOutcome(w, ctx, id, res.Approved, res.Missing, res.Cascade)
 }
 
-
 // printOnHold is the one line of the cards on hold in cerne next (F-0810).
 func printOnHold(w io.Writer, n int) bool {
 	if n == 0 {

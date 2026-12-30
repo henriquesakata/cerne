@@ -107,10 +107,10 @@ func holdLine(id, by, state string) string {
 
 // ReviewState is what the conditions of the spec review read of a card.
 type ReviewState struct {
-	HeldBy, Hold     string // the card whose hold stops it, and what it says
-	Agent            bool   // nobody asked for it: its origin is not human
-	Requests         int    // rounds asking for changes since its last approval
-	Imps             []ApproveImpediment
+	HeldBy, Hold string // the card whose hold stops it, and what it says
+	Agent        bool   // nobody asked for it: its origin is not human
+	Requests     int    // rounds asking for changes since its last approval
+	Imps         []ApproveImpediment
 	// On the current text: a round approves, a round asks for changes, and the
 	// latest of all rounds is one that approves it.
 	Approve, Request, Latest bool

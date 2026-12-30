@@ -191,8 +191,8 @@ type nextJSON struct {
 	OpenPendings      []store.Pending `json:"open_pendings"`
 	Debts             []nextFinding   `json:"debts"`
 	// OnHold (F-0810): the candidates waiting to be released, out of the queue.
-	OnHold []onHoldMark `json:"on_hold,omitempty"`
-	DriftPending      int             `json:"drift_pending"`
+	OnHold       []onHoldMark `json:"on_hold,omitempty"`
+	DriftPending int          `json:"drift_pending"`
 	// RunbookPreflight (F-0874): runs in progress whose next step has open preconditions.
 	RunbookPreflight []nextPreflight `json:"runbook_preflight,omitempty"`
 	// Refreshed (F-0477): the line saying which agents' hooks and guide the

@@ -501,7 +501,7 @@ func TestReviewNextStep(t *testing.T) {
 		"request only": {func(t *testing.T, projDir, _, id string) {
 			round(t, projDir, id, "request-changes")
 		}, app.ActorAgent, "fix the spec", ""},
-		"no round": {nil, app.ActorAgent, "no spec review round on the current text", ""},
+		"no round":           {nil, app.ActorAgent, "no spec review round on the current text", ""},
 		"required, no round": {onSetting("gates.spec_review", "required"), app.ActorAgent, "no spec review round on the current text", ""},
 		"ready": {func(t *testing.T, projDir, repoDir, id string) {
 			mustExec(t, projDir, "feature", "retag", id, "--facet", "", "--component", "")
