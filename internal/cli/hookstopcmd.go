@@ -217,8 +217,9 @@ func stopWorkReminder(cacheDir, repoDir, projDir string, in hookInput) (string, 
 	if binds, err := cost.ReadBinds(cacheDir); err != nil || slices.ContainsFunc(binds, func(b cost.Bind) bool { return b.Session == in.SessionID }) {
 		return "", nil
 	}
-	if calls, edits, err := cost.TurnCalls(in.TranscriptPath); err != nil || calls < 1 || edits == 0 && calls <= maxLookupCalls {
-		return "", nil
+	calls, edits, err := cost.TurnCalls(in.TranscriptPath)
+	if err != nil || calls < 1 || edits == 0 && (calls <= maxLookupCalls || project.KnowledgeProject(projDir)) {
+		return "", nil // F-0809: in a knowledge project an answer opens no work
 	}
 	msg := "cerne: this session did work with tools and has no work open, so its tokens and time are not recorded anywhere. " +
 		"Open one now: `cerne work start \"<summary of what was done>\"` (a title with a verb and an object, like \"Investigate the push failure on the backend\"; add `--ref F-…` if it belongs to a feature) — " +
@@ -260,8 +261,8 @@ func stopFindings(cacheDir, repoDir, projDir string, in hookInput) (string, func
 	if log, err := store.LoadLog(repoDir, id); err != nil || len(log) > 0 {
 		return "", nil
 	}
-	calls, err := cost.TurnToolCalls(in.TranscriptPath)
-	if err != nil || calls < minFindingCalls {
+	calls, edits, err := cost.TurnCalls(in.TranscriptPath)
+	if err != nil || calls < minFindingCalls || edits == 0 && project.KnowledgeProject(projDir) { // F-0809
 		return "", nil
 	}
 	msg := fmt.Sprintf("cerne: this turn made %d tool calls on %s and its log is still empty. If it is an investigation or a troubleshooting, "+
@@ -301,7 +302,11 @@ func stopResearch(cacheDir, repoDir, projDir string, in hookInput) (string, func
 		return "", nil
 	}
 	s := doclang.Sections(doclang.Research, store.DocsLanguage(repoDir))
-	msg := fmt.Sprintf("cerne: this turn ran %d web searches/fetches and recorded no research. Record it so the next session can compare: "+
+	ask := "Record it so the next session can compare"
+	if project.KnowledgeProject(projDir) { // F-0809: the person decides what the base keeps
+		ask = "Offer the person to record it, and record it only after their yes"
+	}
+	msg := fmt.Sprintf("cerne: this turn ran %d web searches/fetches and recorded no research. "+ask+": "+
 		"`cerne research new \"<question>\" --file <body with ## %s, ## %s, ## %s> --sources R-… [--follows Q-…:complements|confirms|contradicts]`. "+
 		"Look for an earlier one first (`cerne research list`, `cerne search \"<topic>\"`) and say in --follows whether this one complements, confirms or contradicts it. Skip it if the turn was only a lookup.",
 		calls, s[0], s[1], s[2])

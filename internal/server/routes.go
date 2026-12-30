@@ -297,8 +297,8 @@ func dataRoutes() []dataRoute {
 		{"GET", "/usage/recent", false, func(w http.ResponseWriter, _ *http.Request, repoDir, _, _ string) {
 			handleRecentQueries(w, repoDir)
 		}},
-		{"GET", "/search", true, func(w http.ResponseWriter, r *http.Request, repoDir, _, projectID string) {
-			handleSearch(w, r, repoDir, projectID)
+		{"GET", "/search", true, func(w http.ResponseWriter, r *http.Request, repoDir, projDir, projectID string) {
+			handleSearch(w, r, repoDir, projDir, projectID)
 		}},
 		{"POST", "/ask", true, func(w http.ResponseWriter, r *http.Request, repoDir, projDir, projectID string) {
 			handleAsk(w, r, repoDir, projDir, projectID)

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { useLiveVersion, useProjects } from './live'
 import { useTheme } from './theme'
 import { useT, type Lang, type Messages } from './i18n'
-import { fetchIdeas, fetchVersion, type Idea } from './api'
+import { fetchIdeas, fetchVersion, type Idea, type ProjectInfo } from './api'
 import { isImported, readSeen, SEEN_EVENT } from './ideasSeen'
 import { useDreamCount } from './dreamQueue'
 import { DREAMING } from './entityRoute'
@@ -17,7 +17,11 @@ type NavItem = { href: string; key: keyof Messages['nav'] }
 // As telas do ciclo de card que a chave features.enabled (F-0589) esconde.
 // Também é a lista de rotas que o App devolve ao Dashboard.
 const FLOW_ROUTES = ['#/kanban', '#/backlog', '#/pendings', '#/ideas', '#/mirror', '#/manage', '#/new', '#/bug']
-export const isFlowRoute = (hash: string) => FLOW_ROUTES.some((r) => hash === r || hash.startsWith(r + '?'))
+const isRoute = (hash: string, r: string) => hash === r || hash.startsWith(r + '?')
+// flowHides: a rota some neste projeto. O de conhecimento (F-0809) mantém Ideias,
+// onde fica o que a pessoa quer ver depois.
+export const flowHides = (p: ProjectInfo | undefined, hash: string) =>
+  p?.features === false && FLOW_ROUTES.some((r) => isRoute(hash, r)) && !(p.knowledge && isRoute(hash, '#/ideas'))
 const DASHBOARD: NavItem = { href: '#/', key: 'dashboard' }
 const GROUPS: { key: keyof Messages['nav']; items: NavItem[] }[] = [
   {
@@ -150,14 +154,12 @@ function NavLinks({ active, hash }: { active: string; hash: string }) {
   // ativo esconde o item; flag ausente (servidor antigo) fica ligado. O valor
   // chega pelo /api/projects, relido no evento SSE "projects" de uma escrita.
   const info = projects.find((p) => p.pid === activePid)
-  // features.enabled = false (F-0589) tira os itens do fluxo de cards.
-  const noFlow = info?.features === false
   const off = { graph: info?.graph === false, mindmap: info?.mindmap === false }
   // Grupo da rota atual sobre a lista completa: um link antigo para um item
   // desligado por flag ainda diz em que grupo se está.
   const activeGroup = GROUPS.find((g) => g.items.some((l) => l.href === active))?.key
   const [open, setOpen] = useState<string | null>(null)
-  const unread = useUnreadImported(noFlow ? '' : activePid) // no flow, no Ideas screen to link to (B-0157)
+  const unread = useUnreadImported(flowHides(info, '#/ideas') ? '' : activePid) // no Ideas screen, nothing to link to (B-0157)
   const dreams = useDreamCount() ?? 0 // proposals a person decides from Notes (F-0723)
   // Apontam para o grupo aberto: "fora" é fora dele, não fora da barra inteira.
   const openRef = useRef<HTMLDivElement>(null)
@@ -198,7 +200,7 @@ function NavLinks({ active, hash }: { active: string; hash: string }) {
       </a>
       {GROUPS.map((g) => {
         const isOpen = open === g.key
-        const items = g.items.filter((l) => !off[l.key as keyof typeof off] && !(noFlow && isFlowRoute(l.href)))
+        const items = g.items.filter((l) => !off[l.key as keyof typeof off] && !flowHides(info, l.href))
         return (
           <div
             key={g.key}

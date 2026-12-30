@@ -36,6 +36,8 @@ vi.mock('./api', async (importOriginal) => ({
   search: vi.fn(async (q: string) =>
     q === 'vale'
       ? { current, results: [...hits, ...current] }
+      : q === 'outbox'
+        ? { current: [], results: [], ideas: { ids: ['I-0004', 'I-0001'], total: 7, command: 'cerne show I-0004' } }
       : q === 'cheio'
         ? { current: fullGroup, results: [inForce('N-0002'), ...hits, inForce('N-0005')] }
         : q === 'so-grupo'
@@ -209,5 +211,33 @@ describe('Search — grupo em vigor fraco', () => {
     await screen.findByText('N-0007')
     expect(screen.getAllByRole('heading', { level: 2 })[0]).toHaveTextContent('Vale hoje')
     expect(screen.queryByText(/maior parte desta busca/)).toBeNull()
+  })
+})
+
+// F-0809 crit. 8: the ideas on the subject are announced, not listed as results.
+describe('Search — ideias sobre o assunto (F-0809)', () => {
+  it.each([
+    ['pt-BR', 'Ideias sobre este assunto, ainda não avaliadas:', 'e mais 5'],
+    ['en', 'Ideas on this subject, not checked yet:', 'and 5 more'],
+  ])('%s: avisa com os ids, cada um abrindo a tela Ideias', async (lang, text, more) => {
+    localStorage.setItem('cerne-lang', lang)
+    render(
+      <I18nProvider>
+        <Search initialQuery="outbox" />
+      </I18nProvider>,
+    )
+    const notice = (await screen.findByText(text, { exact: false })).closest('p')!
+    expect(notice).toContainElement(screen.getByRole('link', { name: more }))
+    expect(screen.getByRole('link', { name: more })).toHaveAttribute('href', '#/ideas')
+    expect(screen.getByRole('link', { name: 'I-0004' })).toHaveAttribute('href', '#/ideas?search=I-0004')
+    expect(screen.getByRole('link', { name: 'I-0001' })).toHaveAttribute('href', '#/ideas?search=I-0001')
+    expect(screen.queryByRole('list')).toBeNull()
+    localStorage.clear()
+  })
+
+  it('sem ideia parecida, nenhum aviso', async () => {
+    render(<Search initialQuery="badge" />)
+    await screen.findByText('Badge de esclarecimento')
+    expect(screen.queryByText(/ainda não avaliadas/)).toBeNull()
   })
 })

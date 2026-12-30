@@ -25,9 +25,28 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
 - Setting `dream.notes_due` (default 5, 0 turns it off): how many notes wait
   before `cerne next` says so. The Dreaming screen shows the count and the
   command, and Agent usage tells the two reviews apart.
+- Setting `push_pin`, now in `cerne settings` and in the Settings screen: cerne
+  pushes the `docs.lock` commit by itself when no other commit waits to be
+  pushed. `cerne init --knowledge` turns it on, and `cerne next` suggests it in
+  an existing knowledge project.
+- `cerne guide` gives a runbook template to save a social network post and
+  another to save a video.
+- In a knowledge project, `cerne search`, `cerne ask`, the MCP tools and the
+  Search and Ask screens say when active ideas are about the subject, with
+  their ids. An idea never enters the results or the sources.
 
 ### Changed
 
+- A knowledge project (`project.knowledge`) gets session rules of its own: the
+  agent consults the base before it answers, puts each thing where it belongs,
+  and records what it concluded by itself only after your yes. The reminders at
+  the end of a turn follow the same rule. An existing project gets them with
+  the update; the other projects keep the rules they had.
+- The Ideas screen is back in a knowledge project with the feature flow off,
+  without the Promote button. `cerne idea list --search` finds an idea by its
+  id too.
+- With the feature flow off, `cerne brief`, `cerne status` and
+  `cerne feature list` no longer suggest `cerne feature new` on an empty base.
 - `cerne context` no longer lists a note with an `edit:` or `bash:` condition
   only because it shares a component with the card, whether or not the card
   has a plan: it comes when the file is edited or the command runs. The

@@ -237,7 +237,7 @@ func runInit(cmd *cobra.Command, targetDir, name, backend string, modules []stri
 	// branches and worktrees of a new project stop leaving "M docs.lock".
 	// Outside a repository, or detached, neither key is written.
 	if b, err := gitback.DefaultBranch(targetDir); err == nil && b != "" {
-		cfg.PinBranch, cfg.AutocommitLock = b, true
+		cfg.PinBranch, cfg.AutocommitLock, cfg.PushPin = b, true, knowledge // F-0809
 	}
 	if knowledge {
 		cfg.Gates.WorkGate = "on" // F-0615: not a registry key, so written here
@@ -338,9 +338,7 @@ func runInit(cmd *cobra.Command, targetDir, name, backend string, modules []stri
 	}
 
 	// Before the .gitignore line: the first-week guide quotes the output from there on.
-	if cfg.PinBranch != "" {
-		fmt.Fprintf(out, "docs.lock is pinned to %s: other branches and worktrees keep the snapshot in .docs/.snapshot (pin_branch in .cernerc).\n", cfg.PinBranch)
-	}
+	printPin(out, cfg)
 
 	// Keep the generated projection out of version control (F-0370). Same
 	// non-fatal stance as the merge driver above.
@@ -404,6 +402,17 @@ func runInit(cmd *cobra.Command, targetDir, name, backend string, modules []stri
 	}
 	fmt.Fprintln(out, "First week: "+guide.FirstWeekURL)
 	return nil
+}
+
+// printPin says where docs.lock is written and, when the pin is published on
+// its own (F-0809), how to undo it.
+func printPin(out io.Writer, cfg project.Config) {
+	if cfg.PinBranch != "" {
+		fmt.Fprintf(out, "docs.lock is pinned to %s: other branches and worktrees keep the snapshot in .docs/.snapshot (pin_branch in .cernerc).\n", cfg.PinBranch)
+	}
+	if cfg.PushPin {
+		fmt.Fprintln(out, "With this folder at the root of the repository, and once this repository has an origin, its commit is pushed on its own, never together with a commit of yours. Undo: cerne settings set push_pin false --scope project.")
+	}
 }
 
 // printGauntletNotice says how a new project starts without the Gauntlet and,

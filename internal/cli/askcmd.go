@@ -82,6 +82,13 @@ func newAskCmd() *cobra.Command {
 	return cmd
 }
 
+// askJSON is the --json shape of an ask.
+type askJSON struct {
+	Sources       []ask.Snippet   `json:"sources"`
+	Ideas         *app.IdeaNotice `json:"ideas,omitempty"` // F-0809: ideas on the subject, never among the sources
+	IndexSyncedAt *string         `json:"index_synced_at"`
+}
+
 func runAsk(cmd *cobra.Command, dir, query string, opts askOpts) error {
 	query = strings.TrimSpace(query)
 	if query == "" && !opts.warm {
@@ -126,16 +133,15 @@ func runAsk(cmd *cobra.Command, dir, query string, opts askOpts) error {
 		top = append(top, snippets[i].Source)
 	}
 	recordQuery(cmd, ctx.repoDir, "ask", query, len(snippets), top)
+	ideas := app.RelatedIdeas(ctx.projDir, ctx.repoDir, query)
+	defer printIdeaNotice(out, opts.asJSON, ideas)
 
 	// --json: emit the retrieved sources structured, with no LLM call — the
 	// caller wants the context, not a synthesized answer.
 	if opts.asJSON {
 		enc := json.NewEncoder(out)
 		enc.SetIndent("", "  ")
-		return enc.Encode(struct {
-			Sources       []ask.Snippet `json:"sources"`
-			IndexSyncedAt *string       `json:"index_synced_at"`
-		}{snippets, syncedAtJSON(synced)})
+		return enc.Encode(askJSON{snippets, ideas, syncedAtJSON(synced)})
 	}
 
 	prompt := ask.BuildAskPrompt(store.DocsLanguage(ctx.repoDir), query, snippets, !opts.noPreamble)

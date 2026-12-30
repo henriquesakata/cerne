@@ -249,3 +249,16 @@ func TestHookStopCheckDesktopPromptLookupIsSilent(t *testing.T) {
 		t.Fatal("a 1-call desktop turn got the work reminder")
 	}
 }
+
+// F-0809 crit. 7: in a knowledge project only a turn that edited a file is
+// told to open a work; elsewhere the number of calls still is enough.
+func TestHookStopCheckWorkReminderKnowledge(t *testing.T) {
+	projDir, _, _ := setupProject(t)
+	markKnowledge(t, projDir)
+	if !stopSilent(t, "sess-kb", projDir, stopTranscript(t, readCalls(maxLookupCalls+6), nil)) {
+		t.Error("a knowledge turn with no edit got the work reminder")
+	}
+	if stopSilent(t, "sess-kb", projDir, stopTranscript(t, []string{webCall("e1", "Edit")}, nil)) {
+		t.Error("a knowledge turn with an edit got no reminder")
+	}
+}

@@ -4,6 +4,7 @@ import { ask, fetchLLMConfig, type AskAnswer, type AskSource } from './api'
 import { describeLLM, FailureView } from './AISettings'
 import { entityHref } from './entityRoute'
 import { useT } from './i18n'
+import IdeaNotice from './IdeaNotice'
 
 // AILine is the read-only answer to "which AI answers me": the path, the CLI or
 // provider behind it and the model, with the way to change it. Choosing moved to
@@ -88,6 +89,7 @@ function AnswerView({ result }: { result: AskAnswer }) {
       )}
       <h2 className="ask-sources-title">{t.ask.sourcesTitle}</h2>
       <Sources sources={result.sources} />
+      <IdeaNotice notice={result.ideas} />
     </>
   )
 }

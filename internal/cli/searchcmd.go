@@ -97,6 +97,33 @@ func ensureIndex(out io.Writer, repoDir, dbPath string) error {
 	return err
 }
 
+// searchTail is what follows the results in the --json of a search.
+type searchTail struct {
+	Ideas          *app.IdeaNotice `json:"ideas,omitempty"` // F-0809: ideas on the subject, never among the results
+	Broadened      bool            `json:"broadened,omitempty"`
+	Swaps          []app.Swap      `json:"swaps,omitempty"`
+	NothingInForce bool            `json:"nothing_in_force,omitempty"` // F-0742; --per-doc has no group
+	WeakInForce    bool            `json:"weak_in_force,omitempty"`    // no entry of current covers most of the query (F-0750)
+	IndexSyncedAt  *string         `json:"index_synced_at"`
+	Works          []workHitJSON   `json:"works"`
+	WorksTotal     int             `json:"works_total"`
+	Abandoned      *abandonedJSON  `json:"abandoned,omitempty"` // left out (F-0746); absent with --history
+	// Bases is the linked bases' groups (F-0764); absent without one.
+	Bases []baseGroupJSON `json:"bases,omitempty"`
+}
+
+// printIdeaNotice closes a text answer with the ideas on its subject.
+func printIdeaNotice(out io.Writer, asJSON bool, n *app.IdeaNotice) {
+	if n == nil || asJSON {
+		return
+	}
+	ids := strings.Join(n.IDs, ", ")
+	if n.Total > len(n.IDs) {
+		ids += fmt.Sprintf(" and %d more in cerne idea list", n.Total-len(n.IDs))
+	}
+	fmt.Fprintf(out, "\nIdeas on this subject, left out of the answer because nobody checked them yet: %s. Open one with '%s'.\n", ids, n.Command)
+}
+
 func runSearch(cmd *cobra.Command, dir, query, base string, limit int, asJSON, perDoc, worksOnly, details, history bool) (err error) {
 	// Offline by design: search reads the cached clone and the local index,
 	// never the remote. 'cerne pull' is the sync point that refreshes both.
@@ -182,6 +209,8 @@ func runSearch(cmd *cobra.Command, dir, query, base string, limit int, asJSON, p
 	before, after := splitGroups(groups, projectCovers)
 	// Deferred first, so it closes the answer (F-0790).
 	defer printAskedAll(out, query, asJSON || perDoc || history || projectCovers, bases, groups)
+	ideas := app.RelatedIdeas(ctx.projDir, ctx.repoDir, query)
+	defer printIdeaNotice(out, asJSON, ideas)
 	baseShown, baseMatched := baseIDs(groups)
 	results, broadened, swaps := answer.Results, answer.Broadened, answer.Swaps
 
@@ -343,19 +372,7 @@ func runSearch(cmd *cobra.Command, dir, query, base string, limit int, asJSON, p
 		}
 		enc := json.NewEncoder(out)
 		enc.SetIndent("", "  ")
-		type tail struct {
-			Broadened      bool           `json:"broadened,omitempty"`
-			Swaps          []app.Swap     `json:"swaps,omitempty"`
-			NothingInForce bool           `json:"nothing_in_force,omitempty"` // F-0742; --per-doc has no group
-			WeakInForce    bool           `json:"weak_in_force,omitempty"`    // no entry of current covers most of the query (F-0750)
-			IndexSyncedAt  *string        `json:"index_synced_at"`
-			Works          []workHitJSON  `json:"works"`
-			WorksTotal     int            `json:"works_total"`
-			Abandoned      *abandonedJSON `json:"abandoned,omitempty"` // left out (F-0746); absent with --history
-			// Bases is the linked bases' groups (F-0764); absent without one.
-			Bases []baseGroupJSON `json:"bases,omitempty"`
-		}
-		rest := tail{broadened, swaps, !perDoc && len(current) == 0, answer.Weak, syncedAtJSON(synced), workHitsJSON(works), worksTotal, abandoned, baseGroupsJSON(append(before, after...), query)}
+		rest := searchTail{ideas, broadened, swaps, !perDoc && len(current) == 0, answer.Weak, syncedAtJSON(synced), workHitsJSON(works), worksTotal, abandoned, baseGroupsJSON(append(before, after...), query)}
 		if len(before) > 0 { // a base that alone covers the question is read first
 			first := rest.Bases
 			rest.Bases = nil
@@ -363,20 +380,20 @@ func runSearch(cmd *cobra.Command, dir, query, base string, limit int, asJSON, p
 				Bases   []baseGroupJSON `json:"bases"`
 				Results any             `json:"results"`
 				Current []entityHitJSON `json:"current"`
-				tail
+				searchTail
 			}{first, payload, current, rest})
 		}
 		if answer.Weak { // what is read first comes first, as in the text
 			return enc.Encode(struct {
 				Results any             `json:"results"`
 				Current []entityHitJSON `json:"current"`
-				tail
+				searchTail
 			}{payload, current, rest})
 		}
 		return enc.Encode(struct {
 			Current []entityHitJSON `json:"current"` // the group in force (F-0720)
 			Results any             `json:"results"`
-			tail
+			searchTail
 		}{current, payload, rest})
 	}
 

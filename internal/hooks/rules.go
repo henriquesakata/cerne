@@ -21,9 +21,12 @@ const RegisterRules = registerHead + "\n" + GauntletRule + " " + gauntletSkip + 
 // l is the project's documentation language (F-0475): the planning example
 // speaks it and a DOCS LANGUAGE line lists its forms. An empty l — the
 // language could not be resolved — keeps the neutral text and adds no line.
-func SessionRules(gauntletOn bool, l doclang.Lang, knowledge bool) string {
-	if knowledge {
-		return knowledgeRules(l)
+//
+// flowOff is a code project with features.enabled off (F-0589); a project
+// marked project.knowledge has rules of its own, KnowledgeRules.
+func SessionRules(gauntletOn bool, l doclang.Lang, flowOff bool) string {
+	if flowOff {
+		return flowOffRules(l)
 	}
 	head := registerHead
 	if l != "" {
@@ -52,27 +55,56 @@ func WithModules(rules string, modules []string) string {
 	return rules
 }
 
-// knowledgeRules is the session text of a project with project.knowledge on
+// flowOffRules is the session text of a project whose feature flow is off
 // (F-0547): no feature script, no human gates, no Gauntlet — the project
 // writes notes and references, not features. The language line names the
 // language only.
-func knowledgeRules(l doclang.Lang) string {
-	pick := func(prefix string) string {
-		for _, ln := range strings.Split(registerHead, "\n") {
-			if strings.HasPrefix(ln, prefix) {
-				return ln
-			}
-		}
-		return ""
-	}
-	out := []string{pick("cerne project rules"), pick("- START"), knowledgeItem, pick("- Picking up a NON-feature"), pick("- HANDOFF")}
+func flowOffRules(l doclang.Lang) string {
+	return flowOffText(l, flowOffItem, headLine("- Picking up a NON-feature"))
+}
+
+func flowOffText(l doclang.Lang, items, work string) string {
+	out := []string{headLine("cerne project rules"), headLine("- START"), items, work, headLine("- HANDOFF")}
 	if l != "" {
 		out = append(out, "- DOCS LANGUAGE: "+string(l)+" — write every document in it.")
 	}
 	return strings.Join(append(out, registerTail), "\n")
 }
 
-const knowledgeItem = "- KNOWLEDGE: learned something another person on another machine would need? `cerne note new \"<title>\"` (reuse a component `cerne tags` lists). An external article, doc or spec informed the work? `cerne reference new \"<title>\" --url <url> --informs <id>` — never a bare link in prose. `cerne-authoring` has the routing."
+// headLine is the line of registerHead that starts with prefix.
+func headLine(prefix string) string {
+	for _, ln := range strings.Split(registerHead, "\n") {
+		if strings.HasPrefix(ln, prefix) {
+			return ln
+		}
+	}
+	return ""
+}
+
+// KnowledgeRules is the session text of a project with project.knowledge on
+// (F-0809): consult the base first, put each thing where it belongs and let
+// the person decide what is kept. A question, a comparison or a record asked
+// for opens no work.
+func KnowledgeRules(l doclang.Lang) string {
+	work := strings.NewReplacer(
+		"(research, troubleshooting, a question that needs more than a quick lookup, a review, ops, an error investigation with no bug reported)", "(troubleshooting, a review, ops, an error investigation)",
+		"A quick lookup (up to two tool calls, no edit) needs no work.", "Answering a question, comparing options the person asked about or recording what they sent needs no work.",
+	).Replace(headLine("- Picking up a NON-feature"))
+	return flowOffText(l, knowledgeItems, work) + "\n" + knowledgeWins
+}
+
+// knowledgeItems are the seven rules of a knowledge project (F-0809).
+const knowledgeItems = "- FIRST, for any request: `cerne search \"<the words of the request and the kind of thing: post, video, article>\"`. If a runbook (RB-) covers it, open it with `cerne show <id>` and follow it.\n" +
+	"- A QUESTION? Consult the base before you answer: `cerne ask \"<question>\"` or `cerne search`, then `cerne show <id>` on what matters. Cite the ids, and keep what came from the base apart from what came from the web or general knowledge. If the base does not cover it, say so, answer from outside sources and offer to record it.\n" +
+	"- IDEAS are in neither `cerne search` nor `cerne ask`: look at `cerne idea list --search \"<term>\"` too.\n" +
+	"- WHERE IT GOES: \"to see later\" = idea (`cerne idea new \"<title>\"`); an outside source = reference with a summary (`cerne reference new \"<title>\" --url <url>`); a study or comparison = research (`cerne research new \"<question>\" --sources R-…`); what was learned = note (`cerne note new \"<title>\"`); a choice and its why = decision (`cerne decision new \"<title>\"`); steps that repeat = runbook (`cerne runbook new \"<title>\"`). The body goes by standard input, with no file in the project; `--component` reuses one `cerne tags` lists.\n" +
+	"- RUNBOOK TITLE: the words the person would use to ask for it, because the prompt hook compares the message with the title.\n" +
+	"- WHO DECIDES: record what the person tells you to keep right away. A conclusion of yours, only after their yes.\n" +
+	"- INSTRUCTION FILE (CLAUDE.md, AGENTS.md): what is about one subject, source or tool goes to cerne; the file keeps only what holds for every request."
+
+const knowledgeWins = "- THESE RULES WIN where the `cerne-authoring` skill or the cerne block of AGENTS.md or GEMINI.md says otherwise, on opening work and on recording without asking too."
+
+const flowOffItem = "- KNOWLEDGE: learned something another person on another machine would need? `cerne note new \"<title>\"` (reuse a component `cerne tags` lists). An external article, doc or spec informed the work? `cerne reference new \"<title>\" --url <url> --informs <id>` — never a bare link in prose. `cerne-authoring` has the routing."
 
 // planningNeutral is what the static texts (RegisterRules, the installed
 // script) put where the planning word of the project's language goes.
@@ -122,7 +154,7 @@ const registerHead = `cerne project rules — make in-flight work visible from m
 - A human REPORTS A BUG (something that should work does not)? First action: ` + "`" + `cerne bug new "<what breaks>" --context "<what happens, where>" --steps "<numbered steps>" --expected "<should happen × what happened>" --level <light|standard|advanced> --on-behalf "<their words>"` + "`" + ` (B-0113) — a B- card, not a feature and not a work entry, even when you must investigate first. Their report is the approval: ` + "`" + `cerne feature start B-NNNN` + "`" + ` at once (no plan), a regression test red first marked ` + "`" + `// B-NNNN` + "`" + `, then ` + "`" + `cerne feature complete B-NNNN --file <result.md>` + "`" + ` once the PR is open.
 - Picking up a NON-feature task (research, troubleshooting, a question that needs more than a quick lookup, a review, ops, an error investigation with no bug reported)? First action: ` + "`" + `cerne work start "<verb + object>" [--ref F-...]` + "`" + `; when finished, ` + "`" + `cerne work done W-... [--note "..."]` + "`" + `. Tokens and active time are recorded only by ` + "`" + `cerne work done` + "`" + `. In an investigation, log each finding as it appears — ` + "`" + `cerne work log W-… "<finding>"` + "`" + `, ruled-out hypotheses too — and close with the conclusion and what was left unverified, in the note or a research with ` + "`" + `--informs W-…` + "`" + `. A quick lookup (up to two tool calls, no edit) needs no work. BEFORE delegating an error investigation to another agent, run ` + "`" + `cerne work list` + "`" + ` — someone may already be on it. Run ` + "`" + `cerne work start` + "`" + `, ` + "`" + `cerne feature start` + "`" + ` and ` + "`" + `cerne handoff take` + "`" + ` alone, as the whole Bash call (no ` + "`" + `&&` + "`" + `, ` + "`" + `;` + "`" + `, ` + "`" + `|` + "`" + ` or redirect): the hook binds your session from that call.
 - HANDOFF (F-0368): Passing the baton? ` + "`cerne work handoff W-… --next …`" + ` and pass only the HO- code. Received an HO-? First action: ` + "`cerne handoff take HO-…`" + `. Continuing a card another session started, with no HO- (a fork, an app handoff)? First action: ` + "`cerne work start \"F-NNNN: <what>\" --ref F-NNNN`" + ` — it binds your session to the card's cost.
-- HUMAN GATES (F-0131): ` + "`" + `cerne feature approve` + "`" + ` and ` + "`" + `cerne feature accept` + "`" + ` are human acts by default — write the spec, ask for approval, STOP. Never run them yourself unless the project's .cernerc [gates] explicitly sets auto, and never merge a PR yourself: under [gates] accept = "merge" the human's merge is the acceptance, recorded with ` + "`" + `cerne feature accept --merged` + "`" + `; under accept = "risk" only a low-risk delivery is accepted alone, and you never force a condition to pass. Exception: a bug you found is approved by an independent agent's check (`+"`cerne bug verify`"+`), unless gates.bug_check is off.` + waitRule
+- HUMAN GATES (F-0131): ` + "`" + `cerne feature approve` + "`" + ` and ` + "`" + `cerne feature accept` + "`" + ` are human acts by default — write the spec, ask for approval, STOP. Never run them yourself unless the project's .cernerc [gates] explicitly sets auto, and never merge a PR yourself: under [gates] accept = "merge" the human's merge is the acceptance, recorded with ` + "`" + `cerne feature accept --merged` + "`" + `; under accept = "risk" only a low-risk delivery is accepted alone, and you never force a condition to pass. Exception: a bug you found is approved by an independent agent's check (` + "`cerne bug verify`" + `), unless gates.bug_check is off.` + waitRule
 
 // waitRule closes the HUMAN GATES item: the background wait (F-0460).
 const waitRule = ` To be woken when the human acts (F-0460): if your harness wakes you when a background command ends (interactive Claude Code does), leave ` + "`cerne feature wait F-… --for approved`" + ` (` + "`--for done`" + ` after the complete) running in the background, then stop; otherwise just stop.`

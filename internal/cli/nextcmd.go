@@ -123,7 +123,7 @@ func newNextCmd() *cobra.Command {
 		Short: "Work queue: active features (by action) plus lint debts; with an id, that feature's next step",
 		Args:  cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			defer rememberReads(cmd)() // one run reads each list once (F-0777)
+			defer rememberReads(cmd)()                    // one run reads each list once (F-0777)
 			if n := app.MissingSessionNotice(); n != "" { // F-0588: the hook that would have warned never ran
 				fmt.Fprintln(cmd.ErrOrStderr(), n)
 			}
@@ -452,16 +452,7 @@ func runNext(cmd *cobra.Command, dir string, asJSON, all bool) error {
 		}
 		fmt.Fprintln(out, warn)
 	}
-	// F-0546/F-0551: an unpinned docs.lock is rewritten on every branch (and
-	// worktree) of a project with a remote.
-	if ctx.cfg.PinBranch == "" {
-		if _, err := gitback.RemoteURL(ctx.projDir); err == nil {
-			if b, err := gitback.DefaultBranch(ctx.projDir); err == nil && b != "" {
-				spoke = true
-				fmt.Fprintf(out, "docs.lock is written on every branch here: run 'cerne settings set pin_branch %s --scope project' to write it only on %s (F-0102).\n", b, b)
-			}
-		}
-	}
+	spoke = printPinHints(out, ctx) || spoke
 	// F-0643: the backend is a local folder nobody else can reach.
 	if lb := q.LocalBackend; lb != nil {
 		spoke = true
@@ -858,4 +849,29 @@ func printForThePerson(out io.Writer, q nextJSON) bool {
 		fmt.Fprintf(out, "CANDIDATES (%d) — notes marked for a linked base wait for a person to promote them ('cerne note promote', or the Notes screen of cerne ui); 'cerne note list --candidate' lists them\n\n", q.Candidates)
 	}
 	return q.DreamPending > 0 || q.Candidates > 0
+}
+
+// printPinHints suggests the keys that keep docs.lock out of the way, and
+// says whether it suggested one. Both need a remote.
+func printPinHints(out io.Writer, ctx projCtx) bool {
+	if _, err := gitback.RemoteURL(ctx.projDir); err != nil {
+		return false
+	}
+	if ctx.cfg.PinBranch == "" {
+		// F-0546/F-0551: an unpinned docs.lock is rewritten on every branch (and
+		// worktree) of a project with a remote.
+		b, err := gitback.DefaultBranch(ctx.projDir)
+		if err != nil || b == "" {
+			return false
+		}
+		fmt.Fprintf(out, "docs.lock is written on every branch here: run 'cerne settings set pin_branch %s --scope project' to write it only on %s (F-0102).\n", b, b)
+		return true
+	}
+	written := func(s project.ResolvedSetting) bool { return s.ID == "push_pin" && s.Origin == project.ScopeProject }
+	if !project.KnowledgeProject(ctx.projDir) || slices.ContainsFunc(project.ResolveSettings(ctx.projDir).Settings, written) {
+		return false
+	}
+	// F-0809
+	fmt.Fprintln(out, "The docs.lock commits stay on this machine until someone pushes them: run 'cerne settings set push_pin true --scope project' to have cerne publish them, or set it to false to keep it so.")
+	return true
 }

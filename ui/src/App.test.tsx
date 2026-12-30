@@ -266,6 +266,22 @@ describe('App — fluxo de features desligável (F-0589)', () => {
     expect(window.location.hash).toBe('#/f/F-0001')
   })
 
+  // F-0809 crit. 10: a tela Ideias abre pelo endereço, sem promover.
+  it('F-0809 crit. 10: num projeto de conhecimento #/ideas abre sem o botão Promover, e #/kanban não', async () => {
+    mockProjects = [{ pid: 'p1', name: 'P1', features: false, knowledge: true }]
+    vi.mocked(fetchIdeas).mockImplementation(async () => [{ id: 'I-0001', title: 'Pesquisar outbox pattern', state: 'active', created_at: '2026-11-01T00:00:00Z', updated_at: '2026-11-01T00:00:00Z' }])
+    window.location.hash = '#/ideas?search=outbox'
+    render(<App />)
+    expect(await screen.findByRole('button', { name: 'Virar nota I-0001' })).toBeInTheDocument()
+    expect(window.location.hash).toBe('#/ideas?search=outbox')
+    expect(screen.queryByRole('button', { name: /Promover/ })).toBeNull()
+    expect(screen.queryByText(/funil/)).toBeNull()
+    expect(screen.queryByText(/^Promovidas/)).toBeNull()
+    window.location.hash = '#/kanban'
+    await waitFor(() => expect(window.location.hash).toBe('#/'))
+    vi.mocked(fetchIdeas).mockImplementation(async () => [])
+  })
+
   it('F-0589 crit. 9: #/kanban com a chave ligada fica onde está', async () => {
     mockProjects = [{ pid: 'p1', name: 'P1', features: true }]
     window.location.hash = '#/kanban'

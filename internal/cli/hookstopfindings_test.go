@@ -131,3 +131,24 @@ func TestHookStopCheckFindingsReminderPerSessionAndWork(t *testing.T) {
 		}
 	}
 }
+
+// F-0809 crit. 7: in a knowledge project this work reminder too waits for a
+// turn that edited a file.
+func TestHookStopCheckFindingsReminderKnowledge(t *testing.T) {
+	projDir, _ := findingsProject(t, "sess-kb")
+	markKnowledge(t, projDir)
+	stop := func(calls []string) string {
+		t.Helper()
+		out, err := execCerneStdin(t, stopWithTranscript(t, "sess-kb", projDir, stopTranscript(t, calls, nil)), "hook", "stop-check")
+		if err != nil {
+			t.Fatalf("hook stop-check: %v\n%s", err, out)
+		}
+		return out
+	}
+	if out := stop(toolCalls(minFindingCalls)); strings.Contains(out, "work log") {
+		t.Errorf("a turn with no edit was told to log its findings:\n%s", out)
+	}
+	if out := stop(append(toolCalls(minFindingCalls), webCall("e1", "Edit"))); !strings.Contains(out, "work log") {
+		t.Errorf("a turn with an edit got no reminder:\n%s", out)
+	}
+}

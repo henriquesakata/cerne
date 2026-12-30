@@ -169,7 +169,7 @@ func runFeatureList(cmd *cobra.Command, dir, state, module, parent, facet, compo
 	if len(shown) == 0 {
 		noFilter := state == "" && module == "" && parent == "" && facet == "" && component == "" && owner == "" && originQ == "" && !all
 		if noFilter && len(features) == 0 {
-			fmt.Fprintln(w, "No features yet. Create the first one with 'cerne feature new'.")
+			fmt.Fprintln(w, "No features yet. "+firstEntityHint(ctx.projDir, "Create the first one with 'cerne feature new'."))
 		} else {
 			fmt.Fprintln(w, "No features match the filters.")
 		}

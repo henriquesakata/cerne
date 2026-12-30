@@ -96,7 +96,8 @@ const ideaSummary = (i: Idea, open: boolean) => (open ? i.title : i.title.slice(
 // via useLiveLoad (F-0031); falha na captura mantém o texto e oferece tentar
 // de novo (F-0300). Com `hash` é a tela #/ideas (F-0416): h1, todas as ideias
 // e o filtro de estado no endereço; sem ele, o painel do Backlog (só ativas).
-export default function IdeasPanel({ modules, onPromoted, hash }: { modules: string[]; onPromoted: (ideaId: string) => void; hash?: string }) {
+// `noFlow` (F-0809): sem fluxo de features, a ideia sai da fila sem ser promovida.
+export default function IdeasPanel({ modules, onPromoted, hash, noFlow = false }: { modules: string[]; onPromoted: (ideaId: string) => void; hash?: string; noFlow?: boolean }) {
   const { t, lang } = useT()
   const page = hash !== undefined
   const { state, bad } = parseState(hash ?? '')
@@ -281,7 +282,7 @@ export default function IdeasPanel({ modules, onPromoted, hash }: { modules: str
   return (
     <section className="ideas-panel">
       <Heading>{t.ideas.title}</Heading>
-      <p className="muted">{t.ideas.intro}</p>
+      <p className="muted">{noFlow ? t.ideas.introNoFlow : t.ideas.intro}</p>
       {mirror.data?.enabled && (
         <div className="ideas-sync">
           <button type="button" className="queue-btn" disabled={syncing} onClick={runSync}>
@@ -360,7 +361,7 @@ export default function IdeasPanel({ modules, onPromoted, hash }: { modules: str
       )}
       {page && (
         <div className="filters" role="group" aria-label={t.ideas.stateFilter}>
-          {IDEA_STATES.map((s) => (
+          {IDEA_STATES.filter((s) => s !== 'promoted' || !noFlow || state === s || ofState(s).length > 0).map((s) => (
             <button
               key={s}
               type="button"
@@ -423,15 +424,17 @@ export default function IdeasPanel({ modules, onPromoted, hash }: { modules: str
                             ))}
                           </select>
                         )}
-                        <button
-                          type="button"
-                          className="queue-btn"
-                          disabled={busy !== null}
-                          aria-label={choosing === i.id ? t.ideas.confirmPromoteOf(i.id) : t.ideas.promoteOf(i.id)}
-                          onClick={() => promote(i)}
-                        >
-                          {choosing === i.id ? t.ideas.confirm : t.ideas.promote}
-                        </button>
+                        {!noFlow && (
+                          <button
+                            type="button"
+                            className="queue-btn"
+                            disabled={busy !== null}
+                            aria-label={choosing === i.id ? t.ideas.confirmPromoteOf(i.id) : t.ideas.promoteOf(i.id)}
+                            onClick={() => promote(i)}
+                          >
+                            {choosing === i.id ? t.ideas.confirm : t.ideas.promote}
+                          </button>
+                        )}
                         <button
                           type="button"
                           className="queue-btn"

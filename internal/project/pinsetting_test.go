@@ -75,3 +75,30 @@ func TestSettingsUnsetPinBranch(t *testing.T) {
 		t.Errorf("second unset = %v, want ErrSettingNotSet", err)
 	}
 }
+
+// F-0809 crit. 12: push_pin is a project-scope key an agent may write, like
+// pin_branch, and its value reaches the config the auto-commit reads.
+func TestSettingsPushPin(t *testing.T) {
+	s := declared("push_pin")
+	if s.Group != "process" || s.Type != "bool" || s.Default != false || s.HumanOnly || !slices.Equal(s.Scopes, []string{ScopeProject}) {
+		t.Errorf("push_pin = %+v, want process, bool, off by default, not human only, scope [project]", s)
+	}
+	projDir, _ := settingsFixture(t, "[graph]\nenabled = true\n", "", false)
+	if err := SetSetting(projDir, "push_pin", ScopeProject, "true"); err != nil {
+		t.Fatal(err)
+	}
+	// Like pin_branch, on brings the commit it publishes; off leaves it.
+	if cfg, _, err := LoadConfig(projDir); err != nil || !cfg.PushPin || !cfg.AutocommitLock {
+		t.Errorf("push_pin = %v, autocommit_lock = %v (%v), want both true", cfg.PushPin, cfg.AutocommitLock, err)
+	}
+	if got := findSetting(t, ResolveSettings(projDir), "push_pin"); got.Value != true || got.Origin != ScopeProject {
+		t.Errorf("setting = %+v, want true from project", got)
+	}
+	off, _ := settingsFixture(t, "", "", false)
+	if err := SetSetting(off, "push_pin", ScopeProject, "false"); err != nil {
+		t.Fatal(err)
+	}
+	if cfg, _, err := LoadConfig(off); err != nil || cfg.PushPin || cfg.AutocommitLock {
+		t.Errorf("push_pin = %v, autocommit_lock = %v (%v), want both false", cfg.PushPin, cfg.AutocommitLock, err)
+	}
+}

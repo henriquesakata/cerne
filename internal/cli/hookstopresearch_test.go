@@ -166,3 +166,23 @@ func stopTranscriptRaw(t *testing.T, body string) string {
 	}
 	return p
 }
+
+// F-0809 crit. 7: in a knowledge project the reminder has the agent offer the
+// record, never write it by itself.
+func TestHookStopCheckResearchReminderKnowledge(t *testing.T) {
+	projDir, _, _ := setupProject(t)
+	markKnowledge(t, projDir)
+	tr := stopTranscript(t, []string{webCall("a", "WebSearch"), webCall("b", "WebFetch"), webCall("c", "WebSearch")}, nil)
+	out, err := execCerneStdin(t, stopWithTranscript(t, "sess-kb", projDir, tr), "hook", "stop-check")
+	if err != nil {
+		t.Fatalf("hook stop-check: %v\n%s", err, out)
+	}
+	for _, want := range []string{"3 web searches/fetches", "Offer the person to record it", "only after their yes", "cerne research new", "Lacunas"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("output lacks %q:\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, "Record it so the next session") {
+		t.Errorf("the reminder still tells the agent to record:\n%s", out)
+	}
+}

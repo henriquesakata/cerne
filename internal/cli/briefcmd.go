@@ -8,6 +8,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/henriquesakata/cerne/internal/domain"
+	"github.com/henriquesakata/cerne/internal/project"
 	"github.com/henriquesakata/cerne/internal/store"
 )
 
@@ -33,6 +34,7 @@ type briefData struct {
 	Caveats    []briefItem `json:"caveats"`  // F-0699: resolved and dropped are history
 	Counts     briefCounts `json:"counts"`
 	history    int         // entities left out as history, to say they exist
+	empty      string      // what an empty base says
 }
 
 // briefCounts is what the live map counts instead of listing (F-0744); the
@@ -81,8 +83,18 @@ func runBrief(cmd *cobra.Command, dir string, all, asJSON bool) error {
 		enc.SetIndent("", "  ")
 		return enc.Encode(data)
 	}
+	data.empty = "Empty project. " + firstEntityHint(ctx.projDir, "Create the first entity with 'cerne feature new'.")
 	renderBrief(out, data, all)
 	return nil
+}
+
+// firstEntityHint is what an empty base is told to do: featureHint, or, in a
+// project that refuses feature new (F-0809), to record knowledge.
+func firstEntityHint(projDir, featureHint string) string {
+	if project.FeaturesEnabled(projDir) {
+		return featureHint
+	}
+	return "The feature flow is off here: record what you know with 'cerne note new', or a source with 'cerne reference new'."
 }
 
 // collectBrief reads every entity from the backend store (not the .docs/
@@ -250,6 +262,6 @@ func renderBrief(out io.Writer, d briefData, all bool) {
 	case history > 0:
 		fmt.Fprintln(out, "Only history here. "+everything)
 	default:
-		fmt.Fprintln(out, "Empty project. Create the first entity with 'cerne feature new'.")
+		fmt.Fprintln(out, d.empty)
 	}
 }

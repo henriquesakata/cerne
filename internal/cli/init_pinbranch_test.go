@@ -81,3 +81,32 @@ func TestInitKeepsExistingCernerc(t *testing.T) {
 		t.Fatalf(".cernerc changed:\n%s", got)
 	}
 }
+
+// F-0809 crit. 13: init --knowledge publishes the pin too, says how to undo it,
+// and writes it only with pin_branch; a plain init leaves it off.
+func TestInitKnowledgePushesPin(t *testing.T) {
+	const undo = "cerne settings set push_pin false --scope project"
+	run := func(dir string, args ...string) (string, project.Config) {
+		t.Helper()
+		t.Setenv("CERNE_CACHE_DIR", t.TempDir())
+		out, err := execInit(t, append([]string{"--name", "pin", "--backend", newOrigin(t), "--dir", dir}, args...)...)
+		if err != nil {
+			t.Fatalf("init: %v\n%s", err, out)
+		}
+		cfg, _, err := project.LoadConfig(dir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return out, cfg
+	}
+	// The new repository has no origin yet: the closing promises no push.
+	if out, cfg := run(gitRepoDir(t), "--knowledge"); !cfg.PushPin || cfg.PinBranch == "" || !strings.Contains(out, undo) || !strings.Contains(out, "once this repository has an origin") {
+		t.Errorf("knowledge: push_pin=%v pin_branch=%q, want both, the condition and the undo:\n%s", cfg.PushPin, cfg.PinBranch, out)
+	}
+	if out, cfg := run(t.TempDir(), "--knowledge"); cfg.PushPin || strings.Contains(out, "push_pin") {
+		t.Errorf("knowledge outside a repository: push_pin=%v:\n%s", cfg.PushPin, out)
+	}
+	if out, cfg := run(gitRepoDir(t)); cfg.PushPin || strings.Contains(out, "push_pin") {
+		t.Errorf("code project: push_pin=%v:\n%s", cfg.PushPin, out)
+	}
+}
