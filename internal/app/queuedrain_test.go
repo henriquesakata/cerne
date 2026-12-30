@@ -144,7 +144,7 @@ func TestApplyQueueKeepsRequestOnAFailureFromOutside(t *testing.T) {
 	if err := saveRequest(r); err != nil {
 		t.Fatal(err)
 	}
-	if err := applyQueue(repoDir, logNow); !errors.Is(err, gitback.ErrBranchMismatch) {
+	if err := ApplyQueue(repoDir, logNow); !errors.Is(err, gitback.ErrBranchMismatch) {
 		t.Fatalf("err = %v, want the branch mismatch", err)
 	}
 	if q := mustReadQueue(t, repoDir); len(q) != 1 || q[0].Aside != "" {
@@ -158,17 +158,17 @@ func TestApplyQueueTriesOnceAMinute(t *testing.T) {
 	repoDir, projDir, origin := queueWork(t)
 	mustEnqueueLog(t, repoDir, projDir, "later")
 	up := takeDown(t, origin)
-	if err := applyQueue(repoDir, logNow); err == nil {
+	if err := ApplyQueue(repoDir, logNow); err == nil {
 		t.Fatal("applied with no remote")
 	}
 	up()
-	if err := applyQueue(repoDir, logNow.Add(59*time.Second)); err != nil {
+	if err := ApplyQueue(repoDir, logNow.Add(59*time.Second)); err != nil {
 		t.Fatal(err)
 	}
 	if n := len(mustReadQueue(t, repoDir)); n != 1 {
 		t.Fatalf("tried again within the minute: %d waiting", n)
 	}
-	if err := applyQueue(repoDir, logNow.Add(61*time.Second)); err != nil {
+	if err := ApplyQueue(repoDir, logNow.Add(61*time.Second)); err != nil {
 		t.Fatal(err)
 	}
 	if n := len(mustReadQueue(t, repoDir)); n != 0 {
@@ -181,10 +181,10 @@ func TestRetryAndDropASetAsideRequest(t *testing.T) {
 	repoDir, projDir, origin := queueWork(t)
 	mustEnqueueLog(t, repoDir, projDir, "retried")
 	r := mustReadQueue(t, repoDir)[0]
-	if err := retryQueued(repoDir, r.Code); !errors.Is(err, errNotSetAside) {
+	if err := RetryQueued(repoDir, r.Code); !errors.Is(err, errNotSetAside) {
 		t.Fatalf("retry of a waiting one = %v", err)
 	}
-	if err := dropQueued(repoDir, "q-none"); !errors.Is(err, errNoQueued) {
+	if err := DropQueued(repoDir, "q-none"); !errors.Is(err, errNoQueued) {
 		t.Fatalf("drop of an unknown one = %v", err)
 	}
 	r.Aside = "why"
@@ -195,7 +195,7 @@ func TestRetryAndDropASetAsideRequest(t *testing.T) {
 	if _, texts := originState(t, origin); len(texts) != 0 {
 		t.Fatalf("a set aside request was applied: %q", texts)
 	}
-	if err := retryQueued(repoDir, r.Code); err != nil {
+	if err := RetryQueued(repoDir, r.Code); err != nil {
 		t.Fatal(err)
 	}
 	apply(t, repoDir)
@@ -206,10 +206,10 @@ func TestRetryAndDropASetAsideRequest(t *testing.T) {
 	if err := os.WriteFile(bad, []byte("{"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := retryQueued(repoDir, "q-bad"); !errors.Is(err, errQueuedUnreadable) {
+	if err := RetryQueued(repoDir, "q-bad"); !errors.Is(err, errQueuedUnreadable) {
 		t.Fatal("retried a file that does not open")
 	}
-	if err := dropQueued(repoDir, "q-bad"); err != nil {
+	if err := DropQueued(repoDir, "q-bad"); err != nil {
 		t.Fatal(err)
 	}
 	if q := mustReadQueue(t, repoDir); len(q) != 0 {
@@ -229,8 +229,8 @@ func TestApplyQueueKeepsRequestOnAFilesystemError(t *testing.T) {
 	// A file where the work's log folder goes: reading it fails.
 	writeRepoFile(t, dir, "content/worklogs/W-0001", "not a folder")
 	commitBackend(t, dir)
-	if err := applyQueue(repoDir, logNow); err == nil {
-		t.Fatal("applyQueue succeeded over an unreadable log")
+	if err := ApplyQueue(repoDir, logNow); err == nil {
+		t.Fatal("ApplyQueue succeeded over an unreadable log")
 	}
 	if q := mustReadQueue(t, repoDir); len(q) != 1 || q[0].Aside != "" {
 		t.Fatalf("queue = %+v, want it waiting", q)
@@ -317,11 +317,11 @@ func TestDropARequestThatHoldsTheQueue(t *testing.T) {
 	if err := oslock.Lock(lock); err != nil {
 		t.Fatal(err)
 	}
-	if err := dropQueued(repoDir, r.Code); !errors.Is(err, errQueueBusy) {
+	if err := DropQueued(repoDir, r.Code); !errors.Is(err, errQueueBusy) {
 		t.Fatalf("drop while being applied = %v", err)
 	}
 	_ = lock.Close()
-	if err := dropQueued(repoDir, r.Code); err != nil {
+	if err := DropQueued(repoDir, r.Code); err != nil {
 		t.Fatal(err)
 	}
 	// The drop owned the queue: what was behind goes in without another call.

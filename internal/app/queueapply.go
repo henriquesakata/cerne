@@ -23,10 +23,10 @@ const queueApplyLock = "queue.lock"
 // release of the lock.
 var queueHookBeforeRemove, queueHookBeforeRelease func()
 
-// applyQueue is the queue's own process: it applies what waits for the clone at
+// ApplyQueue is the queue's own process: it applies what waits for the clone at
 // repoDir unless another process is at it, or one of its tries failed less than
 // a minute ago.
-func applyQueue(repoDir string, now time.Time) error {
+func ApplyQueue(repoDir string, now time.Time) error {
 	if failedLately(repoDir, now) {
 		return nil
 	}

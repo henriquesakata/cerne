@@ -1,0 +1,114 @@
+package app
+
+import (
+	"fmt"
+	"slices"
+	"strings"
+	"time"
+)
+
+// What the commands show and ask of the queue (F-0806).
+
+// QueuedRequest is one request as 'cerne queue' and 'cerne next' show it.
+type QueuedRequest struct {
+	Code  string    `json:"code"`
+	What  string    `json:"what"`
+	Text  string    `json:"text,omitempty"`
+	At    time.Time `json:"at,omitzero"`
+	Aside string    `json:"set_aside,omitempty"` // why; "" while it waits
+}
+
+// QueuedRequests lists the queue of the clone at repoDir, in the order of arrival.
+func QueuedRequests(repoDir string) ([]QueuedRequest, error) {
+	all, err := readQueue(repoDir)
+	var out []QueuedRequest
+	for _, r := range all {
+		out = append(out, QueuedRequest{Code: r.Code, What: r.what(), Text: r.text(), At: r.At, Aside: r.Aside})
+	}
+	return out, err
+}
+
+// text is what r carries, which a drop discards.
+func (r queued) text() string {
+	switch r.Kind {
+	case queuedLog:
+		return r.Text
+	case queuedFeedback:
+		return "helped " + orDash(r.Helped) + "; noise " + orDash(r.Noise)
+	}
+	return r.Reason
+}
+
+func orDash(ids []string) string {
+	if len(ids) == 0 {
+		return "-"
+	}
+	return strings.Join(ids, ",")
+}
+
+// QueueDue reports whether a call should open the queue's process: something
+// waits and no try failed within the last minute. An empty queue costs one
+// listing.
+func QueueDue(repoDir string, now time.Time) bool {
+	n, err := waiting(repoDir)
+	return err == nil && n > 0 && !failedLately(repoDir, now)
+}
+
+// waitingRequests is the requests still to be applied; an unreadable queue is
+// none, since what asks only avoids asking twice.
+func waitingRequests(repoDir string) []queued {
+	all, err := readQueue(repoDir)
+	if err != nil {
+		return nil
+	}
+	return slices.DeleteFunc(all, func(r queued) bool { return r.Aside != "" })
+}
+
+// QueuedLogText is the entries of work's log still in the queue, one line each.
+func QueuedLogText(repoDir, work string) string {
+	var lines []string
+	for _, r := range waitingRequests(repoDir) {
+		if r.Kind != queuedLog || r.Work != work {
+			continue
+		}
+		who := r.Actor
+		if r.By != r.Actor {
+			who += " (recorded by " + r.By + ")"
+		}
+		lines = append(lines, fmt.Sprintf("queued %s  %s  %s  %s", r.Code, LogTime(r.At.Format(time.RFC3339)), who, r.Text))
+	}
+	return strings.Join(lines, "\n")
+}
+
+// queuedSkips adds to skipped, the latest skip of each card, the ones waiting.
+func queuedSkips(repoDir string, skipped map[string]time.Time) {
+	for _, r := range waitingRequests(repoDir) {
+		if r.Kind != queuedSkip {
+			continue
+		}
+		for _, id := range r.IDs {
+			if r.At.After(skipped[id]) {
+				skipped[id] = r.At
+			}
+		}
+	}
+}
+
+// ApplyNow applies the queue for the request code, already stored, after
+// whoever is at it: the error says that it is still waiting, or why the backend
+// refused it.
+func ApplyNow(repoDir, code string) error {
+	if err := drainQueue(repoDir); err != nil {
+		return err
+	}
+	all, err := readQueue(repoDir)
+	if err != nil {
+		return err
+	}
+	for _, r := range all {
+		if r.Code == code {
+			return fmt.Errorf("%w: %s ('cerne queue' shows it): %s", errQueuedRefused, code, r.Aside)
+		}
+	}
+	return nil
+}

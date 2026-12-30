@@ -33,7 +33,7 @@ func die(t *testing.T, repoDir, point string) {
 			t.Fatalf("the process did not die %s", point)
 		}
 	}()
-	_ = applyQueue(repoDir, logNow)
+	_ = ApplyQueue(repoDir, logNow)
 }
 
 // otherMachine lands one commit on origin from a clone of its own.
@@ -179,7 +179,7 @@ func TestApplyQueueAtOnce(t *testing.T) {
 	var wg sync.WaitGroup
 	for range 3 {
 		wg.Go(func() {
-			if err := applyQueue(repoDir, logNow); err != nil {
+			if err := ApplyQueue(repoDir, logNow); err != nil {
 				t.Error(err)
 			}
 		})

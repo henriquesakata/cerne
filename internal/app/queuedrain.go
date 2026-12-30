@@ -22,6 +22,7 @@ var (
 	// errQueuedUnreadable refuses a retry of a file that does not open.
 	errQueuedUnreadable = errors.New("the queued request cannot be read; it can only be dropped")
 	errQueueBusy        = errors.New("the queue is being applied now; try again in a moment")
+	errQueuedRefused    = errors.New("the backend refused the queued request; it is set aside")
 )
 
 // drainQueue applies what waits for the clone at repoDir before a write on the
@@ -78,7 +79,7 @@ func HoldQueue(repoDir string) (release func(), err error) {
 	return sync.OnceFunc(func() {
 		_ = lock.Close()
 		// The write stands: a late request that cannot be applied now waits.
-		_ = applyQueue(repoDir, time.Now())
+		_ = ApplyQueue(repoDir, time.Now())
 	}), nil
 }
 
@@ -119,8 +120,9 @@ func queuedByCode(repoDir, code string) (queued, error) {
 	return all[i], nil
 }
 
-// retryQueued puts a set aside request back in its place in the queue.
-func retryQueued(repoDir, code string) error {
+// RetryQueued puts a set aside request back in its place in the queue and
+// tries it now.
+func RetryQueued(repoDir, code string) error {
 	r, err := queuedByCode(repoDir, code)
 	switch {
 	case err != nil:
@@ -131,21 +133,24 @@ func retryQueued(repoDir, code string) error {
 		return fmt.Errorf("%w: %s", errQueuedUnreadable, code)
 	}
 	r.Aside = ""
-	return saveRequest(r)
+	if err := saveRequest(r); err != nil {
+		return err
+	}
+	return ApplyNow(repoDir, code)
 }
 
-// dropQueued discards a request, waiting or set aside, while no one applies the
+// DropQueued discards a request, waiting or set aside, while no one applies the
 // queue. It owns the queue meanwhile, so it lists it again afterwards.
-func dropQueued(repoDir, code string) error {
+func DropQueued(repoDir, code string) error {
 	if err := removeQueued(repoDir, code); err != nil {
 		return err
 	}
 	// The drop stands whatever becomes of the ones behind it.
-	_ = applyQueue(repoDir, time.Now())
+	_ = ApplyQueue(repoDir, time.Now())
 	return nil
 }
 
-// removeQueued is dropQueued under the queue's lock.
+// removeQueued is DropQueued under the queue's lock.
 func removeQueued(repoDir, code string) error {
 	r, err := queuedByCode(repoDir, code)
 	if err != nil {

@@ -28,8 +28,8 @@ func gitLog(t *testing.T, origin, branch, format string) []string {
 
 func apply(t *testing.T, repoDir string) {
 	t.Helper()
-	if err := applyQueue(repoDir, logNow); err != nil {
-		t.Fatalf("applyQueue: %v", err)
+	if err := ApplyQueue(repoDir, logNow); err != nil {
+		t.Fatalf("ApplyQueue: %v", err)
 	}
 }
 
@@ -79,7 +79,7 @@ func TestApplyQueueOneCommitPerRequest(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	skip, err := enqueueSkip(repoDir, projDir, []string{card}, "nothing durable", nil, logNow)
+	skip, err := EnqueueLearningsSkip(repoDir, projDir, []string{card}, "nothing durable", nil, logNow)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -130,8 +130,8 @@ func TestApplyQueueKeepsRequestWhenThePushFails(t *testing.T) {
 		}
 	}
 	t.Cleanup(func() { reconcileHookBeforePush = nil })
-	if err := applyQueue(repoDir, logNow); err == nil {
-		t.Fatal("applyQueue reported success with no remote")
+	if err := ApplyQueue(repoDir, logNow); err == nil {
+		t.Fatal("ApplyQueue reported success with no remote")
 	}
 	if q := mustReadQueue(t, repoDir); len(q) != 1 || q[0].Aside != "" {
 		t.Fatalf("queue = %+v, want the request still waiting", q)
@@ -184,7 +184,7 @@ func TestApplyQueueCarriesTheRequestsFields(t *testing.T) {
 	}
 	t.Setenv("CERNE_ACTOR", "someone-else")
 	t.Setenv("CERNE_SESSION", "33333333-cccc")
-	if err := applyQueue(repoDir, logNow.Add(time.Hour)); err != nil {
+	if err := ApplyQueue(repoDir, logNow.Add(time.Hour)); err != nil {
 		t.Fatal(err)
 	}
 	if got := gitLog(t, origin, "docs", "%an <%ae>")[0]; got != "Dev <dev@example.com>" {
@@ -207,7 +207,7 @@ func TestApplyQueueKeepsTheRequestsOrigin(t *testing.T) {
 		repoDir, projDir, _ := queueWork(t)
 		card := cardFixture(t, repoDir)
 		t.Setenv("CERNE_ORIGIN", origin)
-		if _, err := enqueueSkip(repoDir, projDir, []string{card}, "r", nil, logNow); err != nil {
+		if _, err := EnqueueLearningsSkip(repoDir, projDir, []string{card}, "r", nil, logNow); err != nil {
 			t.Fatal(err)
 		}
 		t.Setenv("CERNE_ORIGIN", "other")

@@ -210,9 +210,9 @@ func EnqueueWorkLog(repoDir, projDir, work, actor, text string, now time.Time) (
 	return enqueue(repoDir, projDir, queued{queuedArgs: queuedArgs{Kind: queuedLog, Work: work, Actor: actor, Text: text}}, now)
 }
 
-// enqueueFeedback queues a card's answer about its notes, with the contexts
+// EnqueueNoteFeedback queues a card's answer about its notes, with the contexts
 // this machine's delivery log shows each in.
-func enqueueFeedback(repoDir, projDir, cacheDir, id string, helped, noise []string, now time.Time) (string, error) {
+func EnqueueNoteFeedback(repoDir, projDir, cacheDir, id string, helped, noise []string, now time.Time) (string, error) {
 	id = domain.CanonicalID(id)
 	helped, noise = canonicalNotes(helped), canonicalNotes(noise)
 	contexts, err := citedContexts(repoDir, cacheDir, id, helped, noise)
@@ -223,8 +223,8 @@ func enqueueFeedback(repoDir, projDir, cacheDir, id string, helped, noise []stri
 	return enqueue(repoDir, projDir, queued{queuedArgs: args, Contexts: contexts}, now)
 }
 
-// enqueueSkip queues a triage that keeps nothing.
-func enqueueSkip(repoDir, projDir string, ids []string, reason string, coveredBy []string, now time.Time) (string, error) {
+// EnqueueLearningsSkip queues a triage that keeps nothing.
+func EnqueueLearningsSkip(repoDir, projDir string, ids []string, reason string, coveredBy []string, now time.Time) (string, error) {
 	args := queuedArgs{Kind: queuedSkip, IDs: canonicalIDs(ids), CoveredBy: canonicalIDs(coveredBy), Reason: reason}
 	if err := checkSkips(repoDir, args.IDs, args.CoveredBy); err != nil {
 		return "", err

@@ -109,11 +109,11 @@ func TestEnqueueRefusesWhatTheCopyRefuses(t *testing.T) {
 		"empty":   {func() error { _, err := EnqueueWorkLog(repoDir, projDir, "W-0001", "", " ", logNow); return err }, ErrLogEmpty},
 		"e-mail":  {func() error { _, err := EnqueueWorkLog(repoDir, projDir, "W-0001", "", "a@b.com", logNow); return err }, ErrLogPersonal},
 		"no card": {func() error {
-			_, err := enqueueSkip(repoDir, projDir, []string{"F-0099"}, "r", nil, logNow)
+			_, err := EnqueueLearningsSkip(repoDir, projDir, []string{"F-0099"}, "r", nil, logNow)
 			return err
 		}, ErrNoSuchFeature},
 		"no note": {func() error {
-			_, err := enqueueFeedback(repoDir, projDir, filepath.Dir(repoDir), "F-0099", []string{"N-0001"}, nil, logNow)
+			_, err := EnqueueNoteFeedback(repoDir, projDir, filepath.Dir(repoDir), "F-0099", []string{"N-0001"}, nil, logNow)
 			return err
 		}, ErrNoSuchFeature},
 	} {
