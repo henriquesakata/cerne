@@ -315,7 +315,7 @@ func transitionFeature(op *telemetry.Op, repoDir, projDir, id string, action dom
 			}
 		}
 		if action == domain.ActionStart {
-			if err := CheckStartNotStale(repoDir, f); err != nil {
+			if err := checkStartState(repoDir, f); err != nil {
 				return "", err
 			}
 		}

@@ -124,3 +124,48 @@ func TestPromotePendingToTaskUnderCandidate(t *testing.T) {
 		t.Fatalf("task = %+v, %v; want a candidate T-", task, err)
 	}
 }
+
+// F-0804 crit. 3
+func TestStartRefusesCandidateTask(t *testing.T) {
+	for _, c := range []struct {
+		parent domain.FeatureState
+		want   string
+	}{
+		{domain.StateCandidate, "'cerne feature approve E-0001'"},
+		{domain.StateApproved, "'cerne feature approve T-0001'"},
+	} {
+		repoDir, projDir, _ := newFeatureBackend(t)
+		seedFeatureInState(t, repoDir, "E-0001", c.parent)
+		seedWithSpec(t, repoDir, store.Feature{ID: "T-0001", Parent: "E-0001", State: domain.StateCandidate}, taskBody+exemptTaskBar)
+		_, err := TransitionFeature(repoDir, projDir, "T-0001", domain.ActionStart, "", "", nil)
+		if !errors.Is(err, domain.ErrInvalidTransition) || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("parent %s: err = %v, want ErrInvalidTransition naming %s", c.parent, err, c.want)
+		}
+	}
+}
+
+// F-0804 crit. 5: while the parent is a candidate the next step asks for the
+// parent's approve, never the task's alone; an unready spec still says what.
+func TestNextStepCandidateTask(t *testing.T) {
+	proj, repo := nextStepRepo(t)
+	for _, f := range []store.Feature{
+		{ID: "E-0001", Title: "e", State: domain.StateCandidate},
+		{ID: "T-0001", Title: "t", Parent: "E-0001", State: domain.StateCandidate, Components: []string{"test"}},
+	} {
+		if err := store.SaveFeature(repo, f); err != nil {
+			t.Fatal(err)
+		}
+	}
+	nextStepDoc(t, repo, "T-0001", "spec.md", completeSpec(taskBody+exemptTaskBar))
+	s, err := NextStep(repo, proj, "T-0001")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s.Actor != ActorHuman || !strings.Contains(s.Step, "'cerne feature approve E-0001'") || strings.Contains(s.Step, "approve T-0001") {
+		t.Fatalf("step = %+v, want the parent's approve", s)
+	}
+	nextStepDoc(t, repo, "T-0001", "spec.md", completeSpec(taskBody+"Só testes.\n"))
+	if s, err = NextStep(repo, proj, "T-0001"); err != nil || !strings.Contains(s.Step, "bar-missing") || strings.Contains(s.Step, "approve T-0001") {
+		t.Fatalf("step = %+v, %v; want what to fix in the spec", s, err)
+	}
+}

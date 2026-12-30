@@ -327,5 +327,8 @@ func candidateStep(repoDir, projDir string, f store.Feature, s Step, edit func(m
 			return s, nil
 		}
 	}
+	if parent := ApprovalCarrier(repoDir, f); parent != "" {
+		return carriedStep(s, gates.ApproveGate(), parent, id, why), nil
+	}
 	return bugStep(repoDir, projDir, f, why, len(open) > 0, func() (Step, error) { return humanAct(gates.ApproveGate(), "approve", why) })
 }
