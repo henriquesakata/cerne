@@ -349,3 +349,20 @@ func TestSecondLearningsSkipIsRefused(t *testing.T) {
 		t.Fatalf("err = %v, queue = %+v", err, waitingIn(t, repoDir))
 	}
 }
+
+// F-0806 crit. 14: 'stats --calls' says how long requests waited in the queue,
+// how many were tried more than once and how many were set aside, also with no
+// agent call in the period.
+func TestStatsCallsShowsTheQueue(t *testing.T) {
+	out := &bytes.Buffer{}
+	renderCallStats(out, app.CallTimes{Queue: &app.QueueTimes{Written: 12, Median: 1200, P90: 4000, Retried: 2, SetAside: 1}})
+	want := "Write queue: 12 requests written, waited median 1.2s, p90 4.0s; 2 tried more than once; 1 set aside"
+	if !strings.Contains(out.String(), want) || !strings.Contains(out.String(), "No agent calls logged") {
+		t.Fatalf("out = %q", out)
+	}
+	out.Reset()
+	renderCallStats(out, app.CallTimes{})
+	if strings.Contains(out.String(), "Write queue") {
+		t.Fatalf("a queue with nothing: %q", out)
+	}
+}
