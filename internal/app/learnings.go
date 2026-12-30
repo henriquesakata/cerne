@@ -70,8 +70,7 @@ func Learnings(repoDir string, opts LearningsOpts) (LearningsReport, error) {
 	if err != nil {
 		return LearningsReport{}, err
 	}
-	done, skipped := triageEvents(events)
-	queuedSkips(repoDir, skipped) // F-0806: what waits is not asked for again
+	done, skipped := triageWithQueue(repoDir, events)
 	touches := lint.NoteTouches(events)
 	rep := LearningsReport{Features: []LearningFeature{}}
 	for _, f := range feats {

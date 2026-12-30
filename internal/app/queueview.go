@@ -5,6 +5,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/henriquesakata/cerne/internal/domain"
 )
 
 // What the commands show and ask of the queue (F-0806).
@@ -80,8 +82,10 @@ func QueuedLogText(repoDir, work string) string {
 	return strings.Join(lines, "\n")
 }
 
-// queuedSkips adds to skipped, the latest skip of each card, the ones waiting.
-func queuedSkips(repoDir string, skipped map[string]time.Time) {
+// triageWithQueue is triageEvents with the skips that wait counted as done, so
+// they are not asked for again (F-0806).
+func triageWithQueue(repoDir string, events []domain.Event) (done, skipped map[string]time.Time) {
+	done, skipped = triageEvents(events)
 	for _, r := range waitingRequests(repoDir) {
 		if r.Kind != queuedSkip {
 			continue
@@ -92,6 +96,7 @@ func queuedSkips(repoDir string, skipped map[string]time.Time) {
 			}
 		}
 	}
+	return done, skipped
 }
 
 // ApplyNow applies the queue for the request code, already stored, after

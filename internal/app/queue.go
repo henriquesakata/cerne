@@ -68,6 +68,13 @@ type queued struct {
 // in the cache.
 func queueDir(repoDir string) string { return filepath.Join(filepath.Dir(repoDir), "queue") }
 
+// isDir reports whether path is a directory; a stat that fails says yes, so a
+// queue that cannot be read is not taken for an empty one.
+func isDir(path string) bool {
+	info, err := os.Stat(path)
+	return err != nil || info.IsDir()
+}
+
 // queueLock opens the lock file name of the queue; closing it releases the
 // lock taken on it.
 func queueLock(repoDir, name string) (*os.File, error) {
@@ -79,8 +86,8 @@ func queueLock(repoDir, name string) (*os.File, error) {
 // written to it, so one that opens again is a request again.
 func readQueue(repoDir string) ([]queued, error) {
 	entries, err := os.ReadDir(queueDir(repoDir))
-	if errors.Is(err, os.ErrNotExist) {
-		return nil, nil
+	if errors.Is(err, os.ErrNotExist) || err != nil && !isDir(queueDir(repoDir)) {
+		return nil, nil // no queue, or a file in its place: nothing was stored
 	}
 	if err != nil {
 		return nil, err

@@ -50,6 +50,7 @@ func newFeatureLearningsCmd(dir *string) *cobra.Command {
 			"those features' learnings is durable, all in one commit. " +
 			"Add --covered-by N-x when a note older than the card already said it: the event keeps the id, and the measurement of what the task package delivers counts a lesson learned twice. " +
 			"The note must exist and be older than the start of every card skipped; a note born in the card, or that got an erratum from it, is not one. " +
+			"A skip is queued and written in the background ('cerne queue'); --wait writes it before answering. " +
 			"Without --since or --feature only features concluded since " + learningsTriageSince.Format(learningsDay) + " are listed and the older ones are counted; --since " + learningsHistoryHint.Format(learningsDay) + " lists them.",
 		Example: "  cerne feature learnings                       # the 10 newest pending features\n" +
 			"  cerne feature learnings --all --json          # everything pending, machine-readable\n" +
@@ -70,6 +71,7 @@ func newFeatureLearningsCmd(dir *string) *cobra.Command {
 	cmd.Flags().StringSliceVar(&skip, "skip", nil, "record that nothing in these features' learnings is durable (F-NNNN, comma-separated or repeated)")
 	cmd.Flags().StringVar(&reason, "reason", "", "why nothing is durable (with --skip)")
 	cmd.Flags().StringSliceVar(&coveredBy, "covered-by", nil, "the note, older than the card, that already said it (N-NNNN, comma-separated or repeated; with --skip)")
+	cmd.Flags().Bool("wait", false, waitHelp+" (with --skip)")
 	return verbs.MarkLocal(cmd)
 }
 
@@ -93,24 +95,15 @@ func runFeatureLearnings(cmd *cobra.Command, dir, featureID, since string, skip,
 	} else if opts.Feature == "" {
 		opts.Since, opts.CountOlder = learningsTriageSince, true
 	}
+	if len(skip) > 0 {
+		return skipLearnings(cmd, dir, skip, coveredBy, reason)
+	}
+	if wait, _ := cmd.Flags().GetBool("wait"); wait {
+		return errors.New("--wait only applies with --skip")
+	}
 	ctx, err := resolveProject(dir)
 	if err != nil {
 		return err
-	}
-	if len(skip) > 0 {
-		var ids []string
-		for _, id := range skip {
-			if id = strings.ToUpper(strings.TrimSpace(id)); !slices.Contains(ids, id) {
-				ids = append(ids, id)
-			}
-		}
-		if err := app.SkipLearnings(ctx.repoDir, ctx.projDir, ids, reason, time.Now(), coveredBy...); err != nil {
-			return err
-		}
-		for _, id := range ids {
-			fmt.Fprintf(cmd.OutOrStdout(), "%s learnings marked as triaged (recorded in the backend)\n", id)
-		}
-		return nil
 	}
 	rep, err := app.Learnings(ctx.repoDir, opts)
 	if err != nil {
@@ -173,6 +166,33 @@ func learningsTail(projDir, id string) string {
 		"complements or replaces an existing note? find it with 'cerne note list --path <file>' or 'cerne search \"<terms>\"', then 'cerne note errata N-x ...' or record the new note and 'cerne note supersede N-x --by <new id> --reason \"...\"'\n" +
 		"an erratum of a note that informs it, or 'cerne note link N-x --informs " + id + "', after the conclusion already takes this card off the list" +
 		linkedNoteRule(projDir)
+}
+
+// skipLearnings is 'feature learnings --skip', queued when it can be.
+func skipLearnings(cmd *cobra.Command, dir string, skip, coveredBy []string, reason string) error {
+	var ids []string
+	for _, id := range skip {
+		if id = strings.ToUpper(strings.TrimSpace(id)); !slices.Contains(ids, id) {
+			ids = append(ids, id)
+		}
+	}
+	done, err := queueWrite(cmd, dir, "learnings skip of "+strings.Join(ids, ", "), func(ctx projCtx) (string, error) {
+		return app.EnqueueLearningsSkip(ctx.repoDir, ctx.projDir, ids, reason, coveredBy, time.Now())
+	})
+	if done {
+		return err
+	}
+	ctx, err := resolveProject(dir)
+	if err != nil {
+		return err
+	}
+	if err := app.SkipLearnings(ctx.repoDir, ctx.projDir, ids, reason, time.Now(), coveredBy...); err != nil {
+		return err
+	}
+	for _, id := range ids {
+		fmt.Fprintf(cmd.OutOrStdout(), "%s learnings marked as triaged (recorded in the backend)\n", id)
+	}
+	return nil
 }
 
 // printCompleteLearnings is the read-only prompt after a complete (F-0401):

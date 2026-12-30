@@ -133,7 +133,7 @@ internal/cli/hooktoolnotescmd.go - runHookToolNotes 137
 internal/cli/importcmd.go - runImport 141
 internal/cli/importcmd.go - runImportAgentIngest 67
 internal/cli/initcmd.go - runInit 328
-internal/cli/learningscmd.go - runFeatureLearnings 70
+internal/cli/learningscmd.go - runFeatureLearnings 61
 internal/cli/linkscmd.go - runLinksSuggest 114
 internal/cli/lintcmd.go - runLint 167
 internal/cli/mcpcmd.go - newMCPCmd 85
