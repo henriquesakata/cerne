@@ -6,7 +6,7 @@ import '@testing-library/jest-dom/vitest'
 import Dreaming from './Dreaming'
 import { DreamQueueProvider } from './dreamQueue'
 import { I18nProvider } from './i18n'
-import { decideDream, fetchDreamDecided, fetchDreamProposals, type DreamProposal, type DreamQueue } from './api'
+import { decideDream, fetchDreamDecided, fetchDreamDue, fetchDreamProposals, type DreamProposal, type DreamQueue } from './api'
 import { queueOf } from './testDreamQueue'
 
 const base: DreamProposal = {
@@ -21,6 +21,7 @@ vi.mock('./api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./api')>()),
   fetchDreamProposals: vi.fn(),
   fetchDreamDecided: vi.fn(),
+  fetchDreamDue: vi.fn(),
   decideDream: vi.fn(),
 }))
 
@@ -36,6 +37,7 @@ beforeEach(() => {
   vi.mocked(fetchDreamProposals).mockReset()
   vi.mocked(decideDream).mockReset()
   vi.mocked(fetchDreamDecided).mockReset().mockResolvedValue([])
+  vi.mocked(fetchDreamDue).mockReset().mockResolvedValue(0)
 })
 
 // Screen follows the address the way App does.
@@ -1288,5 +1290,30 @@ describe('Dreaming, notes by condition', () => {
     expect(p).toHaveTextContent('Resumo novo, aceito junto: run make first')
     expect(p).toHaveTextContent('faltou em F-0001')
     expect(p).toHaveTextContent('dispararia em 2 de 3 cards passados, 1 sem registro')
+  })
+})
+
+// F-0801 crit. 15
+describe('the notes that wait for the short pass', () => {
+  it.each([
+    ['pt-BR', 1, 'Os cards mostraram 1 nota no lugar errado desde a última revisão. Peça ao seu agente para rodar cerne dream --notes --due.'],
+    ['pt-BR', 7, 'Os cards mostraram 7 notas no lugar errado desde a última revisão. Peça ao seu agente para rodar cerne dream --notes --due.'],
+    ['en', 7, 'The cards showed 7 notes in the wrong place since the last review. Ask your agent to run cerne dream --notes --due.'],
+  ] as const)('are counted with the command, in %s, %d of them', async (lang, n, text) => {
+    vi.mocked(fetchDreamProposals).mockResolvedValue(queueOf([]))
+    vi.mocked(fetchDreamDue).mockResolvedValue(n)
+    open(lang)
+    expect((await screen.findByText('cerne dream --notes --due')).closest('p')).toHaveTextContent(text)
+  })
+
+  it.each([['none waits', async () => 0], ['the count was not read', async () => { throw new Error('HTTP 500') }]])('say nothing when %s', async (_, answer) => {
+    vi.mocked(fetchDreamProposals).mockResolvedValue(queueOf([]))
+    vi.mocked(fetchDreamDue).mockImplementation(answer)
+    open('pt-BR')
+    await screen.findByText(/Nada para decidir/)
+    await waitFor(() => expect(fetchDreamDue).toHaveBeenCalled())
+    await act(async () => {})
+    expect(screen.queryByText('cerne dream --notes --due')).toBeNull()
+    expect(screen.queryByText(/HTTP 500/)).toBeNull()
   })
 })

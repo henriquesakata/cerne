@@ -56,10 +56,7 @@ func renderDreamNote(n store.Note, text string, d dreamNoteData) string {
 	if c, ok := d.cards[n.ID]; ok {
 		fmt.Fprintf(&b, "Cards: %s\n", RedactSecrets(oneLine(c.Line())))
 	}
-	for _, line := range missLines(d.misses[n.ID].Missed, d.misses[n.ID].Relearned) {
-		b.WriteString(line + "\n")
-	}
-	for _, line := range d.place[n.ID] {
+	for _, line := range append(missLines(d.misses[n.ID].Missed, d.misses[n.ID].Relearned), d.place[n.ID]...) {
 		b.WriteString(line + "\n")
 	}
 	switch c := d.checks[n.ID]; {

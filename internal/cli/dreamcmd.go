@@ -39,7 +39,7 @@ const (
 func newDreamCmd() *cobra.Command {
 	var dir, from, cardsSince, lessons string
 	var days int
-	var yes, ingest, notes bool
+	var yes, ingest, notes, due bool
 	cmd := &cobra.Command{
 		Use:   "dream",
 		Short: "Look across the project's recent sessions for what repeats and propose changes to the notes (needs dream.enabled on)",
@@ -53,12 +53,18 @@ func newDreamCmd() *cobra.Command {
 			"runs 'cerne dream accept <n>'. It spends tokens, so the project owner turns it on (cerne settings set dream.enabled true --scope project).\n\n" +
 			"--notes cleans up the project's notes: it writes every active note, whole, with its use on this machine and the files that cite it, in as many .docs/dream/.pending/notes-<i>.md parts as they need, " +
 			"for the host agent to open the code and answer each into notes-<i>.json with the notes to retire, merge, shorten or move, the rules a test, a lint rule or a hook could check, and the texts that contradict each other (it also reads the instruction files and what each decision decides); 'cerne dream --notes --ingest' then checks every quoted proof and queues what holds. It reads no session.\n\n" +
+			"--notes --due is the short one, to run often: it reads only the active notes that, since a pass read them or their triggers or components changed, two cards or more called noise (and more than the ones they helped), or two cards or more missed or learned again. " +
+			"It takes the 15 with most signals, asks only where each should show up, in .docs/dream/.pending/due-1.md, answered into due-1.json, and 'cerne dream --notes --due --ingest' queues it by the same checks. Neither pass clears the other's files. " +
+			"'cerne next' says when dream.notes_due notes wait (default 5). Run the whole pass to retire, merge or shorten notes, or for many without a trigger.\n\n" +
 			"--lessons <component> writes the lessons page of a component: what tends to go wrong, what worked, what was tried and abandoned and what is not known yet, from the experience of its delivered cards and the reasons of its rejected ones (at least 20 cards with experience). It says how many cards and tokens first. Every line cites the cards that prove it, and one that cites a card it did not read is dropped. The page is one proposal and holds only once a person accepts it; then 'cerne search', 'cerne ask' and the Experiences screen bring it, and 'cerne show wiki:lessons/<component>' prints it. 'cerne dream pending' says when 10 cards were delivered since.\n\n" +
 			"In delegation, a pass run by an agent whose session has no open work opens one for its cost, and the --ingest that concludes it closes it; cerne ui shows what each pass cost and changed (Costs, Agent usage, Dashboard).",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			if due && !notes {
+				return errors.New("--due is of the pass over the notes: run 'cerne dream --notes --due'")
+			}
 			if notes {
-				return runDreamNotes(cmd, dir, ingest)
+				return runDreamNotes(cmd, dir, ingest, due)
 			}
 			if cmd.Flags().Changed("lessons") {
 				return runDreamLessons(cmd, dir, lessons, ingest, yes)
@@ -73,6 +79,7 @@ func newDreamCmd() *cobra.Command {
 	cmd.Flags().BoolVar(&yes, "yes", false, "send without asking for confirmation (model modes)")
 	cmd.Flags().BoolVar(&ingest, "ingest", false, "queue the agent's answer from "+dreamAnswerRel+" (delegation mode)")
 	cmd.Flags().BoolVar(&notes, "notes", false, "review the active notes instead of the sessions: propose to retire, merge, shorten or move them")
+	cmd.Flags().BoolVar(&due, "due", false, "with --notes, only the notes the cards showed in the wrong place since their last review, 15 at most: propose where each should show up")
 	cmd.Flags().StringVar(&from, "from", "", "with --ingest, read the answer from this file, or - for stdin")
 	for _, f := range []string{"days", "cards-since", "from", "yes"} {
 		cmd.MarkFlagsMutuallyExclusive("notes", f) // they shape the pass over the sessions

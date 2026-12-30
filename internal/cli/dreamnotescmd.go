@@ -32,53 +32,97 @@ func dreamNotesRel(part int, ext string) string {
 	return fmt.Sprintf(".docs/dream/.pending/notes-%d.%s", part, ext)
 }
 
+// dreamPassRel is dreamNotesRel, or the short pass's file (F-0801): its names
+// are its own, so neither pass clears the other's.
+func dreamPassRel(due bool) func(part int, ext string) string {
+	if !due {
+		return dreamNotesRel
+	}
+	return func(part int, ext string) string { return fmt.Sprintf(".docs/dream/.pending/due-%d.%s", part, ext) }
+}
+
+// dreamPassCommand is the command that runs the pass.
+func dreamPassCommand(due bool) string {
+	if due {
+		return "cerne dream --notes --due"
+	}
+	return "cerne dream --notes"
+}
+
 // dreamNotesDir holds the requests, the answers and the pass they belong to.
 func dreamNotesDir(projDir string) string {
 	return filepath.Join(projDir, filepath.FromSlash(path.Dir(dreamNotesRel(1, "md"))))
 }
 
+// dreamNotesRunIn reports whether the pass over the notes runs in this mode. A
+// CLI agent's mode is the detected default of who works with one: the request
+// goes to files all the same, and the agent at hand answers it.
+func dreamNotesRunIn(mode string) bool { return mode == llm.ModeDelegation || linksCLIAgent(mode) }
+
 // runDreamNotes is cerne dream --notes: it writes the request of the review of
-// the notes for the agent, or, with ingest, queues what it answered.
-func runDreamNotes(cmd *cobra.Command, dir string, ingest bool) error {
+// the notes for the agent, or, with ingest, queues what it answered. due is the
+// short one, over the notes in the wrong place (F-0801).
+func runDreamNotes(cmd *cobra.Command, dir string, ingest, due bool) error {
 	ctx, err := dreamProject(dir)
 	if err != nil {
 		return err
 	}
 	if ingest {
-		return ingestDreamNotes(cmd, ctx)
+		return ingestDreamNotes(cmd, ctx, due)
 	}
-	// A CLI agent's mode is the detected default of who works with one: the
-	// request goes to files all the same, and the agent at hand answers it.
-	if mode := llm.ResolveMode(ctx.cfg.LLM.Mode); mode != llm.ModeDelegation && !linksCLIAgent(mode) {
-		return fmt.Errorf("%w, and the mode %s sends the request to a model through an API: run 'cerne settings set llm.mode delegation --scope project', then ask your agent to run 'cerne dream --notes'", errDreamNotesMode, mode)
+	if mode := llm.ResolveMode(ctx.cfg.LLM.Mode); !dreamNotesRunIn(mode) {
+		return fmt.Errorf("%w, and the mode %s sends the request to a model through an API: run 'cerne settings set llm.mode delegation --scope project', then ask your agent to run '%s'", errDreamNotesMode, mode, dreamPassCommand(due))
+	}
+	out, cacheDir, focus := cmd.OutOrStdout(), filepath.Dir(ctx.repoDir), project.DreamFocus(ctx.projDir)
+	if due {
+		pass, request, waiting, err := app.BuildDreamNotesDue(ctx.repoDir, ctx.projDir, cacheDir, focus, dreamPassRel(true)(1, "json"), time.Now())
+		if err != nil {
+			return err
+		}
+		if len(pass.Hashes) == 0 {
+			fmt.Fprintln(out, "No note waits for a review of its place.")
+			return nil
+		}
+		what := fmt.Sprintf("%d note(s) the cards showed in the wrong place", len(pass.Hashes))
+		if waiting > 0 {
+			what += fmt.Sprintf(" (%d more wait for the next pass)", waiting)
+		}
+		return writeDreamNotes(cmd, ctx, pass, []string{request}, what)
 	}
 	instr, err := harness.ProjectInstructionFiles(ctx.projDir)
 	if err != nil {
 		return err
 	}
-	pass, parts, err := app.BuildDreamNotes(ctx.repoDir, ctx.projDir, filepath.Dir(ctx.repoDir), project.DreamFocus(ctx.projDir), dreamNotesRel, time.Now(), instr...)
+	pass, parts, err := app.BuildDreamNotes(ctx.repoDir, ctx.projDir, cacheDir, focus, dreamNotesRel, time.Now(), instr...)
 	if err != nil {
 		return err
 	}
-	out := cmd.OutOrStdout()
 	if len(parts) == 0 {
 		fmt.Fprintln(out, "No active notes to review.")
 		return nil
 	}
+	return writeDreamNotes(cmd, ctx, pass, parts, fmt.Sprintf("%d active note(s) in %d part(s)", len(pass.Hashes), len(parts)))
+}
+
+// writeDreamNotes writes the request of pass in the place of the one before it
+// and says what to do with it; what is what the pass reads, in words.
+func writeDreamNotes(cmd *cobra.Command, ctx projCtx, pass app.DreamNotesPass, parts []string, what string) error {
+	out, rel := cmd.OutOrStdout(), dreamPassRel(pass.Due)
 	pending := dreamNotesDir(ctx.projDir)
 	if err := os.MkdirAll(pending, 0o755); err != nil {
 		return err
 	}
-	prev, _ := app.LoadDreamNotesPass(pending) // none yet: nothing to reuse
+	prev, _ := app.LoadDreamNotesPass(pending, pass.Due) // none yet: nothing to reuse
 	// Only this pass's files: an earlier review's part would be read as an answer.
-	old, _ := filepath.Glob(filepath.Join(pending, "notes-*"))
+	prefix, _, _ := strings.Cut(path.Base(rel(1, "md")), "-")
+	old, _ := filepath.Glob(filepath.Join(pending, prefix+"-*"))
 	for _, f := range old {
 		if err := os.Remove(f); err != nil {
 			return err
 		}
 	}
 	for i, text := range parts {
-		if err := os.WriteFile(filepath.Join(ctx.projDir, filepath.FromSlash(dreamNotesRel(i+1, "md"))), []byte(text), 0o644); err != nil {
+		if err := os.WriteFile(filepath.Join(ctx.projDir, filepath.FromSlash(rel(i+1, "md"))), []byte(text), 0o644); err != nil {
 			return err
 		}
 	}
@@ -87,29 +131,26 @@ func runDreamNotes(cmd *cobra.Command, dir string, ingest bool) error {
 	if err := app.SaveDreamNotesPass(pending, pass); err != nil {
 		return err
 	}
-	fmt.Fprintf(out, "%d active note(s) in %d part(s), ~%d tokens to read (estimate: half of the characters).\n", len(pass.Hashes), len(parts), app.EstimateLinkTokens(parts))
+	fmt.Fprintf(out, "%s, ~%d tokens to read (estimate: half of the characters).\n", what, app.EstimateLinkTokens(parts))
 	for i := range parts {
-		fmt.Fprintf(out, "  answer %s into %s\n", dreamNotesRel(i+1, "md"), dreamNotesRel(i+1, "json"))
+		fmt.Fprintf(out, "  answer %s into %s\n", rel(i+1, "md"), rel(i+1, "json"))
 	}
-	fmt.Fprintln(out, "Answer every part, opening the code each note talks about (one subagent per part, when your harness has them), then run 'cerne dream --notes --ingest'.")
+	if pass.Due {
+		fmt.Fprintf(out, "Answer it, opening the code each note talks about, then run '%s --ingest'.\n", dreamPassCommand(true))
+	} else {
+		fmt.Fprintln(out, "Answer every part, opening the code each note talks about (one subagent per part, when your harness has them), then run 'cerne dream --notes --ingest'.")
+	}
 	if line != "" {
 		fmt.Fprintln(out, line) // last: a cut output keeps it for the bind hook
 	}
 	return nil
 }
 
-func ingestDreamNotes(cmd *cobra.Command, ctx projCtx) error {
-	out := cmd.OutOrStdout()
-	pass, err := app.LoadDreamNotesPass(dreamNotesDir(ctx.projDir))
-	if err != nil {
-		return fmt.Errorf("%w — run 'cerne dream --notes' first", err)
-	}
-	var raw []app.RawDreamNote
-	var missing []string
-	var unreadable []error
-	answered := 0
+// readDreamParts reads the answers of pass: the parts read, the ones with none
+// yet and the ones that are not an answer.
+func readDreamParts(ctx projCtx, pass app.DreamNotesPass) (raw []app.RawDreamNote, answered []int, missing []string, unreadable []error) {
 	for i := 1; i <= pass.Parts; i++ {
-		rel := dreamNotesRel(i, "json")
+		rel := dreamPassRel(pass.Due)(i, "json")
 		data, err := os.ReadFile(filepath.Join(ctx.projDir, filepath.FromSlash(rel)))
 		if errors.Is(err, fs.ErrNotExist) {
 			missing = append(missing, rel)
@@ -123,22 +164,32 @@ func ingestDreamNotes(cmd *cobra.Command, ctx projCtx) error {
 			unreadable = append(unreadable, fmt.Errorf("%s: %w", rel, err))
 			continue
 		}
-		answered++
+		answered = append(answered, i)
 		raw = append(raw, got...)
 	}
-	if answered == 0 {
+	return raw, answered, missing, unreadable
+}
+
+func ingestDreamNotes(cmd *cobra.Command, ctx projCtx, due bool) error {
+	out, run := cmd.OutOrStdout(), dreamPassCommand(due)
+	pass, err := app.LoadDreamNotesPass(dreamNotesDir(ctx.projDir), due)
+	if err != nil {
+		return fmt.Errorf("%w — run '%s' first", err, run)
+	}
+	raw, answered, missing, unreadable := readDreamParts(ctx, pass)
+	if len(answered) == 0 {
 		if len(unreadable) > 0 {
 			return errors.Join(unreadable...)
 		}
-		return fmt.Errorf("no part has an answer yet: answer %s into %s, then run 'cerne dream --notes --ingest'", dreamNotesRel(1, "md"), dreamNotesRel(1, "json"))
+		return fmt.Errorf("no part has an answer yet: answer %s into %s, then run '%s --ingest'", dreamPassRel(due)(1, "md"), dreamPassRel(due)(1, "json"), run)
 	}
 	got, err := app.IngestDreamNotes(ctx.repoDir, ctx.projDir, pass, answered, raw, delegatedRun(pass.DreamCarrier, pass.At.UTC().Format(time.RFC3339Nano)), time.Now())
 	if err != nil {
 		return err
 	}
-	fmt.Fprintf(out, "Queued %d proposal(s) from %d received, over %d of %d part(s).\n", len(got.Queued), got.Received, answered, pass.Parts)
+	fmt.Fprintf(out, "Queued %d proposal(s) from %d received, over %d of %d part(s).\n", len(got.Queued), got.Received, len(answered), pass.Parts)
 	if len(missing) > 0 {
-		fmt.Fprintf(out, "No answer for: %s. Answer it and run 'cerne dream --notes --ingest' again: what is queued already is not queued twice.\n", strings.Join(missing, ", "))
+		fmt.Fprintf(out, "No answer for: %s. Answer it and run '%s --ingest' again: what is queued already is not queued twice.\n", strings.Join(missing, ", "), run)
 	}
 	for _, err := range unreadable {
 		fmt.Fprintf(out, "Unreadable answer: %v\n", err)
