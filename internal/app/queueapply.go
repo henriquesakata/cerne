@@ -10,12 +10,64 @@ import (
 
 	"github.com/henriquesakata/cerne/internal/domain"
 	"github.com/henriquesakata/cerne/internal/gitback"
+	"github.com/henriquesakata/cerne/internal/oslock"
 	"github.com/henriquesakata/cerne/internal/store"
 )
 
-// applyQueue applies the requests waiting for the clone at repoDir.
+// queueApplyLock is the lock whose holder alone applies the queue.
+const queueApplyLock = "queue.lock"
+
+// queueHookBeforeRemove and queueHookBeforeRelease are tests' seams: between a
+// request's push and its removal, and between an owner's last request and its
+// release of the lock.
+var queueHookBeforeRemove, queueHookBeforeRelease func()
+
+// applyQueue is the queue's own process: it applies what waits for the clone at
+// repoDir unless another process is at it, and lists again after releasing the
+// lock, so a request that arrived while it was finishing does not wait for
+// another call.
 func applyQueue(repoDir string, now time.Time) error {
-	return applyPending(repoDir)
+	for {
+		n, err := waiting(repoDir)
+		if err != nil || n == 0 {
+			return err
+		}
+		if held, err := applyAsOwner(repoDir); held || err != nil {
+			return err
+		}
+	}
+}
+
+// applyAsOwner applies what waits if the queue's lock is free; held reports
+// that another process has it, and will list again when it is done.
+func applyAsOwner(repoDir string) (held bool, err error) {
+	lock, err := queueLock(repoDir, queueApplyLock)
+	if err != nil {
+		return false, err
+	}
+	defer lock.Close()
+	if err := oslock.TryLock(lock); errors.Is(err, oslock.ErrHeld) {
+		return true, nil
+	} else if err != nil {
+		return false, err
+	}
+	err = applyPending(repoDir)
+	if queueHookBeforeRelease != nil {
+		queueHookBeforeRelease()
+	}
+	return false, err
+}
+
+// waiting is how many requests are still to be applied.
+func waiting(repoDir string) (int, error) {
+	all, err := readQueue(repoDir)
+	n := 0
+	for _, r := range all {
+		if r.Aside == "" {
+			n++
+		}
+	}
+	return n, err
 }
 
 // applyPending applies the waiting requests in the order they arrived. One the
@@ -39,6 +91,9 @@ func applyPending(repoDir string) error {
 			err = saveRequest(r)
 		case err == nil:
 			applied = true
+			if queueHookBeforeRemove != nil {
+				queueHookBeforeRemove()
+			}
 			err = os.Remove(r.file)
 		}
 		if err != nil {
