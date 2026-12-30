@@ -208,7 +208,7 @@ func runPull(cmd *cobra.Command, dir, scope string, okfFlag, force, syncSkillsFl
 	if err != nil {
 		return err
 	}
-	if err := app.RebuildIndex(ctx.repoDir, dbPath, time.Now()); err != nil {
+	if err := app.PullIndex(ctx.repoDir, dbPath, now()); err != nil {
 		return err
 	}
 	nFeatures, nDecisions, nReferences, nNotes, nRunbooks := countManifest(manifest)
