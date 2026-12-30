@@ -64,7 +64,8 @@ func ValidateDraftBody(body string) error {
 // document is refused (F-0328 critic C8). A refused draft names the document
 // it would have overwritten and leaves the file untouched.
 func WriteStampedDraft(path, id, doc, body string) error {
-	if err := ValidateDraftBody(body); err != nil {
+	// A plan may be one line under its title (F-0803): the heading is enough.
+	if err := ValidateDraftBody(body); err != nil && !(doc == "plan" && hasHeading(body)) {
 		return fmt.Errorf("refusing to write %s: %w", path, err)
 	}
 	content, err := stampedDoc(id, doc, body, false)

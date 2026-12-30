@@ -32,7 +32,10 @@ func newPlanDraftCmd() *cobra.Command {
 		Long: "Drafts a feature's execution plan (with the spec already approved) using the configured " +
 			"provider. In delegation mode (default) it prints the assembled prompt for the host agent to " +
 			"write the plan; in byo-key and claude-cli modes it generates the text, writes it to " +
-			"content/features/<id>/plan.md and pushes.",
+			"content/features/<id>/plan.md and pushes.\n\n" +
+			"The plan has three optional sections (rules that apply here, traps and order) and holds only what the " +
+			"builder would not find alone. On a card that does not require one, write it only when there is a rule, " +
+			"a trap or an order to tell.",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return runPlanDraft(cmd, dir, args[0])
@@ -116,13 +119,11 @@ func readFeatureDoc(repoDir, id, file string) string {
 	return string(data)
 }
 
-// BuildPlanDraftPrompt assembles the English prompt instructing the LLM to write a
-// COMPLETE execution plan for a feature whose spec is already approved. It feeds
-// the feature id/title/module, the approved spec (as context to reference, not
-// repeat) and the current plan stub or draft, then requests the canonical
-// plantmpl.Sections in order plus the authoring rules: small ordered test-first
-// tasks, verification tied to a numbered spec criterion, exact commit messages,
-// the ambiguity marker, right-sizing, and a binary definition of done.
+// BuildPlanDraftPrompt assembles the English prompt instructing the LLM to write
+// the plan of a feature whose spec is approved: the three optional sections of
+// plantmpl (F-0803), only with what adds to the spec, or one line when nothing
+// does. It feeds the feature id/title/module, the spec (context to reference,
+// not repeat) and the current plan.
 // children, when non-empty, makes the prompt list the roster (id, title,
 // state) and ask for the canonical "Etapa N: ID (title)" execution map
 // (F-0213 criterion 3) — same stage = parallel, order/parallelism justified.
@@ -132,12 +133,12 @@ func BuildPlanDraftPrompt(l doclang.Lang, f store.Feature, specContent, currentC
 		module = "(no module)"
 	}
 	var b strings.Builder
-	b.WriteString("You are writing the EXECUTION PLAN of a software feature (the spec is already approved).\n\n")
+	b.WriteString("You are writing the PLAN of a software feature (the spec is already approved).\n\n")
 	b.WriteString("Feature:\n")
 	fmt.Fprintf(&b, "- id: %s\n", f.ID)
 	fmt.Fprintf(&b, "- title: %s\n", f.Title)
 	fmt.Fprintf(&b, "- module: %s\n\n", module)
-	b.WriteString("Approved spec (CONTEXT — reference it and satisfy its numbered criteria; do NOT repeat it):\n")
+	b.WriteString("Approved spec (CONTEXT — the builder reads it whole, so do NOT repeat it):\n")
 	b.WriteString("---\n")
 	b.WriteString(strings.TrimSpace(specContent))
 	b.WriteString("\n---\n\n")
@@ -145,26 +146,39 @@ func BuildPlanDraftPrompt(l doclang.Lang, f store.Feature, specContent, currentC
 	b.WriteString("---\n")
 	b.WriteString(strings.TrimSpace(currentContent))
 	b.WriteString("\n---\n\n")
-	if len(children) > 0 {
-		b.WriteString("This feature is an EPIC — it already has these tasks/children minted:\n")
-		for _, c := range children {
-			fmt.Fprintf(&b, "- %s (%s) — state: %s\n", c.ID, c.Title, c.State)
-		}
-		b.WriteString("In the " + heading(doclang.Plan, l, "Dependencies and order") + " section, include an execution map in the canonical format — one line " +
-			"per stage, children of the same stage are parallel (the words Etapa and paralelas are parsed, keep them exactly):\n")
-		b.WriteString("  Etapa 1: T-0001 (title)\n  Etapa 2 (paralelas): T-0002 (title) · T-0003 (title)\n")
-		b.WriteString("Justify the chosen order and parallelism.\n\n")
-	}
-	b.WriteString("Write a COMPLETE, executable plan, in Markdown, with exactly these sections in this order:\n")
-	writeSections(&b, doclang.Plan, l)
-	b.WriteString("\nAuthoring rules:\n")
-	b.WriteString("- Do not repeat the spec; reference it. The plan describes HOW to build.\n")
-	b.WriteString("- Break the work into small, ORDERED tasks; each task leaves the repository green. Per task: real files (create/edit/remove), test first (TDD), verification (command → expected output) citing the number of the spec criterion, and the exact Conventional Commit message. Never commit a red state: the failing test is written and run first, but the commit of a task holds the test and the code that makes it pass. Mark " + doclang.Examples(l).Parallel + " when a task is independent.\n")
-	b.WriteString("- Size by the work: a trivial change (<=3 files) fits in a single task; sections that do not apply become one line (\"N/A\"). Do not inflate the plan.\n")
-	b.WriteString("- Mark any uncertainty with the ambiguity marker instead of guessing.\n")
-	b.WriteString("- " + heading(doclang.Plan, l, "Definition of done") + " is a binary checklist (met/unmet marks of the language note) with file:line evidence: each spec criterion with an implementation and a test that proves it.\n\n")
+	writePlanRoster(&b, l, children)
+	writePlanRules(&b, l, f.Title)
 	b.WriteString("Use the title, module and spec above as context. Do not include frontmatter (cerne stamps the cerne_id). ")
 	b.WriteString(app.DraftOutputContract + "\n")
 	b.WriteString(doclang.Directive(l))
 	return b.String()
+}
+
+// writePlanRoster lists an epic's children and asks for their execution map.
+func writePlanRoster(b *strings.Builder, l doclang.Lang, children []store.Feature) {
+	if len(children) == 0 {
+		return
+	}
+	b.WriteString("This feature is an EPIC — it already has these tasks/children minted:\n")
+	for _, c := range children {
+		fmt.Fprintf(b, "- %s (%s) — state: %s\n", c.ID, c.Title, c.State)
+	}
+	b.WriteString("In the " + heading(doclang.Plan, l, "Order") + " section, include an execution map in the canonical format — one line " +
+		"per stage, children of the same stage are parallel (the agent that runs the epic follows it; keep the words Etapa and paralelas exactly):\n")
+	b.WriteString("  Etapa 1: T-0001 (title)\n  Etapa 2 (paralelas): T-0002 (title) · T-0003 (title)\n")
+	b.WriteString("Justify the chosen order and parallelism.\n\n")
+}
+
+// writePlanRules asks for the sections and says what earns a place in them.
+func writePlanRules(b *strings.Builder, l doclang.Lang, title string) {
+	b.WriteString("Write only what the builder needs to know and would not find alone in the spec, the code, CLAUDE.md or its own profile. " +
+		"The sections, in this order; delete each one that has nothing to add:\n")
+	writeSections(b, doclang.Plan, l)
+	b.WriteString("\nAuthoring rules:\n")
+	b.WriteString("- " + heading(doclang.Plan, l, "Rules that apply here") + ": one line per rule, with what to do and the note's number (N-NNNN). Look the notes up ('cerne note tags', 'cerne note list --component <topic>'); leave out a rule CLAUDE.md or the builder's profile already states.\n")
+	b.WriteString("- " + heading(doclang.Plan, l, "Traps") + ": edge cases, guard tests that will complain, steps that cannot be undone, where to stop and ask.\n")
+	b.WriteString("- " + heading(doclang.Plan, l, "Order") + ": only when the order changes the result, as in a migration or an external dependency.\n")
+	b.WriteString("- Do not write a task list, files, tests, commit messages, a strategy, a definition of done, a link to the spec, a branch or a bar. Aim for 2 KB at most.\n")
+	b.WriteString("- Mark any uncertainty with the ambiguity marker instead of guessing.\n")
+	b.WriteString("- With nothing to add, the whole plan is two lines: \"# " + title + "\" and one sentence saying there is nothing to add to the spec, in the document language.\n\n")
 }
