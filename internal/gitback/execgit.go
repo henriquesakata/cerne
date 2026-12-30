@@ -241,6 +241,9 @@ func newGitCmd(ctx context.Context, workdir string, args ...string) *exec.Cmd {
 		// depending on which backend ran. Turning it off is what makes the two
 		// byte-identical.
 		"-c", "core.autocrlf=false",
+		// A link or a copy made from outside moves a file's ctime, and git
+		// would then read the whole clone again on the next reset (F-0805).
+		"-c", "core.trustctime=false",
 	}, args...)...)
 	cmd.Dir = workdir
 	cmd.Env = append(ScrubbedEnv(),
