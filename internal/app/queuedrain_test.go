@@ -11,6 +11,7 @@ import (
 
 	"github.com/henriquesakata/cerne/internal/domain"
 	"github.com/henriquesakata/cerne/internal/gitback"
+	"github.com/henriquesakata/cerne/internal/oslock"
 	"github.com/henriquesakata/cerne/internal/store"
 )
 
@@ -288,5 +289,43 @@ func TestHoldQueueKeepsWhatImportWrites(t *testing.T) {
 	release()
 	if _, texts := originState(t, origin); !slices.Equal(texts, []string{"before import", "during import"}) || len(mustReadQueue(t, repoDir)) != 0 {
 		t.Fatalf("log = %q, want the late request applied on release", texts)
+	}
+}
+
+// F-0806 crit. 10, 11: a request held by a failure that will not pass has a way
+// out: the refusal of the held write names it, and it can be dropped while no
+// one is applying it.
+func TestDropARequestThatHoldsTheQueue(t *testing.T) {
+	repoDir, projDir, origin := queueWork(t)
+	mustEnqueueLog(t, repoDir, projDir, "stuck")
+	mustEnqueueLog(t, repoDir, projDir, "behind it")
+	r := mustReadQueue(t, repoDir)[0]
+	r.Branch = "elsewhere" // the clone is on main, for good
+	if err := saveRequest(r); err != nil {
+		t.Fatal(err)
+	}
+	_, err := AppendWorkLog(repoDir, projDir, "W-0001", "", "spot", 0, logNow)
+	for _, want := range []string{r.Code, "work log on W-0001", "'cerne queue'", "'cerne queue drop " + r.Code + "'"} {
+		if err == nil || !strings.Contains(err.Error(), want) {
+			t.Fatalf("err = %v, want it to hold %q", err, want)
+		}
+	}
+	lock, lerr := queueLock(repoDir, queueApplyLock)
+	if lerr != nil {
+		t.Fatal(lerr)
+	}
+	if err := oslock.Lock(lock); err != nil {
+		t.Fatal(err)
+	}
+	if err := dropQueued(repoDir, r.Code); !errors.Is(err, errQueueBusy) {
+		t.Fatalf("drop while being applied = %v", err)
+	}
+	_ = lock.Close()
+	if err := dropQueued(repoDir, r.Code); err != nil {
+		t.Fatal(err)
+	}
+	// The drop owned the queue: what was behind goes in without another call.
+	if _, texts := originState(t, origin); !slices.Equal(texts, []string{"behind it"}) || len(mustReadQueue(t, repoDir)) != 0 {
+		t.Fatalf("log = %q", texts)
 	}
 }

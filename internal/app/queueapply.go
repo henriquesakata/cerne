@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"maps"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/henriquesakata/cerne/internal/domain"
@@ -112,7 +113,7 @@ func applyPending(repoDir string, now time.Time) error {
 		}
 		if err != nil {
 			markFailed(repoDir, now)
-			return err
+			return &heldError{r.Code, r.what(), err}
 		}
 	}
 	_ = os.Remove(failMark(repoDir))
@@ -242,4 +243,17 @@ func (r queued) appendEvent(repoDir string, ev domain.Event) error {
 	maps.Copy(p, ev.Payload)
 	ev.Payload = p
 	return store.AppendStampedEvent(repoDir, ev)
+}
+
+// what says in a few words what r writes.
+func (r queued) what() string {
+	switch r.Kind {
+	case queuedLog:
+		return "work log on " + r.Work
+	case queuedFeedback:
+		return "note feedback on " + r.Card
+	case queuedSkip:
+		return "learnings skip of " + strings.Join(r.IDs, ", ")
+	}
+	return "unknown request"
 }

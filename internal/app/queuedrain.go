@@ -21,6 +21,7 @@ var (
 	errNotSetAside = errors.New("the queued request is not set aside")
 	// errQueuedUnreadable refuses a retry of a file that does not open.
 	errQueuedUnreadable = errors.New("the queued request cannot be read; it can only be dropped")
+	errQueueBusy        = errors.New("the queue is being applied now; try again in a moment")
 )
 
 // drainQueue applies what waits for the clone at repoDir before a write on the
@@ -36,8 +37,24 @@ func drainQueue(repoDir string) error {
 // heldWrite is the refusal of a write the queue, that failed with err, holds.
 func heldWrite(repoDir string, err error) error {
 	n, _ := waiting(repoDir)
-	return fmt.Errorf("%w (%d queued): %w", errQueueWaiting, n, err)
+	var held *heldError
+	if errors.As(err, &held) {
+		return fmt.Errorf("%w ('cerne queue' lists them; 'cerne queue drop %s' discards the one that holds them; %d queued): %w",
+			errQueueWaiting, held.code, n, err)
+	}
+	return fmt.Errorf("%w ('cerne queue' lists them; %d queued): %w", errQueueWaiting, n, err)
 }
+
+// heldError is the failure of the request that holds the queue.
+type heldError struct {
+	code, what string
+	err        error
+}
+
+func (e *heldError) Error() string {
+	return "request " + e.code + " (" + e.what + "): " + e.err.Error()
+}
+func (e *heldError) Unwrap() error { return e.err }
 
 // HoldQueue applies what waits and keeps the queue's lock until release, for a
 // write that changes the clone outside the clone's lock and commits all of it
@@ -89,40 +106,65 @@ func markFailed(repoDir string, now time.Time) {
 	}
 }
 
-// setAside is the request code, which must be set aside.
-func setAside(repoDir, code string) (queued, error) {
+// queuedByCode is the request code.
+func queuedByCode(repoDir, code string) (queued, error) {
 	all, err := readQueue(repoDir)
 	if err != nil {
 		return queued{}, err
 	}
 	i := slices.IndexFunc(all, func(r queued) bool { return r.Code == code })
-	switch {
-	case i < 0:
+	if i < 0 {
 		return queued{}, fmt.Errorf("%w: %s", errNoQueued, code)
-	case all[i].Aside == "":
-		return queued{}, fmt.Errorf("%w: %s", errNotSetAside, code)
 	}
 	return all[i], nil
 }
 
 // retryQueued puts a set aside request back in its place in the queue.
 func retryQueued(repoDir, code string) error {
-	r, err := setAside(repoDir, code)
-	if err != nil {
+	r, err := queuedByCode(repoDir, code)
+	switch {
+	case err != nil:
 		return err
-	}
-	if r.Kind == "" {
+	case r.Aside == "":
+		return fmt.Errorf("%w: %s", errNotSetAside, code)
+	case r.Kind == "":
 		return fmt.Errorf("%w: %s", errQueuedUnreadable, code)
 	}
 	r.Aside = ""
 	return saveRequest(r)
 }
 
-// dropQueued discards a set aside request.
+// dropQueued discards a request, waiting or set aside, while no one applies the
+// queue. It owns the queue meanwhile, so it lists it again afterwards.
 func dropQueued(repoDir, code string) error {
-	r, err := setAside(repoDir, code)
+	if err := removeQueued(repoDir, code); err != nil {
+		return err
+	}
+	// The drop stands whatever becomes of the ones behind it.
+	_ = applyQueue(repoDir, time.Now())
+	return nil
+}
+
+// removeQueued is dropQueued under the queue's lock.
+func removeQueued(repoDir, code string) error {
+	r, err := queuedByCode(repoDir, code)
 	if err != nil {
 		return err
 	}
-	return os.Remove(r.file)
+	lock, err := queueLock(repoDir, queueApplyLock)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = lock.Close() }()
+	if err := oslock.TryLock(lock); errors.Is(err, oslock.ErrHeld) {
+		return fmt.Errorf("%w: %s", errQueueBusy, code)
+	} else if err != nil {
+		return err
+	}
+	// The failed try the drop answers no longer holds back the next one.
+	_ = os.Remove(failMark(repoDir))
+	if err := os.Remove(r.file); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	return nil
 }
