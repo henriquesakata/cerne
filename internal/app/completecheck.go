@@ -93,7 +93,7 @@ func completeFindings(repoDir, projDir string, f store.Feature, ref string, rewr
 // resultProblems is the part of completeProblems that reads the result
 // document, not the code.
 func resultProblems(repoDir, projDir string, f store.Feature, rewritten bool, marked []int) ([]error, error) {
-	docs, err := FeatureDocSet(repoDir, f.ID)
+	docs, err := FeatureDocSet(repoDir, projDir, f.ID)
 	if err != nil {
 		return nil, err
 	}
@@ -176,13 +176,35 @@ func checkResultQuestions(repoDir string, f store.Feature) error {
 }
 
 // checkStartDocs is the document gate of every action but the complete, whose
-// own is one item of completeProblems.
-func checkStartDocs(repoDir string, f store.Feature, action domain.Action) error {
-	docs, err := FeatureDocSet(repoDir, f.ID)
+// own is one item of completeProblems. waivedByKey says a start passes with no
+// plan because of [gates] plan, which its event records (F-0797).
+func checkStartDocs(repoDir, projDir string, f store.Feature, action domain.Action) (waivedByKey bool, err error) {
+	docs, err := FeatureDocSet(repoDir, projDir, f.ID)
 	if err != nil || action == domain.ActionComplete {
-		return err
+		return false, err
 	}
-	return checkActionDocs(f, action, docs)
+	waivedByKey = action == domain.ActionStart && !docs.HasPlan && docs.PlanWaived && !lint.LightCard(repoDir, f.ID)
+	return waivedByKey, checkActionDocs(f, action, docs)
+}
+
+// markSkipped adds to a transition's event what the card crossed without, so it
+// stays auditable after .cernerc flips back: the Gauntlet on an approve or a
+// complete (F-0364), the plan on a start (F-0797). A task or a bug never owes
+// a plan, so the key skipped nothing of theirs.
+func markSkipped(payload map[string]string, id string, action domain.Action, gauntletOn, planWaived bool) map[string]string {
+	add := func(key, value string) {
+		if payload == nil {
+			payload = map[string]string{}
+		}
+		payload[key] = value
+	}
+	if !gauntletOn && (action == domain.ActionApprove || action == domain.ActionComplete) {
+		add("gauntlet", "off")
+	}
+	if planWaived && domain.NeedsPlan(id, false) {
+		add(lint.StartPlanKey, lint.StartPlanWaived)
+	}
+	return payload
 }
 
 // checkCompletion is the complete's gate: every problem in one refusal. A

@@ -818,6 +818,9 @@ describe('FeaturePage plan tab of a card that needs no plan (F-0779)', () => {
     ['light feature', 'F-0221', 'approved', true, notRequired],
     ['standard feature', 'F-0221', 'approved', false, empty],
     ['concluded light feature', 'F-0221', 'done', true, frozen],
+    // F-0797 crit. 6: the server says it too for a standard card freed by
+    // gates.plan, before and after its start.
+    ['standard feature freed by gates.plan', 'F-0221', 'in_development', true, notRequired],
   ] as const)('%s without a plan', async (_, id, state, waived, text) => {
     const base = detail(state)
     payload = {

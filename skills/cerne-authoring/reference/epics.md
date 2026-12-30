@@ -1,6 +1,6 @@
 ## Epics (large work, decomposed)
 
-An **epic is just a feature that has children** — the role is inferred from the parent link, there is no separate entity, so the epic gets the full feature lifecycle/spec/plan/result for free. Use one when a body of work is too large for a single spec and naturally splits into sub-features.
+An **epic is just a feature that has children** — the role is inferred from the parent link, there is no separate entity, so the epic gets the full feature lifecycle/spec/plan/result for free. Use one when a body of work is too large for a single spec and naturally splits into sub-features. An epic always needs a plan before its start, whatever its level and `gates.plan`.
 
 - Create a child under an epic: `cerne feature new "<title>" --file spec.md --parent F-NNNN`, one complete card at a time (`--context` is only a quick capture: write the spec in the same turn).
 - Link, move, or detach an existing feature later: `cerne feature reparent F-NNNN F-MMMM` (or `--clear`).

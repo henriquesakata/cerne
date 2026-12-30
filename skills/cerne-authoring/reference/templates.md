@@ -33,6 +33,8 @@ Instead of hunting markers by hand across `.docs/`, work the queue directly: `ce
 
 cerne scaffolds `plan.md` from a canonical template when you **approve** a feature (the same one `cerne plan draft` asks the model to fill) — the execution counterpart of the spec. A plan is the bridge from an approved spec to code: it says **how** to build, never re-stating **what** (link the spec, don't repeat it — context is finite). **Right-size it:** a trivial change is a single task, and sections that don't apply collapse to one line — don't inflate a small plan with ceremony. Sections, **in order**:
 
+The approve scaffolds none for a card that needs no plan: a light feature, or a standard one under `gates.plan = advanced`.
+
 1. **Strategy** (pt-BR: Estratégia) — the approach in 2-3 sentences and how the work is sliced (single MR or N phases) and why. Point at the spec; don't duplicate it.
 2. **Task sequence** (pt-BR: Sequência de tarefas) — small, **ordered** tasks, each leaving the repo green. Per task: real file paths (create/edit/delete), **test first** (TDD) then the minimal implementation, a **verification** command (→ expected output) **citing the spec criterion number** it satisfies, and the exact Conventional commit message. Mark `[parallel]` (pt-BR: `[paralela]`) when a task is independent.
 3. **Dependencies and order** (pt-BR: Dependências e ordem) — what unblocks what (the real order, not just a list), which tasks are parallel-safe, and external dependencies (other cases, services, migrations).

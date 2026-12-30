@@ -93,7 +93,7 @@ internal/app/runbookrun.go - RecordRunStep 100
 internal/app/runbookrun.go - StartRun 87
 internal/app/skilllog.go - SkillUsage 69
 internal/app/synonyms.go - synonymPairs 63
-internal/app/transition.go - transitionFeature 566
+internal/app/transition.go - transitionFeature 559
 internal/app/usage.go - Usage 69
 internal/app/work.go - startWorkTx 122
 internal/app/workcosts.go - WorkCosts 83

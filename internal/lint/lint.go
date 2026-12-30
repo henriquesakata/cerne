@@ -1879,6 +1879,10 @@ func Untagged(facets, components []string) bool {
 // a missing file and an untouched stub are reported the same way.
 func gateFindings(repoDir string, features []store.Feature) ([]Finding, error) {
 	var findings []Finding
+	waived, err := startsWithoutPlan(repoDir)
+	if err != nil {
+		return nil, err
+	}
 	for _, f := range features {
 		var required []string
 		switch f.State {
@@ -1891,7 +1895,7 @@ func gateFindings(repoDir string, features []store.Feature) ([]Finding, error) {
 		default:
 			continue
 		}
-		if domain.CheckGate(f.ID, domain.ActionStart, domain.DocSet{Light: LightCard(repoDir, f.ID)}) == nil {
+		if domain.CheckGate(f.ID, domain.ActionStart, domain.DocSet{PlanWaived: waived[f.ID] || LightCard(repoDir, f.ID)}) == nil {
 			required = removeDoc(required, "plan.md")
 		}
 		for _, doc := range required {

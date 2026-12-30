@@ -423,7 +423,7 @@ func TestStartTaskAcceptsInheritedBar(t *testing.T) {
 			if !strings.Contains(string(res), line+" -->") {
 				t.Errorf("result scaffold lacks the spec's bar line %q:\n%s", line, res)
 			}
-			if docs, _ := FeatureDocSet(repoDir, "T-0001"); docs.HasResult {
+			if docs, _ := FeatureDocSet(repoDir, "", "T-0001"); docs.HasResult {
 				t.Error("the bar note made the scaffold read as a written result")
 			}
 		})

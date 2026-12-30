@@ -62,7 +62,7 @@ func TestCreateFeature(t *testing.T) {
 	}
 
 	// The spec stub must not count as real content (approve gate still blocks).
-	ds, err := FeatureDocSet(repoDir, "F-0001")
+	ds, err := FeatureDocSet(repoDir, "", "F-0001")
 	if err != nil {
 		t.Fatalf("FeatureDocSet: %v", err)
 	}
@@ -113,7 +113,7 @@ func TestCreateFeatureWithSpec(t *testing.T) {
 		t.Fatalf("spec.md = %q, want stamped body %q", data, want)
 	}
 
-	ds, err := FeatureDocSet(repoDir, f.ID)
+	ds, err := FeatureDocSet(repoDir, "", f.ID)
 	if err != nil {
 		t.Fatalf("FeatureDocSet: %v", err)
 	}
@@ -130,7 +130,7 @@ func TestCreateFeatureWithSpecEmptyBodyScaffoldsStub(t *testing.T) {
 	if err != nil {
 		t.Fatalf("CreateFeatureWithSpec: %v", err)
 	}
-	ds, err := FeatureDocSet(repoDir, f.ID)
+	ds, err := FeatureDocSet(repoDir, "", f.ID)
 	if err != nil {
 		t.Fatalf("FeatureDocSet: %v", err)
 	}
@@ -574,7 +574,7 @@ func TestSaveFeatureDoc(t *testing.T) {
 		t.Fatalf("spec not written: %v / %q", err, string(data))
 	}
 	// A real spec now counts for the approve gate.
-	ds, err := FeatureDocSet(repoDir, "F-0001")
+	ds, err := FeatureDocSet(repoDir, "", "F-0001")
 	if err != nil {
 		t.Fatalf("FeatureDocSet: %v", err)
 	}
