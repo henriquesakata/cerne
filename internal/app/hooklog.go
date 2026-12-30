@@ -51,14 +51,21 @@ type HookRecord struct {
 	Bytes   int        `json:"bytes"`
 	Parts   *HookParts `json:"parts,omitempty"`
 	Notes   []string   `json:"notes,omitempty"`
+	// Millis is how long the process had run when it handed the text over, or
+	// when it ended with none (F-0805); absent on a line written before.
+	Millis int `json:"ms,omitempty"`
 }
 
-// RecordHook appends one line for a hook that handed the agent text. It writes
-// nothing for an empty text and swallows every error: the log never changes
+// slowHookMillis is from how long a run that handed over nothing is kept.
+const slowHookMillis = 1000
+
+// RecordHook appends one line for a hook that handed the agent text, or one
+// that took 1 s or more and handed over none (F-0805), which is no delivery.
+// It writes nothing for any other empty text and swallows every error: the log never changes
 // what the hook answers (N-0021).
 // ponytail: the file grows without bound, like calllog.ndjson; rotate if it ever matters.
 func RecordHook(cacheDir string, rec HookRecord) {
-	if rec.Bytes <= 0 || rec.Hook == "" {
+	if rec.Hook == "" || rec.Bytes <= 0 && rec.Millis < slowHookMillis {
 		return
 	}
 	rec.TS = rec.TS.UTC()
@@ -143,7 +150,7 @@ func HookUsage(cacheDir string, since time.Time) HookStats {
 	raw, _ := os.ReadFile(filepath.Join(cacheDir, hookLogFile))
 	for _, l := range bytes.Split(raw, []byte("\n")) {
 		var r HookRecord
-		if json.Unmarshal(l, &r) != nil || r.TS.IsZero() {
+		if json.Unmarshal(l, &r) != nil || r.TS.IsZero() || r.Bytes <= 0 { // an empty run is no delivery
 			continue
 		}
 		if st.LogSince == nil {

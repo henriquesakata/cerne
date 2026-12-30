@@ -58,7 +58,7 @@ func CerneUseOf(cacheDir, repoDir, id string) (*cost.CerneUse, error) {
 	}
 	for _, l := range hookLines {
 		var h HookRecord
-		if json.Unmarshal(l, &h) == nil && !h.TS.IsZero() && h.Session != "" {
+		if json.Unmarshal(l, &h) == nil && !h.TS.IsZero() && h.Session != "" && h.Bytes > 0 { // an empty run is no delivery
 			hooks = append(hooks, h)
 			lines[h.Session] = append(lines[h.Session], h.TS)
 		}

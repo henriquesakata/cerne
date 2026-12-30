@@ -101,10 +101,14 @@ func Execute(root *cobra.Command, args []string) error {
 	root.SetArgs(args)
 	written := countOutput(root)
 	start := callClock()
+	hookRun.start, hookRun.logged = start, false
+	defer func() { hookRun.start = time.Time{} }()
 	meter := telemetry.StartMeter()
 	cmd, err := root.ExecuteC()
 	measures := meter.Stop()
-	recordCall(cmd, err, args, callClock().Sub(start), written.Load(), &measures)
+	took := callClock().Sub(start)
+	recordCall(cmd, err, args, took, written.Load(), &measures)
+	recordSlowHook(cmd, args, took)
 	return err
 }
 
