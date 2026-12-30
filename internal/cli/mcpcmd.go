@@ -17,6 +17,7 @@ import (
 	"github.com/henriquesakata/cerne/internal/gitback"
 	"github.com/henriquesakata/cerne/internal/mcp"
 	"github.com/henriquesakata/cerne/internal/project"
+	"github.com/henriquesakata/cerne/internal/telemetry"
 	"github.com/henriquesakata/cerne/internal/version"
 )
 
@@ -180,13 +181,15 @@ func jsonExec(projDir string, readOnly bool) mcp.Exec {
 		}
 		root.SetArgs(args)
 		start := callClock()
+		meter := telemetry.StartMeter()
 		cmd, err := root.ExecuteContextC(mcpContext(readOnly))
+		measures := meter.Stop()
 		took, res, refused := callClock().Sub(start), out.Bytes(), error(nil)
 		if err != nil {
 			res, refused = nil, mcpRefusal(err)
 		}
 		// a read-only server records nothing (F-0530 crit. 8)
-		recordCall(cmd, err, args, took, responseSize(res, refused))
+		recordCall(cmd, err, args, took, responseSize(res, refused), &measures)
 		return res, refused
 	}
 }

@@ -8,6 +8,8 @@ import (
 	"path/filepath"
 	"sort"
 	"time"
+
+	"github.com/henriquesakata/cerne/internal/telemetry"
 )
 
 // callLogFile is an append-only ndjson at the cache root, like
@@ -57,6 +59,10 @@ type CallRecord struct {
 	// Background is a call of a process nobody waited on as their own work
 	// (project.BackgroundEnv): it is in no card's time or size.
 	Background bool `json:"bg,omitempty"`
+	// Version is the cerne that ran the call; Measures where its time went
+	// (F-0805), absent when nothing was measured.
+	Version  string              `json:"version,omitempty"`
+	Measures *telemetry.Measures `json:"measures,omitempty"`
 }
 
 // failed is a call that went wrong: a findings exit ran and answered, so it is
@@ -68,6 +74,9 @@ func (c CallRecord) failed() bool { return !c.OK && c.Class != CallFindings }
 // ponytail: the file grows without bound, like querylog.ndjson; rotate if it ever matters.
 func RecordCall(cacheDir string, rec CallRecord) {
 	rec.TS = rec.TS.UTC()
+	if ranUntilStopped(rec) { // its waits are other people's requests (F-0805)
+		rec.Measures = nil
+	}
 	line, err := json.Marshal(rec)
 	if err != nil {
 		return

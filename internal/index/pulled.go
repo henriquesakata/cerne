@@ -8,6 +8,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/henriquesakata/cerne/internal/telemetry"
 )
 
 // RebuiltAt is when the index at dbPath was last built whole; ok false when it
@@ -30,6 +32,7 @@ func RebuiltAt(dbPath string) (time.Time, bool) {
 // of the clone at repoDir, works included, told by their file names: no entity
 // is read (F-0805).
 func SameEntities(repoDir, dbPath string) bool {
+	defer telemetry.IndexWork(false)()
 	want, err := entityFiles(repoDir)
 	if err != nil {
 		return false

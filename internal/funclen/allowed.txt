@@ -146,7 +146,7 @@ internal/cli/notecmd.go - runNoteSupersede 83
 internal/cli/noteharvest.go - newNoteHarvestCmd 119
 internal/cli/prelint.go - stagedLintRoot 64
 internal/cli/pullcmd.go - reapplyUnsent 83
-internal/cli/pullcmd.go - runPull 224
+internal/cli/pullcmd.go - runPull 205
 internal/cli/pushcmd.go - collectChangedDocs 109
 internal/cli/pushcmd.go - runPush 199
 internal/cli/referencecmd.go - runReferenceList 76
@@ -214,8 +214,8 @@ internal/hooks/hooks.go - mergeSettings 383
 internal/importer/importer.go - assignEntity 75
 internal/importer/importer.go - scanCases 73
 internal/importer/superpowers.go - collectSuperpowers 101
-internal/index/index.go - Rebuild 64
-internal/index/index.go - Update 90
+internal/index/index.go - Rebuild 61
+internal/index/index.go - Update 87
 internal/index/index.go - collectRows 101
 internal/index/index.go - collectRowsFor 101
 internal/index/prompttitles.go - PromptTitles 114
