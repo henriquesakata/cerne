@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"bytes"
 	"errors"
 	"os"
 	"path/filepath"
@@ -152,5 +153,44 @@ func TestQueueProcess(t *testing.T) {
 	}
 	if !slices.Contains(c.Env, project.BackgroundEnv+"=1") {
 		t.Fatal("not marked as background")
+	}
+}
+
+// F-0806 crit. 10: any call that finds a request waiting opens the process,
+// unless a try failed within the last minute; the process itself opens none.
+func TestNextCallOpensTheQueue(t *testing.T) {
+	projDir, origin, repoDir := queueProject(t)
+	calls := holdQueueProcess(t, nil)
+	run := func(args ...string) (opened int, out string) {
+		t.Helper()
+		before := *calls
+		root := Root()
+		var buf bytes.Buffer
+		root.SetOut(&buf)
+		root.SetErr(&buf)
+		_ = Execute(root, append(args, "--dir", projDir))
+		return *calls - before, buf.String()
+	}
+	if n, _ := run("work", "current"); n != 0 {
+		t.Fatalf("opened %d with an empty queue", n)
+	}
+	if n, _ := run("work", "log", "W-0001", "x"); n != 1 {
+		t.Fatalf("the write itself opened %d, want one", n)
+	}
+	if n, _ := run("work", "current"); n != 1 {
+		t.Fatalf("the next call opened %d", n)
+	}
+	if n, out := run("hook", "session-rules"); n != 1 || strings.Contains(out, "queue") {
+		t.Fatalf("a hook opened %d and printed %q", n, out)
+	}
+	if err := os.Rename(origin, origin+".down"); err != nil {
+		t.Fatal(err)
+	}
+	if n, _ := run("queue", "apply"); n != 0 {
+		t.Fatalf("the queue's process opened %d", n)
+	}
+	// that try failed, so the next call waits a minute
+	if n, _ := run("work", "current"); n != 0 || len(waitingIn(t, repoDir)) != 1 {
+		t.Fatalf("opened %d right after a failed try", n)
 	}
 }

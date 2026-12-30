@@ -4,12 +4,14 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"time"
 
 	"github.com/spf13/cobra"
 
 	"github.com/henriquesakata/cerne/internal/app"
+	"github.com/henriquesakata/cerne/internal/project"
 )
 
 // The write queue of F-0806 as the commands see it: 'work log', 'note
@@ -34,6 +36,7 @@ func queueWrite(cmd *cobra.Command, dir, what string, enqueue func(projCtx) (str
 	if err != nil {
 		return false, nil
 	}
+	queueOpened = true
 	if err := startQueue(ctx.projDir, ctx.repoDir); err != nil {
 		// Already stored: the queue is applied, the request never written twice.
 		if err := app.ApplyNow(ctx.repoDir, code); err != nil {
@@ -101,4 +104,34 @@ var startQueue = func(projDir, repoDir string) error {
 // queueProcess is the detached child that applies the queue.
 func queueProcess(exe, projDir string, log *os.File) *exec.Cmd {
 	return detached(exe, projDir, log, "queue", "apply", "--dir", projDir)
+}
+
+// queueOpened says this command already asked for the queue's process.
+var queueOpened bool
+
+// openQueue starts the queue's process after a call that finds requests
+// waiting (F-0806 crit. 10). It prints nothing and never fails a call (N-0021);
+// with an empty queue it costs one directory listing.
+func openQueue(cmd *cobra.Command, args []string) {
+	defer func() { _ = recover() }()
+	opened := queueOpened
+	queueOpened = false
+	if opened || cmd == nil || strings.HasSuffix(cmd.CommandPath(), " queue apply") {
+		return
+	}
+	cacheDir := callCacheDir(cmd, args)
+	if cacheDir == "" {
+		return
+	}
+	repoDir := filepath.Join(cacheDir, "repo")
+	if !app.QueueDue(repoDir, time.Now()) {
+		return
+	}
+	start, ok := dirArg(cmd, args)
+	if !ok {
+		start = "."
+	}
+	if _, projDir, err := project.LoadConfig(start); err == nil {
+		_ = startQueue(projDir, repoDir)
+	}
 }
