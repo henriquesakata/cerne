@@ -31,18 +31,26 @@ Instead of hunting markers by hand across `.docs/`, work the queue directly: `ce
 
 ## Plan structure (the template cerne scaffolds)
 
-cerne scaffolds `plan.md` from a canonical template when you **approve** a feature (the same one `cerne plan draft` asks the model to fill) — the execution counterpart of the spec. A plan is the bridge from an approved spec to code: it says **how** to build, never re-stating **what** (link the spec, don't repeat it — context is finite). **Right-size it:** a trivial change is a single task, and sections that don't apply collapse to one line — don't inflate a small plan with ceremony. Sections, **in order**:
+cerne scaffolds `plan.md` from a canonical template when you **approve** a feature (the same one `cerne plan draft` asks the model to fill). A plan holds only what the builder needs and would **not find alone** in the spec, the code, `CLAUDE.md` or its own profile: never re-state the spec. Three **optional** sections, in order:
 
-The approve scaffolds none for a card that needs no plan: a light feature, or a standard one under `gates.plan = advanced`.
+1. **Rules that apply here** (pt-BR: Regras que valem aqui) — one line per rule: what to do and the note's number (N-NNNN). Leave out a rule `CLAUDE.md` or the builder's profile already states. Look the notes up with `cerne note tags` and `cerne note list --component <topic>`.
+2. **Traps** (pt-BR: Armadilhas) — edge cases, guard tests that will complain, steps that cannot be undone once committed, where to stop and ask.
+3. **Order** (pt-BR: Ordem) — when the order changes the result, as in a migration or an external dependency. An epic's execution map (`Etapa N: ID (título)`) goes here.
 
-1. **Strategy** (pt-BR: Estratégia) — the approach in 2-3 sentences and how the work is sliced (single MR or N phases) and why. Point at the spec; don't duplicate it.
-2. **Task sequence** (pt-BR: Sequência de tarefas) — small, **ordered** tasks, each leaving the repo green. Per task: real file paths (create/edit/delete), **test first** (TDD) then the minimal implementation, a **verification** command (→ expected output) **citing the spec criterion number** it satisfies, and the exact Conventional commit message. Mark `[parallel]` (pt-BR: `[paralela]`) when a task is independent.
-3. **Dependencies and order** (pt-BR: Dependências e ordem) — what unblocks what (the real order, not just a list), which tasks are parallel-safe, and external dependencies (other cases, services, migrations).
-4. **Risks and rollback** (pt-BR: Riscos e rollback) — per risk: how to detect + how to mitigate; and how to revert (each committed task is a return point) — flag destructive or irreversible steps.
-5. **Constraints for the agent** (pt-BR: Restrições para o agente) — execution guardrails: what **not** to touch, decisions already settled in the spec to respect, and where to **pause** for human review. Literal instructions — the agent follows them to the letter.
-6. **Definition of done** (pt-BR: Definição de pronto) — a **binary** checklist (each item MET/UNMET with `file:line` evidence, not "looks done"): every spec criterion has both an implementation and a test that proves it, tracked by number; full suite green; result.md written. It is the `cerne feature complete` gate.
+Delete a section that has nothing to add. With nothing to add at all, the whole plan can be **one line** saying so, and that line is enough for `cerne feature start` where a plan is required. Write no task list, files, tests or commit messages, no strategy, no definition of done, no link to the spec and no bar. Aim for 2 KB at most. Leave `[CLARIFY: specific question]` (pt-BR: `[ESCLARECER: pergunta específica]`) for what you do not know, and resolve every marker before `cerne feature start`.
 
-**Ordering is deliberate, not cosmetic.** Strategy and Task sequence sit at the top and Definition of done at the end (pt-BR: Estratégia, Sequência de tarefas, Definição de pronto), so the most decision-bearing, executable content and the exit gate land where long-context models attend best (primacy/recency). **Mark ambiguity, don't guess** — leave `[CLARIFY: specific question]` (pt-BR: `[ESCLARECER: pergunta específica]`) and resolve every marker before `cerne feature start`. The evidence behind this structure (context engineering / lost-in-the-middle, plan-and-solve decomposition, spec-driven plan→tasks, agentic-coding best practices) is registered in the backend as external references.
+**Which card needs a plan.** The approve scaffolds none for a card that needs no plan.
+
+| Card | Plan |
+|---|---|
+| Epic (`E-`), and a standard or advanced feature with children | Required: the order of the children is nowhere else |
+| Advanced feature | Required, even as the one line |
+| Standard feature | The project chooses in `gates.plan`; under `advanced`, write one if there is something to tell |
+| Light feature, with or without children | Not required |
+| Bug (`B-`) | Not required |
+| Task (`T-`) | Not required: it has its own spec, and the order comes from the epic's plan |
+
+A feature with no readable level needs a plan. A card that needs none uses a written plan like any other; write it (`cerne plan draft F-NNNN`) only when there is a rule, a trap or an order to tell. In development, `cerne context` shows the whole spec and then the plan.
 
 ## Result structure (the template cerne scaffolds)
 
