@@ -18,7 +18,7 @@ const EscapeWindow = window
 // The process panel's rule (F-0321): constants, not config, until a real
 // project asks to calibrate them.
 const (
-	minSample = 8                   // deliveries per side before any verdict
+	MinSample = 8                   // deliveries per side before any verdict
 	window    = 28 * 24 * time.Hour // each side of a marker, and the escaped-defect horizon
 	resamples = 2000                // bootstrap draws per cost interval
 	// Multiplicity (C2): the cost test keeps its 5% per tail (crit. 10). The
@@ -233,7 +233,7 @@ func ComputeProcess(samples []ProcessSample, markers []Marker, now time.Time) Pr
 		return strings.Compare(a.ID, b.ID)
 	})
 	priced := perModel(sampled(ss))
-	r := ProcessReport{Weeks: weeks(ss, priced), OldSum: !priced, Markers: make([]MarkerReport, 0, len(ms)), MinSample: minSample, GuardLevel: guardLevel}
+	r := ProcessReport{Weeks: weeks(ss, priced), OldSum: !priced, Markers: make([]MarkerReport, 0, len(ms)), MinSample: MinSample, GuardLevel: guardLevel}
 	r.Rework = computeRework(ss, now)
 	all := side(ss, time.Time{}, time.Time{}, "", false, false, now)
 	r.ExcludedNoCost, r.ExcludedEpic, r.ExcludedNoGauntlet = all.ExcludedNoCost, all.ExcludedEpic, all.ExcludedNoGauntlet
@@ -370,7 +370,7 @@ func judge(m *MarkerReport, before, after []ProcessSample, now time.Time) {
 		// A side cut by the neighbouring marker is closed: it can never fill
 		// up, so the reason says no verdict is possible instead of asking to
 		// wait (C3). Markers are never merged — crit. 7 cuts, it does not join.
-		if s.side.N < minSample && s.side.CutBy != "" {
+		if s.side.N < MinSample && s.side.CutBy != "" {
 			m.Verdict, m.Code, m.CutSide = inconclusive, "window_cut", s.name
 			m.Reason = fmt.Sprintf("%s window cut at %s: %s → %s UTC (%s, n=%d) — this marker cannot get a verdict",
 				s.name, s.side.CutBy, s.side.From.UTC().Format("2006-01-02 15:04"), s.side.To.UTC().Format("2006-01-02 15:04"),
@@ -378,9 +378,9 @@ func judge(m *MarkerReport, before, after []ProcessSample, now time.Time) {
 			return
 		}
 	}
-	if b.N < minSample || a.N < minSample {
+	if b.N < MinSample || a.N < MinSample {
 		m.Verdict, m.Code = inconclusive, "small_sample"
-		m.Reason = fmt.Sprintf("small sample (n=%d before, n=%d after; %d per side needed)", b.N, a.N, minSample)
+		m.Reason = fmt.Sprintf("small sample (n=%d before, n=%d after; %d per side needed)", b.N, a.N, MinSample)
 		return
 	}
 	m.CostRatioCI = bootstrapCI(costs(before, !m.OldSum), costs(after, !m.OldSum), func(b, a []float64) float64 { return Median(a) / Median(b) })
@@ -413,7 +413,7 @@ func judge(m *MarkerReport, before, after []ProcessSample, now time.Time) {
 		notes = append(notes, text)
 		return guardOK, ci
 	}
-	if rb, ra := returns(before), returns(after); len(rb) < minSample || len(ra) < minSample {
+	if rb, ra := returns(before), returns(after); len(rb) < MinSample || len(ra) < MinSample {
 		m.Returned = inconclusive
 		notes = append(notes, fmt.Sprintf("returned guard inconclusive (n=%d before, n=%d after with a Gauntlet)", len(rb), len(ra)))
 	} else {

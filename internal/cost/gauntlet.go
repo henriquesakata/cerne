@@ -53,11 +53,12 @@ type costPoint struct {
 }
 
 // medianSample is the sample over ps: the medians only with enough of them.
-// The priced cards are the sample once they are enough; before that, every card
-// is, by the flat weights — the two sums never share a median (F-0776).
+// The priced cards alone are the sample once there are stats.MinSample of them;
+// before that every card is, by the flat weights, so no older card is dropped
+// for a few new ones — and the two sums never share a median (F-0776).
 func medianSample(ps []costPoint) GauntletSample {
 	priced := slices.DeleteFunc(slices.Clone(ps), func(p costPoint) bool { return !p.priced })
-	old := len(priced) < MinGauntletSample && len(priced) < len(ps)
+	old := len(priced) < stats.MinSample && len(priced) < len(ps)
 	if !old {
 		ps = priced
 	}
@@ -87,7 +88,7 @@ func gauntletPoint(a share, pricer *Pricer) (costPoint, bool) {
 	}
 	p := costPoint{oldTokens: OldWeighted(critic.add(judge))}
 	p.oldShare = p.oldTokens / total
-	if pricer.Covers(critic, a.ByRoleModel["critic"]) && pricer.Covers(judge, a.ByRoleModel["judge"]) {
+	if pricer.Covers(a.Counters, a.ByModel) && pricer.Covers(critic, a.ByRoleModel["critic"]) && pricer.Covers(judge, a.ByRoleModel["judge"]) {
 		p.tokens = pricer.Sum(critic, a.ByRoleModel["critic"]) + pricer.Sum(judge, a.ByRoleModel["judge"])
 		p.share, p.priced = p.tokens/pricer.Sum(a.Counters, a.ByModel), true
 	}

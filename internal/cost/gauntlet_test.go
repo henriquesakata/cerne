@@ -214,7 +214,23 @@ func TestGauntletSampleNeverMixesTheTwoSums(t *testing.T) {
 	if got := medianSample([]costPoint{old, newer, newer}); !got.OldSum || got.MedianTokens != 20 || got.Features != 3 {
 		t.Errorf("two priced of three = %+v", got)
 	}
-	if got := medianSample([]costPoint{old, newer, newer, newer}); got.OldSum || got.MedianTokens != 100 || got.Features != 3 {
-		t.Errorf("three priced = %+v", got)
+	// F-0776 crit. 6: the priced cards alone are the sample only with min_sample
+	// (8) of them; before that no older card is dropped.
+	few := []costPoint{newer, newer, newer}
+	many := []costPoint{newer, newer, newer, newer, newer, newer, newer}
+	for range 97 {
+		few, many = append(few, old), append(many, old)
+	}
+	if got := medianSample(few); !got.OldSum || got.Features != 100 {
+		t.Errorf("three priced of a hundred = %+v", got)
+	}
+	if got := medianSample(many); !got.OldSum || got.Features != 104 {
+		t.Errorf("seven priced = %+v", got)
+	}
+	if got := medianSample(append(many, newer)); got.OldSum || got.MedianTokens != 100 || got.Features != 8 {
+		t.Errorf("eight priced = %+v", got)
+	}
+	if got := medianSample([]costPoint{newer, newer, newer}); got.OldSum || got.MedianTokens != 100 {
+		t.Errorf("all priced = %+v", got)
 	}
 }
