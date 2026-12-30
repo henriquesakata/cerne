@@ -92,7 +92,7 @@ var AgentWriteTools = []string{"Bash(cerne:*)"}
 //
 // It is the FIRST layer, not the only one: these rules match by prefix, and a
 // prefix rule is brittle (a flag before the verb, command chaining, spacing).
-// agentRun puts two stamps on every command the agent runs: under
+// agentRun stamps every command the agent runs: under
 // DenyLifecycleEnv the binary refuses every lifecycle verb (B-0040), and under
 // CERNE_ACTOR=agent app.CheckHumanGate refuses approve, accept and the revert
 // of a done card, so the lifecycle survives a harness rule that fails to match.
@@ -195,17 +195,20 @@ func execRun(ctx context.Context, dir, name string, args []string, stdin string)
 	return execRunEnv(ctx, dir, name, args, stdin, env)
 }
 
-// agentRun is the runner of the agentic provider (F-0260): same exec, plus two
+// agentRun is the runner of the agentic provider (F-0260): same exec, plus three
 // stamps the child inherits. CERNE_ACTOR=agent attributes every cerne command
 // the agent runs to an agent in the event log, and app.CheckHumanGate keeps
 // refusing approve/accept from it — the human gates (F-0131) are untouched by
 // the agent gaining write tools. DenyLifecycleEnv makes the binary refuse every
-// lifecycle verb (B-0040). os.Environ() comes first, then the context extras
+// lifecycle verb (B-0040). CERNE_NO_AGENT_HOOKS turns cerne's own session hooks
+// off: the one at the end of a turn asks for a work item, and the agent's reply
+// to it took the place of the proposal (B-0187); the project's other hooks stay
+// (B-0008). os.Environ() comes first, then the context extras
 // (claudeNoTitleEnv, F-0505), and the stamps last, so they win over an inherited
 // value or an extra (exec keeps the last of a duplicated key).
 func agentRun(ctx context.Context, dir, name string, args []string, stdin string) (string, string, error) {
 	extra, _ := ctx.Value(envKey{}).([]string)
-	env := append(append(os.Environ(), extra...), "CERNE_ACTOR=agent", DenyLifecycleEnv+"=1")
+	env := append(append(os.Environ(), extra...), "CERNE_ACTOR=agent", DenyLifecycleEnv+"=1", "CERNE_NO_AGENT_HOOKS=1")
 	env = project.Backgrounded(env)
 	return execRunEnv(ctx, dir, name, args, stdin, env)
 }

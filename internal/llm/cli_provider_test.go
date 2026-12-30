@@ -530,11 +530,13 @@ func TestAgentRunStampsActor(t *testing.T) {
 	if os.Getenv("GO_WANT_ACTOR_CHILD") == "1" {
 		fmt.Println("ACTOR:" + os.Getenv("CERNE_ACTOR"))
 		fmt.Println("DENY:" + os.Getenv(DenyLifecycleEnv))
+		fmt.Println("HOOKSOFF:" + os.Getenv("CERNE_NO_AGENT_HOOKS"))
 		os.Exit(0)
 	}
 	t.Setenv("GO_WANT_ACTOR_CHILD", "1")
 	t.Setenv("CERNE_ACTOR", "")
 	t.Setenv(DenyLifecycleEnv, "")
+	t.Setenv("CERNE_NO_AGENT_HOOKS", "")
 	out, _, err := agentRun(context.Background(), "", os.Args[0],
 		[]string{"-test.run=TestAgentRunStampsActor$"}, "")
 	if err != nil {
@@ -544,8 +546,14 @@ func TestAgentRunStampsActor(t *testing.T) {
 		t.Fatalf("child CERNE_ACTOR from %q, want the agent stamp", out)
 	}
 	// B-0040: the stamp the binary refuses every lifecycle verb under.
+	// B-0187 crit. 3: it stays with the hooks off.
 	if !strings.Contains(out, "DENY:1") {
 		t.Fatalf("child %s from %q, want 1", DenyLifecycleEnv, out)
+	}
+	// B-0187 crit. 1: a turn-end hook of cerne inside the chat makes the agent
+	// answer again, and that second answer replaces the proposal.
+	if !strings.Contains(out, "HOOKSOFF:1") {
+		t.Fatalf("child CERNE_NO_AGENT_HOOKS from %q, want 1", out)
 	}
 }
 

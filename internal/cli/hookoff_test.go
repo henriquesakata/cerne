@@ -91,7 +91,8 @@ func TestRuntimeHooksSilentWhenOff(t *testing.T) {
 }
 
 // TestRuntimeHooksIgnoreEmptySwitch (F-0360 crit. 3 at the CLI): an empty
-// CERNE_NO_AGENT_HOOKS leaves the gate on.
+// CERNE_NO_AGENT_HOOKS leaves the gate on. B-0187 crit. 4: so does a
+// session outside the chat, which nothing stamps.
 func TestRuntimeHooksIgnoreEmptySwitch(t *testing.T) {
 	projDir, _, _ := setupProject(t)
 	enableWorkGate(t, projDir)
