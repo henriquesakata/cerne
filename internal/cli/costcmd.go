@@ -891,7 +891,8 @@ func stampedCostLine(r cost.Report, p *cost.Pricer) string {
 		line += " (" + strings.Join(roleShares(r, p), ", ") + ")"
 	}
 	if len(r.WithoutWeights) > 0 {
-		line += "; flat weights for " + strings.Join(r.WithoutWeights, ", ") + ", no price in the model catalog"
+		// A second line: the first keeps its shape for whatever reads it.
+		line += "\nflat weights for " + strings.Join(r.WithoutWeights, ", ") + ": no weights in the model catalog"
 	}
 	return line
 }
@@ -928,7 +929,7 @@ func renderWeights(out io.Writer, weights []models.ModelWeights) {
 	for _, w := range weights {
 		note := ""
 		if w.Old {
-			note = "  (flat weights: no price in the model catalog)"
+			note = "  (flat weights: no weights in the model catalog)"
 		}
 		fmt.Fprintf(out, "  weights of %s: %s%s\n", w.Model, w.Weights, note)
 	}

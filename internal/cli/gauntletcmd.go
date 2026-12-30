@@ -770,7 +770,7 @@ func newGauntletUsageCmd() *cobra.Command {
 			for _, r := range rows {
 				note := ""
 				if old := flatModels(r.Weights); len(old) > 0 {
-					note = " (flat weights for " + strings.Join(old, ", ") + ": no price in the model catalog)"
+					note = " (flat weights for " + strings.Join(old, ", ") + ": no weights in the model catalog)"
 				}
 				fmt.Fprintf(w, "%s  weighted=%s input=%d cache_write=%d cache_read=%d output=%d%s\n", r.Path, gauntlet.FormatWeighted(r.Weighted, doclang.EN), r.Input, r.CacheCreation, r.CacheRead, r.Output, note)
 			}

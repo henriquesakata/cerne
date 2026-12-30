@@ -126,8 +126,12 @@ func (p *Pricer) Weights() []models.ModelWeights {
 // Price weighs the report's total, own and children alike for an epic.
 func (r *Report) Price(p *Pricer) {
 	r.Weighted = p.Sum(r.Counters, r.ByModel)
-	if r.Children != nil && r.Total != nil {
-		r.Weighted += p.Sum(r.Children.Counters, r.Children.ByModel)
+	if r.Total != nil {
+		var children map[string]Counters
+		if r.Children != nil {
+			children = r.Children.ByModel
+		}
+		r.Weighted += p.Sum(r.Total.sub(r.Counters), children)
 	}
 	r.Weights, r.WithoutWeights = p.Weights(), p.Unpriced()
 }

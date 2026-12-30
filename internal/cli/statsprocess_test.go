@@ -103,6 +103,8 @@ func TestStatsProcessJSONGolden(t *testing.T) {
 }
 
 const processGolden = `{
+  "model_weights": [],
+  "old_sum": true,
   "rework": {
     "n": 0,
     "excluded_no_cycle": 3,
@@ -175,6 +177,7 @@ const processGolden = `{
       "verdict": "inconclusivo",
       "code": "small_sample",
       "reason": "small sample (n=0 before, n=2 after; 8 per side needed)",
+      "old_sum": true,
       "guarded": false
     }
   ],
