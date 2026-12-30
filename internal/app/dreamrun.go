@@ -14,7 +14,7 @@ import (
 // the pass until it is collected.
 type DreamCarrier struct {
 	Work   string `json:"work,omitempty"`   // a work, or the card the session is bound to
-	Shared bool   `json:"shared,omitempty"` // the pass did not open it: never closed
+	Shared bool   `json:"shared,omitempty"` // the pass did not open it, so it does not close it
 }
 
 // CarryDreamPass picks what carries the cost of the pass an agent's session is

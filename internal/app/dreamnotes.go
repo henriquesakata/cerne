@@ -43,6 +43,8 @@ type DreamNotesPass struct {
 	PartNotes [][]string `json:"part_notes,omitempty"`
 	// Due: the short pass, over the notes in the wrong place alone (F-0801).
 	Due bool `json:"due,omitempty"`
+	// Collected: every part was, so the pass has no more cost to come.
+	Collected bool `json:"collected,omitempty"`
 }
 
 // read is the notes of the answered parts, in order. A pass an older cerne

@@ -124,6 +124,35 @@ func TestDreamNotesDue_InTheMiddleOfAWholePass(t *testing.T) {
 	}
 }
 
+// F-0801 crit. 11: both passes on the work the first one opened: whichever is
+// collected first leaves it open, and the other closes it with the cost of both.
+func TestDreamNotesDue_OneWorkForBothPasses(t *testing.T) {
+	for _, shortFirst := range []bool{true, false} {
+		projDir, repoDir, cacheDir := dreamWorkProject(t, "Alpha body.")
+		noisyNotes(t, projDir, repoDir, "N-0001")
+		dreamRun1(t, projDir, "--notes")
+		id := allWorks(t, repoDir)[0].ID
+		if err := app.BindSession(cacheDir, dreamSess, id); err != nil {
+			t.Fatal(err)
+		}
+		dreamRun1(t, projDir, "--notes", "--due")
+		writeDreamNotesAnswer(t, projDir, "1", "[]")
+		writePending(t, projDir, "due-1.json", "[]")
+		first, second := []string{"--notes", "--ingest"}, []string{"--notes", "--due", "--ingest"}
+		if shortFirst {
+			first, second = second, first
+		}
+		out := dreamRun1(t, projDir, first...)
+		if works := allWorks(t, repoDir); len(works) != 1 || works[0].State != domain.WorkActive {
+			t.Errorf("shortFirst=%v: works = %+v; want the one work, still active\n%s", shortFirst, works, out)
+		}
+		out = dreamRun1(t, projDir, second...)
+		if w := allWorks(t, repoDir)[0]; w.State != domain.WorkDone || w.Cost == nil {
+			t.Errorf("shortFirst=%v: work = %+v; want it done with its cost\n%s", shortFirst, w, out)
+		}
+	}
+}
+
 // F-0801 crit. 13: cerne next says how many wait once they are enough, only
 // with the dreaming on and in a mode where the pass runs.
 func TestNext_SaysNotesWaitForAReview(t *testing.T) {

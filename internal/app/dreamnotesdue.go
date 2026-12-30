@@ -67,6 +67,7 @@ func notesReviewed(events []domain.Event, notes []store.Note) map[string]time.Ti
 			if !told { // an older cerne: only the event before it says
 				before, told = comps[e.EntityID]
 			}
+			// Not told at all: taken as a change, so a note that just moved is not read again.
 			if !told || before != e.Payload["components"] {
 				seen(e.EntityID, e.At)
 			}

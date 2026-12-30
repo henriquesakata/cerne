@@ -209,8 +209,30 @@ func ingestDreamNotes(cmd *cobra.Command, ctx projCtx, due bool) error {
 	}
 	printDreamLeftOut(out, got.LeftOut, got.LeftOutTotal)
 	if len(missing)+len(unreadable) == 0 {
-		closeDreamWork(cmd, ctx, pass.DreamCarrier)
+		return finishDreamNotes(cmd, ctx, pass)
 	}
+	return nil
+}
+
+// finishDreamNotes closes the work of a pass collected whole, unless the other
+// pass over the notes is on it and still to be collected: that one closes it
+// then, and the cost of both is on it (F-0801).
+func finishDreamNotes(cmd *cobra.Command, ctx projCtx, pass app.DreamNotesPass) error {
+	dir := dreamNotesDir(ctx.projDir)
+	pass.Collected = true
+	if err := app.SaveDreamNotesPass(dir, pass); err != nil {
+		return err
+	}
+	other, err := app.LoadDreamNotesPass(dir, !pass.Due)
+	if err != nil || pass.Work == "" || pass.Shared || other.Work != pass.Work || other.Collected {
+		closeDreamWork(cmd, ctx, pass.DreamCarrier)
+		return nil
+	}
+	other.Shared = false
+	if err := app.SaveDreamNotesPass(dir, other); err != nil {
+		return err
+	}
+	fmt.Fprintf(cmd.OutOrStdout(), "%s stays open: it carries another pass too, and '%s --ingest' closes it.\n", pass.Work, dreamPassCommand(!pass.Due))
 	return nil
 }
 
