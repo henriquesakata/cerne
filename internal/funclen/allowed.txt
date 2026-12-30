@@ -226,7 +226,7 @@ internal/lint/componenttags.go - componentTagFindings 62
 internal/lint/criteriontest.go - criterionFindings 80
 internal/lint/drift.go - DriftFindings 71
 internal/lint/lint.go - buildNeedles 100
-internal/lint/lint.go - incompleteDocFindings 74
+internal/lint/lint.go - incompleteDocFindings 71
 internal/lint/lint.go - orphanFindings 78
 internal/lint/lint.go - parentFindings 73
 internal/lint/lint.go - scannedDocs 89

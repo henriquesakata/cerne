@@ -9,8 +9,10 @@ import (
 	"testing"
 
 	"github.com/henriquesakata/cerne/internal/cost"
+	"github.com/henriquesakata/cerne/internal/doclang"
 	"github.com/henriquesakata/cerne/internal/domain"
 	"github.com/henriquesakata/cerne/internal/gitback"
+	"github.com/henriquesakata/cerne/internal/plantmpl"
 	"github.com/henriquesakata/cerne/internal/store"
 )
 
@@ -427,5 +429,33 @@ func TestDraftCheckOldDraftOverAnApprovedAmend(t *testing.T) {
 	}
 	if got := strings.Count(msg, "\n- "); got != 4 {
 		t.Errorf("lost lines = %d, want 4:\n%s", got, msg)
+	}
+}
+
+// F-0803 crit. 4: an unfilled plan.md of either model, in either language, with
+// or without children, holds nothing anybody wrote.
+func TestStubLinesOfOldAndNewEmptyPlan(t *testing.T) {
+	b := newDraftBackend(t, domain.StateApproved)
+	if err := store.SaveFeature(b.repoDir, store.Feature{ID: "T-0002", Title: "Child", State: domain.StateCandidate, Parent: "F-0001"}); err != nil {
+		t.Fatal(err)
+	}
+	f, err := store.LoadFeature(b.repoDir, "F-0001")
+	if err != nil {
+		t.Fatal(err)
+	}
+	isStub := stubLines(b.repoDir, f, "plan")
+	for _, l := range []doclang.Lang{doclang.PT, doclang.EN} {
+		for _, children := range [][]plantmpl.EpicChild{nil, {{ID: "T-0002", Title: "Child"}}} {
+			for _, stub := range []string{
+				plantmpl.StubForEpicIn(l, f.Title, children),
+				plantmpl.LegacyStubForEpicIn(l, f.Title, children),
+			} {
+				for line := range strings.SplitSeq(stub, "\n") {
+					if !isStub(line) {
+						t.Errorf("%s (%d children): template line counts as text: %q", l, len(children), line)
+					}
+				}
+			}
+		}
 	}
 }
