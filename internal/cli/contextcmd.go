@@ -29,11 +29,11 @@ func newContextCmd() *cobra.Command {
 			"and its neighbourhood in six rings — (a) what its documents and its " +
 			"epic's link by [[id]] or what informs them; (b) active notes whose edit: trigger or cited file matches a " +
 			"path its spec or plan cites; (c) active notes sharing a component, the least used first, without the ones only for their subject nor, with or without a plan, the ones with an edit: or bash: condition, which come when the file is edited or the command runs, unless one helped a delivered card that got it by that component: all are counted at the close, with the command that lists them; (d) up to five " +
-			"active notes the search index ranks for its title and problem; (e) the glossary notes whose term or forbidden word its title, spec or plan uses, listed after (a) and cut after (d), (c) and (b); (f) up to ten notes that hold in every card, listed first and never cut. The active notes and decisions of ring " +
+			"active notes, first the ones that served the delivered cards most like it by title and problem, each naming that card, then the ones the search index ranks for its title and problem; (e) the glossary notes whose term or forbidden word its title, spec or plan uses, listed after (a) and cut after (d), (c) and (b); (f) up to ten notes that hold in every card, listed first and never cut. The active notes and decisions of ring " +
 			"(a), which the author linked, come with their body and errata; every other item is an id, a title and a one-line " +
 			"gist — read a body with 'cerne show <id>'. " +
 			"Up to three delivered cards like it follow as precedents (rework, critic passes, Gauntlet rounds, cerne failures, " +
-			"notes the learnings triage kept), read from the backend; the budget never cuts them. " +
+			"notes the learnings triage kept); the budget never cuts them. " +
 			"A note of rings (b) and (c) that delivered cards answered noise for (the siblings of an open epic, or the " +
 			"cards that got it in the same context in the last 30 days, from this machine's log) is left out and named in " +
 			"a Left out line; --all lists it. In ring (c) what already helped in that component comes first and what was " +

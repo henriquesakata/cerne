@@ -34,8 +34,9 @@ import (
 //	    not the ones only for their subject (F-0748) nor the ones an edit or a
 //	    command brings, unless they helped a delivered card there (F-0799):
 //	    those are counted on demand;
-//	(d) up to five active notes the search index ranks for its title and the
-//	    first paragraph of its problem;
+//	(d) up to five active notes: the ones that served the delivered cards most
+//	    like it (F-0800), then the ones the search index ranks for its title and
+//	    the first paragraph of its problem;
 //	(e) the active glossary notes whose term or forbidden word its title, spec
 //	    or plan uses as a whole word (F-0550) — no body; not in TaskIndex;
 //	(f) up to alwaysMax active notes that hold in every card (F-0748).
