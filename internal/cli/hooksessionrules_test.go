@@ -21,9 +21,18 @@ func TestHookSessionRules(t *testing.T) {
 	}
 	markKnowledge(t, projDir)
 	out, err = execCerne(t, "hook", "session-rules")
-	want := hooks.SessionRules(true, doclang.EN, true) + "\n\n" + guide.Names(Root()) + "\n"
+	want := hooks.KnowledgeRules(doclang.EN) + "\n\n" + guide.Names(Root()) + "\n"
 	if err != nil || out != want {
 		t.Fatalf("knowledge project: err = %v\n got: %q\nwant: %q", err, out, want)
+	}
+	// F-0809 crit. 4
+	if len(out) > 4200 {
+		t.Errorf("the knowledge block is %d bytes, the ceiling is 4200", len(out))
+	}
+	// F-0809 crit. 1, 6: every agent gets the same text, from the mark alone.
+	ctxOut, err := execCerneStdin(t, hookJSON(t, "s", projDir, "", nil, nil), "hook", "session-context")
+	if err != nil || !strings.HasPrefix(contextEnvelope(t, ctxOut).HookSpecificOutput.AdditionalContext, hooks.KnowledgeRules(doclang.EN)+"\n\n") {
+		t.Errorf("session-context does not open with the knowledge rules: %v\n%s", err, ctxOut)
 	}
 	t.Setenv("CLAUDE_PROJECT_DIR", t.TempDir())
 	if out, err := execCerne(t, "hook", "session-rules"); err != nil || out != "" {
@@ -46,15 +55,16 @@ func TestHookSessionContext_KnowledgeRules(t *testing.T) {
 			t.Errorf("knowledge session context carries %q", gone)
 		}
 	}
-	for _, want := range []string{"KNOWLEDGE", "cerne note new", "NON-feature", "DUPLICATE GUARD"} {
+	for _, want := range []string{"WHO DECIDES", "cerne note new", "NON-feature", "DUPLICATE GUARD"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("knowledge session context lacks %q\n%s", want, out)
 		}
 	}
 }
 
-// F-0589 crit. 7: features.enabled off gives the knowledge session rules even
-// with project.knowledge off, on both session-start paths.
+// F-0589 crit. 7: features.enabled off gives the rules without the feature flow
+// even with project.knowledge off, on both session-start paths.
+// F-0809 crit. 5: they are not the rules of a knowledge project.
 func TestSessionRulesWhenFeatureFlowOff(t *testing.T) {
 	projDir, _, _ := setupProjectIn(t, "en")
 	t.Setenv("CLAUDE_PROJECT_DIR", projDir)
@@ -88,21 +98,21 @@ func TestSessionStartCarriesTheCommandNames(t *testing.T) {
 		}
 		return contextEnvelope(t, out).HookSpecificOutput.AdditionalContext
 	}
-	check := func(mode string, gauntlet, knowledge bool) {
+	check := func(mode, rules string) {
 		t.Helper()
-		want := hooks.SessionRules(gauntlet, doclang.EN, knowledge) + "\n\n" + names + "\n\nACTIVE WORK RIGHT NOW"
+		want := rules + "\n\n" + names + "\n\nACTIVE WORK RIGHT NOW"
 		if got := context(); !strings.Contains(got, want) {
 			t.Errorf("%s: names not right after the rules:\n%s", mode, got)
 		}
 	}
-	check("full", true, false)
+	check("full", hooks.SessionRules(true, doclang.EN, false))
 	setGauntlet(t, projDir, "off")
-	check("light", false, false)
+	check("light", hooks.SessionRules(false, doclang.EN, false))
 	setGauntlet(t, projDir, "")
 	markKnowledge(t, projDir)
-	check("knowledge", true, true)
+	check("knowledge", hooks.KnowledgeRules(doclang.EN))
 	out, err := execCerne(t, "hook", "session-rules")
-	if want := hooks.SessionRules(true, doclang.EN, true) + "\n\n" + names + "\n"; err != nil || out != want {
+	if want := hooks.KnowledgeRules(doclang.EN) + "\n\n" + names + "\n"; err != nil || out != want {
 		t.Errorf("session-rules: err = %v\n got: %q\nwant: %q", err, out, want)
 	}
 }

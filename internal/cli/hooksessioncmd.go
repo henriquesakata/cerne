@@ -181,6 +181,16 @@ func newHookLangRulesCmd() *cobra.Command {
 	}
 }
 
+// sessionRules is the ruleset of the project: the one of a knowledge project
+// (F-0809), of a project whose feature flow is off (F-0589), or the full one.
+func sessionRules(cfg project.Config, projDir string) string {
+	l := sessionDocsLang(cfg, projDir)
+	if project.KnowledgeProject(projDir) {
+		return hooks.KnowledgeRules(l)
+	}
+	return hooks.SessionRules(cfg.Gates.GauntletEnabled(), l, !project.FeaturesEnabled(projDir))
+}
+
 // newHookSessionRulesCmd prints the knowledge ruleset for Claude Code's
 // SessionStart script (F-0547): the whole block when project.knowledge is on,
 // nothing otherwise (outside a project, on an unreadable .cernerc), so the
@@ -200,7 +210,7 @@ func newHookSessionRulesCmd() *cobra.Command {
 			if err != nil || !project.KnowledgeMode(projDir) {
 				return nil
 			}
-			fmt.Fprintln(cmd.OutOrStdout(), hooks.SessionRules(cfg.Gates.GauntletEnabled(), sessionDocsLang(cfg, projDir), true)+linkedNoteRule(projDir)+"\n\n"+guide.Names(cmd.Root()))
+			fmt.Fprintln(cmd.OutOrStdout(), sessionRules(cfg, projDir)+linkedNoteRule(projDir)+"\n\n"+guide.Names(cmd.Root()))
 			return nil
 		},
 	}
@@ -415,7 +425,7 @@ func runHookSessionContext(cmd *cobra.Command, format string) {
 		work = activeWorkLines(cfg.ProjectID)
 	}
 	var parts app.HookParts // F-0668: what each piece weighs, before they are joined
-	text := hooks.WithModules(hooks.SessionRules(cfg.Gates.GauntletEnabled(), sessionDocsLang(cfg, projDir), project.KnowledgeMode(projDir)), sessionModules(cfg, projDir)) + linkedNoteRule(projDir)
+	text := hooks.WithModules(sessionRules(cfg, projDir), sessionModules(cfg, projDir)) + linkedNoteRule(projDir)
 	parts.Rules = len(text)
 	if guideLine != "" {
 		text += "\n\n" + guideLine
