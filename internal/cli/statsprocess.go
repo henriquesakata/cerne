@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 	"time"
 
@@ -70,16 +71,22 @@ func renderProcess(out io.Writer, r stats.ProcessReport) {
 		" · %d without a Gauntlet record (out of the returns guard only)\n", r.ExcludedNoCost, r.ExcludedEpic, r.ExcludedNoGauntlet)
 }
 
-// renderProcessFormula states the sum the panel used (F-0776): each model's
-// weights, or the flat ones when a delivery has no split by model.
+// renderProcessFormula states the sum of the weekly series (F-0776); each
+// marker says its own, so the weights are listed whenever either used them.
 func renderProcessFormula(out io.Writer, r stats.ProcessReport) {
+	priced := !r.OldSum || slices.ContainsFunc(r.Markers, func(m stats.MarkerReport) bool { return !m.OldSum })
 	if r.OldSum {
-		fmt.Fprintf(out, "  cost = the four counters by the flat weights (%s), a delivery having no split by model,\n", models.OldWeights())
+		fmt.Fprintf(out, "  weekly series: the four counters by the flat weights (%s), a delivery having no split by model,\n", models.OldWeights())
 		fmt.Fprintln(out, "  from each feature's stamped cost anchor (F-0309);")
-		return
+	} else {
+		fmt.Fprintln(out, "  cost = each model's four counters by that model's weights, from each feature's stamped cost anchor (F-0309):")
 	}
-	fmt.Fprintln(out, "  cost = each model's four counters by that model's weights, from each feature's stamped cost anchor (F-0309):")
-	renderWeights(out, r.Weights)
+	if priced && r.OldSum {
+		fmt.Fprintln(out, "  a marker not marked flat below is by each model's weights:")
+	}
+	if priced {
+		renderWeights(out, r.Weights)
+	}
 }
 
 func renderSide(out io.Writer, label string, s stats.Side) {
