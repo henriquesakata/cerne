@@ -241,7 +241,7 @@ func readEvidence(paths []string) ([]gauntlet.Evidence, error) {
 type artifactDiff struct {
 	text, mode string
 	files      []gauntlet.FileLines
-	paths      []string
+	paths      [][]string // each file of the diff, as its names
 	// tree is the ref the delivery was read at; "" is the checkout.
 	tree string
 }
@@ -259,7 +259,7 @@ func readArtifactDiff(cmd *cobra.Command, ctx projCtx, id, base, ref string, exc
 	if err != nil {
 		return artifactDiff{}, err
 	}
-	paths, err := gauntlet.ChangedPaths(ctx.projDir, usedBase, ref, nil, excludes)
+	paths, err := gauntlet.ChangedFiles(ctx.projDir, usedBase, ref, nil, excludes)
 	if err != nil {
 		return artifactDiff{}, err
 	}
@@ -287,7 +287,7 @@ func readCommitsDiff(cmd *cobra.Command, ctx projCtx, id, base string, excludes 
 	if err != nil {
 		return artifactDiff{}, err
 	}
-	paths, err := gauntlet.ChangedPaths(ctx.projDir, "", "", found, excludes)
+	paths, err := gauntlet.ChangedFiles(ctx.projDir, "", "", found, excludes)
 	if err != nil {
 		return artifactDiff{}, err
 	}

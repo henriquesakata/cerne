@@ -33,15 +33,16 @@ type fileRule struct {
 	files int
 }
 
-// RulesForFiles picks the notes in force for paths, relative to the project:
-// the ones 'note list --path' lists for each and the 'always' ones, which apply
-// to every file, less the covered. unique says whether a bare file name is one
-// file of the tree under review (NotesForPath). checkout says the files are the checkout's:
-// of another tree nothing is left out as covered, since its checks are read
-// from the checkout and the delivery may be what removes them. Those of more files come first, then the
-// most specific, and no more than limit are listed.
-func RulesForFiles(cacheDir, repoDir, projDir string, paths []string, limit int, checkout bool, unique func(string) bool) (FileRules, error) {
-	rules, err := rulesOfFiles(cacheDir, repoDir, paths, unique)
+// RulesForFiles picks the notes in force for files, each as its names relative
+// to the project (a renamed one has two and counts once): the ones 'note list
+// --path' lists for each and the 'always' ones, which apply to every file, less
+// the covered. Those of more files come first, then the most specific, and no
+// more than limit are listed. unique says whether a bare file name is one file
+// of the tree under review (NotesForPath). checkout says that tree is the
+// checkout: of another one nothing is left out as covered, since the checks are
+// read from the checkout and the delivery may be what removes them.
+func RulesForFiles(cacheDir, repoDir, projDir string, files [][]string, limit int, checkout bool, unique func(string) bool) (FileRules, error) {
+	rules, err := rulesOfFiles(cacheDir, repoDir, files, unique)
 	if err != nil {
 		return FileRules{}, err
 	}
@@ -66,8 +67,8 @@ func RulesForFiles(cacheDir, repoDir, projDir string, paths []string, limit int,
 	return out, nil
 }
 
-// rulesOfFiles is the active notes that apply to paths, each once.
-func rulesOfFiles(cacheDir, repoDir string, paths []string, unique func(string) bool) ([]fileRule, error) {
+// rulesOfFiles is the active notes that apply to files, each once.
+func rulesOfFiles(cacheDir, repoDir string, files [][]string, unique func(string) bool) ([]fileRule, error) {
 	notes, err := store.LoadAllNotes(repoDir)
 	if err != nil {
 		return nil, err
@@ -79,7 +80,7 @@ func rulesOfFiles(cacheDir, repoDir string, paths []string, unique func(string) 
 		}
 	}
 	if len(active) > 0 {
-		if err := countFiles(cacheDir, repoDir, paths, unique, active); err != nil {
+		if err := countFiles(cacheDir, repoDir, files, unique, active); err != nil {
 			return nil, err
 		}
 	}
@@ -87,7 +88,7 @@ func rulesOfFiles(cacheDir, repoDir string, paths []string, unique func(string) 
 	for _, n := range notes {
 		r := active[n.ID]
 		if holdsAlways(n) {
-			r.files = len(paths)
+			r.files = len(files)
 		}
 		if r != nil && (r.files > 0 || holdsAlways(n)) {
 			out = append(out, *r)
@@ -96,28 +97,34 @@ func rulesOfFiles(cacheDir, repoDir string, paths []string, unique func(string) 
 	return out, nil
 }
 
-// countFiles counts in active the files of paths each note applies to. Unlike
-// the hook, it fails when the index cannot be read: the critic would take "no
-// rule" for an answer.
-func countFiles(cacheDir, repoDir string, paths []string, unique func(string) bool, active map[string]*fileRule) error {
+// countFiles counts in active the files each note applies to. Unlike the hook,
+// it fails when the index cannot be read: the critic would take "no rule" for
+// an answer.
+func countFiles(cacheDir, repoDir string, files [][]string, unique func(string) bool, active map[string]*fileRule) error {
 	if _, err := os.Stat(filepath.Join(cacheDir, "index.db")); err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
 			return ErrNoRulesIndex
 		}
 		return err
 	}
-	for _, p := range paths {
-		found, err := notesForPath(context.Background(), cacheDir, repoDir, p, unique)
-		if errors.Is(err, index.ErrBusy) {
-			return fmt.Errorf("reading the project rules, run it again: %w", err)
+	for _, names := range files {
+		scores := map[string]int{} // note -> its best score on the file
+		for _, p := range names {
+			found, err := notesForPath(context.Background(), cacheDir, repoDir, p, unique)
+			if errors.Is(err, index.ErrBusy) {
+				return fmt.Errorf("reading the project rules, run it again: %w", err)
+			}
+			if err != nil {
+				return err
+			}
+			for _, f := range found {
+				scores[f.ID] = max(scores[f.ID], f.Score)
+			}
 		}
-		if err != nil {
-			return err
-		}
-		for _, f := range found {
-			if r := active[f.ID]; r != nil {
+		for id, score := range scores {
+			if r := active[id]; r != nil {
 				r.files++
-				r.Score = max(r.Score, f.Score)
+				r.Score = max(r.Score, score)
 			}
 		}
 	}

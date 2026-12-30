@@ -306,3 +306,25 @@ func TestArtifactRulesRefuseAnIndexTheyCannotRead(t *testing.T) {
 	r.run("pull")
 	wantListed(t, r.block(), "N-0001")
 }
+
+// A renamed file is one file in the order of the block, whichever of its names
+// a note holds for.
+// F-0780 crit. 4
+func TestArtifactRulesCountARenamedFileOnce(t *testing.T) {
+	r := newRulesRig(t)
+	gitIn(t, r.projDir, "checkout", "-q", "main")
+	r.commit("old.go", "package x\n\nfunc Old() {}\n\nfunc More() {}\n", "old")
+	gitIn(t, r.projDir, "checkout", "-q", "-b", "feature/y")
+	gitIn(t, r.projDir, "mv", "old.go", "new.go")
+	gitIn(t, r.projDir, "commit", "-q", "-m", "F-0001 renames")
+	r.commit("a.go", "package x\n", "F-0001 a")
+	r.commit("b.go", "package x\n", "F-0001 b")
+	r.note("Rule of the renamed file", "x", "--when", "edit:old.go", "--when", "edit:new.go")
+	r.note("Rule of two files", "x", "--when", "edit:a.go", "--when", "edit:b.go")
+
+	for _, args := range [][]string{nil, {"--commits", "--base", "HEAD"}} {
+		if got := listed(r.block(args...)); !slices.Equal(got, []string{"N-0002", "N-0001"}) {
+			t.Errorf("%v: order = %v, the two files come before the renamed one", args, got)
+		}
+	}
+}
