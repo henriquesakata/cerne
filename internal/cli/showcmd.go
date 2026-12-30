@@ -571,8 +571,8 @@ func showEntity(cmd *cobra.Command, ctx projCtx, id, doc string, asJSON, all boo
 	return nil
 }
 
-// stageView narrows a feature's documents to the one of its stage (F-0338,
-// app.StageDoc, the rule cerne context shares). The blocks stay; the
+// stageView narrows a feature's documents to those of its stage (F-0338,
+// app.StageDocs, the rule cerne context shares). The blocks stay; the
 // documents left out close the show as one line, with their sizes and how to
 // read them.
 func (r *showResult) stageView(state domain.FeatureState, id string) {
@@ -580,11 +580,11 @@ func (r *showResult) stageView(state domain.FeatureState, id string) {
 	for _, d := range r.content {
 		present = append(present, d.name)
 	}
-	pick := app.StageDoc(state, present)
+	pick := app.StageDocs(state, present)
 	var kept []showDoc
 	docs := map[string]string{}
 	for _, d := range r.content {
-		if d.name != pick && slices.Contains(featureDocNames, d.name) {
+		if !slices.Contains(pick, d.name) && slices.Contains(featureDocNames, d.name) {
 			docs[d.name] = d.body
 			continue
 		}
