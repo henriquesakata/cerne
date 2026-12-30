@@ -124,6 +124,9 @@ func mutateAndSnapshotOp(op *telemetry.Op, repoDir, projDir string, latest bool,
 	var head string
 	var conflicts []Conflict
 	var remints map[string]string
+	if err := drainQueue(repoDir); err != nil {
+		return err
+	}
 	stopLockWait := op.Phase("lock_wait")
 	lockErr := gitback.WithLock(gitback.LockPath(repoDir), func() error {
 		stopLockWait()

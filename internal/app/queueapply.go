@@ -27,12 +27,15 @@ var queueHookBeforeRemove, queueHookBeforeRelease func()
 // lock, so a request that arrived while it was finishing does not wait for
 // another call.
 func applyQueue(repoDir string, now time.Time) error {
+	if failedLately(repoDir, now) {
+		return nil
+	}
 	for {
 		n, err := waiting(repoDir)
 		if err != nil || n == 0 {
 			return err
 		}
-		if held, err := applyAsOwner(repoDir); held || err != nil {
+		if held, err := applyAsOwner(repoDir, now); held || err != nil {
 			return err
 		}
 	}
@@ -40,7 +43,7 @@ func applyQueue(repoDir string, now time.Time) error {
 
 // applyAsOwner applies what waits if the queue's lock is free; held reports
 // that another process has it, and will list again when it is done.
-func applyAsOwner(repoDir string) (held bool, err error) {
+func applyAsOwner(repoDir string, now time.Time) (held bool, err error) {
 	lock, err := queueLock(repoDir, queueApplyLock)
 	if err != nil {
 		return false, err
@@ -51,7 +54,7 @@ func applyAsOwner(repoDir string) (held bool, err error) {
 	} else if err != nil {
 		return false, err
 	}
-	err = applyPending(repoDir)
+	err = applyPending(repoDir, now)
 	if queueHookBeforeRelease != nil {
 		queueHookBeforeRelease()
 	}
@@ -72,9 +75,9 @@ func waiting(repoDir string) (int, error) {
 
 // applyPending applies the waiting requests in the order they arrived. One the
 // backend refuses is set aside and the others go on; any other failure stops
-// it, with that request and the ones behind it still waiting. The caller holds
-// the queue's lock.
-func applyPending(repoDir string) error {
+// it, with that request and the ones behind it still waiting, and marks the
+// failed try at now. The caller holds the queue's lock.
+func applyPending(repoDir string, now time.Time) error {
 	all, err := readQueue(repoDir)
 	if err != nil {
 		return err
@@ -97,9 +100,11 @@ func applyPending(repoDir string) error {
 			err = os.Remove(r.file)
 		}
 		if err != nil {
+			markFailed(repoDir, now)
 			return err
 		}
 	}
+	_ = os.Remove(failMark(repoDir))
 	if applied {
 		refreshIndex(repoDir, true)
 	}
