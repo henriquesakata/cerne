@@ -208,7 +208,7 @@ describe('Custos — a página de um card (F-0704)', () => {
   it('um servidor mais antigo, sem o custo por tipo nem os pesos, não derruba a página', async () => {
     await open(detail({ weighted_by_type: undefined }))
     expect(within(block('Em que tipo de token')).getByText(/não mandou o custo por tipo/)).toBeInTheDocument()
-    expect(screen.queryByRole('list', { name: 'Pesos por modelo' })).toBeNull()
+    expect(screen.queryByRole('table', { name: 'Pesos por modelo', hidden: true })).toBeNull()
   })
 
   // F-0776 crit. 6, 7
@@ -221,9 +221,8 @@ describe('Custos — a página de um card (F-0704)', () => {
         model_weights: [{ model: 'claude-opus-5-5', input: 1, cache_creation: 1.25, cache_creation_1h: 2, cache_read: 0.05, output: 5 }],
       }),
     )
-    expect(screen.getByRole('list', { name: 'Pesos por modelo' }).textContent).toContain(
-      'claude-opus-5-5: entrada 1 · escrita de cache 1,25 · leitura de cache 0,05 · saída 5 · escrita de cache de 1 h 2',
-    )
+    const weights = within(screen.getByRole('table', { name: 'Pesos por modelo', hidden: true })).getAllByRole('row', { hidden: true })
+    expect(Array.from(weights[1].children, (c) => c.textContent)).toEqual(['claude-opus-5-5', '1', '1,25', '2', '0,05', '5'])
     expect(within(block('Por papel')).getByText(/Conta antiga/)).toBeInTheDocument()
     const rows = within(screen.getByRole('table', { name: 'Por papel', hidden: true })).getAllByRole('row', { hidden: true })
     expect(text(rows[1])).toContain('50%')

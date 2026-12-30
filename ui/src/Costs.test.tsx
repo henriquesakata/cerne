@@ -963,11 +963,13 @@ describe('the weights by model (F-0776)', () => {
       }),
     )
     render(<Costs hash="#/costs" />)
-    const items = within(await screen.findByRole('list', { name: 'Pesos por modelo' })).getAllByRole('listitem')
-    expect(items.map((li) => li.textContent)).toEqual([
-      'claude-sonnet-5-5: entrada 0,5 · escrita de cache 0,625 · leitura de cache 0,025 · saída 2,5 · escrita de cache de 1 h 1',
-      'gpt-5: entrada 1 · escrita de cache 1,25 · leitura de cache 0,1 · saída 5 (pesos antigos: sem preço no catálogo)',
+    const rows = within(await screen.findByRole('table', { name: 'Pesos por modelo', hidden: true })).getAllByRole('row', { hidden: true })
+    expect(rows.map((r) => Array.from(r.children, (c) => c.textContent))).toEqual([
+      ['Modelo', 'entrada', 'escrita de cache', 'escrita de cache de 1 h', 'leitura de cache', 'saída'],
+      ['claude-sonnet-5-5', '0,5', '0,625', '1', '0,025', '2,5'],
+      ['gpt-5 (pesos antigos: sem preço no catálogo)', '1', '1,25', '1,25', '0,1', '5'],
     ])
-    expect(screen.getByText(/Conta antiga/)).toBeInTheDocument()
+    // Both blocks drawn by role say it: the composition and the spend by week.
+    expect(screen.getAllByText(/Conta antiga/)).toHaveLength(2)
   })
 })

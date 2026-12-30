@@ -246,6 +246,7 @@ function CostsBody({ r, params }: { r: CostsReport; params: URLSearchParams }) {
       <section>
         <h2>{t.costs.charts.spend}</h2>
         <WeekSpend features={r.features} since={r.since} until={r.until} />
+        {r.roles_old_sum && <p className="muted">{t.costs.oldSum}</p>}
       </section>
       <CostBars features={r.features} />
       <h2 className="usage-details-title">{t.costs.details}</h2>
