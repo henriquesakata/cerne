@@ -3,6 +3,7 @@ package cli
 import (
 	"fmt"
 	"io"
+	"strings"
 
 	"github.com/spf13/cobra"
 
@@ -73,6 +74,9 @@ func printBugCheck(w io.Writer, ctx projCtx, id, verdict string, res app.BugChec
 	if err != nil { // the check is recorded: fail open
 		fmt.Fprintf(w, "Next step: run 'cerne next %s'.\n", id)
 		return
+	}
+	if !strings.Contains(st.Step, res.Held) { // the step is about the spec
+		fmt.Fprintf(w, "The confirmed does not approve it: %s.\n", res.Held)
 	}
 	fmt.Fprintf(w, "Next step: %s.\n", st.Step)
 	if st.Command != "" {

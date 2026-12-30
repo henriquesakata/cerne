@@ -388,3 +388,19 @@ func TestBugVerifyApprovesNoChild(t *testing.T) {
 		})
 	}
 }
+
+// F-0789 crit. 4: a held confirmed says why also when the spec owes something,
+// which the next step names first.
+func TestBugVerifyHeldSaysWhyPastAnImpediment(t *testing.T) {
+	projDir, _, repoDir := checkProject(t)
+	unsure := agentBug(t, projDir, "Save crashes")
+	mustVerify(t, projDir, unsure, "unsure")
+	stripTags(t, projDir, repoDir, unsure)
+	assertHeld(t, projDir, repoDir, unsure, "has not changed")
+
+	undone := agentBug(t, projDir, "Export hangs")
+	mustVerify(t, projDir, undone, "confirmed", fromSpec...)
+	runOK(t, "feature", "revert", undone, "--reason", "later", "--dir", projDir)
+	stripTags(t, projDir, repoDir, undone)
+	assertHeld(t, projDir, repoDir, undone, "approval was undone")
+}
