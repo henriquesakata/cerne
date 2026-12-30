@@ -328,3 +328,32 @@ func TestArtifactRulesCountARenamedFileOnce(t *testing.T) {
 		}
 	}
 }
+
+// The limit holds for the 'always' notes too, and the block counts the rest.
+// F-0780 crit. 4
+func TestArtifactRulesCutTheAlwaysNotes(t *testing.T) {
+	r := newRulesRig(t)
+	t.Setenv("CERNE_ACTOR", "henrique")
+	for i := 1; i <= 23; i++ {
+		r.note(fmt.Sprintf("Always %d", i), "x", "--when", "always")
+	}
+	block := r.block()
+	if n := len(listed(block)); n != 20 || !strings.Contains(block, "Além do limite de 20, fora do bloco: 3.") {
+		t.Errorf("lists %d:\n%s", n, block)
+	}
+}
+
+// A note no longer in force is no rule, whatever its condition. Notes have no
+// expiry date: superseding is how one stops being in force.
+// F-0780 crit. 1
+func TestArtifactRulesLeaveOutASupersededNote(t *testing.T) {
+	r := newRulesRig(t)
+	t.Setenv("CERNE_ACTOR", "henrique")
+	r.note("Old rule of every card", "x", "--when", "always")
+	r.note("Old rule of the file", "The code.go file.", "--when", "edit:code.go")
+	r.note("The one in force", "x", "--when", "edit:code.go")
+	for _, id := range []string{"N-0001", "N-0002"} {
+		r.run("note", "supersede", id, "--by", "N-0003", "--reason", "replaced")
+	}
+	wantListed(t, r.block(), "N-0003")
+}
