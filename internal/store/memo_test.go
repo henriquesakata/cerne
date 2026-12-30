@@ -67,3 +67,24 @@ func TestRememberReadsOnce(t *testing.T) {
 		t.Fatalf("after release: %d notes", n)
 	}
 }
+
+// F-0800 crit. 10: the whole log and the events of one type come from one read
+// of the files.
+func TestRememberReadsTheEventFilesOnce(t *testing.T) {
+	dir := t.TempDir()
+	for _, typ := range []string{"note.added", "feature.started"} {
+		if err := AppendEvent(dir, domain.Event{EntityID: "N-0001", Type: typ, At: time.Now()}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	defer Remember()()
+	if one, err := ReadEventsOfType(dir, "note.added"); err != nil || len(one) != 1 {
+		t.Fatalf("one type: %d events, %v", len(one), err)
+	}
+	if err := os.RemoveAll(filepath.Join(dir, eventsSubdir)); err != nil { // as another process would
+		t.Fatal(err)
+	}
+	if all, err := ReadEvents(dir); err != nil || len(all) != 2 {
+		t.Fatalf("the files were read again: %d events, %v", len(all), err)
+	}
+}

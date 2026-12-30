@@ -11,6 +11,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/henriquesakata/cerne/internal/app"
+	"github.com/henriquesakata/cerne/internal/store"
 )
 
 // newContextCmd is the task package (E-0005): what a task needs to start, in
@@ -78,6 +79,9 @@ func newContextCmd() *cobra.Command {
 
 // runContextCard prints the package of card id.
 func runContextCard(cmd *cobra.Command, dir, id string, budget int, asJSON, all bool) error {
+	// Each list and the event log are read once (F-0800). Also inside cerne mcp:
+	// its project tools run one at a time, and what is kept ends with the call.
+	defer store.Remember()()
 	// The cached clone as it is (resolvePaths): no fetch, so no network
 	// and the time budget of criterion 15 (E-0005).
 	ctx, err := resolvePaths(dir)
