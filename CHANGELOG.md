@@ -9,6 +9,16 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
 
 ## [Unreleased]
 
+### Changed
+
+- `cerne context` no longer lists a note with an `edit:` or `bash:` condition
+  only because it shares a component with the card, whether or not the card
+  has a plan: it comes when the file is edited or the command runs. The
+  package counts these notes at its close, with the command that lists them.
+  One that helped a delivered card that got it by that component still comes,
+  and `--all` holds none back. `cerne feature start`, `cerne work start --ref`,
+  `cerne handoff take` and a subagent's start follow the same rule.
+
 ## [0.24.1] - 2026-12-29
 
 ### Added
