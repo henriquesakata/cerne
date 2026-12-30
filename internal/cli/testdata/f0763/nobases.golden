@@ -104,8 +104,11 @@ cerne_id: F-0001
 
 # Queue worker retries
 
-<!-- HOW TO USE: fill in every section and remove these guide lines. Mark any
-uncertainty with [CLARIFY: specific question] and do not proceed by guessing. Before
+<!-- HOW TO USE: fill in every section and remove these guide lines. Before each
+sentence, two questions: would the agent find this by reading the code? Would it go looking for
+it? When both answers are yes, leave it out. The demand (the Problem) and the criteria always go
+in; in the other sections, write only "N/A" when nothing passes the two questions.
+Mark any uncertainty with [CLARIFY: specific question] and do not proceed by guessing. Before
 cerne feature approve: no [CLARIFY] left; testable criteria; nothing ambiguous. -->
 
 <!-- METADATA (fill in as lines **Type:** / **Origin:** / **Level:**):
@@ -120,8 +123,8 @@ and "unknown" for the rest (e.g. "Agent report: … (session unknown)"). Type an
 — pick one of the values; the approve charges the Level: line ("unknown" does not count). Lifecycle state does not go here: it is card data (cerne status). -->
 
 ## Problem
-<!-- What is missing or broken TODAY, anchored in real code (file.go:line). Why now;
-the cost of not fixing it. The problem only — the solution comes later. -->
+<!-- The pain TODAY (what is missing or broken), for whom and why now, with one or two proofs as
+file.go:line, not a map of the code. The problem only — the solution comes later. -->
 
 The worker drops a job on the first error.
 
@@ -134,16 +137,19 @@ Structural invariants go in as a direct, measurable assertion. -->
 <!-- Table | Fork (the question) | Decision | Reason |; record the rejected alternatives too. -->
 
 ## Design
-<!-- By module/package, anchored in real files, with explicit contracts (signatures,
-schemas, endpoints, events). Include the HOW — do not leave it out. -->
+<!-- The technical approach and the contracts between the parts (command, format, event, on-screen
+text). Then a short list "Where else it shows": the other places the change reaches, found by
+search before the approve, such as texts, warnings, screens, readers of the same data and test
+data. Do not list the files to edit. -->
 
 ## Verification
-<!-- Test plan (TDD), 1:1 with the acceptance criteria. -->
+<!-- The focused test commands and only what is hard to prove or manual. Do not list one test per
+criterion: the mark in the test (F-NNNN crit. N) already links them. -->
 
 
 ## Recommended execution (agent)
-<!-- Suggested model capability (generic vocabulary, consistent with the **Level:** line) and effort.
-Tasks to keep in the same agent (shared context) and why; tasks that can be split. -->
+<!-- One line: the suggested model capability (generic vocabulary, consistent with the **Level:**
+line) and effort. The order of the work, only when it matters. -->
 
 ## Out of scope
 <!-- What will NOT be done now and why (or what becomes a follow-up). -->
