@@ -55,7 +55,8 @@ func newFeatureNewCmd(dir *string) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "new [title]",
 		Short: "Create a feature in candidate state",
-		Long: "Creates the candidate with its context already captured: --file/stdin brings the full spec (one-shot, " +
+		Long: "Use it for a result a person approves beforehand and accepts afterwards, whether or not it changes the product. " +
+			"Creates the candidate with its context already captured: --file/stdin brings the full spec (one-shot, " +
 			"nothing to fill in later) and --context seeds the draft's Problem section with why it was created. " +
 			"Without one of the two, creation is refused — the title alone does not survive the session that minted it. The title argument may be omitted when the body (--file or stdin) opens with a `# ` heading: that heading becomes the title.",
 		Example: "  # register the candidate with the why captured (minimum)\n" +

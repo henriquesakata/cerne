@@ -85,3 +85,18 @@ func taggedCard(id string, state domain.FeatureState) store.Feature {
 	f := store.Feature{ID: id, State: state, Components: []string{"test"}}
 	return f
 }
+
+// F-0804 crit. 11: each creation command's help says when to use its type.
+func TestCreationHelpSaysWhenToUse(t *testing.T) {
+	for cmd, want := range map[string]string{
+		"feature": "Use it for a result a person approves beforehand and accepts afterwards",
+		"task":    "Use it for a step of an epic or feature that already explains why",
+		"epic":    "Use it when the work needs more than one delivery",
+		"bug":     "Use it when something that exists fails",
+	} {
+		out, err := execCerne(t, cmd, "new", "--help")
+		if err != nil || !strings.Contains(out, want) {
+			t.Errorf("cerne %s new --help lacks %q: %v\n%s", cmd, want, err, out)
+		}
+	}
+}

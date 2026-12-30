@@ -38,7 +38,8 @@ func newEpicNewCmd(dir *string) *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "new <title>",
 		Short: "Create an epic in candidate state",
-		Long: "Creates a declared epic (E-): a feature with its own id sequence and the full lifecycle, " +
+		Long: "Use it when the work needs more than one delivery to be ready, with one task per step. " +
+			"Creates a declared epic (E-): a feature with its own id sequence and the full lifecycle, " +
 			"for a PRD known to decompose. Epic behavior stays structural (a feature with children acts as an " +
 			"epic regardless of prefix); E- only signals the intent at birth. The same creation gate applies: " +
 			"pass --context (or the full spec via --file/stdin).",
