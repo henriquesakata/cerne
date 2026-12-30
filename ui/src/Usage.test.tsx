@@ -1506,6 +1506,14 @@ describe('Usage — where the agents wait (F-0805)', () => {
     expect(block()).toHaveTextContent('Ainda não dá para comparar')
   })
 
+  // F-0805 crit. 5: the whole log is read for this, so an empty period hides nothing.
+  it('shows what got worse in a period with no call', async () => {
+    await show({ ...speed, commands: [], hooks: [], no_effect: [], reads_in_a_row: 0, weeks: [], unmeasured: 0 })
+    expect(block()).toHaveTextContent('push: tempo próprio 400ms → 600ms')
+    expect(block()).toHaveTextContent('Nenhuma chamada')
+    expect(within(block()).queryByRole('table')).toBeNull()
+  })
+
   it('has no block for an older cerne, which sends none', async () => {
     await show(undefined)
     expect(screen.queryByRole('heading', { name: /Onde os agentes esperam/ })).toBeNull()

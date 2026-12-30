@@ -1388,7 +1388,8 @@ const ptBR = {
       showTop: (n: number) => `Mostrar só os ${n} primeiros`,
       unmeasured: (n: number) =>
         `${n === 1 ? '1 chamada gravada por um cerne mais antigo tem' : `${n} chamadas gravadas por um cerne mais antigo têm`} só a duração: próprio, git, rede, trava e índice não ${n === 1 ? 'a' : 'as'} incluem.`,
-      hookLegend: 'Uma execução de hook abaixo de 1 s que não entregou nada não é gravada, então não entra na conta.',
+      hookLegend:
+        'Uma execução de hook abaixo de 1 s que não entregou nada não é gravada: a mediana do hook e a parte acima de 1 s aparecem maiores do que são.',
       weekLegend: 'Soma dos comandos, sem os hooks, dividida pelos cards concluídos na semana com sessão nesta máquina.',
       target: { off: 'fora da meta', ok: 'na meta', few: 'poucas chamadas' },
       compare: { worse: 'piorou', same: 'não piorou', few: 'sem base' },
@@ -4902,7 +4903,8 @@ const en: Messages = {
       showTop: (n: number) => `Show only the first ${n}`,
       unmeasured: (n: number) =>
         `${n === 1 ? '1 call logged by an older cerne has' : `${n} calls logged by an older cerne have`} a duration only: own, git, network, lock and index leave ${n === 1 ? 'it' : 'them'} out.`,
-      hookLegend: 'A hook run under 1 s that delivered nothing is not logged, so it is not counted.',
+      hookLegend:
+        "A hook run under 1 s that delivered nothing is not logged: a hook's median and its share over 1 s read higher than they are.",
       weekLegend: 'The sum of the commands, without the hooks, over the cards completed in the week with a session on this machine.',
       target: { off: 'off target', ok: 'on target', few: 'too few calls' },
       compare: { worse: 'worse', same: 'not worse', few: 'no baseline' },
