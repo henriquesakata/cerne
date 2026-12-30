@@ -155,9 +155,9 @@ func Root() *cobra.Command {
 
 // wrapCommands adds what every command of the tree does around its own run.
 func wrapCommands(root *cobra.Command) {
+	renewingDocs(root) // before guardGroups, whose RunE it leaves as it is
 	guardGroups(root)
 	markArgsErrors(root)
-	renewingDocs(root)
 }
 
 // guardGroups makes every group (subcommands, no Run of its own) fail on an
