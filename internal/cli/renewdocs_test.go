@@ -171,3 +171,41 @@ func TestAWriteOfNoDocumentTakesNoSecondLock(t *testing.T) {
 		t.Errorf("a temporary folder was asked for: %s", out)
 	}
 }
+
+// F-0805 crit. 10: no output names a .docs/ file that is not there without
+// saying how to get it, and none sends to 'cerne pull' for one that is.
+func TestATextSendsToPullOnlyForAMissingCopy(t *testing.T) {
+	projDir, repoDir, _ := measuredProject(t)
+	id := startFeature(t, projDir, repoDir)
+	writeDoc(t, repoDir, id, "result.md", "---\ncerne_id: "+id+"\n---\n\n# Título\n\nSem evidência.\n")
+	commitBackend(t, repoDir)
+	mustCerne(t, "pull")
+	refusal := func() string {
+		t.Helper()
+		_, err := execCerne(t, "feature", "complete", id)
+		if err == nil {
+			t.Fatal("complete of a result with no evidence passed")
+		}
+		return err.Error()
+	}
+	seeded := func(title string) string {
+		t.Helper()
+		return mustCerne(t, "feature", "new", title, "--context", "o time pede")
+	}
+	if got := refusal(); strings.Contains(got, "cerne pull") {
+		t.Errorf("the copy is there, and it sends to pull:\n%s", got)
+	}
+	if got := seeded("Exportar o kanban"); strings.Contains(got, "cerne pull") {
+		t.Errorf("the new spec is there, and it sends to pull:\n%s", got)
+	}
+	// A subagent's fresh worktree: never pulled.
+	if err := os.RemoveAll(filepath.Join(projDir, ".docs")); err != nil {
+		t.Fatal(err)
+	}
+	if got := refusal(); !strings.Contains(got, "run 'cerne pull', edit .docs/current/features/"+id) {
+		t.Errorf("no copy, and no way to get it:\n%s", got)
+	}
+	if got := seeded("Importar o quadro em JSON"); !strings.Contains(got, "write the real spec: cerne pull, fill ") {
+		t.Errorf("no copy, and no way to get it:\n%s", got)
+	}
+}

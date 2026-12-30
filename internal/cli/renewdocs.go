@@ -13,6 +13,7 @@ import (
 	"github.com/henriquesakata/cerne/internal/gitback"
 	"github.com/henriquesakata/cerne/internal/materialize"
 	"github.com/henriquesakata/cerne/internal/project"
+	"github.com/henriquesakata/cerne/internal/store"
 )
 
 // renewingDocs makes every command under c end by renewing the .docs/ copy of
@@ -52,16 +53,36 @@ func collectWrites(cmd *cobra.Command) (renew func()) {
 		defer r.mu.Unlock()
 		r.stageErr = errors.Join(r.stageErr, r.add(cmd, repoDir, paths))
 	}
+	beforeFlush := renewNow
+	renewNow = func() { r.flush(cmd) }
 	return func() {
-		app.DocsWritten = before
-		err := r.stageErr
-		if r.renewal != nil {
-			defer r.renewal.Close()
-			err = errors.Join(err, r.apply())
-		}
-		if err != nil {
-			fmt.Fprintf(cmd.ErrOrStderr(), "warning: the .docs/ copy was not renewed: %v; run cerne pull\n", err)
-		}
+		app.DocsWritten, renewNow = before, beforeFlush
+		r.flush(cmd)
+	}
+}
+
+// renewNow applies what the running command staged so far: a text about to say
+// whether a .docs/ file is there calls it first.
+var renewNow = func() {}
+
+// pointAtCopies is app.PointAtCopies once what was written is under .docs/.
+func pointAtCopies(projDir string, f store.Feature, text string) string {
+	renewNow()
+	return app.PointAtCopies(projDir, f, text)
+}
+
+// flush applies the staged documents and forgets them.
+func (r *docsRenewal) flush(cmd *cobra.Command) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	err := r.stageErr
+	if r.renewal != nil {
+		err = errors.Join(err, r.apply())
+		r.renewal.Close()
+	}
+	r.renewal, r.stageErr = nil, nil
+	if err != nil {
+		fmt.Fprintf(cmd.ErrOrStderr(), "warning: the .docs/ copy was not renewed: %v; run cerne pull\n", err)
 	}
 }
 

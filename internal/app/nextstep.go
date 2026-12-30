@@ -127,6 +127,28 @@ func DocRef(projDir string, f store.Feature, name string) string {
 	return materialize.ProjectedDocPath(f.ID, f.Title, name)
 }
 
+// PullFirst is "run 'cerne pull', " while the .docs/ file at path (relative to
+// projDir) is not on disk, "" once it is (F-0805): no text names a file the
+// reader cannot open without saying how to get it.
+func PullFirst(projDir, path string) string {
+	if _, err := os.Stat(filepath.Join(projDir, filepath.FromSlash(path))); err == nil {
+		return ""
+	}
+	return "run 'cerne pull', "
+}
+
+// PointAtCopies rewrites the "edit <path>" of EditDoc and EditAndClose in text
+// for the checkout at projDir: f's folder as it is on disk, after 'cerne pull'
+// where the copy is missing.
+func PointAtCopies(projDir string, f store.Feature, text string) string {
+	for _, name := range []string{"spec.md", "plan.md", "result.md"} {
+		path := DocRef(projDir, f, name)
+		text = strings.ReplaceAll(text, materialize.ProjectedDocPath(f.ID, f.Title, name), path)
+		text = strings.ReplaceAll(text, "edit "+path, PullFirst(projDir, path)+"edit "+path)
+	}
+	return text
+}
+
 // EditDoc is how every refusal and Next step tells the user to change feature
 // f's document filename: the .docs/ copy, then 'cerne
 // push' — never the backend path, which the user does not edit (B-0074). The

@@ -445,7 +445,7 @@ func stopBornIncomplete(cacheDir, repoDir, projDir string, in hookInput) (string
 	if prev, err := os.ReadFile(marker); err == nil && strings.TrimSpace(string(prev)) == key {
 		return "", nil
 	}
-	return fmt.Sprintf("cerne: this session created %d card(s) that are not complete: %s. A card is registered complete in the same act — write each spec (cerne feature spec <id> --file spec.md, or fill .docs/ and cerne push), tag it (cerne feature retag), link its capability (cerne feature capability), and run 'cerne feature approve <id> --check' until only open clarifications remain. Do not end the turn with seed specs; if a card is meant to wait for a human, say so in your reply.", len(lines), strings.Join(lines, ", ")), func() {
+	return fmt.Sprintf("cerne: this session created %d card(s) that are not complete: %s. A card is registered complete in the same act — write each spec (cerne feature spec <id> --file spec.md, or fill .docs/ and cerne push, after 'cerne pull' if the spec is not there), tag it (cerne feature retag), link its capability (cerne feature capability), and run 'cerne feature approve <id> --check' until only open clarifications remain. Do not end the turn with seed specs; if a card is meant to wait for a human, say so in your reply.", len(lines), strings.Join(lines, ", ")), func() {
 		if err := os.MkdirAll(filepath.Dir(marker), 0o755); err == nil {
 			_ = os.WriteFile(marker, []byte(key+"\n"), 0o644)
 		}

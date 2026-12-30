@@ -974,7 +974,7 @@ func TestApproveFollowsGauntletSettingWrittenThroughRegistry(t *testing.T) {
 }
 
 // B-0074: the refusals and Next steps of the lifecycle name the file the user
-// edits — .docs/current/features/<id>-<slug>/<doc> with 'cerne
+// edits — .docs/current/features/<id>-<slug>/<doc> with 'cerne pull'/'cerne
 // push' — never the backend path content/features/<id>/.
 func TestLifecycleMessagesNameTheDocsFile(t *testing.T) {
 	projDir, _, repoDir := setupProject(t)
@@ -982,8 +982,8 @@ func TestLifecycleMessagesNameTheDocsFile(t *testing.T) {
 	dir := ".docs/current/features/" + id + "-sign-in-with-github/"
 	check := func(step, text, doc string) {
 		t.Helper()
-		if !strings.Contains(text, dir+doc) || strings.Contains(text, "content/features/") {
-			t.Errorf("%s names %s%s and no backend path:\n%s", step, dir, doc, text)
+		if !strings.Contains(text, dir+doc) || !strings.Contains(text, "cerne pull") || strings.Contains(text, "content/features/") {
+			t.Errorf("%s names %s%s with 'cerne pull' and no backend path:\n%s", step, dir, doc, text)
 		}
 	}
 	writeDoc(t, repoDir, id, "spec.md", realDoc(id, "Problema real descrito aqui."))
