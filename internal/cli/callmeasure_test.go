@@ -17,6 +17,7 @@ func measuredProject(t *testing.T) (projDir, repoDir string, last func(args ...s
 	t.Helper()
 	projDir, _, repoDir = setupProject(t)
 	t.Chdir(projDir)
+	gitIn(t, projDir, "init", "-q") // a real project is a repository
 	commitBackend(t, repoDir)
 	if out, err := execCerne(t, "pull"); err != nil {
 		t.Fatalf("pull: %v\n%s", err, out)
