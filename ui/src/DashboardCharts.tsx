@@ -191,6 +191,7 @@ export function DashboardGraphs({ rep }: { rep: DashboardReport }) {
   if (blocks.length === 0) return <p className="muted dash-empty">{rep.cards ? t.dashboard.charts.emptyCards : t.dashboard.charts.emptyBase}</p>
   return (
     <div className="dash-process dash-charts" ref={box}>
+      {rep.cards?.old_sum && <p className="muted">{t.dashboard.charts.oldNote}</p>}
       <div className="dash-grid">{blocks.filter((b) => b.props.span !== SMALL)}</div>
       {small.length > 0 && <div className="dash-small">{small}</div>}
     </div>

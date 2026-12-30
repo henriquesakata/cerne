@@ -503,3 +503,11 @@ describe('a model with no weights on the dashboard (F-0776)', () => {
     expect(screen.getByText(/Há modelo sem pesos no catálogo/)).toBeInTheDocument()
   })
 })
+
+describe('the dashboard with a delivery in the old sum (F-0776)', () => {
+  // F-0776 crit. 6
+  it('says so once, above the blocks', () => {
+    render(<DashboardGraphs rep={report({ cards: { ...cards, old_sum: true } })} />)
+    expect(screen.getAllByText(/Há entrega sem divisão por modelo/)).toHaveLength(1)
+  })
+})

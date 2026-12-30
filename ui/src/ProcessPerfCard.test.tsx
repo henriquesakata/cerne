@@ -286,3 +286,15 @@ describe('unattributed tokens in the old sum (F-0776)', () => {
     expect(container.textContent).toContain('Cobertura na conta antiga')
   })
 })
+
+describe('the weights when only the weekly series is flat (F-0776)', () => {
+  // F-0776 crit. 9
+  it('lists them for the markers summed by each model', async () => {
+    payload.current = report([mk('D-0001', {})], {
+      old_sum: true,
+      model_weights: [{ model: 'claude-sonnet-5-5', input: 0.5, cache_creation: 0.625, cache_read: 0.025, output: 2.5 }],
+    })
+    render(<ProcessPerfPanel />)
+    expect(await screen.findByRole('table', { name: 'Pesos por modelo', hidden: true })).toBeInTheDocument()
+  })
+})

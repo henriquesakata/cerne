@@ -407,16 +407,33 @@ describe('Custos — o que ficou fora do custo do card (F-0705)', () => {
 })
 
 describe('the card against a level in the old sum (F-0776)', () => {
-  // F-0776 crit. 6
-  it('compares the card by the number the list summed it with, and says so', async () => {
-    api.fetchCosts.mockResolvedValue({
-      ...list(),
-      old_sum: true,
-      features: ['F-0001', 'F-0002', 'F-0003', 'F-0004'].map((id, i) => ({ id, level: 'padrão', weighted: [4000, 1000, 1000, 1000][i] })),
-    } as unknown as CostsReport)
-    await open()
+  const ids = ['F-0001', 'F-0002', 'F-0003', 'F-0004']
+  const level = (weighted: number[], extra: object = {}, flat?: number[]) =>
+    list({ features: ids.map((id, i) => ({ id, level: 'padrão', weighted: weighted[i], weighted_flat: flat?.[i] })), ...extra })
+
+  // F-0776 crit. 6: a card outside the list's period is compared by its flat total
+  it('a list in the old sum compares the card by its flat total, and says so', async () => {
+    api.fetchCosts.mockResolvedValue(level([1000, 1000, 1000, 1000], { old_sum: true }, [1000, 1000, 1000, 1000]))
+    await open(detail({ id: 'F-0009', weighted_flat: 4000 }))
     await screen.findByRole('img', { name: /Custo de 4 cards/ })
     expect(indicator('Custo ponderado')).toEqual(['1 mil', '4× a mediana do nível'])
     expect(screen.getByText(/Comparação na conta antiga/)).toBeInTheDocument()
+  })
+
+  // F-0776 crit. 6
+  it('a flat card puts a priced level in the flat sum too, and says its own total is old', async () => {
+    api.fetchCosts.mockResolvedValue(level([100, 100, 100, 100], {}, [500, 500, 500, 500]))
+    await open(detail({ old_total: true, weighted_flat: 1000 }))
+    await screen.findByRole('img', { name: /Custo de 4 cards/ })
+    expect(indicator('Custo ponderado')).toEqual(['1 mil', '2× a mediana do nível'])
+    expect(screen.getByText(/Comparação na conta antiga/)).toBeInTheDocument()
+    expect(screen.getAllByText(/Nem todo token deste card está dividido por modelo/)).toHaveLength(1)
+  })
+
+  // F-0776 crit. 6
+  it('marks the left-out figure and the Gauntlet share when they are flat beside a priced total', async () => {
+    await open(detail({ old_sum: ['roles', 'unattributed'], weighted_unattributed: 500 }))
+    expect(indicator('Fração do Gauntlet').join(' ')).toContain('Conta antiga')
+    expect(document.querySelector('.costs-outside')!.textContent).toContain('Conta antiga')
   })
 })

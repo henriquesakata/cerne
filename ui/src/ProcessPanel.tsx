@@ -417,7 +417,9 @@ export function ProcessSeriesBlock({ data }: { data: ProcessReport }) {
             </>
           )}
           <p className="muted">{t.dashboard.processScope}</p>
-          {data.old_sum ? <p className="muted">{t.dashboard.processOldFormula}</p> : <ModelWeightList list={data.model_weights} />}
+          {/* the formula speaks for the weekly series; each marker says its own (F-0776) */}
+          {data.old_sum && <p className="muted">{t.dashboard.processOldFormula}</p>}
+          {(!data.old_sum || data.markers.some((m) => !m.old_sum)) && <ModelWeightList list={data.model_weights} />}
     </>
   )
 }

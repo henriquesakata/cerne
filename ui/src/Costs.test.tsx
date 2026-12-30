@@ -31,6 +31,7 @@ vi.mock('./live', () => ({ useLiveVersion: () => live.version }))
 const zero = { input: 0, cache_creation: 0, cache_read: 0, output: 0 }
 const feat = (id: string, weighted: number, extra: Partial<CostFeature> = {}): CostFeature => ({
   id,
+  weighted_flat: weighted,
   title: `Feature ${id}`,
   level: 'padrão',
   state: 'implemented',

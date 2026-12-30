@@ -544,6 +544,7 @@ export type DreamPass = {
 }
 export type DreamReport = {
   cost_old_sum?: boolean // F-0776: per_accepted adds an old-sum work
+  models_without_weights?: string[]
   passes: DreamPass[]
   rates: { kind: string; accepted: number; rejected: number; open: number; rate: number | null }[]
   reasons: { n: number; kind: string; reason: string }[]
@@ -866,6 +867,8 @@ export type CostFeature = {
   weighted_by_model: Record<string, number>
   by_effort: Record<string, CostCounters> | null // medido nos transcripts (B-0024); vazio em âncoras antigas
   weighted_by_effort: Record<string, number>
+  old_total?: boolean // the total, and everything under it, is by the old weights (F-0776)
+  weighted_flat: number // the card by the old weights, for a comparison with one in them
   old_sum?: ('roles' | 'efforts' | 'unattributed')[] // parts by the old weights (F-0776)
   gauntlet_share: number | null // null sem divisão por papel
   has_gauntlet: boolean
@@ -3482,6 +3485,7 @@ export type DashboardCards = {
   delivered: DashboardColumn[]
   spend: DashboardColumn[]
   spend_old_sum?: boolean // F-0776
+  old_sum?: boolean // the totals or the weekly medians are by the old weights
   unpriced?: boolean // a model of these cards has no weights (F-0776)
   cost_weeks: ProcessReport['weeks']
   rework_weeks: ReworkReport['weeks']

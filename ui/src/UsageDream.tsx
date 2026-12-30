@@ -39,6 +39,9 @@ export default function DreamBlock({ dream }: { dream: DreamReport | null | unde
             {dream.cost_left_out > 0 && <span className="muted"> · {m.leftOut(dream.cost_left_out)}</span>}
           </p>
           {(dream.cost_old_sum || dream.passes.some((p) => p.cost.old_sum)) && <p className="muted">* {t.costs.oldSum}</p>}
+          {dream.models_without_weights?.map((model) => (
+            <p key={model} className="muted">{`${model} (${t.costs.noPrice})`}</p>
+          ))}
           <div className="usage-scroll">
             <table className="manage-table" aria-label={m.passes}>
               <thead>

@@ -46,10 +46,13 @@ export function CostDetailPage({ id }: { id: string }) {
   const cmp = list.data?.features ? list.data : null
   // A refresh that fails leaves the comparison already on screen.
   const failure = cmp ? null : (list.error ?? (list.data ? m.incomplete : null))
-  // The level's cards and this one in one sum: the list's, which is the old
-  // one when a card of the level has no split by model (F-0776).
-  const here = { ...d, weighted: cmp?.features.find((f) => f.id === d.id)?.weighted ?? d.weighted }
-  const position = cmp && d.level ? levelPosition(here, cmp.features, cmp.min_sample) : null
+  // The level's cards and this one in one sum: the flat one when either side is
+  // in it, by the flat totals each carries (F-0776).
+  const oldSides = !!(cmp?.old_sum || d.old_total)
+  const sided = <T extends CostFeature>(f: T): T => (oldSides ? { ...f, weighted: f.weighted_flat } : f)
+  const here = sided(d)
+  const peers = cmp?.features.map(sided) ?? []
+  const position = cmp && d.level ? levelPosition(here, peers, cmp.min_sample) : null
   const tokens = tokenTypes(d.weighted_by_type)
   const old = (part: 'roles' | 'efforts') => d.old_sum?.includes(part) && <p className="muted">{t.costs.oldSum}</p>
   const agent = d.time ? agentSeconds(d.time) : 0
@@ -89,10 +92,12 @@ export function CostDetailPage({ id }: { id: string }) {
           <a href={`#/f/${encodeURIComponent(d.id)}`}>{t.costs.openFeature}</a>
         </p>
       </header>
+      {d.old_total && <p className="muted">{t.costs.oldCard}</p>}
       <Indicators d={d} position={position} />
       {!!d.weighted_unattributed && (
         <p className="muted costs-outside">
           {m.leftOut(fmtTok(d.weighted_unattributed, lang))}{' '}
+          {!d.old_total && d.old_sum?.includes('unattributed') && `${t.costs.oldSum} `}
           <button type="button" onClick={() => setAsked(asked + 1)}>
             {m.seeLeftOut}
           </button>
@@ -112,8 +117,8 @@ export function CostDetailPage({ id }: { id: string }) {
           <p className="muted">{m.small(position.small, level, cmp.min_sample)}</p>
         ) : (
           <>
-            <LevelHistogram card={here} group={cmp.features} position={position} level={level} since={cmp.since} until={cmp.until} />
-            {cmp.old_sum && <p className="muted">{m.oldComparison}</p>}
+            <LevelHistogram card={here} group={peers} position={position} level={level} since={cmp.since} until={cmp.until} />
+            {oldSides && <p className="muted">{m.oldComparison}</p>}
           </>
         )}
       </section>
@@ -268,7 +273,13 @@ function Indicators({ d, position }: { d: CostDetail; position: LevelPosition | 
     [
       t.costs.cols.gauntlet,
       d.gauntlet_share === null ? none : fmtPct(d.gauntlet_share),
-      played.length === 0 ? m.noRound : m.rounds(played.length, t.costs.outcomes[played[played.length - 1].outcome]),
+      [
+        played.length === 0 ? m.noRound : m.rounds(played.length, t.costs.outcomes[played[played.length - 1].outcome]),
+        // flat parts beside a total that is not
+        !d.old_total && d.old_sum?.includes('roles') && t.costs.oldSum,
+      ]
+        .filter(Boolean)
+        .join(' '),
     ],
   ]
   return (
