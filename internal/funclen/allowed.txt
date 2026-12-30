@@ -214,7 +214,7 @@ internal/hooks/hooks.go - mergeSettings 383
 internal/importer/importer.go - assignEntity 75
 internal/importer/importer.go - scanCases 73
 internal/importer/superpowers.go - collectSuperpowers 101
-internal/index/index.go - Rebuild 65
+internal/index/index.go - Rebuild 64
 internal/index/index.go - Update 90
 internal/index/index.go - collectRows 101
 internal/index/index.go - collectRowsFor 101

@@ -151,12 +151,7 @@ func Rebuild(repoDir, dbPath string, syncedAt time.Time) error {
 	if _, err := tx.Exec(`DROP TABLE IF EXISTS feature_files`); err != nil {
 		return err
 	}
-	if !syncedAt.IsZero() {
-		if _, err := tx.Exec(`INSERT INTO meta (key, value) VALUES ('synced_at', ?)`, syncedAt.UTC().Format(time.RFC3339)); err != nil {
-			return err
-		}
-	}
-	if _, err := tx.Exec(`INSERT INTO meta (key, value) VALUES ('rebuilt_at', ?)`, rebuiltAt.UTC().Format(time.RFC3339)); err != nil {
+	if err := setTimes(tx, syncedAt, rebuiltAt); err != nil {
 		return err
 	}
 	if err := insertRows(tx, rows); err != nil {
@@ -181,6 +176,18 @@ func Rebuild(repoDir, dbPath string, syncedAt time.Time) error {
 		return err
 	}
 	return tx.Commit()
+}
+
+// setTimes records, in a whole build, when the index synced (when known) and
+// when it was built.
+func setTimes(tx *sql.Tx, syncedAt, rebuiltAt time.Time) error {
+	if !syncedAt.IsZero() {
+		if _, err := tx.Exec(`INSERT INTO meta (key, value) VALUES ('synced_at', ?)`, syncedAt.UTC().Format(time.RFC3339)); err != nil {
+			return err
+		}
+	}
+	_, err := tx.Exec(`INSERT INTO meta (key, value) VALUES ('rebuilt_at', ?)`, rebuiltAt.UTC().Format(time.RFC3339))
+	return err
 }
 
 // cloneHead is the clone's HEAD sha, "" when it cannot be read (a test tree
