@@ -246,7 +246,8 @@ func updateIndex(repoDir, dbPath, old, head string) error {
 }
 
 // RebuildIndex builds the search index whole under the backend lock (B-0106):
-// the first search or ask, the ui's first query and cerne pull. Unlocked, it
+// the first search or ask and the ui's first query; cerne pull goes through
+// PullIndex, under the same lock (F-0805). Unlocked, it
 // could read the clone mid-reset of another process's SafePull and stamp the
 // new head on the old content, which every later refresh trusts.
 // ponytail: holds the lock for the whole build (seconds on a large backend),
@@ -272,8 +273,8 @@ var RemintNotice func(oldID, newID string)
 
 // IndexNotice is told why the local search index could not be refreshed after
 // a write that already reached the backend, or after a refresh moved the clone
-// (F-0575). The write stands: the index is derived and `cerne pull` rebuilds it
-// (F-0394). The CLI root wires it to stderr.
+// (F-0575). The write stands: the index is derived and `cerne pull` brings it up
+// to date (F-0394). The CLI root wires it to stderr.
 var IndexNotice = func(error) {}
 
 // fastForwardToOrigin fetches and, when origin is ahead of base, moves the
