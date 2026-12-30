@@ -13,18 +13,6 @@ import (
 	"github.com/henriquesakata/cerne/internal/app"
 )
 
-// packContexts is the context the binding point gives each note of task id
-// (F-0717): read from its index, since the package's glossary ring claims notes
-// the index lists by path or component. A note outside the index has none.
-func packContexts(repoDir, id string) map[string]string {
-	out := map[string]string{}
-	items, _ := app.TaskIndex(repoDir, id, nil) // on error, no context (N-0021)
-	for _, it := range items {
-		_, out[it.ID] = indexReason(it, id)
-	}
-	return out
-}
-
 // newContextCmd is the task package (E-0005): what a task needs to start, in
 // one read, within a budget.
 func newContextCmd() *cobra.Command {
@@ -39,7 +27,7 @@ func newContextCmd() *cobra.Command {
 			"development) whole, its errata when it has any, then the line naming its other documents as 'cerne show' prints it for an open card, its epic, " +
 			"and its neighbourhood in six rings — (a) what its documents and its " +
 			"epic's link by [[id]] or what informs them; (b) active notes whose edit: trigger or cited file matches a " +
-			"path its spec or plan cites; (c) active notes sharing a component, the least used first, without the ones only for their subject nor, once the task or its epic has a plan, the ones a file brings when it is edited: both are counted at the close, with the command that lists them; (d) up to five " +
+			"path its spec or plan cites; (c) active notes sharing a component, the least used first, without the ones only for their subject nor, with or without a plan, the ones with an edit: or bash: condition, which come when the file is edited or the command runs, unless one helped a delivered card that got it by that component: all are counted at the close, with the command that lists them; (d) up to five " +
 			"active notes the search index ranks for its title and problem; (e) the glossary notes whose term or forbidden word its title, spec or plan uses, listed after (a) and cut after (d), (c) and (b); (f) up to ten notes that hold in every card, listed first and never cut. The active notes and decisions of ring " +
 			"(a), which the author linked, come with their body and errata; every other item is an id, a title and a one-line " +
 			"gist — read a body with 'cerne show <id>'. " +
@@ -84,7 +72,7 @@ func newContextCmd() *cobra.Command {
 	cmd.Flags().BoolVar(&asJSON, "json", false, "machine-readable JSON output")
 	cmd.Flags().StringArrayVar(&about.questions, "about", nil, "ask what the base knows, with no card id (repeatable)")
 	cmd.Flags().StringArrayVar(&about.files, "file", nil, "with --about, add the notes tied to this file, its path relative to the project root or absolute (repeatable)")
-	cmd.Flags().BoolVar(&all, "all", false, "every note of the neighbourhood, also those delivered cards called noise and those a check covers, in the usual order")
+	cmd.Flags().BoolVar(&all, "all", false, "every note of the neighbourhood, also those delivered cards called noise, those a check covers and those that wait for their file or command, in the usual order")
 	return cmd
 }
 
@@ -96,18 +84,27 @@ func runContextCard(cmd *cobra.Command, dir, id string, budget int, asJSON, all 
 	if err != nil {
 		return err
 	}
-	contexts := packContexts(ctx.repoDir, id)
+	// The context the binding point gives each note (F-0717): read from its
+	// index, since the package's glossary ring claims notes the index lists by
+	// path or component. A note outside the index has none.
+	index, _ := app.TaskIndex(ctx.repoDir, id, nil) // on error, no context (N-0021)
+	contexts := indexContexts(index, id)
 	// The linked bases are read from the copies this machine has: no
 	// network (F-0765).
 	bases, notices := app.OpenBases(ctx.projDir)
 	linked := app.RankLinkedNotes(ctx.repoDir, id, bases, notices)
 	markFailedIndexes(cmd, bases, linked.Failed)
 	maps.Copy(contexts, linked.Contexts())
-	var cut app.PackCut // --all leaves nothing out (F-0743)
+	cut := app.PackCut{All: all} // --all leaves nothing out (F-0743)
 	if !all {
 		cut = app.PackNoteCut(filepath.Dir(ctx.repoDir), ctx.repoDir, id, contexts, time.Now())
 		_, _, writes := caller(cmd)
 		cut.Covered = app.CoveredNotes(filepath.Dir(ctx.repoDir), ctx.repoDir, ctx.projDir, nil, writes)
+		for _, it := range index {
+			if cut.Waits(it) { // brought another way, if at all: never by the component (F-0799)
+				delete(contexts, it.ID)
+			}
+		}
 	}
 	cut.Linked = &linked
 	p, err := app.TaskContextCut(ctx.repoDir, id, budget, cut)

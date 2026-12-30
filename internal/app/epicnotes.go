@@ -30,6 +30,8 @@ type PackCut struct {
 	Cut    map[string]NoteRejection
 	Epic   string
 	Helped map[NoteContext]bool
+	// All holds no note back for its moment (F-0799).
+	All bool
 	// Covered are the notes a check enforces (CoveredNotes): only a link of the
 	// card or its epic, or a glossary term it uses, brings them (F-0754).
 	Covered map[string]bool
@@ -38,6 +40,18 @@ type PackCut struct {
 	// OwnNoise are the notes the card's own standing answer calls noise; only
 	// the linked bases' lines leave for it (F-0765).
 	OwnNoise map[string]bool
+}
+
+// Waits reports an item of TaskIndex that comes at its moment, when its file is
+// edited or its command runs, and not by the component it shares with the card
+// (F-0799): one that already helped a delivered card there comes by it.
+func (c PackCut) Waits(it ContextItem) bool {
+	return it.moment && !c.helpedIn(it.ID, it.Why)
+}
+
+// helpedIn is whether the note helped a delivered card that got it by component.
+func (c PackCut) helpedIn(note, component string) bool {
+	return c.Helped[NoteContext{Note: note, Context: "component:" + component}]
 }
 
 // noteReceipt is one measurable context delivery of a note to a card.

@@ -22,7 +22,7 @@ internal/app/component.go - ComponentUsage 68
 internal/app/context.go - linkedTo 65
 internal/app/context.go - taskContext 74
 internal/app/context.go TaskPack Text 85
-internal/app/context.go task neighbourhood 178
+internal/app/context.go task neighbourhood 133
 internal/app/costs.go - Costs 89
 internal/app/dashboard.go - dashCards 99
 internal/app/dashboardbase.go - dashBase 70
@@ -105,7 +105,6 @@ internal/ask/ask.go - RetrieveWith 89
 internal/clarify/clarify.go - Parse 63
 internal/cli/askcmd.go - runAsk 82
 internal/cli/baseshow.go - runShowLinked 70
-internal/cli/bindindex.go - printTaskIndex 78
 internal/cli/briefcmd.go - collectBrief 93
 internal/cli/briefcmd.go - renderBrief 64
 internal/cli/capabilitycmd.go - runCapabilityList 85
