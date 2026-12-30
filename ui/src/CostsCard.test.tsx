@@ -39,6 +39,7 @@ const detail = (extra: Partial<CostDetail> = {}) =>
     by_effort: {},
     weighted_by_role: { judge: 1000 },
     weighted_by_model: { 'claude-opus-5-5': 1000 },
+    weighted_by_type: { input: 100, cache_creation: 0, cache_read: 800, output: 100 },
     weighted_by_effort: { unknown: 1000 },
     gauntlet_share: 0.09,
     has_gauntlet: true,
@@ -78,11 +79,10 @@ const detail = (extra: Partial<CostDetail> = {}) =>
     ...extra,
   }) as unknown as CostDetail
 
-const list = (weights: unknown = { input: 1, cache_creation: 1.25, cache_read: 0.1, output: 5 }, extra: object = {}) =>
+const list = (extra: object = {}) =>
   ({
     since: '2026-09-28',
     until: '2026-10-18',
-    weights,
     min_sample: 3,
     features: ['F-0001', 'F-0002', 'F-0003', 'F-0004'].map((id, i) => ({ id, level: 'padrão', weighted: [1000, 100, 200, 300][i] })),
     ...extra,
@@ -162,7 +162,7 @@ describe('Custos — a página de um card (F-0704)', () => {
     expect(screen.getByText('Carregando a comparação com o nível…')).toBeInTheDocument()
     expect(bars('Tempo de agente por atividade')).toHaveLength(2)
     expect(indicator('Custo ponderado')).toEqual(['1 mil'])
-    expect(within(block('Em que tipo de token')).getByText('Carregando os pesos…')).toBeInTheDocument()
+    expect(bars('Em que tipo de token')).toHaveLength(4) // F-0776: the card brings its own cost by type
   })
 
   // F-0704 crit. 5
@@ -170,7 +170,7 @@ describe('Custos — a página de um card (F-0704)', () => {
     api.fetchCosts.mockRejectedValue(new Error('boom'))
     await open()
     expect(await screen.findByText(/A comparação com o nível não carregou: boom/)).toBeInTheDocument()
-    expect(within(block('Em que tipo de token')).getByText(/Sem os pesos/)).toBeInTheDocument()
+    expect(bars('Em que tipo de token')).toHaveLength(4)
     expect(indicator('Custo ponderado')).toEqual(['1 mil'])
   })
 
@@ -201,7 +201,33 @@ describe('Custos — a página de um card (F-0704)', () => {
     api.fetchCosts.mockResolvedValue({} as CostsReport)
     await open()
     expect(await screen.findByText(/A comparação com o nível não carregou/)).toBeInTheDocument()
-    expect(within(block('Em que tipo de token')).getByText(/Sem os pesos/)).toBeInTheDocument()
+    expect(bars('Em que tipo de token')).toHaveLength(4)
+  })
+
+  // F-0776 crit. 7
+  it('um servidor mais antigo, sem o custo por tipo nem os pesos, não derruba a página', async () => {
+    await open(detail({ weighted_by_type: undefined }))
+    expect(within(block('Em que tipo de token')).getByText(/não mandou o custo por tipo/)).toBeInTheDocument()
+    expect(screen.queryByRole('list', { name: 'Pesos por modelo' })).toBeNull()
+  })
+
+  // F-0776 crit. 6, 7
+  it('os pesos por modelo do card, e a parte em conta antiga dividida pelo próprio total', async () => {
+    await open(
+      detail({
+        old_sum: ['roles', 'unattributed'],
+        weighted_by_role: { judge: 2000, builder: 2000 },
+        by_role: { judge: tokens, builder: tokens },
+        model_weights: [{ model: 'claude-opus-5-5', input: 1, cache_creation: 1.25, cache_creation_1h: 2, cache_read: 0.05, output: 5 }],
+      }),
+    )
+    expect(screen.getByRole('list', { name: 'Pesos por modelo' }).textContent).toContain(
+      'claude-opus-5-5: entrada 1 · escrita de cache 1,25 · leitura de cache 0,05 · saída 5 · escrita de cache de 1 h 2',
+    )
+    expect(within(block('Por papel')).getByText(/Conta antiga/)).toBeInTheDocument()
+    const rows = within(screen.getByRole('table', { name: 'Por papel', hidden: true })).getAllByRole('row', { hidden: true })
+    expect(text(rows[1])).toContain('50%')
+    expect(text(rows.at(-1)!)).toContain('4.000')
   })
 
   // F-0704 crit. 5
@@ -209,9 +235,9 @@ describe('Custos — a página de um card (F-0704)', () => {
     await open(detail({ level: '' }))
     expect(await screen.findByText('Este card não tem nível: não há com quem comparar.')).toBeInTheDocument()
     expect(await screen.findByRole('list', { name: 'Em que tipo de token' })).toBeInTheDocument()
-    expect(api.fetchCosts).toHaveBeenCalledWith('level=unknown')
+    await waitFor(() => expect(api.fetchCosts).toHaveBeenCalledWith('level=unknown'))
     cleanup()
-    api.fetchCosts.mockResolvedValue(list(undefined, { min_sample: 8 }))
+    api.fetchCosts.mockResolvedValue(list({ min_sample: 8 }))
     await open()
     expect(await screen.findByText('Só 4 cards de nível padrão no período; a comparação pede pelo menos 8.')).toBeInTheDocument()
     expect(screen.queryByRole('img', { name: /Custo de/ })).toBeNull()

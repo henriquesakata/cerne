@@ -540,9 +540,10 @@ export type DreamPass = {
   accepted: number
   rejected: number
   open: number
-  cost: { state: string; on?: string; reason?: string; model?: string; weighted: number; tokens: number }
+  cost: { state: string; on?: string; reason?: string; model?: string; weighted: number; tokens: number; old_sum?: boolean }
 }
 export type DreamReport = {
+  cost_old_sum?: boolean // F-0776: per_accepted adds an old-sum work
   passes: DreamPass[]
   rates: { kind: string; accepted: number; rejected: number; open: number; rate: number | null }[]
   reasons: { n: number; kind: string; reason: string }[]
@@ -743,6 +744,7 @@ export type ProcessMarker = {
     | 'cost_and_quality_worse'
   reason: string
   guarded: boolean
+  old_sum?: boolean // both sides by the old weights (F-0776)
   cut_side?: 'before' | 'after'
   cost?: ProcessVerdict
   returned?: ProcessGuard
@@ -764,7 +766,20 @@ export type ReworkReport = {
   top: { id: string; total: number; amendments: Record<string, number>; reverts: number; renewed: number }[]
 }
 
+// F-0776: os pesos aplicados a um modelo; old = sem preço no catálogo, os pesos antigos.
+export type ModelWeights = {
+  model: string
+  input: number
+  cache_creation: number
+  cache_creation_1h?: number
+  cache_read: number
+  output: number
+  old?: boolean
+}
+
 export type ProcessReport = {
+  model_weights?: ModelWeights[] | null // absent from an older server (F-0776)
+  old_sum?: boolean // the weekly series is by the old weights
   reason?: string
   rework: ReworkReport
   weeks: { week: string; start: string; median: number; n: number; delivered: number }[]
@@ -850,6 +865,7 @@ export type CostFeature = {
   weighted_by_model: Record<string, number>
   by_effort: Record<string, CostCounters> | null // medido nos transcripts (B-0024); vazio em âncoras antigas
   weighted_by_effort: Record<string, number>
+  old_sum?: ('roles' | 'efforts' | 'unattributed')[] // parts by the old weights (F-0776)
   gauntlet_share: number | null // null sem divisão por papel
   has_gauntlet: boolean
   rounds: number
@@ -872,7 +888,8 @@ export type CriticCut = { value: string; n: number; majors: number; median: numb
 export type CostsReport = {
   since: string
   until: string
-  weights: CostCounters
+  model_weights?: ModelWeights[] // F-0776; absent from an older server
+  roles_old_sum?: boolean // every role part is by the old weights
   mean: number
   median: number
   features: CostFeature[]
@@ -906,6 +923,8 @@ export type CostsReport = {
 export type CostDetail = CostFeature & {
   // F-0705: the unattributed tokens, weighted; absent from an older server.
   weighted_unattributed?: number
+  model_weights?: ModelWeights[] // F-0776; absent from an older server
+  weighted_by_type?: CostCounters // F-0776; absent from an older server
   report: {
     source?: string
     counters: CostCounters
@@ -950,6 +969,7 @@ export type WorkCostRow = {
   tokens: number
   unmeasured?: string
   weighted_by_model?: Record<string, number> | null // absent from an older server (F-0706)
+  old_sum?: boolean // no split by model: the stored number, by the old weights (F-0776)
   // F-0731: os tipos de passada de dreaming que o trabalho carregou ("notes",
   // "sessions" ou os dois com vírgula); uma passada no modo de API vem sem id.
   dream?: string
@@ -966,6 +986,7 @@ export type WorkCostsReport = {
   closed: number
   measured: number
   models?: string[] // the project's, by first use; absent from an older server (F-0706)
+  old_sum?: number // how many of the works are in the old sum (F-0776)
 }
 
 export async function fetchWorkCosts(query: string): Promise<WorkCostsReport> {
@@ -2422,7 +2443,7 @@ export type ResolvedSetting = {
 // What the Gauntlet cost in the project (F-0772): share and tokens only with
 // `needed` measured features or more, and no `features` at all when the server
 // could not read the backend.
-export type GauntletSample = { features?: number; needed: number; share?: number; tokens?: number }
+export type GauntletSample = { features?: number; needed: number; share?: number; tokens?: number; old_sum?: boolean }
 export type GauntletCost = GauntletSample & { critic_only: GauntletSample }
 
 export type SettingsView = {
@@ -3449,6 +3470,7 @@ export type DashboardItem = { id: string; title: string; weighted: number }
 export type DashboardCards = {
   delivered: DashboardColumn[]
   spend: DashboardColumn[]
+  spend_old_sum?: boolean // F-0776
   cost_weeks: ProcessReport['weeks']
   rework_weeks: ReworkReport['weeks']
   changes: DashboardChange[]
@@ -3465,6 +3487,7 @@ export type DashboardBase = {
   notes: { id: string; title: string; count: number; used: number }[]
   use_since: string | null
   work_spend: DashboardColumn[]
+  old_sum_works?: number // F-0776
   top_works: DashboardItem[]
   changes: { id: string; title: string; at: string }[]
   agents: { agent: string; calls: number; failed: number }[]

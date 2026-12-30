@@ -156,11 +156,10 @@ const largest = (m: Record<string, number>): Slice[] =>
     .map(([key, value]) => ({ key, value }))
     .sort((a, b) => b.value - a.value || a.key.localeCompare(b.key))
 
-// tokenTypes is the weighted cost by counter; without the weights (they come
-// with the list) there is nothing to say.
-export function tokenTypes(tokens: CostCounters, weights: CostCounters | null | undefined): Slice[] | null {
-  if (!weights) return null
-  return largest(Object.fromEntries((Object.keys(tokens) as (keyof CostCounters)[]).map((k) => [k, tokens[k] * (weights[k] ?? 0)])))
+// tokenTypes is the weighted cost by counter, as the server summed it model by
+// model (F-0776); an older server sends none, and then there is nothing to say.
+export function tokenTypes(byType: CostCounters | null | undefined): Slice[] | null {
+  return byType ? largest(byType) : null
 }
 
 // activityTime adds the subagents to the main thread; time no activity names

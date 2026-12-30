@@ -10,6 +10,7 @@ import {
   type CriticCut,
   type ProcessMarker,
 } from './api'
+import { ModelWeightList } from './ModelWeightList'
 import { LoadNotice, LoadPending, useLiveLoad } from './liveLoad'
 import { ProcessChanges, ProcessSeriesBlock, ProcessSideCell, processReasonText, ReworkBlock, unguardedText } from './ProcessPanel'
 import { useInstant, useT } from './i18n'
@@ -155,15 +156,10 @@ function CostsBody({ r, params }: { r: CostsReport; params: URLSearchParams }) {
     if (marker && open) panel.current?.scrollIntoView?.({ block: 'nearest' })
   }, [marker, open?.id])
   const pick = (id: string) => setMarker({ id })
-  const w = r.weights
   const context = (
     <div className="costs-context">
       <p>{t.costs.coverage(r.coverage.stamped, r.coverage.delivered, r.coverage.epics)}</p>
-      <p className="costs-weights">
-        {t.costs.weights(
-          COUNTERS.map((k) => `${t.costs.weightNames[k]} ${w[k].toLocaleString(lang)}`).join(' · '),
-        )}
-      </p>
+      <ModelWeightList list={r.model_weights} />
     </div>
   )
   const changes = (r.coverage.stamped > 0 || open) && (
@@ -234,6 +230,7 @@ function CostsBody({ r, params }: { r: CostsReport; params: URLSearchParams }) {
             listLabel={t.costs.composition}
             segOf={roleSeg}
           />
+          {r.roles_old_sum && <p className="muted">{t.costs.oldSum}</p>}
           <p className="muted">
             {t.costs.rolesCoverage(
               r.features.filter((f) => f.by_role && Object.keys(f.by_role).length > 0).length,
@@ -789,6 +786,7 @@ function MarkerPanel({ m, r, onClose }: { m: ProcessMarker; r: CostsReport; onCl
                 </strong>
                 <br />
                 {processReasonText(m, r, t, lang)}
+                {m.old_sum && <p className="muted">{t.costs.oldSum}</p>}
               </td>
             </tr>
           </tbody>

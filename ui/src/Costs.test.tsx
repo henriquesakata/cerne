@@ -89,7 +89,6 @@ const marker: ProcessMarker = {
 const report = (extra: Partial<CostsReport> = {}): CostsReport => ({
   since: '2026-09-28',
   until: '2026-10-18',
-  weights: { input: 1, cache_creation: 1.25, cache_read: 0.1, output: 5 },
   mean: 475,
   median: 400,
   features: [
@@ -174,7 +173,6 @@ describe('Custos — topo e pesos (crit. 1)', () => {
     expect(within(top).getByText('Mediana por card').nextSibling).toHaveTextContent('400')
     expect(within(top).getByText('4 cards')).toBeInTheDocument()
     expect(screen.getByText(/4 de 6 entregue\(s\) no período com custo carimbado · 1 épico\(s\) fora/)).toBeInTheDocument()
-    expect(screen.getByText(/entrada 1 · escrita de cache 1,25 · leitura de cache 0,1 · saída 5/)).toBeInTheDocument()
     expect(api.fetchCosts).toHaveBeenCalledWith('')
     // No markdown "##" in prose: it wrapped mid-heading (TL, PR #68).
     expect(screen.getByText(/lido das seções Custo dos results; somente leitura\.$/)).toBeInTheDocument()
@@ -948,5 +946,28 @@ describe('Custos — ordem da página (F-0703)', () => {
     for (const name of ['Cards mais caros', 'Mediana por nível', 'Gasto por modelo']) {
       expect(screen.getByRole('list', { name })).toBeInTheDocument()
     }
+  })
+})
+
+describe('the weights by model (F-0776)', () => {
+  // F-0776 crit. 7, 9
+  it('lists each model with its own weights, and the one with no price on the old ones', async () => {
+    localStorage.setItem('cerne-lang', 'pt-BR')
+    api.fetchCosts.mockResolvedValue(
+      report({
+        roles_old_sum: true,
+        model_weights: [
+          { model: 'claude-sonnet-5-5', input: 0.5, cache_creation: 0.625, cache_creation_1h: 1, cache_read: 0.025, output: 2.5 },
+          { model: 'gpt-5', input: 1, cache_creation: 1.25, cache_read: 0.1, output: 5, old: true },
+        ],
+      }),
+    )
+    render(<Costs hash="#/costs" />)
+    const items = within(await screen.findByRole('list', { name: 'Pesos por modelo' })).getAllByRole('listitem')
+    expect(items.map((li) => li.textContent)).toEqual([
+      'claude-sonnet-5-5: entrada 0,5 · escrita de cache 0,625 · leitura de cache 0,025 · saída 2,5 · escrita de cache de 1 h 1',
+      'gpt-5: entrada 1 · escrita de cache 1,25 · leitura de cache 0,1 · saída 5 (pesos antigos: sem preço no catálogo)',
+    ])
+    expect(screen.getByText(/Conta antiga/)).toBeInTheDocument()
   })
 })

@@ -140,28 +140,19 @@ describe('costBins', () => {
 })
 
 describe('tokenTypes', () => {
-  // F-0704 crit. 6
-  it('contagem vezes peso, do maior ao menor; a soma é o ponderado', () => {
-    const slices = tokenTypes(
-      { input: 10, cache_creation: 40, cache_read: 1000, output: 30 },
-      { input: 1, cache_creation: 1.25, cache_read: 0.1, output: 5 },
-    )!
+  // F-0704 crit. 6, F-0776 crit. 2
+  it('o custo por tipo que o servidor somou, do maior ao menor, com o tipo em zero', () => {
+    const slices = tokenTypes({ input: 10, cache_creation: 0, cache_read: 100, output: 150 })!
     expect(slices.map((s) => [s.key, s.value])).toEqual([
       ['output', 150],
       ['cache_read', 100],
-      ['cache_creation', 50],
       ['input', 10],
+      ['cache_creation', 0],
     ])
-    expect(slices.reduce((a, s) => a + s.value, 0)).toBe(310)
-  })
-  // F-0704 crit. 6
-  it('um tipo medido em zero continua na lista', () => {
-    const one = { input: 1, cache_creation: 1, cache_read: 1, output: 1 }
-    expect(tokenTypes({ ...zeroTok, input: 10 }, one)!.map((s) => s.value)).toEqual([10, 0, 0, 0])
   })
   // F-0704 crit. 10
-  it('sem pesos, sem medida', () => {
-    expect(tokenTypes({ ...zeroTok, input: 10 }, undefined)).toBeNull()
+  it('um servidor que não manda o custo por tipo: sem medida', () => {
+    expect(tokenTypes(undefined)).toBeNull()
   })
 })
 

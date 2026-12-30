@@ -22,7 +22,6 @@ vi.mock('./live', () => ({ useLiveVersion: () => 0 }))
 const featuresReport = {
   since: '2026-10-01',
   until: '2026-10-18',
-  weights: { input: 1, cache_creation: 1.25, cache_read: 0.1, output: 5 },
   mean: 0,
   median: 0,
   features: [],

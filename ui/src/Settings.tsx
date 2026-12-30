@@ -668,14 +668,15 @@ function DateTimePrefs() {
 }
 
 // costLine says what the Gauntlet costs from the server's numbers (F-0772).
-function costLine(c: GauntletCost, ts: Texts, lang: string): string {
+function costLine(c: GauntletCost, ts: Texts, lang: string, oldSum: string): string {
   const t = ts.gauntletCost
   const figures = (s: GauntletSample) =>
     s.share === undefined || s.tokens === undefined ? null : ([fmtShare(s.share), fmtTok(s.tokens, lang), s.features!] as const)
   const full = figures(c)
   const only = figures(c.critic_only)
-  if (full) return [t.measured(...full), only && t.criticOnlyToo(...only)].filter(Boolean).join(' ')
-  if (only) return `${t.criticOnly(...only)} ${t.judgeNotMeasured(c.features!, c.needed)}`
+  const old = (c.old_sum || c.critic_only.old_sum) && oldSum
+  if (full) return [t.measured(...full), only && t.criticOnlyToo(...only), old].filter(Boolean).join(' ')
+  if (only) return [t.criticOnly(...only), t.judgeNotMeasured(c.features!, c.needed), old].filter(Boolean).join(' ')
   return t.unknown(c.needed, c.features, c.critic_only.features ?? 0)
 }
 
@@ -1078,7 +1079,7 @@ function SettingRow({
         </p>
         {cost && (
           <p id={costId} className="settings-cost" data-testid="gauntlet-cost">
-            {costLine(cost, ts, lang)}
+            {costLine(cost, ts, lang, t.costs.oldSum)}
           </p>
         )}
         <code className="settings-id">{s.id}</code>

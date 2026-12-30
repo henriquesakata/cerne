@@ -5,6 +5,7 @@ import {
   type ProcessSide,
   type ReworkReport,
 } from './api'
+import { ModelWeightList } from './ModelWeightList'
 import { labelRows, written } from './CostCharts'
 import { useT, type Messages } from './i18n'
 import { useLiveLoad } from './liveLoad'
@@ -413,6 +414,7 @@ export function ProcessSeriesBlock({ data }: { data: ProcessReport }) {
             </>
           )}
           <p className="muted">{t.dashboard.processScope}</p>
+          {data.old_sum ? <p className="muted">{t.dashboard.processOldFormula}</p> : <ModelWeightList list={data.model_weights} />}
     </>
   )
 }
@@ -469,6 +471,7 @@ export function ProcessChanges({ data }: { data: ProcessReport }) {
                         </strong>
                         <br />
                         {processReasonText(m, data, t, lang)}
+                  {m.old_sum && <p className="muted">{t.costs.oldSum}</p>}
                       </td>
                     </tr>
                   ))}

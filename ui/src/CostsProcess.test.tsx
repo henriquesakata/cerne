@@ -21,7 +21,7 @@ const panel = {
 }
 // A period with nothing stamped: the history below does not depend on it.
 const costs = {
-  since: '2026-11-01', until: '2026-12-22', weights: { input: 1, cache_creation: 1, cache_read: 1, output: 1 }, mean: 0, median: 0,
+  since: '2026-11-01', until: '2026-12-22', mean: 0, median: 0,
   features: [], weeks: [], roles: {}, markers: [], min_sample: 8, guard_level: 0.975,
   coverage: { delivered: 0, stamped: 0, epics: 0, level: 0, model: 0, effort: 0, vendor: 0, roles: 0, matched: 0 },
   options: { levels: [], models: [], vendors: [], efforts: [] }, tools: { measured: 0, not_measured: 0, top: [] },
