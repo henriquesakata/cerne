@@ -252,3 +252,15 @@ func TestArtifactRulesCoverNothingInAnotherTree(t *testing.T) {
 	wantListed(t, r.block("--ref", "feature/y"), "N-0001")
 	wantListed(t, r.block("--commits", "--base", "feature/y"), "N-0001")
 }
+
+// A bare file name is counted in the tree under review, not in the checkout.
+// F-0780 crit. 1, 6
+func TestArtifactRulesCountABareNameInTheTreeUnderReview(t *testing.T) {
+	r := newRulesRig(t)
+	r.note("Loader rule", "The loader.go file loads once.")
+	r.commit("pkg/loader.go", "package pkg\n", "F-0001 loader")
+	gitIn(t, r.projDir, "checkout", "-q", "main")
+
+	wantListed(t, r.block("--ref", "feature/x"), "N-0001")
+	wantListed(t, r.block("--commits", "--base", "feature/x"), "N-0001")
+}
