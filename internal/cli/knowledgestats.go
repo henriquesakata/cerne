@@ -40,6 +40,9 @@ func runKnowledgeStats(cmd *cobra.Command, dir, since string, asJSON bool) error
 func renderKnowledgeStats(out io.Writer, r app.KnowledgeReport) {
 	fmt.Fprint(out, "Knowledge used by delivered cards — from the record each completion wrote\n\n")
 	fmt.Fprintf(out, "%d delivered cards with a record, %d without (epics out).\n", r.With, r.Without)
+	if note := noWeightsNote(r.Unpriced); note != "" {
+		fmt.Fprintln(out, "Weighted tokens: "+note+".")
+	}
 	if r.With == 0 {
 		return
 	}

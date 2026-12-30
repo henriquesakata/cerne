@@ -312,6 +312,40 @@ func mergeRoles(a share, critic, judge Counters) (map[string]Counters, bool) {
 	return roles, true
 }
 
+// mergeRoleSplit is the anchor's split of its roles by model after mergeRoles
+// gave roles: the critic's and the judge's added, their tokens taken out of the
+// parts they were counted in.
+func mergeRoleSplit(a share, roles map[string]Counters, f FeatureRoles) map[string]map[string]Counters {
+	out := map[string]map[string]Counters{}
+	for role, split := range a.ByRoleModel {
+		out[role] = maps.Clone(split)
+	}
+	added := map[string]map[string]Counters{"critic": f.CriticByModel, "judge": f.JudgeByModel}
+	for _, role := range []string{"critic", "judge"} {
+		for _, from := range []string{"other", "unknown"} {
+			for m, c := range added[role] {
+				if old, ok := out[from][m]; ok {
+					if left := old.sub(old.min(c.like(a.Counters))); left == (Counters{}) {
+						delete(out[from], m)
+					} else {
+						out[from][m] = left
+					}
+				}
+			}
+		}
+	}
+	for role, split := range added {
+		for m, c := range split {
+			out = addModel(out, role, m, c.like(a.Counters))
+		}
+	}
+	maps.DeleteFunc(out, func(role string, split map[string]Counters) bool {
+		_, kept := roles[role]
+		return !kept || len(split) == 0
+	})
+	return out
+}
+
 var (
 	// ErrBackfillNoAnchor: the feature has no "## Custo" anchor to complete.
 	ErrBackfillNoAnchor = errors.New("the feature has no cost anchor to complete")
@@ -324,7 +358,8 @@ var (
 // in the result it returns the whole new result (asResult); otherwise the text
 // of an erratum carrying the same "## Custo" block with the roles — the
 // result of a done feature stays as it is.
-func RolesEdit(repoDir, id string, done bool, critic, judge Counters) (text string, asResult bool, err error) {
+func RolesEdit(repoDir, id string, done bool, f FeatureRoles) (text string, asResult bool, err error) {
+	critic, judge := f.Critic, f.Judge
 	section, a, inResult, ok := newestCusto(repoDir, id)
 	if !ok {
 		return "", false, fmt.Errorf("%w: %s", ErrBackfillNoAnchor, id)
@@ -333,7 +368,8 @@ func RolesEdit(repoDir, id string, done bool, critic, judge Counters) (text stri
 	if !ok {
 		return "", false, fmt.Errorf("%w: %s", ErrBackfillInconsistent, id)
 	}
-	a.ByRole, a.ByRoleModel = roles, nil
+	a.ByRoleModel = mergeRoleSplit(a, roles, f)
+	a.ByRole = roles
 	section = putLine(section, rolesLineRe, breakdownLine("Por papel", roles), afterRolesRe)
 	return custoEdit(repoDir, id, done, inResult, section, a,
 		"Custo por papel recuperado das transcrições (`cerne cost backfill-roles`, F-0396): o anchor vigente, com o by_role.")

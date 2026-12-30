@@ -24,7 +24,7 @@ internal/app/context.go - taskContext 74
 internal/app/context.go TaskPack Text 85
 internal/app/context.go task neighbourhood 121
 internal/app/costs.go - Costs 79
-internal/app/dashboard.go - dashCards 99
+internal/app/dashboard.go - dashCards 83
 internal/app/dashboardbase.go - dashBase 70
 internal/app/decision.go - CreateDecision 69
 internal/app/decision.go - TransitionDecision 68
@@ -57,7 +57,7 @@ internal/app/graph.go - BuildGraph 163
 internal/app/handoff.go - AmendHandoff 93
 internal/app/handoff.go - HandoffWork 104
 internal/app/idea.go - PromoteIdea 69
-internal/app/knowledgestats.go - KnowledgeStats 113
+internal/app/knowledgestats.go - KnowledgeStats 106
 internal/app/learnings.go - Learnings 62
 internal/app/linkedcontext.go - linkedOf 66
 internal/app/linkedcontext.go TaskPack addLinked 73
@@ -94,7 +94,7 @@ internal/app/synonyms.go - synonymPairs 63
 internal/app/transition.go - transitionFeature 559
 internal/app/usage.go - Usage 69
 internal/app/work.go - startWorkTx 122
-internal/app/workcosts.go - WorkCosts 82
+internal/app/workcosts.go - WorkCosts 80
 internal/app/worklink.go - LinkWorkRefs 74
 internal/ask/ask.go - RetrieveWith 89
 internal/clarify/clarify.go - Parse 63
@@ -107,7 +107,7 @@ internal/cli/clarifycmd.go - newClarifyAnswerCmd 82
 internal/cli/clarifycmd.go - newClarifyListCmd 79
 internal/cli/compilecmd.go - ingestPending 80
 internal/cli/costcmd.go - renderCost 76
-internal/cli/costcmd.go - runCostBackfill 105
+internal/cli/costcmd.go - runCostBackfill 87
 internal/cli/costcmd.go - runCostBackfillEffort 72
 internal/cli/decisioncmd.go - runDecisionList 67
 internal/cli/democmd.go - runDemo 214
@@ -121,7 +121,6 @@ internal/cli/featurelistcmd.go - runFeatureList 104
 internal/cli/featurewaitcmd.go - runFeatureWait 89
 internal/cli/gauntletcmd.go - runGauntletArtifact 103
 internal/cli/gauntletcmd.go - runGauntletCritic 74
-internal/cli/gauntletcmd.go - runGauntletJudgePack 66
 internal/cli/gauntletcmd.go - runGauntletRecord 96
 internal/cli/guidecmd.go - newGuideCmd 76
 internal/cli/hookchannelcmd.go - staleManagedNotice 82

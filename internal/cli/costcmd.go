@@ -608,6 +608,34 @@ type backfillApplied struct {
 	Wrote string `json:"wrote,omitempty"` // "result" or "erratum"; empty when only binds were missing
 }
 
+// renderBackfillFeatures prints what the backfill would add to each feature:
+// the agents and weighted tokens per role, then each agent.
+func renderBackfillFeatures(text io.Writer, features []cost.FeatureRoles) {
+	pricer := app.NewPricer()
+	for _, f := range features {
+		var critics, judges int
+		for _, a := range f.Agents {
+			if a.Role == "critic" {
+				critics++
+			} else {
+				judges++
+			}
+		}
+		fmt.Fprintf(text, "%s  %s  critic %s, %.0f tokens · judge %s, %.0f tokens\n", f.ID, f.State,
+			plural(critics, "agent"), pricer.Sum(f.Critic, f.CriticByModel), plural(judges, "agent"), pricer.Sum(f.Judge, f.JudgeByModel))
+		for _, a := range f.Agents {
+			note := ""
+			if a.Bound {
+				note = " (already bound)"
+			}
+			fmt.Fprintf(text, "  %s/%s %s%s\n", a.Session, a.Agent, a.Role, note)
+		}
+	}
+	if note := noWeightsNote(pricer.Unpriced()); note != "" {
+		fmt.Fprintln(text, note)
+	}
+}
+
 func runCostBackfill(cmd *cobra.Command, dir string, since time.Time, apply, asJSON bool) error {
 	ctx, err := resolveProject(dir)
 	if err != nil {
@@ -628,25 +656,7 @@ func runCostBackfill(cmd *cobra.Command, dir string, since time.Time, apply, asJ
 	if asJSON {
 		text = io.Discard
 	}
-	for _, f := range r.Features {
-		var critics, judges int
-		for _, a := range f.Agents {
-			if a.Role == "critic" {
-				critics++
-			} else {
-				judges++
-			}
-		}
-		fmt.Fprintf(text, "%s  %s  critic %s, %.0f tokens · judge %s, %.0f tokens\n", f.ID, f.State,
-			plural(critics, "agent"), app.NewPricer().Sum(f.Critic, f.CriticByModel), plural(judges, "agent"), app.NewPricer().Sum(f.Judge, f.JudgeByModel))
-		for _, a := range f.Agents {
-			note := ""
-			if a.Bound {
-				note = " (already bound)"
-			}
-			fmt.Fprintf(text, "  %s/%s %s%s\n", a.Session, a.Agent, a.Role, note)
-		}
-	}
+	renderBackfillFeatures(text, r.Features)
 	for _, a := range r.Ambiguous {
 		fmt.Fprintf(text, "ambiguous: %s/%s (%s) falls on %s (%s)\n", a.Session, a.Agent, a.Role, strings.Join(a.Entities, ", "), a.Reason)
 	}
@@ -683,7 +693,7 @@ func runCostBackfill(cmd *cobra.Command, dir string, since time.Time, apply, asJ
 		if failed == nil && f.NeedsAnchor {
 			var body string
 			var asResult bool
-			if body, asResult, failed = cost.RolesEdit(ctx.repoDir, f.ID, f.State == domain.StateDone, f.Critic, f.Judge); failed == nil {
+			if body, asResult, failed = cost.RolesEdit(ctx.repoDir, f.ID, f.State == domain.StateDone, f); failed == nil {
 				if asResult {
 					ap.Wrote = "result"
 					_, _, failed = app.AmendFeatureResult(ctx.repoDir, ctx.projDir, f.ID, body, cost.ReasonRolesBackfill)
