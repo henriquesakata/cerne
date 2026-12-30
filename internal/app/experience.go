@@ -70,7 +70,7 @@ func changedBlobs(repoDir, old, head string, changed []string) (map[string][]byt
 		switch {
 		case isEventLog(p):
 			specs = append(specs, old+":"+p, head+":"+p)
-		case entityID(p, "features") != "":
+		case entityID(p, "features") != "", entityID(p, "notes") != "":
 			specs = append(specs, old+":"+p)
 		}
 	}
@@ -284,6 +284,29 @@ func parentIDs(repoDir string, blobs map[string][]byte, old string, changed []st
 		}
 		if json.Unmarshal(blobs[old+":"+p], &before) == nil && before.Parent != "" {
 			ids = append(ids, before.Parent)
+		}
+	}
+	return ids
+}
+
+// informedIDs are the cards the changed notes inform, before and after: a
+// delivered card's experience holds the titles of those notes, and only the
+// note's file changes (F-0805). Fail open.
+func informedIDs(repoDir string, blobs map[string][]byte, old string, changed []string) []string {
+	var ids []string
+	for _, p := range changed {
+		id := entityID(p, "notes")
+		if id == "" {
+			continue
+		}
+		if n, err := store.LoadNote(repoDir, id); err == nil {
+			ids = append(ids, n.Informs...)
+		}
+		var before struct {
+			Informs []string `json:"informs"`
+		}
+		if json.Unmarshal(blobs[old+":"+p], &before) == nil {
+			ids = append(ids, before.Informs...)
 		}
 	}
 	return ids

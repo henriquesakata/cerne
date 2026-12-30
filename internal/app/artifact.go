@@ -240,7 +240,8 @@ func updateIndex(repoDir, dbPath, old, head string) error {
 	if rewritten {
 		return errLogRewritten
 	}
-	ids := slices.Concat(index.IDsFromPaths(paths), told, parentIDs(repoDir, blobs, old, paths))
+	ids := slices.Concat(index.IDsFromPaths(paths), told,
+		parentIDs(repoDir, blobs, old, paths), informedIDs(repoDir, blobs, old, paths))
 	return index.Update(repoDir, dbPath, ids, time.Now())
 }
 
