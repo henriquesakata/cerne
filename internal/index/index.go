@@ -5,6 +5,7 @@
 package index
 
 import (
+	"cmp"
 	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
@@ -113,6 +114,7 @@ var layoutSQL = []string{
 // title-only row (doc="", empty body). The whole rebuild runs in a single
 // transaction.
 func Rebuild(repoDir, dbPath string, syncedAt time.Time) error {
+	rebuiltAt := cmp.Or(syncedAt, time.Now()) // the build, not the fetch below
 	if syncedAt.IsZero() {
 		// No pull time: the clone's last fetch is when it matched the backend.
 		syncedAt, _ = gitback.FetchedAt(repoDir)
@@ -153,6 +155,9 @@ func Rebuild(repoDir, dbPath string, syncedAt time.Time) error {
 		if _, err := tx.Exec(`INSERT INTO meta (key, value) VALUES ('synced_at', ?)`, syncedAt.UTC().Format(time.RFC3339)); err != nil {
 			return err
 		}
+	}
+	if _, err := tx.Exec(`INSERT INTO meta (key, value) VALUES ('rebuilt_at', ?)`, rebuiltAt.UTC().Format(time.RFC3339)); err != nil {
+		return err
 	}
 	if err := insertRows(tx, rows); err != nil {
 		return err
