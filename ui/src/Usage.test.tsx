@@ -1440,7 +1440,8 @@ describe('Usage — where the agents wait (F-0805)', () => {
       { name: 'push', calls: 50, median_ms: 600, p90_ms: 800, sum_ms: 30_000, measured: 50, own_median_ms: 600, git_ms: 0, net_ms: 0, lock_ms: 0, index_ms: 0, target: 'ok', judged: 49, judged_own_ms: 600, over: 0, compare: 'worse' },
       { name: '', calls: 2, median_ms: 1, p90_ms: 1, sum_ms: 2, measured: 0, target: 'few', compare: 'few' },
     ],
-    hooks: [{ name: 'subagent', calls: 3, median_ms: 2500, p90_ms: 2500, sum_ms: 7500, measured: 0 }],
+    hooks: [{ name: 'subagent', calls: 30, median_ms: 2500, p90_ms: 2500, sum_ms: 75_000, measured: 21, own_median_ms: 2400, git_ms: 900, net_ms: 0, lock_ms: 0, index_ms: 0, target: 'off', judged: 20, judged_own_ms: 2400, over: 20 }],
+    unmeasured: 11,
     worse: [{ cmd: 'push', before_version: '0.24.1', own_before_ms: 400, own_after_ms: 600, cpu_before_ms: 50, cpu_after_ms: 90, part: 'index', part_before_ms: 20, part_after_ms: 90 }],
     no_effect: [{ cmd: 'pull', count: 21 }],
     reads_in_a_row: 5,
@@ -1474,7 +1475,9 @@ describe('Usage — where the agents wait (F-0805)', () => {
       ['push', '50', '600ms', '800ms', '30s', '600ms', '0ms', '0ms', '0ms', '0ms', 'na meta', 'piorou'],
       ['comando desconhecido', '2', '1ms', '1ms', '2ms', '—', '—', '—', '—', '—', 'poucas chamadas', 'sem base'],
     ])
-    expect(cells('Espera por hook').slice(1)).toEqual([['Início de subagente', '3', '2,5s', '2,5s', '7,5s']])
+    expect(cells('Espera por hook').slice(1)).toEqual([['Início de subagente', '30', '2,5s', '2,5s', '1m15s', '2,4s', '900ms', '0ms', '0ms', '0ms', 'fora da meta']])
+    expect(b).toHaveTextContent('Hook Início de subagente: mediana do tempo próprio 2,4s; 20 de 20 chamadas acima de 1,0s.')
+    expect(b).toHaveTextContent('11 chamadas gravadas por um cerne mais antigo têm só a duração')
     expect(cells('Espera por card entregue').slice(1)).toEqual([
       ['21/12', '3,0s', '2', '1,5s'],
       ['28/12 (semana em curso)', '500ms', '0', '—'],

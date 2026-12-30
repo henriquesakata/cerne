@@ -721,11 +721,11 @@ export type CallRow = {
   net_ms?: number
   lock_ms?: number
   index_ms?: number
-  target?: 'off' | 'ok' | 'few' // ausente num gancho
+  target: 'off' | 'ok' | 'few'
   judged?: number
   judged_own_ms?: number
   over?: number
-  compare?: 'worse' | 'same' | 'few'
+  compare?: 'worse' | 'same' | 'few' // ausente num gancho
 }
 export type CallChange = {
   cmd: string
@@ -747,6 +747,7 @@ export type CallTimes = {
   no_effect: CallCount[]
   reads_in_a_row: number
   weeks: WeekWait[]
+  unmeasured: number // chamadas de um cerne antigo: têm duração, não para onde ela foi
   log_since: string | null
 }
 

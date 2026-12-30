@@ -27,8 +27,13 @@ export default function SpeedBlock({ rep }: { rep: UsageReport }) {
   const m = t.usage.speed
   const time = (ms?: number) => (ms === undefined ? '—' : fmtMs(ms, lang))
   const command = (name: string) => (name === '' ? t.costs.cerne.unknownCommand : <code>{name}</code>)
-  const off = s.commands.filter((r) => r.target === 'off')
-  const few = s.commands.filter((r) => r.target === 'few').length
+  const hookName = (name: string) => t.usage.hooks.names[name] ?? name
+  const judged = [
+    ...s.commands.map((r) => ({ r, key: r.name, label: command(r.name) })),
+    ...s.hooks.map((r) => ({ r, key: `hook ${r.name}`, label: m.hook(hookName(r.name)) as ReactNode })),
+  ]
+  const off = judged.filter((x) => x.r.target === 'off')
+  const few = judged.filter((x) => x.r.target === 'few').length
   const compared = s.commands.some((r) => r.compare !== 'few')
   const unneeded = s.no_effect.reduce((n, c) => n + c.count, 0)
   const num = (v: ReactNode, key: string) => (
@@ -59,7 +64,20 @@ export default function SpeedBlock({ rep }: { rep: UsageReport }) {
       </table>
     </div>
   )
-  const spent = (r: CallRow) => [r.calls, time(r.median_ms), time(r.p90_ms), time(r.sum_ms)]
+  const verdict = (text: string, state: string) => <span className={TONE[state]}>{text}</span>
+  const spent = (r: CallRow) => [
+    r.calls,
+    time(r.median_ms),
+    time(r.p90_ms),
+    time(r.sum_ms),
+    time(r.own_median_ms),
+    time(r.git_ms),
+    time(r.net_ms),
+    time(r.lock_ms),
+    time(r.index_ms),
+    verdict(m.target[r.target], r.target),
+  ]
+  const spentHeads = [m.colCalls, m.colMedian, 'p90', m.colSum, m.colOwn, 'git', m.colNet, m.colLock, m.colIndex, m.colTarget]
   return (
     <Detail id="usage-speed" title={m.title} count={s.worse.length + off.length}>
       <p className="muted">{s.log_since === null ? m.noLog : m.since(instant(s.log_since, 'datetime'))}</p>
@@ -84,15 +102,15 @@ export default function SpeedBlock({ rep }: { rep: UsageReport }) {
           <h3>{m.off}</h3>
           {off.length > 0 ? (
             <ul>
-              {off.map((r) => (
-                <li key={r.name}>
-                  {command(r.name)}
+              {off.map(({ r, key, label }) => (
+                <li key={key}>
+                  {label}
                   {m.offText(time(r.judged_own_ms ?? 0), r.over ?? 0, r.judged ?? 0, time(1000))}
                 </li>
               ))}
             </ul>
           ) : (
-            few < s.commands.length && <p>{m.noOff}</p>
+            few < judged.length && <p>{m.noOff}</p>
           )}
           {few > 0 && <p className="muted">{m.few(few)}</p>}
           <h3>{m.unneeded}</h3>
@@ -109,20 +127,11 @@ export default function SpeedBlock({ rep }: { rep: UsageReport }) {
               <h3>{m.byCommand}</h3>
               {table(
                 m.byCommand,
-                [m.colCommand, m.colCalls, m.colMedian, 'p90', m.colSum, m.colOwn, 'git', m.colNet, m.colLock, m.colIndex, m.colTarget, m.colCompare],
+                [m.colCommand, ...spentHeads, m.colCompare],
                 (all ? s.commands : s.commands.slice(0, TOP_COMMANDS)).map((r) => ({
                   key: r.name,
                   head: command(r.name),
-                  cells: [
-                    ...spent(r),
-                    time(r.own_median_ms),
-                    time(r.git_ms),
-                    time(r.net_ms),
-                    time(r.lock_ms),
-                    time(r.index_ms),
-                    <span className={TONE[r.target ?? 'few']}>{m.target[r.target ?? 'few']}</span>,
-                    <span className={TONE[r.compare ?? 'few']}>{m.compare[r.compare ?? 'few']}</span>,
-                  ],
+                  cells: [...spent(r), verdict(m.compare[r.compare ?? 'few'], r.compare ?? 'few')],
                 })),
                 2,
               )}
@@ -132,6 +141,7 @@ export default function SpeedBlock({ rep }: { rep: UsageReport }) {
                 </button>
               )}
               <p className="muted">{m.legend}</p>
+              {s.unmeasured > 0 && <p className="muted">{m.unmeasured(s.unmeasured)}</p>}
             </>
           )}
           {s.hooks.length > 0 && (
@@ -139,9 +149,11 @@ export default function SpeedBlock({ rep }: { rep: UsageReport }) {
               <h3>{m.byHook}</h3>
               {table(
                 m.byHook,
-                [m.colHook, m.colCalls, m.colMedian, 'p90', m.colSum],
-                s.hooks.map((r) => ({ key: r.name, head: t.usage.hooks.names[r.name] ?? r.name, cells: spent(r) })),
+                [m.colHook, ...spentHeads],
+                s.hooks.map((r) => ({ key: r.name, head: hookName(r.name), cells: spent(r) })),
+                1,
               )}
+              <p className="muted">{m.hookLegend}</p>
             </>
           )}
           {s.weeks.length > 0 && (
