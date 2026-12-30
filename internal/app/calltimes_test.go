@@ -91,7 +91,7 @@ func TestCallSpeedRows(t *testing.T) {
 		{Millis: 100, Measures: &telemetry.Measures{WaitMs: 40, GitMs: 30, NetMs: 10, LockMs: 5, Index: &telemetry.IndexMeasure{Ms: 7}}},
 		{Millis: 300, Measures: &telemetry.Measures{WaitMs: 100, GitMs: 100, LockMs: 1}},
 		{Millis: 900}, // no measures: a call and a wall time, nothing else
-		{},            // before the time measure: a call only
+		{},            // before the time was kept: not in the report
 	} {
 		c.TS, c.Command = at.Add(time.Duration(i)*time.Minute), "push"
 		l.call(c)
@@ -110,21 +110,17 @@ func TestCallSpeedRows(t *testing.T) {
 	}
 
 	got := l.read(speedNow.Add(-7 * 24 * time.Hour))
-	if len(got.Commands) != 2 || got.Commands[0].Name != "push" {
+	if len(got.Commands) != 1 { // show has no timed call
 		t.Fatalf("commands = %+v", got.Commands)
 	}
 	p := row(t, got.Commands, "push")
-	if got, want := line(p.Calls, p.Measured, ms(p.Median), ms(p.P90), ms(p.Sum), ms(p.Own), ms(p.Git), ms(p.Net), ms(p.Lock), ms(p.Index)),
-		"4 2 300 900 1300 130 130 10 6 7"; got != want {
+	if got, want := line(p.Calls, p.Measured, p.Median, p.P90, p.Sum, ms(p.Own), ms(p.Git), ms(p.Net), ms(p.Lock), ms(p.Index)),
+		"3 2 300 900 1300 130 130 10 6 7"; got != want {
 		t.Errorf("push = %s, want %s", got, want)
 	}
-	s := row(t, got.Commands, "show")
-	if s.Calls != 1 || s.Median != nil || s.Sum != nil || s.Own != nil || s.Git != nil || s.Index != nil {
-		t.Errorf("show has nothing measured: %+v", s)
-	}
 	h := row(t, got.Hooks, HookSubagent)
-	if got, want := line(h.Calls, ms(h.Median), ms(h.P90), ms(h.Sum), ms(h.Own), h.Target, h.Compare),
-		"3 850 1500 1700 -"; got != want {
+	if got, want := line(h.Calls, h.Median, h.P90, h.Sum, ms(h.Own), h.Target, h.Compare),
+		"2 850 1500 1700 -"; got != want {
 		t.Errorf("hook = %q, want %q", got, want)
 	}
 }
@@ -220,6 +216,33 @@ func TestCallSpeedWeeks(t *testing.T) {
 	}
 	if all := l.read(time.Time{}); len(all.Weeks) != 3 || all.Weeks[0].Week != "2026-12-14" || all.Weeks[0].WaitMs != 4000 {
 		t.Errorf("all weeks = %+v", all.Weeks)
+	}
+}
+
+// F-0805 crit. 4: a log older than its times says nothing of the weeks before
+// the first one, never a wait of zero, and a card completed before it is not
+// divided by.
+func TestCallSpeedWeeksStartWithTheTimes(t *testing.T) {
+	l := newSpeedLog(t)
+	first := speedNow.Add(-24 * time.Hour)
+	l.call(CallRecord{TS: speedNow.Add(-14 * 24 * time.Hour), Command: "show"}) // no time kept yet
+	l.call(CallRecord{TS: first, Command: "show", Millis: 600})
+	for i, at := range []time.Time{first.Add(-time.Hour), first.Add(time.Hour)} { // the same week
+		id := fmt.Sprintf("F-000%d", i+1)
+		ev := domain.Event{ID: id, EntityID: id, At: at, Type: "feature.completed", Actor: "agent"}
+		if err := store.AppendEvent(l.repo, ev); err != nil {
+			t.Fatal(err)
+		}
+		if err := cost.AppendBind(l.cache, cost.Bind{Session: "s-" + id, Entity: id, Harness: "claude", TS: at}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got := l.read(time.Time{})
+	if len(got.Weeks) != 1 || got.Weeks[0].Cards != 1 || ms(got.Weeks[0].PerCard) != "600" {
+		t.Errorf("weeks = %+v, want only the one with a time, over the card completed after it", got.Weeks)
+	}
+	if got.LogSince == nil || !got.LogSince.Equal(first) {
+		t.Errorf("since = %v, want the first call with a time, %v", got.LogSince, first)
 	}
 }
 

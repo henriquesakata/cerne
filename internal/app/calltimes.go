@@ -16,15 +16,16 @@ import (
 	"github.com/henriquesakata/cerne/internal/store"
 )
 
-// CallRow is one command or hook over the period (F-0805). A time is nil when
+// CallRow is one command or hook over the period (F-0805): the calls whose
+// duration was kept, so a sum covers every call beside it. A time is nil when
 // no line measured it, never zero.
 type CallRow struct {
-	Name  string `json:"name"`
+	Name  string `json:"name"` // "" for a command cerne does not have
 	Calls int    `json:"calls"`
-	// Wall time, over the lines that have one.
-	Median *int64 `json:"median_ms,omitempty"`
-	P90    *int64 `json:"p90_ms,omitempty"`
-	Sum    *int64 `json:"sum_ms,omitempty"`
+	// Wall time.
+	Median int64 `json:"median_ms"`
+	P90    int64 `json:"p90_ms"`
+	Sum    int64 `json:"sum_ms"`
 	// Own is the median of the wall time less the time in other programs; Git,
 	// Net, Lock and Index are sums. All over the Measured lines.
 	Measured int    `json:"measured"`
@@ -82,7 +83,7 @@ type CallTimes struct {
 	NoEffect    []CallCount `json:"no_effect"`
 	ReadsInARow int         `json:"reads_in_a_row"`
 	Weeks       []WeekWait  `json:"weeks"`
-	LogSince    *time.Time  `json:"log_since"`
+	LogSince    *time.Time  `json:"log_since"` // the first call with a duration
 }
 
 // Thresholds of the target (F-0805 crit. 1) and of the comparison (crit. 5).
@@ -124,11 +125,11 @@ func CallSpeed(cacheDir, repoDir string, since, now time.Time) (CallTimes, error
 
 // callSpeed is CallSpeed over the call log already read.
 func callSpeed(cacheDir, repoDir string, log []CallRecord, since, now time.Time) (CallTimes, error) {
-	// The agents' own calls, of the whole log and of the period: by pointer, as
-	// a log has tens of thousands.
+	// The agents' own calls with a duration, which older lines lack, of the whole
+	// log and of the period: by pointer, as a log has tens of thousands.
 	own := make([]*CallRecord, 0, len(log))
 	for i := range log {
-		if c := &log[i]; c.Actor == "agent" && !c.Background && !ranUntilStopped(*c) {
+		if c := &log[i]; c.Actor == "agent" && c.Millis > 0 && !c.Background && !ranUntilStopped(*c) {
 			own = append(own, c)
 		}
 	}
@@ -140,8 +141,8 @@ func callSpeed(cacheDir, repoDir string, log []CallRecord, since, now time.Time)
 	}
 	st := CallTimes{Commands: commandRows(period), Hooks: hookRows(cacheDir, since),
 		NoEffect: noEffectCalls(period), ReadsInARow: readsInARow(period)}
-	if len(log) > 0 {
-		st.LogSince = &log[0].TS
+	if len(own) > 0 {
+		st.LogSince = &own[0].TS
 	}
 	judgeTarget(st.Commands, period, firstOfVersion(log))
 	st.Version = releaseInUse(log)
@@ -155,20 +156,16 @@ func callSpeed(cacheDir, repoDir string, log []CallRecord, since, now time.Time)
 func ownMs(c *CallRecord) int64 { return max(c.Millis-c.Measures.WaitMs, 0) }
 
 // timed tells whether c says where its time went.
-func timed(c *CallRecord) bool { return c.Measures != nil && c.Millis > 0 }
+func timed(c *CallRecord) bool { return c.Measures != nil }
 
 // times gathers one row's numbers.
 type times struct {
-	calls                     int
 	wall, own                 []float64
 	git, net, lock, indexWork int64
 }
 
 func (t *times) add(c *CallRecord) {
-	t.calls++
-	if c.Millis > 0 {
-		t.wall = append(t.wall, float64(c.Millis))
-	}
+	t.wall = append(t.wall, float64(c.Millis))
 	if !timed(c) {
 		return
 	}
@@ -182,23 +179,19 @@ func (t *times) add(c *CallRecord) {
 }
 
 func (t *times) row(name string) CallRow {
-	r := CallRow{Name: name, Calls: t.calls, Measured: len(t.own)}
-	if len(t.wall) > 0 {
-		var sum int64
-		for _, v := range t.wall {
-			sum += int64(v)
-		}
-		r.Median, r.P90, r.Sum = medianMs(t.wall), msPtr(int64(stats.Quantile(t.wall, 0.9))), &sum
+	r := CallRow{Name: name, Calls: len(t.wall), Measured: len(t.own),
+		Median: medianMs(t.wall), P90: int64(stats.Quantile(t.wall, 0.9))}
+	for _, v := range t.wall {
+		r.Sum += int64(v)
 	}
 	if len(t.own) > 0 {
-		r.Own, r.Git, r.Net, r.Lock, r.Index = medianMs(t.own), &t.git, &t.net, &t.lock, &t.indexWork
+		own := medianMs(t.own)
+		r.Own, r.Git, r.Net, r.Lock, r.Index = &own, &t.git, &t.net, &t.lock, &t.indexWork
 	}
 	return r
 }
 
-func medianMs(v []float64) *int64 { return msPtr(int64(math.Round(stats.Median(v)))) }
-
-func msPtr(v int64) *int64 { return &v }
+func medianMs(v []float64) int64 { return int64(math.Round(stats.Median(v))) }
 
 // sortedRows is the rows of m, the ones the agents waited on longest first.
 func sortedRows(m map[string]*times) []CallRow {
@@ -206,15 +199,9 @@ func sortedRows(m map[string]*times) []CallRow {
 	for name, t := range m {
 		out = append(out, t.row(name))
 	}
-	sum := func(r CallRow) int64 {
-		if r.Sum == nil {
-			return -1
-		}
-		return *r.Sum
-	}
 	sort.Slice(out, func(i, j int) bool {
-		if a, b := sum(out[i]), sum(out[j]); a != b {
-			return a > b
+		if out[i].Sum != out[j].Sum {
+			return out[i].Sum > out[j].Sum
 		}
 		return out[i].Name < out[j].Name
 	})
@@ -244,7 +231,7 @@ func hookRows(cacheDir string, since time.Time) []CallRow {
 	m := map[string]*times{}
 	for _, l := range bytes.Split(raw, []byte("\n")) {
 		var h HookRecord
-		if json.Unmarshal(l, &h) == nil && h.Hook != "" && !h.TS.IsZero() && !h.TS.Before(since) {
+		if json.Unmarshal(l, &h) == nil && h.Hook != "" && h.Millis > 0 && !h.TS.IsZero() && !h.TS.Before(since) {
 			addRow(m, h.Hook, &CallRecord{Millis: int64(h.Millis)})
 		}
 	}
@@ -281,7 +268,7 @@ func judgeTarget(rows []CallRow, period []*CallRecord, first map[commandVersion]
 		if len(v) == 0 {
 			continue
 		}
-		r.JudgedOwn = *medianMs(v)
+		r.JudgedOwn = medianMs(v)
 		for _, own := range v {
 			if own > slowOwnMs {
 				r.Over++
@@ -323,7 +310,7 @@ func noEffectCalls(period []*CallRecord) []CallCount {
 func readsInARow(period []*CallRecord) int {
 	ends := map[string][]*CallRecord{}
 	for _, c := range period {
-		if c.Session != "" && c.Millis > 0 && (c.Command == "show" || c.Command == "note show") {
+		if c.Session != "" && (c.Command == "show" || c.Command == "note show") {
 			ends[c.Session] = append(ends[c.Session], c)
 		}
 	}
@@ -424,8 +411,8 @@ func earlierRelease(byVersion map[string]*sample, inUse string) string {
 // compareSamples tells whether the median own time and the median CPU both
 // rose 30% or more, and by which part.
 func compareSamples(before, now *sample) (CallChange, bool) {
-	c := CallChange{OwnBefore: *medianMs(before.own), OwnAfter: *medianMs(now.own),
-		CPUBefore: *medianMs(before.cpu), CPUAfter: *medianMs(now.cpu)}
+	c := CallChange{OwnBefore: medianMs(before.own), OwnAfter: medianMs(now.own),
+		CPUBefore: medianMs(before.cpu), CPUAfter: medianMs(now.cpu)}
 	rose := func(a, b int64) bool { return b > a && b*100 >= a*(100+worseByPercent) }
 	grew := int64(math.MinInt64)
 	for _, p := range []struct {
@@ -433,7 +420,7 @@ func compareSamples(before, now *sample) (CallChange, bool) {
 		before []float64
 		after  []float64
 	}{{"lock", before.lock, now.lock}, {"index", before.index, now.index}, {"other", before.other, now.other}} {
-		if a, b := *medianMs(p.before), *medianMs(p.after); b-a > grew {
+		if a, b := medianMs(p.before), medianMs(p.after); b-a > grew {
 			grew, c.Part, c.PartBefore, c.PartAfter = b-a, p.name, a, b
 		}
 	}
@@ -448,7 +435,8 @@ func weekStart(t time.Time, loc *time.Location) time.Time {
 }
 
 // weekWaits is the agents' wait and the cards completed, for every week the
-// period touches, each counted whole, from the log's first one on.
+// period touches, each counted whole, from the first call with a duration on:
+// a card completed before it had its wait on no line.
 func weekWaits(cacheDir, repoDir string, log []*CallRecord, since, now time.Time) ([]WeekWait, error) {
 	out := []WeekWait{}
 	if len(log) == 0 {
@@ -461,11 +449,12 @@ func weekWaits(cacheDir, repoDir string, log []*CallRecord, since, now time.Time
 			first = c.TS
 		}
 	}
-	if since.After(first) {
-		first = since
+	from := first
+	if since.After(from) {
+		from = since
 	}
 	at := map[string]int{}
-	for w := weekStart(first, loc); !w.After(now); w = w.AddDate(0, 0, 7) {
+	for w := weekStart(from, loc); !w.After(now); w = w.AddDate(0, 0, 7) {
 		at[w.Format(time.DateOnly)] = len(out)
 		out = append(out, WeekWait{Week: w.Format(time.DateOnly), Open: w.AddDate(0, 0, 7).After(now)})
 	}
@@ -488,13 +477,14 @@ func weekWaits(cacheDir, repoDir string, log []*CallRecord, since, now time.Time
 	}
 	ids, done := completions(events)
 	for _, id := range ids {
-		if i, ok := week(done[id]); ok && len(binder.Sessions(id)) > 0 {
+		if i, ok := week(done[id]); ok && !done[id].Before(first) && len(binder.Sessions(id)) > 0 {
 			out[i].Cards++
 		}
 	}
 	for i := range out {
 		if out[i].Cards > 0 {
-			out[i].PerCard = msPtr(out[i].WaitMs / int64(out[i].Cards))
+			per := out[i].WaitMs / int64(out[i].Cards)
+			out[i].PerCard = &per
 		}
 	}
 	return out, nil

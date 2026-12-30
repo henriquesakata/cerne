@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"cmp"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -150,14 +151,14 @@ func renderCallRows(out io.Writer, st app.CallTimes) {
 	w := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
 	fmt.Fprintln(w, "COMMAND\tCALLS\tMEDIAN\tP90\tSUM\tOWN\tGIT\tNET\tLOCK\tINDEX\tTARGET\tVS EARLIER")
 	for _, r := range st.Commands {
-		fmt.Fprintf(w, "%s\t%d\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", r.Name, r.Calls,
-			fmtMeasured(r.Median), fmtMeasured(r.P90), fmtMeasured(r.Sum), fmtMeasured(r.Own), fmtMeasured(r.Git),
+		fmt.Fprintf(w, "%s\t%d\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", cmp.Or(r.Name, "(unknown command)"), r.Calls,
+			fmtWait(r.Median), fmtWait(r.P90), fmtWait(r.Sum), fmtMeasured(r.Own), fmtMeasured(r.Git),
 			fmtMeasured(r.Net), fmtMeasured(r.Lock), fmtMeasured(r.Index), targetText[r.Target], compareText[r.Compare])
 	}
 	if len(st.Hooks) > 0 {
 		fmt.Fprintln(w, "\nHOOK\tCALLS\tMEDIAN\tP90\tSUM")
 		for _, r := range st.Hooks {
-			fmt.Fprintf(w, "%s\t%d\t%s\t%s\t%s\n", r.Name, r.Calls, fmtMeasured(r.Median), fmtMeasured(r.P90), fmtMeasured(r.Sum))
+			fmt.Fprintf(w, "%s\t%d\t%s\t%s\t%s\n", r.Name, r.Calls, fmtWait(r.Median), fmtWait(r.P90), fmtWait(r.Sum))
 		}
 	}
 	w.Flush()
@@ -168,7 +169,7 @@ func renderWeeks(out io.Writer, weeks []app.WeekWait) {
 	if len(weeks) == 0 {
 		return
 	}
-	fmt.Fprintln(out, "\nWait per delivered card")
+	fmt.Fprintln(out, "\nWait per delivered card (commands only, not hooks)")
 	w := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
 	fmt.Fprintln(w, "WEEK OF\tWAIT\tCARDS\tPER CARD\t")
 	for _, x := range weeks {
