@@ -32,7 +32,6 @@ var handWrittenAllowed = []struct{ file, contains, reason string }{
 	{"internal/app/approvereadiness.go", `strings.HasPrefix(id, "B-")`, "tests one kind of the family (a bug or a task), not the family"},
 	{"internal/app/bargate.go", `strings.HasPrefix(id, "B-")`, "tests one kind of the family (a bug or a task), not the family"},
 	{"internal/app/taskbar.go", `strings.HasPrefix(id, "T-")`, "tests one kind of the family (a bug or a task), not the family"},
-	{"internal/cli/bugstep.go", `strings.HasPrefix(f.ID, "T-")`, "tests one kind of the family (a bug or a task), not the family"},
 	{"internal/cli/epictaskcmd.go", `strings.HasPrefix(id, "T-")`, "tests one kind of the family (a bug or a task), not the family"},
 	{"internal/cli/transitioncmd.go", `strings.HasPrefix(id, "T-")`, "tests one kind of the family (a bug or a task), not the family"},
 	{"internal/lint/lint.go", `strings.HasPrefix(f.ID, "B-")`, "tests one kind of the family (a bug or a task), not the family"},
