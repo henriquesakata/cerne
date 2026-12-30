@@ -14,8 +14,8 @@ var memo struct {
 }
 
 // Remember keeps each entity list and the event log from their first read until
-// the returned func runs. Only for a command that runs and ends: a long-lived
-// process would not see what others write.
+// the returned func runs: a command that runs and ends, or one call of a
+// long-lived process, which would not see what others write after it.
 func Remember() (release func()) {
 	memo.Lock()
 	defer memo.Unlock()

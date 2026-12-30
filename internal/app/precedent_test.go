@@ -30,6 +30,16 @@ func precedentCard(t *testing.T, repo, id string, st domain.FeatureState, parent
 	}
 }
 
+// picked is pickPrecedents over the cards and documents of repo.
+func picked(t *testing.T, repo, id string, paths, comps []string) []precedentPick {
+	t.Helper()
+	feats, err := store.LoadAllFeatures(repo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return pickPrecedents(feats, id, paths, comps, traitsByDocs(repo))
+}
+
 // F-0696 crit. 1: a shared cited path beats a shared component, a component
 // beats the date; an epic, the card itself and a rejected card are out; three at most.
 func TestPickPrecedents(t *testing.T) {
@@ -44,7 +54,7 @@ func TestPickPrecedents(t *testing.T) {
 	precedentCard(t, repo, "F-0008", domain.StateInDevelopment, "", 4, "", "app", "cli")
 	precedentCard(t, repo, "F-0009", domain.StateDone, "", 5, "", "app", "cli")
 
-	got := pickPrecedents(repo, "F-0009", []string{"internal/app/context.go"}, []string{"app", "cli"})
+	got := picked(t, repo, "F-0009", []string{"internal/app/context.go"}, []string{"app", "cli"})
 	var ids []string
 	for _, p := range got {
 		ids = append(ids, p.f.ID)
@@ -226,7 +236,7 @@ func TestPickPrecedentsLessonFirst(t *testing.T) {
 	event(repo, criticEv("c2", "F-0006", "1", "0", `[]`))
 	precedentCard(t, repo, "F-0009", domain.StateDone, "", 10, "", "app", "cli")
 
-	got := pickPrecedents(repo, "F-0009", []string{"internal/app/context.go"}, []string{"app", "cli"})
+	got := picked(t, repo, "F-0009", []string{"internal/app/context.go"}, []string{"app", "cli"})
 	if want := []string{"F-0002", "F-0004", "F-0003"}; !equalStrings(ids(got), want) {
 		t.Fatalf("picked %v, want the lessons first: %v", ids(got), want)
 	}
@@ -238,7 +248,7 @@ func TestPickPrecedentsLessonFirst(t *testing.T) {
 	precedentCard(t, repo2, "F-0003", domain.StateDone, "", 2, "Nothing cited.", "app")
 	lost(repo2, "F-0003")
 	precedentCard(t, repo2, "F-0009", domain.StateDone, "", 10, "", "app", "cli")
-	got = pickPrecedents(repo2, "F-0009", []string{"internal/app/context.go"}, []string{"app", "cli"})
+	got = picked(t, repo2, "F-0009", []string{"internal/app/context.go"}, []string{"app", "cli"})
 	if want := []string{"F-0003", "F-0001", "F-0005"}; !equalStrings(ids(got), want) {
 		t.Fatalf("picked %v, want %v", ids(got), want)
 	}

@@ -11,6 +11,8 @@ import (
 	"slices"
 	"sort"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/henriquesakata/cerne/internal/domain"
@@ -785,7 +787,12 @@ func loadEntities[T any](backendDir, subdir string, skipUnreadable bool) ([]T, e
 	})
 }
 
-// readEntities is loadEntities from disk.
+// entityReaders is how many files of a list are read at once. Measured on 12
+// cores (F-0800): 12 readers take the same time as 4 and half as much processor
+// again, spent waiting in the kernel.
+const entityReaders = 4
+
+// readEntities is loadEntities from disk, the files read in parallel (F-0800).
 func readEntities[T any](dir string, skipUnreadable bool) ([]T, error) {
 	dirEntries, err := os.ReadDir(dir)
 	if errors.Is(err, os.ErrNotExist) {
@@ -802,16 +809,25 @@ func readEntities[T any](dir string, skipUnreadable bool) ([]T, error) {
 		ids = append(ids, strings.TrimSuffix(de.Name(), ".json"))
 	}
 	sort.Strings(ids)
-	entities := make([]T, 0, len(ids))
-	for _, id := range ids {
-		e, err := readEntity[T](filepath.Join(dir, id+".json"), id) // a listed name has no separator
-		if err != nil {
-			if skipUnreadable {
-				continue
+	list, errs := make([]T, len(ids)), make([]error, len(ids))
+	var next atomic.Int64
+	var wg sync.WaitGroup
+	for range min(entityReaders, len(ids)) {
+		wg.Go(func() {
+			for i := int(next.Add(1)) - 1; i < len(ids); i = int(next.Add(1)) - 1 {
+				list[i], errs[i] = readEntity[T](filepath.Join(dir, ids[i]+".json"), ids[i]) // a listed name has no separator
 			}
+		})
+	}
+	wg.Wait()
+	entities := list[:0]
+	for i, err := range errs { // in the order of the ids: the first error is the one a single reader would give
+		switch {
+		case err == nil:
+			entities = append(entities, list[i])
+		case !skipUnreadable:
 			return nil, err
 		}
-		entities = append(entities, e)
 	}
 	return entities, nil
 }

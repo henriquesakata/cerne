@@ -207,7 +207,7 @@ func PackNoteCut(cacheDir, repoDir, id string, contexts map[string]string, now t
 // the standing answer of each card. A missing log has no receipt; a log or
 // events that cannot be read are an error.
 func noteHistory(cacheDir, repoDir string) ([]noteReceipt, map[string]noteAnswer, error) {
-	log, err := loadNoteLog(cacheDir)
+	log, err := loadNoteLog(cacheDir, DeliveryUse, DeliveryContext)
 	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return nil, nil, err
 	}

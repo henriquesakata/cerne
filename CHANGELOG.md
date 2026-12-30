@@ -18,6 +18,20 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
   One that helped a delivered card that got it by that component still comes,
   and `--all` holds none back. `cerne feature start`, `cerne work start --ref`,
   `cerne handoff take` and a subagent's start follow the same rule.
+- `cerne context` fills its five notes chosen by content first with the ones
+  that served delivered cards like this one: cards whose title and problem share
+  words with it, and that cite the note or answered that it helped. The line
+  names the card (`served F-0123, a delivered card like this one`). The search
+  by text fills what is left.
+- `cerne context` answers in about a fifth of the time: 1.0 s became 0.17 s on
+  two projects with nearly a thousand delivered cards each. The local search
+  index now keeps what it asks of those cards. The first write, `cerne search`
+  or `cerne pull` after the update rebuilds the index once.
+
+### Fixed
+
+- The local search index held twice a card whose file and events changed in the
+  same write.
 
 ## [0.24.1] - 2026-12-29
 

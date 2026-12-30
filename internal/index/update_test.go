@@ -232,3 +232,28 @@ func TestUpdateRowsEqualRebuildForFeatureFamily(t *testing.T) {
 		t.Fatalf("incremental rows differ from a full rebuild\nfull: %q\ninc:  %q", want, got)
 	}
 }
+
+// F-0800: a write that changes a card's file and appends its event names the
+// card twice; the index still holds it once.
+func TestUpdateIndexesARepeatedIDOnce(t *testing.T) {
+	repoDir, db := builtIndex(t)
+	rows := func() (n int) {
+		t.Helper()
+		raw, err := openDB(db)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer raw.Close()
+		if err := raw.QueryRow(`SELECT count(*) FROM docs WHERE entity_id = 'F-0001'`).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	want := rows()
+	if err := Update(repoDir, db, []string{"F-0001", "F-0001"}, time.Time{}); err != nil {
+		t.Fatal(err)
+	}
+	if got := rows(); got != want || want == 0 {
+		t.Errorf("%d rows of F-0001, want %d", got, want)
+	}
+}

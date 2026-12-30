@@ -34,8 +34,9 @@ import (
 //	    not the ones only for their subject (F-0748) nor the ones an edit or a
 //	    command brings, unless they helped a delivered card there (F-0799):
 //	    those are counted on demand;
-//	(d) up to five active notes the search index ranks for its title and the
-//	    first paragraph of its problem;
+//	(d) up to five active notes: the ones that served the delivered cards most
+//	    like it (F-0800), then the ones the search index ranks for its title and
+//	    the first paragraph of its problem;
 //	(e) the active glossary notes whose term or forbidden word its title, spec
 //	    or plan uses as a whole word (F-0550) — no body; not in TaskIndex;
 //	(f) up to alwaysMax active notes that hold in every card (F-0748).
@@ -488,21 +489,9 @@ func (t task) neighbourhood(repoDir string, notes []store.Note, refs []store.Ref
 		add(h.id, "c", h.why)
 	}
 
-	// (d) the index, by the title and the problem.
 	if content {
-		listed := 0
-		for id := range seen {
-			if strings.HasPrefix(id, "N-") {
-				listed++
-			}
-		}
-		ranked, _ := index.RankActiveNotes(dbPath, t.f.Title+"\n"+problemParagraph(t.docs["spec"]), contentRing+listed)
-		kept := 0
-		for _, id := range ranked {
-			if kept < contentRing && !seen[id] {
-				add(id, "d", "")
-				kept++
-			}
+		for _, h := range t.contentHits(dbPath, byID, seen, cut) {
+			add(h.id, "d", h.why)
 		}
 	}
 	if out == nil {

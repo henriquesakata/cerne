@@ -39,18 +39,24 @@ func learningsOf(repoDir, id string) string {
 }
 
 func init() {
-	index.Experience = func(repoDir string) func(store.Feature) string {
+	index.DeliveredCard = func(repoDir string) func(store.Feature) index.Card {
 		events, err := store.ReadEvents(repoDir)
 		if err != nil { // fail open: no events, no experiences
-			return func(store.Feature) string { return "" }
+			return func(store.Feature) index.Card { return index.Card{} }
 		}
-		facts, notes := newEventFacts(events), activeNotes(repoDir)
-		return func(f store.Feature) string {
+		facts, notes, answers := newEventFacts(events), activeNotes(repoDir), cardAnswers(events)
+		return func(f store.Feature) index.Card {
+			docs := realDocs(repoDir, f.ID)
+			card := cardTraits(facts, f.ID, docs)
+			card.Words, card.Served = similarWords(f.Title, docs["spec"]), servedNotes(docs, answers[f.ID])
 			p, err := precedentIn(repoDir, f.ID, facts, notes)
 			if err != nil { // a card that cannot be read has no experience
-				return ""
+				return card
 			}
-			return ExperienceText(p, learningsOf(repoDir, f.ID))
+			card.Experience = ExperienceText(p, learningsOf(repoDir, f.ID))
+			p.Notes = nil // the reader adds the ones of its moment
+			card.Precedent, _ = json.Marshal(p)
+			return card
 		}
 	}
 }
@@ -58,10 +64,11 @@ func init() {
 // eventEntityIDs are the entities of the events appended to the log between
 // the commits old and head: the log is append-only NDJSON, so an event a card's
 // experience is made of (a critic pass) changes no file of the card (F-0697).
+// rewritten says a line of old is gone from head: someone repaired or edited
+// the log, and what was computed from it may be wrong for any card (F-0800).
 // Fail open: an unreadable file contributes nothing and the index keeps what
 // the paths named.
-func eventEntityIDs(repoDir, old, head string, changed []string) []string {
-	var ids []string
+func eventEntityIDs(repoDir, old, head string, changed []string) (ids []string, rewritten bool) {
 	for _, p := range changed {
 		if !strings.HasPrefix(p, "events/") || !strings.HasSuffix(p, ".ndjson") {
 			continue
@@ -73,18 +80,22 @@ func eventEntityIDs(repoDir, old, head string, changed []string) []string {
 		}
 		seen := map[string]bool{}
 		for _, l := range strings.Split(string(before), "\n") {
-			seen[l] = true
+			if l = strings.TrimSpace(l); l != "" {
+				seen[l] = true
+			}
 		}
 		for _, l := range strings.Split(string(after), "\n") {
 			if l = strings.TrimSpace(l); l == "" || seen[l] {
+				delete(seen, l)
 				continue
 			}
 			if ev, err := domain.UnmarshalNDJSON([]byte(l)); err == nil && domain.IsFeatureID(ev.EntityID) {
 				ids = append(ids, ev.EntityID)
 			}
 		}
+		rewritten = rewritten || len(seen) > 0
 	}
-	return ids
+	return ids, rewritten
 }
 
 // ExperienceItem is one delivered card in the Experiências screen: the numbers
