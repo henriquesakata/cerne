@@ -5,6 +5,8 @@ import (
 	"path"
 	"strings"
 	"testing"
+
+	"github.com/henriquesakata/cerne/internal/doclang"
 )
 
 const (
@@ -164,17 +166,22 @@ func TestSuperpowersSkillsHandOffAndCloseWork(t *testing.T) { // F-0542 crit. 6
 // TestSuperpowersSkillsTakeTheLanguageFromTheStub pins the Gauntlet finding
 // of F-0542: in a pt-BR project with no DOCS LANGUAGE line, an agent sent to
 // `cerne guide` for the section names read the guide's English and wrote an
-// English spec and plan. Both skills now write on the stub cerne
-// materializes, whose headings set the language, bar line included, and
-// none sends the agent to the project-agnostic guide for it.
+// English spec and plan. The brainstorming skill writes on the stub cerne
+// materializes, whose headings set the language, bar line included; the
+// writing-plans one replaces the plan's stub and takes docs_language (F-0803,
+// TestWritingPlansNamesItsSections). Neither asks the project-agnostic guide.
 func TestSuperpowersSkillsTakeTheLanguageFromTheStub(t *testing.T) { // F-0542 crit. 5, 6
 	for _, s := range Optional() {
-		for _, want := range []string{
+		wants := []string{
 			"the stub's headings set the language",
 			"`cerne guide` does not know the project's language",
 			"`Barra:` in a pt-BR stub",
 			"`Bar:` in an English one",
-		} {
+		}
+		if s.Name == "cerne-writing-plans" {
+			wants = wants[1:2]
+		}
+		for _, want := range wants {
 			if !strings.Contains(s.Content, want) {
 				t.Errorf("%s lacks %q", s.Name, want)
 			}
@@ -182,5 +189,32 @@ func TestSuperpowersSkillsTakeTheLanguageFromTheStub(t *testing.T) { // F-0542 c
 		if strings.Contains(s.Content, "`cerne guide \"") {
 			t.Errorf("%s still sends the agent to a `cerne guide \"…\"` answer for the project's forms", s.Name)
 		}
+	}
+}
+
+// F-0803 crit. 17: the writing-plans skill keeps its detailed plan: it writes
+// the six sections itself, named in both languages, in the project's
+// docs_language.
+func TestWritingPlansNamesItsSections(t *testing.T) {
+	var text string
+	for _, s := range Optional() {
+		if s.Name == "cerne-writing-plans" {
+			text = s.Content
+		}
+	}
+	for _, l := range doclang.Langs() {
+		for _, h := range doclang.LegacyPlanSections(l) {
+			if !strings.Contains(text, h) {
+				t.Errorf("%s: skill lacks the heading %q", l, h)
+			}
+		}
+	}
+	for _, want := range []string{"`docs_language`", "replace the whole template"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("skill lacks %q", want)
+		}
+	}
+	if strings.Contains(text, "the stub's headings set the language") {
+		t.Error("skill still takes the language from the stub")
 	}
 }

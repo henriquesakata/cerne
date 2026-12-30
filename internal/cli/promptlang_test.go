@@ -95,8 +95,8 @@ func projectProse(l doclang.Lang, prompt string) string {
 	// The free text doclang hands the model to copy (the Gauntlet examples, the
 	// roast words) is the document's language, not the prompt's.
 	ex := doclang.Examples(l)
-	forms = append(forms, ex.Method, ex.Exit, ex.BarExample, ex.Alternative, ex.Parallel, ex.Severities, ex.NoFindings,
-		ex.Covered, ex.Uncovered, ex.WhereIs, ex.HowToAdjust, ex.SourcesRead,
+	forms = append(forms, ex.Method, ex.Exit, ex.BarExample, ex.Alternative, ex.Severities, ex.NoFindings,
+		ex.WhereIs, ex.HowToAdjust, ex.SourcesRead,
 		ex.LevelLine, ex.OriginExample, ex.DecisionVoice, ex.DecisionTitle, ex.ExpectedOutput, ex.Consulted)
 	// Longest first: a heading is stripped whole before the words inside it.
 	sort.Slice(forms, func(i, j int) bool { return len(forms[i]) > len(forms[j]) })
@@ -225,15 +225,10 @@ func promptCases() []promptCase {
 		}},
 		{name: "draft output contract", covers: []string{"DraftOutputContract"}, closes: closesNothing, why: "a sentence embedded in every draft prompt, before the directive", render: func(_ *testing.T, _ doclang.Lang) string { return app.DraftOutputContract }},
 	}
-	// Every persona of both roasts, not only the first: each lens is its own text.
+	// Every persona of the roast, not only the first: each lens is its own text.
 	for _, p := range app.RoastPersonas {
-		cases = append(cases, promptCase{name: "roast spec " + p.Key, covers: []string{"BuildRoastPrompt", "BuildRoastPromptFor"}, closes: closesReply, render: func(_ *testing.T, l doclang.Lang) string {
+		cases = append(cases, promptCase{name: "roast spec " + p.Key, covers: []string{"BuildRoastPrompt"}, closes: closesReply, render: func(_ *testing.T, l doclang.Lang) string {
 			return app.BuildRoastPrompt(l, p, "F-0001", "Sign in", "the spec")
-		}})
-	}
-	for _, p := range app.PlanRoastPersonas {
-		cases = append(cases, promptCase{name: "roast plan " + p.Key, closes: closesReply, render: func(_ *testing.T, l doclang.Lang) string {
-			return app.BuildRoastPromptFor(l, p, "F-0001", "Sign in", app.PlanRoastIntro, []app.RoastDoc{{Label: "SPEC", Body: "s"}, {Label: "PLAN", Body: "p"}})
 		}})
 	}
 	return cases

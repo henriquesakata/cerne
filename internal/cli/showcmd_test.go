@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -615,23 +616,23 @@ func docSize(name, body string) string {
 
 // TestShowStageDoc (F-0338 crit. 14): without --doc and --all, a feature's show
 // prints one document — the spec in candidate, approved, rejected and
-// superseded, the plan in development, the result once implemented or done —
-// and closes with the line naming the others, with their sizes.
+// superseded, the spec and then the plan in development (F-0803 crit. 13), the
+// result once implemented or done — and closes with the line naming the others, with their sizes.
 func TestShowStageDoc(t *testing.T) {
 	projDir, _, repoDir := setupProject(t)
 	docs := map[string]string{"spec": realDoc("F-0001", "Corpo da spec."), "plan": realDoc("F-0001", "Corpo do plano.\n\nCom mais linhas."), "result": realDoc("F-0001", "Corpo do result.")}
 	seedFeatureDocs(t, repoDir, "F-0001", docs)
 	for _, tc := range []struct {
 		state domain.FeatureState
-		doc   string
+		shown []string
 	}{
-		{domain.StateCandidate, "spec"},
-		{domain.StateApproved, "spec"},
-		{domain.StateInDevelopment, "plan"},
-		{domain.StateImplemented, "result"},
-		{domain.StateDone, "result"},
-		{domain.StateRejected, "spec"},
-		{domain.StateSuperseded, "spec"},
+		{domain.StateCandidate, []string{"spec"}},
+		{domain.StateApproved, []string{"spec"}},
+		{domain.StateInDevelopment, []string{"spec", "plan"}},
+		{domain.StateImplemented, []string{"result"}},
+		{domain.StateDone, []string{"result"}},
+		{domain.StateRejected, []string{"spec"}},
+		{domain.StateSuperseded, []string{"spec"}},
 	} {
 		if err := store.SaveFeature(repoDir, store.Feature{ID: "F-0001", Title: "Feature F-0001", State: tc.state, Facets: []string{"code"}}); err != nil {
 			t.Fatal(err)
@@ -642,15 +643,15 @@ func TestShowStageDoc(t *testing.T) {
 			t.Fatalf("%s: %v\n%s", tc.state, err, out)
 		}
 		var others []string
+		want := "F-0001  feature  [" + string(tc.state) + "]  Feature F-0001\n"
 		for _, name := range featureDocNames {
-			if name != tc.doc {
-				others = append(others, docSize(name, docs[name]))
-				if strings.Contains(out, "\n## "+name+"\n") {
-					t.Fatalf("%s: printed the %s too:\n%s", tc.state, name, out)
-				}
+			if slices.Contains(tc.shown, name) {
+				want += "\n## " + name + "\n" + strings.TrimRight(docs[name], "\n") + "\n"
+				continue
 			}
+			others = append(others, docSize(name, docs[name]))
 		}
-		want := "F-0001  feature  [" + string(tc.state) + "]  Feature F-0001\n\n## " + tc.doc + "\n" + strings.TrimRight(docs[tc.doc], "\n") + "\n\n" + otherDocsLine("F-0001", others...) + "\n"
+		want += "\n" + otherDocsLine("F-0001", others...) + "\n"
 		if out != want {
 			t.Fatalf("%s: show =\n%s\nwant\n%s", tc.state, out, want)
 		}
@@ -692,13 +693,14 @@ func TestShowStageViewKeepsBlocks(t *testing.T) {
 		t.Fatal(err)
 	}
 	g := string(full)
-	spec, plan, result, errata := strings.Index(g, "\n## spec\n"), strings.Index(g, "\n## plan\n"), strings.Index(g, "\n## result\n"), strings.Index(g, "\n## errata\n")
+	result, errata := strings.Index(g, "\n## result\n"), strings.Index(g, "\n## errata\n")
 	var sizes []string
-	for _, name := range []string{"spec", "result"} {
+	for _, name := range []string{"result"} {
 		body, _ := os.ReadFile(filepath.Join(repoDir, "content", "features", "F-0001", name+".md"))
 		sizes = append(sizes, docSize(name, string(body)))
 	}
-	want := g[:spec] + g[plan:result] + g[errata:] + "\n" + otherDocsLine("F-0001", sizes...) + "\n"
+	// In development the stage is the spec and the plan (F-0803).
+	want := g[:result] + g[errata:] + "\n" + otherDocsLine("F-0001", sizes...) + "\n"
 	out, err := execCerne(t, "show", "F-0001", "--dir", projDir)
 	if err != nil || out != want {
 		t.Fatalf("stage view (%v) =\n%s\nwant\n%s", err, out, want)

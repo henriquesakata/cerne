@@ -12,7 +12,7 @@ import (
 // first RetagRunbook — the same code path a user takes.
 func mkTaggedRunbook(t *testing.T, repoDir, projDir string, facets, components []string) store.Runbook {
 	t.Helper()
-	rb, err := CreateRunbook(repoDir, projDir, "Deploy", "# corpo")
+	rb, err := CreateRunbook(repoDir, projDir, "Deploy", "# corpo", nil, nil, false)
 	if err != nil {
 		t.Fatalf("CreateRunbook: %v", err)
 	}
@@ -109,7 +109,7 @@ func TestRetagRunbookNotFoundOrSuperseded(t *testing.T) {
 		t.Fatalf("want error for missing runbook")
 	}
 	rb := mkTaggedRunbook(t, repoDir, projDir, nil, nil)
-	by, err := CreateRunbook(repoDir, projDir, "Novo deploy", "# corpo")
+	by, err := CreateRunbook(repoDir, projDir, "Novo deploy", "# corpo", nil, nil, false)
 	if err != nil {
 		t.Fatalf("CreateRunbook by: %v", err)
 	}

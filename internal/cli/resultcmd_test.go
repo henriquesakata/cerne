@@ -22,7 +22,7 @@ import (
 func TestBuildResultDraftPrompt(t *testing.T) {
 	f := store.Feature{ID: "F-0007", Title: "Bank reconciliation", Module: "finance", State: domain.StateInDevelopment}
 	spec := "## Goal\n\n1. WHEN the statement arrives THE SYSTEM SHALL reconcile."
-	plan := "## Definition of done\n\ngreen suite; criterion 1 with a test."
+	plan := "## Traps\n\nthe migration cannot be undone."
 	for _, l := range doclang.Langs() {
 		t.Run(string(l), func(t *testing.T) {
 			prompt := BuildResultDraftPrompt(l, f, spec, plan, "# Bank reconciliation\n\n> Pending result", "")
@@ -31,8 +31,12 @@ func TestBuildResultDraftPrompt(t *testing.T) {
 					t.Fatalf("prompt missing %q:\n%s", want, prompt)
 				}
 			}
-			// The spec (criteria) and plan (done) are fed in as context to verify against.
-			if !strings.Contains(prompt, "THE SYSTEM SHALL reconcile") || !strings.Contains(prompt, "Definition of done") {
+			// F-0803 crit. 12: the plan is not what defines done.
+			if strings.Contains(prompt, `what "done" was`) {
+				t.Fatalf("prompt still says the plan defines done:\n%s", prompt)
+			}
+			// The spec (criteria) and the plan are fed in as context.
+			if !strings.Contains(prompt, "THE SYSTEM SHALL reconcile") || !strings.Contains(prompt, "cannot be undone") {
 				t.Fatalf("prompt should embed the spec and plan as context:\n%s", prompt)
 			}
 			for _, want := range doclang.Sections(doclang.Result, l) {

@@ -6,7 +6,9 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -401,5 +403,54 @@ func TestRunbookDraftUnknownRunbook(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), "RB-9999") {
 		t.Fatalf("error %q does not name the missing runbook", err)
+	}
+}
+
+// F-0808 crit. 1, 2: tags given at birth land in the one creation commit and
+// lint has nothing to classify; an unknown facet writes nothing.
+func TestRunbookNewWithTags(t *testing.T) {
+	projDir, _, repoDir := setupProject(t)
+	head := gitHead(t, repoDir)
+	if out, err := execCerne(t, "runbook", "new", "Publicar release", "--facet", "nope", "--dir", projDir); err == nil || !strings.Contains(err.Error(), "nope") {
+		t.Fatalf("unknown facet: err = %v, want a refusal naming it\n%s", err, out)
+	}
+	if after := gitHead(t, repoDir); after != head {
+		t.Fatalf("a refused facet moved HEAD %s -> %s", head, after)
+	}
+
+	out, err := execCerne(t, "runbook", "new", "Publicar release", "--facet", "process", "--component", "Release,ci", "--dir", projDir)
+	if err != nil || !strings.Contains(out, "RB-0001 created") {
+		t.Fatalf("tagged runbook: %v\n%s", err, out)
+	}
+	if n, err := exec.Command("git", "-C", repoDir, "rev-list", "--count", strings.TrimSpace(head)+"..HEAD").Output(); err != nil || strings.TrimSpace(string(n)) != "1" {
+		t.Fatalf("commits after the creation = %q (%v), want 1", n, err)
+	}
+	rb, err := store.LoadRunbook(repoDir, "RB-0001")
+	if err != nil || !slices.Equal(rb.Facets, []string{"process"}) || !slices.Equal(rb.Components, []string{"release", "ci"}) {
+		t.Fatalf("runbook = %+v (%v)", rb, err)
+	}
+	if out, _ := execCerne(t, "lint", "--dir", projDir); strings.Contains(out, "UNTAGGED-LIVE") {
+		t.Fatalf("a runbook born with tags is flagged:\n%s", out)
+	}
+
+	// Near an existing component: refused, unless --force.
+	if out, err := execCerne(t, "runbook", "new", "Reverter release", "--component", "releases", "--dir", projDir); err == nil || !strings.Contains(err.Error(), `"release"`) {
+		t.Fatalf("near component: err = %v, want a refusal naming \"release\"\n%s", err, out)
+	}
+	if out, err := execCerne(t, "runbook", "new", "Reverter release", "--component", "releases", "--force", "--dir", projDir); err != nil {
+		t.Fatalf("--force: %v\n%s", err, out)
+	}
+}
+
+// F-0808 crit. 4: with no tag flag the runbook and the output are what they were.
+func TestRunbookNewWithoutTagsUnchanged(t *testing.T) {
+	projDir, _, repoDir := setupProject(t)
+	out, err := execCerne(t, "runbook", "new", "Publicar release", "--dir", projDir)
+	if want := "RB-0001 created (active). Next step: fill in the runbook ('cerne runbook draft RB-0001' scaffolds it) and run 'cerne push'.\n"; err != nil || !strings.HasPrefix(out, want) || strings.Contains(out, "has no tag") {
+		t.Fatalf("err = %v, output = %q, want it to start with %q and no tag notice", err, out, want)
+	}
+	rb, err := store.LoadRunbook(repoDir, "RB-0001")
+	if err != nil || len(rb.Facets)+len(rb.Components) != 0 {
+		t.Fatalf("runbook = %+v (%v), want no tags", rb, err)
 	}
 }

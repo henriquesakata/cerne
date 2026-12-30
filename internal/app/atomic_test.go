@@ -36,7 +36,7 @@ func TestConcurrentCreationsDistinctIDs(t *testing.T) {
 			return ref.ID, err
 		}, func(id string) string { return "content/references/" + id + ".md" }},
 		{"runbook", func(r, p string, i int) (string, error) {
-			rb, err := CreateRunbook(r, p, fmt.Sprintf("Runbook %d", i), fmt.Sprintf("corpo %d\n", i))
+			rb, err := CreateRunbook(r, p, fmt.Sprintf("Runbook %d", i), fmt.Sprintf("corpo %d\n", i), nil, nil, false)
 			return rb.ID, err
 		}, func(id string) string { return "content/runbooks/" + id + ".md" }},
 		{"idea", func(r, p string, i int) (string, error) {

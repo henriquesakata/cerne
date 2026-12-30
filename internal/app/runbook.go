@@ -21,19 +21,28 @@ type RunbookOutcome struct {
 }
 
 // CreateRunbook mints a new active runbook in the backend clone at repoDir:
-// allocates the next RB- id, persists the entity, writes the runbook document
+// checks the tags (an unknown facet, or a component near one in use without
+// force, writes nothing), allocates the next RB- id, persists the entity, writes the runbook document
 // (from body when given, else a stub scaffolded from the canonical template),
 // appends the runbook.created event, commits+pushes the backend and refreshes
 // the docs.lock snapshot in projDir. A non-empty body makes 'runbook new'
 // one-shot: the runbook is born with real content, no draft+push needed.
-func CreateRunbook(repoDir, projDir, title, body string) (store.Runbook, error) {
+func CreateRunbook(repoDir, projDir, title, body string, facets, components []string, force bool) (store.Runbook, error) {
+	facets, err := domain.NormalizeFacets(facets)
+	if err != nil {
+		return store.Runbook{}, err
+	}
+	components = domain.NormalizeComponents(components)
 	by := docAuthor(projDir) // outside the backend lock: the transcript read stays out of it (F-0621)
 	// Id mint and writes run inside the backend lock's critical section
 	// (F-0122): concurrent creations serialize instead of minting the same id.
 	var rb store.Runbook
-	err := MutateAndSnapshot(repoDir, projDir, func() (string, error) {
+	err = MutateAndSnapshot(repoDir, projDir, func() (string, error) {
+		if err := checkComponents(repoDir, components, force); err != nil {
+			return "", err
+		}
 		var err error
-		if rb, err = writeRunbook(repoDir, store.Runbook{Title: title}, body, by); err != nil {
+		if rb, err = writeRunbook(repoDir, store.Runbook{Title: title, Facets: facets, Components: components}, body, by); err != nil {
 			return "", err
 		}
 		return fmt.Sprintf("cerne: create %s (%s)", rb.ID, title), nil

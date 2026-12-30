@@ -154,7 +154,7 @@ func newShowCmd() *cobra.Command {
 		Long: "Resolves a cerne_id by its prefix (F-/E-/T-/B-/D-/R-/N-/RB-/H-/C-/P-/I-/Q-/W-/HO-) and prints the metadata plus the entity's " +
 			"markdown body, read straight from the backend (store) — works for any entity, including " +
 			"already-implemented features that are not materialized in '.docs/'. A feature prints the document " +
-			"of its stage and names the others; an implemented or done one comes summarised (its Result section, its " +
+			"of its stage (the spec, then the plan, in development) and names the others; an implemented or done one comes summarised (its Result section, its " +
 			"experience, a line per document). --doc prints one document whole (spec|plan|result), --all every one, and " +
 			"--json is machine output with every document. wiki:lessons/<component> prints the lessons page of a component. " +
 			"An id with a base name before a colon (plat:N-0136) opens that note, decision, runbook, reference or research " +
@@ -571,8 +571,8 @@ func showEntity(cmd *cobra.Command, ctx projCtx, id, doc string, asJSON, all boo
 	return nil
 }
 
-// stageView narrows a feature's documents to the one of its stage (F-0338,
-// app.StageDoc, the rule cerne context shares). The blocks stay; the
+// stageView narrows a feature's documents to those of its stage (F-0338,
+// app.StageDocs, the rule cerne context shares). The blocks stay; the
 // documents left out close the show as one line, with their sizes and how to
 // read them.
 func (r *showResult) stageView(state domain.FeatureState, id string) {
@@ -580,11 +580,11 @@ func (r *showResult) stageView(state domain.FeatureState, id string) {
 	for _, d := range r.content {
 		present = append(present, d.name)
 	}
-	pick := app.StageDoc(state, present)
+	pick := app.StageDocs(state, present)
 	var kept []showDoc
 	docs := map[string]string{}
 	for _, d := range r.content {
-		if d.name != pick && slices.Contains(featureDocNames, d.name) {
+		if !slices.Contains(pick, d.name) && slices.Contains(featureDocNames, d.name) {
 			docs[d.name] = d.body
 			continue
 		}

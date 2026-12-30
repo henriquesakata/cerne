@@ -97,7 +97,7 @@ func TestAssembleNoCriteria(t *testing.T) {
 func TestConstraintsIndexPinned(t *testing.T) {
 	want := map[doclang.Lang]string{doclang.PT: "Restrições para o agente", doclang.EN: "Constraints for the agent"}
 	for l, h := range want {
-		if got := doclang.Sections(doclang.Plan, l)[constraintsIdx]; got != h {
+		if got := doclang.LegacyPlanSections(l)[constraintsIdx]; got != h {
 			t.Errorf("%s: index %d = %q, want %q", l, constraintsIdx, got, h)
 		}
 	}

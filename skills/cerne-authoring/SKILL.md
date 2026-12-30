@@ -104,8 +104,8 @@ Each of these is a cue: it worked only after several attempts, wrong turns or a 
 
 The bar: it was costly to learn, it applies again, and it is written nowhere else. Only verified experience, never a guess. Look for an existing note first (`cerne search "<key terms>"`): if one covers it, update it instead of creating a near-duplicate. Destination:
 
-- procedure with a passing check, a named failure pattern and a ruled-out dead-end → `cerne runbook new "<title>" --file <body.md>`;
-- project fact, gotcha or invariant, or a procedure missing any of those three → `cerne note new "<title>" --facet <f> --component <c> --file <body.md>`: the fact, why it is true and what breaks if ignored;
+- procedure with a passing check, a named failure pattern and a ruled-out dead-end → `cerne runbook new "<title>" --facet <f> --component <c> --file <body.md>`;
+- project fact, gotcha or invariant, or a procedure missing any of those three → `cerne note new` with the same flags: the fact, why it is true and what breaks if ignored;
 - personal or machine-local detail → local agent memory;
 - one-off → skip.
 

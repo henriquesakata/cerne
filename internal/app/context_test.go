@@ -165,8 +165,11 @@ func TestTaskContextRings(t *testing.T) {
 	if got := ringIDs(p.Items); !reflect.DeepEqual(got, want) {
 		t.Fatalf("rings:\n got %v\nwant %v", got, want)
 	}
-	if p.Doc.Name != "plan" || !strings.Contains(p.Doc.Body, "internal/cli/contextcmd.go") {
-		t.Fatalf("stage document = %q, want the whole plan:\n%s", p.Doc.Name, p.Doc.Body)
+	// F-0803 crit. 13: in development the whole spec, then the whole plan.
+	both := p.Text()
+	if p.Doc.Name != "spec" || !strings.Contains(p.Plan, "internal/cli/contextcmd.go") ||
+		!strings.Contains(both, "\n## spec\n"+p.Doc.Body+"\n\n## plan\n"+p.Plan+"\n") {
+		t.Fatalf("want the whole spec and then the whole plan, got %q:\n%s", p.Doc.Name, both)
 	}
 	if p.Epic == nil || p.Epic.ID != "E-0001" || p.Epic.Title != "Epic of the package" {
 		t.Fatalf("epic = %+v", p.Epic)
@@ -464,7 +467,7 @@ func TestTaskContextShowsTheErrata(t *testing.T) {
 		t.Fatalf("--json errata = %q", out.Errata)
 	}
 	text := p.Text()
-	doc, errata, others := strings.Index(text, "# Plan"), strings.Index(text, "\n## errata\n"), strings.Index(text, "other documents:")
+	doc, errata, others := strings.Index(text, "# Plan"), strings.Index(text, "\n## errata\n"), strings.Index(text, "\n## neighbourhood")
 	if doc < 0 || errata < doc || others < errata || !strings.Contains(text[errata:others], "Corrects T-0002.") {
 		t.Fatalf("the errata of the task is not right after its document:\n%s", text)
 	}
@@ -597,13 +600,16 @@ func TestNotesCitingPathsIsStable(t *testing.T) {
 // --json; a card with no other document has neither; the budget keeps it.
 func TestTaskContextNamesTheOtherDocuments(t *testing.T) {
 	repo := contextFixture(t)
-	line := "other documents: spec (7 lines) — cerne show T-0002 --doc <doc> | --all"
+	if err := os.WriteFile(FeatureDocPath(repo, "T-0002", "result.md"), []byte("---\ncerne_id: T-0002\n---\n\n# R\n\nshipped\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	line := "other documents: result (7 lines) — cerne show T-0002 --doc <doc> | --all"
 	p, err := TaskContext(repo, "T-0002", DefaultContextBudget)
 	if err != nil {
 		t.Fatal(err)
 	}
 	// F-0564 crit. 1
-	if p.Doc.Name != "plan" || !strings.Contains(p.Text(), "\n## plan\n"+p.Doc.Body+"\n\n"+line+"\n\n## neighbourhood") {
+	if p.Doc.Name != "spec" || !strings.Contains(p.Text(), "\n## plan\n"+p.Plan+"\n\n"+line+"\n\n## neighbourhood") {
 		t.Fatalf("the plan is not followed by %q:\n%s", line, p.Text())
 	}
 	// F-0564 crit. 3
@@ -611,8 +617,8 @@ func TestTaskContextNamesTheOtherDocuments(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(string(js), `"other_docs":[{"name":"spec","lines":7}]`) {
-		t.Fatalf("--json has no other_docs with the spec and its size:\n%s", js)
+	if !strings.Contains(string(js), `"other_docs":[{"name":"result","lines":7}]`) {
+		t.Fatalf("--json has no other_docs with the result and its size:\n%s", js)
 	}
 	// F-0564 crit. 2: a candidate with only its spec, and a task whose plan is the epic's.
 	for _, id := range []string{"F-0020", "T-0003"} {

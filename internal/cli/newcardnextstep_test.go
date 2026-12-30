@@ -251,9 +251,9 @@ func TestFeatureStartNextStep(t *testing.T) {
 		t.Fatalf("start: %v\n%s", err, out)
 	}
 	wantInOrder(t, stepBlock(out),
-		"before the code: consult the active notes (cerne note list, filter with --facet/--component) and cite the applicable conventions in plan.md",
+		"before the code: consult the active notes (cerne note list, filter with --facet/--component) and cite the applicable conventions in the spec or the result",
 		"mark each proving test with a comment `F-0001 crit. N`", // F-0473 crit. 12
-		"keep progress real-time: tick finished tasks in plan.md, gather evidence in result.md, cerne sync at each milestone",
+		"keep progress real-time: gather evidence in result.md, cerne sync at each milestone", // F-0803 crit. 12
 		"when done: fill in the result ('cerne result draft F-0001' scaffolds it): run 'cerne pull', edit .docs/current/features/F-0001-exportar-o-kanban-em-csv/result.md and run 'cerne feature complete F-0001 --file .docs/current/features/F-0001-exportar-o-kanban-em-csv/result.md'") // B-0074
 }
 

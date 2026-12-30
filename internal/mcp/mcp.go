@@ -247,8 +247,10 @@ type researchNewArgs struct {
 }
 
 type runbookNewArgs struct {
-	Body  string `json:"body" jsonschema:"the procedure in markdown, step by step"`
-	Title string `json:"title,omitempty" jsonschema:"the runbook's title (default: the body's # heading)"`
+	Body       string   `json:"body" jsonschema:"the procedure in markdown, step by step"`
+	Title      string   `json:"title,omitempty" jsonschema:"the runbook's title (default: the body's # heading)"`
+	Components []string `json:"components,omitempty" jsonschema:"subsystem or tool tags, e.g. gitea; a new name close to one in use is refused"`
+	Facets     []string `json:"facets,omitempty" jsonschema:"closed set: infra, code, data, process, auth"`
 }
 
 // ToolNames lists the tools NewServer serves, in order: the one list a client
@@ -358,7 +360,7 @@ func addProjectTools(s *sdk.Server, exec Exec, write bool) {
 			return args, nil
 		})
 	add(s, g, exec, "show", showDescription, showShape, showArgv)
-	add(s, g, exec, "context", "The task package: a feature's stage document whole with its errata, its epic, and the notes, decisions and sources that inform it (the linked notes and decisions with their body and errata, the rest as id, title and one-line gist), within a token budget. Linked bases add `linked`, one note of each, up to five. Start a task here. With about instead of id, before a card exists: the notes, decisions and runbooks in force that answer each question, up to three delivered cards like each question, titles of what else search shows, and what nothing answers.",
+	add(s, g, exec, "context", "The task package: a feature's stage document (the spec, then the plan, in development) whole with its errata, its epic, and the notes, decisions and sources that inform it (the linked notes and decisions with their body and errata, the rest as id, title and one-line gist), within a token budget. Linked bases add `linked`, one note of each, up to five. Start a task here. With about instead of id, before a card exists: the notes, decisions and runbooks in force that answer each question, up to three delivered cards like each question, titles of what else search shows, and what nothing answers.",
 		func(p map[string]*jsonschema.Schema) {
 			p["id"].Pattern = idPattern
 			p["budget"].Type, p["budget"].Types = "integer", nil
@@ -499,27 +501,8 @@ func addWriteTools(s *sdk.Server, g *gate, exec Exec) {
 			args, err := tagFlags(append(args, "--url="+in.URL), in.Components, in.Facets, in.Informs)
 			return args, in.Body, err
 		})
-	addWrite(s, g, exec, "runbook_new", false, "Create an active runbook (an operational procedure) from its body, like `cerne runbook new`. Without title, the body must open with a # heading. Returns the line with the created id.",
-		func(in runbookNewArgs) ([]string, string, error) {
-			in.Title = strings.TrimSpace(in.Title) // checked as forwarded; a blank one means the body's heading
-			if err := required("body", in.Body); err != nil {
-				return nil, "", err
-			}
-			args := []string{"runbook", "new"}
-			if err := derivedTitleOneLine(in.Title, in.Body); err != nil {
-				return nil, "", err
-			}
-			if in.Title != "" {
-				if err := plainText("title", in.Title); err != nil {
-					return nil, "", err
-				}
-				if err := oneLine("title", in.Title); err != nil {
-					return nil, "", err
-				}
-				args = append(args, in.Title)
-			}
-			return args, in.Body, nil
-		})
+	addWrite(s, g, exec, "runbook_new", false, "Create an active runbook (an operational procedure) from its body, like `cerne runbook new`. Without title, the body must open with a # heading. Returns the line with the created id. Read the tags tool before creating a component.",
+		runbookNewCommand)
 	addWrite(s, g, exec, "research_new", false, "Record a research (F-0548) like `cerne research new`, the body on stdin: the question, how it was searched, what it found and what it looked for and did not find. Look for earlier ones first with search or `cerne research list`; link the sources with sources (references) and an earlier research with follows. The body is refused without real content under the three sections. A similar question is only a warning. Returns the line with the created id. Read the tags tool before creating a component.",
 		func(in researchNewArgs) ([]string, string, error) {
 			in.Question = strings.TrimSpace(in.Question) // checked as forwarded
@@ -582,6 +565,32 @@ func notGoldenPath(exec Exec) Exec {
 		}
 		return exec(args, stdin)
 	}
+}
+
+// runbookNewCommand maps runbook_new onto cerne runbook new and its stdin.
+func runbookNewCommand(in runbookNewArgs) ([]string, string, error) {
+	in.Title = strings.TrimSpace(in.Title) // checked as forwarded; a blank one means the body's heading
+	if err := required("body", in.Body); err != nil {
+		return nil, "", err
+	}
+	if hasGoldenPath(in.Components) {
+		return nil, "", fmt.Errorf("components: %w", ErrGoldenPath)
+	}
+	args := []string{"runbook", "new"}
+	if err := derivedTitleOneLine(in.Title, in.Body); err != nil {
+		return nil, "", err
+	}
+	if in.Title != "" {
+		if err := plainText("title", in.Title); err != nil {
+			return nil, "", err
+		}
+		if err := oneLine("title", in.Title); err != nil {
+			return nil, "", err
+		}
+		args = append(args, in.Title)
+	}
+	args, err := tagFlags(args, in.Components, in.Facets, nil)
+	return args, in.Body, err
 }
 
 // tagFlags appends the --component, --facet and --informs lists, each joined

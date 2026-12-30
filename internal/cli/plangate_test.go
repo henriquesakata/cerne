@@ -231,7 +231,8 @@ func TestPlanAdvancedStillUsesAPlanAndTheLongResult(t *testing.T) {
 	if err != nil {
 		t.Fatalf("start: %v\n%s", err, out)
 	}
-	if !strings.Contains(out, "tick finished tasks in plan.md") || startedRecord(t, repoDir, id) != "" {
+	// F-0803 crit. 12: no tick order, with or without a plan.
+	if strings.Contains(out, "tick finished tasks") || startedRecord(t, repoDir, id) != "" {
 		t.Errorf("a written plan is not used:\n%s", out)
 	}
 	res, err := os.ReadFile(filepath.Join(repoDir, "content", "features", id, "result.md"))

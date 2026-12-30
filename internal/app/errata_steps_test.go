@@ -24,7 +24,7 @@ func commitCount(t *testing.T, dir string) int {
 // F-0345 crit. 2: a list of steps writes one item per step, in ONE commit.
 func TestAddErrataStepsWritesOneItemPerStepInOneCommit(t *testing.T) {
 	repoDir, projDir, _ := newFeatureBackend(t)
-	rb, err := CreateRunbook(repoDir, projDir, "Rb", stepsBody)
+	rb, err := CreateRunbook(repoDir, projDir, "Rb", stepsBody, nil, nil, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -53,7 +53,7 @@ func TestAddErrataStepsWritesOneItemPerStepInOneCommit(t *testing.T) {
 // F-0345 crit. 3: a step the live body lacks refuses the whole call, writing nothing.
 func TestAddErrataStepsRefusesMissingStepWithoutWriting(t *testing.T) {
 	repoDir, projDir, _ := newFeatureBackend(t)
-	rb, err := CreateRunbook(repoDir, projDir, "Rb", stepsBody)
+	rb, err := CreateRunbook(repoDir, projDir, "Rb", stepsBody, nil, nil, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -89,7 +89,7 @@ func errataEvents(t *testing.T, repoDir, id string) int {
 // names the other two, one commit, one errata.added event per item.
 func TestAddErrataStepsNumbersAfterExistingItems(t *testing.T) {
 	repoDir, projDir, _ := newFeatureBackend(t)
-	rb, err := CreateRunbook(repoDir, projDir, "Rb", stepsBody+"\n## S3. Terceiro\n\nTexto 3.\n")
+	rb, err := CreateRunbook(repoDir, projDir, "Rb", stepsBody+"\n## S3. Terceiro\n\nTexto 3.\n", nil, nil, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -122,7 +122,7 @@ func TestAddErrataStepsNumbersAfterExistingItems(t *testing.T) {
 // F-0345: a repeated step is one item, not two pointing at each other; order is kept.
 func TestAddErrataStepsDedupesSteps(t *testing.T) {
 	repoDir, projDir, _ := newFeatureBackend(t)
-	rb, err := CreateRunbook(repoDir, projDir, "Rb", stepsBody)
+	rb, err := CreateRunbook(repoDir, projDir, "Rb", stepsBody, nil, nil, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -139,7 +139,7 @@ func TestAddErrataStepsDedupesSteps(t *testing.T) {
 // F-0345: `--step -` is the no-step marker, not a step: refused.
 func TestAddErrataStepsRefusesNoStepMarker(t *testing.T) {
 	repoDir, projDir, _ := newFeatureBackend(t)
-	rb, err := CreateRunbook(repoDir, projDir, "Rb", stepsBody)
+	rb, err := CreateRunbook(repoDir, projDir, "Rb", stepsBody, nil, nil, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -151,7 +151,7 @@ func TestAddErrataStepsRefusesNoStepMarker(t *testing.T) {
 // F-0345: --no-step writes the deliberate marker.
 func TestAddErrataStepsStepless(t *testing.T) {
 	repoDir, projDir, _ := newFeatureBackend(t)
-	rb, err := CreateRunbook(repoDir, projDir, "Rb", stepsBody)
+	rb, err := CreateRunbook(repoDir, projDir, "Rb", stepsBody, nil, nil, false)
 	if err != nil {
 		t.Fatal(err)
 	}
