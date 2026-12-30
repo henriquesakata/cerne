@@ -224,6 +224,9 @@ var rewritten = []string{
 	"5. **Result** — `cerne feature start` scaffolds `result.md`",
 	// F-0744: brief and status show what is live and count what is finished.
 	"- **Read the breakdown, don't hand-maintain it:** `cerne status` shows an",
+	// F-0808: `cerne runbook new` takes the tags, so one command does it.
+	"- **One-shot (`--file`/stdin):** `cerne runbook new \"<title>\" --file <runbook.md>`",
+	"Tag it (two axes, like notes/decisions) — but note the difference:",
 	// F-0803: the plan keeps three optional sections, and the critic reads no order.
 	"- **An amendment goes into the text, never appended (F-0338).** When a criterion of an approved spec",
 	"cerne scaffolds `plan.md` from a canonical template when you **approve** a feature (the same one `ce",
@@ -343,6 +346,8 @@ var f0758Rewritten = []string{
 	// F-0758: the reference file is guarded as bilingual (F-0475), so the
 	// section name is English-first.
 	"A result's \"Aprendizados e desvios\" is history",
+	// F-0808: `cerne runbook new` takes the tags, so one command does it.
+	"| Multi-step, reusable **procedure/workflow** (passes the promotion rule) | `cerne runbook new \"<title>\" --file <body.md>`",
 }
 
 // assertNoSentenceLost fails for every sentence of old that neither SKILL.md

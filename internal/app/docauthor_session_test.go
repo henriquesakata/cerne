@@ -77,7 +77,7 @@ func TestNoteRunbookDecisionWritesRecordAuthor(t *testing.T) {
 		t.Fatal(err)
 	}
 	check("note new", newestEvent(t, repoDir))
-	rb, err := CreateRunbook(repoDir, projDir, "Runbook um", "corpo")
+	rb, err := CreateRunbook(repoDir, projDir, "Runbook um", "corpo", nil, nil, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -123,7 +123,7 @@ func TestNoteRunbookDecisionWritesRecordAuthor(t *testing.T) {
 
 	// A human writes with no model and no session.
 	t.Setenv("CERNE_ACTOR", "")
-	if _, err := CreateRunbook(repoDir, projDir, "Runbook humano", "corpo"); err != nil {
+	if _, err := CreateRunbook(repoDir, projDir, "Runbook humano", "corpo", nil, nil, false); err != nil {
 		t.Fatal(err)
 	}
 	if p := newestEvent(t, repoDir).Payload; p["source"] != "human" || p["model"] != "" || p["session"] != "" {
@@ -154,7 +154,7 @@ func TestPushedEditsRecordAuthor(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	rb, _ := CreateRunbook(repoDir, projDir, "Runbook empurrado", "corpo")
+	rb, _ := CreateRunbook(repoDir, projDir, "Runbook empurrado", "corpo", nil, nil, false)
 	d, _ := CreateDecision(repoDir, projDir, "Decisão empurrada", "corpo", nil, nil, nil, false)
 	for _, c := range []struct{ kind, id, path string }{
 		{"note", n.ID, "content/notes/" + n.ID + ".md"},

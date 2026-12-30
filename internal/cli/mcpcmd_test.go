@@ -540,7 +540,7 @@ func TestMCP_WriteToolsRecord(t *testing.T) {
 		t.Fatalf("reference_new = %q, want the created id", text)
 	}
 	rbBody := "# Publicar release\n\n1. Crie a tag.\n2. Confira o CI.\n"
-	if text := callTool(t, cs, "runbook_new", map[string]any{"body": rbBody}); !strings.Contains(text, "RB-0001 created") {
+	if text := callTool(t, cs, "runbook_new", map[string]any{"body": rbBody, "components": []any{"release"}, "facets": []any{"process"}}); !strings.Contains(text, "RB-0001 created") {
 		t.Fatalf("runbook_new = %q, want the created id", text)
 	}
 	if err := stop(); err != nil {
@@ -563,7 +563,8 @@ func TestMCP_WriteToolsRecord(t *testing.T) {
 	if err != nil || r.URL != "https://modelcontextprotocol.io/specification" || !r.External || !slices.Equal(r.Informs, []string{"F-0001"}) {
 		t.Fatalf("reference = %+v (%v)", r, err)
 	}
-	if rb, err := store.LoadRunbook(repoDir, "RB-0001"); err != nil || rb.Title != "Publicar release" {
+	if rb, err := store.LoadRunbook(repoDir, "RB-0001"); err != nil || rb.Title != "Publicar release" ||
+		!slices.Equal(rb.Components, []string{"release"}) || !slices.Equal(rb.Facets, []string{"process"}) { // F-0808 crit. 3
 		t.Fatalf("runbook = %+v (%v)", rb, err)
 	}
 }

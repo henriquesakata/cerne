@@ -74,7 +74,7 @@ Missing any one: do not propose. The note stays reachable through
 
 | Lesson | Destination |
 |---|---|
-| Multi-step, reusable **procedure/workflow** (passes the promotion rule) | `cerne runbook new "<title>" --file <body.md>` (or piped stdin — one-shot, committed and pushed) |
+| Multi-step, reusable **procedure/workflow** (passes the promotion rule) | `cerne runbook new "<title>" --facet <infra\|code\|data\|process\|auth> --component <subsystem> --file <body.md>` (or piped stdin — one-shot, committed and pushed) |
 | A durable **project fact, gotcha, or invariant** (one paragraph, not a procedure) | `cerne note new "<title>" --facet <infra\|code\|data\|process\|auth> --component <subsystem> [--informs F-…,D-…] --file <body.md>` |
 | **Personal or machine-local** detail (your paths, your tool setup, your preferences) | local agent memory (e.g. Claude Code auto-memory) — **never** the backend; the team doesn't share your machine |
 | A genuine **one-off** (won't recur, trivially rediscoverable) | skip — don't bloat the backend |

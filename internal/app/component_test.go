@@ -35,7 +35,7 @@ func TestComponentWritersRefuseNearName(t *testing.T) {
 	if err != nil {
 		t.Fatalf("seed reference: %v", err)
 	}
-	rb, err := CreateRunbook(repoDir, projDir, "Retag target runbook", "# body")
+	rb, err := CreateRunbook(repoDir, projDir, "Retag target runbook", "# body", nil, nil, false)
 	if err != nil {
 		t.Fatalf("seed runbook: %v", err)
 	}
@@ -81,6 +81,11 @@ func TestComponentWritersRefuseNearName(t *testing.T) {
 		}},
 		{"reference retag", func(c []string, force bool) error {
 			_, err := RetagReference(repoDir, projDir, r.ID, nil, c, false, true, force)
+			return err
+		}},
+		// F-0808 crit. 1
+		{"runbook new", func(c []string, force bool) error {
+			_, err := CreateRunbook(repoDir, projDir, "Eta writer "+boolWord(force), "", nil, c, force)
 			return err
 		}},
 		{"runbook retag", func(c []string, force bool) error {

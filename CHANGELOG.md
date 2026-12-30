@@ -11,6 +11,11 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
 
 ### Added
 
+- `cerne runbook new` takes `--facet` and `--component`, and the MCP tool
+  `runbook_new` takes `facets` and `components`, so a runbook is born with its
+  tags instead of needing `cerne runbook retag` right after. As in the other
+  `new` commands, an unknown facet or a component near one in use is refused;
+  `--force` accepts the near component.
 - `cerne dream --notes --due`: a short review of only the notes the delivered
   cards showed in the wrong place since their last review, 15 at most. It asks
   where each should show up and nothing else, so it reads a small part of what

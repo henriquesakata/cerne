@@ -26,7 +26,7 @@ func TestSetEntitySkillPromotesDemotesAndRefuses(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	rb, err := CreateRunbook(repoDir, projDir, "Runbook", "corpo")
+	rb, err := CreateRunbook(repoDir, projDir, "Runbook", "corpo", nil, nil, false)
 	if err != nil {
 		t.Fatal(err)
 	}
