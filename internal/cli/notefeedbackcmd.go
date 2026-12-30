@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"path/filepath"
@@ -19,7 +20,7 @@ import (
 // newNoteFeedbackCmd is local: what a card was shown is in this machine's
 // delivery log (F-0710).
 func newNoteFeedbackCmd(dir *string) *cobra.Command {
-	var helped, noise string
+	var helped, noise, skip string
 	cmd := &cobra.Command{
 		Use:   "feedback <card-id>",
 		Short: "Say which notes helped on a concluded card and which were noise",
@@ -28,51 +29,80 @@ func newNoteFeedbackCmd(dir *string) *cobra.Command {
 			"neither, or that you did not see. 'cerne feature complete' lists the notes. Only a note shown to the card " +
 			"on this machine is accepted, a linked base's by its id with the base's name (plat:N-0136); the answer stays " +
 			"in this project. A new answer replaces the card's earlier one whole, and 'cerne note show' " +
-			"counts them per context. The answer is queued and written in the background ('cerne queue'); --wait writes it before answering.",
+			"counts them per context. --skip-learnings \"<why>\" also answers the learnings question of the complete, as " +
+			"'cerne feature learnings --skip' does: both are written or neither. The answer is queued and written in the background ('cerne queue'); --wait writes it before answering.",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			id := domain.CanonicalID(args[0])
-			h, n := splitInforms(helped), splitInforms(noise)
-			done, err := queueWrite(cmd, *dir, "note feedback on "+id, func(ctx projCtx) (string, error) {
-				return app.EnqueueNoteFeedback(ctx.repoDir, ctx.projDir, filepath.Dir(ctx.repoDir), id, h, n, time.Now())
-			})
-			if done {
-				return err
+			skip = strings.TrimSpace(skip)
+			if cmd.Flags().Changed("skip-learnings") && skip == "" {
+				return errors.New("--skip-learnings wants the reason nothing is durable")
 			}
-			ctx, err := resolveProject(*dir)
-			if err != nil {
-				return err
-			}
-			nh, nn, err := app.RecordNoteFeedback(ctx.repoDir, ctx.projDir, filepath.Dir(ctx.repoDir), id, h, n, time.Now())
-			if err != nil {
-				return err
-			}
-			fmt.Fprintf(cmd.OutOrStdout(), "✓ note feedback recorded on %s: %d helped, %d noise\n", id, nh, nn)
-			return nil
+			return runNoteFeedback(cmd, *dir, domain.CanonicalID(args[0]), splitInforms(helped), splitInforms(noise), skip)
 		},
 	}
 	cmd.Flags().StringVar(&helped, "helped", "", "comma-separated N- ids that changed what you did (a linked base's with its name: plat:N-0136)")
 	cmd.Flags().StringVar(&noise, "noise", "", "comma-separated N- ids that had nothing to do with the task")
+	cmd.Flags().StringVar(&skip, "skip-learnings", "", "also record, in the same commit, that nothing in the card's learnings is durable, and why")
 	cmd.Flags().Bool("wait", false, waitHelp)
 	return cmd
+}
+
+// runNoteFeedback queues the answer when it can, and else writes it on the spot.
+func runNoteFeedback(cmd *cobra.Command, dir, id string, helped, noise []string, skip string) error {
+	what, also := "note feedback on "+id, ""
+	if skip != "" {
+		what, also = "note feedback and learnings skip on "+id, "; learnings marked as triaged"
+	}
+	done, err := queueWrite(cmd, dir, what, func(ctx projCtx) (string, error) {
+		return app.EnqueueNoteFeedback(ctx.repoDir, ctx.projDir, filepath.Dir(ctx.repoDir), id, helped, noise, skip, time.Now())
+	})
+	if done {
+		return err
+	}
+	ctx, err := resolveProject(dir)
+	if err != nil {
+		return err
+	}
+	nh, nn, err := app.RecordNoteFeedback(ctx.repoDir, ctx.projDir, filepath.Dir(ctx.repoDir), id, helped, noise, skip, time.Now())
+	if err != nil {
+		return err
+	}
+	fmt.Fprintf(cmd.OutOrStdout(), "✓ note feedback recorded on %s: %d helped, %d noise%s\n", id, nh, nn, also)
+	return nil
 }
 
 // notesPromptMax is how many notes the question lists.
 const notesPromptMax = 10
 
-// printCompleteNotes is the read-only question after a complete (F-0710): the
-// active notes shown to the card's sessions, the linked bases' after the
-// project's (F-0765). It writes nothing, not even a
-// delivery (the card is closed, so it would count on the session's next one),
-// and is silent without notes, for an epic and on any failure.
-func printCompleteNotes(w io.Writer, repoDir, projDir, id string) {
+// printCompleteQuestions asks what a complete still wants of the agent: the
+// card's learnings and the notes it was shown. When both are asked, one command
+// answers both (F-0805).
+func printCompleteQuestions(w io.Writer, repoDir, projDir, id string) {
+	local, linked := completeNotes(repoDir, projDir, id)
+	pending := printCompleteLearnings(w, repoDir, projDir, id, len(local)+len(linked) > 0)
+	printCompleteNotes(w, id, local, linked, pending)
+}
+
+// completeNotes are the active notes shown to the card's sessions, the linked
+// bases' apart (F-0765): none for an epic and on any failure. Reading them
+// records no delivery (the card is closed, so it would count on the session's
+// next one).
+func completeNotes(repoDir, projDir, id string) (local, linked []app.ShownNote) {
 	all, err := store.LoadAllFeatures(repoDir)
 	if err != nil || lint.IsEpic(id, all) {
-		return
+		return nil, nil
 	}
 	shown, err := app.ShownNotes(filepath.Dir(repoDir), repoDir, id)
-	local, linked := splitShown(projDir, shown)
-	if err != nil || len(local)+len(linked) == 0 {
+	if err != nil {
+		return nil, nil
+	}
+	return splitShown(projDir, shown)
+}
+
+// printCompleteNotes is the read-only question after a complete (F-0710),
+// silent without notes; learnings says their question is open too.
+func printCompleteNotes(w io.Writer, id string, local, linked []app.ShownNote, learnings bool) {
+	if len(local)+len(linked) == 0 {
 		return
 	}
 	fmt.Fprintf(w, "Which of these notes helped on %s, and which were noise?\n", id)
@@ -97,7 +127,12 @@ func printCompleteNotes(w io.Writer, repoDir, projDir, id string) {
 		fmt.Fprintf(w, "  and %d more\n", more)
 	}
 	fmt.Fprintln(w, "helped: the note changed what you did; noise: it had nothing to do with the task; leave out one that is neither, or that you did not see.")
-	fmt.Fprintf(w, "cerne note feedback %s --helped N-x,N-y --noise N-z\n", id)
+	command := "cerne note feedback " + id + " --helped N-x,N-y --noise N-z"
+	if learnings {
+		fmt.Fprintln(w, "one command answers both; leave --skip-learnings out if you recorded a learning:")
+		command += ` --skip-learnings "<why nothing is durable>"`
+	}
+	fmt.Fprintln(w, command)
 }
 
 // splitShown keeps the active notes of the project, and apart the linked

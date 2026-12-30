@@ -37,6 +37,8 @@ func (r queued) text() string {
 		return r.Text
 	case queuedFeedback:
 		return "helped " + orDash(r.Helped) + "; noise " + orDash(r.Noise)
+	case queuedFeedbackSkip:
+		return "helped " + orDash(r.Helped) + "; noise " + orDash(r.Noise) + "; " + r.Reason
 	}
 	return r.Reason
 }
@@ -87,10 +89,15 @@ func QueuedLogText(repoDir, work string) string {
 func triageWithQueue(repoDir string, events []domain.Event) (done, skipped map[string]time.Time) {
 	done, skipped = triageEvents(events)
 	for _, r := range waitingRequests(repoDir) {
-		if r.Kind != queuedSkip {
+		ids := r.IDs
+		switch r.Kind {
+		case queuedFeedbackSkip:
+			ids = []string{r.Card}
+		case queuedSkip:
+		default:
 			continue
 		}
-		for _, id := range r.IDs {
+		for _, id := range ids {
 			if r.At.After(skipped[id]) {
 				skipped[id] = r.At
 			}

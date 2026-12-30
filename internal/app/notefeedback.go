@@ -150,23 +150,65 @@ const eventNoteFeedback = "feature.note_feedback"
 
 // RecordNoteFeedback records which notes shown to card id helped and which
 // were noise: one event, one backend commit, with the contexts each cited note
-// was shown in. Any refusal writes nothing and every one is reported. It returns
-// how many notes it recorded on each side: a repeated id counts once.
-func RecordNoteFeedback(repoDir, projDir, cacheDir, id string, helped, noise []string, now time.Time) (nHelped, nNoise int, err error) {
+// was shown in. A skip that is not "" also records, in that commit, that nothing
+// in the card's learnings is durable, and why (F-0805). Any refusal of either
+// writes nothing and every one is reported. It returns how many notes it
+// recorded on each side: a repeated id counts once.
+func RecordNoteFeedback(repoDir, projDir, cacheDir, id string, helped, noise []string, skip string, now time.Time) (nHelped, nNoise int, err error) {
 	id = domain.CanonicalID(id)
 	helped, noise = canonicalNotes(helped), canonicalNotes(noise)
 	err = MutateAndSnapshot(repoDir, projDir, func() (string, error) {
-		cited, err := citedContexts(repoDir, cacheDir, id, helped, noise)
+		cited, err := checkAnswers(repoDir, cacheDir, id, helped, noise, skip)
 		if err != nil {
 			return "", err
 		}
-		ev, err := feedbackEvent(id, helped, noise, cited, EventActor(), now)
-		if err != nil {
-			return "", err
-		}
-		return "cerne: note feedback on " + id, store.AppendEvent(repoDir, ev)
+		a := cardAnswer{id: id, helped: helped, noise: noise, skip: skip, contexts: cited, actor: EventActor(), at: now}
+		return a.message(), a.record(func(ev domain.Event) error { return store.AppendEvent(repoDir, ev) })
 	})
 	return len(helped), len(noise), err
+}
+
+// checkAnswers is every refusal of the two answers about card id; it returns the
+// contexts each cited note was shown in.
+func checkAnswers(repoDir, cacheDir, id string, helped, noise []string, skip string) (map[string][]string, error) {
+	cited, err := citedContexts(repoDir, cacheDir, id, helped, noise)
+	if skip != "" {
+		err = errors.Join(err, checkSkips(repoDir, []string{id}, nil))
+	}
+	return cited, err
+}
+
+// cardAnswer is what a card says about its notes and, with skip, its learnings.
+type cardAnswer struct {
+	id, skip, actor string
+	helped, noise   []string
+	contexts        map[string][]string
+	at              time.Time
+}
+
+func (a cardAnswer) record(appendEvent func(domain.Event) error) error {
+	ev, err := feedbackEvent(a.id, a.helped, a.noise, a.contexts, a.actor, a.at)
+	if err != nil {
+		return err
+	}
+	events := []domain.Event{ev}
+	if a.skip != "" {
+		events = append(events, skipEvents([]string{a.id}, nil, a.skip, a.actor, a.at)...)
+	}
+	for _, ev := range events {
+		if err := appendEvent(ev); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// message is the commit of the answer.
+func (a cardAnswer) message() string {
+	if a.skip != "" {
+		return "cerne: note feedback and learnings triage on " + a.id
+	}
+	return "cerne: note feedback on " + a.id
 }
 
 // citedContexts is, for each note of an answer on card id, the contexts it was

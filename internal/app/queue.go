@@ -29,6 +29,11 @@ const (
 	queuedLog      = "worklog"
 	queuedFeedback = "feedback"
 	queuedSkip     = "skip"
+	// Both answers of a card (F-0805), a kind of its own: a cerne that does not
+	// know it sets the request aside whole, where a new field would be dropped
+	// and half of it written. It uses no field older ones lack, so their rewrite
+	// of the file keeps it all.
+	queuedFeedbackSkip = "feedback+skip"
 )
 
 // queuedArgs is what the caller asked for; two requests of a session with equal
@@ -218,15 +223,18 @@ func EnqueueWorkLog(repoDir, projDir, work, actor, text string, now time.Time) (
 }
 
 // EnqueueNoteFeedback queues a card's answer about its notes, with the contexts
-// this machine's delivery log shows each in.
-func EnqueueNoteFeedback(repoDir, projDir, cacheDir, id string, helped, noise []string, now time.Time) (string, error) {
+// this machine's delivery log shows each in, and with skip its triage too.
+func EnqueueNoteFeedback(repoDir, projDir, cacheDir, id string, helped, noise []string, skip string, now time.Time) (string, error) {
 	id = domain.CanonicalID(id)
 	helped, noise = canonicalNotes(helped), canonicalNotes(noise)
-	contexts, err := citedContexts(repoDir, cacheDir, id, helped, noise)
+	contexts, err := checkAnswers(repoDir, cacheDir, id, helped, noise, skip)
 	if err != nil {
 		return "", err
 	}
 	args := queuedArgs{Kind: queuedFeedback, Card: id, Helped: helped, Noise: noise}
+	if skip != "" {
+		args.Kind, args.Reason = queuedFeedbackSkip, skip
+	}
 	return enqueue(repoDir, projDir, queued{queuedArgs: args, Contexts: contexts}, now)
 }
 

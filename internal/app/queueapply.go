@@ -208,15 +208,8 @@ func (r queued) mutate(repoDir string) (string, error) {
 	case queuedLog:
 		e := store.LogEntry{UTC: r.At.Format(time.RFC3339), Actor: r.Actor, RecordedBy: r.By, Text: r.Text}
 		return saveLogEntry(repoDir, r.Work, &e)
-	case queuedFeedback:
-		if err := checkFeedbackCard(repoDir, r.Card); err != nil {
-			return "", err
-		}
-		ev, err := feedbackEvent(r.Card, r.Helped, r.Noise, r.Contexts, r.EventActor, r.At)
-		if err != nil {
-			return "", err
-		}
-		return "cerne: note feedback on " + r.Card, r.appendEvent(repoDir, ev)
+	case queuedFeedback, queuedFeedbackSkip:
+		return r.mutateAnswer(repoDir)
 	case queuedSkip:
 		if err := checkSkips(repoDir, r.IDs, r.CoveredBy); err != nil {
 			return "", err
@@ -229,6 +222,21 @@ func (r queued) mutate(repoDir string) (string, error) {
 		return skipMessage(r.IDs), nil
 	}
 	return "", fmt.Errorf("%w: %q", errQueuedKind, r.Kind)
+}
+
+// mutateAnswer writes a card's answer, checking both halves before either.
+func (r queued) mutateAnswer(repoDir string) (string, error) {
+	a := cardAnswer{id: r.Card, helped: r.Helped, noise: r.Noise, contexts: r.Contexts, actor: r.EventActor, at: r.At}
+	if err := checkFeedbackCard(repoDir, r.Card); err != nil {
+		return "", err
+	}
+	if r.Kind == queuedFeedbackSkip {
+		a.skip = r.Reason
+		if err := checkSkips(repoDir, []string{r.Card}, nil); err != nil {
+			return "", err
+		}
+	}
+	return a.message(), a.record(func(ev domain.Event) error { return r.appendEvent(repoDir, ev) })
 }
 
 var errQueuedKind = errors.New("this cerne does not know the kind of the queued request")
@@ -252,6 +260,8 @@ func (r queued) what() string {
 		return "work log on " + r.Work
 	case queuedFeedback:
 		return "note feedback on " + r.Card
+	case queuedFeedbackSkip:
+		return "note feedback and learnings skip on " + r.Card
 	case queuedSkip:
 		return "learnings skip of " + strings.Join(r.IDs, ", ")
 	}

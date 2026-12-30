@@ -272,8 +272,7 @@ func runTransition(cmd *cobra.Command, dir string, action domain.Action, id, by,
 		if ref == "" { // with --ref the delivery is not this checkout
 			printCompleteEnforces(cmd.OutOrStdout(), ctx)
 		}
-		printCompleteLearnings(cmd.OutOrStdout(), ctx.repoDir, ctx.projDir, id)
-		printCompleteNotes(cmd.OutOrStdout(), ctx.repoDir, ctx.projDir, id)
+		printCompleteQuestions(cmd.OutOrStdout(), ctx.repoDir, ctx.projDir, id)
 	}
 	if action == domain.ActionStart {
 		printStartNextStep(cmd, ctx, id)
