@@ -46,7 +46,7 @@ func TestBuildSpecDraftPrompt(t *testing.T) {
 				t.Fatalf("prompt does not end with the %s directive", l)
 			}
 			// F-0194: the prompt asks for the Level and forbids vendor model names.
-			for _, want := range []string{"the Level", "do not name LLM models or vendors", "same agent"} {
+			for _, want := range []string{"the Level", "do not name LLM models or vendors", "add the order of the work only when it matters"} {
 				if !strings.Contains(prompt, want) {
 					t.Fatalf("prompt missing guidance %q:\n%s", want, prompt)
 				}

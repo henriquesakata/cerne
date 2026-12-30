@@ -339,3 +339,26 @@ func TestRules_StartVerbsRunAlone(t *testing.T) {
 		}
 	}
 }
+
+// F-0796 crit. 10: the FEATURE rule of the session teaches what the spec
+// template asks for, in the static copy, the dynamic rules and the script.
+func TestRegisterRulesSayWhatTheSpecHolds(t *testing.T) {
+	body, err := os.ReadFile("assets/cerne-register-reminder.sh")
+	if err != nil {
+		t.Fatalf("read asset: %v", err)
+	}
+	for name, text := range map[string]string{"RegisterRules": RegisterRules, "SessionRules(true)": SessionRules(true, "", false), "cerne-register-reminder.sh": string(body)} {
+		for _, want := range []string{
+			"the demand and the criteria, and elsewhere only what an agent would not find in the code or would not look for",
+			"the other places the change reaches",
+			"one or two real file:line",
+		} {
+			if !strings.Contains(text, want) {
+				t.Errorf("%s: the FEATURE rule lacks %q", name, want)
+			}
+		}
+		if strings.Contains(text, "the Problem cites real file:line") {
+			t.Errorf("%s: still asks the Problem to cite file:line without a bound", name)
+		}
+	}
+}

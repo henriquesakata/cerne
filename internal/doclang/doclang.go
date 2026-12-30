@@ -338,6 +338,9 @@ const (
 	JudgeQuestionLabel
 	// AlternativeStandard follows a "not applicable" bar: "— padrão alternativo: <test>".
 	AlternativeStandard
+	// WhereElseLabel names the list of the spec's Design section: the other
+	// places the change reaches (F-0796).
+	WhereElseLabel
 	// The forms of the Backlog chat (F-0447): the mark that closes the
 	// recommended option of a question card, the three origins a decision
 	// recorded in the spec carries, and the lines the interview protocol has
@@ -415,6 +418,7 @@ var terms = map[Term]map[Lang]form{
 	ProposeNow:          {PT: {`prop(?:õ|o)e j(?:á|a)`, "propõe já"}, EN: {`propose now`, "propose now"}},
 	SourceLabel:         {PT: {`Origem`, "Origem"}, EN: {`Source`, "Source"}},
 	PromotedRule:        {PT: {`Esta\s+regra\s+agora\s+está\s+em`, "Esta regra agora está em"}, EN: {`This\s+rule\s+now\s+lives\s+in`, "This rule now lives in"}},
+	WhereElseLabel:      {PT: {`Onde mais aparece`, "Onde mais aparece"}, EN: {`Where else it shows`, "Where else it shows"}},
 	AlternativeStandard: {PT: {`padr(?:ã|a\x{0303}|a)o alternativo`, "padrão alternativo"}, EN: {`alternative standard`, "alternative standard"}},
 }
 

@@ -120,7 +120,7 @@ func readSpecCurrent(repoDir, id string) string {
 // COMPLETE feature spec from the feature's id/title/module and the current stub
 // or spec content. It requests the canonical spectmpl.Sections in order and the
 // authoring rules (problem-first ordering, EARS-testable criteria, the
-// ambiguity marker, code-grounded design).
+// ambiguity marker, what goes into each section: app.SpecContentRule).
 func BuildSpecDraftPrompt(l doclang.Lang, f store.Feature, currentContent string) string {
 	module := f.Module
 	if module == "" {
@@ -139,15 +139,15 @@ func BuildSpecDraftPrompt(l doclang.Lang, f store.Feature, currentContent string
 	b.WriteString("Write a COMPLETE, coherent spec for this feature, in Markdown, with exactly these sections in this order:\n")
 	writeSections(&b, doclang.Spec, l)
 	b.WriteString("\nAuthoring rules:\n")
-	b.WriteString("- Open with " + heading(doclang.Spec, l, "Problem") + ", anchored in real code (file.go:line) when possible; leave " + heading(doclang.Spec, l, "Verification") + " last.\n")
+	b.WriteString("- Open with " + heading(doclang.Spec, l, "Problem") + "; leave " + heading(doclang.Spec, l, "Verification") + " last.\n")
+	b.WriteString("- " + app.SpecContentRule(l) + "\n")
 	b.WriteString("- Numbered, testable acceptance criteria; for behaviour use EARS, in the form given in the language note at the end. Structural invariants as a direct assertion.\n")
 	b.WriteString("- Mark any uncertainty with the ambiguity marker instead of guessing.\n")
-	b.WriteString("- In " + heading(doclang.Spec, l, "Design") + ", anchor in real files/packages with explicit contracts (signatures, schemas); do not omit the \"how\".\n")
 	b.WriteString("- Include in the metadata lines \"" + doclang.Examples(l).LevelLine + "\", judging the complexity of the implementation; do not name LLM models or vendors.\n")
 	b.WriteString("- Do not include a status metadata line (Draft, Done, ...): the lifecycle is card data (cerne status), never prose that ages.\n")
 	b.WriteString("- Include the Origin line: what triggered it, with whom/where and the date, in the shape of this example line: " + doclang.Examples(l).OriginExample + ".\n")
 	b.WriteString("- A metadata field whose value you do not know: write the unknown value in it — never guess; knowing only part, write the part and the unknown value for the rest. Type and Level are closed vocabularies: choose one of the values.\n")
-	b.WriteString("- In " + heading(doclang.Spec, l, "Recommended execution (agent)") + ": the suggested model capability (generic vocabulary, consistent with the Level) and effort; which tasks to keep in the same agent (shared context) and why; which are separable.\n\n")
+	b.WriteString("\n")
 	// F-0273: same Gauntlet contract the Backlog chat prompt uses (app.GauntletContract),
 	// reused — never copied — so a spec authored via CLI carries the
 	// same quality-bar protocol as one elaborated through chat.
