@@ -253,9 +253,9 @@ internal/server/aisettings.go - handleLLMTest 80
 internal/server/chat.go - handleChat 178
 internal/server/chat.go - handleChatRegister 80
 internal/server/chattools.go - decodeTyped 62
-internal/server/roast.go - handleRoast 102
+internal/server/roast.go - handleRoast 78
 internal/server/routes.go - dataRoutes 400
-internal/server/server.go - handleFeatureDetail 125
+internal/server/server.go - handleFeatureDetail 120
 internal/server/server.go - handleGenerateDiagram 80
 internal/server/server.go - handleState 62
 internal/server/uimulti.go - NewUIMultiHost 127

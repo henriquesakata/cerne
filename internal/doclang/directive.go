@@ -92,7 +92,6 @@ type Prose struct {
 	Method, Exit, BarExample, Alternative string // the Gauntlet header values and the filled bar example
 	Parallel                              string // the mark of a task that does not depend on the previous ones
 	Severities, NoFindings                string // the roast severity set and the empty-report sentence
-	Covered, Uncovered                    string // the two coverage-matrix verdicts of the plan roast
 	WhereIs, HowToAdjust, SourcesRead     string // the three headings of a codex live-query answer
 	LevelLine, OriginExample              string // the Level metadata line and the Origin example of a spec
 	DecisionVoice, DecisionTitle          string // how an ADR states its decision and titles itself
@@ -109,8 +108,6 @@ var proseForms = map[Lang]Prose{
 		Parallel:       "[paralela]",
 		Severities:     "[alta|média|baixa]",
 		NoFindings:     "sem achados relevantes",
-		Covered:        "coberto pela tarefa X",
-		Uncovered:      "descoberto",
 		WhereIs:        "Onde está",
 		HowToAdjust:    "Para ajustar",
 		SourcesRead:    "Fontes consultadas",
@@ -130,8 +127,6 @@ var proseForms = map[Lang]Prose{
 		Parallel:       "[parallel]",
 		Severities:     "[high|medium|low]",
 		NoFindings:     "no relevant findings",
-		Covered:        "covered by task X",
-		Uncovered:      "uncovered",
 		WhereIs:        "Where it is",
 		HowToAdjust:    "How to adjust",
 		SourcesRead:    "Sources consulted",

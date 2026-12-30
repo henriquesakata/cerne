@@ -35,9 +35,6 @@ type Round struct {
 	Name        string     `json:"name"`
 	At          *time.Time `json:"at"`
 	SpecChanged bool       `json:"spec_changed"`
-	// PlanChanged: a plan round judges the plan against the spec, so either
-	// document moving invalidates it (F-0275). False on a spec round.
-	PlanChanged bool `json:"plan_changed"`
 	// Verdict is an agent round's (F-0785); a screen round has none.
 	Verdict string `json:"verdict,omitempty"`
 	stamped bool   // a spec sha was read, so SpecChanged means something
@@ -61,17 +58,11 @@ func IsRoundFile(name string) bool {
 // SpecRounds lists the spec's rounds, the screen's and the agent's, newest
 // first (stampless rounds last).
 func SpecRounds(repoDir, id, spec string) ([]Round, error) {
-	return collectRounds(repoDir, id, spec, "", "roast-*.md", "roast.md", reviewPrefix+"*.md")
+	return collectRounds(repoDir, id, spec, "roast-*.md", "roast.md", reviewPrefix+"*.md")
 }
 
-// PlanRounds is the plan roast's history, judged against both documents.
-func PlanRounds(repoDir, id, spec, plan string) ([]Round, error) {
-	return collectRounds(repoDir, id, spec, plan, "plan-roast-*.md")
-}
-
-// collectRounds reads the rounds matching the globs. An empty plan means the
-// caller judges the spec only.
-func collectRounds(repoDir, id, spec, plan string, globs ...string) ([]Round, error) {
+// collectRounds reads the rounds matching the globs.
+func collectRounds(repoDir, id, spec string, globs ...string) ([]Round, error) {
 	dir := filepath.Join(repoDir, "content", "artifacts", id)
 	var names []string
 	for _, g := range globs {
@@ -89,7 +80,7 @@ func collectRounds(repoDir, id, spec, plan string, globs ...string) ([]Round, er
 			// directory, permissions) must not break the whole feature page.
 			continue
 		}
-		rounds = append(rounds, readRound(filepath.Base(name), string(data), spec, plan))
+		rounds = append(rounds, readRound(filepath.Base(name), string(data), spec))
 	}
 	slices.SortStableFunc(rounds, newestRound)
 	return rounds, nil
@@ -97,7 +88,7 @@ func collectRounds(repoDir, id, spec, plan string, globs ...string) ([]Round, er
 
 // readRound reads the stamp off the header only: a stamp quoted by a finding
 // does not count (F-0785). The header ends at the first "## " or "---" line.
-func readRound(name, body, spec, plan string) Round {
+func readRound(name, body, spec string) Round {
 	r := Round{Name: name}
 	stamp := ""
 	for _, line := range strings.Split(body, "\n") {
@@ -118,9 +109,6 @@ func readRound(name, body, spec, plan string) Round {
 	// as unchanged rather than permanently stale.
 	if got := ParseRoastSHA(stamp, "spec"); got != "" {
 		r.stamped, r.SpecChanged = true, got != shortSHA(spec)
-	}
-	if got := ParseRoastSHA(stamp, "plano"); got != "" && plan != "" {
-		r.PlanChanged = got != shortSHA(plan)
 	}
 	if m := roundVerdictRe.FindStringSubmatch(stamp); m != nil && strings.HasPrefix(name, reviewPrefix) {
 		r.Verdict = m[1]

@@ -147,7 +147,7 @@ func TestExamples_AreInTheirOwnLanguage(t *testing.T) {
 		fields := map[string]string{
 			"Method": p.Method, "Exit": p.Exit, "BarExample": p.BarExample, "Alternative": p.Alternative,
 			"Parallel": p.Parallel, "Severities": p.Severities, "NoFindings": p.NoFindings,
-			"Covered": p.Covered, "Uncovered": p.Uncovered, "LevelLine": p.LevelLine, "OriginExample": p.OriginExample, "DecisionVoice": p.DecisionVoice, "DecisionTitle": p.DecisionTitle, "ExpectedOutput": p.ExpectedOutput, "Consulted": p.Consulted, "WhereIs": p.WhereIs, "HowToAdjust": p.HowToAdjust, "SourcesRead": p.SourcesRead,
+			"LevelLine": p.LevelLine, "OriginExample": p.OriginExample, "DecisionVoice": p.DecisionVoice, "DecisionTitle": p.DecisionTitle, "ExpectedOutput": p.ExpectedOutput, "Consulted": p.Consulted, "WhereIs": p.WhereIs, "HowToAdjust": p.HowToAdjust, "SourcesRead": p.SourcesRead,
 		}
 		for name, v := range fields {
 			if v == "" {
