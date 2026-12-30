@@ -831,6 +831,9 @@ describe('FeaturePage plan tab of a card that needs no plan', () => {
     fireEvent.click(tab)
     expect(screen.getByText('Texto da spec.')).toBeInTheDocument()
     expect(tab).not.toHaveClass('active')
+    tab.focus()
+    fireEvent.keyDown(tab, { key: 'Escape' }) // the reason goes with the focus
+    expect(tab).not.toHaveFocus()
   })
 
   // F-0803 crit. 8: a written plan, or a card that needs one, keeps the tab on.

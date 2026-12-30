@@ -2058,7 +2058,7 @@ const ptBR = {
     writerHuman: 'humano',
     writerUnknown: 'desconhecido',
     emptyDoc: 'Vazio — clique em Editar para escrever.',
-    noPlanRequired: (id: string) => `Este card não precisa de plano. Para escrever um mesmo assim: cerne plan draft ${id}`,
+    noPlanRequired: 'Este card não precisa de plano. Para escrever um mesmo assim:',
     neededNoPlan: 'Este card não precisou de plano.',
     diagrams: 'Diagramas',
     generateNeedsMode:
@@ -5472,7 +5472,7 @@ const en: Messages = {
     writerHuman: 'human',
     writerUnknown: 'unknown',
     emptyDoc: 'Empty — click Edit to write.',
-    noPlanRequired: (id: string) => `This card needs no plan. To write one anyway: cerne plan draft ${id}`,
+    noPlanRequired: 'This card needs no plan. To write one anyway:',
     neededNoPlan: 'This card needed no plan.',
     diagrams: 'Diagrams',
     generateNeedsMode:

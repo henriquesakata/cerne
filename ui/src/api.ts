@@ -247,8 +247,6 @@ export type FeatureDetail = {
   // recente primeiro; o corpo de cada rodada é buscado sob demanda via
   // fetchArtifactText ao abrir o modal de leitura.
   roast_rounds: RoastRound[]
-  // rodadas do roast do PLANO (F-0275), lista própria sob o mesmo modelo —
-  // uma rodada de plano nunca se confunde com uma de spec.
   // F-0308, só para candidatas e aprovações vencidas (o reaprovar, F-0318;
   // omitidos quando vazios): o que impede o approve e a linha da barra que o
   // approve aceita.

@@ -467,6 +467,7 @@ function FeatureView({ id }: { id: string }) {
                       aria-disabled={off || undefined}
                       aria-describedby={off ? 'plan-off-reason' : undefined}
                       onClick={() => !off && setPicked(d)}
+                      onKeyDown={(e) => off && e.key === 'Escape' && e.currentTarget.blur()}
                     >
                       {t.feature.tabs[d]}
                       {open > 0 && (
@@ -477,7 +478,7 @@ function FeatureView({ id }: { id: string }) {
                     </button>
                     {off && (
                       <span id="plan-off-reason" role="tooltip" className="tab-reason">
-                        {isFrozen(f.state) ? t.feature.neededNoPlan : t.feature.noPlanRequired(f.id)}
+                        {isFrozen(f.state) ? t.feature.neededNoPlan : <>{t.feature.noPlanRequired} <code>cerne plan draft {f.id}</code></>}
                       </span>
                     )}
                   </Fragment>
