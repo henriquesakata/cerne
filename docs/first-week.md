@@ -101,7 +101,7 @@ Approving is your call, not the agent's: click Approve on the card, or run `cern
 Error: human gate: this transition is a human act in this project — ask a human for the approval/acceptance ...
 ```
 
-After the approval the agent writes the plan (`plan.md`; `cerne feature start` refuses without one), starts the feature and builds it. When it is done it writes the result (`result.md`: what the code does not tell, and the evidence for each criterion no marked test proves; `cerne feature complete` refuses without one) and completes the feature (`cerne feature complete F-0001 --file result.md`), which puts the card in Ready. The plan and the result sit on the card next to the spec. You then check the work and run `cerne feature accept F-0001` (or use the dashboard). That is the last of the first steps `cerne next` lists.
+After the approval the agent writes the plan (`plan.md`; `cerne feature start` refuses without one) when the card needs it, starts the feature and builds it. A light feature needs none, nor does a standard one in a project that sets `gates.plan = advanced`. When it is done it writes the result (`result.md`: what the code does not tell, and the evidence for each criterion no marked test proves; `cerne feature complete` refuses without one) and completes the feature (`cerne feature complete F-0001 --file result.md`), which puts the card in Ready. The plan and the result sit on the card next to the spec. You then check the work and run `cerne feature accept F-0001` (or use the dashboard). That is the last of the first steps `cerne next` lists.
 
 ## Change your mind and find what went out of force
 

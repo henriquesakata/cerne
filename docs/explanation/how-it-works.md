@@ -27,7 +27,7 @@ Keeping history does not mean the agent reads it. On this repository, on 2026-11
 
 ## The lifecycle, and where the human decides
 
-A feature moves `candidate → approved → in_development → implemented → done`, or leaves as `rejected` or `superseded`. Each step has a gate: `approve` needs a real spec, `start` a real plan, `complete` a real result. Epics, tasks and bug reports share the same lifecycle.
+A feature moves `candidate → approved → in_development → implemented → done`, or leaves as `rejected` or `superseded`. Each step has a gate: `approve` needs a real spec, `start` a real plan when the card needs one (see [gated transitions](../reference/gated-transitions.md)), `complete` a real result. Epics, tasks and bug reports share the same lifecycle.
 
 Two steps are human acts by default: **approving** the spec, before any code is written, and **accepting** the result, after it is built. The hooks mark agent sessions with `CERNE_ACTOR=agent`, and cerne refuses those two transitions from such a session unless the project's `.cernerc` sets them to `auto`. In the dashboard, each is one click.
 

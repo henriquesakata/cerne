@@ -70,7 +70,7 @@ Why these failures keep coming back: [The problem](docs/explanation/the-problem.
 
 ## How it works
 
-Each step of a feature has a gate: `approve` needs a real spec, not the empty template, `start` a real plan, `complete` a real result. A feature can also leave as `rejected` or `superseded`, and its documents stay searchable. The agent does the volume: the spec, the plan, the code, the evidence. Two steps are yours by default: approving the spec, before any code is written, and accepting the result, after it is built. The hooks mark agent sessions, and cerne refuses those two steps from them. This keeps the agent from approving its own work; it is not access control.
+Each step of a feature has a gate: `approve` needs a real spec, not the empty template, `start` a real plan when the card needs one (a light feature does not, nor a standard one in a project that sets `gates.plan = advanced`), `complete` a real result. A feature can also leave as `rejected` or `superseded`, and its documents stay searchable. The agent does the volume: the spec, the plan, the code, the evidence. Two steps are yours by default: approving the spec, before any code is written, and accepting the result, after it is built. The hooks mark agent sessions, and cerne refuses those two steps from them. This keeps the agent from approving its own work; it is not access control.
 
 ```mermaid
 %%{init: {"flowchart": {"rankSpacing": 30, "nodeSpacing": 20}}}%%
