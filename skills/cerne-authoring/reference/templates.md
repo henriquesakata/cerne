@@ -2,14 +2,19 @@
 
 cerne scaffolds a new feature's `spec.md` from a canonical template (the same one `cerne spec draft` asks the model to fill). Fill each section; the lifecycle gates treat the empty scaffold as a stub until you do. When the design benefits from a sequence diagram, `cerne spec diagram F-NNNN [--name <name>]` AI-drafts a Mermaid diagram artifact for it (delegation prompt, or generated directly in byo-key/claude-cli `[llm]` mode). Sections, **in order**:
 
-1. **Problem** (pt-BR: Problema) — what is missing or broken **today**, grounded in real code (`file.go:line`); why now; the cost of not fixing it. Problem only — no solution yet.
+**What goes in (F-0796).** Per sentence: would the agent find this by reading the code? Would it go looking for it? When both answers are yes, leave it out. Demand and criteria always (and the bar, with the Gauntlet); another section with nothing that passes says `N/A`.
+
+1. **Problem** (pt-BR: Problema) — the pain **today**, for whom and why now, with one or two `file.go:line` proofs, not a map of the code. Problem only — no solution yet.
 2. **Goal and acceptance criteria** (pt-BR: Objetivo e critérios de aceitação) — one objective sentence, then **numbered, testable** criteria (1 criterion : 1 test). For behaviour, use EARS — *"WHEN `<condition>` THE SYSTEM SHALL `<behaviour>`"* (pt-BR: *"QUANDO `<condição>` O SISTEMA DEVE `<comportamento>`"*); structural invariants as a direct, measurable assertion.
 3. **Design decisions** (pt-BR: Decisões do design) — a `| Fork | Decision | Reason |` table (pt-BR: `| Fork | Decisão | Razão |`); record the rejected alternatives, not just the chosen path.
-4. **Design** (pt-BR: Desenho) — by module/package, grounded in real files, with explicit contracts (signatures, schemas, endpoints, events). Include the *how* — don't strip it out.
-5. **Verification** (pt-BR: Verificação) — the test plan (TDD), 1:1 with the acceptance criteria.
-6. **Out of scope** (pt-BR: Fora de escopo) — what you will **not** do now, and why (or what becomes a follow-up).
+4. **Design** (pt-BR: Desenho) — the technical approach and the explicit contracts between the parts (command, format, event, on-screen text). Include the *how* — don't strip it out. Then a short list **Where else it shows** (pt-BR: Onde mais aparece): other places the change reaches, found by search before the approve (texts, screens, readers of the same data, test data). Do not list the files to edit.
+5. **Verification** (pt-BR: Verificação) — the bar, the focused test commands and only what is hard to prove or manual. No list of one test per criterion: the test mark links them.
+6. **Recommended execution (agent)** (pt-BR: Execução recomendada (agente)) — one line: model capability and effort; the order only when it matters.
+7. **Out of scope** (pt-BR: Fora de escopo) — what you will **not** do now, and why (or what becomes a follow-up).
 
 **Ordering is deliberate, not cosmetic.** Problem and the acceptance criteria sit at the top and Verification near the end (pt-BR: Problema, Verificação), so the most decision-bearing, testable content lands where long-context models attend best (primacy/recency) rather than buried in the middle. Keep it dense — a bloated spec hurts more than it helps.
+
+### Open questions in a spec
 
 **Mark ambiguity, don't guess.** Wherever something is unresolved, leave `[CLARIFY: specific question]` (pt-BR: `[ESCLARECER: pergunta específica]`) instead of a plausible-but-maybe-wrong guess, and resolve every marker before `cerne feature approve`. **Write the marker in the doc's own language** — the vocabulary is a per-language catalog (pt `[ESCLARECER:]`/`[ESCLARECIDO:]`, en `[CLARIFY:]`/`[CLARIFIED:]`) and cerne recognizes all of it everywhere (UI chips, tab badge, lint, approve gate), so an English doc uses `[CLARIFY: specific question]` and gates exactly like a pt-BR one. Options work the same in any vocabulary (`[CLARIFY: where? | doc | sidecar]`), and answering via the UI writes the resolved form in the marker's own vocabulary.
 

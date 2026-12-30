@@ -333,7 +333,7 @@ func BuildChatSystemPrompt(repoDir, projDir string, cfg project.Config, channel 
 		b.WriteString("## " + s + "\n")
 	}
 	b.WriteString("````\n\n")
-	b.WriteString("Really fill in the \"" + doclang.Section(doclang.Spec, "Recommended execution (agent)", l) + "\" section (suggested model capability + tasks to keep together/separable) — leave no placeholder. ")
+	b.WriteString(SpecContentRule(l) + " ")
 	b.WriteString("Numbered, testable acceptance criteria; for behaviour use EARS, in the form given in the language note at the end. ")
 	b.WriteString("Mark any uncertainty with the ambiguity marker instead of guessing. ")
 	// F-0270: the fill instruction lives here, next to the template the model

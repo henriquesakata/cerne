@@ -16,6 +16,7 @@ Reading is bilingual in every project: lint and the gates accept either vocabula
 |---|---|---|
 | Ambiguity marker | `[CLARIFY: …]` / `[CLARIFIED: …]` | `[ESCLARECER: …]` / `[ESCLARECIDO: …]` |
 | EARS criterion | `WHEN <condition> THE SYSTEM SHALL <behaviour>` | `QUANDO <condição> O SISTEMA DEVE <comportamento>` |
+| Design list | `Where else it shows` | `Onde mais aparece` |
 | Bar | `Bar: <named reference + access>` | `Barra: <referência + acesso>` |
 | Method and exit lines | `Method:` / `Exit:` | `Método:` / `Saída:` |
 | Critic only | `Bar: critic only (<reason>)` | `Barra: só o crítico (<motivo>)` |
