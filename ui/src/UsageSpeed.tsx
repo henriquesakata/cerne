@@ -1,7 +1,18 @@
+import { useState, type ReactNode } from 'react'
 import { type CallRow, type UsageReport } from './api'
 import { fmtMs } from './costFormat'
 import { useInstant, useT } from './i18n'
+import { useDay } from './UsageCharts'
 import Detail from './UsageDetail'
+
+// A project's log names over a hundred commands: the ones waited on longest
+// come first, the rest on demand.
+const TOP_COMMANDS = 10
+
+type Row = { key: string; head: ReactNode; cells: ReactNode[] }
+
+// A verdict that asks for action stands out; one that cannot be told yet recedes.
+const TONE: Record<string, string | undefined> = { off: 'usage-zero', worse: 'usage-zero', few: 'muted' }
 
 // Where the agents wait on cerne (F-0805), the same calculation as
 // `cerne stats --calls`: what needs action first, then the numbers. Each table
@@ -9,23 +20,25 @@ import Detail from './UsageDetail'
 export default function SpeedBlock({ rep }: { rep: UsageReport }) {
   const { t, lang } = useT()
   const instant = useInstant()
+  const day = useDay()
+  const [all, setAll] = useState(false)
   const s = rep.call_times
   if (!s) return null // an older cerne sends none
   const m = t.usage.speed
   const time = (ms?: number) => (ms === undefined ? '—' : fmtMs(ms, lang))
-  const day = new Intl.DateTimeFormat(lang, { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'UTC' })
+  const command = (name: string) => (name === '' ? t.costs.cerne.unknownCommand : <code>{name}</code>)
   const off = s.commands.filter((r) => r.target === 'off')
   const few = s.commands.filter((r) => r.target === 'few').length
   const compared = s.commands.some((r) => r.compare !== 'few')
   const unneeded = s.no_effect.reduce((n, c) => n + c.count, 0)
-  const num = (v: string | number, key: string) => (
+  const num = (v: ReactNode, key: string) => (
     <td key={key} className="usage-num">
       {v}
     </td>
   )
-  const table = (name: string, heads: string[], rows: [string, ...(string | number)[]][], texts = 0) => (
+  const table = (name: string, heads: string[], rows: Row[], texts = 0) => (
     <div className="usage-scroll" tabIndex={0} role="group" aria-label={name}>
-      <table className="manage-table" aria-label={name}>
+      <table className="manage-table usage-wait" aria-label={name}>
         <thead>
           <tr>
             {heads.map((h, i) => (
@@ -36,17 +49,17 @@ export default function SpeedBlock({ rep }: { rep: UsageReport }) {
           </tr>
         </thead>
         <tbody>
-          {rows.map(([first, ...rest]) => (
-            <tr key={first}>
-              <th scope="row">{first}</th>
-              {rest.map((v, i) => (i < rest.length - texts ? num(v, heads[i + 1]) : <td key={heads[i + 1]}>{v}</td>))}
+          {rows.map((r) => (
+            <tr key={r.key}>
+              <th scope="row">{r.head}</th>
+              {r.cells.map((v, i) => (i < r.cells.length - texts ? num(v, heads[i + 1]) : <td key={heads[i + 1]} className="usage-verdict">{v}</td>))}
             </tr>
           ))}
         </tbody>
       </table>
     </div>
   )
-  const spent = (r: CallRow) => [r.name, r.calls, time(r.median_ms), time(r.p90_ms), time(r.sum_ms)] as [string, ...(string | number)[]]
+  const spent = (r: CallRow) => [r.calls, time(r.median_ms), time(r.p90_ms), time(r.sum_ms)]
   return (
     <Detail id="usage-speed" title={m.title} count={s.worse.length + off.length}>
       <p className="muted">{s.log_since === null ? m.noLog : m.since(instant(s.log_since, 'datetime'))}</p>
@@ -59,7 +72,7 @@ export default function SpeedBlock({ rep }: { rep: UsageReport }) {
             <ul>
               {s.worse.map((w) => (
                 <li key={w.cmd}>
-                  <code>{w.cmd}</code>
+                  {command(w.cmd)}
                   {m.worseText(time(w.own_before_ms), time(w.own_after_ms), time(w.cpu_before_ms), time(w.cpu_after_ms), w.before_version)}{' '}
                   {m.grew(m.parts[w.part] ?? w.part, time(w.part_before_ms), time(w.part_after_ms))}
                 </li>
@@ -73,7 +86,7 @@ export default function SpeedBlock({ rep }: { rep: UsageReport }) {
             <ul>
               {off.map((r) => (
                 <li key={r.name}>
-                  <code>{r.name}</code>
+                  {command(r.name)}
                   {m.offText(time(r.judged_own_ms ?? 0), r.over ?? 0, r.judged ?? 0, time(1000))}
                 </li>
               ))}
@@ -97,17 +110,26 @@ export default function SpeedBlock({ rep }: { rep: UsageReport }) {
               {table(
                 m.byCommand,
                 [m.colCommand, m.colCalls, m.colMedian, 'p90', m.colSum, m.colOwn, 'git', m.colNet, m.colLock, m.colIndex, m.colTarget, m.colCompare],
-                s.commands.map((r) => [
-                  ...spent(r),
-                  time(r.own_median_ms),
-                  time(r.git_ms),
-                  time(r.net_ms),
-                  time(r.lock_ms),
-                  time(r.index_ms),
-                  m.target[r.target ?? 'few'],
-                  m.compare[r.compare ?? 'few'],
-                ]),
+                (all ? s.commands : s.commands.slice(0, TOP_COMMANDS)).map((r) => ({
+                  key: r.name,
+                  head: command(r.name),
+                  cells: [
+                    ...spent(r),
+                    time(r.own_median_ms),
+                    time(r.git_ms),
+                    time(r.net_ms),
+                    time(r.lock_ms),
+                    time(r.index_ms),
+                    <span className={TONE[r.target ?? 'few']}>{m.target[r.target ?? 'few']}</span>,
+                    <span className={TONE[r.compare ?? 'few']}>{m.compare[r.compare ?? 'few']}</span>,
+                  ],
+                })),
                 2,
+              )}
+              {s.commands.length > TOP_COMMANDS && (
+                <button type="button" className="queue-btn" aria-expanded={all} onClick={() => setAll(!all)}>
+                  {all ? m.showTop(TOP_COMMANDS) : m.showAll(s.commands.length)}
+                </button>
               )}
               <p className="muted">{m.legend}</p>
             </>
@@ -118,7 +140,7 @@ export default function SpeedBlock({ rep }: { rep: UsageReport }) {
               {table(
                 m.byHook,
                 [m.colHook, m.colCalls, m.colMedian, 'p90', m.colSum],
-                s.hooks.map((r) => spent({ ...r, name: t.usage.hooks.names[r.name] ?? r.name })),
+                s.hooks.map((r) => ({ key: r.name, head: t.usage.hooks.names[r.name] ?? r.name, cells: spent(r) })),
               )}
             </>
           )}
@@ -128,13 +150,13 @@ export default function SpeedBlock({ rep }: { rep: UsageReport }) {
               {table(
                 m.byWeek,
                 [m.colWeek, m.colWait, m.colCards, m.colPerCard],
-                s.weeks.map((w) => [
-                  day.format(new Date(w.week)) + (w.open ? ` (${m.openWeek})` : ''),
-                  time(w.wait_ms),
-                  w.cards,
-                  time(w.per_card_ms),
-                ]),
+                s.weeks.map((w) => ({
+                  key: w.week,
+                  head: day(w.week) + (w.open ? ` (${m.openWeek})` : ''),
+                  cells: [time(w.wait_ms), w.cards, time(w.per_card_ms)],
+                })),
               )}
+              <p className="muted">{m.weekLegend}</p>
             </>
           )}
         </>

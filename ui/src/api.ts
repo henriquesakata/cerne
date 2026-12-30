@@ -710,11 +710,11 @@ export type CallStats = {
 // Espelho de app.CallTimes (F-0805): onde os agentes esperaram o cerne. Um
 // tempo ausente é não medido, nunca zero.
 export type CallRow = {
-  name: string
+  name: string // '' num comando que o cerne não tem
   calls: number
-  median_ms?: number
-  p90_ms?: number
-  sum_ms?: number
+  median_ms: number
+  p90_ms: number
+  sum_ms: number
   measured: number
   own_median_ms?: number
   git_ms?: number

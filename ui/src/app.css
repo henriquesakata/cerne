@@ -5158,8 +5158,13 @@ button.vault-twist:hover { color: var(--fg); background: var(--surface-3); }
    page. */
 .usage-scroll { overflow-x: auto; }
 @media (max-width: 720px) { .usage-block .usage-skills th.usage-num { white-space: normal; } }
-/* F-0805: a row header reads as a cell, not as a column header. */
-.usage-block .manage-table tbody th { padding: 0.45rem 0.5rem; border-bottom: 1px solid var(--surface-3); font-size: 0.9rem; font-weight: 400; text-align: left; vertical-align: middle; white-space: nowrap; }
+/* F-0805: a row header reads as a cell, not as a column header, and stays in
+   view while the wide table scrolls under it. */
+.usage-block .usage-wait tbody th { padding: 0.45rem 0.5rem; border-bottom: 1px solid var(--surface-3); color: var(--fg); font-size: 0.9rem; font-weight: 400; vertical-align: middle; white-space: nowrap; }
+.usage-wait tr > th:first-child { position: sticky; left: 0; background: var(--bg); }
+.usage-block .usage-wait .usage-verdict { white-space: nowrap; }
+.usage-scroll + .queue-btn { margin-top: 0.6rem; }
+@media (max-width: 720px) { .usage-block .usage-wait tbody th { white-space: normal; } }
 /* The two lists side by side share their columns, so the halves are equal;
    under 60rem the pair becomes one column. */
 .usage-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 2rem; }

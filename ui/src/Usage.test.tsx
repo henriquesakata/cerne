@@ -1438,7 +1438,7 @@ describe('Usage — where the agents wait (F-0805)', () => {
     commands: [
       { name: 'pull', calls: 21, median_ms: 1400, p90_ms: 2100, sum_ms: 3_600_000, measured: 21, own_median_ms: 1400, git_ms: 0, net_ms: 350, lock_ms: 12, index_ms: 61_000, target: 'off', judged: 20, judged_own_ms: 1400, over: 18, compare: 'few' },
       { name: 'push', calls: 50, median_ms: 600, p90_ms: 800, sum_ms: 30_000, measured: 50, own_median_ms: 600, git_ms: 0, net_ms: 0, lock_ms: 0, index_ms: 0, target: 'ok', judged: 49, judged_own_ms: 600, over: 0, compare: 'worse' },
-      { name: 'status', calls: 2, measured: 0, target: 'few', compare: 'few' },
+      { name: '', calls: 2, median_ms: 1, p90_ms: 1, sum_ms: 2, measured: 0, target: 'few', compare: 'few' },
     ],
     hooks: [{ name: 'subagent', calls: 3, median_ms: 2500, p90_ms: 2500, sum_ms: 7500, measured: 0 }],
     worse: [{ cmd: 'push', before_version: '0.24.1', own_before_ms: 400, own_after_ms: 600, cpu_before_ms: 50, cpu_after_ms: 90, part: 'index', part_before_ms: 20, part_after_ms: 90 }],
@@ -1470,19 +1470,31 @@ describe('Usage — where the agents wait (F-0805)', () => {
     expect(b).toHaveTextContent('21 chamadas que não mudaram nada: pull 21')
     expect(b).toHaveTextContent('5 leituras que um comando só teria feito')
     expect(cells('Espera por comando').slice(1)).toEqual([
-      ['pull', '21', '1,4s', '2,1s', '1h0m0s', '1,4s', '0ms', '350ms', '12ms', '1m1s', 'fora da meta', 'ainda não dá para comparar'],
+      ['pull', '21', '1,4s', '2,1s', '1h0m0s', '1,4s', '0ms', '350ms', '12ms', '1m1s', 'fora da meta', 'sem base'],
       ['push', '50', '600ms', '800ms', '30s', '600ms', '0ms', '0ms', '0ms', '0ms', 'na meta', 'piorou'],
-      ['status', '2', '—', '—', '—', '—', '—', '—', '—', '—', 'poucas chamadas', 'ainda não dá para comparar'],
+      ['comando desconhecido', '2', '1ms', '1ms', '2ms', '—', '—', '—', '—', '—', 'poucas chamadas', 'sem base'],
     ])
-    expect(cells('Espera por gancho').slice(1)).toEqual([['Início de subagente', '3', '2,5s', '2,5s', '7,5s']])
+    expect(cells('Espera por hook').slice(1)).toEqual([['Início de subagente', '3', '2,5s', '2,5s', '7,5s']])
     expect(cells('Espera por card entregue').slice(1)).toEqual([
-      ['21/12/2026', '3,0s', '2', '1,5s'],
-      ['28/12/2026 (semana em curso)', '500ms', '0', '—'],
+      ['21/12', '3,0s', '2', '1,5s'],
+      ['28/12 (semana em curso)', '500ms', '0', '—'],
     ])
     for (const t of within(b).getAllByRole('table')) {
       expect(t.querySelectorAll('thead th').length).toBeGreaterThan(0)
       expect(t.parentElement).toHaveClass('usage-scroll')
     }
+  })
+
+  // F-0805 crit. 4
+  it('shows the ten commands waited on longest, and all of them on demand', async () => {
+    const commands = Array.from({ length: 12 }, (_, i) => ({ ...speed.commands[1], name: `c${i}` }))
+    await show({ ...speed, commands })
+    expect(cells('Espera por comando')).toHaveLength(11)
+    const more = within(block()).getByText('Mostrar os 12 comandos')
+    expect(more).toHaveAttribute('aria-expanded', 'false')
+    fireEvent.click(more)
+    expect(cells('Espera por comando')).toHaveLength(13)
+    expect(more).toHaveAttribute('aria-expanded', 'true')
   })
 
   // F-0805 crit. 5
