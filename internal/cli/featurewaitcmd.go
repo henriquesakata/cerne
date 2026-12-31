@@ -61,6 +61,7 @@ func newFeatureWaitCmd(dir *string) *cobra.Command {
 			"errors. Run it in the background after " +
 			"asking a human to approve or accept, if your harness wakes you when a background command ends; the gate stays human. " +
 			"Never in a claude -p, scheduled or CI run: its process would not end. " +
+			"In an Orca session give the Bash call its longest timeout: a background command is stopped at that limit. " +
 			"Under [gates] accept = \"merge\" (F-0488), --for done also asks the forge each round and, once the card's PR merged " +
 			"into the default branch, records that merge as the human's acceptance (the one write it makes).",
 		Args: cobra.ExactArgs(1),
