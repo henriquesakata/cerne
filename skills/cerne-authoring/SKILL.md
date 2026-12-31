@@ -156,7 +156,7 @@ One line per functionality; `cerne guide "<name>"` returns how to use it, and `c
 - **War room:** cerne room open, cerne room join, cerne room leave, cerne room say, cerne room read, cerne room watch, cerne room list, cerne room close, cerne room propose, cerne room request-decision, cerne room pending, cerne room resolve, cerne room facilitator handoff, cerne room facilitator reset, cerne room minutes draft, cerne room minutes register, cerne room minutes show, cerne room minutes template (reference/war-room-channel.md).
 - **Settings and models:** cerne settings list, cerne settings get, cerne settings set, cerne settings unset, cerne models refresh (reference/validate-and-settings.md).
 - **Linked bases** (read only): `cerne show <name>:<id>` opens its note, decision, runbook, reference or research; cerne backend list. cerne backend link and cerne backend unlink are a person's acts (cerne guide "backend link").
-- **Queued writes:** cerne queue retry, cerne queue drop.
+- **Queue:** cerne queue retry, cerne queue drop.
 
 ## Reference files
 
