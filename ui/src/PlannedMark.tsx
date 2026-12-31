@@ -169,6 +169,10 @@ export function localDay(): string {
 function useWaitLines(mark: HoldMark | undefined, handoff: CardHandoff | undefined) {
   const { t, lang } = useT()
   const overdue = !!mark?.until && mark.until < localDay()
+  // An agent's id says nothing to a reader (the history keeps it), and a
+  // person's shell signs "local" or "human", which names nobody.
+  const agent = mark?.by === 'agent' || !!mark?.by.startsWith('agent:')
+  const who = agent ? t.wait.agent : mark?.by === 'local' || mark?.by === 'human' ? t.wait.person : (mark?.by ?? '')
   return {
     overdue,
     mark: mark
@@ -181,8 +185,7 @@ function useWaitLines(mark: HoldMark | undefined, handoff: CardHandoff | undefin
                   (overdue ? ` · ${t.wait.passed}` : ''),
               ]
             : []),
-          // A person's shell signs "local", which names nobody.
-          t.wait.setBy(mark.by === 'local' ? t.wait.person : mark.by, mark.for === 'person' && mark.by.startsWith('agent'), mark.at),
+          t.wait.setBy(who, mark.for === 'person' && agent, mark.at),
         ]
       : [],
     handoff: handoff

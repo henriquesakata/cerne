@@ -97,17 +97,22 @@ describe('Kanban: clock of a marked card', () => {
     },
   )
 
-  // F-0811 crit. 5, 6: a person's shell signs "local", which names nobody; an
-  // agent that marked with the person's words says so.
+  // F-0811 crit. 6; F-0814 crit. 5: an agent's id says nothing to a reader, and
+  // a person's shell signs "local" or "human", which names nobody.
   it.each([
     [{ by: 'local' }, 'pt-BR', 'posta por uma pessoa · há 3 horas'],
-    [{ by: 'agent:m-1' }, 'pt-BR', 'posta por agent:m-1 a pedido de uma pessoa · há 3 horas'],
-    [{ by: 'agent:m-1', for: 'agent' }, 'pt-BR', 'posta por agent:m-1 · há 3 horas'],
-    [{ by: 'agent:m-1' }, 'en', 'set by agent:m-1 because a person asked · 3 hours ago'],
-  ] as const)('says who put the mark: %o in %s', async (who, lang, want) => {
+    [{ by: 'human' }, 'pt-BR', 'posta por uma pessoa · há 3 horas'],
+    [{ by: 'human' }, 'en', 'set by a person · 3 hours ago'],
+    [{ by: 'agent:m-1' }, 'pt-BR', 'posta por um agente a pedido de uma pessoa · há 3 horas'],
+    [{ by: 'agent' }, 'pt-BR', 'posta por um agente a pedido de uma pessoa · há 3 horas'],
+    [{ by: 'agent:m-1', for: 'agent' }, 'pt-BR', 'posta por um agente · há 3 horas'],
+    [{ by: 'agent:m-1' }, 'en', 'set by an agent because a person asked · 3 hours ago'],
+    [{ by: 'agentina' }, 'pt-BR', 'posta por agentina · há 3 horas'],
+  ] as const)('F-0814 crit. 5: says who put the mark: %o in %s', async (who, lang, want) => {
     show(state([feature('F-0001')], { hold_marks: { 'F-0001': mark({ ...who }) } }), lang)
     await clockOf('F-0001')
     expect(tipOf('F-0001')).toHaveTextContent(want)
+    expect(tipOf('F-0001')).not.toHaveTextContent('m-1')
   })
 
   it('says nobody wrote a reason, in English', async () => {
