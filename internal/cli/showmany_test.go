@@ -75,6 +75,8 @@ func TestShowOneFailureDoesNotStopTheOthers(t *testing.T) {
 		out, err := execCerne(t, c.args...)
 		if err == nil || !strings.Contains(err.Error(), c.bad) {
 			t.Errorf("%v: err = %v, want one naming %s", c.args, err, c.bad)
+		} else if strings.Contains(err.Error(), c.bad+": "+c.bad+": ") {
+			t.Errorf("%v: names it twice: %v", c.args, err)
 		}
 		if !strings.HasPrefix(out, first) || !strings.Contains(out, last) {
 			t.Errorf("%v: the others did not come out:\n%s", c.args, out)
