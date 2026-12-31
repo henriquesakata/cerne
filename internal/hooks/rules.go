@@ -3,6 +3,7 @@ package hooks
 import (
 	"fmt"
 	"os"
+	"regexp"
 	"strings"
 
 	"github.com/henriquesakata/cerne/internal/doclang"
@@ -182,10 +183,14 @@ const inBackground = "running in the background"
 // without that item come back as they are.
 func WaitRules(rules string) string {
 	if Unattended() {
-		return strings.Replace(rules, waitRule, " At a human gate "+NoWait+".", 1)
+		return waitSentence.ReplaceAllLiteralString(rules, " At a human gate "+NoWait+".")
 	}
 	return strings.Replace(rules, inBackground+", then stop", InBackground()+", then stop", 1)
 }
+
+// waitSentence is waitRule however a script of another version words it: up to
+// the end of its line, as the script's sed cuts it.
+var waitSentence = regexp.MustCompile(" To be woken when the human acts: .*")
 
 // NoWait replaces every "wait in the background" instruction of an unattended
 // session, whose process only exits when its background commands do.

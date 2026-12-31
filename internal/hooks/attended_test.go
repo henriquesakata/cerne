@@ -74,3 +74,14 @@ func TestReminder_OrcaWithoutAnAnswerStaysUnattended(t *testing.T) {
 		}
 	}
 }
+
+// F-0813 crit. 2: an unattended session loses the wait however the script at
+// hand words it, as the script's own sed does.
+func TestWaitRules_UnattendedCutsAChangedSentence(t *testing.T) {
+	t.Setenv("CLAUDE_CODE_SESSION_ATTENDED", "0")
+	const rules = "cerne project rules:\n- HUMAN GATES: ask. To be woken when the human acts: leave it running in the background, then stop.\n- NEXT\n"
+	const want = "cerne project rules:\n- HUMAN GATES: ask. At a human gate " + NoWait + ".\n- NEXT\n"
+	if got := WaitRules(rules); got != want {
+		t.Errorf("got:\n%s", got)
+	}
+}
