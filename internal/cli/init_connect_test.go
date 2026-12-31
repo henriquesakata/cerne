@@ -35,7 +35,7 @@ func TestInitClosingConnectsDetectedAgentFirst(t *testing.T) {
 	if ci < 0 || ai < 0 || ci > ai {
 		t.Fatalf("Connect step must come before Ask:\n%s", out)
 	}
-	if !strings.Contains(out, "  5. Approve the spec on the dashboard.") {
+	if !strings.Contains(out, "  5. Approve the spec on the dashboard, if a critic agent has not approved it yet.") {
 		t.Errorf("steps not renumbered:\n%s", out)
 	}
 	// F-0484: init never suggests opening the network.
@@ -62,7 +62,7 @@ func TestInitClosingWithoutUnconnectedAgentsHasNoConnectStep(t *testing.T) {
 	for _, want := range []string{
 		`  2. Ask your agent: "` + guide.InterviewAsk + `"`,
 		`  3. Ask your agent: "` + guide.FirstFeatureAsk + `"`,
-		"  4. Approve the spec on the dashboard.",
+		"  4. Approve the spec on the dashboard, if a critic agent has not approved it yet.",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("missing %q:\n%s", want, out)

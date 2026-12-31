@@ -32,7 +32,7 @@ func TestInitClosingFitsFourteenLinesWithFourSteps(t *testing.T) {
 		"1. Open the dashboard: cerne ui  (http://localhost:7717)",
 		`2. Ask your agent: "` + guide.InterviewAsk + `"`,
 		`3. Ask your agent: "` + guide.FirstFeatureAsk + `"`,
-		"4. Approve the spec on the dashboard.",
+		"4. Approve the spec on the dashboard, if a critic agent has not approved it yet.", // B-0196
 		"Agents connected: claude.",
 		"cursor, codex, gemini, copilot, droid: cerne hook install --provider <name>, then cerne skill install", // F-0569 crit. 7
 		"Commit .cernerc, docs.lock, .gitattributes and .gitignore",
@@ -94,7 +94,7 @@ func TestInitClosingOnJoin(t *testing.T) {
 	if err != nil {
 		t.Fatalf("init: %v\n%s", err, out)
 	}
-	for _, want := range []string{"Joined existing backend", "3. Approve the spec on the dashboard.", "Agents connected: claude.", "First week: " + guide.FirstWeekURL} {
+	for _, want := range []string{"Joined existing backend", "3. Approve the spec on the dashboard, if a critic agent has not approved it yet.", "Agents connected: claude.", "First week: " + guide.FirstWeekURL} {
 		if !strings.Contains(out, want) {
 			t.Errorf("join: missing %q in:\n%s", want, out)
 		}

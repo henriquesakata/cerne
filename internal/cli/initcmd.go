@@ -379,7 +379,7 @@ func runInit(cmd *cobra.Command, targetDir, name, backend string, modules []stri
 		fmt.Fprintf(out, "  %d. %s\n", step+2, guide.KnowledgeAskLine)
 	} else {
 		fmt.Fprintf(out, "  %d. Ask your agent: %q\n", step, guide.FirstFeatureAsk)
-		fmt.Fprintf(out, "  %d. Approve the spec on the dashboard.\n", step+1)
+		fmt.Fprintf(out, "  %d. Approve the spec on the dashboard, if a critic agent has not approved it yet.\n", step+1)
 	}
 	line := "Agents connected: none (see the skipped lines above)."
 	switch {
