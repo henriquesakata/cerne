@@ -329,7 +329,8 @@ func bugStep(repoDir, projDir string, f store.Feature, why string, open bool, ap
 func thenCheck(s Step, id string, route BugRoute) Step {
 	if route == BugRouteCheck || route == BugRouteComplete {
 		s.BugApproval = true
-		s.Step += "; after that an independent check decides it (" + checkGuide + "), recorded with '" + verifyTemplate(id) + "'"
+		s.CheckAfter = "; after that an independent check decides it (" + checkGuide + "), recorded with '" + verifyTemplate(id) + "'"
+		s.Step += s.CheckAfter
 	}
 	return s
 }

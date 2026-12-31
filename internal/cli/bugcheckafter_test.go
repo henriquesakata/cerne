@@ -38,3 +38,20 @@ func TestImpedimentStepKeyOffNamesNoCheck(t *testing.T) {
 	out, _ := execCerne(t, "next", id, "--dir", projDir)
 	wantNone(t, "next", out, "independent check", "bug verify")
 }
+
+// B-0198: the Backlog chat is denied bug verify: the impediment stays its own
+// step and what comes after is a person's.
+func TestImpedimentStepInTheChat(t *testing.T) {
+	projDir, _, _ := checkProject(t)
+	id := untaggedAgentBug(t, projDir, "Save crashes")
+	t.Setenv("CERNE_ORIGIN", "chat")
+	for name, args := range map[string][]string{
+		"next":            {"next", id},
+		"approve --check": {"feature", "approve", id, "--check"},
+		"next queue":      {"next"},
+	} {
+		out, _ := execCerne(t, append(args, "--dir", projDir)...)
+		wantAll(t, name, out, "untagged", "cerne feature retag", "after that a human runs 'cerne feature approve "+id+"'")
+		wantNone(t, name, out, "bug verify", "independent check decides")
+	}
+}

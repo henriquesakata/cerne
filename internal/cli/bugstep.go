@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"io"
 	"slices"
+	"strings"
 
 	"github.com/henriquesakata/cerne/internal/app"
 	"github.com/henriquesakata/cerne/internal/domain"
@@ -24,6 +25,10 @@ func cardNextStep(ctx projCtx, id string) (app.Step, error) {
 		return st, err
 	}
 	why, approve := st.CheckReason, "cerne feature approve "+domain.CanonicalID(id)
+	if st.CheckAfter != "" { // B-0198: the impediment is the chat's, the check is not
+		st.Step = strings.TrimSuffix(st.Step, st.CheckAfter) + "; after that a human runs '" + approve + "'"
+		return st, nil
+	}
 	if st.Command == approve { // the key is off and gates.approve is auto
 		why = st.Step
 	}

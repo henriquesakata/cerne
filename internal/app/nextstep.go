@@ -54,6 +54,9 @@ type Step struct {
 	// CheckReason is why, on a step that is the independent check's (or
 	// completing the report for one), and empty on a person's.
 	CheckReason string `json:"-"`
+	// CheckAfter is the end of an impediment step that announces the check
+	// coming after it (B-0198), for a caller that cannot run it.
+	CheckAfter string `json:"-"`
 	// VoteRun is set on the three situations of the second vote (F-0802): the
 	// commands a person is asked to run where an agent cannot act.
 	VoteRun string `json:"-"`
