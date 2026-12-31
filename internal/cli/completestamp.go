@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"io"
 	"path/filepath"
-	"strings"
 
 	"github.com/spf13/cobra"
 
@@ -32,7 +31,7 @@ func readCompleteStamp(cmd *cobra.Command, ctx projCtx, id string, action domain
 		return nil
 	}
 	// An epic sums its children's stamps, which other machines push.
-	if strings.HasPrefix(id, "E-") {
+	if domain.IsEpicID(id) {
 		_ = gitback.SafePull(ctx.repoDir) // offline reads what the clone holds
 	}
 	c := &completeStamp{ctx: ctx, id: id}
