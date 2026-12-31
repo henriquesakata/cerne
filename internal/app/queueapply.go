@@ -147,7 +147,7 @@ func settle(repoDir string, r queued, refused, err error) error {
 	r.Tries++
 	switch {
 	case refused != nil:
-		r.Aside, r.LastError = refused.Error(), ""
+		r.Aside, r.LastError = oneLine(refused.Error()), ""
 		if err := saveRequest(r); err != nil {
 			return err
 		}
@@ -175,8 +175,8 @@ var (
 )
 
 // apply lands r on the backend in one commit that carries its code,
-// unless the remote branch already has one that does. refused is the backend's
-// rule saying no; err is any other failure. It writes to the clone only: no
+// unless the remote branch already has one that does. refused is a rule of the
+// backend, or of the server that hosts it, saying no; err is any other failure. It writes to the clone only: no
 // project folder, .docs/ or docs.lock.
 func (rd *round) apply(r queued) (refused, err error) {
 	repoDir := rd.repoDir
@@ -211,6 +211,9 @@ func (rd *round) apply(r queued) (refused, err error) {
 		}
 		return err
 	})
+	if refused == nil && gitback.IsPushDeclined(err) {
+		refused = err // the server refuses this commit every time
+	}
 	if refused != nil {
 		return refused, nil
 	}

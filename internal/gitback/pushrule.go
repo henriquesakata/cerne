@@ -84,3 +84,26 @@ func withPushRuleHint(err error, remote string) error {
 	}
 	return err
 }
+
+// IsPushDeclined reports that the server received the push and one of its hooks
+// or rules said no: the same commit would be refused every time. It reads the
+// status the server gave the ref ("pre-receive hook declined", "push declined
+// due to repository rule violations"), on the line each push path puts it,
+// never what a hook printed: git and asRemoteLines start that with "remote:".
+func IsPushDeclined(err error) bool {
+	if err == nil {
+		return false
+	}
+	for _, line := range strings.Split(err.Error(), "\n") {
+		_, status, ok := strings.Cut(line, "[remote rejected] (")
+		if ok = ok && strings.HasPrefix(line, "!"); !ok { // go-git
+			var before string
+			before, status, ok = strings.Cut(line, "command error on refs/")
+			ok = ok && !strings.Contains(before, "remote:")
+		}
+		if ok && strings.Contains(status, "declined") {
+			return true
+		}
+	}
+	return false
+}

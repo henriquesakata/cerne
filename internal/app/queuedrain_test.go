@@ -172,6 +172,42 @@ func TestApplyQueueSetsAsideARequestForAnotherBranch(t *testing.T) {
 	}
 }
 
+// F-0806 crit. 10: what the server refuses to receive (a hook, secret
+// scanning) it refuses every time. The request is set aside with what the
+// server said, and does not hold the ones behind it or a write on the spot.
+func TestApplyQueueSetsAsideWhatTheServerDeclines(t *testing.T) {
+	for name, sshDir := range map[string]string{"git": "", "go-git": t.TempDir()} {
+		t.Run(name, func(t *testing.T) {
+			t.Setenv("CERNE_SSH_DIR", sshDir)
+			repoDir, projDir, origin := queueWork(t)
+			hook := "#!/bin/sh\nwhile read -r old new ref; do\n" +
+				"  if git grep -q blocked \"$new\" -- content; then echo 'push cannot contain secrets' >&2; exit 1; fi\ndone\n"
+			if err := os.MkdirAll(filepath.Join(origin, "hooks"), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(origin, "hooks", "pre-receive"), []byte(hook), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			code := mustEnqueueLog(t, repoDir, projDir, "blocked")
+			mustEnqueueLog(t, repoDir, projDir, "fine")
+			apply(t, repoDir)
+			q := mustReadQueue(t, repoDir)
+			if len(q) != 1 || q[0].Code != code || !strings.Contains(q[0].Aside, "push cannot contain secrets") {
+				t.Fatalf("queue = %+v, want %s set aside with the server's words", q, code)
+			}
+			if strings.Contains(q[0].Aside, "\n") {
+				t.Fatalf("the reason is not one line: %q", q[0].Aside)
+			}
+			if _, err := AppendWorkLog(repoDir, projDir, "W-0001", "", "on the spot", 0, logNow); err != nil {
+				t.Fatal(err)
+			}
+			if _, texts := originState(t, origin); !slices.Equal(texts, []string{"fine", "on the spot"}) {
+				t.Fatalf("log = %q", texts)
+			}
+		})
+	}
+}
+
 // F-0806 crit. 10: after a failure the queue's process tries at most once a
 // minute.
 func TestApplyQueueTriesOnceAMinute(t *testing.T) {
