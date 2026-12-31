@@ -42,6 +42,12 @@ const putHold = vi.fn<(id: string, on: boolean, fields?: HoldFields) => Promise<
 // F-0310: nenhum teste depende de fetch real para o resumo do título.
 const summarizeChatTitle = vi.fn<() => Promise<ChatTitle>>()
 
+const live = { version: 0 }
+vi.mock('./live', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./live')>()),
+  useLiveVersion: () => live.version,
+}))
+
 vi.mock('./api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('./api')>()),
   fetchState: vi.fn(async () => payload),
@@ -854,13 +860,14 @@ describe('Backlog — botão de espera (F-0810)', () => {
     ])
   })
 
-  it('mostra a recusa do servidor', async () => {
-    payload = state([feature('F-0001')])
-    putHold.mockRejectedValue(new Error('hold refused: F-0001 is approved'))
+  it('mostra no topo a recusa de "Liberar"', async () => {
+    payload = { ...state([feature('F-0001')]), on_hold: { 'F-0001': 'marked' } }
+    putHold.mockRejectedValue(new Error('release refused: no'))
     render(<Backlog />)
-    fireEvent.click(await screen.findByRole('button', { name: 'Pôr em espera F-0001' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Pôr em espera F-0001' }))
-    expect(await screen.findByRole('alert')).toHaveTextContent('hold refused: F-0001 is approved')
+    fireEvent.click(await screen.findByRole('button', { name: 'Liberar F-0001' }))
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent('release refused: no')
+    expect(alert.closest('.backlog-card')).toBeNull()
   })
 })
 
@@ -956,6 +963,72 @@ describe('Backlog — motivo da espera (F-0814)', () => {
     expect(screen.queryByRole('textbox', { name: /Motivo/ })).toBeNull()
     expect(openButton('F-0001')).toHaveFocus()
     expect(putHold).not.toHaveBeenCalled()
+  })
+
+  it('F-0814 crit. 3: cada recusa fica junto dos campos do seu card e some ao tentar de novo ou cancelar', async () => {
+    payload = state([feature('F-0001'), feature('F-0002')])
+    putHold.mockImplementation(async (id) => {
+      throw new Error(`hold refused: ${id}`)
+    })
+    await open('F-0001', 'F-0002')
+    fireEvent.change(reason('F-0001'), { target: { value: 'meu texto' } })
+    await act(async () => void fireEvent.click(openButton('F-0001')))
+    await act(async () => void fireEvent.click(openButton('F-0002')))
+    expect(card('F-0001').getByRole('alert')).toHaveTextContent('hold refused: F-0001')
+    expect(card('F-0002').getByRole('alert')).toHaveTextContent('hold refused: F-0002')
+    expect(screen.getAllByRole('alert')).toHaveLength(2)
+    expect(reason('F-0001')).toHaveValue('meu texto')
+    // Trying again, even with a date the form refuses, drops the old refusal.
+    fireEvent.change(until('F-0001'), { target: { value: '2000-01-01' } })
+    fireEvent.click(openButton('F-0001'))
+    expect(card('F-0001').getByRole('alert')).toHaveTextContent('A data já passou')
+    fireEvent.click(cancel('F-0002'))
+    fireEvent.click(openButton('F-0002'))
+    expect(card('F-0002').queryByRole('alert')).toBeNull()
+  })
+
+  it('F-0814 crit. 3: a data incompleta é dita junto dos campos', async () => {
+    payload = state([feature('F-0001')])
+    await open('F-0001')
+    // jsdom does not compute badInput: the browser sets it on a half-typed date.
+    Object.defineProperty(until('F-0001'), 'validity', { value: { badInput: true } })
+    fireEvent.click(openButton('F-0001'))
+    expect(card('F-0001').getByRole('alert')).toHaveTextContent('data incompleta')
+    expect(putHold).not.toHaveBeenCalled()
+  })
+
+  it('F-0814 crit. 3: a atualização ao vivo mantém os campos; marcado e liberado por outro, fica o digitado', async () => {
+    payload = state([feature('F-0001'), feature('F-0002')])
+    putHold.mockResolvedValue({ approved: false })
+    const { rerender } = render(<Backlog />)
+    await screen.findByText('F-0001')
+    fireEvent.click(openButton('F-0001'))
+    fireEvent.click(openButton('F-0002'))
+    fireEvent.change(reason('F-0001'), { target: { value: 'digitando' } })
+    const arrives = async (next: StateResponse, seen: () => void) => {
+      payload = next
+      live.version += 1
+      rerender(<Backlog />)
+      await waitFor(seen)
+    }
+    const theirs = { reason: 'de outro', until: '2999-01-01', by: 'henrique', for: 'person' as const, at: '2026-12-30T00:00:00Z' }
+    await arrives(
+      { ...payload, on_hold: { 'F-0001': 'marked' }, hold_marks: { 'F-0001': theirs } },
+      () => expect(card('F-0001').getByText(/Em espera: de outro/)).toBeInTheDocument(),
+    )
+    expect(reason('F-0001')).toHaveValue('digitando')
+    expect(until('F-0001')).toHaveValue('2999-01-01')
+    expect(cancel('F-0001')).toBeInTheDocument()
+    expect(card('F-0001').queryByRole('button', { name: 'Liberar F-0001' })).toBeNull()
+    expect(card('F-0001').queryByRole('button', { name: /Salvar/ })).toBeNull()
+    await arrives(state(payload.features), () => expect(card('F-0001').queryByText(/de outro/)).toBeNull())
+    expect(reason('F-0001')).toHaveValue('digitando')
+    expect(until('F-0001')).toHaveValue('')
+    await act(async () => void fireEvent.click(openButton('F-0001')))
+    expect(putHold).toHaveBeenCalledWith('F-0001', true, { reason: 'digitando' })
+    // A card that leaves the list takes its fields with it.
+    await arrives(state([feature('F-0001')]), () => expect(screen.queryByText('F-0002')).toBeNull())
+    expect(screen.queryByRole('textbox', { name: /Motivo/ })).toBeNull()
   })
 
   it('F-0814 crit. 2: gravar com os campos vazios marca, e "Liberar" age no primeiro clique', async () => {

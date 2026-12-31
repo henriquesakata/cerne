@@ -25,7 +25,9 @@ export function useHold(reload: () => void) {
   const [error, setError] = useState<string | null>(null)
   const status = useRef<HTMLDivElement>(null)
 
-  const write = (id: string, on: boolean, fields?: HoldFields, saved?: () => void) => {
+  // row is the form that asked (F-0814): it hears of its save, and says its own
+  // refusal beside its fields instead of in the notice.
+  const write = (id: string, on: boolean, fields?: HoldFields, row?: { saved: () => void; refused: (why: string) => void }) => {
     if (busy) return
     setBusy(true)
     setDone(null)
@@ -37,12 +39,12 @@ export function useHold(reload: () => void) {
         const say = on ? t.hold.held : res.approved ? t.hold.approved : missing.length > 0 ? t.hold.notApproved : t.hold.released
         setDone({ text: say(id), missing })
         if (res.approved) status.current?.focus()
-        saved?.()
+        row?.saved()
         reload()
       },
       (e: unknown) => {
         setBusy(false)
-        setError(e instanceof Error ? e.message : String(e))
+        ;(row?.refused ?? setError)(e instanceof Error ? e.message : String(e))
       },
     )
   }
@@ -119,15 +121,17 @@ export function HoldControl({
   const reason = useRef<HTMLTextAreaElement>(null)
   const until = useRef<HTMLInputElement>(null)
   const [badDate, setBadDate] = useState<'incomplete' | 'past' | null>(null)
+  const [refusal, setRefusal] = useState<string | null>(null)
 
-  // A released card starts its next mark from nothing. Only the change resets:
+  // A released card starts its next mark from nothing (on the card page: a row's
+  // open form keeps what is being typed, F-0814). Only the change resets:
   // an effect still pending from the mount would erase what was just typed
   // (the same trap as B-0128).
   const was = useRef(marked)
   useEffect(() => {
-    if (was.current && !marked) form.current?.reset()
+    if (was.current && !marked && !close) form.current?.reset()
     was.current = marked
-  }, [marked])
+  }, [marked, close])
 
   // A field once edited stops following its defaultValue. One that still says
   // what was stored takes the value another writer left; unsaved text stays. In
@@ -149,6 +153,7 @@ export function HoldControl({
     const past = value !== '' && value !== defaultValue && value < localDay()
     const bad = validity.badInput ? 'incomplete' : past ? 'past' : null
     setBadDate(bad)
+    setRefusal(null)
     if (bad) return
     const fields: HoldFields = {}
     if (reason.current!.value !== reason.current!.defaultValue) fields.reason = reason.current!.value
@@ -158,12 +163,14 @@ export function HoldControl({
       id,
       true,
       Object.keys(fields).length > 0 ? fields : undefined,
-      close &&
-        (() => {
+      close && {
+        refused: setRefusal,
+        saved: () => {
           // Cancelled while it was saving: nothing left to close. Focus taken
           // elsewhere meanwhile stays there.
           if (el.isConnected) close(document.activeElement === document.body || el.contains(document.activeElement))
-        }),
+        },
+      },
     )
   }
   const mainLabel = marked && !close ? t.wait.save : t.hold.hold
@@ -191,9 +198,9 @@ export function HoldControl({
         {t.wait.untilField}
         <input ref={until} type="date" aria-label={named(t.wait.untilField)} defaultValue={mark?.until ?? ''} />
       </label>
-      {badDate && (
+      {(badDate || refusal) && (
         <p role="alert" className="form-error">
-          {t.wait.badDate[badDate]}
+          {badDate ? t.wait.badDate[badDate] : refusal}
         </p>
       )}
       <div className="action-buttons">
