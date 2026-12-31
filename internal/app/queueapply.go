@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"io/fs"
 	"maps"
 	"os"
@@ -166,8 +167,12 @@ func settle(repoDir string, r queued, refused, err error) error {
 	return nil
 }
 
-// errAlreadyWritten stops a mutation whose request the backend already has.
-var errAlreadyWritten = errors.New("already written")
+var (
+	// errAlreadyWritten stops a mutation whose request the backend already has.
+	errAlreadyWritten = errors.New("already written")
+	// errOtherBranch sets aside a request made before the project moved.
+	errOtherBranch = errors.New("it was made for the backend branch")
+)
 
 // apply lands r on the backend in one commit that carries its code,
 // unless the remote branch already has one that does. refused is the backend's
@@ -177,7 +182,7 @@ func (rd *round) apply(r queued) (refused, err error) {
 	repoDir := rd.repoDir
 	// The branch is the request's own: this one is never going to apply.
 	if err := gitback.CheckBranch(repoDir, r.Branch); errors.Is(err, gitback.ErrBranchMismatch) {
-		return err, nil
+		return fmt.Errorf("%w %s; run its command again and drop it, or retry it once the project is back on that branch", errOtherBranch, r.Branch), nil
 	}
 	err = gitback.WithLock(gitback.LockPath(repoDir), func() error {
 		base, err := rd.ready(r)

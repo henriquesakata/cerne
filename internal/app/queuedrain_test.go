@@ -161,8 +161,11 @@ func TestApplyQueueSetsAsideARequestForAnotherBranch(t *testing.T) {
 	}
 	apply(t, repoDir)
 	q := mustReadQueue(t, repoDir)
-	if len(q) != 1 || q[0].Code != r.Code || !strings.Contains(q[0].Aside, "elsewhere") {
+	if len(q) != 1 || q[0].Code != r.Code || !strings.Contains(q[0].Aside, "backend branch elsewhere") {
 		t.Fatalf("queue = %+v, want %s set aside for its branch", q, r.Code)
+	}
+	if strings.Contains(q[0].Aside, "delete") { // the clone is right: only the request is from before
+		t.Fatalf("the reason sends the reader to the clone: %s", q[0].Aside)
 	}
 	if _, texts := originState(t, origin); !slices.Equal(texts, []string{"behind it"}) {
 		t.Fatalf("log = %q", texts)

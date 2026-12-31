@@ -140,5 +140,8 @@ func applyStored(repoDir, code string) (held, err error) {
 	case r.Aside != "":
 		return nil, fmt.Errorf("%w: %s ('cerne queue' shows it): %s", errQueuedRefused, code, r.Aside)
 	}
+	if failed == nil { // put back since the drain
+		failed = errQueueBusy
+	}
 	return failed, nil
 }
