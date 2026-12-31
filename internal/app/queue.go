@@ -274,7 +274,7 @@ func skipWaits(all []queued, r queued) error {
 			}
 			err := fmt.Errorf("%w: %s (%s, 'cerne queue' shows it)", ErrSkipQueued, id, q.Code)
 			if r.Kind == queuedFeedbackSkip {
-				err = sendAlone(err)
+				err = noneStored(sendAlone(err))
 			}
 			return err
 		}

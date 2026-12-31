@@ -95,7 +95,7 @@ func TestFeedbackWithSkipRefusedWritesNeither(t *testing.T) {
 		"a note not shown":       {[]string{"F-0001", "--helped", "N-0001,N-0007", "--skip-learnings", "r"}, "not shown"},
 		"no learnings to skip":   {[]string{"F-0009", "--helped", "N-0001", "--skip-learnings", "r"}, "no learnings items"},
 		"no reason":              {[]string{"F-0001", "--helped", "N-0001", "--skip-learnings", " "}, "wants the reason"},
-		"no note on either side": {[]string{"F-0001", "--skip-learnings", "r"}, "at least one note"},
+		"no note on either side": {[]string{"F-0001", "--skip-learnings", "r"}, "at least one note with --helped or --noise; with no note to name, run cerne feature learnings --skip F-0001 --reason \"<why>\""},
 	}
 	for name, c := range cases {
 		for _, wait := range []bool{true, false} {
@@ -110,6 +110,9 @@ func TestFeedbackWithSkipRefusedWritesNeither(t *testing.T) {
 				_, err := execCerne(t, append(args, "--dir", projDir)...)
 				if err == nil || !strings.Contains(err.Error(), c.want) {
 					t.Fatalf("err = %v, want %q", err, c.want)
+				}
+				if name != "no reason" && strings.Count(err.Error(), "(nothing of this command was stored)") != 1 {
+					t.Errorf("does not say that nothing was stored: %v", err)
 				}
 				if f, s := answers(t, repoDir); f+s != 0 || commits(t, repoDir) != before || len(waitingIn(t, repoDir)) != 0 {
 					t.Errorf("feedback %d, skips %d, queue %+v", f, s, waitingIn(t, repoDir))
@@ -162,8 +165,7 @@ func TestCompleteAsksBothAnswersWithOneCommand(t *testing.T) {
 	out := mustCerne(t, "feature", "complete", "F-0001", "--dir", projDir)
 	line := `cerne note feedback F-0001 --helped N-x,N-y --noise N-z --skip-learnings "<why nothing is durable>"` + "\n"
 	if !strings.Contains(out, "one command answers both; leave --skip-learnings out if you recorded a learning:\n"+line) ||
-		!strings.Contains(out, "nothing durable: say so in the answer about the notes below (--skip-learnings)\n") ||
-		strings.Contains(out, "nothing durable: cerne feature learnings") {
+		!strings.Contains(out, "nothing durable: say so in the answer about the notes below (--skip-learnings), or, with no note to name there, run cerne feature learnings --skip F-0001 --reason \"<why>\"\n") {
 		t.Fatalf("complete asks:\n%s", out)
 	}
 	mustCerne(t, "note", "feedback", "F-0001", "--helped", "N-0001", "--noise", "N-0002", "--skip-learnings", "only provenance", "--wait", "--dir", projDir)

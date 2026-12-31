@@ -212,7 +212,7 @@ func printCompleteLearnings(w io.Writer, repoDir, projDir, id string, withNotes 
 	tail := learningsTail(projDir, id)
 	if withNotes {
 		tail = strings.Replace(tail, "nothing durable: cerne feature learnings --skip "+id+"\n",
-			"nothing durable: say so in the answer about the notes below (--skip-learnings)\n", 1)
+			"nothing durable: say so in the answer about the notes below (--skip-learnings), or, with no note to name there, run "+app.SkipCommand(id)+"\n", 1)
 	}
 	fmt.Fprintln(w, tail)
 	return true
