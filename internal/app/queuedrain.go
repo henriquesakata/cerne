@@ -30,12 +30,21 @@ var (
 
 // drainQueue applies what waits for the clone at repoDir before a write on the
 // spot, after whoever is applying it. An empty queue costs one listing. It
-// must run before the clone's lock is taken, which is not reentrant.
-func drainQueue(repoDir string) error {
-	if _, err := ownQueue(repoDir, true); err != nil {
-		return heldWrite(repoDir, err)
+// must run before the clone's lock is taken, which is not reentrant. The index
+// is left to the write that follows: indexDrained, which the caller defers,
+// covers a write that fails after a request was written, and is a no-op after
+// one that landed.
+func drainQueue(repoDir string) (indexDrained func(), err error) {
+	applied, err := ownQueue(repoDir, true)
+	indexDrained = func() {
+		if applied {
+			refreshIndex(repoDir, true)
+		}
 	}
-	return nil
+	if err != nil {
+		err = heldWrite(repoDir, err)
+	}
+	return indexDrained, err
 }
 
 // heldWrite is the refusal of a write the queue, that failed with err, holds.
