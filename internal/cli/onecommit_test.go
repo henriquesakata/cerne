@@ -408,3 +408,58 @@ func TestCompleteEpicCountsAChildStampedElsewhere(t *testing.T) { // F-0805 crit
 		t.Errorf("the epic was not stamped from its child:\n%s", out)
 	}
 }
+
+// Another machine edits the card's result itself, before the command starts
+// (within the window the read refresh does not fetch again) or between the
+// command's fetch and its push: the edit and the stamp both end in the backend.
+func TestCompleteStampMeetsAnEditOfTheResult(t *testing.T) { // F-0805 crit. 19
+	for _, between := range []bool{false, true} {
+		t.Run(map[bool]string{false: "before the command", true: "between fetch and push"}[between], func(t *testing.T) {
+			_, origin, repoDir, args := completeFixture(t, false)
+			costSessions(t, repoDir)
+			second := filepath.Join(t.TempDir(), "second")
+			gitRun(t, filepath.Dir(second), "clone", "-q", origin, second)
+			path := filepath.Join(second, "content", "features", "F-0001", "result.md")
+			editLocal(t, path, "Result original.", "Result original.\nEdited on the other machine.")
+			gitRun(t, second, "commit", "-qam", "their edit")
+			if between {
+				pushAfterTheCommit(t, repoDir, second)
+			} else {
+				gitRun(t, second, "push", "-q", "origin", "HEAD")
+			}
+
+			out, err := execCerne(t, args...)
+			if err != nil {
+				t.Fatalf("complete: %v\n%s", err, out)
+			}
+			verify := filepath.Join(t.TempDir(), "verify")
+			gitRun(t, filepath.Dir(verify), "clone", "-q", origin, verify)
+			got := readResult(t, verify, "F-0001")
+			if !strings.Contains(got, "Edited on the other machine.") || !strings.Contains(got, "## Custo") {
+				t.Errorf("the backend lacks the other edit or the stamp:\n%s", got)
+			}
+			if f, _ := store.LoadFeature(verify, "F-0001"); f.State != domain.StateImplemented {
+				t.Errorf("state = %s, want implemented", f.State)
+			}
+			if stampEvents(t, repoDir) != 1 || !stampedLine.MatchString(out) {
+				t.Errorf("not stamped once (events %d):\n%s", stampEvents(t, repoDir), out)
+			}
+		})
+	}
+}
+
+// pushAfterTheCommit makes the next commit of repoDir lose the race: clone
+// pushes its own right after it, before repoDir's push.
+func pushAfterTheCommit(t *testing.T, repoDir, clone string) {
+	t.Helper()
+	done := filepath.ToSlash(filepath.Join(t.TempDir(), "done"))
+	hooks := filepath.Join(repoDir, ".git", "hooks")
+	if err := os.MkdirAll(hooks, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	mustWrite(t, filepath.Join(hooks, "post-commit"), "#!/bin/sh\n[ -e '"+done+"' ] && exit 0\n: > '"+done+"'\n"+
+		"env -u GIT_DIR -u GIT_WORK_TREE git -C '"+filepath.ToSlash(clone)+"' push -q origin HEAD\n")
+	if err := os.Chmod(filepath.Join(hooks, "post-commit"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+}

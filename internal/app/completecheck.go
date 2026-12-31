@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/henriquesakata/cerne/internal/domain"
+	"github.com/henriquesakata/cerne/internal/gitback"
 	"github.com/henriquesakata/cerne/internal/lint"
 	"github.com/henriquesakata/cerne/internal/project"
 	"github.com/henriquesakata/cerne/internal/store"
@@ -299,13 +300,28 @@ func CompleteFeature(repoDir, projDir, id string, d *Delivery, force bool, ref s
 		file.by = docAuthor(projDir) // the transcript read stays outside the lock
 	}
 	op := telemetry.StartOp("backend")
-	out, err := transitionFeature(op, repoDir, projDir, id, domain.ActionComplete, "", "", d, force, nil, srcCLI, nil, ref, file, stamp)
+	complete := func() (TransitionOutcome, error) {
+		return transitionFeature(op, repoDir, projDir, id, domain.ActionComplete, "", "", d, force, nil, srcCLI, nil, ref, file, stamp)
+	}
+	out, err := complete()
+	// The stamp makes a plain complete write the result: when another machine
+	// wrote it too, redo on its version (F-0805). A file has its own version
+	// rules, so its conflict stands.
+	if stamp != nil && file == nil && onlyResultConflict(err, id) && gitback.SafePullNow(repoDir) == nil {
+		out, err = complete()
+	}
 	status := "ok"
 	if err != nil {
 		status = "error"
 	}
 	op.End(status)
 	return out, err
+}
+
+// onlyResultConflict tells that err is a conflict on the result of id alone.
+func onlyResultConflict(err error, id string) bool {
+	var c *ConflictError
+	return errors.As(err, &c) && len(c.Conflicts) == 1 && c.Conflicts[0].Path == "content/features/"+id+"/result.md"
 }
 
 // reminderWords takes out of a document check of f the instructions that close
