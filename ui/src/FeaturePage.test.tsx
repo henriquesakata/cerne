@@ -2713,6 +2713,47 @@ describe('FeaturePage: motivo e data da espera (F-0811)', () => {
     expect(until()).toHaveValue('2999-01-01')
   })
 
+  it('um campo já salvo segue a troca feita por outro, e só a data editada é mandada', async () => {
+    payload = detail('approved')
+    vi.mocked(putHold).mockClear()
+    const { rerender } = render(<FeaturePage id="F-0221" />)
+    await screen.findByRole('heading', { name: 'Ações' })
+    const arrives = async (text: string) => {
+      payload = { ...detail('approved'), hold_mark: { ...stored, reason: text, until: undefined } }
+      live.version += 1
+      rerender(<FeaturePage id="F-0221" />)
+      await screen.findByText(`Em espera: ${text}`)
+    }
+    fireEvent.change(reason(), { target: { value: 'motivo A ' } })
+    await arrives('motivo A') // o que esta página salvou
+    await arrives('motivo B') // outro trocou
+    expect(reason()).toHaveValue('motivo B')
+    fireEvent.change(until(), { target: { value: '2999-01-01' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar espera F-0221' }))
+    expect(putHold).toHaveBeenCalledWith('F-0221', true, { until: '2999-01-01' })
+  })
+
+  it('a troca feita por outro não apaga o que está sendo digitado', async () => {
+    payload = { ...detail('approved'), hold_mark: stored }
+    const { rerender } = render(<FeaturePage id="F-0221" />)
+    await screen.findByRole('heading', { name: 'Ações' })
+    fireEvent.change(reason(), { target: { value: 'digitando' } })
+    payload = { ...detail('approved'), hold_mark: { ...stored, reason: 'motivo B' } }
+    live.version = 1
+    rerender(<FeaturePage id="F-0221" />)
+    await screen.findByText('Em espera: motivo B')
+    expect(reason()).toHaveValue('digitando')
+  })
+
+  it('liberar tira o aviso da data', async () => {
+    await open({ ...detail('approved'), hold_mark: stored })
+    fireEvent.change(until(), { target: { value: '2000-01-02' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar espera F-0221' }))
+    expect(screen.getByRole('alert')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Liberar F-0221' }))
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
   it('libera o card marcado e esvazia os campos', async () => {
     await open({ ...detail('approved'), hold_mark: stored })
     vi.mocked(putHold).mockImplementationOnce(async () => {

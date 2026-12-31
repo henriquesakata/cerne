@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
 import { putHold, type ApproveImpediment, type HoldFields, type HoldMark, type HoldState } from './api'
 import { useT } from './i18n'
 import { localDay } from './PlannedMark'
@@ -116,6 +116,18 @@ export function HoldControl({
     was.current = marked
   }, [marked])
 
+  // A field once edited stops following its defaultValue. One that still says
+  // what was stored takes the value another writer left; unsaved text stays. In
+  // the same commit, so nothing typed after the paint is in the way.
+  const stored = useRef({ reason: mark?.reason ?? '', until: mark?.until ?? '' })
+  useLayoutEffect(() => {
+    const was = stored.current
+    const now = { reason: mark?.reason ?? '', until: mark?.until ?? '' }
+    if (now.reason !== was.reason && reason.current!.value.trim() === was.reason) reason.current!.value = now.reason
+    if (now.until !== was.until && until.current!.value === was.until) until.current!.value = now.until
+    stored.current = now
+  }, [mark?.reason, mark?.until])
+
   const submit = (e: FormEvent) => {
     e.preventDefault()
     // A half-typed date reads as '', which would clear the stored one. A stored
@@ -156,7 +168,10 @@ export function HoldControl({
             type="button"
             aria-disabled={holding.busy || undefined}
             aria-label={`${t.hold.release} ${id}`}
-            onClick={() => holding.write(id, false)}
+            onClick={() => {
+              setBadDate(null)
+              holding.write(id, false)
+            }}
           >
             {t.hold.release}
           </button>
