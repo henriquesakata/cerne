@@ -1,10 +1,8 @@
 package materialize
 
 import (
-	"bytes"
 	"fmt"
 	"strings"
-	"text/template"
 	"time"
 
 	"github.com/henriquesakata/cerne/internal/domain"
@@ -34,15 +32,8 @@ func caveatLines(cs []store.Caveat, now time.Time) []string {
 }
 
 // RenderCaveats is the board's "## Caveats" section alone, for a subagent,
-// which gets no board; "" without an active caveat.
-func RenderCaveats(cs []store.Caveat, now time.Time) (string, error) {
-	tmpl, err := template.New("caveat-section").Parse(boardTemplate + `{{template "caveats" .}}`)
-	if err != nil {
-		return "", err
-	}
-	var buf bytes.Buffer
-	if err := tmpl.Execute(&buf, boardData{Caveats: caveatLines(cs, now)}); err != nil {
-		return "", err
-	}
-	return strings.TrimLeft(buf.String(), "\n"), nil
+// which gets no board, and for the hooks that list the work themselves, in at
+// most room characters; "" without an active caveat.
+func RenderCaveats(cs []store.Caveat, now time.Time, room int) (string, error) {
+	return fitBoard("caveats", boardData{Caveats: caveatLines(cs, now)}, room)
 }

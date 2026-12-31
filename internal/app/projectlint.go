@@ -35,6 +35,11 @@ func ProjectLint(repoDir, projDir string, cfg project.Config, pass *lint.Pass) (
 		findings = append(findings, undeliveredFindings(notes, cfg)...)
 		findings = append(findings, deadTriggerFindings(repoDir, projDir, notes)...)
 	}
+	linked := ""
+	if bases, err := project.LinkedBases(projDir); err == nil && len(bases) > 0 {
+		linked = bases[0].Name
+	}
+	findings = append(findings, lint.DirectionTooLong(repoDir, linked)...)
 	lint.Sort(findings)
 	return LintMode(findings, cfg.Gates), nil
 }

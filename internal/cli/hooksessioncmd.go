@@ -6,8 +6,10 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/spf13/cobra"
 
@@ -141,7 +143,8 @@ func newHookModuleRulesCmd() *cobra.Command {
 // newHookCommandNamesCmd prints the two-line "cerne commands (names only)" block for Claude Code's
 // SessionStart script in a project that is not a knowledge project (F-0605);
 // the script cannot build it, the cobra tree is in the binary. No stdin, no
-// project needed.
+// project needed. Nothing where the script leaves the names to `hook channel`
+// (B-0190).
 func newHookCommandNamesCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:    "command-names",
@@ -149,7 +152,9 @@ func newHookCommandNamesCmd() *cobra.Command {
 		Hidden: true,
 		Args:   cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			fmt.Fprintln(cmd.OutOrStdout(), guide.Names(cmd.Root()))
+			if os.Getenv("CERNE_HOOK_NAMES_BY_CHANNEL") == "" {
+				fmt.Fprintln(cmd.OutOrStdout(), guide.Names(cmd.Root()))
+			}
 			return nil
 		},
 	}
@@ -210,7 +215,8 @@ func newHookSessionRulesCmd() *cobra.Command {
 			if err != nil || !project.KnowledgeMode(projDir) {
 				return nil
 			}
-			fmt.Fprintln(cmd.OutOrStdout(), sessionRules(cfg, projDir)+linkedNoteRule(projDir)+"\n\n"+guide.Names(cmd.Root()))
+			rules := sessionRules(cfg, projDir) + linkedNoteRule(projDir)
+			fmt.Fprintln(cmd.OutOrStdout(), rules+"\n\n"+guide.Names(cmd.Root()))
 			return nil
 		},
 	}
@@ -406,108 +412,137 @@ func runHookSessionContext(cmd *cobra.Command, format string) {
 		}
 	}
 
-	guideLine := ""
-	if cloneIsOurs(cfg, projDir) { // F-0434: a foreign clone gets nothing written
-		guideLine = ensureGuide(cfg, projDir, format) // F-0630
+	text, parts, settle := sessionStartText(cfg, projDir, dir, in, format, cmd.Root())
+	if cloneIsOurs(cfg, projDir) {
+		defer fireSessionRefresh(cfg.ProjectID, projDir) // F-0575: after every read of the clone above
 	}
 
-	missingDocs := materializeIfMissing(cfg, projDir) // B-0017
-
-	stale := ""
-	if format == "copilot" {
-		stale = copilotStaleNotice(projDir)
-	} else { // F-0477: every agent's session start renews its untouched files
-		stale, _ = autoRefresh(projDir)
-	}
-	ours := cloneIsOurs(cfg, projDir) // F-0434: never list another backend's work
-	work := "- none"
-	if ours {
-		work = activeWorkLines(cfg.ProjectID)
-	}
-	var parts app.HookParts // F-0668: what each piece weighs, before they are joined
-	text := hooks.WithModules(sessionRules(cfg, projDir), sessionModules(cfg, projDir)) + linkedNoteRule(projDir)
-	parts.Rules = len(text)
-	if guideLine != "" {
-		text += "\n\n" + guideLine
-		parts.Guide = len(guideLine)
-	}
-	names := guide.Names(cmd.Root())
-	activeWork := "ACTIVE WORK RIGHT NOW (cerne work list):\n" + work
-	if in.Source == "compact" && format == "codex" { // F-0660: only this session's resume, not who else is active
-		activeWork = "Who else is active: cerne work list."
-	}
-	if ours { // F-0699: the caveats before the work
-		if cv := caveatsSection(cfg.ProjectID); cv != "" {
-			activeWork = strings.TrimSuffix(cv, "\n") + "\n\n" + activeWork
-		}
-	}
-	text += "\n\n" + names
-	blockAt := len(text) // F-0749: the project block goes here, once the rest is known
-	text += "\n\n" + activeWork
-	parts.Rules += len(names)
-	parts.Work = len(activeWork)
-	if stale != "" {
-		text += "\n\n" + stale
-	}
-	if missingDocs != "" {
-		text += "\n\n" + missingDocs
-	}
-	if in.Source == "compact" && ours {
-		if cacheDir, err := project.CacheDir(cfg.ProjectID); err == nil {
-			app.ResetBindNotesShown(cacheDir, in.SessionID) // F-0700 crit. 5: the lists are gone from the agent's context
-		}
-		if cacheDir, repoDir, id, ok := boundLive(dir, in.SessionID); ok {
-			at := time.Now().UTC()
-			n, last := sessionCompactions(cacheDir, in.SessionID, id)
-			if !last.IsZero() {
-				at = last
-			}
-			// The same event replayed: its compaction was already shown (F-0660).
-			// With no PreCompact marker a new compaction cannot be told apart.
-			replay := n > 0 && !last.IsZero() && !last.After(compactionShownAt(cacheDir, in.SessionID))
-			if !replay {
-				text += "\n\n" + compactionResumeText(repoDir, id)
-				if deliversContext(format) {
-					markCompactionShown(cacheDir, in.SessionID, at)
-				}
-			}
-		}
-	}
-	if ours {
-		if block := startNotices(cfg.ProjectID, in.SessionID, deliversContext(format)); block != "" {
-			text += "\n\n" + block
-			parts.Channel = len(block)
-		}
-		if block := projectBlock(cfg, projDir, len(text)); block != "" {
-			text = text[:blockAt] + "\n\n" + strings.TrimSuffix(block, "\n") + text[blockAt:]
-			parts.Project = len(block)
-		}
-		fireSessionRefresh(cfg.ProjectID, projDir) // F-0575: after every read of the clone above
-	}
-
-	enc := json.NewEncoder(cmd.OutOrStdout())
-	var payload any
-	if format == "cursor" {
-		payload = cursorContext{AdditionalContext: text}
-	} else if format == "copilot" {
-		payload = copilotContext{AdditionalContext: text}
-	} else {
-		var sc sessionContext
-		sc.HookSpecificOutput.HookEventName = "SessionStart"
-		sc.HookSpecificOutput.AdditionalContext = text
-		payload = sc
-	}
-	if err := enc.Encode(payload); err != nil {
+	settle()
+	if err := json.NewEncoder(cmd.OutOrStdout()).Encode(sessionEnvelope(format, text)); err != nil {
 		fmt.Fprintln(cmd.ErrOrStderr(), err)
 		return
 	}
 	recordHook(dir, in, format, app.HookRecord{Hook: app.HookSessionStart, Event: "SessionStart", Bytes: len(text), Parts: &parts})
 }
 
+// sessionEnvelope is text in the JSON the agent of format reads.
+func sessionEnvelope(format, text string) any {
+	switch format {
+	case "cursor":
+		return cursorContext{AdditionalContext: text}
+	case "copilot":
+		return copilotContext{AdditionalContext: text}
+	}
+	var sc sessionContext
+	sc.HookSpecificOutput.HookEventName = "SessionStart"
+	sc.HookSpecificOutput.AdditionalContext = text
+	return sc
+}
+
+// sessionStartText is the session start of the agents that run `hook
+// session-context`: its pieces, fitted beside the rules (B-0190). settle gives
+// back the card notices that did not fit.
+func sessionStartText(cfg project.Config, projDir, dir string, in hookInput, format string, root *cobra.Command) (text string, parts app.HookParts, settle func()) {
+	var guidePart, caveats, notices, stale, docs, resume startPart
+	ours := cloneIsOurs(cfg, projDir) // F-0434: never list another backend's work
+	if ours {                         // and a foreign clone gets nothing written
+		guidePart = guideForms(ensureGuide(cfg, projDir, format), projDir, format) // F-0630
+	}
+	missing := materializeIfMissing(cfg, projDir) // B-0017
+	if format == "copilot" {
+		stale = staleForms(copilotStaleNotice(projDir))
+	} else { // F-0477: every agent's session start renews its untouched files
+		line, _ := autoRefresh(projDir)
+		stale = staleForms(line)
+	}
+	rules := hooks.WithModules(sessionRules(cfg, projDir), sessionModules(cfg, projDir)) + linkedNoteRule(projDir)
+	names := formsOf(guide.Names(root), namesByCommand)
+	block := partOf(loadProject(cfg, projDir))
+	work := activeWork(cfg, ours, in.Source == "compact" && format == "codex")
+	settle = func() {}
+	if ours { // F-0699: the caveats before the work
+		caveats = partOf(func(room int) string { return strings.TrimSuffix(caveatsSection(cfg.ProjectID, room), "\n") })
+		var render func(int) string
+		render, settle = startNotices(cfg.ProjectID, in.SessionID, deliversContext(format))
+		notices = partOf(render)
+	}
+	if forms := compactionResume(cfg, dir, in, format, ours); forms != nil {
+		resume = formsOf(forms...)
+	}
+	const shortDocs = "cerne: .docs/ is missing or stale: `cerne pull`."
+	docs = lastingForms(missing, shortDocs)
+	if missing == docsFromCacheNotice { // materialized now, so said only once
+		docs = formsOf(missing, shortDocs)
+	}
+
+	// Every piece but the rules opens its own paragraph; the notices, last,
+	// keep the line end.
+	for _, p := range []*startPart{&guidePart, &names, &block, &caveats, &work, &stale, &docs, &resume} {
+		if p.render != nil {
+			render := p.render
+			*p = partOf(after("\n\n", func(room int) string { return strings.TrimSuffix(render(room), "\n") }))
+		}
+	}
+	if notices.render != nil {
+		notices = partOf(after("\n\n", notices.render))
+	}
+	fitStart(utf8.RuneCountInString(rules), &names, &block, &work, &caveats, &notices, &stale, &docs, &guidePart, &resume)
+
+	parts = app.HookParts{Rules: len(rules) + len(names.text), Guide: len(guidePart.text), Project: len(block.text), Work: len(caveats.text) + len(work.text), Channel: len(notices.text)}
+	text = rules + guidePart.text + names.text + block.text + caveats.text + work.text + stale.text + docs.text + resume.text + notices.text
+	return text, parts, settle
+}
+
+// activeWork is the piece that lists the active works. A compacted session
+// gets none: only its own resume matters, not who else is active (F-0660).
+func activeWork(cfg project.Config, ours, compacted bool) startPart {
+	const head = "ACTIVE WORK RIGHT NOW (cerne work list):\n"
+	switch {
+	case compacted:
+		return formsOf("Who else is active: cerne work list.")
+	case !ours:
+		return formsOf(head + "- none")
+	}
+	return partOf(after(head, func(room int) string { return activeWorkLines(cfg.ProjectID, room) }))
+}
+
+// compactionResume is what a session start after a compaction adds: the resume
+// of what the session is bound to, whole and in the short form that fits where
+// the whole does not (B-0190); nil without a binding or when this
+// compaction was already shown, or outside one.
+func compactionResume(cfg project.Config, dir string, in hookInput, format string, ours bool) (resume []string) {
+	if in.Source != "compact" || !ours {
+		return resume
+	}
+	if cacheDir, err := project.CacheDir(cfg.ProjectID); err == nil {
+		app.ResetBindNotesShown(cacheDir, in.SessionID) // F-0700 crit. 5: the lists are gone from the agent's context
+	}
+	cacheDir, repoDir, id, ok := boundLive(dir, in.SessionID)
+	if !ok {
+		return resume
+	}
+	at := time.Now().UTC()
+	n, last := sessionCompactions(cacheDir, in.SessionID, id)
+	if !last.IsZero() {
+		at = last
+	}
+	// The same event replayed: its compaction was already shown (F-0660).
+	// With no PreCompact marker a new compaction cannot be told apart.
+	if n > 0 && !last.IsZero() && !last.After(compactionShownAt(cacheDir, in.SessionID)) {
+		return resume
+	}
+	resume = []string{compactionResumeText(repoDir, id), compactionResumeShort(repoDir, id)}
+	if deliversContext(format) {
+		markCompactionShown(cacheDir, in.SessionID, at)
+	}
+	return resume
+}
+
 // activeWorkLines renders the live activity roster from the local backend
-// clone — "- none" when empty or unreadable (a session must start even when
-// the clone is missing).
-func activeWorkLines(projectID string) string {
+// clone in at most room characters, the oldest giving way to their count —
+// "- none" when empty or unreadable (a session must start even when the clone
+// is missing).
+func activeWorkLines(projectID string, room int) string {
 	cacheDir, err := project.CacheDir(projectID)
 	if err != nil {
 		return "- none"
@@ -526,7 +561,11 @@ func activeWorkLines(projectID string) string {
 	if len(lines) == 0 {
 		return "- none"
 	}
-	return strings.Join(lines, "\n")
+	out := strings.Join(lines, "\n")
+	for n := 1; n <= len(lines) && utf8.RuneCountInString(out) > room; n++ {
+		out = strings.Join(append(slices.Clone(lines[n:]), fmt.Sprintf("- %d active work(s) not shown: cerne work list", n)), "\n")
+	}
+	return out
 }
 
 // handoffNextRunes caps the next step in the compact block.

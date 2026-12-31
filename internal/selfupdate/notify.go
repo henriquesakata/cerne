@@ -111,3 +111,10 @@ func ClaimNotice(dir, tag string) bool {
 	f.Close()
 	return true
 }
+
+// UnclaimNotice gives back the claim of tag, for a notice that was not shown.
+func UnclaimNotice(dir, tag string) {
+	if tagRe.MatchString(tag) {
+		_ = os.Remove(filepath.Join(dir, "update-notified-"+tag))
+	}
+}

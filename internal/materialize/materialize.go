@@ -19,6 +19,7 @@ import (
 	"strings"
 	"text/template"
 	"time"
+	"unicode/utf8"
 
 	"github.com/henriquesakata/cerne/internal/domain"
 	"github.com/henriquesakata/cerne/internal/project"
@@ -126,17 +127,18 @@ const contextTemplate = `# {{.ProjectName}} — current state
 {{else}}_None._
 {{end}}`
 
-const boardTemplate = `{{define "caveats"}}{{if .Caveats}}
+const boardTemplate = `{{define "caveats"}}{{if or .Caveats .MoreCaveats}}
 ## Caveats
 
 {{range .Caveats}}- {{.}}
+{{end}}{{if .MoreCaveats}}- {{.MoreCaveats}} caveat(s) not shown: cerne caveat list
 {{end}}{{end}}{{end}}{{define "board"}}{{template "caveats" .}}{{if or .ActiveWorks .IdleWorks .MoreWorks}}
 ## In progress
 
 {{range .ActiveWorks}}- {{.ID}} — {{.Title}} ({{.Actor}}, since {{.Since}}){{if .PendingHO}} — handoff {{.PendingHO}} pending{{else if .HandoffAt}} — handoff {{.HandoffAt}}: cerne show {{.ID}}{{end}}
-{{end}}{{if .MoreWorks}}- {{.MoreWorks}} more active work(s) left out to keep CONTEXT.md within 16 KB: cerne work list
+{{end}}{{if .MoreWorks}}- {{.MoreWorks}} {{if .Session}}active work(s) not shown{{else}}more active work(s) left out to keep CONTEXT.md within 16 KB{{end}}: cerne work list
 {{end}}{{if .IdleWorks}}- {{.IdleWorks}} more active work(s) idle for over {{.IdleDays}} days (oldest: {{.IdleOldestID}}, idle since {{.IdleOldestSince}}) — triage: 'cerne work list', then 'cerne work done|abandon <id>'
-{{end}}{{end}}{{if .PendingHandoffs}}
+{{end}}{{end}}{{if or .PendingHandoffs .MoreHandoffs}}
 ## Pending handoffs
 
 {{range .PendingHandoffs}}- {{.}}
@@ -167,6 +169,10 @@ type boardData struct {
 	MoreHandoffs    int
 	// MoreWorks counts the active works CONTEXT.md's ceiling left out (E-0005).
 	MoreWorks int
+	// Session says the board is the session start's (B-0190), where MoreWorks
+	// and MoreCaveats count what did not fit it.
+	Session     bool
+	MoreCaveats int
 }
 
 // contextData feeds contextTemplate; Decisions and References carry the
@@ -720,22 +726,81 @@ func boardDataOf(works []store.Work, events []domain.Event, handoffs []store.Han
 	return data
 }
 
-// RenderBoard is the board as text: the CONTEXT.md sections, or one line when
-// there is no active work nor pending handoff.
-func RenderBoard(works []store.Work, events []domain.Event, handoffs []store.Handoff, caveats []store.Caveat, now time.Time, recentDays int) (string, error) {
+// RenderBoard is the board as text: the CONTEXT.md sections in at most room
+// characters (B-0190), or one line when there is no active work nor pending
+// handoff.
+func RenderBoard(works []store.Work, events []domain.Event, handoffs []store.Handoff, caveats []store.Caveat, now time.Time, recentDays, room int) (string, error) {
 	data := boardDataOf(works, events, handoffs, caveats, now, recentDays)
-	tmpl, err := template.New("session").Parse(boardTemplate + `{{template "board" .}}`)
+	out, err := fitBoard("board", data, room)
+	if err != nil || out != "" {
+		return out, err
+	}
+	return "- no active work\n", nil
+}
+
+// fitBoard is the template define over data in at most room characters. The
+// items give way one by one and are counted: the oldest work or the newest
+// handoff, whichever list is the longer, and the caveats only after both. With
+// every item gone and still no room for the headings, one line counts it all,
+// however small room is.
+func fitBoard(define string, data boardData, room int) (string, error) {
+	tmpl, err := template.New("session").Parse(boardTemplate + `{{template "` + define + `" .}}`)
 	if err != nil {
 		return "", err
 	}
-	var buf bytes.Buffer
-	if err := tmpl.Execute(&buf, data); err != nil {
-		return "", err
+	data.Session = true
+	for {
+		var buf bytes.Buffer
+		if err := tmpl.Execute(&buf, data); err != nil {
+			return "", err
+		}
+		out := strings.TrimLeft(buf.String(), "\n")
+		if utf8.RuneCountInString(out) <= room {
+			return out, nil
+		}
+		works, handoffs := 0, 0
+		for _, w := range data.ActiveWorks {
+			works += len(w.Title) + len(w.Actor)
+		}
+		for _, h := range data.PendingHandoffs {
+			handoffs += len(h)
+		}
+		switch {
+		case len(data.ActiveWorks) > 0 && (works >= handoffs || len(data.PendingHandoffs) == 0):
+			data.ActiveWorks = data.ActiveWorks[1:]
+			data.MoreWorks++
+		case len(data.PendingHandoffs) > 0:
+			data.PendingHandoffs = data.PendingHandoffs[:len(data.PendingHandoffs)-1]
+			data.MoreHandoffs++
+		case len(data.Caveats) > 0:
+			data.Caveats = data.Caveats[:len(data.Caveats)-1]
+			data.MoreCaveats++
+		default:
+			return notShown(data), nil
+		}
 	}
-	if out := strings.TrimLeft(buf.String(), "\n"); out != "" {
-		return out, nil
+}
+
+// notShown is the least a board takes: every count in one line, the idle works
+// among the active ones, "" with nothing to count.
+func notShown(d boardData) string {
+	var counts []string
+	for _, c := range []struct {
+		n             int
+		noun, command string
+	}{
+		{d.MoreCaveats, "caveat(s)", "cerne caveat list"},
+		{d.MoreWorks + d.IdleWorks, "active work(s)", "cerne work list"},
+		{d.MoreHandoffs, "handoff(s)", "cerne handoff list"},
+	} {
+		if c.n > 0 {
+			counts = append(counts, fmt.Sprintf("%d %s (%s)", c.n, c.noun, c.command))
+		}
 	}
-	return "- no active work\n", nil
+	if len(counts) == 0 {
+		return ""
+	}
+	return "Not shown: " + strings.Join(counts, " · ") + "\n"
 }
 
 // copyWiki projects every compiled page under content/wiki/ into .docs/wiki/
