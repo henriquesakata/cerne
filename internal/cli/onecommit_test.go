@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -461,5 +462,93 @@ func pushAfterTheCommit(t *testing.T, repoDir, clone string) {
 		"env -u GIT_DIR -u GIT_WORK_TREE git -C '"+filepath.ToSlash(clone)+"' push -q origin HEAD\n")
 	if err := os.Chmod(filepath.Join(hooks, "post-commit"), 0o755); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// loseThePushAnswer makes the next push of repoDir fail to its caller: after
+// really pushing (landed) or without, and with the origin gone afterwards
+// (cut). The returned func brings the origin back.
+func loseThePushAnswer(t *testing.T, repoDir, origin string, landed, cut bool) func() {
+	t.Helper()
+	q := func(p string) string { return "'" + filepath.ToSlash(p) + "'" }
+	done := filepath.Join(t.TempDir(), "done")
+	script := "#!/bin/sh\n[ -e " + q(done) + " ] && exit 0\n: > " + q(done) + "\n"
+	if landed {
+		script += "env -u GIT_DIR -u GIT_WORK_TREE git -C " + q(repoDir) + " push --no-verify -q origin HEAD\n"
+	}
+	if cut {
+		script += "mv " + q(origin) + " " + q(origin+".off") + "\n"
+	}
+	hooks := filepath.Join(repoDir, ".git", "hooks")
+	if err := os.MkdirAll(hooks, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	mustWrite(t, filepath.Join(hooks, "pre-push"), script+"exit 1\n")
+	if err := os.Chmod(filepath.Join(hooks, "pre-push"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return func() {
+		if cut {
+			if err := os.Rename(origin+".off", origin); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+}
+
+// A push whose answer is lost says what the backend has, or that it is not
+// known; "nothing recorded" only when that is so. Either way the next pull
+// leaves in .docs/ the line the backend has, and the local edit.
+func TestGauntletCriticLostPushAnswer(t *testing.T) { // F-0805 crit. 18
+	for _, implemented := range []bool{false, true} {
+		for _, landed := range []bool{true, false} {
+			for _, cut := range []bool{false, true} {
+				name := fmt.Sprintf("implemented=%v landed=%v cut=%v", implemented, landed, cut)
+				t.Run(name, func(t *testing.T) {
+					spec := judgeSpecPT
+					if implemented {
+						spec = "## Problema\n\nprosa\n\n## Verificação\n\nBarra: só o crítico (sem referência)\nMétodo: m\nSaída: s\n"
+					}
+					projDir, origin, repoDir, res := judgeFixture(t, spec)
+					if implemented {
+						setState(t, repoDir, "F-0001", domain.StateImplemented)
+						if out, err := execCerne(t, "pull", "--dir", projDir); err != nil {
+							t.Fatalf("pull: %v\n%s", err, out)
+						}
+					}
+					editLocal(t, res, "ok\n", "edicao local\n")
+					back := loseThePushAnswer(t, repoDir, origin, landed, cut)
+
+					out, err := execCerne(t, append(criticArgs, "--dir", projDir)...)
+					back()
+					if err == nil {
+						t.Fatalf("critic succeeded past a lost answer:\n%s", out)
+					}
+					want := "nothing recorded"
+					switch {
+					case cut:
+						want = "not known: run 'cerne pull'"
+					case landed:
+						want = "the pass and the line were sent"
+					}
+					if !strings.Contains(err.Error(), want) || want != "nothing recorded" && strings.Contains(err.Error(), "nothing recorded") {
+						t.Errorf("err = %v, want one saying %q", err, want)
+					}
+					if out, err := execCerne(t, "pull", "--dir", projDir); err != nil {
+						t.Fatalf("pull: %v\n%s", err, out)
+					}
+					b, err := os.ReadFile(res)
+					if err != nil {
+						t.Fatal(err)
+					}
+					if has := strings.Contains(string(b), "Achados do crítico: 1 grave"); has != landed {
+						t.Errorf("after the pull the line is there = %v, the backend has it = %v\n%s", has, landed, b)
+					}
+					if !strings.Contains(string(b), "edicao local") {
+						t.Errorf("the local edit was lost:\n%s", b)
+					}
+				})
+			}
+		}
 	}
 }

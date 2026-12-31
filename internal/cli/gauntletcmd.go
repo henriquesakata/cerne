@@ -19,6 +19,7 @@ import (
 	"github.com/henriquesakata/cerne/internal/doclang"
 	"github.com/henriquesakata/cerne/internal/domain"
 	"github.com/henriquesakata/cerne/internal/gauntlet"
+	"github.com/henriquesakata/cerne/internal/gitback"
 	"github.com/henriquesakata/cerne/internal/lint"
 	"github.com/henriquesakata/cerne/internal/models"
 	"github.com/henriquesakata/cerne/internal/store"
@@ -683,32 +684,57 @@ func (c criticWrite) run(cmd *cobra.Command, passes []gauntlet.CriticPass, noPus
 	if err := os.WriteFile(c.slot, line, 0o644); err != nil {
 		return err
 	}
-	err = c.send(cmd)
+	tried := false // the pass went into a write that reached its commit
+	err = c.send(cmd, &tried)
 	if !c.record {
 		if err != nil {
 			return fmt.Errorf("the line is in .docs/ but was not sent: run 'cerne push': %w", err)
 		}
 		return nil
 	}
-	return c.settle(err, before, cur)
+	return c.settle(err, tried, before, cur)
 }
 
 // settle answers for what the send of a pass left, whatever it returned: the
-// clone says whether the pass is recorded (before counts it ahead of the send).
-// cur is the result as it was in .docs/.
-func (c criticWrite) settle(sent error, before int, cur []byte) error {
-	after, err := app.CriticPassRecords(c.ctx.repoDir, c.id, c.pass)
+// clone, or the remote, says whether the pass is recorded (before counts it
+// ahead of the send). cur is the result as it was in .docs/: it goes back
+// unless the pass is known to be in, so the next pull gives the backend's line.
+func (c criticWrite) settle(sent error, tried bool, before int, cur []byte) error {
+	recorded := func() (bool, error) {
+		after, err := app.CriticPassRecords(c.ctx.repoDir, c.id, c.pass)
+		return after > before, err
+	}
+	in, err := recorded()
 	switch {
 	case err != nil:
 		return errors.Join(sent, err)
-	case after > before && sent != nil:
-		return fmt.Errorf("the pass and the line were sent, but the command did not finish: run 'cerne pull': %w", sent)
-	case after > before:
+	case in && sent == nil:
 		return nil
-	case sent == nil || errors.Is(sent, errPushOnlyNotChanged): // the send had nothing of its own to write
+	case !in && (sent == nil || errors.Is(sent, errPushOnlyNotChanged)): // the send had nothing of its own to write
 		return c.recordAlone()
+	case !in && tried: // a push whose answer was lost resets the clone: ask the remote
+		if !pulledClone(c.ctx.repoDir) {
+			return fmt.Errorf("the outcome is not known: run 'cerne pull' before running this again: %w", errors.Join(sent, os.WriteFile(c.slot, cur, 0o644)))
+		}
+		if in, err = recorded(); err != nil {
+			return errors.Join(sent, err)
+		}
+	}
+	if in {
+		return fmt.Errorf("the pass and the line were sent, but the command did not finish: run 'cerne pull'; it reported: %w", sent)
 	}
 	return fmt.Errorf("nothing recorded: %w", errors.Join(sent, os.WriteFile(c.slot, cur, 0o644)))
+}
+
+// pulledClone brings the clone to what the remote holds now; false when the
+// remote does not answer or the clone cannot follow it.
+func pulledClone(repoDir string) bool {
+	if gitback.SafePullNow(repoDir) != nil {
+		return false
+	}
+	head, err := gitback.HeadSHA(repoDir)
+	theirs, terr := gitback.TrackingHeadSHA(repoDir)
+	return err == nil && terr == nil && head == theirs
 }
 
 func (c criticWrite) recordAlone() error {
@@ -719,7 +745,7 @@ func (c criticWrite) recordAlone() error {
 	return err
 }
 
-func (c criticWrite) send(cmd *cobra.Command) error {
+func (c criticWrite) send(cmd *cobra.Command, tried *bool) error {
 	rel, err := filepath.Rel(filepath.Join(c.ctx.projDir, ".docs"), c.slot)
 	if err != nil {
 		return err
@@ -729,6 +755,7 @@ func (c criticWrite) send(cmd *cobra.Command) error {
 		return gauntletPush(cmd, c.dir, false, false, reason, filepath.ToSlash(rel))
 	}
 	return runPush(cmd, c.dir, false, false, reason, filepath.ToSlash(rel), func() error {
+		*tried = true
 		return app.AppendCriticPass(c.ctx.repoDir, c.id, c.pass)
 	})
 }
