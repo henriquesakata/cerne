@@ -104,7 +104,7 @@ export function DashboardIndicators({ rep }: { rep: DashboardReport }) {
   )
 }
 
-type BlockProps = { title: string; href: string; said?: string; saidLast?: boolean; note?: string; span: string; children: ReactNode }
+type BlockProps = { title: string; href: string; said?: ReactNode; saidLast?: boolean; note?: string; span: string; children: ReactNode }
 
 function Block({ title, href, said, saidLast, note, span, children }: BlockProps) {
   const sentence = said && <p className="dash-said">{said}</p>

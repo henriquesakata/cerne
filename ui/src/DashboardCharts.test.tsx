@@ -572,6 +572,17 @@ describe('the sentence of what changed (F-0817)', () => {
     expect(sentence('Quanto entregamos?')).toBe('W18: 4 entregas; na W17: 0.')
   })
 
+  // F-0817 crit. 11: the word stands out, and only the worse one is alerted
+  it('marks the verdict in the sentence, which still reads as one text', () => {
+    render(<DashboardGraphs rep={report({ cards: flow })} />)
+    const word = (title: string) => chart(title).querySelector('.dash-said strong')
+    expect(word('Evolução do consumo')).toHaveTextContent('melhor')
+    expect(word('Evolução do consumo')).not.toHaveClass('worse')
+    expect(word('Quanto entregamos?')).toBeNull()
+    cleanup()
+    expect(drawEvolution([30, 30]).querySelector('.dash-said strong.worse')).toHaveTextContent('pior')
+  })
+
   // F-0817 crit. 13
   it('names no cause and no trend', () => {
     const { container } = render(<DashboardGraphs rep={report({ cards: flow })} />)

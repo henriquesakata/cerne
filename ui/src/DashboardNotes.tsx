@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import type { NoteRank, NotesHistory, NotesMark, NotesWeek } from './api'
 import { WeekColumns, type Column } from './CostCharts'
 import { fmtTok } from './costFormat'
@@ -95,7 +95,7 @@ export default function DashboardNotes({ history, since: from = '', until = '', 
     </ul>
   )
 
-  const chart = (name: string, said: string, columns: Column[], extra: Partial<Parameters<typeof WeekColumns>[0]>) => (
+  const chart = (name: string, said: ReactNode, columns: Column[], extra: Partial<Parameters<typeof WeekColumns>[0]>) => (
     <>
       <h3>{name}</h3>
       <p className="dash-said">{said}</p>
@@ -140,7 +140,12 @@ export default function DashboardNotes({ history, since: from = '', until = '', 
   const useSentence = () => {
     const noise = used('noise_notes', 'down')
     const first = say(noise, (v) => c.noise(perCard(v), Math.round(v * 10) / 10), perCard, { dated: true })
-    return noise.why ? first : `${first} ${say(used('helped_notes', 'up'), (v) => c.helped(perCard(v)), perCard, { again: true })}`
+    if (noise.why) return first
+    return (
+      <>
+        {first} {say(used('helped_notes', 'up'), (v) => c.helped(perCard(v)), perCard, { again: true })}
+      </>
+    )
   }
 
   // by the colour its side has in the chart above

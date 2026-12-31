@@ -5534,6 +5534,8 @@ details.dream-block[open] { padding-bottom: 1rem; }
 .dash-charts .usage-bars { grid-template-columns: fit-content(60%) minmax(3rem, 1fr) max-content; }
 .dash-note { margin-top: 0; font-size: 0.85rem; }
 .dash-said { margin: 0 0 0.35rem; font-size: 0.9rem; }
+/* the verdict, in the word and its weight; the worse one as the indicators say it */
+.dash-said .worse { color: var(--danger); }
 .dash-changes { list-style: none; padding: 0; margin: 0.5rem 0 0; font-size: 0.85rem; }
 .dash-empty { margin: 0; }
 

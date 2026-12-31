@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react'
 import { useT } from './i18n'
 import type { WeekChange } from './weekChange'
 
@@ -13,7 +14,7 @@ export const running = (start: number, until: string) => start + WEEK_MS > Date.
 export function useSaid() {
   const { t } = useT()
   const m = t.dashboard.change
-  return (c: WeekChange, value: (v: number) => string, before: (v: number) => string, { dated = false, again = false, points = false } = {}) => {
+  return (c: WeekChange, value: (v: number) => string, before: (v: number) => string, { dated = false, again = false, points = false } = {}): ReactNode => {
     if (c.why) return m.cannot[c.why]
     const was = before(c.before.value)
     const by = c.delta === null ? '' : (c.delta > 0 ? m.more : m.less)(points ? m.points(Math.abs(c.delta)) : `${Math.abs(c.delta)}%`)
@@ -31,6 +32,11 @@ export function useSaid() {
           : m.than(by, week, dated, was)
     const head = again ? '' : `${m.head(c.now.label, dated, !!c.now.running)}: `
     const said = `${head}${value(c.now.value)}${c.delta === null ? (again ? ', ' : '; ') : ', '}${rest}`
-    return `${said}${c.verdict ? `: ${m.verdict[c.verdict]}` : ''}.`
+    if (!c.verdict) return `${said}.`
+    return (
+      <>
+        {said}: <strong className={c.verdict === 'worse' ? 'worse' : undefined}>{m.verdict[c.verdict]}</strong>.
+      </>
+    )
   }
 }
