@@ -191,3 +191,27 @@ func TestFirstWeekTextMatchesWhatTheCodePrints(t *testing.T) {
 		t.Errorf("FAQ says init connects every detected agent")
 	}
 }
+
+// B-0196: with gates.approve = "review" by default, no first-use page tells the
+// person to approve as if nobody else could.
+func TestFirstUsePagesSayACriticMayApprove(t *testing.T) {
+	for _, f := range []string{"README.md", "docs/tutorials/quickstart.md", "docs/first-week.md", "docs/how-to/daily-routine.md"} {
+		raw, err := os.ReadFile("../../" + f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(string(raw), "critic agent") && !strings.Contains(string(raw), "a critic that did not write it") {
+			t.Errorf("%s does not say a critic may approve the spec", f)
+		}
+		for _, old := range []string{"waiting for your approval", "Approve the spec on the dashboard.", "Approve the spec: cerne ui"} {
+			if strings.Contains(string(raw), old) {
+				t.Errorf("%s still says %q", f, old)
+			}
+		}
+	}
+	for _, q := range []string{"what do I do after installing", "what are the first steps on a new project"} {
+		if found := guide.Search(guide.Corpus(cli.Root()), q, 1); len(found) == 0 || !strings.Contains(found[0].Text, "if a critic agent has not yet") {
+			t.Errorf("the first answer to %q does not say a critic may approve the spec", q)
+		}
+	}
+}

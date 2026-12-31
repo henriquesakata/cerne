@@ -154,10 +154,10 @@ func Harvest(in Inputs, sess, transcriptPath string, now time.Time) error {
 	if len(snaps) == 0 {
 		return nil
 	}
-	// A retro or Turn bind since the last harvest moved messages already harvested
+	// A retro, Turn or Earlier bind since the last harvest moved messages already harvested
 	// (F-0384): re-read the whole session, so the entity they left drops them.
 	for _, b := range mine {
-		if (b.Retro || b.Turn) && b.TS.After(since) {
+		if (b.Retro || b.Turn || b.Earlier) && b.TS.After(since) {
 			since = time.Time{}
 		}
 	}

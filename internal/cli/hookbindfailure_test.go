@@ -157,7 +157,7 @@ func TestHookBindLostOutputTwoWorksIsAmbiguous(t *testing.T) {
 			if got := boundWorkOf(t, repoDir, "s1", ""); got != "" {
 				t.Fatalf("bound %q, want nothing", got)
 			}
-			for _, want := range []string{"NOT bound", a, b} {
+			for _, want := range []string{"NOT bound", a, b, "flags included"} { // B-0191
 				if !strings.Contains(hookOut, want) {
 					t.Fatalf("warning lacks %q:\n%s", want, hookOut)
 				}

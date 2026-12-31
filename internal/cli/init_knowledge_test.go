@@ -83,7 +83,7 @@ func TestInitWithoutKnowledgeClosesAsToday(t *testing.T) {
 		t.Errorf(".cernerc carries the mark without the flag:\n%s", rc)
 	}
 	// Step 4 since F-0580: the interview comes before the feature request.
-	if !strings.Contains(out, "4. Approve the spec on the dashboard.") || strings.Contains(out, "cerne reference new") {
+	if !strings.Contains(out, "4. Approve the spec on the dashboard, if a critic agent has not approved it yet.") || strings.Contains(out, "cerne reference new") {
 		t.Errorf("feature closing changed:\n%s", out)
 	}
 }

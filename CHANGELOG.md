@@ -9,6 +9,13 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
 
 ## [Unreleased]
 
+### Added
+
+- **A work opened after the task can include it.** `cerne work start "..." --earlier-turns`
+  also counts the earlier turns of the session that no card or work owns. Without the flag a
+  work still counts from the turn that opens it. The end-of-turn reminder now says so. A session
+  that also counts in another cerne project gets no earlier turns, and is told why.
+
 ### Changed
 
 - **The Dashboard says what changed.** Every weekly chart has a sentence with the newest

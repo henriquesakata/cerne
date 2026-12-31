@@ -30,7 +30,7 @@ What each of those files is, and what can stay out of git: [What init writes](..
 
 ## 3. Ask your agent for a feature
 
-Open your agent in the project and ask for something: *"add sign in with Google"*. It registers the feature and drafts the spec, and the card shows up on your board, waiting for your approval. Claude Code picks up everything `init` installed; for the other agents, see [Connect your agents](../how-to/connect-agents.md).
+Open your agent in the project and ask for something: *"add sign in with Google"*. It registers the feature and drafts the spec, and the card shows up on your board. Claude Code picks up everything `init` installed; for the other agents, see [Connect your agents](../how-to/connect-agents.md).
 
 The animation below is your agent's shell, not yours: what it runs when you ask for a feature, and what it reads after you reject one. The rejected feature leaves its context and stays one search away.
 
@@ -38,7 +38,9 @@ The animation below is your agent's shell, not yours: what it runs when you ask 
 
 ## 4. Approve the spec
 
-Open the dashboard at http://localhost:7717, go to the Kanban and open the new card. Read the spec the agent wrote, then click **Approve**. The card turns approved, and your agent can now plan and build it.
+Open the dashboard at http://localhost:7717, go to the Kanban and open the new card. Read the spec the agent wrote. By default another agent, a critic that did not write it, reads it too and approves it when it finds nothing to change, so the card may already be approved. If it is not, click **Approve** yourself. Once the card is approved, your agent can plan and build it.
+
+To keep every approval yours: `cerne settings set gates.approve human --scope project`.
 
 ## Next
 
