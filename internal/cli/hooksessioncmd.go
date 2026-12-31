@@ -6,8 +6,10 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/spf13/cobra"
 
@@ -17,6 +19,7 @@ import (
 	"github.com/henriquesakata/cerne/internal/gitback"
 	"github.com/henriquesakata/cerne/internal/guide"
 	"github.com/henriquesakata/cerne/internal/hooks"
+	"github.com/henriquesakata/cerne/internal/lint"
 	"github.com/henriquesakata/cerne/internal/materialize"
 	"github.com/henriquesakata/cerne/internal/project"
 	"github.com/henriquesakata/cerne/internal/skills"
@@ -141,7 +144,7 @@ func newHookModuleRulesCmd() *cobra.Command {
 // newHookCommandNamesCmd prints the two-line "cerne commands (names only)" block for Claude Code's
 // SessionStart script in a project that is not a knowledge project (F-0605);
 // the script cannot build it, the cobra tree is in the binary. No stdin, no
-// project needed.
+// project needed; in one, the list may give way (commandNames).
 func newHookCommandNamesCmd() *cobra.Command {
 	return &cobra.Command{
 		Use:    "command-names",
@@ -149,7 +152,15 @@ func newHookCommandNamesCmd() *cobra.Command {
 		Hidden: true,
 		Args:   cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			fmt.Fprintln(cmd.OutOrStdout(), guide.Names(cmd.Root()))
+			names := guide.Names(cmd.Root())
+			dir := os.Getenv("CLAUDE_PROJECT_DIR")
+			if dir == "" {
+				dir, _ = os.Getwd()
+			}
+			if cfg, projDir, err := project.LoadConfig(dir); err == nil {
+				names = commandNames(cfg, projDir, sessionRules(cfg, projDir)+linkedNoteRule(projDir), cmd.Root())
+			}
+			fmt.Fprintln(cmd.OutOrStdout(), names)
 			return nil
 		},
 	}
@@ -210,7 +221,8 @@ func newHookSessionRulesCmd() *cobra.Command {
 			if err != nil || !project.KnowledgeMode(projDir) {
 				return nil
 			}
-			fmt.Fprintln(cmd.OutOrStdout(), sessionRules(cfg, projDir)+linkedNoteRule(projDir)+"\n\n"+guide.Names(cmd.Root()))
+			rules := sessionRules(cfg, projDir) + linkedNoteRule(projDir)
+			fmt.Fprintln(cmd.OutOrStdout(), rules+"\n\n"+commandNames(cfg, projDir, rules, cmd.Root()))
 			return nil
 		},
 	}
@@ -420,11 +432,7 @@ func runHookSessionContext(cmd *cobra.Command, format string) {
 		stale, _ = autoRefresh(projDir)
 	}
 	ours := cloneIsOurs(cfg, projDir) // F-0434: never list another backend's work
-	work := "- none"
-	if ours {
-		work = activeWorkLines(cfg.ProjectID)
-	}
-	var parts app.HookParts // F-0668: what each piece weighs, before they are joined
+	var parts app.HookParts           // F-0668: what each piece weighs, before they are joined
 	text := hooks.WithModules(sessionRules(cfg, projDir), sessionModules(cfg, projDir)) + linkedNoteRule(projDir)
 	parts.Rules = len(text)
 	if guideLine != "" {
@@ -432,25 +440,19 @@ func runHookSessionContext(cmd *cobra.Command, format string) {
 		parts.Guide = len(guideLine)
 	}
 	names := guide.Names(cmd.Root())
-	activeWork := "ACTIVE WORK RIGHT NOW (cerne work list):\n" + work
-	if in.Source == "compact" && format == "codex" { // F-0660: only this session's resume, not who else is active
-		activeWork = "Who else is active: cerne work list."
-	}
-	if ours { // F-0699: the caveats before the work
-		if cv := caveatsSection(cfg.ProjectID); cv != "" {
-			activeWork = strings.TrimSuffix(cv, "\n") + "\n\n" + activeWork
-		}
+	if ours {
+		names = commandNames(cfg, projDir, text, cmd.Root())
 	}
 	text += "\n\n" + names
-	blockAt := len(text) // F-0749: the project block goes here, once the rest is known
-	text += "\n\n" + activeWork
 	parts.Rules += len(names)
-	parts.Work = len(activeWork)
+
+	// What follows the live lists is built first: the lists take what it leaves.
+	after := ""
 	if stale != "" {
-		text += "\n\n" + stale
+		after += "\n\n" + stale
 	}
 	if missingDocs != "" {
-		text += "\n\n" + missingDocs
+		after += "\n\n" + missingDocs
 	}
 	if in.Source == "compact" && ours {
 		if cacheDir, err := project.CacheDir(cfg.ProjectID); err == nil {
@@ -466,22 +468,49 @@ func runHookSessionContext(cmd *cobra.Command, format string) {
 			// With no PreCompact marker a new compaction cannot be told apart.
 			replay := n > 0 && !last.IsZero() && !last.After(compactionShownAt(cacheDir, in.SessionID))
 			if !replay {
-				text += "\n\n" + compactionResumeText(repoDir, id)
+				after += "\n\n" + compactionResumeText(repoDir, id)
 				if deliversContext(format) {
 					markCompactionShown(cacheDir, in.SessionID, at)
 				}
 			}
 		}
 	}
+	render := func(int) string { return "" }
 	if ours {
 		if block := startNotices(cfg.ProjectID, in.SessionID, deliversContext(format)); block != "" {
-			text += "\n\n" + block
+			after += "\n\n" + block
 			parts.Channel = len(block)
 		}
-		if block := projectBlock(cfg, projDir, len(text)); block != "" {
-			text = text[:blockAt] + "\n\n" + strings.TrimSuffix(block, "\n") + text[blockAt:]
-			parts.Project = len(block)
+		render = loadProject(cfg, projDir)
+	}
+
+	// B-0190: the caveats and the works take what the fixed text and the least
+	// the project block can be leave; its lists take what they leave.
+	const activeHead = "ACTIVE WORK RIGHT NOW (cerne work list):\n"
+	compacted := in.Source == "compact" && format == "codex" // F-0660: only this session's resume, not who else is active
+	room := sessionStartRunes - utf8.RuneCountInString(text+after+render(0)+activeHead) - len("\n\n\n\n\n\n")
+	caveats := ""
+	if ours { // F-0699: the caveats before the work
+		caveats = caveatsSection(cfg.ProjectID, room-workCountRunes)
+	}
+	activeWork := "Who else is active: cerne work list."
+	if !compacted {
+		work := "- none"
+		if ours {
+			work = activeWorkLines(cfg.ProjectID, room-utf8.RuneCountInString(caveats))
 		}
+		activeWork = activeHead + work
+	}
+	if caveats != "" {
+		activeWork = strings.TrimSuffix(caveats, "\n") + "\n\n" + activeWork
+	}
+	parts.Work = len(activeWork)
+	if block := render(sessionStartRunes - utf8.RuneCountInString(text+activeWork+after) - len("\n\n\n\n")); block != "" {
+		text += "\n\n" + strings.TrimSuffix(block, "\n")
+		parts.Project = len(block)
+	}
+	text += "\n\n" + activeWork + after
+	if ours {
 		fireSessionRefresh(cfg.ProjectID, projDir) // F-0575: after every read of the clone above
 	}
 
@@ -504,10 +533,49 @@ func runHookSessionContext(cmd *cobra.Command, format string) {
 	recordHook(dir, in, format, app.HookRecord{Hook: app.HookSessionStart, Event: "SessionStart", Bytes: len(text), Parts: &parts})
 }
 
+// sessionRestRunes is what a session start needs beside the rules, the command
+// names and the direction: the headings, the counts and a notice or two.
+const sessionRestRunes = 700
+
+// commandNames is the list of command names, or, where rules and the direction
+// of the project leave no room for it, how to get it (B-0190): the list is the
+// one fixed part a command brings back.
+func commandNames(cfg project.Config, projDir, rules string, root *cobra.Command) string {
+	names := guide.Names(root)
+	if utf8.RuneCountInString(rules+names)+directionSize(cfg, projDir)+sessionRestRunes <= sessionStartRunes {
+		return names
+	}
+	return "cerne commands: `cerne --help` lists them, `cerne guide \"<your question>\"` explains them."
+}
+
+// directionSize is how many characters the direction in force adds to a session
+// start; 0 without one, in a foreign clone or on any error (N-0021).
+func directionSize(cfg project.Config, projDir string) int {
+	cacheDir, err := project.CacheDir(cfg.ProjectID)
+	if err != nil || !cloneIsOurs(cfg, projDir) {
+		return 0
+	}
+	repoDir := filepath.Join(cacheDir, "repo")
+	decisions, err := store.LoadAllDecisions(repoDir)
+	if err != nil {
+		return 0
+	}
+	for _, d := range decisions {
+		if d.State == domain.DecisionActive && d.IsDirection() {
+			return utf8.RuneCountInString(lint.DirectionText(repoDir, d.ID))
+		}
+	}
+	return 0
+}
+
+// workCountRunes is what the list of works takes when only its count is left.
+const workCountRunes = 60
+
 // activeWorkLines renders the live activity roster from the local backend
-// clone — "- none" when empty or unreadable (a session must start even when
-// the clone is missing).
-func activeWorkLines(projectID string) string {
+// clone in at most room characters, the oldest giving way to their count —
+// "- none" when empty or unreadable (a session must start even when the clone
+// is missing).
+func activeWorkLines(projectID string, room int) string {
 	cacheDir, err := project.CacheDir(projectID)
 	if err != nil {
 		return "- none"
@@ -526,7 +594,11 @@ func activeWorkLines(projectID string) string {
 	if len(lines) == 0 {
 		return "- none"
 	}
-	return strings.Join(lines, "\n")
+	out := strings.Join(lines, "\n")
+	for n := 1; n <= len(lines) && utf8.RuneCountInString(out) > room; n++ {
+		out = strings.Join(append(slices.Clone(lines[n:]), fmt.Sprintf("- %d active work(s) not shown: cerne work list", n)), "\n")
+	}
+	return out
 }
 
 // handoffNextRunes caps the next step in the compact block.

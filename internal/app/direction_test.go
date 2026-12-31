@@ -58,7 +58,7 @@ func TestOneDirectionAtATime(t *testing.T) {
 	if err != nil || strings.Join(got.Components, ",") != "growth,direction" {
 		t.Fatalf("components = %v (%v), want the successor to be the direction", got.Components, err)
 	}
-	block := ProjectBlock(filepath.Dir(repo), repo, proj, 10000, false)
+	block := ProjectBlock(filepath.Dir(repo), repo, proj, false)(10000)
 	if !strings.Contains(block, "DRAFT") || !strings.Contains(block, "Its Decision section is empty: cerne show "+other.ID) || strings.Contains(block, "<!--") {
 		t.Fatalf("a kept decision with no text that became the direction is a draft with nothing to say:\n%s", block)
 	}
@@ -71,7 +71,7 @@ func TestOneDirectionAtATime(t *testing.T) {
 // one a person checked and with one that changed after that.
 func TestProjectBlock(t *testing.T) {
 	repo, proj, _ := newFeatureBackend(t)
-	block := func() string { t.Helper(); return ProjectBlock(filepath.Dir(repo), repo, proj, 10000, false) }
+	block := func() string { t.Helper(); return ProjectBlock(filepath.Dir(repo), repo, proj, false)(10000) }
 	if got := block(); got != "" {
 		t.Fatalf("a project with nothing to say got %q", got)
 	}
@@ -152,7 +152,7 @@ func TestProjectBlockLimits(t *testing.T) {
 		}
 	}
 	size := func(s string) (lines, runes int) { return strings.Count(s, "\n"), utf8.RuneCountInString(s) }
-	got := ProjectBlock(filepath.Dir(repo), repo, proj, 10000, false)
+	got := ProjectBlock(filepath.Dir(repo), repo, proj, false)(10000)
 	if l, r := size(got); l > 40 || r > 4000 || l < 35 {
 		t.Fatalf("%d lines, %d characters:\n%s", l, r, got)
 	}
@@ -165,13 +165,13 @@ func TestProjectBlockLimits(t *testing.T) {
 		}
 	}
 
-	if got := ProjectBlock(filepath.Dir(repo), repo, proj, 900, false); utf8.RuneCountInString(got) > 900 || !strings.Contains(got, "- D-0060 ") {
+	if got := ProjectBlock(filepath.Dir(repo), repo, proj, false)(900); utf8.RuneCountInString(got) > 900 || !strings.Contains(got, "- D-0060 ") {
 		t.Errorf("the block does not fit the room it was given:\n%s", got)
 	}
 	commitBackend(t, repo)
 	long := strings.TrimSpace(strings.Repeat("Norte e sul. ", 400))
 	directionDecision(t, repo, proj, "Rumo longo", "## Decisão\n\n"+long+"\n", "direction")
-	got = ProjectBlock(filepath.Dir(repo), repo, proj, 10000, false)
+	got = ProjectBlock(filepath.Dir(repo), repo, proj, false)(10000)
 	if !strings.Contains(got, long) || strings.Contains(got, "- D-0060 ") {
 		t.Errorf("the direction is whole and the lists give way:\n%.300s", got)
 	}

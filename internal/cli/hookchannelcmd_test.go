@@ -193,7 +193,7 @@ func sessionStart(t *testing.T, projDir string) string {
 func boardOff(t *testing.T) {
 	t.Helper()
 	old := loadBoard
-	loadBoard = func(string, int, time.Time) (string, error) { return "", errors.New("board off") }
+	loadBoard = func(string, int, time.Time, int) (string, error) { return "", errors.New("board off") }
 	t.Cleanup(func() { loadBoard = old })
 }
 
@@ -449,7 +449,7 @@ func TestHookChannelSessionStartBoard(t *testing.T) {
 		}
 	}
 	old := loadBoard
-	loadBoard = func(dir string, d int, _ time.Time) (string, error) { return old(dir, d, now) }
+	loadBoard = func(dir string, d int, _ time.Time, room int) (string, error) { return old(dir, d, now, room) }
 	t.Cleanup(func() { loadBoard = old })
 
 	docs := filepath.Join(t.TempDir(), ".docs")
@@ -481,12 +481,12 @@ func TestHookChannelSessionStartBoardFailOpen(t *testing.T) {
 	projDir, _, _ := setupProject(t)
 	old, oldD := loadBoard, boardDeadline
 	t.Cleanup(func() { loadBoard, boardDeadline = old, oldD })
-	loadBoard = func(string, int, time.Time) (string, error) { return "", errors.New("boom") }
+	loadBoard = func(string, int, time.Time, int) (string, error) { return "", errors.New("boom") }
 	if out := sessionStartBoard(t, projDir); out != "" {
 		t.Fatalf("error must print no board, got %q", out)
 	}
 	boardDeadline = 50 * time.Millisecond
-	loadBoard = func(string, int, time.Time) (string, error) { time.Sleep(2 * time.Second); return "late\n", nil }
+	loadBoard = func(string, int, time.Time, int) (string, error) { time.Sleep(2 * time.Second); return "late\n", nil }
 	start := time.Now()
 	if out := sessionStartBoard(t, projDir); out != "" || time.Since(start) > time.Second {
 		t.Fatalf("stalled load: out %q after %v", out, time.Since(start))
@@ -560,7 +560,7 @@ func BenchmarkHookChannelSessionStartBoard(b *testing.B) {
 	}
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
-		if out, err := loadBoardFromClone(dir, 14, time.Now()); err != nil || out == "" {
+		if out, err := loadBoardFromClone(dir, 14, time.Now(), 10000); err != nil || out == "" {
 			b.Fatalf("%v %q", err, out)
 		}
 	}
@@ -571,7 +571,7 @@ func TestHookChannelSessionStartBoardPanicFailsOpen(t *testing.T) {
 	projDir, _, _ := setupProject(t)
 	old := loadBoard
 	t.Cleanup(func() { loadBoard = old })
-	loadBoard = func(string, int, time.Time) (string, error) { panic("boom") }
+	loadBoard = func(string, int, time.Time, int) (string, error) { panic("boom") }
 	if out := sessionStartBoard(t, projDir); out != "" {
 		t.Fatalf("got %q", out)
 	}

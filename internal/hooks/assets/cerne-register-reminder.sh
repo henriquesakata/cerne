@@ -101,5 +101,9 @@ rules=${rules%.}
 printf '%s' "$rules"
 
 command -v cerne >/dev/null 2>&1 || exit 0
-printf '%s' "$payload" | CERNE_HOOK_RULES_BYTES="$(printf '%s' "$rules" | wc -c)" cerne hook channel --point session-start 2>/dev/null || true
+# The limit of a session start counts characters (B-0190): the UTF-8 bytes
+# that do not continue one, whatever the locale. The bytes stay for an older
+# cerne.
+chars=$(printf '%s' "$rules" | LC_ALL=C tr -d '\200-\277' | wc -c)
+printf '%s' "$payload" | CERNE_HOOK_RULES_CHARS="$chars" CERNE_HOOK_RULES_BYTES="$(printf '%s' "$rules" | wc -c)" cerne hook channel --point session-start 2>/dev/null || true
 exit 0
