@@ -124,7 +124,9 @@ func TestNoteFeedbackCompletePromptAsksOncePerCard(t *testing.T) {
 				"  N-0002  Title of N-0002  (read)\n" +
 				"  N-0001  Title of N-0001  (shown 2 times, not read)\n" +
 				"helped: the note changed what you did; noise: it had nothing to do with the task; leave out one that is neither, or that you did not see.\n" +
-				"cerne note feedback " + id + " --helped N-x,N-y --noise N-z\n"
+				"cerne note feedback " + id + " --helped N-x,N-y --noise N-z\n" +
+				// F-0816 crit. 9
+				"add --about \"N-z=word,synonym\" when the noise is about one subject: the note then shows only in cards that deal with it.\n"
 			if !strings.Contains(out, want) {
 				t.Fatalf("complete lacks\n%s\ngot:\n%s", want, out)
 			}

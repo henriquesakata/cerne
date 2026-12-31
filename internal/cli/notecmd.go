@@ -40,6 +40,7 @@ func newNoteCmd() *cobra.Command {
 	cmd.AddCommand(verbs.MarkLocal(newNoteHarvestCmd(&dir)))
 	cmd.AddCommand(verbs.MarkLocal(newNoteFeedbackCmd(&dir)))
 	cmd.AddCommand(verbs.MarkLocal(newNoteCheckCmd(&dir)))
+	cmd.AddCommand(verbs.MarkLocal(newNoteAboutCmd(&dir)))
 	cmd.AddCommand(newNoteRetireCmd(&dir))
 	cmd.AddCommand(verbs.MarkChat(newNoteCandidateCmd(&dir)))
 	cmd.AddCommand(verbs.MarkLocal(newNotePromoteCmd(&dir)))

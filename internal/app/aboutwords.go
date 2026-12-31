@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/henriquesakata/cerne/internal/domain"
+	"github.com/henriquesakata/cerne/internal/gitback"
 	"github.com/henriquesakata/cerne/internal/store"
 )
 
@@ -270,5 +271,8 @@ func ApplySubject(repoDir, projDir string, words, except []string, onBehalf stri
 		}
 		return "cerne: about " + strings.Join(words, ","), nil
 	})
+	if errors.Is(err, gitback.ErrNothingToCommit) { // no note to change
+		err = nil
+	}
 	return changed, err
 }

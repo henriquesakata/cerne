@@ -219,6 +219,9 @@ func TestSubjectNotesListAndApply(t *testing.T) {
 	if got := whenOf(t, repo, "N-0001"); !slices.Equal(got, []string{"edit:a.go", "about:jira"}) {
 		t.Errorf("N-0001 = %v", got)
 	}
+	if again, err := ApplySubject(repo, proj, []string{"jira"}, []string{"N-0002"}, "again"); err != nil || len(again) != 0 {
+		t.Errorf("with no note left: %v %v", again, err)
+	}
 	events, err := store.ReadEventsOfType(repo, "note.when")
 	if err != nil || len(events) != 1 || events[0].Payload["on_behalf"] != "yes, all of them" {
 		t.Fatalf("events %+v %v", events, err)

@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"errors"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -143,4 +144,59 @@ func TestAboutNoteOnTheBindingIndex(t *testing.T) {
 			t.Errorf("%v misses it:\n%s", args, out)
 		}
 	}
+}
+
+// F-0816 crit. 9, 11, 12: the answer takes the subject, tells how many other
+// notes speak of it, and the whole subject is listed, then applied on the
+// person's words.
+func TestAboutFromTheAnswerAndTheWholeSubject(t *testing.T) {
+	noSession(t)
+	projDir, _, repoDir := setupProject(t)
+	seedResultFeatures(t, repoDir, domain.StateImplemented)
+	for _, id := range []string{"N-0001", "N-0002", "N-0003"} {
+		seedLearnNote(t, repoDir, id, "body", []string{"jira"}, nil, domain.NoteActive, time.Now())
+	}
+	commitBackend(t, repoDir)
+	shownOn(t, repoDir, "s1", "F-0001", "N-0001")
+
+	if _, err := execCerne(t, "note", "feedback", "F-0001", "--noise", "N-0001", "--about", "N-0001", "--dir", projDir); err == nil {
+		t.Fatal("an --about with no words passed")
+	}
+	out := mustCerne(t, "note", "feedback", "F-0001", "--noise", "N-0001", "--about", "N-0001=jira,atlassian", "--dir", projDir)
+	for _, want := range []string{"0 helped, 1 noise", "N-0001 when: about:jira,atlassian", "2 other notes speak of it", "cerne note about jira,atlassian"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("feedback lacks %q:\n%s", want, out)
+		}
+	}
+	out = mustCerne(t, "note", "about", "jira,atlassian", "--dir", projDir)
+	for _, want := range []string{"N-0002", "N-0003", "helped 0, noise 0", "cerne note about jira,atlassian --apply"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("list lacks %q:\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, "N-0001") || len(noteWhen(t, repoDir, "N-0002")) != 0 {
+		t.Errorf("the list changed or repeated a note:\n%s", out)
+	}
+	for _, args := range [][]string{{"note", "about", "jira", "--except", "N-0002"}, {"note", "about", "jira", "--on-behalf", "yes"}, {"note", "about", "ci"}} {
+		if _, err := execCerne(t, append(args, "--dir", projDir)...); err == nil {
+			t.Errorf("%v passed", args)
+		}
+	}
+	t.Setenv("CERNE_ACTOR", "agent")
+	if _, err := execCerne(t, "note", "about", "jira", "--apply", "--dir", projDir); !errors.Is(err, app.ErrHumanGate) {
+		t.Errorf("agent apply: %v", err)
+	}
+	out = mustCerne(t, "note", "about", "jira", "--apply", "--except", "N-0003", "--on-behalf", "go", "--dir", projDir)
+	if !strings.Contains(out, "N-0002 when: about:jira") || strings.Contains(out, "N-0003 when") || len(noteWhen(t, repoDir, "N-0003")) != 0 {
+		t.Errorf("apply:\n%s", out)
+	}
+}
+
+func noteWhen(t *testing.T, repoDir, id string) []string {
+	t.Helper()
+	n, err := store.LoadNote(repoDir, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return n.When
 }
