@@ -40,6 +40,9 @@ type PackCut struct {
 	// OwnNoise are the notes the card's own standing answer calls noise; only
 	// the linked bases' lines leave for it (F-0765).
 	OwnNoise map[string]bool
+	// Rejected are the notes not offered on their own, each with the cards
+	// that called it noise (RejectedNotes, F-0815).
+	Rejected map[string][]string
 }
 
 // Waits reports an item of TaskIndex that comes at its moment, when its file is
@@ -80,13 +83,22 @@ type noteAnswer struct {
 // the card links itself stays, and only notes are cut. It only reads, and any
 // error cuts nothing (N-0021).
 func NoteCut(cacheDir, repoDir, id string, contexts map[string]string, now time.Time) (map[string]NoteRejection, string) {
-	p := PackNoteCut(cacheDir, repoDir, id, contexts, now)
+	p := groupCut(cacheDir, repoDir, id, contexts, now)
 	return p.Cut, p.Epic
 }
 
 // PackNoteCut is NoteCut with what orders a package (F-0743), from one reading
-// of the log and the events.
+// of the log and the events, and the notes not offered on their own (F-0815),
+// which need no card, epic or group.
 func PackNoteCut(cacheDir, repoDir, id string, contexts map[string]string, now time.Time) PackCut {
+	p := groupCut(cacheDir, repoDir, id, contexts, now)
+	p.Rejected = RejectedNotes(repoDir, nil, func() string { return id })
+	return p
+}
+
+// groupCut is PackNoteCut without the rejected notes: what the epic and the
+// context groups decide.
+func groupCut(cacheDir, repoDir, id string, contexts map[string]string, now time.Time) PackCut {
 	id = domain.CanonicalID(id)
 	card, err := store.LoadFeature(repoDir, id)
 	if err != nil {

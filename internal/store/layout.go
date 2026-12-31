@@ -224,6 +224,12 @@ func ReadEventsOfType(backendDir, eventType string) ([]domain.Event, error) {
 	return slices.DeleteFunc(all, func(ev domain.Event) bool { return ev.Type != eventType }), err
 }
 
+// ReadEventsOfPrefix is ReadEventsOfType for the types that start with prefix.
+func ReadEventsOfPrefix(backendDir, prefix string) ([]domain.Event, error) {
+	all, err := readEvents(backendDir, `"`+prefix)
+	return slices.DeleteFunc(all, func(ev domain.Event) bool { return !strings.HasPrefix(ev.Type, prefix) }), err
+}
+
 // readEvents decodes the lines of the log that contain text.
 func readEvents(backendDir, text string) ([]domain.Event, error) {
 	return remembered("events "+backendDir+" "+text, func() ([]domain.Event, error) {
