@@ -148,7 +148,7 @@ func (r *Renewal) note(repoDir, rel, id string, paths []string, before func(stri
 		if held = err == nil; errors.Is(err, fs.ErrNotExist) {
 			err = nil // a generated index.md: nobody else wrote it
 		}
-		if held && strings.HasPrefix(p, "content/features/") && lacks(manifest, id, path.Base(rel)) {
+		if held && !r.touched[rel] && strings.HasPrefix(p, "content/features/") && lacks(manifest, id, path.Base(rel)) {
 			delete(r.fresh, rel)
 			delete(r.blocks, rel)
 			return err
@@ -167,10 +167,14 @@ func (r *Renewal) note(repoDir, rel, id string, paths []string, before func(stri
 	return nil
 }
 
-// lacks reports a checkout that has the card id and not its document name.
+// lacks reports a checkout that has the spec of card id and not its document
+// name. One with no spec tells nothing: a delivered card shows its result alone.
 func lacks(manifest map[string]string, id, name string) bool {
 	rows := rowsOf(manifest, id)
-	return len(rows) > 0 && !slices.ContainsFunc(rows, func(rel string) bool { return path.Base(rel) == name })
+	holds := func(name string) bool {
+		return slices.ContainsFunc(rows, func(rel string) bool { return path.Base(rel) == name })
+	}
+	return holds("spec.md") && !holds(name)
 }
 
 // Apply renews the copies under docsDir with what was added. A copy that
@@ -323,7 +327,8 @@ func (r *Renewal) applyStage(docsDir string, sent [][]byte, owned []string, mani
 		}
 		if stays, err := r.stays(docsDir, rel, nil, sent, old[rel], manifest[rel]); err != nil {
 			return nil, err
-		} else if stays {
+		} else if stays { // the card left, or has another title
+			left = append(left, rel)
 			continue
 		}
 		p := filepath.Join(docsDir, filepath.FromSlash(rel))

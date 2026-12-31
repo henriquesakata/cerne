@@ -408,3 +408,40 @@ func TestAWriteOfTheHeadingRenewsTheCopy(t *testing.T) {
 		t.Errorf("the copy did not follow the link: %q", got)
 	}
 }
+
+// F-0805 crit. 10: a delivered card shows its result alone; sent back to
+// development, its spec and plan are in .docs/ again.
+func TestACardSentBackHasItsDocumentsAgain(t *testing.T) {
+	projDir, repoDir, _ := measuredProject(t)
+	seedDocFeature(t, repoDir, "F-0001", domain.StateImplemented, realDoc("F-0001", "Spec."), realDoc("F-0001", "Plan."))
+	writeDoc(t, repoDir, "F-0001", "result.md", realDoc("F-0001", "Entregue."))
+	commitBackend(t, repoDir)
+	mustCerne(t, "pull")
+	if got := localDoc(t, projDir, "features/F-0001-*/plan.md"); got != "" {
+		t.Fatalf("a delivered card shows its plan: %q", got)
+	}
+	mustCerne(t, "feature", "revert", "F-0001", "--reason", "falta um caso")
+	for _, name := range []string{"spec.md", "plan.md", "result.md"} {
+		if localDoc(t, projDir, "features/F-0001-*/"+name) == "" {
+			t.Errorf("no copy of %s after the card came back", name)
+		}
+	}
+}
+
+// F-0805 crit. 10: a card renamed over an edit not sent names the copy that
+// stays under the old title.
+func TestARenameNamesTheEditedCopyItLeaves(t *testing.T) {
+	projDir, _, _ := measuredProject(t)
+	id := newFeature(t, projDir, "Feature A", 1)
+	m, _ := filepath.Glob(filepath.Join(projDir, ".docs", "current", "features", id+"-*", "spec.md"))
+	if len(m) != 1 {
+		t.Fatalf("local spec: %v", m)
+	}
+	mustWrite(t, m[0], realDoc(id, "Minha edição."))
+	if out := mustCerne(t, "feature", "rename", id, "Outro título"); !strings.Contains(out, "feature-a/spec.md was left as it was") {
+		t.Errorf("the edited copy stays without a word: %s", out)
+	}
+	if got := readText(t, m[0]); !strings.Contains(got, "Minha edição.") {
+		t.Errorf("the unsent edit was touched: %q", got)
+	}
+}
