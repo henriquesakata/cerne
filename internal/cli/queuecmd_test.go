@@ -145,7 +145,7 @@ func TestLearningsSkipIsQueued(t *testing.T) {
 	}
 }
 
-// F-0806 crit. 10: the process is this command, detached and marked as
+// F-0806 crit. 10, 14: the process is this command, detached and marked as
 // background, so the call log tells it from the agent's calls.
 func TestQueueProcess(t *testing.T) {
 	c := queueProcess("/bin/cerne", "/p", os.Stderr)
