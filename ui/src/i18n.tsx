@@ -1629,6 +1629,7 @@ const ptBR = {
     until: (date: string) => `data alvo ${date}`,
     passed: 'a data passou',
     person: 'uma pessoa',
+    agent: 'um agente',
     setBy: (who: string, asked: boolean, at: string) =>
       `posta por ${who}${asked ? ' a pedido de uma pessoa' : ''} · ${ageLabel(signalMinutes(at), 'pt-BR', 'agora')}`,
     reasonField: 'Motivo da espera',
@@ -5190,6 +5191,7 @@ const en: Messages = {
     until: (date: string) => `target date ${date}`,
     passed: 'the date has passed',
     person: 'a person',
+    agent: 'an agent',
     setBy: (who: string, asked: boolean, at: string) =>
       `set by ${who}${asked ? ' because a person asked' : ''} · ${ageLabel(signalMinutes(at), 'en', 'now')}`,
     reasonField: 'Waiting reason',

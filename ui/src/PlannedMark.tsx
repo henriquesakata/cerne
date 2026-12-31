@@ -1,7 +1,7 @@
 import { Fragment, useState } from 'react'
 import type { ActiveWorkItem, CardHandoff, HoldMark } from './api'
 import { formatInstant } from './datetime'
-import { useDatePrefs, useT } from './i18n'
+import { useT } from './i18n'
 
 // PlannedMark (F-0674) says an approved card already has an agent that will
 // implement it, and planned it when its plan is filled (B-0159: no_plan). On the kanban it is only a dot of full ink in the
@@ -167,9 +167,12 @@ export function localDay(): string {
 
 // useWaitLines writes the mark and the handoff, one fact a line.
 function useWaitLines(mark: HoldMark | undefined, handoff: CardHandoff | undefined) {
-  const { t } = useT()
-  const { locale } = useDatePrefs()
+  const { t, lang } = useT()
   const overdue = !!mark?.until && mark.until < localDay()
+  // An agent's id says nothing to a reader (the history keeps it), and a
+  // person's shell signs "local" or "human", which names nobody.
+  const agent = mark?.by === 'agent' || !!mark?.by.startsWith('agent:')
+  const who = agent ? t.wait.agent : mark?.by === 'local' || mark?.by === 'human' ? t.wait.person : (mark?.by ?? '')
   return {
     overdue,
     mark: mark
@@ -178,12 +181,11 @@ function useWaitLines(mark: HoldMark | undefined, handoff: CardHandoff | undefin
           // The day is written as stored: read and shown both in UTC.
           ...(mark.until
             ? [
-                t.wait.until(formatInstant(`${mark.until}T00:00:00Z`, 'date', { locale, timeZone: 'UTC' })) +
+                t.wait.until(formatInstant(`${mark.until}T00:00:00Z`, 'calendarDay', { locale: lang, timeZone: 'UTC' })) +
                   (overdue ? ` · ${t.wait.passed}` : ''),
               ]
             : []),
-          // A person's shell signs "local", which names nobody.
-          t.wait.setBy(mark.by === 'local' ? t.wait.person : mark.by, mark.for === 'person' && mark.by.startsWith('agent'), mark.at),
+          t.wait.setBy(who, mark.for === 'person' && agent, mark.at),
         ]
       : [],
     handoff: handoff

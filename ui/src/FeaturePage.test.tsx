@@ -2321,8 +2321,8 @@ describe('FeaturePage: a espera por extenso (F-0811)', () => {
   const at = new Date(Date.now() - 3 * 3600_000).toISOString()
 
   it.each([
-    ['pt-BR', ['Em espera: esperar o piloto', 'data alvo 01/01/2000 · a data passou', 'posta por henrique · há 3 horas']],
-    ['en', ['On hold: esperar o piloto', 'target date 1/1/00 · the date has passed', 'set by henrique · 3 hours ago']],
+    ['pt-BR', ['Em espera: esperar o piloto', 'data alvo 1 de jan. de 2000 · a data passou', 'posta por henrique · há 3 horas']],
+    ['en', ['On hold: esperar o piloto', 'target date Jan 1, 2000 · the date has passed', 'set by henrique · 3 hours ago']],
   ] as const)('escreve a marca (%s), sem o selo repetido', async (lang, wants) => {
     localStorage.setItem('cerne-lang', lang)
     localStorage.setItem(DATE_LOCALE_KEY, lang === 'en' ? 'en-US' : lang)

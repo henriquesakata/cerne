@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { fetchState, type CardHandoff, type Feature, type HoldMark, type HoldState } from './api'
-import { HoldBadge, useHold } from './Hold'
+import { HoldBadge, HoldControl, useHold } from './Hold'
 import PlannedMark from './PlannedMark'
 import Tag from './Tag'
 import MirrorBadge from './MirrorBadge'
@@ -234,7 +234,7 @@ export default function Backlog() {
                   hold={onHold[f.id]}
                   mark={holdMarks[f.id]}
                   handoff={handoffs[f.id]}
-                  holdButton={holding.button(f.id, onHold[f.id], 'backlog-card-refine')}
+                  holding={holding}
                   onRefine={() => chats.refineFeature(f.id)}
                 />
               ))}
@@ -256,7 +256,7 @@ function BacklogCard({
   hold,
   mark,
   handoff,
-  holdButton,
+  holding,
   onRefine,
 }: {
   mark: HoldMark | undefined
@@ -264,10 +264,20 @@ function BacklogCard({
   feature: Feature
   pending: number
   hold: HoldState | undefined
-  holdButton: ReactNode
+  holding: ReturnType<typeof useHold>
   onRefine: () => void
 }) {
   const { t } = useT()
+  // F-0814: the fields take the hold button's place; closing gives the focus
+  // back to it, which the reload turns into "Liberar" after a save.
+  const [asking, setAsking] = useState(false)
+  const holdButton = useRef<HTMLButtonElement>(null)
+  const refocus = useRef(false)
+  useEffect(() => {
+    if (asking || !refocus.current) return
+    refocus.current = false
+    holdButton.current?.focus()
+  }, [asking])
   const hasTags =
     (feature.facets?.length ?? 0) > 0 || (feature.components?.length ?? 0) > 0
   return (
@@ -304,8 +314,20 @@ function BacklogCard({
         <button type="button" className="backlog-card-refine" onClick={onRefine}>
           {t.backlog.refineInChat}
         </button>
-        {holdButton}
+        {!asking && holding.button(feature.id, hold, holdButton, () => setAsking(true), 'backlog-card-refine')}
       </div>
+      {asking && (
+        <HoldControl
+          id={feature.id}
+          waiting={hold}
+          mark={mark}
+          holding={holding}
+          close={(back) => {
+            refocus.current = back
+            setAsking(false)
+          }}
+        />
+      )}
     </div>
   )
 }
