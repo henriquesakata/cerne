@@ -83,7 +83,8 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
 
 - **A work opened after the task can include it.** `cerne work start "..." --earlier-turns`
   also counts the earlier turns of the session that no card or work owns. Without the flag a
-  work still counts from the turn that opens it. The end-of-turn reminder now says so.
+  work still counts from the turn that opens it. The end-of-turn reminder now says so. A session
+  that also counts in another cerne project gets no earlier turns, and is told why.
 
 - **The start of a session stays under 10,000 characters.** Past that, Claude Code shows the
   agent only the first 2 KB. Works, handoffs and caveats that do not fit are now counted, with
