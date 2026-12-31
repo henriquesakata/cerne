@@ -57,3 +57,11 @@ func TestGateTextsTeachTheWait(t *testing.T) {
 		}
 	}
 }
+
+// F-0813 crit. 1: the help says what to do when an Orca session cuts the wait.
+func TestFeatureWaitHelpSaysNotToRestartACutWait(t *testing.T) {
+	out, err := execCerne(t, "feature", "wait", "--help")
+	if err != nil || !strings.Contains(out, "stopped at that limit, do not start it again") {
+		t.Errorf("%v\n%s", err, out)
+	}
+}
