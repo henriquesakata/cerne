@@ -40,12 +40,15 @@ func TestBoardFitsItsRoom(t *testing.T) {
 	if utf8.RuneCountInString(got) > room || strings.Contains(got, "W-0000") || !strings.Contains(got, "W-0007") || !strings.Contains(got, "CV-0007") || !strings.Contains(got, "active work(s) not shown: cerne work list") {
 		t.Errorf("room %d:\n%s", room, got)
 	}
-	want := "\n## Caveats\n\n- 8 caveat(s) not shown: cerne caveat list\n\n## In progress\n\n- 8 active work(s) not shown: cerne work list\n\n## Pending handoffs\n\n- 8 more: cerne handoff list\n"
-	if got := board(0); got != strings.TrimPrefix(want, "\n") {
+	// With no room for the headings, one line counts it all, the idle works too.
+	works[0].UpdatedAt = now.AddDate(0, 0, -60)
+	works[0].CreatedAt = works[0].UpdatedAt
+	want := "Not shown: 8 caveat(s) (cerne caveat list) · 8 active work(s) (cerne work list) · 8 handoff(s) (cerne handoff list)\n"
+	if got := board(0); got != want {
 		t.Errorf("no room:\n%q", got)
 	}
 	cv, err := RenderCaveats(caveats, now, 0)
-	if err != nil || cv != "## Caveats\n\n- 8 caveat(s) not shown: cerne caveat list\n" {
+	if err != nil || cv != "Not shown: 8 caveat(s) (cerne caveat list)\n" {
 		t.Errorf("caveats with no room: %q, %v", cv, err)
 	}
 }

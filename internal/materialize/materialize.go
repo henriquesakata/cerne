@@ -741,7 +741,8 @@ func RenderBoard(works []store.Work, events []domain.Event, handoffs []store.Han
 // fitBoard is the template define over data in at most room characters. The
 // items give way one by one and are counted: the oldest work or the newest
 // handoff, whichever list is the longer, and the caveats only after both. With
-// every item gone the counts stay, however small room is.
+// every item gone and still no room for the headings, one line counts it all,
+// however small room is.
 func fitBoard(define string, data boardData, room int) (string, error) {
 	tmpl, err := template.New("session").Parse(boardTemplate + `{{template "` + define + `" .}}`)
 	if err != nil {
@@ -775,9 +776,31 @@ func fitBoard(define string, data boardData, room int) (string, error) {
 			data.Caveats = data.Caveats[:len(data.Caveats)-1]
 			data.MoreCaveats++
 		default:
-			return out, nil
+			return notShown(data), nil
 		}
 	}
+}
+
+// notShown is the least a board takes: every count in one line, the idle works
+// among the active ones, "" with nothing to count.
+func notShown(d boardData) string {
+	var counts []string
+	for _, c := range []struct {
+		n             int
+		noun, command string
+	}{
+		{d.MoreCaveats, "caveat(s)", "cerne caveat list"},
+		{d.MoreWorks + d.IdleWorks, "active work(s)", "cerne work list"},
+		{d.MoreHandoffs, "handoff(s)", "cerne handoff list"},
+	} {
+		if c.n > 0 {
+			counts = append(counts, fmt.Sprintf("%d %s (%s)", c.n, c.noun, c.command))
+		}
+	}
+	if len(counts) == 0 {
+		return ""
+	}
+	return "Not shown: " + strings.Join(counts, " · ") + "\n"
 }
 
 // copyWiki projects every compiled page under content/wiki/ into .docs/wiki/
