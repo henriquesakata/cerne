@@ -211,7 +211,7 @@ type SpecReviewRound struct {
 type SpecReviewResult struct {
 	File     string
 	Approved bool
-	Missing  []string
+	Missing  []ApproveImpediment
 	Cascade  []string
 }
 

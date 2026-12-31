@@ -321,8 +321,11 @@ export type DocWrite = {
 
 // Impedimento ao approve (F-0308): duro = o núcleo recusa em qualquer
 // superfície; não duro = só o CLI recusa (--force atravessa).
+// O que só a revisão da spec cobra para aprovar (F-0810).
+export type MissingCode = 'on-hold' | 'agent-origin' | 'many-requests' | 'verdicts-disagree' | 'changes-requested' | 'untagged' | 'capability-missing'
+
 export type ApproveImpediment = {
-  code: 'spec-missing' | 'bar-missing' | 'bar-malformed' | 'judge-question-missing' | 'judge-question-misplaced' | 'open-clarification' | 'level-missing' | 'spec-unreviewed'
+  code: 'spec-missing' | 'bar-missing' | 'bar-malformed' | 'judge-question-missing' | 'judge-question-misplaced' | 'open-clarification' | 'level-missing' | 'spec-unreviewed' | MissingCode
   message: string
   hard: boolean
 }
@@ -3343,7 +3346,7 @@ export async function putAcceptMode(id: string, mode: 'human' | 'auto' | 'gate')
 
 // HoldOutcome (F-0810) is what a hold or a release did: approved by the spec
 // review, or what still keeps it from that.
-export type HoldOutcome = { approved: boolean; missing?: string[] }
+export type HoldOutcome = { approved: boolean; missing?: ApproveImpediment[] }
 
 // putHold puts a candidate on hold or releases it.
 export async function putHold(id: string, on: boolean): Promise<HoldOutcome> {

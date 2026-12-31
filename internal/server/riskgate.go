@@ -97,9 +97,9 @@ func handleHold(w http.ResponseWriter, r *http.Request, repoDir, projDir, id str
 }
 
 type holdResponse struct {
-	Feature  store.Feature `json:"feature"`
-	Approved bool          `json:"approved"`
-	Missing  []string      `json:"missing,omitempty"`
+	Feature  store.Feature           `json:"feature"`
+	Approved bool                    `json:"approved"`
+	Missing  []app.ApproveImpediment `json:"missing,omitempty"`
 }
 
 // handleRiskGate serves what the risk gate learned: the calibration, the

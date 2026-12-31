@@ -194,28 +194,51 @@ func cannotReview(id string) string {
 	return "; if you cannot start another agent, ask a person to run 'cerne feature approve " + id + "' — never review your own spec"
 }
 
+// The codes of what only the spec review asks, next to the impediments of
+// approve --check: the screens word a condition by its code.
+const (
+	missOnHold           = "on-hold"
+	missAgentOrigin      = "agent-origin"
+	missManyRequests     = "many-requests"
+	missVerdictsDisagree = "verdicts-disagree"
+	missChangesRequested = "changes-requested"
+)
+
 // Missing lists every condition card id lacks for the review to approve it.
-func (s ReviewState) Missing(id string) []string {
-	var out []string
+func (s ReviewState) Missing(id string) []ApproveImpediment {
+	var out []ApproveImpediment
+	add := func(code, message string) { out = append(out, ApproveImpediment{Code: code, Message: message}) }
 	if s.HeldBy != "" {
-		out = append(out, holdLine(id, s.HeldBy, s.Hold))
+		add(missOnHold, holdLine(id, s.HeldBy, s.Hold))
 	}
 	if s.Agent {
-		out = append(out, "its origin is not human: a person approves it")
+		add(missAgentOrigin, "its origin is not human: a person approves it")
 	}
 	if s.Requests >= maxChangeRounds {
-		out = append(out, fmt.Sprintf("%d rounds asked for changes since its last approval: a person approves it", s.Requests))
+		add(missManyRequests, fmt.Sprintf("%d rounds asked for changes since its last approval: a person approves it", s.Requests))
 	}
-	for _, im := range s.Imps {
-		out = append(out, im.Code+": "+im.Message)
-	}
+	out = append(out, s.Imps...)
 	switch {
 	case s.Approve && s.Request:
-		out = append(out, "one round on this text asked for changes and another approved it: a person approves it")
+		add(missVerdictsDisagree, "one round on this text asked for changes and another approved it: a person approves it")
 	case s.Request:
-		out = append(out, "a round on the current text asks for changes: fix the spec and run the critic again")
+		add(missChangesRequested, "a round on the current text asks for changes: fix the spec and run the critic again")
 	case !s.Latest:
-		out = append(out, noRound(id)+cannotReview(id))
+		add(ImpedimentSpecUnreviewed, noRound(id)+cannotReview(id))
+	}
+	return out
+}
+
+// MissingLines are the conditions as the terminal prints them: an impediment of
+// approve --check with its code, what only the review asks as a sentence.
+func MissingLines(missing []ApproveImpediment) []string {
+	out := make([]string, len(missing))
+	for i, im := range missing {
+		switch out[i] = im.Message; im.Code {
+		case missOnHold, missAgentOrigin, missManyRequests, missVerdictsDisagree, missChangesRequested, ImpedimentSpecUnreviewed:
+		default:
+			out[i] = im.Code + ": " + im.Message
+		}
 	}
 	return out
 }
@@ -254,7 +277,7 @@ func checkAgentApproval(repoDir, projDir string, f store.Feature) error {
 		if err != nil {
 			return err
 		}
-		missing = s.Missing(f.ID)
+		missing = MissingLines(s.Missing(f.ID))
 	default:
 		by, state, err := heldBy(repoDir, gate, f)
 		if err != nil {
@@ -342,7 +365,7 @@ func cardExists(repoDir, id string) bool {
 
 // stillMissing is what a write that did not approve card f reports; nil where
 // the review does not decide it.
-func stillMissing(repoDir, projDir string, f store.Feature) ([]string, error) {
+func stillMissing(repoDir, projDir string, f store.Feature) ([]ApproveImpediment, error) {
 	if projectGates(projDir).ApproveGate() != project.GateReview || !reviewKind(f.ID) || !awaitsApproval(repoDir, f) {
 		return nil, nil
 	}
@@ -355,7 +378,7 @@ func stillMissing(repoDir, projDir string, f store.Feature) ([]string, error) {
 type HoldResult struct {
 	Feature  store.Feature
 	Approved bool
-	Missing  []string
+	Missing  []ApproveImpediment
 	Cascade  []string
 }
 

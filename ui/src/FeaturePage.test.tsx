@@ -2569,8 +2569,10 @@ describe('FeaturePage hold button (F-0810)', () => {
     payload = detail('candidate')
     vi.mocked(putHold).mockRejectedValueOnce(new Error('hold refused: no'))
     render(<FeaturePage id="F-0221" />)
-    fireEvent.click(await screen.findByRole('button', { name: 'Pôr em espera F-0221' }))
-    expect(await screen.findByText('hold refused: no')).toHaveAttribute('role', 'alert')
+    // Mora no painel Ações, com as outras escolhas sobre o candidato.
+    const panel = (await screen.findByRole('heading', { name: 'Ações' })).closest('section') as HTMLElement
+    fireEvent.click(within(panel).getByRole('button', { name: 'Pôr em espera F-0221' }))
+    expect(await within(panel).findByText('hold refused: no')).toHaveAttribute('role', 'alert')
     expect(putHold).toHaveBeenCalledWith('F-0221', true)
   })
 

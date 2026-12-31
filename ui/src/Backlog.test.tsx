@@ -841,11 +841,15 @@ describe('Backlog — botão de espera (F-0810)', () => {
 
   it('diz o que falta quando libera sem aprovar', async () => {
     payload = { ...state([feature('F-0001')]), on_hold: { 'F-0001': 'marked' } }
-    putHold.mockResolvedValue({ approved: false, missing: ['its origin is not human: a person approves it'] })
+    putHold.mockResolvedValue({ approved: false, missing: [{ code: 'spec-unreviewed', message: 'no spec review round on the current text', hard: false }, { code: 'agent-origin', message: 'its origin is not human', hard: false }] })
     render(<Backlog />)
     fireEvent.click(await screen.findByRole('button', { name: 'Liberar F-0001' }))
     await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('F-0001 liberado, mas ainda não aprovado. Falta:'))
-    expect(within(screen.getByRole('status')).getByRole('listitem')).toHaveTextContent('its origin is not human: a person approves it')
+    // Na língua da tela, e não o texto que o servidor escreve para o agente.
+    expect(within(screen.getByRole('status')).getAllByRole('listitem').map((li) => li.textContent)).toEqual([
+      'Spec sem rodada de revisão: rode um crítico e grave com cerne spec review',
+      'A ideia foi de um agente: uma pessoa aprova',
+    ])
   })
 
   it('mostra a recusa do servidor', async () => {

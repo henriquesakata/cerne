@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { putHold, type HoldState } from './api'
+import { putHold, type ApproveImpediment, type HoldState } from './api'
 import { useT } from './i18n'
 
 // HoldBadge (F-0810) says why a candidate waits. The two states read
@@ -20,7 +20,7 @@ export function HoldBadge({ state }: { state: HoldState | undefined }) {
 export function useHold(reload: () => void) {
   const { t } = useT()
   const [busy, setBusy] = useState(false)
-  const [done, setDone] = useState<{ text: string; missing: string[] } | null>(null)
+  const [done, setDone] = useState<{ text: string; missing: ApproveImpediment[] } | null>(null)
   const [error, setError] = useState<string | null>(null)
   const status = useRef<HTMLDivElement>(null)
 
@@ -46,7 +46,7 @@ export function useHold(reload: () => void) {
   }
 
   // Only a candidate feature, epic or bug is held; a task follows its parent.
-  const button = (id: string, waiting: HoldState | undefined, className: string) => {
+  const button = (id: string, waiting: HoldState | undefined, className?: string) => {
     if (id.startsWith('T-')) return null
     const label = waiting ? t.hold.release : t.hold.hold
     return (
@@ -66,7 +66,7 @@ export function useHold(reload: () => void) {
             {done.missing.length > 0 && (
               <ul>
                 {done.missing.map((m) => (
-                  <li key={m}>{m}</li>
+                  <li key={m.code + m.message}>{t.feature.impediment(m.code, m.message)}</li>
                 ))}
               </ul>
             )}

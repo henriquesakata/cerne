@@ -1,4 +1,4 @@
-import { Fragment, Suspense, lazy, useEffect, useState, type MouseEvent } from 'react'
+import { Fragment, Suspense, lazy, useEffect, useState, type MouseEvent, type ReactNode } from 'react'
 import Markdown, { BaseRefsContext } from './Markdown'
 import { lineDiff } from './lineDiff'
 import ApprovalDiff from './ApprovalDiff'
@@ -388,9 +388,6 @@ function FeatureView({ id }: { id: string }) {
             <PlannedMark works={detail.active_work ?? []} detailed />
           )}
         </p>
-        {/* F-0810: hold and release, on a candidate; the notice outlives the button. */}
-        {f.state === 'candidate' && !f.id.startsWith('T-') && <p className="feature-note">{holding.button(f.id, detail.on_hold, 'title-edit-btn')}</p>}
-        {holding.notice}
         {/* What the risk gate measured to accept it (F-0516), in the open. */}
         {f.accepted_via === 'risk' && f.accepted_risk && <p className="feature-note feature-accepted-risk">{t.feature.acceptedRisk(f.accepted_risk)}</p>}
         {/* Why the risk gate held the card (F-0521): the lines complete printed. */}
@@ -525,6 +522,8 @@ function FeatureView({ id }: { id: string }) {
               readiness={detail.approve_readiness}
               notice={notice}
               warnings={warnings}
+              hold={f.state === 'candidate' && holding.button(f.id, detail.on_hold)}
+              holdNotice={holding.notice}
               onRefresh={load}
               onDone={(r: TransitionResult) => {
                 // F-0318: approve numa aprovada diz o que fez — "Aprovada →
@@ -1313,6 +1312,8 @@ function ActionsPanel({
   readiness = [],
   notice = null,
   warnings = [],
+  hold,
+  holdNotice,
   onDone,
   onRefresh,
 }: {
@@ -1323,6 +1324,8 @@ function ActionsPanel({
   readiness?: ApproveImpediment[]
   notice?: string | null
   warnings?: string[]
+  hold?: ReactNode // F-0810: the hold button, on a candidate; its notice outlives it
+  holdNotice?: ReactNode
   onDone: (r: TransitionResult) => void
   onRefresh: () => void
 }) {
@@ -1461,6 +1464,7 @@ function ActionsPanel({
                 : t.feature.actionLabels[a.action]}
           </button>
         ))}
+        {hold}
       </div>
       {spec && spec.form === 'confirm' && (
         <div className="action-form">
@@ -1559,6 +1563,7 @@ function ActionsPanel({
         <p className="form-error">{formError}</p>
       )}
       {status}
+      {holdNotice}
     </section>
   )
 }

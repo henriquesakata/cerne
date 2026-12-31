@@ -102,7 +102,7 @@ func childWaits(repoDir, projDir string, c store.Feature, gauntletOn, byReview b
 		if err != nil {
 			return "", err
 		}
-		return strings.Join(s.Missing(c.ID), "; "), nil
+		return strings.Join(MissingLines(s.Missing(c.ID)), "; "), nil
 	case byReview && domain.IsBugID(c.ID):
 		return "a person approves it: 'cerne feature approve " + c.ID + "'", nil
 	}

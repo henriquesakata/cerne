@@ -57,7 +57,7 @@ func runSetHold(cmd *cobra.Command, dir, id, hold, quote string) error {
 
 // printReviewOutcome says what a round or a release did to the approval: the
 // next step of an approved card, or every condition it still lacks.
-func printReviewOutcome(w io.Writer, ctx projCtx, id string, approved bool, missing, cascade []string) {
+func printReviewOutcome(w io.Writer, ctx projCtx, id string, approved bool, missing []app.ApproveImpediment, cascade []string) {
 	if approved {
 		fmt.Fprintf(w, "%s approved by the spec review.\n", id)
 		for _, line := range cascade {
@@ -74,7 +74,7 @@ func printReviewOutcome(w io.Writer, ctx projCtx, id string, approved bool, miss
 	if len(missing) == 0 {
 		return
 	}
-	fmt.Fprintf(w, "%s stays in candidate — missing:\n  - %s\n", id, strings.Join(missing, "\n  - "))
+	fmt.Fprintf(w, "%s stays in candidate — missing:\n  - %s\n", id, strings.Join(app.MissingLines(missing), "\n  - "))
 }
 
 // reviewSpeaks reports a card whose ending line is its next step: one the spec

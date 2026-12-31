@@ -601,7 +601,10 @@ h2 {
 
 .backlog-card-actions { display: flex; flex-wrap: wrap; gap: 0.3rem; }
 .backlog-card-refine[aria-disabled="true"],
-.feature .title-edit-btn[aria-disabled="true"] { opacity: 0.6; cursor: default; }
+.action-buttons button[aria-disabled="true"] { opacity: 0.6; cursor: default; }
+/* The hold notice says what is still missing in a list, above the cards. */
+.actions-status .notice ul { margin: 0.25rem 0 0; padding-left: 1.1rem; }
+.backlog-list-col > .actions-status .notice { display: block; margin: 0 0 0.7rem; }
 .backlog-card-refine:hover { background: var(--surface-2); color: var(--fg); }
 .backlog-card-refine:focus-visible { outline: 2px solid var(--fg); outline-offset: 1px; }
 

@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/henriquesakata/cerne/internal/domain"
@@ -39,17 +40,22 @@ func TestHoldStateAndRoute(t *testing.T) {
 	if board, page := onHold(); board != "unsaid" || page != "unsaid" {
 		t.Fatalf("a candidate that says nothing: state %q, detail %q; want unsaid", board, page)
 	}
-	put := func(id, body string, want int) {
+	put := func(id, body string, want int) string {
 		t.Helper()
-		if rec := doJSON(t, h, http.MethodPut, "/api/features/"+id+"/hold", body, &map[string]any{}); rec.Code != want {
+		rec := doJSON(t, h, http.MethodPut, "/api/features/"+id+"/hold", body, &map[string]any{})
+		if rec.Code != want {
 			t.Fatalf("PUT %s %s: status %d, want %d: %s", id, body, rec.Code, want, rec.Body.String())
 		}
+		return rec.Body.String()
 	}
 	put("F-0001", `{"on":true}`, http.StatusOK)
 	if board, page := onHold(); board != "marked" || page != "marked" {
 		t.Fatalf("held: state %q, detail %q; want marked", board, page)
 	}
-	put("F-0001", `{"on":false}`, http.StatusOK)
+	// The screen words what is missing by its code.
+	if out := put("F-0001", `{"on":false}`, http.StatusOK); !strings.Contains(out, `"code":"spec-unreviewed"`) {
+		t.Fatalf("the release names no code: %s", out)
+	}
 	if board, page := onHold(); board != "" || page != "" {
 		t.Fatalf("released: state %q, detail %q; want nothing", board, page)
 	}
