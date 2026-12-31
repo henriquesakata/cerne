@@ -8,6 +8,7 @@ import (
 
 	"github.com/henriquesakata/cerne/internal/domain"
 	"github.com/henriquesakata/cerne/internal/dupmatch"
+	"github.com/henriquesakata/cerne/internal/lint"
 	"github.com/henriquesakata/cerne/internal/store"
 )
 
@@ -334,7 +335,7 @@ func dreamConflictEdit(repoDir, projDir string, winner, loser store.DreamSide) s
 func dreamDecisionRecord(repoDir, id, text string, rename func(string) string) []string {
 	first, rest, _ := strings.Cut(strings.TrimSpace(text), "\n")
 	title, ok := strings.CutPrefix(strings.TrimSpace(first), "# ")
-	if decides, _ := decisionSection(rest); !ok || decides == "" {
+	if decides, _ := lint.DecisionSection(rest); !ok || decides == "" {
 		return nil
 	}
 	record := "cerne decision new"

@@ -51,20 +51,20 @@ func notifyFixture(t *testing.T, tag string, notify bool) (projDir string, hits 
 // hears nothing.
 func TestUpdateNoticeOncePerVersion(t *testing.T) {
 	projDir, hits, _ := notifyFixture(t, "v1.1.0", true)
-	got := updateNotice(projDir)
+	got, _ := updateNotice(projDir)
 	for _, want := range []string{"v1.1.0", "v1.0.0", "ask the human to run `cerne update`"} {
 		if !strings.Contains(got, want) {
 			t.Fatalf("notice = %q, missing %q", got, want)
 		}
 	}
-	if again := updateNotice(projDir); again != "" {
+	if again, _ := updateNotice(projDir); again != "" {
 		t.Fatalf("second session got %q, want nothing", again)
 	}
 	if *hits != 1 {
 		t.Fatalf("release queries = %d, want 1 (cached for a day)", *hits)
 	}
 	version.Version = "v1.1.0"
-	if n := updateNotice(projDir); n != "" {
+	if n, _ := updateNotice(projDir); n != "" {
 		t.Fatalf("up to date got %q", n)
 	}
 }
@@ -100,7 +100,7 @@ func TestUpdateNoticeStaysQuiet(t *testing.T) {
 			if c.env != "" {
 				t.Setenv(c.env, "1")
 			}
-			got := updateNotice(projDir)
+			got, _ := updateNotice(projDir)
 			if (got != "") != c.want {
 				t.Fatalf("notice = %q, want a line: %v", got, c.want)
 			}
@@ -126,7 +126,7 @@ func TestUpdateNoticeWritesNothingInTheProject(t *testing.T) {
 		return b.String()
 	}
 	before := snap()
-	if updateNotice(projDir) == "" {
+	if n, _ := updateNotice(projDir); n == "" {
 		t.Fatal("no notice")
 	}
 	if snap() != before {
