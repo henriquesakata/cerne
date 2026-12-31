@@ -19,6 +19,18 @@ type NotesHistory struct {
 	// AnswersSince is the Monday of the project's first card answer, "" with
 	// none: what is before it is not "no answer".
 	AnswersSince string `json:"answers_since"`
+	// TopHelped and TopNoise are the notes to look at, of the report's period
+	// (F-0817).
+	TopHelped []NoteRank `json:"top_helped"`
+	TopNoise  []NoteRank `json:"top_noise"`
+}
+
+// NoteRank is an active note and on how many cards it helped and was noise.
+type NoteRank struct {
+	ID     string `json:"id"`
+	Title  string `json:"title"`
+	Helped int    `json:"helped"`
+	Noise  int    `json:"noise"`
 }
 
 // NotesWeek is one week, from its Monday (UTC): the notes active at its end,
@@ -38,11 +50,14 @@ type NotesWeek struct {
 }
 
 // NotesAnswers is the cards whose standing answer about their notes (F-0710)
-// is of the week, and in how many some note helped or was noise.
+// is of the week, in how many some note helped or was noise, and how many notes
+// did each, a note once a card (F-0817).
 type NotesAnswers struct {
-	Cards  int `json:"cards"`
-	Helped int `json:"helped"`
-	Noise  int `json:"noise"`
+	Cards       int `json:"cards"`
+	Helped      int `json:"helped"`
+	Noise       int `json:"noise"`
+	HelpedNotes int `json:"helped_notes"`
+	NoiseNotes  int `json:"noise_notes"`
 }
 
 // NotesMark is one of them. Accepted is all the pass had accepted on its own
@@ -157,17 +172,81 @@ func weekAnswers(events []domain.Event) (map[time.Time]*NotesAnswers, string) {
 			weeks[week] = w
 		}
 		w.Cards++
-		if slices.ContainsFunc(a.helped, localNote) {
-			w.Helped++
-		}
-		if slices.ContainsFunc(a.noise, localNote) {
-			w.Noise++
-		}
+		helped, noise := len(localOnce(a.helped)), len(localOnce(a.noise))
+		w.HelpedNotes += helped
+		w.NoiseNotes += noise
+		w.Helped += min(helped, 1)
+		w.Noise += min(noise, 1)
 	}
 	if first.IsZero() {
 		return weeks, ""
 	}
 	return weeks, monday(first).Format(time.DateOnly)
+}
+
+// localOnce is the project's own notes of one side of an answer, each once.
+func localOnce(ids []string) []string {
+	ids = slices.Clone(ids)
+	slices.Sort(ids)
+	return slices.DeleteFunc(slices.Compact(ids), func(id string) bool { return !localNote(id) })
+}
+
+const (
+	noteRankTop   = 5 // notes in each list
+	noteRankCards = 2 // cards a note needs to be in one
+)
+
+// rankNotes fills the two lists from the standing answers given in
+// [since, end): the active notes that helped on most cards, and those that were
+// noise on most and on more than they helped. A card that said both counts on
+// both sides, so countCards, where helped wins, does not serve.
+func (h *NotesHistory) rankNotes(events []domain.Event, notes []store.Note, since, end time.Time) {
+	counts := map[string]NoteRank{}
+	for _, a := range cardAnswers(events) {
+		if a.at.Before(since) || !a.at.Before(end) {
+			continue
+		}
+		for _, id := range localOnce(a.helped) {
+			c := counts[id]
+			c.Helped++
+			counts[id] = c
+		}
+		for _, id := range localOnce(a.noise) {
+			c := counts[id]
+			c.Noise++
+			counts[id] = c
+		}
+	}
+	var active []NoteRank
+	for _, n := range notes {
+		if c, ok := counts[n.ID]; ok && n.State == domain.NoteActive {
+			c.ID, c.Title = n.ID, n.Title
+			active = append(active, c)
+		}
+	}
+	h.TopHelped = rankTop(active,
+		func(r NoteRank) bool { return r.Helped >= noteRankCards },
+		func(r NoteRank) (int, int) { return r.Helped, r.Noise })
+	h.TopNoise = rankTop(active,
+		func(r NoteRank) bool { return r.Noise >= noteRankCards && r.Noise > r.Helped },
+		func(r NoteRank) (int, int) { return r.Noise, r.Helped })
+}
+
+// rankTop is the noteRankTop notes of a list, by its count; a tie goes to the
+// one with the smaller opposite count, then by id.
+func rankTop(all []NoteRank, in func(NoteRank) bool, sides func(NoteRank) (count, opposite int)) []NoteRank {
+	out := []NoteRank{}
+	for _, r := range all {
+		if in(r) {
+			out = append(out, r)
+		}
+	}
+	slices.SortFunc(out, func(a, b NoteRank) int {
+		countA, oppositeA := sides(a)
+		countB, oppositeB := sides(b)
+		return cmp.Or(cmp.Compare(countB, countA), cmp.Compare(oppositeA, oppositeB), strings.Compare(a.ID, b.ID))
+	})
+	return out[:min(len(out), noteRankTop)]
 }
 
 // noteText is a note's text as dreamNoteText composes it, its errata apart so

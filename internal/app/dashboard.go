@@ -229,7 +229,8 @@ func Dashboard(repoDir, projDir string, now time.Time, days int) (DashboardRepor
 		notes, err = store.LoadAllNotes(repoDir)
 	}
 	if err == nil {
-		if h, err := notesHistory(repoDir, events, notes, today, days); err == nil {
+		if h, err := notesHistory(repoDir, events, notes, today, days); err == nil && h != nil {
+			h.rankNotes(events, notes, since, end)
 			rep.NotesHistory = h
 		}
 	}
