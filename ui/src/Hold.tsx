@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { putHold, type ApproveImpediment, type HoldFields, type HoldMark, type HoldState } from './api'
 import { useT } from './i18n'
+import { localDay } from './PlannedMark'
 
 // HoldBadge (F-0810) says why a candidate waits. The two states read
 // differently: the words carry it, not the colour.
@@ -104,7 +105,7 @@ export function HoldControl({
   const form = useRef<HTMLFormElement>(null)
   const reason = useRef<HTMLTextAreaElement>(null)
   const until = useRef<HTMLInputElement>(null)
-  const [badDate, setBadDate] = useState(false)
+  const [badDate, setBadDate] = useState<'incomplete' | 'past' | null>(null)
 
   // A released card starts its next mark from nothing. Only the change resets:
   // an effect still pending from the mount would erase what was just typed
@@ -117,8 +118,11 @@ export function HoldControl({
 
   const submit = (e: FormEvent) => {
     e.preventDefault()
-    // A half-typed date reads as '', which would clear the stored one.
-    const bad = until.current!.validity.badInput
+    // A half-typed date reads as '', which would clear the stored one. A stored
+    // date that passed and did not change is fine.
+    const { value, defaultValue, validity } = until.current!
+    const past = value !== '' && value !== defaultValue && value < localDay()
+    const bad = validity.badInput ? 'incomplete' : past ? 'past' : null
     setBadDate(bad)
     if (bad) return
     const fields: HoldFields = {}
@@ -140,7 +144,7 @@ export function HoldControl({
       </label>
       {badDate && (
         <p role="alert" className="form-error">
-          {t.wait.badDate}
+          {t.wait.badDate[badDate]}
         </p>
       )}
       <div className="action-buttons">

@@ -134,6 +134,11 @@ export function WaitNote({
         ))}
         {handoff && (
           <>
+            {handoff.next && (
+              <p>
+                {t.kanban.plannedNext}: {handoff.next}
+              </p>
+            )}
             <p>
               {t.kanban.plannedHandoff}{' '}
               <a href={`#/handoffs/${handoff.id}`}>
@@ -146,11 +151,6 @@ export function WaitNote({
               )}
               {t.kanban.plannedHandoffAge(handoff.at)}, {t.kanban.plannedHandoffNobody}
             </p>
-            {handoff.next && (
-              <p>
-                {t.kanban.plannedNext}: {handoff.next}
-              </p>
-            )}
           </>
         )}
       </div>
@@ -159,7 +159,7 @@ export function WaitNote({
 }
 
 // localDay is today on the reader's calendar as YYYY-MM-DD, never UTC's.
-function localDay(): string {
+export function localDay(): string {
   const d = new Date()
   const two = (n: number) => String(n).padStart(2, '0')
   return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`
@@ -182,13 +182,15 @@ function useWaitLines(mark: HoldMark | undefined, handoff: CardHandoff | undefin
                   (overdue ? ` · ${t.wait.passed}` : ''),
               ]
             : []),
-          `${t.wait.setBy(mark.by, mark.at)} · ${t.wait.whose[mark.for]}`,
+          // A person's shell signs "local", which names nobody.
+          t.wait.setBy(mark.by === 'local' ? t.wait.person : mark.by, mark.for === 'person' && mark.by.startsWith('agent'), mark.at),
         ]
       : [],
     handoff: handoff
       ? [
-          `${t.kanban.plannedHandoff} ${handoff.id} ${t.kanban.plannedHandoffAge(handoff.at)}, ${t.kanban.plannedHandoffNobody}`,
+          // What it waits for comes first; who can take it, after.
           ...(handoff.next ? [`${t.kanban.plannedNext}: ${handoff.next}`] : []),
+          `${t.kanban.plannedHandoff} ${handoff.id} ${t.kanban.plannedHandoffAge(handoff.at)}, ${t.kanban.plannedHandoffNobody}`,
         ]
       : [],
   }

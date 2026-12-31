@@ -2321,8 +2321,8 @@ describe('FeaturePage: a espera por extenso (F-0811)', () => {
   const at = new Date(Date.now() - 3 * 3600_000).toISOString()
 
   it.each([
-    ['pt-BR', ['Em espera: esperar o piloto', 'data alvo 01/01/2000 · a data passou', 'posta por henrique há 3 horas', 'espera de uma pessoa']],
-    ['en', ['On hold: esperar o piloto', 'target date 1/1/00 · the date has passed', 'set by henrique 3 hours ago', "a person's wait"]],
+    ['pt-BR', ['Em espera: esperar o piloto', 'data alvo 01/01/2000 · a data passou', 'posta por henrique · há 3 horas']],
+    ['en', ['On hold: esperar o piloto', 'target date 1/1/00 · the date has passed', 'set by henrique · 3 hours ago']],
   ] as const)('escreve a marca (%s), sem o selo repetido', async (lang, wants) => {
     localStorage.setItem('cerne-lang', lang)
     localStorage.setItem(DATE_LOCALE_KEY, lang === 'en' ? 'en-US' : lang)
@@ -2690,17 +2690,27 @@ describe('FeaturePage: motivo e data da espera (F-0811)', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('data incompleta')
   })
 
-  it('mostra a recusa junto do controle e o texto digitado fica', async () => {
+  it('uma data nova já passada é recusada no idioma da tela, e o texto digitado fica', async () => {
     await open(detail('approved'))
-    vi.mocked(putHold).mockRejectedValueOnce(new Error('hold refused: the date is past'))
     fireEvent.change(reason(), { target: { value: 'meu texto' } })
     fireEvent.change(until(), { target: { value: '2000-01-01' } })
     fireEvent.click(screen.getByRole('button', { name: 'Pôr em espera F-0221' }))
+    expect(putHold).not.toHaveBeenCalled()
+    expect(screen.getByRole('alert')).toHaveTextContent('A data já passou: escolha hoje ou um dia depois.')
+    expect(reason()).toHaveValue('meu texto')
+  })
+
+  it('mostra a recusa junto do controle e o texto digitado fica', async () => {
+    await open(detail('approved'))
+    vi.mocked(putHold).mockRejectedValueOnce(new Error('hold refused: no'))
+    fireEvent.change(reason(), { target: { value: 'meu texto' } })
+    fireEvent.change(until(), { target: { value: '2999-01-01' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Pôr em espera F-0221' }))
     const alert = await screen.findByRole('alert')
-    expect(alert).toHaveTextContent('hold refused: the date is past')
+    expect(alert).toHaveTextContent('hold refused: no')
     expect(reason().closest('section')).toContainElement(alert)
     expect(reason()).toHaveValue('meu texto')
-    expect(until()).toHaveValue('2000-01-01')
+    expect(until()).toHaveValue('2999-01-01')
   })
 
   it('libera o card marcado e esvazia os campos', async () => {

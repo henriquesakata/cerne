@@ -84,7 +84,7 @@ describe('Kanban: clock of a marked card', () => {
       // false: the handler called preventDefault, the link does not navigate.
       expect(fireEvent.click(clock)).toBe(false)
       expect(tipOf('F-0001')).toHaveClass('planned-tip-open')
-      for (const want of ['esperar o fim do piloto', 'data alvo 04/03/2999', 'henrique', 'há 3 horas', 'espera de uma pessoa']) {
+      for (const want of ['esperar o fim do piloto', 'data alvo 04/03/2999', 'posta por henrique · há 3 horas']) {
         expect(tipOf('F-0001')).toHaveTextContent(want)
         expect(cardOf('F-0001')).toHaveAccessibleName(expect.stringContaining(want))
         expect(clock.getAttribute('title')).toContain(want)
@@ -97,12 +97,23 @@ describe('Kanban: clock of a marked card', () => {
     },
   )
 
-  it('says nobody wrote a reason, in English, with an agent wait', async () => {
-    show(state([feature('F-0001')], { hold_marks: { 'F-0001': mark({ reason: undefined, for: 'agent' }) } }), 'en')
+  // F-0811 crit. 5, 6: a person's shell signs "local", which names nobody; an
+  // agent that marked with the person's words says so.
+  it.each([
+    [{ by: 'local' }, 'pt-BR', 'posta por uma pessoa · há 3 horas'],
+    [{ by: 'agent:m-1' }, 'pt-BR', 'posta por agent:m-1 a pedido de uma pessoa · há 3 horas'],
+    [{ by: 'agent:m-1', for: 'agent' }, 'pt-BR', 'posta por agent:m-1 · há 3 horas'],
+    [{ by: 'agent:m-1' }, 'en', 'set by agent:m-1 because a person asked · 3 hours ago'],
+  ] as const)('says who put the mark: %o in %s', async (who, lang, want) => {
+    show(state([feature('F-0001')], { hold_marks: { 'F-0001': mark({ ...who }) } }), lang)
     await clockOf('F-0001')
-    for (const want of ['On hold: nobody wrote a reason', 'set by henrique 3 hours ago', "an agent's wait"]) {
-      expect(tipOf('F-0001')).toHaveTextContent(want)
-    }
+    expect(tipOf('F-0001')).toHaveTextContent(want)
+  })
+
+  it('says nobody wrote a reason, in English', async () => {
+    show(state([feature('F-0001')], { hold_marks: { 'F-0001': mark({ reason: undefined }) } }), 'en')
+    await clockOf('F-0001')
+    expect(tipOf('F-0001')).toHaveTextContent('On hold: nobody wrote a reason')
   })
 
   it('takes the place of the marked badge; an unsaid card keeps its badge and has no clock', async () => {

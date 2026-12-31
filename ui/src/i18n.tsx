@@ -1609,12 +1609,16 @@ const ptBR = {
     noReason: 'ninguém escreveu um motivo',
     until: (date: string) => `data alvo ${date}`,
     passed: 'a data passou',
-    setBy: (by: string, at: string) => `posta por ${by} ${ageLabel(signalMinutes(at), 'pt-BR', 'agora')}`,
-    whose: { person: 'espera de uma pessoa', agent: 'espera de um agente' },
+    person: 'uma pessoa',
+    setBy: (who: string, asked: boolean, at: string) =>
+      `posta por ${who}${asked ? ' a pedido de uma pessoa' : ''} · ${ageLabel(signalMinutes(at), 'pt-BR', 'agora')}`,
     reasonField: 'Motivo da espera',
     untilField: 'Data alvo (opcional)',
     save: 'Salvar espera',
-    badDate: 'A data incompleta não foi gravada: complete a data ou apague-a.',
+    badDate: {
+      incomplete: 'A data incompleta não foi gravada: complete a data ou apague-a.',
+      past: 'A data já passou: escolha hoje ou um dia depois.',
+    },
   },
   kanban: {
     loadError: (e: string) => `Erro ao carregar o estado: ${e}`,
@@ -5147,12 +5151,16 @@ const en: Messages = {
     noReason: 'nobody wrote a reason',
     until: (date: string) => `target date ${date}`,
     passed: 'the date has passed',
-    setBy: (by: string, at: string) => `set by ${by} ${ageLabel(signalMinutes(at), 'en', 'now')}`,
-    whose: { person: "a person's wait", agent: "an agent's wait" },
+    person: 'a person',
+    setBy: (who: string, asked: boolean, at: string) =>
+      `set by ${who}${asked ? ' because a person asked' : ''} · ${ageLabel(signalMinutes(at), 'en', 'now')}`,
     reasonField: 'Waiting reason',
     untilField: 'Target date (optional)',
     save: 'Save wait',
-    badDate: 'The incomplete date was not saved: finish it or clear it.',
+    badDate: {
+      incomplete: 'The incomplete date was not saved: finish it or clear it.',
+      past: 'That date has passed: pick today or a later day.',
+    },
   },
   kanban: {
     loadError: (e: string) => `Failed to load state: ${e}`,
