@@ -119,7 +119,7 @@ func langHead(l doclang.Lang) string {
 func langLine(l doclang.Lang) string {
 	d := func(t doclang.Term) string { return doclang.Display(t, l) }
 	return "- DOCS LANGUAGE: " + string(l) + " — write every document in it, with these forms only. Spec sections: " + strings.Join(doclang.Sections(doclang.Spec, l), " · ") +
-		" (result's: `cerne result draft <id>`). Bar line `" + d(doclang.BarLabel) + ":` (with `" + d(doclang.MethodLabel) + ":` and `" + d(doclang.ExitLabel) + ":`); evidence `" + d(doclang.Criterion) +
+		". plan.md is born with its own labels; `cerne result draft <id>` brings the result's. Bar line `" + d(doclang.BarLabel) + ":` (with `" + d(doclang.MethodLabel) + ":` and `" + d(doclang.ExitLabel) + ":`); evidence `" + d(doclang.Criterion) +
 		" N`; open question `" + doclang.AmbiguityMarker(l) + " …]`; " + doclang.ClarifyRule(l)
 }
 
