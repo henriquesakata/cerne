@@ -82,4 +82,15 @@ describe('SetAsideWrites', () => {
     view.rerender(<SetAsideWrites items={[]} onDone={done} />)
     expect(screen.getByText(/no network/)).toBeInTheDocument()
   })
+
+  it('offers only Discard for a request it cannot read', () => {
+    render(<SetAsideWrites items={[{ code: 'q-9', set_aside: 'unreadable: bad file' }]} onDone={() => {}} />)
+    expect(screen.queryByRole('button', { name: 'Tentar de novo' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Descartar' })).toBeInTheDocument()
+  })
+
+  it('names a kind it does not know as a request it cannot read, without breaking', () => {
+    render(<SetAsideWrites items={[{ code: 'q-8', kind: 'other' as QueuedWrite['kind'], set_aside: 'x' }]} onDone={() => {}} />)
+    expect(screen.getByText('Pedido que não abre')).toBeInTheDocument()
+  })
 })

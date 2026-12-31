@@ -257,6 +257,10 @@ func printHeldWrites(out io.Writer, held []app.QueuedRequest) bool {
 	}
 	fmt.Fprintf(out, "WRITE QUEUE (%d) — writes that are not in the backend ('cerne queue' shows their text)\n", len(held))
 	for _, r := range held {
+		if r.Aside != "" && r.Kind == "" { // unreadable: a retry always refuses it
+			fmt.Fprintf(out, "  %s  set aside, %s: %s\n    discard it: cerne queue drop %s\n", r.Code, r.What, r.Aside, r.Code)
+			continue
+		}
 		if r.Aside != "" {
 			fmt.Fprintf(out, "  %s  set aside, %s: %s\n    write it: cerne queue retry %s · or discard it: cerne queue drop %s\n", r.Code, r.What, r.Aside, r.Code, r.Code)
 			continue

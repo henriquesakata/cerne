@@ -334,6 +334,16 @@ func TestNextDoesNotAdviseDroppingAWaitingWrite(t *testing.T) {
 	}
 }
 
+// F-0806 crit. 11: a request that cannot be read offers only the drop, which
+// is all that can be done with it.
+func TestNextOffersOnlyTheDropForAnUnreadableRequest(t *testing.T) {
+	out := &bytes.Buffer{}
+	printHeldWrites(out, []app.QueuedRequest{{Code: "q-bad", What: "unknown request", Aside: "unreadable: bad file"}})
+	if !strings.Contains(out.String(), "cerne queue drop q-bad") || strings.Contains(out.String(), "retry") {
+		t.Fatalf("out = %q", out)
+	}
+}
+
 // F-0806 crit. 12: show marks a waiting entry as queued, and the end of the
 // turn does not ask for what waits; a set aside one is asked again.
 func TestQueuedEntryCountsAsWritten(t *testing.T) {

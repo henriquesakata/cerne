@@ -34,14 +34,16 @@ export default function SetAsideWrites({ items = [], onDone }: { items?: QueuedW
       )}
       <ul>
         {items.map((r) => {
-          const what = m.what[r.kind ?? 'unknown'](ids(r.targets))
+          const what = (m.what[r.kind ?? 'unknown'] ?? m.what.unknown)(ids(r.targets))
+          // One that cannot be read has no kind, and can only be discarded.
+          const actions = r.kind ? (['retry', 'drop'] as const) : (['drop'] as const)
           return (
             <li key={r.code}>
               <p id={`aside-${r.code}`} className="dash-set-aside-what">{what}</p>
               <p className="dash-set-aside-text">{r.kind === 'feedback' ? m.answer(ids(r.helped), ids(r.noise)) : r.text}</p>
               <p className="dash-set-aside-reason">{m.reason(r.set_aside ?? '')}</p>
               <div className="dash-set-aside-actions">
-                {(['retry', 'drop'] as const).map((action) => (
+                {actions.map((action) => (
                   <button
                     key={action}
                     type="button"
