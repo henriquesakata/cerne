@@ -94,8 +94,9 @@ func TestRejectedNotesOneHelpFrees(t *testing.T) {
 	wantRejectedNotes(t, repo)
 }
 
-// F-0815 crit. 5: the always note, the glossary note and what the card or its
+// The always note, the glossary note and what the card or its
 // epic links are offered as today.
+// F-0815 crit. 5
 func TestRejectedNotesKeepWhatIsAlwaysOffered(t *testing.T) {
 	_, repo := ctxCutFixture(t)
 	for id, n := range map[string]store.Note{

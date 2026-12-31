@@ -21,8 +21,10 @@ func rejectIn(t *testing.T, repo, notes string) {
 	}
 }
 
-// F-0815 crit. 4, 6: by file, component and the card's text, before each cap;
+// By file, component and the card's text, before each cap;
 // only the ones a file or a component would bring are named.
+// F-0815 crit. 4
+// F-0815 crit. 6
 func TestRejectedNotesLeaveThePackage(t *testing.T) {
 	c := newSimilarFixture(t)
 	f, err := store.LoadFeature(c.repo, "F-0100")
@@ -84,7 +86,8 @@ func TestRejectedNotesLeaveThePackage(t *testing.T) {
 	if len(pack.LeftOut) != 2 || pack.LeftOut[0].Why != RejectedWhy {
 		t.Errorf("left out = %+v", pack.LeftOut)
 	}
-	// F-0815 crit. 5: --all leaves nothing out.
+	// --all leaves nothing out.
+	// F-0815 crit. 5
 	_, all := c.ringD(PackCut{All: true})
 	for _, n := range []string{"N-0001", "N-0002", "N-0011", text[0]} {
 		if !slices.Contains(packIDs(all.Items), n) {
@@ -93,8 +96,10 @@ func TestRejectedNotesLeaveThePackage(t *testing.T) {
 	}
 }
 
-// F-0815 crit. 6, 8: a note today's groups reject keeps its line; one that is
+// A note today's groups reject keeps its line; one that is
 // also rejected is named once, in the rejected line.
+// F-0815 crit. 6
+// F-0815 crit. 8
 func TestRejectedNotesHaveTheirOwnLine(t *testing.T) {
 	_, repo := ctxCutFixture(t)
 	for _, id := range []string{"N-0001", "N-0002"} {

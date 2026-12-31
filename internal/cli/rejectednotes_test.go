@@ -30,8 +30,10 @@ func calledNoise(t *testing.T, repoDir string, notes ...string) {
 
 const rejectedLine = "Left out (two cards called it noise and none was helped): "
 
-// F-0815 crit. 4, 6: the binding index leaves the rejected note out before its
+// The binding index leaves the rejected note out before its
 // cap, and names it on its own line.
+// F-0815 crit. 4
+// F-0815 crit. 6
 func TestRejectedNoteOnTheBindingIndex(t *testing.T) {
 	noSession(t)
 	projDir, _, repoDir := setupProject(t)
@@ -56,14 +58,16 @@ func TestRejectedNoteOnTheBindingIndex(t *testing.T) {
 	if strings.Contains(out, "they did not serve") || strings.Contains(out, "] N-0007") {
 		t.Fatalf("named twice, or listed:\n%s", out)
 	}
-	// F-0815 crit. 5: what the epic links stays, two noise or not.
+	// What the epic links stays, two noise or not.
+	// F-0815 crit. 5
 	if !strings.Contains(out, "] N-0001") {
 		t.Fatalf("a note the epic links left:\n%s", out)
 	}
 	if out = stdoutOf(t, "context", id, "--dir", projDir); !strings.Contains(out, rejectedLine+"N-0007.") {
 		t.Fatalf("cerne context:\n%s", out)
 	}
-	// F-0815 crit. 5: whoever looks for it finds it.
+	// Whoever looks for it finds it.
+	// F-0815 crit. 5
 	for _, args := range [][]string{
 		{"context", id, "--all"}, {"note", "list"}, {"search", "Shared component"}, {"show", "N-0007"},
 		{"context", "--about", "Shared component"}, {"ask", "Shared component"},
@@ -74,8 +78,9 @@ func TestRejectedNoteOnTheBindingIndex(t *testing.T) {
 	}
 }
 
-// F-0815 crit. 4: on an edit, four candidates for three places with the first
+// On an edit, four candidates for three places with the first
 // rejected; the count of the rest leaves it out.
+// F-0815 crit. 4
 func TestRejectedNoteOnEditAndCommand(t *testing.T) {
 	projDir, repoDir := toolNotesProject(t,
 		[]string{"First", "bash:git tag", "edit:src/**"},
@@ -101,8 +106,10 @@ func TestRejectedNoteOnEditAndCommand(t *testing.T) {
 	}
 }
 
-// F-0815 crit. 4, 5: the prompt reminder, with no card in the session and on
+// The prompt reminder, with no card in the session and on
 // the card that links the note.
+// F-0815 crit. 4
+// F-0815 crit. 5
 func TestRejectedNoteOnThePromptReminder(t *testing.T) {
 	projDir, _, repoDir := setupProject(t)
 	notes := map[string][2]string{}
@@ -137,7 +144,8 @@ func TestRejectedNoteOnThePromptReminder(t *testing.T) {
 	if !strings.Contains(out, "timeout N-0001") || strings.Contains(out, "timeout N-0002") {
 		t.Fatalf("on the card that links N-0001: %s", out)
 	}
-	// F-0815 crit. 9: an unreadable log offers the notes as today.
+	// An unreadable log offers the notes as today.
+	// F-0815 crit. 9
 	if err := os.WriteFile(filepath.Join(repoDir, "events", "9999-99.ndjson"), []byte(`{"type":"feature.note_feedback",`+"\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -147,8 +155,9 @@ func TestRejectedNoteOnThePromptReminder(t *testing.T) {
 	}
 }
 
-// F-0815 crit. 7: note show says the note is rejected, by which cards, and how
+// Note show says the note is rejected, by which cards, and how
 // it comes back; the note stays active.
+// F-0815 crit. 7
 func TestNoteShowSaysRejected(t *testing.T) {
 	projDir, repoDir := toolNotesProject(t, []string{"First", "edit:src/**"})
 	if out := stdoutOf(t, "note", "show", "N-0001", "--dir", projDir); strings.Contains(out, "rejected") {
