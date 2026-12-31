@@ -24,6 +24,16 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
   many notes helped and were noise per card, instead of on how many cards, and lists up to
   five notes of each to look at in the chosen period.
 
+### Fixed
+
+- **A bug an agent registers no longer waits in silence for its independent
+  check.** The end-of-turn reminder now names a bug that still owes the first
+  check or the second vote, even with nothing missing, with the step `cerne next`
+  gives. A card created in another project is told at once and reminded too,
+  naming the project and the folder to run its commands from. A step that names
+  an impediment on such a bug also says the check comes after it. All under
+  `hooks.card_birth_reminder`.
+
 ## [0.26.0] - 2026-12-31
 
 ### Highlights

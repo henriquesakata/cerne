@@ -180,7 +180,7 @@ var parityTable = []ParityRow{
 	},
 	{
 		Capability: "Incomplete card reminder (end of turn)",
-		Claude:     "Stop hook (cerne-stop-closeout.sh) → additionalContext; once per set of incomplete cards",
+		Claude:     "Stop hook (cerne-stop-closeout.sh) → additionalContext; once per set of incomplete cards and bugs still waiting for their check",
 		Cursor:     "stop → cerne hook stop-check in .cursor/hooks.json → followup_message, completed turns only",
 		Codex:      "Stop hook → cerne hook stop-check --format codex, the same block as the Stop closeout; silent on stop_hook_active (B-0145)",
 		Gemini:     degraded + ": AfterAgent forces a retry — deferred",
