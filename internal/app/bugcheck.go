@@ -79,13 +79,13 @@ func RouteBug(repoDir, projDir string, f store.Feature) (BugRoute, string, error
 
 // bugChecks are the payloads of bug id's checks, oldest first.
 func bugChecks(repoDir, id string) ([]map[string]string, error) {
-	evs, err := store.ReadEvents(repoDir)
+	evs, err := store.ReadEventsOfType(repoDir, eventBugChecked) // the end of each turn asks (B-0198)
 	if err != nil {
 		return nil, err
 	}
 	var out []map[string]string
 	for _, ev := range evs {
-		if ev.EntityID == id && ev.Type == eventBugChecked {
+		if ev.EntityID == id {
 			out = append(out, ev.Payload)
 		}
 	}

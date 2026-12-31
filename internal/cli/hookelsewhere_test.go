@@ -73,3 +73,20 @@ func TestCardBornElsewhereFailOpen(t *testing.T) {
 		})
 	}
 }
+
+// B-0198: one run reads two clones, and each card is read from its own: the
+// same id is owed a second vote here and a first check there.
+func TestCardBornElsewhereSameID(t *testing.T) {
+	projDir, cacheDir, otherDir, id, out := bugElsewhere(t)
+	runBindWork(t, "sess-twin", projDir, "cd "+otherDir+` && cerne bug new "Save crashes"`, out)
+	if local := agentBug(t, projDir, "Load crashes"); local != id {
+		t.Fatalf("want the same id in both projects, got %s and %s", local, id)
+	}
+	mustVerify(t, projDir, id, "not-a-bug")
+	markOpened(t, cacheDir, "sess-twin", "", id)
+	stop := stopCheck(t, projDir, "sess-twin")
+	wantAll(t, "stop", stop, "in project outro", "second vote", "untagged")
+	if n := strings.Count(stop, "takes a second vote"); n != 1 {
+		t.Fatalf("second vote named %d times:\n%s", n, stop)
+	}
+}

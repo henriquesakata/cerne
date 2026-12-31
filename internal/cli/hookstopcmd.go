@@ -487,6 +487,9 @@ func stopBornIncomplete(cacheDir, repoDir, projDir string, in hookInput) (string
 	if err != nil {
 		return "", nil
 	}
+	// Each bug's route reads the event log: once per clone is enough, and
+	// nothing below writes to a backend (memory is kept per clone).
+	defer store.Remember()()
 	var ids []string
 	for _, m := range marks {
 		if m.Session == in.SessionID && m.Role == app.RoleOpened && !slices.Contains(ids, m.Entity) {
