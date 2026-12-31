@@ -86,7 +86,7 @@ func TestSkillMdKeepsTheRules(t *testing.T) {
 	c := All()[0].Content
 	rules := map[string][]string{
 		"human gates": {
-			"Do not run `cerne feature approve` yourself — an agent approving its own spec defeats the gate.",
+			"Do not run `cerne feature approve` yourself unless `cerne next` says to — approving your own spec defeats the gate.",
 			"Do not run `cerne feature accept` yourself either — report the feature is implemented and ask a human to accept it.",
 			"**Only run `cerne feature approve`/`accept` yourself when `[gates]` explicitly sets that gate to `\"auto\"`**",
 		},
@@ -137,6 +137,10 @@ var rewritten = []string{
 	"- **Start of the loop —**",
 	"Both gates are the owner's settings",
 	"**Only run `cerne feature approve`/`accept`",
+	"Only then ask a human to run `cerne feature approve F-NNNN`",
+	"The approve keeps the spec it accepted; any spec whose content",
+	"Report the candidate is ready and wait.",
+	"Do not run `cerne feature approve` yourself — an agent",
 	"A spec whose content differs from the approved one stales the approval",
 	// F-0804: a task may be born under a candidate parent, as a candidate.
 	"Decompose it with `cerne task new",
@@ -301,6 +305,7 @@ var f0675Rewritten = []string{
 	"- **Start of the loop —**",
 	"Both gates are the owner's settings",
 	"**Only run `cerne feature approve`/`accept`",
+	"Do not run `cerne feature approve` yourself — an agent",
 	"A spec whose content differs from the approved one stales the approval",
 	// F-0785: step 2 gains the spec critic; reworded to fit the size budget.
 	"`cerne feature approve --check` lists `untagged` and `capability-missing`; each comes",
