@@ -11,7 +11,6 @@ import (
 	"github.com/henriquesakata/cerne/internal/app"
 	"github.com/henriquesakata/cerne/internal/cost"
 	"github.com/henriquesakata/cerne/internal/domain"
-	"github.com/henriquesakata/cerne/internal/gitback"
 )
 
 // completeStamp is the cost stamp of one complete (F-0402): read before the
@@ -26,13 +25,10 @@ type completeStamp struct {
 
 // readCompleteStamp reads the cost the command will stamp, judging the card as
 // the implemented one it is about to be; nil when the command stamps nothing.
+// An epic sums the stamps of its children that resolveProject just pulled.
 func readCompleteStamp(cmd *cobra.Command, ctx projCtx, id string, action domain.Action, noStamp bool) *completeStamp {
 	if action != domain.ActionComplete || noStamp || demoSeeding(cmd) {
 		return nil
-	}
-	// An epic sums its children's stamps, which other machines push.
-	if domain.IsEpicID(id) {
-		_ = gitback.SafePull(ctx.repoDir) // offline reads what the clone holds
 	}
 	c := &completeStamp{ctx: ctx, id: id}
 	r, _, err := readStamp(ctx, id, domain.StateImplemented)
