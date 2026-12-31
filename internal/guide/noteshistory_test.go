@@ -14,7 +14,8 @@ func TestGuideExplainsTheNotesPerCard(t *testing.T) {
 	if len(got) != 1 || !strings.Contains(got[0].Title, "notes base improving") {
 		t.Fatalf("rank 1 = %+v", got)
 	}
-	for _, want := range []string{"per card", "two lists", "a sentence saying what changed"} {
+	for _, want := range []string{"per card", "two lists", "a sentence saying what changed",
+		"today's text in every week", "before the first answer", "cannot tell", "period selector", "at least 8 weeks", "tap a week", "entered and left"} {
 		if !strings.Contains(got[0].Text, want) {
 			t.Errorf("entry lacks %q", want)
 		}
