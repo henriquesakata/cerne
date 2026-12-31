@@ -82,7 +82,7 @@ func newHandoffTakeCmd(dir *string) *cobra.Command {
 				}
 			}
 			if t := taskRef(r.Refs); t != "" { // E-0005 criterion 9: the session binds here
-				printTaskIndex(out, ctx.projDir, ctx.repoDir, t, r.ID, true)
+				printTaskIndex(out, ctx.projDir, ctx.repoDir, t, r.ID, true, cardsAmong(r.Refs)...)
 			}
 			return nil
 		},

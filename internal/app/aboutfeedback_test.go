@@ -227,3 +227,21 @@ func TestSubjectNotesListAndApply(t *testing.T) {
 		t.Fatalf("events %+v %v", events, err)
 	}
 }
+
+// F-0816 crit. 10: only the words the note gains are checked: a person may have
+// passed a common one.
+func TestNoteFeedbackAboutKeepsTheWordsItHad(t *testing.T) {
+	cache, repo, proj := feedbackBackend(t)
+	if err := MutateAndSnapshot(repo, proj, func() (string, error) {
+		seedDone(t, repo, 20, func(int) string { return "Release" })
+		return "cerne: delivered", nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	setNote(t, repo, proj, "N-0001", func(n *store.Note) { n.When = []string{"about:release"} })
+	_, _, _, err := RecordNoteFeedbackAbout(repo, proj, cache, "F-0001", nil, []string{"N-0001"},
+		map[string][]string{"N-0001": {"release", "jira"}}, ccAt(30))
+	if got := whenOf(t, repo, "N-0001"); err != nil || !slices.Equal(got, []string{"about:release,jira"}) {
+		t.Fatalf("%v, %v", got, err)
+	}
+}

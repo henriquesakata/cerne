@@ -182,7 +182,10 @@ func TestAboutRefusedOnAGlossaryTerm(t *testing.T) {
 	repo := t.TempDir()
 	aboutNote(t, repo, store.Note{ID: "N-0001", Components: []string{domain.GlossaryComponent}})
 	for name, err := range map[string]error{
-		"new":  func() error { _, err := createNoteLocked(repo, noteInput{title: "Term", components: []string{domain.GlossaryComponent}, when: []string{"about:jira"}}); return err }(),
+		"new": func() error {
+			_, err := createNoteLocked(repo, noteInput{title: "Term", components: []string{domain.GlossaryComponent}, when: []string{"about:jira"}})
+			return err
+		}(),
 		"when": checkAboutPlace([]string{domain.GlossaryComponent}, []string{"about:jira"}),
 	} {
 		if !errors.Is(err, domain.ErrTriggerAbout) {
@@ -191,5 +194,33 @@ func TestAboutRefusedOnAGlossaryTerm(t *testing.T) {
 	}
 	if notes, _ := store.LoadAllNotes(repo); len(notes) != 1 {
 		t.Fatalf("wrote %d notes", len(notes))
+	}
+}
+
+// F-0816 crit. 4, 7: having served a card like this one does not bring a note
+// only for its subject, nor one off its subject.
+func TestSimilarCardsSkipSubjectAndOffSubject(t *testing.T) {
+	c := newSimilarFixture(t)
+	c.notes("N-0011", "N-0012", "N-0013")
+	for id, when := range map[string]string{"N-0011": domain.TriggerSubject, "N-0012": "about:jira"} {
+		aboutNote(t, c.repo, store.Note{ID: id, Title: "Zzz " + id, When: []string{when}})
+	}
+	c.card("F-0001", domain.StateDone, "Boleto atrasado", lateSlip, "# r\n\n## Resultado\n\nSeguiu a N-0011, a N-0012 e a N-0013.\n")
+	got, _ := c.ringD(PackNoteCut(t.TempDir(), c.repo, "F-0100", nil, ccAt(100)))
+	if !slices.Equal(got, []string{"N-0013 served F-0001"}) {
+		t.Fatalf("ring d = %q", got)
+	}
+}
+
+// F-0816 crit. 1: a promotion tells that the subject stays behind; alone it
+// brings the note nowhere, so it does not keep it in force here.
+func TestPromotionTellsTheAboutItLeaves(t *testing.T) {
+	p := promotion{repoDir: t.TempDir(), projDir: t.TempDir()}
+	sent, keeps := p.warns(store.Note{ID: "N-0001", When: []string{"about:jira"}}, nil)
+	if !slices.Equal(sent, []string{"trigger about:jira"}) || len(keeps) != 0 {
+		t.Errorf("alone: %v, %v", sent, keeps)
+	}
+	if _, keeps = p.warns(store.Note{ID: "N-0001", When: []string{"edit:a", "about:jira"}}, nil); !slices.Equal(keeps, []string{"triggers"}) {
+		t.Errorf("with a file: %v", keeps)
 	}
 }

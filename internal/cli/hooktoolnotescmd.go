@@ -453,6 +453,11 @@ func sessionCards(cacheDir, repoDir, sess string) []string {
 	if w, err := store.LoadWork(repoDir, bound); err == nil {
 		refs = w.Refs
 	}
+	return cardsAmong(refs)
+}
+
+// cardsAmong are the feature-family ids of a work's refs.
+func cardsAmong(refs []string) []string {
 	return slices.DeleteFunc(slices.Clone(refs), func(r string) bool { return !domain.IsFeatureID(r) })
 }
 

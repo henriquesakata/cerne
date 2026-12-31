@@ -677,3 +677,29 @@ func TestLinkedContextBudgetWithNoProjectItem(t *testing.T) {
 		t.Errorf("block cut:\n%s", text)
 	}
 }
+
+// F-0816 crit. 4, 5: a base's note follows the about: its base recorded, and
+// gives its line to the next one; one the card links stays, and so does --all.
+func TestLinkedContextNoteOffSubject(t *testing.T) {
+	repo := linkedCardRepo(t)
+	b := choiceBase(t, "plat", "",
+		store.Note{ID: "N-9001", Title: "Estorno de cobrança pelo quadro", When: []string{"about:jira"}},
+		store.Note{ID: "N-9002", Title: "Estorno de cobrança pelo caixa"})
+	pack := func(spec string, all bool) TaskPack {
+		card(t, repo, "Estorno de cobrança pelo quadro", spec, b)
+		return linkedPack(t, repo, "F-0002", 0, PackCut{All: all}, []Base{b})
+	}
+	p := pack("# S\n\nestorno\n", false)
+	if got := linkedIDs(p); !slices.Equal(got, []string{"plat:N-9002"}) || len(p.LinkedLeftOut) != 0 {
+		t.Errorf("off its subject: %v, left out %v", got, p.LinkedLeftOut)
+	}
+	for name, p := range map[string]TaskPack{
+		"about jira": pack("# S\n\nestorno no Jira\n", false),
+		"linked":     pack("# S\n\nestorno, ver [[plat:N-9001]]\n", false),
+		"--all":      pack("# S\n\nestorno\n", true),
+	} {
+		if got := linkedIDs(p); !slices.Equal(got, []string{"plat:N-9001"}) {
+			t.Errorf("%s: %v", name, got)
+		}
+	}
+}

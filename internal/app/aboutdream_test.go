@@ -48,13 +48,9 @@ func TestDreamTriggerKeepsAbout(t *testing.T) {
 	triggerDrop(t, repo, proj, cache, "N-0001", `"when":["edit:internal/cli/**","about:trello"],`, DreamDropNothing)
 }
 
-// F-0816 crit. 8: about: alone fires nowhere and warns nobody.
+// F-0816 crit. 8: about: alone fires nowhere.
 func TestAboutIsNoTrigger(t *testing.T) {
 	if f := firedIn([]string{"about:jira"}, []string{"F-0001"}, nil); f != nil {
 		t.Errorf("fired: %+v", f)
-	}
-	sent, keeps := promotion{repoDir: t.TempDir(), projDir: t.TempDir()}.warns(store.Note{ID: "N-0001", When: []string{"about:jira"}}, nil)
-	if len(sent)+len(keeps) != 0 {
-		t.Errorf("sent %v, keeps %v", sent, keeps)
 	}
 }

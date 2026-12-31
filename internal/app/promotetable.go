@@ -327,11 +327,11 @@ func (p promotion) marks() ([]lint.EnforceMark, error) {
 // behind, keeps what holds it in force here.
 func (p promotion) warns(n store.Note, marks []lint.EnforceMark) (notSent, keeps []string) {
 	for _, w := range n.When {
-		if w != domain.TriggerSubject && domain.AboutWords([]string{w}) == nil {
+		if w != domain.TriggerSubject {
 			notSent = append(notSent, "trigger "+w)
 		}
 	}
-	if len(notSent) > 0 {
+	if len(notSent) > 0 && len(domain.WithoutAbout(n.When)) > 0 { // about: alone brings it nowhere (F-0816)
 		keeps = append(keeps, "triggers")
 	}
 	enforced := Enforcements(p.repoDir, p.projDir, n.ID, marks)

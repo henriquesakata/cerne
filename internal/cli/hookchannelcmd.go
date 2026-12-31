@@ -328,7 +328,9 @@ func sessionTask(projectID, projDir, sess, agent string) string {
 		return ""
 	}
 	through := ""
+	var cards []string
 	if w != nil {
+		cards = cardsAmong(w.Refs)
 		if id == "" { // a work with no card still names itself (F-0661)
 			return fmt.Sprintf("THIS SESSION'S WORK: %s — %s [%s] (no card among its refs; details: cerne show %s)\n", w.ID, w.Title, w.State, w.ID)
 		}
@@ -340,7 +342,7 @@ func sessionTask(projectID, projDir, sess, agent string) string {
 	}
 	var b strings.Builder
 	fmt.Fprintf(&b, "THIS SESSION'S TASK: %s — %s [%s]%s\n", f.ID, f.Title, f.State, through)
-	printTaskIndex(&b, projDir, repoDir, f.ID, "", false)
+	printTaskIndex(&b, projDir, repoDir, f.ID, "", false, cards...)
 	return b.String()
 }
 

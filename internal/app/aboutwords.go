@@ -81,6 +81,7 @@ func RecordNoteFeedbackAbout(repoDir, projDir, cacheDir, id string, helped, nois
 	id = domain.CanonicalID(id)
 	helped, noise = canonicalNotes(helped), canonicalNotes(noise)
 	err = MutateAndSnapshot(repoDir, projDir, func() (string, error) {
+		changed = nil
 		cited, citeErr := citedContexts(repoDir, cacheDir, id, helped, noise)
 		notes, aboutErr := subjectChanges(repoDir, id, noise, about)
 		if err := errors.Join(citeErr, aboutErr); err != nil {
@@ -155,7 +156,11 @@ func subjectChange(repoDir, card, id string, words []string) (store.Note, bool, 
 	if err != nil {
 		return n, false, err
 	}
-	words = domain.AboutWords(given)
+	had := domain.AboutWords(n.When)
+	words = slices.DeleteFunc(domain.AboutWords(given), func(w string) bool { return slices.Contains(had, w) })
+	if len(words) == 0 {
+		return n, false, nil
+	}
 	text, err := subjectText(repoDir, card)
 	if err != nil {
 		return n, false, err
@@ -169,9 +174,8 @@ func subjectChange(repoDir, card, id string, words []string) (store.Note, bool, 
 		return n, false, err
 	}
 	when, err := withSubject(n.When, words)
-	changed := !slices.Equal(n.When, when)
 	n.When = when
-	return n, changed, err
+	return n, true, err
 }
 
 // withSubject is when with words added to its about: condition.

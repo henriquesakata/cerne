@@ -163,7 +163,7 @@ func TestAboutFromTheAnswerAndTheWholeSubject(t *testing.T) {
 		t.Fatal("an --about with no words passed")
 	}
 	out := mustCerne(t, "note", "feedback", "F-0001", "--noise", "N-0001", "--about", "N-0001=jira,atlassian", "--dir", projDir)
-	for _, want := range []string{"0 helped, 1 noise", "N-0001 when: about:jira,atlassian", "2 other notes speak of it", "cerne note about jira,atlassian"} {
+	for _, want := range []string{"0 helped, 1 noise", "N-0001 when: about:jira,atlassian", "other notes that speak of it: 2", "cerne note about jira,atlassian"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("feedback lacks %q:\n%s", want, out)
 		}
@@ -199,4 +199,26 @@ func noteWhen(t *testing.T, repoDir, id string) []string {
 		t.Fatal(err)
 	}
 	return n.When
+}
+
+// A work on several cards: one about the subject is enough, whichever is first.
+// F-0816 crit. 2, 4
+func TestAboutNoteOnTheIndexOfAWorkWithSeveralCards(t *testing.T) {
+	noSession(t)
+	projDir, _, repoDir := setupProject(t)
+	for id, title := range map[string]string{"F-0901": "Kanban drag", "F-0902": "Jira sync"} {
+		if err := store.SaveFeature(repoDir, store.Feature{ID: id, Title: title, State: domain.StateApproved, Components: []string{"comp"}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	commitBackend(t, repoDir)
+	mustCerne(t, "note", "new", "Shared component", "--component", "comp", "--when", "about:jira", "--force", "--dir", projDir)
+	out := stdoutOf(t, "work", "start", "Both", "--ref", "F-0901,F-0902", "--dir", projDir)
+	if !strings.Contains(out, "] N-0001") {
+		t.Errorf("one card is about it:\n%s", out)
+	}
+	out = stdoutOf(t, "work", "start", "One", "--ref", "F-0901", "--dir", projDir)
+	if strings.Contains(out, "] N-0001") {
+		t.Errorf("no card is about it:\n%s", out)
+	}
 }

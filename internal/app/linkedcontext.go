@@ -12,6 +12,7 @@ import (
 
 	"github.com/henriquesakata/cerne/internal/domain"
 	"github.com/henriquesakata/cerne/internal/index"
+	"github.com/henriquesakata/cerne/internal/lint"
 	"github.com/henriquesakata/cerne/internal/store"
 )
 
@@ -57,6 +58,7 @@ type baseCandidate struct {
 	context string
 	terms   []string              // the words asked for
 	df      func() map[string]int // in how many titles and gists of the base
+	off     bool                  // its about: holds it back from the card (F-0816)
 }
 
 // noteHead is the text of a note a reader of its line sees.
@@ -132,6 +134,12 @@ func RankLinkedNotes(repoDir, id string, bases []Base, notices []string) LinkedN
 		return r
 	}
 	query := linkedQuery(t)
+	text, textErr := subjectText(repoDir, id)
+	// off is what the base's own about: holds back, but a note the card links.
+	off := func(c baseCandidate) bool {
+		words := subjectWords(c.note)
+		return words != nil && textErr == nil && !dealsWith(words, text) && !lint.WholeWord(c.id)(query)
+	}
 	r.ranked = make([][]baseCandidate, len(bases))
 	failed := make([]*BaseGroup, len(bases))
 	var wg sync.WaitGroup
@@ -147,6 +155,9 @@ func RankLinkedNotes(repoDir, id string, bases []Base, notices []string) LinkedN
 			if err != nil {
 				failed[i] = &BaseGroup{Base: b.Name, Failed: true, IndexFailed: indexFailure(err),
 					Notice: fmt.Sprintf("base %s was not consulted: its copy could not be searched: %s", b.Name, baseLine(b.Name, err.Error()))}
+			}
+			for j := range c {
+				c[j].off = off(c[j])
 			}
 			r.ranked[i] = c
 		}()
@@ -290,6 +301,16 @@ func (r LinkedNotes) Contexts() map[string]string {
 	return out
 }
 
+// onSubject is the candidates of each base without the ones their about: holds
+// back (F-0816); all is every one.
+func (r LinkedNotes) onSubject(all bool) [][]baseCandidate {
+	out := make([][]baseCandidate, len(r.ranked))
+	for i, base := range r.ranked {
+		out[i] = slices.DeleteFunc(slices.Clone(base), func(c baseCandidate) bool { return c.off && !all })
+	}
+	return out
+}
+
 // addLinked puts the block in p, after fit cut the project's own lines: it
 // takes only the room they left, so it goes first and costs them nothing.
 func (p *TaskPack) addLinked(cut PackCut, budget int) {
@@ -317,8 +338,8 @@ func (p *TaskPack) addLinked(cut PackCut, budget int) {
 		}
 		return 1
 	}
-	var kept [][]baseCandidate
-	for _, base := range r.ranked {
+	ranked, kept := r.onSubject(cut.All), [][]baseCandidate{}
+	for _, base := range ranked {
 		in := slices.DeleteFunc(slices.Clone(base), noise)
 		slices.SortStableFunc(in, func(a, b baseCandidate) int { return cmp.Compare(group(a), group(b)) })
 		kept = append(kept, in)
@@ -350,7 +371,7 @@ func (p *TaskPack) addLinked(cut PackCut, budget int) {
 		}
 	}
 	// Left out is what --all, with no answer, prints and this block does not.
-	all, in := firstOfEach(r.ranked), firstOfEach(kept)
+	all, in := firstOfEach(ranked), firstOfEach(kept)
 	passed := func(c baseCandidate) bool {
 		return !slices.ContainsFunc(in, func(k baseCandidate) bool { return k.id == c.id })
 	}

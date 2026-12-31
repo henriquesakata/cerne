@@ -96,7 +96,7 @@ func recordFeedbackAbout(cmd *cobra.Command, dir, id string, helped, noise, abou
 		}
 		list := domain.AboutWords(subject)
 		if others, _, err := app.NotesOfSubject(ctx.repoDir, list); err == nil && len(others) > 0 {
-			fmt.Fprintf(w, "%d other notes speak of it: ask the person whether they take the subject too — cerne note about %s\n", len(others), strings.Join(list, ","))
+			fmt.Fprintf(w, "other notes that speak of it: %d. Ask the person whether they take the subject too: cerne note about %s\n", len(others), strings.Join(list, ","))
 		}
 	}
 	return nil
