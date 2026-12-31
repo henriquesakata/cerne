@@ -80,11 +80,12 @@ func writeRepeat(cmd *cobra.Command, dir, what string, waiting func(projCtx) str
 	return true, nil
 }
 
-// refusedOr is what a write on the spot answers: err, or the refusal the check
-// gave when err only says that the queue holds it, as offline.
+// refusedOr is what a write on the spot answers: err, or, when err only says
+// that the queue holds it, the refusal the check gave. Nobody confirmed that
+// one (the local copy may lack what another machine wrote), so both are said.
 func refusedOr(refusal, err error) error {
 	if refusal != nil && errors.Is(err, app.ErrQueueWaiting) {
-		return refusal
+		return fmt.Errorf("%w; this was checked only on the local copy, which may be behind the backend, because %w", refusal, err)
 	}
 	return err
 }

@@ -502,8 +502,8 @@ func TestDropSaysTheEntryWasAlreadyWritten(t *testing.T) {
 	}
 }
 
-// F-0806 crit. 1: offline with something queued, what the backend's rules
-// refuse is refused with its reason, not with the queue's network message.
+// F-0806 crit. 1: offline with something queued, what the local copy refuses is
+// refused with its reason, saying that only the local copy was asked, and why.
 func TestARefusalComesOutWhileTheQueueWaits(t *testing.T) {
 	projDir, origin, repoDir := queueProject(t)
 	holdQueueProcess(t, nil)
@@ -520,7 +520,13 @@ func TestARefusalComesOutWhileTheQueueWaits(t *testing.T) {
 		{[]string{"note", "feedback", "F-0099", "--helped", "N-0001"}, app.ErrNoSuchFeature},
 	} {
 		_, err := execCerne(t, append(c.args, "--dir", projDir)...)
-		if !errors.Is(err, c.want) || errors.Is(err, app.ErrQueueWaiting) {
+		if !errors.Is(err, c.want) || !errors.Is(err, app.ErrQueueWaiting) {
+			t.Errorf("%v: err = %v", c.args, err)
+			continue
+		}
+		msg := err.Error()
+		local := strings.Index(msg, "checked only on the local copy")
+		if !strings.HasPrefix(msg, c.want.Error()) || local < 0 || !strings.Contains(msg[local:], "git fetch") {
 			t.Errorf("%v: err = %v", c.args, err)
 		}
 	}
