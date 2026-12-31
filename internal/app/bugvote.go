@@ -122,7 +122,8 @@ func voteStep(id string, route BugRoute, why string) (Step, bool) {
 	s.VoteRun = approve + " or '" + reject + "'"
 	switch route {
 	case BugRouteSecondVote:
-		s.Step = why + ": start another agent with a fresh context that did not find the bug and did not make the first check, " +
+		s.opens = KindBugCheck
+		s.Step = why + ": " + AnnounceAsk(KindBugCheck, id) + ", then start another agent with a fresh context that did not find the bug and did not make the first check, " +
 			"do not tell it there was one (" + checkGuide + "), and record its answer with cerne bug verify; if you cannot start one, ask a person"
 		s.Command = verifyTemplate(id)
 	case BugRouteReject:

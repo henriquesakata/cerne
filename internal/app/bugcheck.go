@@ -338,10 +338,11 @@ func bugStep(repoDir, projDir string, f store.Feature, why string, open bool, ap
 		s.Step = why + ": a human answers them, then an independent check decides it"
 	case route == BugRouteComplete:
 		s.CheckReason = reason
-		s.Actor, s.Step = ActorAgent, reason+": complete it (cerne pull, edit its spec.md, cerne push), then check it again ("+checkGuide+")"
+		s.Actor, s.opens = ActorAgent, KindBugCheck
+		s.Step = reason + ": complete it (cerne pull, edit its spec.md, cerne push), then check it again (" + checkGuide + "): " + AnnounceAsk(KindBugCheck, f.ID)
 	default:
-		s.Actor, s.CheckReason = ActorAgent, why
-		s.Step = why + " and an independent check decides it: start an agent with a fresh context that did not find the bug (" + checkGuide + "); if you cannot start one, ask a person to run " + human
+		s.Actor, s.CheckReason, s.opens = ActorAgent, why, KindBugCheck
+		s.Step = why + " and an independent check decides it: " + AnnounceAsk(KindBugCheck, f.ID) + ", then start an agent with a fresh context that did not find the bug (" + checkGuide + "); if you cannot start one, ask a person to run " + human
 		s.Command = verifyTemplate(f.ID)
 	}
 	return s, nil
@@ -352,7 +353,7 @@ func bugStep(repoDir, projDir string, f store.Feature, why string, open bool, ap
 func thenCheck(s Step, id string, route BugRoute) Step {
 	if route == BugRouteCheck || route == BugRouteComplete {
 		s.BugApproval = true
-		s.CheckAfter = "; after that an independent check decides it (" + checkGuide + "), recorded with '" + verifyTemplate(id) + "'"
+		s.CheckAfter = "; after that an independent check decides it (" + checkGuide + "): " + AnnounceAsk(KindBugCheck, id) + "; its answer is recorded with '" + verifyTemplate(id) + "'"
 		s.Step += s.CheckAfter
 	}
 	return s

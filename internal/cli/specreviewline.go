@@ -23,7 +23,11 @@ func printSpecReview(w io.Writer, ctx projCtx, id string) {
 		return
 	}
 	if r.State == app.ReviewNone {
-		fmt.Fprintf(w, "Spec review: none recorded — run a fresh-context spec critic and record it: cerne spec review %s --verdict approve|request-changes --file <findings.md> (how: cerne guide \"spec review\")\n", id)
+		ask := app.AnnounceAsk(app.KindSpecReview, id) + ", then run a fresh-context spec critic and record it"
+		if wait := app.SpecReadWait(ctx.repoDir, id); wait != "" {
+			ask = wait + ", then record it"
+		}
+		fmt.Fprintf(w, "Spec review: none recorded — %s: %s (how: cerne guide \"spec review\")\n", ask, app.AnswerCommand(app.KindSpecReview, id))
 		return
 	}
 	round := "undated round"

@@ -2,6 +2,8 @@ package app
 
 import (
 	"slices"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/henriquesakata/cerne/internal/domain"
@@ -26,8 +28,13 @@ type RunningCheck struct {
 	At   time.Time `json:"at"`
 }
 
-// checkGoneAfter is when an announcement with no answer stops counting.
-const checkGoneAfter = 4 * time.Hour
+const (
+	// checkLostAfter is when one with no answer stops holding the step that
+	// opens another.
+	checkLostAfter = time.Hour
+	// checkGoneAfter is when it stops counting at all.
+	checkGoneAfter = 4 * time.Hour
+)
 
 // announced is what each event says of which kind: started, or answered.
 var announced = map[string]struct {
@@ -120,4 +127,105 @@ func AnswerCommand(kind, id string) string {
 		return verifyTemplate(id)
 	}
 	return "cerne spec review " + id + " --verdict approve|request-changes --file <findings.md>"
+}
+
+// startCommand is what announces the check or the read of kind on card id.
+func startCommand(kind, id string) string {
+	if kind == KindBugCheck {
+		return "cerne bug verify " + id + " --start"
+	}
+	return "cerne spec review " + id + " --start"
+}
+
+// AnnounceAsk tells whoever starts the agent of kind to announce it first.
+func AnnounceAsk(kind, id string) string {
+	return "announce it first, yourself, with '" + startCommand(kind, id) +
+		"' (optional: the card then shows it running; if that fails, start the agent anyway)"
+}
+
+// RunningOn is what is in progress on card f, read from the log of repoDir.
+// A log that cannot be read says nothing.
+func RunningOn(repoDir string, f store.Feature) []RunningCheck {
+	var events []domain.Event
+	for _, started := range []string{eventBugCheckStarted, eventSpecReviewStarted} {
+		evs, err := store.ReadEventsOfType(repoDir, started)
+		if err != nil {
+			return nil
+		}
+		events = append(events, evs...)
+	}
+	// The answers are read only for a card that announced: the end of each
+	// turn asks (B-0198).
+	if !slices.ContainsFunc(events, func(ev domain.Event) bool { return ev.EntityID == f.ID }) {
+		return nil
+	}
+	for _, answer := range []string{eventBugChecked, eventSpecReviewed} {
+		evs, err := store.ReadEventsOfType(repoDir, answer)
+		if err != nil {
+			return nil
+		}
+		events = append(events, evs...)
+	}
+	return RunningChecks(events, []store.Feature{f}, time.Now())[f.ID]
+}
+
+// freshRun is the one of kind on f announced less than 1 h ago, or nil.
+func freshRun(repoDir string, f store.Feature, kind string) *RunningCheck {
+	for _, r := range RunningOn(repoDir, f) {
+		if r.Kind == kind && time.Since(r.At) < checkLostAfter {
+			return &r
+		}
+	}
+	return nil
+}
+
+// waitAsk replaces "start an agent" while r runs. It says nothing of an
+// earlier answer: the second vote is blind (F-0802).
+func (r RunningCheck) waitAsk() string {
+	who, ago := "a spec critic", "less than a minute ago"
+	if r.Kind == KindBugCheck {
+		who = "an independent check of this bug"
+	}
+	if m := int(time.Since(r.At).Minutes()); m > 0 {
+		ago = strconv.Itoa(m) + " min ago"
+	}
+	return who + " started " + ago + ": wait for its answer instead of starting another"
+}
+
+// SpecReadWait is what to say in place of "run a critic" on card id while one
+// reads its spec; "" when none does.
+func SpecReadWait(repoDir, id string) string {
+	f, err := store.LoadFeature(repoDir, id)
+	if err != nil {
+		return ""
+	}
+	if r := freshRun(repoDir, f, KindSpecReview); r != nil {
+		return r.waitAsk()
+	}
+	return ""
+}
+
+// waitRunning turns the step that opens an agent into one that waits for the
+// one already running (F-0821). The step stays the agent's, and its command
+// records the answer.
+func waitRunning(repoDir string, f store.Feature, s Step) Step {
+	kind := s.opens
+	if s.CheckAfter != "" { // the step is an impediment's, with the check after
+		kind = KindBugCheck
+	}
+	if kind == "" {
+		return s
+	}
+	r := freshRun(repoDir, f, kind)
+	if r == nil {
+		return s
+	}
+	s.Running = r
+	if s.CheckAfter != "" {
+		after := "; after that, " + r.waitAsk() + ", then record it with '" + AnswerCommand(kind, f.ID) + "'"
+		s.Step, s.CheckAfter = strings.TrimSuffix(s.Step, s.CheckAfter)+after, after
+		return s
+	}
+	s.Step, s.Command = r.waitAsk()+", then record it", AnswerCommand(kind, f.ID)
+	return s
 }

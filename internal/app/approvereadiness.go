@@ -277,8 +277,18 @@ func gatedReadiness(repoDir, projDir, id string, gauntletOn bool) ([]ApproveImpe
 	if rounds, err := SpecRounds(repoDir, f.ID, string(spec)); err != nil || len(rounds) > 0 {
 		return imps, err
 	}
-	return append(imps, ApproveImpediment{ImpedimentSpecUnreviewed, fmt.Sprintf(
-		"no spec review recorded — run a fresh-context spec critic and record it with 'cerne spec review %s --verdict approve|request-changes --file <findings.md>' (how: 'cerne guide \"spec review\"')", f.ID), false}), nil
+	return append(imps, unreviewedImpediment(repoDir, f)), nil
+}
+
+// unreviewedImpediment asks for the first round, or for the answer of the
+// critic already reading (F-0821).
+func unreviewedImpediment(repoDir string, f store.Feature) ApproveImpediment {
+	ask := AnnounceAsk(KindSpecReview, f.ID) + ", then run a fresh-context spec critic and record it with"
+	if r := freshRun(repoDir, f, KindSpecReview); r != nil {
+		ask = r.waitAsk() + ", then record it with"
+	}
+	return ApproveImpediment{ImpedimentSpecUnreviewed, fmt.Sprintf(
+		"no spec review recorded — %s '%s' (how: 'cerne guide \"spec review\"')", ask, AnswerCommand(KindSpecReview, f.ID)), false}
 }
 
 func barImpediment(err error) ApproveImpediment {

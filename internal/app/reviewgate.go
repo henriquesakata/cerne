@@ -1,6 +1,7 @@
 package app
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"os"
@@ -114,6 +115,7 @@ type ReviewState struct {
 	// On the current text: a round approves, a round asks for changes, and the
 	// latest of all rounds is one that approves it.
 	Approve, Request, Latest bool
+	reading                  string // what to say while a critic reads it (F-0821)
 }
 
 // ReadReviewState reads the conditions of card f, a candidate or a stale
@@ -128,6 +130,9 @@ func ReadReviewState(repoDir, projDir string, f store.Feature) (ReviewState, err
 		return s, err
 	}
 	s.Imps = slices.DeleteFunc(s.Imps, isSpecUnreviewed)
+	if r := freshRun(repoDir, f, KindSpecReview); r != nil {
+		s.reading = r.waitAsk() + ", then record it with '" + AnswerCommand(KindSpecReview, f.ID) + "'"
+	}
 	if s.Requests, err = changeRounds(repoDir, f.ID); err != nil {
 		return s, err
 	}
@@ -187,7 +192,7 @@ func changeRounds(repoDir, id string) (int, error) {
 // noRound and cannotReview are the two sentences every "run the critic" step
 // and refusal share.
 func noRound(id string) string {
-	return "no spec review round on the current text approves it: run a fresh-context spec critic (cerne guide \"spec review\") and record it with 'cerne spec review " + id + " --verdict approve|request-changes --file <findings.md>'"
+	return "no spec review round on the current text approves it: " + AnnounceAsk(KindSpecReview, id) + ", then run a fresh-context spec critic (cerne guide \"spec review\") and record it with '" + AnswerCommand(KindSpecReview, id) + "'"
 }
 
 func cannotReview(id string) string {
@@ -222,9 +227,9 @@ func (s ReviewState) Missing(id string) []ApproveImpediment {
 	case s.Approve && s.Request:
 		add(missVerdictsDisagree, "one round on this text asked for changes and another approved it: a person approves it")
 	case s.Request:
-		add(missChangesRequested, "a round on the current text asks for changes: fix the spec and run the critic again")
+		add(missChangesRequested, "a round on the current text asks for changes: fix the spec and "+cmp.Or(s.reading, "run the critic again"))
 	case !s.Latest:
-		add(ImpedimentSpecUnreviewed, noRound(id)+cannotReview(id))
+		add(ImpedimentSpecUnreviewed, cmp.Or(s.reading, noRound(id)+cannotReview(id)))
 	}
 	return out
 }
@@ -523,9 +528,10 @@ func reviewStep(repoDir, projDir string, f store.Feature, s Step) (Step, bool, e
 	case r.Approve && r.Request:
 		s.Step = "one round on this text asked for changes and another approved it: " + person
 	case r.Request:
-		s.Actor, s.Step = ActorAgent, "the critic asked for changes on this text: fix the spec ("+PointAtCopies(projDir, f, EditDoc(f, "spec.md"))+") and run the critic again (cerne guide \"spec review\")"+cannotReview(f.ID)
+		s.Actor, s.opens = ActorAgent, KindSpecReview
+		s.Step = "the critic asked for changes on this text: fix the spec (" + PointAtCopies(projDir, f, EditDoc(f, "spec.md")) + ") and run the critic again (cerne guide \"spec review\"): " + AnnounceAsk(KindSpecReview, f.ID) + cannotReview(f.ID)
 	case !r.Latest:
-		s.Actor, s.Step = ActorAgent, noRound(f.ID)+cannotReview(f.ID)
+		s.Actor, s.opens, s.Step = ActorAgent, KindSpecReview, noRound(f.ID)+cannotReview(f.ID)
 	default:
 		s.Actor, s.Step, s.Command = ActorAgent, "the spec review approved this text: approve it", "cerne feature approve "+f.ID
 	}

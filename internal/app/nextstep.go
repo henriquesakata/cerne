@@ -64,6 +64,10 @@ type Step struct {
 	Hold string `json:"hold,omitempty"`
 	// Handoff is the line of the handoff the card waits for, filled the same way.
 	Handoff string `json:"handoff,omitempty"`
+	// Running is the check or read of the kind this step would start,
+	// announced less than 1 h ago (F-0821); the step then says to wait.
+	Running *RunningCheck `json:"running,omitempty"`
+	opens   string        // the kind of agent this step says to start
 }
 
 // inline is the step with its command, on one line.
@@ -321,6 +325,12 @@ func NextStep(repoDir, projDir, id string) (Step, error) {
 // staleStep is NextStep for an approval the spec moved past: the spec review
 // renews it where it approves (F-0810), a person otherwise.
 func staleStep(repoDir, projDir string, f store.Feature, s Step, humanAct func(gate, action, why string) (Step, error)) (Step, error) {
+	st, err := staleNext(repoDir, projDir, f, s, humanAct)
+	return waitRunning(repoDir, f, st), err
+}
+
+// staleNext is staleStep before what is already running.
+func staleNext(repoDir, projDir string, f store.Feature, s Step, humanAct func(gate, action, why string) (Step, error)) (Step, error) {
 	if st, ok, err := reviewStep(repoDir, projDir, f, s); err != nil || ok {
 		return st, err
 	}
@@ -360,6 +370,12 @@ func trackerStep(projDir string, f store.Feature, s Step, why string) (Step, boo
 
 // candidateStep is NextStep for a candidate; s, edit and humanAct are its own.
 func candidateStep(repoDir, projDir string, f store.Feature, s Step, edit func(msg, doc string) (Step, error), humanAct func(gate, action, why string) (Step, error)) (Step, error) {
+	st, err := candidateNext(repoDir, projDir, f, s, edit, humanAct)
+	return waitRunning(repoDir, f, st), err
+}
+
+// candidateNext is candidateStep before what is already running.
+func candidateNext(repoDir, projDir string, f store.Feature, s Step, edit func(msg, doc string) (Step, error), humanAct func(gate, action, why string) (Step, error)) (Step, error) {
 	id, gates := f.ID, projectGates(projDir)
 	if s.Step = ClosedParentWay(repoDir, f); s.Step != "" {
 		return s, nil
@@ -390,6 +406,9 @@ func candidateStep(repoDir, projDir string, f store.Feature, s Step, edit func(m
 			return thenCheck(st, id, route), err
 		default:
 			s.Step = im.Code + ": " + im.Message + " (yours to fix)"
+			if isSpecUnreviewed(im) {
+				s.opens = KindSpecReview
+			}
 			return thenCheck(s, id, route), nil
 		}
 	}
