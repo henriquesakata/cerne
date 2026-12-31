@@ -221,10 +221,14 @@ func stopWorkReminder(cacheDir, repoDir, projDir string, in hookInput) (string, 
 	if err != nil || calls < 1 || edits == 0 && (calls <= maxLookupCalls || project.KnowledgeProject(projDir)) {
 		return "", nil // F-0809: in a knowledge project an answer opens no work
 	}
+	earlier := "Opened in a later turn, add `--earlier-turns`: it then also takes every earlier turn of this session that no card or work owns. "
+	if cost.NamedElsewhere(cacheDir, in.SessionID) { // B-0191: not taken there
+		earlier = ""
+	}
 	msg := "cerne: this session did work with tools and has no work open, so its tokens and time are not recorded anywhere. " +
 		"Open one now: `cerne work start \"<summary of what was done>\"` (a title with a verb and an object, like \"Investigate the push failure on the backend\"; add `--ref F-…` if it belongs to a feature) — " +
 		"it takes this turn's tokens — and close it with `cerne work done W-… --note \"<outcome>\"` when you finish, which is what records the cost. " +
-		"Opened in a later turn, add `--earlier-turns`: it then also takes every earlier turn of this session that no card or work owns. " +
+		earlier +
 		"Skip it only if this turn was not a task (a greeting, a quick yes/no)."
 	return msg, func() {
 		if err := os.MkdirAll(filepath.Dir(marker), 0o755); err == nil {

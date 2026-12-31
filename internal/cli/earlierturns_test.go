@@ -1,9 +1,11 @@
 package cli
 
 import (
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/henriquesakata/cerne/internal/cost"
 )
@@ -51,6 +53,24 @@ func TestStopWorkReminderNamesEarlierTurns(t *testing.T) { // B-0191
 	out, err := execCerneStdin(t, stopWithTranscript(t, "s-late", projDir, transcript), "hook", "stop-check")
 	if err != nil || !strings.Contains(out, "has no work open") ||
 		!strings.Contains(out, "Opened in a later turn, add `--earlier-turns`: it then also takes every earlier turn of this session that no card or work owns.") {
+		t.Fatalf("stop-check = %v\n%s", err, out)
+	}
+}
+
+// A session another project counts gets no earlier turns, so the reminder does
+// not offer them there.
+func TestStopWorkReminderAcrossProjects(t *testing.T) { // B-0191
+	projDir, _, repoDir := setupProject(t)
+	other := filepath.Join(filepath.Dir(filepath.Dir(repoDir)), "other")
+	if err := os.MkdirAll(other, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := cost.AppendBind(other, cost.Bind{Session: "s-two", Entity: "W-0001", Harness: cost.HarnessClaudeCode, TS: time.Now()}); err != nil {
+		t.Fatal(err)
+	}
+	transcript := stopTranscript(t, readCalls(maxLookupCalls+1), nil)
+	out, err := execCerneStdin(t, stopWithTranscript(t, "s-two", projDir, transcript), "hook", "stop-check")
+	if err != nil || !strings.Contains(out, "has no work open") || strings.Contains(out, "--earlier-turns") {
 		t.Fatalf("stop-check = %v\n%s", err, out)
 	}
 }
