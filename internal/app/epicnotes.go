@@ -43,6 +43,9 @@ type PackCut struct {
 	// Rejected are the notes not offered on their own, each with the cards
 	// that called it noise (RejectedNotes, F-0815).
 	Rejected map[string][]string
+	// OffSubject are the notes an about: condition holds back from the card
+	// (F-0816): only a link or a glossary term brings them.
+	OffSubject map[string]bool
 }
 
 // Waits reports an item of TaskIndex that comes at its moment, when its file is
@@ -92,11 +95,12 @@ func NoteCut(cacheDir, repoDir, id string, contexts map[string]string, now time.
 }
 
 // PackNoteCut is NoteCut with what orders a package (F-0743), from one reading
-// of the log and the events, and the notes not offered on their own (F-0815),
-// which need no card, epic or group.
+// of the log and the events, and the notes not offered on their own (F-0815) or
+// about another subject (F-0816), which need no card, epic or group.
 func PackNoteCut(cacheDir, repoDir, id string, contexts map[string]string, now time.Time) PackCut {
 	p := groupCut(cacheDir, repoDir, id, contexts, now)
 	p.Rejected = RejectedNotes(repoDir, nil, func() string { return id }, false)
+	p.OffSubject = OffSubject(repoDir, nil, func() []string { return []string{id} }, "")
 	return p
 }
 
