@@ -2,6 +2,7 @@ package cli
 
 import (
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/henriquesakata/cerne/internal/cost"
@@ -39,5 +40,17 @@ func TestEarlierTurnsBind(t *testing.T) { // B-0191
 		if got := binds[len(binds)-1].Earlier; got != c.want {
 			t.Errorf("%s: Earlier = %v, want %v", c.sess, got, c.want)
 		}
+	}
+}
+
+// The reminder comes once per session: it has to say, then, how a work opened in
+// a later turn still counts this one.
+func TestStopWorkReminderNamesEarlierTurns(t *testing.T) { // B-0191
+	projDir, _, _ := setupProject(t)
+	transcript := stopTranscript(t, readCalls(maxLookupCalls+1), nil)
+	out, err := execCerneStdin(t, stopWithTranscript(t, "s-late", projDir, transcript), "hook", "stop-check")
+	if err != nil || !strings.Contains(out, "has no work open") ||
+		!strings.Contains(out, "Opened in a later turn, add `--earlier-turns`: it then also takes every earlier turn of this session that no card or work owns.") {
+		t.Fatalf("stop-check = %v\n%s", err, out)
 	}
 }
