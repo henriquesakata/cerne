@@ -530,3 +530,51 @@ func TestARefusalComesOutWhileTheQueueWaits(t *testing.T) {
 		t.Fatalf("err = %v", err)
 	}
 }
+
+// F-0806 crit. 6, 13: the same write repeated with --wait while the first still
+// waits writes that one, not a second; with no network it fails as --wait does
+// and stores nothing more.
+func TestARepeatWithWaitAppliesTheWaitingRequest(t *testing.T) {
+	projDir, origin, repoDir := queueProject(t)
+	holdQueueProcess(t, nil)
+	t.Setenv("CERNE_SESSION", "11111111-aaaa")
+	mustCerne(t, "work", "log", "W-0001", "once", "--dir", projDir)
+	code := waitingIn(t, repoDir)[0].Code
+	if err := os.Rename(origin, origin+".down"); err != nil {
+		t.Fatal(err)
+	}
+	_, err := execCerne(t, "work", "log", "W-0001", "once", "--wait", "--dir", projDir)
+	if !errors.Is(err, app.ErrQueueWaiting) || len(waitingIn(t, repoDir)) != 1 {
+		t.Fatalf("offline: err = %v, queue = %+v", err, waitingIn(t, repoDir))
+	}
+	if err := os.Rename(origin+".down", origin); err != nil {
+		t.Fatal(err)
+	}
+	out := mustCerne(t, "work", "log", "W-0001", "once", "--wait", "--dir", projDir)
+	if !strings.HasPrefix(out, "written: work log on W-0001 ("+code+")\n") || entries(t, repoDir) != 1 || len(waitingIn(t, repoDir)) != 0 {
+		t.Fatalf("out = %q, entries = %d, queue = %+v", out, entries(t, repoDir), waitingIn(t, repoDir))
+	}
+	// with nothing waiting, --wait is what it was
+	if out := mustCerne(t, "work", "log", "W-0001", "once", "--wait", "--dir", projDir); !strings.HasPrefix(out, "logged #2") {
+		t.Fatalf("out = %q", out)
+	}
+}
+
+// F-0806 crit. 6, 13: the same for a skip under CI.
+func TestARepeatedSkipUnderCIAppliesTheWaitingRequest(t *testing.T) {
+	projDir, _, repoDir := queueProject(t)
+	seedResultFeatures(t, repoDir, domain.StateImplemented)
+	result := filepath.Join(repoDir, "content", "features", "F-0001", "result.md")
+	if err := os.WriteFile(result, []byte("# Card\n\n## Learnings and deviations\n\n- one file per request\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	commitBackend(t, repoDir)
+	holdQueueProcess(t, nil)
+	t.Setenv("CERNE_SESSION", "11111111-aaaa")
+	skip := []string{"feature", "learnings", "--skip", "F-0001", "--reason", "r", "--dir", projDir}
+	mustCerne(t, skip...)
+	t.Setenv("CI", "true")
+	if out := mustCerne(t, skip...); !strings.HasPrefix(out, "written: learnings skip of F-0001") || len(waitingIn(t, repoDir)) != 0 {
+		t.Fatalf("out = %q, queue = %+v", out, waitingIn(t, repoDir))
+	}
+}

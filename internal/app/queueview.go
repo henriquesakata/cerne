@@ -109,16 +109,36 @@ var ErrStillQueued = errors.New("the request is stored and waits in the queue; d
 // whoever is at it: the error says that it is still waiting, or why the backend
 // refused it.
 func ApplyNow(repoDir, code string) error {
+	held, err := applyStored(repoDir, code)
+	if held != nil {
+		return fmt.Errorf("%w ('cerne queue' lists it): %w", ErrStillQueued, held)
+	}
+	return err
+}
+
+// ApplyRepeat is ApplyNow for a write on the spot that repeats the request
+// code: one that cannot be applied fails as such a write does.
+func ApplyRepeat(repoDir, code string) error {
+	held, err := applyStored(repoDir, code)
+	if held != nil {
+		return heldWrite(repoDir, held)
+	}
+	return err
+}
+
+// applyStored drains the queue for the request code: held is why it still
+// waits, err why it will not be written.
+func applyStored(repoDir, code string) (held, err error) {
 	_, failed := ownQueue(repoDir, true)
 	refreshIndex(repoDir, true) // no write follows this drain
 	r, err := queuedByCode(repoDir, code)
 	switch {
 	case errors.Is(err, errNoQueued):
-		return nil // written, whatever became of the ones behind it
+		return nil, nil // written, whatever became of the ones behind it
 	case err != nil:
-		return err
+		return nil, err
 	case r.Aside != "":
-		return fmt.Errorf("%w: %s ('cerne queue' shows it): %s", errQueuedRefused, code, r.Aside)
+		return nil, fmt.Errorf("%w: %s ('cerne queue' shows it): %s", errQueuedRefused, code, r.Aside)
 	}
-	return fmt.Errorf("%w ('cerne queue' lists it): %w", ErrStillQueued, failed)
+	return failed, nil
 }

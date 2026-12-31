@@ -176,7 +176,9 @@ func skipLearnings(cmd *cobra.Command, dir string, skip, coveredBy []string, rea
 			ids = append(ids, id)
 		}
 	}
-	done, refusal := queueWrite(cmd, dir, "learnings skip of "+strings.Join(ids, ", "), func(ctx projCtx) (string, error) {
+	done, refusal := queueWrite(cmd, dir, "learnings skip of "+strings.Join(ids, ", "), func(ctx projCtx) string {
+		return app.WaitingLearningsSkip(ctx.repoDir, ids, reason, coveredBy)
+	}, func(ctx projCtx) (string, error) {
 		return app.EnqueueLearningsSkip(ctx.repoDir, ctx.projDir, ids, reason, coveredBy, time.Now())
 	})
 	if done {

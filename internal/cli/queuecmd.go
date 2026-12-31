@@ -26,10 +26,11 @@ const waitHelp = "write to the backend before answering, as when the queue canno
 // queueWrite answers a write the queue takes; done is false when it must be
 // written on the spot: --wait, CI, a request the check refuses (today's path
 // confirms the refusal, or writes) or one that could not be stored. A check's
-// refusal comes back with it, for refusedOr.
-func queueWrite(cmd *cobra.Command, dir, what string, enqueue func(projCtx) (string, error)) (done bool, err error) {
+// refusal comes back with it, for refusedOr. With --wait or CI, a repeat of a
+// request that waits (waiting gives its code) applies that one.
+func queueWrite(cmd *cobra.Command, dir, what string, waiting func(projCtx) string, enqueue func(projCtx) (string, error)) (done bool, err error) {
 	if wait, _ := cmd.Flags().GetBool("wait"); wait || os.Getenv("CI") != "" {
-		return false, nil
+		return writeRepeat(cmd, dir, what, waiting)
 	}
 	ctx, err := resolvePaths(dir)
 	if err != nil {
@@ -58,6 +59,24 @@ func queueWrite(cmd *cobra.Command, dir, what string, enqueue func(projCtx) (str
 		return true, nil
 	}
 	fmt.Fprintf(cmd.OutOrStdout(), "queued %s: %s ('cerne queue' lists what is not written yet)\n", code, what)
+	return true, nil
+}
+
+// writeRepeat applies the waiting request this write on the spot repeats, so
+// that it is not written twice; done is false with none.
+func writeRepeat(cmd *cobra.Command, dir, what string, waiting func(projCtx) string) (done bool, err error) {
+	ctx, err := resolvePaths(dir)
+	if err != nil {
+		return false, nil
+	}
+	code := waiting(ctx)
+	if code == "" {
+		return false, nil
+	}
+	if err := app.ApplyRepeat(ctx.repoDir, code); err != nil {
+		return true, err
+	}
+	fmt.Fprintf(cmd.OutOrStdout(), "written: %s (%s)\n", what, code)
 	return true, nil
 }
 

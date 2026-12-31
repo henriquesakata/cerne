@@ -438,7 +438,9 @@ func newWorkLogCmd(dir *string) *cobra.Command {
 			var refusal error
 			if corrects == 0 {
 				var done bool
-				done, refusal = queueWrite(cmd, *dir, "work log on "+domain.CanonicalID(args[0]), func(ctx projCtx) (string, error) {
+				done, refusal = queueWrite(cmd, *dir, "work log on "+domain.CanonicalID(args[0]), func(ctx projCtx) string {
+					return app.WaitingWorkLog(ctx.repoDir, args[0], actor, text)
+				}, func(ctx projCtx) (string, error) {
 					return app.EnqueueWorkLog(ctx.repoDir, ctx.projDir, args[0], actor, text, time.Now())
 				})
 				if done {

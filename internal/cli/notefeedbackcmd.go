@@ -33,7 +33,9 @@ func newNoteFeedbackCmd(dir *string) *cobra.Command {
 		RunE: func(cmd *cobra.Command, args []string) error {
 			id := domain.CanonicalID(args[0])
 			h, n := splitInforms(helped), splitInforms(noise)
-			done, refusal := queueWrite(cmd, *dir, "note feedback on "+id, func(ctx projCtx) (string, error) {
+			done, refusal := queueWrite(cmd, *dir, "note feedback on "+id, func(ctx projCtx) string {
+				return app.WaitingNoteFeedback(ctx.repoDir, id, h, n)
+			}, func(ctx projCtx) (string, error) {
 				return app.EnqueueNoteFeedback(ctx.repoDir, ctx.projDir, filepath.Dir(ctx.repoDir), id, h, n, time.Now())
 			})
 			if done {

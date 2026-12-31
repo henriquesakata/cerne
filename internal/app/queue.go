@@ -306,6 +306,25 @@ func skipArgs(ids []string, reason string, coveredBy []string) queuedArgs {
 	return queuedArgs{Kind: queuedSkip, IDs: canonicalIDs(ids), CoveredBy: canonicalIDs(coveredBy), Reason: reason}
 }
 
+// WaitingWorkLog, WaitingNoteFeedback and WaitingLearningsSkip are the code of
+// the equal request of this session that waits, "" for none: what a write on
+// the spot applies instead of writing it again.
+func WaitingWorkLog(repoDir, work, actor, text string) string {
+	args, err := logArgs(work, actor, text)
+	if err != nil {
+		return ""
+	}
+	return repeated(repoDir, args)
+}
+
+func WaitingNoteFeedback(repoDir, id string, helped, noise []string) string {
+	return repeated(repoDir, feedbackArgs(id, helped, noise))
+}
+
+func WaitingLearningsSkip(repoDir string, ids []string, reason string, coveredBy []string) string {
+	return repeated(repoDir, skipArgs(ids, reason, coveredBy))
+}
+
 // EnqueueWorkLog checks an entry of the work log as AppendWorkLog does, on the
 // local copy, and queues it. A correction is never queued: it names a number.
 func EnqueueWorkLog(repoDir, projDir, work, actor, text string, now time.Time) (string, error) {
