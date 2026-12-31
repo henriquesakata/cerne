@@ -630,6 +630,10 @@ func printCheckNext(w io.Writer, ctx projCtx, id string) {
 		return
 	}
 	if f, err := store.LoadFeature(ctx.repoDir, id); err == nil {
+		if nothingToApprove(ctx.repoDir, f) { // born approved, listed for its card (B-0192)
+			fmt.Fprintf(w, "Next: cerne feature start %s\n", id)
+			return
+		}
 		if way := app.ClosedParentWay(ctx.repoDir, f); way != "" {
 			fmt.Fprintf(w, "Next: %s.\n", way)
 			return
@@ -651,6 +655,12 @@ func printCheckNext(w io.Writer, ctx projCtx, id string) {
 	}
 }
 
+// nothingToApprove reports an approved card whose recorded approval stands.
+func nothingToApprove(repoDir string, f store.Feature) bool {
+	stale, _, _ := lint.SpecChangedAfterApproval(repoDir, f)
+	return f.State == domain.StateApproved && !stale && !app.ApprovalBaselineMissing(repoDir, f)
+}
+
 // printApproveReadiness ends a spec write with the candidate's approve
 // readiness in one line (F-0308 crit. 5): approvable with the bar it would
 // accept, or the impediment codes and the check that details them. Past
@@ -660,7 +670,9 @@ func printCheckNext(w io.Writer, ctx projCtx, id string) {
 // write, so it stays silent too. It returns the impediments it read, for the
 // next-step block that follows a card's birth (F-0426).
 func printApproveReadiness(w io.Writer, repoDir, projDir, id string) []app.ApproveImpediment {
-	if f, err := store.LoadFeature(repoDir, id); err == nil && app.ApprovalBaselineMissing(repoDir, f) {
+	// An approved card whose approval stands has nothing to say about approving,
+	// and one with no baseline is not staled by a write, so it stays silent too.
+	if f, err := store.LoadFeature(repoDir, id); err == nil && (app.ApprovalBaselineMissing(repoDir, f) || nothingToApprove(repoDir, f)) {
 		return nil
 	}
 	imps, err := app.ApproveReadiness(repoDir, projDir, id)

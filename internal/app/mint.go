@@ -26,6 +26,7 @@ type newFeature struct {
 	fixes                                                    string      // F-0321: the feature this one corrects
 	origin, onBehalf                                         string      // T-0005: who asked for it, and the quote when an agent relays a human
 	light                                                    bool        // F-0364: light mode — scaffold without the bar guide
+	seeded                                                   bool        // B-0192: specBody is cerne's seed from --context
 	hold                                                     store.Hold  // F-0810: the mark it is born with; zero for none
 	parentCandidate                                          bool        // F-0804: a task's parent, read by check
 	author                                                   DocAuthor   // F-0375: the spec body's writer; zero for a stub
@@ -310,6 +311,11 @@ func (n newFeature) write(repoDir string, c mintCheck) (store.Feature, error) {
 	}
 	if err := n.writeDocs(repoDir, c.id); err != nil {
 		return f, err
+	}
+	if f.State == domain.StateApproved {
+		if err := markBornApproved(repoDir, f.ID, n.seeded && n.prefix == "T"); err != nil {
+			return f, err
+		}
 	}
 	if err := store.AppendEvent(repoDir, n.createdEvent(f, c.forced)); err != nil {
 		return f, err
