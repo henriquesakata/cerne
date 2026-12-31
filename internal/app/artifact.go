@@ -49,6 +49,13 @@ func SaveArtifact(repoDir, projDir, id, name string, data []byte) error {
 // project opts in (.cernerc autocommit_lock), the snapshot tail also commits the
 // freshly-pinned docs.lock.
 func CommitAndSnapshot(repoDir, projDir, msg string) error {
+	return CommitHeldAndSnapshot(repoDir, projDir, msg, func() {})
+}
+
+// CommitHeldAndSnapshot is CommitAndSnapshot of what was written under
+// HoldQueue: release runs once the changes are read, before the commit, which
+// waits for the queue itself (F-0806).
+func CommitHeldAndSnapshot(repoDir, projDir, msg string, release func()) error {
 	base, err := gitback.HeadSHA(repoDir)
 	if errors.Is(err, gitback.ErrNoCommits) {
 		base = ""
@@ -63,6 +70,7 @@ func CommitAndSnapshot(repoDir, projDir, msg string) error {
 	if len(changes) == 0 {
 		return fmt.Errorf("%w: %s", gitback.ErrNothingToCommit, repoDir)
 	}
+	release()
 	_, conflicts, err := ReconcileCommitPush(repoDir, projDir, base, msg, changes)
 	if err != nil {
 		return err
@@ -124,7 +132,9 @@ func mutateAndSnapshotOp(op *telemetry.Op, repoDir, projDir string, latest bool,
 	var head string
 	var conflicts []Conflict
 	var remints map[string]string
-	if err := drainQueue(repoDir); err != nil {
+	indexDrained, err := drainQueue(repoDir)
+	defer indexDrained()
+	if err != nil {
 		return err
 	}
 	stopLockWait := op.Phase("lock_wait")

@@ -93,6 +93,17 @@ describe('SetAsideWrites', () => {
     render(<SetAsideWrites items={[{ code: 'q-8', kind: 'other' as QueuedWrite['kind'], set_aside: 'x' }]} onDone={() => {}} />)
     expect(screen.getByText('Pedido que não abre')).toBeInTheDocument()
   })
+
+  it('says that a discarded write was already in the backend', async () => {
+    vi.stubGlobal('fetch', () => Promise.resolve({ ok: true, json: () => Promise.resolve({ ok: true, already_written: true }) }))
+    vi.stubGlobal('confirm', () => true)
+    const view = render(<SetAsideWrites items={items.slice(0, 1)} onDone={() => {}} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Descartar' }))
+    const note = 'Esse pedido já estava gravado no backend: saiu da fila e nada foi descartado.'
+    await screen.findByText(note)
+    view.rerender(<SetAsideWrites items={[]} onDone={() => {}} />)
+    expect(screen.getByText(note)).toBeInTheDocument()
+  })
 })
 
 // F-0805 crit. 11: a refused combined request says it is both answers, with its

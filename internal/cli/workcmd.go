@@ -440,12 +440,16 @@ func newWorkLogCmd(dir *string) *cobra.Command {
 			} else if text, err = readOptionalBody(cmd, file); err != nil {
 				return err
 			}
+			var refusal error
 			if corrects == 0 {
-				done, err := queueWrite(cmd, *dir, "work log on "+domain.CanonicalID(args[0]), func(ctx projCtx) (string, error) {
+				var done bool
+				done, refusal = queueWrite(cmd, *dir, "work log on "+domain.CanonicalID(args[0]), func(ctx projCtx) string {
+					return app.WaitingWorkLog(ctx.repoDir, args[0], actor, text)
+				}, func(ctx projCtx) (string, error) {
 					return app.EnqueueWorkLog(ctx.repoDir, ctx.projDir, args[0], actor, text, time.Now())
 				})
 				if done {
-					return err
+					return refusal
 				}
 			}
 			ctx, err := resolveProject(*dir)
@@ -454,7 +458,7 @@ func newWorkLogCmd(dir *string) *cobra.Command {
 			}
 			e, err := app.AppendWorkLog(ctx.repoDir, ctx.projDir, args[0], actor, text, corrects, time.Now())
 			if err != nil {
-				return err
+				return refusedOr(refusal, err)
 			}
 			fmt.Fprintf(cmd.OutOrStdout(), "logged #%d on %s at %s\n", e.Seq, strings.ToUpper(strings.TrimSpace(args[0])), app.LogTime(e.UTC))
 			return nil

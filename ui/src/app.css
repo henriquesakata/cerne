@@ -1830,6 +1830,27 @@ h2 {
 .planned-dot::after, .planned-glyph {
   content: ''; width: 0.45rem; height: 0.45rem; border-radius: 999px; background: var(--fg);
 }
+/* F-0811: o relógio do card que espera, no mesmo canto da bolinha e maior que
+   ela, para ser visto de relance. A caixa de 1.5rem (24px) é o alvo do clique. */
+.card:has(.wait-clock) { position: relative; }
+.card:has(.wait-clock) .card-meta { padding-right: 1.4rem; }
+.wait-clock {
+  position: absolute; top: 0.3rem; right: 0.2rem; width: 1.5rem; height: 1.5rem;
+  display: grid; place-items: center; cursor: pointer; color: var(--fg);
+}
+.clock { width: 1.15rem; height: 1.15rem; flex: none; }
+/* O texto aberto começa abaixo do relógio e pode usar a largura toda. O motivo,
+   na primeira linha, é o que se veio ler: tinta cheia; o resto fica apagado. */
+.card:has(.wait-clock):focus-visible .planned-tip, .card:has(.wait-clock) .planned-tip.planned-tip-open { flex-basis: calc(100% + 1.4rem); margin: 0.15rem -1.4rem 0.3rem 0; }
+.wait-line { display: block; }
+.wait-line + .wait-line { margin-top: 0.2rem; }
+.wait-line:first-child { color: var(--fg); }
+.wait-line::first-letter, .feature-wait p::first-letter { text-transform: uppercase; }
+/* Na página, a espera e a passagem por extenso ao lado do relógio. */
+.feature-wait { display: flex; gap: 0.5rem; align-items: flex-start; line-height: 1.45; overflow-wrap: anywhere; }
+.feature-wait p { margin: 0; }
+.feature-wait p:first-child, .wait-glyph { color: var(--fg); }
+.wait-glyph { display: grid; margin-top: 0.1rem; }
 /* Na página da feature a mesma bolinha abre o rótulo escrito: é a legenda do
    símbolo do kanban (F-0674 crit. 13). */
 .badge-planned { display: inline-flex; align-items: center; gap: 0.35rem; color: var(--fg); background: var(--surface); border-color: var(--border-strong); }
@@ -1841,15 +1862,10 @@ h2 {
    bolinha abre a mesma linha (.planned-tip-open) e outro a recolhe. */
 .card:focus-visible .planned-tip, .planned-tip.planned-tip-open {
   position: static; order: 1; flex-basis: 100%; width: auto; height: auto; margin: 0;
-  overflow: visible; clip: auto; white-space: normal; overflow-wrap: break-word;
+  overflow: visible; clip: auto; white-space: normal; overflow-wrap: anywhere; min-width: 0;
   font-size: 0.75rem; line-height: 1.35; color: var(--muted);
 }
 .planned-tip code { white-space: nowrap; }
-/* B-0140: o W- foi passado (HO- pendente) e ninguém o tomou. O anel diz que o
-   card espera quem o tome, distinto da bolinha cheia de quem o segura. */
-.planned-dot.planned-dot-waiting::after, .planned-glyph.planned-glyph-waiting {
-  box-sizing: border-box; background: transparent; border: 1.5px solid var(--fg);
-}
 .planned-detail { font-size: 0.85rem; color: var(--muted); }
 /* F-0318: aprovação vencida — bloqueia o Iniciar, então tem a cor de erro,
    distinta de todo aviso informativo do card. */
@@ -2202,6 +2218,9 @@ a.badge-mirror:hover, a.badge-mirror:focus-visible { text-decoration: underline;
   border-top: 1px solid var(--border-card);
 }
 
+/* F-0814: the same form under a Backlog row, without the panel's divider. */
+.backlog-card .action-form { margin-top: 0; padding-top: 0.3rem; border-top: 0; gap: 0.5rem; }
+
 .action-note { margin: 0; font-size: 0.85rem; }
 
 .action-form label {
@@ -2226,6 +2245,10 @@ a.badge-mirror:hover, a.badge-mirror:focus-visible { text-decoration: underline;
 
 .action-form input:focus-visible,
 .action-form textarea:focus-visible { outline: 2px solid var(--fg); outline-offset: 1px; }
+/* The list scrolls and cuts what crosses its edge: the row's ring stays inside. */
+.backlog-card .action-form :is(input, textarea):focus-visible { outline-offset: -1px; }
+.backlog-card .action-form input[type='date'] { align-self: flex-start; }
+.backlog-card .action-form .form-error { margin: 0; }
 
 /* F-0713: opções do motivo, uma por linha. Depois de .action-form label, que
    empilha rótulo e campo. */

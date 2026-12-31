@@ -152,7 +152,9 @@ func ReconcileCommitPushMutate(repoDir, projDir, base, msg string, changes []Fil
 	op := telemetry.StartOp("backend") // the phases the call log keeps (F-0805)
 	status := "error"
 	defer func() { op.End(status) }()
-	if err := drainQueue(repoDir); err != nil {
+	indexDrained, err := drainQueue(repoDir)
+	defer indexDrained()
+	if err != nil {
 		return "", nil, nil, err
 	}
 	stopLockWait := op.Phase("lock_wait")

@@ -25,10 +25,12 @@ const waitHelp = "write to the backend before answering, as when the queue canno
 
 // queueWrite answers a write the queue takes; done is false when it must be
 // written on the spot: --wait, CI, a request the check refuses (today's path
-// confirms the refusal, or writes) or one that could not be stored.
-func queueWrite(cmd *cobra.Command, dir, what string, enqueue func(projCtx) (string, error)) (done bool, err error) {
+// confirms the refusal, or writes) or one that could not be stored. A check's
+// refusal comes back with it, for refusedOr. With --wait or CI, a repeat of a
+// request that waits (waiting gives its code) applies that one.
+func queueWrite(cmd *cobra.Command, dir, what string, waiting func(projCtx) string, enqueue func(projCtx) (string, error)) (done bool, err error) {
 	if wait, _ := cmd.Flags().GetBool("wait"); wait || os.Getenv("CI") != "" {
-		return false, nil
+		return writeRepeat(cmd, dir, what, waiting)
 	}
 	ctx, err := resolvePaths(dir)
 	if err != nil {
@@ -37,6 +39,9 @@ func queueWrite(cmd *cobra.Command, dir, what string, enqueue func(projCtx) (str
 	code, err := enqueue(ctx)
 	if errors.Is(err, app.ErrSkipQueued) {
 		return true, err // the queue itself confirms this one
+	}
+	if app.IsCheckRefusal(err) {
+		return false, err
 	}
 	if err != nil {
 		return false, nil
@@ -55,6 +60,34 @@ func queueWrite(cmd *cobra.Command, dir, what string, enqueue func(projCtx) (str
 	}
 	fmt.Fprintf(cmd.OutOrStdout(), "queued %s: %s ('cerne queue' lists what is not written yet)\n", code, what)
 	return true, nil
+}
+
+// writeRepeat applies the waiting request this write on the spot repeats, so
+// that it is not written twice; done is false with none.
+func writeRepeat(cmd *cobra.Command, dir, what string, waiting func(projCtx) string) (done bool, err error) {
+	ctx, err := resolvePaths(dir)
+	if err != nil {
+		return false, nil
+	}
+	code := waiting(ctx)
+	if code == "" {
+		return false, nil
+	}
+	if err := app.ApplyRepeat(ctx.repoDir, code); err != nil {
+		return true, err
+	}
+	fmt.Fprintf(cmd.OutOrStdout(), "written: %s (%s)\n", what, code)
+	return true, nil
+}
+
+// refusedOr is what a write on the spot answers: err, or, when err only says
+// that the queue holds it, the refusal the check gave. Nobody confirmed that
+// one (the local copy may lack what another machine wrote), so both are said.
+func refusedOr(refusal, err error) error {
+	if refusal != nil && errors.Is(err, app.ErrQueueWaiting) {
+		return fmt.Errorf("%w; this was checked only on the local copy, which may be behind the backend, because %w", refusal, err)
+	}
+	return err
 }
 
 func newQueueCmd() *cobra.Command {
@@ -97,6 +130,7 @@ func runQueueList(cmd *cobra.Command, dir string) error {
 		if r.Aside != "" {
 			fmt.Fprintf(out, "    refused: %s\n", r.Aside)
 		}
+		printLastFailure(out, r)
 		if r.Text != "" {
 			fmt.Fprintf(out, "    %s\n", strings.ReplaceAll(r.Text, "\n", "\n    "))
 		}
@@ -141,7 +175,10 @@ func newQueueDropCmd(dir *string) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			if err := app.DropQueued(ctx.repoDir, args[0]); err != nil {
+			if err := app.DropQueued(ctx.repoDir, args[0]); errors.Is(err, app.ErrAlreadyWritten) {
+				fmt.Fprintf(cmd.OutOrStdout(), "%s had already been written to the backend: taken out of the queue, nothing discarded\n", args[0])
+				return nil
+			} else if err != nil {
 				return err
 			}
 			fmt.Fprintf(cmd.OutOrStdout(), "dropped %s\n", args[0])
@@ -254,6 +291,18 @@ func heldWrites(all []app.QueuedRequest, now time.Time) []app.QueuedRequest {
 	return out
 }
 
+// printLastFailure says, on one line, why a waiting request did not go.
+func printLastFailure(out io.Writer, r app.QueuedRequest) {
+	if r.Aside != "" || r.LastError == "" {
+		return
+	}
+	tries := "1 try"
+	if r.Tries != 1 {
+		tries = fmt.Sprintf("%d tries", r.Tries)
+	}
+	fmt.Fprintf(out, "    last try failed (%s): %s\n", tries, strings.Join(strings.Fields(r.LastError), " "))
+}
+
 // printHeldWrites prints them, each with what resolves it, and reports whether
 // it printed.
 func printHeldWrites(out io.Writer, held []app.QueuedRequest) bool {
@@ -270,7 +319,9 @@ func printHeldWrites(out io.Writer, held []app.QueuedRequest) bool {
 			fmt.Fprintf(out, "  %s  set aside, %s: %s\n    write it: cerne queue retry %s · or discard it: cerne queue drop %s\n", r.Code, r.What, r.Aside, r.Code, r.Code)
 			continue
 		}
-		fmt.Fprintf(out, "  %s  waiting since %s, %s\n    the next cerne call tries it again\n", r.Code, r.At.Local().Format("2006-01-02 15:04"), r.What)
+		fmt.Fprintf(out, "  %s  waiting since %s, %s\n", r.Code, r.At.Local().Format("2006-01-02 15:04"), r.What)
+		printLastFailure(out, r)
+		fmt.Fprintln(out, "    the next cerne call tries it again")
 	}
 	fmt.Fprintln(out)
 	return true

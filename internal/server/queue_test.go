@@ -104,3 +104,29 @@ func TestQueueRoutesAreLocal(t *testing.T) {
 		}
 	}
 }
+
+// F-0806 crit. 11: the screen is told that a discarded write was already in the
+// backend.
+func TestDropOfAWrittenEntryAnswersSo(t *testing.T) {
+	repoDir, projDir, _ := newGitBackend(t)
+	h := New(repoDir, projDir, "")
+	old := openQueue
+	openQueue = func(_, _ string) {}
+	t.Cleanup(func() { openQueue = old })
+	code := setAsideLog(t, repoDir, projDir, "landed")
+	files, _ := filepath.Glob(filepath.Join(filepath.Dir(repoDir), "queue", "*.json"))
+	body, err := os.ReadFile(files[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := app.RetryQueued(repoDir, code); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(files[0], body, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	var res map[string]bool
+	if rec := doJSON(t, h, http.MethodPost, "/api/queue/"+code+"/drop", `{}`, &res); rec.Code != http.StatusOK || !res["already_written"] {
+		t.Fatalf("drop = %d %v", rec.Code, res)
+	}
+}

@@ -43,7 +43,10 @@ func readEach(cmd *cobra.Command, ids, docs []string, asJSON bool, read func(id,
 				if doc != "" {
 					label += " --doc " + doc
 				}
-				failed = append(failed, fmt.Errorf("%s: %w", label, err))
+				if !strings.HasPrefix(err.Error(), label+": ") {
+					err = fmt.Errorf("%s: %w", label, err)
+				}
+				failed = append(failed, err)
 			} else if asJSON {
 				objects = append(objects, bytes.TrimSpace(buf.Bytes()))
 			}

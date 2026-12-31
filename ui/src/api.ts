@@ -134,6 +134,12 @@ export type Project = {
 // way. The server decides it; the screens only draw it.
 export type HoldState = 'marked' | 'unsaid'
 
+// HoldMark (F-0811) is what a marked card's mark says; until is YYYY-MM-DD.
+export type HoldMark = { reason?: string; until?: string; by: string; for: 'person' | 'agent'; at: string }
+
+// CardHandoff (F-0811) is the pending handoff a card waits for.
+export type CardHandoff = { id: string; at: string; next?: string }
+
 export type StateResponse = {
   project: Project
   features: Feature[]
@@ -161,6 +167,8 @@ export type StateResponse = {
   // vencida), para o badge do card. Ausente em servidor antigo.
   stale_approvals?: string[]
   on_hold?: Record<string, HoldState> // F-0810 (ausente em servidor antigo)
+  hold_marks?: Record<string, HoldMark> // F-0811 (ausente em servidor antigo)
+  pending_handoffs?: Record<string, CardHandoff> // F-0811 (idem)
   gauntlet?: 'on' | 'off' // F-0364: 'off' = modo leve; ausente em servidor antigo
   // T-0011: first steps of a new project; empty after the first accept.
   first_steps?: { key: 'ask' | 'approve' | 'accept' | 'note' | 'reference'; done: boolean }[]
@@ -239,6 +247,8 @@ export type BaseRefs = Record<string, { title: string; state?: string; in_force:
 
 export type FeatureDetail = {
   on_hold?: HoldState // F-0810: omitted when the card is not waiting
+  hold_mark?: HoldMark // F-0811
+  pending_handoff?: CardHandoff // F-0811
   base_refs?: BaseRefs
   feature: Feature
   active_work?: ActiveWorkItem[] // F-0674: os W- ativos deste card
@@ -464,12 +474,13 @@ export async function fetchUpdate(): Promise<UpdateState | null> {
 }
 
 // resolveQueued retries or discards a set aside write (F-0806).
-export async function resolveQueued(code: string, action: 'retry' | 'drop'): Promise<void> {
+export async function resolveQueued(code: string, action: 'retry' | 'drop'): Promise<{ already_written?: boolean }> {
   const r = await fetch(`${base()}/queue/${encodeURIComponent(code)}/${action}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
   })
   if (!r.ok) throw new Error(await errorMessage(r))
+  return r.json()
 }
 
 // startUpdate pede a troca do binário (F-0480): 202 aceita; o andamento chega
@@ -3373,12 +3384,16 @@ export async function putAcceptMode(id: string, mode: 'human' | 'auto' | 'gate')
 // review, or what still keeps it from that.
 export type HoldOutcome = { approved: boolean; missing?: ApproveImpediment[] }
 
-// putHold puts a candidate on hold or releases it.
-export async function putHold(id: string, on: boolean): Promise<HoldOutcome> {
+// HoldFields (F-0811) is the mark's reason and date: a field left out keeps its
+// value, '' clears it.
+export type HoldFields = { reason?: string; until?: string }
+
+// putHold puts a card on hold or releases it.
+export async function putHold(id: string, on: boolean, fields?: HoldFields): Promise<HoldOutcome> {
   const r = await fetch(`${base()}/features/${encodeURIComponent(id)}/hold`, {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ on }),
+    body: JSON.stringify({ on, ...fields }),
   })
   if (!r.ok) throw new HTTPError(await errorMessage(r), r.status)
   return (await r.json()) as HoldOutcome

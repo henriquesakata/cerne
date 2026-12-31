@@ -53,11 +53,13 @@ func runNoteFeedback(cmd *cobra.Command, dir, id string, helped, noise []string,
 	if skip != "" {
 		what, also = "note feedback and learnings skip on "+id, "; learnings marked as triaged"
 	}
-	done, err := queueWrite(cmd, dir, what, func(ctx projCtx) (string, error) {
+	done, refusal := queueWrite(cmd, dir, what, func(ctx projCtx) string {
+		return app.WaitingNoteFeedback(ctx.repoDir, id, helped, noise, skip)
+	}, func(ctx projCtx) (string, error) {
 		return app.EnqueueNoteFeedback(ctx.repoDir, ctx.projDir, filepath.Dir(ctx.repoDir), id, helped, noise, skip, time.Now())
 	})
 	if done {
-		return err
+		return refusal
 	}
 	ctx, err := resolveProject(dir)
 	if err != nil {
@@ -65,7 +67,7 @@ func runNoteFeedback(cmd *cobra.Command, dir, id string, helped, noise []string,
 	}
 	nh, nn, err := app.RecordNoteFeedback(ctx.repoDir, ctx.projDir, filepath.Dir(ctx.repoDir), id, helped, noise, skip, time.Now())
 	if err != nil {
-		return err
+		return refusedOr(refusal, err)
 	}
 	fmt.Fprintf(cmd.OutOrStdout(), "✓ note feedback recorded on %s: %d helped, %d noise%s\n", id, nh, nn, also)
 	return nil

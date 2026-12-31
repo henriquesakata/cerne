@@ -48,7 +48,7 @@ func TestWriteOnTheSpotDrainsTheQueue(t *testing.T) {
 			mustEnqueueLog(t, repoDir, projDir, "queued two")
 			up := takeDown(t, origin)
 			err := write(repoDir, projDir)
-			if !errors.Is(err, errQueueWaiting) || !strings.Contains(err.Error(), "2 queued") {
+			if !errors.Is(err, ErrQueueWaiting) || !strings.Contains(err.Error(), "2 queued") {
 				t.Fatalf("err = %v, want the refusal naming 2 requests", err)
 			}
 			if n := len(mustReadQueue(t, repoDir)); n != 2 {
@@ -137,18 +137,102 @@ func TestApplyQueueSetsARefusedRequestAside(t *testing.T) {
 
 // F-0806 crit. 10: a failure that is not the request's keeps it waiting.
 func TestApplyQueueKeepsRequestOnAFailureFromOutside(t *testing.T) {
-	repoDir, projDir, _ := queueWork(t)
+	repoDir, projDir, origin := queueWork(t)
 	mustEnqueueLog(t, repoDir, projDir, "kept")
-	r := mustReadQueue(t, repoDir)[0]
-	r.Branch = "elsewhere" // the clone is on main
-	if err := saveRequest(r); err != nil {
-		t.Fatal(err)
-	}
-	if err := applyAt(t, repoDir, logNow); !errors.Is(err, gitback.ErrBranchMismatch) {
-		t.Fatalf("err = %v, want the branch mismatch", err)
+	takeDown(t, origin)
+	if err := applyAt(t, repoDir, logNow); err == nil {
+		t.Fatal("applied with no origin")
 	}
 	if q := mustReadQueue(t, repoDir); len(q) != 1 || q[0].Aside != "" {
 		t.Fatalf("queue = %+v, want it waiting", q)
+	}
+}
+
+// F-0806 crit. 10, 11: a request born for another branch than the clone's will
+// never apply: it is set aside with that reason and the others go on.
+func TestApplyQueueSetsAsideARequestForAnotherBranch(t *testing.T) {
+	repoDir, projDir, origin := queueWork(t)
+	mustEnqueueLog(t, repoDir, projDir, "stuck")
+	mustEnqueueLog(t, repoDir, projDir, "behind it")
+	r := mustReadQueue(t, repoDir)[0]
+	r.Branch = "elsewhere" // the clone is on main, for good
+	if err := saveRequest(r); err != nil {
+		t.Fatal(err)
+	}
+	apply(t, repoDir)
+	q := mustReadQueue(t, repoDir)
+	if len(q) != 1 || q[0].Code != r.Code || !strings.Contains(q[0].Aside, "backend branch elsewhere") {
+		t.Fatalf("queue = %+v, want %s set aside for its branch", q, r.Code)
+	}
+	if strings.Contains(q[0].Aside, "delete") { // the clone is right: only the request is from before
+		t.Fatalf("the reason sends the reader to the clone: %s", q[0].Aside)
+	}
+	if _, texts := originState(t, origin); !slices.Equal(texts, []string{"behind it"}) {
+		t.Fatalf("log = %q", texts)
+	}
+}
+
+// declineBlocked makes origin decline a push whose content has "blocked".
+func declineBlocked(t *testing.T, origin string) {
+	t.Helper()
+	hook := "#!/bin/sh\nwhile read -r old new ref; do\n" +
+		"  if git grep -q blocked \"$new\" -- content; then echo 'push cannot contain secrets' >&2; exit 1; fi\ndone\n"
+	if err := os.MkdirAll(filepath.Join(origin, "hooks"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(origin, "hooks", "pre-receive"), []byte(hook), 0o755); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// F-0806 crit. 10: what the server declined stays in no clone. A request after
+// another write's refusal is not refused for it, and a declined request does
+// not read as written.
+func TestADeclinedPushLeavesNothingInTheClone(t *testing.T) {
+	repoDir, projDir, origin := queueWork(t)
+	declineBlocked(t, origin)
+	if _, err := AppendWorkLog(repoDir, projDir, "W-0001", "", "blocked on the spot", 0, logNow); err == nil {
+		t.Fatal("the server took it")
+	}
+	mustEnqueueLog(t, repoDir, projDir, "fine")
+	apply(t, repoDir)
+	mustEnqueueLog(t, repoDir, projDir, "blocked in the queue")
+	apply(t, repoDir)
+	if q := mustReadQueue(t, repoDir); len(q) != 1 || q[0].Text != "blocked in the queue" || q[0].Aside == "" {
+		t.Fatalf("queue = %+v, want only the declined one, set aside", q)
+	}
+	log, err := store.LoadLog(repoDir, "W-0001")
+	if err != nil || len(log) != 1 || log[0].Text != "fine" {
+		t.Fatalf("the clone holds %+v, %v, want only what the backend has", log, err)
+	}
+}
+
+// F-0806 crit. 10: what the server refuses to receive (a hook, secret
+// scanning) it refuses every time. The request is set aside with what the
+// server said, and does not hold the ones behind it or a write on the spot.
+func TestApplyQueueSetsAsideWhatTheServerDeclines(t *testing.T) {
+	for name, sshDir := range map[string]string{"git": "", "go-git": t.TempDir()} {
+		t.Run(name, func(t *testing.T) {
+			t.Setenv("CERNE_SSH_DIR", sshDir)
+			repoDir, projDir, origin := queueWork(t)
+			declineBlocked(t, origin)
+			code := mustEnqueueLog(t, repoDir, projDir, "blocked")
+			mustEnqueueLog(t, repoDir, projDir, "fine")
+			apply(t, repoDir)
+			q := mustReadQueue(t, repoDir)
+			if len(q) != 1 || q[0].Code != code || !strings.Contains(q[0].Aside, "push cannot contain secrets") {
+				t.Fatalf("queue = %+v, want %s set aside with the server's words", q, code)
+			}
+			if strings.Contains(q[0].Aside, "\n") {
+				t.Fatalf("the reason is not one line: %q", q[0].Aside)
+			}
+			if _, err := AppendWorkLog(repoDir, projDir, "W-0001", "", "on the spot", 0, logNow); err != nil {
+				t.Fatal(err)
+			}
+			if _, texts := originState(t, origin); !slices.Equal(texts, []string{"fine", "on the spot"}) {
+				t.Fatalf("log = %q", texts)
+			}
+		})
 	}
 }
 
@@ -301,10 +385,7 @@ func TestDropARequestThatHoldsTheQueue(t *testing.T) {
 	mustEnqueueLog(t, repoDir, projDir, "stuck")
 	mustEnqueueLog(t, repoDir, projDir, "behind it")
 	r := mustReadQueue(t, repoDir)[0]
-	r.Branch = "elsewhere" // the clone is on main, for good
-	if err := saveRequest(r); err != nil {
-		t.Fatal(err)
-	}
+	up := takeDown(t, origin)
 	_, err := AppendWorkLog(repoDir, projDir, "W-0001", "", "spot", 0, logNow)
 	for _, want := range []string{r.Code, "work log on W-0001", "'cerne queue'", "run the same command again"} {
 		if err == nil || !strings.Contains(err.Error(), want) {
@@ -328,8 +409,9 @@ func TestDropARequestThatHoldsTheQueue(t *testing.T) {
 	if err := DropQueued(repoDir, r.Code); err != nil {
 		t.Fatal(err)
 	}
-	// The drop answers without the network: what was behind is left, due now,
+	// The drop answered without the network: what was behind is left, due now,
 	// to the process the call opens.
+	up()
 	if _, texts := originState(t, origin); len(texts) != 0 || len(mustReadQueue(t, repoDir)) != 1 || !QueueDue(repoDir, time.Now()) {
 		t.Fatalf("log = %q, queue = %+v", texts, mustReadQueue(t, repoDir))
 	}
@@ -352,5 +434,24 @@ func TestDropOfARequestJustWrittenSaysSo(t *testing.T) {
 	}
 	if _, texts := originState(t, origin); !slices.Equal(texts, []string{"written meanwhile"}) {
 		t.Fatalf("log = %q", texts)
+	}
+}
+
+// F-0806 crit. 11: a request whose push landed before the process died is not
+// reported as discarded; it is taken out, with no network.
+func TestDropOfAnEntryAlreadyInTheBackend(t *testing.T) {
+	repoDir, projDir, origin := queueWork(t)
+	code := mustEnqueueLog(t, repoDir, projDir, "landed")
+	r := mustReadQueue(t, repoDir)[0]
+	apply(t, repoDir)
+	if err := saveRequest(r); err != nil { // the removal that never happened
+		t.Fatal(err)
+	}
+	takeDown(t, origin)
+	if err := DropQueued(repoDir, code); !errors.Is(err, ErrAlreadyWritten) {
+		t.Fatalf("err = %v", err)
+	}
+	if q := mustReadQueue(t, repoDir); len(q) != 0 {
+		t.Fatalf("queue = %+v", q)
 	}
 }

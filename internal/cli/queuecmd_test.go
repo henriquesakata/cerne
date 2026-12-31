@@ -451,3 +451,136 @@ func TestStatsCallsShowsTheQueue(t *testing.T) {
 		t.Fatalf("a queue with nothing: %q", out)
 	}
 }
+
+// F-0806 crit. 11: why a waiting request is stuck shows in 'queue' and 'next',
+// with how many times it was tried.
+func TestAStuckWriteSaysWhy(t *testing.T) {
+	projDir, origin, repoDir := queueProject(t)
+	holdQueueProcess(t, nil)
+	mustCerne(t, "work", "log", "W-0001", "x", "--dir", projDir)
+	if err := os.Rename(origin, origin+".down"); err != nil {
+		t.Fatal(err)
+	}
+	if err := app.ApplyQueue(repoDir, time.Now()); err == nil {
+		t.Fatal("applied with no origin")
+	}
+	q := waitingIn(t, repoDir)
+	if len(q) != 1 || q[0].Tries != 1 || !strings.Contains(q[0].LastError, "git fetch") {
+		t.Fatalf("queue = %+v", q)
+	}
+	listed := mustCerne(t, "queue", "--dir", projDir)
+	held := &bytes.Buffer{}
+	q[0].At = time.Now().Add(-time.Hour)
+	printHeldWrites(held, q)
+	for name, out := range map[string]string{"queue": listed, "next": held.String()} {
+		if !strings.Contains(out, "last try failed (1 try): ") || !strings.Contains(out, "git fetch") {
+			t.Errorf("%s = %q", name, out)
+		}
+	}
+}
+
+// F-0806 crit. 11: the drop of an entry the backend already has says so.
+func TestDropSaysTheEntryWasAlreadyWritten(t *testing.T) {
+	projDir, _, repoDir := queueProject(t)
+	holdQueueProcess(t, nil)
+	mustCerne(t, "work", "log", "W-0001", "landed", "--dir", projDir)
+	code := waitingIn(t, repoDir)[0].Code
+	files, _ := filepath.Glob(filepath.Join(filepath.Dir(repoDir), "queue", "*.json"))
+	body, err := os.ReadFile(files[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := app.ApplyQueue(repoDir, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(files[0], body, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	out, err := execCerne(t, "queue", "drop", code, "--dir", projDir)
+	if err != nil || !strings.Contains(out, code+" had already been written") || strings.Contains(out, "dropped") {
+		t.Fatalf("out = %q, err = %v", out, err)
+	}
+}
+
+// F-0806 crit. 1: offline with something queued, what the local copy refuses is
+// refused with its reason, saying that only the local copy was asked, and why.
+func TestARefusalComesOutWhileTheQueueWaits(t *testing.T) {
+	projDir, origin, repoDir := queueProject(t)
+	holdQueueProcess(t, nil)
+	mustCerne(t, "work", "log", "W-0001", "waits", "--dir", projDir)
+	if err := os.Rename(origin, origin+".down"); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		args []string
+		want error
+	}{
+		{[]string{"work", "log", "W-9999", "x"}, app.ErrLogWorkNotFound},
+		{[]string{"feature", "learnings", "--skip", "F-0099", "--reason", "r"}, app.ErrNoSuchFeature},
+		{[]string{"note", "feedback", "F-0099", "--helped", "N-0001"}, app.ErrNoSuchFeature},
+	} {
+		_, err := execCerne(t, append(c.args, "--dir", projDir)...)
+		if !errors.Is(err, c.want) || !errors.Is(err, app.ErrQueueWaiting) {
+			t.Errorf("%v: err = %v", c.args, err)
+			continue
+		}
+		msg := err.Error()
+		local := strings.Index(msg, "checked only on the local copy")
+		if !strings.HasPrefix(msg, c.want.Error()) || local < 0 || !strings.Contains(msg[local:], "git fetch") {
+			t.Errorf("%v: err = %v", c.args, err)
+		}
+	}
+	// What the copy accepts still says why it cannot be written now.
+	_, err := execCerne(t, "work", "log", "W-0001", "x", "--wait", "--dir", projDir)
+	if !errors.Is(err, app.ErrQueueWaiting) || len(waitingIn(t, repoDir)) != 1 {
+		t.Fatalf("err = %v", err)
+	}
+}
+
+// F-0806 crit. 6, 13: the same write repeated with --wait while the first still
+// waits writes that one, not a second; with no network it fails as --wait does
+// and stores nothing more.
+func TestARepeatWithWaitAppliesTheWaitingRequest(t *testing.T) {
+	projDir, origin, repoDir := queueProject(t)
+	holdQueueProcess(t, nil)
+	t.Setenv("CERNE_SESSION", "11111111-aaaa")
+	mustCerne(t, "work", "log", "W-0001", "once", "--dir", projDir)
+	code := waitingIn(t, repoDir)[0].Code
+	if err := os.Rename(origin, origin+".down"); err != nil {
+		t.Fatal(err)
+	}
+	_, err := execCerne(t, "work", "log", "W-0001", "once", "--wait", "--dir", projDir)
+	if !errors.Is(err, app.ErrQueueWaiting) || len(waitingIn(t, repoDir)) != 1 {
+		t.Fatalf("offline: err = %v, queue = %+v", err, waitingIn(t, repoDir))
+	}
+	if err := os.Rename(origin+".down", origin); err != nil {
+		t.Fatal(err)
+	}
+	out := mustCerne(t, "work", "log", "W-0001", "once", "--wait", "--dir", projDir)
+	if !strings.HasPrefix(out, "written: work log on W-0001 ("+code+")\n") || entries(t, repoDir) != 1 || len(waitingIn(t, repoDir)) != 0 {
+		t.Fatalf("out = %q, entries = %d, queue = %+v", out, entries(t, repoDir), waitingIn(t, repoDir))
+	}
+	// with nothing waiting, --wait is what it was
+	if out := mustCerne(t, "work", "log", "W-0001", "once", "--wait", "--dir", projDir); !strings.HasPrefix(out, "logged #2") {
+		t.Fatalf("out = %q", out)
+	}
+}
+
+// F-0806 crit. 6, 13: the same for a skip under CI.
+func TestARepeatedSkipUnderCIAppliesTheWaitingRequest(t *testing.T) {
+	projDir, _, repoDir := queueProject(t)
+	seedResultFeatures(t, repoDir, domain.StateImplemented)
+	result := filepath.Join(repoDir, "content", "features", "F-0001", "result.md")
+	if err := os.WriteFile(result, []byte("# Card\n\n## Learnings and deviations\n\n- one file per request\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	commitBackend(t, repoDir)
+	holdQueueProcess(t, nil)
+	t.Setenv("CERNE_SESSION", "11111111-aaaa")
+	skip := []string{"feature", "learnings", "--skip", "F-0001", "--reason", "r", "--dir", projDir}
+	mustCerne(t, skip...)
+	t.Setenv("CI", "true")
+	if out := mustCerne(t, skip...); !strings.HasPrefix(out, "written: learnings skip of F-0001") || len(waitingIn(t, repoDir)) != 0 {
+		t.Fatalf("out = %q, queue = %+v", out, waitingIn(t, repoDir))
+	}
+}

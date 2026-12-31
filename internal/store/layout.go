@@ -234,6 +234,12 @@ func ReadEventsOfType(backendDir, eventType string) ([]domain.Event, error) {
 	return slices.DeleteFunc(all, func(ev domain.Event) bool { return ev.Type != eventType }), err
 }
 
+// ReadEventsOfPrefix is ReadEventsOfType for the types that start with prefix.
+func ReadEventsOfPrefix(backendDir, prefix string) ([]domain.Event, error) {
+	all, err := readEvents(backendDir, `"`+prefix)
+	return slices.DeleteFunc(all, func(ev domain.Event) bool { return !strings.HasPrefix(ev.Type, prefix) }), err
+}
+
 // readEvents decodes the lines of the log that contain text.
 func readEvents(backendDir, text string) ([]domain.Event, error) {
 	return remembered("events "+backendDir+" "+text, func() ([]domain.Event, error) {
@@ -350,4 +356,16 @@ func IsOperationalPath(p string) bool {
 		}
 	}
 	return false
+}
+
+// EventsSize is how many bytes the event log holds, 0 when it cannot be listed.
+func EventsSize(backendDir string) int64 {
+	var size int64
+	entries, _ := os.ReadDir(filepath.Join(backendDir, eventsSubdir))
+	for _, e := range entries {
+		if info, err := e.Info(); err == nil {
+			size += info.Size()
+		}
+	}
+	return size
 }

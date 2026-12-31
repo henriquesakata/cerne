@@ -172,19 +172,36 @@ func RecordNoteFeedback(repoDir, projDir, cacheDir, id string, helped, noise []s
 // contexts each cited note was shown in.
 func checkAnswers(repoDir, cacheDir, id string, helped, noise []string, skip string) (map[string][]string, error) {
 	cited, err := citedContexts(repoDir, cacheDir, id, helped, noise)
-	if skip != "" {
-		skipped := checkSkips(repoDir, []string{id}, nil)
-		if errors.Is(skipped, ErrAlreadyTriaged) {
-			skipped = sendAlone(skipped)
-		}
-		err = errors.Join(err, skipped)
+	if skip == "" {
+		return cited, err
 	}
-	return cited, err
+	if len(helped)+len(noise) == 0 {
+		err = fmt.Errorf("%w; with no note to name, run %s", err, SkipCommand(id))
+	}
+	skipped := checkSkips(repoDir, []string{id}, nil)
+	if errors.Is(skipped, ErrAlreadyTriaged) {
+		skipped = sendAlone(skipped)
+	}
+	return cited, noneStored(errors.Join(err, skipped))
+}
+
+// SkipCommand answers the learnings of card id alone, when no note is named.
+func SkipCommand(id string) string {
+	return "cerne feature learnings --skip " + id + ` --reason "<why>"`
 }
 
 // sendAlone is a combined answer's refusal for a skip that is already there.
 func sendAlone(err error) error {
-	return fmt.Errorf("%w; the skip is already in: send the feedback alone, without --skip-learnings (nothing of this command was stored)", err)
+	return fmt.Errorf("%w; the skip is already in: send the feedback alone, without --skip-learnings", err)
+}
+
+// noneStored ends the refusal of a combined answer: the half with no problem
+// was not written either.
+func noneStored(err error) error {
+	if err == nil {
+		return nil
+	}
+	return fmt.Errorf("%w (nothing of this command was stored)", err)
 }
 
 // cardAnswer is what a card says about its notes and, with skip, its learnings.

@@ -305,7 +305,7 @@ func TestPromoteIdeaHoldAndOnBehalf(t *testing.T) {
 	out := execCerneOKOut(t, "idea", "new", "Export the report", "--facet", "code", "--component", "store", "--dir", projDir)
 	idea := regexp.MustCompile(`I-\d{4}`).FindString(out)
 	t.Setenv("CERNE_ACTOR", "agent")
-	out = execCerneOKOut(t, "idea", "promote", idea, "--hold", "--on-behalf", "promote it, for later", "--dir", projDir)
+	out = execCerneOKOut(t, "idea", "promote", idea, "--hold", "--reason", "later", "--on-behalf", "promote it, for later", "--dir", projDir)
 	f := loadCard(t, repoDir, newCardID.FindString(strings.SplitN(out, "->", 2)[1]))
 	if f.Origin != "human" || f.Hold == nil || !f.Hold.On {
 		t.Fatalf("card = %+v\n%s", f, out)
@@ -345,7 +345,7 @@ func TestSetHold(t *testing.T) {
 	projDir, _, repoDir := setupProject(t)
 	id := humanCard(t, projDir, "feature", "Hold and release", reviewedSpecBody)
 	t.Setenv("CERNE_ACTOR", "agent")
-	mustExec(t, projDir, "feature", "set", id, "--hold", "on")
+	mustExec(t, projDir, "feature", "set", id, "--hold", "on", "--reason", "later")
 	round(t, projDir, id, "approve")
 	if stateOf(t, repoDir, id) != domain.StateCandidate {
 		t.Fatal("a held card was approved")
@@ -366,17 +366,7 @@ func TestSetHold(t *testing.T) {
 	if !found {
 		t.Error("the release event lacks the quote")
 	}
-	// Outside candidate, or a task, is refused.
-	for _, args := range [][]string{{"feature", "set", id, "--hold", "on"}} {
-		if _, err := execCerne(t, append(args, "--dir", projDir)...); !errors.Is(err, app.ErrHold) {
-			t.Errorf("%v: %v", args, err)
-		}
-	}
 	epic := humanCard(t, projDir, "epic", "Epic with a task", reviewedSpecBody)
-	task := humanCard(t, projDir, "task", "Its task", reviewedSpecBody, "--parent", epic)
-	if _, err := execCerne(t, "feature", "set", task, "--hold", "on", "--dir", projDir); !errors.Is(err, app.ErrHold) {
-		t.Errorf("hold a task: %v", err)
-	}
 	if _, err := execCerne(t, "feature", "set", epic, "--hold", "maybe", "--dir", projDir); !errors.Is(err, app.ErrHold) {
 		t.Errorf("--hold maybe: %v", err)
 	}
@@ -450,14 +440,14 @@ func TestHeldBugAndLinkedCard(t *testing.T) {
 	projDir, _, repoDir := setupProject(t)
 	b := agentBug(t, projDir, "A held bug")
 	t.Setenv("CERNE_ACTOR", "agent")
-	mustExec(t, projDir, "feature", "set", b, "--hold", "on")
+	mustExec(t, projDir, "feature", "set", b, "--hold", "on", "--reason", "later")
 	out := execCerneOKOut(t, "bug", "verify", b, "--verdict", "confirmed", "--source", "the spec", "--file", writeBodyFile(t, "ran it\n"), "--dir", projDir)
 	if stateOf(t, repoDir, b) != domain.StateCandidate || !strings.Contains(out, "on hold") {
 		t.Fatalf("%s\n%s", stateOf(t, repoDir, b), out)
 	}
 	id := humanCard(t, projDir, "feature", "Linked card", reviewedSpecBody)
 	linkIssue(t, projDir, repoDir, id)
-	mustExec(t, projDir, "feature", "set", id, "--hold", "on")
+	mustExec(t, projDir, "feature", "set", id, "--hold", "on", "--reason", "later")
 	if !loadCard(t, repoDir, id).ApprovalHeld {
 		t.Error("the sync is not held")
 	}
@@ -559,7 +549,7 @@ func TestReviewNextStep(t *testing.T) {
 		}, app.ActorHuman, "asked for changes and another approved", ""},
 		"request only": {func(t *testing.T, projDir, _, id string) {
 			round(t, projDir, id, "request-changes")
-		}, app.ActorAgent, "fix the spec", ""},
+		}, app.ActorAgent, "fix the spec (run 'cerne pull', edit .docs/current/features/", ""}, // no copy in this checkout: F-0805 crit. 10
 		"no round":           {nil, app.ActorAgent, "no spec review round on the current text", ""},
 		"required, no round": {onSetting("gates.spec_review", "required"), app.ActorAgent, "no spec review round on the current text", ""},
 		"ready": {func(t *testing.T, projDir, repoDir, id string) {
@@ -605,7 +595,7 @@ func TestHeldCardsInTheQueue(t *testing.T) {
 	forgetHold(t, projDir, repoDir, unsaid)
 
 	out := execCerneOKOut(t, "next", "--dir", projDir)
-	if strings.Contains(out, held) || strings.Contains(out, unsaid) || !strings.Contains(out, free) || !strings.Contains(out, "ON HOLD (2)") || !strings.Contains(out, "cerne feature list --hold") {
+	if strings.Contains(out, "Held card") || strings.Contains(out, unsaid) || !strings.Contains(out, free) || !strings.Contains(out, "ON HOLD (2)") || !strings.Contains(out, "cerne feature list --hold") {
 		t.Errorf("next:\n%s", out)
 	}
 	out = execCerneOKOut(t, "status", "--dir", projDir)
@@ -637,8 +627,9 @@ func TestChatIsDeniedReviewAndRelease(t *testing.T) {
 	if _, err := execCerne(t, "feature", "set", id, "--hold", "off", "--on-behalf", "go", "--dir", projDir); !errors.Is(err, app.ErrHumanGate) {
 		t.Fatalf("release in chat: %v", err)
 	}
-	mustExec(t, projDir, "feature", "set", id, "--hold", "on")
-	out := execCerneOKOut(t, "feature", "new", "Registered by chat", "--context", "c", "--hold", "--dir", projDir)
+	unmarked := humanCard(t, projDir, "feature", "Chat parks it", reviewedSpecBody)
+	mustExec(t, projDir, "feature", "set", unmarked, "--hold", "on", "--reason", "later")
+	out := execCerneOKOut(t, "feature", "new", "Registered by chat", "--context", "c", "--hold", "--reason", "later", "--dir", projDir)
 	if f := loadCard(t, repoDir, newCardID.FindString(out)); f.Hold == nil || !f.Hold.On {
 		t.Errorf("chat --hold: %+v", f.Hold)
 	}

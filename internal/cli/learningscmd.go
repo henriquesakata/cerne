@@ -176,18 +176,20 @@ func skipLearnings(cmd *cobra.Command, dir string, skip, coveredBy []string, rea
 			ids = append(ids, id)
 		}
 	}
-	done, err := queueWrite(cmd, dir, "learnings skip of "+strings.Join(ids, ", "), func(ctx projCtx) (string, error) {
+	done, refusal := queueWrite(cmd, dir, "learnings skip of "+strings.Join(ids, ", "), func(ctx projCtx) string {
+		return app.WaitingLearningsSkip(ctx.repoDir, ids, reason, coveredBy)
+	}, func(ctx projCtx) (string, error) {
 		return app.EnqueueLearningsSkip(ctx.repoDir, ctx.projDir, ids, reason, coveredBy, time.Now())
 	})
 	if done {
-		return err
+		return refusal
 	}
 	ctx, err := resolveProject(dir)
 	if err != nil {
 		return err
 	}
 	if err := app.SkipLearnings(ctx.repoDir, ctx.projDir, ids, reason, time.Now(), coveredBy...); err != nil {
-		return err
+		return refusedOr(refusal, err)
 	}
 	for _, id := range ids {
 		fmt.Fprintf(cmd.OutOrStdout(), "%s learnings marked as triaged (recorded in the backend)\n", id)
@@ -210,7 +212,7 @@ func printCompleteLearnings(w io.Writer, repoDir, projDir, id string, withNotes 
 	tail := learningsTail(projDir, id)
 	if withNotes {
 		tail = strings.Replace(tail, "nothing durable: cerne feature learnings --skip "+id+"\n",
-			"nothing durable: say so in the answer about the notes below (--skip-learnings)\n", 1)
+			"nothing durable: say so in the answer about the notes below (--skip-learnings), or, with no note to name there, run "+app.SkipCommand(id)+"\n", 1)
 	}
 	fmt.Fprintln(w, tail)
 	return true

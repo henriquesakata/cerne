@@ -12,9 +12,10 @@ import (
 
 // UnsentMarked tells where a write must go back to when the history of from
 // ("" for HEAD) holds a commit the remote branch does not have whose message
-// has a line starting with mark: the remote branch, or the parent of the
-// deepest such commit when an unsent commit without the mark lies below it.
-// "" when there is none. It reads only: no git process, no network.
+// has a line starting with mark: the parent of the deepest such commit. Never
+// the remote's tip, even when it moved on: what was read in the clone comes
+// from that parent, and the tip as its base would hide what others changed
+// since. "" when there is none. It reads only: no git process, no network.
 // ponytail: a clone that diverged with no mark walks the history once per
 // call; cache the merge base if such a clone ever becomes common.
 func UnsentMarked(workdir, from, mark string) (string, error) {
@@ -55,33 +56,26 @@ func UnsentMarked(workdir, from, mark string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	below, target, err := deepestMarked(c, theirs, mark)
-	if err != nil {
-		return "", err
-	}
-	if below != nil && target == below.Hash.String() {
-		return remote.Hash().String(), nil
-	}
-	return target, nil
+	return deepestMarked(c, theirs, mark)
 }
 
 // deepestMarked walks first parents from c down to the first commit theirs has,
-// below (nil when the walk ends at a root), and returns the parent of the last
-// commit on the way whose message has a line starting with mark.
-func deepestMarked(c, theirs *object.Commit, mark string) (below *object.Commit, target string, err error) {
+// or to a root, and returns the parent of the last commit on the way whose
+// message has a line starting with mark.
+func deepestMarked(c, theirs *object.Commit, mark string) (target string, err error) {
 	for {
 		sent, err := c.IsAncestor(theirs)
 		if err != nil || sent {
-			return c, target, err
+			return target, err
 		}
 		if c.NumParents() == 0 {
-			return nil, target, nil
+			return target, nil
 		}
 		if strings.Contains("\n"+c.Message, "\n"+mark) {
 			target = c.ParentHashes[0].String()
 		}
 		if c, err = c.Parent(0); err != nil {
-			return nil, "", err
+			return "", err
 		}
 	}
 }

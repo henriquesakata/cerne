@@ -19,6 +19,10 @@ type QueuedRequest struct {
 	Text  string    `json:"text,omitempty"`
 	At    time.Time `json:"at,omitzero"`
 	Aside string    `json:"set_aside,omitempty"` // why; "" while it waits
+	// Tries is how many times it was tried; LastError, why the last one that
+	// failed from outside did.
+	Tries     int    `json:"tries,omitempty"`
+	LastError string `json:"last_error,omitempty"`
 	// Kind (worklog, feedback, skip, feedback+skip) and Targets, the ids it writes on, let a
 	// screen say What in the reader's language.
 	Kind    string   `json:"kind,omitempty"`
@@ -33,43 +37,11 @@ func QueuedRequests(repoDir string) ([]QueuedRequest, error) {
 	all, err := readQueue(repoDir)
 	var out []QueuedRequest
 	for _, r := range all {
-		out = append(out, QueuedRequest{Code: r.Code, What: r.what(), Text: r.text(), At: r.At, Aside: r.Aside,
-			Kind: r.Kind, Targets: r.targets(), Helped: r.Helped, Noise: r.Noise, Reason: r.skipReason()})
+		s := r.says()
+		out = append(out, QueuedRequest{Code: r.Code, What: s.what, Text: s.text, At: r.At, Aside: r.Aside,
+			Kind: r.Kind, Targets: s.targets, Helped: r.Helped, Noise: r.Noise, Tries: r.Tries, LastError: r.LastError, Reason: s.reason})
 	}
 	return out, err
-}
-
-// targets is the ids r writes on.
-func (r queued) targets() []string {
-	switch r.Kind {
-	case queuedLog:
-		return []string{r.Work}
-	case queuedFeedback, queuedFeedbackSkip:
-		return []string{r.Card}
-	}
-	return r.IDs
-}
-
-// skipReason is the reason of the skip inside a combined answer: the other
-// kinds carry theirs in the text.
-func (r queued) skipReason() string {
-	if r.Kind == queuedFeedbackSkip {
-		return r.Reason
-	}
-	return ""
-}
-
-// text is what r carries, which a drop discards.
-func (r queued) text() string {
-	switch r.Kind {
-	case queuedLog:
-		return r.Text
-	case queuedFeedback:
-		return "helped " + orDash(r.Helped) + "; noise " + orDash(r.Noise)
-	case queuedFeedbackSkip:
-		return "helped " + orDash(r.Helped) + "; noise " + orDash(r.Noise) + "; " + r.Reason
-	}
-	return r.Reason
 }
 
 func orDash(ids []string) string {
@@ -135,16 +107,39 @@ var ErrStillQueued = errors.New("the request is stored and waits in the queue; d
 // whoever is at it: the error says that it is still waiting, or why the backend
 // refused it.
 func ApplyNow(repoDir, code string) error {
-	failed := ownQueue(repoDir, true)
+	held, err := applyStored(repoDir, code)
+	if held != nil {
+		return fmt.Errorf("%w ('cerne queue' lists it): %w", ErrStillQueued, held)
+	}
+	return err
+}
+
+// ApplyRepeat is ApplyNow for a write on the spot that repeats the request
+// code: one that cannot be applied fails as such a write does.
+func ApplyRepeat(repoDir, code string) error {
+	held, err := applyStored(repoDir, code)
+	if held != nil {
+		return heldWrite(repoDir, held)
+	}
+	return err
+}
+
+// applyStored drains the queue for the request code: held is why it still
+// waits, err why it will not be written.
+func applyStored(repoDir, code string) (held, err error) {
+	_, failed := ownQueue(repoDir, true)
 	refreshIndex(repoDir, true) // no write follows this drain
 	r, err := queuedByCode(repoDir, code)
 	switch {
 	case errors.Is(err, errNoQueued):
-		return nil // written, whatever became of the ones behind it
+		return nil, nil // written, whatever became of the ones behind it
 	case err != nil:
-		return err
+		return nil, err
 	case r.Aside != "":
-		return fmt.Errorf("%w: %s ('cerne queue' shows it): %s", errQueuedRefused, code, r.Aside)
+		return nil, fmt.Errorf("%w: %s ('cerne queue' shows it): %s", errQueuedRefused, code, r.Aside)
 	}
-	return fmt.Errorf("%w ('cerne queue' lists it): %w", ErrStillQueued, failed)
+	if failed == nil { // put back since the drain
+		failed = errQueueBusy
+	}
+	return failed, nil
 }

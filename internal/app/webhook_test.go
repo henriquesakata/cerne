@@ -178,7 +178,7 @@ func TestWebhookPayloadActorIsPseudonym(t *testing.T) {
 	}))
 	defer ts.Close()
 	withWebhook(t, projDir, ts.URL)
-	if _, err := TransitionFeature(repoDir, projDir, "F-0001", domain.ActionApprove, "", "", nil); err != nil {
+	if _, err := TransitionFeature(repoDir, projDir, "F-0001", domain.ActionReject, "", "not needed", nil); err != nil {
 		t.Fatal(err)
 	}
 	if want := "agent:" + domain.MachinePseudonym("alice@mac.local"); got.Actor != want {

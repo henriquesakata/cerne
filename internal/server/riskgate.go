@@ -69,24 +69,29 @@ func handleAcceptMode(w http.ResponseWriter, r *http.Request, repoDir, projDir, 
 	writeJSON(w, http.StatusOK, createFeatureResponse{Feature: f})
 }
 
-// handleHold puts a candidate on hold or releases it (F-0810). The person at
-// the page needs no quote; a release may approve the card, and missing lists
-// what still keeps the spec review from it.
+// handleHold marks a card as waiting, with its reason and date (F-0811), or
+// releases it (F-0810). The person at the page needs no quote; the release of a
+// candidate may approve it, and missing lists what still keeps the spec review
+// from it. A reason or a date left out keeps what the mark says.
 func handleHold(w http.ResponseWriter, r *http.Request, repoDir, projDir, id string) {
 	if !localWrite(w, r) {
 		return
 	}
 	var req struct {
-		On *bool `json:"on"`
+		On     *bool   `json:"on"`
+		Reason *string `json:"reason"`
+		Until  *string `json:"until"`
 	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.On == nil {
 		writeJSON(w, http.StatusBadRequest, errorBody("invalid request body"))
 		return
 	}
-	res, err := app.SetFeatureHold(repoDir, projDir, id, *req.On, "")
+	res, err := app.SetFeatureHold(repoDir, projDir, id, app.HoldAsk{On: *req.On, Reason: req.Reason, Until: req.Until})
 	switch {
 	case errors.Is(err, store.ErrNotFound):
 		writeJSON(w, http.StatusNotFound, errorBody(err.Error()))
+	case errors.Is(err, app.ErrHoldInput):
+		writeJSON(w, http.StatusBadRequest, errorBody(err.Error()))
 	case errors.Is(err, app.ErrHold):
 		writeJSON(w, http.StatusConflict, errorBody(err.Error()))
 	case err != nil:

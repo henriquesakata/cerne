@@ -3,8 +3,11 @@ package app
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -86,7 +89,7 @@ func TestWaitForTheQueueLockIsLockTime(t *testing.T) {
 	}
 	t.Cleanup(func() { queueHookBeforeWait = nil })
 	meter := telemetry.StartMeter()
-	if err := drainQueue(repoDir); err != nil {
+	if _, err := drainQueue(repoDir); err != nil {
 		t.Fatal(err)
 	}
 	if m := meter.Stop(); m.LockMs < 20 || m.NetMs != 0 || m.WaitMs != 0 {
@@ -105,7 +108,7 @@ func TestDrainLeavesTheIndexToTheWrite(t *testing.T) {
 		t.Fatal("no index")
 	}
 	mustEnqueueLog(t, repoDir, projDir, "one")
-	if err := drainQueue(repoDir); err != nil {
+	if _, err := drainQueue(repoDir); err != nil {
 		t.Fatal(err)
 	}
 	if got, _ := index.IndexedHead(dbPath); got != before {
@@ -117,5 +120,103 @@ func TestDrainLeavesTheIndexToTheWrite(t *testing.T) {
 	head, err := gitback.HeadSHA(repoDir)
 	if got, _ := index.IndexedHead(dbPath); err != nil || got != head {
 		t.Fatalf("index at %s, head %s, %v", got, head, err)
+	}
+}
+
+// F-0806 crit. 14: every try counts, a refused one too.
+func TestOutcomeTries(t *testing.T) {
+	repoDir, projDir, origin := queueWork(t)
+	mustEnqueueLog(t, repoDir, projDir, "at first")
+	apply(t, repoDir)
+	mustEnqueueLog(t, repoDir, projDir, "failed then written")
+	up := takeDown(t, origin)
+	if err := applyAt(t, repoDir, logNow); err == nil {
+		t.Fatal("applied with no origin")
+	}
+	up()
+	if err := applyAt(t, repoDir, logNow.Add(2*time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	code := mustEnqueueLog(t, repoDir, projDir, "refused then written")
+	r := mustReadQueue(t, repoDir)[0]
+	r.Work = "W-9999"
+	if err := saveRequest(r); err != nil {
+		t.Fatal(err)
+	}
+	apply(t, repoDir)
+	r = mustReadQueue(t, repoDir)[0]
+	r.Work = "W-0001"
+	if err := saveRequest(r); err != nil {
+		t.Fatal(err)
+	}
+	if err := RetryQueued(repoDir, code); err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := os.ReadFile(filepath.Join(filepath.Dir(repoDir), queueLogFile))
+	var got []string
+	for _, l := range bytes.Split(bytes.TrimSpace(raw), []byte("\n")) {
+		var o queueOutcome
+		if err := json.Unmarshal(l, &o); err != nil {
+			t.Fatal(err)
+		}
+		got = append(got, fmt.Sprintf("%d %v", o.Tries, o.Aside))
+	}
+	if want := []string{"1 false", "2 false", "1 true", "2 false"}; !slices.Equal(got, want) {
+		t.Fatalf("outcomes (tries, set aside) = %v, want %v", got, want)
+	}
+}
+
+// F-0806 crit. 10: what a refused request says is the refusal, not the network
+// failure of a try before it.
+func TestARefusalForgetsTheFailureBefore(t *testing.T) {
+	repoDir, projDir, origin := queueWork(t)
+	mustEnqueueLog(t, repoDir, projDir, "failed, then refused")
+	up := takeDown(t, origin)
+	if err := applyAt(t, repoDir, logNow); err == nil {
+		t.Fatal("applied with no origin")
+	}
+	up()
+	r := mustReadQueue(t, repoDir)[0]
+	if r.LastError == "" {
+		t.Fatal("the failure was not kept")
+	}
+	r.Work = "W-9999"
+	if err := saveRequest(r); err != nil {
+		t.Fatal(err)
+	}
+	if err := applyAt(t, repoDir, logNow.Add(2*time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	if r = mustReadQueue(t, repoDir)[0]; r.Aside == "" || r.LastError != "" {
+		t.Fatalf("set aside %q, last error %q; want a reason and no old failure", r.Aside, r.LastError)
+	}
+}
+
+// F-0806 crit. 8: a write refused after it drained the queue still leaves what
+// was drained findable.
+func TestARefusedWriteIndexesWhatItDrained(t *testing.T) {
+	writes := map[string]func(repoDir, projDir string) error{
+		"mutation": func(repoDir, projDir string) error {
+			_, err := AppendWorkLog(repoDir, projDir, "W-9999", "", "x", 0, logNow)
+			return err
+		},
+		"reconcile": func(repoDir, projDir string) error {
+			_, _, _, err := ReconcileCommitPushMutate(repoDir, projDir, "", "cerne: push", nil, func() error { return errors.New("refused") })
+			return err
+		},
+	}
+	for name, write := range writes {
+		t.Run(name, func(t *testing.T) {
+			repoDir, projDir, _ := queueWork(t)
+			refreshIndex(repoDir, true)
+			mustEnqueueLog(t, repoDir, projDir, "drained")
+			if err := write(repoDir, projDir); err == nil {
+				t.Fatal("not refused")
+			}
+			head, err := gitback.HeadSHA(repoDir)
+			if got, _ := index.IndexedHead(project.IndexPathForRepo(repoDir)); err != nil || got != head {
+				t.Fatalf("index at %s, head %s, %v", got, head, err)
+			}
+		})
 	}
 }

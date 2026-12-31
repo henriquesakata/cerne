@@ -63,6 +63,31 @@ func TestUnsentMarked(t *testing.T) {
 	}
 	markedCommit(t, dir, "c", "m\n\n"+mark+"q-2")
 	check(dir, first, "marked on the remote head")
+	// The remote moved on: what was read in this clone still comes from first,
+	// and going to the remote's tip instead would hide what it changed.
+	other := filepath.Join(t.TempDir(), "other")
+	origin, err := OriginURL(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := Clone(origin, other); err != nil {
+		t.Fatal(err)
+	}
+	markedCommit(t, other, "e", "plain")
+	if err := Push(other); err != nil {
+		t.Fatal(err)
+	}
+	if err := Fetch(dir); err != nil {
+		t.Fatal(err)
+	}
+	check(dir, first, "marked on a commit the remote left behind")
+	tip, err := TrackingHeadSHA(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := ResetHard(dir, tip); err != nil {
+		t.Fatal(err)
+	}
 	sent := markedCommit(t, dir, "d", "m\n\n"+mark+"q-3")
 	if err := Push(dir); err != nil {
 		t.Fatal(err)

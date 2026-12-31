@@ -534,6 +534,7 @@ const ptBR = {
       failed: (why: string) => `Não foi possível: ${why}`,
       retry: 'Tentar de novo',
       drop: 'Descartar',
+      alreadyWritten: 'Esse pedido já estava gravado no backend: saiu da fila e nada foi descartado.',
       dropConfirm: (what: string) => `Descartar “${what}”? O que ele diz se perde.`,
     },
     firstSteps: 'Primeiros passos',
@@ -1621,6 +1622,24 @@ const ptBR = {
     title: {
       marked: 'Posto em espera: fica como candidato até uma pessoa liberar.',
       unsaid: 'Ninguém disse se deve esperar, então espera até ser liberado.',
+    },
+  },
+  // F-0811: o que o relógio do card diz.
+  wait: {
+    onHold: (reason: string) => `Em espera: ${reason}`,
+    noReason: 'ninguém escreveu um motivo',
+    until: (date: string) => `data alvo ${date}`,
+    passed: 'a data passou',
+    person: 'uma pessoa',
+    agent: 'um agente',
+    setBy: (who: string, asked: boolean, at: string) =>
+      `posta por ${who}${asked ? ' a pedido de uma pessoa' : ''} · ${ageLabel(signalMinutes(at), 'pt-BR', 'agora')}`,
+    reasonField: 'Motivo da espera',
+    untilField: 'Data alvo (opcional)',
+    save: 'Salvar espera',
+    badDate: {
+      incomplete: 'A data incompleta não foi gravada: complete a data ou apague-a.',
+      past: 'A data já passou: escolha hoje ou um dia depois.',
     },
   },
   kanban: {
@@ -4106,6 +4125,7 @@ const en: Messages = {
       failed: (why: string) => `It did not work: ${why}`,
       retry: 'Retry',
       drop: 'Discard',
+      alreadyWritten: 'This request was already in the backend: it left the queue and nothing was discarded.',
       dropConfirm: (what: string) => `Discard “${what}”? What it says is lost.`,
     },
     firstSteps: 'First steps',
@@ -5167,6 +5187,23 @@ const en: Messages = {
     title: {
       marked: 'Put on hold: it stays a candidate until a person releases it.',
       unsaid: 'Nobody said whether it should wait, so it waits until it is released.',
+    },
+  },
+  wait: {
+    onHold: (reason: string) => `On hold: ${reason}`,
+    noReason: 'nobody wrote a reason',
+    until: (date: string) => `target date ${date}`,
+    passed: 'the date has passed',
+    person: 'a person',
+    agent: 'an agent',
+    setBy: (who: string, asked: boolean, at: string) =>
+      `set by ${who}${asked ? ' because a person asked' : ''} · ${ageLabel(signalMinutes(at), 'en', 'now')}`,
+    reasonField: 'Waiting reason',
+    untilField: 'Target date (optional)',
+    save: 'Save wait',
+    badDate: {
+      incomplete: 'The incomplete date was not saved: finish it or clear it.',
+      past: 'That date has passed: pick today or a later day.',
     },
   },
   kanban: {
