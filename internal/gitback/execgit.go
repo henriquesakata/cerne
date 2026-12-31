@@ -408,12 +408,14 @@ func execPushRefspec(workdir, refspec string) error {
 var staleRejectReasons = []string{"non-fast-forward", "fetch first", "stale info"}
 
 // rejectedAsStale reports whether the push output carries a rejected-ref line
-// ('!' flag, from --porcelain) whose reason is a stale base. Reason and flag
-// must be on the SAME line, so an unrelated mention elsewhere in the output
-// cannot promote some other rejection into a retry.
+// (git's '!' flag from --porcelain, or go-git's "command error on <ref>:")
+// whose reason is a stale base. Reason and line marker must be on the SAME
+// line, so an unrelated mention elsewhere in the output cannot promote some
+// other rejection into a retry.
 func rejectedAsStale(out string) bool {
 	for _, line := range strings.Split(out, "\n") {
-		if !strings.HasPrefix(strings.TrimSpace(line), "!") {
+		line = strings.TrimSpace(line)
+		if !strings.HasPrefix(line, "!") && !strings.HasPrefix(line, "command error on ") {
 			continue
 		}
 		for _, reason := range staleRejectReasons {
