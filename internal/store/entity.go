@@ -115,11 +115,17 @@ type Feature struct {
 	UpdatedAt time.Time  `json:"updated_at"`
 }
 
-// Hold (F-0810) is a card put on hold or released: who said so and when.
+// Hold (F-0810) is a card put on hold or released: who said so and when. A
+// mark also says why and until when (F-0811).
 type Hold struct {
-	On bool      `json:"on"`
-	By string    `json:"by,omitempty"`
-	At time.Time `json:"at"`
+	On     bool      `json:"on"`
+	By     string    `json:"by,omitempty"`
+	At     time.Time `json:"at"` // since when the card is marked, across edits
+	Reason string    `json:"reason,omitempty"`
+	Until  string    `json:"until,omitempty"` // target date, YYYY-MM-DD
+	// For is whose wait it is, "person" or "agent": By alone does not say that an
+	// agent marked for a person. Empty on a mark of F-0810, which By answers.
+	For string `json:"for,omitempty"`
 }
 
 // DeliveryCommits is every delivery commit URL of f, in recording order; a

@@ -155,6 +155,8 @@ type TaskPack struct {
 
 	demand  onDemandSet // what OnDemand counts, recounted at each cut
 	leftWhy string      // whom the notes of LeftOut did not serve, all together
+	// Hold is the line of the card's wait mark (F-0811).
+	Hold string `json:"hold,omitempty"`
 }
 
 // TaskContext assembles the package of id within budget tokens (<= 0: the
@@ -193,7 +195,7 @@ func taskContext(repoDir, id string, budget int, content bool, cut PackCut) (Tas
 	}
 	items, left := t.neighbourhood(repoDir, notes, refs, decs, true, content, cut)
 	p := TaskPack{ID: t.f.ID, Title: t.f.Title, State: string(t.f.State), Items: items,
-		Components: t.f.Components, Budget: budget}
+		Components: t.f.Components, Budget: budget, Hold: MarkLine(t.f)}
 	var groups NoteRejection
 	for _, n := range left {
 		r := cut.Cut[n.ID]
@@ -1024,6 +1026,9 @@ func (it ContextItem) head(compact bool) string {
 // writeDocs writes the documents of the stage, the errata and the other
 // documents line.
 func (p TaskPack) writeDocs(b *strings.Builder) {
+	if p.Hold != "" { // the wait mark, ahead of the documents (F-0811)
+		fmt.Fprintln(b, p.Hold)
+	}
 	if p.Doc.Name != "" {
 		fmt.Fprintf(b, "\n## %s\n%s\n", p.Doc.Name, p.Doc.Body)
 	}
