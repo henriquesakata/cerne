@@ -41,13 +41,13 @@ var copyTree = linkTreeFiles
 var stagedSubtrees = []string{"entities", "content", "events"}
 
 // stagedLintRoot assembles a backend-shaped tree for linting local edits without
-// touching the backend: it copies the cache clone's entities/, content/ and events/ (the
+// touching the backend: it takes a copy of the cache clone's entities/, content/ and events/ (the
 // pulled snapshot — entity STATE, markdown and the event log; every directory
 // lint.RunConfig reads) into a temp dir, then overlays
 // the staged .docs/ edits onto their content/ destinations (via the same
 // collectChangedDocs→backendRel mapping push uses). lint.Run runs over this tree
 // UNCHANGED, so the validation modes share the backend's single source of rules.
-// The returned cleanup removes the temp tree. No .git, no git calls, no writes to
+// The returned cleanup gives the tree back. No .git, no git calls, no writes to
 // the cache clone — the validation never mutates the backend.
 func stagedLintRoot(repoDir, projDir string, skipEmpty bool) (string, stagedEdits, func(), error) {
 	docsDir := filepath.Join(projDir, ".docs")
@@ -65,22 +65,9 @@ func stagedLintRoot(repoDir, projDir string, skipEmpty bool) (string, stagedEdit
 	if skipEmpty && len(docs) == 0 {
 		return "", stagedEdits{base: repoDir}, func() {}, nil
 	}
-	// Beside the clone, same volume, so hard links work (F-0404); os.TempDir
-	// only when the cache dir is not writable.
-	sweepStaleTrees(filepath.Dir(repoDir))
-	root, err := os.MkdirTemp(filepath.Dir(repoDir), "stagedlint-")
-	if err != nil {
-		root, err = os.MkdirTemp("", "cerne-stagedlint-")
-	}
+	root, cleanup, err := stagedTree(repoDir)
 	if err != nil {
 		return "", stagedEdits{}, nil, err
-	}
-	cleanup := func() { _ = os.RemoveAll(root) }
-	for _, sub := range stagedSubtrees {
-		if err := copyTree(filepath.Join(repoDir, sub), filepath.Join(root, sub)); err != nil {
-			cleanup()
-			return "", stagedEdits{}, nil, err
-		}
 	}
 	// project.json carries the docs language: without it the staged tree reads
 	// as pt-BR whatever the project is.
@@ -112,6 +99,38 @@ func stagedLintRoot(repoDir, projDir string, skipEmpty bool) (string, stagedEdit
 		}
 	}
 	return root, edits, cleanup, nil
+}
+
+// stagedTree is the base the edits are laid over: the kept copy (F-0805), or,
+// when another check holds it or it cannot be trusted, a tree of links of its
+// own. cleanup gives back the one and removes the other.
+func stagedTree(repoDir string) (root string, cleanup func(), err error) {
+	if root, release, err := keptTree(repoDir); err == nil {
+		return root, release, nil
+	}
+	return linkedTree(repoDir)
+}
+
+// linkedTree is a new tree of links to the clone, for one check (F-0404).
+func linkedTree(repoDir string) (root string, cleanup func(), err error) {
+	// Beside the clone, same volume, so hard links work (F-0404); os.TempDir
+	// only when the cache dir is not writable.
+	sweepStaleTrees(filepath.Dir(repoDir))
+	root, err = os.MkdirTemp(filepath.Dir(repoDir), "stagedlint-")
+	if err != nil {
+		root, err = os.MkdirTemp("", "cerne-stagedlint-")
+	}
+	if err != nil {
+		return "", nil, err
+	}
+	cleanup = func() { _ = os.RemoveAll(root) }
+	for _, sub := range stagedSubtrees {
+		if err := copyTree(filepath.Join(repoDir, sub), filepath.Join(root, sub)); err != nil {
+			cleanup()
+			return "", nil, err
+		}
+	}
+	return root, cleanup, nil
 }
 
 // stagedEdits describes the local edits (F-0382): how many documents differ
