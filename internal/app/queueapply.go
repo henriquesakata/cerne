@@ -144,7 +144,7 @@ func settle(repoDir string, r queued, refused, err error) error {
 	r.Tries++
 	switch {
 	case refused != nil:
-		r.Aside = refused.Error()
+		r.Aside, r.LastError = refused.Error(), ""
 		if err := saveRequest(r); err != nil {
 			return err
 		}

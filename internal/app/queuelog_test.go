@@ -164,3 +164,29 @@ func TestOutcomeTries(t *testing.T) {
 		t.Fatalf("outcomes (tries, set aside) = %v, want %v", got, want)
 	}
 }
+
+// F-0806 crit. 10: what a refused request says is the refusal, not the network
+// failure of a try before it.
+func TestARefusalForgetsTheFailureBefore(t *testing.T) {
+	repoDir, projDir, origin := queueWork(t)
+	mustEnqueueLog(t, repoDir, projDir, "failed, then refused")
+	up := takeDown(t, origin)
+	if err := applyAt(t, repoDir, logNow); err == nil {
+		t.Fatal("applied with no origin")
+	}
+	up()
+	r := mustReadQueue(t, repoDir)[0]
+	if r.LastError == "" {
+		t.Fatal("the failure was not kept")
+	}
+	r.Work = "W-9999"
+	if err := saveRequest(r); err != nil {
+		t.Fatal(err)
+	}
+	if err := applyAt(t, repoDir, logNow.Add(2*time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	if r = mustReadQueue(t, repoDir)[0]; r.Aside == "" || r.LastError != "" {
+		t.Fatalf("set aside %q, last error %q; want a reason and no old failure", r.Aside, r.LastError)
+	}
+}
