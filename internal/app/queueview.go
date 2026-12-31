@@ -124,6 +124,7 @@ func ApplyNow(repoDir, code string) error {
 	if err := drainQueue(repoDir); err != nil {
 		return err
 	}
+	refreshIndex(repoDir, true) // no write follows this drain
 	all, err := readQueue(repoDir)
 	if err != nil {
 		return err

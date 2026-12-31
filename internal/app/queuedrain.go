@@ -72,7 +72,7 @@ func HoldQueue(repoDir string) (release func(), err error) {
 		_ = lock.Close()
 		return nil, err
 	}
-	if err := applyPending(repoDir, time.Now()); err != nil {
+	if err := applyPending(repoDir, time.Now(), true); err != nil {
 		_ = lock.Close()
 		return nil, heldWrite(repoDir, err)
 	}

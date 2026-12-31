@@ -8,7 +8,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/henriquesakata/cerne/internal/gitback"
+	"github.com/henriquesakata/cerne/internal/index"
 	"github.com/henriquesakata/cerne/internal/oslock"
+	"github.com/henriquesakata/cerne/internal/project"
 	"github.com/henriquesakata/cerne/internal/telemetry"
 )
 
@@ -88,5 +91,31 @@ func TestWaitForTheQueueLockIsLockTime(t *testing.T) {
 	}
 	if m := meter.Stop(); m.LockMs < 20 || m.NetMs != 0 || m.WaitMs != 0 {
 		t.Fatalf("measures = %+v", m)
+	}
+}
+
+// F-0806 crit. 8: a drain before a write leaves the index to that write, which
+// refreshes it once; a request applied for itself refreshes it.
+func TestDrainLeavesTheIndexToTheWrite(t *testing.T) {
+	repoDir, projDir, _ := queueWork(t)
+	refreshIndex(repoDir, true)
+	dbPath := project.IndexPathForRepo(repoDir)
+	before, ok := index.IndexedHead(dbPath)
+	if !ok {
+		t.Fatal("no index")
+	}
+	mustEnqueueLog(t, repoDir, projDir, "one")
+	if err := drainQueue(repoDir); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := index.IndexedHead(dbPath); got != before {
+		t.Fatal("the drain refreshed the index")
+	}
+	if err := ApplyNow(repoDir, mustEnqueueLog(t, repoDir, projDir, "two")); err != nil {
+		t.Fatal(err)
+	}
+	head, err := gitback.HeadSHA(repoDir)
+	if got, _ := index.IndexedHead(dbPath); err != nil || got != head {
+		t.Fatalf("index at %s, head %s, %v", got, head, err)
 	}
 }

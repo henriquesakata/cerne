@@ -69,7 +69,9 @@ func applyAsOwner(repoDir string, now time.Time, wait bool) (held bool, err erro
 	} else if err != nil {
 		return false, err
 	}
-	err = applyPending(repoDir, now)
+	// An owner that waited is a write on the spot: it refreshes the index once,
+	// for what was drained and for itself.
+	err = applyPending(repoDir, now, !wait)
 	if queueHookBeforeRelease != nil {
 		queueHookBeforeRelease()
 	}
@@ -102,7 +104,7 @@ func waiting(repoDir string) (int, error) {
 // backend refuses is set aside and the others go on; any other failure stops
 // it, with that request and the ones behind it still waiting, and marks the
 // failed try at now. The caller holds the queue's lock.
-func applyPending(repoDir string, now time.Time) error {
+func applyPending(repoDir string, now time.Time, refresh bool) error {
 	all, err := readQueue(repoDir)
 	if err != nil {
 		return err
@@ -120,7 +122,7 @@ func applyPending(repoDir string, now time.Time) error {
 		}
 	}
 	_ = os.Remove(failMark(repoDir))
-	if applied {
+	if applied && refresh {
 		refreshIndex(repoDir, true)
 	}
 	return nil
