@@ -142,7 +142,10 @@ func newQueueDropCmd(dir *string) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			if err := app.DropQueued(ctx.repoDir, args[0]); err != nil {
+			if err := app.DropQueued(ctx.repoDir, args[0]); errors.Is(err, app.ErrAlreadyWritten) {
+				fmt.Fprintf(cmd.OutOrStdout(), "%s had already been written to the backend: taken out of the queue, nothing discarded\n", args[0])
+				return nil
+			} else if err != nil {
 				return err
 			}
 			fmt.Fprintf(cmd.OutOrStdout(), "dropped %s\n", args[0])

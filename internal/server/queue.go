@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"slices"
 	"time"
@@ -30,7 +31,11 @@ func handleQueued(w http.ResponseWriter, projDir, repoDir string, resolve func()
 	if app.QueueDue(repoDir, time.Now()) {
 		openQueue(projDir, repoDir)
 	}
-	writeAnswer(w, map[string]bool{"ok": true}, err)
+	out := map[string]bool{"ok": true}
+	if errors.Is(err, app.ErrAlreadyWritten) {
+		out["already_written"], err = true, nil
+	}
+	writeAnswer(w, out, err)
 }
 
 // queueRoutes resolve a set aside request; local only.

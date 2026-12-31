@@ -462,12 +462,13 @@ export async function fetchUpdate(): Promise<UpdateState | null> {
 }
 
 // resolveQueued retries or discards a set aside write (F-0806).
-export async function resolveQueued(code: string, action: 'retry' | 'drop'): Promise<void> {
+export async function resolveQueued(code: string, action: 'retry' | 'drop'): Promise<{ already_written?: boolean }> {
   const r = await fetch(`${base()}/queue/${encodeURIComponent(code)}/${action}`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
   })
   if (!r.ok) throw new Error(await errorMessage(r))
+  return r.json()
 }
 
 // startUpdate pede a troca do binário (F-0480): 202 aceita; o andamento chega

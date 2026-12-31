@@ -478,3 +478,26 @@ func TestAStuckWriteSaysWhy(t *testing.T) {
 		}
 	}
 }
+
+// F-0806 crit. 11: the drop of an entry the backend already has says so.
+func TestDropSaysTheEntryWasAlreadyWritten(t *testing.T) {
+	projDir, _, repoDir := queueProject(t)
+	holdQueueProcess(t, nil)
+	mustCerne(t, "work", "log", "W-0001", "landed", "--dir", projDir)
+	code := waitingIn(t, repoDir)[0].Code
+	files, _ := filepath.Glob(filepath.Join(filepath.Dir(repoDir), "queue", "*.json"))
+	body, err := os.ReadFile(files[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := app.ApplyQueue(repoDir, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(files[0], body, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	out, err := execCerne(t, "queue", "drop", code, "--dir", projDir)
+	if err != nil || !strings.Contains(out, code+" had already been written") || strings.Contains(out, "dropped") {
+		t.Fatalf("out = %q, err = %v", out, err)
+	}
+}

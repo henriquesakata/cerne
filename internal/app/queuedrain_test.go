@@ -354,3 +354,22 @@ func TestDropOfARequestJustWrittenSaysSo(t *testing.T) {
 		t.Fatalf("log = %q", texts)
 	}
 }
+
+// F-0806 crit. 11: a request whose push landed before the process died is not
+// reported as discarded; it is taken out, with no network.
+func TestDropOfAnEntryAlreadyInTheBackend(t *testing.T) {
+	repoDir, projDir, origin := queueWork(t)
+	code := mustEnqueueLog(t, repoDir, projDir, "landed")
+	r := mustReadQueue(t, repoDir)[0]
+	apply(t, repoDir)
+	if err := saveRequest(r); err != nil { // the removal that never happened
+		t.Fatal(err)
+	}
+	takeDown(t, origin)
+	if err := DropQueued(repoDir, code); !errors.Is(err, ErrAlreadyWritten) {
+		t.Fatalf("err = %v", err)
+	}
+	if q := mustReadQueue(t, repoDir); len(q) != 0 {
+		t.Fatalf("queue = %+v", q)
+	}
+}

@@ -10,13 +10,16 @@ export default function SetAsideWrites({ items = [], onDone }: { items?: QueuedW
   const [busy, setBusy] = useState<string | null>(null)
   // Kept apart from the list: a retry that fails from outside takes the request off it.
   const [failed, setFailed] = useState<string | null>(null)
-  if (items.length === 0 && failed === null) return null
+  const [written, setWritten] = useState(false)
+  if (items.length === 0 && failed === null && !written) return null
 
   const resolve = (code: string, action: 'retry' | 'drop', what: string) => {
     if (action === 'drop' && !window.confirm(m.dropConfirm(what))) return
     setBusy(code)
     setFailed(null)
+    setWritten(false)
     resolveQueued(code, action)
+      .then((r) => setWritten(r.already_written === true))
       .catch((e: unknown) => setFailed(e instanceof Error ? e.message : String(e)))
       .finally(() => {
         setBusy(null)
@@ -32,6 +35,7 @@ export default function SetAsideWrites({ items = [], onDone }: { items?: QueuedW
           {m.failed(failed)}
         </p>
       )}
+      {written && <p role="status">{m.alreadyWritten}</p>}
       <ul>
         {items.map((r) => {
           const what = (m.what[r.kind ?? 'unknown'] ?? m.what.unknown)(ids(r.targets))

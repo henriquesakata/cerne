@@ -22,7 +22,10 @@ var (
 	// errQueuedUnreadable refuses a retry of a file that does not open.
 	errQueuedUnreadable = errors.New("the queued request cannot be read; it can only be dropped")
 	errQueueBusy        = errors.New("the queue is being applied now; try again in a moment")
-	errQueuedRefused    = errors.New("the backend refused the queued request; it is set aside")
+	// ErrAlreadyWritten is DropQueued's answer for a request the backend
+	// already has: it left the queue, and nothing was discarded.
+	ErrAlreadyWritten = errors.New("the request had already been written to the backend")
+	errQueuedRefused  = errors.New("the backend refused the queued request; it is set aside")
 )
 
 // drainQueue applies what waits for the clone at repoDir before a write on the
@@ -156,7 +159,9 @@ func putBack(repoDir, code string) error {
 }
 
 // DropQueued discards a request, waiting or set aside, while no one applies the
-// queue, and applies nothing: a drop answers without the network. What is left
+// queue, and applies nothing: a drop answers without the network. One the
+// backend already has (its process died before removing it) is taken out all
+// the same, with ErrAlreadyWritten. What is left
 // is due at once to the queue's process, which whoever asked opens.
 func DropQueued(repoDir, code string) error {
 	lock, err := queueLock(repoDir, queueApplyLock)
@@ -183,10 +188,15 @@ func DropQueued(repoDir, code string) error {
 	if err != nil {
 		return err
 	}
+	// A clone that cannot be read does not keep a request from being dropped.
+	written, _ := inBackend(repoDir, r)
 	// The failed try the drop answers no longer holds back the next one.
 	_ = os.Remove(failMark(repoDir))
 	if err := os.Remove(r.file); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
+	}
+	if written {
+		return fmt.Errorf("%w: %s", ErrAlreadyWritten, code)
 	}
 	return nil
 }

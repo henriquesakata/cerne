@@ -175,12 +175,7 @@ func (rd *round) apply(r queued) (refused, err error) {
 		if err != nil {
 			return err
 		}
-		tip, err := gitback.TrackingHeadSHA(repoDir)
-		if err != nil {
-			return err
-		}
-		line := requestMark + r.Code
-		if found, err := gitback.CommitHasLine(repoDir, tip, r.Birth, line); err != nil || found {
+		if found, err := inBackend(repoDir, r); err != nil || found {
 			return err
 		}
 		_, conflicts, _, err := remintLocked(nil, repoDir, base, "", nil, func() (string, error) {
@@ -188,7 +183,7 @@ func (rd *round) apply(r queued) (refused, err error) {
 			if err != nil && !systemError(err) {
 				refused = err
 			}
-			return msg + "\n\n" + line, err
+			return msg + "\n\n" + requestMark + r.Code, err
 		}, true, ErrIDRaceLost)
 		if err == nil && len(conflicts) > 0 {
 			err = &ConflictError{Conflicts: conflicts}
@@ -199,6 +194,16 @@ func (rd *round) apply(r queued) (refused, err error) {
 		return refused, nil
 	}
 	return nil, err
+}
+
+// inBackend reports whether the remote branch, as the clone last saw it, has a
+// commit with r's code. No network.
+func inBackend(repoDir string, r queued) (bool, error) {
+	tip, err := gitback.TrackingHeadSHA(repoDir)
+	if err != nil {
+		return false, err
+	}
+	return gitback.CommitHasLine(repoDir, tip, r.Birth, requestMark+r.Code)
 }
 
 // ready puts the clone on r's branch and identity, clean, and returns the
