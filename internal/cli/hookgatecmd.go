@@ -896,9 +896,24 @@ func runHookBindWork(cmd *cobra.Command, format string) {
 	}
 	// Still exit 0 (fail-open), but a bind that cannot be recorded — e.g. a
 	// dotted session id (F-0376) — must not vanish without a word.
-	if err := app.BindSessionAgent(cacheDir, in.SessionID, in.AgentID, harness, id, asksEarlierTurns(ti.Command)); err != nil {
+	if err := app.BindSessionAgent(cacheDir, in.SessionID, in.AgentID, harness, id, earlierTurns(cacheDir, in, ti.Command, &notes)); err != nil {
 		fmt.Fprintf(cmd.ErrOrStderr(), "warning: session binding not recorded: %v\n", err)
 	}
+}
+
+const earlierElsewhere = "cerne: the earlier turns were not included: this session also counts in another cerne project, and this one cannot tell which turns are that one's. The work counts from this turn."
+
+// earlierTurns is whether this bind takes the session's earlier turns (B-0191):
+// the call asked, and no other project's ledger names the session.
+func earlierTurns(cacheDir string, in hookInput, command string, notes *[]string) bool {
+	if in.AgentID != "" || !asksEarlierTurns(command) {
+		return false
+	}
+	if cost.NamedElsewhere(cacheDir, in.SessionID) {
+		*notes = append(*notes, earlierElsewhere)
+		return false
+	}
+	return true
 }
 
 // asksEarlierTurns reports whether the line's `work start` carries

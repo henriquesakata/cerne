@@ -183,3 +183,24 @@ func Attribute(in Inputs, sess, agent, id, role string, now time.Time) error {
 	_ = Harvest(in, sess, "", now) // fails open like the Stop hook, which harvests again
 	return nil
 }
+
+// NamedElsewhere reports whether the ledger of another project of cacheDir's
+// cache root names session sess (B-0191): a ledger is per project, so a session
+// that counts in two cannot tell in one what the other holds. It reads only the
+// ledgers; one that is missing or unreadable does not name the session.
+func NamedElsewhere(cacheDir, sess string) bool {
+	quoted, err := json.Marshal(sess)
+	if err != nil {
+		return false
+	}
+	needle := append([]byte(`"session_id":`), quoted...) // as appendLine writes it
+	root := filepath.Dir(cacheDir)
+	entries, _ := os.ReadDir(root)
+	return slices.ContainsFunc(entries, func(e fs.DirEntry) bool {
+		if e.Name() == filepath.Base(cacheDir) {
+			return false
+		}
+		raw, err := os.ReadFile(filepath.Join(root, e.Name(), ledgerFile))
+		return err == nil && bytes.Contains(raw, needle)
+	})
+}
