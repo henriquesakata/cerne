@@ -52,6 +52,10 @@ func (c PackCut) Waits(it ContextItem) bool {
 	return it.moment && !c.helpedIn(it.ID, it.Why)
 }
 
+// noise reports a note rings (b) to (d) do not offer: a `noise` answer rejects
+// it in a group (F-0743), or it is rejected (F-0815).
+func (c PackCut) noise(note string) bool { return c.Cut[note].Noise || c.Rejected[note] != nil }
+
 // helpedIn is whether the note helped a delivered card that got it by component.
 func (c PackCut) helpedIn(note, component string) bool {
 	return c.Helped[NoteContext{Note: note, Context: "component:" + component}]

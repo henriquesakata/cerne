@@ -85,7 +85,7 @@ type ContextItem struct {
 }
 
 // LeftOut is a note the package does not list because a `noise` answer rejects
-// it (F-0743).
+// it (F-0743) or the answers of two cards do (F-0815).
 type LeftOut struct {
 	ID    string `json:"id"`
 	Title string `json:"title"`
@@ -198,9 +198,13 @@ func taskContext(repoDir, id string, budget int, content bool, cut PackCut) (Tas
 		Components: t.f.Components, Budget: budget, Hold: MarkLine(t.f)}
 	var groups NoteRejection
 	for _, n := range left {
-		r := cut.Cut[n.ID]
-		groups.Epic, groups.Context = groups.Epic || r.Epic, groups.Context || r.Context
-		p.LeftOut = append(p.LeftOut, LeftOut{ID: n.ID, Title: n.Title, Why: NotServedBy(r, cut.Epic)})
+		why := RejectedWhy
+		if cut.Rejected[n.ID] == nil {
+			r := cut.Cut[n.ID]
+			groups.Epic, groups.Context = groups.Epic || r.Epic, groups.Context || r.Context
+			why = NotServedBy(r, cut.Epic)
+		}
+		p.LeftOut = append(p.LeftOut, LeftOut{ID: n.ID, Title: n.Title, Why: why})
 	}
 	p.leftWhy = NotServedBy(groups, cut.Epic)
 	p.Covered = slices.Sorted(maps.Keys(cut.Covered))
@@ -421,7 +425,7 @@ func (t task) neighbourhood(repoDir string, notes []store.Note, refs []store.Ref
 			if cut.Covered[id] && ring != "a" && ring != "e" {
 				return
 			}
-			if (ring == "b" || ring == "c") && cut.Cut[id].Noise {
+			if (ring == "b" || ring == "c") && cut.noise(id) {
 				seen[id] = true // not back through the search index
 				left = append(left, n)
 				return
@@ -545,7 +549,7 @@ func (t task) componentHits(notes []store.Note, seen map[string]bool, cut PackCu
 		switch {
 		case tag == "":
 		case !cut.All && holdsAtMoment(n) && !cut.helpedIn(n.ID, tag):
-			if cut.Cut[n.ID].Noise {
+			if cut.noise(n.ID) {
 				seen[n.ID] = true
 			}
 		default:
@@ -1073,12 +1077,19 @@ func (p TaskPack) Text() string {
 	} else if n > 1 {
 		fmt.Fprintf(&b, "%d notes are covered by a check that fails before the push, and come only when linked: cerne note list --covered\n", n)
 	}
-	if len(p.LeftOut) > 0 {
-		ids := make([]string, len(p.LeftOut))
-		for i, n := range p.LeftOut {
-			ids[i] = n.ID
+	var cut, rejected []string
+	for _, n := range p.LeftOut {
+		if n.Why == RejectedWhy {
+			rejected = append(rejected, n.ID)
+		} else {
+			cut = append(cut, n.ID)
 		}
-		fmt.Fprintf(&b, "Left out (they did not serve %s): %s. All of them: cerne context %s --all\n", p.leftWhy, NamedIDs(ids), p.ID)
+	}
+	if len(cut) > 0 {
+		fmt.Fprintf(&b, "Left out (they did not serve %s): %s. All of them: cerne context %s --all\n", p.leftWhy, NamedIDs(cut), p.ID)
+	}
+	if len(rejected) > 0 {
+		fmt.Fprintf(&b, "Left out (%s): %s. All of them: cerne context %s --all\n", RejectedWhy, NamedIDs(rejected), p.ID)
 	}
 	b.WriteString(p.linkedText())
 	if len(p.Precedents) > 0 {
