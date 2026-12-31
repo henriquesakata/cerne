@@ -150,22 +150,39 @@ const eventNoteFeedback = "feature.note_feedback"
 
 // RecordNoteFeedback records which notes shown to card id helped and which
 // were noise: one event, one backend commit, with the contexts each cited note
-// was shown in. A skip that is not "" also records, in that commit, that nothing
-// in the card's learnings is durable, and why (F-0805). Any refusal of either
-// writes nothing and every one is reported. It returns how many notes it
-// recorded on each side: a repeated id counts once.
-func RecordNoteFeedback(repoDir, projDir, cacheDir, id string, helped, noise []string, skip string, now time.Time) (nHelped, nNoise int, err error) {
+// was shown in. The same commit takes what comes with the answer: a skip that is
+// not "", that nothing in the card's learnings is durable, and why (F-0805); the
+// subject words of about, on notes it calls noise (F-0816), whose change carries
+// the instant of the answer, so that noise does not count to reject the note.
+// Any refusal writes nothing and every one is reported. It returns how many
+// notes it recorded on each side (a repeated id counts once) and the ones whose
+// subject changed.
+func RecordNoteFeedback(repoDir, projDir, cacheDir, id string, helped, noise []string, skip string, about map[string][]string, now time.Time) (nHelped, nNoise int, changed []string, err error) {
 	id = domain.CanonicalID(id)
 	helped, noise = canonicalNotes(helped), canonicalNotes(noise)
 	err = MutateAndSnapshot(repoDir, projDir, func() (string, error) {
-		cited, err := checkAnswers(repoDir, cacheDir, id, helped, noise, skip)
-		if err != nil {
+		changed = nil
+		cited, refused := checkAnswers(repoDir, cacheDir, id, helped, noise, skip)
+		notes, aboutErr := subjectChanges(repoDir, id, noise, about)
+		if skip != "" && refused == nil {
+			aboutErr = noneStored(aboutErr)
+		}
+		if err := errors.Join(refused, aboutErr); err != nil {
 			return "", err
 		}
 		a := cardAnswer{id: id, helped: helped, noise: noise, skip: skip, contexts: cited, actor: EventActor(), at: now}
-		return a.message(), a.record(func(ev domain.Event) error { return store.AppendEvent(repoDir, ev) })
+		if err := a.record(func(ev domain.Event) error { return store.AppendEvent(repoDir, ev) }); err != nil {
+			return "", err
+		}
+		for _, n := range notes {
+			if err := saveNoteWhen(repoDir, n, now.UTC(), ""); err != nil {
+				return "", err
+			}
+			changed = append(changed, n.ID)
+		}
+		return a.message(), nil
 	})
-	return len(helped), len(noise), err
+	return len(helped), len(noise), changed, err
 }
 
 // checkAnswers is every refusal of the two answers about card id; it returns the

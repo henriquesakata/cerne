@@ -3,13 +3,13 @@ package app
 import (
 	"cmp"
 	"fmt"
-	"regexp"
 	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
 
 	"github.com/henriquesakata/cerne/internal/domain"
+	"github.com/henriquesakata/cerne/internal/lint"
 	"github.com/henriquesakata/cerne/internal/store"
 )
 
@@ -18,6 +18,9 @@ import (
 const (
 	projectBlockLines = 40
 	projectBlockRunes = 4000
+	// directionTitleRunes caps the one part of the direction's head that has no
+	// limit of its own (B-0190).
+	directionTitleRunes = 100
 )
 
 // refuseSecondDirection keeps one direction in force (F-0749): d may carry the
@@ -69,28 +72,27 @@ func setDecisionComponents(d *store.Decision, components []string) {
 	}
 }
 
-// htmlCommentRe takes the guidance of the decision template out of the block.
-var htmlCommentRe = regexp.MustCompile(`(?s)<!--.*?-->`)
-
 // ProjectBlock is what every session starts knowing of the project (F-0749):
 // its direction, the decisions in force, the rules that hold in every card and
 // how much was abandoned, each with the command that lists it. It reads the
-// local clone only and is "" when there is nothing to say or anything fails.
-// room is how many characters the text around it leaves: the lists give way to
-// it, the direction does not. save lets it keep the marks of the code it read
-// (CoveredNotes).
-func ProjectBlock(cacheDir, repoDir, projDir string, room int, save bool) string {
+// local clone only, once, and renders "" when there is nothing to say or
+// anything fails. room is how many characters the text around it leaves: the
+// lists give way to it, the direction does not, so the render of no room is the
+// least the block takes (B-0190). save lets it keep the marks of the code it
+// read (CoveredNotes).
+func ProjectBlock(cacheDir, repoDir, projDir string, save bool) func(room int) string {
+	none := func(int) string { return "" }
 	decisions, err := store.LoadAllDecisions(repoDir)
 	if err != nil {
-		return ""
+		return none
 	}
 	notes, err := store.LoadAllNotes(repoDir)
 	if err != nil {
-		return ""
+		return none
 	}
 	features, err := store.LoadAllFeatures(repoDir)
 	if err != nil {
-		return ""
+		return none
 	}
 	slices.SortStableFunc(decisions, func(a, b store.Decision) int { // newest first
 		return cmp.Or(b.CreatedAt.Compare(a.CreatedAt), strings.Compare(b.ID, a.ID))
@@ -137,7 +139,7 @@ func ProjectBlock(cacheDir, repoDir, projDir string, room int, save bool) string
 		gone = append(gone, countOf(past, "decision", "decisions")+" no longer in force (cerne decision list --all)")
 	}
 	if direction == "" && len(inForce)+len(rules)+len(gone) == 0 {
-		return ""
+		return none
 	}
 
 	head := "THE PROJECT — follow it; when a request goes against it, say so before you act. Details: cerne show <id>\n" + direction
@@ -145,6 +147,12 @@ func ProjectBlock(cacheDir, repoDir, projDir string, room int, save bool) string
 	if len(gone) > 0 {
 		tail = "ABANDONED — look before you propose it again: " + strings.Join(gone, " · ") + "\n"
 	}
+	return func(room int) string { return fitBlock(head, inForce, rules, tail, room) }
+}
+
+// fitBlock is the project block in room characters: head and tail whole, the two
+// lists in what they leave.
+func fitBlock(head string, inForce, rules []string, tail string, room int) string {
 	left := func(s ...string) (lines, runes int) {
 		all := head + strings.Join(s, "") + tail
 		return projectBlockLines - strings.Count(all, "\n"), min(room, projectBlockRunes) - utf8.RuneCountInString(all)
@@ -189,17 +197,16 @@ func directionText(repoDir string, d store.Decision) string {
 			}
 		}
 	}
-	out := "DIRECTION — " + d.ID + " " + oneLine(d.Title) + " (" + checked + ")\n"
-	text, _ := dreamDecisionText(repoDir, d.ID)
-	if text = strings.TrimSpace(htmlCommentRe.ReplaceAllString(text, "")); text == "" {
+	title := []rune(oneLine(d.Title))
+	if len(title) > directionTitleRunes {
+		title = append(title[:directionTitleRunes-1], '…')
+	}
+	out := "DIRECTION — " + d.ID + " " + string(title) + " (" + checked + ")\n"
+	text := lint.DirectionText(repoDir, d.ID)
+	if text == "" {
 		return out + "Its Decision section is empty: cerne show " + d.ID + "\n"
 	}
-	for l := range strings.Lines(text) {
-		if strings.TrimSpace(l) != "" {
-			out += strings.TrimRight(l, " \r\n") + "\n"
-		}
-	}
-	return out
+	return out + text
 }
 
 func countOf(n int, one, many string) string {

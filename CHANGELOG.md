@@ -29,6 +29,23 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
 
 ### Added
 
+- **Fewer calls for the same work.** `cerne show` and `cerne note show` take several ids, and
+  `--doc` several documents (`--doc spec,plan`). `cerne note feedback <id> … --skip-learnings
+  "<why>"` answers the notes and the learnings of a closing in one commit. A write renews the
+  copy under `.docs/` of what it wrote, so no `cerne pull` is needed after it; a copy with an
+  edit not sent, or whose text changed elsewhere, stays as it is and the write names it.
+- **A note can be restricted to a subject.** A new condition, `about:<word>[,<synonym>…]`,
+  brings nothing by itself: the note shows only when the card (title, spec or plan, or its
+  epic's title or spec), or the file, command or request at hand, has one of the words. What the
+  card links, `--all`, `search`, `ask`, `show` and `note list` are as before, and with no card
+  nothing is held back. An answer can say the subject of a noise note
+  (`cerne note feedback <card> --noise N-x --about "N-x=word,synonym"`), and
+  `cerne note about <words>` lists every note of a subject and, with `--apply`, restricts them.
+  A linked base's note follows the `about:` its base gave it.
+  A note only for its `subject` is also no longer picked by a card's text. An older cerne that
+  rewrites a note keeps the condition, but its warnings ignore it and show the note, and its
+  `note when` refuses the form.
+
 - **Put a card on hold.** `--hold` on `cerne feature new`, `cerne epic new` and `cerne idea
   promote`, `cerne feature set <id> --hold on|off`, or the button on the card's page and in
   the Backlog. A card on hold stays a candidate until a person releases it. Moving an
@@ -55,6 +72,14 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
 - **Update every machine that writes to the project.** An older cerne drops the hold mark
   when it saves a card: a feature or an epic then waits to be released, and a bug loses its
   hold. The reason and the date go with the mark. It reads `review` as `human`.
+
+### Fixed
+
+- **The start of a session stays under 10,000 characters.** Past that, Claude Code shows the
+  agent only the first 2 KB. Works, handoffs and caveats that do not fit are now counted, with
+  the command that lists them, the human gates rule moved to the top of the rules, and
+  `cerne lint` warns `direction-too-long` past 2,000 characters, less what the project's module
+  list and linked base add to the rules.
 
 ## [0.26.0] - 2026-12-30
 

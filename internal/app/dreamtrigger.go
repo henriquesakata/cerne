@@ -31,13 +31,12 @@ func (c dreamNotesCheck) place(p *store.DreamProposal, r RawDreamNote, id string
 	p.WhenBefore, p.ComponentsBefore = n.When, n.Components
 	when, comps := n.When, n.Components
 	if r.When != nil {
-		norm, err := domain.NormalizeNoteTriggers(r.When)
-		if err != nil || len(norm) == 0 && len(r.When) > 0 { // only [] clears
-
-			return DreamDropTrigger
+		to, reason := proposedWhen(n.When, r.When)
+		if reason != "" {
+			return reason
 		}
-		if !sameItems(norm, when) {
-			when = append([]string{}, norm...) // empty, never nil: nil says "stays"
+		if !sameItems(to, when) {
+			when = to
 			p.NewWhen = &when
 		}
 	}
@@ -53,7 +52,7 @@ func (c dreamNotesCheck) place(p *store.DreamProposal, r RawDreamNote, id string
 	}
 	// Without noise, only a condition: for a note that has none, was missed on a
 	// card or was learned again (F-0748).
-	if cards.Noise == 0 && (p.NewWhen == nil && (r.When != nil || r.Components != nil) || len(n.When) > 0 && len(miss.Missed)+len(miss.Relearned) == 0) {
+	if cards.Noise == 0 && (p.NewWhen == nil && (r.When != nil || r.Components != nil) || len(domain.WithoutAbout(n.When)) > 0 && len(miss.Missed)+len(miss.Relearned) == 0) {
 		return DreamDropNoNoise
 	}
 	if p.NewWhen == nil && p.NewComponents == nil {
@@ -82,7 +81,7 @@ func (c dreamNotesCheck) place(p *store.DreamProposal, r RawDreamNote, id string
 	}
 	// A condition is proposed with the line the note shows up with, for the one
 	// person to accept both.
-	if p.NewWhen != nil && len(when) > 0 && n.Gist == "" {
+	if p.NewWhen != nil && len(domain.WithoutAbout(when)) > 0 && n.Gist == "" {
 		gist, err := domain.NormalizeGist(r.Gist)
 		if err != nil {
 			return DreamDropGist
@@ -94,6 +93,25 @@ func (c dreamNotesCheck) place(p *store.DreamProposal, r RawDreamNote, id string
 	}
 	p.Missed, p.Relearned = miss.Missed, miss.Relearned
 	return ""
+}
+
+// proposedWhen is the conditions a proposal of raw leaves a note that has:
+// those of raw and the about: the note has, the one raw gives left out, since a
+// pass never chooses a subject (F-0816). The list is empty, never nil, when it
+// clears them: nil says "stays". The reason is "" when it holds.
+func proposedWhen(has, raw []string) ([]string, string) {
+	norm, err := domain.NormalizeNoteTriggers(raw)
+	if err != nil || len(norm) == 0 && len(raw) > 0 { // only [] clears
+		return nil, DreamDropTrigger
+	}
+	to := append([]string{}, domain.WithoutAbout(norm)...)
+	if words := domain.AboutWords(has); words != nil {
+		if slices.Contains(to, domain.TriggerAlways) || slices.Contains(to, domain.TriggerSubject) {
+			return nil, DreamDropAbout
+		}
+		to = append(to, domain.AboutTrigger(words))
+	}
+	return to, ""
 }
 
 func sameItems(a, b []string) bool {

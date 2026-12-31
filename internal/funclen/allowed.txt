@@ -21,7 +21,7 @@ internal/app/collisions.go - EpicCollisions 69
 internal/app/component.go - ComponentUsage 68
 internal/app/context.go - linkedTo 65
 internal/app/context.go - taskContext 64
-internal/app/context.go TaskPack Text 71
+internal/app/context.go TaskPack Text 64
 internal/app/context.go task neighbourhood 121
 internal/app/costs.go - Costs 79
 internal/app/dashboard.go - dashCards 83
@@ -41,7 +41,7 @@ internal/app/dreamnotesfilter.go dreamNotesCheck proposal 75
 internal/app/dreamnotesprompt.go - dreamNotesPrompts 61
 internal/app/dreamprompt.go - BuildDreamPrompt 71
 internal/app/dreamruns.go - DreamResultOf 115
-internal/app/dreamtrigger.go dreamNotesCheck place 76
+internal/app/dreamtrigger.go dreamNotesCheck place 75
 internal/app/dreamview.go - dreamOpenViews 80
 internal/app/dupguard.go - guardRegistration 71
 internal/app/entitysessions.go - EntitySessions 92
@@ -64,13 +64,13 @@ internal/app/mirror.go - syncMirror 117
 internal/app/movebackend.go - MoveBackend 100
 internal/app/nextstep.go - NextStep 119
 internal/app/note.go - createNoteLocked 77
-internal/app/note.go - writeSuccessor 119
+internal/app/note.go - writeSuccessor 116
 internal/app/noteharvest.go - ListHarvest 89
 internal/app/noteharvest.go - parseMemoryItem 63
 internal/app/noteshistory.go - notesHistory 68
 internal/app/pending.go - CreatePending 72
 internal/app/pending.go - PromotePendings 79
-internal/app/projectblock.go - ProjectBlock 79
+internal/app/projectblock.go - ProjectBlock 69
 internal/app/prstate.go - ReadPRStates 103
 internal/app/reconcile.go - reconcileLocked 217
 internal/app/reconcile.go - remintLocked 112
@@ -119,13 +119,11 @@ internal/cli/gauntletcmd.go - runGauntletArtifact 103
 internal/cli/gauntletcmd.go - runGauntletRecord 96
 internal/cli/guidecmd.go - newGuideCmd 76
 internal/cli/hookchannelcmd.go - staleManagedNotice 82
-internal/cli/hookchannelcmd.go - writeHookChannel 94
 internal/cli/hookcmd.go - runHookInstall 78
 internal/cli/hookgatecmd.go - runHookBindWork 199
 internal/cli/hookgatecmd.go - runHookWorkGate 115
 internal/cli/hookpromptnotescmd.go - promptNotesBlock 72
 internal/cli/hookprovenancecmd.go - orphanPushMessage 61
-internal/cli/hooksessioncmd.go - runHookSessionContext 145
 internal/cli/hookstopcmd.go - runHookStopCheck 113
 internal/cli/hooktoolnotescmd.go - runHookToolNotes 137
 internal/cli/importcmd.go - runImport 141

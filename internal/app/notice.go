@@ -4,10 +4,12 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"math"
 	"os"
 	"path/filepath"
-	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/henriquesakata/cerne/internal/domain"
 	"github.com/henriquesakata/cerne/internal/project"
@@ -77,38 +79,91 @@ const noticeTTL = 24 * time.Hour
 // each notice once, and a notice written meanwhile lands in a new file for the
 // next contact. A notice older than noticeTTL is dropped unseen.
 func TakeNotices(cacheDir, sess string, now time.Time) string {
+	render, settle := PendingNotices(cacheDir, sess, now)
+	out := render(math.MaxInt)
+	settle()
+	return out
+}
+
+// PendingNotices is TakeNotices for a text with a limit (B-0190): render is the
+// block in at most room characters, what does not fit counted, and settle gives
+// the file back what the last render left out. Call settle once, after it.
+//
+// ponytail: a process killed between the two loses what was to be held; the
+// card states are still told by 'cerne next'.
+func PendingNotices(cacheDir, sess string, now time.Time) (render func(room int) string, settle func()) {
+	var pending, held []notice
+	render = func(room int) string {
+		var out string
+		out, held = noticeBlock(pending, room)
+		return out
+	}
+	settle = func() {
+		for _, n := range held {
+			_ = appendNotice(cacheDir, sess, n) // fail-open: 'cerne next' still tells the state
+		}
+	}
+	pending = takePending(cacheDir, sess, now)
+	return render, settle
+}
+
+// takePending empties the notice file of the session into what is still news.
+func takePending(cacheDir, sess string, now time.Time) []notice {
 	if safeSessionID(sess) != nil {
-		return ""
+		return nil
 	}
 	src := noticePath(cacheDir, sess)
 	if _, err := os.Stat(src); err != nil {
-		return "" // hot path: nothing pending
+		return nil // hot path: nothing pending
 	}
 	tmp, err := os.CreateTemp(filepath.Dir(src), sess+".taking-*")
 	if err != nil {
-		return ""
+		return nil
 	}
 	tmp.Close()
 	defer os.Remove(tmp.Name())
 	if os.Rename(src, tmp.Name()) != nil {
-		return "" // another contact point took it
+		return nil // another contact point took it
 	}
 	data, err := os.ReadFile(tmp.Name())
 	if err != nil {
-		return ""
+		return nil
 	}
-	var b strings.Builder
+	var pending []notice
 	for _, raw := range bytes.Split(data, []byte("\n")) {
 		var n notice
 		if json.Unmarshal(raw, &n) != nil || now.Sub(n.At) > noticeTTL {
 			continue
 		}
-		b.WriteString("- " + n.Line + "\n")
+		pending = append(pending, n)
 	}
-	if b.Len() == 0 {
-		return ""
+	return pending
+}
+
+// noticeBlock is pending as text in at most room characters, and the ones it
+// left out.
+func noticeBlock(pending []notice, room int) (string, []notice) {
+	if len(pending) == 0 {
+		return "", nil
 	}
-	return "cerne: card state changed since this session last looked:\n" + b.String()
+	const head = "cerne: card state changed since this session last looked:\n"
+	for shown := len(pending); ; shown-- {
+		out := head
+		for _, n := range pending[:shown] {
+			out += "- " + n.Line + "\n"
+		}
+		if held := len(pending) - shown; held > 0 {
+			line := fmt.Sprintf("%d card change(s) held for your next prompt: cerne next\n", held)
+			if shown == 0 { // the count alone needs no heading
+				out = "cerne: " + line
+			} else {
+				out += "- " + line
+			}
+		}
+		if shown == 0 || utf8.RuneCountInString(out) <= room {
+			return out, pending[shown:]
+		}
+	}
 }
 
 // notifyCardSessions leaves card id's move from → to in the notice file of
