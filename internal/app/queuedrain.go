@@ -97,9 +97,10 @@ func failedLately(repoDir string, now time.Time) bool {
 	return age >= 0 && age < retryEvery
 }
 
-// markFailed records a failed try at now. Best effort: without the mark the
-// next call only tries sooner.
-func markFailed(repoDir string, now time.Time) {
+// MarkQueueFailed records a failed try at now: the queue's process is not
+// opened again for a minute. Best effort: without the mark the next call only
+// tries sooner.
+func MarkQueueFailed(repoDir string, now time.Time) {
 	if os.WriteFile(failMark(repoDir), nil, 0o600) == nil {
 		_ = os.Chtimes(failMark(repoDir), now, now)
 	}

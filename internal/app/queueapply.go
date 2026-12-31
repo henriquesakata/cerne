@@ -120,7 +120,7 @@ func applyPending(repoDir string, refresh bool) error {
 		refused, err := applyRequest(repoDir, r, &fetched)
 		applied = applied || refused == nil && err == nil
 		if err := settle(repoDir, r, refused, err); err != nil {
-			markFailed(repoDir, queueNow())
+			MarkQueueFailed(repoDir, queueNow())
 			return &heldError{r.Code, r.what(), err}
 		}
 	}

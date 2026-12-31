@@ -165,6 +165,11 @@ func newQueueApplyCmd(dir *string) *cobra.Command {
 			}
 			if err != nil {
 				fmt.Fprintln(cmd.ErrOrStderr(), err)
+				// Marked also when the project did not open, else every call
+				// would start another of these.
+				if cacheDir := callCacheDir(cmd, args); cacheDir != "" {
+					app.MarkQueueFailed(filepath.Join(cacheDir, "repo"), time.Now())
+				}
 			}
 			return nil
 		},

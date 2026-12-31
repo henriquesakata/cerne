@@ -344,6 +344,30 @@ func TestNextOffersOnlyTheDropForAnUnreadableRequest(t *testing.T) {
 	}
 }
 
+// F-0806 crit. 10: a process that cannot even open the project marks the failed
+// try, so the next calls do not open another one for a minute.
+func TestQueueProcessThatCannotOpenTheProjectWaitsAMinute(t *testing.T) {
+	projDir, _, repoDir := queueProject(t)
+	holdQueueProcess(t, nil)
+	mustCerne(t, "work", "log", "W-0001", "x", "--dir", projDir)
+	if err := os.RemoveAll(repoDir); err != nil { // the clone is gone, and no network
+		t.Fatal(err)
+	}
+	cfg, _, err := project.LoadConfig(projDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(cfg.Backend, cfg.Backend+".down"); err != nil {
+		t.Fatal(err)
+	}
+	if out := mustCerne(t, "queue", "apply", "--dir", projDir); out == "" {
+		t.Fatal("the process opened the project")
+	}
+	if app.QueueDue(repoDir, time.Now()) {
+		t.Fatal("due again at once")
+	}
+}
+
 // F-0806 crit. 12: show marks a waiting entry as queued, and the end of the
 // turn does not ask for what waits; a set aside one is asked again.
 func TestQueuedEntryCountsAsWritten(t *testing.T) {
