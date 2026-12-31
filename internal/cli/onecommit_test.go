@@ -7,8 +7,11 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/henriquesakata/cerne/internal/cost"
 	"github.com/henriquesakata/cerne/internal/domain"
+	"github.com/henriquesakata/cerne/internal/store"
 )
 
 // originWrites counts what reaches the origin from here on: commits on its
@@ -155,4 +158,164 @@ func editLocal(t *testing.T, path, old, new string) {
 		t.Fatalf("%s lacks %q:\n%s", path, old, b)
 	}
 	mustWrite(t, path, strings.Replace(string(b), old, new, 1))
+}
+
+// completeFixture is F-0001 in development, and the args of its complete, with
+// or without --file.
+func completeFixture(t *testing.T, withFile bool) (projDir, origin, repoDir string, args []string) {
+	t.Helper()
+	projDir, origin, repoDir = setupProject(t)
+	seedResultFeatures(t, repoDir, domain.StateInDevelopment)
+	if out, err := execCerne(t, "pull", "--dir", projDir); err != nil {
+		t.Fatalf("pull: %v\n%s", err, out)
+	}
+	args = []string{"feature", "complete", "F-0001", "--dir", projDir}
+	if withFile {
+		file := filepath.Join(t.TempDir(), "result.md")
+		mustWrite(t, file, readResult(t, repoDir, "F-0001")+"\nResult brought as a file.\n")
+		args = append(args, "--file", file)
+	}
+	return projDir, origin, repoDir, args
+}
+
+func TestCompleteStampsInTheTransitionsWrite(t *testing.T) { // F-0805 crit. 19
+	for name, withFile := range map[string]bool{"plain": false, "file": true} {
+		t.Run(name, func(t *testing.T) {
+			_, origin, repoDir, args := completeFixture(t, withFile)
+			costSessions(t, repoDir)
+			written := originWrites(t, origin)
+			out, err := execCerne(t, args...)
+			if err != nil {
+				t.Fatalf("complete: %v\n%s", err, out)
+			}
+			if c, p := written(); c != 1 || p != 1 {
+				t.Errorf("wrote %d commits in %d pushes, want 1 and 1\n%s", c, p, out)
+			}
+			if !stampedLine.MatchString(out) || !cost.Stamped(repoDir, "F-0001") || stampEvents(t, repoDir) != 1 {
+				t.Errorf("not stamped once (events %d):\n%s", stampEvents(t, repoDir), out)
+			}
+			if left := costSnapshots(t, repoDir); len(left) != 0 {
+				t.Errorf("the snapshot stayed after an accepted push: %v", left)
+			}
+		})
+	}
+}
+
+// harvest writes the local cost snapshot of what session ran, as the hook at
+// its end does.
+func harvest(t *testing.T, projDir, repoDir, session string) {
+	t.Helper()
+	m, err := filepath.Glob(filepath.Join(os.Getenv("CLAUDE_CONFIG_DIR"), "projects", "*", session+".jsonl"))
+	if err != nil || len(m) != 1 {
+		t.Fatalf("transcript of %s: %v, %v", session, m, err)
+	}
+	in := cost.Inputs{CacheDir: filepath.Dir(repoDir), RepoDir: repoDir, ProjectDir: projDir, Roots: claudeRoots()}
+	if err := cost.Harvest(in, session, m[0], time.Now()); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func costSnapshots(t *testing.T, repoDir string) []string {
+	t.Helper()
+	m, err := filepath.Glob(filepath.Join(filepath.Dir(repoDir), "cost", "*.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return m
+}
+
+// A refused write leaves neither the transition nor the stamp and keeps the
+// local snapshot; a snapshot a crash left behind is counted once.
+func TestCompleteRefusedKeepsTheSnapshot(t *testing.T) { // F-0805 crit. 19
+	projDir, origin, repoDir, args := completeFixture(t, false)
+	costSessions(t, repoDir)
+	harvest(t, projDir, repoDir, "sess-1")
+	written := originWrites(t, origin)
+	originHook(t, origin, "pre-receive", refusingHook)
+	out, err := execCerne(t, args...)
+	if err == nil {
+		t.Fatalf("complete succeeded past a refusal:\n%s", out)
+	}
+	if c, p := written(); c != 0 || p != 0 {
+		t.Errorf("wrote %d commits in %d pushes on a refusal", c, p)
+	}
+	f, err := store.LoadFeature(repoDir, "F-0001")
+	if err != nil || f.State != domain.StateInDevelopment || cost.Stamped(repoDir, "F-0001") {
+		t.Errorf("state = %s, stamped = %v, %v", f.State, cost.Stamped(repoDir, "F-0001"), err)
+	}
+	kept := costSnapshots(t, repoDir)
+	if len(kept) != 1 {
+		t.Fatalf("snapshots after a refusal: %v, want the one of F-0001", kept)
+	}
+	snap, err := os.ReadFile(kept[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	originHook(t, origin, "pre-receive", "#!/bin/sh\n")
+	if out, err := execCerne(t, args...); err != nil {
+		t.Fatalf("complete: %v\n%s", err, out)
+	}
+	stamped, ok := cost.StampedReport(repoDir, "F-0001")
+	if !ok {
+		t.Fatal("no stamp")
+	}
+	mustWrite(t, kept[0], string(snap)) // as a crash before its deletion leaves it
+	if out, err := execCerne(t, "cost", "F-0001", "--stamp", "--dir", projDir); err != nil {
+		t.Fatalf("stamp again: %v\n%s", err, out)
+	}
+	again, _ := cost.StampedReport(repoDir, "F-0001")
+	if again.Messages != stamped.Messages || again.Counters != stamped.Counters {
+		t.Errorf("a snapshot left behind was counted again: %d %+v, was %d %+v", again.Messages, again.Counters, stamped.Messages, stamped.Counters)
+	}
+}
+
+// Another machine pushes while the complete is writing: the write is redone on
+// top, with the stamp in it once.
+func TestCompleteStampSurvivesALostRace(t *testing.T) { // F-0805 crit. 19
+	_, origin, repoDir, args := completeFixture(t, false)
+	costSessions(t, repoDir)
+	second := filepath.Join(t.TempDir(), "second")
+	gitRun(t, filepath.Dir(second), "clone", "-q", origin, second)
+	mustWrite(t, filepath.Join(second, "raced.txt"), "other machine\n")
+	gitRun(t, second, "add", "-A")
+	gitRun(t, second, "commit", "-q", "-m", "other machine")
+	written := originWrites(t, origin)
+	done := filepath.ToSlash(filepath.Join(t.TempDir(), "done"))
+	hook := "#!/bin/sh\n[ -e '" + done + "' ] && exit 0\n: > '" + done + "'\n" +
+		"env -u GIT_DIR -u GIT_WORK_TREE git -C '" + filepath.ToSlash(second) + "' push -q origin HEAD\n"
+	if err := os.MkdirAll(filepath.Join(repoDir, ".git", "hooks"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	mustWrite(t, filepath.Join(repoDir, ".git", "hooks", "post-commit"), hook)
+	if err := os.Chmod(filepath.Join(repoDir, ".git", "hooks", "post-commit"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	out, err := execCerne(t, args...)
+	if err != nil {
+		t.Fatalf("complete: %v\n%s", err, out)
+	}
+	if c, _ := written(); c != 2 { // the other machine's and ours
+		t.Errorf("origin gained %d commits, want 2\n%s", c, out)
+	}
+	if !stampedLine.MatchString(out) || stampEvents(t, repoDir) != 1 {
+		t.Errorf("not stamped once (events %d):\n%s", stampEvents(t, repoDir), out)
+	}
+}
+
+func TestCompleteWithoutSessionWritesOnce(t *testing.T) { // F-0805 crit. 19
+	_, origin, repoDir, args := completeFixture(t, false)
+	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
+	written := originWrites(t, origin)
+	out, err := execCerne(t, args...)
+	if err != nil || !strings.Contains(out, "warning: cost not stamped: no session on this machine is bound to F-0001") {
+		t.Fatalf("complete: %v\n%s", err, out)
+	}
+	if c, p := written(); c != 1 || p != 1 {
+		t.Errorf("wrote %d commits in %d pushes, want 1 and 1", c, p)
+	}
+	if f, _ := store.LoadFeature(repoDir, "F-0001"); f.State != domain.StateImplemented {
+		t.Errorf("state = %s, want implemented", f.State)
+	}
 }

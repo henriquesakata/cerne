@@ -291,13 +291,15 @@ func (r *ResultFile) write(repoDir string, f store.Feature) (wrote bool, extra m
 	return true, extra, os.WriteFile(path, []byte(text), 0o644)
 }
 
-// CompleteFeatureWithFile is the complete of TransitionFeatureAt with the
-// result brought as a file: stored, checked and completed in one commit, or
-// nothing written.
-func CompleteFeatureWithFile(repoDir, projDir, id string, d *Delivery, force bool, ref string, file *ResultFile) (TransitionOutcome, error) {
-	file.by = docAuthor(projDir) // the transcript read stays outside the lock
+// CompleteFeature is the complete of TransitionFeatureAt with what its commit
+// carries beside the transition: the result brought as a file, stored and
+// checked (nothing written when refused), and the cost stamp. Both may be nil.
+func CompleteFeature(repoDir, projDir, id string, d *Delivery, force bool, ref string, file *ResultFile, stamp *CostStamp) (TransitionOutcome, error) {
+	if file != nil {
+		file.by = docAuthor(projDir) // the transcript read stays outside the lock
+	}
 	op := telemetry.StartOp("backend")
-	out, err := transitionFeature(op, repoDir, projDir, id, domain.ActionComplete, "", "", d, force, nil, srcCLI, nil, ref, file)
+	out, err := transitionFeature(op, repoDir, projDir, id, domain.ActionComplete, "", "", d, force, nil, srcCLI, nil, ref, file, stamp)
 	status := "ok"
 	if err != nil {
 		status = "error"

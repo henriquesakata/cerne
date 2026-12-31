@@ -738,13 +738,13 @@ var ErrAmendBaseMoved = errors.New("the result changed in the backend after your
 // (mutateAndSnapshotLatest). Returns the feature as stored
 // (state unchanged).
 func AmendFeatureResult(repoDir, projDir, id, body, reason string) (f store.Feature, changed bool, err error) {
-	return amendResult(repoDir, projDir, id, body, reason, false, false, "", nil)
+	return amendResult(repoDir, projDir, id, body, reason, false, "", nil)
 }
 
 // AmendFeatureResultFromDraft is AmendFeatureResult for the command that takes
 // a draft (F-0714): from says which version it started from.
 func AmendFeatureResultFromDraft(repoDir, projDir, id, body, reason string, from *DraftBase, also ...func() error) (store.Feature, bool, error) {
-	return amendResult(repoDir, projDir, id, body, reason, false, false, "", from, also...)
+	return amendResult(repoDir, projDir, id, body, reason, false, "", from, also...)
 }
 
 // AmendFeatureResultOnBase is AmendFeatureResult for a body edited from a copy
@@ -755,18 +755,10 @@ func AmendFeatureResultFromDraft(repoDir, projDir, id, body, reason string, from
 // (B-0154), nil when it has none. also writes into the clone in the same
 // commit, before the result is checked (F-0805).
 func AmendFeatureResultOnBase(repoDir, projDir, id, body, reason, baseSum string, from *DraftBase, also ...func() error) (store.Feature, bool, error) {
-	return amendResult(repoDir, projDir, id, body, reason, false, true, baseSum, from, also...)
+	return amendResult(repoDir, projDir, id, body, reason, true, baseSum, from, also...)
 }
 
-// AmendCompletedResult is AmendFeatureResult for the card a complete has just
-// carried to done through the automatic accept (B-0090): the cost stamp, which
-// the complete runs after the transition, writes through it. The caller is the
-// complete path alone; a done card a human accepted stays closed to amends.
-func AmendCompletedResult(repoDir, projDir, id, body, reason string) (store.Feature, bool, error) {
-	return amendResult(repoDir, projDir, id, body, reason, true, false, "", nil)
-}
-
-func amendResult(repoDir, projDir, id, body, reason string, allowDone, checkBase bool, baseSum string, from *DraftBase, also ...func() error) (f store.Feature, changed bool, err error) {
+func amendResult(repoDir, projDir, id, body, reason string, checkBase bool, baseSum string, from *DraftBase, also ...func() error) (f store.Feature, changed bool, err error) {
 	reason = strings.TrimSpace(reason)
 	if reason == "" {
 		return store.Feature{}, false, errors.New("an amend needs a reason: pass --reason \"<why>\"")
@@ -784,7 +776,7 @@ func amendResult(repoDir, projDir, id, body, reason string, allowDone, checkBase
 		if f, err = store.LoadFeature(repoDir, id); err != nil {
 			return "", err
 		}
-		if f.State != domain.StateImplemented && !(allowDone && f.State == domain.StateDone) {
+		if f.State != domain.StateImplemented {
 			return "", fmt.Errorf("%w: %s is %s — %s", ErrAmendNotImplemented, id, f.State, DocFixPhrase(id, "result", f.State))
 		}
 		path := FeatureDocPath(repoDir, id, "result.md")

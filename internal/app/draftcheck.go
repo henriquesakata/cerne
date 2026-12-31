@@ -170,19 +170,24 @@ func draftHistory(repoDir, id, doc, hash string, skip func(before, after []byte)
 	}
 	writes = make([]draftWrite, len(versions))
 	for i, v := range versions {
-		writes[i] = draftWrite{before: v.Before, after: v.Content, ev: docEditedIn(v.Events, id, doc), subject: v.Subject, at: v.At}
+		writes[i] = draftWrite{before: v.Before, after: v.Content, ev: docEditedIn(v.Events, id, doc, skip != nil), subject: v.Subject, at: v.At}
 	}
 	return writes, base, mode
 }
 
 // docEditedIn is the feature.doc_edited event of id's doc among a commit's
 // event lines, nil when the commit carries none: another card's or another
-// document's event says nothing about who wrote this one.
-func docEditedIn(lines []string, id, doc string) *domain.Event {
+// document's event says nothing about who wrote this one. authored is set when
+// cerne's own blocks are ignored: the event of its cost write then gives way to
+// the author's in the same commit (F-0805).
+func docEditedIn(lines []string, id, doc string, authored bool) *domain.Event {
 	var found *domain.Event
 	for _, l := range lines {
 		ev, err := domain.UnmarshalNDJSON([]byte(l))
 		if err == nil && ev.EntityID == id && ev.Type == "feature.doc_edited" && ev.Payload["doc"] == doc {
+			if authored && found != nil && cost.BookkeepingReason(ev.Payload["reason"]) {
+				continue
+			}
 			ev.Actor = domain.ActorLabel(ev.Actor)
 			found = &ev
 		}

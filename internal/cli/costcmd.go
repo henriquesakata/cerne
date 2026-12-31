@@ -145,7 +145,7 @@ func runCostStamp(cmd *cobra.Command, dir, id string) error {
 	if err != nil {
 		return err
 	}
-	o, err := stampCost(ctx, id, false)
+	o, err := stampCost(ctx, id)
 	if err != nil {
 		return err
 	}
@@ -166,31 +166,29 @@ func runCostStamp(cmd *cobra.Command, dir, id string) error {
 	return nil
 }
 
-// stampCost is the one stamp path: `cerne cost --stamp` and the complete
-// transition (F-0402) both run it, with no pull or push of their own.
-//
-// movedToDone (B-0090) is set by the complete whose own transition carried the
-// card to done (the automatic accept): the stamp then still runs, judged as the
-// implemented card it was a moment ago. A card that is done for any other
-// reason, a human accept between the transition and the stamp included, stays
-// closed to it.
-func stampCost(ctx projCtx, id string, movedToDone bool) (out stampOutcome, err error) {
+// readStamp is the report a stamp of id writes, the card judged in state;
+// warn says its cerne friction could not be read.
+func readStamp(ctx projCtx, id string, state domain.FeatureState) (r cost.Report, warn, err error) {
+	r, err = cost.PrecheckStamp(cost.Inputs{CacheDir: filepath.Dir(ctx.repoDir), RepoDir: ctx.repoDir, ProjectDir: ctx.projDir, Roots: claudeRoots(), CopilotRoots: copilotRoots(), CodexRoots: codexRoots()}, state, id)
+	if err != nil {
+		return cost.Report{}, nil, err
+	}
+	return r, withCerneUse(ctx, &r), nil
+}
+
+// stampCost is the stamp of `cerne cost --stamp`, with no pull or push of its
+// own; the complete transition writes its stamp itself (completeStamp).
+func stampCost(ctx projCtx, id string) (out stampOutcome, err error) {
 	f, err := store.LoadFeature(ctx.repoDir, id)
 	if err != nil {
 		return stampOutcome{}, err
 	}
 	cacheDir := filepath.Dir(ctx.repoDir)
-	state, amend := f.State, app.AmendFeatureResult
-	if movedToDone && state == domain.StateDone {
-		state, amend = domain.StateImplemented, app.AmendCompletedResult
-	}
-	r, err := cost.PrecheckStamp(cost.Inputs{CacheDir: cacheDir, RepoDir: ctx.repoDir, ProjectDir: ctx.projDir, Roots: claudeRoots(), CopilotRoots: copilotRoots(), CodexRoots: codexRoots()}, state, id)
+	r, warn, err := readStamp(ctx, id, f.State)
 	if err != nil {
 		return stampOutcome{}, err
 	}
-	var warn error
 	defer func() { out.warn = warn }()
-	warn = withCerneUse(ctx, &r)
 	// The anchor already holds more than the transcripts: keep it, and drop the
 	// snapshot — it can only hold less (C12).
 	if r.Source == "stamp" {
@@ -207,7 +205,7 @@ func stampCost(ctx projCtx, id string, movedToDone bool) (out stampOutcome, err 
 	if err != nil {
 		return stampOutcome{}, err
 	}
-	_, changed, err := amend(ctx.repoDir, ctx.projDir, id, body, cost.ReasonStamp)
+	_, changed, err := app.AmendFeatureResult(ctx.repoDir, ctx.projDir, id, body, cost.ReasonStamp)
 	if err != nil {
 		return stampOutcome{}, err
 	}

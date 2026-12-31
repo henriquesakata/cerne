@@ -24,6 +24,12 @@ func completeFileProject(t *testing.T, spec string, pull ...string) (projDir, or
 	t.Setenv("CERNE_ACTOR", "agent:m")
 	t.Setenv("CERNE_SESSION", "sess-me")
 	seedDocFeature(t, repoDir, "F-0001", domain.StateInDevelopment, realDoc("F-0001", spec), realDoc("F-0001", "Plan."))
+	// Every card cerne makes has its creation in the log; the stamp reads its
+	// phases from there, before the transition writes anything (F-0805).
+	if err := store.AppendEvent(repoDir, domain.NewEvent("F-0001", "feature.created", nil, "agent")); err != nil {
+		t.Fatal(err)
+	}
+	commitBackend(t, repoDir)
 	// written by this session, so a file that names no version may replace it
 	if err := app.SaveFeatureDoc(repoDir, projDir, "F-0001", "result", realDoc("F-0001", "Result stored.")); err != nil {
 		t.Fatal(err)

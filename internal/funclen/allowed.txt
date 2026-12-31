@@ -163,7 +163,7 @@ internal/cli/speccmd.go - runSpecCheck 70
 internal/cli/statuscmd.go - runStatus 136
 internal/cli/stdinbody.go - readOptionalBody 62
 internal/cli/transitioncmd.go - runApproveCheck 95
-internal/cli/transitioncmd.go - runTransition 148
+internal/cli/transitioncmd.go - runTransition 146
 internal/cli/uicmd.go - joinUI 100
 internal/cli/workcmd.go - runWorkStart 72
 internal/compile/compile.go - Pages 67

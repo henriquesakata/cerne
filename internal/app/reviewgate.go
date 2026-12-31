@@ -340,7 +340,7 @@ func retryConflict(write func() error) error {
 // its mutation; errReviewHeld leaves nothing written. before may change the
 // copy of the card the conditions read.
 func approveByReview(repoDir, projDir, id string, before func(*store.Feature) error) (TransitionOutcome, error) {
-	return transitionFeature(nil, repoDir, projDir, id, domain.ActionApprove, "", "", nil, false, nil, srcReview, nil, "", nil,
+	return transitionFeature(nil, repoDir, projDir, id, domain.ActionApprove, "", "", nil, false, nil, srcReview, nil, "", nil, nil,
 		func(f store.Feature) error {
 			if !reviewKind(f.ID) || !awaitsApproval(repoDir, f) {
 				return errReviewHeld
