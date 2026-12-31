@@ -112,3 +112,21 @@ func TestAPushThatLandsLateIsSeenByTheNextRound(t *testing.T) {
 		t.Fatalf("queue = %+v", q)
 	}
 }
+
+// F-0806 crit. 6: a repeat is found before the rules are asked, on a clone that
+// may already hold what the first one wrote.
+func TestARepeatedSkipAlreadyCommittedGetsTheFirstCode(t *testing.T) {
+	repoDir, projDir, _ := queueWork(t)
+	card := cardFixture(t, repoDir)
+	skip := func() (string, error) {
+		return EnqueueLearningsSkip(repoDir, projDir, []string{card}, "r", nil, logNow)
+	}
+	first, err := skip()
+	if err != nil {
+		t.Fatal(err)
+	}
+	die(t, repoDir, "before the removal")
+	if again, err := skip(); err != nil || again != first {
+		t.Fatalf("repeat = %s, %v; want %s", again, err, first)
+	}
+}

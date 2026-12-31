@@ -160,9 +160,6 @@ func enqueue(repoDir, projDir string, r queued, now time.Time) (string, error) {
 	r.Session, r.By, r.EventActor, r.Origin = CurrentSession(), recorder(), EventActor(), store.Origin()
 	r.At, r.Branch, r.Birth = now.UTC(), g.Branch(), birth
 	r.AsUser = CommitAs(project.Config{Git: g}) == gitback.AsUser
-	if r.Kind == queuedLog && r.Actor == "" {
-		r.Actor = r.By
-	}
 	if err := os.MkdirAll(queueDir(repoDir), 0o700); err != nil {
 		return "", err
 	}
@@ -189,35 +186,53 @@ func lockQueueFiles(repoDir string) (unlock func(), err error) {
 	return func() { _ = lock.Close() }, nil
 }
 
+// sameWaiting is the code of the request of this session that already waits
+// with args, "" for none. An answer said again after another one about the same
+// card is not the same: written first, it would lose to the one in between. A
+// log entry is, whatever came between.
+func sameWaiting(all []queued, session string, args queuedArgs) string {
+	want, err := json.Marshal(args)
+	if session == "" || err != nil {
+		return ""
+	}
+	same := ""
+	for _, q := range all {
+		if q.Aside != "" || q.Session != session {
+			continue
+		}
+		switch have, err := json.Marshal(q.queuedArgs); {
+		case err == nil && bytes.Equal(want, have):
+			same = q.Code
+		case args.Kind != queuedLog && supersedes(q, queued{queuedArgs: args}):
+			same = ""
+		}
+	}
+	return same
+}
+
+// repeated is sameWaiting for this session on the queue of repoDir. It comes
+// before the rules of a command: the clone they read may already hold what the
+// first one wrote. An unreadable queue repeats nothing.
+func repeated(repoDir string, args queuedArgs) string {
+	all, _ := readQueue(repoDir)
+	return sameWaiting(all, CurrentSession(), args)
+}
+
 // addRequest is enqueue under its lock.
 func addRequest(repoDir string, r queued) (string, error) {
 	all, err := readQueue(repoDir)
 	if err != nil {
 		return "", err
 	}
-	args, err := json.Marshal(r.queuedArgs)
-	if err != nil {
-		return "", err
+	if same := sameWaiting(all, r.Session, r.queuedArgs); same != "" {
+		return same, nil
 	}
-	seq, same := 0, ""
+	seq := 0
 	for _, q := range all {
 		n, _, _ := strings.Cut(filepath.Base(q.file), "-")
 		if i, err := strconv.Atoi(n); err == nil {
 			seq = max(seq, i)
 		}
-		if r.Session == "" || q.Aside != "" || q.Session != r.Session {
-			continue
-		}
-		other, err := json.Marshal(q.queuedArgs)
-		switch {
-		case err == nil && bytes.Equal(args, other):
-			same = q.Code
-		case r.Kind != queuedLog && supersedes(q, r):
-			same = "" // said again after it, r is what must stand
-		}
-	}
-	if same != "" {
-		return same, nil
 	}
 	if err := skipWaits(all, r); err != nil {
 		return "", err
@@ -273,35 +288,60 @@ func IsCheckRefusal(err error) bool {
 	return errors.As(err, &r)
 }
 
+// logArgs, feedbackArgs and skipArgs are a command's arguments as a request
+// keeps them, so that two ways of writing the same ones are equal.
+func logArgs(work, actor, text string) (queuedArgs, error) {
+	work, actor, text, err := cleanLog(work, actor, text)
+	if actor == "" {
+		actor = recorder()
+	}
+	return queuedArgs{Kind: queuedLog, Work: work, Actor: actor, Text: text}, err
+}
+
+func feedbackArgs(id string, helped, noise []string) queuedArgs {
+	return queuedArgs{Kind: queuedFeedback, Card: domain.CanonicalID(id), Helped: canonicalNotes(helped), Noise: canonicalNotes(noise)}
+}
+
+func skipArgs(ids []string, reason string, coveredBy []string) queuedArgs {
+	return queuedArgs{Kind: queuedSkip, IDs: canonicalIDs(ids), CoveredBy: canonicalIDs(coveredBy), Reason: reason}
+}
+
 // EnqueueWorkLog checks an entry of the work log as AppendWorkLog does, on the
 // local copy, and queues it. A correction is never queued: it names a number.
 func EnqueueWorkLog(repoDir, projDir, work, actor, text string, now time.Time) (string, error) {
-	work, actor, text, err := cleanLog(work, actor, text)
+	args, err := logArgs(work, actor, text)
 	if err != nil {
 		return "", refused(err)
 	}
-	if err := checkLogWork(repoDir, work); err != nil {
+	if same := repeated(repoDir, args); same != "" {
+		return same, nil
+	}
+	if err := checkLogWork(repoDir, args.Work); err != nil {
 		return "", refused(err)
 	}
-	return enqueue(repoDir, projDir, queued{queuedArgs: queuedArgs{Kind: queuedLog, Work: work, Actor: actor, Text: text}}, now)
+	return enqueue(repoDir, projDir, queued{queuedArgs: args}, now)
 }
 
 // EnqueueNoteFeedback queues a card's answer about its notes, with the contexts
 // this machine's delivery log shows each in.
 func EnqueueNoteFeedback(repoDir, projDir, cacheDir, id string, helped, noise []string, now time.Time) (string, error) {
-	id = domain.CanonicalID(id)
-	helped, noise = canonicalNotes(helped), canonicalNotes(noise)
-	contexts, err := citedContexts(repoDir, cacheDir, id, helped, noise)
+	args := feedbackArgs(id, helped, noise)
+	if same := repeated(repoDir, args); same != "" {
+		return same, nil
+	}
+	contexts, err := citedContexts(repoDir, cacheDir, args.Card, args.Helped, args.Noise)
 	if err != nil {
 		return "", refused(err)
 	}
-	args := queuedArgs{Kind: queuedFeedback, Card: id, Helped: helped, Noise: noise}
 	return enqueue(repoDir, projDir, queued{queuedArgs: args, Contexts: contexts}, now)
 }
 
 // EnqueueLearningsSkip queues a triage that keeps nothing.
 func EnqueueLearningsSkip(repoDir, projDir string, ids []string, reason string, coveredBy []string, now time.Time) (string, error) {
-	args := queuedArgs{Kind: queuedSkip, IDs: canonicalIDs(ids), CoveredBy: canonicalIDs(coveredBy), Reason: reason}
+	args := skipArgs(ids, reason, coveredBy)
+	if same := repeated(repoDir, args); same != "" {
+		return same, nil
+	}
 	if err := checkSkips(repoDir, args.IDs, args.CoveredBy); err != nil {
 		return "", refused(err)
 	}
