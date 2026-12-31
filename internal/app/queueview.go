@@ -18,6 +18,12 @@ type QueuedRequest struct {
 	Text  string    `json:"text,omitempty"`
 	At    time.Time `json:"at,omitzero"`
 	Aside string    `json:"set_aside,omitempty"` // why; "" while it waits
+	// Kind (worklog, feedback, skip) and Targets, the ids it writes on, let a
+	// screen say What in the reader's language.
+	Kind    string   `json:"kind,omitempty"`
+	Targets []string `json:"targets,omitempty"`
+	Helped  []string `json:"helped,omitempty"`
+	Noise   []string `json:"noise,omitempty"`
 }
 
 // QueuedRequests lists the queue of the clone at repoDir, in the order of arrival.
@@ -25,9 +31,21 @@ func QueuedRequests(repoDir string) ([]QueuedRequest, error) {
 	all, err := readQueue(repoDir)
 	var out []QueuedRequest
 	for _, r := range all {
-		out = append(out, QueuedRequest{Code: r.Code, What: r.what(), Text: r.text(), At: r.At, Aside: r.Aside})
+		out = append(out, QueuedRequest{Code: r.Code, What: r.what(), Text: r.text(), At: r.At, Aside: r.Aside,
+			Kind: r.Kind, Targets: r.targets(), Helped: r.Helped, Noise: r.Noise})
 	}
 	return out, err
+}
+
+// targets is the ids r writes on.
+func (r queued) targets() []string {
+	switch r.Kind {
+	case queuedLog:
+		return []string{r.Work}
+	case queuedFeedback:
+		return []string{r.Card}
+	}
+	return r.IDs
 }
 
 // text is what r carries, which a drop discards.

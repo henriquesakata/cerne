@@ -435,7 +435,7 @@ func dataRoutes() []dataRoute {
 		{"POST", "/rooms/{id}/items/{itemID}/resolve", false, func(w http.ResponseWriter, r *http.Request, _, _, projectID string) {
 			handleRoomResolveItem(w, r, projectID, r.PathValue("id"), r.PathValue("itemID"))
 		}},
-	}, append(noteFlowRoutes(), baseRoutes()...)...)
+	}, append(noteFlowRoutes(), append(baseRoutes(), queueRoutes()...)...)...)
 }
 
 // noteFlowRoutes are the routes that bring notes in and take them to a linked

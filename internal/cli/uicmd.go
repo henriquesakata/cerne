@@ -286,6 +286,7 @@ func hostUI(ctx context.Context, out io.Writer, ln net.Listener, addr, dir strin
 			}
 		}}
 	}
+	host.OpenQueue = func(projDir, repoDir string) { _ = startQueue(projDir, repoDir) }
 	handler, err := server.NewUIMultiHost(srvCtx, resolve, pullInterval, dir, host)
 	if err != nil {
 		ln.Close()

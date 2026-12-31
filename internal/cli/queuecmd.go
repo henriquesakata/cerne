@@ -183,7 +183,12 @@ var startQueue = func(projDir, repoDir string) error {
 		return err
 	}
 	defer log.Close()
-	return queueProcess(exe, projDir, log).Start()
+	c := queueProcess(exe, projDir, log)
+	if err := c.Start(); err != nil {
+		return err
+	}
+	go func() { _ = c.Wait() }() // 'cerne ui' lives on: no child left a zombie
+	return nil
 }
 
 // queueProcess is the detached child that applies the queue.
