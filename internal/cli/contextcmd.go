@@ -14,6 +14,12 @@ import (
 	"github.com/henriquesakata/cerne/internal/store"
 )
 
+// rejectedNoteHelp is what the help says of a rejected note (F-0815).
+const rejectedNoteHelp = "A note two delivered cards called noise since its last change, and no delivered card was helped by, is not " +
+	"offered on its own in rings (b) to (d): the ones of (b) and (c) are named in a Left out line of their own. " +
+	"It comes back when a card says it helped or its text, title, gist, conditions or components change; a " +
+	"linked, always or glossary note stays, and --all lists it. "
+
 // newContextCmd is the task package (E-0005): what a task needs to start, in
 // one read, within a budget.
 func newContextCmd() *cobra.Command {
@@ -37,11 +43,7 @@ func newContextCmd() *cobra.Command {
 			"A note of rings (b) and (c) that delivered cards answered noise for (the siblings of an open epic, or the " +
 			"cards that got it in the same context in the last 30 days, from this machine's log) is left out and named in " +
 			"a Left out line; --all lists it. In ring (c) what already helped in that component comes first and what was " +
-			"left unread last. A linked note is never left out. " +
-			"A note two delivered cards called noise since its last change, and no delivered card was helped by, is not " +
-			"offered on its own in rings (b) to (d): the ones of (b) and (c) are named in a Left out line of their own. " +
-			"It comes back when a card says it helped or its text, title, gist, conditions or components change; a " +
-			"linked, always or glossary note stays, and --all lists it. " +
+			"left unread last. A linked note is never left out. " + rejectedNoteHelp +
 			"A note whose rule a check enforces before the push ('cerne note check') comes only when linked: the package counts them and --all lists them in their rings. " +
 			"With linked bases ('cerne backend link'), one active note of each, up to five, follows in a block of their own, " +
 			"each id with the base's name: the one the base's index ranks best for the card's " +

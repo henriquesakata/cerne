@@ -347,3 +347,15 @@ func IsOperationalPath(p string) bool {
 	}
 	return false
 }
+
+// EventsSize is how many bytes the event log holds, 0 when it cannot be listed.
+func EventsSize(backendDir string) int64 {
+	var size int64
+	entries, _ := os.ReadDir(filepath.Join(backendDir, eventsSubdir))
+	for _, e := range entries {
+		if info, err := e.Info(); err == nil {
+			size += info.Size()
+		}
+	}
+	return size
+}

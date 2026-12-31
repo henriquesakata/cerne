@@ -3,6 +3,7 @@ package app
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"maps"
 	"os"
 	"path/filepath"
@@ -26,9 +27,13 @@ const rejectedAt = 2
 // project cache.
 const rejectedFile = "rejected-notes.json"
 
+// rejectedRule names the rule that counted. Change it with the rule: another
+// cerne on the machine reads the same file.
+const rejectedRule = "1"
+
 type rejectedCache struct {
-	Commit string              `json:"commit"`
-	Notes  map[string][]string `json:"notes"`
+	Key   string              `json:"key"`
+	Notes map[string][]string `json:"notes"`
 }
 
 // RejectedNotes are the notes not offered on their own (F-0815), each with the
@@ -66,9 +71,11 @@ func RejectedNotes(repoDir string, among []string, card func() string, save bool
 func cachedRejected(repoDir string, save bool) (map[string][]string, error) {
 	dir := filepath.Dir(repoDir)
 	head, headErr := gitback.HeadSHA(repoDir)
+	// The size tells an answer written and not committed yet, or dropped.
+	key := fmt.Sprintf("%s %s %d", rejectedRule, head, store.EventsSize(repoDir))
 	if headErr == nil {
 		var c rejectedCache
-		if data, err := os.ReadFile(filepath.Join(dir, rejectedFile)); err == nil && json.Unmarshal(data, &c) == nil && c.Commit == head {
+		if data, err := os.ReadFile(filepath.Join(dir, rejectedFile)); err == nil && json.Unmarshal(data, &c) == nil && c.Key == key {
 			return c.Notes, nil
 		}
 	}
@@ -77,7 +84,7 @@ func cachedRejected(repoDir string, save bool) (map[string][]string, error) {
 		return nil, err
 	}
 	if save && headErr == nil {
-		if data, err := json.Marshal(rejectedCache{head, notes}); err == nil {
+		if data, err := json.Marshal(rejectedCache{key, notes}); err == nil {
 			_ = project.WriteFileAtomic(dir, rejectedFile, data) // the next one counts again
 		}
 	}
@@ -107,20 +114,8 @@ func countRejected(repoDir string) (map[string][]string, error) {
 		return nil, nil
 	}
 
-	known := map[string]bool{} // only the cards an answer about a candidate names are loaded
-	var unread error
-	delivered := func(c string) bool {
-		d, seen := known[c]
-		if !seen {
-			f, err := store.LoadFeature(repoDir, c)
-			if err != nil && !errors.Is(err, store.ErrNotFound) {
-				unread = err // its answer may be the one that frees a note
-			}
-			d = err == nil && (f.State == domain.StateImplemented || f.State == domain.StateDone)
-			known[c] = d
-		}
-		return d
-	}
+	var unread error // of a card: its answer may be the one that frees a note
+	delivered := deliveredLookup(repoDir, &unread)
 	for c, a := range answers {
 		for _, n := range a.helped {
 			if noise[n] != nil && delivered(c) {
@@ -155,6 +150,25 @@ func countRejected(repoDir string) (map[string][]string, error) {
 		slices.Sort(cards)
 	}
 	return noise, nil
+}
+
+// deliveredLookup looks up whether a card is delivered, each loaded once: only
+// the ones an answer about a candidate names are. A card that is not there is
+// not; one that cannot be read is told in unread.
+func deliveredLookup(repoDir string, unread *error) func(string) bool {
+	known := map[string]bool{}
+	return func(c string) bool {
+		d, seen := known[c]
+		if !seen {
+			f, err := store.LoadFeature(repoDir, c)
+			if err != nil && !errors.Is(err, store.ErrNotFound) {
+				*unread = err
+			}
+			d = err == nil && (f.State == domain.StateImplemented || f.State == domain.StateDone)
+			known[c] = d
+		}
+		return d
+	}
 }
 
 // noteChanges is when each note last changed what it says or when it shows up:

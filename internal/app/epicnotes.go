@@ -108,17 +108,9 @@ func groupCut(cacheDir, repoDir, id string, contexts map[string]string, now time
 	if err != nil {
 		return PackCut{}
 	}
-	epic := ""
-	if card.Parent != "" {
-		e, err := store.LoadFeature(repoDir, card.Parent)
-		if err != nil {
-			return PackCut{}
-		}
-		switch e.State {
-		case domain.StateImplemented, domain.StateDone, domain.StateRejected, domain.StateSuperseded:
-		default:
-			epic = e.ID
-		}
+	epic, err := openEpic(repoDir, card.Parent)
+	if err != nil {
+		return PackCut{}
 	}
 	// Only a file or a component groups cards of the project: a link says nothing
 	// they have in common (F-0717, the owner's call).
@@ -140,58 +132,17 @@ func groupCut(cacheDir, repoDir, id string, contexts map[string]string, now time
 	if err != nil {
 		return PackCut{}
 	}
-
-	type delivered struct {
-		ok     bool
-		parent string
-	}
-	known := map[string]delivered{} // only the cards the log or an answer names are loaded
-	other := func(c string) delivered {
-		d, seen := known[c]
-		if !seen {
-			f, err := store.LoadFeature(repoDir, c)
-			d = delivered{err == nil && c != id && (f.State == domain.StateImplemented || f.State == domain.StateDone), f.Parent}
-			known[c] = d
-		}
-		return d
-	}
-
+	other := otherDelivered(repoDir, id)
 	cut := map[string]NoteRejection{}
 	if epic != "" {
-		sibling := func(c string) bool { d := other(c); return d.ok && d.parent == card.Parent }
-		for note, noise := range groupRejects(receipts, answers,
-			func(r noteReceipt) bool { return sibling(r.card) },
-			func(c string, _ noteAnswer, _ string) bool { return sibling(c) }) {
-			cut[note] = NoteRejection{Epic: true, Noise: noise}
-		}
+		cutByEpic(cut, receipts, answers, card.Parent, other)
 	}
 	if len(grouped) > 0 {
-		from := now.Add(-contextWindow)
-		for note, noise := range groupRejects(receipts, answers,
-			func(r noteReceipt) bool {
-				return r.context != "" && r.context == grouped[r.note] && !r.at.Before(from) && other(r.card).ok
-			},
-			func(c string, a noteAnswer, note string) bool {
-				return grouped[note] != "" && !a.at.Before(from) && slices.Contains(a.contexts[note], grouped[note]) && other(c).ok
-			}) {
-			r := cut[note]
-			r.Context, r.Noise = true, r.Noise || noise
-			cut[note] = r
-		}
+		cutByContext(cut, receipts, answers, grouped, now.Add(-contextWindow), other)
 	}
-	helped := map[NoteContext]bool{}
-	for c, a := range answers {
-		for _, note := range a.helped {
-			for _, ctx := range a.contexts[note] {
-				if strings.HasPrefix(ctx, "component:") && other(c).ok {
-					helped[NoteContext{Note: note, Context: ctx}] = true
-				}
-			}
-		}
-	}
-	own := map[string]bool{}
+	p := PackCut{Helped: helpedByComponent(answers, other), OwnNoise: map[string]bool{}}
 	for _, note := range answers[id].noise {
-		own[note] = true
+		p.OwnNoise[note] = true
 	}
 	// Notes only, a base's too: a runbook can be delivered and answered, and is
 	// never cut.
@@ -202,21 +153,108 @@ func groupCut(cacheDir, repoDir, id string, contexts map[string]string, now time
 		return !strings.HasPrefix(n, "N-")
 	})
 	if len(cut) == 0 {
-		return PackCut{Helped: helped, OwnNoise: own}
+		return p
 	}
+	if err := keepLinked(repoDir, id, cut); err != nil {
+		return PackCut{}
+	}
+	p.Cut, p.Epic = cut, epic
+	return p
+}
 
+// openEpic is the id of the epic parent names, "" with none or a closed one.
+func openEpic(repoDir, parent string) (string, error) {
+	if parent == "" {
+		return "", nil
+	}
+	e, err := store.LoadFeature(repoDir, parent)
+	if err != nil {
+		return "", err
+	}
+	switch e.State {
+	case domain.StateImplemented, domain.StateDone, domain.StateRejected, domain.StateSuperseded:
+		return "", nil
+	}
+	return e.ID, nil
+}
+
+// deliveredCard is whether a card is another one, delivered, and its epic.
+type deliveredCard struct {
+	ok     bool
+	parent string
+}
+
+// otherDelivered looks up the cards other than id, each loaded once: only the
+// ones the log or an answer names are.
+func otherDelivered(repoDir, id string) func(string) deliveredCard {
+	known := map[string]deliveredCard{}
+	return func(c string) deliveredCard {
+		d, seen := known[c]
+		if !seen {
+			f, err := store.LoadFeature(repoDir, c)
+			d = deliveredCard{err == nil && c != id && (f.State == domain.StateImplemented || f.State == domain.StateDone), f.Parent}
+			known[c] = d
+		}
+		return d
+	}
+}
+
+// cutByEpic adds to cut what the delivered siblings under parent reject.
+func cutByEpic(cut map[string]NoteRejection, receipts []noteReceipt, answers map[string]noteAnswer, parent string, other func(string) deliveredCard) {
+	sibling := func(c string) bool { d := other(c); return d.ok && d.parent == parent }
+	for note, noise := range groupRejects(receipts, answers,
+		func(r noteReceipt) bool { return sibling(r.card) },
+		func(c string, _ noteAnswer, _ string) bool { return sibling(c) }) {
+		cut[note] = NoteRejection{Epic: true, Noise: noise}
+	}
+}
+
+// cutByContext adds to cut what the cards that got a note in its context of
+// grouped, since from, reject.
+func cutByContext(cut map[string]NoteRejection, receipts []noteReceipt, answers map[string]noteAnswer, grouped map[string]string, from time.Time, other func(string) deliveredCard) {
+	for note, noise := range groupRejects(receipts, answers,
+		func(r noteReceipt) bool {
+			return r.context != "" && r.context == grouped[r.note] && !r.at.Before(from) && other(r.card).ok
+		},
+		func(c string, a noteAnswer, note string) bool {
+			return grouped[note] != "" && !a.at.Before(from) && slices.Contains(a.contexts[note], grouped[note]) && other(c).ok
+		}) {
+		r := cut[note]
+		r.Context, r.Noise = true, r.Noise || noise
+		cut[note] = r
+	}
+}
+
+// helpedByComponent are the notes that helped a delivered card, by the
+// component that brought them.
+func helpedByComponent(answers map[string]noteAnswer, other func(string) deliveredCard) map[NoteContext]bool {
+	helped := map[NoteContext]bool{}
+	for c, a := range answers {
+		for _, note := range a.helped {
+			for _, ctx := range a.contexts[note] {
+				if strings.HasPrefix(ctx, "component:") && other(c).ok {
+					helped[NoteContext{Note: note, Context: ctx}] = true
+				}
+			}
+		}
+	}
+	return helped
+}
+
+// keepLinked takes out of cut the notes card id links itself.
+func keepLinked(repoDir, id string, cut map[string]NoteRejection) error {
 	notes, err := store.LoadAllNotes(repoDir)
 	if err != nil {
-		return PackCut{}
+		return err
 	}
 	confirmed, err := store.ConfirmedLinks(repoDir)
 	if err != nil {
-		return PackCut{}
+		return err
 	}
 	for _, own := range linkedTo(repoDir, id, realDocs(repoDir, id), false, notes, nil, nil, confirmed) {
 		delete(cut, domain.CanonicalID(own))
 	}
-	return PackCut{Cut: cut, Epic: epic, Helped: helped, OwnNoise: own}
+	return nil
 }
 
 // noteHistory reads the log and the events once: the receipts in time order and

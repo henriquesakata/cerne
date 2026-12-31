@@ -196,17 +196,7 @@ func taskContext(repoDir, id string, budget int, content bool, cut PackCut) (Tas
 	items, left := t.neighbourhood(repoDir, notes, refs, decs, true, content, cut)
 	p := TaskPack{ID: t.f.ID, Title: t.f.Title, State: string(t.f.State), Items: items,
 		Components: t.f.Components, Budget: budget, Hold: MarkLine(t.f)}
-	var groups NoteRejection
-	for _, n := range left {
-		why := RejectedWhy
-		if cut.Rejected[n.ID] == nil {
-			r := cut.Cut[n.ID]
-			groups.Epic, groups.Context = groups.Epic || r.Epic, groups.Context || r.Context
-			why = NotServedBy(r, cut.Epic)
-		}
-		p.LeftOut = append(p.LeftOut, LeftOut{ID: n.ID, Title: n.Title, Why: why})
-	}
-	p.leftWhy = NotServedBy(groups, cut.Epic)
+	p.leaveOut(left, cut)
 	p.Covered = slices.Sorted(maps.Keys(cut.Covered))
 	for _, n := range notes {
 		if holdsAlways(n) && !cut.Covered[n.ID] && !slices.ContainsFunc(items, func(it ContextItem) bool { return it.ID == n.ID }) {
@@ -1047,6 +1037,41 @@ func (p TaskPack) writeDocs(b *strings.Builder) {
 	}
 }
 
+// leaveOut lists the notes the cut holds back, each with why.
+func (p *TaskPack) leaveOut(left []store.Note, cut PackCut) {
+	var groups NoteRejection
+	for _, n := range left {
+		why := RejectedWhy
+		if cut.Rejected[n.ID] == nil {
+			r := cut.Cut[n.ID]
+			groups.Epic, groups.Context = groups.Epic || r.Epic, groups.Context || r.Context
+			why = NotServedBy(r, cut.Epic)
+		}
+		p.LeftOut = append(p.LeftOut, LeftOut{ID: n.ID, Title: n.Title, Why: why})
+	}
+	p.leftWhy = NotServedBy(groups, cut.Epic)
+}
+
+// leftOutText names the notes left out, the rejected ones on a line of their own.
+func (p TaskPack) leftOutText() string {
+	var b strings.Builder
+	var cut, rejected []string
+	for _, n := range p.LeftOut {
+		if n.Why == RejectedWhy {
+			rejected = append(rejected, n.ID)
+		} else {
+			cut = append(cut, n.ID)
+		}
+	}
+	if len(cut) > 0 {
+		fmt.Fprintf(&b, "Left out (they did not serve %s): %s. All of them: cerne context %s --all\n", p.leftWhy, NamedIDs(cut), p.ID)
+	}
+	if len(rejected) > 0 {
+		fmt.Fprintf(&b, "Left out (%s): %s. All of them: cerne context %s --all\n", RejectedWhy, NamedIDs(rejected), p.ID)
+	}
+	return b.String()
+}
+
 // Text is the package as `cerne context` prints it.
 func (p TaskPack) Text() string {
 	var b strings.Builder
@@ -1077,20 +1102,7 @@ func (p TaskPack) Text() string {
 	} else if n > 1 {
 		fmt.Fprintf(&b, "%d notes are covered by a check that fails before the push, and come only when linked: cerne note list --covered\n", n)
 	}
-	var cut, rejected []string
-	for _, n := range p.LeftOut {
-		if n.Why == RejectedWhy {
-			rejected = append(rejected, n.ID)
-		} else {
-			cut = append(cut, n.ID)
-		}
-	}
-	if len(cut) > 0 {
-		fmt.Fprintf(&b, "Left out (they did not serve %s): %s. All of them: cerne context %s --all\n", p.leftWhy, NamedIDs(cut), p.ID)
-	}
-	if len(rejected) > 0 {
-		fmt.Fprintf(&b, "Left out (%s): %s. All of them: cerne context %s --all\n", RejectedWhy, NamedIDs(rejected), p.ID)
-	}
+	b.WriteString(p.leftOutText())
 	b.WriteString(p.linkedText())
 	if len(p.Precedents) > 0 {
 		b.WriteString("\n## precedents (delivered cards like this one, from the backend: cerne cost <id> for the numbers)\n")

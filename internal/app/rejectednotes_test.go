@@ -195,6 +195,20 @@ func TestRejectedNotesKeptByCommit(t *testing.T) {
 		t.Fatal(err)
 	}
 	wantRejectedNotes(t, repo, "N-0002")
+	// Another rule's count is not this one's.
+	if err := os.WriteFile(kept, []byte(strings.NewReplacer("N-0001", "N-0002", `"key":"`, `"key":"0`).Replace(string(data))), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	wantRejectedNotes(t, repo, "N-0001")
+	// An answer another session wrote and never committed is not kept as the
+	// commit's: the backend drops it when that write fails.
+	answer(t, repo, "F-0103", 3, "N-0001", "")
+	if err := os.Remove(kept); err != nil {
+		t.Fatal(err)
+	}
+	RejectedNotes(repo, nil, nil, true)
+	git("reset", "-q", "--hard")
+	wantRejectedNotes(t, repo, "N-0001")
 	answer(t, repo, "F-0103", 3, "N-0001", "")
 	commit()
 	wantRejectedNotes(t, repo)
