@@ -6,6 +6,8 @@ import { isoWeek, roleSeg } from './costStats'
 import { useT } from './i18n'
 import { ProcessSeries } from './ProcessPanel'
 import { Bars, useDay, type Bar } from './UsageCharts'
+import { weekChange } from './weekChange'
+import { running, useSaid } from './weekSaid'
 
 // The dashboard's indicators and charts (F-0708), from the one summary of
 // GET /api/dashboard. Every value is also text; a block with too little data is
@@ -102,12 +104,13 @@ export function DashboardIndicators({ rep }: { rep: DashboardReport }) {
   )
 }
 
-function Block({ title, href, note, span, children }: { title: string; href: string; note?: string; span: string; children: ReactNode }) {
+function Block({ title, href, said, note, span, children }: { title: string; href: string; said?: string; note?: string; span: string; children: ReactNode }) {
   return (
     <section className={`dash-card ${span}`}>
       <h2>
         <a href={href}>{title}</a>
       </h2>
+      {said && <p className="dash-said">{said}</p>}
       {note && <p className="muted dash-note">{note}</p>}
       {children}
     </section>
@@ -116,6 +119,20 @@ function Block({ title, href, note, span, children }: { title: string; href: str
 
 // drawable is the one rule of a column chart: two columns with a value.
 const drawable = (cols: { total: number }[]) => cols.filter((c) => c.total > 0).length >= 2
+
+// useTotalSaid is the sentence of a chart of weekly totals; none when its
+// columns are days.
+function useTotalSaid(rep: DashboardReport) {
+  const say = useSaid()
+  return (cols: DashboardColumn[], value: (v: number) => string, before: (v: number) => string) => {
+    if (rep.bucket === 'day') return undefined
+    const weeks = cols.map((c) => {
+      const start = Date.parse(`${c.start}T00:00:00Z`)
+      return { label: isoWeek(start).slice(5), value: c.total, running: running(start, rep.until) }
+    })
+    return say(weekChange(weeks, { type: 'total' }), value, before)
+  }
+}
 
 // useColumns draws the report's columns with WeekColumns.
 function useColumns(rep: DashboardReport) {
@@ -203,6 +220,7 @@ function useCardBlocks(rep: DashboardReport) {
   const d = t.dashboard.charts
   const draw = useColumns(rep)
   const day = (iso: string) => new Date(iso).toLocaleDateString(lang, { timeZone: 'UTC' })
+  const flowSaid = useFlowSaid(rep)
   // The sentence of a change, from the panel's own verdict: never a second one.
   const effect = (c: DashboardChange) => said(c) + (c.verdict === 'melhorou' && !c.guarded ? `; ${d.unguarded}` : '')
   const said = (c: DashboardChange) => {
@@ -232,7 +250,8 @@ function useCardBlocks(rep: DashboardReport) {
     const last = weeks[weeks.length - 1]
     // the note quotes a number to trust, when there is one
     const quoted = [...weeks].reverse().find((w) => w.n >= rep.min_sample) ?? last
-    const running = (start: number) => start + 7 * DAY_MS > Date.parse(`${rep.until}T12:00:00Z`)
+    const said = flowSaid(c)
+    const partial = (start: number) => running(start, rep.until)
     // the weeks of the other charts, to the running one; one with no delivery is empty
     const rework: (DashboardColumn & { empty?: boolean })[] = []
     const byStart = new Map(c.rework_weeks.map((w) => [Date.parse(w.start), w]))
@@ -258,19 +277,27 @@ function useCardBlocks(rep: DashboardReport) {
     }))
     return [
       weeks.length >= 2 && (
-        <Block key="evolution" title={d.evolution} href="#/costs" span="dash-span-full" note={d.evolutionNote(day(weeks[0].start), day(last.start), fmtTok(quoted.median, lang), quoted.week.slice(5), quoted.n, rep.min_sample)}>
+        <Block
+          key="evolution"
+          title={d.evolution}
+          href="#/costs"
+          span="dash-span-full"
+          said={said.cost}
+          // with two weeks to compare, the sentence says what the note quoted
+          note={said.compared ? d.evolutionSpan(day(weeks[0].start), day(last.start)) : d.evolutionNote(day(weeks[0].start), day(last.start), fmtTok(quoted.median, lang), quoted.week.slice(5), quoted.n, rep.min_sample)}
+        >
           <div className="dash-process-scroll">
             <ProcessSeries
               report={{ weeks, markers: c.changes }}
               minSample={rep.min_sample}
               width={FULL}
               format={(v) => fmtTok(v, lang)}
-              partial={running}
+              partial={partial}
             />
           </div>
           <ul className="sr-only">
             {weeks.map((w) => (
-              <li key={w.week}>{t.dashboard.processWeek(running(Date.parse(w.start)) ? `${w.week} (${t.costs.charts.partial})` : w.week, fmtTok(w.median, lang), w.n, w.n < rep.min_sample)}</li>
+              <li key={w.week}>{t.dashboard.processWeek(partial(Date.parse(w.start)) ? `${w.week} (${t.costs.charts.partial})` : w.week, fmtTok(w.median, lang), w.n, w.n < rep.min_sample)}</li>
             ))}
           </ul>
           {c.changes.length > 0 && (
@@ -288,17 +315,17 @@ function useCardBlocks(rep: DashboardReport) {
         </Block>
       ),
       drawable(c.delivered) && (
-        <Block key="delivered" title={d.delivered} href="#/history" span="dash-span-half">
+        <Block key="delivered" title={d.delivered} href="#/history" span="dash-span-half" said={said.delivered}>
           {draw(d.delivered, c.delivered, { parts: TYPES, name: (p) => d.types[p] ?? p, seg: segOf(TYPES) })}
         </Block>
       ),
       drawable(c.spend) && (
-        <Block key="spend" title={d.spend} href="#/costs" span="dash-span-half" note={[c.spend_old_sum ? d.spendOldNote : d.spendNote, c.unpriced && d.unpricedNote].filter(Boolean).join(' ')}>
+        <Block key="spend" title={d.spend} href="#/costs" span="dash-span-half" said={said.spend} note={[c.spend_old_sum ? d.spendOldNote : d.spendNote, c.unpriced && d.unpricedNote].filter(Boolean).join(' ')}>
           {draw(d.spend, c.spend, { parts: DASH_ROLES, name: (p) => d.roles[p] ?? p, seg: (p) => DASH_SEG[p] ?? 'costs-seg-unknown' })}
         </Block>
       ),
       c.rework_weeks.length >= 2 && rework.some((w) => w.total > 0) && (
-        <Block key="rework" title={d.rework} href="#/costs" span={SMALL} note={d.reworkNote}>
+        <Block key="rework" title={d.rework} href="#/costs" span={SMALL} said={said.rework} note={d.reworkNote}>
           {draw(d.rework, rework, { whole: 'costs-seg-1', width: 360, format: (v) => `${Math.round(v)}%`, shares: true })}
         </Block>
       ),
@@ -316,11 +343,38 @@ function useCardBlocks(rep: DashboardReport) {
   }
 }
 
+// useFlowSaid is the sentences of the feature flow's charts (F-0817). The
+// consumption and the rework are in weeks even on a project in days.
+function useFlowSaid(rep: DashboardReport) {
+  const { t, lang } = useT()
+  const m = t.dashboard.change
+  const say = useSaid()
+  const total = useTotalSaid(rep)
+  const num = (v: number) => v.toLocaleString(lang)
+  const tok = (v: number) => fmtTok(v, lang)
+  const pct = (v: number) => `${Math.round(v * 100)}%`
+  return (c: DashboardCards) => {
+    const perCard = { type: 'perCard', good: 'down', minSample: rep.min_sample } as const
+    const at = (w: { week: string; start: string; n: number }) => ({ label: w.week.slice(5), n: w.n, running: running(Date.parse(w.start), rep.until) })
+    const cost = weekChange(c.cost_weeks.map((w) => ({ ...at(w), value: w.median })), perCard)
+    const rework = weekChange(c.rework_weeks.map((w) => ({ ...at(w), value: w.share })), { ...perCard, points: true })
+    return {
+      compared: !cost.why,
+      cost: say(cost, (v) => m.perCard(tok(v)), tok),
+      delivered: total(c.delivered, (v) => m.deliveries(num(v), v), num),
+      spend: total(c.spend, tok, tok),
+      rework: say(rework, (v) => m.rework(pct(v)), pct, { points: true }),
+    }
+  }
+}
+
 function useBaseBlocks(rep: DashboardReport) {
   const { t, lang } = useT()
   const d = t.dashboard.charts
   const draw = useColumns(rep)
+  const total = useTotalSaid(rep)
   const num = (v: number) => v.toLocaleString(lang, { maximumFractionDigits: 0 })
+  const tok = (v: number) => fmtTok(v, lang)
   return (b: DashboardBase) => {
     const list = (key: string, title: string, href: string, bars: Bar[], note?: string) =>
       bars.length > 0 && (
@@ -344,12 +398,12 @@ function useBaseBlocks(rep: DashboardReport) {
     const skills: Bar[] = b.skills.map((k) => ({ key: k.name, label: k.name, title: k.name, value: k.calls, text: num(k.calls) }))
     return [
       drawable(b.created) && (
-        <Block key="created" title={d.created} href="#/history" span="dash-span-half">
+        <Block key="created" title={d.created} href="#/history" span="dash-span-half" said={total(b.created, (v) => t.dashboard.change.created(num(v), v), num)}>
           {draw(d.created, b.created, { parts: KINDS, name: (p) => d.kinds[p] ?? p, seg: segOf(KINDS) })}
         </Block>
       ),
       drawable(b.closed_works) && (
-        <Block key="closed" title={d.closed} href="#/activity" span="dash-span-half">
+        <Block key="closed" title={d.closed} href="#/activity" span="dash-span-half" said={total(b.closed_works, (v) => t.dashboard.change.works(num(v), v), num)}>
           {draw(d.closed, b.closed_works, { whole: 'costs-seg-1' })}
         </Block>
       ),
@@ -403,7 +457,7 @@ function useBaseBlocks(rep: DashboardReport) {
         })),
       ),
       drawable(b.work_spend) && (
-        <Block key="workspend" title={d.workSpend} href="#/costs?view=work" span={SMALL} note={[b.old_sum_works && t.costs.works.oldSum(b.old_sum_works), b.unpriced && d.unpricedNote].filter(Boolean).join(' ') || undefined}>
+        <Block key="workspend" title={d.workSpend} href="#/costs?view=work" span={SMALL} said={total(b.work_spend, tok, tok)} note={[b.old_sum_works && t.costs.works.oldSum(b.old_sum_works), b.unpriced && d.unpricedNote].filter(Boolean).join(' ') || undefined}>
           {draw(d.workSpend, b.work_spend, { whole: 'costs-seg-1', width: 360, marks: b.changes })}
         </Block>
       ),

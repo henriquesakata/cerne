@@ -20,10 +20,12 @@ const history: NotesHistory = {
       out: 2,
       chars: null,
       marks: [{ at: '2026-04-28T09:00:00Z', kind: 'sessions', pass: false, accepted: 2 }],
-      answers: { cards: 3, helped: 2, noise: 1 },
+      answers: { cards: 3, helped: 2, noise: 1, helped_notes: 6, noise_notes: 3 },
     }),
     week('2026-05-04', { active: 52, in: 1, out: 9, chars: 41000 }),
   ],
+  top_helped: [],
+  top_noise: [],
 }
 
 // the viewer's date preference writes the day, not the language
@@ -33,7 +35,7 @@ const chart = (name: string) => screen.getByRole('list', { name })
 const lines = (name: string) => within(chart(name)).getAllByRole('listitem').map((li) => li.textContent ?? '')
 const ACTIVE = 'Valores: Notas ativas ao fim da semana'
 const SIZE = 'Valores: Texto das notas ativas, em caracteres'
-const USE = 'Valores: Cards que responderam sobre as notas'
+const USE = 'Valores: Notas que ajudaram e que foram ruído, por card que respondeu'
 const n = (v: number) => new Intl.NumberFormat('pt-BR').format(v)
 
 describe('Dashboard — as notas semana a semana', () => {
@@ -63,11 +65,11 @@ describe('Dashboard — as notas semana a semana', () => {
     expect([...container.querySelectorAll('.costs-mark text')].map((e) => e.textContent)).toContain(d('2026-04-21'))
   })
 
-  // F-0737 crit. 4, 5
-  it('mostra por semana os cards que responderam, e sem resposta nunca é zero', () => {
+  // F-0737 crit. 4, 5, F-0817 crit. 1, 3
+  it('mostra por semana as notas que ajudaram e foram ruído por card, e sem resposta nunca é zero', () => {
     const { container } = show()
-    // each bar of the utility chart says its number
-    expect([...container.querySelectorAll('.costs-beside-total')].map((e) => e.textContent)).toEqual(['3', '2', '1'])
+    // each bar of the utility chart says its number, with one decimal
+    expect([...container.querySelectorAll('.costs-beside-total')].map((e) => e.textContent)).toEqual(['2,0', '1,0'])
     const use = lines(USE)
     // the week before the first answer is not in the chart
     expect(use).toHaveLength(2)
@@ -142,7 +144,7 @@ describe('Dashboard — as notas semana a semana', () => {
 
   // F-0737 crit. 5, 9
   it('com respostas só antes do período, o gráfico fica, com as semanas sem resposta', () => {
-    show({ answers_since: '2026-01-05', weeks: history.weeks.map((w) => ({ ...w, answers: null })) })
+    show({ ...history, answers_since: '2026-01-05', weeks: history.weeks.map((w) => ({ ...w, answers: null })) })
     expect(lines(USE)).toHaveLength(3)
     for (const l of lines(USE)) expect(l).toContain('sem resposta')
     expect(screen.getByText(/menos notas, sozinho/)).toBeInTheDocument()
@@ -232,5 +234,86 @@ describe('Dashboard — as notas semana a semana', () => {
   it('sem histórico, não há bloco', () => {
     const { container } = show(null)
     expect(container).toBeEmptyDOMElement()
+  })
+})
+
+describe('Dashboard — ajuda e ruído por card (F-0817)', () => {
+  const answers = (cards: number, helped: number, noise: number) => ({ cards, helped: Math.min(cards, helped), noise: Math.min(cards, noise), helped_notes: helped, noise_notes: noise })
+  const h: NotesHistory = {
+    answers_since: '2026-04-13',
+    weeks: [
+      week('2026-04-13', { active: 40, chars: 1000, answers: answers(10, 26, 25) }),
+      week('2026-04-20', { active: 50, chars: null, answers: answers(3, 1, 1) }),
+      week('2026-04-27', { active: 44, chars: 1500, answers: answers(20, 54, 32) }),
+    ],
+    top_helped: [{ id: 'N-0001', title: 'Retry rule', helped: 4, noise: 1 }],
+    top_noise: [{ id: 'N-0002', title: 'Old trap', helped: 0, noise: 5 }],
+  }
+  const draw = (history: NotesHistory = h, until = '2026-05-01') => render(<DashboardNotes history={history} since="2026-04-04" until={until} minSample={8} />)
+  const sentences = () => [...document.querySelectorAll('.dash-said')].map((p) => p.textContent)
+
+  // F-0817 crit. 7, 9, 10, 11, 16
+  it('diz o que mudou em cada gráfico, pelas datas que o gráfico usa', () => {
+    draw()
+    expect(sentences()).toEqual([
+      `Semana de ${d('2026-04-27')}, até hoje: 44 notas ativas, 12% a menos que na de ${d('2026-04-20')} (50).`,
+      // the week with no measure does not count
+      `Semana de ${d('2026-04-27')}, até hoje: ${n(1500)} caracteres, 50% a mais que na de ${d('2026-04-13')} (${n(1000)}).`,
+      // nor the one with three cards
+      `Semana de ${d('2026-04-27')}, até hoje: 1,6 nota de ruído por card, 36% a menos que na de ${d('2026-04-13')} (2,5): melhor. Ajudaram 2,7 por card, 4% a mais (2,6).`,
+    ])
+  })
+
+  // F-0817 crit. 12
+  it('avisa uma vez só quando não dá para comparar, e diz por quê', () => {
+    draw({ ...h, weeks: [week('2026-04-20', { chars: 1000 }), week('2026-04-27', { chars: null, answers: answers(20, 1, 1) })] })
+    expect(sentences().slice(1)).toEqual(['Ainda não dá para comparar: tamanho não medido.', 'Ainda não dá para comparar: só uma semana.'])
+  })
+
+  // F-0817 crit. 2
+  it('traz no detalhe e para o leitor de tela os números da conta', () => {
+    draw()
+    const detail = screen.getByTestId('notes-week').textContent
+    for (const part of ['20 cards responderam: alguma nota ajudou em 20, foi ruído em 20', 'por card: 2,7 ajudaram, 1,6 de ruído', '54 notas ajudaram, 32 de ruído', '37% de ruído entre as notas citadas'])
+      expect(detail).toContain(part)
+    expect(lines(USE)[0]).toContain('por card: 2,6 ajudaram, 2,5 de ruído')
+  })
+
+  // F-0817 crit. 3
+  it('escreve zero ruído de quem respondeu, sem barra, e não dá parte de nota nenhuma', () => {
+    draw({ ...h, weeks: [h.weeks[0], week('2026-04-27', { answers: answers(9, 0, 0) })] })
+    expect(lines(USE)[1]).toContain('por card: 0,0 ajudaram, 0,0 de ruído')
+    expect(screen.getByTestId('notes-week').textContent).not.toContain('%')
+  })
+
+  // F-0817 crit. 4, 6, 16
+  it('lista as notas para olhar, com o período, e diz o que é ruído', () => {
+    draw()
+    const helped = chart(`Notas que mais ajudaram, de ${d('2026-04-04')} a ${d('2026-05-01')}`)
+    expect(within(helped).getByRole('link', { name: 'N-0001 Retry rule' })).toHaveAttribute('href', '#/n/N-0001')
+    expect(within(helped).getByText('ajudou em 4, ruído em 1')).toBeInTheDocument()
+    const noise = chart(`Notas que mais foram ruído, de ${d('2026-04-04')} a ${d('2026-05-01')}`)
+    expect(within(noise).getByText('ajudou em 0, ruído em 5')).toBeInTheDocument()
+    expect(screen.getByText('Ruído é nota mostrada onde não serviu, e não nota errada.')).toBeInTheDocument()
+  })
+
+  // F-0817 crit. 6
+  it('não mostra a lista sem nota que cumpra a regra', () => {
+    draw({ ...h, top_noise: [] })
+    expect(screen.queryByRole('list', { name: /mais foram ruído/ })).toBeNull()
+    expect(screen.queryByText(/Ruído é nota mostrada/)).toBeNull()
+    expect(screen.getByRole('list', { name: /mais ajudaram/ })).toBeInTheDocument()
+  })
+
+  // F-0817 crit. 17
+  it('com um servidor antigo abre, sem o gráfico por card, as listas e as linhas novas', () => {
+    const weeks = h.weeks.map((w) => ({ ...w, answers: w.answers && { cards: w.answers.cards, helped: w.answers.helped, noise: w.answers.noise } }))
+    draw({ answers_since: h.answers_since, weeks })
+    expect(chart(ACTIVE)).toBeInTheDocument()
+    expect(screen.queryByRole('list', { name: USE })).toBeNull()
+    expect(screen.queryByRole('list', { name: /Notas que mais/ })).toBeNull()
+    const detail = screen.getByTestId('notes-week').textContent
+    expect(detail).toContain('20 cards responderam')
+    expect(detail).not.toMatch(/por card|entre as notas citadas|NaN/)
   })
 })

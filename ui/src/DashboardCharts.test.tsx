@@ -476,13 +476,22 @@ describe('a week with few cards', () => {
   })
 })
 
+const said = (e: Element) => e.querySelector('.dash-said')?.textContent?.replace(/\u00a0/g, ' ')
+
 describe('the note of the spend evolution', () => {
   const note = (ns: number[]) => drawEvolution(ns).querySelector('.dash-note')!.textContent!.replace(/\u00a0/g, ' ')
 
-  // F-0786 crit. 4
-  it('quotes the last week with the minimum sample, and names it', () => {
-    expect(note([30, 8, 5])).toMatch(/; última semana com 8 cards ou mais: 2 mi \(W49\)\.$/)
-    expect(note([30, 30])).toMatch(/; última semana com 8 cards ou mais: 2 mi \(W50\)\.$/)
+  // F-0786 crit. 4, F-0817 crit. 15
+  it('leaves the quoted week to the sentence when two weeks can be compared', () => {
+    expect(note([30, 8, 5])).toMatch(/^Custo mediano por card em cada semana, de [\d/]+ a [\d/]+\.$/)
+    expect(said(drawEvolution([30, 8, 5]))).toBe('W49: 2 mi por card, 100% a mais que na W48 (1 mi): pior.')
+    expect(said(drawEvolution([30, 30]))).toBe('W50, até hoje: 2 mi por card, 100% a mais que na W49 (1 mi): pior.')
+  })
+
+  // F-0817 crit. 12, 15
+  it('keeps the quoted week and adds that it cannot compare yet', () => {
+    expect(said(drawEvolution([30, 5]))).toBe('Ainda não dá para comparar: poucos cards.')
+    expect(note([30, 5])).toMatch(/; última semana com 8 cards ou mais: 1 mi \(W49\)\.$/)
   })
 
   // F-0786 crit. 4
@@ -512,5 +521,79 @@ describe('the dashboard with a delivery in the old sum (F-0776)', () => {
   it('says so once, above the blocks', () => {
     render(<DashboardGraphs rep={report({ cards: { ...cards, old_sum: true } })} />)
     expect(screen.getAllByText(/Há entrega sem divisão por modelo/)).toHaveLength(1)
+  })
+})
+
+const sentence = (title: string) => said(chart(title))
+
+describe('the sentence of what changed (F-0817)', () => {
+  const days = ['2026-04-13', '2026-04-20', '2026-04-27', '2026-05-04'] // the last one running
+  const cols = (...totals: number[]) => totals.map((v, i) => col(days[i], v))
+  const rework = (share: number, n: number, w: number, day: string) => ({ week: `2026-W${w}`, start: `${day}T00:00:00Z`, n, median: 0, share })
+  const flow: DashboardCards = {
+    ...cards,
+    delivered: cols(3, 10, 12, 1),
+    spend: cols(0, 364e6, 378e6, 900e6),
+    rework_weeks: [rework(0.27, 30, 17, '2026-04-20'), rework(0.1, 3, 18, '2026-04-27'), rework(0.19, 9, 19, '2026-05-04')],
+  }
+
+  // F-0817 crit. 7, 8, 11, 16
+  it('compares the last two weeks over on a total, with no better or worse', () => {
+    render(<DashboardGraphs rep={report({ cards: flow })} />)
+    expect(sentence('Quanto entregamos?')).toBe('W18: 12 entregas, 20% a mais que na W17 (10).')
+    expect(sentence('Para onde foi o gasto?')).toBe('W18: 378 mi, 4% a mais que na W17 (364 mi).')
+  })
+
+  // F-0817 crit. 7, 9, 11
+  it('compares a share and a value per card on the weeks with the sample, in points for the share', () => {
+    render(<DashboardGraphs rep={report({ cards: flow })} />)
+    expect(sentence('Estamos refazendo trabalho?')).toBe('W19, até hoje: 19% das entregas, 8 pontos a menos que na W17 (27%): melhor.')
+    expect(sentence('Evolução do consumo')).toBe('W19, até hoje: 2 mi por card, 50% a menos que na W18 (4 mi): melhor.')
+  })
+
+  // F-0817 crit. 12
+  it('says why it cannot compare, and when nothing moved or there was nothing', () => {
+    render(<DashboardGraphs rep={report({ cards: { ...flow, delivered: cols(0, 0, 3, 1), spend: cols(5, 5, 5, 0), rework_weeks: cards.rework_weeks } })} />)
+    expect(sentence('Quanto entregamos?')).toBe('Ainda não dá para comparar: só uma semana.')
+    expect(sentence('Estamos refazendo trabalho?')).toBe('Ainda não dá para comparar: poucos cards.')
+    expect(sentence('Para onde foi o gasto?')).toBe('W18: 5, igual à W17 (5).')
+    cleanup()
+    render(<DashboardGraphs rep={report({ cards: { ...flow, delivered: cols(3, 0, 4, 0) } })} />)
+    expect(sentence('Quanto entregamos?')).toBe('W18: 4 entregas; na W17: 0.')
+  })
+
+  // F-0817 crit. 13
+  it('names no cause and no trend', () => {
+    const { container } = render(<DashboardGraphs rep={report({ cards: flow })} />)
+    for (const p of container.querySelectorAll('.dash-said')) expect(p.textContent).not.toMatch(/porque|por causa|tendência|devido/i)
+  })
+
+  // F-0817 crit. 14
+  it('says nothing under the charts drawn in days, and still does under those in weeks', () => {
+    render(<DashboardGraphs rep={report({ bucket: 'day', cards: flow })} />)
+    expect(sentence('Quanto entregamos?')).toBeUndefined()
+    expect(sentence('Para onde foi o gasto?')).toBeUndefined()
+    expect(sentence('Estamos refazendo trabalho?')).toMatch(/^W19, até hoje/)
+    expect(sentence('Evolução do consumo')).toMatch(/^W19, até hoje/)
+  })
+
+  // F-0817 crit. 7
+  it('has it on the charts of a project with no feature flow', () => {
+    render(<DashboardGraphs rep={off({ ...base, created: cols(1, 4, 6, 1), closed_works: cols(2, 2, 1, 0), work_spend: cols(0, 2e6, 1e6, 9e6), changes: [] })} />)
+    expect(sentence('A base está crescendo?')).toBe('W18: 6 criados, 50% a mais que na W17 (4).')
+    expect(sentence('Quanto trabalho foi feito?')).toBe('W18: 1 trabalho encerrado, 50% a menos que na W17 (2).')
+    expect(sentence('Gasto dos trabalhos')).toBe('W18: 1 mi, 50% a menos que na W17 (2 mi).')
+  })
+
+  // F-0817 crit. 16
+  it('speaks English', () => {
+    localStorage.setItem('cerne-lang', 'en')
+    render(
+      <I18nProvider>
+        <DashboardGraphs rep={report({ cards: flow })} />
+      </I18nProvider>,
+    )
+    expect(sentence('How much did we deliver?')).toBe('W18: 12 deliveries, 20% more than in W17 (10).')
+    expect(sentence('Are we redoing work?')).toBe('W19, so far: 19% of deliveries, 8 points less than in W17 (27%): better.')
   })
 })

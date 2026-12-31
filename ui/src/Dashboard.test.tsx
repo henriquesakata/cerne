@@ -659,4 +659,14 @@ describe('the notes week by week on the page (F-0737)', () => {
     render(<Dashboard />)
     expect(await screen.findByRole('heading', { name: 'As notas, semana a semana' })).toBeInTheDocument()
   })
+
+  // F-0817 crit. 4: the lists are of the report's own period
+  it('names the period of the lists by the report', async () => {
+    const top_noise = [{ id: 'N-0001', title: 'Old trap', helped: 0, noise: 2 }]
+    stub({ ...full, '/dashboard': { ...summary, since: '2026-12-01', until: '2026-12-28', notes_history: { ...notes_history, top_helped: [], top_noise } } })
+    render(<Dashboard />)
+    const list = await screen.findByRole('list', { name: /Notas que mais foram ruído/ })
+    const day = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString(undefined, { day: '2-digit', month: '2-digit', timeZone: 'UTC' })
+    expect(list).toHaveAccessibleName(`Notas que mais foram ruído, de ${day('2026-12-01')} a ${day('2026-12-28')}`)
+  })
 })
