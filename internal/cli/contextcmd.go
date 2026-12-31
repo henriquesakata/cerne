@@ -44,6 +44,7 @@ func newContextCmd() *cobra.Command {
 			"cards that got it in the same context in the last 30 days, from this machine's log) is left out and named in " +
 			"a Left out line; --all lists it. In ring (c) what already helped in that component comes first and what was " +
 			"left unread last. A linked note is never left out. " + rejectedNoteHelp +
+			"A note with an about: condition comes by a link or a glossary term, else only when the card's title, spec or plan, or its epic's title or spec, has one of its words: the ones a file or a component would bring are counted ('cerne note list --when about'); a note only for its subject is not picked by the card's text. " +
 			"A note whose rule a check enforces before the push ('cerne note check') comes only when linked: the package counts them and --all lists them in their rings. " +
 			"With linked bases ('cerne backend link'), one active note of each, up to five, follows in a block of their own, " +
 			"each id with the base's name: the one the base's index ranks best for the card's " +
