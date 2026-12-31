@@ -311,6 +311,11 @@ func (n newFeature) write(repoDir string, c mintCheck) (store.Feature, error) {
 	if err := n.writeDocs(repoDir, c.id); err != nil {
 		return f, err
 	}
+	if f.State == domain.StateApproved {
+		if err := markBornApproved(repoDir, f.ID); err != nil {
+			return f, err
+		}
+	}
 	if err := store.AppendEvent(repoDir, n.createdEvent(f, c.forced)); err != nil {
 		return f, err
 	}
