@@ -1603,6 +1603,15 @@ const ptBR = {
       unsaid: 'Ninguém disse se deve esperar, então espera até ser liberado.',
     },
   },
+  // F-0811: o que o relógio do card diz.
+  wait: {
+    onHold: (reason: string) => `Em espera: ${reason}`,
+    noReason: 'ninguém escreveu um motivo',
+    until: (date: string) => `data alvo ${date}`,
+    passed: 'a data passou',
+    setBy: (by: string, at: string) => `posta por ${by} ${ageLabel(signalMinutes(at), 'pt-BR', 'agora')}`,
+    whose: { person: 'espera de uma pessoa', agent: 'espera de um agente' },
+  },
   kanban: {
     loadError: (e: string) => `Erro ao carregar o estado: ${e}`,
     counts: (total: number, open: number, closed: number) =>
@@ -5128,6 +5137,14 @@ const en: Messages = {
       marked: 'Put on hold: it stays a candidate until a person releases it.',
       unsaid: 'Nobody said whether it should wait, so it waits until it is released.',
     },
+  },
+  wait: {
+    onHold: (reason: string) => `On hold: ${reason}`,
+    noReason: 'nobody wrote a reason',
+    until: (date: string) => `target date ${date}`,
+    passed: 'the date has passed',
+    setBy: (by: string, at: string) => `set by ${by} ${ageLabel(signalMinutes(at), 'en', 'now')}`,
+    whose: { person: "a person's wait", agent: "an agent's wait" },
   },
   kanban: {
     loadError: (e: string) => `Failed to load state: ${e}`,

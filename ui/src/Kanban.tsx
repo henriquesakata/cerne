@@ -11,6 +11,8 @@ import {
   type SetStateAction,
 } from 'react'
 import {
+  type CardHandoff,
+  type HoldMark,
   fetchLint,
   fetchState,
   postTransition,
@@ -113,6 +115,8 @@ export function capHistory(
   return { shown, hidden }
 }
 
+type Wait = { mark?: HoldMark; handoff?: CardHandoff }
+
 // toggleIn returns a handler that adds/removes a value from a Set state,
 // always producing a fresh Set so React sees the change.
 function toggleIn(setter: Dispatch<SetStateAction<Set<string>>>) {
@@ -187,6 +191,8 @@ export default function Kanban() {
   // de open_clarifications). Servidor antigo não manda o campo.
   const activeWork = state.active_work ?? {}
   const activeWorkFor = (id: string) => activeWork[id] ?? []
+  // F-0811: the mark and the pending handoff each card waits for.
+  const waitOf = (id: string): Wait => ({ mark: state.hold_marks?.[id], handoff: state.pending_handoffs?.[id] })
   // F-0318: aprovação vencida (spec mudou desde a aprovação), servida junto do
   // state. Servidor antigo não manda o campo — ausência é "nenhuma vencida".
   const staleApprovals = new Set(state.stale_approvals ?? [])
@@ -298,6 +304,7 @@ export default function Kanban() {
           isStale={isStale}
           pendingClarify={pendingClarify}
           activeWorkFor={activeWorkFor}
+          waitOf={waitOf}
           showClosed={showClosed}
           matches={matches}
         />
@@ -310,6 +317,7 @@ export default function Kanban() {
           pendingClarify={pendingClarify}
           activeWorkFor={activeWorkFor}
           onHold={state.on_hold ?? {}}
+          waitOf={waitOf}
           showClosed={showClosed}
           matches={matches}
         />
@@ -338,9 +346,11 @@ function Columns({
   pendingClarify,
   activeWorkFor,
   onHold,
+  waitOf,
   showClosed,
   matches,
 }: {
+  waitOf: (id: string) => Wait
   features: Feature[]
   isEpic: (id: string) => boolean
   isBehind: (id: string) => boolean
@@ -547,6 +557,7 @@ function Columns({
         pendingClarify={pendingClarify}
         activeWorkFor={activeWorkFor}
         onHold={onHold}
+        waitOf={waitOf}
       />
       {columns.map((s) => {
         const fs = byState.get(s) ?? []
@@ -584,6 +595,7 @@ function Columns({
                       stale={isStale(f.id)}
                       pending={pendingClarify(f.id)}
                       activeWork={activeWorkFor(f.id)}
+                      wait={waitOf(f.id)}
                       rolledUp={rolled.get(f.id) ?? 0}
                       onDragStart={isDragSource(s) ? beginGesture : undefined}
                       ghost={ghost === f.id}
@@ -748,7 +760,9 @@ function BacklogColumn({
   dropProps,
   ghost,
   onHold,
+  waitOf,
 }: {
+  waitOf: (id: string) => Wait
   onHold: Record<string, HoldState>
   onDragStart: (f: Feature) => void
   dragClass: string
@@ -817,6 +831,7 @@ function BacklogColumn({
                 onDragStart={onDragStart}
                 ghost={ghost === f.id}
                 hold={onHold[f.id]}
+                wait={waitOf(f.id)}
               />
             ))
           )}
@@ -836,9 +851,11 @@ function EpicBoard({
   isStale,
   pendingClarify,
   activeWorkFor,
+  waitOf,
   showClosed,
   matches,
 }: {
+  waitOf: (id: string) => Wait
   features: Feature[]
   childrenByParent: Map<string, Feature[]>
   isEpic: (id: string) => boolean
@@ -903,6 +920,7 @@ function EpicBoard({
                         stale={isStale(f.id)}
                         pending={pendingClarify(f.id)}
                         activeWork={activeWorkFor(f.id)}
+                        wait={waitOf(f.id)}
                       />
                     ))}
                     <MoreInHistory hidden={hidden} />
@@ -931,6 +949,7 @@ function EpicBoard({
                       stale={isStale(f.id)}
                       pending={pendingClarify(f.id)}
                       activeWork={activeWorkFor(f.id)}
+                      wait={waitOf(f.id)}
                     />
                   ))}
                   <MoreInHistory hidden={hidden} />
@@ -955,7 +974,9 @@ function Card({
   onDragStart,
   ghost = false,
   hold,
+  wait: { mark, handoff } = {},
 }: {
+  wait?: Wait
   hold?: HoldState
   feature: Feature
   isEpic: boolean
@@ -988,7 +1009,8 @@ function Card({
     >
       <span className="card-meta">
         <span className="card-id">{feature.id}</span>
-        <HoldBadge state={hold} />
+        {/* F-0811: the clock takes the place of the marked badge. */}
+        <HoldBadge state={mark ? undefined : hold} />
         {/* F-0203: papel épico é estrutural (tem filhos) OU declarado (E-);
             papel task deriva só do prefixo T-. */}
         {(isEpic || feature.id.startsWith('E-')) && (
@@ -1023,10 +1045,10 @@ function Card({
             {t.kanban.pendingClarify(pending)}
           </span>
         )}
-        {activeWork.length > 0 && feature.state === 'approved' && (
-          <PlannedMark works={activeWork} />
+        {(mark || handoff || (feature.state === 'approved' && activeWork.length > 0)) && (
+          <PlannedMark works={feature.state === 'approved' ? activeWork : []} mark={mark} handoff={handoff} />
         )}
-        {activeWork.length > 0 && feature.state !== 'approved' && (
+        {activeWork.length > 0 && feature.state !== 'approved' && !handoff && (
           <span
             className="badge badge-work"
             title={t.kanban.activeWorkTitle(activeWork.map((w) => w.actor))}

@@ -134,6 +134,12 @@ export type Project = {
 // way. The server decides it; the screens only draw it.
 export type HoldState = 'marked' | 'unsaid'
 
+// HoldMark (F-0811) is what a marked card's mark says; until is YYYY-MM-DD.
+export type HoldMark = { reason?: string; until?: string; by: string; for: 'person' | 'agent'; at: string }
+
+// CardHandoff (F-0811) is the pending handoff a card waits for.
+export type CardHandoff = { id: string; at: string; next?: string }
+
 export type StateResponse = {
   project: Project
   features: Feature[]
@@ -161,6 +167,8 @@ export type StateResponse = {
   // vencida), para o badge do card. Ausente em servidor antigo.
   stale_approvals?: string[]
   on_hold?: Record<string, HoldState> // F-0810 (ausente em servidor antigo)
+  hold_marks?: Record<string, HoldMark> // F-0811 (ausente em servidor antigo)
+  pending_handoffs?: Record<string, CardHandoff> // F-0811 (idem)
   gauntlet?: 'on' | 'off' // F-0364: 'off' = modo leve; ausente em servidor antigo
   // T-0011: first steps of a new project; empty after the first accept.
   first_steps?: { key: 'ask' | 'approve' | 'accept' | 'note' | 'reference'; done: boolean }[]
@@ -225,6 +233,8 @@ export type BaseRefs = Record<string, { title: string; state?: string; in_force:
 
 export type FeatureDetail = {
   on_hold?: HoldState // F-0810: omitted when the card is not waiting
+  hold_mark?: HoldMark // F-0811
+  pending_handoff?: CardHandoff // F-0811
   base_refs?: BaseRefs
   feature: Feature
   active_work?: ActiveWorkItem[] // F-0674: os W- ativos deste card
