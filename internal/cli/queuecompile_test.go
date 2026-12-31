@@ -12,6 +12,7 @@ import (
 
 	"github.com/henriquesakata/cerne/internal/app"
 	"github.com/henriquesakata/cerne/internal/gitback"
+	"github.com/henriquesakata/cerne/internal/store"
 	"github.com/henriquesakata/cerne/internal/wiki"
 )
 
@@ -124,5 +125,107 @@ func TestCompileHoldsTheQueueWhileItIngests(t *testing.T) {
 	mustCerne(t, "compile", "--ingest", "--dir", projDir)
 	if page := inOrigin(t, origin, wikiPage); !strings.Contains(page, "Gera boletos") {
 		t.Fatalf("page = %q", page)
+	}
+}
+
+// elsewhere commits change on the backend from a clone of its own.
+func elsewhere(t *testing.T, origin string, change func(dir string)) {
+	t.Helper()
+	dir := filepath.Join(t.TempDir(), "other")
+	if err := gitback.Clone(origin, dir); err != nil {
+		t.Fatal(err)
+	}
+	change(dir)
+	commitBackend(t, dir)
+}
+
+func retitle(t *testing.T, title string) func(string) {
+	return func(dir string) {
+		f, err := store.LoadFeature(dir, "F-0001")
+		if err != nil {
+			t.Fatal(err)
+		}
+		f.Title = title
+		if err := store.SaveFeature(dir, f); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// F-0806 crit. 8: the pages are planned on the clone as the drain left it, not
+// as it was: an older page would overwrite a newer one.
+func TestCompilePlansAfterTheQueueIsApplied(t *testing.T) {
+	projDir, origin, _ := compiledProject(t)
+	var prompt string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		raw, _ := io.ReadAll(r.Body)
+		prompt = string(raw)
+		_, _ = io.WriteString(w, `{"content":[{"type":"text","text":"`+testWikiPageJSON+`"}]}`)
+	}))
+	defer srv.Close()
+	t.Setenv("TEST_BYO_KEY", "sk-byo")
+	enableByoKey(t, projDir, srv.URL, "TEST_BYO_KEY")
+	holdQueueProcess(t, nil)
+	mustCerne(t, "work", "log", "W-0001", "waits", "--dir", projDir)
+	elsewhere(t, origin, retitle(t, "Retitled elsewhere"))
+
+	mustCerne(t, "compile", "--force", "--dir", projDir)
+	if !strings.Contains(prompt, "Retitled elsewhere") {
+		t.Fatalf("prompt planned on the old clone:\n%s", prompt)
+	}
+}
+
+// F-0806 crit. 8: an answer to sources the drain moved is stale.
+func TestCompileIngestPlansAfterTheQueueIsApplied(t *testing.T) {
+	projDir, origin, _ := compiledProject(t)
+	holdQueueProcess(t, nil)
+	mustCerne(t, "compile", "--dir", projDir)
+	e := readPendingManifest(t, projDir).Entries[0]
+	body := "---\nrun_id: " + e.RunID + "\n---\n# Finance\n\nGera boletos." + testPageProse
+	if err := os.WriteFile(filepath.Join(projDir, filepath.FromSlash(e.ResponsePath)), []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	mustCerne(t, "work", "log", "W-0001", "waits", "--dir", projDir)
+	elsewhere(t, origin, func(dir string) { // the page's source changed
+		files, err := filepath.Glob(filepath.Join(dir, "content", "features", "F-0001", "*.md"))
+		if err != nil || len(files) == 0 {
+			t.Fatal("no source document", err)
+		}
+		for _, f := range files {
+			writeText(t, f, "\n## Problema\n\nMudou em outra máquina.\n")
+		}
+	})
+
+	out := mustCerne(t, "compile", "--ingest", "--dir", projDir)
+	if !strings.Contains(out, "finance: stale") {
+		t.Fatalf("out = %q", out)
+	}
+}
+
+// F-0806 crit. 8: a page another machine removed meanwhile does not abort the
+// compile.
+func TestCompileRemovalOfAPageAlreadyGone(t *testing.T) {
+	projDir, origin, repoDir := compiledProject(t)
+	writePage(t, repoDir, "identity", "no source left")
+	commitBackend(t, repoDir)
+	holdQueueProcess(t, nil)
+	mustCerne(t, "work", "log", "W-0001", "waits", "--dir", projDir)
+	elsewhere(t, origin, func(dir string) {
+		if err := os.Remove(filepath.Join(dir, "content", "wiki", "modules", "identity.md")); err != nil {
+			t.Fatal(err)
+		}
+	})
+
+	mustCerne(t, "compile", "--scope", "identity", "--dir", projDir)
+}
+
+func writeText(t *testing.T, path, text string) {
+	t.Helper()
+	old, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, append(old, text...), 0o644); err != nil {
+		t.Fatal(err)
 	}
 }
