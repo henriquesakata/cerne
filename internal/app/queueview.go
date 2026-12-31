@@ -32,32 +32,11 @@ func QueuedRequests(repoDir string) ([]QueuedRequest, error) {
 	all, err := readQueue(repoDir)
 	var out []QueuedRequest
 	for _, r := range all {
-		out = append(out, QueuedRequest{Code: r.Code, What: r.what(), Text: r.text(), At: r.At, Aside: r.Aside,
-			Kind: r.Kind, Targets: r.targets(), Helped: r.Helped, Noise: r.Noise})
+		s := r.says()
+		out = append(out, QueuedRequest{Code: r.Code, What: s.what, Text: s.text, At: r.At, Aside: r.Aside,
+			Kind: r.Kind, Targets: s.targets, Helped: r.Helped, Noise: r.Noise})
 	}
 	return out, err
-}
-
-// targets is the ids r writes on.
-func (r queued) targets() []string {
-	switch r.Kind {
-	case queuedLog:
-		return []string{r.Work}
-	case queuedFeedback:
-		return []string{r.Card}
-	}
-	return r.IDs
-}
-
-// text is what r carries, which a drop discards.
-func (r queued) text() string {
-	switch r.Kind {
-	case queuedLog:
-		return r.Text
-	case queuedFeedback:
-		return "helped " + orDash(r.Helped) + "; noise " + orDash(r.Noise)
-	}
-	return r.Reason
 }
 
 func orDash(ids []string) string {
@@ -126,7 +105,7 @@ var ErrStillQueued = errors.New("the request is stored and waits in the queue; d
 // whoever is at it: the error says that it is still waiting, or why the backend
 // refused it.
 func ApplyNow(repoDir, code string) error {
-	failed := ownQueue(repoDir, true)
+	_, failed := ownQueue(repoDir, true)
 	refreshIndex(repoDir, true) // no write follows this drain
 	r, err := queuedByCode(repoDir, code)
 	switch {

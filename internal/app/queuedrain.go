@@ -29,7 +29,7 @@ var (
 // spot, after whoever is applying it. An empty queue costs one listing. It
 // must run before the clone's lock is taken, which is not reentrant.
 func drainQueue(repoDir string) error {
-	if err := ownQueue(repoDir, true); err != nil {
+	if _, err := ownQueue(repoDir, true); err != nil {
 		return heldWrite(repoDir, err)
 	}
 	return nil
@@ -70,7 +70,11 @@ func HoldQueue(repoDir string) (release func(), err error) {
 		_ = lock.Close()
 		return nil, err
 	}
-	if err := applyPending(repoDir, true); err != nil {
+	applied, err := applyPending(repoDir)
+	if applied {
+		refreshIndex(repoDir, true)
+	}
+	if err != nil {
 		_ = lock.Close()
 		return nil, heldWrite(repoDir, err)
 	}
