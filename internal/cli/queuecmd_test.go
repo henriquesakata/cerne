@@ -368,6 +368,25 @@ func TestQueueProcessThatCannotOpenTheProjectWaitsAMinute(t *testing.T) {
 	}
 }
 
+// F-0806 crit. 1: note feedback answers once its request is stored, with the
+// base out of reach.
+func TestNoteFeedbackIsQueued(t *testing.T) {
+	projDir, origin, repoDir := setupProject(t)
+	seedResultFeatures(t, repoDir, domain.StateImplemented)
+	seedLearnNote(t, repoDir, "N-0001", "body", nil, nil, domain.NoteActive, time.Now())
+	commitBackend(t, repoDir)
+	shownOn(t, repoDir, "s1", "F-0001", "N-0001")
+	holdQueueProcess(t, nil)
+	if err := os.Rename(origin, origin+".down"); err != nil {
+		t.Fatal(err)
+	}
+	out, err := execCerne(t, "note", "feedback", "F-0001", "--helped", "N-0001", "--dir", projDir)
+	q := waitingIn(t, repoDir)
+	if err != nil || len(q) != 1 || !strings.Contains(out, "queued "+q[0].Code+": note feedback on F-0001") {
+		t.Fatalf("out = %q, err = %v, queue = %+v", out, err, q)
+	}
+}
+
 // F-0806 crit. 12: show marks a waiting entry as queued, and the end of the
 // turn does not ask for what waits; a set aside one is asked again.
 func TestQueuedEntryCountsAsWritten(t *testing.T) {
