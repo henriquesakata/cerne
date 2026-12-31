@@ -898,7 +898,9 @@ describe('Backlog — relógio (F-0811)', () => {
   })
 })
 
-// F-0814: the Backlog asks the reason before it marks.
+// F-0814 crit. 1
+// F-0814 crit. 2
+// F-0814 crit. 3: the Backlog asks the reason before it marks.
 describe('Backlog — motivo da espera (F-0814)', () => {
   const card = (id: string) => within(screen.getByText(id).closest('.backlog-card') as HTMLElement)
   const openButton = (id: string) => screen.getByRole('button', { name: `Pôr em espera ${id}` })
