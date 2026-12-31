@@ -300,15 +300,21 @@ func CompleteFeature(repoDir, projDir, id string, d *Delivery, force bool, ref s
 		file.by = docAuthor(projDir) // the transcript read stays outside the lock
 	}
 	op := telemetry.StartOp("backend")
-	complete := func() (TransitionOutcome, error) {
+	complete := func(stamp *CostStamp) (TransitionOutcome, error) {
 		return transitionFeature(op, repoDir, projDir, id, domain.ActionComplete, "", "", d, force, nil, srcCLI, nil, ref, file, stamp)
 	}
-	out, err := complete()
+	out, err := complete(stamp)
 	// The stamp makes a plain complete write the result: when another machine
-	// wrote it too, redo on its version (F-0805). A file has its own version
-	// rules, so its conflict stands.
-	if stamp != nil && file == nil && onlyResultConflict(err, id) && gitback.SafePullNow(repoDir) == nil {
-		out, err = complete()
+	// wrote it too, redo on its version, and without the stamp if it moved again
+	// (F-0805). A file has its own version rules, so its conflict stands.
+	if stamp != nil && file == nil && onlyResultConflict(err, id) {
+		if gitback.SafePullNow(repoDir) == nil {
+			out, err = complete(stamp)
+		}
+		if moved := err; onlyResultConflict(err, id) {
+			out, err = complete(nil)
+			stamp.Changed, stamp.Err = false, moved
+		}
 	}
 	status := "ok"
 	if err != nil {
