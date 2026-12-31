@@ -41,7 +41,7 @@ internal/app/dreamnotesfilter.go dreamNotesCheck proposal 75
 internal/app/dreamnotesprompt.go - dreamNotesPrompts 61
 internal/app/dreamprompt.go - BuildDreamPrompt 71
 internal/app/dreamruns.go - DreamResultOf 115
-internal/app/dreamtrigger.go dreamNotesCheck place 76
+internal/app/dreamtrigger.go dreamNotesCheck place 75
 internal/app/dreamview.go - dreamOpenViews 80
 internal/app/dupguard.go - guardRegistration 71
 internal/app/entitysessions.go - EntitySessions 92

@@ -46,6 +46,7 @@ const (
 	DreamDropHelped      = "drops-a-context-that-helped"
 	DreamDropCardsUnread = "cards-not-read"
 	DreamDropGlossary    = "breaks-a-glossary-rule"
+	DreamDropAbout       = "swaps-out-its-subject"
 	// The short pass asks only where a note shows up (F-0801).
 	DreamDropNotPlace = "not-a-change-of-place"
 )
