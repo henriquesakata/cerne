@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -75,8 +76,9 @@ func BindSession(cacheDir, sess, id string) error {
 // BindSessionAgent is BindSession from inside subagent agent ("" for the main
 // thread) under harness: a subagent gets its own binding file, never the main
 // thread's (F-0376); the cost ledger line also carries the agent and the
-// harness (F-0309).
-func BindSessionAgent(cacheDir, sess, agent, harness, id string) error {
+// harness (F-0309). earlier (the main thread's `work start --earlier-turns`)
+// also asks for what no bind holds before this one (B-0191).
+func BindSessionAgent(cacheDir, sess, agent, harness, id string, earlier ...bool) error {
 	name, err := bindingName(sess, agent)
 	if err != nil {
 		return err
@@ -92,7 +94,7 @@ func BindSessionAgent(cacheDir, sess, agent, harness, id string) error {
 	if err := os.WriteFile(filepath.Join(dir, name), []byte(id+"\n"), 0o644); err != nil {
 		return err
 	}
-	return cost.AppendBind(cacheDir, cost.Bind{Session: sess, Agent: agent, Entity: id, Harness: harness, Turn: turn, TS: time.Now().UTC()})
+	return cost.AppendBind(cacheDir, cost.Bind{Session: sess, Agent: agent, Entity: id, Harness: harness, Turn: turn, Earlier: agent == "" && slices.Contains(earlier, true), TS: time.Now().UTC()})
 }
 
 // RecordMark records that session sess (agent inside a subagent) did kind
