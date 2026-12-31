@@ -205,3 +205,55 @@ func MarkLine(f store.Feature) string {
 	}
 	return line + ": " + strings.Join(strings.Fields(why), " ")
 }
+
+// CardHandoff is a pending handoff as the card it cites waits for it.
+type CardHandoff struct {
+	ID   string `json:"id"`
+	At   string `json:"at"` // RFC3339
+	Next string `json:"next,omitempty"`
+}
+
+// Line is the handoff as next and show say it.
+func (h CardHandoff) Line() string { return "handoff pending: " + h.ID + " — " + CutLine(h.Next) }
+
+// CardHandoffs is, by card, the newest pending handoff that cites it (F-0811),
+// with its origin work open or closed: none for a card some active work holds
+// without one. The handoffs are read once, and the works only when one pends.
+func CardHandoffs(repoDir string) (map[string]CardHandoff, error) {
+	all, err := store.LoadAllHandoffs(repoDir)
+	if err != nil {
+		return nil, err
+	}
+	newest := map[string]store.Handoff{}
+	passed := map[string]bool{} // works with a pending handoff
+	for _, h := range all {
+		if h.State != domain.HandoffPending {
+			continue
+		}
+		passed[h.FromWork] = true
+		for _, ref := range h.Refs {
+			if !h.CreatedAt.Before(newest[ref].CreatedAt) {
+				newest[ref] = h
+			}
+		}
+	}
+	if len(newest) == 0 {
+		return nil, nil
+	}
+	works, err := store.LoadAllWorks(repoDir)
+	if err != nil {
+		return nil, err
+	}
+	for _, w := range works {
+		if w.State == domain.WorkActive && !passed[w.ID] {
+			for _, ref := range w.Refs {
+				delete(newest, ref)
+			}
+		}
+	}
+	out := map[string]CardHandoff{}
+	for ref, h := range newest {
+		out[ref] = CardHandoff{ID: h.ID, At: h.CreatedAt.UTC().Format(time.RFC3339), Next: h.Next}
+	}
+	return out, nil
+}

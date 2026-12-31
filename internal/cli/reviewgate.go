@@ -215,6 +215,11 @@ func takeHeld(ctx projCtx, q *nextJSON) {
 	})
 }
 
+// waitsInColumn reports a state whose card shows what it waits for.
+func waitsInColumn(s domain.FeatureState) bool {
+	return s == domain.StateCandidate || s == domain.StateApproved || s == domain.StateInDevelopment
+}
+
 // warnMarked tells whoever starts a marked card why it waited, and how to take
 // the mark off; the start goes on (F-0811).
 func warnMarked(w io.Writer, ctx projCtx, id string) {
@@ -227,6 +232,14 @@ func warnMarked(w io.Writer, ctx projCtx, id string) {
 		off += " --on-behalf \"<the person's words>\" (once they said so; never invent a quote)"
 	}
 	fmt.Fprintf(w, "warning: %s is on hold — %s\nif it no longer waits: %s\n", id, app.MarkLine(f), off)
+}
+
+// unnamedHandoff is h unless a holder line already names it.
+func unnamedHandoff(h app.CardHandoff, holders []app.Holder) *app.CardHandoff {
+	if h.ID == "" || slices.ContainsFunc(holders, func(o app.Holder) bool { return o.Handoff == h.ID }) {
+		return nil
+	}
+	return &h
 }
 
 // recordedReview prints what cerne spec review did.

@@ -507,3 +507,27 @@ func TestReadTheMarkBeforeStarting(t *testing.T) {
 		t.Errorf("card = %+v", f)
 	}
 }
+
+// F-0811 crit. 7, 11: a pending handoff that cites the card is its wait, with
+// the origin work open or closed, unless another work of the card has none.
+func TestQueueSaysThePendingHandoff(t *testing.T) {
+	projDir, repoDir := handoffProject(t) // F-0001, W-0001 and HO-0001
+	const line = "handoff pending: HO-0001 — rodar a suíte"
+	says := func(want bool) {
+		t.Helper()
+		for _, args := range [][]string{{"next"}, {"show", "F-0001"}, {"next", "F-0001"}} {
+			out := execCerneOKOut(t, append(args, "--dir", projDir)...)
+			if strings.Contains(out, line) != want {
+				t.Errorf("%v says it = %v, want %v:\n%s", args, !want, want, out)
+			}
+		}
+	}
+	inState(t, projDir, repoDir, "F-0001", domain.StateApproved)
+	mustCerne(t, "work", "done", "W-0001", "--dir", projDir)
+	says(true)
+	if out := execCerneOKOut(t, "next", "--json", "--dir", projDir); !strings.Contains(out, `"id": "HO-0001"`) {
+		t.Errorf("next --json:\n%s", out)
+	}
+	mustCerne(t, "work", "start", "Outra frente no mesmo card", "--ref", "F-0001", "--force", "--dir", projDir)
+	says(false)
+}
