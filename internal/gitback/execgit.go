@@ -23,6 +23,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"slices"
 	"sort"
@@ -393,32 +394,46 @@ func execPushRefspec(workdir, refspec string) error {
 	}
 	// No second substring test over the whole error: it embeds the arguments,
 	// so a branch NAMED "non-fast-forward" would classify every failure as a
-	// stale base and spin the reconcile retry. rejectedAsStale reads the
-	// porcelain lines alone; wrapping an already-matching message twice is
-	// harmless, misreading one is not.
+	// stale base and spin the reconcile retry. rejectedAsStale decides on the
+	// porcelain lines alone (the "remote:" text only completes a status line,
+	// see lockRace); wrapping an already-matching message twice is harmless,
+	// misreading one is not.
 	if rejectedAsStale(err.Error()) {
 		return fmt.Errorf("non-fast-forward update: %w", err)
 	}
 	return err
 }
 
-// staleRejectReasons are git's summaries for "your base is behind" — the only
-// rejections the reconcile loop can fix by fetching and replaying. They stay
-// stable because newGitCmd pins the C locale.
-var staleRejectReasons = []string{"non-fast-forward", "fetch first", "stale info"}
+// staleRejectReasons are git's summaries for "your base is behind" — with
+// lockRace, the only rejections the reconcile loop can fix by fetching and
+// replaying. They stay stable because newGitCmd pins the C locale. The last is
+// how a server since git 2.51 words a ref that moved during the push.
+var staleRejectReasons = []string{"non-fast-forward", "fetch first", "stale info", "incorrect old value provided"}
+
+// lockRace is how an older server words that same race, on a "remote:" line;
+// the ref's status says only "failed to update ref", which a lock file left
+// behind on the server gives too, and that one never clears.
+var lockRace = regexp.MustCompile(`cannot lock ref '([^']+)': is at [0-9a-f]+ but expected [0-9a-f]+`)
 
 // rejectedAsStale reports whether the push output carries a rejected-ref line
 // (git's '!' flag from --porcelain, or go-git's "command error on <ref>:")
 // whose reason is a stale base. Reason and line marker must be on the SAME
 // line, so an unrelated mention elsewhere in the output cannot promote some
-// other rejection into a retry.
+// other rejection into a retry. A lost lockRace takes both: the server's
+// detail and the same ref's "failed to update ref" status.
 func rejectedAsStale(out string) bool {
+	var raced []string // the status-line text of each ref the server saw move
+	for _, m := range lockRace.FindAllStringSubmatch(remoteText(out), -1) {
+		raced = append(raced,
+			":"+m[1]+"\t[remote rejected] (failed to update ref)", // git's porcelain
+			"command error on "+m[1]+": failed to update ref")     // go-git
+	}
 	for _, line := range strings.Split(out, "\n") {
 		line = strings.TrimSpace(line)
 		if !strings.HasPrefix(line, "!") && !strings.HasPrefix(line, "command error on ") {
 			continue
 		}
-		for _, reason := range staleRejectReasons {
+		for _, reason := range slices.Concat(staleRejectReasons, raced) {
 			if strings.Contains(line, reason) {
 				return true
 			}
