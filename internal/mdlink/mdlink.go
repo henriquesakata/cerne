@@ -61,6 +61,9 @@ func ContentLinks(content string, resolve func(target string) (id string, ok boo
 // positive — title resolution was cut from v1.
 var wikiRx = regexp.MustCompile(`\[\[([A-Za-z]+-\d+)(?:\\?\|[^\]\n]*)?\]\]`)
 
+// WithoutWikiLinks is content less its id-form wiki-links, alias included.
+func WithoutWikiLinks(content string) string { return wikiRx.ReplaceAllString(content, " ") }
+
 // WikiLinks parses the id-form wiki-links of content and classifies each
 // distinct target with resolve, mirroring the ContentLinks contract: targets
 // resolve reports present go to resolved (as the id resolve returns), the rest
