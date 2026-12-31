@@ -1026,6 +1026,9 @@ func (it ContextItem) head(compact bool) string {
 // writeDocs writes the documents of the stage, the errata and the other
 // documents line.
 func (p TaskPack) writeDocs(b *strings.Builder) {
+	if p.Hold != "" { // the wait mark, ahead of the documents (F-0811)
+		fmt.Fprintln(b, p.Hold)
+	}
 	if p.Doc.Name != "" {
 		fmt.Fprintf(b, "\n## %s\n%s\n", p.Doc.Name, p.Doc.Body)
 	}
@@ -1049,9 +1052,6 @@ func (p TaskPack) Text() string {
 	}
 	if p.EpicPlan != "" {
 		fmt.Fprintf(&b, "the plan is the epic's: %s\n", p.EpicPlan)
-	}
-	if p.Hold != "" {
-		fmt.Fprintln(&b, p.Hold)
 	}
 	p.writeDocs(&b)
 	every := ""

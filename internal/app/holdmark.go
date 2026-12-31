@@ -49,6 +49,16 @@ func (a HoldAsk) birth(words string) (store.Hold, error) {
 	return a.next(nil)
 }
 
+// askedBy resolves who asked for the card being minted and the mark it is born
+// with.
+func (n *newFeature) askedBy(onBehalf string, hold HoldAsk) (err error) {
+	if n.origin, n.onBehalf, err = resolveOrigin(onBehalf); err != nil {
+		return err
+	}
+	n.hold, err = hold.birth(n.onBehalf)
+	return err
+}
+
 // AskReason is the refusal of an agent that marks with no reason.
 func AskReason() error { return errAskReason }
 

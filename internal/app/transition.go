@@ -433,34 +433,8 @@ func transitionFeature(op *telemetry.Op, repoDir, projDir, id string, action dom
 		oldState := f.State
 		f.State = newState
 		f.UpdatedAt = time.Now().UTC()
-		switch action {
-		case domain.ActionSupersede:
-			f.SupersededBy = by
-			f.Reason = reason
-		case domain.ActionReject:
-			f.Reason = reason
-		case domain.ActionApprove:
-			markApproval(repoDir, &f, gates.ApproveGate(), src, ta)
-			if oldState == domain.StateCandidate {
-				if err := releaseHold(repoDir, &f); err != nil {
-					return "", err
-				}
-			}
-		case domain.ActionAccept:
-			// F-0515: an agent's own accept under accept = "auto"; the merge
-			// (m, F-0488) is the human's and marks itself below.
-			f.AcceptedVia = autoVia(gates.AcceptGate(), agentAct(src))
-		case domain.ActionRevert:
-			if resetForRevert(&f, oldState, reason, agentAct(src)) {
-				if err := appendHold(repoDir, f.ID, *f.Hold, ""); err != nil {
-					return "", err
-				}
-			}
-		}
-		if endsCard(f.State) { // the mark ends with the card (F-0811)
-			if err := endHold(repoDir, &f); err != nil {
-				return "", err
-			}
+		if err := stampAction(repoDir, &f, action, oldState, by, reason, gates, src, ta); err != nil {
+			return "", err
 		}
 		// Delivery links (F-0179): captured in the same write as the complete,
 		// so entity, event and state land in one backend commit; added to any
@@ -1102,6 +1076,35 @@ func resetForRevert(f *store.Feature, from domain.FeatureState, reason string, a
 		}
 	}
 	return marked
+}
+
+// stampAction is what action leaves on the card that moved from oldState: who
+// approved or accepted, why it ended, and its wait mark (F-0811).
+func stampAction(repoDir string, f *store.Feature, action domain.Action, oldState domain.FeatureState, by, reason string, gates project.GatesConfig, src actSource, ta *trackerApproval) error {
+	switch action {
+	case domain.ActionSupersede:
+		f.SupersededBy = by
+		f.Reason = reason
+	case domain.ActionReject:
+		f.Reason = reason
+	case domain.ActionApprove:
+		markApproval(repoDir, f, gates.ApproveGate(), src, ta)
+		if oldState == domain.StateCandidate {
+			return releaseHold(repoDir, f)
+		}
+	case domain.ActionAccept:
+		// F-0515: an agent's own accept under accept = "auto"; the merge
+		// (m, F-0488) is the human's and marks itself after.
+		f.AcceptedVia = autoVia(gates.AcceptGate(), agentAct(src))
+	case domain.ActionRevert:
+		if resetForRevert(f, oldState, reason, agentAct(src)) {
+			return appendHold(repoDir, f.ID, *f.Hold, "")
+		}
+	}
+	if endsCard(f.State) { // the mark ends with the card
+		return endHold(repoDir, f)
+	}
+	return nil
 }
 
 // endsCandidateBug reports an agent ending a bug the clone still shows as

@@ -276,7 +276,6 @@ func runTransition(cmd *cobra.Command, dir string, action domain.Action, id, by,
 		printCompleteNotes(cmd.OutOrStdout(), ctx.repoDir, ctx.projDir, id)
 	}
 	if action == domain.ActionStart {
-		warnMarked(cmd.ErrOrStderr(), ctx, id)
 		printStartNextStep(cmd, ctx, id)
 	}
 	// Completing the last alive child of an epic scaffolds the epic's result
@@ -326,6 +325,7 @@ func printApproveNextStep(w io.Writer, ctx projCtx, id string, out app.Transitio
 // every harness (F-0426). It never sends the work to the plan: the progress goes
 // in the result (F-0803).
 func printStartNextStep(cmd *cobra.Command, ctx projCtx, id string) {
+	warnMarked(cmd.ErrOrStderr(), ctx, id)
 	printTaskAdvice(cmd.OutOrStdout(), ctx, id) // a task has no approve check (T-0007)
 	w := cmd.OutOrStdout()
 	fmt.Fprintln(w, "Next step:")

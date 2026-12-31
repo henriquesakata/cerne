@@ -425,18 +425,7 @@ func showEntity(cmd *cobra.Command, ctx projCtx, id, doc string, asJSON, all boo
 		}
 	}
 	if f, ok := res.entity.(store.Feature); ok {
-		stale, _, _ := lint.SpecChangedAfterApproval(ctx.repoDir, f)
-		res.approvalStale, res.asked = &stale, app.AskedWords(ctx.repoDir, f.ID)
-		if f.State == domain.StateInDevelopment || f.State == domain.StateApproved { // F-0650, F-0674: fail open, a header line is not worth a refusal
-			if held, err := app.CardHolders(ctx.repoDir, f.ID); err == nil {
-				res.holders = held[f.ID]
-			}
-		}
-		if waitsInColumn(f.State) {
-			if all, err := app.CardHandoffs(ctx.repoDir); err == nil {
-				res.handoff = unnamedHandoff(all[f.ID], res.holders)
-			}
-		}
+		res.readCard(ctx.repoDir, f)
 	}
 	if res.kind == "feature" {
 		// Backlink (F-0322): the delivery lists the debts it left open.
@@ -872,12 +861,7 @@ func (r showResult) renderText(w io.Writer, linked ...string) {
 			fmt.Fprintf(w, "origin: %s\n", e.Origin)
 		}
 		writeAsk(w, r, e)
-		for _, h := range r.holders {
-			fmt.Fprintln(w, "held by "+h.Line())
-		}
-		if r.handoff != nil {
-			fmt.Fprintln(w, r.handoff.Line())
-		}
+		writeHolders(w, "", r.holders, r.handoff)
 		for _, u := range e.DeliveryCommits() { // every one recorded (F-0554)
 			fmt.Fprintf(w, "delivery commit: %s\n", u)
 		}
@@ -1329,6 +1313,23 @@ func (r showResult) toJSON(handoffs []store.HandoffEntry) showJSON {
 		writes = &r.writes
 	}
 	return showJSON{InformedBy: informedBy, Research: research, Kind: r.kind, Entity: entity, Content: docs, ApprovalStale: r.approvalStale, EnforcedBy: r.enforced, Holders: r.holders, Handoff: r.handoff, Amendments: r.amendments, Writes: writes, Handoffs: handoffs, ImportedFrom: from, ImportedAnchor: anchor}
+}
+
+// readCard fills what show says of card f beyond its entity: the approval, the
+// words it was asked with, who holds it and the handoff it waits for.
+func (r *showResult) readCard(repoDir string, f store.Feature) {
+	stale, _, _ := lint.SpecChangedAfterApproval(repoDir, f)
+	r.approvalStale, r.asked = &stale, app.AskedWords(repoDir, f.ID)
+	if f.State == domain.StateInDevelopment || f.State == domain.StateApproved { // F-0650, F-0674: fail open, a header line is not worth a refusal
+		if held, err := app.CardHolders(repoDir, f.ID); err == nil {
+			r.holders = held[f.ID]
+		}
+	}
+	if waitsInColumn(f.State) {
+		if all, err := app.CardHandoffs(repoDir); err == nil {
+			r.handoff = unnamedHandoff(all[f.ID], r.holders)
+		}
+	}
 }
 
 // approvalStaleLine is how show and next flag a stale approval (F-0318): the

@@ -58,6 +58,9 @@ func holdAsk(cmd *cobra.Command, on bool, quote string) app.HoldAsk {
 
 // runSetHold is 'cerne feature set <id> --hold on|off'.
 func runSetHold(cmd *cobra.Command, dir, id, hold, quote string) error {
+	if !cmd.Flags().Changed("hold") {
+		return fmt.Errorf("%w: --reason and --until go with a mark — pass --hold on", app.ErrHoldInput)
+	}
 	if hold != "on" && hold != "off" {
 		return fmt.Errorf("%w: --hold takes on or off, got %q", app.ErrHold, hold)
 	}
@@ -232,6 +235,32 @@ func warnMarked(w io.Writer, ctx projCtx, id string) {
 		off += " --on-behalf \"<the person's words>\" (once they said so; never invent a quote)"
 	}
 	fmt.Fprintf(w, "warning: %s is on hold — %s\nif it no longer waits: %s\n", id, app.MarkLine(f), off)
+}
+
+// queueHolds is who holds each of cards and the handoff each card waits for;
+// both fail open: a missing line is not worth a failed next (F-0650, F-0811).
+func queueHolds(repoDir string, cards []string) (map[string][]app.Holder, map[string]app.CardHandoff) {
+	holders, _ := app.CardHolders(repoDir, cards...)
+	handoffs, _ := app.CardHandoffs(repoDir)
+	return holders, handoffs
+}
+
+// printCardWaits is what a card of the queue waits for, under its line.
+func printCardWaits(w io.Writer, f nextFeature) {
+	if app.MarkOverdue(f.Feature) {
+		fmt.Fprintln(w, "    hold date passed: "+app.MarkReason(f.Feature))
+	}
+	writeHolders(w, "    ", f.Holders, f.Handoff)
+}
+
+// writeHolders is who holds a card, then the handoff no holder line names.
+func writeHolders(w io.Writer, indent string, holders []app.Holder, handoff *app.CardHandoff) {
+	for _, h := range holders {
+		fmt.Fprintln(w, indent+"held by "+h.Line())
+	}
+	if handoff != nil {
+		fmt.Fprintln(w, indent+handoff.Line())
+	}
 }
 
 // unnamedHandoff is h unless a holder line already names it.

@@ -382,10 +382,7 @@ func newFeatureSetCmd(dir *string) *cobra.Command {
 			if setFlagsConflict(fl) {
 				return app.ErrOriginFlagConflict
 			}
-			if (fl.Changed("reason") || fl.Changed("until")) && !fl.Changed("hold") {
-				return fmt.Errorf("%w: --reason and --until go with a mark — pass --hold on", app.ErrHoldInput)
-			}
-			if fl.Changed("hold") {
+			if fl.Changed("hold") || fl.Changed("reason") || fl.Changed("until") {
 				return runSetHold(cmd, *dir, args[0], hold, onBehalf)
 			}
 			if fl.Changed("accept-mode") {

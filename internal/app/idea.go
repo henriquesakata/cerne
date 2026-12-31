@@ -251,7 +251,7 @@ type PromoteOptions struct {
 	Capabilities             []string
 	RequireComplete          bool
 	Hold                     HoldAsk // F-0810: the card is born on hold
-	OnBehalf                 string // the person's words, when an agent promotes for them
+	OnBehalf                 string  // the person's words, when an agent promotes for them
 }
 
 // tags are the card's: the idea's, unless a promote flag replaces them.
@@ -341,10 +341,7 @@ func PromoteIdea(repoDir, projDir, id string, o PromoteOptions) (store.Idea, sto
 			}
 		}
 		n.fromIdea = i.ID
-		if n.origin, n.onBehalf, err = resolveOrigin(o.OnBehalf); err != nil {
-			return "", err
-		}
-		if n.hold, err = o.Hold.birth(n.onBehalf); err != nil {
+		if err = n.askedBy(o.OnBehalf, o.Hold); err != nil {
 			return "", err
 		}
 		n.light = !projectGates(projDir).GauntletEnabled()

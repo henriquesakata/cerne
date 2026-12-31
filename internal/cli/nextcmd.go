@@ -302,8 +302,7 @@ func runNext(cmd *cobra.Command, dir string, asJSON, all bool) error {
 			inDev = append(inDev, f.ID)
 		}
 	}
-	holders, _ := app.CardHolders(ctx.repoDir, inDev...) // fail open: a missing line is not worth a failed next (F-0650)
-	handoffs, _ := app.CardHandoffs(ctx.repoDir)         // fail open, like the holders
+	holders, handoffs := queueHolds(ctx.repoDir, inDev)
 	q := nextJSON{Groups: []nextGroupJSON{}, EpicsReadyToClose: []store.Feature{}, OpenPendings: []store.Pending{}, Debts: []nextFinding{}}
 	for _, g := range groups {
 		var fs []nextFeature
@@ -527,15 +526,7 @@ func runNext(cmd *cobra.Command, dir string, asJSON, all bool) error {
 			if f.ApprovalStale {
 				fmt.Fprintln(out, "    "+approvalStaleLine(f.ID))
 			}
-			if app.MarkOverdue(f.Feature) {
-				fmt.Fprintln(out, "    hold date passed: "+app.MarkReason(f.Feature))
-			}
-			for _, h := range f.Holders {
-				fmt.Fprintln(out, "    held by "+h.Line())
-			}
-			if f.Handoff != nil {
-				fmt.Fprintln(out, "    "+f.Handoff.Line())
-			}
+			printCardWaits(out, f)
 			if f.MergedPR != "" {
 				fmt.Fprintf(out, "    merged PR: complete and accept are missing (%s)\n", f.MergedPR)
 			}
