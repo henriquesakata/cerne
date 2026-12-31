@@ -2472,7 +2472,7 @@ describe('F-0785: a revisão da spec no painel de aprovação', () => {
       approve_readiness: [{ code: 'spec-unreviewed', message: 'no spec review recorded', hard: false }],
     })
     expect(panel.querySelector('.spec-review')).toBeInTheDocument()
-    expect(panel).toHaveTextContent('Spec sem rodada de revisão')
+    expect(panel).toHaveTextContent('Nenhuma rodada do crítico aprova o texto atual da spec')
   })
 
   it('a lista de rodadas traz as do agente com data, veredito e marca', async () => {

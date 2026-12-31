@@ -847,7 +847,7 @@ describe('Backlog — botão de espera (F-0810)', () => {
     await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent('F-0001 liberado, mas ainda não aprovado. Falta:'))
     // Na língua da tela, e não o texto que o servidor escreve para o agente.
     expect(within(screen.getByRole('status')).getAllByRole('listitem').map((li) => li.textContent)).toEqual([
-      'Spec sem rodada de revisão: rode um crítico e grave com cerne spec review',
+      'Nenhuma rodada do crítico aprova o texto atual da spec: rode um crítico e grave com cerne spec review',
       'A ideia foi de um agente: uma pessoa aprova',
     ])
   })

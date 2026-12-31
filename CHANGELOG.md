@@ -32,10 +32,12 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
 - **Who approves changes in a project that never set `gates.approve`.** To keep approving
   every spec yourself, run `cerne settings set gates.approve human --scope project` in your
   own terminal, or choose *A person* in Settings.
-- **Candidates you already had wait for you.** They count as on hold until you release them,
-  so an agent does not start on an old backlog.
+- **Features and epics you already had as candidates wait for you.** They count as on hold
+  until you release them, so an agent does not start on an old backlog. Bugs follow
+  `gates.bug_check`, as before.
 - **Update every machine that writes to the project.** An older cerne drops the hold mark
-  when it saves a card, and the card then waits to be released. It reads `review` as `human`.
+  when it saves a card: a feature or an epic then waits to be released, and a bug loses its
+  hold. It reads `review` as `human`.
 
 ## [0.26.0] - 2026-12-30
 
