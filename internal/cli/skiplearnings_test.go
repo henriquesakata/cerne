@@ -60,9 +60,10 @@ func answers(t *testing.T, repoDir string) (feedback, skips int) {
 	return feedback, skips
 }
 
-// F-0805 crit. 11: both answers are one commit, on the spot and under CI.
+// F-0805 crit. 11: both answers are one commit, on the spot, under CI and with
+// the subject of a noise note.
 func TestFeedbackWithSkipIsOneCommit(t *testing.T) {
-	for name, extra := range map[string][]string{"wait": {"--wait"}, "CI": nil} {
+	for name, extra := range map[string][]string{"wait": {"--wait"}, "CI": nil, "about": {"--about", "N-0002=zebra"}} {
 		t.Run(name, func(t *testing.T) {
 			projDir, repoDir := answerCard(t, domain.StateImplemented)
 			if name == "CI" {
@@ -75,6 +76,9 @@ func TestFeedbackWithSkipIsOneCommit(t *testing.T) {
 			out := mustCerne(t, append([]string{"note", "feedback", "F-0001", "--helped", "N-0001", "--noise", "N-0002", "--skip-learnings", "only provenance", "--dir", projDir}, extra...)...)
 			if !strings.Contains(out, "1 helped, 1 noise; learnings marked as triaged") {
 				t.Errorf("out = %q", out)
+			}
+			if name == "about" && !strings.Contains(out, "N-0002 when: about:zebra") {
+				t.Errorf("no subject on the note: %q", out)
 			}
 			if after := commits(t, repoDir); after != strconv.Itoa(before+1) {
 				t.Fatalf("commits %d -> %s", before, after)
@@ -94,6 +98,7 @@ func TestFeedbackWithSkipRefusedWritesNeither(t *testing.T) {
 	}{
 		"a note not shown":       {[]string{"F-0001", "--helped", "N-0001,N-0007", "--skip-learnings", "r"}, "not shown"},
 		"no learnings to skip":   {[]string{"F-0009", "--helped", "N-0001", "--skip-learnings", "r"}, "no learnings items"},
+		"a subject refused":      {[]string{"F-0001", "--helped", "N-0001", "--about", "N-0001=zebra", "--skip-learnings", "r"}, "in --noise"},
 		"no reason":              {[]string{"F-0001", "--helped", "N-0001", "--skip-learnings", " "}, "wants the reason"},
 		"no note on either side": {[]string{"F-0001", "--skip-learnings", "r"}, "at least one note with --helped or --noise; with no note to name, run cerne feature learnings --skip F-0001 --reason \"<why>\""},
 	}

@@ -331,7 +331,7 @@ func (p promotion) warns(n store.Note, marks []lint.EnforceMark) (notSent, keeps
 			notSent = append(notSent, "trigger "+w)
 		}
 	}
-	if len(notSent) > 0 {
+	if len(notSent) > 0 && len(domain.WithoutAbout(n.When)) > 0 { // about: alone brings it nowhere (F-0816)
 		keeps = append(keeps, "triggers")
 	}
 	enforced := Enforcements(p.repoDir, p.projDir, n.ID, marks)

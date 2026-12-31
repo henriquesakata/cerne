@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"unicode/utf8"
 )
 
 // Declared note triggers (F-0457): the events a note asks to show up on.
@@ -17,6 +18,8 @@ import (
 const (
 	triggerEdit = "edit:"
 	triggerBash = "bash:"
+	// triggerAbout restricts a note to the cards about its words (F-0816).
+	triggerAbout = "about:"
 	// TriggerAlways is the note that holds in every card (F-0748).
 	TriggerAlways = "always"
 	// TriggerSubject is the note only for who looks for its subject (F-0748).
@@ -40,26 +43,34 @@ var (
 	// ErrTriggerSubject is a note holding only for its subject and also on
 	// another condition.
 	ErrTriggerSubject = errors.New("subject takes no other condition")
+	// ErrTriggerAbout is an about: condition where it does not fit (F-0816).
+	ErrTriggerAbout = errors.New("invalid about condition")
+	// ErrAboutShort is an about: word too short to name a subject (F-0816).
+	ErrAboutShort = errors.New("subject word too short")
 )
 
 // NormalizeNoteTriggers is NormalizeTriggers for a note, which may also hold
-// always or only for its subject, the latter with no other condition.
+// always or only for its subject, the latter with no other condition, and may
+// restrict where it shows up to the cards about some words (F-0816).
 func NormalizeNoteTriggers(in []string) ([]string, error) {
-	var rest []string
+	var rest, abouts []string
 	var always, subject bool
 	for _, raw := range in {
-		switch strings.TrimSpace(raw) {
-		case TriggerAlways:
+		t := strings.TrimSpace(raw)
+		switch {
+		case t == TriggerAlways:
 			always = true
-		case TriggerSubject:
+		case t == TriggerSubject:
 			subject = true
+		case strings.HasPrefix(t, triggerAbout):
+			abouts = append(abouts, strings.TrimPrefix(t, triggerAbout))
 		default:
 			rest = append(rest, raw)
 		}
 	}
 	out, err := NormalizeTriggers(rest)
 	if errors.Is(err, ErrTriggerKind) {
-		return nil, fmt.Errorf("%w; a note also takes %s or %s", err, TriggerAlways, TriggerSubject)
+		return nil, fmt.Errorf("%w; a note also takes %s, %s or %s<word>[,<synonym>…]", err, TriggerAlways, TriggerSubject, triggerAbout)
 	}
 	if err != nil {
 		return nil, err
@@ -67,23 +78,102 @@ func NormalizeNoteTriggers(in []string) ([]string, error) {
 	if always {
 		out = append([]string{TriggerAlways}, out...)
 	}
-	if !subject {
-		return out, nil
-	}
-	if len(out) > 0 {
+	if subject && len(out) > 0 {
 		return nil, fmt.Errorf("%w: it says the note is only for who looks for it, so give %s alone or drop it", ErrTriggerSubject, TriggerSubject)
 	}
-	return []string{TriggerSubject}, nil
+	if len(abouts) > 0 {
+		if always || subject || len(abouts) > 1 {
+			return nil, fmt.Errorf("%w: a note takes one %s condition, and not beside %s or %s", ErrTriggerAbout, triggerAbout, TriggerAlways, TriggerSubject)
+		}
+		words, err := normalizeAbout(abouts[0])
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, AboutTrigger(words))
+	}
+	if subject {
+		return []string{TriggerSubject}, nil
+	}
+	return out, nil
+}
+
+// aboutMin is the fewest characters a subject word has: a shorter one is in
+// every text.
+const aboutMin = 3
+
+// normalizeAbout is the words of an about: condition, lowercased and without
+// repeats.
+func normalizeAbout(list string) ([]string, error) {
+	var out []string
+	for _, w := range strings.Split(list, ",") {
+		w = strings.ToLower(strings.Join(strings.Fields(w), " "))
+		switch {
+		case w == "" || slices.Contains(out, w):
+		case utf8.RuneCountInString(w) < aboutMin:
+			return nil, fmt.Errorf("%w: %q has less than %d letters", ErrAboutShort, w, aboutMin)
+		default:
+			out = append(out, w)
+		}
+	}
+	if out == nil {
+		return nil, fmt.Errorf("%w: %s takes the words, as in %sjira,atlassian", ErrTriggerEmpty, triggerAbout, triggerAbout)
+	}
+	return out, nil
+}
+
+// AboutTrigger is the about: condition of words.
+func AboutTrigger(words []string) string { return triggerAbout + strings.Join(words, ",") }
+
+// AboutWords are the words of the about: condition in when, nil without one.
+func AboutWords(when []string) []string {
+	for _, t := range when {
+		if list, ok := strings.CutPrefix(t, triggerAbout); ok {
+			return strings.Split(list, ",")
+		}
+	}
+	return nil
+}
+
+// WithoutAbout is when less its about: condition: what says where a note shows
+// up, since about: only restricts it.
+func WithoutAbout(when []string) []string {
+	var out []string
+	for _, t := range when {
+		if !strings.HasPrefix(t, triggerAbout) {
+			out = append(out, t)
+		}
+	}
+	return out
 }
 
 // UnionTriggers is the joined triggers of several notes as one valid set:
 // subject leaves when another condition is there, which shows the note in more
-// places.
-func UnionTriggers(in []string) []string {
-	if len(in) < 2 {
-		return in
+// places; their subject words make one about: condition, and none when one of
+// the notes had none (F-0816).
+func UnionTriggers(lists ...[]string) []string {
+	var out, words []string
+	about := true
+	for _, l := range lists {
+		w := AboutWords(l)
+		about = about && w != nil
+		for _, x := range w {
+			if !slices.Contains(words, x) {
+				words = append(words, x)
+			}
+		}
+		for _, t := range WithoutAbout(l) {
+			if !slices.Contains(out, t) {
+				out = append(out, t)
+			}
+		}
 	}
-	return slices.DeleteFunc(in, func(t string) bool { return t == TriggerSubject })
+	if len(out) > 1 {
+		out = slices.DeleteFunc(out, func(t string) bool { return t == TriggerSubject })
+	}
+	if about && words != nil {
+		out = append(out, AboutTrigger(words))
+	}
+	return out
 }
 
 // shellOperators separate commands, so no bash: trigger holds one.

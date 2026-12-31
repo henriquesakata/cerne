@@ -31,7 +31,7 @@ func noteReachFindings(notes []store.Note) []Finding {
 			continue
 		}
 		active++
-		if len(n.When) == 0 {
+		if len(domain.WithoutAbout(n.When)) == 0 {
 			bare++
 			if len(n.Informs) == 0 {
 				ids = append(ids, n.ID)

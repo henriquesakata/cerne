@@ -115,7 +115,7 @@ func createNoteLocked(repoDir string, in noteInput) (store.Note, error) {
 	if err != nil {
 		return store.Note{}, err
 	}
-	if err := checkAlways(nil, normWhen); err != nil {
+	if err := checkNewNoteWhen(repoDir, normComponents, normWhen); err != nil {
 		return store.Note{}, err
 	}
 	if gist != "" {
@@ -400,7 +400,8 @@ func supersedeNotes(repoDir, projDir string, ids []string, title, body, gist, re
 func writeSuccessor(repoDir string, ids []string, title, body, gist, reason string, merge, force, beside bool, link []string, by DocAuthor, dry bool, pair ...string) ([]NoteOutcome, store.Note, string, error) {
 	var outs []NoteOutcome
 	var olds []store.Note
-	var facets, comps, informs, when, forbidAll, questions []string
+	var facets, comps, informs, forbidAll, questions []string
+	var whens [][]string
 	union := func(dst *[]string, src []string) {
 		for _, s := range src {
 			if !slices.Contains(*dst, s) {
@@ -426,11 +427,11 @@ func writeSuccessor(repoDir string, ids []string, title, body, gist, reason stri
 		union(&facets, old.Facets)
 		union(&comps, old.Components)
 		union(&informs, old.Informs)
-		union(&when, old.When)
+		whens = append(whens, old.When)
 		union(&forbidAll, old.Forbid)
 		questions = append(questions, old.Questions...)
 	}
-	when = domain.UnionTriggers(when)
+	when := domain.UnionTriggers(whens...)
 	if len(link) > 0 { // the successor also informs these (F-0698), in this commit
 		cleaned, err := validateInforms(repoDir, link)
 		if err != nil {
@@ -465,12 +466,8 @@ func writeSuccessor(repoDir string, ids []string, title, body, gist, reason stri
 		return nil, store.Note{}, "", err
 	}
 	now := time.Now().UTC()
-	var forbid []string // F-0550: the words carry over, minus the one that is now the term
-	for _, w := range forbidAll {
-		if !strings.EqualFold(w, t) {
-			forbid = append(forbid, w)
-		}
-	}
+	// F-0550: the words carry over, minus the one that is now the term.
+	forbid := slices.DeleteFunc(forbidAll, func(w string) bool { return strings.EqualFold(w, t) })
 	if slices.Contains(comps, domain.GlossaryComponent) { // the successor is a term like a new one
 		if err := checkGlossaryCollision(repoDir, ids, t, forbid); err != nil {
 			return nil, store.Note{}, "", err
@@ -727,7 +724,7 @@ func SetNoteWhen(repoDir, projDir, id string, when []string) (store.Note, error)
 		if slices.Equal(n.When, norm) {
 			return "", nil // unchanged: writes nothing, surfaces as ErrNothingToCommit
 		}
-		if err := checkAlways(n.When, norm); err != nil {
+		if err := errors.Join(checkAlways(n.When, norm), checkAboutPlace(n.Components, norm), checkNewSubject(repoDir, n.When, norm)); err != nil {
 			return "", err
 		}
 		n.When = norm

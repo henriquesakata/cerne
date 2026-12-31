@@ -350,7 +350,9 @@ func TestAWriteRenewsTheGeneratedIndex(t *testing.T) {
 func TestAnEditInPlaceMovesOnlyTheCopyItStartedFrom(t *testing.T) {
 	projDir, repoDir, _ := measuredProject(t)
 	id := newFeature(t, projDir, "Feature A", 1)
-	asks := func(text string) string { return realDoc(id, text+"\n\n[ESCLARECER: qual prazo?]\n\n[ESCLARECER: qual cor?]") }
+	asks := func(text string) string {
+		return realDoc(id, text+"\n\n[ESCLARECER: qual prazo?]\n\n[ESCLARECER: qual cor?]")
+	}
 	mustCerne(t, "feature", "spec", id, "--file", writeBody(t, asks("Um problema.")))
 	spec := "features/" + id + "-*/spec.md"
 	if out := mustCerne(t, "clarify", "answer", id, "1", "--answer", "sexta"); strings.Contains(out, "was left as it was") {

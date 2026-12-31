@@ -94,3 +94,11 @@ func TestNoteReachFindingsFewWithoutCondition(t *testing.T) {
 		t.Fatalf("9 all linked: %+v", got)
 	}
 }
+
+// F-0816 crit. 8: about: restricts and brings nothing.
+func TestNoteReachCountsAboutAloneAsNoCondition(t *testing.T) {
+	notes := []store.Note{{ID: "N-0001", State: domain.NoteActive, When: []string{"about:jira"}}}
+	if got := noteReachFindings(notes); len(got) != 1 {
+		t.Fatalf("findings = %v", got)
+	}
+}

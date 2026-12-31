@@ -191,6 +191,7 @@ func repoRel(roots []string, e cost.Edit) string {
 // firedIn counts where when would have fired; nil when nothing was read and
 // for a condition no command nor file calls (always, subject).
 func firedIn(when, cards []string, acts map[string]cost.Actions) *store.DreamFired {
+	when = domain.WithoutAbout(when) // it restricts and fires nothing (F-0816)
 	if len(cards) == 0 || len(when) == 0 || slices.Contains(when, domain.TriggerAlways) || slices.Contains(when, domain.TriggerSubject) {
 		return nil
 	}
