@@ -63,7 +63,7 @@ func readCompleteFile(cmd *cobra.Command) (*completeFile, error) {
 
 // complete runs the transition with the file, after reading what this machine
 // knows of it: the version .docs/ received and an edit not sent.
-func (c *completeFile) complete(ctx projCtx, id string, d *app.Delivery, force bool, ref string) (app.TransitionOutcome, error) {
+func (c *completeFile) complete(ctx projCtx, id string, d *app.Delivery, force bool, ref string, stamp *app.CostStamp) (app.TransitionOutcome, error) {
 	fromDocs(c.res.From, ctx.projDir, c.path)
 	if f, err := store.LoadFeature(ctx.repoDir, id); err == nil {
 		f.ID = id
@@ -74,7 +74,7 @@ func (c *completeFile) complete(ctx projCtx, id string, d *app.Delivery, force b
 			return app.TransitionOutcome{}, err
 		}
 	}
-	return app.CompleteFeatureWithFile(ctx.repoDir, ctx.projDir, id, d, force, ref, &c.res)
+	return app.CompleteFeature(ctx.repoDir, ctx.projDir, id, d, force, ref, &c.res, stamp)
 }
 
 // unsentResultRefusal is the refusal of an unsent .docs/ edit that body would
@@ -163,14 +163,18 @@ func (c *completeFile) finish(cmd *cobra.Command, ctx projCtx, id string) {
 // transitionFunc is the shape of the transitions a lifecycle command calls.
 type transitionFunc func(repoDir, projDir, id string, action domain.Action, by, reason string, d *app.Delivery, force bool) (app.TransitionOutcome, error)
 
-// transitionFor picks the transition: the complete with a result file, the one
-// that reads ref, the demo's seed (F-0515: its script crosses no gate) or the
-// plain one.
-func transitionFor(cmd *cobra.Command, ctx projCtx, ref string, file *completeFile) transitionFunc {
+// transitionFor picks the transition: the complete with a result file or a
+// cost stamp, the one that reads ref, the demo's seed (F-0515: its script
+// crosses no gate) or the plain one.
+func transitionFor(cmd *cobra.Command, ctx projCtx, ref string, file *completeFile, stamp *app.CostStamp) transitionFunc {
 	switch {
 	case file != nil:
 		return func(_, _, id string, _ domain.Action, _, _ string, d *app.Delivery, force bool) (app.TransitionOutcome, error) {
-			return file.complete(ctx, id, d, force, ref)
+			return file.complete(ctx, id, d, force, ref, stamp)
+		}
+	case stamp != nil:
+		return func(repoDir, projDir, id string, _ domain.Action, _, _ string, d *app.Delivery, force bool) (app.TransitionOutcome, error) {
+			return app.CompleteFeature(repoDir, projDir, id, d, force, ref, nil, stamp)
 		}
 	case ref != "":
 		return func(repoDir, projDir, id string, action domain.Action, by, reason string, d *app.Delivery, force bool) (app.TransitionOutcome, error) {

@@ -116,7 +116,6 @@ internal/cli/dreamnotescmd.go - printDreamNote 171
 internal/cli/featurelistcmd.go - runFeatureList 101
 internal/cli/featurewaitcmd.go - runFeatureWait 89
 internal/cli/gauntletcmd.go - runGauntletArtifact 103
-internal/cli/gauntletcmd.go - runGauntletCritic 74
 internal/cli/gauntletcmd.go - runGauntletRecord 96
 internal/cli/guidecmd.go - newGuideCmd 76
 internal/cli/hookchannelcmd.go - staleManagedNotice 82
@@ -141,11 +140,10 @@ internal/cli/notecmd.go - runNoteList 129
 internal/cli/notecmd.go - runNoteShow 66
 internal/cli/notecmd.go - runNoteSupersede 83
 internal/cli/noteharvest.go - newNoteHarvestCmd 119
-internal/cli/prelint.go - stagedLintRoot 64
 internal/cli/pullcmd.go - reapplyUnsent 83
 internal/cli/pullcmd.go - runPull 195
 internal/cli/pushcmd.go - collectChangedDocs 109
-internal/cli/pushcmd.go - runPush 199
+internal/cli/pushcmd.go - runPush 193
 internal/cli/referencecmd.go - runReferenceList 76
 internal/cli/referencecmd.go - runReferenceNew 61
 internal/cli/researchcmd.go - runResearchList 73
@@ -161,9 +159,8 @@ internal/cli/showcmd.go showResult renderText 266
 internal/cli/speccmd.go - runSpecCheck 70
 internal/cli/statuscmd.go - runStatus 136
 internal/cli/transitioncmd.go - runApproveCheck 95
-internal/cli/transitioncmd.go - runTransition 146
+internal/cli/transitioncmd.go - runTransition 144
 internal/cli/uicmd.go - joinUI 100
-internal/cli/workcmd.go - runWorkList 65
 internal/cli/workcmd.go - runWorkStart 72
 internal/compile/compile.go - Pages 67
 internal/cost/backfill.go - BackfillRoles 156

@@ -87,7 +87,7 @@ func sendChanges(cmd *cobra.Command, dir string, dryRun, force bool, reason stri
 	return err
 }
 
-func runPush(cmd *cobra.Command, dir string, dryRun, force bool, reason, only string) error {
+func runPush(cmd *cobra.Command, dir string, dryRun, force bool, reason, only string, also ...func() error) error {
 	ctx, err := resolvePaths(dir)
 	if err != nil {
 		return err
@@ -170,9 +170,9 @@ func runPush(cmd *cobra.Command, dir string, dryRun, force bool, reason, only st
 		// OKF, whose form never hashes like the backend file.
 		amend := func() (err error) {
 			if okfProject {
-				_, _, err = app.AmendFeatureResultFromDraft(ctx.repoDir, ctx.projDir, id, string(a.body), reason, a.from)
+				_, _, err = app.AmendFeatureResultFromDraft(ctx.repoDir, ctx.projDir, id, string(a.body), reason, a.from, also...)
 			} else {
-				_, _, err = app.AmendFeatureResultOnBase(ctx.repoDir, ctx.projDir, id, string(a.body), reason, manifest[a.rel], a.from)
+				_, _, err = app.AmendFeatureResultOnBase(ctx.repoDir, ctx.projDir, id, string(a.body), reason, manifest[a.rel], a.from, also...)
 			}
 			return err
 		}
@@ -232,13 +232,7 @@ func runPush(cmd *cobra.Command, dir string, dryRun, force bool, reason, only st
 	head, conflicts, remints, err := app.ReconcileCommitPushMutate(
 		ctx.repoDir, ctx.projDir, base,
 		fmt.Sprintf("cerne: push %d document(s)", len(docs)), changes,
-		func() error {
-			if err := app.OpenAutoWorkForPush(ctx.repoDir, ctx.projDir, changes); err != nil {
-				return err
-			}
-			// F-0375: who wrote each feature document, in the same commit.
-			return app.RecordPushedDocs(ctx.repoDir, changes, author)
-		})
+		pushedWrites(ctx, changes, author, also))
 	endReconcile(err == nil && len(conflicts) == 0)
 	if err != nil {
 		return err
@@ -285,6 +279,25 @@ func runPush(cmd *cobra.Command, dir string, dryRun, force bool, reason, only st
 	}
 	maybeCompileOnPush(cmd, ctx)
 	return nil
+}
+
+// pushedWrites is what a push of changes writes in their commit: the auto-work
+// (F-0208), who wrote each feature document (F-0375) and also (F-0805).
+func pushedWrites(ctx projCtx, changes []app.FileChange, author app.DocAuthor, also []func() error) func() error {
+	return func() error {
+		if err := app.OpenAutoWorkForPush(ctx.repoDir, ctx.projDir, changes); err != nil {
+			return err
+		}
+		if err := app.RecordPushedDocs(ctx.repoDir, changes, author); err != nil {
+			return err
+		}
+		for _, write := range also {
+			if err := write(); err != nil {
+				return err
+			}
+		}
+		return nil
+	}
 }
 
 // splitAmends separates the amends from the ordinary documents of a push.

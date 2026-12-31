@@ -44,20 +44,39 @@ func RecordCriticPass(repoDir, projDir, id string, p gauntlet.CriticPass) (repla
 		return false, err
 	}
 	err = MutateAndSnapshot(repoDir, projDir, func() (string, error) {
-		if _, err := store.LoadFeature(repoDir, id); err != nil {
-			return "", fmt.Errorf("feature %s: %w", id, err)
-		}
 		passes, err := CriticPasses(repoDir, id)
 		if err != nil {
 			return "", err
 		}
 		replaced = slices.ContainsFunc(passes, func(q gauntlet.CriticPass) bool { return q.N == p.N })
-		if err := store.AppendEvent(repoDir, domain.NewEvent(id, domain.EventCriticPass, criticPayload(p), EventActor())); err != nil {
+		if err := AppendCriticPass(repoDir, id, p); err != nil {
 			return "", err
 		}
 		return fmt.Sprintf("cerne: critic pass %d of %s", p.N, id), nil
 	})
 	return replaced, err
+}
+
+// AppendCriticPass writes pass p of feature id on the event log of the clone,
+// with no commit of its own: the write that calls it carries it (F-0805).
+func AppendCriticPass(repoDir, id string, p gauntlet.CriticPass) error {
+	if _, err := store.LoadFeature(repoDir, id); err != nil {
+		return fmt.Errorf("feature %s: %w", id, err)
+	}
+	return store.AppendEvent(repoDir, domain.NewEvent(id, domain.EventCriticPass, criticPayload(p), EventActor()))
+}
+
+// CriticPassRecords counts the events of feature id that record exactly p: a
+// command compares it before and after a send to know what the send wrote.
+func CriticPassRecords(repoDir, id string, p gauntlet.CriticPass) (n int, err error) {
+	evs, err := store.ReadEvents(repoDir)
+	want := criticPayload(p)
+	for _, ev := range evs {
+		if ev.Type == domain.EventCriticPass && ev.EntityID == id && maps.Equal(ev.Payload, want) {
+			n++
+		}
+	}
+	return n, err
 }
 
 func criticPayload(p gauntlet.CriticPass) map[string]string {

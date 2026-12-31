@@ -60,11 +60,10 @@ func openPack(t *testing.T, projDir, repoDir string) {
 	}
 }
 
-// claudeBlock is what the installed SubagentStart script does: the text it
-// builds from the two commands, then the envelope with the payload.
-func claudeBlock(t *testing.T, projDir, rules string) (in, out string) {
+// scriptText is the text the script before F-0805 built from its two reads,
+// with the trailing newlines its $() dropped.
+func scriptText(t *testing.T, projDir, payload string, rules ...string) (string, bool) {
 	t.Helper()
-	payload := sessionPayload("sess-a", projDir, "")
 	list, err := execCerne(t, "work", "list", "--dir", projDir)
 	if err != nil {
 		t.Fatal(err)
@@ -73,10 +72,24 @@ func claudeBlock(t *testing.T, projDir, rules string) (in, out string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	in = rules + "\n" + strings.TrimRight(list, "\n")
-	if c := strings.TrimRight(channel, "\n"); c != "" {
-		in += "\n\n" + c
+	head := hooks.SubagentRules()
+	if len(rules) > 0 {
+		head = rules[0]
 	}
+	text := head + "\n" + strings.TrimRight(list, "\n")
+	c := strings.TrimRight(channel, "\n")
+	if c != "" {
+		text += "\n\n" + c
+	}
+	return text, c != ""
+}
+
+// claudeBlock is what the installed SubagentStart script did: the text it
+// built from the two commands, then the envelope with the payload.
+func claudeBlock(t *testing.T, projDir, rules string) (in, out string) {
+	t.Helper()
+	payload := sessionPayload("sess-a", projDir, "")
+	in, _ = scriptText(t, projDir, payload, rules)
 	t.Setenv("CERNE_HOOK_PAYLOAD", payload)
 	raw, err := execCerneStdin(t, in, "hook", "envelope", "--event", "SubagentStart")
 	if err != nil {

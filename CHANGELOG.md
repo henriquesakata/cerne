@@ -11,6 +11,12 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
 
 ### Changed
 
+- **Closing a card and checking an edit do less work.** `cerne feature complete` writes the
+  transition and the cost stamp in one commit and one push, and `cerne gauntlet critic` the
+  pass and its line: a refused push leaves neither. `cerne lint --staged` keeps its copy of
+  the documents between checks and brings only what changed. The hook that gives a subagent
+  its context runs in one process and asks no network; run `cerne update` to renew it.
+
 - **A note two cards called noise stops being offered on its own.** When two delivered cards
   or more answered that a note was noise since its last change, and no delivered card says it
   helped, `cerne context`, the binding points, the prompt reminder and the edit and command
