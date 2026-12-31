@@ -294,11 +294,6 @@ func moveChild(repoDir string, c *store.Feature, action domain.Action, payload m
 	}
 	c.State = to
 	c.UpdatedAt = time.Now().UTC()
-	if endsCard(to) {
-		if err := endHold(repoDir, c); err != nil {
-			return err
-		}
-	}
 	if err := store.SaveFeature(repoDir, *c); err != nil {
 		return err
 	}

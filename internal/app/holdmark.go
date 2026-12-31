@@ -86,7 +86,7 @@ func (a HoldAsk) next(old *store.Hold) (store.Hold, error) {
 		return h, nil
 	}
 	if old != nil && old.On {
-		h.At, h.Reason, h.Until = old.At, old.Reason, old.Until
+		h.By, h.At, h.Reason, h.Until = old.By, old.At, old.Reason, old.Until // who changed it is on the event
 	}
 	was := h.Until
 	if a.Reason != nil {

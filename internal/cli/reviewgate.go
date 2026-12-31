@@ -31,7 +31,7 @@ var errChatHold = fmt.Errorf("%w: releasing a card from its hold is a person's a
 // addHoldTextFlags registers the why and until when of a mark (F-0811). A
 // --reason with no value is answered to an agent like an empty one.
 func addHoldTextFlags(cmd *cobra.Command) {
-	cmd.Flags().String("reason", "", "why the card waits, up to 500 characters; an agent asks the person and never makes one up")
+	cmd.Flags().Var(new(reasonFlag), "reason", "why the card waits, up to 500 characters; an agent asks the person and never makes one up")
 	cmd.Flags().String("until", "", "target date of the wait, YYYY-MM-DD")
 	cmd.SetFlagErrorFunc(func(_ *cobra.Command, err error) error {
 		if agentAsks() && strings.HasSuffix(err.Error(), "--reason") {
@@ -39,6 +39,19 @@ func addHoldTextFlags(cmd *cobra.Command) {
 		}
 		return err
 	})
+}
+
+// reasonFlag refuses the flag that a --reason with no value takes as its text.
+type reasonFlag string
+
+func (r *reasonFlag) String() string { return string(*r) }
+func (r *reasonFlag) Type() string   { return "string" }
+func (r *reasonFlag) Set(s string) error {
+	if strings.HasPrefix(s, "--") {
+		return fmt.Errorf("%w: --reason has no value, only the flag after it", app.ErrHoldInput)
+	}
+	*r = reasonFlag(s)
+	return nil
 }
 
 // agentAsks reports a mark written by an agent: its shell, or the Backlog chat.

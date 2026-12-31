@@ -452,9 +452,13 @@ func writeHold(repoDir string, f *store.Feature, ask HoldAsk) error {
 	if err != nil {
 		return err
 	}
+	event := h
+	if !ask.On && f.Hold != nil && f.Hold.On { // the history keeps what the mark said
+		event.Reason, event.Until = f.Hold.Reason, f.Hold.Until
+	}
 	f.Hold = &h
 	f.ApprovalHeld = f.ApprovalHeld || ask.On && f.Mirror != nil && f.State == domain.StateCandidate
-	return appendHold(repoDir, f.ID, h, ask.Quote)
+	return appendHold(repoDir, f.ID, event, ask.Quote)
 }
 
 // appendHold records on the card's history a mark put, changed or taken off.

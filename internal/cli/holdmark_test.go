@@ -550,3 +550,69 @@ func TestMarkedEpicIsNotOfferedToClose(t *testing.T) {
 		}
 	}
 }
+
+// F-0811 crit. 3, 4: a --reason with no value took the next flag as its text.
+func TestMarkRefusesAFlagAsTheReason(t *testing.T) {
+	projDir, _, repoDir := setupProject(t)
+	fixToday(t, "2026-12-30")
+	id := humanCard(t, projDir, "feature", "Reason with no value", reviewedSpecBody)
+	for _, actor := range []string{"", "agent"} {
+		t.Setenv("CERNE_ACTOR", actor)
+		err := mark(t, projDir, id, "--hold", "on", "--reason", "--until=2027-05-01")
+		if !errors.Is(err, app.ErrHoldInput) || !strings.Contains(err.Error(), "--reason has no value") {
+			t.Errorf("actor %q: %v", actor, err)
+		}
+		if h := holdOf(t, repoDir, id); h.On {
+			t.Errorf("actor %q: a refused mark was written: %+v", actor, h)
+		}
+	}
+}
+
+// F-0811 crit. 13: a release by hand keeps in the history what the mark said.
+func TestReleaseRecordsTheReason(t *testing.T) {
+	projDir, _, repoDir := setupProject(t)
+	id := humanCard(t, projDir, "feature", "Released by hand", reviewedSpecBody)
+	mustExec(t, projDir, "feature", "set", id, "--hold", "on", "--reason", "waiting")
+	mustExec(t, projDir, "feature", "set", id, "--hold", "off")
+	if got := holdEvents(t, repoDir, id); !slices.Equal(got, []string{"on waiting", "off waiting"}) {
+		t.Errorf("history = %v", got)
+	}
+	if h := holdOf(t, repoDir, id); h.On || h.Reason != "" {
+		t.Errorf("hold = %+v", h)
+	}
+}
+
+// F-0811 crit. 6: who put the mark and since when go together; a later change
+// is on the history.
+func TestMarkKeepsWhoPutIt(t *testing.T) {
+	projDir, _, repoDir := setupProject(t)
+	id := humanCard(t, projDir, "feature", "Put by a person", reviewedSpecBody)
+	mustExec(t, projDir, "feature", "set", id, "--hold", "on", "--reason", "waiting")
+	before := holdOf(t, repoDir, id)
+	t.Setenv("CERNE_ACTOR", "agent")
+	mustExec(t, projDir, "feature", "set", id, "--hold", "on", "--reason", "still waiting", "--on-behalf", "their words")
+	after := holdOf(t, repoDir, id)
+	if after.Reason != "still waiting" || after.By != before.By || !after.At.Equal(before.At) {
+		t.Errorf("before %+v, after %+v", before, after)
+	}
+}
+
+// F-0811 crit. 12: a start that pulls a marked epic along says why it waited.
+func TestStartWarnsOfAMarkedEpic(t *testing.T) {
+	projDir, _, repoDir := setupProject(t)
+	epic := humanCard(t, projDir, "epic", "Epic on hold", reviewedSpecBody)
+	child := humanCard(t, projDir, "task", "Its first step", reviewedSpecBody, "--parent", epic)
+	mustExec(t, projDir, "feature", "approve", epic)
+	mustExec(t, projDir, "feature", "set", epic, "--hold", "on", "--reason", "the pilot ends")
+	writeDoc(t, repoDir, epic, "plan.md", "---\ncerne_id: "+epic+"\n---\n\n# Epic on hold\n\nSem plano: construir a partir da spec.\n")
+	commitBackend(t, repoDir)
+	out := execCerneOKOut(t, "feature", "start", child, "--dir", projDir)
+	if loadCard(t, repoDir, epic).State != domain.StateInDevelopment {
+		t.Fatalf("the epic did not start:\n%s", out)
+	}
+	for _, want := range []string{"warning: " + epic + " is on hold", "the pilot ends"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("start lacks %q:\n%s", want, out)
+		}
+	}
+}

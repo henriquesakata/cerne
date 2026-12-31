@@ -255,9 +255,7 @@ func runTransition(cmd *cobra.Command, dir string, action domain.Action, id, by,
 	}
 	// Starting a child pulls its ready ancestor epics into development too:
 	// report them so the author sees the board moved without a second command.
-	for _, epic := range out.Propagated {
-		fmt.Fprintf(cmd.OutOrStdout(), "  ↳ epic %s started along with it (a child entered development)\n", epic)
-	}
+	printPropagated(cmd, ctx, out.Propagated)
 	if action == domain.ActionApprove {
 		printApproveNextStep(cmd.OutOrStdout(), ctx, id, out)
 	}
@@ -318,6 +316,15 @@ func printApproveNextStep(w io.Writer, ctx projCtx, id string, out app.Transitio
 	default:
 		f, _ := store.LoadFeature(ctx.repoDir, id)
 		fmt.Fprintf(w, "Next step: fill in the plan ('cerne plan draft %s' scaffolds it): %s, before 'cerne feature start'.\n", id, app.EditDoc(f, "plan.md"))
+	}
+}
+
+// printPropagated names the epics a start pulled along, and why a marked one
+// waited.
+func printPropagated(cmd *cobra.Command, ctx projCtx, epics []string) {
+	for _, epic := range epics {
+		fmt.Fprintf(cmd.OutOrStdout(), "  ↳ epic %s started along with it (a child entered development)\n", epic)
+		warnMarked(cmd.ErrOrStderr(), ctx, epic)
 	}
 }
 
