@@ -239,8 +239,10 @@ func TestAgentRenewsNothingUnreviewed(t *testing.T) {
 		}
 		t.Setenv("CERNE_ACTOR", "human")
 	}
-	if err := os.Remove(store.ApprovedSpecPath(repoDir, parent)); err != nil {
-		t.Fatal(err)
+	for _, id := range []string{parent, task} { // as cards registered before B-0192
+		if err := os.Remove(store.ApprovedSpecPath(repoDir, id)); err != nil {
+			t.Fatal(err)
+		}
 	}
 	commitBackend(t, repoDir)
 	refused(parent, "no recorded text")

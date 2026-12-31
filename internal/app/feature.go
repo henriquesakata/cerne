@@ -184,7 +184,7 @@ func createFeatureOrigin(repoDir, projDir, prefix, title, module, parent string,
 	n := prepareFeature(prefix, title, module, parent, facets, components, specBody, force, owner, priority)
 	n.fixes, n.command = fixes, refused
 	n.capabilities, n.links = capabilities, links
-	n.origin, n.onBehalf = origin, quote
+	n.origin, n.onBehalf, n.seeded = origin, quote, hold.seeded
 	if h, err := hold.birth(quote); err != nil {
 		n.command = append(n.command, err)
 	} else {

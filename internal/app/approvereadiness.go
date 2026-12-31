@@ -69,7 +69,7 @@ func approveReadiness(repoDir, id string, gauntletOn bool) ([]ApproveImpediment,
 	if _, err := domain.Transition(f.State, domain.ActionApprove); err != nil {
 		return nil, err
 	}
-	if err := checkReapprove(repoDir, f); err != nil {
+	if err := checkListable(repoDir, f); err != nil {
 		return nil, err
 	}
 	docs, err := FeatureDocSet(repoDir, "", id) // only the spec is read here
@@ -192,7 +192,7 @@ var ErrIncompleteCard = errors.New("card missing tags, capability or spec review
 // canonicalized first, as the core accepts a lowercase one.
 func CheckIncompleteCard(repoDir, projDir, id string) error {
 	id = domain.CanonicalID(id)
-	if _, err := store.LoadFeature(repoDir, id); errors.Is(err, store.ErrNotFound) {
+	if f, err := store.LoadFeature(repoDir, id); errors.Is(err, store.ErrNotFound) || checkReapprove(repoDir, f) != nil {
 		return nil
 	}
 	imps, err := ApproveReadiness(repoDir, projDir, id)

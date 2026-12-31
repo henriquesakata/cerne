@@ -40,6 +40,14 @@ type HoldAsk struct {
 	Reason, Until *string // nil keeps what the mark says
 	Quote         string  // the person's words an agent carries
 	Agent         bool    // an agent's shell or the Backlog chat asks
+	seeded        bool    // the spec is the one cerne seeds from --context (B-0192)
+}
+
+// Seeded says whether the card's spec is only cerne's seed from --context. A
+// task born approved does not take that seed as its approved version.
+func (a HoldAsk) Seeded(v bool) HoldAsk {
+	a.seeded = v
+	return a
 }
 
 // birth is the mark of a card being created, with words the person's quote of

@@ -875,6 +875,10 @@ func TestPromotePendingsTaskFromOneOrigin(t *testing.T) {
 			t.Fatalf("%s = %+v, want promoted to %s", p.ID, p, task.ID)
 		}
 	}
+	// B-0192: the body seeded from the pendings is a seed, like --context's.
+	if got := bornCopy(repoDir, task.ID); got != "" {
+		t.Fatalf("seed kept as approved: %q", got)
+	}
 }
 
 // TestCreatePendingFromFeatureFamily (B-0021): --from takes any feature-family
