@@ -27,7 +27,7 @@ type queueOutcome struct {
 // logOutcome records what became of r at now. Best effort, as the call log.
 func logOutcome(repoDir string, r queued, now time.Time) {
 	line, err := json.Marshal(queueOutcome{TS: now.UTC(), Kind: r.Kind, WaitMs: max(now.Sub(r.At).Milliseconds(), 0),
-		Tries: r.Tries + 1, Aside: r.Aside != ""})
+		Tries: r.Tries, Aside: r.Aside != ""})
 	if err != nil {
 		return
 	}

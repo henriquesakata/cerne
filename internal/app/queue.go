@@ -62,7 +62,7 @@ type queued struct {
 	AsUser     bool                `json:"commit_as_user,omitempty"`
 	Birth      string              `json:"birth,omitempty"` // the remote branch's commit then
 	Aside      string              `json:"aside,omitempty"` // why it was set aside
-	Tries      int                 `json:"tries,omitempty"` // tries that failed from outside
+	Tries      int                 `json:"tries,omitempty"` // tries so far
 	file       string
 }
 

@@ -139,8 +139,9 @@ type round struct {
 }
 
 // settle takes r out of the queue's head after a try: written, set aside for
-// refused, or kept with one more try counted when err came from outside.
+// refused, or kept when err came from outside. Every try counts.
 func settle(repoDir string, r queued, refused, err error) error {
+	r.Tries++
 	switch {
 	case refused != nil:
 		r.Aside = refused.Error()
@@ -148,7 +149,6 @@ func settle(repoDir string, r queued, refused, err error) error {
 			return err
 		}
 	case err != nil:
-		r.Tries++
 		_ = saveRequest(r) // the count is only a measure: the request waits either way
 		return err
 	default:

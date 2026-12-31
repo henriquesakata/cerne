@@ -3,8 +3,10 @@ package app
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -117,5 +119,48 @@ func TestDrainLeavesTheIndexToTheWrite(t *testing.T) {
 	head, err := gitback.HeadSHA(repoDir)
 	if got, _ := index.IndexedHead(dbPath); err != nil || got != head {
 		t.Fatalf("index at %s, head %s, %v", got, head, err)
+	}
+}
+
+// F-0806 crit. 14: every try counts, a refused one too.
+func TestOutcomeTries(t *testing.T) {
+	repoDir, projDir, origin := queueWork(t)
+	mustEnqueueLog(t, repoDir, projDir, "at first")
+	apply(t, repoDir)
+	mustEnqueueLog(t, repoDir, projDir, "failed then written")
+	up := takeDown(t, origin)
+	if err := applyAt(t, repoDir, logNow); err == nil {
+		t.Fatal("applied with no origin")
+	}
+	up()
+	if err := applyAt(t, repoDir, logNow.Add(2*time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	code := mustEnqueueLog(t, repoDir, projDir, "refused then written")
+	r := mustReadQueue(t, repoDir)[0]
+	r.Work = "W-9999"
+	if err := saveRequest(r); err != nil {
+		t.Fatal(err)
+	}
+	apply(t, repoDir)
+	r = mustReadQueue(t, repoDir)[0]
+	r.Work = "W-0001"
+	if err := saveRequest(r); err != nil {
+		t.Fatal(err)
+	}
+	if err := RetryQueued(repoDir, code); err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := os.ReadFile(filepath.Join(filepath.Dir(repoDir), queueLogFile))
+	var got []string
+	for _, l := range bytes.Split(bytes.TrimSpace(raw), []byte("\n")) {
+		var o queueOutcome
+		if err := json.Unmarshal(l, &o); err != nil {
+			t.Fatal(err)
+		}
+		got = append(got, fmt.Sprintf("%d %v", o.Tries, o.Aside))
+	}
+	if want := []string{"1 false", "2 false", "1 true", "2 false"}; !slices.Equal(got, want) {
+		t.Fatalf("outcomes (tries, set aside) = %v, want %v", got, want)
 	}
 }
