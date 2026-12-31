@@ -144,7 +144,7 @@ func TestApplyQueueKeepsRequestOnAFailureFromOutside(t *testing.T) {
 	if err := saveRequest(r); err != nil {
 		t.Fatal(err)
 	}
-	if err := ApplyQueue(repoDir, logNow); !errors.Is(err, gitback.ErrBranchMismatch) {
+	if err := applyAt(t, repoDir, logNow); !errors.Is(err, gitback.ErrBranchMismatch) {
 		t.Fatalf("err = %v, want the branch mismatch", err)
 	}
 	if q := mustReadQueue(t, repoDir); len(q) != 1 || q[0].Aside != "" {
@@ -158,17 +158,17 @@ func TestApplyQueueTriesOnceAMinute(t *testing.T) {
 	repoDir, projDir, origin := queueWork(t)
 	mustEnqueueLog(t, repoDir, projDir, "later")
 	up := takeDown(t, origin)
-	if err := ApplyQueue(repoDir, logNow); err == nil {
+	if err := applyAt(t, repoDir, logNow); err == nil {
 		t.Fatal("applied with no remote")
 	}
 	up()
-	if err := ApplyQueue(repoDir, logNow.Add(59*time.Second)); err != nil {
+	if err := applyAt(t, repoDir, logNow.Add(59*time.Second)); err != nil {
 		t.Fatal(err)
 	}
 	if n := len(mustReadQueue(t, repoDir)); n != 1 {
 		t.Fatalf("tried again within the minute: %d waiting", n)
 	}
-	if err := ApplyQueue(repoDir, logNow.Add(61*time.Second)); err != nil {
+	if err := applyAt(t, repoDir, logNow.Add(61*time.Second)); err != nil {
 		t.Fatal(err)
 	}
 	if n := len(mustReadQueue(t, repoDir)); n != 0 {
@@ -229,7 +229,7 @@ func TestApplyQueueKeepsRequestOnAFilesystemError(t *testing.T) {
 	// A file where the work's log folder goes: reading it fails.
 	writeRepoFile(t, dir, "content/worklogs/W-0001", "not a folder")
 	commitBackend(t, dir)
-	if err := ApplyQueue(repoDir, logNow); err == nil {
+	if err := applyAt(t, repoDir, logNow); err == nil {
 		t.Fatal("ApplyQueue succeeded over an unreadable log")
 	}
 	if q := mustReadQueue(t, repoDir); len(q) != 1 || q[0].Aside != "" {
@@ -338,7 +338,7 @@ func TestDropOfARequestJustWrittenSaysSo(t *testing.T) {
 	code := mustEnqueueLog(t, repoDir, projDir, "written meanwhile")
 	queueHookBeforeDrop = func() {
 		queueHookBeforeDrop = nil
-		if err := ApplyQueue(repoDir, logNow); err != nil {
+		if err := applyAt(t, repoDir, logNow); err != nil {
 			t.Fatal(err)
 		}
 	}

@@ -32,21 +32,21 @@ func TestQueueTimes(t *testing.T) {
 		t.Fatalf("numbers with no queue = %+v", got)
 	}
 	mustEnqueueLog(t, repoDir, projDir, "one")
-	if err := ApplyQueue(repoDir, logNow.Add(2*time.Second)); err != nil {
+	if err := applyAt(t, repoDir, logNow.Add(2*time.Second)); err != nil {
 		t.Fatal(err)
 	}
 	mustEnqueueLog(t, repoDir, projDir, "two")
 	up := takeDown(t, origin)
-	if err := ApplyQueue(repoDir, logNow.Add(time.Second)); err == nil {
+	if err := applyAt(t, repoDir, logNow.Add(time.Second)); err == nil {
 		t.Fatal("applied with no origin")
 	}
 	up()
-	if err := ApplyQueue(repoDir, logNow.Add(4*time.Minute)); err != nil {
+	if err := applyAt(t, repoDir, logNow.Add(4*time.Minute)); err != nil {
 		t.Fatal(err)
 	}
 	mustEnqueueLog(t, repoDir, projDir, "three")
 	closeWorkElsewhere(t, origin, "W-0001")
-	if err := ApplyQueue(repoDir, logNow.Add(5*time.Minute)); err != nil {
+	if err := applyAt(t, repoDir, logNow.Add(5*time.Minute)); err != nil {
 		t.Fatal(err)
 	}
 	want := QueueTimes{Written: 2, Median: 121000, P90: 240000, Retried: 1, SetAside: 1}

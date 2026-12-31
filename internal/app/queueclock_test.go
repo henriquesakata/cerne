@@ -1,0 +1,64 @@
+package app
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+// atClock sets the clock the queue reads when it settles a request.
+func atClock(t *testing.T, at time.Time) *time.Time {
+	t.Helper()
+	now, old := at, queueNow
+	t.Cleanup(func() { queueNow = old })
+	queueNow = func() time.Time { return now }
+	return &now
+}
+
+// applyAt is a queue's process that runs, start to end, at at.
+func applyAt(t *testing.T, repoDir string, at time.Time) error {
+	t.Helper()
+	atClock(t, at)
+	return ApplyQueue(repoDir, at)
+}
+
+// F-0806 crit. 10, 14: a request waits until it is written, not until its round
+// began, and a failed try counts its minute from the failure.
+func TestTheClockIsReadWhenARequestIsSettled(t *testing.T) {
+	repoDir, projDir, origin := queueWork(t)
+	now := atClock(t, logNow)
+	queueHookBeforeRemove = func() { *now = now.Add(5 * time.Second) }
+	t.Cleanup(func() { queueHookBeforeRemove = nil })
+	mustEnqueueLog(t, repoDir, projDir, "one")
+	mustEnqueueLog(t, repoDir, projDir, "two")
+	if err := ApplyQueue(repoDir, logNow); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(filepath.Join(filepath.Dir(repoDir), queueLogFile))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var waits []int64
+	for _, l := range strings.Split(strings.TrimSpace(string(raw)), "\n") {
+		var o queueOutcome
+		if err := json.Unmarshal([]byte(l), &o); err != nil {
+			t.Fatal(err)
+		}
+		waits = append(waits, o.WaitMs)
+	}
+	if len(waits) != 2 || waits[0] != 5000 || waits[1] != 10000 {
+		t.Fatalf("waits = %v", waits)
+	}
+	mustEnqueueLog(t, repoDir, projDir, "three")
+	takeDown(t, origin)
+	*now = logNow.Add(3 * time.Minute) // the round starts at logNow and fails here
+	if err := ApplyQueue(repoDir, logNow); err == nil {
+		t.Fatal("applied with no origin")
+	}
+	if QueueDue(repoDir, logNow.Add(3*time.Minute+30*time.Second)) {
+		t.Fatal("due again 30s after the failure")
+	}
+}
