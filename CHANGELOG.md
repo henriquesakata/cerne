@@ -11,6 +11,12 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
 
 ### Changed
 
+- **The Dashboard says what changed.** Every weekly chart has a sentence with the newest
+  week that can be compared, the one before it and the difference, "better" or "worse" from
+  10% where there is a good side, and when it cannot be told yet. The notes block shows how
+  many notes helped and were noise per card, instead of on how many cards, and lists up to
+  five notes of each to look at in the chosen period.
+
 - **Closing a card and checking an edit do less work.** `cerne feature complete` writes the
   transition and the cost stamp in one commit and one push, and `cerne gauntlet critic` the
   pass and its line: a refused push leaves neither. `cerne lint --staged` keeps its copy of
