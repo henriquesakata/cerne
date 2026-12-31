@@ -27,10 +27,7 @@ func ensureGuide(cfg project.Config, projDir, format string) string {
 	if fromPlugin() || fromCopilotPlugin() {
 		return ""
 	}
-	p := hooks.Provider(format)
-	if p == "" {
-		p = hooks.ProviderClaude
-	}
+	p := guideProvider(format)
 	if p != hooks.ProviderClaude && !slices.Contains(hooks.AgentProviders(), p) {
 		return ""
 	}
@@ -56,10 +53,18 @@ func ensureGuide(cfg project.Config, projDir, format string) string {
 		err = gitback.WithLockWait(filepath.Join(cacheDir, "guide.lock"), sessionLockWait, run)
 	}
 	if err == nil || present() {
-		return fmt.Sprintf("cerne: the authoring guide was missing from this checkout (a new worktree starts without the gitignored skill folders) and is now installed at %s. Read %s before you create or change any card.", rel, rel)
+		return fmt.Sprintf("cerne: the authoring guide was missing (new worktree) and is now installed at %s. Read %s before you create or change any card.", rel, rel)
 	}
 	if errors.Is(err, gitback.ErrLockTimeout) {
 		err = fmt.Errorf("another session is installing it: %w", err)
 	}
 	return fmt.Sprintf("cerne: the authoring guide is missing at %s and could not be installed (%v). Run `cerne skill install` and read %s before you create or change any card.", rel, err, rel)
+}
+
+// guideProvider is the agent whose guide folder a session start of format reads.
+func guideProvider(format string) hooks.Provider {
+	if format == "" {
+		return hooks.ProviderClaude
+	}
+	return hooks.Provider(format)
 }
