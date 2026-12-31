@@ -143,7 +143,8 @@ export default function DashboardNotes({ history, since: from = '', until = '', 
     return noise.why ? first : `${first} ${say(used('helped_notes', 'up'), (v) => c.helped(perCard(v)), perCard, { again: true })}`
   }
 
-  const top = (title: string, list: NoteRank[] | undefined, count: (n: NoteRank) => number, note?: string) =>
+  // by the colour its side has in the chart above
+  const top = (title: string, list: NoteRank[] | undefined, side: 'helped' | 'noise', note?: string) =>
     !!list?.length && (
       <>
         <h3>{title}</h3>
@@ -154,7 +155,8 @@ export default function DashboardNotes({ history, since: from = '', until = '', 
             key: n.id,
             label: <a href={`#/n/${encodeURIComponent(n.id)}`}>{`${n.id} ${n.title}`}</a>,
             title: n.title,
-            value: count(n),
+            value: n[side],
+            seg: seg(side),
             text: m.counts(n.helped, n.noise),
           }))}
         />
@@ -217,8 +219,8 @@ export default function DashboardNotes({ history, since: from = '', until = '', 
             </p>
           </>
         )}
-        {top(m.topHelped(day(from), day(until)), history.top_helped, (n) => n.helped)}
-        {top(m.topNoise(day(from), day(until)), history.top_noise, (n) => n.noise, m.noiseMeans)}
+        {top(m.topHelped(day(from), day(until)), history.top_helped, 'helped')}
+        {top(m.topNoise(day(from), day(until)), history.top_noise, 'noise', m.noiseMeans)}
         {elsewhere.length > LISTED ? (
           <details className="dash-changes">
             <summary>{`${m.marks} (${elsewhere.length})`}</summary>

@@ -321,6 +321,13 @@ describe('Dashboard — ajuda e ruído por card (F-0817)', () => {
     localStorage.removeItem('cerne-lang')
   })
 
+  // F-0817 crit. 4: each list wears the colour of its bars in the chart above
+  it('pinta as barras das listas com as cores de ajuda e ruído', () => {
+    draw()
+    expect(chart(`Notas que mais ajudaram, de ${d('2026-04-04')} a ${d('2026-05-01')}`).querySelector('.usage-bar-fill')).toHaveClass('costs-seg-helped')
+    expect(chart(`Notas que mais foram ruído, de ${d('2026-04-04')} a ${d('2026-05-01')}`).querySelector('.usage-bar-fill')).toHaveClass('costs-seg-noise')
+  })
+
   // F-0817 crit. 4, 6, 16
   it('lista as notas para olhar, com o período, e diz o que é ruído', () => {
     draw()
