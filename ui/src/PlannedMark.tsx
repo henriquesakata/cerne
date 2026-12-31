@@ -1,5 +1,5 @@
-import { Fragment, useState } from 'react'
-import type { ActiveWorkItem, CardHandoff, HoldMark } from './api'
+import { Fragment, useEffect, useState } from 'react'
+import type { ActiveWorkItem, CardHandoff, HoldMark, RunningCheck } from './api'
 import { formatInstant } from './datetime'
 import { useT } from './i18n'
 
@@ -21,20 +21,26 @@ import { useT } from './i18n'
 // F-0811: one symbol per card. A mark or a pending handoff turns it into a
 // clock (it replaced B-0140's ring), opened by the same click and read the same
 // way; its text says the mark, the handoff, then who already planned the card.
+//
+// F-0821: while a bug check or a spec read is in progress its symbol takes the
+// corner, a magnifying glass, and its line comes first.
 export default function PlannedMark({
   works,
   mark,
   handoff,
+  running,
   detailed = false,
 }: {
   works: ActiveWorkItem[]
   mark?: HoldMark
   handoff?: CardHandoff
+  running?: RunningCheck[]
   detailed?: boolean
 }) {
   const { t } = useT()
   const [open, setOpen] = useState(false)
   const wait = useWaitLines(mark, handoff)
+  const live = useRunning(running)
   // A work that was handed off is said by the handoff itself.
   const planned = handoff ? works.filter((w) => !w.handoff) : works
   const waiting = planned.every((w) => w.handoff)
@@ -45,8 +51,16 @@ export default function PlannedMark({
       ? t.kanban.plannedQueued
       : t.kanban.plannedMark
   if (!detailed) {
-    const lines = [...wait.mark, ...wait.handoff]
-    const clock = lines.length > 0
+    const lines = [...live.map(t.running), ...wait.mark, ...wait.handoff]
+    const last = live.at(-1) // the one started last gives the shape
+    const boxed = lines.length > 0
+    // What was running is over and the card says nothing else.
+    if (!boxed && planned.length === 0) return null
+    const symbol = last
+      ? `check-mark${last.lost ? ' check-mark-lost' : ''}`
+      : boxed
+        ? `wait-clock${wait.overdue ? ' wait-clock-overdue' : ''}`
+        : 'planned-dot'
     const title = [...lines, ...(planned.length > 0 ? [label, ...planned.map(t.kanban.plannedDetail)] : [])]
     const who = planned.length > 0 && (
       <>
@@ -62,7 +76,7 @@ export default function PlannedMark({
     return (
       <>
         <span
-          className={clock ? `wait-clock${wait.overdue ? ' wait-clock-overdue' : ''}` : 'planned-dot'}
+          className={symbol}
           aria-hidden="true"
           title={title.join('\n')}
           onClick={(e) => {
@@ -71,10 +85,10 @@ export default function PlannedMark({
             setOpen((o) => !o)
           }}
         >
-          {clock && <Clock overdue={wait.overdue} />}
+          {last ? <CheckGlyph lost={last.lost} /> : boxed && <Clock overdue={wait.overdue} />}
         </span>
         <span className={`sr-only planned-tip${open ? ' planned-tip-open' : ''}`}>
-          {clock
+          {boxed
             ? [...lines.map((l) => [l, l] as const), ...(who ? [['planned', who] as const] : [])].map(([key, l]) => (
                 <Fragment key={key}>
                   <span className="wait-line">{l}</span>{' '}
@@ -155,6 +169,64 @@ export function WaitNote({
         )}
       </div>
     </div>
+  )
+}
+
+// RunningNote is the card page's check or read in progress (F-0821): written
+// out, no click, with its symbol.
+export function RunningNote({ running }: { running?: RunningCheck[] }) {
+  const { t } = useT()
+  const live = useRunning(running)
+  const last = live.at(-1)
+  if (!last) return null
+  return (
+    <div className="feature-note feature-running">
+      <span className="wait-glyph">
+        <CheckGlyph lost={last.lost} />
+      </span>
+      <div>
+        {live.map((r) => (
+          <p key={r.kind}>{t.running(r)}</p>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+// With no answer the symbol changes after 1 h and goes after 4 h.
+const LOST_AFTER = 3_600_000
+const GONE_AFTER = 4 * LOST_AFTER
+
+// useRunning is what is still in progress by the reader's clock, which it
+// follows while there is something to follow: no backend change turns it.
+function useRunning(running: RunningCheck[] | undefined) {
+  const [now, setNow] = useState(Date.now)
+  const any = !!running?.length
+  useEffect(() => {
+    if (!any) return
+    setNow(Date.now())
+    const id = setInterval(() => setNow(Date.now()), 30_000)
+    return () => clearInterval(id)
+  }, [any])
+  return (running ?? [])
+    .map((r) => ({ ...r, lost: now - Date.parse(r.at) >= LOST_AFTER, gone: now - Date.parse(r.at) >= GONE_AFTER }))
+    .filter((r) => !r.gone)
+}
+
+// CheckGlyph: a magnifying glass while it runs; with no answer, another shape,
+// a question in a broken ring.
+function CheckGlyph({ lost }: { lost: boolean }) {
+  return lost ? (
+    <svg className="clock lost" viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+      <circle cx="8" cy="8" r="6.6" fill="none" stroke="currentColor" strokeWidth="1.5" strokeDasharray="3 2.2" />
+      <path d="M6.1 6.3a1.9 1.9 0 1 1 2.7 1.8c-.6.3-.8.7-.8 1.3" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+      <circle cx="8" cy="11.6" r="1" fill="currentColor" />
+    </svg>
+  ) : (
+    <svg className="clock glass" viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+      <circle cx="6.8" cy="6.8" r="4.6" fill="none" stroke="currentColor" strokeWidth="1.8" />
+      <path d="m10.4 10.4 3.8 3.8" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
+    </svg>
   )
 }
 

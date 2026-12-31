@@ -13,7 +13,7 @@ import Tag from './Tag'
 import DocAuthors from './DocAuthors'
 import GateBadges from './GateBadges'
 import { HoldBadge, HoldControl, useHold } from './Hold'
-import PlannedMark, { WaitNote } from './PlannedMark'
+import PlannedMark, { RunningNote, WaitNote } from './PlannedMark'
 import { AcceptModeControl, RiskFeedback } from './RiskFeedback'
 import {
   type SpecReview,
@@ -388,6 +388,7 @@ function FeatureView({ id }: { id: string }) {
             <PlannedMark works={detail.active_work ?? []} handoff={detail.pending_handoff} detailed />
           )}
         </p>
+        <RunningNote running={detail.running_checks} />
         <WaitNote mark={detail.hold_mark} handoff={detail.pending_handoff} works={detail.active_work ?? []} />
         {/* What the risk gate measured to accept it (F-0516), in the open. */}
         {f.accepted_via === 'risk' && f.accepted_risk && <p className="feature-note feature-accepted-risk">{t.feature.acceptedRisk(f.accepted_risk)}</p>}

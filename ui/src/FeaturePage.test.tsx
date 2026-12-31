@@ -2766,3 +2766,17 @@ describe('FeaturePage: motivo e data da espera (F-0811)', () => {
     expect(until()).toHaveValue('')
   })
 })
+
+// F-0821 crit. 7: a página do card escreve a conferência sem clique.
+describe('FeaturePage: conferência em andamento (F-0821)', () => {
+  it('escreve o que roda e há quanto tempo, com o símbolo ao lado', async () => {
+    payload = {
+      ...detail('candidate'),
+      running_checks: [{ kind: 'bug_check', at: new Date(Date.now() - 5 * 60_000).toISOString() }],
+    }
+    render(<FeaturePage id="F-0221" />)
+    const text = await screen.findByText('Um agente está conferindo se o bug existe · começou há 5 minutos')
+    const note = text.closest('.feature-running') as HTMLElement
+    expect(note.querySelector('svg.glass')).toBeInTheDocument()
+  })
+})
