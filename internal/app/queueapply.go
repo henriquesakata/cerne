@@ -1,6 +1,8 @@
 package app
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"io/fs"
 	"maps"
@@ -164,6 +166,9 @@ func settle(repoDir string, r queued, refused, err error) error {
 	return nil
 }
 
+// errAlreadyWritten stops a mutation whose request the backend already has.
+var errAlreadyWritten = errors.New("already written")
+
 // apply lands r on the backend in one commit that carries its code,
 // unless the remote branch already has one that does. refused is the backend's
 // rule saying no; err is any other failure. It writes to the clone only: no
@@ -175,16 +180,23 @@ func (rd *round) apply(r queued) (refused, err error) {
 		if err != nil {
 			return err
 		}
-		if found, err := inBackend(repoDir, r); err != nil || found {
-			return err
-		}
 		_, conflicts, _, err := remintLocked(nil, repoDir, base, "", nil, func() (string, error) {
+			// Looked for on every run: a push of this request given up for
+			// lost may land while this one races it.
+			if found, err := inBackend(repoDir, r); err != nil {
+				return "", err
+			} else if found {
+				return "", errAlreadyWritten
+			}
 			msg, err := r.says().mutate(repoDir)
 			if err != nil && !systemError(err) {
 				refused = err
 			}
 			return msg + "\n\n" + requestMark + r.Code, err
 		}, true, ErrIDRaceLost)
+		if errors.Is(err, errAlreadyWritten) {
+			return nil
+		}
 		if err == nil && len(conflicts) > 0 {
 			err = &ConflictError{Conflicts: conflicts}
 		}
@@ -250,7 +262,8 @@ func systemError(err error) bool {
 }
 
 // appendEvent appends ev with the provenance r was born under, not the one of
-// this process.
+// this process. Its id comes from the request: two pushes of one request write
+// the same line, which the merge of the event log keeps once.
 func (r queued) appendEvent(repoDir string, ev domain.Event) error {
 	p := maps.Clone(r.Origin)
 	if p == nil {
@@ -258,5 +271,7 @@ func (r queued) appendEvent(repoDir string, ev domain.Event) error {
 	}
 	maps.Copy(p, ev.Payload)
 	ev.Payload = p
+	sum := sha256.Sum256([]byte(r.Code + " " + ev.EntityID + " " + ev.Type))
+	ev.ID = hex.EncodeToString(sum[:8])
 	return store.AppendStampedEvent(repoDir, ev)
 }
