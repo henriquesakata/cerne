@@ -2218,6 +2218,9 @@ a.badge-mirror:hover, a.badge-mirror:focus-visible { text-decoration: underline;
   border-top: 1px solid var(--border-card);
 }
 
+/* F-0814: the same form under a Backlog row, without the panel's divider. */
+.backlog-card .action-form { margin-top: 0; padding-top: 0; border-top: 0; gap: 0.4rem; }
+
 .action-note { margin: 0; font-size: 0.85rem; }
 
 .action-form label {

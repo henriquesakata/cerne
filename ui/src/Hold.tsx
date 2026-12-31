@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type Ref } from 'react'
 import { putHold, type ApproveImpediment, type HoldFields, type HoldMark, type HoldState } from './api'
 import { useT } from './i18n'
 import { localDay } from './PlannedMark'
@@ -25,7 +25,7 @@ export function useHold(reload: () => void) {
   const [error, setError] = useState<string | null>(null)
   const status = useRef<HTMLDivElement>(null)
 
-  const write = (id: string, on: boolean, fields?: HoldFields) => {
+  const write = (id: string, on: boolean, fields?: HoldFields, saved?: () => void) => {
     if (busy) return
     setBusy(true)
     setDone(null)
@@ -37,6 +37,7 @@ export function useHold(reload: () => void) {
         const say = on ? t.hold.held : res.approved ? t.hold.approved : missing.length > 0 ? t.hold.notApproved : t.hold.released
         setDone({ text: say(id), missing })
         if (res.approved) status.current?.focus()
+        saved?.()
         reload()
       },
       (e: unknown) => {
@@ -46,13 +47,21 @@ export function useHold(reload: () => void) {
     )
   }
 
-  // The Backlog row's button: a task follows its parent there, and is marked on
-  // its own page (HoldControl).
-  const button = (id: string, waiting: HoldState | undefined, className?: string) => {
+  // The Backlog row's button: it releases at once, and asks for the fields
+  // (HoldControl) before it marks. A task follows its parent there, and is
+  // marked on its own page.
+  const button = (id: string, waiting: HoldState | undefined, ref: Ref<HTMLButtonElement>, ask: () => void, className?: string) => {
     if (id.startsWith('T-')) return null
     const label = waiting ? t.hold.release : t.hold.hold
     return (
-      <button type="button" className={className} aria-disabled={busy || undefined} aria-label={`${label} ${id}`} onClick={() => write(id, !waiting)}>
+      <button
+        ref={ref}
+        type="button"
+        className={className}
+        aria-disabled={busy || undefined}
+        aria-label={`${label} ${id}`}
+        onClick={() => (waiting ? write(id, false) : ask())}
+      >
         {label}
       </button>
     )
@@ -85,8 +94,8 @@ export function useHold(reload: () => void) {
   return { button, notice, write, busy }
 }
 
-// HoldControl (F-0811) is the card page's mark: the reason, the optional date
-// and the buttons. The fields are uncontrolled, so a refusal keeps what was
+// HoldControl (F-0811) is the mark's form: the reason, the optional date and
+// the buttons, on the card page and, given close (F-0814), in a Backlog row. The fields are uncontrolled, so a refusal keeps what was
 // typed, and only what differs from the stored value is sent: fixing the reason
 // of an overdue mark does not send its past date again.
 export function HoldControl({
@@ -94,11 +103,15 @@ export function HoldControl({
   waiting,
   mark,
   holding,
+  close,
 }: {
   id: string
   waiting: HoldState | undefined
   mark: HoldMark | undefined
   holding: ReturnType<typeof useHold>
+  // The row's form only marks: it opens on the reason and closes on save, Cancel
+  // or Esc. refocus says whether the focus was still its to give back.
+  close?: (refocus: boolean) => void
 }) {
   const { t } = useT()
   const marked = !!mark || waiting === 'marked'
@@ -140,19 +153,43 @@ export function HoldControl({
     const fields: HoldFields = {}
     if (reason.current!.value !== reason.current!.defaultValue) fields.reason = reason.current!.value
     if (until.current!.value !== until.current!.defaultValue) fields.until = until.current!.value
-    holding.write(id, true, Object.keys(fields).length > 0 ? fields : undefined)
+    const el = form.current!
+    holding.write(
+      id,
+      true,
+      Object.keys(fields).length > 0 ? fields : undefined,
+      close &&
+        (() => {
+          // Cancelled while it was saving: nothing left to close. Focus taken
+          // elsewhere meanwhile stays there.
+          if (el.isConnected) close(document.activeElement === document.body || el.contains(document.activeElement))
+        }),
+    )
   }
-  const mainLabel = marked ? t.wait.save : t.hold.hold
+  const mainLabel = marked && !close ? t.wait.save : t.hold.hold
+  const button = close ? 'backlog-card-refine' : undefined
+  const named = (label: string) => (close ? `${label} ${id}` : undefined)
 
   return (
-    <form ref={form} className="action-form" noValidate onSubmit={submit}>
+    <form
+      ref={form}
+      className="action-form"
+      noValidate
+      onSubmit={submit}
+      onKeyDown={(e) => {
+        if (!close || e.key !== 'Escape') return
+        e.preventDefault()
+        e.stopPropagation()
+        close(true)
+      }}
+    >
       <label>
         {t.wait.reasonField}
-        <textarea ref={reason} rows={2} maxLength={500} defaultValue={mark?.reason ?? ''} />
+        <textarea ref={reason} autoFocus={!!close} aria-label={named(t.wait.reasonField)} rows={2} maxLength={500} defaultValue={mark?.reason ?? ''} />
       </label>
       <label>
         {t.wait.untilField}
-        <input ref={until} type="date" defaultValue={mark?.until ?? ''} />
+        <input ref={until} type="date" aria-label={named(t.wait.untilField)} defaultValue={mark?.until ?? ''} />
       </label>
       {badDate && (
         <p role="alert" className="form-error">
@@ -160,10 +197,15 @@ export function HoldControl({
         </p>
       )}
       <div className="action-buttons">
-        <button type="submit" aria-disabled={holding.busy || undefined} aria-label={`${mainLabel} ${id}`}>
+        <button type="submit" className={button} aria-disabled={holding.busy || undefined} aria-label={`${mainLabel} ${id}`}>
           {mainLabel}
         </button>
-        {(marked || waiting) && (
+        {close && (
+          <button type="button" className={button} aria-label={`${t.common.cancel} ${id}`} onClick={() => close(true)}>
+            {t.common.cancel}
+          </button>
+        )}
+        {!close && (marked || waiting) && (
           <button
             type="button"
             aria-disabled={holding.busy || undefined}

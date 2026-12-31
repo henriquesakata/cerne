@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import '@testing-library/jest-dom/vitest'
 import Backlog from './Backlog'
 import { readChats, writeChats, type Conversation } from './useBacklogChats'
-import type { ChatAnswer, ChatOverride, ChatTitle, CreateOutcome, Feature, HoldOutcome, LLMOptions, StateResponse } from './api'
+import type { ChatAnswer, ChatOverride, ChatTitle, CreateOutcome, Feature, HoldFields, HoldOutcome, LLMOptions, StateResponse } from './api'
 
 const feature = (id: string, extra: Partial<Feature> = {}): Feature => ({
   id,
@@ -38,7 +38,7 @@ const registerChatCandidate = vi.fn<
   ) => Promise<CreateOutcome>
 >()
 const fetchLLMOptions = vi.fn<() => Promise<LLMOptions>>()
-const putHold = vi.fn<(id: string, on: boolean) => Promise<HoldOutcome>>()
+const putHold = vi.fn<(id: string, on: boolean, fields?: HoldFields) => Promise<HoldOutcome>>()
 // F-0310: nenhum teste depende de fetch real para o resumo do título.
 const summarizeChatTitle = vi.fn<() => Promise<ChatTitle>>()
 
@@ -57,7 +57,7 @@ vi.mock('./api', async (importOriginal) => ({
   ) => registerChatCandidate(title, specBody, facets, components, capability, parent, featureId),
   fetchLLMOptions: () => fetchLLMOptions(),
   summarizeChatTitle: () => summarizeChatTitle(),
-  putHold: (id: string, on: boolean) => putHold(id, on),
+  putHold: (...args: [string, boolean, HoldFields?]) => putHold(...args),
 }))
 
 beforeEach(() => {
@@ -810,7 +810,8 @@ describe('Backlog — botão de espera (F-0810)', () => {
     let done: (v: HoldOutcome) => void = () => {}
     putHold.mockReturnValue(new Promise((r) => (done = r)))
     render(<Backlog />)
-    const button = await screen.findByRole('button', { name: 'Pôr em espera F-0001' })
+    fireEvent.click(await screen.findByRole('button', { name: 'Pôr em espera F-0001' }))
+    const button = screen.getByRole('button', { name: 'Pôr em espera F-0001' })
     button.focus()
     fireEvent.click(button)
     fireEvent.click(button)
@@ -818,6 +819,7 @@ describe('Backlog — botão de espera (F-0810)', () => {
     expect(putHold).toHaveBeenCalledWith('F-0001', true)
     expect(button).toHaveAttribute('aria-disabled', 'true')
     expect(button).toHaveFocus()
+    expect(screen.getByRole('button', { name: 'Cancelar F-0001' })).toBeInTheDocument()
     payload = { ...payload, on_hold: { 'F-0001': 'marked' } }
     await act(async () => done({ approved: false }))
     expect(await screen.findByRole('button', { name: 'Liberar F-0001' })).toHaveFocus()
@@ -857,6 +859,7 @@ describe('Backlog — botão de espera (F-0810)', () => {
     putHold.mockRejectedValue(new Error('hold refused: F-0001 is approved'))
     render(<Backlog />)
     fireEvent.click(await screen.findByRole('button', { name: 'Pôr em espera F-0001' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Pôr em espera F-0001' }))
     expect(await screen.findByRole('alert')).toHaveTextContent('hold refused: F-0001 is approved')
   })
 })
@@ -885,5 +888,83 @@ describe('Backlog — relógio (F-0811)', () => {
     expect((await card('F-0002')).querySelector('.wait-clock')).toBeNull()
     expect(within(await card('F-0002')).getByText('Aguarda liberação')).toBeInTheDocument()
     expect((await card('F-0003')).querySelector('.planned-tip')).toHaveTextContent('HO-0061')
+  })
+})
+
+// F-0814: the Backlog asks the reason before it marks.
+describe('Backlog — motivo da espera (F-0814)', () => {
+  const card = (id: string) => within(screen.getByText(id).closest('.backlog-card') as HTMLElement)
+  const openButton = (id: string) => screen.getByRole('button', { name: `Pôr em espera ${id}` })
+  const reason = (id: string) => screen.getByRole('textbox', { name: `Motivo da espera ${id}` })
+  const until = (id: string) => screen.getByLabelText(`Data alvo (opcional) ${id}`)
+  const cancel = (id: string) => screen.getByRole('button', { name: `Cancelar ${id}` })
+  const open = async (...ids: string[]) => {
+    render(<Backlog />)
+    await screen.findByText(ids[0])
+    for (const id of ids) fireEvent.click(openButton(id))
+  }
+
+  it('F-0814 crit. 1: abre os campos só naquele card, com o foco no motivo e sem gravar', async () => {
+    payload = state([feature('F-0001'), feature('F-0002')])
+    await open('F-0001')
+    expect(reason('F-0001')).toHaveFocus()
+    expect(until('F-0001')).toHaveAttribute('type', 'date')
+    expect(card('F-0001').getAllByRole('button', { name: 'Pôr em espera F-0001' })).toHaveLength(1)
+    expect(cancel('F-0001')).toBeInTheDocument()
+    expect(card('F-0002').queryByRole('textbox')).toBeNull()
+    expect(putHold).not.toHaveBeenCalled()
+  })
+
+  it('F-0814 crit. 1: vários cards abertos, cada um com o seu texto', async () => {
+    payload = state([feature('F-0001'), feature('F-0002')])
+    putHold.mockResolvedValue({ approved: false })
+    await open('F-0001', 'F-0002')
+    fireEvent.change(reason('F-0001'), { target: { value: 'um' } })
+    fireEvent.change(reason('F-0002'), { target: { value: 'dois' } })
+    fireEvent.change(until('F-0002'), { target: { value: '2999-01-01' } })
+    await act(async () => void fireEvent.click(openButton('F-0002')))
+    expect(putHold).toHaveBeenCalledWith('F-0002', true, { reason: 'dois', until: '2999-01-01' })
+    expect(reason('F-0001')).toHaveValue('um')
+    expect(card('F-0002').queryByRole('textbox')).toBeNull()
+  })
+
+  it('F-0814 crit. 1: gravar fecha os campos e deixa o foco em "Liberar"', async () => {
+    payload = state([feature('F-0001')])
+    putHold.mockImplementation(async () => {
+      payload = { ...payload, on_hold: { 'F-0001': 'marked' } }
+      return { approved: false }
+    })
+    await open('F-0001')
+    fireEvent.click(openButton('F-0001'))
+    expect(await screen.findByRole('button', { name: 'Liberar F-0001' })).toHaveFocus()
+    expect(screen.queryByRole('textbox', { name: /Motivo/ })).toBeNull()
+    expect(screen.getByRole('status')).toHaveTextContent('F-0001 está em espera.')
+  })
+
+  it.each([
+    ['Cancelar', () => fireEvent.click(cancel('F-0001'))],
+    ['Esc', () => fireEvent.keyDown(reason('F-0001'), { key: 'Escape' })],
+  ])('F-0814 crit. 1: %s fecha sem gravar e devolve o foco ao botão', async (_, leave) => {
+    payload = state([feature('F-0001')])
+    await open('F-0001')
+    fireEvent.change(reason('F-0001'), { target: { value: 'rascunho' } })
+    const outside = vi.fn()
+    window.addEventListener('keydown', outside)
+    leave()
+    window.removeEventListener('keydown', outside)
+    expect(outside).not.toHaveBeenCalled()
+    expect(screen.queryByRole('textbox', { name: /Motivo/ })).toBeNull()
+    expect(openButton('F-0001')).toHaveFocus()
+    expect(putHold).not.toHaveBeenCalled()
+  })
+
+  it('F-0814 crit. 2: gravar com os campos vazios marca, e "Liberar" age no primeiro clique', async () => {
+    payload = { ...state([feature('F-0001'), feature('F-0002')]), on_hold: { 'F-0002': 'marked' } }
+    putHold.mockResolvedValue({ approved: false })
+    await open('F-0001')
+    await act(async () => void fireEvent.click(openButton('F-0001')))
+    expect(putHold.mock.calls).toEqual([['F-0001', true]])
+    await act(async () => void fireEvent.click(screen.getByRole('button', { name: 'Liberar F-0002' })))
+    expect(putHold).toHaveBeenLastCalledWith('F-0002', false)
   })
 })
