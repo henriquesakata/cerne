@@ -162,9 +162,6 @@ func checkAboutPlace(components, when []string) error {
 }
 
 // checkNewNoteWhen are the refusals of the conditions of a new note.
-func checkNewNoteWhen(components, when []string) error {
-	if err := checkAlways(nil, when); err != nil {
-		return err
-	}
-	return checkAboutPlace(components, when)
+func checkNewNoteWhen(repoDir string, components, when []string) error {
+	return errors.Join(checkAlways(nil, when), checkAboutPlace(components, when), checkNewSubject(repoDir, nil, when))
 }

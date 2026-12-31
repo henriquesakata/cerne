@@ -115,7 +115,7 @@ func createNoteLocked(repoDir string, in noteInput) (store.Note, error) {
 	if err != nil {
 		return store.Note{}, err
 	}
-	if err := checkNewNoteWhen(normComponents, normWhen); err != nil {
+	if err := checkNewNoteWhen(repoDir, normComponents, normWhen); err != nil {
 		return store.Note{}, err
 	}
 	if gist != "" {
@@ -724,7 +724,7 @@ func SetNoteWhen(repoDir, projDir, id string, when []string) (store.Note, error)
 		if slices.Equal(n.When, norm) {
 			return "", nil // unchanged: writes nothing, surfaces as ErrNothingToCommit
 		}
-		if err := errors.Join(checkAlways(n.When, norm), checkAboutPlace(n.Components, norm)); err != nil {
+		if err := errors.Join(checkAlways(n.When, norm), checkAboutPlace(n.Components, norm), checkNewSubject(repoDir, n.When, norm)); err != nil {
 			return "", err
 		}
 		n.When = norm
