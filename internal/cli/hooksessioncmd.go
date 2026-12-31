@@ -417,24 +417,26 @@ func runHookSessionContext(cmd *cobra.Command, format string) {
 		defer fireSessionRefresh(cfg.ProjectID, projDir) // F-0575: after every read of the clone above
 	}
 
-	enc := json.NewEncoder(cmd.OutOrStdout())
-	var payload any
-	if format == "cursor" {
-		payload = cursorContext{AdditionalContext: text}
-	} else if format == "copilot" {
-		payload = copilotContext{AdditionalContext: text}
-	} else {
-		var sc sessionContext
-		sc.HookSpecificOutput.HookEventName = "SessionStart"
-		sc.HookSpecificOutput.AdditionalContext = text
-		payload = sc
-	}
 	settle()
-	if err := enc.Encode(payload); err != nil {
+	if err := json.NewEncoder(cmd.OutOrStdout()).Encode(sessionEnvelope(format, text)); err != nil {
 		fmt.Fprintln(cmd.ErrOrStderr(), err)
 		return
 	}
 	recordHook(dir, in, format, app.HookRecord{Hook: app.HookSessionStart, Event: "SessionStart", Bytes: len(text), Parts: &parts})
+}
+
+// sessionEnvelope is text in the JSON the agent of format reads.
+func sessionEnvelope(format, text string) any {
+	switch format {
+	case "cursor":
+		return cursorContext{AdditionalContext: text}
+	case "copilot":
+		return copilotContext{AdditionalContext: text}
+	}
+	var sc sessionContext
+	sc.HookSpecificOutput.HookEventName = "SessionStart"
+	sc.HookSpecificOutput.AdditionalContext = text
+	return sc
 }
 
 // sessionStartText is the session start of the agents that run `hook

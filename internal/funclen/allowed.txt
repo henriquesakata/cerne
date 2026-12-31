@@ -126,7 +126,6 @@ internal/cli/hookgatecmd.go - runHookBindWork 199
 internal/cli/hookgatecmd.go - runHookWorkGate 115
 internal/cli/hookpromptnotescmd.go - promptNotesBlock 73
 internal/cli/hookprovenancecmd.go - orphanPushMessage 61
-internal/cli/hooksessioncmd.go - runHookSessionContext 69
 internal/cli/hookstopcmd.go - runHookStopCheck 113
 internal/cli/hooktoolnotescmd.go - runHookToolNotes 137
 internal/cli/importcmd.go - runImport 154
