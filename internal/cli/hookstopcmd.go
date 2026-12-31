@@ -417,8 +417,65 @@ func incompleteCards(repoDir, projDir string, ids []string) ([]string, error) {
 	return lines, nil
 }
 
+// owedChecks lists, for each of ids that is a candidate bug whose next step is
+// an agent's independent check, the step cerne next gives (B-0198), with the
+// key that rations it: a later vote or completion is another debt.
+func owedChecks(repoDir, projDir string, ids []string) (lines, keys []string, err error) {
+	for _, id := range ids {
+		f, err := store.LoadFeature(repoDir, id)
+		if err != nil {
+			return nil, nil, err
+		}
+		route, _, err := app.RouteBug(repoDir, projDir, f)
+		if err != nil {
+			return nil, nil, err
+		}
+		if route != app.BugRouteCheck && route != app.BugRouteComplete && route != app.BugRouteSecondVote {
+			continue
+		}
+		st, err := app.NextStep(repoDir, projDir, id)
+		if err != nil {
+			return nil, nil, err
+		}
+		if st.Actor != app.ActorAgent {
+			continue // an open question is a person's first
+		}
+		line := id + " — next: " + st.Step
+		if st.Command != "" {
+			line += " (run: " + st.Command + ")"
+		}
+		lines, keys = append(lines, line), append(keys, fmt.Sprintf("%s=%d", id, route))
+	}
+	return lines, keys, nil
+}
+
+// bornOwed is what the cards ids of one project still owe the session that
+// opened them: the reminder's paragraphs and the key that rations them.
+func bornOwed(repoDir, projDir string, ids []string) (parts, keys []string, err error) {
+	lines, err := incompleteCards(repoDir, projDir, ids)
+	if err != nil {
+		return nil, nil, err
+	}
+	checks, checkKeys, err := owedChecks(repoDir, projDir, ids)
+	if err != nil {
+		return nil, nil, err
+	}
+	for _, l := range lines {
+		id, _, _ := strings.Cut(l, " ")
+		keys = append(keys, id)
+	}
+	if len(lines) > 0 {
+		parts = append(parts, fmt.Sprintf("cerne: this session created %d card(s) that are not complete: %s. A card is registered complete in the same act — write each spec (cerne feature spec <id> --file spec.md, or fill .docs/ and cerne push, after 'cerne pull' if the spec is not there), tag it (cerne feature retag), link its capability (cerne feature capability), and run 'cerne feature approve <id> --check' until only open clarifications remain. Do not end the turn with seed specs; if a card is meant to wait for a human, say so in your reply.", len(lines), strings.Join(lines, ", ")))
+	}
+	if len(checks) > 0 {
+		parts = append(parts, fmt.Sprintf("cerne: %d bug(s) this session registered still wait for the independent check, which is yours to start:\n%s\nDo not end the turn without it; if you cannot start another agent, say so to the person in your reply.", len(checks), strings.Join(checks, "\n")))
+	}
+	return parts, append(keys, checkKeys...), nil
+}
+
 // stopBornIncomplete (F-0634) names the cards this session opened that are
-// still not ready for approve, so a batch of seed specs is not left behind.
+// still not ready for approve, so a batch of seed specs is not left behind, and
+// the bugs among them that still wait for their check (B-0198).
 // It reads only the marks ledger and the clone — no transcript — so it holds
 // in every harness.
 func stopBornIncomplete(cacheDir, repoDir, projDir string, in hookInput) (string, func()) {
@@ -436,23 +493,15 @@ func stopBornIncomplete(cacheDir, repoDir, projDir string, in hookInput) (string
 		}
 	}
 	slices.Sort(ids)
-	lines, err := incompleteCards(repoDir, projDir, ids)
-	if err != nil || len(lines) == 0 {
+	parts, keys, err := bornOwed(repoDir, projDir, ids)
+	if err != nil || len(parts) == 0 {
 		return "", nil
 	}
-	// Rationed (F-0634): the same set of cards reminds once.
-	due := make([]string, len(lines))
-	for i, l := range lines {
-		due[i], _, _ = strings.Cut(l, " ")
-	}
-	key := strings.Join(due, " ")
+	// Rationed (F-0634): the same debt reminds once.
+	key := strings.Join(keys, " ")
 	marker := filepath.Join(cacheDir, stopBornSubdir, in.SessionID)
 	if prev, err := os.ReadFile(marker); err == nil && strings.TrimSpace(string(prev)) == key {
 		return "", nil
 	}
-	return fmt.Sprintf("cerne: this session created %d card(s) that are not complete: %s. A card is registered complete in the same act — write each spec (cerne feature spec <id> --file spec.md, or fill .docs/ and cerne push, after 'cerne pull' if the spec is not there), tag it (cerne feature retag), link its capability (cerne feature capability), and run 'cerne feature approve <id> --check' until only open clarifications remain. Do not end the turn with seed specs; if a card is meant to wait for a human, say so in your reply.", len(lines), strings.Join(lines, ", ")), func() {
-		if err := os.MkdirAll(filepath.Dir(marker), 0o755); err == nil {
-			_ = os.WriteFile(marker, []byte(key+"\n"), 0o644)
-		}
-	}
+	return strings.Join(parts, "\n\n"), writeMarker(marker, key)
 }
