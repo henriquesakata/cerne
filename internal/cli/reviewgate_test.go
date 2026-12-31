@@ -220,6 +220,37 @@ func TestAgentApproveTaskAndBugUnderReview(t *testing.T) {
 	}
 }
 
+// F-0810 crit. 4: a task is the agent's to approve only as a candidate left
+// behind. A changed spec, or an approval with no recorded text, is not renewed
+// with no review on any card.
+func TestAgentRenewsNothingUnreviewed(t *testing.T) {
+	projDir, _, repoDir := setupProject(t)
+	parent := humanCard(t, projDir, "feature", "Parent of a task", reviewedSpecBody)
+	mustExec(t, projDir, "feature", "approve", parent)
+	task := humanCard(t, projDir, "task", "Task of the parent", reviewedSpecBody, "--parent", parent)
+	if stateOf(t, repoDir, task) != domain.StateApproved {
+		t.Fatal("the task was not born approved")
+	}
+	refused := func(id, when string) {
+		t.Helper()
+		t.Setenv("CERNE_ACTOR", "agent")
+		if _, err := execCerne(t, "feature", "approve", id, "--force", "--dir", projDir); !errors.Is(err, app.ErrHumanGate) {
+			t.Errorf("%s, %s: %v", id, when, err)
+		}
+		t.Setenv("CERNE_ACTOR", "human")
+	}
+	if err := os.Remove(store.ApprovedSpecPath(repoDir, parent)); err != nil {
+		t.Fatal(err)
+	}
+	commitBackend(t, repoDir)
+	refused(parent, "no recorded text")
+	refused(task, "no recorded text")
+	mustExec(t, projDir, "feature", "approve", task) // a person records it
+	writeDoc(t, repoDir, task, "spec.md", "---\ncerne_id: "+task+"\n---\n\n"+reviewedSpecBody+"\nApaga os backups.\n")
+	commitBackend(t, repoDir)
+	refused(task, "changed spec")
+}
+
 func onSetting(id, v string) func(t *testing.T, projDir, repoDir, card string) {
 	return func(t *testing.T, projDir, _, _ string) { setSetting(t, projDir, id, v) }
 }
@@ -282,6 +313,29 @@ func TestPromoteIdeaHoldAndOnBehalf(t *testing.T) {
 	show := execCerneOKOut(t, "show", f.ID, "--dir", projDir)
 	if !strings.Contains(show, "asked: promote it, for later") || !strings.Contains(show, "on hold") {
 		t.Errorf("show:\n%s", show)
+	}
+}
+
+// F-0810 crit. 6: a held idea of an issue holds the sync of its card too.
+func TestPromoteLinkedIdeaOnHold(t *testing.T) {
+	projDir, _, repoDir := setupProject(t)
+	out := execCerneOKOut(t, "idea", "new", "Export the report", "--facet", "code", "--component", "store", "--dir", projDir)
+	idea := regexp.MustCompile(`I-\d{4}`).FindString(out)
+	err := app.MutateAndSnapshot(repoDir, projDir, func() (string, error) {
+		i, err := store.LoadIdea(repoDir, idea)
+		if err != nil {
+			return "", err
+		}
+		i.Mirror = &store.MirrorRef{Tracker: "jira", Kind: "jira", ID: "AB-1", URL: "https://x/AB-1"}
+		return "test: link", store.SaveIdea(repoDir, i)
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	out = execCerneOKOut(t, "idea", "promote", idea, "--hold", "--dir", projDir)
+	f := loadCard(t, repoDir, newCardID.FindString(strings.SplitN(out, "->", 2)[1]))
+	if f.Mirror == nil || !f.ApprovalHeld {
+		t.Fatalf("the sync is not held: %+v", f)
 	}
 }
 
@@ -435,6 +489,11 @@ func TestRevertHoldsAndAmendRenews(t *testing.T) {
 	if s := nextOf(t, projDir, id); s.Actor != app.ActorAgent || !strings.Contains(s.Step, "no spec review round on the current text") {
 		t.Fatalf("next on the stale card = %+v", s)
 	}
+	mustExec(t, projDir, "feature", "retag", id, "--facet", "", "--component", "")
+	if s := nextOf(t, projDir, id); s.Actor != app.ActorAgent || !strings.Contains(s.Step, "untagged") {
+		t.Fatalf("next on the stale card with an impediment = %+v", s)
+	}
+	mustExec(t, projDir, "feature", "retag", id, "--facet", "code", "--component", "store")
 	first := loadCard(t, repoDir, id).ApprovedReview
 	round(t, projDir, id, "approve")
 	if f := loadCard(t, repoDir, id); f.ApprovedReview == first {

@@ -88,7 +88,7 @@ func specChangedFindings(repoDir string, features []store.Feature) []Finding {
 			Rule:   RuleSpecChangedAfterApproval,
 			Entity: f.ID,
 			File:   "content/features/" + f.ID + "/spec.md",
-			Detail: fmt.Sprintf("spec changed since its approval (%s) — start is blocked until it is approved again it with 'cerne feature approve %s', or 'cerne feature revert %s' sends it back to the Backlog", f.Title, f.ID, f.ID),
+			Detail: fmt.Sprintf("spec changed since its approval (%s) — start is blocked until 'cerne feature approve %s' approves it again ('cerne next %s' says who does it), or 'cerne feature revert %s' sends it back to the Backlog", f.Title, f.ID, f.ID, f.ID),
 		})
 	}
 	return out

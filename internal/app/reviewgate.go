@@ -237,11 +237,14 @@ func ReviewDecides(projDir, id string) bool {
 }
 
 // checkAgentApproval is what an agent's approve of f owes (F-0810): the
-// conditions of the review, or at least no hold. Under tracker the only
-// approve that reaches here is the person's move on the issue.
+// conditions of the review, or at least no hold. Recording the text of an
+// approval that has none is an approval of that text, so it owes them too.
+// Under tracker the only approve that reaches here is the person's move on the
+// issue.
 func checkAgentApproval(repoDir, projDir string, f store.Feature) error {
 	gate := projectGates(projDir).ApproveGate()
-	if gate == project.GateTracker || !awaitsApproval(repoDir, f) {
+	unrecorded := gate == project.GateReview && ApprovalBaselineMissing(repoDir, f)
+	if gate == project.GateTracker || !awaitsApproval(repoDir, f) && !unrecorded {
 		return nil
 	}
 	var missing []string
@@ -272,8 +275,12 @@ func checkAgentApproval(repoDir, projDir string, f store.Feature) error {
 }
 
 // taskMissing is what keeps an agent from approving a task left behind: it is
-// approved only under a parent already approved, with no impediment.
+// approved only as a candidate, under a parent already approved, with no
+// impediment. No round covers a task, so renewing its approval is a person's.
 func taskMissing(repoDir, projDir string, f store.Feature) ([]string, error) {
+	if f.State != domain.StateCandidate {
+		return []string{"it was approved with another text, or with none recorded: a person approves the one it has now"}, nil
+	}
 	p, err := store.LoadFeature(repoDir, f.Parent)
 	if f.Parent == "" || errors.Is(err, store.ErrNotFound) {
 		return []string{"it has no parent: a person approves it"}, nil

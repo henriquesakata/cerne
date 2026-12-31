@@ -824,7 +824,7 @@ func propagateStartToAncestors(repoDir, childID string) (started []string, stale
 		}
 		if stale, _, _ := lint.SpecChangedAfterApproval(repoDir, parent); stale {
 			// The start gate refuses a stale approval (F-0318): so does this, out loud.
-			return started, fmt.Sprintf("epic %s was not started along with %s: spec changed since approval — a human re-approves it with 'cerne feature approve %s'", parent.ID, childID, parent.ID), nil
+			return started, fmt.Sprintf("epic %s was not started along with %s: spec changed since approval — approve it again with 'cerne feature approve %s'", parent.ID, childID, parent.ID), nil
 		}
 		newState, err := domain.Transition(parent.State, domain.ActionStart)
 		if err != nil {
@@ -1009,7 +1009,7 @@ func gateDocFilename(gateErr error) string {
 // both call it.
 func CheckStartNotStale(repoDir string, f store.Feature) error {
 	if stale, _, _ := lint.SpecChangedAfterApproval(repoDir, f); stale {
-		return fmt.Errorf("%w: %s — a human re-approves it with 'cerne feature approve %s' (or 'cerne feature revert %s' sends it back to the Backlog)", ErrApprovalStale, f.ID, f.ID, f.ID)
+		return fmt.Errorf("%w: %s — 'cerne feature approve %s' approves it again and 'cerne next %s' says who does it (or 'cerne feature revert %s' sends it back to the Backlog)", ErrApprovalStale, f.ID, f.ID, f.ID, f.ID)
 	}
 	return nil
 }

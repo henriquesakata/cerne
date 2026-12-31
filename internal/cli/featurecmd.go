@@ -149,8 +149,8 @@ func newFeatureSpecCmd(dir *string) *cobra.Command {
 		Long: "Replaces the whole spec.md of a candidate or an approved feature — the same gated write the Backlog " +
 			"chat performs on confirmation (F-0256), now reachable from the CLI so an agent can update a feature it did " +
 			"not just create. Touches the document only: no state transition, no retitle. On an approved feature a spec " +
-			"that differs from the approved one stales the approval: 'cerne feature start' is refused until a human " +
-			"re-approves (F-0318). Past approval it is refused.\n" +
+			"that differs from the approved one stales the approval: 'cerne feature start' is refused until it is " +
+			"approved again (F-0318). Past approval it is refused.\n" +
 			"A draft that would erase what someone else wrote after the version it started from (--base, else the " +
 			"cerne_base line 'cerne show <id> --doc spec' put in it) is refused, showing those lines: bring them into " +
 			"the draft, or name the current version with --base to replace them.\n" +
@@ -224,7 +224,7 @@ func newFeatureAmendCmd(dir *string) *cobra.Command {
 			"  --doc spec | --doc plan: the spec or plan of an APPROVED or IN-DEVELOPMENT feature (F-0338). Write the " +
 			"amendment into the criterion or task it changes — a body with an appended amendment section is refused. " +
 			"The replaced text stays readable as a revision ('cerne show <id> --doc <doc> --rev N'); amending an " +
-			"approved spec stales the approval until a human re-approves; in development the amend takes effect at once, " +
+			"approved spec stales the approval until it is approved again; in development the amend takes effect at once, " +
 			"with no re-approval. The spec/plan amend is refused when another session or actor has active work on the " +
 			"card or on a live child: it lists who is on it, what the amend causes in that state and what was written " +
 			"against the current text — confirm with them, then --force to amend anyway (recorded as guard: forced). " +

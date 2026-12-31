@@ -55,7 +55,7 @@ func newFeatureWaitCmd(dir *string) *cobra.Command {
 			"Without it the move still reaches you: a human's approve, accept, reject, revert or supersede leaves that line as a card notice " +
 			"the card's sessions see once, at their next turn or tool call (F-0504). A state at or past " +
 			"--for on the forward path counts as reached; an approved feature whose approval went stale (its spec changed) " +
-			"is not approved until it is approved again it. Exit 2: the state became unreachable (e.g. rejected while waiting " +
+			"is not approved until it is approved again. Exit 2: the state became unreachable (e.g. rejected while waiting " +
 			"for approved). Exit 3: --timeout ran out (--timeout 0 checks once). It refreshes the backend clone every " +
 			"--interval (fetch + fast-forward, no pull: .docs/ and docs.lock are never written) and backs off on network " +
 			"errors. Run it in the background after " +
