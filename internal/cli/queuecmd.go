@@ -258,7 +258,7 @@ func printHeldWrites(out io.Writer, held []app.QueuedRequest) bool {
 			fmt.Fprintf(out, "  %s  set aside, %s: %s\n    write it: cerne queue retry %s · or discard it: cerne queue drop %s\n", r.Code, r.What, r.Aside, r.Code, r.Code)
 			continue
 		}
-		fmt.Fprintf(out, "  %s  waiting since %s, %s\n    the next cerne call tries it again · or discard it: cerne queue drop %s\n", r.Code, r.At.Local().Format("2006-01-02 15:04"), r.What, r.Code)
+		fmt.Fprintf(out, "  %s  waiting since %s, %s\n    the next cerne call tries it again\n", r.Code, r.At.Local().Format("2006-01-02 15:04"), r.What)
 	}
 	fmt.Fprintln(out)
 	return true

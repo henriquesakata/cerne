@@ -36,14 +36,12 @@ func drainQueue(repoDir string) error {
 }
 
 // heldWrite is the refusal of a write the queue, that failed with err, holds.
+// It advises no drop: what failed is mostly the network or the clone, and then
+// the requests only wait.
 func heldWrite(repoDir string, err error) error {
 	n, _ := waiting(repoDir)
-	var held *heldError
-	if errors.As(err, &held) {
-		return fmt.Errorf("%w ('cerne queue' lists them; 'cerne queue drop %s' discards the one that holds them; %d queued): %w",
-			errQueueWaiting, held.code, n, err)
-	}
-	return fmt.Errorf("%w ('cerne queue' lists them; %d queued): %w", errQueueWaiting, n, err)
+	return fmt.Errorf("%w; run the same command again once the cause at the end is fixed, such as the network being back ('cerne queue' lists them; %d queued): %w",
+		errQueueWaiting, n, err)
 }
 
 // heldError is the failure of the request that holds the queue.

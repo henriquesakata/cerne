@@ -307,6 +307,16 @@ func TestNextListsHeldWrites(t *testing.T) {
 	}
 }
 
+// F-0806 crit. 11: a request that only waits, the network being down, is never
+// advised to be discarded.
+func TestNextDoesNotAdviseDroppingAWaitingWrite(t *testing.T) {
+	out := &bytes.Buffer{}
+	printHeldWrites(out, []app.QueuedRequest{{Code: "q-old", What: "work log on W-0001", Kind: "worklog", At: time.Now().Add(-time.Hour)}})
+	if !strings.Contains(out.String(), "q-old") || strings.Contains(out.String(), "drop") {
+		t.Fatalf("out = %q", out)
+	}
+}
+
 // F-0806 crit. 12: show marks a waiting entry as queued, and the end of the
 // turn does not ask for what waits; a set aside one is asked again.
 func TestQueuedEntryCountsAsWritten(t *testing.T) {

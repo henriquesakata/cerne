@@ -294,7 +294,8 @@ func TestHoldQueueKeepsWhatImportWrites(t *testing.T) {
 
 // F-0806 crit. 10, 11: a request held by a failure that will not pass has a way
 // out: the refusal of the held write names it, and it can be dropped while no
-// one is applying it.
+// one is applying it. The refusal does not advise the drop: the failure may be
+// the network's, and then the request holds nothing.
 func TestDropARequestThatHoldsTheQueue(t *testing.T) {
 	repoDir, projDir, origin := queueWork(t)
 	mustEnqueueLog(t, repoDir, projDir, "stuck")
@@ -305,10 +306,13 @@ func TestDropARequestThatHoldsTheQueue(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, err := AppendWorkLog(repoDir, projDir, "W-0001", "", "spot", 0, logNow)
-	for _, want := range []string{r.Code, "work log on W-0001", "'cerne queue'", "'cerne queue drop " + r.Code + "'"} {
+	for _, want := range []string{r.Code, "work log on W-0001", "'cerne queue'", "run the same command again"} {
 		if err == nil || !strings.Contains(err.Error(), want) {
 			t.Fatalf("err = %v, want it to hold %q", err, want)
 		}
+	}
+	if strings.Contains(err.Error(), "drop") {
+		t.Fatalf("err = %v, advises discarding", err)
 	}
 	lock, lerr := queueLock(repoDir, queueApplyLock)
 	if lerr != nil {
