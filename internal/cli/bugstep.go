@@ -53,9 +53,10 @@ func printBugCheckNext(w io.Writer, ctx projCtx, id string) bool {
 }
 
 // checkImpedimentsEnd closes an approve --check that lists impediments: on a
-// voted bug its step still comes last, ahead of completing the report (F-0802).
+// bug the check decides its step still comes last, with the check that follows
+// (B-0198) or, voted, ahead of completing the report (F-0802).
 func checkImpedimentsEnd(w io.Writer, ctx projCtx, id string, n, hard int) error {
-	if st, err := cardNextStep(ctx, id); err == nil && st.VoteRun != "" {
+	if st, err := cardNextStep(ctx, id); err == nil && st.BugApproval {
 		printBugCheckNext(w, ctx, id)
 	} else {
 		printReviewNext(w, ctx, id, "Next: ", "run: ")

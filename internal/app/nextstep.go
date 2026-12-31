@@ -383,10 +383,11 @@ func candidateStep(repoDir, projDir string, f store.Feature, s Step, edit func(m
 		case im.Code == ImpedimentOpenClarification:
 			open = append(open, im.Message)
 		case im.Hard:
-			return edit(im.Code+": "+im.Message, "spec.md")
+			st, err := edit(im.Code+": "+im.Message, "spec.md")
+			return thenCheck(st, id, route), err
 		default:
 			s.Step = im.Code + ": " + im.Message + " (yours to fix)"
-			return s, nil
+			return thenCheck(s, id, route), nil
 		}
 	}
 	why = "the spec is ready"

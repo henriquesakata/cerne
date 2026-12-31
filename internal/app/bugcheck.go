@@ -324,6 +324,16 @@ func bugStep(repoDir, projDir string, f store.Feature, why string, open bool, ap
 	return s, nil
 }
 
+// thenCheck ends a step that names an impediment with the check that comes
+// after it, on a bug the check decides (B-0198).
+func thenCheck(s Step, id string, route BugRoute) Step {
+	if route == BugRouteCheck || route == BugRouteComplete {
+		s.BugApproval = true
+		s.Step += "; after that an independent check decides it (" + checkGuide + "), recorded with '" + verifyTemplate(id) + "'"
+	}
+	return s
+}
+
 // CheckApproveGate is the human gate of a typed approve. A candidate bug the
 // check decides is not an agent's to approve, whatever gates.approve says.
 func CheckApproveGate(repoDir, projDir, id string) error {
