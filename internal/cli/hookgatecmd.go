@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -18,6 +19,7 @@ import (
 	"github.com/henriquesakata/cerne/internal/cost"
 	"github.com/henriquesakata/cerne/internal/domain"
 	"github.com/henriquesakata/cerne/internal/project"
+	"github.com/henriquesakata/cerne/internal/server"
 	"github.com/henriquesakata/cerne/internal/store"
 )
 
@@ -427,7 +429,6 @@ var (
 	cerneCardNewRe = regexp.MustCompile(`^(?:(?:do|then|else|[{(])\s*)?` + strings.TrimPrefix(cerneRunPrefix, "^") + `(?:feature|task|bug|epic)\s+new\b`)
 	cerneAnyRe     = regexp.MustCompile(cerneRunPrefix + `\w`) // any cerne verb (F-0513)
 	helpFlagRe     = regexp.MustCompile(`(^|\s)(-h|--help)(\s|$)`)
-	earlierTurnsRe = regexp.MustCompile(`\s--earlier-turns(=true)?(\s|$)`)
 	// heredocRe is a heredoc operator and its delimiter (<<EOF, <<-'EOF'),
 	// never a here-string (<<<).
 	heredocRe = regexp.MustCompile(`(?:^|[^<])<<-?[ \t]*['"]?(\w+)['"]?`)
@@ -917,10 +918,32 @@ func earlierTurns(cacheDir string, in hookInput, command string, notes *[]string
 }
 
 // asksEarlierTurns reports whether the line's `work start` carries
-// --earlier-turns (B-0191): in the command itself, a continued line included,
-// never in its quoted title.
+// --earlier-turns (B-0191), read as the shell splits it: a quoted flag counts,
+// a title or a comment that cites it does not.
+// ponytail: the segment comes from hideText, which does not know escaped quotes;
+// a title with them and a separator fails closed.
 func asksEarlierTurns(command string) bool {
-	return earlierTurnsRe.MatchString(cerneRun(strings.ReplaceAll(command, "\\\n", " "), cerneStartRe))
+	command = strings.ReplaceAll(command, "\\\n", " ") // a continued line
+	segs := segments(command)
+	i := runIndex(segs, cerneStartRe)
+	if i < 0 {
+		return false
+	}
+	argv, _, err := server.ShellSplit(command[segs[i].start:][:len(segs[i].hidden)])
+	if err != nil {
+		return false
+	}
+	asked := false
+	for _, word := range argv {
+		word, _, _ = strings.Cut(word, ">") // a redirection glued to it
+		if name, value, has := strings.Cut(word, "="); name == "--earlier-turns" {
+			if !has {
+				value = "true"
+			}
+			asked, _ = strconv.ParseBool(value) // what cobra takes; the last one wins
+		}
+	}
+	return asked
 }
 
 func newHookWorkGateCmd() *cobra.Command {

@@ -27,6 +27,14 @@ func TestEarlierTurnsBind(t *testing.T) { // B-0191
 		{"quoted", "", `cerne work start "Explain the --earlier-turns flag"`, false},
 		{"sub", "a0dev", `cerne work start "Register the earlier task" --earlier-turns`, false},
 		{"off", "", `cerne work start "Register the earlier task" --earlier-turns=false`, false},
+		{"one", "", `cerne work start "Register the earlier task" --earlier-turns=1`, true},
+		{"upper", "", `cerne work start "Register the earlier task" --earlier-turns=TRUE`, true},
+		{"quotedflag", "", `cerne work start "Register the earlier task" "--earlier-turns"`, true},
+		{"redirected", "", `cerne work start "Register the earlier task" --earlier-turns>out.txt`, true},
+		{"chained", "", `cd . && cerne work start "Register the earlier task" --earlier-turns 2>&1 | tail -3`, true},
+		{"zero", "", `cerne work start "Register the earlier task" --earlier-turns=0`, false},
+		{"escaped", "", `cerne work start "Explain \" --earlier-turns \" here"`, false},
+		{"comment", "", `cerne work start "Register the earlier task" # --earlier-turns`, false},
 	} {
 		stdin := hookJSON(t, c.sess, projDir, "Bash", map[string]any{"command": c.command}, map[string]any{"stdout": stdout})
 		if c.agent != "" {
