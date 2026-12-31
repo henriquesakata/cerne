@@ -33,6 +33,10 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
   naming the project and the folder to run its commands from. A step that names
   an impediment on such a bug also says the check comes after it. All under
   `hooks.card_birth_reminder`.
+- **In an Orca session, the agent waits for you at an approval or a merge.** It was told that
+  nobody attends the session and stopped; now it leaves `cerne feature wait` running and picks
+  up when you act. A `claude -p` opened inside Orca still stops.
+  ([#714](https://github.com/henriquesakata/cerne/pull/714))
 
 ## [0.26.0] - 2026-12-31
 
