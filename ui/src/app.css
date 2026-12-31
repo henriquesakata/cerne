@@ -2783,6 +2783,16 @@ details.backlinks-section > summary .backlinks-title { margin: 0; }
 /* The command is copied whole: it never breaks across lines. */
 .dash-local-backend code { white-space: nowrap; }
 
+/* F-0806: each refused write is a block, its text kept as written. */
+.dash-set-aside ul { list-style: none; margin: 0; padding: 0; }
+.dash-set-aside li + li { margin-top: 1.1rem; }
+.dash-set-aside p { margin: 0.2rem 0; max-width: 75ch; line-height: 1.4; overflow-wrap: anywhere; }
+.dash-set-aside-what { font-weight: 600; }
+.dash-set-aside-text { white-space: pre-wrap; }
+.dash-set-aside-reason { color: var(--muted); }
+.dash-set-aside-actions { display: flex; gap: 0.5rem; margin-top: 0.45rem; }
+.dash-set-aside-actions button[aria-disabled] { opacity: 0.5; cursor: default; }
+
 .dash-attention-list {
   list-style: none;
   margin: 0;

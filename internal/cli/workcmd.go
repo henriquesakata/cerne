@@ -424,22 +424,36 @@ func newWorkLogCmd(dir *string) *cobra.Command {
 			"the actor and who recorded it. --actor owner marks the owner's word, --actor <nickname> a nickname; the " +
 			"default is this session's identity. recorded_by always holds this session's identity, so 'the owner said' " +
 			"written by an agent is never mistaken for the owner writing. An entry is never edited or deleted: correct " +
-			"one with a new entry, --corrects <n>. An e-mail or person id in the text or the actor is refused.",
+			"one with a new entry, --corrects <n>. An e-mail or person id in the text or the actor is refused.\n\n" +
+			"The entry is queued: the command answers once the request is stored, without a number, and a background " +
+			"process writes it ('cerne queue'). --wait, CI and --corrects write before answering.",
 		Args: cobra.RangeArgs(1, 2),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			ctx, err := resolveProject(*dir)
-			if err != nil {
-				return err
-			}
-			text := ""
+			text, err := "", error(nil)
 			if len(args) == 2 {
 				text = args[1]
 			} else if text, err = readOptionalBody(cmd, file); err != nil {
 				return err
 			}
-			e, err := app.AppendWorkLog(ctx.repoDir, ctx.projDir, args[0], actor, text, corrects, time.Now())
+			var refusal error
+			if corrects == 0 {
+				var done bool
+				done, refusal = queueWrite(cmd, *dir, "work log on "+domain.CanonicalID(args[0]), func(ctx projCtx) string {
+					return app.WaitingWorkLog(ctx.repoDir, args[0], actor, text)
+				}, func(ctx projCtx) (string, error) {
+					return app.EnqueueWorkLog(ctx.repoDir, ctx.projDir, args[0], actor, text, time.Now())
+				})
+				if done {
+					return refusal
+				}
+			}
+			ctx, err := resolveProject(*dir)
 			if err != nil {
 				return err
+			}
+			e, err := app.AppendWorkLog(ctx.repoDir, ctx.projDir, args[0], actor, text, corrects, time.Now())
+			if err != nil {
+				return refusedOr(refusal, err)
 			}
 			fmt.Fprintf(cmd.OutOrStdout(), "logged #%d on %s at %s\n", e.Seq, strings.ToUpper(strings.TrimSpace(args[0])), app.LogTime(e.UTC))
 			return nil
@@ -448,6 +462,7 @@ func newWorkLogCmd(dir *string) *cobra.Command {
 	cmd.Flags().StringVar(&file, "file", "", "file with the text (or pipe it on stdin)")
 	cmd.Flags().StringVar(&actor, "actor", "", "who the decision came from: owner or a nickname (default: this session)")
 	cmd.Flags().IntVar(&corrects, "corrects", 0, "the entry number this one corrects")
+	cmd.Flags().Bool("wait", false, waitHelp)
 	return cmd
 }
 

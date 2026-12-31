@@ -258,7 +258,7 @@ func stopFindings(cacheDir, repoDir, projDir string, in hookInput) (string, func
 	if _, err := os.Stat(marker); err == nil {
 		return "", nil
 	}
-	if log, err := store.LoadLog(repoDir, id); err != nil || len(log) > 0 {
+	if log, err := store.LoadLog(repoDir, id); err != nil || len(log) > 0 || app.QueuedLogText(repoDir, id) != "" {
 		return "", nil
 	}
 	calls, edits, err := cost.TurnCalls(in.TranscriptPath)

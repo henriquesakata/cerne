@@ -152,10 +152,19 @@ func ReconcileCommitPushMutate(repoDir, projDir, base, msg string, changes []Fil
 	op := telemetry.StartOp("backend") // the phases the call log keeps (F-0805)
 	status := "error"
 	defer func() { op.End(status) }()
+	indexDrained, err := drainQueue(repoDir)
+	defer indexDrained()
+	if err != nil {
+		return "", nil, nil, err
+	}
 	stopLockWait := op.Phase("lock_wait")
 	lockErr := gitback.WithLock(gitback.LockPath(repoDir), func() error {
 		stopLockWait()
 		if err := SyncBackend(repoDir, projDir); err != nil {
+			return err
+		}
+		var err error
+		if base, err = leaveOrphan(repoDir, base, changes); err != nil {
 			return err
 		}
 		// Start from a clean base tree: discards any uncommitted caller writes
@@ -167,7 +176,6 @@ func ReconcileCommitPushMutate(repoDir, projDir, base, msg string, changes []Fil
 		if mutate != nil {
 			run = func() (string, error) { return msg, mutate() }
 		}
-		var err error
 		head, conflicts, remints, err = remintLocked(op, repoDir, base, msg, changes, run, false, ErrAutoWorkRaceLost)
 		return err
 	})

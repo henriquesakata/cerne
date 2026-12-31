@@ -28,52 +28,75 @@ var (
 // earlier entry. The number is taken inside the mutate, so a push that is
 // rebased onto a newer tip recomputes it (F-0356 re-mint).
 func AppendWorkLog(repoDir, projDir, work, actor, text string, corrects int, now time.Time) (store.LogEntry, error) {
-	text, actor = strings.TrimSpace(text), strings.TrimSpace(actor)
-	if text == "" {
-		return store.LogEntry{}, ErrLogEmpty
+	work, actor, text, err := cleanLog(work, actor, text)
+	if err != nil {
+		return store.LogEntry{}, err
 	}
-	if err := refusePersonal("--actor", actor); err != nil {
-		return store.LogEntry{}, fmt.Errorf("%w: %v", ErrLogPersonal, err)
-	}
-	if err := refusePersonal("the text", text); err != nil {
-		return store.LogEntry{}, fmt.Errorf("%w: %v", ErrLogPersonal, err)
-	}
-	work = strings.ToUpper(strings.TrimSpace(work))
 	by := recorder()
 	if actor == "" {
 		actor = by
 	}
 	var e store.LogEntry
-	err := MutateAndSnapshot(repoDir, projDir, func() (string, error) {
-		w, err := store.LoadWork(repoDir, work)
-		if errors.Is(err, store.ErrNotFound) {
-			return "", fmt.Errorf("%w: %s", ErrLogWorkNotFound, work)
-		}
-		if err != nil {
-			return "", err
-		}
-		if w.State != domain.WorkActive {
-			return "", fmt.Errorf("%w: %s is %s", ErrLogWorkClosed, work, w.State)
-		}
-		seq, err := store.NextLogSeq(repoDir, work)
-		if err != nil {
-			return "", err
-		}
-		if corrects != 0 {
-			if corrects < 0 || corrects >= seq {
-				return "", fmt.Errorf("%w: %s has no #%d", ErrLogNoSuchEntry, work, corrects)
-			}
-		}
-		e = store.LogEntry{Seq: seq, UTC: now.UTC().Format(time.RFC3339), Actor: actor, RecordedBy: by, Text: text, Corrects: corrects}
-		if err := store.SaveLogEntry(repoDir, work, e); err != nil {
-			return "", err
-		}
-		return fmt.Sprintf("cerne: log #%d on %s", seq, work), nil
+	err = MutateAndSnapshot(repoDir, projDir, func() (msg string, err error) {
+		e = store.LogEntry{UTC: now.UTC().Format(time.RFC3339), Actor: actor, RecordedBy: by, Text: text, Corrects: corrects}
+		msg, err = saveLogEntry(repoDir, work, &e)
+		return msg, err
 	})
 	if err != nil {
 		return store.LogEntry{}, err
 	}
 	return e, nil
+}
+
+// cleanLog is an entry's work, actor and text as stored, or the refusal of a
+// text or actor the log does not take.
+func cleanLog(work, actor, text string) (string, string, string, error) {
+	text, actor = strings.TrimSpace(text), strings.TrimSpace(actor)
+	if text == "" {
+		return "", "", "", ErrLogEmpty
+	}
+	if err := refusePersonal("--actor", actor); err != nil {
+		return "", "", "", fmt.Errorf("%w: %v", ErrLogPersonal, err)
+	}
+	if err := refusePersonal("the text", text); err != nil {
+		return "", "", "", fmt.Errorf("%w: %v", ErrLogPersonal, err)
+	}
+	return strings.ToUpper(strings.TrimSpace(work)), actor, text, nil
+}
+
+// checkLogWork refuses an entry on a work that does not exist or is not active.
+func checkLogWork(repoDir, work string) error {
+	w, err := store.LoadWork(repoDir, work)
+	if errors.Is(err, store.ErrNotFound) {
+		return fmt.Errorf("%w: %s", ErrLogWorkNotFound, work)
+	}
+	if err != nil {
+		return err
+	}
+	if w.State != domain.WorkActive {
+		return fmt.Errorf("%w: %s is %s", ErrLogWorkClosed, work, w.State)
+	}
+	return nil
+}
+
+// saveLogEntry gives e the next number of work's log and writes it, inside a
+// mutation: it returns the commit message.
+func saveLogEntry(repoDir, work string, e *store.LogEntry) (string, error) {
+	if err := checkLogWork(repoDir, work); err != nil {
+		return "", err
+	}
+	seq, err := store.NextLogSeq(repoDir, work)
+	if err != nil {
+		return "", err
+	}
+	if e.Corrects != 0 && (e.Corrects < 0 || e.Corrects >= seq) {
+		return "", fmt.Errorf("%w: %s has no #%d", ErrLogNoSuchEntry, work, e.Corrects)
+	}
+	e.Seq = seq
+	if err := store.SaveLogEntry(repoDir, work, *e); err != nil {
+		return "", err
+	}
+	return fmt.Sprintf("cerne: log #%d on %s", seq, work), nil
 }
 
 // recorder is what a log entry stores as recorded_by (F-0407): the agent's

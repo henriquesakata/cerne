@@ -433,7 +433,7 @@ func dataRoutes() []dataRoute {
 		{"POST", "/rooms/{id}/items/{itemID}/resolve", false, func(w http.ResponseWriter, r *http.Request, _, _, projectID string) {
 			handleRoomResolveItem(w, r, projectID, r.PathValue("id"), r.PathValue("itemID"))
 		}},
-	}, slices.Concat(noteFlowRoutes(), baseRoutes(), cardMarkRoutes())...)
+	}, slices.Concat(noteFlowRoutes(), baseRoutes(), cardMarkRoutes(), queueRoutes())...)
 }
 
 // cardMarkRoutes are the person's marks on one card, local ui only: how its

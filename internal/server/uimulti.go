@@ -370,7 +370,7 @@ func NewUIMulti(ctx context.Context, resolve Resolver, pullInterval time.Duratio
 // names its command on disk, watched for a new binary, and the restart into
 // it (F-0478).
 func NewUIMultiHost(ctx context.Context, resolve Resolver, pullInterval time.Duration, initialDir string, host UIHost) (http.Handler, error) {
-	hub := newMultiHub(ctx.Done())
+	hub := hubFor(ctx, host)
 	// A finished lint revalidation (F-0155) announces like any backend change:
 	// the page refetches and receives the fresh findings (stale: false).
 	lintBroadcast = func(pid string) {

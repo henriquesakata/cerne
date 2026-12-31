@@ -1462,6 +1462,12 @@ describe('Usage — where the agents wait (F-0805)', () => {
       .getAllByRole('row')
       .map((r) => Array.from(r.children, (c) => c.textContent))
 
+  // F-0806 crit. 14
+  it('says what the write queue did, also with no agent call', async () => {
+    await show({ ...speed, commands: [], hooks: [], worse: [], queue: { written: 12, median_wait_ms: 1200, p90_wait_ms: 4000, retried: 2, set_aside: 1 } })
+    expect(block()).toHaveTextContent('Fila de escrita: 12 pedidos gravados, espera mediana 1,2s, p90 4,0s; 2 com mais de uma tentativa; 1 recusado.')
+  })
+
   // F-0805 crit. 4, 5
   it('leads with what got worse, is off target and was not needed, then the tables', async () => {
     await show(speed)

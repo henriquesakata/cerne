@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path"
@@ -76,7 +77,7 @@ func runCompile(cmd *cobra.Command, dir, scope string, force, ingest bool) error
 
 	// delegation (default): two-phase via prompt files for the host agent.
 	if ingest {
-		return ingestPending(cmd, ctx, compile.Compilable(pages, scope))
+		return ingestPending(cmd, ctx, scope)
 	}
 	pages, err = settlePages(cmd, ctx, pages, scope)
 	if err != nil {
@@ -110,8 +111,7 @@ func compileSynchronous(cmd *cobra.Command, ctx projCtx, pages []compile.Page, s
 		return nil
 	}
 	defer lock.release()
-	pages, err := settlePages(cmd, ctx, pages, scope)
-	if err != nil {
+	if _, err := settlePages(cmd, ctx, pages, scope); err != nil {
 		return err
 	}
 
@@ -119,18 +119,12 @@ func compileSynchronous(cmd *cobra.Command, ctx projCtx, pages []compile.Page, s
 	op.Project = ctx.cfg.ProjectID
 	start := time.Now()
 	var done []compile.Page
-	err = func() error {
+	err := func() error {
 		for round := 0; round < maxCompileRounds; round++ {
-			if round > 0 {
-				// Re-read: sources changed under us while the LLM was running.
-				fresh, err := compile.Pages(ctx.repoDir)
-				if err != nil {
-					return err
-				}
-				pages = compile.Compilable(fresh, scope)
-			}
+			// Each round plans on the sources as they are: they may have changed
+			// while the LLM was running.
 			stop := op.Phase("compile")
-			batch, err := compileDirtyPages(cmd.Context(), ctx, pages, force && len(done) == 0, lock)
+			batch, err := compileDirtyPages(cmd.Context(), ctx, scope, force && len(done) == 0, lock)
 			stop()
 			if err != nil {
 				return err
@@ -185,8 +179,8 @@ func appendNewPages(done, batch []compile.Page) []compile.Page {
 // pages — empty means nothing was dirty, so no provider is built and no LLM is
 // called. Shared by `cerne compile` (byo-key/claude-cli) and the compile_on_push
 // hook (F-0117).
-func compileDirtyPages(goCtx context.Context, ctx projCtx, pages []compile.Page, force bool, lock *compileLock) ([]compile.Page, error) {
-	dirty, err := compile.Dirty(ctx.repoDir, pages, force)
+func compileDirtyPages(goCtx context.Context, ctx projCtx, scope string, force bool, lock *compileLock) ([]compile.Page, error) {
+	dirty, err := plannedDirty(ctx.repoDir, scope, force)
 	if err != nil {
 		return nil, err
 	}
@@ -195,6 +189,17 @@ func compileDirtyPages(goCtx context.Context, ctx projCtx, pages []compile.Page,
 	}
 	prov, err := llm.NewProvider(ctx.cfg.LLM)
 	if err != nil {
+		return nil, err
+	}
+	// What waits goes first: the queue's process resets the clone this writes
+	// into (F-0806). Not held through the synthesis, which takes minutes and
+	// would keep every write on the spot waiting.
+	release, err := app.HoldQueue(ctx.repoDir)
+	if err != nil {
+		return nil, err
+	}
+	release()
+	if dirty, err = plannedDirty(ctx.repoDir, scope, force); err != nil {
 		return nil, err
 	}
 	head, err := gitback.HeadSHA(ctx.repoDir)
@@ -219,6 +224,7 @@ func compileDirtyPages(goCtx context.Context, ctx projCtx, pages []compile.Page,
 			return nil, err
 		}
 		done = append(done, p)
+		afterCompileWrite()
 		lock.touch() // a whole run outlives compile.LockStaleAfter; a single page must not
 	}
 	if len(done) > 0 {
@@ -232,33 +238,27 @@ func compileDirtyPages(goCtx context.Context, ctx projCtx, pages []compile.Page,
 	return done, nil
 }
 
+// plannedDirty is the pages to synthesize, planned on the clone as it is.
+func plannedDirty(repoDir, scope string, force bool) ([]compile.Page, error) {
+	pages, err := compile.Pages(repoDir)
+	if err != nil {
+		return nil, err
+	}
+	return compile.Dirty(repoDir, compile.Compilable(pages, scope), force)
+}
+
 // settlePages does what a compile does before any synthesis: it removes from
 // the backend the pages with no source left, naming each (F-0716), says what
 // the wiki leaves out, and returns the pages worth compiling.
 func settlePages(cmd *cobra.Command, ctx projCtx, pages []compile.Page, scope string) ([]compile.Page, error) {
 	out := cmd.OutOrStdout()
-	orphans, err := compile.Orphans(ctx.repoDir, pages)
+	gone, err := orphanPages(ctx.repoDir, pages, scope)
 	if err != nil {
 		return nil, err
 	}
-	var removed []string
-	for _, p := range orphans {
-		if scope != "" && p.Name != scope {
-			continue
-		}
-		rel := "content/wiki/" + p.Rel + ".md"
-		if err := os.Remove(filepath.Join(ctx.repoDir, filepath.FromSlash(rel))); err != nil {
+	if len(gone) > 0 {
+		if pages, err = removePages(out, ctx, scope); err != nil {
 			return nil, err
-		}
-		removed = append(removed, rel)
-	}
-	if len(removed) > 0 {
-		if err := app.CommitAndSnapshot(ctx.repoDir, ctx.projDir, fmt.Sprintf("cerne: remove %d wiki page(s) with no source", len(removed))); err != nil && !errors.Is(err, gitback.ErrNothingToCommit) { // nothing: the page was never committed
-			return nil, err
-		}
-		fmt.Fprintf(out, "Removed %d wiki page(s) with no source left (the text stays in the backend's git history):\n", len(removed))
-		for _, rel := range removed {
-			fmt.Fprintf(out, "  %s\n", rel)
 		}
 	}
 	if err := reportModulelessSkipped(cmd, ctx.repoDir); err != nil {
@@ -271,6 +271,79 @@ func settlePages(cmd *cobra.Command, ctx projCtx, pages []compile.Page, scope st
 		}
 	}
 	return pages, nil
+}
+
+// orphanPages is the paths of the pages of scope, or of all, with no source.
+func orphanPages(repoDir string, pages []compile.Page, scope string) ([]string, error) {
+	orphans, err := compile.Orphans(repoDir, pages)
+	var out []string
+	for _, p := range orphans {
+		if scope == "" || p.Name == scope {
+			out = append(out, "content/wiki/"+p.Rel+".md")
+		}
+	}
+	return out, err
+}
+
+// removePages applies what waits, plans again on what it left, removes the
+// pages with no source and commits, holding the queue until then (F-0806). It
+// returns the pages as planned.
+func removePages(out io.Writer, ctx projCtx, scope string) ([]compile.Page, error) {
+	release, err := app.HoldQueue(ctx.repoDir)
+	if err != nil {
+		return nil, err
+	}
+	defer release()
+	pages, err := compile.Pages(ctx.repoDir)
+	if err != nil {
+		return nil, err
+	}
+	gone, err := orphanPages(ctx.repoDir, pages, scope)
+	if err != nil || len(gone) == 0 {
+		return pages, err
+	}
+	for _, rel := range gone {
+		if err := os.Remove(filepath.Join(ctx.repoDir, filepath.FromSlash(rel))); err != nil {
+			return nil, err
+		}
+		afterCompileWrite()
+	}
+	msg := fmt.Sprintf("cerne: remove %d wiki page(s) with no source", len(gone))
+	if err := app.CommitHeldAndSnapshot(ctx.repoDir, ctx.projDir, msg, release); err != nil && !errors.Is(err, gitback.ErrNothingToCommit) { // nothing: the page was never committed
+		return nil, err
+	}
+	fmt.Fprintf(out, "Removed %d wiki page(s) with no source left (the text stays in the backend's git history):\n", len(gone))
+	for _, rel := range gone {
+		fmt.Fprintf(out, "  %s\n", rel)
+	}
+	return pages, nil
+}
+
+// commitPages sends the n pages ingested, letting the queue go.
+func commitPages(ctx projCtx, n int, release func()) error {
+	if n == 0 {
+		return nil
+	}
+	return app.CommitHeldAndSnapshot(ctx.repoDir, ctx.projDir, fmt.Sprintf("cerne: compile %d page(s)", n), release)
+}
+
+// pagesAfterQueue holds the queue and plans the pages of scope, by name, on
+// what it left (F-0806).
+func pagesAfterQueue(repoDir, scope string) (map[string]compile.Page, func(), error) {
+	release, err := app.HoldQueue(repoDir)
+	if err != nil {
+		return nil, nil, err
+	}
+	pages, err := compile.Pages(repoDir)
+	if err != nil {
+		release()
+		return nil, nil, err
+	}
+	byName := map[string]compile.Page{}
+	for _, p := range compile.Compilable(pages, scope) {
+		byName[p.Name] = p
+	}
+	return byName, release, nil
 }
 
 // reportModulelessSkipped tells the user, on the prepare phase, how many live
@@ -362,7 +435,7 @@ var ErrPendingResponseStale = errors.New("pending response stale")
 // response is skipped (not committed); a missing one keeps pending and returns
 // a hard error naming the exact path (crit. 2). "Compiled: N" counts only the
 // pages actually ingested this round.
-func ingestPending(cmd *cobra.Command, ctx projCtx, pages []compile.Page) error {
+func ingestPending(cmd *cobra.Command, ctx projCtx, scope string) error {
 	out := cmd.OutOrStdout()
 	pendingRoot := filepath.Join(ctx.projDir, filepath.FromSlash(pendingRelDir))
 	manifest, err := readManifest(pendingRoot)
@@ -373,10 +446,11 @@ func ingestPending(cmd *cobra.Command, ctx projCtx, pages []compile.Page) error 
 	if err != nil {
 		return err
 	}
-	byName := make(map[string]compile.Page, len(pages))
-	for _, p := range pages {
-		byName[p.Name] = p
+	byName, release, err := pagesAfterQueue(ctx.repoDir, scope)
+	if err != nil {
+		return err
 	}
+	defer release()
 	head, err := gitback.HeadSHA(ctx.repoDir)
 	if err != nil {
 		return err
@@ -417,13 +491,12 @@ func ingestPending(cmd *cobra.Command, ctx projCtx, pages []compile.Page) error 
 			return err
 		}
 		done = append(done, p)
+		afterCompileWrite()
 		statuses = append(statuses, pageStatus{e.Page, "ingested"})
 	}
 
-	if len(done) > 0 {
-		if err := app.CommitAndSnapshot(ctx.repoDir, ctx.projDir, fmt.Sprintf("cerne: compile %d page(s)", len(done))); err != nil {
-			return err
-		}
+	if err := commitPages(ctx, len(done), release); err != nil {
+		return err
 	}
 	for _, s := range statuses {
 		fmt.Fprintf(out, "  %s: %s\n", s.page, s.status)
@@ -477,6 +550,10 @@ func readManifest(pendingRoot string) (compile.Manifest, error) {
 	}
 	return m, nil
 }
+
+// afterCompileWrite is tests' seam, run after each change compile makes in the
+// clone and before its commit: where another process's reset would lose it.
+var afterCompileWrite = func() {}
 
 // writeStampedPage writes content/wiki/<rel>.md for the page: cerne's provenance
 // frontmatter (computed from the page sources and the backend HEAD sha) followed

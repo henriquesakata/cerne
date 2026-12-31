@@ -228,7 +228,9 @@ type nextJSON struct {
 	Candidates int `json:"candidates,omitempty"`
 	// NoDirection (F-0749): no active decision says where the project goes.
 	NoDirection bool `json:"no_direction,omitempty"`
-	riskGate    app.RiskGateView
+	// WriteQueue (F-0806): the writes set aside or waiting too long.
+	WriteQueue []app.QueuedRequest `json:"write_queue,omitempty"`
+	riskGate   app.RiskGateView
 }
 
 // nextCaveat is an active caveat (F-0699) and whether its date passed.
@@ -303,7 +305,7 @@ func runNext(cmd *cobra.Command, dir string, asJSON, all bool) error {
 		}
 	}
 	holders, handoffs := queueHolds(ctx.repoDir, inDev)
-	q := nextJSON{Groups: []nextGroupJSON{}, EpicsReadyToClose: []store.Feature{}, OpenPendings: []store.Pending{}, Debts: []nextFinding{}}
+	q := nextJSON{Groups: []nextGroupJSON{}, EpicsReadyToClose: []store.Feature{}, OpenPendings: []store.Pending{}, Debts: []nextFinding{}, WriteQueue: heldWrites(queuedOf(ctx.repoDir), time.Now())}
 	for _, g := range groups {
 		var fs []nextFeature
 		for _, f := range features {
@@ -489,7 +491,7 @@ func runNext(cmd *cobra.Command, dir string, asJSON, all bool) error {
 		}
 	}
 
-	printed := false
+	printed := printHeldWrites(out, q.WriteQueue)
 	// Caveats (F-0699): every agent's warning, on top of the queue.
 	if len(q.Caveats) > 0 {
 		printed = true

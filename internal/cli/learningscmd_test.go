@@ -137,7 +137,7 @@ func TestFeatureLearningsSkip(t *testing.T) {
 	writeDoc(t, repoDir, "F-0002", "result.md", realDoc("F-0002", "## Aprendizados e desvios\n\nNone.\n"))
 	commitBackend(t, repoDir)
 
-	if out, err := execCerne(t, "feature", "learnings", "--skip", "F-0001", "--reason", "only provenance", "--dir", projDir); err != nil || !strings.Contains(out, "F-0001 learnings marked as triaged (recorded in the backend)") {
+	if out, err := execCerne(t, "feature", "learnings", "--skip", "F-0001", "--reason", "only provenance", "--wait", "--dir", projDir); err != nil || !strings.Contains(out, "F-0001 learnings marked as triaged (recorded in the backend)") {
 		t.Fatalf("skip: %v\n%s", err, out)
 	}
 	out, _ := execCerne(t, "feature", "learnings", "--dir", projDir)
@@ -309,7 +309,7 @@ func TestFeatureLearningsSkipSeveral(t *testing.T) {
 	if out, _ := execCerne(t, "feature", "learnings", "--json", "--dir", projDir); !strings.Contains(out, `"total_features": 4`) {
 		t.Errorf("a refused batch wrote:\n%s", out)
 	}
-	out, err := execCerne(t, "feature", "learnings", "--skip", "F-0001,F-0002", "--reason", "provenance", "--dir", projDir)
+	out, err := execCerne(t, "feature", "learnings", "--skip", "F-0001,F-0002", "--reason", "provenance", "--wait", "--dir", projDir)
 	if err != nil {
 		t.Fatalf("comma form: %v\n%s", err, out)
 	}

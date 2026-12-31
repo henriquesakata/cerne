@@ -40,11 +40,15 @@ func newHookRefreshCloneCmd() *cobra.Command {
 // log; each spawn truncates it, so it holds the last refresh only.
 func sessionRefreshLogPath(repoDir string) string { return repoDir + ".refresh.log" }
 
-// sessionRefreshCmd is the detached child: no stdin, and stdout and stderr in
-// log, never the hook's own pipes, so the harness reading the hook's output is
-// not held open by the child (F-0575 crit. 1).
 func sessionRefreshCmd(exe, projDir string, log *os.File) *exec.Cmd {
-	c := exec.Command(exe, "hook", "refresh-clone", "--dir", projDir)
+	return detached(exe, projDir, log, "hook", "refresh-clone", "--dir", projDir)
+}
+
+// detached is a background child: no stdin, and stdout and stderr in log, never
+// the caller's own pipes, so whoever reads the caller's output is not held open
+// by the child (F-0575 crit. 1).
+func detached(exe, projDir string, log *os.File, args ...string) *exec.Cmd {
+	c := exec.Command(exe, args...)
 	c.Dir = projDir
 	c.Stdin = nil // /dev/null
 	c.Stdout = log
