@@ -196,14 +196,11 @@ func TestStartWithoutPlanNamesNoPlan(t *testing.T) {
 	if out, err := execCerne(t, "bug", "new", "Salvar quebra", "--context", "O salvar falha", "--level", "padrão", "--dir", projDir); err != nil {
 		t.Fatalf("bug new: %v\n%s", err, out)
 	}
-	// Born approved: its spec goes in at birth, a later rewrite would stale it.
-	taskSpec := filepath.Join(t.TempDir(), "spec.md")
-	if err := os.WriteFile(taskSpec, []byte(lightSpec("T-0001", "leve", "Barra: não aplicável (os testes bastam)")), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if out, err := execCerne(t, "task", "new", "Trocar ícone do botão", "--parent", parent, "--file", taskSpec, "--dir", projDir); err != nil {
+	if out, err := execCerne(t, "task", "new", "Trocar ícone do botão", "--parent", parent, "--context", "c", "--dir", projDir); err != nil {
 		t.Fatalf("task new: %v\n%s", err, out)
 	}
+	writeDoc(t, repoDir, "T-0001", "spec.md", lightSpec("T-0001", "leve", "Barra: não aplicável (os testes bastam)"))
+	commitBackend(t, repoDir)
 	for id, names := range map[string]bool{light: false, "B-0001": false, "T-0001": false, std: false} {
 		out, err := execCerne(t, "feature", "start", id, "--force", "--dir", projDir)
 		if err != nil {

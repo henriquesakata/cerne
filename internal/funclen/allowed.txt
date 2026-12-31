@@ -69,7 +69,7 @@ internal/app/noteharvest.go - ListHarvest 89
 internal/app/noteharvest.go - parseMemoryItem 63
 internal/app/noteshistory.go - notesHistory 68
 internal/app/pending.go - CreatePending 72
-internal/app/pending.go - PromotePendings 79
+internal/app/pending.go - PromotePendings 77
 internal/app/projectblock.go - ProjectBlock 79
 internal/app/prstate.go - ReadPRStates 103
 internal/app/reconcile.go - reconcileLocked 217
