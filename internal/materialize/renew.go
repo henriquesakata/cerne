@@ -44,14 +44,17 @@ type Renewal struct {
 	stage   string
 	fresh   map[string]string // rel -> manifest hash
 	blocks  map[string]string // rel -> errata block
-	written map[string]bool   // rels whose own text was written, not only their entity
+	from    map[string][]byte // rel -> the text the first write started from; none when the text is all the command's own
+	own     map[string]bool   // rels whose text is all the command's own
+	touched map[string]bool   // rels whose text or errata were written, not only their entity
 	ids     map[string]bool   // entities written
 	files   []string          // wiki pages and images written
 }
 
 // NewRenewal is an empty one.
 func NewRenewal() *Renewal {
-	return &Renewal{fresh: map[string]string{}, blocks: map[string]string{}, written: map[string]bool{}, ids: map[string]bool{}}
+	return &Renewal{fresh: map[string]string{}, blocks: map[string]string{}, from: map[string][]byte{},
+		own: map[string]bool{}, touched: map[string]bool{}, ids: map[string]bool{}}
 }
 
 // Close removes the staged files.
@@ -77,8 +80,9 @@ func (r *Renewal) dir() (string, error) {
 
 // Add stages the documents of what the backend paths name: of each entity, the
 // wiki pages and the images. scope is the pull's module; manifest says what
-// .docs/ already has of another one.
-func (r *Renewal) Add(repoDir string, paths []string, scope string, okf bool, manifest map[string]string) error {
+// .docs/ already has of another one. before reads a path as it was before the
+// write, nil when the command was given the whole text (--file).
+func (r *Renewal) Add(repoDir string, paths []string, before func(path string) ([]byte, bool, error), scope string, okf bool, manifest map[string]string) error {
 	seen := map[string]bool{}
 	for _, p := range paths {
 		parts := strings.Split(p, "/")
@@ -87,7 +91,7 @@ func (r *Renewal) Add(repoDir string, paths []string, scope string, okf bool, ma
 			if parts[1] == "assets" {
 				rel = "current/" + rel
 			}
-			r.files, r.written[rel] = append(r.files, rel), true
+			r.files, r.own[rel], r.touched[rel] = append(r.files, rel), true, true
 			delete(r.fresh, rel)
 			body, err := os.ReadFile(filepath.Join(repoDir, filepath.FromSlash(p)))
 			if errors.Is(err, fs.ErrNotExist) {
@@ -117,20 +121,65 @@ func (r *Renewal) Add(repoDir string, paths []string, scope string, okf bool, ma
 			return err
 		}
 		for _, rel := range rowsOf(r.fresh, id) {
-			p := contentPath(rel, id)
-			_, err := os.Stat(filepath.Join(repoDir, filepath.FromSlash(p)))
-			// A generated index.md has no text in the backend: nobody else wrote it.
-			r.written[rel] = r.written[rel] || err != nil || slices.Contains(paths, p)
+			if err := r.note(repoDir, rel, id, paths, before, manifest); err != nil {
+				return err
+			}
 		}
 	}
 	return nil
 }
 
+// note records what the write did to the staged document rel of id: the text
+// it started from, whether it is all the command's own, whether it changed. A
+// document it did not write, which the checkout lacks of a card it has, is
+// another machine's and is left to the pull.
+func (r *Renewal) note(repoDir, rel, id string, paths []string, before func(string) ([]byte, bool, error), manifest map[string]string) error {
+	p := contentPath(rel, id)
+	wrote := slices.Contains(paths, p)
+	if wrote || r.blocks[rel] != "" && slices.Contains(paths, "content/errata/"+id+".md") {
+		r.touched[rel] = true
+	}
+	var text []byte
+	var held bool
+	var err error
+	switch {
+	case !wrote:
+		text, err = os.ReadFile(filepath.Join(repoDir, filepath.FromSlash(p)))
+		if held = err == nil; errors.Is(err, fs.ErrNotExist) {
+			err = nil // a generated index.md: nobody else wrote it
+		}
+		if held && strings.HasPrefix(p, "content/features/") && lacks(manifest, id, path.Base(rel)) {
+			delete(r.fresh, rel)
+			delete(r.blocks, rel)
+			return err
+		}
+	case before != nil:
+		text, held, err = before(p)
+	}
+	if err != nil {
+		return err
+	}
+	if !held {
+		r.own[rel] = true
+	} else if _, first := r.from[rel]; !first {
+		r.from[rel] = text
+	}
+	return nil
+}
+
+// lacks reports a checkout that has the card id and not its document name.
+func lacks(manifest map[string]string, id, name string) bool {
+	rows := rowsOf(manifest, id)
+	return len(rows) > 0 && !slices.ContainsFunc(rows, func(rel string) bool { return path.Base(rel) == name })
+}
+
 // Apply renews the copies under docsDir with what was added. A copy that
 // differs from manifest is an edit not sent and stays, unless it is one of the
 // sent texts, which the command took its own from; a document no longer
-// projected leaves. manifest is updated in place. left are the copies that kept
-// an edit while the backend took another text from this command.
+// projected leaves. A copy moves only from the text the write started from: over
+// another machine's text it would take a base its reader never saw, and the next
+// edit would run over that text with no conflict. manifest is updated in place.
+// left are the copies that stay without what this command wrote.
 func (r *Renewal) Apply(docsDir string, manifest map[string]string, sent [][]byte) (left []string, err error) {
 	owned := slices.Clone(r.files)
 	for id := range r.ids {
@@ -249,12 +298,12 @@ func (r *Renewal) applyStage(docsDir string, sent [][]byte, owned []string, mani
 		if err != nil {
 			return nil, err
 		}
-		stays, edited, err := r.stays(docsDir, rel, body, sent, old[rel], manifest[rel])
+		stays, err := r.stays(docsDir, rel, body, sent, old[rel], manifest[rel])
 		if err != nil {
 			return nil, err
 		}
 		if stays {
-			if edited && r.written[rel] {
+			if r.touched[rel] {
 				left = append(left, rel)
 			}
 			continue
@@ -272,9 +321,9 @@ func (r *Renewal) applyStage(docsDir string, sent [][]byte, owned []string, mani
 		if _, staged := r.fresh[rel]; staged {
 			continue
 		}
-		if _, edited, err := r.stays(docsDir, rel, nil, nil, old[rel], manifest[rel]); err != nil {
+		if stays, err := r.stays(docsDir, rel, nil, sent, old[rel], manifest[rel]); err != nil {
 			return nil, err
-		} else if edited {
+		} else if stays {
 			continue
 		}
 		p := filepath.Join(docsDir, filepath.FromSlash(rel))
@@ -292,34 +341,34 @@ func (r *Renewal) applyStage(docsDir string, sent [][]byte, owned []string, mani
 }
 
 // stays reports whether the .docs/ copy of rel is left as it is when staged
-// would replace it: it holds an edit not sent (edited), or the command wrote
-// only the entity and staged brings a text another machine gave the document,
-// which a pull must show before an edit runs over it. A copy equal to staged or
-// to a text the command was given was sent; else the manifest hash want tells,
-// once the errata block recorded for it is out.
-func (r *Renewal) stays(docsDir, rel string, staged []byte, sent [][]byte, block, want string) (stays, edited bool, err error) {
+// (nil: nothing) would replace it: it holds an edit not sent, or not the text
+// the write started from. A copy equal to staged or to a text the command was
+// given was sent; else the manifest hash want tells, once the errata block
+// recorded for it is out.
+func (r *Renewal) stays(docsDir, rel string, staged []byte, sent [][]byte, block, want string) (bool, error) {
 	body, err := os.ReadFile(filepath.Join(docsDir, filepath.FromSlash(rel)))
 	if errors.Is(err, fs.ErrNotExist) {
-		return false, false, nil
+		return false, nil
 	} else if err != nil {
-		return false, false, err
+		return false, err
 	}
 	same := func(b []byte) bool { return bytes.Equal(b, body) }
-	if staged != nil && same(staged) || r.written[rel] && slices.ContainsFunc(sent, same) {
-		return false, false, nil
+	if staged != nil && same(staged) || (staged == nil || r.touched[rel]) && slices.ContainsFunc(sent, same) {
+		return false, nil
 	}
 	if b, err := store.StripErrataBlock(body, block); err == nil {
 		body = b
 	}
 	sum := sha256.Sum256(body)
 	if want != hex.EncodeToString(sum[:]) {
-		return true, true, nil
+		return true, nil
 	}
-	if staged == nil || r.written[rel] {
-		return false, false, nil
+	if staged == nil || r.own[rel] {
+		return false, nil
 	}
 	if b, err := store.StripErrataBlock(staged, r.blocks[rel]); err == nil {
 		staged = b
 	}
-	return !bytes.Equal(stripFrontmatter(staged), stripFrontmatter(body)), false, nil
+	text := stripFrontmatter(body)
+	return !bytes.Equal(text, stripFrontmatter(r.from[rel])) && !bytes.Equal(text, stripFrontmatter(staged)), nil
 }

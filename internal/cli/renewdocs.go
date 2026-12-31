@@ -36,7 +36,7 @@ type docsRenewal struct {
 	projDir  string
 	repoDir  string
 	renewal  *materialize.Renewal
-	sent     [][]byte // the --file texts the command read
+	sent     [][]byte // the texts the command was given (--file, stdin)
 	stageErr error
 }
 
@@ -49,10 +49,10 @@ func collectWrites(cmd *cobra.Command) (renew func()) {
 	}
 	r := &docsRenewal{}
 	before := app.DocsWritten
-	app.DocsWritten = func(repoDir string, paths []string) {
+	app.DocsWritten = func(repoDir, parent string, paths []string) {
 		r.mu.Lock()
 		defer r.mu.Unlock()
-		r.stageErr = errors.Join(r.stageErr, r.add(cmd, repoDir, paths))
+		r.stageErr = errors.Join(r.stageErr, r.add(cmd, repoDir, parent, paths))
 	}
 	beforeFlush, beforeRead := renewNow, bodyRead
 	renewNow = func() { r.flush(cmd) }
@@ -67,8 +67,8 @@ func collectWrites(cmd *cobra.Command) (renew func()) {
 // whether a .docs/ file is there calls it first.
 var renewNow = func() {}
 
-// bodyRead is told each text a command reads from --file: the .docs/ copy it
-// came from is sent, even when what is stored differs (F-0805).
+// bodyRead is told each text a command is given, by --file or stdin: the .docs/
+// copy it came from is sent, even when what is stored differs (F-0805).
 var bodyRead = func([]byte) {}
 
 // pointAtCopies is app.PointAtCopies once what was written is under .docs/.
@@ -86,7 +86,7 @@ func (r *docsRenewal) flush(cmd *cobra.Command) {
 		left, applyErr := r.apply()
 		err = errors.Join(err, applyErr)
 		for _, rel := range left {
-			fmt.Fprintf(cmd.ErrOrStderr(), "note: .docs/%s has an edit not sent and was left as it was: it lacks what this command wrote ('cerne pull' merges the two)\n", rel)
+			fmt.Fprintf(cmd.ErrOrStderr(), "note: .docs/%s was left as it was, without what this command wrote: it has an edit not sent, or its text changed elsewhere since the last pull ('cerne pull' merges them)\n", rel)
 		}
 		r.renewal.Close()
 	}
@@ -98,7 +98,7 @@ func (r *docsRenewal) flush(cmd *cobra.Command) {
 
 // add stages the paths written to the clone at repoDir, which the caller has
 // locked. A project never pulled, or another one's clone, is left alone.
-func (r *docsRenewal) add(cmd *cobra.Command, repoDir string, paths []string) error {
+func (r *docsRenewal) add(cmd *cobra.Command, repoDir, parent string, paths []string) error {
 	dir, _ := cmd.Flags().GetString("dir")
 	if dir == "" {
 		dir = "."
@@ -119,7 +119,11 @@ func (r *docsRenewal) add(cmd *cobra.Command, repoDir string, paths []string) er
 		r.renewal, r.projDir, r.repoDir = materialize.NewRenewal(), projDir, repoDir
 	}
 	_, okf := manifest["index.md"]
-	return r.renewal.Add(repoDir, paths, cfg.DefaultScope, okf, manifest)
+	var before func(string) ([]byte, bool, error)
+	if len(r.sent) == 0 {
+		before = func(path string) ([]byte, bool, error) { return gitback.FileBlobAt(repoDir, parent, path) }
+	}
+	return r.renewal.Add(repoDir, paths, before, cfg.DefaultScope, okf, manifest)
 }
 
 // renewLock is the lock apply takes; a test counts it.

@@ -38,7 +38,7 @@ func TestRenewalOfPagesAndImages(t *testing.T) {
 		return func(r *Renewal) error {
 			write(repo, paths[0], body)
 			write(repo, paths[1], "png "+body)
-			return r.Add(repo, paths, "", false, nil)
+			return r.Add(repo, paths, nil, "", false, nil)
 		}
 	}
 	manifest := map[string]string{}
@@ -52,7 +52,7 @@ func TestRenewalOfPagesAndImages(t *testing.T) {
 		if err := os.Remove(filepath.Join(repo, filepath.FromSlash(paths[0]))); err != nil {
 			return err
 		}
-		return r.Add(repo, paths, "", false, manifest)
+		return r.Add(repo, paths, nil, "", false, manifest)
 	})
 	if _, err := os.Stat(filepath.Join(docs, "wiki", "topic.md")); !os.IsNotExist(err) || manifest["wiki/topic.md"] != "" {
 		t.Errorf("a page that left keeps its copy: %v, manifest %v", err, manifest)
