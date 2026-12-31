@@ -284,8 +284,9 @@ func compactionResumeText(repoDir, id string) string {
 	return b.String()
 }
 
-// compactionResumeShort is compactionResumeText down to what brings the rest:
-// the binding, the handoff to read and the task's commands.
+// compactionResumeShort is compactionResumeText down to what continues the
+// work: the binding, the next step cut short, and the commands that bring the
+// rest (B-0190).
 func compactionResumeShort(repoDir, id string) string {
 	task := id
 	if strings.HasPrefix(id, "W-") {
@@ -295,14 +296,21 @@ func compactionResumeShort(repoDir, id string) string {
 		}
 	}
 	out := "AFTER COMPACTION — this session is bound to " + id + "."
-	if h, ok, err := latestHandoff(repoDir, id); err == nil && ok {
-		out += "\nRead it first: cerne show " + h.ID
+	switch h, ok, err := latestHandoff(repoDir, id); {
+	case err != nil:
+	case ok:
+		out += "\nNext: " + truncateBody(h.Next, shortNextRunes, 4*shortNextRunes) + "\nRead it first: cerne show " + h.ID
+	case strings.HasPrefix(id, "W-"):
+		out += "\nNo handoff yet: `cerne work handoff " + id + " --next \"…\"`."
 	}
 	if task != "" {
-		out += "\nDetails: cerne context " + task
+		return out + "\nDetails: cerne context " + task
 	}
-	return out
+	return out + "\nDetails: cerne show " + id
 }
+
+// shortNextRunes caps the next step in the short resume.
+const shortNextRunes = 60
 
 func sessionCompactions(cacheDir, sess, workID string) (int, time.Time) {
 	b, err := os.ReadFile(filepath.Join(cacheDir, compactionsSubdir, sess))

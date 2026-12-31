@@ -81,8 +81,10 @@ cat <<'RULES'
 RULES
 # The compact list of command names comes from cerne (F-0605), after the rules
 # of a normal project; a knowledge project's block above already carries it.
-# With no cerne, or a cerne that fails, nothing is added.
-command -v cerne >/dev/null 2>&1 && cerne hook command-names </dev/null 2>/dev/null || true
+# With no cerne, or a cerne that fails, nothing is added. A cerne that knows
+# CERNE_HOOK_NAMES_BY_CHANNEL prints nothing here and names them in the channel
+# below, where the size of the whole start is known.
+command -v cerne >/dev/null 2>&1 && CERNE_HOOK_NAMES_BY_CHANNEL=1 cerne hook command-names </dev/null 2>/dev/null || true
 fi
 printf .
 )

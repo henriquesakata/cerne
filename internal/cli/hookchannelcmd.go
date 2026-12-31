@@ -15,12 +15,12 @@ import (
 	"strconv"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"github.com/spf13/cobra"
 
 	"github.com/henriquesakata/cerne/internal/app"
 	"github.com/henriquesakata/cerne/internal/gitback"
+	"github.com/henriquesakata/cerne/internal/guide"
 	"github.com/henriquesakata/cerne/internal/hooks"
 	"github.com/henriquesakata/cerne/internal/materialize"
 	"github.com/henriquesakata/cerne/internal/project"
@@ -162,13 +162,13 @@ func fetchAgeNotice(repoDir string, now time.Time) string {
 }
 
 // sessionBoard is the render of the board of the project's clone, in at most
-// room characters with the fetch-age line; it renders "" on any error or after
-// boardDeadline (fail-open, N-0021).
-func sessionBoard(projectID string, recentDays int) func(room int) string {
+// room characters, and the fetch-age line that goes under it; both empty on any
+// error or after boardDeadline (fail-open, N-0021).
+func sessionBoard(projectID string, recentDays int) (board func(room int) string, age string) {
 	none := func(int) string { return "" }
 	cacheDir, err := project.CacheDir(projectID)
 	if err != nil {
-		return none
+		return none, ""
 	}
 	repoDir := filepath.Join(cacheDir, "repo")
 	render := withinDeadline(func() func(int) (string, error) {
@@ -179,16 +179,19 @@ func sessionBoard(projectID string, recentDays int) func(room int) string {
 		return render
 	})
 	if render == nil {
-		return none
+		return none, ""
 	}
-	age := fetchAgeNotice(repoDir, time.Now())
-	return func(room int) string {
-		out, err := render(room - utf8.RuneCountInString(age))
-		if err != nil || out == "" {
+	board = func(room int) string {
+		out, err := render(room)
+		if err != nil {
 			return ""
 		}
-		return out + age
+		return out
 	}
+	if board(math.MaxInt) == "" {
+		return none, ""
+	}
+	return board, fetchAgeNotice(repoDir, time.Now())
 }
 
 func runHookChannel(cmd *cobra.Command, point string) {
@@ -221,72 +224,114 @@ func writeHookChannel(w io.Writer, in hookInput, point, format string) {
 	if cacheDir, err := project.CacheDir(cfg.ProjectID); err == nil && skipClaudeLayer(cacheDir, in, format) {
 		return
 	}
-	// F-0668: the size of each piece, to log what the start block weighs.
-	var parts app.HookParts
-	total, board, notices, guideLine := 0, "", "", ""
 	if consume {
-		// F-0667: the listing as Claude Code read it, before the install below;
-		// not in a foreign clone (F-0434), nor for Cursor or Copilot, which
-		// read other folders.
-		runDir := harnessDir(cfg, projDir)
-		if !in.cursor() && !copilotRunsClaudeHooks() && cloneIsOurs(cfg, projDir) {
-			recordSkillListing(cfg, runDir, in.SessionID)
-		}
-		if !cloneIsOurs(cfg, projDir) { // F-0434: a foreign clone gets nothing written
-		} else if line := ensureGuide(cfg, projDir, "claude"); line != "" { // F-0630
-			guideLine = line + "\n"
-			fmt.Fprintln(w, line)
-			parts.Guide = len(line) + 1
-			total += parts.Guide
-		}
-		stale := staleManagedNotice(runDir, cfg.SyncSkills)
-		if stale != "" && runDir != projDir {
-			stale = "cerne: this session runs the hooks and skills of " + runDir + " — run the commands below there.\n" + stale
-		}
-		fmt.Fprint(w, stale)
-		total += len(stale)
-		rulesBytes, ruleRunes := scriptRulesSize()
-		parts.Rules = rulesBytes
-		// F-0479, B-0158: the only caller: the claim of the once-per-version
-		// marker sits next to its print.
-		notice := updateNotice(projDir)
-		used := ruleRunes + utf8.RuneCountInString(guideLine+stale+notice)
-		board, notices, parts.Project = writeProjectBlock(w, cfg, projDir, in.SessionID, used)
-		total += parts.Project
-		fmt.Fprint(w, notice)
-		total += len(notice)
+		writeSessionStart(w, cfg, projDir, in)
+		return
 	}
 	if !cloneIsOurs(cfg, projDir) { // F-0434
 		return
 	}
-	if consume {
-		fmt.Fprint(w, board)
-		total += len(board)
-		// The fetch-age line closing the board counts as Other, not as work.
-		if i := strings.LastIndex(board, "cerne: clone last fetched"); i >= 0 {
-			board = board[:i]
-		}
-		work, _, found := strings.Cut(board, "## Pending handoffs")
-		parts.Work = len(work)
-		if found {
-			parts.Handoffs = len(board) - len(work)
-		}
+	fmt.Fprint(w, caveatsSection(cfg.ProjectID, math.MaxInt))
+	// The notices are the parent's: a subagent takes none.
+	fmt.Fprint(w, sessionTask(cfg.ProjectID, projDir, in.SessionID, in.AgentID))
+}
+
+// writeSessionStart is what `hook channel` adds to the rules the script printed
+// at a session start: its pieces, fitted to what the rules leave (B-0190).
+func writeSessionStart(w io.Writer, cfg project.Config, projDir string, in hookInput) {
+	ours := cloneIsOurs(cfg, projDir) // F-0434: a foreign clone gets nothing written
+	// F-0667: the listing as Claude Code read it, before the install below; not
+	// for Cursor or Copilot, which read other folders.
+	runDir := harnessDir(cfg, projDir)
+	if ours && !in.cursor() && !copilotRunsClaudeHooks() {
+		recordSkillListing(cfg, runDir, in.SessionID)
 	}
-	if point == "subagent" {
-		fmt.Fprint(w, caveatsSection(cfg.ProjectID, math.MaxInt))
+	var guidePart, board, age, notices startPart
+	if ours {
+		guidePart = guideForms(ensureGuide(cfg, projDir, "claude"), projDir, "claude") // F-0630
 	}
-	block := notices
-	if point == "subagent" { // the notices are the parent's: a subagent takes none
-		block = sessionTask(cfg.ProjectID, projDir, in.SessionID, in.AgentID)
+	stale := staleForms(staleManagedNotice(runDir, cfg.SyncSkills), shortStale)
+	if stale.text != "" && runDir != projDir {
+		stale = formsOf("cerne: this session runs the hooks and skills of "+runDir+" — run the commands below there.\n"+stale.text, stale.text)
 	}
-	fmt.Fprint(w, block)
-	if consume {
-		parts.Channel = len(block)
-		total += len(block)
-		recordHook(in.CWD, in, "claude", app.HookRecord{Hook: app.HookSessionStart, Event: "SessionStart", Bytes: parts.Rules + total, Parts: &parts})
-		// Last, after every read of the clone above: the refresh may reset it (F-0575).
+	rulesBytes, ruleRunes := scriptRulesSize()
+	names := scriptNames(projDir)
+	// F-0479, B-0158: the only caller: the claim of the once-per-version
+	// marker sits next to its print.
+	noticeLine, unclaim := updateNotice(projDir)
+	update := formsOf(noticeLine, "")
+	block := partOf(loadProject(cfg, projDir))
+	settle := func() {}
+	if ours {
+		lists, fetched := sessionBoard(cfg.ProjectID, cfg.RecentWorkWindowDays())
+		board, age = partOf(lists), staleForms(fetched, "cerne: old clone: `cerne pull`.")
+		var render func(int) string
+		render, settle = startNotices(cfg.ProjectID, in.SessionID, deliversContext("claude"))
+		notices = partOf(render)
+	}
+	fitStart(ruleRunes, &names, &block, &board, &notices, &update, &age, &stale, &guidePart)
+	settle()
+	if update.text == "" {
+		unclaim()
+	}
+	var out int
+	for _, s := range []string{names.text, guidePart.text, stale.text, block.text, update.text, board.text, age.text, notices.text} {
+		fmt.Fprint(w, s)
+		out += len(s)
+	}
+	// F-0668: the size of each piece, to log what the start block weighs.
+	work, _, found := strings.Cut(board.text, "## Pending handoffs")
+	parts := app.HookParts{Rules: rulesBytes + len(names.text), Guide: len(guidePart.text), Project: len(block.text), Work: len(work), Channel: len(notices.text)}
+	if found {
+		parts.Handoffs = len(board.text) - len(work)
+	}
+	recordHook(in.CWD, in, "claude", app.HookRecord{Hook: app.HookSessionStart, Event: "SessionStart", Bytes: rulesBytes + out, Parts: &parts})
+	// Last, after every read of the clone above: the refresh may reset it (F-0575).
+	if ours {
 		fireSessionRefresh(cfg.ProjectID, projDir)
 	}
+}
+
+// scriptNames is the command names for a Claude Code script that leaves them to
+// the channel, which alone knows whether they fit (B-0190): one that reports
+// its characters. An older script prints them itself, and a knowledge project's
+// rules carry them.
+func scriptNames(projDir string) startPart {
+	if os.Getenv("CERNE_HOOK_RULES_CHARS") == "" || project.KnowledgeProject(projDir) {
+		return startPart{}
+	}
+	return formsOf(guide.Names(Root())+"\n", namesByCommand+"\n")
+}
+
+// namesByCommand stands in for the command names where they do not fit.
+const namesByCommand = "commands: `cerne --help`, `cerne guide \"<question>\"`."
+
+// staleForms is a warning that lasts until someone acts: whole, as the command
+// that answers it, ended as the whole one is, or, last, not at all, since the
+// next start says it again.
+func staleForms(lines, short string) startPart {
+	if lines == "" {
+		return startPart{}
+	}
+	if strings.HasSuffix(lines, "\n") {
+		short += "\n"
+	}
+	return formsOf(lines, short, "")
+}
+
+const shortStale = "cerne: managed files changed or are out of date: `cerne update`."
+
+// guideForms is the line about the guide this start installed, whole or short;
+// it is said once, so it never goes.
+func guideForms(line, projDir, format string) startPart {
+	if line == "" {
+		return startPart{}
+	}
+	short := "cerne: read " + skills.GuidePath(projDir, guideProvider(format)) + " before you create or change any card."
+	if format == "claude" {
+		return formsOf(line+"\n", short+"\n")
+	}
+	return formsOf(line, short)
 }
 
 // scriptRulesSize is the size of the rules the script printed, which came
@@ -300,27 +345,6 @@ func scriptRulesSize() (bytes, runes int) {
 		return bytes, c
 	}
 	return bytes, bytes
-}
-
-// writeProjectBlock writes the project block and returns its size in bytes, the
-// board and the session's card notices, both written after it. Of what used
-// leaves, the notices take what the least the block and the board can be does
-// not, then the board, and the block's lists take the rest (B-0190).
-func writeProjectBlock(w io.Writer, cfg project.Config, projDir, sess string, used int) (board, notices string, size int) {
-	render, lists := loadProject(cfg, projDir), func(int) string { return "" }
-	ours := cloneIsOurs(cfg, projDir)
-	if ours {
-		lists = sessionBoard(cfg.ProjectID, cfg.RecentWorkWindowDays())
-	}
-	room := sessionStartRunes - used - utf8.RuneCountInString(render(0))
-	if ours {
-		notices = startNotices(cfg.ProjectID, sess, deliversContext("claude"), room-utf8.RuneCountInString(lists(0)))
-	}
-	room -= utf8.RuneCountInString(notices)
-	board = lists(room)
-	block := render(room + utf8.RuneCountInString(render(0)) - utf8.RuneCountInString(board))
-	fmt.Fprint(w, block)
-	return board, notices, len(block)
 }
 
 // sessionStartRunes is the most a session should start with (F-0749): under
@@ -558,19 +582,20 @@ func staleProviders(projDir string, names []string) []hooks.Provider {
 }
 
 // startNotices is the session's card notices (F-0504) at a hook's session
-// start, "" when the hook delivers nothing (consume false). Only hooks take the
-// notices: a hook tells a subagent apart (its agent_id), while `cerne next`
-// inside a subagent runs under the parent's CERNE_SESSION and would hand the
-// parent's notices away.
-func startNotices(projectID, sess string, consume bool, room int) string {
+// start, as a piece of its text: both do nothing when the hook delivers nothing
+// (consume false). Only hooks take the notices: a hook tells a subagent apart
+// (its agent_id), while `cerne next` inside a subagent runs under the parent's
+// CERNE_SESSION and would hand the parent's notices away.
+func startNotices(projectID, sess string, consume bool) (render func(room int) string, settle func()) {
+	render, settle = func(int) string { return "" }, func() {}
 	if !consume {
-		return ""
+		return render, settle
 	}
 	cacheDir, err := project.CacheDir(projectID)
 	if err != nil {
-		return ""
+		return render, settle
 	}
-	return app.TakeNotices(cacheDir, sess, time.Now().UTC(), room)
+	return app.PendingNotices(cacheDir, sess, time.Now().UTC())
 }
 
 // noticesThen puts session sess's card notices (F-0504) ahead of block, at a
@@ -581,7 +606,7 @@ func noticesThen(cacheDir, sess, agent, block string) string {
 	if agent != "" {
 		return block
 	}
-	return joinBlocks(app.TakeNotices(cacheDir, sess, time.Now().UTC(), math.MaxInt), block)
+	return joinBlocks(app.TakeNotices(cacheDir, sess, time.Now().UTC()), block)
 }
 
 // exportSession appends `export CERNE_SESSION=<id>` to CLAUDE_ENV_FILE, which

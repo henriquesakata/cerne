@@ -51,7 +51,8 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
 - **The start of a session stays under 10,000 characters.** Past that, Claude Code shows the
   agent only the first 2 KB. Works, handoffs and caveats that do not fit are now counted, with
   the command that lists them, the human gates rule moved to the top of the rules, and
-  `cerne lint` warns `direction-too-long` past 2,000 characters.
+  `cerne lint` warns `direction-too-long` past 2,000 characters, less what the project's module
+  list and linked base add to the rules.
 
 ## [0.26.0] - 2026-12-30
 

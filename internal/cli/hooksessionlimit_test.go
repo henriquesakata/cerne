@@ -15,28 +15,21 @@ import (
 
 	"github.com/henriquesakata/cerne/internal/doclang"
 	"github.com/henriquesakata/cerne/internal/domain"
-	"github.com/henriquesakata/cerne/internal/guide"
 	"github.com/henriquesakata/cerne/internal/hooks"
 	"github.com/henriquesakata/cerne/internal/store"
 )
 
 // longestRules is the size, in the characters the script reports, of the longest
 // fixed text it can print: every docs language, Gauntlet on, the attended wait,
-// the module flag, the linked base line and the command names. It is built from
+// the module flag and the linked base line. It is built from
 // the real rules, so lengthening one of them moves it.
-func longestRules(t *testing.T, projDir string) int {
+func longestRules(t *testing.T) int {
 	t.Helper()
 	t.Setenv("CLAUDE_CODE_SESSION_ATTENDED", "1")
-	// What the script's `hook command-names` prints in this project.
-	t.Setenv("CLAUDE_PROJECT_DIR", projDir)
-	names, err := execCerne(t, "hook", "command-names")
-	if err != nil {
-		t.Fatal(err)
-	}
 	n := 0
 	for _, l := range append(doclang.Langs(), "") {
 		rules := hooks.WithModules(hooks.SessionRules(true, l, false), []string{"backend", "frontend", "mobile"})
-		n = max(n, utf8.RuneCountInString(rules+hooks.LinkedBaseRule("company-hub")+"\n"+names))
+		n = max(n, utf8.RuneCountInString(rules+hooks.LinkedBaseRule("company-hub")+"\n"))
 	}
 	return n
 }
@@ -78,7 +71,7 @@ func TestSessionStartStaysUnderTheLimit(t *testing.T) {
 	if err := errors.Join(errs...); err != nil {
 		t.Fatal(err)
 	}
-	rules := longestRules(t, projDir)
+	rules := longestRules(t)
 	for _, f := range []string{"claude", "codex", "cursor", "gemini", "copilot", "droid"} {
 		args := []string{"hook", "channel", "--point", "session-start"}
 		if f != "claude" {
@@ -113,30 +106,49 @@ func TestSessionStartStaysUnderTheLimit(t *testing.T) {
 	}
 }
 
-// B-0190: the list of command names is the one fixed part that gives way, and
-// only where the rules and the direction leave no room for it.
-func TestCommandNamesGiveWayToALongDirection(t *testing.T) {
+// B-0190: the command names are printed once, whatever the age of the script: a
+// script that reports its characters leaves them to the channel and silences
+// `hook command-names`, an older one gets them from it alone.
+func TestSessionStartNamesOnceForAnOldAndANewScript(t *testing.T) {
 	projDir, _, _ := setupProject(t)
 	t.Setenv("CLAUDE_PROJECT_DIR", projDir)
-	names := func() string {
-		t.Helper()
-		out, err := execCerne(t, "hook", "command-names")
+	for _, c := range []struct{ name, chars, silence string }{{"new script", "100", "1"}, {"older script", "", ""}} {
+		t.Setenv("CERNE_HOOK_RULES_BYTES", "100")
+		t.Setenv("CERNE_HOOK_RULES_CHARS", c.chars)
+		t.Setenv("CERNE_HOOK_NAMES_BY_CHANNEL", c.silence)
+		script, err := execCerne(t, "hook", "command-names")
 		if err != nil {
 			t.Fatal(err)
 		}
-		return out
+		out, err := execCerneStdin(t, sessionPayload("s-"+c.chars, projDir, "startup"), "hook", "channel", "--point", "session-start")
+		if err != nil {
+			t.Fatal(err, out)
+		}
+		if n := strings.Count(script+out, "(names only)"); n != 1 {
+			t.Errorf("%s: the names are printed %d times:\n%s", c.name, n, script+out)
+		}
 	}
-	if got := names(); got != guide.Names(Root())+"\n" {
-		t.Errorf("with no direction the names stay whole:\n%s", got)
-	}
-	body := filepath.Join(t.TempDir(), "b.md")
-	if err := os.WriteFile(body, []byte("## Decision\n\n"+strings.Repeat("north ", 300)+"\n"), 0o644); err != nil {
+}
+
+// B-0190: the short resume keeps how to continue for a work with no handoff and
+// no card, and the next step, cut, where there is one.
+func TestCompactionResumeShortKeepsHowToContinue(t *testing.T) {
+	_, _, repoDir := setupProject(t)
+	now := time.Now().UTC()
+	if err := store.SaveWork(repoDir, store.Work{ID: "W-0001", Title: "x", State: domain.WorkActive, CreatedAt: now, UpdatedAt: now}); err != nil {
 		t.Fatal(err)
 	}
-	if out, err := execCerne(t, "decision", "new", "Where we go", "--file", body, "--component", "direction", "--dir", projDir); err != nil {
-		t.Fatal(err, out)
+	got := compactionResumeShort(repoDir, "W-0001")
+	for _, want := range []string{"cerne work handoff W-0001 --next", "cerne show W-0001"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("no handoff: lacks %q:\n%s", want, got)
+		}
 	}
-	if got := names(); strings.Contains(got, "(names only)") || !strings.Contains(got, "`cerne --help`") || !strings.Contains(got, "`cerne guide ") {
-		t.Errorf("with a long direction:\n%s", got)
+	saveHO(t, repoDir, "HO-0001", "W-0001", "fix the parser "+strings.Repeat("n", 280), now)
+	got = compactionResumeShort(repoDir, "W-0001")
+	for _, want := range []string{"Next: fix the parser n", "…", "cerne show HO-0001"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("with a handoff: lacks %q:\n%s", want, got)
+		}
 	}
 }
