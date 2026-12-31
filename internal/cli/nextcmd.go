@@ -351,7 +351,7 @@ func runNext(cmd *cobra.Command, dir string, asJSON, all bool) error {
 		}
 		// Concluded children are not enough: the epic's complete still charges
 		// its criteria (B-0144).
-		if allConcluded && app.EpicOpenCriteriaScanned(ctx.repoDir, ctx.projDir, f, features, scanTests(cmd)) == 0 {
+		if allConcluded && (!app.Marked(f) || app.MarkOverdue(f)) && app.EpicOpenCriteriaScanned(ctx.repoDir, ctx.projDir, f, features, scanTests(cmd)) == 0 {
 			q.EpicsReadyToClose = append(q.EpicsReadyToClose, f)
 		}
 	}

@@ -531,3 +531,22 @@ func TestQueueSaysThePendingHandoff(t *testing.T) {
 	mustCerne(t, "work", "start", "Outra frente no mesmo card", "--ref", "F-0001", "--force", "--dir", projDir)
 	says(false)
 }
+
+// F-0811 crit. 11: a marked epic whose children are concluded is not offered
+// to close; one whose date passed is.
+func TestMarkedEpicIsNotOfferedToClose(t *testing.T) {
+	projDir, _, repoDir := setupProject(t)
+	fixToday(t, "2026-12-30")
+	epic := humanCard(t, projDir, "epic", "Epic waiting to close", reviewedSpecBody)
+	child := humanCard(t, projDir, "task", "Its only step", reviewedSpecBody, "--parent", epic)
+	inState(t, projDir, repoDir, child, domain.StateDone)
+	for until, offered := range map[string]bool{"2027-01-01": false, "2026-12-01": true} {
+		rewriteCard(t, projDir, repoDir, epic, func(f *store.Feature) {
+			f.State, f.Hold = domain.StateInDevelopment, &store.Hold{On: true, By: "local", Until: until, Reason: "why"}
+		})
+		out := execCerneOKOut(t, "next", "--dir", projDir)
+		if got := strings.Contains(out, "EPICS READY TO CLOSE"); got != offered {
+			t.Errorf("until %s: offered = %v:\n%s", until, got, out)
+		}
+	}
+}

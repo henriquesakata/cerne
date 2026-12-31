@@ -11,7 +11,7 @@ import (
 	"github.com/henriquesakata/cerne/internal/store"
 )
 
-// F-0811 crit. 4, 6, 7, 14: the board and the card page get each mark and each
+// F-0811 crit. 4, 6, 7, 8, 9, 10, 14: the board and the card page get each mark and each
 // pending handoff, and the page writes the reason and the date.
 func TestHoldMarkAndHandoffInPayloads(t *testing.T) {
 	repoDir, projDir, _ := newGitBackend(t) // seeds F-0001, a candidate
