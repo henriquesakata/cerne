@@ -24,6 +24,13 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
   many notes helped and were noise per card, instead of on how many cards, and lists up to
   five notes of each to look at in the chosen period.
 
+### Fixed
+
+- **In an Orca session, the agent waits for you at an approval or a merge.** It was told that
+  nobody attends the session and stopped; now it leaves `cerne feature wait` running and picks
+  up when you act. A `claude -p` opened inside Orca still stops.
+  ([#714](https://github.com/henriquesakata/cerne/pull/714))
+
 ## [0.26.0] - 2026-12-31
 
 ### Highlights

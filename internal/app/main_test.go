@@ -17,11 +17,12 @@ func TestMain(m *testing.M) {
 	for _, marker := range []string{"CLAUDECODE", "CURSOR_AGENT", "COPILOT_CLI", "CODEX_THREAD_ID"} {
 		os.Unsetenv(marker)
 	}
-	os.Unsetenv("CERNE_ACTOR")            // F-0810: an inherited actor would make every approve an agent's
-	os.Unsetenv("CURSOR_CONVERSATION_ID") // F-0525: Cursor's conversation id must not leak into tests
+	os.Unsetenv("CERNE_ACTOR")                  // F-0810: an inherited actor would make every approve an agent's
+	os.Unsetenv("CURSOR_CONVERSATION_ID")       // F-0525: Cursor's conversation id must not leak into tests
 	os.Unsetenv("CLAUDE_CODE_SESSION_ATTENDED") // B-0162: nor its unattended marker
-	os.Unsetenv("CLAUDE_CODE_SESSION_ID") // F-0588: nor Claude Code's own session id
-	os.Unsetenv("CERNE_SESSION")          // F-0642: adoption reads the session, so no test inherits the live one
+	os.Unsetenv("ORCA_STRUCTURED_SESSION")      // F-0813: nor an Orca session's, which would read as attended
+	os.Unsetenv("CLAUDE_CODE_SESSION_ID")       // F-0588: nor Claude Code's own session id
+	os.Unsetenv("CERNE_SESSION")                // F-0642: adoption reads the session, so no test inherits the live one
 	// And the host settings (a [llm] saved from the UI reaches every LoadConfig).
 	dir, err := os.MkdirTemp("", "cerne-config-")
 	if err != nil {

@@ -111,6 +111,26 @@ func sessionModules(cfg project.Config, projDir string) []string {
 	return p.Modules
 }
 
+// newHookWaitRulesCmd filters, for Claude Code's SessionStart script in an
+// Orca session, the rules on stdin into the ones hooks.Unattended() gives
+// (F-0813): the script cannot tell an attended session by itself.
+func newHookWaitRulesCmd() *cobra.Command {
+	return &cobra.Command{
+		Use:    "wait-rules",
+		Short:  "SessionStart plumbing: fit the wait at a human gate, in the rules on stdin, to the session (F-0813)",
+		Hidden: true,
+		Args:   cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			rules, err := readOptionalBody(cmd, "")
+			if err != nil {
+				return nil // the script keeps its own text
+			}
+			fmt.Fprint(cmd.OutOrStdout(), hooks.WaitRules(rules))
+			return nil
+		},
+	}
+}
+
 // newHookModuleRulesCmd filters, for Claude Code's SessionStart script, the
 // rules it built on stdin into the ones that name the project's modules
 // (F-0775). Outside a project the text comes back as it went in.
