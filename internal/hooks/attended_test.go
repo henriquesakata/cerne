@@ -5,6 +5,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -12,7 +13,8 @@ import (
 // F-0813 crit. 1, 2, 3: only the parent of the nearest claude tells an Orca
 // session, and a chain cerne cannot read to the end does not count.
 func TestStartedByOrca(t *testing.T) {
-	const orca = "  10     1 /Applications/Orca Agents.app/Contents/MacOS/Orca Agents\n" +
+	// pid, then the line ps prints for it: its parent and its program.
+	const orca = "10     1 /Applications/Orca Agents.app/Contents/MacOS/Orca Agents\n" +
 		"  20    10 /Applications/Orca.app/Contents/Resources/orca-provider-exec\n" +
 		"  30    20 claude\n" +
 		"  40    30 /bin/zsh\n"
@@ -21,15 +23,21 @@ func TestStartedByOrca(t *testing.T) {
 		pid   int
 		want  bool
 	}{
-		"from a tool shell":         {orca, 40, true},
-		"claude -p under a shell":   {orca + "  50    40 claude\n  60    50 bash\n", 60, false},
-		"no claude":                 {orca, 20, false},
+		"from a tool shell":          {orca, 40, true},
+		"claude -p under a shell":    {orca + "  50    40 claude\n  60    50 bash\n", 60, false},
+		"no claude":                  {orca, 20, false},
 		"claude's parent not listed": {"  30    20 claude\n", 30, false},
-		"a parent loop":             {"  30    31 bash\n  31    30 bash\n", 30, false},
-		"nothing read":              {"", 40, false},
-		"linux cuts names at 15":    {"  20 1 orca-provider-e\n  30 20 claude\n", 30, runtime.GOOS == "linux"},
+		"a parent loop":              {"  30    31 bash\n  31    30 bash\n", 30, false},
+		"nothing read":               {"", 40, false},
+		"linux cuts names at 15":     {"  20 1 orca-provider-e\n  30 20 claude\n", 30, runtime.GOOS == "linux"},
 	} {
-		if got := startedByOrca(tc.table, tc.pid); got != tc.want {
+		procs := map[string]string{}
+		for _, line := range strings.Split(tc.table, "\n") {
+			pid, rest, _ := strings.Cut(strings.TrimSpace(line), " ")
+			procs[pid] = rest
+		}
+		look := func(pid int) (int, string) { return psLine(procs[strconv.Itoa(pid)]) }
+		if got := startedByOrca(look, tc.pid); got != tc.want {
 			t.Errorf("%s: %v, want %v", name, got, tc.want)
 		}
 	}

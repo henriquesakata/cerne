@@ -26,34 +26,45 @@ func orcaSession() bool {
 	return os.Getenv("CLAUDE_CODE_SESSION_ATTENDED") == "0" && os.Getenv("ORCA_STRUCTURED_SESSION") != "" && orcaTree()
 }
 
-// orcaTree reads the process table once per process.
+// orcaTree walks the process tree once per process.
 var orcaTree = sync.OnceValue(func() bool {
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
-	out, err := exec.CommandContext(ctx, "ps", "-A", "-ww", "-o", "pid=,ppid=,comm=").Output()
-	return err == nil && startedByOrca(string(out), os.Getppid())
+	// One ps per level: asking the whole table for the names costs far more on macOS.
+	return startedByOrca(func(pid int) (int, string) {
+		out, err := exec.CommandContext(ctx, "ps", "-ww", "-o", "ppid=,comm=", "-p", strconv.Itoa(pid)).Output()
+		if err != nil {
+			return 0, ""
+		}
+		return psLine(string(out))
+	}, os.Getppid())
 })
 
-// startedByOrca walks table, the lines of ps, up from pid to the nearest
-// claude and reports whether orcaParent started it.
-func startedByOrca(table string, pid int) bool {
-	parent, name := map[int]int{}, map[int]string{}
-	for _, line := range strings.Split(table, "\n") {
-		f := strings.Fields(line)
-		if len(f) < 3 {
-			continue
-		}
-		id, _ := strconv.Atoi(f[0])
-		parent[id], _ = strconv.Atoi(f[1])
-		name[id] = filepath.Base(strings.Join(f[2:], " ")) // a path may hold spaces
+// psLine reads the parent and the program name of one line of ps.
+func psLine(line string) (int, string) {
+	f := strings.Fields(line)
+	if len(f) < 2 {
+		return 0, ""
 	}
-	for range len(parent) {
-		if name[pid] == "claude" {
-			p := name[parent[pid]]
+	ppid, _ := strconv.Atoi(f[0])
+	return ppid, filepath.Base(strings.Join(f[1:], " ")) // a path may hold spaces
+}
+
+// startedByOrca walks up from pid to the nearest claude and reports whether
+// orcaParent started it. look gives a process's parent and program name, or
+// zero values for one it cannot read.
+func startedByOrca(look func(pid int) (int, string), pid int) bool {
+	for range 32 { // deeper than any chain; it ends a loop
+		if pid <= 1 {
+			return false
+		}
+		ppid, name := look(pid)
+		if name == "claude" {
+			_, p := look(ppid)
 			// Linux keeps the first 15 characters of a program's name.
 			return p == orcaParent || runtime.GOOS == "linux" && p == orcaParent[:15]
 		}
-		pid = parent[pid]
+		pid = ppid
 	}
 	return false
 }
