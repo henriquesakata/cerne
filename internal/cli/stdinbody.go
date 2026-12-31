@@ -22,6 +22,15 @@ const stdinReadyWindow = 500 * time.Millisecond
 // *os.File).
 var stdinBody = os.Stdin
 
+func readBodyFile(file string) (string, error) {
+	data, err := os.ReadFile(file)
+	if err != nil {
+		return "", fmt.Errorf("--file: %w", err)
+	}
+	bodyRead(data)
+	return string(data), nil
+}
+
 // readOptionalBody reads an entity body from --file when given, or from a
 // piped stdin. An empty body is valid: the entity is born a stub. Guards, in
 // order: an interactive terminal never blocks (chardevice check); an injected
@@ -34,11 +43,7 @@ var stdinBody = os.Stdin
 // runbook and errata.
 func readOptionalBody(cmd *cobra.Command, file string) (string, error) {
 	if file != "" {
-		data, err := os.ReadFile(file)
-		if err != nil {
-			return "", fmt.Errorf("--file: %w", err)
-		}
-		return string(data), nil
+		return readBodyFile(file)
 	}
 	if in := cmd.InOrStdin(); in != io.Reader(os.Stdin) {
 		data, err := io.ReadAll(in)

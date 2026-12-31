@@ -41,16 +41,17 @@ var entryKinds = []string{"features", "decisions", "notes", "references", "runbo
 // clone may be elsewhere. Close removes what Add staged; with nothing to stage
 // no temporary folder is made.
 type Renewal struct {
-	stage  string
-	fresh  map[string]string // rel -> manifest hash
-	blocks map[string]string // rel -> errata block
-	ids    map[string]bool   // entities written
-	files  []string          // wiki pages and images written
+	stage   string
+	fresh   map[string]string // rel -> manifest hash
+	blocks  map[string]string // rel -> errata block
+	written map[string]bool   // rels whose own text was written, not only their entity
+	ids     map[string]bool   // entities written
+	files   []string          // wiki pages and images written
 }
 
 // NewRenewal is an empty one.
 func NewRenewal() *Renewal {
-	return &Renewal{fresh: map[string]string{}, blocks: map[string]string{}, ids: map[string]bool{}}
+	return &Renewal{fresh: map[string]string{}, blocks: map[string]string{}, written: map[string]bool{}, ids: map[string]bool{}}
 }
 
 // Close removes the staged files.
@@ -86,7 +87,7 @@ func (r *Renewal) Add(repoDir string, paths []string, scope string, okf bool, ma
 			if parts[1] == "assets" {
 				rel = "current/" + rel
 			}
-			r.files = append(r.files, rel)
+			r.files, r.written[rel] = append(r.files, rel), true
 			delete(r.fresh, rel)
 			body, err := os.ReadFile(filepath.Join(repoDir, filepath.FromSlash(p)))
 			if errors.Is(err, fs.ErrNotExist) {
@@ -115,19 +116,37 @@ func (r *Renewal) Add(repoDir string, paths []string, scope string, okf bool, ma
 		if err := r.stageEntity(repoDir, id, scope, len(rowsOf(manifest, id)) > 0, okf); err != nil {
 			return err
 		}
+		for _, rel := range rowsOf(r.fresh, id) {
+			p := contentPath(rel, id)
+			_, err := os.Stat(filepath.Join(repoDir, filepath.FromSlash(p)))
+			// A generated index.md has no text in the backend: nobody else wrote it.
+			r.written[rel] = r.written[rel] || err != nil || slices.Contains(paths, p)
+		}
 	}
 	return nil
 }
 
 // Apply renews the copies under docsDir with what was added. A copy that
-// differs from manifest is an edit not sent and stays; a document no longer
-// projected leaves. manifest is updated in place.
-func (r *Renewal) Apply(docsDir string, manifest map[string]string) error {
+// differs from manifest is an edit not sent and stays, unless it is one of the
+// sent texts, which the command took its own from; a document no longer
+// projected leaves. manifest is updated in place. left are the copies that kept
+// an edit while the backend took another text from this command.
+func (r *Renewal) Apply(docsDir string, manifest map[string]string, sent [][]byte) (left []string, err error) {
 	owned := slices.Clone(r.files)
 	for id := range r.ids {
 		owned = append(owned, rowsOf(manifest, id)...)
 	}
-	return applyStage(r.stage, docsDir, r.fresh, r.blocks, owned, manifest)
+	return r.applyStage(docsDir, sent, owned, manifest)
+}
+
+// contentPath is the backend path of the text the .docs/ document rel of id
+// shows.
+func contentPath(rel, id string) string {
+	p := strings.Split(rel, "/")
+	if p[1] == "features" {
+		return path.Join("content", p[1], id, p[len(p)-1])
+	}
+	return path.Join("content", p[1], id+".md")
 }
 
 // entityOfPath is the id the backend path split in parts belongs to, "" when
@@ -219,77 +238,88 @@ func entryOf(repoDir, kind, id string) (title string, meta okfMeta, current bool
 
 // applyStage moves the staged documents over the .docs/ copies that hold no
 // unsent edit, and removes the owned ones no longer staged.
-func applyStage(stage, docsDir string, fresh, blocks map[string]string, owned []string, manifest map[string]string) error {
+func (r *Renewal) applyStage(docsDir string, sent [][]byte, owned []string, manifest map[string]string) (left []string, err error) {
 	old, err := store.LoadErrataBlocks(docsDir)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	recorded := maps.Clone(old)
-	unedited := func(rel string) (bool, error) {
-		return uneditedCopy(stage, docsDir, rel, old[rel], manifest[rel])
-	}
-	for _, rel := range slices.Sorted(maps.Keys(fresh)) {
-		ok, err := unedited(rel)
+	for _, rel := range slices.Sorted(maps.Keys(r.fresh)) {
+		body, err := os.ReadFile(filepath.Join(r.stage, filepath.FromSlash(rel)))
 		if err != nil {
-			return err
+			return nil, err
 		}
-		if !ok {
+		stays, edited, err := r.stays(docsDir, rel, body, sent, old[rel], manifest[rel])
+		if err != nil {
+			return nil, err
+		}
+		if stays {
+			if edited && r.written[rel] {
+				left = append(left, rel)
+			}
 			continue
 		}
-		body, err := os.ReadFile(filepath.Join(stage, filepath.FromSlash(rel)))
-		if err != nil {
-			return err
-		}
 		if _, err := writeFile(docsDir, rel, body); err != nil {
-			return err
+			return nil, err
 		}
-		manifest[rel] = fresh[rel]
+		manifest[rel] = r.fresh[rel]
 		delete(recorded, rel)
-		if b := blocks[rel]; b != "" {
+		if b := r.blocks[rel]; b != "" {
 			recorded[rel] = b
 		}
 	}
 	for _, rel := range owned {
-		if _, staged := fresh[rel]; staged {
+		if _, staged := r.fresh[rel]; staged {
 			continue
 		}
-		if ok, err := unedited(rel); err != nil {
-			return err
-		} else if !ok {
+		if _, edited, err := r.stays(docsDir, rel, nil, nil, old[rel], manifest[rel]); err != nil {
+			return nil, err
+		} else if edited {
 			continue
 		}
 		p := filepath.Join(docsDir, filepath.FromSlash(rel))
 		if err := os.Remove(p); err != nil && !errors.Is(err, fs.ErrNotExist) {
-			return err
+			return nil, err
 		}
 		_ = os.Remove(filepath.Dir(p)) // only an emptied folder goes
 		delete(manifest, rel)
 		delete(recorded, rel)
 	}
 	if maps.Equal(old, recorded) {
-		return nil
+		return left, nil
 	}
-	return store.SaveErrataBlocks(docsDir, recorded)
+	return left, store.SaveErrataBlocks(docsDir, recorded)
 }
 
-// uneditedCopy reports whether the .docs/ copy of rel holds no edit: there is
-// none, it equals the staged text (a 'cerne feature spec --file' of the copy
-// itself has nothing left to send), or the manifest hash want, without the
-// errata block recorded for it, still says it.
-func uneditedCopy(stage, docsDir, rel, block, want string) (bool, error) {
+// stays reports whether the .docs/ copy of rel is left as it is when staged
+// would replace it: it holds an edit not sent (edited), or the command wrote
+// only the entity and staged brings a text another machine gave the document,
+// which a pull must show before an edit runs over it. A copy equal to staged or
+// to a text the command was given was sent; else the manifest hash want tells,
+// once the errata block recorded for it is out.
+func (r *Renewal) stays(docsDir, rel string, staged []byte, sent [][]byte, block, want string) (stays, edited bool, err error) {
 	body, err := os.ReadFile(filepath.Join(docsDir, filepath.FromSlash(rel)))
 	if errors.Is(err, fs.ErrNotExist) {
-		return true, nil
+		return false, false, nil
 	} else if err != nil {
-		return false, err
+		return false, false, err
 	}
-	// With nothing staged there is no folder, and "" would name the current one.
-	if staged, err := os.ReadFile(filepath.Join(stage, filepath.FromSlash(rel))); stage != "" && err == nil && bytes.Equal(staged, body) {
-		return true, nil
+	same := func(b []byte) bool { return bytes.Equal(b, body) }
+	if staged != nil && same(staged) || r.written[rel] && slices.ContainsFunc(sent, same) {
+		return false, false, nil
 	}
 	if b, err := store.StripErrataBlock(body, block); err == nil {
 		body = b
 	}
 	sum := sha256.Sum256(body)
-	return want == hex.EncodeToString(sum[:]), nil
+	if want != hex.EncodeToString(sum[:]) {
+		return true, true, nil
+	}
+	if staged == nil || r.written[rel] {
+		return false, false, nil
+	}
+	if b, err := store.StripErrataBlock(staged, r.blocks[rel]); err == nil {
+		staged = b
+	}
+	return !bytes.Equal(stripFrontmatter(staged), stripFrontmatter(body)), false, nil
 }

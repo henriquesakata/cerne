@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/henriquesakata/cerne/internal/app"
+	"github.com/henriquesakata/cerne/internal/domain"
 	"github.com/henriquesakata/cerne/internal/gitback"
 )
 
@@ -72,7 +74,10 @@ func TestAWriteLeavesAnUnsentEdit(t *testing.T) {
 	if err := os.WriteFile(m[0], []byte("---\ncerne_id: N-0001\n---\n\nMinha edição.\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	mustCerne(t, "note", "errata", "N-0001", "Acrescento um fato.")
+	out := mustCerne(t, "note", "errata", "N-0001", "Acrescento um fato.")
+	if strings.Contains(out, "not sent") {
+		t.Errorf("a write of no text says one was left out: %s", out)
+	}
 	if got := localDoc(t, projDir, "notes/N-0001-*.md"); !strings.Contains(got, "Minha edição.") || strings.Contains(got, "Acrescento") {
 		t.Errorf("the unsent edit was touched: %q", got)
 	}
@@ -207,5 +212,120 @@ func TestATextSendsToPullOnlyForAMissingCopy(t *testing.T) {
 	}
 	if got := seeded("Importar o quadro em JSON"); !strings.Contains(got, "write the real spec: cerne pull, fill ") {
 		t.Errorf("no copy, and no way to get it:\n%s", got)
+	}
+}
+
+// otherMachine rewrites the backend document at rel and pushes it.
+func otherMachine(t *testing.T, repoDir, rel, body string) {
+	t.Helper()
+	origin, err := gitback.RemoteURL(repoDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	other := filepath.Join(t.TempDir(), "other")
+	if err := gitback.Clone(origin, other); err != nil {
+		t.Fatal(err)
+	}
+	mustWrite(t, filepath.Join(other, filepath.FromSlash(rel)), body)
+	if _, err := gitback.CommitAndPush(other, "theirs"); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// F-0805 crit. 10: a write of the card alone does not bring the text another
+// machine gave its document: the copy would be written over by a reader who
+// never saw it, with no conflict.
+func TestAWriteOfTheCardLeavesTheTextOthersWrote(t *testing.T) {
+	projDir, repoDir, _ := measuredProject(t)
+	id := newFeature(t, projDir, "Feature A", 1)
+	m, _ := filepath.Glob(filepath.Join(projDir, ".docs", "current", "features", id+"-*", "spec.md"))
+	if len(m) != 1 {
+		t.Fatalf("local spec: %v", m)
+	}
+	otherMachine(t, repoDir, "content/features/"+id+"/spec.md", realDoc(id, "Texto de outra máquina."))
+	mustCerne(t, "feature", "retag", id, "--facet", "code")
+	if got := readText(t, m[0]); strings.Contains(got, "outra máquina") {
+		t.Fatalf("the other machine's text was brought in: %q", got)
+	}
+	mustWrite(t, m[0], realDoc(id, "Escrito sobre a versão antiga."))
+	if out, err := execCerne(t, "push"); err == nil {
+		t.Errorf("the push ran over the other machine's text: %s", out)
+	}
+	// The same card, when nobody else wrote: its copy follows the frontmatter.
+	mustCerne(t, "note", "new", "Uma nota", "--file", noteFile(t))
+	otherMachine(t, repoDir, "content/notes/N-0001.md", "---\ncerne_id: N-0001\n---\n\nNota de outra máquina.\n")
+	mustCerne(t, "note", "errata", "N-0001", "Acrescento um fato.")
+	if got := localDoc(t, projDir, "notes/N-0001-*.md"); strings.Contains(got, "outra máquina") {
+		t.Errorf("the other machine's note was brought in: %q", got)
+	}
+}
+
+// F-0805 crit. 10: a copy sent with --file is renewed also when what is stored
+// is not its exact text, and is no unsent edit after it.
+func TestACopySentIsRenewedWithWhatWasStored(t *testing.T) {
+	projDir, repoDir, _ := measuredProject(t)
+	id := newFeature(t, projDir, "Feature A", 1)
+	m, _ := filepath.Glob(filepath.Join(projDir, ".docs", "current", "features", id+"-*", "spec.md"))
+	if len(m) != 1 {
+		t.Fatalf("local spec: %v", m)
+	}
+	stored := func(when, want string) {
+		t.Helper()
+		if got := readText(t, m[0]); got != readText(t, filepath.Join(repoDir, "content", "features", id, "spec.md")) || !strings.Contains(got, want) {
+			t.Errorf("%s: the copy is not what was stored: %q", when, got)
+		}
+		if out := mustCerne(t, "push"); !strings.Contains(out, "Nothing to send") {
+			t.Errorf("%s: the copy still reads as unsent: %s", when, out)
+		}
+	}
+	mustWrite(t, m[0], strings.Replace(showDocOut(t, projDir, id, "spec"), "\n---\n", "\n---\n\nCom a linha de base.\n", 1))
+	mustCerne(t, "feature", "spec", id, "--file", m[0])
+	stored("cerne_base", "Com a linha de base.")
+
+	draft := showDocOut(t, projDir, id, "spec")
+	theirs := readText(t, m[0]) + "\nFim de outra máquina.\n"
+	otherMachine(t, repoDir, "content/features/"+id+"/spec.md", theirs)
+	mustCerne(t, "context", id)
+	mustWrite(t, m[0], strings.Replace(draft, "Com a linha de base.", "Minha mudança.", 1))
+	mustCerne(t, "feature", "spec", id, "--file", m[0], "--merge", app.ContentHash([]byte(theirs))[:12])
+	stored("--merge", "Minha mudança.")
+	stored("--merge", "Fim de outra máquina.")
+}
+
+// F-0805 crit. 10: a copy left for its unsent edit is said to lack the text
+// the command wrote; else its reader takes it for the new one.
+func TestAWriteNamesTheCopyItLeft(t *testing.T) {
+	projDir, _, _ := measuredProject(t)
+	id := newFeature(t, projDir, "Feature A", 1)
+	m, _ := filepath.Glob(filepath.Join(projDir, ".docs", "current", "features", id+"-*", "spec.md"))
+	if len(m) != 1 {
+		t.Fatalf("local spec: %v", m)
+	}
+	mustWrite(t, m[0], realDoc(id, "Minha edição."))
+	spec := filepath.Join(t.TempDir(), "spec.md")
+	mustWrite(t, spec, realDoc(id, "Outro texto."))
+	out := mustCerne(t, "feature", "spec", id, "--file", spec, "--base", currentBase(t, projDir, id, "spec"))
+	if !strings.Contains(out, "spec.md has an edit not sent") {
+		t.Errorf("the copy was left without a word: %s", out)
+	}
+	if got := readText(t, m[0]); !strings.Contains(got, "Minha edição.") {
+		t.Errorf("the unsent edit was touched: %q", got)
+	}
+}
+
+// F-0805 crit. 10: with the OKF projection, a card's generated index.md
+// follows a write too: it has no text of its own for another machine to change.
+func TestAWriteRenewsTheGeneratedIndex(t *testing.T) {
+	projDir, repoDir, _ := measuredProject(t)
+	seedDocFeature(t, repoDir, "F-0001", domain.StateApproved, realDoc("F-0001", "Spec."), realDoc("F-0001", "Plan."))
+	commitBackend(t, repoDir)
+	mustCerne(t, "pull", "--okf")
+	const index = "features/F-0001-*/index.md"
+	if got := localDoc(t, projDir, index); got == "" || strings.Contains(got, "result") {
+		t.Fatalf("index before the start = %q", got)
+	}
+	mustCerne(t, "feature", "start", "F-0001")
+	if got := localDoc(t, projDir, index); !strings.Contains(got, "result") {
+		t.Errorf("the index does not list the result: %q", got)
 	}
 }
