@@ -562,6 +562,9 @@ func TestMarkRefusesAFlagAsTheReason(t *testing.T) {
 		if !errors.Is(err, app.ErrHoldInput) || !strings.Contains(err.Error(), "--reason has no value") {
 			t.Errorf("actor %q: %v", actor, err)
 		}
+		if asks := strings.Contains(err.Error(), "ask the person"); asks != (actor == "agent") {
+			t.Errorf("actor %q: told to ask the person = %v: %v", actor, asks, err)
+		}
 		if h := holdOf(t, repoDir, id); h.On {
 			t.Errorf("actor %q: a refused mark was written: %+v", actor, h)
 		}
@@ -593,6 +596,23 @@ func TestMarkKeepsWhoPutIt(t *testing.T) {
 	mustExec(t, projDir, "feature", "set", id, "--hold", "on", "--reason", "still waiting", "--on-behalf", "their words")
 	after := holdOf(t, repoDir, id)
 	if after.Reason != "still waiting" || after.By != before.By || !after.At.Equal(before.At) {
+		t.Errorf("before %+v, after %+v", before, after)
+	}
+}
+
+// F-0811 crit. 5, 6: a person who changes an agent's own mark makes it theirs,
+// and it no longer reads as put by the agent.
+func TestPersonTakesOverAnAgentsMark(t *testing.T) {
+	projDir, _, repoDir := setupProject(t)
+	id := humanCard(t, projDir, "feature", "Put by an agent", reviewedSpecBody)
+	mustExec(t, projDir, "feature", "approve", id)
+	t.Setenv("CERNE_ACTOR", "agent")
+	mustExec(t, projDir, "feature", "set", id, "--hold", "on", "--reason", "waiting")
+	before := holdOf(t, repoDir, id)
+	t.Setenv("CERNE_ACTOR", "")
+	mustExec(t, projDir, "feature", "set", id, "--hold", "on", "--reason", "still waiting")
+	after := holdOf(t, repoDir, id)
+	if app.HoldForPerson(before) || !app.HoldForPerson(after) || strings.HasPrefix(after.By, "agent") {
 		t.Errorf("before %+v, after %+v", before, after)
 	}
 }

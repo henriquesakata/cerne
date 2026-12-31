@@ -110,6 +110,9 @@ func (a HoldAsk) next(old *store.Hold) (store.Hold, error) {
 	if a.Agent && strings.TrimSpace(a.Quote) == "" {
 		h.For = holdOfAgent
 	}
+	if !a.Agent && old != nil && old.On && !HoldForPerson(*old) {
+		h.By, h.At = EventActor(), time.Now().UTC() // the person takes the agent's mark over
+	}
 	if a.Agent && h.Reason == "" {
 		return h, errAskReason
 	}

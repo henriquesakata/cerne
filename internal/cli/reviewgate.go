@@ -2,6 +2,7 @@ package cli
 
 import (
 	"cmp"
+	"errors"
 	"fmt"
 	"io"
 	"slices"
@@ -34,12 +35,14 @@ func addHoldTextFlags(cmd *cobra.Command) {
 	cmd.Flags().Var(new(reasonFlag), "reason", "why the card waits, up to 500 characters; an agent asks the person and never makes one up")
 	cmd.Flags().String("until", "", "target date of the wait, YYYY-MM-DD")
 	cmd.SetFlagErrorFunc(func(_ *cobra.Command, err error) error {
-		if agentAsks() && strings.HasSuffix(err.Error(), "--reason") {
+		if agentAsks() && (strings.HasSuffix(err.Error(), "--reason") || errors.Is(err, errNoReasonValue)) {
 			return fmt.Errorf("%w (%w)", app.AskReason(), err)
 		}
 		return err
 	})
 }
+
+var errNoReasonValue = fmt.Errorf("%w: --reason has no value, only the flag after it", app.ErrHoldInput)
 
 // reasonFlag refuses the flag that a --reason with no value takes as its text.
 type reasonFlag string
@@ -48,7 +51,7 @@ func (r *reasonFlag) String() string { return string(*r) }
 func (r *reasonFlag) Type() string   { return "string" }
 func (r *reasonFlag) Set(s string) error {
 	if strings.HasPrefix(s, "--") {
-		return fmt.Errorf("%w: --reason has no value, only the flag after it", app.ErrHoldInput)
+		return errNoReasonValue
 	}
 	*r = reasonFlag(s)
 	return nil
