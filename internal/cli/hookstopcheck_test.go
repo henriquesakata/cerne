@@ -104,3 +104,25 @@ func TestStopSilentOnAnOpenQuestion(t *testing.T) {
 		t.Fatalf("want silence, got:\n%s", out)
 	}
 }
+
+// B-0198: a bug cerne cannot read drops only itself from the reminder.
+func TestStopSkipsOnlyTheUnreadableBug(t *testing.T) {
+	projDir, cacheDir, good := openedBug(t, "sess-bad")
+	repoDir := filepath.Join(cacheDir, "repo")
+	bad := agentBug(t, projDir, "Load crashes")
+	mustVerify(t, projDir, bad, "unsure") // its route now reads the report
+	seed := untaggedAgentBug(t, projDir, "Seed defect")
+	markOpened(t, cacheDir, "sess-bad", "", seed) // every write first: a write restores the clone
+	spec := app.FeatureDocPath(repoDir, bad, "spec.md")
+	if err := os.Remove(spec); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(spec, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	markOpened(t, cacheDir, "sess-bad", "", bad)
+
+	stop := stopCheck(t, projDir, "sess-bad")
+	wantAll(t, "stop", stop, "not complete", seed+" (", good+" — next:")
+	wantNone(t, "stop", stop, bad)
+}

@@ -91,17 +91,12 @@ func ofProject(id, dir string) string {
 
 // bornNotes (F-0634) tells a session, at once, which of the cards it just
 // created were born incomplete; where names another project, "" the session's.
-// A read error is silence.
 func bornNotes(repoDir, projDir, where string, born []string) []string {
 	if !project.CardBirthReminder(projDir) {
 		return nil
 	}
-	lines, err := incompleteCards(repoDir, projDir, born)
-	if err != nil {
-		return nil
-	}
 	var notes []string
-	for _, l := range lines {
+	for _, l := range incompleteCards(repoDir, projDir, born) {
 		id, codes, _ := strings.Cut(l, " ")
 		notes = append(notes, fmt.Sprintf("cerne: %s%s was born incomplete %s. A card is registered complete in the same act: write its spec now (cerne feature spec %s --file spec.md), tag it, link its capability, and run 'cerne feature approve %s --check' until only open clarifications remain — in this turn, before the next card.", id, where, codes, id, id))
 	}
@@ -144,10 +139,7 @@ func owedElsewhere(cacheDir, sess string) (parts, keys []string) {
 			continue
 		}
 		slices.Sort(cards[o])
-		p, k, err := bornOwed(repoDir, dir, ofProject(o.id, dir), cards[o])
-		if err != nil {
-			continue
-		}
+		p, k := bornOwed(repoDir, dir, ofProject(o.id, dir), cards[o])
 		parts = append(parts, p...)
 		for _, key := range k {
 			keys = append(keys, o.id+"/"+key)

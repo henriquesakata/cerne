@@ -388,21 +388,18 @@ const stopBornSubdir = "stop-born"
 // incompleteCards lists, for each of ids that is still a candidate, the line
 // "ID (code, code)" of its approve impediments other than an open
 // clarification — a question for the human, not the agent's failure (F-0634).
-// It loads only the given cards, never the board. Any read error is returned
-// and the caller stays silent (N-0021).
-func incompleteCards(repoDir, projDir string, ids []string) ([]string, error) {
+// It loads only the given cards, never the board. A card that cannot be read is
+// left out (N-0021), never the others with it (B-0198).
+func incompleteCards(repoDir, projDir string, ids []string) []string {
 	var lines []string
 	for _, id := range ids {
 		f, err := store.LoadFeature(repoDir, id)
-		if err != nil {
-			return nil, err
-		}
-		if f.State != domain.StateCandidate {
+		if err != nil || f.State != domain.StateCandidate {
 			continue
 		}
 		ims, err := app.ApproveReadiness(repoDir, projDir, id)
 		if err != nil {
-			return nil, err
+			continue
 		}
 		var codes []string
 		for _, im := range ims {
@@ -414,31 +411,26 @@ func incompleteCards(repoDir, projDir string, ids []string) ([]string, error) {
 			lines = append(lines, id+" ("+strings.Join(codes, ", ")+")")
 		}
 	}
-	return lines, nil
+	return lines
 }
 
 // owedChecks lists, for each of ids that is a candidate bug whose next step is
 // an agent's independent check, the step cerne next gives (B-0198), with the
-// key that rations it: a later vote or completion is another debt.
-func owedChecks(repoDir, projDir string, ids []string) (lines, keys []string, err error) {
+// key that rations it: a later vote or completion is another debt. A bug that
+// cannot be read is left out.
+func owedChecks(repoDir, projDir string, ids []string) (lines, keys []string) {
 	for _, id := range ids {
 		f, err := store.LoadFeature(repoDir, id)
 		if err != nil {
-			return nil, nil, err
+			continue
 		}
 		route, _, err := app.RouteBug(repoDir, projDir, f)
-		if err != nil {
-			return nil, nil, err
-		}
-		if route != app.BugRouteCheck && route != app.BugRouteComplete && route != app.BugRouteSecondVote {
+		if err != nil || route != app.BugRouteCheck && route != app.BugRouteComplete && route != app.BugRouteSecondVote {
 			continue
 		}
 		st, err := app.NextStep(repoDir, projDir, id)
-		if err != nil {
-			return nil, nil, err
-		}
-		if st.Actor != app.ActorAgent {
-			continue // an open question is a person's first
+		if err != nil || st.Actor != app.ActorAgent {
+			continue // not the agent's: an open question is a person's first
 		}
 		line := id + " — next: " + st.Step
 		if st.Command != "" {
@@ -446,21 +438,15 @@ func owedChecks(repoDir, projDir string, ids []string) (lines, keys []string, er
 		}
 		lines, keys = append(lines, line), append(keys, fmt.Sprintf("%s=%d", id, route))
 	}
-	return lines, keys, nil
+	return lines, keys
 }
 
 // bornOwed is what the cards ids of one project still owe the session that
 // opened them: the reminder's paragraphs and the key that rations them. where
 // names another project, "" the session's.
-func bornOwed(repoDir, projDir, where string, ids []string) (parts, keys []string, err error) {
-	lines, err := incompleteCards(repoDir, projDir, ids)
-	if err != nil {
-		return nil, nil, err
-	}
-	checks, checkKeys, err := owedChecks(repoDir, projDir, ids)
-	if err != nil {
-		return nil, nil, err
-	}
+func bornOwed(repoDir, projDir, where string, ids []string) (parts, keys []string) {
+	lines := incompleteCards(repoDir, projDir, ids)
+	checks, checkKeys := owedChecks(repoDir, projDir, ids)
 	for _, l := range lines {
 		id, _, _ := strings.Cut(l, " ")
 		keys = append(keys, id)
@@ -471,7 +457,7 @@ func bornOwed(repoDir, projDir, where string, ids []string) (parts, keys []strin
 	if len(checks) > 0 {
 		parts = append(parts, fmt.Sprintf("cerne: %d bug(s) this session registered%s still wait for the independent check, which is yours to start:\n%s\nDo not end the turn without it; if you cannot start another agent, say so to the person in your reply.", len(checks), where, strings.Join(checks, "\n")))
 	}
-	return parts, append(keys, checkKeys...), nil
+	return parts, append(keys, checkKeys...)
 }
 
 // stopBornIncomplete (F-0634) names the cards this session opened that are
@@ -497,10 +483,7 @@ func stopBornIncomplete(cacheDir, repoDir, projDir string, in hookInput) (string
 		}
 	}
 	slices.Sort(ids)
-	parts, keys, err := bornOwed(repoDir, projDir, "", ids)
-	if err != nil {
-		return "", nil
-	}
+	parts, keys := bornOwed(repoDir, projDir, "", ids)
 	farParts, farKeys := owedElsewhere(cacheDir, in.SessionID)
 	parts, keys = append(parts, farParts...), append(keys, farKeys...)
 	if len(parts) == 0 {
