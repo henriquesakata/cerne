@@ -2,6 +2,7 @@ package app
 
 import (
 	"errors"
+	"math"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -217,10 +218,10 @@ func TestSendBackNotifiesCardSessions(t *testing.T) {
 	if _, _, _, _, err := AmendFeatureDoc(repoDir, projDir, "F-0001", "spec", amendedSpec, "o botão sumiu", true); err != nil {
 		t.Fatal(err)
 	}
-	if got := TakeNotices(cacheDir, "sess-a", time.Now().UTC()); got != "" {
+	if got := TakeNotices(cacheDir, "sess-a", time.Now().UTC(), math.MaxInt); got != "" {
 		t.Fatalf("the amending session got %q", got)
 	}
-	got := TakeNotices(cacheDir, "sess-b", time.Now().UTC())
+	got := TakeNotices(cacheDir, "sess-b", time.Now().UTC(), math.MaxInt)
 	for _, want := range []string{"F-0001: implemented → in_development", "o botão sumiu", "cerne show F-0001 --doc spec --rev 1"} {
 		if !strings.Contains(got, want) {
 			t.Fatalf("notice lacks %q:\n%s", want, got)
@@ -232,7 +233,7 @@ func TestSendBackNotifiesCardSessions(t *testing.T) {
 	if err := SaveFeatureDocWithReason(repoDir, projDir, "F-0001", "spec", edited, "", "pelo editor", HumanAuthor()); err != nil {
 		t.Fatal(err)
 	}
-	if got := TakeNotices(cacheDir, "sess-b", time.Now().UTC()); !strings.Contains(got, "pelo editor") || !strings.Contains(got, "--rev 2") {
+	if got := TakeNotices(cacheDir, "sess-b", time.Now().UTC(), math.MaxInt); !strings.Contains(got, "pelo editor") || !strings.Contains(got, "--rev 2") {
 		t.Fatalf("UI save notice = %q", got)
 	}
 }
@@ -320,7 +321,7 @@ func TestAgentRevertNoticeCarriesTheReason(t *testing.T) {
 	if _, err := TransitionFeatureForce(repoDir, projDir, "F-0001", domain.ActionRevert, "", "o botão sumiu", nil, false); err != nil {
 		t.Fatal(err)
 	}
-	got := TakeNotices(cacheDir, "sess-b", time.Now().UTC())
+	got := TakeNotices(cacheDir, "sess-b", time.Now().UTC(), math.MaxInt)
 	if !strings.Contains(got, "F-0001: implemented → in_development") || !strings.Contains(got, "o botão sumiu") {
 		t.Fatalf("notice = %q, want the move and the reason", got)
 	}

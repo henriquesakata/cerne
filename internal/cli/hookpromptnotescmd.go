@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"slices"
@@ -101,7 +102,7 @@ func promptNotices(in hookInput, block string, copilot bool) string {
 	if _, err := guardedRepoDir(cacheDir, cfg, projDir); err != nil {
 		return block // F-0434
 	}
-	return joinBlocks(app.TakeNotices(cacheDir, in.SessionID, time.Now().UTC()), block)
+	return joinBlocks(app.TakeNotices(cacheDir, in.SessionID, time.Now().UTC(), math.MaxInt), block)
 }
 
 // promptContext is the context the reminder's deliveries are measured under:

@@ -109,25 +109,28 @@ var (
 	loadBoard     = loadBoardFromClone
 )
 
-// loadBoardFromClone renders the in-progress board from the shared clone.
-func loadBoardFromClone(repoDir string, recentDays int, now time.Time, room int) (string, error) {
+// loadBoardFromClone reads the in-progress board from the shared clone, once,
+// and returns its render in at most room characters.
+func loadBoardFromClone(repoDir string, recentDays int, now time.Time) (func(room int) (string, error), error) {
 	works, err := store.LoadAllWorks(repoDir)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	handoffs, err := store.LoadAllHandoffs(repoDir)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	events, err := store.ReadEvents(repoDir)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
 	caveats, err := store.LoadAllCaveats(repoDir)
 	if err != nil {
-		return "", err
+		return nil, err
 	}
-	return materialize.RenderBoard(works, events, handoffs, caveats, now, recentDays, room)
+	return func(room int) (string, error) {
+		return materialize.RenderBoard(works, events, handoffs, caveats, now, recentDays, room)
+	}, nil
 }
 
 // caveatsSection is the board's "## Caveats" section alone (F-0699 crit. 5),
@@ -155,30 +158,37 @@ func fetchAgeNotice(repoDir string, now time.Time) string {
 		return ""
 	}
 	h := int(now.Sub(at).Hours())
-	return fmt.Sprintf("cerne: the shared clone was last fetched %d day(s) ago — run `cerne pull` to refresh it.\n", h/24)
+	return fmt.Sprintf("cerne: clone fetched %d day(s) ago: `cerne pull`.\n", h/24)
 }
 
-// sessionBoard is the board of the project's clone, in at most room characters
-// with the fetch-age line, "" on any error or after boardDeadline (fail-open,
-// N-0021).
-func sessionBoard(projectID string, recentDays, room int) string {
+// sessionBoard is the render of the board of the project's clone, in at most
+// room characters with the fetch-age line; it renders "" on any error or after
+// boardDeadline (fail-open, N-0021).
+func sessionBoard(projectID string, recentDays int) func(room int) string {
+	none := func(int) string { return "" }
 	cacheDir, err := project.CacheDir(projectID)
 	if err != nil {
-		return ""
+		return none
 	}
 	repoDir := filepath.Join(cacheDir, "repo")
-	age := fetchAgeNotice(repoDir, time.Now())
-	out := withinDeadline(func() string {
-		out, err := loadBoard(repoDir, recentDays, time.Now(), room-utf8.RuneCountInString(age))
+	render := withinDeadline(func() func(int) (string, error) {
+		render, err := loadBoard(repoDir, recentDays, time.Now())
 		if err != nil {
+			return nil
+		}
+		return render
+	})
+	if render == nil {
+		return none
+	}
+	age := fetchAgeNotice(repoDir, time.Now())
+	return func(room int) string {
+		out, err := render(room - utf8.RuneCountInString(age))
+		if err != nil || out == "" {
 			return ""
 		}
-		return out
-	})
-	if out != "" {
-		out += age
+		return out + age
 	}
-	return out
 }
 
 func runHookChannel(cmd *cobra.Command, point string) {
@@ -237,14 +247,11 @@ func writeHookChannel(w io.Writer, in hookInput, point, format string) {
 		total += len(stale)
 		rulesBytes, ruleRunes := scriptRulesSize()
 		parts.Rules = rulesBytes
-		if cloneIsOurs(cfg, projDir) {
-			notices = startNotices(cfg.ProjectID, in.SessionID, deliversContext("claude"))
-		}
 		// F-0479, B-0158: the only caller: the claim of the once-per-version
 		// marker sits next to its print.
 		notice := updateNotice(projDir)
-		used := ruleRunes + utf8.RuneCountInString(guideLine+stale+notices+notice)
-		board, parts.Project = writeProjectBlock(w, cfg, projDir, used)
+		used := ruleRunes + utf8.RuneCountInString(guideLine+stale+notice)
+		board, notices, parts.Project = writeProjectBlock(w, cfg, projDir, in.SessionID, used)
 		total += parts.Project
 		fmt.Fprint(w, notice)
 		total += len(notice)
@@ -256,7 +263,7 @@ func writeHookChannel(w io.Writer, in hookInput, point, format string) {
 		fmt.Fprint(w, board)
 		total += len(board)
 		// The fetch-age line closing the board counts as Other, not as work.
-		if i := strings.LastIndex(board, "cerne: the shared clone was last fetched"); i >= 0 {
+		if i := strings.LastIndex(board, "cerne: clone fetched"); i >= 0 {
 			board = board[:i]
 		}
 		work, _, found := strings.Cut(board, "## Pending handoffs")
@@ -295,19 +302,25 @@ func scriptRulesSize() (bytes, runes int) {
 	return bytes, bytes
 }
 
-// writeProjectBlock writes the project block and returns its size in bytes and
-// the board, which is written after it: of what used leaves, the board takes
-// what the least the block can be does not, and the block's lists take what the
-// board leaves (B-0190).
-func writeProjectBlock(w io.Writer, cfg project.Config, projDir string, used int) (board string, size int) {
-	render := loadProject(cfg, projDir)
-	room := sessionStartRunes - used
-	if cloneIsOurs(cfg, projDir) {
-		board = sessionBoard(cfg.ProjectID, cfg.RecentWorkWindowDays(), room-utf8.RuneCountInString(render(0)))
+// writeProjectBlock writes the project block and returns its size in bytes, the
+// board and the session's card notices, both written after it. Of what used
+// leaves, the notices take what the least the block and the board can be does
+// not, then the board, and the block's lists take the rest (B-0190).
+func writeProjectBlock(w io.Writer, cfg project.Config, projDir, sess string, used int) (board, notices string, size int) {
+	render, lists := loadProject(cfg, projDir), func(int) string { return "" }
+	ours := cloneIsOurs(cfg, projDir)
+	if ours {
+		lists = sessionBoard(cfg.ProjectID, cfg.RecentWorkWindowDays())
 	}
-	block := render(room - utf8.RuneCountInString(board))
+	room := sessionStartRunes - used - utf8.RuneCountInString(render(0))
+	if ours {
+		notices = startNotices(cfg.ProjectID, sess, deliversContext("claude"), room-utf8.RuneCountInString(lists(0)))
+	}
+	room -= utf8.RuneCountInString(notices)
+	board = lists(room)
+	block := render(room + utf8.RuneCountInString(render(0)) - utf8.RuneCountInString(board))
 	fmt.Fprint(w, block)
-	return board, len(block)
+	return board, notices, len(block)
 }
 
 // sessionStartRunes is the most a session should start with (F-0749): under
@@ -549,7 +562,7 @@ func staleProviders(projDir string, names []string) []hooks.Provider {
 // notices: a hook tells a subagent apart (its agent_id), while `cerne next`
 // inside a subagent runs under the parent's CERNE_SESSION and would hand the
 // parent's notices away.
-func startNotices(projectID, sess string, consume bool) string {
+func startNotices(projectID, sess string, consume bool, room int) string {
 	if !consume {
 		return ""
 	}
@@ -557,7 +570,7 @@ func startNotices(projectID, sess string, consume bool) string {
 	if err != nil {
 		return ""
 	}
-	return app.TakeNotices(cacheDir, sess, time.Now().UTC())
+	return app.TakeNotices(cacheDir, sess, time.Now().UTC(), room)
 }
 
 // noticesThen puts session sess's card notices (F-0504) ahead of block, at a
@@ -568,7 +581,7 @@ func noticesThen(cacheDir, sess, agent, block string) string {
 	if agent != "" {
 		return block
 	}
-	return joinBlocks(app.TakeNotices(cacheDir, sess, time.Now().UTC()), block)
+	return joinBlocks(app.TakeNotices(cacheDir, sess, time.Now().UTC(), math.MaxInt), block)
 }
 
 // exportSession appends `export CERNE_SESSION=<id>` to CLAUDE_ENV_FILE, which

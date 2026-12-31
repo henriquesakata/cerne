@@ -4,10 +4,11 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
-	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/henriquesakata/cerne/internal/domain"
 	"github.com/henriquesakata/cerne/internal/project"
@@ -75,8 +76,10 @@ const noticeTTL = 24 * time.Hour
 // are read, or "" — none, an unsafe id, any error (a hook is fail-open,
 // N-0021). The file is renamed away first, so two contact points at once show
 // each notice once, and a notice written meanwhile lands in a new file for the
-// next contact. A notice older than noticeTTL is dropped unseen.
-func TakeNotices(cacheDir, sess string, now time.Time) string {
+// next contact. A notice older than noticeTTL is dropped unseen. The block takes
+// at most room characters (B-0190): what does not fit is counted and goes back
+// to the session's file, for its next contact.
+func TakeNotices(cacheDir, sess string, now time.Time, room int) string {
 	if safeSessionID(sess) != nil {
 		return ""
 	}
@@ -97,18 +100,44 @@ func TakeNotices(cacheDir, sess string, now time.Time) string {
 	if err != nil {
 		return ""
 	}
-	var b strings.Builder
+	var pending []notice
 	for _, raw := range bytes.Split(data, []byte("\n")) {
 		var n notice
 		if json.Unmarshal(raw, &n) != nil || now.Sub(n.At) > noticeTTL {
 			continue
 		}
-		b.WriteString("- " + n.Line + "\n")
+		pending = append(pending, n)
 	}
-	if b.Len() == 0 {
+	if len(pending) == 0 {
 		return ""
 	}
-	return "cerne: card state changed since this session last looked:\n" + b.String()
+	return noticeBlock(cacheDir, sess, pending, room)
+}
+
+// noticeBlock is pending as text in at most room characters; the ones left out
+// are appended back to the session's file.
+func noticeBlock(cacheDir, sess string, pending []notice, room int) string {
+	const head = "cerne: card state changed since this session last looked:\n"
+	for shown := len(pending); ; shown-- {
+		out := head
+		for _, n := range pending[:shown] {
+			out += "- " + n.Line + "\n"
+		}
+		if held := len(pending) - shown; held > 0 {
+			line := fmt.Sprintf("%d card change(s) held for your next prompt: cerne next\n", held)
+			if shown == 0 { // the count alone needs no heading
+				out = "cerne: " + line
+			} else {
+				out += "- " + line
+			}
+		}
+		if shown == 0 || utf8.RuneCountInString(out) <= room {
+			for _, n := range pending[shown:] {
+				_ = appendNotice(cacheDir, sess, n) // fail-open: 'cerne next' still tells the state
+			}
+			return out
+		}
+	}
 }
 
 // notifyCardSessions leaves card id's move from → to in the notice file of

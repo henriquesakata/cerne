@@ -2,6 +2,7 @@ package app
 
 import (
 	"errors"
+	"math"
 	"os"
 	"path/filepath"
 	"slices"
@@ -25,20 +26,20 @@ func TestNoticeAppendAndTake(t *testing.T) {
 			t.Fatalf("appendNotice: %v", err)
 		}
 	}
-	got := TakeNotices(cacheDir, "sess-a", now.Add(time.Minute))
+	got := TakeNotices(cacheDir, "sess-a", now.Add(time.Minute), math.MaxInt)
 	want := "cerne: card state changed since this session last looked:\n" +
 		"- F-0001: candidate → approved by local\n" +
 		"- F-0002: implemented → done by local\n"
 	if got != want {
 		t.Fatalf("TakeNotices =\n%q\nwant\n%q", got, want)
 	}
-	if again := TakeNotices(cacheDir, "sess-a", now.Add(time.Minute)); again != "" {
+	if again := TakeNotices(cacheDir, "sess-a", now.Add(time.Minute), math.MaxInt); again != "" {
 		t.Fatalf("second TakeNotices = %q, want empty (shown once)", again)
 	}
 	if left, _ := filepath.Glob(filepath.Join(cacheDir, "notices", "*")); len(left) != 0 {
 		t.Fatalf("notices left behind: %v", left)
 	}
-	if other := TakeNotices(cacheDir, "sess-b", now); other != "" {
+	if other := TakeNotices(cacheDir, "sess-b", now, math.MaxInt); other != "" {
 		t.Fatalf("TakeNotices of another session = %q, want empty", other)
 	}
 }
@@ -54,14 +55,14 @@ func TestNoticeTakeDropsOld(t *testing.T) {
 	if err := appendNotice(cacheDir, "s", notice{Entity: "F-0002", Line: "F-0002: fresh", At: now.Add(-23 * time.Hour)}); err != nil {
 		t.Fatal(err)
 	}
-	got := TakeNotices(cacheDir, "s", now)
+	got := TakeNotices(cacheDir, "s", now, math.MaxInt)
 	if strings.Contains(got, "old") || !strings.Contains(got, "F-0002: fresh") {
 		t.Fatalf("TakeNotices = %q, want only the fresh notice", got)
 	}
 	if err := appendNotice(cacheDir, "s", notice{Entity: "F-0001", Line: "F-0001: old", At: now.Add(-25 * time.Hour)}); err != nil {
 		t.Fatal(err)
 	}
-	if got := TakeNotices(cacheDir, "s", now); got != "" {
+	if got := TakeNotices(cacheDir, "s", now, math.MaxInt); got != "" {
 		t.Fatalf("TakeNotices with only an old notice = %q, want empty", got)
 	}
 	if _, err := os.Stat(filepath.Join(cacheDir, "notices", "s.ndjson")); !errors.Is(err, os.ErrNotExist) {
@@ -86,7 +87,7 @@ func TestNoticeTakeConcurrent(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			got := TakeNotices(cacheDir, "s", now)
+			got := TakeNotices(cacheDir, "s", now, math.MaxInt)
 			mu.Lock()
 			all.WriteString(got)
 			mu.Unlock()
@@ -106,7 +107,7 @@ func TestNoticeUnsafeSession(t *testing.T) {
 		if err := appendNotice(cacheDir, sess, notice{Entity: "F-0001", Line: "x", At: time.Now()}); !errors.Is(err, ErrUnsafeSessionID) {
 			t.Fatalf("appendNotice(%q) = %v, want ErrUnsafeSessionID", sess, err)
 		}
-		if got := TakeNotices(cacheDir, sess, time.Now()); got != "" {
+		if got := TakeNotices(cacheDir, sess, time.Now(), math.MaxInt); got != "" {
 			t.Fatalf("TakeNotices(%q) = %q, want empty", sess, got)
 		}
 	}
@@ -165,7 +166,7 @@ func TestTransitionNotifiesCardSessions(t *testing.T) {
 				t.Fatalf("%s: %v", c.action, err)
 			}
 			for _, sess := range []string{"sess-a", "sess-b"} {
-				got := TakeNotices(cacheDir, sess, time.Now().UTC())
+				got := TakeNotices(cacheDir, sess, time.Now().UTC(), math.MaxInt)
 				if c.notify != strings.Contains(got, "F-0001: "+string(c.from)+" → ") {
 					t.Fatalf("%s notice for %s = %q, want notify=%v", c.action, sess, got, c.notify)
 				}
@@ -180,10 +181,10 @@ func TestTransitionNotifiesCardSessions(t *testing.T) {
 		if _, err := TransitionFeature(repoDir, projDir, "F-0001", domain.ActionApprove, "", "", nil); err != nil {
 			t.Fatal(err)
 		}
-		if got := TakeNotices(cacheDir, "sess-a", time.Now().UTC()); got != "" {
+		if got := TakeNotices(cacheDir, "sess-a", time.Now().UTC(), math.MaxInt); got != "" {
 			t.Fatalf("the actor's own session got %q", got)
 		}
-		if got := TakeNotices(cacheDir, "sess-b", time.Now().UTC()); got == "" {
+		if got := TakeNotices(cacheDir, "sess-b", time.Now().UTC(), math.MaxInt); got == "" {
 			t.Fatal("the other session got no notice")
 		}
 	})
@@ -221,7 +222,7 @@ func TestTransitionNoticeLine(t *testing.T) {
 			if _, err := TransitionFeature(repoDir, projDir, "F-0001", c.action, "", c.reason, nil); err != nil {
 				t.Fatal(err)
 			}
-			got := TakeNotices(cacheDir, "sess-a", time.Now().UTC())
+			got := TakeNotices(cacheDir, "sess-a", time.Now().UTC(), math.MaxInt)
 			want := "- F-0001: " + string(c.from) + " → " + string(c.to) + " by " + EventActor() + " at "
 			if !strings.Contains(got, want) {
 				t.Fatalf("notice = %q, want it to contain %q", got, want)
@@ -264,7 +265,7 @@ func TestNoticeTakeLongLine(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	got := TakeNotices(cacheDir, "s", now)
+	got := TakeNotices(cacheDir, "s", now, math.MaxInt)
 	if !strings.Contains(got, long) || !strings.Contains(got, "F-0002: after") {
 		t.Fatalf("TakeNotices dropped a notice (%d bytes back)", len(got))
 	}

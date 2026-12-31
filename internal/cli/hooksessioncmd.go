@@ -19,7 +19,6 @@ import (
 	"github.com/henriquesakata/cerne/internal/gitback"
 	"github.com/henriquesakata/cerne/internal/guide"
 	"github.com/henriquesakata/cerne/internal/hooks"
-	"github.com/henriquesakata/cerne/internal/lint"
 	"github.com/henriquesakata/cerne/internal/materialize"
 	"github.com/henriquesakata/cerne/internal/project"
 	"github.com/henriquesakata/cerne/internal/skills"
@@ -158,7 +157,8 @@ func newHookCommandNamesCmd() *cobra.Command {
 				dir, _ = os.Getwd()
 			}
 			if cfg, projDir, err := project.LoadConfig(dir); err == nil {
-				names = commandNames(cfg, projDir, sessionRules(cfg, projDir)+linkedNoteRule(projDir), cmd.Root())
+				rules := hooks.WithModules(sessionRules(cfg, projDir)+linkedNoteRule(projDir), sessionModules(cfg, projDir))
+				names = commandNames(rules, cmd.Root(), leastLists(cfg, projDir))
 			}
 			fmt.Fprintln(cmd.OutOrStdout(), names)
 			return nil
@@ -222,7 +222,7 @@ func newHookSessionRulesCmd() *cobra.Command {
 				return nil
 			}
 			rules := sessionRules(cfg, projDir) + linkedNoteRule(projDir)
-			fmt.Fprintln(cmd.OutOrStdout(), rules+"\n\n"+commandNames(cfg, projDir, rules, cmd.Root()))
+			fmt.Fprintln(cmd.OutOrStdout(), rules+"\n\n"+commandNames(rules, cmd.Root(), leastLists(cfg, projDir)))
 			return nil
 		},
 	}
@@ -439,13 +439,6 @@ func runHookSessionContext(cmd *cobra.Command, format string) {
 		text += "\n\n" + guideLine
 		parts.Guide = len(guideLine)
 	}
-	names := guide.Names(cmd.Root())
-	if ours {
-		names = commandNames(cfg, projDir, text, cmd.Root())
-	}
-	text += "\n\n" + names
-	parts.Rules += len(names)
-
 	// What follows the live lists is built first: the lists take what it leaves.
 	after := ""
 	if stale != "" {
@@ -457,13 +450,12 @@ func runHookSessionContext(cmd *cobra.Command, format string) {
 	if in.Source == "compact" && ours {
 		after += compactionResume(cfg, dir, in, format)
 	}
-	render := func(int) string { return "" }
-	if ours {
-		if block := startNotices(cfg.ProjectID, in.SessionID, deliversContext(format)); block != "" {
-			after += "\n\n" + block
-			parts.Channel = len(block)
-		}
-		render = loadProject(cfg, projDir)
+	render, names, notices := namesAndNotices(cfg, projDir, in.SessionID, format, ours, text+after, cmd.Root())
+	text += "\n\n" + names
+	parts.Rules += len(names)
+	if notices != "" {
+		after += "\n\n" + notices
+		parts.Channel = len(notices)
 	}
 
 	activeWork, block := liveSections(cfg, ours, in.Source == "compact" && format == "codex", text+after, render)
@@ -524,6 +516,21 @@ func compactionResume(cfg project.Config, dir string, in hookInput, format strin
 	return out
 }
 
+// namesAndNotices is what the least the lists take decides, beside the fixed
+// text (B-0190): the command names, the session's card notices and the render
+// of the project block.
+func namesAndNotices(cfg project.Config, projDir, sess, format string, ours bool, fixed string, root *cobra.Command) (render func(int) string, names, notices string) {
+	render, names = func(int) string { return "" }, guide.Names(root)
+	if !ours {
+		return render, names, ""
+	}
+	render = loadProject(cfg, projDir)
+	least := utf8.RuneCountInString(render(0) + sessionBoard(cfg.ProjectID, cfg.RecentWorkWindowDays())(0))
+	names = commandNames(fixed, root, least)
+	room := sessionStartRunes - utf8.RuneCountInString(fixed+names) - least
+	return render, names, startNotices(cfg.ProjectID, sess, deliversContext(format), room)
+}
+
 // liveSections is the caveats and the active works, then the project block:
 // they take what fixed and the least the block can be leave, and its lists take
 // what they leave (B-0190). compacted lists no work: only this session's resume
@@ -549,39 +556,29 @@ func liveSections(cfg project.Config, ours, compacted bool, fixed string, render
 	return activeWork, render(sessionStartRunes - utf8.RuneCountInString(fixed+activeWork) - len("\n\n\n\n"))
 }
 
-// sessionRestRunes is what a session start needs beside the rules, the command
-// names and the direction: the headings, the counts and a notice or two.
-const sessionRestRunes = 700
+// sessionUnknownRunes is kept beside the command names for what is not known
+// where they are decided: the Claude Code script prints them before the update
+// notice, the out-of-date warnings and the count of the card notices.
+const sessionUnknownRunes = 500
 
-// commandNames is the list of command names, or, where rules and the direction
-// of the project leave no room for it, how to get it (B-0190): the list is the
-// one fixed part a command brings back.
-func commandNames(cfg project.Config, projDir, rules string, root *cobra.Command) string {
+// commandNames is the list of command names, or, where fixed and the least the
+// lists take leave no room for it, how to get it (B-0190): the list is the one
+// fixed part a command brings back.
+func commandNames(fixed string, root *cobra.Command, least int) string {
 	names := guide.Names(root)
-	if utf8.RuneCountInString(rules+names)+directionSize(cfg, projDir)+sessionRestRunes <= sessionStartRunes {
+	if utf8.RuneCountInString(fixed+names)+least+sessionUnknownRunes <= sessionStartRunes {
 		return names
 	}
-	return "cerne commands: `cerne --help` lists them, `cerne guide \"<your question>\"` explains them."
+	return "commands: `cerne --help`, `cerne guide \"<question>\"`."
 }
 
-// directionSize is how many characters the direction in force adds to a session
-// start; 0 without one, in a foreign clone or on any error (N-0021).
-func directionSize(cfg project.Config, projDir string) int {
-	cacheDir, err := project.CacheDir(cfg.ProjectID)
-	if err != nil || !cloneIsOurs(cfg, projDir) {
+// leastLists is how many characters the project block and the board take with
+// every list counted.
+func leastLists(cfg project.Config, projDir string) int {
+	if !cloneIsOurs(cfg, projDir) {
 		return 0
 	}
-	repoDir := filepath.Join(cacheDir, "repo")
-	decisions, err := store.LoadAllDecisions(repoDir)
-	if err != nil {
-		return 0
-	}
-	for _, d := range decisions {
-		if d.State == domain.DecisionActive && d.IsDirection() {
-			return utf8.RuneCountInString(lint.DirectionText(repoDir, d.ID))
-		}
-	}
-	return 0
+	return utf8.RuneCountInString(loadProject(cfg, projDir)(0) + sessionBoard(cfg.ProjectID, cfg.RecentWorkWindowDays())(0))
 }
 
 // workCountRunes is what the list of works takes when only its count is left.
