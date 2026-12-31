@@ -3,6 +3,7 @@ package hooks
 import (
 	"fmt"
 	"os"
+	"regexp"
 	"strings"
 
 	"github.com/henriquesakata/cerne/internal/doclang"
@@ -33,9 +34,7 @@ func SessionRules(gauntletOn bool, l doclang.Lang, flowOff bool) string {
 	if l != "" {
 		head = langHead(l)
 	}
-	if Unattended() {
-		head = strings.Replace(head, waitRule, " At a human gate "+NoWait+".", 1)
-	}
+	head = WaitRules(head)
 	if !gauntletOn {
 		return head + "\n" + registerTail
 	}
@@ -164,8 +163,34 @@ const waitRule = ` To be woken when the human acts: if your harness wakes you wh
 
 // Unattended reports a session no person attends: Claude Code sets
 // CLAUDE_CODE_SESSION_ATTENDED=0 in the hooks and tool shells of a claude -p
-// run, over whatever it inherited (B-0162). Other harnesses set nothing.
-func Unattended() bool { return os.Getenv("CLAUDE_CODE_SESSION_ATTENDED") == "0" }
+// run, over whatever it inherited (B-0162). It says the same in an Orca
+// session, which a person does attend (F-0813). Other harnesses set nothing.
+func Unattended() bool { return os.Getenv("CLAUDE_CODE_SESSION_ATTENDED") == "0" && !orcaSession() }
+
+// InBackground is how a wait instruction says to leave the command. An Orca
+// session stops a background command at the Bash tool's time limit, 30
+// minutes unless the call asks for more (F-0813).
+func InBackground() string {
+	if orcaSession() {
+		return inBackground + " with the longest Bash `timeout`"
+	}
+	return inBackground
+}
+
+const inBackground = "running in the background"
+
+// WaitRules fits the wait of the HUMAN GATES item to the session; rules
+// without that item come back as they are.
+func WaitRules(rules string) string {
+	if Unattended() {
+		return waitSentence.ReplaceAllLiteralString(rules, " At a human gate "+NoWait+".")
+	}
+	return strings.Replace(rules, inBackground+", then stop", InBackground()+", then stop", 1)
+}
+
+// waitSentence is waitRule however a script of another version words it: up to
+// the end of its line, as the script's sed cuts it.
+var waitSentence = regexp.MustCompile(" To be woken when the human acts: .*")
 
 // NoWait replaces every "wait in the background" instruction of an unattended
 // session, whose process only exits when its background commands do.

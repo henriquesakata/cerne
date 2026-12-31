@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strconv"
 	"strings"
 	"testing"
@@ -43,6 +44,7 @@ type startRow struct {
 type listedItem struct{ id, command string }
 
 type startTable struct {
+	orca              bool // a start in an Orca session (F-0813)
 	p                 tableProject
 	projDir, repoDir  string
 	cacheDir, docText string
@@ -217,7 +219,12 @@ func (tb *startTable) check(t *testing.T, r startRow, builder, sess, text string
 func claudeStart(t *testing.T, tb *startTable, sess, source string) (int, string) {
 	t.Helper()
 	t.Setenv("CLAUDE_PROJECT_DIR", tb.projDir)
-	t.Setenv("CLAUDE_CODE_SESSION_ATTENDED", "1")
+	if tb.orca {
+		t.Setenv("CLAUDE_CODE_SESSION_ATTENDED", "0")
+		t.Setenv("ORCA_STRUCTURED_SESSION", "1")
+	} else {
+		t.Setenv("CLAUDE_CODE_SESSION_ATTENDED", "1")
+	}
 	cfg, _, err := project.LoadConfig(tb.projDir)
 	if err != nil {
 		t.Fatal(err)
@@ -350,4 +357,34 @@ func TestSessionStartTable(t *testing.T) {
 		}
 	}
 	t.Logf("%d rows, highest total: claude %d, codex %d", rows, most[0], most[1])
+}
+
+// F-0813 crit. 1: an Orca session is told more at the gate. One row holds it to
+// the limit, the one of the table above with the least room left. A stand-in ps
+// answers cerne's walk up the process tree.
+func TestSessionStartOrcaContract(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("no ps: always unattended on Windows")
+	}
+	fake := t.TempDir()
+	const ps = "#!/bin/sh\nfor a; do last=$a; done\nif [ \"$last\" = 424242 ]; then echo '1 orca-provider-exec'; else echo '424242 claude'; fi\n"
+	if err := os.WriteFile(filepath.Join(fake, "ps"), []byte(ps), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", fake+string(os.PathListSeparator)+os.Getenv("PATH"))
+	releaseAhead(t)
+	tb := newStartTable(t, tableProject{large: true})
+	tb.orca = true
+	if err := project.SetSetting(tb.projDir, "update.notify", project.ScopeHost, "true"); err != nil {
+		t.Fatal(err)
+	}
+	claudeStart(t, tb, "warm", "startup")
+	r := startRow{direction: 2000, notices: 30, oneOff: true}
+	tb.prepare(t, r, "orca", hooks.ProviderClaude)
+	total, text := claudeStart(t, tb, "orca", "startup")
+	if !strings.Contains(text, "longest Bash `timeout`") {
+		t.Fatalf("not an Orca start:\n%.1500s", text)
+	}
+	tb.check(t, r, "claude", "orca", text, total, false)
+	t.Logf("total %d", total)
 }

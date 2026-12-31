@@ -303,7 +303,7 @@ func NextStep(repoDir, projDir, id string) (Step, error) {
 		case gates.AcceptsOnMerge() && !epic && hooks.Unattended():
 			s.Step = "the human's merge of " + mr + " into the default branch is the acceptance: " + hooks.NoWait + "; after the merge run 'cerne feature accept " + id + " --merged'"
 		case gates.AcceptsOnMerge() && !epic:
-			s.Step = "the human's merge of " + mr + " into the default branch is the acceptance: leave '" + WaitDoneCommand(id) + "' running in the background, it records the merge; if your harness does not wake you, run 'cerne feature accept " + id + " --merged' after the merge"
+			s.Step = "the human's merge of " + mr + " into the default branch is the acceptance: leave '" + WaitDoneCommand(id) + "' " + hooks.InBackground() + ", it records the merge; if your harness does not wake you, run 'cerne feature accept " + id + " --merged' after the merge"
 			s.Command = WaitDoneCommand(id)
 		case epic:
 			return humanAct(gates.AcceptGate(), "accept", "cost is in and an epic has no PR of its own")
