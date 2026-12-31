@@ -11,6 +11,11 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
 
 ### Added
 
+- **The card says an agent is checking the bug or reading the spec.** `cerne bug verify <id> --start`
+  and `cerne spec review <id> --start` announce it, and the card shows a magnifying glass until the
+  answer is recorded. After 1 h with no answer it turns into a question mark, and it leaves after
+  4 h. While it runs, `cerne next` says to wait instead of starting another agent. The start is in
+  History and does not ring the bell.
 - **A work opened after the task can include it.** `cerne work start "..." --earlier-turns`
   also counts the earlier turns of the session that no card or work owns. Without the flag a
   work still counts from the turn that opens it. The end-of-turn reminder now says so. A session
@@ -33,6 +38,7 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
   naming the project and the folder to run its commands from. A step that names
   an impediment on such a bug also says the check comes after it. All under
   `hooks.card_birth_reminder`.
+  ([#715](https://github.com/henriquesakata/cerne/pull/715))
 - **In an Orca session, the agent waits for you at an approval or a merge.** It was told that
   nobody attends the session and stopped; now it leaves `cerne feature wait` running and picks
   up when you act. A `claude -p` opened inside Orca still stops.
