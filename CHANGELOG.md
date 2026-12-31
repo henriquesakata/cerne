@@ -36,6 +36,7 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
   nothing is held back. An answer can say the subject of a noise note
   (`cerne note feedback <card> --noise N-x --about "N-x=word,synonym"`), and
   `cerne note about <words>` lists every note of a subject and, with `--apply`, restricts them.
+  A linked base's note follows the `about:` its base gave it.
   A note only for its `subject` is also no longer picked by a card's text. An older cerne that
   rewrites a note keeps the condition, but its warnings ignore it and show the note, and its
   `note when` refuses the form.
