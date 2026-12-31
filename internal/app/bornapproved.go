@@ -41,6 +41,21 @@ func markBornApproved(repoDir, id string, seeded bool) error {
 	return os.WriteFile(bornMark(repoDir, id), seed, 0o644)
 }
 
+// checkListable is checkReapprove for the readiness list: a card born approved
+// that nobody approved since still has its registration to complete, so what it
+// lacks is listed, though an approve would have nothing to renew (B-0192).
+func checkListable(repoDir string, f store.Feature) error {
+	refusal := checkReapprove(repoDir, f)
+	if _, err := os.Stat(bornMark(repoDir, f.ID)); refusal == nil || err != nil {
+		return refusal
+	}
+	approvedAt, err := lastEventAt(repoDir, f.ID, "feature.approved")
+	if err != nil || approvedAt.IsZero() {
+		return err
+	}
+	return refusal
+}
+
 // mutationChanges is what a mutation run on the tree at ranOn sends: what it
 // wrote in the clone, plus the approved copies it and callerChanges owe, so
 // each lands in the commit of its spec. Every write of a spec passes here.

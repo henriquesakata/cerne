@@ -2,11 +2,13 @@ package cli
 
 import (
 	"bytes"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/henriquesakata/cerne/internal/app"
 	"github.com/henriquesakata/cerne/internal/lint"
 	"github.com/henriquesakata/cerne/internal/store"
 )
@@ -98,5 +100,30 @@ func TestTaskStartedOnTheSeedIsJudgedByTheFill(t *testing.T) {
 	mustExec(t, projDir, "feature", "amend", id, "--doc", "spec", "--file", writeBodyFile(t, spec), "--reason", "fill")
 	if !lint.LightCard(repoDir, id) {
 		t.Fatalf("not light; approved copy:\n%s", keptCopy(repoDir, id))
+	}
+}
+
+// B-0192: approve --check still lists what a card born approved lacks, and
+// says nothing untrue about its approval.
+func TestApproveCheckOfACardBornApproved(t *testing.T) {
+	projDir, _, _ := setupProject(t)
+	mustExec(t, projDir, "bug", "new", "Salvar quebra", "--context", "O salvar falha", "--level", "leve", "--on-behalf", "please")
+	out, err := execCerne(t, "feature", "approve", "B-0001", "--check", "--dir", projDir)
+	if err == nil || !strings.Contains(out, "untagged") {
+		t.Fatalf("check of an incomplete card: %v\n%s", err, out)
+	}
+	mustExec(t, projDir, "feature", "retag", "B-0001", "--facet", "code", "--component", "store")
+	out, err = execCerne(t, "feature", "approve", "B-0001", "--check", "--dir", projDir)
+	if err != nil {
+		t.Fatalf("check of a complete card: %v\n%s", err, out)
+	}
+	for _, untrue := range []string{"No approved version", "cerne feature approve B-0001"} {
+		if strings.Contains(out, untrue) {
+			t.Errorf("check says %q of an approved card:\n%s", untrue, out)
+		}
+	}
+	// The approve itself still has nothing to renew.
+	if out, err := execCerne(t, "feature", "approve", "B-0001", "--dir", projDir); !errors.Is(err, app.ErrNothingToReapprove) {
+		t.Errorf("approve: %v\n%s", err, out)
 	}
 }
