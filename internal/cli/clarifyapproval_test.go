@@ -22,7 +22,7 @@ func TestClarifyAnswerSaysWhetherApprovalHeld(t *testing.T) { // F-0556 crit. 7
 		t.Fatalf("approve --force: %v\n%s", err, out)
 	}
 	const kept = "F-0001: approval still valid — the spec still matches what was approved"
-	const stale = "F-0001: approval is now stale — spec changed since approval; a human re-approves with 'cerne feature approve F-0001' (start is blocked until then)"
+	const stale = "F-0001: approval is now stale — spec changed since approval; it is approved again with 'cerne feature approve F-0001' (start is blocked until then)"
 	steps := []struct {
 		args []string
 		want string

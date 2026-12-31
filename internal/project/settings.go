@@ -208,9 +208,9 @@ var settingsRegistry = []Setting{
 		Description: "Who accepts a delivered card. A person (human): complete stops at Ready and a person accepts the card; an agent is refused. On the PR merge (merge): the merge of the delivery PR is the acceptance, recorded by cerne feature accept --merged; an accept typed by hand stays a person's. Automatic (auto): complete carries the card straight to done, marked accepted without human review. By risk (risk): complete accepts the card on its own only when all three hold: the delivery touches no sensitive path or facet (the two lists below), its Gauntlet ended in a win, and every criterion has a test; any other card waits for the human merge, as under merge. An agent cannot change this key through cerne settings: it is the project owner's decision. The guard stops the cerne settings command and asks in the Settings screen; an agent that edits .cernerc by hand or calls the local settings API of cerne ui still changes it.",
 	},
 	{
-		ID: "gates.approve", Group: "process", Title: "Spec approval", Type: "string", Default: GateHuman, Enum: []string{GateHuman, GateAuto, GateTracker},
+		ID: "gates.approve", Group: "process", Title: "Spec approval", Type: "string", Default: GateReview, Enum: []string{GateReview, GateHuman, GateAuto, GateTracker},
 		Scopes: []string{ScopeProject}, HumanOnly: true,
-		Description: "Who approves a spec. A person (human): only a person approves; an agent is refused. Automatic (auto): an agent may approve too, and a card an agent approves is marked approved without human review. By the tracker (tracker): moving the linked Jira issue to one of the tracker's approved_statuses (Settings, Integrations, Issue trackers) is the approval, and cerne mirror sync records it as the person's, with the issue key and status; a card linked to no issue is still approved by a person. An agent cannot change this key through cerne settings: it is the project owner's decision. The guard stops the cerne settings command and asks in the Settings screen; an agent that edits .cernerc by hand or calls the local settings API of cerne ui still changes it.",
+		Description: "Who approves a spec. By the spec review, the default (review): a card a person asked for is approved with no human act once a recorded critic round approves the current spec, no impediment is left and nobody put it on hold; an agent's own idea and a card on hold wait for a person. The critic pass spends the agent's tokens, and with gates.accept set to auto, or to risk on a low-risk delivery, no person looks at the card. A person (human): only a person approves; an agent is refused. Automatic (auto): an agent may approve too, and a card an agent approves is marked approved without human review. By the tracker (tracker): moving the linked Jira issue to one of the tracker's approved_statuses (Settings, Integrations, Issue trackers) is the approval, and cerne mirror sync records it as the person's, with the issue key and status; a card linked to no issue is still approved by a person. An agent cannot change this key through cerne settings: it is the project owner's decision. The guard stops the cerne settings command and asks in the Settings screen; an agent that edits .cernerc by hand or calls the local settings API of cerne ui still changes it.",
 	},
 	{
 		ID: "gates.bug_check", Group: "process", Title: "Bug check", Type: "string", Default: "on", Enum: []string{"on", "off"},
@@ -771,17 +771,28 @@ func ResolveSettings(projDir string) SettingsView {
 				r.Value, r.Origin = v, scope
 			}
 		}
-		view.Settings = append(view.Settings, failClosed(r))
+		view.Settings = append(view.Settings, failClosed(r, view.Errors))
 	}
 	return view
 }
 
-// failClosed shows gates.bug_check as off under a stored value that is not one
-// of its own (F-0789): that is how it is read, and its default is the value
-// that takes the person out. An empty value counts as absent.
-func failClosed(r ResolvedSetting) ResolvedSetting {
-	if r.ID == "gates.bug_check" && r.Origin == OriginDefault && slices.ContainsFunc(r.Invalid, func(p SettingProblem) bool { return p.Raw != `""` }) {
-		r.Value, r.Origin = "off", r.Invalid[0].Scope
+// failSafe is what a gate whose default takes the person out is read as under
+// a stored value that is not one of its own.
+var failSafe = map[string]string{"gates.bug_check": "off", "gates.approve": GateHuman}
+
+// failClosed shows such a gate as it is read (F-0789, F-0810): the safe value
+// under a stored one that is not its own, an empty one counting as absent; for
+// gates.approve also under a project file that cannot be read.
+func failClosed(r ResolvedSetting, errs []SettingProblem) ResolvedSetting {
+	safe, ok := failSafe[r.ID]
+	if !ok || r.Origin != OriginDefault {
+		return r
+	}
+	switch {
+	case slices.ContainsFunc(r.Invalid, func(p SettingProblem) bool { return p.Raw != `""` }):
+		r.Value, r.Origin = safe, r.Invalid[0].Scope
+	case r.ID == "gates.approve" && slices.ContainsFunc(errs, func(p SettingProblem) bool { return p.Scope == ScopeProject }):
+		r.Value, r.Origin = safe, ScopeProject
 	}
 	return r
 }

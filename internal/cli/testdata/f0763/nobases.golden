@@ -11,7 +11,7 @@ FIRST STEPS (guide: https://github.com/henriquesakata/cerne/blob/main/docs/first
   [ ] Approve the spec: cerne ui → Kanban, or cerne feature approve <id>
   [ ] Accept the delivery: cerne feature accept <id>
 
-CANDIDATES (1) — write the spec, run 'cerne feature approve <id> --check', then ask a human to approve (a human act)
+CANDIDATES (1) — write the spec and follow 'cerne next <id>': under gates.approve = review the spec review approves a card a person asked for
   F-0001  Queue worker retries
 
 DEBTS (cerne lint):
@@ -24,13 +24,18 @@ $ cerne next --json
     {
       "queue": "candidates",
       "state": "candidate",
-      "action": "write the spec, run 'cerne feature approve \u003cid\u003e --check', then ask a human to approve (a human act)",
+      "action": "write the spec and follow 'cerne next \u003cid\u003e': under gates.approve = review the spec review approves a card a person asked for",
       "features": [
         {
           "id": "F-0001",
           "title": "Queue worker retries",
           "module": "",
           "state": "candidate",
+          "hold": {
+            "on": false,
+            "by": "local",
+            "at": "<date>"
+          },
           "origin": "agent",
           "created_at": "<date>",
           "updated_at": "<date>",

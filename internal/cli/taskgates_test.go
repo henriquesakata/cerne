@@ -154,6 +154,7 @@ func TestCompleteTaskNextStepNamesParentAccept(t *testing.T) {
 // lists the child it approved along and the one it left, with why.
 func TestFeatureApprovePrintsCascade(t *testing.T) {
 	projDir, _, repoDir := setupProject(t)
+	setSetting(t, projDir, "gates.approve", "human") // reads the human gate (F-0810)
 	tags := func(f store.Feature) store.Feature { f.Components = []string{"test"}; return f }
 	seedCard(t, repoDir, tags(store.Feature{ID: "E-0001", State: domain.StateCandidate}), realDoc("E-0001", "Épico."))
 	seedCard(t, repoDir, tags(store.Feature{ID: "F-0002", Parent: "E-0001", State: domain.StateCandidate}), realDoc("F-0002", "Filha pronta."))

@@ -3,6 +3,7 @@ package server
 import (
 	"context"
 	"net/http"
+	"slices"
 
 	"github.com/henriquesakata/cerne/internal/app"
 )
@@ -198,9 +199,6 @@ func dataRoutes() []dataRoute {
 		// The risk gate's learning (F-0518): the owner's writes, local ui only.
 		{"POST", "/features/{id}/risk-feedback", false, func(w http.ResponseWriter, r *http.Request, repoDir, projDir, _ string) {
 			handleRiskFeedback(w, r, repoDir, projDir, r.PathValue("id"))
-		}},
-		{"PUT", "/features/{id}/accept-mode", false, func(w http.ResponseWriter, r *http.Request, repoDir, projDir, _ string) {
-			handleAcceptMode(w, r, repoDir, projDir, r.PathValue("id"))
 		}},
 		{"GET", "/gate/risk", false, func(w http.ResponseWriter, r *http.Request, repoDir, projDir, _ string) {
 			handleRiskGate(w, r, repoDir, projDir)
@@ -435,7 +433,20 @@ func dataRoutes() []dataRoute {
 		{"POST", "/rooms/{id}/items/{itemID}/resolve", false, func(w http.ResponseWriter, r *http.Request, _, _, projectID string) {
 			handleRoomResolveItem(w, r, projectID, r.PathValue("id"), r.PathValue("itemID"))
 		}},
-	}, append(noteFlowRoutes(), append(baseRoutes(), queueRoutes()...)...)...)
+	}, slices.Concat(noteFlowRoutes(), baseRoutes(), cardMarkRoutes(), queueRoutes())...)
+}
+
+// cardMarkRoutes are the person's marks on one card, local ui only: how its
+// delivery is accepted (F-0518) and whether it is held (F-0810).
+func cardMarkRoutes() []dataRoute {
+	return []dataRoute{
+		{"PUT", "/features/{id}/accept-mode", false, func(w http.ResponseWriter, r *http.Request, repoDir, projDir, _ string) {
+			handleAcceptMode(w, r, repoDir, projDir, r.PathValue("id"))
+		}},
+		{"PUT", "/features/{id}/hold", false, func(w http.ResponseWriter, r *http.Request, repoDir, projDir, _ string) {
+			handleHold(w, r, repoDir, projDir, r.PathValue("id"))
+		}},
+	}
 }
 
 // noteFlowRoutes are the routes that bring notes in and take them to a linked

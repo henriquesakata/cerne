@@ -18,10 +18,12 @@ import {
   type ActiveWorkItem,
   type Feature,
   type FeatureState,
+  type HoldState,
 } from './api'
 import Tag, { tagCounts } from './Tag'
 import MirrorBadge from './MirrorBadge'
 import GateBadges from './GateBadges'
+import { HoldBadge } from './Hold'
 import PlannedMark from './PlannedMark'
 import { sortByPriority } from './priority'
 import { useLiveVersion } from './live'
@@ -307,6 +309,7 @@ export default function Kanban() {
           isStale={isStale}
           pendingClarify={pendingClarify}
           activeWorkFor={activeWorkFor}
+          onHold={state.on_hold ?? {}}
           showClosed={showClosed}
           matches={matches}
         />
@@ -334,6 +337,7 @@ function Columns({
   isStale,
   pendingClarify,
   activeWorkFor,
+  onHold,
   showClosed,
   matches,
 }: {
@@ -343,6 +347,7 @@ function Columns({
   isStale: (id: string) => boolean
   pendingClarify: (id: string) => number
   activeWorkFor: (id: string) => ActiveWorkItem[]
+  onHold: Record<string, HoldState>
   showClosed: boolean
   matches: (f: Feature) => boolean
 }) {
@@ -541,6 +546,7 @@ function Columns({
         isStale={isStale}
         pendingClarify={pendingClarify}
         activeWorkFor={activeWorkFor}
+        onHold={onHold}
       />
       {columns.map((s) => {
         const fs = byState.get(s) ?? []
@@ -741,7 +747,9 @@ function BacklogColumn({
   hint,
   dropProps,
   ghost,
+  onHold,
 }: {
+  onHold: Record<string, HoldState>
   onDragStart: (f: Feature) => void
   dragClass: string
   hint: string | null
@@ -808,6 +816,7 @@ function BacklogColumn({
                 activeWork={activeWorkFor(f.id)}
                 onDragStart={onDragStart}
                 ghost={ghost === f.id}
+                hold={onHold[f.id]}
               />
             ))
           )}
@@ -945,7 +954,9 @@ function Card({
   rolledUp = 0,
   onDragStart,
   ghost = false,
+  hold,
 }: {
+  hold?: HoldState
   feature: Feature
   isEpic: boolean
   isBehind?: boolean
@@ -977,6 +988,7 @@ function Card({
     >
       <span className="card-meta">
         <span className="card-id">{feature.id}</span>
+        <HoldBadge state={hold} />
         {/* F-0203: papel épico é estrutural (tem filhos) OU declarado (E-);
             papel task deriva só do prefixo T-. */}
         {(isEpic || feature.id.startsWith('E-')) && (

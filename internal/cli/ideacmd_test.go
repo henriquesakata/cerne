@@ -329,6 +329,7 @@ func TestIdeaPromoteTitleForAnExactDuplicate(t *testing.T) {
 // crit. 2).
 func TestIdeaPromotePrintsNextStep(t *testing.T) {
 	projDir, _, _ := setupProject(t)
+	setSetting(t, projDir, "gates.approve", "human") // reads the human gate (F-0810)
 	ideaCmd(t, projDir, "new", "Exportar o kanban em CSV")
 	out := ideaCmd(t, projDir, "promote", "I-0001", "--allow-incomplete")
 	wantInOrder(t, stepBlock(out), stepCardNow,

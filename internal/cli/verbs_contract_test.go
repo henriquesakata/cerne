@@ -117,7 +117,8 @@ func TestLifecycleMarksMatchDomainActions(t *testing.T) {
 	// past every human gate — lifecycle in every mode (F-0323 crit. 4).
 	// bug verify approves a bug by an independent check (F-0789 crit. 11): the
 	// chat, which may register bugs, must not approve them with it.
-	gateBypass := map[string]bool{"import": true, "bug verify": true}
+	// spec review approves the card under gates.approve = review (F-0810).
+	gateBypass := map[string]bool{"import": true, "bug verify": true, "spec review": true}
 	// feature feedback is the owner's verdict on a risk accept (F-0518): a
 	// human act an agent must not reach through chat, so it is lifecycle.
 	ownerAct := map[string]bool{"feature feedback": true}

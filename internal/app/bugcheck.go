@@ -242,6 +242,10 @@ func gateBugCheck(repoDir, projDir string, f store.Feature, c BugCheck) (held st
 // holdConfirmed says why a confirmed of f does not approve, judged before the
 // impediments: they refuse only where it would approve (F-0802).
 func holdConfirmed(repoDir, projDir string, f store.Feature) (held string, err error) {
+	by, state, err := heldBy(repoDir, projectGates(projDir).ApproveGate(), f)
+	if err != nil || by != "" { // F-0810: the check is recorded and does not approve
+		return holdLine(f.ID, by, state), err
+	}
 	route, why, err := RouteBug(repoDir, projDir, f)
 	if err != nil || route != BugRouteCheck {
 		return why, err
@@ -335,6 +339,8 @@ func CheckApproveGate(repoDir, projDir, id string) error {
 	switch {
 	case err != nil:
 		return err
+	case route == BugRouteNone && ReviewDecides(projDir, f.ID):
+		return nil // F-0810: the transition judges the conditions
 	case route == BugRouteNone:
 		return CheckHumanGate(gate)
 	case route == BugRoutePerson || route == BugRouteTracker:

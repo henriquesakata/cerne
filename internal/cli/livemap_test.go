@@ -194,6 +194,7 @@ func TestBriefOnlyHistory(t *testing.T) {
 // F-0744 crit. 2, 5
 func TestStatusCountsDone(t *testing.T) {
 	projDir, _, repoDir := setupProject(t)
+	setSetting(t, projDir, "gates.approve", "human") // reads the human gate (F-0810)
 	seedLiveMap(t, repoDir)
 
 	wantText(t, runOK(t, "status", "--dir", projDir), []string{

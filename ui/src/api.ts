@@ -36,7 +36,9 @@ export type Feature = {
   accepted_via?: string // F-0488: "merge" when the human's merge of the PR was the acceptance; F-0515: "auto" when complete reached done by [gates] accept = "auto"; F-0516: "risk" when the risk gate accepted a low-risk delivery
   held_risk?: string[] // F-0521: the lines of what held the card at complete, as the CLI prints them
   accepted_risk?: string // F-0516: on accepted_via "risk", the three measurements in one line
-  approved_via?: string // F-0515: "auto" when an agent approved under [gates] approve = "auto"; F-0567: "tracker" when the tracker approved; F-0789: "check" when an independent check did
+  approved_via?: string // F-0515: "auto" when an agent approved under [gates] approve = "auto"; F-0567: "tracker" when the tracker approved; F-0789: "check" when an independent check did; F-0810: "review" when the spec review did
+  hold?: { on: boolean; by?: string; at: string } // F-0810: absent says nothing
+  approved_review?: string // F-0810: on approved_via "review", the file of the round that approved
   approved_status?: string // F-0567: the issue status that approved the card under [gates] approve = "tracker"
   accept_mode?: 'human' | 'auto' // F-0518: the owner's mark for the risk gate; absent = the gate decides
   // F-0449: the tracker issue a human published this card to; absent = never mirrored.
@@ -128,6 +130,10 @@ export type Project = {
   modules: string[]
 }
 
+// HoldState (F-0810) is why a candidate waits: marked, or it never said either
+// way. The server decides it; the screens only draw it.
+export type HoldState = 'marked' | 'unsaid'
+
 export type StateResponse = {
   project: Project
   features: Feature[]
@@ -154,6 +160,7 @@ export type StateResponse = {
   // F-0318: features aprovadas cuja spec difere da aprovada (aprovação
   // vencida), para o badge do card. Ausente em servidor antigo.
   stale_approvals?: string[]
+  on_hold?: Record<string, HoldState> // F-0810 (ausente em servidor antigo)
   gauntlet?: 'on' | 'off' // F-0364: 'off' = modo leve; ausente em servidor antigo
   // T-0011: first steps of a new project; empty after the first accept.
   first_steps?: { key: 'ask' | 'approve' | 'accept' | 'note' | 'reference'; done: boolean }[]
@@ -229,6 +236,7 @@ export type ActiveWorkItem = {
 export type BaseRefs = Record<string, { title: string; state?: string; in_force: boolean }>
 
 export type FeatureDetail = {
+  on_hold?: HoldState // F-0810: omitted when the card is not waiting
   base_refs?: BaseRefs
   feature: Feature
   active_work?: ActiveWorkItem[] // F-0674: os W- ativos deste card
@@ -325,8 +333,11 @@ export type DocWrite = {
 
 // Impedimento ao approve (F-0308): duro = o núcleo recusa em qualquer
 // superfície; não duro = só o CLI recusa (--force atravessa).
+// O que só a revisão da spec cobra para aprovar (F-0810).
+export type MissingCode = 'on-hold' | 'agent-origin' | 'many-requests' | 'verdicts-disagree' | 'changes-requested' | 'incomplete-spec' | 'untagged' | 'capability-missing'
+
 export type ApproveImpediment = {
-  code: 'spec-missing' | 'bar-missing' | 'bar-malformed' | 'judge-question-missing' | 'judge-question-misplaced' | 'open-clarification' | 'level-missing' | 'spec-unreviewed'
+  code: 'spec-missing' | 'bar-missing' | 'bar-malformed' | 'judge-question-missing' | 'judge-question-misplaced' | 'open-clarification' | 'level-missing' | 'spec-unreviewed' | MissingCode
   message: string
   hard: boolean
 }
@@ -3354,6 +3365,21 @@ export async function putAcceptMode(id: string, mode: 'human' | 'auto' | 'gate')
   })
   if (!r.ok) throw new HTTPError(await errorMessage(r), r.status)
   return ((await r.json()) as { feature: Feature }).feature
+}
+
+// HoldOutcome (F-0810) is what a hold or a release did: approved by the spec
+// review, or what still keeps it from that.
+export type HoldOutcome = { approved: boolean; missing?: ApproveImpediment[] }
+
+// putHold puts a candidate on hold or releases it.
+export async function putHold(id: string, on: boolean): Promise<HoldOutcome> {
+  const r = await fetch(`${base()}/features/${encodeURIComponent(id)}/hold`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ on }),
+  })
+  if (!r.ok) throw new HTTPError(await errorMessage(r), r.status)
+  return (await r.json()) as HoldOutcome
 }
 
 export type GateProposal = {

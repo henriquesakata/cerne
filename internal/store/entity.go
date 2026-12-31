@@ -89,6 +89,13 @@ type Feature struct {
 	// ApprovedCheck (F-0789) is, on a card approved_via "check", the report
 	// file of the check under content/artifacts/<id>/.
 	ApprovedCheck string `json:"approved_check,omitempty"`
+	// ApprovedReview (F-0810) is, on a card approved_via "review", the file of
+	// the round that approved it, under content/artifacts/<id>/; empty for a
+	// task carried or approved after its parent.
+	ApprovedReview string `json:"approved_review,omitempty"`
+	// Hold (F-0810) is whether the card waits in candidate; nil says nothing,
+	// which a card born before it, or rewritten by an older cerne, does.
+	Hold *Hold `json:"hold,omitempty"`
 	// AcceptMode (F-0518) is the owner's mark for the risk gate: "human" holds
 	// the card for a person, "auto" waives its sensitive-area condition; empty
 	// lets the gate decide.
@@ -106,6 +113,13 @@ type Feature struct {
 	Mirror    *MirrorRef `json:"mirror,omitempty"`
 	CreatedAt time.Time  `json:"created_at"`
 	UpdatedAt time.Time  `json:"updated_at"`
+}
+
+// Hold (F-0810) is a card put on hold or released: who said so and when.
+type Hold struct {
+	On bool      `json:"on"`
+	By string    `json:"by,omitempty"`
+	At time.Time `json:"at"`
 }
 
 // DeliveryCommits is every delivery commit URL of f, in recording order; a

@@ -57,6 +57,7 @@ func cardNew(t *testing.T, args ...string) (stdout string, err error) {
 // in order, and the block is the last thing on stdout.
 func TestNewCardNextStep_Seeded(t *testing.T) {
 	projDir, _, _ := setupProject(t)
+	setSetting(t, projDir, "gates.approve", "human") // reads the human gate (F-0810)
 	out, err := cardNew(t, "Exportar o kanban em CSV", "--context", "o time pede", "--dir", projDir)
 	if err != nil {
 		t.Fatalf("feature new: %v\n%s", err, out)
@@ -82,6 +83,7 @@ func TestNewCardNextStep_Seeded(t *testing.T) {
 // the spec step nor the tag step.
 func TestNewCardNextStep_FileAndTags(t *testing.T) {
 	projDir, _, _ := setupProject(t)
+	setSetting(t, projDir, "gates.approve", "human") // reads the human gate (F-0810)
 	spec := filepath.Join(t.TempDir(), "spec.md")
 	if err := os.WriteFile(spec, []byte("# Exportar o kanban em CSV\n\n## Problema\n\nO time pede.\n"), 0o644); err != nil {
 		t.Fatal(err)
@@ -131,6 +133,7 @@ func TestNewCardNextStep_Capability(t *testing.T) {
 // approved and does not.
 func TestNewCardNextStep_EpicAndTask(t *testing.T) {
 	projDir, _, repoDir := setupProject(t)
+	setSetting(t, projDir, "gates.approve", "human") // reads the human gate (F-0810)
 	out, _, err := execCerneSplit(t, "epic", "new", "Meu épico", "--context", "por quê", "--dir", projDir)
 	if err != nil {
 		t.Fatalf("epic new: %v\n%s", err, out)
@@ -194,6 +197,7 @@ func TestNewCardNextStep_BarForm(t *testing.T) {
 		{"pt-BR", "off", "", "approving accepts"},
 	} {
 		projDir, _, _ := setupProjectIn(t, c.lang)
+		setSetting(t, projDir, "gates.approve", "human") // reads the human gate (F-0810)
 		setGauntlet(t, projDir, c.gauntlet)
 		out, err := cardNew(t, "Exportar o kanban em CSV", "--context", "o time pede", "--dir", projDir)
 		if err != nil {
@@ -262,6 +266,7 @@ func TestFeatureStartNextStep(t *testing.T) {
 func TestLifecycleGuidanceWithoutHooks(t *testing.T) {
 	t.Setenv("CERNE_NO_AGENT_HOOKS", "1")
 	projDir, _, repoDir := setupProject(t)
+	setSetting(t, projDir, "gates.approve", "human") // reads the human gate (F-0810)
 
 	out, err := cardNew(t, "Exportar o kanban em CSV", "--context", "o time pede", "--dir", projDir)
 	if err != nil {
