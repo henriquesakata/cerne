@@ -52,7 +52,7 @@ export default function PlannedMark({
       : t.kanban.plannedMark
   if (!detailed) {
     const lines = [...live.map(t.running), ...wait.mark, ...wait.handoff]
-    const last = live.at(-1) // the one started last gives the shape
+    const last = live[0] // the one started last gives the shape
     const boxed = lines.length > 0
     // What was running is over and the card says nothing else.
     if (!boxed && planned.length === 0) return null
@@ -177,7 +177,7 @@ export function WaitNote({
 export function RunningNote({ running }: { running?: RunningCheck[] }) {
   const { t } = useT()
   const live = useRunning(running)
-  const last = live.at(-1)
+  const last = live[0]
   if (!last) return null
   return (
     <div className="feature-note feature-running">
@@ -198,8 +198,9 @@ const LOST_AFTER = 3_600_000
 const GONE_AFTER = 4 * LOST_AFTER
 
 // useRunning is what is still in progress by the reader's clock, which it
-// follows while there is something to follow: no backend change turns it.
-function useRunning(running: RunningCheck[] | undefined) {
+// follows while there is something to follow: no backend change turns it. The
+// one started last comes first, so the first line says what the symbol shows.
+export function useRunning(running: RunningCheck[] | undefined) {
   const [now, setNow] = useState(Date.now)
   const any = !!running?.length
   useEffect(() => {
@@ -211,6 +212,7 @@ function useRunning(running: RunningCheck[] | undefined) {
   return (running ?? [])
     .map((r) => ({ ...r, lost: now - Date.parse(r.at) >= LOST_AFTER, gone: now - Date.parse(r.at) >= GONE_AFTER }))
     .filter((r) => !r.gone)
+    .reverse()
 }
 
 // CheckGlyph: a magnifying glass while it runs; with no answer, another shape,

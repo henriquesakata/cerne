@@ -13,9 +13,10 @@ import Tag from './Tag'
 import DocAuthors from './DocAuthors'
 import GateBadges from './GateBadges'
 import { HoldBadge, HoldControl, useHold } from './Hold'
-import PlannedMark, { RunningNote, WaitNote } from './PlannedMark'
+import PlannedMark, { RunningNote, useRunning, WaitNote } from './PlannedMark'
 import { AcceptModeControl, RiskFeedback } from './RiskFeedback'
 import {
+  type RunningCheck,
   type SpecReview,
   answerClarification,
   correctClarification,
@@ -550,6 +551,7 @@ function FeatureView({ id }: { id: string }) {
             <ApprovalPanel
               id={f.id}
               specReview={detail.spec_review}
+              running={detail.running_checks}
               state={f.state}
               staleApproval={detail.spec_changed_after_approval}
               approvalDelta={detail.approval_delta}
@@ -1211,7 +1213,8 @@ function SentBackPanel({
 // os impedimentos. Sem nada disso, não há card.
 function ApprovalPanel({
   id,
-  specReview,
+  specReview: recorded,
+  running,
   state,
   staleApproval,
   approvalDelta,
@@ -1222,6 +1225,7 @@ function ApprovalPanel({
 }: {
   id: string
   specReview?: SpecReview
+  running?: RunningCheck[]
   state: FeatureState
   staleApproval: boolean
   approvalDelta?: { approved: string; current: string }
@@ -1232,6 +1236,9 @@ function ApprovalPanel({
 }) {
   const { t } = useT()
   const instant = useInstant()
+  // F-0821: with a critic reading, the page does not ask to run one.
+  const reading = useRunning(running).some((r) => r.kind === 'spec_review' && !r.lost)
+  const specReview = reading && recorded?.state === 'none' ? undefined : recorded
   const showReadiness = (state === 'candidate' || staleApproval) && (!!bar || readiness.length > 0 || !!specReview)
   if (!staleApproval && !showReadiness) return null
   const blocked = readiness.some((r) => r.hard)

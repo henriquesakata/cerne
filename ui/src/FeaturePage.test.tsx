@@ -2779,4 +2779,18 @@ describe('FeaturePage: conferência em andamento (F-0821)', () => {
     const note = text.closest('.feature-running') as HTMLElement
     expect(note.querySelector('svg.glass')).toBeInTheDocument()
   })
+
+  it.each([
+    [5, false],
+    [61, true],
+  ])('com um crítico lendo há %s min, o painel manda rodar outro: %s', async (min, asks) => {
+    payload = {
+      ...detail('candidate'),
+      spec_review: { state: 'none' },
+      running_checks: [{ kind: 'spec_review', at: new Date(Date.now() - min * 60_000).toISOString() }],
+    }
+    render(<FeaturePage id="F-0221" />)
+    await screen.findByText(/lendo a spec|sem resposta/)
+    expect(!!screen.queryByText(/nenhuma rodada gravada/)).toBe(asks)
+  })
 })

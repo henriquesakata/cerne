@@ -180,6 +180,8 @@ describe('Kanban: one corner symbol with a check in progress', () => {
     expect(el).not.toHaveClass('check-mark-lost')
     expect(tipOf('B-0001')).toHaveTextContent('Conferência do bug: sem resposta há 1 hora')
     expect(tipOf('B-0001')).toHaveTextContent('Um crítico está lendo a spec')
+    // The line the reader sees first, in full ink, is the symbol's own.
+    expect(tipOf('B-0001').querySelector('.wait-line')).toHaveTextContent('Um crítico está lendo a spec')
   })
 
   it('keeps the work badge as it was', async () => {
