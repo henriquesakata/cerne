@@ -106,6 +106,32 @@ func (a HoldAsk) next(old *store.Hold) (store.Hold, error) {
 	return h, nil
 }
 
+// releaseHold records that candidate f, being approved, waits no more; an
+// approved card renewed keeps its mark.
+func releaseHold(repoDir string, f *store.Feature) error {
+	if f.Hold == nil && !domain.IsTaskID(f.ID) {
+		f.Hold = &store.Hold{By: EventActor(), At: time.Now().UTC()}
+	}
+	return endHold(repoDir, f)
+}
+
+// endHold takes the mark off f, which the caller saves; the history keeps what
+// it said.
+func endHold(repoDir string, f *store.Feature) error {
+	if f.Hold == nil || !f.Hold.On {
+		return nil
+	}
+	old := *f.Hold
+	old.On = false
+	f.Hold = &store.Hold{By: EventActor(), At: time.Now().UTC()}
+	return appendHold(repoDir, f.ID, old, "")
+}
+
+// endsCard reports a state a mark does not outlive.
+func endsCard(s domain.FeatureState) bool {
+	return s == domain.StateImplemented || s == domain.StateRejected || s == domain.StateSuperseded
+}
+
 // allowed refuses an agent without the person's words: in candidate every
 // release and every change of a mark, after it only those of a person's mark.
 func (a HoldAsk) allowed(f store.Feature) error {

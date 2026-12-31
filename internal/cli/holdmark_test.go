@@ -2,6 +2,7 @@ package cli
 
 import (
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -275,5 +276,106 @@ func TestMarkAtBirth(t *testing.T) {
 	}
 	if got := cards(); got != n {
 		t.Fatalf("a refusal wrote a card: %d, want %d", got, n)
+	}
+}
+
+// holdEvents are the mark's entries of the card's history: "on|off reason".
+func holdEvents(t *testing.T, repoDir, id string) []string {
+	t.Helper()
+	evs, err := store.ReadEvents(repoDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out []string
+	for _, ev := range evs {
+		if ev.EntityID == id && ev.Type == "feature.hold" {
+			out = append(out, strings.TrimSpace(ev.Payload["hold"]+" "+ev.Payload["reason"]))
+		}
+	}
+	return out
+}
+
+// F-0811 crit. 1: a mark on an approved card holds no renewal, of an agent or
+// of a person, and stays.
+func TestRenewalKeepsTheMark(t *testing.T) {
+	projDir, _, repoDir := setupProject(t)
+	id := humanCard(t, projDir, "feature", "Renewed while waiting", reviewedSpecBody)
+	linkIssue(t, projDir, repoDir, id)
+	t.Setenv("CERNE_ACTOR", "agent")
+	round(t, projDir, id, "approve")
+	mustExec(t, projDir, "feature", "set", id, "--hold", "on", "--reason", "the pilot", "--until", "2099-01-01")
+	amend := func(more string) {
+		t.Helper()
+		body := strings.Replace(reviewedSpecBody, "Algo real quebra ao salvar.", "Algo real quebra ao salvar"+more+".", 1)
+		writeDoc(t, repoDir, id, "spec.md", "---\ncerne_id: "+id+"\n---\n\n"+body)
+		commitBackend(t, repoDir)
+	}
+	kept := func(who string) {
+		t.Helper()
+		f := loadCard(t, repoDir, id)
+		if f.Hold == nil || !f.Hold.On || f.Hold.Reason != "the pilot" || f.Hold.Until != "2099-01-01" || f.ApprovalHeld {
+			t.Fatalf("after %s renews: hold %+v, approval held %v", who, f.Hold, f.ApprovalHeld)
+		}
+		if s := nextOf(t, projDir, id); strings.Contains(s.Step, "approve") {
+			t.Fatalf("after %s renews, the approval is still open: %+v", who, s)
+		}
+	}
+	amend(" e ao abrir")
+	round(t, projDir, id, "approve")
+	kept("an agent")
+	amend(" e ao fechar")
+	t.Setenv("CERNE_ACTOR", "")
+	mustExec(t, projDir, "feature", "approve", id)
+	kept("a person")
+}
+
+// F-0811 crit. 13: the mark ends with the card, and the history keeps it.
+func TestMarkEndsWithTheCard(t *testing.T) {
+	projDir, _, repoDir := setupProject(t)
+	setSetting(t, projDir, "gates.gauntlet", "off")
+	for name, end := range map[domain.FeatureState]func(id string){
+		domain.StateRejected: func(id string) { mustExec(t, projDir, "feature", "reject", id, "--reason", "no") },
+		domain.StateSuperseded: func(id string) {
+			by := humanCard(t, projDir, "feature", "Successor of "+id, reviewedSpecBody, "--force")
+			mustExec(t, projDir, "feature", "supersede", id, "--by", by, "--reason", "replaced")
+		},
+		domain.StateImplemented: func(id string) {
+			inState(t, projDir, repoDir, id, domain.StateInDevelopment)
+			writeDoc(t, repoDir, id, "result.md", "---\ncerne_id: "+id+"\n---\n\n## Resultado\n\nFeito e verificado na máquina.\n\n## Aceitação\n\ncritério 1 → conferido à mão.\n\n## Débitos e follow-ups\n\nNenhum.\n\n## Aprendizados e desvios\n\nNenhum.\n")
+			commitBackend(t, repoDir)
+			mustExec(t, projDir, "feature", "complete", id, "--force")
+		},
+	} {
+		id := humanCard(t, projDir, "feature", "Ends as "+string(name), reviewedSpecBody, "--force", "--hold", "--reason", "waiting")
+		end(id)
+		f := loadCard(t, repoDir, id)
+		if f.State != name || f.Hold == nil || f.Hold.On || f.Hold.Reason != "" {
+			t.Errorf("%s: state %s hold %+v", name, f.State, f.Hold)
+		}
+		if got := holdEvents(t, repoDir, id); !slices.Equal(got, []string{"on waiting", "off waiting"}) {
+			t.Errorf("%s history = %v", name, got)
+		}
+	}
+}
+
+// F-0811 crit. 13: the return from approved marks the card with its reason.
+func TestRevertMarksWithItsReason(t *testing.T) {
+	projDir, _, repoDir := setupProject(t)
+	id := humanCard(t, projDir, "feature", "Sent back to wait", reviewedSpecBody)
+	mustExec(t, projDir, "feature", "approve", id)
+	t.Setenv("CERNE_ACTOR", "agent")
+	mustExec(t, projDir, "feature", "revert", id, "--reason", strings.Repeat("é", 600))
+	if h := holdOf(t, repoDir, id); !h.On || h.Reason != strings.Repeat("é", 500) || h.For != "agent" {
+		t.Fatalf("hold = %+v", h)
+	}
+	// An agent's revert leaves a person's mark as it is.
+	t.Setenv("CERNE_ACTOR", "")
+	mustExec(t, projDir, "feature", "set", id, "--hold", "off")
+	inState(t, projDir, repoDir, id, domain.StateApproved)
+	mustExec(t, projDir, "feature", "set", id, "--hold", "on", "--reason", "mine")
+	t.Setenv("CERNE_ACTOR", "agent")
+	mustExec(t, projDir, "feature", "revert", id, "--reason", "other")
+	if h := holdOf(t, repoDir, id); h.Reason != "mine" || h.For != "person" {
+		t.Fatalf("hold = %+v", h)
 	}
 }

@@ -122,6 +122,9 @@ func childWaits(repoDir, projDir string, c store.Feature, gauntletOn, byReview b
 func approveChild(repoDir, projDir, parentID string, c *store.Feature, gauntletOn bool, src actSource) error {
 	payload := map[string]string{"cascade_from": parentID}
 	markApproval(repoDir, c, projectGates(projDir).ApproveGate(), src, nil)
+	if err := releaseHold(repoDir, c); err != nil {
+		return err
+	}
 	payload = markVia(payload, domain.ActionApprove, *c)
 	if !gauntletOn {
 		payload["gauntlet"] = "off"
@@ -291,6 +294,11 @@ func moveChild(repoDir string, c *store.Feature, action domain.Action, payload m
 	}
 	c.State = to
 	c.UpdatedAt = time.Now().UTC()
+	if endsCard(to) {
+		if err := endHold(repoDir, c); err != nil {
+			return err
+		}
+	}
 	if err := store.SaveFeature(repoDir, *c); err != nil {
 		return err
 	}

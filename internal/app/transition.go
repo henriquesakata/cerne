@@ -441,12 +441,26 @@ func transitionFeature(op *telemetry.Op, repoDir, projDir, id string, action dom
 			f.Reason = reason
 		case domain.ActionApprove:
 			markApproval(repoDir, &f, gates.ApproveGate(), src, ta)
+			if oldState == domain.StateCandidate {
+				if err := releaseHold(repoDir, &f); err != nil {
+					return "", err
+				}
+			}
 		case domain.ActionAccept:
 			// F-0515: an agent's own accept under accept = "auto"; the merge
 			// (m, F-0488) is the human's and marks itself below.
 			f.AcceptedVia = autoVia(gates.AcceptGate(), agentAct(src))
 		case domain.ActionRevert:
-			resetForRevert(&f, oldState)
+			if resetForRevert(&f, oldState, reason, agentAct(src)) {
+				if err := appendHold(repoDir, f.ID, *f.Hold, ""); err != nil {
+					return "", err
+				}
+			}
+		}
+		if endsCard(f.State) { // the mark ends with the card (F-0811)
+			if err := endHold(repoDir, &f); err != nil {
+				return "", err
+			}
 		}
 		// Delivery links (F-0179): captured in the same write as the complete,
 		// so entity, event and state land in one backend commit; added to any
@@ -1061,8 +1075,9 @@ func markVia(payload map[string]string, action domain.Action, f store.Feature) m
 }
 
 // resetForRevert is the entity-field effect of a revert from state from: the
-// one place the transition and a Ready card's send-back (F-0612) both use.
-func resetForRevert(f *store.Feature, from domain.FeatureState) {
+// one place the transition and a Ready card's send-back (F-0612) both use. It
+// reports a mark put on f, waiting for reason (F-0811).
+func resetForRevert(f *store.Feature, from domain.FeatureState, reason string, agent bool) (marked bool) {
 	// An acceptance undone (F-0499) is no longer an acceptance on merge,
 	// nor is an approval undone one without a human act (F-0515).
 	if from == domain.StateDone {
@@ -1076,10 +1091,17 @@ func resetForRevert(f *store.Feature, from domain.FeatureState) {
 		f.ApprovedCheck, f.ApprovalUndone = "", domain.IsBugID(f.ID)
 		f.ApprovedReview = ""
 		// F-0810: without the mark the round that approved would approve again.
-		if reviewKind(f.ID) {
-			f.Hold = &store.Hold{On: true, By: EventActor(), At: time.Now().UTC()}
+		// An agent's revert leaves a person's mark as they wrote it (F-0811).
+		if reviewKind(f.ID) && !(agent && f.Hold != nil && f.Hold.On && HoldForPerson(*f.Hold)) {
+			why := []rune(strings.TrimSpace(reason))
+			h := store.Hold{On: true, By: EventActor(), At: time.Now().UTC(), Reason: string(why[:min(len(why), maxReason)]), For: holdOfPerson}
+			if agent {
+				h.For = holdOfAgent
+			}
+			f.Hold, marked = &h, true
 		}
 	}
+	return marked
 }
 
 // endsCandidateBug reports an agent ending a bug the clone still shows as
