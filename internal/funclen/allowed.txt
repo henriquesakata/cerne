@@ -144,7 +144,6 @@ internal/cli/notecmd.go - runNoteList 129
 internal/cli/notecmd.go - runNoteShow 81
 internal/cli/notecmd.go - runNoteSupersede 83
 internal/cli/noteharvest.go - newNoteHarvestCmd 119
-internal/cli/prelint.go - stagedLintRoot 64
 internal/cli/pullcmd.go - reapplyUnsent 83
 internal/cli/pullcmd.go - runPull 195
 internal/cli/pushcmd.go - collectChangedDocs 109
@@ -167,7 +166,6 @@ internal/cli/stdinbody.go - readOptionalBody 62
 internal/cli/transitioncmd.go - runApproveCheck 95
 internal/cli/transitioncmd.go - runTransition 148
 internal/cli/uicmd.go - joinUI 100
-internal/cli/workcmd.go - runWorkList 65
 internal/cli/workcmd.go - runWorkStart 72
 internal/compile/compile.go - Pages 67
 internal/cost/backfill.go - BackfillRoles 156
