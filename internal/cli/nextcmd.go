@@ -707,7 +707,7 @@ func printPRLines(out io.Writer, f nextFeature, waitsMerge bool) {
 var firstStepText = map[string]string{
 	"interview": `Ask your agent: "` + guide.InterviewAsk + `"`,
 	"ask":       `Ask your agent: "` + guide.FirstFeatureAsk + `"`,
-	"approve":   "Approve the spec: cerne ui → Kanban, or cerne feature approve <id>",
+	"approve":   "Approve the spec, if a critic agent has not approved it yet: cerne ui → Kanban, or cerne feature approve <id>",
 	"accept":    "Accept the delivery: cerne feature accept <id>",
 	"note":      `Ask your agent: "` + guide.FirstNoteAsk + `"`,
 	"reference": `Register an external source: cerne reference new "<title>" --url <url>`,

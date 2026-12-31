@@ -8,7 +8,7 @@ No decision says where the project goes, so no session starts knowing it. Tell t
 FIRST STEPS (guide: https://github.com/henriquesakata/cerne/blob/main/docs/first-week.md):
   [x] Ask your agent: "Use cerne to interview me about this project: ask what agents must know, show me what you will record and wait for my yes before writing (cerne guide "interview")."
   [x] Ask your agent: "Use cerne to plan <a small change you want>: register the feature and write its spec."
-  [ ] Approve the spec: cerne ui → Kanban, or cerne feature approve <id>
+  [ ] Approve the spec, if a critic agent has not approved it yet: cerne ui → Kanban, or cerne feature approve <id>
   [ ] Accept the delivery: cerne feature accept <id>
 
 CANDIDATES (1) — write the spec and follow 'cerne next <id>': under gates.approve = review the spec review approves a card a person asked for

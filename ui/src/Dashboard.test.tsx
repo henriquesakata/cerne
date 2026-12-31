@@ -161,6 +161,14 @@ describe('FirstStepsBlock', () => {
 // UI languages, ticked by the same rule as cerne next.
 // F-0581 crit. 4: the text says the agent shows what it will record and
 // waits for the yes.
+// B-0196: a critic may have approved the spec already (gates.approve = review)
+describe('FirstStepsBlock approve step', () => {
+  it('says the person approves only what a critic has not', () => {
+    render(<FirstStepsBlock steps={[{ key: 'approve', done: false }]} />)
+    expect(screen.getByRole('listitem')).toHaveTextContent('Aprove a spec, se um crítico ainda não a aprovou, no Kanban.')
+  })
+})
+
 describe('FirstStepsBlock interview step', () => {
   afterEach(() => localStorage.removeItem('cerne-lang'))
   it.each([

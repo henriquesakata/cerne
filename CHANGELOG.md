@@ -9,130 +9,146 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
 
 ## [Unreleased]
 
-### Changed
-
-- **Closing a card and checking an edit do less work.** `cerne feature complete` writes the
-  transition and the cost stamp in one commit and one push, and `cerne gauntlet critic` the
-  pass and its line: a refused push leaves neither. `cerne lint --staged` keeps its copy of
-  the documents between checks and brings only what changed. The hook that gives a subagent
-  its context runs in one process and asks no network; run `cerne update` to renew it.
-
-- **A note two cards called noise stops being offered on its own.** When two delivered cards
-  or more answered that a note was noise since its last change, and no delivered card says it
-  helped, `cerne context`, the binding points, the prompt reminder and the edit and command
-  warnings leave it out, and the next note takes its place. `cerne context` names, on a line
-  of their own, the ones a file or a component would have brought; `cerne note show` says which
-  cards rejected it. It comes back when a card answers that it helped, or when its text, title,
-  gist, conditions or components change. What the card or its epic links, the `always` and
-  glossary notes, `--all`, `search`, `ask`, `show` and `note list` are as before.
-
-- **A feature you asked for no longer waits for your approval.** `gates.approve` has a new
-  value, `review`, and it is the default: when `cerne spec review` records a critic round
-  that approves the current spec, and nothing else is missing, the card goes to approved in
-  the same command. An idea of the agent's own, a card on hold and a card whose critic asked
-  for changes three times still wait for a person. The critic now reads every spec, light ones
-  too, and its pass spends the agent's tokens.
-
 ### Added
-
-- **Fewer calls for the same work.** `cerne show` and `cerne note show` take several ids, and
-  `--doc` several documents (`--doc spec,plan`). `cerne note feedback <id> … --skip-learnings
-  "<why>"` answers the notes and the learnings of a closing in one commit. A write renews the
-  copy under `.docs/` of what it wrote, so no `cerne pull` is needed after it; a copy with an
-  edit not sent, or whose text changed elsewhere, stays as it is and the write names it.
-- **A note can be restricted to a subject.** A new condition, `about:<word>[,<synonym>…]`,
-  brings nothing by itself: the note shows only when the card (title, spec or plan, or its
-  epic's title or spec), or the file, command or request at hand, has one of the words. What the
-  card links, `--all`, `search`, `ask`, `show` and `note list` are as before, and with no card
-  nothing is held back. An answer can say the subject of a noise note
-  (`cerne note feedback <card> --noise N-x --about "N-x=word,synonym"`), and
-  `cerne note about <words>` lists every note of a subject and, with `--apply`, restricts them.
-  A linked base's note follows the `about:` its base gave it.
-  A note only for its `subject` is also no longer picked by a card's text. An older cerne that
-  rewrites a note keeps the condition, but its warnings ignore it and show the note, and its
-  `note when` refuses the form.
-
-- **Put a card on hold.** `--hold` on `cerne feature new`, `cerne epic new` and `cerne idea
-  promote`, `cerne feature set <id> --hold on|off`, or the button on the card's page and in
-  the Backlog. A card on hold stays a candidate until a person releases it. Moving an
-  approved card back to the Backlog puts it on hold. `cerne feature list --hold` lists them.
-- **A card that waits shows a clock, and says why.** A hold takes a reason and an optional
-  target date (`--reason`, `--until`), on candidate, approved and in-development cards and on
-  tasks. The clock sits in the card's top right corner, on the kanban and in the Backlog; a
-  click opens the reason in the card. You write the reason on the card's page or in the
-  Backlog, where *Put on hold* asks for it first, or ask an agent, which has to ask you for it
-  when you gave none. A handoff nobody took shows the same
-  clock with its next step. `cerne next` lists the cards on hold apart, and brings one back
-  when its date passes. After the approval the hold informs and locks nothing.
-- `cerne idea promote` takes `--on-behalf`, so an idea promoted at your request counts as
-  yours. `cerne show` prints the words a card was asked with.
-
-### Upgrading
-
-- **Who approves changes in a project that never set `gates.approve`.** To keep approving
-  every spec yourself, run `cerne settings set gates.approve human --scope project` in your
-  own terminal, or choose *A person* in Settings.
-- **Features and epics you already had as candidates wait for you.** They count as on hold
-  until you release them, so an agent does not start on an old backlog. Bugs follow
-  `gates.bug_check`, as before.
-- **Update every machine that writes to the project.** An older cerne drops the hold mark
-  when it saves a card: a feature or an epic then waits to be released, and a bug loses its
-  hold. The reason and the date go with the mark. It reads `review` as `human`.
-
-### Fixed
 
 - **A work opened after the task can include it.** `cerne work start "..." --earlier-turns`
   also counts the earlier turns of the session that no card or work owns. Without the flag a
   work still counts from the turn that opens it. The end-of-turn reminder now says so. A session
   that also counts in another cerne project gets no earlier turns, and is told why.
 
-- **The start of a session stays under 10,000 characters.** Past that, Claude Code shows the
-  agent only the first 2 KB. Works, handoffs and caveats that do not fit are now counted, with
-  the command that lists them, the human gates rule moved to the top of the rules, and
-  `cerne lint` warns `direction-too-long` past 2,000 characters, less what the project's module
-  list and linked base add to the rules.
-
-## [0.26.0] - 2026-12-30
+## [0.26.0] - 2026-12-31
 
 ### Highlights
 
-- **`cerne pull` is much quicker.** It updates the local search index with what
-  changed, instead of building it again every time. On a large project, a pull
-  with nothing new does 95% less work: 29 s became under 2 s on a busy laptop.
-  ([#686](https://github.com/henriquesakata/cerne/pull/686))
-- **You see where your agents wait on cerne.** `cerne stats --calls` and the Agents
-  usage screen show the time of each command and hook, and where it went.
-  ([#686](https://github.com/henriquesakata/cerne/pull/686))
-- **cerne tells you when one of its commands got slower.** The same report compares
-  the version in use with an earlier one.
+- **A feature you asked for no longer waits for your approval.** When a critic agent
+  reads the spec and finds nothing to change, the card goes to approved by itself. One
+  setting gives every approval back to you: see *Upgrading*.
+  ([#698](https://github.com/henriquesakata/cerne/pull/698))
+- **A card can wait, and says why.** Put a card on hold with a reason and a date, and it
+  shows a clock on the board until you release it.
+  ([#698](https://github.com/henriquesakata/cerne/pull/698),
+  [#699](https://github.com/henriquesakata/cerne/pull/699))
+- **Your agents wait less on cerne.** On a large project, a `cerne pull` with nothing new
+  went from 29 s to under 2 s on a busy laptop, and the commands an agent uses to log its
+  work answer without waiting for the network.
+  ([#686](https://github.com/henriquesakata/cerne/pull/686),
+  [#701](https://github.com/henriquesakata/cerne/pull/701))
+- **Notes that do not serve a card stay out of it.** A note two cards called noise stops
+  being offered, and a note can be tied to a subject.
+  ([#704](https://github.com/henriquesakata/cerne/pull/704),
+  [#706](https://github.com/henriquesakata/cerne/pull/706))
+- **You see where your agents wait.** `cerne stats --calls` and the Agents usage screen
+  show the time of each command and hook, where it went, and what got slower than in an
+  earlier version.
   ([#686](https://github.com/henriquesakata/cerne/pull/686))
 
 ### Added
 
-- `cerne stats --calls` (`--since 7d`, `--json`) and the block **Where the agents
-  wait** in the Agents usage screen. Both show, from this machine's logs: what got
-  slower than in an earlier version; which commands and hooks go over 1 s of cerne's
-  own time too often; the calls that changed nothing, or that one `cerne show`
-  would have done; the time of each command and hook, with the part of git, the
-  network, the lock and the index; and the wait per delivered card, week by week.
+- `gates.approve` has a new value, `review`, and it is the default: when `cerne spec
+  review` records a critic round that approves the current spec, and nothing else is
+  missing, the card is approved in the same command. An idea of the agent's own, a card on
+  hold and a card whose critic asked for changes three times still wait for a person.
+  ([#698](https://github.com/henriquesakata/cerne/pull/698))
+- Put a card on hold: `--hold` on `cerne feature new`, `cerne epic new` and `cerne idea
+  promote`, `cerne feature set <id> --hold on|off`, or the button on the card's page and in
+  the Backlog. A candidate on hold stays one until a person releases it. Moving an approved
+  card back to the Backlog puts it on hold. `cerne feature list --hold` lists them.
+  ([#698](https://github.com/henriquesakata/cerne/pull/698))
+- A hold takes a reason and an optional target date (`--reason`, `--until`), on candidate,
+  approved and in-development cards and on tasks. A clock in the card's top right corner, on
+  the kanban and in the Backlog, opens the reason. A handoff nobody took shows the same
+  clock with its next step. `cerne next` lists the cards on hold apart, and brings one back
+  when its date passes. After the approval the hold informs and locks nothing.
+  ([#699](https://github.com/henriquesakata/cerne/pull/699))
+- *Put on hold* in the Backlog asks for the reason before it marks the card. An agent has to
+  ask you for the reason when you gave none.
+  ([#702](https://github.com/henriquesakata/cerne/pull/702),
+  [#699](https://github.com/henriquesakata/cerne/pull/699))
+- `cerne idea promote` takes `--on-behalf`, so an idea promoted at your request counts as
+  yours. `cerne show` prints the words a card was asked with.
+  ([#698](https://github.com/henriquesakata/cerne/pull/698))
+- A note can be restricted to a subject. The new condition `about:<word>[,<synonym>…]`
+  brings nothing by itself: the note shows only when the card, its epic, or the file, command
+  or request at hand has one of the words. What the card links, `--all`, `search`, `ask`,
+  `show` and `note list` are as before, and with no card nothing is held back.
+  `cerne note feedback <card> --noise N-x --about "N-x=word,synonym"` says the subject of a
+  noise note, and `cerne note about <words>` lists every note of a subject and, with
+  `--apply`, restricts them. A linked base's note follows the `about:` its base gave it.
+  ([#706](https://github.com/henriquesakata/cerne/pull/706))
+- `cerne queue`, `cerne queue retry` and `cerne queue drop`, for what was not yet written to
+  the backend (see *Changed*). `cerne next` and the home page of `cerne ui` show what the
+  backend refused, with the reason.
+  ([#701](https://github.com/henriquesakata/cerne/pull/701))
+- `cerne show` and `cerne note show` take several ids, and `--doc` several documents
+  (`--doc spec,plan`). `cerne note feedback <id> … --skip-learnings "<why>"` answers the
+  notes and the learnings of a closing in one commit.
+  ([#708](https://github.com/henriquesakata/cerne/pull/708))
+- The card's page shows the agent level its spec suggests, next to the state. The Costs
+  screen now calls the same thing *Agent level*.
+  ([#697](https://github.com/henriquesakata/cerne/pull/697))
+- `cerne stats --calls` (`--since 7d`, `--json`) and the block **Where the agents wait** in
+  the Agents usage screen. Both show, from this machine's logs: what got slower than in an
+  earlier version; which commands and hooks go over 1 s of cerne's own time too often; the
+  calls that changed nothing, or that one `cerne show` would have done; the time of each
+  command and hook, with the part of git, the network, the lock and the index; and the wait
+  per delivered card, week by week.
   ([#686](https://github.com/henriquesakata/cerne/pull/686))
-- The local log of calls and hooks also keeps the cerne version, the CPU and where
-  the time went: numbers and fixed names, never an argument or a text. It stays on
-  your machine.
+- The local log of calls and hooks also keeps the cerne version, the CPU and where the time
+  went: numbers and fixed names, never an argument or a text. It stays on your machine.
   ([#686](https://github.com/henriquesakata/cerne/pull/686))
 
 ### Changed
 
-- `cerne pull` updates the search index with only what changed since the last one.
-  It still builds it whole when there is no index, when it cannot trust the one
-  there is, and once every 7 days.
+- `cerne work log`, `cerne note feedback` and `cerne feature learnings --skip` answer at once
+  and are written to the backend in the background, in order, one commit each. `--wait`
+  writes before it answers, and so does any run with `CI` set.
+  ([#701](https://github.com/henriquesakata/cerne/pull/701))
+- `cerne pull` updates the search index with only what changed since the last one. It still
+  builds it whole when there is no index, when it cannot trust the one there is, and once
+  every 7 days. The index update after a write, as in `cerne push`, does less work too.
   ([#686](https://github.com/henriquesakata/cerne/pull/686))
-- The index update after a write does less work too: `cerne work log` takes about a
-  third of the processor work it took, and `cerne push` less than half.
+- Closing a card and checking an edit do less work. `cerne feature complete` writes the
+  transition and the cost stamp in one commit and one push, and `cerne gauntlet critic` the
+  pass and its line: a refused push leaves neither. `cerne lint --staged` brings only what
+  changed since its last check. The hook that gives a subagent its context runs in one
+  process and asks no network.
+  ([#709](https://github.com/henriquesakata/cerne/pull/709))
+- A write renews the copy under `.docs/` of what it wrote, so no `cerne pull` is needed after
+  it. A copy with an edit not sent, or whose text changed elsewhere, stays as it is, and the
+  write names it.
+  ([#708](https://github.com/henriquesakata/cerne/pull/708))
+- A note two delivered cards or more called noise since its last change, and that no
+  delivered card says helped, is no longer offered on its own; the next note takes its place.
+  `cerne context` names the ones it left out, and `cerne note show` says which cards rejected
+  one. It comes back when a card answers that it helped, or when the note changes. What the
+  card or its epic links, the `always` and glossary notes, `--all`, `search`, `ask`, `show`
+  and `note list` are as before.
+  ([#704](https://github.com/henriquesakata/cerne/pull/704))
+- A note only for its `subject` is no longer picked by a card's text.
+  ([#706](https://github.com/henriquesakata/cerne/pull/706))
+- Waiting times read as `950ms`, `9.9s`, `59m59s` or `2d23h59m59s`, also in the time per
+  command of a card's cost page.
   ([#686](https://github.com/henriquesakata/cerne/pull/686))
-- Waiting times read as `950ms`, `9.9s`, `59m59s` or `2d23h59m59s`, also in the time
-  per command of a card's cost page.
-  ([#686](https://github.com/henriquesakata/cerne/pull/686))
+
+### Fixed
+
+- The start of a session stays under 10,000 characters. Past that, Claude Code shows the
+  agent only the first 2 KB. Works, handoffs and caveats that do not fit are counted, with the
+  command that lists them, and `cerne lint` warns `direction-too-long` when the project's own
+  rules take too much of that space.
+  ([#703](https://github.com/henriquesakata/cerne/pull/703))
+- cerne no longer waits for git's file watcher. With `core.fsmonitor` on, a stuck watcher
+  could hold `cerne sync` and other commands for minutes.
+  ([#707](https://github.com/henriquesakata/cerne/pull/707))
+- A write that reaches the backend at the same moment as another is retried in one more case,
+  instead of failing with a raw git error (`cannot lock ref`).
+  ([#700](https://github.com/henriquesakata/cerne/pull/700))
+- When an agent works through several cards in a row, `cerne cost` no longer gives a card the
+  work of the one before it. Costs already recorded are not rewritten.
+  ([#696](https://github.com/henriquesakata/cerne/pull/696))
+- A bug or a task that is born approved keeps a copy of its approved spec, so rewriting that
+  spec asks for a new approval before the start. Cards registered before are as they were.
+  ([#705](https://github.com/henriquesakata/cerne/pull/705))
 
 ### Upgrading
 
@@ -143,12 +159,29 @@ Everything not listed here needs no action.
   `go install github.com/henriquesakata/cerne/cmd/cerne@v0.26.0` (details in
   INSTALL.md, *Updating*). `cerne --version` then prints `cerne 0.26.0`. A
   `cerne ui` that is already open offers to restart into the new binary.
+- **Run `cerne update` in each project.** The hooks and the skill changed in this version.
+- **Update every machine that writes to the project.** An older cerne drops the hold mark,
+  its reason and its date when it saves a card: a feature or an epic then waits to be
+  released, and a bug loses its hold. It reads `gates.approve = "review"` as `human`, and its
+  warnings ignore `about:` and show the note.
+- **Who approves changes in a project that never set `gates.approve`.** To keep approving
+  every spec yourself, run `cerne settings set gates.approve human --scope project` in your
+  own terminal, or choose *A person* in Settings. With `review`, the critic reads every spec,
+  light ones too, and its pass spends the agent's tokens.
+- **Features and epics you already had as candidates wait for you.** They count as on hold
+  until you release them, so an agent does not start on an old backlog. Bugs follow
+  `gates.bug_check`, as before.
+- **A script that reads the backend right after `cerne work log`, `cerne note feedback` or
+  `cerne feature learnings --skip`** needs `--wait` on that command.
 - **The first `cerne pull` after the update builds the search index whole**, once.
   That pull takes longer.
 
 ### Known limitations
 
-- The report says where the time went from this version on: older calls have only
+- What waits to be written in the background lives on this machine and moves only when a cerne
+  command runs. If the network comes back and nobody calls cerne, it keeps waiting.
+- The background write was not tried on Windows. `--wait` writes on the spot there too.
+- The time report says where the time went from this version on: older calls have only
   their total time, or none. To say that a command got slower, it needs 50 calls of
   it in each of the two versions.
 - A hook run under 1 s that delivered nothing is not logged, so a hook's median and

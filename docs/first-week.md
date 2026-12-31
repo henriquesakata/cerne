@@ -4,7 +4,7 @@
 
 You installed cerne and ran `cerne init` (or imported existing docs). This page is what to do next, in the order you will need it. Commands you type yourself are shown as code; the rest is what your agent runs for you.
 
-The shortest path: let your agent interview you about the project, ask it for a small feature, approve its spec, accept the delivery. `cerne next` and the dashboard tick those steps for you until the first accept.
+The shortest path: let your agent interview you about the project, ask it for a small feature, see its spec approved (by a critic agent or by you), accept the delivery. `cerne next` and the dashboard tick those steps for you until the first accept.
 
 What your agent reads: it starts a session with `cerne next`, and a task with that task's package, `cerne context <id>`. `.docs/CONTEXT.md` stays as the map of what is live, for when it needs the whole picture.
 
@@ -25,7 +25,7 @@ Next steps:
   1. Open the dashboard: cerne ui  (http://localhost:7717)
   2. Ask your agent: "Use cerne to interview me about this project: ask what agents must know, show me what you will record and wait for my yes before writing (cerne guide "interview")."
   3. Ask your agent: "Use cerne to plan <a small change you want>: register the feature and write its spec."
-  4. Approve the spec on the dashboard.
+  4. Approve the spec on the dashboard, if a critic agent has not approved it yet.
 Agents connected: claude. Claude Code is the default: no agent was found in this folder or on PATH (choose with --agents). To connect cursor, codex, gemini, copilot, droid: cerne hook install --provider <name>, then cerne skill install
 Commit .cernerc, docs.lock, .gitattributes and .gitignore to your project repository.
 First week: https://github.com/henriquesakata/cerne/blob/main/docs/first-week.md
@@ -43,7 +43,7 @@ Commit the four files it names. Having connected Claude Code, `init` also wrote 
 FIRST STEPS (guide: https://github.com/henriquesakata/cerne/blob/main/docs/first-week.md):
   [ ] Ask your agent: "Use cerne to interview me about this project: ask what agents must know, show me what you will record and wait for my yes before writing (cerne guide "interview")."
   [ ] Ask your agent: "Use cerne to plan <a small change you want>: register the feature and write its spec."
-  [ ] Approve the spec: cerne ui → Kanban, or cerne feature approve <id>
+  [ ] Approve the spec, if a critic agent has not approved it yet: cerne ui → Kanban, or cerne feature approve <id>
   [ ] Accept the delivery: cerne feature accept <id>
 ```
 
