@@ -350,7 +350,7 @@ func PromoteIdea(repoDir, projDir, id string, o PromoteOptions) (store.Idea, sto
 		}
 		if i.Mirror != nil { // the outside issue follows the card (F-0449): its accept closes it
 			m := *i.Mirror
-			f.Mirror = &m
+			f.Mirror, f.ApprovalHeld = &m, o.Hold // a hold holds the sync too (F-0810)
 			if err := store.SaveFeature(repoDir, f); err != nil {
 				return "", err
 			}
