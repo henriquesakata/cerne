@@ -450,10 +450,10 @@ func sessionStartText(cfg project.Config, projDir, dir string, in hookInput, for
 	}
 	missing := materializeIfMissing(cfg, projDir) // B-0017
 	if format == "copilot" {
-		stale = staleForms(copilotStaleNotice(projDir), shortStale)
+		stale = staleForms(copilotStaleNotice(projDir))
 	} else { // F-0477: every agent's session start renews its untouched files
 		line, _ := autoRefresh(projDir)
-		stale = staleForms(line, shortStale)
+		stale = staleForms(line)
 	}
 	rules := hooks.WithModules(sessionRules(cfg, projDir), sessionModules(cfg, projDir)) + linkedNoteRule(projDir)
 	names := formsOf(guide.Names(root), namesByCommand)
@@ -469,7 +469,11 @@ func sessionStartText(cfg project.Config, projDir, dir string, in hookInput, for
 	if forms := compactionResume(cfg, dir, in, format, ours); forms != nil {
 		resume = formsOf(forms...)
 	}
-	docs = staleForms(missing, "cerne: .docs/ is missing or stale: `cerne pull`.")
+	const shortDocs = "cerne: .docs/ is missing or stale: `cerne pull`."
+	docs = lastingForms(missing, shortDocs)
+	if missing == docsFromCacheNotice { // materialized now, so said only once
+		docs = formsOf(missing, shortDocs)
+	}
 
 	// Every piece but the rules opens its own paragraph; the notices, last,
 	// keep the line end.

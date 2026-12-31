@@ -254,10 +254,11 @@ func writeSessionStart(w io.Writer, cfg project.Config, projDir string, in hookI
 	if ours {
 		guidePart = guideForms(ensureGuide(cfg, projDir, "claude"), projDir, "claude") // F-0630
 	}
-	stale := staleForms(staleManagedNotice(runDir, cfg.SyncSkills), shortStale)
-	if stale.text != "" && runDir != projDir {
-		stale = formsOf("cerne: this session runs the hooks and skills of "+runDir+" — run the commands below there.\n"+stale.text, stale.text)
+	managed := staleManagedNotice(runDir, cfg.SyncSkills)
+	if managed != "" && runDir != projDir {
+		managed = thisRuns + "the hooks and skills of " + runDir + " — run the commands below there.\n" + managed
 	}
+	stale := staleForms(managed)
 	rulesBytes, ruleRunes := scriptRulesSize()
 	names := scriptNames(projDir)
 	// F-0479, B-0158: the only caller: the claim of the once-per-version
@@ -268,7 +269,7 @@ func writeSessionStart(w io.Writer, cfg project.Config, projDir string, in hookI
 	settle := func() {}
 	if ours {
 		lists, fetched := sessionBoard(cfg.ProjectID, cfg.RecentWorkWindowDays())
-		board, age = partOf(lists), staleForms(fetched, "cerne: old clone: `cerne pull`.")
+		board, age = partOf(lists), lastingForms(fetched, "cerne: old clone: `cerne pull`.")
 		var render func(int) string
 		render, settle = startNotices(cfg.ProjectID, in.SessionID, deliversContext("claude"))
 		notices = partOf(render)
@@ -311,10 +312,10 @@ func scriptNames(projDir string) startPart {
 // namesByCommand stands in for the command names where they do not fit.
 const namesByCommand = "commands: `cerne --help`, `cerne guide \"<question>\"`."
 
-// staleForms is a warning that lasts until someone acts: whole, as the command
+// lastingForms is a warning that lasts until someone acts: whole, as the command
 // that answers it, ended as the whole one is, or, last, not at all, since the
 // next start says it again.
-func staleForms(lines, short string) startPart {
+func lastingForms(lines, short string) startPart {
 	if lines == "" {
 		return startPart{}
 	}
@@ -323,6 +324,37 @@ func staleForms(lines, short string) startPart {
 	}
 	return formsOf(lines, short, "")
 }
+
+// staleForms is what the start says of the managed files: warnings, and what was
+// done (the lines with no command to run), said only once, so a short form of
+// it always stays.
+func staleForms(lines string) startPart {
+	done, lasting := "", false
+	for l := range strings.Lines(lines) {
+		if strings.Contains(l, "run `cerne ") || strings.HasPrefix(l, thisRuns) {
+			lasting = true
+		} else {
+			done = "cerne: managed files were renewed or updated; they apply from the next session."
+		}
+	}
+	if done == "" {
+		return lastingForms(lines, shortStale)
+	}
+	if strings.Contains(lines, "(/hooks)") {
+		done += " Review the changed hooks (/hooks)."
+	}
+	end := ""
+	if strings.HasSuffix(lines, "\n") {
+		end = "\n"
+	}
+	if lasting {
+		return formsOf(lines, done+"\n"+shortStale+end, done+end)
+	}
+	return formsOf(lines, done+end)
+}
+
+// thisRuns opens the warning of a session that runs another checkout's files.
+const thisRuns = "cerne: this session runs "
 
 const shortStale = "cerne: managed files changed or are out of date: `cerne update`."
 
