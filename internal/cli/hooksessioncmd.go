@@ -455,25 +455,7 @@ func runHookSessionContext(cmd *cobra.Command, format string) {
 		after += "\n\n" + missingDocs
 	}
 	if in.Source == "compact" && ours {
-		if cacheDir, err := project.CacheDir(cfg.ProjectID); err == nil {
-			app.ResetBindNotesShown(cacheDir, in.SessionID) // F-0700 crit. 5: the lists are gone from the agent's context
-		}
-		if cacheDir, repoDir, id, ok := boundLive(dir, in.SessionID); ok {
-			at := time.Now().UTC()
-			n, last := sessionCompactions(cacheDir, in.SessionID, id)
-			if !last.IsZero() {
-				at = last
-			}
-			// The same event replayed: its compaction was already shown (F-0660).
-			// With no PreCompact marker a new compaction cannot be told apart.
-			replay := n > 0 && !last.IsZero() && !last.After(compactionShownAt(cacheDir, in.SessionID))
-			if !replay {
-				after += "\n\n" + compactionResumeText(repoDir, id)
-				if deliversContext(format) {
-					markCompactionShown(cacheDir, in.SessionID, at)
-				}
-			}
-		}
+		after += compactionResume(cfg, dir, in, format)
 	}
 	render := func(int) string { return "" }
 	if ours {
@@ -484,28 +466,9 @@ func runHookSessionContext(cmd *cobra.Command, format string) {
 		render = loadProject(cfg, projDir)
 	}
 
-	// B-0190: the caveats and the works take what the fixed text and the least
-	// the project block can be leave; its lists take what they leave.
-	const activeHead = "ACTIVE WORK RIGHT NOW (cerne work list):\n"
-	compacted := in.Source == "compact" && format == "codex" // F-0660: only this session's resume, not who else is active
-	room := sessionStartRunes - utf8.RuneCountInString(text+after+render(0)+activeHead) - len("\n\n\n\n\n\n")
-	caveats := ""
-	if ours { // F-0699: the caveats before the work
-		caveats = caveatsSection(cfg.ProjectID, room-workCountRunes)
-	}
-	activeWork := "Who else is active: cerne work list."
-	if !compacted {
-		work := "- none"
-		if ours {
-			work = activeWorkLines(cfg.ProjectID, room-utf8.RuneCountInString(caveats))
-		}
-		activeWork = activeHead + work
-	}
-	if caveats != "" {
-		activeWork = strings.TrimSuffix(caveats, "\n") + "\n\n" + activeWork
-	}
+	activeWork, block := liveSections(cfg, ours, in.Source == "compact" && format == "codex", text+after, render)
 	parts.Work = len(activeWork)
-	if block := render(sessionStartRunes - utf8.RuneCountInString(text+activeWork+after) - len("\n\n\n\n")); block != "" {
+	if block != "" {
 		text += "\n\n" + strings.TrimSuffix(block, "\n")
 		parts.Project = len(block)
 	}
@@ -531,6 +494,59 @@ func runHookSessionContext(cmd *cobra.Command, format string) {
 		return
 	}
 	recordHook(dir, in, format, app.HookRecord{Hook: app.HookSessionStart, Event: "SessionStart", Bytes: len(text), Parts: &parts})
+}
+
+// compactionResume is what a session start after a compaction adds: the resume
+// of what the session is bound to, "" without a binding or when this
+// compaction was already shown.
+func compactionResume(cfg project.Config, dir string, in hookInput, format string) string {
+	if cacheDir, err := project.CacheDir(cfg.ProjectID); err == nil {
+		app.ResetBindNotesShown(cacheDir, in.SessionID) // F-0700 crit. 5: the lists are gone from the agent's context
+	}
+	cacheDir, repoDir, id, ok := boundLive(dir, in.SessionID)
+	if !ok {
+		return ""
+	}
+	at := time.Now().UTC()
+	n, last := sessionCompactions(cacheDir, in.SessionID, id)
+	if !last.IsZero() {
+		at = last
+	}
+	// The same event replayed: its compaction was already shown (F-0660).
+	// With no PreCompact marker a new compaction cannot be told apart.
+	if n > 0 && !last.IsZero() && !last.After(compactionShownAt(cacheDir, in.SessionID)) {
+		return ""
+	}
+	out := "\n\n" + compactionResumeText(repoDir, id)
+	if deliversContext(format) {
+		markCompactionShown(cacheDir, in.SessionID, at)
+	}
+	return out
+}
+
+// liveSections is the caveats and the active works, then the project block:
+// they take what fixed and the least the block can be leave, and its lists take
+// what they leave (B-0190). compacted lists no work: only this session's resume
+// matters, not who else is active (F-0660).
+func liveSections(cfg project.Config, ours, compacted bool, fixed string, render func(int) string) (activeWork, block string) {
+	const activeHead = "ACTIVE WORK RIGHT NOW (cerne work list):\n"
+	room := sessionStartRunes - utf8.RuneCountInString(fixed+render(0)+activeHead) - len("\n\n\n\n\n\n")
+	caveats := ""
+	if ours { // F-0699: the caveats before the work
+		caveats = caveatsSection(cfg.ProjectID, room-workCountRunes)
+	}
+	activeWork = "Who else is active: cerne work list."
+	if !compacted {
+		work := "- none"
+		if ours {
+			work = activeWorkLines(cfg.ProjectID, room-utf8.RuneCountInString(caveats))
+		}
+		activeWork = activeHead + work
+	}
+	if caveats != "" {
+		activeWork = strings.TrimSuffix(caveats, "\n") + "\n\n" + activeWork
+	}
+	return activeWork, render(sessionStartRunes - utf8.RuneCountInString(fixed+activeWork) - len("\n\n\n\n"))
 }
 
 // sessionRestRunes is what a session start needs beside the rules, the command

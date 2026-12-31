@@ -144,20 +144,24 @@ func ProjectBlock(cacheDir, repoDir, projDir string, save bool) func(room int) s
 	if len(gone) > 0 {
 		tail = "ABANDONED — look before you propose it again: " + strings.Join(gone, " · ") + "\n"
 	}
-	return func(room int) string {
-		left := func(s ...string) (lines, runes int) {
-			all := head + strings.Join(s, "") + tail
-			return projectBlockLines - strings.Count(all, "\n"), min(room, projectBlockRunes) - utf8.RuneCountInString(all)
-		}
-		// The rules hold up to half of the room, and what the decisions leave.
-		fitRules := func(lines, runes int) string {
-			return listed("GENERAL RULES", "general rules", "cerne note list --when always", rules, lines, runes)
-		}
-		lines, runes := left()
-		lines, runes = left(fitRules(lines/2, runes/2))
-		list := listed("DECISIONS IN FORCE", "decisions in force", "cerne decision list", inForce, lines, runes)
-		return head + list + fitRules(left(list)) + tail
+	return func(room int) string { return fitBlock(head, inForce, rules, tail, room) }
+}
+
+// fitBlock is the project block in room characters: head and tail whole, the two
+// lists in what they leave.
+func fitBlock(head string, inForce, rules []string, tail string, room int) string {
+	left := func(s ...string) (lines, runes int) {
+		all := head + strings.Join(s, "") + tail
+		return projectBlockLines - strings.Count(all, "\n"), min(room, projectBlockRunes) - utf8.RuneCountInString(all)
 	}
+	// The rules hold up to half of the room, and what the decisions leave.
+	fitRules := func(lines, runes int) string {
+		return listed("GENERAL RULES", "general rules", "cerne note list --when always", rules, lines, runes)
+	}
+	lines, runes := left()
+	lines, runes = left(fitRules(lines/2, runes/2))
+	list := listed("DECISIONS IN FORCE", "decisions in force", "cerne decision list", inForce, lines, runes)
+	return head + list + fitRules(left(list)) + tail
 }
 
 // listed is one list of the block within lines and runes: whole, cut with what

@@ -71,7 +71,7 @@ internal/app/noteharvest.go - parseMemoryItem 63
 internal/app/noteshistory.go - notesHistory 68
 internal/app/pending.go - CreatePending 72
 internal/app/pending.go - PromotePendings 79
-internal/app/projectblock.go - ProjectBlock 79
+internal/app/projectblock.go - ProjectBlock 69
 internal/app/prstate.go - ReadPRStates 103
 internal/app/reconcile.go - reconcileLocked 217
 internal/app/reconcile.go - remintLocked 112
@@ -121,13 +121,13 @@ internal/cli/gauntletcmd.go - runGauntletCritic 74
 internal/cli/gauntletcmd.go - runGauntletRecord 96
 internal/cli/guidecmd.go - newGuideCmd 76
 internal/cli/hookchannelcmd.go - staleManagedNotice 82
-internal/cli/hookchannelcmd.go - writeHookChannel 94
+internal/cli/hookchannelcmd.go - writeHookChannel 90
 internal/cli/hookcmd.go - runHookInstall 78
 internal/cli/hookgatecmd.go - runHookBindWork 199
 internal/cli/hookgatecmd.go - runHookWorkGate 115
 internal/cli/hookpromptnotescmd.go - promptNotesBlock 73
 internal/cli/hookprovenancecmd.go - orphanPushMessage 61
-internal/cli/hooksessioncmd.go - runHookSessionContext 145
+internal/cli/hooksessioncmd.go - runHookSessionContext 125
 internal/cli/hookstopcmd.go - runHookStopCheck 113
 internal/cli/hooktoolnotescmd.go - runHookToolNotes 137
 internal/cli/importcmd.go - runImport 154

@@ -235,34 +235,17 @@ func writeHookChannel(w io.Writer, in hookInput, point, format string) {
 		}
 		fmt.Fprint(w, stale)
 		total += len(stale)
-		// The rules the script printed came first; it passes their size by
-		// environment, not by flag, so an older cerne ignores it (N-0134).
-		n, _ := strconv.Atoi(strings.TrimSpace(os.Getenv("CERNE_HOOK_RULES_BYTES")))
-		parts.Rules = max(0, n)
-		// The limit counts characters (B-0190); a script older than this one
-		// reports only the bytes, which can only overcount.
-		ruleRunes := parts.Rules
-		if c, err := strconv.Atoi(strings.TrimSpace(os.Getenv("CERNE_HOOK_RULES_CHARS"))); err == nil && c >= 0 {
-			ruleRunes = c
-		}
+		rulesBytes, ruleRunes := scriptRulesSize()
+		parts.Rules = rulesBytes
 		if cloneIsOurs(cfg, projDir) {
 			notices = startNotices(cfg.ProjectID, in.SessionID, deliversContext("claude"))
 		}
 		// F-0479, B-0158: the only caller: the claim of the once-per-version
 		// marker sits next to its print.
 		notice := updateNotice(projDir)
-		// B-0190: the board takes what the fixed text and the least the project
-		// block can be leave; the project lists take what the board leaves.
-		render := loadProject(cfg, projDir)
-		room := sessionStartRunes - ruleRunes - utf8.RuneCountInString(guideLine+stale+notices+notice)
-		if cloneIsOurs(cfg, projDir) {
-			board = sessionBoard(cfg.ProjectID, cfg.RecentWorkWindowDays(), room-utf8.RuneCountInString(render(0)))
-		}
-		if block := render(room - utf8.RuneCountInString(board)); block != "" {
-			fmt.Fprint(w, block)
-			parts.Project = len(block)
-			total += len(block)
-		}
+		used := ruleRunes + utf8.RuneCountInString(guideLine+stale+notices+notice)
+		board, parts.Project = writeProjectBlock(w, cfg, projDir, used)
+		total += parts.Project
 		fmt.Fprint(w, notice)
 		total += len(notice)
 	}
@@ -297,6 +280,34 @@ func writeHookChannel(w io.Writer, in hookInput, point, format string) {
 		// Last, after every read of the clone above: the refresh may reset it (F-0575).
 		fireSessionRefresh(cfg.ProjectID, projDir)
 	}
+}
+
+// scriptRulesSize is the size of the rules the script printed, which came
+// first; it passes it by environment, not by flag, so an older cerne ignores it
+// (N-0134). The limit counts characters (B-0190): a script older than this one
+// reports only the bytes, which can only overcount.
+func scriptRulesSize() (bytes, runes int) {
+	n, _ := strconv.Atoi(strings.TrimSpace(os.Getenv("CERNE_HOOK_RULES_BYTES")))
+	bytes = max(0, n)
+	if c, err := strconv.Atoi(strings.TrimSpace(os.Getenv("CERNE_HOOK_RULES_CHARS"))); err == nil && c >= 0 {
+		return bytes, c
+	}
+	return bytes, bytes
+}
+
+// writeProjectBlock writes the project block and returns its size in bytes and
+// the board, which is written after it: of what used leaves, the board takes
+// what the least the block can be does not, and the block's lists take what the
+// board leaves (B-0190).
+func writeProjectBlock(w io.Writer, cfg project.Config, projDir string, used int) (board string, size int) {
+	render := loadProject(cfg, projDir)
+	room := sessionStartRunes - used
+	if cloneIsOurs(cfg, projDir) {
+		board = sessionBoard(cfg.ProjectID, cfg.RecentWorkWindowDays(), room-utf8.RuneCountInString(render(0)))
+	}
+	block := render(room - utf8.RuneCountInString(board))
+	fmt.Fprint(w, block)
+	return board, len(block)
 }
 
 // sessionStartRunes is the most a session should start with (F-0749): under
