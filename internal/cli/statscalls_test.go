@@ -87,11 +87,15 @@ func TestStatsCalls(t *testing.T) {
 // no call still shows it.
 func TestStatsCallsWorseOutsideThePeriod(t *testing.T) {
 	projDir, _, repoDir := setupProject(t)
-	for version, own := range map[string]int64{"0.24.1": 400, "0.25.0": 600} {
+	// In order: the release in use is the one of the latest call.
+	for _, r := range []struct {
+		version string
+		own     int64
+	}{{"0.24.1", 400}, {"0.25.0", 600}} {
 		for i := range 50 {
-			cpu := own / 4
+			cpu := r.own / 4
 			app.RecordCall(filepath.Dir(repoDir), app.CallRecord{TS: time.Now().Add(-30*24*time.Hour + time.Duration(i)*time.Second), Command: "push",
-				Actor: "agent", OK: true, Version: version, Millis: own, Measures: &telemetry.Measures{CPUMs: &cpu}})
+				Actor: "agent", OK: true, Version: r.version, Millis: r.own, Measures: &telemetry.Measures{CPUMs: &cpu}})
 		}
 	}
 	out := mustCerne(t, "stats", "--calls", "--since", "7d", "--dir", projDir)
