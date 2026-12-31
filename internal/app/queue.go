@@ -188,8 +188,8 @@ func lockQueueFiles(repoDir string) (unlock func(), err error) {
 
 // sameWaiting is the code of the request of this session that already waits
 // with args, "" for none. An answer said again after another one about the same
-// card is not the same: written first, it would lose to the one in between. A
-// log entry is, whatever came between.
+// card, from any session, is not the same: written first, it would lose to the
+// one in between. A log entry is, whatever came between.
 func sameWaiting(all []queued, session string, args queuedArgs) string {
 	want, err := json.Marshal(args)
 	if session == "" || err != nil {
@@ -197,11 +197,11 @@ func sameWaiting(all []queued, session string, args queuedArgs) string {
 	}
 	same := ""
 	for _, q := range all {
-		if q.Aside != "" || q.Session != session {
+		if q.Aside != "" {
 			continue
 		}
 		switch have, err := json.Marshal(q.queuedArgs); {
-		case err == nil && bytes.Equal(want, have):
+		case err == nil && q.Session == session && bytes.Equal(want, have):
 			same = q.Code
 		case args.Kind != queuedLog && supersedes(q, queued{queuedArgs: args}):
 			same = ""
@@ -244,10 +244,15 @@ func addRequest(repoDir string, r queued) (string, error) {
 	return r.Code, saveRequest(r)
 }
 
-// supersedes reports whether q says something else about what r is about.
+// supersedes reports whether q writes the same thing as r about one of r's
+// cards, whatever their kinds: applied after r, q is what stands.
 func supersedes(q, r queued) bool {
-	targets := r.says().targets
-	return q.Kind == r.Kind && slices.ContainsFunc(q.says().targets, func(id string) bool { return slices.Contains(targets, id) })
+	a, b := q.says(), r.says()
+	return overlap(a.writes, b.writes) && overlap(a.targets, b.targets)
+}
+
+func overlap(a, b []string) bool {
+	return slices.ContainsFunc(a, func(x string) bool { return slices.Contains(b, x) })
 }
 
 // skipWaits refuses a skip of a card another request already skips: applied, it

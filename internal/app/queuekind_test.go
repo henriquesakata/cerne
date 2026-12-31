@@ -31,7 +31,7 @@ func TestEveryQueuedKindSaysWhatItIs(t *testing.T) {
 	}
 	for _, kind := range kinds {
 		s := queued{queuedArgs: queuedArgs{Kind: kind, Work: "W-0001", Card: "F-0001", IDs: []string{"F-0002"}, Text: "t", Reason: "r"}}.says()
-		if s.what == "" || s.what == unknownWhat || len(s.targets) == 0 || s.text == "" || s.mutate == nil {
+		if s.what == "" || s.what == unknownWhat || len(s.targets) == 0 || len(s.writes) == 0 || s.text == "" || s.mutate == nil {
 			t.Errorf("kind %q says %+v", kind, s)
 		}
 	}

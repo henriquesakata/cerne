@@ -18,6 +18,7 @@ var errQueuedKind = errors.New("this cerne does not know the kind of the queued 
 type kindSays struct {
 	what    string   // in a few words, what it writes
 	targets []string // the ids it writes on
+	writes  []string // what it writes on each: two that share one supersede
 	text    string   // what it carries, which a drop discards
 	// mutate writes it into the clone, under the rules of the command it came
 	// from, and returns the commit message.
@@ -27,11 +28,11 @@ type kindSays struct {
 func (r queued) says() kindSays {
 	switch r.Kind {
 	case queuedLog:
-		return kindSays{"work log on " + r.Work, []string{r.Work}, r.Text, r.writeLog}
+		return kindSays{"work log on " + r.Work, []string{r.Work}, []string{"log"}, r.Text, r.writeLog}
 	case queuedFeedback:
-		return kindSays{"note feedback on " + r.Card, []string{r.Card}, "helped " + orDash(r.Helped) + "; noise " + orDash(r.Noise), r.writeFeedback}
+		return kindSays{"note feedback on " + r.Card, []string{r.Card}, []string{"feedback"}, "helped " + orDash(r.Helped) + "; noise " + orDash(r.Noise), r.writeFeedback}
 	case queuedSkip:
-		return kindSays{"learnings skip of " + strings.Join(r.IDs, ", "), r.IDs, r.Reason, r.writeSkip}
+		return kindSays{"learnings skip of " + strings.Join(r.IDs, ", "), r.IDs, []string{"triage"}, r.Reason, r.writeSkip}
 	}
 	return kindSays{what: unknownWhat, mutate: func(string) (string, error) { return "", fmt.Errorf("%w: %q", errQueuedKind, r.Kind) }}
 }

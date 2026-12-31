@@ -192,6 +192,13 @@ func TestEnqueueARepeatAfterAnotherAnswerIsANewRequest(t *testing.T) {
 	if again := answer("F-0001", "N-0001"); again != back {
 		t.Fatalf("repeat of the last answer = %s, want %s", again, back)
 	}
+	// another session's answer about the card stands between too
+	t.Setenv("CERNE_SESSION", "22222222-bbbb")
+	answer("F-0001", "N-0003")
+	t.Setenv("CERNE_SESSION", "11111111-aaaa")
+	if again := answer("F-0001", "N-0001"); again == back {
+		t.Fatalf("X after another session's Y returned %s", again)
+	}
 	first := mustEnqueueLog(t, repoDir, projDir, "a")
 	mustEnqueueLog(t, repoDir, projDir, "b")
 	if again := mustEnqueueLog(t, repoDir, projDir, "a"); again != first {
