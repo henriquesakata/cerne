@@ -18,19 +18,26 @@ func TestStartedByOrca(t *testing.T) {
 		"  20    10 /Applications/Orca.app/Contents/Resources/orca-provider-exec\n" +
 		"  30    20 claude\n" +
 		"  40    30 /bin/zsh\n"
-	for name, tc := range map[string]struct {
+	type row struct {
 		table string
 		pid   int
 		want  bool
-	}{
+	}
+	rows := map[string]row{
 		"from a tool shell":          {orca, 40, true},
+		"a hook, a login shell":      {orca + "  50    40 sh\n  60    50 bash\n  70 60 -zsh\n  80 70 dash\n  90 80 ksh\n  95 90 fish\n", 95, true},
 		"claude -p under a shell":    {orca + "  50    40 claude\n  60    50 bash\n", 60, false},
 		"no claude":                  {orca, 20, false},
 		"claude's parent not listed": {"  30    20 claude\n", 30, false},
 		"a parent loop":              {"  30    31 bash\n  31    30 bash\n", 30, false},
 		"nothing read":               {"", 40, false},
 		"linux cuts names at 15":     {"  20 1 orca-provider-e\n  30 20 claude\n", 30, runtime.GOOS == "linux"},
-	} {
+	}
+	// A child Claude may go by any name: only shells lead to the nearest one.
+	for _, child := range []string{"2.1.358", "claude.exe", "node", "codex", "env"} {
+		rows["under "+child] = row{orca + "  50    40 " + child + "\n  60    50 bash\n", 60, false}
+	}
+	for name, tc := range rows {
 		procs := map[string]string{}
 		for _, line := range strings.Split(tc.table, "\n") {
 			pid, rest, _ := strings.Cut(strings.TrimSpace(line), " ")

@@ -60,7 +60,7 @@ func TestOrcaSessionIsAttended(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	for _, name := range []string{"orca-provider-exec", "claude"} {
+	for _, name := range []string{"orca-provider-exec", "claude", "node", "2.1.358"} {
 		link(bashPath, filepath.Join(bin, name))
 	}
 	link(self, filepath.Join(bin, "cerne"))
@@ -104,6 +104,9 @@ func TestOrcaSessionIsAttended(t *testing.T) {
 		{"F-0813 crit. 1, 4: an Orca chat or worker", orca(end), full, "1", true},
 		{"F-0813 crit. 3, 4: claude -p inside Orca", child, full, "1", false},
 		{"F-0813 crit. 3, 4: claude -p with inherited variables, parent gone", detached, full, "1", false},
+		// A child Claude that ps does not call claude.
+		{"F-0813 crit. 3, 4: claude -p by its versioned name, inside Orca", orca(under(bin, "2.1.358", end)), full, "1", false},
+		{"F-0813 crit. 3, 4: claude -p run by node, inside Orca", orca(under(bin, "node", end)), full, "1", false},
 		{"F-0813 crit. 2, 4: claude -p with no Orca", claude(end), full, "", false},
 		{"F-0813 crit. 2, 4: an Orca variable, no Orca process", claude(end), full, "1", false},
 		{"F-0813 crit. 2, 4: ps missing", orca(end), bin + string(os.PathListSeparator) + noPs, "1", false},
