@@ -1,0 +1,61 @@
+package hooks
+
+import (
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"testing"
+)
+
+// F-0813 crit. 1, 2, 3: only the parent of the nearest claude tells an Orca
+// session, and a chain cerne cannot read to the end does not count.
+func TestStartedByOrca(t *testing.T) {
+	const orca = "  10     1 /Applications/Orca Agents.app/Contents/MacOS/Orca Agents\n" +
+		"  20    10 /Applications/Orca.app/Contents/Resources/orca-provider-exec\n" +
+		"  30    20 claude\n" +
+		"  40    30 /bin/zsh\n"
+	for name, tc := range map[string]struct {
+		table string
+		pid   int
+		want  bool
+	}{
+		"from a tool shell":         {orca, 40, true},
+		"claude -p under a shell":   {orca + "  50    40 claude\n  60    50 bash\n", 60, false},
+		"no claude":                 {orca, 20, false},
+		"claude's parent not listed": {"  30    20 claude\n", 30, false},
+		"a parent loop":             {"  30    31 bash\n  31    30 bash\n", 30, false},
+		"nothing read":              {"", 40, false},
+		"linux cuts names at 15":    {"  20 1 orca-provider-e\n  30 20 claude\n", 30, runtime.GOOS == "linux"},
+	} {
+		if got := startedByOrca(tc.table, tc.pid); got != tc.want {
+			t.Errorf("%s: %v, want %v", name, got, tc.want)
+		}
+	}
+}
+
+// F-0813 crit. 4: in an Orca session the script takes cerne's answer, and with
+// an older cerne or a failure it keeps the unattended text.
+func TestReminder_OrcaWithoutAnAnswerStaysUnattended(t *testing.T) {
+	for name, answer := range map[string]string{
+		"older binary": "echo 'Usage: cerne hook [command]'; exit 0",
+		"failure":      "echo 'cerne project rules half'; exit 1",
+	} {
+		dir := t.TempDir()
+		stub := "#!/bin/sh\nif [ \"$2\" = wait-rules ]; then " + answer + "; fi\nexit 0\n"
+		if err := os.WriteFile(filepath.Join(dir, "cerne"), []byte(stub), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		cmd := exec.Command("bash", reminderScript(t))
+		cmd.Env = []string{"PATH=" + dir + ":/usr/bin:/bin", "HOME=" + t.TempDir(),
+			"CLAUDE_CODE_SESSION_ATTENDED=0", "ORCA_STRUCTURED_SESSION=1"}
+		out, err := cmd.Output()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(string(out), "leave no cerne feature wait running") || strings.Contains(string(out), "Usage:") {
+			t.Errorf("%s:\n%.1500s", name, out)
+		}
+	}
+}

@@ -11,6 +11,7 @@ import (
 // run under agents, claude -p included.
 func TestMain(m *testing.M) {
 	os.Unsetenv("CLAUDE_CODE_SESSION_ATTENDED")
+	os.Unsetenv("ORCA_STRUCTURED_SESSION")       // F-0813: nor an Orca session's, which would read as attended
 	os.Exit(m.Run())
 }
 
