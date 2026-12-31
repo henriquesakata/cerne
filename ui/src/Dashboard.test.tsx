@@ -667,4 +667,25 @@ describe('the notes week by week on the page (F-0737)', () => {
     render(<Dashboard />)
     expect(await screen.findByRole('heading', { name: 'As notas, semana a semana' })).toBeInTheDocument()
   })
+
+  // F-0817 crit. 4: the lists are of the report's own period
+  it('names the period of the lists by the report', async () => {
+    const top_noise = [{ id: 'N-0001', title: 'Old trap', helped: 0, noise: 2 }]
+    stub({ ...full, '/dashboard': { ...summary, since: '2026-12-01', until: '2026-12-28', notes_history: { ...notes_history, top_helped: [], top_noise } } })
+    render(<Dashboard />)
+    const list = await screen.findByRole('list', { name: /Notas que mais foram ruído/ })
+    const day = (iso: string) => new Date(`${iso}T00:00:00Z`).toLocaleDateString(undefined, { day: '2-digit', month: '2-digit', timeZone: 'UTC' })
+    expect(list).toHaveAccessibleName(`Notas que mais foram ruído, de ${day('2026-12-01')} a ${day('2026-12-28')}`)
+  })
+
+  // F-0817 crit. 9: the notes' weeks answer to the report's minimum sample
+  it('holds the notes sentence to the report\'s minimum sample', async () => {
+    const answers = { cards: 5, helped: 5, noise: 5, helped_notes: 5, noise_notes: 5 }
+    const weeks = notes_history.weeks.map((w) => ({ ...w, answers }))
+    stub({ ...full, '/dashboard': { ...summary, min_sample: 8, notes_history: { answers_since: '2026-12-14', weeks, top_helped: [], top_noise: [] } } })
+    render(<Dashboard />)
+    await screen.findByRole('heading', { name: 'As notas, semana a semana' })
+    const use = screen.getByRole('heading', { name: 'Notas que ajudaram e que foram ruído, por card que respondeu' })
+    expect(use.nextElementSibling).toHaveTextContent('Ainda não dá para comparar: poucos cards.')
+  })
 })

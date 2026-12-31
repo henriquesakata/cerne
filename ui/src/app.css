@@ -5533,6 +5533,9 @@ details.dream-block[open] { padding-bottom: 1rem; }
 .dash-charts .usage-bar-label a:focus-visible { outline: 2px solid var(--fg); outline-offset: -2px; }
 .dash-charts .usage-bars { grid-template-columns: fit-content(60%) minmax(3rem, 1fr) max-content; }
 .dash-note { margin-top: 0; font-size: 0.85rem; }
+.dash-said { margin: 0 0 0.35rem; font-size: 0.9rem; }
+/* the verdict, in the word and its weight; the worse one as the indicators say it */
+.dash-said .worse { color: var(--danger); }
 .dash-changes { list-style: none; padding: 0; margin: 0.5rem 0 0; font-size: 0.85rem; }
 .dash-empty { margin: 0; }
 
@@ -5592,6 +5595,8 @@ details.dream-block[open] { padding-bottom: 1rem; }
 /* F-0737: the notes week by week. A column is picked by mouse, key or finger;
    the drawings are wide, so a narrow screen scrolls them inside the card. */
 .dash-notes h3 { margin: 1rem 0 0.25rem; font-size: 0.85rem; }
+/* a list sits as close under its note as under a bare title */
+.dash-notes h3 + .dash-note { margin-bottom: 0.25rem; }
 .dash-charts.dash-notes .dash-card svg { min-width: 900px; }
 .costs-pick { cursor: pointer; }
 .costs-columns .costs-pick-area { fill: transparent; }
@@ -5603,6 +5608,11 @@ details.dream-block[open] { padding-bottom: 1rem; }
 .dash-notes-week ul { display: flex; flex-wrap: wrap; gap: 0 1.5rem; list-style: none; margin: 0.25rem 0 0; padding: 0; font-variant-numeric: tabular-nums; }
 .dash-notes .costs-seg-helped { fill: var(--green); background: var(--green); }
 .dash-notes .costs-seg-noise { fill: var(--amber); background: var(--amber); }
+/* a narrow screen: the note's title on its own line, whole, over its bar */
+@media (max-width: 640px) {
+  .dash-charts.dash-notes .usage-bars { grid-template-columns: minmax(3rem, 1fr) max-content; }
+  .dash-notes .usage-bar-label { grid-column: 1 / -1; white-space: normal; overflow-wrap: anywhere; }
+}
 /* A number drawn over a mark's line keeps the card's colour around it. */
 .dash-notes .costs-week-total { paint-order: stroke; stroke: var(--surface); stroke-width: 4px; }
 

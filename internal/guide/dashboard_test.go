@@ -27,6 +27,20 @@ func TestGuideExplainsTheDashboard(t *testing.T) {
 			}
 		}
 	}
+	// F-0817 crit. 20
+	got := guide.Search(corpus, "what does the Dashboard show", 1)
+	if len(got) != 1 || !strings.HasPrefix(got[0].Title, "How do I see at a glance") || !strings.Contains(got[0].Text, "Every weekly chart has a sentence:") {
+		t.Fatalf("what does the Dashboard show: rank 1 = %+v", got)
+	}
+	for _, want := range []string{"models and the costliest ones", "what is in progress"} {
+		if !strings.Contains(got[0].Text, want) {
+			t.Errorf("the Dashboard entry does not say %q", want)
+		}
+	}
+	weekly := got[0].Text[strings.Index(got[0].Text, "Then weekly charts"):]
+	if list, _, _ := strings.Cut(weekly, ". "); strings.Contains(strings.Split(list, ";")[0], "in progress") {
+		t.Errorf("what is in progress is listed as a weekly chart: %q", list)
+	}
 	rework := guide.Search(corpus, "Where do I see the rework of a delivered card?", 1)
 	if len(rework) != 1 || strings.Contains(rework[0].Text, "Health > Process") || !strings.Contains(rework[0].Text, "Features tab") {
 		t.Fatalf("rework entry = %+v", rework)
