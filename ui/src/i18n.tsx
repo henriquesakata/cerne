@@ -1611,6 +1611,10 @@ const ptBR = {
     passed: 'a data passou',
     setBy: (by: string, at: string) => `posta por ${by} ${ageLabel(signalMinutes(at), 'pt-BR', 'agora')}`,
     whose: { person: 'espera de uma pessoa', agent: 'espera de um agente' },
+    reasonField: 'Motivo da espera',
+    untilField: 'Data alvo (opcional)',
+    save: 'Salvar espera',
+    badDate: 'A data incompleta não foi gravada: complete a data ou apague-a.',
   },
   kanban: {
     loadError: (e: string) => `Erro ao carregar o estado: ${e}`,
@@ -5145,6 +5149,10 @@ const en: Messages = {
     passed: 'the date has passed',
     setBy: (by: string, at: string) => `set by ${by} ${ageLabel(signalMinutes(at), 'en', 'now')}`,
     whose: { person: "a person's wait", agent: "an agent's wait" },
+    reasonField: 'Waiting reason',
+    untilField: 'Target date (optional)',
+    save: 'Save wait',
+    badDate: 'The incomplete date was not saved: finish it or clear it.',
   },
   kanban: {
     loadError: (e: string) => `Failed to load state: ${e}`,

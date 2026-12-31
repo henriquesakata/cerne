@@ -1,5 +1,5 @@
-import { useRef, useState } from 'react'
-import { putHold, type ApproveImpediment, type HoldState } from './api'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { putHold, type ApproveImpediment, type HoldFields, type HoldMark, type HoldState } from './api'
 import { useT } from './i18n'
 
 // HoldBadge (F-0810) says why a candidate waits. The two states read
@@ -24,12 +24,12 @@ export function useHold(reload: () => void) {
   const [error, setError] = useState<string | null>(null)
   const status = useRef<HTMLDivElement>(null)
 
-  const write = (id: string, on: boolean) => {
+  const write = (id: string, on: boolean, fields?: HoldFields) => {
     if (busy) return
     setBusy(true)
     setDone(null)
     setError(null)
-    putHold(id, on).then(
+    ;(fields ? putHold(id, on, fields) : putHold(id, on)).then(
       (res) => {
         setBusy(false)
         const missing = res.missing ?? []
@@ -45,7 +45,8 @@ export function useHold(reload: () => void) {
     )
   }
 
-  // Only a candidate feature, epic or bug is held; a task follows its parent.
+  // The Backlog row's button: a task follows its parent there, and is marked on
+  // its own page (HoldControl).
   const button = (id: string, waiting: HoldState | undefined, className?: string) => {
     if (id.startsWith('T-')) return null
     const label = waiting ? t.hold.release : t.hold.hold
@@ -80,5 +81,83 @@ export function useHold(reload: () => void) {
       )}
     </>
   )
-  return { button, notice }
+  return { button, notice, write, busy }
+}
+
+// HoldControl (F-0811) is the card page's mark: the reason, the optional date
+// and the buttons. The fields are uncontrolled, so a refusal keeps what was
+// typed, and only what differs from the stored value is sent: fixing the reason
+// of an overdue mark does not send its past date again.
+export function HoldControl({
+  id,
+  waiting,
+  mark,
+  holding,
+}: {
+  id: string
+  waiting: HoldState | undefined
+  mark: HoldMark | undefined
+  holding: ReturnType<typeof useHold>
+}) {
+  const { t } = useT()
+  const marked = !!mark || waiting === 'marked'
+  const form = useRef<HTMLFormElement>(null)
+  const reason = useRef<HTMLTextAreaElement>(null)
+  const until = useRef<HTMLInputElement>(null)
+  const [badDate, setBadDate] = useState(false)
+
+  // A released card starts its next mark from nothing. Only the change resets:
+  // an effect still pending from the mount would erase what was just typed
+  // (the same trap as B-0128).
+  const was = useRef(marked)
+  useEffect(() => {
+    if (was.current && !marked) form.current?.reset()
+    was.current = marked
+  }, [marked])
+
+  const submit = (e: FormEvent) => {
+    e.preventDefault()
+    // A half-typed date reads as '', which would clear the stored one.
+    const bad = until.current!.validity.badInput
+    setBadDate(bad)
+    if (bad) return
+    const fields: HoldFields = {}
+    if (reason.current!.value !== reason.current!.defaultValue) fields.reason = reason.current!.value
+    if (until.current!.value !== until.current!.defaultValue) fields.until = until.current!.value
+    holding.write(id, true, Object.keys(fields).length > 0 ? fields : undefined)
+  }
+  const mainLabel = marked ? t.wait.save : t.hold.hold
+
+  return (
+    <form ref={form} className="action-form" noValidate onSubmit={submit}>
+      <label>
+        {t.wait.reasonField}
+        <textarea ref={reason} rows={2} maxLength={500} defaultValue={mark?.reason ?? ''} />
+      </label>
+      <label>
+        {t.wait.untilField}
+        <input ref={until} type="date" defaultValue={mark?.until ?? ''} />
+      </label>
+      {badDate && (
+        <p role="alert" className="form-error">
+          {t.wait.badDate}
+        </p>
+      )}
+      <div className="action-buttons">
+        <button type="submit" aria-disabled={holding.busy || undefined} aria-label={`${mainLabel} ${id}`}>
+          {mainLabel}
+        </button>
+        {(marked || waiting) && (
+          <button
+            type="button"
+            aria-disabled={holding.busy || undefined}
+            aria-label={`${t.hold.release} ${id}`}
+            onClick={() => holding.write(id, false)}
+          >
+            {t.hold.release}
+          </button>
+        )}
+      </div>
+    </form>
+  )
 }

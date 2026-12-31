@@ -12,7 +12,7 @@ import QuoteComment from './QuoteComment'
 import Tag from './Tag'
 import DocAuthors from './DocAuthors'
 import GateBadges from './GateBadges'
-import { HoldBadge, useHold } from './Hold'
+import { HoldBadge, HoldControl, useHold } from './Hold'
 import PlannedMark, { WaitNote } from './PlannedMark'
 import { AcceptModeControl, RiskFeedback } from './RiskFeedback'
 import {
@@ -523,7 +523,12 @@ function FeatureView({ id }: { id: string }) {
               readiness={detail.approve_readiness}
               notice={notice}
               warnings={warnings}
-              hold={f.state === 'candidate' && holding.button(f.id, detail.on_hold)}
+              hold={
+                (f.state === 'candidate' || f.state === 'approved' || f.state === 'in_development') && (
+                  // A new card starts with empty fields, never the last one's.
+                  <HoldControl key={f.id} id={f.id} waiting={detail.on_hold} mark={detail.hold_mark} holding={holding} />
+                )
+              }
               holdNotice={holding.notice}
               onRefresh={load}
               onDone={(r: TransitionResult) => {
@@ -1325,7 +1330,7 @@ function ActionsPanel({
   readiness?: ApproveImpediment[]
   notice?: string | null
   warnings?: string[]
-  hold?: ReactNode // F-0810: the hold button, on a candidate; its notice outlives it
+  hold?: ReactNode // F-0810, F-0811: the hold control; its notice outlives it
   holdNotice?: ReactNode
   onDone: (r: TransitionResult) => void
   onRefresh: () => void
@@ -1465,7 +1470,6 @@ function ActionsPanel({
                 : t.feature.actionLabels[a.action]}
           </button>
         ))}
-        {hold}
       </div>
       {spec && spec.form === 'confirm' && (
         <div className="action-form">
@@ -1563,6 +1567,7 @@ function ActionsPanel({
       {formError && !(refused === 'approve' && blocked) && (
         <p className="form-error">{formError}</p>
       )}
+      {hold}
       {status}
       {holdNotice}
     </section>

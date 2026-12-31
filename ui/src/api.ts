@@ -3358,12 +3358,16 @@ export async function putAcceptMode(id: string, mode: 'human' | 'auto' | 'gate')
 // review, or what still keeps it from that.
 export type HoldOutcome = { approved: boolean; missing?: ApproveImpediment[] }
 
-// putHold puts a candidate on hold or releases it.
-export async function putHold(id: string, on: boolean): Promise<HoldOutcome> {
+// HoldFields (F-0811) is the mark's reason and date: a field left out keeps its
+// value, '' clears it.
+export type HoldFields = { reason?: string; until?: string }
+
+// putHold puts a card on hold or releases it.
+export async function putHold(id: string, on: boolean, fields?: HoldFields): Promise<HoldOutcome> {
   const r = await fetch(`${base()}/features/${encodeURIComponent(id)}/hold`, {
     method: 'PUT',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ on }),
+    body: JSON.stringify({ on, ...fields }),
   })
   if (!r.ok) throw new HTTPError(await errorMessage(r), r.status)
   return (await r.json()) as HoldOutcome
