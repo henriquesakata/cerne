@@ -322,7 +322,8 @@ func (a ActivityConfig) AutoEnabled() bool {
 	return a.Auto == nil || *a.Auto
 }
 
-// Gate values for the [gates] block (F-0131). Default is human on both ends;
+// Gate values for the [gates] block (F-0131). Default is review on approve
+// (F-0810) and human on accept;
 // "auto" is the explicit per-project bypass. Any other value reads as human
 // (fail-safe: a typo must not silently open a gate).
 const (
@@ -339,6 +340,9 @@ const (
 	// to an approval status on the tracker is the approval, which
 	// `cerne mirror sync` records; the approve typed by hand stays human.
 	GateTracker = "tracker"
+	// GateReview (F-0810, approve only, the default): a spec a person asked
+	// for, approved by a recorded critic round, is approved with no human act.
+	GateReview = "review"
 )
 
 // GatesConfig is the optional [gates] block of .cernerc (F-0131): approve is
@@ -350,7 +354,7 @@ const (
 // on upgrade. WorkGateAllow extends the built-in allowlist (.docs/**,
 // .claude/**, paths outside the project) with project-specific globs.
 type GatesConfig struct {
-	Approve       string   `toml:"approve,omitempty"`           // "human" (default) | "auto" | "tracker" (F-0567)
+	Approve       string   `toml:"approve,omitempty"`           // "review" (default, F-0810) | "human" | "auto" | "tracker" (F-0567)
 	Accept        string   `toml:"accept,omitempty"`            // "human" (default) | "auto" | "merge" (F-0488) | "risk" (F-0516)
 	Revert        string   `toml:"revert,omitempty"`            // "human" (default) | "auto" — F-0169: undo of an acceptance
 	WorkGate      string   `toml:"work_gate,omitempty"`         // "on" | anything else = off (default)
@@ -474,10 +478,13 @@ var defaultRiskHumanPaths = []string{
 // defaultRiskHumanFacets are the facets no risk accept passes by default.
 var defaultRiskHumanFacets = []string{"auth", "infra", "data"}
 
-// ApproveGate resolves the start gate: auto or tracker only when explicitly
-// configured, by the exact literal.
+// ApproveGate resolves the start gate: review when absent or empty (F-0810),
+// auto or tracker by the exact literal, anything else human.
 func (g GatesConfig) ApproveGate() string {
-	if g.Approve == GateAuto || g.Approve == GateTracker {
+	switch g.Approve {
+	case "", GateReview:
+		return GateReview
+	case GateAuto, GateTracker:
 		return g.Approve
 	}
 	return GateHuman

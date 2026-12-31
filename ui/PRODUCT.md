@@ -19,10 +19,12 @@ surface — agents read `.docs/CONTEXT.md` and the CLI (`cerne brief`, `status`,
 - **Developer reviewing state.** Opens the UI to see the project's real roster:
   what exists, in which lifecycle state, what is stalled. Situation: a check-in,
   or picking up the next task.
-- **Developer operating human gates.** `cerne feature approve` and
-  `cerne feature accept` are human acts by default (F-0131); agents are refused
-  when `CERNE_ACTOR=agent`. The UI is where that human reads the spec and
-  exercises the gate. Situation: an agent has asked for approval and is blocked.
+- **Developer operating human gates.** `cerne feature accept` is a human act by
+  default (F-0131). By default the spec review approves a card a person asked
+  for (F-0810); the person approves an agent's own idea, a card the critic
+  could not settle, and every card under `gates.approve = human`, and holds the
+  cards that should wait. The UI is where that human reads the spec and acts.
+  Situation: an agent is blocked, or the Backlog needs an order.
 - **Non-developer stakeholder.** A PM or lead who does not run the CLI, tracking
   delivery. Reads rollups (epics, flow metrics, activity), not raw data.
 

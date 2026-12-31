@@ -19,6 +19,7 @@ const waitHint = "if your harness wakes you when a background command ends"
 // the agent to approve or accept.
 func TestGateTextsTeachTheWait(t *testing.T) {
 	projDir, _, repoDir := setupProject(t)
+	setSetting(t, projDir, "gates.approve", "human") // the human gate is what this reads (F-0810)
 
 	out, err := cardNew(t, "Exportar o kanban em CSV", "--context", "o time pede", "--dir", projDir)
 	if err != nil {

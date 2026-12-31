@@ -7,7 +7,8 @@ import (
 )
 
 // TestGatesConfigDefaults pins F-0131 criterion 8: absent [gates] (and absent
-// stale_ready_days) mean human gates on both ends and a 14-day ready window.
+// stale_ready_days) mean the default gates (review on approve since F-0810,
+// human on the others) and a 14-day ready window.
 func TestGatesConfigDefaults(t *testing.T) {
 	dir := t.TempDir()
 	writeCernerc(t, dir, "project_id = \"p\"\nbackend = \"b\"\ndefault_scope = \"\"\n")
@@ -16,8 +17,8 @@ func TestGatesConfigDefaults(t *testing.T) {
 	if err != nil {
 		t.Fatalf("LoadConfig: %v", err)
 	}
-	if got := c.Gates.ApproveGate(); got != GateHuman {
-		t.Errorf("ApproveGate() = %q, want %q", got, GateHuman)
+	if got := c.Gates.ApproveGate(); got != GateReview {
+		t.Errorf("ApproveGate() = %q, want %q", got, GateReview)
 	}
 	if got := c.Gates.AcceptGate(); got != GateHuman {
 		t.Errorf("AcceptGate() = %q, want %q", got, GateHuman)
@@ -42,8 +43,8 @@ func TestGatesConfigBypass(t *testing.T) {
 	}{
 		{"both auto", "[gates]\napprove = \"auto\"\naccept = \"auto\"\n", GateAuto, GateAuto, GateHuman},
 		{"approve only", "[gates]\napprove = \"auto\"\n", GateAuto, GateHuman, GateHuman},
-		{"accept only", "[gates]\naccept = \"auto\"\n", GateHuman, GateAuto, GateHuman},
-		{"revert only", "[gates]\nrevert = \"auto\"\n", GateHuman, GateHuman, GateAuto},
+		{"accept only", "[gates]\naccept = \"auto\"\n", GateReview, GateAuto, GateHuman},
+		{"revert only", "[gates]\nrevert = \"auto\"\n", GateReview, GateHuman, GateAuto},
 		{"unknown value is human", "[gates]\napprove = \"banana\"\nrevert = \"banana\"\n", GateHuman, GateHuman, GateHuman},
 	}
 	for _, tc := range cases {
@@ -148,7 +149,7 @@ func TestApproveGateTracker(t *testing.T) {
 		{"tracker", GateTracker},
 		{"Tracker", GateHuman},
 		{"auto", GateAuto},
-		{"", GateHuman},
+		{"", GateReview},
 		{"trakcer", GateHuman},
 	} {
 		t.Run(tc.value, func(t *testing.T) {

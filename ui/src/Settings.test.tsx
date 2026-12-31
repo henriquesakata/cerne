@@ -2342,6 +2342,71 @@ describe('Settings — conferência de bug (F-0789)', () => {
   })
 })
 
+// F-0810 crit. 1: a revisão da spec é o padrão, e a pergunta é sobre tirar a
+// pessoa: ir para review, auto ou tracker pergunta; ir para human grava direto.
+describe('Settings — aprovação pela revisão da spec (F-0810)', () => {
+  const approve = (value: string, stored = false) =>
+    key({
+      id: 'gates.approve', title: 'Spec approval', type: 'string', default: 'review',
+      enum: ['review', 'human', 'auto', 'tracker'], scopes: ['project'], value, human_only: true,
+      ...(stored ? { origin: 'project', stored: { project: value } } : {}),
+    })
+  const load = (value: string, stored = false) => fetchSettings.mockResolvedValue(fixture({ settings: [approve(value, stored)] }))
+  const open = async (name = 'Aprovação da spec') => screen.findByRole('listitem', { name })
+
+  beforeEach(() => {
+    window.location.hash = '#/settings'
+    putSetting.mockClear().mockResolvedValue(fixture())
+    unsetSetting.mockClear().mockResolvedValue(fixture())
+  })
+
+  for (const [lang, name, label, consequence] of [
+    ['pt-BR', 'Aprovação da spec', 'Pela revisão da spec', /^Daqui em diante, o card que uma pessoa pediu é aprovado sem ela/],
+    ['en', 'Spec approval', 'By the spec review', /^From now on a card a person asked for is approved with no person/],
+  ] as const) {
+    it(`${lang}: o rótulo do valor e a consequência da volta à revisão`, async () => {
+      localStorage.setItem('cerne-lang', lang)
+      load('human', true)
+      render(<I18nProvider><Settings /></I18nProvider>)
+      const r = await open(name)
+      expect(within(r).getByRole('option', { name: label })).toBeInTheDocument()
+      fireEvent.change(within(r).getByRole('combobox'), { target: { value: 'review' } })
+      expect(putSetting).not.toHaveBeenCalled()
+      expect(within(r).getByRole('group', { name: consequence })).toBeInTheDocument()
+    })
+  }
+
+  for (const [from, to] of [['review', 'human'], ['auto', 'human']]) {
+    it(`de ${from} para ${to} grava direto`, async () => {
+      load(from)
+      render(<Settings />)
+      fireEvent.change(within(await open()).getByRole('combobox'), { target: { value: to } })
+      await waitFor(() => expect(putSetting).toHaveBeenCalledWith('gates.approve', 'project', to))
+    })
+  }
+
+  for (const [from, to] of [['human', 'review'], ['review', 'auto'], ['review', 'tracker'], ['human', 'auto']]) {
+    it(`de ${from} para ${to} pergunta antes`, async () => {
+      load(from)
+      render(<Settings />)
+      const r = await open()
+      fireEvent.change(within(r).getByRole('combobox'), { target: { value: to } })
+      expect(putSetting).not.toHaveBeenCalled()
+      expect(within(r).getByRole('button', { name: 'Mudar' })).toBeInTheDocument()
+    })
+  }
+
+  it('redefinir um human gravado pergunta antes, porque volta à revisão', async () => {
+    load('human', true)
+    render(<Settings />)
+    const r = await open()
+    fireEvent.click(within(r).getByRole('button', { name: 'Redefinir neste escopo' }))
+    expect(unsetSetting).not.toHaveBeenCalled()
+    fireEvent.click(within(r).getByRole('button', { name: 'Mudar' }))
+    await waitFor(() => expect(putSetting).toHaveBeenCalledWith('gates.approve', 'project', 'review'))
+  })
+})
+
 // F-0797 crit. 2: título, frase, nome de cada opção e frase de confirmação nos
 // dois idiomas; a pergunta é para sair da regra de hoje.
 describe('Settings — nível que exige plano (F-0797)', () => {

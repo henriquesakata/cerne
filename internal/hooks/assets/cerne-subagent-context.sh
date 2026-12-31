@@ -25,7 +25,7 @@ cerne project rules (subagent context — the main-session rules do not reach su
 - cerne is the documentation source of truth here and its use is MANDATORY.
 - BEFORE acting, read the active work below: if your task overlaps an entry, join or coordinate with that work instead of duplicating it (the duplicate guard, F-0147, refuses similar titles).
 - Picking up a NON-feature task (error investigation, review, ops)? First action: `cerne work start "<description>" [--ref F-...]`; when finished, `cerne work done W-... [--note "..."]`. Run `cerne work start`, `cerne feature start` and `cerne handoff take` alone, as the whole Bash call (no `&&`, `;`, `|` or redirect): the hook binds your session from that call.
-- The feature lifecycle belongs to the parent flow (`cerne feature ...`); NEVER run `cerne feature approve`/`accept` yourself — those are human gates (F-0131).
+- The feature lifecycle belongs to the parent flow (`cerne feature ...`); NEVER run `cerne feature approve`/`accept` yourself, nor release a card on hold (F-0131).
 
 ACTIVE WORK RIGHT NOW (cerne work list):
 RULES

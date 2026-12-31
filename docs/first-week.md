@@ -95,11 +95,14 @@ $ cerne feature approve F-0001 --check
 Check: F-0001 is approvable (nothing approved, nothing written).
 ```
 
-Approving is your call, not the agent's: click Approve on the card, or run `cerne feature approve F-0001` in your own terminal. An agent that tries gets this refusal and stops:
+You can approve it yourself: click Approve on the card, or run `cerne feature approve F-0001` in your own terminal. You do not have to: by default (`gates.approve = "review"`) a second agent that did not write the spec reads it, and the agent records its answer with `cerne spec review F-0001 --verdict approve --file <findings.md>`, which approves a card you asked for when nothing is left to change. Until then, an agent that tries to approve is refused and told what is missing:
 
 ```text
-Error: human gate: this transition is a human act in this project — ask a human for the approval/acceptance ...
+Error: human gate: an agent does not approve F-0001 yet — missing:
+  - no spec review round on the current text approves it: run a fresh-context spec critic (cerne guide "spec review") and record it with 'cerne spec review F-0001 --verdict approve|request-changes --file <findings.md>'; if you cannot start another agent, ask a person to run 'cerne feature approve F-0001' — never review your own spec
 ```
+
+To keep every approval yours: `cerne settings set gates.approve human --scope project`. To park one card: `cerne feature set F-0001 --hold on`.
 
 After the approval the agent writes the plan (`plan.md`; `cerne feature start` refuses without one) when the card needs it, starts the feature and builds it. A plan is short: only the rules, traps and order the builder would not find in the spec or the code. A light feature needs none, nor does a standard one in a project that sets `gates.plan = advanced`. When it is done it writes the result (`result.md`: what the code does not tell, and the evidence for each criterion no marked test proves; `cerne feature complete` refuses without one) and completes the feature (`cerne feature complete F-0001 --file result.md`), which puts the card in Ready. The plan and the result sit on the card next to the spec. You then check the work and run `cerne feature accept F-0001` (or use the dashboard). That is the last of the first steps `cerne next` lists.
 

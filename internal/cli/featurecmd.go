@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/spf13/cobra"
+	"github.com/spf13/pflag"
 
 	"github.com/henriquesakata/cerne/internal/app"
 	"github.com/henriquesakata/cerne/internal/lint"
@@ -83,6 +84,7 @@ func newFeatureNewCmd(dir *string) *cobra.Command {
 	addOriginFlag(cmd)
 	addLinkFlag(cmd)
 	cmd.Flags().StringVar(&capability, "capability", "", "capability nodes to link at birth (CSV of C- ids; validated before anything is written, one commit)")
+	addHoldFlag(cmd)
 	return verbs.MarkChatTool(cmd)
 }
 
@@ -147,8 +149,8 @@ func newFeatureSpecCmd(dir *string) *cobra.Command {
 		Long: "Replaces the whole spec.md of a candidate or an approved feature — the same gated write the Backlog " +
 			"chat performs on confirmation (F-0256), now reachable from the CLI so an agent can update a feature it did " +
 			"not just create. Touches the document only: no state transition, no retitle. On an approved feature a spec " +
-			"that differs from the approved one stales the approval: 'cerne feature start' is refused until a human " +
-			"re-approves (F-0318). Past approval it is refused.\n" +
+			"that differs from the approved one stales the approval: 'cerne feature start' is refused until it is " +
+			"approved again (F-0318). Past approval it is refused.\n" +
 			"A draft that would erase what someone else wrote after the version it started from (--base, else the " +
 			"cerne_base line 'cerne show <id> --doc spec' put in it) is refused, showing those lines: bring them into " +
 			"the draft, or name the current version with --base to replace them.\n" +
@@ -222,7 +224,7 @@ func newFeatureAmendCmd(dir *string) *cobra.Command {
 			"  --doc spec | --doc plan: the spec or plan of an APPROVED or IN-DEVELOPMENT feature (F-0338). Write the " +
 			"amendment into the criterion or task it changes — a body with an appended amendment section is refused. " +
 			"The replaced text stays readable as a revision ('cerne show <id> --doc <doc> --rev N'); amending an " +
-			"approved spec stales the approval until a human re-approves; in development the amend takes effect at once, " +
+			"approved spec stales the approval until it is approved again; in development the amend takes effect at once, " +
 			"with no re-approval. The spec/plan amend is refused when another session or actor has active work on the " +
 			"card or on a live child: it lists who is on it, what the amend causes in that state and what was written " +
 			"against the current text — confirm with them, then --force to amend anyway (recorded as guard: forced). " +
@@ -348,7 +350,7 @@ func runFeatureRetag(cmd *cobra.Command, dir, id, facet, component string, setFa
 }
 
 func newFeatureSetCmd(dir *string) *cobra.Command {
-	var owner, priority, fixes, acceptMode, origin, onBehalf string
+	var owner, priority, fixes, acceptMode, origin, onBehalf, hold string
 	cmd := &cobra.Command{
 		Use:   "set <id>",
 		Short: "Set a feature's owner, priority, fixes link and/or accept mode in place (F-0204, F-0321, F-0518)",
@@ -360,18 +362,25 @@ func newFeatureSetCmd(dir *string) *cobra.Command {
 			"a person, auto waives the sensitive-area condition (the Gauntlet win and the tested criteria still count), " +
 			"gate lets the gate decide. An agent is refused it. " +
 			"--origin human|agent (B-0085) corrects who asked for the card, in any state, recording a correction event; " +
-			"--origin human needs --on-behalf with the human's words, and an agent shell is refused.",
+			"--origin human needs --on-behalf with the human's words, and an agent shell is refused.\n" +
+			"--hold on keeps a candidate feature, epic or bug in candidate: no agent approves it (F-0810). --hold off releases it, " +
+			"and under gates.approve = review approves it in the same write when the spec review's conditions hold; " +
+			"an agent releases only with --on-behalf carrying the person's words.",
 		Example: "  cerne feature set F-0001 --owner ana --priority p1\n" +
 			"  cerne feature set F-0001 --priority p0   # owner untouched\n" +
 			"  cerne feature set F-0002 --fixes F-0001  # F-0002 corrects a defect F-0001 shipped\n" +
 			"  cerne feature set F-0003 --accept-mode human  # the owner wants to look at this one\n" +
-			"  cerne feature set F-0003 --origin human --on-behalf \"the owner's words\"",
+			"  cerne feature set F-0003 --origin human --on-behalf \"the owner's words\"\n" +
+			"  cerne feature set F-0004 --hold on    # not now: it waits in candidate\n" +
+			"  cerne feature set F-0004 --hold off   # released (an agent adds --on-behalf)",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			fl := cmd.Flags()
-			if fl.Changed("on-behalf") && !fl.Changed("origin") ||
-				fl.Changed("origin") && (fl.Changed("owner") || fl.Changed("priority") || fl.Changed("fixes") || fl.Changed("accept-mode")) {
+			if setFlagsConflict(fl) {
 				return app.ErrOriginFlagConflict
+			}
+			if fl.Changed("hold") {
+				return runSetHold(cmd, *dir, args[0], hold, onBehalf)
 			}
 			if fl.Changed("accept-mode") {
 				// The owner's mark (F-0518 crit. 16): refused before anything the call carries is written.
@@ -380,16 +389,7 @@ func newFeatureSetCmd(dir *string) *cobra.Command {
 				}
 			}
 			if fl.Changed("origin") {
-				ctx, err := resolveProject(*dir)
-				if err != nil {
-					return err
-				}
-				f, err := app.SetFeatureOrigin(ctx.repoDir, ctx.projDir, args[0], origin, onBehalf)
-				if err != nil {
-					return err
-				}
-				fmt.Fprintf(cmd.OutOrStdout(), "%s origin set to %s\n", f.ID, f.Origin)
-				return nil
+				return runSetOrigin(cmd, *dir, args[0], origin, onBehalf)
 			}
 			return runFeatureSet(cmd, *dir, args[0], owner, priority, fixes, acceptMode,
 				fl.Changed("owner"), fl.Changed("priority"), fl.Changed("fixes"), fl.Changed("accept-mode"))
@@ -400,13 +400,35 @@ func newFeatureSetCmd(dir *string) *cobra.Command {
 	cmd.Flags().StringVar(&fixes, "fixes", "", "feature ID this one fixes — empty clears")
 	cmd.Flags().StringVar(&acceptMode, "accept-mode", "", "the owner's mark for the risk gate, before the complete: human (needs a person), auto (may pass alone) or gate (the gate decides)")
 	cmd.Flags().StringVar(&origin, "origin", "", "correct the card's origin: human (needs --on-behalf) or agent; a human act (B-0085)")
-	cmd.Flags().StringVar(&onBehalf, "on-behalf", "", "the human's literal words, required by --origin human")
+	cmd.Flags().StringVar(&onBehalf, "on-behalf", "", "the human's literal words, required by --origin human and by an agent's --hold off")
+	cmd.Flags().StringVar(&hold, "hold", "", "on keeps the candidate waiting; off releases it")
 	return cmd
+}
+
+// setFlagsConflict: --origin and --hold each stand alone, and --on-behalf
+// belongs to them.
+func setFlagsConflict(fl *pflag.FlagSet) bool {
+	other := fl.Changed("owner") || fl.Changed("priority") || fl.Changed("fixes") || fl.Changed("accept-mode")
+	origin, hold := fl.Changed("origin"), fl.Changed("hold")
+	return fl.Changed("on-behalf") && !origin && !hold || (origin || hold) && other || origin && hold
+}
+
+func runSetOrigin(cmd *cobra.Command, dir, id, origin, onBehalf string) error {
+	ctx, err := resolveProject(dir)
+	if err != nil {
+		return err
+	}
+	f, err := app.SetFeatureOrigin(ctx.repoDir, ctx.projDir, id, origin, onBehalf)
+	if err != nil {
+		return err
+	}
+	fmt.Fprintf(cmd.OutOrStdout(), "%s origin set to %s\n", f.ID, f.Origin)
+	return nil
 }
 
 func runFeatureSet(cmd *cobra.Command, dir, id, owner, priority, fixes, acceptMode string, setOwner, setPriority, setFixes, setAcceptMode bool) error {
 	if !setOwner && !setPriority && !setFixes && !setAcceptMode {
-		return fmt.Errorf("pass at least --owner, --priority, --fixes, --accept-mode or --origin")
+		return fmt.Errorf("pass at least --owner, --priority, --fixes, --accept-mode, --hold or --origin")
 	}
 	ctx, err := resolveProject(dir)
 	if err != nil {

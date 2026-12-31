@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from 'react'
-import { fetchState, type Feature } from './api'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { fetchState, type Feature, type HoldState } from './api'
+import { HoldBadge, useHold } from './Hold'
 import Tag from './Tag'
 import MirrorBadge from './MirrorBadge'
 import BacklogChat, { ChatToolbar, HistoryMenu } from './BacklogChat'
@@ -62,10 +63,12 @@ export default function Backlog() {
   // F-0195: contagem de [ESCLARECER] abertos, mesma fonte do kanban. Servidor
   // antigo não manda o campo — ausência é "sem pendência", nunca erro.
   const [openClarifications, setOpenClarifications] = useState<Record<string, number>>({})
+  const [onHold, setOnHold] = useState<Record<string, HoldState>>({}) // F-0810
   const [error, setError] = useState<string | null>(null)
   const [refreshKey, setRefreshKey] = useState(0)
   const version = useLiveVersion()
   const { t } = useT()
+  const holding = useHold(() => setRefreshKey((k) => k + 1))
   const chats = useBacklogChats()
   const wide = useWide()
   const [listOpen, setListOpen] = useState(() => readOpen(LIST_OPEN_KEY))
@@ -115,6 +118,7 @@ export default function Backlog() {
       .then((s) => {
         setFeatures(s.features.filter((f) => f.state === 'candidate'))
         setOpenClarifications(s.open_clarifications ?? {})
+        setOnHold(s.on_hold ?? {})
         setError(null)
       })
       .catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)))
@@ -211,6 +215,7 @@ export default function Backlog() {
       {listOpen && (
         <div className="backlog-list-col" id="backlog-list">
           {error && <p className="backlog-note backlog-note-error">{t.backlog.loadError(error)}</p>}
+          {holding.notice}
           {!error && !features && <p className="backlog-note">{t.common.loading}</p>}
           {features && features.length === 0 && <p className="backlog-note">{t.backlog.empty}</p>}
           {features && features.length > 0 && (
@@ -220,6 +225,8 @@ export default function Backlog() {
                   key={f.id}
                   feature={f}
                   pending={openClarifications[f.id] ?? 0}
+                  hold={onHold[f.id]}
+                  holdButton={holding.button(f.id, onHold[f.id], 'backlog-card-refine')}
                   onRefine={() => chats.refineFeature(f.id)}
                 />
               ))}
@@ -238,10 +245,14 @@ export default function Backlog() {
 function BacklogCard({
   feature,
   pending,
+  hold,
+  holdButton,
   onRefine,
 }: {
   feature: Feature
   pending: number
+  hold: HoldState | undefined
+  holdButton: ReactNode
   onRefine: () => void
 }) {
   const { t } = useT()
@@ -252,6 +263,7 @@ function BacklogCard({
       <a className="card card-candidate" href={`#/f/${feature.id}`}>
         <span className="card-meta">
           <span className="card-id">{feature.id}</span>
+          <HoldBadge state={hold} />
           {pending > 0 && (
             <span className="badge badge-clarify" title={t.kanban.pendingClarifyTitle(pending)}>
               {t.kanban.pendingClarify(pending)}
@@ -274,9 +286,12 @@ function BacklogCard({
           </span>
         )}
       </a>
-      <button type="button" className="backlog-card-refine" onClick={onRefine}>
-        {t.backlog.refineInChat}
-      </button>
+      <div className="backlog-card-actions">
+        <button type="button" className="backlog-card-refine" onClick={onRefine}>
+          {t.backlog.refineInChat}
+        </button>
+        {holdButton}
+      </div>
     </div>
   )
 }

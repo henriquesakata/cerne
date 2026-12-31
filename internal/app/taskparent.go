@@ -70,6 +70,12 @@ func taskParentStep(repoDir, projDir string, f store.Feature, s Step, why string
 			return st, true
 		}
 	}
+	if projectGates(projDir).ApproveGate() == project.GateReview { // F-0810: the parent's own step
+		if ps, err := NextStep(repoDir, projDir, parent); err == nil {
+			s.Actor, s.Step, s.Command = ps.Actor, why+"; "+ps.Step, ps.Command
+			return s, true
+		}
+	}
 	cmd := "cerne feature approve " + parent
 	if projectGates(projDir).ApproveGate() == project.GateAuto {
 		if s.Step = why; !clarify {

@@ -770,19 +770,25 @@ function SettingRow({
   // A bool is an affirmative checkbox: the title is its visible label, the
   // description sits below the title (aria-describedby).
   // A string key whose only values are on/off is a switch, written as on/off.
-  // gates.bug_check is not a switch: its values are two ways of approving, and
-  // the one that takes the person out is the one to ask about (F-0789).
-  const asksFor = s.id === 'gates.bug_check' ? 'on' : undefined
-  const onOff = !asksFor && s.type === 'string' && s.enum?.length === 2 && s.enum.includes('on') && s.enum.includes('off')
+  // Two approval keys are not switches, and their default takes the person out:
+  // the values to ask about are the ones that do, not the ones off the default
+  // (F-0789 bug check, F-0810 spec approval).
+  const takesOut =
+    s.id === 'gates.bug_check'
+      ? (v: string) => v === 'on'
+      : s.id === 'gates.approve'
+        ? (v: string) => v !== 'human'
+        : undefined
+  const onOff = !takesOut && s.type === 'string' && s.enum?.length === 2 && s.enum.includes('on') && s.enum.includes('off')
   const isToggle = s.type === 'bool' || onOff
   const titleNode = <span id={titleId}>{tx(s.title)}</span>
   // The question a human-only key asks before it leaves its default: a toggle
   // turns on or off, a select changes to the value picked (F-0515).
   const turningOn = pending === true || pending === 'on'
-  // Dropping the stored value is a change too: it asks when the default is the
-  // value this key asks about.
+  // Dropping the stored value is a change too: it asks when it goes back to a
+  // default that takes the person out.
   const reset = () => {
-    if (asksFor && String(s.default) === asksFor && s.value !== asksFor) setPending(asksFor)
+    if (takesOut?.(String(s.default)) && s.value !== s.default) setPending(s.default)
     else onWrite(ws, () => unsetSetting(s.id, ws))
   }
   const file = ws === 'project' ? '.cernerc' : 'settings.toml'
@@ -877,7 +883,7 @@ function SettingRow({
               if (busy) return
               // A human-only select asks before it leaves its default, like
               // the toggles (F-0515: the approve and accept gates).
-              if (s.human_only && (asksFor ? next === asksFor : next !== String(s.default))) {
+              if (s.human_only && (takesOut ? takesOut(next) : next !== String(s.default))) {
                 setPending(next)
                 return
               }

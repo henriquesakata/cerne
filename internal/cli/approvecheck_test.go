@@ -25,6 +25,7 @@ func TestApproveCheckListsWithoutTransition(t *testing.T) {
 	id := newFeature(t, projDir, "Feature a conferir", 1)
 	writeDoc(t, repoDir, id, "spec.md", "---\ncerne_id: "+id+"\n---\n\n# Título\n\n## Problema\n\nProblema real. [ESCLARECER: qual o limite?]\n")
 	commitBackend(t, repoDir)
+	setSetting(t, projDir, "gates.approve", "human") // the closing asks a person (F-0810)
 	t.Setenv("CERNE_ACTOR", "agent")
 	// A materialized .docs/ to watch, besides the backend.
 	if out, err := execCerne(t, "pull", "--dir", projDir); err != nil {
