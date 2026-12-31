@@ -37,6 +37,7 @@ func seedStatusFeatures(t *testing.T, repoDir string) {
 
 func TestStatusDefault(t *testing.T) {
 	projDir, _, repoDir := setupProject(t)
+	setSetting(t, projDir, "gates.approve", "human") // reads the human gate (F-0810)
 	seedStatusFeatures(t, repoDir)
 
 	out, err := execCerne(t, "status", "--dir", projDir)
@@ -85,6 +86,7 @@ func TestStatusDefault(t *testing.T) {
 
 func TestStatusAll(t *testing.T) {
 	projDir, _, repoDir := setupProject(t)
+	setSetting(t, projDir, "gates.approve", "human") // reads the human gate (F-0810)
 	seedStatusFeatures(t, repoDir)
 
 	out, err := execCerne(t, "status", "--all", "--dir", projDir)
@@ -283,6 +285,7 @@ func TestStatusEmptyProject(t *testing.T) {
 // and takes precedence over --all.
 func TestStatusActive(t *testing.T) {
 	projDir, _, repoDir := setupProject(t)
+	setSetting(t, projDir, "gates.approve", "human") // reads the human gate (F-0810)
 	now := time.Now().UTC()
 	features := []store.Feature{
 		{ID: "F-0001", Title: "Epico ativo", State: domain.StateInDevelopment},

@@ -3,7 +3,9 @@ package app
 import (
 	"errors"
 	"fmt"
+	"time"
 
+	"github.com/henriquesakata/cerne/internal/domain"
 	"github.com/henriquesakata/cerne/internal/project"
 	"github.com/henriquesakata/cerne/internal/store"
 )
@@ -47,15 +49,18 @@ func autoVia(gate string, agentAct bool) string {
 type actSource int
 
 const (
-	srcCLI   actSource = iota // the environment declares the actor
-	srcUI                     // the cerne ui form: the person, whatever env the server runs in
-	srcSeed                   // a scripted seed (cerne demo): nobody crosses a gate, nothing is marked
-	srcCheck                  // the independent check of a bug (F-0789): neither a person's act nor a gate set to auto
+	srcCLI    actSource = iota // the environment declares the actor
+	srcUI                      // the cerne ui form: the person, whatever env the server runs in
+	srcSeed                    // a scripted seed (cerne demo): nobody crosses a gate, nothing is marked
+	srcCheck                   // the independent check of a bug (F-0789): neither a person's act nor a gate set to auto
+	srcReview                  // the spec review approves (F-0810): no person's act, whoever ran the command
 )
 
-// agentAct reports whether a transition is an agent's act: only a CLI call
-// whose environment declares an agent.
-func agentAct(src actSource) bool { return src == srcCLI && isAgentActor(actorEnv()) }
+// agentAct reports whether a transition is an agent's act: a CLI call whose
+// environment declares an agent, or an approval by the spec review.
+func agentAct(src actSource) bool {
+	return src == srcReview || src == srcCLI && isAgentActor(actorEnv())
+}
 
 // CheckHumanSetting refuses an agent actor on a setting only a human writes
 // (F-0392). Fail-open like CheckHumanGate; the UI server does not call it.
@@ -106,9 +111,12 @@ func CheckHumanFacilitatorReset() error {
 
 // markApproval stamps on f who approved it. A person's approval clears an
 // agent's earlier mark (F-0515) and the undone one (F-0789); the tracker's is
-// the person's move on the issue (F-0567).
+// the person's move on the issue (F-0567). An approved card holds no more:
+// an agent approves none on hold (F-0810).
 func markApproval(repoDir string, f *store.Feature, gate string, src actSource, ta *trackerApproval) {
 	f.ApprovedVia, f.ApprovedStatus, f.ApprovalHeld, f.ApprovedCheck = autoVia(gate, agentAct(src)), "", false, ""
+	f.ApprovedReview = ""
+	releaseHold(f)
 	switch {
 	case src == srcCheck:
 		f.ApprovedVia = ApprovedByCheck
@@ -118,19 +126,27 @@ func markApproval(repoDir string, f *store.Feature, gate string, src actSource, 
 		return
 	case ta != nil:
 		f.ApprovedVia, f.ApprovedStatus = project.GateTracker, ta.Status
+	case src == srcReview || gate == project.GateReview && agentAct(src):
+		f.ApprovedVia, f.ApprovedReview = ApprovedByReview, approvingRound(repoDir, f.ID)
 	}
 	if ta != nil || !agentAct(src) {
 		f.ApprovalUndone = false
 	}
 }
 
+// releaseHold records that f, being approved, waits no more.
+func releaseHold(f *store.Feature) {
+	if !domain.IsTaskID(f.ID) && (f.Hold == nil || f.Hold.On) {
+		f.Hold = &store.Hold{By: EventActor(), At: time.Now().UTC()}
+	}
+}
+
 // projectGates loads the [gates] block from the project's .cernerc; a missing
-// or unreadable config yields the zero value, whose accessors resolve to the
-// human default on both ends.
+// or unreadable config keeps a person on both ends.
 func projectGates(projDir string) project.GatesConfig {
 	cfg, _, err := project.LoadConfig(projDir)
 	if err != nil {
-		return project.GatesConfig{}
+		return project.GatesConfig{Approve: project.GateHuman}
 	}
 	return cfg.Gates
 }

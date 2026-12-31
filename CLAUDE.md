@@ -8,7 +8,7 @@ This file holds only what every task here needs and the code does not tell. Ever
 - Before you decide or debug something, run `cerne search "<topic>"`: it may be decided or solved already. `cerne show <id>` opens one entity.
 - Register the work before you start it (`cerne feature new`, `cerne bug new`, `cerne work start`).
 - Learned something the code does not tell? Record it with `cerne note new`, not here.
-- `approve`, `accept` and the PR merge are the owner's.
+- `accept` and the PR merge are the owner's. Who approves a spec: `cerne next <id>` says.
 - How to do anything else: `cerne guide "<question>"`.
 
 ## Build / test / run

@@ -75,6 +75,7 @@ func renderCallStats(out io.Writer, st app.CallTimes) {
 	if st.Version != "" {
 		fmt.Fprintln(out, "Release in use: "+st.Version)
 	}
+	renderQueueTimes(out, st.Queue)
 	empty := len(st.Commands) == 0 && len(st.Hooks) == 0
 	if !empty || len(st.Worse) > 0 { // read from the whole log, whatever the period
 		renderWorse(out, st)
@@ -87,6 +88,16 @@ func renderCallStats(out io.Writer, st app.CallTimes) {
 	renderNotNeeded(out, st)
 	renderCallRows(out, st)
 	renderWeeks(out, st.Weeks)
+}
+
+// renderQueueTimes says what the write queue did (F-0806), a person's
+// requests included.
+func renderQueueTimes(out io.Writer, q *app.QueueTimes) {
+	if q == nil {
+		return
+	}
+	fmt.Fprintf(out, "\nWrite queue: %s written, waited median %s, p90 %s; %d tried more than once; %d set aside\n",
+		plural(q.Written, "request"), fmtWait(q.Median), fmtWait(q.P90), q.Retried, q.SetAside)
 }
 
 func renderWorse(out io.Writer, st app.CallTimes) {

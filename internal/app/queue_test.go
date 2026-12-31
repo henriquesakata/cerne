@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 
 	"github.com/henriquesakata/cerne/internal/gitback"
@@ -140,5 +141,27 @@ func TestEnqueueRefusesAnotherBackendBranch(t *testing.T) {
 	}
 	if q := mustReadQueue(t, repoDir); len(q) != 0 {
 		t.Fatalf("queue = %+v, want empty", q)
+	}
+}
+
+// F-0806 crit. 6, 10: a second triage of a card that already waits is refused at
+// birth, not set aside later; the same request repeated is still the first.
+func TestEnqueueRefusesASecondSkipOfACardThatWaits(t *testing.T) {
+	repoDir, projDir, _ := queueWork(t)
+	card := cardFixture(t, repoDir)
+	first, err := EnqueueLearningsSkip(repoDir, projDir, []string{card}, "one reason", nil, logNow)
+	if err != nil {
+		t.Fatal(err)
+	}
+	again, err := EnqueueLearningsSkip(repoDir, projDir, []string{card}, "one reason", nil, logNow)
+	if err != nil || again != first {
+		t.Fatalf("repeat = %q, %v, want %q", again, err, first)
+	}
+	_, err = EnqueueLearningsSkip(repoDir, projDir, []string{card}, "another reason", nil, logNow)
+	if !errors.Is(err, ErrSkipQueued) || !errors.Is(err, ErrAlreadyTriaged) || !strings.Contains(err.Error(), first) {
+		t.Fatalf("second = %v", err)
+	}
+	if n := len(mustReadQueue(t, repoDir)); n != 1 {
+		t.Fatalf("queue holds %d", n)
 	}
 }

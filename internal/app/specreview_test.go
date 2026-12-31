@@ -88,14 +88,19 @@ func TestSpecReviewState(t *testing.T) {
 // F-0785 crit. 6
 func TestSpecReviewOmitted(t *testing.T) {
 	for _, c := range []struct{ name, gates, spec string }{
-		{"light", "", "# Card\n\n**Level:** light\n"},
-		{"no level line", "", "# Card\n\ntext\n"},
+		{"light", `approve = "human"`, "# Card\n\n**Level:** light\n"},
+		{"no level line", `approve = "human"`, "# Card\n\ntext\n"},
 		{"key off", `spec_review = "off"`, reviewSpec},
 	} {
 		repoDir, projDir := reviewFixture(t, c.gates, c.spec, nil)
 		if r := SpecReviewOf(repoDir, projDir, "F-0001"); r != nil {
 			t.Errorf("%s: state = %+v, want none", c.name, r)
 		}
+	}
+	// F-0810 crit. 2: under review every level owes a round, so the line shows.
+	light, lightProj := reviewFixture(t, "", "# Card\n\n**Level:** light\n", nil)
+	if r := SpecReviewOf(light, lightProj, "F-0001"); r == nil || r.State != ReviewNone {
+		t.Errorf("light under review: %+v", r)
 	}
 	repoDir, projDir := reviewFixture(t, `spec_review = "required"`, "# Card\n\n**Nível:** avançado\n", nil)
 	if r := SpecReviewOf(repoDir, projDir, "F-0001"); r == nil || r.State != "none" {

@@ -36,7 +36,9 @@ export type Feature = {
   accepted_via?: string // F-0488: "merge" when the human's merge of the PR was the acceptance; F-0515: "auto" when complete reached done by [gates] accept = "auto"; F-0516: "risk" when the risk gate accepted a low-risk delivery
   held_risk?: string[] // F-0521: the lines of what held the card at complete, as the CLI prints them
   accepted_risk?: string // F-0516: on accepted_via "risk", the three measurements in one line
-  approved_via?: string // F-0515: "auto" when an agent approved under [gates] approve = "auto"; F-0567: "tracker" when the tracker approved; F-0789: "check" when an independent check did
+  approved_via?: string // F-0515: "auto" when an agent approved under [gates] approve = "auto"; F-0567: "tracker" when the tracker approved; F-0789: "check" when an independent check did; F-0810: "review" when the spec review did
+  hold?: { on: boolean; by?: string; at: string } // F-0810: absent says nothing
+  approved_review?: string // F-0810: on approved_via "review", the file of the round that approved
   approved_status?: string // F-0567: the issue status that approved the card under [gates] approve = "tracker"
   accept_mode?: 'human' | 'auto' // F-0518: the owner's mark for the risk gate; absent = the gate decides
   // F-0449: the tracker issue a human published this card to; absent = never mirrored.
@@ -128,6 +130,10 @@ export type Project = {
   modules: string[]
 }
 
+// HoldState (F-0810) is why a candidate waits: marked, or it never said either
+// way. The server decides it; the screens only draw it.
+export type HoldState = 'marked' | 'unsaid'
+
 export type StateResponse = {
   project: Project
   features: Feature[]
@@ -154,6 +160,7 @@ export type StateResponse = {
   // F-0318: features aprovadas cuja spec difere da aprovada (aprovação
   // vencida), para o badge do card. Ausente em servidor antigo.
   stale_approvals?: string[]
+  on_hold?: Record<string, HoldState> // F-0810 (ausente em servidor antigo)
   gauntlet?: 'on' | 'off' // F-0364: 'off' = modo leve; ausente em servidor antigo
   // T-0011: first steps of a new project; empty after the first accept.
   first_steps?: { key: 'ask' | 'approve' | 'accept' | 'note' | 'reference'; done: boolean }[]
@@ -161,6 +168,18 @@ export type StateResponse = {
   knowledge?: boolean
   // F-0643: the backend folder when it is local with no remote; '' otherwise.
   local_backend?: string
+  // F-0806: the queued writes the backend refused; absent with none.
+  set_aside_writes?: QueuedWrite[]
+}
+
+export type QueuedWrite = {
+  code: string
+  kind?: 'worklog' | 'feedback' | 'skip'
+  targets?: string[]
+  text?: string
+  helped?: string[]
+  noise?: string[]
+  set_aside?: string
 }
 
 export type FeatureDocs = {
@@ -217,11 +236,13 @@ export type ActiveWorkItem = {
 export type BaseRefs = Record<string, { title: string; state?: string; in_force: boolean }>
 
 export type FeatureDetail = {
+  on_hold?: HoldState // F-0810: omitted when the card is not waiting
   base_refs?: BaseRefs
   feature: Feature
   active_work?: ActiveWorkItem[] // F-0674: os W- ativos deste card
   docs: FeatureDocs
   docs_real: FeatureDocReal
+  level?: string // F-0812: nível do agente lido da spec (leve, padrão, avançado)
   plan_not_required?: boolean // F-0779: o start deste card não cobra plano
   docs_updated: FeatureDocTimes
   docs_hash?: FeatureDocHashes
@@ -312,8 +333,11 @@ export type DocWrite = {
 
 // Impedimento ao approve (F-0308): duro = o núcleo recusa em qualquer
 // superfície; não duro = só o CLI recusa (--force atravessa).
+// O que só a revisão da spec cobra para aprovar (F-0810).
+export type MissingCode = 'on-hold' | 'agent-origin' | 'many-requests' | 'verdicts-disagree' | 'changes-requested' | 'incomplete-spec' | 'untagged' | 'capability-missing'
+
 export type ApproveImpediment = {
-  code: 'spec-missing' | 'bar-missing' | 'bar-malformed' | 'judge-question-missing' | 'judge-question-misplaced' | 'open-clarification' | 'level-missing' | 'spec-unreviewed'
+  code: 'spec-missing' | 'bar-missing' | 'bar-malformed' | 'judge-question-missing' | 'judge-question-misplaced' | 'open-clarification' | 'level-missing' | 'spec-unreviewed' | MissingCode
   message: string
   hard: boolean
 }
@@ -435,6 +459,15 @@ export async function fetchUpdate(): Promise<UpdateState | null> {
   if (r.status === 404) return null
   if (!r.ok) throw new Error(await errorMessage(r))
   return (await r.json()) as UpdateState
+}
+
+// resolveQueued retries or discards a set aside write (F-0806).
+export async function resolveQueued(code: string, action: 'retry' | 'drop'): Promise<void> {
+  const r = await fetch(`${base()}/queue/${encodeURIComponent(code)}/${action}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+  })
+  if (!r.ok) throw new Error(await errorMessage(r))
 }
 
 // startUpdate pede a troca do binário (F-0480): 202 aceita; o andamento chega
@@ -742,6 +775,8 @@ export type CallTimes = {
   weeks: WeekWait[]
   unmeasured: number // chamadas de um cerne antigo: têm duração, não para onde ela foi
   log_since: string | null
+  // F-0806: what the write queue did in the period; absent with nothing.
+  queue?: { written: number; median_wait_ms: number; p90_wait_ms: number; retried: number; set_aside: number }
 }
 
 export async function fetchUsage(days: number): Promise<UsageReport> {
@@ -3330,6 +3365,21 @@ export async function putAcceptMode(id: string, mode: 'human' | 'auto' | 'gate')
   })
   if (!r.ok) throw new HTTPError(await errorMessage(r), r.status)
   return ((await r.json()) as { feature: Feature }).feature
+}
+
+// HoldOutcome (F-0810) is what a hold or a release did: approved by the spec
+// review, or what still keeps it from that.
+export type HoldOutcome = { approved: boolean; missing?: ApproveImpediment[] }
+
+// putHold puts a candidate on hold or releases it.
+export async function putHold(id: string, on: boolean): Promise<HoldOutcome> {
+  const r = await fetch(`${base()}/features/${encodeURIComponent(id)}/hold`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ on }),
+  })
+  if (!r.ok) throw new HTTPError(await errorMessage(r), r.status)
+  return (await r.json()) as HoldOutcome
 }
 
 export type GateProposal = {

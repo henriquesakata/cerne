@@ -791,3 +791,19 @@ describe('Kanban — selo da conferência independente (F-0789)', () => {
     })
   }
 })
+
+// F-0810 crit. 5: a coluna Backlog mostra a marca e não tem o botão.
+describe('Kanban — marca de espera na coluna Backlog (F-0810)', () => {
+  it('mostra as duas marcas, sem botão de segurar ou liberar', async () => {
+    payload = {
+      ...state(),
+      features: [feature('F-0001', { state: 'candidate' }), feature('F-0002', { state: 'candidate' })],
+      on_hold: { 'F-0001': 'marked', 'F-0002': 'unsaid' },
+    }
+    render(<Kanban />)
+    await screen.findByText('F-0001')
+    expect(cardOf('F-0001')).toHaveTextContent('Em espera')
+    expect(cardOf('F-0002')).toHaveTextContent('Aguarda liberação')
+    expect(screen.queryByRole('button', { name: /Liberar|em espera/ })).toBeNull()
+  })
+})

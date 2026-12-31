@@ -144,7 +144,7 @@ func TestApplyQueueKeepsRequestOnAFailureFromOutside(t *testing.T) {
 	if err := saveRequest(r); err != nil {
 		t.Fatal(err)
 	}
-	if err := ApplyQueue(repoDir, logNow); !errors.Is(err, gitback.ErrBranchMismatch) {
+	if err := applyAt(t, repoDir, logNow); !errors.Is(err, gitback.ErrBranchMismatch) {
 		t.Fatalf("err = %v, want the branch mismatch", err)
 	}
 	if q := mustReadQueue(t, repoDir); len(q) != 1 || q[0].Aside != "" {
@@ -158,17 +158,17 @@ func TestApplyQueueTriesOnceAMinute(t *testing.T) {
 	repoDir, projDir, origin := queueWork(t)
 	mustEnqueueLog(t, repoDir, projDir, "later")
 	up := takeDown(t, origin)
-	if err := ApplyQueue(repoDir, logNow); err == nil {
+	if err := applyAt(t, repoDir, logNow); err == nil {
 		t.Fatal("applied with no remote")
 	}
 	up()
-	if err := ApplyQueue(repoDir, logNow.Add(59*time.Second)); err != nil {
+	if err := applyAt(t, repoDir, logNow.Add(59*time.Second)); err != nil {
 		t.Fatal(err)
 	}
 	if n := len(mustReadQueue(t, repoDir)); n != 1 {
 		t.Fatalf("tried again within the minute: %d waiting", n)
 	}
-	if err := ApplyQueue(repoDir, logNow.Add(61*time.Second)); err != nil {
+	if err := applyAt(t, repoDir, logNow.Add(61*time.Second)); err != nil {
 		t.Fatal(err)
 	}
 	if n := len(mustReadQueue(t, repoDir)); n != 0 {
@@ -229,7 +229,7 @@ func TestApplyQueueKeepsRequestOnAFilesystemError(t *testing.T) {
 	// A file where the work's log folder goes: reading it fails.
 	writeRepoFile(t, dir, "content/worklogs/W-0001", "not a folder")
 	commitBackend(t, dir)
-	if err := ApplyQueue(repoDir, logNow); err == nil {
+	if err := applyAt(t, repoDir, logNow); err == nil {
 		t.Fatal("ApplyQueue succeeded over an unreadable log")
 	}
 	if q := mustReadQueue(t, repoDir); len(q) != 1 || q[0].Aside != "" {
@@ -294,7 +294,8 @@ func TestHoldQueueKeepsWhatImportWrites(t *testing.T) {
 
 // F-0806 crit. 10, 11: a request held by a failure that will not pass has a way
 // out: the refusal of the held write names it, and it can be dropped while no
-// one is applying it.
+// one is applying it. The refusal does not advise the drop: the failure may be
+// the network's, and then the request holds nothing.
 func TestDropARequestThatHoldsTheQueue(t *testing.T) {
 	repoDir, projDir, origin := queueWork(t)
 	mustEnqueueLog(t, repoDir, projDir, "stuck")
@@ -305,10 +306,13 @@ func TestDropARequestThatHoldsTheQueue(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, err := AppendWorkLog(repoDir, projDir, "W-0001", "", "spot", 0, logNow)
-	for _, want := range []string{r.Code, "work log on W-0001", "'cerne queue'", "'cerne queue drop " + r.Code + "'"} {
+	for _, want := range []string{r.Code, "work log on W-0001", "'cerne queue'", "run the same command again"} {
 		if err == nil || !strings.Contains(err.Error(), want) {
 			t.Fatalf("err = %v, want it to hold %q", err, want)
 		}
+	}
+	if strings.Contains(err.Error(), "drop") {
+		t.Fatalf("err = %v, advises discarding", err)
 	}
 	lock, lerr := queueLock(repoDir, queueApplyLock)
 	if lerr != nil {
@@ -324,8 +328,29 @@ func TestDropARequestThatHoldsTheQueue(t *testing.T) {
 	if err := DropQueued(repoDir, r.Code); err != nil {
 		t.Fatal(err)
 	}
-	// The drop owned the queue: what was behind goes in without another call.
-	if _, texts := originState(t, origin); !slices.Equal(texts, []string{"behind it"}) || len(mustReadQueue(t, repoDir)) != 0 {
+	// The drop answers without the network: what was behind is left, due now,
+	// to the process the call opens.
+	if _, texts := originState(t, origin); len(texts) != 0 || len(mustReadQueue(t, repoDir)) != 1 || !QueueDue(repoDir, time.Now()) {
+		t.Fatalf("log = %q, queue = %+v", texts, mustReadQueue(t, repoDir))
+	}
+}
+
+// F-0806 crit. 11: a request its owner wrote just before the drop got the lock
+// is not answered as dropped.
+func TestDropOfARequestJustWrittenSaysSo(t *testing.T) {
+	repoDir, projDir, origin := queueWork(t)
+	code := mustEnqueueLog(t, repoDir, projDir, "written meanwhile")
+	queueHookBeforeDrop = func() {
+		queueHookBeforeDrop = nil
+		if err := applyAt(t, repoDir, logNow); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Cleanup(func() { queueHookBeforeDrop = nil })
+	if err := DropQueued(repoDir, code); !errors.Is(err, errNoQueued) {
+		t.Fatalf("drop = %v, want it gone", err)
+	}
+	if _, texts := originState(t, origin); !slices.Equal(texts, []string{"written meanwhile"}) {
 		t.Fatalf("log = %q", texts)
 	}
 }

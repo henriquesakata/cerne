@@ -176,7 +176,7 @@ func Harvest(in Inputs, sess, transcriptPath string, now time.Time) error {
 	if err != nil {
 		return err
 	}
-	pullBack(mine, ticks)
+	att.pullBack(mine, ticks)
 	agg := map[aggKey]*fileAgg{}
 	spawn := spawnTimes(msgs)
 	for _, m := range msgs {

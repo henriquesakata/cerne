@@ -9,6 +9,36 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
 
 ## [Unreleased]
 
+### Changed
+
+- **A feature you asked for no longer waits for your approval.** `gates.approve` has a new
+  value, `review`, and it is the default: when `cerne spec review` records a critic round
+  that approves the current spec, and nothing else is missing, the card goes to approved in
+  the same command. An idea of the agent's own, a card on hold and a card whose critic asked
+  for changes three times still wait for a person. The critic now reads every spec, light ones
+  too, and its pass spends the agent's tokens.
+
+### Added
+
+- **Put a card on hold.** `--hold` on `cerne feature new`, `cerne epic new` and `cerne idea
+  promote`, `cerne feature set <id> --hold on|off`, or the button on the card's page and in
+  the Backlog. A card on hold stays a candidate until a person releases it. Moving an
+  approved card back to the Backlog puts it on hold. `cerne feature list --hold` lists them.
+- `cerne idea promote` takes `--on-behalf`, so an idea promoted at your request counts as
+  yours. `cerne show` prints the words a card was asked with.
+
+### Upgrading
+
+- **Who approves changes in a project that never set `gates.approve`.** To keep approving
+  every spec yourself, run `cerne settings set gates.approve human --scope project` in your
+  own terminal, or choose *A person* in Settings.
+- **Features and epics you already had as candidates wait for you.** They count as on hold
+  until you release them, so an agent does not start on an old backlog. Bugs follow
+  `gates.bug_check`, as before.
+- **Update every machine that writes to the project.** An older cerne drops the hold mark
+  when it saves a card: a feature or an epic then waits to be released, and a bug loses its
+  hold. It reads `review` as `human`.
+
 ## [0.26.0] - 2026-12-30
 
 ### Highlights

@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -66,6 +67,7 @@ type queued struct {
 	AsUser     bool                `json:"commit_as_user,omitempty"`
 	Birth      string              `json:"birth,omitempty"` // the remote branch's commit then
 	Aside      string              `json:"aside,omitempty"` // why it was set aside
+	Tries      int                 `json:"tries,omitempty"` // tries that failed from outside
 	file       string
 }
 
@@ -168,15 +170,27 @@ func enqueue(repoDir, projDir string, r queued, now time.Time) (string, error) {
 	if err := os.MkdirAll(queueDir(repoDir), 0o700); err != nil {
 		return "", err
 	}
-	lock, err := queueLock(repoDir, "queue.add.lock")
+	unlock, err := lockQueueFiles(repoDir)
 	if err != nil {
 		return "", err
 	}
-	defer func() { _ = lock.Close() }()
-	if err := oslock.Lock(lock); err != nil {
-		return "", err
-	}
+	defer unlock()
 	return addRequest(repoDir, r)
+}
+
+// lockQueueFiles takes the lock under which a request is added, put back or
+// removed by whoever asked; unlock releases it. It is held for one file's
+// read and write, never while the queue is applied.
+func lockQueueFiles(repoDir string) (unlock func(), err error) {
+	lock, err := queueLock(repoDir, "queue.add.lock")
+	if err != nil {
+		return nil, err
+	}
+	if err := oslock.Lock(lock); err != nil {
+		_ = lock.Close()
+		return nil, err
+	}
+	return func() { _ = lock.Close() }, nil
 }
 
 // addRequest is enqueue under its lock.
@@ -202,11 +216,33 @@ func addRequest(repoDir string, r queued) (string, error) {
 			return q.Code, nil
 		}
 	}
+	if err := skipWaits(all, r); err != nil {
+		return "", err
+	}
 	b := make([]byte, 4)
 	rand.Read(b) // never fails per crypto/rand docs
 	r.Code = "q-" + hex.EncodeToString(b)
 	r.file = filepath.Join(queueDir(repoDir), fmt.Sprintf("%012d-%s.json", seq+1, r.Code))
 	return r.Code, saveRequest(r)
+}
+
+// skipWaits refuses a skip of a card another request already skips: applied, it
+// would only be set aside as done, a warning nobody needs.
+func skipWaits(all []queued, r queued) error {
+	if r.Kind != queuedSkip {
+		return nil
+	}
+	for _, q := range all {
+		if q.Kind != queuedSkip || q.Aside != "" {
+			continue
+		}
+		for _, id := range r.IDs {
+			if slices.Contains(q.IDs, id) {
+				return fmt.Errorf("%w: %s (%s, 'cerne queue' shows it)", ErrSkipQueued, id, q.Code)
+			}
+		}
+	}
+	return nil
 }
 
 // EnqueueWorkLog checks an entry of the work log as AppendWorkLog does, on the

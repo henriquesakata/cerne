@@ -97,6 +97,8 @@ type showResult struct {
 	writes []app.DocWrite
 	// enforced are the checks marked in the code for a note or decision (F-0754).
 	enforced []app.Enforcement
+	// asked are the person's words a feature was asked with (F-0810).
+	asked string
 }
 
 // amendmentJSON is one amend of a feature's spec or plan: the revision that
@@ -430,7 +432,7 @@ func showEntity(cmd *cobra.Command, ctx projCtx, id, doc string, asJSON, all boo
 	}
 	if f, ok := res.entity.(store.Feature); ok {
 		stale, _, _ := lint.SpecChangedAfterApproval(ctx.repoDir, f)
-		res.approvalStale = &stale
+		res.approvalStale, res.asked = &stale, app.AskedWords(ctx.repoDir, f.ID)
 		if f.State == domain.StateInDevelopment || f.State == domain.StateApproved { // F-0650, F-0674: fail open, a header line is not worth a refusal
 			if held, err := app.CardHolders(ctx.repoDir, f.ID); err == nil {
 				res.holders = held[f.ID]
@@ -684,19 +686,19 @@ func resolveEntity(repoDir, id string) (showResult, error) {
 		if err != nil {
 			return showResult{}, fmt.Errorf("feature %s: %w", id, err)
 		}
-		return showResult{kind, f, featureContent(repoDir, id), nil, nil, nil, nil, nil}, nil
+		return showResult{kind, f, featureContent(repoDir, id), nil, nil, nil, nil, nil, ""}, nil
 	case "decision":
 		d, err := store.LoadDecision(repoDir, id)
 		if err != nil {
 			return showResult{}, fmt.Errorf("decision %s: %w", id, err)
 		}
-		return showResult{kind, d, singleContent(repoDir, "decisions", id), nil, nil, nil, nil, nil}, nil
+		return showResult{kind, d, singleContent(repoDir, "decisions", id), nil, nil, nil, nil, nil, ""}, nil
 	case "reference":
 		r, err := store.LoadReference(repoDir, id)
 		if err != nil {
 			return showResult{}, fmt.Errorf("reference %s: %w", id, err)
 		}
-		return showResult{kind, r, singleContent(repoDir, "references", id), nil, nil, nil, nil, nil}, nil
+		return showResult{kind, r, singleContent(repoDir, "references", id), nil, nil, nil, nil, nil, ""}, nil
 	case "note":
 		n, err := store.LoadNote(repoDir, id)
 		if err != nil {
@@ -714,25 +716,25 @@ func resolveEntity(repoDir, id string) (showResult, error) {
 				entity = noteShow{Note: n, Supersedes: from}
 			}
 		}
-		return showResult{kind, entity, singleContent(repoDir, "notes", id), nil, nil, nil, nil, nil}, nil
+		return showResult{kind, entity, singleContent(repoDir, "notes", id), nil, nil, nil, nil, nil, ""}, nil
 	case "runbook":
 		rb, err := store.LoadRunbook(repoDir, id)
 		if err != nil {
 			return showResult{}, fmt.Errorf("runbook %s: %w", id, err)
 		}
-		return showResult{kind, rb, singleContent(repoDir, "runbooks", id), nil, nil, nil, nil, nil}, nil
+		return showResult{kind, rb, singleContent(repoDir, "runbooks", id), nil, nil, nil, nil, nil, ""}, nil
 	case "historical":
 		h, err := store.LoadHistorical(repoDir, id)
 		if err != nil {
 			return showResult{}, fmt.Errorf("historical %s: %w", id, err)
 		}
-		return showResult{kind, h, nil, nil, nil, nil, nil, nil}, nil
+		return showResult{kind, h, nil, nil, nil, nil, nil, nil, ""}, nil
 	case "capability":
 		c, err := store.LoadCapability(repoDir, id)
 		if err != nil {
 			return showResult{}, fmt.Errorf("capability %s: %w", id, err)
 		}
-		return showResult{kind, c, nil, nil, nil, nil, nil, nil}, nil
+		return showResult{kind, c, nil, nil, nil, nil, nil, nil, ""}, nil
 	case "pending":
 		p, err := store.LoadPending(repoDir, id)
 		if err != nil {
@@ -742,7 +744,7 @@ func resolveEntity(repoDir, id string) (showResult, error) {
 		if p.Body != "" {
 			content = []showDoc{{"", p.Body}}
 		}
-		return showResult{kind, p, content, nil, nil, nil, nil, nil}, nil
+		return showResult{kind, p, content, nil, nil, nil, nil, nil, ""}, nil
 	case "caveat":
 		c, err := store.LoadCaveat(repoDir, id)
 		if err != nil {
@@ -752,7 +754,7 @@ func resolveEntity(repoDir, id string) (showResult, error) {
 		if c.Body != "" {
 			content = []showDoc{{"", c.Body}}
 		}
-		return showResult{kind, c, content, nil, nil, nil, nil, nil}, nil
+		return showResult{kind, c, content, nil, nil, nil, nil, nil, ""}, nil
 	case "work":
 		wk, err := store.LoadWork(repoDir, id)
 		if err != nil {
@@ -763,7 +765,7 @@ func resolveEntity(repoDir, id string) (showResult, error) {
 		if run, err := store.LoadRun(repoDir, id); err == nil {
 			content = []showDoc{{"run", renderRun(run)}}
 		}
-		return showResult{kind, wk, content, nil, nil, nil, nil, nil}, nil
+		return showResult{kind, wk, content, nil, nil, nil, nil, nil, ""}, nil
 	case "handoff":
 		h, err := store.LoadHandoff(repoDir, id)
 		if err != nil {
@@ -773,7 +775,7 @@ func resolveEntity(repoDir, id string) (showResult, error) {
 		if body, err := store.LoadHandoffContent(repoDir, id); err == nil && strings.TrimSpace(body) != "" {
 			content = []showDoc{{"", strings.TrimRight(body, "\n")}}
 		}
-		return showResult{kind, h, content, nil, nil, nil, nil, nil}, nil
+		return showResult{kind, h, content, nil, nil, nil, nil, nil, ""}, nil
 	case "research":
 		q, err := store.LoadResearch(repoDir, id)
 		if err != nil {
@@ -795,7 +797,7 @@ func resolveEntity(repoDir, id string) (showResult, error) {
 				}
 			}
 		}
-		return showResult{kind, qs, singleContent(repoDir, "research", id), nil, nil, nil, nil, nil}, nil
+		return showResult{kind, qs, singleContent(repoDir, "research", id), nil, nil, nil, nil, nil, ""}, nil
 	case "idea":
 		if _, err := app.CanonicalIdeaID(id); err != nil {
 			return showResult{}, err
@@ -804,7 +806,7 @@ func resolveEntity(repoDir, id string) (showResult, error) {
 		if err != nil {
 			return showResult{}, fmt.Errorf("idea %s: %w", id, err)
 		}
-		return showResult{kind, i, []showDoc{{"", strings.TrimSpace("# " + i.Title + "\n\n" + i.Body)}}, nil, nil, nil, nil, nil}, nil
+		return showResult{kind, i, []showDoc{{"", strings.TrimSpace("# " + i.Title + "\n\n" + i.Body)}}, nil, nil, nil, nil, nil, ""}, nil
 	}
 	return showResult{}, fmt.Errorf("%q: %w", id, ErrUnknownIDPrefix)
 }
@@ -870,9 +872,7 @@ func (r showResult) renderText(w io.Writer, linked ...string) {
 		if e.Origin != "" {
 			fmt.Fprintf(w, "origin: %s\n", e.Origin)
 		}
-		if r.approvalStale != nil && *r.approvalStale {
-			fmt.Fprintln(w, approvalStaleLine(e.ID))
-		}
+		writeAsk(w, r, e)
 		for _, h := range r.holders {
 			fmt.Fprintln(w, "held by "+h.Line())
 		}
@@ -1349,9 +1349,27 @@ func writeSkill(w io.Writer, name string) {
 	}
 }
 
+// writeAsk says the words the card was asked with, its hold (F-0810) and a
+// stale approval.
+func writeAsk(w io.Writer, r showResult, e store.Feature) {
+	if r.asked != "" {
+		fmt.Fprintf(w, "asked: %s\n", r.asked)
+	}
+	if e.Hold != nil && e.Hold.On && e.State == domain.StateCandidate {
+		fmt.Fprintf(w, "on hold: since %s, by %s\n", e.Hold.At.UTC().Format(time.DateOnly), e.Hold.By)
+	}
+	if r.approvalStale != nil && *r.approvalStale {
+		fmt.Fprintln(w, approvalStaleLine(e.ID))
+	}
+}
+
 // writeApproval says how a card was approved when not by a person's own act.
 func writeApproval(w io.Writer, e store.Feature) {
 	switch {
+	case e.ApprovedVia == app.ApprovedByReview && e.ApprovedReview == "": // F-0810: a task, after its parent
+		fmt.Fprintln(w, "approved: by the spec review")
+	case e.ApprovedVia == app.ApprovedByReview:
+		fmt.Fprintf(w, "approved: by the spec review (%s)\n", e.ApprovedReview)
 	case e.ApprovedVia == app.ApprovedByCheck: // F-0789: the independent check of a bug
 		fmt.Fprintf(w, "approved: by an independent check (%s)\n", e.ApprovedCheck)
 	case e.ApprovedVia == project.GateAuto: // F-0515: an agent under [gates] approve = "auto"

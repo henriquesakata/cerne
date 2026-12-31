@@ -158,6 +158,8 @@ var (
 	ErrNoLearnings = errors.New("the feature's result has no learnings items")
 	// ErrAlreadyTriaged is returned when the feature already carries a --skip record.
 	ErrAlreadyTriaged = errors.New("the feature's learnings were already skipped")
+	// ErrSkipQueued is returned when --skip names a feature whose skip already waits in the queue.
+	ErrSkipQueued = fmt.Errorf("%w: it waits in the queue", ErrAlreadyTriaged)
 	// ErrNotFeatureID is returned when --skip names something that is not a feature id.
 	ErrNotFeatureID = errors.New("not a feature id")
 	// ErrNotSkippable is returned when --skip names a feature that is not implemented or done.

@@ -29,21 +29,19 @@ var (
 // spot, after whoever is applying it. An empty queue costs one listing. It
 // must run before the clone's lock is taken, which is not reentrant.
 func drainQueue(repoDir string) error {
-	if err := ownQueue(repoDir, time.Now(), true); err != nil {
+	if err := ownQueue(repoDir, true); err != nil {
 		return heldWrite(repoDir, err)
 	}
 	return nil
 }
 
 // heldWrite is the refusal of a write the queue, that failed with err, holds.
+// It advises no drop: what failed is mostly the network or the clone, and then
+// the requests only wait.
 func heldWrite(repoDir string, err error) error {
 	n, _ := waiting(repoDir)
-	var held *heldError
-	if errors.As(err, &held) {
-		return fmt.Errorf("%w ('cerne queue' lists them; 'cerne queue drop %s' discards the one that holds them; %d queued): %w",
-			errQueueWaiting, held.code, n, err)
-	}
-	return fmt.Errorf("%w ('cerne queue' lists them; %d queued): %w", errQueueWaiting, n, err)
+	return fmt.Errorf("%w; run the same command again once the cause at the end is fixed, such as the network being back ('cerne queue' lists them; %d queued): %w",
+		errQueueWaiting, n, err)
 }
 
 // heldError is the failure of the request that holds the queue.
@@ -68,11 +66,11 @@ func HoldQueue(repoDir string) (release func(), err error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := oslock.Lock(lock); err != nil {
+	if err := waitForQueue(lock); err != nil {
 		_ = lock.Close()
 		return nil, err
 	}
-	if err := applyPending(repoDir, time.Now()); err != nil {
+	if err := applyPending(repoDir, true); err != nil {
 		_ = lock.Close()
 		return nil, heldWrite(repoDir, err)
 	}
@@ -99,9 +97,10 @@ func failedLately(repoDir string, now time.Time) bool {
 	return age >= 0 && age < retryEvery
 }
 
-// markFailed records a failed try at now. Best effort: without the mark the
-// next call only tries sooner.
-func markFailed(repoDir string, now time.Time) {
+// MarkQueueFailed records a failed try at now: the queue's process is not
+// opened again for a minute. Best effort: without the mark the next call only
+// tries sooner.
+func MarkQueueFailed(repoDir string, now time.Time) {
 	if os.WriteFile(failMark(repoDir), nil, 0o600) == nil {
 		_ = os.Chtimes(failMark(repoDir), now, now)
 	}
@@ -123,6 +122,19 @@ func queuedByCode(repoDir, code string) (queued, error) {
 // RetryQueued puts a set aside request back in its place in the queue and
 // tries it now.
 func RetryQueued(repoDir, code string) error {
+	if err := putBack(repoDir, code); err != nil {
+		return err
+	}
+	return ApplyNow(repoDir, code)
+}
+
+// putBack is the retry's read and write, one step for a drop.
+func putBack(repoDir, code string) error {
+	unlock, err := lockQueueFiles(repoDir)
+	if err != nil {
+		return err
+	}
+	defer unlock()
 	r, err := queuedByCode(repoDir, code)
 	switch {
 	case err != nil:
@@ -133,37 +145,38 @@ func RetryQueued(repoDir, code string) error {
 		return fmt.Errorf("%w: %s", errQueuedUnreadable, code)
 	}
 	r.Aside = ""
-	if err := saveRequest(r); err != nil {
-		return err
+	if queueHookBeforeSave != nil {
+		queueHookBeforeSave()
 	}
-	return ApplyNow(repoDir, code)
+	return saveRequest(r)
 }
 
 // DropQueued discards a request, waiting or set aside, while no one applies the
-// queue. It owns the queue meanwhile, so it lists it again afterwards.
+// queue, and applies nothing: a drop answers without the network. What is left
+// is due at once to the queue's process, which whoever asked opens.
 func DropQueued(repoDir, code string) error {
-	if err := removeQueued(repoDir, code); err != nil {
-		return err
-	}
-	// The drop stands whatever becomes of the ones behind it.
-	_ = ApplyQueue(repoDir, time.Now())
-	return nil
-}
-
-// removeQueued is DropQueued under the queue's lock.
-func removeQueued(repoDir, code string) error {
-	r, err := queuedByCode(repoDir, code)
-	if err != nil {
-		return err
-	}
 	lock, err := queueLock(repoDir, queueApplyLock)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = lock.Close() }()
+	if queueHookBeforeDrop != nil {
+		queueHookBeforeDrop()
+	}
 	if err := oslock.TryLock(lock); errors.Is(err, oslock.ErrHeld) {
 		return fmt.Errorf("%w: %s", errQueueBusy, code)
 	} else if err != nil {
+		return err
+	}
+	unlock, err := lockQueueFiles(repoDir)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	// Looked up under the locks: one its owner just wrote is not dropped, and a
+	// retry does not save one back.
+	r, err := queuedByCode(repoDir, code)
+	if err != nil {
 		return err
 	}
 	// The failed try the drop answers no longer holds back the next one.

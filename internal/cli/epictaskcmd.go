@@ -64,6 +64,7 @@ func newEpicNewCmd(dir *string) *cobra.Command {
 	addOriginFlag(cmd)
 	addLinkFlag(cmd)
 	cmd.Flags().StringVar(&capability, "capability", "", "capability nodes to link at birth (CSV of C- ids; validated before anything is written, one commit)")
+	addHoldFlag(cmd)
 	return cmd
 }
 
@@ -131,8 +132,9 @@ func runFeatureLikeNew(cmd *cobra.Command, dir string, args []string, module, pa
 		specBody = spectmpl.StubWithContextIn(store.DocsLanguage(ctx.repoDir), r.title, context)
 	}
 	notice := componentNotice(cmd, ctx.repoDir, component)
+	hold, _ := cmd.Flags().GetBool("hold") // task new has no flag
 	f, err := app.CreateLike(ctx.repoDir, ctx.projDir, prefix, r.title, module, parent, fixes,
-		splitInforms(facet), splitInforms(component), splitInforms(capability), specBody, force, owner, priority, r.onBehalf, splitInforms(r.links), r.refused...)
+		splitInforms(facet), splitInforms(component), splitInforms(capability), specBody, force, owner, priority, r.onBehalf, hold, splitInforms(r.links), r.refused...)
 	if err != nil {
 		return err
 	}

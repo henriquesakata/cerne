@@ -54,7 +54,7 @@ internal/app/feature.go - saveFeatureDoc 90
 internal/app/graph.go - BuildGraph 163
 internal/app/handoff.go - AmendHandoff 93
 internal/app/handoff.go - HandoffWork 104
-internal/app/idea.go - PromoteIdea 69
+internal/app/idea.go - PromoteIdea 65
 internal/app/knowledgestats.go - KnowledgeStats 106
 internal/app/learnings.go - Learnings 62
 internal/app/linkedcontext.go - linkedOf 66
@@ -89,7 +89,7 @@ internal/app/runbookrun.go - RecordRunStep 100
 internal/app/runbookrun.go - StartRun 87
 internal/app/skilllog.go - SkillUsage 69
 internal/app/synonyms.go - synonymPairs 63
-internal/app/transition.go - transitionFeature 552
+internal/app/transition.go - transitionFeature 539
 internal/app/usage.go - Usage 68
 internal/app/work.go - startWorkTx 122
 internal/app/workcosts.go - WorkCosts 80
@@ -114,7 +114,7 @@ internal/cli/dreamcmd.go - runDream 147
 internal/cli/dreamlessonscmd.go - runDreamLessons 68
 internal/cli/dreamnotescmd.go - printDreamConflict 73
 internal/cli/dreamnotescmd.go - printDreamNote 171
-internal/cli/featurelistcmd.go - runFeatureList 104
+internal/cli/featurelistcmd.go - runFeatureList 101
 internal/cli/featurewaitcmd.go - runFeatureWait 89
 internal/cli/gauntletcmd.go - runGauntletArtifact 103
 internal/cli/gauntletcmd.go - runGauntletCritic 74
@@ -160,9 +160,9 @@ internal/cli/searchcmd.go - runSearch 345
 internal/cli/settingscmd.go - newSettingsGetCmd 61
 internal/cli/showcmd.go - resolveEntity 135
 internal/cli/showcmd.go - showEntity 293
-internal/cli/showcmd.go showResult renderText 270
+internal/cli/showcmd.go showResult renderText 268
 internal/cli/speccmd.go - runSpecCheck 70
-internal/cli/statuscmd.go - runStatus 159
+internal/cli/statuscmd.go - runStatus 136
 internal/cli/stdinbody.go - readOptionalBody 62
 internal/cli/transitioncmd.go - runApproveCheck 95
 internal/cli/transitioncmd.go - runTransition 148
@@ -253,7 +253,7 @@ internal/server/chat.go - handleChat 178
 internal/server/chat.go - handleChatRegister 80
 internal/server/chattools.go - decodeTyped 62
 internal/server/roast.go - handleRoast 78
-internal/server/routes.go - dataRoutes 400
+internal/server/routes.go - dataRoutes 397
 internal/server/server.go - handleFeatureDetail 120
 internal/server/server.go - handleGenerateDiagram 80
 internal/server/server.go - handleState 62
