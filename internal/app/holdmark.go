@@ -257,3 +257,28 @@ func CardHandoffs(repoDir string) (map[string]CardHandoff, error) {
 	}
 	return out, nil
 }
+
+// HoldMark is a card's mark as the screens draw it.
+type HoldMark struct {
+	Reason string `json:"reason,omitempty"`
+	Until  string `json:"until,omitempty"` // YYYY-MM-DD; the reader decides whether it passed
+	By     string `json:"by"`
+	For    string `json:"for"` // whose wait it is: "person" or "agent"
+	At     string `json:"at"`  // RFC3339
+}
+
+// HoldMarks is the mark of every marked card of features, by id.
+func HoldMarks(features []store.Feature) map[string]HoldMark {
+	out := map[string]HoldMark{}
+	for _, f := range features {
+		if !Marked(f) {
+			continue
+		}
+		whose := holdOfAgent
+		if HoldForPerson(*f.Hold) {
+			whose = holdOfPerson
+		}
+		out[f.ID] = HoldMark{f.Hold.Reason, f.Hold.Until, f.Hold.By, whose, f.Hold.At.UTC().Format(time.RFC3339)}
+	}
+	return out
+}
