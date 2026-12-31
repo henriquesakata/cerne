@@ -413,6 +413,9 @@ func runHookSessionContext(cmd *cobra.Command, format string) {
 	}
 
 	text, parts, settle := sessionStartText(cfg, projDir, dir, in, format, cmd.Root())
+	if cloneIsOurs(cfg, projDir) {
+		defer fireSessionRefresh(cfg.ProjectID, projDir) // F-0575: after every read of the clone above
+	}
 
 	enc := json.NewEncoder(cmd.OutOrStdout())
 	var payload any
@@ -466,12 +469,16 @@ func sessionStartText(cfg project.Config, projDir, dir string, in hookInput, for
 	}
 	docs = staleForms(missing, "cerne: .docs/ is missing or stale: `cerne pull`.")
 
-	// Every piece but the rules opens its own paragraph.
-	for _, p := range []*startPart{&guidePart, &names, &block, &caveats, &work, &stale, &docs, &resume, &notices} {
+	// Every piece but the rules opens its own paragraph; the notices, last,
+	// keep the line end.
+	for _, p := range []*startPart{&guidePart, &names, &block, &caveats, &work, &stale, &docs, &resume} {
 		if p.render != nil {
 			render := p.render
 			*p = partOf(after("\n\n", func(room int) string { return strings.TrimSuffix(render(room), "\n") }))
 		}
+	}
+	if notices.render != nil {
+		notices = partOf(after("\n\n", notices.render))
 	}
 	fitStart(utf8.RuneCountInString(rules), &names, &block, &work, &caveats, &notices, &stale, &docs, &guidePart, &resume)
 
