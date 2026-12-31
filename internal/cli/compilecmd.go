@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path"
@@ -197,6 +198,14 @@ func compileDirtyPages(goCtx context.Context, ctx projCtx, pages []compile.Page,
 	if err != nil {
 		return nil, err
 	}
+	// What waits goes first: the queue's process resets the clone this writes
+	// into (F-0806). Not held through the synthesis, which takes minutes and
+	// would keep every write on the spot waiting.
+	release, err := app.HoldQueue(ctx.repoDir)
+	if err != nil {
+		return nil, err
+	}
+	release()
 	head, err := gitback.HeadSHA(ctx.repoDir)
 	if err != nil {
 		return nil, err
@@ -219,6 +228,7 @@ func compileDirtyPages(goCtx context.Context, ctx projCtx, pages []compile.Page,
 			return nil, err
 		}
 		done = append(done, p)
+		afterCompileWrite()
 		lock.touch() // a whole run outlives compile.LockStaleAfter; a single page must not
 	}
 	if len(done) > 0 {
@@ -241,25 +251,14 @@ func settlePages(cmd *cobra.Command, ctx projCtx, pages []compile.Page, scope st
 	if err != nil {
 		return nil, err
 	}
-	var removed []string
+	var gone []string
 	for _, p := range orphans {
-		if scope != "" && p.Name != scope {
-			continue
+		if scope == "" || p.Name == scope {
+			gone = append(gone, "content/wiki/"+p.Rel+".md")
 		}
-		rel := "content/wiki/" + p.Rel + ".md"
-		if err := os.Remove(filepath.Join(ctx.repoDir, filepath.FromSlash(rel))); err != nil {
-			return nil, err
-		}
-		removed = append(removed, rel)
 	}
-	if len(removed) > 0 {
-		if err := app.CommitAndSnapshot(ctx.repoDir, ctx.projDir, fmt.Sprintf("cerne: remove %d wiki page(s) with no source", len(removed))); err != nil && !errors.Is(err, gitback.ErrNothingToCommit) { // nothing: the page was never committed
-			return nil, err
-		}
-		fmt.Fprintf(out, "Removed %d wiki page(s) with no source left (the text stays in the backend's git history):\n", len(removed))
-		for _, rel := range removed {
-			fmt.Fprintf(out, "  %s\n", rel)
-		}
+	if err := removePages(out, ctx, gone); err != nil {
+		return nil, err
 	}
 	if err := reportModulelessSkipped(cmd, ctx.repoDir); err != nil {
 		return nil, err
@@ -271,6 +270,70 @@ func settlePages(cmd *cobra.Command, ctx projCtx, pages []compile.Page, scope st
 		}
 	}
 	return pages, nil
+}
+
+// removePages removes the pages of gone and commits, holding the queue from the
+// first removal (F-0806).
+func removePages(out io.Writer, ctx projCtx, gone []string) error {
+	if len(gone) == 0 {
+		return nil
+	}
+	release, err := app.HoldQueue(ctx.repoDir)
+	if err != nil {
+		return err
+	}
+	defer release()
+	for _, rel := range gone {
+		if err := os.Remove(filepath.Join(ctx.repoDir, filepath.FromSlash(rel))); err != nil {
+			return err
+		}
+		afterCompileWrite()
+	}
+	msg := fmt.Sprintf("cerne: remove %d wiki page(s) with no source", len(gone))
+	if err := app.CommitHeldAndSnapshot(ctx.repoDir, ctx.projDir, msg, release); err != nil && !errors.Is(err, gitback.ErrNothingToCommit) { // nothing: the page was never committed
+		return err
+	}
+	fmt.Fprintf(out, "Removed %d wiki page(s) with no source left (the text stays in the backend's git history):\n", len(gone))
+	for _, rel := range gone {
+		fmt.Fprintf(out, "  %s\n", rel)
+	}
+	return nil
+}
+
+// heldPages writes stamped pages with the queue held from the first one on
+// (F-0806).
+type heldPages struct {
+	repoDir string
+	release func()
+}
+
+func (h *heldPages) write(p compile.Page, head string, body []byte) error {
+	if h.release == nil {
+		release, err := app.HoldQueue(h.repoDir)
+		if err != nil {
+			return err
+		}
+		h.release = release
+	}
+	err := writeStampedPage(h.repoDir, p, head, body)
+	if err == nil {
+		afterCompileWrite()
+	}
+	return err
+}
+
+// commit sends the n pages written, letting the queue go.
+func (h *heldPages) commit(ctx projCtx, n int) error {
+	if n == 0 {
+		return nil
+	}
+	return app.CommitHeldAndSnapshot(ctx.repoDir, ctx.projDir, fmt.Sprintf("cerne: compile %d page(s)", n), h.done)
+}
+
+func (h *heldPages) done() {
+	if h.release != nil {
+		h.release()
+	}
 }
 
 // reportModulelessSkipped tells the user, on the prepare phase, how many live
@@ -382,6 +445,8 @@ func ingestPending(cmd *cobra.Command, ctx projCtx, pages []compile.Page) error 
 		return err
 	}
 
+	held := &heldPages{repoDir: ctx.repoDir}
+	defer held.done()
 	type pageStatus struct{ page, status string }
 	var statuses []pageStatus
 	var done []compile.Page
@@ -408,7 +473,7 @@ func ingestPending(cmd *cobra.Command, ctx projCtx, pages []compile.Page) error 
 			statuses = append(statuses, pageStatus{e.Page, "stale"})
 			continue
 		}
-		err = writeStampedPage(ctx.repoDir, p, head, body)
+		err = held.write(p, head, body)
 		if errors.Is(err, compile.ErrNotAPage) {
 			statuses = append(statuses, pageStatus{e.Page, "rejected (" + err.Error() + ")"})
 			continue
@@ -420,10 +485,8 @@ func ingestPending(cmd *cobra.Command, ctx projCtx, pages []compile.Page) error 
 		statuses = append(statuses, pageStatus{e.Page, "ingested"})
 	}
 
-	if len(done) > 0 {
-		if err := app.CommitAndSnapshot(ctx.repoDir, ctx.projDir, fmt.Sprintf("cerne: compile %d page(s)", len(done))); err != nil {
-			return err
-		}
+	if err := held.commit(ctx, len(done)); err != nil {
+		return err
 	}
 	for _, s := range statuses {
 		fmt.Fprintf(out, "  %s: %s\n", s.page, s.status)
@@ -477,6 +540,10 @@ func readManifest(pendingRoot string) (compile.Manifest, error) {
 	}
 	return m, nil
 }
+
+// afterCompileWrite is tests' seam, run after each change compile makes in the
+// clone and before its commit: where another process's reset would lose it.
+var afterCompileWrite = func() {}
 
 // writeStampedPage writes content/wiki/<rel>.md for the page: cerne's provenance
 // frontmatter (computed from the page sources and the backend HEAD sha) followed
