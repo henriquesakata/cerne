@@ -8,29 +8,55 @@ import (
 	"testing"
 )
 
-// F-0668 crit. 1: the SubagentStart script hands `hook envelope` the payload it
-// received, by environment (the envelope does not read stdin for it), so the
-// size of the block is logged against its session.
-func TestSubagentScriptPassesPayload(t *testing.T) {
+// runSubagentScript runs the SubagentStart script with stub as the cerne on
+// PATH, which appends its arguments and stdin to the returned log.
+func runSubagentScript(t *testing.T, stub, payload string, env ...string) (out, calls string) {
+	t.Helper()
 	dir := t.TempDir()
-	rec := filepath.Join(dir, "payload")
-	stub := "#!/bin/sh\nif [ \"$2\" = envelope ]; then printf '%s' \"$CERNE_HOOK_PAYLOAD\" > '" + rec + "'; fi\n" +
-		"if [ \"$2\" = list ]; then echo '- none'; fi\nexit 0\n"
-	if err := os.WriteFile(filepath.Join(dir, "cerne"), []byte(stub), 0o755); err != nil {
+	log := filepath.Join(dir, "calls")
+	body := "#!/bin/sh\nprintf '%s|%s\\n' \"$*\" \"$(cat)\" >> '" + log + "'\n" + stub + "\n"
+	if err := os.WriteFile(filepath.Join(dir, "cerne"), []byte(body), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	payload := `{"session_id":"s-1","cwd":"/x"}`
 	cmd := exec.Command("bash", "assets/cerne-subagent-context.sh")
-	cmd.Env = []string{"PATH=" + dir + ":/usr/bin:/bin", "HOME=" + t.TempDir()}
+	cmd.Env = append([]string{"PATH=" + dir + ":/usr/bin:/bin", "HOME=" + t.TempDir()}, env...)
 	cmd.Stdin = strings.NewReader(payload)
-	if out, err := cmd.CombinedOutput(); err != nil {
-		t.Fatalf("script: %v\n%s", err, out)
-	}
-	got, err := os.ReadFile(rec)
+	stdout, err := cmd.Output()
 	if err != nil {
-		t.Fatalf("hook envelope was not called: %v", err)
+		t.Fatalf("script: %v", err)
 	}
-	if string(got) != payload {
-		t.Fatalf("CERNE_HOOK_PAYLOAD = %q, want %q", got, payload)
+	logged, _ := os.ReadFile(log)
+	return string(stdout), string(logged)
+}
+
+// F-0805 crit. 20: the script runs cerne once, with the payload on stdin, and
+// prints its envelope as it is; F-0668 crit. 1: so the block is logged against
+// its session.
+func TestSubagentScriptRunsCerneOnce(t *testing.T) {
+	payload := `{"session_id":"s-1","cwd":"/x"}`
+	envelope := `{"hookSpecificOutput":{"additionalContext":"a\n%s \\ b"}}`
+	out, calls := runSubagentScript(t, "printf '%s\\n' '"+envelope+"'", payload)
+	if want := "hook subagent-context --format claude|" + payload + "\n"; calls != want {
+		t.Errorf("cerne calls:\n%q\nwant\n%q", calls, want)
+	}
+	if out != envelope+"\n" {
+		t.Errorf("output %q, want %q", out, envelope+"\n")
+	}
+}
+
+// F-0805 crit. 20: a cerne that does not know the command, fails or has
+// nothing to say leaves the hook empty and successful.
+func TestSubagentScriptEmptyAndSuccessful(t *testing.T) {
+	for name, stub := range map[string]string{
+		"an unknown command answered with help": "echo 'Plumbing for the agent hooks'; echo 'Usage:'",
+		"an unknown flag":                       "echo '{half'; exit 1",
+		"nothing to say":                        "exit 0",
+	} {
+		if out, _ := runSubagentScript(t, stub, `{}`); out != "" {
+			t.Errorf("%s: %q", name, out)
+		}
+	}
+	if out, calls := runSubagentScript(t, "echo '{}'", `{}`, "CERNE_NO_AGENT_HOOKS=1"); out != "" || calls != "" {
+		t.Errorf("turned off: output %q, calls %q", out, calls)
 	}
 }

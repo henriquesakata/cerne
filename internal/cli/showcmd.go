@@ -154,7 +154,7 @@ func newShowCmd() *cobra.Command {
 	var asJSON, consolidated, all bool
 	var rev int
 	cmd := &cobra.Command{
-		Use:   "show <cerne_id>",
+		Use:   "show <cerne_id>...",
 		Short: "Show any entity (feature, decision, reference, note, runbook, historical, pending, idea, research, work, handoff) or a lessons page by id",
 		Long: "Resolves a cerne_id by its prefix (F-/E-/T-/B-/D-/R-/N-/RB-/H-/C-/P-/I-/Q-/W-/HO-) and prints the metadata plus the entity's " +
 			"markdown body, read straight from the backend (store) — works for any entity, including " +
@@ -163,40 +163,13 @@ func newShowCmd() *cobra.Command {
 			"experience, a line per document). --doc prints one document whole (spec|plan|result), --all every one, and " +
 			"--json is machine output with every document. wiki:lessons/<component> prints the lessons page of a component. " +
 			"An id with a base name before a colon (plat:N-0136) opens that note, decision, runbook, reference or research " +
-			"of a linked base (cerne backend link), read only.",
-		Args: cobra.ExactArgs(1),
+			"of a linked base (cerne backend link), read only. Several ids, or several documents (--doc spec,plan), print in the order " +
+			"asked, each as it would alone; one that fails does not stop the others, and with --json more than one is an array.",
+		Args: cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if base, id, ok := domain.SplitQualifiedID(args[0]); ok {
-				if handled, err := runShowQualified(cmd, dir, base, id, showOpts{doc, asJSON, all, consolidated, rev}); handled {
-					return err
-				}
-			}
-			revSet := cmd.Flags().Changed("rev")
-			if kind, _ := kindForID(strings.ToUpper(strings.TrimSpace(args[0]))); revSet && kind == "feature" {
-				if all {
-					return errors.New("--rev prints one document revision: --all does not apply")
-				}
-				if consolidated || asJSON {
-					return errors.New("--rev prints a feature document revision as text: --consolidated and --json do not apply")
-				}
-				return runShowDocRevision(cmd, dir, args[0], doc, rev)
-			}
-			if kind, _ := kindForID(strings.ToUpper(strings.TrimSpace(args[0]))); revSet && kind == "handoff" {
-				if all || consolidated || asJSON || doc != "" {
-					return errors.New("--rev prints a handoff revision as text: --all, --consolidated, --json and --doc do not apply")
-				}
-				return runShowHandoffRevision(cmd, dir, args[0], rev)
-			}
-			if consolidated || rev != 0 {
-				if consolidated && rev != 0 {
-					return errors.New("--consolidated and --rev are alternatives: pick one")
-				}
-				if asJSON || doc != "" {
-					return errors.New("--consolidated and --rev print the runbook body as text: --json and --doc do not apply")
-				}
-				return runShowRunbookView(cmd, dir, args[0], consolidated, rev)
-			}
-			return runShow(cmd, dir, args[0], doc, asJSON, all)
+			return readEach(cmd, args, docList(doc), asJSON, func(id, doc string) error {
+				return showOne(cmd, dir, id, showOpts{doc, asJSON, all, consolidated, rev})
+			})
 		},
 	}
 	cmd.Flags().BoolVar(&all, "all", false, "feature only: print every document (spec, plan, result), not just the one of its stage")
@@ -207,9 +180,45 @@ func newShowCmd() *cobra.Command {
 	_ = cmd.Flags().MarkHidden("dir")
 	cmd.Flags().Bool(noReadLogFlag, false, "a read cerne runs on its own: not logged as the agent's (F-0602)")
 	_ = cmd.Flags().MarkHidden(noReadLogFlag)
-	cmd.Flags().StringVar(&doc, "doc", "", "print only this feature document, raw: "+strings.Join(featureDocNames, "|")+"|"+experienceDoc)
+	cmd.Flags().StringVar(&doc, "doc", "", "print only these feature documents, raw, comma-separated: "+strings.Join(featureDocNames, "|")+"|"+experienceDoc)
 	cmd.Flags().BoolVar(&asJSON, "json", false, "machine-readable JSON output (entity + content)")
 	return cmd
+}
+
+// showOne is show of one id and one document.
+func showOne(cmd *cobra.Command, dir, id string, o showOpts) error {
+	if base, bare, ok := domain.SplitQualifiedID(id); ok {
+		if handled, err := runShowQualified(cmd, dir, base, bare, o); handled {
+			return err
+		}
+	}
+	revSet := cmd.Flags().Changed("rev")
+	kind, _ := kindForID(strings.ToUpper(strings.TrimSpace(id)))
+	if revSet && kind == "feature" {
+		if o.all {
+			return errors.New("--rev prints one document revision: --all does not apply")
+		}
+		if o.consolidated || o.asJSON {
+			return errors.New("--rev prints a feature document revision as text: --consolidated and --json do not apply")
+		}
+		return runShowDocRevision(cmd, dir, id, o.doc, o.rev)
+	}
+	if revSet && kind == "handoff" {
+		if o.all || o.consolidated || o.asJSON || o.doc != "" {
+			return errors.New("--rev prints a handoff revision as text: --all, --consolidated, --json and --doc do not apply")
+		}
+		return runShowHandoffRevision(cmd, dir, id, o.rev)
+	}
+	if o.consolidated || o.rev != 0 {
+		if o.consolidated && o.rev != 0 {
+			return errors.New("--consolidated and --rev are alternatives: pick one")
+		}
+		if o.asJSON || o.doc != "" {
+			return errors.New("--consolidated and --rev print the runbook body as text: --json and --doc do not apply")
+		}
+		return runShowRunbookView(cmd, dir, id, o.consolidated, o.rev)
+	}
+	return runShow(cmd, dir, id, o.doc, o.asJSON, o.all)
 }
 
 // runShowDocRevision prints revision rev of a feature's spec or plan raw, byte

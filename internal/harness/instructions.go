@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/henriquesakata/cerne/internal/gitback"
 	"github.com/henriquesakata/cerne/internal/lint"
 	"github.com/henriquesakata/cerne/internal/telemetry"
 )
@@ -47,7 +48,7 @@ func instrSkipped(rel string) bool {
 var instrGitRun = func(projDir, stdin string, args ...string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), instrGitBudget)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "git", append([]string{"-C", projDir}, args...)...)
+	cmd := exec.CommandContext(ctx, "git", append([]string{"-C", projDir}, gitback.CheckoutArgs(args...)...)...)
 	if stdin != "" {
 		cmd.Stdin = strings.NewReader(stdin)
 	}

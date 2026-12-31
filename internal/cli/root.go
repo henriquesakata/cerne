@@ -149,9 +149,15 @@ func Root() *cobra.Command {
 			verbs.MarkLocal(c) // shell scaffolding: the human's terminal only
 		}
 	}
+	wrapCommands(root)
+	return root
+}
+
+// wrapCommands adds what every command of the tree does around its own run.
+func wrapCommands(root *cobra.Command) {
+	renewingDocs(root) // before guardGroups, whose RunE it leaves as it is
 	guardGroups(root)
 	markArgsErrors(root)
-	return root
 }
 
 // guardGroups makes every group (subcommands, no Run of its own) fail on an

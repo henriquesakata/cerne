@@ -15,7 +15,7 @@ import (
 // todaysBugNew is what `cerne bug new --origin agent` printed before F-0789,
 // captured then: the key off must keep it byte for byte.
 const todaysBugNew = `cerne: new component "store" — 'cerne tags' lists the ones in use
-B-0001 created (candidate) with its report as the spec. Run 'cerne pull' to materialize it locally.
+B-0001 created (candidate) with its report as the spec.
 Approve readiness: approvable — approving accepts Barra: não aplicável (correção com teste de regressão) — padrão alternativo: teste de regressão vermelho antes da correção e verde depois
 Next step:
   - complete the card now, in this same turn, before any code

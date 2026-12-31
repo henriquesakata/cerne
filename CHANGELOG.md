@@ -11,6 +11,12 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
 
 ### Changed
 
+- **Closing a card and checking an edit do less work.** `cerne feature complete` writes the
+  transition and the cost stamp in one commit and one push, and `cerne gauntlet critic` the
+  pass and its line: a refused push leaves neither. `cerne lint --staged` keeps its copy of
+  the documents between checks and brings only what changed. The hook that gives a subagent
+  its context runs in one process and asks no network; run `cerne update` to renew it.
+
 - **A note two cards called noise stops being offered on its own.** When two delivered cards
   or more answered that a note was noise since its last change, and no delivered card says it
   helped, `cerne context`, the binding points, the prompt reminder and the edit and command
@@ -29,6 +35,11 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
 
 ### Added
 
+- **Fewer calls for the same work.** `cerne show` and `cerne note show` take several ids, and
+  `--doc` several documents (`--doc spec,plan`). `cerne note feedback <id> … --skip-learnings
+  "<why>"` answers the notes and the learnings of a closing in one commit. A write renews the
+  copy under `.docs/` of what it wrote, so no `cerne pull` is needed after it; a copy with an
+  edit not sent, or whose text changed elsewhere, stays as it is and the write names it.
 - **A note can be restricted to a subject.** A new condition, `about:<word>[,<synonym>…]`,
   brings nothing by itself: the note shows only when the card (title, spec or plan, or its
   epic's title or spec), or the file, command or request at hand, has one of the words. What the

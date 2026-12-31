@@ -415,14 +415,22 @@ func runNoteTags(cmd *cobra.Command, dir string, asJSON bool) error {
 func newNoteShowCmd(dir *string) *cobra.Command {
 	var asJSON bool
 	cmd := &cobra.Command{
-		Use:   "show <id>",
+		Use:   "show <id>...",
 		Short: "Show a note (metadata + body) read straight from the backend",
 		Long: "Prints the metadata (id, state, durable, informs, reason/successor) and the note's markdown body, " +
 			"both read straight from the backend (store) — immune to a stale '.docs/' projection. --json prints the " +
-			"note's fields (forbid included) plus its body.",
-		Args: cobra.ExactArgs(1),
+			"note's fields (forbid included) plus its body. Several ids print in the order asked, each as it " +
+			"would alone; one that fails does not stop the others, and with --json more than one is an array.",
+		Args: cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runNoteShow(cmd, *dir, args[0], asJSON)
+			return readEach(cmd, args, []string{""}, asJSON, func(id, _ string) error {
+				if len(args) > 1 { // the root gate left a base's id to fail alone
+					if err := refuseBaseWrite(cmd, []string{id}); err != nil {
+						return err
+					}
+				}
+				return runNoteShow(cmd, *dir, id, asJSON)
+			})
 		},
 	}
 	cmd.Flags().BoolVar(&asJSON, "json", false, "machine-readable JSON output")
@@ -611,7 +619,7 @@ func runNoteNew(cmd *cobra.Command, dir string, args []string, informs, file, fa
 	// pull+inspect just to verify a complete operation. A bodyless note is a
 	// stub: keep the fill + push next step.
 	if strings.TrimSpace(body) != "" {
-		fmt.Fprintf(cmd.OutOrStdout(), "✓ %s created (active) with a body — already synced. Run 'cerne pull' to materialize locally.\n", n.ID)
+		fmt.Fprintf(cmd.OutOrStdout(), "✓ %s created (active) with a body — already synced.\n", n.ID)
 		untagged(n.ID)
 		return nil
 	}
@@ -644,7 +652,7 @@ func runNoteFromIdea(cmd *cobra.Command, dir string, args []string, ideaID, body
 		return err
 	}
 	notice()
-	fmt.Fprintf(cmd.OutOrStdout(), "✓ %s created (active) from %s — idea %s is now %s, already synced. Run 'cerne pull' to materialize locally.\n", n.ID, i.ID, i.ID, i.State)
+	fmt.Fprintf(cmd.OutOrStdout(), "✓ %s created (active) from %s — idea %s is now %s, already synced.\n", n.ID, i.ID, i.ID, i.State)
 	return nil
 }
 

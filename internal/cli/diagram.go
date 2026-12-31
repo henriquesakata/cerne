@@ -77,6 +77,6 @@ func runSpecDiagram(cmd *cobra.Command, dir, id, rawName string) error {
 	if err := app.SaveArtifact(ctx.repoDir, ctx.projDir, id, name, []byte(mermaid+"\n")); err != nil {
 		return err
 	}
-	fmt.Fprintf(out, "sequence diagram for %s drafted and sent (artifact %s) — run 'cerne pull' to review it.\n", id, name)
+	fmt.Fprintf(out, "sequence diagram for %s drafted and sent (artifact %s) — open %s in 'cerne ui' to review it.\n", id, name, id)
 	return nil
 }

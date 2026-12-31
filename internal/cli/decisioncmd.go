@@ -221,7 +221,7 @@ func runDecisionNew(cmd *cobra.Command, dir string, args []string, informs, file
 	// by CreateDecision (CommitAndSnapshot) — nothing to draft or push. A bodyless
 	// decision is a stub: keep the draft + push next step.
 	if strings.TrimSpace(body) != "" {
-		fmt.Fprintf(cmd.OutOrStdout(), "✓ %s created (active) with a body — already synced. Run 'cerne pull' to materialize locally.\n", d.ID)
+		fmt.Fprintf(cmd.OutOrStdout(), "✓ %s created (active) with a body — already synced.\n", d.ID)
 		return nil
 	}
 	fmt.Fprintf(cmd.OutOrStdout(), "%s created (active). Next step: fill in the ADR ('cerne decision draft %s' scaffolds it) and run 'cerne push'.\n", d.ID, d.ID)
@@ -331,7 +331,7 @@ func newDecisionRetireCmd(dir *string) *cobra.Command {
 		Use:   "retire <id>",
 		Short: "Retire a decision that no longer applies (no successor; --reason required)",
 		Long: "Moves an active decision to retired WITHOUT a successor — for a decision that stopped applying and " +
-			"has nothing to point --by at. It leaves the current state (.docs/) on the next 'cerne pull' and stays " +
+			"has nothing to point --by at. It leaves the current state (.docs/) and stays " +
 			"searchable history; the reason goes on the decision.retired event. To replace it with a newer decision, " +
 			"use 'cerne decision supersede --by'.",
 		Args: cobra.ExactArgs(1),
@@ -413,7 +413,7 @@ func runDecisionDraft(cmd *cobra.Command, dir, id string) error {
 	if err != nil {
 		return err
 	}
-	fmt.Fprintf(out, "%s's ADR drafted and pushed — run 'cerne pull' to review.\n", id)
+	fmt.Fprintf(out, "%s's ADR drafted and pushed — read it with 'cerne show %s'.\n", id, id)
 	return nil
 }
 

@@ -71,7 +71,7 @@ func runResultDraft(cmd *cobra.Command, dir, id string) error {
 	// delegation (default): print the prompt for the host agent to draft inline.
 	if llm.ResolveMode(ctx.cfg.LLM.Mode) == llm.ModeDelegation {
 		fmt.Fprint(out, prompt)
-		fmt.Fprintf(out, "\n\nWrite the result into the result, keeping the cerne_id frontmatter: %s.\n", app.EditDoc(f, "result.md"))
+		fmt.Fprintf(out, "\n\nWrite the result into the result, keeping the cerne_id frontmatter: %s.\n", pointAtCopies(ctx.projDir, f, app.EditDoc(f, "result.md")))
 		return nil
 	}
 
@@ -117,7 +117,10 @@ func reportResultDraft(w io.Writer, ctx projCtx, f store.Feature) {
 	if err != nil {
 		fmt.Fprintf(w, "warning: the .docs/ copy of the result was not updated: %v\n", err)
 	}
-	next := "run 'cerne pull' to review"
+	next := "read it with 'cerne show " + f.ID + " --doc result'"
+	if unsent {
+		next = "your .docs/ copy has an edit not sent and was left as it is: 'cerne pull' merges the draft into it"
+	}
 	if refreshed {
 		next = "review it in the .docs/ copy"
 	}

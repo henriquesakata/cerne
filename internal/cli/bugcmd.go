@@ -125,7 +125,7 @@ func bugSpecBody(lang doclang.Lang, body, context, steps, expected, level string
 // printBugCreated says what was written and what comes next.
 func printBugCreated(cmd *cobra.Command, ctx projCtx, f store.Feature, r *newRequest, specBody string, hasContext bool) {
 	out := cmd.OutOrStdout()
-	fmt.Fprintf(out, "%s created (%s) with its report as the spec. Run 'cerne pull' to materialize it locally.\n", f.ID, f.State)
+	fmt.Fprintf(out, "%s created (%s) with its report as the spec.\n", f.ID, f.State)
 	printLinked(out, r.links)
 	related := printRelated(out, ctx, f, app.ComparisonText(r.title, specBody, true), nil)
 	if f.State == domain.StateApproved {

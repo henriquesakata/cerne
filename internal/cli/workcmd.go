@@ -3,6 +3,7 @@ package cli
 import (
 	"encoding/json"
 	"fmt"
+	"io"
 	"maps"
 	"path/filepath"
 	"slices"
@@ -304,11 +305,15 @@ func runWorkList(cmd *cobra.Command, dir string, all, asJSON bool) error {
 	if err != nil {
 		return err
 	}
-	works, err := store.LoadAllWorks(ctx.repoDir)
+	return writeWorkList(cmd.OutOrStdout(), ctx.repoDir, all, asJSON)
+}
+
+// writeWorkList is 'work list' over the clone as it is: no remote is asked.
+func writeWorkList(w io.Writer, repoDir string, all, asJSON bool) error {
+	works, err := store.LoadAllWorks(repoDir)
 	if err != nil {
 		return err
 	}
-	w := cmd.OutOrStdout()
 	shown := make([]store.Work, 0, len(works))
 	for _, wk := range works {
 		if !all && wk.State != domain.WorkActive {
@@ -318,7 +323,7 @@ func runWorkList(cmd *cobra.Command, dir string, all, asJSON bool) error {
 	}
 
 	// F-0361: read-only view of the per-machine session bindings.
-	sessionsByWork := app.WorkSessions(shown, app.SessionSignals(filepath.Dir(ctx.repoDir)))
+	sessionsByWork := app.WorkSessions(shown, app.SessionSignals(filepath.Dir(repoDir)))
 
 	if asJSON {
 		enc := json.NewEncoder(w)

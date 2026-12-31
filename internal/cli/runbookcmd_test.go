@@ -32,7 +32,7 @@ func newRunbook(t *testing.T, projDir, title string, seq int) string {
 
 // TestRunbookNewWithFileBody: a runbook created with a --file body is one-shot —
 // born active with real content, already committed and pushed (no draft+push
-// round-trip). The CLI confirms it is synced and points at 'cerne pull', not the
+// round-trip). The CLI confirms it is synced and does not send to 'cerne pull' nor print the
 // stub draft+push hint. Mirrors the note/reference one-shot flow.
 func TestRunbookNewWithFileBody(t *testing.T) {
 	projDir, _, repoDir := setupProject(t)
@@ -50,8 +50,8 @@ func TestRunbookNewWithFileBody(t *testing.T) {
 	if !strings.Contains(out, "already synced") || !strings.Contains(out, "with a body") {
 		t.Fatalf("runbook new --file output must confirm a synced body:\n%s", out)
 	}
-	if !strings.Contains(out, "cerne pull") {
-		t.Fatalf("runbook new --file output must point at 'cerne pull' to materialize:\n%s", out)
+	if strings.Contains(out, "cerne pull") {
+		t.Fatalf("runbook new --file output must not send to 'cerne pull':\n%s", out)
 	}
 	if strings.Contains(out, "preencha") || strings.Contains(out, "cerne push") {
 		t.Fatalf("runbook new --file must not print the stub draft+push hint:\n%s", out)

@@ -5,6 +5,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -175,5 +176,29 @@ func TestInspectGitSetupStartsFewProcesses(t *testing.T) {
 	}
 	if n := callCount(log) - before; n > 2 {
 		t.Fatalf("a complete repository started %d git processes, want at most 2", n)
+	}
+}
+
+// B-0194: a git file watcher that never answers held cerne sync for 10 minutes.
+func TestNoCommandWaitsForTheFileWatcher(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the watcher is a shell script")
+	}
+	projDir, _, _ := setupProject(t)
+	runGit(t, projDir, "init", "-q")
+	gitCommitAll(t, projDir)
+	asked := filepath.Join(t.TempDir(), "asked")
+	hook := filepath.Join(t.TempDir(), "watcher")
+	// It answers after a second, so that a red run ends; asking it is the failure.
+	if err := os.WriteFile(hook, []byte("#!/bin/sh\necho >>'"+asked+"'\nsleep 1\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	runGit(t, projDir, "config", "core.fsmonitor", hook)
+	for _, verb := range []string{"sync", "pull", "next", "lint"} {
+		out, _ := execCerne(t, verb, "--dir", projDir)
+		if _, err := os.Stat(asked); err == nil {
+			t.Errorf("cerne %s asked git's file watcher\n%s", verb, out)
+			os.Remove(asked)
+		}
 	}
 }

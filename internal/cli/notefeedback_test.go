@@ -182,7 +182,7 @@ func TestNoteFeedbackCompletePromptSilent(t *testing.T) {
 	completeCard(t, repoDir, "E-0002", 1)
 	shownOn(t, repoDir, "s1", "E-0002", "N-0001")
 	var b strings.Builder
-	printCompleteNotes(&b, repoDir, projDir, "E-0002")
+	printCompleteQuestions(&b, repoDir, projDir, "E-0002")
 	if b.Len() != 0 {
 		t.Fatalf("an epic got the question:\n%s", b.String())
 	}

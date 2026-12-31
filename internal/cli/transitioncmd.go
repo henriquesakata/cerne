@@ -224,7 +224,8 @@ func runTransition(cmd *cobra.Command, dir string, action domain.Action, id, by,
 			}
 		}
 	}
-	transition := transitionFor(cmd, ctx, ref, file)
+	stamp := readCompleteStamp(cmd, ctx, id, action, noStamp)
+	transition := transitionFor(cmd, ctx, ref, file, stamp.writing())
 	out, err := transition(ctx.repoDir, ctx.projDir, id, action, by, reason, delivery, force)
 	if err != nil {
 		return err
@@ -262,16 +263,12 @@ func runTransition(cmd *cobra.Command, dir string, action domain.Action, id, by,
 	if action == domain.ActionComplete {
 		// The transition is the act that counts: a stamp that cannot be made
 		// warns and the exit stays 0 (F-0402 crit. 3).
-		if !noStamp {
-			o, serr := stampCost(ctx, id, out.To == domain.StateDone)
-			fmt.Fprintln(cmd.OutOrStdout(), completeStampLine(id, o, serr, out.To == domain.StateDone))
-		}
+		stamp.report(cmd.OutOrStdout(), out.To == domain.StateDone)
 		file.finish(cmd, ctx, id)
 		if ref == "" { // with --ref the delivery is not this checkout
 			printCompleteEnforces(cmd.OutOrStdout(), ctx)
 		}
-		printCompleteLearnings(cmd.OutOrStdout(), ctx.repoDir, ctx.projDir, id)
-		printCompleteNotes(cmd.OutOrStdout(), ctx.repoDir, ctx.projDir, id)
+		printCompleteQuestions(cmd.OutOrStdout(), ctx.repoDir, ctx.projDir, id)
 	}
 	if action == domain.ActionStart {
 		printStartNextStep(cmd, ctx, id)
@@ -282,7 +279,7 @@ func runTransition(cmd *cobra.Command, dir string, action domain.Action, id, by,
 	if out.EpicReadyToClose != "" {
 		epic := out.EpicReadyToClose
 		ef, _ := store.LoadFeature(ctx.repoDir, epic)
-		fmt.Fprintf(cmd.OutOrStdout(), "↳ epic %s ready to close: fill in its result: run 'cerne pull', %s\n", epic, app.EditAndClose(epic, app.DocRef(ctx.projDir, ef, "result.md")))
+		fmt.Fprintf(cmd.OutOrStdout(), "↳ epic %s ready to close: fill in its result: %s\n", epic, pointAtCopies(ctx.projDir, ef, app.EditAndClose(epic, app.DocRef(ctx.projDir, ef, "result.md"))))
 	}
 	if out.EpicNotReady != "" { // every child concluded, criteria still open (B-0144)
 		fmt.Fprintf(cmd.OutOrStdout(), "↳ epic %s is not ready to close: every child is concluded, but %d of its criteria are still open — 'cerne epic coverage %s' lists them; cite the child that proves each, or register the children still missing\n", out.EpicNotReady, out.EpicOpenCriteria, out.EpicNotReady)
@@ -315,7 +312,7 @@ func printApproveNextStep(w io.Writer, ctx projCtx, id string, out app.Transitio
 		fmt.Fprintf(w, "Next step: 'cerne feature start %s'. No plan is required; 'cerne plan draft %s' writes one if you want it.\n", id, id)
 	default:
 		f, _ := store.LoadFeature(ctx.repoDir, id)
-		fmt.Fprintf(w, "Next step: fill in the plan ('cerne plan draft %s' scaffolds it): %s, before 'cerne feature start'.\n", id, app.EditDoc(f, "plan.md"))
+		fmt.Fprintf(w, "Next step: fill in the plan ('cerne plan draft %s' scaffolds it): %s, before 'cerne feature start'.\n", id, pointAtCopies(ctx.projDir, f, app.EditDoc(f, "plan.md")))
 	}
 }
 
@@ -340,7 +337,7 @@ func printStartNextStep(cmd *cobra.Command, ctx projCtx, id string) {
 	fmt.Fprintln(w, "  - mark each proving test with a comment `"+id+" crit. N` (a bug: `"+id+"`), or end an untested criterion with \"(manual verification)\" — complete refuses unmarked criteria")
 	fmt.Fprintln(w, "  - keep progress real-time: gather evidence in result.md, cerne sync at each milestone")
 	f, _ := store.LoadFeature(ctx.repoDir, id)
-	fmt.Fprintf(w, "  - when done: fill in the result ('cerne result draft %s' scaffolds it): %s\n", id, app.EditDoc(f, "result.md"))
+	fmt.Fprintf(w, "  - when done: fill in the result ('cerne result draft %s' scaffolds it): %s\n", id, pointAtCopies(ctx.projDir, f, app.EditDoc(f, "result.md")))
 	printTaskIndex(w, ctx.projDir, ctx.repoDir, id, "", true) // E-0005 criterion 9: the session binds here
 }
 
@@ -631,6 +628,10 @@ func printCheckNext(w io.Writer, ctx projCtx, id string) {
 		return
 	}
 	if f, err := store.LoadFeature(ctx.repoDir, id); err == nil {
+		if nothingToApprove(ctx.repoDir, f) { // born approved, listed for its card (B-0192)
+			fmt.Fprintf(w, "Next: cerne feature start %s\n", id)
+			return
+		}
 		if way := app.ClosedParentWay(ctx.repoDir, f); way != "" {
 			fmt.Fprintf(w, "Next: %s.\n", way)
 			return
@@ -652,6 +653,12 @@ func printCheckNext(w io.Writer, ctx projCtx, id string) {
 	}
 }
 
+// nothingToApprove reports an approved card whose recorded approval stands.
+func nothingToApprove(repoDir string, f store.Feature) bool {
+	stale, _, _ := lint.SpecChangedAfterApproval(repoDir, f)
+	return f.State == domain.StateApproved && !stale && !app.ApprovalBaselineMissing(repoDir, f)
+}
+
 // printApproveReadiness ends a spec write with the candidate's approve
 // readiness in one line (F-0308 crit. 5): approvable with the bar it would
 // accept, or the impediment codes and the check that details them. Past
@@ -661,7 +668,9 @@ func printCheckNext(w io.Writer, ctx projCtx, id string) {
 // write, so it stays silent too. It returns the impediments it read, for the
 // next-step block that follows a card's birth (F-0426).
 func printApproveReadiness(w io.Writer, repoDir, projDir, id string) []app.ApproveImpediment {
-	if f, err := store.LoadFeature(repoDir, id); err == nil && app.ApprovalBaselineMissing(repoDir, f) {
+	// An approved card whose approval stands has nothing to say about approving,
+	// and one with no baseline is not staled by a write, so it stays silent too.
+	if f, err := store.LoadFeature(repoDir, id); err == nil && (app.ApprovalBaselineMissing(repoDir, f) || nothingToApprove(repoDir, f)) {
 		return nil
 	}
 	imps, err := app.ApproveReadiness(repoDir, projDir, id)
@@ -718,7 +727,12 @@ func printNewCardNextStep(w io.Writer, ctx projCtx, f store.Feature, seeded bool
 	fmt.Fprintln(w, "Next step:")
 	fmt.Fprintln(w, "  - complete the card now, in this same turn, before any code")
 	if seeded {
-		fmt.Fprintf(w, "  - write the real spec: cerne pull, fill .docs/current/features/%s-*/spec.md, cerne push\n", f.ID)
+		renewNow()
+		get := ""
+		if app.PullFirst(ctx.projDir, app.DocRef(ctx.projDir, f, "spec.md")) != "" {
+			get = "cerne pull, "
+		}
+		fmt.Fprintf(w, "  - write the real spec: %sfill .docs/current/features/%s-*/spec.md, cerne push\n", get, f.ID)
 	}
 	if len(f.Facets) == 0 || len(f.Components) == 0 {
 		fmt.Fprintf(w, "  - tag it: cerne feature retag %s --facet <f> --component <c>\n", f.ID)

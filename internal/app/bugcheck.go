@@ -168,7 +168,7 @@ func verifyOnce(repoDir, projDir, id string, c BugCheck) (BugCheckResult, error)
 // written ahead of it, in its mutation.
 func approveByCheck(repoDir, projDir, id string, c BugCheck) (BugCheckResult, error) {
 	res := BugCheckResult{Approved: true}
-	_, err := transitionFeature(nil, repoDir, projDir, id, domain.ActionApprove, "", "", nil, false, nil, srcCheck, nil, "", nil,
+	_, err := transitionFeature(nil, repoDir, projDir, id, domain.ActionApprove, "", "", nil, false, nil, srcCheck, nil, "", nil, nil,
 		func(f store.Feature) error {
 			held, err := gateBugCheck(repoDir, projDir, f, c)
 			if err != nil {

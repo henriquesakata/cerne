@@ -359,7 +359,7 @@ func fillIndex(db, repo, oldGen, oldHead string) error {
 			if err != nil {
 				return err
 			}
-			if gitback.WithLock(gitback.LockPath(repo), func() error { return updateIndex(repo, db, oldHead, head) }) == nil {
+			if gitback.WithLock(gitback.LockPath(repo), func() error { _, err := updateIndex(repo, db, oldHead, head); return err }) == nil {
 				return nil
 			}
 		}

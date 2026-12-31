@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/henriquesakata/cerne/internal/gitback"
 	"github.com/henriquesakata/cerne/internal/telemetry"
 )
 
@@ -24,7 +25,7 @@ type gitSetup struct {
 // gitSetupGit runs git in dir; ok is false when git could not answer at all.
 func gitSetupGit(dir string, args ...string) (out string, exit int, ok bool) {
 	defer telemetry.Git()()
-	c := exec.Command("git", args...)
+	c := exec.Command("git", gitback.CheckoutArgs(args...)...)
 	c.Dir = dir
 	c.Env = append(os.Environ(), "LC_ALL=C")
 	b, err := c.Output()

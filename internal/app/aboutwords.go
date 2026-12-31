@@ -73,38 +73,6 @@ func checkNewSubject(repoDir string, before, after []string) error {
 	return checkCommonSubject(repoDir, gained)
 }
 
-// RecordNoteFeedbackAbout is RecordNoteFeedback that also puts the subject
-// words of about on notes it calls noise, in the same commit (F-0816). The
-// notes it changed come back. The change carries the instant of the answer, so
-// that noise does not count to reject the note.
-func RecordNoteFeedbackAbout(repoDir, projDir, cacheDir, id string, helped, noise []string, about map[string][]string, now time.Time) (nHelped, nNoise int, changed []string, err error) {
-	id = domain.CanonicalID(id)
-	helped, noise = canonicalNotes(helped), canonicalNotes(noise)
-	err = MutateAndSnapshot(repoDir, projDir, func() (string, error) {
-		changed = nil
-		cited, citeErr := citedContexts(repoDir, cacheDir, id, helped, noise)
-		notes, aboutErr := subjectChanges(repoDir, id, noise, about)
-		if err := errors.Join(citeErr, aboutErr); err != nil {
-			return "", err
-		}
-		ev, err := feedbackEvent(id, helped, noise, cited, EventActor(), now)
-		if err != nil {
-			return "", err
-		}
-		if err := store.AppendEvent(repoDir, ev); err != nil {
-			return "", err
-		}
-		for _, n := range notes {
-			if err := saveNoteWhen(repoDir, n, ev.At, ""); err != nil {
-				return "", err
-			}
-			changed = append(changed, n.ID)
-		}
-		return "cerne: note feedback on " + id, nil
-	})
-	return len(helped), len(noise), changed, err
-}
-
 // saveNoteWhen writes the new conditions of n at the instant at, with the
 // person's words for them when there are.
 func saveNoteWhen(repoDir string, n store.Note, at time.Time, onBehalf string) error {

@@ -837,7 +837,7 @@ func runRoomMinutesRegister(cmd *cobra.Command, dir string, port int, roomID, in
 	}
 
 	out := cmd.OutOrStdout()
-	fmt.Fprintf(out, "%s registered as %s. Run 'cerne pull' to materialize it locally.\n", roomID, n.ID)
+	fmt.Fprintf(out, "%s registered as %s.\n", roomID, n.ID)
 	fmt.Fprintf(out, "features/decisions derived from this meeting should cite [[%s]] in their spec's Origem line — the graph then links room → minutes → derived entities.\n", n.ID)
 	return nil
 }

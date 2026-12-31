@@ -297,7 +297,7 @@ func remintLocked(op *telemetry.Op, repoDir, base, msg string, callerChanges []F
 				return err
 			}
 			msg = m
-			extra, err := captureChanges(repoDir)
+			extra, err := mutationChanges(repoDir, ranOn, callerChanges)
 			if err != nil {
 				return err
 			}

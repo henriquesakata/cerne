@@ -199,13 +199,21 @@ func skipLearnings(cmd *cobra.Command, dir string, skip, coveredBy []string, rea
 
 // printCompleteLearnings is the read-only prompt after a complete (F-0401):
 // silent without items, and silent on any failure — it never decides the exit.
-func printCompleteLearnings(w io.Writer, repoDir, projDir, id string) {
+// It reports whether it asked; withNotes says the notes question follows, whose
+// command takes the "nothing durable" answer too.
+func printCompleteLearnings(w io.Writer, repoDir, projDir, id string, withNotes bool) bool {
 	rep, err := app.Learnings(repoDir, app.LearningsOpts{Feature: id, All: true})
 	if err != nil || len(rep.Features) == 0 {
-		return
+		return false
 	}
 	f := rep.Features[0]
 	fmt.Fprintf(w, "Learnings in the result of %s:\n", id)
 	printLearningItems(w, f.Items, learningsPromptItems)
-	fmt.Fprintln(w, learningsTail(projDir, id))
+	tail := learningsTail(projDir, id)
+	if withNotes {
+		tail = strings.Replace(tail, "nothing durable: cerne feature learnings --skip "+id+"\n",
+			"nothing durable: say so in the answer about the notes below (--skip-learnings), or, with no note to name there, run "+app.SkipCommand(id)+"\n", 1)
+	}
+	fmt.Fprintln(w, tail)
+	return true
 }

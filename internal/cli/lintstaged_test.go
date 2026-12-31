@@ -485,6 +485,9 @@ func TestLintStagedUnrelatedEditFixesNothing(t *testing.T) {
 	if n != 0 || strings.Contains(text, "fixed by your edits") {
 		t.Fatalf("unrelated edit must fix nothing, fixed_count=%d:\n%s", n, text)
 	}
+	// F-0805: the control drops events/ from a tree of links, which is what a
+	// check makes while another holds the kept copy.
+	defer holdKeptTree(t, mustCtxRepoDir(t, projDir))()
 	skipEventsCopy(t)
 	if n, out := fixed(); n == 0 {
 		t.Fatalf("control: without events/ the clone's result findings should look fixed:\n%s", out)
@@ -570,6 +573,8 @@ func TestLintStagedTreeLinksUneditedFiles(t *testing.T) {
 	b, _ := os.ReadFile(specPath)
 	mustWrite(t, specPath, string(b)+"\nmais uma linha\n")
 	repoDir := mustCtxRepoDir(t, projDir)
+	// F-0805: the links are what a check makes while another holds the kept copy.
+	defer holdKeptTree(t, repoDir)()
 
 	root, edits, cleanup, err := stagedLintRoot(repoDir, projDir, false)
 	if err != nil {

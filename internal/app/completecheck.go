@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/henriquesakata/cerne/internal/domain"
+	"github.com/henriquesakata/cerne/internal/gitback"
 	"github.com/henriquesakata/cerne/internal/lint"
 	"github.com/henriquesakata/cerne/internal/project"
 	"github.com/henriquesakata/cerne/internal/store"
@@ -64,6 +65,11 @@ func refusal(f store.Feature, fromFile bool, problems []error) error {
 	}
 	err := joinProblems(problems)
 	return &reworded{err, err.Error() + "\n" + fileNothingWritten}
+}
+
+// pointed is err with the files it names to edit as they are in projDir.
+func pointed(projDir string, f store.Feature, err error) error {
+	return &reworded{err, PointAtCopies(projDir, f, err.Error())}
 }
 
 // completeProblems runs every check of a complete (F-0770): the result
@@ -184,7 +190,10 @@ func checkStartDocs(repoDir, projDir string, f store.Feature, action domain.Acti
 		return false, err
 	}
 	waivedByKey = action == domain.ActionStart && !docs.HasPlan && docs.PlanWaived && !lint.LightCard(repoDir, f.ID)
-	return waivedByKey, checkActionDocs(f, action, docs)
+	if err := checkActionDocs(f, action, docs); err != nil {
+		return waivedByKey, pointed(projDir, f, err)
+	}
+	return waivedByKey, nil
 }
 
 // markSkipped adds to a transition's event what the card crossed without, so it
@@ -221,7 +230,7 @@ func checkCompletion(repoDir, projDir string, f store.Feature, ref string, file 
 		return err
 	}
 	if err := refusal(f, file != nil, problems); err != nil {
-		return err
+		return pointed(projDir, f, err)
 	}
 	if wrote { // the event is of the author's text, before cerne's line
 		if err := file.by.recordDocEdited(repoDir, f.ID, "result", f.State, extra); err != nil {
@@ -283,19 +292,42 @@ func (r *ResultFile) write(repoDir string, f store.Feature) (wrote bool, extra m
 	return true, extra, os.WriteFile(path, []byte(text), 0o644)
 }
 
-// CompleteFeatureWithFile is the complete of TransitionFeatureAt with the
-// result brought as a file: stored, checked and completed in one commit, or
-// nothing written.
-func CompleteFeatureWithFile(repoDir, projDir, id string, d *Delivery, force bool, ref string, file *ResultFile) (TransitionOutcome, error) {
-	file.by = docAuthor(projDir) // the transcript read stays outside the lock
+// CompleteFeature is the complete of TransitionFeatureAt with what its commit
+// carries beside the transition: the result brought as a file, stored and
+// checked (nothing written when refused), and the cost stamp. Both may be nil.
+func CompleteFeature(repoDir, projDir, id string, d *Delivery, force bool, ref string, file *ResultFile, stamp *CostStamp) (TransitionOutcome, error) {
+	if file != nil {
+		file.by = docAuthor(projDir) // the transcript read stays outside the lock
+	}
 	op := telemetry.StartOp("backend")
-	out, err := transitionFeature(op, repoDir, projDir, id, domain.ActionComplete, "", "", d, force, nil, srcCLI, nil, ref, file)
+	complete := func(stamp *CostStamp) (TransitionOutcome, error) {
+		return transitionFeature(op, repoDir, projDir, id, domain.ActionComplete, "", "", d, force, nil, srcCLI, nil, ref, file, stamp)
+	}
+	out, err := complete(stamp)
+	// The stamp makes a plain complete write the result: when another machine
+	// wrote it too, redo on its version, and without the stamp if it moved again
+	// (F-0805). A file has its own version rules, so its conflict stands.
+	if stamp != nil && file == nil && onlyResultConflict(err, id) {
+		if gitback.SafePullNow(repoDir) == nil {
+			out, err = complete(stamp)
+		}
+		if moved := err; onlyResultConflict(err, id) {
+			out, err = complete(nil)
+			stamp.Changed, stamp.Err = false, moved
+		}
+	}
 	status := "ok"
 	if err != nil {
 		status = "error"
 	}
 	op.End(status)
 	return out, err
+}
+
+// onlyResultConflict tells that err is a conflict on the result of id alone.
+func onlyResultConflict(err error, id string) bool {
+	var c *ConflictError
+	return errors.As(err, &c) && len(c.Conflicts) == 1 && c.Conflicts[0].Path == "content/features/"+id+"/result.md"
 }
 
 // reminderWords takes out of a document check of f the instructions that close

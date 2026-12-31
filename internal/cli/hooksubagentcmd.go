@@ -3,11 +3,14 @@ package cli
 import (
 	"bytes"
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"strings"
 
 	"github.com/spf13/cobra"
 
 	"github.com/henriquesakata/cerne/internal/app"
+	"github.com/henriquesakata/cerne/internal/gitback"
 	"github.com/henriquesakata/cerne/internal/hooks"
 	"github.com/henriquesakata/cerne/internal/project"
 )
@@ -26,24 +29,29 @@ func newHookSubagentContextCmd() *cobra.Command {
 		Hidden: true,
 		Args:   cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if format == "copilot" || format == "codex" {
+			if format == "claude" || format == "copilot" || format == "codex" {
 				runHookSubagentContext(cmd, format)
 			}
 			return nil
 		},
 	}
-	cmd.Flags().StringVar(&format, "format", "copilot", "context envelope: copilot|codex")
+	cmd.Flags().StringVar(&format, "format", "copilot", "context envelope: claude|copilot|codex")
 	return cmd
 }
 
-// runHookSubagentContext is what assets/cerne-subagent-context.sh does for
-// Claude Code, in one process: the rules, the active work and the session's
-// task (F-0661).
-// Fail-open: any failure, or a directory that is no project, is silence.
+// runHookSubagentContext is the whole subagent start in one process that asks
+// no remote (F-0805): the rules, the active work and the session's task
+// (F-0661), from the clone as it is. A clone due a refresh gets it from a
+// detached process.
+// Fail-open: any failure, a directory that is no project, or no clone of its
+// backend is silence.
 func runHookSubagentContext(cmd *cobra.Command, format string) {
-	in, err := decodeHookInput(cmd.InOrStdin())
-	if err != nil {
-		return
+	in, decodeErr := decodeHookInput(cmd.InOrStdin())
+	if decodeErr != nil {
+		if format != "claude" {
+			return
+		}
+		in = hookInput{} // Claude's hook hands the rules and the list over all the same
 	}
 	copilot := format == "copilot"
 	if copilot && copilotPluginYields(in.CWD) { // F-0626
@@ -56,23 +64,15 @@ func runHookSubagentContext(cmd *cobra.Command, format string) {
 	if copilot && layerGateAt(in.CWD, in, "copilot") { // marks the layer live (F-0625)
 		return
 	}
-	rules := hooks.SubagentRulesCodex() // a block with no work list: a subagent learns its own session's task only (F-0661, N-0228)
-	if copilot {
-		var list bytes.Buffer
-		sub := &cobra.Command{}
-		sub.SetOut(&list)
-		if runWorkList(sub, projDir, false, false) != nil {
-			return
-		}
-		rules = hooks.SubagentRules() + "\n" + strings.TrimSuffix(list.String(), "\n")
+	repoDir, ok := localClone(cfg, projDir)
+	if !ok {
+		return
 	}
-	var start bytes.Buffer
-	writeHookChannel(&start, in, "subagent", format)
-	ctx := rules
-	if c := strings.TrimSuffix(start.String(), "\n"); c != "" {
-		ctx += "\n\n" + c
+	ctx := subagentBlock(in, repoDir, format, decodeErr == nil)
+	if ctx == "" {
+		return
 	}
-	if judging(cfg.ProjectID, in.SessionID, in.AgentID) { // B-0176
+	if decodeErr == nil && judging(cfg.ProjectID, in.SessionID, in.AgentID) { // B-0176
 		ctx = withoutWorkList(ctx)
 	}
 	var env any = subagentContext{AdditionalContext: ctx}
@@ -81,7 +81,45 @@ func runHookSubagentContext(cmd *cobra.Command, format string) {
 		c.HookSpecificOutput.HookEventName, c.HookSpecificOutput.AdditionalContext = "SubagentStart", ctx
 		env = c
 	}
-	if json.NewEncoder(cmd.OutOrStdout()).Encode(env) == nil {
+	if json.NewEncoder(cmd.OutOrStdout()).Encode(env) == nil && decodeErr == nil {
 		recordHook(in.CWD, in, format, app.HookRecord{Hook: app.HookSubagent, Event: "SubagentStart", Bytes: len(ctx)})
 	}
+	if gitback.RefreshDue(repoDir) {
+		fireSessionRefresh(cfg.ProjectID, projDir) // last: it may reset what was read
+	}
+}
+
+// localClone is the project's clone, when there is one and it is of its
+// backend; nothing is cloned for a hook.
+func localClone(cfg project.Config, projDir string) (repoDir string, ok bool) {
+	cacheDir, err := project.CacheDir(cfg.ProjectID)
+	if err != nil {
+		return "", false
+	}
+	repoDir = filepath.Join(cacheDir, "repo")
+	if _, err := os.Stat(filepath.Join(repoDir, ".git")); err != nil {
+		return "", false
+	}
+	return repoDir, cloneIsOurs(cfg, projDir)
+}
+
+// subagentBlock is the text before the judge's cut; "" when the list cannot be
+// read.
+func subagentBlock(in hookInput, repoDir, format string, payload bool) string {
+	rules := hooks.SubagentRulesCodex() // no work list: a subagent learns its own session's task only (F-0661, N-0228)
+	if format != "codex" {
+		var list bytes.Buffer
+		if writeWorkList(&list, repoDir, false, false) != nil {
+			return ""
+		}
+		rules = hooks.SubagentRules() + "\n" + strings.TrimRight(list.String(), "\n")
+	}
+	var start bytes.Buffer
+	if payload {
+		writeHookChannel(&start, in, "subagent", format)
+	}
+	if c := strings.TrimRight(start.String(), "\n"); c != "" {
+		rules += "\n\n" + c
+	}
+	return rules
 }

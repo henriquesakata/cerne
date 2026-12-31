@@ -30,6 +30,11 @@ const (
 	queuedLog      = "worklog"
 	queuedFeedback = "feedback"
 	queuedSkip     = "skip"
+	// Both answers of a card (F-0805), a kind of its own: a cerne that does not
+	// know it sets the request aside whole, where a new field would be dropped
+	// and half of it written. It uses no field older ones lack, so their rewrite
+	// of the file keeps it all.
+	queuedFeedbackSkip = "feedback+skip"
 )
 
 // queuedArgs is what the caller asked for; two requests of a session with equal
@@ -256,20 +261,31 @@ func overlap(a, b []string) bool {
 }
 
 // skipWaits refuses a skip of a card another request already skips: applied, it
-// would only be set aside as done, a warning nobody needs.
+// would only be set aside as done, a warning nobody needs. A combined answer is
+// refused whole, so it says how not to lose the feedback (F-0805).
 func skipWaits(all []queued, r queued) error {
-	if r.Kind != queuedSkip {
-		return nil
-	}
 	for _, q := range all {
-		if q.Kind != queuedSkip || q.Aside != "" {
+		if q.Aside != "" {
 			continue
 		}
-		for _, id := range r.IDs {
-			if slices.Contains(q.IDs, id) {
-				return fmt.Errorf("%w: %s (%s, 'cerne queue' shows it)", ErrSkipQueued, id, q.Code)
+		for _, id := range r.skippedIDs() {
+			if !slices.Contains(q.skippedIDs(), id) {
+				continue
 			}
+			err := fmt.Errorf("%w: %s (%s, 'cerne queue' shows it)", ErrSkipQueued, id, q.Code)
+			if r.Kind == queuedFeedbackSkip {
+				err = noneStored(sendAlone(err))
+			}
+			return err
 		}
+	}
+	return nil
+}
+
+// skippedIDs is the cards whose learnings r triages.
+func (r queued) skippedIDs() []string {
+	if s := r.says(); slices.Contains(s.writes, "triage") {
+		return s.targets
 	}
 	return nil
 }
@@ -307,6 +323,16 @@ func feedbackArgs(id string, helped, noise []string) queuedArgs {
 	return queuedArgs{Kind: queuedFeedback, Card: domain.CanonicalID(id), Helped: canonicalNotes(helped), Noise: canonicalNotes(noise)}
 }
 
+// answerArgs is feedbackArgs, of the combined kind when the answer also skips
+// the card's learnings.
+func answerArgs(id string, helped, noise []string, skip string) queuedArgs {
+	args := feedbackArgs(id, helped, noise)
+	if skip != "" {
+		args.Kind, args.Reason = queuedFeedbackSkip, skip
+	}
+	return args
+}
+
 func skipArgs(ids []string, reason string, coveredBy []string) queuedArgs {
 	return queuedArgs{Kind: queuedSkip, IDs: canonicalIDs(ids), CoveredBy: canonicalIDs(coveredBy), Reason: reason}
 }
@@ -322,8 +348,8 @@ func WaitingWorkLog(repoDir, work, actor, text string) string {
 	return repeated(repoDir, args)
 }
 
-func WaitingNoteFeedback(repoDir, id string, helped, noise []string) string {
-	return repeated(repoDir, feedbackArgs(id, helped, noise))
+func WaitingNoteFeedback(repoDir, id string, helped, noise []string, skip string) string {
+	return repeated(repoDir, answerArgs(id, helped, noise, skip))
 }
 
 func WaitingLearningsSkip(repoDir string, ids []string, reason string, coveredBy []string) string {
@@ -347,13 +373,13 @@ func EnqueueWorkLog(repoDir, projDir, work, actor, text string, now time.Time) (
 }
 
 // EnqueueNoteFeedback queues a card's answer about its notes, with the contexts
-// this machine's delivery log shows each in.
-func EnqueueNoteFeedback(repoDir, projDir, cacheDir, id string, helped, noise []string, now time.Time) (string, error) {
-	args := feedbackArgs(id, helped, noise)
+// this machine's delivery log shows each in, and with skip its triage too.
+func EnqueueNoteFeedback(repoDir, projDir, cacheDir, id string, helped, noise []string, skip string, now time.Time) (string, error) {
+	args := answerArgs(id, helped, noise, skip)
 	if same := repeated(repoDir, args); same != "" {
 		return same, nil
 	}
-	contexts, err := citedContexts(repoDir, cacheDir, args.Card, args.Helped, args.Noise)
+	contexts, err := checkAnswers(repoDir, cacheDir, args.Card, args.Helped, args.Noise, skip)
 	if err != nil {
 		return "", refused(err)
 	}

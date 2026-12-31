@@ -23,12 +23,13 @@ type QueuedRequest struct {
 	// failed from outside did.
 	Tries     int    `json:"tries,omitempty"`
 	LastError string `json:"last_error,omitempty"`
-	// Kind (worklog, feedback, skip) and Targets, the ids it writes on, let a
+	// Kind (worklog, feedback, skip, feedback+skip) and Targets, the ids it writes on, let a
 	// screen say What in the reader's language.
 	Kind    string   `json:"kind,omitempty"`
 	Targets []string `json:"targets,omitempty"`
 	Helped  []string `json:"helped,omitempty"`
 	Noise   []string `json:"noise,omitempty"`
+	Reason  string   `json:"reason,omitempty"` // why a combined answer skips the learnings
 }
 
 // QueuedRequests lists the queue of the clone at repoDir, in the order of arrival.
@@ -38,7 +39,7 @@ func QueuedRequests(repoDir string) ([]QueuedRequest, error) {
 	for _, r := range all {
 		s := r.says()
 		out = append(out, QueuedRequest{Code: r.Code, What: s.what, Text: s.text, At: r.At, Aside: r.Aside,
-			Kind: r.Kind, Targets: s.targets, Helped: r.Helped, Noise: r.Noise, Tries: r.Tries, LastError: r.LastError})
+			Kind: r.Kind, Targets: s.targets, Helped: r.Helped, Noise: r.Noise, Tries: r.Tries, LastError: r.LastError, Reason: s.reason})
 	}
 	return out, err
 }
@@ -89,10 +90,7 @@ func QueuedLogText(repoDir, work string) string {
 func triageWithQueue(repoDir string, events []domain.Event) (done, skipped map[string]time.Time) {
 	done, skipped = triageEvents(events)
 	for _, r := range waitingRequests(repoDir) {
-		if r.Kind != queuedSkip {
-			continue
-		}
-		for _, id := range r.IDs {
+		for _, id := range r.skippedIDs() {
 			if r.At.After(skipped[id]) {
 				skipped[id] = r.At
 			}

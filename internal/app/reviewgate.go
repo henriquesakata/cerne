@@ -340,7 +340,7 @@ func retryConflict(write func() error) error {
 // its mutation; errReviewHeld leaves nothing written. before may change the
 // copy of the card the conditions read.
 func approveByReview(repoDir, projDir, id string, before func(*store.Feature) error) (TransitionOutcome, error) {
-	return transitionFeature(nil, repoDir, projDir, id, domain.ActionApprove, "", "", nil, false, nil, srcReview, nil, "", nil,
+	return transitionFeature(nil, repoDir, projDir, id, domain.ActionApprove, "", "", nil, false, nil, srcReview, nil, "", nil, nil,
 		func(f store.Feature) error {
 			if !reviewKind(f.ID) || !awaitsApproval(repoDir, f) {
 				return errReviewHeld
@@ -523,7 +523,7 @@ func reviewStep(repoDir, projDir string, f store.Feature, s Step) (Step, bool, e
 	case r.Approve && r.Request:
 		s.Step = "one round on this text asked for changes and another approved it: " + person
 	case r.Request:
-		s.Actor, s.Step = ActorAgent, "the critic asked for changes on this text: fix the spec ("+EditDoc(f, "spec.md")+") and run the critic again (cerne guide \"spec review\")"+cannotReview(f.ID)
+		s.Actor, s.Step = ActorAgent, "the critic asked for changes on this text: fix the spec ("+PointAtCopies(projDir, f, EditDoc(f, "spec.md"))+") and run the critic again (cerne guide \"spec review\")"+cannotReview(f.ID)
 	case !r.Latest:
 		s.Actor, s.Step = ActorAgent, noRound(f.ID)+cannotReview(f.ID)
 	default:

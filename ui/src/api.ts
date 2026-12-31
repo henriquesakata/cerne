@@ -182,11 +182,13 @@ export type StateResponse = {
 
 export type QueuedWrite = {
   code: string
-  kind?: 'worklog' | 'feedback' | 'skip'
+  kind?: 'worklog' | 'feedback' | 'skip' | 'feedback+skip'
   targets?: string[]
   text?: string
   helped?: string[]
   noise?: string[]
+  // why a combined answer (feedback+skip) skips the learnings
+  reason?: string
   set_aside?: string
 }
 

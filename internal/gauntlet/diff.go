@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/henriquesakata/cerne/internal/domain"
+	"github.com/henriquesakata/cerne/internal/gitback"
 	"github.com/henriquesakata/cerne/internal/telemetry"
 )
 
@@ -33,7 +34,7 @@ var defaultExcludes = []string{"ui/dist", "docs.lock"}
 
 func runGit(dir string, args ...string) (string, error) {
 	defer telemetry.Git()()
-	cmd := exec.Command("git", args...)
+	cmd := exec.Command("git", gitback.CheckoutArgs(args...)...)
 	cmd.Dir = dir
 	out, err := cmd.Output()
 	if err != nil {
