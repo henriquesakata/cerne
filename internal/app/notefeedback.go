@@ -158,49 +158,28 @@ func RecordNoteFeedback(repoDir, projDir, cacheDir, id string, helped, noise []s
 	id = domain.CanonicalID(id)
 	helped, noise = canonicalNotes(helped), canonicalNotes(noise)
 	err = MutateAndSnapshot(repoDir, projDir, func() (string, error) {
-		cited, write, err := checkAnswers(repoDir, cacheDir, id, helped, noise, skip)
+		cited, err := checkAnswers(repoDir, cacheDir, id, helped, noise, skip)
 		if err != nil {
 			return "", err
 		}
-		a := cardAnswer{id: id, helped: helped, noise: noise, skip: write, contexts: cited, actor: EventActor(), at: now}
+		a := cardAnswer{id: id, helped: helped, noise: noise, skip: skip, contexts: cited, actor: EventActor(), at: now}
 		return a.message(), a.record(func(ev domain.Event) error { return store.AppendEvent(repoDir, ev) })
 	})
 	return len(helped), len(noise), err
 }
 
 // checkAnswers is every refusal of the two answers about card id; it returns the
-// contexts each cited note was shown in, and the skip still to write.
-func checkAnswers(repoDir, cacheDir, id string, helped, noise []string, skip string) (map[string][]string, string, error) {
+// contexts each cited note was shown in.
+func checkAnswers(repoDir, cacheDir, id string, helped, noise []string, skip string) (map[string][]string, error) {
 	cited, err := citedContexts(repoDir, cacheDir, id, helped, noise)
-	write, skipErr := skipToWrite(repoDir, id, skip)
-	return cited, write, errors.Join(err, skipErr)
-}
-
-// combinedKey marks the triage a combined answer wrote.
-const combinedKey = "with"
-
-// skipToWrite is what a combined answer of card id still has to write of its
-// skip: "" when a combined answer already triaged the card with that reason, so
-// that saying it again after a later feedback writes only the feedback.
-func skipToWrite(repoDir, id, skip string) (string, error) {
-	if skip == "" {
-		return "", nil
+	if skip != "" {
+		skipped := checkSkips(repoDir, []string{id}, nil)
+		if errors.Is(skipped, ErrAlreadyTriaged) {
+			skipped = sendAlone(skipped)
+		}
+		err = errors.Join(err, skipped)
 	}
-	events, err := store.ReadEvents(repoDir)
-	if err != nil {
-		return "", err
-	}
-	done, skipped := triageEvents(events)
-	if skippedSince(skipped, done, id) && slices.ContainsFunc(events, func(ev domain.Event) bool {
-		return ev.EntityID == id && ev.At.Equal(skipped[id]) && ev.Payload[combinedKey] != "" && ev.Payload["reason"] == skip
-	}) {
-		return "", nil
-	}
-	err = checkSkips(repoDir, []string{id}, nil)
-	if errors.Is(err, ErrAlreadyTriaged) {
-		err = sendAlone(err)
-	}
-	return skip, err
+	return cited, err
 }
 
 // sendAlone is a combined answer's refusal for a skip that is already there.
@@ -223,9 +202,7 @@ func (a cardAnswer) record(appendEvent func(domain.Event) error) error {
 	}
 	events := []domain.Event{ev}
 	if a.skip != "" {
-		triage := skipEvents([]string{a.id}, nil, a.skip, a.actor, a.at)[0]
-		triage.Payload[combinedKey] = "feedback"
-		events = append(events, triage)
+		events = append(events, skipEvents([]string{a.id}, nil, a.skip, a.actor, a.at)...)
 	}
 	for _, ev := range events {
 		if err := appendEvent(ev); err != nil {
