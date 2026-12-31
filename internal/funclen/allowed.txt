@@ -64,7 +64,7 @@ internal/app/mirror.go - syncMirror 117
 internal/app/movebackend.go - MoveBackend 100
 internal/app/nextstep.go - NextStep 119
 internal/app/note.go - createNoteLocked 77
-internal/app/note.go - writeSuccessor 119
+internal/app/note.go - writeSuccessor 116
 internal/app/noteharvest.go - ListHarvest 89
 internal/app/noteharvest.go - parseMemoryItem 63
 internal/app/noteshistory.go - notesHistory 68
