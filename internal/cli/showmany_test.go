@@ -107,6 +107,13 @@ func TestShowSeveralAsJSON(t *testing.T) {
 		if string(a) != string(b) {
 			t.Errorf("%v: first element = %s, want %s", cmd, a, b)
 		}
+		out, _, err := execRecorded(t, append(cmd, "N-0001", "N-0099", "--json")...)
+		if err == nil || !strings.Contains(err.Error(), "N-0099") {
+			t.Errorf("%v: the missing id is not named: %v", cmd, err)
+		}
+		if err := json.Unmarshal([]byte(out), &got); err != nil || len(got) != 1 {
+			t.Errorf("%v: with a missing id: %v\n%s", cmd, err, out)
+		}
 	}
 }
 

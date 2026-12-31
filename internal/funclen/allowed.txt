@@ -160,7 +160,6 @@ internal/cli/showcmd.go - showEntity 287
 internal/cli/showcmd.go showResult renderText 266
 internal/cli/speccmd.go - runSpecCheck 70
 internal/cli/statuscmd.go - runStatus 136
-internal/cli/stdinbody.go - readOptionalBody 62
 internal/cli/transitioncmd.go - runApproveCheck 95
 internal/cli/transitioncmd.go - runTransition 144
 internal/cli/uicmd.go - joinUI 100

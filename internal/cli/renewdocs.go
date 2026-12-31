@@ -36,6 +36,7 @@ type docsRenewal struct {
 	projDir  string
 	repoDir  string
 	renewal  *materialize.Renewal
+	sent     [][]byte // the --file texts the command read
 	stageErr error
 }
 
@@ -53,10 +54,11 @@ func collectWrites(cmd *cobra.Command) (renew func()) {
 		defer r.mu.Unlock()
 		r.stageErr = errors.Join(r.stageErr, r.add(cmd, repoDir, paths))
 	}
-	beforeFlush := renewNow
+	beforeFlush, beforeRead := renewNow, bodyRead
 	renewNow = func() { r.flush(cmd) }
+	bodyRead = func(text []byte) { r.sent = append(r.sent, text) }
 	return func() {
-		app.DocsWritten, renewNow = before, beforeFlush
+		app.DocsWritten, renewNow, bodyRead = before, beforeFlush, beforeRead
 		r.flush(cmd)
 	}
 }
@@ -64,6 +66,10 @@ func collectWrites(cmd *cobra.Command) (renew func()) {
 // renewNow applies what the running command staged so far: a text about to say
 // whether a .docs/ file is there calls it first.
 var renewNow = func() {}
+
+// bodyRead is told each text a command reads from --file: the .docs/ copy it
+// came from is sent, even when what is stored differs (F-0805).
+var bodyRead = func([]byte) {}
 
 // pointAtCopies is app.PointAtCopies once what was written is under .docs/.
 func pointAtCopies(projDir string, f store.Feature, text string) string {
@@ -77,7 +83,11 @@ func (r *docsRenewal) flush(cmd *cobra.Command) {
 	defer r.mu.Unlock()
 	err := r.stageErr
 	if r.renewal != nil {
-		err = errors.Join(err, r.apply())
+		left, applyErr := r.apply()
+		err = errors.Join(err, applyErr)
+		for _, rel := range left {
+			fmt.Fprintf(cmd.ErrOrStderr(), "note: .docs/%s has an edit not sent and was left as it was: it lacks what this command wrote ('cerne pull' merges the two)\n", rel)
+		}
 		r.renewal.Close()
 	}
 	r.renewal, r.stageErr = nil, nil
@@ -115,19 +125,20 @@ func (r *docsRenewal) add(cmd *cobra.Command, repoDir string, paths []string) er
 // renewLock is the lock apply takes; a test counts it.
 var renewLock = gitback.WithLock
 
-// apply puts what was staged under .docs/, under the lock a pull takes. A
-// write of no document (a work's log, a feedback) waits for no lock.
-func (r *docsRenewal) apply() error {
+// apply puts what was staged under .docs/, under the lock a pull takes, and
+// names the copies left for an edit not sent. A write of no document (a work's
+// log, a feedback) waits for no lock.
+func (r *docsRenewal) apply() (left []string, err error) {
 	if manifest, err := project.LoadManifest(r.projDir); err != nil || r.renewal.Empty(manifest) {
-		return err
+		return nil, err
 	}
-	return renewLock(gitback.LockPath(r.repoDir), func() error {
+	err = renewLock(gitback.LockPath(r.repoDir), func() error {
 		manifest, err := project.LoadManifest(r.projDir)
 		if err != nil {
 			return err
 		}
 		before := maps.Clone(manifest)
-		if err := r.renewal.Apply(filepath.Join(r.projDir, ".docs"), manifest); err != nil {
+		if left, err = r.renewal.Apply(filepath.Join(r.projDir, ".docs"), manifest, r.sent); err != nil {
 			return err
 		}
 		if maps.Equal(before, manifest) {
@@ -135,4 +146,5 @@ func (r *docsRenewal) apply() error {
 		}
 		return project.SaveManifest(r.projDir, manifest)
 	})
+	return left, err
 }
