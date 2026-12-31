@@ -208,8 +208,9 @@ func TestOneSkipOfACardWaitsAtATime(t *testing.T) {
 			if out := mustCerne(t, append(slices.Clone(c.first), "--dir", projDir)...); !strings.Contains(out, "queued "+code+":") {
 				t.Errorf("repeat = %q", out)
 			}
-			// On the spot the queue goes first, and the advice is the same.
-			_, err = execCerne(t, append(slices.Clone(both), "--wait", "--dir", projDir)...)
+			// On the spot the queue goes first: another reason is refused with the
+			// same advice.
+			_, err = execCerne(t, "note", "feedback", "F-0001", "--helped", "N-0001", "--skip-learnings", "a third", "--wait", "--dir", projDir)
 			if err == nil || !strings.Contains(err.Error(), advice) {
 				t.Errorf("--wait = %v", err)
 			}
@@ -227,5 +228,32 @@ func TestQueuedAnswerNamesBothAnswers(t *testing.T) {
 	q := waitingIn(t, repoDir)[0]
 	if q.Kind != "feedback+skip" || !slices.Equal(q.Targets, []string{"F-0001"}) || !slices.Equal(q.Helped, []string{"N-0001"}) || q.Reason != "only provenance" {
 		t.Errorf("view = %+v", q)
+	}
+}
+
+// F-0805 crit. 11: with --wait or under CI, a repeat of a waiting combined
+// answer applies that one instead of writing it twice.
+func TestARepeatedAnswerWithWaitAppliesTheWaitingRequest(t *testing.T) {
+	for _, name := range []string{"wait", "CI"} {
+		t.Run(name, func(t *testing.T) {
+			t.Setenv("CERNE_SESSION", "11111111-aaaa")
+			projDir, repoDir := answerCard(t, domain.StateImplemented)
+			holdQueueProcess(t, nil)
+			args := []string{"note", "feedback", "F-0001", "--helped", "N-0001", "--skip-learnings", "only provenance", "--dir", projDir}
+			mustCerne(t, args...)
+			code := waitingIn(t, repoDir)[0].Code
+			if name == "CI" {
+				t.Setenv("CI", "true")
+			} else {
+				args = append(args, "--wait")
+			}
+			out := mustCerne(t, args...)
+			if !strings.Contains(out, "written: note feedback and learnings skip on F-0001 ("+code+")") {
+				t.Errorf("out = %q", out)
+			}
+			if f, s := answers(t, repoDir); f != 1 || s != 1 || len(waitingIn(t, repoDir)) != 0 {
+				t.Errorf("feedback %d, skips %d, queue %+v", f, s, waitingIn(t, repoDir))
+			}
+		})
 	}
 }

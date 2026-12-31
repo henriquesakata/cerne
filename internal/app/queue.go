@@ -348,8 +348,8 @@ func WaitingWorkLog(repoDir, work, actor, text string) string {
 	return repeated(repoDir, args)
 }
 
-func WaitingNoteFeedback(repoDir, id string, helped, noise []string) string {
-	return repeated(repoDir, feedbackArgs(id, helped, noise))
+func WaitingNoteFeedback(repoDir, id string, helped, noise []string, skip string) string {
+	return repeated(repoDir, answerArgs(id, helped, noise, skip))
 }
 
 func WaitingLearningsSkip(repoDir string, ids []string, reason string, coveredBy []string) string {
