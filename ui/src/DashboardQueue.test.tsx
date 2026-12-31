@@ -94,3 +94,27 @@ describe('SetAsideWrites', () => {
     expect(screen.getByText('Pedido que não abre')).toBeInTheDocument()
   })
 })
+
+// F-0805 crit. 11: a refused combined request says it is both answers, with its
+// notes and its reason, and offers both ways out.
+describe('SetAsideWrites, a combined answer', () => {
+  const both: QueuedWrite = {
+    code: 'q-9', kind: 'feedback+skip', targets: ['F-3'], helped: ['N-1'], noise: ['N-2'],
+    reason: 'only provenance', set_aside: 'already skipped',
+  }
+  it.each([
+    ['pt-BR', 'Resposta sobre as notas e triagem de aprendizados de F-3', 'ajudaram: N-1 · ruído: N-2 · nada durável: only provenance', 'Tentar de novo', 'Descartar'],
+    ['en', 'Answer about the notes and learnings triage of F-3', 'helped: N-1 · noise: N-2 · nothing durable: only provenance', 'Retry', 'Discard'],
+  ])('in %s', (lang, what, text, retry, drop) => {
+    localStorage.setItem('cerne-lang', lang)
+    render(
+      <I18nProvider>
+        <SetAsideWrites items={[both]} onDone={() => {}} />
+      </I18nProvider>,
+    )
+    expect(screen.getByText(what)).toBeInTheDocument()
+    expect(screen.getByText(text)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: retry })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: drop })).toBeInTheDocument()
+  })
+})

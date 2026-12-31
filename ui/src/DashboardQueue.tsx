@@ -24,6 +24,11 @@ export default function SetAsideWrites({ items = [], onDone }: { items?: QueuedW
       })
   }
   const ids = (list?: string[]) => (list?.length ? list.join(', ') : m.none)
+  const said = (r: QueuedWrite) => {
+    if (r.kind !== 'feedback' && r.kind !== 'feedback+skip') return r.text
+    const answer = m.answer(ids(r.helped), ids(r.noise))
+    return r.kind === 'feedback' ? answer : `${answer} · ${m.durable(r.reason ?? '')}`
+  }
   return (
     <section className="dash-attention dash-set-aside">
       <h2>{m.title}</h2>
@@ -40,7 +45,7 @@ export default function SetAsideWrites({ items = [], onDone }: { items?: QueuedW
           return (
             <li key={r.code}>
               <p id={`aside-${r.code}`} className="dash-set-aside-what">{what}</p>
-              <p className="dash-set-aside-text">{r.kind === 'feedback' ? m.answer(ids(r.helped), ids(r.noise)) : r.text}</p>
+              <p className="dash-set-aside-text">{said(r)}</p>
               <p className="dash-set-aside-reason">{m.reason(r.set_aside ?? '')}</p>
               <div className="dash-set-aside-actions">
                 {actions.map((action) => (
