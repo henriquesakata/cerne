@@ -121,6 +121,23 @@ func TestWorkLogWhenTheProcessDoesNotStart(t *testing.T) {
 	}
 }
 
+// F-0806 crit. 13: with no process and no network the request is stored: the
+// answer says so, with its code and not to send it again, and succeeds as a
+// queued one does.
+func TestWorkLogWithNoProcessAndNoNetwork(t *testing.T) {
+	projDir, origin, repoDir := queueProject(t)
+	holdQueueProcess(t, errors.New("no fork"))
+	if err := os.Rename(origin, origin+".down"); err != nil {
+		t.Fatal(err)
+	}
+	out, err := execCerne(t, "work", "log", "W-0001", "once", "--dir", projDir)
+	q := waitingIn(t, repoDir)
+	if err != nil || len(q) != 1 || !strings.Contains(out, "queued "+q[0].Code+": work log on W-0001") ||
+		!strings.Contains(out, "do not send it again") || strings.Contains(out, "before this write") {
+		t.Fatalf("out = %q, err = %v, queue = %+v", out, err, q)
+	}
+}
+
 // F-0806 crit. 1: a refusal is today's, at once, and nothing is stored.
 func TestRefusedWorkLogIsNotQueued(t *testing.T) {
 	projDir, _, repoDir := queueProject(t)

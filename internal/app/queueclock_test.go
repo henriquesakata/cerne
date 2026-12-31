@@ -62,3 +62,19 @@ func TestTheClockIsReadWhenARequestIsSettled(t *testing.T) {
 		t.Fatal("due again 30s after the failure")
 	}
 }
+
+// F-0806 crit. 13: a request already written when a later one fails is not
+// reported as waiting.
+func TestApplyNowOfAWrittenRequestWhenALaterOneFails(t *testing.T) {
+	repoDir, projDir, origin := queueWork(t)
+	code := mustEnqueueLog(t, repoDir, projDir, "one")
+	mustEnqueueLog(t, repoDir, projDir, "two")
+	queueHookBeforeRemove = func() {
+		queueHookBeforeRemove = nil
+		takeDown(t, origin)
+	}
+	t.Cleanup(func() { queueHookBeforeRemove = nil })
+	if err := ApplyNow(repoDir, code); err != nil {
+		t.Fatal(err)
+	}
+}

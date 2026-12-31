@@ -44,7 +44,10 @@ func queueWrite(cmd *cobra.Command, dir, what string, enqueue func(projCtx) (str
 	queueOpened = true
 	if err := startQueue(ctx.projDir, ctx.repoDir); err != nil {
 		// Already stored: the queue is applied, the request never written twice.
-		if err := app.ApplyNow(ctx.repoDir, code); err != nil {
+		if err := app.ApplyNow(ctx.repoDir, code); errors.Is(err, app.ErrStillQueued) {
+			fmt.Fprintf(cmd.OutOrStdout(), "queued %s: %s: %v\n", code, what, err)
+			return true, nil
+		} else if err != nil {
 			return true, err
 		}
 		fmt.Fprintf(cmd.OutOrStdout(), "written: %s (%s)\n", what, code)

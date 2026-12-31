@@ -1,6 +1,7 @@
 package app
 
 import (
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -117,22 +118,24 @@ func triageWithQueue(repoDir string, events []domain.Event) (done, skipped map[s
 	return done, skipped
 }
 
+// ErrStillQueued is ApplyNow's answer when the request could not be written
+// now: it is stored all the same, and sending it again would write it twice.
+var ErrStillQueued = errors.New("the request is stored and waits in the queue; do not send it again, a later cerne call tries it")
+
 // ApplyNow applies the queue for the request code, already stored, after
 // whoever is at it: the error says that it is still waiting, or why the backend
 // refused it.
 func ApplyNow(repoDir, code string) error {
-	if err := drainQueue(repoDir); err != nil {
-		return err
-	}
+	failed := ownQueue(repoDir, true)
 	refreshIndex(repoDir, true) // no write follows this drain
-	all, err := readQueue(repoDir)
-	if err != nil {
+	r, err := queuedByCode(repoDir, code)
+	switch {
+	case errors.Is(err, errNoQueued):
+		return nil // written, whatever became of the ones behind it
+	case err != nil:
 		return err
+	case r.Aside != "":
+		return fmt.Errorf("%w: %s ('cerne queue' shows it): %s", errQueuedRefused, code, r.Aside)
 	}
-	for _, r := range all {
-		if r.Code == code {
-			return fmt.Errorf("%w: %s ('cerne queue' shows it): %s", errQueuedRefused, code, r.Aside)
-		}
-	}
-	return nil
+	return fmt.Errorf("%w ('cerne queue' lists it): %w", ErrStillQueued, failed)
 }
