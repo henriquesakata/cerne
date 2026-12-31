@@ -1,6 +1,9 @@
 package lint
 
 import (
+	"os"
+	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -40,6 +43,36 @@ func TestDirectionFindings(t *testing.T) {
 		}
 	}
 	if Owner(RuleDirectionBehind) != OwnerPerson || !Advisory(RuleDirectionBehind) {
+		t.Error("the person answers it, and it never fails the lint")
+	}
+}
+
+// B-0190: a direction past 2,000 characters, as the session start prints it,
+// asks the person to shorten it: the session start never cuts it.
+func TestDirectionTooLongFindings(t *testing.T) {
+	repo := t.TempDir()
+	dir := store.Decision{ID: "D-0001", State: domain.DecisionActive, Components: []string{store.DirectionComponent}}
+	other := store.Decision{ID: "D-0002", State: domain.DecisionActive}
+	if err := os.MkdirAll(filepath.Join(repo, "content", "decisions"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	write := func(id string, runes int) {
+		body := "## Decision\n\n<!-- " + strings.Repeat("guidance ", 300) + "-->\n\n" + strings.Repeat("ã", runes) + "\n\n## Context\n\n" + strings.Repeat("y", 3000) + "\n"
+		if err := os.WriteFile(filepath.Join(repo, "content", "decisions", id+".md"), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("D-0002", 5000) // not the direction
+	write("D-0001", 2000)
+	if got := directionLengthFindings(repo, []store.Decision{dir, other}); len(got) != 0 {
+		t.Errorf("2,000 characters fit: %+v", got)
+	}
+	write("D-0001", 2001)
+	got := directionLengthFindings(repo, []store.Decision{dir, other})
+	if len(got) != 1 || got[0].Entity != "D-0001" || got[0].Rule != RuleDirectionTooLong || !strings.Contains(got[0].Detail, "2001 characters") || !strings.Contains(got[0].Detail, "cerne decision supersede D-0001") {
+		t.Errorf("2,001 characters: %+v", got)
+	}
+	if Owner(RuleDirectionTooLong) != OwnerPerson || !Advisory(RuleDirectionTooLong) || !slices.Contains(RuleOrder, RuleDirectionTooLong) {
 		t.Error("the person answers it, and it never fails the lint")
 	}
 }
