@@ -135,10 +135,12 @@ func RankLinkedNotes(repoDir, id string, bases []Base, notices []string) LinkedN
 	}
 	query := linkedQuery(t)
 	text, textErr := subjectText(repoDir, id)
-	// off is what the base's own about: holds back, but a note the card links.
+	// off is what the base's own about: holds back, but a note the card or its
+	// epic links.
+	links := query + "\n" + t.epicDocs["spec"] + "\n" + t.epicDocs["plan"]
 	off := func(c baseCandidate) bool {
 		words := subjectWords(c.note)
-		return words != nil && textErr == nil && !dealsWith(words, text) && !lint.WholeWord(c.id)(query)
+		return words != nil && textErr == nil && !dealsWith(words, text) && !lint.WholeWord(c.id)(links)
 	}
 	r.ranked = make([][]baseCandidate, len(bases))
 	failed := make([]*BaseGroup, len(bases))
@@ -370,7 +372,7 @@ func (p *TaskPack) addLinked(cut PackCut, budget int) {
 			}
 		}
 	}
-	// Left out is what --all, with no answer, prints and this block does not.
+	// Left out is what the answers took: a note off its subject is not named.
 	all, in := firstOfEach(ranked), firstOfEach(kept)
 	passed := func(c baseCandidate) bool {
 		return !slices.ContainsFunc(in, func(k baseCandidate) bool { return k.id == c.id })

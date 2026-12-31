@@ -702,4 +702,18 @@ func TestLinkedContextNoteOffSubject(t *testing.T) {
 			t.Errorf("%s: %v", name, got)
 		}
 	}
+	// Linked by the epic alone.
+	pack("# S\n\nestorno\n", false)
+	f, err := store.LoadFeature(repo, "F-0002")
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.Parent = "F-0001"
+	if err := store.SaveFeature(repo, f); err != nil {
+		t.Fatal(err)
+	}
+	linkedOwner{t: t, clone: repo}.write("content/features/F-0001/spec.md", "# S\n\nver [[plat:N-9001]]\n")
+	if got := linkedIDs(linkedPack(t, repo, "F-0002", 0, PackCut{}, []Base{b})); !slices.Equal(got, []string{"plat:N-9001"}) {
+		t.Errorf("linked by the epic: %v", got)
+	}
 }
