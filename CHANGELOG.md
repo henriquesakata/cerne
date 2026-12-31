@@ -24,6 +24,13 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
   promote`, `cerne feature set <id> --hold on|off`, or the button on the card's page and in
   the Backlog. A card on hold stays a candidate until a person releases it. Moving an
   approved card back to the Backlog puts it on hold. `cerne feature list --hold` lists them.
+- **A card that waits shows a clock, and says why.** A hold takes a reason and an optional
+  target date (`--reason`, `--until`), on candidate, approved and in-development cards and on
+  tasks. The clock sits in the card's top right corner, on the kanban and in the Backlog; a
+  click opens the reason in the card. You write the reason on the card's page, or ask an
+  agent, which has to ask you for it when you gave none. A handoff nobody took shows the same
+  clock with its next step. `cerne next` lists the cards on hold apart, and brings one back
+  when its date passes. After the approval the hold informs and locks nothing.
 - `cerne idea promote` takes `--on-behalf`, so an idea promoted at your request counts as
   yours. `cerne show` prints the words a card was asked with.
 
@@ -37,7 +44,7 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
   `gates.bug_check`, as before.
 - **Update every machine that writes to the project.** An older cerne drops the hold mark
   when it saves a card: a feature or an epic then waits to be released, and a bug loses its
-  hold. It reads `review` as `human`.
+  hold. The reason and the date go with the mark. It reads `review` as `human`.
 
 ## [0.26.0] - 2026-12-30
 
