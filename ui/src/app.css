@@ -5595,6 +5595,8 @@ details.dream-block[open] { padding-bottom: 1rem; }
 /* F-0737: the notes week by week. A column is picked by mouse, key or finger;
    the drawings are wide, so a narrow screen scrolls them inside the card. */
 .dash-notes h3 { margin: 1rem 0 0.25rem; font-size: 0.85rem; }
+/* a list sits as close under its note as under a bare title */
+.dash-notes h3 + .dash-note { margin-bottom: 0.25rem; }
 .dash-charts.dash-notes .dash-card svg { min-width: 900px; }
 .costs-pick { cursor: pointer; }
 .costs-columns .costs-pick-area { fill: transparent; }
