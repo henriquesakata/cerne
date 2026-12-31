@@ -27,11 +27,19 @@ func readBodyFile(file string) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("--file: %w", err)
 	}
-	bodyRead(data)
 	return string(data), nil
 }
 
-// readOptionalBody reads an entity body from --file when given, or from a
+// readOptionalBody is readBodyText, told to bodyRead.
+func readOptionalBody(cmd *cobra.Command, file string) (string, error) {
+	text, err := readBodyText(cmd, file)
+	if err == nil && text != "" {
+		bodyRead([]byte(text))
+	}
+	return text, err
+}
+
+// readBodyText reads an entity body from --file when given, or from a
 // piped stdin. An empty body is valid: the entity is born a stub. Guards, in
 // order: an interactive terminal never blocks (chardevice check); an injected
 // cobra In (tests, programmatic use) is read directly; the real piped stdin
@@ -41,7 +49,7 @@ func readBodyFile(file string) (string, error) {
 // fallback re-opened the very blocking read the window exists to prevent
 // (F-0168). Shared by the optional-body entities: feature, decision, note,
 // runbook and errata.
-func readOptionalBody(cmd *cobra.Command, file string) (string, error) {
+func readBodyText(cmd *cobra.Command, file string) (string, error) {
 	if file != "" {
 		return readBodyFile(file)
 	}

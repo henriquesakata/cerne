@@ -240,10 +240,10 @@ func refreshIndex(repoDir string, build bool) {
 }
 
 // DocsWritten, when set (by the CLI, for one command), is told the backend
-// paths the commit of a write changed, so their .docs/ copies are renewed
-// (F-0805). Only that commit: a copy renewed with what another machine pushed
+// paths the commit of a write changed over parent, so their .docs/ copies are
+// renewed (F-0805). Only that commit: a copy renewed with what another machine pushed
 // would be written over by the next edit of a reader who never saw it.
-var DocsWritten func(repoDir string, paths []string)
+var DocsWritten func(repoDir, parent string, paths []string)
 
 // tellWritten hands DocsWritten what head changed over its parent. That is
 // what the index update read when the index was at the parent; else (others'
@@ -261,7 +261,7 @@ func tellWritten(repoDir, old, head string, paths []string) {
 	if paths == nil || old != parent {
 		paths, _ = gitback.ChangedPaths(repoDir, parent, head)
 	}
-	DocsWritten(repoDir, paths)
+	DocsWritten(repoDir, parent, paths)
 }
 
 // errLogRewritten makes the index be built whole: the event log lost a line.

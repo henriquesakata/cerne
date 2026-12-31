@@ -74,9 +74,11 @@ func TestAWriteLeavesAnUnsentEdit(t *testing.T) {
 	if err := os.WriteFile(m[0], []byte("---\ncerne_id: N-0001\n---\n\nMinha edição.\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	out := mustCerne(t, "note", "errata", "N-0001", "Acrescento um fato.")
-	if strings.Contains(out, "not sent") {
+	if out := mustCerne(t, "note", "retag", "N-0001", "--facet", "data"); strings.Contains(out, "was left as it was") {
 		t.Errorf("a write of no text says one was left out: %s", out)
+	}
+	if out := mustCerne(t, "note", "errata", "N-0001", "Acrescento um fato."); !strings.Contains(out, "was left as it was") {
+		t.Errorf("the copy lacks the erratum without a word: %s", out)
 	}
 	if got := localDoc(t, projDir, "notes/N-0001-*.md"); !strings.Contains(got, "Minha edição.") || strings.Contains(got, "Acrescento") {
 		t.Errorf("the unsent edit was touched: %q", got)
@@ -251,10 +253,17 @@ func TestAWriteOfTheCardLeavesTheTextOthersWrote(t *testing.T) {
 	if out, err := execCerne(t, "push"); err == nil {
 		t.Errorf("the push ran over the other machine's text: %s", out)
 	}
-	// The same card, when nobody else wrote: its copy follows the frontmatter.
+	// A document of the card this checkout lacks waits for the pull too.
+	otherMachine(t, repoDir, "content/features/"+id+"/plan.md", realDoc(id, "Plano de outra máquina."))
+	mustCerne(t, "feature", "retag", id, "--facet", "data")
+	if got := localDoc(t, projDir, "features/"+id+"-*/plan.md"); got != "" {
+		t.Errorf("the other machine's plan was brought in: %q", got)
+	}
 	mustCerne(t, "note", "new", "Uma nota", "--file", noteFile(t))
 	otherMachine(t, repoDir, "content/notes/N-0001.md", "---\ncerne_id: N-0001\n---\n\nNota de outra máquina.\n")
-	mustCerne(t, "note", "errata", "N-0001", "Acrescento um fato.")
+	if out := mustCerne(t, "note", "errata", "N-0001", "Acrescento um fato."); !strings.Contains(out, "was left as it was") {
+		t.Errorf("the copy lacks the erratum without a word: %s", out)
+	}
 	if got := localDoc(t, projDir, "notes/N-0001-*.md"); strings.Contains(got, "outra máquina") {
 		t.Errorf("the other machine's note was brought in: %q", got)
 	}
@@ -305,7 +314,7 @@ func TestAWriteNamesTheCopyItLeft(t *testing.T) {
 	spec := filepath.Join(t.TempDir(), "spec.md")
 	mustWrite(t, spec, realDoc(id, "Outro texto."))
 	out := mustCerne(t, "feature", "spec", id, "--file", spec, "--base", currentBase(t, projDir, id, "spec"))
-	if !strings.Contains(out, "spec.md has an edit not sent") {
+	if !strings.Contains(out, "spec.md was left as it was") {
 		t.Errorf("the copy was left without a word: %s", out)
 	}
 	if got := readText(t, m[0]); !strings.Contains(got, "Minha edição.") {
@@ -327,5 +336,70 @@ func TestAWriteRenewsTheGeneratedIndex(t *testing.T) {
 	mustCerne(t, "feature", "start", "F-0001")
 	if got := localDoc(t, projDir, index); !strings.Contains(got, "result") {
 		t.Errorf("the index does not list the result: %q", got)
+	}
+}
+
+// F-0805 crit. 10: a command that edits the document where it is (an answer, a
+// stamp) renews the copy it started from, and leaves one that lacks what
+// another machine wrote, saying so.
+func TestAnEditInPlaceMovesOnlyTheCopyItStartedFrom(t *testing.T) {
+	projDir, repoDir, _ := measuredProject(t)
+	id := newFeature(t, projDir, "Feature A", 1)
+	asks := func(text string) string { return realDoc(id, text+"\n\n[ESCLARECER: qual prazo?]\n\n[ESCLARECER: qual cor?]") }
+	mustCerne(t, "feature", "spec", id, "--file", writeBody(t, asks("Um problema.")))
+	spec := "features/" + id + "-*/spec.md"
+	if out := mustCerne(t, "clarify", "answer", id, "1", "--answer", "sexta"); strings.Contains(out, "was left as it was") {
+		t.Errorf("a copy at the text it started from was left: %s", out)
+	}
+	got := localDoc(t, projDir, spec)
+	if !strings.Contains(got, "sexta") {
+		t.Fatalf("the answer is not in the copy: %q", got)
+	}
+	theirs := readText(t, filepath.Join(repoDir, "content", "features", id, "spec.md"))
+	otherMachine(t, repoDir, "content/features/"+id+"/spec.md", strings.Replace(theirs, "Um problema.", "Texto de outra máquina.", 1))
+	mustCerne(t, "feature", "retag", id, "--facet", "code") // brings the clone up
+	if out := mustCerne(t, "clarify", "answer", id, "1", "--answer", "azul"); !strings.Contains(out, "was left as it was") {
+		t.Errorf("the copy lacks the answer without a word: %s", out)
+	}
+	if now := localDoc(t, projDir, spec); now != got {
+		t.Errorf("the copy moved over another machine's text: %q", now)
+	}
+}
+
+func writeBody(t *testing.T, text string) string {
+	t.Helper()
+	p := filepath.Join(t.TempDir(), "body.md")
+	mustWrite(t, p, text)
+	return p
+}
+
+// F-0805 crit. 10: a note replaced by its own edited copy leaves no copy.
+func TestASupersededNoteSentFromItsCopyLeaves(t *testing.T) {
+	projDir, _, _ := measuredProject(t)
+	mustCerne(t, "note", "new", "Uma nota", "--file", noteFile(t))
+	m, _ := filepath.Glob(filepath.Join(projDir, ".docs", "current", "notes", "N-0001-*.md"))
+	if len(m) != 1 {
+		t.Fatalf("no local copy: %v", m)
+	}
+	mustWrite(t, m[0], "Texto novo da nota.\n")
+	mustCerne(t, "note", "supersede", "N-0001", "--reason", "mudou", "--title", "Outra nota", "--file", m[0])
+	if got := localDoc(t, projDir, "notes/N-0001-*.md"); got != "" {
+		t.Errorf("the replaced note keeps its copy: %q", got)
+	}
+	if out := mustCerne(t, "push"); !strings.Contains(out, "Nothing to send") {
+		t.Errorf("push after it = %s", out)
+	}
+}
+
+// F-0805 crit. 10: with the OKF projection the copy says what the note informs,
+// so a write of the note's data alone renews it.
+func TestAWriteOfTheHeadingRenewsTheCopy(t *testing.T) {
+	projDir, _, _ := measuredProject(t)
+	id := newFeature(t, projDir, "Feature A", 1)
+	mustCerne(t, "note", "new", "Uma nota", "--file", noteFile(t))
+	mustCerne(t, "pull", "--okf")
+	mustCerne(t, "note", "link", "N-0001", "--informs", id)
+	if got := localDoc(t, projDir, "notes/N-0001-*.md"); !strings.Contains(got, id) || !strings.Contains(got, "Texto da nota.") {
+		t.Errorf("the copy did not follow the link: %q", got)
 	}
 }
