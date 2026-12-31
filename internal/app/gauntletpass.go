@@ -66,6 +66,19 @@ func AppendCriticPass(repoDir, id string, p gauntlet.CriticPass) error {
 	return store.AppendEvent(repoDir, domain.NewEvent(id, domain.EventCriticPass, criticPayload(p), EventActor()))
 }
 
+// CriticPassRecords counts the events of feature id that record exactly p: a
+// command compares it before and after a send to know what the send wrote.
+func CriticPassRecords(repoDir, id string, p gauntlet.CriticPass) (n int, err error) {
+	evs, err := store.ReadEvents(repoDir)
+	want := criticPayload(p)
+	for _, ev := range evs {
+		if ev.Type == domain.EventCriticPass && ev.EntityID == id && maps.Equal(ev.Payload, want) {
+			n++
+		}
+	}
+	return n, err
+}
+
 func criticPayload(p gauntlet.CriticPass) map[string]string {
 	payload := map[string]string{
 		"pass":    strconv.Itoa(p.N),

@@ -676,19 +676,39 @@ func (c criticWrite) run(cmd *cobra.Command, passes []gauntlet.CriticPass, noPus
 		}
 		return os.WriteFile(c.slot, line, 0o644)
 	}
+	before, err := app.CriticPassRecords(c.ctx.repoDir, c.id, c.pass)
+	if err != nil {
+		return err
+	}
 	if err := os.WriteFile(c.slot, line, 0o644); err != nil {
 		return err
 	}
 	err = c.send(cmd)
-	switch {
-	case err == nil:
+	if !c.record {
+		if err != nil {
+			return fmt.Errorf("the line is in .docs/ but was not sent: run 'cerne push': %w", err)
+		}
 		return nil
-	case !c.record:
-		return fmt.Errorf("the line is in .docs/ but was not sent: run 'cerne push': %w", err)
-	case errors.Is(err, errPushOnlyNotChanged): // the pass changes no byte of the line
+	}
+	return c.settle(err, before, cur)
+}
+
+// settle answers for what the send of a pass left, whatever it returned: the
+// clone says whether the pass is recorded (before counts it ahead of the send).
+// cur is the result as it was in .docs/.
+func (c criticWrite) settle(sent error, before int, cur []byte) error {
+	after, err := app.CriticPassRecords(c.ctx.repoDir, c.id, c.pass)
+	switch {
+	case err != nil:
+		return errors.Join(sent, err)
+	case after > before && sent != nil:
+		return fmt.Errorf("the pass and the line were sent, but the command did not finish: run 'cerne pull': %w", sent)
+	case after > before:
+		return nil
+	case sent == nil || errors.Is(sent, errPushOnlyNotChanged): // the send had nothing of its own to write
 		return c.recordAlone()
 	}
-	return fmt.Errorf("nothing recorded: %w", errors.Join(err, os.WriteFile(c.slot, cur, 0o644)))
+	return fmt.Errorf("nothing recorded: %w", errors.Join(sent, os.WriteFile(c.slot, cur, 0o644)))
 }
 
 func (c criticWrite) recordAlone() error {

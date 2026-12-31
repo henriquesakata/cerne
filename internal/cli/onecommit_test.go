@@ -11,6 +11,7 @@ import (
 
 	"github.com/henriquesakata/cerne/internal/cost"
 	"github.com/henriquesakata/cerne/internal/domain"
+	"github.com/henriquesakata/cerne/internal/gitback"
 	"github.com/henriquesakata/cerne/internal/store"
 )
 
@@ -317,5 +318,93 @@ func TestCompleteWithoutSessionWritesOnce(t *testing.T) { // F-0805 crit. 19
 	}
 	if f, _ := store.LoadFeature(repoDir, "F-0001"); f.State != domain.StateImplemented {
 		t.Errorf("state = %s, want implemented", f.State)
+	}
+}
+
+// An amend that finds the result already stored writes nothing of its own; the
+// pass is recorded all the same.
+func TestGauntletCriticUnchangedAmendStillRecords(t *testing.T) { // F-0805 crit. 18
+	projDir, _, repoDir, res := judgeFixture(t, "## Problema\n\nprosa\n\n## Verificação\n\nBarra: só o crítico (sem referência)\nMétodo: m\nSaída: s\n")
+	setState(t, repoDir, "F-0001", domain.StateImplemented)
+	if out, err := execCerne(t, "pull", "--dir", projDir); err != nil {
+		t.Fatalf("pull: %v\n%s", err, out)
+	}
+	if out, err := execCerne(t, append(criticArgs, "--dir", projDir)...); err != nil {
+		t.Fatalf("critic: %v\n%s", err, out)
+	}
+	// A blank line at the end is a change to push that the backend drops.
+	b, err := os.ReadFile(res)
+	if err != nil {
+		t.Fatal(err)
+	}
+	mustWrite(t, res, string(b)+"\n")
+	// The same pass again, so the same line: each run is one record.
+	out, err := execCerne(t, append(criticArgs, "--dir", projDir)...)
+	if err != nil {
+		t.Fatalf("critic again: %v\n%s", err, out)
+	}
+	if evs := criticEvents(t, repoDir); len(evs) != 2 {
+		t.Errorf("recorded %d passes, want the 2 the command says\n%s", len(evs), out)
+	}
+}
+
+// What fails after the backend took the write says that it was sent, and
+// leaves .docs/ with the line.
+func TestGauntletCriticFailureAfterTheSend(t *testing.T) { // F-0805 crit. 18
+	projDir, origin, repoDir, res := judgeFixture(t, judgeSpecPT)
+	manifest := filepath.ToSlash(filepath.Join(projDir, ".docs", ".manifest.json"))
+	originHook(t, origin, "post-receive", "#!/bin/sh\nrm -f '"+manifest+"' && mkdir '"+manifest+"'\n")
+
+	out, err := execCerne(t, append(criticArgs, "--dir", projDir)...)
+	if err == nil || strings.Contains(err.Error(), "nothing recorded") || !strings.Contains(err.Error(), "the pass and the line were sent") {
+		t.Fatalf("err = %v, want one that says both were sent\n%s", err, out)
+	}
+	if b, _ := os.ReadFile(res); !strings.Contains(string(b), "Achados do crítico: 1 grave") {
+		t.Errorf("the line left .docs/:\n%s", b)
+	}
+	if evs := criticEvents(t, repoDir); len(evs) != 1 {
+		t.Errorf("recorded %d passes, want 1", len(evs))
+	}
+}
+
+// The cost of an epic sums the stamps its children got on other machines.
+func TestCompleteEpicCountsAChildStampedElsewhere(t *testing.T) { // F-0805 crit. 19
+	projDir, origin, repoDir := setupProject(t)
+	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
+	now := time.Now().UTC()
+	for _, f := range []store.Feature{
+		{ID: "E-0001", Title: "Épico", State: domain.StateInDevelopment},
+		{ID: "F-0002", Title: "Filho", Parent: "E-0001", State: domain.StateImplemented},
+	} {
+		f.CreatedAt, f.UpdatedAt = now, now
+		if err := store.SaveFeature(repoDir, f); err != nil {
+			t.Fatal(err)
+		}
+		writeDoc(t, repoDir, f.ID, "spec.md", realDoc(f.ID, "Spec."))
+		writeDoc(t, repoDir, f.ID, "result.md", realDoc(f.ID, "Result."))
+	}
+	commitBackend(t, repoDir)
+	if out, err := execCerne(t, "pull", "--dir", projDir); err != nil {
+		t.Fatalf("pull: %v\n%s", err, out)
+	}
+
+	stamped, err := cost.Stamp(realDoc("F-0002", "Result."), cost.Report{ID: "F-0002", Counters: cost.Counters{Input: 7, Output: 10}, Messages: 1, Sessions: 1})
+	if err != nil {
+		t.Fatal(err)
+	}
+	second := filepath.Join(t.TempDir(), "second")
+	gitRun(t, filepath.Dir(second), "clone", "-q", origin, second)
+	mustWrite(t, filepath.Join(second, "content", "features", "F-0002", "result.md"), stamped)
+	gitRun(t, second, "add", "-A")
+	gitRun(t, second, "commit", "-q", "-m", "stamp of the child")
+	gitRun(t, second, "push", "-q", "origin", "HEAD")
+	gitback.ResetSyncMarks() // a complete run long after the last sync
+
+	out, err := execCerne(t, "feature", "complete", "E-0001", "--dir", projDir)
+	if err != nil {
+		t.Fatalf("complete: %v\n%s", err, out)
+	}
+	if !stampedLine.MatchString(out) || !cost.Stamped(repoDir, "E-0001") {
+		t.Errorf("the epic was not stamped from its child:\n%s", out)
 	}
 }
