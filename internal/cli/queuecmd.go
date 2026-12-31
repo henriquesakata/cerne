@@ -97,6 +97,7 @@ func runQueueList(cmd *cobra.Command, dir string) error {
 		if r.Aside != "" {
 			fmt.Fprintf(out, "    refused: %s\n", r.Aside)
 		}
+		printLastFailure(out, r)
 		if r.Text != "" {
 			fmt.Fprintf(out, "    %s\n", strings.ReplaceAll(r.Text, "\n", "\n    "))
 		}
@@ -254,6 +255,18 @@ func heldWrites(all []app.QueuedRequest, now time.Time) []app.QueuedRequest {
 	return out
 }
 
+// printLastFailure says, on one line, why a waiting request did not go.
+func printLastFailure(out io.Writer, r app.QueuedRequest) {
+	if r.Aside != "" || r.LastError == "" {
+		return
+	}
+	tries := "1 try"
+	if r.Tries != 1 {
+		tries = fmt.Sprintf("%d tries", r.Tries)
+	}
+	fmt.Fprintf(out, "    last try failed (%s): %s\n", tries, strings.Join(strings.Fields(r.LastError), " "))
+}
+
 // printHeldWrites prints them, each with what resolves it, and reports whether
 // it printed.
 func printHeldWrites(out io.Writer, held []app.QueuedRequest) bool {
@@ -270,7 +283,9 @@ func printHeldWrites(out io.Writer, held []app.QueuedRequest) bool {
 			fmt.Fprintf(out, "  %s  set aside, %s: %s\n    write it: cerne queue retry %s · or discard it: cerne queue drop %s\n", r.Code, r.What, r.Aside, r.Code, r.Code)
 			continue
 		}
-		fmt.Fprintf(out, "  %s  waiting since %s, %s\n    the next cerne call tries it again\n", r.Code, r.At.Local().Format("2006-01-02 15:04"), r.What)
+		fmt.Fprintf(out, "  %s  waiting since %s, %s\n", r.Code, r.At.Local().Format("2006-01-02 15:04"), r.What)
+		printLastFailure(out, r)
+		fmt.Fprintln(out, "    the next cerne call tries it again")
 	}
 	fmt.Fprintln(out)
 	return true

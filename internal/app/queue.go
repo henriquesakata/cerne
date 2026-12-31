@@ -60,9 +60,10 @@ type queued struct {
 	At         time.Time           `json:"at"`
 	Branch     string              `json:"branch"`
 	AsUser     bool                `json:"commit_as_user,omitempty"`
-	Birth      string              `json:"birth,omitempty"` // the remote branch's commit then
-	Aside      string              `json:"aside,omitempty"` // why it was set aside
-	Tries      int                 `json:"tries,omitempty"` // tries so far
+	Birth      string              `json:"birth,omitempty"`      // the remote branch's commit then
+	Aside      string              `json:"aside,omitempty"`      // why it was set aside
+	Tries      int                 `json:"tries,omitempty"`      // tries so far
+	LastError  string              `json:"last_error,omitempty"` // of the last try that failed from outside
 	file       string
 }
 

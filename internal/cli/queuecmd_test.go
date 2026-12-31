@@ -451,3 +451,30 @@ func TestStatsCallsShowsTheQueue(t *testing.T) {
 		t.Fatalf("a queue with nothing: %q", out)
 	}
 }
+
+// F-0806 crit. 11: why a waiting request is stuck shows in 'queue' and 'next',
+// with how many times it was tried.
+func TestAStuckWriteSaysWhy(t *testing.T) {
+	projDir, origin, repoDir := queueProject(t)
+	holdQueueProcess(t, nil)
+	mustCerne(t, "work", "log", "W-0001", "x", "--dir", projDir)
+	if err := os.Rename(origin, origin+".down"); err != nil {
+		t.Fatal(err)
+	}
+	if err := app.ApplyQueue(repoDir, time.Now()); err == nil {
+		t.Fatal("applied with no origin")
+	}
+	q := waitingIn(t, repoDir)
+	if len(q) != 1 || q[0].Tries != 1 || !strings.Contains(q[0].LastError, "git fetch") {
+		t.Fatalf("queue = %+v", q)
+	}
+	listed := mustCerne(t, "queue", "--dir", projDir)
+	held := &bytes.Buffer{}
+	q[0].At = time.Now().Add(-time.Hour)
+	printHeldWrites(held, q)
+	for name, out := range map[string]string{"queue": listed, "next": held.String()} {
+		if !strings.Contains(out, "last try failed (1 try): ") || !strings.Contains(out, "git fetch") {
+			t.Errorf("%s = %q", name, out)
+		}
+	}
+}

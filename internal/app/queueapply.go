@@ -149,7 +149,8 @@ func settle(repoDir string, r queued, refused, err error) error {
 			return err
 		}
 	case err != nil:
-		_ = saveRequest(r) // the count is only a measure: the request waits either way
+		r.LastError = err.Error()
+		_ = saveRequest(r) // best effort: the request waits either way
 		return err
 	default:
 		if queueHookBeforeRemove != nil {

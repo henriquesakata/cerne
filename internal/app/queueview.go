@@ -19,6 +19,10 @@ type QueuedRequest struct {
 	Text  string    `json:"text,omitempty"`
 	At    time.Time `json:"at,omitzero"`
 	Aside string    `json:"set_aside,omitempty"` // why; "" while it waits
+	// Tries is how many times it was tried; LastError, why the last one that
+	// failed from outside did.
+	Tries     int    `json:"tries,omitempty"`
+	LastError string `json:"last_error,omitempty"`
 	// Kind (worklog, feedback, skip) and Targets, the ids it writes on, let a
 	// screen say What in the reader's language.
 	Kind    string   `json:"kind,omitempty"`
@@ -34,7 +38,7 @@ func QueuedRequests(repoDir string) ([]QueuedRequest, error) {
 	for _, r := range all {
 		s := r.says()
 		out = append(out, QueuedRequest{Code: r.Code, What: s.what, Text: s.text, At: r.At, Aside: r.Aside,
-			Kind: r.Kind, Targets: s.targets, Helped: r.Helped, Noise: r.Noise})
+			Kind: r.Kind, Targets: s.targets, Helped: r.Helped, Noise: r.Noise, Tries: r.Tries, LastError: r.LastError})
 	}
 	return out, err
 }
