@@ -40,6 +40,7 @@ func newNoteCmd() *cobra.Command {
 	cmd.AddCommand(verbs.MarkLocal(newNoteHarvestCmd(&dir)))
 	cmd.AddCommand(verbs.MarkLocal(newNoteFeedbackCmd(&dir)))
 	cmd.AddCommand(verbs.MarkLocal(newNoteCheckCmd(&dir)))
+	cmd.AddCommand(verbs.MarkLocal(newNoteAboutCmd(&dir)))
 	cmd.AddCommand(newNoteRetireCmd(&dir))
 	cmd.AddCommand(verbs.MarkChat(newNoteCandidateCmd(&dir)))
 	cmd.AddCommand(verbs.MarkLocal(newNotePromoteCmd(&dir)))
@@ -141,7 +142,7 @@ func newNoteListCmd(dir *string) *cobra.Command {
 			"(durable, informs F-/E-/T-/B-/D-/RB-/N-/I-, facet/component, successor). Filter by --facet and/or --component (logical AND). " +
 			"--component takes a group (a,b,c): the notes with any of them, most matches first and, on a tie, the rarest matched component first; each line adds the gist and what matched. " +
 			"--path <file> lists the active notes that cite that file (full path, then dir suffix, then a unique bare name; newest first), the same rule as the edit hook, without its cap of 3. " +
-			"--when <condition> lists the notes that hold then (F-0748): always, subject, edit or bash (any of the kind), edit:<path> for a file, or 'bash:<command>' for what a command brings, without the hook's cap of 3. " +
+			"--when <condition> lists the notes that hold then (F-0748): always, subject, about, edit or bash (any of the kind), edit:<path> for a file, or 'bash:<command>' for what a command brings, without the hook's cap of 3. " +
 			"--unreviewed lists only the notes an agent wrote that no person has kept yet (they carry 'not reviewed' in every listing). " +
 			"--covered lists only the notes whose rule a check enforces before the push, checked by another agent ('cerne note check'): the package, the hooks and the prompt do not push them. " +
 			"--json for structured output.",
@@ -157,7 +158,7 @@ func newNoteListCmd(dir *string) *cobra.Command {
 	cmd.Flags().BoolVar(&candidate, "candidate", false, "only the notes marked as candidates for a linked base")
 	cmd.Flags().StringVar(&facet, "facet", "", "filter by facet (e.g. infra)")
 	cmd.Flags().StringVar(&component, "component", "", "filter by components, any of them (CSV, e.g. gitea,kpack)")
-	cmd.Flags().StringVar(&when, "when", "", "only the notes that hold then: always, subject, edit, bash, edit:<path> or 'bash:<command>'")
+	cmd.Flags().StringVar(&when, "when", "", "only the notes that hold then: always, subject, about, edit, bash, edit:<path> or 'bash:<command>'")
 	cmd.Flags().StringVar(&onPath, "path", "", "only the active notes that cite this file (repo-relative or absolute)")
 	return cmd
 }
@@ -199,14 +200,14 @@ func holdsWhen(when string) (func(trig string) bool, error) {
 	switch {
 	case when == "" || when == domain.TriggerAlways || when == domain.TriggerSubject:
 		return func(t string) bool { return t == when }, nil
-	case when == "edit" || when == "bash":
+	case when == "edit" || when == "bash" || when == "about":
 		return func(t string) bool { return strings.HasPrefix(t, kind+":") }, nil
 	case kind == "edit" && arg != "":
 		return func(t string) bool { return domain.PathTriggerScore(t, arg) > 0 }, nil
 	case kind == "bash" && arg != "":
 		return func(t string) bool { return domain.CommandTriggerWords(t, arg) > 0 }, nil
 	}
-	return nil, fmt.Errorf("--when %q is no condition: use always, subject, edit, bash, edit:<path> or 'bash:<command>'", when)
+	return nil, fmt.Errorf("--when %q is no condition: use always, subject, about, edit, bash, edit:<path> or 'bash:<command>'", when)
 }
 
 func runNoteList(cmd *cobra.Command, dir string, all, asJSON, onlyUnreviewed, onlyCovered, onlyCandidates bool, facet, component, onPath, when string) error {
@@ -539,7 +540,7 @@ func newNoteNewCmd(dir *string) *cobra.Command {
 			"informs. Use --facet (closed axis: infra,code,data,process,auth) and --component (subsystem/tool, " +
 			"e.g. gitea,kpack) to organize — both multi-valued, comma-separated. " +
 			"Use --when (repeatable) to declare when the note shows up to an agent: edit:<path> (an exact repo-relative path or <dir>/**) " +
-			"when it edits a matching file, bash:<words> (e.g. bash:git tag) when it runs a matching shell command (F-0457); or say it holds always (a rule of every card, only a person gives it) or only for who looks for its subject (subject, with no other condition) (F-0748). " +
+			"when it edits a matching file, bash:<words> (e.g. bash:git tag) when it runs a matching shell command (F-0457); or say it holds always (a rule of every card, only a person gives it) or only for who looks for its subject (subject, with no other condition) (F-0748); about:<word>[,<synonym>…] restricts it to the cards that deal with one of the words (F-0816, see 'cerne note when --help'). " +
 			"Use --gist for the one line (at most 160 runes) the agent needs when the note shows up: what to do or avoid, not the subject — the hook blocks print it under the note's line (F-0459). " +
 			"Use --question (repeatable, at most 5) for the questions the note answers, in the words of who does not know it yet, in any language: the search finds the note by them (F-0742). " +
 			"A glossary term (--component glossary) takes its definition in --gist and the words the project does not use for it in --forbid (comma-separated, at least 4 characters each; F-0550). " +
@@ -554,7 +555,7 @@ func newNoteNewCmd(dir *string) *cobra.Command {
 	cmd.Flags().StringVar(&file, "file", "", "file with the note body (defaults to piped stdin)")
 	cmd.Flags().StringVar(&facet, "facet", "", "facets (comma-separated; closed set: infra,code,data,process,auth)")
 	cmd.Flags().StringVar(&component, "component", "", "components (comma-separated subsystem/tool tags, e.g. gitea,kpack)")
-	cmd.Flags().StringArrayVar(&when, "when", nil, "trigger that shows the note to an agent (repeatable): edit:<path>|edit:<dir>/**, bash:<words>, always or subject")
+	cmd.Flags().StringArrayVar(&when, "when", nil, "trigger that shows the note to an agent (repeatable): edit:<path>|edit:<dir>/**, bash:<words>, always, subject, or about:<words> to restrict it")
 	cmd.Flags().StringVar(&gist, "gist", "", "the one line (at most 160 runes) an agent needs when the note shows up: what to do or avoid")
 	cmd.Flags().StringArrayVar(&questions, "question", nil, "a question the note answers (repeatable, at most 5): the search finds the note by it")
 	cmd.Flags().StringVar(&forbid, "forbid", "", "glossary term only: words the project does not use for it (comma-separated, at least 4 characters each)")
@@ -778,7 +779,7 @@ func newNoteWhenCmd(dir *string) *cobra.Command {
 		Short: "Set the triggers that show an active note to an agent (--clear removes them)",
 		Long: "Replaces the declared triggers of an active note (F-0457). A trigger is edit:<path> — an exact repo-relative " +
 			"path or <dir>/** — shown when an agent edits a matching file, or bash:<words> (e.g. 'bash:git tag') — shown when " +
-			"an agent runs a command starting with those words. Two more say it with no event: always, a rule of every card, which only a person gives, and subject, only for who looks for its subject, which takes no other condition (F-0748). --clear removes every trigger. " +
+			"an agent runs a command starting with those words. Two more say it with no event: always, a rule of every card, which only a person gives, and subject, only for who looks for its subject, which takes no other condition (F-0748). about:<word>[,<synonym>…] brings nothing and restricts: the note shows only when the card, or the file, command or request at hand, has one of the words (F-0816); one per note, not beside always or subject nor on a glossary term, and an agent is refused a word common to the delivered cards. --clear removes every trigger. " +
 			"A superseded note is history and is refused.",
 		Args: cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -835,7 +836,7 @@ func runNoteWhen(cmd *cobra.Command, dir, id string, triggers []string, clear bo
 	case clear && len(triggers) > 0:
 		return fmt.Errorf("pass triggers or --clear, not both")
 	case !clear && len(triggers) == 0:
-		return fmt.Errorf("provide at least one trigger (edit:<path>, bash:<words>, always or subject), or --clear")
+		return fmt.Errorf("provide at least one trigger (edit:<path>, bash:<words>, always, subject or about:<words>), or --clear")
 	}
 	ctx, err := resolveProject(dir)
 	if err != nil {

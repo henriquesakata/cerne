@@ -202,9 +202,9 @@ func BarExempt(body []byte) bool {
 	return exempt
 }
 
-// blankComments drops HTML comments but keeps their newlines, so line numbers
+// BlankComments drops HTML comments but keeps their newlines, so line numbers
 // still match the body.
-func blankComments(body string) string { return string(stripComments([]byte(body), true)) }
+func BlankComments(body string) string { return string(stripComments([]byte(body), true)) }
 
 // SpecJudgeQuestion returns the question the blind judge answers, read from the
 // Verificação section of a spec body. With a bar named and no written question
@@ -221,7 +221,7 @@ func SpecJudgeQuestion(body []byte) (string, error) {
 		return "", nil
 	}
 	inCode, inVerif, misplaced := false, false, 0
-	for i, line := range strings.Split(blankComments(string(body)), "\n") {
+	for i, line := range strings.Split(BlankComments(string(body)), "\n") {
 		if doclang.Fence(line) {
 			inCode = !inCode
 			continue

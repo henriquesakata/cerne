@@ -74,6 +74,19 @@ func servedNotes(docs map[string]string, answer noteAnswer) []string {
 // sees when it runs.
 var rankByText = index.RankActiveNotes
 
+// passOver marks as taken what the card's text alone never brings: a note off
+// its subject and, without --all, one only for who looks for it (F-0816).
+func (t task) passOver(taken map[string]bool, byID map[string]store.Note, cut PackCut) {
+	for id := range cut.OffSubject {
+		taken[id] = true
+	}
+	for id, n := range byID {
+		if !cut.All && slices.Contains(n.When, domain.TriggerSubject) {
+			taken[id] = true
+		}
+	}
+}
+
 // contentHits is ring (d): up to contentRing active notes the package does not
 // have, first the ones that served the delivered cards most like the task
 // (F-0800), then the ones the search index ranks for its title and problem.
@@ -85,6 +98,7 @@ func (t task) contentHits(dbPath string, byID map[string]store.Note, seen map[st
 	for id := range cut.Rejected {
 		taken[id] = true
 	}
+	t.passOver(taken, byID, cut)
 	for _, s := range index.ServedBySimilar(dbPath, t.f.ID, similarWords(t.f.Title, t.docs["spec"])) {
 		if len(hits) == contentRing {
 			return hits

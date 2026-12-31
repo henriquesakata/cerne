@@ -155,6 +155,9 @@ type TaskPack struct {
 
 	demand  onDemandSet // what OnDemand counts, recounted at each cut
 	leftWhy string      // whom the notes of LeftOut did not serve, all together
+	// Waiting counts the notes a file or a component would bring whose subject
+	// the card does not deal with (F-0816).
+	Waiting int `json:"waiting,omitempty"`
 	// Hold is the line of the card's wait mark (F-0811).
 	Hold string `json:"hold,omitempty"`
 }
@@ -415,7 +418,7 @@ func (t task) neighbourhood(repoDir string, notes []store.Note, refs []store.Ref
 			if cut.Covered[id] && ring != "a" && ring != "e" {
 				return
 			}
-			if (ring == "b" || ring == "c") && cut.noise(id) {
+			if (ring == "b" || ring == "c") && (cut.noise(id) || cut.OffSubject[id]) {
 				seen[id] = true // not back through the search index
 				left = append(left, n)
 				return
@@ -1041,6 +1044,10 @@ func (p TaskPack) writeDocs(b *strings.Builder) {
 func (p *TaskPack) leaveOut(left []store.Note, cut PackCut) {
 	var groups NoteRejection
 	for _, n := range left {
+		if !cut.noise(n.ID) { // left for its subject: counted, not named (F-0816)
+			p.Waiting++
+			continue
+		}
 		why := RejectedWhy
 		if cut.Rejected[n.ID] == nil {
 			r := cut.Cut[n.ID]
@@ -1072,6 +1079,24 @@ func (p TaskPack) leftOutText() string {
 	return b.String()
 }
 
+// countsText counts the notes the list does not name: the ones waiting for a
+// card about their subject, the rules past the cap and the covered ones.
+func (p TaskPack) countsText() string {
+	var b strings.Builder
+	if p.Waiting > 0 {
+		fmt.Fprintf(&b, "%d more by file or component wait for a card about their subject: cerne note list --when about\n", p.Waiting)
+	}
+	if p.AlwaysMore > 0 {
+		fmt.Fprintf(&b, "%d more hold in every card: cerne note list --when always\n", p.AlwaysMore)
+	}
+	if n := len(p.Covered); n == 1 {
+		b.WriteString("1 note is covered by a check that fails before the push, and comes only when linked: cerne note list --covered\n")
+	} else if n > 1 {
+		fmt.Fprintf(&b, "%d notes are covered by a check that fails before the push, and come only when linked: cerne note list --covered\n", n)
+	}
+	return b.String()
+}
+
 // Text is the package as `cerne context` prints it.
 func (p TaskPack) Text() string {
 	var b strings.Builder
@@ -1091,17 +1116,10 @@ func (p TaskPack) Text() string {
 	for _, it := range p.Items {
 		b.WriteString(it.line(p.Compact))
 	}
-	if len(p.Items) == 0 && !p.Compact && len(p.LeftOut) == 0 {
+	if len(p.Items) == 0 && !p.Compact && len(p.LeftOut) == 0 && p.Waiting == 0 {
 		fmt.Fprintf(&b, "(empty: nothing links to %s, and no active note matches its paths, components or terms)\n", p.ID)
 	}
-	if p.AlwaysMore > 0 {
-		fmt.Fprintf(&b, "%d more hold in every card: cerne note list --when always\n", p.AlwaysMore)
-	}
-	if n := len(p.Covered); n == 1 {
-		b.WriteString("1 note is covered by a check that fails before the push, and comes only when linked: cerne note list --covered\n")
-	} else if n > 1 {
-		fmt.Fprintf(&b, "%d notes are covered by a check that fails before the push, and come only when linked: cerne note list --covered\n", n)
-	}
+	b.WriteString(p.countsText())
 	b.WriteString(p.leftOutText())
 	b.WriteString(p.linkedText())
 	if len(p.Precedents) > 0 {

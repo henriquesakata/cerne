@@ -24,7 +24,9 @@ import (
 // last line then names the created work too, so `… | tail -1` keeps binding
 // (runHookBindWork's workCreatedRe). Fail-open: an index it cannot build
 // prints nothing.
-func printTaskIndex(w io.Writer, projDir, repoDir, id, work string, command bool) {
+// cards are the ones the work cites: a note about the subject of any of them
+// is not held back (F-0816).
+func printTaskIndex(w io.Writer, projDir, repoDir, id, work string, command bool, cards ...string) {
 	items, err := app.TaskIndex(repoDir, id, app.CoveredNotes(filepath.Dir(repoDir), repoDir, projDir, nil, true))
 	if err != nil {
 		return
@@ -37,7 +39,7 @@ func printTaskIndex(w io.Writer, projDir, repoDir, id, work string, command bool
 	if len(already) > 0 { // F-0700 crit. 5: the same command binding point again in the session.
 		fmt.Fprintf(w, "Notes already shown for %s in this session: %s (the list: cerne context %s)\n", id, strings.Join(already, ", "), id)
 	} else {
-		printIndexNotes(w, projDir, repoDir, id, items, command)
+		printIndexNotes(w, projDir, repoDir, id, items, command, cards)
 	}
 	if precs, err := app.TaskPrecedents(repoDir, id); err == nil && len(precs) > 0 { // F-0696
 		fmt.Fprintf(w, "Precedents (delivered cards like %s; the rest: cerne context %s):\n", id, id)
@@ -53,7 +55,7 @@ func printTaskIndex(w io.Writer, projDir, repoDir, id, work string, command bool
 }
 
 // printIndexNotes prints the notes of the index of task id, and records them.
-func printIndexNotes(w io.Writer, projDir, repoDir, id string, items []app.ContextItem, command bool) {
+func printIndexNotes(w io.Writer, projDir, repoDir, id string, items []app.ContextItem, command bool, cards []string) {
 	cache, sess := filepath.Dir(repoDir), app.ClaudeSession()
 	var rules []app.ContextItem // F-0748: on top of the cap and out of the cut, never in the place of a linked note
 	for _, it := range items {
@@ -62,7 +64,7 @@ func printIndexNotes(w io.Writer, projDir, repoDir, id string, items []app.Conte
 		}
 	}
 	items = slices.DeleteFunc(items, func(it app.ContextItem) bool { return it.Ring == "f" })
-	items, left, rejected, why := cutList(cache, repoDir, id, items, time.Now()) // F-0717, F-0815
+	items, left, rejected, why := cutList(cache, repoDir, id, items, cards, time.Now()) // F-0717, F-0815
 	if len(rules)+len(items)+len(left)+len(rejected) == 0 {
 		app.RecordNoteCut(cache, time.Now(), id, sess, 0, nil) // F-0721
 		fmt.Fprintf(w, "No note informs %s by a link, a cited path or a shared component.\n", id)
@@ -137,12 +139,15 @@ func indexContexts(items []app.ContextItem, id string) map[string]string {
 // cards that got it in the same context; left is what the latter dropped, in
 // list order, and why names whom it did not serve. rejected is what left for
 // being rejected (F-0815), which left does not repeat.
-func cutList(cache, repoDir, id string, items []app.ContextItem, now time.Time) (kept []app.ContextItem, left, rejected []string, why string) {
+func cutList(cache, repoDir, id string, items []app.ContextItem, cards []string, now time.Time) (kept []app.ContextItem, left, rejected []string, why string) {
 	history := app.PackNoteCut(cache, repoDir, id, indexContexts(items, id), now)
+	if len(cards) > 1 {
+		history.OffSubject = app.OffSubject(repoDir, itemIDs(items), func() []string { return cards }, "")
+	}
 	var groups app.NoteRejection
 	for _, it := range items {
-		if history.Waits(it) {
-			continue
+		if history.Waits(it) || history.OffSubject[it.ID] && it.Ring != "a" {
+			continue // by the component or not, it has nothing to say to this card
 		}
 		if history.Rejected[it.ID] != nil {
 			rejected = append(rejected, it.ID)

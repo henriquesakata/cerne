@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -14,6 +15,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/henriquesakata/cerne/internal/app"
+	"github.com/henriquesakata/cerne/internal/domain"
 	"github.com/henriquesakata/cerne/internal/guide"
 	"github.com/henriquesakata/cerne/internal/materialize"
 	"github.com/henriquesakata/cerne/internal/project"
@@ -301,8 +303,8 @@ func projectNotesBlock(cacheDir, repoDir, projDir, sess, command, suffix string,
 	if len(fresh) == 0 {
 		return "", nil
 	}
-	rejected := rejectedNotes(cacheDir, repoDir, sess, itemsOf(fresh, func(n app.CommandNote) string { return n.ID }))
-	fresh = slices.DeleteFunc(fresh, func(n app.CommandNote) bool { return rejected[n.ID] != nil })
+	held := heldNotes(cacheDir, repoDir, sess, command, itemsOf(fresh, func(n app.CommandNote) string { return n.ID }))
+	fresh = slices.DeleteFunc(fresh, func(n app.CommandNote) bool { return held[n.ID] })
 	fresh = uncovered(cacheDir, repoDir, projDir, fresh, func(n app.CommandNote) string { return n.ID })
 	if len(fresh) == 0 {
 		return "", nil
@@ -424,13 +426,39 @@ func denyAgentMerge(cmd *cobra.Command, in hookInput, format string) bool {
 	return true
 }
 
-// rejectedNotes are the ones of ids a hook does not push (F-0815): the card
-// of the session and its epic keep what they link.
-func rejectedNotes(cacheDir, repoDir, sess string, ids []string) map[string][]string {
-	return app.RejectedNotes(repoDir, ids, func() string {
+// heldNotes are the ones of ids a hook does not push: the rejected ones
+// (F-0815), where the card of the session and its epic keep what they link, and
+// the ones about a subject that neither the session's cards nor here, the path,
+// command or prompt at hand, deals with (F-0816).
+func heldNotes(cacheDir, repoDir, sess, here string, ids []string) map[string]bool {
+	held := map[string]bool{}
+	for id := range app.RejectedNotes(repoDir, ids, func() string {
 		_, card := promptContext(cacheDir, repoDir, sess)
 		return card
-	}, true)
+	}, true) {
+		held[id] = true
+	}
+	maps.Copy(held, app.OffSubject(repoDir, ids, func() []string { return sessionCards(cacheDir, repoDir, sess) }, here))
+	return held
+}
+
+// sessionCards are the cards session sess works on: the one it is bound to, or
+// every one its work cites.
+func sessionCards(cacheDir, repoDir, sess string) []string {
+	bound, ok, err := app.CurrentBinding(cacheDir, repoDir, sess, "")
+	if err != nil || !ok {
+		return nil
+	}
+	refs := []string{bound}
+	if w, err := store.LoadWork(repoDir, bound); err == nil {
+		refs = w.Refs
+	}
+	return cardsAmong(refs)
+}
+
+// cardsAmong are the feature-family ids of a work's refs.
+func cardsAmong(refs []string) []string {
+	return slices.DeleteFunc(slices.Clone(refs), func(r string) bool { return !domain.IsFeatureID(r) })
 }
 
 // itemsOf is the id of each note.
