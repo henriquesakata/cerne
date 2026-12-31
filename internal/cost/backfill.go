@@ -158,9 +158,9 @@ func BackfillRoles(in Inputs, since time.Time) (Backfill, error) {
 			if !m.ts.IsZero() && (g.first.IsZero() || m.ts.Before(g.first)) {
 				g.first = m.ts
 			}
-			b, ok := governing(bySess[sess], m, spawn[m.agent])
+			b, ok := att.inForce(bySess[sess], m, spawn[m.agent])
 			switch {
-			case !ok || att.closed(b, m.ts):
+			case !ok:
 				g.partial = true
 				continue
 			case b.Role != "" && b.Role != "critic" && b.Role != "judge":
@@ -168,7 +168,7 @@ func BackfillRoles(in Inputs, since time.Time) (Backfill, error) {
 				continue
 			case b.Role != "":
 				g.class, g.bound = b.Role, true
-			case !b.Retro:
+			case !b.Retro && !(b.Earlier && m.ts.Before(b.TS)): // taken because no bind held it (B-0191)
 				// The parent's main bind moving while the subagent runs (a
 				// TL rebinding with a judge in flight) puts it on two entities.
 				if e, ok := mainAt(bySess[sess], m.agent, m.ts); ok {

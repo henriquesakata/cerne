@@ -1046,11 +1046,30 @@ func attributorAside(repoDir string) func() (attributor, error) {
 // subagent spawn times; "" when no binding governs m or the bound entity had
 // closed by m's timestamp.
 func (a attributor) entity(binds []Bind, spawn map[string]time.Time, m msg) (id, role string) {
-	b, ok := governing(binds, m, spawn[m.agent])
-	if !ok || a.closed(b, m.ts) {
+	b, ok := a.inForce(binds, m, spawn[m.agent])
+	if !ok {
 		return "", ""
 	}
 	return a.res.resolve(b.Entity), roleOf(b, m)
+}
+
+// inForce is the bind m counts on: the governing one while its entity is open;
+// else, for what no bind holds (B-0191), the first Earlier bind made after m (a
+// subagent: after it was spawned). What another bind holds is never taken.
+func (a attributor) inForce(binds []Bind, m msg, spawned time.Time) (Bind, bool) {
+	if b, ok := governing(binds, m, spawned); ok && !a.closed(b, m.ts) {
+		return b, true
+	}
+	at := m.ts
+	if m.agent != "" && !spawned.IsZero() && spawned.Before(at) {
+		at = spawned
+	}
+	for _, b := range binds {
+		if b.Earlier && b.Agent == "" && !at.IsZero() && at.Before(b.TS) {
+			return b, true
+		}
+	}
+	return Bind{}, false
 }
 
 // roleOf is m's role under its governing bind b (F-0384): the bind's role;

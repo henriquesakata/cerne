@@ -47,6 +47,9 @@ type Bind struct {
 	// card claims the turn since the last human prompt (F-0528 crit. 9).
 	// Lines without it keep the older rule.
 	Turn bool `json:"turn,omitempty"`
+	// Earlier marks a main-thread `work start --earlier-turns`: the bind also
+	// takes what no binding holds before it (B-0191).
+	Earlier bool `json:"earlier,omitempty"`
 	// from is where a Turn bind's claim starts: the last human prompt before
 	// it, never before the previous main bind or the close of its card
 	// (pullBack). Zero: TS. prevOpen: that card was still open at TS, so its
