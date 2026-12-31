@@ -181,3 +181,14 @@ func TestProjectBlockLimits(t *testing.T) {
 		}
 	}
 }
+
+// B-0190: the head of the direction has no line without a limit: a long title
+// is cut in the block, the text of the decision never is.
+func TestProjectBlockCutsALongDirectionTitle(t *testing.T) {
+	repo, proj, _ := newFeatureBackend(t)
+	directionDecision(t, repo, proj, strings.Repeat("ã", 300), "## Decision\n\nNorth.\n", "Direction")
+	block := ProjectBlock(filepath.Dir(repo), repo, proj, false)(10000)
+	if !strings.Contains(block, " "+strings.Repeat("ã", 99)+"… (") || !strings.Contains(block, "North.") {
+		t.Fatalf("the title:\n%s", block)
+	}
+}

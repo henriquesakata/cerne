@@ -18,6 +18,9 @@ import (
 const (
 	projectBlockLines = 40
 	projectBlockRunes = 4000
+	// directionTitleRunes caps the one part of the direction's head that has no
+	// limit of its own (B-0190).
+	directionTitleRunes = 100
 )
 
 // refuseSecondDirection keeps one direction in force (F-0749): d may carry the
@@ -194,7 +197,11 @@ func directionText(repoDir string, d store.Decision) string {
 			}
 		}
 	}
-	out := "DIRECTION — " + d.ID + " " + oneLine(d.Title) + " (" + checked + ")\n"
+	title := []rune(oneLine(d.Title))
+	if len(title) > directionTitleRunes {
+		title = append(title[:directionTitleRunes-1], '…')
+	}
+	out := "DIRECTION — " + d.ID + " " + string(title) + " (" + checked + ")\n"
 	text := lint.DirectionText(repoDir, d.ID)
 	if text == "" {
 		return out + "Its Decision section is empty: cerne show " + d.ID + "\n"
