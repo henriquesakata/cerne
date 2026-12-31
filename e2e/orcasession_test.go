@@ -96,6 +96,7 @@ func TestOrcaSessionIsAttended(t *testing.T) {
 		return string(out)
 	}
 	full := bin + string(os.PathListSeparator) + "/usr/bin" + string(os.PathListSeparator) + "/bin"
+	// F-0813 crit. 1, 2, 3, 4: the script and hooks.Unattended() answer alike.
 	for _, tc := range []struct {
 		name, chain, path, orcaVar string
 		attended                   bool
