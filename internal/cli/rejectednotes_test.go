@@ -146,3 +146,22 @@ func TestRejectedNoteOnThePromptReminder(t *testing.T) {
 		t.Fatalf("broken log: %v %s", err, out)
 	}
 }
+
+// F-0815 crit. 7: note show says the note is rejected, by which cards, and how
+// it comes back; the note stays active.
+func TestNoteShowSaysRejected(t *testing.T) {
+	projDir, repoDir := toolNotesProject(t, []string{"First", "edit:src/**"})
+	if out := stdoutOf(t, "note", "show", "N-0001", "--dir", projDir); strings.Contains(out, "rejected") {
+		t.Fatalf("before:\n%s", out)
+	}
+	calledNoise(t, repoDir, "N-0001")
+	out := stdoutOf(t, "note", "show", "N-0001", "--dir", projDir)
+	for _, want := range []string{"[active]", "rejected: not offered on its own", "F-0801, F-0802", "a card answers that it helped", "text, title, gist, conditions or components change"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("no %q:\n%s", want, out)
+		}
+	}
+	if out := stdoutOf(t, "note", "show", "N-0001", "--json", "--dir", projDir); !strings.Contains(out, `"rejected_by": [`) || !strings.Contains(out, `"F-0802"`) {
+		t.Errorf("json:\n%s", out)
+	}
+}

@@ -443,6 +443,7 @@ func runNoteShow(cmd *cobra.Command, dir, id string, asJSON bool) error {
 		fmt.Fprintf(cmd.ErrOrStderr(), "warning: note feedback left out: %v\n", err)
 	}
 	w := cmd.OutOrStdout()
+	rejectedBy := app.RejectedNotes(ctx.repoDir, []string{n.ID}, nil)[n.ID]
 	if asJSON {
 		body, err := store.LoadNoteContent(ctx.repoDir, id)
 		if err != nil {
@@ -460,8 +461,9 @@ func runNoteShow(cmd *cobra.Command, dir, id string, asJSON bool) error {
 			Recent    []app.RecentDelivery  `json:"recent_deliveries,omitempty"`
 			Feedback  []app.ContextFeedback `json:"feedback,omitempty"`
 			Critic    int                   `json:"critic_deliveries,omitempty"` // F-0780
+			Rejected  []string              `json:"rejected_by,omitempty"`       // F-0815
 			Body      string                `json:"body"`
-		}{n, deliveryJSON(d, measured), d.ByChannel, app.RecentNoteDeliveries(cache, id, n.When), feedback, app.CriticDeliveries(cache)[id], body})
+		}{n, deliveryJSON(d, measured), d.ByChannel, app.RecentNoteDeliveries(cache, id, n.When), feedback, app.CriticDeliveries(cache)[id], rejectedBy, body})
 	}
 	fmt.Fprintf(w, "%s  [%s]  %s\n", n.ID, n.State, n.Title)
 	if n.Durable {
@@ -491,6 +493,10 @@ func runNoteShow(cmd *cobra.Command, dir, id string, asJSON bool) error {
 	writeNoteDeliveries(w, cache, id, n.When)
 	for _, f := range feedback {
 		fmt.Fprintf(w, "feedback on %s: helped on %d card(s), noise on %d\n", f.Context, f.Helped, f.Noise)
+	}
+	if len(rejectedBy) > 0 {
+		fmt.Fprintf(w, "rejected: not offered on its own — %s called it noise and no delivered card was helped. "+
+			"It comes back when a card answers that it helped, or when its text, title, gist, conditions or components change.\n", strings.Join(rejectedBy, ", "))
 	}
 	writeSuccession(w, n.SupersededBy, n.Reason)
 	printPromoteRefs(w, ctx.projDir, n)
