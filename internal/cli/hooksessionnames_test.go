@@ -40,6 +40,11 @@ func TestSessionStartScriptNamesCommandsOnce(t *testing.T) {
 				t.Fatal(err)
 			}
 		},
+		"broken .cernerc": func(t *testing.T, projDir string) {
+			if err := os.WriteFile(filepath.Join(projDir, ".cernerc"), []byte("[[["), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			projDir, _, _ := setupProject(t)

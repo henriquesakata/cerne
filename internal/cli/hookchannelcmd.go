@@ -216,6 +216,10 @@ func writeHookChannel(w io.Writer, in hookInput, point, format string) {
 	}
 	cfg, projDir, err := project.LoadConfig(in.CWD)
 	if err != nil {
+		// An unreadable .cernerc (N-0021): the script left the names to us.
+		if consume && os.Getenv("CERNE_HOOK_RULES_CHARS") != "" {
+			fmt.Fprintln(w, guide.Names(Root()))
+		}
 		return
 	}
 	// Run by the .claude scripts, a duplicate of a live Copilot layer says
