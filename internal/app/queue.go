@@ -254,15 +254,34 @@ func skipWaits(all []queued, r queued) error {
 	return nil
 }
 
+// checkRefusal is the local copy's rules saying no, apart from a request that
+// could not be checked or stored.
+type checkRefusal struct{ error }
+
+func (r checkRefusal) Unwrap() error { return r.error }
+
+func refused(err error) error {
+	if systemError(err) {
+		return err
+	}
+	return checkRefusal{err}
+}
+
+// IsCheckRefusal reports whether an Enqueue failed on a rule of the backend.
+func IsCheckRefusal(err error) bool {
+	var r checkRefusal
+	return errors.As(err, &r)
+}
+
 // EnqueueWorkLog checks an entry of the work log as AppendWorkLog does, on the
 // local copy, and queues it. A correction is never queued: it names a number.
 func EnqueueWorkLog(repoDir, projDir, work, actor, text string, now time.Time) (string, error) {
 	work, actor, text, err := cleanLog(work, actor, text)
 	if err != nil {
-		return "", err
+		return "", refused(err)
 	}
 	if err := checkLogWork(repoDir, work); err != nil {
-		return "", err
+		return "", refused(err)
 	}
 	return enqueue(repoDir, projDir, queued{queuedArgs: queuedArgs{Kind: queuedLog, Work: work, Actor: actor, Text: text}}, now)
 }
@@ -274,7 +293,7 @@ func EnqueueNoteFeedback(repoDir, projDir, cacheDir, id string, helped, noise []
 	helped, noise = canonicalNotes(helped), canonicalNotes(noise)
 	contexts, err := citedContexts(repoDir, cacheDir, id, helped, noise)
 	if err != nil {
-		return "", err
+		return "", refused(err)
 	}
 	args := queuedArgs{Kind: queuedFeedback, Card: id, Helped: helped, Noise: noise}
 	return enqueue(repoDir, projDir, queued{queuedArgs: args, Contexts: contexts}, now)
@@ -284,7 +303,7 @@ func EnqueueNoteFeedback(repoDir, projDir, cacheDir, id string, helped, noise []
 func EnqueueLearningsSkip(repoDir, projDir string, ids []string, reason string, coveredBy []string, now time.Time) (string, error) {
 	args := queuedArgs{Kind: queuedSkip, IDs: canonicalIDs(ids), CoveredBy: canonicalIDs(coveredBy), Reason: reason}
 	if err := checkSkips(repoDir, args.IDs, args.CoveredBy); err != nil {
-		return "", err
+		return "", refused(err)
 	}
 	return enqueue(repoDir, projDir, queued{queuedArgs: args}, now)
 }

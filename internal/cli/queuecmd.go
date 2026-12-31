@@ -25,7 +25,8 @@ const waitHelp = "write to the backend before answering, as when the queue canno
 
 // queueWrite answers a write the queue takes; done is false when it must be
 // written on the spot: --wait, CI, a request the check refuses (today's path
-// confirms the refusal, or writes) or one that could not be stored.
+// confirms the refusal, or writes) or one that could not be stored. A check's
+// refusal comes back with it, for refusedOr.
 func queueWrite(cmd *cobra.Command, dir, what string, enqueue func(projCtx) (string, error)) (done bool, err error) {
 	if wait, _ := cmd.Flags().GetBool("wait"); wait || os.Getenv("CI") != "" {
 		return false, nil
@@ -37,6 +38,9 @@ func queueWrite(cmd *cobra.Command, dir, what string, enqueue func(projCtx) (str
 	code, err := enqueue(ctx)
 	if errors.Is(err, app.ErrSkipQueued) {
 		return true, err // the queue itself confirms this one
+	}
+	if app.IsCheckRefusal(err) {
+		return false, err
 	}
 	if err != nil {
 		return false, nil
@@ -55,6 +59,15 @@ func queueWrite(cmd *cobra.Command, dir, what string, enqueue func(projCtx) (str
 	}
 	fmt.Fprintf(cmd.OutOrStdout(), "queued %s: %s ('cerne queue' lists what is not written yet)\n", code, what)
 	return true, nil
+}
+
+// refusedOr is what a write on the spot answers: err, or the refusal the check
+// gave when err only says that the queue holds it, as offline.
+func refusedOr(refusal, err error) error {
+	if refusal != nil && errors.Is(err, app.ErrQueueWaiting) {
+		return refusal
+	}
+	return err
 }
 
 func newQueueCmd() *cobra.Command {

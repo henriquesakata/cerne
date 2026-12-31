@@ -13,9 +13,9 @@ import (
 )
 
 var (
-	// errQueueWaiting refuses a write on the spot while the requests that came
+	// ErrQueueWaiting refuses a write on the spot while the requests that came
 	// before it cannot be applied: they enter the backend in the order they arrived.
-	errQueueWaiting = errors.New("queued requests could not be applied before this write; they stay in the queue")
+	ErrQueueWaiting = errors.New("queued requests could not be applied before this write; they stay in the queue")
 	// errNoQueued and errNotSetAside refuse a retry or a drop.
 	errNoQueued    = errors.New("no such queued request")
 	errNotSetAside = errors.New("the queued request is not set aside")
@@ -44,7 +44,7 @@ func drainQueue(repoDir string) error {
 func heldWrite(repoDir string, err error) error {
 	n, _ := waiting(repoDir)
 	return fmt.Errorf("%w; run the same command again once the cause at the end is fixed, such as the network being back ('cerne queue' lists them; %d queued): %w",
-		errQueueWaiting, n, err)
+		ErrQueueWaiting, n, err)
 }
 
 // heldError is the failure of the request that holds the queue.

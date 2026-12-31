@@ -501,3 +501,32 @@ func TestDropSaysTheEntryWasAlreadyWritten(t *testing.T) {
 		t.Fatalf("out = %q, err = %v", out, err)
 	}
 }
+
+// F-0806 crit. 1: offline with something queued, what the backend's rules
+// refuse is refused with its reason, not with the queue's network message.
+func TestARefusalComesOutWhileTheQueueWaits(t *testing.T) {
+	projDir, origin, repoDir := queueProject(t)
+	holdQueueProcess(t, nil)
+	mustCerne(t, "work", "log", "W-0001", "waits", "--dir", projDir)
+	if err := os.Rename(origin, origin+".down"); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct {
+		args []string
+		want error
+	}{
+		{[]string{"work", "log", "W-9999", "x"}, app.ErrLogWorkNotFound},
+		{[]string{"feature", "learnings", "--skip", "F-0099", "--reason", "r"}, app.ErrNoSuchFeature},
+		{[]string{"note", "feedback", "F-0099", "--helped", "N-0001"}, app.ErrNoSuchFeature},
+	} {
+		_, err := execCerne(t, append(c.args, "--dir", projDir)...)
+		if !errors.Is(err, c.want) || errors.Is(err, app.ErrQueueWaiting) {
+			t.Errorf("%v: err = %v", c.args, err)
+		}
+	}
+	// What the copy accepts still says why it cannot be written now.
+	_, err := execCerne(t, "work", "log", "W-0001", "x", "--wait", "--dir", projDir)
+	if !errors.Is(err, app.ErrQueueWaiting) || len(waitingIn(t, repoDir)) != 1 {
+		t.Fatalf("err = %v", err)
+	}
+}

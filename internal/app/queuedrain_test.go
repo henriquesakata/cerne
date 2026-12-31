@@ -48,7 +48,7 @@ func TestWriteOnTheSpotDrainsTheQueue(t *testing.T) {
 			mustEnqueueLog(t, repoDir, projDir, "queued two")
 			up := takeDown(t, origin)
 			err := write(repoDir, projDir)
-			if !errors.Is(err, errQueueWaiting) || !strings.Contains(err.Error(), "2 queued") {
+			if !errors.Is(err, ErrQueueWaiting) || !strings.Contains(err.Error(), "2 queued") {
 				t.Fatalf("err = %v, want the refusal naming 2 requests", err)
 			}
 			if n := len(mustReadQueue(t, repoDir)); n != 2 {
