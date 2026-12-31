@@ -290,12 +290,17 @@ func TestACopySentIsRenewedWithWhatWasStored(t *testing.T) {
 	mustWrite(t, m[0], strings.Replace(showDocOut(t, projDir, id, "spec"), "\n---\n", "\n---\n\nCom a linha de base.\n", 1))
 	mustCerne(t, "feature", "spec", id, "--file", m[0])
 	stored("cerne_base", "Com a linha de base.")
+	mustWrite(t, m[0], strings.Replace(showDocOut(t, projDir, id, "spec"), "Com a linha de base.", "Pela entrada padrão, com a linha de base.", 1))
+	if out, err := execCerneStdin(t, readText(t, m[0]), "feature", "spec", id); err != nil {
+		t.Fatalf("spec by stdin: %v\n%s", err, out)
+	}
+	stored("stdin", "Pela entrada padrão")
 
 	draft := showDocOut(t, projDir, id, "spec")
 	theirs := readText(t, m[0]) + "\nFim de outra máquina.\n"
 	otherMachine(t, repoDir, "content/features/"+id+"/spec.md", theirs)
 	mustCerne(t, "context", id)
-	mustWrite(t, m[0], strings.Replace(draft, "Com a linha de base.", "Minha mudança.", 1))
+	mustWrite(t, m[0], strings.Replace(draft, "Pela entrada padrão, com a linha de base.", "Minha mudança.", 1))
 	mustCerne(t, "feature", "spec", id, "--file", m[0], "--merge", app.ContentHash([]byte(theirs))[:12])
 	stored("--merge", "Minha mudança.")
 	stored("--merge", "Fim de outra máquina.")
