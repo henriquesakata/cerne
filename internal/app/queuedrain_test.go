@@ -172,6 +172,41 @@ func TestApplyQueueSetsAsideARequestForAnotherBranch(t *testing.T) {
 	}
 }
 
+// declineBlocked makes origin decline a push whose content has "blocked".
+func declineBlocked(t *testing.T, origin string) {
+	t.Helper()
+	hook := "#!/bin/sh\nwhile read -r old new ref; do\n" +
+		"  if git grep -q blocked \"$new\" -- content; then echo 'push cannot contain secrets' >&2; exit 1; fi\ndone\n"
+	if err := os.MkdirAll(filepath.Join(origin, "hooks"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(origin, "hooks", "pre-receive"), []byte(hook), 0o755); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// F-0806 crit. 10: what the server declined stays in no clone. A request after
+// another write's refusal is not refused for it, and a declined request does
+// not read as written.
+func TestADeclinedPushLeavesNothingInTheClone(t *testing.T) {
+	repoDir, projDir, origin := queueWork(t)
+	declineBlocked(t, origin)
+	if _, err := AppendWorkLog(repoDir, projDir, "W-0001", "", "blocked on the spot", 0, logNow); err == nil {
+		t.Fatal("the server took it")
+	}
+	mustEnqueueLog(t, repoDir, projDir, "fine")
+	apply(t, repoDir)
+	mustEnqueueLog(t, repoDir, projDir, "blocked in the queue")
+	apply(t, repoDir)
+	if q := mustReadQueue(t, repoDir); len(q) != 1 || q[0].Text != "blocked in the queue" || q[0].Aside == "" {
+		t.Fatalf("queue = %+v, want only the declined one, set aside", q)
+	}
+	log, err := store.LoadLog(repoDir, "W-0001")
+	if err != nil || len(log) != 1 || log[0].Text != "fine" {
+		t.Fatalf("the clone holds %+v, %v, want only what the backend has", log, err)
+	}
+}
+
 // F-0806 crit. 10: what the server refuses to receive (a hook, secret
 // scanning) it refuses every time. The request is set aside with what the
 // server said, and does not hold the ones behind it or a write on the spot.
@@ -180,14 +215,7 @@ func TestApplyQueueSetsAsideWhatTheServerDeclines(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Setenv("CERNE_SSH_DIR", sshDir)
 			repoDir, projDir, origin := queueWork(t)
-			hook := "#!/bin/sh\nwhile read -r old new ref; do\n" +
-				"  if git grep -q blocked \"$new\" -- content; then echo 'push cannot contain secrets' >&2; exit 1; fi\ndone\n"
-			if err := os.MkdirAll(filepath.Join(origin, "hooks"), 0o755); err != nil {
-				t.Fatal(err)
-			}
-			if err := os.WriteFile(filepath.Join(origin, "hooks", "pre-receive"), []byte(hook), 0o755); err != nil {
-				t.Fatal(err)
-			}
+			declineBlocked(t, origin)
 			code := mustEnqueueLog(t, repoDir, projDir, "blocked")
 			mustEnqueueLog(t, repoDir, projDir, "fine")
 			apply(t, repoDir)
