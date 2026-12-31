@@ -443,25 +443,9 @@ func runNoteShow(cmd *cobra.Command, dir, id string, asJSON bool) error {
 		fmt.Fprintf(cmd.ErrOrStderr(), "warning: note feedback left out: %v\n", err)
 	}
 	w := cmd.OutOrStdout()
+	rejectedBy := app.RejectedNotes(ctx.repoDir, []string{n.ID}, nil, false)[n.ID]
 	if asJSON {
-		body, err := store.LoadNoteContent(ctx.repoDir, id)
-		if err != nil {
-			return fmt.Errorf("note %s body: %w", id, err)
-		}
-		enc := json.NewEncoder(w)
-		enc.SetIndent("", "  ")
-		cache := filepath.Dir(ctx.repoDir)
-		d := app.NoteDeliveries(cache)[id]
-		measured := !app.NoteUseSince(cache).IsZero()
-		return enc.Encode(struct {
-			store.Note
-			deliveryFields
-			ByChannel map[string]int        `json:"by_channel,omitempty"`
-			Recent    []app.RecentDelivery  `json:"recent_deliveries,omitempty"`
-			Feedback  []app.ContextFeedback `json:"feedback,omitempty"`
-			Critic    int                   `json:"critic_deliveries,omitempty"` // F-0780
-			Body      string                `json:"body"`
-		}{n, deliveryJSON(d, measured), d.ByChannel, app.RecentNoteDeliveries(cache, id, n.When), feedback, app.CriticDeliveries(cache)[id], body})
+		return writeNoteJSON(w, ctx.repoDir, n, feedback, rejectedBy)
 	}
 	fmt.Fprintf(w, "%s  [%s]  %s\n", n.ID, n.State, n.Title)
 	if n.Durable {
@@ -492,6 +476,7 @@ func runNoteShow(cmd *cobra.Command, dir, id string, asJSON bool) error {
 	for _, f := range feedback {
 		fmt.Fprintf(w, "feedback on %s: helped on %d card(s), noise on %d\n", f.Context, f.Helped, f.Noise)
 	}
+	writeRejected(w, rejectedBy)
 	writeSuccession(w, n.SupersededBy, n.Reason)
 	printPromoteRefs(w, ctx.projDir, n)
 	body, err := store.LoadNoteContent(ctx.repoDir, id)
@@ -508,6 +493,37 @@ func runNoteShow(cmd *cobra.Command, dir, id string, asJSON bool) error {
 		fmt.Fprintf(w, "\n## errata\n%s\n", eb)
 	}
 	return nil
+}
+
+func writeNoteJSON(w io.Writer, repoDir string, n store.Note, feedback []app.ContextFeedback, rejectedBy []string) error {
+	body, err := store.LoadNoteContent(repoDir, n.ID)
+	if err != nil {
+		return fmt.Errorf("note %s body: %w", n.ID, err)
+	}
+	enc := json.NewEncoder(w)
+	enc.SetIndent("", "  ")
+	cache := filepath.Dir(repoDir)
+	d := app.NoteDeliveries(cache)[n.ID]
+	measured := !app.NoteUseSince(cache).IsZero()
+	return enc.Encode(struct {
+		store.Note
+		deliveryFields
+		ByChannel map[string]int        `json:"by_channel,omitempty"`
+		Recent    []app.RecentDelivery  `json:"recent_deliveries,omitempty"`
+		Feedback  []app.ContextFeedback `json:"feedback,omitempty"`
+		Critic    int                   `json:"critic_deliveries,omitempty"` // F-0780
+		Rejected  []string              `json:"rejected_by,omitempty"`       // F-0815
+		Body      string                `json:"body"`
+	}{n, deliveryJSON(d, measured), d.ByChannel, app.RecentNoteDeliveries(cache, n.ID, n.When), feedback, app.CriticDeliveries(cache)[n.ID], rejectedBy, body})
+}
+
+// writeRejected says a note is not offered on its own, why and until when
+// (F-0815).
+func writeRejected(w io.Writer, rejectedBy []string) {
+	if len(rejectedBy) > 0 {
+		fmt.Fprintf(w, "rejected: not offered on its own — %s called it noise and no delivered card was helped. "+
+			"It comes back when a card answers that it helped, or when its text, title, gist, conditions or components change.\n", strings.Join(rejectedBy, ", "))
+	}
 }
 
 func newNoteNewCmd(dir *string) *cobra.Command {
