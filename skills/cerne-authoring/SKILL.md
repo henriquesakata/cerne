@@ -13,7 +13,7 @@ Not sure how to do something in cerne? `cerne guide` prints the catalog of every
 
 In a cerne-managed project the living documentation is owned by **cerne**: it holds the lifecycle of **features**, **decisions** (ADRs), **runbooks**, **notes** (durable team knowledge) and **references**, and is the source of truth for the current state. The backend (a git repo) is pinned by the committed `docs.lock`; `.cernerc` wires it. You author documents under `.docs/current/…` and push them back through cerne — you do **not** hand-create folders of loose markdown for tracked work.
 
-Start a session with `cerne next`, then a task with its package, `cerne context <id>`, not by reading `.docs/CONTEXT.md`: `.docs/CONTEXT.md` is the map of what is live. To open **one entity by its id** — any kind — run **`cerne show <id>`**, never a command like `cerne feature show`, which does not exist. The real state is line 1 of `cerne show` — a status line in the body is history. A delivered card comes summarised; details (`--doc`, `--all`): reference/lifecycle.md, *Reading state: context, brief and show*.
+Start a session with `cerne next`, then a task with its package, `cerne context <id>`, not by reading `.docs/CONTEXT.md`: `.docs/CONTEXT.md` is the map of what is live. To open **one entity by its id** — any kind — run **`cerne show <id>`**, never a command like `cerne feature show`, which does not exist. Several ids, or `--doc spec,plan`, go in one call. A write renews its `.docs/` copy: `cerne pull` only to edit a file that is not there or to bring what others wrote. The real state is line 1 of `cerne show` — a status line in the body is history. A delivered card comes summarised; details (`--doc`, `--all`): reference/lifecycle.md, *Reading state: context, brief and show*.
 
 ## When to use
 
@@ -23,7 +23,7 @@ Start a session with `cerne next`, then a task with its package, `cerne context 
 
 ## Feature loop
 
-cerne mints the canonical `F-NNNN` id and gates each transition on a real document. **Register at the start, not the end:** the first action when you pick up a task is step 1, *before* you build, so the work shows on the kanban from minute one; if the work is dropped, `reject` it. Full text of every step: `reference/lifecycle.md` (`cerne guide "feature loop"`).
+**Register at the start, not the end:** the first action when you pick up a task is step 1, *before* you build, so the work shows on the kanban from minute one; if the work is dropped, `reject` it. Full text of every step: `reference/lifecycle.md` (`cerne guide "feature loop"`).
 
 Before writing the spec, ask the base what it knows: `cerne context --about "<question>"`, repeating `--about` for 2 to 4 short questions (`--file <path>` adds the notes on a file).
 
@@ -39,8 +39,6 @@ Before writing the spec, ask the base what it knows: `cerne context --about "<qu
 4. **Implement** — build it per your project's stack and conventions; add tests; review.
 5. **Result** — `cerne feature start` scaffolds `result.md` (or `cerne result draft F-NNNN`); fill it with only what the code does not tell, then `cerne feature complete F-NNNN --file <result.md>` (gate: a real result). Cost stamp: reference/lifecycle.md, *The cost stamp*. `cerne feature accept` is the only way to the actual `done`.
 
-Terminal transitions when work is dropped or replaced: `cerne feature reject F-NNNN --reason "…"`; `cerne feature supersede F-NNNN --by F-MMMM --reason "…"`.
-
 ### Human gates: approve and accept (F-0131)
 
 **By default the spec review approves and a human accepts** (`gates.approve = review`, F-0810):
@@ -48,7 +46,7 @@ Terminal transitions when work is dropped or replaced: `cerne feature reject F-N
 - **Start of the loop —** after `approve --check` passes, a fresh-context critic reads the spec and `cerne spec review` records its answer; an `approve` approves a card a person asked for. Your own idea, a card on hold (`--hold`: asked for later, or only for the Backlog) and `human` wait: **ask for approval and stop**, passing on open clarifications. Never review your own spec. Do not run `cerne feature approve` yourself unless `cerne next` says to — approving your own spec defeats the gate. To be woken when the human acts, leave `cerne feature wait F-NNNN --for approved` running in the background (after the complete, `--for done`), then stop; otherwise stop (always in a `claude -p`, scheduled or CI run, whose process would not end), and don't ask the human the state: reference/lifecycle.md, *Waiting for a human gate*.
 - **End of the loop —** `cerne feature complete` lands the feature on `implemented` ("Ready" — code done, not yet validated), never `done`. Run `cerne feature complete` as soon as the PR is open (when the work goes through a PR or MR; card id in its title, `Acceptance criteria` in its body: `reference/lifecycle.md`): Ready is where human review and validation begin, so never wait for CI or the merge. `cerne feature accept F-NNNN` is the separate human-validation step that moves it to `done` (terminal, "Done" on the kanban). Do not run `cerne feature accept` yourself either — report the feature is implemented and ask a human to accept it. At any point of the cycle, `cerne next F-NNNN` is the source of the next step: who acts (agent or human), what, and the exact command. What the project queue lists after the complete: reference/lifecycle.md, *What the queue lists after the complete*.
 
-**Closing includes triaging the learnings (F-0401).** `cerne feature complete` lists the items of the result's learnings section; decide for each item with the bar of *Capture what you learned*. What passes becomes a note (`cerne note new … --informs F-NNNN --component <topic>`, plus `golden-path` when it is a procedure). Before recording, look for a note that already covers it: reference/lifecycle.md, *The note a learning complements*. Nothing durable: `cerne feature learnings --skip F-NNNN --reason "..."`. The complete also asks about the notes the card was shown (F-0710): answer once with `cerne note feedback <id> --helped N-x --noise N-y`, leaving out what you are unsure of.
+**Closing includes triaging the learnings (F-0401).** `cerne feature complete` lists the items of the result's learnings section; decide for each item with the bar of *Capture what you learned*. What passes becomes a note (`cerne note new … --informs F-NNNN --component <topic>`, plus `golden-path` when it is a procedure). Before recording, look for a note that already covers it: reference/lifecycle.md, *The note a learning complements*. The complete also asks about the notes the card was shown (F-0710): answer once with `cerne note feedback <id> --helped N-x --noise N-y` (nothing durable: add `--skip-learnings "<why>"`), leaving out what you are unsure of. No note to name? Nothing durable: `cerne feature learnings --skip F-NNNN --reason "..."`.
 
 One exception: a bug an agent found is approved by an independent agent's check (`cerne bug verify`), unless `gates.bug_check` is `off`: `cerne guide "check a bug an agent found"`.
 

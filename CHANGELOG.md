@@ -29,6 +29,11 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
 
 ### Added
 
+- **Fewer calls for the same work.** `cerne show` and `cerne note show` take several ids, and
+  `--doc` several documents (`--doc spec,plan`). `cerne note feedback <id> … --skip-learnings
+  "<why>"` answers the notes and the learnings of a closing in one commit. A write renews the
+  copy under `.docs/` of what it wrote, so no `cerne pull` is needed after it; a copy with an
+  edit not sent, or whose text changed elsewhere, stays as it is and the write names it.
 - **A note can be restricted to a subject.** A new condition, `about:<word>[,<synonym>…]`,
   brings nothing by itself: the note shows only when the card (title, spec or plan, or its
   epic's title or spec), or the file, command or request at hand, has one of the words. What the

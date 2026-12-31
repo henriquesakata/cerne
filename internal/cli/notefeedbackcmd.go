@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"maps"
@@ -20,7 +21,7 @@ import (
 // newNoteFeedbackCmd is local: what a card was shown is in this machine's
 // delivery log (F-0710).
 func newNoteFeedbackCmd(dir *string) *cobra.Command {
-	var helped, noise string
+	var helped, noise, skip string
 	var about []string
 	cmd := &cobra.Command{
 		Use:   "feedback <card-id>",
@@ -31,93 +32,126 @@ func newNoteFeedbackCmd(dir *string) *cobra.Command {
 			"on this machine is accepted, a linked base's by its id with the base's name (plat:N-0136); the answer stays " +
 			"in this project. A new answer replaces the card's earlier one whole, and 'cerne note show' " +
 			"counts them per context. --about N-x=word,synonym, for a note of --noise, puts about: on it in the same commit " +
-			"(a word of this card, or common to more than 15% of the delivered ones, is refused). The answer is queued and written in the background ('cerne queue'); --wait writes it before answering.",
+			"(a word of this card, or common to more than 15% of the delivered ones, is refused). " +
+			"--skip-learnings \"<why>\" also answers the learnings question of the complete, as " +
+			"'cerne feature learnings --skip' does: all of it is written or nothing. The answer is queued and written in the background ('cerne queue'); --wait writes it before answering.",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			id := domain.CanonicalID(args[0])
-			h, n := splitInforms(helped), splitInforms(noise)
-			if len(about) > 0 { // written here: an older cerne draining the queue would lose them
-				return recordFeedbackAbout(cmd, *dir, id, h, n, about)
+			skip = strings.TrimSpace(skip)
+			if cmd.Flags().Changed("skip-learnings") && skip == "" {
+				return errors.New("--skip-learnings wants the reason nothing is durable")
 			}
-			done, refusal := queueWrite(cmd, *dir, "note feedback on "+id, func(ctx projCtx) string {
-				return app.WaitingNoteFeedback(ctx.repoDir, id, h, n)
-			}, func(ctx projCtx) (string, error) {
-				return app.EnqueueNoteFeedback(ctx.repoDir, ctx.projDir, filepath.Dir(ctx.repoDir), id, h, n, time.Now())
-			})
-			if done {
-				return refusal
-			}
-			ctx, err := resolveProject(*dir)
-			if err != nil {
-				return err
-			}
-			nh, nn, err := app.RecordNoteFeedback(ctx.repoDir, ctx.projDir, filepath.Dir(ctx.repoDir), id, h, n, time.Now())
-			if err != nil {
-				return refusedOr(refusal, err)
-			}
-			fmt.Fprintf(cmd.OutOrStdout(), "✓ note feedback recorded on %s: %d helped, %d noise\n", id, nh, nn)
-			return nil
+			return runNoteFeedback(cmd, *dir, domain.CanonicalID(args[0]), splitInforms(helped), splitInforms(noise), skip, about)
 		},
 	}
 	cmd.Flags().StringVar(&helped, "helped", "", "comma-separated N- ids that changed what you did (a linked base's with its name: plat:N-0136)")
 	cmd.Flags().StringVar(&noise, "noise", "", "comma-separated N- ids that had nothing to do with the task")
+	cmd.Flags().StringVar(&skip, "skip-learnings", "", "also record, in the same commit, that nothing in the card's learnings is durable, and why")
 	cmd.Flags().StringArrayVar(&about, "about", nil, "N-x=word,synonym: the subject of a --noise note, which then shows only in cards that deal with it (repeatable)")
 	cmd.Flags().Bool("wait", false, waitHelp)
 	return cmd
 }
 
-// recordFeedbackAbout records an answer that gives notes their subject, and
-// says how many other notes speak of each, for the agent to ask the person.
-func recordFeedbackAbout(cmd *cobra.Command, dir, id string, helped, noise, about []string) error {
-	words := map[string][]string{}
-	for _, a := range about {
-		note, list, ok := strings.Cut(a, "=")
-		if !ok || strings.TrimSpace(note) == "" || strings.TrimSpace(list) == "" {
-			return fmt.Errorf("--about %q: pass N-x=word,synonym", a)
+// runNoteFeedback queues the answer when it can, and else writes it on the spot,
+// as it does with one that gives notes their subject: an older cerne draining
+// the queue would lose it.
+func runNoteFeedback(cmd *cobra.Command, dir, id string, helped, noise []string, skip string, about []string) error {
+	words, err := subjectWords(about)
+	if err != nil {
+		return err
+	}
+	what, also := "note feedback on "+id, ""
+	if skip != "" {
+		what, also = "note feedback and learnings skip on "+id, "; learnings marked as triaged"
+	}
+	var refusal error
+	if len(words) == 0 {
+		var done bool
+		done, refusal = queueWrite(cmd, dir, what, func(ctx projCtx) string {
+			return app.WaitingNoteFeedback(ctx.repoDir, id, helped, noise, skip)
+		}, func(ctx projCtx) (string, error) {
+			return app.EnqueueNoteFeedback(ctx.repoDir, ctx.projDir, filepath.Dir(ctx.repoDir), id, helped, noise, skip, time.Now())
+		})
+		if done {
+			return refusal
 		}
-		note = domain.CanonicalID(strings.TrimSpace(note))
-		words[note] = append(words[note], strings.Split(list, ",")...)
 	}
 	ctx, err := resolveProject(dir)
 	if err != nil {
 		return err
 	}
-	nh, nn, changed, err := app.RecordNoteFeedbackAbout(ctx.repoDir, ctx.projDir, filepath.Dir(ctx.repoDir), id, helped, noise, words, time.Now())
+	nh, nn, changed, err := app.RecordNoteFeedback(ctx.repoDir, ctx.projDir, filepath.Dir(ctx.repoDir), id, helped, noise, skip, words, time.Now())
 	if err != nil {
-		return err
+		return refusedOr(refusal, err)
 	}
 	w := cmd.OutOrStdout()
-	fmt.Fprintf(w, "✓ note feedback recorded on %s: %d helped, %d noise\n", id, nh, nn)
+	fmt.Fprintf(w, "✓ note feedback recorded on %s: %d helped, %d noise%s\n", id, nh, nn, also)
 	printNoteWhen(w, ctx.repoDir, changed)
+	printSubjectNotes(w, ctx.repoDir, words)
+	return nil
+}
+
+// subjectWords reads the --about values: the subject words of each note.
+func subjectWords(about []string) (map[string][]string, error) {
+	words := map[string][]string{}
+	for _, a := range about {
+		note, list, ok := strings.Cut(a, "=")
+		if !ok || strings.TrimSpace(note) == "" || strings.TrimSpace(list) == "" {
+			return nil, fmt.Errorf("--about %q: pass N-x=word,synonym", a)
+		}
+		note = domain.CanonicalID(strings.TrimSpace(note))
+		words[note] = append(words[note], strings.Split(list, ",")...)
+	}
+	return words, nil
+}
+
+// printSubjectNotes says how many other notes speak of each subject given, for
+// the agent to ask the person.
+func printSubjectNotes(w io.Writer, repoDir string, words map[string][]string) {
 	for _, note := range slices.Sorted(maps.Keys(words)) {
 		subject, err := domain.NormalizeNoteTriggers([]string{domain.AboutTrigger(words[note])})
 		if err != nil {
 			continue
 		}
 		list := domain.AboutWords(subject)
-		if others, _, err := app.NotesOfSubject(ctx.repoDir, list); err == nil && len(others) > 0 {
+		if others, _, err := app.NotesOfSubject(repoDir, list); err == nil && len(others) > 0 {
 			fmt.Fprintf(w, "other notes that speak of it: %d. Ask the person whether they take the subject too: cerne note about %s\n", len(others), strings.Join(list, ","))
 		}
 	}
-	return nil
 }
 
 // notesPromptMax is how many notes the question lists.
 const notesPromptMax = 10
 
-// printCompleteNotes is the read-only question after a complete (F-0710): the
-// active notes shown to the card's sessions, the linked bases' after the
-// project's (F-0765). It writes nothing, not even a
-// delivery (the card is closed, so it would count on the session's next one),
-// and is silent without notes, for an epic and on any failure.
-func printCompleteNotes(w io.Writer, repoDir, projDir, id string) {
+// printCompleteQuestions asks what a complete still wants of the agent: the
+// card's learnings and the notes it was shown. When both are asked, one command
+// answers both (F-0805).
+func printCompleteQuestions(w io.Writer, repoDir, projDir, id string) {
+	local, linked := completeNotes(repoDir, projDir, id)
+	pending := printCompleteLearnings(w, repoDir, projDir, id, len(local)+len(linked) > 0)
+	printCompleteNotes(w, id, local, linked, pending)
+}
+
+// completeNotes are the active notes shown to the card's sessions, the linked
+// bases' apart (F-0765): none for an epic and on any failure. Reading them
+// records no delivery (the card is closed, so it would count on the session's
+// next one).
+func completeNotes(repoDir, projDir, id string) (local, linked []app.ShownNote) {
 	all, err := store.LoadAllFeatures(repoDir)
 	if err != nil || lint.IsEpic(id, all) {
-		return
+		return nil, nil
 	}
 	shown, err := app.ShownNotes(filepath.Dir(repoDir), repoDir, id)
-	local, linked := splitShown(projDir, shown)
-	if err != nil || len(local)+len(linked) == 0 {
+	if err != nil {
+		return nil, nil
+	}
+	return splitShown(projDir, shown)
+}
+
+// printCompleteNotes is the read-only question after a complete (F-0710),
+// silent without notes; learnings says their question is open too.
+func printCompleteNotes(w io.Writer, id string, local, linked []app.ShownNote, learnings bool) {
+	if len(local)+len(linked) == 0 {
 		return
 	}
 	fmt.Fprintf(w, "Which of these notes helped on %s, and which were noise?\n", id)
@@ -142,7 +176,12 @@ func printCompleteNotes(w io.Writer, repoDir, projDir, id string) {
 		fmt.Fprintf(w, "  and %d more\n", more)
 	}
 	fmt.Fprintln(w, "helped: the note changed what you did; noise: it had nothing to do with the task; leave out one that is neither, or that you did not see.")
-	fmt.Fprintf(w, "cerne note feedback %s --helped N-x,N-y --noise N-z\n", id)
+	command := "cerne note feedback " + id + " --helped N-x,N-y --noise N-z"
+	if learnings {
+		fmt.Fprintln(w, "one command answers both; leave --skip-learnings out if you recorded a learning:")
+		command += ` --skip-learnings "<why nothing is durable>"`
+	}
+	fmt.Fprintln(w, command)
 	fmt.Fprintln(w, `add --about "N-z=word,synonym" when the noise is about one subject: the note then shows only in cards that deal with it.`)
 }
 

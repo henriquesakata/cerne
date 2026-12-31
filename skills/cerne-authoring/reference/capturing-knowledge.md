@@ -120,7 +120,7 @@ existing entity (`F-…`, `D-…`, `RB-…`, `N-…`).
 
 ## Learnings already written in past results
 
-A result's "Learnings and deviations" (pt-BR: "Aprendizados e desvios") is history: it never reaches the next agent by itself. `cerne feature learnings` lists, read-only, the concluded features whose learnings were never triaged, each item as written. Apply the triage above to what it lists: a durable item becomes a note (`cerne note new ... --informs F-NNNN`), first look for a note that already covers it (`cerne note list --path <file>` or `cerne search`): a learning that adds to it goes to `cerne note errata`, one that contradicts it replaces it (`cerne note supersede`), the rest gets `cerne feature learnings --skip F-NNNN`.
+A result's "Learnings and deviations" (pt-BR: "Aprendizados e desvios") is history: it never reaches the next agent by itself. `cerne feature learnings` lists, read-only, the concluded features whose learnings were never triaged, each item as written. Apply the triage above to what it lists: a durable item becomes a note (`cerne note new ... --informs F-NNNN`), first look for a note that already covers it (`cerne note list --path <file>` or `cerne search`): a learning that adds to it goes to `cerne note errata`, one that contradicts it replaces it (`cerne note supersede`), the rest gets `cerne feature learnings --skip F-NNNN`. On a card whose notes are still to be answered, `cerne note feedback <id> ... --skip-learnings "<why>"` gives both answers, or neither.
 
 ## What NOT to capture
 

@@ -216,16 +216,21 @@ func refreshIndex(repoDir string, build bool) {
 			return err
 		}
 		old, ok := index.IndexedHead(dbPath)
-		if ok && old == head {
-			return nil
-		}
-		if ok {
-			if updateIndex(repoDir, dbPath, old, head) == nil {
-				return nil
+		var paths []string // what changed from old to head, when read
+		if !ok || old != head {
+			updated := false
+			if ok {
+				paths, err = updateIndex(repoDir, dbPath, old, head)
+				updated = err == nil
+			}
+			if !updated {
+				if err := index.Rebuild(repoDir, dbPath, time.Now()); err != nil {
+					IndexNotice(err)
+				}
 			}
 		}
-		if err := index.Rebuild(repoDir, dbPath, time.Now()); err != nil {
-			IndexNotice(err)
+		if build {
+			tellWritten(repoDir, old, head, paths)
 		}
 		return nil
 	})
@@ -234,28 +239,54 @@ func refreshIndex(repoDir string, build bool) {
 	}
 }
 
+// DocsWritten, when set (by the CLI, for one command), is told the backend
+// paths the commit of a write changed over parent, so their .docs/ copies are
+// renewed (F-0805). Only that commit: a copy renewed with what another machine pushed
+// would be written over by the next edit of a reader who never saw it.
+var DocsWritten func(repoDir, parent string, paths []string)
+
+// tellWritten hands DocsWritten what head changed over its parent. That is
+// what the index update read when the index was at the parent; else (others'
+// commits in between, no index, another process first) git is asked again.
+// ponytail: a commit another process lands on the clone between the write and
+// this is taken for the write's; pass the write's head down if it ever matters.
+func tellWritten(repoDir, old, head string, paths []string) {
+	if DocsWritten == nil {
+		return
+	}
+	parent, err := gitback.FirstParent(repoDir, head)
+	if err != nil {
+		return // a first commit: nothing was pulled to renew
+	}
+	if paths == nil || old != parent {
+		paths, _ = gitback.ChangedPaths(repoDir, parent, head)
+	}
+	DocsWritten(repoDir, parent, paths)
+}
+
 // errLogRewritten makes the index be built whole: the event log lost a line.
 var errLogRewritten = errors.New("the event log was rewritten; rebuild the index")
 
 // updateIndex redoes in the index at dbPath what changed from commit old to
-// head; an error means the index must be built whole. The caller holds the
-// lock of the clone at repoDir.
-func updateIndex(repoDir, dbPath, old, head string) error {
+// head, and returns the paths that changed, even with an error, which means
+// the index must be built whole. The caller holds the lock of the clone at
+// repoDir.
+func updateIndex(repoDir, dbPath, old, head string) ([]string, error) {
 	paths, err := gitback.ChangedPaths(repoDir, old, head)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	blobs, err := changedBlobs(repoDir, old, head, paths)
 	if err != nil {
-		return err
+		return paths, err
 	}
 	told, rewritten := eventEntityIDs(blobs, old, head, paths)
 	if rewritten {
-		return errLogRewritten
+		return paths, errLogRewritten
 	}
 	ids := slices.Concat(index.IDsFromPaths(paths), told,
 		parentIDs(repoDir, blobs, old, paths), informedIDs(repoDir, blobs, old, paths))
-	return index.Update(repoDir, dbPath, ids, time.Now())
+	return paths, index.Update(repoDir, dbPath, ids, time.Now())
 }
 
 // RebuildIndex builds the search index whole under the backend lock (B-0106):
@@ -314,7 +345,8 @@ func updatedOnPull(repoDir, dbPath string, now time.Time) bool {
 	if ahead, err := gitback.IsAncestor(repoDir, old, head); err != nil || !ahead {
 		return false
 	}
-	return updateIndex(repoDir, dbPath, old, head) == nil
+	_, err = updateIndex(repoDir, dbPath, old, head)
+	return err == nil
 }
 
 // ErrIDRaceLost is returned when a re-minted id kept colliding with another

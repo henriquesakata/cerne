@@ -114,7 +114,7 @@ func TestEnqueueRefusesWhatTheCopyRefuses(t *testing.T) {
 			return err
 		}, ErrNoSuchFeature},
 		"no note": {func() error {
-			_, err := EnqueueNoteFeedback(repoDir, projDir, filepath.Dir(repoDir), "F-0099", []string{"N-0001"}, nil, logNow)
+			_, err := EnqueueNoteFeedback(repoDir, projDir, filepath.Dir(repoDir), "F-0099", []string{"N-0001"}, nil, "", logNow)
 			return err
 		}, ErrNoSuchFeature},
 	} {

@@ -57,7 +57,7 @@ func TestDraftMergeCLIAmendSaysWhatItBrought(t *testing.T) {
 	if err != nil {
 		t.Fatalf("%v\n%s", err, out)
 	}
-	want := "✓ F-0001 spec amended (in_development) — revision 3 keeps the previous text: 'cerne show F-0001 --doc spec --rev 3'. Run 'cerne pull' to refresh .docs/.\n" +
+	want := "✓ F-0001 spec amended (in_development) — revision 3 keeps the previous text: 'cerne show F-0001 --doc spec --rev 3'.\n" +
 		"merged with version " + version + ", last written by agent:m, session sess-the, TIME\n" +
 		"what the merge changed in your draft (\"+\": added, \"-\": removed):\n" +
 		"+ Bravo mine, earlier.\n- Bravo.\n+ Charlie theirs.\n- Charlie.\n+ Delta by cerne.\n- Delta.\n" +
@@ -105,7 +105,7 @@ func TestDraftMergeCLIFeatureSpec(t *testing.T) {
 	if err != nil {
 		t.Fatalf("%v\n%s", err, out)
 	}
-	want := "✓ F-0001 spec updated (approved) — already synced. Run 'cerne pull' to materialize it locally.\n" +
+	want := "✓ F-0001 spec updated (approved) — already synced.\n" +
 		"merged with version " + version + ", last written by agent:m, session sess-the, TIME\n" +
 		"a human approved that version on TIME\n" +
 		"what the merge changed in your draft (\"+\": added, \"-\": removed):\n" +

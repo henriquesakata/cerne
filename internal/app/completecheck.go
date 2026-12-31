@@ -66,6 +66,11 @@ func refusal(f store.Feature, fromFile bool, problems []error) error {
 	return &reworded{err, err.Error() + "\n" + fileNothingWritten}
 }
 
+// pointed is err with the files it names to edit as they are in projDir.
+func pointed(projDir string, f store.Feature, err error) error {
+	return &reworded{err, PointAtCopies(projDir, f, err.Error())}
+}
+
 // completeProblems runs every check of a complete (F-0770): the result
 // document, the card sent back, the result record, the paid pendings and the
 // marked tests, read from ref's tree ("" is the checkout). rewritten is true
@@ -184,7 +189,10 @@ func checkStartDocs(repoDir, projDir string, f store.Feature, action domain.Acti
 		return false, err
 	}
 	waivedByKey = action == domain.ActionStart && !docs.HasPlan && docs.PlanWaived && !lint.LightCard(repoDir, f.ID)
-	return waivedByKey, checkActionDocs(f, action, docs)
+	if err := checkActionDocs(f, action, docs); err != nil {
+		return waivedByKey, pointed(projDir, f, err)
+	}
+	return waivedByKey, nil
 }
 
 // markSkipped adds to a transition's event what the card crossed without, so it
@@ -221,7 +229,7 @@ func checkCompletion(repoDir, projDir string, f store.Feature, ref string, file 
 		return err
 	}
 	if err := refusal(f, file != nil, problems); err != nil {
-		return err
+		return pointed(projDir, f, err)
 	}
 	if wrote { // the event is of the author's text, before cerne's line
 		if err := file.by.recordDocEdited(repoDir, f.ID, "result", f.State, extra); err != nil {

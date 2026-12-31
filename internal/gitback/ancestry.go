@@ -120,3 +120,19 @@ func Fetch(workdir string) error {
 	}
 	return wrapAuthHint(err, url)
 }
+
+// FirstParent is the first parent of commit sha, read in process.
+func FirstParent(workdir, sha string) (string, error) {
+	repo, err := openRepo(workdir)
+	if err != nil {
+		return "", err
+	}
+	c, err := repo.CommitObject(plumbing.NewHash(sha))
+	if err != nil {
+		return "", err
+	}
+	if len(c.ParentHashes) == 0 {
+		return "", fmt.Errorf("%w: %s has no parent", ErrNoBaseline, sha)
+	}
+	return c.ParentHashes[0].String(), nil
+}

@@ -64,7 +64,7 @@ func newFeatureNewCmd(dir *string) *cobra.Command {
 			"  cerne feature new \"<title>\" --context \"<1-3 sentences on why>\" [--module <m>] [--parent F-NNNN]\n" +
 			"  # or with the full spec already (one-shot)\n" +
 			"  cerne feature new \"<title>\" --file spec.md\n" +
-			"  cerne pull\n" + lifecycleSeq,
+			lifecycleSeq,
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return runFeatureNew(cmd, *dir, args, module, parent, fixes, facet, component, file, context, force, owner, priority, onBehalf, capability)
@@ -200,7 +200,7 @@ func runFeatureSpec(cmd *cobra.Command, dir, id, file, base string) error {
 	if !changed {
 		fmt.Fprintf(cmd.OutOrStdout(), "%s spec unchanged — nothing to update.\n", f.ID)
 	} else {
-		fmt.Fprintf(cmd.OutOrStdout(), "✓ %s spec updated (%s) — already synced. Run 'cerne pull' to materialize it locally.\n", f.ID, f.State)
+		fmt.Fprintf(cmd.OutOrStdout(), "✓ %s spec updated (%s) — already synced.\n", f.ID, f.State)
 		printMerge(cmd.OutOrStdout(), from, f.ID, "spec")
 	}
 	printDraftWarning(cmd.OutOrStdout(), from)
@@ -277,7 +277,7 @@ func runFeatureAmend(cmd *cobra.Command, dir, id, doc, file, reason, base string
 			fmt.Fprintf(cmd.OutOrStdout(), "%s %s unchanged — nothing to amend.\n", f.ID, doc)
 			return nil
 		}
-		fmt.Fprintf(cmd.OutOrStdout(), "✓ %s %s amended (%s) — revision %d keeps the previous text: 'cerne show %s --doc %s --rev %d'. Run 'cerne pull' to refresh .docs/.\n",
+		fmt.Fprintf(cmd.OutOrStdout(), "✓ %s %s amended (%s) — revision %d keeps the previous text: 'cerne show %s --doc %s --rev %d'.\n",
 			f.ID, doc, f.State, rev, f.ID, doc, rev)
 		printMerge(cmd.OutOrStdout(), from, f.ID, doc)
 		printDraftWarning(cmd.OutOrStdout(), from)

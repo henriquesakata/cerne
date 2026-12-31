@@ -6,6 +6,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/henriquesakata/cerne/internal/domain"
 	"github.com/henriquesakata/cerne/internal/store"
 )
 
@@ -20,6 +21,7 @@ type kindSays struct {
 	targets []string // the ids it writes on
 	writes  []string // what it writes on each: two that share one supersede
 	text    string   // what it carries, which a drop discards
+	reason  string   // of the skip inside a combined answer, which text also holds
 	// mutate writes it into the clone, under the rules of the command it came
 	// from, and returns the commit message.
 	mutate func(repoDir string) (string, error)
@@ -28,11 +30,14 @@ type kindSays struct {
 func (r queued) says() kindSays {
 	switch r.Kind {
 	case queuedLog:
-		return kindSays{"work log on " + r.Work, []string{r.Work}, []string{"log"}, r.Text, r.writeLog}
+		return kindSays{what: "work log on " + r.Work, targets: []string{r.Work}, writes: []string{"log"}, text: r.Text, mutate: r.writeLog}
 	case queuedFeedback:
-		return kindSays{"note feedback on " + r.Card, []string{r.Card}, []string{"feedback"}, "helped " + orDash(r.Helped) + "; noise " + orDash(r.Noise), r.writeFeedback}
+		return kindSays{what: "note feedback on " + r.Card, targets: []string{r.Card}, writes: []string{"feedback"}, text: r.notesText(), mutate: r.writeFeedback}
 	case queuedSkip:
-		return kindSays{"learnings skip of " + strings.Join(r.IDs, ", "), r.IDs, []string{"triage"}, r.Reason, r.writeSkip}
+		return kindSays{what: "learnings skip of " + strings.Join(r.IDs, ", "), targets: r.IDs, writes: []string{"triage"}, text: r.Reason, mutate: r.writeSkip}
+	case queuedFeedbackSkip:
+		return kindSays{what: "note feedback and learnings skip on " + r.Card, targets: []string{r.Card}, writes: []string{"feedback", "triage"},
+			text: r.notesText() + "; " + r.Reason, reason: r.Reason, mutate: r.writeAnswers}
 	}
 	return kindSays{what: unknownWhat, mutate: func(string) (string, error) { return "", fmt.Errorf("%w: %q", errQueuedKind, r.Kind) }}
 }
@@ -51,6 +56,23 @@ func (r queued) writeFeedback(repoDir string) (string, error) {
 		return "", err
 	}
 	return "cerne: note feedback on " + r.Card, r.appendEvent(repoDir, ev)
+}
+
+// notesText is the answer about the notes a request carries.
+func (r queued) notesText() string {
+	return "helped " + orDash(r.Helped) + "; noise " + orDash(r.Noise)
+}
+
+// writeAnswers writes a card's two answers, checking both before either.
+func (r queued) writeAnswers(repoDir string) (string, error) {
+	if err := checkFeedbackCard(repoDir, r.Card); err != nil {
+		return "", err
+	}
+	if err := checkAnswerSkip(repoDir, r.Card); err != nil {
+		return "", err
+	}
+	a := cardAnswer{id: r.Card, helped: r.Helped, noise: r.Noise, skip: r.Reason, contexts: r.Contexts, actor: r.EventActor, at: r.At}
+	return a.message(), a.record(func(ev domain.Event) error { return r.appendEvent(repoDir, ev) })
 }
 
 func (r queued) writeSkip(repoDir string) (string, error) {

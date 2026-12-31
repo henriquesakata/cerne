@@ -551,7 +551,7 @@ func TestReviewNextStep(t *testing.T) {
 		}, app.ActorHuman, "asked for changes and another approved", ""},
 		"request only": {func(t *testing.T, projDir, _, id string) {
 			round(t, projDir, id, "request-changes")
-		}, app.ActorAgent, "fix the spec", ""},
+		}, app.ActorAgent, "fix the spec (run 'cerne pull', edit .docs/current/features/", ""}, // no copy in this checkout: F-0805 crit. 10
 		"no round":           {nil, app.ActorAgent, "no spec review round on the current text", ""},
 		"required, no round": {onSetting("gates.spec_review", "required"), app.ActorAgent, "no spec review round on the current text", ""},
 		"ready": {func(t *testing.T, projDir, repoDir, id string) {

@@ -50,7 +50,7 @@ func TestNoteFeedbackAbout(t *testing.T) {
 	cache, repo, proj := feedbackBackend(t)
 	setNote(t, repo, proj, "N-0002", func(n *store.Note) { n.When = []string{"edit:a.go", "about:trello"} })
 	before := headCommits(t, repo)
-	_, noise, changed, err := RecordNoteFeedbackAbout(repo, proj, cache, "F-0001", nil, []string{"N-0001", "N-0002"},
+	_, noise, changed, err := RecordNoteFeedback(repo, proj, cache, "F-0001", nil, []string{"N-0001", "N-0002"}, "",
 		map[string][]string{"n-0001": {"Jira", "atlassian"}, "N-0002": {"jira"}}, ccAt(30))
 	if err != nil || noise != 2 || len(changed) != 2 {
 		t.Fatalf("noise %d, changed %v, %v", noise, changed, err)
@@ -101,13 +101,13 @@ func TestNoteFeedbackAboutRefused(t *testing.T) {
 		if c.note == "N-0001" {
 			about = map[string][]string{c.note: {c.word}}
 		}
-		_, _, _, err := RecordNoteFeedbackAbout(repo, proj, cache, "F-0001", nil, noise, about, ccAt(30))
+		_, _, _, err := RecordNoteFeedback(repo, proj, cache, "F-0001", nil, noise, "", about, ccAt(30))
 		if !errors.Is(err, c.want) || !strings.Contains(err.Error(), strings.ToLower(c.word)) && c.want != ErrAboutNote {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
 	// A glossary term in --noise.
-	_, _, _, err := RecordNoteFeedbackAbout(repo, proj, cache, "F-0003", nil, []string{"N-0001"}, map[string][]string{"N-0001": {"release"}}, ccAt(30))
+	_, _, _, err := RecordNoteFeedback(repo, proj, cache, "F-0003", nil, []string{"N-0001"}, "", map[string][]string{"N-0001": {"release"}}, ccAt(30))
 	if !errors.Is(err, ErrAboutCommon) {
 		t.Errorf("another card: %v", err)
 	}
@@ -239,7 +239,7 @@ func TestNoteFeedbackAboutKeepsTheWordsItHad(t *testing.T) {
 		t.Fatal(err)
 	}
 	setNote(t, repo, proj, "N-0001", func(n *store.Note) { n.When = []string{"about:release"} })
-	_, _, _, err := RecordNoteFeedbackAbout(repo, proj, cache, "F-0001", nil, []string{"N-0001"},
+	_, _, _, err := RecordNoteFeedback(repo, proj, cache, "F-0001", nil, []string{"N-0001"}, "",
 		map[string][]string{"N-0001": {"release", "jira"}}, ccAt(30))
 	if got := whenOf(t, repo, "N-0001"); err != nil || !slices.Equal(got, []string{"about:release,jira"}) {
 		t.Fatalf("%v, %v", got, err)

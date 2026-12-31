@@ -101,13 +101,13 @@ func TestNoteNewWithFileBody(t *testing.T) {
 	}
 	// A note created with a body is already real content, committed and pushed
 	// (CreateNote → CommitAndSnapshot). The CLI must confirm it is synced and
-	// point at 'cerne pull', NOT the stub fill+push hint — otherwise the agent
+	// not send to 'cerne pull', nor print the stub fill+push hint — otherwise the agent
 	// pulls and cats the note just to verify a complete operation.
 	if !strings.Contains(out, "already synced") || !strings.Contains(out, "with a body") {
 		t.Fatalf("note new --file output must confirm a synced body:\n%s", out)
 	}
-	if !strings.Contains(out, "cerne pull") {
-		t.Fatalf("note new --file output must point at 'cerne pull' to materialize:\n%s", out)
+	if strings.Contains(out, "cerne pull") {
+		t.Fatalf("note new --file output must not send to 'cerne pull':\n%s", out)
 	}
 	if strings.Contains(out, "preencha") || strings.Contains(out, "cerne push") {
 		t.Fatalf("note new --file must not print the stub fill+push hint:\n%s", out)

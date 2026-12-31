@@ -230,7 +230,6 @@ func TestFeatureAmendDocCommand(t *testing.T) {
 		}
 		for _, want := range []string{
 			"✓ " + tc.id + " " + tc.doc + " amended (" + tc.state + ") — revision 1 keeps the previous text: 'cerne show " + tc.id + " --doc " + tc.doc + " --rev 1'",
-			"'cerne pull'",
 		} {
 			if !strings.Contains(out, want) {
 				t.Fatalf("output = %q, want %q", out, want)

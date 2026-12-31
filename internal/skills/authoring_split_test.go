@@ -131,6 +131,11 @@ func TestSkillMdKeepsTheRules(t *testing.T) {
 // `cerne feature complete` itself; F-0418's bar forms follow the project's
 // documentation language instead of being pt-BR only.
 var rewritten = []string{
+	// F-0805: a write renews the .docs/ copy, so no text asks for a pull to
+	// look at what was just written.
+	"Afterwards `cerne pull` refreshes",
+	"Just `cerne pull` to materialize it locally",
+	"**No fill, no push** (a `cerne push` now would report nothing to send)",
 	// F-0810: under gates.approve = review, the default, the spec review approves.
 	"**Approval and acceptance are human gates by default.**",
 	"Two points in the loop are reserved for a human",
