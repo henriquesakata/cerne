@@ -362,7 +362,7 @@ def package(binary, slot, id, at):
 
 def marked_code(proj):
     """Gives proj, as a repository, the files of this checkout that mark a check."""
-    p = subprocess.run(["git", "grep", "-lIz", "cerne:enforces"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+    p = subprocess.run(["git", "-c", "core.fsmonitor=false", "grep", "-lIz", "cerne:enforces"], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
     for name in filter(None, p.stdout.split("\0")):
         os.makedirs(os.path.dirname(f"{proj}/{name}"), exist_ok=True)
         shutil.copyfile(name, f"{proj}/{name}")

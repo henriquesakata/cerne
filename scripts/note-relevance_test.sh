@@ -273,11 +273,14 @@ echo "# cerne:enforces N-0021" >"$tmp/code/sub/guard.sh"
   export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.com GIT_COMMITTER_NAME=t \
     GIT_COMMITTER_EMAIL=t@example.com GIT_AUTHOR_DATE=2026-01-30T12:00:00Z GIT_COMMITTER_DATE=2026-01-30T12:00:00Z
   git -C "$tmp/code" init -q && git -C "$tmp/code" add .
+  printf '#!/bin/sh\necho >"%s/asked"\n' "$tmp" >"$tmp/watcher" && chmod +x "$tmp/watcher"
+  git -C "$tmp/code" config core.fsmonitor "$tmp/watcher"
   mkdir -p "$tmp/cache4/fix/repo/entities/rule-checks"
   echo '{}' >"$tmp/cache4/fix/repo/entities/rule-checks/N-0021.json"
   git -C "$tmp/cache4/fix/repo" add -A && git -C "$tmp/cache4/fix/repo" commit -qm "check N-0021"
 )
 (cd "$tmp/code" && run "$tmp/cache4/fix" "$tmp/bin-a" "$tmp/bin-covered" --until 2026-01-31) >"$tmp/covered" 2>/dev/null || bad "covered: exit $?"
+[ -e "$tmp/asked" ] && bad "git asked its file watcher, which can hang (B-0194)" || ok "git does not ask its file watcher"
 has "a covered note is named" "$tmp/covered" "covered by a check, out of the count: F-0001 N-0021"
 has "and is no miss" "$tmp/covered" "F-0001  N-0025 3c/2c  N-0027 5c/4c"
 grep -q '^covered by a check' "$tmp/one" && bad "a round with no mark covers a note" || ok "with no mark nothing is covered"
