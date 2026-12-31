@@ -51,12 +51,26 @@ describe('SetAsideWrites', () => {
   ])('%s posts to the request and reloads', async (label, action) => {
     const fetch = vi.fn((..._: unknown[]) => Promise.resolve({ ok: true, json: () => Promise.resolve({ ok: true }) }))
     vi.stubGlobal('fetch', fetch)
+    vi.stubGlobal('confirm', () => true)
     const done = vi.fn()
     render(<SetAsideWrites items={items.slice(0, 1)} onDone={done} />)
-    fireEvent.click(screen.getByRole('button', { name: label }))
+    const button = screen.getByRole('button', { name: label })
+    expect(button).toHaveAccessibleDescription('Registro no log de W-1')
+    fireEvent.click(button)
     await waitFor(() => expect(done).toHaveBeenCalled())
     expect(String(fetch.mock.calls[0][0])).toContain(`/queue/q-1/${action}`)
     expect(fetch.mock.calls[0][1]).toMatchObject({ method: 'POST' })
+  })
+
+  it('discards nothing until the person confirms: the text is lost', () => {
+    const fetch = vi.fn()
+    const confirm = vi.fn((_: string) => false)
+    vi.stubGlobal('fetch', fetch)
+    vi.stubGlobal('confirm', confirm)
+    render(<SetAsideWrites items={items} onDone={() => {}} />)
+    fireEvent.click(screen.getAllByRole('button', { name: 'Descartar' })[0])
+    expect(confirm).toHaveBeenCalledWith('Descartar “Registro no log de W-1”? O que ele diz se perde.')
+    expect(fetch).not.toHaveBeenCalled()
   })
 
   it('keeps the error on screen, also after the request left the list', async () => {

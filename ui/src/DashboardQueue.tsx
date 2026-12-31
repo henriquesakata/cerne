@@ -12,7 +12,8 @@ export default function SetAsideWrites({ items = [], onDone }: { items?: QueuedW
   const [failed, setFailed] = useState<string | null>(null)
   if (items.length === 0 && failed === null) return null
 
-  const resolve = (code: string, action: 'retry' | 'drop') => {
+  const resolve = (code: string, action: 'retry' | 'drop', what: string) => {
+    if (action === 'drop' && !window.confirm(m.dropConfirm(what))) return
     setBusy(code)
     setFailed(null)
     resolveQueued(code, action)
@@ -32,26 +33,30 @@ export default function SetAsideWrites({ items = [], onDone }: { items?: QueuedW
         </p>
       )}
       <ul>
-        {items.map((r) => (
-          <li key={r.code}>
-            <p>{m.what[r.kind ?? 'unknown'](ids(r.targets))}</p>
-            <p className="dash-set-aside-text">{r.kind === 'feedback' ? m.answer(ids(r.helped), ids(r.noise)) : r.text}</p>
-            <p className="muted">{m.reason(r.set_aside ?? '')}</p>
-            <div className="dash-set-aside-actions">
-              {(['retry', 'drop'] as const).map((action) => (
-                <button
-                  key={action}
-                  type="button"
-                  className="queue-btn"
-                  aria-disabled={busy !== null || undefined}
-                  onClick={busy === null ? () => resolve(r.code, action) : undefined}
-                >
-                  {m[action]}
-                </button>
-              ))}
-            </div>
-          </li>
-        ))}
+        {items.map((r) => {
+          const what = m.what[r.kind ?? 'unknown'](ids(r.targets))
+          return (
+            <li key={r.code}>
+              <p id={`aside-${r.code}`} className="dash-set-aside-what">{what}</p>
+              <p className="dash-set-aside-text">{r.kind === 'feedback' ? m.answer(ids(r.helped), ids(r.noise)) : r.text}</p>
+              <p className="dash-set-aside-reason">{m.reason(r.set_aside ?? '')}</p>
+              <div className="dash-set-aside-actions">
+                {(['retry', 'drop'] as const).map((action) => (
+                  <button
+                    key={action}
+                    type="button"
+                    className="queue-btn"
+                    aria-describedby={`aside-${r.code}`}
+                    aria-disabled={busy !== null || undefined}
+                    onClick={busy === null ? () => resolve(r.code, action, what) : undefined}
+                  >
+                    {m[action]}
+                  </button>
+                ))}
+              </div>
+            </li>
+          )
+        })}
       </ul>
     </section>
   )
