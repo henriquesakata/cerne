@@ -1840,6 +1840,10 @@ h2 {
 }
 .clock { width: 1.15rem; height: 1.15rem; flex: none; }
 .wait-line { display: block; }
+/* Na página, a espera e a passagem por extenso ao lado do relógio. */
+.feature-wait { display: flex; gap: 0.5rem; align-items: flex-start; color: var(--fg); overflow-wrap: anywhere; }
+.feature-wait p { margin: 0; }
+.wait-glyph { display: grid; margin-top: 0.1rem; }
 /* Na página da feature a mesma bolinha abre o rótulo escrito: é a legenda do
    símbolo do kanban (F-0674 crit. 13). */
 .badge-planned { display: inline-flex; align-items: center; gap: 0.35rem; color: var(--fg); background: var(--surface); border-color: var(--border-strong); }

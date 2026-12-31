@@ -13,7 +13,7 @@ import Tag from './Tag'
 import DocAuthors from './DocAuthors'
 import GateBadges from './GateBadges'
 import { HoldBadge, useHold } from './Hold'
-import PlannedMark from './PlannedMark'
+import PlannedMark, { WaitNote } from './PlannedMark'
 import { AcceptModeControl, RiskFeedback } from './RiskFeedback'
 import {
   type SpecReview,
@@ -381,13 +381,14 @@ function FeatureView({ id }: { id: string }) {
           {f.components?.map((x) => (
             <Tag key={`c-${x}`} axis="component" value={x} />
           ))}
-          <HoldBadge state={detail.on_hold} />
+          <HoldBadge state={detail.hold_mark ? undefined : detail.on_hold} />
           <GateBadges feature={f} />
           {/* F-0674: card aprovado que um agente segura para implementar. */}
           {f.state === 'approved' && (detail.active_work?.length ?? 0) > 0 && (
-            <PlannedMark works={detail.active_work ?? []} detailed />
+            <PlannedMark works={detail.active_work ?? []} handoff={detail.pending_handoff} detailed />
           )}
         </p>
+        <WaitNote mark={detail.hold_mark} handoff={detail.pending_handoff} works={detail.active_work ?? []} />
         {/* What the risk gate measured to accept it (F-0516), in the open. */}
         {f.accepted_via === 'risk' && f.accepted_risk && <p className="feature-note feature-accepted-risk">{t.feature.acceptedRisk(f.accepted_risk)}</p>}
         {/* Why the risk gate held the card (F-0521): the lines complete printed. */}

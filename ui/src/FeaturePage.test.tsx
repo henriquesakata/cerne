@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import '@testing-library/jest-dom/vitest'
 import FeaturePage from './FeaturePage'
+import { DATE_LOCALE_KEY } from './datetime'
 import { I18nProvider } from './i18n'
 import type { ActiveWorkItem, AgentSession, Feature, FeatureDetail, FeatureState, LLMMode, Pending } from './api'
 import {
@@ -2286,24 +2287,58 @@ describe('FeaturePage: marca do card aprovado já planejado (F-0674)', () => {
     expect(document.querySelector('.badge-planned')).toBeNull()
   })
 
-  // B-0140
-  it('com a passagem pendente, o rótulo diz que espera quem a tome e a passagem é um link', async () => {
+  // B-0140; F-0811 crit. 9: o relógio toma o lugar do rótulo "Aguardando agente".
+  it('com a passagem pendente, o relógio fica no lugar do rótulo e a passagem é um link', async () => {
     const at = new Date(Date.now() - 17 * 3600_000).toISOString()
-    open('pt-BR', 'approved', [
-      { id: 'W-1192', actor: 'agent:m-9994a981', handoff: { id: 'HO-0034', at, next: 'implementar F-0659' } },
-    ])
-    const mark = await waitFor(() => {
-      const el = document.querySelector('.feature-meta .badge-planned')
-      expect(el).toBeInTheDocument()
-      return el as HTMLElement
-    })
-    expect(mark).toHaveTextContent('Aguardando agente')
-    expect(mark.firstElementChild).toHaveClass('planned-glyph-waiting')
-    const link = screen.getByRole('link', { name: 'HO-0034' })
+    payload = {
+      ...detail('approved'),
+      active_work: [{ id: 'W-1192', actor: 'agent:m-9994a981', handoff: { id: 'HO-0034', at, next: 'implementar F-0659' } }],
+      pending_handoff: { id: 'HO-0034', at, next: 'implementar F-0659' },
+    }
+    render(<FeaturePage id="F-0221" />)
+    const link = await screen.findByRole('link', { name: 'HO-0034' })
     expect(link).toHaveAttribute('href', '#/handoffs/HO-0034')
-    const meta = document.querySelector('.feature-meta') as HTMLElement
-    expect(meta).toHaveTextContent('passagem HO-0034 de agent:m-9994a981 há 17 horas, ninguém pegou ainda')
-    expect(meta).toHaveTextContent('Próximo passo: implementar F-0659')
+    const note = document.querySelector('.feature-wait') as HTMLElement
+    expect(note.querySelector('svg')).toBeInTheDocument()
+    expect(note).toHaveTextContent('passagem HO-0034 de agent:m-9994a981 há 17 horas, ninguém pegou ainda')
+    expect(note).toHaveTextContent('Próximo passo: implementar F-0659')
+    expect(document.querySelector('.badge-planned')).toBeNull()
+    expect(screen.queryByText('Aguardando agente')).toBeNull()
+  })
+})
+
+// F-0811 crit. 9, 10: a página escreve a espera sem clique.
+describe('FeaturePage: a espera por extenso (F-0811)', () => {
+  const at = new Date(Date.now() - 3 * 3600_000).toISOString()
+
+  it.each([
+    ['pt-BR', ['Em espera: esperar o piloto', 'data alvo 01/01/2000 · a data passou', 'posta por henrique há 3 horas', 'espera de uma pessoa']],
+    ['en', ['On hold: esperar o piloto', 'target date 1/1/00 · the date has passed', 'set by henrique 3 hours ago', "a person's wait"]],
+  ] as const)('escreve a marca (%s), sem o selo repetido', async (lang, wants) => {
+    localStorage.setItem('cerne-lang', lang)
+    localStorage.setItem(DATE_LOCALE_KEY, lang === 'en' ? 'en-US' : lang)
+    payload = {
+      ...detail('in_development'),
+      hold_mark: { reason: 'esperar o piloto', until: '2000-01-01', by: 'henrique', for: 'person', at },
+      pending_handoff: { id: 'HO-0061', at, next: 'medir' },
+    }
+    render(
+      <I18nProvider>
+        <FeaturePage id="F-0221" />
+      </I18nProvider>,
+    )
+    await screen.findByRole('link', { name: 'HO-0061' })
+    const note = document.querySelector('.feature-wait') as HTMLElement
+    for (const want of wants) expect(note).toHaveTextContent(want)
+    expect(note.querySelector('svg')).toBeInTheDocument()
+    expect(document.querySelector('.feature-meta .badge[title]')).toBeNull()
+  })
+
+  it('não escreve nada no card que não espera', async () => {
+    payload = detail('approved')
+    render(<FeaturePage id="F-0221" />)
+    await screen.findByRole('heading', { level: 1 })
+    expect(document.querySelector('.feature-wait')).toBeNull()
   })
 })
 

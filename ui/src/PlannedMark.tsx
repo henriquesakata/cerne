@@ -85,6 +85,7 @@ export default function PlannedMark({
       </>
     )
   }
+  if (planned.length === 0) return null
   return (
     <>
       <span className="badge badge-planned">
@@ -104,6 +105,56 @@ export default function PlannedMark({
         </Fragment>
       ))}
     </>
+  )
+}
+
+// WaitNote is the card page's wait (F-0811 crit. 9): the mark and the handoff
+// written out, no click, with the clock. works only name who passed the card on.
+export function WaitNote({
+  mark,
+  handoff,
+  works,
+}: {
+  mark?: HoldMark
+  handoff?: CardHandoff
+  works: ActiveWorkItem[]
+}) {
+  const { t } = useT()
+  const wait = useWaitLines(mark, handoff)
+  if (!mark && !handoff) return null
+  const from = works.find((w) => w.handoff && w.handoff.id === handoff?.id)?.actor
+  return (
+    <div className="feature-note feature-wait">
+      <span className="wait-glyph">
+        <Clock overdue={wait.overdue} />
+      </span>
+      <div>
+        {wait.mark.map((l) => (
+          <p key={l}>{l}</p>
+        ))}
+        {handoff && (
+          <>
+            <p>
+              {t.kanban.plannedHandoff}{' '}
+              <a href={`#/handoffs/${handoff.id}`}>
+                <code>{handoff.id}</code>
+              </a>{' '}
+              {from && (
+                <>
+                  {t.kanban.plannedHandoffBy} <code>{from}</code>{' '}
+                </>
+              )}
+              {t.kanban.plannedHandoffAge(handoff.at)}, {t.kanban.plannedHandoffNobody}
+            </p>
+            {handoff.next && (
+              <p>
+                {t.kanban.plannedNext}: {handoff.next}
+              </p>
+            )}
+          </>
+        )}
+      </div>
+    </div>
   )
 }
 
