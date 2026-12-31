@@ -1031,6 +1031,50 @@ describe('Backlog — motivo da espera (F-0814)', () => {
     expect(screen.queryByRole('textbox', { name: /Motivo/ })).toBeNull()
   })
 
+  it('F-0814 crit. 3: enquanto outro card grava, tentar de novo não apaga a recusa', async () => {
+    payload = state([feature('F-0001'), feature('F-0002')])
+    putHold.mockRejectedValueOnce(new Error('hold refused')).mockReturnValue(new Promise(() => {}))
+    await open('F-0001', 'F-0002')
+    await act(async () => void fireEvent.click(openButton('F-0001')))
+    fireEvent.click(openButton('F-0002'))
+    fireEvent.click(openButton('F-0001'))
+    expect(putHold).toHaveBeenCalledTimes(2)
+    expect(card('F-0001').getByRole('alert')).toHaveTextContent('hold refused')
+  })
+
+  it('F-0814 crit. 1: Esc que só fecha a composição de um acento não fecha os campos', async () => {
+    payload = state([feature('F-0001')])
+    await open('F-0001')
+    fireEvent.keyDown(reason('F-0001'), { key: 'Escape', isComposing: true })
+    expect(reason('F-0001')).toBeInTheDocument()
+  })
+
+  it('F-0814 crit. 1: cancelar e reabrir durante a gravação mantém os campos novos', async () => {
+    payload = state([feature('F-0001')])
+    let done: (v: HoldOutcome) => void = () => {}
+    putHold.mockReturnValue(new Promise((r) => (done = r)))
+    await open('F-0001')
+    fireEvent.click(openButton('F-0001'))
+    fireEvent.click(cancel('F-0001'))
+    fireEvent.click(openButton('F-0001'))
+    fireEvent.change(reason('F-0001'), { target: { value: 'outro' } })
+    await act(async () => done({ approved: false }))
+    expect(reason('F-0001')).toHaveValue('outro')
+  })
+
+  it('F-0814 crit. 1: gravar não rouba o foco de quem já foi para outro lugar', async () => {
+    payload = state([feature('F-0001')])
+    let done: (v: HoldOutcome) => void = () => {}
+    putHold.mockReturnValue(new Promise((r) => (done = r)))
+    await open('F-0001')
+    fireEvent.click(openButton('F-0001'))
+    const elsewhere = card('F-0001').getByRole('button', { name: /Refinar/ })
+    elsewhere.focus()
+    await act(async () => done({ approved: false }))
+    expect(screen.queryByRole('textbox', { name: /Motivo/ })).toBeNull()
+    expect(elsewhere).toHaveFocus()
+  })
+
   it('F-0814 crit. 2: gravar com os campos vazios marca, e "Liberar" age no primeiro clique', async () => {
     payload = { ...state([feature('F-0001'), feature('F-0002')]), on_hold: { 'F-0002': 'marked' } }
     putHold.mockResolvedValue({ approved: false })

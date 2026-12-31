@@ -97,9 +97,10 @@ export function useHold(reload: () => void) {
 }
 
 // HoldControl (F-0811) is the mark's form: the reason, the optional date and
-// the buttons, on the card page and, given close (F-0814), in a Backlog row. The fields are uncontrolled, so a refusal keeps what was
-// typed, and only what differs from the stored value is sent: fixing the reason
-// of an overdue mark does not send its past date again.
+// the buttons, on the card page and, given close (F-0814), in a Backlog row. The
+// fields are uncontrolled, so a refusal keeps what was typed, and only what
+// differs from the stored value is sent: fixing the reason of an overdue mark
+// does not send its past date again.
 export function HoldControl({
   id,
   waiting,
@@ -147,6 +148,7 @@ export function HoldControl({
 
   const submit = (e: FormEvent) => {
     e.preventDefault()
+    if (holding.busy) return
     // A half-typed date reads as '', which would clear the stored one. A stored
     // date that passed and did not change is fine.
     const { value, defaultValue, validity } = until.current!
@@ -184,7 +186,7 @@ export function HoldControl({
       noValidate
       onSubmit={submit}
       onKeyDown={(e) => {
-        if (!close || e.key !== 'Escape') return
+        if (!close || e.key !== 'Escape' || e.nativeEvent.isComposing) return
         e.preventDefault()
         e.stopPropagation()
         close(true)
