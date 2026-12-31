@@ -61,11 +61,14 @@ func TestResultOfALightCardIsBornShort(t *testing.T) {
 	if out, err := execCerne(t, "bug", "new", "Salvar quebra", "--context", "O salvar falha", "--level", "leve", "--dir", projDir); err != nil {
 		t.Fatalf("bug new: %v\n%s", err, out)
 	}
-	if out, err := execCerne(t, "task", "new", "Trocar ícone do botão", "--parent", std, "--context", "c", "--dir", projDir); err != nil {
+	// Born approved: its spec goes in at birth, a later rewrite would stale it.
+	taskSpec := filepath.Join(t.TempDir(), "spec.md")
+	if err := os.WriteFile(taskSpec, []byte(lightSpec("T-0001", "leve", waivedBarLine)), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if out, err := execCerne(t, "task", "new", "Trocar ícone do botão", "--parent", std, "--file", taskSpec, "--dir", projDir); err != nil {
 		t.Fatalf("task new: %v\n%s", err, out)
 	}
-	writeDoc(t, repoDir, "T-0001", "spec.md", lightSpec("T-0001", "leve", waivedBarLine))
-	commitBackend(t, repoDir)
 	for _, id := range []string{"B-0001", "T-0001"} {
 		if out, err := execCerne(t, "feature", "start", id, "--force", "--dir", projDir); err != nil {
 			t.Fatalf("start %s: %v\n%s", id, err, out)

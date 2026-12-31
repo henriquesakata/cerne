@@ -24,8 +24,9 @@ func TestApproveCheckSaysWhatALightCardSkips(t *testing.T) {
 			t.Errorf("check of %s:\n%s\nwant line %q", id, out, c.want)
 		}
 	}
-	// A bug never owed a plan: the level only shortens its result.
-	if out, err := execCerne(t, "bug", "new", "Salvar quebra", "--context", "O salvar falha", "--level", "leve", "--dir", projDir); err != nil {
+	// A bug never owed a plan: the level only shortens its result. The agent's
+	// own, so it is born a candidate: a reported one has nothing to approve.
+	if out, err := execCerne(t, "bug", "new", "Salvar quebra", "--context", "O salvar falha", "--level", "leve", "--origin", "agent", "--dir", projDir); err != nil {
 		t.Fatalf("bug new: %v\n%s", err, out)
 	}
 	out, _ := execCerne(t, "feature", "approve", "B-0001", "--check", "--dir", projDir)
