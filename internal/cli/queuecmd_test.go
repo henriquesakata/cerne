@@ -361,6 +361,11 @@ func TestStatsCallsShowsTheQueue(t *testing.T) {
 		t.Fatalf("out = %q", out)
 	}
 	out.Reset()
+	renderCallStats(out, app.CallTimes{Queue: &app.QueueTimes{Written: 1}})
+	if !strings.Contains(out.String(), "Write queue: 1 request written,") {
+		t.Fatalf("one request: %q", out)
+	}
+	out.Reset()
 	renderCallStats(out, app.CallTimes{})
 	if strings.Contains(out.String(), "Write queue") {
 		t.Fatalf("a queue with nothing: %q", out)

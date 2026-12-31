@@ -96,8 +96,8 @@ func renderQueueTimes(out io.Writer, q *app.QueueTimes) {
 	if q == nil {
 		return
 	}
-	fmt.Fprintf(out, "\nWrite queue: %d requests written, waited median %s, p90 %s; %d tried more than once; %d set aside\n",
-		q.Written, fmtWait(q.Median), fmtWait(q.P90), q.Retried, q.SetAside)
+	fmt.Fprintf(out, "\nWrite queue: %s written, waited median %s, p90 %s; %d tried more than once; %d set aside\n",
+		plural(q.Written, "request"), fmtWait(q.Median), fmtWait(q.P90), q.Retried, q.SetAside)
 }
 
 func renderWorse(out io.Writer, st app.CallTimes) {
