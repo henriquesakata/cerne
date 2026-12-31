@@ -10,6 +10,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/henriquesakata/cerne/internal/hooks"
 	"github.com/henriquesakata/cerne/internal/app"
 	"github.com/henriquesakata/cerne/internal/project"
 	"github.com/henriquesakata/cerne/internal/store"
@@ -61,12 +62,7 @@ func linkedNoteRule(projDir string) string {
 	if err != nil || len(bases) == 0 {
 		return ""
 	}
-	return linkedNoteLine(bases[0].Name)
-}
-
-// linkedNoteLine is the rule of a project linked to the base name.
-func linkedNoteLine(name string) string {
-	return fmt.Sprintf("\n- LINKED BASE: a note whose rule names no file, screen or data of this project alone serves its bases too: mark it ('cerne note new --candidate-for %[1]s', or 'cerne note candidate <id> --for %[1]s'); a person promotes it.", name)
+	return hooks.LinkedBaseRule(bases[0].Name)
 }
 
 // promoteTags are the marks of a 'note list' line.

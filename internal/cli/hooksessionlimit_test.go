@@ -36,7 +36,7 @@ func longestRules(t *testing.T, projDir string) int {
 	n := 0
 	for _, l := range append(doclang.Langs(), "") {
 		rules := hooks.WithModules(hooks.SessionRules(true, l, false), []string{"backend", "frontend", "mobile"})
-		n = max(n, utf8.RuneCountInString(rules+linkedNoteLine("company-hub")+"\n"+names))
+		n = max(n, utf8.RuneCountInString(rules+hooks.LinkedBaseRule("company-hub")+"\n"+names))
 	}
 	return n
 }

@@ -12,6 +12,7 @@ import (
 	"github.com/henriquesakata/cerne/internal/doccheck"
 	"github.com/henriquesakata/cerne/internal/doclang"
 	"github.com/henriquesakata/cerne/internal/domain"
+	"github.com/henriquesakata/cerne/internal/hooks"
 	"github.com/henriquesakata/cerne/internal/store"
 )
 
@@ -26,18 +27,33 @@ const RuleDirectionBehind = "direction-behind"
 const RuleDirectionTooLong = "direction-too-long"
 
 // directionRunes is what the guide asks the direction to stay under, and the
-// longest one a test proves to fit beside the fixed rules of a session start.
+// longest one a test proves to fit beside the fixed rules of a plain project's
+// session start.
 const directionRunes = 2000
 
-func directionLengthFindings(repoDir string, decisions []store.Decision) []Finding {
+// DirectionTooLong asks to shorten a direction that may not fit this project's
+// session start (B-0190). linked is the name of its linked base, "" without
+// one: what that line and the module list add to the rules comes out of the
+// 2,000 characters.
+func DirectionTooLong(repoDir, linked string) []Finding {
+	decisions, err := store.LoadAllDecisions(repoDir)
+	if err != nil {
+		return nil
+	}
+	p, _ := store.LoadProject(repoDir) // unreadable: no module to count
+	plain := hooks.SessionRules(true, "", false)
+	room := directionRunes - utf8.RuneCountInString(hooks.WithModules(plain, p.Modules)) + utf8.RuneCountInString(plain)
+	if linked != "" {
+		room -= utf8.RuneCountInString(hooks.LinkedBaseRule(linked))
+	}
 	var out []Finding
 	for _, d := range decisions {
 		if d.State != domain.DecisionActive || !d.IsDirection() {
 			continue
 		}
-		if n := utf8.RuneCountInString(strings.TrimSuffix(DirectionText(repoDir, d.ID), "\n")); n > directionRunes {
+		if n := utf8.RuneCountInString(strings.TrimSuffix(DirectionText(repoDir, d.ID), "\n")); n > room {
 			out = append(out, Finding{Rule: RuleDirectionTooLong, Entity: d.ID, Detail: fmt.Sprintf(
-				"%s, the direction of the project, has %d characters and every session start carries it whole: past %d it may push the start over the size the agent reads — shorten it: register the shorter text without the %q component and run 'cerne decision supersede %s --by <new id> --reason \"…\"'", d.ID, n, directionRunes, store.DirectionComponent, d.ID)})
+				"%s, the direction of the project, has %d characters and every session start carries it whole: past %d in this project (2,000 less what its module list and linked base add to the rules) the start may pass the size the agent reads — shorten it: register the shorter text without the %q component and run 'cerne decision supersede %s --by <new id> --reason \"…\"'", d.ID, n, room, store.DirectionComponent, d.ID)})
 		}
 	}
 	return out

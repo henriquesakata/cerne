@@ -1,6 +1,7 @@
 package hooks
 
 import (
+	"fmt"
 	"os"
 	"strings"
 
@@ -198,3 +199,9 @@ const subagentRules = `cerne project rules (subagent context — the main-sessio
 - The feature lifecycle belongs to the parent flow (` + "`cerne feature ...`" + `); NEVER run ` + "`cerne feature approve`/`accept`" + ` yourself, nor release a card on hold (F-0131).
 
 ACTIVE WORK RIGHT NOW (cerne work list):`
+
+// LinkedBaseRule is the line the session rules of a project linked to the base
+// name end with (F-0766).
+func LinkedBaseRule(name string) string {
+	return fmt.Sprintf("\n- LINKED BASE: a note whose rule names no file, screen or data of this project alone serves its bases too: mark it ('cerne note new --candidate-for %[1]s', or 'cerne note candidate <id> --for %[1]s'); a person promotes it.", name)
+}

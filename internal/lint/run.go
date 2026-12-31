@@ -136,7 +136,6 @@ func textFindings(repoDir string, e entities, look func(base, id string) BaseRef
 	if t.Findings, err = gather(
 		func() ([]Finding, error) { return docFindings(c, look, pass, ignore, &t.Probed) },
 		func() ([]Finding, error) { return structureFindings(c, pass) },
-		func() ([]Finding, error) { return directionLengthFindings(c.repoDir, c.decisions), nil },
 	); err != nil {
 		return t, err
 	}
