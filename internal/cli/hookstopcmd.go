@@ -450,8 +450,9 @@ func owedChecks(repoDir, projDir string, ids []string) (lines, keys []string, er
 }
 
 // bornOwed is what the cards ids of one project still owe the session that
-// opened them: the reminder's paragraphs and the key that rations them.
-func bornOwed(repoDir, projDir string, ids []string) (parts, keys []string, err error) {
+// opened them: the reminder's paragraphs and the key that rations them. where
+// names another project, "" the session's.
+func bornOwed(repoDir, projDir, where string, ids []string) (parts, keys []string, err error) {
 	lines, err := incompleteCards(repoDir, projDir, ids)
 	if err != nil {
 		return nil, nil, err
@@ -465,10 +466,10 @@ func bornOwed(repoDir, projDir string, ids []string) (parts, keys []string, err 
 		keys = append(keys, id)
 	}
 	if len(lines) > 0 {
-		parts = append(parts, fmt.Sprintf("cerne: this session created %d card(s) that are not complete: %s. A card is registered complete in the same act — write each spec (cerne feature spec <id> --file spec.md, or fill .docs/ and cerne push, after 'cerne pull' if the spec is not there), tag it (cerne feature retag), link its capability (cerne feature capability), and run 'cerne feature approve <id> --check' until only open clarifications remain. Do not end the turn with seed specs; if a card is meant to wait for a human, say so in your reply.", len(lines), strings.Join(lines, ", ")))
+		parts = append(parts, fmt.Sprintf("cerne: this session created %d card(s)%s that are not complete: %s. A card is registered complete in the same act — write each spec (cerne feature spec <id> --file spec.md, or fill .docs/ and cerne push, after 'cerne pull' if the spec is not there), tag it (cerne feature retag), link its capability (cerne feature capability), and run 'cerne feature approve <id> --check' until only open clarifications remain. Do not end the turn with seed specs; if a card is meant to wait for a human, say so in your reply.", len(lines), where, strings.Join(lines, ", ")))
 	}
 	if len(checks) > 0 {
-		parts = append(parts, fmt.Sprintf("cerne: %d bug(s) this session registered still wait for the independent check, which is yours to start:\n%s\nDo not end the turn without it; if you cannot start another agent, say so to the person in your reply.", len(checks), strings.Join(checks, "\n")))
+		parts = append(parts, fmt.Sprintf("cerne: %d bug(s) this session registered%s still wait for the independent check, which is yours to start:\n%s\nDo not end the turn without it; if you cannot start another agent, say so to the person in your reply.", len(checks), where, strings.Join(checks, "\n")))
 	}
 	return parts, append(keys, checkKeys...), nil
 }
@@ -493,8 +494,13 @@ func stopBornIncomplete(cacheDir, repoDir, projDir string, in hookInput) (string
 		}
 	}
 	slices.Sort(ids)
-	parts, keys, err := bornOwed(repoDir, projDir, ids)
-	if err != nil || len(parts) == 0 {
+	parts, keys, err := bornOwed(repoDir, projDir, "", ids)
+	if err != nil {
+		return "", nil
+	}
+	farParts, farKeys := owedElsewhere(cacheDir, in.SessionID)
+	parts, keys = append(parts, farParts...), append(keys, farKeys...)
+	if len(parts) == 0 {
 		return "", nil
 	}
 	// Rationed (F-0634): the same debt reminds once.
