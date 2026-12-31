@@ -494,6 +494,16 @@ describe('the note of the spend evolution', () => {
     expect(note([30, 5])).toMatch(/; última semana com 8 cards ou mais: 1 mi \(W49\)\.$/)
   })
 
+  // F-0817 crit. 15: today's note first, then the notice; a sentence comes first
+  it('puts the notice after the quoted week, and a sentence before the note', () => {
+    const follows = (ns: number[]) => {
+      const e = drawEvolution(ns)
+      return !!(e.querySelector('.dash-note')!.compareDocumentPosition(e.querySelector('.dash-said')!) & Node.DOCUMENT_POSITION_FOLLOWING)
+    }
+    expect(follows([30, 5])).toBe(true)
+    expect(follows([30, 30])).toBe(false)
+  })
+
   // F-0786 crit. 4
   it('quotes the latest week with its count when none has the sample', () => {
     expect(note([7, 5])).toMatch(/; última: 2 mi \(W50, 5 cards\)\.$/)

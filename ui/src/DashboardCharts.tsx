@@ -104,14 +104,18 @@ export function DashboardIndicators({ rep }: { rep: DashboardReport }) {
   )
 }
 
-function Block({ title, href, said, note, span, children }: { title: string; href: string; said?: string; note?: string; span: string; children: ReactNode }) {
+type BlockProps = { title: string; href: string; said?: string; saidLast?: boolean; note?: string; span: string; children: ReactNode }
+
+function Block({ title, href, said, saidLast, note, span, children }: BlockProps) {
+  const sentence = said && <p className="dash-said">{said}</p>
   return (
     <section className={`dash-card ${span}`}>
       <h2>
         <a href={href}>{title}</a>
       </h2>
-      {said && <p className="dash-said">{said}</p>}
+      {!saidLast && sentence}
       {note && <p className="muted dash-note">{note}</p>}
+      {saidLast && sentence}
       {children}
     </section>
   )
@@ -283,7 +287,9 @@ function useCardBlocks(rep: DashboardReport) {
           href="#/costs"
           span="dash-span-full"
           said={said.cost}
-          // with two weeks to compare, the sentence says what the note quoted
+          // with two weeks to compare, the sentence says what the note quoted;
+          // without them the note stays ahead of the notice
+          saidLast={!said.compared}
           note={said.compared ? d.evolutionSpan(day(weeks[0].start), day(last.start)) : d.evolutionNote(day(weeks[0].start), day(last.start), fmtTok(quoted.median, lang), quoted.week.slice(5), quoted.n, rep.min_sample)}
         >
           <div className="dash-process-scroll">
