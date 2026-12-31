@@ -743,8 +743,8 @@ func AmendFeatureResult(repoDir, projDir, id, body, reason string) (f store.Feat
 
 // AmendFeatureResultFromDraft is AmendFeatureResult for the command that takes
 // a draft (F-0714): from says which version it started from.
-func AmendFeatureResultFromDraft(repoDir, projDir, id, body, reason string, from *DraftBase) (store.Feature, bool, error) {
-	return amendResult(repoDir, projDir, id, body, reason, false, false, "", from)
+func AmendFeatureResultFromDraft(repoDir, projDir, id, body, reason string, from *DraftBase, also ...func() error) (store.Feature, bool, error) {
+	return amendResult(repoDir, projDir, id, body, reason, false, false, "", from, also...)
 }
 
 // AmendFeatureResultOnBase is AmendFeatureResult for a body edited from a copy
@@ -752,9 +752,10 @@ func AmendFeatureResultFromDraft(repoDir, projDir, id, body, reason string, from
 // inside the same locked read that fast-forwards to origin, a stored result
 // that is neither that copy nor already the body is ErrAmendBaseMoved, and
 // nothing is written. from is the version the body's own cerne_base line names
-// (B-0154), nil when it has none.
-func AmendFeatureResultOnBase(repoDir, projDir, id, body, reason, baseSum string, from *DraftBase) (store.Feature, bool, error) {
-	return amendResult(repoDir, projDir, id, body, reason, false, true, baseSum, from)
+// (B-0154), nil when it has none. also writes into the clone in the same
+// commit, before the result is checked (F-0805).
+func AmendFeatureResultOnBase(repoDir, projDir, id, body, reason, baseSum string, from *DraftBase, also ...func() error) (store.Feature, bool, error) {
+	return amendResult(repoDir, projDir, id, body, reason, false, true, baseSum, from, also...)
 }
 
 // AmendCompletedResult is AmendFeatureResult for the card a complete has just
@@ -765,7 +766,7 @@ func AmendCompletedResult(repoDir, projDir, id, body, reason string) (store.Feat
 	return amendResult(repoDir, projDir, id, body, reason, true, false, "", nil)
 }
 
-func amendResult(repoDir, projDir, id, body, reason string, allowDone, checkBase bool, baseSum string, from *DraftBase) (f store.Feature, changed bool, err error) {
+func amendResult(repoDir, projDir, id, body, reason string, allowDone, checkBase bool, baseSum string, from *DraftBase, also ...func() error) (f store.Feature, changed bool, err error) {
 	reason = strings.TrimSpace(reason)
 	if reason == "" {
 		return store.Feature{}, false, errors.New("an amend needs a reason: pass --reason \"<why>\"")
@@ -805,7 +806,7 @@ func amendResult(repoDir, projDir, id, body, reason string, allowDone, checkBase
 		if err := os.WriteFile(path, []byte(text), 0o644); err != nil {
 			return "", err
 		}
-		if err := CheckResultRecord(repoDir, f, projectGates(projDir)); err != nil {
+		if err := checkAmended(repoDir, projDir, f, also); err != nil {
 			return "", err // an amend does not trade one debt for another
 		}
 		payload := map[string]string{"reason": reason}
@@ -822,6 +823,17 @@ func amendResult(repoDir, projDir, id, body, reason string, allowDone, checkBase
 		return store.Feature{}, false, err
 	}
 	return f, true, nil
+}
+
+// checkAmended runs the writes that go in the commit of the amend (F-0805),
+// then checks the record of the result.
+func checkAmended(repoDir, projDir string, f store.Feature, also []func() error) error {
+	for _, write := range also {
+		if err := write(); err != nil {
+			return err
+		}
+	}
+	return CheckResultRecord(repoDir, f, projectGates(projDir))
 }
 
 // ErrAmendDocState is returned by AmendFeatureDoc for a feature that is neither

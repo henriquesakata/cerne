@@ -73,7 +73,7 @@ var callCeilings = []struct {
 		}
 		return []string{"work", "log", "W-0001", "nota"}
 	}},
-	{"gauntlet critic", callCost{32, 3, 0}, func(t *testing.T, projDir, repoDir string) []string {
+	{"gauntlet critic", callCost{19, 3, 0}, func(t *testing.T, projDir, repoDir string) []string {
 		id := ceilingFeature(t, projDir, repoDir)
 		writeBackendDoc(t, repoDir, "content/features/"+id+"/result.md", "---\ncerne_id: "+id+"\n---\n\n"+recordResultPT)
 		commitBackend(t, repoDir)

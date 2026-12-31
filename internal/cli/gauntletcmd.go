@@ -300,7 +300,9 @@ var (
 	recordJudgePack = app.RecordJudgePack
 	closeJudgePack  = app.CloseJudgePack
 
-	gauntletPush = runPush
+	gauntletPush = func(cmd *cobra.Command, dir string, dryRun, force bool, reason, only string) error {
+		return runPush(cmd, dir, dryRun, force, reason, only)
+	}
 )
 
 var errGauntletRefCommits = errors.New("--ref and --commits do not combine: --commits reads the commits on the base")
@@ -537,8 +539,8 @@ func newGauntletCriticCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "critic <id>",
 		Short: "Record a pass of the critic and rewrite the critic line of the result",
-		Long: "Pulls the backend, records one pass of the critic in it at once (a gauntlet.critic_pass event of the feature), then rewrites " +
-			"the critic findings line under '## Gauntlet' of the result in .docs/ from every pass recorded and sends that result (only it); " +
+		Long: "Pulls the backend, records one pass of the critic (a gauntlet.critic_pass event of the feature) and rewrites " +
+			"the critic findings line under '## Gauntlet' of the result in .docs/ from every pass recorded and sends that result (only it), the pass and the line in one commit: a refused send records neither; " +
 			"a pull conflict stops it before anything is recorded. --no-push skips the pull and the send: the line stays in .docs/ until 'cerne push'. " +
 			"--pass N --majors M --minors K takes one --fixed, --refuted or --limit per major and one --minor-fixed, --minor-refuted " +
 			"or --minor-limit per minor (blocker and important findings are majors, low ones are minors), each with its text; " +
@@ -597,25 +599,15 @@ func runGauntletCritic(cmd *cobra.Command, dir, id string, record, noPush bool, 
 	if err != nil {
 		return err
 	}
-	replaced := false
-	if record {
-		if replaced, err = app.RecordCriticPass(ctx.repoDir, ctx.projDir, id, p); err != nil {
-			return err
-		}
-	}
-	passes, err := app.CriticPasses(ctx.repoDir, id)
+	passes, replaced, err := criticPassesWith(ctx.repoDir, id, record, p)
 	if err != nil {
 		return err
 	}
 	if len(passes) == 0 {
 		return fmt.Errorf("%w for %s", errGauntletNoCriticPass, id)
 	}
-	cur, err := os.ReadFile(slot)
-	if err != nil {
-		return err
-	}
-	lang := store.DocsLanguage(ctx.repoDir)
-	if err := os.WriteFile(slot, []byte(gauntlet.SetCritic(string(cur), lang, gauntlet.RenderCritic(passes, lang))), 0o644); err != nil {
+	write := criticWrite{ctx: ctx, dir: dir, id: id, slot: slot, record: record, pass: p}
+	if err := write.run(cmd, passes, noPush); err != nil {
 		return err
 	}
 	majors := 0
@@ -629,13 +621,6 @@ func runGauntletCritic(cmd *cobra.Command, dir, id string, record, noPush bool, 
 	count := fmt.Sprintf("%s in %d %s", plural(majors, "major"), len(passes), passWord)
 	tail := " — run 'cerne push' to send it"
 	if !noPush {
-		rel, err := filepath.Rel(filepath.Join(ctx.projDir, ".docs"), slot)
-		if err == nil {
-			err = gauntletPush(cmd, dir, false, false, "Gauntlet critic findings recorded", filepath.ToSlash(rel))
-		}
-		if err != nil {
-			return fmt.Errorf("the line is in .docs/ but was not sent: run 'cerne push': %w", err)
-		}
 		tail = " and sent it"
 	}
 	w := cmd.OutOrStdout()
@@ -648,6 +633,84 @@ func runGauntletCritic(cmd *cobra.Command, dir, id string, record, noPush bool, 
 	}
 	fmt.Fprintf(w, "cerne: critic pass %d of %s recorded in the backend (%s); critic line rewritten in the result%s\n", p.N, id, count, tail)
 	return nil
+}
+
+// criticPassesWith is the passes of id as they stand once p, when record, is
+// among them; replaced tells that its number was already there.
+func criticPassesWith(repoDir, id string, record bool, p gauntlet.CriticPass) (passes []gauntlet.CriticPass, replaced bool, err error) {
+	passes, err = app.CriticPasses(repoDir, id)
+	if err != nil || !record {
+		return passes, false, err
+	}
+	i, replaced := slices.BinarySearchFunc(passes, p.N, func(q gauntlet.CriticPass, n int) int { return cmp.Compare(q.N, n) })
+	if replaced {
+		passes[i] = p
+		return passes, true, nil
+	}
+	return slices.Insert(passes, i, p), false, nil
+}
+
+// criticWrite is what 'gauntlet critic' writes: the critic line of the result
+// and, when record, the pass.
+type criticWrite struct {
+	ctx     projCtx
+	dir, id string
+	slot    string
+	record  bool
+	pass    gauntlet.CriticPass
+}
+
+// run writes the line of passes in .docs/ and sends it with the pass in one
+// commit (F-0805): a refused send leaves neither. noPush records the pass and
+// keeps the line local.
+func (c criticWrite) run(cmd *cobra.Command, passes []gauntlet.CriticPass, noPush bool) error {
+	cur, err := os.ReadFile(c.slot)
+	if err != nil {
+		return err
+	}
+	lang := store.DocsLanguage(c.ctx.repoDir)
+	line := []byte(gauntlet.SetCritic(string(cur), lang, gauntlet.RenderCritic(passes, lang)))
+	if noPush {
+		if err := c.recordAlone(); err != nil {
+			return err
+		}
+		return os.WriteFile(c.slot, line, 0o644)
+	}
+	if err := os.WriteFile(c.slot, line, 0o644); err != nil {
+		return err
+	}
+	err = c.send(cmd)
+	switch {
+	case err == nil:
+		return nil
+	case !c.record:
+		return fmt.Errorf("the line is in .docs/ but was not sent: run 'cerne push': %w", err)
+	case errors.Is(err, errPushOnlyNotChanged): // the pass changes no byte of the line
+		return c.recordAlone()
+	}
+	return fmt.Errorf("nothing recorded: %w", errors.Join(err, os.WriteFile(c.slot, cur, 0o644)))
+}
+
+func (c criticWrite) recordAlone() error {
+	if !c.record {
+		return nil
+	}
+	_, err := app.RecordCriticPass(c.ctx.repoDir, c.ctx.projDir, c.id, c.pass)
+	return err
+}
+
+func (c criticWrite) send(cmd *cobra.Command) error {
+	rel, err := filepath.Rel(filepath.Join(c.ctx.projDir, ".docs"), c.slot)
+	if err != nil {
+		return err
+	}
+	const reason = "Gauntlet critic findings recorded"
+	if !c.record {
+		return gauntletPush(cmd, c.dir, false, false, reason, filepath.ToSlash(rel))
+	}
+	return runPush(cmd, c.dir, false, false, reason, filepath.ToSlash(rel), func() error {
+		return app.AppendCriticPass(c.ctx.repoDir, c.id, c.pass)
+	})
 }
 
 func newGauntletJudgePackCmd() *cobra.Command {

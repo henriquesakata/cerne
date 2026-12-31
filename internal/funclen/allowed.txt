@@ -117,7 +117,6 @@ internal/cli/dreamnotescmd.go - printDreamNote 171
 internal/cli/featurelistcmd.go - runFeatureList 101
 internal/cli/featurewaitcmd.go - runFeatureWait 89
 internal/cli/gauntletcmd.go - runGauntletArtifact 103
-internal/cli/gauntletcmd.go - runGauntletCritic 74
 internal/cli/gauntletcmd.go - runGauntletRecord 96
 internal/cli/guidecmd.go - newGuideCmd 76
 internal/cli/hookchannelcmd.go - staleManagedNotice 82
@@ -147,7 +146,7 @@ internal/cli/noteharvest.go - newNoteHarvestCmd 119
 internal/cli/pullcmd.go - reapplyUnsent 83
 internal/cli/pullcmd.go - runPull 195
 internal/cli/pushcmd.go - collectChangedDocs 109
-internal/cli/pushcmd.go - runPush 199
+internal/cli/pushcmd.go - runPush 193
 internal/cli/referencecmd.go - runReferenceList 76
 internal/cli/referencecmd.go - runReferenceNew 61
 internal/cli/researchcmd.go - runResearchList 73
