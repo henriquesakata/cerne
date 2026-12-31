@@ -295,7 +295,23 @@ func staleStep(repoDir, projDir string, f store.Feature, s Step, humanAct func(g
 	if st, ok, err := reviewStep(repoDir, projDir, f, s); err != nil || ok {
 		return st, err
 	}
-	return humanAct(projectGates(projDir).ApproveGate(), "approve", "the spec changed since approval: it needs a re-approval")
+	gate := projectGates(projDir).ApproveGate()
+	if gate == project.GateReview && reviewKind(f.ID) { // only an impediment gets here
+		r, err := ReadReviewState(repoDir, projDir, f)
+		if err != nil {
+			return s, err
+		}
+		for _, im := range r.Imps {
+			s.Step = "the spec changed since approval; " + im.Code + ": " + im.Message
+			if im.Code == ImpedimentOpenClarification {
+				s.Actor = ActorHuman
+			} else {
+				s.Step += " (yours to fix)"
+			}
+			return s, nil
+		}
+	}
+	return humanAct(gate, "approve", "the spec changed since approval: it needs a re-approval")
 }
 
 // trackerStep is the step of a mirrored card under the tracker gate (F-0567):
