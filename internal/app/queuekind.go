@@ -68,10 +68,11 @@ func (r queued) writeAnswers(repoDir string) (string, error) {
 	if err := checkFeedbackCard(repoDir, r.Card); err != nil {
 		return "", err
 	}
-	if err := checkSkips(repoDir, []string{r.Card}, nil); err != nil {
+	skip, err := skipToWrite(repoDir, r.Card, r.Reason)
+	if err != nil {
 		return "", err
 	}
-	a := cardAnswer{id: r.Card, helped: r.Helped, noise: r.Noise, skip: r.Reason, contexts: r.Contexts, actor: r.EventActor, at: r.At}
+	a := cardAnswer{id: r.Card, helped: r.Helped, noise: r.Noise, skip: skip, contexts: r.Contexts, actor: r.EventActor, at: r.At}
 	return a.message(), a.record(func(ev domain.Event) error { return r.appendEvent(repoDir, ev) })
 }
 

@@ -264,8 +264,12 @@ func overlap(a, b []string) bool {
 // would only be set aside as done, a warning nobody needs. A combined answer is
 // refused whole, so it says how not to lose the feedback (F-0805).
 func skipWaits(all []queued, r queued) error {
+	again, _ := json.Marshal(r.queuedArgs)
 	for _, q := range all {
-		if q.Aside != "" {
+		// Its own answer said again after a later one (sameWaiting let it
+		// through) writes no second triage.
+		have, _ := json.Marshal(q.queuedArgs)
+		if q.Aside != "" || r.Session != "" && q.Session == r.Session && bytes.Equal(again, have) {
 			continue
 		}
 		for _, id := range r.skippedIDs() {
@@ -379,7 +383,7 @@ func EnqueueNoteFeedback(repoDir, projDir, cacheDir, id string, helped, noise []
 	if same := repeated(repoDir, args); same != "" {
 		return same, nil
 	}
-	contexts, err := checkAnswers(repoDir, cacheDir, args.Card, args.Helped, args.Noise, skip)
+	contexts, _, err := checkAnswers(repoDir, cacheDir, args.Card, args.Helped, args.Noise, skip)
 	if err != nil {
 		return "", refused(err)
 	}
