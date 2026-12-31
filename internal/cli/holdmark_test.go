@@ -379,3 +379,131 @@ func TestRevertMarksWithItsReason(t *testing.T) {
 		t.Fatalf("hold = %+v", h)
 	}
 }
+
+// block is the lines of out from the one that starts with head up to the blank one.
+func block(out, head string) string {
+	i := strings.Index(out, head)
+	if i < 0 {
+		return ""
+	}
+	rest, _, _ := strings.Cut(out[i:], "\n\n")
+	return rest
+}
+
+// F-0811 crit. 10, 11: the queue takes every marked card out of its group and
+// lists five, the dated ones first; a date that passed brings the card back.
+func TestQueueOfMarkedCards(t *testing.T) {
+	projDir, _, repoDir := setupProject(t)
+	fixToday(t, "2026-12-30")
+	day := func(d int) time.Time { return time.Date(2026, 12, d, 12, 0, 0, 0, time.UTC) }
+	type c struct {
+		state         domain.FeatureState
+		until, reason string
+		since         int
+	}
+	var ids []string
+	for i, m := range []c{
+		{domain.StateApproved, "2027-02-01", "later date", 1},
+		{domain.StateInDevelopment, "2026-12-30", "today " + strings.Repeat("x", 200), 2},
+		{domain.StateCandidate, "2026-12-31", "tomorrow", 3},
+		{domain.StateApproved, "", "marked\nlongest", 1},
+		{domain.StateInDevelopment, "", "marked second", 2},
+		{domain.StateCandidate, "", "marked last", 20},
+		{domain.StateInDevelopment, "2026-12-29", "passed in development", 1},
+		{domain.StateCandidate, "2026-12-29", "passed in candidate", 1},
+		{domain.StateApproved, "", "", 25},
+	} {
+		id := humanCard(t, projDir, "feature", "Queued "+string(rune('a'+i))+" "+m.reason[:min(len(m.reason), 6)], reviewedSpecBody, "--force")
+		rewriteCard(t, projDir, repoDir, id, func(f *store.Feature) {
+			f.State, f.Hold = m.state, &store.Hold{On: true, By: "local", At: day(m.since), Until: m.until, Reason: m.reason}
+		})
+		ids = append(ids, id)
+	}
+	out := execCerneOKOut(t, "next", "--dir", projDir)
+	hold := block(out, "ON HOLD (7)")
+	if !strings.Contains(hold, "cerne feature list --hold") {
+		t.Fatalf("no ON HOLD (7):\n%s", out)
+	}
+	var listed []string
+	for _, line := range strings.Split(hold, "\n")[1:] {
+		listed = append(listed, strings.Fields(line)[0])
+	}
+	if want := []string{ids[1], ids[2], ids[0], ids[3], ids[4]}; !slices.Equal(listed, want) {
+		t.Errorf("listed %v, want %v:\n%s", listed, want, hold)
+	}
+	if !strings.Contains(hold, "2026-12-30") || !strings.Contains(hold, "marked longest") || strings.Contains(hold, strings.Repeat("x", 120)) {
+		t.Errorf("lines:\n%s", hold)
+	}
+	groups := strings.Replace(out, hold, "", 1)
+	for i, id := range ids {
+		if back := i == 6 || i == 7; strings.Contains(groups, "  "+id+"  ") != back {
+			t.Errorf("%s in a group = %v:\n%s", id, !back, out)
+		}
+	}
+	for _, want := range []string{"hold date passed: passed in development", "hold date passed: passed in candidate"} {
+		if !strings.Contains(groups, want) {
+			t.Errorf("no %q:\n%s", want, out)
+		}
+	}
+	// The passed one still holds the approval in candidate.
+	if s := nextOf(t, projDir, ids[7]); !strings.Contains(s.Step, "on hold") {
+		t.Errorf("next = %+v", s)
+	}
+	js := execCerneOKOut(t, "next", "--json", "--dir", projDir)
+	for _, want := range []string{`"reason": "tomorrow"`, `"until": "2026-12-31"`, `"reason": "passed in candidate"`} {
+		if !strings.Contains(js, want) {
+			t.Errorf("json lacks %s", want)
+		}
+	}
+	status := execCerneOKOut(t, "status", "--dir", projDir)
+	if !strings.Contains(status, "ON HOLD (9)") {
+		t.Errorf("status:\n%s", status)
+	}
+	for _, id := range ids {
+		if strings.Contains(status, "  "+id+"  ") {
+			t.Errorf("status lists %s:\n%s", id, status)
+		}
+	}
+	list := execCerneOKOut(t, "feature", "list", "--hold", "--dir", projDir)
+	for _, id := range ids {
+		if !strings.Contains(list, id) {
+			t.Errorf("list --hold lacks %s:\n%s", id, list)
+		}
+	}
+}
+
+// F-0811 crit. 12: show, context and next <id> say the wait, and start warns
+// and goes on.
+func TestReadTheMarkBeforeStarting(t *testing.T) {
+	projDir, _, repoDir := setupProject(t)
+	setSetting(t, projDir, "gates.plan", "advanced")
+	setSetting(t, projDir, "gates.gauntlet", "off")
+	fixToday(t, "2026-12-30")
+	id := humanCard(t, projDir, "feature", "Read before start", reviewedSpecBody)
+	mustExec(t, projDir, "feature", "approve", id)
+	mustExec(t, projDir, "feature", "set", id, "--hold", "on", "--reason", "the pilot ends", "--until", "2026-12-30")
+	fixToday(t, "2027-01-02")
+	_ = repoDir
+	for _, args := range [][]string{{"show", id}, {"context", id}, {"next", id}} {
+		out := execCerneOKOut(t, append(args, "--dir", projDir)...)
+		for _, want := range []string{"on hold: since ", "until 2026-12-30 (date passed)", "the pilot ends"} {
+			if !strings.Contains(out, want) {
+				t.Errorf("%v lacks %q:\n%s", args, want, out)
+			}
+		}
+		js := execCerneOKOut(t, append(args, "--json", "--dir", projDir)...)
+		if !strings.Contains(js, "the pilot ends") {
+			t.Errorf("%v --json lacks the reason:\n%s", args, js)
+		}
+	}
+	t.Setenv("CERNE_ACTOR", "agent")
+	out := execCerneOKOut(t, "feature", "start", id, "--dir", projDir)
+	for _, want := range []string{"warning: " + id + " is on hold", "the pilot ends", "cerne feature set " + id + " --hold off --on-behalf", "never invent a quote"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("start lacks %q:\n%s", want, out)
+		}
+	}
+	if f := loadCard(t, repoDir, id); f.State != domain.StateInDevelopment || !f.Hold.On {
+		t.Errorf("card = %+v", f)
+	}
+}

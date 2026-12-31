@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"cmp"
 	"fmt"
 	"io"
 	"slices"
@@ -162,7 +163,7 @@ type onHoldMark struct {
 func markHolds(gate string, features []store.Feature) []onHoldMark {
 	out := make([]onHoldMark, len(features))
 	for i, f := range features {
-		out[i] = onHoldMark{f, app.HoldState(gate, f)}
+		out[i] = onHoldMark{f, app.QueueHold(gate, f)}
 	}
 	return out
 }
@@ -172,30 +173,60 @@ func heldOnly(cmd *cobra.Command, gate string, features []store.Feature) []store
 	if on, _ := cmd.Flags().GetBool("hold"); !on {
 		return features
 	}
-	return slices.DeleteFunc(features, func(f store.Feature) bool { return app.HoldState(gate, f) == "" })
+	return slices.DeleteFunc(features, func(f store.Feature) bool { return app.QueueHold(gate, f) == "" })
 }
 
-// takeHeld moves the cards on hold out of the queue's candidates (crit. 11),
-// and words the groups that ask a person under the spec review.
+// takeHeld moves the cards on hold out of the queue (crit. 11), and words the
+// groups that ask a person under the spec review. A marked card whose date
+// passed stays in its group: somebody decides (F-0811).
 func takeHeld(ctx projCtx, q *nextJSON) {
 	gate := ctx.cfg.Gates.ApproveGate()
 	for i := range q.Groups {
 		g := &q.Groups[i]
-		if g.Queue != "candidates" && g.Queue != "awaiting_reapproval" {
-			continue
-		}
 		g.Features = slices.DeleteFunc(g.Features, func(f nextFeature) bool {
-			state := app.HoldState(gate, f.Feature)
-			if state != "" {
-				q.OnHold = append(q.OnHold, onHoldMark{f.Feature, state})
+			state := app.QueueHold(gate, f.Feature)
+			if state == "" || app.MarkOverdue(f.Feature) {
+				return false
 			}
-			return state != ""
+			q.OnHold = append(q.OnHold, onHoldMark{f.Feature, state})
+			return true
 		})
-		if gate == project.GateReview {
+		if gate == project.GateReview && (g.Queue == "candidates" || g.Queue == "awaiting_reapproval") {
 			g.Action = "write the spec and follow 'cerne next <id>': under gates.approve = review the spec review approves a card a person asked for"
 		}
 	}
 	q.Groups = slices.DeleteFunc(q.Groups, func(g nextGroupJSON) bool { return len(g.Features) == 0 })
+	// The nearest date first, then the cards marked the longest.
+	slices.SortStableFunc(q.OnHold, func(a, b onHoldMark) int {
+		var x, y store.Hold
+		if a.Hold != nil {
+			x = *a.Hold
+		}
+		if b.Hold != nil {
+			y = *b.Hold
+		}
+		if (x.Until == "") != (y.Until == "") {
+			if x.Until == "" {
+				return 1
+			}
+			return -1
+		}
+		return cmp.Or(strings.Compare(x.Until, y.Until), x.At.Compare(y.At))
+	})
+}
+
+// warnMarked tells whoever starts a marked card why it waited, and how to take
+// the mark off; the start goes on (F-0811).
+func warnMarked(w io.Writer, ctx projCtx, id string) {
+	f, err := store.LoadFeature(ctx.repoDir, id)
+	if err != nil || !app.Marked(f) {
+		return
+	}
+	off := "cerne feature set " + id + " --hold off"
+	if agentAsks() && app.HoldForPerson(*f.Hold) {
+		off += " --on-behalf \"<the person's words>\" (once they said so; never invent a quote)"
+	}
+	fmt.Fprintf(w, "warning: %s is on hold — %s\nif it no longer waits: %s\n", id, app.MarkLine(f), off)
 }
 
 // recordedReview prints what cerne spec review did.
@@ -204,11 +235,24 @@ func recordedReview(w io.Writer, ctx projCtx, id, verdict string, res app.SpecRe
 	printReviewOutcome(w, ctx, id, res.Approved, res.Missing, res.Cascade)
 }
 
-// printOnHold is the one line of the cards on hold in cerne next (F-0810).
-func printOnHold(w io.Writer, n int) bool {
+// nextHoldCap is how many marked cards cerne next lists under ON HOLD.
+const nextHoldCap = 5
+
+// printOnHold is the ON HOLD line of n cards (F-0810), with up to five of the
+// marked ones under it (F-0811).
+func printOnHold(w io.Writer, n int, cards []onHoldMark) bool {
 	if n == 0 {
 		return false
 	}
-	fmt.Fprintf(w, "ON HOLD (%d) — waiting for a person to release them; list them: cerne feature list --hold\n\n", n)
+	fmt.Fprintf(w, "ON HOLD (%d) — waiting; list them: cerne feature list --hold\n", n)
+	shown := 0
+	for _, c := range cards {
+		if c.OnHold != app.HoldMarked || shown == nextHoldCap {
+			continue
+		}
+		shown++
+		fmt.Fprintf(w, "  %s  %s  %s\n", c.ID, cmp.Or(c.Hold.Until, "no date"), app.MarkReason(c.Feature))
+	}
+	fmt.Fprintln(w)
 	return true
 }

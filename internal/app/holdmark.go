@@ -150,3 +150,58 @@ func (a HoldAsk) allowed(f store.Feature) error {
 	}
 	return nil
 }
+
+// Marked reports a card somebody marked as waiting, in any state that takes a
+// mark. HoldState answers something else: what holds an approval.
+func Marked(f store.Feature) bool { return f.Hold != nil && f.Hold.On && markable(f.State) }
+
+// QueueHold says why the queue leaves f out: HoldMarked, HoldUnsaid or "".
+func QueueHold(gate string, f store.Feature) string {
+	if Marked(f) {
+		return HoldMarked
+	}
+	return HoldState(gate, f)
+}
+
+// MarkOverdue reports a mark whose target date passed.
+func MarkOverdue(f store.Feature) bool {
+	return Marked(f) && domain.CaveatOverdue(f.Hold.Until, Today())
+}
+
+// MarkReason is the reason of a marked card on one line of at most 120
+// characters.
+func MarkReason(f store.Feature) string {
+	if f.Hold == nil || f.Hold.Reason == "" {
+		return "no reason written"
+	}
+	return CutLine(f.Hold.Reason)
+}
+
+// CutLine folds s into one line of at most 120 characters.
+func CutLine(s string) string {
+	r := []rune(strings.Join(strings.Fields(s), " "))
+	if len(r) > 120 {
+		return string(r[:119]) + "…"
+	}
+	return string(r)
+}
+
+// MarkLine is the wait as show, context and next <id> say it; "" for a card
+// with no mark.
+func MarkLine(f store.Feature) string {
+	if !Marked(f) {
+		return ""
+	}
+	line := fmt.Sprintf("on hold: since %s, by %s", f.Hold.At.UTC().Format(time.DateOnly), f.Hold.By)
+	if f.Hold.Until != "" {
+		line += ", until " + f.Hold.Until
+		if MarkOverdue(f) {
+			line += " (date passed)"
+		}
+	}
+	why := f.Hold.Reason
+	if why == "" {
+		why = "no reason written"
+	}
+	return line + ": " + strings.Join(strings.Fields(why), " ")
+}

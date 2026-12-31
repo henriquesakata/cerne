@@ -523,6 +523,9 @@ func runNext(cmd *cobra.Command, dir string, asJSON, all bool) error {
 			if f.ApprovalStale {
 				fmt.Fprintln(out, "    "+approvalStaleLine(f.ID))
 			}
+			if app.MarkOverdue(f.Feature) {
+				fmt.Fprintln(out, "    hold date passed: "+app.MarkReason(f.Feature))
+			}
 			for _, h := range f.Holders {
 				fmt.Fprintln(out, "    held by "+h.Line())
 			}
@@ -779,6 +782,9 @@ func runNextByID(cmd *cobra.Command, dir, id string, asJSON bool) error {
 	if err != nil {
 		return err
 	}
+	if f, err := store.LoadFeature(ctx.repoDir, domain.CanonicalID(id)); err == nil {
+		st.Hold = app.MarkLine(f)
+	}
 	out := cmd.OutOrStdout()
 	if asJSON {
 		enc := json.NewEncoder(out)
@@ -786,6 +792,9 @@ func runNextByID(cmd *cobra.Command, dir, id string, asJSON bool) error {
 		return enc.Encode(st)
 	}
 	fmt.Fprintf(out, "%s [%s] — next: %s\n", domain.CanonicalID(id), st.State, st.Step)
+	if st.Hold != "" {
+		fmt.Fprintln(out, st.Hold)
+	}
 	switch {
 	case st.Command != "":
 		fmt.Fprintf(out, "run: %s\n", st.Command)
@@ -844,7 +853,7 @@ func candidateCount(repoDir string) int {
 // printed. The person reads no `cerne next`, so each line asks the agent to
 // pass it on (F-0723, F-0618).
 func printForThePerson(out io.Writer, q nextJSON) bool {
-	held := printOnHold(out, len(q.OnHold))
+	held := printOnHold(out, len(q.OnHold), q.OnHold)
 	if q.DreamPending > 0 {
 		fmt.Fprintf(out, "DREAM PROPOSALS (%d) — tell the person: they decide, never the agent, on the Dreaming screen of cerne ui (Knowledge › Notes) or with 'cerne dream accept|reject <n|pN>'; 'cerne dream pending' lists them\n\n", q.DreamPending)
 	}

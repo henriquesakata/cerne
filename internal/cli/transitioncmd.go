@@ -276,6 +276,7 @@ func runTransition(cmd *cobra.Command, dir string, action domain.Action, id, by,
 		printCompleteNotes(cmd.OutOrStdout(), ctx.repoDir, ctx.projDir, id)
 	}
 	if action == domain.ActionStart {
+		warnMarked(cmd.ErrOrStderr(), ctx, id)
 		printStartNextStep(cmd, ctx, id)
 	}
 	// Completing the last alive child of an epic scaffolds the epic's result

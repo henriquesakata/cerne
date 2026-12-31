@@ -1340,14 +1340,14 @@ func writeSkill(w io.Writer, name string) {
 	}
 }
 
-// writeAsk says the words the card was asked with, its hold (F-0810) and a
+// writeAsk says the words the card was asked with, its wait mark (F-0810) and a
 // stale approval.
 func writeAsk(w io.Writer, r showResult, e store.Feature) {
 	if r.asked != "" {
 		fmt.Fprintf(w, "asked: %s\n", r.asked)
 	}
-	if e.Hold != nil && e.Hold.On && e.State == domain.StateCandidate {
-		fmt.Fprintf(w, "on hold: since %s, by %s\n", e.Hold.At.UTC().Format(time.DateOnly), e.Hold.By)
+	if line := app.MarkLine(e); line != "" {
+		fmt.Fprintln(w, line)
 	}
 	if r.approvalStale != nil && *r.approvalStale {
 		fmt.Fprintln(w, approvalStaleLine(e.ID))
