@@ -143,12 +143,17 @@ func PullFirst(projDir, path string) string {
 
 // PointAtCopies rewrites the "edit <path>" of EditDoc and EditAndClose in text
 // for the checkout at projDir: f's folder as it is on disk, after 'cerne pull'
-// where the copy is missing.
+// where the copy is missing. A plan missing beside a spec that is there was
+// never written (the approve of a card that owes none), and a pull brings none.
 func PointAtCopies(projDir string, f store.Feature, text string) string {
 	for _, name := range []string{"spec.md", "plan.md", "result.md"} {
 		path := DocRef(projDir, f, name)
 		text = strings.ReplaceAll(text, materialize.ProjectedDocPath(f.ID, f.Title, name), path)
-		text = strings.ReplaceAll(text, "edit "+path, PullFirst(projDir, path)+"edit "+path)
+		held := path
+		if name == "plan.md" {
+			held = DocRef(projDir, f, "spec.md")
+		}
+		text = strings.ReplaceAll(text, "edit "+path, PullFirst(projDir, held)+"edit "+path)
 	}
 	return text
 }

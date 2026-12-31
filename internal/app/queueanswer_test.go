@@ -119,3 +119,25 @@ func TestAPushOfBothAnswersThatLandsLateIsWrittenOnce(t *testing.T) {
 		t.Fatalf("queue = %+v", q)
 	}
 }
+
+// F-0805 crit. 11: refused only when the queue applies it, because another
+// machine skipped the card first, the request says how to save the feedback.
+func TestACombinedAnswerSetAsideSaysHowToSaveTheFeedback(t *testing.T) {
+	repoDir, _, origin, card, combined := answeredCard(t)
+	mustCombine(t, combined)
+	other := filepath.Join(t.TempDir(), "other")
+	if err := gitback.Clone(origin, other); err != nil {
+		t.Fatal(err)
+	}
+	for _, ev := range skipEvents([]string{card}, nil, "theirs", "agent:other", logNow) {
+		if err := store.AppendEvent(other, ev); err != nil {
+			t.Fatal(err)
+		}
+	}
+	commitBackend(t, other)
+	apply(t, repoDir)
+	q := mustReadQueue(t, repoDir)
+	if len(q) != 1 || !strings.Contains(q[0].Aside, "send the feedback alone") {
+		t.Fatalf("queue = %+v, want the request aside with the way out", q)
+	}
+}

@@ -68,7 +68,7 @@ func (r queued) writeAnswers(repoDir string) (string, error) {
 	if err := checkFeedbackCard(repoDir, r.Card); err != nil {
 		return "", err
 	}
-	if err := checkSkips(repoDir, []string{r.Card}, nil); err != nil {
+	if err := checkAnswerSkip(repoDir, r.Card); err != nil {
 		return "", err
 	}
 	a := cardAnswer{id: r.Card, helped: r.Helped, noise: r.Noise, skip: r.Reason, contexts: r.Contexts, actor: r.EventActor, at: r.At}

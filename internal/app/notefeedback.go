@@ -178,11 +178,17 @@ func checkAnswers(repoDir, cacheDir, id string, helped, noise []string, skip str
 	if len(helped)+len(noise) == 0 {
 		err = fmt.Errorf("%w; with no note to name, run %s", err, SkipCommand(id))
 	}
-	skipped := checkSkips(repoDir, []string{id}, nil)
-	if errors.Is(skipped, ErrAlreadyTriaged) {
-		skipped = sendAlone(skipped)
+	return cited, noneStored(errors.Join(err, checkAnswerSkip(repoDir, id)))
+}
+
+// checkAnswerSkip is checkSkips for the skip that comes with a feedback: refused
+// for a skip that is there, the reader is told what to do with the other half.
+func checkAnswerSkip(repoDir, id string) error {
+	err := checkSkips(repoDir, []string{id}, nil)
+	if errors.Is(err, ErrAlreadyTriaged) {
+		return sendAlone(err)
 	}
-	return cited, noneStored(errors.Join(err, skipped))
+	return err
 }
 
 // SkipCommand answers the learnings of card id alone, when no note is named.
