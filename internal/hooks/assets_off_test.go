@@ -103,10 +103,11 @@ func TestAssetsSilentWhenOff(t *testing.T) {
 }
 
 // TestAssetsUnchangedWhenOn (F-0360 crit. 3): with the variable absent or
-// empty, each asset calls cerne as before, and the two rule printers print.
+// empty, each asset calls cerne as before, and the rule printer prints (the
+// subagent's rules come from cerne since F-0805).
 func TestAssetsUnchangedWhenOn(t *testing.T) {
 	proj := installedProject(t)
-	printers := map[string]bool{registerScript: true, subagentScript: true}
+	printers := map[string]bool{registerScript: true}
 	for name, env := range map[string][]string{"absent": nil, "empty": {"CERNE_NO_AGENT_HOOKS="}} {
 		for _, a := range Assets() {
 			env := env

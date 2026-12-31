@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 # SubagentStart hook installed by `cerne hook install` (F-0150). SessionStart
 # does not fire inside subagents, so every subagent would otherwise start blind
-# to cerne; this hook injects the condensed cerne rules plus the live work list
-# via additionalContext at spawn, plus the session's task
-# (F-0661). It degrades silently
-# (exit 0, no output) when the cerne binary is absent or the directory is not a
-# cerne project — it must never break a subagent spawn. Tool-managed — do not
-# edit; fix it upstream in internal/hooks/assets/ and re-run
-# `cerne hook install`.
+# to cerne; this hook injects, via additionalContext at spawn, the condensed
+# cerne rules, the live work list and the session's task (F-0661). cerne builds
+# them in one process and asks no remote (F-0805). It degrades silently
+# (exit 0, no output) when the cerne binary is absent or older than the command,
+# the directory is not a cerne project or it has no copy of the base — it must
+# never break a subagent spawn. Tool-managed — do not edit; fix it upstream in
+# internal/hooks/assets/ and re-run `cerne hook install`.
 # To turn it off for a process (eval, CI), set CERNE_NO_AGENT_HOOKS=1
 # instead of editing it (F-0360).
 [ -n "${CERNE_NO_AGENT_HOOKS:-}" ] && exit 0
@@ -16,31 +16,8 @@
 command -v cerne >/dev/null 2>&1 || PATH="${PATH:+$PATH:}$HOME/go/bin:$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin"
 
 command -v cerne >/dev/null 2>&1 || exit 0
-payload=$(cat)
-worklist=$(cerne work list 2>/dev/null) || exit 0
-channel=$(printf '%s' "$payload" | cerne hook channel --point subagent 2>/dev/null) || channel=""
-
-rules=$(cat <<'RULES'
-cerne project rules (subagent context — the main-session rules do not reach subagents):
-- cerne is the documentation source of truth here and its use is MANDATORY.
-- BEFORE acting, read the active work below: if your task overlaps an entry, join or coordinate with that work instead of duplicating it (the duplicate guard, F-0147, refuses similar titles).
-- Picking up a NON-feature task (error investigation, review, ops)? First action: `cerne work start "<description>" [--ref F-...]`; when finished, `cerne work done W-... [--note "..."]`. Run `cerne work start`, `cerne feature start` and `cerne handoff take` alone, as the whole Bash call (no `&&`, `;`, `|` or redirect): the hook binds your session from that call.
-- The feature lifecycle belongs to the parent flow (`cerne feature ...`); NEVER run `cerne feature approve`/`accept` yourself — those are human gates (F-0131).
-
-ACTIVE WORK RIGHT NOW (cerne work list):
-RULES
-)
-
-ctx="$rules
-$worklist"
-if [ -n "$channel" ]; then
-  ctx="$ctx
-
-$channel"
-fi
-
-# The JSON envelope is built in Go (encoding/json): every control character a
-# card title may carry is escaped, so the envelope is always valid.
-# The payload goes by environment so the envelope can log the block's size (F-0668).
-printf '%s' "$ctx" | CERNE_HOOK_PAYLOAD="$payload" cerne hook envelope --event SubagentStart 2>/dev/null || true
+# The payload passes through on stdin. An older cerne answers nothing, an error
+# or help text, never an envelope.
+out=$(cerne hook subagent-context --format claude 2>/dev/null) || exit 0
+case $out in '{'*) printf '%s\n' "$out" ;; esac
 exit 0

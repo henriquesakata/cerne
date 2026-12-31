@@ -86,6 +86,11 @@ func safePull(workdir string, window time.Duration) error {
 	})
 }
 
+// RefreshDue reports that SafePull would go to the remote for workdir: what a
+// hook that must not wait for one asks before it starts a refresh apart
+// (F-0805).
+func RefreshDue(workdir string) bool { return !freshAndAtTracking(workdir, safePullWindow) }
+
 // freshAndAtTracking reports whether the sync mark is inside window AND the
 // clone already sits on the tracking head. Freshness alone is not enough:
 // another process may have fetched (advancing the tracking ref) and then

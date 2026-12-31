@@ -177,8 +177,6 @@ const registerTail = `- DUPLICATE GUARD (F-0147): ` + "`" + `feature new` + "`" 
 
 // SubagentRules is the condensed rule text a subagent gets at spawn, ahead of
 // the live work list: SessionStart does not fire inside subagents (F-0150).
-// The Claude script (assets/cerne-subagent-context.sh) carries the same text
-// in its heredoc, and a test keeps the two equal.
 func SubagentRules() string { return subagentRules }
 
 // SubagentRulesCodex is the same rules for a block that lists no work (F-0661):

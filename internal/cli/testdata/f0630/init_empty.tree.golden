@@ -4,7 +4,7 @@
 .claude/hooks/cerne-prompt-notes.sh 25123192b70a46da00055cf9677764f949697ee40839c617121e6c8a0db1bc78
 .claude/hooks/cerne-register-reminder.sh 6346190a83c8f4316cf4fd1255bf7bdd216d481da389a5a23f801853ce862528
 .claude/hooks/cerne-stop-closeout.sh 8ae61afbfe0e923590142d7ceb13090e95210a6a24a71becbd7fd3fc0ff85372
-.claude/hooks/cerne-subagent-context.sh 1b865548103cf6138507c55d41ab42aa08017de3d45893a6d21f6ea62cbb367a
+.claude/hooks/cerne-subagent-context.sh 6bf7ba5bc968d51b8077d1e0e054dfbcb54566605c6721e831ff3a82d736ec8d
 .claude/hooks/cerne-tool-notes.sh 370e629a14023d05734696a074043a377319ea87ff19e1087d03a54b627d45c0
 .claude/hooks/cerne-work-bind.sh e204e05accbe3e6c0503c90b9538e765d401bb75162e45f2b6b538d46f969050
 .claude/hooks/cerne-work-gate.sh 0e77f565d1d3d43e00b3a1df6628f2ca58ce402eeb8708a34bc64421756a157c

@@ -9,10 +9,9 @@ import (
 )
 
 // TestInstall_WritesSubagentContext (F-0150 crit. 2/3): install lays down the
-// SubagentStart context script — it must carry the condensed cerne rules, run
-// `cerne work list` for the live board, emit the documented JSON envelope (built
-// by `cerne hook envelope` since F-0325), and
-// degrade silently (exit 0, no output) when cerne or the project is absent.
+// SubagentStart context script — it must hand the start to cerne, which builds
+// the rules, the live work list and the JSON envelope (F-0805), and degrade
+// silently (exit 0, no output) when cerne or the project is absent.
 func TestInstall_WritesSubagentContext(t *testing.T) {
 	projDir := t.TempDir()
 	if _, err := Install(projDir); err != nil {
@@ -24,14 +23,9 @@ func TestInstall_WritesSubagentContext(t *testing.T) {
 	}
 	content := string(data)
 	for _, frag := range []string{
-		"cerne work list",  // live board injected
-		"cerne work start", // registration rule
 		"additionalContext",
-		"SubagentStart",
 		"exit 0", // silent degradation path
-		"payload=$(cat)",
-		"cerne hook channel --point subagent", // F-0325: the session's pending channel messages, peeked
-		"cerne hook envelope --event SubagentStart", // F-0325 C1: JSON built in Go, every control char escaped
+		"cerne hook subagent-context --format claude", // F-0805: one process builds it all
 	} {
 		if !strings.Contains(content, frag) {
 			t.Errorf("subagent context script missing fragment %q", frag)
@@ -149,25 +143,6 @@ func TestInstall_PreservesExistingSubagentStart(t *testing.T) {
 	}
 	if !haveOther || !haveOurs {
 		t.Fatalf("other=%v ours=%v, want both:\n%s", haveOther, haveOurs, raw)
-	}
-}
-
-// F-0625 crit. 8: the Go text of the subagent rules is the script's heredoc.
-func TestSubagentRulesEqualTheScriptHeredoc(t *testing.T) {
-	raw, err := os.ReadFile(filepath.Join("assets", subagentScript))
-	if err != nil {
-		t.Fatal(err)
-	}
-	_, rest, ok := strings.Cut(string(raw), "<<'RULES'\n")
-	if !ok {
-		t.Fatal("no RULES heredoc in the script")
-	}
-	body, _, ok := strings.Cut(rest, "\nRULES\n")
-	if !ok {
-		t.Fatal("RULES heredoc is not closed")
-	}
-	if got := SubagentRules(); got != body {
-		t.Errorf("SubagentRules differs from the script heredoc:\n%q\nwant\n%q", got, body)
 	}
 }
 
