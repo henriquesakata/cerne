@@ -154,6 +154,9 @@ type nextFeature struct {
 	// Holders (F-0650): the works of another session or actor on an
 	// in-development or approved card (F-0674).
 	Holders []app.Holder `json:"holders,omitempty"`
+	// Handoff (F-0811): the pending handoff the card waits for, when no holder
+	// line names it.
+	Handoff *app.CardHandoff `json:"handoff,omitempty"`
 	// MergedPR (F-0650): the merged PR whose branch cites an in-development
 	// card, which then misses only complete and the accept.
 	MergedPR string `json:"merged_pr,omitempty"`
@@ -301,7 +304,7 @@ func runNext(cmd *cobra.Command, dir string, asJSON, all bool) error {
 			inDev = append(inDev, f.ID)
 		}
 	}
-	holders, _ := app.CardHolders(ctx.repoDir, inDev...) // fail open: a missing line is not worth a failed next (F-0650)
+	holders, handoffs := queueHolds(ctx.repoDir, inDev)
 	q := nextJSON{Groups: []nextGroupJSON{}, EpicsReadyToClose: []store.Feature{}, OpenPendings: []store.Pending{}, Debts: []nextFinding{}, WriteQueue: heldWrites(queuedOf(ctx.repoDir), time.Now())}
 	for _, g := range groups {
 		var fs []nextFeature
@@ -316,7 +319,7 @@ func runNext(cmd *cobra.Command, dir string, asJSON, all bool) error {
 				continue
 			}
 			if stale, _, _ := lint.SpecChangedAfterApproval(ctx.repoDir, f); stale == g.stale {
-				fs = append(fs, nextFeature{Feature: f, ApprovalStale: stale, CriticConvergence: criticConvergence(ctx.repoDir, f), Holders: holders[f.ID]})
+				fs = append(fs, nextFeature{Feature: f, ApprovalStale: stale, CriticConvergence: criticConvergence(ctx.repoDir, f), Holders: holders[f.ID], Handoff: unnamedHandoff(handoffs[f.ID], holders[f.ID])})
 			}
 		}
 		if len(fs) > 0 {
@@ -349,7 +352,7 @@ func runNext(cmd *cobra.Command, dir string, asJSON, all bool) error {
 		}
 		// Concluded children are not enough: the epic's complete still charges
 		// its criteria (B-0144).
-		if allConcluded && app.EpicOpenCriteriaScanned(ctx.repoDir, ctx.projDir, f, features, scanTests(cmd)) == 0 {
+		if allConcluded && (!app.Marked(f) || app.MarkOverdue(f)) && app.EpicOpenCriteriaScanned(ctx.repoDir, ctx.projDir, f, features, scanTests(cmd)) == 0 {
 			q.EpicsReadyToClose = append(q.EpicsReadyToClose, f)
 		}
 	}
@@ -525,9 +528,7 @@ func runNext(cmd *cobra.Command, dir string, asJSON, all bool) error {
 			if f.ApprovalStale {
 				fmt.Fprintln(out, "    "+approvalStaleLine(f.ID))
 			}
-			for _, h := range f.Holders {
-				fmt.Fprintln(out, "    held by "+h.Line())
-			}
+			printCardWaits(out, f)
 			if f.MergedPR != "" {
 				fmt.Fprintf(out, "    merged PR: complete and accept are missing (%s)\n", f.MergedPR)
 			}
@@ -781,6 +782,14 @@ func runNextByID(cmd *cobra.Command, dir, id string, asJSON bool) error {
 	if err != nil {
 		return err
 	}
+	if f, err := store.LoadFeature(ctx.repoDir, domain.CanonicalID(id)); err == nil {
+		st.Hold = app.MarkLine(f)
+		if waitsInColumn(f.State) {
+			if all, err := app.CardHandoffs(ctx.repoDir); err == nil && all[f.ID].ID != "" {
+				st.Handoff = all[f.ID].Line()
+			}
+		}
+	}
 	out := cmd.OutOrStdout()
 	if asJSON {
 		enc := json.NewEncoder(out)
@@ -788,6 +797,12 @@ func runNextByID(cmd *cobra.Command, dir, id string, asJSON bool) error {
 		return enc.Encode(st)
 	}
 	fmt.Fprintf(out, "%s [%s] — next: %s\n", domain.CanonicalID(id), st.State, st.Step)
+	if st.Hold != "" {
+		fmt.Fprintln(out, st.Hold)
+	}
+	if st.Handoff != "" {
+		fmt.Fprintln(out, st.Handoff)
+	}
 	switch {
 	case st.Command != "":
 		fmt.Fprintf(out, "run: %s\n", st.Command)
@@ -846,7 +861,7 @@ func candidateCount(repoDir string) int {
 // printed. The person reads no `cerne next`, so each line asks the agent to
 // pass it on (F-0723, F-0618).
 func printForThePerson(out io.Writer, q nextJSON) bool {
-	held := printOnHold(out, len(q.OnHold))
+	held := printOnHold(out, len(q.OnHold), q.OnHold)
 	if q.DreamPending > 0 {
 		fmt.Fprintf(out, "DREAM PROPOSALS (%d) — tell the person: they decide, never the agent, on the Dreaming screen of cerne ui (Knowledge › Notes) or with 'cerne dream accept|reject <n|pN>'; 'cerne dream pending' lists them\n\n", q.DreamPending)
 	}

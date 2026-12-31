@@ -716,8 +716,9 @@ describe('Kanban — marca do card aprovado já planejado (F-0674)', () => {
   })
 
   // B-0140: o W- que segura o card foi passado (HO- pendente) e ninguém o tomou.
-  // A marca vira um anel e a legenda diz que o card espera quem tome a passagem,
-  // distinta de um card que uma sessão está segurando.
+  // Desde a F-0811 quem diz isso é o relógio (Kanban.wait.test.tsx); sem
+  // pending_handoffs (servidor antigo) a bolinha fica cheia e a legenda diz que
+  // o card espera quem tome a passagem.
   const handed: ActiveWorkItem = {
     id: 'W-1192',
     actor: 'agent:m-9994a981',
@@ -731,11 +732,9 @@ describe('Kanban — marca do card aprovado já planejado (F-0674)', () => {
     })
 
   // B-0140
-  it('card com passagem pendente mostra um anel e diz que espera quem a tome (pt-BR)', async () => {
+  it('card com passagem pendente diz que espera quem a tome (pt-BR)', async () => {
     withApproved('pt-BR', { 'F-0001': [handed], 'F-0002': [work] })
     const dot = await dotOf('F-0001')
-    expect(dot).toHaveClass('planned-dot-waiting')
-    expect(await dotOf('F-0002')).not.toHaveClass('planned-dot-waiting')
     const tip = cardOf('F-0001')?.querySelector('.planned-tip') as HTMLElement
     for (const want of ['Aguardando agente', 'passagem HO-0034 de agent:m-9994a981 há 17 horas, ninguém pegou ainda']) {
       expect(tip).toHaveTextContent(want)
@@ -758,10 +757,9 @@ describe('Kanban — marca do card aprovado já planejado (F-0674)', () => {
   })
 
   // B-0140
-  it('com uma sessão ainda no card, a bolinha fica cheia e a passagem aparece só no W- passado', async () => {
+  it('com uma sessão ainda no card, a passagem aparece só no W- passado', async () => {
     withApproved('pt-BR', { 'F-0001': [handed, work] })
-    const dot = await dotOf('F-0001')
-    expect(dot).not.toHaveClass('planned-dot-waiting')
+    await dotOf('F-0001')
     const tip = cardOf('F-0001')?.querySelector('.planned-tip') as HTMLElement
     expect(tip).toHaveTextContent('Planejado por agente')
     expect(tip).toHaveTextContent('W-1204')

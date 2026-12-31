@@ -69,11 +69,11 @@ func TestHoldStateAndRoute(t *testing.T) {
 		t.Fatalf("another origin: status %d", rec.Code)
 	}
 	f, _ := store.LoadFeature(repoDir, "F-0001")
-	f.State = domain.StateApproved
+	f.State = domain.StateImplemented
 	if err := store.SaveFeature(repoDir, f); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := gitback.CommitAndPush(repoDir, "approved"); err != nil {
+	if _, err := gitback.CommitAndPush(repoDir, "implemented"); err != nil {
 		t.Fatalf("CommitAndPush: %v", err)
 	}
 	put("F-0001", `{"on":true}`, http.StatusConflict)

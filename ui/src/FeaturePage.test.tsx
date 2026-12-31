@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import '@testing-library/jest-dom/vitest'
 import FeaturePage from './FeaturePage'
+import { DATE_LOCALE_KEY } from './datetime'
 import { I18nProvider } from './i18n'
 import type { ActiveWorkItem, AgentSession, Feature, FeatureDetail, FeatureState, LLMMode, Pending } from './api'
 import {
@@ -110,6 +111,15 @@ beforeEach(() => {
 
 // F-0221: link "voltar" contextual — candidate vive no Backlog, demais
 // estados vivem no Kanban.
+// The card page also has the hold reason box (F-0811): the document editor is
+// read by its own class.
+const docBox = () => document.querySelector('.doc-textarea') as HTMLTextAreaElement
+const findDocBox = () =>
+  waitFor(() => {
+    expect(docBox()).not.toBeNull()
+    return docBox()
+  })
+
 describe('FeaturePage back link (F-0221)', () => {
   it.each<[FeatureState, string, string]>([
     ['candidate', '#/backlog', '← Brainstorming'],
@@ -879,7 +889,7 @@ describe('FeaturePage plan tab of a card that needs no plan', () => {
     payload = page('F-0221', 'approved', true, false)
     live.version = 1
     rerender(<FeaturePage id="F-0221" />)
-    await screen.findByRole('textbox')
+    await findDocBox()
     expect(await planTab()).not.toHaveAttribute('aria-disabled')
     expect(await planTab()).toHaveClass('active')
   })
@@ -1542,12 +1552,12 @@ describe('FeaturePage gate safety (F-0498)', () => {
     payload = withDocs('approved', { spec: true })
     const { rerender } = render(<FeaturePage id="F-0221" />)
     fireEvent.click(await screen.findByRole('button', { name: 'Editar' }))
-    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'meu rascunho' } })
+    fireEvent.change(docBox(), { target: { value: 'meu rascunho' } })
     payload = { ...withDocs('approved', { spec: true }), docs: { spec: 'Versão nova do agente.', plan: '', result: '' } }
     live.version = 1
     rerender(<FeaturePage id="F-0221" />)
     expect(await screen.findByText(/o documento mudou enquanto você editava/i)).toBeInTheDocument()
-    expect(screen.getByRole('textbox')).toHaveValue('meu rascunho')
+    expect(docBox()).toHaveValue('meu rascunho')
     fireEvent.click(screen.getByRole('button', { name: /descartar o rascunho/i }))
     expect(await screen.findByText('Versão nova do agente.')).toBeInTheDocument()
   })
@@ -1557,11 +1567,11 @@ describe('FeaturePage gate safety (F-0498)', () => {
     payload = withDocs('approved', { spec: true, plan: true })
     render(<FeaturePage id="F-0221" />)
     fireEvent.click(await screen.findByRole('button', { name: 'Editar' }))
-    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'rascunho da spec' } })
+    fireEvent.change(docBox(), { target: { value: 'rascunho da spec' } })
     fireEvent.click(screen.getByRole('button', { name: 'Plano' }))
     expect(await screen.findByText('Corpo do plano.')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Spec' }))
-    expect(screen.getByRole('textbox')).toHaveValue('rascunho da spec')
+    expect(docBox()).toHaveValue('rascunho da spec')
   })
 
   // F-0498 crit. 1, 3: the confirm button itself says it is working; a refused
@@ -1585,14 +1595,14 @@ describe('FeaturePage gate safety (F-0498)', () => {
     payload = withDocs('in_development', { spec: true, plan: true })
     const { rerender } = render(<FeaturePage id="F-0221" />)
     fireEvent.click(await screen.findByRole('button', { name: 'Editar' }))
-    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'rascunho do plano' } })
+    fireEvent.change(docBox(), { target: { value: 'rascunho do plano' } })
     payload = { ...withDocs('implemented', { spec: true, plan: true, result: true }), docs: { spec: 'Corpo da spec.', plan: 'Corpo do plano.', result: 'Corpo do result.' } }
     live.version = 1
     rerender(<FeaturePage id="F-0221" />)
     await waitFor(() => expect(screen.getByRole('button', { name: 'Aceitar' })).toBeInTheDocument())
-    expect(screen.getByRole('textbox')).toHaveValue('rascunho do plano')
+    expect(docBox()).toHaveValue('rascunho do plano')
     rerender(<FeaturePage id="F-0222" />)
-    await waitFor(() => expect(screen.queryByRole('textbox')).toBeNull())
+    await waitFor(() => expect(docBox()).toBeNull())
   })
 
   // F-0498 crit. 7
@@ -1984,7 +1994,7 @@ describe('FeaturePage ajuste da entrega (F-0612)', () => {
   const startEdit = async () => {
     render(<FeaturePage id="F-0221" />)
     fireEvent.click(await screen.findByRole('button', { name: 'Editar' }))
-    fireEvent.change(await screen.findByRole('textbox'), { target: { value: 'Spec nova.' } })
+    fireEvent.change(await findDocBox(), { target: { value: 'Spec nova.' } })
     return screen.getByRole('button', { name: 'Salvar' })
   }
 
@@ -2286,24 +2296,58 @@ describe('FeaturePage: marca do card aprovado já planejado (F-0674)', () => {
     expect(document.querySelector('.badge-planned')).toBeNull()
   })
 
-  // B-0140
-  it('com a passagem pendente, o rótulo diz que espera quem a tome e a passagem é um link', async () => {
+  // B-0140; F-0811 crit. 9: o relógio toma o lugar do rótulo "Aguardando agente".
+  it('com a passagem pendente, o relógio fica no lugar do rótulo e a passagem é um link', async () => {
     const at = new Date(Date.now() - 17 * 3600_000).toISOString()
-    open('pt-BR', 'approved', [
-      { id: 'W-1192', actor: 'agent:m-9994a981', handoff: { id: 'HO-0034', at, next: 'implementar F-0659' } },
-    ])
-    const mark = await waitFor(() => {
-      const el = document.querySelector('.feature-meta .badge-planned')
-      expect(el).toBeInTheDocument()
-      return el as HTMLElement
-    })
-    expect(mark).toHaveTextContent('Aguardando agente')
-    expect(mark.firstElementChild).toHaveClass('planned-glyph-waiting')
-    const link = screen.getByRole('link', { name: 'HO-0034' })
+    payload = {
+      ...detail('approved'),
+      active_work: [{ id: 'W-1192', actor: 'agent:m-9994a981', handoff: { id: 'HO-0034', at, next: 'implementar F-0659' } }],
+      pending_handoff: { id: 'HO-0034', at, next: 'implementar F-0659' },
+    }
+    render(<FeaturePage id="F-0221" />)
+    const link = await screen.findByRole('link', { name: 'HO-0034' })
     expect(link).toHaveAttribute('href', '#/handoffs/HO-0034')
-    const meta = document.querySelector('.feature-meta') as HTMLElement
-    expect(meta).toHaveTextContent('passagem HO-0034 de agent:m-9994a981 há 17 horas, ninguém pegou ainda')
-    expect(meta).toHaveTextContent('Próximo passo: implementar F-0659')
+    const note = document.querySelector('.feature-wait') as HTMLElement
+    expect(note.querySelector('svg')).toBeInTheDocument()
+    expect(note).toHaveTextContent('passagem HO-0034 de agent:m-9994a981 há 17 horas, ninguém pegou ainda')
+    expect(note).toHaveTextContent('Próximo passo: implementar F-0659')
+    expect(document.querySelector('.badge-planned')).toBeNull()
+    expect(screen.queryByText('Aguardando agente')).toBeNull()
+  })
+})
+
+// F-0811 crit. 9, 10: a página escreve a espera sem clique.
+describe('FeaturePage: a espera por extenso (F-0811)', () => {
+  const at = new Date(Date.now() - 3 * 3600_000).toISOString()
+
+  it.each([
+    ['pt-BR', ['Em espera: esperar o piloto', 'data alvo 1 de jan. de 2000 · a data passou', 'posta por henrique · há 3 horas']],
+    ['en', ['On hold: esperar o piloto', 'target date Jan 1, 2000 · the date has passed', 'set by henrique · 3 hours ago']],
+  ] as const)('escreve a marca (%s), sem o selo repetido', async (lang, wants) => {
+    localStorage.setItem('cerne-lang', lang)
+    localStorage.setItem(DATE_LOCALE_KEY, lang === 'en' ? 'en-US' : lang)
+    payload = {
+      ...detail('in_development'),
+      hold_mark: { reason: 'esperar o piloto', until: '2000-01-01', by: 'henrique', for: 'person', at },
+      pending_handoff: { id: 'HO-0061', at, next: 'medir' },
+    }
+    render(
+      <I18nProvider>
+        <FeaturePage id="F-0221" />
+      </I18nProvider>,
+    )
+    await screen.findByRole('link', { name: 'HO-0061' })
+    const note = document.querySelector('.feature-wait') as HTMLElement
+    for (const want of wants) expect(note).toHaveTextContent(want)
+    expect(note.querySelector('svg')).toBeInTheDocument()
+    expect(document.querySelector('.feature-meta .badge[title]')).toBeNull()
+  })
+
+  it('não escreve nada no card que não espera', async () => {
+    payload = detail('approved')
+    render(<FeaturePage id="F-0221" />)
+    await screen.findByRole('heading', { level: 1 })
+    expect(document.querySelector('.feature-wait')).toBeNull()
   })
 })
 
@@ -2562,7 +2606,8 @@ describe('FeaturePage hold button (F-0810)', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Liberar F-0221' }))
     expect(await screen.findByText('F-0221 liberado e aprovado pela revisão da spec.')).toBeInTheDocument()
     expect(putHold).toHaveBeenCalledWith('F-0221', false)
-    await waitFor(() => expect(screen.queryByRole('button', { name: /Liberar|em espera/ })).toBeNull())
+    // F-0811: approved keeps the control; what is gone is the release.
+    await waitFor(() => expect(screen.queryByRole('button', { name: /Liberar/ })).toBeNull())
   })
 
   it('segura o candidato liberado e mostra a recusa', async () => {
@@ -2576,10 +2621,148 @@ describe('FeaturePage hold button (F-0810)', () => {
     expect(putHold).toHaveBeenCalledWith('F-0221', true)
   })
 
-  it('não oferece o botão fora de candidato', async () => {
-    payload = detail('approved')
+  // F-0811 crit. 9: fora de candidato o controle vale em approved e
+  // in_development; num card entregue, não.
+  it('não oferece o controle num card entregue', async () => {
+    payload = detail('done')
     render(<FeaturePage id="F-0221" />)
     await screen.findByRole('heading', { level: 1 })
     expect(screen.queryByRole('button', { name: /Liberar|em espera/ })).toBeNull()
+    expect(screen.queryByLabelText('Motivo da espera')).toBeNull()
+  })
+})
+
+// F-0811 crit. 4, 9: o motivo e a data, escritos na página.
+describe('FeaturePage: motivo e data da espera (F-0811)', () => {
+  const stored = { reason: 'esperar o piloto', until: '2000-01-01', by: 'henrique', for: 'person' as const, at: '2026-12-01T00:00:00Z' }
+  const reason = () => screen.getByLabelText('Motivo da espera') as HTMLTextAreaElement
+  const until = () => screen.getByLabelText('Data alvo (opcional)') as HTMLInputElement
+  const open = async (p: FeatureDetail) => {
+    vi.mocked(putHold).mockClear()
+    payload = p
+    render(<FeaturePage id="F-0221" />)
+    await screen.findByRole('heading', { name: 'Ações' })
+  }
+
+  it.each(['candidate', 'approved', 'in_development'] as const)('marca com motivo e data em %s', async (state) => {
+    await open(detail(state))
+    expect(reason()).toHaveAttribute('maxlength', '500')
+    expect(until()).toHaveAttribute('type', 'date')
+    fireEvent.change(reason(), { target: { value: 'versão nova' } })
+    fireEvent.change(until(), { target: { value: '2027-02-09' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Pôr em espera F-0221' }))
+    expect(putHold).toHaveBeenCalledWith('F-0221', true, { reason: 'versão nova', until: '2027-02-09' })
+  })
+
+  it('oferece o controle à task', async () => {
+    const p = detail('in_development')
+    p.feature = { ...p.feature, id: 'T-0001' }
+    vi.mocked(putHold).mockClear()
+    payload = p
+    render(<FeaturePage id="T-0001" />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Pôr em espera T-0001' }))
+    expect(putHold).toHaveBeenCalledWith('T-0001', true)
+  })
+
+  it('corrigir só o motivo de uma espera vencida manda só o motivo', async () => {
+    await open({ ...detail('approved'), hold_mark: stored })
+    expect(reason()).toHaveValue('esperar o piloto')
+    expect(until()).toHaveValue('2000-01-01')
+    fireEvent.change(reason(), { target: { value: 'esperar mais um pouco' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar espera F-0221' }))
+    expect(putHold).toHaveBeenCalledWith('F-0221', true, { reason: 'esperar mais um pouco' })
+  })
+
+  it('apagar a data manda a data vazia', async () => {
+    await open({ ...detail('approved'), hold_mark: stored })
+    fireEvent.change(until(), { target: { value: '' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar espera F-0221' }))
+    expect(putHold).toHaveBeenCalledWith('F-0221', true, { until: '' })
+  })
+
+  it('uma data incompleta não apaga a guardada', async () => {
+    await open({ ...detail('approved'), hold_mark: stored })
+    // O jsdom não calcula badInput: o navegador o liga com a data pela metade.
+    fireEvent.change(until(), { target: { value: '' } })
+    Object.defineProperty(until(), 'validity', { value: { badInput: true } })
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar espera F-0221' }))
+    expect(putHold).not.toHaveBeenCalled()
+    expect(screen.getByRole('alert')).toHaveTextContent('data incompleta')
+  })
+
+  it('uma data nova já passada é recusada no idioma da tela, e o texto digitado fica', async () => {
+    await open(detail('approved'))
+    fireEvent.change(reason(), { target: { value: 'meu texto' } })
+    fireEvent.change(until(), { target: { value: '2000-01-01' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Pôr em espera F-0221' }))
+    expect(putHold).not.toHaveBeenCalled()
+    expect(screen.getByRole('alert')).toHaveTextContent('A data já passou: escolha hoje ou um dia depois.')
+    expect(reason()).toHaveValue('meu texto')
+  })
+
+  it('mostra a recusa junto do controle e o texto digitado fica', async () => {
+    await open(detail('approved'))
+    vi.mocked(putHold).mockRejectedValueOnce(new Error('hold refused: no'))
+    fireEvent.change(reason(), { target: { value: 'meu texto' } })
+    fireEvent.change(until(), { target: { value: '2999-01-01' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Pôr em espera F-0221' }))
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent('hold refused: no')
+    expect(reason().closest('section')).toContainElement(alert)
+    expect(reason()).toHaveValue('meu texto')
+    expect(until()).toHaveValue('2999-01-01')
+  })
+
+  it('um campo já salvo segue a troca feita por outro, e só a data editada é mandada', async () => {
+    payload = detail('approved')
+    vi.mocked(putHold).mockClear()
+    const { rerender } = render(<FeaturePage id="F-0221" />)
+    await screen.findByRole('heading', { name: 'Ações' })
+    const arrives = async (text: string) => {
+      payload = { ...detail('approved'), hold_mark: { ...stored, reason: text, until: undefined } }
+      live.version += 1
+      rerender(<FeaturePage id="F-0221" />)
+      await screen.findByText(`Em espera: ${text}`)
+    }
+    fireEvent.change(reason(), { target: { value: 'motivo A ' } })
+    await arrives('motivo A') // o que esta página salvou
+    await arrives('motivo B') // outro trocou
+    expect(reason()).toHaveValue('motivo B')
+    fireEvent.change(until(), { target: { value: '2999-01-01' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar espera F-0221' }))
+    expect(putHold).toHaveBeenCalledWith('F-0221', true, { until: '2999-01-01' })
+  })
+
+  it('a troca feita por outro não apaga o que está sendo digitado', async () => {
+    payload = { ...detail('approved'), hold_mark: stored }
+    const { rerender } = render(<FeaturePage id="F-0221" />)
+    await screen.findByRole('heading', { name: 'Ações' })
+    fireEvent.change(reason(), { target: { value: 'digitando' } })
+    payload = { ...detail('approved'), hold_mark: { ...stored, reason: 'motivo B' } }
+    live.version = 1
+    rerender(<FeaturePage id="F-0221" />)
+    await screen.findByText('Em espera: motivo B')
+    expect(reason()).toHaveValue('digitando')
+  })
+
+  it('liberar tira o aviso da data', async () => {
+    await open({ ...detail('approved'), hold_mark: stored })
+    fireEvent.change(until(), { target: { value: '2000-01-02' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Salvar espera F-0221' }))
+    expect(screen.getByRole('alert')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Liberar F-0221' }))
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('libera o card marcado e esvazia os campos', async () => {
+    await open({ ...detail('approved'), hold_mark: stored })
+    vi.mocked(putHold).mockImplementationOnce(async () => {
+      payload = detail('approved')
+      return { approved: false }
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Liberar F-0221' }))
+    expect(putHold).toHaveBeenCalledWith('F-0221', false)
+    await waitFor(() => expect(reason()).toHaveValue(''))
+    expect(until()).toHaveValue('')
   })
 })

@@ -19,7 +19,7 @@ func TestReviewApprovalLosesToAnotherMachine(t *testing.T) {
 		// The control: with nothing in between, the round approves.
 		"nothing": func(promoting, string) error { return nil },
 		"hold": func(p promoting, id string) error {
-			_, err := SetFeatureHold(p.repo, p.dir, id, true, "")
+			_, err := SetFeatureHold(p.repo, p.dir, id, HoldAsk{On: true})
 			return err
 		},
 		"request for changes": func(p promoting, id string) error {
@@ -33,7 +33,7 @@ func TestReviewApprovalLosesToAnotherMachine(t *testing.T) {
 			a := newPromoting(t, own, base)
 			var id string
 			a.on(t, func() {
-				f, err := CreateLike(a.repo, a.dir, "F", "Save the file", "", "", "", []string{"code"}, []string{"store"}, nil, raceSpec, false, "", "", "please", false, nil)
+				f, err := CreateLike(a.repo, a.dir, "F", "Save the file", "", "", "", []string{"code"}, []string{"store"}, nil, raceSpec, false, "", "", "please", HoldAsk{}, nil)
 				if err != nil {
 					t.Fatal(err)
 				}

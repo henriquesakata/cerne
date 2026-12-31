@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { fetchState, type Feature, type HoldState } from './api'
-import { HoldBadge, useHold } from './Hold'
+import { useEffect, useRef, useState } from 'react'
+import { fetchState, type CardHandoff, type Feature, type HoldMark, type HoldState } from './api'
+import { HoldBadge, HoldControl, useHold } from './Hold'
+import PlannedMark from './PlannedMark'
 import Tag from './Tag'
 import MirrorBadge from './MirrorBadge'
 import BacklogChat, { ChatToolbar, HistoryMenu } from './BacklogChat'
@@ -64,6 +65,9 @@ export default function Backlog() {
   // antigo não manda o campo — ausência é "sem pendência", nunca erro.
   const [openClarifications, setOpenClarifications] = useState<Record<string, number>>({})
   const [onHold, setOnHold] = useState<Record<string, HoldState>>({}) // F-0810
+  // F-0811
+  const [holdMarks, setHoldMarks] = useState<Record<string, HoldMark>>({})
+  const [handoffs, setHandoffs] = useState<Record<string, CardHandoff>>({})
   const [error, setError] = useState<string | null>(null)
   const [refreshKey, setRefreshKey] = useState(0)
   const version = useLiveVersion()
@@ -119,6 +123,8 @@ export default function Backlog() {
         setFeatures(s.features.filter((f) => f.state === 'candidate'))
         setOpenClarifications(s.open_clarifications ?? {})
         setOnHold(s.on_hold ?? {})
+        setHoldMarks(s.hold_marks ?? {})
+        setHandoffs(s.pending_handoffs ?? {})
         setError(null)
       })
       .catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)))
@@ -226,7 +232,9 @@ export default function Backlog() {
                   feature={f}
                   pending={openClarifications[f.id] ?? 0}
                   hold={onHold[f.id]}
-                  holdButton={holding.button(f.id, onHold[f.id], 'backlog-card-refine')}
+                  mark={holdMarks[f.id]}
+                  handoff={handoffs[f.id]}
+                  holding={holding}
                   onRefine={() => chats.refineFeature(f.id)}
                 />
               ))}
@@ -246,16 +254,30 @@ function BacklogCard({
   feature,
   pending,
   hold,
-  holdButton,
+  mark,
+  handoff,
+  holding,
   onRefine,
 }: {
+  mark: HoldMark | undefined
+  handoff: CardHandoff | undefined
   feature: Feature
   pending: number
   hold: HoldState | undefined
-  holdButton: ReactNode
+  holding: ReturnType<typeof useHold>
   onRefine: () => void
 }) {
   const { t } = useT()
+  // F-0814: the fields take the hold button's place; closing gives the focus
+  // back to it, which the reload turns into "Liberar" after a save.
+  const [asking, setAsking] = useState(false)
+  const holdButton = useRef<HTMLButtonElement>(null)
+  const refocus = useRef(false)
+  useEffect(() => {
+    if (asking || !refocus.current) return
+    refocus.current = false
+    holdButton.current?.focus()
+  }, [asking])
   const hasTags =
     (feature.facets?.length ?? 0) > 0 || (feature.components?.length ?? 0) > 0
   return (
@@ -263,7 +285,9 @@ function BacklogCard({
       <a className="card card-candidate" href={`#/f/${feature.id}`}>
         <span className="card-meta">
           <span className="card-id">{feature.id}</span>
-          <HoldBadge state={hold} />
+          {/* F-0811: the clock takes the place of the marked badge. */}
+          <HoldBadge state={mark ? undefined : hold} />
+          {(mark || handoff) && <PlannedMark works={[]} mark={mark} handoff={handoff} />}
           {pending > 0 && (
             <span className="badge badge-clarify" title={t.kanban.pendingClarifyTitle(pending)}>
               {t.kanban.pendingClarify(pending)}
@@ -290,8 +314,20 @@ function BacklogCard({
         <button type="button" className="backlog-card-refine" onClick={onRefine}>
           {t.backlog.refineInChat}
         </button>
-        {holdButton}
+        {!asking && holding.button(feature.id, hold, holdButton, () => setAsking(true), 'backlog-card-refine')}
       </div>
+      {asking && (
+        <HoldControl
+          id={feature.id}
+          waiting={hold}
+          mark={mark}
+          holding={holding}
+          close={(back) => {
+            refocus.current = back
+            setAsking(false)
+          }}
+        />
+      )}
     </div>
   )
 }

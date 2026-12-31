@@ -255,9 +255,7 @@ func runTransition(cmd *cobra.Command, dir string, action domain.Action, id, by,
 	}
 	// Starting a child pulls its ready ancestor epics into development too:
 	// report them so the author sees the board moved without a second command.
-	for _, epic := range out.Propagated {
-		fmt.Fprintf(cmd.OutOrStdout(), "  ↳ epic %s started along with it (a child entered development)\n", epic)
-	}
+	printPropagated(cmd, ctx, out.Propagated)
 	if action == domain.ActionApprove {
 		printApproveNextStep(cmd.OutOrStdout(), ctx, id, out)
 	}
@@ -320,10 +318,20 @@ func printApproveNextStep(w io.Writer, ctx projCtx, id string, out app.Transitio
 	}
 }
 
+// printPropagated names the epics a start pulled along, and why a marked one
+// waited.
+func printPropagated(cmd *cobra.Command, ctx projCtx, epics []string) {
+	for _, epic := range epics {
+		fmt.Fprintf(cmd.OutOrStdout(), "  ↳ epic %s started along with it (a child entered development)\n", epic)
+		warnMarked(cmd.ErrOrStderr(), ctx, epic)
+	}
+}
+
 // printStartNextStep is the moment-of-action guidance of a start, on stdout for
 // every harness (F-0426). It never sends the work to the plan: the progress goes
 // in the result (F-0803).
 func printStartNextStep(cmd *cobra.Command, ctx projCtx, id string) {
+	warnMarked(cmd.ErrOrStderr(), ctx, id)
 	printTaskAdvice(cmd.OutOrStdout(), ctx, id) // a task has no approve check (T-0007)
 	w := cmd.OutOrStdout()
 	fmt.Fprintln(w, "Next step:")

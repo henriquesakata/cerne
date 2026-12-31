@@ -57,6 +57,10 @@ type Step struct {
 	// VoteRun is set on the three situations of the second vote (F-0802): the
 	// commands a person is asked to run where an agent cannot act.
 	VoteRun string `json:"-"`
+	// Hold is the line of the card's wait mark, which next <id> fills (F-0811).
+	Hold string `json:"hold,omitempty"`
+	// Handoff is the line of the handoff the card waits for, filled the same way.
+	Handoff string `json:"handoff,omitempty"`
 }
 
 // inline is the step with its command, on one line.

@@ -1229,7 +1229,16 @@ func pathNotesBlock(cacheDir, repoDir, projDir, sess, rel, suffix string) (strin
 			fresh = append(fresh, n)
 		}
 	}
-	fresh = uncovered(cacheDir, repoDir, projDir, fresh, func(n app.PathNote) string { return n.ID })
+	if len(fresh) == 0 {
+		return "", nil
+	}
+	// The rejected ones leave the whole list, so the count of the rest has
+	// none of them (F-0815).
+	id := func(n app.PathNote) string { return n.ID }
+	rejected := rejectedNotes(cacheDir, repoDir, sess, itemsOf(notes, id))
+	out := func(n app.PathNote) bool { return rejected[n.ID] != nil }
+	notes, fresh = slices.DeleteFunc(notes, out), slices.DeleteFunc(fresh, out)
+	fresh = uncovered(cacheDir, repoDir, projDir, fresh, id)
 	if len(fresh) == 0 {
 		return "", nil
 	}

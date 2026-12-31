@@ -185,7 +185,7 @@ func runStatus(cmd *cobra.Command, dir string, all, active, asJSON, open bool) e
 		}
 		fmt.Fprintln(out)
 	}
-	printOnHold(out, held)
+	printOnHold(out, held, nil)
 	const listDone = "cerne feature list --state done"
 	allDone := !full && done > 0 && pending == 0
 	var hidden []string // what --active leaves out
@@ -238,7 +238,7 @@ func statusRows(groups []statusGroup, features []store.Feature, gate string) (sh
 		for _, f := range features {
 			switch {
 			case f.State != g.state:
-			case app.HoldState(gate, f) != "":
+			case app.QueueHold(gate, f) != "":
 				held++
 			default:
 				fs = append(fs, f)
@@ -293,7 +293,7 @@ func openStatus(features []store.Feature, historicals int, active bool, gauntlet
 		case f.State == domain.StateImplemented && active:
 			a.Counts.Implemented++
 		default:
-			a.Features = append(a.Features, onHoldMark{f, app.HoldState(gate, f)})
+			a.Features = append(a.Features, onHoldMark{f, app.QueueHold(gate, f)})
 		}
 	}
 	rows, finished := epicRows(features)
