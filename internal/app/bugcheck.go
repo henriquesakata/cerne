@@ -114,9 +114,10 @@ type BugCheckResult struct {
 }
 
 func (c BugCheck) validate(projDir string) error {
+	if err := bugCheckOff(projDir); err != nil {
+		return err
+	}
 	switch {
-	case !BugCheckOn(projDir):
-		return fmt.Errorf("%w: gates.bug_check is off, so a person approves this bug", ErrBugCheck)
 	case c.Verdict != VerdictConfirmed && c.Verdict != verdictNotABug && c.Verdict != VerdictUnsure:
 		return fmt.Errorf("%w: --verdict takes one of confirmed, not-a-bug, unsure; got %q", ErrBugCheck, c.Verdict)
 	case c.HandledBy != "" && c.Verdict != verdictNotABug:
@@ -127,6 +128,14 @@ func (c BugCheck) validate(projDir string) error {
 		return fmt.Errorf("%w: a confirmed verdict needs --source, where the expected behavior is written", ErrBugCheck)
 	}
 	return nil
+}
+
+// bugCheckOff refuses a check where gates.bug_check is off.
+func bugCheckOff(projDir string) error {
+	if BugCheckOn(projDir) {
+		return nil
+	}
+	return fmt.Errorf("%w: gates.bug_check is off, so a person approves this bug", ErrBugCheck)
 }
 
 // VerifyBug records the check of bug id and, on a confirmed that may, approves
@@ -191,10 +200,7 @@ func approveByCheck(repoDir, projDir, id string, c BugCheck) (BugCheckResult, er
 func recordCheck(repoDir, projDir, id string, c BugCheck) (BugCheckResult, error) {
 	var res BugCheckResult
 	err := mutateAndSnapshotLatest(repoDir, projDir, func() (string, error) {
-		f, err := store.LoadFeature(repoDir, id)
-		if errors.Is(err, store.ErrNotFound) {
-			return "", fmt.Errorf("%w: %s not found in backend", ErrBugCheck, id)
-		}
+		f, err := cardToCheck(repoDir, id)
 		if err != nil {
 			return "", err
 		}
@@ -216,16 +222,33 @@ func recordCheck(repoDir, projDir, id string, c BugCheck) (BugCheckResult, error
 	return res, err
 }
 
+// cardToCheck loads the card a check is about.
+func cardToCheck(repoDir, id string) (store.Feature, error) {
+	f, err := store.LoadFeature(repoDir, id)
+	if errors.Is(err, store.ErrNotFound) {
+		err = fmt.Errorf("%w: %s not found in backend", ErrBugCheck, id)
+	}
+	return f, err
+}
+
+// checkable refuses a card no check is about.
+func checkable(projDir string, f store.Feature) error {
+	switch {
+	case !domain.IsBugID(f.ID):
+		return fmt.Errorf("%w: %s is not a bug", ErrBugCheck, f.ID)
+	case f.State != domain.StateCandidate:
+		return fmt.Errorf("%w: %s is %s, and only a candidate bug is checked", ErrBugCheck, f.ID, f.State)
+	case trackerOwns(projDir, f):
+		return fmt.Errorf("%w: %s is linked to %s and gates.approve is tracker, so moving the issue is its approval", ErrBugCheck, f.ID, f.Mirror.ID)
+	}
+	return nil
+}
+
 // gateBugCheck refuses a check of f that must write nothing and, for a
 // confirmed, says why it is only recorded.
 func gateBugCheck(repoDir, projDir string, f store.Feature, c BugCheck) (held string, err error) {
-	switch {
-	case !domain.IsBugID(f.ID):
-		return "", fmt.Errorf("%w: %s is not a bug", ErrBugCheck, f.ID)
-	case f.State != domain.StateCandidate:
-		return "", fmt.Errorf("%w: %s is %s, and only a candidate bug is checked", ErrBugCheck, f.ID, f.State)
-	case trackerOwns(projDir, f):
-		return "", fmt.Errorf("%w: %s is linked to %s and gates.approve is tracker, so moving the issue is its approval", ErrBugCheck, f.ID, f.Mirror.ID)
+	if err := checkable(projDir, f); err != nil {
+		return "", err
 	}
 	if err := checkNotRecorded(repoDir, f.ID, c.Report); err != nil {
 		return "", err

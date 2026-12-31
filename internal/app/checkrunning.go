@@ -79,3 +79,45 @@ func takesAnswer(state domain.FeatureState, kind string) bool {
 	}
 	return state != domain.StateDone && state != domain.StateRejected && state != domain.StateSuperseded
 }
+
+// StartBugCheck announces that a check of bug id started (F-0821). It refuses
+// as the answer would, and writes the event alone: the card is not touched.
+func StartBugCheck(repoDir, projDir, id string) error {
+	if err := bugCheckOff(projDir); err != nil {
+		return err
+	}
+	return announce(repoDir, projDir, id, eventBugCheckStarted, func() error {
+		f, err := cardToCheck(repoDir, id)
+		if err != nil {
+			return err
+		}
+		return checkable(projDir, f)
+	})
+}
+
+// StartSpecReview announces that a critic started to read the spec of id.
+func StartSpecReview(repoDir, projDir, id string) error {
+	return announce(repoDir, projDir, id, eventSpecReviewStarted, func() error {
+		_, _, err := reviewable(repoDir, id)
+		return err
+	})
+}
+
+// announce appends event on the tip of origin, unless allowed refuses there.
+func announce(repoDir, projDir, id, event string, allowed func() error) error {
+	return mutateAndSnapshotLatest(repoDir, projDir, func() (string, error) {
+		if err := allowed(); err != nil {
+			return "", err
+		}
+		return "cerne: " + event + " " + id, store.AppendEvent(repoDir, domain.NewEvent(id, event, map[string]string{}, EventActor()))
+	})
+}
+
+// AnswerCommand is the command that records what a check or a read of kind
+// answered on card id.
+func AnswerCommand(kind, id string) string {
+	if kind == KindBugCheck {
+		return verifyTemplate(id)
+	}
+	return "cerne spec review " + id + " --verdict approve|request-changes --file <findings.md>"
+}
