@@ -804,7 +804,7 @@ func runHookBindWork(cmd *cobra.Command, format string) {
 			notes = append(notes, bornHere(cmd, in, harness, cacheDir, repoDir, projDir)...)
 		} else {
 			dir, _ := runDir(ti.Command, in.CWD, cerneCardNewRe)
-			notes = append(notes, bornElsewhere(cacheDir, in, dir)...)
+			notes = append(notes, bornElsewhere(cacheDir, in, projDir, dir)...)
 		}
 	}
 	// Only a command that RUNS the verb binds: one quoted in an echo, a prompt

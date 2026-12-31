@@ -43,8 +43,9 @@ func bornHere(cmd *cobra.Command, in hookInput, harness, cacheDir, repoDir, proj
 
 // bornElsewhere keeps, for the end of the turn, the cards the call created in
 // the project at dir, and returns what to tell the session about them now
-// (B-0198). Any failure is silence (N-0021).
-func bornElsewhere(cacheDir string, in hookInput, dir string) []string {
+// (B-0198), when the reminder is on there and in the session's project at
+// sessionDir. Any failure is silence (N-0021).
+func bornElsewhere(cacheDir string, in hookInput, sessionDir, dir string) []string {
 	cfg, projDir, err := project.LoadConfig(dir)
 	if err != nil || copilotSessionName(in.SessionID) == "" {
 		return nil
@@ -65,6 +66,9 @@ func bornElsewhere(cacheDir string, in hookInput, dir string) []string {
 			}
 			_ = f.Close()
 		}
+	}
+	if !project.CardBirthReminder(sessionDir) {
+		return nil
 	}
 	return bornNotes(repoDir, projDir, ofProject(cfg.ProjectID, projDir), born)
 }

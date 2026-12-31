@@ -90,3 +90,13 @@ func TestCardBornElsewhereSameID(t *testing.T) {
 		t.Fatalf("second vote named %d times:\n%s", n, stop)
 	}
 }
+
+// B-0198: with the reminder off in the session's project, a card of another is
+// told at neither moment, as with it off in the card's.
+func TestCardBornElsewhereSessionSwitchOff(t *testing.T) {
+	projDir, _, otherDir, _, out := bugElsewhere(t)
+	setSetting(t, projDir, "hooks.card_birth_reminder", "false")
+	if note := runBindWork(t, "sess-off", projDir, "cd "+otherDir+` && cerne bug new "Save crashes"`, out); strings.TrimSpace(note) != "" {
+		t.Fatalf("want silence, got:\n%s", note)
+	}
+}
