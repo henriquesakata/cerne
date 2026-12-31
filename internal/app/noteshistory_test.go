@@ -188,7 +188,10 @@ func TestNotesHistory_CardAnswersByWeek(t *testing.T) {
 			got[w.Start] = *w.Answers
 		}
 	}
-	want := map[string]NotesAnswers{"2026-04-20": {Cards: 3, Helped: 2, Noise: 1}, "2026-05-04": {Cards: 1, Noise: 1}}
+	want := map[string]NotesAnswers{
+		"2026-04-20": {Cards: 3, Helped: 2, Noise: 1, HelpedNotes: 3, NoiseNotes: 1},
+		"2026-05-04": {Cards: 1, Noise: 1, NoiseNotes: 1},
+	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("answers = %+v, want %+v", got, want)
 	}
@@ -238,5 +241,91 @@ func TestNotesHistory_UnreadableSourceLeavesOnlyTheBlockOut(t *testing.T) {
 		if err != nil || rep.Cards == nil || rep.NotesHistory != nil {
 			t.Errorf("%s: err %v, history %+v", broken, err, rep.NotesHistory)
 		}
+	}
+}
+
+// noteAnswer is one card saying which of its notes helped and which were noise.
+func (k knowledgeBase) noteAnswer(card string, at time.Time, helped, noise string) {
+	k.t.Helper()
+	k.ok(store.AppendEvent(k.repo, dreamEv(at, card, "feature.note_feedback", map[string]string{"helped": helped, "noise": noise})))
+}
+
+// F-0817 crit. 2, 3: the week totals count each note once a card, from the
+// card's newest answer, and leave the linked base's out.
+func TestNotesHistory_NoteTotalsByWeek(t *testing.T) {
+	k := newKnowledgeBase(t)
+	k.note("N-0001", dashAt(3, 2, 12), domain.NoteActive, false)
+	k.noteAnswer("F-0001", dashAt(4, 21, 9), "N-0001,N-0002,N-0003", "") // replaced
+	k.noteAnswer("F-0001", dashAt(4, 21, 10), "N-0001,N-0001,hub:N-0009", "N-0002,N-0002")
+	k.noteAnswer("F-0002", dashAt(4, 22, 9), "N-0001", "hub:N-0009")
+	k.noteAnswer("F-0003", dashAt(4, 22, 10), "", "")
+	k.noteAnswer("F-0004", dashAt(4, 22, 11), "hub:N-0009", "") // not in the series
+	var got []NotesAnswers
+	for _, w := range k.report(28).NotesHistory.Weeks {
+		if w.Answers != nil {
+			got = append(got, *w.Answers)
+		}
+	}
+	want := []NotesAnswers{{Cards: 3, Helped: 2, Noise: 1, HelpedNotes: 2, NoiseNotes: 1}}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("answers = %+v, want %+v", got, want)
+	}
+}
+
+// rankText is one line per ranked note: id, title, cards helped, cards noise.
+func rankText(list []NoteRank) []string {
+	var out []string
+	for _, r := range list {
+		out = append(out, fmt.Sprintf("%s %s %d %d", r.ID, r.Title, r.Helped, r.Noise))
+	}
+	return out
+}
+
+// F-0817 crit. 4, 5, 6: the notes to look at are those of the report's period,
+// not of the weeks drawn: active, on two cards or more, noise only when it was
+// noise more than help; both sides count; ties by the other count, then id.
+func TestNotesHistory_NotesToLookAt(t *testing.T) {
+	k := newKnowledgeBase(t)
+	for _, i := range []int{1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 12} {
+		k.note(fmt.Sprintf("N-%04d", i), dashAt(3, 2, 12), domain.NoteActive, false)
+	}
+	k.note("N-0010", dashAt(3, 2, 12), domain.NoteSuperseded, false)
+	// inside the chart, before the 28 days of the period
+	k.noteAnswer("F-0009", dashAt(4, 1, 9), "N-0009", "N-0009")
+	k.noteAnswer("F-0008", dashAt(4, 1, 9), "N-0009", "N-0009")
+	k.noteAnswer("F-0001", dashAt(4, 9, 0), "N-0001,N-0002,N-0003,N-0004,N-0010", "N-0005,N-0006,N-0007,N-0010,hub:N-0001")
+	k.noteAnswer("F-0002", dashAt(5, 5, 9), "N-0001,N-0002,N-0003,N-0004,N-0005,N-0008,N-0010", "N-0001,N-0005,N-0005,N-0006,N-0007,N-0010")
+	k.noteAnswer("F-0003", dashAt(5, 6, 23), "N-0002,N-0004", "N-0007") // today counts
+	// noise on two cards, but helped as much or more: N-0011 (3, 2), N-0012 (2, 2)
+	k.noteAnswer("F-0004", dashAt(5, 5, 9), "N-0011,N-0012", "N-0011,N-0012")
+	k.noteAnswer("F-0005", dashAt(5, 5, 9), "N-0011,N-0012", "N-0011,N-0012")
+	k.noteAnswer("F-0006", dashAt(5, 5, 9), "N-0011", "")
+	h := k.report(28).NotesHistory
+	// N-0005 helped on one card alone; N-0002 and N-0004 tie, so the id orders
+	// them; N-0012 is the sixth.
+	wantHelped := []string{"N-0002 Note N-0002 3 0", "N-0004 Note N-0004 3 0", "N-0011 Note N-0011 3 2", "N-0003 Note N-0003 2 0", "N-0001 Note N-0001 2 1"}
+	if got := rankText(h.TopHelped); !slices.Equal(got, wantHelped) {
+		t.Errorf("helped = %q, want %q", got, wantHelped)
+	}
+	wantNoise := []string{"N-0007 Note N-0007 0 3", "N-0006 Note N-0006 0 2", "N-0005 Note N-0005 1 2"}
+	if got := rankText(h.TopNoise); !slices.Equal(got, wantNoise) {
+		t.Errorf("noise = %q, want %q", got, wantNoise)
+	}
+}
+
+// F-0817 crit. 5, 6: five at most; with none that meets the rule, none.
+func TestNotesHistory_NotesToLookAtStopAtFive(t *testing.T) {
+	k := newKnowledgeBase(t)
+	var ids []string
+	for i := 1; i <= 7; i++ {
+		id := fmt.Sprintf("N-%04d", i)
+		ids = append(ids, id)
+		k.note(id, dashAt(3, 2, 12), domain.NoteActive, false)
+	}
+	k.noteAnswer("F-0001", dashAt(5, 5, 9), strings.Join(ids, ","), "")
+	k.noteAnswer("F-0002", dashAt(5, 5, 10), strings.Join(ids, ","), "")
+	h := k.report(28).NotesHistory
+	if len(h.TopHelped) != 5 || h.TopHelped[4].ID != "N-0005" || h.TopNoise == nil || len(h.TopNoise) != 0 {
+		t.Errorf("helped = %q, noise = %#v", rankText(h.TopHelped), h.TopNoise)
 	}
 }

@@ -3644,9 +3644,12 @@ export type NotesWeek = {
   out: number
   chars: number | null
   marks: NotesMark[]
-  answers: { cards: number; helped: number; noise: number } | null
+  // helped_notes and noise_notes are absent on a server before F-0817
+  answers: { cards: number; helped: number; noise: number; helped_notes?: number; noise_notes?: number } | null
 }
-export type NotesHistory = { weeks: NotesWeek[]; answers_since: string }
+export type NoteRank = { id: string; title: string; helped: number; noise: number }
+// the two lists are absent on a server before F-0817
+export type NotesHistory = { weeks: NotesWeek[]; answers_since: string; top_helped?: NoteRank[]; top_noise?: NoteRank[] }
 export type DashboardReport = {
   days: number
   since: string

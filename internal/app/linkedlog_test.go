@@ -42,7 +42,7 @@ func TestLinkedAnswersStayOutOfTheWeeks(t *testing.T) {
 		answer("F-0002", "plat:N-0001", "plat:N-0002", at),
 		answer("F-0003", "plat:N-0001", "N-0002", at),
 	})
-	if got := weeks[monday(at)]; len(weeks) != 1 || got == nil || *got != (NotesAnswers{Cards: 1, Noise: 1}) || first != monday(at).Format(time.DateOnly) {
+	if got := weeks[monday(at)]; len(weeks) != 1 || got == nil || *got != (NotesAnswers{Cards: 1, Noise: 1, NoiseNotes: 1}) || first != monday(at).Format(time.DateOnly) {
 		t.Errorf("weeks = %v %+v, first %s", weeks, got, first)
 	}
 }
