@@ -6,6 +6,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/henriquesakata/cerne/internal/lint"
 	"github.com/henriquesakata/cerne/internal/oslock"
@@ -209,5 +210,22 @@ func mustMkdir(t *testing.T, dir string) {
 	t.Helper()
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// F-0805 crit. 17: a tree of links a killed check of an older cerne left is
+// still swept, also by a check that uses the kept copy.
+func TestKeptTreeSweepsStaleLinkedTrees(t *testing.T) {
+	projDir, repoDir := reusedProject(t, 5, 1)
+	editSpec(t, projDir)
+	left := filepath.Join(filepath.Dir(repoDir), "stagedlint-left")
+	mustMkdir(t, left)
+	old := time.Now().Add(-2 * staleTreeAge)
+	if err := os.Chtimes(left, old, old); err != nil {
+		t.Fatal(err)
+	}
+	run(t, projDir, "lint", "--staged")
+	if _, err := os.Stat(left); !os.IsNotExist(err) {
+		t.Errorf("the stale tree stayed: %v", err)
 	}
 }

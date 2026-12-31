@@ -105,6 +105,7 @@ func stagedLintRoot(repoDir, projDir string, skipEmpty bool) (string, stagedEdit
 // when another check holds it or it cannot be trusted, a tree of links of its
 // own. cleanup gives back the one and removes the other.
 func stagedTree(repoDir string) (root string, cleanup func(), err error) {
+	sweepStaleTrees(filepath.Dir(repoDir))
 	if root, release, err := keptTree(repoDir); err == nil {
 		return root, release, nil
 	}
@@ -115,7 +116,6 @@ func stagedTree(repoDir string) (root string, cleanup func(), err error) {
 func linkedTree(repoDir string) (root string, cleanup func(), err error) {
 	// Beside the clone, same volume, so hard links work (F-0404); os.TempDir
 	// only when the cache dir is not writable.
-	sweepStaleTrees(filepath.Dir(repoDir))
 	root, err = os.MkdirTemp(filepath.Dir(repoDir), "stagedlint-")
 	if err != nil {
 		root, err = os.MkdirTemp("", "cerne-stagedlint-")
