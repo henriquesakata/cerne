@@ -103,7 +103,8 @@ func TestNextCodeProjectIgnoresNotes(t *testing.T) {
 	if err != nil {
 		t.Fatalf("next: %v\n%s", err, out)
 	}
-	if !strings.Contains(out, "[ ] Approve the spec") || strings.Contains(out, "Register an external source") {
+	// B-0196: by default a critic may have approved it already
+	if !strings.Contains(out, "[ ] Approve the spec, if a critic agent has not approved it yet: ") || strings.Contains(out, "Register an external source") {
 		t.Fatalf("code project must show the feature steps:\n%s", out)
 	}
 }
