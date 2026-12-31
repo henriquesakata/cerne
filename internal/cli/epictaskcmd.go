@@ -135,7 +135,7 @@ func runFeatureLikeNew(cmd *cobra.Command, dir string, args []string, module, pa
 	on, _ := cmd.Flags().GetBool("hold") // task new has no flag
 	hold := holdAsk(cmd, on, "")
 	f, err := app.CreateLike(ctx.repoDir, ctx.projDir, prefix, r.title, module, parent, fixes,
-		splitInforms(facet), splitInforms(component), splitInforms(capability), specBody, force, owner, priority, r.onBehalf, hold, splitInforms(r.links), r.refused...)
+		splitInforms(facet), splitInforms(component), splitInforms(capability), specBody, force, owner, priority, r.onBehalf, hold.Seeded(hasContext), splitInforms(r.links), r.refused...)
 	if err != nil {
 		return err
 	}

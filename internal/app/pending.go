@@ -320,9 +320,7 @@ func PromotePendings(repoDir, projDir string, ids []string, as, title, module st
 		if origin := origins[0]; origin.State == domain.StateImplemented || origin.State == domain.StateDone {
 			return nil, store.Feature{}, fmt.Errorf("%w: %s is %s", ErrPendingOriginClosed, origin.ID, origin.State)
 		}
-		create, parent = func(repoDir, projDir, title, module, parent string, facets, components []string, specBody string, force bool, owner, priority string) (store.Feature, error) {
-			return CreateTaskWithSpec(repoDir, projDir, title, module, parent, facets, components, specBody, force, owner, priority, "")
-		}, origins[0].ID
+		create, parent = createSeededTask, origins[0].ID
 	}
 	if title == "" {
 		title = ps[0].Title
@@ -337,6 +335,12 @@ func PromotePendings(repoDir, projDir string, ids []string, as, title, module st
 	}
 	marked, err := markPromoted(repoDir, projDir, pendingIDs, f.ID)
 	return marked, f, err
+}
+
+// createSeededTask is CreateTaskWithSpec for a body seeded from the pendings'
+// text, which is a seed like --context's (B-0192).
+func createSeededTask(repoDir, projDir, title, module, parent string, facets, components []string, specBody string, force bool, owner, priority string) (store.Feature, error) {
+	return CreateLike(repoDir, projDir, "T", title, module, parent, "", facets, components, nil, specBody, force, owner, priority, "", HoldAsk{}.Seeded(true), nil)
 }
 
 // appendMissing appends each value of add not yet in dst, keeping order.
