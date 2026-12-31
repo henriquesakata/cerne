@@ -198,7 +198,7 @@ func addRequest(repoDir string, r queued) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	seq := 0
+	seq, same := 0, ""
 	for _, q := range all {
 		n, _, _ := strings.Cut(filepath.Base(q.file), "-")
 		if i, err := strconv.Atoi(n); err == nil {
@@ -207,9 +207,16 @@ func addRequest(repoDir string, r queued) (string, error) {
 		if r.Session == "" || q.Aside != "" || q.Session != r.Session {
 			continue
 		}
-		if other, err := json.Marshal(q.queuedArgs); err == nil && bytes.Equal(args, other) {
-			return q.Code, nil
+		other, err := json.Marshal(q.queuedArgs)
+		switch {
+		case err == nil && bytes.Equal(args, other):
+			same = q.Code
+		case r.Kind != queuedLog && supersedes(q, r):
+			same = "" // said again after it, r is what must stand
 		}
+	}
+	if same != "" {
+		return same, nil
 	}
 	if err := skipWaits(all, r); err != nil {
 		return "", err
@@ -219,6 +226,12 @@ func addRequest(repoDir string, r queued) (string, error) {
 	r.Code = "q-" + hex.EncodeToString(b)
 	r.file = filepath.Join(queueDir(repoDir), fmt.Sprintf("%012d-%s.json", seq+1, r.Code))
 	return r.Code, saveRequest(r)
+}
+
+// supersedes reports whether q says something else about what r is about.
+func supersedes(q, r queued) bool {
+	targets := r.says().targets
+	return q.Kind == r.Kind && slices.ContainsFunc(q.says().targets, func(id string) bool { return slices.Contains(targets, id) })
 }
 
 // skipWaits refuses a skip of a card another request already skips: applied, it
