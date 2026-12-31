@@ -141,8 +141,8 @@ func cutList(cache, repoDir, id string, items []app.ContextItem, now time.Time) 
 	history := app.PackNoteCut(cache, repoDir, id, indexContexts(items, id), now)
 	var groups app.NoteRejection
 	for _, it := range items {
-		if history.Waits(it) {
-			continue
+		if history.Waits(it) || history.OffSubject[it.ID] && it.Ring != "a" {
+			continue // by the component or not, it has nothing to say to this card
 		}
 		if history.Rejected[it.ID] != nil {
 			rejected = append(rejected, it.ID)

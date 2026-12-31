@@ -141,7 +141,7 @@ func newNoteListCmd(dir *string) *cobra.Command {
 			"(durable, informs F-/E-/T-/B-/D-/RB-/N-/I-, facet/component, successor). Filter by --facet and/or --component (logical AND). " +
 			"--component takes a group (a,b,c): the notes with any of them, most matches first and, on a tie, the rarest matched component first; each line adds the gist and what matched. " +
 			"--path <file> lists the active notes that cite that file (full path, then dir suffix, then a unique bare name; newest first), the same rule as the edit hook, without its cap of 3. " +
-			"--when <condition> lists the notes that hold then (F-0748): always, subject, edit or bash (any of the kind), edit:<path> for a file, or 'bash:<command>' for what a command brings, without the hook's cap of 3. " +
+			"--when <condition> lists the notes that hold then (F-0748): always, subject, about, edit or bash (any of the kind), edit:<path> for a file, or 'bash:<command>' for what a command brings, without the hook's cap of 3. " +
 			"--unreviewed lists only the notes an agent wrote that no person has kept yet (they carry 'not reviewed' in every listing). " +
 			"--covered lists only the notes whose rule a check enforces before the push, checked by another agent ('cerne note check'): the package, the hooks and the prompt do not push them. " +
 			"--json for structured output.",
@@ -157,7 +157,7 @@ func newNoteListCmd(dir *string) *cobra.Command {
 	cmd.Flags().BoolVar(&candidate, "candidate", false, "only the notes marked as candidates for a linked base")
 	cmd.Flags().StringVar(&facet, "facet", "", "filter by facet (e.g. infra)")
 	cmd.Flags().StringVar(&component, "component", "", "filter by components, any of them (CSV, e.g. gitea,kpack)")
-	cmd.Flags().StringVar(&when, "when", "", "only the notes that hold then: always, subject, edit, bash, edit:<path> or 'bash:<command>'")
+	cmd.Flags().StringVar(&when, "when", "", "only the notes that hold then: always, subject, about, edit, bash, edit:<path> or 'bash:<command>'")
 	cmd.Flags().StringVar(&onPath, "path", "", "only the active notes that cite this file (repo-relative or absolute)")
 	return cmd
 }
@@ -199,14 +199,14 @@ func holdsWhen(when string) (func(trig string) bool, error) {
 	switch {
 	case when == "" || when == domain.TriggerAlways || when == domain.TriggerSubject:
 		return func(t string) bool { return t == when }, nil
-	case when == "edit" || when == "bash":
+	case when == "edit" || when == "bash" || when == "about":
 		return func(t string) bool { return strings.HasPrefix(t, kind+":") }, nil
 	case kind == "edit" && arg != "":
 		return func(t string) bool { return domain.PathTriggerScore(t, arg) > 0 }, nil
 	case kind == "bash" && arg != "":
 		return func(t string) bool { return domain.CommandTriggerWords(t, arg) > 0 }, nil
 	}
-	return nil, fmt.Errorf("--when %q is no condition: use always, subject, edit, bash, edit:<path> or 'bash:<command>'", when)
+	return nil, fmt.Errorf("--when %q is no condition: use always, subject, about, edit, bash, edit:<path> or 'bash:<command>'", when)
 }
 
 func runNoteList(cmd *cobra.Command, dir string, all, asJSON, onlyUnreviewed, onlyCovered, onlyCandidates bool, facet, component, onPath, when string) error {

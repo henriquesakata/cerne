@@ -156,7 +156,7 @@ func promptNotesBlock(dir, sess, prompt string) (string, []string) {
 	if repoErr == nil {
 		var card string
 		pctx, card = promptContext(cacheDir, repoDir, sess)
-		fresh = servingHits(cacheDir, repoDir, card, fresh)
+		fresh = servingHits(cacheDir, repoDir, sess, prompt, card, fresh)
 		fresh = uncovered(cacheDir, repoDir, projDir, fresh, func(n index.TitleHit) string { return domain.CanonicalID(n.ID) })
 		if len(fresh) == 0 {
 			return "", nil
@@ -258,13 +258,13 @@ func aboutHint(cacheDir, sess, prompt string, cfg project.Config, projDir string
 }
 
 // servingHits drops, silently, the notes the card's groups reject (F-0717) and
-// the ones not offered on their own (F-0815).
-func servingHits(cacheDir, repoDir, card string, hits []index.TitleHit) []index.TitleHit {
+// the ones the hooks hold back (heldNotes).
+func servingHits(cacheDir, repoDir, sess, prompt, card string, hits []index.TitleHit) []index.TitleHit {
 	cut, _ := app.NoteCut(cacheDir, repoDir, card, nil, time.Now())
-	rejected := app.RejectedNotes(repoDir, itemsOf(hits, func(h index.TitleHit) string { return h.ID }), func() string { return card }, true)
+	held := heldNotes(cacheDir, repoDir, sess, prompt, itemsOf(hits, func(h index.TitleHit) string { return h.ID }))
 	return slices.DeleteFunc(hits, func(h index.TitleHit) bool {
 		id := domain.CanonicalID(h.ID)
 		_, out := cut[id]
-		return out || rejected[id] != nil
+		return out || held[id]
 	})
 }
