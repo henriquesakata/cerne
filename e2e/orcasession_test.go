@@ -129,9 +129,11 @@ func TestOrcaSessionIsAttended(t *testing.T) {
 	t.Run("gate texts in an Orca session", func(t *testing.T) {
 		d := []string{"--dir", proj}
 		at := func(args ...string) []string { return append(args, d...) }
-		for _, key := range []string{"gates.approve human", "gates.accept merge"} {
-			mustCerne(t, at(append(append([]string{"settings", "set"}, strings.Fields(key)...), "--scope", "project")...)...)
+		set := func(key, value string) {
+			t.Helper()
+			mustCerne(t, at("settings", "set", key, value, "--scope", "project")...)
 		}
+		set("gates.accept", "merge")
 		// waits runs one command at the end of the chain and wants its wait.
 		waits := func(command string) {
 			t.Helper()
@@ -144,6 +146,10 @@ func TestOrcaSessionIsAttended(t *testing.T) {
 		mustCerne(t, at("pull")...)
 		writeReal(t, featureDir(t, proj), "spec.md", "Wait at the gate")
 		mustCerne(t, at("push")...)
+		// The review gate sends an agent's own idea to a person; the human gate
+		// sends every card. The two print their own line.
+		waits("cerne feature approve F-0001 --check")
+		set("gates.approve", "human")
 		waits("cerne feature approve F-0001 --check")
 		mustCerne(t, at("feature", "approve", "F-0001")...)
 		mustCerne(t, at("pull")...)
