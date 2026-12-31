@@ -447,7 +447,7 @@ func TestHeldBugAndLinkedCard(t *testing.T) {
 	}
 	id := humanCard(t, projDir, "feature", "Linked card", reviewedSpecBody)
 	linkIssue(t, projDir, repoDir, id)
-	mustExec(t, projDir, "feature", "set", id, "--hold", "on")
+	mustExec(t, projDir, "feature", "set", id, "--hold", "on", "--reason", "later")
 	if !loadCard(t, repoDir, id).ApprovalHeld {
 		t.Error("the sync is not held")
 	}
@@ -595,7 +595,7 @@ func TestHeldCardsInTheQueue(t *testing.T) {
 	forgetHold(t, projDir, repoDir, unsaid)
 
 	out := execCerneOKOut(t, "next", "--dir", projDir)
-	if strings.Contains(out, held) || strings.Contains(out, unsaid) || !strings.Contains(out, free) || !strings.Contains(out, "ON HOLD (2)") || !strings.Contains(out, "cerne feature list --hold") {
+	if strings.Contains(out, "Held card") || strings.Contains(out, unsaid) || !strings.Contains(out, free) || !strings.Contains(out, "ON HOLD (2)") || !strings.Contains(out, "cerne feature list --hold") {
 		t.Errorf("next:\n%s", out)
 	}
 	out = execCerneOKOut(t, "status", "--dir", projDir)
