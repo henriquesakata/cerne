@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { I18nProvider } from './i18n'
 import '@testing-library/jest-dom/vitest'
 import type { NotesHistory, NotesWeek } from './api'
 import DashboardNotes from './DashboardNotes'
@@ -284,6 +285,40 @@ describe('Dashboard — ajuda e ruído por card (F-0817)', () => {
     draw({ ...h, weeks: [h.weeks[0], week('2026-04-27', { answers: answers(9, 0, 0) })] })
     expect(lines(USE)[1]).toContain('por card: 0,0 ajudaram, 0,0 de ruído')
     expect(screen.getByTestId('notes-week').textContent).not.toContain('%')
+  })
+
+  // F-0817 crit. 11, 12
+  it('escreve a ajuda que ficou igual e a que vinha de zero', () => {
+    const pair = (before: number, now: number) => ({
+      ...h,
+      weeks: [week('2026-04-20', { answers: answers(10, before, 20) }), week('2026-04-27', { answers: answers(10, now, 10) })],
+    })
+    draw(pair(20, 20))
+    expect(sentences()[2]).toMatch(/: melhor\. Ajudaram 2,0 por card, igual \(2,0\)\.$/)
+    cleanup()
+    draw(pair(0, 20))
+    expect(sentences()[2]).toMatch(/Ajudaram 2,0 por card, antes 0,0\.$/)
+  })
+
+  // F-0817 crit. 2, 4, 6, 16
+  it('fala inglês nas frases, no detalhe e nas listas', () => {
+    localStorage.setItem('cerne-lang', 'en')
+    render(
+      <I18nProvider>
+        <DashboardNotes history={h} since="2026-04-04" until="2026-05-01" minSample={8} />
+      </I18nProvider>,
+    )
+    expect(sentences()).toEqual([
+      `Week of ${d('2026-04-27')}, so far: 44 active notes, 12% less than the week of ${d('2026-04-20')} (50).`,
+      `Week of ${d('2026-04-27')}, so far: 1,500 characters, 50% more than the week of ${d('2026-04-13')} (1,000).`,
+      `Week of ${d('2026-04-27')}, so far: 1.6 noise notes per card, 36% less than the week of ${d('2026-04-13')} (2.5): better. 2.7 helped per card, 4% more (2.6).`,
+    ])
+    const detail = screen.getByTestId('notes-week').textContent
+    for (const part of ['per card: 2.7 helped, 1.6 noise', '54 notes helped, 32 noise', '37% noise among the notes cited']) expect(detail).toContain(part)
+    expect(within(chart(`Notes that helped most, ${d('2026-04-04')} to ${d('2026-05-01')}`)).getByText('helped on 4, noise on 1')).toBeInTheDocument()
+    expect(within(chart(`Notes that were noise most, ${d('2026-04-04')} to ${d('2026-05-01')}`)).getByText('helped on 0, noise on 5')).toBeInTheDocument()
+    expect(screen.getByText('Noise is a note shown where it did not serve, not a wrong note.')).toBeInTheDocument()
+    localStorage.removeItem('cerne-lang')
   })
 
   // F-0817 crit. 4, 6, 16
