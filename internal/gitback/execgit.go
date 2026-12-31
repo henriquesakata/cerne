@@ -223,9 +223,10 @@ func gitRunNet(workdir, name string, args ...string) error {
 // Known limit: the local operations carry no deadline of their own, matching
 // the go-git path, which has none either. Most stalls are ruled out by
 // construction — GIT_TERMINAL_PROMPT=0 kills the prompts, --no-gpg-sign keeps
-// pinentry out, and a stale index.lock makes git exit rather than wait — but
-// the list is not closed (a wedged core.fsmonitor, an askpass helper), so this
-// is a documented limit, not a proof.
+// pinentry out, core.fsmonitor=false leaves no file watcher to wait for
+// (B-0194), and a stale index.lock makes git exit rather than wait — but the
+// list is not closed (an askpass helper), so this is a documented limit, not a
+// proof.
 func gitRun(workdir string, args ...string) (string, error) {
 	cmd := newGitCmd(context.Background(), workdir, args...)
 	if err := finishGitCmd(cmd, args); err != nil {
@@ -249,6 +250,8 @@ func newGitCmd(ctx context.Context, workdir string, args ...string) *exec.Cmd {
 		// A link or a copy made from outside moves a file's ctime, and git
 		// would then read the whole clone again on the next reset (F-0805).
 		"-c", "core.trustctime=false",
+		// git waits for its file watcher with no deadline (CheckoutArgs).
+		"-c", "core.fsmonitor=false",
 	}, args...)...)
 	cmd.Dir = workdir
 	cmd.Env = append(ScrubbedEnv(),
@@ -263,6 +266,16 @@ func newGitCmd(ctx context.Context, workdir string, args ...string) *exec.Cmd {
 		"LC_ALL=C", "LANGUAGE=", "LANG=C")
 	cmd.Stdout, cmd.Stderr = &strings.Builder{}, &strings.Builder{}
 	return cmd
+}
+
+// CheckoutArgs is args with what every git read of the project's checkout needs
+// (B-0194). git asks the file watcher (core.fsmonitor) what changed before it
+// uses the index, and waits for the answer with no deadline: a stuck watcher
+// held cerne for 10 minutes. The answer is the same without it, and on cerne's
+// own repository (6126 files) it comes sooner. Without the watcher git would
+// also drop the watcher's data from an index it saves, so it must save none.
+func CheckoutArgs(args ...string) []string {
+	return append([]string{"-c", "core.fsmonitor=false", "--no-optional-locks"}, args...)
 }
 
 // repoScopedEnv are the git variables that rebind a git process to ANOTHER

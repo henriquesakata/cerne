@@ -19,6 +19,7 @@ import (
 
 	"github.com/henriquesakata/cerne/internal/doccheck"
 	"github.com/henriquesakata/cerne/internal/domain"
+	"github.com/henriquesakata/cerne/internal/gitback"
 	"github.com/henriquesakata/cerne/internal/lint"
 	"github.com/henriquesakata/cerne/internal/project"
 	"github.com/henriquesakata/cerne/internal/skills"
@@ -194,7 +195,7 @@ func noteCiteLines(ctx context.Context, projDir string, ids []string) ([]NoteCit
 	if len(ids) == 0 {
 		return nil, nil
 	}
-	args := []string{"-C", projDir, "grep", "-I", "-n", "-z", "-i", "-F", "--no-color"}
+	args := gitback.CheckoutArgs("-C", projDir, "grep", "-I", "-n", "-z", "-i", "-F", "--no-color")
 	for _, id := range ids {
 		args = append(args, "-e", id)
 	}

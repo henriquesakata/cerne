@@ -76,7 +76,7 @@ func enforceGit(projDir string, args ...string) ([]byte, error) {
 	defer telemetry.Git()()
 	ctx, cancel := context.WithTimeout(context.Background(), enforceGitBudget)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "git", append([]string{"-C", projDir, "-c", "grep.fullName=false", "-c", "submodule.recurse=false"}, args...)...)
+	cmd := exec.CommandContext(ctx, "git", append(gitback.CheckoutArgs("-C", projDir, "-c", "grep.fullName=false", "-c", "submodule.recurse=false"), args...)...)
 	cmd.Env = gitback.ScrubbedEnv()
 	cmd.WaitDelay = time.Second
 	return cmd.Output()
