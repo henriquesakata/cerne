@@ -218,3 +218,69 @@ func TestSessionStartHoldsCardNotices(t *testing.T) {
 		}
 	}
 }
+
+// B-0190: the two one-off parts that overflowed. After a compaction the resume
+// gives way to the handoff and the commands; in a new worktree the line about
+// the installed guide still fits.
+func TestSessionStartFitsItsOneOffLines(t *testing.T) {
+	v := roomVariants[1]
+	projDir, direction := roomProject(t, v)
+	repoDir := filepath.Join(os.Getenv("CERNE_CACHE_DIR"), "demo", "repo")
+	claudeStart(t, v, projDir, "warm")
+	codexStart(t, projDir, "warm")
+
+	direction(2000)
+	if err := os.RemoveAll(filepath.Join(projDir, ".claude", "skills", "cerne-authoring")); err != nil {
+		t.Fatal(err)
+	}
+	if total, text := claudeStart(t, v, projDir, "new-tree"); total >= 10000 || !strings.Contains(text, "authoring guide") {
+		t.Errorf("new worktree: %d characters", total)
+	}
+
+	now := time.Now().UTC()
+	spec := "## Fora de escopo\n\n" + strings.Repeat("- "+strings.Repeat("e", 300)+"\n", 3)
+	work, err := store.LoadWork(repoDir, "W-0101")
+	if err != nil {
+		t.Fatal(err)
+	}
+	work.Refs = []string{"F-0091"}
+	if err := errors.Join(
+		os.MkdirAll(filepath.Join(repoDir, "content", "features", "F-0091"), 0o755),
+		os.WriteFile(filepath.Join(repoDir, "content", "features", "F-0091", "spec.md"), []byte(spec), 0o644),
+		store.SaveFeature(repoDir, store.Feature{ID: "F-0091", Title: strings.Repeat("t", 90), State: domain.StateInDevelopment, CreatedAt: now, UpdatedAt: now}),
+		store.SaveWork(repoDir, work),
+	); err != nil {
+		t.Fatal(err)
+	}
+	saveHO(t, repoDir, "HO-0009", "W-0101", strings.Repeat("n", 280), now)
+	for _, c := range []struct {
+		direction int
+		whole     bool
+	}{{100, true}, {1500, false}, {2000, false}} {
+		direction(c.direction)
+		sess := "compacted-" + strconv.Itoa(c.direction)
+		if err := app.BindSession(filepath.Dir(repoDir), sess, "W-0101"); err != nil {
+			t.Fatal(err)
+		}
+		out, err := execCerneStdin(t, sessionPayload(sess, projDir, "compact"), "hook", "session-context", "--format", "codex")
+		if err != nil {
+			t.Fatal(err, out)
+		}
+		var sc sessionContext
+		if err := json.Unmarshal([]byte(out), &sc); err != nil {
+			t.Fatal(err, out)
+		}
+		text := sc.HookSpecificOutput.AdditionalContext
+		if n := utf8.RuneCountInString(text); n >= 10000 {
+			t.Errorf("compacted, direction %d: %d characters", c.direction, n)
+		}
+		for _, want := range []string{"AFTER COMPACTION", "W-0101", "cerne show HO-0009", "cerne context F-0091"} {
+			if !strings.Contains(text, want) {
+				t.Errorf("compacted, direction %d: lacks %q", c.direction, want)
+			}
+		}
+		if got := strings.Contains(text, "Out of scope (F-0091 spec):"); got != c.whole {
+			t.Errorf("compacted, direction %d: whole resume %v, want %v", c.direction, got, c.whole)
+		}
+	}
+}

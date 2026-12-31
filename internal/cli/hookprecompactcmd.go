@@ -284,6 +284,26 @@ func compactionResumeText(repoDir, id string) string {
 	return b.String()
 }
 
+// compactionResumeShort is compactionResumeText down to what brings the rest:
+// the binding, the handoff to read and the task's commands.
+func compactionResumeShort(repoDir, id string) string {
+	task := id
+	if strings.HasPrefix(id, "W-") {
+		task = ""
+		if w, err := store.LoadWork(repoDir, id); err == nil && w.State == domain.WorkActive {
+			task = taskRef(w.Refs)
+		}
+	}
+	out := "AFTER COMPACTION — this session is bound to " + id + "."
+	if h, ok, err := latestHandoff(repoDir, id); err == nil && ok {
+		out += "\nRead it first: cerne show " + h.ID
+	}
+	if task != "" {
+		out += "\nDetails: cerne context " + task
+	}
+	return out
+}
+
 func sessionCompactions(cacheDir, sess, workID string) (int, time.Time) {
 	b, err := os.ReadFile(filepath.Join(cacheDir, compactionsSubdir, sess))
 	if err != nil {

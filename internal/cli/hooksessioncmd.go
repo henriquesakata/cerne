@@ -447,10 +447,9 @@ func runHookSessionContext(cmd *cobra.Command, format string) {
 	if missingDocs != "" {
 		after += "\n\n" + missingDocs
 	}
-	if in.Source == "compact" && ours {
-		after += compactionResume(cfg, dir, in, format)
-	}
-	render, names, notices := namesAndNotices(cfg, projDir, in.SessionID, format, ours, text+after, cmd.Root())
+	resume := compactionResume(cfg, dir, in, format, ours)
+	render, names, resumed, notices := namesAndNotices(cfg, projDir, in.SessionID, format, ours, text+after, resume, cmd.Root())
+	after += resumed
 	text += "\n\n" + names
 	parts.Rules += len(names)
 	if notices != "" {
@@ -489,15 +488,19 @@ func runHookSessionContext(cmd *cobra.Command, format string) {
 }
 
 // compactionResume is what a session start after a compaction adds: the resume
-// of what the session is bound to, "" without a binding or when this
-// compaction was already shown.
-func compactionResume(cfg project.Config, dir string, in hookInput, format string) string {
+// of what the session is bound to, whole and in the short form that fits where
+// the whole does not (B-0190); both "" without a binding or when this
+// compaction was already shown, or outside one.
+func compactionResume(cfg project.Config, dir string, in hookInput, format string, ours bool) (resume [2]string) {
+	if in.Source != "compact" || !ours {
+		return resume
+	}
 	if cacheDir, err := project.CacheDir(cfg.ProjectID); err == nil {
 		app.ResetBindNotesShown(cacheDir, in.SessionID) // F-0700 crit. 5: the lists are gone from the agent's context
 	}
 	cacheDir, repoDir, id, ok := boundLive(dir, in.SessionID)
 	if !ok {
-		return ""
+		return resume
 	}
 	at := time.Now().UTC()
 	n, last := sessionCompactions(cacheDir, in.SessionID, id)
@@ -507,28 +510,32 @@ func compactionResume(cfg project.Config, dir string, in hookInput, format strin
 	// The same event replayed: its compaction was already shown (F-0660).
 	// With no PreCompact marker a new compaction cannot be told apart.
 	if n > 0 && !last.IsZero() && !last.After(compactionShownAt(cacheDir, in.SessionID)) {
-		return ""
+		return resume
 	}
-	out := "\n\n" + compactionResumeText(repoDir, id)
+	resume = [2]string{"\n\n" + compactionResumeText(repoDir, id), "\n\n" + compactionResumeShort(repoDir, id)}
 	if deliversContext(format) {
 		markCompactionShown(cacheDir, in.SessionID, at)
 	}
-	return out
+	return resume
 }
 
 // namesAndNotices is what the least the lists take decides, beside the fixed
-// text (B-0190): the command names, the session's card notices and the render
-// of the project block.
-func namesAndNotices(cfg project.Config, projDir, sess, format string, ours bool, fixed string, root *cobra.Command) (render func(int) string, names, notices string) {
+// text (B-0190): the command names, the form of the compaction resume, the
+// session's card notices and the render of the project block.
+func namesAndNotices(cfg project.Config, projDir, sess, format string, ours bool, fixed string, resume [2]string, root *cobra.Command) (render func(int) string, names, resumed, notices string) {
 	render, names = func(int) string { return "" }, guide.Names(root)
 	if !ours {
-		return render, names, ""
+		return render, names, "", ""
 	}
 	render = loadProject(cfg, projDir)
 	least := utf8.RuneCountInString(render(0) + sessionBoard(cfg.ProjectID, cfg.RecentWorkWindowDays())(0))
-	names = commandNames(fixed, root, least)
-	room := sessionStartRunes - utf8.RuneCountInString(fixed+names) - least
-	return render, names, startNotices(cfg.ProjectID, sess, deliversContext(format), room)
+	resumed = resume[0]
+	if utf8.RuneCountInString(fixed+resumed)+least+resumeSpareRunes > sessionStartRunes {
+		resumed = resume[1]
+	}
+	names = commandNames(fixed+resumed, root, least)
+	room := sessionStartRunes - utf8.RuneCountInString(fixed+resumed+names) - least
+	return render, names, resumed, startNotices(cfg.ProjectID, sess, deliversContext(format), room)
 }
 
 // liveSections is the caveats and the active works, then the project block:
@@ -555,6 +562,10 @@ func liveSections(cfg project.Config, ours, compacted bool, fixed string, render
 	}
 	return activeWork, render(sessionStartRunes - utf8.RuneCountInString(fixed+activeWork) - len("\n\n\n\n"))
 }
+
+// resumeSpareRunes is what stays beside a whole compaction resume: the line in
+// place of the command names and the count of the card notices.
+const resumeSpareRunes = 150
 
 // sessionUnknownRunes is kept beside the command names for what is not known
 // where they are decided: the Claude Code script prints them before the update
