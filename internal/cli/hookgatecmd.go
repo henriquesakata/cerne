@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -18,6 +19,7 @@ import (
 	"github.com/henriquesakata/cerne/internal/cost"
 	"github.com/henriquesakata/cerne/internal/domain"
 	"github.com/henriquesakata/cerne/internal/project"
+	"github.com/henriquesakata/cerne/internal/server"
 	"github.com/henriquesakata/cerne/internal/store"
 )
 
@@ -653,8 +655,8 @@ func createdAllInCall(re *regexp.Regexp, resp []byte, createdAt func(id string) 
 
 // Unbound warnings: the minted id never reached the hook (F-0876; take F-0376).
 const (
-	unboundWorkStartFmt = "cerne: the work may have been created, but this session is NOT bound to it (%s): the output of `cerne work start` did not reach the hook intact (redirected or filtered). The Edit gate keeps denying until it is bound. Run the same `cerne work start \"<description>\"` again, alone as the whole Bash call (no pipe, redirect or chain): if this session opened that work it adopts it and creates nothing. When that refuses because the work has no recorded session, `cerne work start \"<description>\" --from W-…` takes the unbound work over in one step (check with `cerne work current <session-id>`)."
-	ambiguousWorkStart  = "cerne: this session is NOT bound: the call may have opened more than one of its works (%s) and the hook cannot tell which one this call made. Run `cerne work start \"<description>\"` alone as the whole Bash call to bind one (it adopts the work of the same title), and close the extra ones with `cerne work done`."
+	unboundWorkStartFmt = "cerne: the work may have been created, but this session is NOT bound to it (%s): the output of `cerne work start` did not reach the hook intact (redirected or filtered). The Edit gate keeps denying until it is bound. Run the same `cerne work start` command again, flags included, alone as the whole Bash call (no pipe, redirect or chain): if this session opened that work it adopts it and creates nothing. When that refuses because the work has no recorded session, `cerne work start \"<description>\" --from W-…` takes the unbound work over in one step (check with `cerne work current <session-id>`)."
+	ambiguousWorkStart  = "cerne: this session is NOT bound: the call may have opened more than one of its works (%s) and the hook cannot tell which one this call made. Run the same `cerne work start` command again, flags included, alone as the whole Bash call to bind one (it adopts the work of the same title), and close the extra ones with `cerne work done`."
 	unboundTake         = "cerne: the handoff may have been taken, but this session is NOT bound to the new work (%s): the output of `cerne handoff take` did not reach the hook intact (redirected, filtered, or the command failed). The Edit gate keeps denying until it is bound. The take is done, so do not re-run it: find the new W- in `cerne work list` (it carries the origin's title) and run `cerne work start \"<description>\" --from W-…` alone, without a pipe, redirect or chain, so this session binds."
 )
 
@@ -895,9 +897,53 @@ func runHookBindWork(cmd *cobra.Command, format string) {
 	}
 	// Still exit 0 (fail-open), but a bind that cannot be recorded — e.g. a
 	// dotted session id (F-0376) — must not vanish without a word.
-	if err := app.BindSessionAgent(cacheDir, in.SessionID, in.AgentID, harness, id); err != nil {
+	if err := app.BindSessionAgent(cacheDir, in.SessionID, in.AgentID, harness, id, earlierTurns(cacheDir, in, ti.Command, &notes)); err != nil {
 		fmt.Fprintf(cmd.ErrOrStderr(), "warning: session binding not recorded: %v\n", err)
 	}
+}
+
+const earlierElsewhere = "cerne: the earlier turns were not included: this session also counts in another cerne project, and this one cannot tell which turns are that one's. The work counts from this turn."
+
+// earlierTurns is whether this bind takes the session's earlier turns (B-0191):
+// the call asked, and no other project's ledger names the session.
+func earlierTurns(cacheDir string, in hookInput, command string, notes *[]string) bool {
+	if in.AgentID != "" || !asksEarlierTurns(command) {
+		return false
+	}
+	if cost.NamedElsewhere(cacheDir, in.SessionID) {
+		*notes = append(*notes, earlierElsewhere)
+		return false
+	}
+	return true
+}
+
+// asksEarlierTurns reports whether the line's `work start` carries
+// --earlier-turns (B-0191), read as the shell splits it: a quoted flag counts,
+// a title or a comment that cites it does not.
+// ponytail: the segment comes from hideText, which does not know escaped quotes;
+// a title with them and a separator fails closed.
+func asksEarlierTurns(command string) bool {
+	command = strings.ReplaceAll(command, "\\\n", " ") // a continued line
+	segs := segments(command)
+	i := runIndex(segs, cerneStartRe)
+	if i < 0 {
+		return false
+	}
+	argv, _, err := server.ShellSplit(command[segs[i].start:][:len(segs[i].hidden)])
+	if err != nil {
+		return false
+	}
+	asked := false
+	for _, word := range argv {
+		word, _, _ = strings.Cut(word, ">") // a redirection glued to it
+		if name, value, has := strings.Cut(word, "="); name == "--earlier-turns" {
+			if !has {
+				value = "true"
+			}
+			asked, _ = strconv.ParseBool(value) // what cobra takes; the last one wins
+		}
+	}
+	return asked
 }
 
 func newHookWorkGateCmd() *cobra.Command {

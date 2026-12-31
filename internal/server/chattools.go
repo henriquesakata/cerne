@@ -256,7 +256,7 @@ func cardKeys(card string) []string {
 	}
 	lines := strings.Split(body, "\n")
 	for i := 0; i < len(lines); i++ {
-		argv, heredoc, err := shellSplit(lines[i])
+		argv, heredoc, err := ShellSplit(lines[i])
 		if heredoc != "" { // skip the body: it is the command's stdin
 			for i++; i < len(lines) && strings.TrimSpace(lines[i]) != heredoc; i++ {
 			}
@@ -271,12 +271,12 @@ func cardKeys(card string) []string {
 	return keys
 }
 
-// shellSplit splits one command line the way sh would for a plain command:
+// ShellSplit splits one command line the way sh would for a plain command:
 // single quotes literal, double quotes with \" \\ \$ \` escapes, backslash
 // escapes outside quotes, an unquoted # starting a comment. A <<DELIM / <<'DELIM'
 // redirect is removed and its delimiter returned. Anything else (pipes, &&, $(…))
 // is left as literal words, which no catalog command accepts — fail closed.
-func shellSplit(line string) (argv []string, heredoc string, err error) {
+func ShellSplit(line string) (argv []string, heredoc string, err error) {
 	var word strings.Builder
 	inWord, quote := false, byte(0)
 	flush := func() {
