@@ -53,7 +53,7 @@ func TestHoldStateAndRoute(t *testing.T) {
 		t.Fatalf("held: state %q, detail %q; want marked", board, page)
 	}
 	// The screen words what is missing by its code.
-	if out := put("F-0001", `{"on":false}`, http.StatusOK); !strings.Contains(out, `"code":"spec-unreviewed"`) {
+	if out := put("F-0001", `{"on":false}`, http.StatusOK); !strings.Contains(out, `"code": "spec-unreviewed"`) {
 		t.Fatalf("the release names no code: %s", out)
 	}
 	if board, page := onHold(); board != "" || page != "" {
