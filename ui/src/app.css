@@ -5606,6 +5606,11 @@ details.dream-block[open] { padding-bottom: 1rem; }
 .dash-notes-week ul { display: flex; flex-wrap: wrap; gap: 0 1.5rem; list-style: none; margin: 0.25rem 0 0; padding: 0; font-variant-numeric: tabular-nums; }
 .dash-notes .costs-seg-helped { fill: var(--green); background: var(--green); }
 .dash-notes .costs-seg-noise { fill: var(--amber); background: var(--amber); }
+/* a narrow screen: the note's title on its own line, whole, over its bar */
+@media (max-width: 640px) {
+  .dash-charts.dash-notes .usage-bars { grid-template-columns: minmax(3rem, 1fr) max-content; }
+  .dash-notes .usage-bar-label { grid-column: 1 / -1; white-space: normal; overflow-wrap: anywhere; }
+}
 /* A number drawn over a mark's line keeps the card's colour around it. */
 .dash-notes .costs-week-total { paint-order: stroke; stroke: var(--surface); stroke-width: 4px; }
 
