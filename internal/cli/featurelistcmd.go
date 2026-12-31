@@ -75,7 +75,7 @@ func newFeatureListCmd(dir *string) *cobra.Command {
 	cmd.Flags().StringVar(&sort, "sort", "", "sort order: priority (p0..p3 first, unset last, F-0204)")
 	cmd.Flags().BoolVar(&all, "all", false, "include superseded/rejected features (history)")
 	cmd.Flags().BoolVar(&asJSON, "json", false, "machine-readable JSON output")
-	cmd.Flags().Bool("hold", false, "only the candidates on hold, which wait for a person to release them (F-0810)")
+	cmd.Flags().Bool("hold", false, "only the cards on hold: the marked ones, in any state, and the candidates that wait to be released (F-0810)")
 	return cmd
 }
 

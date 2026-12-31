@@ -26,7 +26,7 @@ type newFeature struct {
 	fixes                                                    string      // F-0321: the feature this one corrects
 	origin, onBehalf                                         string      // T-0005: who asked for it, and the quote when an agent relays a human
 	light                                                    bool        // F-0364: light mode — scaffold without the bar guide
-	hold                                                     bool        // F-0810: born on hold
+	hold                                                     store.Hold  // F-0810: the mark it is born with; zero for none
 	parentCandidate                                          bool        // F-0804: a task's parent, read by check
 	author                                                   DocAuthor   // F-0375: the spec body's writer; zero for a stub
 	command                                                  []error     // F-0775: what the command refused on its own; with any, mint writes nothing
@@ -299,7 +299,11 @@ func (n newFeature) write(repoDir string, c mintCheck) (store.Feature, error) {
 		UpdatedAt:    now,
 	}
 	if n.prefix != "T" { // a task follows its parent (F-0810)
-		f.Hold = &store.Hold{On: n.hold, By: EventActor(), At: now}
+		h := n.hold
+		if h.By == "" {
+			h = store.Hold{By: EventActor(), At: now}
+		}
+		f.Hold = &h
 	}
 	if err := store.SaveFeature(repoDir, f); err != nil {
 		return f, err
@@ -309,6 +313,11 @@ func (n newFeature) write(repoDir string, c mintCheck) (store.Feature, error) {
 	}
 	if err := store.AppendEvent(repoDir, n.createdEvent(f, c.forced)); err != nil {
 		return f, err
+	}
+	if f.Hold != nil && f.Hold.On { // the history says since when and why (F-0811)
+		if err := appendHold(repoDir, f.ID, *f.Hold, ""); err != nil {
+			return f, err
+		}
 	}
 	if err := linkAtBirth(repoDir, &f, n.links); err != nil {
 		return f, err

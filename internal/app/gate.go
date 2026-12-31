@@ -3,9 +3,7 @@ package app
 import (
 	"errors"
 	"fmt"
-	"time"
 
-	"github.com/henriquesakata/cerne/internal/domain"
 	"github.com/henriquesakata/cerne/internal/project"
 	"github.com/henriquesakata/cerne/internal/store"
 )
@@ -111,12 +109,10 @@ func CheckHumanFacilitatorReset() error {
 
 // markApproval stamps on f who approved it. A person's approval clears an
 // agent's earlier mark (F-0515) and the undone one (F-0789); the tracker's is
-// the person's move on the issue (F-0567). An approved card holds no more:
-// an agent approves none on hold (F-0810).
+// the person's move on the issue (F-0567).
 func markApproval(repoDir string, f *store.Feature, gate string, src actSource, ta *trackerApproval) {
 	f.ApprovedVia, f.ApprovedStatus, f.ApprovalHeld, f.ApprovedCheck = autoVia(gate, agentAct(src)), "", false, ""
 	f.ApprovedReview = ""
-	releaseHold(f)
 	switch {
 	case src == srcCheck:
 		f.ApprovedVia = ApprovedByCheck
@@ -131,13 +127,6 @@ func markApproval(repoDir string, f *store.Feature, gate string, src actSource, 
 	}
 	if ta != nil || !agentAct(src) {
 		f.ApprovalUndone = false
-	}
-}
-
-// releaseHold records that f, being approved, waits no more.
-func releaseHold(f *store.Feature) {
-	if !domain.IsTaskID(f.ID) && (f.Hold == nil || f.Hold.On) {
-		f.Hold = &store.Hold{By: EventActor(), At: time.Now().UTC()}
 	}
 }
 

@@ -250,8 +250,8 @@ type PromoteOptions struct {
 	SetFacets, SetComponents bool
 	Capabilities             []string
 	RequireComplete          bool
-	Hold                     bool   // F-0810: the card is born on hold
-	OnBehalf                 string // the person's words, when an agent promotes for them
+	Hold                     HoldAsk // F-0810: the card is born on hold
+	OnBehalf                 string  // the person's words, when an agent promotes for them
 }
 
 // tags are the card's: the idea's, unless a promote flag replaces them.
@@ -340,8 +340,8 @@ func PromoteIdea(repoDir, projDir, id string, o PromoteOptions) (store.Idea, sto
 				return "", err
 			}
 		}
-		n.fromIdea, n.hold = i.ID, o.Hold
-		if n.origin, n.onBehalf, err = resolveOrigin(o.OnBehalf); err != nil {
+		n.fromIdea = i.ID
+		if err = n.askedBy(o.OnBehalf, o.Hold); err != nil {
 			return "", err
 		}
 		n.light = !projectGates(projDir).GauntletEnabled()
@@ -350,7 +350,7 @@ func PromoteIdea(repoDir, projDir, id string, o PromoteOptions) (store.Idea, sto
 		}
 		if i.Mirror != nil { // the outside issue follows the card (F-0449): its accept closes it
 			m := *i.Mirror
-			f.Mirror, f.ApprovalHeld = &m, o.Hold // a hold holds the sync too (F-0810)
+			f.Mirror, f.ApprovalHeld = &m, o.Hold.On // a hold holds the sync too (F-0810)
 			if err := store.SaveFeature(repoDir, f); err != nil {
 				return "", err
 			}

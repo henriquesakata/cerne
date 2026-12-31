@@ -860,3 +860,30 @@ describe('Backlog — botão de espera (F-0810)', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('hold refused: F-0001 is approved')
   })
 })
+
+// F-0811 crit. 9: the Backlog row has the clock, with the card's click.
+describe('Backlog — relógio (F-0811)', () => {
+  const at = '2026-12-30T00:00:00Z'
+
+  it('mostra o relógio no lugar do selo "Em espera", abre sem navegar e o botão segue', async () => {
+    payload = {
+      ...state([feature('F-0001'), feature('F-0002'), feature('F-0003')]),
+      on_hold: { 'F-0001': 'marked', 'F-0002': 'unsaid' },
+      hold_marks: { 'F-0001': { reason: 'versão nova', by: 'henrique', for: 'person', at } },
+      pending_handoffs: { 'F-0003': { id: 'HO-0061', at, next: 'medir' } },
+    }
+    render(<Backlog />)
+    const card = async (id: string) => (await screen.findByText(id)).closest('a') as HTMLElement
+    const marked = await card('F-0001')
+    const clock = marked.querySelector('.wait-clock') as HTMLElement
+    expect(clock).toBeInTheDocument()
+    expect(within(marked).queryByText('Em espera')).toBeNull()
+    expect(fireEvent.click(clock)).toBe(false)
+    expect(marked.querySelector('.planned-tip')).toHaveClass('planned-tip-open')
+    expect(marked).toHaveAccessibleName(expect.stringContaining('versão nova'))
+    expect(screen.getByRole('button', { name: 'Liberar F-0001' })).toBeInTheDocument()
+    expect((await card('F-0002')).querySelector('.wait-clock')).toBeNull()
+    expect(within(await card('F-0002')).getByText('Aguarda liberação')).toBeInTheDocument()
+    expect((await card('F-0003')).querySelector('.planned-tip')).toHaveTextContent('HO-0061')
+  })
+})

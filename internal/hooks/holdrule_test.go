@@ -23,3 +23,21 @@ func TestTextsSayWhenToHold(t *testing.T) {
 		}
 	}
 }
+
+// F-0811 crit. 3, 15: the texts that teach an agent --hold ask for the reason,
+// the person's, never one made up.
+func TestTextsAskForTheHoldReason(t *testing.T) {
+	texts := map[string]string{"rules": SessionRules(true, "", false)}
+	for _, f := range []string{"assets/cerne-register-reminder.sh", "../../skills/cerne-authoring/reference/lifecycle.md"} {
+		raw, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		texts[f] = string(raw)
+	}
+	for name, text := range texts {
+		if !strings.Contains(text, "`--reason` the person's") {
+			t.Errorf("%s does not ask for the reason", name)
+		}
+	}
+}
