@@ -2219,7 +2219,7 @@ a.badge-mirror:hover, a.badge-mirror:focus-visible { text-decoration: underline;
 }
 
 /* F-0814: the same form under a Backlog row, without the panel's divider. */
-.backlog-card .action-form { margin-top: 0; padding-top: 0; border-top: 0; gap: 0.4rem; }
+.backlog-card .action-form { margin-top: 0; padding-top: 0.3rem; border-top: 0; gap: 0.5rem; }
 
 .action-note { margin: 0; font-size: 0.85rem; }
 
@@ -2245,6 +2245,10 @@ a.badge-mirror:hover, a.badge-mirror:focus-visible { text-decoration: underline;
 
 .action-form input:focus-visible,
 .action-form textarea:focus-visible { outline: 2px solid var(--fg); outline-offset: 1px; }
+/* The list scrolls and cuts what crosses its edge: the row's ring stays inside. */
+.backlog-card .action-form :is(input, textarea):focus-visible { outline-offset: -1px; }
+.backlog-card .action-form input[type='date'] { align-self: flex-start; }
+.backlog-card .action-form .form-error { margin: 0; }
 
 /* F-0713: opções do motivo, uma por linha. Depois de .action-form label, que
    empilha rótulo e campo. */
