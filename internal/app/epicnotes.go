@@ -96,7 +96,7 @@ func NoteCut(cacheDir, repoDir, id string, contexts map[string]string, now time.
 // which need no card, epic or group.
 func PackNoteCut(cacheDir, repoDir, id string, contexts map[string]string, now time.Time) PackCut {
 	p := groupCut(cacheDir, repoDir, id, contexts, now)
-	p.Rejected = RejectedNotes(repoDir, nil, func() string { return id })
+	p.Rejected = RejectedNotes(repoDir, nil, func() string { return id }, false)
 	return p
 }
 

@@ -149,6 +149,9 @@ func TestRejectedNoteOnThePromptReminder(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(repoDir, "events", "9999-99.ndjson"), []byte(`{"type":"feature.note_feedback",`+"\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	if err := os.Remove(filepath.Join(filepath.Dir(repoDir), "rejected-notes.json")); err != nil { // what the hooks above kept
+		t.Fatal(err)
+	}
 	out, err = execCerneStdin(t, promptJSON(t, "broken", projDir, promptSymptom), "hook", "prompt-notes")
 	if err != nil || strings.Count(out, "— Webhook") != 3 {
 		t.Fatalf("broken log: %v %s", err, out)

@@ -430,7 +430,7 @@ func rejectedNotes(cacheDir, repoDir, sess string, ids []string) map[string][]st
 	return app.RejectedNotes(repoDir, ids, func() string {
 		_, card := promptContext(cacheDir, repoDir, sess)
 		return card
-	})
+	}, true)
 }
 
 // itemsOf is the id of each note.

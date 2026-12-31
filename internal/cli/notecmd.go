@@ -443,7 +443,7 @@ func runNoteShow(cmd *cobra.Command, dir, id string, asJSON bool) error {
 		fmt.Fprintf(cmd.ErrOrStderr(), "warning: note feedback left out: %v\n", err)
 	}
 	w := cmd.OutOrStdout()
-	rejectedBy := app.RejectedNotes(ctx.repoDir, []string{n.ID}, nil)[n.ID]
+	rejectedBy := app.RejectedNotes(ctx.repoDir, []string{n.ID}, nil, false)[n.ID]
 	if asJSON {
 		body, err := store.LoadNoteContent(ctx.repoDir, id)
 		if err != nil {

@@ -1,12 +1,18 @@
 package app
 
 import (
+	"encoding/json"
+	"errors"
 	"maps"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"time"
 
 	"github.com/henriquesakata/cerne/internal/domain"
+	"github.com/henriquesakata/cerne/internal/gitback"
+	"github.com/henriquesakata/cerne/internal/project"
 	"github.com/henriquesakata/cerne/internal/store"
 )
 
@@ -16,26 +22,77 @@ const RejectedWhy = "two cards called it noise and none was helped"
 // rejectedAt is how many delivered cards calling a note noise reject it.
 const rejectedAt = 2
 
+// rejectedFile keeps the rejected notes of a commit of the backend, in the
+// project cache.
+const rejectedFile = "rejected-notes.json"
+
+type rejectedCache struct {
+	Commit string              `json:"commit"`
+	Notes  map[string][]string `json:"notes"`
+}
+
 // RejectedNotes are the notes not offered on their own (F-0815), each with the
 // cards that called it noise: the active notes that two delivered cards or more
 // answered noise for since their last change, and that no delivered card says
 // helped. A note of every card and a glossary term are never rejected, nor what
 // card() or its epic links. among narrows the notes asked about, nil being all;
-// card may be nil. It only reads, and any error rejects nothing (N-0021).
+// card may be nil. Any error rejects nothing (N-0021).
 //
-// The note changes are read only when the answers leave a candidate, so a hook
-// that has none pays for the answers alone.
-func RejectedNotes(repoDir string, among []string, card func() string) map[string][]string {
-	events, err := store.ReadEventsOfType(repoDir, eventNoteFeedback)
+// The answer is kept while the backend stays at the same commit: a hook asks on
+// every edit, in a process of its own. Only save writes it.
+func RejectedNotes(repoDir string, among []string, card func() string, save bool) map[string][]string {
+	all, err := cachedRejected(repoDir, save)
 	if err != nil {
 		return nil
 	}
-	asked := map[string]bool{}
-	for _, n := range among {
-		asked[domain.CanonicalID(n)] = true
+	if among != nil {
+		asked := map[string][]string{}
+		for _, n := range among {
+			if n = domain.CanonicalID(n); all[n] != nil {
+				asked[n] = all[n]
+			}
+		}
+		all = asked
+	}
+	if len(all) == 0 || card == nil {
+		return all
+	}
+	if err := dropLinked(repoDir, card(), all); err != nil {
+		return nil
+	}
+	return all
+}
+
+func cachedRejected(repoDir string, save bool) (map[string][]string, error) {
+	dir := filepath.Dir(repoDir)
+	head, headErr := gitback.HeadSHA(repoDir)
+	if headErr == nil {
+		var c rejectedCache
+		if data, err := os.ReadFile(filepath.Join(dir, rejectedFile)); err == nil && json.Unmarshal(data, &c) == nil && c.Commit == head {
+			return c.Notes, nil
+		}
+	}
+	notes, err := countRejected(repoDir)
+	if err != nil {
+		return nil, err
+	}
+	if save && headErr == nil {
+		if data, err := json.Marshal(rejectedCache{head, notes}); err == nil {
+			_ = project.WriteFileAtomic(dir, rejectedFile, data) // the next one counts again
+		}
+	}
+	return notes, nil
+}
+
+// countRejected reads the answers and the changes. The changes are read only
+// when the answers leave a candidate.
+func countRejected(repoDir string) (map[string][]string, error) {
+	events, err := store.ReadEventsOfType(repoDir, eventNoteFeedback)
+	if err != nil {
+		return nil, err
 	}
 	// A linked base's notes keep the rules of today.
-	ours := func(n string) bool { return strings.HasPrefix(n, "N-") && (among == nil || asked[n]) }
+	ours := func(n string) bool { return strings.HasPrefix(n, "N-") }
 	answers := cardAnswers(events)
 	noise := map[string][]string{} // note -> the cards
 	for c, a := range answers {
@@ -47,14 +104,18 @@ func RejectedNotes(repoDir string, among []string, card func() string) map[strin
 	}
 	maps.DeleteFunc(noise, func(_ string, cards []string) bool { return len(cards) < rejectedAt })
 	if len(noise) == 0 {
-		return nil
+		return nil, nil
 	}
 
 	known := map[string]bool{} // only the cards an answer about a candidate names are loaded
+	var unread error
 	delivered := func(c string) bool {
 		d, seen := known[c]
 		if !seen {
 			f, err := store.LoadFeature(repoDir, c)
+			if err != nil && !errors.Is(err, store.ErrNotFound) {
+				unread = err // its answer may be the one that frees a note
+			}
 			d = err == nil && (f.State == domain.StateImplemented || f.State == domain.StateDone)
 			known[c] = d
 		}
@@ -77,12 +138,12 @@ func RejectedNotes(repoDir string, among []string, card func() string) map[strin
 		}
 	}
 	since(nil)
-	if len(noise) == 0 {
-		return nil
+	if unread != nil || len(noise) == 0 {
+		return nil, unread
 	}
 	changed, err := noteChanges(repoDir)
 	if err != nil {
-		return nil
+		return nil, err
 	}
 	since(changed)
 	for n, cards := range noise {
@@ -93,13 +154,7 @@ func RejectedNotes(repoDir string, among []string, card func() string) map[strin
 		}
 		slices.Sort(cards)
 	}
-	if len(noise) == 0 || card == nil {
-		return noise
-	}
-	if err := dropLinked(repoDir, card(), noise); err != nil {
-		return nil
-	}
-	return noise
+	return noise, nil
 }
 
 // noteChanges is when each note last changed what it says or when it shows up:
@@ -111,11 +166,12 @@ func noteChanges(repoDir string) (map[string]time.Time, error) {
 		return nil, err
 	}
 	out := map[string]time.Time{}
+	comps := map[string]string{}
 	for _, ev := range events {
 		switch ev.Type {
-		case "note.edited", "note.gist", "note.when":
-		case "note.retagged": // the facets alone move nothing
-			if before, told := ev.Payload["components_before"]; told && before == ev.Payload["components"] {
+		case "note.edited", "note.content_edited", "note.gist", "note.when": // the second is an edit in the UI
+		case "note.retagged":
+			if !movedComponents(ev, comps) {
 				continue
 			}
 		default:
@@ -128,6 +184,18 @@ func noteChanges(repoDir string) (map[string]time.Time, error) {
 	return out, nil
 }
 
+// movedComponents reports whether a note.retagged changed the components, and
+// keeps in comps the last ones told. An older cerne does not say the ones
+// before: the event before it does, and with none it is taken as a change.
+func movedComponents(ev domain.Event, comps map[string]string) bool {
+	before, told := ev.Payload["components_before"]
+	if !told {
+		before, told = comps[ev.EntityID]
+	}
+	comps[ev.EntityID] = ev.Payload["components"]
+	return !told || before != ev.Payload["components"]
+}
+
 // dropLinked takes out of notes what card id or its epic links; "" or a card
 // that does not exist links nothing.
 func dropLinked(repoDir, id string, rejected map[string][]string) error {
@@ -135,12 +203,19 @@ func dropLinked(repoDir, id string, rejected map[string][]string) error {
 		return nil
 	}
 	f, err := store.LoadFeature(repoDir, domain.CanonicalID(id))
+	if errors.Is(err, store.ErrNotFound) {
+		return nil
+	}
 	if err != nil {
 		return err
 	}
-	notes, err := store.LoadAllNotes(repoDir)
-	if err != nil {
-		return err
+	var notes []store.Note
+	for n := range rejected {
+		note, err := store.LoadNote(repoDir, n)
+		if err != nil {
+			return err
+		}
+		notes = append(notes, note)
 	}
 	confirmed, err := store.ConfirmedLinks(repoDir)
 	if err != nil {
