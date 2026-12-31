@@ -89,7 +89,7 @@ internal/app/runbookrun.go - RecordRunStep 100
 internal/app/runbookrun.go - StartRun 87
 internal/app/skilllog.go - SkillUsage 69
 internal/app/synonyms.go - synonymPairs 63
-internal/app/transition.go - transitionFeature 539
+internal/app/transition.go - transitionFeature 527
 internal/app/usage.go - Usage 68
 internal/app/work.go - startWorkTx 122
 internal/app/workcosts.go - WorkCosts 80
@@ -137,7 +137,7 @@ internal/cli/learningscmd.go - runFeatureLearnings 61
 internal/cli/linkscmd.go - runLinksSuggest 114
 internal/cli/lintcmd.go - runLint 167
 internal/cli/mcpcmd.go - newMCPCmd 85
-internal/cli/nextcmd.go - runNext 368
+internal/cli/nextcmd.go - runNext 366
 internal/cli/nextdoses.go - doseCommand 125
 internal/cli/notecheckcmd.go - newNoteCheckCmd 70
 internal/cli/notecmd.go - runNoteList 129
@@ -160,13 +160,13 @@ internal/cli/searchcmd.go - runSearch 345
 internal/cli/settingscmd.go - newSettingsGetCmd 61
 internal/cli/showcmd.go - newShowCmd 62
 internal/cli/showcmd.go - resolveEntity 135
-internal/cli/showcmd.go - showEntity 293
-internal/cli/showcmd.go showResult renderText 268
+internal/cli/showcmd.go - showEntity 287
+internal/cli/showcmd.go showResult renderText 266
 internal/cli/speccmd.go - runSpecCheck 70
 internal/cli/statuscmd.go - runStatus 136
 internal/cli/stdinbody.go - readOptionalBody 62
 internal/cli/transitioncmd.go - runApproveCheck 95
-internal/cli/transitioncmd.go - runTransition 149
+internal/cli/transitioncmd.go - runTransition 147
 internal/cli/uicmd.go - joinUI 100
 internal/cli/workcmd.go - runWorkList 65
 internal/cli/workcmd.go - runWorkStart 72

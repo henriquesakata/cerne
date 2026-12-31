@@ -1,6 +1,7 @@
 import { Fragment, useState } from 'react'
-import type { ActiveWorkItem } from './api'
-import { useT } from './i18n'
+import type { ActiveWorkItem, CardHandoff, HoldMark } from './api'
+import { formatInstant } from './datetime'
+import { useDatePrefs, useT } from './i18n'
 
 // PlannedMark (F-0674) says an approved card already has an agent that will
 // implement it, and planned it when its plan is filled (B-0159: no_plan). On the kanban it is only a dot of full ink in the
@@ -17,61 +18,81 @@ import { useT } from './i18n'
 // legend of the kanban's symbol, and the data are written out, machine ids in
 // <code> like the Agents panel (crit. 13).
 //
-// B-0140 (the owner's choice): a filled dot means an agent holds the card; when
-// every work on it was handed off and nobody took the HO-, the dot becomes a
-// ring and the label reads "Waiting for an agent". Such a work is written as its
-// handoff (id, who passed it, how long ago, nobody took it); the hover title and
-// the feature page add the handoff's next step, the card's line stays short. On
-// the feature page the HO- links to its page.
+// F-0811: one symbol per card. A mark or a pending handoff turns it into a
+// clock (it replaced B-0140's ring), opened by the same click and read the same
+// way; its text says the mark, the handoff, then who already planned the card.
 export default function PlannedMark({
   works,
+  mark,
+  handoff,
   detailed = false,
 }: {
   works: ActiveWorkItem[]
+  mark?: HoldMark
+  handoff?: CardHandoff
   detailed?: boolean
 }) {
   const { t } = useT()
   const [open, setOpen] = useState(false)
-  const waiting = works.every((w) => w.handoff)
-  const unplanned = works.some((w) => w.no_plan)
+  const wait = useWaitLines(mark, handoff)
+  // A work that was handed off is said by the handoff itself.
+  const planned = handoff ? works.filter((w) => !w.handoff) : works
+  const waiting = planned.every((w) => w.handoff)
+  const unplanned = planned.some((w) => w.no_plan)
   const label = waiting
     ? t.kanban.plannedWaiting
     : unplanned
       ? t.kanban.plannedQueued
       : t.kanban.plannedMark
   if (!detailed) {
-    const details = works.map(t.kanban.plannedDetail)
+    const lines = [...wait.mark, ...wait.handoff]
+    const clock = lines.length > 0
+    const title = [...lines, ...(planned.length > 0 ? [label, ...planned.map(t.kanban.plannedDetail)] : [])]
+    const who = planned.length > 0 && (
+      <>
+        {label}:{' '}
+        {planned.map((w, i) => (
+          <Fragment key={w.id}>
+            {i > 0 && '; '}
+            <WorkDetail w={w} />
+          </Fragment>
+        ))}
+      </>
+    )
     return (
       <>
         <span
-          className={`planned-dot${waiting ? ' planned-dot-waiting' : ''}`}
+          className={clock ? `wait-clock${wait.overdue ? ' wait-clock-overdue' : ''}` : 'planned-dot'}
           aria-hidden="true"
-          title={[label, ...details].join('\n')}
+          title={title.join('\n')}
           onClick={(e) => {
             e.preventDefault()
             e.stopPropagation()
             setOpen((o) => !o)
           }}
-        />
+        >
+          {clock && <Clock overdue={wait.overdue} />}
+        </span>
         <span className={`sr-only planned-tip${open ? ' planned-tip-open' : ''}`}>
-          {label}:{' '}
-          {works.map((w, i) => (
-            <Fragment key={w.id}>
-              {i > 0 && '; '}
-              <WorkDetail w={w} />
-            </Fragment>
-          ))}
+          {clock
+            ? [...lines.map((l) => [l, l] as const), ...(who ? [['planned', who] as const] : [])].map(([key, l]) => (
+                <Fragment key={key}>
+                  <span className="wait-line">{l}</span>{' '}
+                </Fragment>
+              ))
+            : who}
         </span>
       </>
     )
   }
+  if (planned.length === 0) return null
   return (
     <>
       <span className="badge badge-planned">
-        <span className={`planned-glyph${waiting ? ' planned-glyph-waiting' : ''}`} aria-hidden="true" />
+        <span className="planned-glyph" aria-hidden="true" />
         {label}
       </span>
-      {works.map((w) => (
+      {planned.map((w) => (
         <Fragment key={w.id}>
           <span className="planned-detail">
             <WorkDetail w={w} link />
@@ -84,6 +105,115 @@ export default function PlannedMark({
         </Fragment>
       ))}
     </>
+  )
+}
+
+// WaitNote is the card page's wait (F-0811 crit. 9): the mark and the handoff
+// written out, no click, with the clock. works only name who passed the card on.
+export function WaitNote({
+  mark,
+  handoff,
+  works,
+}: {
+  mark?: HoldMark
+  handoff?: CardHandoff
+  works: ActiveWorkItem[]
+}) {
+  const { t } = useT()
+  const wait = useWaitLines(mark, handoff)
+  if (!mark && !handoff) return null
+  const from = works.find((w) => w.handoff && w.handoff.id === handoff?.id)?.actor
+  return (
+    <div className="feature-note feature-wait">
+      <span className="wait-glyph">
+        <Clock overdue={wait.overdue} />
+      </span>
+      <div>
+        {wait.mark.map((l) => (
+          <p key={l}>{l}</p>
+        ))}
+        {handoff && (
+          <>
+            {handoff.next && (
+              <p>
+                {t.kanban.plannedNext}: {handoff.next}
+              </p>
+            )}
+            <p>
+              {t.kanban.plannedHandoff}{' '}
+              <a href={`#/handoffs/${handoff.id}`}>
+                <code>{handoff.id}</code>
+              </a>{' '}
+              {from && (
+                <>
+                  {t.kanban.plannedHandoffBy} <code>{from}</code>{' '}
+                </>
+              )}
+              {t.kanban.plannedHandoffAge(handoff.at)}, {t.kanban.plannedHandoffNobody}
+            </p>
+          </>
+        )}
+      </div>
+    </div>
+  )
+}
+
+// localDay is today on the reader's calendar as YYYY-MM-DD, never UTC's.
+export function localDay(): string {
+  const d = new Date()
+  const two = (n: number) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`
+}
+
+// useWaitLines writes the mark and the handoff, one fact a line.
+function useWaitLines(mark: HoldMark | undefined, handoff: CardHandoff | undefined) {
+  const { t } = useT()
+  const { locale } = useDatePrefs()
+  const overdue = !!mark?.until && mark.until < localDay()
+  return {
+    overdue,
+    mark: mark
+      ? [
+          t.wait.onHold(mark.reason || t.wait.noReason),
+          // The day is written as stored: read and shown both in UTC.
+          ...(mark.until
+            ? [
+                t.wait.until(formatInstant(`${mark.until}T00:00:00Z`, 'date', { locale, timeZone: 'UTC' })) +
+                  (overdue ? ` · ${t.wait.passed}` : ''),
+              ]
+            : []),
+          // A person's shell signs "local", which names nobody.
+          t.wait.setBy(mark.by === 'local' ? t.wait.person : mark.by, mark.for === 'person' && mark.by.startsWith('agent'), mark.at),
+        ]
+      : [],
+    handoff: handoff
+      ? [
+          // What it waits for comes first; who can take it, after.
+          ...(handoff.next ? [`${t.kanban.plannedNext}: ${handoff.next}`] : []),
+          `${t.kanban.plannedHandoff} ${handoff.id} ${t.kanban.plannedHandoffAge(handoff.at)}, ${t.kanban.plannedHandoffNobody}`,
+        ]
+      : [],
+  }
+}
+
+// Clock: inline SVG, like Expand's Chevron. Overdue is another shape, an alarm
+// clock ringing, so it does not rest on colour.
+export function Clock({ overdue = false }: { overdue?: boolean }) {
+  return (
+    <svg className="clock" viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+      {overdue ? (
+        <>
+          <path d="M1.2 4.2 4.2 1.4M14.8 4.2l-3-2.8" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+          <circle cx="8" cy="9" r="6.5" fill="currentColor" />
+          <path d="M8 5.8V9l2.3 1.5" fill="none" stroke="var(--surface)" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+        </>
+      ) : (
+        <>
+          <circle cx="8" cy="8" r="6.4" fill="none" stroke="currentColor" strokeWidth="1.6" />
+          <path d="M8 4.5V8l2.4 1.6" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+        </>
+      )}
+    </svg>
   )
 }
 

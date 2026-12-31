@@ -22,7 +22,7 @@ import (
 func sendBack(repoDir string, f *store.Feature, reason, doc string, rev int) error {
 	f.State = domain.StateInDevelopment
 	f.UpdatedAt = time.Now().UTC()
-	resetForRevert(f, domain.StateImplemented)
+	resetForRevert(f, domain.StateImplemented, reason, false)
 	if err := store.SaveFeature(repoDir, *f); err != nil {
 		return err
 	}
