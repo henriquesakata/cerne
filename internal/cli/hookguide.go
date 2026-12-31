@@ -56,7 +56,7 @@ func ensureGuide(cfg project.Config, projDir, format string) string {
 		err = gitback.WithLockWait(filepath.Join(cacheDir, "guide.lock"), sessionLockWait, run)
 	}
 	if err == nil || present() {
-		return fmt.Sprintf("cerne: the authoring guide was missing from this checkout (a new worktree starts without the gitignored skill folders) and is now installed at %s. Read %s before you create or change any card.", rel, rel)
+		return fmt.Sprintf("cerne: the authoring guide was missing (new worktree) and is now installed at %s. Read %s before you create or change any card.", rel, rel)
 	}
 	if errors.Is(err, gitback.ErrLockTimeout) {
 		err = fmt.Errorf("another session is installing it: %w", err)
