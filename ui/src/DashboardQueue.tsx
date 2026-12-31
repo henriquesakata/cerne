@@ -1,0 +1,58 @@
+import { useState } from 'react'
+import { resolveQueued, type QueuedWrite } from './api'
+import { useT } from './i18n'
+
+// The writes the backend refused (F-0806): what each one says, why, and the two
+// ways out. Nothing shows with none.
+export default function SetAsideWrites({ items = [], onDone }: { items?: QueuedWrite[]; onDone: () => void }) {
+  const { t } = useT()
+  const m = t.dashboard.setAside
+  const [busy, setBusy] = useState<string | null>(null)
+  // Kept apart from the list: a retry that fails from outside takes the request off it.
+  const [failed, setFailed] = useState<string | null>(null)
+  if (items.length === 0 && failed === null) return null
+
+  const resolve = (code: string, action: 'retry' | 'drop') => {
+    setBusy(code)
+    setFailed(null)
+    resolveQueued(code, action)
+      .catch((e: unknown) => setFailed(e instanceof Error ? e.message : String(e)))
+      .finally(() => {
+        setBusy(null)
+        onDone()
+      })
+  }
+  const ids = (list?: string[]) => (list?.length ? list.join(', ') : m.none)
+  return (
+    <section className="dash-attention dash-set-aside">
+      <h2>{m.title}</h2>
+      {failed !== null && (
+        <p className="form-error" role="alert">
+          {m.failed(failed)}
+        </p>
+      )}
+      <ul>
+        {items.map((r) => (
+          <li key={r.code}>
+            <p>{m.what[r.kind ?? 'unknown'](ids(r.targets))}</p>
+            <p className="dash-set-aside-text">{r.kind === 'feedback' ? m.answer(ids(r.helped), ids(r.noise)) : r.text}</p>
+            <p className="muted">{m.reason(r.set_aside ?? '')}</p>
+            <div className="dash-set-aside-actions">
+              {(['retry', 'drop'] as const).map((action) => (
+                <button
+                  key={action}
+                  type="button"
+                  className="queue-btn"
+                  aria-disabled={busy !== null || undefined}
+                  onClick={busy === null ? () => resolve(r.code, action) : undefined}
+                >
+                  {m[action]}
+                </button>
+              ))}
+            </div>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}

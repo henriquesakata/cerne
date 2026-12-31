@@ -161,6 +161,18 @@ export type StateResponse = {
   knowledge?: boolean
   // F-0643: the backend folder when it is local with no remote; '' otherwise.
   local_backend?: string
+  // F-0806: the queued writes the backend refused; absent with none.
+  set_aside_writes?: QueuedWrite[]
+}
+
+export type QueuedWrite = {
+  code: string
+  kind?: 'worklog' | 'feedback' | 'skip'
+  targets?: string[]
+  text?: string
+  helped?: string[]
+  noise?: string[]
+  set_aside?: string
 }
 
 export type FeatureDocs = {
@@ -436,6 +448,15 @@ export async function fetchUpdate(): Promise<UpdateState | null> {
   if (r.status === 404) return null
   if (!r.ok) throw new Error(await errorMessage(r))
   return (await r.json()) as UpdateState
+}
+
+// resolveQueued retries or discards a set aside write (F-0806).
+export async function resolveQueued(code: string, action: 'retry' | 'drop'): Promise<void> {
+  const r = await fetch(`${base()}/queue/${encodeURIComponent(code)}/${action}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+  })
+  if (!r.ok) throw new Error(await errorMessage(r))
 }
 
 // startUpdate pede a troca do binário (F-0480): 202 aceita; o andamento chega
@@ -743,6 +764,8 @@ export type CallTimes = {
   weeks: WeekWait[]
   unmeasured: number // chamadas de um cerne antigo: têm duração, não para onde ela foi
   log_since: string | null
+  // F-0806: what the write queue did in the period; absent with nothing.
+  queue?: { written: number; median_wait_ms: number; p90_wait_ms: number; retried: number; set_aside: number }
 }
 
 export async function fetchUsage(days: number): Promise<UsageReport> {

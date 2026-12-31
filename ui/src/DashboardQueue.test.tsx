@@ -1,0 +1,71 @@
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import '@testing-library/jest-dom/vitest'
+import SetAsideWrites from './DashboardQueue'
+import { I18nProvider } from './i18n'
+import type { QueuedWrite } from './api'
+
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+  localStorage.removeItem('cerne-lang')
+})
+
+const items: QueuedWrite[] = [
+  { code: 'q-1', kind: 'worklog', targets: ['W-1'], text: 'found the leak', set_aside: 'the work is closed' },
+  { code: 'q-2', kind: 'feedback', targets: ['F-2'], helped: ['N-1'], set_aside: 'not shown' },
+]
+
+// F-0806 crit. 11
+describe('SetAsideWrites', () => {
+  it('shows nothing when there are none', () => {
+    const { container } = render(<SetAsideWrites items={undefined} onDone={() => {}} />)
+    expect(container).toBeEmptyDOMElement()
+  })
+
+  it('shows each request with its text and reason', () => {
+    render(<SetAsideWrites items={items} onDone={() => {}} />)
+    expect(screen.getByRole('heading', { name: 'Escritas recusadas' })).toBeInTheDocument()
+    expect(screen.getByText('Registro no log de W-1')).toBeInTheDocument()
+    expect(screen.getByText('found the leak')).toBeInTheDocument()
+    expect(screen.getByText(/the work is closed/)).toBeInTheDocument()
+    expect(screen.getByText('Resposta sobre as notas de F-2')).toBeInTheDocument()
+    expect(screen.getByText('ajudaram: N-1 · ruído: nenhuma')).toBeInTheDocument()
+  })
+
+  it('speaks the reader’s locale', () => {
+    localStorage.setItem('cerne-lang', 'en')
+    render(
+      <I18nProvider>
+        <SetAsideWrites items={[{ code: 'q-3', kind: 'skip', targets: ['F-1', 'F-2'], text: 'none', set_aside: 'x' }]} onDone={() => {}} />
+      </I18nProvider>,
+    )
+    expect(screen.getByText('Learnings triage of F-1, F-2')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Discard' })).toBeInTheDocument()
+  })
+
+  it.each([
+    ['Tentar de novo', 'retry'],
+    ['Descartar', 'drop'],
+  ])('%s posts to the request and reloads', async (label, action) => {
+    const fetch = vi.fn((..._: unknown[]) => Promise.resolve({ ok: true, json: () => Promise.resolve({ ok: true }) }))
+    vi.stubGlobal('fetch', fetch)
+    const done = vi.fn()
+    render(<SetAsideWrites items={items.slice(0, 1)} onDone={done} />)
+    fireEvent.click(screen.getByRole('button', { name: label }))
+    await waitFor(() => expect(done).toHaveBeenCalled())
+    expect(String(fetch.mock.calls[0][0])).toContain(`/queue/q-1/${action}`)
+    expect(fetch.mock.calls[0][1]).toMatchObject({ method: 'POST' })
+  })
+
+  it('keeps the error on screen, also after the request left the list', async () => {
+    vi.stubGlobal('fetch', () => Promise.resolve({ ok: false, status: 422, json: () => Promise.resolve({ error: 'no network' }) }))
+    const done = vi.fn()
+    const view = render(<SetAsideWrites items={items.slice(0, 1)} onDone={done} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Tentar de novo' }))
+    await screen.findByText(/no network/)
+    view.rerender(<SetAsideWrites items={[]} onDone={done} />)
+    expect(screen.getByText(/no network/)).toBeInTheDocument()
+  })
+})

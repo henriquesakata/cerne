@@ -202,7 +202,7 @@ function Weeks({ s }: { s: CallTimes }) {
 // Where the agents wait on cerne (F-0805), the same calculation as
 // `cerne stats --calls`: what needs action first, then the numbers.
 export default function SpeedBlock({ rep }: { rep: UsageReport }) {
-  const { m } = useSpeedText()
+  const { m, time } = useSpeedText()
   const instant = useInstant()
   const s = rep.call_times
   if (!s) return null // an older cerne sends none
@@ -210,6 +210,7 @@ export default function SpeedBlock({ rep }: { rep: UsageReport }) {
   return (
     <Detail id="usage-speed" title={m.title} count={s.worse.length + rows.filter((r) => r.target === 'off').length}>
       <p className="muted">{s.log_since === null ? m.noLog : m.since(instant(s.log_since, 'datetime'))}</p>
+      {s.queue && <p>{m.queue(s.queue.written, time(s.queue.median_wait_ms), time(s.queue.p90_wait_ms), s.queue.retried, s.queue.set_aside)}</p>}
       {(rows.length > 0 || s.worse.length > 0) && <Worse s={s} />}
       {rows.length === 0 ? (
         <p className="muted">{m.none}</p>

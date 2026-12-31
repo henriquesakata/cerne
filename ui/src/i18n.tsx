@@ -518,6 +518,21 @@ const ptBR = {
     lightModeLink: 'Configurações',
     localBackend: (path: string) =>
       `O backend deste projeto é uma pasta local sem remote (${path}): a documentação existe só nesta máquina, e um clone do projeto em outra máquina não a alcança. Para movê-lo a um repositório git vazio, rode:`,
+    setAside: {
+      title: 'Escritas recusadas',
+      what: {
+        worklog: (ids: string) => `Registro no log de ${ids}`,
+        feedback: (ids: string) => `Resposta sobre as notas de ${ids}`,
+        skip: (ids: string) => `Triagem de aprendizados de ${ids}`,
+        unknown: (_: string) => 'Pedido que não abre',
+      },
+      answer: (helped: string, noise: string) => `ajudaram: ${helped} · ruído: ${noise}`,
+      none: 'nenhuma',
+      reason: (why: string) => `Recusado: ${why}`,
+      failed: (why: string) => `Não foi possível: ${why}`,
+      retry: 'Tentar de novo',
+      drop: 'Descartar',
+    },
     firstSteps: 'Primeiros passos',
     firstStepsDone: 'feito',
     firstStepsTodo: 'pendente',
@@ -1349,6 +1364,8 @@ const ptBR = {
       title: 'Onde os agentes esperam',
       since: (d: string) => `Tempos medidos nesta máquina desde ${d}.`,
       noLog: 'Os tempos passam a contar a partir de agora, nesta máquina.',
+      queue: (n: number, median: string, p90: string, retried: number, aside: number) =>
+        `Fila de escrita: ${n === 1 ? '1 pedido gravado' : `${n} pedidos gravados`}, espera mediana ${median}, p90 ${p90}; ${retried} com mais de uma tentativa; ${aside === 1 ? '1 recusado' : `${aside} recusados`}.`,
       none: 'Nenhuma chamada no período.',
       worse: 'Piorou',
       worseText: (b: string, a: string, cb: string, ca: string, v: string) => `: tempo próprio ${b} → ${a}, CPU ${cb} → ${ca} desde a ${v}.`,
@@ -4045,6 +4062,21 @@ const en: Messages = {
     lightModeLink: 'Settings screen',
     localBackend: (path: string) =>
       `This project's backend is a local folder with no remote (${path}): the documentation exists only on this machine, and a clone of the project on another machine cannot reach it. To move it to an empty git repository, run:`,
+    setAside: {
+      title: 'Refused writes',
+      what: {
+        worklog: (ids: string) => `Log entry on ${ids}`,
+        feedback: (ids: string) => `Answer about the notes of ${ids}`,
+        skip: (ids: string) => `Learnings triage of ${ids}`,
+        unknown: (_: string) => 'Request that cannot be read',
+      },
+      answer: (helped: string, noise: string) => `helped: ${helped} · noise: ${noise}`,
+      none: 'none',
+      reason: (why: string) => `Refused: ${why}`,
+      failed: (why: string) => `It did not work: ${why}`,
+      retry: 'Retry',
+      drop: 'Discard',
+    },
     firstSteps: 'First steps',
     firstStepsDone: 'done',
     firstStepsTodo: 'to do',
@@ -4863,6 +4895,8 @@ const en: Messages = {
       title: 'Where the agents wait',
       since: (d: string) => `Times measured on this machine since ${d}.`,
       noLog: 'Times are counted from now on, on this machine.',
+      queue: (n: number, median: string, p90: string, retried: number, aside: number) =>
+        `Write queue: ${n === 1 ? '1 request written' : `${n} requests written`}, waited median ${median}, p90 ${p90}; ${retried} tried more than once; ${aside} set aside.`,
       none: 'No calls in this period.',
       worse: 'Got worse',
       worseText: (b: string, a: string, cb: string, ca: string, v: string) => `: own time ${b} → ${a}, CPU ${cb} → ${ca} since ${v}.`,
