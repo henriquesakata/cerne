@@ -165,15 +165,27 @@ func enqueue(repoDir, projDir string, r queued, now time.Time) (string, error) {
 	if err := os.MkdirAll(queueDir(repoDir), 0o700); err != nil {
 		return "", err
 	}
-	lock, err := queueLock(repoDir, "queue.add.lock")
+	unlock, err := lockQueueFiles(repoDir)
 	if err != nil {
 		return "", err
 	}
-	defer func() { _ = lock.Close() }()
-	if err := oslock.Lock(lock); err != nil {
-		return "", err
-	}
+	defer unlock()
 	return addRequest(repoDir, r)
+}
+
+// lockQueueFiles takes the lock under which a request is added, put back or
+// removed by whoever asked; unlock releases it. It is held for one file's
+// read and write, never while the queue is applied.
+func lockQueueFiles(repoDir string) (unlock func(), err error) {
+	lock, err := queueLock(repoDir, "queue.add.lock")
+	if err != nil {
+		return nil, err
+	}
+	if err := oslock.Lock(lock); err != nil {
+		_ = lock.Close()
+		return nil, err
+	}
+	return func() { _ = lock.Close() }, nil
 }
 
 // addRequest is enqueue under its lock.

@@ -23,7 +23,7 @@ const queueApplyLock = "queue.lock"
 // tests' seams: between a request's push and its removal, between an owner's
 // last request and its release of the lock, and between a drop asked and the
 // lock it takes.
-var queueHookBeforeRemove, queueHookBeforeRelease, queueHookBeforeDrop, queueHookBeforeWait func()
+var queueHookBeforeRemove, queueHookBeforeRelease, queueHookBeforeDrop, queueHookBeforeWait, queueHookBeforeSave func()
 
 // queueNow is the clock read when a request is settled or a try fails.
 var queueNow = time.Now

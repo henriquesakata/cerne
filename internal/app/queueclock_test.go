@@ -7,6 +7,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/henriquesakata/cerne/internal/oslock"
 )
 
 // atClock sets the clock the queue reads when it settles a request.
@@ -75,6 +77,61 @@ func TestApplyNowOfAWrittenRequestWhenALaterOneFails(t *testing.T) {
 	}
 	t.Cleanup(func() { queueHookBeforeRemove = nil })
 	if err := ApplyNow(repoDir, code); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// F-0806 crit. 11: a drop that arrives in the middle of a retry does not bring
+// the discarded request back.
+func TestADropDuringARetryStays(t *testing.T) {
+	repoDir, projDir, origin := queueWork(t)
+	code := mustEnqueueLog(t, repoDir, projDir, "discarded")
+	r := mustReadQueue(t, repoDir)[0]
+	r.Aside = "refused"
+	if err := saveRequest(r); err != nil {
+		t.Fatal(err)
+	}
+	dropped := make(chan error, 1)
+	queueHookBeforeSave = func() {
+		go func() { dropped <- DropQueued(repoDir, code) }()
+		select {
+		case err := <-dropped:
+			dropped <- err
+		case <-time.After(300 * time.Millisecond): // the drop waits for the retry
+		}
+	}
+	t.Cleanup(func() { queueHookBeforeSave = nil })
+	if err := RetryQueued(repoDir, code); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-dropped; err != nil {
+		t.Fatal(err)
+	}
+	if _, texts := originState(t, origin); len(texts) != 0 || len(mustReadQueue(t, repoDir)) != 0 {
+		t.Fatalf("log = %q, queue = %+v", texts, mustReadQueue(t, repoDir))
+	}
+}
+
+// F-0806 crit. 11: a retry does not fail as busy while the queue's process is
+// at another request.
+func TestRetryWhileTheQueueIsBeingApplied(t *testing.T) {
+	repoDir, projDir, _ := queueWork(t)
+	code := mustEnqueueLog(t, repoDir, projDir, "again")
+	r := mustReadQueue(t, repoDir)[0]
+	r.Aside = "refused"
+	if err := saveRequest(r); err != nil {
+		t.Fatal(err)
+	}
+	owner, err := queueLock(repoDir, queueApplyLock)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := oslock.Lock(owner); err != nil {
+		t.Fatal(err)
+	}
+	queueHookBeforeWait = func() { _ = owner.Close() }
+	t.Cleanup(func() { queueHookBeforeWait = nil })
+	if err := RetryQueued(repoDir, code); err != nil {
 		t.Fatal(err)
 	}
 }

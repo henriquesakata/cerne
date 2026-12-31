@@ -121,6 +121,19 @@ func queuedByCode(repoDir, code string) (queued, error) {
 // RetryQueued puts a set aside request back in its place in the queue and
 // tries it now.
 func RetryQueued(repoDir, code string) error {
+	if err := putBack(repoDir, code); err != nil {
+		return err
+	}
+	return ApplyNow(repoDir, code)
+}
+
+// putBack is the retry's read and write, one step for a drop.
+func putBack(repoDir, code string) error {
+	unlock, err := lockQueueFiles(repoDir)
+	if err != nil {
+		return err
+	}
+	defer unlock()
 	r, err := queuedByCode(repoDir, code)
 	switch {
 	case err != nil:
@@ -131,10 +144,10 @@ func RetryQueued(repoDir, code string) error {
 		return fmt.Errorf("%w: %s", errQueuedUnreadable, code)
 	}
 	r.Aside = ""
-	if err := saveRequest(r); err != nil {
-		return err
+	if queueHookBeforeSave != nil {
+		queueHookBeforeSave()
 	}
-	return ApplyNow(repoDir, code)
+	return saveRequest(r)
 }
 
 // DropQueued discards a request, waiting or set aside, while no one applies the
@@ -154,7 +167,13 @@ func DropQueued(repoDir, code string) error {
 	} else if err != nil {
 		return err
 	}
-	// Looked up under the lock: one its owner just wrote is not dropped.
+	unlock, err := lockQueueFiles(repoDir)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	// Looked up under the locks: one its owner just wrote is not dropped, and a
+	// retry does not save one back.
 	r, err := queuedByCode(repoDir, code)
 	if err != nil {
 		return err
