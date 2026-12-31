@@ -294,10 +294,11 @@ func writeSessionStart(w io.Writer, cfg project.Config, projDir string, in hookI
 
 // scriptNames is the command names for a Claude Code script that leaves them to
 // the channel, which alone knows whether they fit (B-0190): one that reports
-// its characters. An older script prints them itself, and a knowledge project's
-// rules carry them.
+// its characters. An older script prints them itself, and the rules of a
+// project in knowledge mode (marked so, or with the feature flow off) carry
+// them.
 func scriptNames(projDir string) startPart {
-	if os.Getenv("CERNE_HOOK_RULES_CHARS") == "" || project.KnowledgeProject(projDir) {
+	if os.Getenv("CERNE_HOOK_RULES_CHARS") == "" || project.KnowledgeMode(projDir) {
 		return startPart{}
 	}
 	return formsOf(guide.Names(Root())+"\n", namesByCommand+"\n")
