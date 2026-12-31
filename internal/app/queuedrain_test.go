@@ -137,18 +137,35 @@ func TestApplyQueueSetsARefusedRequestAside(t *testing.T) {
 
 // F-0806 crit. 10: a failure that is not the request's keeps it waiting.
 func TestApplyQueueKeepsRequestOnAFailureFromOutside(t *testing.T) {
-	repoDir, projDir, _ := queueWork(t)
+	repoDir, projDir, origin := queueWork(t)
 	mustEnqueueLog(t, repoDir, projDir, "kept")
-	r := mustReadQueue(t, repoDir)[0]
-	r.Branch = "elsewhere" // the clone is on main
-	if err := saveRequest(r); err != nil {
-		t.Fatal(err)
-	}
-	if err := applyAt(t, repoDir, logNow); !errors.Is(err, gitback.ErrBranchMismatch) {
-		t.Fatalf("err = %v, want the branch mismatch", err)
+	takeDown(t, origin)
+	if err := applyAt(t, repoDir, logNow); err == nil {
+		t.Fatal("applied with no origin")
 	}
 	if q := mustReadQueue(t, repoDir); len(q) != 1 || q[0].Aside != "" {
 		t.Fatalf("queue = %+v, want it waiting", q)
+	}
+}
+
+// F-0806 crit. 10, 11: a request born for another branch than the clone's will
+// never apply: it is set aside with that reason and the others go on.
+func TestApplyQueueSetsAsideARequestForAnotherBranch(t *testing.T) {
+	repoDir, projDir, origin := queueWork(t)
+	mustEnqueueLog(t, repoDir, projDir, "stuck")
+	mustEnqueueLog(t, repoDir, projDir, "behind it")
+	r := mustReadQueue(t, repoDir)[0]
+	r.Branch = "elsewhere" // the clone is on main, for good
+	if err := saveRequest(r); err != nil {
+		t.Fatal(err)
+	}
+	apply(t, repoDir)
+	q := mustReadQueue(t, repoDir)
+	if len(q) != 1 || q[0].Code != r.Code || !strings.Contains(q[0].Aside, "elsewhere") {
+		t.Fatalf("queue = %+v, want %s set aside for its branch", q, r.Code)
+	}
+	if _, texts := originState(t, origin); !slices.Equal(texts, []string{"behind it"}) {
+		t.Fatalf("log = %q", texts)
 	}
 }
 
@@ -301,10 +318,7 @@ func TestDropARequestThatHoldsTheQueue(t *testing.T) {
 	mustEnqueueLog(t, repoDir, projDir, "stuck")
 	mustEnqueueLog(t, repoDir, projDir, "behind it")
 	r := mustReadQueue(t, repoDir)[0]
-	r.Branch = "elsewhere" // the clone is on main, for good
-	if err := saveRequest(r); err != nil {
-		t.Fatal(err)
-	}
+	up := takeDown(t, origin)
 	_, err := AppendWorkLog(repoDir, projDir, "W-0001", "", "spot", 0, logNow)
 	for _, want := range []string{r.Code, "work log on W-0001", "'cerne queue'", "run the same command again"} {
 		if err == nil || !strings.Contains(err.Error(), want) {
@@ -328,8 +342,9 @@ func TestDropARequestThatHoldsTheQueue(t *testing.T) {
 	if err := DropQueued(repoDir, r.Code); err != nil {
 		t.Fatal(err)
 	}
-	// The drop answers without the network: what was behind is left, due now,
+	// The drop answered without the network: what was behind is left, due now,
 	// to the process the call opens.
+	up()
 	if _, texts := originState(t, origin); len(texts) != 0 || len(mustReadQueue(t, repoDir)) != 1 || !QueueDue(repoDir, time.Now()) {
 		t.Fatalf("log = %q, queue = %+v", texts, mustReadQueue(t, repoDir))
 	}

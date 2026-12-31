@@ -175,6 +175,10 @@ var errAlreadyWritten = errors.New("already written")
 // project folder, .docs/ or docs.lock.
 func (rd *round) apply(r queued) (refused, err error) {
 	repoDir := rd.repoDir
+	// The branch is the request's own: this one is never going to apply.
+	if err := gitback.CheckBranch(repoDir, r.Branch); errors.Is(err, gitback.ErrBranchMismatch) {
+		return err, nil
+	}
 	err = gitback.WithLock(gitback.LockPath(repoDir), func() error {
 		base, err := rd.ready(r)
 		if err != nil {
