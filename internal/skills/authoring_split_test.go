@@ -86,7 +86,7 @@ func TestSkillMdKeepsTheRules(t *testing.T) {
 	c := All()[0].Content
 	rules := map[string][]string{
 		"human gates": {
-			"Do not run `cerne feature approve` yourself — an agent approving its own spec defeats the gate.",
+			"Do not run `cerne feature approve` yourself unless `cerne next` says to — approving your own spec defeats the gate.",
 			"Do not run `cerne feature accept` yourself either — report the feature is implemented and ask a human to accept it.",
 			"**Only run `cerne feature approve`/`accept` yourself when `[gates]` explicitly sets that gate to `\"auto\"`**",
 		},
@@ -136,6 +136,17 @@ var rewritten = []string{
 	"Afterwards `cerne pull` refreshes",
 	"Just `cerne pull` to materialize it locally",
 	"**No fill, no push** (a `cerne push` now would report nothing to send)",
+	// F-0810: under gates.approve = review, the default, the spec review approves.
+	"**Approval and acceptance are human gates by default.**",
+	"Two points in the loop are reserved for a human",
+	"- **Start of the loop —**",
+	"Both gates are the owner's settings",
+	"**Only run `cerne feature approve`/`accept`",
+	"Only then ask a human to run `cerne feature approve F-NNNN`",
+	"The approve keeps the spec it accepted; any spec whose content",
+	"Report the candidate is ready and wait.",
+	"Do not run `cerne feature approve` yourself — an agent",
+	"A spec whose content differs from the approved one stales the approval",
 	// F-0804: a task may be born under a candidate parent, as a candidate.
 	"Decompose it with `cerne task new",
 	"`--parent` on a task must name a committed feature/epic",
@@ -293,6 +304,14 @@ func TestNoSentenceOfTheSkillBeforeF0675IsLost(t *testing.T) {
 // start, with the reason: a sentence changed on purpose is listed here in the
 // commit that changes it. Every other moved sentence is carried whole.
 var f0675Rewritten = []string{
+	// F-0810: under gates.approve = review, the default, the spec review approves.
+	"**Approval and acceptance are human gates by default.**",
+	"Two points in the loop are reserved for a human",
+	"- **Start of the loop —**",
+	"Both gates are the owner's settings",
+	"**Only run `cerne feature approve`/`accept`",
+	"Do not run `cerne feature approve` yourself — an agent",
+	"A spec whose content differs from the approved one stales the approval",
 	// F-0785: step 2 gains the spec critic; reworded to fit the size budget.
 	"`cerne feature approve --check` lists `untagged` and `capability-missing`; each comes",
 	"Re-tag with `cerne feature retag`; rename a component on every entity in one write",

@@ -25,6 +25,7 @@ import (
 // hidden, and exit 0 even with findings (it is informational, not a gate).
 func TestNext(t *testing.T) {
 	projDir, _, repoDir := setupProject(t)
+	setSetting(t, projDir, "gates.approve", "human") // reads the human gate (F-0810)
 	now := time.Now().UTC()
 	features := []store.Feature{
 		{ID: "F-0001", Title: "Em dev", Module: "core", State: domain.StateInDevelopment},
@@ -190,6 +191,7 @@ func TestNextNoteTicksTheInterview(t *testing.T) {
 // place of them; a done step is ticked.
 func TestNextCandidateFirstSteps(t *testing.T) {
 	projDir, _, repoDir := setupProject(t)
+	setSetting(t, projDir, "gates.approve", "human") // reads the human gate (F-0810)
 	now := time.Now().UTC()
 	f := store.Feature{ID: "F-0001", Title: "Candidata", State: domain.StateCandidate, CreatedAt: now, UpdatedAt: now}
 	if err := store.SaveFeature(repoDir, f); err != nil {

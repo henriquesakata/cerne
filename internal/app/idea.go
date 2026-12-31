@@ -250,6 +250,20 @@ type PromoteOptions struct {
 	SetFacets, SetComponents bool
 	Capabilities             []string
 	RequireComplete          bool
+	Hold                     bool   // F-0810: the card is born on hold
+	OnBehalf                 string // the person's words, when an agent promotes for them
+}
+
+// tags are the card's: the idea's, unless a promote flag replaces them.
+func (o PromoteOptions) tags(i store.Idea) (facets, components []string) {
+	facets, components = i.Facets, i.Components
+	if o.SetFacets {
+		facets = o.Facets
+	}
+	if o.SetComponents {
+		components = o.Components
+	}
+	return facets, components
 }
 
 // refuseIncompleteCard asks cardImpediments — the approve check's own
@@ -316,13 +330,7 @@ func PromoteIdea(repoDir, projDir, id string, o PromoteOptions) (store.Idea, sto
 			text = strings.TrimSpace(i.Title + "\n\n" + i.Body)
 		}
 		context := fmt.Sprintf("**Origem:** ideia [[%s]] (capturada em %s)\n\n%s", i.ID, i.CreatedAt.Format(time.DateOnly), text)
-		facets, components := i.Facets, i.Components
-		if o.SetFacets {
-			facets = o.Facets
-		}
-		if o.SetComponents {
-			components = o.Components
-		}
+		facets, components := o.tags(i)
 		n := prepareFeature("F", title, o.Module, "", facets, components, spectmpl.StubWithContextIn(store.DocsLanguage(repoDir), title, context), o.Force, "", "")
 		if n.capabilities, err = knownCapabilities(repoDir, o.Capabilities); err != nil {
 			return "", err
@@ -332,15 +340,17 @@ func PromoteIdea(repoDir, projDir, id string, o PromoteOptions) (store.Idea, sto
 				return "", err
 			}
 		}
-		n.fromIdea = i.ID
-		n.origin, _, _ = resolveOrigin("") // a blank quote is the only error
+		n.fromIdea, n.hold = i.ID, o.Hold
+		if n.origin, n.onBehalf, err = resolveOrigin(o.OnBehalf); err != nil {
+			return "", err
+		}
 		n.light = !projectGates(projDir).GauntletEnabled()
 		if f, _, err = n.mint(repoDir); err != nil {
 			return "", err
 		}
 		if i.Mirror != nil { // the outside issue follows the card (F-0449): its accept closes it
 			m := *i.Mirror
-			f.Mirror = &m
+			f.Mirror, f.ApprovalHeld = &m, o.Hold // a hold holds the sync too (F-0810)
 			if err := store.SaveFeature(repoDir, f); err != nil {
 				return "", err
 			}

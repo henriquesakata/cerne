@@ -83,7 +83,7 @@ func TestQueueDue(t *testing.T) {
 	if !QueueDue(repoDir, logNow) {
 		t.Fatal("not due with a request waiting")
 	}
-	markFailed(repoDir, logNow)
+	MarkQueueFailed(repoDir, logNow)
 	if QueueDue(repoDir, logNow.Add(30*time.Second)) || !QueueDue(repoDir, logNow.Add(2*time.Minute)) {
 		t.Fatal("the failed try does not hold the next one for a minute")
 	}
@@ -99,7 +99,7 @@ func TestRetryTriesNow(t *testing.T) {
 	if err := saveRequest(r); err != nil {
 		t.Fatal(err)
 	}
-	markFailed(repoDir, time.Now())
+	MarkQueueFailed(repoDir, time.Now())
 	if err := RetryQueued(repoDir, code); err != nil {
 		t.Fatal(err)
 	}

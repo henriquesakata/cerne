@@ -9,6 +9,7 @@ import {
   answerClarification,
   correctClarification,
   fetchArtifactText,
+  putHold,
   fetchFeature,
   fetchFeatureAgents,
   fetchPendings,
@@ -74,6 +75,7 @@ vi.mock('./api', async (importOriginal) => ({
   unpromoteIdea: vi.fn(),
   postRiskFeedback: vi.fn(async () => ({})),
   putAcceptMode: vi.fn(async () => ({})),
+  putHold: vi.fn(async () => ({ approved: false })),
   fetchSettings: vi.fn(async () => ({ settings: [{ id: 'gates.accept', value: acceptGate }], files: {} })),
 }))
 
@@ -2470,7 +2472,7 @@ describe('F-0785: a revisão da spec no painel de aprovação', () => {
       approve_readiness: [{ code: 'spec-unreviewed', message: 'no spec review recorded', hard: false }],
     })
     expect(panel.querySelector('.spec-review')).toBeInTheDocument()
-    expect(panel).toHaveTextContent('Spec sem rodada de revisão')
+    expect(panel).toHaveTextContent('Nenhuma rodada do crítico aprova o texto atual da spec')
   })
 
   it('a lista de rodadas traz as do agente com data, veredito e marca', async () => {
@@ -2485,5 +2487,99 @@ describe('F-0785: a revisão da spec no painel de aprovação', () => {
     expect(agent).toHaveTextContent('pede mudanças')
     expect(agent).toHaveTextContent('Spec mudou depois desta rodada')
     expect(screen.getByTitle('roast-1.md').closest('li')).toHaveTextContent('sem veredito')
+  })
+})
+
+// F-0812: the agent level shows next to the state, in the screen's language.
+describe('FeaturePage agent level badge (F-0812)', () => {
+  afterEach(() => localStorage.removeItem('cerne-lang'))
+
+  // F-0812 crit. 1, 2
+  it.each<[string, 'leve' | 'padrão' | 'avançado', string]>([
+    ['pt-BR', 'leve', 'Nível do agente: leve'],
+    ['pt-BR', 'padrão', 'Nível do agente: padrão'],
+    ['pt-BR', 'avançado', 'Nível do agente: avançado'],
+    ['en', 'leve', 'Agent level: light'],
+    ['en', 'padrão', 'Agent level: standard'],
+    ['en', 'avançado', 'Agent level: advanced'],
+  ])('%s, %s: right after the state, on any tab', async (lang, level, text) => {
+    localStorage.setItem('cerne-lang', lang)
+    payload = { ...detail('implemented'), level }
+    const { container } = render(
+      <I18nProvider>
+        <FeaturePage id="F-0221" />
+      </I18nProvider>,
+    )
+    const badge = await screen.findByText(text)
+    expect(badge).toHaveClass('badge')
+    expect(badge.previousElementSibling).toHaveClass('feature-state')
+    const tabs = container.querySelectorAll('button.tab')
+    expect(tabs).toHaveLength(3)
+    for (const tab of tabs) {
+      fireEvent.click(tab)
+      expect(screen.getByText(text)).toBeInTheDocument()
+    }
+  })
+
+  // F-0812 crit. 3
+  it('no level: no badge', async () => {
+    payload = detail('candidate')
+    render(<FeaturePage id="F-0221" />)
+    await screen.findByText('Feature de teste')
+    expect(screen.queryByText(/Nível do agente/)).not.toBeInTheDocument()
+  })
+})
+
+// F-0810 crit. 5: a marca de espera na página do card, lida de on_hold.
+describe('FeaturePage hold mark (F-0810)', () => {
+  for (const [on_hold, words] of [
+    ['marked', 'Em espera'],
+    ['unsaid', 'Aguarda liberação'],
+  ] as const) {
+    it(`mostra "${words}" no card ${on_hold}`, async () => {
+      payload = { ...detail('candidate'), on_hold }
+      render(<FeaturePage id="F-0221" />)
+      expect(await screen.findByText(words)).toBeInTheDocument()
+    })
+  }
+
+  it('não mostra marca quando o servidor não diz que o card espera', async () => {
+    payload = detail('candidate')
+    render(<FeaturePage id="F-0221" />)
+    await screen.findByRole('heading', { level: 1 })
+    expect(screen.queryByText(/Em espera|Aguarda liberação/)).toBeNull()
+  })
+})
+
+describe('FeaturePage hold button (F-0810)', () => {
+  it('libera o card em espera e diz que a revisão aprovou, depois de o botão sumir', async () => {
+    payload = { ...detail('candidate'), on_hold: 'unsaid' }
+    vi.mocked(putHold).mockImplementationOnce(async () => {
+      payload = detail('approved')
+      return { approved: true }
+    })
+    render(<FeaturePage id="F-0221" />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Liberar F-0221' }))
+    expect(await screen.findByText('F-0221 liberado e aprovado pela revisão da spec.')).toBeInTheDocument()
+    expect(putHold).toHaveBeenCalledWith('F-0221', false)
+    await waitFor(() => expect(screen.queryByRole('button', { name: /Liberar|em espera/ })).toBeNull())
+  })
+
+  it('segura o candidato liberado e mostra a recusa', async () => {
+    payload = detail('candidate')
+    vi.mocked(putHold).mockRejectedValueOnce(new Error('hold refused: no'))
+    render(<FeaturePage id="F-0221" />)
+    // Mora no painel Ações, com as outras escolhas sobre o candidato.
+    const panel = (await screen.findByRole('heading', { name: 'Ações' })).closest('section') as HTMLElement
+    fireEvent.click(within(panel).getByRole('button', { name: 'Pôr em espera F-0221' }))
+    expect(await within(panel).findByText('hold refused: no')).toHaveAttribute('role', 'alert')
+    expect(putHold).toHaveBeenCalledWith('F-0221', true)
+  })
+
+  it('não oferece o botão fora de candidato', async () => {
+    payload = detail('approved')
+    render(<FeaturePage id="F-0221" />)
+    await screen.findByRole('heading', { level: 1 })
+    expect(screen.queryByRole('button', { name: /Liberar|em espera/ })).toBeNull()
   })
 })

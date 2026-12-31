@@ -26,6 +26,9 @@ type UIHost struct {
 	// file when the server is built.
 	Start   CommandStamp
 	Restart func()
+	// OpenQueue starts the write queue's process (F-0806), which only the
+	// command can do.
+	OpenQueue func(projDir, repoDir string)
 }
 
 // Identity is a binary's version and embedded UI, as `cerne ui --identity`

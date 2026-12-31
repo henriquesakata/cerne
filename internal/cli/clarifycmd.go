@@ -17,7 +17,7 @@ import (
 
 // approvalNowStale is the line a write that left an approved spec stale
 // prints (F-0318), push and clarify alike (F-0556): feature id, twice.
-const approvalNowStale = "%s: approval is now stale — spec changed since approval; a human re-approves with 'cerne feature approve %s' (start is blocked until then)\n"
+const approvalNowStale = "%s: approval is now stale — spec changed since approval; it is approved again with 'cerne feature approve %s' (start is blocked until then)\n"
 
 // printApproval says where an answer or a correction left the approval of an
 // approved feature's spec (F-0556); nothing for any other answer.

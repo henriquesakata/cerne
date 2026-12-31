@@ -471,13 +471,14 @@ describe('Custos — filtros (crit. 7)', () => {
       'high (1)',
       'desconhecido (3)',
     ])
-    expect(screen.getByLabelText('Nível da feature')).toBeInTheDocument()
+    expect(screen.getByLabelText('Nível do agente')).toBeInTheDocument()
     expect(screen.getByText('vendor conhecido em 3 de 4, pelos modelos do custo (claude-* → Anthropic)')).toBeInTheDocument()
+    // F-0812 crit. 5, 6, 7
     // F-0427: level and effort name their owner and source, so they stop reading as synonyms.
     expect(
       screen.getByText('esforço de raciocínio do modelo, medido nos transcripts ou declarado no result, em 2 de 4'),
     ).toBeInTheDocument()
-    expect(screen.getByText('porte da feature, declarado na spec, em 3 de 4')).toBeInTheDocument()
+    expect(screen.getByText('capacidade de modelo sugerida na spec para implementar, em 3 de 4')).toBeInTheDocument()
     expect(screen.getByText(/modelo registrado em 4 de 4/)).toBeInTheDocument()
   })
 
@@ -526,6 +527,7 @@ describe('Custos — vazio (crit. 8)', () => {
 })
 
 describe('Custos — inglês (crit. 9)', () => {
+  // F-0812 crit. 5, 6
   it('rótulos em inglês', async () => {
     localStorage.setItem('cerne-lang', 'en')
     render(
@@ -539,7 +541,7 @@ describe('Custos — inglês (crit. 9)', () => {
     expect(await screen.findByText(/4 of 6 delivered in the period with a stamped cost/)).toBeInTheDocument()
     expect(screen.getByRole('table', { name: 'Features in the period' })).toBeInTheDocument()
     expect(screen.getByRole('list', { name: 'Composition by role' })).toHaveTextContent('builder 45% · 850')
-    expect(within(screen.getByLabelText('Feature level')).getAllByRole('option').map((o) => o.textContent)).toEqual([
+    expect(within(screen.getByLabelText('Agent level')).getAllByRole('option').map((o) => o.textContent)).toEqual([
       'all',
       'light (1)',
       'standard (1)',
@@ -547,7 +549,7 @@ describe('Custos — inglês (crit. 9)', () => {
       'unknown (1)',
     ])
     expect(screen.getByLabelText('Model effort')).toBeInTheDocument()
-    expect(screen.getByText("the feature's size, declared in the spec, in 3 of 4")).toBeInTheDocument()
+    expect(screen.getByText('model capability the spec suggests for the work, in 3 of 4')).toBeInTheDocument()
     expect(
       screen.getByText("the model's reasoning effort, measured in the transcripts or declared in the result, in 2 of 4"),
     ).toBeInTheDocument()
@@ -583,6 +585,7 @@ const detail: CostDetail = {
 }
 
 describe('Custos — detalhe da feature (crit. 5)', () => {
+  // F-0812 crit. 5
   it('custo por papel e por modelo, em gráfico e em números, e as rodadas', async () => {
     api.fetchCostDetail.mockResolvedValue(detail)
     render(<CostDetailPage id="F-0001" />)
@@ -597,7 +600,7 @@ describe('Custos — detalhe da feature (crit. 5)', () => {
     expect(screen.getAllByRole('listitem').map((li) => li.textContent)).toEqual(
       expect.arrayContaining(['Rodada 1 — derrota', 'Rodada 2 — vitória']),
     )
-    expect(screen.getByText(/Nível da feature: leve · Esforço do modelo: high \(declarado\)/)).toBeInTheDocument()
+    expect(screen.getByText(/Nível do agente: leve · Esforço do modelo: high \(declarado\)/)).toBeInTheDocument()
     // The drafting LLM is not a vendor of the cost: its own labelled line.
     expect(screen.getByText(/Vendor: Anthropic/)).toBeInTheDocument()
     expect(screen.getByText('Provedor das escritas').parentElement).toHaveTextContent('openai')
@@ -636,7 +639,7 @@ describe('Custos — detalhe da feature (crit. 5)', () => {
   it('sem esforço declarado, a linha de metadados diz desconhecido, nos dois idiomas', async () => {
     api.fetchCostDetail.mockResolvedValue({ ...detail, efforts: [], effort_source: 'unknown' })
     const { unmount } = render(<CostDetailPage id="F-0001" />)
-    expect(await screen.findByText(/Nível da feature: leve · Esforço do modelo: desconhecido ·/)).toBeInTheDocument()
+    expect(await screen.findByText(/Nível do agente: leve · Esforço do modelo: desconhecido ·/)).toBeInTheDocument()
     unmount()
     localStorage.setItem('cerne-lang', 'en')
     api.fetchCostDetail.mockResolvedValue(detail)
@@ -645,7 +648,7 @@ describe('Custos — detalhe da feature (crit. 5)', () => {
         <CostDetailPage id="F-0001" />
       </I18nProvider>,
     )
-    expect(await screen.findByText(/Feature level: light · Model effort: high \(declared\)/)).toBeInTheDocument()
+    expect(await screen.findByText(/Agent level: light · Model effort: high \(declared\)/)).toBeInTheDocument()
   })
 
   it('sem rodada, diz isso sem markdown', async () => {

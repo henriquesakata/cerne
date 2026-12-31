@@ -1,14 +1,17 @@
 package cli
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
 
+	"github.com/henriquesakata/cerne/internal/app"
 	"github.com/henriquesakata/cerne/internal/domain"
 	"github.com/henriquesakata/cerne/internal/store"
 )
@@ -166,5 +169,63 @@ func TestCompleteAsksBothAnswersWithOneCommand(t *testing.T) {
 	mustCerne(t, "note", "feedback", "F-0001", "--helped", "N-0001", "--noise", "N-0002", "--skip-learnings", "only provenance", "--wait", "--dir", projDir)
 	if f, s := answers(t, repoDir); f != 1 || s != 1 {
 		t.Errorf("feedback %d, skips %d", f, s)
+	}
+}
+
+// F-0805 crit. 11: one skip of a card waits at a time, the combined request
+// included. Refused at birth, it says to send the feedback alone, and nothing
+// of it is stored.
+func TestOneSkipOfACardWaitsAtATime(t *testing.T) {
+	t.Setenv("CERNE_SESSION", "11111111-aaaa")
+	both := []string{"note", "feedback", "F-0001", "--helped", "N-0001", "--skip-learnings", "only provenance"}
+	alone := []string{"feature", "learnings", "--skip", "F-0001", "--reason", "only provenance"}
+	const advice = "the skip is already in: send the feedback alone, without --skip-learnings (nothing of this command was stored)"
+	cases := map[string]struct {
+		first, second []string
+		advised       bool
+	}{
+		"skip then both":         {alone, both, true},
+		"both then skip":         {both, alone, false},
+		"both then another both": {both, []string{"note", "feedback", "F-0001", "--noise", "N-0002", "--skip-learnings", "other"}, true},
+	}
+	for name, c := range cases {
+		t.Run(name, func(t *testing.T) {
+			projDir, repoDir := answerCard(t, domain.StateImplemented)
+			holdQueueProcess(t, nil)
+			mustCerne(t, append(slices.Clone(c.first), "--dir", projDir)...)
+			code := waitingIn(t, repoDir)[0].Code
+			_, err := execCerne(t, append(slices.Clone(c.second), "--dir", projDir)...)
+			if !errors.Is(err, app.ErrSkipQueued) || !strings.Contains(err.Error(), "F-0001 ("+code+", 'cerne queue' shows it)") {
+				t.Fatalf("second = %v", err)
+			}
+			if strings.Contains(err.Error(), advice) != c.advised {
+				t.Errorf("advised = %v, want %v:\n%v", !c.advised, c.advised, err)
+			}
+			if f, s := answers(t, repoDir); f+s != 0 || len(waitingIn(t, repoDir)) != 1 {
+				t.Errorf("feedback %d, skips %d, queue %+v", f, s, waitingIn(t, repoDir))
+			}
+			// The same request again is still the first.
+			if out := mustCerne(t, append(slices.Clone(c.first), "--dir", projDir)...); !strings.Contains(out, "queued "+code+":") {
+				t.Errorf("repeat = %q", out)
+			}
+			// On the spot the queue goes first, and the advice is the same.
+			_, err = execCerne(t, append(slices.Clone(both), "--wait", "--dir", projDir)...)
+			if err == nil || !strings.Contains(err.Error(), advice) {
+				t.Errorf("--wait = %v", err)
+			}
+			mustCerne(t, "note", "feedback", "F-0001", "--helped", "N-0001", "--wait", "--dir", projDir)
+		})
+	}
+}
+
+// F-0805 crit. 11: the queue's view of a combined request names its card, its
+// notes and the reason of its skip.
+func TestQueuedAnswerNamesBothAnswers(t *testing.T) {
+	projDir, repoDir := answerCard(t, domain.StateImplemented)
+	holdQueueProcess(t, nil)
+	mustCerne(t, "note", "feedback", "F-0001", "--helped", "N-0001", "--skip-learnings", "only provenance", "--dir", projDir)
+	q := waitingIn(t, repoDir)[0]
+	if q.Kind != "feedback+skip" || !slices.Equal(q.Targets, []string{"F-0001"}) || !slices.Equal(q.Helped, []string{"N-0001"}) || q.Reason != "only provenance" {
+		t.Errorf("view = %+v", q)
 	}
 }

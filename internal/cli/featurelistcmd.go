@@ -3,6 +3,7 @@ package cli
 import (
 	"encoding/json"
 	"fmt"
+	"io"
 	"slices"
 	"sort"
 	"strings"
@@ -74,6 +75,7 @@ func newFeatureListCmd(dir *string) *cobra.Command {
 	cmd.Flags().StringVar(&sort, "sort", "", "sort order: priority (p0..p3 first, unset last, F-0204)")
 	cmd.Flags().BoolVar(&all, "all", false, "include superseded/rejected features (history)")
 	cmd.Flags().BoolVar(&asJSON, "json", false, "machine-readable JSON output")
+	cmd.Flags().Bool("hold", false, "only the candidates on hold, which wait for a person to release them (F-0810)")
 	return cmd
 }
 
@@ -150,6 +152,7 @@ func runFeatureList(cmd *cobra.Command, dir, state, module, parent, facet, compo
 		}
 		shown = append(shown, f)
 	}
+	shown = heldOnly(cmd, ctx.cfg.Gates.ApproveGate(), shown)
 
 	if sortBy == "priority" {
 		sort.SliceStable(shown, func(i, j int) bool {
@@ -159,15 +162,11 @@ func runFeatureList(cmd *cobra.Command, dir, state, module, parent, facet, compo
 
 	w := cmd.OutOrStdout()
 	if asJSON {
-		enc := json.NewEncoder(w)
-		enc.SetIndent("", "  ")
-		return enc.Encode(struct {
-			Features []store.Feature `json:"features"`
-		}{shown})
+		return writeFeaturesJSON(w, ctx.cfg.Gates.ApproveGate(), shown)
 	}
 
 	if len(shown) == 0 {
-		noFilter := state == "" && module == "" && parent == "" && facet == "" && component == "" && owner == "" && originQ == "" && !all
+		noFilter := !cmd.Flags().Changed("hold") && state == "" && module == "" && parent == "" && facet == "" && component == "" && owner == "" && originQ == "" && !all
 		if noFilter && len(features) == 0 {
 			fmt.Fprintln(w, "No features yet. "+firstEntityHint(ctx.projDir, "Create the first one with 'cerne feature new'."))
 		} else {
@@ -230,4 +229,12 @@ func joinFeatureStates() string {
 		parts[i] = string(s)
 	}
 	return strings.Join(parts, ", ")
+}
+
+func writeFeaturesJSON(w io.Writer, gate string, features []store.Feature) error {
+	enc := json.NewEncoder(w)
+	enc.SetIndent("", "  ")
+	return enc.Encode(struct {
+		Features []onHoldMark `json:"features"`
+	}{markHolds(gate, features)})
 }

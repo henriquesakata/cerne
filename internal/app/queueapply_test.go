@@ -28,7 +28,7 @@ func gitLog(t *testing.T, origin, branch, format string) []string {
 
 func apply(t *testing.T, repoDir string) {
 	t.Helper()
-	if err := ApplyQueue(repoDir, logNow); err != nil {
+	if err := applyAt(t, repoDir, logNow); err != nil {
 		t.Fatalf("ApplyQueue: %v", err)
 	}
 }
@@ -130,7 +130,7 @@ func TestApplyQueueKeepsRequestWhenThePushFails(t *testing.T) {
 		}
 	}
 	t.Cleanup(func() { reconcileHookBeforePush = nil })
-	if err := ApplyQueue(repoDir, logNow); err == nil {
+	if err := applyAt(t, repoDir, logNow); err == nil {
 		t.Fatal("ApplyQueue reported success with no remote")
 	}
 	if q := mustReadQueue(t, repoDir); len(q) != 1 || q[0].Aside != "" {
@@ -184,7 +184,7 @@ func TestApplyQueueCarriesTheRequestsFields(t *testing.T) {
 	}
 	t.Setenv("CERNE_ACTOR", "someone-else")
 	t.Setenv("CERNE_SESSION", "33333333-cccc")
-	if err := ApplyQueue(repoDir, logNow.Add(time.Hour)); err != nil {
+	if err := applyAt(t, repoDir, logNow.Add(time.Hour)); err != nil {
 		t.Fatal(err)
 	}
 	if got := gitLog(t, origin, "docs", "%an <%ae>")[0]; got != "Dev <dev@example.com>" {

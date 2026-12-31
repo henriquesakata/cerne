@@ -18,6 +18,7 @@ import {
 import { DashboardGraphs, DashboardIndicators, hasPrevious } from './DashboardCharts'
 import DashboardDream from './DashboardDream'
 import DashboardNotes from './DashboardNotes'
+import SetAsideWrites from './DashboardQueue'
 import { useProjects } from './live'
 import { useLiveLoad, type LiveLoad } from './liveLoad'
 import { useT } from './i18n'
@@ -375,6 +376,7 @@ export default function Dashboard({ hash = window.location.hash }: { hash?: stri
       </div>
       <FirstStepsBlock steps={state.data?.first_steps} knowledge={state.data?.knowledge} />
       <LocalBackendNotice path={state.data?.local_backend} />
+      <SetAsideWrites items={state.data?.set_aside_writes} onDone={state.reload} />
       {flow && <LightModeNotice gauntlet={state.data?.gauntlet} />}
       {(state.error || lint.error) && !(features && lint.data) && <p className="form-error">{d.cardError}</p>}
       <Attention flow={flow} features={features} findings={lint.data} failed={!!(state.error || lint.error || (!flow && summary.error))} summary={summary} />

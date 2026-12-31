@@ -1,4 +1,4 @@
-import { Fragment, Suspense, lazy, useEffect, useState, type MouseEvent } from 'react'
+import { Fragment, Suspense, lazy, useEffect, useState, type MouseEvent, type ReactNode } from 'react'
 import Markdown, { BaseRefsContext } from './Markdown'
 import { lineDiff } from './lineDiff'
 import ApprovalDiff from './ApprovalDiff'
@@ -12,6 +12,7 @@ import QuoteComment from './QuoteComment'
 import Tag from './Tag'
 import DocAuthors from './DocAuthors'
 import GateBadges from './GateBadges'
+import { HoldBadge, useHold } from './Hold'
 import PlannedMark from './PlannedMark'
 import { AcceptModeControl, RiskFeedback } from './RiskFeedback'
 import {
@@ -314,6 +315,7 @@ function FeatureView({ id }: { id: string }) {
   const load = () => {
     void live.reload()
   }
+  const holding = useHold(load) // F-0810
 
   // F-0495: the sticky rail sits below the nav, whose height changes as it
   // wraps (width, language, a new item). The page watches it from outside:
@@ -360,6 +362,10 @@ function FeatureView({ id }: { id: string }) {
         <TitleEditor feature={f} onSaved={load} />
         <p className="feature-meta">
           <span className={`chip chip-${f.state} feature-state`}>{t.state[f.state]}</span>
+          {/* F-0812: o nível do agente da spec, em qualquer aba. */}
+          {detail.level && (
+            <span className="badge">{t.costs.filterNames.level}: {t.costs.levels[detail.level]}</span>
+          )}
           {/* F-0203: chip de papel — épico estrutural (filhos) ou declarado (E-);
               task pelo prefixo T-. */}
           {(detail.children.length > 0 || f.id.startsWith('E-')) && (
@@ -375,6 +381,7 @@ function FeatureView({ id }: { id: string }) {
           {f.components?.map((x) => (
             <Tag key={`c-${x}`} axis="component" value={x} />
           ))}
+          <HoldBadge state={detail.on_hold} />
           <GateBadges feature={f} />
           {/* F-0674: card aprovado que um agente segura para implementar. */}
           {f.state === 'approved' && (detail.active_work?.length ?? 0) > 0 && (
@@ -515,6 +522,8 @@ function FeatureView({ id }: { id: string }) {
               readiness={detail.approve_readiness}
               notice={notice}
               warnings={warnings}
+              hold={f.state === 'candidate' && holding.button(f.id, detail.on_hold)}
+              holdNotice={holding.notice}
               onRefresh={load}
               onDone={(r: TransitionResult) => {
                 // F-0318: approve numa aprovada diz o que fez — "Aprovada →
@@ -1303,6 +1312,8 @@ function ActionsPanel({
   readiness = [],
   notice = null,
   warnings = [],
+  hold,
+  holdNotice,
   onDone,
   onRefresh,
 }: {
@@ -1313,6 +1324,8 @@ function ActionsPanel({
   readiness?: ApproveImpediment[]
   notice?: string | null
   warnings?: string[]
+  hold?: ReactNode // F-0810: the hold button, on a candidate; its notice outlives it
+  holdNotice?: ReactNode
   onDone: (r: TransitionResult) => void
   onRefresh: () => void
 }) {
@@ -1451,6 +1464,7 @@ function ActionsPanel({
                 : t.feature.actionLabels[a.action]}
           </button>
         ))}
+        {hold}
       </div>
       {spec && spec.form === 'confirm' && (
         <div className="action-form">
@@ -1549,6 +1563,7 @@ function ActionsPanel({
         <p className="form-error">{formError}</p>
       )}
       {status}
+      {holdNotice}
     </section>
   )
 }

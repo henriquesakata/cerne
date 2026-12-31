@@ -70,6 +70,7 @@ func TestNextKnowledgeFirstSteps(t *testing.T) {
 // F-0529 crit. 6
 func TestNextKnowledgeWithFeature(t *testing.T) {
 	projDir, _, repoDir := setupProject(t)
+	setSetting(t, projDir, "gates.approve", "human") // reads the human gate (F-0810)
 	markKnowledge(t, projDir)
 	now := time.Now().UTC()
 	f := store.Feature{ID: "F-0001", Title: "Candidata", State: domain.StateCandidate, CreatedAt: now, UpdatedAt: now}

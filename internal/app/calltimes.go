@@ -89,6 +89,8 @@ type CallTimes struct {
 	// them out.
 	Unmeasured int        `json:"unmeasured"`
 	LogSince   *time.Time `json:"log_since"` // the first call with a duration
+	// Queue is what the write queue did in the period (F-0806); nil with nothing.
+	Queue *QueueTimes `json:"queue,omitempty"`
 }
 
 // Thresholds of the target (F-0805 crit. 1) and of the comparison (crit. 5).
@@ -164,6 +166,7 @@ func callSpeed(cacheDir, repoDir string, log []CallRecord, since, now time.Time)
 	for _, r := range slices.Concat(st.Commands, st.Hooks) {
 		st.Unmeasured += r.Calls - r.Measured
 	}
+	st.Queue = queueTimes(cacheDir, since)
 	st.Version = releaseInUse(log)
 	st.Worse = compareReleases(st.Commands, own, st.Version)
 	var err error

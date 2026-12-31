@@ -121,6 +121,23 @@ func TestWorkLogWhenTheProcessDoesNotStart(t *testing.T) {
 	}
 }
 
+// F-0806 crit. 13: with no process and no network the request is stored: the
+// answer says so, with its code and not to send it again, and succeeds as a
+// queued one does.
+func TestWorkLogWithNoProcessAndNoNetwork(t *testing.T) {
+	projDir, origin, repoDir := queueProject(t)
+	holdQueueProcess(t, errors.New("no fork"))
+	if err := os.Rename(origin, origin+".down"); err != nil {
+		t.Fatal(err)
+	}
+	out, err := execCerne(t, "work", "log", "W-0001", "once", "--dir", projDir)
+	q := waitingIn(t, repoDir)
+	if err != nil || len(q) != 1 || !strings.Contains(out, "queued "+q[0].Code+": work log on W-0001") ||
+		!strings.Contains(out, "do not send it again") || strings.Contains(out, "before this write") {
+		t.Fatalf("out = %q, err = %v, queue = %+v", out, err, q)
+	}
+}
+
 // F-0806 crit. 1: a refusal is today's, at once, and nothing is stored.
 func TestRefusedWorkLogIsNotQueued(t *testing.T) {
 	projDir, _, repoDir := queueProject(t)
@@ -145,7 +162,7 @@ func TestLearningsSkipIsQueued(t *testing.T) {
 	}
 }
 
-// F-0806 crit. 10: the process is this command, detached and marked as
+// F-0806 crit. 10, 14: the process is this command, detached and marked as
 // background, so the call log tells it from the agent's calls.
 func TestQueueProcess(t *testing.T) {
 	c := queueProcess("/bin/cerne", "/p", os.Stderr)
@@ -229,8 +246,12 @@ func TestQueueListRetryDrop(t *testing.T) {
 	if out := run("drop", q[0].Code); !strings.Contains(out, "dropped "+q[0].Code) {
 		t.Fatalf("drop = %q", out)
 	}
-	if left := waitingIn(t, repoDir); len(left) != 0 || entries(t, repoDir) != 1 {
+	// The drop writes nothing itself; the call opens the process for the rest.
+	if left := waitingIn(t, repoDir); len(left) != 1 || entries(t, repoDir) != 1 {
 		t.Fatalf("left = %+v, entries = %d", left, entries(t, repoDir))
+	}
+	if err := app.ApplyQueue(repoDir, time.Now()); err != nil {
+		t.Fatal(err)
 	}
 
 	mustCerne(t, "work", "log", "W-0001", "for a closed work", "--dir", projDir)
@@ -303,6 +324,69 @@ func TestNextListsHeldWrites(t *testing.T) {
 	}
 }
 
+// F-0806 crit. 11: a request that only waits, the network being down, is never
+// advised to be discarded.
+func TestNextDoesNotAdviseDroppingAWaitingWrite(t *testing.T) {
+	out := &bytes.Buffer{}
+	printHeldWrites(out, []app.QueuedRequest{{Code: "q-old", What: "work log on W-0001", Kind: "worklog", At: time.Now().Add(-time.Hour)}})
+	if !strings.Contains(out.String(), "q-old") || strings.Contains(out.String(), "drop") {
+		t.Fatalf("out = %q", out)
+	}
+}
+
+// F-0806 crit. 11: a request that cannot be read offers only the drop, which
+// is all that can be done with it.
+func TestNextOffersOnlyTheDropForAnUnreadableRequest(t *testing.T) {
+	out := &bytes.Buffer{}
+	printHeldWrites(out, []app.QueuedRequest{{Code: "q-bad", What: "unknown request", Aside: "unreadable: bad file"}})
+	if !strings.Contains(out.String(), "cerne queue drop q-bad") || strings.Contains(out.String(), "retry") {
+		t.Fatalf("out = %q", out)
+	}
+}
+
+// F-0806 crit. 10: a process that cannot even open the project marks the failed
+// try, so the next calls do not open another one for a minute.
+func TestQueueProcessThatCannotOpenTheProjectWaitsAMinute(t *testing.T) {
+	projDir, _, repoDir := queueProject(t)
+	holdQueueProcess(t, nil)
+	mustCerne(t, "work", "log", "W-0001", "x", "--dir", projDir)
+	if err := os.RemoveAll(repoDir); err != nil { // the clone is gone, and no network
+		t.Fatal(err)
+	}
+	cfg, _, err := project.LoadConfig(projDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Rename(cfg.Backend, cfg.Backend+".down"); err != nil {
+		t.Fatal(err)
+	}
+	if out := mustCerne(t, "queue", "apply", "--dir", projDir); out == "" {
+		t.Fatal("the process opened the project")
+	}
+	if app.QueueDue(repoDir, time.Now()) {
+		t.Fatal("due again at once")
+	}
+}
+
+// F-0806 crit. 1: note feedback answers once its request is stored, with the
+// base out of reach.
+func TestNoteFeedbackIsQueued(t *testing.T) {
+	projDir, origin, repoDir := setupProject(t)
+	seedResultFeatures(t, repoDir, domain.StateImplemented)
+	seedLearnNote(t, repoDir, "N-0001", "body", nil, nil, domain.NoteActive, time.Now())
+	commitBackend(t, repoDir)
+	shownOn(t, repoDir, "s1", "F-0001", "N-0001")
+	holdQueueProcess(t, nil)
+	if err := os.Rename(origin, origin+".down"); err != nil {
+		t.Fatal(err)
+	}
+	out, err := execCerne(t, "note", "feedback", "F-0001", "--helped", "N-0001", "--dir", projDir)
+	q := waitingIn(t, repoDir)
+	if err != nil || len(q) != 1 || !strings.Contains(out, "queued "+q[0].Code+": note feedback on F-0001") {
+		t.Fatalf("out = %q, err = %v, queue = %+v", out, err, q)
+	}
+}
+
 // F-0806 crit. 12: show marks a waiting entry as queued, and the end of the
 // turn does not ask for what waits; a set aside one is asked again.
 func TestQueuedEntryCountsAsWritten(t *testing.T) {
@@ -328,5 +412,42 @@ func TestQueuedEntryCountsAsWritten(t *testing.T) {
 	setAsideForTest(t, repoDir, code, "no")
 	if out := stop(); !strings.Contains(out, "work log") {
 		t.Fatalf("a set aside entry counted:\n%s", out)
+	}
+}
+
+// F-0806 crit. 6: the second skip is refused at once, with the code that waits.
+func TestSecondLearningsSkipIsRefused(t *testing.T) {
+	projDir, _, repoDir := queueProject(t)
+	seedResultFeatures(t, repoDir, domain.StateImplemented)
+	writeDoc(t, repoDir, "F-0001", "result.md", realDoc("F-0001", learnBody))
+	commitBackend(t, repoDir)
+	holdQueueProcess(t, nil)
+	mustCerne(t, "feature", "learnings", "--skip", "F-0001", "--reason", "one", "--dir", projDir)
+	code := waitingIn(t, repoDir)[0].Code
+	_, err := execCerne(t, "feature", "learnings", "--skip", "F-0001", "--reason", "two", "--dir", projDir)
+	if !errors.Is(err, app.ErrAlreadyTriaged) || !strings.Contains(err.Error(), code) || len(waitingIn(t, repoDir)) != 1 {
+		t.Fatalf("err = %v, queue = %+v", err, waitingIn(t, repoDir))
+	}
+}
+
+// F-0806 crit. 14: 'stats --calls' says how long requests waited in the queue,
+// how many were tried more than once and how many were set aside, also with no
+// agent call in the period.
+func TestStatsCallsShowsTheQueue(t *testing.T) {
+	out := &bytes.Buffer{}
+	renderCallStats(out, app.CallTimes{Queue: &app.QueueTimes{Written: 12, Median: 1200, P90: 4000, Retried: 2, SetAside: 1}})
+	want := "Write queue: 12 requests written, waited median 1.2s, p90 4.0s; 2 tried more than once; 1 set aside"
+	if !strings.Contains(out.String(), want) || !strings.Contains(out.String(), "No agent calls logged") {
+		t.Fatalf("out = %q", out)
+	}
+	out.Reset()
+	renderCallStats(out, app.CallTimes{Queue: &app.QueueTimes{Written: 1}})
+	if !strings.Contains(out.String(), "Write queue: 1 request written,") {
+		t.Fatalf("one request: %q", out)
+	}
+	out.Reset()
+	renderCallStats(out, app.CallTimes{})
+	if strings.Contains(out.String(), "Write queue") {
+		t.Fatalf("a queue with nothing: %q", out)
 	}
 }

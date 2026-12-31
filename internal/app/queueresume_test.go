@@ -33,7 +33,7 @@ func die(t *testing.T, repoDir, point string) {
 			t.Fatalf("the process did not die %s", point)
 		}
 	}()
-	_ = ApplyQueue(repoDir, logNow)
+	_ = applyAt(t, repoDir, logNow)
 }
 
 // otherMachine lands one commit on origin from a clone of its own.

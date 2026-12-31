@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -34,13 +35,19 @@ func queueWrite(cmd *cobra.Command, dir, what string, enqueue func(projCtx) (str
 		return false, nil
 	}
 	code, err := enqueue(ctx)
+	if errors.Is(err, app.ErrSkipQueued) {
+		return true, err // the queue itself confirms this one
+	}
 	if err != nil {
 		return false, nil
 	}
 	queueOpened = true
 	if err := startQueue(ctx.projDir, ctx.repoDir); err != nil {
 		// Already stored: the queue is applied, the request never written twice.
-		if err := app.ApplyNow(ctx.repoDir, code); err != nil {
+		if err := app.ApplyNow(ctx.repoDir, code); errors.Is(err, app.ErrStillQueued) {
+			fmt.Fprintf(cmd.OutOrStdout(), "queued %s: %s: %v\n", code, what, err)
+			return true, nil
+		} else if err != nil {
 			return true, err
 		}
 		fmt.Fprintf(cmd.OutOrStdout(), "written: %s (%s)\n", what, code)
@@ -158,6 +165,11 @@ func newQueueApplyCmd(dir *string) *cobra.Command {
 			}
 			if err != nil {
 				fmt.Fprintln(cmd.ErrOrStderr(), err)
+				// Marked also when the project did not open, else every call
+				// would start another of these.
+				if cacheDir := callCacheDir(cmd, args); cacheDir != "" {
+					app.MarkQueueFailed(filepath.Join(cacheDir, "repo"), time.Now())
+				}
 			}
 			return nil
 		},
@@ -179,7 +191,12 @@ var startQueue = func(projDir, repoDir string) error {
 		return err
 	}
 	defer log.Close()
-	return queueProcess(exe, projDir, log).Start()
+	c := queueProcess(exe, projDir, log)
+	if err := c.Start(); err != nil {
+		return err
+	}
+	go func() { _ = c.Wait() }() // 'cerne ui' lives on: no child left a zombie
+	return nil
 }
 
 // queueProcess is the detached child that applies the queue.
@@ -245,11 +262,15 @@ func printHeldWrites(out io.Writer, held []app.QueuedRequest) bool {
 	}
 	fmt.Fprintf(out, "WRITE QUEUE (%d) — writes that are not in the backend ('cerne queue' shows their text)\n", len(held))
 	for _, r := range held {
+		if r.Aside != "" && r.Kind == "" { // unreadable: a retry always refuses it
+			fmt.Fprintf(out, "  %s  set aside, %s: %s\n    discard it: cerne queue drop %s\n", r.Code, r.What, r.Aside, r.Code)
+			continue
+		}
 		if r.Aside != "" {
 			fmt.Fprintf(out, "  %s  set aside, %s: %s\n    write it: cerne queue retry %s · or discard it: cerne queue drop %s\n", r.Code, r.What, r.Aside, r.Code, r.Code)
 			continue
 		}
-		fmt.Fprintf(out, "  %s  waiting since %s, %s\n    the next cerne call tries it again · or discard it: cerne queue drop %s\n", r.Code, r.At.Local().Format("2006-01-02 15:04"), r.What, r.Code)
+		fmt.Fprintf(out, "  %s  waiting since %s, %s\n    the next cerne call tries it again\n", r.Code, r.At.Local().Format("2006-01-02 15:04"), r.What)
 	}
 	fmt.Fprintln(out)
 	return true

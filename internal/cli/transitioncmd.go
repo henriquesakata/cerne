@@ -212,7 +212,7 @@ func runTransition(cmd *cobra.Command, dir string, action domain.Action, id, by,
 		// human — the template's "none remaining before approve" rule as a gate,
 		// not prose (F-0175 crit. 7). Same CLI-side placement as the human gate:
 		// the UI path renders the markers as chips the human answers directly.
-		if !force {
+		if !force && !app.ReviewDecides(ctx.projDir, id) { // the review lists them itself (F-0810)
 			if err := app.CheckOpenClarifications(ctx.repoDir, ctx.projDir, id); err != nil {
 				return err
 			}
@@ -612,6 +612,12 @@ func runApproveCheck(w io.Writer, ctx projCtx, id string) error {
 // printCheckNext ends an approve --check with no impediment: who approves, or
 // the check a candidate bug gets (F-0789).
 func printCheckNext(w io.Writer, ctx projCtx, id string) {
+	if st, ok := printReviewNext(w, ctx, id, "Next: ", "run: "); ok {
+		if st.Actor == app.ActorHuman && !hooks.Unattended() {
+			fmt.Fprintf(w, "Then, %s, leave 'cerne feature wait %s --for approved' running in the background before you stop; otherwise just stop.\n", waitWhen, id)
+		}
+		return
+	}
 	if printBugCheckNext(w, ctx, id) {
 		return
 	}
@@ -727,7 +733,7 @@ func printNewCardNextStep(w io.Writer, ctx projCtx, f store.Feature, seeded bool
 	if ctx.cfg.Gates.GauntletEnabled() {
 		accepts = fmt.Sprintf(" (approving accepts the `%s:` line you proposed)", doclang.Display(doclang.BarLabel, store.DocsLanguage(ctx.repoDir)))
 	}
-	if parent := app.ApprovalCarrier(ctx.repoDir, f); parent != "" { // F-0804: never the task alone
+	if parent := app.ApprovalCarrier(ctx.repoDir, f); parent != "" && ctx.cfg.Gates.ApproveGate() != project.GateReview { // F-0804: never the task alone
 		fmt.Fprintf(w, "  - human approve: ask a human to run 'cerne feature approve %s', which approves %s along%s once its check passes (an open clarification leaves it behind: get it answered first), and stop — an agent does not approve its own spec and does not implement an unapproved task\n", parent, f.ID, accepts)
 		fmt.Fprintln(w, waitStep(parent, domain.StateApproved))
 		return

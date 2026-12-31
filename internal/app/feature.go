@@ -143,13 +143,13 @@ func CreateFeature(repoDir, projDir, title, module, parent string, facets, compo
 // duplicate-registration guard (F-0147) for a consciously distinct problem —
 // the exact-title guard (F-0121) is never bypassed.
 func CreateFeatureWithSpec(repoDir, projDir, title, module, parent string, facets, components []string, specBody string, force bool, owner, priority string) (store.Feature, error) {
-	return createFeatureCore(repoDir, projDir, "F", title, module, parent, facets, components, specBody, force, owner, priority, "", DocAuthor{}, "", nil, nil)
+	return createFeatureCore(repoDir, projDir, "F", title, module, parent, facets, components, specBody, force, owner, priority, "", DocAuthor{}, "", false, nil, nil)
 }
 
 // CreateFeatureWithSpecBy is the chat's CreateFeatureWithSpec (F-0375): the
 // spec's writer is the [llm] config the chat called, named by the caller.
 func CreateFeatureWithSpecBy(repoDir, projDir, title, module, parent string, facets, components []string, specBody string, by DocAuthor) (store.Feature, error) {
-	return createFeatureCore(repoDir, projDir, "F", title, module, parent, facets, components, specBody, false, "", "", "", by, "", nil, nil)
+	return createFeatureCore(repoDir, projDir, "F", title, module, parent, facets, components, specBody, false, "", "", "", by, "", false, nil, nil)
 }
 
 // CreateTaskWithSpec creates a task (T-, F-0203): an execution unit of a PRD,
@@ -160,7 +160,7 @@ func CreateTaskWithSpec(repoDir, projDir, title, module, parent string, facets, 
 	if strings.TrimSpace(parent) == "" {
 		return store.Feature{}, ErrParentRequired
 	}
-	return createFeatureCore(repoDir, projDir, "T", title, module, parent, facets, components, specBody, force, owner, priority, "", DocAuthor{}, onBehalf, nil, nil)
+	return createFeatureCore(repoDir, projDir, "T", title, module, parent, facets, components, specBody, force, owner, priority, "", DocAuthor{}, onBehalf, false, nil, nil)
 }
 
 // createFeatureCore is the shared creation flow behind F-/E-/T- (F-0203). The
@@ -168,23 +168,23 @@ func CreateTaskWithSpec(repoDir, projDir, title, module, parent string, facets, 
 // birth state following it. Everything else — guards, stub, event, sync — is
 // identical across the three. A spec body is recorded as written by by — the
 // zero DocAuthor resolves this process's (F-0375); cerne's stub by nobody.
-func createFeatureCore(repoDir, projDir, prefix, title, module, parent string, facets, components []string, specBody string, force bool, owner, priority, fixes string, by DocAuthor, onBehalf string, capabilities, links []string, refused ...error) (store.Feature, error) {
+func createFeatureCore(repoDir, projDir, prefix, title, module, parent string, facets, components []string, specBody string, force bool, owner, priority, fixes string, by DocAuthor, onBehalf string, hold bool, capabilities, links []string, refused ...error) (store.Feature, error) {
 	origin, quote, err := resolveOrigin(onBehalf)
 	if err != nil {
 		return store.Feature{}, err
 	}
-	return createFeatureOrigin(repoDir, projDir, prefix, title, module, parent, facets, components, specBody, force, owner, priority, fixes, by, origin, quote, capabilities, links, refused...)
+	return createFeatureOrigin(repoDir, projDir, prefix, title, module, parent, facets, components, specBody, force, owner, priority, fixes, by, origin, quote, hold, capabilities, links, refused...)
 }
 
 // createFeatureOrigin is createFeatureCore with the origin already resolved
 // (T-0006: the UI form is human by construction, whatever CERNE_ACTOR says).
 // refused is what the command already found wrong: with any, nothing is
 // written and it is listed with what the backend refuses (F-0775).
-func createFeatureOrigin(repoDir, projDir, prefix, title, module, parent string, facets, components []string, specBody string, force bool, owner, priority, fixes string, by DocAuthor, origin, quote string, capabilities, links []string, refused ...error) (store.Feature, error) {
+func createFeatureOrigin(repoDir, projDir, prefix, title, module, parent string, facets, components []string, specBody string, force bool, owner, priority, fixes string, by DocAuthor, origin, quote string, hold bool, capabilities, links []string, refused ...error) (store.Feature, error) {
 	n := prepareFeature(prefix, title, module, parent, facets, components, specBody, force, owner, priority)
 	n.fixes, n.command = fixes, refused
 	n.capabilities, n.links = capabilities, links
-	n.origin, n.onBehalf = origin, quote
+	n.origin, n.onBehalf, n.hold = origin, quote, hold
 	if strings.TrimSpace(specBody) != "" {
 		if by == (DocAuthor{}) {
 			by = docAuthor(projDir)
@@ -1305,7 +1305,7 @@ func CheckOriginChoice(onBehalf, originFlag string, chat bool) error {
 // ErrOriginFlagConflict refuses `feature set --origin` combined with another
 // change flag, or --on-behalf without --origin (B-0085 review): the correction
 // is its own act and would silently drop the rest.
-var ErrOriginFlagConflict = errors.New("--origin stands alone: it cannot be combined with --owner, --priority or --fixes, and --on-behalf belongs to --origin")
+var ErrOriginFlagConflict = errors.New("--origin and --hold each stand alone: neither combines with the other or with --owner, --priority or --fixes, and --on-behalf belongs to them")
 
 // SetFeatureOrigin is the human's correction of a card's origin (B-0085).
 // Any state is accepted; an agent actor is refused with ErrHumanGate (a human
@@ -1376,9 +1376,9 @@ func resolveOrigin(onBehalf string) (origin, quote string, err error) {
 // creation flow for F-/E-/T- (the fixes link, the task parent rule), plus
 // the C- ids linked at birth — validated inside the creation's own mutation, so
 // a bad id mints nothing.
-func CreateLike(repoDir, projDir, prefix, title, module, parent, fixes string, facets, components, capabilities []string, specBody string, force bool, owner, priority, onBehalf string, links []string, refused ...error) (store.Feature, error) {
+func CreateLike(repoDir, projDir, prefix, title, module, parent, fixes string, facets, components, capabilities []string, specBody string, force bool, owner, priority, onBehalf string, hold bool, links []string, refused ...error) (store.Feature, error) {
 	if prefix == "T" && strings.TrimSpace(parent) == "" {
 		parent, refused = "", append(refused, ErrParentRequired)
 	}
-	return createFeatureCore(repoDir, projDir, prefix, title, module, parent, facets, components, specBody, force, owner, priority, strings.TrimSpace(fixes), DocAuthor{}, onBehalf, capabilities, links, refused...)
+	return createFeatureCore(repoDir, projDir, prefix, title, module, parent, facets, components, specBody, force, owner, priority, strings.TrimSpace(fixes), DocAuthor{}, onBehalf, hold, capabilities, links, refused...)
 }
