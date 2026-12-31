@@ -382,16 +382,22 @@ type HoldResult struct {
 	Cascade  []string
 }
 
-// SetFeatureHold puts candidate id on hold or releases it (crit. 5); a release
-// that meets the conditions of the review approves in the same write. quote is
-// the person's words an agent's release carries.
-func SetFeatureHold(repoDir, projDir, id string, on bool, quote string) (HoldResult, error) {
-	id, quote = domain.CanonicalID(id), strings.TrimSpace(quote)
+// SetFeatureHold marks card id or releases it (crit. 5); the release of a
+// candidate that meets the conditions of the review approves in the same write.
+func SetFeatureHold(repoDir, projDir, id string, ask HoldAsk) (HoldResult, error) {
+	id = domain.CanonicalID(id)
+	on := ask.On
+	ask.Quote = strings.TrimSpace(ask.Quote)
 	var res HoldResult
 	err := retryConflict(func() error {
 		res = HoldResult{}
 		if !on && projectGates(projDir).ApproveGate() == project.GateReview {
-			out, err := approveByReview(repoDir, projDir, id, func(f *store.Feature) error { return writeHold(repoDir, f, on, quote) })
+			out, err := approveByReview(repoDir, projDir, id, func(f *store.Feature) error {
+				if f.State != domain.StateCandidate { // a release renews no approval (F-0811)
+					return errReviewHeld
+				}
+				return writeHold(repoDir, f, ask)
+			})
 			if !errors.Is(err, errReviewHeld) && cardExists(repoDir, id) {
 				res.Approved, res.Cascade = err == nil, out.Cascade
 				return err
@@ -405,7 +411,7 @@ func SetFeatureHold(repoDir, projDir, id string, on bool, quote string) (HoldRes
 			if err != nil {
 				return "", err
 			}
-			if err := writeHold(repoDir, &f, on, quote); err != nil {
+			if err := writeHold(repoDir, &f, ask); err != nil {
 				return "", err
 			}
 			if err := store.SaveFeature(repoDir, f); err != nil {
@@ -433,22 +439,33 @@ func onOff(on bool) string {
 	return "off"
 }
 
-// writeHold marks f, and appends the event; the caller saves the card. A mark
-// on a linked card holds the tracker sync too.
-func writeHold(repoDir string, f *store.Feature, on bool, quote string) error {
-	switch {
-	case domain.IsTaskID(f.ID):
-		return fmt.Errorf("%w: %s is a task, which follows its parent: hold the parent", ErrHold, f.ID)
-	case f.State != domain.StateCandidate:
-		return fmt.Errorf("%w: %s is %s, and only a candidate is held or released", ErrHold, f.ID, f.State)
+// writeHold marks f or releases it, and appends the event; the caller saves the
+// card. A mark on a linked candidate holds the tracker sync too.
+func writeHold(repoDir string, f *store.Feature, ask HoldAsk) error {
+	if !markable(f.State) {
+		return fmt.Errorf("%w: %s is %s, and only a candidate, an approved card or one in development is marked or released", ErrHold, f.ID, f.State)
 	}
-	f.Hold = &store.Hold{On: on, By: EventActor(), At: time.Now().UTC()}
-	f.ApprovalHeld = f.ApprovalHeld || on && f.Mirror != nil
-	payload := map[string]string{"hold": onOff(on)}
-	if quote != "" {
-		payload["on_behalf"] = quote
+	if err := ask.allowed(*f); err != nil {
+		return err
 	}
-	return store.AppendEvent(repoDir, domain.NewEvent(f.ID, eventHold, payload, EventActor()))
+	h, err := ask.next(f.Hold)
+	if err != nil {
+		return err
+	}
+	f.Hold = &h
+	f.ApprovalHeld = f.ApprovalHeld || ask.On && f.Mirror != nil && f.State == domain.StateCandidate
+	return appendHold(repoDir, f.ID, h, ask.Quote)
+}
+
+// appendHold records on the card's history a mark put, changed or taken off.
+func appendHold(repoDir, id string, h store.Hold, quote string) error {
+	payload := map[string]string{"hold": onOff(h.On)}
+	for k, v := range map[string]string{"reason": h.Reason, "until": h.Until, "on_behalf": quote} {
+		if v != "" {
+			payload[k] = v
+		}
+	}
+	return store.AppendEvent(repoDir, domain.NewEvent(id, eventHold, payload, EventActor()))
 }
 
 // AskedWords are the person's words card id was asked with: the quote of its

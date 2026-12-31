@@ -83,7 +83,7 @@ func handleHold(w http.ResponseWriter, r *http.Request, repoDir, projDir, id str
 		writeJSON(w, http.StatusBadRequest, errorBody("invalid request body"))
 		return
 	}
-	res, err := app.SetFeatureHold(repoDir, projDir, id, *req.On, "")
+	res, err := app.SetFeatureHold(repoDir, projDir, id, app.HoldAsk{On: *req.On})
 	switch {
 	case errors.Is(err, store.ErrNotFound):
 		writeJSON(w, http.StatusNotFound, errorBody(err.Error()))

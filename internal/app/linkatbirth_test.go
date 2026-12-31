@@ -35,7 +35,7 @@ func TestLinkAtBirth(t *testing.T) {
 		t.Fatal(err)
 	}
 	before := commits(t, repoDir)
-	f, err := CreateLike(repoDir, projDir, "F", "Nasce ligada", "", "", "", nil, nil, nil, "", false, "", "", "", false, []string{"i-0001", "P-0001", "I-0001"})
+	f, err := CreateLike(repoDir, projDir, "F", "Nasce ligada", "", "", "", nil, nil, nil, "", false, "", "", "", HoldAsk{}, []string{"i-0001", "P-0001", "I-0001"})
 	if err != nil {
 		t.Fatalf("CreateLike: %v", err)
 	}
@@ -81,7 +81,7 @@ func TestLinkAtBirthRefuses(t *testing.T) {
 		{"I-0002,F-0001", "F-0001"},
 	} {
 		head, n := backendHead(t, repoDir), commits(t, repoDir)
-		_, err := CreateLike(repoDir, projDir, "F", "Nao nasce", "", "", "", nil, nil, nil, "", false, "", "", "", false, strings.Split(tc.link, ","))
+		_, err := CreateLike(repoDir, projDir, "F", "Nao nasce", "", "", "", nil, nil, nil, "", false, "", "", "", HoldAsk{}, strings.Split(tc.link, ","))
 		if !errors.Is(err, ErrBirthLink) || !strings.Contains(err.Error(), tc.want) {
 			t.Fatalf("%s: err = %v, want ErrBirthLink naming %q", tc.link, err, tc.want)
 		}
@@ -89,7 +89,7 @@ func TestLinkAtBirthRefuses(t *testing.T) {
 			t.Fatalf("%s: the backend moved", tc.link)
 		}
 	}
-	f, err := CreateLike(repoDir, projDir, "F", "Nasce depois", "", "", "", nil, nil, nil, "", false, "", "", "", false, nil)
+	f, err := CreateLike(repoDir, projDir, "F", "Nasce depois", "", "", "", nil, nil, nil, "", false, "", "", "", HoldAsk{}, nil)
 	if err != nil || f.ID != "F-0002" {
 		t.Fatalf("next id spent: %v %v", f.ID, err)
 	}

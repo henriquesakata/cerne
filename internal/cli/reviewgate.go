@@ -19,35 +19,66 @@ import (
 
 const holdFlagHelp = "the card is born on hold: it waits in candidate until a person releases it (when they asked for it later, or only for the Backlog)"
 
-func addHoldFlag(cmd *cobra.Command) { cmd.Flags().Bool("hold", false, holdFlagHelp) }
+func addHoldFlag(cmd *cobra.Command) {
+	cmd.Flags().Bool("hold", false, holdFlagHelp)
+	addHoldTextFlags(cmd)
+}
 
 // errChatHold refuses the release in the Backlog chat (crit. 15).
 var errChatHold = fmt.Errorf("%w: releasing a card from its hold is a person's act — they do it on the card's page or with 'cerne feature set <id> --hold off' in their terminal", app.ErrHumanGate)
 
-// runSetHold is 'cerne feature set <id> --hold on|off'. Marking is anyone's;
-// an agent releases only with the person's words.
+// addHoldTextFlags registers the why and until when of a mark (F-0811). A
+// --reason with no value is answered to an agent like an empty one.
+func addHoldTextFlags(cmd *cobra.Command) {
+	cmd.Flags().String("reason", "", "why the card waits, up to 500 characters; an agent asks the person and never makes one up")
+	cmd.Flags().String("until", "", "target date of the wait, YYYY-MM-DD")
+	cmd.SetFlagErrorFunc(func(_ *cobra.Command, err error) error {
+		if agentAsks() && strings.HasSuffix(err.Error(), "--reason") {
+			return fmt.Errorf("%w (%w)", app.AskReason(), err)
+		}
+		return err
+	})
+}
+
+// agentAsks reports a mark written by an agent: its shell, or the Backlog chat.
+func agentAsks() bool { return app.AgentEnv() || inChat() }
+
+// holdAsk is what the command line asks of the mark; a flag not passed keeps.
+func holdAsk(cmd *cobra.Command, on bool, quote string) app.HoldAsk {
+	passed := func(name string) *string {
+		if !cmd.Flags().Changed(name) {
+			return nil
+		}
+		v, _ := cmd.Flags().GetString(name)
+		return &v
+	}
+	return app.HoldAsk{On: on, Reason: passed("reason"), Until: passed("until"), Quote: quote, Agent: agentAsks()}
+}
+
+// runSetHold is 'cerne feature set <id> --hold on|off'.
 func runSetHold(cmd *cobra.Command, dir, id, hold, quote string) error {
 	if hold != "on" && hold != "off" {
 		return fmt.Errorf("%w: --hold takes on or off, got %q", app.ErrHold, hold)
 	}
 	on := hold == "on"
-	switch {
-	case !on && inChat():
+	if !on && inChat() {
 		return errChatHold
-	case !on && app.AgentEnv() && strings.TrimSpace(quote) == "":
-		return fmt.Errorf("%w: an agent releases a card only for a person who said so — pass --on-behalf \"<the person's words>\"", app.ErrHumanGate)
 	}
 	ctx, err := resolveProject(dir)
 	if err != nil {
 		return err
 	}
-	res, err := app.SetFeatureHold(ctx.repoDir, ctx.projDir, id, on, quote)
+	res, err := app.SetFeatureHold(ctx.repoDir, ctx.projDir, id, holdAsk(cmd, on, quote))
 	if err != nil {
 		return err
 	}
 	out := cmd.OutOrStdout()
 	if on {
-		fmt.Fprintf(out, "%s is on hold: it waits in candidate until a person releases it.\n", res.Feature.ID)
+		if res.Feature.State == domain.StateCandidate {
+			fmt.Fprintf(out, "%s is on hold: it waits in candidate until a person releases it.\n", res.Feature.ID)
+		} else {
+			fmt.Fprintf(out, "%s is on hold: marked as waiting, it stays %s.\n", res.Feature.ID, res.Feature.State)
+		}
 		return nil
 	}
 	fmt.Fprintf(out, "%s released.\n", res.Feature.ID)

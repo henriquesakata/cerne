@@ -363,21 +363,27 @@ func newFeatureSetCmd(dir *string) *cobra.Command {
 			"gate lets the gate decide. An agent is refused it. " +
 			"--origin human|agent (B-0085) corrects who asked for the card, in any state, recording a correction event; " +
 			"--origin human needs --on-behalf with the human's words, and an agent shell is refused.\n" +
-			"--hold on keeps a candidate feature, epic or bug in candidate: no agent approves it (F-0810). --hold off releases it, " +
-			"and under gates.approve = review approves it in the same write when the spec review's conditions hold; " +
-			"an agent releases only with --on-behalf carrying the person's words.",
+			"--hold on marks a candidate, approved or in-development card or task as waiting, with --reason and an optional " +
+			"--until date; a second --hold on changes only what it passes, and --until \"\" drops the date (F-0811). On a " +
+			"candidate the mark also keeps it there: no agent approves it (F-0810). --hold off takes the mark off, and " +
+			"under gates.approve = review approves a candidate in the same write when the spec review's conditions hold. " +
+			"An agent marks only with a reason, and releases or replaces a mark in candidate, or a person's mark anywhere, " +
+			"only with --on-behalf carrying the person's words.",
 		Example: "  cerne feature set F-0001 --owner ana --priority p1\n" +
 			"  cerne feature set F-0001 --priority p0   # owner untouched\n" +
 			"  cerne feature set F-0002 --fixes F-0001  # F-0002 corrects a defect F-0001 shipped\n" +
 			"  cerne feature set F-0003 --accept-mode human  # the owner wants to look at this one\n" +
 			"  cerne feature set F-0003 --origin human --on-behalf \"the owner's words\"\n" +
-			"  cerne feature set F-0004 --hold on    # not now: it waits in candidate\n" +
+			"  cerne feature set F-0004 --hold on --reason \"the next release\" --until 2027-03-01\n" +
 			"  cerne feature set F-0004 --hold off   # released (an agent adds --on-behalf)",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			fl := cmd.Flags()
 			if setFlagsConflict(fl) {
 				return app.ErrOriginFlagConflict
+			}
+			if (fl.Changed("reason") || fl.Changed("until")) && !fl.Changed("hold") {
+				return fmt.Errorf("%w: --reason and --until go with a mark — pass --hold on", app.ErrHoldInput)
 			}
 			if fl.Changed("hold") {
 				return runSetHold(cmd, *dir, args[0], hold, onBehalf)
@@ -400,8 +406,9 @@ func newFeatureSetCmd(dir *string) *cobra.Command {
 	cmd.Flags().StringVar(&fixes, "fixes", "", "feature ID this one fixes — empty clears")
 	cmd.Flags().StringVar(&acceptMode, "accept-mode", "", "the owner's mark for the risk gate, before the complete: human (needs a person), auto (may pass alone) or gate (the gate decides)")
 	cmd.Flags().StringVar(&origin, "origin", "", "correct the card's origin: human (needs --on-behalf) or agent; a human act (B-0085)")
-	cmd.Flags().StringVar(&onBehalf, "on-behalf", "", "the human's literal words, required by --origin human and by an agent's --hold off")
-	cmd.Flags().StringVar(&hold, "hold", "", "on keeps the candidate waiting; off releases it")
+	cmd.Flags().StringVar(&onBehalf, "on-behalf", "", "the human's literal words, required by --origin human and by an agent that releases or replaces a person's mark")
+	cmd.Flags().StringVar(&hold, "hold", "", "on marks the card as waiting, with --reason and --until (a date, more testing, real users asking); off takes the mark off")
+	addHoldTextFlags(cmd)
 	return cmd
 }
 

@@ -1,0 +1,279 @@
+package cli
+
+import (
+	"errors"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/henriquesakata/cerne/internal/app"
+	"github.com/henriquesakata/cerne/internal/domain"
+	"github.com/henriquesakata/cerne/internal/store"
+)
+
+// fixToday pins "today" of the mark's date to day, in a zone far from UTC.
+func fixToday(t *testing.T, day string) {
+	t.Helper()
+	// 23:30 at UTC-11: the UTC day is already the next one.
+	d, err := time.ParseInLocation(time.DateOnly, day, time.FixedZone("far", -11*3600))
+	if err != nil {
+		t.Fatal(err)
+	}
+	old := app.Today
+	app.Today = func() time.Time { return d.Add(23*time.Hour + 30*time.Minute) }
+	t.Cleanup(func() { app.Today = old })
+}
+
+// mark runs 'feature set <id> <args>'.
+func mark(t *testing.T, projDir, id string, args ...string) error {
+	t.Helper()
+	_, err := execCerne(t, append([]string{"feature", "set", id, "--dir", projDir}, args...)...)
+	return err
+}
+
+func holdOf(t *testing.T, repoDir, id string) store.Hold {
+	t.Helper()
+	h := loadCard(t, repoDir, id).Hold
+	if h == nil {
+		return store.Hold{}
+	}
+	return *h
+}
+
+func inState(t *testing.T, projDir, repoDir, id string, s domain.FeatureState) {
+	t.Helper()
+	rewriteCard(t, projDir, repoDir, id, func(f *store.Feature) { f.State = s })
+}
+
+// F-0811 crit. 2
+func TestMarkReasonAndDate(t *testing.T) {
+	projDir, _, repoDir := setupProject(t)
+	id := humanCard(t, projDir, "feature", "Waits for a date", reviewedSpecBody)
+	fixToday(t, "2026-12-30")
+	step := func(reason, until string, args ...string) {
+		t.Helper()
+		if err := mark(t, projDir, id, args...); err != nil {
+			t.Fatalf("%v: %v", args, err)
+		}
+		if h := holdOf(t, repoDir, id); h.Reason != reason || h.Until != until {
+			t.Fatalf("%v: reason %q until %q, want %q %q", args, h.Reason, h.Until, reason, until)
+		}
+	}
+	step("next release", "2027-01-10", "--hold", "on", "--reason", "next release", "--until", "2027-01-10")
+	step("the pilot", "2027-01-10", "--hold", "on", "--reason", "the pilot")
+	step("the pilot", "2027-02-01", "--hold", "on", "--until", "2027-02-01")
+	step("the pilot", "", "--hold", "on", "--until", "")
+	step("", "", "--hold", "off")
+	step("", "", "--hold", "on")
+	for _, other := range [][]string{{"--owner", "ana"}, {"--priority", "p1"}, {"--fixes", id}, {"--accept-mode", "human"}, {"--origin", "agent"}} {
+		if err := mark(t, projDir, id, append([]string{"--hold", "on"}, other...)...); err == nil {
+			t.Errorf("--hold with %s passed", other[0])
+		}
+	}
+}
+
+// F-0811 crit. 3: an agent writes a mark only with why.
+func TestMarkAgentOwesTheReason(t *testing.T) {
+	projDir, _, repoDir := setupProject(t)
+	id := humanCard(t, projDir, "feature", "Ask why", reviewedSpecBody)
+	t.Setenv("CERNE_ACTOR", "agent")
+	for _, args := range [][]string{
+		{"--hold", "on"}, {"--hold", "on", "--reason", ""}, {"--hold", "on", "--reason", "   "},
+		{"--hold", "on", "--reason"},
+	} {
+		err := mark(t, projDir, id, args...)
+		if !errors.Is(err, app.ErrHold) || !strings.Contains(err.Error(), "ask the person") || !strings.Contains(err.Error(), "never make one up") {
+			t.Errorf("%v: %v", args, err)
+		}
+		if h := holdOf(t, repoDir, id); h.On {
+			t.Fatalf("%v wrote %+v", args, h)
+		}
+	}
+	if err := mark(t, projDir, id, "--hold", "on", "--reason", "the next release"); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("CERNE_ACTOR", "")
+	other := humanCard(t, projDir, "feature", "A person says nothing", reviewedSpecBody)
+	if err := mark(t, projDir, other, "--hold", "on"); err != nil || !holdOf(t, repoDir, other).On {
+		t.Fatalf("a person marks with no reason: %v", err)
+	}
+}
+
+// F-0811 crit. 4
+func TestMarkRefusesBadInput(t *testing.T) {
+	projDir, _, repoDir := setupProject(t)
+	id := humanCard(t, projDir, "feature", "Bad input", reviewedSpecBody)
+	fixToday(t, "2026-12-30")
+	for name, args := range map[string][]string{
+		"format":            {"--hold", "on", "--until", "10/01/2027"},
+		"yesterday":         {"--hold", "on", "--until", "2026-12-29"},
+		"too long":          {"--hold", "on", "--reason", strings.Repeat("é", 501)},
+		"reason, no --hold": {"--reason", "why"},
+		"until, no --hold":  {"--until", "2027-01-01"},
+		"reason on release": {"--hold", "off", "--reason", "why"},
+	} {
+		if err := mark(t, projDir, id, args...); !errors.Is(err, app.ErrHold) {
+			t.Errorf("%s: %v", name, err)
+		}
+		if h := holdOf(t, repoDir, id); h.On {
+			t.Fatalf("%s wrote %+v", name, h)
+		}
+	}
+	// Today in the machine's zone, and 500 characters, pass.
+	if err := mark(t, projDir, id, "--hold", "on", "--reason", strings.Repeat("é", 500), "--until", "2026-12-30"); err != nil {
+		t.Fatal(err)
+	}
+	// A date that passed and did not change is accepted: only the reason is fixed.
+	fixToday(t, "2027-01-05")
+	if err := mark(t, projDir, id, "--hold", "on", "--reason", "fixed", "--until", "2026-12-30"); err != nil {
+		t.Fatal(err)
+	}
+	if h := holdOf(t, repoDir, id); h.Reason != "fixed" || h.Until != "2026-12-30" {
+		t.Fatalf("hold = %+v", h)
+	}
+}
+
+// F-0811 crit. 5: who the mark is of, and who takes it off or changes it.
+func TestWhoseMark(t *testing.T) {
+	projDir, _, repoDir := setupProject(t)
+	id := humanCard(t, projDir, "feature", "Whose wait", reviewedSpecBody)
+	quote := []string{"--on-behalf", "their words"}
+	set := map[string][]string{"person": nil, "agent": nil, "agent with the words": quote}
+	for _, state := range []domain.FeatureState{domain.StateCandidate, domain.StateApproved} {
+		for setter, words := range set {
+			for _, change := range [][]string{{"--hold", "off"}, {"--hold", "on", "--reason", "another"}} {
+				for _, remover := range []string{"person", "agent", "agent with the words"} {
+					name := strings.Join([]string{string(state), "set by " + setter, change[1], "by " + remover}, ", ")
+					rewriteCard(t, projDir, repoDir, id, func(f *store.Feature) { f.State, f.Hold = state, nil })
+					actor := func(who string) {
+						t.Setenv("CERNE_ACTOR", map[bool]string{true: "", false: "agent"}[who == "person"])
+					}
+					actor(setter)
+					if err := mark(t, projDir, id, append([]string{"--hold", "on", "--reason", "why"}, words...)...); err != nil {
+						t.Fatalf("%s: set: %v", name, err)
+					}
+					actor(remover)
+					args := change
+					if remover == "agent with the words" {
+						args = append(append([]string{}, change...), quote...)
+					}
+					err := mark(t, projDir, id, args...)
+					refused := remover == "agent" && (state == domain.StateCandidate || setter != "agent")
+					if refused != errors.Is(err, app.ErrHumanGate) || !refused && err != nil {
+						t.Errorf("%s: %v, want refused=%v", name, err, refused)
+					}
+					if refused && err != nil && !strings.Contains(err.Error(), "never invent a quote") {
+						t.Errorf("%s: %v", name, err)
+					}
+				}
+			}
+		}
+	}
+	// The words stay on the event, and a mark of F-0810 by a person is the person's.
+	evs, _ := store.ReadEvents(repoDir)
+	words := false
+	for _, ev := range evs {
+		words = words || ev.EntityID == id && ev.Type == "feature.hold" && ev.Payload["on_behalf"] == "their words" && ev.Payload["reason"] != ""
+	}
+	if !words {
+		t.Error("no event keeps the words")
+	}
+	for by, refused := range map[string]bool{"local": true, "agent:m-1": false} {
+		rewriteCard(t, projDir, repoDir, id, func(f *store.Feature) {
+			f.State, f.Hold = domain.StateApproved, &store.Hold{On: true, By: by}
+		})
+		t.Setenv("CERNE_ACTOR", "agent")
+		if err := mark(t, projDir, id, "--hold", "off"); refused != errors.Is(err, app.ErrHumanGate) {
+			t.Errorf("an old mark by %s: %v", by, err)
+		}
+	}
+}
+
+// F-0811 crit. 1: the states a card is marked in, a task too.
+func TestMarkableStates(t *testing.T) {
+	projDir, _, repoDir := setupProject(t)
+	epic := humanCard(t, projDir, "epic", "Epic with a task", reviewedSpecBody)
+	task := humanCard(t, projDir, "task", "Its task", reviewedSpecBody, "--parent", epic)
+	id := humanCard(t, projDir, "feature", "Every state", reviewedSpecBody)
+	linkIssue(t, projDir, repoDir, id)
+	if err := mark(t, projDir, task, "--hold", "on"); err != nil {
+		t.Errorf("a task: %v", err)
+	}
+	for _, s := range []domain.FeatureState{domain.StateApproved, domain.StateInDevelopment} {
+		inState(t, projDir, repoDir, id, s)
+		if err := mark(t, projDir, id, "--hold", "on"); err != nil {
+			t.Errorf("%s: %v", s, err)
+		}
+		if f := loadCard(t, repoDir, id); f.ApprovalHeld {
+			t.Errorf("%s: the mark holds the tracker sync", s)
+		}
+	}
+	for _, s := range []domain.FeatureState{domain.StateImplemented, domain.StateDone, domain.StateRejected, domain.StateSuperseded} {
+		inState(t, projDir, repoDir, id, s)
+		if err := mark(t, projDir, id, "--hold", "on"); !errors.Is(err, app.ErrHold) || !strings.Contains(err.Error(), string(s)) {
+			t.Errorf("%s: %v", s, err)
+		}
+	}
+}
+
+// F-0811 crit. 2, 3: the three creation commands take the reason and the date.
+func TestMarkAtBirth(t *testing.T) {
+	projDir, _, repoDir := setupProject(t)
+	fixToday(t, "2026-12-30")
+	born := func(out string) store.Hold {
+		t.Helper()
+		ids := newCardID.FindAllString(out, -1)
+		return holdOf(t, repoDir, ids[0])
+	}
+	why := []string{"--hold", "--reason", "real users asking", "--until", "2027-02-09"}
+	for i, verb := range []string{"feature", "epic"} {
+		t.Setenv("CERNE_ACTOR", []string{"", "agent"}[i])
+		id := humanCard(t, projDir, verb, "Born waiting "+verb, reviewedSpecBody, why...)
+		h := holdOf(t, repoDir, id)
+		if !h.On || h.Reason != "real users asking" || h.Until != "2027-02-09" || h.For != "person" {
+			t.Errorf("%s hold = %+v", verb, h)
+		}
+	}
+	// The agent's own card: the mark is the agent's.
+	out := execCerneOKOut(t, "feature", "new", "Born by itself", "--context", "c", "--origin", "agent", "--hold", "--reason", "more tests", "--dir", projDir)
+	if h := born(out); h.For != "agent" || h.Reason != "more tests" {
+		t.Errorf("hold = %+v", h)
+	}
+	idea := func() string {
+		t.Helper()
+		t.Setenv("CERNE_ACTOR", "")
+		out := execCerneOKOut(t, "idea", "new", "Promote me "+time.Now().Format("150405.000000"), "--facet", "code", "--component", "store", "--dir", projDir)
+		return strings.Fields(out)[0]
+	}
+	first := idea()
+	out = execCerneOKOut(t, "idea", "promote", first, "--hold", "--reason", "the pilot", "--dir", projDir)
+	if h := born(strings.SplitN(out, "->", 2)[1]); h.Reason != "the pilot" {
+		t.Errorf("promote hold = %+v", h)
+	}
+	second := idea()
+	t.Setenv("CERNE_ACTOR", "agent")
+	cards := func() int {
+		all, err := store.LoadAllFeatures(repoDir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return len(all)
+	}
+	n := cards()
+	for name, args := range map[string][]string{
+		"agent, no reason":    {"feature", "new", "Refused one", "--context", "c", "--origin", "agent", "--hold"},
+		"agent, empty reason": {"epic", "new", "Refused two", "--context", "c", "--origin", "agent", "--hold", "--reason", ""},
+		"agent, no value":     {"feature", "new", "Refused three", "--context", "c", "--origin", "agent", "--hold", "--reason"},
+		"promote, no reason":  {"idea", "promote", second, "--hold", "--on-behalf", "later"},
+		"reason, no --hold":   {"feature", "new", "Refused four", "--context", "c", "--origin", "agent", "--reason", "why"},
+		"until, no --hold":    {"idea", "promote", second, "--on-behalf", "go", "--until", "2027-01-01"},
+		"past date":           {"feature", "new", "Refused five", "--context", "c", "--origin", "agent", "--hold", "--reason", "why", "--until", "2026-01-01"},
+	} {
+		if _, err := execCerne(t, append([]string{args[0], args[1], "--dir", projDir}, args[2:]...)...); !errors.Is(err, app.ErrHold) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	if got := cards(); got != n {
+		t.Fatalf("a refusal wrote a card: %d, want %d", got, n)
+	}
+}

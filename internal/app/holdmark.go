@@ -1,0 +1,126 @@
+package app
+
+import (
+	"fmt"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/henriquesakata/cerne/internal/domain"
+	"github.com/henriquesakata/cerne/internal/store"
+)
+
+// The wait mark of a card (F-0811): the hold of F-0810 with why and until when.
+// HoldState still answers what holds an approval, on candidates only.
+
+// Today is the clock of the mark's date: the machine's local day.
+var Today = time.Now
+
+// maxReason is the reason's ceiling, in characters.
+const maxReason = 500
+
+// Whose a mark is.
+const (
+	holdOfPerson = "person"
+	holdOfAgent  = "agent"
+)
+
+// ErrHoldInput is what a mark refuses of its reason and date: the caller's to
+// fix, where ErrHold alone is a state that takes no mark.
+var ErrHoldInput = fmt.Errorf("%w", ErrHold)
+
+var (
+	errAskReason = fmt.Errorf("%w: an agent marks a card only with why it waits: ask the person and pass --reason \"<their reason>\" — never make one up", ErrHoldInput)
+	errNotTheirs = fmt.Errorf("%w: an agent releases or replaces this mark only for a person who said so — pass --on-behalf \"<the person's words>\" once they said it; never invent a quote", ErrHumanGate)
+)
+
+// HoldAsk is what a write of the mark asks for.
+type HoldAsk struct {
+	On            bool
+	Reason, Until *string // nil keeps what the mark says
+	Quote         string  // the person's words an agent carries
+	Agent         bool    // an agent's shell or the Backlog chat asks
+}
+
+// birth is the mark of a card being created, with words the person's quote of
+// its creation: a reason and a date go with --hold.
+func (a HoldAsk) birth(words string) (store.Hold, error) {
+	a.Quote = words
+	return a.next(nil)
+}
+
+// AskReason is the refusal of an agent that marks with no reason.
+func AskReason() error { return errAskReason }
+
+// markable reports a state a card is marked in.
+func markable(s domain.FeatureState) bool {
+	return s == domain.StateCandidate || s == domain.StateApproved || s == domain.StateInDevelopment
+}
+
+// HoldForPerson reports a mark that is a person's: they put it, or an agent did
+// with their words.
+func HoldForPerson(h store.Hold) bool {
+	if h.For != "" {
+		return h.For == holdOfPerson
+	}
+	return !isAgentActor(h.By)
+}
+
+// next is the mark the ask leaves over old, which may be nil.
+func (a HoldAsk) next(old *store.Hold) (store.Hold, error) {
+	h := store.Hold{On: a.On, By: EventActor(), At: time.Now().UTC()}
+	if !a.On {
+		if a.Reason != nil || a.Until != nil {
+			return h, fmt.Errorf("%w: a reason and a date go with a mark — pass --hold on", ErrHoldInput)
+		}
+		return h, nil
+	}
+	if old != nil && old.On {
+		h.At, h.Reason, h.Until = old.At, old.Reason, old.Until
+	}
+	was := h.Until
+	if a.Reason != nil {
+		h.Reason = strings.TrimSpace(*a.Reason)
+	}
+	if a.Until != nil {
+		h.Until = strings.TrimSpace(*a.Until)
+	}
+	if n := utf8.RuneCountInString(h.Reason); n > maxReason {
+		return h, fmt.Errorf("%w: the reason has %d characters, and %d is the limit — shorten it", ErrHoldInput, n, maxReason)
+	}
+	if h.Until != "" && h.Until != was { // a date that passed and did not change stays
+		if _, err := time.Parse(domain.CaveatDateLayout, h.Until); err != nil {
+			return h, fmt.Errorf("%w: the date %q is not YYYY-MM-DD", ErrHoldInput, h.Until)
+		}
+		if domain.CaveatOverdue(h.Until, Today()) {
+			return h, fmt.Errorf("%w: %s is before today (%s) — pass today or a later date", ErrHoldInput, h.Until, Today().Format(domain.CaveatDateLayout))
+		}
+	}
+	h.For = holdOfPerson
+	if a.Agent && strings.TrimSpace(a.Quote) == "" {
+		h.For = holdOfAgent
+	}
+	if a.Agent && h.Reason == "" {
+		return h, errAskReason
+	}
+	return h, nil
+}
+
+// allowed refuses an agent without the person's words: in candidate every
+// release and every change of a mark, after it only those of a person's mark.
+func (a HoldAsk) allowed(f store.Feature) error {
+	if !a.Agent || strings.TrimSpace(a.Quote) != "" {
+		return nil
+	}
+	marked := f.Hold != nil && f.Hold.On
+	if f.State == domain.StateCandidate {
+		if !a.On || marked {
+			return errNotTheirs
+		}
+		return nil
+	}
+	if marked && HoldForPerson(*f.Hold) {
+		return errNotTheirs
+	}
+	return nil
+}
