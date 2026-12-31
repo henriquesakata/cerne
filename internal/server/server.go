@@ -175,6 +175,9 @@ type stateResponse struct {
 	// FirstSteps is the first-use checklist (T-0011) derived from the event log
 	// by app.FirstSteps: empty once a feature was accepted. Never persisted.
 	FirstSteps []firstStep `json:"first_steps"`
+	// SetAsideWrites (F-0806): the queued writes the backend refused, which the
+	// home page offers to retry or discard.
+	SetAsideWrites []app.QueuedRequest `json:"set_aside_writes,omitempty"`
 	// Knowledge is the project.knowledge mark (F-0529): the UI then adds the
 	// fixed `cerne ask` line under the steps, which the list cannot say once
 	// it is empty.
@@ -349,9 +352,9 @@ func handleState(w http.ResponseWriter, repoDir, projDir string) {
 		OpenClarifications: countOpenClarifications(repoDir),
 		ActiveWork:         activeWorkByRef(repoDir),
 		StaleApprovals:     staleApprovals(repoDir, features), OnHold: app.HoldStates(projDir, features), HoldMarks: app.HoldMarks(features), PendingHandoffs: cardHandoffs(repoDir, features),
-		Gauntlet:     gauntletMode(projDir),
-		FirstSteps:   firstSteps(repoDir, knowledge),
-		Knowledge:    knowledge,
+		Gauntlet:   gauntletMode(projDir),
+		FirstSteps: firstSteps(repoDir, knowledge),
+		Knowledge:  knowledge, SetAsideWrites: setAsideWrites(repoDir),
 		LocalBackend: localBackend(projDir),
 	})
 }

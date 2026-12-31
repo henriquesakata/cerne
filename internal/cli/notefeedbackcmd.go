@@ -28,18 +28,26 @@ func newNoteFeedbackCmd(dir *string) *cobra.Command {
 			"neither, or that you did not see. 'cerne feature complete' lists the notes. Only a note shown to the card " +
 			"on this machine is accepted, a linked base's by its id with the base's name (plat:N-0136); the answer stays " +
 			"in this project. A new answer replaces the card's earlier one whole, and 'cerne note show' " +
-			"counts them per context.",
+			"counts them per context. The answer is queued and written in the background ('cerne queue'); --wait writes it before answering.",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			id := domain.CanonicalID(args[0])
+			h, n := splitInforms(helped), splitInforms(noise)
+			done, refusal := queueWrite(cmd, *dir, "note feedback on "+id, func(ctx projCtx) string {
+				return app.WaitingNoteFeedback(ctx.repoDir, id, h, n)
+			}, func(ctx projCtx) (string, error) {
+				return app.EnqueueNoteFeedback(ctx.repoDir, ctx.projDir, filepath.Dir(ctx.repoDir), id, h, n, time.Now())
+			})
+			if done {
+				return refusal
+			}
 			ctx, err := resolveProject(*dir)
 			if err != nil {
 				return err
 			}
-			id := domain.CanonicalID(args[0])
-			h, n := splitInforms(helped), splitInforms(noise)
 			nh, nn, err := app.RecordNoteFeedback(ctx.repoDir, ctx.projDir, filepath.Dir(ctx.repoDir), id, h, n, time.Now())
 			if err != nil {
-				return err
+				return refusedOr(refusal, err)
 			}
 			fmt.Fprintf(cmd.OutOrStdout(), "✓ note feedback recorded on %s: %d helped, %d noise\n", id, nh, nn)
 			return nil
@@ -47,6 +55,7 @@ func newNoteFeedbackCmd(dir *string) *cobra.Command {
 	}
 	cmd.Flags().StringVar(&helped, "helped", "", "comma-separated N- ids that changed what you did (a linked base's with its name: plat:N-0136)")
 	cmd.Flags().StringVar(&noise, "noise", "", "comma-separated N- ids that had nothing to do with the task")
+	cmd.Flags().Bool("wait", false, waitHelp)
 	return cmd
 }
 

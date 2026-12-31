@@ -49,6 +49,13 @@ func SaveArtifact(repoDir, projDir, id, name string, data []byte) error {
 // project opts in (.cernerc autocommit_lock), the snapshot tail also commits the
 // freshly-pinned docs.lock.
 func CommitAndSnapshot(repoDir, projDir, msg string) error {
+	return CommitHeldAndSnapshot(repoDir, projDir, msg, func() {})
+}
+
+// CommitHeldAndSnapshot is CommitAndSnapshot of what was written under
+// HoldQueue: release runs once the changes are read, before the commit, which
+// waits for the queue itself (F-0806).
+func CommitHeldAndSnapshot(repoDir, projDir, msg string, release func()) error {
 	base, err := gitback.HeadSHA(repoDir)
 	if errors.Is(err, gitback.ErrNoCommits) {
 		base = ""
@@ -63,6 +70,7 @@ func CommitAndSnapshot(repoDir, projDir, msg string) error {
 	if len(changes) == 0 {
 		return fmt.Errorf("%w: %s", gitback.ErrNothingToCommit, repoDir)
 	}
+	release()
 	_, conflicts, err := ReconcileCommitPush(repoDir, projDir, base, msg, changes)
 	if err != nil {
 		return err
@@ -124,6 +132,11 @@ func mutateAndSnapshotOp(op *telemetry.Op, repoDir, projDir string, latest bool,
 	var head string
 	var conflicts []Conflict
 	var remints map[string]string
+	indexDrained, err := drainQueue(repoDir)
+	defer indexDrained()
+	if err != nil {
+		return err
+	}
 	stopLockWait := op.Phase("lock_wait")
 	lockErr := gitback.WithLock(gitback.LockPath(repoDir), func() error {
 		stopLockWait()
@@ -323,8 +336,15 @@ var IndexNotice = func(error) {}
 
 // fastForwardToOrigin fetches and, when origin is ahead of base, moves the
 // clone onto it, returning the new base. A clone that diverged from origin
-// stays at base: that case belongs to the reconcile loop.
+// stays at base: that case belongs to the reconcile loop. An unsent commit of a
+// queued request is left first (F-0806).
 func fastForwardToOrigin(op *telemetry.Op, repoDir, base string) (string, error) {
+	if err := dropOrphan(repoDir); err != nil {
+		return base, err
+	}
+	if head, err := gitback.HeadSHA(repoDir); err == nil {
+		base = head
+	}
 	stop := op.Phase("fetch")
 	err := gitback.Fetch(repoDir)
 	stop()

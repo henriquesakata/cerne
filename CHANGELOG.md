@@ -11,6 +11,15 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
 
 ### Changed
 
+- **A note two cards called noise stops being offered on its own.** When two delivered cards
+  or more answered that a note was noise since its last change, and no delivered card says it
+  helped, `cerne context`, the binding points, the prompt reminder and the edit and command
+  warnings leave it out, and the next note takes its place. `cerne context` names, on a line
+  of their own, the ones a file or a component would have brought; `cerne note show` says which
+  cards rejected it. It comes back when a card answers that it helped, or when its text, title,
+  gist, conditions or components change. What the card or its epic links, the `always` and
+  glossary notes, `--all`, `search`, `ask`, `show` and `note list` are as before.
+
 - **A feature you asked for no longer waits for your approval.** `gates.approve` has a new
   value, `review`, and it is the default: when `cerne spec review` records a critic round
   that approves the current spec, and nothing else is missing, the card goes to approved in
@@ -27,8 +36,9 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
 - **A card that waits shows a clock, and says why.** A hold takes a reason and an optional
   target date (`--reason`, `--until`), on candidate, approved and in-development cards and on
   tasks. The clock sits in the card's top right corner, on the kanban and in the Backlog; a
-  click opens the reason in the card. You write the reason on the card's page, or ask an
-  agent, which has to ask you for it when you gave none. A handoff nobody took shows the same
+  click opens the reason in the card. You write the reason on the card's page or in the
+  Backlog, where *Put on hold* asks for it first, or ask an agent, which has to ask you for it
+  when you gave none. A handoff nobody took shows the same
   clock with its next step. `cerne next` lists the cards on hold apart, and brings one back
   when its date passes. After the approval the hold informs and locks nothing.
 - `cerne idea promote` takes `--on-behalf`, so an idea promoted at your request counts as

@@ -14,6 +14,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/henriquesakata/cerne/internal/oslock"
 	"github.com/henriquesakata/cerne/internal/project"
 	"github.com/spf13/cobra"
 )
@@ -123,7 +124,7 @@ var errCheckpointLocked = errors.New("another 'room watch' is already running fo
 // clear error rather than wait or steal — two live consumers can't safely
 // share one cursor.
 //
-// The lock is an OS lock on the file (tryLockFile), not the file's existence:
+// The lock is an OS lock on the file (oslock.TryLock), not the file's existence:
 // the kernel drops it when the holder dies, however it dies, so a watch killed
 // with SIGKILL or a crash never blocks the session (F-0472). release closes
 // the file and leaves it on disk: removing it would let a process that opened
@@ -137,7 +138,10 @@ func lockCheckpoint(path string) (func(), error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := tryLockFile(f); err != nil {
+	if err := oslock.TryLock(f); err != nil {
+		if errors.Is(err, oslock.ErrHeld) {
+			err = errCheckpointLocked
+		}
 		f.Close()
 		return nil, err
 	}

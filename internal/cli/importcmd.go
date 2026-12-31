@@ -168,21 +168,8 @@ func runImport(cmd *cobra.Command, dir, root, delivered string, yes, agent, inge
 			closing.add(c.Kind, c.State, c.Title)
 		}
 		closing.historicals = len(seeds)
-		sum, err := importer.Apply(ctx.repoDir, cands, app.EventActor(), opts)
+		sum, sha, err := applyImport(ctx, cands, seeds, opts)
 		if err != nil {
-			return err
-		}
-		for _, s := range seeds {
-			if _, _, err := app.SaveHistoricalEntity(ctx.repoDir, s.Name, s.SupersededBy, s.Reason, s.Aliases, "", "import"); err != nil {
-				return err
-			}
-		}
-		total := sum.Features + sum.Decisions + sum.References + sum.Runbooks + len(seeds)
-		sha, err := app.SyncCommitAndPush(ctx.repoDir, ctx.projDir, fmt.Sprintf("cerne: import %d document(s)", total))
-		if err != nil {
-			return err
-		}
-		if err := updateLockSnapshot(ctx.projDir, sha); err != nil {
 			return err
 		}
 		fmt.Fprintf(out, "Imported: %d features, %d decisions, %d runbooks, %d references, %d historicals (snapshot %s).\n",
@@ -204,6 +191,52 @@ func runImport(cmd *cobra.Command, dir, root, delivered string, yes, agent, inge
 		closing.print(out)
 	}
 	return nil
+}
+
+// applyImport writes the scanned docs and the historical seeds into the clone
+// and commits them. It holds the queue from before the first write to the push
+// (F-0806), and lets go before anything else writes on the spot.
+func applyImport(ctx projCtx, cands []importer.Candidate, seeds []importer.HistoricalSeed, opts importer.ApplyOptions) (sum importer.Summary, sha string, err error) {
+	release, err := app.HoldQueue(ctx.repoDir)
+	if err != nil {
+		return sum, "", err
+	}
+	defer release()
+	if sum, err = importer.Apply(ctx.repoDir, cands, app.EventActor(), opts); err != nil {
+		return sum, "", err
+	}
+	for _, s := range seeds {
+		if _, _, err := app.SaveHistoricalEntity(ctx.repoDir, s.Name, s.SupersededBy, s.Reason, s.Aliases, "", "import"); err != nil {
+			return sum, "", err
+		}
+	}
+	total := sum.Features + sum.Decisions + sum.References + sum.Runbooks + len(seeds)
+	sha, err = commitImport(ctx, fmt.Sprintf("cerne: import %d document(s)", total))
+	return sum, sha, err
+}
+
+// applyImportPlan is applyImport for the anchored items of an agent's plan.
+func applyImportPlan(ctx projCtx, anchored []importer.AnchoredItem) (sum importer.Summary, sha string, err error) {
+	release, err := app.HoldQueue(ctx.repoDir)
+	if err != nil {
+		return sum, "", err
+	}
+	defer release()
+	if sum, err = importer.ApplyPlan(ctx.repoDir, anchored, app.EventActor()); err != nil {
+		return sum, "", err
+	}
+	total := sum.Features + sum.Decisions + sum.References + sum.Runbooks + sum.Notes
+	sha, err = commitImport(ctx, fmt.Sprintf("cerne: import (agent) %d document(s)", total))
+	return sum, sha, err
+}
+
+// commitImport commits and pushes the clone and records the new snapshot.
+func commitImport(ctx projCtx, msg string) (string, error) {
+	sha, err := app.SyncCommitAndPush(ctx.repoDir, ctx.projDir, msg)
+	if err != nil {
+		return "", err
+	}
+	return sha, updateLockSnapshot(ctx.projDir, sha)
 }
 
 // reportNothingNew prints the import line when no scanned doc is new: either
@@ -443,16 +476,8 @@ func runImportAgentIngest(cmd *cobra.Command, ctx projCtx, root, delivered, deli
 		return nil
 	}
 	importer.SetAnchoredDelivered(anchored, deliveredState)
-	sum, err := importer.ApplyPlan(ctx.repoDir, anchored, app.EventActor())
+	sum, sha, err := applyImportPlan(ctx, anchored)
 	if err != nil {
-		return err
-	}
-	total := sum.Features + sum.Decisions + sum.References + sum.Runbooks + sum.Notes
-	sha, err := app.SyncCommitAndPush(ctx.repoDir, ctx.projDir, fmt.Sprintf("cerne: import (agent) %d document(s)", total))
-	if err != nil {
-		return err
-	}
-	if err := updateLockSnapshot(ctx.projDir, sha); err != nil {
 		return err
 	}
 	// With items left out the plan stays, so fixing its evidence and ingesting

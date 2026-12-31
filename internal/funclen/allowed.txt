@@ -20,8 +20,8 @@ internal/app/clarifygate.go - CheckOpenClarifications 81
 internal/app/collisions.go - EpicCollisions 69
 internal/app/component.go - ComponentUsage 68
 internal/app/context.go - linkedTo 65
-internal/app/context.go - taskContext 70
-internal/app/context.go TaskPack Text 77
+internal/app/context.go - taskContext 64
+internal/app/context.go TaskPack Text 71
 internal/app/context.go task neighbourhood 121
 internal/app/costs.go - Costs 79
 internal/app/dashboard.go - dashCards 83
@@ -45,7 +45,6 @@ internal/app/dreamtrigger.go dreamNotesCheck place 76
 internal/app/dreamview.go - dreamOpenViews 80
 internal/app/dupguard.go - guardRegistration 71
 internal/app/entitysessions.go - EntitySessions 92
-internal/app/epicnotes.go - PackNoteCut 116
 internal/app/epicnotes.go - groupRejects 70
 internal/app/errata.go - addErrataLinked 103
 internal/app/errataitems.go - MergeErrata 62
@@ -124,14 +123,14 @@ internal/cli/hookchannelcmd.go - staleManagedNotice 82
 internal/cli/hookcmd.go - runHookInstall 78
 internal/cli/hookgatecmd.go - runHookBindWork 199
 internal/cli/hookgatecmd.go - runHookWorkGate 115
-internal/cli/hookpromptnotescmd.go - promptNotesBlock 73
+internal/cli/hookpromptnotescmd.go - promptNotesBlock 72
 internal/cli/hookprovenancecmd.go - orphanPushMessage 61
 internal/cli/hookstopcmd.go - runHookStopCheck 113
 internal/cli/hooktoolnotescmd.go - runHookToolNotes 137
-internal/cli/importcmd.go - runImport 154
-internal/cli/importcmd.go - runImportAgentIngest 75
+internal/cli/importcmd.go - runImport 141
+internal/cli/importcmd.go - runImportAgentIngest 67
 internal/cli/initcmd.go - runInit 328
-internal/cli/learningscmd.go - runFeatureLearnings 70
+internal/cli/learningscmd.go - runFeatureLearnings 61
 internal/cli/linkscmd.go - runLinksSuggest 114
 internal/cli/lintcmd.go - runLint 167
 internal/cli/mcpcmd.go - newMCPCmd 85
@@ -139,7 +138,7 @@ internal/cli/nextcmd.go - runNext 366
 internal/cli/nextdoses.go - doseCommand 125
 internal/cli/notecheckcmd.go - newNoteCheckCmd 70
 internal/cli/notecmd.go - runNoteList 129
-internal/cli/notecmd.go - runNoteShow 81
+internal/cli/notecmd.go - runNoteShow 66
 internal/cli/notecmd.go - runNoteSupersede 83
 internal/cli/noteharvest.go - newNoteHarvestCmd 119
 internal/cli/prelint.go - stagedLintRoot 64

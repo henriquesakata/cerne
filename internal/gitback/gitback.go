@@ -651,12 +651,14 @@ func WorktreeChanges(workdir string) ([]Change, error) {
 }
 
 // IsNonFastForward reports whether err is a push rejection because the remote
-// advanced. go-git returns this as a dynamic error ("non-fast-forward update:
-// …"), not a sentinel, so this matches by string as well as the pull-side
-// sentinel.
+// advanced. Neither backend makes a sentinel of most of them: the client's own
+// refusal (go-git, or execPushRefspec's wrapping) starts the message, and the
+// server's is read from the ref's status line. No other part of the message
+// counts, since "remote:" lines carry whatever a server hook printed.
 func IsNonFastForward(err error) bool {
 	return err != nil && (errors.Is(err, git.ErrNonFastForwardUpdate) ||
-		strings.Contains(err.Error(), "non-fast-forward"))
+		strings.HasPrefix(err.Error(), "non-fast-forward update") ||
+		rejectedAsStale(err.Error()))
 }
 
 // HeadSHA returns the current HEAD commit hex of workdir; ErrNoCommits when unborn.

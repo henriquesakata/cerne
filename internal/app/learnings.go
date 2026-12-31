@@ -70,7 +70,7 @@ func Learnings(repoDir string, opts LearningsOpts) (LearningsReport, error) {
 	if err != nil {
 		return LearningsReport{}, err
 	}
-	done, skipped := triageEvents(events)
+	done, skipped := triageWithQueue(repoDir, events)
 	touches := lint.NoteTouches(events)
 	rep := LearningsReport{Features: []LearningFeature{}}
 	for _, f := range feats {
@@ -158,6 +158,8 @@ var (
 	ErrNoLearnings = errors.New("the feature's result has no learnings items")
 	// ErrAlreadyTriaged is returned when the feature already carries a --skip record.
 	ErrAlreadyTriaged = errors.New("the feature's learnings were already skipped")
+	// ErrSkipQueued is returned when --skip names a feature whose skip already waits in the queue.
+	ErrSkipQueued = fmt.Errorf("%w: it waits in the queue", ErrAlreadyTriaged)
 	// ErrNotFeatureID is returned when --skip names something that is not a feature id.
 	ErrNotFeatureID = errors.New("not a feature id")
 	// ErrNotSkippable is returned when --skip names a feature that is not implemented or done.
@@ -177,39 +179,57 @@ var (
 func SkipLearnings(repoDir, projDir string, ids []string, reason string, now time.Time, coveredBy ...string) error {
 	uniq, notes := canonicalIDs(ids), canonicalIDs(coveredBy)
 	return MutateAndSnapshot(repoDir, projDir, func() (string, error) {
-		events, err := store.ReadEvents(repoDir)
-		if err != nil {
+		if err := checkSkips(repoDir, uniq, notes); err != nil {
 			return "", err
 		}
-		done, skipped := triageEvents(events)
-		var refusals []error
-		for _, id := range uniq {
-			if err := checkSkippable(repoDir, id, done, skipped); err != nil {
-				refusals = append(refusals, err)
-				continue
-			}
-			for _, note := range notes {
-				if err := checkCoveredBy(repoDir, id, note, events); err != nil {
-					refusals = append(refusals, err)
-				}
-			}
-		}
-		if len(refusals) > 0 {
-			return "", errors.Join(refusals...)
-		}
-		payload := map[string]string{"reason": reason}
-		if len(notes) > 0 {
-			payload["covered_by"] = strings.Join(notes, ",")
-		}
-		for _, id := range uniq {
-			ev := domain.NewEvent(id, eventLearningsTriaged, payload, EventActor())
-			ev.At = now.UTC()
+		for _, ev := range skipEvents(uniq, notes, reason, EventActor(), now) {
 			if err := store.AppendEvent(repoDir, ev); err != nil {
 				return "", err
 			}
 		}
-		return "cerne: learnings of " + strings.Join(uniq, ", ") + " triaged", nil
+		return skipMessage(uniq), nil
 	})
+}
+
+// checkSkips is every refusal of a triage that keeps nothing of the cards uniq.
+func checkSkips(repoDir string, uniq, notes []string) error {
+	events, err := store.ReadEvents(repoDir)
+	if err != nil {
+		return err
+	}
+	done, skipped := triageEvents(events)
+	var refusals []error
+	for _, id := range uniq {
+		if err := checkSkippable(repoDir, id, done, skipped); err != nil {
+			refusals = append(refusals, err)
+			continue
+		}
+		for _, note := range notes {
+			if err := checkCoveredBy(repoDir, id, note, events); err != nil {
+				refusals = append(refusals, err)
+			}
+		}
+	}
+	return errors.Join(refusals...)
+}
+
+// skipEvents are the events of a triage that keeps nothing, one per card.
+func skipEvents(uniq, notes []string, reason, actor string, now time.Time) []domain.Event {
+	payload := map[string]string{"reason": reason}
+	if len(notes) > 0 {
+		payload["covered_by"] = strings.Join(notes, ",")
+	}
+	var out []domain.Event
+	for _, id := range uniq {
+		ev := domain.NewEvent(id, eventLearningsTriaged, payload, actor)
+		ev.At = now.UTC()
+		out = append(out, ev)
+	}
+	return out
+}
+
+func skipMessage(uniq []string) string {
+	return "cerne: learnings of " + strings.Join(uniq, ", ") + " triaged"
 }
 
 // canonicalIDs is ids in their canonical form, each once, in order.

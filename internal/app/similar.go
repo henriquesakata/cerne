@@ -80,6 +80,11 @@ var rankByText = index.RankActiveNotes
 func (t task) contentHits(dbPath string, byID map[string]store.Note, seen map[string]bool, cut PackCut) []ringHit {
 	var hits []ringHit
 	taken := maps.Clone(seen)
+	// Taken before either half: the next note has the place, and the search asks
+	// for that many more (F-0815).
+	for id := range cut.Rejected {
+		taken[id] = true
+	}
 	for _, s := range index.ServedBySimilar(dbPath, t.f.ID, similarWords(t.f.Title, t.docs["spec"])) {
 		if len(hits) == contentRing {
 			return hits

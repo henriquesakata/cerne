@@ -64,15 +64,10 @@ func notesReviewed(events []domain.Event, notes []store.Note) map[string]time.Ti
 		case "note.when":
 			seen(e.EntityID, e.At)
 		case "note.retagged":
-			before, told := e.Payload["components_before"]
-			if !told { // an older cerne: only the event before it says
-				before, told = comps[e.EntityID]
-			}
 			// Not told at all: taken as a change, so a note that just moved is not read again.
-			if !told || before != e.Payload["components"] {
+			if movedComponents(e, comps) {
 				seen(e.EntityID, e.At)
 			}
-			comps[e.EntityID] = e.Payload["components"]
 		case "dream.notes_ingested":
 			at := e.At
 			if t, err := time.Parse(time.RFC3339Nano, e.Payload["pass"]); err == nil {

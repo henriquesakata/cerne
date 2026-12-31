@@ -74,8 +74,7 @@ func Root() *cobra.Command {
 		&cobra.Group{ID: "agents", Title: "Agents and coordination:"},
 		&cobra.Group{ID: "admin", Title: "Administration and housekeeping:"},
 	)
-	// "section", not "group": group already means a command with subcommands in this package.
-	addIn := func(section string, c *cobra.Command) {
+	addIn := func(section string, c *cobra.Command) { // "section": a group is a command with subcommands here
 		c.GroupID = section
 		root.AddCommand(c)
 	}
@@ -85,6 +84,7 @@ func Root() *cobra.Command {
 	addIn("author", newFeatureCmd())
 	addIn("author", newEpicCmd())
 	addIn("author", newTaskCmd())
+	addIn("author", verbs.MarkLocal(newQueueCmd()))
 	addIn("author", newBugCmd())
 	addIn("author", newDecisionCmd())
 	addIn("author", newRunbookCmd())

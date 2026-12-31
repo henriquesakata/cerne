@@ -156,45 +156,55 @@ func RecordNoteFeedback(repoDir, projDir, cacheDir, id string, helped, noise []s
 	id = domain.CanonicalID(id)
 	helped, noise = canonicalNotes(helped), canonicalNotes(noise)
 	err = MutateAndSnapshot(repoDir, projDir, func() (string, error) {
-		refusals := []error{checkFeedbackCard(repoDir, id)}
-		if len(helped)+len(noise) == 0 {
-			refusals = append(refusals, errEmptyFeedback)
-		}
-		shown, err := ShownNotes(cacheDir, repoDir, id)
+		cited, err := citedContexts(repoDir, cacheDir, id, helped, noise)
 		if err != nil {
 			return "", err
 		}
-		contexts := map[string][]string{}
-		for _, n := range shown {
-			contexts[n.ID] = n.Contexts
-		}
-		cited := map[string][]string{}
-		for _, n := range canonicalNotes(append(slices.Clone(helped), noise...)) {
-			if slices.Contains(helped, n) && slices.Contains(noise, n) {
-				refusals = append(refusals, fmt.Errorf("%w: %s", errNoteOnBothSides, n))
-			}
-			if c, ok := contexts[n]; ok {
-				cited[n] = c
-			} else {
-				refusals = append(refusals, fmt.Errorf("%w: %s", errNoteNotShown, n))
-			}
-		}
-		if err := errors.Join(refusals...); err != nil {
-			return "", err
-		}
-		raw, err := json.Marshal(cited)
+		ev, err := feedbackEvent(id, helped, noise, cited, EventActor(), now)
 		if err != nil {
 			return "", err
 		}
-		ev := domain.NewEvent(id, eventNoteFeedback, map[string]string{
-			"helped": strings.Join(helped, ","), "noise": strings.Join(noise, ","), "contexts": string(raw)}, EventActor())
-		ev.At = now.UTC()
-		if err := store.AppendEvent(repoDir, ev); err != nil {
-			return "", err
-		}
-		return "cerne: note feedback on " + id, nil
+		return "cerne: note feedback on " + id, store.AppendEvent(repoDir, ev)
 	})
 	return len(helped), len(noise), err
+}
+
+// citedContexts is, for each note of an answer on card id, the contexts it was
+// shown in; an answer the card does not take is every one of its refusals.
+func citedContexts(repoDir, cacheDir, id string, helped, noise []string) (map[string][]string, error) {
+	refusals := []error{checkFeedbackCard(repoDir, id)}
+	if len(helped)+len(noise) == 0 {
+		refusals = append(refusals, errEmptyFeedback)
+	}
+	shown, err := ShownNotes(cacheDir, repoDir, id)
+	if err != nil {
+		return nil, err
+	}
+	contexts := map[string][]string{}
+	for _, n := range shown {
+		contexts[n.ID] = n.Contexts
+	}
+	cited := map[string][]string{}
+	for _, n := range canonicalNotes(append(slices.Clone(helped), noise...)) {
+		if slices.Contains(helped, n) && slices.Contains(noise, n) {
+			refusals = append(refusals, fmt.Errorf("%w: %s", errNoteOnBothSides, n))
+		}
+		if c, ok := contexts[n]; ok {
+			cited[n] = c
+		} else {
+			refusals = append(refusals, fmt.Errorf("%w: %s", errNoteNotShown, n))
+		}
+	}
+	return cited, errors.Join(refusals...)
+}
+
+// feedbackEvent is the event of an answer given at the instant now.
+func feedbackEvent(id string, helped, noise []string, cited map[string][]string, actor string, now time.Time) (domain.Event, error) {
+	raw, err := json.Marshal(cited)
+	ev := domain.NewEvent(id, eventNoteFeedback, map[string]string{
+		"helped": strings.Join(helped, ","), "noise": strings.Join(noise, ","), "contexts": string(raw)}, actor)
+	ev.At = now.UTC()
+	return ev, err
 }
 
 // canonicalNotes are the ids in canonical form, in order, without repeats.

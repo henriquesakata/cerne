@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/henriquesakata/cerne/internal/app"
+	"github.com/henriquesakata/cerne/internal/oslock"
 	"github.com/henriquesakata/cerne/internal/project"
 )
 
@@ -131,7 +132,7 @@ func lockRoomCreds(path string) (func(), error) {
 	if err != nil {
 		return nil, err
 	}
-	if err := lockFile(lock); err != nil {
+	if err := oslock.Lock(lock); err != nil {
 		lock.Close()
 		return nil, err
 	}

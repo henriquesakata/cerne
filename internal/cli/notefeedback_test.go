@@ -49,7 +49,7 @@ func TestNoteFeedbackCommandAndNoteShow(t *testing.T) {
 		t.Fatalf("a note not shown is refused: %v\n%s", err, out)
 	}
 	// A note typed twice is recorded, and counted, once.
-	out, err = execCerne(t, "note", "feedback", "f-0001", "--helped", "N-0001,n-0001", "--noise", "N-0002,N-0002", "--dir", projDir)
+	out, err = execCerne(t, "note", "feedback", "f-0001", "--helped", "N-0001,n-0001", "--noise", "N-0002,N-0002", "--wait", "--dir", projDir)
 	if err != nil || !strings.Contains(out, "F-0001: 1 helped, 1 noise") {
 		t.Fatalf("feedback: %v\n%s", err, out)
 	}
