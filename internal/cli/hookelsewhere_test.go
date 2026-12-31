@@ -100,3 +100,46 @@ func TestCardBornElsewhereSessionSwitchOff(t *testing.T) {
 		t.Fatalf("want silence, got:\n%s", note)
 	}
 }
+
+// B-0198: the folder kept for a far card must still be that project's: gone, it
+// resolves to the one above it, and reused it is another. Both hold a B-0001.
+func TestCardBornElsewhereFolderChanged(t *testing.T) {
+	for name, change := range map[string]func(t *testing.T, projDir, far string){
+		"gone under a parent project": func(t *testing.T, _, far string) {
+			if err := os.RemoveAll(far); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"now another project": func(t *testing.T, projDir, far string) {
+			cfg, err := os.ReadFile(filepath.Join(projDir, ".cernerc"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(filepath.Join(far, ".cernerc"), cfg, 0o644); err != nil {
+				t.Fatal(err)
+			}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			projDir, _, _ := checkProject(t)
+			outside := t.TempDir() // init refuses to nest: create outside, then move in
+			if out, err := execInit(t, "--docs-language", "pt-BR", "--name", "outro", "--backend", newOrigin(t), "--dir", outside); err != nil {
+				t.Fatalf("init far: %v\n%s", err, out)
+			}
+			far := filepath.Join(projDir, "far")
+			if err := os.Rename(outside, far); err != nil {
+				t.Fatal(err)
+			}
+			id := agentBug(t, far, "Save crashes")
+			out := id + " created (candidate)"
+			if twin := agentBug(t, projDir, "Load crashes"); twin != id {
+				t.Fatalf("want the same id, got %s and %s", id, twin)
+			}
+			runBindWork(t, "sess-moved", projDir, "cd "+far+` && cerne bug new "Save crashes"`, out)
+			change(t, projDir, far)
+			if stop := stopCheck(t, projDir, "sess-moved"); strings.TrimSpace(stop) != "" {
+				t.Fatalf("want silence, got:\n%s", stop)
+			}
+		})
+	}
+}

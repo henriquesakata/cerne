@@ -1,9 +1,12 @@
 package cli
 
 import (
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/henriquesakata/cerne/internal/app"
 )
 
 // openedBug is an agent's complete bug this session registered.
@@ -81,5 +84,23 @@ func TestStopRemindsTheCheckAfterCompletion(t *testing.T) {
 	wantAll(t, "completed", out, id, "wait for the independent check")
 	if again := stopCheck(t, projDir, "sess-late"); strings.TrimSpace(again) != "" {
 		t.Fatalf("want silence, got:\n%s", again)
+	}
+}
+
+// B-0198: an open question is a person's first, so a complete bug that has one
+// owes no check yet.
+func TestStopSilentOnAnOpenQuestion(t *testing.T) {
+	projDir, _, repoDir := checkProject(t)
+	cacheDir := filepath.Dir(repoDir)
+	id := agentBug(t, projDir, "Save crashes")
+	spec, err := os.ReadFile(app.FeatureDocPath(repoDir, id, "spec.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	writeDoc(t, repoDir, id, "spec.md", string(spec)+"\n[ESCLARECER: which file?]\n")
+	commitBackend(t, repoDir)
+	markOpened(t, cacheDir, "sess-ask", "", id)
+	if out := stopCheck(t, projDir, "sess-ask"); strings.TrimSpace(out) != "" {
+		t.Fatalf("want silence, got:\n%s", out)
 	}
 }
