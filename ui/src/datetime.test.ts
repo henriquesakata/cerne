@@ -30,6 +30,15 @@ afterEach(() => {
   localStorage.clear()
 })
 
+// F-0814 crit. 4
+describe('formatInstant: a day with the month in letters (F-0814)', () => {
+  it('F-0814 crit. 4: day, short month and four-digit year in the language asked', () => {
+    const at = '2027-02-09T00:00:00Z'
+    expect(formatInstant(at, 'calendarDay', { locale: 'pt-BR', timeZone: 'UTC' })).toBe('9 de fev. de 2027')
+    expect(formatInstant(at, 'calendarDay', { locale: 'en', timeZone: 'UTC' })).toBe('Feb 9, 2027')
+  })
+})
+
 describe('formatInstant (F-0493)', () => {
   // F-0493 crit. 1
   it('F-0493 crit. 1: o locale decide o formato, no mesmo fuso', () => {

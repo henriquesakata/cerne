@@ -45,9 +45,9 @@ vi.mock('./api', async (importOriginal) => ({
 }))
 vi.mock('./live', () => ({ useLiveVersion: () => 0 }))
 
-const show = (p: StateResponse, lang: 'pt-BR' | 'en' = 'pt-BR') => {
+const show = (p: StateResponse, lang: 'pt-BR' | 'en' = 'pt-BR', dates: string = lang === 'en' ? 'en-US' : lang) => {
   localStorage.setItem('cerne-lang', lang)
-  localStorage.setItem(DATE_LOCALE_KEY, lang === 'en' ? 'en-US' : lang)
+  localStorage.setItem(DATE_LOCALE_KEY, dates)
   payload = p
   render(
     <I18nProvider>
@@ -84,7 +84,7 @@ describe('Kanban: clock of a marked card', () => {
       // false: the handler called preventDefault, the link does not navigate.
       expect(fireEvent.click(clock)).toBe(false)
       expect(tipOf('F-0001')).toHaveClass('planned-tip-open')
-      for (const want of ['esperar o fim do piloto', 'data alvo 04/03/2999', 'posta por henrique · há 3 horas']) {
+      for (const want of ['esperar o fim do piloto', 'data alvo 4 de mar. de 2999', 'posta por henrique · há 3 horas']) {
         expect(tipOf('F-0001')).toHaveTextContent(want)
         expect(cardOf('F-0001')).toHaveAccessibleName(expect.stringContaining(want))
         expect(clock.getAttribute('title')).toContain(want)
@@ -220,7 +220,7 @@ describe('Kanban: a date that passed', () => {
     const late = await clockOf('F-0001')
     expect(late).toHaveClass('wait-clock-overdue')
     expect(tipOf('F-0001')).toHaveTextContent('a data passou')
-    expect(tipOf('F-0001')).toHaveTextContent('data alvo 09/01/2027')
+    expect(tipOf('F-0001')).toHaveTextContent('data alvo 9 de jan. de 2027')
     for (const id of ['F-0002', 'F-0003']) {
       const clock = await clockOf(id)
       expect(clock).not.toHaveClass('wait-clock-overdue')
@@ -234,6 +234,26 @@ describe('Kanban: a date that passed', () => {
     show(state([feature('F-0001')], { hold_marks: { 'F-0001': mark({ until: '2000-01-01' }) } }), 'en')
     await clockOf('F-0001')
     expect(tipOf('F-0001')).toHaveTextContent('the date has passed')
-    expect(tipOf('F-0001')).toHaveTextContent('target date 1/1/00')
+    expect(tipOf('F-0001')).toHaveTextContent('target date Jan 1, 2000')
+  })
+})
+
+// F-0814 crit. 4
+describe('Kanban: the target date follows the screen language', () => {
+  afterEach(() => vi.unstubAllEnvs())
+
+  // The date preference says otherwise, and each zone is a day away from UTC's.
+  it.each([
+    ['America/Sao_Paulo', 'pt-BR', 'en-US', 'data alvo 9 de fev. de 2999'],
+    ['Pacific/Kiritimati', 'pt-BR', 'en-US', 'data alvo 9 de fev. de 2999'],
+    ['America/Sao_Paulo', 'en', 'pt-BR', 'target date Feb 9, 2999'],
+    ['Pacific/Kiritimati', 'en', 'pt-BR', 'target date Feb 9, 2999'],
+  ] as const)('%s, screen in %s, dates in %s', async (tz, lang, prefs, want) => {
+    vi.stubEnv('TZ', tz)
+    show(state([feature('F-0001')], { hold_marks: { 'F-0001': mark({ until: '2999-02-09' }) } }), lang, prefs)
+    const clock = await clockOf('F-0001')
+    expect(tipOf('F-0001')).toHaveTextContent(want)
+    expect(cardOf('F-0001')).toHaveAccessibleName(expect.stringContaining(want))
+    expect(clock.getAttribute('title')).toContain(want)
   })
 })

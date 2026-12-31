@@ -1,7 +1,8 @@
 // The one place the UI formats an instant with a time of day (F-0493).
 // Automatic follows the computer — the browser's first usable locale and its
 // time zone — and a choice made by hand in Settings overrides each one. The
-// interface language (PT/EN) only decides the texts, never the date format.
+// interface language (PT/EN) only decides the texts, never the date format;
+// the one exception is calendarDay, which spells the month (F-0814).
 // A browser language with a region it has no format for (en-BR) takes the
 // language of that region instead (pt-BR) (F-0677).
 // UTC-pinned dates (Costs, the dashboard windows) do not come through here.
@@ -13,6 +14,7 @@ export type InstantStyle =
   | 'date' // short date, no time of day (a delivery day)
   | 'time' // hour and minute
   | 'full' // whole date and time, with the zone (titles, the preview)
+  | 'calendarDay' // a day with no hour, the month in letters: pass the screen language and UTC
 
 // timeZone undefined = the zone the browser assumes.
 export type DatePrefs = { locale: string; timeZone?: string }
@@ -37,6 +39,7 @@ const OPTIONS: Record<InstantStyle, Intl.DateTimeFormatOptions> = {
     second: '2-digit',
     timeZoneName: 'short',
   },
+  calendarDay: { day: 'numeric', month: 'short', year: 'numeric' },
 }
 
 // The formats the Settings list offers (F-0493 crit. 7): a short, named set,
