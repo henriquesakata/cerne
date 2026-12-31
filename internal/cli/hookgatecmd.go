@@ -427,6 +427,7 @@ var (
 	cerneCardNewRe = regexp.MustCompile(`^(?:(?:do|then|else|[{(])\s*)?` + strings.TrimPrefix(cerneRunPrefix, "^") + `(?:feature|task|bug|epic)\s+new\b`)
 	cerneAnyRe     = regexp.MustCompile(cerneRunPrefix + `\w`) // any cerne verb (F-0513)
 	helpFlagRe     = regexp.MustCompile(`(^|\s)(-h|--help)(\s|$)`)
+	earlierTurnsRe = regexp.MustCompile(`\s--earlier-turns(=true)?(\s|$)`)
 	// heredocRe is a heredoc operator and its delimiter (<<EOF, <<-'EOF'),
 	// never a here-string (<<<).
 	heredocRe = regexp.MustCompile(`(?:^|[^<])<<-?[ \t]*['"]?(\w+)['"]?`)
@@ -895,9 +896,16 @@ func runHookBindWork(cmd *cobra.Command, format string) {
 	}
 	// Still exit 0 (fail-open), but a bind that cannot be recorded — e.g. a
 	// dotted session id (F-0376) — must not vanish without a word.
-	if err := app.BindSessionAgent(cacheDir, in.SessionID, in.AgentID, harness, id); err != nil {
+	if err := app.BindSessionAgent(cacheDir, in.SessionID, in.AgentID, harness, id, asksEarlierTurns(ti.Command)); err != nil {
 		fmt.Fprintf(cmd.ErrOrStderr(), "warning: session binding not recorded: %v\n", err)
 	}
+}
+
+// asksEarlierTurns reports whether the line's `work start` carries
+// --earlier-turns (B-0191): in the command itself, a continued line included,
+// never in its quoted title.
+func asksEarlierTurns(command string) bool {
+	return earlierTurnsRe.MatchString(cerneRun(strings.ReplaceAll(command, "\\\n", " "), cerneStartRe))
 }
 
 func newHookWorkGateCmd() *cobra.Command {
