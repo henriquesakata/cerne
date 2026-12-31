@@ -525,7 +525,7 @@ func TestHookChannelSessionStartBoardFetchAge(t *testing.T) {
 		t.Fatalf("recent fetch: %q", out)
 	}
 	set(50 * time.Hour)
-	want := "- no active work\ncerne: clone fetched 2 day(s) ago: `cerne pull`.\n"
+	want := "- no active work\ncerne: clone last fetched 2 day(s) ago: `cerne pull`.\n"
 	if out := sessionStartBoard(t, projDir); out != want {
 		t.Fatalf("old fetch: got %q want %q", out, want)
 	}

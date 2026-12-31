@@ -158,7 +158,7 @@ func fetchAgeNotice(repoDir string, now time.Time) string {
 		return ""
 	}
 	h := int(now.Sub(at).Hours())
-	return fmt.Sprintf("cerne: clone fetched %d day(s) ago: `cerne pull`.\n", h/24)
+	return fmt.Sprintf("cerne: clone last fetched %d day(s) ago: `cerne pull`.\n", h/24)
 }
 
 // sessionBoard is the render of the board of the project's clone, in at most
@@ -263,7 +263,7 @@ func writeHookChannel(w io.Writer, in hookInput, point, format string) {
 		fmt.Fprint(w, board)
 		total += len(board)
 		// The fetch-age line closing the board counts as Other, not as work.
-		if i := strings.LastIndex(board, "cerne: clone fetched"); i >= 0 {
+		if i := strings.LastIndex(board, "cerne: clone last fetched"); i >= 0 {
 			board = board[:i]
 		}
 		work, _, found := strings.Cut(board, "## Pending handoffs")
