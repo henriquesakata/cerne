@@ -227,20 +227,34 @@ func addRequest(repoDir string, r queued) (string, error) {
 }
 
 // skipWaits refuses a skip of a card another request already skips: applied, it
-// would only be set aside as done, a warning nobody needs.
+// would only be set aside as done, a warning nobody needs. A combined answer is
+// refused whole, so it says how not to lose the feedback (F-0805).
 func skipWaits(all []queued, r queued) error {
-	if r.Kind != queuedSkip {
-		return nil
-	}
 	for _, q := range all {
-		if q.Kind != queuedSkip || q.Aside != "" {
+		if q.Aside != "" {
 			continue
 		}
-		for _, id := range r.IDs {
-			if slices.Contains(q.IDs, id) {
-				return fmt.Errorf("%w: %s (%s, 'cerne queue' shows it)", ErrSkipQueued, id, q.Code)
+		for _, id := range r.skippedIDs() {
+			if !slices.Contains(q.skippedIDs(), id) {
+				continue
 			}
+			err := fmt.Errorf("%w: %s (%s, 'cerne queue' shows it)", ErrSkipQueued, id, q.Code)
+			if r.Kind == queuedFeedbackSkip {
+				err = sendAlone(err)
+			}
+			return err
 		}
+	}
+	return nil
+}
+
+// skippedIDs is the cards whose learnings r triages.
+func (r queued) skippedIDs() []string {
+	switch r.Kind {
+	case queuedSkip:
+		return r.IDs
+	case queuedFeedbackSkip:
+		return []string{r.Card}
 	}
 	return nil
 }

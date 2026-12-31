@@ -173,9 +173,18 @@ func RecordNoteFeedback(repoDir, projDir, cacheDir, id string, helped, noise []s
 func checkAnswers(repoDir, cacheDir, id string, helped, noise []string, skip string) (map[string][]string, error) {
 	cited, err := citedContexts(repoDir, cacheDir, id, helped, noise)
 	if skip != "" {
-		err = errors.Join(err, checkSkips(repoDir, []string{id}, nil))
+		skipped := checkSkips(repoDir, []string{id}, nil)
+		if errors.Is(skipped, ErrAlreadyTriaged) {
+			skipped = sendAlone(skipped)
+		}
+		err = errors.Join(err, skipped)
 	}
 	return cited, err
+}
+
+// sendAlone is a combined answer's refusal for a skip that is already there.
+func sendAlone(err error) error {
+	return fmt.Errorf("%w; the skip is already in: send the feedback alone, without --skip-learnings (nothing of this command was stored)", err)
 }
 
 // cardAnswer is what a card says about its notes and, with skip, its learnings.
