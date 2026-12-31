@@ -298,6 +298,11 @@ func projectNotesBlock(cacheDir, repoDir, projDir, sess, command, suffix string,
 	}
 	seen := app.SeenNotes(cacheDir, sess)
 	fresh := slices.DeleteFunc(notes, func(n app.CommandNote) bool { return seen[n.ID] })
+	if len(fresh) == 0 {
+		return "", nil
+	}
+	rejected := rejectedNotes(cacheDir, repoDir, sess, itemsOf(fresh, func(n app.CommandNote) string { return n.ID }))
+	fresh = slices.DeleteFunc(fresh, func(n app.CommandNote) bool { return rejected[n.ID] != nil })
 	fresh = uncovered(cacheDir, repoDir, projDir, fresh, func(n app.CommandNote) string { return n.ID })
 	if len(fresh) == 0 {
 		return "", nil
@@ -419,13 +424,27 @@ func denyAgentMerge(cmd *cobra.Command, in hookInput, format string) bool {
 	return true
 }
 
-// uncovered drops from the notes a hook is about to push the ones a check
-// enforces (F-0754).
-func uncovered[T any](cacheDir, repoDir, projDir string, notes []T, id func(T) string) []T {
-	ids := make([]string, len(notes)) // never nil: nil asks about every note
+// rejectedNotes are the ones of ids a hook does not push (F-0815): the card
+// of the session and its epic keep what they link.
+func rejectedNotes(cacheDir, repoDir, sess string, ids []string) map[string][]string {
+	return app.RejectedNotes(repoDir, ids, func() string {
+		_, card := promptContext(cacheDir, repoDir, sess)
+		return card
+	})
+}
+
+// itemsOf is the id of each note.
+func itemsOf[T any](notes []T, id func(T) string) []string {
+	ids := make([]string, len(notes))
 	for i, n := range notes {
 		ids[i] = id(n)
 	}
-	covered := app.CoveredNotes(cacheDir, repoDir, projDir, ids, true)
+	return ids
+}
+
+// uncovered drops from the notes a hook is about to push the ones a check
+// enforces (F-0754).
+func uncovered[T any](cacheDir, repoDir, projDir string, notes []T, id func(T) string) []T {
+	covered := app.CoveredNotes(cacheDir, repoDir, projDir, itemsOf(notes, id), true) // never nil: nil asks about every note
 	return slices.DeleteFunc(notes, func(n T) bool { return covered[id(n)] })
 }

@@ -158,6 +158,8 @@ func promptNotesBlock(dir, sess, prompt string) (string, []string) {
 		pctx, card = promptContext(cacheDir, repoDir, sess)
 		cut, _ := app.NoteCut(cacheDir, repoDir, card, nil, time.Now()) // F-0717: silently
 		fresh = slices.DeleteFunc(fresh, func(h index.TitleHit) bool { _, out := cut[domain.CanonicalID(h.ID)]; return out })
+		rejected := app.RejectedNotes(repoDir, itemsOf(fresh, func(h index.TitleHit) string { return h.ID }), func() string { return card }) // F-0815
+		fresh = slices.DeleteFunc(fresh, func(h index.TitleHit) bool { return rejected[domain.CanonicalID(h.ID)] != nil })
 		fresh = uncovered(cacheDir, repoDir, projDir, fresh, func(n index.TitleHit) string { return domain.CanonicalID(n.ID) })
 		if len(fresh) == 0 {
 			return "", nil
