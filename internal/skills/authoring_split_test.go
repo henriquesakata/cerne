@@ -131,6 +131,11 @@ func TestSkillMdKeepsTheRules(t *testing.T) {
 // `cerne feature complete` itself; F-0418's bar forms follow the project's
 // documentation language instead of being pt-BR only.
 var rewritten = []string{
+	// F-0805: a write renews the .docs/ copy, so no text asks for a pull to
+	// look at what was just written.
+	"Afterwards `cerne pull` refreshes",
+	"Just `cerne pull` to materialize it locally",
+	"**No fill, no push** (a `cerne push` now would report nothing to send)",
 	// F-0804: a task may be born under a candidate parent, as a candidate.
 	"Decompose it with `cerne task new",
 	"`--parent` on a task must name a committed feature/epic",

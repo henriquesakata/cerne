@@ -362,3 +362,12 @@ func TestRegisterRulesSayWhatTheSpecHolds(t *testing.T) {
 		}
 	}
 }
+
+// F-0805 crit. 12: the session rules teach the fewer calls.
+func TestSessionRulesTeachFewerCalls(t *testing.T) {
+	for _, want := range []string{"Read: `cerne show A B --doc spec,plan`, no pull."} {
+		if !strings.Contains(registerHead, want) {
+			t.Errorf("the session rules lack %q", want)
+		}
+	}
+}
