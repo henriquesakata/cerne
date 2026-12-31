@@ -61,7 +61,7 @@ func TestInitJoiningBackendSkipsTheInterview(t *testing.T) {
 	// Without the interview the feature request keeps step 2.
 	for _, want := range []string{
 		`  2. Ask your agent: "` + guide.FirstFeatureAsk + `"`,
-		"  3. Approve the spec on the dashboard.",
+		"  3. Approve the spec on the dashboard, if a critic agent has not approved it yet.",
 	} {
 		if !strings.Contains(out, want) {
 			t.Errorf("missing %q:\n%s", want, out)

@@ -111,7 +111,7 @@ Agent:  cerne next                       what is in flight, and what waits on yo
                                          what the base already knows, before the spec
         cerne feature new "Sign in with Google" --file spec.md --on-behalf "Add sign in with Google."
                                          F-0012 lands on the board, with its spec and your words as the request
-You:    (reads the spec on the board) Approve.
+You:    (reads the spec on the board) Approve.   or a critic agent approves it first
 Agent:  cerne feature start F-0012       with the plan
         ... builds it, opens the pull request ...
         cerne feature complete F-0012 --file result.md
@@ -167,7 +167,7 @@ cerne init --name my-project
 cerne ui        # your dashboard, at http://localhost:7717
 ```
 
-`init` sets up Claude Code; for the other agents, see [Connect your agents](docs/how-to/connect-agents.md). Then open your agent in the project and ask for a feature. The card shows up on your board, with a spec waiting for your approval.
+`init` sets up Claude Code; for the other agents, see [Connect your agents](docs/how-to/connect-agents.md). Then open your agent in the project and ask for a feature. The card shows up on your board with its spec, and a critic agent or you approve it.
 
 What to commit after `init`, the other agents and the rest of a first run: [Quickstart](docs/tutorials/quickstart.md).
 
