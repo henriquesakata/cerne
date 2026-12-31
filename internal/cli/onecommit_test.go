@@ -10,8 +10,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/henriquesakata/cerne/internal/app"
 	"github.com/henriquesakata/cerne/internal/cost"
 	"github.com/henriquesakata/cerne/internal/domain"
+	"github.com/henriquesakata/cerne/internal/gauntlet"
 	"github.com/henriquesakata/cerne/internal/gitback"
 	"github.com/henriquesakata/cerne/internal/store"
 )
@@ -147,6 +149,51 @@ func TestGauntletCriticSameLineStillRecords(t *testing.T) { // F-0805 crit. 18
 	}
 	if evs := criticEvents(t, repoDir); len(evs) != 2 {
 		t.Errorf("recorded %d passes, want 2", len(evs))
+	}
+}
+
+// The pass of another machine this clone has not fetched yet counts in the line
+// and in what the command says, --no-push included.
+func TestGauntletCriticNoPushCountsThePassesOfOthers(t *testing.T) { // F-0805 crit. 18
+	projDir, origin, _, res := judgeFixture(t, judgeSpecPT)
+	second := filepath.Join(t.TempDir(), "second")
+	gitRun(t, filepath.Dir(second), "clone", "-q", origin, second)
+	none := 0
+	if err := app.AppendCriticPass(second, "F-0001", gauntlet.CriticPass{N: 1, Minors: &none}); err != nil {
+		t.Fatal(err)
+	}
+	gitRun(t, second, "add", "-A")
+	gitRun(t, second, "commit", "-qm", "their pass")
+	gitRun(t, second, "push", "-q", "origin", "HEAD")
+
+	out, err := execCerne(t, "gauntlet", "critic", "F-0001", "--pass", "2", "--majors", "1", "--fixed", provedFix, "--minors", "0", "--no-push", "--dir", projDir)
+	if err != nil || !strings.Contains(out, "in 2 passes") {
+		t.Fatalf("err = %v, want 2 passes\n%s", err, out)
+	}
+	if got := readText(t, res); !strings.Contains(got, "2 passadas") {
+		t.Errorf("the line does not count both passes:\n%s", got)
+	}
+}
+
+// What was saved in .docs/ while the send ran stays when the send is refused.
+func TestGauntletCriticRefusedKeepsWhatWasSavedMeanwhile(t *testing.T) { // F-0805 crit. 18
+	projDir, origin, _, res := judgeFixture(t, judgeSpecPT)
+	originHook(t, origin, "pre-receive", "#!/bin/sh\nprintf 'salvo no meio\\n' >> '"+filepath.ToSlash(res)+"'\n"+strings.TrimPrefix(refusingHook, "#!/bin/sh\n"))
+	out, err := execCerne(t, append(criticArgs, "--dir", projDir)...)
+	if err == nil || !strings.Contains(err.Error(), "nothing recorded") || !strings.Contains(err.Error(), "saved meanwhile") {
+		t.Fatalf("err = %v, want 'nothing recorded' and the word on the file\n%s", err, out)
+	}
+	if got := readText(t, res); !strings.Contains(got, "salvo no meio") {
+		t.Errorf("the text saved during the send is gone:\n%s", got)
+	}
+}
+
+// Rewriting a line the backend already has is no failure.
+func TestGauntletCriticRewriteOfTheSameLine(t *testing.T) { // F-0805 crit. 18
+	projDir, _, _, _ := judgeFixture(t, judgeSpecPT)
+	mustCerne(t, append(criticArgs, "--dir", projDir)...)
+	if out, err := execCerne(t, "gauntlet", "critic", "F-0001", "--dir", projDir); err != nil {
+		t.Errorf("the line is in the backend and the command failed: %v\n%s", err, out)
 	}
 }
 
@@ -424,7 +471,7 @@ func TestCompleteStampMeetsAnEditOfTheResult(t *testing.T) { // F-0805 crit. 19
 			editLocal(t, path, "Result original.", "Result original.\nEdited on the other machine.")
 			gitRun(t, second, "commit", "-qam", "their edit")
 			if between {
-				pushAfterTheCommit(t, repoDir, second)
+				pushAfterTheCommit(t, repoDir, second, "HEAD")
 			} else {
 				gitRun(t, second, "push", "-q", "origin", "HEAD")
 			}
@@ -449,17 +496,58 @@ func TestCompleteStampMeetsAnEditOfTheResult(t *testing.T) { // F-0805 crit. 19
 	}
 }
 
-// pushAfterTheCommit makes the next commit of repoDir lose the race: clone
-// pushes its own right after it, before repoDir's push.
-func pushAfterTheCommit(t *testing.T, repoDir, clone string) {
+// The result moves elsewhere on every try: the card concludes without the
+// stamp, says so and keeps the cost on this machine.
+func TestCompleteConcludesWhenTheResultKeepsMoving(t *testing.T) { // F-0805 crit. 19
+	projDir, origin, repoDir, args := completeFixture(t, false)
+	costSessions(t, repoDir)
+	harvest(t, projDir, repoDir, "sess-1")
+	second := filepath.Join(t.TempDir(), "second")
+	gitRun(t, filepath.Dir(second), "clone", "-q", origin, second)
+	path := filepath.Join(second, "content", "features", "F-0001", "result.md")
+	editLocal(t, path, "Result original.", "Result original.\nTheir first edit.")
+	gitRun(t, second, "commit", "-qam", "their edit")
+	editLocal(t, path, "Their first edit.", "Their first edit.\nTheir second edit.")
+	gitRun(t, second, "commit", "-qam", "their other edit")
+	pushAfterTheCommit(t, repoDir, second, "HEAD~1", "HEAD")
+
+	out, err := execCerne(t, args...)
+	if err != nil {
+		t.Fatalf("complete: %v\n%s", err, out)
+	}
+	if !strings.Contains(out, "warning: cost not stamped:") || !strings.Contains(out, "cerne cost F-0001 --stamp") {
+		t.Errorf("no word on the missing stamp:\n%s", out)
+	}
+	if got := readResult(t, repoDir, "F-0001"); !strings.Contains(got, "Their second edit.") || strings.Contains(got, "## Custo") {
+		t.Errorf("result:\n%s", got)
+	}
+	if f, _ := store.LoadFeature(repoDir, "F-0001"); f.State != domain.StateImplemented {
+		t.Errorf("state = %s, want implemented", f.State)
+	}
+	if n := stampEvents(t, repoDir); n != 0 {
+		t.Errorf("%d stamp events, want none", n)
+	}
+	if kept := costSnapshots(t, repoDir); len(kept) != 1 {
+		t.Errorf("snapshots left: %v, want the one of F-0001", kept)
+	}
+}
+
+// pushAfterTheCommit makes the next commits of repoDir lose the race, one for
+// each ref: clone pushes it right after the commit, before repoDir's push.
+func pushAfterTheCommit(t *testing.T, repoDir, clone string, refs ...string) {
 	t.Helper()
 	done := filepath.ToSlash(filepath.Join(t.TempDir(), "done"))
 	hooks := filepath.Join(repoDir, ".git", "hooks")
 	if err := os.MkdirAll(hooks, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	mustWrite(t, filepath.Join(hooks, "post-commit"), "#!/bin/sh\n[ -e '"+done+"' ] && exit 0\n: > '"+done+"'\n"+
-		"env -u GIT_DIR -u GIT_WORK_TREE git -C '"+filepath.ToSlash(clone)+"' push -q origin HEAD\n")
+	theirs := "git -C '" + filepath.ToSlash(clone) + "'"
+	script := "#!/bin/sh\nunset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE\n"
+	for i, ref := range refs {
+		mark := fmt.Sprintf("'%s%d'", done, i)
+		script += "[ -e " + mark + " ] || { : > " + mark + "; " + theirs + " push -q origin " + ref + ":$(" + theirs + " symbolic-ref HEAD); exit 0; }\n"
+	}
+	mustWrite(t, filepath.Join(hooks, "post-commit"), script)
 	if err := os.Chmod(filepath.Join(hooks, "post-commit"), 0o755); err != nil {
 		t.Fatal(err)
 	}

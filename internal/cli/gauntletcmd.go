@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"bytes"
 	"cmp"
 	"encoding/json"
 	"errors"
@@ -600,15 +601,9 @@ func runGauntletCritic(cmd *cobra.Command, dir, id string, record, noPush bool, 
 	if err != nil {
 		return err
 	}
-	passes, replaced, err := criticPassesWith(ctx.repoDir, id, record, p)
-	if err != nil {
-		return err
-	}
-	if len(passes) == 0 {
-		return fmt.Errorf("%w for %s", errGauntletNoCriticPass, id)
-	}
 	write := criticWrite{ctx: ctx, dir: dir, id: id, slot: slot, record: record, pass: p}
-	if err := write.run(cmd, passes, noPush); err != nil {
+	passes, replaced, err := write.run(cmd, noPush)
+	if err != nil {
 		return err
 	}
 	majors := 0
@@ -659,47 +654,63 @@ type criticWrite struct {
 	slot    string
 	record  bool
 	pass    gauntlet.CriticPass
+
+	cur, line []byte // the result in .docs/ before and with the critic line
 }
 
-// run writes the line of passes in .docs/ and sends it with the pass in one
-// commit (F-0805): a refused send leaves neither. noPush records the pass and
-// keeps the line local.
-func (c criticWrite) run(cmd *cobra.Command, passes []gauntlet.CriticPass, noPush bool) error {
-	cur, err := os.ReadFile(c.slot)
+// run writes the critic line in .docs/ and sends it with the pass in one commit
+// (F-0805): a refused send leaves neither. noPush records the pass first, which
+// brings in the passes of others, and keeps the line local. It returns the
+// passes the line counts and whether the number of this one was already there.
+func (c *criticWrite) run(cmd *cobra.Command, noPush bool) (passes []gauntlet.CriticPass, replaced bool, err error) {
+	alone := c.record && noPush
+	if alone {
+		if replaced, err = app.RecordCriticPass(c.ctx.repoDir, c.ctx.projDir, c.id, c.pass); err != nil {
+			return nil, false, err
+		}
+	}
+	passes, known, err := criticPassesWith(c.ctx.repoDir, c.id, c.record && !alone, c.pass)
 	if err != nil {
-		return err
+		return nil, false, err
+	}
+	if len(passes) == 0 {
+		return nil, false, fmt.Errorf("%w for %s", errGauntletNoCriticPass, c.id)
+	}
+	if c.cur, err = os.ReadFile(c.slot); err != nil {
+		return nil, false, err
 	}
 	lang := store.DocsLanguage(c.ctx.repoDir)
-	line := []byte(gauntlet.SetCritic(string(cur), lang, gauntlet.RenderCritic(passes, lang)))
+	c.line = []byte(gauntlet.SetCritic(string(c.cur), lang, gauntlet.RenderCritic(passes, lang)))
 	if noPush {
-		if err := c.recordAlone(); err != nil {
-			return err
-		}
-		return os.WriteFile(c.slot, line, 0o644)
+		return passes, replaced, os.WriteFile(c.slot, c.line, 0o644)
 	}
+	return passes, known, c.writeAndSend(cmd)
+}
+
+func (c *criticWrite) writeAndSend(cmd *cobra.Command) error {
 	before, err := app.CriticPassRecords(c.ctx.repoDir, c.id, c.pass)
 	if err != nil {
 		return err
 	}
-	if err := os.WriteFile(c.slot, line, 0o644); err != nil {
+	if err := os.WriteFile(c.slot, c.line, 0o644); err != nil {
 		return err
 	}
 	tried := false // the pass went into a write that reached its commit
 	err = c.send(cmd, &tried)
-	if !c.record {
-		if err != nil {
-			return fmt.Errorf("the line is in .docs/ but was not sent: run 'cerne push': %w", err)
-		}
-		return nil
+	if c.record {
+		return c.settle(err, tried, before)
 	}
-	return c.settle(err, tried, before, cur)
+	if err != nil && !errors.Is(err, errPushOnlyNotChanged) { // unchanged: the backend has the line
+		return fmt.Errorf("the line is in .docs/ but was not sent: run 'cerne push': %w", err)
+	}
+	return nil
 }
 
 // settle answers for what the send of a pass left, whatever it returned: the
 // clone, or the remote, says whether the pass is recorded (before counts it
-// ahead of the send). cur is the result as it was in .docs/: it goes back
-// unless the pass is known to be in, so the next pull gives the backend's line.
-func (c criticWrite) settle(sent error, tried bool, before int, cur []byte) error {
+// ahead of the send). The result in .docs/ goes back to what it was unless the
+// pass is known to be in, so the next pull gives the backend's line.
+func (c *criticWrite) settle(sent error, tried bool, before int) error {
 	recorded := func() (bool, error) {
 		after, err := app.CriticPassRecords(c.ctx.repoDir, c.id, c.pass)
 		return after > before, err
@@ -711,10 +722,11 @@ func (c criticWrite) settle(sent error, tried bool, before int, cur []byte) erro
 	case in && sent == nil:
 		return nil
 	case !in && (sent == nil || errors.Is(sent, errPushOnlyNotChanged)): // the send had nothing of its own to write
-		return c.recordAlone()
+		_, err := app.RecordCriticPass(c.ctx.repoDir, c.ctx.projDir, c.id, c.pass)
+		return err
 	case !in && tried: // a push whose answer was lost resets the clone: ask the remote
 		if !pulledClone(c.ctx.repoDir) {
-			return fmt.Errorf("the outcome is not known: run 'cerne pull' before running this again: %w", errors.Join(sent, os.WriteFile(c.slot, cur, 0o644)))
+			return fmt.Errorf("the outcome is not known: run 'cerne pull' before running this again: %w", errors.Join(sent, c.restore()))
 		}
 		if in, err = recorded(); err != nil {
 			return errors.Join(sent, err)
@@ -723,7 +735,20 @@ func (c criticWrite) settle(sent error, tried bool, before int, cur []byte) erro
 	if in {
 		return fmt.Errorf("the pass and the line were sent, but the command did not finish: run 'cerne pull'; it reported: %w", sent)
 	}
-	return fmt.Errorf("nothing recorded: %w", errors.Join(sent, os.WriteFile(c.slot, cur, 0o644)))
+	return fmt.Errorf("nothing recorded: %w", errors.Join(sent, c.restore()))
+}
+
+// restore puts the result in .docs/ back as it was before the line, unless it
+// was saved again while the send ran.
+func (c *criticWrite) restore() error {
+	now, err := os.ReadFile(c.slot)
+	if err != nil {
+		return err
+	}
+	if !bytes.Equal(now, c.line) {
+		return errors.New("the result in .docs/ was saved meanwhile and stays as it is: its critic line may count a pass not recorded, and running this again fixes it")
+	}
+	return os.WriteFile(c.slot, c.cur, 0o644)
 }
 
 // pulledClone brings the clone to what the remote holds now; false when the
@@ -737,15 +762,7 @@ func pulledClone(repoDir string) bool {
 	return err == nil && terr == nil && head == theirs
 }
 
-func (c criticWrite) recordAlone() error {
-	if !c.record {
-		return nil
-	}
-	_, err := app.RecordCriticPass(c.ctx.repoDir, c.ctx.projDir, c.id, c.pass)
-	return err
-}
-
-func (c criticWrite) send(cmd *cobra.Command, tried *bool) error {
+func (c *criticWrite) send(cmd *cobra.Command, tried *bool) error {
 	rel, err := filepath.Rel(filepath.Join(c.ctx.projDir, ".docs"), c.slot)
 	if err != nil {
 		return err
