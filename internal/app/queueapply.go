@@ -1,12 +1,13 @@
 package app
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io/fs"
 	"maps"
 	"os"
-	"strings"
 	"time"
 
 	"github.com/henriquesakata/cerne/internal/domain"
@@ -35,31 +36,38 @@ func ApplyQueue(repoDir string, now time.Time) error {
 	if failedLately(repoDir, now) {
 		return nil
 	}
-	return ownQueue(repoDir, false)
+	applied, err := ownQueue(repoDir, false)
+	if applied {
+		refreshIndex(repoDir, true)
+	}
+	return err
 }
 
 // ownQueue applies what waits, as the queue's owner; wait says to wait for the
 // lock instead of leaving the work to its holder. Every owner lists again after
 // releasing the lock: a request that arrived while it was finishing found the
-// lock taken, and must not wait for another call.
-func ownQueue(repoDir string, wait bool) error {
+// lock taken, and must not wait for another call. applied reports that a
+// request was written; the index is the caller's to refresh.
+func ownQueue(repoDir string, wait bool) (applied bool, err error) {
 	for {
 		n, err := waiting(repoDir)
 		if err != nil || n == 0 {
-			return err
+			return applied, err
 		}
-		if held, err := applyAsOwner(repoDir, wait); held || err != nil {
-			return err
+		wrote, held, err := applyAsOwner(repoDir, wait)
+		applied = applied || wrote
+		if held || err != nil {
+			return applied, err
 		}
 	}
 }
 
 // applyAsOwner applies what waits under the queue's lock; held reports that it
 // did not wait and another process has it.
-func applyAsOwner(repoDir string, wait bool) (held bool, err error) {
+func applyAsOwner(repoDir string, wait bool) (applied, held bool, err error) {
 	lock, err := queueLock(repoDir, queueApplyLock)
 	if err != nil {
-		return false, err
+		return false, false, err
 	}
 	defer func() { _ = lock.Close() }()
 	if wait {
@@ -68,17 +76,15 @@ func applyAsOwner(repoDir string, wait bool) (held bool, err error) {
 		err = oslock.TryLock(lock)
 	}
 	if errors.Is(err, oslock.ErrHeld) {
-		return true, nil
+		return false, true, nil
 	} else if err != nil {
-		return false, err
+		return false, false, err
 	}
-	// An owner that waited is a write on the spot: it refreshes the index once,
-	// for what was drained and for itself.
-	err = applyPending(repoDir, !wait)
+	applied, err = applyPending(repoDir)
 	if queueHookBeforeRelease != nil {
 		queueHookBeforeRelease()
 	}
-	return false, err
+	return applied, false, err
 }
 
 // waitForQueue takes the queue's lock after its owner; the wait is cerne's own
@@ -107,42 +113,47 @@ func waiting(repoDir string) (int, error) {
 // backend refuses is set aside and the others go on; any other failure stops
 // it, with that request and the ones behind it still waiting, and marks the
 // failed try. The caller holds the queue's lock.
-func applyPending(repoDir string, refresh bool) error {
+func applyPending(repoDir string) (applied bool, err error) {
 	all, err := readQueue(repoDir)
 	if err != nil {
-		return err
+		return false, err
 	}
-	applied, fetched := false, false
+	rd := round{repoDir: repoDir}
 	for _, r := range all {
 		if r.Aside != "" {
 			continue
 		}
-		refused, err := applyRequest(repoDir, r, &fetched)
+		refused, err := rd.apply(r)
 		applied = applied || refused == nil && err == nil
 		if err := settle(repoDir, r, refused, err); err != nil {
 			MarkQueueFailed(repoDir, queueNow())
-			return &heldError{r.Code, r.what(), err}
+			return applied, &heldError{r.Code, r.says().what, err}
 		}
 	}
 	_ = os.Remove(failMark(repoDir))
-	if applied && refresh {
-		refreshIndex(repoDir, true)
-	}
-	return nil
+	return applied, nil
+}
+
+// round is one pass of the queue's owner over what waits: the clone it writes,
+// and whether it already fetched.
+type round struct {
+	repoDir string
+	fetched bool
 }
 
 // settle takes r out of the queue's head after a try: written, set aside for
-// refused, or kept with one more try counted when err came from outside.
+// refused, or kept when err came from outside. Every try counts.
 func settle(repoDir string, r queued, refused, err error) error {
+	r.Tries++
 	switch {
 	case refused != nil:
-		r.Aside = refused.Error()
+		r.Aside, r.LastError = oneLine(refused.Error()), ""
 		if err := saveRequest(r); err != nil {
 			return err
 		}
 	case err != nil:
-		r.Tries++
-		_ = saveRequest(r) // the count is only a measure: the request waits either way
+		r.LastError = err.Error()
+		_ = saveRequest(r) // best effort: the request waits either way
 		return err
 	default:
 		if queueHookBeforeRemove != nil {
@@ -156,47 +167,75 @@ func settle(repoDir string, r queued, refused, err error) error {
 	return nil
 }
 
-// applyRequest lands r on the backend in one commit that carries its code,
-// unless the remote branch already has one that does. refused is the backend's
-// rule saying no; err is any other failure. It writes to the clone only: no
-// project folder, .docs/ or docs.lock. fetched says the round already fetched.
-func applyRequest(repoDir string, r queued, fetched *bool) (refused, err error) {
+var (
+	// errAlreadyWritten stops a mutation whose request the backend already has.
+	errAlreadyWritten = errors.New("already written")
+	// errOtherBranch sets aside a request made before the project moved.
+	errOtherBranch = errors.New("it was made for the backend branch")
+)
+
+// apply lands r on the backend in one commit that carries its code,
+// unless the remote branch already has one that does. refused is a rule of the
+// backend, or of the server that hosts it, saying no; err is any other failure. It writes to the clone only: no
+// project folder, .docs/ or docs.lock.
+func (rd *round) apply(r queued) (refused, err error) {
+	repoDir := rd.repoDir
+	// The branch is the request's own: this one is never going to apply.
+	if err := gitback.CheckBranch(repoDir, r.Branch); errors.Is(err, gitback.ErrBranchMismatch) {
+		return fmt.Errorf("%w %s; run its command again and drop it, or retry it once the project is back on that branch", errOtherBranch, r.Branch), nil
+	}
 	err = gitback.WithLock(gitback.LockPath(repoDir), func() error {
-		base, err := readyFor(repoDir, r, fetched)
+		base, err := rd.ready(r)
 		if err != nil {
-			return err
-		}
-		tip, err := gitback.TrackingHeadSHA(repoDir)
-		if err != nil {
-			return err
-		}
-		line := requestMark + r.Code
-		if found, err := gitback.CommitHasLine(repoDir, tip, r.Birth, line); err != nil || found {
 			return err
 		}
 		_, conflicts, _, err := remintLocked(nil, repoDir, base, "", nil, func() (string, error) {
-			msg, err := r.mutate(repoDir)
+			// Looked for on every run: a push of this request given up for
+			// lost may land while this one races it.
+			if found, err := inBackend(repoDir, r); err != nil {
+				return "", err
+			} else if found {
+				return "", errAlreadyWritten
+			}
+			msg, err := r.says().mutate(repoDir)
 			if err != nil && !systemError(err) {
 				refused = err
 			}
-			return msg + "\n\n" + line, err
+			return msg + "\n\n" + requestMark + r.Code, err
 		}, true, ErrIDRaceLost)
+		if errors.Is(err, errAlreadyWritten) {
+			return nil
+		}
 		if err == nil && len(conflicts) > 0 {
 			err = &ConflictError{Conflicts: conflicts}
 		}
 		return err
 	})
+	if refused == nil && gitback.IsPushDeclined(err) {
+		refused = err // the server refuses this commit every time
+	}
 	if refused != nil {
 		return refused, nil
 	}
 	return nil, err
 }
 
-// readyFor puts the clone on r's branch and identity, clean, and returns the
+// inBackend reports whether the remote branch, as the clone last saw it, has a
+// commit with r's code. No network.
+func inBackend(repoDir string, r queued) (bool, error) {
+	tip, err := gitback.TrackingHeadSHA(repoDir)
+	if err != nil {
+		return false, err
+	}
+	return gitback.CommitHasLine(repoDir, tip, r.Birth, requestMark+r.Code)
+}
+
+// ready puts the clone on r's branch and identity, clean, and returns the
 // commit to apply it on: the remote's tip, fetched once per round. Only the
 // queue's lock holder applies codes, so the fetch before the first request
 // covers the search of the others.
-func readyFor(repoDir string, r queued, fetched *bool) (string, error) {
+func (rd *round) ready(r queued) (string, error) {
+	repoDir := rd.repoDir
 	as := gitback.AsCerne
 	if r.AsUser {
 		as = gitback.AsUser
@@ -217,11 +256,11 @@ func readyFor(repoDir string, r queued, fetched *bool) (string, error) {
 	if err := gitback.ResetHard(repoDir, base); err != nil {
 		return "", err
 	}
-	if *fetched {
+	if rd.fetched {
 		return base, nil
 	}
 	base, err = fastForwardToOrigin(nil, repoDir, base)
-	*fetched = err == nil
+	rd.fetched = err == nil
 	return base, err
 }
 
@@ -234,48 +273,9 @@ func systemError(err error) bool {
 	return errors.As(err, &path) || errors.As(err, &link) || errors.As(err, &call)
 }
 
-// mutate writes r into the clone, under the rules of the command it came from,
-// and returns the commit message.
-func (r queued) mutate(repoDir string) (string, error) {
-	switch r.Kind {
-	case queuedLog:
-		e := store.LogEntry{UTC: r.At.Format(time.RFC3339), Actor: r.Actor, RecordedBy: r.By, Text: r.Text}
-		return saveLogEntry(repoDir, r.Work, &e)
-	case queuedFeedback, queuedFeedbackSkip:
-		return r.mutateAnswer(repoDir)
-	case queuedSkip:
-		if err := checkSkips(repoDir, r.IDs, r.CoveredBy); err != nil {
-			return "", err
-		}
-		for _, ev := range skipEvents(r.IDs, r.CoveredBy, r.Reason, r.EventActor, r.At) {
-			if err := r.appendEvent(repoDir, ev); err != nil {
-				return "", err
-			}
-		}
-		return skipMessage(r.IDs), nil
-	}
-	return "", fmt.Errorf("%w: %q", errQueuedKind, r.Kind)
-}
-
-// mutateAnswer writes a card's answer, checking both halves before either.
-func (r queued) mutateAnswer(repoDir string) (string, error) {
-	a := cardAnswer{id: r.Card, helped: r.Helped, noise: r.Noise, contexts: r.Contexts, actor: r.EventActor, at: r.At}
-	if err := checkFeedbackCard(repoDir, r.Card); err != nil {
-		return "", err
-	}
-	if r.Kind == queuedFeedbackSkip {
-		a.skip = r.Reason
-		if err := checkSkips(repoDir, []string{r.Card}, nil); err != nil {
-			return "", err
-		}
-	}
-	return a.message(), a.record(func(ev domain.Event) error { return r.appendEvent(repoDir, ev) })
-}
-
-var errQueuedKind = errors.New("this cerne does not know the kind of the queued request")
-
 // appendEvent appends ev with the provenance r was born under, not the one of
-// this process.
+// this process. Its id comes from the request: two pushes of one request write
+// the same line, which the merge of the event log keeps once.
 func (r queued) appendEvent(repoDir string, ev domain.Event) error {
 	p := maps.Clone(r.Origin)
 	if p == nil {
@@ -283,20 +283,7 @@ func (r queued) appendEvent(repoDir string, ev domain.Event) error {
 	}
 	maps.Copy(p, ev.Payload)
 	ev.Payload = p
+	sum := sha256.Sum256([]byte(r.Code + " " + ev.EntityID + " " + ev.Type))
+	ev.ID = hex.EncodeToString(sum[:8])
 	return store.AppendStampedEvent(repoDir, ev)
-}
-
-// what says in a few words what r writes.
-func (r queued) what() string {
-	switch r.Kind {
-	case queuedLog:
-		return "work log on " + r.Work
-	case queuedFeedback:
-		return "note feedback on " + r.Card
-	case queuedFeedbackSkip:
-		return "note feedback and learnings skip on " + r.Card
-	case queuedSkip:
-		return "learnings skip of " + strings.Join(r.IDs, ", ")
-	}
-	return "unknown request"
 }

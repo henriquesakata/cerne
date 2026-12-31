@@ -13,26 +13,38 @@ import (
 )
 
 var (
-	// errQueueWaiting refuses a write on the spot while the requests that came
+	// ErrQueueWaiting refuses a write on the spot while the requests that came
 	// before it cannot be applied: they enter the backend in the order they arrived.
-	errQueueWaiting = errors.New("queued requests could not be applied before this write; they stay in the queue")
+	ErrQueueWaiting = errors.New("queued requests could not be applied before this write; they stay in the queue")
 	// errNoQueued and errNotSetAside refuse a retry or a drop.
 	errNoQueued    = errors.New("no such queued request")
 	errNotSetAside = errors.New("the queued request is not set aside")
 	// errQueuedUnreadable refuses a retry of a file that does not open.
 	errQueuedUnreadable = errors.New("the queued request cannot be read; it can only be dropped")
 	errQueueBusy        = errors.New("the queue is being applied now; try again in a moment")
-	errQueuedRefused    = errors.New("the backend refused the queued request; it is set aside")
+	// ErrAlreadyWritten is DropQueued's answer for a request the backend
+	// already has: it left the queue, and nothing was discarded.
+	ErrAlreadyWritten = errors.New("the request had already been written to the backend")
+	errQueuedRefused  = errors.New("the backend refused the queued request; it is set aside")
 )
 
 // drainQueue applies what waits for the clone at repoDir before a write on the
 // spot, after whoever is applying it. An empty queue costs one listing. It
-// must run before the clone's lock is taken, which is not reentrant.
-func drainQueue(repoDir string) error {
-	if err := ownQueue(repoDir, true); err != nil {
-		return heldWrite(repoDir, err)
+// must run before the clone's lock is taken, which is not reentrant. The index
+// is left to the write that follows: indexDrained, which the caller defers,
+// covers a write that fails after a request was written, and is a no-op after
+// one that landed.
+func drainQueue(repoDir string) (indexDrained func(), err error) {
+	applied, err := ownQueue(repoDir, true)
+	indexDrained = func() {
+		if applied {
+			refreshIndex(repoDir, true)
+		}
 	}
-	return nil
+	if err != nil {
+		err = heldWrite(repoDir, err)
+	}
+	return indexDrained, err
 }
 
 // heldWrite is the refusal of a write the queue, that failed with err, holds.
@@ -41,7 +53,7 @@ func drainQueue(repoDir string) error {
 func heldWrite(repoDir string, err error) error {
 	n, _ := waiting(repoDir)
 	return fmt.Errorf("%w; run the same command again once the cause at the end is fixed, such as the network being back ('cerne queue' lists them; %d queued): %w",
-		errQueueWaiting, n, err)
+		ErrQueueWaiting, n, err)
 }
 
 // heldError is the failure of the request that holds the queue.
@@ -70,7 +82,11 @@ func HoldQueue(repoDir string) (release func(), err error) {
 		_ = lock.Close()
 		return nil, err
 	}
-	if err := applyPending(repoDir, true); err != nil {
+	applied, err := applyPending(repoDir)
+	if applied {
+		refreshIndex(repoDir, true)
+	}
+	if err != nil {
 		_ = lock.Close()
 		return nil, heldWrite(repoDir, err)
 	}
@@ -152,7 +168,9 @@ func putBack(repoDir, code string) error {
 }
 
 // DropQueued discards a request, waiting or set aside, while no one applies the
-// queue, and applies nothing: a drop answers without the network. What is left
+// queue, and applies nothing: a drop answers without the network. One the
+// backend already has (its process died before removing it) is taken out all
+// the same, with ErrAlreadyWritten. What is left
 // is due at once to the queue's process, which whoever asked opens.
 func DropQueued(repoDir, code string) error {
 	lock, err := queueLock(repoDir, queueApplyLock)
@@ -179,10 +197,15 @@ func DropQueued(repoDir, code string) error {
 	if err != nil {
 		return err
 	}
+	// A clone that cannot be read does not keep a request from being dropped.
+	written, _ := inBackend(repoDir, r)
 	// The failed try the drop answers no longer holds back the next one.
 	_ = os.Remove(failMark(repoDir))
 	if err := os.Remove(r.file); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return err
+	}
+	if written {
+		return fmt.Errorf("%w: %s", ErrAlreadyWritten, code)
 	}
 	return nil
 }

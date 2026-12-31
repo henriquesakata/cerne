@@ -165,3 +165,43 @@ func TestEnqueueRefusesASecondSkipOfACardThatWaits(t *testing.T) {
 		t.Fatalf("queue holds %d", n)
 	}
 }
+
+// F-0806 crit. 6: an answer given again after another one about the same card is
+// not a repeat, else the card would end with the one in the middle. An equal
+// log entry still waiting is the same entry, whatever came between.
+func TestEnqueueARepeatAfterAnotherAnswerIsANewRequest(t *testing.T) {
+	repoDir, projDir, _ := queueWork(t)
+	answer := func(card string, helped ...string) string {
+		t.Helper()
+		code, err := enqueue(repoDir, projDir, queued{queuedArgs: queuedArgs{Kind: queuedFeedback, Card: card, Helped: helped}}, logNow)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return code
+	}
+	x := answer("F-0001", "N-0001")
+	answer("F-0002", "N-0002")
+	if again := answer("F-0001", "N-0001"); again != x {
+		t.Fatalf("an answer about another card broke the repeat: %s, %s", again, x)
+	}
+	y := answer("F-0001", "N-0002")
+	back := answer("F-0001", "N-0001")
+	if back == x || back == y {
+		t.Fatalf("X after Y returned %s (X %s, Y %s)", back, x, y)
+	}
+	if again := answer("F-0001", "N-0001"); again != back {
+		t.Fatalf("repeat of the last answer = %s, want %s", again, back)
+	}
+	// another session's answer about the card stands between too
+	t.Setenv("CERNE_SESSION", "22222222-bbbb")
+	answer("F-0001", "N-0003")
+	t.Setenv("CERNE_SESSION", "11111111-aaaa")
+	if again := answer("F-0001", "N-0001"); again == back {
+		t.Fatalf("X after another session's Y returned %s", again)
+	}
+	first := mustEnqueueLog(t, repoDir, projDir, "a")
+	mustEnqueueLog(t, repoDir, projDir, "b")
+	if again := mustEnqueueLog(t, repoDir, projDir, "a"); again != first {
+		t.Fatalf("log entry = %s, want the first %s", again, first)
+	}
+}

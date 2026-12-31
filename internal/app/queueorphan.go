@@ -11,8 +11,8 @@ import (
 // queued request the commit applies (F-0806).
 const requestMark = "Cerne-Request: "
 
-// dropOrphan takes the clone at repoDir back to the remote branch when it holds
-// an unsent commit of a queued request: its process died before the push, and
+// dropOrphan takes the clone at repoDir off an unsent commit of a queued
+// request, back to the commit below it: the process died before the push, and
 // the request, still in the queue, is applied again (F-0806). What is
 // uncommitted stays. The caller holds the clone's lock.
 func dropOrphan(repoDir string) error {

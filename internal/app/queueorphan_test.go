@@ -1,6 +1,7 @@
 package app
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -177,5 +178,60 @@ func TestUnsentCommitWithoutCodeStays(t *testing.T) {
 	}
 	if head, _ := gitback.HeadSHA(repoDir); !strings.EqualFold(head, sha) {
 		t.Fatalf("head = %s, want the unsent commit %s", head, sha)
+	}
+}
+
+// F-0806 crit. 5: a document written over a request's unsent commit was read
+// from the commit below it. Another machine's change of the same document is a
+// conflict, never overwritten: through the clone (compile) and through the
+// base a push names (.docs/ made from the clone while it held that commit).
+func TestAWriteOverTheOrphanSeesTheOtherMachine(t *testing.T) {
+	for name, write := range map[string]func(repoDir, projDir, orphan string) error{
+		"clone": func(repoDir, projDir, _ string) error {
+			if err := os.WriteFile(filepath.Join(repoDir, "x.md"), []byte("mine\n"), 0o644); err != nil {
+				return err
+			}
+			return CommitAndSnapshot(repoDir, projDir, "cerne: compile 1 page(s)")
+		},
+		"push": func(repoDir, projDir, orphan string) error {
+			_, conflicts, err := ReconcileCommitPush(repoDir, projDir, orphan, "cerne: push", []FileChange{{Path: "x.md", Content: []byte("mine\n")}})
+			if err == nil && len(conflicts) > 0 {
+				err = &ConflictError{Conflicts: conflicts}
+			}
+			return err
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			repoDir, projDir, origin := queueWork(t)
+			writeRepoFile(t, repoDir, "x.md", "first\n")
+			commitBackend(t, repoDir)
+			mustEnqueueLog(t, repoDir, projDir, "waits")
+			die(t, repoDir, "between commit and push")
+			orphan, err := gitback.HeadSHA(repoDir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			other := filepath.Join(t.TempDir(), "other")
+			if err := gitback.Clone(origin, other); err != nil {
+				t.Fatal(err)
+			}
+			writeRepoFile(t, other, "x.md", "theirs\n")
+			commitBackend(t, other)
+
+			var conflict *ConflictError
+			if err := write(repoDir, projDir, orphan); !errors.As(err, &conflict) {
+				t.Fatalf("err = %v, want a conflict", err)
+			}
+			look := filepath.Join(t.TempDir(), "look")
+			if err := gitback.Clone(origin, look); err != nil {
+				t.Fatal(err)
+			}
+			if got, _ := os.ReadFile(filepath.Join(look, "x.md")); string(got) != "theirs\n" {
+				t.Fatalf("x.md on the backend = %q, want what the other machine wrote", got)
+			}
+			if _, texts := originState(t, origin); !slices.Equal(texts, []string{"waits"}) {
+				t.Fatalf("log = %q, want the request once", texts)
+			}
+		})
 	}
 }

@@ -165,3 +165,30 @@ func TestPushRuleHintFromHost(t *testing.T) {
 		})
 	}
 }
+
+// F-0806 crit. 10: a server's no is told from its other refusals by the status
+// of the ref, on both push paths, whatever a hook prints.
+func TestIsPushDeclined(t *testing.T) {
+	const spec = "refs/heads/main:refs/heads/main"
+	status := func(s string) string { return "!\t" + spec + "\t" + s + "\nDone" }
+	for name, c := range map[string]struct {
+		err  error
+		want bool
+	}{
+		"nil":            {nil, false},
+		"hook":           {gitPushErr(spec, "remote: no secrets", status("[remote rejected] (pre-receive hook declined)")), true},
+		"host rule":      {gitPushErr(spec, "remote: error: GH013", status("[remote rejected] (push declined due to repository rule violations)")), true},
+		"with the hint":  {withPushRuleHint(gitPushErr(spec, "remote: error: GH013", status("[remote rejected] (pre-receive hook declined)")), "gh013"), true},
+		"go-git":         {errors.New("command error on refs/heads/main: pre-receive hook declined\nremote: no secrets"), true},
+		"lost race":      {gitPushErr(spec, "remote: error: cannot lock ref", status("[remote rejected] (failed to update ref)")), false},
+		"stale":          {gitPushErr(spec, "hint", status("[rejected] (fetch first)")), false},
+		"server down":    {gitPushErr(spec, "remote: Internal Server Error", status("[remote rejected] (Internal Server Error)")), false},
+		"go-git, race":   {errors.New("command error on refs/heads/main: failed to update ref\nremote: declined"), false},
+		"hook text only": {gitPushErr(spec, "remote: command error on refs/heads/main: declined\nremote: ! [remote rejected] (declined)", status("[remote rejected] (failed to update ref)")), false},
+		"no network":     {errors.New("network timeout exceeded: push after 1m0s: context deadline exceeded"), false},
+	} {
+		if got := IsPushDeclined(c.err); got != c.want {
+			t.Errorf("%s: %v, want %v", name, got, c.want)
+		}
+	}
+}
