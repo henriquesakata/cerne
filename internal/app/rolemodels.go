@@ -32,6 +32,9 @@ func RoleCombos(r cost.Report, p *cost.Pricer) []CostCombo {
 		rows, _ := roleRows(r, role, p)
 		out = append(out, rows...)
 	}
+	if len(roles) == 0 && r.Counters != (cost.Counters{}) { // no role at all: one unmeasured row
+		out = append(out, CostCombo{Role: "unknown", Weighted: cost.OldWeighted(r.Counters), Share: 1})
+	}
 	return out
 }
 

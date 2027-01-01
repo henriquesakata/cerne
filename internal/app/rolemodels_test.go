@@ -330,3 +330,15 @@ func TestFeatureCostCombos(t *testing.T) {
 		t.Errorf("no split = %v\nwant %v", got, want)
 	}
 }
+
+// F-0829 crit. 15, 16: a stamp with no split by role at all is still listed,
+// as one unmeasured row in the flat sum; a card with no token is not.
+func TestCombosOfACardWithNoRole(t *testing.T) {
+	got := RoleCombos(cost.Report{Counters: cost.Counters{Input: 100}}, NewPricer())
+	if want := []CostCombo{{Role: "unknown", Weighted: 100, Share: 1}}; !reflect.DeepEqual(got, want) {
+		t.Errorf("combos = %+v, want %+v", got, want)
+	}
+	if got := RoleCombos(cost.Report{}, NewPricer()); got == nil || len(got) != 0 {
+		t.Errorf("no token: %+v", got)
+	}
+}

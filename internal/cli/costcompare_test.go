@@ -210,3 +210,24 @@ func TestCostCombinationsWithoutStampAndOfAnEpic(t *testing.T) {
 		t.Errorf("the epic lists its children's combinations:\n%s", epic)
 	}
 }
+
+// F-0829 crit. 16: a card stamped with no role still lists its cost.
+func TestCostListsACardWithNoRole(t *testing.T) {
+	t.Setenv("CERNE_CONFIG_DIR", t.TempDir())
+	projDir, _, repoDir := setupProject(t)
+	t.Setenv("CLAUDE_CONFIG_DIR", t.TempDir())
+	seedWorked(t, repoDir, "F-0001", "", nil)
+	body, err := cost.Stamp("# F-0001\n\n## Resultado\n\nOk.\n", cost.Report{ID: "F-0001", Messages: 100, Sessions: 1, Counters: cost.Counters{Input: 700}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(repoDir, "content", "features", "F-0001", "result.md"), []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	commitBackend(t, repoDir)
+	costBind(t, filepath.Dir(repoDir), "sess-gone", "F-0001", "2026-11-01T10:01:00Z")
+	text, err := execCerne(t, "cost", "F-0001", "--dir", projDir)
+	if err != nil || !strings.Contains(text, "  unknown  not measured  700  100%") {
+		t.Errorf("%v\n%s", err, text)
+	}
+}

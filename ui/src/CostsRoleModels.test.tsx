@@ -228,6 +228,13 @@ describe('Custo do card — quem trabalhou nele (F-0829)', () => {
     expect(section).not.toHaveTextContent('outras')
   })
 
+  // F-0829 crit. 15
+  it('carimbo sem papel: uma barra "não medido" no papel desconhecido', async () => {
+    await page(detail([pair('', '', 1_500_000, 1, 'unknown')]))
+    const section = screen.getByRole('heading', { name: 'Quem trabalhou neste card' }).closest('section')!
+    expect(within(within(section).getByRole('list', { name: 'desconhecido' })).getByRole('listitem')).toHaveTextContent('não medido')
+  })
+
   // F-0829 crit. 13
   it('servidor antigo: sem o gráfico, o resto igual', async () => {
     await page(detail(undefined))
