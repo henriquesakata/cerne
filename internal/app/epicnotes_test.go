@@ -228,20 +228,15 @@ func TestNoteCutSaysNoise(t *testing.T) {
 	received(cache, "F-0002", 5, "plat:N-0003")
 	answer(t, repo, "F-0003", 6, "", "plat:N-0004")
 	cut := groupCut(cache, repo, "F-0009", inPath, ccAt(100)).Cut
-	want := map[string]NoteRejection{
-		"plat:N-0001": {Context: true, Noise: true},
-		"plat:N-0002": {Context: true},
-		"plat:N-0003": {Epic: true},
-		"plat:N-0004": {Epic: true, Noise: true},
-	}
+	want := map[string]bool{"plat:N-0001": true, "plat:N-0002": false, "plat:N-0003": false, "plat:N-0004": true} // by noise
 	if !maps.Equal(cut, want) {
 		t.Fatalf("cut = %+v, want %+v", cut, want)
 	}
 	// One group by answer, the other by unread deliveries.
 	answerIn(t, repo, "F-0101", 7, "", "plat:N-0003", map[string][]string{"plat:N-0003": {"path:a.go"}})
 	cut = groupCut(cache, repo, "F-0009", inPath, ccAt(100)).Cut
-	if got, both := cut["plat:N-0003"], (NoteRejection{Epic: true, Context: true, Noise: true}); got != both {
-		t.Fatalf("plat:N-0003 = %+v, want %+v", got, both)
+	if !cut["plat:N-0003"] {
+		t.Fatalf("plat:N-0003 is not cut by noise: %+v", cut)
 	}
 }
 
@@ -264,7 +259,7 @@ func TestPackNoteCutUnreadable(t *testing.T) {
 	cache, repo := ctxCutFixture(t)
 	contexts := map[string]string{"plat:N-0001": "component:x"}
 	answerIn(t, repo, "F-0101", 1, "", "plat:N-0001", map[string][]string{"plat:N-0001": {"component:x"}})
-	if got := PackNoteCut(cache, repo, "F-0009", contexts, ccAt(100)); !got.Cut["plat:N-0001"].Noise {
+	if got := PackNoteCut(cache, repo, "F-0009", contexts, ccAt(100)); !got.Cut["plat:N-0001"] {
 		t.Fatalf("cut = %+v", got)
 	}
 	log := filepath.Join(cache, deliveryFile)

@@ -18,16 +18,12 @@ import (
 // contextWindow is how far back the context group looks (F-0717).
 const contextWindow = 30 * 24 * time.Hour
 
-// NoteRejection says which groups reject a note.
-// Noise: at least one of them rejects it by a `noise` answer, not only because
-// it was left unread (F-0743).
-type NoteRejection struct{ Epic, Context, Noise bool }
-
 // PackCut is what a task package takes from the delivered cards, the delivery
 // log and the checks. The zero value holds nothing back.
 type PackCut struct {
-	// Cut are the notes of the linked bases a group of cards rejects (F-0743).
-	Cut map[string]NoteRejection
+	// Cut are the notes of the linked bases a group of cards rejects, true when
+	// by a `noise` answer, not only because they were left unread (F-0743).
+	Cut map[string]bool
 	// Helped is, per note and component, whether it helped a delivered card
 	// there: it comes first (F-0743).
 	Helped map[NoteContext]bool
@@ -123,7 +119,7 @@ func groupCut(cacheDir, repoDir, id string, contexts map[string]string, now time
 		return PackCut{}
 	}
 	other := otherDelivered(repoDir, id)
-	cut := map[string]NoteRejection{}
+	cut := map[string]bool{}
 	if epic != "" {
 		cutByEpic(cut, receipts, answers, card.Parent, other)
 	}
@@ -136,7 +132,7 @@ func groupCut(cacheDir, repoDir, id string, contexts map[string]string, now time
 	}
 	// Notes only, a base's too: a runbook can be delivered and answered, and is
 	// never cut.
-	maps.DeleteFunc(cut, func(n string, _ NoteRejection) bool {
+	maps.DeleteFunc(cut, func(n string, _ bool) bool {
 		if _, unqualified, ok := domain.SplitQualifiedID(n); ok {
 			n = unqualified
 		}
@@ -187,18 +183,18 @@ func otherDelivered(repoDir, id string) func(string) deliveredCard {
 }
 
 // cutByEpic adds to cut what the delivered siblings under parent reject.
-func cutByEpic(cut map[string]NoteRejection, receipts []noteReceipt, answers map[string]noteAnswer, parent string, other func(string) deliveredCard) {
+func cutByEpic(cut map[string]bool, receipts []noteReceipt, answers map[string]noteAnswer, parent string, other func(string) deliveredCard) {
 	sibling := func(c string) bool { d := other(c); return d.ok && d.parent == parent }
 	for note, noise := range groupRejects(receipts, answers,
 		func(r noteReceipt) bool { return sibling(r.card) },
 		func(c string, _ noteAnswer, _ string) bool { return sibling(c) }) {
-		cut[note] = NoteRejection{Epic: true, Noise: noise}
+		cut[note] = noise
 	}
 }
 
 // cutByContext adds to cut what the cards that got a note in its context of
 // grouped, since from, reject.
-func cutByContext(cut map[string]NoteRejection, receipts []noteReceipt, answers map[string]noteAnswer, grouped map[string]string, from time.Time, other func(string) deliveredCard) {
+func cutByContext(cut map[string]bool, receipts []noteReceipt, answers map[string]noteAnswer, grouped map[string]string, from time.Time, other func(string) deliveredCard) {
 	for note, noise := range groupRejects(receipts, answers,
 		func(r noteReceipt) bool {
 			return r.context != "" && r.context == grouped[r.note] && !r.at.Before(from) && other(r.card).ok
@@ -206,9 +202,7 @@ func cutByContext(cut map[string]NoteRejection, receipts []noteReceipt, answers 
 		func(c string, a noteAnswer, note string) bool {
 			return grouped[note] != "" && !a.at.Before(from) && slices.Contains(a.contexts[note], grouped[note]) && other(c).ok
 		}) {
-		r := cut[note]
-		r.Context, r.Noise = true, r.Noise || noise
-		cut[note] = r
+		cut[note] = cut[note] || noise
 	}
 }
 
