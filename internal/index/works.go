@@ -103,13 +103,13 @@ func collectWorkRowsFor(repoDir string, ids []string) ([]workRow, error) {
 }
 
 func insertWorkRows(tx *sql.Tx, rows []workRow) error {
-	stmt, err := tx.Prepare(insertWorkSQL)
+	ins, err := newRowInserter(tx, "works_fts", insertWorkSQL)
 	if err != nil {
 		return err
 	}
-	defer stmt.Close()
+	defer ins.Close()
 	for _, r := range rows {
-		if _, err := stmt.Exec(r.id, r.state, r.actor, r.title, foldIdentifiers(r.title), foldIdentifiers(r.body)); err != nil {
+		if err := ins.add(r.id, r.id, r.state, r.actor, r.title, foldIdentifiers(r.title), foldIdentifiers(r.body)); err != nil {
 			return err
 		}
 	}
@@ -197,7 +197,7 @@ func runWorkQuery(db *sql.DB, match string, limit int) ([]WorkResult, int, error
 
 // HasWorks reports whether the index at dbPath has the works and passages
 // tables; an index built before works or passages were indexed (or with an
-// older works schema, or before experiences, F-0697, or their learnings, F-0720, without every note's questions, F-0742, or without the delivered cards, F-0800) does not and must be rebuilt once (N-0275).
+// older works schema, or before experiences, F-0697, or their learnings, F-0720, without every note's questions, F-0742, or without the delivered cards, F-0800, or the places of its rows, F-0822) does not and must be rebuilt once (N-0275).
 func HasWorks(dbPath string) bool {
 	has, _ := CheckWorks(dbPath)
 	return has
@@ -212,7 +212,7 @@ func CheckWorks(dbPath string) (bool, error) {
 		return false, nil
 	}
 	defer db.Close()
-	var tables, marked, asked, cards int
+	var tables, marked, asked, cards, places int
 	err = db.QueryRow(`SELECT count(*) FROM sqlite_master WHERE (name = 'works_fts' AND sql LIKE '%raw_title%') OR name = 'passages'`).Scan(&tables)
 	if err == nil {
 		err = db.QueryRow(hasExperiencesSQL).Scan(&marked)
@@ -223,11 +223,14 @@ func CheckWorks(dbPath string) (bool, error) {
 	if err == nil {
 		err = db.QueryRow(hasCardsSQL).Scan(&cards)
 	}
+	if err == nil {
+		err = db.QueryRow(hasEntityRowsSQL).Scan(&places)
+	}
 	if err != nil {
 		if errors.Is(wrapBusy(err), ErrBusy) {
 			return false, ErrBusy
 		}
 		return false, nil
 	}
-	return tables == 2 && marked == 1 && asked == 1 && cards == 1, nil
+	return tables == 2 && marked == 1 && asked == 1 && cards == 1 && places == 1, nil
 }
