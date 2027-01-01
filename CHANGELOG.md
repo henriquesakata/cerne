@@ -16,6 +16,25 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
   answer is recorded. After 1 h with no answer it turns into a question mark, and it leaves after
   4 h. While it runs, `cerne next` says to wait instead of starting another agent. The start is in
   History and does not ring the bell.
+- `cerne note list --covered` says why a rule with a check still reaches the
+  agent: after the covered notes, one line per active note whose
+  `cerne:enforces` mark does not count, with the file and the reason (fails only
+  in CI, not checked by another agent, a common mistake went through, or the
+  file or the note changed since the check). `--json` and a project without
+  such a mark print what they did.
+
+### Changed
+
+- For contributors: `scripts/preflight.sh` now fails before the push on a
+  `ui/dist` or a secret in the commits of the branch, on an MCP tool missing
+  from the bundle manifest, on a stale list of agents and on a quoted `cerne`
+  command or flag that does not exist. It needs
+  [gitleaks](https://github.com/gitleaks/gitleaks#installing) and `origin/main`.
+
+### Fixed
+
+- Two messages named commands that do not exist: `cerne errata` (it is
+  `cerne runbook errata`) and `cerne backend bases` (`cerne backend list`).
 
 ## [0.26.0] - 2027-01-01
 

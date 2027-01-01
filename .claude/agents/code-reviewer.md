@@ -32,6 +32,7 @@ Never run `git checkout`, `git switch`, `git stash` or `git reset` in the direct
 - `docs.lock` untouched on a feature branch.
 - No test asserts on the real clock (a `time.Sleep` against a budget, a measured speed, a deadline): it passes locally and fails on a loaded CI runner (B-0096). The fix is an injected clock or injected durations; a wider margin is `important`, not a fix.
 - A new test in `internal/cli`, `internal/app` or `internal/server` that checks the whole repo (a contract, a golden, a list that must cover every verb) has a name `GUARDS` in `scripts/preflight.sh` matches, or the preflight never runs it before a push.
+- A check a note's `cerne:enforces` mark points at lives in a file of its own, fails before the push and says what to do, citing `cerne show N-NNNN`: a mark inside a file with other subjects falls at every unrelated change (F-0818).
 
 ## Spec review mode (before the human approve)
 
