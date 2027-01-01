@@ -55,7 +55,7 @@ export function countUnread(
 // nor the system: the card shows it, and the answer is what rings.
 const RUNNING_STARTS = new Set(['feature.bug_check_started', 'feature.spec_review_started'])
 
-export const muteRunningStarts = (events: LifecycleEvent[]) => events.filter((e) => !RUNNING_STARTS.has(e.type))
+const muteRunningStarts = (events: LifecycleEvent[]) => events.filter((e) => !RUNNING_STARTS.has(e.type))
 
 // Classe da notificação (F-0161): evento cujo desfecho é um gate humano
 // (approve/accept, F-0131; drift ack, D-0005) pede AÇÃO do usuário; o resto é

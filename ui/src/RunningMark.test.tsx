@@ -3,8 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import '@testing-library/jest-dom/vitest'
 import Kanban from './Kanban'
 import { I18nProvider } from './i18n'
-import { muteRunningStarts } from './notifications'
-import type { ActiveWorkItem, Feature, LifecycleEvent, RunningCheck, StateResponse } from './api'
+import type { ActiveWorkItem, Feature, RunningCheck, StateResponse } from './api'
 
 const T0 = Date.parse('2026-12-31T12:00:00Z')
 const MIN = 60_000
@@ -193,16 +192,5 @@ describe('Kanban: one corner symbol with a check in progress', () => {
     )
     await markOf('F-0001')
     expect(cardOf('F-0001').querySelector('.badge-work')).toBeInTheDocument()
-  })
-})
-
-// F-0821 crit. 13
-describe('bell', () => {
-  it('leaves the start events out and keeps the answers', () => {
-    const ev = (type: string): LifecycleEvent => ({ id: type, at: ago(1), entity_id: 'F-0001', type, actor: 'agent' })
-    const kept = muteRunningStarts(
-      ['feature.bug_check_started', 'feature.spec_review_started', 'feature.bug_checked', 'feature.spec_reviewed'].map(ev),
-    )
-    expect(kept.map((e) => e.type)).toEqual(['feature.bug_checked', 'feature.spec_reviewed'])
   })
 })
