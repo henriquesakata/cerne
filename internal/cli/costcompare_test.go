@@ -241,3 +241,21 @@ func TestCostCompareRefusesAReversedPeriod(t *testing.T) {
 		t.Errorf("%v\n%s", err, out)
 	}
 }
+
+// F-0829 crit. 17: a level no spec writes is refused with the list; the
+// English name of one is read as it.
+func TestCostCompareRefusesAnUnknownLevel(t *testing.T) {
+	projDir, _, _ := setupProject(t)
+	out, err := execCerne(t, "cost", "compare", "--level", "bogus", "--dir", projDir)
+	if err == nil || !strings.Contains(err.Error(), "leve, padrão, avançado or unknown") {
+		t.Errorf("%v\n%s", err, out)
+	}
+	for _, level := range []string{"standard", "padrão", "unknown"} {
+		if out, err := execCerne(t, "cost", "compare", "--level", level, "--dir", projDir); err != nil {
+			t.Errorf("%s: %v\n%s", level, err, out)
+		}
+	}
+	if out, _ := execCerne(t, "cost", "compare", "--level", "standard", "--dir", projDir); !strings.Contains(out, "level: padrão") && !strings.Contains(out, "level: none") {
+		t.Errorf("standard: %s", out)
+	}
+}

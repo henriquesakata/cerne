@@ -13,6 +13,8 @@ import (
 
 	"github.com/henriquesakata/cerne/internal/app"
 	"github.com/henriquesakata/cerne/internal/cost"
+	"github.com/henriquesakata/cerne/internal/doccheck"
+	"github.com/henriquesakata/cerne/internal/spectmpl"
 )
 
 // compareAnswer is `cost compare --json`: the screen's block for one role.
@@ -54,6 +56,11 @@ func runCostCompare(cmd *cobra.Command, dir, role string, q app.CostsQuery, sinc
 		last := len(app.ComparedRoles) - 1
 		return fmt.Errorf("unknown role %q: want %s or %s", role, strings.Join(app.ComparedRoles[:last], ", "), app.ComparedRoles[last])
 	}
+	level, err := compareLevel(q.Level)
+	if err != nil {
+		return err
+	}
+	q.Level = level
 	now := time.Now().UTC()
 	q.Since, q.Until = app.DefaultCostsPeriod(now)
 	for flag, p := range map[string]struct {
@@ -89,6 +96,17 @@ func runCostCompare(cmd *cobra.Command, dir, role string, q app.CostsQuery, sinc
 	fmt.Fprintf(out, "Period: %s to %s\n", rep.Since, rep.Until)
 	renderComparison(out, role, rep.MinSample, c)
 	return nil
+}
+
+// compareLevel is --level as the specs' level it names: "" and "unknown" stay.
+func compareLevel(level string) (string, error) {
+	if level == "" || level == "unknown" {
+		return level, nil
+	}
+	if known, ok := doccheck.NormalizeLevel(level); ok {
+		return known, nil
+	}
+	return "", fmt.Errorf("unknown level %q: want %s or unknown", level, strings.Join(spectmpl.Levels, ", "))
 }
 
 // renderComparison prints one role's groups and what keeps them from a verdict.
