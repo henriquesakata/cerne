@@ -51,6 +51,12 @@ export function countUnread(
   return events.filter((e) => Date.parse(e.at) > seenMs).length
 }
 
+// The announcement of a check or a spec read (F-0821) reaches neither the bell
+// nor the system: the card shows it, and the answer is what rings.
+const RUNNING_STARTS = new Set(['feature.bug_check_started', 'feature.spec_review_started'])
+
+const muteRunningStarts = (events: LifecycleEvent[]) => events.filter((e) => !RUNNING_STARTS.has(e.type))
+
 // Classe da notificação (F-0161): evento cujo desfecho é um gate humano
 // (approve/accept, F-0131; drift ack, D-0005) pede AÇÃO do usuário; o resto é
 // ciência. Mapa determinístico — um único ponto de verdade client-side.
@@ -241,7 +247,8 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
     if (!activePid) return
     let stale = false
     fetchEvents()
-      .then((evs) => {
+      .then((all) => {
+        const evs = muteRunningStarts(all)
         if (stale) return
         // O dropdown mostra no máximo 10; 50 crus bastam para re-janelar.
         setRaw(evs.slice(0, 50))
@@ -271,7 +278,8 @@ export function NotificationsProvider({ children }: { children: ReactNode }) {
     const pid = lastChange.pid
     let stale = false
     fetchEventsFor(pid)
-      .then((evs) => {
+      .then((all) => {
+        const evs = muteRunningStarts(all)
         if (stale) return
         seededRef.current.add(pid)
         notifyBatch(pid, evs, false)

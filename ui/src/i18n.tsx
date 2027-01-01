@@ -1657,6 +1657,13 @@ const ptBR = {
     },
   },
   // F-0811: o que o relógio do card diz.
+  running: ({ kind, at, lost }: Running) => {
+    const age = ageLabel(signalMinutes(at), 'pt-BR', 'agora')
+    const bug = kind === 'bug_check'
+    return lost
+      ? `${bug ? 'Conferência do bug' : 'Leitura da spec'}: sem resposta ${age}; o agente pode ter parado`
+      : `${bug ? 'Um agente está conferindo se o bug existe' : 'Um crítico está lendo a spec'} · começou ${age}`
+  },
   wait: {
     onHold: (reason: string) => `Em espera: ${reason}`,
     noReason: 'ninguém escreveu um motivo',
@@ -3168,6 +3175,9 @@ mergeDone: (id: string) => `Nota ${id} criada.`,
       'dream.lessons_ingested': 'página de lições proposta',
       'feature.approved': 'aprovada',
       'feature.spec_reviewed': 'spec revisada',
+      'feature.bug_checked': 'bug conferido',
+      'feature.bug_check_started': 'conferência do bug iniciada',
+      'feature.spec_review_started': 'leitura da spec iniciada',
       'feature.started': 'iniciada',
       'feature.completed': 'concluída',
       'feature.rejected': 'rejeitada',
@@ -5254,6 +5264,13 @@ const en: Messages = {
       unsaid: 'Nobody said whether it should wait, so it waits until it is released.',
     },
   },
+  running: ({ kind, at, lost }: Running) => {
+    const age = ageLabel(signalMinutes(at), 'en', 'now')
+    const bug = kind === 'bug_check'
+    return lost
+      ? `${bug ? 'Bug check' : 'Spec read'}: no answer since it began ${age}; the agent may have stopped`
+      : `${bug ? 'An agent is checking whether the bug exists' : 'A critic is reading the spec'} · started ${age}`
+  },
   wait: {
     onHold: (reason: string) => `On hold: ${reason}`,
     noReason: 'nobody wrote a reason',
@@ -6725,6 +6742,9 @@ mergeDone: (id: string) => `Note ${id} created.`,
       'dream.lessons_ingested': 'lessons page proposed',
       'feature.approved': 'approved',
       'feature.spec_reviewed': 'spec reviewed',
+      'feature.bug_checked': 'bug checked',
+      'feature.bug_check_started': 'bug check started',
+      'feature.spec_review_started': 'spec read started',
       'feature.started': 'started',
       'feature.completed': 'completed',
       'feature.rejected': 'rejected',
@@ -7021,6 +7041,8 @@ export type Lang = 'pt-BR' | 'en'
 // instead of "yesterday". A non-finite age (missing or corrupted stamp in
 // storage) renders a neutral "—": Intl throws on it, and that took the whole
 // Backlog down (F-0310 C3).
+type Running = { kind: 'bug_check' | 'spec_review'; at: string; lost: boolean }
+
 function ageLabel(min: number, lang: Lang, now: string): string {
   if (!Number.isFinite(min)) return '—'
   if (min < 1) return now

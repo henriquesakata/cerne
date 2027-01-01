@@ -1087,3 +1087,20 @@ describe('Backlog — motivo da espera (F-0814)', () => {
     expect(putHold).toHaveBeenLastCalledWith('F-0002', false)
   })
 })
+
+// F-0821 crit. 7: the Backlog row has the magnifying glass, with the card's click.
+describe('Backlog — lupa (F-0821)', () => {
+  it('mostra a lupa na linha do card e abre o texto sem navegar', async () => {
+    payload = {
+      ...state([feature('F-0001')]),
+      running_checks: { 'F-0001': [{ kind: 'spec_review', at: new Date().toISOString() }] },
+    }
+    render(<Backlog />)
+    const card = (await screen.findByText('F-0001')).closest('a') as HTMLElement
+    const glass = card.querySelector('.check-mark') as HTMLElement
+    expect(glass).toBeInTheDocument()
+    expect(fireEvent.click(glass)).toBe(false)
+    expect(card.querySelector('.planned-tip')).toHaveClass('planned-tip-open')
+    expect(card.querySelector('.planned-tip')).toHaveTextContent('Um crítico está lendo a spec')
+  })
+})

@@ -13,6 +13,7 @@ import (
 func newSpecReviewCmd() *cobra.Command {
 	var round app.SpecReviewRound
 	var dir, file string
+	var start bool
 	cmd := &cobra.Command{
 		Use:   "review <id>",
 		Short: "Record the round of the spec critic you ran",
@@ -21,16 +22,22 @@ func newSpecReviewCmd() *cobra.Command {
 			"and the card page show it. cerne runs no critic and calls no model: run the critic first (cerne guide \"spec review\"). " +
 			"Under gates.approve = review (the default), an approve verdict on the current text approves a feature or epic " +
 			"a person asked for in the same write, unless it is on hold or an impediment is left: the answer says which. " +
-			"Pass --spec-changed when the critic read a text the spec no longer has. The findings are read from --file, or from stdin.",
-		Example: "  cerne spec review F-NNNN --verdict approve --file findings.md\n" +
+			"Pass --spec-changed when the critic read a text the spec no longer has. The findings are read from --file, or from stdin. " +
+			"Before you start the critic, --start announces the read, so the board shows it is running: it reads no input and records no round.",
+		Example: "  cerne spec review F-NNNN --start\n" +
+			"  cerne spec review F-NNNN --verdict approve --file findings.md\n" +
 			"  cerne spec review F-NNNN --verdict request-changes --spec-changed --file findings.md",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if start {
+				return startKind{app.KindSpecReview, "a critic is reading the spec", app.ErrSpecReview, app.StartSpecReview}.run(cmd, dir, args[0])
+			}
 			return runSpecReview(cmd, dir, args[0], file, round)
 		},
 	}
 	cmd.Flags().StringVar(&round.Verdict, "verdict", "", "what the critic concluded (closed set: approve,request-changes)")
 	cmd.Flags().StringVar(&file, "file", "", "file with the critic's findings (defaults to piped stdin)")
+	cmd.Flags().BoolVar(&start, "start", false, "announce that you are starting the critic; takes no other option of the answer")
 	cmd.Flags().BoolVar(&round.Earlier, "spec-changed", false, "the critic read a text the spec no longer has")
 	cmd.Flags().StringVar(&dir, "dir", "", "project directory (defaults to cwd)")
 	_ = cmd.Flags().MarkHidden("dir")
