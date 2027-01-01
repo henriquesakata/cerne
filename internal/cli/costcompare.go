@@ -161,8 +161,16 @@ func renderCombos(out io.Writer, r cost.Report, combos []app.CostCombo) {
 	if r.Source == "stamp" {
 		source = "the stamp"
 	}
-	fmt.Fprintf(out, "Who worked on this card (from %s; weighted tokens by each model's weights, share of the role):\n", source)
+	unit := "weighted tokens"
+	if slices.ContainsFunc(combos, func(c app.CostCombo) bool { return c.Model != "" }) {
+		unit += " by each model's weights"
+	}
+	fmt.Fprintf(out, "Who worked on this card (from %s; %s, share of the role):\n", source, unit)
 	for _, c := range combos {
-		fmt.Fprintf(out, "  %s  %s  %.0f  %.0f%%\n", c.Role, pairName(c.Model, c.Effort, "not measured"), c.Weighted, c.Share*100)
+		note := ""
+		if c.Model == "" { // no model, no weights of its own
+			note = "  (old sum, the same weights for every model)"
+		}
+		fmt.Fprintf(out, "  %s  %s  %.0f  %.0f%%%s\n", c.Role, pairName(c.Model, c.Effort, "not measured"), c.Weighted, c.Share*100, note)
 	}
 }

@@ -178,7 +178,7 @@ func TestCostListsTheCombinations(t *testing.T) {
 	if err != nil {
 		t.Fatalf("cost: %v\n%s", err, text)
 	}
-	for _, want := range []string{"Who worked on this card (from the stamp",
+	for _, want := range []string{"Who worked on this card (from the stamp; weighted tokens by each model's weights",
 		"  builder  claude-sonnet-5-5 · medium  6600  66%", "  builder  claude-opus-5-5 · low  2400  24%", "  builder  claude-opus-5-5 · high  1000  10%"} {
 		if !strings.Contains(text, want) {
 			t.Errorf("no %q in:\n%s", want, text)
@@ -227,7 +227,8 @@ func TestCostListsACardWithNoRole(t *testing.T) {
 	commitBackend(t, repoDir)
 	costBind(t, filepath.Dir(repoDir), "sess-gone", "F-0001", "2026-11-01T10:01:00Z")
 	text, err := execCerne(t, "cost", "F-0001", "--dir", projDir)
-	if err != nil || !strings.Contains(text, "  unknown  not measured  700  100%") {
+	if err != nil || !strings.Contains(text, "  unknown  not measured  700  100%  (old sum, the same weights for every model)") ||
+		strings.Contains(text, "each model's weights") {
 		t.Errorf("%v\n%s", err, text)
 	}
 }

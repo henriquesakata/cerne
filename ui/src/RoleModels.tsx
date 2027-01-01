@@ -154,7 +154,7 @@ export function CardCombos({ combos, otherSum }: { combos: CostCombo[]; otherSum
   return (
     <section className="role-combos">
       <h2>{m.who}</h2>
-      {otherSum && <p className="muted">{m.otherSum}</p>}
+      {otherSum && combos.some((c) => c.model) && <p className="muted">{m.otherSum}</p>}
       {roles.map((role) => {
         const title = m.roles[role] ?? t.costs.roles[role] ?? role
         return (
@@ -169,7 +169,8 @@ export function CardCombos({ combos, otherSum }: { combos: CostCombo[]; otherSum
                   key: `${c.model} ${c.effort}`,
                   label: name(c.model, c.effort, m.notMeasured),
                   value: c.weighted,
-                  text: `${fmtTok(c.weighted, lang)} · ${c.share > 0 ? fmtShare(c.share) : fmtPct(0)}`,
+                  // a row with no model has no weights of its own
+                  text: `${fmtTok(c.weighted, lang)} · ${c.share > 0 ? fmtShare(c.share) : fmtPct(0)}${c.model ? '' : ` · ${t.costs.oldSumShort}`}`,
                 }))}
             />
           </div>

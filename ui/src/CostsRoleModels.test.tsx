@@ -184,7 +184,7 @@ describe('Custos — modelo e esforço por papel (F-0829)', () => {
   // F-0829 crit. 5
   it('avisa que usa outra conta quando o resto da tela está na soma antiga', async () => {
     await show(report({ old_sum: true }))
-    expect(block()).toHaveTextContent('usam os pesos de cada modelo')
+    expect(block()).toHaveTextContent('Aqui cada modelo tem o seu peso; outros números desta tela usam a conta antiga, igual para todos.')
   })
 
   // F-0829 crit. 13
@@ -233,6 +233,20 @@ describe('Custo do card — quem trabalhou nele (F-0829)', () => {
     await page(detail([pair('', '', 1_500_000, 1, 'unknown')]))
     const section = screen.getByRole('heading', { name: 'Quem trabalhou neste card' }).closest('section')!
     expect(within(within(section).getByRole('list', { name: 'desconhecido' })).getByRole('listitem')).toHaveTextContent('não medido')
+  })
+
+  // F-0829 crit. 15
+  it('a linha sem modelo diz que está na conta antiga, e a frase dos pesos só vale com algum modelo', async () => {
+    const old = (combos: object[]) => ({ ...detail(combos), old_sum: ['roles'] }) as unknown as CostDetail
+    const section = () => screen.getByRole('heading', { name: 'Quem trabalhou neste card' }).closest('section')!
+    await page(old([pair('', '', 1_500_000, 1, 'main')]))
+    expect(section()).toHaveTextContent('1,5 mi · 100% · conta antiga')
+    expect(section()).not.toHaveTextContent('cada modelo tem o seu peso')
+    cleanup()
+    await page(old([pair(OPUS, 'high', 900_000, 1), pair('', '', 1_500_000, 1, 'main')]))
+    expect(section()).toHaveTextContent('cada modelo tem o seu peso')
+    expect(within(section()).getByRole('list', { name: 'Construtor' })).not.toHaveTextContent('conta antiga')
+    expect(within(section()).getByRole('list', { name: 'Fio principal' })).toHaveTextContent('conta antiga')
   })
 
   // F-0829 crit. 13
