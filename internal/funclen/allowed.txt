@@ -95,7 +95,7 @@ internal/app/workcosts.go - WorkCosts 80
 internal/app/worklink.go - LinkWorkRefs 74
 internal/ask/ask.go - RetrieveWith 89
 internal/clarify/clarify.go - Parse 63
-internal/cli/askcmd.go - runAsk 81
+internal/cli/askcmd.go - runAsk 76
 internal/cli/baseshow.go - runShowLinked 70
 internal/cli/briefcmd.go - collectBrief 93
 internal/cli/briefcmd.go - renderBrief 64
