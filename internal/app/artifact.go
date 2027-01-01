@@ -310,6 +310,9 @@ func EnsureIndex(repoDir, dbPath string, missing func() time.Time) error {
 	mu, _ := indexBuilding.LoadOrStore(dbPath, new(sync.Mutex))
 	mu.(*sync.Mutex).Lock()
 	defer mu.(*sync.Mutex).Unlock()
+	if has, _ := usableIndex(dbPath); has {
+		return nil // built while this one waited: no need for the lock
+	}
 	return gitback.WithLockRenewed(gitback.LockPath(repoDir), func() error {
 		has, err := usableIndex(dbPath)
 		if has || errors.Is(err, index.ErrBusy) {

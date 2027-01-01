@@ -4,14 +4,17 @@ import (
 	"bufio"
 	"database/sql"
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/henriquesakata/cerne/internal/gitback"
+	"github.com/henriquesakata/cerne/internal/index"
 	"github.com/henriquesakata/cerne/internal/project"
 )
 
@@ -110,5 +113,34 @@ func TestEnsureIndexBusyDoesNotRebuild(t *testing.T) {
 	}
 	if n := indexWrites(t, dbPath); n != 1 {
 		t.Fatalf("index built %d times, want once", n)
+	}
+}
+
+// B-0197: a question that waited for the build of its own process finds the
+// index ready and needs no backend lock, which another command may hold.
+func TestEnsureIndexAfterTheWaitTakesNoLock(t *testing.T) {
+	repoDir, dbPath := coldIndex(t)
+	building := new(sync.Mutex)
+	building.Lock()
+	indexBuilding.Store(dbPath, building)
+	missing, done := make(chan struct{}), make(chan error, 1)
+	go func() {
+		done <- EnsureIndex(repoDir, dbPath, func() time.Time { close(missing); return time.Time{} })
+	}()
+	<-missing
+	if err := index.Rebuild(repoDir, dbPath, time.Time{}); err != nil {
+		t.Fatal(err)
+	}
+	err := gitback.WithLock(gitback.LockPath(repoDir), func() error {
+		building.Unlock()
+		select {
+		case err := <-done:
+			return err
+		case <-time.After(5 * time.Second):
+			return errors.New("still waiting for the backend lock with the index ready")
+		}
+	})
+	if err != nil {
+		t.Fatal(err)
 	}
 }
