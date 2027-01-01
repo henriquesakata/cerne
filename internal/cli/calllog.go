@@ -104,6 +104,7 @@ func Execute(root *cobra.Command, args []string) error {
 	hookRun.start, hookRun.logged = start, false
 	defer func() { hookRun.start = time.Time{} }()
 	meter := telemetry.StartMeter()
+	defer keepEvents(root, args)()
 	cmd, err := root.ExecuteC()
 	measures := meter.Stop()
 	took := callClock().Sub(start)

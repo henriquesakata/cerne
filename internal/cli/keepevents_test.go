@@ -1,0 +1,88 @@
+package cli
+
+import (
+	"bytes"
+	"os"
+	"path/filepath"
+	"testing"
+
+	"github.com/henriquesakata/cerne/internal/store"
+)
+
+// garbleKeepingStamp overwrites every event file with text that does not
+// decode, keeping its size and time: a read of the files after this fails.
+func garbleKeepingStamp(t *testing.T, repoDir string) {
+	t.Helper()
+	files, err := filepath.Glob(filepath.Join(repoDir, "events", "*.ndjson"))
+	if err != nil || len(files) == 0 {
+		t.Fatalf("event files: %v, %v", files, err)
+	}
+	for _, f := range files {
+		info, err := os.Stat(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(f, bytes.Repeat([]byte("x"), int(info.Size())), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chtimes(f, info.ModTime(), info.ModTime()); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+// F-0822 crit. 7: cerne show reads the event log several times and decodes it
+// once: from the second read on the files on disk no longer decode.
+func TestOneShotCommandDecodesTheEventLogOnce(t *testing.T) {
+	projDir, _, repoDir := setupGitProject(t)
+	if out, err := execCerne(t, "feature", "new", "one", "--context", "why it is here", "--dir", projDir); err != nil {
+		t.Fatalf("feature new: %v\n%s", err, out)
+	}
+	reads := 0
+	count := lockCount
+	t.Cleanup(func() { lockCount = count })
+	lockCount = func() uint64 { // asked before each read of the log
+		if reads++; reads == 2 {
+			garbleKeepingStamp(t, repoDir)
+		}
+		return 0
+	}
+	root := Root()
+	var out bytes.Buffer
+	root.SetOut(&out)
+	root.SetErr(&out)
+	if err := Execute(root, []string{"show", "F-0001", "--dir", projDir}); err != nil {
+		t.Fatalf("show: %v\n%s", err, out.String())
+	}
+	if reads < 2 {
+		t.Fatalf("the log was read %d times:\n%s", reads, out.String())
+	}
+}
+
+// F-0822 crit. 7: the commands that stay up beside other writers keep nothing;
+// one that runs and ends does.
+func TestLongRunningCommandsDoNotKeepTheEventLog(t *testing.T) {
+	dir, asked := t.TempDir(), false
+	count := lockCount
+	t.Cleanup(func() { lockCount = count })
+	lockCount = func() uint64 { asked = true; return 0 } // asked only by a kept read
+	for _, c := range []struct {
+		args []string
+		keep bool
+	}{
+		{[]string{"mcp"}, false},
+		{[]string{"--verbose", "mcp", "--read-only"}, false},
+		{[]string{"ui", "--port", "1"}, false},
+		{[]string{"serve"}, false},
+		{[]string{"next", "F-0001"}, true},
+		{[]string{"feature", "complete", "F-0001"}, true},
+	} {
+		asked = false
+		release := keepEvents(Root(), c.args)
+		_, err := store.ReadEvents(dir)
+		release()
+		if err != nil || asked != c.keep {
+			t.Errorf("%v: keeps %v, want %v (%v)", c.args, asked, c.keep, err)
+		}
+	}
+}
