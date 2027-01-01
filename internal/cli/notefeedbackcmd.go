@@ -169,6 +169,9 @@ func printCompleteNotes(w io.Writer, id string, local, linked []app.ShownNote, l
 					how = "shown 1 time, not read"
 				}
 			}
+			if n.SubagentsOnly { // who answers did not see it (F-0823)
+				how += ", to subagents only"
+			}
 			fmt.Fprintf(w, "  %s  %s  (%s)\n", n.ID, n.Title, how)
 		}
 	}

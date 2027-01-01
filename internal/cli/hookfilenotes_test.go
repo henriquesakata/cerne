@@ -355,3 +355,25 @@ func mustRel(t *testing.T, base, p string) string {
 	}
 	return rel
 }
+
+// The question after a complete says on its line that a note reached only
+// subagents, so who answers knows it may not have seen it.
+//
+// F-0823 crit. 7
+func TestCompleteQuestionMarksSubagentOnlyNotes(t *testing.T) {
+	var out strings.Builder
+	printCompleteNotes(&out, "F-0001", []app.ShownNote{
+		{ID: "N-0001", Title: "Below", Shown: 2, SubagentsOnly: true},
+		{ID: "N-0002", Title: "Above", Shown: 1, Read: true},
+		{ID: "N-0003", Title: "Opened", Shown: 1, Read: true, SubagentsOnly: true},
+	}, nil, false)
+	for _, want := range []string{
+		"N-0001  Below  (shown 2 times, not read, to subagents only)\n",
+		"N-0002  Above  (read)\n",
+		"N-0003  Opened  (read, to subagents only)\n",
+	} {
+		if !strings.Contains(out.String(), want) {
+			t.Errorf("no %q in:\n%s", want, out.String())
+		}
+	}
+}
