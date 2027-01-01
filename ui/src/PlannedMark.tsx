@@ -22,6 +22,9 @@ import { useT } from './i18n'
 // clock (it replaced B-0140's ring), opened by the same click and read the same
 // way; its text says the mark, the handoff, then who already planned the card.
 //
+// F-0827: an approved card that only waits its turn in a handoff of several
+// cards keeps the dot, whose text speaks of the queue. A mark wins over it.
+//
 // F-0821: while a bug check or a spec read is in progress its symbol takes the
 // corner, a magnifying glass, and its line comes first.
 export default function PlannedMark({
@@ -58,7 +61,7 @@ export default function PlannedMark({
     if (!boxed && planned.length === 0) return null
     const symbol = last
       ? `check-mark${last.lost ? ' check-mark-lost' : ''}`
-      : boxed
+      : boxed && !wait.queued
         ? `wait-clock${wait.overdue ? ' wait-clock-overdue' : ''}`
         : 'planned-dot'
     const title = [...lines, ...(planned.length > 0 ? [label, ...planned.map(t.kanban.plannedDetail)] : [])]
@@ -85,7 +88,7 @@ export default function PlannedMark({
             setOpen((o) => !o)
           }}
         >
-          {last ? <CheckGlyph lost={last.lost} /> : boxed && <Clock overdue={wait.overdue} />}
+          {last ? <CheckGlyph lost={last.lost} /> : boxed && !wait.queued && <Clock overdue={wait.overdue} />}
         </span>
         <span className={`sr-only planned-tip${open ? ' planned-tip-open' : ''}`}>
           {boxed
@@ -123,7 +126,8 @@ export default function PlannedMark({
 }
 
 // WaitNote is the card page's wait (F-0811 crit. 9): the mark and the handoff
-// written out, no click, with the clock. works only name who passed the card on.
+// written out, no click, with the symbol of the kanban. works only name who
+// passed the card on.
 export function WaitNote({
   mark,
   handoff,
@@ -140,13 +144,29 @@ export function WaitNote({
   return (
     <div className="feature-note feature-wait">
       <span className="wait-glyph">
-        <Clock overdue={wait.overdue} />
+        {wait.queued ? <span className="planned-glyph" /> : <Clock overdue={wait.overdue} />}
       </span>
       <div>
         {wait.mark.map((l) => (
           <p key={l}>{l}</p>
         ))}
-        {handoff && (
+        {handoff && wait.queued && (
+          <>
+            <p>
+              {t.kanban.queueHandoff}{' '}
+              <a href={`#/handoffs/${handoff.id}`}>
+                <code>{handoff.id}</code>
+              </a>
+              , {t.kanban.queueHandoffAge(handoff.at)}, {t.kanban.plannedHandoffNobody}
+            </p>
+            {handoff.next && (
+              <p>
+                {t.kanban.queueNext}: {handoff.next}
+              </p>
+            )}
+          </>
+        )}
+        {handoff && !wait.queued && (
           <>
             {handoff.next && (
               <p>
@@ -243,12 +263,15 @@ export function localDay(): string {
 function useWaitLines(mark: HoldMark | undefined, handoff: CardHandoff | undefined) {
   const { t, lang } = useT()
   const overdue = !!mark?.until && mark.until < localDay()
+  const queued = !mark && !!handoff?.queue
   // An agent's id says nothing to a reader (the history keeps it), and a
   // person's shell signs "local" or "human", which names nobody.
   const agent = mark?.by === 'agent' || !!mark?.by.startsWith('agent:')
   const who = agent ? t.wait.agent : mark?.by === 'local' || mark?.by === 'human' ? t.wait.person : (mark?.by ?? '')
+  const nobody = t.kanban.plannedHandoffNobody
   return {
     overdue,
+    queued,
     mark: mark
       ? [
           t.wait.onHold(mark.reason || t.wait.noReason),
@@ -262,13 +285,19 @@ function useWaitLines(mark: HoldMark | undefined, handoff: CardHandoff | undefin
           t.wait.setBy(who, mark.for === 'person' && agent, mark.at),
         ]
       : [],
-    handoff: handoff
-      ? [
-          // What it waits for comes first; who can take it, after.
-          ...(handoff.next ? [`${t.kanban.plannedNext}: ${handoff.next}`] : []),
-          `${t.kanban.plannedHandoff} ${handoff.id} ${t.kanban.plannedHandoffAge(handoff.at)}, ${t.kanban.plannedHandoffNobody}`,
-        ]
-      : [],
+    handoff: !handoff
+      ? []
+      : queued
+        ? [
+            // The next step is the queue's, not the card's: it comes after.
+            `${t.kanban.queueHandoff} ${handoff.id}, ${t.kanban.queueHandoffAge(handoff.at)}, ${nobody}`,
+            ...(handoff.next ? [`${t.kanban.queueNext}: ${handoff.next}`] : []),
+          ]
+        : [
+            // What it waits for comes first; who can take it, after.
+            ...(handoff.next ? [`${t.kanban.plannedNext}: ${handoff.next}`] : []),
+            `${t.kanban.plannedHandoff} ${handoff.id} ${t.kanban.plannedHandoffAge(handoff.at)}, ${nobody}`,
+          ],
   }
 }
 

@@ -232,6 +232,8 @@ type CardHandoff struct {
 	ID   string `json:"id"`
 	At   string `json:"at"` // RFC3339
 	Next string `json:"next,omitempty"`
+
+	Refs []string `json:"-"` // every entity the handoff cites
 }
 
 // Line is the handoff as next and show say it.
@@ -274,7 +276,7 @@ func CardHandoffs(repoDir string) (map[string]CardHandoff, error) {
 	}
 	out := map[string]CardHandoff{}
 	for ref, h := range newest {
-		out[ref] = CardHandoff{ID: h.ID, At: h.CreatedAt.UTC().Format(time.RFC3339), Next: h.Next}
+		out[ref] = CardHandoff{ID: h.ID, At: h.CreatedAt.UTC().Format(time.RFC3339), Next: h.Next, Refs: h.Refs}
 	}
 	return out, nil
 }

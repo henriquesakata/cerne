@@ -1739,6 +1739,9 @@ const ptBR = {
     plannedHandoffAge: (at: string) => ageLabel(signalMinutes(at), 'pt-BR', 'agora'),
     plannedHandoffNobody: 'ninguém pegou ainda',
     plannedNext: 'Próximo passo',
+    queueHandoff: 'na fila da passagem',
+    queueHandoffAge: (at: string) => `feita ${ageLabel(signalMinutes(at), 'pt-BR', 'agora')}`,
+    queueNext: 'Próximo passo da fila',
     plannedSession: 'sessão',
     plannedSignal: (last?: string) =>
       last ? `último sinal ${ageLabel(signalMinutes(last), 'pt-BR', 'agora')}` : 'sem sinal nesta máquina',
@@ -5335,6 +5338,9 @@ const en: Messages = {
     plannedHandoffAge: (at: string) => ageLabel(signalMinutes(at), 'en', 'now'),
     plannedHandoffNobody: 'nobody has taken it yet',
     plannedNext: 'Next step',
+    queueHandoff: 'in the queue of handoff',
+    queueHandoffAge: (at: string) => `made ${ageLabel(signalMinutes(at), 'en', 'now')}`,
+    queueNext: "The queue's next step",
     plannedSession: 'session',
     plannedSignal: (last?: string) =>
       last ? `last signal ${ageLabel(signalMinutes(last), 'en', 'now')}` : 'no signal on this machine',

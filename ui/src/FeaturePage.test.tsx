@@ -2343,6 +2343,32 @@ describe('FeaturePage: a espera por extenso (F-0811)', () => {
     expect(document.querySelector('.feature-meta .badge[title]')).toBeNull()
   })
 
+  // F-0827 crit. 3, 4: a fila com a bolinha e o texto do kanban; com a marca, o relógio.
+  it.each([
+    ['pt-BR', false, 'na fila da passagem HO-0061, feita há 3 horas, ninguém pegou ainda', 'Próximo passo da fila: medir'],
+    ['en', false, 'in the queue of handoff HO-0061, made 3 hours ago, nobody has taken it yet', "The queue's next step: medir"],
+    ['pt-BR', true, 'Próximo passo: medir', 'passagem HO-0061 de agent:m-1 há 3 horas, ninguém pegou ainda'],
+  ] as const)('F-0827: escreve a fila da passagem (%s, com marca: %s)', async (lang, marked, first, then) => {
+    localStorage.setItem('cerne-lang', lang)
+    payload = {
+      ...detail('approved'),
+      active_work: [{ id: 'W-1192', actor: 'agent:m-1', handoff: { id: 'HO-0061', at, next: 'medir' } }],
+      hold_mark: marked ? { reason: 'esperar o piloto', by: 'henrique', for: 'person', at } : undefined,
+      pending_handoff: { id: 'HO-0061', at, next: 'medir', queue: true },
+    }
+    render(
+      <I18nProvider>
+        <FeaturePage id="F-0221" />
+      </I18nProvider>,
+    )
+    expect(await screen.findByRole('link', { name: 'HO-0061' })).toHaveAttribute('href', '#/handoffs/HO-0061')
+    const note = document.querySelector('.feature-wait') as HTMLElement
+    const lines = [...note.querySelectorAll('p')].map((p) => p.textContent)
+    expect(lines.slice(-2)).toEqual([first, then])
+    expect(note.querySelectorAll('.planned-glyph')).toHaveLength(marked ? 0 : 1)
+    expect(note.querySelectorAll('svg.clock')).toHaveLength(marked ? 1 : 0)
+  })
+
   it('não escreve nada no card que não espera', async () => {
     payload = detail('approved')
     render(<FeaturePage id="F-0221" />)
