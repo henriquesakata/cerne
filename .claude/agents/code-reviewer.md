@@ -3,6 +3,7 @@ name: code-reviewer
 description: Fresh-context reviewer for cerne (Go CLI + embedded React UI). Use to review a feature's diff against its spec's numbered criteria, for correctness only, or to check a bug another agent found. Never reviews code it built or checks a bug it found.
 tools: Read, Grep, Glob, Bash
 model: sonnet
+effort: medium
 maxTurns: 200
 ---
 

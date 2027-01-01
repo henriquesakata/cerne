@@ -234,6 +234,56 @@ func TestAskedChangesAnnouncesTheNextRead(t *testing.T) {
 	}
 }
 
+// F-0830 crit. 3: every text that sends someone to run the spec critic leads to
+// the guide, which says how to open it.
+func TestSpecCriticPhrasesLeadToTheGuide(t *testing.T) {
+	const guide = `cerne guide "spec review"`
+	lead := func(what, out string) {
+		t.Helper()
+		if !strings.Contains(out, guide) {
+			t.Errorf("%s does not cite %s:\n%s", what, guide, out)
+		}
+	}
+	projDir, _, _ := checkProject(t)
+	out, err := execCerne(t, "feature", "new", "Grava", "--file", writeBodyFile(t, reviewedSpecBody),
+		"--facet", "code", "--component", "store", "--on-behalf", "grave a rodada", "--dir", projDir)
+	if err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	refusal := func() string {
+		_, err := execCerne(t, "feature", "approve", "F-0001", "--dir", projDir)
+		if err == nil {
+			t.Fatal("approved with no approving round")
+		}
+		return err.Error()
+	}
+	check, _ := approveCheck(t, projDir, "F-0001")
+	_, step, _ := strings.Cut(check, "Next: ")
+	lead("no round, next", nextPrinted(t, projDir, "F-0001"))
+	lead("no round, check's next step", step)
+	lead("no round, check's Spec review line", reviewLine(check))
+	lead("no round, refusal", refusal())
+
+	mustExec(t, projDir, "spec", "review", "F-0001", "--verdict", "request-changes", "--file", writeBodyFile(t, "no\n"))
+	lead("asked changes, next", nextPrinted(t, projDir, "F-0001"))
+	lead("asked changes, refusal", refusal())
+
+	required, _ := requiredProject(t)
+	out, err = execCerne(t, "feature", "new", "Grava", "--file", writeBodyFile(t, reviewedSpecBody),
+		"--facet", "code", "--component", "store", "--on-behalf", "grave a rodada", "--dir", required)
+	if err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	check, _ = approveCheck(t, required, "F-0001")
+	for _, l := range strings.Split(check, "\n") {
+		if strings.Contains(l, "no spec review recorded") {
+			lead("required, the check's impediment", l)
+			return
+		}
+	}
+	t.Errorf("no spec-unreviewed impediment:\n%s", check)
+}
+
 // F-0821 crit. 9, 10: the Spec review line under gates.approve = human, and
 // the spec-unreviewed impediment of spec_review = required.
 func TestSpecReviewLineWaitsForTheRunningRead(t *testing.T) {
