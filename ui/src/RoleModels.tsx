@@ -32,29 +32,33 @@ export function RoleModels({ r, role: asked, level, onRole }: { r: CostsReport; 
   ).filter(([n]) => n > 0)
   return (
     <section className="role-models">
-      <h2>{m.title}</h2>
-      <div className="role-pick" role="group" aria-label={m.pick}>
-        {ROLES.map((k) => (
-          <button key={k} type="button" className={k === role ? 'filter active' : 'filter'} aria-pressed={k === role} onClick={() => onRole(k)}>
-            {m.roles[k]}
-          </button>
-        ))}
+      <div className="role-head">
+        <h2>{m.title}</h2>
+        <div className="role-pick" role="group" aria-label={m.pick}>
+          {ROLES.map((k) => (
+            <button key={k} type="button" className={k === role ? 'filter active' : 'filter'} aria-pressed={k === role} onClick={() => onRole(k)}>
+              {m.roles[k]}
+            </button>
+          ))}
+        </div>
       </div>
-      <p className="muted">
+      <p className="muted role-counts">
         {c.level && `${m.level(t.costs.levels[c.level] ?? c.level)} · `}
         {[m.entered(c.entered, total), ...left.map(([n, why]) => `${n} ${why}`)].join(' · ')}
       </p>
-      {(r.old_sum || r.roles_old_sum) && <p className="muted">{m.otherSum}</p>}
       {c.groups.length === 0 ? (
         <p className="muted">{level === 'unknown' ? m.unknownLevel : m.none}</p>
       ) : (
         <>
+          {!c.comparable && <p>{m.notYet(r.min_sample)}</p>}
           <Charts groups={c.groups} />
           <Groups groups={c.groups} />
-          {!c.comparable && <p className="muted">{m.notYet(r.min_sample)}</p>}
         </>
       )}
-      <p className="muted">{m.notDrawn}</p>
+      <p className="muted">
+        {m.notDrawn}
+        {(r.old_sum || r.roles_old_sum) && ` ${m.otherSum}`}
+      </p>
     </section>
   )
 }

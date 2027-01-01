@@ -116,7 +116,8 @@ describe('Custos — modelo e esforço por papel (F-0829)', () => {
     expect(rows('Tempo de agente do card inteiro, não só do papel')[0]).toHaveTextContent('2h 10min')
     expect(block()).toHaveTextContent('achado grave do crítico em 1 de 4')
     expect(block()).toHaveTextContent('derrota do juiz em 2 de 5')
-    expect(block()).toHaveTextContent('Ainda não dá para comparar')
+    const notYet = within(block()).getByText(/^Ainda não dá para comparar/)
+    expect(notYet.compareDocumentPosition(big) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(block()).toHaveTextContent('não foram sorteados')
   })
 

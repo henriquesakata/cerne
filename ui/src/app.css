@@ -5469,21 +5469,46 @@ details.dream-block[open] { padding-bottom: 1rem; }
 .usage-bars li { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; padding: 0.2rem 0; }
 .usage-bar-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .usage-bar-value { color: var(--muted); font-variant-numeric: tabular-nums; text-align: right; }
-/* F-0829: a full model id wraps whole, and the bar sits under it, so three
-   charts fit side by side. */
-.role-pick { display: flex; flex-wrap: wrap; gap: 0.4rem; }
-.role-charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(18rem, 100%), 1fr)); gap: 0 2rem; align-items: start; }
-.role-charts .usage-bars, .role-combo .usage-bars { grid-template-columns: minmax(3rem, 1fr) max-content; }
-.role-charts .usage-bar-label, .role-combo .usage-bar-label { grid-column: 1 / -1; overflow: visible; white-space: normal; overflow-wrap: anywhere; }
+/* F-0829: the block is dense on purpose, the page has a height limit (F-0703).
+   A full model id wraps whole, and the bar sits under it, so three charts fit
+   side by side; each title shares a row with the others, so a title that wraps
+   moves no bar out of line. */
+.role-head, .role-pick { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; }
+.role-head { column-gap: 1rem; }
+.role-head h2, .role-combo h3 { margin: 0; }
+.role-models > p { margin: 0.4rem 0 0; font-size: 0.85rem; }
+.role-combos > p { margin: 0 0 0.4rem; font-size: 0.85rem; }
+/* A line of counts, not prose. */
+.costs .role-models > .role-counts { max-width: none; }
+.role-charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(18rem, 100%), 1fr)); gap: 0 2rem; }
+.role-charts > div { display: grid; grid-row: span 2; grid-template-rows: subgrid; align-items: start; }
+.role-charts h3, .role-combo h3 { font-size: 0.85rem; }
+.role-charts h3 { margin: 0.75rem 0 0.25rem; text-wrap: balance; }
+.role-charts .usage-bars { grid-template-columns: minmax(3rem, 1fr) max-content; }
+.role-charts .usage-bar-label { grid-column: 1 / -1; }
+.role-charts .usage-bar-label, .role-combo .usage-bar-label { overflow: visible; white-space: normal; overflow-wrap: anywhere; }
 .role-charts .usage-bar-value { white-space: normal; }
 .usage-bar-dim .usage-bar-label { color: var(--muted); }
 .usage-bar-dim .usage-bar-fill { background: var(--border-field); }
-.role-few { margin-left: 0.5rem; font-style: italic; }
-.role-groups { list-style: none; margin: 0.75rem 0 0; padding: 0; }
-.role-groups summary { cursor: pointer; overflow-wrap: anywhere; }
-.role-groups summary:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }
+.role-few { margin-left: 0.25rem; font-style: italic; }
+.role-groups, .role-groups ul { list-style: none; margin: 0; padding: 0; }
+.role-groups { margin-top: 0.4rem; font-size: 0.85rem; }
+.role-groups summary { cursor: pointer; padding: 0.25rem 0; border-radius: 6px; overflow-wrap: anywhere; }
+.role-groups :is(summary, a):focus-visible, .role-pick .filter:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }
 .role-groups a { color: var(--link); }
-.role-combo h3 { margin: 0.75rem 0 0.25rem; }
+/* A card's numbers on a line of their own, under its title. */
+.role-groups li li { padding: 0 0 0.4rem 1rem; }
+.role-groups li li .muted { display: block; }
+/* One line per combination, the role on the first of its own; every role's
+   lines share the columns. It details the three bars above, so it sits close
+   to them, and six lines fit the page's height limit (F-0704). */
+.costs .role-combos { margin-top: 1.5rem; }
+.role-combos { display: grid; grid-template-columns: max-content fit-content(45%) minmax(3rem, 1fr) minmax(0, max-content); column-gap: 0.5rem; }
+.role-combos > * { grid-column: 1 / -1; }
+.role-combo { display: grid; grid-template-columns: subgrid; }
+.role-combo h3 { padding: 0.1rem 1rem 0.1rem 0; }
+.role-combo .usage-bars { grid-column: 2 / -1; grid-template-columns: subgrid; }
+.role-combo .usage-bars li { padding: 0.1rem 0; }
 /* The bars name data: forced-colors mode keeps them. */
 .usage-bar-track { position: relative; height: 0.7rem; forced-color-adjust: none; }
 .usage-bar-fill, .usage-bar-part { position: absolute; inset: 0 auto 0 0; min-width: 2px; background: var(--seg, var(--muted)); }
