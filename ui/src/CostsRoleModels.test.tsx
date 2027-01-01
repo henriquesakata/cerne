@@ -219,13 +219,25 @@ describe('Custo do card — quem trabalhou nele (F-0829)', () => {
     const section = screen.getByRole('heading', { name: 'Quem trabalhou neste card' }).closest('section')!
     expect(screen.getAllByRole('heading', { name: 'Por esforço' })[0].compareDocumentPosition(section) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     const rows = (name: string) => within(within(section).getByRole('list', { name })).getAllByRole('listitem')
-    expect(rows('Construtor')).toHaveLength(3)
-    expect(rows('Construtor')[0]).toHaveTextContent(`${SONNET} · medium`)
-    expect(rows('Construtor')[0]).toHaveTextContent('1,9 mi · 66%')
-    expect(rows('Construtor')[2]).toHaveTextContent(`${OPUS} · high`)
-    expect(rows('Crítico')[0]).toHaveTextContent(`${OPUS} · esforço desconhecido`)
-    expect(rows('Fio principal')[0]).toHaveTextContent('não medido')
+    expect(rows('construtor')).toHaveLength(3)
+    expect(rows('construtor')[0]).toHaveTextContent(`${SONNET} · medium`)
+    expect(rows('construtor')[0]).toHaveTextContent('1,9 mi · 66%')
+    expect(rows('construtor')[2]).toHaveTextContent(`${OPUS} · high`)
+    expect(rows('crítico')[0]).toHaveTextContent(`${OPUS} · esforço desconhecido`)
+    expect(rows('TL (main)')[0]).toHaveTextContent('não medido')
     expect(section).not.toHaveTextContent('outras')
+  })
+
+  // F-0829 crit. 15
+  it('os papéis têm aqui os mesmos nomes das barras por papel', async () => {
+    const roles = ['builder', 'critic', 'judge', 'main', 'other']
+    const by = <T,>(v: T) => Object.fromEntries(roles.map((k) => [k, v]))
+    await page({ ...detail(roles.map((k) => pair(OPUS, 'high', 100, 1, k))), by_role: by(zero), weighted_by_role: by(100) } as unknown as CostDetail)
+    const section = screen.getByRole('heading', { name: 'Quem trabalhou neste card' }).closest('section')!
+    const names = within(section).getAllByRole('heading', { level: 3 }).map((h) => h.textContent)
+    expect(names).toHaveLength(roles.length)
+    const byRole = screen.getAllByRole('heading', { name: 'Por papel' })[0].closest('section')!
+    for (const name of names) expect(within(byRole).getByText(name!)).toBeInTheDocument()
   })
 
   // F-0829 crit. 15
@@ -245,8 +257,8 @@ describe('Custo do card — quem trabalhou nele (F-0829)', () => {
     cleanup()
     await page(old([pair(OPUS, 'high', 900_000, 1), pair('', '', 1_500_000, 1, 'main')]))
     expect(section()).toHaveTextContent('cada modelo tem o seu peso')
-    expect(within(section()).getByRole('list', { name: 'Construtor' })).not.toHaveTextContent('conta antiga')
-    expect(within(section()).getByRole('list', { name: 'Fio principal' })).toHaveTextContent('conta antiga')
+    expect(within(section()).getByRole('list', { name: 'construtor' })).not.toHaveTextContent('conta antiga')
+    expect(within(section()).getByRole('list', { name: 'TL (main)' })).toHaveTextContent('conta antiga')
   })
 
   // F-0829 crit. 13

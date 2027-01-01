@@ -144,7 +144,7 @@ function Groups({ groups }: { groups: RoleGroup[] }) {
 }
 
 // CardCombos: who worked on one card, a bar per role, model and effort, all on
-// one scale.
+// one scale. The roles are named as in the bars by role above it.
 export function CardCombos({ combos, otherSum }: { combos: CostCombo[]; otherSum: boolean }) {
   const { t, lang } = useT()
   const m = t.costs.roleModels
@@ -156,7 +156,7 @@ export function CardCombos({ combos, otherSum }: { combos: CostCombo[]; otherSum
       <h2>{m.who}</h2>
       {otherSum && combos.some((c) => c.model) && <p className="muted">{m.otherSum}</p>}
       {roles.map((role) => {
-        const title = m.roles[role] ?? t.costs.roles[role] ?? role
+        const title = t.costs.roles[role] ?? role
         return (
           <div key={role} className="role-combo">
             <h3>{title}</h3>
