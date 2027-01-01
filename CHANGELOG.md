@@ -71,12 +71,19 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
 - The link the install scripts print at the end opens the README's first run
   section again, and the first-week guide shows both things the approve check asks
   of a card made by hand, the tag and the level, with the steps for each.
+- The last line of `cerne push` and `cerne sync` is in English in every project:
+  `cerne: result=OK` or `cerne: result=FAILED <cause>`.
+- A document shown in `cerne ui` no longer has its HTML comments in the middle of
+  the text, such as the guide lines of a spec not filled in yet. The file and the
+  editor keep them.
 
 ### Upgrading
 
 - A note with no answer and no word in common with the card now
   stays out of the package; the `Left out` line names it. Cite it `[[N-NNNN]]` to
   bring it, or tag a rule `convention`.
+- A script that looks for `cerne: resultado=OK` or `cerne: resultado=FALHA` in the output
+  of `cerne push` or `cerne sync` looks for `cerne: result=OK` or `cerne: result=FAILED`.
 
 ## [0.26.0] - 2027-01-01
 

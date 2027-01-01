@@ -460,6 +460,23 @@ function remarkUnder(under?: number) {
   }
 }
 
+// remarkComments drops the HTML comments, which react-markdown would write as
+// text (B-0203): a template's guide lines are for who writes the document. A
+// comment that never closes stays in sight, as it would hide all that follows.
+// It works on the tree, not on the source, so a comment quoted in code stays and
+// the offsets remarkClarify reads do not move.
+function remarkComments() {
+  const walk = (node: MdNode) => {
+    node.children = node.children?.filter((child) => {
+      walk(child)
+      if (child.type !== 'html') return true
+      child.value = child.value?.replace(/<!--[\s\S]*?-->/g, '')
+      return child.value?.trim()
+    })
+  }
+  return walk
+}
+
 // A fenced mermaid block becomes a diagram (F-0761); every other one stays a CodeBlock.
 function MarkdownPre(props: ComponentProps<'pre'>) {
   const code = <CodeBlock {...props} />
@@ -522,6 +539,7 @@ export default function Markdown({
           remarkGfm,
           [remarkUnder, under],
           [remarkClarify, { base, source: stripped }],
+          remarkComments,
           [remarkWikiLink, { resolve: wikiHref, known: knownIds, brokenTitle: t.vault.brokenLink, base: citedBase, originTitle: t.vault.originId }],
         ]}
         components={components}
