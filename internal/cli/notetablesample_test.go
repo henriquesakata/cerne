@@ -176,7 +176,16 @@ func (s tableSample) answers(t *testing.T, now time.Time) {
 			var out []string
 			for _, n := range ns {
 				out = append(out, sampleID(n))
-				contexts[sampleID(n)] = []string{"component:queue"}
+				// The noise about the hooks' notes is at their moment, which row 6
+			// counts (F-0825); the rest came by component.
+			c := "component:queue"
+			switch {
+			case n >= 30 && n < 40:
+				c = "edit:src/edit/a.go"
+			case n >= 40 && n < 50:
+				c = "bash:make deploy"
+			}
+			contexts[sampleID(n)] = []string{c}
 			}
 			return strings.Join(out, ",")
 		}
