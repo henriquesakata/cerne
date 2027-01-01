@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/henriquesakata/cerne/internal/doclang"
 	"github.com/henriquesakata/cerne/internal/domain"
 	"github.com/henriquesakata/cerne/internal/store"
 )
@@ -21,12 +22,12 @@ func factsBackend(t *testing.T) string {
 	dir := t.TempDir()
 	now := time.Now().UTC()
 	past := now.Add(-time.Hour)
-	ack := func(id, kind string) *store.InstructionAck {
-		h, err := store.ReviewContentHash(dir, kind, id)
+	hash := func(id string) string {
+		h, err := store.ReviewContentHash(dir, "note", id)
 		if err != nil {
 			t.Fatal(err)
 		}
-		return &store.InstructionAck{ContentHash: h}
+		return h
 	}
 	for rel, text := range map[string]string{
 		// F-0001: delivered, criterion 2 without evidence, Gauntlet without verdict; its learnings cite N-0001.
@@ -105,8 +106,10 @@ func factsBackend(t *testing.T) string {
 		}
 	}
 	for _, n := range []store.Note{
-		{ID: "N-0001", Informs: []string{"F-0001"}}, {ID: "N-0002", Informs: []string{"F-0001"}},
-		{ID: "N-0003"}, {ID: "N-0004", InstructionAck: ack("N-0004", "note")}, {ID: "N-0005"},
+		// N-0001 is as its reviewer left it, N-0002 is not.
+		{ID: "N-0001", Informs: []string{"F-0001"}, Review: &store.Review{ContentHash: hash("N-0001")}},
+		{ID: "N-0002", Informs: []string{"F-0001"}, Review: &store.Review{ContentHash: "other"}},
+		{ID: "N-0003"}, {ID: "N-0004", InstructionAck: &store.InstructionAck{ContentHash: hash("N-0004")}}, {ID: "N-0005"},
 	} {
 		n.Title, n.State, n.CreatedAt = n.ID, domain.NoteActive, past
 		if err := store.SaveNote(dir, n); err != nil {
@@ -122,6 +125,7 @@ func factsBackend(t *testing.T) string {
 // factsRun is what the history, structure and citation rules say of dir.
 type factsRun struct {
 	History, Structure []Finding
+	Changed            []Finding
 	InForce            map[string]bool
 	Abandoned          map[string][]string
 }
@@ -140,6 +144,9 @@ func runFacts(t *testing.T, dir string, p *Pass) (r factsRun) {
 		t.Fatal(err)
 	}
 	if r.Structure, err = structureFindings(c, p); err != nil {
+		t.Fatal(err)
+	}
+	if r.Changed, err = reviewChangedFindings(p, dir, c.decisions, c.notes, c.runbooks); err != nil {
 		t.Fatal(err)
 	}
 	if r.InForce, r.Abandoned, err = decisionCitations(p, dir, c.features, c.decisions, c.notes, c.runbooks); err != nil {
@@ -192,6 +199,9 @@ func TestKeptFactsOpenNoUnchangedDocument(t *testing.T) {
 	}
 	if !want.InForce["D-0001"] || !want.InForce["D-0003"] || len(want.Abandoned["D-0002"]) != 1 {
 		t.Errorf("the fixture lost its citations: %v, %v", want.InForce, want.Abandoned)
+	}
+	if len(want.Changed) != 1 || want.Changed[0].Entity != "N-0002" {
+		t.Errorf("the fixture lost its reviews: %v", want.Changed)
 	}
 	if t.Failed() {
 		t.FailNow()
@@ -248,4 +258,65 @@ func TestKeptFactsFollowTheDocument(t *testing.T) {
 		}
 	}
 	same("documents removed", dir)
+	if err := os.WriteFile(filepath.Join(tree, "project.json"), []byte(`{"docs_language": "en"}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	same("another docs language", tree)
+}
+
+// F-0822 crit. 6: a fact belongs to one path, one size and one time.
+func TestFactIsOfOneDocument(t *testing.T) {
+	old := time.Date(2026, 1, 2, 0, 0, 0, 0, time.UTC)
+	for name, c := range map[string]struct {
+		rel, text string
+		at        time.Time
+	}{
+		"another path": {"b.md", "two", old},
+		"another time": {"a.md", "two", old.Add(time.Microsecond)},
+		"another size": {"a.md", "three", old},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir, r := t.TempDir(), LoadReuse(nil, "s")
+			read := func(rel, text string, at time.Time) string {
+				t.Helper()
+				writeDoc(t, dir, rel, text)
+				if err := os.Chtimes(filepath.Join(dir, rel), at, at); err != nil {
+					t.Fatal(err)
+				}
+				got, err := fact(r.Pass(), dir, "text", rel, func(doc []byte) string { return string(doc) })
+				if err != nil {
+					t.Fatal(err)
+				}
+				r = LoadReuse(encodeReuse(t, r), "s")
+				return got
+			}
+			read("a.md", "one", old)
+			if got := read("a.md", "xxx", old); got != "one" {
+				t.Fatalf("nothing was kept: %q", got)
+			}
+			if got := read(c.rel, c.text, c.at); got != c.text {
+				t.Errorf("%q, want %q", got, c.text)
+			}
+		})
+	}
+}
+
+// F-0822 crit. 6: one document read two ways keeps two facts.
+func TestCitedCriteriaFollowTheState(t *testing.T) {
+	dir, r := t.TempDir(), LoadReuse(nil, "s")
+	writeDoc(t, dir, "content/features/F-0001/result.md", doclang.MarkedTestLine([]int{1}, doclang.PT)+"\ncritério 2: feito.\n")
+	for state, want := range map[domain.FeatureState][]int{domain.StateInDevelopment: {2}, domain.StateDone: {1, 2}} {
+		if got := citedCriteria(r.Pass(), dir, store.Feature{ID: "F-0001", State: state}); !slices.Equal(got, want) {
+			t.Errorf("%s: %v, want %v", state, got, want)
+		}
+		r = LoadReuse(encodeReuse(t, r), "s")
+	}
+}
+
+// F-0822 crit. 6: an id inside another word, or of another base, is no note.
+func TestLearnedNotesAreWholeIDs(t *testing.T) {
+	result := "## Aprendizados e desvios\n\n- N-0001 explica, e N-0001 de novo; RUN-0002 e plat:N-0003 não.\n- Ver N-0004.\n"
+	if got := learnedNotes([]byte(result)); !slices.Equal(got, []string{"N-0001", "N-0004"}) {
+		t.Errorf("%v", got)
+	}
 }
