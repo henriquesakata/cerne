@@ -260,17 +260,23 @@ func ReadEventsOfKinds(backendDir string, kinds ...string) ([]domain.Event, erro
 
 // readEvents decodes the lines of the log that contain one of texts.
 func readEvents(backendDir string, texts ...string) ([]domain.Event, error) {
+	keptEvents.Lock()
+	locks := keptEvents.locks
+	keptEvents.Unlock()
+	if locks != nil { // what Remember keeps would not see a lock taken since
+		return readKept(backendDir, texts, locks())
+	}
 	return remembered("events "+backendDir+" "+strings.Join(texts, " "), func() ([]domain.Event, error) {
-		return decodeEvents(backendDir, texts)
+		files, err := remembered("event files "+backendDir, func() ([]eventFile, error) { return readEventFiles(backendDir) })
+		if err != nil {
+			return nil, err
+		}
+		return decodeEvents(files, texts)
 	})
 }
 
-// decodeEvents is readEvents from the files.
-func decodeEvents(backendDir string, texts []string) ([]domain.Event, error) {
-	files, err := remembered("event files "+backendDir, func() ([]eventFile, error) { return readEventFiles(backendDir) })
-	if err != nil {
-		return nil, err
-	}
+// decodeEvents is the events of the lines of files that contain one of texts.
+func decodeEvents(files []eventFile, texts []string) ([]domain.Event, error) {
 	events := []domain.Event{}
 	for _, f := range files {
 		for line := range strings.SplitSeq(f.lines, "\n") {
