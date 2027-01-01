@@ -74,7 +74,7 @@ func printNoisyRules(out io.Writer, rules []app.NoisyRule) {
 	if len(rules) == 0 {
 		return
 	}
-	fmt.Fprintln(out, "\nRules two or more cards called noise and that never helped (all time):")
+	fmt.Fprintln(out, "\nRules two or more cards called noise at their moment and that never helped (all time):")
 	for _, n := range rules {
 		today := "no condition"
 		if len(n.When) > 0 {

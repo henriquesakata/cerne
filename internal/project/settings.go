@@ -453,7 +453,7 @@ var settingsRegistry = []Setting{
 	{
 		ID: "dream.notes_due", Group: "integrations", Title: "Notes that wait for a review of their place", Type: "int", Default: int64(5), AllowZero: true,
 		Scopes:      []string{ScopeProject, ScopeHost},
-		Description: "With dream.enabled on, cerne next tells the agent to run cerne dream --notes --due once this many notes wait: the ones that, since their last review, two or more cards called noise (and more than they helped), or two or more missed or learned again. The review spends the agent's tokens, and a person accepts or rejects each change it proposes. cerne never runs it on its own. 0 turns the reminder off.",
+		Description: "With dream.enabled on, cerne next tells the agent to run cerne dream --notes --due once this many notes wait: the ones that, since their last review, two or more cards called noise at their moment (and more than they helped), or two or more missed or learned again. The review spends the agent's tokens, and a person accepts or rejects each change it proposes. cerne never runs it on its own. 0 turns the reminder off.",
 	},
 	{
 		ID: "hooks.research_reminder", Group: "integrations", Title: "Research reminder", Type: "bool", Default: true,
