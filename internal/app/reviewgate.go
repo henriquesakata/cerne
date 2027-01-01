@@ -227,7 +227,7 @@ func (s ReviewState) Missing(id string) []ApproveImpediment {
 	case s.Approve && s.Request:
 		add(missVerdictsDisagree, "one round on this text asked for changes and another approved it: a person approves it")
 	case s.Request:
-		again := ", then run the critic again: " + AnnounceAsk(KindSpecReview, id)
+		again := ", then run the critic again (cerne guide \"spec review\"): " + AnnounceAsk(KindSpecReview, id)
 		if s.reading != "" {
 			again = "; " + s.reading
 		}

@@ -71,6 +71,7 @@ func sortedKeys(m map[string]string) []string {
 
 // TestSkillMdFitsTheBudget pins criterion 1: without a number the skill grows
 // back section by section.
+// F-0830 crit. 5: the critic guidance stays out of SKILL.md.
 func TestSkillMdFitsTheBudget(t *testing.T) {
 	if n := len(All()[0].Content); n > maxSkillBytes {
 		t.Fatalf("SKILL.md is %d bytes, the budget is %d", n, maxSkillBytes)
