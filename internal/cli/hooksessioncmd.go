@@ -535,7 +535,7 @@ func compactionResume(cfg project.Config, dir string, in hookInput, format strin
 		return resume
 	}
 	if cacheDir, err := project.CacheDir(cfg.ProjectID); err == nil {
-		app.ResetBindNotesShown(cacheDir, in.SessionID) // F-0700 crit. 5: the lists are gone from the agent's context
+		app.ResetShownNotes(cacheDir, in.SessionID, in.AgentID) // F-0700 crit. 5, B-0199
 	}
 	cacheDir, repoDir, id, ok := boundLive(dir, in.SessionID)
 	if !ok {
