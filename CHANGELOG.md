@@ -57,6 +57,9 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
   of a card made by hand, the tag and the level, with the steps for each.
 - The last line of `cerne push` and `cerne sync` is in English in every project:
   `cerne: result=OK` or `cerne: result=FAILED <cause>`.
+- A document shown in `cerne ui` no longer has its HTML comments in the middle of
+  the text, such as the guide lines of a spec not filled in yet. The file and the
+  editor keep them.
 
 ### Upgrading
 
