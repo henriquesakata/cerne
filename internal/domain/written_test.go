@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"context"
 	"slices"
 	"strings"
 	"testing"
@@ -144,7 +145,7 @@ func TestWrittenPaths(t *testing.T) {
 		{"nothing", ``, ""},
 	}
 	for _, c := range cases {
-		got := WrittenPaths(c.command, "/p", "/home/u", writtenTree)
+		got := WrittenPaths(context.Background(), c.command, "/p", "/home/u", writtenTree)
 		var want []string
 		if c.want != "" {
 			want = strings.Fields(c.want)

@@ -2,6 +2,7 @@ package cost
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"os"
 	"slices"
@@ -92,7 +93,7 @@ func addCall(a Actions, block dreamBlock, cwd, home string) Actions {
 	switch block.Name {
 	case "Bash":
 		a.Commands = append(a.Commands, in.Command)
-		for _, p := range domain.WrittenPaths(in.Command, cwd, home, statPath) {
+		for _, p := range domain.WrittenPaths(context.Background(), in.Command, cwd, home, statPath) {
 			a.Edits = append(a.Edits, Edit{p, cwd})
 		}
 	case "Edit", "Write", "MultiEdit", "NotebookEdit":

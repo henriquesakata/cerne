@@ -1,10 +1,12 @@
 package cli
 
 import (
+	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -374,6 +376,49 @@ func TestCompleteQuestionMarksSubagentOnlyNotes(t *testing.T) {
 	} {
 		if !strings.Contains(out.String(), want) {
 			t.Errorf("no %q in:\n%s", want, out.String())
+		}
+	}
+}
+
+// expiring is a context whose deadline passes after allowed looks at it, so the
+// test needs no clock.
+type expiring struct {
+	context.Context
+	allowed, asked int
+}
+
+func (e *expiring) Err() error {
+	if e.asked++; e.asked > e.allowed {
+		return context.DeadlineExceeded
+	}
+	return nil
+}
+
+// Wherever the deadline passes, from the reading of the command to the last
+// file, no file note is shown and none is marked.
+//
+// F-0823 crit. 10
+func TestShellWriteDeadlineAtAnyPoint(t *testing.T) {
+	projDir, cacheDir, _ := fileProject(t, []string{"Alpha rule", "edit:src/a.go"}, []string{"Bravo habit", "edit:src/b.go"})
+	real := fileNotesContext
+	t.Cleanup(func() { fileNotesContext = real })
+	run := func(sess string, allowed int) (string, int) {
+		ctx := &expiring{Context: context.Background(), allowed: allowed}
+		fileNotesContext = func() (context.Context, context.CancelFunc) { return ctx, func() {} }
+		return toolCall(t, bashJSON(t, sess, projDir, "echo > src/a.go; echo > src/b.go")), ctx.asked
+	}
+	whole, checks := run("whole", 1<<30)
+	if strings.Count(whole, "\n- N-") != 2 || checks < 3 {
+		t.Fatalf("%d checks, context:\n%s", checks, whole)
+	}
+	for allowed := range checks {
+		sess := "k" + strconv.Itoa(allowed)
+		got, asked := run(sess, allowed)
+		if got != "" || len(app.SeenFileNotes(cacheDir, sess, "")) != 0 {
+			t.Errorf("deadline after %d of %d checks: %q", allowed, checks, got)
+		}
+		if asked > allowed+8 {
+			t.Errorf("deadline after %d checks: %d more followed", allowed, asked-allowed)
 		}
 	}
 }

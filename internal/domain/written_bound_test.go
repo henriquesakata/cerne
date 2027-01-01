@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"context"
 	"fmt"
 	"runtime"
 	"slices"
@@ -31,7 +32,7 @@ func TestWrittenPathsIsLinear(t *testing.T) {
 	} {
 		read := func(n int) uint64 {
 			command := input(n)
-			return allocated(func() { WrittenPaths(command, "/p", "/home/u", writtenTree) })
+			return allocated(func() { WrittenPaths(context.Background(), command, "/p", "/home/u", writtenTree) })
 		}
 		if small, big := read(2000), read(8000); big > 8*small {
 			t.Errorf("%s: %d bytes for 2000, %d for 8000", name, small, big)
@@ -59,12 +60,52 @@ func TestWrittenPathsGivesUp(t *testing.T) {
 			if !gives {
 				want = 0
 			}
-			if got := WrittenPaths(command, "/p", "/home/u", writtenTree); len(got) != want {
+			if got := WrittenPaths(context.Background(), command, "/p", "/home/u", writtenTree); len(got) != want {
 				t.Errorf("%.20s… naming %d: %d paths, want %d", command, n, len(got), want)
 			}
 		}
 	}
-	if got := WrittenPaths(strings.Repeat("echo > f; ", 10*maxWritten), "/p", "", writtenTree); !slices.Equal(got, []string{"/p/f"}) {
+	if got := WrittenPaths(context.Background(), strings.Repeat("echo > f; ", 10*maxWritten), "/p", "", writtenTree); !slices.Equal(got, []string{"/p/f"}) {
 		t.Errorf("the same file over and over: %q", got)
+	}
+}
+
+// expiring is a context whose deadline passes after allowed looks at it, so a
+// test needs no clock.
+type expiring struct {
+	context.Context
+	allowed, asked int
+}
+
+func (e *expiring) Err() error {
+	if e.asked++; e.asked > e.allowed {
+		return context.DeadlineExceeded
+	}
+	return nil
+}
+
+// A deadline that passes partway stops the reading there: no path, and the disk
+// is not asked about the rest.
+//
+// F-0823 crit. 10
+func TestWrittenPathsStopsAtTheDeadline(t *testing.T) {
+	var quoted []string
+	for i := range 400 {
+		quoted = append(quoted, fmt.Sprintf("'data/f%d.txt'", i))
+	}
+	for name, command := range map[string]string{
+		"script":   "python3 - <<EOF\nopen('a','w'); x = [" + strings.Join(quoted, ", ") + "]\nEOF",
+		"commands": strings.Repeat("echo > data/f.txt; echo > data/g.txt; ", 200),
+		"operands": "echo | tee " + strings.ReplaceAll(strings.Join(quoted, " "), "'", ""),
+	} {
+		stats := 0
+		ctx := &expiring{Context: context.Background(), allowed: 20}
+		got := WrittenPaths(ctx, command, "/p", "/home/u", func(string) (bool, bool) { stats++; return false, false })
+		if got != nil || stats > 20 {
+			t.Errorf("%s: %d paths after %d looks at the disk", name, len(got), stats)
+		}
+		if ctx.asked > 450 {
+			t.Errorf("%s: went on for %d checks past the deadline", name, ctx.asked-20)
+		}
 	}
 }

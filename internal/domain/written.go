@@ -1,6 +1,7 @@
 package domain
 
 import (
+	"context"
 	"path"
 	"path/filepath"
 	"regexp"
@@ -36,11 +37,12 @@ const (
 // WrittenPaths are the files command writes, as absolute paths, in order and
 // without repeats. cwd is the folder it runs in, home what ~ stands for and
 // stat says what is there. A path that cannot be read is left out, and so is a
-// folder; a command naming more than maxWritten paths gives none.
-func WrittenPaths(command, cwd, home string, stat func(string) (isDir, exists bool)) []string {
-	w := writer{home: home, stat: stat, seen: map[string]bool{}}
+// folder; a command naming more than maxWritten paths, or one not read before
+// ctx is done, gives none.
+func WrittenPaths(ctx context.Context, command, cwd, home string, stat func(string) (isDir, exists bool)) []string {
+	w := writer{ctx: ctx, home: home, stat: stat, seen: map[string]bool{}}
 	w.command(command, cwd, true, 0)
-	if w.gaveUp() {
+	if w.stopped() {
 		return nil
 	}
 	return w.out
@@ -65,21 +67,23 @@ func MoveDir(dir, target, home string) (string, bool) {
 }
 
 type writer struct {
+	ctx  context.Context
 	home string
 	stat func(string) (isDir, exists bool)
 	seen map[string]bool // the paths considered
 	out  []string
 }
 
-func (w *writer) gaveUp() bool { return len(w.seen) > maxWritten }
+// stopped reports whether the reading is over: too many paths, or no time left.
+func (w *writer) stopped() bool { return len(w.seen) > maxWritten || w.ctx.Err() != nil }
 
 // consider reports whether f is a path to look at: a new one, within the bound.
 func (w *writer) consider(f string) bool {
-	if f == "" || w.seen[f] || w.gaveUp() {
+	if f == "" || w.seen[f] || w.stopped() {
 		return false
 	}
 	w.seen[f] = true
-	return !w.gaveUp()
+	return len(w.seen) <= maxWritten
 }
 
 // place is where the relative paths of a command count; ok is false when a cd
@@ -135,7 +139,7 @@ func (w *writer) add(p place, name string) {
 func (w *writer) command(line, cwd string, ok bool, depth int) {
 	places := map[*subshell]place{nil: {cwd, ok}}
 	for _, c := range lexCommands(line) {
-		if w.gaveUp() {
+		if w.stopped() {
 			return
 		}
 		if c.remote {
@@ -472,6 +476,9 @@ func (w *writer) script(at place, text string) {
 		return
 	}
 	for _, m := range scriptTextRe.FindAllStringSubmatch(text, -1) {
+		if w.stopped() {
+			return
+		}
 		name := m[1] + m[2] + m[3]
 		if strings.ContainsAny(name, " \t\\:;,=()<>|\"'") {
 			continue

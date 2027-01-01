@@ -139,6 +139,9 @@ func NotesDeclaring(ctx context.Context, cacheDir, repoDir string, rels []string
 		return nil, err
 	}
 	for i, rel := range rels {
+		if ctx.Err() != nil {
+			break
+		}
 		out[i] = addTriggered(trigs, repoDir, rel, nil)
 		sortPathNotes(out[i])
 	}

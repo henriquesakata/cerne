@@ -1215,7 +1215,7 @@ func notesOnEditBlock(cacheDir, repoDir, projDir, sess, agent, filePath, suffix 
 	if !filepath.IsAbs(abs) {
 		abs = filepath.Join(projDir, abs)
 	}
-	rel, ok := checkoutRel(projDir, abs) // in any checkout of the project (F-0823)
+	rel, ok := newCheckouts(projDir).rel(abs) // in any checkout of the project (F-0823)
 	if !ok {
 		return "", nil
 	}
