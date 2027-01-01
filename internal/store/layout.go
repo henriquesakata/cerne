@@ -242,17 +242,23 @@ func ReadEventsOfPrefix(backendDir, prefix string) ([]domain.Event, error) {
 
 // readEvents decodes the lines of the log that contain text.
 func readEvents(backendDir, text string) ([]domain.Event, error) {
+	keptEvents.Lock()
+	locks := keptEvents.locks
+	keptEvents.Unlock()
+	if locks != nil { // what Remember keeps would not see a lock taken since
+		return readKept(backendDir, text, locks())
+	}
 	return remembered("events "+backendDir+" "+text, func() ([]domain.Event, error) {
-		return decodeEvents(backendDir, text)
+		files, err := remembered("event files "+backendDir, func() ([]eventFile, error) { return readEventFiles(backendDir) })
+		if err != nil {
+			return nil, err
+		}
+		return decodeEvents(files, text)
 	})
 }
 
-// decodeEvents is readEvents from the files.
-func decodeEvents(backendDir, text string) ([]domain.Event, error) {
-	files, err := remembered("event files "+backendDir, func() ([]eventFile, error) { return readEventFiles(backendDir) })
-	if err != nil {
-		return nil, err
-	}
+// decodeEvents is the events of the lines of files that contain text.
+func decodeEvents(files []eventFile, text string) ([]domain.Event, error) {
 	events := []domain.Event{}
 	for _, f := range files {
 		for line := range strings.SplitSeq(f.lines, "\n") {
