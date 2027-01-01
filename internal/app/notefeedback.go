@@ -24,8 +24,9 @@ type ShownNote struct {
 	Contexts  []string // why it reached the agent, sorted, no repeats
 }
 
-// ShownNotes lists the notes this machine's delivery log gave to card id, the
-// read ones first and then the most shown (F-0710). Only the sessions that ever
+// ShownNotes lists the notes this machine's delivery log gave to card id, and
+// the held ones its agent opened (F-0819), the read ones first and then the most
+// shown (F-0710). Only the sessions that ever
 // bound to the card count. A context delivery belongs to the card it names: it
 // is logged before the hook binds the session to it. Any other belongs to the
 // card its session was bound to at that instant, else to the next one it binds
@@ -40,7 +41,9 @@ func ShownNotes(cacheDir, repoDir, id string) ([]ShownNote, error) {
 	if len(sessions) == 0 {
 		return nil, nil
 	}
-	seen := shownTo(b, readNoteLog(cacheDir), id, sessions)
+	log := readNoteLog(cacheDir)
+	seen := shownTo(b, log, id, sessions)
+	addOpenedHeld(cacheDir, b, log, id, sessions, seen)
 	if len(seen) == 0 {
 		return nil, nil
 	}
