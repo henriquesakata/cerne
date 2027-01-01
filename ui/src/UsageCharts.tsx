@@ -12,17 +12,18 @@ export function useDay(): (day: string) => string {
   return (day) => new Date(`${day}T00:00:00Z`).toLocaleDateString(locale, { day: '2-digit', month: '2-digit', timeZone: 'UTC' })
 }
 
-export type Bar = { key: string; label: ReactNode; title?: string; value: number; part?: number; text: string; tone?: 'danger' | 'faint'; seg?: string }
+export type Bar = { key: string; label: ReactNode; title?: string; value: number; part?: number; text: string; tone?: 'danger' | 'faint'; seg?: string; dim?: boolean }
 
 // Bars compares sizes: one line per item, label, bar and value. part is a
 // darker stretch of the same bar (the used of the delivered).
-export function Bars({ name, bars }: { name: string; bars: Bar[] }) {
-  const max = Math.max(...bars.map((b) => b.value), 1)
+// max sets one scale across lists; without it, the list's own largest.
+export function Bars({ name, bars, max: scale }: { name: string; bars: Bar[]; max?: number }) {
+  const max = scale ?? Math.max(...bars.map((b) => b.value), 1)
   const width = (v: number) => ({ width: `${(v / max) * 100}%` })
   return (
     <ul className="usage-bars" aria-label={name}>
       {bars.map((b) => (
-        <li key={b.key}>
+        <li key={b.key} className={b.dim ? 'usage-bar-dim' : undefined}>
           <span className="usage-bar-label" title={b.title}>
             {b.label}
           </span>

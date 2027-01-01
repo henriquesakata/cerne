@@ -998,6 +998,34 @@ export type CostOption = { value: string; n: number }
 
 export type CriticCut = { value: string; n: number; majors: number; median: number }
 
+// F-0829: um papel, modelo e esforço que trabalhou num card; model '' = não medido.
+export type CostCombo = { role: string; model: string; effort: string; weighted: number; share: number }
+
+export type RolePart = { with: number; of: number }
+
+// Os cards em que um modelo e esforço fez o papel; model e effort '' = misto.
+export type RoleGroup = {
+  model: string
+  effort: string
+  n: number
+  small: boolean
+  median: number
+  sum: number
+  time: { median: number; n: number } | null
+  rework: RolePart | null
+  critic: RolePart | null
+  judge: RolePart | null
+  cards: { id: string; title: string; weighted: number; agent_seconds: number | null; rework: number | null; pairs: CostCombo[] }[]
+}
+
+export type RoleComparison = {
+  level: string // '' sem card medido
+  entered: number
+  excluded: { no_level: number; other_level: number; no_split: number; no_role: number }
+  comparable: boolean
+  groups: RoleGroup[]
+}
+
 export type CostsReport = {
   since: string
   until: string
@@ -1032,6 +1060,7 @@ export type CostsReport = {
   critic_by_component?: CriticCut[]
   // F-0703: the period's deliveries with no stamped cost; absent on an older server
   unstamped?: { id: string; title: string }[]
+  role_models?: Record<string, RoleComparison> // F-0829; absent on an older server
 }
 
 export type CostDetail = CostFeature & {
@@ -1039,6 +1068,7 @@ export type CostDetail = CostFeature & {
   weighted_unattributed?: number
   model_weights?: ModelWeights[] // F-0776; absent from an older server
   weighted_by_type?: CostCounters // F-0776; absent from an older server
+  combos?: CostCombo[] // F-0829; absent from an older server
   report: {
     source?: string
     counters: CostCounters
