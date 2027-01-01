@@ -5477,7 +5477,7 @@ details.dream-block[open] { padding-bottom: 1rem; }
 .role-charts .usage-bar-label, .role-combo .usage-bar-label { grid-column: 1 / -1; overflow: visible; white-space: normal; overflow-wrap: anywhere; }
 .role-charts .usage-bar-value { white-space: normal; }
 .usage-bar-dim .usage-bar-label { color: var(--muted); }
-.usage-bar-dim .usage-bar-fill { background: var(--border-strong); }
+.usage-bar-dim .usage-bar-fill { background: var(--border-field); }
 .role-few { margin-left: 0.5rem; font-style: italic; }
 .role-groups { list-style: none; margin: 0.75rem 0 0; padding: 0; }
 .role-groups summary { cursor: pointer; overflow-wrap: anywhere; }
