@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -419,6 +420,53 @@ func TestShellWriteDeadlineAtAnyPoint(t *testing.T) {
 		}
 		if asked > allowed+8 {
 			t.Errorf("deadline after %d checks: %d more followed", allowed, asked-allowed)
+		}
+	}
+}
+
+// A file the walk to .cernerc does not reach from its own folder still counts
+// when it is inside the session's project and no other project claims it: a
+// nested repository or submodule, and a link from outside into a folder of the
+// project. A file of another project never does.
+//
+// F-0823 crit. 4
+func TestWriteBehindAGitBoundaryOrALink(t *testing.T) {
+	projDir, _, _ := fileProject(t, []string{"Vendored rule", "edit:vendor/lib/x.go"}, []string{"Keep a short", "edit:src/a.go"},
+		[]string{"Claimed rule", "edit:vendor/claimed/x.go"})
+	mkdir := func(dir string) string {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		return dir
+	}
+	for _, dir := range []string{projDir, mkdir(filepath.Join(projDir, "vendor", "lib")), mkdir(filepath.Join(projDir, "vendor", "claimed"))} {
+		if out, err := exec.Command("git", "-C", dir, "init", "-q").CombinedOutput(); err != nil {
+			t.Fatalf("git init: %v %s", err, out)
+		}
+	}
+	rc := string(mustRead(t, filepath.Join(projDir, ".cernerc")))
+	other := strings.Replace(rc, "project_id", "project_id = \"someone-else\"\n# was", 1)
+	if err := os.WriteFile(filepath.Join(projDir, "vendor", "claimed", ".cernerc"), []byte(other), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	mkdir(filepath.Join(projDir, "src"))
+	link := filepath.Join(t.TempDir(), "shortcut")
+	if err := os.Symlink(filepath.Join(projDir, "src"), link); err != nil {
+		t.Skip("no symlinks here")
+	}
+	for i, c := range []struct{ file, want string }{
+		{filepath.Join(projDir, "vendor", "lib", "x.go"), "cerne notes on vendor/lib/x.go:"},
+		{filepath.Join(link, "a.go"), "cerne notes on src/a.go:"},
+		{filepath.Join(projDir, "vendor", "claimed", "x.go"), ""},
+	} {
+		sess := "g" + strconv.Itoa(i)
+		got := toolCall(t, bashJSON(t, sess, projDir, "echo x > "+c.file))
+		if !strings.HasPrefix(got, c.want) || c.want == "" && got != "" {
+			t.Errorf("%s by the shell: %q", c.file, got)
+		}
+		out, _ := execCerneStdin(t, editJSON(t, "e"+sess, projDir, mustRel(t, projDir, c.file)), "hook", "work-gate")
+		if !strings.Contains(out, c.want) || c.want == "" && strings.Contains(out, "cerne notes") {
+			t.Errorf("%s by the edit tool: %q", c.file, out)
 		}
 	}
 }

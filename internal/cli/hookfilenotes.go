@@ -36,9 +36,9 @@ func statPath(p string) (isDir, exists bool) {
 // checkouts places the files of one call in the checkouts of the session's
 // project, reading each folder's config, and the project's own, once.
 type checkouts struct {
-	projDir string
-	own     func() string // the project id of projDir, "" when unreadable
-	dirs    map[string]checkout
+	proj string        // the session's project, resolved
+	own  func() string // its project id, "" when unreadable
+	dirs map[string]checkout
 }
 
 // checkout is where the files of one folder count: dir resolved, under root.
@@ -48,7 +48,7 @@ type checkout struct {
 }
 
 func newCheckouts(projDir string) *checkouts {
-	return &checkouts{projDir: projDir, dirs: map[string]checkout{}, own: sync.OnceValue(func() string {
+	return &checkouts{proj: realPath(projDir), dirs: map[string]checkout{}, own: sync.OnceValue(func() string {
 		cfg, _, err := project.LoadConfig(projDir)
 		if err != nil {
 			return ""
@@ -57,17 +57,24 @@ func newCheckouts(projDir string) *checkouts {
 	})}
 }
 
-// lookup is the checkout that holds dir, when it is of the session's project
-// (its .cernerc says so).
+// lookup is the checkout that holds dir: the nearest folder up with a .cernerc,
+// when it is of the session's project, or the session's project itself. The
+// walk is its own, not LoadConfig's, which stops at a git root (F-0372): a file
+// in a nested repository or a submodule of the project counts, and no git runs.
 func (c *checkouts) lookup(dir string) checkout {
-	cfg, root, err := project.LoadConfig(dir)
-	if err != nil {
-		return checkout{}
+	dir = realPath(dir)
+	for d := dir; ; d = filepath.Dir(d) {
+		if d == c.proj {
+			return checkout{dir, d, true}
+		}
+		if _, err := os.Stat(filepath.Join(d, ".cernerc")); err == nil {
+			cfg, _, err := project.LoadConfig(d)
+			return checkout{dir, d, err == nil && c.own() != "" && cfg.ProjectID == c.own()}
+		}
+		if d == filepath.Dir(d) {
+			return checkout{}
+		}
 	}
-	if realPath(root) != realPath(c.projDir) && (c.own() == "" || c.own() != cfg.ProjectID) {
-		return checkout{}
-	}
-	return checkout{realPath(dir), realPath(root), true}
 }
 
 // rel is the path of the file abs inside its checkout of the session's project.
