@@ -33,6 +33,17 @@ type CardNote struct {
 	Contexts []string `json:"contexts"`
 	Times    int      `json:"times"`
 	Opened   bool     `json:"opened,omitempty"`
+	// NoteRow is the row of its first delivery and, for row 9, the highest
+	// score it came with (F-0819).
+	NoteRow
+}
+
+// HeldCardNote is a note row 8 of the table held and no delivery brought. It is
+// never in Shown, which counts what arrived (F-0819).
+type HeldCardNote struct {
+	ID     string  `json:"id"`
+	Score  float64 `json:"score,omitempty"`
+	Opened bool    `json:"opened,omitempty"`
 }
 
 // CutNote is a note left out by a binding point's limit and opened anyway.
@@ -63,7 +74,8 @@ type CardUsage struct {
 	Opened    []string     `json:"opened,omitempty"`
 	// Critic is the notes the critic's bundle of the card listed (F-0780):
 	// they went to who checks, so they are in no count of Shown.
-	Critic []string `json:"critic,omitempty"`
+	Critic []string       `json:"critic,omitempty"`
+	Held   []HeldCardNote `json:"held,omitempty"`
 }
 
 // beforeFirstBind is how far back from a card's first binding the logs are
@@ -177,14 +189,34 @@ func buildCardUsage(cacheDir, repoDir, projDir, id string, now time.Time) (*Card
 	}
 	addCutNotes(u, cuts, shown, cardReads, mine)
 	addSearches(u, queries, sessionReads, cardReads, mine, now)
-	for x := range opened {
-		u.Opened = append(u.Opened, x)
+	u.Opened = slices.Sorted(maps.Keys(opened))
+	if u.Held, err = heldRecords(cacheDir, since, shown, opened, mine); err != nil {
+		return nil, err
 	}
-	slices.Sort(u.Opened)
-	if len(u.Shown)+u.Searches.Total+len(u.Opened) == 0 && (u.Cut == nil || *u.Cut == 0) {
+	if len(u.Held)+len(u.Shown)+u.Searches.Total+len(u.Opened) == 0 && (u.Cut == nil || *u.Cut == 0) {
 		return nil, nil
 	}
 	return u, nil
+}
+
+// heldRecords are the notes row 8 held from the card that no delivery brought,
+// each once with its highest score; opened says which the card read (F-0819).
+func heldRecords(cacheDir string, since time.Time, shown map[string]*ShownNote, opened map[string]bool, mine func(string, string, time.Time) bool) ([]HeldCardNote, error) {
+	held, err := decodeLines(filepath.Join(cacheDir, noteHeldFile), since, func(h heldRecord) bool { return h.Line == 8 })
+	if err != nil {
+		return nil, err
+	}
+	best := map[string]float64{}
+	for _, h := range held {
+		if id := domain.CanonicalID(h.Note); noteIDRe.MatchString(id) && shown[id] == nil && mine(h.Card, h.Session, h.TS) {
+			best[id] = max(best[id], h.Score)
+		}
+	}
+	var out []HeldCardNote
+	for _, id := range slices.Sorted(maps.Keys(best)) {
+		out = append(out, HeldCardNote{id, best[id], opened[id]})
+	}
+	return out, nil
 }
 
 // addShownNotes adds the notes of shown, each context in its recorded form.
@@ -220,7 +252,7 @@ func addShownNotes(u *CardUsage, repoDir, projDir string, shown map[string]*Show
 			}))
 		}
 		slices.Sort(contexts)
-		u.Shown = append(u.Shown, CardNote{id, slices.Compact(contexts), n.Shown, n.Read})
+		u.Shown = append(u.Shown, CardNote{id, slices.Compact(contexts), n.Shown, n.Read, n.NoteRow})
 	}
 	slices.SortFunc(u.Shown, func(a, b CardNote) int { return strings.Compare(a.ID, b.ID) })
 	return nil

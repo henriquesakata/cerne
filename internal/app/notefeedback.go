@@ -22,6 +22,7 @@ type ShownNote struct {
 	Shown     int
 	Read      bool     // a delivery of the card was read afterwards
 	Contexts  []string // why it reached the agent, sorted, no repeats
+	NoteRow
 }
 
 // ShownNotes lists the notes this machine's delivery log gave to card id, and
@@ -110,6 +111,7 @@ func shownTo(b *cost.Binder, log []noteDelivery, id string, sessions []string) m
 			n = &ShownNote{ID: note}
 			seen[note] = n
 		}
+		n.deliveredBy(d.NoteRow)
 		n.Shown++
 		n.Read = n.Read || d.Used
 		if c := deliveryContext(d.noteDelivery); !slices.Contains(n.Contexts, c) {
@@ -117,6 +119,17 @@ func shownTo(b *cost.Binder, log []noteDelivery, id string, sessions []string) m
 		}
 	}
 	return seen
+}
+
+// deliveredBy keeps the row of the first delivery that has one, and for row 9
+// the highest score of the ways the note came (F-0819).
+func (n *ShownNote) deliveredBy(r NoteRow) {
+	if n.Line == 0 {
+		n.Line = r.Line
+	}
+	if n.Line == 9 {
+		n.Score = max(n.Score, r.Score)
+	}
 }
 
 // deliveryContext is the recorded context of d, else path:<file> for an edit

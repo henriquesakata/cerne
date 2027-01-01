@@ -426,10 +426,10 @@ func denyAgentMerge(cmd *cobra.Command, in hookInput, format string) bool {
 // heldNotes are the ones of ids a hook or the prompt reminder does not push, by
 // the table (F-0819), the cards of the session being the ones in hand and here
 // the path, command or prompt. It logs the ones rows 6 and 8 held, each under
-// the context context gives it.
-func heldNotes(cacheDir, repoDir, sess, here string, way app.NoteWay, ids []string, covered map[string]bool, context func(id string) string) map[string]bool {
+// the context context gives it. rows are the others' rows, as app.HeldNotes.
+func heldNotes(cacheDir, repoDir, sess, here string, way app.NoteWay, ids []string, covered map[string]bool, context func(id string) string) (map[string]bool, map[string]app.NoteRow) {
 	cards := sessionCards(cacheDir, repoDir, sess)
-	held := app.HeldNotes(repoDir, ids, way, cards, here, true)
+	held, rows := app.HeldNotes(repoDir, ids, way, cards, here, true)
 	out := map[string]bool{}
 	for i, h := range held {
 		out[h.ID], held[i].Context = true, context(h.ID)
@@ -441,7 +441,7 @@ func heldNotes(cacheDir, repoDir, sess, here string, way app.NoteWay, ids []stri
 	// Row 1 decided the covered ones first: they are not held by a later row.
 	held = slices.DeleteFunc(held, func(h app.HeldNote) bool { return covered[h.ID] })
 	app.RecordHeldNotes(cacheDir, time.Now(), card, sess, held)
-	return out
+	return out, rows
 }
 
 // offeredAtCommand are the notes of command the table and the checks leave.
@@ -452,7 +452,7 @@ func offeredAtCommand(cacheDir, repoDir, projDir, sess, command string, notes []
 	}
 	ids := itemsOf(notes, func(n app.CommandNote) string { return n.ID })
 	covered := app.CoveredNotes(cacheDir, repoDir, projDir, ids, true)
-	held := heldNotes(cacheDir, repoDir, sess, command, app.ByCommand, ids, covered,
+	held, _ := heldNotes(cacheDir, repoDir, sess, command, app.ByCommand, ids, covered,
 		func(id string) string { return "bash:" + words[id] })
 	return slices.DeleteFunc(notes, func(n app.CommandNote) bool { return held[n.ID] || covered[n.ID] })
 }

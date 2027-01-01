@@ -46,3 +46,8 @@ func TestLinkedAnswersStayOutOfTheWeeks(t *testing.T) {
 		t.Errorf("weeks = %v %+v, first %s", weeks, got, first)
 	}
 }
+
+// RecordPackDeliveries logs lines of the task package with no row.
+func RecordPackDeliveries(cacheDir string, now time.Time, target, sess string, ids []string, contexts map[string]string) {
+	RecordRowDeliveries(cacheDir, now, DeliveryContext, target, sess, ids, contexts, nil, true)
+}

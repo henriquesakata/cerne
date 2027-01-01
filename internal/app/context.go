@@ -81,6 +81,8 @@ type ContextItem struct {
 	Body       string   `json:"body,omitempty"`
 	// Unreadable: a linked body the package could not read (critic L5).
 	Unreadable bool `json:"unreadable,omitempty"`
+	// NoteRow is the row that brought a note, for who logs it; no output has it.
+	NoteRow `json:"-"`
 }
 
 // LeftOut is a note a file or a component would bring that the table holds by
@@ -245,6 +247,7 @@ func taskContext(repoDir, id string, budget int, content bool, cut PackCut) (Tas
 func (p *TaskPack) setHeld(h *packHeld) {
 	p.LeftOut, p.Held = h.close(p.Items)
 	p.Waiting = len(h.waiting)
+	h.stamp(p.Items)
 }
 
 // TaskIndex is what a binding point prints (criterion 9): the notes of rings
@@ -260,7 +263,8 @@ func TaskIndex(repoDir, id string, covered map[string]bool) ([]ContextItem, erro
 	if err != nil {
 		return nil, err
 	}
-	items, _ := t.neighbourhood(repoDir, notes, nil, nil, false, false, PackCut{Covered: covered, All: true})
+	items, held := t.neighbourhood(repoDir, notes, nil, nil, false, false, PackCut{Covered: covered, All: true})
+	held.stamp(items) // the rules, which CutList never sees (F-0819)
 	return items, nil
 }
 
@@ -481,10 +485,9 @@ func (t task) neighbourhood(repoDir string, notes []store.Note, refs []store.Ref
 	// (e) the glossary terms the task uses (F-0550), right after (a): the budget
 	// cuts from the end of the list, so they leave after (d), (c) and (b).
 	if full {
-		text := t.f.Title + "\n" + t.docs["spec"] + "\n" + t.docs["plan"]
+		text := termText(t.f, t.docs)
 		for _, n := range notes {
-			if n.State == domain.NoteActive && slices.Contains(n.Components, domain.GlossaryComponent) &&
-				slices.ContainsFunc(append([]string{n.Title}, n.Forbid...), func(w string) bool { return lint.WholeWord(w)(text) }) {
+			if usesTerm(n, text) {
 				add(n.ID, "e", "")
 			}
 		}
@@ -509,6 +512,18 @@ func (t task) neighbourhood(repoDir string, notes []store.Note, refs []store.Ref
 		out = []ContextItem{}
 	}
 	return out, held
+}
+
+// termText is what a card's use of a glossary term is read from (F-0550).
+func termText(f store.Feature, docs map[string]string) string {
+	return f.Title + "\n" + docs["spec"] + "\n" + docs["plan"]
+}
+
+// usesTerm reports an active glossary term text uses, by its title or a word it
+// forbids.
+func usesTerm(n store.Note, text string) bool {
+	return n.State == domain.NoteActive && isTerm(n) &&
+		slices.ContainsFunc(append([]string{n.Title}, n.Forbid...), func(w string) bool { return lint.WholeWord(w)(text) })
 }
 
 // ringHit is a note a ring picked, why, and the score that orders it.

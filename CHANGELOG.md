@@ -33,6 +33,16 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
   that waited for their file or command, and the rejected-notes list. A held note
   the agent opened takes an answer in `cerne note feedback`.
   Ask `cerne guide "why did this note reach the agent, or not?"`.
+- **The score can be checked.** `cerne note show` says a note's average, how
+  many ratings formed it and the adjustments no card changes (`--json`:
+  `score`). `cerne stats --knowledge` shows how the notes the score decided did,
+  by score band, and lists the rules two or more cards called noise that never
+  helped, with the `cerne note when` that changes each (`score_bands`,
+  `noisy_rules`). The record `cerne feature complete` writes now carries, for
+  the notes that came by the package, the start list or the prompt reminder,
+  the table row that decided, with a score only for rows 8 and 9 (none for a
+  glossary term, which the score does not decide), and the ones held by score;
+  records from an older cerne enter no band.
 - **An approved card that only waits its turn no longer shows the clock.** When a handoff cites two
   or more open cards, its approved ones show the dot, and the text opens with the queue they are in.
   The clock stays on a card on hold, on one in development and on a handoff of a single open card.

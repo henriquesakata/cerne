@@ -105,6 +105,10 @@ type KnowledgeReport struct {
 	Cards        []KnowledgeCard `json:"cards"`
 	// Unpriced are the models of the listed cards with no weights (F-0776).
 	Unpriced []string `json:"models_without_weights,omitempty"`
+	// ScoreBands is null when no listed record has table rows, and NoisyRules,
+	// of all time, when the answers cannot be read (F-0819).
+	ScoreBands *ScoreBands `json:"score_bands"`
+	NoisyRules []NoisyRule `json:"noisy_rules"`
 }
 
 // KnowledgeStats reports the cards first completed at or after since (zero:
@@ -210,7 +214,7 @@ func KnowledgeStats(repoDir string, since, now time.Time) (KnowledgeReport, erro
 		}
 		rep.Cards = append(rep.Cards, c)
 	}
-	rep.Unpriced = listed.Unpriced()
+	rep.Unpriced, rep.ScoreBands, rep.NoisyRules = listed.Unpriced(), scoreBands(rep.Cards), noisyRules(repoDir)
 	rep.ByVersion = sortedGroups(versions, strings.Compare)
 	rep.BySuggestMax = sortedGroups(limits, func(a, b string) int { return cmp.Or(cmp.Compare(len(a), len(b)), strings.Compare(a, b)) })
 	return rep, nil
