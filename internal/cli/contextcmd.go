@@ -18,7 +18,7 @@ import (
 const noteTableHelp = "One table and one score decide each note of rings (b) to (d): a link, a glossary term and a note of every card " +
 	"arrive; a rule (component convention) with no edit: or bash: condition arrives; the others arrive when the score of " +
 	"their answers is above 3.5 (a card it helped raises it, noise from two cards lowers it, a word in common with the " +
-	"card raises it). What is held and would come by a file or a component is named in a Left out line " +
+	"card raises it). What the score holds, a file or a component would bring and no later edit or command will is named in a Left out line " +
 	"('cerne guide \"why did this note reach the agent, or not?\"'). "
 
 // aboutNoteHelp is what the help says of an about: condition (F-0816).
