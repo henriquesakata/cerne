@@ -169,6 +169,21 @@ func RunningOn(repoDir string, f store.Feature) []RunningCheck {
 	return RunningChecks(events, []store.Feature{f}, time.Now())[f.ID]
 }
 
+// LastBugCheckStart is when a check of bug id was last announced, however
+// long ago; zero when never or when the log cannot be read.
+func LastBugCheckStart(repoDir, id string) (last time.Time) {
+	events, err := store.ReadEventsOfType(repoDir, eventBugCheckStarted)
+	if err != nil {
+		return last
+	}
+	for _, ev := range events {
+		if ev.EntityID == id && ev.At.After(last) {
+			last = ev.At
+		}
+	}
+	return last
+}
+
 // freshRun is the one of kind on f announced less than 1 h ago, or nil.
 func freshRun(repoDir string, f store.Feature, kind string) *RunningCheck {
 	for _, r := range RunningOn(repoDir, f) {

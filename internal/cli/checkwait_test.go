@@ -2,6 +2,7 @@ package cli
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -244,13 +245,46 @@ func TestStopIsSilentWhileTheCheckRuns(t *testing.T) {
 	}
 }
 
+// The key of the debt comes from the log: no Stop has to see the check
+// running. The usual order is a reminder, --start, and the continuation of
+// that reminder (stop_hook_active), which returns before reading anything.
 func TestStopSpeaksAgainAfterAnUnansweredCheck(t *testing.T) {
-	projDir, cacheDir, id := openedBug(t, "sess-lost")
+	for name, between := range map[string]bool{"no stop in between": false, "only our continuation": true} {
+		t.Run(name, func(t *testing.T) {
+			const sess = "sess-lost"
+			projDir, cacheDir, id := openedBug(t, sess)
+			repoDir := filepath.Join(cacheDir, "repo")
+			wantAll(t, "first", stopCheck(t, projDir, sess), id, startBug)
+			announcedAgo(t, projDir, repoDir, id, "feature.bug_check_started", 30*time.Minute)
+			if between {
+				active := fmt.Sprintf(`{"session_id":%q,"cwd":%q,"stop_hook_active":true}`, sess, projDir)
+				if out, err := execCerneStdin(t, active, "hook", "stop-check"); err != nil || strings.TrimSpace(out) != "" {
+					t.Fatalf("continuation: want silence, got %q, %v", out, err)
+				}
+			}
+			// The hour passes; past 4 h the key must still name that start.
+			ageStarts(t, projDir, repoDir, id, 5*time.Hour)
+			wantAll(t, "lost", stopCheck(t, projDir, sess), id, startBug)
+			if out := stopCheck(t, projDir, sess); strings.TrimSpace(out) != "" {
+				t.Fatalf("same start: want one reminder, got:\n%s", out)
+			}
+		})
+	}
+}
+
+// Starting the check of one bug does not repeat the reminder of the others.
+func TestStopKeepsQuietAboutTheOthersWhenOneStarts(t *testing.T) {
+	const sess = "sess-two"
+	projDir, cacheDir, first := openedBug(t, sess)
 	repoDir := filepath.Join(cacheDir, "repo")
-	stopCheck(t, projDir, "sess-lost") // reminded once
-	announcedAgo(t, projDir, repoDir, id, "feature.bug_check_started", 30*time.Minute)
-	stopCheck(t, projDir, "sess-lost")
-	// The hour passes: the same start, now 2 h old, is the only one.
-	ageStarts(t, projDir, repoDir, id, 2*time.Hour)
-	wantAll(t, "lost", stopCheck(t, projDir, "sess-lost"), id, startBug)
+	if out, err := execCerne(t, "bug", "new", "Search misses accents", "--context", "c", "--steps", "1. search", "--expected", "finds × misses",
+		"--level", "standard", "--origin", "agent", "--facet", "code", "--component", "store", "--dir", projDir); err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	markOpened(t, cacheDir, sess, "", "B-0002")
+	wantAll(t, "first", stopCheck(t, projDir, sess), first, "B-0002")
+	announcedAgo(t, projDir, repoDir, first, "feature.bug_check_started", 0)
+	if out := stopCheck(t, projDir, sess); strings.TrimSpace(out) != "" {
+		t.Fatalf("one started: want silence about the other, got:\n%s", out)
+	}
 }

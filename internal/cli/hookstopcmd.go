@@ -434,14 +434,20 @@ func owedChecks(repoDir, projDir string, ids []string) (lines, keys, running []s
 			continue // not the agent's: an open question is a person's first
 		}
 		if st.Running != nil {
-			running = append(running, fmt.Sprintf("%s=%d", id, route))
+			running = append(running, id)
 			continue
 		}
 		line := id + " — next: " + st.Step
 		if st.Command != "" {
 			line += " (run: " + st.Command + ")"
 		}
-		lines, keys = append(lines, line), append(keys, fmt.Sprintf("%s=%d", id, route))
+		key := fmt.Sprintf("%s=%d", id, route)
+		// A check that was announced and lost is a new debt, told once more
+		// (F-0821): read from the log, so no Stop has to see it running.
+		if at := app.LastBugCheckStart(repoDir, id); !at.IsZero() {
+			key += fmt.Sprintf("@%d", at.Unix())
+		}
+		lines, keys = append(lines, line), append(keys, key)
 	}
 	return lines, keys, running
 }
@@ -492,7 +498,7 @@ func stopBornIncomplete(cacheDir, repoDir, projDir string, in hookInput) (string
 	farParts, farKeys, farRunning := owedElsewhere(cacheDir, in.SessionID)
 	parts, keys = append(parts, farParts...), append(keys, farKeys...)
 	marker := filepath.Join(cacheDir, stopBornSubdir, in.SessionID)
-	prev := forgetRunning(marker, append(running, farRunning...))
+	prev := toldBut(marker, append(running, farRunning...))
 	// Rationed (F-0634): the same debt reminds once.
 	key := strings.Join(keys, " ")
 	if len(parts) == 0 || prev == key {
@@ -501,19 +507,13 @@ func stopBornIncomplete(cacheDir, repoDir, projDir string, in hookInput) (string
 	return strings.Join(parts, "\n\n"), writeMarker(marker, key)
 }
 
-// forgetRunning drops from the reminder's marker the checks that are running,
-// so one that ends with no answer is reminded again (F-0821), and returns what
-// the marker then says.
-func forgetRunning(marker string, running []string) string {
-	data, err := os.ReadFile(marker)
-	if err != nil {
-		return ""
-	}
-	told := strings.Fields(string(data))
-	kept := slices.DeleteFunc(slices.Clone(told), func(k string) bool { return slices.Contains(running, k) })
-	out := strings.Join(kept, " ")
-	if len(kept) != len(told) {
-		writeMarker(marker, out)()
-	}
-	return out
+// toldBut is what the reminder's marker says without the bugs whose check is
+// running (F-0821): one that starts does not repeat the debt of the others.
+func toldBut(marker string, running []string) string {
+	data, _ := os.ReadFile(marker) // none yet: nothing told
+	told := slices.DeleteFunc(strings.Fields(string(data)), func(k string) bool {
+		id, _, _ := strings.Cut(k, "=")
+		return slices.Contains(running, id)
+	})
+	return strings.Join(told, " ")
 }
