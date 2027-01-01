@@ -19,3 +19,16 @@ func TestLockCountGrowsWithEachLockTaken(t *testing.T) {
 		t.Fatalf("locks counted: %d", got)
 	}
 }
+
+// F-0826 crit. 3: moving a clone to another commit is counted too: under one
+// lock a reset replaces what was read after it was taken.
+func TestLockCountGrowsWithEachReset(t *testing.T) {
+	dir := dirtyRepo(t)
+	before := LockCount()
+	if err := ResetHard(dir, headOf(t, dir)); err != nil {
+		t.Fatal(err)
+	}
+	if got := LockCount() - before; got != 1 {
+		t.Fatalf("resets counted: %d", got)
+	}
+}

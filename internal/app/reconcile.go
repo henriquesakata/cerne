@@ -789,6 +789,7 @@ func isAppendOnly(path string) bool {
 
 // writeChanges materializes apply into the backend clone (writing or deleting).
 func writeChanges(repoDir string, apply []FileChange) error {
+	defer store.Forget()
 	for _, ch := range apply {
 		dst := filepath.Join(repoDir, filepath.FromSlash(ch.Path))
 		if ch.Deleted {

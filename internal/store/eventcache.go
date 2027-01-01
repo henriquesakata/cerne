@@ -38,8 +38,9 @@ type decodedFile struct {
 
 // KeepEvents keeps the decoded events until the returned func runs, while the
 // event files keep their names, sizes and times and locks, the count of backend
-// lock acquisitions, does not move: under a lock another process may have
-// written before it was taken. Not for a process that lives beside other
+// locks taken and clones moved to another commit, does not move: under a lock
+// another process may have written before it was taken. Remember goes by the
+// same count. Not for a process that lives beside other
 // writers.
 func KeepEvents(locks func() uint64) (release func()) {
 	set := func(f func() uint64) {
@@ -49,6 +50,17 @@ func KeepEvents(locks func() uint64) (release func()) {
 	}
 	set(locks)
 	return func() { set(nil) }
+}
+
+// lockCount asks the count KeepEvents was given; ok is false without one.
+func lockCount() (n uint64, ok bool) {
+	keptEvents.Lock()
+	locks := keptEvents.locks
+	keptEvents.Unlock()
+	if locks == nil {
+		return 0, false
+	}
+	return locks(), true
 }
 
 // eventStamp is the state of the event log: the lock count and each file's

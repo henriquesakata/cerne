@@ -155,7 +155,7 @@ func AppendEvent(backendDir string, ev domain.Event) error {
 // AppendStampedEvent is AppendEvent for an event whose provenance is already in
 // its payload: one written later, by another process (F-0806).
 func AppendStampedEvent(backendDir string, ev domain.Event) error {
-	defer Forget()
+	defer forget(eventsSubdir)
 	line, err := ev.MarshalNDJSON()
 	if err != nil {
 		return err
@@ -260,19 +260,17 @@ func ReadEventsOfKinds(backendDir string, kinds ...string) ([]domain.Event, erro
 
 // readEvents decodes the lines of the log that contain one of texts.
 func readEvents(backendDir string, texts ...string) ([]domain.Event, error) {
-	keptEvents.Lock()
-	locks := keptEvents.locks
-	keptEvents.Unlock()
-	if locks != nil { // what Remember keeps would not see a lock taken since
-		return readKept(backendDir, texts, locks())
+	if locks, ok := lockCount(); ok {
+		return readKept(backendDir, texts, locks)
 	}
-	return remembered("events "+backendDir+" "+strings.Join(texts, " "), func() ([]domain.Event, error) {
-		files, err := remembered("event files "+backendDir, func() ([]eventFile, error) { return readEventFiles(backendDir) })
+	events, err := remembered(eventsSubdir, strings.Join(append([]string{backendDir}, texts...), " "), func() ([]domain.Event, error) {
+		files, err := remembered(eventsSubdir, "files "+backendDir, func() ([]eventFile, error) { return readEventFiles(backendDir) })
 		if err != nil {
 			return nil, err
 		}
 		return decodeEvents(files, texts)
 	})
+	return slices.Clone(events), err
 }
 
 // decodeEvents is the events of the lines of files that contain one of texts.
