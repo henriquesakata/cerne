@@ -67,3 +67,26 @@ func TestCodeReviewerProfileSetsEffort(t *testing.T) {
 		t.Errorf("the header lacks effort: medium:\n%s", header)
 	}
 }
+
+// F-0830 crit. 1: a plain question about opening the critic gets the section, or
+// the entry that sends there for the agent, model and effort.
+func TestGuideAnswersHowToOpenTheSpecCritic(t *testing.T) {
+	corpus := Corpus(&cobra.Command{Use: "cerne"})
+	for _, q := range []string{
+		"how do I open the spec critic?",
+		"como abrir o crítico de spec?",
+		"com que modelo e esforço rodar o crítico?",
+		"qual agente roda a revisão da spec?",
+	} {
+		got := Search(corpus, q, 1)
+		switch {
+		case len(got) == 0:
+			t.Errorf("%q: no answer", q)
+		case got[0].Title == "Spec review":
+		case !strings.HasPrefix(got[0].Title, "How do I record the spec critic round?"):
+			t.Errorf("%q: first answer is %q", q, got[0].Title)
+		case !strings.Contains(got[0].Text, `which agent, model and effort: `+"`"+`cerne guide "spec review"`+"`"):
+			t.Errorf("%q: the entry does not lead to the section:\n%s", q, got[0].Text)
+		}
+	}
+}
