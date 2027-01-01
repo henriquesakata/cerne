@@ -104,3 +104,93 @@ func TestHoldMarkAndHandoffInPayloads(t *testing.T) {
 		t.Fatalf("released: %+v, %+v", marks, page)
 	}
 }
+
+// F-0827 crit. 1, 3, 4, 5: queue says that an approved card only waits its turn
+// in the handoff it shows, the same on the board and on the card page.
+func TestQueueHandoffInPayloads(t *testing.T) {
+	now := time.Now().UTC()
+	card := func(id string, s domain.FeatureState) store.Feature {
+		return store.Feature{ID: id, Title: id, State: s, CreatedAt: now, UpdatedAt: now}
+	}
+	pending := func(id string, age time.Duration, refs ...string) store.Handoff {
+		return store.Handoff{ID: id, State: domain.HandoffPending, FromWork: "W-0001", Refs: refs, Next: "step", CreatedAt: now.Add(-age)}
+	}
+	for _, c := range []struct {
+		name  string
+		work  domain.WorkState
+		cards []store.Feature
+		hos   []store.Handoff
+		want  map[string]bool // card with a handoff → queue
+	}{
+		{
+			"one card in each column, the origin work open", domain.WorkActive,
+			[]store.Feature{card("F-0002", domain.StateCandidate), card("F-0003", domain.StateApproved), card("B-0004", domain.StateInDevelopment)},
+			[]store.Handoff{pending("HO-0001", time.Hour, "F-0002", "F-0003", "B-0004")},
+			map[string]bool{"F-0002": false, "F-0003": true, "B-0004": false},
+		},
+		{
+			"the origin work closed", domain.WorkDone,
+			[]store.Feature{card("F-0002", domain.StateApproved), card("F-0003", domain.StateApproved)},
+			[]store.Handoff{pending("HO-0001", time.Hour, "F-0002", "F-0003")},
+			map[string]bool{"F-0002": true, "F-0003": true},
+		},
+		{
+			"one open card left, cited twice, with a done card and an idea", domain.WorkDone,
+			[]store.Feature{card("F-0002", domain.StateApproved), card("F-0003", domain.StateDone)},
+			[]store.Handoff{pending("HO-0001", time.Hour, "F-0002", "F-0002", "F-0003", "I-0001")},
+			map[string]bool{"F-0002": false},
+		},
+		{
+			"the newest handoff is the queue", domain.WorkDone,
+			[]store.Feature{card("F-0002", domain.StateApproved), card("F-0003", domain.StateApproved)},
+			[]store.Handoff{pending("HO-0001", 2*time.Hour, "F-0002"), pending("HO-0002", time.Hour, "F-0002", "F-0003")},
+			map[string]bool{"F-0002": true, "F-0003": true},
+		},
+		{
+			"the newest handoff is the card's own", domain.WorkDone,
+			[]store.Feature{card("F-0002", domain.StateApproved), card("F-0003", domain.StateApproved)},
+			[]store.Handoff{pending("HO-0001", 2*time.Hour, "F-0002", "F-0003"), pending("HO-0002", time.Hour, "F-0002")},
+			map[string]bool{"F-0002": false, "F-0003": true},
+		},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			repoDir, projDir, _ := newGitBackend(t)
+			writes := []error{store.SaveWork(repoDir, store.Work{ID: "W-0001", State: c.work, Refs: c.hos[0].Refs})}
+			for _, f := range c.cards {
+				writes = append(writes, store.SaveFeature(repoDir, f))
+			}
+			for _, h := range c.hos {
+				writes = append(writes, store.SaveHandoff(repoDir, h))
+			}
+			for _, err := range writes {
+				if err != nil {
+					t.Fatal(err)
+				}
+			}
+			if _, err := gitback.CommitAndPush(repoDir, "seed"); err != nil {
+				t.Fatal(err)
+			}
+			h := New(repoDir, projDir, "")
+			type handoff struct {
+				ID    string
+				Queue bool
+			}
+			var state struct {
+				Handoffs map[string]handoff `json:"pending_handoffs"`
+			}
+			doJSON(t, h, http.MethodGet, "/api/state", "", &state)
+			if len(state.Handoffs) != len(c.want) {
+				t.Errorf("handoffs = %+v, want %v", state.Handoffs, c.want)
+			}
+			for id, want := range c.want {
+				var page struct {
+					Handoff handoff `json:"pending_handoff"`
+				}
+				doJSON(t, h, http.MethodGet, "/api/features/"+id, "", &page)
+				if got := state.Handoffs[id]; got.ID == "" || got.Queue != want || page.Handoff != got {
+					t.Errorf("%s: board %+v, page %+v, want queue %v", id, got, page.Handoff, want)
+				}
+			}
+		})
+	}
+}

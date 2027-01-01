@@ -137,8 +137,9 @@ export type HoldState = 'marked' | 'unsaid'
 // HoldMark (F-0811) is what a marked card's mark says; until is YYYY-MM-DD.
 export type HoldMark = { reason?: string; until?: string; by: string; for: 'person' | 'agent'; at: string }
 
-// CardHandoff (F-0811) is the pending handoff a card waits for.
-export type CardHandoff = { id: string; at: string; next?: string }
+// CardHandoff (F-0811) is the pending handoff a card waits for; queue (F-0827)
+// says the card is approved and only waits its turn in it.
+export type CardHandoff = { id: string; at: string; next?: string; queue?: boolean }
 
 // RunningCheck (F-0821) is a bug check or a spec read announced and not
 // answered, oldest first on a card; the screen counts its age.

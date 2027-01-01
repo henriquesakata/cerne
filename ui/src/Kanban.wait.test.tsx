@@ -198,6 +198,53 @@ describe('Kanban: one corner symbol', () => {
   })
 })
 
+// F-0827
+describe('Kanban: an approved card in the queue of a handoff', () => {
+  const queue: CardHandoff = { ...handoff, queue: true }
+
+  // F-0827 crit. 1, 2: with no work of the card, as when the origin is closed.
+  it.each([
+    ['pt-BR', 'na fila da passagem HO-0061, feita há 5 horas, ninguém pegou ainda', 'Próximo passo da fila: medir de novo'],
+    ['en', 'in the queue of handoff HO-0061, made 5 hours ago, nobody has taken it yet', "The queue's next step: medir de novo"],
+  ] as const)('shows the dot and speaks of the queue (%s)', async (lang, first, then) => {
+    show(state([feature('F-0001')], { pending_handoffs: { 'F-0001': queue } }), lang)
+    const dot = await waitFor(() => {
+      const el = cardOf('F-0001').querySelector<HTMLElement>('.planned-dot')
+      expect(el).toBeInTheDocument()
+      return el as HTMLElement
+    })
+    expect(cardOf('F-0001').querySelector('.wait-clock, svg.clock')).toBeNull()
+    expect(dot.getAttribute('title')).toBe(`${first}\n${then}`)
+    expect(cardOf('F-0001')).toHaveAccessibleName(expect.stringContaining(`${first} ${then}`))
+    expect(fireEvent.click(dot)).toBe(false)
+    expect(tipOf('F-0001')).toHaveClass('planned-tip-open')
+    expect(tipOf('F-0001')).toHaveTextContent(`${first} ${then}`)
+    // The id does not break in a narrow card.
+    expect(tipOf('F-0001').querySelector('code')).toHaveTextContent('HO-0061')
+  })
+
+  // F-0827 crit. 1: the handed work, still open, is not said twice.
+  it('shows the dot with the origin work open', async () => {
+    show(
+      state([feature('F-0001')], {
+        active_work: { 'F-0001': [{ ...work, handoff: { id: 'HO-0061', at: handoff.at } }] },
+        pending_handoffs: { 'F-0001': queue },
+      }),
+    )
+    await waitFor(() => expect(cardOf('F-0001').querySelector('.planned-dot')).toBeInTheDocument())
+    expect(tipOf('F-0001')).not.toHaveTextContent('Aguardando agente')
+  })
+
+  // F-0827 crit. 4: the card waits for something of its own.
+  it('keeps the clock on a marked card of the queue', async () => {
+    show(state([feature('F-0001')], { hold_marks: { 'F-0001': mark() }, pending_handoffs: { 'F-0001': queue } }))
+    await clockOf('F-0001')
+    expect(cardOf('F-0001').querySelector('.planned-dot')).toBeNull()
+    expect(tipOf('F-0001')).toHaveTextContent('Em espera: esperar o fim do piloto')
+    expect(tipOf('F-0001')).toHaveTextContent('Próximo passo: medir de novo passagem HO-0061 há 5 horas, ninguém pegou ainda')
+  })
+})
+
 // F-0811 crit. 10
 describe('Kanban: a date that passed', () => {
   afterEach(() => {
