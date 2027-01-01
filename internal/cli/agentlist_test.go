@@ -3,7 +3,7 @@ package cli
 // The two places that repeat the list of agents in text (agentProviders of
 // internal/hooks), so that adding or removing one fails before the push
 // (F-0818 crit. 5).
-// cerne:enforces N-0182
+// cerne:enforces N-0319
 
 import (
 	"os"
@@ -45,7 +45,7 @@ func TestEveryAgentIsInTheFirstWeekInitSample(t *testing.T) {
 	closing := out[i:]
 	closing = closing[strings.Index(closing, "\n")+1:]
 	if closing != sample {
-		t.Errorf("the init sample of docs/first-week.md differs from what init prints: copy the init text below into it; why: cerne show N-0182\nguide:\n%s\ninit:\n%s", sample, closing)
+		t.Errorf("the init sample of docs/first-week.md differs from what init prints: copy the init text below into it; why: cerne show N-0319\nguide:\n%s\ninit:\n%s", sample, closing)
 	}
 }
 
@@ -85,7 +85,7 @@ func TestEveryAgentHasItsSkillInstallLine(t *testing.T) {
 	// agents, F-0630) + 6 per-agent lines (claude, copilot, droid not
 	// detected; F-0569 crit. 4)
 	if len(lines) != 11 {
-		t.Fatalf("want 11 lines, got %d: a new or removed agent changes this count; adjust it and the comment above, and run go test ./internal/cli -run TestEveryAgent; why: cerne show N-0182\n%s", len(lines), out)
+		t.Fatalf("want 11 lines, got %d: a new or removed agent changes this count; adjust it and the comment above, and run go test ./internal/cli -run TestEveryAgent; why: cerne show N-0319\n%s", len(lines), out)
 	}
 	for _, l := range lines[:5] {
 		if !strings.Contains(l, ": up to date in ") {

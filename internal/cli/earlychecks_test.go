@@ -27,8 +27,8 @@ func TestEveryEarlyCheckIsAloneInItsFile(t *testing.T) {
 	}{
 		"scripts/check-ui-dist.sh":            {"N-0291", false},
 		"scripts/check-secrets.sh":            {"N-0298", false},
-		"internal/mcp/manifest_test.go":       {"N-0135", false},
-		"internal/cli/agentlist_test.go":      {"N-0182", false},
+		"internal/mcp/manifest_test.go":       {"N-0318", false},
+		"internal/cli/agentlist_test.go":      {"N-0319", false},
 		"internal/cli/quotedcommands_test.go": {"N-0269", false},
 		".github/workflows/ui-dist-drift.yml": {"N-0291", true},
 		".github/workflows/gitleaks.yml":      {"N-0298", true},

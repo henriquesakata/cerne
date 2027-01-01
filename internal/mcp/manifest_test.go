@@ -14,7 +14,7 @@ import (
 
 // F-0455 criterion 6, F-0818 crit. 4: the MCPB manifest lists exactly the tools
 // the server registers, so a tool added or removed on one side fails here.
-// cerne:enforces N-0135
+// cerne:enforces N-0318
 func TestMCPB_ToolsMatchServer(t *testing.T) {
 	ctx := context.Background()
 	st, ct := sdk.NewInMemoryTransports()
@@ -53,6 +53,6 @@ func TestMCPB_ToolsMatchServer(t *testing.T) {
 	slices.Sort(served)
 	slices.Sort(listed)
 	if !slices.Equal(served, listed) {
-		t.Errorf("manifest tools %v, server tools %v: make \"tools\" of packaging/mcpb/manifest.json list what the server serves; why: cerne show N-0135", listed, served)
+		t.Errorf("manifest tools %v, server tools %v: make \"tools\" of packaging/mcpb/manifest.json list what the server serves; why: cerne show N-0318", listed, served)
 	}
 }
