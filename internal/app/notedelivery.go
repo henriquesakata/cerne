@@ -226,7 +226,8 @@ func RecordNoteUse(cacheDir, note, sess string, ts time.Time) {
 // NoteUseSince is when the use measure starts on this machine: the instant of
 // the first use line, or the zero time when the log has none (F-0692).
 func NoteUseSince(cacheDir string) time.Time {
-	for _, d := range readNoteLog(cacheDir) {
+	uses, _ := loadNoteLog(cacheDir, DeliveryUse)
+	for _, d := range uses {
 		if d.Channel == DeliveryUse {
 			return d.TS
 		}
@@ -245,14 +246,26 @@ func readNoteLog(cacheDir string) []noteDelivery {
 // cannot read (F-0717), or that wants the lines of some channels only: the
 // others are not even decoded (F-0800).
 func loadNoteLog(cacheDir string, channels ...string) ([]noteDelivery, error) {
+	var of [][]byte
+	for _, c := range channels {
+		of = append(of, []byte(`"channel":"`+c+`"`)) // as recordDeliveries writes it
+	}
+	return noteLogLines(cacheDir, func(l []byte) bool {
+		return len(of) == 0 || slices.ContainsFunc(of, func(c []byte) bool { return bytes.Contains(l, c) })
+	})
+}
+
+// sessionNoteLog is readNoteLog without the lines of any session but these.
+func sessionNoteLog(cacheDir string, sessions []string) []noteDelivery {
+	others := ofOthers(sessions)
+	all, _ := noteLogLines(cacheDir, func(l []byte) bool { return !others(l) })
+	return all
+}
+
+func noteLogLines(cacheDir string, wanted func(line []byte) bool) ([]noteDelivery, error) {
 	raw, err := os.ReadFile(filepath.Join(cacheDir, deliveryFile))
 	if err != nil {
 		return nil, err
-	}
-	wanted := func(l []byte) bool {
-		return len(channels) == 0 || slices.ContainsFunc(channels, func(c string) bool {
-			return bytes.Contains(l, []byte(`"channel":"`+c+`"`)) // as recordDeliveries writes it
-		})
 	}
 	var all []noteDelivery
 	for l := range bytes.SplitSeq(raw, []byte("\n")) {

@@ -22,7 +22,7 @@ func TestReadEntitiesInParallel(t *testing.T) {
 		}
 	}
 	notes := filepath.Join(dir, "entities", "notes")
-	list, err := readEntities[Note](notes, false)
+	list, err := loadEntities[Note](dir, notesSubdir, false)
 	if err != nil || len(list) != n {
 		t.Fatalf("%d notes, %v", len(list), err)
 	}
@@ -38,11 +38,11 @@ func TestReadEntitiesInParallel(t *testing.T) {
 	}
 	_, want := readEntity[Note](filepath.Join(notes, "N-0100.json"), "N-0100")
 	for range 20 {
-		if list, err := readEntities[Note](notes, false); list != nil || err == nil || err.Error() != want.Error() {
+		if list, err := loadEntities[Note](dir, notesSubdir, false); list != nil || err == nil || err.Error() != want.Error() {
 			t.Fatalf("got %d notes and %v, want the error of N-0100: %v", len(list), err, want)
 		}
 	}
-	list, err = readEntities[Note](notes, true)
+	list, err = loadEntities[Note](dir, notesSubdir, true)
 	if err != nil || len(list) != n-2 || list[98].ID != "N-0099" || list[99].ID != "N-0101" {
 		t.Fatalf("skipping the unreadable: %d notes, %v", len(list), err)
 	}

@@ -9,6 +9,21 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
 
 ## [Unreleased]
 
+### Changed
+
+- **The file reminder sees what an agent writes through the shell.** A command
+  that writes a file (`>`, `tee`, `sed -i`, `perl -i`, `gofmt -w`, `cp`, `mv`,
+  `git mv`, a python or node script in the command) brings the notes that
+  declare it with `edit:`, up to 3 per command besides
+  the command's own notes, and the file's caveats. A
+  subagent gets its own: the file reminder keeps one shown list per agent, the
+  delivery log records the agent, and `cerne note feedback` asks the
+  subagent's own card. A file in another checkout of the project counts by its
+  path there, by the edit tool too. `hooks.notes_on_edit` turns it off.
+  ([#731](https://github.com/henriquesakata/cerne/pull/731))
+
+## [0.26.1] - 2027-01-01
+
 ### Added
 
 - **The card says an agent is checking the bug or reading the spec.** `cerne bug verify <id> --start`
@@ -16,24 +31,31 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
   answer is recorded. After 1 h with no answer it turns into a question mark, and it leaves after
   4 h. While it runs, `cerne next` says to wait instead of starting another agent. The start is in
   History and does not ring the bell.
+  ([#717](https://github.com/henriquesakata/cerne/pull/717))
 - `cerne note list --covered` says why a rule with a check still reaches the
   agent: after the covered notes, one line per active note whose
   `cerne:enforces` mark does not count, with the file and the reason (fails only
   in CI, not checked by another agent, a common mistake went through, or the
   file or the note changed since the check). `--json` and a project without
   such a mark print what they did.
+  ([#720](https://github.com/henriquesakata/cerne/pull/720))
 
 ### Changed
 
-- **The file reminder sees what an agent writes through the shell.** A command
-  that writes a file (`>`, `tee`, `sed -i`, `perl -i`, `gofmt -w`, `cp`, `mv`,
-  `git mv`, a python or node script in the command) brings the notes that
-  declare it with `edit:`, up to 3 per command besides the command's own notes,
-  and the file's caveats. A
-  subagent gets its own: the file reminder keeps one shown list per agent, the
-  delivery log records the agent, and `cerne note feedback` asks the
-  subagent's own card. A file in another checkout of the project counts by its
-  path there, by the edit tool too. `hooks.notes_on_edit` turns it off.
+- **Closing a card, checking an edit and sending a document cost less on a large project.** The
+  time cerne itself takes, without the wait for `git`, measured on a large project:
+  `cerne feature complete` went from 8.8 s to 2.8 s, `cerne gauntlet critic` from 5.2 s to 1.6 s,
+  `cerne lint --staged` from 4.8 s to 1.8 s, `cerne push` from 2.5 s to 0.5 s, and a `cerne pull`
+  with nothing new from 1.2 s to 0.8 s. A later change cut what was left of `cerne feature complete`
+  in half (3.9 s to 1.9 s, on a busier machine) and took `cerne cost <id>` from 1.1 s to 0.7 s.
+  `cerne pull` writes only the documents that changed in `.docs/`, and one that cannot read the
+  backend leaves the folder as it was.
+  ([#719](https://github.com/henriquesakata/cerne/pull/719),
+  [#721](https://github.com/henriquesakata/cerne/pull/721),
+  [#722](https://github.com/henriquesakata/cerne/pull/722),
+  [#723](https://github.com/henriquesakata/cerne/pull/723),
+  [#724](https://github.com/henriquesakata/cerne/pull/724),
+  [#732](https://github.com/henriquesakata/cerne/pull/732))
 - **One table and one score decide whether a note reaches the agent**, at the
   package, the binding lists, the edit and command warnings, the prompt reminder
   and the session block. The score is the average of what the delivered cards
@@ -42,6 +64,7 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
   that waited for their file or command, and the rejected-notes list. A held note
   the agent opened takes an answer in `cerne note feedback`.
   Ask `cerne guide "why did this note reach the agent, or not?"`.
+  ([#726](https://github.com/henriquesakata/cerne/pull/726))
 - **The score can be checked.** `cerne note show` says a note's average, how
   many ratings formed it and the adjustments no card changes (`--json`:
   `score`). `cerne stats --knowledge` shows how the notes the score decided did,
@@ -52,36 +75,11 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
   the table row that decided, with a score only for rows 8 and 9 (none for a
   glossary term, which the score does not decide), and the ones held by score;
   records from an older cerne enter no band.
+  ([#728](https://github.com/henriquesakata/cerne/pull/728))
 - **An approved card that only waits its turn no longer shows the clock.** When a handoff cites two
   or more open cards, its approved ones show the dot, and the text opens with the queue they are in.
   The clock stays on a card on hold, on one in development and on a handoff of a single open card.
   ([#729](https://github.com/henriquesakata/cerne/pull/729))
-- For contributors: `scripts/preflight.sh` now fails before the push on a
-  `ui/dist` or a secret in the commits of the branch, on an MCP tool missing
-  from the bundle manifest, on a stale list of agents and on a quoted `cerne`
-  command or flag that does not exist. It needs
-  [gitleaks](https://github.com/gitleaks/gitleaks#installing) and `origin/main`.
-
-### Fixed
-
-- Two messages named commands that do not exist: `cerne errata` (it is
-  `cerne runbook errata`) and `cerne backend bases` (`cerne backend list`).
-
-### Changed
-
-- **Closing a card, checking an edit and sending a document cost less on a large project.** The
-  time cerne itself takes, without the wait for `git`, measured on a large project:
-  `cerne feature complete` went from 8.8 s to 2.8 s, `cerne gauntlet critic` from 5.2 s to 1.6 s,
-  `cerne lint --staged` from 4.8 s to 1.8 s, `cerne push` from 2.5 s to 0.5 s, and a `cerne pull`
-  with nothing new from 1.2 s to 0.8 s.
-  ([#719](https://github.com/henriquesakata/cerne/pull/719),
-  [#721](https://github.com/henriquesakata/cerne/pull/721),
-  [#722](https://github.com/henriquesakata/cerne/pull/722),
-  [#723](https://github.com/henriquesakata/cerne/pull/723),
-  [#724](https://github.com/henriquesakata/cerne/pull/724))
-  - The first command that uses the search index after the update rebuilds it once.
-  - `cerne pull` writes only the documents that changed in `.docs/`, and one that cannot read the
-    backend leaves the folder as it was.
 
 ### Fixed
 
@@ -94,19 +92,44 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
 - The link the install scripts print at the end opens the README's first run
   section again, and the first-week guide shows both things the approve check asks
   of a card made by hand, the tag and the level, with the steps for each.
+  ([#725](https://github.com/henriquesakata/cerne/pull/725))
 - The last line of `cerne push` and `cerne sync` is in English in every project:
   `cerne: result=OK` or `cerne: result=FAILED <cause>`.
+  ([#727](https://github.com/henriquesakata/cerne/pull/727))
 - A document shown in `cerne ui` no longer has its HTML comments in the middle of
   the text, such as the guide lines of a spec not filled in yet. The file and the
   editor keep them.
+  ([#727](https://github.com/henriquesakata/cerne/pull/727))
+- Two messages named commands that do not exist: `cerne errata` (it is
+  `cerne runbook errata`) and `cerne backend bases` (`cerne backend list`).
+  ([#720](https://github.com/henriquesakata/cerne/pull/720))
 
 ### Upgrading
 
+Everything not listed here needs no action.
+
+- **Update the binary.** Run `cerne update` in a project, or
+  `brew upgrade henriquesakata/tap/cerne`, or run the install script again, or
+  `go install github.com/henriquesakata/cerne/cmd/cerne@v0.26.1` (details in
+  INSTALL.md, *Updating*). `cerne --version` then prints `cerne 0.26.1`. A
+  `cerne ui` that is already open offers to restart into the new binary.
+- **The authoring guide changed.** It renews on its own at the next agent session
+  start, unless your git tracks it or you edited it: then run `cerne update`, and
+  commit what changed.
+- **Two first calls take longer, once each.** The first command that uses the search index
+  builds it again, and the first that counts tokens reads the agents' transcripts again.
 - A note with no answer and no word in common with the card now
   stays out of the package; the `Left out` line names it. Cite it `[[N-NNNN]]` to
   bring it, or tag a rule `convention`.
 - A script that looks for `cerne: resultado=OK` or `cerne: resultado=FALHA` in the output
   of `cerne push` or `cerne sync` looks for `cerne: result=OK` or `cerne: result=FAILED`.
+
+### Known limitations
+
+- An older cerne on the same project does not show that a check or a spec read is running,
+  and lists its start in History by the event's raw name.
+
+**Full changelog:** [v0.26.0...v0.26.1](https://github.com/henriquesakata/cerne/compare/v0.26.0...v0.26.1)
 
 ## [0.26.0] - 2027-01-01
 
@@ -4938,7 +4961,8 @@ Everything not listed here needs no action.
 First release published on GitHub. Versions 0.1.0 to 0.12.0 were released
 before the move and have no public release notes.
 
-[Unreleased]: https://github.com/henriquesakata/cerne/compare/v0.26.0...HEAD
+[Unreleased]: https://github.com/henriquesakata/cerne/compare/v0.26.1...HEAD
+[0.26.1]: https://github.com/henriquesakata/cerne/compare/v0.26.0...v0.26.1
 [0.26.0]: https://github.com/henriquesakata/cerne/compare/v0.25.0...v0.26.0
 [0.25.0]: https://github.com/henriquesakata/cerne/compare/v0.24.1...v0.25.0
 [0.24.1]: https://github.com/henriquesakata/cerne/compare/v0.24.0...v0.24.1

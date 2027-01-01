@@ -1,8 +1,12 @@
 package store
 
 import (
+	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
+	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -86,5 +90,154 @@ func TestRememberReadsTheEventFilesOnce(t *testing.T) {
 	}
 	if all, err := ReadEvents(dir); err != nil || len(all) != 2 {
 		t.Fatalf("the files were read again: %d events, %v", len(all), err)
+	}
+}
+
+// keptLists is a backend with one note, one work and one idea, each read once
+// with keeping on, and how many of each kind a read gives after that.
+func keptLists(t *testing.T) (dir string, locks *uint64, count func() [3]int) {
+	t.Helper()
+	dir, locks = t.TempDir(), new(uint64)
+	if err := errors.Join(
+		SaveNote(dir, Note{ID: "N-0001", Title: "n", State: domain.NoteActive}),
+		SaveWork(dir, Work{ID: "W-0001", Title: "w", State: domain.WorkActive}),
+		SaveIdea(dir, Idea{ID: "I-0001", Title: "i"}),
+	); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(KeepEvents(func() uint64 { return *locks }))
+	t.Cleanup(Remember())
+	count = func() [3]int {
+		t.Helper()
+		notes, err := LoadAllNotes(dir)
+		works, werr := LoadAllWorks(dir)
+		ideas, ierr := LoadAllIdeas(dir)
+		if err := errors.Join(err, werr, ierr); err != nil {
+			t.Fatal(err)
+		}
+		return [3]int{len(notes), len(works), len(ideas)}
+	}
+	if n := count(); n != [3]int{1, 1, 1} {
+		t.Fatalf("first read: %v", n)
+	}
+	return dir, locks, count
+}
+
+// F-0826 crit. 1: saving an item makes only its own list old, and an event or a
+// document makes none.
+func TestAWriteForgetsOnlyItsOwnList(t *testing.T) {
+	dir, _, count := keptLists(t)
+	for _, kind := range []string{"notes", "works", "ideas"} { // as another process would
+		if err := os.RemoveAll(filepath.Join(dir, "entities", kind)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := AppendEvent(dir, domain.Event{EntityID: "N-0001", Type: "note.added", At: time.Now()}); err != nil {
+		t.Fatal(err)
+	}
+	if err := SaveHandoffContent(dir, "HO-0001", "text"); err != nil {
+		t.Fatal(err)
+	}
+	if n := count(); n != [3]int{1, 1, 1} {
+		t.Fatalf("after an event and a document: %v", n)
+	}
+	if err := errors.Join(SaveNote(dir, Note{ID: "N-0002"}), SaveNote(dir, Note{ID: "N-0003"})); err != nil {
+		t.Fatal(err)
+	}
+	if n := count(); n != [3]int{2, 1, 1} {
+		t.Fatalf("after two notes: %v", n)
+	}
+	if err := deleteEntity(dir, worksSubdir, "W-0001"); !errors.Is(err, ErrNotFound) {
+		t.Fatal(err)
+	}
+	if n := count(); n != [3]int{2, 0, 1} {
+		t.Fatalf("after a work was deleted: %v", n)
+	}
+}
+
+// F-0826 crit. 3: what another process wrote before a lock was taken is read
+// after it.
+func TestALockMakesEveryListOld(t *testing.T) {
+	dir, locks, count := keptLists(t)
+	if err := os.RemoveAll(filepath.Join(dir, "entities")); err != nil {
+		t.Fatal(err)
+	}
+	if n := count(); n != [3]int{1, 1, 1} {
+		t.Fatalf("with no lock: %v", n)
+	}
+	*locks++
+	if n := count(); n != [3]int{} {
+		t.Fatalf("after the lock: %v", n)
+	}
+}
+
+// F-0826 crit. 1: the list that fails on an unreadable file and the one that
+// leaves it out come from one read.
+func TestBothFormsOfAListComeFromOneRead(t *testing.T) {
+	dir, _, _ := keptLists(t)
+	if err := SaveIdea(dir, Idea{ID: "I-0002"}); err != nil {
+		t.Fatal(err)
+	}
+	bad := filepath.Join(dir, "entities", "ideas", "I-0001.json")
+	if err := os.WriteFile(bad, []byte("{"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := LoadAllIdeas(dir); err == nil {
+		t.Fatal("unreadable file: no error")
+	}
+	if err := os.RemoveAll(filepath.Dir(bad)); err != nil {
+		t.Fatal(err)
+	}
+	if ideas, err := LoadReadableIdeas(dir); err != nil || len(ideas) != 1 || ideas[0].ID != "I-0002" {
+		t.Fatalf("readable: %v, %v", ideas, err)
+	}
+	if _, err := LoadAllIdeas(dir); err == nil {
+		t.Fatal("the error was not kept")
+	}
+}
+
+// F-0826 crit. 1, 3: a reader waits for the read under way instead of making
+// its own, and a read that began before a write is not what the next one gets.
+func TestAReadUnderWayIsSharedAndNeverOutlivesAWrite(t *testing.T) {
+	defer Remember()()
+	began, goOn := make(chan bool), make(chan bool)
+	reads := atomic.Int64{}
+	read := func() int {
+		n, err := remembered("works", "x", func() (int, error) {
+			n := int(reads.Add(1))
+			if n == 1 {
+				began <- true
+				<-goOn
+			}
+			return n, nil
+		})
+		if err != nil {
+			t.Error(err)
+		}
+		return n
+	}
+	got := make(chan int, 2)
+	go func() { got <- read() }()
+	<-began
+	go func() { got <- read() }()
+	// The second has asked once it waits on the first's lock, or reads by itself.
+	for buf := make([]byte, 1<<20); reads.Load() == 1 && !strings.Contains(string(buf[:runtime.Stack(buf, true)]), "[sync.Mutex.Lock"); {
+		time.Sleep(time.Millisecond)
+	}
+	close(goOn)
+	if a, b := <-got, <-got; a != 1 || b != 1 {
+		t.Fatalf("two readers at once got the reads %d and %d", a, b)
+	}
+
+	reads.Store(0)
+	forget("works")
+	began, goOn = make(chan bool), make(chan bool)
+	go func() { got <- read() }()
+	<-began
+	forget("works") // a write, while the first reads
+	close(goOn)
+	<-got
+	if n := read(); n != 2 {
+		t.Fatalf("after the write, read %d was used", n)
 	}
 }

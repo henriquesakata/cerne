@@ -1,6 +1,10 @@
 package app
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/henriquesakata/cerne/internal/store"
+)
 
 func TestUnionMergeNDJSON(t *testing.T) {
 	tests := []struct {
@@ -58,5 +62,23 @@ func TestUnionMergeNDJSON(t *testing.T) {
 				t.Fatalf("unionMergeNDJSON = %q, want %q", string(got), tc.want)
 			}
 		})
+	}
+}
+
+// F-0826 crit. 1, 3: what a send writes to the local clone is read after it.
+func TestWriteChangesMakesKeptListsOld(t *testing.T) {
+	repo := t.TempDir()
+	if err := store.SaveFeature(repo, store.Feature{ID: "F-0001"}); err != nil {
+		t.Fatal(err)
+	}
+	defer store.Remember()()
+	if all, err := store.LoadAllFeatures(repo); err != nil || len(all) != 1 {
+		t.Fatalf("before: %d features, %v", len(all), err)
+	}
+	if err := writeChanges(repo, []FileChange{{Path: "entities/features/F-0002.json", Content: []byte(`{"id":"F-0002"}`)}}); err != nil {
+		t.Fatal(err)
+	}
+	if all, err := store.LoadAllFeatures(repo); err != nil || len(all) != 2 {
+		t.Fatalf("after: %d features, %v", len(all), err)
 	}
 }

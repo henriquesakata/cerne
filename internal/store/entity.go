@@ -555,7 +555,16 @@ func LoadWork(backendDir, id string) (Work, error) {
 // an error) when entities/works/ is absent — a legacy backend that predates
 // F-0130.
 func LoadAllWorks(backendDir string) ([]Work, error) {
-	ws, err := loadAllEntities[Work](backendDir, worksSubdir)
+	return loadWorks(backendDir, false)
+}
+
+// LoadReadableWorks is LoadAllWorks without the files that do not read (F-0826).
+func LoadReadableWorks(backendDir string) ([]Work, error) {
+	return loadWorks(backendDir, true)
+}
+
+func loadWorks(backendDir string, skipUnreadable bool) ([]Work, error) {
+	ws, err := loadEntities[Work](backendDir, worksSubdir, skipUnreadable)
 	for i := range ws {
 		ws[i].Actor = domain.ActorLabel(ws[i].Actor) // F-0442
 	}
@@ -744,7 +753,7 @@ func deleteEntity(backendDir, subdir, id string) error {
 	if err != nil {
 		return err
 	}
-	defer Forget()
+	defer forget(filepath.Base(filepath.Dir(path)))
 	err = os.Remove(path)
 	if errors.Is(err, os.ErrNotExist) {
 		return fmt.Errorf("%w: %s", ErrNotFound, id)
@@ -755,7 +764,7 @@ func deleteEntity(backendDir, subdir, id string) error {
 // writeJSONFile writes e as pretty-printed JSON (2-space indent, trailing
 // newline) atomically: temp file in the same dir, then rename.
 func writeJSONFile(dir, filename string, e any) error {
-	defer Forget()
+	defer forget(filepath.Base(dir))
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
@@ -817,9 +826,27 @@ func loadAllEntities[T any](backendDir, subdir string) ([]T, error) {
 // read is left out instead of failing the whole list.
 func loadEntities[T any](backendDir, subdir string, skipUnreadable bool) ([]T, error) {
 	dir := filepath.Join(backendDir, filepath.FromSlash(subdir))
-	return remembered(fmt.Sprintf("%s %t", dir, skipUnreadable), func() ([]T, error) {
-		return readEntities[T](dir, skipUnreadable)
-	})
+	read, err := remembered(filepath.Base(dir), dir, func() (entityFiles[T], error) { return readEntities[T](dir) })
+	if err != nil {
+		return nil, err
+	}
+	entities := make([]T, 0, len(read.list))
+	for i, err := range read.errs { // in the order of the ids: the first error is the one a single reader would give
+		switch {
+		case err == nil:
+			entities = append(entities, read.list[i])
+		case !skipUnreadable:
+			return nil, err
+		}
+	}
+	return entities, nil
+}
+
+// entityFiles is one read of an entity folder, in the order of the ids: each
+// item, or the error of its file.
+type entityFiles[T any] struct {
+	list []T
+	errs []error
 }
 
 // entityReaders is how many files of a list are read at once. Measured on 12
@@ -827,14 +854,16 @@ func loadEntities[T any](backendDir, subdir string, skipUnreadable bool) ([]T, e
 // again, spent waiting in the kernel.
 const entityReaders = 4
 
-// readEntities is loadEntities from disk, the files read in parallel (F-0800).
-func readEntities[T any](dir string, skipUnreadable bool) ([]T, error) {
+// ListRead, when set, is told each entity folder read from disk: how a test
+// counts them. It must not read a list.
+var ListRead func(dir string)
+
+// readEntities reads the entity files of dir, in parallel (F-0800); none
+// without the dir.
+func readEntities[T any](dir string) (entityFiles[T], error) {
 	dirEntries, err := os.ReadDir(dir)
-	if errors.Is(err, os.ErrNotExist) {
-		return []T{}, nil
-	}
-	if err != nil {
-		return nil, err
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return entityFiles[T]{}, err
 	}
 	ids := make([]string, 0, len(dirEntries))
 	for _, de := range dirEntries {
@@ -855,14 +884,8 @@ func readEntities[T any](dir string, skipUnreadable bool) ([]T, error) {
 		})
 	}
 	wg.Wait()
-	entities := list[:0]
-	for i, err := range errs { // in the order of the ids: the first error is the one a single reader would give
-		switch {
-		case err == nil:
-			entities = append(entities, list[i])
-		case !skipUnreadable:
-			return nil, err
-		}
+	if ListRead != nil {
+		ListRead(dir)
 	}
-	return entities, nil
+	return entityFiles[T]{list, errs}, nil
 }

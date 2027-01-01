@@ -1,6 +1,8 @@
 package cost
 
 import (
+	"os"
+	"path/filepath"
 	"slices"
 	"testing"
 	"time"
@@ -80,6 +82,37 @@ func TestBinderResolvesAWorkItem(t *testing.T) {
 	}
 	if got := b.Sessions("F-0001"); !slices.Equal(got, []string{"s3"}) {
 		t.Errorf("Sessions(F-0001) = %v", got)
+	}
+}
+
+// F-0826 crit. 2: every work is resolved from one read of the list, and one
+// unreadable file changes nothing for the others: it stays itself.
+func TestBinderResolvesEveryWorkFromOneRead(t *testing.T) {
+	in := fixture(t)
+	for id, refs := range map[string][]string{"W-0001": {"F-0001"}, "W-0002": {"F-0002"}, "W-0003": {"D-0001", "F-0003"}, "W-0004": {"F-0001", "F-0003"}} {
+		if err := store.SaveWork(in.RepoDir, store.Work{ID: id, Title: id, State: domain.WorkActive, Refs: refs, CreatedAt: base, UpdatedAt: base}); err != nil {
+			t.Fatal(err)
+		}
+		bindAt(t, in.CacheDir, "s-"+id, "", id, at(2))
+	}
+	bindAt(t, in.CacheDir, "s-W-0009", "", "W-0009", at(2)) // no such file
+	works := filepath.Join(in.RepoDir, "entities", "works")
+	if err := os.WriteFile(filepath.Join(works, "W-0002.json"), []byte("{"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	b, err := NewBinder(in.CacheDir, in.RepoDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i, want := range []struct{ work, card string }{{"W-0001", "F-0001"}, {"W-0002", "W-0002"}, {"W-0003", "F-0003"}, {"W-0004", "W-0004"}, {"W-0009", "W-0009"}} {
+		if got := b.EntityAt("s-"+want.work, at(3)); got != want.card {
+			t.Errorf("%s resolves to %q, want %q", want.work, got, want.card)
+		}
+		if i == 0 { // nothing below is on disk any more
+			if err := os.RemoveAll(works); err != nil {
+				t.Fatal(err)
+			}
+		}
 	}
 }
 

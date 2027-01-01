@@ -101,8 +101,9 @@ var (
 
 var lockCount atomic.Uint64
 
-// LockCount is how many locks this process has taken: what it read of a backend
-// before the last one may be old (F-0822).
+// LockCount is how many times this process took a lock or moved a clone to
+// another commit (ResetHard): what it read of a backend before the last one may
+// be old (F-0822, F-0826).
 func LockCount() uint64 { return lockCount.Load() }
 
 // acquireLock blocks until it creates lockPath exclusively (or steals a stale

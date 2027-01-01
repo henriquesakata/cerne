@@ -598,6 +598,7 @@ func DirNamesAt(workdir, sha, dir string) ([]string, error) {
 // matches the tree exactly). The reconcile loop uses it to land the worktree on
 // the latest remote — fully clean — before re-applying the captured changes.
 func ResetHard(workdir, sha string) error {
+	defer lockCount.Add(1)
 	if gitBin() != "" {
 		return execResetHard(workdir, sha)
 	}
