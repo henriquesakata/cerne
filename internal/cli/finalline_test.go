@@ -30,6 +30,7 @@ func lastLine(s string) string {
 
 // F-0876 crit. 4: push and sync end with one stable line on stderr, the last
 // thing printed, so it survives `| tail` (which only filters stdout).
+// B-0204: in English in every project, this pt-BR fixture included.
 func TestPushFinalLineOK(t *testing.T) {
 	projDir, _, _, specPath := pulledProject(t)
 	mustWrite(t, specPath, realDoc("F-0001", "Edicao que sobe sem conflito."))
@@ -37,12 +38,12 @@ func TestPushFinalLineOK(t *testing.T) {
 	if err != nil {
 		t.Fatalf("push: %v\n%s%s", err, stdout, stderr)
 	}
-	if got := lastLine(stderr); got != "cerne: resultado=OK" {
-		t.Fatalf("last stderr line = %q, want cerne: resultado=OK\nstderr:\n%s", got, stderr)
+	if got := lastLine(stderr); got != "cerne: result=OK" {
+		t.Fatalf("last stderr line = %q, want cerne: result=OK\nstderr:\n%s", got, stderr)
 	}
 	// Nothing to send is still a success with the line.
 	_, stderr, err = execCerneSplit(t, "push", "--dir", projDir)
-	if err != nil || lastLine(stderr) != "cerne: resultado=OK" {
+	if err != nil || lastLine(stderr) != "cerne: result=OK" {
 		t.Fatalf("nothing-to-send: err=%v last=%q", err, lastLine(stderr))
 	}
 }
@@ -64,8 +65,8 @@ func TestPushFinalLineFailsOnConflictAndKeepsExit(t *testing.T) {
 		t.Fatalf("conflict must keep the failing exit")
 	}
 	last := lastLine(stderr)
-	if !strings.HasPrefix(last, "cerne: resultado=FALHA ") || !strings.Contains(last, "1 document(s) in conflict") {
-		t.Fatalf("last stderr line = %q, want resultado=FALHA with the cause\nstderr:\n%s", last, stderr)
+	if !strings.HasPrefix(last, "cerne: result=FAILED ") || !strings.Contains(last, "1 document(s) in conflict") {
+		t.Fatalf("last stderr line = %q, want result=FAILED with the cause\nstderr:\n%s", last, stderr)
 	}
 }
 
@@ -75,18 +76,18 @@ func TestSyncFinalLine(t *testing.T) {
 	if err != nil {
 		t.Fatalf("sync: %v", err)
 	}
-	if got := lastLine(stderr); got != "cerne: resultado=OK" {
-		t.Fatalf("sync last stderr line = %q, want cerne: resultado=OK", got)
+	if got := lastLine(stderr); got != "cerne: result=OK" {
+		t.Fatalf("sync last stderr line = %q, want cerne: result=OK", got)
 	}
-	// A failure before the push (no project here) also ends in FALHA.
+	// A failure before the push (no project here) also ends in FAILED.
 	_, stderr, err = execCerneSplit(t, "sync", "--dir", t.TempDir())
-	if err == nil || !strings.HasPrefix(lastLine(stderr), "cerne: resultado=FALHA ") {
+	if err == nil || !strings.HasPrefix(lastLine(stderr), "cerne: result=FAILED ") {
 		t.Fatalf("sync outside a project: err=%v last=%q", err, lastLine(stderr))
 	}
 }
 
 // F-0876 round 1: errors cobra raises before RunE (unknown flag, stray
-// argument) end in the same FALHA line, printed once, and keep the failing exit.
+// argument) end in the same FAILED line, printed once, and keep the failing exit.
 func TestFinalLineOnFlagAndArgErrors(t *testing.T) {
 	projDir, _, _, _ := pulledProject(t)
 	for name, args := range map[string][]string{
@@ -100,7 +101,7 @@ func TestFinalLineOnFlagAndArgErrors(t *testing.T) {
 			if err == nil {
 				t.Fatalf("must keep the failing exit")
 			}
-			if last := lastLine(stderr); !strings.HasPrefix(last, "cerne: resultado=FALHA ") {
+			if last := lastLine(stderr); !strings.HasPrefix(last, "cerne: result=FAILED ") {
 				t.Fatalf("last stderr line = %q\nstderr:\n%s", last, stderr)
 			}
 			if n := strings.Count(stderr, "Error: "); n != 1 {
@@ -114,13 +115,13 @@ func TestFinalLineOnFlagAndArgErrors(t *testing.T) {
 func TestPushDryRunFinalLine(t *testing.T) {
 	projDir, _, _, specPath := pulledProject(t)
 	_, stderr, err := execCerneSplit(t, "push", "--dry-run", "--dir", projDir)
-	if err != nil || lastLine(stderr) != "cerne: resultado=OK" {
+	if err != nil || lastLine(stderr) != "cerne: result=OK" {
 		t.Fatalf("dry-run, nothing changed: err=%v stderr:\n%s", err, stderr)
 	}
 	mustWrite(t, specPath, realDoc("F-0001", "Edicao so para o dry-run."))
 	// The fixture doc is lint-incomplete, so the dry-run fails: the line says so.
 	stdout, stderr, err := execCerneSplit(t, "push", "--dry-run", "--dir", projDir)
-	if err == nil || !strings.Contains(stdout, "Dry-run:") || !strings.HasPrefix(lastLine(stderr), "cerne: resultado=FALHA ") {
+	if err == nil || !strings.Contains(stdout, "Dry-run:") || !strings.HasPrefix(lastLine(stderr), "cerne: result=FAILED ") {
 		t.Fatalf("dry-run with a change: err=%v\nstdout:\n%s\nstderr:\n%s", err, stdout, stderr)
 	}
 }

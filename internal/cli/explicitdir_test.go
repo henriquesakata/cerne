@@ -214,7 +214,7 @@ func TestResolvePathsClimbsForComputedPath(t *testing.T) {
 }
 
 // F-0354 x F-0876: the root gate's refusal ends push/sync in the same single
-// FALHA line as every other failure.
+// FAILED line as every other failure.
 func TestGateRefusalEndsInFinalLine(t *testing.T) {
 	projDir, _, _ := setupProject(t)
 	sub := filepath.Join(projDir, "sub")
@@ -226,8 +226,8 @@ func TestGateRefusalEndsInFinalLine(t *testing.T) {
 		if !errors.Is(err, project.ErrNoProject) {
 			t.Fatalf("%s: want ErrNoProject, got %v", name, err)
 		}
-		if n := strings.Count(stderr, "cerne: resultado=FALHA "); n != 1 || !strings.HasPrefix(lastLine(stderr), "cerne: resultado=FALHA no .cernerc in "+sub) {
-			t.Fatalf("%s: want one FALHA line, last, got:\n%s", name, stderr)
+		if n := strings.Count(stderr, "cerne: result=FAILED "); n != 1 || !strings.HasPrefix(lastLine(stderr), "cerne: result=FAILED no .cernerc in "+sub) {
+			t.Fatalf("%s: want one FAILED line, last, got:\n%s", name, stderr)
 		}
 	}
 }
