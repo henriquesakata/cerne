@@ -2,6 +2,8 @@ package cli
 
 import (
 	"cmp"
+	"crypto/sha256"
+	"encoding/binary"
 	"errors"
 	"io"
 	"io/fs"
@@ -93,12 +95,20 @@ func stagedLintRoot(repoDir, projDir string, skipEmpty bool) (string, stagedEdit
 			cleanup()
 			return "", stagedEdits{}, nil, err
 		}
-		if err := os.WriteFile(dst, d.body, 0o644); err != nil {
+		if err := cmp.Or(os.WriteFile(dst, d.body, 0o644), os.Chtimes(dst, time.Time{}, editTime(d.body))); err != nil {
 			cleanup()
 			return "", stagedEdits{}, nil, err
 		}
 	}
 	return root, edits, cleanup, nil
+}
+
+// editTime is a file time made from the text alone: the same edit has the same
+// one on every call, and so is not read again (F-0822).
+func editTime(body []byte) time.Time {
+	sum := sha256.Sum256(body)
+	// past 1970, before 2038 and in steps of 100 ns: what every file system keeps
+	return time.Unix(int64(binary.BigEndian.Uint32(sum[:])>>1), int64(binary.BigEndian.Uint32(sum[4:])%1e7)*100)
 }
 
 // stagedTree is the base the edits are laid over: the kept copy (F-0805), or,
