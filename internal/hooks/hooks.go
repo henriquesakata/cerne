@@ -35,8 +35,9 @@ const (
 	// registerCommand is the settings.json command that runs registerScript.
 	registerCommand = `bash "$CLAUDE_PROJECT_DIR/.claude/hooks/cerne-register-reminder.sh"`
 	// subagentScript is the SubagentStart context injector (F-0150): SessionStart
-	// does not fire inside subagents, so this script hands every spawned subagent
-	// the condensed cerne rules plus the live work list.
+	// does not fire when a subagent starts, so this script hands every spawned subagent
+	// the condensed cerne rules plus the live work list. It does fire after a
+	// subagent compacts, and registerScript hands that one the same text (B-0201).
 	subagentScript = "cerne-subagent-context.sh"
 	// subagentCommand is the settings.json command that runs subagentScript.
 	subagentCommand = `bash "$CLAUDE_PROJECT_DIR/.claude/hooks/cerne-subagent-context.sh"`

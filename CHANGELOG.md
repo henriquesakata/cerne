@@ -9,6 +9,14 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
 
 ## [Unreleased]
 
+### Fixed
+
+- **A Claude Code subagent that compacts stays a subagent.** It got the main agent's rules and
+  board, took the one-time notices (a card that changed state, a new version) and, while a judge
+  pack was open, read the work list. It now gets the same text as at its start. Projects get the
+  fix when their `.claude` hooks are renewed.
+  ([#734](https://github.com/henriquesakata/cerne/pull/734))
+
 ## [0.26.1] - 2027-01-01
 
 ### Added
