@@ -47,6 +47,9 @@ type noteDelivery struct {
 	Channel string    `json:"channel"`
 	Target  string    `json:"target,omitempty"`
 	Session string    `json:"session,omitempty"`
+	// Agent is the subagent a hook showed the note to (F-0823); empty on the
+	// main thread, on the other channels and on old lines.
+	Agent string `json:"agent,omitempty"`
 	// Context is why the note reached the agent: link, path:<file>,
 	// component:<name>, prompt[:<component>] (F-0700). Old lines have none.
 	Context string `json:"context,omitempty"`
@@ -147,14 +150,20 @@ func RecordRowDeliveries(cacheDir string, now time.Time, channel, target, sess s
 }
 
 func recordDeliveries(cacheDir string, now time.Time, channel, target, sess string, ids []string, contexts map[string]string, rows map[string]NoteRow, pack bool) {
-	recordNoteLines(filepath.Join(cacheDir, deliveryFile), now, channel, target, sess, ids, contexts, rows, pack)
+	recordNoteLines(filepath.Join(cacheDir, deliveryFile), now, channel, target, sess, "", ids, contexts, rows, pack)
+}
+
+// RecordHookDeliveries records what a hook showed agent ("" for the main
+// thread) of session sess (F-0823).
+func RecordHookDeliveries(cacheDir string, now time.Time, channel, target, sess, agent string, ids []string, contexts map[string]string) {
+	recordNoteLines(filepath.Join(cacheDir, deliveryFile), now, channel, target, sess, agent, ids, contexts, nil, false)
 }
 
 // recordNoteLines appends one noteDelivery per id to the log at path.
-func recordNoteLines(path string, now time.Time, channel, target, sess string, ids []string, contexts map[string]string, rows map[string]NoteRow, pack bool) {
+func recordNoteLines(path string, now time.Time, channel, target, sess, agent string, ids []string, contexts map[string]string, rows map[string]NoteRow, pack bool) {
 	var buf bytes.Buffer
 	for _, id := range ids {
-		line, err := json.Marshal(noteDelivery{now.UTC(), id, channel, target, sess, contexts[id], pack, rows[id].written()})
+		line, err := json.Marshal(noteDelivery{now.UTC(), id, channel, target, sess, agent, contexts[id], pack, rows[id].written()})
 		if err != nil {
 			return
 		}
