@@ -45,12 +45,12 @@ func shellCommands(line string) [][]string {
 }
 
 // shellCmd is one command of a line: its words, the files its redirections
-// write, the text of its heredoc, the subshells it is in, outermost first, and
-// whether another host runs it.
+// write, the text of its heredoc, the innermost subshell it is in (nil for none)
+// and whether another host runs it.
 type shellCmd struct {
 	words, outs []string
 	body        string
-	scope       []int
+	scope       *subshell
 	remote      bool
 	from        *shellCmd // the command piped into this one
 }
@@ -67,18 +67,20 @@ func lexCommands(line string) []shellCmd {
 	return out
 }
 
+// subshell is one pair of parentheses, a substitution or a script, inside
+// parent: a link, so that entering one costs the same at any depth.
+type subshell struct{ parent *subshell }
+
 type lexer struct {
 	cmds   []*shellCmd
-	scope  []int
-	scopes int
+	scope  *subshell
 	remote bool
 }
 
 // enter opens a subshell and returns what leaves it.
 func (l *lexer) enter() func() {
-	l.scopes++
 	outer := l.scope
-	l.scope = append(slices.Clone(outer), l.scopes)
+	l.scope = &subshell{outer}
 	return func() { l.scope = outer }
 }
 

@@ -23,16 +23,26 @@ var (
 	sedSuffixRe  = regexp.MustCompile(`^(\.[A-Za-z0-9]+)?$`)
 )
 
-// scriptDepth bounds the sh -c inside sh -c.
-const scriptDepth = 3
+const (
+	// scriptDepth bounds the sh -c inside sh -c.
+	scriptDepth = 3
+	// maxWritten bounds the paths one command may name: past it the reader gives
+	// up and says nothing, since a hook reads on a short deadline.
+	maxWritten = 512
+	// maxDir bounds the folder a chain of cd builds: past it the place is lost.
+	maxDir = 4096
+)
 
 // WrittenPaths are the files command writes, as absolute paths, in order and
 // without repeats. cwd is the folder it runs in, home what ~ stands for and
 // stat says what is there. A path that cannot be read is left out, and so is a
-// folder.
+// folder; a command naming more than maxWritten paths gives none.
 func WrittenPaths(command, cwd, home string, stat func(string) (isDir, exists bool)) []string {
-	w := writer{home: home, stat: stat}
+	w := writer{home: home, stat: stat, seen: map[string]bool{}}
 	w.command(command, cwd, true, 0)
+	if w.gaveUp() {
+		return nil
+	}
 	return w.out
 }
 
@@ -57,7 +67,19 @@ func MoveDir(dir, target, home string) (string, bool) {
 type writer struct {
 	home string
 	stat func(string) (isDir, exists bool)
+	seen map[string]bool // the paths considered
 	out  []string
+}
+
+func (w *writer) gaveUp() bool { return len(w.seen) > maxWritten }
+
+// consider reports whether f is a path to look at: a new one, within the bound.
+func (w *writer) consider(f string) bool {
+	if f == "" || w.seen[f] || w.gaveUp() {
+		return false
+	}
+	w.seen[f] = true
+	return !w.gaveUp()
 }
 
 // place is where the relative paths of a command count; ok is false when a cd
@@ -70,6 +92,9 @@ type place struct {
 // move is p after a cd to target; only an absolute one restores a lost place.
 func (w *writer) move(p place, target string) place {
 	dir, ok := MoveDir(p.dir, target, w.home)
+	if len(dir) > maxDir {
+		return place{}
+	}
 	return place{dir, ok && (p.ok || filepath.IsAbs(dir) && (target[0] == '~' || filepath.IsAbs(target)))}
 }
 
@@ -98,7 +123,7 @@ func (w *writer) abs(p place, name string) string {
 
 func (w *writer) add(p place, name string) {
 	f := w.abs(p, name)
-	if f == "" || slices.Contains(w.out, f) {
+	if !w.consider(f) {
 		return
 	}
 	if isDir, _ := w.stat(f); !isDir {
@@ -108,32 +133,42 @@ func (w *writer) add(p place, name string) {
 
 // command reads line, run from cwd.
 func (w *writer) command(line, cwd string, ok bool, depth int) {
-	type cd struct {
-		scope  []int
-		target string
-	}
-	var cds []cd
+	places := map[*subshell]place{nil: {cwd, ok}}
 	for _, c := range lexCommands(line) {
+		if w.gaveUp() {
+			return
+		}
 		if c.remote {
 			continue
 		}
-		at := place{cwd, ok}
-		for _, d := range cds {
-			if len(d.scope) <= len(c.scope) && slices.Equal(d.scope, c.scope[:len(d.scope)]) {
-				at = w.move(at, d.target)
-			}
-		}
+		at := placeOf(places, c.scope)
 		for _, o := range c.outs {
 			w.add(at, o)
 		}
 		if words := c.words[programAt(c.words):]; len(words) > 0 {
 			if target, is := cdTarget(words); is {
-				cds = append(cds, cd{c.scope, target})
+				places[c.scope] = w.move(at, target)
 			} else {
 				w.program(at, words, inputOf(c), depth)
 			}
 		}
 	}
+}
+
+// placeOf is the place of subshell s: its own after a cd in it, else the one of
+// the subshell around it, which it keeps from then on.
+func placeOf(places map[*subshell]place, s *subshell) place {
+	var unset []*subshell
+	at, ok := places[s]
+	for !ok {
+		unset = append(unset, s)
+		s = s.parent
+		at, ok = places[s]
+	}
+	for _, u := range unset {
+		places[u] = at
+	}
+	return at
 }
 
 // wrapperValued are the short options of a wrapper that take the next word as
@@ -443,7 +478,9 @@ func (w *writer) script(at place, text string) {
 		}
 		// A bare word is a path only when it is there: 'w' and 'utf-8' are not.
 		if !strings.ContainsAny(name, "/.") {
-			if _, exists := w.stat(w.abs(at, name)); !exists {
+			f := w.abs(at, name)
+			if _, exists := w.stat(f); !exists {
+				w.consider(f)
 				continue
 			}
 		}
