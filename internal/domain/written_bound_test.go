@@ -29,6 +29,10 @@ func TestWrittenPathsIsLinear(t *testing.T) {
 		"cd and subshells": func(n int) string {
 			return strings.Repeat("cd x; ( ", n) + "echo > f"
 		},
+		// No spaces: every level is (( … )), which undoes its redirections.
+		"nested arithmetic": func(n int) string {
+			return strings.Repeat("((", n) + strings.Repeat("a;", n) + strings.Repeat("))", n)
+		},
 	} {
 		read := func(n int) uint64 {
 			command := input(n)
@@ -106,6 +110,30 @@ func TestWrittenPathsStopsAtTheDeadline(t *testing.T) {
 		}
 		if ctx.asked > 450 {
 			t.Errorf("%s: went on for %d checks past the deadline", name, ctx.asked-20)
+		}
+	}
+}
+
+// Nested (( … )) undo each redirection once, not once per level.
+//
+// F-0823 crit. 10
+func TestArithmeticUndoesOnce(t *testing.T) {
+	const n = 2000
+	for _, command := range []string{
+		strings.Repeat("((", n) + strings.Repeat("a;", n) + strings.Repeat("))", n),
+		strings.Repeat("((", n) + strings.Repeat("a>b;", n) + strings.Repeat("))", n),
+		strings.Repeat("((a>b;", n) + strings.Repeat("c>d))", n),
+	} {
+		var l lexer
+		l.run(command, 0, 0)
+		if l.undone > len(l.cmds) {
+			t.Errorf("%.12s…: %d visits for %d commands", command, l.undone, len(l.cmds))
+		}
+		for _, c := range l.cmds {
+			if len(c.outs) > 0 {
+				t.Errorf("%.12s…: %v writes %v inside arithmetic", command, c.words, c.outs)
+				break
+			}
 		}
 	}
 }

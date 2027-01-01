@@ -76,6 +76,8 @@ type lexer struct {
 	last   *shellCmd // the last of cmds that has words: one only redirecting reads nothing
 	scope  *subshell
 	remote bool
+	writes []int // the commands of cmds still redirecting, in order
+	undone int // commands visited to undo redirections: a test bounds it
 }
 
 // enter opens a subshell and returns what leaves it.
@@ -139,6 +141,9 @@ func (x *lexing) endCommand() {
 	x.target = wordPlain
 	if len(x.cur.words) > 0 || len(x.cur.outs) > 0 {
 		x.cur.scope, x.cur.remote = x.l.scope, x.l.remote
+		if len(x.cur.outs) > 0 {
+			x.l.writes = append(x.l.writes, len(x.l.cmds))
+		}
 		x.l.cmds = append(x.l.cmds, x.cur)
 		if len(x.cur.words) > 0 {
 			x.l.last = x.cur
@@ -169,11 +174,19 @@ func (x *lexing) subshell(s string, i int) int {
 	n := len(x.l.cmds)
 	end := x.l.run(s, i+1, ')')
 	if strings.HasPrefix(s[i:], "((") && strings.HasSuffix(s[:end], "))") {
-		for _, c := range x.l.cmds[n:] {
-			c.outs = nil
-		}
+		x.l.undo(n)
 	}
 	return end
+}
+
+// undo drops the redirections of the commands from n on. Each is visited once,
+// however many (( … )) it is in.
+func (l *lexer) undo(n int) {
+	for i := len(l.writes) - 1; i >= 0 && l.writes[i] >= n; i-- {
+		l.cmds[l.writes[i]].outs = nil
+		l.writes = l.writes[:i]
+		l.undone++
+	}
 }
 
 // redirect reads the operator at i and returns the index after it.
