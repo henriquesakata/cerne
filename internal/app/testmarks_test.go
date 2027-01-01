@@ -278,8 +278,14 @@ func TestTestMarksOfACommitWithAnOutsideRoot(t *testing.T) {
 		}
 		return marked(idx)
 	}
+	riskWrite(t, projDir, "local_test.go", "// F-9001 crit. 3\n")
+	ScanProjectTests(projDir, cfg)
 	want := scan()
-	unreadable(t, filepath.Join(outside, "e2e_test.go"))
+	unreadable(t, filepath.Join(outside, "e2e_test.go"), filepath.Join(projDir, "local_test.go"))
+	// the outside root is part of what is stored: the checkout's marks stay
+	if got := marked(ScanProjectTests(projDir, cfg)); !slices.Contains(got, "local_test.go") {
+		t.Fatalf("the commit's scan dropped the checkout's marks: %v", got)
+	}
 	if got := scan(); len(got) != 2 || !slices.Equal(got, want) || !strings.HasSuffix(got[1], "e2e_test.go") {
 		t.Fatalf("marks: %v, want %v", got, want)
 	}
