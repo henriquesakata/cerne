@@ -173,3 +173,45 @@ func TestCoveredNoteIsNotPushed(t *testing.T) {
 	}
 	expect("the code cannot be read", "package index "+every, "")
 }
+
+// F-0819 crit. 1, 11: row 1 decides first at the edit, the command and the
+// prompt, so a covered note that rows 6 and 8 would hold is not logged as held.
+func TestCoveredNoteIsNotLoggedAsHeld(t *testing.T) {
+	projDir, _, repoDir := setupProject(t)
+	r := checkRig{projDir, repoDir}
+	run := func(args ...string) string {
+		t.Helper()
+		return mustCerne(t, append(args, "--dir", projDir)...)
+	}
+	body := filepath.Join(t.TempDir(), "b.md")
+	if err := os.WriteFile(body, []byte("The CI writes it."), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	run("note", "new", "Never commit the generated bundle of the screen", "--file", body, "--component", "web", "--when", "bash:npm publish", "--when", "edit:ui/dist/**")
+	run("feature", "new", "Paint the button", "--context", "x", "--component", "web")
+	run("search", "bundle") // builds the index the hooks read
+	calledNoise(t, repoDir, "N-0001")
+	r.git(t, "init", "-q", "-b", "main")
+	if err := os.WriteFile(filepath.Join(projDir, "guard.sh"), []byte("# "+lint.EnforceMarkWord+" N-0001\nexit 2\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	r.git(t, "add", "guard.sh")
+	r.git(t, "commit", "-q", "-m", "guard")
+	m := requestVersionRe.FindStringSubmatch(run("note", "check", "N-0001"))
+	answer := filepath.Join(t.TempDir(), "a.json")
+	if err := os.WriteFile(answer, []byte(fmt.Sprintf(`{"version":%q,"attempts":[{"tried":"x","command":"y","output":"z","caught":true}]}`, m[1])), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	run("note", "check", "N-0001", "--record", answer)
+
+	if got := r.pushed(t, "held-", "N-0001"); got != "" {
+		t.Fatalf("N-0001 came by %q", got)
+	}
+	log, err := os.ReadFile(filepath.Join(filepath.Dir(repoDir), "noteheld.ndjson"))
+	if err != nil && !os.IsNotExist(err) {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(log), "N-0001") {
+		t.Errorf("logged as held:\n%s", log)
+	}
+}

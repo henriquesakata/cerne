@@ -155,8 +155,7 @@ func promptNotesBlock(dir, sess, prompt string) (string, []string) {
 	pctx := "prompt"
 	if repoErr == nil {
 		pctx, _ = promptContext(cacheDir, repoDir, sess)
-		fresh = servingHits(cacheDir, repoDir, sess, prompt, pctx, fresh)
-		fresh = uncovered(cacheDir, repoDir, projDir, fresh, func(n index.TitleHit) string { return domain.CanonicalID(n.ID) })
+		fresh = servingHits(cacheDir, repoDir, projDir, sess, prompt, pctx, fresh)
 		if len(fresh) == 0 {
 			return "", nil
 		}
@@ -256,11 +255,12 @@ func aboutHint(cacheDir, sess, prompt string, cfg project.Config, projDir string
 	return aboutHintLine
 }
 
-// servingHits drops, silently, the hits the table holds back (heldNotes); a
-// runbook is no note and stays.
-func servingHits(cacheDir, repoDir, sess, prompt, pctx string, hits []index.TitleHit) []index.TitleHit {
-	held := heldNotes(cacheDir, repoDir, sess, prompt, app.ByRequest,
-		itemsOf(hits, func(h index.TitleHit) string { return h.ID }),
+// servingHits drops, silently, the hits a check covers (F-0754) and the ones
+// the table holds back (heldNotes); a runbook is no note and stays.
+func servingHits(cacheDir, repoDir, projDir, sess, prompt, pctx string, hits []index.TitleHit) []index.TitleHit {
+	id := func(h index.TitleHit) string { return domain.CanonicalID(h.ID) }
+	covered := app.CoveredNotes(cacheDir, repoDir, projDir, itemsOf(hits, id), true)
+	held := heldNotes(cacheDir, repoDir, sess, prompt, app.ByRequest, itemsOf(hits, func(h index.TitleHit) string { return h.ID }), covered,
 		func(string) string { return pctx })
-	return slices.DeleteFunc(hits, func(h index.TitleHit) bool { return held[domain.CanonicalID(h.ID)] })
+	return slices.DeleteFunc(hits, func(h index.TitleHit) bool { return held[id(h)] || covered[id(h)] })
 }

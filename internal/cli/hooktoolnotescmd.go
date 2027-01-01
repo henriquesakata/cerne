@@ -302,9 +302,7 @@ func projectNotesBlock(cacheDir, repoDir, projDir, sess, command, suffix string,
 	if len(fresh) == 0 {
 		return "", nil
 	}
-	held := heldAtCommand(cacheDir, repoDir, sess, command, fresh)
-	fresh = slices.DeleteFunc(fresh, func(n app.CommandNote) bool { return held[n.ID] })
-	fresh = uncovered(cacheDir, repoDir, projDir, fresh, func(n app.CommandNote) string { return n.ID })
+	fresh = offeredAtCommand(cacheDir, repoDir, projDir, sess, command, fresh)
 	if len(fresh) == 0 {
 		return "", nil
 	}
@@ -429,7 +427,7 @@ func denyAgentMerge(cmd *cobra.Command, in hookInput, format string) bool {
 // the table (F-0819), the cards of the session being the ones in hand and here
 // the path, command or prompt. It logs the ones rows 6 and 8 held, each under
 // the context context gives it.
-func heldNotes(cacheDir, repoDir, sess, here string, way app.NoteWay, ids []string, context func(id string) string) map[string]bool {
+func heldNotes(cacheDir, repoDir, sess, here string, way app.NoteWay, ids []string, covered map[string]bool, context func(id string) string) map[string]bool {
 	cards := sessionCards(cacheDir, repoDir, sess)
 	held := app.HeldNotes(repoDir, ids, way, cards, here, true)
 	out := map[string]bool{}
@@ -440,19 +438,23 @@ func heldNotes(cacheDir, repoDir, sess, here string, way app.NoteWay, ids []stri
 	if len(cards) > 0 {
 		card = cards[0]
 	}
+	// Row 1 decided the covered ones first: they are not held by a later row.
+	held = slices.DeleteFunc(held, func(h app.HeldNote) bool { return covered[h.ID] })
 	app.RecordHeldNotes(cacheDir, time.Now(), card, sess, held)
 	return out
 }
 
-// heldAtCommand is heldNotes of the notes command brings.
-func heldAtCommand(cacheDir, repoDir, sess, command string, notes []app.CommandNote) map[string]bool {
+// offeredAtCommand are the notes of command the table and the checks leave.
+func offeredAtCommand(cacheDir, repoDir, projDir, sess, command string, notes []app.CommandNote) []app.CommandNote {
 	words := map[string]string{} // note -> its trigger's words
 	for _, n := range notes {
 		words[n.ID] = n.Words
 	}
-	return heldNotes(cacheDir, repoDir, sess, command, app.ByCommand,
-		itemsOf(notes, func(n app.CommandNote) string { return n.ID }),
+	ids := itemsOf(notes, func(n app.CommandNote) string { return n.ID })
+	covered := app.CoveredNotes(cacheDir, repoDir, projDir, ids, true)
+	held := heldNotes(cacheDir, repoDir, sess, command, app.ByCommand, ids, covered,
 		func(id string) string { return "bash:" + words[id] })
+	return slices.DeleteFunc(notes, func(n app.CommandNote) bool { return held[n.ID] || covered[n.ID] })
 }
 
 // sessionCards are the cards session sess works on: the one it is bound to, or
@@ -481,11 +483,4 @@ func itemsOf[T any](notes []T, id func(T) string) []string {
 		ids[i] = id(n)
 	}
 	return ids
-}
-
-// uncovered drops from the notes a hook is about to push the ones a check
-// enforces (F-0754).
-func uncovered[T any](cacheDir, repoDir, projDir string, notes []T, id func(T) string) []T {
-	covered := app.CoveredNotes(cacheDir, repoDir, projDir, itemsOf(notes, id), true) // never nil: nil asks about every note
-	return slices.DeleteFunc(notes, func(n T) bool { return covered[id(n)] })
 }
