@@ -34,3 +34,23 @@ func TestGuideExplainsTheSpecReview(t *testing.T) {
 		}
 	}
 }
+
+// F-0830 crit. 1, 2: how to open the critic comes before the points to check,
+// for any project and any agent.
+func TestGuideSaysHowToOpenTheSpecCritic(t *testing.T) {
+	text := Search(Corpus(&cobra.Command{Use: "cerne"}), "spec review", 1)[0].Text
+	if strings.HasSuffix(text, "…") {
+		t.Errorf("the guide cuts the section at %d characters", maxText)
+	}
+	before, _, _ := strings.Cut(text, "\n1. ")
+	const how = "Use the project's reviewer if it sets effort; else pick model and effort, from medium."
+	if !strings.Contains(before, how) {
+		t.Errorf("before the first point, the answer lacks %q:\n%s", how, before)
+	}
+	for _, name := range []string{"code-reviewer", "sonnet", "opus", "haiku", "fable", "gpt", "gemini",
+		"claude", "anthropic", "openai", "google", "codex", "copilot", "cursor"} {
+		if strings.Contains(strings.ToLower(text), name) {
+			t.Errorf("the answer names %q", name)
+		}
+	}
+}

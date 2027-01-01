@@ -37,6 +37,7 @@ func longestRules(t *testing.T) int {
 // B-0190: the whole session start stays under the limit whatever the number of
 // works, handoffs and caveats, next to the longest rules and a direction of
 // 2,000 characters; what does not fit is a count and the command.
+// F-0830 crit. 5: the critic guidance stays out of the session start.
 func TestSessionStartStaysUnderTheLimit(t *testing.T) {
 	projDir, _, repoDir := setupProject(t)
 	direction := "## Decision\n\n" + strings.Repeat("north ", 333) + "no\n" // 2,000 characters

@@ -75,20 +75,20 @@ Start a session with `cerne next` (what to do now and the lint debts), then a ta
 
 ### Spec review
 
-On standard or advanced specs (any level under `gates.approve = review`), before asking for the approval, once per text: a fresh context critic that did not write the spec and can read the code, checks:
+On standard or advanced specs (any under `gates.approve = review`), before asking for the approval, once per text: a fresh context critic that did not write the spec and can read the code. Use the project's reviewer if it sets effort; else pick model and effort, from medium. Check:
 
-1. Is it what the person asked (`cerne show <id>`, `asked:`), nothing missing or added?
+1. Is it what the person asked (`asked:`), nothing missing or added?
 2. Claims about today: open each `file:line`; run it and compare (throwaway).
 3. A number: measure it and report the number.
-4. Criteria: testable as written, failure path said? Any contradict each other or a decision? What, built as asked, would still fail?
-5. What would force a design decision mid-build.
+4. Criteria: testable as written, failure path said? Any contradict each other or a decision? What would still fail?
+5. What would force a design decision.
 6. Other places: texts, screens, tests that pin today's behavior, vs "Where else this shows up" ("Onde mais aparece").
 
 On first line `approve` (nothing needs changing; a smaller finding is the builder's) or `request-changes`; one finding per line with severity and what you could not check.
 
 First `cerne spec review <id> --start` (optional; on failure, open the critic anyway). Then `cerne spec review <id> --verdict <v> --file <f>`, `--spec-changed` if changed.
 
-After `request-changes`, pass 2 gets the earlier findings and changes. Never ask another critic about the same text to swap verdicts.
+Pass 2 gets the earlier findings and changes. Never ask another critic about the same text.
 
 ### Approval by the critic's round
 
