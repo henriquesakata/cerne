@@ -3,6 +3,8 @@ package cli
 import (
 	"encoding/json"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -121,4 +123,30 @@ func sharedComponent(t *testing.T, repoDir, id string, n int, noise ...string) {
 		t.Fatal(err)
 	}
 	commitBackend(t, repoDir)
+}
+
+// F-0819 crit. 9: a note the card's text brought is not logged under the
+// component the start list knows it by.
+func TestNoteTheTextBroughtIsNotLoggedUnderTheComponent(t *testing.T) {
+	projDir, repoDir, id := momentProject(t, false)
+	mustCerne(t, "note", "new", "Feature", "--component", "x", "--when", "bash:git push", "--dir", projDir)
+	if out := mustCerne(t, "context", id, "--dir", projDir); !strings.Contains(out, "[d] N-0003") {
+		t.Fatalf("the text does not bring it:\n%s", out)
+	}
+	raw, err := os.ReadFile(filepath.Join(filepath.Dir(repoDir), "notedelivery.ndjson"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	logged := 0
+	for _, l := range outLines(string(raw)) {
+		if strings.Contains(l, `"note":"N-0003"`) {
+			logged++
+			if strings.Contains(l, "component:") {
+				t.Errorf("logged under the component: %s", l)
+			}
+		}
+	}
+	if logged == 0 {
+		t.Errorf("not logged:\n%s", raw)
+	}
 }
