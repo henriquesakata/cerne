@@ -22,6 +22,8 @@ func TestNextAndCompleteKeepTheTestMarks(t *testing.T) {
 	}
 	projDir, _ := markedCard(t, threeCriteria(false), bareResult+"Nada.\n")
 	marksFile(t, projDir, "1, 2, 3")
+	// stays readable: a scan that finds no test file leaves the rule inert
+	mustWrite(t, filepath.Join(projDir, "b_test.go"), "package x\n")
 	first := run(t, projDir, "next", "F-0001")
 	file := filepath.Join(projDir, "a_test.go")
 	if err := os.Chmod(file, 0); err != nil {
@@ -29,7 +31,7 @@ func TestNextAndCompleteKeepTheTestMarks(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = os.Chmod(file, 0o644) })
 	if got := run(t, projDir, "next", "F-0001"); got != first || strings.Contains(got, "criterion(s)") {
-		t.Fatalf("next, second call:\n%s\nfirst:\n%s", got, first)
+		t.Errorf("next, second call:\n%s\nfirst:\n%s", got, first)
 	}
 	if out, err := completeMarked(t, projDir); err != nil {
 		t.Fatalf("complete: %v\n%s", err, out)

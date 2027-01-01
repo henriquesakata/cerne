@@ -62,6 +62,8 @@ func TestTestMarksKeptBetweenCalls(t *testing.T) {
 	t.Setenv("CERNE_CACHE_DIR", t.TempDir())
 	repoDir, projDir, f := gateFixture(t, "package x\n// F-9001 crit. 1, 2\n")
 	marksProject(t, projDir)
+	// stays readable: a scan that finds no test file leaves the rule inert
+	riskWrite(t, projDir, "b_test.go", "package x\n")
 	riskGit(t, projDir, "init", "-q", "-b", "main")
 	riskGit(t, projDir, "add", "-A")
 	riskGit(t, projDir, "commit", "-q", "-m", "feat (F-9001)")
@@ -70,14 +72,14 @@ func TestTestMarksKeptBetweenCalls(t *testing.T) {
 	}
 	unreadable(t, filepath.Join(projDir, "a_test.go"))
 	for range 2 { // the risk measure reads part of the tree: nothing is dropped
-		if got := marked(readRiskEnv(projDir, "").idx); !slices.Equal(got, []string{"a_test.go"}) {
-			t.Fatalf("risk measure: %v", got)
-		}
 		if err := CheckCriterionTests(repoDir, projDir, f); err != nil {
 			t.Fatalf("complete: %v", err)
 		}
 		if n := EpicOpenCriteria(repoDir, projDir, f, []store.Feature{f}); n != 0 {
 			t.Fatalf("open criteria of the epic: %d", n)
+		}
+		if got := marked(readRiskEnv(projDir, "").idx); !slices.Equal(got, []string{"a_test.go"}) {
+			t.Fatalf("risk measure: %v", got)
 		}
 	}
 }
