@@ -127,10 +127,6 @@ func TestRoleGroupOfEachCard(t *testing.T) {
 	oldOne.ByRoleModelEffort = nil
 	oldTwo := twoEfforts.report()
 	oldTwo.ByRoleModelEffort = nil
-	// as backfill-roles leaves a card: the critic moved in, the new field not
-	backfilled := work{"builder": {rmOpus: {"high": 100}}, "critic": {rmSonnet: {"high": 100}}}.report()
-	delete(backfilled.ByRoleModelEffort, "critic")
-	backfilled.ModelEfforts[rmSonnet] = nil
 	for name, tc := range map[string]struct {
 		r    cost.Report
 		role string
@@ -142,7 +138,6 @@ func TestRoleGroupOfEachCard(t *testing.T) {
 		"mostly no effort":       {gap.report(), "builder", rmOpus + "/unknown 1"},
 		"old stamp, one effort":  {oldOne, "builder", rmOpus + "/high 1"},
 		"old stamp, two efforts": {oldTwo, "builder", rmOpus + "/unknown 1"},
-		"backfilled critic":      {backfilled, "critic", rmSonnet + "/unknown 1"},
 	} {
 		repo := t.TempDir()
 		seedRole(t, repo, rmCard{id: "F-0001", level: "padrão", r: tc.r})
@@ -340,5 +335,30 @@ func TestCombosOfACardWithNoRole(t *testing.T) {
 	}
 	if got := RoleCombos(cost.Report{}, NewPricer()); got == nil || len(got) != 0 {
 		t.Errorf("no token: %+v", got)
+	}
+}
+
+// F-0829 crit. 3: a card the role backfill completed has a critic the new field
+// does not cover: it falls back to the split by model.
+func TestRoleGroupAfterBackfillRoles(t *testing.T) {
+	t.Setenv("CERNE_CONFIG_DIR", t.TempDir())
+	repo := t.TempDir()
+	// before the backfill the critic was counted as "other"
+	seedRole(t, repo, rmCard{id: "F-0001", level: "padrão", r: work{"builder": {rmOpus: {"high": 100}}, "other": {rmSonnet: {"high": 100}}}.report()})
+	critic := cost.Counters{Input: 100}
+	body, asResult, err := cost.RolesEdit(repo, "F-0001", false, cost.FeatureRoles{Critic: critic, CriticByModel: map[string]cost.Counters{rmSonnet: critic}})
+	if err != nil || !asResult {
+		t.Fatalf("roles edit: %v, asResult %v", err, asResult)
+	}
+	if err := os.WriteFile(filepath.Join(repo, "content", "features", "F-0001", "result.md"), []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	r, _ := cost.StampedReport(repo, "F-0001")
+	if r.ByRole["critic"] != critic || r.ByRoleModelEffort["critic"] != nil {
+		t.Fatalf("fixture: critic %+v, combinations %+v", r.ByRole["critic"], r.ByRoleModelEffort["critic"])
+	}
+	got := groupsOf(roleCosts(t, repo, CostsQuery{}).RoleModels["critic"])
+	if !reflect.DeepEqual(got, []string{rmSonnet + "/high 1"}) {
+		t.Errorf("groups = %v", got)
 	}
 }
