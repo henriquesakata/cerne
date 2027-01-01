@@ -542,6 +542,23 @@ func TestEffortEdit(t *testing.T) {
 		t.Error("the edit of a done feature touched its result")
 	}
 
+	// F-0829 crit. 2: an anchor that already has the combinations, measured
+	// with no effort, gets them with it — again what a fresh stamp writes.
+	effortFixture(t, in, "s3", "F-0003", domain.StateImplemented, true)
+	old := stampBeforeEffort(t, in, "F-0003", Counters{})
+	full3 := old
+	old.ByEffort, old.ModelEfforts, old.ByEffortModel, old.ByRoleModelEffort = nil, nil, nil, nil
+	for role, split := range full3.ByRoleModel {
+		for model, c := range split {
+			old.ByRoleModelEffort = addCombo(old.ByRoleModelEffort, role, model, "unknown", c)
+		}
+	}
+	writeResult(t, repo, "F-0003", mustStamp(t, resultDoc("F-0003"), old))
+	text, _, err = EffortEdit(repo, "F-0003", false, effortOf(full3))
+	if want := mustStamp(t, resultDoc("F-0003"), full3); err != nil || text != want {
+		t.Errorf("combinations not rewritten (%v):\n%s\nwant\n%s", err, text, want)
+	}
+
 	// An implemented feature whose newest anchor already sits in an erratum
 	// gets an erratum too: the result's older block is not the one to edit.
 	effortFixture(t, in, "s3", "F-0003", domain.StateImplemented, true)
