@@ -231,3 +231,12 @@ func TestCostListsACardWithNoRole(t *testing.T) {
 		t.Errorf("%v\n%s", err, text)
 	}
 }
+
+// F-0829 crit. 17: a reversed period is refused, as the screen's is.
+func TestCostCompareRefusesAReversedPeriod(t *testing.T) {
+	projDir, _, _ := setupProject(t)
+	out, err := execCerne(t, "cost", "compare", "--since", "2027-02-01", "--until", "2027-01-01", "--dir", projDir)
+	if err == nil || !strings.Contains(err.Error(), "since is after until") {
+		t.Errorf("%v\n%s", err, out)
+	}
+}

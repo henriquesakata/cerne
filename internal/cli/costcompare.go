@@ -2,6 +2,7 @@ package cli
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"slices"
@@ -67,6 +68,9 @@ func runCostCompare(cmd *cobra.Command, dir, role string, q app.CostsQuery, sinc
 			return fmt.Errorf("%s takes a date as YYYY-MM-DD, got %q", flag, p.text)
 		}
 		*p.day = d
+	}
+	if q.Since.After(q.Until) {
+		return errors.New("since is after until")
 	}
 	ctx, err := resolveProject(dir)
 	if err != nil {
