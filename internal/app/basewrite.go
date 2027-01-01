@@ -48,7 +48,7 @@ func writeBase(projDir string, lb project.LinkedBase, mutate func(repoDir string
 		// A first clone may last longer than the age at which a lock is stolen.
 		stop := make(chan struct{})
 		defer close(stop)
-		go keepFresh(lock, baseHeartbeat, stop)
+		go gitback.KeepFresh(lock, baseHeartbeat, stop)
 		tip, err := tipOfBase(repo, url, lb.Branch)
 		if err != nil {
 			return err

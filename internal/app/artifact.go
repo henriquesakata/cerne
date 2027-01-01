@@ -299,7 +299,7 @@ func updateIndex(repoDir, dbPath, old, head string) ([]string, error) {
 // matters, index from the HEAD commit's tree instead of the worktree, which no
 // reset can tear, and drop the lock.
 func RebuildIndex(repoDir, dbPath string, syncedAt time.Time) error {
-	return gitback.WithLock(gitback.LockPath(repoDir), func() error {
+	return gitback.WithLockRenewed(gitback.LockPath(repoDir), func() error {
 		return index.Rebuild(repoDir, dbPath, syncedAt)
 	})
 }
@@ -313,7 +313,7 @@ const indexWholeEvery = 7 * 24 * time.Hour
 // builds whole when that cannot give what a whole build would. It runs under
 // the backend lock, as RebuildIndex does.
 func PullIndex(repoDir, dbPath string, now time.Time) error {
-	return gitback.WithLock(gitback.LockPath(repoDir), func() error {
+	return gitback.WithLockRenewed(gitback.LockPath(repoDir), func() error {
 		if updatedOnPull(repoDir, dbPath, now) && index.SameEntities(repoDir, dbPath) {
 			return nil
 		}
