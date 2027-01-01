@@ -4,10 +4,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/henriquesakata/cerne/internal/domain"
@@ -74,7 +76,12 @@ type ratingEvents struct {
 // countRatings reads the answers and what each card got. The changes of the
 // notes are read only when they can change a row.
 func countRatings(repoDir string) (map[string]noteRating, error) {
-	said, err := readRatingEvents(repoDir)
+	// One pass over the log: a hook pays this after each write (F-0819).
+	events, err := store.ReadEventsOfKinds(repoDir, eventNoteFeedback, domain.EventCardUsage, "note.")
+	if err != nil {
+		return nil, err
+	}
+	said, err := readRatingEvents(repoDir, events)
 	if err != nil {
 		return nil, err
 	}
@@ -89,9 +96,7 @@ func countRatings(repoDir string) (map[string]noteRating, error) {
 	few(said.uncited, uncitedAt)
 	var changed map[string]time.Time
 	if len(said.noise)+len(said.uncited) > 0 {
-		if changed, err = noteChanges(repoDir); err != nil {
-			return nil, err
-		}
+		changed = noteChanges(events)
 	}
 	out := map[string]noteRating{}
 	for n, h := range said.helped {
@@ -121,23 +126,14 @@ func countRatings(repoDir string) (map[string]noteRating, error) {
 
 // readRatingEvents is the standing answers of the delivered cards about the
 // project's notes, and the notes each got and cited neither way.
-func readRatingEvents(repoDir string) (ratingEvents, error) {
+func readRatingEvents(repoDir string, events []domain.Event) (ratingEvents, error) {
 	said := ratingEvents{map[string]int{}, map[string][]heard{}, map[string][]heard{}}
-	events, err := store.ReadEventsOfType(repoDir, eventNoteFeedback)
-	if err != nil {
-		return said, err
-	}
-	answers := cardAnswers(events)
-	got, err := cardGot(repoDir)
-	if err != nil {
-		return said, err
-	}
-	var unread error // of a card: its answer may be the one that frees a note
-	delivered := deliveredLookup(repoDir, &unread)
+	answers, got := cardAnswers(events), cardGot(events)
+	delivered, unread := deliveredAmong(repoDir, slices.Collect(maps.Keys(answers)))
 	// A linked base's notes keep the rules of today.
 	ours := func(n string) bool { return strings.HasPrefix(n, "N-") }
 	for c, a := range answers {
-		if !delivered(c) {
+		if !delivered[c] {
 			continue
 		}
 		for _, n := range slices.Compact(slices.Sorted(slices.Values(a.helped))) {
@@ -161,13 +157,12 @@ func readRatingEvents(repoDir string) (ratingEvents, error) {
 
 // cardGot is, per card, the notes the record of its complete says it was shown
 // (F-0721), each with the last time one did.
-func cardGot(repoDir string) (map[string]map[string]time.Time, error) {
-	events, err := store.ReadEventsOfType(repoDir, domain.EventCardUsage)
-	if err != nil {
-		return nil, err
-	}
+func cardGot(events []domain.Event) map[string]map[string]time.Time {
 	out := map[string]map[string]time.Time{}
 	for _, ev := range events {
+		if ev.Type != domain.EventCardUsage {
+			continue
+		}
 		var u CardUsage
 		if json.Unmarshal([]byte(ev.Payload["record"]), &u) != nil {
 			continue // a record that cannot be read got nothing
@@ -182,7 +177,7 @@ func cardGot(repoDir string) (map[string]map[string]time.Time, error) {
 			}
 		}
 	}
-	return out, nil
+	return out
 }
 
 // RejectedBy are the cards that make row 6 of the table hold note n at its file
@@ -198,33 +193,39 @@ func RejectedBy(repoDir string, n store.Note) []string {
 	return nil
 }
 
-// deliveredLookup looks up whether a card is delivered, each loaded once: only
-// the ones an answer about a candidate names are. A card that is not there is
-// not; one that cannot be read is told in unread.
-func deliveredLookup(repoDir string, unread *error) func(string) bool {
-	known := map[string]bool{}
-	return func(c string) bool {
-		d, seen := known[c]
-		if !seen {
-			f, err := store.LoadFeature(repoDir, c)
-			if err != nil && !errors.Is(err, store.ErrNotFound) {
-				*unread = err
-			}
-			d = err == nil && (f.State == domain.StateImplemented || f.State == domain.StateDone)
-			known[c] = d
-		}
-		return d
+// deliveredAmong says which of cards are implemented or done; the error is of a
+// card that cannot be read, whose answer may be the one that frees a note. The
+// files are read a few at a time: a hook pays this, and opening them one by one
+// is what costs (F-0819).
+func deliveredAmong(repoDir string, cards []string) (map[string]bool, error) {
+	features, errs := make([]store.Feature, len(cards)), make([]error, len(cards))
+	var wg sync.WaitGroup
+	free := make(chan struct{}, 8)
+	for i, c := range cards {
+		free <- struct{}{}
+		wg.Go(func() {
+			features[i], errs[i] = store.LoadFeature(repoDir, c)
+			<-free
+		})
 	}
+	wg.Wait()
+	delivered := map[string]bool{}
+	var unread error
+	for i, c := range cards {
+		switch f, err := features[i], errs[i]; {
+		case err == nil:
+			delivered[c] = f.State == domain.StateImplemented || f.State == domain.StateDone
+		case !errors.Is(err, store.ErrNotFound):
+			unread = err
+		}
+	}
+	return delivered, unread
 }
 
 // noteChanges is when each note last changed what it says or when it shows up:
 // its text or title, gist, conditions or components. An erratum, a link, a
 // review or a candidate mark is no such change.
-func noteChanges(repoDir string) (map[string]time.Time, error) {
-	events, err := store.ReadEventsOfPrefix(repoDir, "note.")
-	if err != nil {
-		return nil, err
-	}
+func noteChanges(events []domain.Event) map[string]time.Time {
 	out := map[string]time.Time{}
 	comps := map[string]string{}
 	for _, ev := range events {
@@ -241,7 +242,7 @@ func noteChanges(repoDir string) (map[string]time.Time, error) {
 			out[n] = ev.At
 		}
 	}
-	return out, nil
+	return out
 }
 
 // movedComponents reports whether a note.retagged changed the components, and
