@@ -24,6 +24,8 @@ sh scripts/preflight.sh                          # before a push: the repo-wide 
 go vet ./... && go test ./... -count=1 -timeout 30m   # the full suite
 ```
 
+The preflight also fails when the commits of your branch change `ui/dist` or hold something shaped like a secret, so it needs `origin/main` and [gitleaks](https://github.com/gitleaks/gitleaks#installing): `brew install gitleaks`, or `go install github.com/zricethezav/gitleaks/v8@v8.30.1`, the version the CI scans with.
+
 The full suite spawns real git processes and takes several minutes; the `-timeout 30m` is there because a loaded machine can pass Go's default 10 minutes per package. CI runs the same command on every pull request, so running focused tests locally and letting CI run the rest is fine.
 
 ## What a pull request needs
