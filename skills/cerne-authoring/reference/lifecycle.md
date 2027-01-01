@@ -82,13 +82,13 @@ On standard or advanced specs (any level under `gates.approve = review`), before
 3. A number: measure it and report the number.
 4. Criteria: testable as written, failure path said? Any contradict each other or a decision? What, built as asked, would still fail?
 5. What would force a design decision mid-build.
-6. Texts, screens, tests that pin today's behavior, against "Where else this shows up" ("Onde mais aparece").
+6. Other places: texts, screens, tests that pin today's behavior, vs "Where else this shows up" ("Onde mais aparece").
 
-On first line `approve` (nothing needs changing; a smaller finding is the builder's) or `request-changes`; then one finding per line with severity and what you could not check.
+On first line `approve` (nothing needs changing; a smaller finding is the builder's) or `request-changes`; one finding per line with severity and what you could not check.
 
-First `cerne spec review <id> --start` (optional; on failure, open the critic anyway). Then `cerne spec review <id> --verdict <v> --file <file>`, `--spec-changed` if changed.
+First `cerne spec review <id> --start` (optional; on failure, open the critic anyway). Then `cerne spec review <id> --verdict <v> --file <f>`, `--spec-changed` if changed.
 
-After `request-changes`, pass two gets the earlier findings and changes. Never ask another critic about the same text to swap verdicts.
+After `request-changes`, pass 2 gets the earlier findings and changes. Never ask another critic about the same text to swap verdicts.
 
 ### Approval by the critic's round
 
