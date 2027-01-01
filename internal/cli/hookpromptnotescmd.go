@@ -152,10 +152,10 @@ func promptNotesBlock(dir, sess, prompt string) (string, []string) {
 	// bound to; the measure of that context orders the unseen title matches.
 	// Read only when there is something to show (the log read is not cheap).
 	repoDir, repoErr := guardedRepoDir(cacheDir, cfg, projDir)
-	pctx := "prompt"
+	pctx, rows := "prompt", map[string]app.NoteRow(nil)
 	if repoErr == nil {
 		pctx, _ = promptContext(cacheDir, repoDir, sess)
-		fresh = servingHits(cacheDir, repoDir, projDir, sess, prompt, pctx, fresh)
+		fresh, rows = servingHits(cacheDir, repoDir, projDir, sess, prompt, pctx, fresh)
 		if len(fresh) == 0 {
 			return "", nil
 		}
@@ -176,7 +176,7 @@ func promptNotesBlock(dir, sess, prompt string) (string, []string) {
 	for _, id := range ids {
 		contexts[id] = pctx
 	}
-	app.RecordContextDeliveries(cacheDir, time.Now(), app.DeliveryReminder, "", sess, ids, contexts)
+	app.RecordRowDeliveries(cacheDir, time.Now(), app.DeliveryReminder, "", sess, ids, contexts, rows, false)
 	var b strings.Builder
 	b.WriteString("cerne: notes that may apply to this prompt (run `cerne show <id>` to read one):")
 	mark := repoErr == nil && project.UnreviewedMark(projDir) // a clone we cannot vouch for is not read
@@ -256,11 +256,12 @@ func aboutHint(cacheDir, sess, prompt string, cfg project.Config, projDir string
 }
 
 // servingHits drops, silently, the hits a check covers (F-0754) and the ones
-// the table holds back (heldNotes); a runbook is no note and stays.
-func servingHits(cacheDir, repoDir, projDir, sess, prompt, pctx string, hits []index.TitleHit) []index.TitleHit {
+// the table holds back (heldNotes); a runbook is no note and stays. rows are
+// the rows of the notes that stay.
+func servingHits(cacheDir, repoDir, projDir, sess, prompt, pctx string, hits []index.TitleHit) ([]index.TitleHit, map[string]app.NoteRow) {
 	id := func(h index.TitleHit) string { return domain.CanonicalID(h.ID) }
 	covered := app.CoveredNotes(cacheDir, repoDir, projDir, itemsOf(hits, id), true)
-	held := heldNotes(cacheDir, repoDir, sess, prompt, app.ByRequest, itemsOf(hits, func(h index.TitleHit) string { return h.ID }), covered,
+	held, rows := heldNotes(cacheDir, repoDir, sess, prompt, app.ByRequest, itemsOf(hits, func(h index.TitleHit) string { return h.ID }), covered,
 		func(string) string { return pctx })
-	return slices.DeleteFunc(hits, func(h index.TitleHit) bool { return held[id(h)] || covered[id(h)] })
+	return slices.DeleteFunc(hits, func(h index.TitleHit) bool { return held[id(h)] || covered[id(h)] }), rows
 }

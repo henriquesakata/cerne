@@ -81,6 +81,8 @@ type ContextItem struct {
 	Body       string   `json:"body,omitempty"`
 	// Unreadable: a linked body the package could not read (critic L5).
 	Unreadable bool `json:"unreadable,omitempty"`
+	// NoteRow is the row that brought a note, for who logs it; no output has it.
+	NoteRow `json:"-"`
 }
 
 // LeftOut is a note a file or a component would bring that the table holds by
@@ -245,6 +247,7 @@ func taskContext(repoDir, id string, budget int, content bool, cut PackCut) (Tas
 func (p *TaskPack) setHeld(h *packHeld) {
 	p.LeftOut, p.Held = h.close(p.Items)
 	p.Waiting = len(h.waiting)
+	h.stamp(p.Items)
 }
 
 // TaskIndex is what a binding point prints (criterion 9): the notes of rings
@@ -260,7 +263,8 @@ func TaskIndex(repoDir, id string, covered map[string]bool) ([]ContextItem, erro
 	if err != nil {
 		return nil, err
 	}
-	items, _ := t.neighbourhood(repoDir, notes, nil, nil, false, false, PackCut{Covered: covered, All: true})
+	items, held := t.neighbourhood(repoDir, notes, nil, nil, false, false, PackCut{Covered: covered, All: true})
+	held.stamp(items) // the rules, which CutList never sees (F-0819)
 	return items, nil
 }
 

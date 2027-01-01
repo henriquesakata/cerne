@@ -146,12 +146,6 @@ func RecordRowDeliveries(cacheDir string, now time.Time, channel, target, sess s
 	recordDeliveries(cacheDir, now, channel, target, sess, ids, contexts, rows, pack)
 }
 
-// RecordPackDeliveries is RecordContextDeliveries for the task package, each
-// line marked as the package's (F-0717).
-func RecordPackDeliveries(cacheDir string, now time.Time, target, sess string, ids []string, contexts map[string]string) {
-	recordDeliveries(cacheDir, now, DeliveryContext, target, sess, ids, contexts, nil, true)
-}
-
 func recordDeliveries(cacheDir string, now time.Time, channel, target, sess string, ids []string, contexts map[string]string, rows map[string]NoteRow, pack bool) {
 	recordNoteLines(filepath.Join(cacheDir, deliveryFile), now, channel, target, sess, ids, contexts, rows, pack)
 }

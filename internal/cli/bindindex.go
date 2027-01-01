@@ -163,16 +163,15 @@ func recordContextDeliveries(cmd *cobra.Command, repoDir, task string, items []a
 		}
 	}
 	var ids []string
+	rows := map[string]app.NoteRow{} // F-0819
 	for _, it := range items {
 		if it.Kind == "note" {
 			ids = append(ids, it.ID)
+			rows[it.ID] = it.NoteRow
 		}
 	}
-	if cmd != nil { // the package command: its lines are marked (F-0717)
-		app.RecordPackDeliveries(filepath.Dir(repoDir), time.Now(), task, app.ClaudeSession(), ids, contexts)
-		return
-	}
-	app.RecordContextDeliveries(filepath.Dir(repoDir), time.Now(), app.DeliveryContext, task, app.ClaudeSession(), ids, contexts)
+	// The package command's lines are marked (F-0717).
+	app.RecordRowDeliveries(filepath.Dir(repoDir), time.Now(), app.DeliveryContext, task, app.ClaudeSession(), ids, contexts, rows, cmd != nil)
 }
 
 // taskRef is the first feature-family id of a work's refs: the task it is for.

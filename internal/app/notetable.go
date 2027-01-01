@@ -119,6 +119,9 @@ type noteVerdict struct {
 	arrives bool
 }
 
+// row is what a delivery records of the verdict.
+func (v noteVerdict) row() NoteRow { return NoteRow{v.line, v.score} }
+
 // barred reports a note the text has no place for, whether or not a check
 // covers it: off its subject, only for its subject, or rejected and not one
 // that holds in every card.
@@ -148,9 +151,12 @@ func (t noteTable) decide(n store.Note, way NoteWay, linked bool) noteVerdict {
 	case isRule(n) && !holdsAtMoment(n):
 		return noteVerdict{line: 7, arrives: true}
 	}
-	v := noteVerdict{line: 9, arrives: true,
-		score: t.ratings[n.ID].score(n, way, t.shares == nil || t.shares(n))}
-	if t.rated && v.score <= scoreBar && !isTerm(n) {
+	v := noteVerdict{line: 9, arrives: true}
+	if !t.rated {
+		return v // no score is measured
+	}
+	v.score = t.ratings[n.ID].score(n, way, t.shares == nil || t.shares(n))
+	if v.score <= scoreBar && !isTerm(n) {
 		v.line, v.arrives = 8, false
 	}
 	return v
