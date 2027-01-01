@@ -469,7 +469,8 @@ func newNoteShowCmd(dir *string) *cobra.Command {
 		Use:   "show <id>...",
 		Short: "Show a note (metadata + body) read straight from the backend",
 		Long: "Prints the metadata (id, state, durable, informs, reason/successor) and the note's markdown body, " +
-			"both read straight from the backend (store) — immune to a stale '.docs/' projection. --json prints the " +
+			"both read straight from the backend (store) — immune to a stale '.docs/' projection. The score line is the average " +
+			"of the delivered cards' ratings and the adjustments no card changes: a rule, nobody cites it (F-0819). --json prints the " +
 			"note's fields (forbid included) plus its body. Several ids print in the order asked, each as it " +
 			"would alone; one that fails does not stop the others, and with --json more than one is an array.",
 		Args: cobra.MinimumNArgs(1),

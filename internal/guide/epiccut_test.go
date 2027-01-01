@@ -44,3 +44,28 @@ func TestGuideTellsNoFilterThatLeft(t *testing.T) {
 		}
 	}
 }
+
+// F-0819 crit. 16: the questions about a note's score and how it did come to the
+// entry that says where each is read.
+func TestGuideAnswersWhereTheScoreIsRead(t *testing.T) {
+	for _, q := range []string{
+		"what is the score of a note?",
+		"does the note score predict what helps?",
+		"which rules are called noise and never helped?",
+		"qual é a pontuação de uma nota?",
+		"quais regras foram chamadas de ruído e nunca ajudaram?",
+	} {
+		got := Search(Corpus(&cobra.Command{Use: "cerne"}), q, 1)
+		if len(got) == 0 || !strings.HasPrefix(got[0].Title, "What is a note's score") {
+			t.Fatalf("%q: rank 1 is not the entry: %+v", q, got)
+		}
+		if n := utf8.RuneCountInString(got[0].Text); n > 1200 {
+			t.Errorf("entry has %d characters, the guide prints 1200", n)
+		}
+		for _, want := range []string{"cerne note show", "cerne stats --knowledge", "score_bands", "noisy_rules", "cerne note when", "not measured"} {
+			if !strings.Contains(got[0].Text, want) {
+				t.Errorf("answer lacks %q", want)
+			}
+		}
+	}
+}

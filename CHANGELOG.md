@@ -33,6 +33,14 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
   that waited for their file or command, and the rejected-notes list. A held note
   the agent opened takes an answer in `cerne note feedback`.
   Ask `cerne guide "why did this note reach the agent, or not?"`.
+- **The score can be checked.** `cerne note show` says a note's average, how
+  many ratings formed it and the adjustments no card changes (`--json`:
+  `score`). `cerne stats --knowledge` shows how the notes the score decided did,
+  by score band, and lists the rules two or more cards called noise that never
+  helped, with the `cerne note when` that changes each (`score_bands`,
+  `noisy_rules`). The record `cerne feature complete` writes now carries the
+  table row and score of each note, and the ones held by score; records from an
+  older cerne enter no band.
 - For contributors: `scripts/preflight.sh` now fails before the push on a
   `ui/dist` or a secret in the commits of the branch, on an MCP tool missing
   from the bundle manifest, on a stale list of agents and on a quoted `cerne`
