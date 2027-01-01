@@ -236,6 +236,19 @@ func TestCoveredNotesInRingD(t *testing.T) {
 	if got, _ := c.ringD(covered); !slices.Equal(got, ids[2:5]) {
 		t.Errorf("by text: %q, want %q", got, ids[2:5])
 	}
+	// Nor does noise take it out of its place when it holds in every card.
+	if err := store.SaveNote(c.repo, store.Note{ID: "N-0101", Title: "Desconto do boleto N-0101", State: domain.NoteActive, When: []string{domain.TriggerAlways}, CreatedAt: ccT0, UpdatedAt: ccT0}); err != nil {
+		t.Fatal(err)
+	}
+	for i, card := range []string{"F-0011", "F-0012"} {
+		c.card(card, domain.StateDone, "Outro assunto", "Nada em comum.", "")
+		answer(t, c.repo, card, i+1, "", "N-0101")
+	}
+	judged := PackNoteCut(filepath.Dir(c.repo), c.repo, "F-0100", nil, ccAt(1000))
+	judged.Covered = covered.Covered
+	if got, _ := c.ringD(judged); !slices.Equal(got, ids[2:5]) {
+		t.Errorf("by text, an always note called noise: %q, want %q", got, ids[2:5])
+	}
 
 	c = newSimilarFixture(t)
 	c.notes(ids...)

@@ -120,10 +120,11 @@ type noteVerdict struct {
 }
 
 // barred reports a note the text has no place for, whether or not a check
-// covers it: off its subject, only for its subject, or rejected.
+// covers it: off its subject, only for its subject, or rejected and not one
+// that holds in every card.
 func (t noteTable) barred(n store.Note) bool {
 	return t.off[n.ID] || !t.all && slices.Contains(n.When, domain.TriggerSubject) ||
-		t.rated && t.ratings[n.ID].rejected() && !isTerm(n)
+		t.rated && t.ratings[n.ID].rejected() && !isTerm(n) && !holdsAlways(n)
 }
 
 // decide reads the table for note n that way brought, linked saying whether
