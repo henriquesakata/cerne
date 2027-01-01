@@ -86,14 +86,14 @@ func legacyGauntletRecorded(section string) bool {
 // feature in development is charged too, by the strict reader, once its result
 // has a Gauntlet record started (B-0111). The sibling of
 // result-missing-evidence, charging the loop instead of the criteria.
-func resultGauntletFindings(repoDir string, features []store.Feature, events []domain.Event) []Finding {
+func resultGauntletFindings(pass *Pass, repoDir string, features []store.Feature, events []domain.Event) []Finding {
 	var out []Finding
-	last := lastCompletions(events)
+	last, lang := lastCompletions(events), store.DocsLanguage(repoDir)
 	for _, f := range features {
-		if f.State == domain.StateInDevelopment && gauntletStarted(repoDir, f.ID) {
+		if f.State == domain.StateInDevelopment && gauntletStarted(pass, repoDir, f.ID, lang) {
 			// complete reads this result with the strict reader: once a
 			// record is started, the lint charges what complete refuses (B-0111)
-			out = append(out, cardGauntletFinding(repoDir, f, features, events, false)...)
+			out = append(out, cardGauntletFinding(pass, repoDir, f, features, events, false)...)
 			continue
 		}
 		if f.State != domain.StateImplemented && f.State != domain.StateDone {
@@ -103,21 +103,15 @@ func resultGauntletFindings(repoDir string, features []store.Feature, events []d
 			continue
 		}
 		legacy := !completedAfter(last, f.ID, resultGauntletStrictSince)
-		out = append(out, cardGauntletFinding(repoDir, f, features, events, legacy)...)
+		out = append(out, cardGauntletFinding(pass, repoDir, f, features, events, legacy)...)
 	}
 	return out
 }
 
 // gauntletStarted reports whether feature id's result has a "## Gauntlet"
 // section with something written outside the template's guide comments.
-func gauntletStarted(repoDir, id string) bool {
-	result, _ := os.ReadFile(filepath.Join(repoDir, "content", "features", id, "result.md"))
-	for _, s := range gauntletSections(StripHTMLComments(result)) {
-		if strings.TrimSpace(s) != "" {
-			return true
-		}
-	}
-	return false
+func gauntletStarted(pass *Pass, repoDir, id string, lang doclang.Lang) bool {
+	return slices.ContainsFunc(gauntletSectionsAt(pass, repoDir, cardDoc(id, "result"), lang), func(s gauntletSection) bool { return s.Written })
 }
 
 // specOf is feature id's spec in the backend; nil when unreadable.
@@ -133,20 +127,20 @@ func specOf(repoDir, id string) []byte {
 // its bar. strict then means an exemption written in the result does not
 // count. So is a light card with an exempt bar owed nothing (F-0779). Every
 // other feature is read by its result alone, as before.
-func specBarRule(repoDir string, f store.Feature, features []store.Feature) (skip, strict bool, why string) {
-	spec := specOf(repoDir, f.ID)
+func specBarRule(pass *Pass, repoDir string, f store.Feature, features []store.Feature) (skip, strict bool, why string) {
+	spec := specFactsOf(pass, repoDir, f.ID)
 	if strings.HasPrefix(f.ID, "T-") {
-		if parent, ok := doccheck.BarInherited(spec); ok {
+		if spec.Inherited {
 			switch {
-			case parent != f.Parent:
-				return false, false, fmt.Sprintf("its bar is inherited from %s, which is not its parent", parent)
-			case !doccheck.BarNamed(specOf(repoDir, parent)):
-				return false, false, fmt.Sprintf("its bar is inherited from %s, whose spec names no bar of its own", parent)
+			case spec.Parent != f.Parent:
+				return false, false, fmt.Sprintf("its bar is inherited from %s, which is not its parent", spec.Parent)
+			case !specFactsOf(pass, repoDir, spec.Parent).Named:
+				return false, false, fmt.Sprintf("its bar is inherited from %s, whose spec names no bar of its own", spec.Parent)
 			}
 			return true, false, ""
 		}
-		if _, err := doccheck.SpecBar(spec); err == nil {
-			if doccheck.BarExempt(spec) {
+		if spec.Bar {
+			if spec.Exempt {
 				return true, false, ""
 			}
 			strict = true
@@ -159,8 +153,8 @@ func specBarRule(repoDir string, f store.Feature, features []store.Feature) (ski
 		if c.State == domain.StateRejected || c.State == domain.StateSuperseded {
 			continue // an abandoned task inherits nothing
 		}
-		if parent, ok := doccheck.BarInherited(specOf(repoDir, c.ID)); ok && parent == f.ID {
-			if !doccheck.BarNamed(spec) {
+		if child := specFactsOf(pass, repoDir, c.ID); child.Inherited && child.Parent == f.ID {
+			if !spec.Named {
 				return false, false, fmt.Sprintf("task %s inherits its bar, but its spec names no bar of its own", c.ID)
 			}
 			strict = true
@@ -168,7 +162,7 @@ func specBarRule(repoDir string, f store.Feature, features []store.Feature) (ski
 	}
 	// A light card whose bar has no round to run owes no record (F-0779): its
 	// result is born without the section.
-	skip = !strict && lightExempt(repoDir, f.ID)
+	skip = !strict && lightExempt(pass, repoDir, f.ID)
 	return skip, strict, ""
 }
 
@@ -176,9 +170,9 @@ func specBarRule(repoDir string, f store.Feature, features []store.Feature) (ski
 // CheckResult. A critic-only bar (F-0772) is proved by a pass of the critic in
 // events, the backend's log, and by nothing the result says; any other bar, by
 // the result's record.
-func cardGauntletFinding(repoDir string, f store.Feature, features []store.Feature, events []domain.Event, legacy bool) []Finding {
-	if !doccheck.BarCriticOnly(specOf(repoDir, f.ID)) {
-		return gauntletFinding(repoDir, f, features, legacy)
+func cardGauntletFinding(pass *Pass, repoDir string, f store.Feature, features []store.Feature, events []domain.Event, legacy bool) []Finding {
+	if !specFactsOf(pass, repoDir, f.ID).CriticOnly {
+		return gauntletFinding(pass, repoDir, f, features, legacy)
 	}
 	if criticPassRecorded(events, f.ID) {
 		return nil
@@ -187,7 +181,7 @@ func cardGauntletFinding(repoDir string, f store.Feature, features []store.Featu
 	return []Finding{{
 		Rule:   RuleResultMissingGauntlet,
 		Entity: f.ID,
-		File:   filepath.ToSlash(filepath.Join("content", "features", f.ID, "result.md")),
+		File:   cardDoc(f.ID, "result"),
 		Detail: fmt.Sprintf(`no critic pass recorded: %s (%s) — feature %s: the spec's bar is "%s: %s", which owes a recorded pass of the critic, and a line written in the result does not count. Record one: cerne gauntlet critic %s --pass 1 --majors <n> --minors <n> (with majors or minors, one --fixed, --refuted or --limit per major and one --minor- form per minor)`,
 			f.ID, f.Title, f.State, doclang.Display(doclang.BarLabel, l), doclang.Display(doclang.CriticOnly, l), f.ID),
 	}}
@@ -208,21 +202,17 @@ func criticPassRecorded(events []domain.Event, id string) bool {
 // gauntletFinding is the per-feature result-missing-gauntlet check, shared by
 // the lint loop and CheckResult. legacy lets the pre-F-0304 predicate vouch;
 // features is the backend's, for a parent's inheriting tasks (T-0007).
-func gauntletFinding(repoDir string, f store.Feature, features []store.Feature, legacy bool) []Finding {
-	resultPath := filepath.Join("content", "features", f.ID, "result.md")
-	skip, strict, why := specBarRule(repoDir, f, features)
+func gauntletFinding(pass *Pass, repoDir string, f store.Feature, features []store.Feature, legacy bool) []Finding {
+	resultPath := cardDoc(f.ID, "result")
+	skip, strict, why := specBarRule(pass, repoDir, f, features)
 	if skip {
 		return nil
 	}
 	if why != "" {
-		return []Finding{{Rule: RuleResultMissingGauntlet, Entity: f.ID, File: filepath.ToSlash(resultPath),
+		return []Finding{{Rule: RuleResultMissingGauntlet, Entity: f.ID, File: resultPath,
 			Detail: fmt.Sprintf("%s (%s) — %s: an inherited bar needs the parent's named bar and its round in the parent's result; declare the task's own bar or name one on the parent", f.ID, f.Title, why)}}
 	}
 	legacy = legacy && !strict
-	result, err := os.ReadFile(filepath.Join(repoDir, resultPath))
-	if err != nil {
-		result = nil // absence of the doc is missing-gate-doc's job; here absence = no record
-	}
 	// Every section is read and one complete record is enough: a template
 	// copy or a narrative section above the record must not hide it. With none
 	// complete, the last section's problem is told — the template puts the
@@ -233,14 +223,17 @@ func gauntletFinding(repoDir string, f store.Feature, features []store.Feature, 
 	// feature is closed (F-0305); an entry ends at the next "## errata" heading.
 	// They can only vouch: the finding's File is result.md, so the detail is
 	// always the result's own problem.
-	own := gauntletSections(StripHTMLComments(result))
-	for i, section := range append(own, gauntletSections(errataText(repoDir, f))...) {
-		rec := parseGauntlet(section)
-		exemptInResult := strict && rec.exempt
+	// Absence of the result is missing-gate-doc's job; here absence = no record.
+	sections := gauntletSectionsAt(pass, repoDir, resultPath, lang)
+	own := len(sections)
+	if !domain.TitleEditable(f.State) {
+		sections = append(sections, gauntletSectionsAt(pass, repoDir, errataDoc(f.ID), lang)...)
+	}
+	for i, section := range sections {
+		p, exemptInResult := section.Problem, strict && section.Exempt
 		if exemptInResult {
-			rec.exempt = false // the spec names a bar: the round is owed (T-0007)
+			p = section.Owed // the spec names a bar: the round is owed (T-0007)
 		}
-		p := rec.problem(lang)
 		if strings.HasSuffix(p, " has no verdict") {
 			p += fmt.Sprintf(`; if it is a note, start it with another word, e.g. "%s N"`, doclang.Display(doclang.PrepNote, lang))
 		}
@@ -249,17 +242,17 @@ func gauntletFinding(repoDir string, f store.Feature, features []store.Feature, 
 		}
 		// The legacy predicate vouches only for the result's own sections: an
 		// erratum is written now and answers to the strict reader.
-		if p == "" || (legacy && i < len(own) && legacyGauntletRecorded(section)) {
+		if p == "" || (legacy && i < own && section.Legacy) {
 			return nil
 		}
-		if i < len(own) {
+		if i < own {
 			detail = p
 		}
 	}
 	return []Finding{{
 		Rule:   RuleResultMissingGauntlet,
 		Entity: f.ID,
-		File:   filepath.ToSlash(resultPath),
+		File:   resultPath,
 		Detail: fmt.Sprintf("result.md has no complete Gauntlet record: %s (%s) — feature %s: %s. Form: %s (cerne-authoring skill)", detail, f.Title, f.State, resultFix(f, `inside a "## Gauntlet" section`), gauntletForm(lang)),
 	}}
 }

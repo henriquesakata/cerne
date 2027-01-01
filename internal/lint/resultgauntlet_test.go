@@ -47,7 +47,7 @@ func TestResultGauntletFindings(t *testing.T) {
 			writeDoc(t, dir, "content/features/F-0001/result.md", tc.result)
 			events := []domain.Event{{EntityID: "F-0001", Type: "feature.completed", At: tc.completedAt}}
 
-			got := resultGauntletFindings(dir, []store.Feature{f}, events)
+			got := resultGauntletFindings(nil, dir, []store.Feature{f}, events)
 			if tc.wantDetail == "" {
 				if len(got) != 0 {
 					t.Fatalf("want no findings, got %v", got)
@@ -77,7 +77,7 @@ func TestResultGauntletMissingDoc(t *testing.T) {
 		t.Fatal(err)
 	}
 	events := []domain.Event{{EntityID: "F-0001", Type: "feature.completed", At: resultGauntletSince.Add(time.Hour)}}
-	got := resultGauntletFindings(dir, []store.Feature{f}, events)
+	got := resultGauntletFindings(nil, dir, []store.Feature{f}, events)
 	if len(got) != 1 || !strings.Contains(got[0].Detail, `no "## Gauntlet" section`) {
 		t.Fatalf("want one missing-section finding, got %v", got)
 	}
@@ -388,7 +388,7 @@ func TestGauntletGrandfather(t *testing.T) {
 			}
 			writeDoc(t, dir, "content/features/F-0001/result.md", tc.result)
 			events := []domain.Event{{EntityID: "F-0001", Type: "feature.completed", At: tc.at}}
-			got := resultGauntletFindings(dir, []store.Feature{f}, events)
+			got := resultGauntletFindings(nil, dir, []store.Feature{f}, events)
 			if tc.want == "" {
 				if len(got) != 0 {
 					t.Fatalf("want clean, got %v", got)
@@ -514,7 +514,7 @@ func TestResultGauntletInDevelopmentRecordStarted(t *testing.T) {
 				t.Fatal(err)
 			}
 			writeDoc(t, dir, "content/features/F-0001/result.md", tc.result)
-			got := resultGauntletFindings(dir, []store.Feature{f}, nil)
+			got := resultGauntletFindings(nil, dir, []store.Feature{f}, nil)
 			if !tc.charge {
 				if len(got) != 0 {
 					t.Fatalf("want no findings, got %v", got)

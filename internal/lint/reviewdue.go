@@ -85,13 +85,13 @@ func reviewDueFindings(decisions []store.Decision, notes []store.Note, runbooks 
 }
 
 // reviewChangedFindings is the review-due findings the content decides.
-func reviewChangedFindings(repoDir string, decisions []store.Decision, notes []store.Note, runbooks []store.Runbook) ([]Finding, error) {
+func reviewChangedFindings(pass *Pass, repoDir string, decisions []store.Decision, notes []store.Note, runbooks []store.Runbook) ([]Finding, error) {
 	var findings []Finding
 	for _, r := range reviewedEntities(decisions, notes, runbooks) {
 		if r.rv == nil {
 			continue
 		}
-		hash, err := store.ReviewContentHash(repoDir, r.kind, r.id)
+		hash, err := contentHash(pass, repoDir, r.kind, r.id)
 		if err != nil {
 			return nil, err
 		}

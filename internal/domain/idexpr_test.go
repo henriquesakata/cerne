@@ -28,6 +28,7 @@ var idExpressionExceptions = []struct{ file, fragment, why string }{
 	{"internal/compile/rewrite.go", "entityIDRx =", "runs through ReplaceLocalIDs"},
 	{"internal/lint/lint.go", "ackRx =", "the marker: takes a base name with the id"},
 	{"internal/lint/staledecision.go", "decisionMentionRx =", "runs on WithoutBaseIDs"},
+	{"internal/lint/facts.go", "noteIDRe =", "runs on WithoutBaseIDs"},
 	{"internal/lint/hookrules.go", "hookNote = ", "HookCitations runs on WithoutBaseIDs"},
 	{"internal/lint/criteriontest.go", "critMarkRe =", "runs on WithoutBaseIDs"},
 	{"internal/lint/criteriontest.go", "bugMarkRe  =", "runs on WithoutBaseIDs"},

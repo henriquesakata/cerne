@@ -150,7 +150,7 @@ func TestSpecChangedFindings(t *testing.T) {
 		{ID: "F-0003", Title: "já em desenvolvimento", State: domain.StateInDevelopment},
 	}
 
-	got := specChangedFindings(repoDir, features)
+	got := specChangedFindings(nil, repoDir, features)
 	if len(got) != 1 || got[0].Entity != "F-0001" || got[0].Rule != RuleSpecChangedAfterApproval {
 		t.Fatalf("findings = %+v, want a single spec-changed-after-approval on F-0001", got)
 	}

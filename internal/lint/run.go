@@ -145,14 +145,14 @@ func textFindings(repoDir string, e entities, look func(base, id string) BaseRef
 	); err != nil {
 		return t, err
 	}
-	if t.Specced, err = speccedCandidates(repoDir, c.features); err != nil {
+	if t.Specced, err = speccedCandidates(pass, repoDir, c.features); err != nil {
 		return t, err
 	}
 	if t.InForce, t.Abandoned, err = decisionCitations(pass, repoDir, c.features, c.decisions, c.notes, c.runbooks); err != nil {
 		return t, err
 	}
 	t.Answers = linkAnswers(t.Probed, readIn(repoDir), existsIn(repoDir))
-	t.Changed, err = reviewChangedFindings(repoDir, c.decisions, c.notes, c.runbooks)
+	t.Changed, err = reviewChangedFindings(pass, repoDir, c.decisions, c.notes, c.runbooks)
 	return t, err
 }
 
@@ -320,11 +320,11 @@ func structureFindings(c corpus, pass *Pass) ([]Finding, error) {
 	if err != nil {
 		return nil, err
 	}
-	gates, err := gateFindings(c.repoDir, c.features)
+	gates, err := gateFindings(pass, c.repoDir, c.features)
 	if err != nil {
 		return nil, err
 	}
-	wikiSources, err := wikiSourceFindings(c.repoDir, c.features, c.decisions, c.references, c.runbooks, c.notes)
+	wikiSources, err := wikiSourceFindings(pass, c.repoDir, c.features, c.decisions, c.references, c.runbooks, c.notes)
 	if err != nil {
 		return nil, err
 	}
@@ -332,7 +332,7 @@ func structureFindings(c corpus, pass *Pass) ([]Finding, error) {
 	if err != nil {
 		return nil, err
 	}
-	unplanned, err := epicUnplannedFindings(c.repoDir, c.features)
+	unplanned, err := epicUnplannedFindings(pass, c.repoDir, c.features)
 	if err != nil {
 		return nil, err
 	}
@@ -362,25 +362,25 @@ func healthFindings(c corpus) ([]Finding, error) {
 
 // historyFindings is the rules that read the event log or settled documents.
 func historyFindings(c corpus, pass *Pass) ([]Finding, error) {
-	specBar, err := specBarFindings(c.repoDir, c.features)
+	specBar, err := specBarFindings(pass, c.repoDir, c.features)
 	if err != nil {
 		return nil, err
 	}
-	amendments, err := appendedAmendmentFindings(c.repoDir, c.features)
+	amendments, err := appendedAmendmentFindings(pass, c.repoDir, c.features)
 	if err != nil {
 		return nil, err
 	}
-	statusLines, err := statusInBodyFindings(c.repoDir, c.features)
+	statusLines, err := statusInBodyFindings(pass, c.repoDir, c.features)
 	if err != nil {
 		return nil, err
 	}
 	return slices.Concat(
-		staleNoteFindings(c.repoDir, c.features, c.decisions, c.notes, c.events),
-		specChangedFindings(c.repoDir, c.features),
-		planOlderThanSpecFindings(c.repoDir, c.features, c.events),
+		staleNoteFindings(pass, c.repoDir, c.features, c.decisions, c.notes, c.events),
+		specChangedFindings(pass, c.repoDir, c.features),
+		planOlderThanSpecFindings(pass, c.repoDir, c.features, c.events),
 		resultEvidenceFindings(pass, c.repoDir, c.features, c.events),
-		resultGauntletFindings(c.repoDir, c.features, c.events),
-		errataPendingFindings(c.repoDir, c.runbooks),
+		resultGauntletFindings(pass, c.repoDir, c.features, c.events),
+		errataPendingFindings(pass, c.repoDir, c.runbooks),
 		duplicateLiveFindings(c.notes, c.decisions, c.references, c.events),
 		workOutlivedFeatureFindings(c.works, c.features, c.events),
 		specBar, amendments, statusLines), nil

@@ -28,6 +28,17 @@ const defaultStaleDecisionDays = 180
 // ref-to-superseded uses (wordMatcher, B-0101), for every decision in one pass.
 var decisionMentionRx = &wordMatcher{rx: regexp.MustCompile(`(?i)D-\d+`), needStart: true, needEnd: true}
 
+// decisionIDs is the decision ids a document mentions, in order of first mention.
+func decisionIDs(doc []byte) (ids []string) {
+	text := domain.WithoutBaseIDs(string(doc))
+	for _, loc := range decisionMentionRx.FindAllStringIndex(text, -1) {
+		if id := strings.ToUpper(text[loc[0]:loc[1]]); !slices.Contains(ids, id) {
+			ids = append(ids, id)
+		}
+	}
+	return ids
+}
+
 // decisionCitations is what stale-decision reads from documents: the active
 // decisions a live or delivered entity cites, and the abandoned features that
 // cite each one.
@@ -48,14 +59,14 @@ func decisionCitations(pass *Pass, repoDir string, features []store.Feature, dec
 	mentions := func(self string, rels ...string) ([]string, error) {
 		var ids []string
 		for _, rel := range rels {
-			data, err := os.ReadFile(filepath.Join(repoDir, filepath.FromSlash(rel)))
+			cites, err := fact(pass, repoDir, "decisions", rel, decisionIDs)
 			if errors.Is(err, fs.ErrNotExist) {
 				continue
 			}
 			if err != nil {
 				return nil, err
 			}
-			for _, id := range pass.decisionIDs(rel, string(data)) {
+			for _, id := range cites {
 				if active[id] && id != self && !slices.Contains(ids, id) {
 					ids = append(ids, id)
 				}

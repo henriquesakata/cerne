@@ -15,12 +15,10 @@ import (
 // of the spec the person approved, or of the current spec when no approved
 // copy exists. An epic never is — the short cycle is a card's. An unreadable
 // spec is no level, so every check stays.
-func LightCard(repoDir, id string) bool {
-	if domain.IsEpicID(id) {
-		return false
-	}
-	level, _ := doccheck.SpecLevel(acceptedSpec(repoDir, id))
-	return level == "leve"
+func LightCard(repoDir, id string) bool { return lightCard(nil, repoDir, id) }
+
+func lightCard(pass *Pass, repoDir, id string) bool {
+	return !domain.IsEpicID(id) && acceptedFacts(pass, repoDir, id).Level == "leve"
 }
 
 // acceptedSpec is the spec of card id the person approved, or the current one
@@ -36,12 +34,12 @@ func acceptedSpec(repoDir, id string) []byte {
 // and carries none: the card is light and its spec's bar is exempt (F-0779).
 // Whoever reads the record reads it as exempt. An empty result is no result.
 func OwesNoRecord(repoDir, id string, result []byte) bool {
-	return len(result) > 0 && len(gauntletSections(StripHTMLComments(result))) == 0 && lightExempt(repoDir, id)
+	return len(result) > 0 && len(gauntletSections(StripHTMLComments(result))) == 0 && lightExempt(nil, repoDir, id)
 }
 
 // lightExempt is the rule behind it: a light card whose bar has no round to run.
-func lightExempt(repoDir, id string) bool {
-	return doccheck.BarExempt(acceptedSpec(repoDir, id)) && LightCard(repoDir, id)
+func lightExempt(pass *Pass, repoDir, id string) bool {
+	return acceptedFacts(pass, repoDir, id).Exempt && lightCard(pass, repoDir, id)
 }
 
 // missingSections is doccheck.MissingSections of the document at rel, less what

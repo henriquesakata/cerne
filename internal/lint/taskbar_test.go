@@ -98,12 +98,12 @@ func TestLintInheritedBarChargesParent(t *testing.T) {
 	if g := gauntletOf(CheckResult(dir, tk)); g != nil {
 		t.Fatalf("the inherited task owes no round while its parent names a bar, got %+v", g)
 	}
-	got := resultGauntletFindings(dir, []store.Feature{e, tk}, completed("E-0001", "T-0002"))
+	got := resultGauntletFindings(nil, dir, []store.Feature{e, tk}, completed("E-0001", "T-0002"))
 	if len(got) != 1 || got[0].Entity != "E-0001" || !strings.Contains(got[0].Detail, "an exemption written in the result does not count") {
 		t.Fatalf("findings = %+v, want E-0001 charged for the round its task inherits", got)
 	}
 	writeDoc(t, dir, "content/features/E-0001/result.md", resultRound)
-	if got := resultGauntletFindings(dir, []store.Feature{e, tk}, completed("E-0001", "T-0002")); len(got) != 0 {
+	if got := resultGauntletFindings(nil, dir, []store.Feature{e, tk}, completed("E-0001", "T-0002")); len(got) != 0 {
 		t.Fatalf("the parent's recorded round covers both, got %+v", got)
 	}
 
@@ -113,7 +113,7 @@ func TestLintInheritedBarChargesParent(t *testing.T) {
 		dir := t.TempDir()
 		e := seedLintFeature(t, dir, store.Feature{ID: "E-0001", State: domain.StateImplemented}, taskNamedSpec, resultExemption)
 		tk := seedLintFeature(t, dir, store.Feature{ID: "T-0002", Parent: "E-0001", State: s}, inherited, resultNoGauntlet)
-		if got := resultGauntletFindings(dir, []store.Feature{e, tk}, completed("E-0001")); len(got) != 0 {
+		if got := resultGauntletFindings(nil, dir, []store.Feature{e, tk}, completed("E-0001")); len(got) != 0 {
 			t.Fatalf("a %s inheriting task charged its parent: %+v", s, got)
 		}
 	}
@@ -122,7 +122,7 @@ func TestLintInheritedBarChargesParent(t *testing.T) {
 	dir = t.TempDir()
 	e = seedLintFeature(t, dir, store.Feature{ID: "E-0001", State: domain.StateImplemented}, taskExemptSpec, resultNoGauntlet)
 	tk = seedLintFeature(t, dir, store.Feature{ID: "T-0002", Parent: "E-0001", State: domain.StateImplemented}, inherited, resultNoGauntlet)
-	got = resultGauntletFindings(dir, []store.Feature{e, tk}, completed("E-0001", "T-0002"))
+	got = resultGauntletFindings(nil, dir, []store.Feature{e, tk}, completed("E-0001", "T-0002"))
 	if len(got) != 2 || !strings.Contains(got[0].Detail+got[1].Detail, "names no bar of its own") {
 		t.Fatalf("findings = %+v, want both charged: the parent names no bar its task can inherit", got)
 	}
