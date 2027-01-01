@@ -34,6 +34,7 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
   prompt notes, caveats, hints and the card's opening list show again. A
   subagent that compacts gets its file reminders back, and its summary no
   longer carries the main agent's work.
+  ([#738](https://github.com/henriquesakata/cerne/pull/738))
 - **A Claude Code subagent that compacts stays a subagent.** It got the main agent's rules and
   board, took the one-time notices (a card that changed state, a new version) and, while a judge
   pack was open, read the work list. It now gets the same text as at its start. Projects get the
