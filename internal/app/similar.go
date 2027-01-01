@@ -38,7 +38,13 @@ func similarWords(title, spec string) []string {
 			problem = string(r[:similarProblemMax])
 		}
 	}
-	text := similarIDRe.ReplaceAllString(title+"\n"+problem, " ")
+	return wordsOf(title + "\n" + problem)
+}
+
+// wordsOf are the distinct words of text, in order, without accents nor entity
+// ids.
+func wordsOf(text string) []string {
+	text = similarIDRe.ReplaceAllString(text, " ")
 	words := similarWordRe.FindAllString(strings.ToLower(slug.Fold(text)), -1)
 	return slices.Compact(slices.Sorted(slices.Values(words)))
 }
