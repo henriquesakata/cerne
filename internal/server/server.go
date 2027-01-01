@@ -1004,12 +1004,7 @@ func ensureIndex(repoDir, projectID string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if _, err := os.Stat(dbPath); errors.Is(err, os.ErrNotExist) || (err == nil && !index.HasWorks(dbPath)) {
-		// (a missing index, or one built before passages were indexed)
-		if err := app.RebuildIndex(repoDir, dbPath, time.Time{}); err != nil {
-			return "", err
-		}
-	} else if err != nil {
+	if err := app.EnsureIndex(repoDir, dbPath, nil); err != nil {
 		return "", err
 	}
 	return dbPath, nil

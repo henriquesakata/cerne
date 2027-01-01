@@ -146,7 +146,7 @@ func TestPullIndexForgetsTheOrphan(t *testing.T) {
 	if _, err := gitback.CommitPaths(repoDir, []string{"content/worklogs/W-0001/1.json"}, "cerne: log\n\n"+requestMark+"q-dead"); err != nil {
 		t.Fatal(err)
 	}
-	if err := RebuildIndex(repoDir, db, time.Now()); err != nil {
+	if err := rebuildIndex(repoDir, db, time.Now()); err != nil {
 		t.Fatal(err)
 	}
 	if hits, _, err := index.SearchWorks(db, "zebraquartz", 10); err != nil || len(hits) != 1 {

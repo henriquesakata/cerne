@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"sync"
 	"time"
 
 	"github.com/henriquesakata/cerne/internal/gitback"
@@ -289,16 +290,57 @@ func updateIndex(repoDir, dbPath, old, head string) ([]string, error) {
 	return paths, index.Update(repoDir, dbPath, ids, time.Now())
 }
 
-// RebuildIndex builds the search index whole under the backend lock (B-0106):
-// the first search or ask and the ui's first query; cerne pull goes through
-// PullIndex, under the same lock (F-0805). Unlocked, it
-// could read the clone mid-reset of another process's SafePull and stamp the
-// new head on the old content, which every later refresh trusts.
+// indexBuilding holds one mutex per index path, so the questions of one process
+// wait for its build instead of giving up on the backend lock (B-0197).
+var indexBuilding sync.Map
+
+// EnsureIndex leaves a usable search index at dbPath, building it at most once
+// for the callers that found none: the first search or ask and the ui's first
+// query. It checks, takes the lock and checks again before building. missing,
+// when not nil, runs once the first check fails, before any wait, and gives the
+// sync time the build records. A busy database is not a reason to build.
+func EnsureIndex(repoDir, dbPath string, missing func() time.Time) error {
+	if has, err := usableIndex(dbPath); has || (err != nil && !errors.Is(err, index.ErrBusy)) {
+		return err
+	}
+	var syncedAt time.Time
+	if missing != nil {
+		syncedAt = missing()
+	}
+	mu, _ := indexBuilding.LoadOrStore(dbPath, new(sync.Mutex))
+	mu.(*sync.Mutex).Lock()
+	defer mu.(*sync.Mutex).Unlock()
+	return gitback.WithLockRenewed(gitback.LockPath(repoDir), func() error {
+		has, err := usableIndex(dbPath)
+		if has || errors.Is(err, index.ErrBusy) {
+			return nil // the caller's own query waits for the writer
+		}
+		if err != nil {
+			return err
+		}
+		return index.Rebuild(repoDir, dbPath, syncedAt)
+	})
+}
+
+// usableIndex is index.CheckWorks of an index that may not exist yet.
+func usableIndex(dbPath string) (bool, error) {
+	if _, err := os.Stat(dbPath); errors.Is(err, os.ErrNotExist) {
+		return false, nil
+	} else if err != nil {
+		return false, err
+	}
+	return index.CheckWorks(dbPath)
+}
+
+// rebuildIndex builds the search index whole under the backend lock (B-0106),
+// whatever is at dbPath. Unlocked, it could read the clone mid-reset of another
+// process's SafePull and stamp the new head on the old content, which every
+// later refresh trusts.
 // ponytail: holds the lock for the whole build (seconds on a large backend),
 // so the project's other cerne processes wait that long; if that wait ever
 // matters, index from the HEAD commit's tree instead of the worktree, which no
 // reset can tear, and drop the lock.
-func RebuildIndex(repoDir, dbPath string, syncedAt time.Time) error {
+func rebuildIndex(repoDir, dbPath string, syncedAt time.Time) error {
 	return gitback.WithLockRenewed(gitback.LockPath(repoDir), func() error {
 		return index.Rebuild(repoDir, dbPath, syncedAt)
 	})
@@ -311,7 +353,7 @@ const indexWholeEvery = 7 * 24 * time.Hour
 // PullIndex leaves the search index at dbPath holding the clone's HEAD, synced
 // at now, for cerne pull: it redoes what changed since the indexed commit, and
 // builds whole when that cannot give what a whole build would. It runs under
-// the backend lock, as RebuildIndex does.
+// the backend lock, renewed while it builds.
 func PullIndex(repoDir, dbPath string, now time.Time) error {
 	return gitback.WithLockRenewed(gitback.LockPath(repoDir), func() error {
 		if updatedOnPull(repoDir, dbPath, now) && index.SameEntities(repoDir, dbPath) {

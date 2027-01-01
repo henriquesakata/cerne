@@ -351,7 +351,7 @@ func fillIndex(db, repo, oldGen, oldHead string) error {
 			}
 		}
 	}
-	return RebuildIndex(repo, db, time.Now())
+	return rebuildIndex(repo, db, time.Now())
 }
 
 // baseDir is the folder of lb's copy: the identity of a base is its normalized
