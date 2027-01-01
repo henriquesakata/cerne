@@ -97,17 +97,13 @@ func TestNotesOfSimilarCards(t *testing.T) {
 		t.Fatalf("ring d = %q", got)
 	}
 
-	// In force, not in the package yet, no check's and no noise's.
+	// In force, not in the package yet and no check's.
 	if err := store.SaveNote(c.repo, store.Note{ID: "N-0013", Title: "Zzz", State: domain.NoteSuperseded, CreatedAt: ccT0, UpdatedAt: ccT0}); err != nil {
 		t.Fatal(err)
 	}
-	covered := PackCut{Covered: map[string]bool{"N-0011": true}, Cut: map[string]NoteRejection{"N-0014": {Noise: true}}}
-	got, pack := c.ringD(covered)
-	if len(got) != 0 {
-		t.Errorf("a covered, a rejected or a retired note came: %q", got)
-	}
-	if strings.Contains(pack.Text(), "N-0014") {
-		t.Errorf("the package names a note ring d did not take:\n%s", pack.Text())
+	got, pack := c.ringD(PackCut{Covered: map[string]bool{"N-0011": true}})
+	if !slices.Equal(got, []string{"N-0014 served F-0002"}) {
+		t.Errorf("a covered or a retired note came: %q", got)
 	}
 	got, pack = c.ringD(PackCut{All: true})
 	if !slices.Equal(got, []string{"N-0011 served F-0001", "N-0014 served F-0002"}) {
@@ -222,5 +218,45 @@ func TestSimilarCardsChangeOnlyRingD(t *testing.T) {
 	wantOthers, _, wantBind := look()
 	if !reflect.DeepEqual(others, wantOthers) || !reflect.DeepEqual(bind, wantBind) {
 		t.Errorf("other rings\n%+v\nwant\n%+v\nbinding\n%+v\nwant\n%+v", others, wantOthers, bind, wantBind)
+	}
+}
+
+// F-0819 crit. 9: in ring (d) a covered note takes a place of the text, which
+// it then leaves empty, and none among the ones that served a similar card.
+func TestCoveredNotesInRingD(t *testing.T) {
+	ids := []string{"N-0101", "N-0102", "N-0103", "N-0104", "N-0105", "N-0106", "N-0107", "N-0108"}
+	covered := PackCut{Covered: map[string]bool{"N-0101": true, "N-0102": true}}
+
+	c := newSimilarFixture(t)
+	for _, id := range ids {
+		if err := store.SaveNote(c.repo, store.Note{ID: id, Title: "Desconto do boleto " + id, State: domain.NoteActive, CreatedAt: ccT0, UpdatedAt: ccT0}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got, _ := c.ringD(covered); !slices.Equal(got, ids[2:5]) {
+		t.Errorf("by text: %q, want %q", got, ids[2:5])
+	}
+	// Nor does noise take it out of its place when it holds in every card.
+	if err := store.SaveNote(c.repo, store.Note{ID: "N-0101", Title: "Desconto do boleto N-0101", State: domain.NoteActive, When: []string{domain.TriggerAlways}, CreatedAt: ccT0, UpdatedAt: ccT0}); err != nil {
+		t.Fatal(err)
+	}
+	for i, card := range []string{"F-0011", "F-0012"} {
+		c.card(card, domain.StateDone, "Outro assunto", "Nada em comum.", "")
+		answer(t, c.repo, card, i+1, "", "N-0101")
+	}
+	judged := PackNoteCut(filepath.Dir(c.repo), c.repo, "F-0100", nil, ccAt(1000))
+	judged.Covered = covered.Covered
+	if got, _ := c.ringD(judged); !slices.Equal(got, ids[2:5]) {
+		t.Errorf("by text, an always note called noise: %q, want %q", got, ids[2:5])
+	}
+
+	c = newSimilarFixture(t)
+	c.notes(ids...)
+	c.card("F-0001", domain.StateDone, "Boleto atrasado", lateSlip, "")
+	answer(t, c.repo, "F-0001", 1, strings.Join(ids, ","), "")
+	got, _ := c.ringD(covered)
+	want := []string{"N-0103 served F-0001", "N-0104 served F-0001", "N-0105 served F-0001", "N-0106 served F-0001", "N-0107 served F-0001"}
+	if !slices.Equal(got, want) {
+		t.Errorf("served: %q, want %q", got, want)
 	}
 }

@@ -316,7 +316,7 @@ func TestLinkedContextOrdersByAnswers(t *testing.T) {
 // F-0765 crit. 7: a group of cards cuts no line that came by text alone.
 func TestLinkedContextGroupLeavesTextLines(t *testing.T) {
 	repo, bases := linkedCardRepo(t), linkedRules(t)[:1]
-	cut := PackCut{Cut: map[string]NoteRejection{"plat:N-9002": {Epic: true, Noise: true}}, OwnNoise: map[string]bool{"plat:N-9001": true, "plat:N-9003": true}}
+	cut := PackCut{Cut: map[string]bool{"plat:N-9002": true}, OwnNoise: map[string]bool{"plat:N-9001": true, "plat:N-9003": true}}
 	if got := linkedIDs(linkedPack(t, repo, "F-0001", 0, cut, bases)); !slices.Equal(got, []string{"plat:N-9002"}) {
 		t.Errorf("linked = %v", got)
 	}
@@ -716,4 +716,20 @@ func TestLinkedContextNoteOffSubject(t *testing.T) {
 	if got := linkedIDs(linkedPack(t, repo, "F-0002", 0, PackCut{}, []Base{b})); !slices.Equal(got, []string{"plat:N-9001"}) {
 		t.Errorf("linked by the epic: %v", got)
 	}
+}
+
+// packCutOf rejects noise by a `noise` answer and unread by unread deliveries,
+// and says helped helped in their component.
+func packCutOf(noise, unread []string, helped ...NoteContext) PackCut {
+	p := PackCut{Cut: map[string]bool{}, Helped: map[NoteContext]bool{}}
+	for _, id := range noise {
+		p.Cut[id] = true
+	}
+	for _, id := range unread {
+		p.Cut[id] = false
+	}
+	for _, h := range helped {
+		p.Helped[h] = true
+	}
+	return p
 }

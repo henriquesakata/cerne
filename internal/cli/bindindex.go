@@ -64,8 +64,12 @@ func printIndexNotes(w io.Writer, projDir, repoDir, id string, items []app.Conte
 		}
 	}
 	items = slices.DeleteFunc(items, func(it app.ContextItem) bool { return it.Ring == "f" })
-	items, left, rejected, why := cutList(cache, repoDir, id, items, cards, time.Now()) // F-0717, F-0815
-	if len(rules)+len(items)+len(left)+len(rejected) == 0 {
+	if len(cards) < 2 {
+		cards = []string{id}
+	}
+	items, left, held := app.CutList(repoDir, items, cards) // F-0819
+	app.RecordHeldNotes(cache, time.Now(), id, sess, held)
+	if len(rules)+len(items)+len(left) == 0 {
 		app.RecordNoteCut(cache, time.Now(), id, sess, 0, nil) // F-0721
 		fmt.Fprintf(w, "No note informs %s by a link, a cited path or a shared component.\n", id)
 		return
@@ -90,12 +94,7 @@ func printIndexNotes(w io.Writer, projDir, repoDir, id string, items []app.Conte
 	if rest := len(cut); rest > 0 {
 		fmt.Fprintf(w, "  and %d more: cerne context %s\n", rest, id)
 	}
-	if len(left) > 0 {
-		fmt.Fprintf(w, "Left out (they did not serve %s): %s. All of them: cerne context %s --all\n", why, app.NamedIDs(left), id)
-	}
-	if len(rejected) > 0 {
-		fmt.Fprintf(w, "Left out (%s): %s. All of them: cerne context %s --all\n", app.RejectedWhy, app.NamedIDs(rejected), id)
-	}
+	fmt.Fprint(w, app.LeftOutLine(left))
 }
 
 // printIndexLines prints one line per item: the note, its gist, and why it is
@@ -132,33 +131,6 @@ func indexContexts(items []app.ContextItem, id string) map[string]string {
 		_, out[it.ID] = indexReason(it, id)
 	}
 	return out
-}
-
-// cutList drops from a binding point's list the notes that wait for their moment
-// (F-0799), which nothing names, and what did not serve the card's epic or the
-// cards that got it in the same context; left is what the latter dropped, in
-// list order, and why names whom it did not serve. rejected is what left for
-// being rejected (F-0815), which left does not repeat.
-func cutList(cache, repoDir, id string, items []app.ContextItem, cards []string, now time.Time) (kept []app.ContextItem, left, rejected []string, why string) {
-	history := app.PackNoteCut(cache, repoDir, id, indexContexts(items, id), now)
-	if len(cards) > 1 {
-		history.OffSubject = app.OffSubject(repoDir, itemIDs(items), func() []string { return cards }, "")
-	}
-	var groups app.NoteRejection
-	for _, it := range items {
-		if history.Waits(it) || history.OffSubject[it.ID] && it.Ring != "a" {
-			continue // by the component or not, it has nothing to say to this card
-		}
-		if history.Rejected[it.ID] != nil {
-			rejected = append(rejected, it.ID)
-		} else if r, out := history.Cut[it.ID]; out {
-			left = append(left, it.ID)
-			groups.Epic, groups.Context = groups.Epic || r.Epic, groups.Context || r.Context
-		} else {
-			kept = append(kept, it)
-		}
-	}
-	return kept, left, rejected, app.NotServedBy(groups, history.Epic)
 }
 
 // indexReason is why a ring item reached the binding point, in words, and the

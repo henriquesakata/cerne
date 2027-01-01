@@ -38,7 +38,13 @@ func similarWords(title, spec string) []string {
 			problem = string(r[:similarProblemMax])
 		}
 	}
-	text := similarIDRe.ReplaceAllString(title+"\n"+problem, " ")
+	return wordsOf(title + "\n" + problem)
+}
+
+// wordsOf are the distinct words of text, in order, without accents nor entity
+// ids.
+func wordsOf(text string) []string {
+	text = similarIDRe.ReplaceAllString(text, " ")
 	words := similarWordRe.FindAllString(strings.ToLower(slug.Fold(text)), -1)
 	return slices.Compact(slices.Sorted(slices.Values(words)))
 }
@@ -74,40 +80,49 @@ func servedNotes(docs map[string]string, answer noteAnswer) []string {
 // sees when it runs.
 var rankByText = index.RankActiveNotes
 
-// passOver marks as taken what the card's text alone never brings: a note off
-// its subject and, without --all, one only for who looks for it (F-0816).
-func (t task) passOver(taken map[string]bool, byID map[string]store.Note, cut PackCut) {
-	for id := range cut.OffSubject {
-		taken[id] = true
-	}
-	for id, n := range byID {
-		if !cut.All && slices.Contains(n.When, domain.TriggerSubject) {
-			taken[id] = true
-		}
-	}
-}
-
 // contentHits is ring (d): up to contentRing active notes the package does not
 // have, first the ones that served the delivered cards most like the task
-// (F-0800), then the ones the search index ranks for its title and problem.
-func (t task) contentHits(dbPath string, byID map[string]store.Note, seen map[string]bool, cut PackCut) []ringHit {
+// (F-0800), then the ones the search index ranks for its title and problem. A
+// note the table holds is taken before either half: the next one has the place,
+// and the search asks for that many more. The ones row 8 held from a place are
+// kept in held.
+func (t task) contentHits(dbPath string, byID map[string]store.Note, seen map[string]bool, held *packHeld) []ringHit {
 	var hits []ringHit
 	taken := maps.Clone(seen)
-	// Taken before either half: the next note has the place, and the search asks
-	// for that many more (F-0815).
-	for id := range cut.Rejected {
-		taken[id] = true
-	}
-	t.passOver(taken, byID, cut)
-	for _, s := range index.ServedBySimilar(dbPath, t.f.ID, similarWords(t.f.Title, t.docs["spec"])) {
-		if len(hits) == contentRing {
-			return hits
-		}
-		if byID[s.Note].State != domain.NoteActive || taken[s.Note] || cut.Covered[s.Note] || cut.Cut[s.Note].Noise {
+	displaced := map[string]noteVerdict{}
+	for id, n := range byID {
+		if n.State != domain.NoteActive || seen[id] {
 			continue
 		}
-		taken[s.Note] = true
-		hits = append(hits, ringHit{id: s.Note, why: "served " + s.Card + ", a delivered card like this one"})
+		v := held.table.decide(n, wayText, false)
+		// A covered note takes a place of the text, which add then drops,
+		// unless something else keeps it from the text.
+		if v.line == 1 && !held.table.barred(n) {
+			continue
+		}
+		if !v.arrives {
+			taken[id] = true
+			if v.line == 8 {
+				displaced[id] = v
+			}
+		}
+	}
+	// place says whether id takes one, keeping what row 8 took from it.
+	place := func(id string) bool {
+		if len(hits) == contentRing {
+			return false
+		}
+		if v, ok := displaced[id]; ok {
+			held.keep(byID[id], v, wayText, "")
+			delete(displaced, id)
+		}
+		return !taken[id]
+	}
+	for _, s := range index.ServedBySimilar(dbPath, t.f.ID, similarWords(t.f.Title, t.docs["spec"])) {
+		if byID[s.Note].State == domain.NoteActive && !held.table.covered[s.Note] && place(s.Note) {
+			taken[s.Note] = true
+			hits = append(hits, ringHit{id: s.Note, why: "served " + s.Card + ", a delivered card like this one"})
+		}
 	}
 	if len(hits) == contentRing {
 		return hits
@@ -120,7 +135,7 @@ func (t task) contentHits(dbPath string, byID map[string]store.Note, seen map[st
 	}
 	ranked, _ := rankByText(dbPath, t.f.Title+"\n"+problemParagraph(t.docs["spec"]), contentRing+listed)
 	for _, id := range ranked {
-		if len(hits) < contentRing && !taken[id] {
+		if place(id) {
 			hits = append(hits, ringHit{id: id})
 		}
 	}

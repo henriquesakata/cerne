@@ -197,7 +197,7 @@ type contextArgs struct {
 	About  []string `json:"about,omitempty" jsonschema:"before a card exists, 2 to 4 short questions: what the base knows about them"`
 	File   []string `json:"file,omitempty" jsonschema:"with about, files of the project whose notes to add, each path relative to the project root or absolute"`
 	Budget *int     `json:"budget,omitempty" jsonschema:"ceiling in estimated tokens, 1 to 200000 (default 8000)"`
-	All    bool     `json:"all,omitempty" jsonschema:"also the notes the package leaves out: those delivered cards called noise (listed in left_out), those that wait for their file or command and, with file, those a check covers"`
+	All    bool     `json:"all,omitempty" jsonschema:"also the notes the package leaves out: those held by their score (listed in left_out) and, with file, those a check covers"`
 }
 
 type askArgs struct {

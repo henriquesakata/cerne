@@ -66,7 +66,11 @@ func TestNoteFeedbackAbout(t *testing.T) {
 	}
 	// The noise recorded with the condition does not count to reject the note.
 	answer(t, repo, "F-0003", 40, "", "N-0001")
-	if got := RejectedNotes(repo, []string{"N-0001"}, nil, false); len(got) != 0 {
+	n, err := store.LoadNote(repo, "N-0001")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := RejectedBy(repo, n); got != nil {
 		t.Errorf("rejected = %v", got)
 	}
 }

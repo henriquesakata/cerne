@@ -223,3 +223,45 @@ func inCommon(db *sql.DB, words []string) (map[string]float64, error) {
 	}
 	return out, rows.Err()
 }
+
+// WordSpread says how common words are: total is the delivered cards, others
+// those but the ones in hand, and in[w] how many of the others have w. ok is
+// false when the index cannot answer: it is never built here.
+func WordSpread(dbPath string, words, hand []string) (total, others int, in map[string]int, ok bool) {
+	db, ok := openCards(dbPath)
+	if !ok {
+		return 0, 0, nil, false
+	}
+	defer db.Close()
+	marks := func(n int) string { return strings.Join(slices.Repeat([]string{"?"}, n), ",") }
+	args := func(s []string) []any {
+		out := make([]any, len(s))
+		for i, v := range s {
+			out[i] = v
+		}
+		return out
+	}
+	var mine int
+	if db.QueryRow(`SELECT count(*), count(CASE WHEN id IN (`+marks(len(hand))+`) THEN 1 END) FROM similar_cards`,
+		args(hand)...).Scan(&total, &mine) != nil {
+		return 0, 0, nil, false
+	}
+	rows, err := db.Query(`SELECT word, cards FROM similar_words WHERE word IN (`+marks(len(words))+`)`, args(words)...)
+	if err != nil {
+		return 0, 0, nil, false
+	}
+	defer rows.Close()
+	in = map[string]int{}
+	for rows.Next() {
+		var word, cards string
+		if rows.Scan(&word, &cards) != nil {
+			return 0, 0, nil, false
+		}
+		for _, c := range strings.Fields(cards) {
+			if !slices.Contains(hand, c) {
+				in[word]++
+			}
+		}
+	}
+	return total, total - mine, in, rows.Err() == nil
+}

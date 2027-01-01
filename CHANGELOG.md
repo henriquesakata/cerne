@@ -25,6 +25,14 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
 
 ### Changed
 
+- **One table and one score decide whether a note reaches the agent**, at the
+  package, the binding lists, the edit and command warnings, the prompt reminder
+  and the session block. The score is the average of what the delivered cards
+  answered, plus small adjustments; a note arrives above 3.5. Three older
+  filters go: the notes left unread or noise for the epic's siblings, the ones
+  that waited for their file or command, and the rejected-notes list. A held note
+  the agent opened takes an answer in `cerne note feedback`.
+  Ask `cerne guide "why did this note reach the agent, or not?"`.
 - For contributors: `scripts/preflight.sh` now fails before the push on a
   `ui/dist` or a secret in the commits of the branch, on an MCP tool missing
   from the bundle manifest, on a stale list of agents and on a quoted `cerne`
@@ -47,6 +55,12 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
 - The link the install scripts print at the end opens the README's first run
   section again, and the first-week guide shows both things the approve check asks
   of a card made by hand, the tag and the level, with the steps for each.
+
+### Upgrading
+
+- A note with no answer and no word in common with the card now
+  stays out of the package; the `Left out` line names it. Cite it `[[N-NNNN]]` to
+  bring it, or tag a rule `convention`.
 
 ## [0.26.0] - 2027-01-01
 

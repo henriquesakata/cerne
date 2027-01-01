@@ -85,105 +85,6 @@ func momentFixture(t *testing.T) string {
 	return repo
 }
 
-// F-0799 crit. 1, 3, 4 and 5: a shared component does not bring a note of a file
-// or of a command, with or without a plan; it is counted under each command
-// that lists it, never named. A cited path, a link and a note with no condition
-// bring theirs as before.
-func TestTaskContextNotesWaitForTheirMoment(t *testing.T) {
-	repo := momentFixture(t)
-	for _, tc := range []struct {
-		card, comps string
-		bash        int
-		want        []ringID
-	}{
-		{"F-0020", "cli", 1, []ringID{{"c", "N-0008"}, {"c", "N-0011"}}},
-		{"T-0002", "cli,hooks", 2, []ringID{{"a", "N-0001"}, {"b", "N-0003"}, {"c", "N-0008"}, {"c", "N-0011"}}},
-	} {
-		p, err := TaskContext(repo, tc.card, DefaultContextBudget)
-		if err != nil {
-			t.Fatal(err)
-		}
-		got := ringIDs(p.Items)
-		for _, want := range tc.want {
-			if !slices.Contains(got, want) {
-				t.Errorf("%s: %v is missing: %v", tc.card, want, got)
-			}
-		}
-		text := p.Text()
-		for _, id := range []string{"N-0006", "N-0007"} {
-			if strings.Contains(text, id) {
-				t.Errorf("%s names %s, which waits:\n%s", tc.card, id, text)
-			}
-		}
-		if len(p.LeftOut) != 0 {
-			t.Errorf("%s: a note that waits is no cut: %+v", tc.card, p.LeftOut)
-		}
-		for _, line := range []string{
-			"notes that come when their file is edited: 1 — cerne note list --when edit --component " + tc.comps + "\n",
-			fmt.Sprintf("notes that come when their command runs: %d — cerne note list --when bash --component %s\n", tc.bash, tc.comps),
-		} {
-			if !strings.Contains(text, line) {
-				t.Errorf("%s: no %q:\n%s", tc.card, line, text)
-			}
-		}
-	}
-}
-
-// F-0799 crit. 2: what helped a delivered card in the component that would
-// bring it still comes by it, and a later noise answer still cuts it; help in
-// another component proves nothing here.
-func TestTaskContextKeepsTheMomentNoteThatHelped(t *testing.T) {
-	repo := momentFixture(t)
-	helped := []NoteContext{{Note: "N-0007", Context: "component:cli"}, {Note: "N-0006", Context: "component:cli"}}
-	p, err := TaskContextCut(repo, "T-0002", DefaultContextBudget, packCutOf(nil, nil, helped...))
-	if err != nil {
-		t.Fatal(err)
-	}
-	got := ringIDs(p.Items)
-	if !slices.Contains(got, ringID{"c", "N-0007"}) || slices.Contains(got, ringID{"c", "N-0006"}) {
-		t.Errorf("items = %v", got)
-	}
-	if o, ok := demandOf(p, "cerne note list --when bash"); !ok || o.Count != 1 || o.Listed != 1 {
-		t.Errorf("counted and listed are what the command lists: %+v", p.OnDemand)
-	}
-	if p, err = TaskContextCut(repo, "T-0002", DefaultContextBudget, packCutOf([]string{"N-0007"}, nil, helped...)); err != nil {
-		t.Fatal(err)
-	}
-	if len(p.LeftOut) != 1 || p.LeftOut[0].ID != "N-0007" {
-		t.Errorf("left out = %+v", p.LeftOut)
-	}
-}
-
-// F-0799 crit. 3 and 5: the text still brings a note that waits, but not one
-// that noise rejects, and that one is no cut to name either.
-func TestTaskContextTextBringsAMomentNote(t *testing.T) {
-	repo := momentFixture(t)
-	n, err := store.LoadNote(repo, "N-0009") // the one the index ranks for T-0002
-	if err != nil {
-		t.Fatal(err)
-	}
-	n.Components = []string{"cli"}
-	if err := store.SaveNote(repo, n); err != nil {
-		t.Fatal(err)
-	}
-	setWhen(t, repo, map[string][]string{"N-0009": {"bash:cerne context"}})
-	for _, tc := range []struct {
-		cut  PackCut
-		want bool
-	}{{PackCut{}, true}, {packCutOf([]string{"N-0009"}, nil), false}} {
-		p, err := TaskContextCut(repo, "T-0002", DefaultContextBudget, tc.cut)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if got := ringIDs(p.Items); slices.Contains(got, ringID{"d", "N-0009"}) != tc.want {
-			t.Errorf("by the text, want %v: %v", tc.want, got)
-		}
-		if len(p.LeftOut) != 0 {
-			t.Errorf("left out = %+v", p.LeftOut)
-		}
-	}
-}
-
 // F-0799 crit. 6: with every note asked for, nothing waits, before the budget
 // cuts, and the text still brings what it brought.
 func TestTaskContextAllHoldsNoNoteBack(t *testing.T) {
@@ -211,30 +112,6 @@ func TestTaskContextAllHoldsNoNoteBack(t *testing.T) {
 	}
 }
 
-// F-0799 crit. 7: the index still returns the notes that wait, marked, so its
-// caller reads the history once and then decides.
-func TestTaskIndexMarksTheNotesThatWait(t *testing.T) {
-	repo := momentFixture(t)
-	items, err := TaskIndex(repo, "T-0002", nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	cut := packCutOf(nil, nil, NoteContext{Note: "N-0007", Context: "component:cli"})
-	var none, one []string
-	for _, it := range items {
-		if (PackCut{}).Waits(it) {
-			none = append(none, it.ID)
-		}
-		if cut.Waits(it) {
-			one = append(one, it.ID)
-		}
-	}
-	slices.Sort(none)
-	if !slices.Equal(none, []string{"N-0006", "N-0007"}) || !slices.Equal(one, []string{"N-0006"}) {
-		t.Errorf("wait: %v, and %v once N-0007 helped", none, one)
-	}
-}
-
 // F-0748, erratum 1 (criterion 15): the rules of every card come to any card, one line each,
 // with a ceiling and the count of the rest; no noise answer and no budget takes
 // them out, and a linked one keeps its body.
@@ -246,7 +123,7 @@ func TestTaskContextBringsTheRulesOfEveryCard(t *testing.T) {
 	}
 	setWhen(t, repo, when)
 	for _, budget := range []int{DefaultContextBudget, 1} {
-		p, err := TaskContextCut(repo, "F-0020", budget, packCutOf([]string{"N-0006"}, nil)) // shares nothing with them
+		p, err := TaskContextCut(repo, "F-0020", budget, PackCut{}) // shares nothing with them
 		if err != nil {
 			t.Fatal(err)
 		}

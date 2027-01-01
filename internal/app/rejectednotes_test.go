@@ -1,7 +1,6 @@
 package app
 
 import (
-	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -23,17 +22,33 @@ func noteChanged(t *testing.T, repo, note, eventType string, min int, payload ma
 	}
 }
 
+// wantRejectedNotes asserts which of the fixture's notes row 6 holds.
 func wantRejectedNotes(t *testing.T, repo string, want ...string) {
 	t.Helper()
-	got := slices.Sorted(maps.Keys(RejectedNotes(repo, nil, nil, false)))
+	var got []string
+	for _, id := range []string{"N-0001", "N-0002", "N-0003", "N-0004", "N-0005", "N-0006"} {
+		if n, err := store.LoadNote(repo, id); err == nil && RejectedBy(repo, n) != nil {
+			got = append(got, id)
+		}
+	}
 	if !slices.Equal(got, want) {
 		t.Fatalf("rejected = %v, want %v", got, want)
 	}
 }
 
+// rejectedFixture is ctxCutFixture with the project notes N-0001 to N-0006.
+func rejectedFixture(t *testing.T) (cache, repo string) {
+	t.Helper()
+	cache, repo = ctxCutFixture(t)
+	for _, id := range []string{"N-0001", "N-0002", "N-0003", "N-0004", "N-0005", "N-0006"} {
+		seedInformingNote(t, repo, id, nil, domain.NoteActive, ccT0)
+	}
+	return cache, repo
+}
+
 // F-0815 crit. 1
 func TestRejectedNotesNeedTwoDeliveredCards(t *testing.T) {
-	_, repo := ctxCutFixture(t)
+	_, repo := rejectedFixture(t)
 	answer(t, repo, "F-0101", 1, "", "N-0001,N-0002,N-0003")
 	answer(t, repo, "F-0101", 2, "", "N-0001,N-0002,N-0003") // the same card twice counts once
 	wantRejectedNotes(t, repo)
@@ -43,18 +58,19 @@ func TestRejectedNotesNeedTwoDeliveredCards(t *testing.T) {
 	wantRejectedNotes(t, repo, "N-0001", "N-0002")
 	answer(t, repo, "F-0102", 5, "", "N-0001") // N-0002: that card's answer no longer says noise
 	wantRejectedNotes(t, repo, "N-0001")
-	if got, want := RejectedNotes(repo, []string{"N-0001", "N-0004"}, nil, false), []string{"F-0101", "F-0102"}; len(got) != 1 || !slices.Equal(got["N-0001"], want) {
-		t.Fatalf("by card = %v, want N-0001: %v", got, want)
+	n, err := store.LoadNote(repo, "N-0001")
+	if err != nil {
+		t.Fatal(err)
 	}
-	if got := RejectedNotes(repo, []string{"N-0004"}, nil, false); len(got) != 0 {
-		t.Fatalf("not asked about = %v", got)
+	if got := RejectedBy(repo, n); !slices.Equal(got, []string{"F-0101", "F-0102"}) {
+		t.Fatalf("by = %v", got)
 	}
 }
 
 // F-0815 crit. 2
 func TestRejectedNotesCountAgainAfterAChange(t *testing.T) {
 	for _, ev := range []string{"note.edited", "note.content_edited", "note.gist", "note.when", "note.retagged"} {
-		_, repo := ctxCutFixture(t)
+		_, repo := rejectedFixture(t)
 		answer(t, repo, "F-0101", 1, "", "N-0001")
 		noteChanged(t, repo, "N-0001", ev, 2, nil)
 		answer(t, repo, "F-0102", 3, "", "N-0001")
@@ -66,20 +82,20 @@ func TestRejectedNotesCountAgainAfterAChange(t *testing.T) {
 	}
 	// What is not a change of the note: the count goes on.
 	for _, ev := range []string{"errata.added", "note.linked", "note.kept", "note.candidate", "note.forbid"} {
-		_, repo := ctxCutFixture(t)
+		_, repo := rejectedFixture(t)
 		answer(t, repo, "F-0101", 1, "", "N-0001")
 		noteChanged(t, repo, "N-0001", ev, 2, nil)
 		answer(t, repo, "F-0102", 3, "", "N-0001")
 		wantRejectedNotes(t, repo, "N-0001")
 	}
 	// A retag of the facets alone changes no component.
-	_, repo := ctxCutFixture(t)
+	_, repo := rejectedFixture(t)
 	answer(t, repo, "F-0101", 1, "", "N-0001")
 	answer(t, repo, "F-0102", 2, "", "N-0001")
 	noteChanged(t, repo, "N-0001", "note.retagged", 3, map[string]string{"facets": "infra", "components": "a", "components_before": "a"})
 	wantRejectedNotes(t, repo, "N-0001")
 	// Nor one an older cerne wrote, which the event before it tells.
-	_, repo = ctxCutFixture(t)
+	_, repo = rejectedFixture(t)
 	noteChanged(t, repo, "N-0001", "note.retagged", 1, map[string]string{"components": "a"})
 	answer(t, repo, "F-0101", 2, "", "N-0001")
 	answer(t, repo, "F-0102", 3, "", "N-0001")
@@ -89,7 +105,7 @@ func TestRejectedNotesCountAgainAfterAChange(t *testing.T) {
 
 // F-0815 crit. 3
 func TestRejectedNotesOneHelpFrees(t *testing.T) {
-	_, repo := ctxCutFixture(t)
+	_, repo := rejectedFixture(t)
 	answer(t, repo, "F-0101", 1, "N-0001", "") // older than every noise, and before a change
 	noteChanged(t, repo, "N-0001", "note.edited", 2, nil)
 	answer(t, repo, "F-0102", 3, "", "N-0001")
@@ -103,18 +119,16 @@ func TestRejectedNotesOneHelpFrees(t *testing.T) {
 	wantRejectedNotes(t, repo)
 }
 
-// The always note, the glossary note and what the card or its
-// epic links are offered as today.
-// F-0815 crit. 5
-func TestRejectedNotesKeepWhatIsAlwaysOffered(t *testing.T) {
-	_, repo := ctxCutFixture(t)
+// F-0819 crit. 4: a note of every card, a glossary term, a rule and a retired
+// note are rejected by no card.
+func TestRejectedByNoneWhatIsAlwaysOffered(t *testing.T) {
+	_, repo := rejectedFixture(t)
 	for id, n := range map[string]store.Note{
 		"N-0001": {When: []string{domain.TriggerAlways}},
 		"N-0002": {Components: []string{domain.GlossaryComponent}},
-		"N-0003": {Informs: []string{"F-0004"}},
-		"N-0004": {Informs: []string{"E-0001"}},
+		"N-0003": {Components: []string{domain.ConventionComponent}},
+		"N-0004": {},
 		"N-0005": {State: domain.NoteSuperseded},
-		"N-0006": {},
 	} {
 		n.ID, n.Title, n.CreatedAt, n.UpdatedAt = id, id, ccT0, ccT0
 		if n.State == "" {
@@ -124,22 +138,15 @@ func TestRejectedNotesKeepWhatIsAlwaysOffered(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	const all = "N-0001,N-0002,N-0003,N-0004,N-0005,N-0006"
+	const all = "N-0001,N-0002,N-0003,N-0004,N-0005"
 	answer(t, repo, "F-0101", 1, "", all)
 	answer(t, repo, "F-0102", 2, "", all)
-	wantRejectedNotes(t, repo, "N-0003", "N-0004", "N-0006")
-	got := RejectedNotes(repo, nil, func() string { return "F-0004" }, false) // under E-0001
-	if ids := slices.Sorted(maps.Keys(got)); !slices.Equal(ids, []string{"N-0006"}) {
-		t.Fatalf("on F-0004 = %v, want N-0006", ids)
-	}
-	if got := RejectedNotes(repo, nil, func() string { return "F-9999" }, false); len(got) != 3 {
-		t.Fatalf("on a card that is not there = %v, want the three", got)
-	}
+	wantRejectedNotes(t, repo, "N-0004")
 }
 
 // F-0815 crit. 9
 func TestRejectedNotesUnreadableRejectNothing(t *testing.T) {
-	cache, repo := ctxCutFixture(t)
+	_, repo := rejectedFixture(t)
 	answer(t, repo, "F-0101", 1, "", "N-0001")
 	answer(t, repo, "F-0102", 2, "", "N-0001")
 	wantRejectedNotes(t, repo, "N-0001")
@@ -147,14 +154,11 @@ func TestRejectedNotesUnreadableRejectNothing(t *testing.T) {
 		t.Fatal(err)
 	}
 	wantRejectedNotes(t, repo)
-	if got := PackNoteCut(cache, repo, "F-0009", nil, ccAt(100)).Rejected; len(got) != 0 {
-		t.Fatalf("pack = %v", got)
-	}
 }
 
 // A card that cannot be read may be the one the note helped.
 func TestRejectedNotesUnreadableCardRejectsNothing(t *testing.T) {
-	_, repo := ctxCutFixture(t)
+	_, repo := rejectedFixture(t)
 	answer(t, repo, "F-0101", 1, "", "N-0001")
 	answer(t, repo, "F-0102", 2, "", "N-0001")
 	answer(t, repo, "F-0103", 3, "N-0001", "")
@@ -167,7 +171,7 @@ func TestRejectedNotesUnreadableCardRejectsNothing(t *testing.T) {
 // F-0815 crit. 10: a hook, a process per edit, reads the log once per commit of
 // the backend; who only reads writes nothing.
 func TestRejectedNotesKeptByCommit(t *testing.T) {
-	_, repo := ctxCutFixture(t)
+	_, repo := rejectedFixture(t)
 	git := func(args ...string) {
 		t.Helper()
 		args = append([]string{"-C", repo, "-c", "user.name=t", "-c", "user.email=t@t", "-c", "commit.gpgsign=false"}, args...)
@@ -180,12 +184,12 @@ func TestRejectedNotesKeptByCommit(t *testing.T) {
 	answer(t, repo, "F-0101", 1, "", "N-0001")
 	answer(t, repo, "F-0102", 2, "", "N-0001")
 	commit()
-	kept := filepath.Join(filepath.Dir(repo), rejectedFile)
+	kept := filepath.Join(filepath.Dir(repo), ratingsFile)
 	wantRejectedNotes(t, repo, "N-0001")
 	if _, err := os.Stat(kept); !os.IsNotExist(err) {
 		t.Fatalf("a read wrote %s: %v", kept, err)
 	}
-	RejectedNotes(repo, nil, nil, true)
+	_, _ = noteRatings(repo, true)
 	data, err := os.ReadFile(kept)
 	if err != nil {
 		t.Fatal(err)
@@ -206,7 +210,7 @@ func TestRejectedNotesKeptByCommit(t *testing.T) {
 	if err := os.Remove(kept); err != nil {
 		t.Fatal(err)
 	}
-	RejectedNotes(repo, nil, nil, true)
+	_, _ = noteRatings(repo, true)
 	git("reset", "-q", "--hard")
 	wantRejectedNotes(t, repo, "N-0001")
 	answer(t, repo, "F-0103", 3, "N-0001", "")

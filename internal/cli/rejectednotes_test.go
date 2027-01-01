@@ -28,56 +28,6 @@ func calledNoise(t *testing.T, repoDir string, notes ...string) {
 	commitBackend(t, repoDir)
 }
 
-const rejectedLine = "Left out (two cards called it noise and none was helped): "
-
-// The binding index leaves the rejected note out before its
-// cap, and names it on its own line.
-// F-0815 crit. 4
-// F-0815 crit. 6
-func TestRejectedNoteOnTheBindingIndex(t *testing.T) {
-	noSession(t)
-	projDir, _, repoDir := setupProject(t)
-	id := approvedWithPlan(t, projDir, repoDir)
-	seedInformingNotes(t, repoDir, "E-0001", 6)
-	underEpic(t, repoDir, id)
-	f, err := store.LoadFeature(repoDir, id)
-	if err != nil {
-		t.Fatal(err)
-	}
-	f.Components = []string{"comp"}
-	if err := store.SaveFeature(repoDir, f); err != nil {
-		t.Fatal(err)
-	}
-	commitBackend(t, repoDir)
-	mustCerne(t, "note", "new", "Shared component", "--component", "comp", "--force", "--dir", projDir)
-	calledNoise(t, repoDir, "N-0007", "N-0001")
-	out := stdoutOf(t, "feature", "start", id, "--dir", projDir)
-	if line := rejectedLine + "N-0007. All of them: cerne context " + id + " --all\n"; !strings.Contains(out, line) {
-		t.Fatalf("no %q:\n%s", line, out)
-	}
-	if strings.Contains(out, "they did not serve") || strings.Contains(out, "] N-0007") {
-		t.Fatalf("named twice, or listed:\n%s", out)
-	}
-	// What the epic links stays, two noise or not.
-	// F-0815 crit. 5
-	if !strings.Contains(out, "] N-0001") {
-		t.Fatalf("a note the epic links left:\n%s", out)
-	}
-	if out = stdoutOf(t, "context", id, "--dir", projDir); !strings.Contains(out, rejectedLine+"N-0007.") {
-		t.Fatalf("cerne context:\n%s", out)
-	}
-	// Whoever looks for it finds it.
-	// F-0815 crit. 5
-	for _, args := range [][]string{
-		{"context", id, "--all"}, {"note", "list"}, {"search", "Shared component"}, {"show", "N-0007"},
-		{"context", "--about", "Shared component"}, {"ask", "Shared component"},
-	} {
-		if out := stdoutOf(t, append(args, "--dir", projDir)...); !strings.Contains(out, "N-0007") {
-			t.Errorf("%v misses it:\n%s", args, out)
-		}
-	}
-}
-
 // On an edit, four candidates for three places with the first
 // rejected; the count of the rest leaves it out.
 // F-0815 crit. 4
@@ -149,7 +99,7 @@ func TestRejectedNoteOnThePromptReminder(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(repoDir, "events", "9999-99.ndjson"), []byte(`{"type":"feature.note_feedback",`+"\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Remove(filepath.Join(filepath.Dir(repoDir), "rejected-notes.json")); err != nil { // what the hooks above kept
+	if err := os.Remove(filepath.Join(filepath.Dir(repoDir), "note-ratings.json")); err != nil { // what the hooks above kept
 		t.Fatal(err)
 	}
 	out, err = execCerneStdin(t, promptJSON(t, "broken", projDir, promptSymptom), "hook", "prompt-notes")
@@ -159,7 +109,8 @@ func TestRejectedNoteOnThePromptReminder(t *testing.T) {
 }
 
 // Note show says the note is rejected, by which cards, and how
-// it comes back; the note stays active.
+// it comes back; the note stays active, and a rule is never rejected.
+// F-0819 crit. 4
 // F-0815 crit. 7
 func TestNoteShowSaysRejected(t *testing.T) {
 	projDir, repoDir := toolNotesProject(t, []string{"First", "edit:src/**"})
@@ -168,12 +119,24 @@ func TestNoteShowSaysRejected(t *testing.T) {
 	}
 	calledNoise(t, repoDir, "N-0001")
 	out := stdoutOf(t, "note", "show", "N-0001", "--dir", projDir)
-	for _, want := range []string{"[active]", "rejected: not offered on its own", "F-0801, F-0802", "a card answers that it helped", "text, title, gist, conditions or components change"} {
+	for _, want := range []string{"[active]", "rejected: not pushed at its file or command", "F-0801, F-0802", "answering that it helped", "text, title, gist, conditions or components", "score above 3.5"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("no %q:\n%s", want, out)
 		}
 	}
 	if out := stdoutOf(t, "note", "show", "N-0001", "--json", "--dir", projDir); !strings.Contains(out, `"rejected_by": [`) || !strings.Contains(out, `"F-0802"`) {
 		t.Errorf("json:\n%s", out)
+	}
+	n, err := store.LoadNote(repoDir, "N-0001")
+	if err != nil {
+		t.Fatal(err)
+	}
+	n.Components = []string{domain.ConventionComponent}
+	if err := store.SaveNote(repoDir, n); err != nil {
+		t.Fatal(err)
+	}
+	commitBackend(t, repoDir)
+	if out := stdoutOf(t, "note", "show", "N-0001", "--json", "--dir", projDir); strings.Contains(out, "rejected_by") {
+		t.Errorf("a rule:\n%s", out)
 	}
 }

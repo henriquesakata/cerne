@@ -502,7 +502,7 @@ func runNoteShow(cmd *cobra.Command, dir, id string, asJSON bool) error {
 		fmt.Fprintf(cmd.ErrOrStderr(), "warning: note feedback left out: %v\n", err)
 	}
 	w := cmd.OutOrStdout()
-	rejectedBy := app.RejectedNotes(ctx.repoDir, []string{n.ID}, nil, false)[n.ID]
+	rejectedBy := app.RejectedBy(ctx.repoDir, n)
 	if asJSON {
 		return writeNoteJSON(w, ctx.repoDir, n, feedback, rejectedBy)
 	}
@@ -576,12 +576,13 @@ func writeNoteJSON(w io.Writer, repoDir string, n store.Note, feedback []app.Con
 	}{n, deliveryJSON(d, measured), d.ByChannel, app.RecentNoteDeliveries(cache, n.ID, n.When), feedback, app.CriticDeliveries(cache)[n.ID], rejectedBy, body})
 }
 
-// writeRejected says a note is not offered on its own, why and until when
-// (F-0815).
+// writeRejected says a note is not pushed at its file or command, who rejects it
+// and what brings it back (F-0819).
 func writeRejected(w io.Writer, rejectedBy []string) {
 	if len(rejectedBy) > 0 {
-		fmt.Fprintf(w, "rejected: not offered on its own — %s called it noise and no delivered card was helped. "+
-			"It comes back when a card answers that it helped, or when its text, title, gist, conditions or components change.\n", strings.Join(rejectedBy, ", "))
+		fmt.Fprintf(w, "rejected: not pushed at its file or command — %s called it noise and no delivered card was helped. "+
+			"One card answering that it helped, or a change to its text, title, gist, conditions or components, frees it there; "+
+			"elsewhere it needs a score above 3.5 (cerne guide \"why did this note reach the agent, or not?\").\n", strings.Join(rejectedBy, ", "))
 	}
 }
 

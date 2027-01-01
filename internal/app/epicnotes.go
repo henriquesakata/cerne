@@ -18,19 +18,17 @@ import (
 // contextWindow is how far back the context group looks (F-0717).
 const contextWindow = 30 * 24 * time.Hour
 
-// NoteRejection says which groups reject a note.
-// Noise: at least one of them rejects it by a `noise` answer, not only because
-// it was left unread (F-0743).
-type NoteRejection struct{ Epic, Context, Noise bool }
-
-// PackCut is what a task package takes from the delivery log and the answers
-// (F-0743): the rejections, the card's open epic and, per note and component,
-// whether it helped a delivered card there. The zero value changes nothing.
+// PackCut is what a task package takes from the delivered cards, the delivery
+// log and the checks. The zero value holds nothing back.
 type PackCut struct {
-	Cut    map[string]NoteRejection
-	Epic   string
+	// Cut are the notes of the linked bases a group of cards rejects, true when
+	// by a `noise` answer, not only because they were left unread (F-0743).
+	Cut map[string]bool
+	// Helped is, per note and component, whether it helped a delivered card
+	// there: it comes first (F-0743).
 	Helped map[NoteContext]bool
-	// All holds no note back for its moment (F-0799).
+	// All holds nothing back by the table, and names what a component never
+	// brings (--all).
 	All bool
 	// Covered are the notes a check enforces (CoveredNotes): only a link of the
 	// card or its epic, or a glossary term it uses, brings them (F-0754).
@@ -40,24 +38,17 @@ type PackCut struct {
 	// OwnNoise are the notes the card's own standing answer calls noise; only
 	// the linked bases' lines leave for it (F-0765).
 	OwnNoise map[string]bool
-	// Rejected are the notes not offered on their own, each with the cards
-	// that called it noise (RejectedNotes, F-0815).
-	Rejected map[string][]string
-	// OffSubject are the notes an about: condition holds back from the card
-	// (F-0816): only a link or a glossary term brings them.
-	OffSubject map[string]bool
+
+	judged bool // the table decides by the answers, the subjects and the scores
 }
 
-// Waits reports an item of TaskIndex that comes at its moment, when its file is
-// edited or its command runs, and not by the component it shares with the card
-// (F-0799): one that already helped a delivered card there comes by it.
-func (c PackCut) Waits(it ContextItem) bool {
-	return it.moment && !c.helpedIn(it.ID, it.Why)
+// table is the table the neighbourhood of card id passes.
+func (c PackCut) table(repoDir, id string, notes []store.Note) noteTable {
+	if !c.judged {
+		return noteTable{covered: c.Covered, all: c.All}
+	}
+	return tableFor(repoDir, notes, nil, []string{id}, "", c.Covered, false)
 }
-
-// noise reports a note rings (b) to (d) do not offer: a `noise` answer rejects
-// it in a group (F-0743), or it is rejected (F-0815).
-func (c PackCut) noise(note string) bool { return c.Cut[note].Noise || c.Rejected[note] != nil }
 
 // helpedIn is whether the note helped a delivered card that got it by component.
 func (c PackCut) helpedIn(note, component string) bool {
@@ -80,32 +71,33 @@ type noteAnswer struct {
 	contexts      map[string][]string // note -> the contexts it was shown in
 }
 
-// NoteCut returns the notes to leave out of card id's suggestions, and the
-// card's epic (F-0717). Two groups of delivered cards decide, each alone: the
-// siblings, while the epic is open; and, for a note whose context in contexts is
-// a file or a component, the cards of the project that got it in that context in
-// the last contextWindow. A group rejects a note when the newest standing feedback of
-// its cards that cites it says noise and none of them read it since, or, with
-// no such feedback, when the two that received it last did not read it. A note
-// the card links itself stays, and only notes are cut. It only reads, and any
-// error cuts nothing (N-0021).
-func NoteCut(cacheDir, repoDir, id string, contexts map[string]string, now time.Time) (map[string]NoteRejection, string) {
-	p := groupCut(cacheDir, repoDir, id, contexts, now)
-	return p.Cut, p.Epic
-}
-
-// PackNoteCut is NoteCut with what orders a package (F-0743), from one reading
-// of the log and the events, and the notes not offered on their own (F-0815) or
-// about another subject (F-0816), which need no card, epic or group.
+// PackNoteCut is what a task package of card id takes (F-0819): the table
+// decides its notes, ring (c) is ordered by what helped there, and the lines of
+// the linked bases keep the groups of F-0717. contexts are the ones of the
+// notes by id; only a linked base's read the delivery log.
 func PackNoteCut(cacheDir, repoDir, id string, contexts map[string]string, now time.Time) PackCut {
-	p := groupCut(cacheDir, repoDir, id, contexts, now)
-	p.Rejected = RejectedNotes(repoDir, nil, func() string { return id }, false)
-	p.OffSubject = OffSubject(repoDir, nil, func() []string { return []string{id} }, "")
+	id = domain.CanonicalID(id)
+	linked := maps.Clone(contexts)
+	maps.DeleteFunc(linked, func(note, _ string) bool {
+		_, _, ok := domain.SplitQualifiedID(note)
+		return !ok
+	})
+	var p PackCut
+	if len(linked) > 0 {
+		p = groupCut(cacheDir, repoDir, id, linked, now)
+	}
+	p.judged = true
+	if events, err := store.ReadEventsOfType(repoDir, eventNoteFeedback); err == nil { // else nothing comes first
+		p.Helped = helpedByComponent(cardAnswers(events), otherDelivered(repoDir, id))
+	}
 	return p
 }
 
-// groupCut is PackNoteCut without the rejected notes: what the epic and the
-// context groups decide.
+// groupCut is what the groups of F-0717 decide of the notes contexts holds: the
+// siblings under the open epic and the cards that got a note in its context.
+// A group rejects a note when the newest standing feedback of its cards that
+// cites it says noise and none of them read it since, or, with no such
+// feedback, when the two that received it last did not read it. It only reads, and any error cuts nothing (N-0021).
 func groupCut(cacheDir, repoDir, id string, contexts map[string]string, now time.Time) PackCut {
 	id = domain.CanonicalID(id)
 	card, err := store.LoadFeature(repoDir, id)
@@ -122,35 +114,25 @@ func groupCut(cacheDir, repoDir, id string, contexts map[string]string, now time
 	maps.DeleteFunc(grouped, func(_, c string) bool {
 		return !strings.HasPrefix(c, "path:") && !strings.HasPrefix(c, "component:")
 	})
-	// A linked base's line may leave by the card's own answer alone.
-	linked := false
-	for note := range contexts {
-		if _, _, ok := domain.SplitQualifiedID(note); ok {
-			linked = true
-		}
-	}
-	if epic == "" && len(grouped) == 0 && !linked {
-		return PackCut{}
-	}
 	receipts, answers, err := noteHistory(cacheDir, repoDir)
 	if err != nil {
 		return PackCut{}
 	}
 	other := otherDelivered(repoDir, id)
-	cut := map[string]NoteRejection{}
+	cut := map[string]bool{}
 	if epic != "" {
 		cutByEpic(cut, receipts, answers, card.Parent, other)
 	}
 	if len(grouped) > 0 {
 		cutByContext(cut, receipts, answers, grouped, now.Add(-contextWindow), other)
 	}
-	p := PackCut{Helped: helpedByComponent(answers, other), OwnNoise: map[string]bool{}}
+	p := PackCut{OwnNoise: map[string]bool{}}
 	for _, note := range answers[id].noise {
 		p.OwnNoise[note] = true
 	}
 	// Notes only, a base's too: a runbook can be delivered and answered, and is
 	// never cut.
-	maps.DeleteFunc(cut, func(n string, _ NoteRejection) bool {
+	maps.DeleteFunc(cut, func(n string, _ bool) bool {
 		if _, unqualified, ok := domain.SplitQualifiedID(n); ok {
 			n = unqualified
 		}
@@ -159,10 +141,7 @@ func groupCut(cacheDir, repoDir, id string, contexts map[string]string, now time
 	if len(cut) == 0 {
 		return p
 	}
-	if err := keepLinked(repoDir, id, cut); err != nil {
-		return PackCut{}
-	}
-	p.Cut, p.Epic = cut, epic
+	p.Cut = cut
 	return p
 }
 
@@ -204,18 +183,18 @@ func otherDelivered(repoDir, id string) func(string) deliveredCard {
 }
 
 // cutByEpic adds to cut what the delivered siblings under parent reject.
-func cutByEpic(cut map[string]NoteRejection, receipts []noteReceipt, answers map[string]noteAnswer, parent string, other func(string) deliveredCard) {
+func cutByEpic(cut map[string]bool, receipts []noteReceipt, answers map[string]noteAnswer, parent string, other func(string) deliveredCard) {
 	sibling := func(c string) bool { d := other(c); return d.ok && d.parent == parent }
 	for note, noise := range groupRejects(receipts, answers,
 		func(r noteReceipt) bool { return sibling(r.card) },
 		func(c string, _ noteAnswer, _ string) bool { return sibling(c) }) {
-		cut[note] = NoteRejection{Epic: true, Noise: noise}
+		cut[note] = noise
 	}
 }
 
 // cutByContext adds to cut what the cards that got a note in its context of
 // grouped, since from, reject.
-func cutByContext(cut map[string]NoteRejection, receipts []noteReceipt, answers map[string]noteAnswer, grouped map[string]string, from time.Time, other func(string) deliveredCard) {
+func cutByContext(cut map[string]bool, receipts []noteReceipt, answers map[string]noteAnswer, grouped map[string]string, from time.Time, other func(string) deliveredCard) {
 	for note, noise := range groupRejects(receipts, answers,
 		func(r noteReceipt) bool {
 			return r.context != "" && r.context == grouped[r.note] && !r.at.Before(from) && other(r.card).ok
@@ -223,9 +202,7 @@ func cutByContext(cut map[string]NoteRejection, receipts []noteReceipt, answers 
 		func(c string, a noteAnswer, note string) bool {
 			return grouped[note] != "" && !a.at.Before(from) && slices.Contains(a.contexts[note], grouped[note]) && other(c).ok
 		}) {
-		r := cut[note]
-		r.Context, r.Noise = true, r.Noise || noise
-		cut[note] = r
+		cut[note] = cut[note] || noise
 	}
 }
 
@@ -243,22 +220,6 @@ func helpedByComponent(answers map[string]noteAnswer, other func(string) deliver
 		}
 	}
 	return helped
-}
-
-// keepLinked takes out of cut the notes card id links itself.
-func keepLinked(repoDir, id string, cut map[string]NoteRejection) error {
-	notes, err := store.LoadAllNotes(repoDir)
-	if err != nil {
-		return err
-	}
-	confirmed, err := store.ConfirmedLinks(repoDir)
-	if err != nil {
-		return err
-	}
-	for _, own := range linkedTo(repoDir, id, realDocs(repoDir, id), false, notes, nil, nil, confirmed) {
-		delete(cut, domain.CanonicalID(own))
-	}
-	return nil
 }
 
 // noteHistory reads the log and the events once: the receipts in time order and
@@ -409,18 +370,6 @@ func groupRejects(receipts []noteReceipt, answers map[string]noteAnswer,
 		}
 	}
 	return out
-}
-
-// NotServedBy names whom the notes a cut left out did not serve: the groups
-// that reject them, epic being the open epic's id.
-func NotServedBy(groups NoteRejection, epic string) string {
-	switch {
-	case !groups.Context:
-		return "the delivered cards of epic " + epic
-	case !groups.Epic:
-		return "the delivered cards that got them in the same context"
-	}
-	return "the delivered cards of epic " + epic + " or those that got them in the same context"
 }
 
 // leftOutIDs caps the ids a left-out line names.

@@ -30,10 +30,8 @@ import (
 //	    with their body, since the author linked them (T-0018);
 //	(b) active notes whose edit: trigger, or whose cited file, matches a path
 //	    its spec or plan cites;
-//	(c) active notes sharing a component with it, the least used one first —
-//	    not the ones only for their subject (F-0748) nor the ones an edit or a
-//	    command brings, unless they helped a delivered card there (F-0799):
-//	    those are counted on demand;
+//	(c) active notes sharing a component with it, what helped a delivered card
+//	    there first and then the least used one;
 //	(d) up to five active notes: the ones that served the delivered cards most
 //	    like it (F-0800), then the ones the search index ranks for its title and
 //	    the first paragraph of its problem;
@@ -41,11 +39,14 @@ import (
 //	    or plan uses as a whole word (F-0550) — no body; not in TaskIndex;
 //	(f) up to alwaysMax active notes that hold in every card (F-0748).
 //
+// What each ring brings passes the table of notetable.go, which holds some of
+// it back (F-0819).
+//
 // It reads the bodies of the task, its epic and those ring (a) notes and
 // decisions only: the rest is entity metadata and the search index, opened
 // read-only and never built (criterion 16). No model, no network. TaskIndex,
 // what the binding points print, is the notes of rings (f) and (a) to (c), no
-// body, with the ones that wait for their moment marked.
+// body, before the table.
 
 // DefaultContextBudget is the package's ceiling in estimated tokens.
 const DefaultContextBudget = 8000
@@ -80,12 +81,10 @@ type ContextItem struct {
 	Body       string   `json:"body,omitempty"`
 	// Unreadable: a linked body the package could not read (critic L5).
 	Unreadable bool `json:"unreadable,omitempty"`
-
-	moment bool // a ring (c) note with an edit: or bash: condition (PackCut.Waits)
 }
 
-// LeftOut is a note the package does not list because a `noise` answer rejects
-// it (F-0743) or the answers of two cards do (F-0815).
+// LeftOut is a note a file or a component would bring that the table holds by
+// its score, with no edit or command to bring it later (F-0819).
 type LeftOut struct {
 	ID    string `json:"id"`
 	Title string `json:"title"`
@@ -153,13 +152,14 @@ type TaskPack struct {
 	LinkedNotices []string     `json:"linked_notices,omitempty"`
 	LinkedLeftOut []string     `json:"linked_left_out,omitempty"`
 
-	demand  onDemandSet // what OnDemand counts, recounted at each cut
-	leftWhy string      // whom the notes of LeftOut did not serve, all together
+	demand onDemandSet // what OnDemand counts, recounted at each cut
 	// Waiting counts the notes a file or a component would bring whose subject
 	// the card does not deal with (F-0816).
 	Waiting int `json:"waiting,omitempty"`
 	// Hold is the line of the card's wait mark (F-0811).
 	Hold string `json:"hold,omitempty"`
+	// Held are the notes row 8 of the table held, for who logs them (F-0819).
+	Held []HeldNote `json:"-"`
 }
 
 // TaskContext assembles the package of id within budget tokens (<= 0: the
@@ -168,8 +168,8 @@ func TaskContext(repoDir, id string, budget int) (TaskPack, error) {
 	return taskContext(repoDir, id, budget, true, PackCut{})
 }
 
-// TaskContextCut is TaskContext with what the delivery log and the answers say
-// (F-0743).
+// TaskContextCut is TaskContext with what the delivered cards and the linked
+// bases' groups say (F-0743, F-0819).
 func TaskContextCut(repoDir, id string, budget int, cut PackCut) (TaskPack, error) {
 	return taskContext(repoDir, id, budget, true, cut)
 }
@@ -196,10 +196,10 @@ func taskContext(repoDir, id string, budget int, content bool, cut PackCut) (Tas
 	if err != nil {
 		return TaskPack{}, err
 	}
-	items, left := t.neighbourhood(repoDir, notes, refs, decs, true, content, cut)
+	items, held := t.neighbourhood(repoDir, notes, refs, decs, true, content, cut)
 	p := TaskPack{ID: t.f.ID, Title: t.f.Title, State: string(t.f.State), Items: items,
 		Components: t.f.Components, Budget: budget, Hold: MarkLine(t.f)}
-	p.leaveOut(left, cut)
+	p.setHeld(held)
 	p.Covered = slices.Sorted(maps.Keys(cut.Covered))
 	for _, n := range notes {
 		if holdsAlways(n) && !cut.Covered[n.ID] && !slices.ContainsFunc(items, func(it ContextItem) bool { return it.ID == n.ID }) {
@@ -241,10 +241,15 @@ func taskContext(repoDir, id string, budget int, content bool, cut PackCut) (Tas
 	return p, nil
 }
 
+// setHeld puts in p what the table held of it.
+func (p *TaskPack) setHeld(h *packHeld) {
+	p.LeftOut, p.Held = h.close(p.Items)
+	p.Waiting = len(h.waiting)
+}
+
 // TaskIndex is what a binding point prints (criterion 9): the notes of rings
-// (a) to (c), in ring order, without the covered ones nothing links. The ones
-// that wait for their moment are in it: the caller, which reads the history,
-// drops them by PackCut.Waits (F-0799). It loads no feature but the task and
+// (a) to (c), in ring order, without the covered ones nothing links, before the
+// table: the caller passes them by CutList. It loads no feature but the task and
 // its epic.
 func TaskIndex(repoDir, id string, covered map[string]bool) ([]ContextItem, error) {
 	t, err := loadTask(repoDir, id)
@@ -385,9 +390,9 @@ func linkedBody(repoDir, kind, id string) (string, error) {
 }
 
 // neighbourhood lists rings (a) to (c), and (d) with content; without full only
-// notes are listed and no other entity is loaded. cut leaves out of rings (b)
-// and (c) what a `noise` answer rejects, and orders ring (c) (F-0743).
-func (t task) neighbourhood(repoDir string, notes []store.Note, refs []store.Reference, decs []store.Decision, full, content bool, cut PackCut) (out []ContextItem, left []store.Note) {
+// notes are listed and no other entity is loaded. The table holds notes back,
+// and cut orders ring (c) (F-0743).
+func (t task) neighbourhood(repoDir string, notes []store.Note, refs []store.Reference, decs []store.Decision, full, content bool, cut PackCut) (out []ContextItem, held *packHeld) {
 	byID := make(map[string]store.Note, len(notes))
 	for _, n := range notes {
 		byID[n.ID] = n
@@ -402,6 +407,7 @@ func (t task) neighbourhood(repoDir string, notes []store.Note, refs []store.Ref
 		}
 	}
 	confirmed, _ := store.ConfirmedLinks(repoDir) // fail open: the package goes on without them
+	held = &packHeld{table: cut.table(repoDir, t.f.ID, notes)}
 	seen := map[string]bool{t.f.ID: true}
 	if t.epic != nil {
 		seen[t.epic.ID] = true
@@ -415,16 +421,12 @@ func (t task) neighbourhood(repoDir string, notes []store.Note, refs []store.Ref
 			if n.State != domain.NoteActive { // a superseded rule never reaches the agent as one in force
 				return
 			}
-			if cut.Covered[id] && ring != "a" && ring != "e" {
-				return
-			}
-			if (ring == "b" || ring == "c") && (cut.noise(id) || cut.OffSubject[id]) {
-				seen[id] = true // not back through the search index
-				left = append(left, n)
+			if v := held.offer(n, ringWays[ring], ring == "a" || ring == "e", why); !v.arrives {
+				seen[id] = seen[id] || v.line == 4 // not back through the search index
 				return
 			}
 			it.Kind, it.Title, it.State, it.Gist, it.Sources = "note", n.Title, string(n.State), n.Gist, sources[id]
-			it.Unreviewed, it.moment = NoteUnreviewed(repoDir, n), ring == "c" && holdsAtMoment(n)
+			it.Unreviewed = NoteUnreviewed(repoDir, n)
 		} else if !full {
 			return
 		} else if strings.HasPrefix(id, "Q-") { // F-0718: no state to be in force; id and title only
@@ -499,14 +501,14 @@ func (t task) neighbourhood(repoDir string, notes []store.Note, refs []store.Ref
 	}
 
 	if content {
-		for _, h := range t.contentHits(dbPath, byID, seen, cut) {
+		for _, h := range t.contentHits(dbPath, byID, seen, held) {
 			add(h.id, "d", h.why)
 		}
 	}
 	if out == nil {
 		out = []ContextItem{}
 	}
-	return out, left
+	return out, held
 }
 
 // ringHit is a note a ring picked, why, and the score that orders it.
@@ -516,9 +518,8 @@ type ringHit struct {
 }
 
 // componentHits is ring (c): the active notes not in seen that share a component
-// with the task, the least used one first, counted over active notes. It marks
-// as seen a note that waits for its moment and that a `noise` answer rejects:
-// the search index does not bring it back either.
+// with the task, what helped a delivered card there first (F-0743), then the
+// least used one, counted over active notes.
 func (t task) componentHits(notes []store.Note, seen map[string]bool, cut PackCut) []ringHit {
 	use := map[string]int{}
 	for _, n := range notes {
@@ -530,7 +531,7 @@ func (t task) componentHits(notes []store.Note, seen map[string]bool, cut PackCu
 	}
 	var hits []ringHit
 	for _, n := range notes {
-		if n.State != domain.NoteActive || seen[n.ID] || waitsElsewhere(n) {
+		if n.State != domain.NoteActive || seen[n.ID] || holdsAlways(n) {
 			continue
 		}
 		tag := ""
@@ -539,24 +540,13 @@ func (t task) componentHits(notes []store.Note, seen map[string]bool, cut PackCu
 				tag = c
 			}
 		}
-		switch {
-		case tag == "":
-		case !cut.All && holdsAtMoment(n) && !cut.helpedIn(n.ID, tag):
-			if cut.noise(n.ID) {
-				seen[n.ID] = true
-			}
-		default:
+		if tag != "" {
 			hits = append(hits, ringHit{n.ID, tag, use[tag]})
 		}
 	}
-	// What helped a delivered card in that component first, what was left
-	// unread there or in the epic last (F-0743).
 	group := func(h ringHit) int {
 		if cut.helpedIn(h.id, h.why) {
 			return 0
-		}
-		if _, rejected := cut.Cut[h.id]; rejected {
-			return 2
 		}
 		return 1
 	}
@@ -604,12 +594,6 @@ func pathHits(dbPath string, notes []store.Note, paths []string) []ringHit {
 // holdsAlways reports an active note of every card (F-0748).
 func holdsAlways(n store.Note) bool {
 	return n.State == domain.NoteActive && slices.Contains(n.When, domain.TriggerAlways)
-}
-
-// waitsElsewhere reports a note that a shared component never brings (F-0748):
-// one only for its subject and one past the cap of ring (f).
-func waitsElsewhere(n store.Note) bool {
-	return slices.Contains(n.When, domain.TriggerSubject) || holdsAlways(n)
 }
 
 // holdsAtMoment reports a note that an edit or a command brings when it happens.
@@ -1040,45 +1024,6 @@ func (p TaskPack) writeDocs(b *strings.Builder) {
 	}
 }
 
-// leaveOut lists the notes the cut holds back, each with why.
-func (p *TaskPack) leaveOut(left []store.Note, cut PackCut) {
-	var groups NoteRejection
-	for _, n := range left {
-		if !cut.noise(n.ID) { // left for its subject: counted, not named (F-0816)
-			p.Waiting++
-			continue
-		}
-		why := RejectedWhy
-		if cut.Rejected[n.ID] == nil {
-			r := cut.Cut[n.ID]
-			groups.Epic, groups.Context = groups.Epic || r.Epic, groups.Context || r.Context
-			why = NotServedBy(r, cut.Epic)
-		}
-		p.LeftOut = append(p.LeftOut, LeftOut{ID: n.ID, Title: n.Title, Why: why})
-	}
-	p.leftWhy = NotServedBy(groups, cut.Epic)
-}
-
-// leftOutText names the notes left out, the rejected ones on a line of their own.
-func (p TaskPack) leftOutText() string {
-	var b strings.Builder
-	var cut, rejected []string
-	for _, n := range p.LeftOut {
-		if n.Why == RejectedWhy {
-			rejected = append(rejected, n.ID)
-		} else {
-			cut = append(cut, n.ID)
-		}
-	}
-	if len(cut) > 0 {
-		fmt.Fprintf(&b, "Left out (they did not serve %s): %s. All of them: cerne context %s --all\n", p.leftWhy, NamedIDs(cut), p.ID)
-	}
-	if len(rejected) > 0 {
-		fmt.Fprintf(&b, "Left out (%s): %s. All of them: cerne context %s --all\n", RejectedWhy, NamedIDs(rejected), p.ID)
-	}
-	return b.String()
-}
-
 // countsText counts the notes the list does not name: the ones waiting for a
 // card about their subject, the rules past the cap and the covered ones.
 func (p TaskPack) countsText() string {
@@ -1120,7 +1065,7 @@ func (p TaskPack) Text() string {
 		fmt.Fprintf(&b, "(empty: nothing links to %s, and no active note matches its paths, components or terms)\n", p.ID)
 	}
 	b.WriteString(p.countsText())
-	b.WriteString(p.leftOutText())
+	b.WriteString(LeftOutLine(p.LeftOut))
 	b.WriteString(p.linkedText())
 	if len(p.Precedents) > 0 {
 		b.WriteString("\n## precedents (delivered cards like this one, from the backend: cerne cost <id> for the numbers)\n")

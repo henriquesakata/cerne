@@ -8,36 +8,38 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// TestGuideAnswersWhyANoteStoppedInTheEpic (F-0717 crit. 8): the entry comes
-// first, whole, and says how to bring the note back.
-func TestGuideAnswersWhyANoteStoppedInTheEpic(t *testing.T) {
-	// F-0717 crit. 8
-	got := Search(Corpus(&cobra.Command{Use: "cerne"}), "why did a note stop being suggested on the next card of the epic?", 1)
-	if len(got) == 0 || !strings.HasPrefix(got[0].Title, "Why did a note stop being suggested") {
-		t.Fatalf("rank 1 is not the entry: %+v", got)
-	}
-	if n := utf8.RuneCountInString(got[0].Text); n > 1200 {
-		t.Errorf("entry has %d characters, the guide prints 1200", n)
-	}
-	for _, want := range []string{"cerne note feedback", "--helped", "cerne context", "[[N-NNNN]]", "Left out", "same context", "cited file or component", "a link has no such group", "30 days", "epic"} {
-		if !strings.Contains(got[0].Text, want) {
-			t.Errorf("answer lacks %q", want)
+// F-0819 crit. 16: the entry comes first, whole, in either language, and says
+// the table, the score and how to bring a note.
+func TestGuideAnswersWhyANoteReachedTheAgent(t *testing.T) {
+	for _, q := range []string{
+		"why did this note reach the agent?",
+		"why did this note not reach the agent?",
+		"por que esta nota chegou ao agente?",
+		"por que esta nota não chegou ao agente?",
+		"why did a note not appear in the package?",
+		"why did a note stop being suggested on the next card of the epic?",
+	} {
+		got := Search(Corpus(&cobra.Command{Use: "cerne"}), q, 1)
+		if len(got) == 0 || !strings.HasPrefix(got[0].Title, "Why did this note reach the agent, or not") {
+			t.Fatalf("%q: rank 1 is not the entry: %+v", q, got)
+		}
+		if n := utf8.RuneCountInString(got[0].Text); n > 1200 {
+			t.Errorf("entry has %d characters, the guide prints 1200", n)
+		}
+		for _, want := range []string{"held", "3.5", "two cards called it noise", "convention", "Left out", "left_out", "[[N-NNNN]]", "cerne note feedback", "--helped"} {
+			if !strings.Contains(got[0].Text, want) {
+				t.Errorf("answer lacks %q", want)
+			}
 		}
 	}
 }
 
-// TestGuideAnswersWhyANoteIsNotInThePackage (F-0743 crit. 10): the entry comes
-// first, whole, in either language, and says why and how to see the note.
-func TestGuideAnswersWhyANoteIsNotInThePackage(t *testing.T) {
-	// F-0743 crit. 10
-	for _, q := range []string{"why did a note not appear in the package?", "por que uma nota não apareceu no pacote?"} {
-		got := Search(Corpus(&cobra.Command{Use: "cerne"}), q, 1)
-		if len(got) == 0 || !strings.HasPrefix(got[0].Title, "Why did a note not appear in the package") {
-			t.Fatalf("%q: rank 1 is not the entry: %+v", q, got)
-		}
-		for _, want := range []string{"Left out", "left_out", "--all", "noise", "linked", "30 days", "--budget"} {
-			if !strings.Contains(got[0].Text, want) {
-				t.Errorf("answer lacks %q", want)
+// F-0819 crit. 16: no answer still tells one of the filters that left.
+func TestGuideTellsNoFilterThatLeft(t *testing.T) {
+	for _, e := range Corpus(&cobra.Command{Use: "cerne"}) {
+		for _, old := range []string{"next cards of the epic, or of those", "unless it helped a card there", "only counts the other three"} {
+			if strings.Contains(e.Text, old) {
+				t.Errorf("%q still says %q", e.Title, old)
 			}
 		}
 	}

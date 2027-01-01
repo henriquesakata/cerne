@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -303,9 +302,7 @@ func projectNotesBlock(cacheDir, repoDir, projDir, sess, command, suffix string,
 	if len(fresh) == 0 {
 		return "", nil
 	}
-	held := heldNotes(cacheDir, repoDir, sess, command, itemsOf(fresh, func(n app.CommandNote) string { return n.ID }))
-	fresh = slices.DeleteFunc(fresh, func(n app.CommandNote) bool { return held[n.ID] })
-	fresh = uncovered(cacheDir, repoDir, projDir, fresh, func(n app.CommandNote) string { return n.ID })
+	fresh = offeredAtCommand(cacheDir, repoDir, projDir, sess, command, fresh)
 	if len(fresh) == 0 {
 		return "", nil
 	}
@@ -426,20 +423,38 @@ func denyAgentMerge(cmd *cobra.Command, in hookInput, format string) bool {
 	return true
 }
 
-// heldNotes are the ones of ids a hook does not push: the rejected ones
-// (F-0815), where the card of the session and its epic keep what they link, and
-// the ones about a subject that neither the session's cards nor here, the path,
-// command or prompt at hand, deals with (F-0816).
-func heldNotes(cacheDir, repoDir, sess, here string, ids []string) map[string]bool {
-	held := map[string]bool{}
-	for id := range app.RejectedNotes(repoDir, ids, func() string {
-		_, card := promptContext(cacheDir, repoDir, sess)
-		return card
-	}, true) {
-		held[id] = true
+// heldNotes are the ones of ids a hook or the prompt reminder does not push, by
+// the table (F-0819), the cards of the session being the ones in hand and here
+// the path, command or prompt. It logs the ones rows 6 and 8 held, each under
+// the context context gives it.
+func heldNotes(cacheDir, repoDir, sess, here string, way app.NoteWay, ids []string, covered map[string]bool, context func(id string) string) map[string]bool {
+	cards := sessionCards(cacheDir, repoDir, sess)
+	held := app.HeldNotes(repoDir, ids, way, cards, here, true)
+	out := map[string]bool{}
+	for i, h := range held {
+		out[h.ID], held[i].Context = true, context(h.ID)
 	}
-	maps.Copy(held, app.OffSubject(repoDir, ids, func() []string { return sessionCards(cacheDir, repoDir, sess) }, here))
-	return held
+	card := ""
+	if len(cards) > 0 {
+		card = cards[0]
+	}
+	// Row 1 decided the covered ones first: they are not held by a later row.
+	held = slices.DeleteFunc(held, func(h app.HeldNote) bool { return covered[h.ID] })
+	app.RecordHeldNotes(cacheDir, time.Now(), card, sess, held)
+	return out
+}
+
+// offeredAtCommand are the notes of command the table and the checks leave.
+func offeredAtCommand(cacheDir, repoDir, projDir, sess, command string, notes []app.CommandNote) []app.CommandNote {
+	words := map[string]string{} // note -> its trigger's words
+	for _, n := range notes {
+		words[n.ID] = n.Words
+	}
+	ids := itemsOf(notes, func(n app.CommandNote) string { return n.ID })
+	covered := app.CoveredNotes(cacheDir, repoDir, projDir, ids, true)
+	held := heldNotes(cacheDir, repoDir, sess, command, app.ByCommand, ids, covered,
+		func(id string) string { return "bash:" + words[id] })
+	return slices.DeleteFunc(notes, func(n app.CommandNote) bool { return held[n.ID] || covered[n.ID] })
 }
 
 // sessionCards are the cards session sess works on: the one it is bound to, or
@@ -468,11 +483,4 @@ func itemsOf[T any](notes []T, id func(T) string) []string {
 		ids[i] = id(n)
 	}
 	return ids
-}
-
-// uncovered drops from the notes a hook is about to push the ones a check
-// enforces (F-0754).
-func uncovered[T any](cacheDir, repoDir, projDir string, notes []T, id func(T) string) []T {
-	covered := app.CoveredNotes(cacheDir, repoDir, projDir, itemsOf(notes, id), true) // never nil: nil asks about every note
-	return slices.DeleteFunc(notes, func(n T) bool { return covered[id(n)] })
 }
