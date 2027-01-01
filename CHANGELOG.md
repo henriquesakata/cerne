@@ -44,6 +44,9 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
   holds for `cerne ask` and `cerne search` run side by side, and a long build is no
   longer taken over by another command.
   ([#718](https://github.com/henriquesakata/cerne/pull/718))
+- The link the install scripts print at the end opens the README's first run
+  section again, and the first-week guide shows both things the approve check asks
+  of a card made by hand, the tag and the level, with the steps for each.
 
 ## [0.26.0] - 2027-01-01
 

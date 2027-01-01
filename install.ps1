@@ -165,7 +165,7 @@ function Install-Cerne {
     Write-Host "Remove that copy, or put $dir earlier on your PATH, to run the one just installed."
   }
   Write-Host ''
-  Write-Host "Next: run 'cerne init --name <project>' inside your project. Guide: https://github.com/henriquesakata/cerne#try-it-in-two-minutes"
+  Write-Host "Next: run 'cerne init --name <project>' inside your project. Guide: https://github.com/henriquesakata/cerne#first-run"
 }
 
 Install-Cerne

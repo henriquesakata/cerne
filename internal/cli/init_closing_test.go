@@ -49,6 +49,75 @@ func TestInitClosingFitsFourteenLinesWithFourSteps(t *testing.T) {
 	}
 }
 
+// B-0200: the approve checks the first-week guide quotes are what the check
+// prints, before and after the steps the guide gives. A quoted line may end in
+// " ..." where the guide cuts it.
+func TestFirstWeekCheckSamplesAreWhatTheCheckPrints(t *testing.T) {
+	raw, err := os.ReadFile("../../docs/first-week.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const open = "```text\n$ cerne feature approve F-0001 --check\n"
+	parts := strings.Split(string(raw), open)
+	if len(parts) != 3 {
+		t.Fatalf("first-week.md quotes %d checks of F-0001, want 2", len(parts)-1)
+	}
+	steps := parts[1]
+	const retag, level = "cerne feature retag F-0001 --facet code --component auth", "**Level:** light"
+	for _, want := range []string{retag, "cerne pull", level, "cerne push"} {
+		if !strings.Contains(steps, want) {
+			t.Errorf("the guide does not give %q between the two checks", want)
+		}
+	}
+
+	gitignoreEnv(t)
+	dir := gitRepoDir(t)
+	if out, err := execInit(t, "--name", "sample", "--dir", dir); err != nil {
+		t.Fatalf("init: %v\n%s", err, out)
+	}
+	run := func(args ...string) {
+		t.Helper()
+		if out, err := execCerne(t, append(args, "--dir", dir)...); err != nil {
+			t.Fatalf("%v: %v\n%s", args, err, out)
+		}
+	}
+	check := func(sample string, passes bool) {
+		t.Helper()
+		sample, _, _ = strings.Cut(sample, "```")
+		out, err := execCerne(t, "feature", "approve", "F-0001", "--check", "--dir", dir)
+		if (err == nil) != passes {
+			t.Errorf("check passes = %v, want %v:\n%s", err == nil, passes, out)
+		}
+		for _, l := range strings.Split(strings.TrimSpace(sample), "\n") {
+			if !strings.Contains(out, strings.TrimSuffix(l, " ...")) {
+				t.Errorf("the guide quotes a line the check does not print: %q\n%s", l, out)
+			}
+		}
+		if got, want := strings.Count(out, "\n  - "), strings.Count(sample, "\n  - "); got != want {
+			t.Errorf("the check lists %d impediments, the guide %d:\n%s", got, want, out)
+		}
+	}
+	run("feature", "new", "Sign in with Google", "--context", "Users asked for social login.")
+	check(parts[1], false)
+
+	run(strings.Fields(retag)[1:]...)
+	run("pull")
+	spec, err := filepath.Glob(filepath.Join(dir, ".docs", "current", "features", "F-0001-*", "spec.md"))
+	if err != nil || len(spec) != 1 {
+		t.Fatalf("spec of F-0001: %v, %v", spec, err)
+	}
+	body, err := os.ReadFile(spec[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	edited := strings.Replace(string(body), "\n## Problem\n", "\n"+level+"\n\n## Problem\n", 1)
+	if err := os.WriteFile(spec[0], []byte(edited), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	run("push")
+	check(parts[2], true)
+}
+
 func TestInitClosingOnJoin(t *testing.T) {
 	gitignoreEnv(t)
 	first, origin, _ := setupProject(t)

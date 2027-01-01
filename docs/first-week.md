@@ -76,19 +76,27 @@ Before you approve, read the spec in the dashboard (Kanban, then the card) or in
 
 ```text
 $ cerne feature approve F-0001 --check
-Check: F-0001 is not approvable yet — 1 impediment(s) (nothing approved, nothing written):
+Check: F-0001 is not approvable yet — 2 impediment(s) (nothing approved, nothing written):
   - untagged: no tag (facet/component) — classify it with 'cerne feature retag F-0001 --facet <f> --component <c>' ...
+  - level-missing: the spec has no valid level line — add `**Level:** light | standard | advanced` ...
 Complete the card with the commands above, then check again.
-Error: approve check found impediments: F-0001 has 1 (0 hard)
+Error: approve check found impediments: F-0001 has 2 (0 hard)
 ```
 
 What the check looks at is in [What the approve check looks at](explanation/the-approve-check.md).
 
 ```bash
 cerne feature retag F-0001 --facet code --component auth
+cerne pull
 ```
 
-Then the check passes:
+The level says how capable a model the work needs. Write it in `.docs/current/features/F-0001-…/spec.md`, on a line of its own above `## Problem`: `**Level:** light`. Then send the spec:
+
+```bash
+cerne push
+```
+
+Now the check passes:
 
 ```text
 $ cerne feature approve F-0001 --check
