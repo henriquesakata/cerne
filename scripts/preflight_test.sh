@@ -30,7 +30,8 @@ for name in \
   TestMCP_ToolMatchesJSONCommand \
   TestOnlyUpdateChecksForVersions \
   TestEveryAgentIsInTheFirstWeekInitSample \
-  TestEveryAgentHasItsSkillInstallLine; do
+  TestEveryAgentHasItsSkillInstallLine \
+  TestEveryQuotedCommandExists; do
   grep -q "^func $name(" "$root"/internal/cli/*_test.go "$root"/internal/app/*_test.go \
     || { bad "$name: no such test in internal/cli or internal/app"; continue; }
   [ -n "$guards" ] && echo "$name" | grep -qE -- "$guards" && ok "$name" || bad "$name: GUARDS does not run it"
