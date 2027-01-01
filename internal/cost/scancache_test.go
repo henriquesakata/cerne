@@ -2,6 +2,8 @@ package cost
 
 import (
 	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"os"
 	"path/filepath"
@@ -197,14 +199,46 @@ func wantOutput(t *testing.T, in Inputs, want int64) {
 // poison puts a wrong number in the cached scan, to see whether it is used.
 func poison(t *testing.T, in Inputs, tag string) string {
 	t.Helper()
-	path := scanPath(in.CacheDir, "s", "-tmp-p/s.jsonl")
-	e, ok := readScanEntry(path)
+	path := scanPath(in.CacheDir, "s")
+	kept := readScans(path)
+	e, ok := kept["-tmp-p/s.jsonl"].decode()
 	if !ok {
 		t.Fatal("no scan was cached")
 	}
 	e.Tag, e.Scan.Events[0].C.Output = tag, 1000
-	writeScanEntry(path, e)
+	kept["-tmp-p/s.jsonl"] = e.encode()
+	writeScans(path, kept)
 	return path
+}
+
+// F-0826 crit. 7: a session keeps its scans in one file, whatever its number of
+// transcripts, and one of them growing leaves the others' as they were. What a
+// release before this one kept, a file per transcript, goes away.
+func TestScanCacheKeepsOneFilePerSession(t *testing.T) {
+	in := oneSession(t)
+	writeSession(t, in.Roots[0], "s", tmsg{ts: at(1), id: "m1", req: "r1", c: cc(1, 0, 0, 1)})
+	sub := func(name string, out int64) string {
+		return writeLines(t, in.Roots[0], "-tmp-p/s/subagents/agent-"+name+".jsonl", filler,
+			tmsg{ts: at(2), id: name, req: name, agent: name, c: cc(1, 0, 0, out)}.line("s"), filler)
+	}
+	x, y := sub("x", 111), sub("y", 20)
+	dir := filepath.Join(in.CacheDir, scanDir)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	sum := sha256.Sum256([]byte("s\x00-tmp-p/s/subagents/agent-x.jsonl"))
+	if err := os.WriteFile(filepath.Join(dir, hex.EncodeToString(sum[:16])), []byte("old"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	wantOutput(t, in, 132)
+	// seen from outside as in TestScanCacheReadsOnlyWhatIsNew: x is not read again
+	rewrite(t, x, `"output_tokens":111`, `"output_tokens":999`, mtimeOf(t, x))
+	appendTo(t, y, tmsg{ts: at(3), id: "y2", req: "y2", agent: "y", c: cc(1, 0, 0, 300)}.line("s")+"\n")
+	wantOutput(t, in, 432)
+	wantOutput(t, in, 432)
+	if files, err := os.ReadDir(dir); err != nil || len(files) != 1 {
+		t.Fatalf("%d cache files, %v, want the session's only", len(files), err)
+	}
 }
 
 // B-0184: a damaged cache file is read again, silently.

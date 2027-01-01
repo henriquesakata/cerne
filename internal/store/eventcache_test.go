@@ -3,6 +3,7 @@ package store
 import (
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -207,5 +208,91 @@ func TestKeptEventsStampHoldsSizeAndName(t *testing.T) {
 	}
 	if typ := mustRead(t, dir)[0].Type; typ != "note.renamed" {
 		t.Fatalf("another name, same size and time: %s", typ)
+	}
+}
+
+// decodedAnew is how many of events came from a line decoded after before was
+// read: kept events share their payload with every reader.
+func decodedAnew(before, events []domain.Event) (n int) {
+	known := map[uintptr]bool{}
+	for _, ev := range before {
+		known[reflect.ValueOf(ev.Payload).Pointer()] = true
+	}
+	for _, ev := range events {
+		if !known[reflect.ValueOf(ev.Payload).Pointer()] {
+			n++
+		}
+	}
+	return n
+}
+
+// F-0826 crit. 4: after a lock, a file that only grew at its end has only its
+// new lines decoded and any other change decodes that file whole; the events are
+// the ones, in the order, of who decodes everything.
+func TestKeptEventsDecodeOnlyWhatTheLogGrew(t *testing.T) {
+	line := func(typ string) string { return `{"type":"` + typ + `","payload":{"k":"v"}}` + "\n" }
+	a, b, c, d := line("note.added"), line("idea.captured"), line("feature.started"), line("work.started")
+	for name, tc := range map[string]struct {
+		first  string // 2026-01 before, when it is not a, b and c
+		after  map[string]string
+		anew   int
+		failed bool
+	}{
+		"only the lock":             {after: map[string]string{}},
+		"a line at the end":         {after: map[string]string{"2026-02": d + a}, anew: 1},
+		"at the end of the first":   {after: map[string]string{"2026-01": a + b + c + d}, anew: 1},
+		"a new file between":        {after: map[string]string{"2026-01b": a + b}, anew: 2},
+		"a line in the middle":      {after: map[string]string{"2026-01": a + d + b + c}, anew: 4},
+		"a line replaced":           {after: map[string]string{"2026-01": a + d + c}, anew: 3},
+		"a shorter file":            {after: map[string]string{"2026-01": a + b}, anew: 2},
+		"an empty file":             {after: map[string]string{"2026-01": ""}},
+		"no newline before":         {first: a + strings.TrimSpace(b), after: map[string]string{"2026-01": a + b + c}, anew: 3},
+		"the last line goes on":     {first: a + strings.TrimSpace(b), after: map[string]string{"2026-01": a + strings.TrimSpace(b) + c}, failed: true},
+		"a torn line after the end": {after: map[string]string{"2026-02": d + c[:9]}, failed: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			write := func(files map[string]string) {
+				t.Helper()
+				for file, text := range files {
+					if err := os.MkdirAll(filepath.Join(dir, eventsSubdir), 0o755); err != nil {
+						t.Fatal(err)
+					}
+					if err := os.WriteFile(filepath.Join(dir, eventsSubdir, file+".ndjson"), []byte(text), 0o644); err != nil {
+						t.Fatal(err)
+					}
+				}
+			}
+			if tc.first == "" {
+				tc.first = a + b + c
+			}
+			write(map[string]string{"2026-01": tc.first, "2026-02": d})
+			var locks uint64
+			defer KeepEvents(func() uint64 { return locks })()
+			before, err := ReadAllEvents(dir)
+			if err != nil {
+				t.Fatal(err)
+			}
+			write(tc.after)
+			locks++
+			if one, err := ReadEventsOfType(dir, "note.added"); err != nil || len(one) == 0 && tc.after["2026-01"] != "" {
+				t.Errorf("one type: %v, %v", one, err)
+			}
+			got, err := ReadAllEvents(dir)
+			files, ferr := readEventFiles(dir)
+			if ferr != nil {
+				t.Fatal(ferr)
+			}
+			want, werr := decodeEvents(files, []string{""})
+			if (err != nil) != tc.failed || (werr != nil) != tc.failed {
+				t.Fatalf("error %v, decoding everything %v", err, werr)
+			}
+			if !reflect.DeepEqual(got, want) {
+				t.Errorf("got %v\nwant %v", got, want)
+			}
+			if n := decodedAnew(before, got); n != tc.anew {
+				t.Errorf("%d lines decoded, want %d", n, tc.anew)
+			}
+		})
 	}
 }

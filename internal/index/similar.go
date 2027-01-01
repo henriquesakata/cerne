@@ -56,7 +56,7 @@ func updateSimilar(tx *sql.Tx, ids []string, rows []row) error {
 	if maps.Equal(before, after) {
 		return nil
 	}
-	return reweigh(tx, after)
+	return reweigh(tx, before, after)
 }
 
 // similarWords is the words of every stored card, joined by a space.
@@ -77,10 +77,9 @@ func similarWords(tx *sql.Tx) (map[string]string, error) {
 	return out, rows.Err()
 }
 
-// reweigh redoes the cards of each word and the size of each card's vector.
-// ponytail: writes every word again, about 0.1 s at a thousand cards; write only
-// the words that changed if a delivery ever feels slow.
-func reweigh(tx *sql.Tx, words map[string]string) error {
+// reweigh writes the cards of each word some card gained or lost between before
+// and words, and redoes the size of each card's vector.
+func reweigh(tx *sql.Tx, before, words map[string]string) error {
 	have := map[string][]string{} // word, cards
 	ids := slices.Sorted(maps.Keys(words))
 	for _, id := range ids {
@@ -88,16 +87,19 @@ func reweigh(tx *sql.Tx, words map[string]string) error {
 			have[w] = append(have[w], id)
 		}
 	}
-	if _, err := tx.Exec(`DELETE FROM similar_words`); err != nil {
-		return err
-	}
-	word, err := tx.Prepare(`INSERT INTO similar_words (word, cards) VALUES (?, ?)`)
+	word, err := tx.Prepare(`INSERT INTO similar_words (word, cards) VALUES (?, ?)
+		ON CONFLICT (word) DO UPDATE SET cards = excluded.cards`)
 	if err != nil {
 		return err
 	}
 	defer word.Close()
-	for _, w := range slices.Sorted(maps.Keys(have)) {
-		if _, err := word.Exec(w, strings.Join(have[w], " ")); err != nil {
+	for _, w := range movedWords(before, words) {
+		if len(have[w]) == 0 {
+			_, err = tx.Exec(`DELETE FROM similar_words WHERE word = ?`, w)
+		} else {
+			_, err = word.Exec(w, strings.Join(have[w], " "))
+		}
+		if err != nil {
 			return err
 		}
 	}
@@ -116,6 +118,28 @@ func reweigh(tx *sql.Tx, words map[string]string) error {
 		}
 	}
 	return nil
+}
+
+// movedWords are the words some card has in only one of before and after, in
+// order.
+func movedWords(before, after map[string]string) []string {
+	moved := map[string]bool{}
+	only := func(a, b map[string]string) { // in a card of a and not in the same card of b
+		for id, words := range a {
+			if words == b[id] {
+				continue
+			}
+			other := strings.Fields(b[id])
+			for w := range strings.FieldsSeq(words) {
+				if !slices.Contains(other, w) {
+					moved[w] = true
+				}
+			}
+		}
+	}
+	only(before, after)
+	only(after, before)
+	return slices.Sorted(maps.Keys(moved))
 }
 
 // weight is what a word that n of the cards have counts in a similarity: the

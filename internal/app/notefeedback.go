@@ -42,7 +42,7 @@ func ShownNotes(cacheDir, repoDir, id string) ([]ShownNote, error) {
 	if len(sessions) == 0 {
 		return nil, nil
 	}
-	log := readNoteLog(cacheDir)
+	log := sessionNoteLog(cacheDir, sessions)
 	seen := shownTo(b, log, id, sessions)
 	addOpenedHeld(cacheDir, b, log, id, sessions, seen)
 	if len(seen) == 0 {

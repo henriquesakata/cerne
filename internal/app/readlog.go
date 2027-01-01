@@ -74,6 +74,27 @@ func stampedBefore(line []byte, since time.Time) bool {
 	return ok && err == nil && at.Before(since)
 }
 
+// sessionLines is logLines without the lines of any session but these.
+func sessionLines(path string, sessions []string) ([][]byte, error) {
+	lines, err := logLines(path)
+	return slices.DeleteFunc(lines, ofOthers(sessions)), err
+}
+
+// ofOthers tells the log lines of a session that is none of sessions, so what
+// reads a card's own lines skips them without decoding (F-0826). A line whose
+// bytes do not say which session it is of is not one.
+func ofOthers(sessions []string) func(line []byte) bool {
+	mine := map[string]bool{}
+	for _, s := range sessions {
+		mine[s] = true
+	}
+	return func(line []byte) bool {
+		_, rest, named := bytes.Cut(line, []byte(`"session":"`))
+		id, _, closed := bytes.Cut(rest, []byte(`"`))
+		return named && closed && !mine[string(id)] && !bytes.Contains(id, []byte(`\`))
+	}
+}
+
 // UnreadCount is one search text that found something and led to no read in
 // the usage report: the times in the period, the last, and the ids it
 // returned that last time.
