@@ -40,7 +40,7 @@ const (
 // folder; a command naming more than maxWritten paths, or one not read before
 // ctx is done, gives none.
 func WrittenPaths(ctx context.Context, command, cwd, home string, stat func(string) (isDir, exists bool)) []string {
-	w := writer{ctx: ctx, home: home, stat: stat, seen: map[string]bool{}}
+	w := writer{ctx: ctx, home: home, stat: stat, seen: map[string]bool{}, absent: map[string]bool{}}
 	w.command(command, cwd, true, 0)
 	if w.stopped() {
 		return nil
@@ -71,6 +71,9 @@ type writer struct {
 	home string
 	stat func(string) (isDir, exists bool)
 	seen map[string]bool // the paths considered
+	// absent are the bare words of scripts that are no file: no path, so they
+	// do not count toward maxWritten, and each is asked about once.
+	absent map[string]bool
 	out  []string
 }
 
@@ -486,8 +489,11 @@ func (w *writer) script(at place, text string) {
 		// A bare word is a path only when it is there: 'w' and 'utf-8' are not.
 		if !strings.ContainsAny(name, "/.") {
 			f := w.abs(at, name)
+			if w.seen[f] || w.absent[f] {
+				continue
+			}
 			if _, exists := w.stat(f); !exists {
-				w.consider(f)
+				w.absent[f] = true
 				continue
 			}
 		}

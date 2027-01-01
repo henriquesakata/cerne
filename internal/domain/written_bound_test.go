@@ -58,8 +58,8 @@ func TestWrittenPathsGivesUp(t *testing.T) {
 	for n, gives := range map[int]bool{maxWritten: true, maxWritten + 1: false} {
 		for command, want := range map[string]int{
 			"echo | tee " + strings.Join(files(n), " "): n,
-			// 'w' is a candidate too, and no path.
-			"python3 -c 'open(\"/p/f0.txt\",\"w\"); x = [\"" + strings.Join(files(n-1), "\", \"") + "\"]'": n - 1,
+			// 'w' is no path: it does not count.
+			"python3 -c 'open(\"/p/f0.txt\",\"w\"); x = [\"" + strings.Join(files(n), "\", \"") + "\"]'": n,
 		} {
 			if !gives {
 				want = 0
@@ -134,6 +134,29 @@ func TestArithmeticUndoesOnce(t *testing.T) {
 				t.Errorf("%.12s…: %v writes %v inside arithmetic", command, c.words, c.outs)
 				break
 			}
+		}
+	}
+}
+
+// A quoted word that is no file is not a path the script names: it does not
+// count toward maxWritten, and the disk is asked about it once.
+//
+// F-0823 crit. 2, 10
+func TestWrittenPathsBareWordsDoNotCount(t *testing.T) {
+	var words []string
+	for i := range 2 * maxWritten {
+		words = append(words, fmt.Sprintf("'name%d'", i))
+	}
+	list := strings.Join(words, ", ")
+	command := "python3 - <<EOF\nxs = [" + list + "]\nys = [" + list + "]\nopen('src/a.go','w')\nEOF"
+	stats := map[string]int{}
+	got := WrittenPaths(context.Background(), command, "/p", "/home/u", func(p string) (bool, bool) { stats[p]++; return false, false })
+	if !slices.Equal(got, []string{"/p/src/a.go"}) {
+		t.Errorf("%d words that are no file: %q", len(words), got)
+	}
+	for p, n := range stats {
+		if n > 1 {
+			t.Fatalf("%s asked %d times", p, n)
 		}
 	}
 }
