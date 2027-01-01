@@ -227,7 +227,11 @@ func (s ReviewState) Missing(id string) []ApproveImpediment {
 	case s.Approve && s.Request:
 		add(missVerdictsDisagree, "one round on this text asked for changes and another approved it: a person approves it")
 	case s.Request:
-		add(missChangesRequested, "a round on the current text asks for changes: fix the spec and "+cmp.Or(s.reading, "run the critic again"))
+		again := ", then run the critic again: " + AnnounceAsk(KindSpecReview, id)
+		if s.reading != "" {
+			again = "; " + s.reading
+		}
+		add(missChangesRequested, "a round on the current text asks for changes: fix the spec"+again)
 	case !s.Latest:
 		add(ImpedimentSpecUnreviewed, cmp.Or(s.reading, noRound(id)+cannotReview(id)))
 	}

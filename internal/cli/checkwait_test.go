@@ -201,6 +201,39 @@ func TestReviewStepWaitsForTheRunningRead(t *testing.T) {
 	waits(t, "asked changes, reading again", nextPrinted(t, projDir, "F-0001"))
 }
 
+// F-0821 crit. 9, 10: what an agent's approve and hold off print after a
+// request-changes on the current text.
+func TestAskedChangesAnnouncesTheNextRead(t *testing.T) {
+	projDir, _, _ := checkProject(t)
+	out, err := execCerne(t, "feature", "new", "Grava", "--file", writeBodyFile(t, reviewedSpecBody),
+		"--facet", "code", "--component", "store", "--on-behalf", "grave a rodada", "--dir", projDir)
+	if err != nil {
+		t.Fatalf("%v\n%s", err, out)
+	}
+	mustExec(t, projDir, "spec", "review", "F-0001", "--verdict", "request-changes", "--file", writeBodyFile(t, "no\n"))
+	places := func() map[string]string {
+		_, refused := execCerne(t, "feature", "approve", "F-0001", "--dir", projDir)
+		if refused == nil {
+			t.Fatal("approved against a request-changes")
+		}
+		mustExec(t, projDir, "feature", "set", "F-0001", "--hold", "on", "--reason", "wait")
+		off, err := execCerne(t, "feature", "set", "F-0001", "--hold", "off", "--on-behalf", "release it", "--dir", projDir)
+		if err != nil {
+			t.Fatalf("hold off: %v\n%s", err, off)
+		}
+		return map[string]string{"agent approve": refused.Error(), "hold off": off}
+	}
+	for what, got := range places() {
+		wantAll(t, what, got, "asks for changes: fix the spec, then run the critic again")
+		opens(t, what, got, startRead)
+	}
+	mustStart(t, projDir, "spec review", "F-0001")
+	for what, got := range places() {
+		wantAll(t, what, got, "asks for changes: fix the spec; a spec critic started")
+		waits(t, what, got)
+	}
+}
+
 // F-0821 crit. 9, 10: the Spec review line under gates.approve = human, and
 // the spec-unreviewed impediment of spec_review = required.
 func TestSpecReviewLineWaitsForTheRunningRead(t *testing.T) {
