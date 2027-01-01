@@ -22,23 +22,19 @@ import (
 )
 
 // notACommand are the pages that quote on purpose words that name no command,
-// "<file> <leading words>", each with why.
+// "<file> <words>", each with why.
 var notACommand = map[string]string{
-	"skills/cerne-authoring/SKILL.md feature show":               "the skill warns that it does not exist",
-	"skills/cerne-authoring/reference/lifecycle.md feature show": "the skill warns that it does not exist",
-	"docs/how-to/connect-agents.md --marketplace":                "/plugin install, where cerne is the plugin name",
+	"skills/cerne-authoring/SKILL.md feature show":                     "the skill warns that it does not exist",
+	"skills/cerne-authoring/reference/lifecycle.md feature show":       "the skill warns that it does not exist",
+	"docs/how-to/connect-agents.md --marketplace henriquesakata/cerne": "/plugin install, where cerne is the plugin name",
 }
 
 // quotedOnPurpose is the entry of notACommand that excuses a quote.
 func quotedOnPurpose(q quote) (string, bool) {
 	file, _, _ := strings.Cut(q.at, ":")
-	said := file + " " + strings.Join(commandWords(q.line), " ") + " "
-	for key := range notACommand {
-		if strings.HasPrefix(said, key+" ") {
-			return key, true
-		}
-	}
-	return "", false
+	key := file + " " + strings.Join(commandWords(q.line), " ")
+	_, ok := notACommand[key]
+	return key, ok
 }
 
 type quote struct {
@@ -49,8 +45,9 @@ type quote struct {
 var (
 	// quotedInText is a cerne invocation inside a piece of code.
 	quotedInText = regexp.MustCompile(`(?:^|[\s;&|($="'])(?:\./bin/)?cerne[ \t]+`)
-	// quotedInGo is a command a message quotes, between backticks or single quotes.
-	quotedInGo = regexp.MustCompile("`((?:\\./bin/)?cerne [^`\n]*)`|'((?:\\./bin/)?cerne [^'\n]*)'")
+	// quotedInGo is a command a message quotes, between backticks or single
+	// quotes, alone or after another one ('cd x && cerne …').
+	quotedInGo = regexp.MustCompile("`((?:[^`\n]*&& *)?(?:\\./bin/)?cerne [^`\n]*)`|'((?:[^'\n]*&& *)?(?:\\./bin/)?cerne [^'\n]*)'")
 	inlineCode = regexp.MustCompile("`([^`]+)`")
 	shellWord  = regexp.MustCompile(`"[^"]*"|'[^']*'|\[?<[^>]*>\]?|[^\s"']+`)
 	printfVerb = regexp.MustCompile(`%(\[\d+\])?[-+#0-9.]*[a-zA-Z]`)
@@ -98,7 +95,7 @@ func quoteProblem(line string) string {
 			return w + " is a hidden pt-BR name: quote the English one"
 		case w == "--":
 			return ""
-		case known && len(w) > 1 && w[0] == '-' && wordShape.MatchString(name) && !hasFlag(cmd, name):
+		case known && len(w) > 1 && w[0] == '-' && quotedWord.MatchString(name) && !hasFlag(cmd, name):
 			return cmd.CommandPath() + " has no flag " + w
 		}
 	}
@@ -337,7 +334,7 @@ func TestEveryQuotedCommandContinuedIsReadWhole(t *testing.T) {
 // F-0818 crit. 6: the local build and every command of a chain are read, in a
 // page and in a Go message.
 func TestEveryQuotedCommandOfAChainIsRead(t *testing.T) {
-	src := "package p\nvar a = \"run 'cerne next && cerne errata' or './bin/cerne ui'\"\n"
+	src := "package p\nvar a = \"run 'cerne next && cerne errata' or './bin/cerne ui' or 'cd /x && cerne pull', don't ask cerne why it isn't\"\n"
 	fset := token.NewFileSet()
 	f, err := parser.ParseFile(fset, "p.go", src, 0)
 	if err != nil {
@@ -347,7 +344,7 @@ func TestEveryQuotedCommandOfAChainIsRead(t *testing.T) {
 	for _, q := range append(markdownQuotes("p.md", "`./bin/cerne status`\n"), goQuotes(fset, f)...) {
 		got = append(got, q.at+" "+strings.Join(commandWords(q.line), " "))
 	}
-	if want := []string{"p.md:1 status", "p.go:2 next", "p.go:2 errata", "p.go:2 ui"}; !slices.Equal(got, want) {
+	if want := []string{"p.md:1 status", "p.go:2 next", "p.go:2 errata", "p.go:2 ui", "p.go:2 pull"}; !slices.Equal(got, want) {
 		t.Errorf("read %q, want %q", got, want)
 	}
 }
@@ -355,12 +352,13 @@ func TestEveryQuotedCommandOfAChainIsRead(t *testing.T) {
 // F-0818 crit. 6: an exception holds in the page that needs it, not in every
 // page: quoting 'cerne feature show' anywhere else is the mistake.
 func TestEveryQuotedCommandExceptionIsOfItsPage(t *testing.T) {
-	for at, want := range map[string]bool{
-		"skills/cerne-authoring/SKILL.md:16": true,
-		"docs/first-week.md:16":              false,
+	for q, want := range map[quote]bool{
+		{"skills/cerne-authoring/SKILL.md:16", "feature show"}:        true,
+		{"skills/cerne-authoring/SKILL.md:16", "feature show F-0001"}: false,
+		{"docs/first-week.md:16", "feature show"}:                     false,
 	} {
-		if _, got := quotedOnPurpose(quote{at, "feature show F-0001"}); got != want {
-			t.Errorf("%s: quoted on purpose %v, want %v", at, got, want)
+		if _, got := quotedOnPurpose(q); got != want {
+			t.Errorf("%s: `cerne %s` quoted on purpose %v, want %v", q.at, q.line, got, want)
 		}
 	}
 }
@@ -373,6 +371,8 @@ func TestEveryQuotedCommandShapeIsRead(t *testing.T) {
 		"backend list":                         false,
 		"note list --covered --json":           false,
 		"note list --nope":                     true,
+		"note_new":                             true,
+		"pull --dry_run":                       true,
 		"note list -h":                         false,
 		"note link N-0001 --informs F-0001":    false,
 		"note link <id> --nope":                true,

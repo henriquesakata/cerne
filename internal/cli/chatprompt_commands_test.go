@@ -22,6 +22,10 @@ var promptCommand = regexp.MustCompile("(?m)(?:^|`|[:,] )cerne ([^`,\n]+)")
 // commandTree is the CLI tree, built once for the checks that only read it.
 var commandTree = sync.OnceValue(Root)
 
+// quotedWord is the shape of a command or flag name, or of the MCP spelling
+// (note_new) a text may take for one.
+var quotedWord = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,31}$`)
+
 // commandExists walks the CLI tree along the words of a quoted command and
 // stops at the first argument, flag or placeholder.
 func commandExists(line string) bool {
@@ -30,7 +34,7 @@ func commandExists(line string) bool {
 		i := slices.IndexFunc(cmd.Commands(), func(c *cobra.Command) bool { return c.Name() == word })
 		if i < 0 {
 			// a word where a subcommand belongs is a command that is gone
-			return !wordShape.MatchString(word) || !cmd.HasSubCommands()
+			return !quotedWord.MatchString(word) || !cmd.HasSubCommands()
 		}
 		cmd = cmd.Commands()[i]
 	}
