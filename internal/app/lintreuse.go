@@ -64,7 +64,7 @@ func SaveLintReuse(cfg project.Config, r *lint.Reuse) {
 		return
 	}
 	if data, err := r.Encode(); err == nil {
-		_ = project.WriteFileAtomic(dir, lintReuseFile, data)
+		writeCache(dir, lintReuseFile, data)
 	}
 }
 

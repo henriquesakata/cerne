@@ -90,12 +90,6 @@ func isAncestor(dir, a, b string) bool {
 	return exec.Command("git", "-C", dir, "merge-base", "--is-ancestor", a, b).Run() == nil
 }
 
-// ScanProjectTests reads the test marks of the project at projDir under its
-// .cernerc test_roots / test_patterns (F-0473).
-func ScanProjectTests(projDir string, cfg project.Config) lint.TestIndex {
-	return lint.ScanTestMarks(projDir, cfg.TestRoots, cfg.TestPatterns)
-}
-
 // CheckCriterionTests refuses when the entity has criterion-without-test or
 // orphan-criterion-test findings (F-0473 criterion 6), listing what is pending
 // with the form of the mark. Inert when lint.criterion_tests is off (criterion
@@ -128,11 +122,9 @@ func criterionGate(repoDir, projDir string, f store.Feature, ref string) (marked
 	// An epic is proven by its children (F-0534); whether f is one is known
 	// only from the whole list. An unreadable list leaves f charged as a plain feature.
 	all, listErr := store.LoadAllFeatures(repoDir)
-	idx := ScanProjectTests(projDir, cfg)
-	if ref != "" {
-		if idx, err = scanRefTests(projDir, cfg, ref); err != nil {
-			return nil, fmt.Errorf("reading the test files of %s: %w", ref, err)
-		}
+	idx, err := deliveryTests(projDir, cfg, ref)
+	if err != nil {
+		return nil, fmt.Errorf("reading the test files of %s: %w", ref, err)
 	}
 	if listErr == nil { // unreadable: f may be an epic, so every line is owed
 		marked = lint.MarkedCriteria(repoDir, f, all, events, idx)
@@ -175,19 +167,7 @@ func checkoutMarks(repoDir, projDir string, f store.Feature) []int {
 	if err != nil {
 		cfg = project.Config{}
 	}
-	return lint.MarkedCriteria(repoDir, f, all, events, scanKept(projDir, cfg))
-}
-
-// scanKept is ScanProjectTests reading again only the test files that changed,
-// with the marks 'next' and the lint keep (F-0777).
-func scanKept(projDir string, cfg project.Config) lint.TestIndex {
-	reuse := OpenLintReuse(cfg)
-	if reuse == nil {
-		return ScanProjectTests(projDir, cfg)
-	}
-	idx := reuse.ScanTestMarks(projDir, cfg.TestRoots, cfg.TestPatterns)
-	SaveLintReuse(cfg, reuse)
-	return idx
+	return lint.MarkedCriteria(repoDir, f, all, events, ScanProjectTests(projDir, cfg))
 }
 
 // EpicOpenCriteria counts the criteria of epic its complete would refuse as
@@ -195,12 +175,6 @@ func scanKept(projDir string, cfg project.Config) lint.TestIndex {
 // 0 whenever the gate is off, blind or cannot read the log. all is where the
 // epic finds its children.
 func EpicOpenCriteria(repoDir, projDir string, epic store.Feature, all []store.Feature) int {
-	return EpicOpenCriteriaScanned(repoDir, projDir, epic, all, ScanProjectTests)
-}
-
-// EpicOpenCriteriaScanned is EpicOpenCriteria with the caller's scan of the
-// test files (next reuses the marks of unchanged files, F-0777).
-func EpicOpenCriteriaScanned(repoDir, projDir string, epic store.Feature, all []store.Feature, scan func(string, project.Config) lint.TestIndex) int {
 	if !project.CriterionTestsEnabled(projDir) {
 		return 0
 	}
@@ -213,7 +187,7 @@ func EpicOpenCriteriaScanned(repoDir, projDir string, epic store.Feature, all []
 		cfg = project.Config{}
 	}
 	n := 0
-	for _, fi := range lint.CheckCriterionTests(repoDir, epic, all, events, scan(projDir, cfg)) {
+	for _, fi := range lint.CheckCriterionTests(repoDir, epic, all, events, ScanProjectTests(projDir, cfg)) {
 		if fi.Rule == lint.RuleCriterionWithoutTest {
 			n++
 		}
@@ -260,17 +234,15 @@ func scanRefTests(projDir string, cfg project.Config, ref string) (lint.TestInde
 			}
 		}
 	}
-	blobs, err := gauntlet.ReadBlobs(projDir, objects)
+	idx, err := objectMarks(projDir, cfg, names, objects)
 	if err != nil {
 		return lint.TestIndex{}, err
 	}
-	var idx lint.TestIndex
-	for i, name := range names { // named from the root they were found under, as the disk scan does
-		idx.Files++
-		idx.Marks = append(idx.Marks, lint.ParseTestMarks(name, string(blobs[i]))...)
-	}
 	if len(outside) > 0 {
-		disk := lint.ScanDiskRoots(projDir, outside, cfg.TestPatterns)
+		disk := scanCheckout(projDir, cfg, func(r *lint.Reuse) lint.TestIndex {
+			r.KeepTestMarks()
+			return r.ScanDiskRoots(projDir, outside, cfg.TestPatterns)
+		})
 		idx.Files += disk.Files
 		idx.Marks = append(idx.Marks, disk.Marks...)
 	}

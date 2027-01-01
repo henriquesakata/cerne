@@ -202,7 +202,10 @@ func readRiskEnv(projDir, ref string) riskEnv {
 		// Only what git tracks: an ignored or never-added test proves nothing
 		// the delivery carries. A tree git cannot read has no test file.
 		tracked, _ := trackedFiles(projDir)
-		env.idx = lint.ScanTrackedTestMarks(projDir, tracked, cfg.TestPatterns)
+		env.idx = scanCheckout(projDir, cfg, func(r *lint.Reuse) lint.TestIndex {
+			r.KeepTestMarks()
+			return r.ScanTrackedTestMarks(projDir, tracked, cfg.TestPatterns)
+		})
 	}
 	return env
 }
