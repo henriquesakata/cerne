@@ -454,10 +454,22 @@ func TestWriteBehindAGitBoundaryOrALink(t *testing.T) {
 	if err := os.Symlink(filepath.Join(projDir, "src"), link); err != nil {
 		t.Skip("no symlinks here")
 	}
+	// Links to one file, from outside: to one of the project and to another's.
+	fileLink, otherLink := filepath.Join(t.TempDir(), "filelink.go"), filepath.Join(t.TempDir(), "otherlink.go")
+	for from, to := range map[string]string{fileLink: filepath.Join(projDir, "src", "a.go"), otherLink: filepath.Join(projDir, "vendor", "claimed", "x.go")} {
+		if err := os.WriteFile(to, nil, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(to, from); err != nil {
+			t.Fatal(err)
+		}
+	}
 	for i, c := range []struct{ file, want string }{
 		{filepath.Join(projDir, "vendor", "lib", "x.go"), "cerne notes on vendor/lib/x.go:"},
 		{filepath.Join(link, "a.go"), "cerne notes on src/a.go:"},
 		{filepath.Join(projDir, "vendor", "claimed", "x.go"), ""},
+		{fileLink, "cerne notes on src/a.go:"},
+		{otherLink, ""},
 	} {
 		sess := "g" + strconv.Itoa(i)
 		got := toolCall(t, bashJSON(t, sess, projDir, "echo x > "+c.file))

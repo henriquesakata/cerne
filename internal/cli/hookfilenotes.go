@@ -78,7 +78,11 @@ func (c *checkouts) lookup(dir string) checkout {
 }
 
 // rel is the path of the file abs inside its checkout of the session's project.
+// A link is resolved first: the file it points at is the one written.
 func (c *checkouts) rel(abs string) (string, bool) {
+	if info, err := os.Lstat(abs); err == nil && info.Mode()&os.ModeSymlink != 0 {
+		abs = realPath(abs)
+	}
 	dir := filepath.Dir(abs)
 	d, seen := c.dirs[dir]
 	if !seen {
@@ -88,11 +92,7 @@ func (c *checkouts) rel(abs string) (string, bool) {
 	if !d.ok {
 		return "", false
 	}
-	file := filepath.Join(d.dir, filepath.Base(abs))
-	if info, err := os.Lstat(file); err == nil && info.Mode()&os.ModeSymlink != 0 {
-		file = realPath(file) // the file it points at is the one written
-	}
-	rel, err := filepath.Rel(d.root, file)
+	rel, err := filepath.Rel(d.root, filepath.Join(d.dir, filepath.Base(abs)))
 	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
 		return "", false
 	}
