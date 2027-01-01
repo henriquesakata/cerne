@@ -51,6 +51,28 @@ func noIndexBuildIn(t *testing.T, root string) {
 	}
 }
 
+// B-0197: a whole build may outlast the age at which a lock is stolen, so every
+// function that does one holds the lock renewed.
+func TestWholeIndexBuildsRenewTheLock(t *testing.T) {
+	b, err := os.ReadFile("artifact.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	builds := 0
+	for _, fn := range strings.Split(string(b), "\nfunc ")[1:] {
+		if !strings.Contains(fn, "index.Rebuild(") {
+			continue
+		}
+		builds++
+		if name, _, _ := strings.Cut(fn, "("); !strings.Contains(fn, "gitback.WithLockRenewed(") {
+			t.Errorf("%s builds the index whole under a lock it does not renew", name)
+		}
+	}
+	if builds == 0 {
+		t.Fatal("no whole build found in artifact.go")
+	}
+}
+
 // B-0106: a whole build waits for the backend lock another process holds,
 // then builds the index at the clone's content.
 func TestRebuildIndexWaitsForBackendLock(t *testing.T) {

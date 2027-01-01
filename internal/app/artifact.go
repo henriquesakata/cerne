@@ -211,7 +211,7 @@ func refreshIndex(repoDir string, build bool) {
 	if _, err := os.Stat(dbPath); err != nil && !build {
 		return
 	}
-	err := gitback.WithLock(gitback.LockPath(repoDir), func() error {
+	err := gitback.WithLockRenewed(gitback.LockPath(repoDir), func() error {
 		head, err := gitback.HeadSHA(repoDir)
 		if err != nil {
 			return err
