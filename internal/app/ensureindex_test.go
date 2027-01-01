@@ -105,7 +105,11 @@ func TestEnsureIndexBusyDoesNotRebuild(t *testing.T) {
 	if _, err := db.Exec(`BEGIN EXCLUSIVE`); err != nil {
 		t.Fatal(err)
 	}
-	if err := EnsureIndex(repoDir, dbPath, nil); err != nil {
+	err = EnsureIndex(repoDir, dbPath, func() time.Time {
+		t.Error("a busy index was announced as missing")
+		return time.Time{}
+	})
+	if err != nil {
 		t.Fatalf("EnsureIndex on a busy index: %v", err)
 	}
 	if _, err := db.Exec(`ROLLBACK`); err != nil {

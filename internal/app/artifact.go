@@ -297,15 +297,22 @@ var indexBuilding sync.Map
 // EnsureIndex leaves a usable search index at dbPath, building it at most once
 // for the callers that found none: the first search or ask and the ui's first
 // query. It checks, takes the lock and checks again before building. missing,
-// when not nil, runs once the first check fails, before any wait, and gives the
-// sync time the build records. A busy database is not a reason to build.
+// when not nil, runs at most once, when the index is known to be missing, before
+// any wait, and gives the sync time the build records. A busy database is not a
+// reason to build, nor to say so.
 func EnsureIndex(repoDir, dbPath string, missing func() time.Time) error {
-	if has, err := usableIndex(dbPath); has || (err != nil && !errors.Is(err, index.ErrBusy)) {
+	has, err := usableIndex(dbPath)
+	if has || (err != nil && !errors.Is(err, index.ErrBusy)) {
 		return err
 	}
-	var syncedAt time.Time
-	if missing != nil {
-		syncedAt = missing()
+	syncedAt := sync.OnceValue(func() time.Time {
+		if missing == nil {
+			return time.Time{}
+		}
+		return missing()
+	})
+	if err == nil {
+		syncedAt()
 	}
 	mu, _ := indexBuilding.LoadOrStore(dbPath, new(sync.Mutex))
 	mu.(*sync.Mutex).Lock()
@@ -321,7 +328,7 @@ func EnsureIndex(repoDir, dbPath string, missing func() time.Time) error {
 		if err != nil {
 			return err
 		}
-		return index.Rebuild(repoDir, dbPath, syncedAt)
+		return index.Rebuild(repoDir, dbPath, syncedAt())
 	})
 }
 
