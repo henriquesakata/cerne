@@ -1,15 +1,28 @@
 package lint
 
-import "testing"
+import (
+	"os"
+	"path/filepath"
+	"testing"
+)
 
-func TestScanFilesMarksReadsThroughTheReader(t *testing.T) { // F-0592 crit. 5
-	content := map[string]string{
+func TestScanTrackedTestMarksReadsTheListedFiles(t *testing.T) { // F-0592 crit. 5
+	dir := t.TempDir()
+	for rel, body := range map[string]string{
 		"a_test.go":              "// F-0001 crit. 1\n",
 		"node_modules/b_test.go": "// F-0001 crit. 2\n",
 		"notes.md":               "// F-0001 crit. 3\n",
+		"unlisted_test.go":       "// F-0001 crit. 4\n",
+	} {
+		p := filepath.Join(dir, filepath.FromSlash(rel))
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
 	}
-	read := func(rel string) ([]byte, bool) { b, ok := content[rel]; return []byte(b), ok }
-	idx := ScanFilesMarks([]string{"a_test.go", "node_modules/b_test.go", "notes.md", "gone_test.go"}, nil, read)
+	idx := (*Reuse)(nil).ScanTrackedTestMarks(dir, []string{"a_test.go", "node_modules/b_test.go", "notes.md", "gone_test.go"}, nil)
 	if idx.Files != 1 || len(idx.Marks) != 1 || idx.Marks[0].File != "a_test.go" || idx.Marks[0].Nums[0] != 1 {
 		t.Fatalf("idx = %+v", idx)
 	}

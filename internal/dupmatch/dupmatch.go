@@ -21,11 +21,11 @@ import (
 // contained in a longer title hits 1.0.
 const dupOverlapThreshold = 0.8
 
-// titleTokens normalizes a title (lowercase, diacritics stripped — the slug
-// package owns that) into its token set.
-func titleTokens(title string) map[string]bool {
+// slugTokens is the token set of a normalized title (lowercase, diacritics
+// stripped — the slug package owns that).
+func slugTokens(s string) map[string]bool {
 	tokens := map[string]bool{}
-	for _, tok := range strings.Split(slug.Make(title), "-") {
+	for _, tok := range strings.Split(s, "-") {
 		if tok != "" {
 			tokens[tok] = true
 		}
@@ -58,24 +58,35 @@ func idSet(title string) string {
 // normalized equality always matches; otherwise token overlap against the
 // smaller set must reach dupOverlapThreshold. Single-token titles only match
 // exactly (one shared word is not a duplicate).
-func SimilarTitles(a, b string) bool {
-	if ia, ib := idSet(a), idSet(b); ia != "" && ib != "" && ia != ib {
+func SimilarTitles(a, b string) bool { return ReadTitle(a).Similar(ReadTitle(b)) }
+
+// Title is a title read once, to be compared with many.
+type Title struct {
+	ids, slug string
+	tokens    map[string]bool
+}
+
+// ReadTitle normalizes a title for Similar.
+func ReadTitle(title string) Title {
+	s := slug.Make(title)
+	return Title{idSet(title), s, slugTokens(s)}
+}
+
+// Similar is SimilarTitles of two titles already read.
+func (a Title) Similar(b Title) bool {
+	if a.ids != "" && b.ids != "" && a.ids != b.ids {
 		return false
 	}
-	if slug.Make(a) == slug.Make(b) {
+	if a.slug == b.slug {
 		return true
 	}
-	ta, tb := titleTokens(a), titleTokens(b)
-	minLen := len(ta)
-	if len(tb) < minLen {
-		minLen = len(tb)
-	}
+	minLen := min(len(a.tokens), len(b.tokens))
 	if minLen < 2 {
 		return false
 	}
 	shared := 0
-	for tok := range ta {
-		if tb[tok] {
+	for tok := range a.tokens {
+		if b.tokens[tok] {
 			shared++
 		}
 	}

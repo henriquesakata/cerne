@@ -556,7 +556,7 @@ func parentFindings(features []store.Feature) []Finding {
 // already a finding. The two rules are not mutually exclusive by design (a
 // stub-planned epic with a child already in development gets both) — they
 // flag distinct, non-overlapping conditions.
-func epicUnplannedFindings(repoDir string, features []store.Feature) ([]Finding, error) {
+func epicUnplannedFindings(pass *Pass, repoDir string, features []store.Feature) ([]Finding, error) {
 	byID := make(map[string]store.Feature, len(features))
 	for _, f := range features {
 		byID[f.ID] = f
@@ -580,12 +580,11 @@ func epicUnplannedFindings(repoDir string, features []store.Feature) ([]Finding,
 		if !hasLiveChild {
 			continue
 		}
-		rel := "content/features/" + epicID + "/plan.md"
-		data, err := os.ReadFile(filepath.Join(repoDir, filepath.FromSlash(rel)))
-		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		real, err := realDoc(pass, repoDir, cardDoc(epicID, "plan"))
+		if err != nil {
 			return nil, err
 		}
-		if err == nil && doccheck.HasRealContent(data) {
+		if real {
 			continue // a real plan already exists
 		}
 		findings = append(findings, Finding{
@@ -882,7 +881,7 @@ func wikiPagePaths(repoDir string) ([]string, error) {
 
 // wikiSourceFindings reports wiki pages whose provenance lists a source that
 // resolves to no existing entity (a dangling synthesis input).
-func wikiSourceFindings(repoDir string, features []store.Feature, decisions []store.Decision, references []store.Reference, runbooks []store.Runbook, notes []store.Note) ([]Finding, error) {
+func wikiSourceFindings(pass *Pass, repoDir string, features []store.Feature, decisions []store.Decision, references []store.Reference, runbooks []store.Runbook, notes []store.Note) ([]Finding, error) {
 	known := make(map[string]bool, len(features)+len(decisions)+len(references)+len(runbooks)+len(notes))
 	for _, f := range features {
 		known[f.ID] = true
@@ -907,11 +906,11 @@ func wikiSourceFindings(repoDir string, features []store.Feature, decisions []st
 	}
 	var findings []Finding
 	for _, rel := range rels {
-		data, err := os.ReadFile(filepath.Join(repoDir, filepath.FromSlash(rel)))
+		sources, err := fact(pass, repoDir, "sources", rel, func(page []byte) []string { return wiki.ParseProvenance(page).Sources })
 		if err != nil {
 			return nil, err
 		}
-		for _, src := range wiki.ParseProvenance(data).Sources {
+		for _, src := range sources {
 			if !known[src] {
 				findings = append(findings, Finding{Rule: RuleWikiSourceUnknown, File: rel, Detail: "unknown source: " + src})
 			}
@@ -1593,13 +1592,13 @@ const staleCandidateDays = 30
 
 // speccedCandidates is the candidates whose spec is written: what
 // stale-candidate reads from documents (F-0777).
-func speccedCandidates(repoDir string, features []store.Feature) (map[string]bool, error) {
+func speccedCandidates(pass *Pass, repoDir string, features []store.Feature) (map[string]bool, error) {
 	out := map[string]bool{}
 	for _, f := range features {
 		if f.State != domain.StateCandidate {
 			continue
 		}
-		real, err := isRealFile(filepath.Join(repoDir, "content", "features", f.ID, "spec.md"))
+		real, err := realDoc(pass, repoDir, cardDoc(f.ID, "spec"))
 		if err != nil {
 			return nil, err
 		}
@@ -1735,7 +1734,7 @@ func stalePendingFindings(pendings []store.Pending, now time.Time) []Finding {
 // A note with any live target, or no --informs at all (freeform knowledge with no
 // binding), is presumed durable and left alone; a superseded note is history; a
 // note reviewed as durable (`cerne note keep`, the Durable flag) is silenced.
-func staleNoteFindings(repoDir string, features []store.Feature, decisions []store.Decision, notes []store.Note, events []domain.Event) []Finding {
+func staleNoteFindings(pass *Pass, repoDir string, features []store.Feature, decisions []store.Decision, notes []store.Note, events []domain.Event) []Finding {
 	featureState := make(map[string]domain.FeatureState, len(features))
 	for _, f := range features {
 		featureState[f.ID] = f.State
@@ -1763,15 +1762,9 @@ func staleNoteFindings(repoDir string, features []store.Feature, decisions []sto
 		}
 	}
 	touches := NoteTouches(events)
-	results := map[string]string{}
-	resultOf := func(id string) string {
-		r, ok := results[id]
-		if !ok {
-			b, _ := os.ReadFile(filepath.Join(repoDir, "content", "features", id, "result.md"))
-			r = string(b)
-			results[id] = r
-		}
-		return r
+	learned := func(id string) []string {
+		notes, _ := fact(pass, repoDir, "learned", cardDoc(id, "result"), learnedNotes)
+		return notes
 	}
 
 	var findings []Finding
@@ -1789,7 +1782,7 @@ func staleNoteFindings(repoDir string, features []store.Feature, decisions []sto
 			}
 			terminals = append(terminals, target+" "+state)
 		}
-		if !allTerminal || learningOfConcluded(nt, featureState, completedAt, resultOf, touches) {
+		if !allTerminal || learningOfConcluded(nt, featureState, completedAt, learned, touches) {
 			continue
 		}
 		findings = append(findings, Finding{
@@ -1875,7 +1868,7 @@ func Untagged(facets, components []string) bool {
 // plan.md, implemented (and done, its accepted successor — F-0131) a real
 // result.md. "Real" reuses the gate stub check (doccheck.HasRealContent), so
 // a missing file and an untouched stub are reported the same way.
-func gateFindings(repoDir string, features []store.Feature) ([]Finding, error) {
+func gateFindings(pass *Pass, repoDir string, features []store.Feature) ([]Finding, error) {
 	var findings []Finding
 	waived, err := startsWithoutPlan(repoDir)
 	if err != nil {
@@ -1893,11 +1886,11 @@ func gateFindings(repoDir string, features []store.Feature) ([]Finding, error) {
 		default:
 			continue
 		}
-		if domain.CheckGate(f.ID, domain.ActionStart, domain.DocSet{PlanWaived: waived[f.ID] || LightCard(repoDir, f.ID)}) == nil {
+		if domain.CheckGate(f.ID, domain.ActionStart, domain.DocSet{PlanWaived: waived[f.ID] || lightCard(pass, repoDir, f.ID)}) == nil {
 			required = removeDoc(required, "plan.md")
 		}
 		for _, doc := range required {
-			real, err := isRealFile(filepath.Join(repoDir, "content", "features", f.ID, doc))
+			real, err := realDoc(pass, repoDir, "content/features/"+f.ID+"/"+doc)
 			if err != nil {
 				return nil, err
 			}
@@ -1923,16 +1916,4 @@ func removeDoc(docs []string, name string) []string {
 		}
 	}
 	return out
-}
-
-// isRealFile reports whether the file exists and has non-stub content.
-func isRealFile(path string) (bool, error) {
-	data, err := os.ReadFile(path)
-	if errors.Is(err, fs.ErrNotExist) {
-		return false, nil
-	}
-	if err != nil {
-		return false, err
-	}
-	return doccheck.HasRealContent(data), nil
 }

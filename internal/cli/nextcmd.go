@@ -279,7 +279,7 @@ func runNext(cmd *cobra.Command, dir string, asJSON, all bool) error {
 		return err
 	}
 	prStates := startPRStates(ctx.cfg, ctx.projDir, features)
-	findings, err := lintReusing(cmd, ctx.repoDir, ctx.projDir, ctx.cfg)
+	findings, err := lintReusing(ctx.repoDir, ctx.projDir, ctx.cfg)
 	if err != nil {
 		return err
 	}
@@ -352,7 +352,7 @@ func runNext(cmd *cobra.Command, dir string, asJSON, all bool) error {
 		}
 		// Concluded children are not enough: the epic's complete still charges
 		// its criteria (B-0144).
-		if allConcluded && (!app.Marked(f) || app.MarkOverdue(f)) && app.EpicOpenCriteriaScanned(ctx.repoDir, ctx.projDir, f, features, scanTests(cmd)) == 0 {
+		if allConcluded && (!app.Marked(f) || app.MarkOverdue(f)) && app.EpicOpenCriteria(ctx.repoDir, ctx.projDir, f, features) == 0 {
 			q.EpicsReadyToClose = append(q.EpicsReadyToClose, f)
 		}
 	}

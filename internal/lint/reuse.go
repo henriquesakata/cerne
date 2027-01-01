@@ -6,18 +6,16 @@ import (
 	"encoding/json"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"slices"
-	"strings"
 	"sync"
-
-	"github.com/henriquesakata/cerne/internal/domain"
 )
 
-// Reuse is what a lint keeps between calls (F-0777): what the costly rules read
-// from each document, keyed by the hash of what they read. Every value is a
-// pure function of that content, so an edited document is simply a new key, and
-// the date, the entity states and the event log are judged again on each call.
+// Reuse is what a lint keeps between calls (F-0777): what the rules read from
+// each document, keyed by what identifies its content. Every value is a pure
+// function of that content, so an edited document is simply a new key, and the
+// date, the entity states and the event log are judged again on each call.
 // It holds ids, numbers, offsets and findings, never document text. The passes
 // of one command share it. A nil Reuse keeps nothing.
 type Reuse struct {
@@ -28,14 +26,11 @@ type Reuse struct {
 }
 
 type reuseTables struct {
-	Stamp     string
-	Criteria  map[string][]int       // spec → numbered criteria
-	Cited     map[string][]int       // result or errata → criteria cited
-	Decisions map[string][]string    // document → decision ids it mentions
-	Orders    map[string][]matchSpan // note or reference → instruction-like spans
-	Refs      map[string][]Finding   // document and needles → ref-to-superseded
-	Texts     []keptText             // whole textual results, newest first
-	Files     map[string]fileMarks   // test file → its marks
+	Stamp string
+	Facts map[string]map[string]json.RawMessage // document → rule → what it took (F-0822)
+	Refs  map[string][]Finding                  // document and needles → ref-to-superseded
+	Texts []keptText                            // whole textual results, newest first
+	Files map[string]fileMarks                  // test file → its marks
 }
 
 // fileMarks is the marks of a test file: ids, numbers and lines. A test file
@@ -70,9 +65,8 @@ func refDigest(r BaseRef) string {
 }
 
 func emptyTables(stamp string) reuseTables {
-	return reuseTables{Stamp: stamp, Criteria: map[string][]int{}, Cited: map[string][]int{},
-		Decisions: map[string][]string{}, Orders: map[string][]matchSpan{}, Refs: map[string][]Finding{},
-		Files: map[string]fileMarks{}}
+	return reuseTables{Stamp: stamp, Facts: map[string]map[string]json.RawMessage{},
+		Refs: map[string][]Finding{}, Files: map[string]fileMarks{}}
 }
 
 // LoadReuse reads what Encode wrote under the same stamp: the version of the
@@ -92,7 +86,7 @@ func (r *Reuse) Encode() ([]byte, error) {
 	out := r.kept
 	out.Texts = slices.DeleteFunc(slices.Clone(out.Texts), func(k keptText) bool { return k.still != nil && !k.still() })
 	if !r.docsUsed { // every pass had its whole result: nothing was dropped
-		out.Criteria, out.Cited, out.Decisions, out.Orders, out.Refs = r.old.Criteria, r.old.Cited, r.old.Decisions, r.old.Orders, r.old.Refs
+		out.Facts, out.Refs = r.old.Facts, r.old.Refs
 	}
 	if !r.scanned {
 		out.Files = r.old.Files
@@ -109,10 +103,11 @@ func (r *Reuse) Encode() ([]byte, error) {
 type Pass struct {
 	r       *Reuse
 	docs    map[string]bool // rel → checked again
-	needles string          // digest of this pass's needles
-	state   string          // identity of the files linted, "" when unknown
-	reused  int             // documents of a whole stored result
-	still   func() bool     // the files are still the ones state names
+	ids     map[string]identity
+	needles string      // digest of this pass's needles
+	state   string      // identity of the files linted, "" when unknown
+	reused  int         // documents of a whole stored result
+	still   func() bool // the files are still the ones state names
 
 	tree func() (string, error)       // builds the files to lint, nil when they are there
 	has  func(rel string) bool        // whether tree would hold rel
@@ -250,7 +245,7 @@ func (r *Reuse) Pass() *Pass {
 	if r == nil {
 		return nil
 	}
-	return &Pass{r: r, docs: map[string]bool{}}
+	return &Pass{r: r, docs: map[string]bool{}, ids: map[string]identity{}}
 }
 
 // Counts is how many documents the pass checked again and how many it took
@@ -290,50 +285,6 @@ func recall[V any](p *Pass, table func(*reuseTables) map[string]V, rel, content 
 	return v
 }
 
-// criteria is specCriteria of the spec at rel.
-func (p *Pass) criteria(rel string, spec []byte) []int {
-	return recall(p, func(t *reuseTables) map[string][]int { return t.Criteria }, rel, string(spec),
-		func() []int { return specCriteria(spec) })
-}
-
-// cited is the criterion numbers the result or errata at rel cites outside its
-// HTML comments, sorted.
-func (p *Pass) cited(rel string, doc []byte) []int {
-	if len(doc) == 0 {
-		return nil
-	}
-	return recall(p, func(t *reuseTables) map[string][]int { return t.Cited }, rel, string(doc), func() []int {
-		var out []int
-		for n := range resultMentions(StripHTMLComments(doc)) {
-			out = append(out, n)
-		}
-		slices.Sort(out)
-		return out
-	})
-}
-
-// decisionIDs is the decision ids the document at rel mentions, in order of
-// first mention.
-func (p *Pass) decisionIDs(rel, doc string) []string {
-	return recall(p, func(t *reuseTables) map[string][]string { return t.Decisions }, rel, doc, func() []string {
-		text := domain.WithoutBaseIDs(doc)
-		var ids []string
-		for _, loc := range decisionMentionRx.FindAllStringIndex(text, -1) {
-			if id := strings.ToUpper(text[loc[0]:loc[1]]); !slices.Contains(ids, id) {
-				ids = append(ids, id)
-			}
-		}
-		return ids
-	})
-}
-
-// matches is InstructionMatches of text, the body and errata of the entity at rel.
-func (p *Pass) matches(rel, text string) []Match {
-	spans := recall(p, func(t *reuseTables) map[string][]matchSpan { return t.Orders }, rel, text,
-		func() []matchSpan { return instructionSpans(text) })
-	return spanMatches(text, spans)
-}
-
 // refs is refFindings of d, checked again when its text or any needle changes.
 func (p *Pass) refs(d scannedDoc, text string, needles []needle) []Finding {
 	if p == nil {
@@ -358,6 +309,17 @@ func needleDigest(needles []needle) string {
 		h.Write([]byte{'\n'})
 	}
 	return hex.EncodeToString(h.Sum(nil))
+}
+
+// KeepTestMarks carries every stored mark over, for a scan that goes through
+// only part of the test files: what it does not visit has not left.
+func (r *Reuse) KeepTestMarks() {
+	if r == nil {
+		return
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	maps.Copy(r.kept.Files, r.old.Files)
 }
 
 // fileMarks is the marks of the test file at path, read only when what r kept

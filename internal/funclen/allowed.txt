@@ -207,7 +207,7 @@ internal/importer/importer.go - assignEntity 75
 internal/importer/importer.go - scanCases 73
 internal/importer/superpowers.go - collectSuperpowers 101
 internal/index/index.go - Rebuild 61
-internal/index/index.go - Update 87
+internal/index/index.go - Update 77
 internal/index/index.go - collectRows 101
 internal/index/index.go - collectRowsFor 101
 internal/index/prompttitles.go - PromptTitles 114
@@ -222,12 +222,11 @@ internal/lint/lint.go - incompleteDocFindings 71
 internal/lint/lint.go - orphanFindings 78
 internal/lint/lint.go - parentFindings 73
 internal/lint/lint.go - scannedDocs 89
-internal/lint/lint.go - staleNoteFindings 65
 internal/lint/resultgauntlet.go - parseGauntlet 95
 internal/llm/cli_provider.go cliProvider completeClaude 61
 internal/llm/cli_provider.go cliProvider completeCodex 95
 internal/llm/cli_provider.go cliProvider completeCopilot 62
-internal/materialize/materialize.go - MaterializeAt 195
+internal/materialize/materialize.go - MaterializeAt 188
 internal/materialize/materialize.go - boardDataOf 65
 internal/materialize/materialize.go - fitContext 121
 internal/materialize/stats.go - ComputeStats 80

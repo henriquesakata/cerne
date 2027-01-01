@@ -1,12 +1,12 @@
 package lint
 
 import (
+	"slices"
 	"strings"
 	"time"
 	"unicode"
 
 	"github.com/henriquesakata/cerne/internal/domain"
-	"github.com/henriquesakata/cerne/internal/restmpl"
 	"github.com/henriquesakata/cerne/internal/store"
 )
 
@@ -17,15 +17,11 @@ import (
 // the latest errata of the note or link of it to the feature (NoteTouches): one
 // after the conclusion is the triage too (F-0656).
 func IsLearningNote(n store.Note, completedAt time.Time, result string, touched time.Time) bool {
-	if !completedAt.IsZero() && (n.CreatedAt.After(completedAt) || touched.After(completedAt)) {
-		return true
-	}
-	for _, it := range restmpl.LearningItems(result) {
-		if containsWord(it, n.ID) {
-			return true
-		}
-	}
-	return false
+	return afterConclusion(n, completedAt, touched) || slices.Contains(learnedNotes([]byte(result)), n.ID)
+}
+
+func afterConclusion(n store.Note, completedAt, touched time.Time) bool {
+	return !completedAt.IsZero() && (n.CreatedAt.After(completedAt) || touched.After(completedAt))
 }
 
 // NoteTouches gives, per (note, feature), the latest of the note's errata and of
@@ -59,12 +55,12 @@ func NoteTouches(events []domain.Event) func(noteID, featureID string) time.Time
 // learningOfConcluded reports a note whose every target is an implemented or
 // done feature and which is a learning note of each one (F-0552): the note is
 // the triage of that work, not a leftover of it.
-func learningOfConcluded(n store.Note, state map[string]domain.FeatureState, completedAt map[string]time.Time, resultOf func(string) string, touches func(noteID, featureID string) time.Time) bool {
+func learningOfConcluded(n store.Note, state map[string]domain.FeatureState, completedAt map[string]time.Time, learned func(featureID string) []string, touches func(noteID, featureID string) time.Time) bool {
 	for _, id := range n.Informs {
 		if s := state[id]; s != domain.StateImplemented && s != domain.StateDone {
 			return false
 		}
-		if !IsLearningNote(n, completedAt[id], resultOf(id), touches(n.ID, id)) {
+		if !afterConclusion(n, completedAt[id], touches(n.ID, id)) && !slices.Contains(learned(id), n.ID) {
 			return false
 		}
 	}

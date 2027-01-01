@@ -62,7 +62,7 @@ func okfIndexSections(features []store.Feature, decisions []store.Decision, refe
 // index files have no frontmatter, with the versioning section's single
 // exception for the bundle root — followed by one section per non-empty kind,
 // each concept as `* [title](rel) — description` (dash omitted without one).
-func writeRootIndex(docsDir, projectName string, sections []okfIndexSection, manifest map[string]string) error {
+func writeRootIndex(out sink, projectName string, sections []okfIndexSection, manifest map[string]string) error {
 	var b strings.Builder
 	b.WriteString("---\nokf_version: \"0.1\"\n---\n\n# " + projectName + "\n")
 	for _, sec := range sections {
@@ -78,7 +78,7 @@ func writeRootIndex(docsDir, projectName string, sections []okfIndexSection, man
 			b.WriteString("\n")
 		}
 	}
-	sum, err := writeFile(docsDir, "index.md", []byte(b.String()))
+	sum, err := out("index.md", []byte(b.String()))
 	if err != nil {
 		return err
 	}
