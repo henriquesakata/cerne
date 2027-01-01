@@ -38,9 +38,11 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
   `score`). `cerne stats --knowledge` shows how the notes the score decided did,
   by score band, and lists the rules two or more cards called noise that never
   helped, with the `cerne note when` that changes each (`score_bands`,
-  `noisy_rules`). The record `cerne feature complete` writes now carries the
-  table row and score of each note, and the ones held by score; records from an
-  older cerne enter no band.
+  `noisy_rules`). The record `cerne feature complete` writes now carries, for
+  the notes that came by the package, the start list or the prompt reminder,
+  the table row that decided, with a score only for rows 8 and 9 (none for a
+  glossary term, which the score does not decide), and the ones held by score;
+  records from an older cerne enter no band.
 - For contributors: `scripts/preflight.sh` now fails before the push on a
   `ui/dist` or a secret in the commits of the branch, on an MCP tool missing
   from the bundle manifest, on a stale list of agents and on a quoted `cerne`
