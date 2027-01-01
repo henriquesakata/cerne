@@ -120,14 +120,14 @@ func ErrataBlock(errata string, merged func(ErrataItem) string) string {
 // rather than send generated text as body.
 var ErrBrokenErrataBlock = errors.New("errata block altered")
 
-// errataBlocksFile is the sidecar under .docs/ that records, per materialized
+// ErrataBlocksFile is the sidecar under .docs/ that records, per materialized
 // document, the exact block the pull appended to it (absent: none recorded).
-const errataBlocksFile = ".errata-blocks.json"
+const ErrataBlocksFile = ".errata-blocks.json"
 
 // SaveErrataBlocks records the blocks of a materialization (rel -> exact text).
 // An empty record removes the sidecar, so a stale one never outlives its pull.
 func SaveErrataBlocks(docsDir string, blocks map[string]string) error {
-	path := filepath.Join(docsDir, errataBlocksFile)
+	path := filepath.Join(docsDir, ErrataBlocksFile)
 	if len(blocks) == 0 {
 		if err := os.Remove(path); err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return err
@@ -147,7 +147,7 @@ func SaveErrataBlocks(docsDir string, blocks map[string]string) error {
 
 // LoadErrataBlocks reads the sidecar; a missing one is "no block recorded".
 func LoadErrataBlocks(docsDir string) (map[string]string, error) {
-	data, err := os.ReadFile(filepath.Join(docsDir, errataBlocksFile))
+	data, err := os.ReadFile(filepath.Join(docsDir, ErrataBlocksFile))
 	if errors.Is(err, fs.ErrNotExist) {
 		return map[string]string{}, nil
 	}

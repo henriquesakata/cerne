@@ -227,7 +227,7 @@ internal/lint/resultgauntlet.go - parseGauntlet 95
 internal/llm/cli_provider.go cliProvider completeClaude 61
 internal/llm/cli_provider.go cliProvider completeCodex 95
 internal/llm/cli_provider.go cliProvider completeCopilot 62
-internal/materialize/materialize.go - MaterializeAt 195
+internal/materialize/materialize.go - MaterializeAt 188
 internal/materialize/materialize.go - boardDataOf 65
 internal/materialize/materialize.go - fitContext 121
 internal/materialize/stats.go - ComputeStats 80
