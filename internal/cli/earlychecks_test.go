@@ -39,6 +39,11 @@ func TestEveryEarlyCheckIsAloneInItsFile(t *testing.T) {
 			t.Errorf("%s: marks %+v; want one of %s (ci: %v) and a message that says 'cerne show %s'; why: cerne show %s", file, marks, want.id, want.ci, want.id, want.id)
 		}
 	}
+	// every failure of the agent list that is not a broken setup says the fix
+	// and the note (F-0818 crit. 8).
+	if n := strings.Count(read("internal/cli/agentlist_test.go"), "why: cerne show N-0319"); n != 4 {
+		t.Errorf("internal/cli/agentlist_test.go: %d failures say the fix and cite the note, want the 4 of the check; why: cerne show N-0319", n)
+	}
 	ci := read(".github/workflows/ci.yml")
 	for _, script := range []string{"scripts/check-ui-dist_test.sh", "scripts/check-secrets_test.sh"} {
 		if !strings.Contains(ci, "sh "+script) {

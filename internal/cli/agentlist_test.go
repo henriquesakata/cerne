@@ -73,7 +73,7 @@ func TestEveryAgentHasItsSkillInstallLine(t *testing.T) {
 		"cerne-authoring pointer: created in GEMINI.md",
 	} {
 		if !strings.Contains(out, want) {
-			t.Errorf("output missing %q:\n%s", want, out)
+			t.Errorf("skill install did not print %q: when an agent is added or removed, make this list match what it prints; why: cerne show N-0319\n%s", want, out)
 		}
 	}
 	out, err = execCerne(t, "skill", "install", "--dir", dir)
@@ -89,7 +89,7 @@ func TestEveryAgentHasItsSkillInstallLine(t *testing.T) {
 	}
 	for _, l := range lines[:5] {
 		if !strings.Contains(l, ": up to date in ") {
-			t.Errorf("rerun line not unchanged: %q", l)
+			t.Errorf("a second skill install changed a file: %q: make the delivery of that agent repeatable, or move its line out of the first 5; why: cerne show N-0319", l)
 		}
 	}
 }
