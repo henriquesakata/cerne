@@ -9,37 +9,7 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
 
 ## [Unreleased]
 
-### Added
-
-- **A work opened after the task can include it.** `cerne work start "..." --earlier-turns`
-  also counts the earlier turns of the session that no card or work owns. Without the flag a
-  work still counts from the turn that opens it. The end-of-turn reminder now says so. A session
-  that also counts in another cerne project gets no earlier turns, and is told why.
-
-### Changed
-
-- **The Dashboard says what changed.** Every weekly chart has a sentence with the newest
-  week that can be compared, the one before it and the difference, "better" or "worse" from
-  10% where there is a good side, and when it cannot be told yet. The notes block shows how
-  many notes helped and were noise per card, instead of on how many cards, and lists up to
-  five notes of each to look at in the chosen period.
-
-### Fixed
-
-- **In an Orca session, the agent waits for you at an approval or a merge.** It was told that
-  nobody attends the session and stopped; now it leaves `cerne feature wait` running and picks
-  up when you act. A `claude -p` opened inside Orca still stops.
-  ([#714](https://github.com/henriquesakata/cerne/pull/714))
-- **A bug an agent registers no longer waits in silence for its independent
-  check.** The end-of-turn reminder now names a bug that still owes the first
-  check or the second vote, even with nothing missing, with the step `cerne next`
-  gives. A card created in another project is told at once and reminded too,
-  naming the project and the folder to run its commands from. A step that names
-  an impediment on such a bug also says the check comes after it. All under
-  `hooks.card_birth_reminder`.
-  ([#715](https://github.com/henriquesakata/cerne/pull/715))
-
-## [0.26.0] - 2026-12-31
+## [0.26.0] - 2027-01-01
 
 ### Highlights
 
@@ -70,8 +40,10 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
 - `gates.approve` has a new value, `review`, and it is the default: when `cerne spec
   review` records a critic round that approves the current spec, and nothing else is
   missing, the card is approved in the same command. An idea of the agent's own, a card on
-  hold and a card whose critic asked for changes three times still wait for a person.
-  ([#698](https://github.com/henriquesakata/cerne/pull/698))
+  hold and a card whose critic asked for changes three times still wait for a person. The
+  first steps, the README and the guide say so.
+  ([#698](https://github.com/henriquesakata/cerne/pull/698),
+  [#712](https://github.com/henriquesakata/cerne/pull/712))
 - Put a card on hold: `--hold` on `cerne feature new`, `cerne epic new` and `cerne idea
   promote`, `cerne feature set <id> --hold on|off`, or the button on the card's page and in
   the Backlog. A candidate on hold stays one until a person releases it. Moving an approved
@@ -119,6 +91,11 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
 - The local log of calls and hooks also keeps the cerne version, the CPU and where the time
   went: numbers and fixed names, never an argument or a text. It stays on your machine.
   ([#686](https://github.com/henriquesakata/cerne/pull/686))
+- **A work opened after the task can include it.** `cerne work start "..." --earlier-turns`
+  also counts the earlier turns of the session that no card or work owns. Without the flag a
+  work still counts from the turn that opens it. The end-of-turn reminder now says so. A session
+  that also counts in another cerne project gets no earlier turns, and is told why.
+  ([#710](https://github.com/henriquesakata/cerne/pull/710))
 
 ### Changed
 
@@ -152,6 +129,12 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
 - Waiting times read as `950ms`, `9.9s`, `59m59s` or `2d23h59m59s`, also in the time per
   command of a card's cost page.
   ([#686](https://github.com/henriquesakata/cerne/pull/686))
+- **The Dashboard says what changed.** Every weekly chart has a sentence with the newest
+  week that can be compared, the one before it and the difference, "better" or "worse" from
+  10% where there is a good side, and when it cannot be told yet. The notes block shows how
+  many notes helped and were noise per card, instead of on how many cards, and lists up to
+  five notes of each to look at in the chosen period.
+  ([#711](https://github.com/henriquesakata/cerne/pull/711))
 
 ### Fixed
 
@@ -172,6 +155,18 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
 - A bug or a task that is born approved keeps a copy of its approved spec, so rewriting that
   spec asks for a new approval before the start. Cards registered before are as they were.
   ([#705](https://github.com/henriquesakata/cerne/pull/705))
+- **In an Orca session, the agent waits for you at an approval or a merge.** It was told that
+  nobody attends the session and stopped; now it leaves `cerne feature wait` running and picks
+  up when you act. A `claude -p` opened inside Orca still stops.
+  ([#714](https://github.com/henriquesakata/cerne/pull/714))
+- **A bug an agent registers no longer waits in silence for its independent
+  check.** The end-of-turn reminder now names a bug that still owes the first
+  check or the second vote, even with nothing missing, with the step `cerne next`
+  gives. A card created in another project is told at once and reminded too,
+  naming the project and the folder to run its commands from. A step that names
+  an impediment on such a bug also says the check comes after it. All under
+  `hooks.card_birth_reminder`.
+  ([#715](https://github.com/henriquesakata/cerne/pull/715))
 
 ### Upgrading
 
