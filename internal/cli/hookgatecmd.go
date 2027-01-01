@@ -797,27 +797,14 @@ func runHookBindWork(cmd *cobra.Command, format string) {
 	// mark of its own, never a binding (a candidate is no live binding, and a
 	// bind would move the session's cost to the new card). A chain that also
 	// starts or takes something still binds below.
-	if cerneRun(ti.Command, cerneCardNewRe) != "" && here(cerneCardNewRe) {
-		cardCreated := func(id string) (time.Time, error) {
-			f, err := store.LoadFeature(repoDir, id)
-			return f.CreatedAt, err
-		}
-		born := createdAllInCall(cardCreatedRe, in.ToolResponse, cardCreated)
-		for _, c := range born {
-			if err := app.RecordMark(cacheDir, in.SessionID, in.AgentID, harness, c, app.RoleOpened); err != nil {
-				fmt.Fprintf(cmd.ErrOrStderr(), "warning: card opener not recorded: %v\n", err)
-			}
-		}
-		// F-0634: a card born with a seed spec, no tag or no capability is
-		// told now, not only at the end of the turn. A read error is silence.
-		if !project.CardBirthReminder(projDir) {
-			born = nil
-		}
-		if lines, err := incompleteCards(repoDir, projDir, born); err == nil {
-			for _, l := range lines {
-				id, codes, _ := strings.Cut(l, " ")
-				notes = append(notes, fmt.Sprintf("cerne: %s was born incomplete %s. A card is registered complete in the same act: write its spec now (cerne feature spec %s --file spec.md), tag it, link its capability, and run 'cerne feature approve %s --check' until only open clarifications remain — in this turn, before the next card.", id, codes, id, id))
-			}
+	// A card of another project is only remembered for the end of the turn
+	// (B-0198).
+	if cerneRun(ti.Command, cerneCardNewRe) != "" {
+		if here(cerneCardNewRe) {
+			notes = append(notes, bornHere(cmd, in, harness, cacheDir, repoDir, projDir)...)
+		} else {
+			dir, _ := runDir(ti.Command, in.CWD, cerneCardNewRe)
+			notes = append(notes, bornElsewhere(cacheDir, in, projDir, dir)...)
 		}
 	}
 	// Only a command that RUNS the verb binds: one quoted in an echo, a prompt

@@ -9,7 +9,7 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
 
 ## [Unreleased]
 
-## [0.26.0] - 2026-12-31
+## [0.26.0] - 2027-01-01
 
 ### Highlights
 
@@ -155,6 +155,18 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
 - A bug or a task that is born approved keeps a copy of its approved spec, so rewriting that
   spec asks for a new approval before the start. Cards registered before are as they were.
   ([#705](https://github.com/henriquesakata/cerne/pull/705))
+- **In an Orca session, the agent waits for you at an approval or a merge.** It was told that
+  nobody attends the session and stopped; now it leaves `cerne feature wait` running and picks
+  up when you act. A `claude -p` opened inside Orca still stops.
+  ([#714](https://github.com/henriquesakata/cerne/pull/714))
+- **A bug an agent registers no longer waits in silence for its independent
+  check.** The end-of-turn reminder now names a bug that still owes the first
+  check or the second vote, even with nothing missing, with the step `cerne next`
+  gives. A card created in another project is told at once and reminded too,
+  naming the project and the folder to run its commands from. A step that names
+  an impediment on such a bug also says the check comes after it. All under
+  `hooks.card_birth_reminder`.
+  ([#715](https://github.com/henriquesakata/cerne/pull/715))
 
 ### Upgrading
 

@@ -120,7 +120,7 @@ internal/cli/gauntletcmd.go - runGauntletRecord 96
 internal/cli/guidecmd.go - newGuideCmd 76
 internal/cli/hookchannelcmd.go - staleManagedNotice 82
 internal/cli/hookcmd.go - runHookInstall 78
-internal/cli/hookgatecmd.go - runHookBindWork 199
+internal/cli/hookgatecmd.go - runHookBindWork 186
 internal/cli/hookgatecmd.go - runHookWorkGate 115
 internal/cli/hookpromptnotescmd.go - promptNotesBlock 72
 internal/cli/hookprovenancecmd.go - orphanPushMessage 61

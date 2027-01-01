@@ -89,9 +89,19 @@ fi
 printf .
 )
 # B-0162: an unattended session (claude -p) only ends when its background
-# commands do, so its HUMAN GATES item drops the wait (hooks.NoWait).
+# commands do, so its HUMAN GATES item drops the wait (hooks.NoWait). An Orca
+# session reports the same and may be attended (F-0813): there cerne reads the
+# process tree and answers. With no cerne, an older one or a failure, the wait
+# is dropped.
 if [ "${CLAUDE_CODE_SESSION_ATTENDED:-}" = 0 ]; then
-  rules=$(printf '%s' "$rules" | sed 's/ To be woken when the human acts: .*$/ At a human gate no person attends this session: leave no cerne feature wait running (its process would not end), just stop./')
+  fitted=""
+  if [ -n "${ORCA_STRUCTURED_SESSION:-}" ] && command -v cerne >/dev/null 2>&1; then
+    fitted=$(printf '%s' "$rules" | cerne hook wait-rules 2>/dev/null) || fitted=""
+  fi
+  case $fitted in
+  'cerne project rules'*) rules=$fitted ;;
+  *) rules=$(printf '%s' "$rules" | sed 's/ To be woken when the human acts: .*$/ At a human gate no person attends this session: leave no cerne feature wait running (its process would not end), just stop./') ;;
+  esac
 fi
 # The creation commands name the project's modules (F-0775), before the count
 # below. With no cerne, an older one or a failure, the text stays as built.

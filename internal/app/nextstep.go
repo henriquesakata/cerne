@@ -54,6 +54,9 @@ type Step struct {
 	// CheckReason is why, on a step that is the independent check's (or
 	// completing the report for one), and empty on a person's.
 	CheckReason string `json:"-"`
+	// CheckAfter is the end of an impediment step that announces the check
+	// coming after it (B-0198), for a caller that cannot run it.
+	CheckAfter string `json:"-"`
 	// VoteRun is set on the three situations of the second vote (F-0802): the
 	// commands a person is asked to run where an agent cannot act.
 	VoteRun string `json:"-"`
@@ -300,7 +303,7 @@ func NextStep(repoDir, projDir, id string) (Step, error) {
 		case gates.AcceptsOnMerge() && !epic && hooks.Unattended():
 			s.Step = "the human's merge of " + mr + " into the default branch is the acceptance: " + hooks.NoWait + "; after the merge run 'cerne feature accept " + id + " --merged'"
 		case gates.AcceptsOnMerge() && !epic:
-			s.Step = "the human's merge of " + mr + " into the default branch is the acceptance: leave '" + WaitDoneCommand(id) + "' running in the background, it records the merge; if your harness does not wake you, run 'cerne feature accept " + id + " --merged' after the merge"
+			s.Step = "the human's merge of " + mr + " into the default branch is the acceptance: leave '" + WaitDoneCommand(id) + "' " + hooks.InBackground() + ", it records the merge; if your harness does not wake you, run 'cerne feature accept " + id + " --merged' after the merge"
 			s.Command = WaitDoneCommand(id)
 		case epic:
 			return humanAct(gates.AcceptGate(), "accept", "cost is in and an epic has no PR of its own")
@@ -383,10 +386,11 @@ func candidateStep(repoDir, projDir string, f store.Feature, s Step, edit func(m
 		case im.Code == ImpedimentOpenClarification:
 			open = append(open, im.Message)
 		case im.Hard:
-			return edit(im.Code+": "+im.Message, "spec.md")
+			st, err := edit(im.Code+": "+im.Message, "spec.md")
+			return thenCheck(st, id, route), err
 		default:
 			s.Step = im.Code + ": " + im.Message + " (yours to fix)"
-			return s, nil
+			return thenCheck(s, id, route), nil
 		}
 	}
 	why = "the spec is ready"

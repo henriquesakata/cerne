@@ -79,13 +79,13 @@ func RouteBug(repoDir, projDir string, f store.Feature) (BugRoute, string, error
 
 // bugChecks are the payloads of bug id's checks, oldest first.
 func bugChecks(repoDir, id string) ([]map[string]string, error) {
-	evs, err := store.ReadEvents(repoDir)
+	evs, err := store.ReadEventsOfType(repoDir, eventBugChecked) // the end of each turn asks (B-0198)
 	if err != nil {
 		return nil, err
 	}
 	var out []map[string]string
 	for _, ev := range evs {
-		if ev.EntityID == id && ev.Type == eventBugChecked {
+		if ev.EntityID == id {
 			out = append(out, ev.Payload)
 		}
 	}
@@ -322,6 +322,17 @@ func bugStep(repoDir, projDir string, f store.Feature, why string, open bool, ap
 		s.Command = verifyTemplate(f.ID)
 	}
 	return s, nil
+}
+
+// thenCheck ends a step that names an impediment with the check that comes
+// after it, on a bug the check decides (B-0198).
+func thenCheck(s Step, id string, route BugRoute) Step {
+	if route == BugRouteCheck || route == BugRouteComplete {
+		s.BugApproval = true
+		s.CheckAfter = "; after that an independent check decides it (" + checkGuide + "), recorded with '" + verifyTemplate(id) + "'"
+		s.Step += s.CheckAfter
+	}
+	return s
 }
 
 // CheckApproveGate is the human gate of a typed approve. A candidate bug the

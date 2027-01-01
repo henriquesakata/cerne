@@ -37,6 +37,7 @@ func TestMain(m *testing.M) {
 	os.Unsetenv("CERNE_SESSION")
 	os.Unsetenv("CURSOR_CONVERSATION_ID")       // F-0525: Cursor's conversation id must not leak into tests
 	os.Unsetenv("CLAUDE_CODE_SESSION_ATTENDED") // B-0162: nor its unattended marker
+	os.Unsetenv("ORCA_STRUCTURED_SESSION")      // F-0813: nor an Orca session's, which would read as attended
 	os.Unsetenv("CLAUDE_CODE_SESSION_ID")       // F-0588: nor Claude Code's own session id
 	os.Unsetenv("CERNE_ROOM_SESSION")
 	os.Unsetenv("CERNE_ROOM_FACILITATOR")
