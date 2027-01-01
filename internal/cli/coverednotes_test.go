@@ -45,6 +45,7 @@ func (r checkRig) pushed(t *testing.T, sess, id string) string {
 	return strings.Join(ways, " ")
 }
 
+// F-0819 crit. 1
 // F-0754 crit. 3, 4, 5, 6, 9, 18, 20, 22: a note whose check another agent
 // tried to break in vain stops being pushed, by every way; any doubt pushes it.
 // F-0799 crit. 8: N-0001, which waits for its moment, still comes by its

@@ -24,6 +24,7 @@ import (
 // it), "narwhal" and "worker" are common (three delivered cards have them).
 type tableSample struct {
 	projDir, repoDir, cache string
+	reading                 *int // counts the readings: a hook names a note once a session
 }
 
 // sampleNote is a note of the sample: its number, title, components and
@@ -90,7 +91,7 @@ func newTableSample(t *testing.T) tableSample {
 	noSession(t)
 	t.Setenv("CERNE_ACTOR", "")
 	projDir, _, repoDir := setupProjectIn(t, "en")
-	s := tableSample{projDir, repoDir, filepath.Dir(repoDir)}
+	s := tableSample{projDir, repoDir, filepath.Dir(repoDir), new(int)}
 	// A list long enough to show which notes it takes, not only the first 3.
 	if err := project.SetSetting(projDir, "notes.suggest_max", project.ScopeProject, "20"); err != nil {
 		t.Fatal(err)
@@ -225,6 +226,8 @@ func (s tableSample) bound(t *testing.T, sess string) string {
 func (s tableSample) points(t *testing.T) map[string][]string {
 	t.Helper()
 	out := map[string][]string{}
+	*s.reading++
+	sess := func(point string) string { return s.bound(t, fmt.Sprint(point, *s.reading)) }
 	// The list first and on the log as it was: the package adds deliveries.
 	var list strings.Builder
 	printTaskIndex(&list, s.projDir, s.repoDir, "F-0001", "", false)
@@ -252,10 +255,10 @@ func (s tableSample) points(t *testing.T) map[string][]string {
 	for _, it := range pack.LeftOut {
 		out["package-left"] = append(out["package-left"], it.ID)
 	}
-	_, out["edit"] = pathNotesBlock(s.cache, s.repoDir, s.projDir, s.bound(t, "edit"), "src/edit/a.go", "")
-	_, out["command"] = projectNotesBlock(s.cache, s.repoDir, s.projDir, s.bound(t, "command"), "make deploy", "", false)
+	_, out["edit"] = pathNotesBlock(s.cache, s.repoDir, s.projDir, sess("edit"), "src/edit/a.go", "")
+	_, out["command"] = projectNotesBlock(s.cache, s.repoDir, s.projDir, sess("command"), "make deploy", "", false)
 	for i, prompt := range []string{"why does the flamingo timeout after the release?", "there is a narwhal deadlock after the release, what now?"} {
-		_, ids := promptNotesBlock(s.projDir, s.bound(t, fmt.Sprint("prompt", i)), prompt)
+		_, ids := promptNotesBlock(s.projDir, sess(fmt.Sprint("prompt", i, "-")), prompt)
 		out[fmt.Sprint("prompt", i)] = ids
 	}
 	block := app.ProjectBlock(s.cache, s.repoDir, s.projDir, false)(4000)

@@ -1,7 +1,9 @@
 package app
 
 import (
+	"fmt"
 	"math"
+	"strings"
 	"testing"
 
 	"github.com/henriquesakata/cerne/internal/domain"
@@ -105,5 +107,19 @@ func TestNoteScore(t *testing.T) {
 		if v.line >= 8 && v.arrives != (v.score > 3.5) {
 			t.Errorf("%s: score %v arrives %v", c.name, v.score, v.arrives)
 		}
+	}
+}
+
+// F-0819 crit. 8: the line names ten notes and counts the rest.
+func TestLeftOutLineCapsAtTen(t *testing.T) {
+	var left []LeftOut
+	for i := range 12 {
+		left = append(left, LeftOut{ID: fmt.Sprintf("N-%04d", i+1), Title: "T"})
+	}
+	if got := LeftOutLine(left); !strings.HasSuffix(got, "; N-0010 T and 2 more\n") || strings.Contains(got, "N-0011") {
+		t.Errorf("line = %q", got)
+	}
+	if LeftOutLine(nil) != "" {
+		t.Error("a line for none")
 	}
 }
