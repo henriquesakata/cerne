@@ -60,7 +60,7 @@ func TestDeliveriesCarryTheRow(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	commitBackend(t, repoDir)
+	calledNoise(t, repoDir, "N-0005") // the score alone would hold it: the link brings it
 	t.Setenv("CERNE_SESSION", "sess-row")
 	t.Setenv("CERNE_ACTOR", "agent")
 
@@ -91,5 +91,44 @@ func TestDeliveriesCarryTheRow(t *testing.T) {
 	}
 	if r := got["N-0004"]; r.Line != 9 || r.Score <= 3.5 {
 		t.Errorf("prompt: by its words = %+v", r)
+	}
+}
+
+// F-0819 crit. 10: a glossary term the card's text uses is row 2 at the start
+// list and the prompt too, as at the package.
+func TestAUsedGlossaryTermIsRowTwo(t *testing.T) {
+	noSession(t)
+	projDir, _, repoDir := setupProject(t)
+	id := newFeature(t, projDir, "Feature A", 1)
+	const term = "Webhook do cliente retorna timeout após deploy"
+	seedEditNotes(t, repoDir, map[string][2]string{"N-0001": {term, "Body."}})
+	sharedComponent(t, repoDir, id, 0)
+	now := time.Now().UTC()
+	if err := store.SaveNote(repoDir, store.Note{ID: "N-0001", Title: term, Forbid: []string{"quokka"},
+		Components: []string{domain.GlossaryComponent, "x"}, State: domain.NoteActive, CreatedAt: now, UpdatedAt: now}); err != nil {
+		t.Fatal(err)
+	}
+	writeDoc(t, repoDir, id, "spec.md", "---\ncerne_id: "+id+"\n---\n\n# Feature A\n\nThe quokka stops.\n")
+	commitBackend(t, repoDir)
+	t.Setenv("CERNE_SESSION", "sess-term")
+	t.Setenv("CERNE_ACTOR", "agent")
+	want := app.NoteRow{Line: 2}
+
+	mustCerne(t, "context", id, "--dir", projDir)
+	if got := loggedRows(t, repoDir, app.DeliveryContext)["N-0001"]; got != want {
+		t.Errorf("package = %+v", got)
+	}
+	if err := os.Remove(filepath.Join(filepath.Dir(repoDir), "notedelivery.ndjson")); err != nil {
+		t.Fatal(err)
+	}
+	startBoundWork(t, projDir, repoDir, "sess-term", "Mexer", "--ref", id)
+	if got := loggedRows(t, repoDir, app.DeliveryContext)["N-0001"]; got != want {
+		t.Errorf("start list = %+v", got)
+	}
+	if _, err := execCerneStdin(t, promptJSON(t, "sess-term", projDir, promptSymptom), "hook", "prompt-notes"); err != nil {
+		t.Fatal(err)
+	}
+	if got := loggedRows(t, repoDir, app.DeliveryReminder)["N-0001"]; got != want {
+		t.Errorf("prompt = %+v", got)
 	}
 }

@@ -138,12 +138,36 @@ func HeldNotes(repoDir string, ids []string, way NoteWay, cards []string, here s
 		return held, rows
 	}
 	linked, told := linkedBy(repoDir, cards, ask)
-	for id := range linked {
-		if told && way == ByRequest {
-			rows[id] = NoteRow{Line: 2}
+	if way == ByRequest {
+		used := termsUsed(repoDir, notes, cards)
+		for _, id := range all {
+			if told && linked[id] || used[id] && rows[id] != (NoteRow{}) {
+				rows[id] = NoteRow{Line: 2}
+			}
 		}
 	}
 	return slices.DeleteFunc(held, func(h HeldNote) bool { return linked[h.ID] && slices.Contains(byScore, h.ID) }), rows
+}
+
+// termsUsed are the glossary terms of notes that one of cards uses, which row 2
+// delivers. The cards are read only when a term is among notes; one that cannot
+// be read uses none (N-0021).
+func termsUsed(repoDir string, notes []store.Note, cards []string) map[string]bool {
+	out := map[string]bool{}
+	if !slices.ContainsFunc(notes, isTerm) {
+		return out
+	}
+	for _, id := range cards {
+		f, err := store.LoadFeature(repoDir, domain.CanonicalID(id))
+		if err != nil {
+			continue
+		}
+		text := termText(f, realDocs(repoDir, f.ID))
+		for _, n := range notes {
+			out[n.ID] = out[n.ID] || usesTerm(n, text)
+		}
+	}
+	return out
 }
 
 // heldWhy is why a note is named as left out.
@@ -283,6 +307,12 @@ func CutList(repoDir string, items []ContextItem, cards []string) (kept []Contex
 	}
 	left, held = h.close(kept)
 	h.stamp(kept)
+	used := termsUsed(repoDir, all, cards) // ring (e) is the package's alone
+	for i := range kept {
+		if used[kept[i].ID] {
+			kept[i].NoteRow = NoteRow{Line: 2}
+		}
+	}
 	return kept, left, held
 }
 
