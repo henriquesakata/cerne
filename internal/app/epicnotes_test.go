@@ -68,14 +68,14 @@ func wantCut(t *testing.T, cache, repo, card string, want ...string) {
 func TestEpicNoteCutDeclaredNoise(t *testing.T) {
 	cache, repo := epicFixture(t)
 	answer(t, repo, "F-0001", 10, "", "plat:N-0001,plat:N-0002,plat:N-0003,plat:N-0004,plat:N-0006")
-	answer(t, repo, "F-0002", 20, "plat:N-0002", "")      // another card: helped, later
-	answer(t, repo, "F-0004", 30, "plat:N-0001", "")      // in development: counts for nothing
-	answer(t, repo, "F-0003", 5, "", "plat:N-0005")       // replaced below
-	answer(t, repo, "F-0003", 15, "plat:N-0006", "")      // the whole answer: plat:N-0005 is gone
-	answer(t, repo, "F-0009", 40, "", "plat:N-0005")      // the card itself is no sibling
+	answer(t, repo, "F-0002", 20, "plat:N-0002", "")           // another card: helped, later
+	answer(t, repo, "F-0004", 30, "plat:N-0001", "")           // in development: counts for nothing
+	answer(t, repo, "F-0003", 5, "", "plat:N-0005")            // replaced below
+	answer(t, repo, "F-0003", 15, "plat:N-0006", "")           // the whole answer: plat:N-0005 is gone
+	answer(t, repo, "F-0009", 40, "", "plat:N-0005")           // the card itself is no sibling
 	received(cache, "F-0002", 2, "plat:N-0003", "plat:N-0004") // then:
-	opened(cache, "F-0002", 12, "plat:N-0003")            // read after the noise: back
-	opened(cache, "F-0002", 9, "plat:N-0004")             // read before the noise: still out
+	opened(cache, "F-0002", 12, "plat:N-0003")                 // read after the noise: back
+	opened(cache, "F-0002", 9, "plat:N-0004")                  // read before the noise: still out
 	wantCut(t, cache, repo, "F-0009", "plat:N-0001", "plat:N-0004")
 
 	answer(t, repo, "F-0001", 50, "plat:N-0001", "plat:N-0004") // the same card changes its answer

@@ -28,7 +28,6 @@ func calledNoise(t *testing.T, repoDir string, notes ...string) {
 	commitBackend(t, repoDir)
 }
 
-
 // On an edit, four candidates for three places with the first
 // rejected; the count of the rest leaves it out.
 // F-0815 crit. 4
