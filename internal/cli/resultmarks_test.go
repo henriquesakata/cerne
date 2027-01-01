@@ -231,7 +231,7 @@ func TestReminderScansTheTestsOnlyWhenALineIsMissing(t *testing.T) {
 	for result, want := range map[string]int{"critérios 1, 2 e 3: conferidos.\n": 0, "Nada.\n": 1} {
 		projDir, repoDir := markedCard(t, threeCriteria(false), bareResult+result)
 		marksFile(t, projDir, "1, 2, 3")
-		kept := filepath.Join(os.Getenv("CERNE_CACHE_DIR"), "*", "lint-reuse.json")
+		kept := filepath.Join(os.Getenv("CERNE_CACHE_DIR"), "*", "marks", "*.marks")
 		before, _ := filepath.Glob(kept)
 		for _, p := range before {
 			if err := os.Remove(p); err != nil {

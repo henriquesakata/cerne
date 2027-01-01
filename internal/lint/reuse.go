@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"slices"
 	"strings"
@@ -358,6 +359,17 @@ func needleDigest(needles []needle) string {
 		h.Write([]byte{'\n'})
 	}
 	return hex.EncodeToString(h.Sum(nil))
+}
+
+// KeepTestMarks carries every stored mark over, for a scan that goes through
+// only part of the test files: what it does not visit has not left.
+func (r *Reuse) KeepTestMarks() {
+	if r == nil {
+		return
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	maps.Copy(r.kept.Files, r.old.Files)
 }
 
 // fileMarks is the marks of the test file at path, read only when what r kept

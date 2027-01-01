@@ -32,37 +32,15 @@ func rememberReads(cmd *cobra.Command) (release func()) {
 	return store.Remember()
 }
 
-// saveReuse writes what the run used, unless cmd runs under a --read-only MCP
-// server, which reads what is stored and writes nothing (F-0530 crit. 8).
-func saveReuse(cmd *cobra.Command, cfg project.Config, reuse *lint.Reuse) {
-	if readOnly, _ := cmd.Context().Value(mcpChannel{}).(bool); !readOnly {
-		app.SaveLintReuse(cfg, reuse)
-	}
-}
-
 // lintReusing is one project lint that takes what did not change from the last
 // one (F-0777).
-func lintReusing(cmd *cobra.Command, repoDir, projDir string, cfg project.Config) ([]lint.Finding, error) {
+func lintReusing(repoDir, projDir string, cfg project.Config) ([]lint.Finding, error) {
 	reuse := openLintReuse(cfg)
 	findings, err := projectLint(repoDir, projDir, cfg, reuse.Pass())
 	if err == nil {
-		saveReuse(cmd, cfg, reuse)
+		app.SaveLintReuse(cfg, reuse)
 	}
 	return findings, err
-}
-
-// scanTests is the project's test marks for one command, reading again only
-// the test files that changed (F-0777).
-func scanTests(cmd *cobra.Command) func(string, project.Config) lint.TestIndex {
-	return func(projDir string, cfg project.Config) lint.TestIndex {
-		reuse := openLintReuse(cfg)
-		if reuse == nil {
-			return app.ScanProjectTests(projDir, cfg)
-		}
-		idx := reuse.ScanTestMarks(projDir, cfg.TestRoots, cfg.TestPatterns)
-		saveReuse(cmd, cfg, reuse)
-		return idx
-	}
 }
 
 // lintPasses are the passes of one 'cerne lint' over one reuse: the tree being
@@ -129,12 +107,7 @@ func (p *lintPasses) save() {
 // criterionTests is the criterion-test rule over the marks of the project's
 // test files, both reused while nothing of theirs changed (F-0777).
 func (p *lintPasses) criterionTests(repoDir, projDir string, features []store.Feature) ([]lint.Finding, error) {
-	var idx lint.TestIndex
-	if p.reuse == nil {
-		idx = app.ScanProjectTests(projDir, p.cfg)
-	} else {
-		idx = p.reuse.ScanTestMarks(projDir, p.cfg.TestRoots, p.cfg.TestPatterns)
-	}
+	idx := app.ScanProjectTests(projDir, p.cfg)
 	marks := sha256.Sum256(fmt.Appendf(nil, "%v", idx))
 	return p.linted.Findings("criterion-tests", hex.EncodeToString(marks[:]), func() ([]lint.Finding, error) {
 		events, err := store.ReadEvents(repoDir)

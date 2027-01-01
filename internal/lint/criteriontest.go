@@ -99,16 +99,17 @@ func ScanTestMarks(projDir string, roots, patterns []string) TestIndex {
 // ScanDiskRoots is ScanTestMarks over exactly the given roots, projDir not
 // among them unless listed (F-0592: the roots a ref cannot read).
 func ScanDiskRoots(projDir string, roots, patterns []string) TestIndex {
-	return (*Reuse)(nil).scanDiskRoots(projDir, roots, patterns)
+	return (*Reuse)(nil).ScanDiskRoots(projDir, roots, patterns)
 }
 
 // ScanTestMarks is ScanTestMarks reading again only the test files whose size
 // or modification time changed since r kept their marks (F-0777).
 func (r *Reuse) ScanTestMarks(projDir string, roots, patterns []string) TestIndex {
-	return r.scanDiskRoots(projDir, append([]string{projDir}, roots...), patterns)
+	return r.ScanDiskRoots(projDir, append([]string{projDir}, roots...), patterns)
 }
 
-func (keep *Reuse) scanDiskRoots(projDir string, roots, patterns []string) TestIndex {
+// ScanDiskRoots is ScanDiskRoots reading again only what changed.
+func (keep *Reuse) ScanDiskRoots(projDir string, roots, patterns []string) TestIndex {
 	if len(patterns) == 0 {
 		patterns = DefaultTestPatterns
 	}
@@ -154,15 +155,23 @@ func (keep *Reuse) scanDiskRoots(projDir string, roots, patterns []string) TestI
 // relative to projDir) instead of the file system, for the risk gate
 // (F-0516): a test git ignores or never added — a gitignored checkout under
 // the tree, a tmp/ — proves nothing the delivery carries.
-func ScanTrackedTestMarks(projDir string, files, patterns []string) TestIndex {
-	return ScanFilesMarks(files, patterns, func(rel string) ([]byte, bool) {
-		p := filepath.Join(projDir, filepath.FromSlash(rel))
-		if info, err := os.Stat(p); err != nil || info.Size() > maxTestFileBytes {
-			return nil, false
+func (r *Reuse) ScanTrackedTestMarks(projDir string, files, patterns []string) TestIndex {
+	var idx TestIndex
+	for _, rel := range files {
+		if !IsTestFile(rel, 0, patterns) {
+			continue
 		}
-		b, err := os.ReadFile(p)
-		return b, err == nil
-	})
+		p := filepath.Join(projDir, filepath.FromSlash(rel))
+		info, err := os.Stat(p)
+		if err != nil || info.Size() > maxTestFileBytes {
+			continue
+		}
+		if marks, ok := r.fileMarks(p, filepath.ToSlash(rel), info); ok {
+			idx.Files++
+			idx.Marks = append(idx.Marks, marks...)
+		}
+	}
+	return idx
 }
 
 // IsTestFile reports whether the file rel of size bytes is one the scan
@@ -174,23 +183,6 @@ func IsTestFile(rel string, size int64, patterns []string) bool {
 	rel = filepath.ToSlash(rel)
 	return size <= maxTestFileBytes && matchesAny(patterns, path.Base(rel)) &&
 		!slices.ContainsFunc(strings.Split(path.Dir(rel), "/"), func(seg string) bool { return skipScanDirs[seg] })
-}
-
-// ScanFilesMarks parses the marks of the listed files whose name matches a
-// pattern and sits under no skipped directory; read returns a file's content,
-// false when it cannot (F-0592: the disk, or a commit's tree).
-func ScanFilesMarks(files, patterns []string, read func(rel string) ([]byte, bool)) TestIndex {
-	var idx TestIndex
-	for _, rel := range files {
-		if !IsTestFile(rel, 0, patterns) {
-			continue
-		}
-		if b, ok := read(rel); ok {
-			idx.Files++
-			idx.Marks = append(idx.Marks, ParseTestMarks(filepath.ToSlash(rel), string(b))...)
-		}
-	}
-	return idx
 }
 
 func matchesAny(patterns []string, name string) bool {
