@@ -1,11 +1,18 @@
 package cli
 
 import (
+	"fmt"
+	"net/http/httptest"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/henriquesakata/cerne/internal/app"
+	"github.com/henriquesakata/cerne/internal/domain"
+	"github.com/henriquesakata/cerne/internal/project"
+	"github.com/henriquesakata/cerne/internal/server"
+	"github.com/henriquesakata/cerne/internal/store"
 )
 
 // The file reminder says in the delivery, and so in the card's answer, that a
@@ -59,5 +66,51 @@ func TestHelpedOnTakesBothFileContexts(t *testing.T) {
 		if there(context) != want {
 			t.Errorf("%s: %v", context, !want)
 		}
+	}
+}
+
+// cerne dream --notes --due, cerne next and the Dreaming screen's route count
+// the same notes: noise before the moment picks none, noise at it, misses and
+// the noise of a note with no moment do.
+//
+// F-0825 crit. 4
+func TestNotesDueCountsNoiseAtItsMomentEverywhere(t *testing.T) {
+	projDir, repoDir := dreamNotesProject(t, "delegation", "Alpha body.", "Bravo body.", "Charlie body.")
+	quiet, err := app.CreateNote(repoDir, projDir, "Delta", "Delta body.", nil, nil, []string{"partDelta"}, nil, "", nil, true, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	answers := []struct{ note, side, context string }{
+		{"N-0001", "noise", "link"}, {"N-0002", "noise", "edit:Bravo/x"},
+		{"N-0003", "helped", "search"}, {quiet.ID, "noise", "link"},
+	}
+	if err := app.MutateAndSnapshot(repoDir, projDir, func() (string, error) {
+		for i, a := range answers {
+			for c := range 2 {
+				ev := domain.NewEvent(fmt.Sprintf("F-%d%03d", c+1, i), "feature.note_feedback",
+					map[string]string{a.side: a.note, "contexts": `{"` + a.note + `":["` + a.context + `"]}`}, "human")
+				ev.At = time.Now().UTC()
+				if err := store.AppendEvent(repoDir, ev); err != nil {
+					return "", err
+				}
+			}
+		}
+		return "cerne: answers", nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := project.SetSetting(projDir, "dream.notes_due", project.ScopeProject, "1"); err != nil {
+		t.Fatal(err)
+	}
+	rec := httptest.NewRecorder()
+	server.New(repoDir, projDir, "").ServeHTTP(rec, httptest.NewRequest("GET", "http://localhost/api/dream/due", nil))
+	if !strings.Contains(rec.Body.String(), `"waiting": 3`) {
+		t.Errorf("route: %s", rec.Body)
+	}
+	if out, err := execCerne(t, "next", "--dir", projDir); err != nil || !strings.Contains(out, "3 notes") {
+		t.Errorf("next: %v\n%s", err, out)
+	}
+	if out := dreamRun1(t, projDir, "--notes", "--due"); !strings.Contains(out, "3 note(s)") {
+		t.Errorf("--due:\n%s", out)
 	}
 }

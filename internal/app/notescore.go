@@ -37,7 +37,7 @@ func NoteStandingOf(repoDir string, n store.Note) NoteStanding {
 	average, ratings := r.average()
 	s := NoteStanding{Score: &NoteScore{math.Round(average*100) / 100, ratings, isRule(n), r.uncited()}}
 	if n.State == domain.NoteActive && !holdsAlways(n) && !isRule(n) && !isTerm(n) && r.rejected() {
-		s.RejectedBy = r.Noise
+		s.RejectedBy = r.timed()
 	}
 	return s
 }
@@ -105,7 +105,8 @@ func scoreBands(cards []KnowledgeCard) *ScoreBands {
 	return &out
 }
 
-// NoisyRule is a rule two cards or more called noise and none was helped by.
+// NoisyRule is a rule two cards or more called noise at its moment and none was
+// helped by; Noise names those cards.
 type NoisyRule struct {
 	ID     string   `json:"id"`
 	Title  string   `json:"title"`
@@ -128,7 +129,7 @@ func noisyRules(repoDir string) []NoisyRule {
 	out := []NoisyRule{}
 	for _, n := range notes {
 		if r := ratings[n.ID]; n.State == domain.NoteActive && isRule(n) && r.rejected() {
-			out = append(out, NoisyRule{n.ID, n.Title, append([]string{}, n.When...), r.Noise, "cerne note when " + n.ID + " <trigger>..."})
+			out = append(out, NoisyRule{n.ID, n.Title, append([]string{}, n.When...), r.timed(), "cerne note when " + n.ID + " <trigger>..."})
 		}
 	}
 	return out

@@ -25,7 +25,7 @@ const ratingsFile = "note-ratings.json"
 
 // ratingsRule names the rule that counted. Change it with the rule: another
 // cerne on the machine reads the same file.
-const ratingsRule = "1"
+const ratingsRule = "2" // 2: noise before the moment does not reject (F-0825)
 
 type ratingsCache struct {
 	Key   string                `json:"key"`
@@ -63,8 +63,9 @@ func noteRatings(repoDir string, save bool) (map[string]noteRating, error) {
 
 // heard is one card and when it said, or got, something of a note.
 type heard struct {
-	card string
-	at   time.Time
+	card     string
+	at       time.Time
+	contexts []string // what brought the note, for an answer
 }
 
 // ratingEvents is what the events say of each note, before the notes' changes.
@@ -103,14 +104,7 @@ func countRatings(repoDir string) (map[string]noteRating, error) {
 		out[n] = noteRating{Helped: h}
 	}
 	for n, cards := range said.noise {
-		r := out[n]
-		for _, c := range cards {
-			if c.at.After(changed[n]) {
-				r.Noise = append(r.Noise, c.card)
-			}
-		}
-		slices.Sort(r.Noise)
-		out[n] = r
+		out[n] = addNoise(repoDir, n, out[n], cards, changed[n])
 	}
 	for n, cards := range said.uncited {
 		r := out[n]
@@ -122,6 +116,25 @@ func countRatings(repoDir string) (map[string]noteRating, error) {
 		out[n] = r
 	}
 	return out, nil
+}
+
+// addNoise is r with the cards that called note id noise since its last change,
+// and which of them did so before its moment. A note that cannot be read has
+// none.
+func addNoise(repoDir, id string, r noteRating, cards []heard, changed time.Time) noteRating {
+	n, _ := store.LoadNote(repoDir, id)
+	for _, c := range cards {
+		if !c.at.After(changed) {
+			continue
+		}
+		r.Noise = append(r.Noise, c.card)
+		if beforeMoment(n, c.contexts) {
+			r.Early = append(r.Early, c.card)
+		}
+	}
+	slices.Sort(r.Noise)
+	slices.Sort(r.Early)
+	return r
 }
 
 // readRatingEvents is the standing answers of the delivered cards about the
@@ -143,12 +156,12 @@ func readRatingEvents(repoDir string, events []domain.Event) (ratingEvents, erro
 		}
 		for _, n := range slices.Compact(slices.Sorted(slices.Values(a.noise))) {
 			if ours(n) {
-				said.noise[n] = append(said.noise[n], heard{c, a.at})
+				said.noise[n] = append(said.noise[n], heard{c, a.at, a.contexts[n]})
 			}
 		}
 		for n, at := range got[c] {
 			if ours(n) && !slices.Contains(a.helped, n) && !slices.Contains(a.noise, n) {
-				said.uncited[n] = append(said.uncited[n], heard{c, at})
+				said.uncited[n] = append(said.uncited[n], heard{card: c, at: at})
 			}
 		}
 	}

@@ -120,7 +120,7 @@ func dueNotes(notes []store.Note, queue []store.DreamProposal, events []domain.E
 		}
 		for _, id := range slices.Compact(slices.Sorted(slices.Values(a.noise))) {
 			d := byID[id]
-			if d == nil || !since(id, a.at) || slices.Contains(a.helped, id) || byComponentAlone(d.note, a.contexts[id]) {
+			if d == nil || !since(id, a.at) || slices.Contains(a.helped, id) || beforeMoment(d.note, a.contexts[id]) {
 				continue
 			}
 			d.noise = append(d.noise, card)
@@ -140,10 +140,14 @@ func dueNotes(notes []store.Note, queue []store.DreamProposal, events []domain.E
 	return due
 }
 
-// byComponentAlone reports a note with a moment of its own that only a shared
-// component brought: its score there is the lower one (F-0819).
-func byComponentAlone(n store.Note, contexts []string) bool {
-	return len(contexts) > 0 && holdsAtMoment(n) && !slices.ContainsFunc(contexts, func(c string) bool { return !strings.HasPrefix(c, "component:") })
+// beforeMoment reports noise about a note with a moment of its own (edit: or
+// bash:) that neither the file nor the command reminder brought to the card
+// (F-0825). An older answer says path: for a file, and bash for a command.
+func beforeMoment(n store.Note, contexts []string) bool {
+	return len(contexts) > 0 && holdsAtMoment(n) && !slices.ContainsFunc(contexts, func(c string) bool {
+		kind, _, _ := strings.Cut(c, ":")
+		return kind == DeliveryEdit || kind == DeliveryBash
+	})
 }
 
 // NotesDue is how many notes wait, by the signals that are events. The misses
