@@ -125,7 +125,7 @@ func TestCoveredNoteIsNotPushed(t *testing.T) {
 	if out := run("context", "F-0001"); !strings.Contains(out, "3 notes are covered by a check that fails before the push, and come only when linked: cerne note list --covered\n") {
 		t.Errorf("the package does not count them:\n%s", out)
 	}
-	if out := run("note", "list", "--covered"); !strings.Contains(out, "N-0001") || !strings.Contains(out, "N-0002") {
+	if out := run("note", "list", "--covered"); !strings.Contains(out, "N-0001") || !strings.Contains(out, "N-0002") || strings.Contains(out, "Marked") {
 		t.Errorf("list --covered:\n%s", out)
 	}
 	if out := run("context", "F-0001", "--all"); !strings.Contains(out, "N-0001") || !strings.Contains(out, "N-0002") || strings.Contains(out, "are covered") {

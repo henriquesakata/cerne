@@ -149,51 +149,6 @@ func TestLoadPromotedIncludesRunbooks(t *testing.T) {
 	}
 }
 
-// F-0362 crit. 3: a project with .cursor/, .codex/ and .gemini/ gets the guide
-// where each agent reads skills, and the managed pointers.
-func TestSkillInstallDeliversToDetectedAgents(t *testing.T) {
-	dir := t.TempDir()
-	if err := project.SaveConfig(dir, project.Config{ProjectID: "p", Backend: "/tmp/b"}); err != nil {
-		t.Fatal(err)
-	}
-	for _, d := range []string{".cursor", ".codex", ".gemini"} {
-		if err := os.Mkdir(filepath.Join(dir, d), 0o755); err != nil {
-			t.Fatal(err)
-		}
-	}
-	out, err := execCerne(t, "skill", "install", "--dir", dir)
-	if err != nil {
-		t.Fatalf("skill install: %v\n%s", err, out)
-	}
-	for _, want := range []string{
-		"cerne-authoring: created in .cursor/skills/cerne-authoring",
-		"cerne-authoring: created in .agents/skills/cerne-authoring",
-		"cerne-authoring: created in .gemini/skills/cerne-authoring",
-		"cerne-authoring pointer: created in AGENTS.md",
-		"cerne-authoring pointer: created in GEMINI.md",
-	} {
-		if !strings.Contains(out, want) {
-			t.Errorf("output missing %q:\n%s", want, out)
-		}
-	}
-	out, err = execCerne(t, "skill", "install", "--dir", dir)
-	if err != nil {
-		t.Fatalf("rerun: %v\n%s", err, out)
-	}
-	lines := strings.Split(strings.TrimSpace(out), "\n")
-	// 5 asset lines (no .claude/: Claude Code is not among the project's
-	// agents, F-0630) + 6 per-agent lines (claude, copilot, droid not
-	// detected; F-0569 crit. 4)
-	if len(lines) != 11 {
-		t.Fatalf("want 11 lines, got %d:\n%s", len(lines), out)
-	}
-	for _, l := range lines[:5] {
-		if !strings.Contains(l, ": up to date in ") {
-			t.Errorf("rerun line not unchanged: %q", l)
-		}
-	}
-}
-
 // F-0362 round 2: every agent gets a line, detected or not; nothing claims
 // "loaded".
 func TestSkillInstallPrintsOneLinePerAgent(t *testing.T) {

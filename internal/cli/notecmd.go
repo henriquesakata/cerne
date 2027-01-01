@@ -14,6 +14,7 @@ import (
 
 	"github.com/henriquesakata/cerne/internal/app"
 	"github.com/henriquesakata/cerne/internal/domain"
+	"github.com/henriquesakata/cerne/internal/lint"
 	"github.com/henriquesakata/cerne/internal/store"
 	"github.com/henriquesakata/cerne/internal/verbs"
 )
@@ -145,6 +146,7 @@ func newNoteListCmd(dir *string) *cobra.Command {
 			"--when <condition> lists the notes that hold then (F-0748): always, subject, about, edit or bash (any of the kind), edit:<path> for a file, or 'bash:<command>' for what a command brings, without the hook's cap of 3. " +
 			"--unreviewed lists only the notes an agent wrote that no person has kept yet (they carry 'not reviewed' in every listing). " +
 			"--covered lists only the notes whose rule a check enforces before the push, checked by another agent ('cerne note check'): the package, the hooks and the prompt do not push them. " +
+			"When a note has a mark that does not count yet, a second part lists it with the file and why: CI only, nobody checked, a common mistake went through, or the file or the note changed since the check (not with --json). " +
 			"--json for structured output.",
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -154,7 +156,7 @@ func newNoteListCmd(dir *string) *cobra.Command {
 	cmd.Flags().BoolVar(&all, "all", false, "include superseded notes (history)")
 	cmd.Flags().BoolVar(&asJSON, "json", false, "machine-readable JSON output")
 	cmd.Flags().BoolVar(&unreviewed, "unreviewed", false, "only the notes an agent wrote that no person has kept")
-	cmd.Flags().BoolVar(&covered, "covered", false, "only the notes a check enforces before the push")
+	cmd.Flags().BoolVar(&covered, "covered", false, "only the notes a check enforces before the push, then the marked ones that do not count yet and why")
 	cmd.Flags().BoolVar(&candidate, "candidate", false, "only the notes marked as candidates for a linked base")
 	cmd.Flags().StringVar(&facet, "facet", "", "filter by facet (e.g. infra)")
 	cmd.Flags().StringVar(&component, "component", "", "filter by components, any of them (CSV, e.g. gitea,kpack)")
@@ -228,10 +230,6 @@ func runNoteList(cmd *cobra.Command, dir string, all, asJSON, onlyUnreviewed, on
 	facetQ := strings.ToLower(strings.TrimSpace(facet))
 	compQ := domain.NormalizeComponents(splitInforms(component))
 	w := cmd.OutOrStdout()
-	var covered map[string]bool
-	if onlyCovered {
-		covered = app.CoveredNotes(filepath.Dir(ctx.repoDir), ctx.repoDir, ctx.projDir, nil, true)
-	}
 	shown := make([]store.Note, 0, len(notes))
 	for _, n := range notes {
 		if !all && n.State != domain.NoteActive {
@@ -241,9 +239,6 @@ func runNoteList(cmd *cobra.Command, dir string, all, asJSON, onlyUnreviewed, on
 			continue
 		}
 		if when != "" && !slices.ContainsFunc(n.When, holds) {
-			continue
-		}
-		if onlyCovered && !covered[n.ID] {
 			continue
 		}
 		if onlyCandidates && n.CandidateFor == nil {
@@ -259,32 +254,20 @@ func runNoteList(cmd *cobra.Command, dir string, all, asJSON, onlyUnreviewed, on
 			return err
 		}
 	}
-	// The group ranks last, so with --path its order is the final one.
-	var matched map[string][]string
-	if len(compQ) > 0 {
-		shown, matched = rankByComponents(shown, func(n store.Note) (string, []string) { return n.ID, n.Components }, compQ)
+	// Each part of --covered is ranked on its own, and the group ranks last, so
+	// with --path its order is the final one.
+	var uncounted []store.Note
+	if onlyCovered {
+		shown, uncounted = splitCovered(ctx, shown)
 	}
+	shown, matched := rankNotes(shown, compQ)
+	uncounted, _ = rankNotes(uncounted, compQ)
 
 	delivered := app.NoteDeliveries(filepath.Dir(ctx.repoDir)) // F-0572
 	measured := !app.NoteUseSince(filepath.Dir(ctx.repoDir)).IsZero()
 	marks := enforceMarks(ctx) // F-0754
 	if asJSON {
-		type listed struct {
-			store.Note
-			deliveryFields
-			Unreviewed bool              `json:"unreviewed,omitempty"`  // F-0622
-			EnforcedBy []app.Enforcement `json:"enforced_by,omitempty"` // F-0754
-		}
-		out := make([]listed, len(shown))
-		for i, n := range shown {
-			out[i] = listed{n, deliveryJSON(delivered[n.ID], measured), app.NoteUnreviewed(ctx.repoDir, n), app.Enforcements(ctx.repoDir, ctx.projDir, n.ID, marks)}
-		}
-		enc := json.NewEncoder(w)
-		enc.SetIndent("", "  ")
-		return enc.Encode(struct {
-			Notes   []listed            `json:"notes"`
-			Matched map[string][]string `json:"matched,omitempty"`
-		}{out, matched})
+		return writeNoteListJSON(w, ctx, shown, matched, delivered, measured, marks)
 	}
 
 	for _, n := range shown {
@@ -337,7 +320,74 @@ func runNoteList(cmd *cobra.Command, dir string, all, asJSON, onlyUnreviewed, on
 	if len(shown) == 0 {
 		fmt.Fprintln(w, emptyNoteList(onPath, onlyCandidates, onlyCovered, all))
 	}
+	writeUncounted(w, ctx, uncounted, marks)
 	return nil
+}
+
+func writeNoteListJSON(w io.Writer, ctx projCtx, shown []store.Note, matched map[string][]string, delivered map[string]app.DeliveryStat, measured bool, marks []lint.EnforceMark) error {
+	type listed struct {
+		store.Note
+		deliveryFields
+		Unreviewed bool              `json:"unreviewed,omitempty"`  // F-0622
+		EnforcedBy []app.Enforcement `json:"enforced_by,omitempty"` // F-0754
+	}
+	out := make([]listed, len(shown))
+	for i, n := range shown {
+		out[i] = listed{n, deliveryJSON(delivered[n.ID], measured), app.NoteUnreviewed(ctx.repoDir, n), app.Enforcements(ctx.repoDir, ctx.projDir, n.ID, marks)}
+	}
+	enc := json.NewEncoder(w)
+	enc.SetIndent("", "  ")
+	return enc.Encode(struct {
+		Notes   []listed            `json:"notes"`
+		Matched map[string][]string `json:"matched,omitempty"`
+	}{out, matched})
+}
+
+// rankNotes is 'note list --component': the notes with any component of q, best
+// first; all of them, as they came, without q.
+func rankNotes(notes []store.Note, q []string) ([]store.Note, map[string][]string) {
+	if len(q) == 0 {
+		return notes, nil
+	}
+	return rankByComponents(notes, func(n store.Note) (string, []string) { return n.ID, n.Components }, q)
+}
+
+// splitCovered separates the notes a check enforces from the rest (F-0754).
+func splitCovered(ctx projCtx, notes []store.Note) (covered, rest []store.Note) {
+	is := app.CoveredNotes(filepath.Dir(ctx.repoDir), ctx.repoDir, ctx.projDir, nil, true)
+	for _, n := range notes {
+		if is[n.ID] {
+			covered = append(covered, n)
+		} else {
+			rest = append(rest, n)
+		}
+	}
+	return covered, rest
+}
+
+// writeUncounted is the second part of 'note list --covered' (F-0818): the
+// active notes that carry a mark and still arrive as text, each with the file
+// and why it does not count. A mark that fails before the push hides the CI
+// ones of the same note. Silent without any.
+func writeUncounted(w io.Writer, ctx projCtx, notes []store.Note, marks []lint.EnforceMark) {
+	heading := "\nMarked, but still delivered as text:\n"
+	for _, n := range notes {
+		if n.State != domain.NoteActive {
+			continue
+		}
+		on := app.Enforcements(ctx.repoDir, ctx.projDir, n.ID, marks)
+		if early := slices.DeleteFunc(slices.Clone(on), func(e app.Enforcement) bool { return e.CI }); len(early) > 0 {
+			on = early
+		}
+		var why []string
+		for _, e := range on {
+			why = append(why, enforceLine(e))
+		}
+		if why != nil {
+			fmt.Fprintf(w, "%s%s  %s\n", heading, n.ID, strings.Join(why, "; "))
+			heading = ""
+		}
+	}
 }
 
 // emptyNoteList is what an empty 'note list' says, by the filter asked.
