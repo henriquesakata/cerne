@@ -39,6 +39,12 @@ func bashJSON(t *testing.T, sess, projDir, command string) string {
 	return hookJSON(t, sess, projDir, "Bash", map[string]any{"command": command}, nil)
 }
 
+// markedAny reports whether any reminder marked a note as shown to the main
+// thread of sess: the edit reminder keeps its own list (F-0823).
+func markedAny(cacheDir, sess string) bool {
+	return len(app.SeenNotes(cacheDir, sess))+len(app.SeenFileNotes(cacheDir, sess, "")) != 0
+}
+
 // TestToolNotesEmits pins who receives context in which mode (F-0457
 // criteria 6, 10, 11): before the tool only Claude Code and Codex, after it
 // only Cursor, Gemini and Copilot; Copilot CLI running the .claude hooks gets
@@ -163,7 +169,7 @@ func TestHookToolNotesSilent(t *testing.T) {
 	t.Setenv("COPILOT_CLI", "")
 
 	for _, sess := range []string{"s1", "s2", "s3", "s4", "s5", cursorSess} {
-		if len(app.SeenNotes(cacheDir, sess)) != 0 {
+		if markedAny(cacheDir, sess) {
 			t.Errorf("session %s marked notes as seen while silent", sess)
 		}
 	}
@@ -269,7 +275,7 @@ func TestHookToolNotesAfterSilent(t *testing.T) {
 			t.Errorf("%s after: err %v, out %q", format, err, out)
 		}
 	}
-	if len(app.SeenNotes(filepath.Dir(repoDir), "sess-q")) != 0 {
+	if markedAny(filepath.Dir(repoDir), "sess-q") {
 		t.Error("a silent after call marked notes as seen")
 	}
 	if err := os.WriteFile(filepath.Join(projDir, ".cernerc"), append(mustRead(t, filepath.Join(projDir, ".cernerc")), []byte("\n[hooks]\nnotes_on_edit = false\n")...), 0o644); err != nil {
@@ -292,7 +298,7 @@ func TestNotesOnEditSilentUnderCopilotCLI(t *testing.T) {
 	if out, err := execCerneStdin(t, in, "hook", "work-gate"); err != nil || strings.Contains(out, "cerne notes") {
 		t.Fatalf("work gate under Copilot CLI: err %v, out %q", err, out)
 	}
-	if len(app.SeenNotes(filepath.Dir(repoDir), "sess-cop2")) != 0 {
+	if markedAny(filepath.Dir(repoDir), "sess-cop2") {
 		t.Fatal("the .claude work gate marked notes as seen under Copilot CLI")
 	}
 	patch := jsonString("*** Begin Patch\n*** Update File: ui/dist/index.html\n@@\n-a\n+b\n*** End Patch\n")
@@ -372,7 +378,7 @@ func TestWorkGateNotesSilentOnPostToolHarnesses(t *testing.T) {
 		t.Fatalf("gemini work gate: err %v, out %q", err, out)
 	}
 	for _, sess := range []string{"sess-wc", "sess-wg"} {
-		if len(app.SeenNotes(cacheDir, sess)) != 0 {
+		if markedAny(cacheDir, sess) {
 			t.Errorf("%s: the work gate marked notes as seen", sess)
 		}
 	}
@@ -381,7 +387,7 @@ func TestWorkGateNotesSilentOnPostToolHarnesses(t *testing.T) {
 	if out, _ := execCerneStdin(t, editJSON(t, "sess-wclaude", projDir, "ui/dist/index.html"), "hook", "work-gate"); !strings.Contains(out, "N-0002") {
 		t.Fatalf("claude work gate did not deliver: %q", out)
 	}
-	if !app.SeenNotes(cacheDir, "sess-wclaude")["N-0002"] {
+	if !app.SeenFileNotes(cacheDir, "sess-wclaude", "")["N-0002"] {
 		t.Fatal("positive control: the delivering call did not mark N-0002 in the cache dir the silent checks read")
 	}
 }
@@ -527,7 +533,7 @@ func TestHookToolNotesHintSilent(t *testing.T) {
 			t.Errorf("%s: err %v, out %q", name, err, out)
 		}
 	}
-	if len(app.SeenNotes(filepath.Dir(repoDir), "sess-q")) != 0 {
+	if markedAny(filepath.Dir(repoDir), "sess-q") {
 		t.Error("silence marked something as seen")
 	}
 }
@@ -555,10 +561,10 @@ func TestHookNotesThatHelpedThereComeFirst(t *testing.T) {
 	if ctx = contextEnvelope(t, out).HookSpecificOutput.AdditionalContext; ctx != "cerne notes on `git tag`:\n- N-0002 — Second" {
 		t.Errorf("the one left out:\n%s", ctx)
 	}
-	if block, ids := pathNotesBlock(filepath.Dir(repoDir), repoDir, projDir, "s2", "src/b.go", ""); len(ids) != 3 || ids[0] == "N-0001" {
+	if block, ids := pathNotesBlock(filepath.Dir(repoDir), repoDir, projDir, "s2", "", "src/b.go", ""); len(ids) != 3 || ids[0] == "N-0001" {
 		t.Errorf("another file: %v\n%s", ids, block)
 	}
-	if block, ids := pathNotesBlock(filepath.Dir(repoDir), repoDir, projDir, "s3", "src/a.go", ""); len(ids) != 3 || ids[0] != "N-0001" {
+	if block, ids := pathNotesBlock(filepath.Dir(repoDir), repoDir, projDir, "s3", "", "src/a.go", ""); len(ids) != 3 || ids[0] != "N-0001" {
 		t.Errorf("that file: %v\n%s", ids, block)
 	}
 }

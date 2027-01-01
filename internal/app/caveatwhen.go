@@ -25,13 +25,20 @@ func CaveatsForCommand(ctx context.Context, cacheDir, repoDir, command string) (
 }
 
 // CaveatsForPath lists the active caveats declaring an edit: trigger that
-// matches rel (slash-separated, relative to the repository root), by id.
-func CaveatsForPath(ctx context.Context, cacheDir, repoDir, rel string) ([]store.Caveat, error) {
-	rel = strings.Trim(filepath.ToSlash(rel), "/")
-	if rel == "" {
+// matches one of rels (slash-separated, relative to the repository root), by id.
+func CaveatsForPath(ctx context.Context, cacheDir, repoDir string, rels ...string) ([]store.Caveat, error) {
+	var paths []string
+	for _, rel := range rels {
+		if rel = strings.Trim(filepath.ToSlash(rel), "/"); rel != "" {
+			paths = append(paths, rel)
+		}
+	}
+	if len(paths) == 0 {
 		return nil, nil
 	}
-	return caveatsMatching(ctx, cacheDir, repoDir, func(trig string) bool { return domain.PathTriggerScore(trig, rel) > 0 })
+	return caveatsMatching(ctx, cacheDir, repoDir, func(trig string) bool {
+		return slices.ContainsFunc(paths, func(rel string) bool { return domain.PathTriggerScore(trig, rel) > 0 })
+	})
 }
 
 func caveatsMatching(ctx context.Context, cacheDir, repoDir string, match func(string) bool) ([]store.Caveat, error) {

@@ -199,7 +199,7 @@ func promptNotesBlock(dir, sess, prompt string) (string, []string) {
 // reminder the agent may ignore must never silence the more specific on-edit
 // warning.
 func unshownHits(cacheDir, sess string, hits []index.TitleHit) []index.TitleHit {
-	seen := app.SeenNotes(cacheDir, sess)
+	seen := shownToAgent(cacheDir, sess, "")
 	for id := range app.SeenPromptNotes(cacheDir, sess) {
 		seen[id] = true
 	}
@@ -261,7 +261,7 @@ func aboutHint(cacheDir, sess, prompt string, cfg project.Config, projDir string
 func servingHits(cacheDir, repoDir, projDir, sess, prompt, pctx string, hits []index.TitleHit) ([]index.TitleHit, map[string]app.NoteRow) {
 	id := func(h index.TitleHit) string { return domain.CanonicalID(h.ID) }
 	covered := app.CoveredNotes(cacheDir, repoDir, projDir, itemsOf(hits, id), true)
-	held, rows := heldNotes(cacheDir, repoDir, sess, prompt, app.ByRequest, itemsOf(hits, func(h index.TitleHit) string { return h.ID }), covered,
+	held, rows := heldNotes(cacheDir, repoDir, sess, "", prompt, app.ByRequest, itemsOf(hits, func(h index.TitleHit) string { return h.ID }), covered,
 		func(string) string { return pctx })
 	return slices.DeleteFunc(hits, func(h index.TitleHit) bool { return held[id(h)] || covered[id(h)] }), rows
 }
