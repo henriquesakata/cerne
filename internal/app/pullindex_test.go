@@ -174,10 +174,17 @@ func TestPullIndexRebuildsWhole(t *testing.T) {
 			indexExec(t, db, `DROP TABLE caveat_when`)
 		}, true},
 		"an entity missing": {func(db string) {
-			indexExec(t, db, `DELETE FROM docs WHERE entity_id = 'F-0001'`)
+			indexExec(t, db, `DELETE FROM entity_rows WHERE entity_id = 'F-0001'`)
 		}, true},
 		"an entity too many": {func(db string) {
-			indexExec(t, db, `INSERT INTO docs (entity_id) VALUES ('N-9999')`)
+			indexExec(t, db, `INSERT INTO entity_rows (entity_id, tbl, row) VALUES ('N-9999', 'docs', 9999)`)
+		}, true},
+		// F-0822 crit. 2
+		"an older schema, without the places of the rows": {func(db string) {
+			indexExec(t, db, `DROP TABLE entity_rows`)
+		}, true},
+		"written by an older cerne": {func(db string) {
+			indexExec(t, db, `UPDATE meta SET value = 'another' WHERE key = 'rows_head'`)
 		}, true},
 		"a commit that is not an ancestor": {func(db string) {
 			head, err := gitback.HeadSHA(repoDir)
@@ -213,6 +220,31 @@ func TestPullIndexRebuildsWhole(t *testing.T) {
 		}
 		sameAsRebuilt(t, repoDir, db, name)
 	}
+}
+
+// F-0822 crit. 2: an older cerne moved the rows of a card and left every mark
+// right; the next pull that touches the card builds the index whole.
+func TestPullIndexRebuildsWhenRowsMoved(t *testing.T) {
+	_, repoDir, _, _ := remintFixture(t)
+	commitBackend(t, repoDir)
+	now := time.Date(2026, 12, 30, 9, 0, 0, 0, time.UTC)
+	db := filepath.Join(t.TempDir(), "index.db")
+	if err := index.Rebuild(repoDir, db, now); err != nil {
+		t.Fatal(err)
+	}
+	plant(t, db)
+	indexExec(t, db, `INSERT INTO docs (entity_id, title) VALUES ('F-0001', 'x');
+		DELETE FROM docs WHERE rowid = (SELECT min(rowid) FROM docs WHERE entity_id = 'F-0001')`)
+	saveNoteInforming(t, repoDir, "N-0008", "uma nota", domain.NoteActive, "F-0001")
+	seedFeatureInState(t, repoDir, "F-0001", domain.StateImplemented, "spec.md", "result.md")
+	commitBackend(t, repoDir)
+	if err := PullIndex(repoDir, db, now); err != nil {
+		t.Fatal(err)
+	}
+	if !rebuiltWhole(t, db) {
+		t.Error("the index was updated over rows it does not know")
+	}
+	sameAsRebuilt(t, repoDir, db, "after")
 }
 
 // F-0805 crit. 14: with no index the pull builds it, also for a backend with no

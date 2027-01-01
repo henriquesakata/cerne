@@ -49,18 +49,18 @@ func splitPassages(body string) []passage {
 }
 
 func insertPassages(tx *sql.Tx, rows []row) error {
-	stmt, err := tx.Prepare(insertPassageSQL)
+	ins, err := newRowInserter(tx, "passages", insertPassageSQL)
 	if err != nil {
 		return err
 	}
-	defer stmt.Close()
+	defer ins.Close()
 	for _, r := range rows {
 		for _, p := range splitPassages(r.body) {
 			split := 0
 			if p.split {
 				split = 1
 			}
-			if _, err := stmt.Exec(r.entityID, r.doc, p.pos, split, p.text); err != nil {
+			if err := ins.add(r.entityID, r.entityID, r.doc, p.pos, split, p.text); err != nil {
 				return err
 			}
 		}
