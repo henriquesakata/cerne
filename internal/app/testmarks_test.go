@@ -176,6 +176,34 @@ func TestTestMarksReadOnly(t *testing.T) {
 	}
 }
 
+// F-0822 crit. 4: guide runs beside a project call on a read-only roots server,
+// so one of two overlapping calls ending must not let the other one write.
+func TestTestMarksReadOnlyOverlapping(t *testing.T) {
+	cache := t.TempDir()
+	t.Setenv("CERNE_CACHE_DIR", cache)
+	projDir := t.TempDir()
+	cfg := marksProject(t, projDir)
+	riskWrite(t, projDir, "a_test.go", "// F-9001 crit. 1\n")
+	guideStarted, projectStarted, guideEnded := make(chan struct{}), make(chan struct{}), make(chan struct{})
+	go func() { // guide
+		defer close(guideEnded)
+		release := ReadOnlyCache(true)
+		close(guideStarted)
+		<-projectStarted
+		release()
+	}()
+	<-guideStarted
+	release := ReadOnlyCache(true) // the project call
+	defer release()
+	close(projectStarted)
+	<-guideEnded
+	ScanProjectTests(projDir, cfg)
+	SaveLintReuse(cfg, OpenLintReuse(cfg))
+	if found, _ := filepath.Glob(filepath.Join(cache, "p", "*")); len(found) != 0 {
+		t.Fatalf("written while a read-only call was running: %v", found)
+	}
+}
+
 // askedObjects counts the objects the package asks git for.
 func askedObjects(t *testing.T) *int {
 	t.Helper()

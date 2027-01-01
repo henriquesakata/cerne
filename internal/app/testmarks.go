@@ -33,19 +33,24 @@ const (
 var (
 	readBlobs     = gauntlet.ReadBlobs
 	marksNow      = time.Now
-	readOnlyCache atomic.Bool
+	readOnlyCalls atomic.Int32 // calls in progress that may write nothing
 )
 
 // ReadOnlyCache stops, until release, every write of what is kept between
 // calls: a --read-only MCP server reads it and writes nothing (F-0530 crit. 8).
+// The calls are counted because guide runs beside a project call; a writable
+// call that overlaps a read-only one only skips a cache write.
 func ReadOnlyCache(on bool) (release func()) {
-	was := readOnlyCache.Swap(on)
-	return func() { readOnlyCache.Store(was) }
+	if !on {
+		return func() {}
+	}
+	readOnlyCalls.Add(1)
+	return func() { readOnlyCalls.Add(-1) }
 }
 
 // writeCache is the one write of what is kept between calls. Best effort.
 func writeCache(dir, name string, data []byte) {
-	if !readOnlyCache.Load() && os.MkdirAll(dir, 0o755) == nil {
+	if readOnlyCalls.Load() == 0 && os.MkdirAll(dir, 0o755) == nil {
 		_ = project.WriteFileAtomic(dir, name, data)
 	}
 }
@@ -85,7 +90,7 @@ func scanCheckout(projDir string, cfg project.Config, scan func(*lint.Reuse) lin
 
 // dropGoneCheckouts removes the marks of the checkouts that no longer exist.
 func dropGoneCheckouts(dir string) {
-	if readOnlyCache.Load() {
+	if readOnlyCalls.Load() > 0 {
 		return
 	}
 	files, _ := filepath.Glob(filepath.Join(dir, "*"+marksExt))
