@@ -15,6 +15,15 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
   inherit the session's effort: the project's reviewer if it sets one, else a
   model and effort you pick, from medium. The refusal after a request for
   changes cites the guide too.
+  ([#736](https://github.com/henriquesakata/cerne/pull/736))
+
+### Fixed
+
+- **A Claude Code subagent that compacts stays a subagent.** It got the main agent's rules and
+  board, took the one-time notices (a card that changed state, a new version) and, while a judge
+  pack was open, read the work list. It now gets the same text as at its start. Projects get the
+  fix when their `.claude` hooks are renewed.
+  ([#734](https://github.com/henriquesakata/cerne/pull/734))
 
 ## [0.26.1] - 2027-01-01
 
