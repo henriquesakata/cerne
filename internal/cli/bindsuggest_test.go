@@ -167,11 +167,11 @@ func TestBindingPointDoesNotRepeatInTheSession(t *testing.T) {
 	}
 	// B-0199: by what each tool runs when it compacts, as installed.
 	t.Run("after compaction", func(t *testing.T) {
-		bin := builtCerne(t)
+		cerneOnPath(t)
 		blockSessionRefresh(t, projDir)
 		for _, tool := range []string{"claude", "codex", "cursor", "copilot"} {
 			installFor(t, projDir, tool)
-			(&compactionEnv{bin: bin, projDir: projDir, tool: tool, sess: "sess-rep"}).compact(t, "")
+			(&compactionEnv{projDir: projDir, tool: tool, sess: "sess-rep"}).compact(t, "")
 			if after := run(id, true); len(indexNoteLines(after)) != 3 {
 				t.Errorf("%s:\n%s", tool, after)
 			}

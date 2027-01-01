@@ -16,7 +16,8 @@ import (
 
 // uiHelperMain runs this test binary as `cerne` for the restart test: the
 // version is the one stored beside the executable (<exe>.version), and
-// projects resolve to their own directory, with no backend.
+// projects resolve to their own directory, with no backend. The lookups of the
+// reminders get a minute: a test reads what they say, never how fast (B-0199).
 func uiHelperMain() int {
 	exe, _ := os.Executable()
 	if v, err := os.ReadFile(exe + ".version"); err == nil {
@@ -31,6 +32,7 @@ func uiHelperMain() int {
 		}
 		return fakeResolver(dir)
 	}
+	notesBudget, promptNotesBudget = time.Minute, time.Minute
 	root := Root()
 	root.SetArgs(os.Args[1:])
 	if err := root.Execute(); err != nil {

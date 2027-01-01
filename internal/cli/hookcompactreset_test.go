@@ -14,20 +14,6 @@ import (
 	"github.com/henriquesakata/cerne/internal/store"
 )
 
-// builtCerne is the folder of a cerne compiled from this tree, for the tests
-// that run the commands `cerne hook install` wires.
-func builtCerne(t *testing.T) string {
-	t.Helper()
-	if testing.Short() {
-		t.Skip("builds the binary")
-	}
-	bin := t.TempDir()
-	if out, err := exec.Command("go", "build", "-o", filepath.Join(bin, "cerne"), "../../cmd/cerne").CombinedOutput(); err != nil {
-		t.Fatalf("build: %v\n%s", err, out)
-	}
-	return bin
-}
-
 // installedCommand is the command the installed config of tool wires to event
 // whose text has part.
 func installedCommand(t *testing.T, projDir, tool, event, part string) string {
@@ -68,8 +54,9 @@ func installedCommand(t *testing.T, projDir, tool, event, part string) string {
 	return found
 }
 
-// runInstalled runs installedCommand in projDir, with the cerne of bin first.
-func runInstalled(t *testing.T, bin, projDir, tool, event, part string, payload map[string]any) string {
+// runInstalled runs installedCommand in projDir. The cerne it finds is the one
+// cerneOnPath put there.
+func runInstalled(t *testing.T, projDir, tool, event, part string, payload map[string]any) string {
 	t.Helper()
 	command := installedCommand(t, projDir, tool, event, part)
 	cmd := exec.Command("bash", "-c", command)
@@ -79,7 +66,7 @@ func runInstalled(t *testing.T, bin, projDir, tool, event, part string, payload 
 	if tool == "copilot" {
 		copilot = "1"
 	}
-	cmd.Env = append(os.Environ(), "PATH="+bin+string(os.PathListSeparator)+os.Getenv("PATH"),
+	cmd.Env = append(os.Environ(),
 		"CLAUDE_PROJECT_DIR="+projDir, "HOME="+t.TempDir(), "CLAUDE_ENV_FILE=", "COPILOT_CLI="+copilot,
 		"CERNE_SESSION=", "CLAUDE_CODE_SESSION_ATTENDED=", "CERNE_NO_AGENT_HOOKS=")
 	out, err := cmd.Output()
@@ -104,8 +91,8 @@ func installFor(t *testing.T, projDir, tool string) {
 
 // compactionEnv is one tool's session in a fixture project.
 type compactionEnv struct {
-	bin, projDir, tool, sess string
-	calls                    int
+	projDir, tool, sess string
+	calls               int
 }
 
 // payload is the tool's payload of an event, by agent when one is named, with
@@ -141,21 +128,21 @@ func (e *compactionEnv) shell(t *testing.T, agent, command string) string {
 	input := map[string]any{"command": command}
 	switch e.tool {
 	case "copilot":
-		out := runInstalled(t, e.bin, e.projDir, e.tool, "postToolUse", "tool-notes",
+		out := runInstalled(t, e.projDir, e.tool, "postToolUse", "tool-notes",
 			e.payload("", agent, map[string]any{"toolName": "bash", "toolArgs": input}))
 		if agent == "" { // the .claude layer of the same call says nothing
 			claude := map[string]any{"session_id": e.sess, "cwd": e.projDir, "tool_name": "Bash", "tool_input": input}
-			if second := runInstalled(t, e.bin, e.projDir, "claude", "PreToolUse", "cerne-tool-notes", claude); second != "" {
+			if second := runInstalled(t, e.projDir, "claude", "PreToolUse", "cerne-tool-notes", claude); second != "" {
 				t.Fatalf("the .claude layer delivered too:\n%s", second)
 			}
 		}
 		return out
 	case "cursor":
-		return runInstalled(t, e.bin, e.projDir, e.tool, "postToolUse", "tool-notes",
+		return runInstalled(t, e.projDir, e.tool, "postToolUse", "tool-notes",
 			e.payload("postToolUse", "", map[string]any{"tool_name": "Shell", "tool_input": input}))
 	}
 	part := map[string]string{"claude": "cerne-tool-notes", "codex": "hook tool-notes"}[e.tool]
-	return runInstalled(t, e.bin, e.projDir, e.tool, "PreToolUse", part,
+	return runInstalled(t, e.projDir, e.tool, "PreToolUse", part,
 		e.payload("PreToolUse", agent, map[string]any{"tool_name": "Bash", "tool_input": input}))
 }
 
@@ -169,7 +156,7 @@ func (e *compactionEnv) prompt(t *testing.T) string {
 	case "copilot":
 		event = "userPromptSubmitted"
 	}
-	return runInstalled(t, e.bin, e.projDir, e.tool, event, part,
+	return runInstalled(t, e.projDir, e.tool, event, part,
 		e.payload(event, "", map[string]any{"prompt": promptSymptom}))
 }
 
@@ -180,24 +167,24 @@ func (e *compactionEnv) compact(t *testing.T, agent string) string {
 	trigger := map[string]any{"trigger": "auto"}
 	switch e.tool {
 	case "claude":
-		out := runInstalled(t, e.bin, e.projDir, e.tool, "PreCompact", "cerne-precompact", e.payload("PreCompact", agent, trigger))
-		runInstalled(t, e.bin, e.projDir, e.tool, "SessionStart", "cerne-register-reminder",
+		out := runInstalled(t, e.projDir, e.tool, "PreCompact", "cerne-precompact", e.payload("PreCompact", agent, trigger))
+		runInstalled(t, e.projDir, e.tool, "SessionStart", "cerne-register-reminder",
 			e.payload("SessionStart", agent, map[string]any{"source": "compact"}))
 		return out
 	case "codex":
-		out := runInstalled(t, e.bin, e.projDir, e.tool, "PreCompact", "hook precompact", e.payload("PreCompact", agent, trigger))
+		out := runInstalled(t, e.projDir, e.tool, "PreCompact", "hook precompact", e.payload("PreCompact", agent, trigger))
 		if agent == "" { // Codex starts no session for a subagent (N-0228)
-			runInstalled(t, e.bin, e.projDir, e.tool, "SessionStart", "hook session-context",
+			runInstalled(t, e.projDir, e.tool, "SessionStart", "hook session-context",
 				e.payload("SessionStart", "", map[string]any{"source": "compact"}))
 		}
 		return out
 	case "cursor":
-		return runInstalled(t, e.bin, e.projDir, e.tool, "preCompact", "hook precompact", e.payload("preCompact", "", trigger))
+		return runInstalled(t, e.projDir, e.tool, "preCompact", "hook precompact", e.payload("preCompact", "", trigger))
 	}
-	out := runInstalled(t, e.bin, e.projDir, e.tool, "preCompact", "hook precompact", e.payload("", agent, trigger))
+	out := runInstalled(t, e.projDir, e.tool, "preCompact", "hook precompact", e.payload("", agent, trigger))
 	if agent == "" {
 		claude := map[string]any{"session_id": e.sess, "cwd": e.projDir, "hook_event_name": "PreCompact", "trigger": "auto"}
-		out += runInstalled(t, e.bin, e.projDir, "claude", "PreCompact", "cerne-precompact", claude)
+		out += runInstalled(t, e.projDir, "claude", "PreCompact", "cerne-precompact", claude)
 	}
 	return out
 }
@@ -245,13 +232,13 @@ const (
 // subagent compacts, only its file reminders come back and its summary gets
 // none of the main agent's work.
 func TestCompactionBringsTheRemindersBack(t *testing.T) {
-	bin := builtCerne(t)
+	cerneOnPath(t)
 	for _, tool := range []string{"claude", "codex", "cursor", "copilot"} {
 		for _, bound := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s/bound=%v", tool, bound), func(t *testing.T) {
 				projDir, repoDir, card := reminderFixture(t)
 				installFor(t, projDir, tool)
-				e := &compactionEnv{bin: bin, projDir: projDir, tool: tool, sess: "sess-a"}
+				e := &compactionEnv{projDir: projDir, tool: tool, sess: "sess-a"}
 				if bound {
 					startBoundWork(t, projDir, repoDir, e.sess, "Fix the webhook")
 				}
