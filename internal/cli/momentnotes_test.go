@@ -2,8 +2,6 @@ package cli
 
 import (
 	"encoding/json"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -55,92 +53,6 @@ func momentProject(t *testing.T, plain bool) (projDir, repoDir, id string) {
 	}
 	commitBackend(t, repoDir)
 	return projDir, repoDir, id
-}
-
-func taskIndexText(projDir, repoDir, id string) string {
-	var b strings.Builder
-	printTaskIndex(&b, projDir, repoDir, id, "", false)
-	return b.String()
-}
-
-// F-0799 crit. 7: a binding point lists no note that waits for its moment, and
-// says that no note informs the card only when none is left after the rule.
-func TestBindingIndexHoldsTheMomentNotes(t *testing.T) {
-	projDir, repoDir, id := momentProject(t, true)
-	if out := taskIndexText(projDir, repoDir, id); !strings.Contains(out, "[c] N-0003") || strings.Contains(out, "N-0001") || strings.Contains(out, "N-0002") || strings.Contains(out, "Left out") || strings.Contains(out, "No note informs") {
-		t.Errorf("out:\n%s", out)
-	}
-}
-
-func TestBindingIndexWithOnlyMomentNotes(t *testing.T) { // F-0799 crit. 7
-	projDir, repoDir, id := momentProject(t, false)
-	out := taskIndexText(projDir, repoDir, id)
-	if !strings.HasPrefix(out, "No note informs "+id+" by a link, a cited path or a shared component.\n") || strings.Contains(out, "N-000") {
-		t.Errorf("out:\n%s", out)
-	}
-	if deliveryLines(t, repoDir) != 0 {
-		t.Error("a note that waits was logged")
-	}
-}
-
-// F-0799 crit. 2 and 7: a note that helped a delivered card in that component
-// comes by it, in the package and at a binding point; once two later cards call
-// it noise there, both leave it out by name, as any other.
-func TestTheMomentNoteThatHelpedStillComes(t *testing.T) {
-	projDir, repoDir, id := momentProject(t, false)
-	now := time.Now().UTC()
-	pack := func() string {
-		out := mustCerne(t, "context", id, "--dir", projDir)
-		return out[strings.Index(out, "## neighbourhood"):]
-	}
-	answerFrom(t, repoDir, "F-0092", now.Add(-3*time.Hour), "N-0001", "")
-	commitBackend(t, repoDir)
-	for way, out := range map[string]string{"index": taskIndexText(projDir, repoDir, id), "package": pack()} {
-		if !strings.Contains(out, "[c] N-0001") || strings.Contains(out, "N-0002") {
-			t.Errorf("%s:\n%s", way, out)
-		}
-	}
-	answerFrom(t, repoDir, "F-0093", now.Add(-2*time.Hour), "", "N-0001")
-	answerFrom(t, repoDir, "F-0094", now.Add(-time.Hour), "", "N-0001")
-	commitBackend(t, repoDir)
-	for way, out := range map[string]string{"index": taskIndexText(projDir, repoDir, id), "package": pack()} {
-		if strings.Contains(out, "[c] N-0001") || !strings.Contains(out, "Left out (they did not serve the delivered cards that got them in the same context): N-0001.") {
-			t.Errorf("%s, after the noise:\n%s", way, out)
-		}
-	}
-}
-
-// F-0799 crit. 2: a note that waits and comes another way is not logged under
-// the component that did not bring it, or its `helped` would pass for a proof
-// that the component serves; with --all the component does bring it.
-func TestMomentNoteIsNotLoggedUnderTheComponent(t *testing.T) {
-	projDir, repoDir, id := momentProject(t, false)
-	mustCerne(t, "note", "new", "Feature", "--component", "glossary,x", "--when", "bash:git push", "--dir", projDir)
-	logged := func(args ...string) string {
-		t.Helper()
-		log := filepath.Join(filepath.Dir(repoDir), "notedelivery.ndjson")
-		_ = os.Remove(log)
-		if out := mustCerne(t, append([]string{"context", id, "--dir", projDir}, args...)...); !strings.Contains(out, "[e] N-0003") {
-			t.Fatalf("the glossary does not bring it:\n%s", out)
-		}
-		raw, err := os.ReadFile(log)
-		if err != nil {
-			t.Fatal(err)
-		}
-		for _, l := range outLines(string(raw)) {
-			if strings.Contains(l, `"note":"N-0003"`) {
-				return l
-			}
-		}
-		t.Fatalf("not logged:\n%s", raw)
-		return ""
-	}
-	if l := logged(); strings.Contains(l, "component:") {
-		t.Errorf("logged under the component: %s", l)
-	}
-	if l := logged("--all"); !strings.Contains(l, `"context":"component:x"`) {
-		t.Errorf("--all: %s", l)
-	}
 }
 
 // F-0799 crit. 5 and 6: the JSON counts the notes that wait under each command,

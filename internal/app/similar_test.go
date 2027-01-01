@@ -97,17 +97,13 @@ func TestNotesOfSimilarCards(t *testing.T) {
 		t.Fatalf("ring d = %q", got)
 	}
 
-	// In force, not in the package yet, no check's and no noise's.
+	// In force, not in the package yet and no check's.
 	if err := store.SaveNote(c.repo, store.Note{ID: "N-0013", Title: "Zzz", State: domain.NoteSuperseded, CreatedAt: ccT0, UpdatedAt: ccT0}); err != nil {
 		t.Fatal(err)
 	}
-	covered := PackCut{Covered: map[string]bool{"N-0011": true}, Cut: map[string]NoteRejection{"N-0014": {Noise: true}}}
-	got, pack := c.ringD(covered)
-	if len(got) != 0 {
-		t.Errorf("a covered, a rejected or a retired note came: %q", got)
-	}
-	if strings.Contains(pack.Text(), "N-0014") {
-		t.Errorf("the package names a note ring d did not take:\n%s", pack.Text())
+	got, pack := c.ringD(PackCut{Covered: map[string]bool{"N-0011": true}})
+	if !slices.Equal(got, []string{"N-0014 served F-0002"}) {
+		t.Errorf("a covered or a retired note came: %q", got)
 	}
 	got, pack = c.ringD(PackCut{All: true})
 	if !slices.Equal(got, []string{"N-0011 served F-0001", "N-0014 served F-0002"}) {

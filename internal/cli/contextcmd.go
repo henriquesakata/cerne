@@ -113,16 +113,19 @@ func runContextCard(cmd *cobra.Command, dir, id string, budget int, asJSON, all 
 		cut = app.PackNoteCut(filepath.Dir(ctx.repoDir), ctx.repoDir, id, contexts, time.Now())
 		_, _, writes := caller(cmd)
 		cut.Covered = app.CoveredNotes(filepath.Dir(ctx.repoDir), ctx.repoDir, ctx.projDir, nil, writes)
-		for _, it := range index {
-			if cut.Waits(it) { // brought another way, if at all: never by the component (F-0799)
-				delete(contexts, it.ID)
-			}
-		}
 	}
 	cut.Linked = &linked
 	p, err := app.TaskContextCut(ctx.repoDir, id, budget, cut)
 	if err != nil {
 		return err
+	}
+	for _, it := range p.Items {
+		if it.Ring == "d" { // the text brought it, whatever else the index knows of it
+			delete(contexts, it.ID)
+		}
+	}
+	if _, _, writes := caller(cmd); writes {
+		app.RecordHeldNotes(filepath.Dir(ctx.repoDir), time.Now(), p.ID, app.ClaudeSession(), p.Held)
 	}
 	given := slices.Clone(p.Items)
 	for _, it := range p.Linked {

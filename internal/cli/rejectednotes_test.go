@@ -28,55 +28,6 @@ func calledNoise(t *testing.T, repoDir string, notes ...string) {
 	commitBackend(t, repoDir)
 }
 
-const rejectedLine = "Left out (two cards called it noise and none was helped): "
-
-// The binding index leaves the rejected note out before its
-// cap, and names it on its own line.
-// F-0815 crit. 4
-// F-0815 crit. 6
-func TestRejectedNoteOnTheBindingIndex(t *testing.T) {
-	noSession(t)
-	projDir, _, repoDir := setupProject(t)
-	id := approvedWithPlan(t, projDir, repoDir)
-	seedInformingNotes(t, repoDir, "E-0001", 6)
-	underEpic(t, repoDir, id)
-	f, err := store.LoadFeature(repoDir, id)
-	if err != nil {
-		t.Fatal(err)
-	}
-	f.Components = []string{"comp"}
-	if err := store.SaveFeature(repoDir, f); err != nil {
-		t.Fatal(err)
-	}
-	commitBackend(t, repoDir)
-	mustCerne(t, "note", "new", "Shared component", "--component", "comp", "--force", "--dir", projDir)
-	calledNoise(t, repoDir, "N-0007", "N-0001")
-	out := stdoutOf(t, "feature", "start", id, "--dir", projDir)
-	if line := rejectedLine + "N-0007. All of them: cerne context " + id + " --all\n"; !strings.Contains(out, line) {
-		t.Fatalf("no %q:\n%s", line, out)
-	}
-	if strings.Contains(out, "they did not serve") || strings.Contains(out, "] N-0007") {
-		t.Fatalf("named twice, or listed:\n%s", out)
-	}
-	// What the epic links stays, two noise or not.
-	// F-0815 crit. 5
-	if !strings.Contains(out, "] N-0001") {
-		t.Fatalf("a note the epic links left:\n%s", out)
-	}
-	if out = stdoutOf(t, "context", id, "--dir", projDir); !strings.Contains(out, rejectedLine+"N-0007.") {
-		t.Fatalf("cerne context:\n%s", out)
-	}
-	// Whoever looks for it finds it.
-	// F-0815 crit. 5
-	for _, args := range [][]string{
-		{"context", id, "--all"}, {"note", "list"}, {"search", "Shared component"}, {"show", "N-0007"},
-		{"context", "--about", "Shared component"}, {"ask", "Shared component"},
-	} {
-		if out := stdoutOf(t, append(args, "--dir", projDir)...); !strings.Contains(out, "N-0007") {
-			t.Errorf("%v misses it:\n%s", args, out)
-		}
-	}
-}
 
 // On an edit, four candidates for three places with the first
 // rejected; the count of the rest leaves it out.

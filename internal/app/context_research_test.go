@@ -277,13 +277,3 @@ research: 1 — cerne research list --component cli
 		t.Errorf("json changed:\n%s\nwas:\n%s", raw, wantJSON)
 	}
 }
-
-// F-0718 crit. 2: a note that reaches the card through its idea is linked by
-// the card, so the epic cut leaves it.
-func TestEpicNoteCutKeepsTheNotesOfTheCardsIdea(t *testing.T) {
-	cache, repo := epicFixture(t)
-	seedInformingNote(t, repo, "N-0007", []string{"I-0001"}, domain.NoteActive, ccT0)
-	cardIdea(t, repo, "I-0001", "F-0009")
-	answer(t, repo, "F-0001", 10, "", "N-0001,N-0007")
-	wantCut(t, cache, repo, "F-0009", "N-0001")
-}

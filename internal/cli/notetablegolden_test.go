@@ -12,6 +12,31 @@ import (
 
 var sampleIDRe = regexp.MustCompile(`N-\d{4}`)
 
+// tableChange is what the table changes at one point of the sample: the notes
+// that no longer come and the ones that now do, each with the criterion.
+type tableChange struct {
+	gone, came map[string]int
+}
+
+var tableChanges = map[string]tableChange{
+	"package": {
+		gone: map[string]int{"N-0011": 3, "N-0014": 3, "N-0019": 3}, // not above 3.5
+		came: map[string]int{"N-0017": 2},                           // one sibling's noise
+	},
+	"package-left": {
+		gone: map[string]int{"N-0017": 2},
+		came: map[string]int{"N-0011": 8, "N-0014": 8, "N-0019": 8},
+	},
+	"list": {
+		gone: map[string]int{"N-0011": 3, "N-0014": 3, "N-0019": 3}, // not above 3.5
+		came: map[string]int{"N-0017": 2, "N-0018": 2},              // a sibling's noise, left unread
+	},
+	"list-left": {
+		gone: map[string]int{"N-0017": 2, "N-0018": 2},
+		came: map[string]int{"N-0011": 8, "N-0014": 8, "N-0019": 8},
+	},
+}
+
 var updateNoteTable = flag.Bool("update-note-table", false, "rewrite internal/cli/testdata/f0819")
 
 // F-0819 crit. 9: at each of the six points the sample backend gets the notes
@@ -43,8 +68,23 @@ func TestNoteTableKeepsTheRest(t *testing.T) {
 		t.Fatal(err)
 	}
 	for point := range want {
-		if !slices.Equal(got[point], want[point]) {
-			t.Errorf("%s:\n got  %v\n want %v", point, got[point], want[point])
+		c := tableChanges[point]
+		for id, crit := range c.gone {
+			if !slices.Contains(want[point], id) || slices.Contains(got[point], id) {
+				t.Errorf("%s: %s should be gone (criterion %d): %v", point, id, crit, got[point])
+			}
+		}
+		for id, crit := range c.came {
+			if slices.Contains(want[point], id) || !slices.Contains(got[point], id) {
+				t.Errorf("%s: %s should have come (criterion %d): %v", point, id, crit, got[point])
+			}
+		}
+		// Everything else: the same notes in the same order.
+		rest := func(ids []string, changed map[string]int) []string {
+			return slices.DeleteFunc(slices.Clone(ids), func(id string) bool { _, ok := changed[id]; return ok })
+		}
+		if g, w := rest(got[point], c.came), rest(want[point], c.gone); !slices.Equal(g, w) {
+			t.Errorf("%s:\n got  %v\n want %v", point, g, w)
 		}
 	}
 }

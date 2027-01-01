@@ -35,7 +35,7 @@ const (
 	wayText                     // the text of the card
 	ByEdit                      // the file being edited
 	ByCommand                   // the command being run
-	ByPrompt                    // the words of the prompt
+	ByRequest                   // the words of the prompt
 	wayBlock                    // the session's project block
 )
 

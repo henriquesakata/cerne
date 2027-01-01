@@ -717,3 +717,19 @@ func TestLinkedContextNoteOffSubject(t *testing.T) {
 		t.Errorf("linked by the epic: %v", got)
 	}
 }
+
+// packCutOf rejects noise by a `noise` answer and unread by unread deliveries,
+// and says helped helped in their component.
+func packCutOf(noise, unread []string, helped ...NoteContext) PackCut {
+	p := PackCut{Cut: map[string]NoteRejection{}, Helped: map[NoteContext]bool{}}
+	for _, id := range noise {
+		p.Cut[id] = NoteRejection{Context: true, Noise: true}
+	}
+	for _, id := range unread {
+		p.Cut[id] = NoteRejection{Context: true}
+	}
+	for _, h := range helped {
+		p.Helped[h] = true
+	}
+	return p
+}
