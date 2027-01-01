@@ -1,0 +1,357 @@
+package domain
+
+import (
+	"path"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+)
+
+// What a shell command writes (F-0823), read from its text alone: nothing is
+// run nor expanded. The same reader as the bash: triggers splits the commands.
+// ponytail: a script in another file, a path built in a variable, a program that
+// generates files and PowerShell are not read; add the program here when it matters.
+
+var (
+	// scriptWriteRe is a python or node call that writes a file.
+	scriptWriteRe = regexp.MustCompile(`write_text\(|\.write\(|writeFileSync|` +
+		`\bopen\([^\n;]*?,\s*(?:mode\s*=\s*)?["'][rbtx+]*[wa][bt+]*["']|\.open\(\s*(?:mode\s*=\s*)?["'][wa][bt+]*["']`)
+	// scriptTextRe is a quoted text of a script, on one line.
+	scriptTextRe = regexp.MustCompile("'([^'\\n]*)'|\"([^\"\\n]*)\"|`([^`\\n]*)`")
+	pythonRe     = regexp.MustCompile(`^python[0-9.]*$`)
+	sedSuffixRe  = regexp.MustCompile(`^(\.[A-Za-z0-9]+)?$`)
+)
+
+// scriptDepth bounds the sh -c inside sh -c.
+const scriptDepth = 3
+
+// WrittenPaths are the files command writes, as absolute paths, in order and
+// without repeats. cwd is the folder it runs in, home what ~ stands for and
+// stat says what is there. A path that cannot be read is left out, and so is a
+// folder.
+func WrittenPaths(command, cwd, home string, stat func(string) (isDir, exists bool)) []string {
+	w := writer{home: home, stat: stat}
+	w.command(command, cwd, true, 0)
+	return w.out
+}
+
+// MoveDir is dir after a cd to target, a word with its quotes removed. ok is
+// false when the target cannot be read (a variable, a substitution, cd -).
+func MoveDir(dir, target, home string) (string, bool) {
+	if target == "~" || strings.HasPrefix(target, "~/") {
+		if home == "" {
+			return "", false
+		}
+		target = home + target[1:]
+	}
+	if target == "" || target == "-" || strings.ContainsAny(target, "$`~") {
+		return "", false
+	}
+	if !filepath.IsAbs(target) {
+		target = filepath.Join(dir, target)
+	}
+	return filepath.Clean(target), true
+}
+
+type writer struct {
+	home string
+	stat func(string) (isDir, exists bool)
+	out  []string
+}
+
+// place is where the relative paths of a command count; ok is false when a cd
+// before it cannot be read.
+type place struct {
+	dir string
+	ok  bool
+}
+
+// move is p after a cd to target; only an absolute one restores a lost place.
+func (w *writer) move(p place, target string) place {
+	dir, ok := MoveDir(p.dir, target, w.home)
+	return place{dir, ok && (p.ok || filepath.IsAbs(dir) && (target[0] == '~' || filepath.IsAbs(target)))}
+}
+
+// abs is the file name stands for at p, "" when it cannot be told.
+func (w *writer) abs(p place, name string) string {
+	if name == "-" || strings.ContainsAny(name, "$`*?{}\n") {
+		return ""
+	}
+	if strings.HasPrefix(name, "~") {
+		if w.home == "" || !strings.HasPrefix(name, "~/") {
+			return ""
+		}
+		name = w.home + name[1:]
+	}
+	if name == "" || !filepath.IsAbs(name) && !p.ok {
+		return ""
+	}
+	if !filepath.IsAbs(name) {
+		name = filepath.Join(p.dir, name)
+	}
+	if name = filepath.Clean(name); strings.HasPrefix(name, "/dev/") {
+		return ""
+	}
+	return name
+}
+
+func (w *writer) add(p place, name string) {
+	f := w.abs(p, name)
+	if f == "" || slices.Contains(w.out, f) {
+		return
+	}
+	if isDir, _ := w.stat(f); !isDir {
+		w.out = append(w.out, f)
+	}
+}
+
+// command reads line, run from cwd.
+func (w *writer) command(line, cwd string, ok bool, depth int) {
+	type cd struct {
+		scope  []int
+		target string
+	}
+	var cds []cd
+	for _, c := range lexCommands(line) {
+		if c.remote {
+			continue
+		}
+		at := place{cwd, ok}
+		for _, d := range cds {
+			if len(d.scope) <= len(c.scope) && slices.Equal(d.scope, c.scope[:len(d.scope)]) {
+				at = w.move(at, d.target)
+			}
+		}
+		for _, o := range c.outs {
+			w.add(at, o)
+		}
+		for _, i := range commandStarts(c.words) {
+			if target, is := cdTarget(c.words[i:]); is {
+				cds = append(cds, cd{c.scope, target})
+				break
+			}
+			w.program(at, c.words[i:], c.body, depth)
+		}
+	}
+}
+
+// cdTarget is where words go when they are a cd: home for a bare one, and an
+// unreadable target for popd.
+func cdTarget(words []string) (target string, is bool) {
+	switch words[0] {
+	case "popd":
+		return "-", true
+	case "cd", "pushd":
+		if args := operands(words[1:]); len(args) > 0 {
+			return args[0], true
+		}
+		if words[0] == "cd" && !slices.Contains(words, "-") {
+			return "~", true
+		}
+		return "-", true
+	}
+	return "", false
+}
+
+// operands are the words of args that are no option.
+func operands(args []string) []string {
+	var out []string
+	for i, a := range args {
+		switch {
+		case a == "--":
+			return append(out, args[i+1:]...)
+		case len(a) > 1 && a[0] == '-':
+		default:
+			out = append(out, a)
+		}
+	}
+	return out
+}
+
+// program adds what the program words starts with writes.
+func (w *writer) program(at place, words []string, body string, depth int) {
+	prog, args := path.Base(words[0]), words[1:]
+	switch {
+	case prog == "tee":
+		for _, f := range operands(args) {
+			w.add(at, f)
+		}
+	case prog == "sed" || prog == "perl":
+		for _, f := range editedInPlace(prog, args) {
+			w.add(at, f)
+		}
+	case prog == "gofmt":
+		w.gofmt(at, args)
+	case prog == "cp" || prog == "mv":
+		w.copied(at, args)
+	case prog == "git":
+		w.gitMove(at, args)
+	case prog == "node" || pythonRe.MatchString(prog):
+		w.script(at, scriptOf(prog, args, body))
+	case slices.Contains(shells, prog) && depth < scriptDepth:
+		if script, is := shellScript(words); is {
+			w.command(script, at.dir, at.ok, depth+1)
+		}
+	}
+}
+
+// editedInPlace are the files sed -i or perl -i rewrite: none without -i, and
+// never the program.
+func editedInPlace(prog string, args []string) []string {
+	var files []string
+	inPlace, program := false, false
+	// An option of these takes the rest of its word, or the next one.
+	valued := map[string]string{"sed": "ef", "perl": "eEMIm"}[prog]
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		switch {
+		case a == "--in-place" || strings.HasPrefix(a, "--in-place="):
+			inPlace = true
+		case a == "--expression" || a == "--file":
+			program = true
+			i++
+		case strings.HasPrefix(a, "--"):
+		case len(a) > 1 && a[0] == '-':
+			for j := 1; j < len(a); j++ {
+				if a[j] == 'i' { // the rest of the word is the suffix
+					inPlace = true
+					if prog == "sed" && j == len(a)-1 && i+1 < len(args) && sedSuffixRe.MatchString(args[i+1]) {
+						i++ // BSD sed takes the suffix apart
+					}
+					break
+				}
+				if strings.IndexByte(valued, a[j]) >= 0 {
+					program = program || strings.IndexByte("efE", a[j]) >= 0
+					if j == len(a)-1 {
+						i++
+					}
+					break
+				}
+			}
+		default:
+			files = append(files, a)
+		}
+	}
+	if !inPlace {
+		return nil
+	}
+	if !program && len(files) > 0 {
+		return files[1:] // the first one is the program
+	}
+	return files
+}
+
+func (w *writer) gofmt(at place, args []string) {
+	var files []string
+	write := false
+	for i := 0; i < len(args); i++ {
+		switch a := args[i]; {
+		case a == "-w":
+			write = true
+		case a == "-r":
+			i++
+		case !strings.HasPrefix(a, "-"):
+			files = append(files, a)
+		}
+	}
+	if !write {
+		return
+	}
+	for _, f := range files {
+		w.add(at, f)
+	}
+}
+
+// copied adds where cp or mv put their sources: the destination, or the file
+// inside it when it is a folder.
+func (w *writer) copied(at place, args []string) {
+	into := ""
+	for i, a := range args {
+		if dir, ok := strings.CutPrefix(a, "--target-directory="); ok {
+			into = dir
+		} else if a == "-t" && i+1 < len(args) {
+			into, args = args[i+1], slices.Concat(args[:i], args[i+2:])
+			break
+		}
+	}
+	files := operands(args)
+	if into == "" {
+		if len(files) < 2 {
+			return
+		}
+		dest := files[len(files)-1]
+		files = files[:len(files)-1]
+		isDir, _ := w.stat(w.abs(at, dest))
+		if !isDir && !strings.HasSuffix(dest, "/") {
+			w.add(at, dest)
+			return
+		}
+		into = dest
+	}
+	for _, f := range files {
+		w.add(at, path.Join(into, path.Base(f)))
+	}
+}
+
+// gitMove is git mv, past the global options of git.
+func (w *writer) gitMove(at place, args []string) {
+	for i := 0; i < len(args); i++ {
+		switch a := args[i]; {
+		case a == "-C" && i+1 < len(args):
+			i++
+			at = w.move(at, args[i])
+		case a == "-c":
+			i++
+		case !strings.HasPrefix(a, "-"):
+			if a == "mv" {
+				w.copied(at, args[i+1:])
+			}
+			return
+		}
+	}
+}
+
+// scriptOf is the script that goes in the command itself: the value of -c or
+// -e, or the heredoc of a program that reads its input. "" when it runs a file.
+func scriptOf(prog string, args []string, body string) string {
+	node := prog == "node"
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		inline := !node && len(a) > 1 && a[0] == '-' && a[1] != '-' && strings.HasSuffix(a, "c") ||
+			node && (a == "-e" || a == "--eval" || a == "-p" || a == "--print")
+		switch {
+		case inline && i+1 < len(args):
+			return args[i+1]
+		case a == "-":
+			return body
+		case a == "-m" && !node:
+			return ""
+		case a == "-W" || a == "-X":
+			i++
+		case !strings.HasPrefix(a, "-"):
+			return ""
+		}
+	}
+	return body
+}
+
+// script adds every quoted path of a script that writes a file.
+func (w *writer) script(at place, text string) {
+	if !scriptWriteRe.MatchString(text) {
+		return
+	}
+	for _, m := range scriptTextRe.FindAllStringSubmatch(text, -1) {
+		name := m[1] + m[2] + m[3]
+		if strings.ContainsAny(name, " \t\\:;,=()<>|\"'") {
+			continue
+		}
+		// A bare word is a path only when it is there: 'w' and 'utf-8' are not.
+		if !strings.ContainsAny(name, "/.") {
+			if _, exists := w.stat(w.abs(at, name)); !exists {
+				continue
+			}
+		}
+		w.add(at, name)
+	}
+}

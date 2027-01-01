@@ -538,20 +538,8 @@ func moveDir(dir, target string) (string, bool) {
 	if n := len(target); n >= 2 && (target[0] == '"' || target[0] == '\'') && target[n-1] == target[0] {
 		target = target[1 : n-1]
 	}
-	if target == "~" || strings.HasPrefix(target, "~/") {
-		home, err := os.UserHomeDir()
-		if err != nil {
-			return "", false
-		}
-		target = home + target[1:]
-	}
-	if target == "" || target == "-" || strings.ContainsAny(target, "$`~") {
-		return "", false
-	}
-	if !filepath.IsAbs(target) {
-		target = filepath.Join(dir, target)
-	}
-	return filepath.Clean(target), true
+	home, _ := os.UserHomeDir()
+	return domain.MoveDir(dir, target, home)
 }
 
 // runsCerne reports whether a Bash command line actually RUNS the cerne verb

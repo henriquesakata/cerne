@@ -178,7 +178,7 @@ internal/cost/timing.go - addTimes 62
 internal/cost/tools.go - addTools 87
 internal/cost/turnweb.go - scanClaudeTurn 113
 internal/doclang/protocol.go - build 61
-internal/domain/command.go lexer run 133
+internal/domain/command.go lexer run 88
 internal/forge/cli.go github PRState 67
 internal/gauntlet/judgepack.go - BuildPack 122
 internal/gitback/commitpath.go - CommitPath 109
