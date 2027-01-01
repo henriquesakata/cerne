@@ -2,6 +2,7 @@ package app
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -182,4 +183,111 @@ func cardGot(repoDir string) (map[string]map[string]time.Time, error) {
 		}
 	}
 	return out, nil
+}
+
+// RejectedBy are the cards that make row 6 of the table hold note n at its file
+// or command: none when it does not, and none for a rule.
+func RejectedBy(repoDir string, n store.Note) []string {
+	if n.State != domain.NoteActive || holdsAlways(n) || isRule(n) || isTerm(n) {
+		return nil
+	}
+	all, err := noteRatings(repoDir, false)
+	if r := all[n.ID]; err == nil && r.rejected() {
+		return r.Noise
+	}
+	return nil
+}
+
+// deliveredLookup looks up whether a card is delivered, each loaded once: only
+// the ones an answer about a candidate names are. A card that is not there is
+// not; one that cannot be read is told in unread.
+func deliveredLookup(repoDir string, unread *error) func(string) bool {
+	known := map[string]bool{}
+	return func(c string) bool {
+		d, seen := known[c]
+		if !seen {
+			f, err := store.LoadFeature(repoDir, c)
+			if err != nil && !errors.Is(err, store.ErrNotFound) {
+				*unread = err
+			}
+			d = err == nil && (f.State == domain.StateImplemented || f.State == domain.StateDone)
+			known[c] = d
+		}
+		return d
+	}
+}
+
+// noteChanges is when each note last changed what it says or when it shows up:
+// its text or title, gist, conditions or components. An erratum, a link, a
+// review or a candidate mark is no such change.
+func noteChanges(repoDir string) (map[string]time.Time, error) {
+	events, err := store.ReadEventsOfPrefix(repoDir, "note.")
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]time.Time{}
+	comps := map[string]string{}
+	for _, ev := range events {
+		switch ev.Type {
+		case "note.edited", "note.content_edited", "note.gist", "note.when": // the second is an edit in the UI
+		case "note.retagged":
+			if !movedComponents(ev, comps) {
+				continue
+			}
+		default:
+			continue
+		}
+		if n := domain.CanonicalID(ev.EntityID); ev.At.After(out[n]) {
+			out[n] = ev.At
+		}
+	}
+	return out, nil
+}
+
+// movedComponents reports whether a note.retagged changed the components, and
+// keeps in comps the last ones told. An older cerne does not say the ones
+// before: the event before it does, and with none it is taken as a change.
+func movedComponents(ev domain.Event, comps map[string]string) bool {
+	before, told := ev.Payload["components_before"]
+	if !told {
+		before, told = comps[ev.EntityID]
+	}
+	comps[ev.EntityID] = ev.Payload["components"]
+	return !told || before != ev.Payload["components"]
+}
+
+// dropLinked takes out of held what card id or its epic links; "" or a card
+// that does not exist links nothing.
+func dropLinked(repoDir, id string, held map[string][]string) error {
+	if id == "" {
+		return nil
+	}
+	f, err := store.LoadFeature(repoDir, domain.CanonicalID(id))
+	if errors.Is(err, store.ErrNotFound) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	var notes []store.Note
+	for n := range held {
+		note, err := store.LoadNote(repoDir, n)
+		if err != nil {
+			return err
+		}
+		notes = append(notes, note)
+	}
+	confirmed, err := store.ConfirmedLinks(repoDir)
+	if err != nil {
+		return err
+	}
+	for _, owner := range []string{f.ID, f.Parent} {
+		if owner == "" {
+			continue
+		}
+		for _, n := range linkedTo(repoDir, owner, realDocs(repoDir, owner), false, notes, nil, nil, confirmed) {
+			delete(held, domain.CanonicalID(n))
+		}
+	}
+	return nil
 }

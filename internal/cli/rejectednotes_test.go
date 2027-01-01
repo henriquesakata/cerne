@@ -109,7 +109,8 @@ func TestRejectedNoteOnThePromptReminder(t *testing.T) {
 }
 
 // Note show says the note is rejected, by which cards, and how
-// it comes back; the note stays active.
+// it comes back; the note stays active, and a rule is never rejected.
+// F-0819 crit. 4
 // F-0815 crit. 7
 func TestNoteShowSaysRejected(t *testing.T) {
 	projDir, repoDir := toolNotesProject(t, []string{"First", "edit:src/**"})
@@ -118,12 +119,24 @@ func TestNoteShowSaysRejected(t *testing.T) {
 	}
 	calledNoise(t, repoDir, "N-0001")
 	out := stdoutOf(t, "note", "show", "N-0001", "--dir", projDir)
-	for _, want := range []string{"[active]", "rejected: not offered on its own", "F-0801, F-0802", "a card answers that it helped", "text, title, gist, conditions or components change"} {
+	for _, want := range []string{"[active]", "rejected: not pushed at its file or command", "F-0801, F-0802", "answering that it helped", "text, title, gist, conditions or components", "score above 3.5"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("no %q:\n%s", want, out)
 		}
 	}
 	if out := stdoutOf(t, "note", "show", "N-0001", "--json", "--dir", projDir); !strings.Contains(out, `"rejected_by": [`) || !strings.Contains(out, `"F-0802"`) {
 		t.Errorf("json:\n%s", out)
+	}
+	n, err := store.LoadNote(repoDir, "N-0001")
+	if err != nil {
+		t.Fatal(err)
+	}
+	n.Components = []string{domain.ConventionComponent}
+	if err := store.SaveNote(repoDir, n); err != nil {
+		t.Fatal(err)
+	}
+	commitBackend(t, repoDir)
+	if out := stdoutOf(t, "note", "show", "N-0001", "--json", "--dir", projDir); strings.Contains(out, "rejected_by") {
+		t.Errorf("a rule:\n%s", out)
 	}
 }
