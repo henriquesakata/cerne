@@ -7,7 +7,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/henriquesakata/cerne/internal/app"
 	"github.com/henriquesakata/cerne/internal/domain"
+	"github.com/henriquesakata/cerne/internal/gauntlet"
 	"github.com/henriquesakata/cerne/internal/gitback"
 	"github.com/henriquesakata/cerne/internal/store"
 )
@@ -131,5 +133,41 @@ func TestALockTakenMakesAKeptCommandReadTheLogAgain(t *testing.T) {
 	}
 	if typ := read(); typ != "note.edits" {
 		t.Fatalf("after a lock: %s", typ)
+	}
+}
+
+// F-0822 crit. 7: an event of another clone that reaches this one in the middle
+// of a feature complete counts in its decision.
+func TestCompleteCountsAnEventThatArrivesMeanwhile(t *testing.T) {
+	for name, arrives := range map[string]bool{"no event": false, "the critic's pass": true} {
+		t.Run(name, func(t *testing.T) {
+			projDir, _, repoDir, args := completeFixture(t, false)
+			// this bar owes one recorded pass of the critic, and nobody here recorded it
+			writeDoc(t, repoDir, "F-0001", "spec.md", realDoc("F-0001", "## Verificação\n\nBarra: só o crítico (sem referência)\nMétodo: m\nSaída: s\n"))
+			writeDoc(t, repoDir, "F-0001", "result.md", realDoc("F-0001", "## Gauntlet\n\nBarra: só o crítico (sem referência)\nAchados do crítico: passada 1, nenhum major.\n"))
+			commitBackend(t, repoDir)
+			if out, err := execCerne(t, "pull", "--dir", projDir); err != nil {
+				t.Fatalf("pull: %v\n%s", err, out)
+			}
+			reads := 0
+			count := lockCount
+			t.Cleanup(func() { lockCount = count })
+			lockCount = func() uint64 { // asked before each read of the log
+				if reads++; reads == 2 && arrives {
+					if err := app.AppendCriticPass(repoDir, "F-0001", gauntlet.CriticPass{N: 1}); err != nil {
+						t.Error(err)
+					}
+				}
+				return count()
+			}
+			root := Root()
+			var out bytes.Buffer
+			root.SetOut(&out)
+			root.SetErr(&out)
+			err := Execute(root, args)
+			if (err == nil) != arrives || reads < 2 {
+				t.Errorf("after %d reads: %v\n%s", reads, err, out.String())
+			}
+		})
 	}
 }
