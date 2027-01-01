@@ -73,6 +73,7 @@ type subshell struct{ parent *subshell }
 
 type lexer struct {
 	cmds   []*shellCmd
+	last   *shellCmd // the last of cmds that has words: one only redirecting reads nothing
 	scope  *subshell
 	remote bool
 }
@@ -139,6 +140,9 @@ func (x *lexing) endCommand() {
 	if len(x.cur.words) > 0 || len(x.cur.outs) > 0 {
 		x.cur.scope, x.cur.remote = x.l.scope, x.l.remote
 		x.l.cmds = append(x.l.cmds, x.cur)
+		if len(x.cur.words) > 0 {
+			x.l.last = x.cur
+		}
 		x.cur = &shellCmd{}
 	}
 }
@@ -203,8 +207,8 @@ func (x *lexing) heredocBodies(s string, i int) int {
 		body := i
 		i = skipHeredoc(s, i, h.delim)
 		h.owner.body = s[body:i]
-		if n := len(x.l.cmds); n > 0 && readsScript(x.l.cmds[n-1].words) {
-			x.l.runScript(s[body:i], overSSH(x.l.cmds[n-1].words))
+		if c := x.l.last; c != nil && readsScript(c.words) {
+			x.l.runScript(s[body:i], overSSH(c.words))
 		}
 	}
 	x.heredocs = nil

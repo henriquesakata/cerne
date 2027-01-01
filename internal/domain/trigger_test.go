@@ -238,3 +238,16 @@ func TestCommandTriggerWordsRunning(t *testing.T) {
 		}
 	}
 }
+
+// A command that only redirects does not take the place of the ssh that reads
+// the heredoc: the bash: trigger of the remote script still matches.
+//
+// F-0823 crit. 10
+func TestCommandTriggerInAHeredocBeforeARedirect(t *testing.T) {
+	for _, opening := range []string{"; > done.flag", " && >ok", " | > out", " > log", "; (> x)"} {
+		command := "ssh host bash <<'EOF'" + opening + "\ngit push\nEOF"
+		if CommandTriggerWords("bash:git push", command) == 0 {
+			t.Errorf("no match: %q", command)
+		}
+	}
+}
