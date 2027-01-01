@@ -77,7 +77,7 @@ func TestExpandWithGlossary(t *testing.T) {
 func TestSearchWithGlossary(t *testing.T) {
 	repo := glossaryRepo(t)
 	db := filepath.Join(t.TempDir(), "index.db")
-	if err := RebuildIndex(repo, db, time.Time{}); err != nil {
+	if err := rebuildIndex(repo, db, time.Time{}); err != nil {
 		t.Fatal(err)
 	}
 	ans, err := SearchWithGlossary(repo, db, "timezone", 10, false)
@@ -119,7 +119,7 @@ func TestSearchWithGlossary(t *testing.T) {
 func TestSearchWithGlossaryCurrent(t *testing.T) {
 	repo := glossaryRepo(t)
 	db := filepath.Join(t.TempDir(), "index.db")
-	if err := RebuildIndex(repo, db, time.Time{}); err != nil {
+	if err := rebuildIndex(repo, db, time.Time{}); err != nil {
 		t.Fatal(err)
 	}
 	ids := func(ans SearchAnswer) []string {
@@ -153,7 +153,7 @@ func TestSearchWithGlossaryCurrent(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := RebuildIndex(repo, db, time.Time{}); err != nil {
+	if err := rebuildIndex(repo, db, time.Time{}); err != nil {
 		t.Fatal(err)
 	}
 	if ans, err = SearchWithGlossary(repo, db, "timezone", 10, false); err != nil || len(ans.Current) != 5 {
@@ -170,7 +170,7 @@ func TestSearchWithGlossaryCurrent(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := RebuildIndex(repo, db, time.Time{}); err != nil {
+	if err := rebuildIndex(repo, db, time.Time{}); err != nil {
 		t.Fatal(err)
 	}
 	if ans, err = SearchWithGlossary(repo, db, "timezone boletim", 10, false); err != nil || len(ans.Current) != 5 || ans.Current[0].EntityID != "N-0206" {
@@ -187,7 +187,7 @@ func TestSearchWithGlossaryReferencesLast(t *testing.T) {
 		t.Fatal(err)
 	}
 	db := filepath.Join(t.TempDir(), "index.db")
-	if err := RebuildIndex(repo, db, time.Time{}); err != nil {
+	if err := rebuildIndex(repo, db, time.Time{}); err != nil {
 		t.Fatal(err)
 	}
 	ans, err := SearchWithGlossary(repo, db, "timezone", 10, false)

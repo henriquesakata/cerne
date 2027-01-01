@@ -59,6 +59,35 @@ func WithLockWait(lockPath string, wait time.Duration, fn func() error) error {
 	return fn()
 }
 
+// WithLockRenewed is WithLock for local work that may outlast lockStaleAfter,
+// an index build (B-0197): the lockfile's mtime is renewed while fn runs, which
+// is what released binaries read too. A holder that dies stops renewing and is
+// stolen as before; one that hangs alive keeps the lock. Never for work that
+// talks to the network: there the theft is what frees a hung holder.
+func WithLockRenewed(lockPath string, fn func() error) error {
+	return WithLock(lockPath, func() error {
+		stop := make(chan struct{})
+		defer close(stop)
+		go KeepFresh(lockPath, lockStaleAfter/6, stop)
+		return fn()
+	})
+}
+
+// KeepFresh renews the mtime of the lockfile at path each interval until stop
+// closes, so that a live holder is not taken for a dead one.
+func KeepFresh(path string, every time.Duration, stop <-chan struct{}) {
+	t := time.NewTicker(every)
+	defer t.Stop()
+	for {
+		select {
+		case <-stop:
+			return
+		case now := <-t.C:
+			_ = os.Chtimes(path, now, now)
+		}
+	}
+}
+
 // held is the lockfiles this process image holds, guarded by heldMu together
 // with their create and remove. A lockfile naming this PID that is not in held
 // was left by the image before an exec: the cerne ui restart (F-0478) execs

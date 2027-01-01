@@ -19,10 +19,28 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
 
 ### Changed
 
-- **A write costs less on a large project.** cerne goes straight to the search index entries of
-  the document that changed, instead of reading the whole index to find them, in `cerne push`,
-  in every command that writes and in `cerne pull`. The first command that uses the index after
-  the update rebuilds it once.
+- **Closing a card, checking an edit and sending a document cost less on a large project.** The
+  time cerne itself takes, without the wait for `git`, measured on a large project:
+  `cerne feature complete` went from 8.8 s to 2.8 s, `cerne gauntlet critic` from 5.2 s to 1.6 s,
+  `cerne lint --staged` from 4.8 s to 1.8 s, `cerne push` from 2.5 s to 0.5 s, and a `cerne pull`
+  with nothing new from 1.2 s to 0.8 s.
+  ([#719](https://github.com/henriquesakata/cerne/pull/719),
+  [#721](https://github.com/henriquesakata/cerne/pull/721),
+  [#722](https://github.com/henriquesakata/cerne/pull/722),
+  [#723](https://github.com/henriquesakata/cerne/pull/723),
+  [#724](https://github.com/henriquesakata/cerne/pull/724))
+  - The first command that uses the search index after the update rebuilds it once.
+  - `cerne pull` writes only the documents that changed in `.docs/`, and one that cannot read the
+    backend leaves the folder as it was.
+
+### Fixed
+
+- Questions sent at once to `cerne ui` or `cerne serve` before the search index
+  exists build it once and all answer. Each one rebuilt it, and on a slow machine
+  they answered `database is locked` or `could not acquire backend lock`. The same
+  holds for `cerne ask` and `cerne search` run side by side, and a long build is no
+  longer taken over by another command.
+  ([#718](https://github.com/henriquesakata/cerne/pull/718))
 
 ## [0.26.0] - 2027-01-01
 
