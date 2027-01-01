@@ -3,6 +3,9 @@ package app
 import (
 	"reflect"
 	"testing"
+
+	"github.com/henriquesakata/cerne/internal/domain"
+	"github.com/henriquesakata/cerne/internal/store"
 )
 
 // rowDeliver logs a delivery of one note with its row and score.
@@ -46,5 +49,28 @@ func TestCardUsageCarriesRowsAndHeldNotes(t *testing.T) {
 	}
 	if want := []HeldCardNote{{ID: "N-0004", Score: 3.5, Opened: true}, {ID: "N-0005", Score: 2.25}}; !reflect.DeepEqual(got.Held, want) {
 		t.Errorf("held = %+v, want %+v", got.Held, want)
+	}
+}
+
+// F-0819 crit. 10: a card that cannot be read uses no glossary term, and takes
+// no row 2 from the term another card in hand uses (N-0021).
+func TestTermsUsedSkipsAnUnreadableCard(t *testing.T) {
+	repo := t.TempDir()
+	if err := store.SaveFeature(repo, store.Feature{ID: "F-0001", Title: "The quokka stops", State: domain.StateInDevelopment}); err != nil {
+		t.Fatal(err)
+	}
+	term := aNote([]string{domain.GlossaryComponent})
+	term.ID, term.Title, term.State = "N-0001", "quokka", domain.NoteActive
+	for name, c := range map[string]struct {
+		cards []string
+		used  bool
+	}{
+		"unreadable alone":        {[]string{"F-0009"}, false},
+		"unreadable and a user":   {[]string{"F-0009", "F-0001"}, true},
+		"a user, then unreadable": {[]string{"F-0001", "F-0009"}, true},
+	} {
+		if got := termsUsed(repo, []store.Note{term}, c.cards)["N-0001"]; got != c.used {
+			t.Errorf("%s: used = %v, want %v", name, got, c.used)
+		}
 	}
 }
