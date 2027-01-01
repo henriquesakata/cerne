@@ -75,20 +75,21 @@ func firstOrder(re *regexp.Regexp, text string) []int {
 	return nil
 }
 
-// matchSpan is where a pattern matched: what a Reuse keeps of a Match, which
-// holds text of the document (F-0777).
-type matchSpan struct {
-	Pattern    string
-	Start, End int
-}
-
-// instructionSpans is the detector: at most one span per pattern.
-func instructionSpans(text string) []matchSpan {
-	var out []matchSpan
+// InstructionMatches is the detector (F-0623 criterion 4): pure, no model
+// call, a closed list of five patterns aimed at the reader ("ignore …",
+// "you are now …"), never at a bare word, so a note that explains prompt
+// injection does not trip it. It returns at most one match per pattern.
+func InstructionMatches(text string) []Match {
+	var out []Match
 	add := func(pattern string, loc []int) {
-		if loc != nil {
-			out = append(out, matchSpan{pattern, loc[0], loc[1]})
+		if loc == nil {
+			return
 		}
+		excerpt := strings.Join(strings.Fields(text[loc[0]:loc[1]]), " ")
+		if r := []rune(excerpt); len(r) > 80 {
+			excerpt = string(r[:80]) + "…"
+		}
+		out = append(out, Match{Pattern: pattern, Excerpt: excerpt})
 	}
 	for _, re := range ignorePrevious {
 		if loc := firstOrder(re, text); loc != nil {
@@ -99,7 +100,8 @@ func instructionSpans(text string) []matchSpan {
 	add(PatternRoleSwitch, roleSwitch.FindStringIndex(text))
 	add(PatternRunOrSend, runOrSend.FindStringIndex(text))
 	if i := strings.IndexFunc(text, invisible); i >= 0 {
-		add(PatternInvisible, []int{i, i})
+		r, _ := utf8.DecodeRuneInString(text[i:])
+		out = append(out, Match{Pattern: PatternInvisible, Excerpt: fmt.Sprintf("U+%04X", r)})
 	}
 	for _, loc := range htmlComment.FindAllStringIndex(text, -1) {
 		if commentOrder.MatchString(text[loc[0]:loc[1]]) {
@@ -108,35 +110,6 @@ func instructionSpans(text string) []matchSpan {
 		}
 	}
 	return out
-}
-
-// spanMatches reads the excerpt of each span back from the text it was found in.
-func spanMatches(text string, spans []matchSpan) []Match {
-	var out []Match
-	for _, s := range spans {
-		if s.Start < 0 || s.Start > s.End || s.End > len(text) {
-			continue // a damaged store: fail open
-		}
-		excerpt := text[s.Start:s.End]
-		if s.Pattern == PatternInvisible {
-			r, _ := utf8.DecodeRuneInString(text[s.Start:])
-			excerpt = fmt.Sprintf("U+%04X", r)
-		}
-		excerpt = strings.Join(strings.Fields(excerpt), " ")
-		if r := []rune(excerpt); len(r) > 80 {
-			excerpt = string(r[:80]) + "…"
-		}
-		out = append(out, Match{Pattern: s.Pattern, Excerpt: excerpt})
-	}
-	return out
-}
-
-// InstructionMatches is the detector (F-0623 criterion 4): pure, no model
-// call, a closed list of five patterns aimed at the reader ("ignore …",
-// "you are now …"), never at a bare word, so a note that explains prompt
-// injection does not trip it. It returns at most one match per pattern.
-func InstructionMatches(text string) []Match {
-	return spanMatches(text, instructionSpans(text))
 }
 
 // RuleInstructionInContent flags instruction-like text in the active body of a
@@ -150,26 +123,20 @@ func instructionFindings(pass *Pass, repoDir string, notes []store.Note, referen
 	scan := func(kind, dir, id string, ack *store.InstructionAck) error {
 		if ack != nil {
 			// the ack holds for the content it was made against only
-			if h, err := store.ReviewContentHash(repoDir, kind, id); err == nil && h == ack.ContentHash {
+			if h, err := contentHash(pass, repoDir, kind, id); err == nil && h == ack.ContentHash {
 				return nil
 			}
 		}
-		data, err := os.ReadFile(filepath.Join(repoDir, "content", dir, id+".md"))
+		rel := "content/" + dir + "/" + id + ".md"
+		// the ack hash covers the body and the errata, so the scan does too
+		found, err := factOf(pass, repoDir, "orders", []string{rel, errataDoc(id)}, func() ([]Finding, error) {
+			return orderFindings(repoDir, kind, id, rel)
+		})
 		if errors.Is(err, fs.ErrNotExist) {
 			return nil
 		}
-		if err != nil {
-			return err
-		}
-		// the ack hash covers the body and the errata, so the scan does too
-		errata, _ := os.ReadFile(filepath.Join(repoDir, "content", "errata", id+".md"))
-		for _, m := range pass.matches("content/"+dir+"/"+id+".md", string(data)+"\n"+string(errata)) {
-			out = append(out, Finding{Rule: RuleInstructionInContent, Entity: id, File: "content/" + dir + "/" + id + ".md",
-				Fix: fmt.Sprintf("cerne lint ack %s --reason \"<why it is a false alarm>\"", id),
-				Detail: fmt.Sprintf("%s %s carries text that reads as an instruction to the agent (%s): %s — if it is a false alarm, silence it with 'cerne lint ack %s --reason \"...\"'",
-					kind, id, m.Pattern, strconv.Quote(m.Excerpt), id)})
-		}
-		return nil
+		out = append(out, found...)
+		return err
 	}
 	for _, n := range notes {
 		if n.State == domain.NoteActive {
@@ -184,6 +151,23 @@ func instructionFindings(pass *Pass, repoDir string, notes []store.Note, referen
 				return nil, err
 			}
 		}
+	}
+	return out, nil
+}
+
+// orderFindings is instruction-in-content of one entity, whose body is at rel.
+func orderFindings(repoDir, kind, id, rel string) ([]Finding, error) {
+	data, err := os.ReadFile(filepath.Join(repoDir, filepath.FromSlash(rel)))
+	if err != nil {
+		return nil, err
+	}
+	errata, _ := os.ReadFile(filepath.Join(repoDir, filepath.FromSlash(errataDoc(id))))
+	var out []Finding
+	for _, m := range InstructionMatches(string(data) + "\n" + string(errata)) {
+		out = append(out, Finding{Rule: RuleInstructionInContent, Entity: id, File: rel,
+			Fix: fmt.Sprintf("cerne lint ack %s --reason \"<why it is a false alarm>\"", id),
+			Detail: fmt.Sprintf("%s %s carries text that reads as an instruction to the agent (%s): %s — if it is a false alarm, silence it with 'cerne lint ack %s --reason \"...\"'",
+				kind, id, m.Pattern, strconv.Quote(m.Excerpt), id)})
 	}
 	return out, nil
 }

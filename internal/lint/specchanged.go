@@ -75,13 +75,29 @@ func SpecDigest(spec []byte) string {
 	return hex.EncodeToString(sum[:])
 }
 
+// specChanged is SpecChangedAfterApproval by the digest of each text.
+func specChanged(pass *Pass, repoDir string, f store.Feature) bool {
+	if f.State != domain.StateApproved {
+		return false
+	}
+	approved, err := specDigest(pass, repoDir, approvedSpec(f.ID))
+	if err != nil {
+		return false
+	}
+	current, err := specDigest(pass, repoDir, cardDoc(f.ID, "spec"))
+	if err != nil {
+		current = SpecDigest(nil)
+	}
+	return current != approved
+}
+
 // specChangedFindings flags the debt for features that are approved *right now*.
 // Past approved the spec is no longer the live contract: in_development onward
 // is covered by errata (F-0072) and drift (F-0113/F-0115).
-func specChangedFindings(repoDir string, features []store.Feature) []Finding {
+func specChangedFindings(pass *Pass, repoDir string, features []store.Feature) []Finding {
 	var out []Finding
 	for _, f := range features {
-		if changed, _, _ := SpecChangedAfterApproval(repoDir, f); !changed {
+		if !specChanged(pass, repoDir, f) {
 			continue
 		}
 		out = append(out, Finding{

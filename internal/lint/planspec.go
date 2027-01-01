@@ -2,8 +2,6 @@ package lint
 
 import (
 	"fmt"
-	"os"
-	"path/filepath"
 	"time"
 
 	"github.com/henriquesakata/cerne/internal/domain"
@@ -23,11 +21,11 @@ func PlanBehindSpec(repoDir string, f store.Feature) (behind bool, planAt, specA
 	if err != nil {
 		return false, time.Time{}, time.Time{}
 	}
-	return planBehindSpec(repoDir, f, events)
+	return planBehindSpec(nil, repoDir, f, events)
 }
 
 // planBehindSpec is PlanBehindSpec over an event log already read.
-func planBehindSpec(repoDir string, f store.Feature, events []domain.Event) (behind bool, planAt, specAt time.Time) {
+func planBehindSpec(pass *Pass, repoDir string, f store.Feature, events []domain.Event) (behind bool, planAt, specAt time.Time) {
 	var digest string
 	for _, e := range events {
 		if e.EntityID != f.ID || e.Type != "feature.doc_edited" {
@@ -47,11 +45,11 @@ func planBehindSpec(repoDir string, f store.Feature, events []domain.Event) (beh
 	if digest == "" {
 		return false, planAt, specAt
 	}
-	spec, err := os.ReadFile(filepath.Join(repoDir, "content", "features", f.ID, "spec.md"))
+	spec, err := specDigest(pass, repoDir, cardDoc(f.ID, "spec"))
 	if err != nil {
 		return false, planAt, specAt
 	}
-	return SpecDigest(spec) != digest, planAt, specAt
+	return spec != digest, planAt, specAt
 }
 
 // WriteTime is how a plan-behind-spec message dates a write: UTC to the
@@ -66,13 +64,13 @@ func WriteTime(t time.Time) string {
 
 // planOlderThanSpecFindings flags a plan behind its spec while the plan is the
 // live contract: approved and in development. Past that the plan is history.
-func planOlderThanSpecFindings(repoDir string, features []store.Feature, events []domain.Event) []Finding {
+func planOlderThanSpecFindings(pass *Pass, repoDir string, features []store.Feature, events []domain.Event) []Finding {
 	var out []Finding
 	for _, f := range features {
 		if f.State != domain.StateApproved && f.State != domain.StateInDevelopment {
 			continue
 		}
-		behind, planAt, specAt := planBehindSpec(repoDir, f, events)
+		behind, planAt, specAt := planBehindSpec(pass, repoDir, f, events)
 		if !behind {
 			continue
 		}

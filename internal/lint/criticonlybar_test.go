@@ -70,8 +70,8 @@ func TestCriticOnlyBarIsProvedByARecordedPass(t *testing.T) {
 			f := store.Feature{ID: "F-0001", Title: "t", State: domain.StateImplemented}
 			dir, features := criticOnlyBackend(t, tc.result, []specced{{f, criticOnlySpec}}, tc.events...)
 			done := []domain.Event{{EntityID: f.ID, Type: "feature.completed", At: resultGauntletSince.Add(time.Hour)}}
-			lintFound := resultGauntletFindings(dir, features, append(done, tc.events...))
-			gate := cardGauntletFinding(dir, f, features, tc.events, false)
+			lintFound := resultGauntletFindings(nil, dir, features, append(done, tc.events...))
+			gate := cardGauntletFinding(nil, dir, f, features, tc.events, false)
 			checked := CheckResult(dir, f)
 			for name, got := range map[string][]Finding{"lint": lintFound, "complete": gate, "CheckResult": checked} {
 				if !tc.refused {
@@ -110,10 +110,10 @@ func TestCriticOnlyBarAndTasks(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			dir, features := criticOnlyBackend(t, "## Resultado\n\nfeito\n", []specced{{parent, tc.parentSpec}, {task, tc.taskSpec}}, tc.events...)
-			if got := cardGauntletFinding(dir, parent, features, tc.events, false); (len(got) == 1) != tc.parentRefused {
+			if got := cardGauntletFinding(nil, dir, parent, features, tc.events, false); (len(got) == 1) != tc.parentRefused {
 				t.Errorf("parent = %+v, refused want %v", got, tc.parentRefused)
 			}
-			if got := cardGauntletFinding(dir, task, features, tc.events, false); (len(got) == 1) != tc.taskRefused {
+			if got := cardGauntletFinding(nil, dir, task, features, tc.events, false); (len(got) == 1) != tc.taskRefused {
 				t.Errorf("task = %+v, refused want %v", got, tc.taskRefused)
 			}
 		})
