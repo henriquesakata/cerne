@@ -61,7 +61,8 @@ rm "$r/.gitleaks.toml"
 check "the committed .gitleaks.toml counts, even when deleted on disk" 0 ""
 git -C "$r" checkout -q -- .gitleaks.toml
 
-# F-0818 crit. 2: a value that only a merge commit adds.
+# F-0818 crit. 2: a value that only a merge commit adds, and what would blank
+# the diff gitleaks reads.
 git -C "$r" switch -q main
 echo theirs > "$r/a.txt"; commit "$r" theirs
 git -C "$r" update-ref refs/remotes/origin/main HEAD
@@ -80,6 +81,29 @@ git -C "$r" update-ref refs/remotes/origin/main HEAD
 git -C "$r" switch -qc merged feature
 git -C "$r" merge -q --no-ff --no-edit main
 check "a clean merge of a main that holds a value passes" 0 ""
+
+git -C "$r" switch -qc blanked feature
+echo "$leak" > "$r/leak.go"; commit "$r" leak
+git -C "$r" config color.ui always
+check "color.ui always does not blank the scan" 1 "leak.go"
+git -C "$r" config --unset color.ui
+mkdir -p "$r/.git/info"
+echo '*.go -diff' > "$r/.git/info/attributes"
+check "an attribute -diff does not blank the scan" 1 "leak.go"
+rm "$r/.git/info/attributes"
+git -C "$r" switch -qc nul feature
+printf '%s\n\000\n' "$leak" > "$r/nul.go"; commit "$r" nul
+check "a NUL byte does not blank the scan" 1 "nul.go"
+git -C "$r" switch -qc textconv feature
+echo "$leak" > "$r/leak.go"; commit "$r" leak
+git -C "$r" config diff.blank.textconv true
+echo '*.go diff=blank' > "$r/.git/info/attributes"
+check "a textconv driver does not blank the scan" 1 "leak.go"
+git -C "$r" config --unset diff.blank.textconv
+rm "$r/.git/info/attributes"
+git -C "$r" switch -qc image feature
+cp "$here/../$(git -C "$here/.." ls-files '*.png' | head -1)" "$r/image.png"; commit "$r" image
+check "a PNG of the repository passes" 0 "no leaks found"
 
 # a git older than 2.36 cannot redo a merge: the check says so and fails.
 mkdir "$tmp/oldgit"

@@ -38,11 +38,13 @@ done
 git log -1 --diff-merges=remerge --format= HEAD >/dev/null 2>&1 ||
 	fail "git 2.36 or newer is needed to read what a merge commit adds: update git and run this again"
 
+# The flags keep the diff whole whatever the repository sets: no colour, no
+# textconv, and a file marked binary (or holding a NUL) read as text.
 # The git directory and not the checkout, and an explicit ignore path: gitleaks
 # reads a .gitleaksignore from both the source and the current directory.
 rc=0
 gitleaks git "$(git rev-parse --absolute-git-dir)" --config "$tmp/config.toml" --gitleaks-ignore-path "$tmp" \
-	--log-opts="--diff-merges=remerge refs/remotes/origin/main..HEAD" --redact --verbose --no-banner --no-color --exit-code 3 >"$tmp/out" 2>&1 || rc=$?
+	--log-opts="--diff-merges=remerge --no-color --no-textconv --text refs/remotes/origin/main..HEAD" --redact --verbose --no-banner --no-color --exit-code 3 >"$tmp/out" 2>&1 || rc=$?
 cat "$tmp/out"
 [ $rc != 3 ] ||
 	fail "a commit of this branch holds something shaped like a secret: rewrite that commit (a new one on top does not fix it); a fake value for a test is written split in two literals"
