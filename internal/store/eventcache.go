@@ -12,18 +12,20 @@ import (
 	"github.com/henriquesakata/cerne/internal/domain"
 )
 
-// keptEvents is the event log a command that runs and ends has decoded
+// keptEvents is the event log a command that runs and ends has read
 // (F-0822). Off unless KeepEvents asked. The events share their Payload maps
 // with every reader: read them only.
 var keptEvents struct {
 	sync.Mutex
 	locks func() uint64
-	logs  map[string]keptRead
+	logs  map[string]keptLog // by backend dir
 }
 
-// keptRead is one decode and the state of the log it was made from.
-type keptRead struct {
+// keptLog is one read of the event files and the state they were in: the files
+// until the whole log is decoded, then its events alone.
+type keptLog struct {
 	stamp  string
+	files  []eventFile
 	events []domain.Event
 }
 
@@ -36,7 +38,7 @@ func KeepEvents(locks func() uint64) (release func()) {
 	set := func(f func() uint64) {
 		keptEvents.Lock()
 		defer keptEvents.Unlock()
-		keptEvents.locks, keptEvents.logs = f, map[string]keptRead{}
+		keptEvents.locks, keptEvents.logs = f, map[string]keptLog{}
 	}
 	set(locks)
 	return func() { set(nil) }
@@ -65,38 +67,45 @@ func eventStamp(backendDir string, locks uint64) (string, error) {
 	return b.String(), nil
 }
 
-// readKept is readEvents for a command that keeps the events.
+// readKept is readEvents for a command that keeps the events. The files are
+// opened once per state of the log, whatever the reads ask for.
 func readKept(backendDir, text string, locks uint64) ([]domain.Event, error) {
-	stamp, stampErr := eventStamp(backendDir, locks) // taken before the files are read
-	key, whole := backendDir+"\x00"+text, backendDir+"\x00"
-	if stampErr == nil {
-		// The whole log answers a read of some types too: the caller filters it.
-		if events, ok := keptAt(stamp, key, whole); ok {
-			return events, nil
+	// The stamp is taken before the files are read: what is written while they
+	// are read moves it, and the next read opens them again.
+	stamp, err := eventStamp(backendDir, locks)
+	if err != nil {
+		files, err := readEventFiles(backendDir)
+		if err != nil {
+			return nil, err
+		}
+		return decodeEvents(files, text)
+	}
+	log := keptAt(backendDir, stamp)
+	if log.events != nil { // it answers a read of some types too: the caller filters it
+		return slices.Clone(log.events), nil
+	}
+	if log.files == nil {
+		if log.files, err = readEventFiles(backendDir); err != nil {
+			return nil, err
 		}
 	}
-	files, err := readEventFiles(backendDir)
-	if err != nil {
-		return nil, err
+	events, err := decodeEvents(log.files, text)
+	if err == nil && text == "" {
+		log.events, log.files = slices.Clone(events), nil
 	}
-	events, err := decodeEvents(files, text)
-	if err == nil && stampErr == nil {
-		keptEvents.Lock()
-		defer keptEvents.Unlock()
-		keptEvents.logs[key] = keptRead{stamp, slices.Clone(events)}
-	}
+	keptEvents.Lock()
+	defer keptEvents.Unlock()
+	keptEvents.logs[backendDir] = log
 	return events, err
 }
 
-// keptAt is the events kept under one of keys at stamp, in a slice of the
-// caller's own.
-func keptAt(stamp string, keys ...string) ([]domain.Event, bool) {
+// keptAt is what is kept of backendDir's log at stamp; only the stamp when the
+// log moved or was never read.
+func keptAt(backendDir, stamp string) keptLog {
 	keptEvents.Lock()
 	defer keptEvents.Unlock()
-	for _, k := range keys {
-		if r, ok := keptEvents.logs[k]; ok && r.stamp == stamp {
-			return slices.Clone(r.events), true
-		}
+	if log := keptEvents.logs[backendDir]; log.stamp == stamp {
+		return log
 	}
-	return nil, false
+	return keptLog{stamp: stamp}
 }
