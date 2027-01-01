@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"maps"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -426,27 +425,10 @@ func denyAgentMerge(cmd *cobra.Command, in hookInput, format string) bool {
 	return true
 }
 
-// promptHeld are the ones of ids the reminder does not push: the rejected ones
-// (F-0815), where the card of the session and its epic keep what they link, and
-// the ones about a subject that neither the session's cards nor here, the path,
-// command or prompt at hand, deals with (F-0816).
-func promptHeld(cacheDir, repoDir, sess, here string, ids []string) map[string]bool {
-	held := map[string]bool{}
-	for id := range app.RejectedNotes(repoDir, ids, func() string {
-		_, card := promptContext(cacheDir, repoDir, sess)
-		return card
-	}, true) {
-		held[id] = true
-	}
-	maps.Copy(held, app.OffSubject(repoDir, ids, func() []string { return sessionCards(cacheDir, repoDir, sess) }, here))
-	return held
-}
-
-// heldNotes are the ones of ids a hook does not push, by the table (F-0819):
-// the ones rejected at their file or command, where the cards of the session and
-// their epics keep what they link, and the ones about a subject that neither
-// those cards nor here, the path or command at hand, deals with. It logs the
-// ones row 6 held, each under the context context gives it.
+// heldNotes are the ones of ids a hook or the prompt reminder does not push, by
+// the table (F-0819), the cards of the session being the ones in hand and here
+// the path, command or prompt. It logs the ones rows 6 and 8 held, each under
+// the context context gives it.
 func heldNotes(cacheDir, repoDir, sess, here string, way app.NoteWay, ids []string, context func(id string) string) map[string]bool {
 	cards := sessionCards(cacheDir, repoDir, sess)
 	held := app.HeldNotes(repoDir, ids, way, cards, here, true)

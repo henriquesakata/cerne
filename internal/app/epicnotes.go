@@ -390,8 +390,3 @@ func NamedIDs(ids []string) string {
 	}
 	return out
 }
-
-// NoteCut is what the groups cut of the notes contexts holds.
-func NoteCut(cacheDir, repoDir, id string, contexts map[string]string, now time.Time) (map[string]NoteRejection, string) {
-	return groupCut(cacheDir, repoDir, id, contexts, now).Cut, ""
-}

@@ -21,6 +21,7 @@ type tableChange struct {
 var tableChanges = map[string]tableChange{
 	"edit":    {came: map[string]int{"N-0031": 4}}, // two noise answers hold no rule
 	"command": {came: map[string]int{"N-0041": 4}},
+	"prompt0": {came: map[string]int{"N-0052": 4, "N-0053": 2}}, // a rule; one sibling's noise
 	"package": {
 		gone: map[string]int{"N-0011": 3, "N-0014": 3, "N-0019": 3}, // not above 3.5
 		came: map[string]int{"N-0017": 2},                           // one sibling's noise

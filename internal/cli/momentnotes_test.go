@@ -2,6 +2,7 @@ package cli
 
 import (
 	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -85,4 +86,39 @@ func TestContextJSONCountsTheMomentNotes(t *testing.T) {
 	if p = read("--all"); len(p.Items) != 2 || p.Items[0].Ring != "c" {
 		t.Errorf("--all: %+v", p)
 	}
+}
+
+// sharedComponent saves n active notes on component x, puts card id on it and
+// has the delivered card F-0091, outside any epic, answer noise for them there
+// (F-0717).
+func sharedComponent(t *testing.T, repoDir, id string, n int, noise ...string) {
+	t.Helper()
+	now := time.Now().UTC()
+	for i := 1; i <= n; i++ {
+		nid := fmt.Sprintf("N-%04d", i)
+		if err := store.SaveNote(repoDir, store.Note{ID: nid, Title: fmt.Sprintf("Rule %d", i), State: domain.NoteActive,
+			Components: []string{"x"}, CreatedAt: now, UpdatedAt: now}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	f, err := store.LoadFeature(repoDir, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.Components = []string{"x"}
+	for _, x := range []store.Feature{f, {ID: "F-0091", Title: "Elsewhere", State: domain.StateDone, CreatedAt: now, UpdatedAt: now}} {
+		if err := store.SaveFeature(repoDir, x); err != nil {
+			t.Fatal(err)
+		}
+	}
+	contexts := map[string][]string{}
+	for _, nid := range noise {
+		contexts[nid] = []string{"component:x"}
+	}
+	raw, _ := json.Marshal(contexts)
+	ev := domain.NewEvent("F-0091", "feature.note_feedback", map[string]string{"noise": strings.Join(noise, ","), "contexts": string(raw)}, "agent")
+	if err := store.AppendEvent(repoDir, ev); err != nil {
+		t.Fatal(err)
+	}
+	commitBackend(t, repoDir)
 }

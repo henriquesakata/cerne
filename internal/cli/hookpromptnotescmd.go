@@ -154,9 +154,8 @@ func promptNotesBlock(dir, sess, prompt string) (string, []string) {
 	repoDir, repoErr := guardedRepoDir(cacheDir, cfg, projDir)
 	pctx := "prompt"
 	if repoErr == nil {
-		var card string
-		pctx, card = promptContext(cacheDir, repoDir, sess)
-		fresh = servingHits(cacheDir, repoDir, sess, prompt, card, fresh)
+		pctx, _ = promptContext(cacheDir, repoDir, sess)
+		fresh = servingHits(cacheDir, repoDir, sess, prompt, pctx, fresh)
 		fresh = uncovered(cacheDir, repoDir, projDir, fresh, func(n index.TitleHit) string { return domain.CanonicalID(n.ID) })
 		if len(fresh) == 0 {
 			return "", nil
@@ -257,14 +256,11 @@ func aboutHint(cacheDir, sess, prompt string, cfg project.Config, projDir string
 	return aboutHintLine
 }
 
-// servingHits drops, silently, the notes the card's groups reject (F-0717) and
-// the ones the hooks hold back (heldNotes).
-func servingHits(cacheDir, repoDir, sess, prompt, card string, hits []index.TitleHit) []index.TitleHit {
-	cut, _ := app.NoteCut(cacheDir, repoDir, card, nil, time.Now())
-	held := promptHeld(cacheDir, repoDir, sess, prompt, itemsOf(hits, func(h index.TitleHit) string { return h.ID }))
-	return slices.DeleteFunc(hits, func(h index.TitleHit) bool {
-		id := domain.CanonicalID(h.ID)
-		_, out := cut[id]
-		return out || held[id]
-	})
+// servingHits drops, silently, the hits the table holds back (heldNotes); a
+// runbook is no note and stays.
+func servingHits(cacheDir, repoDir, sess, prompt, pctx string, hits []index.TitleHit) []index.TitleHit {
+	held := heldNotes(cacheDir, repoDir, sess, prompt, app.ByRequest,
+		itemsOf(hits, func(h index.TitleHit) string { return h.ID }),
+		func(string) string { return pctx })
+	return slices.DeleteFunc(hits, func(h index.TitleHit) bool { return held[domain.CanonicalID(h.ID)] })
 }
