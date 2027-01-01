@@ -572,11 +572,12 @@ func writeNoteJSON(w io.Writer, repoDir string, n store.Note, feedback []app.Con
 		ByChannel map[string]int        `json:"by_channel,omitempty"`
 		Recent    []app.RecentDelivery  `json:"recent_deliveries,omitempty"`
 		Feedback  []app.ContextFeedback `json:"feedback,omitempty"`
-		Critic    int                   `json:"critic_deliveries,omitempty"` // F-0780
-		Rejected  []string              `json:"rejected_by,omitempty"`       // F-0815
-		Score     *app.NoteScore        `json:"score,omitempty"`             // F-0819
+		Critic    int                   `json:"critic_deliveries,omitempty"`  // F-0780
+		Rejected  []string              `json:"rejected_by,omitempty"`        // F-0815
+		Score     *app.NoteScore        `json:"score,omitempty"`              // F-0819
+		Noise     *app.NoiseTiming      `json:"noise_since_change,omitempty"` // F-0825
 		Body      string                `json:"body"`
-	}{n, deliveryJSON(d, measured), d.ByChannel, app.RecentNoteDeliveries(cache, n.ID, n.When), feedback, app.CriticDeliveries(cache)[n.ID], standing.RejectedBy, standing.Score, body})
+	}{n, deliveryJSON(d, measured), d.ByChannel, app.RecentNoteDeliveries(cache, n.ID, n.When), feedback, app.CriticDeliveries(cache)[n.ID], standing.RejectedBy, standing.Score, standing.Noise, body})
 }
 
 // writeStanding says the note's average with the adjustments no card changes,
@@ -595,6 +596,9 @@ func writeStanding(w io.Writer, s app.NoteStanding) {
 			n.Average, n.Ratings, cmp.Or(strings.Join(adjusts, ", "), "no adjustment"))
 	} else {
 		fmt.Fprintln(w, "score: not measured (the answers cannot be read)")
+	}
+	if t := s.Noise; t != nil {
+		fmt.Fprintf(w, "noise since its last change: %d at its moment, %d before it (before its moment it counts only in the score)\n", t.AtMoment, t.Before)
 	}
 	if len(s.RejectedBy) > 0 {
 		fmt.Fprintf(w, "rejected: not pushed at its file or command — %s called it noise and no delivered card was helped. "+

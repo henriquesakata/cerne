@@ -49,7 +49,7 @@ func noteRatings(repoDir string, save bool) (map[string]noteRating, error) {
 			return c.Notes, nil
 		}
 	}
-	notes, err := countRatings(repoDir)
+	notes, err := countRatings(repoDir, rejectedAt)
 	if err != nil {
 		return nil, err
 	}
@@ -74,9 +74,10 @@ type ratingEvents struct {
 	noise, uncited map[string][]heard
 }
 
-// countRatings reads the answers and what each card got. The changes of the
-// notes are read only when they can change a row.
-func countRatings(repoDir string) (map[string]noteRating, error) {
+// countRatings reads the answers and what each card got, leaving out a note
+// fewer than leastNoise cards called noise. The changes of the notes are read
+// only when they can change a row.
+func countRatings(repoDir string, leastNoise int) (map[string]noteRating, error) {
 	// One pass over the log: a hook pays this after each write (F-0819).
 	events, err := store.ReadEventsOfKinds(repoDir, eventNoteFeedback, domain.EventCardUsage, "note.")
 	if err != nil {
@@ -93,7 +94,7 @@ func countRatings(repoDir string) (map[string]noteRating, error) {
 			}
 		}
 	}
-	few(said.noise, rejectedAt)
+	few(said.noise, leastNoise)
 	few(said.uncited, uncitedAt)
 	var changed map[string]time.Time
 	if len(said.noise)+len(said.uncited) > 0 {

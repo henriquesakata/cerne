@@ -32,6 +32,7 @@ type dueNote struct {
 	note          store.Note
 	reviewed      time.Time
 	noise, helped []string // the cards since reviewed
+	early         []string // the cards whose noise came before its moment (F-0825)
 	miss          noteMiss
 }
 
@@ -120,7 +121,11 @@ func dueNotes(notes []store.Note, queue []store.DreamProposal, events []domain.E
 		}
 		for _, id := range slices.Compact(slices.Sorted(slices.Values(a.noise))) {
 			d := byID[id]
-			if d == nil || !since(id, a.at) || slices.Contains(a.helped, id) || beforeMoment(d.note, a.contexts[id]) {
+			if d == nil || !since(id, a.at) || slices.Contains(a.helped, id) {
+				continue
+			}
+			if beforeMoment(d.note, a.contexts[id]) {
+				d.early = append(d.early, card)
 				continue
 			}
 			d.noise = append(d.noise, card)
@@ -130,6 +135,7 @@ func dueNotes(notes []store.Note, queue []store.DreamProposal, events []domain.E
 	for _, d := range byID {
 		if d.waits() {
 			slices.Sort(d.noise)
+			slices.Sort(d.early)
 			slices.Sort(d.helped)
 			due = append(due, *d)
 		}
@@ -226,10 +232,14 @@ func duePlaces(repoDir string, due []dueNote) map[string][]string {
 			line = "Since its last review, on " + d.reviewed.Format(time.DateOnly) + ": "
 		}
 		var said []string
+		atMoment := "noise on"
+		if holdsAtMoment(d.note) {
+			atMoment = "noise at its moment on"
+		}
 		for _, x := range []struct {
 			what  string
 			cards []string
-		}{{"noise on", d.noise}, {"helped on", d.helped}, {"missed on", d.miss.Missed}, {"learned again by", d.miss.Relearned}} {
+		}{{atMoment, d.noise}, {"noise before its moment on", d.early}, {"helped on", d.helped}, {"missed on", d.miss.Missed}, {"learned again by", d.miss.Relearned}} {
 			if len(x.cards) > 0 {
 				said = append(said, x.what+" "+strings.Join(x.cards, ", "))
 			}
@@ -329,7 +339,7 @@ const dreamDueCriterion = `Read each note below whole and open the code it talks
 
 // dreamDueReading is how to read what the request says of each note.
 const dreamDueReading = `- The line "Since its last review" is what put the note here, and it is about the place the note has now. An answer the "Cards:" line has and that one does not is about an earlier place, or was seen in that review.
-- Noise in a context means the note showed up where it did not serve: take that context out, or narrow it to the files or the command that call for the note. Keep every context where it helped.
+- A note with no edit: or bash: condition has no moment: noise in a context means it showed up where it did not serve, so take that context out. Keep every context where it helped.
 - A card that missed the note, or learned again what it says, shows a moment the note does not cover: add it.
 - A line "Until <date> it showed up on" is a place the note already left. Do not propose to go back to it, unless the answers since then show that leaving it was the mistake, and then say so in "reason".
 - When the place is right and the answers are about something else, change nothing and say why in left_out.

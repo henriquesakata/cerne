@@ -2,7 +2,9 @@ package app
 
 import (
 	"slices"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/henriquesakata/cerne/internal/domain"
 	"github.com/henriquesakata/cerne/internal/store"
@@ -109,5 +111,28 @@ func TestEditContextReadsAsTheFile(t *testing.T) {
 	known := func(string) bool { return true }
 	if got := recordContext("edit:a/x.go", nil, nil, known); got != "path:a/x.go" {
 		t.Errorf("record = %q", got)
+	}
+}
+
+// The short pass says apart the cards where the noise was at the note's moment
+// and before it, and both passes say what each one asks.
+//
+// F-0825 crit. 6
+func TestDreamRequestsSayWhenTheNoiseCame(t *testing.T) {
+	repo, proj, cache := dueFixture(t)
+	_, request, _ := dueBuild(t, repo, proj, cache)
+	if !strings.Contains(request, ": noise at its moment on F-0001, F-0002; noise before its moment on F-0004; helped on F-0003\n") {
+		t.Errorf("the line does not separate them:\n%s", request)
+	}
+	_, whole, err := BuildDreamNotes(repo, proj, cache, "", notesFile, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, text := range []string{request, whole[0]} {
+		for _, want := range []string{"Noise at its moment", "narrow it", "Noise before its moment", "neither the condition nor the components"} {
+			if !strings.Contains(text, want) {
+				t.Errorf("the request lacks %q", want)
+			}
+		}
 	}
 }

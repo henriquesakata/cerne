@@ -144,7 +144,7 @@ func dueFixture(t *testing.T) (repo, proj, cache string) {
 	day := int(later.Sub(dueT0).Hours()/24) + 2
 	dueSeed(t, repo, proj,
 		dueAnswer(day, "F-0001", "noise", "N-0001", "edit:internal/cli/a.go"), dueAnswer(day, "F-0002", "noise", "N-0001", "edit:internal/cli/a.go"),
-		dueAnswer(day, "F-0003", "helped", "N-0001", "edit:internal/cli/b.go"), dueAnswer(day, "F-0004", "noise", "N-0001", "edit:internal/cli/a.go"),
+		dueAnswer(day, "F-0003", "helped", "N-0001", "edit:internal/cli/b.go"), dueAnswer(day, "F-0004", "noise", "N-0001", "link"),
 		dueAnswer(day, "F-0005", "helped", "N-0002", "search"), dueAnswer(day, "F-0006", "helped", "N-0002", "search"))
 	return repo, proj, cache
 }
@@ -168,7 +168,7 @@ func TestBuildDreamNotesDue(t *testing.T) {
 		t.Fatalf("pass = %+v, %d waiting", pass, waiting)
 	}
 	for _, want := range []string{"alpha body", "bravo body", "Cards: helped on 1 (F-0003), noise on 3", "Missed on: F-0005, F-0006",
-		"it showed up on triggers: none; components: cli", ": noise on F-0001, F-0002, F-0004; helped on F-0003\n",
+		"it showed up on triggers: none; components: cli", ": noise at its moment on F-0001, F-0002; noise before its moment on F-0004; helped on F-0003\n",
 		"edit:<path>", "subject: only", "Components the project uses: app, cli, ui", "Only the release matters.", "due-1.json", "left_out"} {
 		if !strings.Contains(request, want) {
 			t.Errorf("the request lacks %q", want)

@@ -114,3 +114,51 @@ func TestNotesDueCountsNoiseAtItsMomentEverywhere(t *testing.T) {
 		t.Errorf("--due:\n%s", out)
 	}
 }
+
+// note show says how much noise came at the note's moment and how much before
+// it since its last change, and cites only the cards that count when row 6
+// holds it.
+//
+// F-0825 crit. 7
+func TestNoteShowSaysWhenTheNoiseCame(t *testing.T) {
+	projDir, _, repoDir := fileProject(t, []string{"Keep a short", "edit:src/a.go"}, []string{"Anytime"})
+	answer := func(card, context string) {
+		t.Helper()
+		if err := app.MutateAndSnapshot(repoDir, projDir, func() (string, error) {
+			if err := store.SaveFeature(repoDir, store.Feature{ID: card, Title: card, State: domain.StateImplemented, CreatedAt: time.Now(), UpdatedAt: time.Now()}); err != nil {
+				return "", err
+			}
+			ev := domain.NewEvent(card, "feature.note_feedback", map[string]string{"noise": "N-0001,N-0002",
+				"contexts": `{"N-0001":["` + context + `"],"N-0002":["` + context + `"]}`}, "human")
+			ev.At = time.Now().UTC().Add(time.Second)
+			return "cerne: answer", store.AppendEvent(repoDir, ev)
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	show := func(args ...string) string {
+		t.Helper()
+		out, err := execCerne(t, append([]string{"note", "show", "--dir", projDir}, args...)...)
+		if err != nil {
+			t.Fatalf("note show: %v\n%s", err, out)
+		}
+		return out
+	}
+	answer("F-0101", "link")
+	answer("F-0102", "edit:src/a.go")
+	answer("F-0103", "path:src/a.go")
+	out := show("N-0001")
+	if !strings.Contains(out, "noise since its last change: 1 at its moment, 2 before it") || strings.Contains(out, "rejected:") {
+		t.Errorf("one at its moment:\n%s", out)
+	}
+	if js := show("N-0001", "--json"); !strings.Contains(js, `"at_moment": 1`) || !strings.Contains(js, `"before_moment": 2`) {
+		t.Errorf("json:\n%s", js)
+	}
+	answer("F-0104", "edit:src/a.go")
+	if out := show("N-0001"); !strings.Contains(out, "F-0102, F-0104 called it noise") {
+		t.Errorf("held:\n%s", out)
+	}
+	if out := show("N-0002"); strings.Contains(out, "at its moment,") || !strings.Contains(out, "F-0101, F-0102, F-0103, F-0104 called it noise") {
+		t.Errorf("no moment:\n%s", out)
+	}
+}
