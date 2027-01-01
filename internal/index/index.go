@@ -57,9 +57,7 @@ const (
 // an index another version of cerne built is never read as this one's
 // (F-0763: the index of a linked copy carries it in its file name).
 func Schema() string {
-	sum := sha256.Sum256([]byte(createTableSQL + createMetaSQL + createWhenSQL + createCaveatWhenSQL +
-		createPassagesSQL + createWorksSQL + experiencesMarkSQL +
-		createCardsSQL + createSimilarCardsSQL + createSimilarWordsSQL + createEntityRowsSQL))
+	sum := sha256.Sum256([]byte(strings.Join(layoutSQL, "") + experiencesMarkSQL))
 	return hex.EncodeToString(sum[:4])
 }
 
