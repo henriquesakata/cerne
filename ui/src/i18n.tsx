@@ -3560,8 +3560,8 @@ mergeDone: (id: string) => `Nota ${id} criada.`,
       'Mark unreviewed notes': 'Marcar notas não conferidas',
       'On adds (not reviewed) to a note an agent wrote that no person has kept yet, in the lines the hooks show the agent. Off drops only that mark in the hooks; note list, context --json and the Notes tab keep showing the state.':
         'Ligado, acrescenta (not reviewed) à nota que um agente gravou e que nenhuma pessoa conferiu ainda, nas linhas que os ganchos mostram ao agente. Desligado, tira só essa marca dos ganchos; note list, context --json e a aba Notas continuam mostrando o estado.',
-      "On shows the agent up to 3 active notes or runbooks whose titles match the words of the user's prompt, once per session, through the prompt hook. Off stops showing them.":
-        'Ligado, o gancho do prompt mostra ao agente até 3 notas ou runbooks ativos cujos títulos casam com as palavras do prompt do usuário, uma vez por sessão. Desligado, deixa de mostrá-los.',
+      "On shows the agent up to 3 active notes or runbooks whose titles match the words of the user's prompt, once per session and again after a compaction, through the prompt hook. Off stops showing them.":
+        'Ligado, o gancho do prompt mostra ao agente até 3 notas ou runbooks ativos cujos títulos casam com as palavras do prompt do usuário, uma vez por sessão e de novo depois de uma compactação. Desligado, deixa de mostrá-los.',
       'Research reminder': 'Lembrete de pesquisa',
       "On reminds the agent, at the end of a Claude Code turn with 3 or more web searches or fetches and no research recorded, to record it with cerne research new, once per session. In a knowledge project the agent offers the record to the person instead. Off drops only that reminder; the rest of the stop check stays.":
         'Ligado, lembra o agente, no fim de um turno do Claude Code com 3 ou mais buscas ou leituras na web e nenhuma pesquisa registrada, de registrá-la com cerne research new, uma vez por sessão. Num projeto de conhecimento, o agente oferece o registro à pessoa. Desligado, tira só esse lembrete; o resto da checagem do fim do turno continua.',
