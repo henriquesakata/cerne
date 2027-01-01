@@ -28,6 +28,10 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
 
 ### Fixed
 
+- `cerne ui` no longer draws the clock of a pending handoff on a card while the
+  session that recorded the handoff is still working on it: the origin work is
+  active and that session wrote in its journal after the handoff, less than 2
+  hours ago. The terminal still names the handoff (B-0205).
 - **A Claude Code subagent that compacts stays a subagent.** It got the main agent's rules and
   board, took the one-time notices (a card that changed state, a new version) and, while a judge
   pack was open, read the work list. It now gets the same text as at its start. Projects get the
