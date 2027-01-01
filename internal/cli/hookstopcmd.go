@@ -507,13 +507,13 @@ func stopBornIncomplete(cacheDir, repoDir, projDir string, in hookInput) (string
 	return strings.Join(parts, "\n\n"), writeMarker(marker, key)
 }
 
-// toldBut is what the reminder's marker says without the bugs whose check is
+// toldBut is what the reminder's marker says without the checks that are
 // running (F-0821): one that starts does not repeat the debt of the others.
 func toldBut(marker string, running []string) string {
 	data, _ := os.ReadFile(marker) // none yet: nothing told
 	told := slices.DeleteFunc(strings.Fields(string(data)), func(k string) bool {
-		id, _, _ := strings.Cut(k, "=")
-		return slices.Contains(running, id)
+		id, _, check := strings.Cut(k, "=") // without "=" it is the card's completion
+		return check && slices.Contains(running, id)
 	})
 	return strings.Join(told, " ")
 }

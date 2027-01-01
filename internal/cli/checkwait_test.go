@@ -321,3 +321,16 @@ func TestStopKeepsQuietAboutTheOthersWhenOneStarts(t *testing.T) {
 		t.Fatalf("one started: want silence about the other, got:\n%s", out)
 	}
 }
+
+// An incomplete bug whose check runs still owes its completion, told once.
+func TestStopTellsTheIncompleteBugOnceWhileItsCheckRuns(t *testing.T) {
+	const sess = "sess-seed"
+	projDir, _, repoDir := checkProject(t)
+	id := untaggedAgentBug(t, projDir, "Save crashes")
+	markOpened(t, filepath.Dir(repoDir), sess, "", id)
+	wantAll(t, "first", stopCheck(t, projDir, sess), id, "not complete")
+	announcedAgo(t, projDir, repoDir, id, "feature.bug_check_started", 0)
+	if out := stopCheck(t, projDir, sess); strings.TrimSpace(out) != "" {
+		t.Fatalf("already told: want silence, got:\n%s", out)
+	}
+}
