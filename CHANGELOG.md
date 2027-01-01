@@ -43,6 +43,10 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
   the table row that decided, with a score only for rows 8 and 9 (none for a
   glossary term, which the score does not decide), and the ones held by score;
   records from an older cerne enter no band.
+- **An approved card that only waits its turn no longer shows the clock.** When a handoff cites two
+  or more open cards, its approved ones show the dot, and the text opens with the queue they are in.
+  The clock stays on a card on hold, on one in development and on a handoff of a single open card.
+  ([#729](https://github.com/henriquesakata/cerne/pull/729))
 - For contributors: `scripts/preflight.sh` now fails before the push on a
   `ui/dist` or a secret in the commits of the branch, on an MCP tool missing
   from the bundle manifest, on a stale list of agents and on a quoted `cerne`
@@ -81,12 +85,19 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
 - The link the install scripts print at the end opens the README's first run
   section again, and the first-week guide shows both things the approve check asks
   of a card made by hand, the tag and the level, with the steps for each.
+- The last line of `cerne push` and `cerne sync` is in English in every project:
+  `cerne: result=OK` or `cerne: result=FAILED <cause>`.
+- A document shown in `cerne ui` no longer has its HTML comments in the middle of
+  the text, such as the guide lines of a spec not filled in yet. The file and the
+  editor keep them.
 
 ### Upgrading
 
 - A note with no answer and no word in common with the card now
   stays out of the package; the `Left out` line names it. Cite it `[[N-NNNN]]` to
   bring it, or tag a rule `convention`.
+- A script that looks for `cerne: resultado=OK` or `cerne: resultado=FALHA` in the output
+  of `cerne push` or `cerne sync` looks for `cerne: result=OK` or `cerne: result=FAILED`.
 
 ## [0.26.0] - 2027-01-01
 

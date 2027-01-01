@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/henriquesakata/cerne/internal/telemetry"
@@ -98,6 +99,12 @@ var (
 	held   = map[string]bool{}
 )
 
+var lockCount atomic.Uint64
+
+// LockCount is how many locks this process has taken: what it read of a backend
+// before the last one may be old (F-0822).
+func LockCount() uint64 { return lockCount.Load() }
+
 // acquireLock blocks until it creates lockPath exclusively (or steals a stale
 // one), returning a release func that removes it. ErrLockTimeout when a live
 // holder keeps it past lockAcquireTimeout.
@@ -113,6 +120,7 @@ func acquireLock(lockPath string, wait time.Duration) (func(), error) {
 		}
 		heldMu.Unlock()
 		if err == nil {
+			lockCount.Add(1)
 			return func() {
 				heldMu.Lock()
 				defer heldMu.Unlock()

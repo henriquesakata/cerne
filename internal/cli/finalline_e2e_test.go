@@ -38,12 +38,12 @@ func TestPushFinalLineThroughRealPipe(t *testing.T) {
 	// stdout goes through tail; stderr reaches the capture directly, so the
 	// line is visible even though tail swallowed the rest of stdout.
 	out, _ := run(`"$1" push --dir "$2" | tail -n 1`)
-	if !strings.Contains(out, "cerne: resultado=FALHA 1 document(s) in conflict") {
+	if !strings.Contains(out, "cerne: result=FAILED 1 document(s) in conflict") {
 		t.Fatalf("`push | tail` hid the outcome:\n%s", out)
 	}
 	// Folded into the pipe: still the last line, and the pipe's exit is tail's.
 	out, err := run(`"$1" push --dir "$2" 2>&1 | tail -n 1`)
-	if err != nil || !strings.HasPrefix(out, "cerne: resultado=FALHA ") {
+	if err != nil || !strings.HasPrefix(out, "cerne: result=FAILED ") {
 		t.Fatalf("`push 2>&1 | tail -n 1` = %q err=%v", out, err)
 	}
 	// Without a pipe the process itself exits non-zero.

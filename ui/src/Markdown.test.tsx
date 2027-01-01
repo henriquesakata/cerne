@@ -276,3 +276,42 @@ describe('Markdown: chip aberto sobrevive a re-render', () => {
     expect(screen.getByRole('dialog')).toBeInTheDocument()
   })
 })
+
+// B-0203: the guide lines of a template are HTML comments. react-markdown
+// writes raw HTML as text, so the card page showed them in the middle of the
+// document; the file keeps them.
+describe('Markdown: HTML comments stay out of the page (B-0203)', () => {
+  const text = (md: string) => render(<Markdown>{md}</Markdown>).container.textContent ?? ''
+
+  it('hides a comment block, one in the middle of a line, one in a list and two in a row', () => {
+    const out = text(
+      '# Title\n\n<!-- HOW TO USE: fill in\n\nevery section -->\n\n<!-- a --><!-- b -->\n\nThe pain <!-- inline --> today.\n\n- item\n\n  <!-- in a list -->\n',
+    )
+    expect(out).not.toMatch(/<!--|-->|HOW TO USE|every section|inline|in a list/)
+    expect(out).toMatch(/Title[\s\S]*The pain\s+today\.[\s\S]*item/)
+  })
+
+  it('keeps the text on the same line as the end of a comment', () => {
+    expect(text('<!-- guide --> kept\n\nnext')).toMatch(/^\s*kept\s*next\s*$/)
+  })
+
+  it('keeps a comment quoted in code', () => {
+    const out = text('Mark it with `<!-- inline code -->`.\n\n```html\n<!-- fenced -->\n```')
+    expect(out).toContain('<!-- inline code -->')
+    expect(out).toContain('<!-- fenced -->')
+  })
+
+  it('keeps a comment that never closes, which would hide the rest of the document', () => {
+    expect(text('before\n\n<!-- open\n\nthe rest')).toMatch(/<!-- open[\s\S]*the rest/)
+  })
+
+  it('a chip after a comment still answers its own marker', () => {
+    const md = '---\ncerne_id: F-0001\n---\n\n<!-- guide [CLARIFY: sample] -->\n\nUse [CLARIFY: which?] here <!-- c --> and [CLARIFY: where?] there.'
+    const onAnswer = vi.fn()
+    render(<Markdown onAnswer={onAnswer}>{md}</Markdown>)
+    fireEvent.click(screen.getByRole('button', { name: /where\?/ }))
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: 'there' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Responder' }))
+    expect(onAnswer).toHaveBeenCalledWith('[CLARIFY: where?]', md.indexOf('[CLARIFY: where?]'), 'there')
+  })
+})

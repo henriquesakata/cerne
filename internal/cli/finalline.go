@@ -10,7 +10,7 @@ import (
 const finalLineAnnotation = "cerne/final-line"
 
 // withFinalLine makes cmd end with one stable stderr line, the last thing it
-// prints (F-0876): `cerne: resultado=OK` or `cerne: resultado=FALHA <cause>`.
+// prints (F-0876): `cerne: result=OK` or `cerne: result=FAILED <cause>`.
 // stderr bypasses a `| tail` on stdout, so an agent that pipes push/sync still
 // sees the outcome; the exit status stays the command's own (the pipe's exit
 // belongs to the shell). The error is printed here, before the line, instead of
@@ -26,7 +26,7 @@ func withFinalLine(cmd *cobra.Command) *cobra.Command {
 		err := run(c, args)
 		noteWrite(c.ErrOrStderr()) // F-0347: before the line that must stay last
 		if err == nil {
-			fmt.Fprintln(c.ErrOrStderr(), "cerne: resultado=OK")
+			fmt.Fprintln(c.ErrOrStderr(), "cerne: result=OK")
 			return nil
 		}
 		return failWithLine(c, err)
@@ -46,16 +46,11 @@ func withFinalLine(cmd *cobra.Command) *cobra.Command {
 	return cmd
 }
 
-// failWithLine prints the error and then the FALHA line (so the line is the
+// failWithLine prints the error and then the FAILED line (so the line is the
 // last thing printed) and hands the error back for the exit status.
 func failWithLine(c *cobra.Command, err error) error {
 	fmt.Fprintf(c.ErrOrStderr(), "Error: %v\n", err)
-	// The literal is spec-mandated (F-0876) and pt-BR, so it is built apart
-	// from the Fprintf (the English-output guard, F-0124, reads those).
-	var line strings.Builder
-	line.WriteString("cerne: resultado=FALHA ")
-	line.WriteString(oneLine(err.Error()))
-	fmt.Fprintln(c.ErrOrStderr(), line.String())
+	fmt.Fprintf(c.ErrOrStderr(), "cerne: result=FAILED %s\n", oneLine(err.Error()))
 	return err
 }
 
