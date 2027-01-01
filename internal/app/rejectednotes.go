@@ -20,8 +20,6 @@ import (
 // RejectedWhy is why a rejected note is not offered on its own (F-0815).
 const RejectedWhy = "two cards called it noise and none was helped"
 
-// rejectedAt is how many delivered cards calling a note noise reject it.
-const rejectedAt = 2
 
 // rejectedFile keeps the rejected notes of a commit of the backend, in the
 // project cache.
