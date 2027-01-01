@@ -1,6 +1,7 @@
 package cost
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -285,7 +286,7 @@ func own(in Inputs, id string) (Report, error) {
 		r.Reason = "no session bound"
 		return r, nil
 	}
-	events, res := attributorAside(in.RepoDir), newResolver(in.RepoDir)
+	events, res := attributorAside(in.RepoDir)
 	bySess := map[string][]Bind{}
 	for _, b := range binds {
 		bySess[b.Session] = append(bySess[b.Session], b)
@@ -1035,11 +1036,17 @@ func newAttributor(repoDir string) (attributor, error) {
 }
 
 // attributorAside starts reading the event log and returns what waits for it:
-// the transcripts are read meanwhile (B-0184).
-func attributorAside(repoDir string) func() (attributor, error) {
-	get := sync.OnceValues(func() (attributor, error) { return newAttributor(repoDir) })
+// the transcripts are read meanwhile (B-0184). res is its resolver, which needs
+// no event.
+func attributorAside(repoDir string) (get func() (attributor, error), res resolver) {
+	res = newResolver(repoDir)
+	get = sync.OnceValues(func() (attributor, error) {
+		att, err := newAttributor(repoDir)
+		att.res = res
+		return att, err
+	})
 	go get()
-	return get
+	return get, res
 }
 
 // entity is m's entity and role under its session's binds (sorted by TS) and
@@ -1109,14 +1116,25 @@ func (a attributor) closed(b Bind, t time.Time) bool {
 	return ok && !t.Before(c)
 }
 
-// resolver maps a bound id to the entity its tokens count on, memoized.
+// resolver maps a bound id to the entity its tokens count on.
 type resolver struct {
-	repo string
-	memo map[string]string
+	cards func() map[string]string // W- with exactly one feature-shaped ref → that feature
 }
 
+// newResolver reads the works once, when the first W- is asked for; several
+// goroutines may share it.
 func newResolver(repoDir string) resolver {
-	return resolver{repo: repoDir, memo: map[string]string{}}
+	return resolver{sync.OnceValue(func() map[string]string {
+		works, _ := store.LoadReadableWorks(repoDir) // one that does not read stays itself
+		cards := map[string]string{}
+		for _, w := range works {
+			refs := slices.DeleteFunc(slices.Clone(w.Refs), func(ref string) bool { return !domain.IsFeatureID(ref) })
+			if len(refs) == 1 {
+				cards[w.ID] = refs[0]
+			}
+		}
+		return cards
+	})}
 }
 
 // resolve: an F-/E-/T- is itself; a W- with exactly one feature-shaped ref is
@@ -1126,23 +1144,7 @@ func (r resolver) resolve(id string) string {
 	if id == "" || domain.IsFeatureID(id) {
 		return id
 	}
-	if v, ok := r.memo[id]; ok {
-		return v
-	}
-	out := id
-	if w, err := store.LoadWork(r.repo, id); err == nil {
-		var refs []string
-		for _, ref := range w.Refs {
-			if domain.IsFeatureID(ref) {
-				refs = append(refs, ref)
-			}
-		}
-		if len(refs) == 1 {
-			out = refs[0]
-		}
-	}
-	r.memo[id] = out
-	return out
+	return cmp.Or(r.cards()[id], id)
 }
 
 // Roles lists r's roles, sorted, when one is not main: a main-thread-only cost

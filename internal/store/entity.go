@@ -555,7 +555,16 @@ func LoadWork(backendDir, id string) (Work, error) {
 // an error) when entities/works/ is absent — a legacy backend that predates
 // F-0130.
 func LoadAllWorks(backendDir string) ([]Work, error) {
-	ws, err := loadAllEntities[Work](backendDir, worksSubdir)
+	return loadWorks(backendDir, false)
+}
+
+// LoadReadableWorks is LoadAllWorks without the files that do not read (F-0826).
+func LoadReadableWorks(backendDir string) ([]Work, error) {
+	return loadWorks(backendDir, true)
+}
+
+func loadWorks(backendDir string, skipUnreadable bool) ([]Work, error) {
+	ws, err := loadEntities[Work](backendDir, worksSubdir, skipUnreadable)
 	for i := range ws {
 		ws[i].Actor = domain.ActorLabel(ws[i].Actor) // F-0442
 	}
