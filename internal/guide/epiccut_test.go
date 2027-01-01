@@ -33,3 +33,14 @@ func TestGuideAnswersWhyANoteReachedTheAgent(t *testing.T) {
 		}
 	}
 }
+
+// F-0819 crit. 16: no answer still tells one of the filters that left.
+func TestGuideTellsNoFilterThatLeft(t *testing.T) {
+	for _, e := range Corpus(&cobra.Command{Use: "cerne"}) {
+		for _, old := range []string{"next cards of the epic, or of those", "unless it helped a card there", "only counts the other three"} {
+			if strings.Contains(e.Text, old) {
+				t.Errorf("%q still says %q", e.Title, old)
+			}
+		}
+	}
+}
