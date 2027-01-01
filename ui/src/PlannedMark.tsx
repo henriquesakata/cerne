@@ -92,7 +92,7 @@ export default function PlannedMark({
         </span>
         <span className={`sr-only planned-tip${open ? ' planned-tip-open' : ''}`}>
           {boxed
-            ? [...lines.map((l) => [l, l] as const), ...(who ? [['planned', who] as const] : [])].map(([key, l]) => (
+            ? [...lines.map((l) => [l, withCode(l)] as const), ...(who ? [['planned', who] as const] : [])].map(([key, l]) => (
                 <Fragment key={key}>
                   <span className="wait-line">{l}</span>{' '}
                 </Fragment>
@@ -123,6 +123,12 @@ export default function PlannedMark({
       ))}
     </>
   )
+}
+
+// withCode writes the HO- of a line in <code>, which never breaks in a narrow
+// card.
+function withCode(line: string) {
+  return line.split(/(HO-\d+)/).map((part, i) => (i % 2 ? <code key={i}>{part}</code> : part))
 }
 
 // WaitNote is the card page's wait (F-0811 crit. 9): the mark and the handoff

@@ -219,6 +219,8 @@ describe('Kanban: an approved card in the queue of a handoff', () => {
     expect(fireEvent.click(dot)).toBe(false)
     expect(tipOf('F-0001')).toHaveClass('planned-tip-open')
     expect(tipOf('F-0001')).toHaveTextContent(`${first} ${then}`)
+    // The id does not break in a narrow card.
+    expect(tipOf('F-0001').querySelector('code')).toHaveTextContent('HO-0061')
   })
 
   // F-0827 crit. 1: the handed work, still open, is not said twice.
