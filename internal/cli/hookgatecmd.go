@@ -538,20 +538,8 @@ func moveDir(dir, target string) (string, bool) {
 	if n := len(target); n >= 2 && (target[0] == '"' || target[0] == '\'') && target[n-1] == target[0] {
 		target = target[1 : n-1]
 	}
-	if target == "~" || strings.HasPrefix(target, "~/") {
-		home, err := os.UserHomeDir()
-		if err != nil {
-			return "", false
-		}
-		target = home + target[1:]
-	}
-	if target == "" || target == "-" || strings.ContainsAny(target, "$`~") {
-		return "", false
-	}
-	if !filepath.IsAbs(target) {
-		target = filepath.Join(dir, target)
-	}
-	return filepath.Clean(target), true
+	home, _ := os.UserHomeDir()
+	return domain.MoveDir(dir, target, home)
 }
 
 // runsCerne reports whether a Bash command line actually RUNS the cerne verb
@@ -1199,7 +1187,7 @@ func injectGateNotes(cmd *cobra.Command, in hookInput, format, cacheDir, repoDir
 	if format != "claude" && format != "codex" || copilotRunsClaudeHooks() {
 		return
 	}
-	notes, ids := notesOnEditBlock(cacheDir, repoDir, projDir, in.SessionID, filePath, "")
+	notes, ids := notesOnEditBlock(cacheDir, repoDir, projDir, in.SessionID, in.AgentID, filePath, "")
 	block := noticesThen(cacheDir, in.SessionID, in.AgentID, notes)
 	if block == "" {
 		return
@@ -1214,12 +1202,12 @@ func injectGateNotes(cmd *cobra.Command, in hookInput, format, cacheDir, repoDir
 
 // notesBudget is the hard deadline of the notes lookup: a busy index or a slow
 // listing must never hold an edit (F-0366).
-const notesBudget = 150 * time.Millisecond
+var notesBudget = 150 * time.Millisecond // var: a test makes it run out
 
 // notesOnEditBlock lists up to 3 not-yet-shown active notes citing or
 // declaring filePath (suffix marks an edit already made, F-0457), or "" (no
 // setting, no file inside the repo, no index, no match, any failure).
-func notesOnEditBlock(cacheDir, repoDir, projDir, sess, filePath, suffix string) (string, []string) {
+func notesOnEditBlock(cacheDir, repoDir, projDir, sess, agent, filePath, suffix string) (string, []string) {
 	if filePath == "" {
 		return "", nil
 	}
@@ -1227,25 +1215,22 @@ func notesOnEditBlock(cacheDir, repoDir, projDir, sess, filePath, suffix string)
 	if !filepath.IsAbs(abs) {
 		abs = filepath.Join(projDir, abs)
 	}
-	rel, err := filepath.Rel(realPath(projDir), realPath(abs))
-	if err != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+	rel, ok := newCheckouts(projDir).rel(abs) // in any checkout of the project (F-0823)
+	if !ok {
 		return "", nil
 	}
-	rel = filepath.ToSlash(rel)
 	// The caveats first (F-0699), whatever the notes switch says.
-	caveats := caveatsBlock(cacheDir, sess, suffix, func(ctx context.Context) ([]store.Caveat, error) {
-		return app.CaveatsForPath(ctx, cacheDir, repoDir, rel)
-	})
+	caveats := fileCaveatsBlock(context.Background(), cacheDir, repoDir, sess, agent, []string{rel}, suffix, nil)
 	if !project.NotesOnEdit(projDir) {
 		return caveats, nil
 	}
-	notes, ids := pathNotesBlock(cacheDir, repoDir, projDir, sess, rel, suffix)
+	notes, ids := pathNotesBlock(cacheDir, repoDir, projDir, sess, agent, rel, suffix)
 	return joinBlocks(caveats, notes), ids
 }
 
 // pathNotesBlock is the notes block of notesOnEditBlock for the repo-relative
 // path rel.
-func pathNotesBlock(cacheDir, repoDir, projDir, sess, rel, suffix string) (string, []string) {
+func pathNotesBlock(cacheDir, repoDir, projDir, sess, agent, rel, suffix string) (string, []string) {
 	if _, err := os.Stat(filepath.Join(cacheDir, "index.db")); err != nil {
 		return "", nil
 	}
@@ -1255,7 +1240,7 @@ func pathNotesBlock(cacheDir, repoDir, projDir, sess, rel, suffix string) (strin
 	if err != nil || ctx.Err() != nil {
 		return "", nil
 	}
-	seen := app.SeenNotes(cacheDir, sess)
+	seen := app.SeenFileNotes(cacheDir, sess, agent)
 	var fresh []app.PathNote
 	for _, n := range notes {
 		if !seen[n.ID] {
@@ -1270,27 +1255,24 @@ func pathNotesBlock(cacheDir, repoDir, projDir, sess, rel, suffix string) (strin
 	// held, and the count keeps it (F-0754).
 	id := func(n app.PathNote) string { return n.ID }
 	covered := app.CoveredNotes(cacheDir, repoDir, projDir, itemsOf(notes, id), true)
-	held, _ := heldNotes(cacheDir, repoDir, sess, rel, app.ByEdit, itemsOf(notes, id), covered,
+	held, _ := heldNotes(cacheDir, repoDir, sess, agent, rel, app.ByEdit, itemsOf(notes, id), covered,
 		func(string) string { return "path:" + rel })
 	notes = slices.DeleteFunc(notes, func(n app.PathNote) bool { return held[n.ID] })
 	fresh = slices.DeleteFunc(fresh, func(n app.PathNote) bool { return held[n.ID] || covered[n.ID] })
 	if len(fresh) == 0 {
 		return "", nil
 	}
-	shown := firstThree(repoDir, fresh, func(n app.PathNote) string { return n.ID }, func(c string) bool {
-		p, ok := strings.CutPrefix(c, "path:")
-		return ok && domain.PathTriggerScore("edit:"+p, rel) > 0 // the file, or a folder it is in
-	})
+	shown := firstThree(repoDir, fresh, func(n app.PathNote) string { return n.ID }, helpedOn(rel))
 	var ids []string
 	for _, n := range shown {
 		ids = append(ids, n.ID)
 	}
 	// No usable session id: dedup is impossible, and the same notes on every
 	// edit are worse than silence.
-	if app.MarkNotesSeen(cacheDir, sess, ids) != nil {
+	if app.MarkFileNotesSeen(cacheDir, sess, agent, ids) != nil {
 		return "", nil
 	}
-	app.RecordNoteDeliveries(cacheDir, time.Now(), app.DeliveryEdit, rel, sess, ids)
+	app.RecordHookDeliveries(cacheDir, time.Now(), app.DeliveryEdit, rel, sess, agent, ids, nil)
 	mark := project.UnreviewedMark(projDir)
 	var b strings.Builder
 	fmt.Fprintf(&b, "cerne notes on %s%s:", rel, suffix)

@@ -35,51 +35,225 @@ var (
 // quotes removed. A quoted text is part of one word, a redirection and a
 // heredoc body are left out, unless a shell runs the heredoc, and a substitution $(…) or `…` adds its own commands.
 func shellCommands(line string) [][]string {
-	var l lexer
-	l.run(line, 0, 0)
-	return l.cmds
+	var out [][]string
+	for _, c := range lexCommands(line) {
+		if len(c.words) > 0 {
+			out = append(out, c.words)
+		}
+	}
+	return out
 }
 
-type lexer struct{ cmds [][]string }
+// shellCmd is one command of a line: its words, the files its redirections
+// write, the text of its heredoc, the innermost subshell it is in (nil for none)
+// and whether another host runs it.
+type shellCmd struct {
+	words, outs []string
+	body        string
+	scope       *subshell
+	remote      bool
+	from        *shellCmd // the command piped into this one
+}
+
+// lexCommands is line as its commands, the ones with no word included when a
+// redirection writes.
+func lexCommands(line string) []shellCmd {
+	var l lexer
+	l.run(line, 0, 0)
+	out := make([]shellCmd, len(l.cmds))
+	for i, c := range l.cmds {
+		out[i] = *c
+	}
+	return out
+}
+
+// subshell is one pair of parentheses, a substitution or a script, inside
+// parent: a link, so that entering one costs the same at any depth.
+type subshell struct{ parent *subshell }
+
+type lexer struct {
+	cmds   []*shellCmd
+	last   *shellCmd // the last of cmds that has words: one only redirecting reads nothing
+	scope  *subshell
+	remote bool
+	writes []int // the commands of cmds still redirecting, in order
+	undone int // commands visited to undo redirections: a test bounds it
+}
+
+// enter opens a subshell and returns what leaves it.
+func (l *lexer) enter() func() {
+	outer := l.scope
+	l.scope = &subshell{outer}
+	return func() { l.scope = outer }
+}
+
+// What the next word is to the command.
+const (
+	wordPlain   = iota // one of its words
+	wordRead           // a redirection that reads
+	wordWrite          // a redirection that writes
+	wordWriteFd        // >&: a descriptor when it is a number, else a file
+)
+
+// lexing is the command being read.
+type lexing struct {
+	l        *lexer
+	cur      *shellCmd
+	word     strings.Builder
+	inWord   bool
+	target   int
+	heredocs []heredoc
+	test     bool // inside [[ … ]], where > compares
+}
+
+type heredoc struct {
+	delim string
+	owner *shellCmd
+}
+
+func (x *lexing) add(t string) {
+	x.word.WriteString(t)
+	x.inWord = true
+}
+
+func (x *lexing) endWord() {
+	if !x.inWord {
+		return
+	}
+	switch w := x.word.String(); x.target {
+	case wordPlain:
+		x.test = w == "[[" && startsCommand(x.cur.words) || x.test && w != "]]"
+		x.cur.words = append(x.cur.words, w)
+	case wordWrite:
+		x.cur.outs = append(x.cur.outs, w)
+	case wordWriteFd:
+		if w != "-" && !fdRe.MatchString(w) {
+			x.cur.outs = append(x.cur.outs, w)
+		}
+	}
+	x.target = wordPlain
+	x.word.Reset()
+	x.inWord = false
+}
+
+func (x *lexing) endCommand() {
+	x.endWord()
+	x.target = wordPlain
+	if len(x.cur.words) > 0 || len(x.cur.outs) > 0 {
+		x.cur.scope, x.cur.remote = x.l.scope, x.l.remote
+		if len(x.cur.outs) > 0 {
+			x.l.writes = append(x.l.writes, len(x.l.cmds))
+		}
+		x.l.cmds = append(x.l.cmds, x.cur)
+		if len(x.cur.words) > 0 {
+			x.l.last = x.cur
+		}
+		x.cur = &shellCmd{}
+	}
+}
+
+// separate ends the command at the operator at i; after a lone | the next one
+// reads what this one writes.
+func (x *lexing) separate(s string, i int) {
+	prev := x.cur
+	x.endCommand()
+	if s[i] == '|' && x.cur != prev && (i == 0 || s[i-1] != '|') && (i+1 == len(s) || s[i+1] != '|') {
+		x.cur.from = prev
+	}
+}
+
+// startsCommand reports whether the word after words is where a command starts.
+func startsCommand(words []string) bool {
+	return len(words) == 0 || slices.Contains([]string{"if", "then", "elif", "else", "while", "until", "do", "!", "{"}, words[len(words)-1])
+}
+
+// subshell lexes the parentheses that open at i and returns the index after
+// them. What (( … )) holds is arithmetic: its > writes nothing.
+func (x *lexing) subshell(s string, i int) int {
+	x.endCommand()
+	n := len(x.l.cmds)
+	end := x.l.run(s, i+1, ')')
+	if strings.HasPrefix(s[i:], "((") && strings.HasSuffix(s[:end], "))") {
+		x.l.undo(n)
+	}
+	return end
+}
+
+// undo drops the redirections of the commands from n on. Each is visited once,
+// however many (( … )) it is in.
+func (l *lexer) undo(n int) {
+	for i := len(l.writes) - 1; i >= 0 && l.writes[i] >= n; i-- {
+		l.cmds[l.writes[i]].outs = nil
+		l.writes = l.writes[:i]
+		l.undone++
+	}
+}
+
+// redirect reads the operator at i and returns the index after it.
+func (x *lexing) redirect(s string, i int) int {
+	fd := ""
+	if s[i] != '&' && x.inWord && fdRe.MatchString(x.word.String()) {
+		fd = x.word.String()
+		x.word.Reset()
+		x.inWord = false
+	}
+	x.endWord()
+	start := i
+	for i < len(s) && (s[i] == '<' || s[i] == '>' || s[i] == '&' || s[i] == '|') {
+		i++
+	}
+	switch op := s[start:i]; {
+	case op[0] == '<' || fd == "2" || x.test:
+		x.target = wordRead
+	case strings.HasSuffix(op, ">&"):
+		x.target = wordWriteFd
+	default:
+		x.target = wordWrite
+	}
+	return i
+}
+
+// heredocBodies skips the bodies that start at i, keeps each on its command and
+// lexes the one a shell reads.
+func (x *lexing) heredocBodies(s string, i int) int {
+	for _, h := range x.heredocs {
+		body := i
+		i = skipHeredoc(s, i, h.delim)
+		h.owner.body = s[body:i]
+		if c := x.l.last; c != nil && readsScript(c.words) {
+			x.l.runScript(s[body:i], overSSH(c.words))
+		}
+	}
+	x.heredocs = nil
+	return i
+}
+
+// runScript lexes the text a shell reads, as a subshell, remote when another
+// host runs it.
+func (l *lexer) runScript(s string, remote bool) {
+	defer l.enter()()
+	outer := l.remote
+	l.remote = l.remote || remote
+	l.run(s, 0, 0)
+	l.remote = outer
+}
 
 // run lexes s from i until the unmatched closer (0 for none) and returns the
-// index after it.
+// index after it. A closer makes it a subshell.
 func (l *lexer) run(s string, i int, closer byte) int {
-	var words []string
-	var word strings.Builder
-	var heredocs []string
-	inWord, target := false, false // target: the next word is a redirection's
-	endWord := func() {
-		if inWord {
-			if !target {
-				words = append(words, word.String())
-			}
-			target = false
-			word.Reset()
-			inWord = false
-		}
+	if closer != 0 {
+		defer l.enter()()
 	}
-	endCommand := func() {
-		endWord()
-		target = false
-		if len(words) > 0 {
-			l.cmds = append(l.cmds, words)
-			words = nil
-		}
-	}
-	add := func(t string) {
-		word.WriteString(t)
-		inWord = true
-	}
+	x := &lexing{l: l, cur: &shellCmd{}}
 	for i < len(s) {
 		c := s[i]
 		switch {
 		case c == closer:
-			endCommand()
+			x.endCommand()
 			return i + 1
 		case c == '\\' && i+1 < len(s):
 			if s[i+1] != '\n' { // else the line goes on
-				add(s[i+1 : i+2])
+				x.add(s[i+1 : i+2])
 			}
 			i += 2
 			continue
@@ -88,65 +262,49 @@ func (l *lexer) run(s string, i int, closer byte) int {
 			if end < 0 {
 				end = len(s) - i - 1
 			}
-			add(s[i+1 : i+1+end])
+			x.add(s[i+1 : i+1+end])
 			i += end + 2
 			continue
 		case c == '"':
-			i = l.quoted(s, i+1, add)
+			i = l.quoted(s, i+1, x.add)
 			continue
 		case c == '$' && strings.HasPrefix(s[i:], "$'"):
-			i += 2
-			for add(""); i < len(s) && s[i] != '\''; i++ {
-				if s[i] == '\\' && i+1 < len(s) {
-					i++
-				}
-				add(s[i : i+1])
-			}
-			i++
+			i = ansiQuoted(s, i+2, x.add)
 			continue
 		case c == '$' && strings.HasPrefix(s[i:], "$((") && strings.Contains(s[i:], "))"): // arithmetic
 			i += strings.Index(s[i:], "))") + 2
-			add("$")
+			x.add("$")
 			continue
 		case c == '$' && i+1 < len(s) && s[i+1] == '(':
 			i = l.run(s, i+2, ')')
-			add("$")
+			x.add("$")
 			continue
 		case c == '`':
 			i = l.run(s, i+1, '`')
-			add("$")
+			x.add("$")
 			continue
 		case c == '(':
-			endCommand()
-			i = l.run(s, i+1, ')')
+			i = x.subshell(s, i)
 			continue
 		case c == '<' && strings.HasPrefix(s[i:], "<<<"):
-			endWord()
-			target = true
+			x.endWord()
+			x.target = wordRead
 			i += 3
 			continue
 		case c == '<' && strings.HasPrefix(s[i:], "<<"):
-			endWord()
+			x.endWord()
 			delim, next := heredocDelimiter(s, i+2)
-			heredocs = append(heredocs, delim)
+			x.heredocs = append(x.heredocs, heredoc{delim, x.cur})
 			i = next
 			continue
 		case (c == '<' || c == '>') && i+1 < len(s) && s[i+1] == '(':
 			i = l.run(s, i+2, ')')
-			add("$")
+			x.add("$")
 			continue
 		case c == '<', c == '>', c == '&' && i+1 < len(s) && s[i+1] == '>':
-			if c != '&' && inWord && fdRe.MatchString(word.String()) {
-				word.Reset()
-				inWord = false
-			}
-			endWord()
-			for i < len(s) && (s[i] == '<' || s[i] == '>' || s[i] == '&' || s[i] == '|') {
-				i++
-			}
-			target = true
+			i = x.redirect(s, i)
 			continue
-		case c == '#' && !inWord:
+		case c == '#' && !x.inWord:
 			if end := strings.IndexByte(s[i:], '\n'); end >= 0 {
 				i += end
 			} else {
@@ -154,28 +312,31 @@ func (l *lexer) run(s string, i int, closer byte) int {
 			}
 			continue
 		case c == '\n':
-			endCommand()
-			i++
-			for _, delim := range heredocs {
-				body := i
-				i = skipHeredoc(s, i, delim)
-				if n := len(l.cmds); n > 0 && readsScript(l.cmds[n-1]) {
-					l.run(s[body:i], 0, 0)
-				}
-			}
-			heredocs = nil
+			x.endCommand()
+			i = x.heredocBodies(s, i+1)
 			continue
 		case c == ';' || c == '&' || c == '|' || c == ')':
-			endCommand()
+			x.separate(s, i)
 		case c == ' ' || c == '\t' || c == '\r':
-			endWord()
+			x.endWord()
 		default:
-			add(s[i : i+1])
+			x.add(s[i : i+1])
 		}
 		i++
 	}
-	endCommand()
+	x.endCommand()
 	return len(s)
+}
+
+// ansiQuoted reads a $'…' text from i and returns the index after it.
+func ansiQuoted(s string, i int, add func(string)) int {
+	for add(""); i < len(s) && s[i] != '\''; i++ {
+		if s[i] == '\\' && i+1 < len(s) {
+			i++
+		}
+		add(s[i : i+1])
+	}
+	return i + 1
 }
 
 // quoted reads a double-quoted text from i, running its substitutions, and
@@ -250,6 +411,11 @@ func triggerAt(want []string, line string, depth int) bool {
 // also answers to its base name.
 func wordsAt(want, words []string) bool {
 	return len(words) >= len(want) && (words[0] == want[0] || path.Base(words[0]) == want[0]) && slices.Equal(want[1:], words[1:len(want)])
+}
+
+// overSSH reports whether words hand their input to another host.
+func overSSH(words []string) bool {
+	return slices.ContainsFunc(commandStarts(words), func(i int) bool { return path.Base(words[i]) == "ssh" })
 }
 
 // readsScript reports whether words is a shell that takes its commands from the

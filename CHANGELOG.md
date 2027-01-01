@@ -16,6 +16,15 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
   model and effort you pick, from medium. The refusal after a request for
   changes cites the guide too.
   ([#736](https://github.com/henriquesakata/cerne/pull/736))
+- **The file reminder sees what an agent writes through the shell.** A command
+  that writes a file (`>`, `tee`, `sed -i`, `perl -i`, `gofmt -w`, `cp`, `mv`,
+  `git mv`, a python or node script in the command) brings the notes that
+  declare it with `edit:`, up to 3 per command besides the command's own notes,
+  and the file's caveats. A subagent gets its own: the file reminder keeps one
+  shown list per agent, the delivery log records the agent, and
+  `cerne note feedback` asks the subagent's own card. A file in another checkout of the project counts by its
+  path there, by the edit tool too. `hooks.notes_on_edit` turns it off.
+  ([#731](https://github.com/henriquesakata/cerne/pull/731))
 
 ### Fixed
 

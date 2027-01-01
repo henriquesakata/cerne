@@ -21,6 +21,9 @@ type ShownNote struct {
 	Active    bool
 	Shown     int
 	Read      bool     // a delivery of the card was read afterwards
+	// SubagentsOnly: it came only by the file and command reminders, and only to
+	// subagents (F-0823), so who answers did not see it.
+	SubagentsOnly bool
 	Contexts  []string // why it reached the agent, sorted, no repeats
 	NoteRow
 }
@@ -75,13 +78,17 @@ func ShownNotes(cacheDir, repoDir, id string) ([]ShownNote, error) {
 }
 
 // cardOf is the card a log line of session belongs to (F-0710, F-0721): the
-// one it names (a context delivery, a cut list), else the one its session was
-// bound to at that instant, else the next it binds. named is "" for a line
-// that names none.
-func cardOf(b *cost.Binder, named, session string, at time.Time) string {
+// one it names (a context delivery, a cut list), else the own one of the
+// subagent it went to (F-0823), else the one its session was bound to at that
+// instant, else the next it binds. named and agent are "" for a line that names
+// none.
+func cardOf(b *cost.Binder, named, session, agent string, at time.Time) string {
 	card := ""
 	if named != "" {
 		card = b.CardOf(domain.CanonicalID(named))
+	}
+	if card == "" {
+		card = b.OwnCardAt(session, agent, at)
 	}
 	if card == "" {
 		card = b.EntityAtOrNext(session, at)
@@ -102,15 +109,17 @@ func shownTo(b *cost.Binder, log []noteDelivery, id string, sessions []string) m
 		if d.Channel == DeliveryContext {
 			named = d.Target
 		}
-		if cardOf(b, named, d.Session, d.TS) != id {
+		if cardOf(b, named, d.Session, d.Agent, d.TS) != id {
 			continue
 		}
 		note := domain.CanonicalID(d.Note)
 		n := seen[note]
+		hidden := d.Agent != "" && (d.Channel == DeliveryEdit || d.Channel == DeliveryBash)
 		if n == nil {
-			n = &ShownNote{ID: note}
+			n = &ShownNote{ID: note, SubagentsOnly: hidden}
 			seen[note] = n
 		}
+		n.SubagentsOnly = n.SubagentsOnly && hidden
 		n.deliveredBy(d.NoteRow)
 		n.Shown++
 		n.Read = n.Read || d.Used

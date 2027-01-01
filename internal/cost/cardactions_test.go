@@ -40,3 +40,22 @@ func TestCardActions(t *testing.T) {
 		t.Fatalf("got %+v", got)
 	}
 }
+
+// The files a command writes count with the edited ones, read as the hook reads
+// them, so the past cards a condition would have fired in include them.
+//
+// F-0823 crit. 12
+func TestCardActionsHaveTheShellWrites(t *testing.T) {
+	in := fixture(t)
+	saveFeature(t, in.RepoDir, "F-0001", "implemented")
+	bindAt(t, in.CacheDir, "s", "", "F-0001", at(1))
+	writeLines(t, in.Roots[0], "-p/s.jsonl", `{"type":"assistant","timestamp":"`+at(2).Format("2006-01-02T15:04:05Z07:00")+
+		`","cwd":"/w","message":{"content":[{"type":"tool_use","name":"Bash","input":{"command":"cd pkg && sed -i 's/a/b/' a.go && cat b.go"}}]}}`)
+	got, err := CardActions(in.CacheDir, in.RepoDir, in.Roots, []string{"F-0001"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []Edit{{"/w/pkg/a.go", "/w"}}; !reflect.DeepEqual(got["F-0001"].Edits, want) {
+		t.Fatalf("edits %+v", got["F-0001"].Edits)
+	}
+}

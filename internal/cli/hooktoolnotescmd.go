@@ -149,16 +149,7 @@ func runHookToolNotes(cmd *cobra.Command, format string, after bool) {
 	if after && in.AgentID == "" && (in.cursor() || format == "copilot") { // the resume is the parent's, not a subagent's (B-0148)
 		compactResume = consumePendingCompactionBlock(in.CWD, cacheDir, repoDir, in.SessionID, time.Now().UTC())
 	}
-	var block string
-	var noteIDs []string
-	switch {
-	case ti.Command != "" && after:
-		block, noteIDs = commandNotesBlock(cacheDir, repoDir, projDir, in.SessionID, ti.Command, " (the command already ran)")
-	case ti.Command != "":
-		block, noteIDs = commandNotesBlock(cacheDir, repoDir, projDir, in.SessionID, ti.Command, "")
-	default:
-		block, noteIDs = notesOnEditBlock(cacheDir, repoDir, projDir, in.SessionID, edited, " (after this edit)")
-	}
+	block, noteIDs := toolCallBlock(cacheDir, repoDir, projDir, in, ti.Command, edited, after)
 	// A shell command is a contact point too (B-0054): a session that works only
 	// through Bash would otherwise see its card notices only at start.
 	block = noticesThen(cacheDir, in.SessionID, in.AgentID, block)
@@ -203,23 +194,59 @@ func runHookToolNotes(cmd *cobra.Command, format string, after bool) {
 	}
 }
 
+// toolCallBlock is the notes of one tool call: of the file edited, or of the
+// command and then of the files it writes (F-0823). after marks a tool that
+// already ran.
+func toolCallBlock(cacheDir, repoDir, projDir string, in hookInput, command, edited string, after bool) (string, []string) {
+	if command == "" {
+		return notesOnEditBlock(cacheDir, repoDir, projDir, in.SessionID, in.AgentID, edited, " (after this edit)")
+	}
+	suffix := ""
+	if after {
+		suffix = " (the command already ran)"
+	}
+	block, ids, caveats := commandBlock(cacheDir, repoDir, projDir, in.SessionID, in.AgentID, command, suffix)
+	// What this answer already carries, which the files do not repeat: read from
+	// the answer, not from the session's list, where other agents write too.
+	given := map[string]bool{}
+	for _, id := range slices.Concat(ids, caveats) {
+		given[id] = true
+	}
+	files, more := shellFileNotesBlock(cacheDir, repoDir, projDir, in, command, suffix, given)
+	return joinBlocks(block, files), append(ids, more...)
+}
+
+// commandBlock is var for a test: another agent marks the session's list while
+// it runs.
+var commandBlock = func(cacheDir, repoDir, projDir, sess, agent, command, suffix string) (string, []string, []string) {
+	return commandNotesBlock(cacheDir, repoDir, projDir, sess, agent, command, suffix)
+}
+
 // commandNotesBlock is the project notes of command, then the cerne hints of
 // a long way that has a shortcut (F-0605), each once per session; "" when
 // there is nothing to say.
-// The ids are those of the notes it just delivered (hints are not notes).
-func commandNotesBlock(cacheDir, repoDir, projDir, sess, command, suffix string) (string, []string) {
+// The ids are those of the notes it just delivered (hints are not notes), then
+// those of the caveats.
+func commandNotesBlock(cacheDir, repoDir, projDir, sess, agent, command, suffix string) (string, []string, []string) {
 	// The caveats first (F-0699), whatever the notes switch says: they are
 	// not notes, and silencing notes must not silence a warning.
-	caveats := caveatsBlock(cacheDir, sess, suffix, func(ctx context.Context) ([]store.Caveat, error) {
+	var warned []string
+	caveats := caveatsBlock(context.Background(), cacheDir, shownToAgent(cacheDir, sess, agent), func(ids []string) error {
+		warned = ids
+		return app.MarkNotesSeen(cacheDir, sess, ids)
+	}, suffix, func(ctx context.Context) ([]store.Caveat, error) {
 		return app.CaveatsForCommand(ctx, cacheDir, repoDir, command)
 	})
 	var notes, hints string
 	var ids []string
 	if project.NotesOnBash(projDir) {
-		notes, ids = projectNotesBlock(cacheDir, repoDir, projDir, sess, command, suffix, project.UnreviewedMark(projDir))
+		notes, ids = projectNotesBlock(cacheDir, repoDir, projDir, sess, agent, command, suffix, project.UnreviewedMark(projDir))
 		hints = hintsBlock(cacheDir, sess, command, suffix)
 	}
-	return joinBlocks(caveats, notes, hints), ids
+	if caveats == "" {
+		warned = nil // not marked, so not shown
+	}
+	return joinBlocks(caveats, notes, hints), ids, warned
 }
 
 // joinBlocks joins the non-empty blocks with a blank line.
@@ -227,22 +254,31 @@ func joinBlocks(blocks ...string) string {
 	return strings.Join(slices.DeleteFunc(blocks, func(b string) bool { return b == "" }), "\n\n")
 }
 
-// caveatsBlock lists the active caveats find returns that the session has not
-// seen (F-0699), one "- CV-NNNN until <date> — <gist>" line each under a
-// header (suffix marks a tool already run), and marks them seen in the notes'
-// set; "" with no index, no match, no usable session or on any failure. Never
-// a decision: a caveat warns, it does not block.
-func caveatsBlock(cacheDir, sess, suffix string, find func(context.Context) ([]store.Caveat, error)) string {
+// shownToAgent is what the command reminder does not repeat to agent: what the
+// session had from the reminders, and what the file reminder showed it (F-0823).
+func shownToAgent(cacheDir, sess, agent string) map[string]bool {
+	seen := app.SeenNotes(cacheDir, sess)
+	for id := range app.SeenFileNotes(cacheDir, sess, agent) {
+		seen[id] = true
+	}
+	return seen
+}
+
+// caveatsBlock lists the active caveats find returns that are not in seen
+// (F-0699), one "- CV-NNNN until <date> — <gist>" line each under a header
+// (suffix marks a tool already run), and marks them with mark; "" with no
+// index, no match, no usable session or on any failure. Never a decision: a
+// caveat warns, it does not block.
+func caveatsBlock(parent context.Context, cacheDir string, seen map[string]bool, mark func([]string) error, suffix string, find func(context.Context) ([]store.Caveat, error)) string {
 	if _, err := os.Stat(filepath.Join(cacheDir, "index.db")); err != nil {
 		return ""
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), notesBudget)
+	ctx, cancel := context.WithTimeout(parent, notesBudget)
 	defer cancel()
 	cs, err := find(ctx)
 	if err != nil || ctx.Err() != nil {
 		return ""
 	}
-	seen := app.SeenNotes(cacheDir, sess)
 	cs = slices.DeleteFunc(cs, func(c store.Caveat) bool { return seen[c.ID] })
 	if len(cs) == 0 {
 		return ""
@@ -253,7 +289,7 @@ func caveatsBlock(cacheDir, sess, suffix string, find func(context.Context) ([]s
 	}
 	// No usable session id: the same caveat on every call is worse than the
 	// board's once.
-	if app.MarkNotesSeen(cacheDir, sess, ids) != nil {
+	if mark(ids) != nil {
 		return ""
 	}
 	var b strings.Builder
@@ -287,7 +323,7 @@ func hintsBlock(cacheDir, sess, command, suffix string) string {
 // the rest with the command that lists them (F-0748), under a header naming the matched words (suffix
 // marks a command that already ran; mark is notes.unreviewed_mark), or "" (no index, no match, no usable
 // session, any failure).
-func projectNotesBlock(cacheDir, repoDir, projDir, sess, command, suffix string, mark bool) (string, []string) {
+func projectNotesBlock(cacheDir, repoDir, projDir, sess, agent, command, suffix string, mark bool) (string, []string) {
 	if _, err := os.Stat(filepath.Join(cacheDir, "index.db")); err != nil {
 		return "", nil
 	}
@@ -297,12 +333,12 @@ func projectNotesBlock(cacheDir, repoDir, projDir, sess, command, suffix string,
 	if err != nil || ctx.Err() != nil {
 		return "", nil
 	}
-	seen := app.SeenNotes(cacheDir, sess)
+	seen := shownToAgent(cacheDir, sess, agent)
 	fresh := slices.DeleteFunc(notes, func(n app.CommandNote) bool { return seen[n.ID] })
 	if len(fresh) == 0 {
 		return "", nil
 	}
-	fresh = offeredAtCommand(cacheDir, repoDir, projDir, sess, command, fresh)
+	fresh = offeredAtCommand(cacheDir, repoDir, projDir, sess, agent, command, fresh)
 	if len(fresh) == 0 {
 		return "", nil
 	}
@@ -331,7 +367,7 @@ func projectNotesBlock(cacheDir, repoDir, projDir, sess, command, suffix string,
 	// The target is each note's own trigger, never the command: a command can
 	// carry a token (B-0110).
 	for _, n := range shown {
-		app.RecordContextDeliveries(cacheDir, time.Now(), app.DeliveryBash, n.Words, sess, []string{n.ID}, map[string]string{n.ID: "bash:" + n.Words})
+		app.RecordHookDeliveries(cacheDir, time.Now(), app.DeliveryBash, n.Words, sess, agent, []string{n.ID}, map[string]string{n.ID: "bash:" + n.Words})
 	}
 	var b strings.Builder
 	fmt.Fprintf(&b, "cerne notes on %s%s:", strings.Join(words, ", "), suffix)
@@ -427,8 +463,8 @@ func denyAgentMerge(cmd *cobra.Command, in hookInput, format string) bool {
 // the table (F-0819), the cards of the session being the ones in hand and here
 // the path, command or prompt. It logs the ones rows 6 and 8 held, each under
 // the context context gives it. rows are the others' rows, as app.HeldNotes.
-func heldNotes(cacheDir, repoDir, sess, here string, way app.NoteWay, ids []string, covered map[string]bool, context func(id string) string) (map[string]bool, map[string]app.NoteRow) {
-	cards := sessionCards(cacheDir, repoDir, sess)
+func heldNotes(cacheDir, repoDir, sess, agent, here string, way app.NoteWay, ids []string, covered map[string]bool, context func(id string) string) (map[string]bool, map[string]app.NoteRow) {
+	cards := sessionCards(cacheDir, repoDir, sess, agent)
 	held, rows := app.HeldNotes(repoDir, ids, way, cards, here, true)
 	out := map[string]bool{}
 	for i, h := range held {
@@ -445,22 +481,33 @@ func heldNotes(cacheDir, repoDir, sess, here string, way app.NoteWay, ids []stri
 }
 
 // offeredAtCommand are the notes of command the table and the checks leave.
-func offeredAtCommand(cacheDir, repoDir, projDir, sess, command string, notes []app.CommandNote) []app.CommandNote {
+func offeredAtCommand(cacheDir, repoDir, projDir, sess, agent, command string, notes []app.CommandNote) []app.CommandNote {
 	words := map[string]string{} // note -> its trigger's words
 	for _, n := range notes {
 		words[n.ID] = n.Words
 	}
 	ids := itemsOf(notes, func(n app.CommandNote) string { return n.ID })
 	covered := app.CoveredNotes(cacheDir, repoDir, projDir, ids, true)
-	held, _ := heldNotes(cacheDir, repoDir, sess, command, app.ByCommand, ids, covered,
+	held, _ := heldNotes(cacheDir, repoDir, sess, agent, command, app.ByCommand, ids, covered,
 		func(id string) string { return "bash:" + words[id] })
 	return slices.DeleteFunc(notes, func(n app.CommandNote) bool { return held[n.ID] || covered[n.ID] })
 }
 
-// sessionCards are the cards session sess works on: the one it is bound to, or
-// every one its work cites.
-func sessionCards(cacheDir, repoDir, sess string) []string {
-	bound, ok, err := app.CurrentBinding(cacheDir, repoDir, sess, "")
+// sessionCards are the cards subagent agent of session sess works on by its own
+// binding (F-0823), else the session's.
+func sessionCards(cacheDir, repoDir, sess, agent string) []string {
+	if agent != "" {
+		if own := boundCards(cacheDir, repoDir, sess, agent); len(own) > 0 {
+			return own
+		}
+	}
+	return boundCards(cacheDir, repoDir, sess, "")
+}
+
+// boundCards are the cards the binding of (sess, agent) names: the one it is
+// bound to, or every one its work cites.
+func boundCards(cacheDir, repoDir, sess, agent string) []string {
+	bound, ok, err := app.CurrentBinding(cacheDir, repoDir, sess, agent)
 	if err != nil || !ok {
 		return nil
 	}

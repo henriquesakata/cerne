@@ -155,7 +155,7 @@ func buildCardUsage(cacheDir, repoDir, projDir, id string, now time.Time) (*Card
 	}
 	// mine is whether an agent's line of session belongs to the card.
 	mine := func(named, session string, at time.Time) bool {
-		return slices.Contains(sessions, session) && cardOf(b, named, session, at) == id
+		return slices.Contains(sessions, session) && cardOf(b, named, session, "", at) == id
 	}
 
 	u := &CardUsage{V: 1, Cerne: version.Version, SuggestMax: project.NoteSuggestMax(projDir)}

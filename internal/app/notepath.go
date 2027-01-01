@@ -125,14 +125,42 @@ func citingNotes(ctx context.Context, cacheDir, repoDir, rel string, uniqueName 
 	return out, nil
 }
 
+// NotesDeclaring lists, for each of rels, the active notes that declare it in
+// an edit: trigger, most specific first (F-0823): a note that only cites the
+// path is not among them. The index is read once, and one that is missing,
+// busy or past ctx is no note, as in NotesForPath.
+func NotesDeclaring(ctx context.Context, cacheDir, repoDir string, rels []string) ([][]PathNote, error) {
+	out := make([][]PathNote, len(rels))
+	trigs, err := index.NoteTriggers(ctx, filepath.Join(cacheDir, "index.db"))
+	if err != nil {
+		if errors.Is(err, index.ErrBusy) || ctx.Err() != nil {
+			return out, nil
+		}
+		return nil, err
+	}
+	for i, rel := range rels {
+		if ctx.Err() != nil {
+			break
+		}
+		out[i] = addTriggered(trigs, repoDir, rel, nil)
+		sortPathNotes(out[i])
+	}
+	return out, nil
+}
+
 // addTriggeredNotes adds to out the notes that declare rel in an edit: trigger.
 func addTriggeredNotes(ctx context.Context, cacheDir, repoDir, rel string, out []PathNote) ([]PathNote, error) {
-	// Declared edit: triggers (F-0457) rank above any citation: 5 for an exact
-	// path, 4 for <dir>/**. A note both declaring and citing keeps the best.
 	trigs, err := index.NoteTriggers(ctx, filepath.Join(cacheDir, "index.db"))
 	if err != nil {
 		return nil, err
 	}
+	return addTriggered(trigs, repoDir, rel, out), nil
+}
+
+// addTriggered is addTriggeredNotes with the triggers already read.
+func addTriggered(trigs []index.TriggerHit, repoDir, rel string, out []PathNote) []PathNote {
+	// Declared edit: triggers (F-0457) rank above any citation: 5 for an exact
+	// path, 4 for <dir>/**. A note both declaring and citing keeps the best.
 	for _, tr := range trigs {
 		sc := domain.PathTriggerScore(tr.Trig, rel)
 		if sc == 0 {
@@ -149,7 +177,7 @@ func addTriggeredNotes(ctx context.Context, cacheDir, repoDir, rel string, out [
 		}
 		out = append(out, pn)
 	}
-	return out, nil
+	return out
 }
 
 // sortPathNotes puts the most specific first (NotesForPath).
