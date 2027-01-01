@@ -121,7 +121,7 @@ func renderComparison(out io.Writer, role string, minSample int, c app.RoleCompa
 	left = append(left, fmt.Sprintf("%d without the split by role and model", x.NoSplit), fmt.Sprintf("%d without this role", x.NoRole))
 	total := c.Entered + x.NoLevel + x.OtherLevel + x.NoSplit + x.NoRole
 	fmt.Fprintf(out, "Model and effort per role: %s · level: %s\n", role, level)
-	fmt.Fprintf(out, "%d of %d cards entered; left out: %s\n", c.Entered, total, strings.Join(left, ", "))
+	fmt.Fprintf(out, "%d of %s entered; left out: %s\n", c.Entered, plural(total, "card"), strings.Join(left, ", "))
 	if len(c.Groups) == 0 {
 		fmt.Fprintln(out, "No card measured in this role, so there is nothing to compare.")
 		return
@@ -141,7 +141,7 @@ func renderGroup(out io.Writer, g app.RoleGroup) {
 	if g.Small {
 		name += " (few cards)"
 	}
-	fmt.Fprintf(out, "%s\n  role cost median %.0f · sum %.0f · %d cards\n", name, g.Median, g.Sum, g.N)
+	fmt.Fprintf(out, "%s\n  role cost median %.0f · sum %.0f · %s\n", name, g.Median, g.Sum, plural(g.N, "card"))
 	timed := "not measured"
 	if t := g.Time; t != nil {
 		timed = "median " + cost.FormatDuration(int64(t.Median))

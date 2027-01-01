@@ -135,6 +135,14 @@ func TestCostCompareSaysHowManyCardsWereTimed(t *testing.T) {
 	}
 }
 
+// F-0829 crit. 17: a group of one card is "1 card".
+func TestCostCompareCountsOneCard(t *testing.T) {
+	text := renderedCompare(t, app.RoleComparison{Level: "padrão", Entered: 1, Groups: []app.RoleGroup{{Model: cmpOpus, Effort: "high", N: 1}}})
+	if !strings.Contains(text, "· 1 card\n") || strings.Contains(text, "1 cards") {
+		t.Errorf("one card in:\n%s", text)
+	}
+}
+
 func renderedCompare(t *testing.T, c app.RoleComparison) string {
 	t.Helper()
 	var b strings.Builder
