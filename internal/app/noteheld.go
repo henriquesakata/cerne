@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"encoding/json"
 	"fmt"
-	"math"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -49,7 +48,7 @@ func RecordHeldNotes(cacheDir string, now time.Time, card, sess string, held []H
 		if h.Line != 6 && h.Line != 8 {
 			continue
 		}
-		line, err := json.Marshal(heldRecord{now.UTC(), card, sess, h.ID, h.Line, math.Round(h.Score*100) / 100, h.Context})
+		line, err := json.Marshal(heldRecord{now.UTC(), card, sess, h.ID, h.Line, NoteRow{Score: h.Score}.written().Score, h.Context})
 		if err != nil {
 			return
 		}
