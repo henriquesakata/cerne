@@ -220,3 +220,30 @@ func TestSimilarCardsChangeOnlyRingD(t *testing.T) {
 		t.Errorf("other rings\n%+v\nwant\n%+v\nbinding\n%+v\nwant\n%+v", others, wantOthers, bind, wantBind)
 	}
 }
+
+// F-0819 crit. 9: in ring (d) a covered note takes a place of the text, which
+// it then leaves empty, and none among the ones that served a similar card.
+func TestCoveredNotesInRingD(t *testing.T) {
+	ids := []string{"N-0101", "N-0102", "N-0103", "N-0104", "N-0105", "N-0106", "N-0107", "N-0108"}
+	covered := PackCut{Covered: map[string]bool{"N-0101": true, "N-0102": true}}
+
+	c := newSimilarFixture(t)
+	for _, id := range ids {
+		if err := store.SaveNote(c.repo, store.Note{ID: id, Title: "Desconto do boleto " + id, State: domain.NoteActive, CreatedAt: ccT0, UpdatedAt: ccT0}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got, _ := c.ringD(covered); !slices.Equal(got, ids[2:5]) {
+		t.Errorf("by text: %q, want %q", got, ids[2:5])
+	}
+
+	c = newSimilarFixture(t)
+	c.notes(ids...)
+	c.card("F-0001", domain.StateDone, "Boleto atrasado", lateSlip, "")
+	answer(t, c.repo, "F-0001", 1, strings.Join(ids, ","), "")
+	got, _ := c.ringD(covered)
+	want := []string{"N-0103 served F-0001", "N-0104 served F-0001", "N-0105 served F-0001", "N-0106 served F-0001", "N-0107 served F-0001"}
+	if !slices.Equal(got, want) {
+		t.Errorf("served: %q, want %q", got, want)
+	}
+}

@@ -94,7 +94,13 @@ func (t task) contentHits(dbPath string, byID map[string]store.Note, seen map[st
 		if n.State != domain.NoteActive || seen[id] {
 			continue
 		}
-		if v := held.table.decide(n, wayText, false); !v.arrives {
+		v := held.table.decide(n, wayText, false)
+		// A covered note takes a place of the text, which add then drops,
+		// unless something else keeps it from the text.
+		if v.line == 1 && !held.table.barred(n) {
+			continue
+		}
+		if !v.arrives {
 			taken[id] = true
 			if v.line == 8 {
 				displaced[id] = v
@@ -113,7 +119,7 @@ func (t task) contentHits(dbPath string, byID map[string]store.Note, seen map[st
 		return !taken[id]
 	}
 	for _, s := range index.ServedBySimilar(dbPath, t.f.ID, similarWords(t.f.Title, t.docs["spec"])) {
-		if byID[s.Note].State == domain.NoteActive && place(s.Note) {
+		if byID[s.Note].State == domain.NoteActive && !held.table.covered[s.Note] && place(s.Note) {
 			taken[s.Note] = true
 			hits = append(hits, ringHit{id: s.Note, why: "served " + s.Card + ", a delivered card like this one"})
 		}

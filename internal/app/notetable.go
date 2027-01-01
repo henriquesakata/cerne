@@ -119,6 +119,13 @@ type noteVerdict struct {
 	arrives bool
 }
 
+// barred reports a note the text has no place for, whether or not a check
+// covers it: off its subject, only for its subject, or rejected.
+func (t noteTable) barred(n store.Note) bool {
+	return t.off[n.ID] || !t.all && slices.Contains(n.When, domain.TriggerSubject) ||
+		t.rated && t.ratings[n.ID].rejected() && !isTerm(n)
+}
+
 // decide reads the table for note n that way brought, linked saying whether
 // row 2 holds.
 func (t noteTable) decide(n store.Note, way NoteWay, linked bool) noteVerdict {
