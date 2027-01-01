@@ -47,6 +47,10 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
   or more open cards, its approved ones show the dot, and the text opens with the queue they are in.
   The clock stays on a card on hold, on one in development and on a handoff of a single open card.
   ([#729](https://github.com/henriquesakata/cerne/pull/729))
+- **Closing a card costs less on a large project.** The time cerne itself takes in
+  `cerne feature complete`, without the wait for `git`, went from 3.9 s to 1.9 s on a large project,
+  and `cerne cost <id>` from 1.1 s to 0.7 s. The first command that counts tokens after the update
+  reads the agents' transcripts again once, and takes longer.
 - For contributors: `scripts/preflight.sh` now fails before the push on a
   `ui/dist` or a secret in the commits of the branch, on an MCP tool missing
   from the bundle manifest, on a stale list of agents and on a quoted `cerne`
