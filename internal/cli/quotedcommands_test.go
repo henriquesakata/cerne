@@ -35,9 +35,9 @@ type quote struct {
 
 var (
 	// quotedInText is a cerne invocation inside a piece of code.
-	quotedInText = regexp.MustCompile(`(?:^|[\s;&|($="'])cerne[ \t]+`)
+	quotedInText = regexp.MustCompile(`(?:^|[\s;&|($="'])(?:\./bin/)?cerne[ \t]+`)
 	// quotedInGo is a command a message quotes, between backticks or single quotes.
-	quotedInGo = regexp.MustCompile("`cerne ([^`\n]*)`|'cerne ([^'\n]*)'")
+	quotedInGo = regexp.MustCompile("`((?:\\./bin/)?cerne [^`\n]*)`|'((?:\\./bin/)?cerne [^'\n]*)'")
 	inlineCode = regexp.MustCompile("`([^`]+)`")
 	shellWord  = regexp.MustCompile(`"[^"]*"|'[^']*'|\[?<[^>]*>\]?|[^\s"']+`)
 	printfVerb = regexp.MustCompile(`%(\[\d+\])?[-+#0-9.]*[a-zA-Z]`)
@@ -73,10 +73,10 @@ func quoteProblem(line string) string {
 	if len(words) > 0 && (words[0] == "help" || words[0] == "completion") {
 		return "" // cobra adds them when it runs
 	}
-	if !commandExists(strings.Join(words, " ")) {
+	cmd, path, known := commandOf(words)
+	if !commandExists(strings.Join(path, " ")) {
 		return "it is not a command of the CLI"
 	}
-	cmd, known := commandOf(words)
 	for _, w := range words {
 		name, _, _ := strings.Cut(strings.TrimLeft(w, "-"), "=")
 		_, legacy := legacyFlagOf[name]
@@ -102,21 +102,41 @@ func hasFlag(cmd *cobra.Command, name string) bool {
 	return local.Lookup(name) != nil || inherited.Lookup(name) != nil
 }
 
-// commandOf walks to the command the words name. It is unknown after a
-// placeholder where a subcommand belongs: whose flag follows cannot be told.
-func commandOf(words []string) (cmd *cobra.Command, known bool) {
+// commandOf walks to the command the words name and gives the words that name
+// it. It is unknown after a placeholder where a subcommand belongs: whose flag
+// follows cannot be told. A flag before the subcommand is looked past as cobra
+// does, with the next word as its value unless the command knows it takes none.
+func commandOf(words []string) (cmd *cobra.Command, path []string, known bool) {
 	cmd = commandTree()
-	for _, w := range words {
-		if strings.HasPrefix(w, "-") || !cmd.HasSubCommands() {
-			break
+	for i := 0; i < len(words) && cmd.HasSubCommands(); i++ {
+		w := words[i]
+		if strings.HasPrefix(w, "-") {
+			f := cmd.Flags().Lookup(strings.TrimLeft(w, "-"))
+			if !strings.Contains(w, "=") && (f == nil || f.NoOptDefVal == "") && w != "-h" && w != "--help" && w != "--version" {
+				i++
+			}
+			continue
 		}
-		i := slices.IndexFunc(cmd.Commands(), func(c *cobra.Command) bool { return c.Name() == w })
-		if i < 0 {
-			return cmd, false
+		path = append(path, w)
+		j := slices.IndexFunc(cmd.Commands(), func(c *cobra.Command) bool { return c.Name() == w })
+		if j < 0 {
+			return cmd, path, false
 		}
-		cmd = cmd.Commands()[i]
+		cmd = cmd.Commands()[j]
 	}
-	return cmd, true
+	return cmd, path, true
+}
+
+// invocations are what follows each cerne of a piece of code.
+func invocations(code string) (out []string) {
+	for _, m := range quotedInText.FindAllStringIndex(code, -1) {
+		// a word inside a quoted argument or sentence is not an invocation
+		if before := code[:m[0]+1]; strings.Count(before, `"`)%2 == 1 && strings.TrimSpace(before[m[0]:]) == "" {
+			continue
+		}
+		out = append(out, code[m[1]:])
+	}
+	return out
 }
 
 // markdownQuotes reads the code of a page: the lines of its fenced blocks and
@@ -124,12 +144,8 @@ func commandOf(words []string) (cmd *cobra.Command, known bool) {
 func markdownQuotes(file, text string) []quote {
 	var out []quote
 	add := func(line int, code string) {
-		for _, m := range quotedInText.FindAllStringIndex(code, -1) {
-			// a word inside a quoted argument or sentence is not an invocation
-			if before := code[:m[0]+1]; strings.Count(before, `"`)%2 == 1 && strings.TrimSpace(before[m[0]:]) == "" {
-				continue
-			}
-			out = append(out, quote{file + ":" + strconv.Itoa(line), code[m[1]:]})
+		for _, rest := range invocations(code) {
+			out = append(out, quote{file + ":" + strconv.Itoa(line), rest})
 		}
 	}
 	var para []string
@@ -210,7 +226,9 @@ func goQuotes(fset *token.FileSet, f *ast.File) []quote {
 		s := printfVerb.ReplaceAllString(text(e), "<x>")
 		pos := fset.Position(e.Pos())
 		for _, m := range quotedInGo.FindAllStringSubmatch(s, -1) {
-			out = append(out, quote{pos.Filename + ":" + strconv.Itoa(pos.Line), m[1] + m[2]})
+			for _, rest := range invocations(m[1] + m[2]) {
+				out = append(out, quote{pos.Filename + ":" + strconv.Itoa(pos.Line), rest})
+			}
 		}
 		return false
 	})
@@ -308,6 +326,24 @@ func TestEveryQuotedCommandContinuedIsReadWhole(t *testing.T) {
 	}
 }
 
+// F-0818 crit. 6: the local build and every command of a chain are read, in a
+// page and in a Go message.
+func TestEveryQuotedCommandOfAChainIsRead(t *testing.T) {
+	src := "package p\nvar a = \"run 'cerne next && cerne errata' or './bin/cerne ui'\"\n"
+	fset := token.NewFileSet()
+	f, err := parser.ParseFile(fset, "p.go", src, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, q := range append(markdownQuotes("p.md", "`./bin/cerne status`\n"), goQuotes(fset, f)...) {
+		got = append(got, q.at+" "+strings.Join(commandWords(q.line), " "))
+	}
+	if want := []string{"p.md:1 status", "p.go:2 next", "p.go:2 errata", "p.go:2 ui"}; !slices.Equal(got, want) {
+		t.Errorf("read %q, want %q", got, want)
+	}
+}
+
 // F-0818 crit. 6: what the check reads and what it refuses.
 func TestEveryQuotedCommandShapeIsRead(t *testing.T) {
 	for line, bad := range map[string]bool{
@@ -329,6 +365,10 @@ func TestEveryQuotedCommandShapeIsRead(t *testing.T) {
 		"help note":                            false,
 		"--version":                            false,
 		"0.22.0":                               false,
+		"--dir x note list --json":             false,
+		"--dir=x note list --nope":             true,
+		"--dir x errata":                       true,
+		"--json note list":                     true,
 	} {
 		if got := quoteProblem(line); (got != "") != bad {
 			t.Errorf("cerne %s: problem %q, want one: %v", line, got, bad)
