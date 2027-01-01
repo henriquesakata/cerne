@@ -123,3 +123,19 @@ func TestLeftOutLineCapsAtTen(t *testing.T) {
 		t.Error("a line for none")
 	}
 }
+
+// F-0819 crit. 10: the score does not decide a glossary term, so its row 9 has
+// none and enters no band: unused at exactly 3.5, or called noise twice.
+func TestAGlossaryTermRecordsNoScore(t *testing.T) {
+	term := aNote([]string{domain.GlossaryComponent})
+	term.ID = "N-0001"
+	for name, ratings := range map[string]map[string]noteRating{
+		"unused, at 3.5": nil,
+		"two noise":      {"N-0001": {Noise: []string{"F-1", "F-2"}}},
+	} {
+		table := noteTable{rated: true, ratings: ratings, shares: func(store.Note) bool { return false }}
+		if got := table.decide(term, wayComponent, false).row(); got != (NoteRow{Line: 9}) {
+			t.Errorf("%s: row = %+v, want line 9 with no score", name, got)
+		}
+	}
+}

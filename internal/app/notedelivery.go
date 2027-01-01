@@ -3,6 +3,7 @@ package app
 import (
 	"bytes"
 	"encoding/json"
+	"math"
 	"os"
 	"path/filepath"
 	"slices"
@@ -26,6 +27,20 @@ const (
 // deliveryFile is an append-only ndjson at the cache root, like costbind.ndjson.
 const deliveryFile = "notedelivery.ndjson"
 
+// NoteRow is the row of the table that delivered a note and, for row 9, its
+// score (F-0819).
+type NoteRow struct {
+	Line  int     `json:"line,omitempty"`
+	Score float64 `json:"score,omitempty"`
+}
+
+// written is the row as a log keeps it, the score to two places. Scores are
+// compared before this, never after.
+func (r NoteRow) written() NoteRow {
+	r.Score = math.Round(r.Score*100) / 100
+	return r
+}
+
 type noteDelivery struct {
 	TS      time.Time `json:"ts"`
 	Note    string    `json:"note"`
@@ -38,6 +53,8 @@ type noteDelivery struct {
 	// Pack marks a line of the task package (cerne context): it says why the
 	// note was listed, and is no measure of use (F-0717).
 	Pack bool `json:"pack,omitempty"`
+	// NoteRow is empty for a hook delivery and on old lines.
+	NoteRow
 }
 
 // DeliveryStat is what the log says of one note: how many times it reached an
@@ -120,24 +137,24 @@ func RecordNoteDeliveries(cacheDir string, now time.Time, channel, target, sess 
 // RecordContextDeliveries is RecordNoteDeliveries with the context of each id
 // (F-0700); an id missing from contexts is recorded without one.
 func RecordContextDeliveries(cacheDir string, now time.Time, channel, target, sess string, ids []string, contexts map[string]string) {
-	recordDeliveries(cacheDir, now, channel, target, sess, ids, contexts, false)
+	recordDeliveries(cacheDir, now, channel, target, sess, ids, contexts, nil, false)
 }
 
-// RecordPackDeliveries is RecordContextDeliveries for the task package, each
-// line marked as the package's (F-0717).
-func RecordPackDeliveries(cacheDir string, now time.Time, target, sess string, ids []string, contexts map[string]string) {
-	recordDeliveries(cacheDir, now, DeliveryContext, target, sess, ids, contexts, true)
+// RecordRowDeliveries is RecordContextDeliveries with the table row of each
+// id, and pack for the task package's lines (F-0819).
+func RecordRowDeliveries(cacheDir string, now time.Time, channel, target, sess string, ids []string, contexts map[string]string, rows map[string]NoteRow, pack bool) {
+	recordDeliveries(cacheDir, now, channel, target, sess, ids, contexts, rows, pack)
 }
 
-func recordDeliveries(cacheDir string, now time.Time, channel, target, sess string, ids []string, contexts map[string]string, pack bool) {
-	recordNoteLines(filepath.Join(cacheDir, deliveryFile), now, channel, target, sess, ids, contexts, pack)
+func recordDeliveries(cacheDir string, now time.Time, channel, target, sess string, ids []string, contexts map[string]string, rows map[string]NoteRow, pack bool) {
+	recordNoteLines(filepath.Join(cacheDir, deliveryFile), now, channel, target, sess, ids, contexts, rows, pack)
 }
 
 // recordNoteLines appends one noteDelivery per id to the log at path.
-func recordNoteLines(path string, now time.Time, channel, target, sess string, ids []string, contexts map[string]string, pack bool) {
+func recordNoteLines(path string, now time.Time, channel, target, sess string, ids []string, contexts map[string]string, rows map[string]NoteRow, pack bool) {
 	var buf bytes.Buffer
 	for _, id := range ids {
-		line, err := json.Marshal(noteDelivery{now.UTC(), id, channel, target, sess, contexts[id], pack})
+		line, err := json.Marshal(noteDelivery{now.UTC(), id, channel, target, sess, contexts[id], pack, rows[id].written()})
 		if err != nil {
 			return
 		}

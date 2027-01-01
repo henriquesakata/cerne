@@ -180,19 +180,6 @@ func cardGot(events []domain.Event) map[string]map[string]time.Time {
 	return out
 }
 
-// RejectedBy are the cards that make row 6 of the table hold note n at its file
-// or command: none when it does not, and none for a rule.
-func RejectedBy(repoDir string, n store.Note) []string {
-	if n.State != domain.NoteActive || holdsAlways(n) || isRule(n) || isTerm(n) {
-		return nil
-	}
-	all, err := noteRatings(repoDir, false)
-	if r := all[n.ID]; err == nil && r.rejected() {
-		return r.Noise
-	}
-	return nil
-}
-
 // deliveredAmong says which of cards are implemented or done; the error is of a
 // card that cannot be read, whose answer may be the one that frees a note. The
 // files are read a few at a time: a hook pays this, and opening them one by one

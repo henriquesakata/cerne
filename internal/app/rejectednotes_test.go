@@ -27,7 +27,7 @@ func wantRejectedNotes(t *testing.T, repo string, want ...string) {
 	t.Helper()
 	var got []string
 	for _, id := range []string{"N-0001", "N-0002", "N-0003", "N-0004", "N-0005", "N-0006"} {
-		if n, err := store.LoadNote(repo, id); err == nil && RejectedBy(repo, n) != nil {
+		if n, err := store.LoadNote(repo, id); err == nil && NoteStandingOf(repo, n).RejectedBy != nil {
 			got = append(got, id)
 		}
 	}
@@ -62,7 +62,7 @@ func TestRejectedNotesNeedTwoDeliveredCards(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := RejectedBy(repo, n); !slices.Equal(got, []string{"F-0101", "F-0102"}) {
+	if got := NoteStandingOf(repo, n).RejectedBy; !slices.Equal(got, []string{"F-0101", "F-0102"}) {
 		t.Fatalf("by = %v", got)
 	}
 }

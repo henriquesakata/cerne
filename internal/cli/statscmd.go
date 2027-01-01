@@ -29,6 +29,8 @@ func newStatsCmd() *cobra.Command {
 			"--knowledge prints what the delivered cards used, from the record complete writes on each (usage.card_record): " +
 			"notes shown, opened and cut, and reads by search position, by cerne version and notes.suggest_max; with --json, " +
 			"one line per card with its record and how its delivery went, null where not measured (F-0721). " +
+			"It also says how the notes the score decided did, by score band (table rows 8 and 9; a glossary term, which the score does not decide, and a record with no row are in " +
+			"none), and lists the rules two or more cards called noise and that never helped, with the cerne note when that changes each (F-0819). " +
 			"--calls prints where the agents' wait on cerne was, from this machine's call and hook logs (F-0805): " +
 			"what got worse against the earlier release, what is off the 1 s target, the calls that were not needed, " +
 			"each command and hook, and the wait per delivered card week by week.",

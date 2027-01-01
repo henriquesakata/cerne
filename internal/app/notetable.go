@@ -81,15 +81,24 @@ type noteRating struct {
 // rejected reports a note nobody was helped by and rejectedAt cards called noise.
 func (r noteRating) rejected() bool { return r.Helped == 0 && len(r.Noise) >= rejectedAt }
 
-// score is the average of the answers plus the adjustments, for a note that
-// way brought.
-func (r noteRating) score(n store.Note, way NoteWay, shares bool) float64 {
+// uncited reports a note nobody was helped by and uncitedAt cards got and cited
+// neither way.
+func (r noteRating) uncited() bool { return r.Helped == 0 && r.Uncited >= uncitedAt }
+
+// average is the average of the answers, and how many formed it.
+func (r noteRating) average() (float64, int) {
 	noise := len(r.Noise)
 	if noise < rejectedAt { // one answer alone takes no note out
 		noise = 0
 	}
-	s := (scoreStart*scoreStartWeight + float64(scoreHelped*r.Helped+scoreNoise*noise)) /
-		float64(scoreStartWeight+r.Helped+noise)
+	return (scoreStart*scoreStartWeight + float64(scoreHelped*r.Helped+scoreNoise*noise)) /
+		float64(scoreStartWeight+r.Helped+noise), r.Helped + noise
+}
+
+// score is the average of the answers plus the adjustments, for a note that
+// way brought.
+func (r noteRating) score(n store.Note, way NoteWay, shares bool) float64 {
+	s, _ := r.average()
 	if shares {
 		s += scoreStep
 	}
@@ -99,7 +108,7 @@ func (r noteRating) score(n store.Note, way NoteWay, shares bool) float64 {
 	if way == wayComponent && holdsAtMoment(n) {
 		s -= scoreStep
 	}
-	if r.Helped == 0 && r.Uncited >= uncitedAt {
+	if r.uncited() {
 		s -= scoreStep
 	}
 	return s
@@ -118,6 +127,9 @@ type noteVerdict struct {
 	score   float64
 	arrives bool
 }
+
+// row is what a delivery records of the verdict.
+func (v noteVerdict) row() NoteRow { return NoteRow{v.line, v.score} }
 
 // barred reports a note the text has no place for, whether or not a check
 // covers it: off its subject, only for its subject, or rejected and not one
@@ -148,9 +160,12 @@ func (t noteTable) decide(n store.Note, way NoteWay, linked bool) noteVerdict {
 	case isRule(n) && !holdsAtMoment(n):
 		return noteVerdict{line: 7, arrives: true}
 	}
-	v := noteVerdict{line: 9, arrives: true,
-		score: t.ratings[n.ID].score(n, way, t.shares == nil || t.shares(n))}
-	if t.rated && v.score <= scoreBar && !isTerm(n) {
+	v := noteVerdict{line: 9, arrives: true}
+	if !t.rated || isTerm(n) {
+		return v // nothing measured, or nothing the score decides
+	}
+	v.score = t.ratings[n.ID].score(n, way, t.shares == nil || t.shares(n))
+	if v.score <= scoreBar {
 		v.line, v.arrives = 8, false
 	}
 	return v

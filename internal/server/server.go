@@ -167,8 +167,8 @@ type stateResponse struct {
 	StaleApprovals []string          `json:"stale_approvals"`
 	// HoldMarks (F-0811) is, by id, what each marked card's mark says, and
 	// PendingHandoffs the handoff each card waits for. Both always present.
-	HoldMarks       map[string]app.HoldMark    `json:"hold_marks"`
-	PendingHandoffs map[string]app.CardHandoff `json:"pending_handoffs"`
+	HoldMarks       map[string]app.HoldMark `json:"hold_marks"`
+	PendingHandoffs map[string]cardHandoff  `json:"pending_handoffs"`
 	// RunningChecks (F-0821) is, by id, the bug check and the spec read that
 	// are in progress, with when each was announced; the screen counts the age.
 	RunningChecks map[string][]app.RunningCheck `json:"running_checks"`
@@ -371,15 +371,30 @@ func fromLog(repoDir string, features []store.Feature, knowledge bool) ([]firstS
 	return firstSteps(events, knowledge), app.RunningChecks(events, features, time.Now())
 }
 
-// cardHandoffs is the pending handoff of each card that shows what it waits
-// for: candidate, approved and in development. Best effort, like the board.
-func cardHandoffs(repoDir string, features []store.Feature) map[string]app.CardHandoff {
+// cardHandoff is a card's pending handoff as the screens draw it.
+type cardHandoff struct {
+	app.CardHandoff
+	// Queue (F-0827): the card is approved and the handoff cites another open
+	// card, so this one only waits its turn.
+	Queue bool `json:"queue,omitempty"`
+}
+
+// cardHandoffs is the pending handoff of each open card, the ones that show what
+// they wait for: candidate, approved and in development. features is every card
+// of the project: a queue is counted on them. Best effort, like the board.
+func cardHandoffs(repoDir string, features []store.Feature) map[string]cardHandoff {
 	all, _ := app.CardHandoffs(repoDir)
-	out := map[string]app.CardHandoff{}
+	open := map[string]domain.FeatureState{}
 	for _, f := range features {
-		h, ok := all[f.ID]
-		if ok && (f.State == domain.StateCandidate || f.State == domain.StateApproved || f.State == domain.StateInDevelopment) {
-			out[f.ID] = h
+		if f.State == domain.StateCandidate || f.State == domain.StateApproved || f.State == domain.StateInDevelopment {
+			open[f.ID] = f.State
+		}
+	}
+	out := map[string]cardHandoff{}
+	for id, state := range open {
+		if h, ok := all[id]; ok {
+			another := slices.ContainsFunc(h.Refs, func(ref string) bool { return ref != id && open[ref] != "" })
+			out[id] = cardHandoff{h, state == domain.StateApproved && another}
 		}
 	}
 	return out
@@ -388,15 +403,15 @@ func cardHandoffs(repoDir string, features []store.Feature) map[string]app.CardH
 // cardWait is what one card waits for (F-0811): its entries of /api/state's
 // hold_marks and pending_handoffs.
 type cardWait struct {
-	HoldMark       *app.HoldMark    `json:"hold_mark,omitempty"`
-	PendingHandoff *app.CardHandoff `json:"pending_handoff,omitempty"`
+	HoldMark       *app.HoldMark `json:"hold_mark,omitempty"`
+	PendingHandoff *cardHandoff  `json:"pending_handoff,omitempty"`
 }
 
-func waitOf(repoDir string, f store.Feature) (w cardWait) {
+func waitOf(repoDir string, f store.Feature, all []store.Feature) (w cardWait) {
 	if m, ok := app.HoldMarks([]store.Feature{f})[f.ID]; ok {
 		w.HoldMark = &m
 	}
-	if h, ok := cardHandoffs(repoDir, []store.Feature{f})[f.ID]; ok {
+	if h, ok := cardHandoffs(repoDir, all)[f.ID]; ok {
 		w.PendingHandoff = &h
 	}
 	return w
@@ -715,7 +730,7 @@ func handleFeatureDetail(w http.ResponseWriter, repoDir, projDir, id string) {
 		dreamed = nil
 	}
 	activeWork := append([]activeWorkItem{}, activeWorkByRef(repoDir)[f.ID]...)
-	writeJSON(w, http.StatusOK, featureDetailResponse{cardWait: waitOf(repoDir, f), RunningChecks: app.RunningOn(repoDir, f), Level: specLevel(docs.Spec), BugVote: app.BugVote(repoDir, projDir, f), OnHold: app.HoldStates(projDir, []store.Feature{f})[f.ID], Dreamed: dreamed, ActiveWork: activeWork, RiskDecision: riskDecision, Feature: f, Docs: docs, DocsReal: real, PlanNotRequired: planNotRequired(repoDir, projDir, id), DocsUpdated: updated, DocsHash: hashes, Artifacts: artifacts, InformedBy: informedBy, Children: children, Errata: errata, BaseRefs: app.CitedBaseDocs(projDir, docs.Spec, docs.Plan, docs.Result, errata), SpecChangedAfterApproval: specChanged, ApprovalDelta: delta, DeliveryDelta: dd, SentBack: sb, ApprovalBaselineMissing: app.ApprovalBaselineMissing(repoDir, f), RoastRounds: rounds, ApproveReadiness: ap.readiness, SpecReview: ap.review, Bar: ap.bar, JudgeQuestion: ap.judgeQuestion, ApproveAdvice: ap.advice, Writes: writes})
+	writeJSON(w, http.StatusOK, featureDetailResponse{cardWait: waitOf(repoDir, f, all), RunningChecks: app.RunningOn(repoDir, f), Level: specLevel(docs.Spec), BugVote: app.BugVote(repoDir, projDir, f), OnHold: app.HoldStates(projDir, []store.Feature{f})[f.ID], Dreamed: dreamed, ActiveWork: activeWork, RiskDecision: riskDecision, Feature: f, Docs: docs, DocsReal: real, PlanNotRequired: planNotRequired(repoDir, projDir, id), DocsUpdated: updated, DocsHash: hashes, Artifacts: artifacts, InformedBy: informedBy, Children: children, Errata: errata, BaseRefs: app.CitedBaseDocs(projDir, docs.Spec, docs.Plan, docs.Result, errata), SpecChangedAfterApproval: specChanged, ApprovalDelta: delta, DeliveryDelta: dd, SentBack: sb, ApprovalBaselineMissing: app.ApprovalBaselineMissing(repoDir, f), RoastRounds: rounds, ApproveReadiness: ap.readiness, SpecReview: ap.review, Bar: ap.bar, JudgeQuestion: ap.judgeQuestion, ApproveAdvice: ap.advice, Writes: writes})
 }
 
 // specLevel is the spec's agent level, "" when it has no readable one.

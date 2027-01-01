@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"encoding/json"
 	"fmt"
-	"math"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -49,7 +48,7 @@ func RecordHeldNotes(cacheDir string, now time.Time, card, sess string, held []H
 		if h.Line != 6 && h.Line != 8 {
 			continue
 		}
-		line, err := json.Marshal(heldRecord{now.UTC(), card, sess, h.ID, h.Line, math.Round(h.Score*100) / 100, h.Context})
+		line, err := json.Marshal(heldRecord{now.UTC(), card, sess, h.ID, h.Line, NoteRow{Score: h.Score}.written().Score, h.Context})
 		if err != nil {
 			return
 		}
@@ -77,32 +76,35 @@ func tableFor(repoDir string, notes []store.Note, off []string, cards []string, 
 }
 
 // linkedBy are the ids that one of cards or its epic links. When that cannot be
-// told, every one is: a doubt holds no note (N-0021).
-func linkedBy(repoDir string, cards, ids []string) map[string]bool {
+// told, every one is, and told is false: a doubt holds no note (N-0021).
+func linkedBy(repoDir string, cards, ids []string) (out map[string]bool, told bool) {
 	rest := map[string][]string{}
 	for _, id := range ids {
 		rest[id] = nil
 	}
+	told = true
 	for _, c := range cards {
 		if err := dropLinked(repoDir, c, rest); err != nil {
+			told = false
 			clear(rest)
 			break
 		}
 	}
-	out := map[string]bool{}
+	out = map[string]bool{}
 	for _, id := range ids {
 		if _, unlinked := rest[id]; !unlinked {
 			out[id] = true
 		}
 	}
-	return out
+	return out, told
 }
 
 // HeldNotes are the notes of ids the table holds at a hook or at the prompt
-// reminder, way saying which, cards being the ones the session works on. An id
-// that is no note, such as a runbook's, is not held. Row 1 is the caller's:
-// it passes no covered notes here.
-func HeldNotes(repoDir string, ids []string, way NoteWay, cards []string, here string, save bool) []HeldNote {
+// reminder, way saying which, cards being the ones the session works on, and
+// the row of each of the others. Row 2 is exact in rows only at the prompt
+// reminder, which records it. An id that is no note, such as a runbook's, is
+// not held. Row 1 is the caller's: it passes no covered notes here.
+func HeldNotes(repoDir string, ids []string, way NoteWay, cards []string, here string, save bool) (held []HeldNote, rows map[string]NoteRow) {
 	var notes []store.Note
 	for _, id := range ids {
 		if n, err := store.LoadNote(repoDir, domain.CanonicalID(id)); err == nil {
@@ -110,25 +112,62 @@ func HeldNotes(repoDir string, ids []string, way NoteWay, cards []string, here s
 		}
 	}
 	if len(notes) == 0 {
-		return nil
+		return nil, nil
 	}
 	t := tableFor(repoDir, notes, ids, cards, here, nil, save)
-	var held []HeldNote
-	var byScore []string
+	var byScore, all []string
+	rows = map[string]NoteRow{}
 	for _, n := range notes {
-		if v := t.decide(n, way, false); !v.arrives {
+		all = append(all, n.ID)
+		if v := t.decide(n, way, false); v.arrives {
+			rows[n.ID] = v.row()
+		} else {
 			held = append(held, HeldNote{ID: n.ID, Line: v.line, Score: v.score})
 			if v.line == 6 || v.line == 8 {
 				byScore = append(byScore, n.ID)
 			}
 		}
 	}
-	// Row 2 is asked only when another row holds: it reads the card's documents.
-	if len(byScore) == 0 {
-		return held
+	// Row 2 reads the card's documents: a hook asks it only of what another row
+	// holds, the prompt reminder of every note, once.
+	ask := byScore
+	if way == ByRequest {
+		ask = all
 	}
-	linked := linkedBy(repoDir, cards, byScore)
-	return slices.DeleteFunc(held, func(h HeldNote) bool { return linked[h.ID] })
+	if len(ask) == 0 {
+		return held, rows
+	}
+	linked, told := linkedBy(repoDir, cards, ask)
+	if way == ByRequest {
+		used := termsUsed(repoDir, notes, cards)
+		for _, id := range all {
+			if told && linked[id] || used[id] && rows[id] != (NoteRow{}) {
+				rows[id] = NoteRow{Line: 2}
+			}
+		}
+	}
+	return slices.DeleteFunc(held, func(h HeldNote) bool { return linked[h.ID] && slices.Contains(byScore, h.ID) }), rows
+}
+
+// termsUsed are the glossary terms of notes that one of cards uses, which row 2
+// delivers. The cards are read only when a term is among notes; one that cannot
+// be read uses none (N-0021).
+func termsUsed(repoDir string, notes []store.Note, cards []string) map[string]bool {
+	out := map[string]bool{}
+	if !slices.ContainsFunc(notes, isTerm) {
+		return out
+	}
+	for _, id := range cards {
+		f, err := store.LoadFeature(repoDir, domain.CanonicalID(id))
+		if err != nil {
+			continue
+		}
+		text := termText(f, realDocs(repoDir, f.ID))
+		for _, n := range notes {
+			out[n.ID] = out[n.ID] || usesTerm(n, text)
+		}
+	}
+	return out
 }
 
 // heldWhy is why a note is named as left out.
@@ -154,8 +193,9 @@ func ringContext(way NoteWay, why string) string {
 // that brought them.
 type packHeld struct {
 	table   noteTable
-	waiting map[string]bool // row 4: counted, not named
-	scored  []scoredNote    // row 8, in the order met
+	waiting map[string]bool    // row 4: counted, not named
+	scored  []scoredNote       // row 8, in the order met
+	rows    map[string]NoteRow // of the ones offer let through
 }
 
 type scoredNote struct {
@@ -176,6 +216,12 @@ func (h *packHeld) offer(n store.Note, way NoteWay, linked bool, why string) not
 	case 8:
 		h.keep(n, v, way, why)
 	}
+	if v.arrives {
+		if h.rows == nil {
+			h.rows = map[string]NoteRow{}
+		}
+		h.rows[n.ID] = v.row()
+	}
 	return v
 }
 
@@ -183,6 +229,13 @@ func (h *packHeld) offer(n store.Note, way NoteWay, linked bool, why string) not
 func (h *packHeld) keep(n store.Note, v noteVerdict, way NoteWay, why string) {
 	h.scored = append(h.scored, scoredNote{HeldNote{ID: n.ID, Line: v.line, Score: v.score, Context: ringContext(way, why)},
 		n, way == wayFile || way == wayComponent})
+}
+
+// stamp puts on each item the row that let it through; none for the others.
+func (h *packHeld) stamp(items []ContextItem) {
+	for i := range items {
+		items[i].NoteRow = h.rows[items[i].ID]
+	}
 }
 
 // close is what row 8 held and no other way brought, listed being what came:
@@ -253,6 +306,13 @@ func CutList(repoDir string, items []ContextItem, cards []string) (kept []Contex
 		}
 	}
 	left, held = h.close(kept)
+	h.stamp(kept)
+	used := termsUsed(repoDir, all, cards) // ring (e) is the package's alone
+	for i := range kept {
+		if used[kept[i].ID] {
+			kept[i].NoteRow = NoteRow{Line: 2}
+		}
+	}
 	return kept, left, held
 }
 

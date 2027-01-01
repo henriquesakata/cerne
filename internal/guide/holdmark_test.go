@@ -36,3 +36,17 @@ func TestGuideAnswersWhereMarkedCardsShow(t *testing.T) {
 		}
 	}
 }
+
+// F-0827 crit. 6: the question about the dot of a queue brings the entry that
+// tells the queue from the other waits, and how to mark a card that waits.
+func TestGuideAnswersTheDotOfAQueue(t *testing.T) {
+	got := guide.Search(guide.Corpus(cli.Root()), "card aprovado com bolinha e uma passagem HO-: quem está nele?", 1)
+	if len(got) != 1 {
+		t.Fatal("no section")
+	}
+	for _, want := range []string{"Nobody is on it", "two or more open cards", "shows the dot", "Every other case shows a clock", `cerne feature set <id> --hold on --reason "<why>"`} {
+		if !strings.Contains(got[0].Text, want) {
+			t.Errorf("first section (%s) lacks %q:\n%s", got[0].Title, want, got[0].Text)
+		}
+	}
+}

@@ -1270,7 +1270,7 @@ func pathNotesBlock(cacheDir, repoDir, projDir, sess, rel, suffix string) (strin
 	// held, and the count keeps it (F-0754).
 	id := func(n app.PathNote) string { return n.ID }
 	covered := app.CoveredNotes(cacheDir, repoDir, projDir, itemsOf(notes, id), true)
-	held := heldNotes(cacheDir, repoDir, sess, rel, app.ByEdit, itemsOf(notes, id), covered,
+	held, _ := heldNotes(cacheDir, repoDir, sess, rel, app.ByEdit, itemsOf(notes, id), covered,
 		func(string) string { return "path:" + rel })
 	notes = slices.DeleteFunc(notes, func(n app.PathNote) bool { return held[n.ID] })
 	fresh = slices.DeleteFunc(fresh, func(n app.PathNote) bool { return held[n.ID] || covered[n.ID] })

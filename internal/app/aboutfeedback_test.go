@@ -70,7 +70,7 @@ func TestNoteFeedbackAbout(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := RejectedBy(repo, n); got != nil {
+	if got := NoteStandingOf(repo, n).RejectedBy; got != nil {
 		t.Errorf("rejected = %v", got)
 	}
 }
