@@ -1,6 +1,7 @@
 package guide
 
 import (
+	"os"
 	"strings"
 	"testing"
 
@@ -52,5 +53,17 @@ func TestGuideSaysHowToOpenTheSpecCritic(t *testing.T) {
 		if strings.Contains(strings.ToLower(text), name) {
 			t.Errorf("the answer names %q", name)
 		}
+	}
+}
+
+// F-0830 crit. 4: this repository's reviewer fixes its effort.
+func TestCodeReviewerProfileSetsEffort(t *testing.T) {
+	b, err := os.ReadFile("../../.claude/agents/code-reviewer.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	header, _, _ := strings.Cut(strings.TrimPrefix(string(b), "---\n"), "\n---\n")
+	if !strings.Contains("\n"+header+"\n", "\neffort: medium\n") {
+		t.Errorf("the header lacks effort: medium:\n%s", header)
 	}
 }
