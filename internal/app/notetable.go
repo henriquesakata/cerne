@@ -161,11 +161,11 @@ func (t noteTable) decide(n store.Note, way NoteWay, linked bool) noteVerdict {
 		return noteVerdict{line: 7, arrives: true}
 	}
 	v := noteVerdict{line: 9, arrives: true}
-	if !t.rated {
-		return v // no score is measured
+	if !t.rated || isTerm(n) {
+		return v // nothing measured, or nothing the score decides
 	}
 	v.score = t.ratings[n.ID].score(n, way, t.shares == nil || t.shares(n))
-	if v.score <= scoreBar && !isTerm(n) {
+	if v.score <= scoreBar {
 		v.line, v.arrives = 8, false
 	}
 	return v
