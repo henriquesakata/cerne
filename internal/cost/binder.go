@@ -53,6 +53,18 @@ func (b *Binder) entityOfCall(session, agent string, spawned, at time.Time) stri
 	return e
 }
 
+// OwnCardAt is the card subagent agent of session was bound to by its own
+// binding at at (F-0823); "" without one, once it closed, or on the main thread,
+// whose lines follow EntityAt.
+func (b *Binder) OwnCardAt(session, agent string, at time.Time) string {
+	m := msg{ts: at, agent: agent}
+	g, ok := governing(b.bySess[session], m, time.Time{})
+	if !ok || agent == "" || g.Agent != agent || b.att.closed(g, at) {
+		return ""
+	}
+	return b.CardOf(g.Entity)
+}
+
 // Sessions are the sessions with a binding that resolves to id, sorted.
 func (b *Binder) Sessions(id string) []string {
 	var out []string

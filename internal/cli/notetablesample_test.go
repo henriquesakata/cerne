@@ -255,8 +255,8 @@ func (s tableSample) points(t *testing.T) map[string][]string {
 	for _, it := range pack.LeftOut {
 		out["package-left"] = append(out["package-left"], it.ID)
 	}
-	_, out["edit"] = pathNotesBlock(s.cache, s.repoDir, s.projDir, sess("edit"), "src/edit/a.go", "")
-	_, out["command"] = projectNotesBlock(s.cache, s.repoDir, s.projDir, sess("command"), "make deploy", "", false)
+	_, out["edit"] = pathNotesBlock(s.cache, s.repoDir, s.projDir, sess("edit"), "", "src/edit/a.go", "")
+	_, out["command"] = projectNotesBlock(s.cache, s.repoDir, s.projDir, sess("command"), "", "make deploy", "", false)
 	for i, prompt := range []string{"why does the flamingo timeout after the release?", "there is a narwhal deadlock after the release, what now?"} {
 		_, ids := promptNotesBlock(s.projDir, sess(fmt.Sprint("prompt", i, "-")), prompt)
 		out[fmt.Sprint("prompt", i)] = ids

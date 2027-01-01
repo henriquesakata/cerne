@@ -327,7 +327,7 @@ func addOpenedHeld(cacheDir string, b *cost.Binder, log []noteDelivery, id strin
 		return
 	}
 	mine := func(named, session string, at time.Time) bool {
-		return slices.Contains(sessions, session) && cardOf(b, named, session, at) == id
+		return slices.Contains(sessions, session) && cardOf(b, named, session, "", at) == id
 	}
 	read := map[string]bool{}
 	reads, _ := decodeLines(filepath.Join(cacheDir, readLogFile), since, loggedRead)

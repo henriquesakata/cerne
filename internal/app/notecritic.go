@@ -24,7 +24,7 @@ func RecordCriticNotes(cacheDir string, now time.Time, card string, ids []string
 	for _, id := range ids {
 		contexts[id] = channelCritic
 	}
-	recordNoteLines(filepath.Join(cacheDir, criticFile), now, channelCritic, card, "", ids, contexts, nil, false)
+	recordNoteLines(filepath.Join(cacheDir, criticFile), now, channelCritic, card, "", "", ids, contexts, nil, false)
 }
 
 // CriticDeliveries is how many times each note went to a critic.

@@ -42,10 +42,11 @@ if [ -n "$knowledge_rules" ]; then
   printf '%s\n' "$knowledge_rules"
 else
 cat <<'RULES'
-cerne project rules — make in-flight work visible from minute one:
+cerne project rules:
 - START a session with `cerne next`, then a task with its package, `cerne context <id>` (its document, its epic and the notes that inform it), not by reading `.docs/CONTEXT.md`, which is only the map of what is live. Tagging? Reuse a component `cerne tags` lists.
+- HUMAN GATES: `cerne feature accept` is human; approval defaults to a fresh critic (`cerne spec review`). Own idea, on hold or `human`: ask, STOP. Approve/accept only if `cerne next` or [gates] auto says so, and never merge a PR yourself: under [gates] accept = "merge" the human's merge is the acceptance, recorded with `cerne feature accept --merged`; under accept = "risk" only a low-risk delivery is accepted alone, and you never force a condition to pass. Exception: a bug you found is approved by an independent agent's check (`cerne bug verify`), unless gates.bug_check is off. To be woken when the human acts: if your harness wakes you when a background command ends (interactive Claude Code does), leave `cerne feature wait F-… --for approved` (`--for done` after the complete) running in the background, then stop; otherwise just stop.
 - WHICH CARD? The first yes decides: something that exists fails, misses what was promised or does what nobody would want = bug (B-, `cerne bug new`); a step of an epic or feature that says why, if it can be approved and accepted with it = task (T-, `cerne task new --parent`, the parent may still be a candidate); needs more than one delivery = epic (E-, `cerne epic new`), one task per step; a result a person approves before and accepts after, even with no product change = feature (F-); none of these (research, investigation, ops) = work (W-, `cerne work start`).
-- Picking up a FEATURE? First action: `cerne feature new "<title>" --file spec.md --facet … --component … [--capability C-…] --on-behalf "…"`. Before writing that spec, ask what the base knows, `cerne context --about "<question>"`, repeating --about for 2 to 4 short questions, and read the code the request touches: the Problem proves the pain of today with one or two real file:line. The spec holds the demand and the criteria, and elsewhere only what an agent would not find in the code or would not look for, such as the other places the change reaches (found by search); "N/A" in a section with nothing of that. Register it complete in that same act, with spec, tags and, once the project has a taxonomy, capability: `cerne feature approve <id> --check` flags what is missing. A batch (an epic and its children) is registered one complete card at a time. In an agent shell every card creation (feature/bug/epic/task new) needs `--on-behalf "<the human's literal words>"` when a human asked for it, or `--origin agent` when the idea is yours; work start and work handoff take neither; a creation with neither is refused (B-0086). Then: spec -> approve (HUMAN gate), plan -> `cerne feature start`, result -> `cerne feature complete <id> --file <result.md>` as soon as the PR is open (never wait for CI or the merge). A light feature needs no plan (start right after the approve); a standard one needs one unless gates.plan is advanced (approve --check says what applies to the card), and a light card's result is born with Result and Acceptance only. Abandoned? `cerne feature reject <id> --reason "..."`.
+- Picking up a FEATURE? First action: `cerne feature new "<title>" --file spec.md --facet … --component … [--capability C-…] --on-behalf "…"`. Before writing that spec, ask what the base knows, `cerne context --about "<question>"`, repeating --about for 2 to 4 short questions, and read the code the request touches: the Problem proves the pain of today with one or two real file:line. The spec holds the demand and the criteria, and elsewhere only what an agent would not find in the code or would not look for, such as the other places the change reaches (found by search); "N/A" in a section with nothing of that. Register it complete in that same act, with spec, tags and, once the project has a taxonomy, capability: `cerne feature approve <id> --check` flags what is missing. Register a batch (epic, children) one complete card at a time. In an agent shell a card creation needs `--on-behalf "<the human's literal words>"` if a human asked, or `--origin agent` if the idea is yours; work start and work handoff take neither; a creation with neither is refused; `--hold` only if asked for later or the Backlog, `--reason` the person's. Then: spec -> approve, plan -> `cerne feature start`, result -> `cerne feature complete <id> --file <result.md>` as soon as the PR is open (never wait for CI or the merge). A light feature needs no plan (start right after the approve); a standard one needs one unless gates.plan is advanced (approve --check says what applies to the card), and a light card's result is born with Result and Acceptance only. Abandoned? `cerne feature reject <id> --reason "..."`. In one call: `cerne show A B --doc spec,plan`.
 RULES
 # The planning item and the DOCS LANGUAGE line come from cerne (F-0475): the
 # example speaks the project's documentation language and the line lists its
@@ -63,10 +64,9 @@ else
 PLANNING
 fi
 cat <<'RULES'
-- A human REPORTS A BUG (something that should work does not)? First action: `cerne bug new "<what breaks>" --context "<what happens, where>" --steps "<numbered steps>" --expected "<should happen × what happened>" --level <light|standard|advanced> --on-behalf "<their words>"` (B-0113) — a B- card, not a feature and not a work entry, even when you must investigate first. Their report is the approval: `cerne feature start B-NNNN` at once (no plan), a regression test red first marked `// B-NNNN`, then `cerne feature complete B-NNNN --file <result.md>` once the PR is open.
+- A human REPORTS A BUG (something that should work does not)? First action: `cerne bug new "<what breaks>" --context "<what happens, where>" --steps "<numbered steps>" --expected "<should happen × what happened>" --level <light|standard|advanced> --on-behalf "<their words>"` — a B- card, not a feature and not a work entry, even when you must investigate first. Their report is the approval: `cerne feature start B-NNNN` at once (no plan), a regression test red first marked `// B-NNNN`, then `cerne feature complete B-NNNN --file <result.md>` once the PR is open.
 - Picking up a NON-feature task (research, troubleshooting, a question that needs more than a quick lookup, a review, ops, an error investigation with no bug reported)? First action: `cerne work start "<verb + object>" [--ref F-...]`; when finished, `cerne work done W-... [--note "..."]`. Tokens and active time are recorded only by `cerne work done`. In an investigation, log each finding as it appears — `cerne work log W-… "<finding>"`, ruled-out hypotheses too — and close with the conclusion and what was left unverified, in the note or a research with `--informs W-…`. A quick lookup (up to two tool calls, no edit) needs no work. BEFORE delegating an error investigation to another agent, run `cerne work list` — someone may already be on it. Run `cerne work start`, `cerne feature start` and `cerne handoff take` alone, as the whole Bash call (no `&&`, `;`, `|` or redirect): the hook binds your session from that call.
-- HANDOFF (F-0368): Passing the baton? `cerne work handoff W-… --next …` and pass only the HO- code. Received an HO-? First action: `cerne handoff take HO-…`. Continuing a card another session started, with no HO- (a fork, an app handoff)? First action: `cerne work start "F-NNNN: <what>" --ref F-NNNN` — it binds your session to the card's cost.
-- HUMAN GATES (F-0131): `cerne feature approve` and `cerne feature accept` are human acts by default — write the spec, ask for approval, STOP. Never run them yourself unless the project's .cernerc [gates] explicitly sets auto, and never merge a PR yourself: under [gates] accept = "merge" the human's merge is the acceptance, recorded with `cerne feature accept --merged`; under accept = "risk" only a low-risk delivery is accepted alone, and you never force a condition to pass. Exception: a bug you found is approved by an independent agent's check (`cerne bug verify`), unless gates.bug_check is off. To be woken when the human acts (F-0460): if your harness wakes you when a background command ends (interactive Claude Code does), leave `cerne feature wait F-… --for approved` (`--for done` after the complete) running in the background, then stop; otherwise just stop.
+- HANDOFF: Passing the baton? `cerne work handoff W-… --next …` and pass only the HO- code. Received an HO-? First action: `cerne handoff take HO-…`. Continuing a card another session started, with no HO- (a fork, an app handoff)? First action: `cerne work start "F-NNNN: <what>" --ref F-NNNN` — it binds your session to the card's cost.
 RULES
 # The GAUNTLET item comes from cerne (F-0364): nothing when the project runs in
 # light mode ([gates] gauntlet = "off"). Fail-safe toward the Gauntlet: with
@@ -77,19 +77,31 @@ if ! { command -v cerne >/dev/null 2>&1 && cerne hook gauntlet-rule </dev/null 2
 GAUNTLET
 fi
 cat <<'RULES'
-- DUPLICATE GUARD (F-0147): `feature new`/`work start` refuse a title similar to a live feature or active work — join that work instead; --force only for a genuinely distinct problem.
+- DUPLICATE GUARD: `feature new`/`work start` refuse a title similar to a live feature or active work — join that work instead; --force only for a genuinely distinct problem.
 RULES
 # The compact list of command names comes from cerne (F-0605), after the rules
 # of a normal project; a knowledge project's block above already carries it.
-# With no cerne, or a cerne that fails, nothing is added.
-command -v cerne >/dev/null 2>&1 && cerne hook command-names </dev/null 2>/dev/null || true
+# With no cerne, or a cerne that fails, nothing is added. A cerne that knows
+# CERNE_HOOK_NAMES_BY_CHANNEL prints nothing here and names them in the channel
+# below, where the size of the whole start is known.
+command -v cerne >/dev/null 2>&1 && CERNE_HOOK_NAMES_BY_CHANNEL=1 cerne hook command-names </dev/null 2>/dev/null || true
 fi
 printf .
 )
 # B-0162: an unattended session (claude -p) only ends when its background
-# commands do, so its HUMAN GATES item drops the wait (hooks.NoWait).
+# commands do, so its HUMAN GATES item drops the wait (hooks.NoWait). An Orca
+# session reports the same and may be attended (F-0813): there cerne reads the
+# process tree and answers. With no cerne, an older one or a failure, the wait
+# is dropped.
 if [ "${CLAUDE_CODE_SESSION_ATTENDED:-}" = 0 ]; then
-  rules=$(printf '%s' "$rules" | sed 's/ To be woken when the human acts (F-0460): .*$/ At a human gate no person attends this session: leave no cerne feature wait running (its process would not end), just stop./')
+  fitted=""
+  if [ -n "${ORCA_STRUCTURED_SESSION:-}" ] && command -v cerne >/dev/null 2>&1; then
+    fitted=$(printf '%s' "$rules" | cerne hook wait-rules 2>/dev/null) || fitted=""
+  fi
+  case $fitted in
+  'cerne project rules'*) rules=$fitted ;;
+  *) rules=$(printf '%s' "$rules" | sed 's/ To be woken when the human acts: .*$/ At a human gate no person attends this session: leave no cerne feature wait running (its process would not end), just stop./') ;;
+  esac
 fi
 # The creation commands name the project's modules (F-0775), before the count
 # below. With no cerne, an older one or a failure, the text stays as built.
@@ -101,5 +113,9 @@ rules=${rules%.}
 printf '%s' "$rules"
 
 command -v cerne >/dev/null 2>&1 || exit 0
-printf '%s' "$payload" | CERNE_HOOK_RULES_BYTES="$(printf '%s' "$rules" | wc -c)" cerne hook channel --point session-start 2>/dev/null || true
+# The limit of a session start counts characters (B-0190): the UTF-8 bytes
+# that do not continue one, whatever the locale. The bytes stay for an older
+# cerne.
+chars=$(printf '%s' "$rules" | LC_ALL=C tr -d '\200-\277' | wc -c)
+printf '%s' "$payload" | CERNE_HOOK_RULES_CHARS="$chars" CERNE_HOOK_RULES_BYTES="$(printf '%s' "$rules" | wc -c)" cerne hook channel --point session-start 2>/dev/null || true
 exit 0
