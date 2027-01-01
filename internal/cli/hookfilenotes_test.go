@@ -470,3 +470,44 @@ func TestWriteBehindAGitBoundaryOrALink(t *testing.T) {
 		}
 	}
 }
+
+// A note the table holds at the file is not counted among the rest.
+//
+// F-0823 crit. 5
+func TestShellWriteRestLeavesHeldNotesOut(t *testing.T) {
+	projDir, _, repoDir := fileProject(t,
+		[]string{"Alpha rule", "edit:src/a.go"},
+		[]string{"Bravo habit", "edit:src/a.go"},
+		[]string{"Charlie limit", "edit:src/a.go"},
+		[]string{"Delta warning", "edit:src/a.go"},
+		[]string{"Echo advice", "edit:src/a.go", "about:xylophone"},
+	)
+	// A card in hand that does not deal with xylophones holds the last one.
+	if out, err := execCerne(t, "feature", "new", "First card", "--context", "Why it matters.", "--dir", projDir); err != nil {
+		t.Fatalf("feature new: %v\n%s", err, out)
+	}
+	startBoundWork(t, projDir, repoDir, "s", "Work on the first card", "--ref", "F-0001")
+	if got := toolCall(t, bashJSON(t, "s", projDir, "echo > src/a.go")); !strings.Contains(got, "\n(+1: ") || strings.Contains(got, "N-0005") {
+		t.Fatalf("context:\n%s", got)
+	}
+}
+
+// What the file reminder showed an agent, the prompt reminder does not repeat.
+//
+// F-0823 crit. 6
+func TestPromptReminderDoesNotRepeatTheFileNote(t *testing.T) {
+	projDir, _, _ := fileProject(t, []string{"Webhook do cliente dando timeout", "edit:src/a.go"})
+	prompt := func(sess string) string {
+		out, _ := execCerneStdin(t, promptJSON(t, sess, projDir, promptSymptom), "hook", "prompt-notes")
+		return out
+	}
+	if got := toolCall(t, bashJSON(t, "s", projDir, "echo > src/a.go")); !strings.Contains(got, "N-0001") {
+		t.Fatalf("the file:\n%s", got)
+	}
+	if got := prompt("other"); !strings.Contains(got, "N-0001") {
+		t.Fatalf("the prompt brings it to who has not had it:\n%s", got)
+	}
+	if got := prompt("s"); strings.Contains(got, "N-0001") {
+		t.Errorf("repeated at the prompt:\n%s", got)
+	}
+}
