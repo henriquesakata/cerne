@@ -126,14 +126,58 @@ func (w *writer) command(line, cwd string, ok bool, depth int) {
 		for _, o := range c.outs {
 			w.add(at, o)
 		}
-		for _, i := range commandStarts(c.words) {
-			if target, is := cdTarget(c.words[i:]); is {
+		if words := c.words[programAt(c.words):]; len(words) > 0 {
+			if target, is := cdTarget(words); is {
 				cds = append(cds, cd{c.scope, target})
-				break
+			} else {
+				w.program(at, words, c.body, depth)
 			}
-			w.program(at, c.words[i:], c.body, depth)
 		}
 	}
+}
+
+// wrapperValued are the short options of a wrapper that take the next word as
+// their value.
+var wrapperValued = map[string]string{"sudo": "ugCDhprtU", "doas": "uC", "env": "uCS", "nice": "n", "xargs": "InPLdEsa",
+	"timeout": "sk", "flock": "wE", "stdbuf": "ioe", "time": "of", "watch": "n"}
+
+// programAt is where the program words runs is, past every wrapper, its options
+// and operands: len(words) when there is none. Unlike commandStarts it picks
+// one: a word that only may be a program writes nothing here.
+func programAt(words []string) int {
+	i := 0
+	for {
+		for i < len(words) && assignmentRe.MatchString(words[i]) {
+			i++
+		}
+		if i >= len(words) {
+			return len(words)
+		}
+		name, operands, n := wrapperAt(words[i:])
+		if n == 0 {
+			return i
+		}
+		valued := wrapperValued[name]
+		for i += n; i < len(words) && strings.HasPrefix(words[i], "-"); i++ {
+			if a := words[i]; len(a) == 2 && strings.IndexByte(valued, a[1]) >= 0 {
+				i++
+			}
+		}
+		i += operands
+	}
+}
+
+// wrapperAt is the wrapper words starts with, the longest name first: its
+// operands and how many words name it, none for a program.
+func wrapperAt(words []string) (name string, operands, n int) {
+	prog := path.Base(words[0])
+	for n = min(3, len(words)); n > 0; n-- {
+		name = strings.Join(append([]string{prog}, words[1:n]...), " ")
+		if operands, ok := wrappers[name]; ok {
+			return name, operands, n
+		}
+	}
+	return "", 0, 0
 }
 
 // cdTarget is where words go when they are a cd: home for a bare one, and an
@@ -187,6 +231,8 @@ func (w *writer) program(at place, words []string, body string, depth int) {
 		w.copied(at, args)
 	case prog == "git":
 		w.gitMove(at, args)
+	case prog == "find" && depth < scriptDepth:
+		w.findExec(at, args, depth)
 	case prog == "node" || pythonRe.MatchString(prog):
 		w.script(at, scriptOf(prog, args, body))
 	case slices.Contains(shells, prog) && depth < scriptDepth:
@@ -263,19 +309,58 @@ func (w *writer) gofmt(at place, args []string) {
 	}
 }
 
+// findExec adds what the commands find hands each file to write.
+func (w *writer) findExec(at place, args []string, depth int) {
+	for i := 0; i < len(args); i++ {
+		if args[i] != "-exec" && args[i] != "-execdir" {
+			continue
+		}
+		end := i + 1
+		for end < len(args) && args[end] != ";" && args[end] != "+" {
+			end++
+		}
+		if words := args[i+1 : end]; len(words) > 0 {
+			if words = words[programAt(words):]; len(words) > 0 {
+				w.program(at, words, "", depth+1)
+			}
+		}
+		i = end
+	}
+}
+
+// targetOf splits the arguments of cp or mv into the folder -t names, "" without
+// it, and the files.
+func targetOf(args []string) (into string, files []string) {
+	for i := 0; i < len(args); i++ {
+		a := args[i]
+		dir, long := strings.CutPrefix(a, "--target-directory")
+		switch {
+		case a == "--":
+			return into, append(files, args[i+1:]...)
+		case long && strings.HasPrefix(dir, "="):
+			into = dir[1:]
+		case long && dir == "" && i+1 < len(args):
+			i++
+			into = args[i]
+		case strings.HasPrefix(a, "--"):
+		case len(a) > 1 && a[0] == '-':
+			if j := strings.IndexByte(a, 't'); j > 0 {
+				if into = a[j+1:]; into == "" && i+1 < len(args) {
+					i++
+					into = args[i]
+				}
+			}
+		default:
+			files = append(files, a)
+		}
+	}
+	return into, files
+}
+
 // copied adds where cp or mv put their sources: the destination, or the file
 // inside it when it is a folder.
 func (w *writer) copied(at place, args []string) {
-	into := ""
-	for i, a := range args {
-		if dir, ok := strings.CutPrefix(a, "--target-directory="); ok {
-			into = dir
-		} else if a == "-t" && i+1 < len(args) {
-			into, args = args[i+1], slices.Concat(args[:i], args[i+2:])
-			break
-		}
-	}
-	files := operands(args)
+	into, files := targetOf(args)
 	if into == "" {
 		if len(files) < 2 {
 			return

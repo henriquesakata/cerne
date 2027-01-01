@@ -97,6 +97,7 @@ type lexing struct {
 	inWord   bool
 	target   int
 	heredocs []heredoc
+	test     bool // inside [[ … ]], where > compares
 }
 
 type heredoc struct {
@@ -115,6 +116,7 @@ func (x *lexing) endWord() {
 	}
 	switch w := x.word.String(); x.target {
 	case wordPlain:
+		x.test = w == "[[" && startsCommand(x.cur.words) || x.test && w != "]]"
 		x.cur.words = append(x.cur.words, w)
 	case wordWrite:
 		x.cur.outs = append(x.cur.outs, w)
@@ -138,6 +140,25 @@ func (x *lexing) endCommand() {
 	}
 }
 
+// startsCommand reports whether the word after words is where a command starts.
+func startsCommand(words []string) bool {
+	return len(words) == 0 || slices.Contains([]string{"if", "then", "elif", "else", "while", "until", "do", "!", "{"}, words[len(words)-1])
+}
+
+// subshell lexes the parentheses that open at i and returns the index after
+// them. What (( … )) holds is arithmetic: its > writes nothing.
+func (x *lexing) subshell(s string, i int) int {
+	x.endCommand()
+	n := len(x.l.cmds)
+	end := x.l.run(s, i+1, ')')
+	if strings.HasPrefix(s[i:], "((") && strings.HasSuffix(s[:end], "))") {
+		for _, c := range x.l.cmds[n:] {
+			c.outs = nil
+		}
+	}
+	return end
+}
+
 // redirect reads the operator at i and returns the index after it.
 func (x *lexing) redirect(s string, i int) int {
 	fd := ""
@@ -152,7 +173,7 @@ func (x *lexing) redirect(s string, i int) int {
 		i++
 	}
 	switch op := s[start:i]; {
-	case op[0] == '<' || fd == "2":
+	case op[0] == '<' || fd == "2" || x.test:
 		x.target = wordRead
 	case strings.HasSuffix(op, ">&"):
 		x.target = wordWriteFd
@@ -233,8 +254,7 @@ func (l *lexer) run(s string, i int, closer byte) int {
 			x.add("$")
 			continue
 		case c == '(':
-			x.endCommand()
-			i = l.run(s, i+1, ')')
+			i = x.subshell(s, i)
 			continue
 		case c == '<' && strings.HasPrefix(s[i:], "<<<"):
 			x.endWord()
