@@ -36,6 +36,7 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
 - **An approved card that only waits its turn no longer shows the clock.** When a handoff cites two
   or more open cards, its approved ones show the dot, and the text opens with the queue they are in.
   The clock stays on a card on hold, on one in development and on a handoff of a single open card.
+  ([#729](https://github.com/henriquesakata/cerne/pull/729))
 - For contributors: `scripts/preflight.sh` now fails before the push on a
   `ui/dist` or a secret in the commits of the branch, on an MCP tool missing
   from the bundle manifest, on a stale list of agents and on a quoted `cerne`
