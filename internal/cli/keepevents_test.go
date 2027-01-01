@@ -5,7 +5,10 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 
+	"github.com/henriquesakata/cerne/internal/domain"
+	"github.com/henriquesakata/cerne/internal/gitback"
 	"github.com/henriquesakata/cerne/internal/store"
 )
 
@@ -84,5 +87,49 @@ func TestLongRunningCommandsDoNotKeepTheEventLog(t *testing.T) {
 		if err != nil || asked != c.keep {
 			t.Errorf("%v: keeps %v, want %v (%v)", c.args, asked, c.keep, err)
 		}
+	}
+}
+
+// F-0822 crit. 7: a backend lock taken between two reads makes the second one
+// read the log again, even when its files kept their size and time.
+func TestALockTakenMakesAKeptCommandReadTheLogAgain(t *testing.T) {
+	dir := t.TempDir()
+	at := time.Date(2026, 1, 2, 0, 0, 0, 0, time.UTC)
+	if err := store.AppendEvent(dir, domain.Event{EntityID: "N-0001", Type: "note.added", At: at}); err != nil {
+		t.Fatal(err)
+	}
+	defer keepEvents(Root(), []string{"next"})()
+	read := func() string {
+		t.Helper()
+		events, err := store.ReadEvents(dir)
+		if err != nil || len(events) != 1 {
+			t.Fatalf("%v, %v", events, err)
+		}
+		return events[0].Type
+	}
+	read()
+	file := filepath.Join(dir, "events", "2026-01.ndjson")
+	info, err := os.Stat(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(file)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(file, bytes.Replace(data, []byte("note.added"), []byte("note.edits"), 1), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(file, info.ModTime(), info.ModTime()); err != nil {
+		t.Fatal(err)
+	}
+	if typ := read(); typ != "note.added" {
+		t.Fatalf("read again with nothing moved: %s", typ)
+	}
+	if err := gitback.WithLock(filepath.Join(t.TempDir(), "repo.lock"), func() error { return nil }); err != nil {
+		t.Fatal(err)
+	}
+	if typ := read(); typ != "note.edits" {
+		t.Fatalf("after a lock: %s", typ)
 	}
 }
