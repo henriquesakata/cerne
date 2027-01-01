@@ -60,6 +60,10 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
 
 ### Fixed
 
+- **A Claude Code subagent that compacts stays a subagent.** It got the main agent's rules and
+  board, took the one-time notices (a card that changed state, a new version) and, while a judge
+  pack was open, read the work list. It now gets the same text as at its start. Projects get the
+  fix when their `.claude` hooks are renewed.
 - Two messages named commands that do not exist: `cerne errata` (it is
   `cerne runbook errata`) and `cerne backend bases` (`cerne backend list`).
 
