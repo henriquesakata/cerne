@@ -272,7 +272,7 @@ var parityTable = []ParityRow{
 	},
 	{
 		Capability: "Subagents with live board",
-		Claude:     "SubagentStart hook (cerne-subagent-context.sh)",
+		Claude:     "SubagentStart hook (cerne-subagent-context.sh); after a compaction the SessionStart hook hands the subagent the same text",
 		Cursor:     degraded + ": subagentStart has no additional_context",
 		Codex:      "SubagentStart → cerne hook subagent-context --format codex → additionalContext: the rules, the parent session's bound work or card with cerne context <id>, caveats; other sessions' work left out (probed on codex-cli 0.169.0 exec and app-server, spawn_agent; the TUI is not driven; in a manual run the approvals reviewer started no SubagentStart hook)",
 		Gemini:     degraded + ": subagents are a preview feature",
