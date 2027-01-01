@@ -61,6 +61,40 @@ rm "$r/.gitleaks.toml"
 check "the committed .gitleaks.toml counts, even when deleted on disk" 0 ""
 git -C "$r" checkout -q -- .gitleaks.toml
 
+# F-0818 crit. 2: a value that only a merge commit adds.
+git -C "$r" switch -q main
+echo theirs > "$r/a.txt"; commit "$r" theirs
+git -C "$r" update-ref refs/remotes/origin/main HEAD
+git -C "$r" switch -qc evil feature
+git -C "$r" merge -q --no-ff --no-commit main
+echo "$leak" > "$r/evil.go"; commit "$r" merge
+check "a value written into a merge fails" 1 "evil.go"
+git -C "$r" switch -qc conflict feature
+echo ours > "$r/a.txt"; commit "$r" ours
+git -C "$r" merge -q main >/dev/null 2>&1
+echo "$leak" > "$r/a.txt"; commit "$r" resolved
+check "a value written while resolving a conflict fails" 1 "a.txt"
+git -C "$r" switch -q main
+echo "$leak" > "$r/theirs.go"; commit "$r" "on main"
+git -C "$r" update-ref refs/remotes/origin/main HEAD
+git -C "$r" switch -qc merged feature
+git -C "$r" merge -q --no-ff --no-edit main
+check "a clean merge of a main that holds a value passes" 0 ""
+
+# a git older than 2.36 cannot redo a merge: the check says so and fails.
+mkdir "$tmp/oldgit"
+cat > "$tmp/oldgit/git" <<EOF
+#!/bin/sh
+for a; do [ "\$a" != --diff-merges=remerge ] || { echo "fatal: unknown value for --diff-merges: remerge" >&2; exit 128; }; done
+exec "$(command -v git)" "\$@"
+EOF
+chmod +x "$tmp/oldgit/git"
+old=$PATH
+PATH=$tmp/oldgit:$old
+check "a git too old for merges fails saying so" 1 "git 2.36 or newer"
+PATH=$old
+git -C "$r" switch -q main
+
 # F-0818 crit. 3: what stops the check fails it, with what to do.
 git -C "$r" switch -qc deletes main
 git -C "$r" rm -q a.txt; commit "$r" delete

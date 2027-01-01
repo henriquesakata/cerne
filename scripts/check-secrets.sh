@@ -33,11 +33,16 @@ for file in .gitleaks.toml:config.toml .gitleaksignore:.gitleaksignore; do
 		fail "git cannot read ${file%:*} of HEAD: fix the error above and run it again"
 done
 
+# git prints no diff for a merge unless it redoes it and shows what the commit
+# added on top (git 2.36). An older git would scan merges as empty.
+git log -1 --diff-merges=remerge --format= HEAD >/dev/null 2>&1 ||
+	fail "git 2.36 or newer is needed to read what a merge commit adds: update git and run this again"
+
 # The git directory and not the checkout, and an explicit ignore path: gitleaks
 # reads a .gitleaksignore from both the source and the current directory.
 rc=0
 gitleaks git "$(git rev-parse --absolute-git-dir)" --config "$tmp/config.toml" --gitleaks-ignore-path "$tmp" \
-	--log-opts="refs/remotes/origin/main..HEAD" --redact --verbose --no-banner --no-color --exit-code 3 >"$tmp/out" 2>&1 || rc=$?
+	--log-opts="--diff-merges=remerge refs/remotes/origin/main..HEAD" --redact --verbose --no-banner --no-color --exit-code 3 >"$tmp/out" 2>&1 || rc=$?
 cat "$tmp/out"
 [ $rc != 3 ] ||
 	fail "a commit of this branch holds something shaped like a secret: rewrite that commit (a new one on top does not fix it); a fake value for a test is written split in two literals"
