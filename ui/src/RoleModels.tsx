@@ -124,7 +124,7 @@ function Groups({ groups }: { groups: RoleGroup[] }) {
         <li key={groupKey(g)}>
           <details>
             <summary>
-              {`${name(g.model, g.effort, m.mixed)} · ${t.costs.cards(g.n)} · ${part(m.critic, g.critic)} · ${part(m.judge, g.judge)}`}
+              {`${name(g.model, g.effort, m.mixedWhy)} · ${t.costs.cards(g.n)} · ${part(m.critic, g.critic)} · ${part(m.judge, g.judge)}`}
             </summary>
             <ul>
               {g.cards.map((f) => (

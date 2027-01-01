@@ -134,6 +134,7 @@ describe('Custos — modelo e esforço por papel (F-0829)', () => {
     expect(rework[0]).toHaveTextContent('não medido')
     expect(rework[0]).not.toHaveTextContent('0 de')
     expect(block()).toHaveTextContent('misto')
+    expect(block()).toHaveTextContent('misto, nenhuma combinação fez 80% do custo do papel · 2 cards')
     expect(block()).toHaveTextContent(`${OPUS} · esforço desconhecido`)
     expect(block()).not.toHaveTextContent('Ainda não dá para comparar')
   })
