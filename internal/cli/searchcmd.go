@@ -2,10 +2,8 @@ package cli
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
 	"io"
-	"os"
 	"slices"
 	"strings"
 	"time"
@@ -89,12 +87,10 @@ type workHitJSON struct {
 // ensureIndex builds the local index when it is missing, or was built before
 // works were indexed, saying so on out.
 func ensureIndex(out io.Writer, repoDir, dbPath string) error {
-	_, err := os.Stat(dbPath)
-	if errors.Is(err, os.ErrNotExist) || (err == nil && !index.HasWorks(dbPath)) {
+	return app.EnsureIndex(repoDir, dbPath, func() time.Time {
 		fmt.Fprintln(out, "Building index...")
-		return app.RebuildIndex(repoDir, dbPath, priorSyncedAt(dbPath))
-	}
-	return err
+		return priorSyncedAt(dbPath)
+	})
 }
 
 // searchTail is what follows the results in the --json of a search.
