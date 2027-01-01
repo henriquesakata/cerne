@@ -236,7 +236,7 @@ func TestShellWriteShowsTheCaveat(t *testing.T) {
 // F-0823 crit. 9
 func TestShellWriteSettings(t *testing.T) {
 	said := slices.ContainsFunc(project.ResolveSettings(t.TempDir()).Settings, func(s project.ResolvedSetting) bool {
-		return s.ID == "hooks.notes_on_edit" && strings.Contains(s.Description, "A shell command that writes the file counts too")
+		return s.ID == "hooks.notes_on_edit" && strings.Contains(s.Description, "When a shell command writes the file, only the notes that declare it are shown, and this option, not Notes on shell commands, turns them off.")
 	})
 	if !said {
 		t.Error("the option does not say it holds for a shell write")

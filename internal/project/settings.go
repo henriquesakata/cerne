@@ -428,7 +428,7 @@ var settingsRegistry = []Setting{
 	{
 		ID: "hooks.notes_on_edit", Group: "integrations", Title: "Notes on edit", Type: "bool", Default: true,
 		Scopes:      []string{ScopeProject, ScopeHost},
-		Description: "On shows the agent the notes that cite a file or declare it in an edit: trigger when it edits that file: before the edit on Claude Code and Codex, right after it on Cursor, Gemini, Copilot and Droid. A shell command that writes the file counts too, and brings only the notes that declare it. Off stops showing them.",
+		Description: "On shows the agent the notes that cite a file or declare it in an edit: trigger when it edits that file: before the edit on Claude Code and Codex, right after it on Cursor, Gemini, Copilot and Droid. When a shell command writes the file, only the notes that declare it are shown, and this option, not Notes on shell commands, turns them off. Off stops showing them.",
 	},
 	{
 		ID: "hooks.notes_on_bash", Group: "integrations", Title: "Notes on shell commands", Type: "bool", Default: true,
