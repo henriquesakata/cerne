@@ -106,10 +106,10 @@ func bornNotes(repoDir, projDir, where string, born []string) []string {
 // owedElsewhere is bornOwed for the cards the session created in other
 // projects. A project that is gone, moved, unreadable or with the reminder off
 // is skipped (N-0021).
-func owedElsewhere(cacheDir, sess string) (parts, keys []string) {
+func owedElsewhere(cacheDir, sess string) (parts, keys, running []string) {
 	data, err := os.ReadFile(filepath.Join(cacheDir, bornElsewhereSubdir, sess))
 	if err != nil {
-		return nil, nil
+		return nil, nil, nil
 	}
 	type other struct{ id, dir string }
 	var order []other
@@ -139,11 +139,14 @@ func owedElsewhere(cacheDir, sess string) (parts, keys []string) {
 			continue
 		}
 		slices.Sort(cards[o])
-		p, k := bornOwed(repoDir, dir, ofProject(o.id, dir), cards[o])
+		p, k, r := bornOwed(repoDir, dir, ofProject(o.id, dir), cards[o])
 		parts = append(parts, p...)
 		for _, key := range k {
 			keys = append(keys, o.id+"/"+key)
 		}
+		for _, key := range r {
+			running = append(running, o.id+"/"+key)
+		}
 	}
-	return parts, keys
+	return parts, keys, running
 }
