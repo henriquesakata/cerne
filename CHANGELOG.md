@@ -17,6 +17,15 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
   same numbers. A card's cost page and `cerne cost <id>` list every role, model and effort that worked
   on it. The cost stamp gains `by_role_model_effort`; cards stamped before it show "unknown effort"
   where a model ran at more than one.
+  ([#737](https://github.com/henriquesakata/cerne/pull/737))
+
+### Fixed
+
+- **A Claude Code subagent that compacts stays a subagent.** It got the main agent's rules and
+  board, took the one-time notices (a card that changed state, a new version) and, while a judge
+  pack was open, read the work list. It now gets the same text as at its start. Projects get the
+  fix when their `.claude` hooks are renewed.
+  ([#734](https://github.com/henriquesakata/cerne/pull/734))
 
 ## [0.26.1] - 2027-01-01
 

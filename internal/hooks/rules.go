@@ -204,7 +204,8 @@ const GauntletRule = `- GAUNTLET (F-0270): every feature is born with a bar and 
 const registerTail = `- DUPLICATE GUARD: ` + "`" + `feature new` + "`" + `/` + "`" + `work start` + "`" + ` refuse a title similar to a live feature or active work — join that work instead; --force only for a genuinely distinct problem.`
 
 // SubagentRules is the condensed rule text a subagent gets at spawn, ahead of
-// the live work list: SessionStart does not fire inside subagents (F-0150).
+// the live work list: SessionStart does not fire when a subagent starts (F-0150),
+// only after it compacts, and then this same text is handed to it (B-0201).
 func SubagentRules() string { return subagentRules }
 
 // SubagentRulesCodex is the same rules for a block that lists no work (F-0661):

@@ -28,6 +28,20 @@ case $payload in
   exit 0
   ;;
 esac
+# A subagent that compacts runs this hook with its own agent_id beside the
+# parent's session id (B-0201): it gets what its start gives, under this event's
+# name, and nothing of the parent's. With no cerne, or one that does not know
+# the command, it gets nothing, as at its start. Quotes inside a JSON text are
+# escaped, so only a real key matches.
+case $payload in
+*'"agent_id":""'* | *'"agent_id": ""'*) ;;
+*'"agent_id":"'* | *'"agent_id": "'*)
+  command -v cerne >/dev/null 2>&1 || exit 0
+  out=$(printf '%s' "$payload" | cerne hook subagent-context --format claude 2>/dev/null) || exit 0
+  case $out in '{'*) printf '%s\n' "$out" | sed 's/"hookEventName":"SubagentStart"/"hookEventName":"SessionStart"/' ;; esac
+  exit 0
+  ;;
+esac
 # A project marked project.knowledge gets its own rules from cerne (F-0547):
 # only that block is printed. With no output, no cerne or a cerne that fails,
 # the static rules below are printed as written.
