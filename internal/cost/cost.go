@@ -364,7 +364,7 @@ func own(in Inputs, id string) (Report, error) {
 		msg
 		entity string
 	}
-	var all []owned
+	all := make([]owned, 0, countMsgs(folds)) // grown line by line, it is copied again and again
 	type timed struct {
 		ticks []tick
 		spawn map[string]time.Time
