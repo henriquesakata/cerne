@@ -17,7 +17,8 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
   rule to change, or puts the note in `cerne dream --notes --due`, whose request separates the two.
   The file reminder records `edit:<file>` for a note that declares the file, and `cerne note show`
   says how much noise came at the moment and how much before it. Noise on a note with no `edit:`
-  or `bash:` condition counts as before. PRLINK
+  or `bash:` condition counts as before.
+  ([#739](https://github.com/henriquesakata/cerne/pull/739))
 - `cerne guide "spec review"` says how to open the spec critic, so it does not
   inherit the session's effort: the project's reviewer if it sets one, else a
   model and effort you pick, from medium. The refusal after a request for
