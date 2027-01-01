@@ -73,6 +73,7 @@ function Charts({ groups }: { groups: RoleGroup[] }) {
       label: (
         <>
           {name(g.model, g.effort, m.mixed)}
+          {g.small && ' '}
           {g.small && <span className="role-few">{m.few}</span>}
         </>
       ),
@@ -111,8 +112,8 @@ function Groups({ groups }: { groups: RoleGroup[] }) {
   const { t, lang } = useT()
   const m = t.costs.roleModels
   const name = usePairName()
-  const part = (what: string, p: RolePart | null) => (p ? m.part(what, p.with, p.of) : `${what} ${m.notMeasured}`)
-  const pairs = (list: CostCombo[]) => list.map((p) => `${name(p.model, p.effort, m.notMeasured)} ${fmtShare(p.share)}`).join(' · ')
+  const part = (what: string, p: RolePart | null) => (p ? m.part(what, p.with, p.of) : `${what}: ${m.notMeasured}`)
+  const pairs = (list: CostCombo[]) => list.map((p) => `${name(p.model, p.effort, m.notMeasured)} ${fmtShare(p.share)}`).join(', ')
   return (
     <ul className="role-groups">
       {groups.map((g) => (

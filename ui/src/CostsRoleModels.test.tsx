@@ -110,7 +110,7 @@ describe('Custos — modelo e esforço por papel (F-0829)', () => {
     expect(big).toHaveTextContent('2,9 mi · soma 26 mi · 9 cards')
     expect(big).not.toHaveTextContent('poucos cards')
     expect(small).toHaveTextContent(`${OPUS} · low`)
-    expect(small).toHaveTextContent('poucos cards')
+    expect(small).toHaveTextContent(`${OPUS} · low poucos cards`)
     expect(small).toHaveClass('usage-bar-dim')
     expect(rows('Retrabalho do card inteiro, não só do papel')[0]).toHaveTextContent('3 de 9')
     expect(rows('Tempo de agente do card inteiro, não só do papel')[0]).toHaveTextContent('2h 10min')
@@ -127,8 +127,8 @@ describe('Custos — modelo e esforço por papel (F-0829)', () => {
     const unknown = group(OPUS, 'unknown', 2)
     await show(report({ role_models: roles(comparison([g, mixed, unknown], { comparable: true })) }))
     expect(block()).toHaveTextContent('1min (7 de 9 cards medidos)')
-    expect(block()).toHaveTextContent('achado grave do crítico não medido')
-    expect(block()).toHaveTextContent('derrota do juiz não medido')
+    expect(block()).toHaveTextContent('achado grave do crítico: não medido')
+    expect(block()).toHaveTextContent('derrota do juiz: não medido')
     const rework = within(within(block()).getByRole('list', { name: /^Retrabalho/ })).getAllByRole('listitem')
     expect(rework[0]).toHaveTextContent('não medido')
     expect(rework[0]).not.toHaveTextContent('0 de')
@@ -149,7 +149,7 @@ describe('Custos — modelo e esforço por papel (F-0829)', () => {
     const card = within(details).getByRole('link', { name: 'F-0007 Três pares' })
     expect(card).toHaveAttribute('href', '#/costs/F-0007')
     const li = card.closest('li')!
-    for (const text of ['2,9 mi', 'tempo de agente não medido', 'retrabalho não medido', '83%', `${OPUS} · low 10%`, `${OPUS} · high 7%`])
+    for (const text of ['2,9 mi', 'tempo de agente não medido', 'retrabalho não medido', `83%, ${OPUS} · low 10%, ${OPUS} · high 7%`])
       expect(li).toHaveTextContent(text)
   })
 
@@ -179,6 +179,12 @@ describe('Custos — modelo e esforço por papel (F-0829)', () => {
     await show(report({ role_models: roles(comparison([], { level: '', entered: 0 })) }), '#/costs?level=unknown')
     expect(block()).toHaveTextContent('não há nível para comparar')
     expect(within(block()).queryByRole('list')).not.toBeInTheDocument()
+  })
+
+  // F-0829 crit. 8
+  it('um card que entrou é dito no singular', async () => {
+    await show(report({ role_models: roles(comparison([group(OPUS, 'low', 1)], { entered: 1 })) }))
+    expect(block()).toHaveTextContent('1 de 79 cards entrou ·')
   })
 
   // F-0829 crit. 5
