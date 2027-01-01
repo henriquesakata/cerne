@@ -417,8 +417,9 @@ func incompleteCards(repoDir, projDir string, ids []string) []string {
 // owedChecks lists, for each of ids that is a candidate bug whose next step is
 // an agent's independent check, the step cerne next gives (B-0198), with the
 // key that rations it: a later vote or completion is another debt. A bug that
-// cannot be read is left out.
-func owedChecks(repoDir, projDir string, ids []string) (lines, keys []string) {
+// cannot be read is left out. running are the ids whose check is announced
+// less than 1 h ago (F-0821): nothing is owed, and the reminder forgets them.
+func owedChecks(repoDir, projDir string, ids []string) (lines, keys, running []string) {
 	for _, id := range ids {
 		f, err := store.LoadFeature(repoDir, id)
 		if err != nil {
@@ -432,21 +433,31 @@ func owedChecks(repoDir, projDir string, ids []string) (lines, keys []string) {
 		if err != nil || st.Actor != app.ActorAgent {
 			continue // not the agent's: an open question is a person's first
 		}
+		if st.Running != nil {
+			running = append(running, id)
+			continue
+		}
 		line := id + " — next: " + st.Step
 		if st.Command != "" {
 			line += " (run: " + st.Command + ")"
 		}
-		lines, keys = append(lines, line), append(keys, fmt.Sprintf("%s=%d", id, route))
+		key := fmt.Sprintf("%s=%d", id, route)
+		// A check that was announced and lost is a new debt, told once more
+		// (F-0821): read from the log, so no Stop has to see it running.
+		if at := app.LastBugCheckStart(repoDir, id); !at.IsZero() {
+			key += fmt.Sprintf("@%d", at.Unix())
+		}
+		lines, keys = append(lines, line), append(keys, key)
 	}
-	return lines, keys
+	return lines, keys, running
 }
 
 // bornOwed is what the cards ids of one project still owe the session that
 // opened them: the reminder's paragraphs and the key that rations them. where
 // names another project, "" the session's.
-func bornOwed(repoDir, projDir, where string, ids []string) (parts, keys []string) {
+func bornOwed(repoDir, projDir, where string, ids []string) (parts, keys, running []string) {
 	lines := incompleteCards(repoDir, projDir, ids)
-	checks, checkKeys := owedChecks(repoDir, projDir, ids)
+	checks, checkKeys, running := owedChecks(repoDir, projDir, ids)
 	for _, l := range lines {
 		id, _, _ := strings.Cut(l, " ")
 		keys = append(keys, id)
@@ -457,7 +468,7 @@ func bornOwed(repoDir, projDir, where string, ids []string) (parts, keys []strin
 	if len(checks) > 0 {
 		parts = append(parts, fmt.Sprintf("cerne: %d bug(s) this session registered%s still wait for the independent check, which is yours to start:\n%s\nDo not end the turn without it; if you cannot start another agent, say so to the person in your reply.", len(checks), where, strings.Join(checks, "\n")))
 	}
-	return parts, append(keys, checkKeys...)
+	return parts, append(keys, checkKeys...), running
 }
 
 // stopBornIncomplete (F-0634) names the cards this session opened that are
@@ -483,17 +494,26 @@ func stopBornIncomplete(cacheDir, repoDir, projDir string, in hookInput) (string
 		}
 	}
 	slices.Sort(ids)
-	parts, keys := bornOwed(repoDir, projDir, "", ids)
-	farParts, farKeys := owedElsewhere(cacheDir, in.SessionID)
+	parts, keys, running := bornOwed(repoDir, projDir, "", ids)
+	farParts, farKeys, farRunning := owedElsewhere(cacheDir, in.SessionID)
 	parts, keys = append(parts, farParts...), append(keys, farKeys...)
-	if len(parts) == 0 {
-		return "", nil
-	}
+	marker := filepath.Join(cacheDir, stopBornSubdir, in.SessionID)
+	prev := toldBut(marker, append(running, farRunning...))
 	// Rationed (F-0634): the same debt reminds once.
 	key := strings.Join(keys, " ")
-	marker := filepath.Join(cacheDir, stopBornSubdir, in.SessionID)
-	if prev, err := os.ReadFile(marker); err == nil && strings.TrimSpace(string(prev)) == key {
+	if len(parts) == 0 || prev == key {
 		return "", nil
 	}
 	return strings.Join(parts, "\n\n"), writeMarker(marker, key)
+}
+
+// toldBut is what the reminder's marker says without the checks that are
+// running (F-0821): one that starts does not repeat the debt of the others.
+func toldBut(marker string, running []string) string {
+	data, _ := os.ReadFile(marker) // none yet: nothing told
+	told := slices.DeleteFunc(strings.Fields(string(data)), func(k string) bool {
+		id, _, check := strings.Cut(k, "=") // without "=" it is the card's completion
+		return check && slices.Contains(running, id)
+	})
+	return strings.Join(told, " ")
 }

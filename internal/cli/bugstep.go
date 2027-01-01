@@ -122,6 +122,7 @@ func printApprovalAsk(w io.Writer, ctx projCtx, f store.Feature, accepts string)
 		fmt.Fprintln(w, waitStep(f.ID, domain.StateApproved))
 		return
 	}
+	fmt.Fprintf(w, "  - before starting the checking agent, %s\n", app.AnnounceAsk(app.KindBugCheck, f.ID))
 	fmt.Fprintf(w, "  - independent check, instead of asking a person: once nothing is listed (or the check is refused at the end), start an agent with a fresh context that did not find the bug and give it the card id and the code, never your reasoning\n")
 	fmt.Fprintf(w, "  - record its answer: cerne bug verify %s --verdict <confirmed|not-a-bug|unsure> --source \"<where the expected behavior is written>\" --file <report.md>\n", f.ID)
 	fmt.Fprintf(w, "  - after a confirmed, fix it right away: cerne feature start %s — do not wait for a person\n", f.ID)

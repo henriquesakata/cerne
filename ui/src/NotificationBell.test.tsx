@@ -1,23 +1,30 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import '@testing-library/jest-dom/vitest'
 import type { LifecycleEvent, ModelsChange } from './api'
 
 // O provider/sino só importam fetchEvents de ./api e useProjects de ./live;
 // os mocks abaixo isolam o componente do EventSource e do fetch reais.
 const fetchEventsMock = vi.fn<() => Promise<LifecycleEvent[]>>()
+const fetchEventsForMock = vi.fn<(pid: string) => Promise<LifecycleEvent[]>>()
 vi.mock('./api', () => ({
   fetchEvents: () => fetchEventsMock(),
+  fetchEventsFor: (pid: string) => fetchEventsForMock(pid),
 }))
 // live.modelsChange (F-0311): o último refresh do catálogo anunciado no SSE.
-const live: { modelsChange: ModelsChange | null } = { modelsChange: null }
+const live: { modelsChange: ModelsChange | null; version: number; lastChange: { pid: string } | null } = {
+  modelsChange: null,
+  version: 0,
+  lastChange: null,
+}
 vi.mock('./live', () => ({
   useProjects: () => ({
     projects: [],
     activePid: 'p1',
     setActivePid: () => {},
     changed: new Set<string>(),
-    version: 0,
+    version: live.version,
+    lastChange: live.lastChange,
     modelsChange: live.modelsChange,
   }),
 }))
@@ -47,7 +54,10 @@ beforeEach(() => {
   cleanup()
   localStorage.clear()
   fetchEventsMock.mockReset()
+  fetchEventsForMock.mockReset()
   live.modelsChange = null
+  live.version = 0
+  live.lastChange = null
 })
 
 describe('NotificationBell', () => {
@@ -231,5 +241,72 @@ describe('NotificationBell — catálogo de modelos (F-0311)', () => {
     expect(screen.getByText('10 propostas para decidir')).toBeInTheDocument()
     expect(screen.getAllByText('ação')).toHaveLength(1)
     expect(screen.getByText('passada concluída')).toBeInTheDocument()
+  })
+})
+
+// F-0821 crit. 13: the announcement of a check or a read reaches neither the
+// bell nor the system; the answer does both.
+describe('announced checks', () => {
+  const banners: string[] = []
+  beforeEach(() => {
+    banners.length = 0
+    localStorage.setItem('cerne.notif.native', 'true')
+    vi.spyOn(document, 'hasFocus').mockReturnValue(false)
+    vi.stubGlobal(
+      'Notification',
+      class {
+        static permission = 'granted'
+        constructor(_title: string, opts: { body: string }) {
+          banners.push(opts.body)
+        }
+      },
+    )
+    return () => {
+      vi.unstubAllGlobals()
+      vi.restoreAllMocks()
+    }
+  })
+  const typed = (type: string): LifecycleEvent => ({ ...ev(type, 60_000), type })
+  const starts = [typed('feature.bug_check_started'), typed('feature.spec_review_started')]
+  const answers = [typed('feature.bug_checked')]
+  const ui = () => (
+    <NotificationsProvider>
+      <NotificationBell />
+    </NotificationsProvider>
+  )
+
+  it('on the active project', async () => {
+    fetchEventsMock.mockResolvedValue([])
+    const view = render(ui())
+    await waitFor(() => expect(fetchEventsMock).toHaveBeenCalledTimes(1))
+    const arrive = async (evs: LifecycleEvent[]) => {
+      fetchEventsMock.mockResolvedValue(evs)
+      live.version++
+      await act(async () => view.rerender(ui()))
+    }
+
+    await arrive(starts)
+    expect(document.querySelector('.notif-badge')).not.toBeInTheDocument()
+    expect(banners).toEqual([])
+
+    await arrive([...starts, ...answers])
+    expect(screen.getByText('1')).toBeInTheDocument()
+    expect(banners).toHaveLength(1)
+  })
+
+  it('on another project', async () => {
+    fetchEventsMock.mockResolvedValue([])
+    const view = render(ui())
+    const arrive = async (evs: LifecycleEvent[]) => {
+      fetchEventsForMock.mockResolvedValue(evs)
+      live.lastChange = { pid: 'p2' }
+      await act(async () => view.rerender(ui()))
+    }
+
+    await arrive(starts)
+    expect(banners).toEqual([])
+
+    await arrive([...starts, ...answers])
+    expect(banners).toHaveLength(1)
   })
 })

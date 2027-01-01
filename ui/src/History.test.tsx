@@ -106,3 +106,27 @@ describe('History — hora do evento (F-0493)', () => {
     expect(container.querySelector('.history-at')).toHaveTextContent('ontem')
   })
 })
+
+// F-0821 crit. 13
+describe('History — início de conferência (F-0821)', () => {
+  it.each([
+    ['pt-BR', ['conferência do bug iniciada', 'leitura da spec iniciada', 'bug conferido']],
+    ['en', ['bug check started', 'spec read started', 'bug checked']],
+  ] as const)('rotula os eventos (%s)', async (lang, wants) => {
+    localStorage.setItem('cerne-lang', lang)
+    api.fetchEvents.mockResolvedValue(
+      ['feature.bug_check_started', 'feature.spec_review_started', 'feature.bug_checked'].map((type, i) => ({
+        ...events[0],
+        id: String(i),
+        type,
+      })),
+    )
+    render(
+      <I18nProvider>
+        <History />
+      </I18nProvider>,
+    )
+    for (const want of wants) expect(await screen.findByText(want)).toBeInTheDocument()
+    localStorage.clear()
+  })
+})
