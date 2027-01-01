@@ -21,11 +21,24 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// notACommand are the leading words quoted on purpose that name no command,
-// each with why.
+// notACommand are the pages that quote on purpose words that name no command,
+// "<file> <leading words>", each with why.
 var notACommand = map[string]string{
-	"feature show":  "the cerne-authoring skill warns that it does not exist",
-	"--marketplace": "copilot plugin install, where cerne is the plugin name",
+	"skills/cerne-authoring/SKILL.md feature show":               "the skill warns that it does not exist",
+	"skills/cerne-authoring/reference/lifecycle.md feature show": "the skill warns that it does not exist",
+	"docs/how-to/connect-agents.md --marketplace":                "/plugin install, where cerne is the plugin name",
+}
+
+// quotedOnPurpose is the entry of notACommand that excuses a quote.
+func quotedOnPurpose(q quote) (string, bool) {
+	file, _, _ := strings.Cut(q.at, ":")
+	said := file + " " + strings.Join(commandWords(q.line), " ") + " "
+	for key := range notACommand {
+		if strings.HasPrefix(said, key+" ") {
+			return key, true
+		}
+	}
+	return "", false
 }
 
 type quote struct {
@@ -295,17 +308,12 @@ func TestEveryQuotedCommandExists(t *testing.T) {
 		if why == "" {
 			continue
 		}
-		words := strings.Join(commandWords(q.line), " ")
-		var onPurpose bool
-		for key := range notACommand {
-			if strings.HasPrefix(words+" ", key+" ") {
-				used[key], onPurpose = true, true
-			}
-		}
-		if onPurpose {
+		if key, ok := quotedOnPurpose(q); ok {
+			used[key] = true
 			continue
 		}
-		t.Errorf("%s: `cerne %s`: %s. Quote the command as 'cerne <command> --help' lists it, or, if it is quoted as one that does not exist, add it to notACommand in internal/cli/quotedcommands_test.go; why: cerne show N-0269", q.at, words, why)
+		words := strings.Join(commandWords(q.line), " ")
+		t.Errorf("%s: `cerne %s`: %s. Quote the command as 'cerne <command> --help' lists it, or, if it is quoted as one that does not exist, add its page and words to notACommand in internal/cli/quotedcommands_test.go; why: cerne show N-0269", q.at, words, why)
 	}
 	for words := range notACommand {
 		if !used[words] {
@@ -341,6 +349,19 @@ func TestEveryQuotedCommandOfAChainIsRead(t *testing.T) {
 	}
 	if want := []string{"p.md:1 status", "p.go:2 next", "p.go:2 errata", "p.go:2 ui"}; !slices.Equal(got, want) {
 		t.Errorf("read %q, want %q", got, want)
+	}
+}
+
+// F-0818 crit. 6: an exception holds in the page that needs it, not in every
+// page: quoting 'cerne feature show' anywhere else is the mistake.
+func TestEveryQuotedCommandExceptionIsOfItsPage(t *testing.T) {
+	for at, want := range map[string]bool{
+		"skills/cerne-authoring/SKILL.md:16": true,
+		"docs/first-week.md:16":              false,
+	} {
+		if _, got := quotedOnPurpose(quote{at, "feature show F-0001"}); got != want {
+			t.Errorf("%s: quoted on purpose %v, want %v", at, got, want)
+		}
 	}
 }
 
