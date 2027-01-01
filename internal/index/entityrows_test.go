@@ -171,8 +171,14 @@ func TestIndexWithUnknownRowsIsRebuiltOnce(t *testing.T) {
 				t.Error("HasWorks = true: the search would not rebuild it")
 			}
 			before := column(t, raw, realRowsSQL)
-			if err := Update(repo, db, []string{"N-0001"}, time.Time{}); err == nil {
-				t.Error("Update accepted it")
+			ids := []string{"N-0001"}
+			if c.told { // refused whatever the write touches, or its marks would vouch for the other rows
+				ids = []string{"D-0001", "N-0001"}
+			}
+			for _, id := range ids {
+				if err := Update(repo, db, []string{id}, time.Time{}); err == nil {
+					t.Errorf("Update of %s accepted it", id)
+				}
 			}
 			if after := column(t, raw, realRowsSQL); !slices.Equal(after, before) {
 				t.Errorf("rows %q\nbefore %q", after, before)
