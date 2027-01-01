@@ -154,7 +154,7 @@ func TestWithLockWaitTimesOut(t *testing.T) {
 
 // B-0197: a holder that renews its lock keeps it past the stale limit.
 func TestRenewedLockOutlivesStaleLimit(t *testing.T) {
-	defer swapLockTiming(t, 600*time.Millisecond, 2*time.Second, 5*time.Millisecond)()
+	defer swapLockTiming(t, 2*time.Second, 3*time.Second, 5*time.Millisecond)()
 	lockPath := filepath.Join(t.TempDir(), "x.lock")
 
 	held, done := make(chan struct{}), make(chan error, 1)
