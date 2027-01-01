@@ -121,6 +121,9 @@ func TestMaterializeWritesOnlyWhatChanged(t *testing.T) {
 			if err := os.Remove(at("empty/deep/x")); err != nil {
 				t.Fatal(err)
 			}
+			if err := os.Mkdir(filepath.Join(docs, "dream"), 0o755); err != nil { // its .pending was used up
+				t.Fatal(err)
+			}
 
 			fresh := filepath.Join(t.TempDir(), ".docs")
 			pull(fresh)
