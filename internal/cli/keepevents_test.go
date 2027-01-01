@@ -157,6 +157,7 @@ func TestCompleteCountsAnEventThatArrivesMeanwhile(t *testing.T) {
 					if err := app.AppendCriticPass(repoDir, "F-0001", gauntlet.CriticPass{N: 1}); err != nil {
 						t.Error(err)
 					}
+					commitBackend(t, repoDir) // as a pull lands it: the reset under the lock drops what has no commit
 				}
 				return count()
 			}
