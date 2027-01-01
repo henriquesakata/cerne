@@ -248,7 +248,7 @@ func (r *Renewal) stageEntity(repoDir, id, scope string, kept, okf bool) error {
 		if err != nil {
 			return err
 		}
-		_, err = copyEntry(repoDir, stage, kind, id, title, r.fresh, r.blocks, okf, meta, map[string]string{})
+		_, err = copyEntry(repoDir, toDir(stage), kind, id, title, r.fresh, r.blocks, okf, meta, map[string]string{})
 		return err
 	}
 	return nil
@@ -267,7 +267,7 @@ func (r *Renewal) stageFeature(repoDir, id, scope string, kept, okf bool) error 
 	if err != nil {
 		return err
 	}
-	_, err = copyFeatureDocs(repoDir, stage, f, okf, r.fresh, r.blocks, map[string]string{})
+	_, err = copyFeatureDocs(repoDir, toDir(stage), f, okf, r.fresh, r.blocks, map[string]string{})
 	return err
 }
 

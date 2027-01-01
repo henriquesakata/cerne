@@ -17,7 +17,7 @@ const logMaxEntries = 200
 // `* **<type>**: <entity> — <payload k=v, key-sorted> (<actor>)`. The entity
 // id becomes a relative link when it was materialized in this pull (idPath),
 // plain text otherwise — OKF consumers tolerate either.
-func writeLog(docsDir string, events []domain.Event, idPath map[string]string, manifest map[string]string) error {
+func writeLog(out sink, events []domain.Event, idPath map[string]string, manifest map[string]string) error {
 	sorted := make([]domain.Event, len(events))
 	copy(sorted, events)
 	sort.SliceStable(sorted, func(i, j int) bool {
@@ -62,7 +62,7 @@ func writeLog(docsDir string, events []domain.Event, idPath map[string]string, m
 		b.WriteString("\n")
 	}
 
-	sum, err := writeFile(docsDir, "log.md", []byte(b.String()))
+	sum, err := out("log.md", []byte(b.String()))
 	if err != nil {
 		return err
 	}
