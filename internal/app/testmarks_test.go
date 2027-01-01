@@ -113,6 +113,12 @@ func TestTestMarksFollowTheFiles(t *testing.T) {
 		}
 	}
 	check(true, "both marked")
+	riskWrite(t, projDir, "a_test.go", "package x\n// F-9001 crit. 1, 1\n") // same size
+	later := time.Now().Add(time.Hour)
+	if err := os.Chtimes(filepath.Join(projDir, "a_test.go"), later, later); err != nil {
+		t.Fatal(err)
+	}
+	check(false, "same size, later time")
 	riskWrite(t, projDir, "a_test.go", "package x\n// F-9001 crit. 1\n")
 	check(false, "changed")
 	riskWrite(t, projDir, "b_test.go", "package x\n// F-9001 crit. 2\n")
