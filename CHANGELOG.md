@@ -17,6 +17,15 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
   4 h. While it runs, `cerne next` says to wait instead of starting another agent. The start is in
   History and does not ring the bell.
 
+### Fixed
+
+- Questions sent at once to `cerne ui` or `cerne serve` before the search index
+  exists build it once and all answer. Each one rebuilt it, and on a slow machine
+  they answered `database is locked` or `could not acquire backend lock`. The same
+  holds for `cerne ask` and `cerne search` run side by side, and a long build is no
+  longer taken over by another command.
+  ([#718](https://github.com/henriquesakata/cerne/pull/718))
+
 ## [0.26.0] - 2027-01-01
 
 ### Highlights

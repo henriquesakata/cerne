@@ -199,14 +199,35 @@ func runWorkQuery(db *sql.DB, match string, limit int) ([]WorkResult, int, error
 // tables; an index built before works or passages were indexed (or with an
 // older works schema, or before experiences, F-0697, or their learnings, F-0720, without every note's questions, F-0742, or without the delivered cards, F-0800) does not and must be rebuilt once (N-0275).
 func HasWorks(dbPath string) bool {
+	has, _ := CheckWorks(dbPath)
+	return has
+}
+
+// CheckWorks is HasWorks telling a busy database apart: ErrBusy says another
+// writer holds it, which says nothing about its tables (B-0197). Any other
+// failure reads as an index that lacks them.
+func CheckWorks(dbPath string) (bool, error) {
 	db, err := openDB(dbPath)
 	if err != nil {
-		return false
+		return false, nil
 	}
 	defer db.Close()
-	var n, marked, asked, cards int
-	return db.QueryRow(`SELECT count(*) FROM sqlite_master WHERE (name = 'works_fts' AND sql LIKE '%raw_title%') OR name = 'passages'`).Scan(&n) == nil && n == 2 &&
-		db.QueryRow(hasExperiencesSQL).Scan(&marked) == nil && marked == 1 &&
-		db.QueryRow(hasQuestionsSQL).Scan(&asked) == nil && asked == 1 &&
-		db.QueryRow(hasCardsSQL).Scan(&cards) == nil && cards == 1
+	var tables, marked, asked, cards int
+	err = db.QueryRow(`SELECT count(*) FROM sqlite_master WHERE (name = 'works_fts' AND sql LIKE '%raw_title%') OR name = 'passages'`).Scan(&tables)
+	if err == nil {
+		err = db.QueryRow(hasExperiencesSQL).Scan(&marked)
+	}
+	if err == nil {
+		err = db.QueryRow(hasQuestionsSQL).Scan(&asked)
+	}
+	if err == nil {
+		err = db.QueryRow(hasCardsSQL).Scan(&cards)
+	}
+	if err != nil {
+		if errors.Is(wrapBusy(err), ErrBusy) {
+			return false, ErrBusy
+		}
+		return false, nil
+	}
+	return tables == 2 && marked == 1 && asked == 1 && cards == 1, nil
 }
