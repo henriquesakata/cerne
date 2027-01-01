@@ -17,6 +17,13 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
   4 h. While it runs, `cerne next` says to wait instead of starting another agent. The start is in
   History and does not ring the bell.
 
+### Changed
+
+- **A write costs less on a large project.** cerne goes straight to the search index entries of
+  the document that changed, instead of reading the whole index to find them, in `cerne push`,
+  in every command that writes and in `cerne pull`. The first command that uses the index after
+  the update rebuilds it once.
+
 ## [0.26.0] - 2027-01-01
 
 ### Highlights
