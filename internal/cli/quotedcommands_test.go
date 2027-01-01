@@ -134,6 +134,8 @@ func markdownQuotes(file, text string) []quote {
 	}
 	var para []string
 	fenced, first := false, 0
+	var held string // a command a trailing \ continues, from line start
+	start := 0
 	flush := func() {
 		prose := strings.Join(para, "\n")
 		for _, m := range inlineCode.FindAllStringSubmatchIndex(prose, -1) {
@@ -146,9 +148,19 @@ func markdownQuotes(file, text string) []quote {
 		switch {
 		case strings.HasPrefix(t, "```") || strings.HasPrefix(t, "~~~"):
 			flush()
+			add(start, held)
+			held = ""
 			fenced = !fenced
 		case fenced:
-			add(i+1, l)
+			if held == "" {
+				start = i + 1
+			}
+			if part, more := strings.CutSuffix(t, `\`); more {
+				held += part + " "
+				continue
+			}
+			add(start, held+l)
+			held = ""
 		case t == "":
 			flush()
 		default:
@@ -281,6 +293,18 @@ func TestEveryQuotedCommandExists(t *testing.T) {
 		if !used[words] {
 			t.Errorf("notACommand lists %q, which nothing quotes any more: remove it (cerne show N-0269)", words)
 		}
+	}
+}
+
+// F-0818 crit. 6: a command a fenced block continues over lines is one command,
+// told at the line where it starts.
+func TestEveryQuotedCommandContinuedIsReadWhole(t *testing.T) {
+	var got []string
+	for _, q := range markdownQuotes("p.md", "text\n\n```sh\ncerne note list \\\n    [--all] \\\n    --nope\ncerne next\n```\n") {
+		got = append(got, q.at+" "+strings.Join(commandWords(q.line), " "))
+	}
+	if want := []string{"p.md:4 note list --all --nope", "p.md:7 next"}; !slices.Equal(got, want) {
+		t.Errorf("read %q, want %q", got, want)
 	}
 }
 
