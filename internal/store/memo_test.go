@@ -4,6 +4,8 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -218,7 +220,10 @@ func TestAReadUnderWayIsSharedAndNeverOutlivesAWrite(t *testing.T) {
 	go func() { got <- read() }()
 	<-began
 	go func() { got <- read() }()
-	time.Sleep(20 * time.Millisecond) // long enough for the second to ask
+	// The second has asked once it waits on the first's lock, or reads by itself.
+	for buf := make([]byte, 1<<20); reads.Load() == 1 && !strings.Contains(string(buf[:runtime.Stack(buf, true)]), "[sync.Mutex.Lock"); {
+		time.Sleep(time.Millisecond)
+	}
 	close(goOn)
 	if a, b := <-got, <-got; a != 1 || b != 1 {
 		t.Fatalf("two readers at once got the reads %d and %d", a, b)
