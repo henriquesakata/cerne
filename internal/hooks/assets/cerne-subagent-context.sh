@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # SubagentStart hook installed by `cerne hook install` (F-0150). SessionStart
-# does not fire inside subagents, so every subagent would otherwise start blind
-# to cerne; this hook injects, via additionalContext at spawn, the condensed
+# does not fire when a subagent starts, only after it compacts (B-0201), so every
+# subagent would otherwise start blind to cerne; this hook injects, via additionalContext at spawn, the condensed
 # cerne rules, the live work list and the session's task (F-0661). cerne builds
 # them in one process and asks no remote (F-0805). It degrades silently
 # (exit 0, no output) when the cerne binary is absent or older than the command,
