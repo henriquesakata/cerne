@@ -854,6 +854,10 @@ type entityFiles[T any] struct {
 // again, spent waiting in the kernel.
 const entityReaders = 4
 
+// ListRead, when set, is told each entity folder read from disk: how a test
+// counts them. It must not read a list.
+var ListRead func(dir string)
+
 // readEntities reads the entity files of dir, in parallel (F-0800); none
 // without the dir.
 func readEntities[T any](dir string) (entityFiles[T], error) {
@@ -880,5 +884,8 @@ func readEntities[T any](dir string) (entityFiles[T], error) {
 		})
 	}
 	wg.Wait()
+	if ListRead != nil {
+		ListRead(dir)
+	}
 	return entityFiles[T]{list, errs}, nil
 }
