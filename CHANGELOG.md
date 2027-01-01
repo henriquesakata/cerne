@@ -33,6 +33,9 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
   that waited for their file or command, and the rejected-notes list. A held note
   the agent opened takes an answer in `cerne note feedback`.
   Ask `cerne guide "why did this note reach the agent, or not?"`.
+- **An approved card that only waits its turn no longer shows the clock.** When a handoff cites two
+  or more open cards, its approved ones show the dot, and the text opens with the queue they are in.
+  The clock stays on a card on hold, on one in development and on a handoff of a single open card.
 - For contributors: `scripts/preflight.sh` now fails before the push on a
   `ui/dist` or a secret in the commits of the branch, on an MCP tool missing
   from the bundle manifest, on a stale list of agents and on a quoted `cerne`
