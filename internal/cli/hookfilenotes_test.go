@@ -4,10 +4,12 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
 	"github.com/henriquesakata/cerne/internal/app"
+	"github.com/henriquesakata/cerne/internal/project"
 )
 
 // fileProject is a project whose notes declare the files given, ids N-0001 on.
@@ -230,6 +232,12 @@ func TestShellWriteShowsTheCaveat(t *testing.T) {
 
 // F-0823 crit. 9
 func TestShellWriteSettings(t *testing.T) {
+	said := slices.ContainsFunc(project.ResolveSettings(t.TempDir()).Settings, func(s project.ResolvedSetting) bool {
+		return s.ID == "hooks.notes_on_edit" && strings.Contains(s.Description, "A shell command that writes the file counts too")
+	})
+	if !said {
+		t.Error("the option does not say it holds for a shell write")
+	}
 	for setting, want := range map[string]bool{"notes_on_edit": false, "notes_on_bash": true} {
 		projDir, cacheDir, _ := fileProject(t, []string{"Keep a short", "edit:src/a.go"})
 		appendRC(t, projDir, "\n[hooks]\n"+setting+" = false\n")
