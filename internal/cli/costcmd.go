@@ -51,6 +51,7 @@ func newCostCmd() *cobra.Command {
 			"thread's, a By role block (builder, critic, judge, other, main) follows the per-model one. Without <id>, the project view per entity. Tokens only — no monetary value. Copilot premium requests are shown apart: a request multiplier, never tokens or money. Codex tokens come with their rollouts as provenance, and Codex reports no money value. Not " +
 			"'cerne savings', which measures the reading an agent is spared. An id with children (an epic) also " +
 			"sums their stamped anchors and names the children without one. --json for structured output. " +
+			"With <id> it also lists every role, model and effort that worked on the card, with the weighted cost and the share of the role (combos in the JSON); 'cerne cost compare --role <role>' compares the delivered cards by them. " +
 			"In it, cerne.by_command has the calls, wall time and bytes written of each cerne command the card ran, and cerne.total their sum (commands that run until stopped left out). " +
 			"--stamp, after 'cerne feature complete' and before the human accept, writes the cost into the " +
 			"feature's result as a '## Custo' block with a machine-readable anchor (re-stamping replaces it).",
@@ -71,6 +72,7 @@ func newCostCmd() *cobra.Command {
 	cmd.Flags().BoolVar(&asJSON, "json", false, "machine-readable JSON output")
 	cmd.Flags().BoolVar(&stamp, "stamp", false, "write the cost into the implemented feature's result (## Custo)")
 	cmd.AddCommand(newCostAttributeCmd())
+	cmd.AddCommand(newCostCompareCmd())
 	cmd.AddCommand(newCostBackfillCmd())
 	cmd.AddCommand(newCostBackfillEffortCmd())
 	return cmd
@@ -270,15 +272,24 @@ func runCost(cmd *cobra.Command, dir, id string, asJSON bool) error {
 		return err
 	}
 	_ = putCerneUse(&r) // a log that cannot be read reads as not measured; --stamp warns
-	r.Price(app.NewPricer())
+	pricer := app.NewPricer()
+	r.Price(pricer)
+	var combos []app.CostCombo // one card's only
+	if id != "" {
+		combos = app.RoleCombos(r, pricer)
+	}
 	out := cmd.OutOrStdout()
 	if asJSON {
 		enc := json.NewEncoder(out)
 		enc.SetIndent("", "  ")
-		return enc.Encode(r)
+		return enc.Encode(struct {
+			cost.Report
+			Combos []app.CostCombo `json:"combos,omitempty"`
+		}{r, combos})
 	}
 	renderCost(out, r)
 	renderWeighted(out, r)
+	renderCombos(out, r, combos)
 	return nil
 }
 

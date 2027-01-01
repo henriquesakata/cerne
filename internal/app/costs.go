@@ -26,6 +26,16 @@ import (
 // the costs screen shows only measured data (F-0391).
 var ErrNoCostStamped = errors.New("no cost stamped")
 
+// costsDefaultDays is the costs screen's default period: the last 8 weeks,
+// today included.
+const costsDefaultDays = 56
+
+// DefaultCostsPeriod is that period at now, for the screen and `cost compare`.
+func DefaultCostsPeriod(now time.Time) (since, until time.Time) {
+	until = time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC)
+	return until.AddDate(0, 0, 1-costsDefaultDays), until
+}
+
 // CostsQuery is the costs screen's period — [Since, Until], whole UTC days —
 // and its filters; "" keeps every value, "unknown" picks the features with no
 // level or no effort, measured or declared.

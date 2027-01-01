@@ -23,6 +23,9 @@ func stampBlock(t *testing.T, result string) string {
 	return rest[:j+3]
 }
 
+// F-0829 crit. 2, 16: the block of combinations and the stamp's new field are
+// the only changes to it.
+//
 // TestCostClaudeOnlyUnchanged pins the text and the stamp of a Claude-only
 // scope, so the Copilot reader leaves them byte-identical.
 func TestCostClaudeOnlyUnchanged(t *testing.T) { // F-0629 crit. 16
@@ -75,6 +78,9 @@ Unattributed (messages of these ledger sessions outside any binding): input 5 ·
 Weighted tokens: 10042 (1 = one input token of the reference model)
   weights of claude-opus-5-5: input 1 · cache write 1.25 (1 hour 2) · cache read 0.05 · output 5
   weights of claude-sonnet-5: input 0.5 · cache write 0.625 (1 hour 1) · cache read 0.05 · output 2.5
+Who worked on this card (from the transcripts; weighted tokens by each model's weights, share of the role):
+  main  claude-opus-5-5 · unknown effort  5018  100%
+  other  claude-sonnet-5 · unknown effort  5024  100%
 `,
 	"project": `Project: tokens from the Claude Code transcripts of the sessions recorded in the ledger, attributed to entities (no monetary value)
   input           3            new input tokens, billed at the full input rate
@@ -123,5 +129,5 @@ Tempo ativo: 1min 30s · relógio: 1min 30s · por fase: sem fase 1min 30s · po
 Não atribuído (mensagens dessas sessões do ledger fora de qualquer ligação): input 5 · cache_creation 0 · cache_read 0 · output 5.
 Atenção: 1 sessão(ões) sem transcript nem snapshot; total parcial.
 
-<!-- cerne:cost v1 {"id":"F-0001","counters":{"input":3,"cache_creation":30,"cache_read":300,"output":3000},"sidechain":{"input":2,"cache_creation":20,"cache_read":200,"output":2000},"by_model":{"claude-opus-5-5":{"input":1,"cache_creation":10,"cache_read":100,"output":1000},"claude-sonnet-5":{"input":2,"cache_creation":20,"cache_read":200,"output":2000}},"by_role":{"main":{"input":1,"cache_creation":10,"cache_read":100,"output":1000},"other":{"input":2,"cache_creation":20,"cache_read":200,"output":2000}},"messages":2,"sessions":2,"first":"2026-11-01T10:02:00Z","last":"2026-11-01T10:03:00Z","unattributed":{"input":5,"cache_creation":0,"cache_read":0,"output":5},"time":{"active_seconds":90,"wall_seconds":90,"human_wait_seconds":0,"by_phase":{"sem fase":90},"by_activity":{"resposta":90},"sidechain_time":null},"tools":{"by_role":{},"subagents":{"subagent":{"count":1,"calls":0}}},"friction":{"prompts":0,"interrupts":0,"compactions":0,"reads":0,"distinct_files":0,"rereads":0},"by_role_model":{"main":{"claude-opus-5-5":{"input":1,"cache_creation":10,"cache_read":100,"output":1000}},"other":{"claude-sonnet-5":{"input":2,"cache_creation":20,"cache_read":200,"output":2000}}},"unattributed_by_model":{"claude-opus-5-5":{"input":5,"cache_creation":0,"cache_read":0,"output":5}}} -->`,
+<!-- cerne:cost v1 {"id":"F-0001","counters":{"input":3,"cache_creation":30,"cache_read":300,"output":3000},"sidechain":{"input":2,"cache_creation":20,"cache_read":200,"output":2000},"by_model":{"claude-opus-5-5":{"input":1,"cache_creation":10,"cache_read":100,"output":1000},"claude-sonnet-5":{"input":2,"cache_creation":20,"cache_read":200,"output":2000}},"by_role":{"main":{"input":1,"cache_creation":10,"cache_read":100,"output":1000},"other":{"input":2,"cache_creation":20,"cache_read":200,"output":2000}},"messages":2,"sessions":2,"first":"2026-11-01T10:02:00Z","last":"2026-11-01T10:03:00Z","unattributed":{"input":5,"cache_creation":0,"cache_read":0,"output":5},"time":{"active_seconds":90,"wall_seconds":90,"human_wait_seconds":0,"by_phase":{"sem fase":90},"by_activity":{"resposta":90},"sidechain_time":null},"tools":{"by_role":{},"subagents":{"subagent":{"count":1,"calls":0}}},"friction":{"prompts":0,"interrupts":0,"compactions":0,"reads":0,"distinct_files":0,"rereads":0},"by_role_model":{"main":{"claude-opus-5-5":{"input":1,"cache_creation":10,"cache_read":100,"output":1000}},"other":{"claude-sonnet-5":{"input":2,"cache_creation":20,"cache_read":200,"output":2000}}},"unattributed_by_model":{"claude-opus-5-5":{"input":5,"cache_creation":0,"cache_read":0,"output":5}},"by_role_model_effort":{"main":{"claude-opus-5-5":{"unknown":{"input":1,"cache_creation":10,"cache_read":100,"output":1000}}},"other":{"claude-sonnet-5":{"unknown":{"input":2,"cache_creation":20,"cache_read":200,"output":2000}}}}} -->`,
 }

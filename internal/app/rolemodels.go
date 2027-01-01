@@ -10,8 +10,8 @@ import (
 	"github.com/henriquesakata/cerne/internal/stats"
 )
 
-// comparedRoles are the roles the comparison offers; the first is the default.
-var comparedRoles = []string{"builder", "critic", "judge", "main"}
+// ComparedRoles are the roles the comparison offers; the first is the default.
+var ComparedRoles = []string{"builder", "critic", "judge", "main"}
 
 // mostShare is the part of a role's cost that puts a card in one pair's group.
 const mostShare = 0.8
@@ -88,7 +88,7 @@ func roleRows(r cost.Report, role string, p *cost.Pricer) (rows []CostCombo, spl
 func roleModels(level string, fs []CostFeature, reports map[string]cost.Report, rework map[string]*stats.Rework, minSample int) map[string]RoleComparison {
 	p := NewPricer()
 	out := map[string]RoleComparison{}
-	for _, role := range comparedRoles {
+	for _, role := range ComparedRoles {
 		out[role] = compareRole(role, level, fs, reports, rework, minSample, p)
 	}
 	return out

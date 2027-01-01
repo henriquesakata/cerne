@@ -110,6 +110,7 @@ func TestCostCommandLabelsEachCounter(t *testing.T) {
 // TestCostCommandJSONStable (crit. 6): --json is the same content, byte-stable;
 // by_role is the additive per-role view (F-0384 crit. 4) — the subagent with no
 // .meta.json counts as other.
+// F-0829 crit. 2, 16: by_role_model_effort and combos are its two additions.
 func TestCostCommandJSONStable(t *testing.T) { // F-0528 crit. 10
 	projDir, _ := costProject(t, domain.StateInDevelopment)
 	out, err := execCerne(t, "cost", "F-0001", "--json", "--dir", projDir)
@@ -224,6 +225,28 @@ func TestCostCommandJSONStable(t *testing.T) { // F-0528 crit. 10
       "output": 5
     }
   },
+  "by_role_model_effort": {
+    "main": {
+      "claude-opus-5-5": {
+        "unknown": {
+          "input": 1,
+          "cache_creation": 10,
+          "cache_read": 100,
+          "output": 1000
+        }
+      }
+    },
+    "other": {
+      "claude-sonnet-5": {
+        "unknown": {
+          "input": 2,
+          "cache_creation": 20,
+          "cache_read": 200,
+          "output": 2000
+        }
+      }
+    }
+  },
   "weighted": 10042,
   "weights": [
     {
@@ -245,6 +268,22 @@ func TestCostCommandJSONStable(t *testing.T) { // F-0528 crit. 10
       "output": 2.5,
       "as_of": "2026-12-30",
       "source": "https://platform.claude.com/docs/en/about-claude/pricing"
+    }
+  ],
+  "combos": [
+    {
+      "role": "main",
+      "model": "claude-opus-5-5",
+      "effort": "unknown",
+      "weighted": 5018.5,
+      "share": 1
+    },
+    {
+      "role": "other",
+      "model": "claude-sonnet-5",
+      "effort": "unknown",
+      "weighted": 5023.5,
+      "share": 1
     }
   ]
 }

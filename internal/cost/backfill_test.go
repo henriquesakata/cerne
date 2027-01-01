@@ -485,8 +485,8 @@ func TestBackfillEffortReports(t *testing.T) {
 	}
 	want := EffortBackfill{
 		Features: []FeatureEffort{
-			{ID: "F-0001", State: domain.StateImplemented, ByEffort: full.ByEffort, ModelEfforts: full.ModelEfforts, ByEffortModel: full.ByEffortModel},
-			{ID: "F-0002", State: domain.StateDone, ByEffort: full.ByEffort, ModelEfforts: full.ModelEfforts, ByEffortModel: full.ByEffortModel},
+			{ID: "F-0001", State: domain.StateImplemented, ByEffort: full.ByEffort, ModelEfforts: full.ModelEfforts, ByEffortModel: full.ByEffortModel, combos: full.ByRoleModelEffort},
+			{ID: "F-0002", State: domain.StateDone, ByEffort: full.ByEffort, ModelEfforts: full.ModelEfforts, ByEffortModel: full.ByEffortModel, combos: full.ByRoleModelEffort},
 		},
 		HasEffort: []string{"F-0006"}, Drifted: []string{"F-0003"}, NoTranscript: []string{"F-0004"}, Unmeasured: []string{"F-0005"},
 	}
@@ -499,7 +499,7 @@ func TestBackfillEffortReports(t *testing.T) {
 }
 
 func effortOf(r Report) FeatureEffort {
-	return FeatureEffort{ByEffort: r.ByEffort, ModelEfforts: r.ModelEfforts, ByEffortModel: r.ByEffortModel}
+	return FeatureEffort{ByEffort: r.ByEffort, ModelEfforts: r.ModelEfforts, ByEffortModel: r.ByEffortModel, combos: r.ByRoleModelEffort}
 }
 
 // TestEffortEdit (F-0448 crit. 4, 5): the backfilled result is byte-identical
