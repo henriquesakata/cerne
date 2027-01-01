@@ -108,6 +108,9 @@ type Report struct {
 	ByRoleModel         map[string]map[string]Counters `json:"by_role_model,omitempty"`
 	ByEffortModel       map[string]map[string]Counters `json:"by_effort_model,omitempty"`
 	UnattributedByModel map[string]Counters            `json:"unattributed_by_model,omitempty"`
+	// Role → model → effort ("unknown" with none recorded), F-0829: absent from
+	// older stamps, and not covering a role the role backfill moved.
+	ByRoleModelEffort map[string]map[string]map[string]Counters `json:"by_role_model_effort,omitempty"`
 	// Set by Price (F-0776): the weighted tokens, the weights applied and the
 	// models the catalog had none for.
 	OldSum         bool                  `json:"old_sum,omitempty"` // the total is by the flat weights
@@ -794,6 +797,7 @@ func (s *share) addBreakdowns(b bucket) {
 		}
 		s.ByRole[b.Role] = s.ByRole[b.Role].add(b.Counters)
 		s.ByRoleModel = addModel(s.ByRoleModel, b.Role, b.Model, b.Counters)
+		s.ByRoleModelEffort = addCombo(s.ByRoleModelEffort, b.Role, b.Model, cmp.Or(b.Effort, "unknown"), b.Counters)
 	}
 	if b.Effort != "" {
 		if s.ByEffort == nil {
@@ -862,6 +866,7 @@ func (r *Report) addShare(s *share) {
 		r.ByEffort[e] = r.ByEffort[e].add(c)
 	}
 	r.ByRoleModel, r.ByEffortModel = addSplit(r.ByRoleModel, s.ByRoleModel), addSplit(r.ByEffortModel, s.ByEffortModel)
+	r.addCombos(s.ByRoleModelEffort)
 	for m, es := range s.ModelEfforts {
 		r.ModelEfforts = addEfforts(r.ModelEfforts, m, es...)
 	}
