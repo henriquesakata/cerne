@@ -38,17 +38,17 @@ func TestAboutNoteOnEditAndCommand(t *testing.T) {
 		[]string{"Fifth", "bash:git tag", "edit:src/**"},
 	)
 	cache := filepath.Dir(repoDir)
-	_, all := pathNotesBlock(cache, repoDir, projDir, "s0", "src/a.go", "")
+	_, all := pathNotesBlock(cache, repoDir, projDir, "s0", "", "src/a.go", "")
 	mustCerne(t, "note", "when", all[0], "bash:git tag", "edit:src/**", "about:jira", "--dir", projDir)
 	boundCard(t, repoDir, "kanban", "F-0901", "Kanban columns")
 	boundCard(t, repoDir, "jira", "F-0902", "Jira sync")
 
-	block, ids := pathNotesBlock(cache, repoDir, projDir, "kanban", "src/a.go", "")
+	block, ids := pathNotesBlock(cache, repoDir, projDir, "kanban", "", "src/a.go", "")
 	if len(ids) != 3 || strings.Contains(block, all[0]) || !strings.Contains(block, "(+1: cerne note list --path") {
 		t.Errorf("edit off subject %v:\n%s", ids, block)
 	}
 	for sess, path := range map[string]string{"jira": "src/a.go", "nocard": "src/a.go"} {
-		if block, _ := pathNotesBlock(cache, repoDir, projDir, sess, path, ""); !strings.Contains(block, "(+2: ") {
+		if block, _ := pathNotesBlock(cache, repoDir, projDir, sess, "", path, ""); !strings.Contains(block, "(+2: ") {
 			t.Errorf("edit, session %s:\n%s", sess, block)
 		}
 	}
@@ -73,7 +73,7 @@ func TestAboutNoteOnEditAndCommand(t *testing.T) {
 	if err := app.BindSession(cache, "both", works[0].ID); err != nil {
 		t.Fatal(err)
 	}
-	if block, _ := pathNotesBlock(cache, repoDir, projDir, "both", "src/a.go", ""); !strings.Contains(block, "(+2: ") {
+	if block, _ := pathNotesBlock(cache, repoDir, projDir, "both", "", "src/a.go", ""); !strings.Contains(block, "(+2: ") {
 		t.Errorf("a work of two cards:\n%s", block)
 	}
 	if out := stdoutOf(t, "note", "list", "--when", "about", "--dir", projDir); !strings.Contains(out, all[0]) || strings.Count(out, "\n") != 1 {

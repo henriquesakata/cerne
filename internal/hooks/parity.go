@@ -235,7 +235,7 @@ var parityTable = []ParityRow{
 	{
 		// F-0457: the documented context channel decides before vs after the tool.
 		Capability: "Notes by declared trigger (F-0457)",
-		Claude:     "before the tool: PreToolUse/Bash (cerne-tool-notes.sh); edits through the work gate",
+		Claude:     "before the tool: PreToolUse/Bash (cerne-tool-notes.sh); edits through the work gate; a file a shell command writes brings its edit: notes with that command, once per agent (every host below does the same)",
 		Cursor:     "preToolUse Shell → cerne hook tool-notes; postToolUse Shell|Write → cerne hook tool-notes --after --format cursor in .cursor/hooks.json",
 		Codex:      "before the tool: PreToolUse, matcher Bash; edits through the work gate",
 		Gemini:     "after the tool: AfterTool, matcher run_shell_command|write_file|replace → additionalContext (documented envelope, not validated live)",

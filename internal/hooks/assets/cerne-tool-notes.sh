@@ -4,7 +4,8 @@
 # card notices (F-0504; a shell command is a contact point) and
 # matches the command against the bash: triggers declared on the active notes
 # (local index, no LLM, no network), adding up to 3 `id — title` lines to the
-# agent's context, each note once per session. It blocks a command only in a
+# agent's context, each note once per session. The files the command writes
+# bring their edit: notes too, up to 3 more, once per agent (F-0823). It blocks a command only in a
 # project under [gates] accept = "merge", where it denies the agent's PR merge
 # (F-0488); it never alters one, and degrades silently (exit 0) when the cerne
 # binary is absent or fails. Tool-managed — do not edit; fix it upstream in internal/hooks/assets/

@@ -125,7 +125,7 @@ internal/cli/hookgatecmd.go - runHookWorkGate 115
 internal/cli/hookpromptnotescmd.go - promptNotesBlock 70
 internal/cli/hookprovenancecmd.go - orphanPushMessage 61
 internal/cli/hookstopcmd.go - runHookStopCheck 113
-internal/cli/hooktoolnotescmd.go - runHookToolNotes 137
+internal/cli/hooktoolnotescmd.go - runHookToolNotes 128
 internal/cli/importcmd.go - runImport 141
 internal/cli/importcmd.go - runImportAgentIngest 67
 internal/cli/initcmd.go - runInit 328
@@ -164,7 +164,6 @@ internal/cli/uicmd.go - joinUI 100
 internal/cli/workcmd.go - runWorkStart 72
 internal/compile/compile.go - Pages 67
 internal/cost/backfill.go - BackfillRoles 156
-internal/cost/cardactions.go - CardActions 70
 internal/cost/codexturn.go - scanCodexTurn 61
 internal/cost/codexusage.go - readCodexSession 92
 internal/cost/copilot.go - CopilotAuthorModel 80
@@ -178,7 +177,7 @@ internal/cost/timing.go - addTimes 62
 internal/cost/tools.go - addTools 87
 internal/cost/turnweb.go - scanClaudeTurn 113
 internal/doclang/protocol.go - build 61
-internal/domain/command.go lexer run 133
+internal/domain/command.go lexer run 87
 internal/forge/cli.go github PRState 67
 internal/gauntlet/judgepack.go - BuildPack 122
 internal/gitback/commitpath.go - CommitPath 109

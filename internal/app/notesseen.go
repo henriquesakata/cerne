@@ -20,6 +20,30 @@ import (
 // (<sess>, one per line; F-0366).
 const notesSeenSubdir = "notes-seen"
 
+// fileSeenSubdir is the file reminder's own list (F-0823), one per session and
+// agent (<sess> or <sess>.<agent>): a subagent that writes a file gets its notes
+// even when another agent, or another reminder, had them.
+const fileSeenSubdir = "file-notes-seen"
+
+// SeenFileNotes returns the ids the file reminder showed agent ("" for the main
+// thread, or a host that names none) in session sess (F-0823).
+func SeenFileNotes(cacheDir, sess, agent string) map[string]bool {
+	name, err := bindingName(sess, agent)
+	if err != nil {
+		return map[string]bool{}
+	}
+	return readSeen(filepath.Join(cacheDir, fileSeenSubdir, name))
+}
+
+// MarkFileNotesSeen appends ids to the file reminder's list of (sess, agent).
+func MarkFileNotesSeen(cacheDir, sess, agent string, ids []string) error {
+	name, err := bindingName(sess, agent)
+	if err != nil {
+		return err
+	}
+	return appendSeen(filepath.Join(cacheDir, fileSeenSubdir), name, ids)
+}
+
 // SeenNotes returns the note ids already shown in session sess. An unsafe
 // session id or an unreadable file reads as nothing seen.
 func SeenNotes(cacheDir, sess string) map[string]bool {
@@ -27,11 +51,16 @@ func SeenNotes(cacheDir, sess string) map[string]bool {
 }
 
 func seenIn(cacheDir, subdir, sess string) map[string]bool {
-	seen := map[string]bool{}
 	if safeSessionID(sess) != nil {
-		return seen
+		return map[string]bool{}
 	}
-	f, err := os.Open(filepath.Join(cacheDir, subdir, sess))
+	return readSeen(filepath.Join(cacheDir, subdir, sess))
+}
+
+// readSeen is the ids of the list at file, one per line.
+func readSeen(file string) map[string]bool {
+	seen := map[string]bool{}
+	f, err := os.Open(file)
 	if err != nil {
 		return seen
 	}
@@ -54,11 +83,15 @@ func markSeenIn(cacheDir, subdir, sess string, ids []string) error {
 	if err := safeSessionID(sess); err != nil {
 		return err
 	}
-	dir := filepath.Join(cacheDir, subdir)
+	return appendSeen(filepath.Join(cacheDir, subdir), sess, ids)
+}
+
+// appendSeen appends ids to the list dir/name and prunes the folder.
+func appendSeen(dir, name string, ids []string) error {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
-	f, err := os.OpenFile(filepath.Join(dir, sess), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+	f, err := os.OpenFile(filepath.Join(dir, name), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
 	if err != nil {
 		return err
 	}

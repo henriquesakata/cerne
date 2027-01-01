@@ -229,7 +229,7 @@ func TestEitherCardInHandBringsTheSubject(t *testing.T) {
 	s.rework(t, func(n *store.Note) { n.Title, n.Gist = "Narwhal worker", "about the xylophone" }, "N-0054")
 	const prompt = "the narwhal worker is broken since the release, what now?"
 	startBoundWork(t, s.projDir, s.repoDir, "two", "Both", "--ref", "F-0001", "--ref", "F-0002")
-	if _, ids := projectNotesBlock(s.cache, s.repoDir, s.projDir, "two", "make deploy", "", false); !slices.Contains(ids, "N-0043") {
+	if _, ids := projectNotesBlock(s.cache, s.repoDir, s.projDir, "two", "", "make deploy", "", false); !slices.Contains(ids, "N-0043") {
 		t.Errorf("about: by the second card: %v", ids)
 	}
 	if _, ids := promptNotesBlock(s.projDir, "two", prompt); !slices.Contains(ids, "N-0054") {

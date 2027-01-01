@@ -40,12 +40,12 @@ func TestRejectedNoteOnEditAndCommand(t *testing.T) {
 		[]string{"Fifth", "bash:git tag", "edit:src/**"},
 	)
 	cache := filepath.Dir(repoDir)
-	_, all := pathNotesBlock(cache, repoDir, projDir, "s0", "src/a.go", "")
+	_, all := pathNotesBlock(cache, repoDir, projDir, "s0", "", "src/a.go", "")
 	if len(all) != 3 {
 		t.Fatalf("shown = %v", all)
 	}
 	calledNoise(t, repoDir, all[0])
-	block, ids := pathNotesBlock(cache, repoDir, projDir, "s1", "src/a.go", "")
+	block, ids := pathNotesBlock(cache, repoDir, projDir, "s1", "", "src/a.go", "")
 	if len(ids) != 3 || strings.Contains(block, all[0]) || !strings.Contains(block, "(+1: cerne note list --path") {
 		t.Errorf("edit %v:\n%s", ids, block)
 	}
