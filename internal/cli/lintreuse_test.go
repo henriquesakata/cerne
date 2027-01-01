@@ -253,6 +253,63 @@ func TestLintReuseSeesEveryKindOfChange(t *testing.T) {
 	}
 }
 
+// F-0822 crit. 6: the forms that read the edited tree print, byte for byte,
+// what they print with the reuse off, while the edit changes its title, link
+// and citations and the base moves under it.
+func TestLintReuseFollowsTheEditAndTheBase(t *testing.T) {
+	projDir, repoDir := reusedProject(t, 40, 3)
+	on := openLintReuse
+	t.Cleanup(func() { openLintReuse = on })
+	compare := func(when, says string) {
+		t.Helper()
+		for _, args := range keptForms {
+			openLintReuse = func(project.Config) *lint.Reuse { return nil }
+			want := run(t, projDir, args...)
+			openLintReuse = on
+			for range 2 { // the first from what the last step kept
+				if got := run(t, projDir, args...); got != want || !strings.Contains(got, says) {
+					t.Errorf("%s, %s:\n%s\nwant, with %q:\n%s", when, strings.Join(args, " "), got, says, want)
+				}
+			}
+		}
+	}
+	edit := func(text string) {
+		t.Helper()
+		editSpec(t, projDir)
+		found, _ := filepath.Glob(filepath.Join(projDir, ".docs", "current", "features", "F-0902-*", "spec.md"))
+		mustWrite(t, found[0], "---\ncerne_id: F-0902\n---\n\n"+text)
+	}
+	// two edits of one length: only the time of the file tells them apart
+	edit("# Um título\n\nDepende de F-0901. Ver [z](./novo.md).\n\n## Verificação\n\nBarro: o lint de ontem\n")
+	compare("first edit", "novo.md")
+	edit("# Os artigos\n\nDepende de D-0001. Ver [z](./nova.md).\n\n## Verificação\n\nBarra: o lint de ontem\n")
+	compare("title, link, citation and bar", "nova.md")
+
+	now := time.Now().UTC()
+	if err := store.SaveDecision(repoDir, store.Decision{ID: "D-0001", Title: "Decisão", State: domain.DecisionRetired, CreatedAt: now, UpdatedAt: now}); err != nil {
+		t.Fatal(err)
+	}
+	commitBackend(t, repoDir)
+	compare("the cited decision is retired", "D-0001")
+	writeBackendDoc(t, repoDir, "content/features/F-0007/result.md", "---\ncerne_id: F-0007\n---\n\n## Aceitação\n\nsem prova.\n")
+	if err := os.Remove(filepath.Join(repoDir, "content", "errata", "F-0009.md")); err != nil {
+		t.Fatal(err)
+	}
+	commitBackend(t, repoDir)
+	compare("the base moved", "nova.md")
+}
+
+// F-0822 crit. 6: an edit that did not change is not read again.
+func TestLintReuseReadsAnEditOnce(t *testing.T) {
+	projDir, _ := reusedProject(t, 40, 3)
+	editSpec(t, projDir)
+	run(t, projDir, "lint", "--staged")
+	out := run(t, projDir, "lint", "--staged", "--verbose")
+	if got := reuseCounts(out)["(with your edits)"]; got[0] != "0" || got[1] == "0" {
+		t.Errorf("the same edit again: %v\n%s", got, out)
+	}
+}
+
 // F-0777 crit. 2, 4: a linked base that answers otherwise makes push --dry-run
 // lint the edited tree again: what is stored for an edit comes from a tree
 // that has the edit, never from the backend without it.

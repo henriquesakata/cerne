@@ -2,8 +2,6 @@ package lint
 
 import (
 	"fmt"
-	"os"
-	"path/filepath"
 	"regexp"
 	"strconv"
 	"strings"
@@ -148,31 +146,16 @@ func resultEvidenceFindings(pass *Pass, repoDir string, features []store.Feature
 // the lint loop and CheckResult. marked are the criteria a test mark proves
 // right now, which owe no line (F-0795).
 func evidenceFinding(pass *Pass, repoDir string, f store.Feature, marked ...int) []Finding {
-	spec, err := os.ReadFile(filepath.Join(repoDir, "content", "features", f.ID, "spec.md"))
-	if err != nil {
+	criteria, err := criteria(pass, repoDir, f.ID)
+	if err != nil || len(criteria) == 0 {
 		return nil
 	}
-	criteria := pass.criteria("content/features/"+f.ID+"/spec.md", spec)
-	if len(criteria) == 0 {
-		return nil
-	}
-	resultPath := filepath.Join("content", "features", f.ID, "result.md")
-	result, err := os.ReadFile(filepath.Join(repoDir, resultPath))
-	if err != nil {
-		result = nil // gate doc coverage is missing-gate-doc's job; here absence = zero evidence
-	}
-	if domain.TitleEditable(f.State) { // the line is of an earlier complete (F-0795)
-		result = []byte(doclang.WithoutMarkedTestLines(string(result)))
-	}
+	resultPath := cardDoc(f.ID, "result")
 	mentions := map[int]bool{}
 	for _, n := range marked {
 		mentions[n] = true
 	}
-	for _, n := range pass.cited(filepath.ToSlash(resultPath), result) {
-		mentions[n] = true
-	}
-	// the errata completes what the result lacks (F-0305)
-	for _, n := range pass.cited("content/errata/"+f.ID+".md", errataText(repoDir, f)) {
+	for _, n := range citedCriteria(pass, repoDir, f) {
 		mentions[n] = true
 	}
 	var missing []string
@@ -189,22 +172,25 @@ func evidenceFinding(pass *Pass, repoDir string, f store.Feature, marked ...int)
 	return []Finding{{
 		Rule:   RuleResultMissingEvidence,
 		Entity: f.ID,
-		File:   filepath.ToSlash(resultPath),
+		File:   resultPath,
 		Detail: fmt.Sprintf(`result.md has no evidence for spec criterion(s) %s (%s) — feature %s: %s. Form: cite "%s" with the proof of each one`, strings.Join(missing, ", "), f.Title, f.State, resultFix(f, `citing "`+cite+`"`), cite),
 	}}
 }
 
-// errataText returns the feature's errata without HTML comments, for the
-// result presence rules (F-0305) — only once the feature is past the live
-// states: while live the result itself is the document to fix, and the
-// complete gate must not be opened by an erratum. Unreadable or absent errata
-// is no errata.
-func errataText(repoDir string, f store.Feature) []byte {
-	if domain.TitleEditable(f.State) {
-		return nil
+// citedCriteria is the criteria the result of f cites, and its errata. An
+// absent result is zero evidence: its coverage is missing-gate-doc's job.
+func citedCriteria(pass *Pass, repoDir string, f store.Feature) []int {
+	rel := cardDoc(f.ID, "result")
+	if domain.TitleEditable(f.State) { // the line is of an earlier complete (F-0795)
+		return cited(pass, repoDir, "cited, no marked lines", rel, func(result []byte) []byte {
+			return []byte(doclang.WithoutMarkedTestLines(string(result)))
+		})
 	}
-	er, _ := store.LoadErrata(repoDir, f.ID)
-	return StripHTMLComments([]byte(er))
+	// the errata completes what the result lacks (F-0305), only once the feature
+	// is past the live states: while live the result itself is the document to
+	// fix, and the complete gate must not be opened by an erratum.
+	return append(cited(pass, repoDir, "cited", rel, func(result []byte) []byte { return result }),
+		cited(pass, repoDir, "cited", errataDoc(f.ID), StripHTMLComments)...)
 }
 
 // LacksEvidence reports that the result of f cites not every criterion of its
@@ -222,5 +208,5 @@ func LacksEvidence(repoDir string, f store.Feature) bool {
 func CheckResult(repoDir string, f store.Feature, marked ...int) []Finding {
 	features, _ := store.LoadAllFeatures(repoDir) // unreadable: no inheriting task is seen
 	events, _ := store.ReadEvents(repoDir)        // unreadable: no critic pass is seen
-	return append(evidenceFinding(nil, repoDir, f, marked...), cardGauntletFinding(repoDir, f, features, events, false)...)
+	return append(evidenceFinding(nil, repoDir, f, marked...), cardGauntletFinding(nil, repoDir, f, features, events, false)...)
 }

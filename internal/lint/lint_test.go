@@ -260,7 +260,7 @@ func TestEpicUnplannedFinding(t *testing.T) {
 		"---\ncerne_id: F-0003\n---\n\n# Épico planejado\n\nPlano real o bastante para o doccheck contar.\n")
 	// F-0005, F-0007: no plan.md at all (missing counts as stub, same result).
 
-	got, err := epicUnplannedFindings(dir, features)
+	got, err := epicUnplannedFindings(nil, dir, features)
 	if err != nil {
 		t.Fatalf("epicUnplannedFindings: %v", err)
 	}
@@ -285,7 +285,7 @@ func TestEpicUnplannedNotOverlapEpicBehindChildren(t *testing.T) {
 	if len(behind) != 1 || behind[0].Rule != RuleEpicBehindChildren {
 		t.Fatalf("parentFindings = %+v, want one epic-behind-children", behind)
 	}
-	unplanned, err := epicUnplannedFindings(dir, features)
+	unplanned, err := epicUnplannedFindings(nil, dir, features)
 	if err != nil {
 		t.Fatalf("epicUnplannedFindings: %v", err)
 	}
@@ -307,7 +307,7 @@ func TestGateFindingsDoneRequiresDocs(t *testing.T) {
 	writeDoc(t, dir, "content/features/F-0001/plan.md",
 		"---\ncerne_id: F-0001\n---\n\n# Aceita sem result\n\nPlano real.\n")
 
-	got, err := gateFindings(dir, features)
+	got, err := gateFindings(nil, dir, features)
 	if err != nil {
 		t.Fatalf("gateFindings: %v", err)
 	}
@@ -335,7 +335,7 @@ func TestGateFindingsTaskSkipsPlanGate(t *testing.T) {
 	writeDoc(t, dir, "content/features/F-0001/spec.md",
 		"---\ncerne_id: F-0001\n---\n\n# Feature sem plan\n\nProblema real.\n")
 
-	got, err := gateFindings(dir, features)
+	got, err := gateFindings(nil, dir, features)
 	if err != nil {
 		t.Fatalf("gateFindings: %v", err)
 	}
@@ -582,7 +582,7 @@ func TestStaleCandidateFindings(t *testing.T) {
 	writeDoc(t, dir, "content/features/F-0003/spec.md",
 		"---\ncerne_id: F-0003\n---\n\n# Parada com spec\n\nProblema real, objetivo e critérios de aceitação.\n")
 
-	specced, err := speccedCandidates(dir, features)
+	specced, err := speccedCandidates(nil, dir, features)
 	if err != nil {
 		t.Fatalf("speccedCandidates: %v", err)
 	}

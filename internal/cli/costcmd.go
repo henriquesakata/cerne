@@ -169,11 +169,13 @@ func runCostStamp(cmd *cobra.Command, dir, id string) error {
 // readStamp is the report a stamp of id writes, the card judged in state;
 // warn says its cerne friction could not be read.
 func readStamp(ctx projCtx, id string, state domain.FeatureState) (r cost.Report, warn, err error) {
+	putCerneUse := cerneUseAside(ctx, id)
 	r, err = cost.PrecheckStamp(cost.Inputs{CacheDir: filepath.Dir(ctx.repoDir), RepoDir: ctx.repoDir, ProjectDir: ctx.projDir, Roots: claudeRoots(), CopilotRoots: copilotRoots(), CodexRoots: codexRoots()}, state, id)
+	warn = putCerneUse(&r) // also after a refusal: the transition moves the clone it reads
 	if err != nil {
 		return cost.Report{}, nil, err
 	}
-	return r, withCerneUse(ctx, &r), nil
+	return r, warn, nil
 }
 
 // stampCost is the stamp of `cerne cost --stamp`, with no pull or push of its
@@ -218,17 +220,12 @@ func stampCost(ctx projCtx, id string) (out stampOutcome, err error) {
 	return stampOutcome{report: r, kind: stampUnchanged}, nil
 }
 
-// withCerneUse puts the cerne friction of the local logs on a report read from
-// the transcripts: the one point the stamp and `cost --json` share (F-0689).
-// A report read from its anchor keeps the anchor's, which may come from
-// another machine. A log that cannot be read leaves it not measured and is
-// the error returned.
-func withCerneUse(ctx projCtx, r *cost.Report) error {
-	return cerneUseAside(ctx, r.ID)(r)
-}
-
-// cerneUseAside starts reading id's cerne friction and returns what puts it on
-// the report: the logs and the transcripts are read side by side (B-0184).
+// cerneUseAside starts reading id's cerne friction from the local logs and
+// returns what waits for it and puts it on a report read from the transcripts:
+// the logs and the transcripts are read side by side (B-0184). It is the one
+// point the stamp and `cost --json` share (F-0689). A report read from its
+// anchor keeps the anchor's, which may come from another machine. A log that
+// cannot be read leaves it not measured and is the error returned.
 func cerneUseAside(ctx projCtx, id string) func(*cost.Report) error {
 	var u *cost.CerneUse
 	var err error
@@ -239,10 +236,11 @@ func cerneUseAside(ctx projCtx, id string) func(*cost.Report) error {
 		u, err = app.CerneUseOf(filepath.Dir(ctx.repoDir), ctx.repoDir, id)
 	}()
 	return func(r *cost.Report) error {
+		<-done
 		if r.Source == "stamp" {
 			return nil
 		}
-		if <-done; err != nil {
+		if err != nil {
 			return err
 		}
 		r.Cerne = u

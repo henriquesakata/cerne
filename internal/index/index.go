@@ -57,9 +57,7 @@ const (
 // an index another version of cerne built is never read as this one's
 // (F-0763: the index of a linked copy carries it in its file name).
 func Schema() string {
-	sum := sha256.Sum256([]byte(createTableSQL + createMetaSQL + createWhenSQL + createCaveatWhenSQL +
-		createPassagesSQL + createWorksSQL + experiencesMarkSQL +
-		createCardsSQL + createSimilarCardsSQL + createSimilarWordsSQL))
+	sum := sha256.Sum256([]byte(strings.Join(layoutSQL, "") + experiencesMarkSQL))
 	return hex.EncodeToString(sum[:4])
 }
 
@@ -106,6 +104,7 @@ var layoutSQL = []string{
 	dropTableSQL, createTableSQL, dropPassagesSQL, createPassagesSQL, dropWorksSQL, createWorksSQL,
 	dropMetaSQL, createMetaSQL, dropWhenSQL, createWhenSQL, dropCaveatWhenSQL, createCaveatWhenSQL, dropCardsSQL, createCardsSQL,
 	dropSimilarCardsSQL, createSimilarCardsSQL, dropSimilarWordsSQL, createSimilarWordsSQL,
+	dropEntityRowsSQL, createEntityRowsSQL,
 }
 
 // Rebuild drops and recreates the FTS index at dbPath from the backend at
@@ -220,13 +219,13 @@ func cloneHead(repoDir string) string {
 
 // setHead records the clone head the index now reflects, in the caller's
 // transaction (the same one that wrote synced_at), and marks that every
-// question, the lessons pages (hasQuestionsSQL) and the delivered cards
-// (hasCardsSQL) are indexed up to it.
+// question, the lessons pages (hasQuestionsSQL), the delivered cards
+// (hasCardsSQL) and the places of the rows (hasEntityRowsSQL) are indexed up to it.
 func setHead(tx *sql.Tx, head string) error {
 	if head == "" {
 		return nil
 	}
-	_, err := tx.Exec(`INSERT OR REPLACE INTO meta (key, value) VALUES ('indexed_head', ?), ('asked_head', ?), ('lessons_head', ?), ('cards_head', ?)`, head, head, head, head)
+	_, err := tx.Exec(`INSERT OR REPLACE INTO meta (key, value) VALUES ('indexed_head', ?), ('asked_head', ?), ('lessons_head', ?), ('cards_head', ?), ('rows_head', ?)`, head, head, head, head, head)
 	return err
 }
 
@@ -246,13 +245,13 @@ func IndexedHead(dbPath string) (head string, ok bool) {
 }
 
 func insertRows(tx *sql.Tx, rows []row) error {
-	stmt, err := tx.Prepare(insertSQL)
+	ins, err := newRowInserter(tx, "docs", insertSQL)
 	if err != nil {
 		return err
 	}
-	defer stmt.Close()
+	defer ins.Close()
 	for _, r := range rows {
-		if _, err := stmt.Exec(r.entityID, r.kind, r.doc, r.state, r.title, foldIdentifiers(r.body), r.supersededBy, foldIdentifiers(r.questions)); err != nil {
+		if err := ins.add(r.entityID, r.entityID, r.kind, r.doc, r.state, r.title, foldIdentifiers(r.body), r.supersededBy, foldIdentifiers(r.questions)); err != nil {
 			return err
 		}
 	}
@@ -309,21 +308,11 @@ func Update(repoDir, dbPath string, ids []string, syncedAt time.Time) error {
 		return err
 	}
 	for id := range want {
-		if _, err := tx.Exec(`DELETE FROM docs WHERE entity_id = ?`, id); err != nil {
+		if err := removeRows(tx, id); err != nil {
 			return err
 		}
 		if _, err := tx.Exec(`DELETE FROM `+whenTable(id)+` WHERE entity_id = ?`, id); err != nil {
 			return err
-		}
-		if hasPassages > 0 {
-			if _, err := tx.Exec(`DELETE FROM passages WHERE entity_id = ?`, id); err != nil {
-				return err
-			}
-		}
-		if hasWorks > 0 && strings.HasPrefix(id, "W-") {
-			if _, err := tx.Exec(`DELETE FROM works_fts WHERE work_id = ?`, id); err != nil {
-				return err
-			}
 		}
 	}
 	if err := insertRows(tx, rows); err != nil {
@@ -366,6 +355,7 @@ func checkWhole(tx *sql.Tx) error {
 		{hasQuestionsSQL, 1, errNoQuestions},
 		{hasExperiencesSQL, 1, errNoExperiences},
 		{hasCardsSQL, 1, errNoCards},
+		{hasEntityRowsSQL, 1, errNoEntityRows},
 	} {
 		var has int
 		if err := tx.QueryRow(c.sql).Scan(&has); err != nil {

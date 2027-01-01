@@ -180,6 +180,7 @@ func jsonExec(projDir string, readOnly bool) mcp.Exec {
 			args = append(args, "--dir", projDir)
 		}
 		root.SetArgs(args)
+		defer app.ReadOnlyCache(readOnly)() // a read-only server writes nothing (F-0530 crit. 8)
 		start := callClock()
 		meter := telemetry.StartMeter()
 		cmd, err := root.ExecuteContextC(mcpContext(readOnly))

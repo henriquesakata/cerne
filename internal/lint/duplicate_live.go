@@ -9,9 +9,12 @@ import (
 	"github.com/henriquesakata/cerne/internal/store"
 )
 
-// dupItem is one live entity to compare: its id and the text the type's
-// duplicate criterion looks at (title, or URL for a reference).
-type dupItem struct{ id, key string }
+// dupItem is one live entity to compare: its id and what the type's duplicate
+// criterion looks at (the title read, or the URL of a reference).
+type dupItem[K any] struct {
+	id  string
+	key K
+}
 
 // duplicateLiveFindings (F-0324) flags live entities of the SAME type that the
 // registration guard would have refused — a similar title for notes and
@@ -27,8 +30,8 @@ func duplicateLiveFindings(notes []store.Note, decisions []store.Decision, refer
 		}
 	}
 	var out []Finding
-	report := func(noun string, remedy func(id, kept string) string, items []dupItem, same func(a, b string) bool) {
-		for _, g := range dupGroups(items, same) {
+	report := func(noun string, remedy func(id, kept string) string, groups [][]string) {
+		for _, g := range groups {
 			ack := false
 			for _, id := range g {
 				ack = ack || forced[id]
@@ -44,38 +47,39 @@ func duplicateLiveFindings(notes []store.Note, decisions []store.Decision, refer
 			})
 		}
 	}
-	var ns, ds, rs []dupItem
+	var ns, ds []dupItem[dupmatch.Title]
+	var rs []dupItem[string]
 	for _, n := range notes {
 		if n.State == domain.NoteActive {
-			ns = append(ns, dupItem{n.ID, n.Title})
+			ns = append(ns, dupItem[dupmatch.Title]{n.ID, dupmatch.ReadTitle(n.Title)})
 		}
 	}
 	for _, d := range decisions {
 		if d.State == domain.DecisionActive {
-			ds = append(ds, dupItem{d.ID, d.Title})
+			ds = append(ds, dupItem[dupmatch.Title]{d.ID, dupmatch.ReadTitle(d.Title)})
 		}
 	}
 	for _, r := range references {
 		if r.State == domain.ReferenceCurrent && r.URL != "" {
-			rs = append(rs, dupItem{r.ID, dupmatch.NormalizeURL(r.URL)})
+			rs = append(rs, dupItem[string]{r.ID, dupmatch.NormalizeURL(r.URL)})
 		}
 	}
 	report("note", func(id, kept string) string {
 		return fmt.Sprintf(`cerne note retire %s --reason "duplicate of %s"`, id, kept)
-	}, ns, dupmatch.SimilarTitles)
+	}, dupGroups(ns, dupmatch.Title.Similar))
 	report("decision", func(id, kept string) string {
 		return fmt.Sprintf(`cerne decision supersede %s --by %s --reason "duplicate of %s"`, id, kept, kept)
-	}, ds, dupmatch.SimilarTitles)
+	}, dupGroups(ds, dupmatch.Title.Similar))
 	report("reference", func(id, kept string) string {
 		return fmt.Sprintf(`cerne reference retire %s --reason "duplicate of %s"`, id, kept)
-	}, rs, func(a, b string) bool { return a == b })
+	}, dupGroups(rs, func(a, b string) bool { return a == b }))
 	return out
 }
 
 // dupGroups returns the connected components (size >= 2) of items under same,
 // ids in input order. ponytail: O(n^2) pairwise scan, fine for a backend of
 // hundreds of live entities; index by key if it ever reaches tens of thousands.
-func dupGroups(items []dupItem, same func(a, b string) bool) [][]string {
+func dupGroups[K any](items []dupItem[K], same func(a, b K) bool) [][]string {
 	parent := make([]int, len(items))
 	for i := range parent {
 		parent[i] = i

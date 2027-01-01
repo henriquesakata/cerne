@@ -42,7 +42,7 @@ func SameEntities(repoDir, dbPath string) bool {
 		return false
 	}
 	defer db.Close()
-	rows, err := db.Query(`SELECT entity_id FROM docs UNION SELECT work_id FROM works_fts`)
+	rows, err := db.Query(entitiesSQL)
 	if err != nil {
 		return false
 	}

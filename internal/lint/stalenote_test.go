@@ -56,7 +56,7 @@ func TestStaleNoteFindings(t *testing.T) {
 		}
 	}
 
-	got := staleNoteFindings(dir, features, decisions, notes, nil)
+	got := staleNoteFindings(nil, dir, features, decisions, notes, nil)
 
 	// Exactly N-0001 (feature implemented) and N-0005 (decision superseded).
 	want := map[string]bool{"N-0001": true, "N-0005": true}
@@ -121,7 +121,7 @@ func TestStaleNoteSparesLearningNotes(t *testing.T) {
 		mk("N-0004", after, "F-0001", "F-0002"), // F-0552 crit. 5: one target is rejected
 	}
 	got := map[string]bool{}
-	for _, f := range staleNoteFindings(dir, features, nil, notes, events) {
+	for _, f := range staleNoteFindings(nil, dir, features, nil, notes, events) {
 		got[f.Entity] = true
 	}
 	if got["N-0001"] || got["N-0002"] {
@@ -158,7 +158,7 @@ func TestStaleNoteSparesNotesTouchedAfterConclusion(t *testing.T) {
 		{ID: "N-0004", State: domain.NoteActive, Informs: []string{"F-0001"}, CreatedAt: old},
 	}
 	got := map[string]bool{}
-	for _, f := range staleNoteFindings(t.TempDir(), features, nil, notes, events) {
+	for _, f := range staleNoteFindings(nil, t.TempDir(), features, nil, notes, events) {
 		got[f.Entity] = true
 	}
 	if got["N-0001"] || got["N-0002"] {

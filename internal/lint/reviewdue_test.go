@@ -182,6 +182,6 @@ func TestReviewDueSkipsDurableNotesByAge(t *testing.T) {
 
 // reviewDue is both halves of the rule, as RunBases joins them.
 func reviewDue(dir string, ds []store.Decision, ns []store.Note, rs []store.Runbook, days int, now time.Time) ([]Finding, error) {
-	changed, err := reviewChangedFindings(dir, ds, ns, rs)
+	changed, err := reviewChangedFindings(nil, dir, ds, ns, rs)
 	return reviewDueFindings(ds, ns, rs, changed, days, now), err
 }

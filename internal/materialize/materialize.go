@@ -12,6 +12,7 @@ import (
 	"io/fs"
 	"maps"
 	"os"
+	"path"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -251,49 +252,96 @@ type epicChild struct {
 // those back.
 var pendingAreas = []string{"dream", "import", "links", "wiki"}
 
-// clearDocs empties docsDir but for the .pending folder of each pendingAreas.
-// It removes a link, never what the link points at.
-func clearDocs(docsDir string) error {
+// replaceDocs makes docsDir hold files and nothing else, but for the .pending
+// folder of each pendingAreas. A file that already holds its text is left as it
+// is (F-0822).
+func replaceDocs(docsDir string, files map[string][]byte) error {
 	if fi, err := os.Lstat(docsDir); err != nil || !fi.IsDir() {
-		return os.RemoveAll(docsDir)
-	}
-	return clearDir(docsDir, func(e fs.DirEntry) error {
-		area := filepath.Join(docsDir, e.Name())
-		if !e.IsDir() || !slices.Contains(pendingAreas, e.Name()) {
-			return os.RemoveAll(area)
-		}
-		if err := clearDir(area, func(e fs.DirEntry) error {
-			if e.IsDir() && e.Name() == ".pending" {
-				return nil
-			}
-			return os.RemoveAll(filepath.Join(area, e.Name()))
-		}); err != nil {
+		if err := os.RemoveAll(docsDir); err != nil {
 			return err
 		}
-		_ = os.Remove(area) // refused while it holds .pending
-		return nil
-	})
-}
-
-func clearDir(dir string, clear func(fs.DirEntry) error) error {
-	entries, err := os.ReadDir(dir)
+	}
+	if err := os.MkdirAll(docsDir, 0o755); err != nil {
+		return err
+	}
+	// What goes, goes first: a name that changed only its case is one file here.
+	same, err := clearDocs(docsDir, files)
 	if err != nil {
 		return err
 	}
-	for _, e := range entries {
-		if err := clear(e); err != nil {
+	for rel, body := range files {
+		if same[rel] {
+			continue
+		}
+		if _, err := writeFile(docsDir, rel, body); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-// Materialize wipes and rebuilds docsDir from the backend at repoDir,
+// clearDocs removes from docsDir what is not one of files with its text, and
+// returns the ones that stay. It removes a link, never what the link points at.
+func clearDocs(docsDir string, files map[string][]byte) (same map[string]bool, err error) {
+	folders := map[string]bool{".": true}
+	for rel := range files {
+		for dir := path.Dir(rel); !folders[dir]; dir = path.Dir(dir) {
+			folders[dir] = true
+		}
+	}
+	same = map[string]bool{}
+	err = filepath.WalkDir(docsDir, func(p string, e fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		rel, err := filepath.Rel(docsDir, p)
+		if err != nil {
+			return err
+		}
+		rel = filepath.ToSlash(rel)
+		if !e.IsDir() {
+			if e.Type().IsRegular() && holds(p, rel, files) {
+				same[rel] = true
+				return nil
+			}
+			return os.Remove(p)
+		}
+		area, under, _ := strings.Cut(rel, "/")
+		pending := slices.Contains(pendingAreas, area)
+		if pending && under == ".pending" {
+			return fs.SkipDir
+		}
+		if folders[rel] || pending && under == "" {
+			return nil
+		}
+		if err := os.RemoveAll(p); err != nil {
+			return err
+		}
+		return fs.SkipDir
+	})
+	for _, area := range pendingAreas {
+		_ = os.Remove(filepath.Join(docsDir, area)) // refused while it holds something
+	}
+	return same, err
+}
+
+// holds reports whether the file p, at rel under .docs/, is the one of files;
+// so is the record of the errata blocks, replaced whole after the files.
+func holds(p, rel string, files map[string][]byte) bool {
+	body, ok := files[rel]
+	if !ok {
+		return rel == store.ErrataBlocksFile
+	}
+	have, err := os.ReadFile(p)
+	return err == nil && bytes.Equal(have, body)
+}
+
+// Materialize makes docsDir again from the backend at repoDir,
 // writing only current-state entities plus a generated CONTEXT.md. When
 // scope is non-empty only features of that module are included
 // (decisions and references are project-wide). It returns the manifest of
 // written files: rel slash path -> sha256 hex (CONTEXT.md included,
-// .gitkeep excluded). The .pending folders stay as they are (clearDocs).
+// .gitkeep excluded). The .pending folders stay as they are (replaceDocs).
 func Materialize(repoDir, docsDir, scope string, okf bool) (map[string]string, error) {
 	return MaterializeAt(repoDir, docsDir, scope, okf, project.DefaultRecentWorkDays, time.Now())
 }
@@ -335,7 +383,6 @@ func MaterializeAt(repoDir, docsDir, scope string, okf bool, recentDays int, now
 	if err != nil {
 		return nil, err
 	}
-	// Read once, before the wipe: a malformed log must not leave .docs/ deleted.
 	events, err := store.ReadEvents(repoDir)
 	if err != nil {
 		return nil, err
@@ -345,16 +392,13 @@ func MaterializeAt(repoDir, docsDir, scope string, okf bool, recentDays int, now
 		return nil, err
 	}
 
-	if err := clearDocs(docsDir); err != nil {
-		return nil, err
-	}
-	if err := os.MkdirAll(docsDir, 0o755); err != nil {
-		return nil, err
-	}
-	if err := os.WriteFile(filepath.Join(docsDir, ".gitkeep"), nil, 0o644); err != nil {
-		return nil, err
-	}
-
+	// ponytail: the whole .docs/ in memory, a few MB; compare the images by size
+	// and time instead if a project ever holds enough of them to matter.
+	files := map[string][]byte{".gitkeep": nil}
+	out := sink(func(rel string, body []byte) (string, error) {
+		files[rel] = body
+		return hashOf(body), nil
+	})
 	manifest := map[string]string{}
 	blocks := map[string]string{}
 	descs := map[string]string{} // entity id -> derived OKF description (okf only)
@@ -386,7 +430,7 @@ func MaterializeAt(repoDir, docsDir, scope string, okf bool, recentDays int, now
 			}
 			row := featureRow{ID: f.ID, State: string(f.State), Parent: f.Parent, Module: f.Module, Title: ownerPrioritySuffix(f)}
 			if featureDocIsCurrent(f, "result.md") {
-				docs, err := copyFeatureDocs(repoDir, docsDir, f, okf, manifest, blocks, descs)
+				docs, err := copyFeatureDocs(repoDir, out, f, okf, manifest, blocks, descs)
 				if err != nil {
 					return nil, err
 				}
@@ -410,7 +454,7 @@ func MaterializeAt(repoDir, docsDir, scope string, okf bool, recentDays int, now
 		if !decisionIsCurrent(d) {
 			continue
 		}
-		line, err := copyEntry(repoDir, docsDir, "decisions", d.ID, d.Title, manifest, blocks, okf, decisionMeta(d), descs)
+		line, err := copyEntry(repoDir, out, "decisions", d.ID, d.Title, manifest, blocks, okf, decisionMeta(d), descs)
 		if err != nil {
 			return nil, err
 		}
@@ -427,7 +471,7 @@ func MaterializeAt(repoDir, docsDir, scope string, okf bool, recentDays int, now
 		if !runbookIsCurrent(rb) {
 			continue
 		}
-		line, err := copyEntry(repoDir, docsDir, "runbooks", rb.ID, rb.Title, manifest, blocks, okf, runbookMeta(rb), descs)
+		line, err := copyEntry(repoDir, out, "runbooks", rb.ID, rb.Title, manifest, blocks, okf, runbookMeta(rb), descs)
 		if err != nil {
 			return nil, err
 		}
@@ -442,7 +486,7 @@ func MaterializeAt(repoDir, docsDir, scope string, okf bool, recentDays int, now
 		if !noteIsCurrent(n) {
 			continue
 		}
-		if _, err := copyEntry(repoDir, docsDir, "notes", n.ID, n.Title, manifest, blocks, okf, noteMeta(n), descs); err != nil {
+		if _, err := copyEntry(repoDir, out, "notes", n.ID, n.Title, manifest, blocks, okf, noteMeta(n), descs); err != nil {
 			return nil, err
 		}
 		activeNotes++
@@ -455,7 +499,7 @@ func MaterializeAt(repoDir, docsDir, scope string, okf bool, recentDays int, now
 		if !referenceIsCurrent(r) {
 			continue
 		}
-		if _, err := copyEntry(repoDir, docsDir, "references", r.ID, r.Title, manifest, blocks, okf, referenceMeta(r), descs); err != nil {
+		if _, err := copyEntry(repoDir, out, "references", r.ID, r.Title, manifest, blocks, okf, referenceMeta(r), descs); err != nil {
 			return nil, err
 		}
 		currentRefs++
@@ -464,24 +508,20 @@ func MaterializeAt(repoDir, docsDir, scope string, okf bool, recentDays int, now
 		data.Knowledge = plural(activeNotes, "active note") + ", " + plural(currentRefs, "current reference") + "."
 	}
 
-	if err := copyWiki(repoDir, docsDir, manifest); err != nil {
+	if err := copyWiki(repoDir, out, manifest); err != nil {
 		return nil, err
 	}
-	if err := copyAssets(repoDir, docsDir, manifest); err != nil {
-		return nil, err
-	}
-
-	if err := store.SaveErrataBlocks(docsDir, blocks); err != nil {
+	if err := copyAssets(repoDir, out, manifest); err != nil {
 		return nil, err
 	}
 
 	if okf {
 		idPath := entityPaths(features, decisions, runbooks, notes, references, manifest)
 		sections := okfIndexSections(features, decisions, references, notes, runbooks, idPath, descs)
-		if err := writeRootIndex(docsDir, proj.Name, sections, manifest); err != nil {
+		if err := writeRootIndex(out, proj.Name, sections, manifest); err != nil {
 			return nil, err
 		}
-		if err := writeLog(docsDir, events, idPath, manifest); err != nil {
+		if err := writeLog(out, events, idPath, manifest); err != nil {
 			return nil, err
 		}
 	}
@@ -490,12 +530,13 @@ func MaterializeAt(repoDir, docsDir, scope string, okf bool, recentDays int, now
 	if err != nil {
 		return nil, err
 	}
-	sum, err := writeFile(docsDir, "CONTEXT.md", body)
-	if err != nil {
+	if manifest["CONTEXT.md"], err = out("CONTEXT.md", body); err != nil {
 		return nil, err
 	}
-	manifest["CONTEXT.md"] = sum
-	return manifest, nil
+	if err := replaceDocs(docsDir, files); err != nil {
+		return nil, err
+	}
+	return manifest, store.SaveErrataBlocks(docsDir, blocks)
 }
 
 // fitContext renders CONTEXT.md within contextMaxBytes (E-0005 criterion 3).
@@ -803,7 +844,7 @@ func notShown(d boardData) string {
 // verbatim, adding each to the manifest. Wiki is a versioned synthesis
 // artifact, so it is project-wide and ignores the feature scope filter. A
 // backend with no compiled pages is a no-op.
-func copyWiki(repoDir, docsDir string, manifest map[string]string) error {
+func copyWiki(repoDir string, out sink, manifest map[string]string) error {
 	wikiRoot := filepath.Join(repoDir, "content", "wiki")
 	return filepath.WalkDir(wikiRoot, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
@@ -824,7 +865,7 @@ func copyWiki(repoDir, docsDir string, manifest map[string]string) error {
 			return err
 		}
 		rel := "wiki/" + filepath.ToSlash(under)
-		sum, err := writeFile(docsDir, rel, body)
+		sum, err := out(rel, body)
 		if err != nil {
 			return err
 		}
@@ -837,7 +878,7 @@ func copyWiki(repoDir, docsDir string, manifest map[string]string) error {
 // current/assets (F-0760), the same distance from the documents as in the
 // backend, whatever the scope. Only regular visible files directly in the
 // folder: a symbolic link, the folder's included, is never followed.
-func copyAssets(repoDir, docsDir string, manifest map[string]string) error {
+func copyAssets(repoDir string, out sink, manifest map[string]string) error {
 	dir := filepath.Join(repoDir, "content", "assets")
 	if fi, err := os.Lstat(dir); errors.Is(err, fs.ErrNotExist) || (err == nil && !fi.IsDir()) {
 		return nil
@@ -857,7 +898,7 @@ func copyAssets(repoDir, docsDir string, manifest map[string]string) error {
 			return err
 		}
 		rel := "current/assets/" + e.Name()
-		sum, err := writeFile(docsDir, rel, body)
+		sum, err := out(rel, body)
 		if err != nil {
 			return err
 		}
@@ -871,7 +912,7 @@ func copyAssets(repoDir, docsDir string, manifest map[string]string) error {
 // "[spec](path), [plan](path)" for the docs that exist. Under okf, each doc is
 // wrapped in OKF frontmatter (type: spec|plan|result) and a generated index.md
 // (type: feature) is emitted carrying the feature's lifecycle fields.
-func copyFeatureDocs(repoDir, docsDir string, f store.Feature, okf bool, manifest, blocks, descs map[string]string) (string, error) {
+func copyFeatureDocs(repoDir string, out sink, f store.Feature, okf bool, manifest, blocks, descs map[string]string) (string, error) {
 	dirName := entryName(f.ID, f.Title)
 	var links, written []string
 	var description string
@@ -893,7 +934,7 @@ func copyFeatureDocs(repoDir, docsDir string, f store.Feature, okf bool, manifes
 			}
 		}
 		rel := "current/features/" + dirName + "/" + filename
-		sum, err := WriteDocCopy(repoDir, docsDir, rel, f, filename, body, okf, blocks)
+		sum, err := putDocCopy(repoDir, out, rel, f, filename, body, okf, blocks)
 		if err != nil {
 			return "", err
 		}
@@ -909,7 +950,7 @@ func copyFeatureDocs(repoDir, docsDir string, f store.Feature, okf bool, manifes
 		switch {
 		case err == nil:
 			rel := "current/features/" + dirName + "/index.md"
-			sum, werr := writeFile(docsDir, rel, authored)
+			sum, werr := out(rel, authored)
 			if werr != nil {
 				return "", werr
 			}
@@ -917,7 +958,7 @@ func copyFeatureDocs(repoDir, docsDir string, f store.Feature, okf bool, manifes
 		case !errors.Is(err, os.ErrNotExist):
 			return "", err
 		default:
-			if err := writeFeatureIndex(docsDir, dirName, f, description, written, manifest); err != nil {
+			if err := writeFeatureIndex(out, dirName, f, description, written, manifest); err != nil {
 				return "", err
 			}
 		}
@@ -929,21 +970,25 @@ func copyFeatureDocs(repoDir, docsDir string, f store.Feature, okf bool, manifes
 // in the form 'cerne pull' materializes, and returns its manifest hash. blocks
 // collects a spec's errata block; the other documents have none.
 func WriteDocCopy(repoDir, docsDir, rel string, f store.Feature, filename string, body []byte, okf bool, blocks map[string]string) (string, error) {
+	return putDocCopy(repoDir, toDir(docsDir), rel, f, filename, body, okf, blocks)
+}
+
+func putDocCopy(repoDir string, out sink, rel string, f store.Feature, filename string, body []byte, okf bool, blocks map[string]string) (string, error) {
 	if okf {
 		docType := strings.TrimSuffix(filename, ".md")
 		body = okfFrontmatter(okfMeta{Type: docType, Title: f.Title, Timestamp: okfTime(f.UpdatedAt)}, body)
 	}
 	if filename == "spec.md" {
-		return writeWithErrata(repoDir, docsDir, rel, f.ID, false, body, blocks)
+		return writeWithErrata(repoDir, out, rel, f.ID, false, body, blocks)
 	}
-	return writeFile(docsDir, rel, body)
+	return out(rel, body)
 }
 
 // writeFeatureIndex emits the OKF index.md concept for a feature: a type:feature
 // frontmatter carrying the lifecycle fields (state, parent, module→tags) plus
 // sibling links to whichever lifecycle docs were materialized. The index is
 // generated, so its cerne_id comes from the feature id.
-func writeFeatureIndex(docsDir, dirName string, f store.Feature, description string, written []string, manifest map[string]string) error {
+func writeFeatureIndex(out sink, dirName string, f store.Feature, description string, written []string, manifest map[string]string) error {
 	var tags []string
 	if f.Module != "" {
 		tags = []string{f.Module}
@@ -968,7 +1013,7 @@ func writeFeatureIndex(docsDir, dirName string, f store.Feature, description str
 	}
 	body.WriteString("\n")
 	rel := "current/features/" + dirName + "/index.md"
-	sum, err := writeFile(docsDir, rel, okfFrontmatter(meta, []byte(body.String())))
+	sum, err := out(rel, okfFrontmatter(meta, []byte(body.String())))
 	if err != nil {
 		return err
 	}
@@ -979,7 +1024,7 @@ func writeFeatureIndex(docsDir, dirName string, f store.Feature, description str
 // copyEntry copies content/<kind>/<ID>.md into current/<kind>/<ID>-<slug>.md
 // and returns the CONTEXT.md bullet text: a markdown link when the content
 // document exists, the plain "<ID> — <title>" otherwise.
-func copyEntry(repoDir, docsDir, kind, id, title string, manifest, blocks map[string]string, okf bool, meta okfMeta, descs map[string]string) (string, error) {
+func copyEntry(repoDir string, out sink, kind, id, title string, manifest, blocks map[string]string, okf bool, meta okfMeta, descs map[string]string) (string, error) {
 	label := fmt.Sprintf("%s — %s", id, title)
 	body, err := os.ReadFile(filepath.Join(repoDir, "content", kind, id+".md"))
 	if errors.Is(err, os.ErrNotExist) {
@@ -995,7 +1040,7 @@ func copyEntry(repoDir, docsDir, kind, id, title string, manifest, blocks map[st
 		body = okfFrontmatter(meta, body)
 	}
 	rel := "current/" + kind + "/" + entryName(id, title) + ".md"
-	sum, err := writeWithErrata(repoDir, docsDir, rel, id, kind == "runbooks", body, blocks)
+	sum, err := writeWithErrata(repoDir, out, rel, id, kind == "runbooks", body, blocks)
 	if err != nil {
 		return "", err
 	}
@@ -1113,8 +1158,22 @@ func writeFile(docsDir, rel string, body []byte) (string, error) {
 	if err := os.WriteFile(path, body, 0o644); err != nil {
 		return "", err
 	}
+	return hashOf(body), nil
+}
+
+// hashOf is what the manifest holds of a text.
+func hashOf(body []byte) string {
 	sum := sha256.Sum256(body)
-	return hex.EncodeToString(sum[:]), nil
+	return hex.EncodeToString(sum[:])
+}
+
+// sink takes the text of one document of .docs/, at the slash path rel, and
+// returns its manifest hash.
+type sink func(rel string, body []byte) (string, error)
+
+// toDir is the sink that writes under dir at once.
+func toDir(dir string) sink {
+	return func(rel string, body []byte) (string, error) { return writeFile(dir, rel, body) }
 }
 
 var mergedRevRe = regexp.MustCompile(`^\D*(\d+)\D*$`)
@@ -1123,7 +1182,7 @@ var mergedRevRe = regexp.MustCompile(`^\D*(\d+)\D*$`)
 // block (B-0012) and returns the manifest hash of the body ALONE: the block is
 // derived from the backend, so it is never a local edit, and push strips it.
 // Runbook items already folded into the body show as one line (F-0351).
-func writeWithErrata(repoDir, docsDir, rel, id string, runbook bool, body []byte, blocks map[string]string) (string, error) {
+func writeWithErrata(repoDir string, out sink, rel, id string, runbook bool, body []byte, blocks map[string]string) (string, error) {
 	er, err := store.LoadErrata(repoDir, id)
 	if err != nil {
 		return "", err
@@ -1144,12 +1203,11 @@ func writeWithErrata(repoDir, docsDir, rel, id string, runbook bool, body []byte
 		}
 	}
 	block := store.ErrataBlock(string(stripFrontmatter([]byte(er))), merged)
-	if _, err := writeFile(docsDir, rel, append(append([]byte{}, body...), block...)); err != nil {
+	if _, err := out(rel, append(append([]byte{}, body...), block...)); err != nil {
 		return "", err
 	}
 	if block != "" {
 		blocks[rel] = block // the exact text, so push strips it and nothing else
 	}
-	sum := sha256.Sum256(body)
-	return hex.EncodeToString(sum[:]), nil
+	return hashOf(body), nil
 }

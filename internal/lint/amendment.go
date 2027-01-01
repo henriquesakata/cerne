@@ -4,8 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
-	"os"
-	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -46,8 +44,8 @@ func matchLines(re *regexp.Regexp, text string) []int {
 // or plan of an approved or in-development feature — the states where
 // `cerne feature amend --doc` rewrites the document instead. Advisory: live
 // documents with such sections exist, and an error would block their push.
-func appendedAmendmentFindings(repoDir string, features []store.Feature) ([]Finding, error) {
-	return docLineFindings(repoDir, features, []domain.FeatureState{domain.StateApproved, domain.StateInDevelopment}, amendmentHeading, RuleAppendedAmendment,
+func appendedAmendmentFindings(pass *Pass, repoDir string, features []store.Feature) ([]Finding, error) {
+	return docLineFindings(pass, repoDir, features, []domain.FeatureState{domain.StateApproved, domain.StateInDevelopment}, amendmentHeading, RuleAppendedAmendment,
 		func(id, doc string, n int) string {
 			return fmt.Sprintf(`%s line %d: amendment appended as a section — write it into the criterion or task with 'cerne feature amend %s --doc %s --file <%s.md> --reason "<why>"'`, doc, n, id, doc, doc)
 		})
@@ -55,22 +53,22 @@ func appendedAmendmentFindings(repoDir string, features []store.Feature) ([]Find
 
 // docLineFindings is one rule finding per line matching re (matchLines) in the
 // spec or plan of each feature in states, its detail written by detail.
-func docLineFindings(repoDir string, features []store.Feature, states []domain.FeatureState, re *regexp.Regexp, rule string, detail func(id, doc string, line int) string) ([]Finding, error) {
+func docLineFindings(pass *Pass, repoDir string, features []store.Feature, states []domain.FeatureState, re *regexp.Regexp, rule string, detail func(id, doc string, line int) string) ([]Finding, error) {
 	var out []Finding
 	for _, f := range features {
 		if !slices.Contains(states, f.State) {
 			continue
 		}
 		for _, doc := range []string{"spec", "plan"} {
-			rel := "content/features/" + f.ID + "/" + doc + ".md"
-			data, err := os.ReadFile(filepath.Join(repoDir, filepath.FromSlash(rel)))
+			rel := cardDoc(f.ID, doc)
+			lines, err := fact(pass, repoDir, rule, rel, func(text []byte) []int { return matchLines(re, string(text)) })
 			if errors.Is(err, fs.ErrNotExist) {
 				continue
 			}
 			if err != nil {
 				return nil, err
 			}
-			for _, n := range matchLines(re, string(data)) {
+			for _, n := range lines {
 				out = append(out, Finding{Rule: rule, Entity: f.ID, File: rel, Detail: detail(f.ID, doc, n)})
 			}
 		}
