@@ -155,4 +155,41 @@ check "a shallow clone fails with the fetch" 1 "git fetch --unshallow origin" "$
 (cd "$tmp/shallow" && git fetch -q --unshallow origin)
 check "the printed unshallow works" 0 "" "$tmp/shallow"
 
+# B-0202: the CI reads what a merge commit adds. The command of gitleaks.yml,
+# with its own --log-opts, on a history of its own: old.go above would be a
+# finding in every branch of the first one.
+opts=$(sed -n 's/^ *--log-opts="\([^"]*\)" *$/\1/p; s/^ *--log-opts=\([^" ]*\) *$/\1/p' "$here/../.github/workflows/gitleaks.yml")
+[ -n "$opts" ] || { echo "FAIL .github/workflows/gitleaks.yml has no line holding only --log-opts=VALUE or --log-opts=\"VALUES\""; exit 1; }
+# ci <name> <exit> <text>: scan the branch checked out as the CI does.
+ci() {
+  out=$(cd "$c" && gitleaks git . --redact --no-banner --no-color --verbose --log-opts="$opts" 2>&1); rc=$?
+  if [ "$rc" = "$2" ] && printf '%s' "$out" | grep -qF -- "$3" && ! printf '%s' "$out" | grep -q '^[^ ]* ERR '; then
+    echo "ok   $1"
+  else
+    echo "FAIL $1 (exit $rc): $out"; fail=1
+  fi
+}
+
+c=$tmp/ci
+git init -q -b main "$c"
+echo a > "$c/a.txt"; commit "$c" base
+git -C "$c" switch -qc side
+echo b > "$c/b.txt"; commit "$c" side
+git -C "$c" switch -q main
+echo theirs > "$c/a.txt"; commit "$c" theirs
+git -C "$c" switch -qc clean side
+git -C "$c" merge -q --no-ff --no-edit main
+ci "CI passes a clean history with a merge" 0 "no leaks found"
+echo "$leak" > "$c/leak.go"; commit "$c" leak
+ci "CI fails a value of an ordinary commit" 1 "leak.go"
+git -C "$c" switch -qc evil side
+git -C "$c" merge -q --no-ff --no-commit main
+echo "$leak" > "$c/evil.go"; commit "$c" merge
+ci "CI fails a value written into a merge" 1 "evil.go"
+git -C "$c" switch -qc conflict side
+echo ours > "$c/a.txt"; commit "$c" ours
+git -C "$c" merge -q main >/dev/null 2>&1
+echo "$leak" > "$c/a.txt"; commit "$c" resolved
+ci "CI fails a value written while resolving a conflict" 1 "a.txt"
+
 [ $fail = 0 ]
