@@ -26,10 +26,7 @@
 #
 # The cache's notedelivery.ndjson, when there is one, is part of what a card
 # could see: each card is measured with the lines dated before its start, so a
-# binary that cuts by the log and the answers is measured cutting (F-0743).
-# ponytail: the binary's 30-day window counts from the day the round runs, not
-# from the card's start; a round run long after its cards no longer cuts by
-# the context group. A clock the binary takes would fix it.
+# binary that reads the log is measured reading it (F-0743).
 #
 # The expected notes of a card are the ones its result cites (the cost section
 # aside) plus the `helped` of its latest note feedback, when the note was active

@@ -141,7 +141,7 @@ func dueNotes(notes []store.Note, queue []store.DreamProposal, events []domain.E
 }
 
 // byComponentAlone reports a note with a moment of its own that only a shared
-// component brought: the package no longer does that (F-0799).
+// component brought: its score there is the lower one (F-0819).
 func byComponentAlone(n store.Note, contexts []string) bool {
 	return len(contexts) > 0 && holdsAtMoment(n) && !slices.ContainsFunc(contexts, func(c string) bool { return !strings.HasPrefix(c, "component:") })
 }

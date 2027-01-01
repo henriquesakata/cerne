@@ -14,11 +14,12 @@ import (
 	"github.com/henriquesakata/cerne/internal/store"
 )
 
-// rejectedNoteHelp is what the help says of a rejected note (F-0815).
-const rejectedNoteHelp = "A note two delivered cards called noise since its last change, and no delivered card was helped by, is not " +
-	"offered on its own in rings (b) to (d): the ones of (b) and (c) are named in a Left out line of their own. " +
-	"It comes back when a card says it helped or its text, title, gist, conditions or components change; a " +
-	"linked, always or glossary note stays, and --all lists it. "
+// noteTableHelp is what the help says decides a note (F-0819).
+const noteTableHelp = "One table and one score decide each note of rings (b) to (d): a link, a glossary term and a note of every card " +
+	"arrive; a rule (component convention) with no edit: or bash: condition arrives; the others arrive when the score of " +
+	"their answers is above 3.5 (a card it helped raises it, noise from two cards lowers it, a word in common with the " +
+	"card raises it). What is held and would come by a file or a component is named in a Left out line " +
+	"('cerne guide \"why did this note reach the agent, or not?\"'). "
 
 // aboutNoteHelp is what the help says of an about: condition (F-0816).
 const aboutNoteHelp = "A note with an about: condition comes by a link or a glossary term, else only when the card's title, spec or plan, or its epic's title or spec, has one of its words: the ones a file or a component would bring are counted ('cerne note list --when about'); a note only for its subject is not picked by the card's text. "
@@ -37,16 +38,13 @@ func newContextCmd() *cobra.Command {
 			"plan, in development) whole, its errata when it has any, then the line naming its other documents as 'cerne show' prints it for an open card, its epic, " +
 			"and its neighbourhood in six rings — (a) what its documents and its " +
 			"epic's link by [[id]] or what informs them; (b) active notes whose edit: trigger or cited file matches a " +
-			"path its spec or plan cites; (c) active notes sharing a component, the least used first, without the ones only for their subject nor, with or without a plan, the ones with an edit: or bash: condition, which come when the file is edited or the command runs, unless one helped a delivered card that got it by that component: all are counted at the close, with the command that lists them; (d) up to five " +
+			"path its spec or plan cites; (c) active notes sharing a component, the least used first, without the ones only for their subject, which are counted at the close; (d) up to five " +
 			"active notes, first the ones that served the delivered cards most like it by title and problem, each naming that card, then the ones the search index ranks for its title and problem; (e) the glossary notes whose term or forbidden word its title, spec or plan uses, listed after (a) and cut after (d), (c) and (b); (f) up to ten notes that hold in every card, listed first and never cut. The active notes and decisions of ring " +
 			"(a), which the author linked, come with their body and errata; every other item is an id, a title and a one-line " +
 			"gist — read a body with 'cerne show <id>'. " +
 			"Up to three delivered cards like it follow as precedents (rework, critic passes, Gauntlet rounds, cerne failures, " +
 			"notes the learnings triage kept); the budget never cuts them. " +
-			"A note of rings (b) and (c) that delivered cards answered noise for (the siblings of an open epic, or the " +
-			"cards that got it in the same context in the last 30 days, from this machine's log) is left out and named in " +
-			"a Left out line; --all lists it. In ring (c) what already helped in that component comes first and what was " +
-			"left unread last. A linked note is never left out. " + rejectedNoteHelp + aboutNoteHelp +
+			"In ring (c) what already helped in that component comes first. " + noteTableHelp + aboutNoteHelp +
 			"A note whose rule a check enforces before the push ('cerne note check') comes only when linked: the package counts them and --all lists them in their rings. " +
 			"With linked bases ('cerne backend link'), one active note of each, up to five, follows in a block of their own, " +
 			"each id with the base's name: the one the base's index ranks best for the card's " +
@@ -82,7 +80,7 @@ func newContextCmd() *cobra.Command {
 	cmd.Flags().BoolVar(&asJSON, "json", false, "machine-readable JSON output")
 	cmd.Flags().StringArrayVar(&about.questions, "about", nil, "ask what the base knows, with no card id (repeatable)")
 	cmd.Flags().StringArrayVar(&about.files, "file", nil, "with --about, add the notes tied to this file, its path relative to the project root or absolute (repeatable)")
-	cmd.Flags().BoolVar(&all, "all", false, "every note of the neighbourhood, also those delivered cards called noise, those a check covers and those that wait for their file or command, in the usual order")
+	cmd.Flags().BoolVar(&all, "all", false, "every note of the neighbourhood, also those held by their score and those a check covers, in the usual order")
 	return cmd
 }
 
@@ -108,7 +106,7 @@ func runContextCard(cmd *cobra.Command, dir, id string, budget int, asJSON, all 
 	linked := app.RankLinkedNotes(ctx.repoDir, id, bases, notices)
 	markFailedIndexes(cmd, bases, linked.Failed)
 	maps.Copy(contexts, linked.Contexts())
-	cut := app.PackCut{All: all} // --all leaves nothing out (F-0743)
+	cut := app.PackCut{All: all} // --all holds no note by its score (F-0819)
 	if !all {
 		cut = app.PackNoteCut(filepath.Dir(ctx.repoDir), ctx.repoDir, id, contexts, time.Now())
 		_, _, writes := caller(cmd)
