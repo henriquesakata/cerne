@@ -9,6 +9,13 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
 
 ## [Unreleased]
 
+### Changed
+
+- `cerne guide "spec review"` says how to open the spec critic, so it does not
+  inherit the session's effort: the project's reviewer if it sets one, else a
+  model and effort you pick, from medium. The refusal after a request for
+  changes cites the guide too.
+
 ## [0.26.1] - 2027-01-01
 
 ### Added
