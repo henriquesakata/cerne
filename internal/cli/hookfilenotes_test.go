@@ -511,3 +511,24 @@ func TestPromptReminderDoesNotRepeatTheFileNote(t *testing.T) {
 		t.Errorf("repeated at the prompt:\n%s", got)
 	}
 }
+
+// A note another agent of the session marks while this call is answered is not
+// taken for one this answer carries: the file still shows it.
+//
+// F-0823 crit. 6
+func TestShellWriteIgnoresAParallelMark(t *testing.T) {
+	projDir, _, _ := fileProject(t, []string{"Keep a short", "edit:src/a.go"})
+	real := commandBlock
+	t.Cleanup(func() { commandBlock = real })
+	commandBlock = func(cacheDir, repoDir, projDir, sess, agent, command, suffix string) (string, []string, []string) {
+		block, notes, caveats := real(cacheDir, repoDir, projDir, sess, agent, command, suffix)
+		if err := app.MarkNotesSeen(cacheDir, sess, []string{"N-0001"}); err != nil { // the other agent
+			t.Error(err)
+		}
+		return block, notes, caveats
+	}
+	got := toolCall(t, subagent(t, bashJSON(t, "s", projDir, "echo > src/a.go"), "sub1"))
+	if !strings.Contains(got, "N-0001") {
+		t.Errorf("taken for shown by this answer: %q", got)
+	}
+}

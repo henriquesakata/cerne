@@ -205,25 +205,34 @@ func toolCallBlock(cacheDir, repoDir, projDir string, in hookInput, command, edi
 	if after {
 		suffix = " (the command already ran)"
 	}
-	before := app.SeenNotes(cacheDir, in.SessionID)
-	block, ids := commandNotesBlock(cacheDir, repoDir, projDir, in.SessionID, in.AgentID, command, suffix)
-	// What this answer already carries, which the files do not repeat.
-	given := app.SeenNotes(cacheDir, in.SessionID)
-	for id := range before {
-		delete(given, id)
+	block, ids, caveats := commandBlock(cacheDir, repoDir, projDir, in.SessionID, in.AgentID, command, suffix)
+	// What this answer already carries, which the files do not repeat: read from
+	// the answer, not from the session's list, where other agents write too.
+	given := map[string]bool{}
+	for _, id := range slices.Concat(ids, caveats) {
+		given[id] = true
 	}
 	files, more := shellFileNotesBlock(cacheDir, repoDir, projDir, in, command, suffix, given)
 	return joinBlocks(block, files), append(ids, more...)
 }
 
+// commandBlock is var for a test: another agent marks the session's list while
+// it runs.
+var commandBlock = func(cacheDir, repoDir, projDir, sess, agent, command, suffix string) (string, []string, []string) {
+	return commandNotesBlock(cacheDir, repoDir, projDir, sess, agent, command, suffix)
+}
+
 // commandNotesBlock is the project notes of command, then the cerne hints of
 // a long way that has a shortcut (F-0605), each once per session; "" when
 // there is nothing to say.
-// The ids are those of the notes it just delivered (hints are not notes).
-func commandNotesBlock(cacheDir, repoDir, projDir, sess, agent, command, suffix string) (string, []string) {
+// The ids are those of the notes it just delivered (hints are not notes), then
+// those of the caveats.
+func commandNotesBlock(cacheDir, repoDir, projDir, sess, agent, command, suffix string) (string, []string, []string) {
 	// The caveats first (F-0699), whatever the notes switch says: they are
 	// not notes, and silencing notes must not silence a warning.
+	var warned []string
 	caveats := caveatsBlock(context.Background(), cacheDir, shownToAgent(cacheDir, sess, agent), func(ids []string) error {
+		warned = ids
 		return app.MarkNotesSeen(cacheDir, sess, ids)
 	}, suffix, func(ctx context.Context) ([]store.Caveat, error) {
 		return app.CaveatsForCommand(ctx, cacheDir, repoDir, command)
@@ -234,7 +243,10 @@ func commandNotesBlock(cacheDir, repoDir, projDir, sess, agent, command, suffix 
 		notes, ids = projectNotesBlock(cacheDir, repoDir, projDir, sess, agent, command, suffix, project.UnreviewedMark(projDir))
 		hints = hintsBlock(cacheDir, sess, command, suffix)
 	}
-	return joinBlocks(caveats, notes, hints), ids
+	if caveats == "" {
+		warned = nil // not marked, so not shown
+	}
+	return joinBlocks(caveats, notes, hints), ids, warned
 }
 
 // joinBlocks joins the non-empty blocks with a blank line.
