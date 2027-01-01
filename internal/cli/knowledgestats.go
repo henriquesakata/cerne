@@ -43,14 +43,45 @@ func renderKnowledgeStats(out io.Writer, r app.KnowledgeReport) {
 	if note := noWeightsNote(r.Unpriced); note != "" {
 		fmt.Fprintln(out, "Weighted tokens: "+note+".")
 	}
+	defer printNoisyRules(out, r.NoisyRules)
 	if r.With == 0 {
 		return
 	}
 	printUsageTotals(out, "", r.With, r.Totals)
 	printUsageGroups(out, "By cerne version", r.ByVersion)
 	printUsageGroups(out, "By notes.suggest_max", r.BySuggestMax)
+	printScoreBands(out, r.ScoreBands, r.With)
 	fmt.Fprintln(out, "\nThese are counts: they do not show that a note changed an outcome.")
 	fmt.Fprintln(out, "Each card beside its outcome: cerne stats --knowledge --json")
+}
+
+func printScoreBands(out io.Writer, s *app.ScoreBands, cards int) {
+	if s == nil {
+		fmt.Fprintln(out, "\nBy score: not measured (no record has table rows).")
+		return
+	}
+	fmt.Fprintf(out, "\nBy score (notes the score decided, table rows 8 and 9; measured on %d of %d cards):\n", s.Cards, cards)
+	for i, b := range s.Bands {
+		held := ""
+		if i == 0 { // only the first band holds
+			held = fmt.Sprintf("; %d held ones opened by their card", b.HeldOpened)
+		}
+		fmt.Fprintf(out, "  %s: %d notes, %d helped, %d noise%s\n", b.Band, b.Notes, b.Helped, b.Noise, held)
+	}
+}
+
+func printNoisyRules(out io.Writer, rules []app.NoisyRule) {
+	if len(rules) == 0 {
+		return
+	}
+	fmt.Fprintln(out, "\nRules two or more cards called noise and that never helped (all time):")
+	for _, n := range rules {
+		today := "no condition"
+		if len(n.When) > 0 {
+			today = strings.Join(n.When, ", ")
+		}
+		fmt.Fprintf(out, "  %s  %s — noise on %s; today: %s\n    change: %s\n", n.ID, n.Title, strings.Join(n.Noise, ", "), today, n.Change)
+	}
 }
 
 func printUsageGroups(out io.Writer, title string, groups []app.UsageGroup) {

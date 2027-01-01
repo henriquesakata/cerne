@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -502,9 +503,9 @@ func runNoteShow(cmd *cobra.Command, dir, id string, asJSON bool) error {
 		fmt.Fprintf(cmd.ErrOrStderr(), "warning: note feedback left out: %v\n", err)
 	}
 	w := cmd.OutOrStdout()
-	rejectedBy := app.RejectedBy(ctx.repoDir, n)
+	standing := app.NoteStandingOf(ctx.repoDir, n)
 	if asJSON {
-		return writeNoteJSON(w, ctx.repoDir, n, feedback, rejectedBy)
+		return writeNoteJSON(w, ctx.repoDir, n, feedback, standing)
 	}
 	fmt.Fprintf(w, "%s  [%s]  %s\n", n.ID, n.State, n.Title)
 	if n.Durable {
@@ -535,7 +536,7 @@ func runNoteShow(cmd *cobra.Command, dir, id string, asJSON bool) error {
 	for _, f := range feedback {
 		fmt.Fprintf(w, "feedback on %s: helped on %d card(s), noise on %d\n", f.Context, f.Helped, f.Noise)
 	}
-	writeRejected(w, rejectedBy)
+	writeStanding(w, standing)
 	writeSuccession(w, n.SupersededBy, n.Reason)
 	printPromoteRefs(w, ctx.projDir, n)
 	body, err := store.LoadNoteContent(ctx.repoDir, id)
@@ -554,7 +555,7 @@ func runNoteShow(cmd *cobra.Command, dir, id string, asJSON bool) error {
 	return nil
 }
 
-func writeNoteJSON(w io.Writer, repoDir string, n store.Note, feedback []app.ContextFeedback, rejectedBy []string) error {
+func writeNoteJSON(w io.Writer, repoDir string, n store.Note, feedback []app.ContextFeedback, standing app.NoteStanding) error {
 	body, err := store.LoadNoteContent(repoDir, n.ID)
 	if err != nil {
 		return fmt.Errorf("note %s body: %w", n.ID, err)
@@ -572,17 +573,32 @@ func writeNoteJSON(w io.Writer, repoDir string, n store.Note, feedback []app.Con
 		Feedback  []app.ContextFeedback `json:"feedback,omitempty"`
 		Critic    int                   `json:"critic_deliveries,omitempty"` // F-0780
 		Rejected  []string              `json:"rejected_by,omitempty"`       // F-0815
+		Score     *app.NoteScore        `json:"score,omitempty"`             // F-0819
 		Body      string                `json:"body"`
-	}{n, deliveryJSON(d, measured), d.ByChannel, app.RecentNoteDeliveries(cache, n.ID, n.When), feedback, app.CriticDeliveries(cache)[n.ID], rejectedBy, body})
+	}{n, deliveryJSON(d, measured), d.ByChannel, app.RecentNoteDeliveries(cache, n.ID, n.When), feedback, app.CriticDeliveries(cache)[n.ID], standing.RejectedBy, standing.Score, body})
 }
 
-// writeRejected says a note is not pushed at its file or command, who rejects it
-// and what brings it back (F-0819).
-func writeRejected(w io.Writer, rejectedBy []string) {
-	if len(rejectedBy) > 0 {
+// writeStanding says the note's average with the adjustments no card changes,
+// and, when it is not pushed at its file or command, who rejects it and what
+// brings it back (F-0819).
+func writeStanding(w io.Writer, s app.NoteStanding) {
+	if n := s.Score; n != nil {
+		var adjusts []string
+		if n.Rule {
+			adjusts = append(adjusts, "+0.5 a rule")
+		}
+		if n.Uncited {
+			adjusts = append(adjusts, "-0.5 nobody cites it")
+		}
+		fmt.Fprintf(w, "score: average %.2f from %d rating(s), the starting 3.5 weighing as 2; for every card: %s\n",
+			n.Average, n.Ratings, cmp.Or(strings.Join(adjusts, ", "), "no adjustment"))
+	} else {
+		fmt.Fprintln(w, "score: not measured (the answers cannot be read)")
+	}
+	if len(s.RejectedBy) > 0 {
 		fmt.Fprintf(w, "rejected: not pushed at its file or command — %s called it noise and no delivered card was helped. "+
 			"One card answering that it helped, or a change to its text, title, gist, conditions or components, frees it there; "+
-			"elsewhere it needs a score above 3.5 (cerne guide \"why did this note reach the agent, or not?\").\n", strings.Join(rejectedBy, ", "))
+			"elsewhere it needs a score above 3.5 (cerne guide \"why did this note reach the agent, or not?\").\n", strings.Join(s.RejectedBy, ", "))
 	}
 }
 
