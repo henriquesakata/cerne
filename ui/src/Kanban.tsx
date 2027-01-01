@@ -13,6 +13,7 @@ import {
 import {
   type CardHandoff,
   type HoldMark,
+  type RunningCheck,
   fetchLint,
   fetchState,
   postTransition,
@@ -115,7 +116,7 @@ export function capHistory(
   return { shown, hidden }
 }
 
-type Wait = { mark?: HoldMark; handoff?: CardHandoff }
+type Wait = { mark?: HoldMark; handoff?: CardHandoff; running?: RunningCheck[] }
 
 // toggleIn returns a handler that adds/removes a value from a Set state,
 // always producing a fresh Set so React sees the change.
@@ -192,7 +193,11 @@ export default function Kanban() {
   const activeWork = state.active_work ?? {}
   const activeWorkFor = (id: string) => activeWork[id] ?? []
   // F-0811: the mark and the pending handoff each card waits for.
-  const waitOf = (id: string): Wait => ({ mark: state.hold_marks?.[id], handoff: state.pending_handoffs?.[id] })
+  const waitOf = (id: string): Wait => ({
+    mark: state.hold_marks?.[id],
+    handoff: state.pending_handoffs?.[id],
+    running: state.running_checks?.[id],
+  })
   // F-0318: aprovação vencida (spec mudou desde a aprovação), servida junto do
   // state. Servidor antigo não manda o campo — ausência é "nenhuma vencida".
   const staleApprovals = new Set(state.stale_approvals ?? [])
@@ -974,7 +979,7 @@ function Card({
   onDragStart,
   ghost = false,
   hold,
-  wait: { mark, handoff } = {},
+  wait: { mark, handoff, running } = {},
 }: {
   wait?: Wait
   hold?: HoldState
@@ -1045,8 +1050,8 @@ function Card({
             {t.kanban.pendingClarify(pending)}
           </span>
         )}
-        {(mark || handoff || (feature.state === 'approved' && activeWork.length > 0)) && (
-          <PlannedMark works={feature.state === 'approved' ? activeWork : []} mark={mark} handoff={handoff} />
+        {(mark || handoff || running || (feature.state === 'approved' && activeWork.length > 0)) && (
+          <PlannedMark works={feature.state === 'approved' ? activeWork : []} mark={mark} handoff={handoff} running={running} />
         )}
         {activeWork.length > 0 && feature.state !== 'approved' && !handoff && (
           <span

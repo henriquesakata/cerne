@@ -140,6 +140,10 @@ export type HoldMark = { reason?: string; until?: string; by: string; for: 'pers
 // CardHandoff (F-0811) is the pending handoff a card waits for.
 export type CardHandoff = { id: string; at: string; next?: string }
 
+// RunningCheck (F-0821) is a bug check or a spec read announced and not
+// answered, oldest first on a card; the screen counts its age.
+export type RunningCheck = { kind: 'bug_check' | 'spec_review'; at: string }
+
 export type StateResponse = {
   project: Project
   features: Feature[]
@@ -169,6 +173,7 @@ export type StateResponse = {
   on_hold?: Record<string, HoldState> // F-0810 (ausente em servidor antigo)
   hold_marks?: Record<string, HoldMark> // F-0811 (ausente em servidor antigo)
   pending_handoffs?: Record<string, CardHandoff> // F-0811 (idem)
+  running_checks?: Record<string, RunningCheck[]> // F-0821 (idem)
   gauntlet?: 'on' | 'off' // F-0364: 'off' = modo leve; ausente em servidor antigo
   // T-0011: first steps of a new project; empty after the first accept.
   first_steps?: { key: 'ask' | 'approve' | 'accept' | 'note' | 'reference'; done: boolean }[]
@@ -249,6 +254,7 @@ export type FeatureDetail = {
   on_hold?: HoldState // F-0810: omitted when the card is not waiting
   hold_mark?: HoldMark // F-0811
   pending_handoff?: CardHandoff // F-0811
+  running_checks?: RunningCheck[] // F-0821
   base_refs?: BaseRefs
   feature: Feature
   active_work?: ActiveWorkItem[] // F-0674: os W- ativos deste card

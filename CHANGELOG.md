@@ -9,6 +9,14 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
 
 ## [Unreleased]
 
+### Added
+
+- **The card says an agent is checking the bug or reading the spec.** `cerne bug verify <id> --start`
+  and `cerne spec review <id> --start` announce it, and the card shows a magnifying glass until the
+  answer is recorded. After 1 h with no answer it turns into a question mark, and it leaves after
+  4 h. While it runs, `cerne next` says to wait instead of starting another agent. The start is in
+  History and does not ring the bell.
+
 ### Fixed
 
 - Questions sent at once to `cerne ui` or `cerne serve` before the search index
