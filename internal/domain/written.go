@@ -183,6 +183,16 @@ func placeOf(places map[*subshell]place, s *subshell) place {
 var wrapperValued = map[string]string{"sudo": "ugCDhprtU", "doas": "uC", "env": "uCS", "nice": "n", "xargs": "InPLdEsa",
 	"timeout": "sk", "flock": "wE", "stdbuf": "ioe", "time": "of", "watch": "n"}
 
+// wrapperLong are the same options spelled long; with = the value is attached.
+var wrapperLong = map[string]string{
+	"sudo":    "--user --group --chdir --host --prompt --role --type --close-from",
+	"env":     "--unset --chdir",
+	"nice":    "--adjustment",
+	"timeout": "--signal --kill-after",
+	"xargs":   "--replace-str --max-args --max-procs --max-lines --delimiter --arg-file",
+	"uv run":  "--with --with-requirements --python --project --directory --env-file --extra --group",
+}
+
 // programAt is where the program words runs is, past every wrapper, its options
 // and operands: len(words) when there is none. Unlike commandStarts it picks
 // one: a word that only may be a program writes nothing here.
@@ -199,9 +209,9 @@ func programAt(words []string) int {
 		if n == 0 {
 			return i
 		}
-		valued := wrapperValued[name]
+		valued, long := wrapperValued[name], strings.Fields(wrapperLong[name])
 		for i += n; i < len(words) && strings.HasPrefix(words[i], "-"); i++ {
-			if a := words[i]; len(a) == 2 && strings.IndexByte(valued, a[1]) >= 0 {
+			if a := words[i]; len(a) == 2 && strings.IndexByte(valued, a[1]) >= 0 || slices.Contains(long, a) {
 				i++
 			}
 		}
