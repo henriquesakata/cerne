@@ -199,8 +199,7 @@ func taskContext(repoDir, id string, budget int, content bool, cut PackCut) (Tas
 	items, held := t.neighbourhood(repoDir, notes, refs, decs, true, content, cut)
 	p := TaskPack{ID: t.f.ID, Title: t.f.Title, State: string(t.f.State), Items: items,
 		Components: t.f.Components, Budget: budget, Hold: MarkLine(t.f)}
-	p.LeftOut, p.Held = held.close(items)
-	p.Waiting = len(held.waiting)
+	p.setHeld(held)
 	p.Covered = slices.Sorted(maps.Keys(cut.Covered))
 	for _, n := range notes {
 		if holdsAlways(n) && !cut.Covered[n.ID] && !slices.ContainsFunc(items, func(it ContextItem) bool { return it.ID == n.ID }) {
@@ -240,6 +239,12 @@ func taskContext(repoDir, id string, budget int, content bool, cut PackCut) (Tas
 	p.fit(budget)
 	p.addLinked(cut, budget)
 	return p, nil
+}
+
+// setHeld puts in p what the table held of it.
+func (p *TaskPack) setHeld(h *packHeld) {
+	p.LeftOut, p.Held = h.close(p.Items)
+	p.Waiting = len(h.waiting)
 }
 
 // TaskIndex is what a binding point prints (criterion 9): the notes of rings

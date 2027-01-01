@@ -303,7 +303,7 @@ func projectNotesBlock(cacheDir, repoDir, projDir, sess, command, suffix string,
 	if len(fresh) == 0 {
 		return "", nil
 	}
-	held := heldNotes(cacheDir, repoDir, sess, command, itemsOf(fresh, func(n app.CommandNote) string { return n.ID }))
+	held := heldAtCommand(cacheDir, repoDir, sess, command, fresh)
 	fresh = slices.DeleteFunc(fresh, func(n app.CommandNote) bool { return held[n.ID] })
 	fresh = uncovered(cacheDir, repoDir, projDir, fresh, func(n app.CommandNote) string { return n.ID })
 	if len(fresh) == 0 {
@@ -426,11 +426,11 @@ func denyAgentMerge(cmd *cobra.Command, in hookInput, format string) bool {
 	return true
 }
 
-// heldNotes are the ones of ids a hook does not push: the rejected ones
+// promptHeld are the ones of ids the reminder does not push: the rejected ones
 // (F-0815), where the card of the session and its epic keep what they link, and
 // the ones about a subject that neither the session's cards nor here, the path,
 // command or prompt at hand, deals with (F-0816).
-func heldNotes(cacheDir, repoDir, sess, here string, ids []string) map[string]bool {
+func promptHeld(cacheDir, repoDir, sess, here string, ids []string) map[string]bool {
 	held := map[string]bool{}
 	for id := range app.RejectedNotes(repoDir, ids, func() string {
 		_, card := promptContext(cacheDir, repoDir, sess)
@@ -440,6 +440,37 @@ func heldNotes(cacheDir, repoDir, sess, here string, ids []string) map[string]bo
 	}
 	maps.Copy(held, app.OffSubject(repoDir, ids, func() []string { return sessionCards(cacheDir, repoDir, sess) }, here))
 	return held
+}
+
+// heldNotes are the ones of ids a hook does not push, by the table (F-0819):
+// the ones rejected at their file or command, where the cards of the session and
+// their epics keep what they link, and the ones about a subject that neither
+// those cards nor here, the path or command at hand, deals with. It logs the
+// ones row 6 held, each under the context context gives it.
+func heldNotes(cacheDir, repoDir, sess, here string, way app.NoteWay, ids []string, context func(id string) string) map[string]bool {
+	cards := sessionCards(cacheDir, repoDir, sess)
+	held := app.HeldNotes(repoDir, ids, way, cards, here, true)
+	out := map[string]bool{}
+	for i, h := range held {
+		out[h.ID], held[i].Context = true, context(h.ID)
+	}
+	card := ""
+	if len(cards) > 0 {
+		card = cards[0]
+	}
+	app.RecordHeldNotes(cacheDir, time.Now(), card, sess, held)
+	return out
+}
+
+// heldAtCommand is heldNotes of the notes command brings.
+func heldAtCommand(cacheDir, repoDir, sess, command string, notes []app.CommandNote) map[string]bool {
+	words := map[string]string{} // note -> its trigger's words
+	for _, n := range notes {
+		words[n.ID] = n.Words
+	}
+	return heldNotes(cacheDir, repoDir, sess, command, app.ByCommand,
+		itemsOf(notes, func(n app.CommandNote) string { return n.ID }),
+		func(id string) string { return "bash:" + words[id] })
 }
 
 // sessionCards are the cards session sess works on: the one it is bound to, or

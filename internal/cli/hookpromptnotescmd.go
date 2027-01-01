@@ -261,7 +261,7 @@ func aboutHint(cacheDir, sess, prompt string, cfg project.Config, projDir string
 // the ones the hooks hold back (heldNotes).
 func servingHits(cacheDir, repoDir, sess, prompt, card string, hits []index.TitleHit) []index.TitleHit {
 	cut, _ := app.NoteCut(cacheDir, repoDir, card, nil, time.Now())
-	held := heldNotes(cacheDir, repoDir, sess, prompt, itemsOf(hits, func(h index.TitleHit) string { return h.ID }))
+	held := promptHeld(cacheDir, repoDir, sess, prompt, itemsOf(hits, func(h index.TitleHit) string { return h.ID }))
 	return slices.DeleteFunc(hits, func(h index.TitleHit) bool {
 		id := domain.CanonicalID(h.ID)
 		_, out := cut[id]
