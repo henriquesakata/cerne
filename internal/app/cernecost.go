@@ -35,11 +35,11 @@ func CerneUseOf(cacheDir, repoDir, id string) (*cost.CerneUse, error) {
 	if len(sessions) == 0 {
 		return nil, nil
 	}
-	callLines, err := logLines(filepath.Join(cacheDir, callLogFile))
+	callLines, err := sessionLines(filepath.Join(cacheDir, callLogFile), sessions)
 	if err != nil {
 		return nil, err
 	}
-	hookLines, err := logLines(filepath.Join(cacheDir, hookLogFile))
+	hookLines, err := sessionLines(filepath.Join(cacheDir, hookLogFile), sessions)
 	if err != nil {
 		return nil, err
 	}
@@ -48,7 +48,7 @@ func CerneUseOf(cacheDir, repoDir, id string) (*cost.CerneUse, error) {
 	}
 	var calls []CallRecord
 	var hooks []HookRecord
-	lines := map[string][]time.Time{} // every line of a session, to find a call's neighbours
+	lines := map[string][]time.Time{} // every line of a card's session, to find a call's neighbours
 	for _, l := range callLines {
 		var c CallRecord
 		if json.Unmarshal(l, &c) == nil && !c.TS.IsZero() && c.Session != "" {
@@ -87,7 +87,7 @@ func CerneUseOf(cacheDir, repoDir, id string) (*cost.CerneUse, error) {
 		}
 	}
 	// A log with no delivery line (only use lines) measures nothing: nil, never zero.
-	if deliveries, _ := attributeUses(readNoteLog(cacheDir)); len(deliveries) > 0 {
+	if deliveries, _ := attributeUses(sessionNoteLog(cacheDir, sessions)); !NoteDeliveriesSince(cacheDir).IsZero() {
 		delivered, used := 0, 0
 		for _, d := range deliveries {
 			if d.Session != "" && b.EntityAtOrNext(d.Session, d.TS) == id {

@@ -292,3 +292,52 @@ func TestCerneUseOnlyUseLinesIsNotMeasured(t *testing.T) {
 		t.Fatalf("only use lines must read as not measured: %+v", got)
 	}
 }
+
+// F-0826 crit. 7: what reads a card's own lines of the local logs skips the
+// other sessions' without decoding them, and answers the same.
+func TestCardLogsSkipOtherSessionsUndecoded(t *testing.T) {
+	cache, repo := cerneFixture(t)
+	lines := func(file string, n int, line string) {
+		t.Helper()
+		f, err := os.OpenFile(filepath.Join(cache, file), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer f.Close()
+		if _, err := f.WriteString(strings.Repeat(line+"\n", n)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// lines no byte says are another session's are read as before
+	lines(callLogFile, 1, `{"ts":"2026-12-11T09:12:00Z","cmd":"show","ok":true, "session" : "s1"}`)
+	lines(callLogFile, 1, `{"ts":"2026-12-11T09:13:00Z","cmd":"lint","ok":true,"session":"s\u0031"}`)
+	RecordCall(cache, CallRecord{TS: ccAt(14), Session: "s1", Command: "push", OK: true})
+	RecordHook(cache, HookRecord{TS: ccAt(15), Session: "s1", Hook: HookGate, Event: "PostToolUse", Bytes: 7})
+	RecordNoteDeliveries(cache, ccAt(16), DeliveryEdit, "a.go", "s1", []string{"N-0001"})
+	RecordNoteUse(cache, "N-0001", "s1", ccAt(17))
+	read := func() (*cost.CerneUse, []ShownNote) {
+		u, err := CerneUseOf(cache, repo, "F-0001")
+		if err != nil {
+			t.Fatal(err)
+		}
+		shown, err := ShownNotes(cache, repo, "F-0001")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return u, shown
+	}
+	use, shown := read()
+	if use.Calls != 3 || use.HookBytes[HookGate] != 7 || *use.NotesDelivered != 1 || *use.NotesUsed != 1 || len(shown) != 1 || !shown[0].Read {
+		t.Fatalf("the card's own lines: %+v %+v", use, shown)
+	}
+	before := testing.AllocsPerRun(1, func() { read() })
+	lines(callLogFile, 3000, `{"ts":"2026-12-11T09:12:00Z","cmd":"show","ok":true,"session":"other"}`)
+	lines(hookLogFile, 3000, `{"ts":"2026-12-11T09:12:00Z","session":"other","hook":"gate","event":"PostToolUse","bytes":5}`)
+	lines(deliveryFile, 3000, `{"ts":"2026-12-11T09:12:00Z","note":"N-0002","channel":"edit","session":"other"}`)
+	if after := testing.AllocsPerRun(1, func() { read() }); after > before+1000 {
+		t.Errorf("%.0f allocations with 9000 lines of another session, %.0f without", after, before)
+	}
+	if u, s := read(); !reflect.DeepEqual(u, use) || !reflect.DeepEqual(s, shown) {
+		t.Errorf("with the lines of another session: %+v %+v, want %+v %+v", u, s, use, shown)
+	}
+}
