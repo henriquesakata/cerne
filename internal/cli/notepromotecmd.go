@@ -158,7 +158,7 @@ func newNotePromoteCmd(dir *string) *cobra.Command {
 
 func runNotePromote(cmd *cobra.Command, dir string, ids []string, o promoteOpts) error {
 	if o.to == "" {
-		return missingInput("--to is required: name the linked base ('cerne backend bases' lists them)")
+		return missingInput("--to is required: name the linked base ('cerne backend list' lists them)")
 	}
 	if o.as != "" && len(ids) > 1 {
 		return fmt.Errorf("%w: --as points one note at one note of the base: run one command per note", app.ErrPromoteAs)

@@ -12,6 +12,7 @@ ok() { echo "ok   $1"; }
 bad() { echo "FAIL $1"; fail=1; }
 
 # F-0729 crit. 3: the preflight runs the Copilot and MCP guards by name.
+# F-0818 crit. 5, 6: and the checks of the agent list and of quoted commands.
 guards=$(sed -n "s/^GUARDS='\(.*\)'\$/\1/p" "$here/preflight.sh" 2>/dev/null)
 [ -n "$guards" ] && ok "GUARDS is set" || bad "GUARDS is not set in scripts/preflight.sh"
 
@@ -27,7 +28,10 @@ for name in \
   TestInitEmptyDirKeepsTodaysOutput \
   TestDecodeHookInput_CopilotCamelCase \
   TestMCP_ToolMatchesJSONCommand \
-  TestOnlyUpdateChecksForVersions; do
+  TestOnlyUpdateChecksForVersions \
+  TestEveryAgentIsInTheFirstWeekInitSample \
+  TestEveryAgentHasItsSkillInstallLine \
+  TestEveryQuotedCommandExists; do
   grep -q "^func $name(" "$root"/internal/cli/*_test.go "$root"/internal/app/*_test.go \
     || { bad "$name: no such test in internal/cli or internal/app"; continue; }
   [ -n "$guards" ] && echo "$name" | grep -qE -- "$guards" && ok "$name" || bad "$name: GUARDS does not run it"
@@ -56,5 +60,38 @@ seen=$(PATH="$fakego:$PATH" PREFLIGHT_CLEAN=1 GOFLAGS=-skip=. GOENV=/x GIT_DIR=/
 rm -r "$fakego"
 [ "$seen" = "funclen on the commit, GOENV=off GOFLAGS=" ] \
   && ok "the machine's settings and ignored files do not reach the size check" || bad "the size check depends on the machine: $seen"
+
+# F-0818 crit. 1, 2, 4: the preflight runs both scripts after the size check
+# and before go vet, and internal/mcp whole. It runs on a clone with its own
+# origin/main (the CI checkout has none), with a fake go and a fake gitleaks.
+tmp=$(mktemp -d)
+log=$tmp/log
+git clone -q --shared "$root" "$tmp/repo"
+git -C "$tmp/repo" update-ref refs/remotes/origin/main HEAD
+cp "$here"/*.sh "$tmp/repo/scripts/"
+mkdir "$tmp/bin"
+cat > "$tmp/bin/go" <<EOF
+#!/bin/sh
+[ "\$1" = list ] && exec "$(command -v go)" "\$@"
+echo "go \$*" >> "$log"
+EOF
+cat > "$tmp/bin/gitleaks" <<EOF
+#!/bin/sh
+echo "gitleaks \$*" >> "$log"
+EOF
+chmod +x "$tmp/bin/go" "$tmp/bin/gitleaks"
+out=$(PATH="$tmp/bin:$PATH" sh "$tmp/repo/scripts/preflight.sh" 2>&1) \
+  && ok "the preflight passes on a clean branch" || bad "the preflight fails on a clean branch: $out"
+order=$(sed -nE 's/^go test \.\/internal\/funclen.*/funclen/p; s/^gitleaks git .*/secrets/p; s/^go vet .*/vet/p' "$log" | tr '\n' ' ')
+[ "$order" = "funclen secrets vet " ] && ok "the secrets scan runs after the size check, before go vet" || bad "order: $order"
+grep -qE '^go test .*/internal/mcp( |$)' "$log" && ok "internal/mcp runs whole" || bad "internal/mcp does not run"
+echo built > "$tmp/repo/ui/dist/preflight-test.js"
+git -C "$tmp/repo" add -f ui/dist/preflight-test.js
+git -C "$tmp/repo" -c user.name=t -c user.email=t@t commit -qm dist
+: > "$log"
+out=$(PATH="$tmp/bin:$PATH" sh "$tmp/repo/scripts/preflight.sh" 2>&1)
+[ $? != 0 ] && printf '%s' "$out" | grep -q '^check-ui-dist: ' && ! grep -q '^go vet' "$log" \
+  && ok "the preflight stops on a changed ui/dist" || bad "the preflight lets ui/dist through: $out"
+rm -rf "$tmp"
 
 [ $fail = 0 ]
