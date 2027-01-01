@@ -85,6 +85,23 @@ func TestLinkedAlwaysAndAboutAtTheHooks(t *testing.T) {
 	wantAt(t, s.points(t), "prompt0", nil, []string{"50"})
 }
 
+// F-0819 crit. 1, F-0816 crit. 5: row 2 comes before row 4, so a note the card
+// links arrives at the hooks and the prompt whatever its about: says.
+func TestLinkedNoteOffItsSubjectAtTheHooks(t *testing.T) {
+	s := newTableSample(t)
+	ids := []string{"N-0031", "N-0041", "N-0050"}
+	s.rework(t, func(n *store.Note) { n.When = append(n.When, "about:xylophone") }, ids...)
+	got := s.points(t)
+	wantAt(t, got, "edit", nil, []string{"31"})
+	wantAt(t, got, "command", nil, []string{"41"})
+	wantAt(t, got, "prompt0", nil, []string{"50"})
+	s.rework(t, func(n *store.Note) { n.Informs = []string{"F-0001"} }, ids...)
+	got = s.points(t)
+	wantAt(t, got, "edit", []string{"31"}, nil)
+	wantAt(t, got, "command", []string{"41"}, nil)
+	wantAt(t, got, "prompt0", []string{"50"}, nil)
+}
+
 // F-0819 crit. 2: the local log of use changes nothing the table decides.
 func TestTheLocalLogDecidesNothing(t *testing.T) {
 	s := newTableSample(t)
