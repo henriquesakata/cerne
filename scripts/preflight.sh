@@ -1,6 +1,7 @@
 #!/bin/sh
 # Before a push (B-0096): what the PR's CI fails on most, in minutes, without
-# the full suite. go vet, every package whole except the four that build real
+# the full suite. The function size check, ui/dist and secrets in the branch's
+# commits (gitleaks must be installed), go vet, every package whole except the four that build real
 # projects or servers per test (internal/cli, internal/app, internal/server,
 # e2e: minutes each), and the repo-wide guard tests of the first three, by
 # name. e2e runs whole when the diff feeds it (.claude/agents/dev.md). The full
@@ -37,6 +38,11 @@ env -i HOME="$HOME" PATH="$PATH" TMPDIR="${TMPDIR:-/tmp}" \
 	cd "$1"
 	git checkout -q HEAD -- go.mod go.sum internal/funclen ":(glob)**/*.go"
 	go test ./internal/funclen -count=1' sh "$commit"
+
+# The checks that a push would reveal too late (F-0818): ui/dist in the
+# commits of the branch, and a secret in them.
+sh scripts/check-ui-dist.sh
+sh scripts/check-secrets.sh
 
 go vet ./...
 nice go test $(go list ./... | grep -v -e '/internal/cli$' -e '/internal/app$' -e '/internal/server$' -e '/e2e$') -count=1 -timeout 30m

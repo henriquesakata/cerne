@@ -327,7 +327,7 @@ func (p *TaskPack) addLinked(cut PackCut, budget int) {
 	// Noise: what the card itself called so, or a group of cards did for a
 	// line its component brought (F-0743).
 	noise := func(c baseCandidate) bool {
-		return cut.OwnNoise[c.id] || c.context != byText && cut.Cut[c.id].Noise
+		return cut.OwnNoise[c.id] || c.context != byText && cut.Cut[c.id]
 	}
 	// The base's line goes to what helped in that component, else to the best
 	// ranked, and to one left unread only when there is no other.

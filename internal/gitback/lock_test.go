@@ -151,3 +151,37 @@ func TestWithLockWaitTimesOut(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// B-0197: a holder that renews its lock keeps it past the stale limit.
+func TestRenewedLockOutlivesStaleLimit(t *testing.T) {
+	defer swapLockTiming(t, 2*time.Second, 3*time.Second, 5*time.Millisecond)()
+	lockPath := filepath.Join(t.TempDir(), "x.lock")
+
+	held, done := make(chan struct{}), make(chan error, 1)
+	release := make(chan struct{})
+	go func() {
+		done <- WithLockRenewed(lockPath, func() error { close(held); <-release; return nil })
+	}()
+	<-held
+	err := WithLock(lockPath, func() error { t.Error("stole the lock of a live holder"); return nil })
+	close(release)
+	if !errors.Is(err, ErrLockTimeout) {
+		t.Errorf("err = %v, want ErrLockTimeout", err)
+	}
+	if err := <-done; err != nil {
+		t.Fatal(err)
+	}
+}
+
+// B-0197: a holder that died renews nothing, so its lock is still stolen.
+func TestDeadRenewedLockIsStolen(t *testing.T) {
+	defer swapLockTiming(t, 100*time.Millisecond, time.Second, 5*time.Millisecond)()
+	lockPath := filepath.Join(t.TempDir(), "x.lock")
+	if err := os.WriteFile(lockPath, []byte("1\n1\nsomewhere\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	ran := false
+	if err := WithLockRenewed(lockPath, func() error { ran = true; return nil }); err != nil || !ran {
+		t.Fatalf("ran = %v, err = %v", ran, err)
+	}
+}

@@ -41,13 +41,35 @@ func noIndexBuildIn(t *testing.T, root string) {
 		}
 		for _, call := range []string{"index.Rebuild(", "index.Update("} {
 			if strings.Contains(string(b), call) {
-				t.Errorf("%s calls %s outside the backend lock: build the index through app.RebuildIndex (whole) or refreshIndex (incremental, internal/app/artifact.go)", p, call)
+				t.Errorf("%s calls %s outside the backend lock: build the index through app.EnsureIndex or rebuildIndex (whole) or refreshIndex (incremental, internal/app/artifact.go)", p, call)
 			}
 		}
 		return nil
 	})
 	if err != nil {
 		t.Fatal(err)
+	}
+}
+
+// B-0197: a whole build may outlast the age at which a lock is stolen, so every
+// function that does one holds the lock renewed.
+func TestWholeIndexBuildsRenewTheLock(t *testing.T) {
+	b, err := os.ReadFile("artifact.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	builds := 0
+	for _, fn := range strings.Split(string(b), "\nfunc ")[1:] {
+		if !strings.Contains(fn, "index.Rebuild(") {
+			continue
+		}
+		builds++
+		if name, _, _ := strings.Cut(fn, "("); !strings.Contains(fn, "gitback.WithLockRenewed(") {
+			t.Errorf("%s builds the index whole under a lock it does not renew", name)
+		}
+	}
+	if builds == 0 {
+		t.Fatal("no whole build found in artifact.go")
 	}
 }
 
@@ -68,17 +90,17 @@ func TestRebuildIndexWaitsForBackendLock(t *testing.T) {
 	}()
 	<-held
 	var err error
-	go func() { err = RebuildIndex(repoDir, dbPath, time.Now()); close(done) }()
+	go func() { err = rebuildIndex(repoDir, dbPath, time.Now()); close(done) }()
 	select {
 	case <-done:
-		t.Fatal("RebuildIndex ran while another process held the clone")
+		t.Fatal("rebuildIndex ran while another process held the clone")
 	case <-time.After(300 * time.Millisecond):
 	}
 	close(release)
 	select {
 	case <-done:
 	case <-time.After(20 * time.Second):
-		t.Fatal("RebuildIndex never ran after the lock was released")
+		t.Fatal("rebuildIndex never ran after the lock was released")
 	}
 	if err != nil {
 		t.Fatal(err)

@@ -240,29 +240,47 @@ func ReadEventsOfPrefix(backendDir, prefix string) ([]domain.Event, error) {
 	return slices.DeleteFunc(all, func(ev domain.Event) bool { return !strings.HasPrefix(ev.Type, prefix) }), err
 }
 
-// readEvents decodes the lines of the log that contain text.
-func readEvents(backendDir, text string) ([]domain.Event, error) {
+// ReadEventsOfKinds is ReadEventsOfType and ReadEventsOfPrefix for several
+// kinds in one pass over the log (F-0819): a kind that ends in "." is a prefix,
+// any other a type.
+func ReadEventsOfKinds(backendDir string, kinds ...string) ([]domain.Event, error) {
+	texts := slices.Clone(kinds)
+	for i, k := range kinds {
+		if strings.HasSuffix(k, ".") {
+			texts[i] = `"` + k
+		}
+	}
+	all, err := readEvents(backendDir, texts...)
+	return slices.DeleteFunc(all, func(ev domain.Event) bool {
+		return !slices.ContainsFunc(kinds, func(k string) bool {
+			return ev.Type == k || strings.HasSuffix(k, ".") && strings.HasPrefix(ev.Type, k)
+		})
+	}), err
+}
+
+// readEvents decodes the lines of the log that contain one of texts.
+func readEvents(backendDir string, texts ...string) ([]domain.Event, error) {
 	keptEvents.Lock()
 	locks := keptEvents.locks
 	keptEvents.Unlock()
 	if locks != nil { // what Remember keeps would not see a lock taken since
-		return readKept(backendDir, text, locks())
+		return readKept(backendDir, texts, locks())
 	}
-	return remembered("events "+backendDir+" "+text, func() ([]domain.Event, error) {
+	return remembered("events "+backendDir+" "+strings.Join(texts, " "), func() ([]domain.Event, error) {
 		files, err := remembered("event files "+backendDir, func() ([]eventFile, error) { return readEventFiles(backendDir) })
 		if err != nil {
 			return nil, err
 		}
-		return decodeEvents(files, text)
+		return decodeEvents(files, texts)
 	})
 }
 
-// decodeEvents is the events of the lines of files that contain text.
-func decodeEvents(files []eventFile, text string) ([]domain.Event, error) {
+// decodeEvents is the events of the lines of files that contain one of texts.
+func decodeEvents(files []eventFile, texts []string) ([]domain.Event, error) {
 	events := []domain.Event{}
 	for _, f := range files {
 		for line := range strings.SplitSeq(f.lines, "\n") {
-			if strings.TrimSpace(line) == "" || !strings.Contains(line, text) {
+			if strings.TrimSpace(line) == "" || !slices.ContainsFunc(texts, func(t string) bool { return strings.Contains(line, t) }) {
 				continue
 			}
 			ev, err := domain.UnmarshalNDJSON([]byte(line))

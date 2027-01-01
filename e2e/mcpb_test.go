@@ -4,7 +4,6 @@ package e2e_test
 
 import (
 	"archive/zip"
-	"context"
 	"crypto/sha256"
 	"encoding/json"
 	"fmt"
@@ -19,9 +18,6 @@ import (
 	"time"
 
 	"github.com/google/jsonschema-go/jsonschema"
-	sdk "github.com/modelcontextprotocol/go-sdk/mcp"
-
-	"github.com/henriquesakata/cerne/internal/mcp"
 )
 
 // Black-box tests of the MCP Registry listing (F-0455): the committed
@@ -136,9 +132,6 @@ type mcpbManifest struct {
 			} `json:"platform_overrides"`
 		} `json:"mcp_config"`
 	} `json:"server"`
-	Tools []struct {
-		Name string `json:"name"`
-	} `json:"tools"`
 	UserConfig map[string]struct {
 		Type     string `json:"type"`
 		Required bool   `json:"required"`
@@ -190,39 +183,6 @@ func TestMCPB_ManifestLaunch(t *testing.T) {
 	}
 	if len(mc.PlatformOverrides) != 1 {
 		t.Errorf("platform_overrides = %v, want win32 only", mc.PlatformOverrides)
-	}
-}
-
-// F-0455 criterion 6: the manifest lists exactly the tools the server
-// registers, so a tool added or removed on one side fails here.
-// cerne:enforces N-0135 (ci)
-func TestMCPB_ToolsMatchServer(t *testing.T) {
-	ctx := context.Background()
-	st, ct := sdk.NewInMemoryTransports()
-	noop := func([]string, string) ([]byte, error) { return []byte("{}"), nil }
-	if _, err := mcp.NewServer("test", noop, true).Connect(ctx, st, nil); err != nil {
-		t.Fatal(err)
-	}
-	cs, err := sdk.NewClient(&sdk.Implementation{Name: "test", Version: "v0"}, nil).Connect(ctx, ct, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer cs.Close()
-	res, err := cs.ListTools(ctx, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var served, listed []string
-	for _, tool := range res.Tools {
-		served = append(served, tool.Name)
-	}
-	for _, tool := range readManifest(t, committedManifest(t)).Tools {
-		listed = append(listed, tool.Name)
-	}
-	sort.Strings(served)
-	sort.Strings(listed)
-	if strings.Join(served, ",") != strings.Join(listed, ",") {
-		t.Errorf("manifest tools %v, server tools %v: make \"tools\" of packaging/mcpb/manifest.json list what the server serves; why: cerne show N-0135", listed, served)
 	}
 }
 

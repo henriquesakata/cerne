@@ -236,7 +236,8 @@ func (r rulesRig) cover(id, file string) {
 		r.t.Fatal(err)
 	}
 	r.run("note", "check", id, "--record", answer)
-	if out := r.run("note", "list", "--covered"); !strings.Contains(out, id) {
+	out := r.run("note", "list", "--covered")
+	if covered, _, _ := strings.Cut(out, "Marked, but still delivered"); !strings.Contains(covered, id) {
 		r.t.Fatalf("fixture: %s is not covered:\n%s", id, out)
 	}
 }

@@ -22,7 +22,7 @@ internal/app/component.go - ComponentUsage 68
 internal/app/context.go - linkedTo 65
 internal/app/context.go - taskContext 64
 internal/app/context.go TaskPack Text 64
-internal/app/context.go task neighbourhood 121
+internal/app/context.go task neighbourhood 118
 internal/app/costs.go - Costs 79
 internal/app/dashboard.go - dashCards 83
 internal/app/dashboardbase.go - dashBase 70
@@ -95,7 +95,7 @@ internal/app/workcosts.go - WorkCosts 80
 internal/app/worklink.go - LinkWorkRefs 74
 internal/ask/ask.go - RetrieveWith 89
 internal/clarify/clarify.go - Parse 63
-internal/cli/askcmd.go - runAsk 81
+internal/cli/askcmd.go - runAsk 76
 internal/cli/baseshow.go - runShowLinked 70
 internal/cli/briefcmd.go - collectBrief 93
 internal/cli/briefcmd.go - renderBrief 64
@@ -122,7 +122,7 @@ internal/cli/hookchannelcmd.go - staleManagedNotice 82
 internal/cli/hookcmd.go - runHookInstall 78
 internal/cli/hookgatecmd.go - runHookBindWork 186
 internal/cli/hookgatecmd.go - runHookWorkGate 115
-internal/cli/hookpromptnotescmd.go - promptNotesBlock 72
+internal/cli/hookpromptnotescmd.go - promptNotesBlock 70
 internal/cli/hookprovenancecmd.go - orphanPushMessage 61
 internal/cli/hookstopcmd.go - runHookStopCheck 113
 internal/cli/hooktoolnotescmd.go - runHookToolNotes 137
@@ -136,7 +136,7 @@ internal/cli/mcpcmd.go - newMCPCmd 85
 internal/cli/nextcmd.go - runNext 366
 internal/cli/nextdoses.go - doseCommand 125
 internal/cli/notecheckcmd.go - newNoteCheckCmd 70
-internal/cli/notecmd.go - runNoteList 129
+internal/cli/notecmd.go - runNoteList 111
 internal/cli/notecmd.go - runNoteShow 66
 internal/cli/notecmd.go - runNoteSupersede 83
 internal/cli/noteharvest.go - newNoteHarvestCmd 119

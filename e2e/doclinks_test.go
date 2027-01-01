@@ -151,6 +151,20 @@ func TestDocLinksResolve(t *testing.T) {
 	}
 }
 
+// B-0200: the last line of the installers links a README heading that exists.
+func TestInstallersLinkAReadmeHeading(t *testing.T) {
+	readme := githubSlugs(readDoc(t, "..", "README.md"))
+	link := regexp.MustCompile(`https://github\.com/henriquesakata/cerne#([\w-]+)`)
+	for _, f := range []string{"install.sh", "install.ps1"} {
+		m := link.FindStringSubmatch(readDoc(t, "..", f))
+		if m == nil {
+			t.Errorf("%s links no README section", f)
+		} else if !readme[m[1]] {
+			t.Errorf("%s links #%s, a heading the README does not have", f, m[1])
+		}
+	}
+}
+
 // F-0579 crit. 4: the Quickstart lives in its tutorial page, with the block
 // the quickstart workflow runs (release.yml calls that workflow).
 // F-0582 crit. 11: the fixed paths and the quickstart loop still hold.

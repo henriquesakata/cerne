@@ -16,7 +16,7 @@ This file holds only what every task here needs and the code does not tell. Ever
 ```bash
 go build -ldflags="-s -w" -o bin/cerne ./cmd/cerne   # bin/cerne.exe on Windows
 go vet ./... && go test ./... -count=1 -timeout 30m  # full suite; the PR's CI runs it
-sh scripts/preflight.sh                              # green before the push that opens a PR
+sh scripts/preflight.sh                              # green before the push that opens a PR (needs gitleaks)
 ```
 
 - The `cerne` on PATH is the latest release, without your change: run `./bin/cerne …`, and `./bin/cerne ui --port 7718` to see a screen.

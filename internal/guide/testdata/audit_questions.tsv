@@ -947,7 +947,7 @@ does cerne remind a Codex session to open a work at the end of the turn?	faq	Doe
 how do I give up on a card that is already in development	faq	How do I give up on a card that is already in development
 which notes helped on this card and which were noise?	faq	Which notes helped on this card
 can an agent send an approved card back to candidate	faq	The human rejected a Ready card, found a bug, accepted by mi
-why did a note stop being suggested on the next card of the epic?	faq	Why did a note stop being suggested
+why did a note stop being suggested on the next card of the epic?	faq	Why did this note reach the agent, or not
 # F-0718 crit. 6: where what testing an idea taught is recorded.
 I tested an idea and it did not work, where do I record what I learned?	faq	I tested an idea and it did not work
 why is my feature not on the wiki page	faq	Why is a feature missing from the wiki page
@@ -983,5 +983,5 @@ which bar do I write: tests only, critic only or critic and judge	faq	When do I 
 por que o ponto de uma semana está vazado no gráfico de consumo	faq	How do I see at a glance whether the project is getting
 why is a week's dot hollow in the spend chart	faq	How do I see at a glance whether the project is getting
 where do i see the cost of works per week	faq	Which works outside a feature spent the most?
-why did a note stop appearing in every card?	faq	Why did a note stop appearing in every card
-por que uma nota parou de aparecer em todos os cards?	faq	Why did a note stop appearing in every card
+why did a note stop appearing in every card?	faq	Why did this note reach the agent, or not
+por que uma nota parou de aparecer em todos os cards?	faq	Why did this note reach the agent, or not

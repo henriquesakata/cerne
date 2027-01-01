@@ -1266,12 +1266,14 @@ func pathNotesBlock(cacheDir, repoDir, projDir, sess, rel, suffix string) (strin
 		return "", nil
 	}
 	// The held ones leave the whole list, so the count of the rest has none of
-	// them (F-0815).
+	// them (F-0819). Row 1 goes first: a covered note is not pushed nor logged as
+	// held, and the count keeps it (F-0754).
 	id := func(n app.PathNote) string { return n.ID }
-	held := heldNotes(cacheDir, repoDir, sess, rel, itemsOf(notes, id))
-	out := func(n app.PathNote) bool { return held[n.ID] }
-	notes, fresh = slices.DeleteFunc(notes, out), slices.DeleteFunc(fresh, out)
-	fresh = uncovered(cacheDir, repoDir, projDir, fresh, id)
+	covered := app.CoveredNotes(cacheDir, repoDir, projDir, itemsOf(notes, id), true)
+	held := heldNotes(cacheDir, repoDir, sess, rel, app.ByEdit, itemsOf(notes, id), covered,
+		func(string) string { return "path:" + rel })
+	notes = slices.DeleteFunc(notes, func(n app.PathNote) bool { return held[n.ID] })
+	fresh = slices.DeleteFunc(fresh, func(n app.PathNote) bool { return held[n.ID] || covered[n.ID] })
 	if len(fresh) == 0 {
 		return "", nil
 	}

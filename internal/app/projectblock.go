@@ -122,7 +122,7 @@ func ProjectBlock(cacheDir, repoDir, projDir string, save bool) func(room int) s
 		covered = CoveredNotes(cacheDir, repoDir, projDir, always, save)
 	}
 	for _, n := range notes {
-		if holdsAlways(n) && !covered[n.ID] {
+		if holdsAlways(n) && (noteTable{covered: covered}).decide(n, wayBlock, false).arrives {
 			rules = append(rules, "- "+n.ID+" "+oneLine(cmp.Or(n.Gist, n.Title)))
 		}
 	}

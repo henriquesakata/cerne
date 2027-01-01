@@ -167,6 +167,9 @@ func TestKeptEventsOpenTheFilesOnce(t *testing.T) {
 	if ideas, err := ReadEventsOfPrefix(dir, "idea."); err != nil || len(ideas) != 1 {
 		t.Fatalf("prefix: %v, %v", ideas, err)
 	}
+	if some, err := ReadEventsOfKinds(dir, "feature.started", "idea."); err != nil || len(some) != 2 {
+		t.Fatalf("kinds: %v, %v", some, err)
+	}
 	for range 2 {
 		if events := mustRead(t, dir); len(events) != 2 {
 			t.Fatalf("whole: %v", events)

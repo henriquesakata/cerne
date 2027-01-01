@@ -245,7 +245,7 @@ func refreshBase(projDir string, lb project.LinkedBase, keepFailure bool) error 
 	err = gitback.WithLockWait(lock, 0, func() error {
 		stop := make(chan struct{})
 		defer close(stop)
-		go keepFresh(lock, baseHeartbeat, stop)
+		go gitback.KeepFresh(lock, baseHeartbeat, stop)
 		err := updateCopy(dir, url, lb.Branch)
 		if err == nil || keepFailure {
 			recordFailure(dir, err)
@@ -256,19 +256,6 @@ func refreshBase(projDir string, lb project.LinkedBase, keepFailure bool) error 
 		return fmt.Errorf("%w: %s", errBaseBusy, lb.Name)
 	}
 	return err
-}
-
-func keepFresh(path string, every time.Duration, stop <-chan struct{}) {
-	t := time.NewTicker(every)
-	defer t.Stop()
-	for {
-		select {
-		case <-stop:
-			return
-		case now := <-t.C:
-			_ = os.Chtimes(path, now, now)
-		}
-	}
 }
 
 // updateCopy is RefreshBase under the copy's lock.
@@ -364,7 +351,7 @@ func fillIndex(db, repo, oldGen, oldHead string) error {
 			}
 		}
 	}
-	return RebuildIndex(repo, db, time.Now())
+	return rebuildIndex(repo, db, time.Now())
 }
 
 // baseDir is the folder of lb's copy: the identity of a base is its normalized

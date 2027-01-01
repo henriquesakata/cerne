@@ -69,7 +69,7 @@ func eventStamp(backendDir string, locks uint64) (string, error) {
 
 // readKept is readEvents for a command that keeps the events. The files are
 // opened once per state of the log, whatever the reads ask for.
-func readKept(backendDir, text string, locks uint64) ([]domain.Event, error) {
+func readKept(backendDir string, texts []string, locks uint64) ([]domain.Event, error) {
 	// The stamp is taken before the files are read: what is written while they
 	// are read moves it, and the next read opens them again.
 	stamp, err := eventStamp(backendDir, locks)
@@ -78,7 +78,7 @@ func readKept(backendDir, text string, locks uint64) ([]domain.Event, error) {
 		if err != nil {
 			return nil, err
 		}
-		return decodeEvents(files, text)
+		return decodeEvents(files, texts)
 	}
 	log := keptAt(backendDir, stamp)
 	if log.events != nil { // it answers a read of some types too: the caller filters it
@@ -89,8 +89,8 @@ func readKept(backendDir, text string, locks uint64) ([]domain.Event, error) {
 			return nil, err
 		}
 	}
-	events, err := decodeEvents(log.files, text)
-	if err == nil && text == "" {
+	events, err := decodeEvents(log.files, texts)
+	if err == nil && slices.Contains(texts, "") {
 		log.events, log.files = slices.Clone(events), nil
 	}
 	keptEvents.Lock()
