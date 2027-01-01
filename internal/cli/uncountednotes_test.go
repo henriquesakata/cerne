@@ -1,9 +1,11 @@
 package cli
 
 import (
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -106,5 +108,74 @@ func TestNoteListCoveredSaysWhatDoesNotCount(t *testing.T) {
 	}
 	if got := run("note", "list", "--covered", "--json"); strings.Contains(got, "N-0001") || !strings.Contains(got, "N-0005") || strings.Contains(got, "Marked") {
 		t.Errorf("--json changed:\n%s", got)
+	}
+}
+
+// F-0818 crit. 9: the second part leaves the first as it was: '--component'
+// ranks the covered notes among themselves, in text and in JSON, 'matched'
+// included.
+func TestNoteListCoveredRanksEachPartOnItsOwn(t *testing.T) {
+	projDir, _, repoDir := setupProject(t)
+	r := checkRig{projDir, repoDir}
+	run := func(args ...string) string {
+		t.Helper()
+		out, err := execCerne(t, append(args, "--dir", projDir)...)
+		if err != nil {
+			t.Fatalf("%v: %v\n%s", args, err, out)
+		}
+		return out
+	}
+	body := filepath.Join(t.TempDir(), "b.md")
+	if err := os.WriteFile(body, []byte("Text."), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for i, c := range []string{"alpha", "beta", "alpha", "alpha"} {
+		run("note", "new", fmt.Sprintf("Rule %d about %s", i, c), "--file", body, "--component", c)
+	}
+	r.git(t, "init", "-q", "-b", "main")
+	for i, mark := range []string{"N-0001", "N-0002", "N-0003 (ci)", "N-0004 (ci)"} {
+		file := fmt.Sprintf("g%d.sh", i+1)
+		if err := os.WriteFile(filepath.Join(projDir, file), []byte("# cerne:"+"enforces "+mark+"\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		r.git(t, "add", file)
+	}
+	r.git(t, "commit", "-q", "-m", "c")
+	for _, id := range []string{"N-0001", "N-0002"} {
+		m := requestVersionRe.FindStringSubmatch(run("note", "check", id))
+		f := filepath.Join(t.TempDir(), "a.json")
+		if err := os.WriteFile(f, []byte(fmt.Sprintf(`{"version":%q,"attempts":[{"tried":"x","command":"y","output":"z","caught":true}]}`, m[1])), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		run("note", "check", id, "--record", f)
+	}
+
+	var ids []string
+	for _, line := range strings.Split(run("note", "list", "--covered", "--component", "alpha,beta"), "\n") {
+		if strings.HasPrefix(line, "N-") {
+			ids = append(ids, line[:6])
+		}
+	}
+	if want := "N-0001 N-0002 N-0003 N-0004"; strings.Join(ids, " ") != want {
+		t.Errorf("text order = %v, want %s", ids, want)
+	}
+
+	var got struct {
+		Notes []struct {
+			ID string `json:"id"`
+		} `json:"notes"`
+		Matched map[string][]string `json:"matched"`
+	}
+	dec := json.NewDecoder(strings.NewReader(run("note", "list", "--covered", "--component", "alpha,beta", "--json")))
+	if err := dec.Decode(&got); err != nil {
+		t.Fatalf("--json has another shape: %v", err)
+	}
+	ids = nil
+	for _, n := range got.Notes {
+		ids = append(ids, n.ID)
+	}
+	want := map[string][]string{"N-0001": {"alpha"}, "N-0002": {"beta"}}
+	if strings.Join(ids, " ") != "N-0001 N-0002" || !reflect.DeepEqual(got.Matched, want) {
+		t.Errorf("--json notes %v matched %v", ids, got.Matched)
 	}
 }

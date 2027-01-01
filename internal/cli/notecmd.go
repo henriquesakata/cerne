@@ -254,16 +254,14 @@ func runNoteList(cmd *cobra.Command, dir string, all, asJSON, onlyUnreviewed, on
 			return err
 		}
 	}
-	// The group ranks last, so with --path its order is the final one.
-	var matched map[string][]string
-	if len(compQ) > 0 {
-		shown, matched = rankByComponents(shown, func(n store.Note) (string, []string) { return n.ID, n.Components }, compQ)
-	}
-
+	// Each part of --covered is ranked on its own, and the group ranks last, so
+	// with --path its order is the final one.
 	var uncounted []store.Note
 	if onlyCovered {
 		shown, uncounted = splitCovered(ctx, shown)
 	}
+	shown, matched := rankNotes(shown, compQ)
+	uncounted, _ = rankNotes(uncounted, compQ)
 
 	delivered := app.NoteDeliveries(filepath.Dir(ctx.repoDir)) // F-0572
 	measured := !app.NoteUseSince(filepath.Dir(ctx.repoDir)).IsZero()
@@ -343,6 +341,15 @@ func writeNoteListJSON(w io.Writer, ctx projCtx, shown []store.Note, matched map
 		Notes   []listed            `json:"notes"`
 		Matched map[string][]string `json:"matched,omitempty"`
 	}{out, matched})
+}
+
+// rankNotes is 'note list --component': the notes with any component of q, best
+// first; all of them, as they came, without q.
+func rankNotes(notes []store.Note, q []string) ([]store.Note, map[string][]string) {
+	if len(q) == 0 {
+		return notes, nil
+	}
+	return rankByComponents(notes, func(n store.Note) (string, []string) { return n.ID, n.Components }, q)
 }
 
 // splitCovered separates the notes a check enforces from the rest (F-0754).
