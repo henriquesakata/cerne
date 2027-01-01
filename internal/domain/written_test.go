@@ -98,6 +98,12 @@ func TestWrittenPaths(t *testing.T) {
 		{"xargs reading", `xargs -0 grep -l cp a.go b.go`, ""},
 		{"xargs valued option", `ls | xargs -I{} cp {} dir`, ""},
 		{"wrapper valued option", `sudo -u root tee x.go`, "/p/x.go"},
+		{"sed long program", `sed --in-place --expression=s/a/b/ x.go`, "/p/x.go"},
+		{"node -pe", `node -pe 'require("fs").writeFileSync("a.js", "x")'`, "/p/a.js"},
+		{"piped heredoc", "cat <<'EOF' | python3\nopen('a.go','w')\nEOF", "/p/a.go"},
+		{"piped heredoc to a file run", "cat <<'EOF' | python3 gen.py\nopen('a.go','w')\nEOF", ""},
+		{"heredoc not piped on", "cat <<'EOF' || python3\nopen('a.go','w')\nEOF", ""},
+		{"heredoc filtered", "grep x <<'EOF' | python3\nopen('a.go','w')\nEOF", ""},
 		// python and node.
 		{"python heredoc", "python3 - <<'EOF'\nopen('a.go', 'w').write('x')\nEOF", "/p/a.go"},
 		{"python heredoc no dash", "python3 <<EOF\nfrom pathlib import Path\nPath(\"a/b.md\").write_text(\"x\")\nEOF", "/p/a/b.md"},

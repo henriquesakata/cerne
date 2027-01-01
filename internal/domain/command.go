@@ -52,6 +52,7 @@ type shellCmd struct {
 	body        string
 	scope       []int
 	remote      bool
+	from        *shellCmd // the command piped into this one
 }
 
 // lexCommands is line as its commands, the ones with no word included when a
@@ -137,6 +138,16 @@ func (x *lexing) endCommand() {
 		x.cur.scope, x.cur.remote = x.l.scope, x.l.remote
 		x.l.cmds = append(x.l.cmds, x.cur)
 		x.cur = &shellCmd{}
+	}
+}
+
+// separate ends the command at the operator at i; after a lone | the next one
+// reads what this one writes.
+func (x *lexing) separate(s string, i int) {
+	prev := x.cur
+	x.endCommand()
+	if s[i] == '|' && x.cur != prev && (i == 0 || s[i-1] != '|') && (i+1 == len(s) || s[i+1] != '|') {
+		x.cur.from = prev
 	}
 }
 
@@ -286,7 +297,7 @@ func (l *lexer) run(s string, i int, closer byte) int {
 			i = x.heredocBodies(s, i+1)
 			continue
 		case c == ';' || c == '&' || c == '|' || c == ')':
-			x.endCommand()
+			x.separate(s, i)
 		case c == ' ' || c == '\t' || c == '\r':
 			x.endWord()
 		default:

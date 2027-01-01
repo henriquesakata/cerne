@@ -130,7 +130,7 @@ func (w *writer) command(line, cwd string, ok bool, depth int) {
 			if target, is := cdTarget(words); is {
 				cds = append(cds, cd{c.scope, target})
 			} else {
-				w.program(at, words, c.body, depth)
+				w.program(at, words, inputOf(c), depth)
 			}
 		}
 	}
@@ -178,6 +178,14 @@ func wrapperAt(words []string) (name string, operands, n int) {
 		}
 	}
 	return "", 0, 0
+}
+
+// inputOf is the heredoc c reads: its own, or the one cat pipes into it.
+func inputOf(c shellCmd) string {
+	if c.body == "" && c.from != nil && slices.Equal(c.from.words, []string{"cat"}) {
+		return c.from.body
+	}
+	return c.body
 }
 
 // cdTarget is where words go when they are a cd: home for a bare one, and an
@@ -257,6 +265,8 @@ func editedInPlace(prog string, args []string) []string {
 		case a == "--expression" || a == "--file":
 			program = true
 			i++
+		case strings.HasPrefix(a, "--expression=") || strings.HasPrefix(a, "--file="):
+			program = true
 		case strings.HasPrefix(a, "--"):
 		case len(a) > 1 && a[0] == '-':
 			for j := 1; j < len(a); j++ {
@@ -404,7 +414,7 @@ func scriptOf(prog string, args []string, body string) string {
 	for i := 0; i < len(args); i++ {
 		a := args[i]
 		inline := !node && len(a) > 1 && a[0] == '-' && a[1] != '-' && strings.HasSuffix(a, "c") ||
-			node && (a == "-e" || a == "--eval" || a == "-p" || a == "--print")
+			node && (a == "-e" || a == "--eval" || a == "-p" || a == "--print" || a == "-pe")
 		switch {
 		case inline && i+1 < len(args):
 			return args[i+1]
