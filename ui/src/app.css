@@ -1864,6 +1864,7 @@ h2 {
    by shape and contrast; it stops while its text is read. */
 .turn-mark svg, .feature-turn .wait-glyph svg { box-sizing: border-box; width: 1.35rem; height: 1.35rem; padding: 0.12rem; border-radius: 6px; background: var(--fg); color: var(--surface); }
 .feature-turn .wait-glyph svg { width: 1.15rem; height: 1.15rem; }
+.actions .feature-turn { margin: 0 0 0.7rem; }
 @media (prefers-reduced-motion: no-preference) {
   .turn-mark { animation: turn-blink 1.2s steps(1, end) infinite; }
   @keyframes turn-blink { 50% { opacity: 0.15; } }
