@@ -63,7 +63,7 @@ var activeGroups = []statusGroup{
 
 func newStatusCmd() *cobra.Command {
 	var dir string
-	var all, active, asJSON, open bool
+	var all, active, asJSON, open, person bool
 	cmd := &cobra.Command{
 		Use:   "status",
 		Short: "Show open features and epics by state",
@@ -71,8 +71,22 @@ func newStatusCmd() *cobra.Command {
 			"Done features and finished epics are counted, each with the command that lists them. --active also " +
 			"hides the implemented ones waiting for acceptance; --all lists every feature and epic, history " +
 			"included. --json always carries every feature.",
-		Args: cobra.NoArgs,
+		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if person {
+				ctx, err := resolveProject(dir)
+				if err != nil {
+					return err
+				}
+				id := ""
+				if len(args) == 1 {
+					id = args[0]
+				}
+				return runPersonStatus(cmd.OutOrStdout(), ctx, id)
+			}
+			if len(args) > 0 {
+				return fmt.Errorf("status takes a card id only with --person: run 'cerne status --person %s'", plain(args[0]))
+			}
 			return runStatus(cmd, dir, all, active, asJSON, open)
 		},
 	}
@@ -85,6 +99,10 @@ func newStatusCmd() *cobra.Command {
 	// (F-0744); the plain --json keeps every card, because scripts read it.
 	cmd.Flags().BoolVar(&open, "open", false, "with --json: open cards and epics, the rest counted")
 	_ = cmd.Flags().MarkHidden("open")
+	cmd.Flags().BoolVar(&person, "person", false, "the board for a person")
+	for _, other := range []string{"all", "active", "json"} {
+		cmd.MarkFlagsMutuallyExclusive("person", other)
+	}
 	return cmd
 }
 
