@@ -21,6 +21,11 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
 
 ### Changed
 
+- The spec critic and the delivery critic look for the attack path. Every
+  `cerne gauntlet artifact` bundle asks for it when the diff takes outside data,
+  decides who may act, holds a secret or deletes, and `cerne guide "spec review"`
+  gains a seventh point that leads to `cerne guide "security review"`. A
+  security finding names who attacks, where they get in and what they gain.
 - `cerne guide "spec review"` says how to open the spec critic, so it does not
   inherit the session's effort: the project's reviewer if it sets one, else a
   model and effort you pick, from medium. The refusal after a request for
