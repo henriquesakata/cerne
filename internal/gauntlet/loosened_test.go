@@ -296,3 +296,74 @@ func TestLoosenedMoreForms(t *testing.T) {
 	}
 	changed(t, "test_a.py", "from unittest import SkipTest")
 }
+
+// binaryDiff is what git writes for a changed file it shows as binary.
+func binaryDiff(old, new string) string {
+	side := func(prefix, p string) string {
+		if p == "" {
+			return "/dev/null"
+		}
+		return prefix + p
+	}
+	return fmt.Sprintf("diff --git a/x b/x\nindex 1..2 100644\nBinary files %s and %s differ\n", side("a/", old), side("b/", new))
+}
+
+// F-0833 crit. 8, 11: a test file git shows as binary is not read, and the
+// block says so instead of passing it for searched.
+func TestLoosenedBinaryTestFiles(t *testing.T) {
+	note := "\nTest files the diff shows as binary, which were not read: "
+	block := loosened(t, binaryDiff("a_test.go", "a_test.go")+binaryDiff("img.png", "img.png"))
+	if !strings.Contains(block, "No signal found.") || !strings.HasSuffix(block, note+"`a_test.go`.\n") {
+		t.Errorf("after the sentence:\n%s", block)
+	}
+	// After the items, deleted and created ones too, each once, five at most,
+	// and none counts among the twenty.
+	diff := fileDiff("z_test.go", slices.Repeat([]string{"+\tt.Skip()"}, 20)...) +
+		binaryDiff("a_test.go", "") + binaryDiff("", "b_test.go") + binaryDiff("", "b_test.go") +
+		binaryDiff("c d and e_test.go", "c d and e_test.go")
+	for _, n := range []string{"f", "g", "h", "i"} {
+		diff += binaryDiff(n+"_test.go", n+"_test.go")
+	}
+	block = loosened(t, diff)
+	want := note + "`a_test.go`, `b_test.go`, `c d and e_test.go`, `f_test.go`, `g_test.go` (and 2 more).\n"
+	if !strings.HasSuffix(block, want) || len(signals(block)) != 20 || strings.Contains(block, "Left out") {
+		t.Errorf("want %q at the end of:\n%s", want, block)
+	}
+	// None in a bundle with no binary test file.
+	if got := loosened(t, binaryDiff("img.png", "img.png")); strings.Contains(got, "binary") {
+		t.Errorf("no test file is binary:\n%s", got)
+	}
+}
+
+// F-0833 crit. 10: the limit falls in the middle of a turn.
+func TestLoosenedLimitInTheMiddleOfATurn(t *testing.T) {
+	var lines []string
+	for i := range 10 {
+		lines = append(lines, fmt.Sprintf("-func TestG%d(t *testing.T) {", i), "+\tt.Skip()", "+x() //nolint")
+	}
+	block := loosened(t, fileDiff("a_test.go", lines...))
+	if n := len(signals(block)); n != 20 {
+		t.Errorf("%d signals:\n%s", n, block)
+	}
+	if !strings.Contains(block, "\nLeft out: test gone 3; skip or focus added 3; checker silenced 4.\n") {
+		t.Errorf("counts:\n%s", block)
+	}
+}
+
+// F-0833 crit. 8: the sides of a diff that have no name or no newline.
+func TestLoosenedEdgesOfADiff(t *testing.T) {
+	// A removed line is of the old file: a test renamed to a name that is no
+	// test is gone.
+	wantSignals(t, "diff --git a/x_test.go b/x.bak\nrename from x_test.go\nrename to x.bak\n--- a/x_test.go\n+++ b/x.bak\n@@ -3 +3 @@\n-func TestOld(t *testing.T) {\n+// gone\n",
+		"test gone: `TestOld`, `x_test.go`:3")
+	// The marker of a missing newline counts as no line.
+	wantSignals(t, "diff --git a/a_test.go b/a_test.go\n--- a/a_test.go\n+++ b/a_test.go\n@@ -1 +1,2 @@\n-x\n\\ No newline at end of file\n+x\n+\tt.Skip()\n",
+		"skip or focus added: `a_test.go`:2")
+	// /dev/null is no name: deleted files are counted each on its own.
+	var deleted string
+	for _, f := range []string{"a_test.go", "b_test.go"} {
+		deleted += "diff --git a/" + f + " b/" + f + "\ndeleted file mode 100644\n--- a/" + f + "\n+++ /dev/null\n@@ -1 +0,0 @@\n-\tt.Fatal(1)\n"
+	}
+	wantSignals(t, deleted+"diff --git a/c_test.go b/c_test.go\nnew file mode 100644\n--- /dev/null\n+++ b/c_test.go\n@@ -0,0 +1 @@\n+\tt.Fatal(1)\n",
+		"fewer check lines: `a_test.go`:1 (1 removed, 0 added)", "fewer check lines: `b_test.go`:1 (1 removed, 0 added)")
+}

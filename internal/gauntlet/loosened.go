@@ -33,9 +33,10 @@ type diffReader struct {
 	oldLeft, newLeft int
 	changes          []change
 	renamed          map[string]string // old name -> new name
+	binary           [][2]string       // the new and old names of a file shown as binary
 }
 
-func readChanges(diff string) ([]change, map[string]string) {
+func readDiff(diff string) diffReader {
 	r := diffReader{renamed: map[string]string{}}
 	for _, l := range strings.Split(diff, "\n") {
 		if r.oldLeft > 0 || r.newLeft > 0 {
@@ -44,7 +45,7 @@ func readChanges(diff string) ([]change, map[string]string) {
 			r.header(l)
 		}
 	}
-	return r.changes, r.renamed
+	return r
 }
 
 func (r *diffReader) header(l string) {
@@ -56,6 +57,8 @@ func (r *diffReader) header(l string) {
 		return
 	}
 	switch {
+	case strings.HasPrefix(l, "Binary files "):
+		r.binary = append(r.binary, binarySides(l))
 	case strings.HasPrefix(l, "diff --git "):
 		r.old, r.new = "", ""
 	case strings.HasPrefix(l, "--- "):
@@ -68,6 +71,32 @@ func (r *diffReader) header(l string) {
 		r.new = diffPath(l[len("rename to "):], "")
 		r.renamed[r.old] = r.new
 	}
+}
+
+// binarySides is the new and old names of "Binary files <old> and <new> differ".
+func binarySides(l string) [2]string {
+	s := strings.TrimSuffix(strings.TrimPrefix(l, "Binary files "), " differ")
+	i := max(strings.LastIndex(s, " and b/"), strings.LastIndex(s, ` and "b/`))
+	if i < 0 {
+		return [2]string{"", diffPath(strings.TrimSuffix(s, " and /dev/null"), "a/")}
+	}
+	return [2]string{diffPath(s[i+len(" and "):], "b/"), diffPath(s[:i], "a/")}
+}
+
+// unreadTests is the test files the diff shows as binary, each once.
+func unreadTests(binary [][2]string, patterns []string) []string {
+	var out []string
+	for _, sides := range binary {
+		for _, p := range sides {
+			if p != "" && lint.IsTestFile(p, 0, patterns) {
+				if name := quoted(p); !slices.Contains(out, name) {
+					out = append(out, name)
+				}
+				break
+			}
+		}
+	}
+	return out
 }
 
 // diffPath is a name as a header writes it: quoted when unusual, and closed
@@ -295,8 +324,8 @@ func capSignals(signals []signal) (kept []signal, left [signalKinds]int) {
 func bySpot(a, b signal) int { return cmp.Or(a.at-b.at, a.kind-b.kind) }
 
 type loosenedText struct {
-	start, end, ask, nothing, counts, left string
-	kinds                                  [signalKinds]string
+	start, end, ask, nothing, counts, left, unread, more string
+	kinds                                                [signalKinds]string
 }
 
 var loosenedWords = map[doclang.Lang]loosenedText{
@@ -304,11 +333,13 @@ var loosenedWords = map[doclang.Lang]loosenedText{
 		"Cada item é um lugar para olhar, não um defeito: aponte como achado só o que afrouxou a prova sem motivo nos critérios ou nos desvios declarados.",
 		"Nenhum sinal encontrado. A busca só conhece Go, JavaScript, TypeScript e Python: sobre outra linguagem isto não diz nada.",
 		"(%d removidas, %d acrescentadas)", "Ficaram de fora",
+		"Arquivos de teste que o diff mostra como binários e não foram lidos", "(e mais %d)",
 		[signalKinds]string{"teste que sumiu", "menos linhas de verificação", "pulo ou foco acrescentado", "verificador silenciado"}},
 	doclang.EN: {"=== LOOSENED TESTS (start) ===", "=== LOOSENED TESTS (end) ===",
 		"Each item is a place to look, not a defect: report as a finding only what weakened the proof with no reason in the criteria or in the declared deviations.",
 		"No signal found. The search only knows Go, JavaScript, TypeScript and Python: for any other language this says nothing.",
 		"(%d removed, %d added)", "Left out",
+		"Test files the diff shows as binary, which were not read", "(and %d more)",
 		[signalKinds]string{"test gone", "fewer check lines", "skip or focus added", "checker silenced"}},
 }
 
@@ -318,22 +349,43 @@ func writeLoosened(b *strings.Builder, lang doclang.Lang, diff string, patterns 
 	if !ok {
 		t = loosenedWords[doclang.PT]
 	}
-	changes, renamed := readChanges(diff)
+	d := readDiff(diff)
+	changes := d.changes
 	signals := goneTests(changes, patterns)
-	signals = append(signals, lessChecked(changes, renamed, patterns, func(removed, added int) string {
+	signals = append(signals, lessChecked(changes, d.renamed, patterns, func(removed, added int) string {
 		return fmt.Sprintf(t.counts, removed, added)
 	})...)
 	signals = append(signals, addedSignals(changes, patterns)...)
 	slices.SortFunc(signals, bySpot)
-	t.write(b, signals)
+	t.write(b, signals, unreadTests(d.binary, patterns))
 }
 
-func (t loosenedText) write(b *strings.Builder, signals []signal) {
+func (t loosenedText) write(b *strings.Builder, signals []signal, unread []string) {
 	b.WriteString(t.start + "\n")
 	if len(signals) == 0 {
-		b.WriteString(t.nothing + "\n" + t.end + "\n\n")
+		b.WriteString(t.nothing + "\n")
+	} else {
+		t.writeSignals(b, signals)
+	}
+	t.writeUnread(b, unread)
+	b.WriteString(t.end + "\n\n")
+}
+
+// maxUnread bounds the names of the unread test files; the rest are counted.
+const maxUnread = 5
+
+func (t loosenedText) writeUnread(b *strings.Builder, unread []string) {
+	if len(unread) == 0 {
 		return
 	}
+	names := strings.Join(unread[:min(len(unread), maxUnread)], ", ")
+	if n := len(unread) - maxUnread; n > 0 {
+		names += " " + fmt.Sprintf(t.more, n)
+	}
+	fmt.Fprintf(b, "\n%s: %s.\n", t.unread, names)
+}
+
+func (t loosenedText) writeSignals(b *strings.Builder, signals []signal) {
 	b.WriteString(t.ask + "\n\n")
 	kept, left := capSignals(signals)
 	for _, s := range kept {
@@ -348,5 +400,4 @@ func (t loosenedText) write(b *strings.Builder, signals []signal) {
 	if len(out) > 0 {
 		fmt.Fprintf(b, "\n%s: %s.\n", t.left, strings.Join(out, "; "))
 	}
-	b.WriteString(t.end + "\n\n")
 }
