@@ -1,6 +1,7 @@
 package app
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"os"
@@ -59,10 +60,16 @@ type StartedWork struct {
 // from (F-0339) is an active work this one takes over: its refs are inherited
 // when none are given, the duplicate guard ignores it, and it closes as done
 // ("handed off to <new>") in the same commit — F-0341 never also evaluates it.
-func StartWork(repoDir, projDir, title string, refs []string, agent string, force bool, paths []string, from string) (StartedWork, error) {
+// goal, at most one, is what the person gets (F-0835); without it the origin's
+// is inherited, and on an adopted work it is stored.
+func StartWork(repoDir, projDir, title string, refs []string, agent string, force bool, paths []string, from string, goal ...string) (StartedWork, error) {
 	title = strings.TrimSpace(title)
 	if title == "" {
 		return StartedWork{}, fmt.Errorf("the activity description cannot be empty")
+	}
+	wanted, err := cleanGoal(strings.Join(goal, ""))
+	if err != nil {
+		return StartedWork{}, err
 	}
 	actor := domain.ActorLabel(strings.TrimSpace(agent))
 	if actor == "" {
@@ -72,14 +79,18 @@ func StartWork(repoDir, projDir, title string, refs []string, agent string, forc
 		if w, ok, err := adoptable(repoDir, title, refs, sess); err != nil {
 			return StartedWork{}, err
 		} else if ok {
-			return StartedWork{Work: w, Adopted: true}, nil
+			if wanted != "" {
+				_, err = LinkWorkRefs(repoDir, projDir, w.ID, "", nil, nil, wanted)
+				w.Goal = wanted
+			}
+			return StartedWork{Work: w, Adopted: true}, err
 		}
 	}
 	var out StartedWork
 	var fromTitle string
-	err := MutateAndSnapshot(repoDir, projDir, func() (msg string, err error) {
+	err = MutateAndSnapshot(repoDir, projDir, func() (msg string, err error) {
 		out, fromTitle, msg, err = startWorkTx(repoDir, projDir, startParams{
-			title: title, refs: refs, actor: actor, force: force, paths: cleanWorkPaths(paths),
+			title: title, goal: wanted, refs: refs, actor: actor, force: force, paths: cleanWorkPaths(paths),
 			from: from, sess: CurrentSession(), // F-0525: also recognizes CURSOR_CONVERSATION_ID
 		})
 		return msg, err
@@ -109,6 +120,7 @@ func StartWork(repoDir, projDir, title string, refs []string, agent string, forc
 // longer active (from is then ""). sess and note are recorded on the taken HO.
 type startParams struct {
 	title, actor string
+	goal         string // "" inherits the origin's (F-0835)
 	refs, paths  []string
 	force        bool
 	finalRefs    bool // refs are final: never inherit the origin's (TakeHandoff dropped the dangling ones)
@@ -117,11 +129,27 @@ type startParams struct {
 	sess, note   string
 }
 
+// work is the active work p mints as id.
+func (p startParams) work(id, goal string, refs []string, now time.Time) store.Work {
+	return store.Work{
+		ID:        id,
+		Title:     p.title,
+		Goal:      goal,
+		State:     domain.WorkActive,
+		Actor:     p.actor,
+		Refs:      refs,
+		Paths:     p.paths,
+		Session:   p.sess, // F-0674: survives the session's binding moving on
+		CreatedAt: now,
+		UpdatedAt: now,
+	}
+}
+
 // startWorkTx is StartWork's mutation, run inside a MutateAndSnapshot. It
 // returns the started work, the origin's title (for its webhook) and the
 // commit message.
 func startWorkTx(repoDir, projDir string, p startParams) (StartedWork, string, string, error) {
-	title, actor, from, force, paths := p.title, p.actor, p.from, p.force, p.paths
+	title, actor, from, force := p.title, p.actor, p.from, p.force
 	cleaned, err := validateWorkRefs(repoDir, p.refs)
 	if err != nil {
 		return StartedWork{}, "", "", err
@@ -186,17 +214,7 @@ func startWorkTx(repoDir, projDir string, p startParams) (StartedWork, string, s
 		return StartedWork{}, "", "", err
 	}
 	now := time.Now().UTC()
-	w := store.Work{
-		ID:        id,
-		Title:     title,
-		State:     domain.WorkActive,
-		Actor:     actor,
-		Refs:      cleaned,
-		Paths:     paths,
-		Session:   p.sess, // F-0674: survives the session's binding moving on
-		CreatedAt: now,
-		UpdatedAt: now,
-	}
+	w := p.work(id, cmp.Or(p.goal, origin.Goal), cleaned, now)
 	if err := store.SaveWork(repoDir, w); err != nil {
 		return StartedWork{}, "", "", err
 	}

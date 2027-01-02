@@ -89,9 +89,8 @@ internal/app/runbookrun.go - StartRun 87
 internal/app/skilllog.go - SkillUsage 69
 internal/app/synonyms.go - synonymPairs 63
 internal/app/transition.go - transitionFeature 527
-internal/app/work.go - startWorkTx 122
+internal/app/work.go - startWorkTx 112
 internal/app/workcosts.go - WorkCosts 80
-internal/app/worklink.go - LinkWorkRefs 74
 internal/ask/ask.go - RetrieveWith 89
 internal/clarify/clarify.go - Parse 63
 internal/cli/baseshow.go - runShowLinked 70
@@ -153,13 +152,13 @@ internal/cli/searchcmd.go - runSearch 345
 internal/cli/settingscmd.go - newSettingsGetCmd 61
 internal/cli/showcmd.go - resolveEntity 135
 internal/cli/showcmd.go - showEntity 287
-internal/cli/showcmd.go showResult renderText 266
+internal/cli/showcmd.go showResult renderText 259
 internal/cli/speccmd.go - runSpecCheck 70
 internal/cli/statuscmd.go - runStatus 136
 internal/cli/transitioncmd.go - runApproveCheck 95
 internal/cli/transitioncmd.go - runTransition 144
 internal/cli/uicmd.go - joinUI 100
-internal/cli/workcmd.go - runWorkStart 72
+internal/cli/workcmd.go - runWorkStart 70
 internal/compile/compile.go - Pages 67
 internal/cost/backfill.go - BackfillRoles 156
 internal/cost/codexturn.go - scanCodexTurn 61

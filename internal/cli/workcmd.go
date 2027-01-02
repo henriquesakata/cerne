@@ -37,7 +37,7 @@ func newWorkCmd() *cobra.Command {
 }
 
 func newWorkStartCmd(dir *string) *cobra.Command {
-	var ref, agent, paths, from string
+	var ref, agent, paths, from, goal string
 	var force bool
 	cmd := &cobra.Command{
 		Use:   "start <description>",
@@ -50,12 +50,13 @@ func newWorkStartCmd(dir *string) *cobra.Command {
 			"with another active work prints a warning (F-0151) — the conflict check becomes part of registering.",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runWorkStart(cmd, *dir, args[0], ref, agent, paths, from, force)
+			return runWorkStart(cmd, *dir, args[0], ref, agent, paths, from, goal, force)
 		},
 	}
 	cmd.Flags().StringVar(&from, "from", "", "take over this active work: inherits its refs, prints its last handoff, takes its pending HO- and closes it as done (handed off)")
 	cmd.Flags().StringVar(&ref, "ref", "", "comma-separated F-/E-/T-/B-/D-/W-/N-/RB- ids this activity relates to")
 	cmd.Flags().StringVar(&agent, "agent", "", "actor name (defaults to this machine's pseudonym); a value with '@' is recorded as its pseudonym")
+	cmd.Flags().StringVar(&goal, "goal", "", goalHelp+"; with --from, the origin's when omitted")
 	cmd.Flags().StringVar(&paths, "paths", "", "comma-separated path globs this activity intends to touch")
 	// Read by the bind hook from the command line, never here: only the hook knows the session (B-0191).
 	cmd.Flags().Bool("earlier-turns", false, "count on this activity the earlier turns of this session that no card or work owns (opened after the turn that did the task)")
@@ -63,7 +64,7 @@ func newWorkStartCmd(dir *string) *cobra.Command {
 	return cmd
 }
 
-func runWorkStart(cmd *cobra.Command, dir, title, ref, agent, paths, from string, force bool) error {
+func runWorkStart(cmd *cobra.Command, dir, title, ref, agent, paths, from, goal string, force bool) error {
 	ctx, err := resolveProject(dir)
 	if err != nil {
 		return err
@@ -76,7 +77,7 @@ func runWorkStart(cmd *cobra.Command, dir, title, ref, agent, paths, from string
 	if err != nil {
 		return err
 	}
-	w, err := app.StartWork(ctx.repoDir, ctx.projDir, title, splitInforms(ref), agent, force, declared, from)
+	w, err := app.StartWork(ctx.repoDir, ctx.projDir, title, splitInforms(ref), agent, force, declared, from, goal)
 	if err != nil {
 		return err
 	}
@@ -130,10 +131,28 @@ func runWorkStart(cmd *cobra.Command, dir, title, ref, agent, paths, from string
 		fmt.Fprintf(cmd.OutOrStdout(), "warning: paths overlap active %s (%s) on %s — coordinate before touching shared files\n",
 			m.ID, m.Title, joinRefs(m.Globs))
 	}
-	if t := taskRef(w.Refs); t != "" { // E-0005 criterion 9: the session binds here
-		printTaskIndex(cmd.OutOrStdout(), ctx.projDir, ctx.repoDir, t, w.ID, true, cardsAmong(w.Refs)...)
-	}
+	printOpened(cmd.OutOrStdout(), ctx, w.Work)
 	return nil
+}
+
+const goalHelp = "what the person gets when this work is done, in one line of up to 160 characters, without ids (F-0835)"
+
+// printOpened ends the output of a command that opened w: the index of its card
+// and, when it drives several with no goal, the line that asks for one.
+func printOpened(out io.Writer, ctx projCtx, w store.Work) {
+	if t := taskRef(w.Refs); t != "" { // E-0005 criterion 9: the session binds here
+		printTaskIndex(out, ctx.projDir, ctx.repoDir, t, w.ID, true, cardsAmong(w.Refs)...)
+	}
+	printGoalMissing(out, ctx.repoDir, w)
+}
+
+// printGoalMissing asks for the goal of a work that drives several cards and
+// has none (F-0835): its title is a list of ids. Advice only.
+func printGoalMissing(out io.Writer, repoDir string, w store.Work) {
+	if app.GoalMissing(w.Refs, w.Goal) {
+		fmt.Fprintf(out, "%s drives several cards and has no goal; say what the person gets when it is done, in one line, in %s, with no ids: cerne work link %s --goal \"<goal>\"\n",
+			w.ID, store.DocsLanguage(repoDir), w.ID)
+	}
 }
 
 func newWorkHandoffCmd(dir *string) *cobra.Command {
@@ -351,14 +370,7 @@ func writeWorkList(w io.Writer, repoDir string, all, asJSON bool) error {
 	now := time.Now().UTC()
 	localActor := app.MachineActor()
 	for _, wk := range shown {
-		line := fmt.Sprintf("%s  [%s]  %s  actor: %s  age: %s", wk.ID, wk.State, wk.Title, wk.Actor, formatAge(now.Sub(wk.UpdatedAt)))
-		if len(wk.Refs) > 0 {
-			line += "  refs: " + joinRefs(wk.Refs)
-		}
-		if wk.State == domain.WorkActive {
-			line += "  " + sessionText(sessionsByWork[wk.ID], wk.Actor, localActor, now)
-		}
-		fmt.Fprintln(w, line)
+		fmt.Fprintln(w, workLine(wk, sessionsByWork[wk.ID], localActor, now))
 	}
 	if len(shown) == 0 {
 		if all {
@@ -368,6 +380,21 @@ func writeWorkList(w io.Writer, repoDir string, all, asJSON bool) error {
 		}
 	}
 	return nil
+}
+
+// workLine is one line of 'work list'.
+func workLine(wk store.Work, sigs []app.SessionSignal, localActor string, now time.Time) string {
+	line := fmt.Sprintf("%s  [%s]  %s  actor: %s  age: %s", wk.ID, wk.State, wk.Title, wk.Actor, formatAge(now.Sub(wk.UpdatedAt)))
+	if len(wk.Refs) > 0 {
+		line += "  refs: " + joinRefs(wk.Refs)
+	}
+	if wk.Goal != "" {
+		line += "  goal: " + wk.Goal
+	}
+	if wk.State == domain.WorkActive {
+		line += "  " + sessionText(sigs, wk.Actor, localActor, now)
+	}
+	return line
 }
 
 // sessionText is the "session:" column of a work list line (F-0361).
@@ -482,27 +509,46 @@ func orNone(s string) string {
 
 func newWorkLinkCmd(dir *string) *cobra.Command {
 	cmd := &cobra.Command{
-		Use:   "link <W-id> [--ref <ids>] [--unlink <ids>]",
-		Short: "Add or remove refs on an active work (and on its pending handoff)",
+		Use:   "link <W-id> [--ref <ids>] [--unlink <ids>] [--goal <goal>]",
+		Short: "Add or remove refs on an active work (and on its pending handoff), or set its goal",
 		Long: "Changes the refs of an active work and, when it has one, of its pending handoff, in one commit (F-0678): " +
 			"the board follows the work's refs. --ref ids are validated like 'work start --ref'; an id in both lists is " +
-			"refused; a work that is not active is refused. Nothing to change writes nothing.",
+			"refused; a work that is not active is refused. --goal sets or replaces what the person gets when the work is " +
+			"done, which the Activity screen shows as its title; --goal \"\" clears it. Nothing to change writes nothing.",
 		Args: cobra.ExactArgs(1),
 	}
 	add, remove := linkFlags(cmd)
+	goal := cmd.Flags().String("goal", "", goalHelp+"; \"\" clears it")
 	cmd.RunE = func(cmd *cobra.Command, args []string) error {
-		if err := requireLinkFlags(*add, *remove); err != nil {
-			return err
+		var goals []string
+		if cmd.Flags().Changed("goal") {
+			goals = []string{*goal}
+		} else if err := requireLinkFlags(*add, *remove); err != nil {
+			return fmt.Errorf("%w and/or --goal <goal>", err)
 		}
 		ctx, err := resolveProject(*dir)
 		if err != nil {
 			return err
 		}
-		r, err := app.LinkWorkRefs(ctx.repoDir, ctx.projDir, args[0], "", splitInforms(*add), splitInforms(*remove))
+		r, err := app.LinkWorkRefs(ctx.repoDir, ctx.projDir, args[0], "", splitInforms(*add), splitInforms(*remove), goals...)
 		if err != nil {
 			return err
 		}
-		printRefsChanged(cmd.OutOrStdout(), r)
+		out := cmd.OutOrStdout()
+		if len(r.Added)+len(r.Removed) > 0 || !r.GoalChanged {
+			printRefsChanged(out, r)
+		}
+		w, err := store.LoadWork(ctx.repoDir, r.Work)
+		if err != nil {
+			return err
+		}
+		switch {
+		case r.GoalChanged && w.Goal == "":
+			fmt.Fprintf(out, "%s: goal cleared\n", w.ID)
+		case r.GoalChanged:
+			fmt.Fprintf(out, "%s: goal %s\n", w.ID, w.Goal)
+		}
+		printGoalMissing(out, ctx.repoDir, w)
 		return nil
 	}
 	return cmd
