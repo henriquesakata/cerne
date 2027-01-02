@@ -438,7 +438,7 @@ var settingsRegistry = []Setting{
 	{
 		ID: "hooks.prompt_notes", Group: "integrations", Title: "Notes on prompt", Type: "bool", Default: true,
 		Scopes:      []string{ScopeProject, ScopeHost},
-		Description: "On shows the agent up to 3 active notes or runbooks whose titles match the words of the user's prompt, once per session, through the prompt hook. Off stops showing them.",
+		Description: "On shows the agent up to 3 active notes or runbooks whose titles match the words of the user's prompt, once per session and again after a compaction, through the prompt hook. Off stops showing them.",
 	},
 	{
 		ID: "notes.unreviewed_mark", Group: "integrations", Title: "Mark unreviewed notes", Type: "bool", Default: true,
