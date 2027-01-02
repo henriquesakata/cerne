@@ -11,6 +11,12 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
 
 ### Added
 
+- **The delivery's critic sees where the diff loosened the tests.** `cerne gauntlet artifact` now
+  lists, before the diff, the tests gone, the test files left with fewer check lines, the skips and
+  focuses added and the checkers silenced (`eslint-disable`, `nolint`, `noqa` and the like), at most
+  20. It is a text search over Go, JavaScript, TypeScript and Python: each item is a place to look,
+  not a defect, and one the critic reports gets a disposition like any other finding. The project's
+  `test_patterns` say which files are tests.
 - **`cerne ask` says which model answered and what it spent, and can have a model of its own.** The
   terminal writes one line on stderr with the model and the input (with cache) and output tokens, and
   the Ask screen shows the same; this machine records them, never the question or the answer, and
