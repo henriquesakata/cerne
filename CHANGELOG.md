@@ -18,6 +18,9 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
   waits for a person, and `cerne next` lists, under `WAITING FOR YOU`, every card whose next move is
   a person's (to approve, or to answer a question of its spec). A round recorded before this version
   carries no answers: ask a critic and record it again. The round's file is read strictly. See `cerne guide "approval by impact"`.
+  In `cerne ui`, a card that is a person's turn carries a blinking raised hand in its corner, on the
+  kanban and on the Backlog; a click says why, and the card page says it beside the approve button,
+  with the critic's answers.
 
 - **`cerne ask` says which model answered and what it spent, and can have a model of its own.** The
   terminal writes one line on stderr with the model and the input (with cache) and output tokens, and
