@@ -36,7 +36,7 @@ internal/app/dreamcheck.go - acceptDreamCheck 77
 internal/app/dreamconflict.go dreamNotesCheck conflict 88
 internal/app/dreamdecide.go - acceptDream 167
 internal/app/dreamdecide.go - acceptDreamEachCase 67
-internal/app/dreamnotesfilter.go - FilterDreamNotes 72
+internal/app/dreamnotesfilter.go - FilterDreamNotes 66
 internal/app/dreamnotesfilter.go dreamNotesCheck proposal 75
 internal/app/dreamnotesprompt.go - dreamNotesPrompts 61
 internal/app/dreamprompt.go - BuildDreamPrompt 71
@@ -131,7 +131,7 @@ internal/cli/learningscmd.go - runFeatureLearnings 61
 internal/cli/linkscmd.go - runLinksSuggest 114
 internal/cli/lintcmd.go - runLint 167
 internal/cli/mcpcmd.go - newMCPCmd 85
-internal/cli/nextcmd.go - runNext 366
+internal/cli/nextcmd.go - runNext 365
 internal/cli/nextdoses.go - doseCommand 125
 internal/cli/notecheckcmd.go - newNoteCheckCmd 70
 internal/cli/notecmd.go - runNoteList 111

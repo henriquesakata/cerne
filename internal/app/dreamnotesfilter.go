@@ -142,15 +142,12 @@ func versionedFiles(projDir string) (map[string]bool, error) {
 	return out, nil
 }
 
-// FilterDreamNotes keeps the proposals whose evidence holds and returns the
-// targets of the others by reason (the DreamDrop constants). cerne does not
-// judge whether a note is useless: it checks that what the agent quotes exists,
-// that no note leaves for one that leaves too, and that a person did not decide
-// the same already. It writes nothing.
-func FilterDreamNotes(repoDir, projDir string, pass DreamNotesPass, queue []store.DreamProposal, raw []RawDreamNote) ([]store.DreamProposal, map[string][]string, []string, error) {
+// newDreamNotesCheck reads, once, what the proposals of an answer are checked
+// against; only an unlisted project is an error.
+func newDreamNotesCheck(repoDir, projDir string, pass DreamNotesPass) (dreamNotesCheck, error) {
 	files, err := versionedFiles(projDir)
 	if err != nil {
-		return nil, nil, nil, err
+		return dreamNotesCheck{}, err
 	}
 	c := dreamNotesCheck{repoDir: repoDir, projDir: projDir, pass: pass, versioned: files, refused: new([]string),
 		delivered: sync.OnceValues(func() ([]string, error) { return deliveredTexts(repoDir) })}
@@ -159,6 +156,19 @@ func FilterDreamNotes(repoDir, projDir string, pass DreamNotesPass, queue []stor
 		c.misses, c.cardsErr = noteMisses(repoDir, cacheOf(repoDir))
 	}
 	c.checks, c.checksErr = dreamCheckCards(repoDir)
+	return c, nil
+}
+
+// FilterDreamNotes keeps the proposals whose evidence holds and returns the
+// targets of the others by reason (the DreamDrop constants). cerne does not
+// judge whether a note is useless: it checks that what the agent quotes exists,
+// that no note leaves for one that leaves too, and that a person did not decide
+// the same already. It writes nothing.
+func FilterDreamNotes(repoDir, projDir string, pass DreamNotesPass, queue []store.DreamProposal, raw []RawDreamNote) ([]store.DreamProposal, map[string][]string, []string, error) {
+	c, err := newDreamNotesCheck(repoDir, projDir, pass)
+	if err != nil {
+		return nil, nil, nil, err
+	}
 	dropped := map[string][]string{}
 	drop := func(reason, target string) {
 		dropped[reason] = append(dropped[reason], ClipExcerpt(oneLine(target)))
