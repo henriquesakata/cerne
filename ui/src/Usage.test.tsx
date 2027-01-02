@@ -1545,11 +1545,11 @@ describe('Usage — models of ask (F-0828)', () => {
 
   it('F-0828 crit. 5: two measured models: one bar each, value and count written, two named charts', async () => {
     await show([row(long, 3, 1, 12000, 300), row('gpt-5', 1, 0, 500, 40)])
-    const input = screen.getByRole('list', { name: 'Input tokens by model (with cache)' })
-    const output = screen.getByRole('list', { name: 'Output tokens by model' })
+    const input = screen.getByRole('list', { name: 'Input tokens of cerne ask, by model (with cache)' })
+    const output = screen.getByRole('list', { name: 'Output tokens of cerne ask, by model' })
     expect(within(input).getAllByRole('listitem').map((li) => li.textContent)).toEqual([`${long}12,000 tokens · 3 questions`, 'gpt-5500 tokens · 1 question'])
     expect(within(output).getAllByRole('listitem').map((li) => li.textContent)).toEqual([`${long}300 tokens · 3 questions`, 'gpt-540 tokens · 1 question'])
-    expect(screen.getByText(`Not measured: ${long} (1 question).`)).toBeInTheDocument()
+    expect(screen.getByText(`Answers not measured, because the AI did not report the tokens: ${long} (1 question).`)).toBeInTheDocument()
     // The long id wraps whole: the block opts out of the clipped label.
     expect(input.closest('.usage-models')).not.toBeNull()
   })
@@ -1557,14 +1557,14 @@ describe('Usage — models of ask (F-0828)', () => {
   it('F-0828 crit. 5: only unmeasured answers: a sentence in place of the charts, no empty bar', async () => {
     await show([row('', 0, 2, 0, 0)])
     expect(screen.getByText('No measured answer in the period.')).toBeInTheDocument()
-    expect(screen.getByText('Not measured: unknown model (2 questions).')).toBeInTheDocument()
-    expect(screen.queryByRole('list', { name: /tokens by model/ })).toBeNull()
+    expect(screen.getByText('Answers not measured, because the AI did not report the tokens: unknown model (2 questions).')).toBeInTheDocument()
+    expect(screen.queryByRole('list', { name: /tokens of cerne ask/ })).toBeNull()
   })
 
   it('F-0828 crit. 5: no answer at all: one sentence', async () => {
     await show([])
     expect(screen.getByText('No measured answer in the period.')).toBeInTheDocument()
-    expect(screen.queryByText(/Not measured:/)).toBeNull()
+    expect(screen.queryByText(/Answers not measured/)).toBeNull()
   })
 })
 
