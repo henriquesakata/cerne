@@ -86,9 +86,10 @@ func TestAskEndpointNotMeasuredAndFailure(t *testing.T) {
 	if got.Usage == nil || got.Usage.Measured || got.Usage.Model == "" {
 		t.Fatalf("response %s", rec.Body.String())
 	}
-	repoDir, projDir = askUsageProject(t, 500, "boom")
+	before := uiAnswerLog(t, repoDir)
+	repoDir, projDir = askUsageProject(t, 500, "boom") // the same cache folder: both backends sit in the test's temp root
 	rec = doJSON(t, New(repoDir, projDir, "proj-ask"), http.MethodPost, "/api/ask", `{"query":"boletos"}`, &map[string]any{})
-	if rec.Code != 500 || uiAnswerLog(t, repoDir) != "" {
+	if rec.Code != 500 || uiAnswerLog(t, repoDir) != before {
 		t.Fatalf("failure: %d %s log %q", rec.Code, rec.Body.String(), uiAnswerLog(t, repoDir))
 	}
 }
