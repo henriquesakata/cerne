@@ -53,7 +53,7 @@ func TestReviewApprovalLosesToAnotherMachine(t *testing.T) {
 			var res SpecReviewResult
 			var err error
 			a.on(t, func() {
-				res, err = RecordSpecReview(a.repo, a.dir, id, SpecReviewRound{Verdict: ReviewApprove, Findings: "- ok"})
+				res, err = RecordSpecReview(a.repo, a.dir, id, SpecReviewRound{Verdict: ReviewApprove, Findings: "- ok", Reversible: impactYes, Structural: impactNo})
 			})
 			want := domain.StateCandidate
 			if name == "nothing" {
