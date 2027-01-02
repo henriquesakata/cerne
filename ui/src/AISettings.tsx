@@ -39,11 +39,13 @@ const INSTALL: Record<string, string> = {
 }
 const KEY_ENV: Record<string, string> = { gemini: 'GEMINI_API_KEY', openrouter: 'OPENROUTER_API_KEY' }
 // A subscription CLI uses its own default model and endpoint: choosing one (or
-// going back to detection) drops what a byo-key setup left in the scope.
+// going back to detection) drops what a byo-key setup left in the scope, and
+// ask.model, which names a model of the mode left behind (F-0828).
 const RESET_CLI: [string, string | null][] = [
   ['llm.model', null],
   ['llm.provider', null],
   ['llm.base_url', null],
+  ['ask.model', null],
 ]
 const LOCAL_ENDPOINT = 'http://localhost:11434/v1'
 
@@ -272,6 +274,8 @@ export default function AISettings({
         ['llm.provider', prov],
         ['llm.model', modelValue.trim() || null],
         ['llm.base_url', prov === 'compatible' ? baseValue.trim() || null : null],
+        // Saving the same mode and provider again keeps the ask's model.
+        ...(cfg.mode === 'byo-key' && prov === cfg.provider ? [] : [['ask.model', null] as [string, null]]),
         ['llm.mode', 'byo-key'],
       ],
       p,
