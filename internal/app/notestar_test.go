@@ -2,6 +2,10 @@ package app
 
 import (
 	"testing"
+	"time"
+
+	"github.com/henriquesakata/cerne/internal/domain"
+	"github.com/henriquesakata/cerne/internal/store"
 )
 
 // F-0824 crit. 8: a star is worth 6 in the average, a help stays 5 and noise 1,
@@ -40,5 +44,36 @@ func TestRatingsCountTheStars(t *testing.T) {
 	}
 	if r := all["N-0001"]; r.Helped != 2 || r.Starred != 0 {
 		t.Errorf("N-0001 = %+v", r)
+	}
+}
+
+// F-0824 crit. 10: the account dream pending shows and the dashboard's list
+// say how many of the helps had a star, and nothing of it with none.
+func TestTheCountsCarryTheStar(t *testing.T) {
+	starred := NoteCards{Helped: 2, HelpedCards: []string{"F-0001", "F-0002"}, Starred: 1,
+		Feedback: []ContextFeedback{{Context: "link", Helped: 2, Starred: 1}}}
+	if got, want := starred.Line(), "helped on 2 (F-0001, F-0002), 1 with a star, noise on 0. By context: link: helped 2, 1 with a star, noise 0"; got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+	plain := NoteCards{Helped: 1, HelpedCards: []string{"F-0001"}}
+	if got, want := plain.Line(), "helped on 1 (F-0001), noise on 0"; got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+	answers := cardAnswers([]domain.Event{domain.NewEvent("F-0001", eventNoteFeedback, map[string]string{
+		"helped": "N-0001", "star": "N-0001", "contexts": `{"N-0001":["link"]}`}, "agent")})
+	if c := countCards(answers)["N-0001"]; c.Starred != 1 || c.Feedback[0].Starred != 1 {
+		t.Errorf("counts = %+v", c)
+	}
+	var h NotesHistory
+	at := time.Date(2026, 5, 1, 0, 0, 0, 0, time.UTC)
+	var events []domain.Event
+	for card, star := range map[string]string{"F-0001": "N-0001", "F-0002": ""} {
+		ev := domain.NewEvent(card, eventNoteFeedback, map[string]string{"helped": "N-0001", "star": star}, "agent")
+		ev.At = at
+		events = append(events, ev)
+	}
+	h.rankNotes(events, []store.Note{{ID: "N-0001", State: domain.NoteActive}}, at.Add(-time.Hour), at.Add(time.Hour))
+	if len(h.TopHelped) != 1 || h.TopHelped[0].Helped != 2 || h.TopHelped[0].Starred != 1 {
+		t.Errorf("top = %+v", h.TopHelped)
 	}
 }

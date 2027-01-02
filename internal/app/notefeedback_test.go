@@ -162,8 +162,8 @@ func TestNoteFeedbackRecordsAndCounts(t *testing.T) {
 		t.Fatal(err)
 	}
 	for note, want := range map[string][]ContextFeedback{
-		"n-0001": {{"link", 1, 1}, {"path:a.go", 1, 1}},
-		"N-0002": {{"link", 1, 0}},
+		"n-0001": {{"link", 1, 1, 0}, {"path:a.go", 1, 1, 0}},
+		"N-0002": {{"link", 1, 0, 0}},
 		"N-0003": nil,
 	} {
 		got, err := NoteFeedback(repo, note)
@@ -304,8 +304,8 @@ func TestNoteFeedbackCountsOfEveryNote(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := map[string]NoteCards{
-		"N-0001": {Helped: 1, HelpedCards: []string{"F-0002"}, Noise: 2, NoiseCards: []string{"F-0001", "F-0003"}, Feedback: []ContextFeedback{{"component:ui", 0, 1}, {"link", 1, 1}, {"prompt", 0, 1}}},
-		"N-0002": {Helped: 1, HelpedCards: []string{"F-0004"}, Noise: 1, NoiseCards: []string{"F-0002"}, Feedback: []ContextFeedback{{"bash", 0, 1}, {"prompt", 0, 1}}},
+		"N-0001": {Helped: 1, HelpedCards: []string{"F-0002"}, Noise: 2, NoiseCards: []string{"F-0001", "F-0003"}, Feedback: []ContextFeedback{{"component:ui", 0, 1, 0}, {"link", 1, 1, 0}, {"prompt", 0, 1, 0}}},
+		"N-0002": {Helped: 1, HelpedCards: []string{"F-0004"}, Noise: 1, NoiseCards: []string{"F-0002"}, Feedback: []ContextFeedback{{"bash", 0, 1, 0}, {"prompt", 0, 1, 0}}},
 	}
 	// link and prompt tie on noise with component:ui: name decides
 	if !reflect.DeepEqual(got, want) {
@@ -313,7 +313,7 @@ func TestNoteFeedbackCountsOfEveryNote(t *testing.T) {
 	}
 	// note show keeps the contexts by name
 	one, err := NoteFeedback(repo, "n-0001")
-	if err != nil || !reflect.DeepEqual(one, []ContextFeedback{{"component:ui", 0, 1}, {"link", 1, 1}, {"prompt", 0, 1}}) {
+	if err != nil || !reflect.DeepEqual(one, []ContextFeedback{{"component:ui", 0, 1, 0}, {"link", 1, 1, 0}, {"prompt", 0, 1, 0}}) {
 		t.Errorf("NoteFeedback = %+v, %v", one, err)
 	}
 }
@@ -337,7 +337,7 @@ func TestNoteFeedbackCountsPutTheNoisiestContextFirst(t *testing.T) {
 	answerCard(t, repo, "F-0001", 1, "", "N-0001", `{"N-0001":["a","z"]}`)
 	answerCard(t, repo, "F-0002", 2, "", "N-0001", `{"N-0001":["z"]}`)
 	got, err := noteCardCounts(repo)
-	if want := []ContextFeedback{{"z", 0, 2}, {"a", 0, 1}}; err != nil || !reflect.DeepEqual(got["N-0001"].Feedback, want) {
+	if want := []ContextFeedback{{"z", 0, 2, 0}, {"a", 0, 1, 0}}; err != nil || !reflect.DeepEqual(got["N-0001"].Feedback, want) {
 		t.Errorf("contexts = %+v, %v; want %+v", got["N-0001"].Feedback, err, want)
 	}
 	// note show keeps them by name, and a later event of the card that is not an
@@ -348,7 +348,7 @@ func TestNoteFeedbackCountsPutTheNoisiestContextFirst(t *testing.T) {
 		t.Fatal(err)
 	}
 	one, err := NoteFeedback(repo, "N-0001")
-	if want := []ContextFeedback{{"a", 0, 1}, {"z", 0, 2}}; err != nil || !reflect.DeepEqual(one, want) {
+	if want := []ContextFeedback{{"a", 0, 1, 0}, {"z", 0, 2, 0}}; err != nil || !reflect.DeepEqual(one, want) {
 		t.Errorf("NoteFeedback = %+v, %v; want %+v", one, err, want)
 	}
 }

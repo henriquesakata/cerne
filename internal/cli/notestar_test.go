@@ -187,3 +187,26 @@ func TestAStarredNoteComesFirstInAReminder(t *testing.T) {
 		t.Errorf("got %v, want %v", got, want)
 	}
 }
+
+// F-0824 crit. 10: note show, its JSON and the card report's JSON carry the
+// star; a note with none keeps the text of before.
+func TestTheStarShowsBesideTheHelps(t *testing.T) {
+	projDir, _, repoDir := setupProject(t)
+	ids := completeCard(t, repoDir, "F-0001", 2)
+	shownOn(t, repoDir, "s1", "F-0001", ids...)
+	mustCerne(t, "feature", "complete", "F-0001", "--dir", projDir)
+	mustCerne(t, "note", "feedback", "F-0001", "--star", "N-0001", "--helped", "N-0002", "--wait", "--dir", projDir)
+	for args, want := range map[string]string{
+		"note show N-0001":         "feedback on link: helped on 1 card(s), 1 with a star, noise on 0\n",
+		"note show N-0002":         "feedback on link: helped on 1 card(s), noise on 0\n",
+		"note show N-0001 --json":  `"starred": 1`,
+		"stats --knowledge --json": `"star": [`,
+	} {
+		if out := mustCerne(t, append(strings.Fields(args), "--dir", projDir)...); !strings.Contains(out, want) {
+			t.Errorf("%s lacks %q:\n%s", args, want, out)
+		}
+	}
+	if out := mustCerne(t, "note", "show", "N-0002", "--json", "--dir", projDir); strings.Contains(out, "starred") {
+		t.Errorf("a note with no star carries one:\n%s", out)
+	}
+}

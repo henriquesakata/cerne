@@ -199,6 +199,7 @@ type ContextFeedback struct {
 	Context string `json:"context"`
 	Helped  int    `json:"helped"`
 	Noise   int    `json:"noise"`
+	Starred int    `json:"starred,omitempty"` // of Helped (F-0824)
 }
 
 var (
@@ -422,6 +423,7 @@ func NoteFeedback(repoDir, noteID string) ([]ContextFeedback, error) {
 type NoteCards struct {
 	Helped      int               `json:"helped"`
 	HelpedCards []string          `json:"helped_cards,omitempty"`
+	Starred     int               `json:"starred,omitempty"` // of Helped (F-0824)
 	Noise       int               `json:"noise"`
 	NoiseCards  []string          `json:"noise_cards,omitempty"`
 	Feedback    []ContextFeedback `json:"feedback,omitempty"`
@@ -436,15 +438,24 @@ func (c NoteCards) Line() string {
 		}
 		return fmt.Sprintf("%d (%s)", n, strings.Join(cards, ", "))
 	}
-	line := "helped on " + side(c.Helped, c.HelpedCards) + ", noise on " + side(c.Noise, c.NoiseCards)
+	line := "helped on " + side(c.Helped, c.HelpedCards) + WithStar(c.Starred) + ", noise on " + side(c.Noise, c.NoiseCards)
 	var contexts []string
 	for _, f := range c.Feedback {
-		contexts = append(contexts, fmt.Sprintf("%s: helped %d, noise %d", f.Context, f.Helped, f.Noise))
+		contexts = append(contexts, fmt.Sprintf("%s: helped %d%s, noise %d", f.Context, f.Helped, WithStar(f.Starred), f.Noise))
 	}
 	if len(contexts) > 0 {
 		line += ". By context: " + strings.Join(contexts, "; ")
 	}
 	return line
+}
+
+// WithStar follows a count of helps with how many of them had a star (F-0824);
+// "" with none.
+func WithStar(n int) string {
+	if n == 0 {
+		return ""
+	}
+	return fmt.Sprintf(", %d with a star", n)
 }
 
 // noteCardCounts is NoteCards of every note some card answered about, from one
@@ -474,16 +485,20 @@ func countCards(answers map[string]noteAnswer) map[string]NoteCards {
 			side := ContextFeedback{Noise: 1}
 			if h {
 				side = ContextFeedback{Helped: 1}
+				if slices.Contains(a.star, note) {
+					side.Starred = 1
+				}
 				c.HelpedCards = append(c.HelpedCards, card)
 			} else {
 				c.NoiseCards = append(c.NoiseCards, card)
 			}
 			c.Helped += side.Helped
+			c.Starred += side.Starred
 			c.Noise += side.Noise
 			out[note] = c
 			for _, ctx := range a.contexts[note] {
 				n := byContext[[2]string{note, ctx}]
-				n.Context, n.Helped, n.Noise = ctx, n.Helped+side.Helped, n.Noise+side.Noise
+				n.Context, n.Helped, n.Starred, n.Noise = ctx, n.Helped+side.Helped, n.Starred+side.Starred, n.Noise+side.Noise
 				byContext[[2]string{note, ctx}] = n
 			}
 		}
