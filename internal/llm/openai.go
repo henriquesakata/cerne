@@ -89,14 +89,21 @@ type openaiToolCall struct {
 
 // complete runs one chat completion and returns the first choice.
 func (p *openaiProvider) complete(ctx context.Context, body openaiRequest) (finish string, msg openaiMessage, err error) {
+	finish, msg, _, err = p.completeWithUsage(ctx, body)
+	return finish, msg, err
+}
+
+// completeWithUsage is complete that also returns what the response says it
+// used (F-0828); a service that sends no usage leaves it zero.
+func (p *openaiProvider) completeWithUsage(ctx context.Context, body openaiRequest) (finish string, msg openaiMessage, u Usage, err error) {
 	defer telemetry.Network()()
 	reqBody, err := json.Marshal(body)
 	if err != nil {
-		return "", msg, err
+		return "", msg, u, err
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, chatURL(p.baseURL), bytes.NewReader(reqBody))
 	if err != nil {
-		return "", msg, err
+		return "", msg, u, err
 	}
 	req.Header.Set("Content-Type", "application/json")
 	if p.apiKey != "" { // keyless local endpoints (Ollama, LM Studio)
@@ -104,26 +111,32 @@ func (p *openaiProvider) complete(ctx context.Context, body openaiRequest) (fini
 	}
 	resp, err := p.httpClient.Do(req)
 	if err != nil {
-		return "", msg, err
+		return "", msg, u, err
 	}
 	defer resp.Body.Close()
 	respBody, err := io.ReadAll(resp.Body)
 	if err != nil {
-		return "", msg, err
+		return "", msg, u, err
 	}
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return "", msg, fmt.Errorf("OpenAI Chat Completions API returned status %d: %s", resp.StatusCode, truncate(respBody, maxErrBodyBytes))
+		return "", msg, u, fmt.Errorf("OpenAI Chat Completions API returned status %d: %s", resp.StatusCode, truncate(respBody, maxErrBodyBytes))
 	}
 	var parsed struct {
+		Model string `json:"model"`
+		Usage struct {
+			Prompt     int `json:"prompt_tokens"` // cached tokens included
+			Completion int `json:"completion_tokens"`
+		} `json:"usage"`
 		Choices []struct {
 			FinishReason string        `json:"finish_reason"`
 			Message      openaiMessage `json:"message"`
 		} `json:"choices"`
 	}
 	if err := json.Unmarshal(respBody, &parsed); err != nil || len(parsed.Choices) == 0 {
-		return "", msg, fmt.Errorf("unreadable API response: %s", truncate(respBody, maxErrBodyBytes))
+		return "", msg, u, fmt.Errorf("unreadable API response: %s", truncate(respBody, maxErrBodyBytes))
 	}
-	return parsed.Choices[0].FinishReason, parsed.Choices[0].Message, nil
+	u = Usage{Model: parsed.Model, InputTokens: parsed.Usage.Prompt, OutputTokens: parsed.Usage.Completion}
+	return parsed.Choices[0].FinishReason, parsed.Choices[0].Message, u, nil
 }
 
 func text(m openaiMessage) string {
@@ -135,12 +148,18 @@ func text(m openaiMessage) string {
 
 // Complete performs one chat completion and returns its text.
 func (p *openaiProvider) Complete(ctx context.Context, prompt string) (string, error) {
+	s, _, err := p.CompleteUsage(ctx, prompt)
+	return s, err
+}
+
+// CompleteUsage is Complete that also returns the tokens the response reports.
+func (p *openaiProvider) CompleteUsage(ctx context.Context, prompt string) (string, Usage, error) {
 	user, err := openaiUserMessage(ctx, prompt)
 	if err != nil {
-		return "", err
+		return "", Usage{}, err
 	}
-	_, msg, err := p.complete(ctx, openaiRequest{Model: p.model, Messages: []any{user}})
-	return text(msg), err
+	_, msg, u, err := p.completeWithUsage(ctx, openaiRequest{Model: p.model, Messages: []any{user}})
+	return text(msg), u, err
 }
 
 // openaiUserMessage is the turn's user message: the prompt as a plain string,

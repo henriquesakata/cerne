@@ -171,6 +171,10 @@ func describeExitBase(name, state string, stdout, stderr []byte) string {
 	if msg := copilotSessionError(stdout); msg != "" {
 		return fmt.Sprintf("%q exited with %s: %s", name, state, msg)
 	}
+	// Claude Code in JSON mode puts the reason in the result field (F-0828).
+	if r, ok := claudeResult(stdout); ok && r.Result != "" {
+		return fmt.Sprintf("%q exited with %s (stdout): %s", name, state, tail([]byte(r.Result), maxOutputBytes))
+	}
 	if len(bytes.TrimSpace(stderr)) > 0 {
 		return fmt.Sprintf("%q exited with %s: %s", name, state, tail(stderr, maxOutputBytes))
 	}
@@ -295,6 +299,7 @@ func (p *cliProvider) AnsweredEffort() string { return p.effort }
 // claudeJSON is the part of `claude -p --output-format json` cerne reads.
 type claudeJSON struct {
 	Type       string `json:"type"`
+	IsError    bool   `json:"is_error"`
 	Result     string `json:"result"`
 	ModelUsage map[string]struct {
 		InputTokens         int `json:"inputTokens"`
@@ -304,12 +309,18 @@ type claudeJSON struct {
 	} `json:"modelUsage"`
 }
 
+// claudeResult is out as a `claude -p` JSON result; ok is false for anything else.
+func claudeResult(out []byte) (claudeJSON, bool) {
+	var r claudeJSON
+	return r, json.Unmarshal(out, &r) == nil && r.Type == "result"
+}
+
 // parseClaudeJSON reads the reply and the usage of a JSON result — Model is the
 // busiest model, the tokens are summed over every model; ok is false for
 // anything else (a CLI that ignored the format), kept as plain text.
 func parseClaudeJSON(out string) (reply string, u Usage, ok bool) {
-	var r claudeJSON
-	if json.Unmarshal([]byte(out), &r) != nil || r.Type != "result" {
+	r, ok := claudeResult([]byte(out))
+	if !ok {
 		return "", Usage{}, false
 	}
 	best := -1
@@ -407,12 +418,12 @@ func (p *cliProvider) Complete(ctx context.Context, prompt string) (string, erro
 
 // CompleteUsage is Complete that also returns the tokens the call used
 // (F-0502). Usage travels with the call, not in the provider: a provider is
-// shared between goroutines. Only the claude CLI reports it, and asks for JSON
-// output to do so; the other CLIs answer with a zero Usage.
+// shared between goroutines. Only the claude CLI reports tokens, and asks for
+// JSON output to do so; of the others only Copilot names the model that ran.
 func (p *cliProvider) CompleteUsage(ctx context.Context, prompt string) (string, Usage, error) {
 	if p.kind != "" {
 		s, err := p.Complete(ctx, prompt)
-		return s, Usage{}, err
+		return s, Usage{Model: p.answered}, err
 	}
 	return p.completeClaude(ctx, prompt, true)
 }
@@ -471,14 +482,29 @@ func (p *cliProvider) completeClaude(ctx context.Context, prompt string, wantUsa
 		log.Printf("claude-cli stderr: %s", truncate([]byte(s), maxOutputBytes))
 	}
 	if agentic || wantUsage {
-		if reply, u, ok := parseClaudeJSON(out); ok {
-			if agentic {
-				p.answered = u.Model
-			}
-			return strings.TrimSpace(reply), u, nil
-		}
+		return p.readClaudeReply(out, agentic)
 	}
 	return strings.TrimSpace(out), Usage{}, nil
+}
+
+// readClaudeReply reads the output of a call that asked for JSON; a CLI that
+// answered in plain text is kept as it is, and is_error fails with exit 0 too.
+func (p *cliProvider) readClaudeReply(out string, agentic bool) (string, Usage, error) {
+	reply, u, ok := parseClaudeJSON(out)
+	if !ok {
+		return strings.TrimSpace(out), Usage{}, nil
+	}
+	if r, _ := claudeResult([]byte(out)); r.IsError {
+		reason := tail([]byte(r.Result), maxOutputBytes)
+		if reason == "" {
+			reason = "no reason given"
+		}
+		return "", Usage{}, fmt.Errorf("%w: Claude Code (claude -p) reported an error: %s", ErrClaudeCLI, reason)
+	}
+	if agentic {
+		p.answered = u.Model
+	}
+	return strings.TrimSpace(reply), u, nil
 }
 
 // scratchDir is the empty directory the Codex and Gemini one-shots run in, so
