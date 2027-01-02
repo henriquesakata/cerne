@@ -24,6 +24,7 @@ import type { ReviewVerdict, SpecReview,
   ActiveWorkItem,
   ApproveAdvice,
   ApproveImpediment,
+  CriticAnswer,
   FeatureState,
   GraphEdgeType,
   GraphKind,
@@ -1711,7 +1712,7 @@ const ptBR = {
       'approval-undone': 'a aprovação foi desfeita',
     },
     tracker: (issue: string, statuses: string[]) => `mova a issue ${issue} para ${statuses.join(' ou ')}`,
-    critic: (reversible: 'yes' | 'no', structural: 'yes' | 'no') =>
+    critic: (reversible: CriticAnswer, structural: CriticAnswer) =>
       `o crítico respondeu que a mudança ${[reversible === 'no' && 'não pode ser desfeita', structural === 'yes' && 'é estrutural'].filter(Boolean).join(' e ')}`,
     reversible: (answer: 'yes' | 'no') => `Dá para desfazer depois? ${answer === 'yes' ? 'Sim' : 'Não'}`,
     structural: (answer: 'yes' | 'no') => `Muda a arquitetura ou a estrutura? ${answer === 'yes' ? 'Sim' : 'Não'}`,
@@ -5392,7 +5393,7 @@ const en: Messages = {
       'approval-undone': 'the approval was undone',
     },
     tracker: (issue: string, statuses: string[]) => `move issue ${issue} to ${statuses.join(' or ')}`,
-    critic: (reversible: 'yes' | 'no', structural: 'yes' | 'no') =>
+    critic: (reversible: CriticAnswer, structural: CriticAnswer) =>
       `the critic answered that the change ${[reversible === 'no' && 'cannot be undone', structural === 'yes' && 'is structural'].filter(Boolean).join(' and ')}`,
     reversible: (answer: 'yes' | 'no') => `Can it be undone later? ${answer === 'yes' ? 'Yes' : 'No'}`,
     structural: (answer: 'yes' | 'no') => `Does it change the architecture or the structure? ${answer === 'yes' ? 'Yes' : 'No'}`,

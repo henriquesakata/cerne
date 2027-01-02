@@ -173,8 +173,8 @@ export function TurnNote({ turn, issue }: { turn?: PersonTurn; issue?: string })
         <p>{head}</p>
         {critic ? (
           <>
-            <p>{t.turn.reversible(critic.reversible)}</p>
-            <p>{t.turn.structural(critic.structural)}</p>
+            {critic.reversible && <p>{t.turn.reversible(critic.reversible)}</p>}
+            {critic.structural && <p>{t.turn.structural(critic.structural)}</p>}
             {critic.why && <p>{t.turn.why(critic.why)}</p>}
           </>
         ) : (

@@ -200,6 +200,27 @@ describe('the card that waits for a person', () => {
     }
     expect(note.querySelector('b')).toBeNull()
   })
+
+  // F-0831 crit. 11: a person's round may answer one question only, and the
+  // screen never answers the other for the critic.
+  it.each([
+    ['only that it cannot be undone', { reversible: 'no', structural: '' }, 'não pode ser desfeita', ['Dá para desfazer depois? Não'], 'Muda a arquitetura'],
+    ['only that it is structural', { reversible: '', structural: 'yes' }, 'é estrutural', ['Muda a arquitetura ou a estrutura? Sim'], 'Dá para desfazer'],
+  ] as const)('shows %s', async (_, answers, sentence, shown, hidden) => {
+    const turn: PersonTurn = { case: 'approve', code: 'impact', critic: { ...answers, why: 'um motivo' } }
+    window.location.hash = '#/f/F-0001'
+    page = detail({ turn })
+    show(<FeaturePage id="F-0001" />)
+    await screen.findByText(/Motivo do crítico: um motivo/)
+    const note = document.querySelector('.feature-turn') as HTMLElement
+    for (const want of shown) expect(note).toHaveTextContent(want)
+    expect(note).not.toHaveTextContent(hidden)
+    cleanup()
+    board = state([feature('F-0001')], { person_turns: { 'F-0001': turn } })
+    show(<Kanban />)
+    await handOf('F-0001')
+    expect(lines('F-0001')).toEqual([`Espera a sua aprovação: o crítico respondeu que a mudança ${sentence}`, 'Motivo do crítico: um motivo'])
+  })
 })
 
 // F-0831 crit. 8: how it moves, and when it does not.

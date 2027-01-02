@@ -356,8 +356,11 @@ export type PersonTurn = {
   stale?: boolean
   questions?: string[]
   statuses?: string[] // tracker: the ones that approve the issue
-  critic?: { reversible: 'yes' | 'no'; structural: 'yes' | 'no'; why?: string }
+  critic?: { reversible: CriticAnswer; structural: CriticAnswer; why?: string }
 }
+
+// CriticAnswer: '' when the round, a person's, does not answer the question.
+export type CriticAnswer = 'yes' | 'no' | ''
 
 // DocWrite (F-0375): uma escrita de spec, plano ou result — provedor e modelo
 // (vazios para humano e desconhecido) e a origem do valor.
