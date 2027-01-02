@@ -211,7 +211,7 @@ func takeHeld(ctx projCtx, q *nextJSON) {
 			return true
 		})
 		if gate == project.GateReview && (g.Queue == "candidates" || g.Queue == "awaiting_reapproval") {
-			g.Action = "write the spec and follow 'cerne next <id>': under gates.approve = review the spec review approves a card a person asked for"
+			g.Action = "write the spec and follow 'cerne next <id>': under gates.approve = review the spec review approves a card a person asked for, when its change can be undone and is not structural"
 		}
 	}
 	q.Groups = slices.DeleteFunc(q.Groups, func(g nextGroupJSON) bool { return len(g.Features) == 0 })
