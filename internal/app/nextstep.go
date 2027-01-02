@@ -64,6 +64,9 @@ type Step struct {
 	Hold string `json:"hold,omitempty"`
 	// Handoff is the line of the handoff the card waits for, filled the same way.
 	Handoff string `json:"handoff,omitempty"`
+	// Turn is why the card waits for a person while the step is the agent's,
+	// which next <id> fills (F-0831).
+	Turn *Turn `json:"turn,omitempty"`
 	// Running is the check or read of the kind this step would start,
 	// announced less than 1 h ago (F-0821); the step then says to wait.
 	Running *RunningCheck `json:"running,omitempty"`

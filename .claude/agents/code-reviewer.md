@@ -48,6 +48,10 @@ When the brief asks for a spec review instead of a diff review, you read one spe
 
 Return the same shape below, with `file:line` pointing at the spec line or the code line the finding is about. Whoever records the round (`cerne spec review`) writes `request changes` as `--verdict request-changes`.
 
+## Impact answers (spec review mode)
+
+Besides the verdict, answer the two questions of `cerne guide "approval by impact"` about the text you read: `reversible: yes|no` and `structural: yes|no`, and, when either leaves the approval to a person or you are in doubt, `why:` in up to 300 characters. The author of the spec does not answer them. Whoever records the round passes them as `--reversible`, `--structural` and `--why`.
+
 ## Bug check mode (a bug another agent found)
 
 When the brief asks you to check a `B-` card, you are the independent agent that decides whether it is a bug (F-0789). You get the card id and the code, never the finder's reasoning. Run `cerne guide "check a bug an agent found"` and follow it: the four questions, the three verdicts, `unsure` when in doubt. Work in a detached worktree of the default branch, as in Method 3, and do not fix the bug.

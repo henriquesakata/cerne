@@ -257,27 +257,38 @@ func isSpecUnreviewed(im ApproveImpediment) bool { return im.Code == ImpedimentS
 // round.
 func gatedReadiness(repoDir, projDir, id string, gauntletOn bool) ([]ApproveImpediment, error) {
 	imps, err := approveReadiness(repoDir, id, gauntletOn)
-	if err != nil || projectGates(projDir).SpecReviewMode() != "required" {
+	if err != nil {
 		return imps, err
+	}
+	f, owes, err := owesReview(repoDir, projDir, id)
+	if owes {
+		imps = append(imps, unreviewedImpediment(repoDir, f))
+	}
+	return imps, err
+}
+
+// owesReview reports a card the required spec review holds.
+func owesReview(repoDir, projDir, id string) (store.Feature, bool, error) {
+	var f store.Feature
+	if projectGates(projDir).SpecReviewMode() != "required" {
+		return f, false, nil
 	}
 	f, err := store.LoadFeature(repoDir, id)
 	if err != nil {
-		return nil, err
+		return f, false, err
 	}
 	if f.State != domain.StateCandidate || (domain.IsBugID(f.ID) && f.Origin == "human") {
-		return imps, nil
+		return f, false, nil
 	}
 	spec, err := os.ReadFile(FeatureDocPath(repoDir, f.ID, "spec.md"))
 	if errors.Is(err, fs.ErrNotExist) || (err == nil && !reviewedLevel(spec)) {
-		return imps, nil
+		return f, false, nil
 	}
 	if err != nil {
-		return nil, err
+		return f, false, err
 	}
-	if rounds, err := SpecRounds(repoDir, f.ID, string(spec)); err != nil || len(rounds) > 0 {
-		return imps, err
-	}
-	return append(imps, unreviewedImpediment(repoDir, f)), nil
+	rounds, err := SpecRounds(repoDir, f.ID, string(spec))
+	return f, err == nil && len(rounds) == 0, err
 }
 
 // unreviewedImpediment asks for the first round, or for the answer of the

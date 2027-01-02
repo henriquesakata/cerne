@@ -25,6 +25,22 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
 
 ### Added
 
+- **The delivery's critic sees where the diff loosened the tests.** `cerne gauntlet artifact` now
+  lists, before the diff, the tests gone, the test files left with fewer check lines, the skips and
+  focuses added and the checkers silenced (`eslint-disable`, `nolint`, `noqa` and the like), at most
+  20. It is a text search over Go, JavaScript, TypeScript and Python: each item is a place to look,
+  not a defect, and one the critic reports gets a disposition like any other finding. The project's
+  `test_patterns` say which files are tests.
+- **Approval by impact.** Under `gates.approve = review` the spec review now approves a feature or
+  epic alone only when its critic answers that the change can be undone and does not change the
+  architecture or the project's structure: `cerne spec review` gains `--reversible yes|no`,
+  `--structural yes|no` and `--why`, and an agent's `approve` without them is refused. Anything else
+  waits for a person, and `cerne next` lists, under `WAITING FOR YOU`, every card whose next move is
+  a person's (to approve, or to answer a question of its spec). A round recorded before this version
+  carries no answers: ask a critic and record it again. The round's file is read strictly. See `cerne guide "approval by impact"`.
+  In `cerne ui`, a card that is a person's turn carries a blinking raised hand in its corner, on the
+  kanban and on the Backlog; a click says why, and the card page says it beside the approve button,
+  with the critic's answers.
 - **A note can take a star, and one the agent went looking for can be rated.** `cerne note feedback
   <card> --star N-x,N-y` marks the notes without which the agent would have made a mistake or redone
   work. A star is a help already, is worth 6 in the note's score (a help 5), comes first in edit and

@@ -41,11 +41,15 @@ type Round struct {
 	// Verdict is an agent round's (F-0785); a screen round has none.
 	Verdict string `json:"verdict,omitempty"`
 	stamped bool   // a spec sha was read, so SpecChanged means something
+	// The answers of an approving round (F-0831), empty when it gave none.
+	reversible, structural, why string
 }
 
 var (
+	roundHeadingRe = regexp.MustCompile(`^.*\([A-Z]-\d+\)$`)
 	roundAtRe      = regexp.MustCompile(`^Rodada: (\S+)`)
 	roundVerdictRe = regexp.MustCompile(` · verdict:(` + ReviewApprove + `|` + ReviewRequestChanges + `)( |$)`)
+	roundImpactRe  = regexp.MustCompile(` · (reversible|structural):(` + impactYes + `|` + impactNo + `)`)
 )
 
 // IsRoundFile tells a persisted round apart from any other artifact sharing
@@ -90,19 +94,16 @@ func collectRounds(repoDir, id, spec string, globs ...string) ([]Round, error) {
 }
 
 // readRound reads the stamp off the header only: a stamp quoted by a finding
-// does not count (F-0785). The header ends at the first "## " or "---" line.
+// does not count (F-0785). A spec review round, which carries a verdict, is
+// read only in the place cerne writes it.
 func readRound(name, body, spec string) Round {
 	r := Round{Name: name}
-	stamp := ""
-	for _, line := range strings.Split(body, "\n") {
-		if strings.HasPrefix(line, "## ") || line == "---" {
-			break
-		}
-		if strings.HasPrefix(line, "Rodada: ") {
-			stamp = line
-			break
-		}
+	stamp := headerStamp(body)
+	if strings.HasPrefix(name, reviewPrefix) {
+		stamp = stampLine(body)
 	}
+	// The reason is the critic's own text: nothing after it is read.
+	stamp, why, _ := strings.Cut(stamp, " · why:")
 	if m := roundAtRe.FindStringSubmatch(stamp); m != nil {
 		if at, err := time.Parse(time.RFC3339, m[1]); err == nil {
 			r.At = &at
@@ -114,12 +115,54 @@ func readRound(name, body, spec string) Round {
 		r.stamped, r.SpecChanged = true, got != shortSHA(spec)
 	}
 	if m := roundVerdictRe.FindStringSubmatch(stamp); m != nil && strings.HasPrefix(name, reviewPrefix) {
-		r.Verdict = m[1]
+		r.Verdict, r.why = m[1], why
+		for _, a := range roundImpactRe.FindAllStringSubmatch(stamp, -1) {
+			if a[1] == "reversible" {
+				r.reversible = a[2]
+			} else {
+				r.structural = a[2]
+			}
+		}
 	}
 	if strings.Contains(stamp, " · text:earlier") {
 		r.stamped, r.SpecChanged = true, true
 	}
 	return r
+}
+
+// headerStamp is the first stamp before the first section or separator.
+func headerStamp(body string) string {
+	for _, line := range strings.Split(body, "\n") {
+		if strings.HasPrefix(line, "## ") || line == "---" {
+			break
+		}
+		if strings.HasPrefix(line, "Rodada: ") {
+			return line
+		}
+	}
+	return ""
+}
+
+// stampLine is the header's stamp, read only where cerne writes it: after one
+// heading line that ends in the card id, a blank line, the preamble and a blank
+// line. A heading that runs over lines leaves that same shape further down, so
+// a file with a verdict stamp in that shape twice has none that can be told
+// apart.
+func stampLine(body string) string {
+	lines := strings.Split(strings.ReplaceAll(body, "\r", ""), "\n")
+	at := func(i int) bool {
+		return i+4 < len(lines) && roundHeadingRe.MatchString(lines[i]) && lines[i+1] == "" &&
+			lines[i+2] != "" && lines[i+3] == "" && strings.HasPrefix(lines[i+4], "Rodada: ")
+	}
+	if !strings.HasPrefix(body, "# ") || !at(0) {
+		return ""
+	}
+	for i := 1; i < len(lines); i++ {
+		if at(i) && roundVerdictRe.MatchString(lines[i+4]) {
+			return ""
+		}
+	}
+	return lines[4]
 }
 
 // newestRound orders by time, newest first, a stampless round last.
@@ -202,6 +245,9 @@ func ShortSpecSHA(doc string) string { return shortSHA(doc) }
 // SpecReviewRound is what an agent brings back from its critic.
 type SpecReviewRound struct {
 	Verdict, Findings string
+	// The critic's answers to approval by impact (F-0831): yes or no, and why
+	// when they leave the approval to a person.
+	Reversible, Structural, Why string
 	// Earlier: the critic read a text that is no longer the spec's.
 	Earlier bool
 }
@@ -225,6 +271,9 @@ func RecordSpecReview(repoDir, projDir, id string, round SpecReviewRound) (SpecR
 	}
 	if strings.TrimSpace(round.Findings) == "" {
 		return SpecReviewResult{}, fmt.Errorf("%w: the findings are empty — pass them with --file or on stdin", ErrSpecReview)
+	}
+	if err := checkImpact(projDir, domain.CanonicalID(id), &round, AgentEnv()); err != nil {
+		return SpecReviewResult{}, err
 	}
 	var res SpecReviewResult
 	err := retryConflict(func() (err error) {
@@ -308,6 +357,17 @@ func reviewable(repoDir, id string) (store.Feature, []byte, error) {
 	return f, spec, err
 }
 
+// stampImpact adds the critic's answers to the stamp line and the event, the
+// reason last.
+func stampImpact(stamp string, payload map[string]string, round SpecReviewRound) string {
+	for _, a := range [][2]string{{"reversible", round.Reversible}, {"structural", round.Structural}, {"why", round.Why}} {
+		if a[1] != "" {
+			stamp, payload[a[0]] = stamp+" · "+a[0]+":"+a[1], a[1]
+		}
+	}
+	return stamp
+}
+
 // writeSpecReview writes the round's file — a header with the stamp line, then
 // the findings as they came — and the event that names it, into the clone.
 func writeSpecReview(repoDir string, f store.Feature, spec []byte, round SpecReviewRound) (string, error) {
@@ -322,8 +382,9 @@ func writeSpecReview(repoDir string, f store.Feature, spec []byte, round SpecRev
 	if round.Earlier {
 		stamp, payload["text"] = stamp+" · text:earlier", "earlier"
 	}
+	stamp = stampImpact(stamp, payload, round)
 	lang := store.DocsLanguage(repoDir)
-	body := fmt.Sprintf("# %s: %s (%s)\n\n%s\n\n%s\n\n---\n\n%s", doclang.SpecReviewTitle(lang), f.Title, f.ID, doclang.SpecReviewPreamble(lang), stamp, round.Findings)
+	body := fmt.Sprintf("# %s: %s (%s)\n\n%s\n\n%s\n\n---\n\n%s", doclang.SpecReviewTitle(lang), oneLine(f.Title), f.ID, doclang.SpecReviewPreamble(lang), stamp, round.Findings)
 	dir := filepath.Join(repoDir, "content", "artifacts", f.ID)
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return "", err

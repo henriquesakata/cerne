@@ -78,11 +78,7 @@ func handlesDefect(repoDir string) func(string) bool {
 }
 
 // routeByChecks is the route the recorded checks of bug id leave it on, and why.
-func routeByChecks(repoDir, id string) (BugRoute, string, error) {
-	checks, err := bugChecks(repoDir, id)
-	if err != nil {
-		return BugRouteNone, "", err
-	}
+func routeByChecks(repoDir, id string, checks []map[string]string) (BugRoute, string, error) {
 	fold := foldChecks(checks, handlesDefect(repoDir))
 	var files []string
 	for _, c := range checks {

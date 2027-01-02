@@ -366,7 +366,7 @@ func newFeatureSetCmd(dir *string) *cobra.Command {
 			"--hold on marks a candidate, approved or in-development card or task as waiting, with --reason and an optional " +
 			"--until date; a second --hold on changes only what it passes, and --until \"\" drops the date (F-0811). On a " +
 			"candidate the mark also keeps it there: no agent approves it (F-0810). --hold off takes the mark off, and " +
-			"under gates.approve = review approves a candidate in the same write when the spec review's conditions hold. " +
+			"under gates.approve = review approves a candidate in the same write when the spec review's conditions hold, the critic's answers on impact included (F-0831). " +
 			"An agent marks only with a reason, and releases or replaces a mark in candidate, or a person's mark anywhere, " +
 			"only with --on-behalf carrying the person's words.",
 		Example: "  cerne feature set F-0001 --owner ana --priority p1\n" +

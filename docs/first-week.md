@@ -103,11 +103,11 @@ $ cerne feature approve F-0001 --check
 Check: F-0001 is approvable (nothing approved, nothing written).
 ```
 
-You can approve it yourself: click Approve on the card, or run `cerne feature approve F-0001` in your own terminal. You do not have to: by default (`gates.approve = "review"`) a second agent that did not write the spec reads it, and the agent records its answer with `cerne spec review F-0001 --verdict approve --file <findings.md>`, which approves a card you asked for when nothing is left to change. Until then, an agent that tries to approve is refused and told what is missing:
+You can approve it yourself: click Approve on the card, or run `cerne feature approve F-0001` in your own terminal. You do not have to: by default (`gates.approve = "review"`) a second agent that did not write the spec reads it, and the agent records its answer with `cerne spec review F-0001 --verdict approve --reversible yes --structural no --file <findings.md>`, which approves a card you asked for when nothing is left to change and the second agent answered that the change can be undone and is not structural. Otherwise the card waits for you. Until then, an agent that tries to approve is refused and told what is missing:
 
 ```text
 Error: human gate: an agent does not approve F-0001 yet — missing:
-  - no spec review round on the current text approves it: run a fresh-context spec critic (cerne guide "spec review") and record it with 'cerne spec review F-0001 --verdict approve|request-changes --file <findings.md>'; if you cannot start another agent, ask a person to run 'cerne feature approve F-0001' — never review your own spec
+  - no spec review round on the current text approves it: run a fresh-context spec critic (cerne guide "spec review") and record it with 'cerne spec review F-0001 --verdict approve|request-changes --reversible yes|no --structural yes|no [--why "<reason>"] --file <findings.md>'; if you cannot start another agent, ask a person to run 'cerne feature approve F-0001' — never review your own spec
 ```
 
 To keep every approval yours: `cerne settings set gates.approve human --scope project`. To park one card: `cerne feature set F-0001 --hold on --reason "after the next release"`.

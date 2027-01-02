@@ -115,25 +115,38 @@ type ReviewState struct {
 	// On the current text: a round approves, a round asks for changes, and the
 	// latest of all rounds is one that approves it.
 	Approve, Request, Latest bool
-	reading                  string // what to say while a critic reads it (F-0821)
+	// impact is why the critic's answers leave the approval to a person, and
+	// answered that a round on the current text gave both (F-0831).
+	impact   string
+	critic   *CriticAnswers
+	answered bool
+	reading  string // what to say while a critic reads it (F-0821)
 }
 
 // ReadReviewState reads the conditions of card f, a candidate or a stale
 // approval. spec-unreviewed is not one of its impediments: the rounds say it.
 func ReadReviewState(repoDir, projDir string, f store.Feature) (ReviewState, error) {
-	s := ReviewState{Agent: f.Origin != "human"}
+	events, err := store.ReadEvents(repoDir)
+	if err != nil {
+		return ReviewState{}, err
+	}
+	s, err := reviewState(repoDir, projDir, f, events)
+	if r := freshRun(repoDir, f, KindSpecReview); r != nil {
+		s.reading = r.waitAsk() + ", then record it with '" + AnswerCommand(KindSpecReview, f.ID) + "'"
+	}
+	return s, err
+}
+
+// reviewState is ReadReviewState from events already read, without what is
+// running: it does not read the log, so a board can ask it of every card.
+func reviewState(repoDir, projDir string, f store.Feature, events []domain.Event) (ReviewState, error) {
+	s := ReviewState{Agent: f.Origin != "human", Requests: changeRounds(events, f.ID)}
 	var err error
 	if s.HeldBy, s.Hold, err = heldBy(repoDir, projectGates(projDir).ApproveGate(), f); err != nil {
 		return s, err
 	}
-	if s.Imps, err = ApproveReadiness(repoDir, projDir, f.ID); err != nil {
-		return s, err
-	}
-	s.Imps = slices.DeleteFunc(s.Imps, isSpecUnreviewed)
-	if r := freshRun(repoDir, f, KindSpecReview); r != nil {
-		s.reading = r.waitAsk() + ", then record it with '" + AnswerCommand(KindSpecReview, f.ID) + "'"
-	}
-	if s.Requests, err = changeRounds(repoDir, f.ID); err != nil {
+	// spec-unreviewed is left out: the rounds say it.
+	if s.Imps, err = approveReadiness(repoDir, f.ID, projectGates(projDir).GauntletEnabled()); err != nil {
 		return s, err
 	}
 	rounds, err := agentRounds(repoDir, f.ID)
@@ -146,6 +159,7 @@ func ReadReviewState(repoDir, projDir string, f store.Feature) (ReviewState, err
 	}
 	s.Approve, s.Request = on(ReviewApprove), on(ReviewRequestChanges)
 	s.Latest = current(rounds[0]) && rounds[0].Verdict == ReviewApprove
+	s.impact, s.critic, s.answered = impactOf(rounds)
 	return s, nil
 }
 
@@ -169,11 +183,7 @@ func approvingRound(repoDir, id string) string {
 }
 
 // changeRounds counts the request-changes rounds of id after its last approval.
-func changeRounds(repoDir, id string) (int, error) {
-	evs, err := store.ReadEvents(repoDir)
-	if err != nil {
-		return 0, err
-	}
+func changeRounds(evs []domain.Event, id string) int {
 	var approved time.Time
 	for _, ev := range evs {
 		if ev.EntityID == id && ev.Type == eventTypes[domain.ActionApprove] && ev.At.After(approved) {
@@ -186,7 +196,14 @@ func changeRounds(repoDir, id string) (int, error) {
 			n++
 		}
 	}
-	return n, nil
+	return n
+}
+
+// unanswered is the step of a text approved by a round with no answers: the
+// agent's, with the spec untouched.
+func unanswered(id string) string {
+	return "the round that approves this text does not answer the two questions of approval by impact: " + AnnounceAsk(KindSpecReview, id) +
+		", ask a fresh-context critic both and record the round again with '" + AnswerCommand(KindSpecReview, id) + "', spec untouched — whoever wrote the spec does not answer them"
 }
 
 // noRound and cannotReview are the two sentences every "run the critic" step
@@ -207,6 +224,8 @@ const (
 	missManyRequests     = "many-requests"
 	missVerdictsDisagree = "verdicts-disagree"
 	missChangesRequested = "changes-requested"
+	missImpact           = "impact"
+	missImpactUnanswered = "impact-unanswered"
 )
 
 // Missing lists every condition card id lacks for the review to approve it.
@@ -223,6 +242,12 @@ func (s ReviewState) Missing(id string) []ApproveImpediment {
 		add(missManyRequests, fmt.Sprintf("%d rounds asked for changes since its last approval: a person approves it", s.Requests))
 	}
 	out = append(out, s.Imps...)
+	switch {
+	case s.impact != "":
+		add(missImpact, "the critic approved this text and it waits for a person: "+s.impact+": a person approves it with 'cerne feature approve "+id+"'")
+	case s.Latest && !s.Request && !s.answered:
+		add(missImpactUnanswered, unanswered(id))
+	}
 	switch {
 	case s.Approve && s.Request:
 		add(missVerdictsDisagree, "one round on this text asked for changes and another approved it: a person approves it")
@@ -244,7 +269,7 @@ func MissingLines(missing []ApproveImpediment) []string {
 	out := make([]string, len(missing))
 	for i, im := range missing {
 		switch out[i] = im.Message; im.Code {
-		case missOnHold, missAgentOrigin, missManyRequests, missVerdictsDisagree, missChangesRequested, ImpedimentSpecUnreviewed:
+		case missOnHold, missAgentOrigin, missManyRequests, missVerdictsDisagree, missChangesRequested, missImpact, missImpactUnanswered, ImpedimentSpecUnreviewed:
 		default:
 			out[i] = im.Code + ": " + im.Message
 		}
@@ -497,6 +522,24 @@ func AskedWords(repoDir, id string) string {
 	return words
 }
 
+// person is why the review of this state leaves the approval to a person, with
+// the code of that condition; both "" when it does not.
+func (s ReviewState) person() (code, why string) {
+	switch {
+	case s.Agent:
+		return missAgentOrigin, "its origin is not human"
+	case s.Requests >= maxChangeRounds:
+		return missManyRequests, fmt.Sprintf("%d rounds asked for changes since its last approval", s.Requests)
+	case len(s.Imps) > 0:
+		return "", ""
+	case s.Approve && s.Request:
+		return missVerdictsDisagree, "one round on this text asked for changes and another approved it"
+	case s.impact != "":
+		return missImpact, s.impact
+	}
+	return "", ""
+}
+
 // reviewStep is the next step of a card that waits for its hold, and of one
 // the spec review approves (crit. 10); ok false leaves today's step.
 func reviewStep(repoDir, projDir string, f store.Feature, s Step) (Step, bool, error) {
@@ -520,24 +563,23 @@ func reviewStep(repoDir, projDir string, f store.Feature, s Step) (Step, bool, e
 	if err != nil {
 		return s, false, err
 	}
-	s.Actor = ActorHuman
+	if _, why := r.person(); why != "" {
+		s.Actor, s.Step = ActorHuman, why+": "+person
+		return s, true, nil
+	}
+	s.Actor = ActorAgent
 	switch {
-	case r.Agent:
-		s.Step = "its origin is not human: " + person
-	case r.Requests >= maxChangeRounds:
-		s.Step = fmt.Sprintf("%d rounds asked for changes since its last approval: %s", r.Requests, person)
 	case len(r.Imps) > 0:
-		s.Actor = ActorAgent
 		return s, false, nil
-	case r.Approve && r.Request:
-		s.Step = "one round on this text asked for changes and another approved it: " + person
 	case r.Request:
-		s.Actor, s.opens = ActorAgent, KindSpecReview
+		s.opens = KindSpecReview
 		s.Step = "the critic asked for changes on this text: fix the spec (" + PointAtCopies(projDir, f, EditDoc(f, "spec.md")) + ") and run the critic again (cerne guide \"spec review\"): " + AnnounceAsk(KindSpecReview, f.ID) + cannotReview(f.ID)
 	case !r.Latest:
-		s.Actor, s.opens, s.Step = ActorAgent, KindSpecReview, noRound(f.ID)+cannotReview(f.ID)
+		s.opens, s.Step = KindSpecReview, noRound(f.ID)+cannotReview(f.ID)
+	case !r.answered:
+		s.opens, s.Step = KindSpecReview, unanswered(f.ID)+cannotReview(f.ID)
 	default:
-		s.Actor, s.Step, s.Command = ActorAgent, "the spec review approved this text: approve it", "cerne feature approve "+f.ID
+		s.Step, s.Command = "the spec review approved this text: approve it", "cerne feature approve "+f.ID
 	}
 	return s, true, nil
 }
