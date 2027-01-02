@@ -1204,6 +1204,9 @@ func injectGateNotes(cmd *cobra.Command, in hookInput, format, cacheDir, repoDir
 // listing must never hold an edit (F-0366).
 var notesBudget = 150 * time.Millisecond // var: a test makes it run out
 
+// uniqueNames answers whether a bare file name is unique in the repository.
+var uniqueNames = app.UniqueNames // var: a test gives a ready answer, with no git (B-0206)
+
 // notesOnEditBlock lists up to 3 not-yet-shown active notes citing or
 // declaring filePath (suffix marks an edit already made, F-0457), or "" (no
 // setting, no file inside the repo, no index, no match, any failure).
@@ -1236,7 +1239,7 @@ func pathNotesBlock(cacheDir, repoDir, projDir, sess, agent, rel, suffix string)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), notesBudget)
 	defer cancel()
-	notes, err := app.NotesForPath(ctx, cacheDir, repoDir, rel, app.UniqueNames(ctx, projDir))
+	notes, err := app.NotesForPath(ctx, cacheDir, repoDir, rel, uniqueNames(ctx, projDir))
 	if err != nil || ctx.Err() != nil {
 		return "", nil
 	}

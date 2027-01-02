@@ -1,8 +1,8 @@
 package cli
 
 import (
+	"context"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -207,31 +207,27 @@ func slowGit(t *testing.T, sleep, out string) {
 }
 
 // A cold, slow git costs only the bare-name hits: path notes still show.
+// B-0206: the 150 ms of the lookup are widened, so a loaded machine changes
+// nothing; git keeps its short sub-deadline. That the real git finds a unique
+// name is TestUniqueNamesFindsATrackedName, in internal/app.
 func TestNotesOnEditSlowGitKeepsPathNotes(t *testing.T) {
+	budget, unique := notesBudget, uniqueNames
+	notesBudget = time.Minute
+	t.Cleanup(func() { notesBudget, uniqueNames = budget, unique })
 	projDir, _, repoDir := setupProject(t)
 	startBoundWork(t, projDir, repoDir, "sess-a", "Mexer")
 	seedEditNotes(t, repoDir, map[string][2]string{
 		"N-0001": {"path", "run infra/release.sh"},
 		"N-0002": {"bare", "release.sh is flaky"},
 	})
-	origPath := os.Getenv("PATH")
 	slowGit(t, "5", "")
 	out, _ := execCerneStdin(t, editJSON(t, "sess-a", projDir, "infra/release.sh"), "hook", "work-gate")
 	if !strings.Contains(out, "N-0001") || strings.Contains(out, "N-0002") {
 		t.Fatalf("slow git:\n%s", out)
 	}
-	// real git (a fresh fake script can exceed the 50 ms sub-budget to exec)
-	t.Setenv("PATH", origPath)
-	for _, args := range [][]string{{"init", "-q", "."}, {"add", "-N", "infra/release.sh"}} {
-		if args[0] == "add" {
-			if err := os.MkdirAll(filepath.Join(projDir, "infra"), 0o755); err != nil {
-				t.Fatal(err)
-			}
-			_ = os.WriteFile(filepath.Join(projDir, "infra", "release.sh"), nil, 0o644)
-		}
-		if out, err := exec.Command("git", append([]string{"-C", projDir}, args...)...).CombinedOutput(); err != nil {
-			t.Fatalf("git %v: %v %s", args, err, out)
-		}
+	// A ready answer: only starting a process can already pass git's deadline.
+	uniqueNames = func(context.Context, string) func(string) bool {
+		return func(name string) bool { return name == "release.sh" }
 	}
 	out, _ = execCerneStdin(t, editJSON(t, "sess-b", projDir, "infra/release.sh"), "hook", "work-gate")
 	if !strings.Contains(out, "N-0001") || !strings.Contains(out, "N-0002") {
