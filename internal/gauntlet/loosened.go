@@ -100,23 +100,27 @@ func (r *diffReader) hunkLine(l string) {
 }
 
 // testLang is what the search knows of a language: how a test is declared (the
-// name is the first group that matched) and what a check line is.
+// name is the first group that matched), what a check line is and what skips or
+// focuses a test.
 type testLang struct {
-	decl, check *regexp.Regexp
+	decl, check, skip *regexp.Regexp
 }
 
 var (
 	goTests = &testLang{
 		decl:  regexp.MustCompile(`^func (?:\([^)]*\) )?((?:Test|Benchmark|Fuzz|Example)\w*)\s*[\[(]|^\s*[tb]\.Run\("((?:\\.|[^"\\])*)"`),
 		check: regexp.MustCompile(`\b(?:t|b|f|tb)\.(?:Error|Errorf|Fatal|Fatalf|Fail|FailNow)\(|\b(?:assert|require)\.`),
+		skip:  regexp.MustCompile(`\b(?:t|b|f|tb)\.Skip(?:f|Now)?\(`),
 	}
 	jsTests = &testLang{
 		decl:  regexp.MustCompile("^\\s*(?:it|test|describe|xit|xtest|xdescribe|fit|fdescribe)(?:\\.\\w+)*\\s*(?:\\(.*\\)\\s*)?\\(\\s*(?:'((?:\\\\.|[^'\\\\])*)'|\"((?:\\\\.|[^\"\\\\])*)\"|`((?:\\\\.|[^`\\\\])*)`)"),
 		check: regexp.MustCompile(`\bexpect\(|\bassert(?:\.\w+)?\(`),
+		skip:  regexp.MustCompile(`(?:^|[^.\w$])(?:(?:it|test|describe)(?:\.\w+)*\.(?:skip|todo|only|fixme|skipIf|runIf)\b|(?:xit|xtest|xdescribe|fit|fdescribe)(?:\(|\.each\b))`),
 	}
 	pyTests = &testLang{
 		decl:  regexp.MustCompile(`^\s*(?:async\s+)?def (test\w*)\s*\(|^\s*class (Test\w*)`),
 		check: regexp.MustCompile(`^\s*assert\b|\bself\.assert\w+\(|\bpytest\.raises\b`),
+		skip:  regexp.MustCompile(`\bpytest\.mark\.skip(?:if)?\b|\bunittest\.skip(?:If|Unless)?\b|^\s*@skip(?:If|Unless)?\b|\bpytest\.skip\(|\bself\.skipTest\(`),
 	}
 )
 
@@ -125,6 +129,10 @@ var testLangs = map[string]*testLang{
 	".js": jsTests, ".jsx": jsTests, ".mjs": jsTests, ".cjs": jsTests,
 	".ts": jsTests, ".tsx": jsTests, ".mts": jsTests, ".cts": jsTests,
 }
+
+// silencerRe is a checker's off switch, which only works written as a comment:
+// the opener keeps a string or a sentence that names one out.
+var silencerRe = regexp.MustCompile(`(?://|/\*|#|<!--)\s*(?:eslint-disable|@ts-ignore|@ts-nocheck|biome-ignore|nolint\b|noqa\b|type:\s*ignore|istanbul ignore|nosemgrep\b|gitleaks:allow)`)
 
 var commentLineRe = regexp.MustCompile(`^\s*(?://|#|/\*|\*)`)
 
@@ -139,6 +147,8 @@ func testCode(c change, patterns []string) *testLang {
 const (
 	testGone = iota
 	fewerChecks
+	skipAdded
+	checkerSilenced
 	signalKinds
 )
 
@@ -224,6 +234,24 @@ func lessChecked(changes []change, renamed map[string]string, patterns []string,
 	return out
 }
 
+// addedSignals is the skips and focuses added to test files and the checkers
+// silenced in any file, one per line.
+func addedSignals(changes []change, patterns []string) []signal {
+	var out []signal
+	for i, c := range changes {
+		if !c.added {
+			continue
+		}
+		if l := testCode(c, patterns); l != nil && l.skip.MatchString(c.text) {
+			out = append(out, signal{skipAdded, i, at(c)})
+		}
+		if silencerRe.MatchString(c.text) {
+			out = append(out, signal{checkerSilenced, i, at(c)})
+		}
+	}
+	return out
+}
+
 // quoted keeps a name of the diff, which the reviewed author writes, inside
 // its backticks and on the line of its signal.
 func quoted(s string) string {
@@ -248,12 +276,12 @@ var loosenedWords = map[doclang.Lang]loosenedText{
 		"Cada item é um lugar para olhar, não um defeito: aponte como achado só o que afrouxou a prova sem motivo nos critérios ou nos desvios declarados.",
 		"Nenhum sinal encontrado. A busca só conhece Go, JavaScript, TypeScript e Python: sobre outra linguagem isto não diz nada.",
 		"(%d removidas, %d acrescentadas)",
-		[signalKinds]string{"teste que sumiu", "menos linhas de verificação"}},
+		[signalKinds]string{"teste que sumiu", "menos linhas de verificação", "pulo ou foco acrescentado", "verificador silenciado"}},
 	doclang.EN: {"=== LOOSENED TESTS (start) ===", "=== LOOSENED TESTS (end) ===",
 		"Each item is a place to look, not a defect: report as a finding only what weakened the proof with no reason in the criteria or in the declared deviations.",
 		"No signal found. The search only knows Go, JavaScript, TypeScript and Python: for any other language this says nothing.",
 		"(%d removed, %d added)",
-		[signalKinds]string{"test gone", "fewer check lines"}},
+		[signalKinds]string{"test gone", "fewer check lines", "skip or focus added", "checker silenced"}},
 }
 
 // writeLoosened writes where the diff loosened the tests, found by text alone.
@@ -267,6 +295,7 @@ func writeLoosened(b *strings.Builder, lang doclang.Lang, diff string, patterns 
 	signals = append(signals, lessChecked(changes, renamed, patterns, func(removed, added int) string {
 		return fmt.Sprintf(t.counts, removed, added)
 	})...)
+	signals = append(signals, addedSignals(changes, patterns)...)
 	slices.SortFunc(signals, func(a, b signal) int { return cmp.Or(a.at-b.at, a.kind-b.kind) })
 	b.WriteString(t.start + "\n")
 	if len(signals) == 0 {

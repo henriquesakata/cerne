@@ -140,3 +140,44 @@ func TestLoosenedWords(t *testing.T) {
 		}
 	}
 }
+
+// F-0833 crit. 8
+func TestLoosenedSkipAdded(t *testing.T) {
+	wantSignals(t, fileDiff("a_test.go", "+\tt.Skip(\"later\")", "+\t\tb.Skipf(\"x\")", "+\ttb.SkipNow()"),
+		"skip or focus added: `a_test.go`:10", "skip or focus added: `a_test.go`:11", "skip or focus added: `a_test.go`:12")
+	for _, line := range []string{"it.skip('a', f)", "test.todo('a')", "test.only('a', f)", "test.describe.skip('a', f)",
+		"it.concurrent.skip('a', f)", "xit('a', f)", "xtest('a', f)", "xdescribe('a', f)", "fit('a', f)", "fdescribe('a', f)",
+		"describe.skip.each([1])('a', f)", "test.fixme()", "it.skipIf(ci)('a', f)", "test.skip(isWindows, 'x')"} {
+		diff := fileDiff("w.test.ts", "+  "+line)
+		if got := signals(loosened(t, diff)); !slices.Equal(got, []string{"skip or focus added: `w.test.ts`:10"}) {
+			t.Errorf("%s: %q", line, got)
+		}
+	}
+	for _, line := range []string{"@pytest.mark.skip", "@pytest.mark.skipif(x, reason='y')", "@unittest.skip('a')",
+		"@unittest.skipUnless(x, 'a')", "    pytest.skip('a')", "    self.skipTest('a')", "pytestmark = pytest.mark.skip"} {
+		diff := fileDiff("test_a.py", "+"+line)
+		if got := signals(loosened(t, diff)); !slices.Equal(got, []string{"skip or focus added: `test_a.py`:10"}) {
+			t.Errorf("%s: %q", line, got)
+		}
+	}
+	// Not a skip: a query's skip, a fit of the code, a removed skip, a comment, no test file.
+	wantSignals(t, fileDiff("w.test.ts", "+query.skip(10)", "+model.fit(x)", "+profit(x)", "-it.skip('a', f)", "+it('a', f)", "+// it.skip('a')"))
+	wantSignals(t, fileDiff("a.go", "+\tt.Skip()"))
+}
+
+// F-0833 crit. 8: a silencer counts in any file, written as the comment it is.
+func TestLoosenedCheckerSilenced(t *testing.T) {
+	for file, line := range map[string]string{
+		"a.ts": "// eslint-disable-next-line no-console", "b.ts": "// @ts-ignore", "c.ts": "// @ts-nocheck",
+		"d.ts": "{/* biome-ignore lint: x */}", "e.go": "x() //nolint:errcheck", "f.py": "import x  # noqa: F401",
+		"g.py": "y = f()  # type: ignore", "h.js": "/* istanbul ignore next */", "i.js": "eval(x) // nosemgrep",
+		"j.yml": "key: abc # gitleaks:allow", "k_test.go": "//nolint", "l.vue": "<!-- eslint-disable -->",
+	} {
+		diff := fileDiff(file, "+"+line)
+		if got := signals(loosened(t, diff)); !slices.Equal(got, []string{"checker silenced: `" + file + "`:10"}) {
+			t.Errorf("%s: %q", line, got)
+		}
+	}
+	// Removed, or only named in a string or in prose.
+	wantSignals(t, fileDiff("a.go", "-x() //nolint", "+var re = \"eslint-disable|nolint|noqa\"", "+// the noqa comments", "+type: ignore"))
+}
