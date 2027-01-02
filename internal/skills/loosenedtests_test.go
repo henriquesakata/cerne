@@ -15,6 +15,7 @@ func TestGauntletDisposesOfLoosenedTests(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, want := range []string{"`LOOSENED TESTS`", "TESTES AFROUXADOS", "a place to look, not a defect",
+		"removed a test from a test file", "report only what weakened the proof with no reason in the criteria or in the declared deviations",
 		"Each signal the critic reports gets a disposition like any other finding."} {
 		if !strings.Contains(string(b), want) {
 			t.Errorf("reference/gauntlet.md misses %q", want)
