@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -20,17 +21,19 @@ type ShownNote struct {
 	ID, Title string
 	Active    bool
 	Shown     int
-	Read      bool     // a delivery of the card was read afterwards
+	Read      bool // a delivery of the card was read afterwards
 	// SubagentsOnly: it came only by the file and command reminders, and only to
 	// subagents (F-0823), so who answers did not see it.
 	SubagentsOnly bool
-	Contexts  []string // why it reached the agent, sorted, no repeats
+	// Unshown: the card read it without cerne delivering it (F-0824).
+	Unshown  bool
+	Contexts []string // why it reached the agent, sorted, no repeats
 	NoteRow
 }
 
 // ShownNotes lists the notes this machine's delivery log gave to card id, and
-// the held ones its agent opened (F-0819), the read ones first and then the most
-// shown (F-0710). Only the sessions that ever
+// the ones it read with no delivery, a held one too (F-0819, F-0824), the read
+// ones first and then the most shown (F-0710). Only the sessions that ever
 // bound to the card count. A context delivery belongs to the card it names: it
 // is logged before the hook binds the session to it. Any other belongs to the
 // card its session was bound to at that instant, else to the next one it binds
@@ -47,7 +50,7 @@ func ShownNotes(cacheDir, repoDir, id string) ([]ShownNote, error) {
 	}
 	log := sessionNoteLog(cacheDir, sessions)
 	seen := shownTo(b, log, id, sessions)
-	addOpenedHeld(cacheDir, b, log, id, sessions, seen)
+	addUnshown(cacheDir, b, log, id, sessions, seen)
 	if len(seen) == 0 {
 		return nil, nil
 	}
@@ -55,8 +58,14 @@ func ShownNotes(cacheDir, repoDir, id string) ([]ShownNote, error) {
 	if err != nil {
 		return nil, err
 	}
+	born := b.FirstBind(id)
 	for _, x := range notes {
-		if n := seen[domain.CanonicalID(x.ID)]; n != nil {
+		key := domain.CanonicalID(x.ID)
+		switch n := seen[key]; {
+		case n == nil:
+		case n.Unshown && x.CreatedAt.After(born): // the card may have written it
+			delete(seen, key)
+		default:
 			n.Title, n.Active = x.Title, x.State == domain.NoteActive
 		}
 	}
@@ -75,6 +84,41 @@ func ShownNotes(cacheDir, repoDir, id string) ([]ShownNote, error) {
 		return cmp.Or(cmp.Compare(y.Shown, x.Shown), cmp.Compare(x.ID, y.ID))
 	})
 	return out, nil
+}
+
+// addUnshown adds the notes the card's sessions read and cerne did not deliver
+// to it, as found by search: a help in one is a note the card missed (F-0824).
+// One that cerne had brought to the session for an earlier card keeps that
+// context: it was not missing. A base's note comes with its base's name. A log
+// that cannot be read adds none.
+func addUnshown(cacheDir string, b *cost.Binder, log []noteDelivery, id string, sessions []string, seen map[string]*ShownNote) {
+	add := func(read, session string, at time.Time) {
+		note := domain.CanonicalID(read)
+		bare := note
+		if _, inBase, ok := domain.SplitQualifiedID(note); ok {
+			bare = inBase
+		}
+		if seen[note] == nil && noteIDRe.MatchString(bare) && slices.Contains(sessions, session) && cardOf(b, "", session, "", at) == id {
+			found := contextSearch
+			for _, d := range log { // in time order: the latest delivery before the read wins
+				if d.Channel != DeliveryUse && d.Session == session && domain.CanonicalID(d.Note) == note && !d.TS.After(at) {
+					found = deliveryContext(d)
+				}
+			}
+			seen[note] = &ShownNote{ID: note, Read: true, Unshown: true, Contexts: []string{found}}
+		}
+	}
+	reads, _ := decodeLines(filepath.Join(cacheDir, readLogFile), b.FirstBind(id).Add(-beforeFirstBind), loggedRead)
+	for _, r := range reads {
+		if r.Actor == "agent" {
+			add(r.ID, r.Session, r.TS)
+		}
+	}
+	for _, d := range log { // note show leaves only a use line
+		if d.Channel == DeliveryUse {
+			add(d.Note, d.Session, d.TS)
+		}
+	}
 }
 
 // cardOf is the card a log line of session belongs to (F-0710, F-0721): the
@@ -155,17 +199,21 @@ func deliveryContext(d noteDelivery) string {
 	return d.Channel
 }
 
+// contextSearch is the context of a note its card found on its own (F-0824).
+const contextSearch = "search"
+
 // ContextFeedback is what the cards answered about one note in one context.
 type ContextFeedback struct {
 	Context string `json:"context"`
 	Helped  int    `json:"helped"`
 	Noise   int    `json:"noise"`
+	Starred int    `json:"starred,omitempty"` // of Helped (F-0824)
 }
 
 var (
-	errNoteNotShown    = errors.New("the note was not shown to this card on this machine")
+	errNoteNotShown    = errors.New("the note was not shown to this card, nor read by it, on this machine")
 	errNoteOnBothSides = errors.New("the note is on both sides")
-	errEmptyFeedback   = errors.New("name at least one note with --helped or --noise")
+	errEmptyFeedback   = errors.New("name at least one note with --helped, --star or --noise")
 	errFeedbackEpic    = errors.New("an epic takes no note feedback")
 	errFeedbackState   = errors.New("only an implemented or done card takes note feedback")
 )
@@ -183,9 +231,9 @@ const eventNoteFeedback = "feature.note_feedback"
 // Any refusal writes nothing and every one is reported. It returns how many
 // notes it recorded on each side (a repeated id counts once) and the ones whose
 // subject changed.
-func RecordNoteFeedback(repoDir, projDir, cacheDir, id string, helped, noise []string, skip string, about map[string][]string, now time.Time) (nHelped, nNoise int, changed []string, err error) {
+func RecordNoteFeedback(repoDir, projDir, cacheDir, id string, helped, noise []string, skip string, about map[string][]string, now time.Time, star ...string) (nHelped, nNoise int, changed []string, err error) {
 	id = domain.CanonicalID(id)
-	helped, noise = canonicalNotes(helped), canonicalNotes(noise)
+	helped, noise, star = answerSides(helped, noise, star)
 	err = MutateAndSnapshot(repoDir, projDir, func() (string, error) {
 		changed = nil
 		cited, refused := checkAnswers(repoDir, cacheDir, id, helped, noise, skip)
@@ -196,7 +244,7 @@ func RecordNoteFeedback(repoDir, projDir, cacheDir, id string, helped, noise []s
 		if err := errors.Join(refused, aboutErr); err != nil {
 			return "", err
 		}
-		a := cardAnswer{id: id, helped: helped, noise: noise, skip: skip, contexts: cited, actor: EventActor(), at: now}
+		a := cardAnswer{id: id, helped: helped, noise: noise, star: star, skip: skip, contexts: cited, actor: EventActor(), at: now}
 		if err := a.record(func(ev domain.Event) error { return store.AppendEvent(repoDir, ev) }); err != nil {
 			return "", err
 		}
@@ -257,12 +305,13 @@ func noneStored(err error) error {
 type cardAnswer struct {
 	id, skip, actor string
 	helped, noise   []string
+	star            []string // of helped (F-0824)
 	contexts        map[string][]string
 	at              time.Time
 }
 
 func (a cardAnswer) record(appendEvent func(domain.Event) error) error {
-	ev, err := feedbackEvent(a.id, a.helped, a.noise, a.contexts, a.actor, a.at)
+	ev, err := feedbackEvent(a.id, a.helped, a.noise, a.star, a.contexts, a.actor, a.at)
 	if err != nil {
 		return err
 	}
@@ -316,12 +365,21 @@ func citedContexts(repoDir, cacheDir, id string, helped, noise []string) (map[st
 }
 
 // feedbackEvent is the event of an answer given at the instant now.
-func feedbackEvent(id string, helped, noise []string, cited map[string][]string, actor string, now time.Time) (domain.Event, error) {
+func feedbackEvent(id string, helped, noise, star []string, cited map[string][]string, actor string, now time.Time) (domain.Event, error) {
 	raw, err := json.Marshal(cited)
-	ev := domain.NewEvent(id, eventNoteFeedback, map[string]string{
-		"helped": strings.Join(helped, ","), "noise": strings.Join(noise, ","), "contexts": string(raw)}, actor)
+	payload := map[string]string{"helped": strings.Join(helped, ","), "noise": strings.Join(noise, ","), "contexts": string(raw)}
+	if len(star) > 0 {
+		payload["star"] = strings.Join(star, ",")
+	}
+	ev := domain.NewEvent(id, eventNoteFeedback, payload, actor)
 	ev.At = now.UTC()
 	return ev, err
+}
+
+// answerSides are the sides of an answer in canonical form: a starred note is
+// a help too (F-0824), so helped brings it and an older cerne reads it as one.
+func answerSides(helped, noise, star []string) (h, n, s []string) {
+	return canonicalNotes(append(slices.Clone(helped), star...)), canonicalNotes(noise), canonicalNotes(star)
 }
 
 // canonicalNotes are the ids in canonical form, in order, without repeats.
@@ -373,6 +431,7 @@ func NoteFeedback(repoDir, noteID string) ([]ContextFeedback, error) {
 type NoteCards struct {
 	Helped      int               `json:"helped"`
 	HelpedCards []string          `json:"helped_cards,omitempty"`
+	Starred     int               `json:"starred,omitempty"` // of Helped (F-0824)
 	Noise       int               `json:"noise"`
 	NoiseCards  []string          `json:"noise_cards,omitempty"`
 	Feedback    []ContextFeedback `json:"feedback,omitempty"`
@@ -387,15 +446,24 @@ func (c NoteCards) Line() string {
 		}
 		return fmt.Sprintf("%d (%s)", n, strings.Join(cards, ", "))
 	}
-	line := "helped on " + side(c.Helped, c.HelpedCards) + ", noise on " + side(c.Noise, c.NoiseCards)
+	line := "helped on " + side(c.Helped, c.HelpedCards) + WithStar(c.Starred) + ", noise on " + side(c.Noise, c.NoiseCards)
 	var contexts []string
 	for _, f := range c.Feedback {
-		contexts = append(contexts, fmt.Sprintf("%s: helped %d, noise %d", f.Context, f.Helped, f.Noise))
+		contexts = append(contexts, fmt.Sprintf("%s: helped %d%s, noise %d", f.Context, f.Helped, WithStar(f.Starred), f.Noise))
 	}
 	if len(contexts) > 0 {
 		line += ". By context: " + strings.Join(contexts, "; ")
 	}
 	return line
+}
+
+// WithStar follows a count of helps with how many of them had a star (F-0824);
+// "" with none.
+func WithStar(n int) string {
+	if n == 0 {
+		return ""
+	}
+	return fmt.Sprintf(", %d with a star", n)
 }
 
 // noteCardCounts is NoteCards of every note some card answered about, from one
@@ -425,16 +493,20 @@ func countCards(answers map[string]noteAnswer) map[string]NoteCards {
 			side := ContextFeedback{Noise: 1}
 			if h {
 				side = ContextFeedback{Helped: 1}
+				if slices.Contains(a.star, note) {
+					side.Starred = 1
+				}
 				c.HelpedCards = append(c.HelpedCards, card)
 			} else {
 				c.NoiseCards = append(c.NoiseCards, card)
 			}
 			c.Helped += side.Helped
+			c.Starred += side.Starred
 			c.Noise += side.Noise
 			out[note] = c
 			for _, ctx := range a.contexts[note] {
 				n := byContext[[2]string{note, ctx}]
-				n.Context, n.Helped, n.Noise = ctx, n.Helped+side.Helped, n.Noise+side.Noise
+				n.Context, n.Helped, n.Starred, n.Noise = ctx, n.Helped+side.Helped, n.Starred+side.Starred, n.Noise+side.Noise
 				byContext[[2]string{note, ctx}] = n
 			}
 		}

@@ -535,7 +535,7 @@ func runNoteShow(cmd *cobra.Command, dir, id string, asJSON bool) error {
 	cache := filepath.Dir(ctx.repoDir)
 	writeNoteDeliveries(w, cache, id, n.When)
 	for _, f := range feedback {
-		fmt.Fprintf(w, "feedback on %s: helped on %d card(s), noise on %d\n", f.Context, f.Helped, f.Noise)
+		fmt.Fprintf(w, "feedback on %s: helped on %d card(s)%s, noise on %d\n", f.Context, f.Helped, app.WithStar(f.Starred), f.Noise)
 	}
 	writeStanding(w, standing)
 	writeSuccession(w, n.SupersededBy, n.Reason)

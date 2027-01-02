@@ -40,14 +40,17 @@ const (
 // queuedArgs is what the caller asked for; two requests of a session with equal
 // args are one.
 type queuedArgs struct {
-	Kind      string   `json:"kind"`
-	Work      string   `json:"work,omitempty"`
-	Actor     string   `json:"actor,omitempty"`
-	Text      string   `json:"text,omitempty"`
-	Card      string   `json:"card,omitempty"`
-	Reason    string   `json:"reason,omitempty"`
-	Helped    []string `json:"helped,omitempty"`
-	Noise     []string `json:"noise,omitempty"`
+	Kind   string   `json:"kind"`
+	Work   string   `json:"work,omitempty"`
+	Actor  string   `json:"actor,omitempty"`
+	Text   string   `json:"text,omitempty"`
+	Card   string   `json:"card,omitempty"`
+	Reason string   `json:"reason,omitempty"`
+	Helped []string `json:"helped,omitempty"`
+	Noise  []string `json:"noise,omitempty"`
+	// Star is the helped notes with a star (F-0824): a cerne that does not know
+	// it drops it on a rewrite and records the help alone.
+	Star      []string `json:"star,omitempty"`
 	IDs       []string `json:"ids,omitempty"`
 	CoveredBy []string `json:"covered_by,omitempty"`
 }
@@ -325,8 +328,10 @@ func feedbackArgs(id string, helped, noise []string) queuedArgs {
 
 // answerArgs is feedbackArgs, of the combined kind when the answer also skips
 // the card's learnings.
-func answerArgs(id string, helped, noise []string, skip string) queuedArgs {
+func answerArgs(id string, helped, noise, star []string, skip string) queuedArgs {
+	helped, noise, star = answerSides(helped, noise, star)
 	args := feedbackArgs(id, helped, noise)
+	args.Star = star
 	if skip != "" {
 		args.Kind, args.Reason = queuedFeedbackSkip, skip
 	}
@@ -348,8 +353,8 @@ func WaitingWorkLog(repoDir, work, actor, text string) string {
 	return repeated(repoDir, args)
 }
 
-func WaitingNoteFeedback(repoDir, id string, helped, noise []string, skip string) string {
-	return repeated(repoDir, answerArgs(id, helped, noise, skip))
+func WaitingNoteFeedback(repoDir, id string, helped, noise []string, skip string, star ...string) string {
+	return repeated(repoDir, answerArgs(id, helped, noise, star, skip))
 }
 
 func WaitingLearningsSkip(repoDir string, ids []string, reason string, coveredBy []string) string {
@@ -374,8 +379,8 @@ func EnqueueWorkLog(repoDir, projDir, work, actor, text string, now time.Time) (
 
 // EnqueueNoteFeedback queues a card's answer about its notes, with the contexts
 // this machine's delivery log shows each in, and with skip its triage too.
-func EnqueueNoteFeedback(repoDir, projDir, cacheDir, id string, helped, noise []string, skip string, now time.Time) (string, error) {
-	args := answerArgs(id, helped, noise, skip)
+func EnqueueNoteFeedback(repoDir, projDir, cacheDir, id string, helped, noise []string, skip string, now time.Time, star ...string) (string, error) {
+	args := answerArgs(id, helped, noise, star, skip)
 	if same := repeated(repoDir, args); same != "" {
 		return same, nil
 	}

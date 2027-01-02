@@ -12,7 +12,8 @@ import (
 
 // F-0819 crit. 11: a note the table held, once the card's agent opened it, is
 // in the question about the notes and takes an answer, as if it had arrived; it
-// is never in the shown notes of the card's record.
+// is never in the shown notes of the card's record. Its answer counts as found by
+// search (F-0824).
 func TestAHeldNoteThatWasOpenedTakesAnAnswer(t *testing.T) {
 	for _, read := range [][]string{{"show", "N-0001"}, {"note", "show", "N-0001"}} {
 		t.Run(strings.Join(read[:len(read)-1], " "), func(t *testing.T) {
@@ -61,7 +62,7 @@ func TestAHeldNoteThatWasOpenedTakesAnAnswer(t *testing.T) {
 			}
 			mustCerne(t, helped...)
 			feedback, err := app.NoteFeedback(repoDir, "N-0001")
-			if err != nil || len(feedback) != 1 || feedback[0].Context != "component:x" || feedback[0].Helped != 1 {
+			if err != nil || len(feedback) != 1 || feedback[0].Context != "search" || feedback[0].Helped != 1 {
 				t.Errorf("feedback = %+v %v", feedback, err)
 			}
 		})

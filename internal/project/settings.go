@@ -300,7 +300,7 @@ var settingsRegistry = []Setting{
 	{
 		ID: "lint.criterion_tests", Group: "process", Title: "Criterion tests", Type: "bool", Default: true,
 		Scopes:      []string{ScopeProject},
-		Description: "Charges every numbered spec criterion with a test that marks it (a comment such as F-0473 crit. 2) and every bug with a B-NNNN test: lint reports criterion-without-test and orphan-criterion-test, and complete refuses while they stand. Off stops both. Independent of light mode; test_roots and test_patterns in .cernerc say where the tests are.",
+		Description: "Charges every numbered spec criterion with a test that marks it (a comment such as F-0473 crit. 2) and every bug with a B-NNNN test: lint reports criterion-without-test and orphan-criterion-test, and complete refuses while they stand. A mark in an always skipped test proves nothing. Off stops both. Independent of light mode; test_roots and test_patterns in .cernerc say where the tests are.",
 	},
 	{
 		ID: "lint.stale_decision_days", Group: "process", Title: "Stale decision window", Type: "int", Default: int64(180),
