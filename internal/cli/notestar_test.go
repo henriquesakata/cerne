@@ -1,6 +1,8 @@
 package cli
 
 import (
+	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -164,5 +166,24 @@ func TestSubagentRulesAskForTheNotesInTheReport(t *testing.T) {
 	}
 	if cut := withoutWorkList(hooks.SubagentRules()); strings.Contains(cut, "In your final report") {
 		t.Errorf("the judge is asked:\n%s", cut)
+	}
+}
+
+// F-0824 crit. 9: past 3 notes of a reminder, the one a card starred there
+// comes before the one that only helped.
+func TestAStarredNoteComesFirstInAReminder(t *testing.T) {
+	_, _, repoDir := setupProject(t)
+	answer := func(card, helped, star, context string) {
+		payload := map[string]string{"helped": helped, "star": star, "contexts": fmt.Sprintf(`{%q:[%q]}`, helped, context)}
+		if err := store.AppendEvent(repoDir, domain.NewEvent(card, "feature.note_feedback", payload, "agent")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	answer("F-0001", "N-0002", "", "path:a.go")
+	answer("F-0002", "N-0004", "N-0004", "path:a.go")
+	answer("F-0003", "N-0003", "N-0003", "path:elsewhere.go")
+	got := firstThree(repoDir, []string{"N-0001", "N-0002", "N-0003", "N-0004"}, func(n string) string { return n }, helpedOn("a.go"))
+	if want := []string{"N-0004", "N-0002", "N-0001"}; !slices.Equal(got, want) {
+		t.Errorf("got %v, want %v", got, want)
 	}
 }
