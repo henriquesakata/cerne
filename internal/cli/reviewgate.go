@@ -268,9 +268,15 @@ func takeWaiting(ctx projCtx, q *nextJSON, features []store.Feature) ([]domain.E
 // personTurn is the turn of card id, for the next <id> whose step is the
 // agent's (F-0831); nil when it has none, or it cannot be read.
 func personTurn(ctx projCtx, id string) *app.Turn {
-	features, err := store.LoadAllFeatures(ctx.repoDir)
-	if err != nil {
-		return nil
+	// The card and those above it: the rest of the board does not change its turn.
+	var features []store.Feature
+	seen := map[string]bool{}
+	for at := id; at != "" && !seen[at]; {
+		f, err := store.LoadFeature(ctx.repoDir, at)
+		if err != nil {
+			break
+		}
+		features, seen[at], at = append(features, f), true, f.Parent
 	}
 	events, err := store.ReadEvents(ctx.repoDir)
 	if err != nil {
