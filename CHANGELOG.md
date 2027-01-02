@@ -17,7 +17,7 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
   `--structural yes|no` and `--why`, and an agent's `approve` without them is refused. Anything else
   waits for a person, and `cerne next` lists, under `WAITING FOR YOU`, every card whose next move is
   a person's (to approve, or to answer a question of its spec). A round recorded before this version
-  carries no answers: ask a critic and record it again. See `cerne guide "approval by impact"`.
+  carries no answers: ask a critic and record it again. The round's file is read strictly. See `cerne guide "approval by impact"`.
 
 - **`cerne ask` says which model answered and what it spent, and can have a model of its own.** The
   terminal writes one line on stderr with the model and the input (with cache) and output tokens, and
