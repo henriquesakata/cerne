@@ -532,7 +532,7 @@ function FeatureView({ id }: { id: string }) {
                 )
               }
               holdNotice={holding.notice}
-              turnNote={<TurnNote turn={detail.turn} issue={f.mirror?.id} />}
+              turnNote={detail.turn && <TurnNote turn={detail.turn} issue={f.mirror?.id} />}
               onRefresh={load}
               onDone={(r: TransitionResult) => {
                 // F-0318: approve numa aprovada diz o que fez — "Aprovada →
@@ -1469,6 +1469,7 @@ function ActionsPanel({
                     : undefined
             }
             aria-expanded={a.form === 'none' ? undefined : openForm === a.action}
+            aria-describedby={turnNote && a.action === 'approve' ? 'turn-note' : undefined}
             onClick={() =>
               a.form === 'none' ? submit(a.action) : toggleForm(a.action)
             }

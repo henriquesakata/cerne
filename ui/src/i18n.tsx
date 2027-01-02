@@ -1704,6 +1704,7 @@ const ptBR = {
     answer: 'Espera a sua resposta',
     stale: (reason: string) => `a spec mudou desde a aprovação; ${reason}`,
     reasons: {
+      impact: 'o que o crítico respondeu pede uma pessoa', // as respostas vêm embaixo
       'agent-origin': 'a ideia foi de um agente',
       'many-requests': 'o crítico pediu mudanças três vezes ou mais',
       'verdicts-disagree': 'uma rodada aprovou este texto e outra pediu mudanças',
@@ -1718,8 +1719,9 @@ const ptBR = {
         : `nenhum status da issue ${issue || 'ligada'} aprova o card`,
     critic: (reversible: CriticAnswer, structural: CriticAnswer) =>
       `o crítico respondeu que a mudança ${[reversible === 'no' && 'não pode ser desfeita', structural === 'yes' && 'altera a arquitetura ou a estrutura do projeto'].filter(Boolean).join(' e ')}`,
-    reversible: (answer: 'yes' | 'no') => `A mudança pode ser desfeita depois? ${answer === 'yes' ? 'Sim' : 'Não'}`,
-    structural: (answer: 'yes' | 'no') => `Altera a arquitetura ou a estrutura do projeto? ${answer === 'yes' ? 'Sim' : 'Não'}`,
+    reversible: 'A mudança pode ser desfeita depois?',
+    structural: 'Altera a arquitetura ou a estrutura do projeto?',
+    said: { yes: 'Sim', no: 'Não' },
     why: (why: string) => `Motivo do crítico: ${why}`,
   },
   // F-0811: o que o relógio do card diz.
@@ -5389,6 +5391,7 @@ const en: Messages = {
     answer: 'Waiting for your answer',
     stale: (reason: string) => `the spec changed since approval; ${reason}`,
     reasons: {
+      impact: 'what the critic answered calls for a person',
       'agent-origin': 'the idea was an agent’s',
       'many-requests': 'the critic asked for changes three times or more',
       'verdicts-disagree': 'one round approved this text and another asked for changes',
@@ -5402,8 +5405,9 @@ const en: Messages = {
     },
     critic: (reversible: CriticAnswer, structural: CriticAnswer) =>
       `the critic answered that the change ${[reversible === 'no' && 'cannot be undone', structural === 'yes' && 'alters the architecture or the project’s structure'].filter(Boolean).join(' and ')}`,
-    reversible: (answer: 'yes' | 'no') => `Can the change be undone later? ${answer === 'yes' ? 'Yes' : 'No'}`,
-    structural: (answer: 'yes' | 'no') => `Does it alter the architecture or the project’s structure? ${answer === 'yes' ? 'Yes' : 'No'}`,
+    reversible: 'Can the change be undone later?',
+    structural: 'Does it alter the architecture or the project’s structure?',
+    said: { yes: 'Yes', no: 'No' },
     why: (why: string) => `The critic’s reason: ${why}`,
   },
   running: ({ kind, at, lost }: Running) => {

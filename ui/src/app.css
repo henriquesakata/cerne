@@ -1850,8 +1850,8 @@ h2 {
 /* Na página, a espera e a passagem por extenso ao lado do relógio. */
 .feature-wait, .feature-running, .feature-turn { display: flex; gap: 0.5rem; align-items: flex-start; line-height: 1.45; overflow-wrap: anywhere; }
 .feature-wait p, .feature-running p, .feature-turn p { margin: 0; }
-.feature-turn p { min-width: 0; }
-.feature-turn p:first-child { color: var(--fg); }
+.feature-turn p + p { margin-top: 0.2rem; }
+.feature-turn p:first-child, .feature-turn strong { color: var(--fg); }
 .feature-wait p:first-child, .feature-running p, .wait-glyph { color: var(--fg); }
 .wait-glyph { display: grid; place-items: center; flex: none; width: 1.15rem; height: 1.15rem; margin-top: 0.1rem; }
 /* A lupa pulsa de leve; parada para quem pede menos movimento. */

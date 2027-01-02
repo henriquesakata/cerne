@@ -221,6 +221,26 @@ describe('the card that waits for a person', () => {
     expect(note.querySelector('b')).toBeNull()
   })
 
+  // F-0831 crit. 11: with the two answers written out, the sentence does not
+  // say them again, and the approve button is described by the whole note.
+  it.each([
+    ['pt-BR', 'Aprovar', 'Espera a sua aprovação: o que o crítico respondeu pede uma pessoa', 'não pode ser desfeita'],
+    ['en', 'Approve', 'Waiting for your approval: what the critic answered calls for a person', 'cannot be undone'],
+  ] as const)('says each answer once on the page (%s)', async (lang, button, head, again) => {
+    window.location.hash = '#/f/F-0001'
+    page = detail({ turn: impact })
+    show(<FeaturePage id="F-0001" />, lang)
+    const approve = await screen.findByRole('button', { name: button })
+    const note = document.querySelector('.feature-turn') as HTMLElement
+    const said = [...note.querySelectorAll('p')].map((p) => p.textContent)
+    expect(said).toHaveLength(4)
+    expect(said[0]).toBe(head)
+    expect(note).not.toHaveTextContent(again)
+    expect([...note.querySelectorAll('strong')].map((a) => a.textContent)).toEqual(lang === 'en' ? ['No', 'Yes'] : ['Não', 'Sim'])
+    expect(approve).toHaveAccessibleDescription(expect.stringContaining(head))
+    expect(approve).toHaveAccessibleDescription(expect.stringContaining('apaga <b>dados</b> sem cópia'))
+  })
+
   // F-0831 crit. 11: a person's round may answer one question only, and the
   // screen never answers the other for the critic.
   it.each([

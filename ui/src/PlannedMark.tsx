@@ -157,29 +157,33 @@ function useTurnLines() {
 }
 
 // TurnNote is the card page's turn (F-0831 crit. 11), beside the approve
-// button: the reason written out and, for the impact, the critic's answers.
-export function TurnNote({ turn, issue }: { turn?: PersonTurn; issue?: string }) {
+// button, which it describes: why it is the person's, then the critic's answers
+// written out, which the sentence does not repeat.
+export function TurnNote({ turn, issue }: { turn: PersonTurn; issue?: string }) {
   const { t } = useT()
-  const turnSays = useTurnLines()
-  if (!turn) return null
   const { critic } = turn
-  const [head, ...rest] = turnSays({ ...turn, critic: turn.code === 'impact' ? critic : undefined }, issue)
+  const [head, ...rest] = useTurnLines()({ ...turn, critic: undefined }, issue)
   return (
-    <div className="feature-note feature-turn">
+    <div className="feature-note feature-turn" id="turn-note">
       <span className="wait-glyph">
         <Hand />
       </span>
       <div>
         <p>{head}</p>
-        {critic ? (
-          <>
-            {critic.reversible && <p>{t.turn.reversible(critic.reversible)}</p>}
-            {critic.structural && <p>{t.turn.structural(critic.structural)}</p>}
-            {critic.why && <p>{t.turn.why(critic.why)}</p>}
-          </>
-        ) : (
-          rest.map((l, i) => <p key={i}>{l}</p>)
+        {rest.map((l, i) => (
+          <p key={i}>{l}</p>
+        ))}
+        {critic?.reversible && (
+          <p>
+            {t.turn.reversible} <strong>{t.turn.said[critic.reversible]}</strong>
+          </p>
         )}
+        {critic?.structural && (
+          <p>
+            {t.turn.structural} <strong>{t.turn.said[critic.structural]}</strong>
+          </p>
+        )}
+        {critic?.why && <p>{t.turn.why(critic.why)}</p>}
       </div>
     </div>
   )
