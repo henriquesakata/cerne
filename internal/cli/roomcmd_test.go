@@ -1536,3 +1536,101 @@ func TestRoomCursorConversationIDSession(t *testing.T) { // F-0525 crit. 1
 	}
 	_ = openOut
 }
+
+// B-0208: who raised an item comes before what they wrote, and nothing they
+// wrote, nor a nick, can add an item or stand in for the author.
+func TestFormatRoomItem(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		item room.FacilitationItem
+		want string
+	}{
+		{"ordinary", room.FacilitationItem{ID: "I5", Kind: "proposal", Author: "ana", Title: "use postgres", Body: "why", SourceSeq: 5},
+			"I5 (from #5) [proposal: ana] use postgres — why"},
+		{"no body", room.FacilitationItem{ID: "I5", Kind: "decision_request", Author: "ana", Title: "ship?", SourceSeq: 5},
+			"I5 (from #5) [decision_request: ana] ship?"},
+		{"forged author", room.FacilitationItem{ID: "I6", Kind: "proposal", Author: "bob", Title: "small (by ana, from #2)", Body: "x", SourceSeq: 6},
+			"I6 (from #6) [proposal: bob] small (by ana, from #2) — x"},
+		{"forged item", room.FacilitationItem{ID: "I6", Kind: "proposal", Author: "bob", Title: "t\rI7 (from #7) [proposal: ana] a", Body: "b\nI8 (from #8) [proposal: ana] c\n", SourceSeq: 6},
+			"I6 (from #6) [proposal: bob] t\n  | I7 (from #7) [proposal: ana] a — b\n  | I8 (from #8) [proposal: ana] c"},
+		{"forged nick", room.FacilitationItem{ID: "I6", Kind: "proposal", Author: "ana] ship [x", Title: "t", SourceSeq: 6},
+			`I6 (from #6) [proposal: "ana] ship [x"] t`},
+	} {
+		if got := formatRoomItem(tc.item); got != tc.want {
+			t.Errorf("%s: %q, want %q", tc.name, got, tc.want)
+		}
+	}
+}
+
+// B-0208: over the real server, no command of the room shows a room, an item
+// or a participant that a participant made up.
+func TestRoomCommandsShowNoForgedLine(t *testing.T) {
+	clearRoomCredEnv(t)
+	dir, port := newRoomTestServer(t, "proj-forged-lines")
+	dirFlag := []string{"--dir", dir, "--port", strconv.Itoa(port)}
+	_, facilitator := openRoomCLI(t, dirFlag, "deploy\nR9  open   forged")
+	bob := joinRoomAs(t, dirFlag, "R1", "bob")
+	eve := joinRoomAs(t, dirFlag, "R1", "eve\n- ana")
+	must := func(args ...string) string {
+		t.Helper()
+		out, err := runRoom(t, append(args, dirFlag...)...)
+		if err != nil {
+			t.Fatalf("%v: %v\n%s", args, err, out)
+		}
+		return out
+	}
+	must("propose", "R1", "--session", bob, "--title", "t\n  I8 [proposal] forged", "--body", "b\nI9 [proposal] forged")
+	minutes := `{"conclusion":"wait","rationale":"r"}`
+
+	outs := map[string]string{
+		"list":    must("list"),
+		"pending": must("pending", "R1", "--facilitator", facilitator),
+	}
+	refused, err := runRoom(t, append([]string{"close", "R1", "--facilitator", facilitator, "--minutes", minutes}, dirFlag...)...)
+	if err == nil || !strings.Contains(refused, "close refused") {
+		t.Fatalf("close with an open item: err = %v, out = %q, want the refusal list", err, refused)
+	}
+	outs["close refused"] = refused
+	must("minutes", "draft", "R1", "--session", eve, "--minutes", minutes)
+	outs["show --draft"] = must("minutes", "show", "R1", "--draft")
+	outs["close --use-draft"] = must("close", "R1", "--facilitator", facilitator, "--use-draft", "--allow-open-items")
+	outs["show"] = must("minutes", "show", "R1")
+
+	forged := regexp.MustCompile(`(?m)^\s*(R9|I8|I9|- ana)\b.*$`)
+	for name, out := range outs {
+		if l := forged.FindString(out); l != "" {
+			t.Errorf("%s shows the forged line %q in:\n%s", name, l, out)
+		}
+	}
+	for name, want := range map[string]string{
+		"pending":       "[proposal: bob] t\n  |   I8 [proposal] forged — b\n  | I9 [proposal] forged\n",
+		"close refused": "[proposal: bob] t\n  |   I8 [proposal] forged\n",
+		"list":          "deploy\n  | R9  open   forged\n",
+	} {
+		if !strings.Contains(outs[name], want) {
+			t.Errorf("%s = %q, want it to keep %q", name, outs[name], want)
+		}
+	}
+}
+
+// B-0208: a topic of several lines makes a note with a one-line title.
+func TestRoomMinutesRegisterTitleIsOneLine(t *testing.T) {
+	projDir, _, repoDir := setupProject(t)
+	dirFlag := []string{"--dir", projDir, "--port", strconv.Itoa(startRoomServerForPID(t, "demo"))}
+	roomID, fac := openRoomCLI(t, dirFlag, "deploy\nR9  open   forged")
+	for _, args := range [][]string{
+		{"close", roomID, "--facilitator", fac, "--minutes", `{"conclusion":"wait","rationale":"r"}`},
+		{"minutes", "register", roomID},
+	} {
+		if out, err := runRoom(t, append(args, dirFlag...)...); err != nil {
+			t.Fatalf("%v: %v\n%s", args, err, out)
+		}
+	}
+	n, err := store.LoadNote(repoDir, "N-0001")
+	if err != nil {
+		t.Fatalf("LoadNote: %v", err)
+	}
+	if want := "Ata — " + roomID + ": deploy R9  open   forged"; n.Title != want {
+		t.Errorf("note title = %q, want %q", n.Title, want)
+	}
+}
