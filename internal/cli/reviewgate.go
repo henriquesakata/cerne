@@ -265,6 +265,23 @@ func takeWaiting(ctx projCtx, q *nextJSON, features []store.Feature) ([]domain.E
 	return events, eventsErr
 }
 
+// personTurn is the turn of card id, for the next <id> whose step is the
+// agent's (F-0831); nil when it has none, or it cannot be read.
+func personTurn(ctx projCtx, id string) *app.Turn {
+	features, err := store.LoadAllFeatures(ctx.repoDir)
+	if err != nil {
+		return nil
+	}
+	events, err := store.ReadEvents(ctx.repoDir)
+	if err != nil {
+		return nil
+	}
+	if t, ok := app.PersonTurns(ctx.repoDir, ctx.projDir, features, events)[id]; ok {
+		return &t
+	}
+	return nil
+}
+
 // printWaiting is the WAITING FOR YOU group.
 func printWaiting(w io.Writer, cards []nextWaiting) bool {
 	if len(cards) == 0 {

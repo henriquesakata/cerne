@@ -47,6 +47,26 @@ const questionBody = "**Nível:** padrão\n\n## Problema\n\nAlgo real quebra ao 
 	"## Decisões do design\n\nN/A\n\n## Desenho\n\nN/A\n\n" +
 	"## Execução recomendada (agente)\n\nN/A\n\n## Fora de escopo\n\nN/A\n\n## Verificação\n\nTeste.\n\nBarra: dispensada por decisão humana (teste)\n"
 
+// namesSame fails unless card id is in the group exactly when next <id> names
+// the person, by the step or by the turn's line. A held card is not: next <id>
+// says who takes the hold off, and crit. 9 leaves it out of the group.
+func namesSame(t *testing.T, projDir string, got map[string]app.Turn, id string) {
+	t.Helper()
+	s := nextOf(t, projDir, id)
+	line := execCerneOKOut(t, "next", id, "--dir", projDir)
+	_, listed := got[id]
+	named := s.Actor == app.ActorHuman || s.Turn != nil
+	if s.Hold == "" && !strings.Contains(s.Step, "on hold") && named != listed {
+		t.Errorf("%s: in the group %v, next names a person %v: %q", id, listed, named, s.Step)
+	}
+	if s.Turn != nil && !strings.Contains(line, s.Turn.Text()+"\n") {
+		t.Errorf("%s: next lacks the turn's line:\n%s", id, line)
+	}
+	if s.Actor == app.ActorHuman && s.Turn != nil {
+		t.Errorf("%s: the turn beside a person's step: %+v", id, s)
+	}
+}
+
 // F-0831 crit. 9: under review, each reason a card waits for a person, and
 // each exclusion.
 func TestPersonTurnsUnderReview(t *testing.T) {
@@ -135,9 +155,10 @@ func TestPersonTurnsUnderReview(t *testing.T) {
 	got := turns(t, projDir, repoDir)
 	for _, w := range want {
 		wantTurn(t, got, w.id, w.kind, w.reason)
-		// The queue's answer is the one of cerne next <id>.
-		if s := nextOf(t, projDir, w.id); w.kind == app.TurnApprove && s.Actor != app.ActorHuman {
-			t.Errorf("%s: next gives it to %+v", w.id, s)
+		// The empty card is the exception: next <id> names the person by its
+		// origin while the spec is still the agent's to write (crit. 9).
+		if w.id != empty {
+			namesSame(t, projDir, got, w.id) // crit. 12
 		}
 	}
 
@@ -168,21 +189,42 @@ func TestPersonTurnsUnderOtherGates(t *testing.T) {
 	linked := humanCard(t, projDir, "feature", "Linked", reviewedSpecBody)
 	linkIssue(t, projDir, repoDir, linked)
 
+	idea := humanCard(t, projDir, "feature", "Idea", reviewedSpecBody)
+	mustExec(t, projDir, "feature", "set", idea, "--origin", "agent")
+	all := []string{ready, question, linked, idea}
+	same := func(got map[string]app.Turn) {
+		t.Helper()
+		for _, id := range all {
+			namesSame(t, projDir, got, id)
+		}
+	}
+
+	// A required review keeps a card from its person only where next <id> gives
+	// the critic to the agent.
 	setSetting(t, projDir, "gates.spec_review", "required")
 	got := turns(t, projDir, repoDir)
 	wantTurn(t, got, question, app.TurnAnswer, "qual arquivo?")
 	wantTurn(t, got, ready, "", "")
+	wantTurn(t, got, idea, app.TurnApprove, "origin is not human")
+	same(got)
+	setSetting(t, projDir, "gates.approve", "human")
+	got = turns(t, projDir, repoDir)
+	wantTurn(t, got, idea, "", "")
+	same(got)
+	setSetting(t, projDir, "gates.approve", "review")
 
 	setSetting(t, projDir, "gates.spec_review", "on")
 	setSetting(t, projDir, "gates.approve", "human")
 	got = turns(t, projDir, repoDir)
 	wantTurn(t, got, ready, app.TurnApprove, "spec is ready")
 	wantTurn(t, got, question, app.TurnAnswer, "qual arquivo?")
+	same(got)
 
 	setSetting(t, projDir, "gates.approve", "auto")
 	got = turns(t, projDir, repoDir)
 	wantTurn(t, got, ready, "", "")
 	wantTurn(t, got, question, app.TurnAnswer, "qual arquivo?")
+	same(got)
 
 	rc := filepath.Join(projDir, ".cernerc")
 	data, err := os.ReadFile(rc)
@@ -196,6 +238,25 @@ func TestPersonTurnsUnderOtherGates(t *testing.T) {
 	got = turns(t, projDir, repoDir)
 	wantTurn(t, got, linked, app.TurnApprove, "move")
 	wantTurn(t, got, ready, app.TurnApprove, "spec is ready")
+	same(got)
+	if cmds := got[linked].Commands; !slices.Equal(cmds, []string{"cerne mirror sync"}) {
+		t.Errorf("tracker commands = %v", cmds)
+	}
+
+	// A stale approval is renewed by the approve: mirror sync records only a
+	// candidate's.
+	t.Setenv("CERNE_ACTOR", "human")
+	setSetting(t, projDir, "gates.approve", "human")
+	mustExec(t, projDir, "feature", "approve", linked)
+	writeDoc(t, repoDir, linked, "spec.md", "---\ncerne_id: "+linked+"\n---\n\n"+reviewedSpecBody+"\nOutro.\n")
+	commitBackend(t, repoDir)
+	setSetting(t, projDir, "gates.approve", "tracker")
+	got = turns(t, projDir, repoDir)
+	wantTurn(t, got, linked, app.TurnApprove, "the spec changed since approval")
+	if turn := got[linked]; strings.Contains(turn.Reason, "move") || !slices.Equal(turn.Commands, []string{"cerne feature approve " + linked}) {
+		t.Errorf("stale linked card = %+v", turn)
+	}
+	same(got)
 }
 
 // F-0831 crit. 9, 12: the queue lists the person's cards apart, out of the

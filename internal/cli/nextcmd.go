@@ -793,11 +793,17 @@ func runNextByID(cmd *cobra.Command, dir, id string, asJSON bool) error {
 			}
 		}
 	}
+	if st.Actor == app.ActorAgent {
+		st.Turn = personTurn(ctx, domain.CanonicalID(id))
+	}
 	out := cmd.OutOrStdout()
 	if asJSON {
 		enc := json.NewEncoder(out)
 		enc.SetIndent("", "  ")
 		return enc.Encode(st)
+	}
+	if st.Turn != nil {
+		fmt.Fprintln(out, st.Turn.Text())
 	}
 	fmt.Fprintf(out, "%s [%s] — next: %s\n", domain.CanonicalID(id), st.State, st.Step)
 	if st.Hold != "" {

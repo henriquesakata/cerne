@@ -89,8 +89,12 @@ func (b turnBoard) turn(f store.Feature) (Turn, bool) {
 		}
 		return Turn{Case: TurnAnswer, Reason: strings.Join(questions, " | ")}, true
 	}
-	if _, owes, err := owesReview(b.repoDir, b.projDir, f.ID); err != nil || owes {
-		return Turn{}, false
+	// Under review next <id> gives a person's card to them with or without the
+	// required round; elsewhere it gives the agent the critic first.
+	if b.gate != project.GateReview || !reviewKind(f.ID) {
+		if _, owes, err := owesReview(b.repoDir, b.projDir, f.ID); err != nil || owes {
+			return Turn{}, false
+		}
 	}
 	why, commands := b.approval(f, stale)
 	return Turn{TurnApprove, why, commands}, why != ""
@@ -136,7 +140,8 @@ func (b turnBoard) approval(f store.Feature, stale bool) (string, []string) {
 	if stale {
 		reason = "the spec changed since approval"
 	}
-	if s, ok := trackerStep(b.projDir, f, Step{}, reason); ok {
+	// mirror sync records a candidate's approval only: a stale one takes approve.
+	if s, ok := trackerStep(b.projDir, f, Step{}, reason); ok && !stale {
 		return s.Step, []string{"cerne mirror sync"}
 	}
 	switch {
