@@ -335,9 +335,10 @@ function AnswersCharts({ rep }: { rep: UsageReport }) {
   const chart = (title: string, of: (a: (typeof measured)[number]) => number) => {
     const rows = [...measured].sort((a, b) => of(b) - of(a))
     const total = rows.reduce((n, a) => n + of(a), 0)
+    const asked = rows.reduce((n, a) => n + a.measured, 0)
     return (
       <div className="usage-models">
-        <Chart title={title} empty={false} take={m.answersTake(m.tokens(total, num(total)), questions(rows.reduce((n, a) => n + a.measured, 0)))}>
+        <Chart title={title} empty={false} take={m.answersTake(m.tokens(total, num(total)), asked, questions(asked))}>
           <Bars
             name={title}
             bars={rows.map((a) => ({

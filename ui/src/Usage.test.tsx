@@ -1567,3 +1567,12 @@ describe('Usage — models of ask (F-0828)', () => {
     expect(screen.queryByText(/Not measured:/)).toBeNull()
   })
 })
+
+// F-0828 crit. 5: one measured answer agrees in number.
+describe('Usage — one answer of ask (F-0828)', () => {
+  it('says "1 pergunta medida"', async () => {
+    reports[7] = report({}, { answers: [{ model: 'm', measured: 1, unmeasured: 0, input_tokens: 10, output_tokens: 2 }] })
+    render(<Usage />)
+    expect(await screen.findByText('10 tokens em 1 pergunta medida.')).toBeInTheDocument()
+  })
+})
