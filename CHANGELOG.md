@@ -9,6 +9,16 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
 
 ## [Unreleased]
 
+### Added
+
+- **What each model and effort cost in each role.** The Costs screen compares, per role (builder,
+  critic, judge, main thread) and within one level, the cards each model and effort did, next to their
+  rework, agent time, critic findings and judge defeats; `cerne cost compare --role <role>` gives the
+  same numbers. A card's cost page and `cerne cost <id>` list every role, model and effort that worked
+  on it. The cost stamp gains `by_role_model_effort`; cards stamped before it show "unknown effort"
+  where a model ran at more than one.
+  ([#737](https://github.com/henriquesakata/cerne/pull/737))
+
 ### Changed
 
 - **A note that was noise only because it came too early still arrives at its moment.** Noise from

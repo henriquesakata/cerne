@@ -392,6 +392,9 @@ type FeatureEffort struct {
 	ModelEfforts map[string][]string `json:"model_efforts"`
 	// ByEffortModel splits ByEffort by model (F-0776).
 	ByEffortModel map[string]map[string]Counters `json:"by_effort_model,omitempty"`
+	// combos replaces the role, model and effort combinations of an anchor that
+	// has them, which would otherwise keep saying "unknown" (F-0829).
+	combos map[string]map[string]map[string]Counters
 }
 
 // EffortBackfill is the report of BackfillEffort.
@@ -444,7 +447,7 @@ func BackfillEffort(in Inputs) (EffortBackfill, error) {
 			split := addSplit(nil, s.ByEffortModel)
 			unknownSplit(byEffort, split, s.ByModel)
 			asStamped(byEffort, split, a.Counters)
-			out.Features = append(out.Features, FeatureEffort{ID: f.ID, State: f.State, ByEffort: byEffort, ModelEfforts: s.ModelEfforts, ByEffortModel: split})
+			out.Features = append(out.Features, FeatureEffort{ID: f.ID, State: f.State, ByEffort: byEffort, ModelEfforts: s.ModelEfforts, ByEffortModel: split, combos: s.ByRoleModelEffort})
 		}
 	}
 	return out, nil
@@ -482,6 +485,9 @@ func EffortEdit(repoDir, id string, done bool, f FeatureEffort) (text string, as
 		return "", false, fmt.Errorf("%w: %s", ErrBackfillEffortMismatch, id)
 	}
 	a.ByEffort, a.ModelEfforts, a.ByEffortModel = f.ByEffort, f.ModelEfforts, f.ByEffortModel
+	if a.ByRoleModelEffort != nil {
+		a.ByRoleModelEffort = f.combos
+	}
 	section = putLine(section, effortLineRe, breakdownLine("Por esforço", f.ByEffort), modelLineRe)
 	return custoEdit(repoDir, id, done, inResult, section, a,
 		"Esforço do modelo recuperado das transcrições (`cerne cost backfill-effort`, F-0448): o anchor vigente, com o by_effort.")
