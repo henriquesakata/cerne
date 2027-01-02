@@ -3919,7 +3919,7 @@ const en: Messages = {
     learnedBy: (ids: string) => `learned again by ${ids}`,
     answered: (helped: number, noise: number, starred?: number) => `helped on ${helped}${starred ? `, ${starred} with a star` : ''}, noise on ${noise}`,
     withStar: (n?: number) => (n ? `, ${n} with a star` : ''),
-    searched: 'read on its own',
+    searched: 'found by the agent',
     newLine: (gist: string) => `new summary: ${gist}`,
     groupNotes: (n: number) => (n === 1 ? '1 note' : `${n} notes`),
     otherProposals: 'Other proposals',

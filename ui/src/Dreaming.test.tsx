@@ -572,7 +572,7 @@ describe('Dreaming', () => {
     cleanup()
     open('en', '9')
     const en = within(await panel()).getByRole('heading', { name: /^What the cards answered/ }).closest('summary')!
-    for (const part of ['helped on 2 cards (F-0001, F-0002), 1 with a star, noise on 1 card', 'read on its own: helped 2, 1 with a star, noise 0'])
+    for (const part of ['helped on 2 cards (F-0001, F-0002), 1 with a star, noise on 1 card', 'found by the agent: helped 2, 1 with a star, noise 0'])
       expect(en.nextElementSibling).toHaveTextContent(part)
   })
 
