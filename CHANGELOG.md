@@ -21,6 +21,10 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
 
 ### Added
 
+- **Costs shows where each model spent.** A flow chart on the Features tab goes from each model to the
+  roles it worked in and to the level of the cards, with the thickness by weighted cost and a list of
+  the same numbers under it. A card with a role not split by model stays out whole, and the block
+  says how many entered. `GET /api/costs` gains `flow`. See `cerne guide "where does each model spend"`.
 - **The delivery's critic sees where the diff loosened the tests.** `cerne gauntlet artifact` now
   lists, before the diff, the tests gone, the test files left with fewer check lines, the skips and
   focuses added and the checkers silenced (`eslint-disable`, `nolint`, `noqa` and the like), at most
