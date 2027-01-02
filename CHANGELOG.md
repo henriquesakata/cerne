@@ -26,6 +26,10 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
   on GitHub, GitLab or Gitea. In Claude Code, a message that is only `cards`, `quadro`, `board` or a
   card's id makes the agent run it. It only reads: approving and accepting are done as before. See
   `cerne guide "approve from my phone"`.
+- **Costs shows where each model spent.** A flow chart on the Features tab goes from each model to the
+  roles it worked in and to the level of the cards, with the thickness by weighted cost and a list of
+  the same numbers under it. A card with a role not split by model stays out whole, and the block
+  says how many entered. `GET /api/costs` gains `flow`. See `cerne guide "where does each model spend"`.
 - **Activity says what each agent wants to deliver and how far it is.** Each active work of the
   Activity screen is a card with its goal, the cards it delivered, the ones in progress, the ones
   waiting for acceptance and the ones left (an epic counts as its children), the age of the
