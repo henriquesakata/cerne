@@ -102,7 +102,7 @@ describe('the card that waits for a person', () => {
     expect(tipOf('F-0001')).toHaveClass('planned-tip-open')
     expect(hand).toHaveClass('turn-mark-read') // it stands still while the text is in view
     const want = [
-      'Espera a sua aprovação: o crítico respondeu que a mudança não pode ser desfeita e é estrutural',
+      'Espera a sua aprovação: o crítico respondeu que a mudança não pode ser desfeita e altera a arquitetura ou a estrutura do projeto',
       'Motivo do crítico: apaga <b>dados</b> sem cópia',
     ]
     expect(lines('F-0001')).toEqual(want)
@@ -212,8 +212,8 @@ describe('the card that waits for a person', () => {
     const note = approve.closest('section')!.querySelector('.feature-turn') as HTMLElement
     for (const want of [
       'Espera a sua aprovação: a ideia foi de um agente',
-      'Dá para desfazer depois? Não',
-      'Muda a arquitetura ou a estrutura? Sim',
+      'A mudança pode ser desfeita depois? Não',
+      'Altera a arquitetura ou a estrutura do projeto? Sim',
       'Motivo do crítico: apaga <b>dados</b> sem cópia',
     ]) {
       expect(note).toHaveTextContent(want)
@@ -224,8 +224,8 @@ describe('the card that waits for a person', () => {
   // F-0831 crit. 11: a person's round may answer one question only, and the
   // screen never answers the other for the critic.
   it.each([
-    ['only that it cannot be undone', { reversible: 'no', structural: '' }, 'não pode ser desfeita', ['Dá para desfazer depois? Não'], 'Muda a arquitetura'],
-    ['only that it is structural', { reversible: '', structural: 'yes' }, 'é estrutural', ['Muda a arquitetura ou a estrutura? Sim'], 'Dá para desfazer'],
+    ['only that it cannot be undone', { reversible: 'no', structural: '' }, 'não pode ser desfeita', ['A mudança pode ser desfeita depois? Não'], 'Altera a arquitetura'],
+    ['only that it alters the structure', { reversible: '', structural: 'yes' }, 'altera a arquitetura ou a estrutura do projeto', ['Altera a arquitetura ou a estrutura do projeto? Sim'], 'pode ser desfeita'],
   ] as const)('shows %s', async (_, answers, sentence, shown, hidden) => {
     const turn: PersonTurn = { case: 'approve', code: 'impact', critic: { ...answers, why: 'um motivo' } }
     window.location.hash = '#/f/F-0001'
@@ -240,6 +240,33 @@ describe('the card that waits for a person', () => {
     show(<Kanban />)
     await handOf('F-0001')
     expect(lines('F-0001')).toEqual([`Espera a sua aprovação: o crítico respondeu que a mudança ${sentence}`, 'Motivo do crítico: um motivo'])
+  })
+})
+
+// F-0831: the same two questions in the same words on every screen, and never
+// the agent's shorthand "structural".
+describe('the words of the impact', () => {
+  it.each([
+    ['pt-BR', /^O crítico respondeu que a mudança não pode ser desfeita, ou que altera a arquitetura ou a estrutura do projeto/, /não diz se a mudança pode ser desfeita e se altera a arquitetura ou a estrutura do projeto/],
+    ['en', /^The critic answered that the change cannot be undone, or that it alters the architecture or the project's structure/, /does not say whether the change can be undone and whether it alters the architecture or the project's structure/],
+  ] as const)('are the same in the impediments (%s)', async (lang, impact, unanswered) => {
+    window.location.hash = '#/f/F-0001'
+    page = detail({
+      approve_readiness: [
+        { code: 'impact', hard: false, message: '' },
+        { code: 'impact-unanswered', hard: false, message: '' },
+      ],
+    })
+    show(<FeaturePage id="F-0001" />, lang)
+    expect(await screen.findByText(impact)).toBeInTheDocument()
+    expect(screen.getByText(unanswered)).toBeInTheDocument()
+  })
+
+  it('never say structural, nor on the gates.approve setting', () => {
+    const words = readFileSync('src/i18n.tsx', 'utf8')
+    expect(words.match(/(é|for|is|are|be|not) (structural|estrutural)/g)).toBeNull()
+    expect(words.match(/pode ser desfeita e não altera a arquitetura nem a estrutura do projeto/g)).toHaveLength(2)
+    expect(words.match(/can be undone and does not alter the architecture or the project's structure/g)).toHaveLength(2)
   })
 })
 
