@@ -20,6 +20,7 @@ import (
 type LinkResult struct {
 	Work, Handoff  string
 	Added, Removed []string
+	GoalChanged    bool // the goal was set, replaced or cleared (F-0835)
 }
 
 // LinkWorkRefs adds and removes refs of an active work and of its pending
@@ -28,9 +29,15 @@ type LinkResult struct {
 // link`) is the handoff the caller meant: it must still be pending inside the
 // commit, else ErrHandoffNotPending and nothing is written. add is validated like
 // `work start --ref`; an id in both lists is refused; a no-op writes nothing.
-func LinkWorkRefs(repoDir, projDir, workID, expectHO string, add, remove []string) (LinkResult, error) {
+// goal, when given, becomes the work's goal in the same commit, "" clearing it
+// (F-0835).
+func LinkWorkRefs(repoDir, projDir, workID, expectHO string, add, remove []string, goal ...string) (LinkResult, error) {
 	var res LinkResult
-	err := MutateAndSnapshot(repoDir, projDir, func() (string, error) {
+	wanted, err := cleanGoal(strings.Join(goal, ""))
+	if err != nil {
+		return res, err
+	}
+	err = MutateAndSnapshot(repoDir, projDir, func() (string, error) {
 		res = LinkResult{}
 		w, err := store.LoadWork(repoDir, domain.CanonicalID(strings.TrimSpace(workID)))
 		if errors.Is(err, store.ErrNotFound) {
@@ -69,38 +76,54 @@ func LinkWorkRefs(repoDir, projDir, workID, expectHO string, add, remove []strin
 			}
 		}
 		refs, added, removed, _, err := relink(w.Refs, cleaned, canon)
-		if err != nil || len(added)+len(removed) == 0 {
-			return "", err
-		}
-		h, hasHO, err := pendingHandoffOf(repoDir, w.ID)
 		if err != nil {
 			return "", err
 		}
-		now := time.Now().UTC()
-		w.Refs, w.UpdatedAt = refs, now
-		if err := store.SaveWork(repoDir, w); err != nil {
-			return "", err
+		res = LinkResult{Work: w.ID, Added: added, Removed: removed, GoalChanged: len(goal) > 0 && wanted != w.Goal}
+		if res.GoalChanged {
+			w.Goal = wanted
 		}
-		if err := appendRefEvents(repoDir, "work", w.ID, added, removed); err != nil {
-			return "", err
-		}
-		if hasHO {
-			h.Refs, h.UpdatedAt = refs, now
-			if err := store.SaveHandoff(repoDir, h); err != nil {
-				return "", err
-			}
-			if err := appendRefEvents(repoDir, "handoff", h.ID, added, removed); err != nil {
-				return "", err
-			}
-			res.Handoff = h.ID
-		}
-		res.Work, res.Added, res.Removed = w.ID, added, removed
-		return "cerne: link " + w.ID, nil
+		w.Refs = refs
+		return saveLink(repoDir, w, &res)
 	})
 	if errors.Is(err, gitback.ErrNothingToCommit) {
 		err = nil
 	}
 	return res, err
+}
+
+// saveLink writes the changes res names on w and, for the refs, on its pending
+// handoff, inside a mutation: it returns the commit message, "" with no change.
+func saveLink(repoDir string, w store.Work, res *LinkResult) (string, error) {
+	moved := len(res.Added)+len(res.Removed) > 0
+	if !moved && !res.GoalChanged {
+		return "", nil
+	}
+	w.UpdatedAt = time.Now().UTC()
+	if err := store.SaveWork(repoDir, w); err != nil {
+		return "", err
+	}
+	if res.GoalChanged {
+		if err := store.AppendEvent(repoDir, domain.NewEvent(w.ID, "work.goal", map[string]string{"goal": w.Goal}, EventActor())); err != nil {
+			return "", err
+		}
+	}
+	if !moved {
+		return "cerne: goal of " + w.ID, nil
+	}
+	if err := appendRefEvents(repoDir, "work", w.ID, res.Added, res.Removed); err != nil {
+		return "", err
+	}
+	h, ok, err := pendingHandoffOf(repoDir, w.ID)
+	if err != nil || !ok {
+		return "cerne: link " + w.ID, err
+	}
+	h.Refs, h.UpdatedAt = w.Refs, w.UpdatedAt
+	if err := store.SaveHandoff(repoDir, h); err != nil {
+		return "", err
+	}
+	res.Handoff = h.ID
+	return "cerne: link " + w.ID, appendRefEvents(repoDir, "handoff", h.ID, res.Added, res.Removed)
 }
 
 // LinkHandoff is LinkWorkRefs reached from a pending handoff: it refuses a

@@ -339,7 +339,8 @@ type Historical struct {
 // captured at done/abandon time, not a body.
 type Work struct {
 	ID        string           `json:"id"`
-	Title     string           `json:"title"` // the activity description
+	Title     string           `json:"title"`          // the activity description
+	Goal      string           `json:"goal,omitempty"` // what the person gets when it is done, one line (F-0835)
 	State     domain.WorkState `json:"state"`
 	Actor     string           `json:"actor"`                // who is doing it: "<agent>" or "<user>@<hostname>"
 	Refs      []string         `json:"refs,omitempty"`       // ids (F-/E-/T-/B-/D-/W-/N-/RB-) this activity relates to
