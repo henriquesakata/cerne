@@ -118,6 +118,7 @@ type ReviewState struct {
 	// impact is why the critic's answers leave the approval to a person, and
 	// answered that a round on the current text gave both (F-0831).
 	impact   string
+	critic   *CriticAnswers
 	answered bool
 	reading  string // what to say while a critic reads it (F-0821)
 }
@@ -158,7 +159,7 @@ func reviewState(repoDir, projDir string, f store.Feature, events []domain.Event
 	}
 	s.Approve, s.Request = on(ReviewApprove), on(ReviewRequestChanges)
 	s.Latest = current(rounds[0]) && rounds[0].Verdict == ReviewApprove
-	s.impact, s.answered = impactOf(rounds)
+	s.impact, s.critic, s.answered = impactOf(rounds)
 	return s, nil
 }
 
@@ -521,20 +522,22 @@ func AskedWords(repoDir, id string) string {
 	return words
 }
 
-// person is why the review of this state leaves the approval to a person, ""
-// when it does not.
-func (s ReviewState) person() string {
+// person is why the review of this state leaves the approval to a person, with
+// the code of that condition; both "" when it does not.
+func (s ReviewState) person() (code, why string) {
 	switch {
 	case s.Agent:
-		return "its origin is not human"
+		return missAgentOrigin, "its origin is not human"
 	case s.Requests >= maxChangeRounds:
-		return fmt.Sprintf("%d rounds asked for changes since its last approval", s.Requests)
+		return missManyRequests, fmt.Sprintf("%d rounds asked for changes since its last approval", s.Requests)
 	case len(s.Imps) > 0:
-		return ""
+		return "", ""
 	case s.Approve && s.Request:
-		return "one round on this text asked for changes and another approved it"
+		return missVerdictsDisagree, "one round on this text asked for changes and another approved it"
+	case s.impact != "":
+		return missImpact, s.impact
 	}
-	return s.impact
+	return "", ""
 }
 
 // reviewStep is the next step of a card that waits for its hold, and of one
@@ -560,7 +563,7 @@ func reviewStep(repoDir, projDir string, f store.Feature, s Step) (Step, bool, e
 	if err != nil {
 		return s, false, err
 	}
-	if why := r.person(); why != "" {
+	if _, why := r.person(); why != "" {
 		s.Actor, s.Step = ActorHuman, why+": "+person
 		return s, true, nil
 	}

@@ -1198,7 +1198,7 @@ A refused card creation lists every problem in one go, `N problems, nothing was 
 ## Q: Why do the Lint page and cerne lint show different numbers? Por que a página Lint e o cerne lint mostram números diferentes?
 The Lint page of `cerne ui` runs the rules of `cerne next` and `cerne push --dry-run`. `cerne lint` adds the rules that read the project's code (cited code that changed, criteria without a test and the like), so it can show more. The page answers from a cached pass and may take one minute to see a change in the copy of a linked base; a commit in the backend refreshes it sooner. The count of problems, on the page and on the Dashboard, leaves advisory findings out. On `cerne serve`, or while `.cernerc` cannot be read, the rules on cited ids of linked bases, notes no agent received and dead triggers do not run.
 
-## Q: Approval by impact: when does a card need a person's approval? Quando um card precisa da aprovação de uma pessoa?
+## Q: Approval by impact: when does a card need a person's approval? Quando um card precisa da aprovação de uma pessoa? What is the blinking hand on a kanban card?
 Under `gates.approve = review` the spec review approves a feature or epic alone only when its critic, never the spec's author, answers that the change can be undone and is not structural:
 1. Can it be undone later? `--reversible yes|no`
 2. Does it change the software's architecture or the project's structure? `--structural yes|no`
@@ -1208,6 +1208,7 @@ Structural: swaps or creates a piece others depend on (database, protocol, frame
 Not structural: a screen, text, new command or option inside the existing pieces, even across many files.
 In doubt it is a person's, and the reason says the doubt.
 Record: `cerne spec review <id> --verdict approve --reversible yes|no --structural yes|no --file <findings.md>`, plus `--why "<reason>"` (300 characters) when a person is needed. An approving round with no answers: ask a critic again, spec untouched.
+Blinking hand on a card: a person's turn.
 
 ## Q: Who approves a spec? Why was my card approved by a critic, or left in candidate? Why is my approve refused with "missing"? What is WAITING FOR YOU in cerne next?
 Under `gates.approve = review`, the default, `cerne spec review <id> --verdict approve --reversible yes --structural no --file <findings.md>` approves a feature or epic in the same write when the latest round on the current text approves it, a person asked for the card (origin `human`), it is not on hold, no impediment is left, no round on this text asked for changes, fewer than 3 rounds asked for changes since its last approval and the critic answered that the change can be undone and is not structural (`cerne guide "approval by impact"`). The answer lists each condition missing, and `cerne next <id>` says who acts: your own idea waits for a person, and `cerne feature approve <id>` from a person's terminal or the `cerne ui` form always works. A task is approved along with its parent. `cerne next` lists under `WAITING FOR YOU` each card whose next move is a person's: approve it, or answer a question of its spec. The owner brings the person back with `cerne settings set gates.approve human --scope project`. The critic pass spends the agent's tokens, and with `gates.accept` at `auto`, or `risk` on a low-risk delivery, nobody looks at the card.

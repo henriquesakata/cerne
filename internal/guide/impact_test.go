@@ -36,3 +36,17 @@ func TestGuideWhoApprovesCitesImpact(t *testing.T) {
 		t.Errorf("rank 1: %+v", got)
 	}
 }
+
+// F-0831 crit. 8, 15: the entry says what the hand on a card means, and the
+// question about the hand leads there without taking the clock's.
+func TestGuideExplainsTheHandOnACard(t *testing.T) {
+	for q, want := range map[string]string{
+		"what does the blinking hand on a kanban card mean?": "Blinking hand on a card: a person's turn",
+		"What does the clock on a kanban card mean?":         "a clock in the card's top right corner",
+	} {
+		got := Search(Corpus(&cobra.Command{Use: "cerne"}), q, 1)
+		if len(got) == 0 || !strings.Contains(got[0].Text, want) || utf8.RuneCountInString(got[0].Text) > 1200 {
+			t.Errorf("%q: rank 1 lacks %q: %+v", q, want, got)
+		}
+	}
+}

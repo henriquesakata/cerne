@@ -27,7 +27,34 @@ type Turn struct {
 	// Commands is what the person runs, as next <id> gives it; none while the
 	// card waits for an answer.
 	Commands []string `json:"commands,omitempty"`
+	// Screen is the same turn as the screens word it.
+	Screen TurnScreen `json:"-"`
 }
+
+// TurnScreen is a turn in the words of no language: a code the screen has a
+// label for, with what an agent wrote kept apart as data.
+type TurnScreen struct {
+	Case string `json:"case"`
+	// Code is "question", or why the approval is a person's: the code of the
+	// review's condition, ready, tracker, bug-disputed or approval-undone.
+	Code  string `json:"code"`
+	Stale bool   `json:"stale,omitempty"` // the spec changed since approval
+	// Questions are the open ones of the spec.
+	Questions []string `json:"questions,omitempty"`
+	// Statuses are those the issue of a tracker card takes to be approved.
+	Statuses []string `json:"statuses,omitempty"`
+	// Critic is set when the critic's answers leave the approval to a person.
+	Critic *CriticAnswers `json:"critic,omitempty"`
+}
+
+// The codes of a Turn that no condition of the review has.
+const (
+	turnQuestion       = "question"
+	turnReady          = "ready"
+	turnTracker        = "tracker"
+	turnBugDisputed    = "bug-disputed"
+	turnApprovalUndone = "approval-undone"
+)
 
 // Text is the line the queue prints for t.
 func (t Turn) Text() string {
@@ -36,6 +63,29 @@ func (t Turn) Text() string {
 		what = "answer"
 	}
 	return "Waiting for your " + what + ": " + t.Reason
+}
+
+// PersonTurn is the turn of card id alone; nil when it has none, or it cannot
+// be read.
+func PersonTurn(repoDir, projDir, id string) *Turn {
+	// The card and those above it: the rest of the board does not change its turn.
+	var features []store.Feature
+	seen := map[string]bool{}
+	for at := id; at != "" && !seen[at]; {
+		f, err := store.LoadFeature(repoDir, at)
+		if err != nil {
+			break
+		}
+		features, seen[at], at = append(features, f), true, f.Parent
+	}
+	events, err := store.ReadEvents(repoDir)
+	if err != nil {
+		return nil
+	}
+	if t, ok := PersonTurns(repoDir, projDir, features, events)[id]; ok {
+		return &t
+	}
+	return nil
 }
 
 // PersonTurns is, by card id, the cards of features whose next move is a
@@ -87,7 +137,8 @@ func (b turnBoard) turn(f store.Feature) (Turn, bool) {
 		if len(questions) < len(imps) {
 			return Turn{}, false // the agent's to fix
 		}
-		return Turn{Case: TurnAnswer, Reason: strings.Join(questions, " | ")}, true
+		return Turn{Case: TurnAnswer, Reason: strings.Join(questions, " | "),
+			Screen: TurnScreen{Case: TurnAnswer, Code: turnQuestion, Questions: questions}}, true
 	}
 	// Under review next <id> gives a person's card to them with or without the
 	// required round; elsewhere it gives the agent the critic first.
@@ -96,8 +147,9 @@ func (b turnBoard) turn(f store.Feature) (Turn, bool) {
 			return Turn{}, false
 		}
 	}
-	why, commands := b.approval(f, stale)
-	return Turn{TurnApprove, why, commands}, why != ""
+	t := b.approval(f, stale)
+	t.Case, t.Screen.Case, t.Screen.Stale = TurnApprove, TurnApprove, stale
+	return t, t.Reason != ""
 }
 
 func openQuestions(imps []ApproveImpediment) []string {
@@ -111,29 +163,39 @@ func openQuestions(imps []ApproveImpediment) []string {
 }
 
 // approval is why the approval of f, which has no impediment, is a person's
-// and what the person runs; "" when it is the agent's.
-func (b turnBoard) approval(f store.Feature, stale bool) (string, []string) {
-	approve := []string{"cerne feature approve " + f.ID}
+// and what the person runs; no reason when it is the agent's.
+func (b turnBoard) approval(f store.Feature, stale bool) Turn {
+	person := func(code, why string, commands ...string) Turn {
+		if len(commands) == 0 {
+			commands = []string{"cerne feature approve " + f.ID}
+		}
+		return Turn{Reason: why, Commands: commands, Screen: TurnScreen{Code: code}}
+	}
 	if b.gate == project.GateReview && reviewKind(f.ID) {
 		s, err := reviewState(b.repoDir, b.projDir, f, b.events)
 		if err != nil {
-			return "", nil
+			return Turn{}
 		}
-		why := s.person()
-		if stale && why != "" {
+		code, why := s.person()
+		if why == "" {
+			return Turn{}
+		}
+		if stale {
 			why = "the spec changed since approval; " + why
 		}
-		return why, approve
+		t := person(code, why)
+		t.Screen.Critic = s.critic
+		return t
 	}
 	route, why := BugRouteNone, ""
 	if !stale {
 		var err error
 		route, why, err = routeBug(b.repoDir, b.projDir, f, func() ([]map[string]string, error) { return checksIn(b.events, f.ID), nil })
 		if err != nil || slices.Contains([]BugRoute{BugRouteCheck, BugRouteComplete, BugRouteSecondVote, BugRouteReject}, route) {
-			return "", nil
+			return Turn{}
 		}
 		if route == BugRouteDisputed {
-			return why, append(approve, "cerne feature reject "+f.ID+` --reason "…"`)
+			return person(turnBugDisputed, why, "cerne feature approve "+f.ID, "cerne feature reject "+f.ID+` --reason "…"`)
 		}
 	}
 	reason := "the spec is ready"
@@ -142,13 +204,17 @@ func (b turnBoard) approval(f store.Feature, stale bool) (string, []string) {
 	}
 	// mirror sync records a candidate's approval only: a stale one takes approve.
 	if s, ok := trackerStep(b.projDir, f, Step{}, reason); ok && !stale {
-		return s.Step, []string{"cerne mirror sync"}
+		t := person(turnTracker, s.Step, "cerne mirror sync")
+		t.Screen.Statuses = approvedStatusesOf(b.projDir, f.Mirror.Tracker)
+		return t
 	}
 	switch {
+	case route == BugRouteTracker:
+		return person(turnTracker, why)
 	case route != BugRouteNone:
-		return why, approve
+		return person(turnApprovalUndone, why)
 	case b.gate == project.GateAuto:
-		return "", nil
+		return Turn{}
 	}
-	return reason, approve
+	return person(turnReady, reason)
 }

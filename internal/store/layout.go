@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 
 	"github.com/henriquesakata/cerne/internal/doclang"
 	"github.com/henriquesakata/cerne/internal/domain"
@@ -295,11 +296,18 @@ func decodeEvents(files []eventFile, texts []string) ([]domain.Event, error) {
 	return events, nil
 }
 
+var eventReads atomic.Int64
+
+// EventReads counts the reads of the event log this process has made from
+// disk: what a test holds a screen to (F-0831).
+func EventReads() int64 { return eventReads.Load() }
+
 // eventFile is one file of the event log as it is on disk.
 type eventFile struct{ name, lines string }
 
 // readEventFiles reads the event log in file-name order; none without the dir.
 func readEventFiles(backendDir string) ([]eventFile, error) {
+	eventReads.Add(1)
 	dir := filepath.Join(backendDir, eventsSubdir)
 	dirEntries, err := os.ReadDir(dir) // sorted by filename
 	if errors.Is(err, os.ErrNotExist) {

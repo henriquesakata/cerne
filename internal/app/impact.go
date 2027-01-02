@@ -69,10 +69,17 @@ func checkImpact(projDir, id string, round *SpecReviewRound, agent bool) error {
 	return fmt.Errorf("%w: an approve of %s needs %s — nothing was recorded.\n%s\nThe same is in '%s'. Then record it with '%s'", ErrSpecReview, domain.CanonicalID(id), missing, impactQuestions, impactGuide, AnswerCommand(KindSpecReview, id))
 }
 
+// CriticAnswers is what a critic answered to the two questions, and why.
+type CriticAnswers struct {
+	Reversible string `json:"reversible"`
+	Structural string `json:"structural"`
+	Why        string `json:"why,omitempty"`
+}
+
 // impactOf reads the approving rounds of the current text, newest first: why
-// they leave the approval to a person ("" when none does), and whether any of
-// them answered both questions.
-func impactOf(rounds []Round) (person string, answered bool) {
+// they leave the approval to a person ("" when none does) with that round's
+// answers, and whether any of them answered both questions.
+func impactOf(rounds []Round) (person string, by *CriticAnswers, answered bool) {
 	for _, r := range rounds {
 		if !r.stamped || r.SpecChanged || r.Verdict != ReviewApprove {
 			continue
@@ -92,6 +99,7 @@ func impactOf(rounds []Round) (person string, answered bool) {
 		if r.why != "" {
 			person += " (" + r.why + ")"
 		}
+		by = &CriticAnswers{r.reversible, r.structural, r.why}
 	}
-	return person, answered
+	return person, by, answered
 }
