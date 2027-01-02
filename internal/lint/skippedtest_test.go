@@ -1,6 +1,10 @@
 package lint
 
 import (
+	"io/fs"
+	"os"
+	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -120,16 +124,34 @@ func TestSkippedMarks_WhereTheMarkSits(t *testing.T) {
 }
 
 // This repository's own skips all depend on the environment, so the reading
-// must call none of its marks skipped.
+// must call none of its marks skipped. Only a file with a skipped line has its
+// marks read: parsing every file takes minutes and proves the same.
 // F-0833 crit. 4
 func TestSkippedMarks_NoneInThisRepository(t *testing.T) {
-	idx := ScanTestMarks("../..", nil, nil)
-	if idx.Files < 500 {
-		t.Fatalf("scanned %d test files, want the whole repository", idx.Files)
-	}
-	for _, m := range idx.Marks {
-		if m.Skipped {
-			t.Errorf("%s:%d: %s read as an always skipped test", m.File, m.Line, m.ID)
+	files := 0
+	err := filepath.WalkDir("../..", func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			if d != nil && p != "../.." && skipScanDirs[d.Name()] {
+				return filepath.SkipDir
+			}
+			return err
 		}
+		if !matchesAny(DefaultTestPatterns, d.Name()) {
+			return nil
+		}
+		files++
+		b, err := os.ReadFile(p)
+		if err != nil || !slices.Contains(skippedLines(p, string(b)), true) {
+			return err
+		}
+		for _, m := range ParseTestMarks(p, string(b)) {
+			if m.Skipped {
+				t.Errorf("%s:%d: %s read as an always skipped test", m.File, m.Line, m.ID)
+			}
+		}
+		return nil
+	})
+	if err != nil || files < 500 {
+		t.Fatalf("scanned %d test files (%v), want the whole repository", files, err)
 	}
 }

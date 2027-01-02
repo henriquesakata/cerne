@@ -27,21 +27,29 @@ var (
 // testLang is how the declarations of one language read.
 type testLang struct {
 	comments []string // openers of a line that is only a comment
+	// head matches a line that may declare a test or a group: only its block
+	// is read, which keeps the walk linear.
+	head *regexp.Regexp
 	// skips reports whether the declaration starting block is always skipped;
 	// marked says a skip decorator sits above it.
 	skips func(block []string, marked bool) bool
 }
 
-var slashComments = []string{"//", "/*", "*"}
+var (
+	slashComments = []string{"//", "/*", "*"}
+	jsHeadRe      = regexp.MustCompile(`^(?:it|test|describe|xit|xtest|xdescribe)\b`)
+	pyHeadRe      = regexp.MustCompile(`^(?:async\s+def|def|class)\s`)
+	goHeadRe      = regexp.MustCompile(`^func\s+Test`)
+)
 
 func testLangOf(file string) (testLang, bool) {
 	switch path.Ext(file) {
 	case ".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx", ".mts", ".cts":
-		return testLang{slashComments, jsSkips}, true
+		return testLang{slashComments, jsHeadRe, jsSkips}, true
 	case ".py":
-		return testLang{[]string{"#"}, pySkips}, true
+		return testLang{[]string{"#"}, pyHeadRe, pySkips}, true
 	case ".go":
-		return testLang{slashComments, goSkips}, true
+		return testLang{slashComments, goHeadRe, goSkips}, true
 	}
 	return testLang{}, false
 }
@@ -59,13 +67,12 @@ func jsSkips(block []string, _ bool) bool {
 }
 
 func pySkips(block []string, marked bool) bool {
-	head := strings.TrimLeft(block[0], " \t")
-	isDecl := strings.HasPrefix(head, "def ") || strings.HasPrefix(head, "async def ") || strings.HasPrefix(head, "class ")
-	return isDecl && (marked || pySkipFirstRe.MatchString(strings.TrimLeft(strings.Join(block, "\n"), " \t")))
+	return marked || pySkipFirstRe.MatchString(strings.TrimLeft(strings.Join(block, "\n"), " \t"))
 }
 
+// goSkips takes only a top-level function: an indented "func Test" is text.
 func goSkips(block []string, _ bool) bool {
-	return strings.HasPrefix(block[0], "func Test") && goSkipFirstRe.MatchString(strings.Join(block, "\n"))
+	return indentOf(block[0]) == 0 && goSkipFirstRe.MatchString(strings.Join(block, "\n"))
 }
 
 // blockEnd is the line after the block declared at line i: the first one not
@@ -117,14 +124,15 @@ func skippedLines(file, text string) []bool {
 			}
 			continue
 		}
-		end := blockEnd(lines, i)
-		if lang.skips(lines[i:end], marked) {
-			from := i
-			if lead >= 0 {
-				from = lead
-			}
-			for j := from; j < end; j++ {
-				out[j] = true
+		if lang.head.MatchString(t) {
+			if end := blockEnd(lines, i); lang.skips(lines[i:end], marked) {
+				from := i
+				if lead >= 0 {
+					from = lead
+				}
+				for j := from; j < end; j++ {
+					out[j] = true
+				}
 			}
 		}
 		lead, marked = -1, false
