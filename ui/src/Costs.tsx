@@ -21,6 +21,7 @@ import { agentSeconds, outliers, ROLE_ORDER, roleSeg, spend, topShare } from './
 import { CardDots, CostBars, WeekSpend } from './CostCharts'
 import { entityHref } from './entityRoute'
 import Detail from './UsageDetail'
+import { CostFlow } from './CostFlow'
 import { RoleModels } from './RoleModels'
 
 // Área Custos (F-0391): somente leitura. O servidor (GET /api/costs) já filtra
@@ -251,6 +252,7 @@ function CostsBody({ r, params }: { r: CostsReport; params: URLSearchParams }) {
         {r.roles_old_sum && <p className="muted">{t.costs.oldSum}</p>}
       </section>
       <CostBars features={r.features} />
+      <CostFlow r={r} filtered={['model', 'vendor', 'effort'].some((k) => params.get(k))} />
       <RoleModels r={r} role={params.get('role')} level={params.get('level')} onRole={(role) => setParams(params, { role, page: params.get('page') ?? '' })} />
       <h2 className="usage-details-title">{t.costs.details}</h2>
       <Detail title={t.costs.table} count={r.features.length} openOn={params.has('sort') || params.has('page')}>
