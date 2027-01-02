@@ -40,13 +40,15 @@ const (
 )
 
 // The score of a note: the average of what the delivered cards answered, a
-// card it helped giving scoreHelped and one it was noise to scoreNoise, plus
+// card it helped giving scoreHelped (scoreStar with a star, F-0824) and one it
+// was noise to scoreNoise, plus
 // four adjustments. Every note starts at scoreStart, which weighs as
 // scoreStartWeight answers, and arrives above scoreBar.
 const (
 	scoreStart       = 3.5
 	scoreStartWeight = 2
 	scoreHelped      = 5
+	scoreStar        = 6
 	scoreNoise       = 1
 	scoreBar         = 3.5
 	scoreStep        = 0.5
@@ -75,6 +77,7 @@ type noteTable struct {
 // (F-0825). The average takes every one of them.
 type noteRating struct {
 	Helped  int      `json:"helped,omitempty"`
+	Starred int      `json:"starred,omitempty"` // of Helped (F-0824)
 	Uncited int      `json:"uncited,omitempty"`
 	Noise   []string `json:"noise,omitempty"`
 	Early   []string `json:"early,omitempty"`
@@ -100,7 +103,7 @@ func (r noteRating) average() (float64, int) {
 	if noise < rejectedAt { // one answer alone takes no note out
 		noise = 0
 	}
-	return (scoreStart*scoreStartWeight + float64(scoreHelped*r.Helped+scoreNoise*noise)) /
+	return (scoreStart*scoreStartWeight + float64(scoreHelped*r.Helped+(scoreStar-scoreHelped)*r.Starred+scoreNoise*noise)) /
 		float64(scoreStartWeight+r.Helped+noise), r.Helped + noise
 }
 
