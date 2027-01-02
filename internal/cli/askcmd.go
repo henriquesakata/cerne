@@ -144,15 +144,8 @@ func runAsk(cmd *cobra.Command, dir, query string, opts askOpts) error {
 		return enc.Encode(askJSON{snippets, ideas, syncedAtJSON(synced)})
 	}
 
-	// What is answered from the first three counts as read (F-0824).
-	for _, s := range snippets[:len(top)] {
-		if s.Kind == "note" {
-			recordNoteUse(cmd, ctx.repoDir, s.Source)
-		}
-	}
-
+	recordAnsweredNotes(cmd, ctx.repoDir, snippets[:len(top)])
 	prompt := ask.BuildAskPrompt(store.DocsLanguage(ctx.repoDir), query, snippets, !opts.noPreamble)
-
 	// A provider mode calls the model and prints the answer. Delegation
 	// (default) prints the assembled prompt for the host agent to answer inline.
 	if llm.ResolveMode(ctx.cfg.LLM.Mode) != llm.ModeDelegation {
@@ -160,6 +153,16 @@ func runAsk(cmd *cobra.Command, dir, query string, opts askOpts) error {
 	}
 	fmt.Fprint(out, prompt)
 	return nil
+}
+
+// recordAnsweredNotes counts as read the notes among the sources an answer is
+// made from (F-0824).
+func recordAnsweredNotes(cmd *cobra.Command, repoDir string, sources []ask.Snippet) {
+	for _, s := range sources {
+		if s.Kind == "note" {
+			recordNoteUse(cmd, repoDir, s.Source)
+		}
+	}
 }
 
 // answerAsk asks the model and prints its answer on stdout, then what it spent
