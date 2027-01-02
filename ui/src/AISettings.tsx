@@ -181,9 +181,14 @@ export default function AISettings({
   const originText =
     cfg.source === 'configured' ? (modeSetting?.project !== undefined ? ai.origin.project : ai.origin.host) : ai.origin[cfg.source]
   const active = pathOf(cfg)
-  // What the written scope runs: what it stores, else what is in force. Saving
-  // that again keeps ask.model (F-0828); another scope's value says nothing.
-  const inScope = (id: string, inForce: string) => (settings.find((s) => s.id === id)?.stored?.[scope] as string | undefined) ?? inForce
+  // What the written scope runs: what it stores, else what is in force, or the
+  // default at Host when the project is the one in force. Saving that again
+  // keeps ask.model (F-0828); another scope's value says nothing.
+  const inScope = (id: string, inForce: string) => {
+    const s = settings.find((x) => x.id === id)
+    const unset = scope === 'host' && s?.stored?.project !== undefined ? s.default : inForce
+    return String(s?.stored?.[scope] ?? unset)
+  }
   const scopeMode = inScope('llm.mode', cfg.mode)
   const scopeProvider = inScope('llm.provider', cfg.provider)
   const sel = path ?? active

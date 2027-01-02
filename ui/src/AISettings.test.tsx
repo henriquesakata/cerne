@@ -636,6 +636,17 @@ describe('AISettings ask.model by scope (F-0828)', () => {
     expect(unsetSetting).not.toHaveBeenCalledWith('ask.model', 'host')
   })
 
+  it('API key at Host that stores no mode clears it, though the project is already byo-key', async () => {
+    fetchLLMConfig.mockResolvedValue(byo())
+    mount(stored({}, { 'llm.mode': 'byo-key', 'llm.provider': 'anthropic' }), 'host')
+    await screen.findByText(/Em uso:/)
+    pick('Chave de API')
+    fireEvent.change(screen.getByRole('combobox', { name: 'Modelo' }), { target: { value: 'claude-opus-4-8' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Usar chave de API' }))
+    await waitFor(() => expect(putSetting).toHaveBeenCalledWith('llm.mode', 'host', 'byo-key'))
+    expect(unsetSetting).toHaveBeenCalledWith('ask.model', 'host')
+  })
+
   it('choosing at Host the CLI Host already stores keeps it', async () => {
     fetchLLMConfig.mockResolvedValue(byo())
     mount(stored({ 'llm.mode': 'gemini-cli' }, { 'llm.mode': 'byo-key' }), 'host')
