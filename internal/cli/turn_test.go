@@ -67,6 +67,16 @@ func namesSame(t *testing.T, projDir string, got map[string]app.Turn, id string)
 	}
 }
 
+// wantCode fails unless the screens get each card's turn under its code.
+func wantCode(t *testing.T, got map[string]app.Turn, codes map[string]string) {
+	t.Helper()
+	for id, want := range codes {
+		if s := got[id].Screen; s.Code != want || s.Case != got[id].Case {
+			t.Errorf("%s on screen = %+v, want code %q", id, s, want)
+		}
+	}
+}
+
 // F-0831 crit. 9: under review, each reason a card waits for a person, and
 // each exclusion.
 func TestPersonTurnsUnderReview(t *testing.T) {
@@ -162,6 +172,13 @@ func TestPersonTurnsUnderReview(t *testing.T) {
 		}
 	}
 
+	// F-0831 crit. 8, 11: the screens word each reason from its code.
+	wantCode(t, got, map[string]string{agent: "agent-origin", requests: "many-requests", split: "verdicts-disagree", impact: "impact",
+		question: "question", left: "ready", stale: "agent-origin", disputed: "bug-disputed"})
+	if !got[stale].Screen.Stale || got[agent].Screen.Stale || got[impact].Screen.Critic == nil || got[agent].Screen.Critic != nil {
+		t.Errorf("stale %+v, agent %+v, impact %+v", got[stale].Screen, got[agent].Screen, got[impact].Screen)
+	}
+
 	// F-0831 crit. 13: a board answers from events already read.
 	features, err := store.LoadAllFeatures(repoDir)
 	if err != nil {
@@ -239,6 +256,11 @@ func TestPersonTurnsUnderOtherGates(t *testing.T) {
 	wantTurn(t, got, linked, app.TurnApprove, "move")
 	wantTurn(t, got, ready, app.TurnApprove, "spec is ready")
 	same(got)
+	// F-0831 crit. 8: the screen names the statuses that approve the issue.
+	wantCode(t, got, map[string]string{linked: "tracker", ready: "ready"})
+	if st := got[linked].Screen.Statuses; !slices.Equal(st, []string{"Approved"}) {
+		t.Errorf("statuses = %v", st)
+	}
 	if cmds := got[linked].Commands; !slices.Equal(cmds, []string{"cerne mirror sync"}) {
 		t.Errorf("tracker commands = %v", cmds)
 	}
