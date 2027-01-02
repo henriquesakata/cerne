@@ -3577,8 +3577,8 @@ mergeDone: (id: string) => `Nota ${id} criada.`,
       "How cerne reaches a model for ask, compile and the chat. A subscription CLI (claude-cli, codex-cli, gemini-cli, cursor-cli, copilot-cli) uses the plan you already pay for; byo-key calls a provider's API with a key; delegation hands the prompt to the agent already running. Unset, it follows the subscription CLI found on PATH.":
         'Como o cerne chega a um modelo para o ask, o compile e o chat. Um CLI de assinatura (claude-cli, codex-cli, gemini-cli, cursor-cli, copilot-cli) usa o plano que você já paga; byo-key chama a API de um provedor com uma chave; delegation entrega o prompt ao agente que já está rodando. Sem valor, segue o CLI de assinatura encontrado no PATH.',
       'Model': 'Modelo',
-      "The model id sent to the CLI or the API. Empty uses the CLI's own default, or the catalog default for the anthropic provider.":
-        'O id do modelo enviado ao CLI ou à API. Vazio usa o padrão do próprio CLI, ou o padrão do catálogo no provedor anthropic.',
+      "The model id sent to the CLI or the API. Empty uses the CLI's own default, or the catalog default for the anthropic provider. On claude-cli it applies only to the chat; ask.model chooses the model of cerne ask.":
+        'O id do modelo enviado ao CLI ou à API. Vazio usa o padrão do próprio CLI, ou o padrão do catálogo no provedor anthropic. No claude-cli ele vale só para o chat; ask.model escolhe o modelo do cerne ask.',
       'API provider': 'Provedor da API',
       "The provider behind byo-key. gemini and openrouter use their own base URL and key variable; compatible takes any OpenAI-style endpoint through the API base URL, with an optional key.":
         'O provedor por trás do byo-key. gemini e openrouter usam o próprio endereço e a própria variável de chave; compatible aceita qualquer endpoint no estilo OpenAI pela URL base da API, com chave opcional.',

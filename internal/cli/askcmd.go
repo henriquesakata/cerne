@@ -46,8 +46,11 @@ func newAskCmd() *cobra.Command {
 		Use:   "ask <question>",
 		Short: "Q&A over current state, diving into history (LLM layer)",
 		Long: "Assembles the context (wiki + FTS index), current-first, each source tagged by " +
-			"state. In delegation mode (default) it prints the assembled prompt for the host agent " +
-			"to answer inline. Use --history to include superseded/obsolete entities (tagged). " +
+			"state. With no llm.mode set, the model is the subscription CLI found on PATH, and " +
+			"delegation when there is none. In delegation mode it prints the assembled prompt for the " +
+			"host agent to answer inline; in the other modes it prints the answer and says on stderr " +
+			"which model answered and the tokens. ask.model (cerne settings, owner only) chooses the " +
+			"model of ask alone. Use --history to include superseded/obsolete entities (tagged). " +
 			"To save tokens: --max-sources N (limits the number of sources), --max-snippet N (truncates each " +
 			"snippet), --no-preamble (omits the answer instruction), --json (emits just the sources, structured). " +
 			"With semantic search on, --warm takes no question and embeds every passage still without a vector, " +

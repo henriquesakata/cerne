@@ -327,7 +327,7 @@ var settingsRegistry = []Setting{
 	{
 		ID: "llm.model", Group: "ai", Title: "Model", Type: "string", Default: "", MaxLen: 256,
 		Scopes:      []string{ScopeProject, ScopeHost},
-		Description: "The model id sent to the CLI or the API. Empty uses the CLI's own default, or the catalog default for the anthropic provider.",
+		Description: "The model id sent to the CLI or the API. Empty uses the CLI's own default, or the catalog default for the anthropic provider. On claude-cli it applies only to the chat; ask.model chooses the model of cerne ask.",
 	},
 	{
 		ID: "llm.provider", Group: "ai", Title: "API provider", Type: "string", Default: "anthropic",
