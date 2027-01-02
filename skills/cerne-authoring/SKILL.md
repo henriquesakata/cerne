@@ -77,7 +77,7 @@ Phases in full, the exemptions, when the tests suffice, cost per role: `referenc
 
 ## Criteria and tests: mark the test that proves each criterion
 
-Every numbered criterion of a feature or task, and every bug, closes with a test that says so. The mark is a comment in the test file: `// F-0123 crit. 2` (also `criterion 2`, `critério 2`; same for `T-0123`). A bug takes `// B-0123` with no number, on its regression test. One test mark may cite several criteria. A criterion that is not tested ends with `(verificação manual)` (`(manual verification)` in an English project) and is no longer charged. What lint reports (`criterion-without-test`, `orphan-criterion-test`; `complete` refuses while either stands), who is charged, the settings: reference/templates.md, *What lint reports on criteria and tests*.
+Every numbered criterion of a feature or task, and every bug, closes with a test that says so. The mark is a comment in the test file: `// F-0123 crit. 2` (also `criterion 2`, `critério 2`; same for `T-0123`). A bug takes `// B-0123` with no number, on its regression test. One test mark may cite several criteria. A criterion that is not tested ends with `(verificação manual)` (`(manual verification)` in English) and is no longer charged. An always-skipped test's mark proves nothing. `criterion-without-test`, `orphan-criterion-test` (both block `complete`), who is charged, settings: reference/templates.md, *What lint reports on criteria and tests*.
 
 ## A change request is the same card
 

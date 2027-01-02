@@ -9,6 +9,16 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
 
 ## [Unreleased]
 
+### Upgrading
+
+- **A test mark in an always skipped test no longer proves a criterion.** For a card started after
+  this release, `cerne lint`, `cerne feature complete`, the acceptance by risk and the epic coverage
+  treat the criterion (or the bug) as untested and name the file and line of the mark: turn the test
+  on, or mark one that runs. Always skipped means declared skipped (`it.skip`, `xit`, `it.todo`,
+  `describe.skip` and the like, `pytest.mark.skip`, `unittest.skip`) or skipping as its first
+  statement (`test.skip()`, `pytest.skip`, `self.skipTest`, Go's `t.Skip`). A conditional skip and
+  every other language count as before, and so does a card started earlier.
+
 ### Added
 
 - **`cerne ask` says which model answered and what it spent, and can have a model of its own.** The
