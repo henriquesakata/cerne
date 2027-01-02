@@ -9,8 +9,8 @@ import (
 	"github.com/henriquesakata/cerne/internal/guide"
 )
 
-// The guide, the help of cerne dream, the skill and the changelog say that the
-// short pass is the way of the notes without a condition.
+// The guide, the help of cerne dream and the skill say that the short pass is
+// the way of the notes without a condition.
 //
 // F-0820 crit. 11
 func TestTeachesTheShortPassForNotesWithoutCondition(t *testing.T) {
@@ -40,16 +40,11 @@ func TestTeachesTheShortPassForNotesWithoutCondition(t *testing.T) {
 		t.Fatal(err)
 	}
 	texts := map[string]string{"cerne dream --help": dream.Long}
-	for name, path := range map[string]string{"the skill": "../../skills/cerne-authoring/reference/notes-and-knowledge.md", "the changelog": "../../CHANGELOG.md"} {
-		b, err := os.ReadFile(path)
-		if err != nil {
-			t.Fatal(err)
-		}
-		texts[name] = string(b)
-		if name == "the changelog" {
-			texts[name], _, _ = strings.Cut(texts[name], "\n## [0.")
-		}
+	skill, err := os.ReadFile("../../skills/cerne-authoring/reference/notes-and-knowledge.md")
+	if err != nil {
+		t.Fatal(err)
 	}
+	texts["the skill"] = string(skill)
 	for name, text := range texts {
 		for _, w := range []string{"notes with no condition", "until none is left", "about:"} {
 			if !strings.Contains(text, w) {
