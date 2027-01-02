@@ -255,7 +255,7 @@ func activeWorkByRef(repoDir string) map[string][]activeWorkItem {
 			continue
 		}
 		item := activeWorkItem{ID: w.ID, Actor: w.Actor}
-		if h, ok := hos[w.ID]; ok {
+		if h, ok := hos[w.ID]; ok && !app.SessionContinues(repoDir, w, h, time.Now()) {
 			item.Handoff = &pendingHandoff{ID: h.ID, At: h.CreatedAt.UTC().Format(time.RFC3339), Next: h.Next}
 		}
 		if w.Session != "" {
@@ -383,7 +383,7 @@ type cardHandoff struct {
 // they wait for: candidate, approved and in development. features is every card
 // of the project: a queue is counted on them. Best effort, like the board.
 func cardHandoffs(repoDir string, features []store.Feature) map[string]cardHandoff {
-	all, _ := app.CardHandoffs(repoDir)
+	all, _ := app.ScreenHandoffs(repoDir, time.Now())
 	open := map[string]domain.FeatureState{}
 	for _, f := range features {
 		if f.State == domain.StateCandidate || f.State == domain.StateApproved || f.State == domain.StateInDevelopment {
