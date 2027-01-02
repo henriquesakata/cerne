@@ -12,9 +12,12 @@ import (
 // The mark half of the criterion: the guide and the skill say it proves nothing.
 // F-0833 crit. 13
 func TestGuideAndSkillSayASkippedTestProvesNothing(t *testing.T) {
-	got := guide.Search(guide.Corpus(cli.Root()), "why does a marked test that is skipped not prove the criterion", 1)
-	if len(got) != 1 || !strings.Contains(got[0].Text, "always skipped") || !strings.Contains(got[0].Text, "proves nothing") {
-		t.Errorf("guide rank 1 = %+v", got)
+	corpus := guide.Corpus(cli.Root())
+	for _, q := range []string{"why does a marked test that is skipped not prove the criterion", "skip a test"} {
+		got := guide.Search(corpus, q, 1)
+		if len(got) != 1 || !strings.Contains(got[0].Text, "always skipped") || !strings.Contains(got[0].Text, "proves nothing") {
+			t.Errorf("%q: guide rank 1 = %+v", q, got)
+		}
 	}
 	skill, err := os.ReadFile("../../skills/cerne-authoring/SKILL.md")
 	if err != nil {
