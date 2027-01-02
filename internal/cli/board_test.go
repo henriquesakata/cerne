@@ -260,6 +260,7 @@ func TestStatusPersonOneCard(t *testing.T) {
 		{ID: "F-0100", Title: "Delivered", State: domain.StateImplemented, DeliveryMRURL: pr, DeliveryMRURLs: []string{pr}},
 		{ID: "F-0101", Title: "Closed", State: domain.StateDone},
 		{ID: "F-0102", Title: "Building", State: domain.StateInDevelopment},
+		{ID: "F-0103", Title: "Approved", State: domain.StateApproved},
 	}, []store.Work{{ID: "W-0001", Title: "Review the logs", State: domain.WorkActive}})
 	out = execCerneOKOut(t, "status", "--person", "F-0100", "--dir", projDir)
 	for _, want := range []string{"read the result: ", "--doc result", "PR: " + pr, "merging it is the acceptance"} {
@@ -270,9 +271,20 @@ func TestStatusPersonOneCard(t *testing.T) {
 	if strings.Contains(out, "to decide") {
 		t.Errorf("a phrase beside the merge:\n%s", out)
 	}
-	for card, want := range map[string]string{"F-0101": "turn: nobody's", "F-0102": "turn: the agent's — ", "W-0001": "turn: the agent's"} {
-		if out = execCerneOKOut(t, "status", "--person", card, "--dir", projDir); !strings.Contains(out, want) {
+	// The agent's turn says why in a few words: its next step is a page of
+	// checks and commands, which a phone does not show and a person does not run.
+	candidate := humanCard(t, projDir, "feature", "No criteria yet", "## Problem\n\nTBD\n")
+	for card, want := range map[string]string{"F-0101": "turn: nobody's\n", "F-0102": "turn: the agent's — it is in progress\n",
+		"F-0103": "turn: the agent's — approved, it waits for an agent to start it\n", "W-0001": "turn: the agent's — it is in progress\n",
+		candidate: "turn: the agent's — "} {
+		out = execCerneOKOut(t, "status", "--person", card, "--dir", projDir)
+		if !strings.Contains(out, want) {
 			t.Errorf("%s lacks %q:\n%s", card, want, out)
+		}
+		for _, line := range strings.Split(out, "\n") {
+			if n := len([]rune(line)); strings.HasPrefix(line, "turn: ") && n > 140 {
+				t.Errorf("%s: the turn takes %d characters:\n%s", card, n, line)
+			}
 		}
 	}
 	for _, args := range [][]string{{"status", "--person", "F-9999"}, {"status", "--person", "W-9999"}, {"status", "F-0100"},

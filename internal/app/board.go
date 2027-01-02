@@ -35,8 +35,7 @@ type BoardCard struct {
 	ID, Title, State string
 	// Group is empty for a card that is closed.
 	Group string
-	// Why is the reason of the person's turn or of the wait; for the agent's it
-	// is the next step, when one was read.
+	// Why is the reason of the turn or of the wait.
 	Why string
 	// MR is the PR whose merge is the person's turn.
 	MR string
@@ -77,7 +76,7 @@ func PersonBoard(repoDir, projDir string) ([]BoardCard, error) {
 	return out, nil
 }
 
-// BoardCardOf is the card id alone, closed or open, with its step read.
+// BoardCardOf is the card id alone, closed or open.
 func BoardCardOf(repoDir, projDir, id string) (BoardCard, error) {
 	id = domain.CanonicalID(id)
 	missing := fmt.Errorf("%s is %w", id, ErrNotACard)
@@ -105,13 +104,7 @@ func BoardCardOf(repoDir, projDir, id string) (BoardCard, error) {
 	if closedState(f.State) {
 		return BoardCard{ID: f.ID, Title: f.Title, State: string(f.State)}, nil
 	}
-	c := b.place(f, PersonTurn(repoDir, projDir, id))
-	if c.Why != "" {
-		return c, nil
-	}
-	s, err := NextStep(repoDir, projDir, id)
-	c.Why = s.Step
-	return c, err
+	return b.place(f, PersonTurn(repoDir, projDir, id)), nil
 }
 
 func loadBoard(repoDir, projDir string) (turnBoard, []store.Feature, error) {
@@ -137,10 +130,12 @@ func closedState(s domain.FeatureState) bool {
 func workCard(w store.Work) BoardCard {
 	c := BoardCard{ID: w.ID, Title: w.Title, State: string(w.State)}
 	if w.State == domain.WorkActive {
-		c.Group = BoardInProgress
+		c.Group, c.Why = BoardInProgress, whyInProgress
 	}
 	return c
 }
+
+const whyInProgress = "it is in progress"
 
 // place puts the open card f, whose turn is turn, in its group.
 func (b turnBoard) place(f store.Feature, turn *Turn) BoardCard {
@@ -184,14 +179,15 @@ func (b turnBoard) place(f store.Feature, turn *Turn) BoardCard {
 
 // step is NextStep for the states where it can name a person or a merge: a
 // card in development, or approved with a spec that did not change, is always
-// the agent's there, and reading it costs the complete's or the start's checks.
+// the agent's there, and reading it costs the complete's or the start's checks,
+// whose answer is a page of commands for the agent.
 func (b turnBoard) step(f store.Feature) (Step, error) {
 	switch f.State {
 	case domain.StateInDevelopment:
-		return Step{}, nil
+		return Step{Step: whyInProgress}, nil
 	case domain.StateApproved:
 		if stale, _, _ := lint.SpecChangedAfterApproval(b.repoDir, f); !stale {
-			return Step{}, nil
+			return Step{Step: "approved, it waits for an agent to start it"}, nil
 		}
 	}
 	return NextStep(b.repoDir, b.projDir, f.ID)

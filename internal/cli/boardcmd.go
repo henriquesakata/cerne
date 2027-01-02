@@ -9,6 +9,7 @@ import (
 	"github.com/henriquesakata/cerne/internal/app"
 	"github.com/henriquesakata/cerne/internal/domain"
 	"github.com/henriquesakata/cerne/internal/project"
+	"github.com/henriquesakata/cerne/internal/store"
 )
 
 // cerne status --person (F-0832): the board and the card page a person reads
@@ -31,6 +32,8 @@ func plain(s string) string {
 }
 
 func runPersonStatus(out io.Writer, ctx projCtx, id string) error {
+	// Each card's step reads the whole event log: once for all of them.
+	defer store.Remember()()
 	if id != "" {
 		c, err := app.BoardCardOf(ctx.repoDir, ctx.projDir, id)
 		if err != nil {
@@ -97,16 +100,17 @@ func boardLineOf(c app.BoardCard) string {
 func printBoardCard(out io.Writer, ctx projCtx, c app.BoardCard) {
 	fmt.Fprintf(out, "%s  %s\n", c.ID, plain(c.Title))
 	fmt.Fprintf(out, "state: %s\n", c.State)
-	whose := "the agent's"
+	// The agent's step is cut: it can be a page of checks and commands.
+	whose, why := "the agent's", app.CutLine(plain(c.Why))
 	switch c.Group {
 	case "":
 		whose = "nobody's"
 	case app.BoardYourTurn:
-		whose = "yours"
+		whose, why = "yours", plain(c.Why)
 	case app.BoardOnHold:
-		whose = "nobody's, on hold"
+		whose, why = "nobody's, on hold", plain(c.Why)
 	}
-	if why := plain(c.Why); why != "" {
+	if why != "" {
 		whose += " — " + why
 	}
 	fmt.Fprintf(out, "turn: %s\n", whose)
