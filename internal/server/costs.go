@@ -10,10 +10,6 @@ import (
 	"github.com/henriquesakata/cerne/internal/store"
 )
 
-// costsDefaultDays is the costs screen's default period: the last 8 weeks,
-// today included.
-const costsDefaultDays = 56
-
 // handleCosts serves the costs screen (F-0391): ?since=&until= (YYYY-MM-DD,
 // inclusive; default the last 8 weeks) and the level, model, vendor and
 // effort filters. Read-only.
@@ -37,8 +33,7 @@ func handleCosts(w http.ResponseWriter, r *http.Request, repoDir string) {
 // a bad date or a reversed period is answered with a 400 and ok false.
 func parsePeriod(w http.ResponseWriter, r *http.Request, now time.Time) (since, until time.Time, ok bool) {
 	v := r.URL.Query()
-	until = time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC)
-	since = until.AddDate(0, 0, 1-costsDefaultDays)
+	since, until = app.DefaultCostsPeriod(now)
 	for _, p := range []struct {
 		key string
 		dst *time.Time

@@ -7,6 +7,7 @@ import { activityTime, agentSeconds, levelPosition, ROLE_ORDER, roleSeg, tokenTy
 import { LevelHistogram, ReviewTrail } from './CostCharts'
 import { Bars } from './UsageCharts'
 import Detail from './UsageDetail'
+import { CardCombos } from './RoleModels'
 import { ModelWeightList } from './ModelWeightList'
 import { COUNTERS, modelList, ordered, Stacked, ToolTable, type ToolRow } from './Costs'
 
@@ -154,6 +155,7 @@ export function CostDetailPage({ id }: { id: string }) {
           </section>
         ))}
       </div>
+      {!!d.combos?.length && <CardCombos combos={d.combos} otherSum={!!d.old_total || !!d.old_sum?.includes('roles')} />}
       <div className="costs-bars-grid costs-pairs">
         <section>
           <h2>{m.byToken}</h2>
