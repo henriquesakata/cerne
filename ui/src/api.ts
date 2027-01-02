@@ -1191,6 +1191,7 @@ export type WorkState = 'active' | 'done' | 'abandoned'
 export type Work = {
   id: string
   title: string
+  goal?: string // what the person gets when it is done (F-0835)
   state: WorkState
   actor: string
   refs?: string[]
@@ -1199,10 +1200,29 @@ export type Work = {
   updated_at: string
 }
 
-export async function fetchWork(): Promise<Work[]> {
+// WorkActivity is where one active work stands (F-0835): the cards it drives
+// (an epic gives way to its children), the newest sign of life on the server's
+// machine, the last journal entry and the handoff someone may take.
+export type WorkActivity = {
+  cards: { id: string; title: string; state: FeatureState }[]
+  last_signal?: string
+  working: boolean
+  last_entry?: { utc: string; text: string }
+  handoff?: string
+}
+
+// activity is by work id, active works only; null from a server before it.
+export type WorkReport = { works: Work[]; activity: Record<string, WorkActivity> | null }
+
+export async function fetchWorkReport(): Promise<WorkReport> {
   const r = await fetch(`${base()}/work`)
   if (!r.ok) throw new Error(await errorMessage(r))
-  return ((await r.json()) as { works: Work[] }).works ?? []
+  const { works, activity } = (await r.json()) as Partial<WorkReport>
+  return { works: works ?? [], activity: activity ?? null }
+}
+
+export async function fetchWork(): Promise<Work[]> {
+  return (await fetchWorkReport()).works
 }
 
 // Passagens de bastão (F-0386): os HO- da F-0368, somente leitura. A lista já

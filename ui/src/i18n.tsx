@@ -675,6 +675,24 @@ const ptBR = {
       done: 'Concluída',
       abandoned: 'Abandonada',
     },
+    groups: { done: 'Feitos', accept: 'Esperam aceite', doing: 'Em andamento', open: 'Em aberto' },
+    groupCount: (group: 'done' | 'accept' | 'doing' | 'open', n: number) =>
+      `${n} ${{ done: n === 1 ? 'feito' : 'feitos', accept: n === 1 ? 'espera aceite' : 'esperam aceite', doing: 'em andamento', open: 'em aberto' }[group]}`,
+    doneOf: (n: number, of: number) => `${n} de ${of} ${of === 1 ? 'feito' : 'feitos'}`,
+    summary: 'Resumo dos trabalhos ativos',
+    summaryCards: 'Cards dos trabalhos ativos',
+    summaryWorks: 'Agentes',
+    chartLabel: (parts: string) => `Cards por situação: ${parts}`,
+    working: (min: number) => `Trabalhando · sinal ${ageLabel(min, 'pt-BR', 'agora', 'short')}`,
+    quiet: (min: number) => `Sem sinal ${ageLabel(min, 'pt-BR', 'agora', 'short')}`,
+    noSignal: 'Sem sinal nesta máquina',
+    countWorking: (n: number) => `${n} trabalhando`,
+    countQuiet: (n: number) => `${n} sem sinal há 2 h ou mais`,
+    countNoSignal: (n: number) => `${n} sem sinal nesta máquina`,
+    opened: (age: string) => `aberto ${age}`,
+    more: (n: number) => `e mais ${n}`,
+    otherRefs: 'Também cita',
+    lastStep: 'Último passo',
   },
   mirror: {
     title: 'Espelho',
@@ -4365,6 +4383,24 @@ const en: Messages = {
       done: 'Done',
       abandoned: 'Abandoned',
     },
+    groups: { done: 'Done', accept: 'Awaiting acceptance', doing: 'In progress', open: 'Open' },
+    groupCount: (group: 'done' | 'accept' | 'doing' | 'open', n: number) =>
+      `${n} ${{ done: 'done', accept: 'awaiting acceptance', doing: 'in progress', open: 'open' }[group]}`,
+    doneOf: (n: number, of: number) => `${n} of ${of} done`,
+    summary: 'Summary of the active works',
+    summaryCards: 'Cards of the active works',
+    summaryWorks: 'Agents',
+    chartLabel: (parts: string) => `Cards by status: ${parts}`,
+    working: (min: number) => `Working · signal ${ageLabel(min, 'en', 'just now', 'short')}`,
+    quiet: (min: number) => `No signal · last seen ${ageLabel(min, 'en', 'just now', 'short')}`,
+    noSignal: 'No signal on this machine',
+    countWorking: (n: number) => `${n} working`,
+    countQuiet: (n: number) => `${n} with no signal for 2 h or more`,
+    countNoSignal: (n: number) => `${n} with no signal on this machine`,
+    opened: (age: string) => `opened ${age}`,
+    more: (n: number) => `and ${n} more`,
+    otherRefs: 'Also cites',
+    lastStep: 'Last step',
   },
   mirror: {
     title: 'Mirror',
@@ -7152,10 +7188,10 @@ export type Lang = 'pt-BR' | 'en'
 // Backlog down (F-0310 C3).
 type Running = { kind: 'bug_check' | 'spec_review'; at: string; lost: boolean }
 
-function ageLabel(min: number, lang: Lang, now: string): string {
+function ageLabel(min: number, lang: Lang, now: string, style: 'long' | 'short' = 'long'): string {
   if (!Number.isFinite(min)) return '—'
   if (min < 1) return now
-  const rtf = new Intl.RelativeTimeFormat(lang, { numeric: 'always' })
+  const rtf = new Intl.RelativeTimeFormat(lang, { numeric: 'always', style })
   const m = Math.floor(min)
   const d = Math.floor(m / 1440)
   if (m < 60) return rtf.format(-m, 'minute')
