@@ -50,4 +50,50 @@ run stray 'echo v2 >ui/dist/a; echo x >ui/src/a'
 rc=$?
 [ "$rc" != 0 ] && [ "$(git -C "$tmp/stray.git" rev-list --count main)" = 1 ] && ok "refuses paths outside ui/dist" || bad "refuses paths outside ui/dist"
 
+# B-0209: main moves between the server's check and its ref update: retried. The
+# update hook runs exactly there; the wording is the local git's.
+fresh mid
+cat >"$tmp/mid.git/hooks/update" <<'EOF'
+#!/bin/sh
+[ -f raced ] && exit 0
+: >raced
+c=$(git -c user.name=o -c user.email=o@o commit-tree -p refs/heads/main -m other 'refs/heads/main^{tree}')
+git update-ref refs/heads/main "$c"
+EOF
+chmod +x "$tmp/mid.git/hooks/update"
+run mid 'echo v2 >ui/dist/a' && [ "$(git -C "$tmp/mid.git" show main:ui/dist/a)" = v2 ] \
+  && git -C "$tmp/mid.git" log --format=%s main | grep -qx other \
+  && ok "retries when main moves during the push" || { bad "retries when main moves during the push"; cat "$tmp/mid.out"; }
+
+# B-0209: both wordings of that race, whatever git runs here: a fake git in PATH
+# refuses the first push only.
+mkdir "$tmp/bin"
+cat >"$tmp/bin/git" <<'EOF'
+#!/bin/sh
+if [ "$1" = push ] && [ ! -f "$FAKE_PUSHED" ]; then
+  : >"$FAKE_PUSHED"
+  echo " ! [remote rejected] HEAD -> main ($FAKE_REASON)" >&2
+  exit 1
+fi
+exec "$REAL_GIT" "$@"
+EOF
+chmod +x "$tmp/bin/git"
+real_git=$(command -v git)
+n=0
+for reason in "cannot lock ref 'refs/heads/main': is at 71fa311 but expected 6f9fe1c" "incorrect old value provided"; do
+  n=$((n+1))
+  fresh "word$n"
+  (export PATH="$tmp/bin:$PATH" REAL_GIT="$real_git" FAKE_REASON="$reason" FAKE_PUSHED="$tmp/word$n.pushed"; run "word$n" 'echo v2 >ui/dist/a') \
+    && [ "$(git -C "$tmp/word$n.git" show main:ui/dist/a)" = v2 ] \
+    && ok "retries on: $reason" || { bad "retries on: $reason"; cat "$tmp/word$n.out"; }
+done
+
+# B-0209: a lock file left on the server never clears: one attempt, refused.
+fresh locked
+: >"$tmp/locked.git/refs/heads/main.lock"
+run locked 'echo v2 >ui/dist/a'
+rc=$?
+[ "$rc" != 0 ] && grep -q 'push was refused' "$tmp/locked.out" && ! grep -q 'fetching and' "$tmp/locked.out" \
+  && ok "a leftover ref lock is not retried" || { bad "a leftover ref lock is not retried"; cat "$tmp/locked.out"; }
+
 exit $fail

@@ -36,9 +36,11 @@ while [ "$attempt" -le "$PIN_ATTEMPTS" ]; do
     exit 0
   fi
   cat "$log"
-  # Only a non-fast-forward rejection means main moved; anything else
-  # (ruleset, pre-receive, auth) will not heal by retrying.
-  if ! grep -Eq 'fetch first|non-fast-forward' "$log"; then
+  # Only a rejection because main moved is retried; anything else (ruleset,
+  # pre-receive, auth, a leftover ref lock) will not heal by retrying. The last
+  # two texts are main moving during the push (B-0209): git up to 2.50 and
+  # GitHub, then git 2.51 on.
+  if ! grep -Eq 'fetch first|non-fast-forward|cannot lock ref .*: is at [0-9a-f]+ but expected|incorrect old value provided' "$log"; then
     echo "push was refused (not because main advanced); see git's error above"
     exit 1
   fi

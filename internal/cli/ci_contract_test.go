@@ -214,6 +214,85 @@ func TestPinPushRetriesWhenMainAdvances(t *testing.T) {
 	})
 }
 
+// TestPinPushRetriesWhenMainMovesDuringThePush pins the race the server words
+// differently from a stale push: main moves between its check and its ref
+// update. A lock file left on the server is not that race.
+// B-0209
+func TestPinPushRetriesWhenMainMovesDuringThePush(t *testing.T) {
+	pinned := func(t *testing.T, origin, out string, err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatalf("pin failed: %v\n%s", err, out)
+		}
+		if got := pinGit(t, origin, "show", "main:docs.lock"); got != "snap1\n" {
+			t.Errorf("docs.lock on origin/main = %q, want snap1", got)
+		}
+	}
+	// The update hook runs exactly there; the wording is the local git's.
+	t.Run("real race", func(t *testing.T) {
+		origin, job, _ := pinRepos(t)
+		hook := `#!/bin/sh
+[ -f raced ] && exit 0
+: >raced
+c=$(git -c user.name=o -c user.email=o@o commit-tree -p refs/heads/main -m other 'refs/heads/main^{tree}')
+git update-ref refs/heads/main "$c"
+`
+		if err := os.WriteFile(filepath.Join(origin, "hooks", "update"), []byte(hook), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		out, err := runPin(t, job, "echo snap1 > docs.lock")
+		pinned(t, origin, out, err)
+		if got := pinGit(t, origin, "log", "--format=%s", "main"); !strings.Contains(got, "other\n") {
+			t.Errorf("racing commit lost:\n%s", got)
+		}
+	})
+	// Both wordings, whatever git runs here: a fake git in PATH refuses the
+	// first push only.
+	for name, reason := range map[string]string{
+		"cannot lock ref": "cannot lock ref 'refs/heads/main': is at 71fa311 but expected 6f9fe1c",
+		"incorrect old":   "incorrect old value provided",
+	} {
+		t.Run(name, func(t *testing.T) {
+			origin, job, _ := pinRepos(t)
+			realGit, err := exec.LookPath("git")
+			if err != nil {
+				t.Fatal(err)
+			}
+			bin := t.TempDir()
+			fake := `#!/bin/sh
+if [ "$1" = push ] && [ ! -f "$FAKE_PUSHED" ]; then
+  : >"$FAKE_PUSHED"
+  echo " ! [remote rejected] HEAD -> main ($FAKE_REASON)" >&2
+  exit 1
+fi
+exec "$REAL_GIT" "$@"
+`
+			if err := os.WriteFile(filepath.Join(bin, "git"), []byte(fake), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			t.Setenv("REAL_GIT", realGit)
+			t.Setenv("FAKE_REASON", reason)
+			t.Setenv("FAKE_PUSHED", filepath.Join(bin, "pushed"))
+			t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+			out, err := runPin(t, job, "echo snap1 > docs.lock")
+			pinned(t, origin, out, err)
+		})
+	}
+	t.Run("leftover lock is not retried", func(t *testing.T) {
+		origin, job, _ := pinRepos(t)
+		if err := os.WriteFile(filepath.Join(origin, "refs", "heads", "main.lock"), nil, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		out, err := runPin(t, job, "echo snap1 > docs.lock")
+		if err == nil {
+			t.Fatalf("want failure, got success\n%s", out)
+		}
+		if !strings.Contains(out, "push was refused") || strings.Contains(out, "fetching and re-pinning") {
+			t.Errorf("want one attempt and the refusal:\n%s", out)
+		}
+	})
+}
+
 func readPinScript(t *testing.T) string {
 	t.Helper()
 	data, err := os.ReadFile(filepath.Join("..", "..", pinScript))
