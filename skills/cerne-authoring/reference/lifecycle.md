@@ -79,16 +79,29 @@ On standard or advanced specs (any under `gates.approve = review`), before askin
 
 1. Is it what the person asked (`asked:`), nothing missing or added?
 2. Claims about today: open each `file:line`; run it and compare (throwaway).
-3. A number: measure it and report the number.
-4. Criteria: testable as written, failure path said? Any contradict each other or a decision? What would still fail?
-5. What would force a design decision.
+3. Number: measure it and report the number.
+4. Criteria: testable as written, failure path? Any contradict another or a decision? What would still fail?
+5. What would force a design decision
 6. Other places: texts, screens, tests that pin today's behavior, vs "Where else this shows up" ("Onde mais aparece").
+7. Security: `cerne guide "security review"`.
 
-On first line `approve` (nothing needs changing; a smaller finding is the builder's) or `request-changes`; one finding per line with severity and what you could not check.
+On first line `approve` (nothing needs changing; smaller finding: builder's) or `request-changes`; one finding per line, severity, what you could not check.
 
-First `cerne spec review <id> --start` (optional; on failure, open the critic anyway). Then `cerne spec review <id> --verdict <v> --file <f>`, `--spec-changed` if changed.
+`cerne spec review <id> --start` (optional; failed? open the critic anyway), then `cerne spec review <id> --verdict <v> --file <f>`, `--spec-changed` if changed.
 
-Pass 2 gets the earlier findings and changes. Never ask another critic about the same text.
+Pass 2 gets the earlier findings, changes. Never ask another critic about the same text.
+
+### Security review
+
+Only for a spec or a diff that takes outside data, decides who may act, holds a secret or deletes; any other, stop here. Ask:
+
+1. Who writes each value it trusts? A request, a file name, a path, an environment variable, another process's command line and a model's answer are all outside data, whatever channel brings them.
+2. Who may do this, and is it checked on every path: each route, command, alias, flag and background job?
+3. Where does a secret or personal data end up: log, error, file, URL, command line, a third party?
+4. What is deleted or overwritten, and can someone swap the target (a symlink, `..`, a name they choose)?
+5. How would someone misuse it on purpose? Is there a criterion, and a test, for the refusal?
+
+A finding names who attacks, where they get in and what they gain. Without that path it is not a finding: do not list generic advice. In a spec, an open door with no criterion for the refusal is a finding.
 
 ### Approval by the critic's round
 
