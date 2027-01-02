@@ -96,8 +96,9 @@ export function Charts({ rep }: { rep: UsageReport }) {
         <NotesChart rep={rep} />
         <HooksChart rep={rep} />
         <ToolsChart rep={rep} />
-        <AnswersCharts rep={rep} />
         <KnowledgeChart rep={rep} />
+        {/* Last, so that its two charts share a row. */}
+        <AnswersCharts rep={rep} />
       </div>
     </>
   )

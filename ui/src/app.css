@@ -5489,7 +5489,8 @@ details.dream-block[open] { padding-bottom: 1rem; }
 .role-charts .usage-bar-label, .usage-models .usage-bar-label { grid-column: 1 / -1; }
 .role-charts .usage-bar-label, .role-combo .usage-bar-label, .usage-models .usage-bar-label { overflow: visible; white-space: normal; overflow-wrap: anywhere; }
 .role-charts .usage-bar-value, .usage-models .usage-bar-value { white-space: normal; }
-.usage-charts > .usage-unmeasured { grid-column: 1 / -1; margin: 0; font-size: 0.85rem; }
+/* Closer to the charts it completes than the grid's own gap. */
+.usage-charts > .usage-unmeasured { grid-column: 1 / -1; margin: -0.75rem 0 0; font-size: 0.85rem; }
 .ask-spent { margin: 0.25rem 0 0; font-size: 0.85rem; }
 .usage-bar-dim .usage-bar-label { color: var(--muted); }
 .usage-bar-dim .usage-bar-fill { background: var(--border-field); }

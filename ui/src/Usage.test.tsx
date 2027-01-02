@@ -1554,6 +1554,18 @@ describe('Usage — models of ask (F-0828)', () => {
     expect(input.closest('.usage-models')).not.toBeNull()
   })
 
+  it('F-0828 crit. 5: the two charts share the last row, and the unmeasured answers come right after them', async () => {
+    await show([row('gpt-5', 1, 1, 500, 40)])
+    const items = [...document.querySelector('.usage-charts')!.children].map((e) => (e.querySelector('h3') ?? e).textContent)
+    expect(items.slice(-3)).toEqual([
+      'Input tokens of cerne ask, by model (with cache)',
+      'Output tokens of cerne ask, by model',
+      'Answers not measured, because the AI did not report the tokens: gpt-5 (1 question).',
+    ])
+    // Two columns: an odd number of charts before the pair would split it.
+    expect((items.length - 3) % 2).toBe(0)
+  })
+
   it('F-0828 crit. 5: only unmeasured answers: a sentence in place of the charts, no empty bar', async () => {
     await show([row('', 0, 2, 0, 0)])
     expect(screen.getByText('No measured answer in the period.')).toBeInTheDocument()
