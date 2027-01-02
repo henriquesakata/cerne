@@ -125,6 +125,7 @@ func TestDreamNotesDue_InTheMiddleOfAWholePass(t *testing.T) {
 }
 
 // F-0801 crit. 4: past 15 notes the command says how many wait for the next pass.
+// F-0820 crit. 8
 func TestDreamNotesDue_SaysHowManyWaitForTheNextPass(t *testing.T) {
 	projDir, repoDir := dreamNotesProject(t, "delegation")
 	var ids []string
@@ -136,8 +137,54 @@ func TestDreamNotesDue_SaysHowManyWaitForTheNextPass(t *testing.T) {
 		ids = append(ids, n.ID)
 	}
 	noisyNotes(t, projDir, repoDir, ids...)
-	if out := dreamRun1(t, projDir, "--notes", "--due"); !strings.Contains(out, "15 note(s) the cards showed in the wrong place (2 more wait for the next pass)") {
+	if out := dreamRun1(t, projDir, "--notes", "--due"); !strings.Contains(out, "15 note(s): 15 with signals from the cards, 0 only for lack of a condition, 2 left for the next pass") {
 		t.Errorf("output:\n%s", out)
+	}
+}
+
+// F-0820 crit. 8: the command says how many notes came by a signal, how many
+// only for lack of a condition and how many are left; the ingest names the ones
+// the answer said nothing of.
+func TestDreamNotesDue_SaysWhyTheyCameAndWhichWentUnanswered(t *testing.T) {
+	projDir, repoDir := dreamNotesProject(t, "delegation")
+	var ids []string
+	for i := range 16 {
+		n, err := app.CreateNote(repoDir, projDir, strings.Repeat(string(rune('a'+i)), 6), "Body.", nil, nil, nil, nil, "", nil, true, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids = append(ids, n.ID)
+	}
+	noisyNotes(t, projDir, repoDir, ids[0], ids[1])
+	out := dreamRun1(t, projDir, "--notes", "--due")
+	if !strings.Contains(out, "15 note(s): 2 with signals from the cards, 13 only for lack of a condition, 1 left for the next pass") {
+		t.Errorf("output:\n%s", out)
+	}
+	writePending(t, projDir, "due-1.json", `[{"kind":"left_out","target":"`+ids[0]+`","text":"seen","reason":"no moment"},
+		{"kind":"left_out","target":"`+ids[1]+`","text":"seen","reason":""}]`)
+	out = dreamRun1(t, projDir, "--notes", "--due", "--ingest")
+	line := ""
+	for _, l := range strings.Split(out, "\n") {
+		if strings.HasPrefix(l, "No proposal and no reason for") {
+			line = l
+		}
+	}
+	if !strings.Contains(line, "14 note(s)") || strings.Contains(line, ids[0]+",") || !strings.Contains(line, ids[1]) {
+		t.Errorf("ingest:\n%s", out)
+	}
+}
+
+// F-0820 crit. 7: the ingest says the word of an about: it left out, and why.
+func TestDreamNotesDue_SaysTheAboutItLeftOut(t *testing.T) {
+	projDir, repoDir := dreamNotesProject(t, "delegation")
+	if _, err := app.CreateNote(repoDir, projDir, "Alpha", "Alpha body.", nil, nil, nil, nil, "", nil, true, false); err != nil {
+		t.Fatal(err)
+	}
+	dreamRun1(t, projDir, "--notes", "--due")
+	writePending(t, projDir, "due-1.json", `[{"kind":"trigger","target":"N-0001","when":["edit:a.go","about:ci"],"gist":"g","reason":"r"}]`)
+	out := dreamRun1(t, projDir, "--notes", "--due", "--ingest")
+	if !strings.Contains(out, `N-0001: about:ci left out`) || !strings.Contains(out, "letters") || !strings.Contains(out, "Queued 1 proposal(s)") {
+		t.Errorf("ingest:\n%s", out)
 	}
 }
 

@@ -189,66 +189,73 @@ func NotesDue(repoDir string) (int, error) {
 	return len(dueNotes(notes, queue, events, eventMissSigns(events))), nil
 }
 
+// DueCounts says why the notes of a short pass are in it, and how many are left
+// for the next one (F-0820).
+type DueCounts struct{ Signal, Bare, Left int }
+
 // BuildDreamNotesDue writes the request of the short pass, answered into the
-// path answer, and says how many notes are left for the next one. No note in
-// the pass means none waits. Nothing is written.
-func BuildDreamNotesDue(repoDir, projDir, cacheDir, focus, answer string, now time.Time) (pass DreamNotesPass, request string, waiting int, err error) {
-	due, signs, waiting, err := pickDue(repoDir, cacheDir)
+// path answer, and counts its notes. No note in the pass means none waits. Nothing is written.
+func BuildDreamNotesDue(repoDir, projDir, cacheDir, focus, answer string, now time.Time) (pass DreamNotesPass, request string, counts DueCounts, err error) {
+	due, signs, counts, err := pickDue(repoDir, cacheDir)
 	if err != nil || len(due) == 0 {
-		return pass, "", 0, err
+		return pass, "", counts, err
 	}
 	picked := make([]store.Note, len(due))
 	for i, d := range due {
 		picked[i] = d.note
 	}
 	if pass, err = newDreamNotesPass(repoDir, picked, now); err != nil {
-		return pass, "", 0, err
+		return pass, "", counts, err
 	}
 	blocks, cardsErr, err := dreamNoteBlocks(repoDir, projDir, cacheDir, picked, pass.Hashes, dreamNoteData{misses: groupMisses(signs), place: duePlaces(repoDir, due)})
 	if err != nil {
-		return pass, "", 0, err
+		return pass, "", counts, err
 	}
 	use, err := ComponentUsage(repoDir)
 	if err != nil {
-		return pass, "", 0, err
+		return pass, "", counts, err
 	}
 	pass.Due, pass.Parts, pass.PartNotes = true, 1, [][]string{dreamBlockIDs(blocks)}
-	return pass, dreamNotesDuePrompt(store.DocsLanguage(repoDir), blocks, cardsErr != nil, slices.Sorted(maps.Keys(use)), focus, answer), waiting, nil
+	return pass, dreamNotesDuePrompt(store.DocsLanguage(repoDir), blocks, cardsErr != nil, slices.Sorted(maps.Keys(use)), focus, answer), counts, nil
 }
 
 // pickDue is the notes of a short pass: the ones with signals first, then the
-// ones that wait for a condition (F-0820), and how many are left.
-func pickDue(repoDir, cacheDir string) (due []dueNote, signs []missSign, waiting int, err error) {
+// ones that wait for a condition (F-0820), and their count.
+func pickDue(repoDir, cacheDir string) (due []dueNote, signs []missSign, counts DueCounts, err error) {
 	events, err := store.ReadEvents(repoDir)
 	if err != nil {
-		return nil, nil, 0, err
+		return nil, nil, counts, err
 	}
 	notes, err := store.LoadAllNotes(repoDir)
 	if err != nil {
-		return nil, nil, 0, err
+		return nil, nil, counts, err
 	}
 	queue, err := store.LoadDreamProposals(repoDir)
 	if err != nil {
-		return nil, nil, 0, err
+		return nil, nil, counts, err
 	}
 	cited, err := citedMissSigns(repoDir, cacheDir, events)
 	if err != nil {
-		return nil, nil, 0, err
+		return nil, nil, counts, err
 	}
 	signs = append(eventMissSigns(events), cited...)
 	all := noteSignals(notes, queue, events, signs)
 	due = bySignal(all)
+	counts.Signal = len(due)
 	bare, err := byReach(repoDir, lint.ConditionQueue(notes, queue, events), events)
 	if err != nil {
-		return nil, nil, 0, err
+		return nil, nil, counts, err
 	}
 	for _, n := range bare {
 		if d := all[n.ID]; d != nil && !d.waits() {
 			due = append(due, *d)
 		}
 	}
-	waiting = max(len(due)-dreamNotesDueMax, 0)
-	return due[:len(due)-waiting], signs, waiting, nil
+	counts.Left = max(len(due)-dreamNotesDueMax, 0)
+	due = due[:len(due)-counts.Left]
+	counts.Signal = min(counts.Signal, len(due))
+	counts.Bare = len(due) - counts.Signal
+	return due, signs, counts, nil
 }
 
 // byReach sorts the notes that wait for a condition: the ones more cards got,

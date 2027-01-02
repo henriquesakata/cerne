@@ -606,22 +606,33 @@ func (res DreamNotesIngest) payload(pass DreamNotesPass, answered []int, now tim
 
 // dueAnswered is which notes of read a short pass answered: a queued proposal
 // gives it a condition, or one a person refused before did, or the answer left
-// it out saying why.
-func dueAnswered(read []string, answer []RawDreamNote, kept []store.DreamProposal, dropped map[string][]string) []string {
-	got := map[string]bool{}
+// it out saying why. silent are the ones it has no proposal nor reason for.
+func dueAnswered(read []string, answer []RawDreamNote, kept []store.DreamProposal, dropped map[string][]string) (got, silent []string) {
+	answered, said := map[string]bool{}, map[string]bool{}
 	for _, p := range kept {
 		if p.NewWhen != nil && len(domain.WithoutAbout(*p.NewWhen)) > 0 {
-			got[p.Target] = true
+			answered[p.Target] = true
 		}
 	}
 	for _, r := range answer {
-		id := domain.CanonicalID(r.Target)
-		refused := len(domain.WithoutAbout(r.When)) > 0 && slices.Contains(dropped[DreamDropRejected], ClipExcerpt(oneLine(r.Target)))
-		if r.leftOut() && strings.TrimSpace(r.Reason) != "" || !r.leftOut() && refused {
-			got[id] = true
+		why := strings.TrimSpace(r.Reason) != ""
+		for _, id := range canonicalList(r.Target) {
+			said[id] = said[id] || !r.leftOut() || why
+			refused := len(domain.WithoutAbout(r.When)) > 0 && slices.Contains(dropped[DreamDropRejected], ClipExcerpt(oneLine(r.Target)))
+			if r.leftOut() && why || !r.leftOut() && refused {
+				answered[id] = true
+			}
 		}
 	}
-	return slices.DeleteFunc(slices.Clone(read), func(id string) bool { return !got[id] })
+	for _, id := range read {
+		if answered[id] {
+			got = append(got, id)
+		}
+		if !said[id] {
+			silent = append(silent, id)
+		}
+	}
+	return got, silent
 }
 
 // IngestDreamNotes filters the answer against the pass and queues what passes
@@ -672,7 +683,9 @@ func IngestDreamNotes(repoDir, projDir string, pass DreamNotesPass, answered []i
 		}
 		payload := res.payload(pass, answered, now)
 		if pass.Due { // which were answered, for the queue of the ones without a condition (F-0820)
-			payload["notes_answered"] = strings.Join(dueAnswered(pass.read(answered), answer, kept, dropped), ",")
+			var got []string
+			got, res.Unanswered = dueAnswered(pass.read(answered), answer, kept, dropped)
+			payload["notes_answered"] = strings.Join(got, ",")
 		}
 		run.payload(payload)
 		if err := store.AppendEvent(repoDir, domain.NewEvent("dream", "dream.notes_ingested", payload, EventActor())); err != nil {

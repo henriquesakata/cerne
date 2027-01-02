@@ -151,11 +151,11 @@ func dueFixture(t *testing.T) (repo, proj, cache string) {
 
 func dueBuild(t *testing.T, repo, proj, cache string) (DreamNotesPass, string, int) {
 	t.Helper()
-	pass, request, waiting, err := BuildDreamNotesDue(repo, proj, cache, "Only the release matters.", "due-1.json", time.Now().AddDate(1, 0, 0))
+	pass, request, counts, err := BuildDreamNotesDue(repo, proj, cache, "Only the release matters.", "due-1.json", time.Now().AddDate(1, 0, 0))
 	if err != nil {
 		t.Fatal(err)
 	}
-	return pass, request, waiting
+	return pass, request, counts.Left
 }
 
 // F-0801 crit. 1, 4, 6, 8: the request brings the waiting notes whole, the one

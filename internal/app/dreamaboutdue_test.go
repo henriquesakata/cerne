@@ -157,10 +157,10 @@ func TestDreamAboutOfAMissedNote(t *testing.T) {
 		lists string
 		want  []string
 	}{
-		"swapped":        {`"when":["` + glob + `","about:asana"],`, []string{glob, "about:asana"}},
-		"taken out":      {`"when":["` + glob + `"],`, []string{glob}},
+		"swapped":         {`"when":["` + glob + `","about:asana"],`, []string{glob, "about:asana"}},
+		"taken out":       {`"when":["` + glob + `"],`, []string{glob}},
 		"same, reordered": {`"when":["` + glob + `","edit:internal/app/**","about:jira,trello"],`, []string{glob, "edit:internal/app/**", "about:trello,jira"}},
-		"refused stays":  {`"when":["` + glob + `","edit:internal/app/**","about:ci"],`, []string{glob, "edit:internal/app/**", "about:trello,jira"}},
+		"refused stays":   {`"when":["` + glob + `","edit:internal/app/**","about:ci"],`, []string{glob, "edit:internal/app/**", "about:trello,jira"}},
 	} {
 		if when, dropped, _ := aboutFilter(t, repo, proj, cache, "N-0006", c.lists); !slices.Equal(when, c.want) {
 			t.Errorf("%s: %v, dropped %v", name, when, dropped)
