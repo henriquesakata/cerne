@@ -1,0 +1,143 @@
+package lint
+
+import (
+	"path"
+	"regexp"
+	"strings"
+)
+
+// A test is always skipped (F-0833) only in the forms below: a skip that
+// depends on a condition, and every other language, is read as before.
+var (
+	jsSkipDeclRe  = regexp.MustCompile("^(?:(?:xit|xtest|xdescribe|(?:it|test|describe|test\\.describe)\\.skip|(?:it|test)\\.todo|test\\.fixme)\\.each\\b|(?:xit|xtest|xdescribe|(?:it|test|describe|test\\.describe)\\.skip|(?:it|test)\\.todo|test\\.fixme)\\s*\\(\\s*['\"`])")
+	jsTestDeclRe  = regexp.MustCompile(`^(?:it|test)\b[\w.]*\s*\(`)
+	jsBodyOpenRe  = regexp.MustCompile(`(?:=>|\bfunction\b[^(){}]*\([^()]*\))\s*\{`)
+	jsSkipFirstRe = regexp.MustCompile(`^(?:\s|//[^\n]*|/\*(?s:.*?)\*/)*test\.(?:skip|fixme)\(\s*\)`)
+
+	pySkipDecoRe = regexp.MustCompile(`^@(?:pytest\.mark|unittest)\.skip\b`)
+	// header of a test function, comments and a docstring, then the skip
+	pySkipFirstRe = regexp.MustCompile(`^(?:async\s+)?def\s+test\w*\s*\((?s:.*?)\)\s*(?:->[^:\n]*)?:` +
+		`(?:\s|#[^\n]*)*(?:[rRuU]?(?:"""(?s:.*?)"""|'''(?s:.*?)'''|"[^"\n]*"|'[^'\n]*')(?:\s|;|#[^\n]*)*)?` +
+		`(?:pytest\.skip|self\.skipTest)\(`)
+
+	goSkipFirstRe = regexp.MustCompile(`^func\s+Test\w*\s*\([^)]*\)\s*\{` +
+		`(?:\s|;|//[^\n]*|/\*(?s:.*?)\*/|t\.(?:Parallel|Helper)\(\))*t\.(?:Skip|Skipf|SkipNow)\(`)
+)
+
+// testLang is how the declarations of one language read.
+type testLang struct {
+	comments []string // openers of a line that is only a comment
+	// skips reports whether the declaration starting block is always skipped;
+	// marked says a skip decorator sits above it.
+	skips func(block []string, marked bool) bool
+}
+
+var slashComments = []string{"//", "/*", "*"}
+
+func testLangOf(file string) (testLang, bool) {
+	switch path.Ext(file) {
+	case ".js", ".jsx", ".mjs", ".cjs", ".ts", ".tsx", ".mts", ".cts":
+		return testLang{slashComments, jsSkips}, true
+	case ".py":
+		return testLang{[]string{"#"}, pySkips}, true
+	case ".go":
+		return testLang{slashComments, goSkips}, true
+	}
+	return testLang{}, false
+}
+
+func jsSkips(block []string, _ bool) bool {
+	text := strings.TrimLeft(strings.Join(block, "\n"), " \t")
+	if jsSkipDeclRe.MatchString(text) {
+		return true
+	}
+	if !jsTestDeclRe.MatchString(text) {
+		return false
+	}
+	body := jsBodyOpenRe.FindStringIndex(text)
+	return body != nil && jsSkipFirstRe.MatchString(text[body[1]:])
+}
+
+func pySkips(block []string, marked bool) bool {
+	head := strings.TrimLeft(block[0], " \t")
+	isDecl := strings.HasPrefix(head, "def ") || strings.HasPrefix(head, "async def ") || strings.HasPrefix(head, "class ")
+	return isDecl && (marked || pySkipFirstRe.MatchString(strings.TrimLeft(strings.Join(block, "\n"), " \t")))
+}
+
+func goSkips(block []string, _ bool) bool {
+	return strings.HasPrefix(block[0], "func Test") && goSkipFirstRe.MatchString(strings.Join(block, "\n"))
+}
+
+// blockEnd is the line after the block declared at line i: the first one not
+// blank, not only closing, indented no deeper than it (F-0833 crit. 5).
+func blockEnd(lines []string, i int) int {
+	depth := indentOf(lines[i])
+	j := i + 1
+	for ; j < len(lines); j++ {
+		t := strings.TrimSpace(lines[j])
+		if t != "" && !strings.ContainsRune(")]}", rune(t[0])) && indentOf(lines[j]) <= depth {
+			break
+		}
+	}
+	return j
+}
+
+func indentOf(line string) int { return len(line) - len(strings.TrimLeft(line, " \t")) }
+
+func onlyComment(trimmed string, openers []string) bool {
+	for _, o := range openers {
+		if strings.HasPrefix(trimmed, o) {
+			return true
+		}
+	}
+	return trimmed == ""
+}
+
+// skippedLines says which lines of the test file are in an always skipped
+// test: its declaration, the comments, decorators and blank lines right above
+// it, and its block. nil for a file that holds none or another language.
+func skippedLines(file, text string) []bool {
+	lang, ok := testLangOf(file)
+	if !ok || !mayHoldSkip(text) {
+		return nil
+	}
+	lines := strings.Split(text, "\n")
+	out := make([]bool, len(lines))
+	lead, marked := -1, false // the run of comments and decorators above
+	for i := 0; i < len(lines); i++ {
+		t := strings.TrimSpace(lines[i])
+		isComment := onlyComment(t, lang.comments)
+		if isComment || strings.HasPrefix(t, "@") {
+			if lead < 0 {
+				lead = i
+			}
+			if !isComment {
+				marked = marked || pySkipDecoRe.MatchString(t)
+				i = blockEnd(lines, i) - 1 // the decorator's continuation lines
+			}
+			continue
+		}
+		end := blockEnd(lines, i)
+		if lang.skips(lines[i:end], marked) {
+			from := i
+			if lead >= 0 {
+				from = lead
+			}
+			for j := from; j < end; j++ {
+				out[j] = true
+			}
+		}
+		lead, marked = -1, false
+	}
+	return out
+}
+
+// mayHoldSkip spares the walk of a file with no word any skip is written with.
+func mayHoldSkip(text string) bool {
+	for _, w := range []string{"skip", "Skip", "todo", "fixme", "xit", "xtest", "xdescribe"} {
+		if strings.Contains(text, w) {
+			return true
+		}
+	}
+	return false
+}

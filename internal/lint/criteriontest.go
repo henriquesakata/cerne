@@ -41,6 +41,8 @@ type TestMark struct {
 	Nums []int
 	File string
 	Line int
+	// Skipped says the mark is in a test that is always skipped (F-0833).
+	Skipped bool
 }
 
 // TestIndex is the scan's result: how many test files were read and every mark
@@ -64,7 +66,8 @@ var (
 )
 
 // ParseTestMarks returns the marks in one test file: only text after a comment
-// opener counts, so a string literal or code never marks a criterion.
+// opener counts, so a string literal or code never marks a criterion. The
+// file's extension says how to tell a mark in an always skipped test (F-0833).
 func ParseTestMarks(file, text string) []TestMark {
 	var out []TestMark
 	for i, line := range strings.Split(text, "\n") {
@@ -83,6 +86,13 @@ func ParseTestMarks(file, text string) []TestMark {
 		}
 		for _, id := range bugMarkRe.FindAllString(c, -1) {
 			out = append(out, TestMark{ID: id, File: file, Line: i + 1})
+		}
+	}
+	if len(out) > 0 {
+		if skipped := skippedLines(file, text); skipped != nil {
+			for i := range out {
+				out[i].Skipped = skipped[out[i].Line-1]
+			}
 		}
 	}
 	return out
