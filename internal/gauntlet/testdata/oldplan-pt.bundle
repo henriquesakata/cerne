@@ -26,6 +26,7 @@ Além dos critérios, ataque:
 - Classe ou módulo que mistura responsabilidades: julgue pela coesão, por quem tem a informação (especialista) e pelo acoplamento, e diga o que está junto e não devia. O tamanho da classe não é achado.
 - Repetição dentro do próprio diff.
 - Teste que depende de fuso horário, idioma, relógio, ordem ou rede.
+- Segurança, se o diff recebe dado externo, decide quem pode, guarda segredo ou apaga: confira quem escreve cada valor em que o código confia, se a permissão é checada em todos os caminhos, se um segredo chega aonde outros possam ler, e se o alvo do que é apagado pode ser trocado. Diga quem ataca, por onde entra e o que consegue; sem esse caminho, não é achado.
 === O QUE MAIS ATACAR (fim) ===
 
 === REGRAS DO PROJETO (início) ===

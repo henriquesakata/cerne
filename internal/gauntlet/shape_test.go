@@ -108,3 +108,43 @@ func TestAssembleWhatElseToAttack(t *testing.T) {
 		}
 	}
 }
+
+// F-0834 crit. 1, 4: every bundle asks for the attack path, after the other
+// items, and says that a finding without the path is none.
+func TestAssembleAsksForTheAttackPath(t *testing.T) {
+	for _, tc := range []struct {
+		lang       doclang.Lang
+		start, end string
+		last, head string
+		wants      []string
+	}{
+		{doclang.PT, "=== O QUE MAIS ATACAR (início) ===", "=== O QUE MAIS ATACAR (fim) ===",
+			"- Teste que depende", "\n- Segurança, se o diff recebe dado externo, decide quem pode, guarda segredo ou apaga: ",
+			[]string{"quem escreve cada valor em que o código confia", "a permissão é checada em todos os caminhos",
+				"um segredo chega aonde outros possam ler", "o alvo do que é apagado pode ser trocado",
+				"Diga quem ataca, por onde entra e o que consegue; sem esse caminho, não é achado."}},
+		{doclang.EN, "=== WHAT ELSE TO ATTACK (start) ===", "=== WHAT ELSE TO ATTACK (end) ===",
+			"- A test that depends", "\n- Security, if the diff takes outside data, decides who may act, holds a secret or deletes: ",
+			[]string{"who writes each value the code trusts", "permission is checked on every path",
+				"a secret lands where others can read it", "the target of a delete can be swapped",
+				"Say who attacks, where they get in and what they gain; without that path it is not a finding."}},
+	} {
+		got, err := Assemble(Input{Lang: tc.lang, Spec: specPT, Diff: "d"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		block := between(t, got, tc.start, tc.end)
+		_, after, ok := strings.Cut(block, tc.last)
+		_, item, found := strings.Cut(after, tc.head)
+		if !ok || !found {
+			t.Errorf("%s: no security item after the others:\n%s", tc.lang, block)
+			continue
+		}
+		item, _, _ = strings.Cut(item, "\n")
+		for _, want := range tc.wants {
+			if !strings.Contains(item, want) {
+				t.Errorf("%s: the item lacks %q:\n%s", tc.lang, want, item)
+			}
+		}
+	}
+}
