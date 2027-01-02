@@ -133,6 +133,7 @@ func runAsk(cmd *cobra.Command, dir, query string, opts askOpts) error {
 		top = append(top, snippets[i].Source)
 	}
 	recordQuery(cmd, ctx.repoDir, "ask", query, len(snippets), top)
+	recordAnsweredNotes(cmd, ctx.repoDir, snippets[:len(top)])
 	ideas := app.RelatedIdeas(ctx.projDir, ctx.repoDir, query)
 	defer printIdeaNotice(out, opts.asJSON, ideas)
 
@@ -144,7 +145,6 @@ func runAsk(cmd *cobra.Command, dir, query string, opts askOpts) error {
 		return enc.Encode(askJSON{snippets, ideas, syncedAtJSON(synced)})
 	}
 
-	recordAnsweredNotes(cmd, ctx.repoDir, snippets[:len(top)])
 	prompt := ask.BuildAskPrompt(store.DocsLanguage(ctx.repoDir), query, snippets, !opts.noPreamble)
 	// A provider mode calls the model and prints the answer. Delegation
 	// (default) prints the assembled prompt for the host agent to answer inline.
@@ -155,8 +155,8 @@ func runAsk(cmd *cobra.Command, dir, query string, opts askOpts) error {
 	return nil
 }
 
-// recordAnsweredNotes counts as read the notes among the sources an answer is
-// made from (F-0824).
+// recordAnsweredNotes counts as read the notes among the sources an ask prints
+// or answers from, --json too: the MCP ask tool runs with it (F-0824).
 func recordAnsweredNotes(cmd *cobra.Command, repoDir string, sources []ask.Snippet) {
 	for _, s := range sources {
 		if s.Kind == "note" {

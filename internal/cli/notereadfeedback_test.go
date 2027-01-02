@@ -123,3 +123,15 @@ func TestTwoCardsThatSearchedForANoteMakeItDue(t *testing.T) {
 		t.Fatalf("the request lacks the miss: %v\n%s", err, request)
 	}
 }
+
+// F-0824 crit. 5: the MCP ask tool runs with --json and prints the notes whole,
+// so what it answered counts as read too.
+func TestANoteAnsweredByTheMCPAskTakesAnAnswer(t *testing.T) {
+	projDir, _ := readingCard(t, 1)
+	if out, err := jsonExec(projDir, false)([]string{"ask", "boleto N-0001", "--json"}, ""); err != nil || !strings.Contains(string(out), "N-0001") {
+		t.Fatalf("ask: %v\n%s", err, out)
+	}
+	if out := asksAbout(t, projDir); !strings.Contains(out, readGroup+"  N-0001  ") {
+		t.Fatalf("complete:\n%s", out)
+	}
+}
