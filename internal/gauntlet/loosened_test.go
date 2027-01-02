@@ -224,3 +224,75 @@ func TestLoosenedNotInsideAString(t *testing.T) {
 	// An apostrophe in a comment does not hide the silencer after it.
 	wantSignals(t, fileDiff("f.py", "+x = 1  # don't  # noqa"), "checker silenced: `f.py`:10")
 }
+
+// changed asserts the signals of one changed line of file.
+func changed(t *testing.T, file, line string, kinds ...string) {
+	t.Helper()
+	var want []string
+	for _, k := range kinds {
+		switch k {
+		case "checks":
+			want = append(want, "fewer check lines: `"+file+"`:10 (1 removed, 0 added)")
+		case "skip":
+			want = append(want, "skip or focus added: `"+file+"`:10")
+		case "silenced":
+			want = append(want, "checker silenced: `"+file+"`:10")
+		}
+	}
+	op := "+"
+	if slices.Contains(kinds, "checks") {
+		op = "-"
+	}
+	if got := signals(loosened(t, fileDiff(file, op+line))); !slices.Equal(got, want) {
+		t.Errorf("%s %q: %q, want %q", file, line, got, want)
+	}
+}
+
+// F-0833 crit. 8: a line is read once, left to right, so a quote or a star in a
+// comment or a pattern does not hide the code after it.
+func TestLoosenedLineReadLeftToRight(t *testing.T) {
+	for _, line := range []string{"/* c */ it.skip('a', f)", "foo(/* don't */); it.skip('a', f)",
+		"re(/['x]/); it.skip('a', f)", "*/ it.skip('a', f)", "const u = 'http://x'; it.skip('a', f)",
+		"x = a / b; it.skip('a', '/')"} {
+		changed(t, "w.test.ts", line, "skip")
+	}
+	changed(t, "a_test.go", "*p = 1; t.Skip()", "skip")
+	changed(t, "a_test.go", "/* a */ t.Fatal(1)", "checks")
+	changed(t, "a_test.go", "*got = 1; t.Fatal()", "checks")
+	changed(t, "w.test.ts", `const m = /"/; expect(x).toBe("a")`, "checks")
+	changed(t, "w.test.tsx", `<A {...p} /> // eslint-disable-line`, "silenced")
+	changed(t, "w.test.tsx", `return <p>a</p> // eslint-disable-line`, "silenced")
+	changed(t, "c.yml", "k: it's a 'b' # gitleaks:allow", "silenced")
+	// What a comment says is no code, and a star before a space opens one.
+	wantSignals(t, fileDiff("w.test.ts", "-run() // was expect(r).toBe(1)", "-\t * expect(a)", "-*", "+// it.skip('a')", "+x(/* it.skip('a') */)"))
+	// So replacing the real check with such a comment is seen.
+	wantSignals(t, fileDiff("w.test.ts", "-expect(r).toBe(1)", "+run() // was expect(r).toBe(1)"),
+		"fewer check lines: `w.test.ts`:10 (1 removed, 0 added)")
+}
+
+// F-0833 crit. 8
+func TestLoosenedSilencerForms(t *testing.T) {
+	for _, line := range []string{"# flake8: noqa", "# ruff: noqa", "# ruff: noqa: E501", "x()  # test fixture gitleaks:allow"} {
+		changed(t, "f.py", line, "silenced")
+	}
+	changed(t, "a.go", "x()  // test fixture gitleaks:allow", "silenced")
+	changed(t, "a.go", `x("test fixture gitleaks:allow")`)
+}
+
+// F-0833 crit. 8
+func TestLoosenedMoreForms(t *testing.T) {
+	for _, line := range []string{"expect.soft(a).toBe(1)", "await expect.poll(f).toBe(1)", "expect<string>(a).toBe(b)",
+		"assertEquals(a, b)", "assert.strict.equal(a, b)"} {
+		changed(t, "w.test.ts", line, "checks")
+	}
+	changed(t, "w.test.ts", "x(expect.any(String), expect.objectContaining({}))")
+	for _, line := range []string{"this.skip()", "t.skip('later')", "ctx.skip()", "suite.skip('a', f)", "fit('a', f)", "fdescribe(`a`, f)", "fit("} {
+		changed(t, "w.test.js", line, "skip")
+	}
+	changed(t, "w.test.js", "fit(model, data)")
+	changed(t, "w.test.js", "fdescribe(x)")
+	for _, line := range []string{"raise unittest.SkipTest('a')", "raise SkipTest"} {
+		changed(t, "test_a.py", line, "skip")
+	}
+	changed(t, "test_a.py", "from unittest import SkipTest")
+}

@@ -114,13 +114,13 @@ var (
 	}
 	jsTests = &testLang{
 		decl:  regexp.MustCompile("^\\s*(?:it|test|describe|xit|xtest|xdescribe|fit|fdescribe)(?:\\.\\w+)*\\s*(?:\\(.*\\)\\s*)?\\(\\s*(?:'((?:\\\\.|[^'\\\\])*)'|\"((?:\\\\.|[^\"\\\\])*)\"|`((?:\\\\.|[^`\\\\])*)`)"),
-		check: regexp.MustCompile(`\bexpect\(|\bassert(?:\.\w+)?\(`),
-		skip:  regexp.MustCompile(`(?:^|[^.\w$])(?:(?:it|test|describe)(?:\.\w+)*\.(?:skip|todo|only|fixme|skipIf|runIf)\b|(?:xit|xtest|xdescribe|fit|fdescribe)(?:\(|\.each\b))`),
+		check: regexp.MustCompile(`\bexpect(?:\.soft|\.poll)?\(|\bexpect<[^()]*>\(|\bassert(?:Equals)?\(|\bassert(?:\.\w+)+\(`),
+		skip:  regexp.MustCompile(`(?:^|[^.\w$])(?:(?:it|test|describe)(?:\.\w+)*\.(?:skip|todo|only|fixme|skipIf|runIf)\b|(?:xit|xtest|xdescribe)(?:\(|\.each\b)|(?:fit|fdescribe)(?:\(\s*(?:["'` + "`" + `]|$)|\.each\b))|\b(?:this|t|ctx)\.skip\(|\bsuite\.skip\b`),
 	}
 	pyTests = &testLang{
 		decl:  regexp.MustCompile(`^\s*(?:async\s+)?def (test\w*)\s*\(|^\s*class (Test\w*)`),
 		check: regexp.MustCompile(`^\s*assert\b|\bself\.assert\w+\(|\bpytest\.raises\b`),
-		skip:  regexp.MustCompile(`\bpytest\.mark\.skip(?:if)?\b|\bunittest\.skip(?:If|Unless)?\b|^\s*@skip(?:If|Unless)?\b|\bpytest\.skip\(|\bself\.skipTest\(`),
+		skip:  regexp.MustCompile(`\bpytest\.mark\.skip(?:if)?\b|\bunittest\.skip(?:If|Unless)?\b|^\s*@skip(?:If|Unless)?\b|\bpytest\.skip\(|\bself\.skipTest\(|\braise\s+(?:\w+\.)?SkipTest\b|\bSkipTest\(`),
 	}
 )
 
@@ -130,21 +130,13 @@ var testLangs = map[string]*testLang{
 	".ts": jsTests, ".tsx": jsTests, ".mts": jsTests, ".cts": jsTests,
 }
 
-// silencerRe is a checker's off switch, which only works written as a comment:
-// the opener keeps a string or a sentence that names one out.
-var silencerRe = regexp.MustCompile(`(?://|/\*|#|<!--)\s*(?:eslint-disable|@ts-ignore|@ts-nocheck|biome-ignore|nolint\b|noqa\b|type:\s*ignore|istanbul ignore|nosemgrep\b|gitleaks:allow)`)
+// silencerRe is a checker's off switch, searched in the comments of a line:
+// right after an opener, but for gitleaks, which takes words before its own.
+var silencerRe = regexp.MustCompile(`(?://|/\*|#|<!--|^\s*\*)\s*(?:eslint-disable|@ts-ignore|@ts-nocheck|biome-ignore|nolint\b|(?:(?:flake8|ruff):\s*)?noqa\b|type:\s*ignore|istanbul ignore|nosemgrep\b)|gitleaks:allow`)
 
-// stringRe is a string written on one line. What one says is no code: the
-// fixtures of a scanner name skips and silencers without using any.
-var stringRe = regexp.MustCompile(`"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|` + "`[^`]*`")
-
-func code(line string) string { return stringRe.ReplaceAllString(line, `""`) }
-
-var commentLineRe = regexp.MustCompile(`^\s*(?://|#|/\*|\*)`)
-
-// testCode is the language of a changed line that is code of a test file, else nil.
+// testCode is the language of a changed line of a test file, else nil.
 func testCode(c change, patterns []string) *testLang {
-	if commentLineRe.MatchString(c.text) || !lint.IsTestFile(c.path, 0, patterns) {
+	if !lint.IsTestFile(c.path, 0, patterns) {
 		return nil
 	}
 	return testLangs[path.Ext(c.path)]
@@ -185,7 +177,7 @@ func goneTests(changes []change, patterns []string) []signal {
 		if l == nil {
 			continue
 		}
-		name := declared(l, c.text)
+		name := declared(l, readLine(path.Ext(c.path), c.text).bare)
 		switch {
 		case name == "":
 		case c.added:
@@ -213,7 +205,7 @@ func lessChecked(changes []change, renamed map[string]string, patterns []string,
 	counts := map[string]*checkCount{}
 	for i, c := range changes {
 		l := testCode(c, patterns)
-		if l == nil || !l.check.MatchString(code(c.text)) {
+		if l == nil || !l.check.MatchString(readLine(path.Ext(c.path), c.text).code) {
 			continue
 		}
 		file := c.file
@@ -251,10 +243,11 @@ func addedSignals(changes []change, patterns []string) []signal {
 		if !c.added {
 			continue
 		}
-		if l := testCode(c, patterns); l != nil && l.skip.MatchString(code(c.text)) {
+		line := readLine(path.Ext(c.path), c.text)
+		if l := testCode(c, patterns); l != nil && l.skip.MatchString(line.code) {
 			out = append(out, signal{skipAdded, i, at(c)})
 		}
-		if silencerRe.MatchString(code(c.text)) {
+		if silencerRe.MatchString(line.comments) {
 			out = append(out, signal{checkerSilenced, i, at(c)})
 		}
 	}
