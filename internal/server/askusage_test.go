@@ -1,0 +1,94 @@
+package server
+
+import (
+	"io"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/henriquesakata/cerne/internal/domain"
+	"github.com/henriquesakata/cerne/internal/project"
+)
+
+// askUsageProject is a byo-key project whose provider answers status and body.
+func askUsageProject(t *testing.T, status int, body string) (repoDir, projDir string) {
+	t.Helper()
+	repoDir, projDir = newBackend(t)
+	t.Setenv("CERNE_CACHE_DIR", t.TempDir())
+	seedFeature(t, repoDir, "F-0001", "Boletos recorrentes", domain.StateImplemented)
+	writeDoc(t, repoDir, "F-0001", "spec.md", realDoc("F-0001", "Pagamento de boletos mensais."))
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(status)
+		_, _ = io.WriteString(w, body)
+	}))
+	t.Cleanup(srv.Close)
+	t.Setenv("TEST_ASK_KEY", "sk-x")
+	if err := project.SaveConfig(projDir, project.Config{ProjectID: "proj-ask", Backend: "unused",
+		LLM: project.LLMConfig{Mode: "byo-key", BaseURL: srv.URL, KeyEnv: "TEST_ASK_KEY"}}); err != nil {
+		t.Fatalf("SaveConfig: %v", err)
+	}
+	return repoDir, projDir
+}
+
+func uiAnswerLog(t *testing.T, repoDir string) string {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join(filepath.Dir(repoDir), "answerlog.ndjson"))
+	if err != nil && !os.IsNotExist(err) {
+		t.Fatal(err)
+	}
+	return string(raw)
+}
+
+type askUsageBody struct {
+	Answered bool `json:"answered"`
+	Usage    *struct {
+		Model    string `json:"model"`
+		Measured bool   `json:"measured"`
+		Input    int    `json:"input_tokens"`
+		Output   int    `json:"output_tokens"`
+	} `json:"usage"`
+}
+
+// F-0828 crit. 1, 2: the screen gets the model and tokens with the answer and
+// one record holds them; the remote serve answers and records nothing.
+func TestAskEndpointSaysAndRecordsTheUsage(t *testing.T) {
+	repoDir, projDir := askUsageProject(t, 200, `{"model":"claude-x","content":[{"type":"text","text":"ok"}],"usage":{"input_tokens":9,"output_tokens":2}}`)
+	var got askUsageBody
+	rec := doJSON(t, New(repoDir, projDir, "proj-ask"), http.MethodPost, "/api/ask", `{"query":"boletos"}`, &got)
+	if rec.Code != 200 || got.Usage == nil || got.Usage.Model != "claude-x" || !got.Usage.Measured || got.Usage.Input != 9 || got.Usage.Output != 2 {
+		t.Fatalf("response %d %s", rec.Code, rec.Body.String())
+	}
+	log := uiAnswerLog(t, repoDir)
+	if strings.Count(log, "\n") != 1 || !strings.Contains(log, `"channel":"ui","model":"claude-x","input_tokens":9,"output_tokens":2,"measured":true`) {
+		t.Fatalf("log = %q", log)
+	}
+
+	remote := markRemote(func(w http.ResponseWriter, r *http.Request) { handleAsk(w, r, repoDir, projDir, "proj-ask") })
+	w := httptest.NewRecorder()
+	remote(w, localRequest(http.MethodPost, "/api/ask", strings.NewReader(`{"query":"boletos"}`)))
+	if w.Code != 200 || !strings.Contains(w.Body.String(), `"claude-x"`) {
+		t.Fatalf("remote: %d %s", w.Code, w.Body.String())
+	}
+	if after := uiAnswerLog(t, repoDir); after != log {
+		t.Fatalf("the remote serve recorded: %q", after)
+	}
+}
+
+// F-0828 crit. 3, 4: no usage travels as not measured; a failing model records
+// nothing.
+func TestAskEndpointNotMeasuredAndFailure(t *testing.T) {
+	repoDir, projDir := askUsageProject(t, 200, `{"content":[{"type":"text","text":"ok"}]}`)
+	var got askUsageBody
+	rec := doJSON(t, New(repoDir, projDir, "proj-ask"), http.MethodPost, "/api/ask", `{"query":"boletos"}`, &got)
+	if got.Usage == nil || got.Usage.Measured || got.Usage.Model == "" {
+		t.Fatalf("response %s", rec.Body.String())
+	}
+	repoDir, projDir = askUsageProject(t, 500, "boom")
+	rec = doJSON(t, New(repoDir, projDir, "proj-ask"), http.MethodPost, "/api/ask", `{"query":"boletos"}`, &map[string]any{})
+	if rec.Code != 500 || uiAnswerLog(t, repoDir) != "" {
+		t.Fatalf("failure: %d %s log %q", rec.Code, rec.Body.String(), uiAnswerLog(t, repoDir))
+	}
+}
