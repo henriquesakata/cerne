@@ -52,6 +52,10 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
 
 ### Fixed
 
+- `cerne room read` and `cerne room watch` no longer let the text of one participant read as an
+  event of another. Each event starts one line; the other lines of a message start with `  | `,
+  control characters are left out, and a nickname that could pass for an event or for another
+  nickname is shown in quotes. A message of one line prints as before (B-0207).
 - `cerne ui` no longer draws the clock of a pending handoff on a card while the
   session that recorded the handoff is still working on it: the origin work is
   active and that session wrote in its journal after the handoff, less than 2
