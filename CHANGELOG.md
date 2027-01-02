@@ -56,6 +56,11 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
   event of another. Each event starts one line; the other lines of a message start with `  | `,
   control characters are left out, and a nickname that could pass for an event or for another
   nickname is shown in quotes. A message of one line prints as before (B-0207).
+- `cerne room pending`, `cerne room list`, the list a refused `cerne room close` prints, the
+  minutes and the note made from them no longer let the text of a participant add an item, a room
+  or a participant that does not exist. `room pending` and the refused close now name who raised an
+  item before its text, as in `I6 (from #6) [proposal: bob] <title> — <body>`; a script that reads
+  the author at the end of the line needs the new place (B-0208).
 - `cerne ui` no longer draws the clock of a pending handoff on a card while the
   session that recorded the handoff is still working on it: the origin work is
   active and that session wrote in its journal after the handoff, less than 2
