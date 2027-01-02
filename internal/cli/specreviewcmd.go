@@ -22,10 +22,14 @@ func newSpecReviewCmd() *cobra.Command {
 			"and the card page show it. cerne runs no critic and calls no model: run the critic first (cerne guide \"spec review\"). " +
 			"Under gates.approve = review (the default), an approve verdict on the current text approves a feature or epic " +
 			"a person asked for in the same write, unless it is on hold or an impediment is left: the answer says which. " +
+			"The critic also answers whether the change can be undone (--reversible yes|no) and whether it changes the architecture or " +
+			"the structure (--structural yes|no): the review approves only with yes and no, anything else waits for a person, with --why " +
+			"(cerne guide \"approval by impact\"). " +
 			"Pass --spec-changed when the critic read a text the spec no longer has. The findings are read from --file, or from stdin. " +
 			"Before you start the critic, --start announces the read, so the board shows it is running: it reads no input and records no round.",
 		Example: "  cerne spec review F-NNNN --start\n" +
-			"  cerne spec review F-NNNN --verdict approve --file findings.md\n" +
+			"  cerne spec review F-NNNN --verdict approve --reversible yes --structural no --file findings.md\n" +
+			"  cerne spec review F-NNNN --verdict approve --reversible no --structural no --why \"it deletes data\" --file findings.md\n" +
 			"  cerne spec review F-NNNN --verdict request-changes --spec-changed --file findings.md",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
