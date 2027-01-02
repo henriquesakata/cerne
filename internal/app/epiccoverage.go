@@ -53,6 +53,8 @@ type CoverageChild struct {
 	Bug      bool                `json:"bug,omitempty"`
 	BugMarks int                 `json:"bug_marks,omitempty"`
 	Exempt   bool                `json:"exempt,omitempty"`
+	// Skipped says where its unproven marks sit: in an always skipped test.
+	Skipped string `json:"skipped,omitempty"`
 }
 
 // EpicCoverage reads the coverage of epic id against the project's tests
@@ -78,7 +80,12 @@ func EpicCoverage(repoDir, projDir, id string) (EpicCoverageReport, error) {
 	if err != nil {
 		cfg = project.Config{}
 	}
-	idx := ScanProjectTests(projDir, cfg)
+	events, err := store.ReadEvents(repoDir)
+	if err != nil {
+		return EpicCoverageReport{}, err
+	}
+	// the epic is the card charged: its start decides for its children too
+	idx := ScanProjectTests(projDir, cfg).ChargedTo(id, events)
 	kids := store.ChildrenByParent(all)[id]
 	rep := EpicCoverageReport{Epic: id, Criteria: []CoverageCriterion{}, Uncited: []string{}}
 	cited := map[string]bool{}
@@ -118,11 +125,11 @@ func coverageChild(repoDir, id string, kids []store.Feature, idx lint.TestIndex)
 	result, _ := os.ReadFile(FeatureDocPath(repoDir, id, "result.md"))
 	criteria, tested, manual := lint.CriterionCoverage(repoDir, id, idx)
 	c := CoverageChild{ID: id, State: string(k.State), PRs: k.DeliveryMRs(), Rounds: lint.GauntletRoundList(result),
-		Criteria: len(criteria), Tested: len(tested), Manual: len(manual), Exempt: lint.GauntletExempt(result) || lint.OwesNoRecord(repoDir, id, result)}
+		Criteria: len(criteria), Tested: len(tested), Manual: len(manual), Skipped: lint.SkippedChildNote(repoDir, id, idx), Exempt: lint.GauntletExempt(result) || lint.OwesNoRecord(repoDir, id, result)}
 	if strings.HasPrefix(id, "B-") {
 		c.Bug = true
 		for _, m := range idx.Marks {
-			if m.ID == id {
+			if m.ID == id && !m.Skipped {
 				c.BugMarks++
 			}
 		}

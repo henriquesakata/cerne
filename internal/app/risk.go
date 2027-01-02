@@ -575,7 +575,9 @@ func testsOf(repoDir string, env riskEnv, f store.Feature) (c RiskCheck, tested 
 	if !env.testsOn {
 		return RiskCheck{Found: "lint.criterion_tests is off: no criterion is checked against a test"}, ""
 	}
-	idx := env.idx
+	// unreadable events leave the card under today's rule for a skipped test
+	events, eventsErr := store.ReadEvents(repoDir)
+	idx := env.idx.ChargedTo(f.ID, events)
 	criteria, withTest, manual := lint.CriterionCoverage(repoDir, f.ID, idx)
 	tested = fmt.Sprintf("%d/%d", len(withTest), len(criteria))
 	var why []string
@@ -590,10 +592,10 @@ func testsOf(repoDir string, env riskEnv, f store.Feature) (c RiskCheck, tested 
 		case slices.Contains(manual, n):
 			why = append(why, fmt.Sprintf("criterion %d is verified by hand, not by a test", n))
 		case !slices.Contains(withTest, n) && idx.Files > 0:
-			why = append(why, fmt.Sprintf("criterion %d has no marked test", n))
+			why = append(why, untested(idx, f.ID, n))
 		}
 	}
-	if events, err := store.ReadEvents(repoDir); err == nil {
+	if eventsErr == nil {
 		for _, fi := range lint.CheckCriterionTests(repoDir, f, nil, events, idx) {
 			if fi.Rule == lint.RuleOrphanCriterionTest {
 				why = append(why, fi.Detail)
@@ -604,4 +606,12 @@ func testsOf(repoDir string, env riskEnv, f store.Feature) (c RiskCheck, tested 
 		return RiskCheck{Found: strings.Join(why, "; ")}, tested
 	}
 	return RiskCheck{Holds: true, Found: tested + " criteria with a test"}, tested
+}
+
+// untested is why the risk gate counts no test for criterion n of card id.
+func untested(idx lint.TestIndex, id string, n int) string {
+	if note := lint.SkippedMarkNote(idx, id, n); note != "" {
+		return fmt.Sprintf("criterion %d has no test that runs: it is %s", n, note)
+	}
+	return fmt.Sprintf("criterion %d has no marked test", n)
 }

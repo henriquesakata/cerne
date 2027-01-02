@@ -53,12 +53,18 @@ func asRunning(marks []TestMark) []TestMark {
 	return out
 }
 
-// SkippedMarkNote says where criterion n of id is marked in a test that is
-// always skipped (n 0: any mark of the id), "" when nowhere.
-func SkippedMarkNote(x TestIndex, id string, n int) string {
+// SkippedChildNote is SkippedMarkNote over what child id lacks a proof for.
+func SkippedChildNote(repoDir, id string, idx TestIndex) string {
+	_, note := childProven(repoDir, store.Feature{ID: id}, idx)
+	return note
+}
+
+// SkippedMarkNote says where the criteria nums of id are marked in a test that
+// is always skipped (no nums: any mark of the id), "" when nowhere.
+func SkippedMarkNote(x TestIndex, id string, nums ...int) string {
 	var at []string
 	for _, m := range x.Marks {
-		if m.Skipped && m.ID == id && (n == 0 || slices.Contains(m.Nums, n)) {
+		if m.Skipped && m.ID == id && (len(nums) == 0 || slices.ContainsFunc(m.Nums, func(n int) bool { return slices.Contains(nums, n) })) {
 			at = append(at, fmt.Sprintf("%s:%d", m.File, m.Line))
 		}
 	}
@@ -424,7 +430,7 @@ func bugFindings(f store.Feature, marks []TestMark, idx TestIndex) []Finding {
 		return nil
 	}
 	detail := fmt.Sprintf(`bug %s (%s) has no regression test marked "%s" — add a comment %s to the test that reproduces it`, f.ID, f.Title, f.ID, f.ID)
-	if note := SkippedMarkNote(idx, f.ID, 0); note != "" {
+	if note := SkippedMarkNote(idx, f.ID); note != "" {
 		detail = fmt.Sprintf(`bug %s (%s) has no regression test that runs: it is %s — turn that test on, or add a comment %s to one that runs`, f.ID, f.Title, note, f.ID)
 	}
 	return []Finding{{Rule: RuleCriterionWithoutTest, Entity: f.ID, Detail: detail}}
@@ -651,16 +657,19 @@ func provenByChildren(repoDir, id string, spec []byte, n int, kids []store.Featu
 func childProven(repoDir string, f store.Feature, idx TestIndex) (ok bool, note string) {
 	if strings.HasPrefix(f.ID, "B-") {
 		ok = slices.ContainsFunc(idx.Marks, func(m TestMark) bool { return m.ID == f.ID && !m.Skipped })
-		return ok, SkippedMarkNote(idx, f.ID, 0)
+		return ok, SkippedMarkNote(idx, f.ID)
 	}
 	criteria, tested, manual := CriterionCoverage(repoDir, f.ID, idx)
-	ok = true
-	for _, n := range criteria {
-		if !slices.Contains(tested, n) && !slices.Contains(manual, n) {
-			ok, note = false, cmp.Or(note, SkippedMarkNote(idx, f.ID, n))
-		}
+	open := unproven(criteria, tested, manual)
+	if len(open) == 0 {
+		return true, ""
 	}
-	return ok, note
+	return false, SkippedMarkNote(idx, f.ID, open...)
+}
+
+// unproven are the criteria neither tested nor verified by hand.
+func unproven(criteria, tested, manual []int) []int {
+	return slices.DeleteFunc(slices.Clone(criteria), func(n int) bool { return slices.Contains(tested, n) || slices.Contains(manual, n) })
 }
 
 // citedIDs returns the ids a criterion cites with id-form wiki-links anywhere
