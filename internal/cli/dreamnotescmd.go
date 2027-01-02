@@ -61,7 +61,7 @@ func dreamNotesRunIn(mode string) bool { return mode == llm.ModeDelegation || li
 
 // runDreamNotes is cerne dream --notes: it writes the request of the review of
 // the notes for the agent, or, with ingest, queues what it answered. due is the
-// short one, over the notes in the wrong place (F-0801).
+// short one, over the notes in the wrong place or with no condition (F-0820).
 func runDreamNotes(cmd *cobra.Command, dir string, ingest, due bool) error {
 	ctx, err := dreamProject(dir)
 	if err != nil {

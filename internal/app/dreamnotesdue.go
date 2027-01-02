@@ -21,8 +21,9 @@ import (
 	"github.com/henriquesakata/cerne/internal/telemetry"
 )
 
-// The short pass over the notes (F-0801) reads again only the ones the cards
-// showed in the wrong place since their last review.
+// The short pass over the notes (F-0801) reads again the ones the cards showed
+// in the wrong place since their last review, and then the ones that have no
+// condition (F-0820).
 
 // dreamNotesDueMax is the most notes one short pass takes.
 const dreamNotesDueMax = 15
