@@ -201,6 +201,7 @@ type CostsReport struct {
 	Unstamped []CostUnstamped `json:"unstamped"`
 	// RoleModels: per role, what each model and effort cost (F-0829).
 	RoleModels map[string]RoleComparison `json:"role_models"`
+	Flow       CostFlow                  `json:"flow"` // F-0836
 }
 
 // CostCriticCut is one level's or component's median of majors over the N
@@ -328,7 +329,7 @@ func Costs(repoDir string, q CostsQuery, now time.Time) (CostsReport, error) {
 		return CostsReport{}, err
 	}
 	rep.MinSample, rep.GuardLevel = process.MinSample, process.GuardLevel
-	rep.RoleModels = roleModels(q.Level, rep.Features, reports, reworkOf(events), rep.MinSample)
+	rep.RoleModels, rep.Flow = roleModels(q.Level, rep.Features, reports, reworkOf(events), rep.MinSample), costFlow(rep.Features, reports)
 	for _, m := range process.Markers {
 		if !m.At.Before(from) && m.At.Before(to) {
 			rep.Markers = append(rep.Markers, m)
