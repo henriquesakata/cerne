@@ -149,7 +149,8 @@ function useTurnLines() {
           ? t.turn.tracker(issue, turn.statuses ?? [])
           : t.turn.reasons[code as keyof typeof t.turn.reasons]
     return [
-      t.turn.approve(turn.stale ? t.turn.stale(reason) : reason),
+      // A stale spec that waits for nothing else is not "ready" to its reader.
+      t.turn.approve(turn.stale ? t.turn.stale(code === 'ready' ? '' : reason) : reason),
       ...(critic && code !== 'impact' ? [t.turn.critic(critic.reversible, critic.structural)] : []),
       ...(critic?.why ? [t.turn.why(critic.why)] : []),
     ]

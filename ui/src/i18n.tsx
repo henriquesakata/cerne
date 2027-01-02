@@ -1702,7 +1702,7 @@ const ptBR = {
   turn: {
     approve: (reason: string) => `Espera a sua aprovação: ${reason}`,
     answer: 'Espera a sua resposta',
-    stale: (reason: string) => `a spec mudou desde a aprovação; ${reason}`,
+    stale: (reason: string) => `a spec mudou desde a aprovação${reason && `; ${reason}`}`,
     reasons: {
       impact: 'o que o crítico respondeu pede uma pessoa', // as respostas vêm embaixo
       'agent-origin': 'a ideia foi de um agente',
@@ -5389,7 +5389,7 @@ const en: Messages = {
   turn: {
     approve: (reason: string) => `Waiting for your approval: ${reason}`,
     answer: 'Waiting for your answer',
-    stale: (reason: string) => `the spec changed since approval; ${reason}`,
+    stale: (reason: string) => `the spec changed since approval${reason && `; ${reason}`}`,
     reasons: {
       impact: 'what the critic answered calls for a person',
       'agent-origin': 'the idea was an agent’s',

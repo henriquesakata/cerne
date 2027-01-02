@@ -124,7 +124,8 @@ describe('the card that waits for a person', () => {
     ['a tracker card', { case: 'approve', code: 'tracker', statuses: ['Approved', 'Doing'] }, 'mova a issue PROJ-7 para Approved ou Doing', 'move issue PROJ-7 to Approved or Doing'],
     ['a disputed bug', { case: 'approve', code: 'bug-disputed' }, 'as conferências independentes não decidiram', 'the independent checks did not settle it'],
     ['an undone approval', { case: 'approve', code: 'approval-undone' }, 'a aprovação foi desfeita', 'the approval was undone'],
-    ['a stale approval', { case: 'approve', code: 'ready', stale: true }, 'a spec mudou desde a aprovação; a spec está pronta', 'the spec changed since approval; the spec is ready'],
+    ['a stale approval', { case: 'approve', code: 'ready', stale: true }, 'a spec mudou desde a aprovação', 'the spec changed since approval'],
+    ['a stale agent idea', { case: 'approve', code: 'agent-origin', stale: true }, 'a spec mudou desde a aprovação; a ideia foi de um agente', 'the spec changed since approval; the idea was an agent’s'],
   ])('words %s in both languages', async (_, turn, pt, en) => {
     const mirror = { tracker: 'jira', id: 'PROJ-7', url: 'https://example.com' } as Feature['mirror']
     for (const [lang, want] of [
