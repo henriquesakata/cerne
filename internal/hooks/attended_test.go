@@ -7,7 +7,9 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 )
 
 // F-0813 crit. 1, 2, 3: only the parent of the nearest claude tells an Orca
@@ -83,5 +85,35 @@ func TestWaitRules_UnattendedCutsAChangedSentence(t *testing.T) {
 	const want = "cerne project rules:\n- HUMAN GATES: ask. At a human gate " + NoWait + ".\n- NEXT\n"
 	if got := WaitRules(rules); got != want {
 		t.Errorf("got:\n%s", got)
+	}
+}
+
+// B-0206, F-0813 crit. 1: read from the process tree, an Orca session is told
+// to give the wait the longest Bash timeout, and no other session is. A
+// stand-in ps answers the walk, and the deadline is wide: this reads what is
+// said, never how fast the machine is.
+func TestInBackgroundInAnOrcaSession(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("no ps: always unattended on Windows")
+	}
+	fake := t.TempDir()
+	const ps = "#!/bin/sh\nfor a; do last=$a; done\nif [ \"$last\" = 424242 ]; then echo '1 orca-provider-exec'; else echo '424242 claude'; fi\n"
+	if err := os.WriteFile(filepath.Join(fake, "ps"), []byte(ps), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", fake+string(os.PathListSeparator)+os.Getenv("PATH"))
+	t.Setenv("CLAUDE_CODE_SESSION_ATTENDED", "0")
+	wait, tree := orcaWait, orcaTree
+	orcaWait, orcaTree = time.Minute, sync.OnceValue(walkOrca)
+	t.Cleanup(func() { orcaWait, orcaTree = wait, tree })
+
+	// internal/cli's session start size test adds this line by hand.
+	t.Setenv("ORCA_STRUCTURED_SESSION", "1")
+	if got, want := InBackground(), "running in the background with the longest Bash `timeout`"; got != want {
+		t.Errorf("Orca session: %q, want %q", got, want)
+	}
+	t.Setenv("ORCA_STRUCTURED_SESSION", "")
+	if got, want := InBackground(), "running in the background"; got != want {
+		t.Errorf("not an Orca session: %q, want %q", got, want)
 	}
 }

@@ -88,6 +88,10 @@ func sampleID(n int) string { return fmt.Sprintf("N-%04d", n) }
 
 func newTableSample(t *testing.T) tableSample {
 	t.Helper()
+	// B-0206: what the hooks decide is read here, never how fast they are.
+	budget := notesBudget
+	notesBudget = time.Minute
+	t.Cleanup(func() { notesBudget = budget })
 	noSession(t)
 	t.Setenv("CERNE_ACTOR", "")
 	projDir, _, repoDir := setupProjectIn(t, "en")

@@ -158,3 +158,18 @@ func TestSeenNotesRejectsUnsafeSessionID(t *testing.T) {
 		t.Fatal("the prompt list must be its own namespace")
 	}
 }
+
+// B-0206: the real git finds a name tracked once. The deadline is wide: this
+// reads what git answers, never how fast the machine is.
+func TestUniqueNamesFindsATrackedName(t *testing.T) {
+	dir := t.TempDir()
+	gitDo(t, dir, "init", "-q")
+	put(t, dir, "infra/release.sh")
+	gitDo(t, dir, "add", "-N", "infra/release.sh")
+	old := uniqueBudget
+	uniqueBudget = time.Minute
+	t.Cleanup(func() { uniqueBudget = old })
+	if !UniqueNames(context.Background(), dir)("release.sh") {
+		t.Fatal("one tracked file: want unique")
+	}
+}
