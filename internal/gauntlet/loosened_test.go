@@ -181,3 +181,36 @@ func TestLoosenedCheckerSilenced(t *testing.T) {
 	// Removed, or only named in a string or in prose.
 	wantSignals(t, fileDiff("a.go", "-x() //nolint", "+var re = \"eslint-disable|nolint|noqa\"", "+// the noqa comments", "+type: ignore"))
 }
+
+// F-0833 crit. 10
+func TestLoosenedAtMostTwenty(t *testing.T) {
+	var lines []string
+	for range 25 {
+		lines = append(lines, "+\tt.Skip()")
+	}
+	for i := range 3 {
+		lines = append(lines, fmt.Sprintf("+x%d() //nolint", i))
+	}
+	diff := fileDiff("a_test.go", lines...) + fileDiff("b_test.go", "-func TestLast(t *testing.T) {", "-\tt.Fatal(1)")
+	block := loosened(t, diff)
+	got := signals(block)
+	// One of each kind per turn: the few of the other kinds all fit, and the
+	// rest are the first skips; they are listed in the order of the diff.
+	want := []string{}
+	for i := range 15 {
+		want = append(want, fmt.Sprintf("skip or focus added: `a_test.go`:%d", 10+i))
+	}
+	want = append(want, "checker silenced: `a_test.go`:35", "checker silenced: `a_test.go`:36", "checker silenced: `a_test.go`:37",
+		"test gone: `TestLast`, `b_test.go`:10", "fewer check lines: `b_test.go`:11 (1 removed, 0 added)")
+	if !slices.Equal(got, want) {
+		t.Errorf("signals:\n%q\nwant:\n%q", got, want)
+	}
+	if !strings.Contains(block, "\nLeft out: skip or focus added 10.\n") {
+		t.Errorf("no count of what was left out:\n%s", block)
+	}
+	// Twenty fit whole.
+	whole := loosened(t, fileDiff("a_test.go", lines[:20]...))
+	if len(signals(whole)) != 20 || strings.Contains(whole, "Left out") {
+		t.Errorf("20 signals fit:\n%s", whole)
+	}
+}

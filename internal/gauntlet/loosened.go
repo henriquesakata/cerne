@@ -152,6 +152,9 @@ const (
 	signalKinds
 )
 
+// maxSignals keeps the block a pointer, not a second copy of the diff.
+const maxSignals = 20
+
 // signal is one place to look; at is its position in the diff.
 type signal struct {
 	kind, at int
@@ -266,21 +269,47 @@ func quoted(s string) string {
 
 func at(c change) string { return fmt.Sprintf("%s:%d", quoted(c.path), c.line) }
 
+// capSignals keeps maxSignals of them, one of each kind per turn in the order
+// of the diff, still in that order, and counts by kind the ones left out.
+func capSignals(signals []signal) (kept []signal, left [signalKinds]int) {
+	var byKind [signalKinds][]signal
+	for _, s := range signals {
+		byKind[s.kind] = append(byKind[s.kind], s)
+	}
+	for turn := 0; len(kept) < min(len(signals), maxSignals); turn++ {
+		for k := range byKind {
+			if turn < len(byKind[k]) && len(kept) < maxSignals {
+				kept = append(kept, byKind[k][turn])
+			}
+		}
+	}
+	for k := range byKind {
+		left[k] = len(byKind[k])
+	}
+	for _, s := range kept {
+		left[s.kind]--
+	}
+	slices.SortFunc(kept, bySpot)
+	return kept, left
+}
+
+func bySpot(a, b signal) int { return cmp.Or(a.at-b.at, a.kind-b.kind) }
+
 type loosenedText struct {
-	start, end, ask, nothing, counts string
-	kinds                            [signalKinds]string
+	start, end, ask, nothing, counts, left string
+	kinds                                  [signalKinds]string
 }
 
 var loosenedWords = map[doclang.Lang]loosenedText{
 	doclang.PT: {"=== TESTES AFROUXADOS (início) ===", "=== TESTES AFROUXADOS (fim) ===",
 		"Cada item é um lugar para olhar, não um defeito: aponte como achado só o que afrouxou a prova sem motivo nos critérios ou nos desvios declarados.",
 		"Nenhum sinal encontrado. A busca só conhece Go, JavaScript, TypeScript e Python: sobre outra linguagem isto não diz nada.",
-		"(%d removidas, %d acrescentadas)",
+		"(%d removidas, %d acrescentadas)", "Ficaram de fora",
 		[signalKinds]string{"teste que sumiu", "menos linhas de verificação", "pulo ou foco acrescentado", "verificador silenciado"}},
 	doclang.EN: {"=== LOOSENED TESTS (start) ===", "=== LOOSENED TESTS (end) ===",
 		"Each item is a place to look, not a defect: report as a finding only what weakened the proof with no reason in the criteria or in the declared deviations.",
 		"No signal found. The search only knows Go, JavaScript, TypeScript and Python: for any other language this says nothing.",
-		"(%d removed, %d added)",
+		"(%d removed, %d added)", "Left out",
 		[signalKinds]string{"test gone", "fewer check lines", "skip or focus added", "checker silenced"}},
 }
 
@@ -296,15 +325,29 @@ func writeLoosened(b *strings.Builder, lang doclang.Lang, diff string, patterns 
 		return fmt.Sprintf(t.counts, removed, added)
 	})...)
 	signals = append(signals, addedSignals(changes, patterns)...)
-	slices.SortFunc(signals, func(a, b signal) int { return cmp.Or(a.at-b.at, a.kind-b.kind) })
+	slices.SortFunc(signals, bySpot)
+	t.write(b, signals)
+}
+
+func (t loosenedText) write(b *strings.Builder, signals []signal) {
 	b.WriteString(t.start + "\n")
 	if len(signals) == 0 {
-		b.WriteString(t.nothing + "\n")
-	} else {
-		b.WriteString(t.ask + "\n\n")
+		b.WriteString(t.nothing + "\n" + t.end + "\n\n")
+		return
 	}
-	for _, s := range signals {
+	b.WriteString(t.ask + "\n\n")
+	kept, left := capSignals(signals)
+	for _, s := range kept {
 		fmt.Fprintf(b, "- %s: %s\n", t.kinds[s.kind], s.text)
+	}
+	var out []string
+	for k, n := range left {
+		if n > 0 {
+			out = append(out, fmt.Sprintf("%s %d", t.kinds[k], n))
+		}
+	}
+	if len(out) > 0 {
+		fmt.Fprintf(b, "\n%s: %s.\n", t.left, strings.Join(out, "; "))
 	}
 	b.WriteString(t.end + "\n\n")
 }
