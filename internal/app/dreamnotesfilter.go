@@ -664,8 +664,8 @@ func IngestDreamNotes(repoDir, projDir string, pass DreamNotesPass, answered []i
 	if slices.ContainsFunc(raw, func(r RawDreamNote) bool { return r.Kind == dreamKindTrigger && len(r.When) > 0 }) {
 		cards, acts = PastCardActions(repoDir, projDir)
 	}
-	reads := newCardReads(repoDir) // read in the lock, after the backend is up to date
 	err := MutateAndSnapshot(repoDir, projDir, func() (string, error) {
+		reads := newCardReads(repoDir) // per run: a remint runs this again on a newer tip
 		queue, err := store.LoadDreamProposals(repoDir)
 		if err != nil {
 			return "", err
