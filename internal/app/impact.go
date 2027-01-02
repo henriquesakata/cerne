@@ -66,7 +66,7 @@ func checkImpact(projDir, id string, round *SpecReviewRound, agent bool) error {
 	if answered {
 		missing = "--why, since these answers leave the approval to a person"
 	}
-	return fmt.Errorf("%w: an approve of %s needs %s — nothing was recorded.\n%s\nThen record it with '%s'", ErrSpecReview, domain.CanonicalID(id), missing, impactQuestions, AnswerCommand(KindSpecReview, id))
+	return fmt.Errorf("%w: an approve of %s needs %s — nothing was recorded.\n%s\nThe same is in '%s'. Then record it with '%s'", ErrSpecReview, domain.CanonicalID(id), missing, impactQuestions, impactGuide, AnswerCommand(KindSpecReview, id))
 }
 
 // impactOf reads the approving rounds of the current text, newest first: why

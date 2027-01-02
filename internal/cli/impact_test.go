@@ -240,3 +240,37 @@ func specIsStale(t *testing.T, repoDir, id string) bool {
 	t.Helper()
 	return app.CheckStartNotStale(repoDir, loadCard(t, repoDir, id)) != nil
 }
+
+// F-0831 crit. 14: every step that opens the spec critic hands it the guide
+// entry, and the command that records the answer carries the new options.
+func TestImpactQuestionsReachTheCritic(t *testing.T) {
+	projDir, _, _ := setupProject(t)
+	born := execCerneOKOut(t, "feature", "new", "Born", "--file", writeBodyFile(t, reviewedSpecBody), "--facet", "code", "--component", "store", "--on-behalf", "please", "--dir", projDir)
+	id := newCardID.FindString(born)
+	steps := map[string]string{
+		"birth":    born,
+		"next":     nextOf(t, projDir, id).Step,
+		"check":    execCerneOKOut(t, "feature", "approve", id, "--check", "--dir", projDir),
+		"--start":  execCerneOKOut(t, "spec", "review", id, "--start", "--dir", projDir),
+		"required": "",
+	}
+	setSetting(t, projDir, "gates.spec_review", "required")
+	other := humanCard(t, projDir, "feature", "Other card entirely", reviewedSpecBody, "--force")
+	steps["required"], _ = execCerne(t, "feature", "approve", other, "--check", "--dir", projDir)
+	t.Setenv("CERNE_ACTOR", "agent")
+	_, err := execCerne(t, "feature", "approve", other, "--dir", projDir)
+	steps["refusal"] = err.Error()
+	for name, text := range steps {
+		if !strings.Contains(text, `cerne guide "approval by impact"`) {
+			t.Errorf("%s does not hand the critic the guide entry:\n%s", name, text)
+		}
+		if strings.Contains(text, "--verdict approve|request-changes") && !strings.Contains(text, "--reversible yes|no --structural yes|no") {
+			t.Errorf("%s prints the command without the answers:\n%s", name, text)
+		}
+	}
+	// A record refused for want of answers points at the entry too.
+	_, err = tryRound(t, projDir, id, "approve")
+	if err == nil || !strings.Contains(err.Error(), `cerne guide "approval by impact"`) {
+		t.Errorf("record refusal: %v", err)
+	}
+}

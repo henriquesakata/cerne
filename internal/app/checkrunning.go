@@ -137,14 +137,19 @@ func startCommand(kind, id string) string {
 	return "cerne spec review " + id + " --start"
 }
 
+// HandOver is what to give the agent of kind besides its task: the two
+// questions of approval by impact, for a spec critic (F-0831).
+func HandOver(kind string) string {
+	if kind != KindSpecReview {
+		return ""
+	}
+	return ", hand the critic '" + impactGuide + "' to answer"
+}
+
 // AnnounceAsk tells whoever starts the agent of kind to announce it first.
 func AnnounceAsk(kind, id string) string {
-	ask := "announce it first, yourself, with '" + startCommand(kind, id) +
-		"' (optional: the card then shows it running; if that fails, start the agent anyway)"
-	if kind == KindSpecReview {
-		ask += ", hand the critic '" + impactGuide + "' to answer"
-	}
-	return ask
+	return "announce it first, yourself, with '" + startCommand(kind, id) +
+		"' (optional: the card then shows it running; if that fails, start the agent anyway)" + HandOver(kind)
 }
 
 // RunningOn is what is in progress on card f, read from the log of repoDir.
