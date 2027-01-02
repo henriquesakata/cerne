@@ -11,6 +11,19 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
 
 ### Added
 
+- **A note can take a star, and one the agent went looking for can be rated.** `cerne note feedback
+  <card> --star N-x,N-y` marks the notes without which the agent would have made a mistake or redone
+  work. A star is a help already, is worth 6 in the note's score (a help 5), comes first in edit and
+  command reminders, and shows beside the helps on the Dashboard, the Dreaming screen, `cerne note
+  show`, `cerne dream pending` and the `--json` of `cerne stats --knowledge`. The question of `cerne
+  feature complete` also lists, apart, the notes the card or a subagent read without cerne showing
+  them (search, the first three sources of `cerne ask`, by id), up to 10; a help in one counts for
+  the dreaming as a note the card missed. A subagent's rules ask it to say in its report which notes
+  helped. Repeating `--helped`, `--star` or `--noise` now adds the notes up, where only the last one
+  counted before.
+  **Upgrading:** run `cerne update` in a Claude Code project whose installed subagent script is old.
+  An older cerne on the same machine records a queued star as a plain help.
+
 - **`cerne ask` says which model answered and what it spent, and can have a model of its own.** The
   terminal writes one line on stderr with the model and the input (with cache) and output tokens, and
   the Ask screen shows the same; this machine records them, never the question or the answer, and

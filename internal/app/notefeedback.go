@@ -203,7 +203,7 @@ type ContextFeedback struct {
 }
 
 var (
-	errNoteNotShown    = errors.New("the note was not shown to this card on this machine")
+	errNoteNotShown    = errors.New("the note was not shown to this card, nor read by it, on this machine")
 	errNoteOnBothSides = errors.New("the note is on both sides")
 	errEmptyFeedback   = errors.New("name at least one note with --helped, --star or --noise")
 	errFeedbackEpic    = errors.New("an epic takes no note feedback")

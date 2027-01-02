@@ -28,9 +28,10 @@ func newNoteFeedbackCmd(dir *string) *cobra.Command {
 		Short: "Say which notes helped on a concluded card and which were noise",
 		Long: "Records, for an implemented or done feature, bug or task, which of the notes shown to its sessions " +
 			"helped (changed what you did) and which were noise (nothing to do with the task); leave out one that is " +
-			"neither, or that neither you nor a subagent of yours saw. 'cerne feature complete' lists the notes. Only a note shown to the card " +
-			"on this machine is accepted, a linked base's by its id with the base's name (plat:N-0136); the answer stays " +
-			"in this project. A new answer replaces the card's earlier one whole, and 'cerne note show' " +
+			"neither, or that neither you nor a subagent of yours saw. 'cerne feature complete' lists the notes. --star N-1,N-2 marks the notes without which you would have made a mistake or redone work: a star is a help too, " +
+			"and counts more. A note shown to the card on this machine is accepted, and one the card or a subagent of it " +
+			"read without cerne showing it (found by search, answered by ask, opened by id), a linked base's by its id with " +
+			"the base's name (plat:N-0136); the answer stays in this project. A new answer replaces the card's earlier one whole, and 'cerne note show' " +
 			"counts them per context. --about N-x=word,synonym, for a note of --noise, puts about: on it in the same commit " +
 			"(a word of this card, or common to more than 15% of the delivered ones, is refused). " +
 			"--skip-learnings \"<why>\" also answers the learnings question of the complete, as " +

@@ -150,6 +150,12 @@ func TestTheQuestionExplainsTheStar(t *testing.T) {
 		t.Errorf("complete lacks\n%s\ngot:\n%s", want, out)
 	}
 	help := mustCerne(t, "note", "feedback", "--help")
+	// F-0824 crit. 11: the command help explains the star and the read note.
+	for _, part := range []string{"--star N-1,N-2", "read without cerne showing it"} {
+		if !strings.Contains(help, part) {
+			t.Errorf("help lacks %q:\n%s", part, help)
+		}
+	}
 	if !strings.Contains(help, "neither you nor a subagent of yours saw") || strings.Contains(help, "or that you did not see") {
 		t.Errorf("help:\n%s", help)
 	}
