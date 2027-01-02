@@ -61,7 +61,7 @@ In `cerne feature deliver F-NNNN --mr <url>` the `<url>` is the merge request li
 
 ### Reading state: context, brief and show
 
-`cerne status` and `cerne brief` cover the rest; reach superseded/rejected history with `cerne search "<q>" --history` / `cerne ask "<q>" --history`.
+For a person reading from the phone, `cerne status --person` is the board by whose turn it is and `cerne status --person <id>` one card with the link to its document; pass the answer on in the language of the conversation (`cerne guide "approve from my phone"`). `cerne status` and `cerne brief` cover the rest; reach superseded/rejected history with `cerne search "<q>" --history` / `cerne ask "<q>" --history`.
 
 `cerne search` answers one line per entity, the knowledge in force first (last, and said so, when it covers little of the query): read one with `cerne show <id>`, and add `--details` only when you need snippets. What the project abandoned (superseded, rejected, obsolete, retired) is left out: one line says how many matched and what replaced them, and `--history` lists them.
 

@@ -21,6 +21,11 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
 
 ### Added
 
+- **Follow the cards from the phone.** `cerne status --person` shows every open card in one group,
+  by whose turn it is, and `cerne status --person <id>` one card with the link to its spec or result
+  on GitHub, GitLab or Gitea. In Claude Code, a message that is only `cards`, `quadro`, `board` or a
+  card's id makes the agent run it. It only reads: approving and accepting are done as before. See
+  `cerne guide "approve from my phone"`.
 - **Approval by impact.** Under `gates.approve = review` the spec review now approves a feature or
   epic alone only when its critic answers that the change can be undone and does not change the
   architecture or the project's structure: `cerne spec review` gains `--reversible yes|no`,

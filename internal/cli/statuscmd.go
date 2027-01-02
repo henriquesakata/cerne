@@ -65,12 +65,13 @@ func newStatusCmd() *cobra.Command {
 	var dir string
 	var all, active, asJSON, open, person bool
 	cmd := &cobra.Command{
-		Use:   "status",
+		Use:   "status [--person [<id>]]",
 		Short: "Show open features and epics by state",
 		Long: "Shows the features not yet done, grouped by state, and the open epics with their open children. " +
 			"Done features and finished epics are counted, each with the command that lists them. --active also " +
 			"hides the implemented ones waiting for acceptance; --all lists every feature and epic, history " +
-			"included. --json always carries every feature.",
+			"included. --json always carries every feature. --person is the board for a person reading a chat, by whose " +
+			"turn it is; --person <id> is one card, with the link to its document.",
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if person {
@@ -99,7 +100,7 @@ func newStatusCmd() *cobra.Command {
 	// (F-0744); the plain --json keeps every card, because scripts read it.
 	cmd.Flags().BoolVar(&open, "open", false, "with --json: open cards and epics, the rest counted")
 	_ = cmd.Flags().MarkHidden("open")
-	cmd.Flags().BoolVar(&person, "person", false, "the board for a person")
+	cmd.Flags().BoolVar(&person, "person", false, "the open cards by whose turn it is, short, or one card with the link to its document")
 	for _, other := range []string{"all", "active", "json"} {
 		cmd.MarkFlagsMutuallyExclusive("person", other)
 	}
