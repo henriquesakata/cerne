@@ -410,7 +410,11 @@ func (p *cliProvider) Complete(ctx context.Context, prompt string) (string, erro
 	case ModeCursorCLI:
 		return p.completeCursor(ctx, prompt)
 	case ModeCopilotCLI:
-		return p.completeCopilot(ctx, prompt)
+		s, model, err := p.completeCopilot(ctx, prompt)
+		if err == nil {
+			p.answered = model
+		}
+		return s, err
 	}
 	s, _, err := p.completeClaude(ctx, prompt, false)
 	return s, err
@@ -421,9 +425,13 @@ func (p *cliProvider) Complete(ctx context.Context, prompt string) (string, erro
 // shared between goroutines. Only the claude CLI reports tokens, and asks for
 // JSON output to do so; of the others only Copilot names the model that ran.
 func (p *cliProvider) CompleteUsage(ctx context.Context, prompt string) (string, Usage, error) {
+	if p.kind == ModeCopilotCLI {
+		s, model, err := p.completeCopilot(ctx, prompt)
+		return s, Usage{Model: model}, err
+	}
 	if p.kind != "" {
 		s, err := p.Complete(ctx, prompt)
-		return s, Usage{Model: p.answered}, err
+		return s, Usage{}, err
 	}
 	return p.completeClaude(ctx, prompt, true)
 }
@@ -787,16 +795,16 @@ const copilotNoTools = "cerne-no-tools"
 // no built-in MCP, no custom instruction, the folder never trusted. Denying
 // alone leaked a canary through a subagent once the main tools were hidden, so
 // the tool list itself is emptied.
-func (p *cliProvider) completeCopilot(ctx context.Context, prompt string) (string, error) {
+func (p *cliProvider) completeCopilot(ctx context.Context, prompt string) (string, string, error) {
 	dir, cleanup, err := scratchDir()
 	if err != nil {
-		return "", fmt.Errorf("%w: %w", ErrCopilotCLI, err)
+		return "", "", fmt.Errorf("%w: %w", ErrCopilotCLI, err)
 	}
 	defer cleanup()
 	work, home := filepath.Join(dir, "work"), filepath.Join(dir, "home")
 	for _, d := range []string{work, home} {
 		if err := os.Mkdir(d, 0o700); err != nil {
-			return "", fmt.Errorf("%w: %w", ErrCopilotCLI, err)
+			return "", "", fmt.Errorf("%w: %w", ErrCopilotCLI, err)
 		}
 	}
 	ctx = context.WithValue(ctx, fullEnvKey{}, copilotEnv(os.Environ(), home))
@@ -805,7 +813,7 @@ func (p *cliProvider) completeCopilot(ctx context.Context, prompt string) (strin
 		"--excluded-tools", "web_fetch", "--available-tools", copilotNoTools}
 	if p.model != "" {
 		if !copilotModelRE.MatchString(p.model) {
-			return "", fmt.Errorf("%w: %q is not a model id — choose a model from your Copilot plan", ErrCopilotCLI, p.model)
+			return "", "", fmt.Errorf("%w: %q is not a model id — choose a model from your Copilot plan", ErrCopilotCLI, p.model)
 		}
 		args = append(args, "--model", p.model)
 	}
@@ -819,12 +827,12 @@ func (p *cliProvider) completeCopilot(ctx context.Context, prompt string) (strin
 	out, _, err := p.run(ctx, work, p.bin, args, prompt)
 	if err != nil {
 		if strings.Contains(err.Error(), "invalid value") {
-			return "", fmt.Errorf("%w: the Copilot CLI refused a value cerne passed (check the model and effort in the AI settings): %w", ErrCopilotCLI, err)
+			return "", "", fmt.Errorf("%w: the Copilot CLI refused a value cerne passed (check the model and effort in the AI settings): %w", ErrCopilotCLI, err)
 		}
 		if rejectedFlag(err) {
-			return "", fmt.Errorf("%w: this GitHub Copilot CLI does not know an isolation flag cerne needs — update it (npm install -g @github/copilot); cerne will not run it with less isolation: %w", ErrCopilotCLI, err)
+			return "", "", fmt.Errorf("%w: this GitHub Copilot CLI does not know an isolation flag cerne needs — update it (npm install -g @github/copilot); cerne will not run it with less isolation: %w", ErrCopilotCLI, err)
 		}
-		return "", cliFailure(ctx, start, ErrCopilotCLI, "GitHub Copilot CLI (copilot)", err, copilotHint(err.Error()))
+		return "", "", cliFailure(ctx, start, ErrCopilotCLI, "GitHub Copilot CLI (copilot)", err, copilotHint(err.Error()))
 	}
 	// Prefer the last final_answer; without one, the last non-empty message.
 	answer, model, final := "", "", false
@@ -842,12 +850,11 @@ func (p *cliProvider) completeCopilot(ctx context.Context, prompt string) (strin
 	}
 	if strings.TrimSpace(answer) == "" {
 		if sessionErr != "" {
-			return "", cliFailure(ctx, start, ErrCopilotCLI, "GitHub Copilot CLI (copilot)", errors.New(sessionErr), copilotHint(sessionErr))
+			return "", "", cliFailure(ctx, start, ErrCopilotCLI, "GitHub Copilot CLI (copilot)", errors.New(sessionErr), copilotHint(sessionErr))
 		}
-		return "", fmt.Errorf("%w: copilot returned no answer — run 'copilot login', check --model (the model must be available to your plan) and the Copilot CLI version", ErrCopilotCLI)
+		return "", "", fmt.Errorf("%w: copilot returned no answer — run 'copilot login', check --model (the model must be available to your plan) and the Copilot CLI version", ErrCopilotCLI)
 	}
-	p.answered = model
-	return strings.TrimSpace(answer), nil
+	return strings.TrimSpace(answer), model, nil
 }
 
 // copilotHint names the fix for a failed call, by cause. Order matters: a

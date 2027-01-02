@@ -3,10 +3,12 @@ package llm
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/henriquesakata/cerne/internal/project"
@@ -96,4 +98,24 @@ func TestOpenAIOddUsageKeepsTheReply(t *testing.T) {
 			t.Errorf("%s: reply %q, usage %+v, err %v", meta, reply, u, err)
 		}
 	}
+}
+
+// F-0828 crit. 3: the model Copilot names travels with its call, on a provider
+// shared between goroutines (run with -race).
+func TestCopilotModelTravelsWithTheCall(t *testing.T) {
+	p := &cliProvider{kind: ModeCopilotCLI, run: func(_ context.Context, _, _ string, _ []string, prompt string) (string, string, error) {
+		return `{"type":"assistant.message","data":{"model":"` + prompt + `","phase":"final_answer","content":"ok"}}`, "", nil
+	}}
+	var wg sync.WaitGroup
+	for i := range 8 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			want := fmt.Sprintf("m%d", i)
+			if _, u, err := p.CompleteUsage(t.Context(), want); err != nil || u.Model != want {
+				t.Errorf("usage %+v, err %v; want %s", u, err, want)
+			}
+		}()
+	}
+	wg.Wait()
 }
