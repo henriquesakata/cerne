@@ -110,7 +110,8 @@ func TestAssembleWhatElseToAttack(t *testing.T) {
 }
 
 // F-0834 crit. 1, 4: every bundle asks for the attack path, after the other
-// items, and says that a finding without the path is none.
+// items, says that a finding without the path is none and that a criterion of
+// the card does not excuse it.
 func TestAssembleAsksForTheAttackPath(t *testing.T) {
 	for _, tc := range []struct {
 		lang       doclang.Lang
@@ -122,12 +123,14 @@ func TestAssembleAsksForTheAttackPath(t *testing.T) {
 			"- Teste que depende", "\n- Segurança, se o diff recebe dado externo, decide quem pode, guarda segredo ou apaga: ",
 			[]string{"quem escreve cada valor em que o código confia", "a permissão é checada em todos os caminhos",
 				"um segredo chega aonde outros possam ler", "o alvo do que é apagado pode ser trocado",
-				"Diga quem ataca, por onde entra e o que consegue; sem esse caminho, não é achado."}},
+				"Diga quem ataca, por onde entra e o que consegue; sem esse caminho, não é achado.",
+				"O achado vale mesmo quando um critério manda fazer o que o causa."}},
 		{doclang.EN, "=== WHAT ELSE TO ATTACK (start) ===", "=== WHAT ELSE TO ATTACK (end) ===",
 			"- A test that depends", "\n- Security, if the diff takes outside data, decides who may act, holds a secret or deletes: ",
 			[]string{"who writes each value the code trusts", "permission is checked on every path",
 				"a secret lands where others can read it", "the target of a delete can be swapped",
-				"Say who attacks, where they get in and what they gain; without that path it is not a finding."}},
+				"Say who attacks, where they get in and what they gain; without that path it is not a finding.",
+				"The finding stands even when a criterion asks for the very behavior that causes it."}},
 	} {
 		got, err := Assemble(Input{Lang: tc.lang, Spec: specPT, Diff: "d"})
 		if err != nil {

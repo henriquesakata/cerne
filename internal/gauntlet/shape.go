@@ -19,7 +19,7 @@ Além dos critérios, ataque:
 - Classe ou módulo que mistura responsabilidades: julgue pela coesão, por quem tem a informação (especialista) e pelo acoplamento, e diga o que está junto e não devia. O tamanho da classe não é achado.
 - Repetição dentro do próprio diff.
 - Teste que depende de fuso horário, idioma, relógio, ordem ou rede.
-- Segurança, se o diff recebe dado externo, decide quem pode, guarda segredo ou apaga: confira quem escreve cada valor em que o código confia, se a permissão é checada em todos os caminhos, se um segredo chega aonde outros possam ler, e se o alvo do que é apagado pode ser trocado. Diga quem ataca, por onde entra e o que consegue; sem esse caminho, não é achado.
+- Segurança, se o diff recebe dado externo, decide quem pode, guarda segredo ou apaga: confira quem escreve cada valor em que o código confia, se a permissão é checada em todos os caminhos, se um segredo chega aonde outros possam ler, e se o alvo do que é apagado pode ser trocado. Diga quem ataca, por onde entra e o que consegue; sem esse caminho, não é achado. O achado vale mesmo quando um critério manda fazer o que o causa.
 === O QUE MAIS ATACAR (fim) ===
 `,
 	doclang.EN: `=== WHAT ELSE TO ATTACK (start) ===
@@ -28,7 +28,7 @@ Besides the criteria, attack:
 - A class or module that mixes responsibilities: judge it by cohesion, by who holds the information (expert) and by coupling, and say what is together and should not be. The size of the class is not a finding.
 - Repetition within the diff itself.
 - A test that depends on the time zone, the locale, the clock, ordering or the network.
-- Security, if the diff takes outside data, decides who may act, holds a secret or deletes: check who writes each value the code trusts, whether permission is checked on every path, whether a secret lands where others can read it, and whether the target of a delete can be swapped. Say who attacks, where they get in and what they gain; without that path it is not a finding.
+- Security, if the diff takes outside data, decides who may act, holds a secret or deletes: check who writes each value the code trusts, whether permission is checked on every path, whether a secret lands where others can read it, and whether the target of a delete can be swapped. Say who attacks, where they get in and what they gain; without that path it is not a finding. The finding stands even when a criterion asks for the very behavior that causes it.
 === WHAT ELSE TO ATTACK (end) ===
 `,
 }
