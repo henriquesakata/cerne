@@ -1525,3 +1525,44 @@ describe('Usage — where the agents wait (F-0805)', () => {
     expect(screen.queryByRole('heading', { name: /Onde os agentes esperam/ })).toBeNull()
   })
 })
+
+// F-0828: what the models of cerne ask spent, by model.
+describe('Usage — models of ask (F-0828)', () => {
+  const long = 'claude-haiku-4-5-20260101-very-long-suffix-for-narrow-screens'
+  const row = (model: string, measured: number, unmeasured: number, input_tokens: number, output_tokens: number) => ({ model, measured, unmeasured, input_tokens, output_tokens })
+  const show = async (answers: UsageReport['answers']) => {
+    localStorage.setItem('cerne-lang', 'en')
+    reports[7] = report({}, { answers })
+    render(
+      <I18nProvider>
+        <Usage />
+      </I18nProvider>,
+    )
+    await screen.findByRole('heading', { level: 1 })
+    await screen.findByRole('heading', { level: 3, name: /Input tokens|Answers of cerne ask/ })
+  }
+
+  it('F-0828 crit. 5: two measured models: one bar each, value and count written, two named charts', async () => {
+    await show([row(long, 3, 1, 12000, 300), row('gpt-5', 1, 0, 500, 40)])
+    const input = screen.getByRole('list', { name: 'Input tokens by model (with cache)' })
+    const output = screen.getByRole('list', { name: 'Output tokens by model' })
+    expect(within(input).getAllByRole('listitem').map((li) => li.textContent)).toEqual([`${long}12,000 tokens · 3 questions`, 'gpt-5500 tokens · 1 question'])
+    expect(within(output).getAllByRole('listitem').map((li) => li.textContent)).toEqual([`${long}300 tokens · 3 questions`, 'gpt-540 tokens · 1 question'])
+    expect(screen.getByText(`Not measured: ${long} (1 question).`)).toBeInTheDocument()
+    // The long id wraps whole: the block opts out of the clipped label.
+    expect(input.closest('.usage-models')).not.toBeNull()
+  })
+
+  it('F-0828 crit. 5: only unmeasured answers: a sentence in place of the charts, no empty bar', async () => {
+    await show([row('', 0, 2, 0, 0)])
+    expect(screen.getByText('No measured answer in the period.')).toBeInTheDocument()
+    expect(screen.getByText('Not measured: unknown model (2 questions).')).toBeInTheDocument()
+    expect(screen.queryByRole('list', { name: /tokens by model/ })).toBeNull()
+  })
+
+  it('F-0828 crit. 5: no answer at all: one sentence', async () => {
+    await show([])
+    expect(screen.getByText('No measured answer in the period.')).toBeInTheDocument()
+    expect(screen.queryByText(/Not measured:/)).toBeNull()
+  })
+})
