@@ -168,6 +168,22 @@ func TestDreamAboutOfAMissedNote(t *testing.T) {
 	}
 }
 
+// F-0820 crit. 7: on a missed note, always or subject proposed with a refused
+// about: lose the about: alone, and the old one does not come back against them.
+func TestDreamAlwaysOnAMissedNoteLosesOnlyTheAbout(t *testing.T) {
+	repo, proj, cache := triggerFixture(t)
+	seedNotes(t, repo, proj, store.Note{ID: "N-0006", Title: "Foxtrot", Reason: "foxtrot body", Gist: "f", When: []string{"edit:internal/cli/**", "about:trello,jira"}})
+	dueSeed(t, repo, proj, dreamEv(dueDay(2), "F-9102", eventLearningsTriaged, map[string]string{"covered_by": "N-0006"}))
+	for _, cond := range []string{"always", "subject"} {
+		for _, about := range []string{"about:asana", "about:jira,trello"} {
+			when, dropped, refused := aboutFilter(t, repo, proj, cache, "N-0006", `"when":["`+cond+`","`+about+`"],`)
+			if !slices.Equal(when, []string{cond}) || !strings.Contains(refused, "N-0006") {
+				t.Errorf("%s %s: %v, dropped %v, refused %q", cond, about, when, dropped, refused)
+			}
+		}
+	}
+}
+
 // F-0820 crit. 6: a card counts where the condition would have fired only when
 // it, or the file or command that matched, deals with the subject.
 func TestFiredInKeepsTheSubject(t *testing.T) {
@@ -188,7 +204,7 @@ func TestFiredInKeepsTheSubject(t *testing.T) {
 	}
 	edit := func(path string) cost.Actions { return cost.Actions{Edits: []cost.Edit{{Path: path}}} }
 	acts := map[string]cost.Actions{"F-9001": edit("a/x.go"), "F-9002": edit("a/x.go"), "F-9003": edit("a/jira.go"), "F-9004": edit("a/x.go"), "F-9005": edit("b/x.go")}
-	got := firedIn(repo, "N-0003", []string{"edit:a/**", "about:jira"}, []string{"F-9001", "F-9002", "F-9003", "F-9004", "F-9005", "F-9006"}, acts)
+	got := firedIn(repo, "N-0003", []string{"edit:a/**", "about:jira"}, []string{"F-9001", "F-9002", "F-9003", "F-9004", "F-9005", "F-9006"}, acts, subjectTexts(repo))
 	if got == nil || got.Cards != 5 || got.Matched != 3 || got.NoRecord != 1 {
 		t.Fatalf("fired = %+v, want 3 of 5 and one with no record", got)
 	}

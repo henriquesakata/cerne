@@ -98,6 +98,10 @@ func TestConditionQueueLeaves(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
+	// N-0008 gets an about: by hand, which is no condition.
+	if _, err := SetNoteWhen(repo, proj, "N-0008", []string{"about:jira"}); err != nil {
+		t.Fatal(err)
+	}
 	got := slices.Sorted(slices.Values(dueRead(t, repo, proj, cache)))
 	if want := []string{"N-0004", "N-0005", "N-0006", "N-0007", "N-0008"}; !slices.Equal(got, want) {
 		t.Fatalf("queue = %v, want %v", got, want)
@@ -130,10 +134,14 @@ func TestConditionQueueOfOldEvents(t *testing.T) {
 // record of the complete; then the components with more cards; then the newest.
 func TestConditionQueueOrder(t *testing.T) {
 	repo, proj, cache := notesProject(t, nil)
-	notes := queueNotes("N-0001", "N-0002", "N-0003", "N-0004", "N-0005")
+	notes := queueNotes("N-0001", "N-0002", "N-0003", "N-0004", "N-0005", "N-0006", "N-0007", "N-0008")
 	notes[2].Components = []string{"cli"}
 	notes[3].CreatedAt = dueT0.Add(time.Hour)
 	notes[4].CreatedAt = dueT0
+	// Tied in all but the date, which follows neither order of the ids.
+	for i, hours := range []int{4, 2, 3} {
+		notes[5+i].CreatedAt = dueT0.Add(time.Duration(hours) * time.Hour)
+	}
 	seedNotes(t, repo, proj, notes...)
 	usage := func(card string, ids ...string) domain.Event {
 		u := CardUsage{V: 1}
@@ -150,7 +158,7 @@ func TestConditionQueueOrder(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	want := []string{"N-0005", "N-0002", "N-0001", "N-0003", "N-0004"}
+	want := []string{"N-0005", "N-0002", "N-0001", "N-0003", "N-0006", "N-0008", "N-0007", "N-0004"}
 	if got := dueRead(t, repo, proj, cache); !slices.Equal(got, want) {
 		t.Fatalf("order = %v, want %v", got, want)
 	}

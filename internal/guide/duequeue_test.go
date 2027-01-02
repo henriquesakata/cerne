@@ -31,6 +31,10 @@ func TestTeachesTheShortPassForNotesWithoutCondition(t *testing.T) {
 			}
 		}
 	}
+	which := guide.Search(guide.Corpus(cli.Root()), "which condition do I give a note?", 1)
+	if len(which) != 1 || !strings.Contains(which[0].Text, "cerne dream --notes --due") || !strings.Contains(which[0].Text, "until none is left") {
+		t.Errorf("which condition: %+v", which)
+	}
 	dream, _, err := cli.Root().Find([]string{"dream"})
 	if err != nil {
 		t.Fatal(err)

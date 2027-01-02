@@ -679,10 +679,11 @@ func IngestDreamNotes(repoDir, projDir string, pass DreamNotesPass, answered []i
 		for _, p := range queue {
 			n = max(n, p.N)
 		}
+		texts := subjectTexts(repoDir)
 		for i := range kept {
 			kept[i].N, kept[i].CreatedAt = n+1+i, now.UTC()
 			if w := kept[i].NewWhen; w != nil {
-				kept[i].Fired = firedIn(repoDir, kept[i].Target, *w, cards, acts)
+				kept[i].Fired = firedIn(repoDir, kept[i].Target, *w, cards, acts, texts)
 			}
 		}
 		res = DreamNotesIngest{Received: len(raw), Queued: kept, Dropped: dropped, LeftOut: leftOut, LeftOutTotal: leftOutTotal, Refused: refused}

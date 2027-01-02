@@ -192,7 +192,7 @@ func repoRel(roots []string, e cost.Edit) string {
 // read and for a condition no command nor file calls (always, subject). With an
 // about:, a card counts only when it, or what matched, deals with the subject
 // (F-0820), as the delivery does (F-0816).
-func firedIn(repoDir, note string, when, cards []string, acts map[string]cost.Actions) *store.DreamFired {
+func firedIn(repoDir, note string, when, cards []string, acts map[string]cost.Actions, text subjectReader) *store.DreamFired {
 	words := domain.AboutWords(when)
 	when = domain.WithoutAbout(when) // it restricts and fires nothing (F-0816)
 	if len(cards) == 0 || len(when) == 0 || slices.Contains(when, domain.TriggerAlways) || slices.Contains(when, domain.TriggerSubject) {
@@ -206,11 +206,31 @@ func firedIn(repoDir, note string, when, cards []string, acts map[string]cost.Ac
 			continue
 		}
 		f.Cards++
-		if hit := matchedBy(when, a); len(hit) > 0 && (words == nil || dealsWith(words, hit...) || cardDeals(repoDir, card, note, words)) {
+		if hit := matchedBy(when, a); len(hit) > 0 && (words == nil || dealsWith(words, hit...) || cardDeals(repoDir, card, note, words, text)) {
 			f.Matched++
 		}
 	}
 	return &f
+}
+
+// subjectReader is what says what a card deals with.
+type subjectReader func(card string) (string, error)
+
+// subjectTexts is subjectText, each card read once however many proposals ask.
+func subjectTexts(repoDir string) subjectReader {
+	type read struct {
+		text string
+		err  error
+	}
+	seen := map[string]read{}
+	return func(card string) (string, error) {
+		r, ok := seen[card]
+		if !ok {
+			r.text, r.err = subjectText(repoDir, card)
+			seen[card] = r
+		}
+		return r.text, r.err
+	}
 }
 
 // matchedBy is the commands and files of a that one of when calls for.
@@ -230,9 +250,9 @@ func matchedBy(when []string, a cost.Actions) (out []string) {
 
 // cardDeals reports whether card deals with words or links note. One that
 // cannot be read holds nothing back (N-0021).
-func cardDeals(repoDir, card, note string, words []string) bool {
-	text, err := subjectText(repoDir, card)
-	if err != nil || dealsWith(words, text) {
+func cardDeals(repoDir, card, note string, words []string, text subjectReader) bool {
+	said, err := text(card)
+	if err != nil || dealsWith(words, said) {
 		return true
 	}
 	held := map[string][]string{note: words}

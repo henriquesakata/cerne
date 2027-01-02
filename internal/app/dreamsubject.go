@@ -47,14 +47,24 @@ func (c dreamNotesCheck) proposedWhen(n store.Note, comps, raw []string) ([]stri
 		if words != nil {
 			about = c.subject(n, to, comps, words)
 		}
+		// always and subject take no about:, not even the one n had: only it
+		// leaves, and the condition goes on.
+		if holdsAlone(to) {
+			about = nil
+		}
 	}
 	if about == nil {
 		return to, ""
 	}
-	if had != nil && (slices.Contains(to, domain.TriggerAlways) || slices.Contains(to, domain.TriggerSubject)) {
+	if had != nil && holdsAlone(to) {
 		return nil, DreamDropAbout
 	}
 	return append(to, domain.AboutTrigger(about)), ""
+}
+
+// holdsAlone reports always or subject, which take no about: beside them.
+func holdsAlone(when []string) bool {
+	return slices.Contains(when, domain.TriggerAlways) || slices.Contains(when, domain.TriggerSubject)
 }
 
 // subject is the words note n takes as its about: in a proposal of conditions
@@ -72,7 +82,7 @@ func (c dreamNotesCheck) subject(n store.Note, when, comps, words []string) []st
 		return refuse(err.Error()) // it quotes the word
 	}
 	sorted := slices.Sorted(slices.Values(domain.AboutWords(norm)))
-	if sameItems(sorted, had) {
+	if sameItems(sorted, had) && !holdsAlone(when) {
 		return had
 	}
 	after := n
