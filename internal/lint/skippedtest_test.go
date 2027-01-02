@@ -169,3 +169,48 @@ func TestSkippedMarks_DeclaredInsideAnIfKeepTheProof(t *testing.T) {
 		"@pytest.mark.skip", "def test_c(): pass  # F-9001 crit. 3",
 	}, []int{3}, []int{1, 2})
 }
+
+// The signature stops at its own parenthesis: a later "):" is a condition.
+// F-0833 crit. 4
+func TestSkippedMarks_PythonConditionAfterTheSignature(t *testing.T) {
+	for _, cond := range []string{
+		`if sys.platform.startswith("win"):`, "except (ImportError, OSError):",
+		"if not os.path.exists(P):", "with lock():", "for x in items():",
+	} {
+		for _, skip := range []string{`pytest.skip("x")`, `self.skipTest("x")`} {
+			checkSkipped(t, "test_a.py", []string{
+				"def test_a(self):", "    " + cond, "        " + skip, "    # F-9001 crit. 1",
+			}, nil, []int{1})
+		}
+	}
+}
+
+// A comment or docstring ends at its first closer: what follows it is a statement.
+// F-0833 crit. 4
+func TestSkippedMarks_StatementBetweenTwoCommentsKeepsTheProof(t *testing.T) {
+	checkSkipped(t, "a.test.ts", []string{
+		"test('a', () => {", "  /* a */ doIt();", "  /* b */ test.skip()", "  " + mk("1"), "})",
+	}, nil, []int{1})
+	checkSkipped(t, "a_test.go", []string{
+		"func TestA(t *testing.T) {", "\t/* a */ doIt()", "\t/* b */ t.Skip()", "\t" + mk("1"), "}",
+	}, nil, []int{1})
+	for _, q := range []string{`"""`, "'''"} {
+		checkSkipped(t, "test_a.py", []string{
+			"def test_a():", "    " + q + "doc" + q, "    do_it()", "    x = " + q + "y" + q,
+			`    pytest.skip("x")`, "    # F-9001 crit. 1",
+		}, nil, []int{1})
+		checkSkipped(t, "test_a.py", []string{
+			"def test_b():", "    " + q + "doc" + q, "    do_it()", "    " + q + "y" + q,
+			`    pytest.skip("x")`, "    # F-9001 crit. 1",
+		}, nil, []int{1})
+	}
+}
+
+// The first-statement form is about a test: a group or a hook does not count.
+// F-0833 crit. 3
+func TestSkippedMarks_FirstStatementOfAGroupOrHookKeepsTheProof(t *testing.T) {
+	for _, head := range []string{"test.describe('g', () => {", "test.describe.only('g', () => {", "test.beforeEach(async () => {"} {
+		checkSkipped(t, "a.spec.ts", []string{head, "  test.skip();", "  " + mk("1"), "})"}, nil, []int{1})
+	}
+	checkSkipped(t, "a.spec.ts", []string{"test.only('a', () => {", "  test.skip();", "  " + mk("1"), "})"}, []int{1}, nil)
+}

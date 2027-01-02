@@ -6,22 +6,28 @@ import (
 	"strings"
 )
 
+// blockComment is one "/* */" comment: it cannot run past its own closer.
+const blockComment = `/\*[^*]*\*+(?:[^/*][^*]*\*+)*/`
+
 // A test is always skipped (F-0833) only in the forms below: a skip that
 // depends on a condition, and every other language, is read as before.
 var (
-	jsSkipDeclRe  = regexp.MustCompile("^(?:(?:xit|xtest|xdescribe|(?:it|test|describe|test\\.describe)\\.skip|(?:it|test)\\.todo|test\\.fixme)\\.each\\b|(?:xit|xtest|xdescribe|(?:it|test|describe|test\\.describe)\\.skip|(?:it|test)\\.todo|test\\.fixme)\\s*\\(\\s*['\"`])")
-	jsTestDeclRe  = regexp.MustCompile(`^(?:it|test)\b[\w.]*\s*\(`)
+	jsSkipDeclRe = regexp.MustCompile("^(?:(?:xit|xtest|xdescribe|(?:it|test|describe|test\\.describe)\\.skip|(?:it|test)\\.todo|test\\.fixme)\\.each\\b|(?:xit|xtest|xdescribe|(?:it|test|describe|test\\.describe)\\.skip|(?:it|test)\\.todo|test\\.fixme)\\s*\\(\\s*['\"`])")
+	// a test, never a group or a hook: only its modifiers may follow
+	jsTestDeclRe  = regexp.MustCompile("^(?:it|test)(?:\\.(?:only|each|concurrent|sequential|serial|fails|failing))*\\s*[(`]")
 	jsBodyOpenRe  = regexp.MustCompile(`(?:=>|\bfunction\b[^(){}]*\([^()]*\))\s*\{`)
-	jsSkipFirstRe = regexp.MustCompile(`^(?:\s|//[^\n]*|/\*(?s:.*?)\*/)*test\.(?:skip|fixme)\(\s*\)`)
+	jsSkipFirstRe = regexp.MustCompile(`^(?:\s|//[^\n]*|` + blockComment + `)*test\.(?:skip|fixme)\(\s*\)`)
 
 	pySkipDecoRe = regexp.MustCompile(`^@(?:pytest\.mark|unittest)\.skip\b`)
 	// header of a test function, comments and a docstring, then the skip
-	pySkipFirstRe = regexp.MustCompile(`^(?:async\s+)?def\s+test\w*\s*\((?s:.*?)\)\s*(?:->[^:\n]*)?:` +
-		`(?:\s|#[^\n]*)*(?:[rRuU]?(?:"""(?s:.*?)"""|'''(?s:.*?)'''|"[^"\n]*"|'[^'\n]*')(?:\s|;|#[^\n]*)*)?` +
+	// The signature takes one level of nested parentheses (a deeper one is not
+	// recognized, which keeps the proof) and a docstring ends at its first closer.
+	pySkipFirstRe = regexp.MustCompile(`^(?:async\s+)?def\s+test\w*\s*\((?:[^()]|\([^()]*\))*\)\s*(?:->[^:\n]*)?:` +
+		`(?:\s|#[^\n]*)*(?:[rRuU]?(?:"""(?:[^"]|"[^"]|""[^"])*"""|'''(?:[^']|'[^']|''[^'])*'''|"[^"\n]*"|'[^'\n]*')(?:\s|;|#[^\n]*)*)?` +
 		`(?:pytest\.skip|self\.skipTest)\(`)
 
 	goSkipFirstRe = regexp.MustCompile(`^func\s+Test\w*\s*\([^)]*\)\s*\{` +
-		`(?:\s|;|//[^\n]*|/\*(?s:.*?)\*/|t\.(?:Parallel|Helper)\(\))*t\.(?:Skip|Skipf|SkipNow)\(`)
+		`(?:\s|;|//[^\n]*|` + blockComment + `|t\.(?:Parallel|Helper)\(\))*t\.(?:Skip|Skipf|SkipNow)\(`)
 )
 
 // testLang is how the declarations of one language read.
