@@ -142,7 +142,8 @@ func (n *ShownNote) deliveredBy(r NoteRow) {
 }
 
 // deliveryContext is the recorded context of d, else path:<file> for an edit
-// (the key F-0700 measures) and the channel for the others. The target of a
+// delivery that has none (a note that only cites the file, or an older line) and
+// the channel for the others. The target of a
 // bash delivery is a command line and may carry a token: it never leaves here.
 func deliveryContext(d noteDelivery) string {
 	switch {

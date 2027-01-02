@@ -223,12 +223,24 @@ func pickFileNotes(ctx context.Context, cacheDir, repoDir, projDir, sess, agent 
 	return picks, declared
 }
 
+// editContexts is the delivery context of the notes that declare rel (F-0825):
+// the file reminder brought them at their moment. One that only cites it has none.
+func editContexts(rel string, notes []app.PathNote) map[string]string {
+	out := map[string]string{}
+	for _, n := range notes {
+		if n.Declared() {
+			out[n.ID] = "edit:" + rel
+		}
+	}
+	return out
+}
+
 // helpedOn takes the contexts of an answer about the file rel, or a folder it
 // is in.
 func helpedOn(rel string) func(context string) bool {
 	return func(c string) bool {
-		p, ok := strings.CutPrefix(c, "path:")
-		return ok && domain.PathTriggerScore("edit:"+p, rel) > 0
+		kind, p, _ := strings.Cut(c, ":")
+		return (kind == "path" || kind == app.DeliveryEdit) && domain.PathTriggerScore("edit:"+p, rel) > 0
 	}
 }
 
@@ -260,7 +272,7 @@ func renderFilePicks(cacheDir, projDir, sess, agent, suffix string, picks []file
 		if p.rest > 0 {
 			fmt.Fprintf(&b, "\n(+%d: cerne note list --when %s)", p.rest, shellArg("edit:"+p.rel))
 		}
-		app.RecordHookDeliveries(cacheDir, time.Now(), app.DeliveryEdit, p.rel, sess, agent, ids, nil)
+		app.RecordHookDeliveries(cacheDir, time.Now(), app.DeliveryEdit, p.rel, sess, agent, ids, editContexts(p.rel, p.shown))
 		blocks = append(blocks, b.String())
 	}
 	return joinBlocks(blocks...), shownIDs(picks)

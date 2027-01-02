@@ -148,7 +148,7 @@ func takesHelped(feedback []ContextFeedback, files map[string]bool, whenBefore, 
 			if slices.ContainsFunc(whenBefore, func(t string) bool { return strings.HasPrefix(t, "bash:") && !slices.Contains(when, t) }) {
 				return true
 			}
-		case "path": // a file, or the glob that showed it
+		case "path", DeliveryEdit: // a file, or the glob that showed it
 			// A glob the triggers covered needs one that covers the glob itself:
 			// today's files are not all it will ever show the note for.
 			if lost(value) {

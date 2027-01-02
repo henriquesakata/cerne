@@ -21,6 +21,14 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
 
 ### Changed
 
+- **A note that was noise only because it came too early still arrives at its moment.** Noise from
+  a card that the file or command reminder did not bring the note to (package, start list, prompt
+  reminder, a search) now counts in the note's score only. It no longer stops the reminders, lists a
+  rule to change, or puts the note in `cerne dream --notes --due`, whose request separates the two.
+  The file reminder records `edit:<file>` for a note that declares the file, and `cerne note show`
+  says how much noise came at the moment and how much before it. Noise on a note with no `edit:`
+  or `bash:` condition counts as before.
+  ([#739](https://github.com/henriquesakata/cerne/pull/739))
 - `cerne guide "spec review"` says how to open the spec critic, so it does not
   inherit the session's effort: the project's reviewer if it sets one, else a
   model and effort you pick, from medium. The refusal after a request for

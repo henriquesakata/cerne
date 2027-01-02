@@ -144,11 +144,12 @@ func dreamCardsRead(unread bool) string {
 
 // dreamTriggerAnswer is the "trigger" kind, of the whole pass and of the short
 // one (F-0732, F-0801).
-const dreamTriggerAnswer = `- trigger: the note is right and shows up in the wrong place, or does not say when it holds. The text does not change. Propose it for a note with noise in its "Cards:" line (it was noise in one context and helps, or should, in another), and, with "when", for a note with "Triggers: (none)", one with a "Missed on:" line or one with a "Learned again by:" line: say in "reason" what shows it. Give "when" (the whole new list of conditions), "components" (the whole new list), or both: leave a key out when that list stays, [] clears it. A note without noise takes "when" alone or with "components". The conditions, to choose by what the one who needs the note is doing:
+const dreamTriggerAnswer = `- trigger: the note is right and shows up in the wrong place, or does not say when it holds. The text does not change. Propose it for a note with noise at its moment in its "Cards:" line, or with any noise there when it has no edit: or bash: condition (it was noise in one context and helps, or should, in another), and, with "when", for a note with "Triggers: (none)", one with a "Missed on:" line or one with a "Learned again by:" line: say in "reason" what shows it. Give "when" (the whole new list of conditions), "components" (the whole new list), or both: leave a key out when that list stays, [] clears it. A note without noise takes "when" alone or with "components". The conditions, to choose by what the one who needs the note is doing:
   - edit:<path> (an exact versioned file, or <dir>/**): whoever changes those files needs it;
   - bash:<words> (the first words of a shell command, as "bash:git tag"): whoever runs that command needs it;
   - always: a rule of every card, whatever its subject. Rare: it costs every task;
   - subject: only who looks for its subject needs it, with no command or file that calls for it. It takes no other condition.
+  Noise at its moment (an "edit:<file>" or "bash:…" context: the file or the command reminder brought it) says the condition is too wide: narrow it. Noise before its moment (any other context of a note with an edit: or bash: condition) came before the condition could apply: change neither the condition nor the components for it.
   When the note has "Gist: (none)", give also "gist": the one line an agent reads when the note shows up, what to do or avoid, 160 characters at most. A component is one the project already uses. Never drop a context where the note helped: cerne refuses the proposal.
 `
 

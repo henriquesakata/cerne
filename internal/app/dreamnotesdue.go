@@ -32,6 +32,7 @@ type dueNote struct {
 	note          store.Note
 	reviewed      time.Time
 	noise, helped []string // the cards since reviewed
+	early         []string // the cards whose noise came before its moment (F-0825)
 	miss          noteMiss
 }
 
@@ -120,7 +121,11 @@ func dueNotes(notes []store.Note, queue []store.DreamProposal, events []domain.E
 		}
 		for _, id := range slices.Compact(slices.Sorted(slices.Values(a.noise))) {
 			d := byID[id]
-			if d == nil || !since(id, a.at) || slices.Contains(a.helped, id) || byComponentAlone(d.note, a.contexts[id]) {
+			if d == nil || !since(id, a.at) || slices.Contains(a.helped, id) {
+				continue
+			}
+			if beforeMoment(d.note, a.contexts[id]) {
+				d.early = append(d.early, card)
 				continue
 			}
 			d.noise = append(d.noise, card)
@@ -130,6 +135,7 @@ func dueNotes(notes []store.Note, queue []store.DreamProposal, events []domain.E
 	for _, d := range byID {
 		if d.waits() {
 			slices.Sort(d.noise)
+			slices.Sort(d.early)
 			slices.Sort(d.helped)
 			due = append(due, *d)
 		}
@@ -140,10 +146,14 @@ func dueNotes(notes []store.Note, queue []store.DreamProposal, events []domain.E
 	return due
 }
 
-// byComponentAlone reports a note with a moment of its own that only a shared
-// component brought: its score there is the lower one (F-0819).
-func byComponentAlone(n store.Note, contexts []string) bool {
-	return len(contexts) > 0 && holdsAtMoment(n) && !slices.ContainsFunc(contexts, func(c string) bool { return !strings.HasPrefix(c, "component:") })
+// beforeMoment reports noise about a note with a moment of its own (edit: or
+// bash:) that neither the file nor the command reminder brought to the card
+// (F-0825). An older answer says path: for a file, and bash for a command.
+func beforeMoment(n store.Note, contexts []string) bool {
+	return len(contexts) > 0 && holdsAtMoment(n) && !slices.ContainsFunc(contexts, func(c string) bool {
+		kind, _, _ := strings.Cut(c, ":")
+		return kind == DeliveryEdit || kind == DeliveryBash
+	})
 }
 
 // NotesDue is how many notes wait, by the signals that are events. The misses
@@ -222,10 +232,14 @@ func duePlaces(repoDir string, due []dueNote) map[string][]string {
 			line = "Since its last review, on " + d.reviewed.Format(time.DateOnly) + ": "
 		}
 		var said []string
+		atMoment := "noise on"
+		if holdsAtMoment(d.note) {
+			atMoment = "noise at its moment on"
+		}
 		for _, x := range []struct {
 			what  string
 			cards []string
-		}{{"noise on", d.noise}, {"helped on", d.helped}, {"missed on", d.miss.Missed}, {"learned again by", d.miss.Relearned}} {
+		}{{atMoment, d.noise}, {"noise before its moment on", d.early}, {"helped on", d.helped}, {"missed on", d.miss.Missed}, {"learned again by", d.miss.Relearned}} {
 			if len(x.cards) > 0 {
 				said = append(said, x.what+" "+strings.Join(x.cards, ", "))
 			}
@@ -324,8 +338,8 @@ const dreamDueCriterion = `Read each note below whole and open the code it talks
 `
 
 // dreamDueReading is how to read what the request says of each note.
-const dreamDueReading = `- The line "Since its last review" is what put the note here, and it is about the place the note has now. An answer the "Cards:" line has and that one does not is about an earlier place, or was seen in that review.
-- Noise in a context means the note showed up where it did not serve: take that context out, or narrow it to the files or the command that call for the note. Keep every context where it helped.
+const dreamDueReading = `- The line "Since its last review" is what put the note here, and it is about the place the note has now. Noise before its moment is listed there and did not put it here. An answer the "Cards:" line has and that one does not is about an earlier place, or was seen in that review.
+- A note with no edit: or bash: condition has no moment: noise in a context means it showed up where it did not serve, so take that context out. Keep every context where it helped.
 - A card that missed the note, or learned again what it says, shows a moment the note does not cover: add it.
 - A line "Until <date> it showed up on" is a place the note already left. Do not propose to go back to it, unless the answers since then show that leaving it was the mistake, and then say so in "reason".
 - When the place is right and the answers are about something else, change nothing and say why in left_out.
