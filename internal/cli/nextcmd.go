@@ -192,6 +192,9 @@ type nextJSON struct {
 	Groups            []nextGroupJSON `json:"groups"`
 	EpicsReadyToClose []store.Feature `json:"epics_ready_to_close"`
 	OpenPendings      []store.Pending `json:"open_pendings"`
+	// WaitingForYou (F-0831): the cards whose next move is a person's, out of
+	// the groups an agent takes work from.
+	WaitingForYou []nextWaiting `json:"waiting_for_you,omitempty"`
 	Debts             []nextFinding   `json:"debts"`
 	// OnHold (F-0810): the candidates waiting to be released, out of the queue.
 	OnHold       []onHoldMark `json:"on_hold,omitempty"`
@@ -329,6 +332,8 @@ func runNext(cmd *cobra.Command, dir string, asJSON, all bool) error {
 
 	addPRStates(cmd, &q, prStates)
 	addCardSteps(ctx, &q)
+	events, eventsErr := store.ReadEvents(ctx.repoDir)
+	takeWaiting(ctx, &q, features, events)
 
 	// Epics ready to close (F-0214): in_development with every child concluded
 	// or dead (implemented/done/rejected/superseded) and no criterion open — the result is likely
@@ -359,7 +364,6 @@ func runNext(cmd *cobra.Command, dir string, asJSON, all bool) error {
 
 	// Collisions (F-0600): children of one epic changing the same files, read
 	// from the refs already in the clone; any git failure leaves it empty.
-	events, eventsErr := store.ReadEvents(ctx.repoDir)
 	q.Collisions = app.EpicCollisions(ctx.projDir, ctx.cfg.PinBranch, features, events)
 
 	// Open pendings (F-0322): a reminder, not an interruption — after the
@@ -861,6 +865,7 @@ func candidateCount(repoDir string) int {
 // printed. The person reads no `cerne next`, so each line asks the agent to
 // pass it on (F-0723, F-0618).
 func printForThePerson(out io.Writer, q nextJSON) bool {
+	waiting := printWaiting(out, q.WaitingForYou)
 	held := printOnHold(out, len(q.OnHold), q.OnHold)
 	if q.DreamPending > 0 {
 		fmt.Fprintf(out, "DREAM PROPOSALS (%d) — tell the person: they decide, never the agent, on the Dreaming screen of cerne ui (Knowledge › Notes) or with 'cerne dream accept|reject <n|pN>'; 'cerne dream pending' lists them\n\n", q.DreamPending)
@@ -868,7 +873,7 @@ func printForThePerson(out io.Writer, q nextJSON) bool {
 	if q.Candidates > 0 {
 		fmt.Fprintf(out, "CANDIDATES (%d) — notes marked for a linked base wait for a person to promote them ('cerne note promote', or the Notes screen of cerne ui); 'cerne note list --candidate' lists them\n\n", q.Candidates)
 	}
-	return held || q.DreamPending > 0 || q.Candidates > 0
+	return waiting || held || q.DreamPending > 0 || q.Candidates > 0
 }
 
 // printPinHints suggests the keys that keep docs.lock out of the way, and
