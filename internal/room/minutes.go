@@ -70,9 +70,9 @@ func RenderMinutesMarkdown(r Room) string {
 		return ""
 	}
 	var b strings.Builder
-	fmt.Fprintf(&b, "# Ata — %s (%s)\n\n", r.ID, r.Topic)
+	fmt.Fprintf(&b, "# Ata — %s (%s)\n\n", r.ID, OneLine(r.Topic))
 	writeMinutesSections(&b, r.Minutes)
-	return b.String()
+	return CleanText(b.String())
 }
 
 // RenderMinutesDraftMarkdown projects an open room's shared draft (T-0022)
@@ -84,10 +84,10 @@ func RenderMinutesDraftMarkdown(r Room) string {
 		return ""
 	}
 	var b strings.Builder
-	fmt.Fprintf(&b, "# Rascunho de ata — %s (%s)\n\n", r.ID, r.Topic)
-	fmt.Fprintf(&b, "- Autor: %s\n- Atualizado em: %s\n\n", d.Author, d.UpdatedAt.UTC().Format(time.RFC3339))
+	fmt.Fprintf(&b, "# Rascunho de ata — %s (%s)\n\n", r.ID, OneLine(r.Topic))
+	fmt.Fprintf(&b, "- Autor: %s\n- Atualizado em: %s\n\n", QuoteNick(d.Author), d.UpdatedAt.UTC().Format(time.RFC3339))
 	writeMinutesSections(&b, &d.Minutes)
-	return b.String()
+	return CleanText(b.String())
 }
 
 // writeMinutesSections writes the minutes' sections, shared by every
@@ -117,10 +117,10 @@ func RenderMinutesNoteBody(r Room, registeredAt time.Time) string {
 	}
 	mn := r.Minutes
 	var b strings.Builder
-	fmt.Fprintf(&b, "# Ata — %s: %s\n\n", r.ID, r.Topic)
+	fmt.Fprintf(&b, "# Ata — %s: %s\n\n", r.ID, OneLine(r.Topic))
 	fmt.Fprintf(&b, "## Proveniência\n\n")
 	fmt.Fprintf(&b, "- Sala: %s\n", r.ID)
-	fmt.Fprintf(&b, "- Objetivo: %s\n", r.Topic)
+	fmt.Fprintf(&b, "- Objetivo: %s\n", OneLine(r.Topic))
 	fmt.Fprintf(&b, "- Início: %s\n", r.OpenedAt.Format(time.RFC3339))
 	if r.ClosedAt != nil {
 		fmt.Fprintf(&b, "- Fim: %s (duração: %s)\n", r.ClosedAt.Format(time.RFC3339), r.ClosedAt.Sub(r.OpenedAt).Round(time.Second))
@@ -130,14 +130,14 @@ func RenderMinutesNoteBody(r Room, registeredAt time.Time) string {
 	fmt.Fprintf(&b, "## Participantes\n\n")
 	for _, p := range r.Participants {
 		if p.Bio != "" {
-			fmt.Fprintf(&b, "- %s — %s (entrou às %s)\n", p.Nick, p.Bio, p.JoinedAt.Format(time.RFC3339))
+			fmt.Fprintf(&b, "- %s — %s (entrou às %s)\n", QuoteNick(p.Nick), OneLine(p.Bio), p.JoinedAt.Format(time.RFC3339))
 		} else {
-			fmt.Fprintf(&b, "- %s (entrou às %s)\n", p.Nick, p.JoinedAt.Format(time.RFC3339))
+			fmt.Fprintf(&b, "- %s (entrou às %s)\n", QuoteNick(p.Nick), p.JoinedAt.Format(time.RFC3339))
 		}
 	}
 	b.WriteString("\n")
 	writeMinutesSections(&b, mn)
-	return b.String()
+	return CleanText(b.String())
 }
 
 func writeMinutesList(b *strings.Builder, title string, items []string) {
