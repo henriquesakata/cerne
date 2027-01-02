@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/henriquesakata/cerne/internal/app"
+	"github.com/henriquesakata/cerne/internal/cost"
 	"github.com/henriquesakata/cerne/internal/domain"
 	"github.com/henriquesakata/cerne/internal/store"
 )
@@ -133,5 +134,25 @@ func TestANoteAnsweredByTheMCPAskTakesAnAnswer(t *testing.T) {
 	}
 	if out := asksAbout(t, projDir); !strings.Contains(out, readGroup+"  N-0001  ") {
 		t.Fatalf("complete:\n%s", out)
+	}
+}
+
+// F-0824 crit. 5: a note cerne brought to this session on an earlier card, and
+// that the agent reopens on the next one, was not missing: it is asked about
+// apart and keeps the context that brought it.
+func TestAReopenedNoteKeepsTheContextOfItsDelivery(t *testing.T) {
+	projDir, repoDir := readingCard(t, 1)
+	completeCard(t, repoDir, "F-0002", 0)
+	shownOn(t, repoDir, "s-read", "F-0001", "N-0001")
+	if err := cost.AppendBind(filepath.Dir(repoDir), cost.Bind{Session: "s-read", Entity: "F-0002", Harness: cost.HarnessClaudeCode, TS: time.Now().Add(-time.Minute)}); err != nil {
+		t.Fatal(err)
+	}
+	mustCerne(t, "note", "show", "N-0001", "--dir", projDir)
+	if out := mustCerne(t, "feature", "complete", "F-0002", "--dir", projDir); !strings.Contains(out, readGroup+"  N-0001  ") {
+		t.Fatalf("complete:\n%s", out)
+	}
+	mustCerne(t, "note", "feedback", "F-0002", "--helped", "N-0001", "--wait", "--dir", projDir)
+	if got := lastFeedback(t, repoDir, "F-0002")["contexts"]; got != `{"N-0001":["link"]}` {
+		t.Errorf("contexts = %s", got)
 	}
 }

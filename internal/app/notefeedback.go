@@ -86,9 +86,11 @@ func ShownNotes(cacheDir, repoDir, id string) ([]ShownNote, error) {
 	return out, nil
 }
 
-// addUnshown adds the notes the card's sessions read and cerne did not deliver,
-// as found by search: a help in one is a note the card missed (F-0824). A base's
-// note comes with its base's name. A log that cannot be read adds none.
+// addUnshown adds the notes the card's sessions read and cerne did not deliver
+// to it, as found by search: a help in one is a note the card missed (F-0824).
+// One that cerne had brought to the session for an earlier card keeps that
+// context: it was not missing. A base's note comes with its base's name. A log
+// that cannot be read adds none.
 func addUnshown(cacheDir string, b *cost.Binder, log []noteDelivery, id string, sessions []string, seen map[string]*ShownNote) {
 	add := func(read, session string, at time.Time) {
 		note := domain.CanonicalID(read)
@@ -97,7 +99,13 @@ func addUnshown(cacheDir string, b *cost.Binder, log []noteDelivery, id string, 
 			bare = inBase
 		}
 		if seen[note] == nil && noteIDRe.MatchString(bare) && slices.Contains(sessions, session) && cardOf(b, "", session, "", at) == id {
-			seen[note] = &ShownNote{ID: note, Read: true, Unshown: true, Contexts: []string{contextSearch}}
+			found := contextSearch
+			for _, d := range log { // in time order: the latest delivery before the read wins
+				if d.Channel != DeliveryUse && d.Session == session && domain.CanonicalID(d.Note) == note && !d.TS.After(at) {
+					found = deliveryContext(d)
+				}
+			}
+			seen[note] = &ShownNote{ID: note, Read: true, Unshown: true, Contexts: []string{found}}
 		}
 	}
 	reads, _ := decodeLines(filepath.Join(cacheDir, readLogFile), b.FirstBind(id).Add(-beforeFirstBind), loggedRead)
