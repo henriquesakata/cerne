@@ -28,7 +28,7 @@ import (
 // is silence.
 
 // promptNotesBudget is the hard deadline of the lookup: a prompt is never held.
-const promptNotesBudget = 200 * time.Millisecond
+var promptNotesBudget = 200 * time.Millisecond // var: a test widens it
 
 // promptTitleMax caps a title in the block, in runes.
 const promptTitleMax = 100

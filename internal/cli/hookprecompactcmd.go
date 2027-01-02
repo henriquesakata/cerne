@@ -18,7 +18,8 @@ import (
 	"github.com/henriquesakata/cerne/internal/store"
 )
 
-// Compaction plumbing (F-0368). The PreCompact hook asks the compaction
+// Compaction plumbing (F-0368). The PreCompact hook clears the lists of notes
+// already shown to whoever compacted (B-0199), asks the compaction
 // summary to keep the session's W- and its latest handoff code verbatim, and
 // records the instant so the Stop can remind a handoff after a compaction.
 // Local only (cache dir + local backend clone), never a backend write, and
@@ -63,6 +64,10 @@ func runHookPrecompact(cmd *cobra.Command, format string) {
 	if layerGateAt(dir, in, format) { // F-0625
 		return
 	}
+	// B-0199: before the binding, which a session with no work does not have.
+	if cacheDir, err := project.CacheDirAt(dir); err == nil {
+		app.ResetShownNotes(cacheDir, in.SessionID, in.AgentID)
+	}
 	cacheDir, repoDir, workID, ok := boundLive(dir, in.SessionID)
 	if !ok {
 		return
@@ -71,11 +76,13 @@ func runHookPrecompact(cmd *cobra.Command, format string) {
 	if !claimCursorHookCall(cacheDir, "precompact", in) {
 		return
 	}
-	// B-0148: a subagent's compaction carries its parent's session id; the
-	// parent did not compact, so there is nothing to record for it.
-	if in.AgentID == "" {
-		recordCompaction(cacheDir, in.SessionID, workID, time.Now().UTC())
+	// B-0148, B-0199: a subagent's compaction carries its parent's session id;
+	// the parent did not compact, so there is nothing to record for it, and
+	// its work does not belong in the subagent's summary.
+	if in.AgentID != "" {
+		return
 	}
+	recordCompaction(cacheDir, in.SessionID, workID, time.Now().UTC())
 	// Cursor's preCompact is observational: it takes no additional_context
 	// and plain text on stdout breaks its hook host (R-0153, F-0525). Record
 	// only; the resume rides the first postToolUse after it. Copilot's is

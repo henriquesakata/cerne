@@ -164,7 +164,7 @@ func MarkPromptNotesSeen(cacheDir, sess string, ids []string) error {
 // bindSeenSubdir is the binding points' own list (F-0700): lines
 // "<task> <note>" a command binding point already printed in the session.
 // A subagent shares the session id but is a new context, so its start never
-// reads or writes it; a compaction clears it.
+// reads or writes it; the main agent's compaction clears it.
 const bindSeenSubdir = "bind-notes-seen"
 
 // BindShownNotes returns the sorted note ids the command binding points of
@@ -189,10 +189,20 @@ func MarkBindNotesShown(cacheDir, sess, task string, ids []string) error {
 	return markSeenIn(cacheDir, bindSeenSubdir, sess, lines)
 }
 
-// ResetBindNotesShown forgets what the binding points showed in session sess:
-// after a compaction the agent no longer has the lists (F-0700).
-func ResetBindNotesShown(cacheDir, sess string) {
-	if safeSessionID(sess) == nil {
-		_ = os.Remove(filepath.Join(cacheDir, bindSeenSubdir, sess))
+// ResetShownNotes forgets what the reminders showed whoever compacted: the
+// context that had those notes is a summary now (F-0700, B-0199). The main
+// agent ("") loses its file list and the session's three; a subagent only its
+// own file list, since the session's are of an agent that did not compact.
+func ResetShownNotes(cacheDir, sess, agent string) {
+	name, err := bindingName(sess, agent) // validates both before any delete
+	if err != nil {
+		return
+	}
+	dirs := []string{fileSeenSubdir}
+	if agent == "" {
+		dirs = append(dirs, notesSeenSubdir, promptSeenSubdir, bindSeenSubdir)
+	}
+	for _, d := range dirs {
+		_ = os.Remove(filepath.Join(cacheDir, d, name))
 	}
 }

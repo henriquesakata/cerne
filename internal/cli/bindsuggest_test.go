@@ -165,12 +165,18 @@ func TestBindingPointDoesNotRepeatInTheSession(t *testing.T) {
 	if sub := run(id, false); len(indexNoteLines(sub)) != 3 {
 		t.Fatalf("subagent start:\n%s", sub)
 	}
-	if out, err := execCerneStdin(t, sessionPayload("sess-rep", projDir, "compact"), "hook", "session-context"); err != nil {
-		t.Fatalf("%v\n%s", err, out)
-	}
-	if after := run(id, true); len(indexNoteLines(after)) != 3 {
-		t.Fatalf("after compaction:\n%s", after)
-	}
+	// B-0199: by what each tool runs when it compacts, as installed.
+	t.Run("after compaction", func(t *testing.T) {
+		cerneOnPath(t)
+		blockSessionRefresh(t, projDir)
+		for _, tool := range []string{"claude", "codex", "cursor", "copilot"} {
+			installFor(t, projDir, tool)
+			(&compactionEnv{projDir: projDir, tool: tool, sess: "sess-rep"}).compact(t, "")
+			if after := run(id, true); len(indexNoteLines(after)) != 3 {
+				t.Errorf("%s:\n%s", tool, after)
+			}
+		}
+	})
 }
 
 // F-0721 crit. 5: the binding point logs the ids its limit cut, in order, and
