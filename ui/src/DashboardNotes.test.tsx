@@ -328,6 +328,24 @@ describe('Dashboard — ajuda e ruído por card (F-0817)', () => {
     expect(chart(`Notas que mais foram ruído, de ${d('2026-04-04')} a ${d('2026-05-01')}`).querySelector('.usage-bar-fill')).toHaveClass('costs-seg-noise')
   })
 
+  // F-0824 crit. 10: how many of the helps had a star, in the list's words; a
+  // note with none keeps today's text
+  it('diz quantas ajudas tiveram estrela', () => {
+    const starred = { ...h, top_helped: [{ id: 'N-0001', title: 'Retry rule', helped: 12, starred: 4, noise: 1 }] }
+    draw(starred)
+    expect(screen.getByText('ajudou em 12, 4 com estrela, ruído em 1')).toBeInTheDocument()
+    expect(screen.getByText('ajudou em 0, ruído em 5')).toBeInTheDocument()
+    cleanup()
+    localStorage.setItem('cerne-lang', 'en')
+    render(
+      <I18nProvider>
+        <DashboardNotes history={starred} since="2026-04-04" until="2026-05-01" minSample={8} />
+      </I18nProvider>,
+    )
+    expect(screen.getByText('helped on 12, 4 with a star, noise on 1')).toBeInTheDocument()
+    localStorage.removeItem('cerne-lang')
+  })
+
   // F-0817 crit. 4, 6, 16
   it('lista as notas para olhar, com o período, e diz o que é ruído', () => {
     draw()

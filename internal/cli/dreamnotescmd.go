@@ -288,7 +288,7 @@ func dreamConditionFacts(v app.DreamView) []string {
 	facts = append(facts, app.DreamMissLines(v.DreamProposal)...)
 	for _, n := range v.Notes {
 		if n.Helped+n.Noise > 0 {
-			facts = append(facts, fmt.Sprintf("helped on %d, noise on %d", n.Helped, n.Noise))
+			facts = append(facts, fmt.Sprintf("helped on %d%s, noise on %d", n.Helped, app.WithStar(n.Starred), n.Noise))
 		}
 	}
 	if v.Gist != "" {

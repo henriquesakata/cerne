@@ -68,6 +68,7 @@ type UsageGroup struct {
 type NoteAnswer struct {
 	Helped []string `json:"helped"`
 	Noise  []string `json:"noise"`
+	Star   []string `json:"star,omitempty"` // of Helped (F-0824)
 }
 
 // CardOutcome is how a delivery went, read from the backend; nil is not
@@ -210,7 +211,7 @@ func KnowledgeStats(repoDir string, since, now time.Time) (KnowledgeReport, erro
 			o.Fixes = n
 		}
 		if ev, ok := answers[s.ID]; ok {
-			o.NoteFeedback = &NoteAnswer{answeredNotes(ev.Payload["helped"]), answeredNotes(ev.Payload["noise"])}
+			o.NoteFeedback = &NoteAnswer{answeredNotes(ev.Payload["helped"]), answeredNotes(ev.Payload["noise"]), canonicalList(ev.Payload["star"])}
 		}
 		rep.Cards = append(rep.Cards, c)
 	}

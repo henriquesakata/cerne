@@ -50,7 +50,7 @@ func eventMissSigns(events []domain.Event) []missSign {
 	var out []missSign
 	for card, a := range cardAnswers(events) {
 		for _, note := range a.helped {
-			if c := a.contexts[note]; len(c) > 0 && !slices.ContainsFunc(c, func(x string) bool { return x != "search" }) {
+			if c := a.contexts[note]; len(c) > 0 && !slices.ContainsFunc(c, func(x string) bool { return x != contextSearch }) {
 				out = append(out, missSign{note: note, card: card, at: a.at})
 			}
 		}

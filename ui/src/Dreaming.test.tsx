@@ -556,6 +556,26 @@ describe('Dreaming', () => {
     expect(await within(en).findByText(/The cards’ answers were not read/)).toBeInTheDocument()
   })
 
+  // F-0824 crit. 10: the stars beside the helps of a note, and the context of
+  // one the card found on its own
+  it('says how many helps had a star, and a note read on its own', async () => {
+    const note = { id: 'N-0001', chars: 50, deliveries: 0, uses: 0, noise: 1, noise_cards: ['F-0003'] }
+    const proposal: DreamProposal = {
+      ...retire, n: 9, target: 'N-0001', unmeasured: true,
+      notes: [{ ...note, helped: 2, helped_cards: ['F-0001', 'F-0002'], starred: 1, feedback: [{ context: 'search', helped: 2, starred: 1, noise: 0 }, { context: 'link', helped: 1, noise: 0 }] }],
+    }
+    vi.mocked(fetchDreamProposals).mockResolvedValue(queueOf([proposal]))
+    open('pt-BR', '9')
+    const h = within(await panel()).getByRole('heading', { name: /^O que os cards responderam/ }).closest('summary')!
+    for (const part of ['ajudou em 2 cards (F-0001, F-0002), 1 com estrela, foi ruído em 1 card', 'lida por conta própria: ajudou 2, 1 com estrela, ruído 0', 'ligação com o card: ajudou 1, ruído 0'])
+      expect(h.nextElementSibling).toHaveTextContent(part)
+    cleanup()
+    open('en', '9')
+    const en = within(await panel()).getByRole('heading', { name: /^What the cards answered/ }).closest('summary')!
+    for (const part of ['helped on 2 cards (F-0001, F-0002), 1 with a star, noise on 1 card', 'found by the agent: helped 2, 1 with a star, noise 0'])
+      expect(en.nextElementSibling).toHaveTextContent(part)
+  })
+
   // F-0732 crit. 6
   it('a move whose note has since helped can only be rejected, and is left out of accepting several', async () => {
     const move: DreamProposal = { ...base, n: 12, kind: 'trigger', from: 'notes', target: 'N-0162', text: '', current: '', excerpts: [], sessions: [], components_before: ['cli'], new_components: [], stale_why: 'helped', stale_note: 'N-0162' }

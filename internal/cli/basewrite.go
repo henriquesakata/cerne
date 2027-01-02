@@ -39,7 +39,7 @@ func refuseBaseWrite(cmd *cobra.Command, args []string) error {
 		if promote && f.Name == "as" {
 			return
 		}
-		if feedback && (f.Name == "helped" || f.Name == "noise") {
+		if feedback && (f.Name == "helped" || f.Name == "star" || f.Name == "noise") {
 			return
 		}
 		if s, ok := f.Value.(pflag.SliceValue); ok {

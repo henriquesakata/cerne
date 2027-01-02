@@ -68,6 +68,7 @@ type noteReceipt struct {
 type noteAnswer struct {
 	at            time.Time
 	noise, helped []string
+	star          []string            // of helped (F-0824)
 	contexts      map[string][]string // note -> the contexts it was shown in
 }
 
@@ -278,7 +279,7 @@ func cardAnswers(events []domain.Event) map[string]noteAnswer {
 	}
 	answers := map[string]noteAnswer{}
 	for from, ev := range latest {
-		a := noteAnswer{at: ev.At, noise: canonicalList(ev.Payload["noise"]), helped: canonicalList(ev.Payload["helped"])}
+		a := noteAnswer{at: ev.At, noise: canonicalList(ev.Payload["noise"]), helped: canonicalList(ev.Payload["helped"]), star: canonicalList(ev.Payload["star"])}
 		if json.Unmarshal([]byte(ev.Payload["contexts"]), &a.contexts) != nil {
 			a.contexts = nil // none recorded: no context counts
 		}

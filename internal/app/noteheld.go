@@ -1,7 +1,6 @@
 package app
 
 import (
-	"cmp"
 	"encoding/json"
 	"fmt"
 	"path/filepath"
@@ -10,7 +9,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/henriquesakata/cerne/internal/cost"
 	"github.com/henriquesakata/cerne/internal/domain"
 	"github.com/henriquesakata/cerne/internal/store"
 )
@@ -314,40 +312,4 @@ func CutList(repoDir string, items []ContextItem, cards []string) (kept []Contex
 		}
 	}
 	return kept, left, held
-}
-
-// addOpenedHeld adds to seen the notes a point held from card id that its agent
-// opened anyway, so the card may answer about them (F-0819). It adds them here
-// and nowhere else: a held note is never in the record's shown notes. A log
-// that cannot be read adds none.
-func addOpenedHeld(cacheDir string, b *cost.Binder, log []noteDelivery, id string, sessions []string, seen map[string]*ShownNote) {
-	since := b.FirstBind(id).Add(-beforeFirstBind)
-	held, err := decodeLines(filepath.Join(cacheDir, noteHeldFile), since, func(h heldRecord) bool { return h.Note != "" })
-	if err != nil || len(held) == 0 {
-		return
-	}
-	mine := func(named, session string, at time.Time) bool {
-		return slices.Contains(sessions, session) && cardOf(b, named, session, "", at) == id
-	}
-	read := map[string]bool{}
-	reads, _ := decodeLines(filepath.Join(cacheDir, readLogFile), since, loggedRead)
-	for _, r := range reads {
-		if r.Actor == "agent" && mine("", r.Session, r.TS) {
-			read[domain.CanonicalID(r.ID)] = true
-		}
-	}
-	for _, d := range log { // note show leaves only a use line
-		if d.Channel == DeliveryUse && mine("", d.Session, d.TS) {
-			read[domain.CanonicalID(d.Note)] = true
-		}
-	}
-	for _, h := range held {
-		note := domain.CanonicalID(h.Note)
-		if !read[note] || !mine(h.Card, h.Session, h.TS) {
-			continue
-		}
-		if seen[note] == nil {
-			seen[note] = &ShownNote{ID: note, Read: true, Contexts: []string{cmp.Or(h.Context, "link")}}
-		}
-	}
 }
