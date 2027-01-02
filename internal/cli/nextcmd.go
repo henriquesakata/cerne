@@ -332,8 +332,7 @@ func runNext(cmd *cobra.Command, dir string, asJSON, all bool) error {
 
 	addPRStates(cmd, &q, prStates)
 	addCardSteps(ctx, &q)
-	events, eventsErr := store.ReadEvents(ctx.repoDir)
-	takeWaiting(ctx, &q, features, events)
+	events, eventsErr := takeWaiting(ctx, &q, features)
 
 	// Epics ready to close (F-0214): in_development with every child concluded
 	// or dead (implemented/done/rejected/superseded) and no criterion open — the result is likely

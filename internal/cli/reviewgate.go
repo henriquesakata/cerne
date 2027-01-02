@@ -241,8 +241,10 @@ type nextWaiting struct {
 }
 
 // takeWaiting moves the cards that wait for a person out of the groups an
-// agent takes work from.
-func takeWaiting(ctx projCtx, q *nextJSON, features []store.Feature, events []domain.Event) {
+// agent takes work from. It returns the event log it read for the rest of the
+// queue.
+func takeWaiting(ctx projCtx, q *nextJSON, features []store.Feature) ([]domain.Event, error) {
+	events, eventsErr := store.ReadEvents(ctx.repoDir)
 	turns := app.PersonTurns(ctx.repoDir, ctx.projDir, features, events)
 	for i := range q.Groups {
 		g := &q.Groups[i]
@@ -259,6 +261,7 @@ func takeWaiting(ctx projCtx, q *nextJSON, features []store.Feature, events []do
 	}
 	q.Groups = slices.DeleteFunc(q.Groups, func(g nextGroupJSON) bool { return len(g.Features) == 0 })
 	slices.SortFunc(q.WaitingForYou, func(a, b nextWaiting) int { return strings.Compare(a.ID, b.ID) })
+	return events, eventsErr
 }
 
 // printWaiting is the WAITING FOR YOU group.
