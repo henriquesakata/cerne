@@ -683,8 +683,8 @@ const ptBR = {
     summaryCards: 'Cards dos trabalhos ativos',
     summaryWorks: 'Agentes',
     chartLabel: (parts: string) => `Cards por situação: ${parts}`,
-    working: (min: number) => `Trabalhando · sinal ${ageLabel(min, 'pt-BR', 'agora', 'short')}`,
-    quiet: (min: number) => `Sem sinal ${ageLabel(min, 'pt-BR', 'agora', 'short')}`,
+    working: (min: number) => `Trabalhando · sinal ${shortAge(min, 'pt-BR', 'agora')}`,
+    quiet: (min: number) => `Sem sinal ${shortAge(min, 'pt-BR', 'agora')}`,
     noSignal: 'Sem sinal nesta máquina',
     countWorking: (n: number) => `${n} trabalhando`,
     countQuiet: (n: number) => `${n} sem sinal há 2 h ou mais`,
@@ -4391,8 +4391,8 @@ const en: Messages = {
     summaryCards: 'Cards of the active works',
     summaryWorks: 'Agents',
     chartLabel: (parts: string) => `Cards by status: ${parts}`,
-    working: (min: number) => `Working · signal ${ageLabel(min, 'en', 'just now', 'short')}`,
-    quiet: (min: number) => `No signal · last seen ${ageLabel(min, 'en', 'just now', 'short')}`,
+    working: (min: number) => `Working · signal ${shortAge(min, 'en', 'just now')}`,
+    quiet: (min: number) => `No signal · last seen ${shortAge(min, 'en', 'just now')}`,
     noSignal: 'No signal on this machine',
     countWorking: (n: number) => `${n} working`,
     countQuiet: (n: number) => `${n} with no signal for 2 h or more`,
@@ -7200,6 +7200,10 @@ function ageLabel(min: number, lang: Lang, now: string, style: 'long' | 'short' 
   if (d < 365) return rtf.format(-Math.floor(d / 30), 'month')
   return rtf.format(-Math.floor(d / 365), 'year')
 }
+
+// shortAge is ageLabel for a line with little room ("há 2 min"); a browser may
+// close the short unit with a period, which would end the line's sentence.
+const shortAge = (min: number, lang: Lang, now: string) => ageLabel(min, lang, now, 'short').replace('.', '')
 
 // signalMinutes is the age in minutes of an RFC3339 stamp (NaN when unreadable,
 // which ageLabel renders as a dash).

@@ -149,7 +149,7 @@ describe('Activity — one card per work (F-0835)', () => {
       [work('W-0006', { state: 'done' })],
     ])
     expect(screen.getAllByRole('article').map((a) => a.querySelector('.card-id')?.textContent)).toEqual(['W-0005', 'W-0004', 'W-0003', 'W-0002', 'W-0001'])
-    expect(cardOf('W-0005')).toHaveTextContent('Trabalhando · sinal há 2 min')
+    expect(screen.getByText('Trabalhando · sinal há 2 min')).toBeInTheDocument() // exact: no period after the unit
     expect(cardOf('W-0003')).toHaveTextContent('Sem sinal há 2 dias')
     expect(cardOf('W-0001')).toHaveTextContent('Sem sinal nesta máquina')
     expect(screen.getByText('Encerradas recentes')).toBeInTheDocument()
