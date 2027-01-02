@@ -16,12 +16,14 @@ import (
 
 	"github.com/henriquesakata/cerne/internal/doclang"
 	"github.com/henriquesakata/cerne/internal/domain"
+	"github.com/henriquesakata/cerne/internal/lint"
 	"github.com/henriquesakata/cerne/internal/store"
 	"github.com/henriquesakata/cerne/internal/telemetry"
 )
 
-// The short pass over the notes (F-0801) reads again only the ones the cards
-// showed in the wrong place since their last review.
+// The short pass over the notes (F-0801) reads again the ones the cards showed
+// in the wrong place since their last review, and then the ones that have no
+// condition (F-0820).
 
 // dreamNotesDueMax is the most notes one short pass takes.
 const dreamNotesDueMax = 15
@@ -91,9 +93,29 @@ func notesReviewed(events []domain.Event, notes []store.Note) map[string]time.Ti
 	return out
 }
 
-// dueNotes is the active notes that wait, the ones with most signals first. A
-// note with an open proposal waits for a person already.
+// dueNotes is the active notes that wait for their signals, the ones with most
+// first.
 func dueNotes(notes []store.Note, queue []store.DreamProposal, events []domain.Event, signs []missSign) []dueNote {
+	return bySignal(noteSignals(notes, queue, events, signs))
+}
+
+// bySignal is the notes of all whose signals make them wait.
+func bySignal(all map[string]*dueNote) []dueNote {
+	var due []dueNote
+	for _, d := range all {
+		if d.waits() {
+			due = append(due, *d)
+		}
+	}
+	slices.SortFunc(due, func(a, b dueNote) int {
+		return cmp.Or(cmp.Compare(b.signals(), a.signals()), cmp.Compare(a.note.ID, b.note.ID))
+	})
+	return due
+}
+
+// noteSignals is what the cards said, since its last review, of each active
+// note. A note with an open proposal waits for a person already, and is none.
+func noteSignals(notes []store.Note, queue []store.DreamProposal, events []domain.Event, signs []missSign) map[string]*dueNote {
 	reviewed := notesReviewed(events, notes)
 	since := func(note string, at time.Time) bool {
 		r, ok := reviewed[note]
@@ -131,19 +153,12 @@ func dueNotes(notes []store.Note, queue []store.DreamProposal, events []domain.E
 			d.noise = append(d.noise, card)
 		}
 	}
-	var due []dueNote
 	for _, d := range byID {
-		if d.waits() {
-			slices.Sort(d.noise)
-			slices.Sort(d.early)
-			slices.Sort(d.helped)
-			due = append(due, *d)
-		}
+		slices.Sort(d.noise)
+		slices.Sort(d.early)
+		slices.Sort(d.helped)
 	}
-	slices.SortFunc(due, func(a, b dueNote) int {
-		return cmp.Or(cmp.Compare(b.signals(), a.signals()), cmp.Compare(a.note.ID, b.note.ID))
-	})
-	return due
+	return byID
 }
 
 // beforeMoment reports noise about a note with a moment of its own (edit: or
@@ -160,70 +175,133 @@ func beforeMoment(n store.Note, contexts []string) bool {
 // only the documents say take about a second to read, so they count when the
 // pass runs, not here.
 func NotesDue(repoDir string) (int, error) {
-	events, err := store.ReadEvents(repoDir)
-	if err != nil {
-		return 0, err
-	}
-	notes, err := store.LoadAllNotes(repoDir)
-	if err != nil {
-		return 0, err
-	}
-	queue, err := store.LoadDreamProposals(repoDir)
-	if err != nil {
-		return 0, err
-	}
-	return len(dueNotes(notes, queue, events, eventMissSigns(events))), nil
+	signal, _, err := NotesWaiting(repoDir)
+	return signal, err
 }
 
-// BuildDreamNotesDue writes the request of the short pass, answered into the
-// path answer, and says how many notes are left for the next one. No note in
-// the pass means none waits. Nothing is written.
-func BuildDreamNotesDue(repoDir, projDir, cacheDir, focus, answer string, now time.Time) (pass DreamNotesPass, request string, waiting int, err error) {
+// NotesWaiting is NotesDue and, apart, how many notes wait for a condition
+// (F-0820). One note may be in both.
+func NotesWaiting(repoDir string) (signal, bare int, err error) {
 	events, err := store.ReadEvents(repoDir)
 	if err != nil {
-		return pass, "", 0, err
+		return 0, 0, err
 	}
 	notes, err := store.LoadAllNotes(repoDir)
 	if err != nil {
-		return pass, "", 0, err
+		return 0, 0, err
 	}
 	queue, err := store.LoadDreamProposals(repoDir)
 	if err != nil {
-		return pass, "", 0, err
+		return 0, 0, err
 	}
-	cited, err := citedMissSigns(repoDir, cacheDir, events)
-	if err != nil {
-		return pass, "", 0, err
+	return len(dueNotes(notes, queue, events, eventMissSigns(events))), len(lint.ConditionQueue(notes, queue, events)), nil
+}
+
+// DueCounts says why the notes of a short pass are in it, and how many are left
+// for the next one (F-0820).
+type DueCounts struct{ Signal, Bare, Left int }
+
+// BuildDreamNotesDue writes the request of the short pass, answered into the
+// path answer, and counts its notes. No note in the pass means none waits. Nothing is written.
+func BuildDreamNotesDue(repoDir, projDir, cacheDir, focus, answer string, now time.Time) (pass DreamNotesPass, request string, counts DueCounts, err error) {
+	due, signs, counts, err := pickDue(repoDir, cacheDir)
+	if err != nil || len(due) == 0 {
+		return pass, "", counts, err
 	}
-	signs := append(eventMissSigns(events), cited...)
-	due := dueNotes(notes, queue, events, signs)
-	if len(due) == 0 {
-		return pass, "", 0, nil
-	}
-	waiting = max(len(due)-dreamNotesDueMax, 0)
-	due = due[:len(due)-waiting]
 	picked := make([]store.Note, len(due))
 	for i, d := range due {
 		picked[i] = d.note
 	}
 	if pass, err = newDreamNotesPass(repoDir, picked, now); err != nil {
-		return pass, "", 0, err
+		return pass, "", counts, err
 	}
 	blocks, cardsErr, err := dreamNoteBlocks(repoDir, projDir, cacheDir, picked, pass.Hashes, dreamNoteData{misses: groupMisses(signs), place: duePlaces(repoDir, due)})
 	if err != nil {
-		return pass, "", 0, err
+		return pass, "", counts, err
 	}
 	use, err := ComponentUsage(repoDir)
 	if err != nil {
-		return pass, "", 0, err
+		return pass, "", counts, err
 	}
 	pass.Due, pass.Parts, pass.PartNotes = true, 1, [][]string{dreamBlockIDs(blocks)}
-	return pass, dreamNotesDuePrompt(store.DocsLanguage(repoDir), blocks, cardsErr != nil, slices.Sorted(maps.Keys(use)), focus, answer), waiting, nil
+	return pass, dreamNotesDuePrompt(store.DocsLanguage(repoDir), blocks, cardsErr != nil, slices.Sorted(maps.Keys(use)), focus, answer), counts, nil
+}
+
+// pickDue is the notes of a short pass: the ones with signals first, then the
+// ones that wait for a condition (F-0820), and their count.
+func pickDue(repoDir, cacheDir string) (due []dueNote, signs []missSign, counts DueCounts, err error) {
+	events, err := store.ReadEvents(repoDir)
+	if err != nil {
+		return nil, nil, counts, err
+	}
+	notes, err := store.LoadAllNotes(repoDir)
+	if err != nil {
+		return nil, nil, counts, err
+	}
+	queue, err := store.LoadDreamProposals(repoDir)
+	if err != nil {
+		return nil, nil, counts, err
+	}
+	cited, err := citedMissSigns(repoDir, cacheDir, events)
+	if err != nil {
+		return nil, nil, counts, err
+	}
+	signs = append(eventMissSigns(events), cited...)
+	all := noteSignals(notes, queue, events, signs)
+	due = bySignal(all)
+	counts.Signal = len(due)
+	bare, err := byReach(repoDir, lint.ConditionQueue(notes, queue, events), events)
+	if err != nil {
+		return nil, nil, counts, err
+	}
+	for _, n := range bare {
+		if d := all[n.ID]; d != nil && !d.waits() {
+			due = append(due, *d)
+		}
+	}
+	counts.Left = max(len(due)-dreamNotesDueMax, 0)
+	due = due[:len(due)-counts.Left]
+	counts.Signal = min(counts.Signal, len(due))
+	counts.Bare = len(due) - counts.Signal
+	return due, signs, counts, nil
+}
+
+// byReach sorts the notes that wait for a condition: the ones more cards got,
+// by the record of their complete, which every machine reads alike; then the
+// ones whose components more cards carry; then the newest.
+func byReach(repoDir string, notes []store.Note, events []domain.Event) ([]store.Note, error) {
+	features, err := store.LoadAllFeatures(repoDir)
+	if err != nil {
+		return nil, err
+	}
+	reach, use := map[string]int{}, map[string]int{}
+	for _, got := range cardGot(events) {
+		for id := range got {
+			reach[id]++
+		}
+	}
+	for _, f := range features {
+		for _, c := range f.Components {
+			use[c]++
+		}
+	}
+	weight := func(n store.Note) (sum int) {
+		for _, c := range n.Components {
+			sum += use[c]
+		}
+		return sum
+	}
+	slices.SortFunc(notes, func(a, b store.Note) int {
+		return cmp.Or(cmp.Compare(reach[b.ID], reach[a.ID]), cmp.Compare(weight(b), weight(a)),
+			b.CreatedAt.Compare(a.CreatedAt), cmp.Compare(b.ID, a.ID))
+	})
+	return notes, nil
 }
 
 // duePlaces is, per note, why it waits and where it showed up before.
 func duePlaces(repoDir string, due []dueNote) map[string][]string {
 	out := map[string][]string{}
+	titles := cardTitles(repoDir)
 	ids := make([]string, len(due))
 	for i, d := range due {
 		ids[i] = d.note.ID
@@ -241,10 +319,19 @@ func duePlaces(repoDir string, due []dueNote) map[string][]string {
 			cards []string
 		}{{atMoment, d.noise}, {"noise before its moment on", d.early}, {"helped on", d.helped}, {"missed on", d.miss.Missed}, {"learned again by", d.miss.Relearned}} {
 			if len(x.cards) > 0 {
-				said = append(said, x.what+" "+strings.Join(x.cards, ", "))
+				said = append(said, x.what+" "+strings.Join(titled(x.cards, titles), ", "))
 			}
 		}
-		out[d.note.ID] = []string{line + strings.Join(said, "; ")}
+		if len(said) > 0 {
+			out[d.note.ID] = []string{line + strings.Join(said, "; ")}
+		}
+		if len(domain.WithoutAbout(d.note.When)) == 0 {
+			ask := "It does not say when it holds yet: propose its condition in \"when\""
+			if d.note.Gist == "" {
+				ask += ", and its \"gist\""
+			}
+			out[d.note.ID] = append(out[d.note.ID], ask+".")
+		}
 	}
 	before, err := notePlacesBefore(repoDir, ids)
 	for _, id := range ids {
@@ -253,6 +340,27 @@ func duePlaces(repoDir string, due []dueNote) map[string][]string {
 			continue
 		}
 		out[id] = append(out[id], before[id]...)
+	}
+	return out
+}
+
+// cardTitles is the title of each card of the project; unread, none has one.
+func cardTitles(repoDir string) map[string]string {
+	features, _ := store.LoadAllFeatures(repoDir) // unread: the ids go alone (N-0021)
+	out := map[string]string{}
+	for _, f := range features {
+		out[f.ID] = RedactSecrets(oneLine(f.Title))
+	}
+	return out
+}
+
+// titled is cards, each with its title.
+func titled(cards []string, titles map[string]string) []string {
+	out := make([]string, len(cards))
+	for i, c := range cards {
+		if out[i] = c; titles[c] != "" {
+			out[i] = c + " (" + titles[c] + ")"
+		}
 	}
 	return out
 }
@@ -338,7 +446,8 @@ const dreamDueCriterion = `Read each note below whole and open the code it talks
 `
 
 // dreamDueReading is how to read what the request says of each note.
-const dreamDueReading = `- The line "Since its last review" is what put the note here, and it is about the place the note has now. Noise before its moment is listed there and did not put it here. An answer the "Cards:" line has and that one does not is about an earlier place, or was seen in that review.
+const dreamDueReading = `- The line "Since its last review" (or "Since it was written") says what the cards answered about the place the note has now. Noise before its moment is listed there and did not put it here. An answer the "Cards:" line has and that one does not is about an earlier place, or was seen in that review.
+- A note that "does not say when it holds yet" is here for that: give "when" with the moment of whoever needs it. When no moment fits, say why in left_out.
 - A note with no edit: or bash: condition has no moment: noise in a context means it showed up where it did not serve, so take that context out. Keep every context where it helped.
 - A card that missed the note, or learned again what it says, shows a moment the note does not cover: add it.
 - A line "Until <date> it showed up on" is a place the note already left. Do not propose to go back to it, unless the answers since then show that leaving it was the mistake, and then say so in "reason".
@@ -349,7 +458,7 @@ const dreamDueReading = `- The line "Since its last review" is what put the note
 // place needs.
 func dreamNotesDuePrompt(l doclang.Lang, notes []dreamNoteBlock, cardsUnread bool, components []string, focus, answer string) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "You are reviewing where %d notes of one project show up. A note is durable knowledge every agent of the project is shown when it matters. The delivered cards say that these ones arrive where they do not serve, or do not arrive where they are needed. For each one, say where it should show up. A person accepts or rejects each proposal, and no note changes before that.\n\n", len(notes))
+	fmt.Fprintf(&b, "You are reviewing where %d notes of one project show up. A note is durable knowledge every agent of the project is shown when it matters. Some are here because delivered cards say they arrive where they do not serve, or do not arrive where they are needed; the others do not say yet when they hold. For each one, say where it should show up. A person accepts or rejects each proposal, and no note changes before that.\n\n", len(notes))
 	b.WriteString(dreamDueCriterion + dreamCardsRead(cardsUnread) + dreamDueReading)
 	if focus = strings.TrimSpace(focus); focus != "" {
 		fmt.Fprintf(&b, "\nFocus of this project, from its owner:\n%s\n", focus)
@@ -359,10 +468,10 @@ func dreamNotesDuePrompt(l doclang.Lang, notes []dreamNoteBlock, cardsUnread boo
 	fmt.Fprintf(&b, `
 Answer with ONE JSON array, written to %s, and nothing else in it. Each element is one of:
 {"kind": "trigger", "target": "N-0001", "when": ["edit:path/from/the/root/**"], "components": ["name"], "gist": "", "reason": ""}
-{"kind": "left_out", "text": "N-0001: what you considered", "reason": "why its place stays"}
+{"kind": "left_out", "target": "N-0001", "text": "N-0001: what you considered", "reason": "why its place stays, or why no condition fits"}
 Give one element for each note. cerne drops any other kind.
 
-The notes, the ones with most signals first:
+The notes, the ones with signals first:
 
 `, answer)
 	for _, n := range notes {

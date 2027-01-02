@@ -188,9 +188,12 @@ func repoRel(roots []string, e cost.Edit) string {
 	return ""
 }
 
-// firedIn counts where when would have fired; nil when nothing was read and
-// for a condition no command nor file calls (always, subject).
-func firedIn(when, cards []string, acts map[string]cost.Actions) *store.DreamFired {
+// firedIn counts where when would have fired for note; nil when nothing was
+// read and for a condition no command nor file calls (always, subject). With an
+// about:, a card counts only when it, or what matched, deals with the subject
+// (F-0820), as the delivery does (F-0816).
+func firedIn(repoDir, note string, when, cards []string, acts map[string]cost.Actions, text subjectReader) *store.DreamFired {
+	words := domain.AboutWords(when)
 	when = domain.WithoutAbout(when) // it restricts and fires nothing (F-0816)
 	if len(cards) == 0 || len(when) == 0 || slices.Contains(when, domain.TriggerAlways) || slices.Contains(when, domain.TriggerSubject) {
 		return nil
@@ -203,14 +206,37 @@ func firedIn(when, cards []string, acts map[string]cost.Actions) *store.DreamFir
 			continue
 		}
 		f.Cards++
-		if slices.ContainsFunc(when, func(trig string) bool {
-			return slices.ContainsFunc(a.Commands, func(c string) bool { return domain.CommandTriggerWords(trig, c) > 0 }) ||
-				slices.ContainsFunc(a.Edits, func(e cost.Edit) bool { return domain.PathTriggerScore(trig, e.Path) > 0 })
-		}) {
+		if hit := matchedBy(when, a); len(hit) > 0 && (words == nil || dealsWith(words, hit...) || cardDeals(repoDir, card, note, words, text)) {
 			f.Matched++
 		}
 	}
 	return &f
+}
+
+// matchedBy is the commands and files of a that one of when calls for.
+func matchedBy(when []string, a cost.Actions) (out []string) {
+	for _, c := range a.Commands {
+		if slices.ContainsFunc(when, func(t string) bool { return domain.CommandTriggerWords(t, c) > 0 }) {
+			out = append(out, c)
+		}
+	}
+	for _, e := range a.Edits {
+		if slices.ContainsFunc(when, func(t string) bool { return domain.PathTriggerScore(t, e.Path) > 0 }) {
+			out = append(out, e.Path)
+		}
+	}
+	return out
+}
+
+// cardDeals reports whether card deals with words or links note. One that
+// cannot be read holds nothing back (N-0021).
+func cardDeals(repoDir, card, note string, words []string, text subjectReader) bool {
+	said, err := text(card)
+	if err != nil || dealsWith(words, said) {
+		return true
+	}
+	held := map[string][]string{note: words}
+	return dropLinked(repoDir, card, held) != nil || len(held) == 0
 }
 
 // missLines is m as the review request and 'cerne dream pending' write it.

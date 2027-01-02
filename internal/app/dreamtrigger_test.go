@@ -52,7 +52,7 @@ func triggerFixture(t *testing.T) (repo, proj, cache string) {
 
 func triggerFilter(t *testing.T, repo, proj string, pass DreamNotesPass, queue []store.DreamProposal, answer string) ([]store.DreamProposal, map[string][]string) {
 	t.Helper()
-	kept, dropped, err := FilterDreamNotes(repo, proj, pass, queue, rawNotes(t, answer))
+	kept, dropped, _, err := filterDreamNotes(newCardReads(repo), repo, proj, pass, queue, rawNotes(t, answer))
 	if err != nil {
 		t.Fatal(err)
 	}

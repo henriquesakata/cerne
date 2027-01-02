@@ -41,6 +41,13 @@ func glossaryTerms(notes []store.Note) []glossaryTerm {
 	return out
 }
 
+// WholeWordFolded is WholeWord for a text whose FoldKey the caller keeps, to
+// search one text for many words (F-0820).
+func WholeWordFolded(s string) func(text, key string) bool { return newWord(s).match }
+
+// FoldKey is the key of text WholeWordFolded takes.
+func FoldKey(text string) string { return foldKey(text) }
+
 // WholeWord returns a matcher for s as a whole word, case-insensitive: the one
 // the lint uses, for the task package's glossary ring (F-0550).
 func WholeWord(s string) func(text string) bool {

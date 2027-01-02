@@ -50,7 +50,7 @@ func TestDreamTriggerKeepsAbout(t *testing.T) {
 
 // F-0816 crit. 8: about: alone fires nowhere.
 func TestAboutIsNoTrigger(t *testing.T) {
-	if f := firedIn([]string{"about:jira"}, []string{"F-0001"}, nil); f != nil {
+	if f := firedIn("", "N-0001", []string{"about:jira"}, []string{"F-0001"}, nil, nil); f != nil {
 		t.Errorf("fired: %+v", f)
 	}
 }

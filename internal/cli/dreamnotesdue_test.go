@@ -125,6 +125,7 @@ func TestDreamNotesDue_InTheMiddleOfAWholePass(t *testing.T) {
 }
 
 // F-0801 crit. 4: past 15 notes the command says how many wait for the next pass.
+// F-0820 crit. 8
 func TestDreamNotesDue_SaysHowManyWaitForTheNextPass(t *testing.T) {
 	projDir, repoDir := dreamNotesProject(t, "delegation")
 	var ids []string
@@ -136,8 +137,54 @@ func TestDreamNotesDue_SaysHowManyWaitForTheNextPass(t *testing.T) {
 		ids = append(ids, n.ID)
 	}
 	noisyNotes(t, projDir, repoDir, ids...)
-	if out := dreamRun1(t, projDir, "--notes", "--due"); !strings.Contains(out, "15 note(s) the cards showed in the wrong place (2 more wait for the next pass)") {
+	if out := dreamRun1(t, projDir, "--notes", "--due"); !strings.Contains(out, "15 note(s): 15 with signals from the cards, 0 only for lack of a condition, 2 left for the next pass") {
 		t.Errorf("output:\n%s", out)
+	}
+}
+
+// F-0820 crit. 8: the command says how many notes came by a signal, how many
+// only for lack of a condition and how many are left; the ingest names the ones
+// the answer said nothing of.
+func TestDreamNotesDue_SaysWhyTheyCameAndWhichWentUnanswered(t *testing.T) {
+	projDir, repoDir := dreamNotesProject(t, "delegation")
+	var ids []string
+	for i := range 16 {
+		n, err := app.CreateNote(repoDir, projDir, strings.Repeat(string(rune('a'+i)), 6), "Body.", nil, nil, nil, nil, "", nil, true, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids = append(ids, n.ID)
+	}
+	noisyNotes(t, projDir, repoDir, ids[0], ids[1])
+	out := dreamRun1(t, projDir, "--notes", "--due")
+	if !strings.Contains(out, "15 note(s): 2 with signals from the cards, 13 only for lack of a condition, 1 left for the next pass") {
+		t.Errorf("output:\n%s", out)
+	}
+	writePending(t, projDir, "due-1.json", `[{"kind":"left_out","target":"`+ids[0]+`","text":"seen","reason":"no moment"},
+		{"kind":"left_out","target":"`+ids[1]+`","text":"seen","reason":""}]`)
+	out = dreamRun1(t, projDir, "--notes", "--due", "--ingest")
+	line := ""
+	for _, l := range strings.Split(out, "\n") {
+		if strings.HasPrefix(l, "No proposal and no reason for") {
+			line = l
+		}
+	}
+	if !strings.Contains(line, "14 note(s)") || strings.Contains(line, ids[0]+",") || !strings.Contains(line, ids[1]) {
+		t.Errorf("ingest:\n%s", out)
+	}
+}
+
+// F-0820 crit. 7: the ingest says the word of an about: it left out, and why.
+func TestDreamNotesDue_SaysTheAboutItLeftOut(t *testing.T) {
+	projDir, repoDir := dreamNotesProject(t, "delegation")
+	if _, err := app.CreateNote(repoDir, projDir, "Alpha", "Alpha body.", nil, nil, nil, nil, "", nil, true, false); err != nil {
+		t.Fatal(err)
+	}
+	dreamRun1(t, projDir, "--notes", "--due")
+	writePending(t, projDir, "due-1.json", `[{"kind":"trigger","target":"N-0001","when":["edit:a.go","about:ci"],"gist":"g","reason":"r"}]`)
+	out := dreamRun1(t, projDir, "--notes", "--due", "--ingest")
+	if !strings.Contains(out, `N-0001: about:ci left out`) || !strings.Contains(out, "letters") || !strings.Contains(out, "Queued 1 proposal(s)") {
+		t.Errorf("ingest:\n%s", out)
 	}
 }
 
@@ -200,5 +247,75 @@ func TestNext_SaysNotesWaitForAReview(t *testing.T) {
 		if got := says(); got != step.want {
 			t.Errorf("after %s = %s: says %v, want %v", step.id, step.value, got, step.want)
 		}
+	}
+}
+
+// F-0820 crit. 10: cerne next has one line for the short pass, with each count
+// named, and the lint finding is not said twice in the text; --json keeps it.
+func TestNext_OneLineForTheShortPass(t *testing.T) {
+	projDir, repoDir := dreamNotesProject(t, "delegation")
+	var ids []string
+	create := func() {
+		t.Helper()
+		n, err := app.CreateNote(repoDir, projDir, strings.Repeat(string(rune('a'+len(ids))), 6), "Body.", nil, nil, nil, nil, "", nil, true, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids = append(ids, n.ID)
+	}
+	for range 9 {
+		create()
+	}
+	next := func(args ...string) string {
+		t.Helper()
+		out, err := execCerne(t, append([]string{"next", "--dir", projDir}, args...)...)
+		if err != nil {
+			t.Fatalf("next: %v\n%s", err, out)
+		}
+		return out
+	}
+	set := func(id, v string) {
+		t.Helper()
+		if err := project.SetSetting(projDir, id, project.ScopeProject, v); err != nil {
+			t.Fatal(err)
+		}
+	}
+	check := func(step string, line, finding bool, has ...string) {
+		t.Helper()
+		out := next()
+		if got := strings.Count(out, "cerne dream --notes --due"); line && got != 1 || !line && strings.Contains(out, "dreaming pass") {
+			t.Errorf("%s: line %v, %d mentions:\n%s", step, line, got, out)
+		}
+		// --all lifts the three-line cap of the debts, which the finding competes in.
+		if all := next("--all"); strings.Contains(all, "NOTE-UNREACHABLE") != finding {
+			t.Errorf("%s: finding in text, want %v:\n%s", step, finding, all)
+		}
+		for _, w := range has {
+			if !strings.Contains(out, w) {
+				t.Errorf("%s: lacks %q:\n%s", step, w, out)
+			}
+		}
+		if strings.Contains(out, "reads only those notes") {
+			t.Errorf("%s: still says it reads only those", step)
+		}
+	}
+	check("9 in the queue", false, false) // the line of one note is the curator's
+	create()
+	check("10 in the queue", true, false, "10 notes with no condition yet")
+	noisyNotes(t, projDir, repoDir, ids[0], ids[1], ids[2], ids[3], ids[4])
+	check("both", true, false, "5 notes the cards showed in the wrong place", "10 notes with no condition yet")
+	if out := next("--json"); !strings.Contains(out, "note-unreachable") {
+		t.Errorf("--json lost the finding:\n%s", out)
+	}
+	set("dream.notes_due", "0")
+	check("key 0", false, true)
+	set("dream.notes_due", "5")
+	set("dream.enabled", "false")
+	check("dreaming off", false, true)
+	set("dream.enabled", "true")
+	set("llm.mode", "byo-key")
+	check("mode without the pass", false, true)
+	if n, err := app.NotesDue(repoDir); err != nil || n != 5 {
+		t.Errorf("NotesDue = %d, %v: the key and the screen count the signals alone", n, err)
 	}
 }

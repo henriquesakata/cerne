@@ -61,7 +61,7 @@ func dreamNotesRunIn(mode string) bool { return mode == llm.ModeDelegation || li
 
 // runDreamNotes is cerne dream --notes: it writes the request of the review of
 // the notes for the agent, or, with ingest, queues what it answered. due is the
-// short one, over the notes in the wrong place (F-0801).
+// short one, over the notes in the wrong place or with no condition (F-0820).
 func runDreamNotes(cmd *cobra.Command, dir string, ingest, due bool) error {
 	ctx, err := dreamProject(dir)
 	if err != nil {
@@ -75,18 +75,15 @@ func runDreamNotes(cmd *cobra.Command, dir string, ingest, due bool) error {
 	}
 	out, cacheDir, focus := cmd.OutOrStdout(), filepath.Dir(ctx.repoDir), project.DreamFocus(ctx.projDir)
 	if due {
-		pass, request, waiting, err := app.BuildDreamNotesDue(ctx.repoDir, ctx.projDir, cacheDir, focus, dreamPassRel(true)(1, "json"), time.Now())
+		pass, request, counts, err := app.BuildDreamNotesDue(ctx.repoDir, ctx.projDir, cacheDir, focus, dreamPassRel(true)(1, "json"), time.Now())
 		if err != nil {
 			return err
 		}
 		if len(pass.Hashes) == 0 {
-			fmt.Fprintln(out, "No note waits for a review of its place.")
+			fmt.Fprintln(out, "No note waits for a review of its place or for a condition.")
 			return nil
 		}
-		what := fmt.Sprintf("%d note(s) the cards showed in the wrong place", len(pass.Hashes))
-		if waiting > 0 {
-			what += fmt.Sprintf(" (%d more wait for the next pass)", waiting)
-		}
+		what := fmt.Sprintf("%d note(s): %d with signals from the cards, %d only for lack of a condition, %d left for the next pass", len(pass.Hashes), counts.Signal, counts.Bare, counts.Left)
 		return writeDreamNotes(cmd, ctx, pass, []string{request}, what)
 	}
 	instr, err := harness.ProjectInstructionFiles(ctx.projDir)
@@ -194,6 +191,7 @@ func ingestDreamNotes(cmd *cobra.Command, ctx projCtx, due bool) error {
 	for _, err := range unreadable {
 		fmt.Fprintf(out, "Unreadable answer: %v\n", err)
 	}
+	printDueGaps(out, got)
 	if len(got.Dropped) > 0 {
 		n := 0
 		var reasons []string
@@ -658,4 +656,14 @@ func dreamRefs(args []string) ([]string, error) {
 		}
 	}
 	return refs, nil
+}
+
+// printDueGaps says what a collection left out of the answer (F-0820).
+func printDueGaps(out io.Writer, got app.DreamNotesIngest) {
+	for _, line := range got.Refused {
+		fmt.Fprintln(out, line)
+	}
+	if len(got.Unanswered) > 0 {
+		fmt.Fprintf(out, "No proposal and no reason for %d note(s): %s.\n", len(got.Unanswered), strings.Join(got.Unanswered, ", "))
+	}
 }
