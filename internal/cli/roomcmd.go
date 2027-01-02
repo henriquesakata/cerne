@@ -10,9 +10,11 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
+	"unicode"
 
 	"github.com/henriquesakata/cerne/internal/app"
 	"github.com/henriquesakata/cerne/internal/domain"
@@ -22,23 +24,52 @@ import (
 )
 
 // formatRoomEvent renders one transcript event the same way for `room read`
-// and `room watch` (F-0227): a said message, a join (with or without bio),
-// or any other typed system event (open/close).
+// and `room watch` (F-0227). Only its first line can read as an event: a line
+// break in what a participant wrote starts a "  | " line, and the other control
+// characters are dropped (B-0207).
 func formatRoomEvent(m room.Message) string {
+	line := strings.Map(func(r rune) rune {
+		switch {
+		case r == '\n', r == '\t':
+			return r
+		case strings.ContainsRune("\r\v\f\u0085\u2028\u2029", r):
+			return '\n'
+		case unicode.IsControl(r):
+			return -1
+		}
+		return r
+	}, strings.ReplaceAll(roomEventText(m), "\r\n", "\n"))
+	return strings.ReplaceAll(strings.TrimRight(line, "\n"), "\n", "\n  | ")
+}
+
+// roomNick quotes a nick that could pass for the brackets around it, for an
+// event name or for another nick; an ordinary one prints as it is (B-0207).
+func roomNick(nick string) string {
+	q := strconv.Quote(nick)
+	if q != `"`+nick+`"` || strings.ContainsAny(nick, "[]:—") || nick != strings.TrimSpace(nick) || nick == "open" || nick == "close" {
+		return q
+	}
+	return nick
+}
+
+// roomEventText is the event as its author wrote it: a said message, a join
+// (with or without bio), or any other typed event.
+func roomEventText(m room.Message) string {
+	nick := roomNick(m.Nick)
 	head := fmt.Sprintf("#%d", m.Seq)
 	if !m.Time.IsZero() {
 		head += " " + m.Time.Local().Format("15:04")
 	}
 	switch m.Type {
 	case "message":
-		return fmt.Sprintf("%s [%s] %s", head, m.Nick, m.Body)
+		return fmt.Sprintf("%s [%s] %s", head, nick, m.Body)
 	case "join":
 		if m.Bio != "" {
-			return fmt.Sprintf("%s [join: %s — %s]", head, m.Nick, m.Bio)
+			return fmt.Sprintf("%s [join: %s — %s]", head, nick, m.Bio)
 		}
-		return fmt.Sprintf("%s [join: %s]", head, m.Nick)
+		return fmt.Sprintf("%s [join: %s]", head, nick)
 	case "leave":
-		return fmt.Sprintf("%s [leave: %s]", head, m.Nick)
+		return fmt.Sprintf("%s [leave: %s]", head, nick)
 	case "open":
 		return fmt.Sprintf("%s [open] %s", head, m.Topic)
 	case "close":
@@ -47,7 +78,7 @@ func formatRoomEvent(m room.Message) string {
 		}
 		return fmt.Sprintf("%s [close]", head)
 	case "proposal", "decision_request":
-		return fmt.Sprintf("%s [%s: %s] %s — %s", head, strings.ReplaceAll(m.Type, "_", " "), m.Nick, m.Title, m.Body)
+		return fmt.Sprintf("%s [%s: %s] %s — %s", head, strings.ReplaceAll(m.Type, "_", " "), nick, m.Title, m.Body)
 	case "resolution":
 		return fmt.Sprintf("%s [resolution: %s] %s", head, m.ItemID, m.Body)
 	case "minutes_draft":
@@ -55,7 +86,7 @@ func formatRoomEvent(m room.Message) string {
 		if m.Minutes != nil {
 			body = m.Minutes.Conclusion
 		}
-		return fmt.Sprintf("%s [minutes draft: %s] %s", head, m.Nick, body)
+		return fmt.Sprintf("%s [minutes draft: %s] %s", head, nick, body)
 	default:
 		return fmt.Sprintf("%s [%s]", head, m.Type)
 	}
