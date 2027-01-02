@@ -84,7 +84,7 @@ func excludeArgs(excludes []string) []string {
 // asked of git, so that the user's config (relative paths, no renames) cannot
 // make them disagree on which files there are and what they are called.
 func diffArgs(cmd string, excludes []string, rev ...string) []string {
-	args := []string{cmd, "--no-color", "--no-ext-diff", "--no-textconv", "-M", "--no-relative"}
+	args := []string{cmd, "--no-color", "--no-ext-diff", "--no-textconv", "-M", "--no-relative", "--src-prefix=a/", "--dst-prefix=b/"}
 	args = append(append(args, rev...), "--", ".")
 	return append(args, excludeArgs(excludes)...)
 }

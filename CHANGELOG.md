@@ -26,6 +26,12 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
   on GitHub, GitLab or Gitea. In Claude Code, a message that is only `cards`, `quadro`, `board` or a
   card's id makes the agent run it. It only reads: approving and accepting are done as before. See
   `cerne guide "approve from my phone"`.
+- **The delivery's critic sees where the diff loosened the tests.** `cerne gauntlet artifact` now
+  lists, before the diff, the tests gone, the test files left with fewer check lines, the skips and
+  focuses added and the checkers silenced (`eslint-disable`, `nolint`, `noqa` and the like), at most
+  20. It is a text search over Go, JavaScript, TypeScript and Python: each item is a place to look,
+  not a defect, and one the critic reports gets a disposition like any other finding. The project's
+  `test_patterns` say which files are tests.
 - **Approval by impact.** Under `gates.approve = review` the spec review now approves a feature or
   epic alone only when its critic answers that the change can be undone and does not change the
   architecture or the project's structure: `cerne spec review` gains `--reversible yes|no`,

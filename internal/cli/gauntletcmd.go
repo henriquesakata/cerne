@@ -175,7 +175,7 @@ func runGauntletArtifact(cmd *cobra.Command, dir, id, base, notesPath, outPath, 
 		Diff:      diff.text,
 		Files:     diff.files,
 		Rules:     rules,
-		Evidence:  evidence,
+		Evidence:  evidence, TestPatterns: ctx.cfg.TestPatterns,
 	})
 	if err != nil {
 		return fmt.Errorf("%s: %w", id, err)
