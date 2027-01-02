@@ -1,10 +1,15 @@
 package app
 
 import (
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
 	"github.com/henriquesakata/cerne/internal/domain"
+	"github.com/henriquesakata/cerne/internal/gitback"
 	"github.com/henriquesakata/cerne/internal/store"
 )
 
@@ -75,5 +80,26 @@ func TestTheCountsCarryTheStar(t *testing.T) {
 	h.rankNotes(events, []store.Note{{ID: "N-0001", State: domain.NoteActive}}, at.Add(-time.Hour), at.Add(time.Hour))
 	if len(h.TopHelped) != 1 || h.TopHelped[0].Helped != 2 || h.TopHelped[0].Starred != 1 {
 		t.Errorf("top = %+v", h.TopHelped)
+	}
+}
+
+// F-0824 crit. 8: an average kept under the rule of before the star is counted
+// again, not served.
+func TestAnAverageOfTheEarlierRuleIsNotServed(t *testing.T) {
+	_, repo, _ := feedbackBackend(t)
+	head, err := gitback.HeadSHA(repo)
+	if err != nil {
+		t.Fatal(err)
+	}
+	kept, err := json.Marshal(ratingsCache{fmt.Sprintf("2 %s %d", head, store.EventsSize(repo)), map[string]noteRating{"N-0001": {Helped: 9}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(filepath.Dir(repo), ratingsFile), kept, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	all, err := noteRatings(repo, false)
+	if err != nil || all["N-0001"].Helped != 0 {
+		t.Errorf("served %+v, %v", all["N-0001"], err)
 	}
 }
