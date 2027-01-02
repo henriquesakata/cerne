@@ -126,7 +126,7 @@ func TestPersonTurnsUnderReview(t *testing.T) {
 		{child, "", ""},
 		{carried, "", ""},
 		{left, app.TurnApprove, "spec is ready"},
-		{stale, app.TurnApprove, "origin is not human"},
+		{stale, app.TurnApprove, "the spec changed since approval; its origin is not human"},
 		{staleMarked, "", ""},
 		{fresh, "", ""},
 		{bug, "", ""},

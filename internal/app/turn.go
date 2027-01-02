@@ -115,7 +115,11 @@ func (b turnBoard) approval(f store.Feature, stale bool) (string, []string) {
 		if err != nil {
 			return "", nil
 		}
-		return s.person(), approve
+		why := s.person()
+		if stale && why != "" {
+			why = "the spec changed since approval; " + why
+		}
+		return why, approve
 	}
 	route, why := BugRouteNone, ""
 	if !stale {

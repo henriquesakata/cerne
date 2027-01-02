@@ -237,7 +237,8 @@ func takeHeld(ctx projCtx, q *nextJSON) {
 // nextWaiting is a card whose next move is a person's (F-0831).
 type nextWaiting struct {
 	store.Feature
-	Turn app.Turn `json:"turn"` // nested: a card has its own reason field
+	Turn          app.Turn `json:"turn"` // nested: a card has its own reason field
+	ApprovalStale bool     `json:"approval_stale"`
 }
 
 // takeWaiting moves the cards that wait for a person out of the groups an
@@ -254,7 +255,7 @@ func takeWaiting(ctx projCtx, q *nextJSON, features []store.Feature) ([]domain.E
 		g.Features = slices.DeleteFunc(g.Features, func(f nextFeature) bool {
 			turn, ok := turns[f.ID]
 			if ok {
-				q.WaitingForYou = append(q.WaitingForYou, nextWaiting{f.Feature, turn})
+				q.WaitingForYou = append(q.WaitingForYou, nextWaiting{f.Feature, turn, f.ApprovalStale})
 			}
 			return ok
 		})
