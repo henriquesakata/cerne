@@ -13,7 +13,8 @@ import {
 import {
   type CardHandoff,
   type HoldMark,
-  type PersonTurn, RunningCheck,
+  type PersonTurn,
+  type RunningCheck,
   fetchLint,
   fetchState,
   postTransition,
