@@ -6,7 +6,7 @@ import { ROLE_ORDER } from './costStats'
 
 // The height of the whole cost; the height a name needs, which is the least an
 // item takes up, so no name falls on another; the gap between two items.
-export const TOTAL_PX = 160
+export const TOTAL_PX = 150
 const NAME_PX = 20
 const GAP_PX = 4
 const MIN_PX = 1

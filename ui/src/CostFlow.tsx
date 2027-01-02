@@ -36,7 +36,7 @@ export function CostFlow({ r, filtered }: { r: CostsReport; filtered: boolean })
             {[t.costs.roleModels.entered(f.cards, of), ...(of > f.cards ? [m.left(of - f.cards)] : []), m.total(fmtTok(f.weighted, lang))].join(' · ')}
             {filtered && ` ${m.whole}`}
           </p>
-          <Chart flow={f} models={r.options.models.map((o) => o.value)} />
+          <Chart flow={f} models={r.options.models.map((o) => o.value).filter((v) => v !== 'unknown')} />
           {(r.old_sum || r.roles_old_sum) && <p className="muted">{t.costs.roleModels.otherSum}</p>}
           <Numbers flow={f} />
         </>
@@ -64,6 +64,8 @@ function Chart({ flow, models }: Props & { models: string[] }) {
   const [spot, setSpot] = useState<Spot | null>(null)
   const g = flowLayout(flow.rows, flow.weighted)
   const seg = modelSeg(models)
+  // the column of the models fits the longest name, a space and its share
+  const longest = Math.max(...g.models.map((i) => name.model(i.key).length))
   const said = (names: string[], value: number) => `${names.join(' → ')}: ${fmtTok(value, lang)} · ${fmtShare(value / flow.weighted)}`
 
   const bands = (list: FlowBand[]) => (
@@ -107,7 +109,7 @@ function Chart({ flow, models }: Props & { models: string[] }) {
     : 0
   return (
     <>
-      <div className="flow-scroll">
+      <div className="flow-scroll" style={{ '--name': `${longest + 5}ch` } as CSSProperties}>
         <div className="flow-heads" aria-hidden="true">
           {[m.cols.model, m.cols.role, m.cols.level].map((c) => (
             <span key={c}>{c}</span>

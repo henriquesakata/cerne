@@ -5493,9 +5493,9 @@ details.dream-block[open] { padding-bottom: 1rem; }
 /* F-0836: cost flow. The names are HTML beside the two drawings, so they keep
    their size at any width; a narrow screen scrolls the chart, never the page. */
 .cost-flow > p { margin: 0.4rem 0 0; font-size: 0.85rem; max-width: none; }
-.flow-scroll { overflow-x: auto; margin-top: 0.6rem; --cols: 11.5rem minmax(3rem, 1fr) 9.5rem minmax(3rem, 1fr) 8rem; }
+.flow-scroll { overflow-x: auto; margin-top: 0.6rem; font-size: 0.8rem; --cols: calc(var(--name) + 1.5rem) minmax(3rem, 1fr) 9.5rem minmax(3rem, 1fr) 8rem; }
 .flow-heads, .flow-chart { display: grid; grid-template-columns: var(--cols); min-width: 38rem; }
-.flow-heads { margin-bottom: 0.25rem; font-size: 0.8rem; color: var(--muted); }
+.flow-heads { margin-bottom: 0.25rem; color: var(--muted); }
 .flow-heads > :nth-child(1) { text-align: right; padding-right: 0.9rem; }
 .flow-heads > :nth-child(2) { grid-column: 3; text-align: center; }
 .flow-heads > :nth-child(3) { grid-column: 5; padding-left: 0.9rem; }
@@ -5514,7 +5514,7 @@ details.dream-block[open] { padding-bottom: 1rem; }
 .flow-role .flow-name { position: relative; padding: 0 0.35rem; background: var(--bg); border-radius: 4px; }
 .flow-level .flow-item { padding-left: 0.9rem; }
 .flow-level .flow-node { left: 0; }
-.flow-name { font-size: 0.8rem; line-height: 20px; white-space: nowrap; }
+.flow-name { line-height: 20px; white-space: nowrap; }
 .flow-name b { font-variant-numeric: tabular-nums; }
 .costs .cost-flow > .usage-block { margin: 0.4rem 0 0; }
 .cost-flow > .flow-said { min-height: 1.4em; font-variant-numeric: tabular-nums; }

@@ -100,6 +100,23 @@ describe('CostFlow (F-0836)', () => {
     expect(bands(only).every((b) => b.getAttribute('class')!.includes('costs-seg-3'))).toBe(true)
   })
 
+  // F-0836 crit. 7
+  it('spends no colour on an unknown model', async () => {
+    const rows = [row('unknown', 'main', 'leve', 600), row(OPUS, 'main', 'leve', 400)]
+    const options = { levels: [], models: ['unknown', OPUS].map(opt), vendors: [], efforts: [] }
+    const el = await show(report({ options, flow: { cards: 1, weighted: 1000, rows } }))
+    expect(item(el, 'desconhecido').querySelector('.flow-node')).toHaveClass('costs-seg-unknown')
+    expect(item(el, OPUS).querySelector('.flow-node')).toHaveClass('costs-seg-1')
+  })
+
+  // F-0836 crit. 6, 12
+  it('makes room for the longest model id', async () => {
+    const long = 'claude-sonnet-4-5-20250929'
+    const el = await show(report({ flow: { cards: 1, weighted: 1000, rows: [row(long, 'main', 'leve', 1000)] } }))
+    // the name, a space and its share
+    expect((el.querySelector('.flow-scroll') as HTMLElement).style.getPropertyValue('--name')).toBe(`${long.length + 5}ch`)
+  })
+
   // F-0836 crit. 8
   it('lights a band with what goes on from it, from either side and from a name', async () => {
     const el = await show(report())
