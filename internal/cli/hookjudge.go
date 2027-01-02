@@ -73,8 +73,8 @@ func envelopeText(text string, in hookInput) string {
 // copy included.
 const workListHeader = "ACTIVE WORK RIGHT NOW (cerne work list):"
 
-// withoutWorkList takes from a subagent block the work list and the rule that
-// sends the reader to it. While judging no task follows the list, so after its
+// withoutWorkList takes from a subagent block the work list, the rule that
+// sends the reader to it and the ask for the notes in the report (F-0824). While judging no task follows the list, so after its
 // header only the caveats are kept: a title may hold a blank line, so a blank
 // line does not end the list. It cuts by header and bullet prefix, so the text
 // of an older installed script works too.
@@ -86,7 +86,7 @@ func withoutWorkList(text string) string {
 		}
 	}
 	lines := slices.DeleteFunc(strings.Split(text, "\n"), func(l string) bool {
-		return strings.HasPrefix(l, "- BEFORE acting, ")
+		return strings.HasPrefix(l, "- BEFORE acting, ") || strings.HasPrefix(l, "- In your final report, ")
 	})
 	return strings.Join(lines, "\n")
 }

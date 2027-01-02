@@ -77,7 +77,7 @@ Phases in full, the exemptions, when the tests suffice, cost per role: `referenc
 
 ## Criteria and tests: mark the test that proves each criterion
 
-Every numbered criterion of a feature or task, and every bug, closes with a test that says so. The mark is a comment in the test file: `// F-0123 crit. 2` (also `criterion 2`, `critério 2`; same for `T-0123`). A bug takes `// B-0123` with no number, on its regression test. One test mark may cite several criteria. A criterion that is not tested ends with `(verificação manual)` (`(manual verification)` in an English project) and is no longer charged. What lint reports (`criterion-without-test`, `orphan-criterion-test`; `complete` refuses while either stands), who is charged, the settings: reference/templates.md, *What lint reports on criteria and tests*.
+Every numbered criterion of a feature or task, and every bug, closes with a test that says so. The mark is a comment in the test file: `// F-0123 crit. 2` (also `criterion 2`, `critério 2`; same for `T-0123`). A bug takes `// B-0123` with no number, on its regression test. One test mark may cite several criteria. A criterion that is not tested ends with `(verificação manual)` (`(manual verification)` in English) and is no longer charged. An always-skipped test's mark proves nothing. `criterion-without-test`, `orphan-criterion-test` (both block `complete`), who is charged, settings: reference/templates.md, *What lint reports on criteria and tests*.
 
 ## A change request is the same card
 
@@ -92,7 +92,7 @@ A concluded entity — a `done`/`rejected`/`superseded` feature, a `superseded`/
 When you acquire knowledge worth keeping, route it by **who it belongs to**, not by reflex:
 
 - **Durable, team-relevant project knowledge → `cerne note new`.** Gotchas, invariants, hard-won conventions, "why X and not Y" — anything a teammate or your own agent on another machine would need.
-- **Personal or machine-specific knowledge → stays in local Claude Code memory, never pushed.** Who you are and how you like to work (`user`/`feedback`-class) is personal — sharing it imposes one person's style on the team. **Machine-specific** facts are worse, so leave them local: reference/notes-and-knowledge.md, *Why machine-specific memory stays local*.
+- **Personal or machine-specific knowledge → stays in local Claude Code memory, never pushed.** Who you are and how you like to work (`user`/`feedback`-class) is personal — sharing it imposes one person's style on the team. **Machine-specific** facts are worse, so leave them there: reference/notes-and-knowledge.md, *Why machine-specific memory stays local*.
 - **When in doubt, ask:** would this still be true and useful for a different person on a different machine? If yes, it is a note. If it only holds for *you* or *this box*, keep it local. Never bulk-sync memory into cerne — the boundary requires this per-item judgment.
 - **Guidance → note, source → reference.** A note says what to do; its source is a reference the note points to (`--informs N-NNNN`), never pasted in; glossary: `cerne note forbid`: `reference/notes-and-knowledge.md`.
 

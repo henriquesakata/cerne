@@ -146,7 +146,7 @@ internal/cli/referencecmd.go - runReferenceList 76
 internal/cli/referencecmd.go - runReferenceNew 61
 internal/cli/researchcmd.go - runResearchList 73
 internal/cli/resultcmd.go - runResultDraft 61
-internal/cli/roomcmd.go - newRoomCloseCmd 77
+internal/cli/roomcmd.go - newRoomCloseCmd 72
 internal/cli/roomwatch.go - roomWatchLoop 74
 internal/cli/root.go - Root 136
 internal/cli/searchcmd.go - runSearch 345
@@ -212,7 +212,6 @@ internal/index/vectors.go - Nearest 63
 internal/index/vectors.go - fillVectors 77
 internal/lint/baseref.go - docBaseRefs 79
 internal/lint/componenttags.go - componentTagFindings 62
-internal/lint/criteriontest.go - criterionFindings 80
 internal/lint/drift.go - DriftFindings 71
 internal/lint/lint.go - buildNeedles 100
 internal/lint/lint.go - incompleteDocFindings 71

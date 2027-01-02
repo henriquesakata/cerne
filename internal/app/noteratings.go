@@ -25,7 +25,9 @@ const ratingsFile = "note-ratings.json"
 
 // ratingsRule names the rule that counted. Change it with the rule: another
 // cerne on the machine reads the same file.
-const ratingsRule = "2" // 2: noise before the moment does not reject (F-0825)
+// 2: noise before the moment does not reject (F-0825); 3: a star is worth 6
+// (F-0824).
+const ratingsRule = "3"
 
 type ratingsCache struct {
 	Key   string                `json:"key"`
@@ -71,6 +73,7 @@ type heard struct {
 // ratingEvents is what the events say of each note, before the notes' changes.
 type ratingEvents struct {
 	helped         map[string]int
+	starred        map[string]int // of helped
 	noise, uncited map[string][]heard
 }
 
@@ -102,7 +105,7 @@ func countRatings(repoDir string, leastNoise int) (map[string]noteRating, error)
 	}
 	out := map[string]noteRating{}
 	for n, h := range said.helped {
-		out[n] = noteRating{Helped: h}
+		out[n] = noteRating{Helped: h, Starred: said.starred[n]}
 	}
 	for n, cards := range said.noise {
 		out[n] = addNoise(repoDir, n, out[n], cards, changed[n])
@@ -141,7 +144,7 @@ func addNoise(repoDir, id string, r noteRating, cards []heard, changed time.Time
 // readRatingEvents is the standing answers of the delivered cards about the
 // project's notes, and the notes each got and cited neither way.
 func readRatingEvents(repoDir string, events []domain.Event) (ratingEvents, error) {
-	said := ratingEvents{map[string]int{}, map[string][]heard{}, map[string][]heard{}}
+	said := ratingEvents{map[string]int{}, map[string]int{}, map[string][]heard{}, map[string][]heard{}}
 	answers, got := cardAnswers(events), cardGot(events)
 	delivered, unread := deliveredAmong(repoDir, slices.Collect(maps.Keys(answers)))
 	// A linked base's notes keep the rules of today.
@@ -153,6 +156,11 @@ func readRatingEvents(repoDir string, events []domain.Event) (ratingEvents, erro
 		for _, n := range slices.Compact(slices.Sorted(slices.Values(a.helped))) {
 			if ours(n) {
 				said.helped[n]++
+			}
+		}
+		for _, n := range slices.Compact(slices.Sorted(slices.Values(a.star))) {
+			if ours(n) {
+				said.starred[n]++
 			}
 		}
 		for _, n := range slices.Compact(slices.Sorted(slices.Values(a.noise))) {

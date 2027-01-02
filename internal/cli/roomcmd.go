@@ -22,23 +22,58 @@ import (
 )
 
 // formatRoomEvent renders one transcript event the same way for `room read`
-// and `room watch` (F-0227): a said message, a join (with or without bio),
-// or any other typed system event (open/close).
+// and `room watch` (F-0227).
 func formatRoomEvent(m room.Message) string {
+	return roomEntry(roomEventText(m))
+}
+
+// formatRoomItem renders one open facilitation item for `room pending` and for
+// a refused close. Who raised it comes before what they wrote, so the text
+// cannot stand in for the author (B-0208).
+func formatRoomItem(it room.FacilitationItem) string {
+	text := fmt.Sprintf("%s (from #%d) [%s: %s] %s", it.ID, it.SourceSeq, it.Kind, room.QuoteNick(it.Author), it.Title)
+	if it.Body != "" {
+		text += " — " + it.Body
+	}
+	return roomEntry(text)
+}
+
+// printCloseRefused lists the open items that keep a room from closing, by
+// title; `room pending` has the bodies.
+func printCloseRefused(out io.Writer, pending []room.FacilitationItem) {
+	fmt.Fprintf(out, "close refused — %d open facilitation item(s):\n", len(pending))
+	for _, it := range pending {
+		it.Body = ""
+		fmt.Fprintf(out, "  %s\n", formatRoomItem(it))
+	}
+	fmt.Fprintf(out, "resolve them, or pass --allow-open-items to close anyway (recorded as an exception in the minutes)\n")
+}
+
+// roomEntry makes text one entry of a room command's output: only its first
+// line can read as an entry, and a line break in what a participant wrote
+// starts a "  | " line (B-0207).
+func roomEntry(text string) string {
+	return strings.ReplaceAll(strings.TrimRight(room.CleanText(text), "\n"), "\n", "\n  | ")
+}
+
+// roomEventText is the event as its author wrote it: a said message, a join
+// (with or without bio), or any other typed event.
+func roomEventText(m room.Message) string {
+	nick := room.QuoteNick(m.Nick)
 	head := fmt.Sprintf("#%d", m.Seq)
 	if !m.Time.IsZero() {
 		head += " " + m.Time.Local().Format("15:04")
 	}
 	switch m.Type {
 	case "message":
-		return fmt.Sprintf("%s [%s] %s", head, m.Nick, m.Body)
+		return fmt.Sprintf("%s [%s] %s", head, nick, m.Body)
 	case "join":
 		if m.Bio != "" {
-			return fmt.Sprintf("%s [join: %s — %s]", head, m.Nick, m.Bio)
+			return fmt.Sprintf("%s [join: %s — %s]", head, nick, m.Bio)
 		}
-		return fmt.Sprintf("%s [join: %s]", head, m.Nick)
+		return fmt.Sprintf("%s [join: %s]", head, nick)
 	case "leave":
-		return fmt.Sprintf("%s [leave: %s]", head, m.Nick)
+		return fmt.Sprintf("%s [leave: %s]", head, nick)
 	case "open":
 		return fmt.Sprintf("%s [open] %s", head, m.Topic)
 	case "close":
@@ -47,7 +82,7 @@ func formatRoomEvent(m room.Message) string {
 		}
 		return fmt.Sprintf("%s [close]", head)
 	case "proposal", "decision_request":
-		return fmt.Sprintf("%s [%s: %s] %s — %s", head, strings.ReplaceAll(m.Type, "_", " "), m.Nick, m.Title, m.Body)
+		return fmt.Sprintf("%s [%s: %s] %s — %s", head, strings.ReplaceAll(m.Type, "_", " "), nick, m.Title, m.Body)
 	case "resolution":
 		return fmt.Sprintf("%s [resolution: %s] %s", head, m.ItemID, m.Body)
 	case "minutes_draft":
@@ -55,7 +90,7 @@ func formatRoomEvent(m room.Message) string {
 		if m.Minutes != nil {
 			body = m.Minutes.Conclusion
 		}
-		return fmt.Sprintf("%s [minutes draft: %s] %s", head, m.Nick, body)
+		return fmt.Sprintf("%s [minutes draft: %s] %s", head, nick, body)
 	default:
 		return fmt.Sprintf("%s [%s]", head, m.Type)
 	}
@@ -404,17 +439,12 @@ func newRoomCloseCmd() *cobra.Command {
 				}
 				pending, pendErr := c.pending(cmd.Context(), args[0], facilitator)
 				if pendErr == nil && len(pending) > 0 {
-					out := cmd.OutOrStdout()
-					fmt.Fprintf(out, "close refused — %d open facilitation item(s):\n", len(pending))
-					for _, it := range pending {
-						fmt.Fprintf(out, "  %s [%s] %s (by %s, #%d)\n", it.ID, it.Kind, it.Title, it.Author, it.SourceSeq)
-					}
-					fmt.Fprintf(out, "resolve them, or pass --allow-open-items to close anyway (recorded as an exception in the minutes)\n")
+					printCloseRefused(cmd.OutOrStdout(), pending)
 				}
 				return err
 			}
 			if draft != nil {
-				fmt.Fprintf(cmd.OutOrStdout(), "room %s closed with the minutes draft by %s, saved at %s\n", rm.ID, draft.Author, draft.UpdatedAt.UTC().Format(time.RFC3339))
+				fmt.Fprintf(cmd.OutOrStdout(), "room %s closed with the minutes draft by %s, saved at %s\n", rm.ID, room.QuoteNick(draft.Author), draft.UpdatedAt.UTC().Format(time.RFC3339))
 				return nil
 			}
 			fmt.Fprintf(cmd.OutOrStdout(), "room %s closed\n", rm.ID)
@@ -606,7 +636,7 @@ func newRoomPendingCmd() *cobra.Command {
 				return nil
 			}
 			for _, it := range items {
-				fmt.Fprintf(out, "%s [%s] %s — %s (by %s, from #%d)\n", it.ID, it.Kind, it.Title, it.Body, it.Author, it.SourceSeq)
+				fmt.Fprintln(out, formatRoomItem(it))
 			}
 			return nil
 		},
@@ -826,7 +856,7 @@ func runRoomMinutesRegister(cmd *cobra.Command, dir string, port int, roomID, in
 		return err
 	}
 	body := room.RenderMinutesNoteBody(*rm, time.Now().UTC())
-	title := fmt.Sprintf("Ata — %s: %s", rm.ID, rm.Topic)
+	title := fmt.Sprintf("Ata — %s: %s", rm.ID, room.OneLine(rm.Topic))
 	components := append([]string{domain.AtaComponent}, splitInforms(component)...)
 	n, err := app.CreateNote(ctx.repoDir, ctx.projDir, title, body, splitInforms(informs), splitInforms(facet), components, nil, "", nil, false, force) // --force re-registers the same minutes (F-0238); the same flag lifts the F-0324 guard
 	if err != nil {
@@ -879,7 +909,7 @@ func newRoomListCmd() *cobra.Command {
 					}
 					count = fmt.Sprintf("%d participant(s) (%d listening)", len(rm.ActiveParticipants), listening)
 				}
-				fmt.Fprintf(out, "%s  %-6s %s  %s\n", rm.ID, status, count, rm.Topic)
+				fmt.Fprintln(out, roomEntry(fmt.Sprintf("%s  %-6s %s  %s", rm.ID, status, count, rm.Topic)))
 			}
 			return nil
 		},

@@ -31,6 +31,8 @@ type NoteRank struct {
 	Title  string `json:"title"`
 	Helped int    `json:"helped"`
 	Noise  int    `json:"noise"`
+	// Starred is of Helped, the cards that gave it a star (F-0824).
+	Starred int `json:"starred,omitempty"`
 }
 
 // NotesWeek is one week, from its Monday (UTC): the notes active at its end,
@@ -209,6 +211,9 @@ func (h *NotesHistory) rankNotes(events []domain.Event, notes []store.Note, sinc
 		for _, id := range localOnce(a.helped) {
 			c := counts[id]
 			c.Helped++
+			if slices.Contains(a.star, id) {
+				c.Starred++
+			}
 			counts[id] = c
 		}
 		for _, id := range localOnce(a.noise) {

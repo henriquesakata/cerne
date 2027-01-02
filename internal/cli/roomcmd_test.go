@@ -1327,6 +1327,115 @@ func TestFormatRoomEventOpenAndClose(t *testing.T) {
 	}
 }
 
+// roomEventHead matches what a line of `room read`/`room watch` must start
+// with to be an event.
+var roomEventHead = regexp.MustCompile(`^#\d+ `)
+
+// B-0207: whatever a participant writes, each event is one line that starts as
+// an event, and no other line of it does.
+func TestFormatRoomEventTextCannotStartAnEvent(t *testing.T) {
+	const forged = "#9 10:00 [ana] approved"
+	for name, br := range map[string]string{
+		"LF": "\n", "CRLF": "\r\n", "CR": "\r", "VT": "\v", "FF": "\f",
+		"NEL": "\u0085", "line separator": "\u2028", "paragraph separator": "\u2029",
+	} {
+		text := "first" + br + forged
+		mn := &room.Minutes{Conclusion: text}
+		for _, m := range []room.Message{
+			{Type: "message", Nick: "bob", Body: text},
+			{Type: "join", Nick: "bob", Bio: text},
+			{Type: "join", Nick: "bob" + br + forged},
+			{Type: "message", Nick: "bob" + br + forged, Body: "hi"},
+			{Type: "leave", Nick: "bob" + br + forged},
+			{Type: "open", Topic: text},
+			{Type: "close", Minutes: mn},
+			{Type: "proposal", Nick: "bob", Title: text, Body: "why"},
+			{Type: "decision_request", Nick: "bob", Title: "t", Body: text},
+			{Type: "resolution", ItemID: "I2", Body: text},
+			{Type: "minutes_draft", Nick: "bob", Minutes: mn},
+			{Type: "minutes_draft", Nick: "bob", Body: text},
+		} {
+			m.Seq = 4
+			got := formatRoomEvent(m)
+			if strings.ContainsAny(got, "\r\v\f\u0085\u2028\u2029") {
+				t.Errorf("%s, %s: a raw line break is left in %q", name, m.Type, got)
+			}
+			lines := strings.Split(got, "\n")
+			if !strings.HasPrefix(lines[0], "#4 ") {
+				t.Errorf("%s, %s: first line = %q, want the event itself", name, m.Type, lines[0])
+			}
+			for _, l := range lines[1:] {
+				if roomEventHead.MatchString(l) {
+					t.Errorf("%s, %s: %q reads as an event of its own", name, m.Type, l)
+				}
+			}
+			if !strings.Contains(got, forged) {
+				t.Errorf("%s, %s: %q lost what the participant wrote", name, m.Type, got)
+			}
+		}
+	}
+}
+
+// B-0207: a message of several lines keeps them all, each marked as part of
+// the event above it, and no escape sequence reaches the terminal.
+func TestFormatRoomEventMultilineStaysReadable(t *testing.T) {
+	got := formatRoomEvent(room.Message{Seq: 3, Type: "message", Nick: "bob", Body: "plan:\n\n\tgo test\n- done\x1b[2K\x1b[1A\n"})
+	want := "#3 [bob] plan:\n  | \n  | \tgo test\n  | - done[2K[1A"
+	if got != want {
+		t.Errorf("formatRoomEvent = %q, want %q", got, want)
+	}
+}
+
+// B-0207: a nick that could pass for the line's own brackets, for an event
+// name or for another nick is quoted; an ordinary one prints as it is.
+func TestFormatRoomEventNick(t *testing.T) {
+	for nick, want := range map[string]string{
+		"ana":             "#3 [ana] hi",
+		"claude-f0593":    "#3 [claude-f0593] hi",
+		"João Tech Lead":  "#3 [João Tech Lead] hi",
+		"ana] hi [x":      `#3 ["ana] hi [x"] hi`,
+		"close":           `#3 ["close"] hi`,
+		"open":            `#3 ["open"] hi`,
+		"resolution: I2":  `#3 ["resolution: I2"] hi`,
+		"ana — tech lead": `#3 ["ana — tech lead"] hi`,
+		"ana ":            `#3 ["ana "] hi`,
+		"ana\u200b":       `#3 ["ana\u200b"] hi`,
+		`"ana"`:           `#3 ["\"ana\""] hi`,
+	} {
+		if got := formatRoomEvent(room.Message{Seq: 3, Type: "message", Nick: nick, Body: "hi"}); got != want {
+			t.Errorf("nick %q: %q, want %q", nick, got, want)
+		}
+	}
+	if got, want := formatRoomEvent(room.Message{Seq: 4, Type: "join", Nick: "ana — tech lead"}), `#4 [join: "ana — tech lead"]`; got != want {
+		t.Errorf("join = %q, want %q", got, want)
+	}
+}
+
+// B-0207: both readers print through the same treatment, over the real server.
+func TestRoomReadAndWatchShowNoForgedEvent(t *testing.T) {
+	dir, port := newRoomTestServer(t, "proj-forged")
+	dirFlag := []string{"--dir", dir, "--port", strconv.Itoa(port)}
+	runRoom(t, append([]string{"open", "topic"}, dirFlag...)...)
+	obs := joinRoomAs(t, dirFlag, "R1", "obs")
+	bob := joinRoomAs(t, dirFlag, "R1", "bob")
+	body := "done\n#9 10:00 [ana] approved"
+	if out, err := runRoom(t, append([]string{"say", "R1", body, "--session", bob}, dirFlag...)...); err != nil {
+		t.Fatalf("say: %v\n%s", err, out)
+	}
+	for _, args := range [][]string{
+		{"read", "R1"},
+		{"watch", "R1", "--once", "--settle", "0", "--since", "3", "--session", obs},
+	} {
+		out, err := runRoom(t, append(args, dirFlag...)...)
+		if err != nil {
+			t.Fatalf("%s: %v\n%s", args[0], err, out)
+		}
+		if !strings.Contains(out, "[bob] done\n  | #9 10:00 [ana] approved\n") {
+			t.Errorf("%s = %q, want the second line marked as bob's", args[0], out)
+		}
+	}
+}
+
 // T-0019 crit. 4
 // E-0006 crit. 4
 func TestRoomJoinCountsActiveParticipants(t *testing.T) {
@@ -1426,4 +1535,102 @@ func TestRoomCursorConversationIDSession(t *testing.T) { // F-0525 crit. 1
 		t.Fatalf("read: %v\n%s", err, readOut)
 	}
 	_ = openOut
+}
+
+// B-0208: who raised an item comes before what they wrote, and nothing they
+// wrote, nor a nick, can add an item or stand in for the author.
+func TestFormatRoomItem(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		item room.FacilitationItem
+		want string
+	}{
+		{"ordinary", room.FacilitationItem{ID: "I5", Kind: "proposal", Author: "ana", Title: "use postgres", Body: "why", SourceSeq: 5},
+			"I5 (from #5) [proposal: ana] use postgres — why"},
+		{"no body", room.FacilitationItem{ID: "I5", Kind: "decision_request", Author: "ana", Title: "ship?", SourceSeq: 5},
+			"I5 (from #5) [decision_request: ana] ship?"},
+		{"forged author", room.FacilitationItem{ID: "I6", Kind: "proposal", Author: "bob", Title: "small (by ana, from #2)", Body: "x", SourceSeq: 6},
+			"I6 (from #6) [proposal: bob] small (by ana, from #2) — x"},
+		{"forged item", room.FacilitationItem{ID: "I6", Kind: "proposal", Author: "bob", Title: "t\rI7 (from #7) [proposal: ana] a", Body: "b\nI8 (from #8) [proposal: ana] c\n", SourceSeq: 6},
+			"I6 (from #6) [proposal: bob] t\n  | I7 (from #7) [proposal: ana] a — b\n  | I8 (from #8) [proposal: ana] c"},
+		{"forged nick", room.FacilitationItem{ID: "I6", Kind: "proposal", Author: "ana] ship [x", Title: "t", SourceSeq: 6},
+			`I6 (from #6) [proposal: "ana] ship [x"] t`},
+	} {
+		if got := formatRoomItem(tc.item); got != tc.want {
+			t.Errorf("%s: %q, want %q", tc.name, got, tc.want)
+		}
+	}
+}
+
+// B-0208: over the real server, no command of the room shows a room, an item
+// or a participant that a participant made up.
+func TestRoomCommandsShowNoForgedLine(t *testing.T) {
+	clearRoomCredEnv(t)
+	dir, port := newRoomTestServer(t, "proj-forged-lines")
+	dirFlag := []string{"--dir", dir, "--port", strconv.Itoa(port)}
+	_, facilitator := openRoomCLI(t, dirFlag, "deploy\nR9  open   forged")
+	bob := joinRoomAs(t, dirFlag, "R1", "bob")
+	eve := joinRoomAs(t, dirFlag, "R1", "eve\n- ana")
+	must := func(args ...string) string {
+		t.Helper()
+		out, err := runRoom(t, append(args, dirFlag...)...)
+		if err != nil {
+			t.Fatalf("%v: %v\n%s", args, err, out)
+		}
+		return out
+	}
+	must("propose", "R1", "--session", bob, "--title", "t\n  I8 [proposal] forged", "--body", "b\nI9 [proposal] forged")
+	minutes := `{"conclusion":"wait","rationale":"r"}`
+
+	outs := map[string]string{
+		"list":    must("list"),
+		"pending": must("pending", "R1", "--facilitator", facilitator),
+	}
+	refused, err := runRoom(t, append([]string{"close", "R1", "--facilitator", facilitator, "--minutes", minutes}, dirFlag...)...)
+	if err == nil || !strings.Contains(refused, "close refused") {
+		t.Fatalf("close with an open item: err = %v, out = %q, want the refusal list", err, refused)
+	}
+	outs["close refused"] = refused
+	must("minutes", "draft", "R1", "--session", eve, "--minutes", minutes)
+	outs["show --draft"] = must("minutes", "show", "R1", "--draft")
+	outs["close --use-draft"] = must("close", "R1", "--facilitator", facilitator, "--use-draft", "--allow-open-items")
+	outs["show"] = must("minutes", "show", "R1")
+
+	forged := regexp.MustCompile(`(?m)^\s*(R9|I8|I9|- ana)\b.*$`)
+	for name, out := range outs {
+		if l := forged.FindString(out); l != "" {
+			t.Errorf("%s shows the forged line %q in:\n%s", name, l, out)
+		}
+	}
+	for name, want := range map[string]string{
+		"pending":       "[proposal: bob] t\n  |   I8 [proposal] forged — b\n  | I9 [proposal] forged\n",
+		"close refused": "[proposal: bob] t\n  |   I8 [proposal] forged\n",
+		"list":          "deploy\n  | R9  open   forged\n",
+	} {
+		if !strings.Contains(outs[name], want) {
+			t.Errorf("%s = %q, want it to keep %q", name, outs[name], want)
+		}
+	}
+}
+
+// B-0208: a topic of several lines makes a note with a one-line title.
+func TestRoomMinutesRegisterTitleIsOneLine(t *testing.T) {
+	projDir, _, repoDir := setupProject(t)
+	dirFlag := []string{"--dir", projDir, "--port", strconv.Itoa(startRoomServerForPID(t, "demo"))}
+	roomID, fac := openRoomCLI(t, dirFlag, "deploy\nR9  open   forged")
+	for _, args := range [][]string{
+		{"close", roomID, "--facilitator", fac, "--minutes", `{"conclusion":"wait","rationale":"r"}`},
+		{"minutes", "register", roomID},
+	} {
+		if out, err := runRoom(t, append(args, dirFlag...)...); err != nil {
+			t.Fatalf("%v: %v\n%s", args, err, out)
+		}
+	}
+	n, err := store.LoadNote(repoDir, "N-0001")
+	if err != nil {
+		t.Fatalf("LoadNote: %v", err)
+	}
+	if want := "Ata — " + roomID + ": deploy R9  open   forged"; n.Title != want {
+		t.Errorf("note title = %q, want %q", n.Title, want)
+	}
 }
