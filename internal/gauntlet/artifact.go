@@ -31,6 +31,8 @@ type Input struct {
 	// Files is what the diff created or enlarged, the largest growth first:
 	// the table that says where it concentrated.
 	Files []FileLines
+	// TestPatterns names the project's test files; empty is the default ones.
+	TestPatterns []string
 	// Evidence is runtime output, each file in its own fence before the diff.
 	Evidence []Evidence
 	// History is the notes of each recorded pass (F-0594): when not empty it
@@ -161,6 +163,7 @@ func Assemble(in Input) (string, error) {
 	writeFixes(&b, in.Lang, in.Passes)
 	writeWhatElse(&b, in.Lang)
 	writeFileTable(&b, in.Lang, in.Files)
+	writeLoosened(&b, in.Lang, in.Diff, in.TestPatterns)
 	for _, e := range in.Evidence {
 		body := e.Body
 		if !strings.HasSuffix(body, "\n") {

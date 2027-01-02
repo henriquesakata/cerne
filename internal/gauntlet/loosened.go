@@ -1,0 +1,281 @@
+package gauntlet
+
+import (
+	"cmp"
+	"fmt"
+	"path"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"unicode"
+
+	"github.com/henriquesakata/cerne/internal/doclang"
+	"github.com/henriquesakata/cerne/internal/lint"
+)
+
+// change is one added or removed line of a diff. path and line are those of
+// the side it is on: the new file's for an added line, the old one's for a
+// removed one. file is the name both sides go by.
+type change struct {
+	file, path, text string
+	line             int
+	added            bool
+}
+
+var hunkRe = regexp.MustCompile(`^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@`)
+
+// diffReader walks a diff. A hunk is read by the line counts of its header, so
+// nothing written inside one is ever taken for a header.
+type diffReader struct {
+	old, new         string
+	oldAt, newAt     int
+	oldLeft, newLeft int
+	changes          []change
+	renamed          map[string]string // old name -> new name
+}
+
+func readChanges(diff string) ([]change, map[string]string) {
+	r := diffReader{renamed: map[string]string{}}
+	for _, l := range strings.Split(diff, "\n") {
+		if r.oldLeft > 0 || r.newLeft > 0 {
+			r.hunkLine(l)
+		} else {
+			r.header(l)
+		}
+	}
+	return r.changes, r.renamed
+}
+
+func (r *diffReader) header(l string) {
+	if m := hunkRe.FindStringSubmatch(l); m != nil {
+		r.oldAt, _ = strconv.Atoi(m[1])
+		r.newAt, _ = strconv.Atoi(m[3])
+		r.oldLeft, _ = strconv.Atoi(cmp.Or(m[2], "1"))
+		r.newLeft, _ = strconv.Atoi(cmp.Or(m[4], "1"))
+		return
+	}
+	switch {
+	case strings.HasPrefix(l, "diff --git "):
+		r.old, r.new = "", ""
+	case strings.HasPrefix(l, "--- "):
+		r.old = diffPath(l[4:], "a/")
+	case strings.HasPrefix(l, "+++ "):
+		r.new = diffPath(l[4:], "b/")
+	case strings.HasPrefix(l, "rename from "):
+		r.old = diffPath(l[len("rename from "):], "")
+	case strings.HasPrefix(l, "rename to "):
+		r.new = diffPath(l[len("rename to "):], "")
+		r.renamed[r.old] = r.new
+	}
+}
+
+// diffPath is a name as a header writes it: quoted when unusual, and closed
+// by a tab when it has a space.
+func diffPath(s, prefix string) string {
+	s = strings.TrimRight(s, "\t\r")
+	if u, err := strconv.Unquote(s); err == nil && strings.HasPrefix(s, `"`) {
+		s = u
+	}
+	if s == "/dev/null" {
+		return ""
+	}
+	return strings.TrimPrefix(s, prefix)
+}
+
+func (r *diffReader) hunkLine(l string) {
+	file := cmp.Or(r.new, r.old)
+	switch {
+	case strings.HasPrefix(l, "-"):
+		r.changes = append(r.changes, change{file: file, path: r.old, line: r.oldAt, text: l[1:]})
+		r.oldAt, r.oldLeft = r.oldAt+1, r.oldLeft-1
+	case strings.HasPrefix(l, "+"):
+		r.changes = append(r.changes, change{file: file, path: r.new, line: r.newAt, text: l[1:], added: true})
+		r.newAt, r.newLeft = r.newAt+1, r.newLeft-1
+	case strings.HasPrefix(l, `\`): // no newline at end of file
+	default:
+		r.oldAt, r.oldLeft = r.oldAt+1, r.oldLeft-1
+		r.newAt, r.newLeft = r.newAt+1, r.newLeft-1
+	}
+}
+
+// testLang is what the search knows of a language: how a test is declared (the
+// name is the first group that matched) and what a check line is.
+type testLang struct {
+	decl, check *regexp.Regexp
+}
+
+var (
+	goTests = &testLang{
+		decl:  regexp.MustCompile(`^func (?:\([^)]*\) )?((?:Test|Benchmark|Fuzz|Example)\w*)\s*[\[(]|^\s*[tb]\.Run\("((?:\\.|[^"\\])*)"`),
+		check: regexp.MustCompile(`\b(?:t|b|f|tb)\.(?:Error|Errorf|Fatal|Fatalf|Fail|FailNow)\(|\b(?:assert|require)\.`),
+	}
+	jsTests = &testLang{
+		decl:  regexp.MustCompile("^\\s*(?:it|test|describe|xit|xtest|xdescribe|fit|fdescribe)(?:\\.\\w+)*\\s*(?:\\(.*\\)\\s*)?\\(\\s*(?:'((?:\\\\.|[^'\\\\])*)'|\"((?:\\\\.|[^\"\\\\])*)\"|`((?:\\\\.|[^`\\\\])*)`)"),
+		check: regexp.MustCompile(`\bexpect\(|\bassert(?:\.\w+)?\(`),
+	}
+	pyTests = &testLang{
+		decl:  regexp.MustCompile(`^\s*(?:async\s+)?def (test\w*)\s*\(|^\s*class (Test\w*)`),
+		check: regexp.MustCompile(`^\s*assert\b|\bself\.assert\w+\(|\bpytest\.raises\b`),
+	}
+)
+
+var testLangs = map[string]*testLang{
+	".go": goTests, ".py": pyTests,
+	".js": jsTests, ".jsx": jsTests, ".mjs": jsTests, ".cjs": jsTests,
+	".ts": jsTests, ".tsx": jsTests, ".mts": jsTests, ".cts": jsTests,
+}
+
+var commentLineRe = regexp.MustCompile(`^\s*(?://|#|/\*|\*)`)
+
+// testCode is the language of a changed line that is code of a test file, else nil.
+func testCode(c change, patterns []string) *testLang {
+	if commentLineRe.MatchString(c.text) || !lint.IsTestFile(c.path, 0, patterns) {
+		return nil
+	}
+	return testLangs[path.Ext(c.path)]
+}
+
+const (
+	testGone = iota
+	fewerChecks
+	signalKinds
+)
+
+// signal is one place to look; at is its position in the diff.
+type signal struct {
+	kind, at int
+	text     string
+}
+
+func declared(l *testLang, text string) string {
+	m := l.decl.FindStringSubmatch(text)
+	if m == nil {
+		return ""
+	}
+	return cmp.Or(m[1:]...)
+}
+
+// goneTests is the names declared on more removed lines than added ones, over
+// the whole diff.
+func goneTests(changes []change, patterns []string) []signal {
+	more := map[string]int{} // removed minus added
+	first := map[string]int{}
+	for i, c := range changes {
+		l := testCode(c, patterns)
+		if l == nil {
+			continue
+		}
+		name := declared(l, c.text)
+		switch {
+		case name == "":
+		case c.added:
+			more[name]--
+		default:
+			more[name]++
+			if _, ok := first[name]; !ok {
+				first[name] = i
+			}
+		}
+	}
+	var out []signal
+	for name, i := range first {
+		if more[name] > 0 {
+			out = append(out, signal{testGone, i, quoted(name) + ", " + at(changes[i])})
+		}
+	}
+	return out
+}
+
+// checkCount is the check lines of one test file; first is its first removed one.
+type checkCount struct{ removed, added, first int }
+
+func lessChecked(changes []change, renamed map[string]string, patterns []string, word func(int, int) string) []signal {
+	counts := map[string]*checkCount{}
+	for i, c := range changes {
+		l := testCode(c, patterns)
+		if l == nil || !l.check.MatchString(c.text) {
+			continue
+		}
+		file := c.file
+		for n := 0; n < len(renamed) && renamed[file] != ""; n++ {
+			file = renamed[file]
+		}
+		k := counts[file]
+		if k == nil {
+			k = &checkCount{}
+			counts[file] = k
+		}
+		if c.added {
+			k.added++
+			continue
+		}
+		if k.removed == 0 {
+			k.first = i
+		}
+		k.removed++
+	}
+	var out []signal
+	for _, k := range counts {
+		if k.removed > k.added {
+			out = append(out, signal{fewerChecks, k.first, at(changes[k.first]) + " " + word(k.removed, k.added)})
+		}
+	}
+	return out
+}
+
+// quoted keeps a name of the diff, which the reviewed author writes, inside
+// its backticks and on the line of its signal.
+func quoted(s string) string {
+	r := []rune(strings.Map(func(r rune) rune {
+		if r == '`' || !unicode.IsPrint(r) {
+			return -1
+		}
+		return r
+	}, s))
+	return "`" + string(r[:min(len(r), 120)]) + "`"
+}
+
+func at(c change) string { return fmt.Sprintf("%s:%d", quoted(c.path), c.line) }
+
+type loosenedText struct {
+	start, end, ask, nothing, counts string
+	kinds                            [signalKinds]string
+}
+
+var loosenedWords = map[doclang.Lang]loosenedText{
+	doclang.PT: {"=== TESTES AFROUXADOS (início) ===", "=== TESTES AFROUXADOS (fim) ===",
+		"Cada item é um lugar para olhar, não um defeito: aponte como achado só o que afrouxou a prova sem motivo nos critérios ou nos desvios declarados.",
+		"Nenhum sinal encontrado. A busca só conhece Go, JavaScript, TypeScript e Python: sobre outra linguagem isto não diz nada.",
+		"(%d removidas, %d acrescentadas)",
+		[signalKinds]string{"teste que sumiu", "menos linhas de verificação"}},
+	doclang.EN: {"=== LOOSENED TESTS (start) ===", "=== LOOSENED TESTS (end) ===",
+		"Each item is a place to look, not a defect: report as a finding only what weakened the proof with no reason in the criteria or in the declared deviations.",
+		"No signal found. The search only knows Go, JavaScript, TypeScript and Python: for any other language this says nothing.",
+		"(%d removed, %d added)",
+		[signalKinds]string{"test gone", "fewer check lines"}},
+}
+
+// writeLoosened writes where the diff loosened the tests, found by text alone.
+func writeLoosened(b *strings.Builder, lang doclang.Lang, diff string, patterns []string) {
+	t, ok := loosenedWords[lang]
+	if !ok {
+		t = loosenedWords[doclang.PT]
+	}
+	changes, renamed := readChanges(diff)
+	signals := goneTests(changes, patterns)
+	signals = append(signals, lessChecked(changes, renamed, patterns, func(removed, added int) string {
+		return fmt.Sprintf(t.counts, removed, added)
+	})...)
+	slices.SortFunc(signals, func(a, b signal) int { return cmp.Or(a.at-b.at, a.kind-b.kind) })
+	b.WriteString(t.start + "\n")
+	if len(signals) == 0 {
+		b.WriteString(t.nothing + "\n")
+	} else {
+		b.WriteString(t.ask + "\n\n")
+	}
+	for _, s := range signals {
+		fmt.Fprintf(b, "- %s: %s\n", t.kinds[s.kind], s.text)
+	}
+	b.WriteString(t.end + "\n\n")
+}
