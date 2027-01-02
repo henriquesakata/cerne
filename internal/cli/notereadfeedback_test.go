@@ -121,7 +121,7 @@ func TestTwoCardsThatSearchedForANoteMakeItDue(t *testing.T) {
 		mustCerne(t, "note", "feedback", card, "--helped", "N-0001", "--wait", "--dir", projDir)
 	}
 	_, request, _, err := app.BuildDreamNotesDue(repoDir, projDir, filepath.Dir(repoDir), "", "due-1.json", time.Now())
-	if err != nil || !strings.Contains(request, "missed on F-0001, F-0002") {
+	if err != nil || !strings.Contains(request, "missed on F-0001 (Card F-0001), F-0002 (Card F-0002)") {
 		t.Fatalf("the request lacks the miss: %v\n%s", err, request)
 	}
 }
