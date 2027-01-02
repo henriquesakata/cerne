@@ -10,6 +10,8 @@ import (
 
 	"github.com/henriquesakata/cerne/internal/domain"
 	"github.com/henriquesakata/cerne/internal/gitback"
+	"github.com/henriquesakata/cerne/internal/lint"
+	"github.com/henriquesakata/cerne/internal/slug"
 	"github.com/henriquesakata/cerne/internal/store"
 )
 
@@ -35,38 +37,23 @@ const (
 // checkCommonSubject refuses a word in the title or spec of too many delivered
 // cards: it would hide the note from few of them.
 func checkCommonSubject(repoDir string, words []string) error {
-	texts, err := deliveredTexts(repoDir)
+	texts, err := deliveredTexts(repoDir, plainDoc(repoDir))
 	if err != nil {
 		return err
 	}
 	return commonSubject(texts, words)
 }
 
-// deliveredTexts is the title and spec of each delivered card.
-func deliveredTexts(repoDir string) ([]string, error) {
-	features, err := store.LoadAllFeatures(repoDir)
-	if err != nil {
-		return nil, err
-	}
-	cards := deliveredCards(features)
-	texts := make([]string, len(cards))
-	for i, c := range cards {
-		spec, _ := docsText(repoDir, c.ID, "spec") // an unread spec has no word
-		texts[i] = c.Title + "\n" + spec
-	}
-	return texts, nil
-}
-
 // commonSubject is checkCommonSubject over the texts already read.
-func commonSubject(texts, words []string) error {
+func commonSubject(texts []foldedText, words []string) error {
 	if len(texts) < aboutCommonCards {
 		return nil
 	}
 	var refusals []error
 	for _, w := range words {
-		n := 0
+		n, match := 0, lint.WholeWordFolded(slug.Fold(w))
 		for _, t := range texts {
-			if dealsWith([]string{w}, t) {
+			if match(t.text, t.key) {
 				n++
 			}
 		}
@@ -193,7 +180,7 @@ func NotesOfSubject(repoDir string, words []string) (take, left []SubjectNote, e
 			continue
 		}
 		c := cards[n.ID]
-		s := SubjectNote{ID: n.ID, Title: n.Title, Helped: c.Helped, Noise: c.Noise, Out: keptFromSubject(repoDir, n, words, c.HelpedCards)}
+		s := SubjectNote{ID: n.ID, Title: n.Title, Helped: c.Helped, Noise: c.Noise, Out: keptFromSubject(n, words, c.HelpedCards, plainSubject(repoDir))}
 		if s.Out == "" {
 			take = append(take, s)
 		} else {
@@ -205,7 +192,7 @@ func NotesOfSubject(repoDir string, words []string) (take, left []SubjectNote, e
 
 // keptFromSubject says why note n takes no about: of words, "" when it does. A
 // card it helped that cannot be read counts as off the subject.
-func keptFromSubject(repoDir string, n store.Note, words, helped []string) string {
+func keptFromSubject(n store.Note, words, helped []string, subject subjectReader) string {
 	switch {
 	case slices.Contains(n.When, domain.TriggerAlways):
 		return "holds in every card"
@@ -215,7 +202,7 @@ func keptFromSubject(repoDir string, n store.Note, words, helped []string) strin
 		return "is a glossary term"
 	}
 	for _, card := range helped {
-		if text, err := subjectText(repoDir, card); err != nil || !dealsWith(words, text) {
+		if text, err := subject(card); err != nil || !dealsWith(words, text) {
 			return "helped " + card + ", which does not deal with the subject"
 		}
 	}

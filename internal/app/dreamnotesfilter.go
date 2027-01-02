@@ -10,7 +10,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"sync"
 	"time"
 	"unicode"
 
@@ -111,10 +110,10 @@ type dreamNotesCheck struct {
 	misses           map[string]noteMiss // F-0748
 	checks           map[string]dreamCheckCard
 	checksErr        error
-	// The about: conditions left out of their proposals (F-0820), and the texts
-	// of the delivered cards they are weighed against, read once.
-	refused   *[]string
-	delivered func() ([]string, error)
+	// The about: conditions left out of their proposals (F-0820), and what
+	// weighing them asks of the cards.
+	refused *[]string
+	reads   cardReads
 }
 
 // holder is the card that holds note id, "" when none does. With the log
@@ -144,13 +143,12 @@ func versionedFiles(projDir string) (map[string]bool, error) {
 
 // newDreamNotesCheck reads, once, what the proposals of an answer are checked
 // against; only an unlisted project is an error.
-func newDreamNotesCheck(repoDir, projDir string, pass DreamNotesPass) (dreamNotesCheck, error) {
+func newDreamNotesCheck(reads cardReads, repoDir, projDir string, pass DreamNotesPass) (dreamNotesCheck, error) {
 	files, err := versionedFiles(projDir)
 	if err != nil {
 		return dreamNotesCheck{}, err
 	}
-	c := dreamNotesCheck{repoDir: repoDir, projDir: projDir, pass: pass, versioned: files, refused: new([]string),
-		delivered: sync.OnceValues(func() ([]string, error) { return deliveredTexts(repoDir) })}
+	c := dreamNotesCheck{repoDir: repoDir, projDir: projDir, pass: pass, versioned: files, refused: new([]string), reads: reads}
 	c.cards, c.cardsErr = noteCardCounts(repoDir)
 	if c.cardsErr == nil {
 		c.misses, c.cardsErr = noteMisses(repoDir, cacheOf(repoDir))
@@ -159,13 +157,13 @@ func newDreamNotesCheck(repoDir, projDir string, pass DreamNotesPass) (dreamNote
 	return c, nil
 }
 
-// FilterDreamNotes keeps the proposals whose evidence holds and returns the
+// filterDreamNotes keeps the proposals whose evidence holds and returns the
 // targets of the others by reason (the DreamDrop constants). cerne does not
 // judge whether a note is useless: it checks that what the agent quotes exists,
 // that no note leaves for one that leaves too, and that a person did not decide
 // the same already. It writes nothing.
-func FilterDreamNotes(repoDir, projDir string, pass DreamNotesPass, queue []store.DreamProposal, raw []RawDreamNote) ([]store.DreamProposal, map[string][]string, []string, error) {
-	c, err := newDreamNotesCheck(repoDir, projDir, pass)
+func filterDreamNotes(reads cardReads, repoDir, projDir string, pass DreamNotesPass, queue []store.DreamProposal, raw []RawDreamNote) ([]store.DreamProposal, map[string][]string, []string, error) {
+	c, err := newDreamNotesCheck(reads, repoDir, projDir, pass)
 	if err != nil {
 		return nil, nil, nil, err
 	}
@@ -666,12 +664,13 @@ func IngestDreamNotes(repoDir, projDir string, pass DreamNotesPass, answered []i
 	if slices.ContainsFunc(raw, func(r RawDreamNote) bool { return r.Kind == dreamKindTrigger && len(r.When) > 0 }) {
 		cards, acts = PastCardActions(repoDir, projDir)
 	}
+	reads := newCardReads(repoDir) // read in the lock, after the backend is up to date
 	err := MutateAndSnapshot(repoDir, projDir, func() (string, error) {
 		queue, err := store.LoadDreamProposals(repoDir)
 		if err != nil {
 			return "", err
 		}
-		kept, dropped, refused, err := FilterDreamNotes(repoDir, projDir, pass, queue, raw)
+		kept, dropped, refused, err := filterDreamNotes(reads, repoDir, projDir, pass, queue, raw)
 		if err != nil {
 			return "", err
 		}
@@ -679,11 +678,10 @@ func IngestDreamNotes(repoDir, projDir string, pass DreamNotesPass, answered []i
 		for _, p := range queue {
 			n = max(n, p.N)
 		}
-		texts := subjectTexts(repoDir)
 		for i := range kept {
 			kept[i].N, kept[i].CreatedAt = n+1+i, now.UTC()
 			if w := kept[i].NewWhen; w != nil {
-				kept[i].Fired = firedIn(repoDir, kept[i].Target, *w, cards, acts, texts)
+				kept[i].Fired = firedIn(repoDir, kept[i].Target, *w, cards, acts, reads.subject)
 			}
 		}
 		res = DreamNotesIngest{Received: len(raw), Queued: kept, Dropped: dropped, LeftOut: leftOut, LeftOutTotal: leftOutTotal, Refused: refused}

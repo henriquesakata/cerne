@@ -87,15 +87,15 @@ func (c dreamNotesCheck) subject(n store.Note, when, comps, words []string) []st
 	}
 	after := n
 	after.When, after.Components = slices.Concat(n.When, when), slices.Concat(n.Components, comps)
-	if why := keptFromSubject(c.repoDir, after, sorted, c.cards[n.ID].HelpedCards); why != "" {
+	if why := keptFromSubject(after, sorted, c.cards[n.ID].HelpedCards, c.reads.subject); why != "" {
 		return refuse(fmt.Sprintf("%q: the note %s", strings.Join(sorted, ","), why))
 	}
-	texts, err := c.delivered()
+	texts, err := c.reads.delivered()
 	if err == nil {
 		err = commonSubject(texts, sorted)
 	}
 	if err != nil {
-		return refuse(err.Error())
+		return refuse(strings.ReplaceAll(err.Error(), "\n", "; ")) // one line per note
 	}
 	return sorted
 }
@@ -118,5 +118,5 @@ func takesSubject(repoDir string, p store.DreamProposal, helped []string) bool {
 	if p.NewComponents != nil {
 		n.Components = *p.NewComponents
 	}
-	return keptFromSubject(repoDir, n, words, helped) != ""
+	return keptFromSubject(n, words, helped, plainSubject(repoDir)) != ""
 }

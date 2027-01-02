@@ -213,26 +213,6 @@ func firedIn(repoDir, note string, when, cards []string, acts map[string]cost.Ac
 	return &f
 }
 
-// subjectReader is what says what a card deals with.
-type subjectReader func(card string) (string, error)
-
-// subjectTexts is subjectText, each card read once however many proposals ask.
-func subjectTexts(repoDir string) subjectReader {
-	type read struct {
-		text string
-		err  error
-	}
-	seen := map[string]read{}
-	return func(card string) (string, error) {
-		r, ok := seen[card]
-		if !ok {
-			r.text, r.err = subjectText(repoDir, card)
-			seen[card] = r
-		}
-		return r.text, r.err
-	}
-}
-
 // matchedBy is the commands and files of a that one of when calls for.
 func matchedBy(when []string, a cost.Actions) (out []string) {
 	for _, c := range a.Commands {

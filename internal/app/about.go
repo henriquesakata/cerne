@@ -102,11 +102,21 @@ func restricted(repoDir string, ids []string) map[string][]string {
 // subjectText is what says what card id deals with: its title, spec and plan,
 // and its epic's title and spec.
 func subjectText(repoDir, id string) (string, error) {
+	return subjectTextFrom(repoDir, id, plainDoc(repoDir))
+}
+
+// subjectTextFrom is subjectText with the documents read by doc.
+func subjectTextFrom(repoDir, id string, doc cardDoc) (string, error) {
 	f, err := store.LoadFeature(repoDir, domain.CanonicalID(id))
 	if err != nil {
 		return "", err
 	}
-	own, err := docsText(repoDir, f.ID, "spec", "plan")
+	spec, err := doc(f.ID, "spec")
+	if err != nil {
+		return "", err
+	}
+	plan, err := doc(f.ID, "plan")
+	own := spec + plan
 	if err != nil || f.Parent == "" {
 		return f.Title + "\n" + own, err
 	}
@@ -114,9 +124,12 @@ func subjectText(repoDir, id string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	theirs, err := docsText(repoDir, epic.ID, "spec")
+	theirs, err := doc(epic.ID, "spec")
 	return f.Title + "\n" + own + "\n" + epic.Title + "\n" + theirs, err
 }
+
+// readCardDoc reads a document of a card; a test counts the reads.
+var readCardDoc = os.ReadFile
 
 // docsText is the documents names of card id that count for its subject: without
 // the Gauntlet section, the comments of the template or the model, and the
@@ -124,7 +137,7 @@ func subjectText(repoDir, id string) (string, error) {
 func docsText(repoDir, id string, names ...string) (string, error) {
 	var b strings.Builder
 	for _, name := range names {
-		data, err := os.ReadFile(FeatureDocPath(repoDir, id, name+".md"))
+		data, err := readCardDoc(FeatureDocPath(repoDir, id, name+".md"))
 		if errors.Is(err, fs.ErrNotExist) || err == nil && !doccheck.HasRealContent(data) {
 			continue
 		}

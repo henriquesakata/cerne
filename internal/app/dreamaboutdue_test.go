@@ -81,7 +81,7 @@ func aboutFilter(t *testing.T, repo, proj, cache, target, lists string) (when []
 	if err != nil {
 		t.Fatal(err)
 	}
-	kept, dropped, said, err := FilterDreamNotes(repo, proj, pass, nil, rawNotes(t, triggerRaw(target, lists+`"gist":"g",`)))
+	kept, dropped, said, err := filterDreamNotes(newCardReads(repo), repo, proj, pass, nil, rawNotes(t, triggerRaw(target, lists+`"gist":"g",`)))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -204,7 +204,7 @@ func TestFiredInKeepsTheSubject(t *testing.T) {
 	}
 	edit := func(path string) cost.Actions { return cost.Actions{Edits: []cost.Edit{{Path: path}}} }
 	acts := map[string]cost.Actions{"F-9001": edit("a/x.go"), "F-9002": edit("a/x.go"), "F-9003": edit("a/jira.go"), "F-9004": edit("a/x.go"), "F-9005": edit("b/x.go")}
-	got := firedIn(repo, "N-0003", []string{"edit:a/**", "about:jira"}, []string{"F-9001", "F-9002", "F-9003", "F-9004", "F-9005", "F-9006"}, acts, subjectTexts(repo))
+	got := firedIn(repo, "N-0003", []string{"edit:a/**", "about:jira"}, []string{"F-9001", "F-9002", "F-9003", "F-9004", "F-9005", "F-9006"}, acts, newCardReads(repo).subject)
 	if got == nil || got.Cards != 5 || got.Matched != 3 || got.NoRecord != 1 {
 		t.Fatalf("fired = %+v, want 3 of 5 and one with no record", got)
 	}

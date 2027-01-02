@@ -147,7 +147,7 @@ func TestFilterDreamNotes_EveryProofAndEveryDrop(t *testing.T) {
 		"a new text with what cerne hid":      {with(shorten, "after three.", "after [redacted]."), DreamDropSecret},
 	} {
 		t.Run(name, func(t *testing.T) {
-			kept, dropped, _, err := FilterDreamNotes(repo, proj, pass, nil, rawNotes(t, "["+tc.answer+"]"))
+			kept, dropped, _, err := filterDreamNotes(newCardReads(repo), repo, proj, pass, nil, rawNotes(t, "["+tc.answer+"]"))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -172,7 +172,7 @@ func TestFilterDreamNotes_EveryProofAndEveryDrop(t *testing.T) {
 // and the marks of its notes, the one that stays included.
 func TestFilterDreamNotes_KeepsWhatThePersonDecidesWith(t *testing.T) {
 	repo, proj, pass := notesFilterFixture(t)
-	kept, _, _, err := FilterDreamNotes(repo, proj, pass, nil, rawNotes(t, `[
+	kept, _, _, err := filterDreamNotes(newCardReads(repo), repo, proj, pass, nil, rawNotes(t, `[
 		{"kind":"retire","target":"N-0001","why":"duplicate","proof":[{"note":"N-0001","text":"Retry backs off three"},{"note":"N-0002","text":"backs off three times"}],"reason":"r"},
 		{"kind":"merge","target":"N-0004,N-0003","title":"Deploys","text":"Ask first.","gist":" Ask  first. ","removed":["Tuesdays"," "],"reason":"r","proof":[{"note":"N-0003","text":"Deploy only on Tuesdays"},{"note":"N-0004","text":"Ask before a deploy"}]}]`))
 	if err != nil || len(kept) != 2 {
@@ -203,7 +203,7 @@ func TestFilterDreamNotes_TheNoteThatStaysStays(t *testing.T) {
 		"a chain":                    {dup("N-0001", "N-0002") + "," + dup("N-0002", "N-0003"), "N-0001"},
 		"a refused one does not act": {dup("N-0001", "N-0002") + "," + strings.Replace(inCode, "backoff(3)", "backoff(4)", 1), "N-0001"},
 	} {
-		kept, dropped, _, err := FilterDreamNotes(repo, proj, pass, nil, rawNotes(t, "["+tc.answer+"]"))
+		kept, dropped, _, err := filterDreamNotes(newCardReads(repo), repo, proj, pass, nil, rawNotes(t, "["+tc.answer+"]"))
 		if err != nil || len(kept) != 1 || kept[0].Target != tc.kept {
 			t.Errorf("%s: kept %+v, dropped %v, %v; want only %s", name, kept, dropped, err, tc.kept)
 		}
