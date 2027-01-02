@@ -104,5 +104,8 @@ func coverageChildLine(epic string, k app.CoverageChild, epicMarked bool) string
 			tests = fmt.Sprintf("regression test: %d marks", k.BugMarks)
 		}
 	}
+	if k.Skipped != "" {
+		tests += "  " + k.Skipped
+	}
 	return fmt.Sprintf("%s %s  %s  Gauntlet: %s  %s", k.ID, k.State, prs, cmp.Or(strings.Join(rounds, ", "), none), tests)
 }
