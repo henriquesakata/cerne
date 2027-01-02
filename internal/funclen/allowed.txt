@@ -212,7 +212,6 @@ internal/index/vectors.go - Nearest 63
 internal/index/vectors.go - fillVectors 77
 internal/lint/baseref.go - docBaseRefs 79
 internal/lint/componenttags.go - componentTagFindings 62
-internal/lint/criteriontest.go - criterionFindings 80
 internal/lint/drift.go - DriftFindings 71
 internal/lint/lint.go - buildNeedles 100
 internal/lint/lint.go - incompleteDocFindings 71
