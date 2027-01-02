@@ -11,6 +11,14 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
 
 ### Added
 
+- **Approval by impact.** Under `gates.approve = review` the spec review now approves a feature or
+  epic alone only when its critic answers that the change can be undone and does not change the
+  architecture or the project's structure: `cerne spec review` gains `--reversible yes|no`,
+  `--structural yes|no` and `--why`, and an agent's `approve` without them is refused. Anything else
+  waits for a person, and `cerne next` lists, under `WAITING FOR YOU`, every card whose next move is
+  a person's (to approve, or to answer a question of its spec). A round recorded before this version
+  carries no answers: ask a critic and record it again. See `cerne guide "approval by impact"`.
+
 - **`cerne ask` says which model answered and what it spent, and can have a model of its own.** The
   terminal writes one line on stderr with the model and the input (with cache) and output tokens, and
   the Ask screen shows the same; this machine records them, never the question or the answer, and
