@@ -5540,7 +5540,7 @@ details.dream-block[open] { padding-bottom: 1rem; }
 
 /* F-0836: cost flow. The names are HTML beside the two drawings, so they keep
    their size at any width; a narrow screen scrolls the chart, never the page. */
-.cost-flow > p { margin: 0.4rem 0 0; font-size: 0.85rem; max-width: none; }
+.costs .cost-flow > p { margin: 0.4rem 0 0; font-size: 0.85rem; max-width: none; }
 .flow-scroll { overflow-x: auto; margin-top: 0.6rem; font-size: 0.8rem; --cols: calc(var(--name) + 1.5rem) minmax(3rem, 1fr) 9.5rem minmax(3rem, 1fr) 8rem; }
 .flow-heads, .flow-chart { display: grid; grid-template-columns: var(--cols); min-width: 38rem; }
 .flow-heads { margin-bottom: 0.25rem; color: var(--muted); }
@@ -5565,7 +5565,7 @@ details.dream-block[open] { padding-bottom: 1rem; }
 .flow-name { line-height: 20px; white-space: nowrap; }
 .flow-name b { font-variant-numeric: tabular-nums; }
 .costs .cost-flow > .usage-block { margin: 0.4rem 0 0; }
-.cost-flow > .flow-said { min-height: 1.4em; font-variant-numeric: tabular-nums; }
+.costs .cost-flow > .flow-said { min-height: 1.4em; font-variant-numeric: tabular-nums; }
 
 /* ---- usage charts (F-0702) ---- */
 /* One set of columns for the whole list: the tracks start and end together. */
