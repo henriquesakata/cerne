@@ -28,3 +28,13 @@ func TestGuideExplainsTheStar(t *testing.T) {
 		}
 	}
 }
+
+// The entry about a card's notes still says an epic takes no answer.
+//
+// F-0824 crit. 11
+func TestGuideKeepsThatAnEpicTakesNoAnswer(t *testing.T) {
+	got := guide.Search(guide.Corpus(cli.Root()), "which notes helped on this card, and which were noise?", 1)
+	if len(got) != 1 || !strings.Contains(got[0].Text, "implemented or done card (no epic)") {
+		t.Errorf("rank 1 = %+v", got)
+	}
+}
