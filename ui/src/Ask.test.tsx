@@ -91,6 +91,7 @@ describe('Ask (F-0414)', () => {
   })
 })
 
+// F-0828 crit. 2, 3, 9, 13
 describe('Ask model and spend (F-0828)', () => {
   const show = () =>
     render(

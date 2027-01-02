@@ -558,6 +558,7 @@ describe('AISettings (F-0414)', () => {
   })
 })
 
+// F-0828 crit. 12, 13
 describe('AISettings ask.model (F-0828)', () => {
   const byo = (over: Partial<LLMConfig> = {}) => cfg({ mode: 'byo-key', source: 'configured', key: { env: 'ANTHROPIC_API_KEY', set: true, source: 'env' }, ...over })
 

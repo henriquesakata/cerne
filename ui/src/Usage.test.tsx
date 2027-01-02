@@ -1527,6 +1527,7 @@ describe('Usage — where the agents wait (F-0805)', () => {
 })
 
 // F-0828: what the models of cerne ask spent, by model.
+// F-0828 crit. 5
 describe('Usage — models of ask (F-0828)', () => {
   const long = 'claude-haiku-4-5-20260101-very-long-suffix-for-narrow-screens'
   const row = (model: string, measured: number, unmeasured: number, input_tokens: number, output_tokens: number) => ({ model, measured, unmeasured, input_tokens, output_tokens })
