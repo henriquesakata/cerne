@@ -149,7 +149,7 @@ var settingsRegistry = []Setting{
 	{
 		ID: "ask.model", Group: "ai", Title: "Ask model", Type: "string", Default: "", MaxLen: 256,
 		Scopes: []string{ScopeProject, ScopeHost}, HumanOnly: true,
-		Description: "The model cerne ask requests, in the terminal and on the Ask screen, in place of the project's own; compile, drafts, dreaming, link suggestions and the chat do not use it. It must exist in the AI mode of each person of the project, since a value in .cernerc applies to everyone. Empty changes nothing. Switching the AI mode in Settings clears it. An agent cannot change this key through cerne settings: which model spends your plan or key is the project owner's decision.",
+		Description: "The model cerne ask requests, in the terminal and on the Ask screen, in place of the project's own; compile, drafts, dreaming, link suggestions and the chat do not use it. It must exist in the AI mode of each person of the project, since a value in .cernerc applies to everyone. Empty keeps the model of the AI mode in use. Switching the AI mode in Settings clears it. An agent cannot change this key through cerne settings: which model spends your plan or key is the project owner's decision.",
 	},
 	{
 		ID: "ask.semantic", Group: "ai", Title: "Semantic search in ask", Type: "bool", Default: false,
