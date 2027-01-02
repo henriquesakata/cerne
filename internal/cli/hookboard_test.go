@@ -63,13 +63,13 @@ func TestPromptHookShortRequestOff(t *testing.T) {
 // it injected, and does not make an injected one a person's.
 func TestInjectedTurnAfterReminders(t *testing.T) {
 	for prompt, want := range map[string]bool{
-		reminder + "fix the timeout":                            false,
-		reminder + reminder + "fix it":                          false,
-		reminder + "<task-notification>x":                       true,
-		reminder + "Another Claude session sent a message: x":   true,
-		reminder + "<cross-session-message from=\"a\">x":        true,
-		reminder:                                                true,
-		"<system-reminder>never closed":                         true,
+		reminder + "fix the timeout":                          false,
+		reminder + reminder + "fix it":                        false,
+		reminder + "<task-notification>x":                     true,
+		reminder + "Another Claude session sent a message: x": true,
+		reminder + "<cross-session-message from=\"a\">x":      true,
+		reminder:                        true,
+		"<system-reminder>never closed": true,
 		"<task-notification>x\n</task-notification>" + reminder: true,
 	} {
 		if got := injectedTurn(prompt); got != want {
