@@ -90,6 +90,39 @@ func Usage(repoDir, cacheDir string, now time.Time, days int) (UsageReport, erro
 	if err != nil {
 		return UsageReport{}, err
 	}
+	k := knowledgeUsage(events, since)
+	q := QueryUsage(cacheDir, since)
+	q.Searches, q.TopUnread = unreadSearches(cacheDir, since, now)
+	q.Unread, q.UnreadOutside = q.Searches.Unread, q.Searches.NoSession
+	q.SynonymPairs = synonymPairs(cacheDir, notes, since, q.TopNoResult)
+	top, tot := deliveredSince(cacheDir, since, notes)
+	calls, times, err := callBlocks(repoDir, cacheDir, since, now, days)
+	if err != nil {
+		return UsageReport{}, err
+	}
+	dream, err := periodDreams(repoDir, events, since, time.Date(y, m, d+1, 0, 0, 0, 0, now.Location()))
+	if err != nil {
+		return UsageReport{}, err
+	}
+	return UsageReport{
+		CallTimes: times,
+		Answers:   answerUsage(cacheDir, since),
+		Dream:     dream,
+		Days:      days,
+		Since:     since,
+		Knowledge: k,
+		Queries:   q,
+		Notes:     NoteUsage{TopDelivered: top, Undelivered: len(UndeliveredNoteIDs(cacheDir, notes)), UseSince: tot.UseSince, MeasuredDeliveries: tot.MeasuredDeliveries, MeasuredUsed: tot.MeasuredUsed},
+		Calls:     calls,
+		Hooks:     HookUsage(cacheDir, since),
+		Skills:    SkillUsage(cacheDir, since),
+		Tools:     ToolUsage(cacheDir, since),
+	}, nil
+}
+
+// knowledgeUsage counts the knowledge the events say entered since, and the
+// total ever created.
+func knowledgeUsage(events []domain.Event, since time.Time) KnowledgeUsage {
 	k := KnowledgeUsage{Created: map[string]ActorCount{}}
 	for _, kind := range usageKinds {
 		k.Created[kind] = ActorCount{}
@@ -120,33 +153,7 @@ func Usage(repoDir, cacheDir string, now time.Time, days int) (UsageReport, erro
 			k.Kept++
 		}
 	}
-	q := QueryUsage(cacheDir, since)
-	q.Searches, q.TopUnread = unreadSearches(cacheDir, since, now)
-	q.Unread, q.UnreadOutside = q.Searches.Unread, q.Searches.NoSession
-	q.SynonymPairs = synonymPairs(cacheDir, notes, since, q.TopNoResult)
-	top, tot := deliveredSince(cacheDir, since, notes)
-	calls, times, err := callBlocks(repoDir, cacheDir, since, now, days)
-	if err != nil {
-		return UsageReport{}, err
-	}
-	dream, err := periodDreams(repoDir, events, since, time.Date(y, m, d+1, 0, 0, 0, 0, now.Location()))
-	if err != nil {
-		return UsageReport{}, err
-	}
-	return UsageReport{
-		CallTimes: times,
-		Answers:   answerUsage(cacheDir, since),
-		Dream:     dream,
-		Days:      days,
-		Since:     since,
-		Knowledge: k,
-		Queries:   q,
-		Notes:     NoteUsage{TopDelivered: top, Undelivered: len(UndeliveredNoteIDs(cacheDir, notes)), UseSince: tot.UseSince, MeasuredDeliveries: tot.MeasuredDeliveries, MeasuredUsed: tot.MeasuredUsed},
-		Calls:     calls,
-		Hooks:     HookUsage(cacheDir, since),
-		Skills:    SkillUsage(cacheDir, since),
-		Tools:     ToolUsage(cacheDir, since),
-	}, nil
+	return k
 }
 
 // callBlocks is the two blocks of the call log, read once for both.

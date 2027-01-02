@@ -89,13 +89,11 @@ internal/app/runbookrun.go - StartRun 87
 internal/app/skilllog.go - SkillUsage 69
 internal/app/synonyms.go - synonymPairs 63
 internal/app/transition.go - transitionFeature 527
-internal/app/usage.go - Usage 68
 internal/app/work.go - startWorkTx 122
 internal/app/workcosts.go - WorkCosts 80
 internal/app/worklink.go - LinkWorkRefs 74
 internal/ask/ask.go - RetrieveWith 89
 internal/clarify/clarify.go - Parse 63
-internal/cli/askcmd.go - runAsk 76
 internal/cli/baseshow.go - runShowLinked 70
 internal/cli/briefcmd.go - collectBrief 93
 internal/cli/briefcmd.go - renderBrief 64
@@ -222,7 +220,6 @@ internal/lint/lint.go - orphanFindings 78
 internal/lint/lint.go - parentFindings 73
 internal/lint/lint.go - scannedDocs 89
 internal/lint/resultgauntlet.go - parseGauntlet 95
-internal/llm/cli_provider.go cliProvider completeClaude 61
 internal/llm/cli_provider.go cliProvider completeCodex 95
 internal/llm/cli_provider.go cliProvider completeCopilot 62
 internal/materialize/materialize.go - MaterializeAt 188
