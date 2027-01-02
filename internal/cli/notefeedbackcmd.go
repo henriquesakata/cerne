@@ -28,7 +28,7 @@ func newNoteFeedbackCmd(dir *string) *cobra.Command {
 		Short: "Say which notes helped on a concluded card and which were noise",
 		Long: "Records, for an implemented or done feature, bug or task, which of the notes shown to its sessions " +
 			"helped (changed what you did) and which were noise (nothing to do with the task); leave out one that is " +
-			"neither, or that you did not see. 'cerne feature complete' lists the notes. Only a note shown to the card " +
+			"neither, or that neither you nor a subagent of yours saw. 'cerne feature complete' lists the notes. Only a note shown to the card " +
 			"on this machine is accepted, a linked base's by its id with the base's name (plat:N-0136); the answer stays " +
 			"in this project. A new answer replaces the card's earlier one whole, and 'cerne note show' " +
 			"counts them per context. --about N-x=word,synonym, for a note of --noise, puts about: on it in the same commit " +
@@ -192,13 +192,15 @@ func printCompleteNotes(w io.Writer, id string, local, linked []app.ShownNote, l
 	if more > 0 {
 		fmt.Fprintf(w, "  and %d more\n", more)
 	}
-	fmt.Fprintln(w, "helped: the note changed what you did; noise: it had nothing to do with the task; leave out one that is neither, or that you did not see.")
+	fmt.Fprintln(w, "helped: the note changed what you did; noise: it had nothing to do with the task; leave out one that is neither, or that neither you nor a subagent of yours saw.")
 	command := "cerne note feedback " + id + " --helped N-x,N-y --noise N-z"
 	if learnings {
 		fmt.Fprintln(w, "one command answers both; leave --skip-learnings out if you recorded a learning:")
 		command += ` --skip-learnings "<why nothing is durable>"`
 	}
 	fmt.Fprintln(w, command)
+	fmt.Fprintln(w, "add --star N-x,N-y for a note without which you would have made a mistake or redone work: it counts more than a help. "+
+		"Leave it out when there is none. A note only a subagent used: answer by its report.")
 	fmt.Fprintln(w, `add --about "N-z=word,synonym" when the noise is about one subject: the note then shows only in cards that deal with it.`)
 }
 
