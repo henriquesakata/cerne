@@ -3118,7 +3118,7 @@ mergeDone: (id: string) => `Nota ${id} criada.`,
     answeredBy: (model: string, spent: string) => `Respondido por ${model} · ${spent}`,
     spent: (input: string, output: string) => `${input} tokens de entrada (com cache) · ${output} de saída`,
     notMeasured: 'tokens não medidos',
-    askedModel: (model: string) => `O modelo pedido, ${model}, vem de ask.model.`,
+    askedModel: (model: string) => `O modelo pedido, ${model}, vem da configuração ask.model, em Configurações › IA.`,
   },
   search: {
     kindLabels: {
@@ -6741,7 +6741,7 @@ mergeDone: (id: string) => `Note ${id} created.`,
     answeredBy: (model: string, spent: string) => `Answered by ${model} · ${spent}`,
     spent: (input: string, output: string) => `${input} input tokens (with cache) · ${output} output`,
     notMeasured: 'tokens not measured',
-    askedModel: (model: string) => `The model asked for, ${model}, comes from ask.model.`,
+    askedModel: (model: string) => `The model asked for, ${model}, comes from the ask.model setting, in Settings › AI.`,
   },
   search: {
     kindLabels: {

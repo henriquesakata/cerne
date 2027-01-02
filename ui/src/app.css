@@ -3601,10 +3601,11 @@ details.backlinks-section > summary .backlinks-title { margin: 0; }
 .ask-ai-label { color: var(--muted); }
 
 .ask-intro { max-width: 70ch; color: var(--muted); }
-.ask-failure { margin: 1rem 0; max-width: 70ch; }
+.ask-failure { margin: 1rem 0; max-width: 70ch; font-size: 0.85rem; }
 .ask-failure a { display: inline-block; margin-top: 0.4rem; }
 .ask-intro a,
 .ask-ai a,
+.ask-failure a,
 .ask-notice a { color: var(--link); }
 .ask-ai a:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }
 

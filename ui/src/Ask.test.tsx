@@ -137,6 +137,6 @@ describe('Ask model and spend (F-0828)', () => {
     show()
     submit()
     const alert = await screen.findByRole('alert')
-    expect(alert).toHaveTextContent('O modelo pedido, nope-model, vem de ask.model.')
+    expect(alert).toHaveTextContent('O modelo pedido, nope-model, vem da configuração ask.model, em Configurações › IA.')
   })
 })
