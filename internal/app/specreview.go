@@ -46,7 +46,7 @@ type Round struct {
 }
 
 var (
-	roundHeadingRe = regexp.MustCompile(`\([A-Z]-\d+\)$`)
+	roundHeadingRe = regexp.MustCompile(`^.*\([A-Z]-\d+\)$`)
 	roundAtRe      = regexp.MustCompile(`^Rodada: (\S+)`)
 	roundVerdictRe = regexp.MustCompile(` · verdict:(` + ReviewApprove + `|` + ReviewRequestChanges + `)( |$)`)
 	roundImpactRe  = regexp.MustCompile(` · (reversible|structural):(` + impactYes + `|` + impactNo + `)`)
