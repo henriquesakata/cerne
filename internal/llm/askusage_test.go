@@ -77,3 +77,23 @@ func TestClaudeJSONFailureSaysTheResult(t *testing.T) {
 		}
 	}
 }
+
+// F-0828 crit. 3: a usage of another shape never fails the reply; it counts as
+// not measured.
+func TestOpenAIOddUsageKeepsTheReply(t *testing.T) {
+	for _, meta := range []string{`"usage":{"prompt_tokens":12.0,"completion_tokens":3}`, `"usage":[]`, `"model":7`} {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			_, _ = io.WriteString(w, `{`+meta+`,"choices":[{"message":{"content":"ok"}}]}`)
+		}))
+		t.Setenv("TEST_LLM_KEY", "sk-test")
+		prov, err := NewProvider(project.LLMConfig{Mode: "byo-key", Provider: "openai", Model: "asked-model", KeyEnv: "TEST_LLM_KEY", BaseURL: srv.URL})
+		if err != nil {
+			t.Fatal(err)
+		}
+		reply, u, err := CompleteAsk(t.Context(), prov, "q")
+		srv.Close()
+		if err != nil || reply != "ok" || u != (Usage{Model: "asked-model"}) {
+			t.Errorf("%s: reply %q, usage %+v, err %v", meta, reply, u, err)
+		}
+	}
+}

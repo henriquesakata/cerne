@@ -122,11 +122,8 @@ func (p *openaiProvider) completeWithUsage(ctx context.Context, body openaiReque
 		return "", msg, u, fmt.Errorf("OpenAI Chat Completions API returned status %d: %s", resp.StatusCode, truncate(respBody, maxErrBodyBytes))
 	}
 	var parsed struct {
-		Model string `json:"model"`
-		Usage struct {
-			Prompt     int `json:"prompt_tokens"` // cached tokens included
-			Completion int `json:"completion_tokens"`
-		} `json:"usage"`
+		Model   json.RawMessage `json:"model"` // raw: an odd shape never fails the reply
+		Usage   json.RawMessage `json:"usage"`
 		Choices []struct {
 			FinishReason string        `json:"finish_reason"`
 			Message      openaiMessage `json:"message"`
@@ -135,8 +132,21 @@ func (p *openaiProvider) completeWithUsage(ctx context.Context, body openaiReque
 	if err := json.Unmarshal(respBody, &parsed); err != nil || len(parsed.Choices) == 0 {
 		return "", msg, u, fmt.Errorf("unreadable API response: %s", truncate(respBody, maxErrBodyBytes))
 	}
-	u = Usage{Model: parsed.Model, InputTokens: parsed.Usage.Prompt, OutputTokens: parsed.Usage.Completion}
-	return parsed.Choices[0].FinishReason, parsed.Choices[0].Message, u, nil
+	return parsed.Choices[0].FinishReason, parsed.Choices[0].Message, openaiUsage(parsed.Model, parsed.Usage), nil
+}
+
+// openaiUsage reads the model and the usage of a response (F-0828); what does
+// not have the expected shape stays empty, which counts as not measured.
+func openaiUsage(model, usage json.RawMessage) (u Usage) {
+	_ = json.Unmarshal(model, &u.Model)
+	var n struct {
+		Prompt     int `json:"prompt_tokens"` // cached tokens included
+		Completion int `json:"completion_tokens"`
+	}
+	if json.Unmarshal(usage, &n) == nil {
+		u.InputTokens, u.OutputTokens = n.Prompt, n.Completion
+	}
+	return u
 }
 
 func text(m openaiMessage) string {
