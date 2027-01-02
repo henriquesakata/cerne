@@ -21,6 +21,13 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
 
 ### Added
 
+- **Approval by impact.** Under `gates.approve = review` the spec review now approves a feature or
+  epic alone only when its critic answers that the change can be undone and does not change the
+  architecture or the project's structure: `cerne spec review` gains `--reversible yes|no`,
+  `--structural yes|no` and `--why`, and an agent's `approve` without them is refused. Anything else
+  waits for a person, and `cerne next` lists, under `WAITING FOR YOU`, every card whose next move is
+  a person's (to approve, or to answer a question of its spec). A round recorded before this version
+  carries no answers: ask a critic and record it again. The round's file is read strictly. See `cerne guide "approval by impact"`.
 - **A note can take a star, and one the agent went looking for can be rated.** `cerne note feedback
   <card> --star N-x,N-y` marks the notes without which the agent would have made a mistake or redone
   work. A star is a help already, is worth 6 in the note's score (a help 5), comes first in edit and

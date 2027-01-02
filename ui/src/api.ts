@@ -353,7 +353,7 @@ export type DocWrite = {
 // Impedimento ao approve (F-0308): duro = o núcleo recusa em qualquer
 // superfície; não duro = só o CLI recusa (--force atravessa).
 // O que só a revisão da spec cobra para aprovar (F-0810).
-export type MissingCode = 'on-hold' | 'agent-origin' | 'many-requests' | 'verdicts-disagree' | 'changes-requested' | 'incomplete-spec' | 'untagged' | 'capability-missing'
+export type MissingCode = 'on-hold' | 'agent-origin' | 'many-requests' | 'verdicts-disagree' | 'changes-requested' | 'impact' | 'impact-unanswered' | 'incomplete-spec' | 'untagged' | 'capability-missing'
 
 export type ApproveImpediment = {
   code: 'spec-missing' | 'bar-missing' | 'bar-malformed' | 'judge-question-missing' | 'judge-question-misplaced' | 'open-clarification' | 'level-missing' | 'spec-unreviewed' | MissingCode
