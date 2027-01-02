@@ -479,6 +479,10 @@ func gauntletMode(projDir string) string {
 // state (active/done/abandoned) — the UI filters, same contract as GET /state.
 type workResponse struct {
 	Works []store.Work `json:"works"`
+	// Activity says, by id, where each active work stands (F-0835). It is apart
+	// from Works, the backend's own format, and null when it cannot be read: the
+	// screen then shows the plain list.
+	Activity map[string]app.WorkActivity `json:"activity"`
 }
 
 func handleWork(w http.ResponseWriter, repoDir string) {
@@ -487,7 +491,11 @@ func handleWork(w http.ResponseWriter, repoDir string) {
 		writeJSON(w, http.StatusInternalServerError, errorBody(err.Error()))
 		return
 	}
-	writeJSON(w, http.StatusOK, workResponse{Works: works})
+	activity, err := app.ActivityOf(repoDir, works, app.SessionSignals(filepath.Dir(repoDir)), time.Now())
+	if err != nil {
+		activity = nil
+	}
+	writeJSON(w, http.StatusOK, workResponse{Works: works, Activity: activity})
 }
 
 // featureDetailResponse is the GET /api/features/{id} payload.

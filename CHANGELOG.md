@@ -25,6 +25,14 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
   roles it worked in and to the level of the cards, with the thickness by weighted cost and a list of
   the same numbers under it. A card with a role not split by model stays out whole, and the block
   says how many entered. `GET /api/costs` gains `flow`. See `cerne guide "where does each model spend"`.
+- **Activity says what each agent wants to deliver and how far it is.** Each active work of the
+  Activity screen is a card with its goal, the cards it delivered, the ones in progress, the ones
+  waiting for acceptance and the ones left (an epic counts as its children), the age of the
+  session's last signal, the last journal entry and a pending handoff; a summary above adds them up.
+  The screen reads the data again every minute while it is visible. The new `--goal "<sentence>"` of
+  `cerne work start` and `cerne work link` records the goal, a continuation inherits it, and a work
+  that carries two or more cards with none asks for it. An older cerne that writes the same work
+  drops its goal. See `cerne guide "give a work a goal"`.
 - **The delivery's critic sees where the diff loosened the tests.** `cerne gauntlet artifact` now
   lists, before the diff, the tests gone, the test files left with fewer check lines, the skips and
   focuses added and the checkers silenced (`eslint-disable`, `nolint`, `noqa` and the like), at most

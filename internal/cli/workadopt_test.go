@@ -11,11 +11,11 @@ func TestWorkStartAdoptedOutput(t *testing.T) {
 	asSession(t, "s1")
 	projDir, _, _ := setupProject(t)
 	id, _ := startOwnWork(t, projDir, "Investigar o vinculo")
-	out, err := execCerne(t, "work", "start", "Investigar o vinculo", "--paths", "x/**", "--dir", projDir)
+	out, err := execCerne(t, "work", "start", "Investigar o vinculo", "--paths", "x/**", "--goal", "Achar o vinculo", "--dir", projDir)
 	if err != nil {
 		t.Fatalf("second start: %v\n%s", err, out)
 	}
-	for _, want := range []string{id + " adopted (active) — Investigar o vinculo", "opened by this session", "kept as it is — refs: none; paths: none"} {
+	for _, want := range []string{id + " adopted (active) — Investigar o vinculo", "opened by this session", "kept as it is — refs: none; paths: none", id + ": goal Achar o vinculo"} {
 		if !strings.Contains(out, want) {
 			t.Fatalf("output lacks %q:\n%s", want, out)
 		}
