@@ -485,8 +485,8 @@ func TestBackfillEffortReports(t *testing.T) {
 	}
 	want := EffortBackfill{
 		Features: []FeatureEffort{
-			{ID: "F-0001", State: domain.StateImplemented, ByEffort: full.ByEffort, ModelEfforts: full.ModelEfforts, ByEffortModel: full.ByEffortModel},
-			{ID: "F-0002", State: domain.StateDone, ByEffort: full.ByEffort, ModelEfforts: full.ModelEfforts, ByEffortModel: full.ByEffortModel},
+			{ID: "F-0001", State: domain.StateImplemented, ByEffort: full.ByEffort, ModelEfforts: full.ModelEfforts, ByEffortModel: full.ByEffortModel, combos: full.ByRoleModelEffort},
+			{ID: "F-0002", State: domain.StateDone, ByEffort: full.ByEffort, ModelEfforts: full.ModelEfforts, ByEffortModel: full.ByEffortModel, combos: full.ByRoleModelEffort},
 		},
 		HasEffort: []string{"F-0006"}, Drifted: []string{"F-0003"}, NoTranscript: []string{"F-0004"}, Unmeasured: []string{"F-0005"},
 	}
@@ -499,7 +499,7 @@ func TestBackfillEffortReports(t *testing.T) {
 }
 
 func effortOf(r Report) FeatureEffort {
-	return FeatureEffort{ByEffort: r.ByEffort, ModelEfforts: r.ModelEfforts, ByEffortModel: r.ByEffortModel}
+	return FeatureEffort{ByEffort: r.ByEffort, ModelEfforts: r.ModelEfforts, ByEffortModel: r.ByEffortModel, combos: r.ByRoleModelEffort}
 }
 
 // TestEffortEdit (F-0448 crit. 4, 5): the backfilled result is byte-identical
@@ -540,6 +540,23 @@ func TestEffortEdit(t *testing.T) {
 	}
 	if after, _ := os.ReadFile(filepath.Join(repo, "content", "features", "F-0002", "result.md")); string(after) != string(result) {
 		t.Error("the edit of a done feature touched its result")
+	}
+
+	// F-0829 crit. 2: an anchor that already has the combinations, measured
+	// with no effort, gets them with it — again what a fresh stamp writes.
+	effortFixture(t, in, "s3", "F-0003", domain.StateImplemented, true)
+	old := stampBeforeEffort(t, in, "F-0003", Counters{})
+	full3 := old
+	old.ByEffort, old.ModelEfforts, old.ByEffortModel, old.ByRoleModelEffort = nil, nil, nil, nil
+	for role, split := range full3.ByRoleModel {
+		for model, c := range split {
+			old.ByRoleModelEffort = addCombo(old.ByRoleModelEffort, role, model, "unknown", c)
+		}
+	}
+	writeResult(t, repo, "F-0003", mustStamp(t, resultDoc("F-0003"), old))
+	text, _, err = EffortEdit(repo, "F-0003", false, effortOf(full3))
+	if want := mustStamp(t, resultDoc("F-0003"), full3); err != nil || text != want {
+		t.Errorf("combinations not rewritten (%v):\n%s\nwant\n%s", err, text, want)
 	}
 
 	// An implemented feature whose newest anchor already sits in an erratum

@@ -46,6 +46,20 @@ describe('secondary text contrast (F-0496)', () => {
   })
 })
 
+describe('faded bar of a small group (F-0829)', () => {
+  // F-0829 crit. 7
+  it.each([
+    ['light', ':root'],
+    ['dark', "[data-theme='dark']"],
+  ])('%s: reaches 3:1 on the page and stays lighter than a full bar', (_, selector) => {
+    const b = block(selector)
+    const fill = /\.usage-bar-dim \.usage-bar-fill \{ background: var\(--([\w-]+)\)/.exec(css)![1]
+    const dim = ratio(token(b, fill), token(b, 'bg'))
+    expect(dim).toBeGreaterThanOrEqual(3)
+    expect(ratio(token(b, 'muted'), token(b, 'bg')) / dim).toBeGreaterThan(1.5)
+  })
+})
+
 // F-0708: the cost colours are stacked in the order of their number, so each
 // one must read apart from its neighbour: in OKLab (x100), for normal vision
 // and simulated red-green blindness (Machado 2009, severity 1).

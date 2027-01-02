@@ -26,6 +26,16 @@ import (
 // the costs screen shows only measured data (F-0391).
 var ErrNoCostStamped = errors.New("no cost stamped")
 
+// costsDefaultDays is the costs screen's default period: the last 8 weeks,
+// today included.
+const costsDefaultDays = 56
+
+// DefaultCostsPeriod is that period at now, for the screen and `cost compare`.
+func DefaultCostsPeriod(now time.Time) (since, until time.Time) {
+	until = time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC)
+	return until.AddDate(0, 0, 1-costsDefaultDays), until
+}
+
 // CostsQuery is the costs screen's period — [Since, Until], whole UTC days —
 // and its filters; "" keeps every value, "unknown" picks the features with no
 // level or no effort, measured or declared.
@@ -189,6 +199,8 @@ type CostsReport struct {
 	// Unstamped: the period's deliveries with no stamped cost, epics out,
 	// before the filters: delivered − epics − stamped of them (F-0703).
 	Unstamped []CostUnstamped `json:"unstamped"`
+	// RoleModels: per role, what each model and effort cost (F-0829).
+	RoleModels map[string]RoleComparison `json:"role_models"`
 }
 
 // CostCriticCut is one level's or component's median of majors over the N
@@ -222,6 +234,8 @@ type CostDetail struct {
 	// The weights the card's sums applied, and its total by token type (F-0776).
 	ModelWeights   []models.ModelWeights `json:"model_weights"`
 	WeightedByType map[string]float64    `json:"weighted_by_type"`
+	// Combos: every role, model and effort that worked on the card (F-0829).
+	Combos []CostCombo `json:"combos"`
 }
 
 // CostRework is stats.Rework as the detail's JSON (F-0691).
@@ -270,7 +284,7 @@ func Costs(repoDir string, q CostsQuery, now time.Time) (CostsReport, error) {
 	passes, _ := criticPassesByID(events)
 	var all []CostFeature
 	p := NewPricer()
-	toolsOf := map[string]*cost.ToolUse{} // each stamped card's measure, nil when it has none
+	reports := map[string]cost.Report{} // each stamped card's report
 	for _, id := range ids {
 		at := completed[id]
 		f, known := byID[id]
@@ -289,7 +303,7 @@ func Costs(repoDir string, q CostsQuery, now time.Time) (CostsReport, error) {
 		if ok {
 			d.Critic = criticOf(passes[id])
 			all = append(all, d.CostFeature)
-			toolsOf[id] = d.Report.Tools
+			reports[id] = d.Report
 		} else {
 			rep.Unstamped = append(rep.Unstamped, CostUnstamped{ID: id, Title: f.Title})
 		}
@@ -302,22 +316,19 @@ func Costs(repoDir string, q CostsQuery, now time.Time) (CostsReport, error) {
 	})
 	rep.Coverage.Stamped, rep.Options = len(all), costOptions(all)
 	for _, f := range all {
-		rep.Coverage.Level += count(f.Level != "")
-		rep.Coverage.Model += count(len(f.ByModel) > 0)
-		rep.Coverage.Effort += count(f.EffortSource != "unknown")
-		rep.Coverage.Vendor += count(len(f.Vendors) > 0)
-		rep.Coverage.Roles += count(len(f.ByRole) > 0)
+		rep.Coverage.count(f)
 		if q.matches(f) {
 			rep.Features = append(rep.Features, f)
 		}
 	}
-	rep.Tools = periodTools(rep.Features, toolsOf)
+	rep.Tools = periodTools(rep.Features, reports)
 	rep.summarize(byID)
 	process, err := ProcessPerf(repoDir, now)
 	if err != nil {
 		return CostsReport{}, err
 	}
 	rep.MinSample, rep.GuardLevel = process.MinSample, process.GuardLevel
+	rep.RoleModels = roleModels(q.Level, rep.Features, reports, reworkOf(events), rep.MinSample)
 	for _, m := range process.Markers {
 		if !m.At.Before(from) && m.At.Before(to) {
 			rep.Markers = append(rep.Markers, m)
@@ -343,14 +354,23 @@ func (r *CostsReport) summarize(feats map[string]store.Feature) {
 	r.Weeks = costWeeks(r.Features)
 }
 
+// count adds what card f carries of each filter's datum.
+func (c *CostCoverage) count(f CostFeature) {
+	c.Level += count(f.Level != "")
+	c.Model += count(len(f.ByModel) > 0)
+	c.Effort += count(f.EffortSource != "unknown")
+	c.Vendor += count(len(f.Vendors) > 0)
+	c.Roles += count(len(f.ByRole) > 0)
+}
+
 // periodTools sums the tools of fs from the anchors already read — no
 // transcript, no Compute per card (N-0276) — over the cards that carry a
 // measure, and counts those that do not.
-func periodTools(fs []CostFeature, toolsOf map[string]*cost.ToolUse) CostsTools {
+func periodTools(fs []CostFeature, reports map[string]cost.Report) CostsTools {
 	sum := map[string]cost.ToolStat{}
 	out := CostsTools{Top: []CostTool{}}
 	for _, f := range fs {
-		t := toolsOf[f.ID]
+		t := reports[f.ID].Tools
 		if t == nil {
 			out.NotMeasured++
 			continue
@@ -532,6 +552,7 @@ func readCost(repoDir string, f store.Feature, at time.Time, p *cost.Pricer) (Co
 	delete(vendors, "")
 	d.Vendors = slices.Sorted(maps.Keys(vendors))
 	d.CacheRateByModel, d.CacheRateByRole = rates(r.ByModel), rates(r.ByRole)
+	d.Combos = RoleCombos(r, p)
 	return d, true, nil
 }
 

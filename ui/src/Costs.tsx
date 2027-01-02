@@ -21,6 +21,7 @@ import { agentSeconds, outliers, ROLE_ORDER, roleSeg, spend, topShare } from './
 import { CardDots, CostBars, WeekSpend } from './CostCharts'
 import { entityHref } from './entityRoute'
 import Detail from './UsageDetail'
+import { RoleModels } from './RoleModels'
 
 // Área Custos (F-0391): somente leitura. O servidor (GET /api/costs) já filtra
 // e agrega — média, mediana, semanas, composição, cobertura — a partir dos
@@ -28,9 +29,9 @@ import Detail from './UsageDetail'
 // valor é calculado sem dado: o que falta aparece como desconhecido.
 
 // Os parâmetros que a hash carrega, na ordem em que vão para a busca.
-const KEYS = ['since', 'until', 'level', 'model', 'vendor', 'effort', 'view', 'sort', 'dir', 'page', 'marker', 'dream'] as const
+const KEYS = ['since', 'until', 'level', 'model', 'vendor', 'effort', 'view', 'sort', 'dir', 'page', 'marker', 'dream', 'role'] as const
 type Key = (typeof KEYS)[number]
-type Filter = Exclude<Key, 'since' | 'until' | 'view' | 'sort' | 'dir' | 'page' | 'marker' | 'dream'>
+type Filter = Exclude<Key, 'since' | 'until' | 'view' | 'sort' | 'dir' | 'page' | 'marker' | 'dream' | 'role'>
 
 export const COUNTERS = ['input', 'cache_creation', 'cache_read', 'output'] as const
 // Segment colours are theme tokens (app.css, .costs-seg-N); "unknown" is not a
@@ -121,7 +122,7 @@ function FeaturesTab({ params }: { params: URLSearchParams }) {
   const { t } = useT()
   // the server knows the filters only: sorting and paging happen here, with no refetch (F-0616)
   const q = new URLSearchParams(params)
-  for (const k of ['sort', 'dir', 'page', 'marker']) q.delete(k)
+  for (const k of ['sort', 'dir', 'page', 'marker', 'role']) q.delete(k)
   const query = q.toString()
   const load = useLiveLoad(() => fetchCosts(query), [query])
   const r = load.data
@@ -250,6 +251,7 @@ function CostsBody({ r, params }: { r: CostsReport; params: URLSearchParams }) {
         {r.roles_old_sum && <p className="muted">{t.costs.oldSum}</p>}
       </section>
       <CostBars features={r.features} />
+      <RoleModels r={r} role={params.get('role')} level={params.get('level')} onRole={(role) => setParams(params, { role, page: params.get('page') ?? '' })} />
       <h2 className="usage-details-title">{t.costs.details}</h2>
       <Detail title={t.costs.table} count={r.features.length} openOn={params.has('sort') || params.has('page')}>
         <FeatureTable features={r.features} params={params} />
