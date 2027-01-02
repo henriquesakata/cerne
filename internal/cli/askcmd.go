@@ -144,6 +144,13 @@ func runAsk(cmd *cobra.Command, dir, query string, opts askOpts) error {
 		return enc.Encode(askJSON{snippets, ideas, syncedAtJSON(synced)})
 	}
 
+	// What is answered from the first three counts as read (F-0824).
+	for _, s := range snippets[:len(top)] {
+		if s.Kind == "note" {
+			recordNoteUse(cmd, ctx.repoDir, s.Source)
+		}
+	}
+
 	prompt := ask.BuildAskPrompt(store.DocsLanguage(ctx.repoDir), query, snippets, !opts.noPreamble)
 
 	// A provider mode calls the model and prints the answer. Delegation

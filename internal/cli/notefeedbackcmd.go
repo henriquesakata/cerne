@@ -169,8 +169,39 @@ func printCompleteNotes(w io.Writer, id string, local, linked []app.ShownNote, l
 		return
 	}
 	fmt.Fprintf(w, "Which of these notes helped on %s, and which were noise?\n", id)
+	var delivered [2][]app.ShownNote
+	var read []app.ShownNote
+	for i, group := range [][]app.ShownNote{local, linked} {
+		for _, n := range group {
+			if n.Unshown {
+				read = append(read, n)
+			} else {
+				delivered[i] = append(delivered[i], n)
+			}
+		}
+	}
+	printAskedNotes(w, delivered[0], delivered[1])
+	if len(read) > 0 {
+		fmt.Fprintln(w, "read by you or a subagent, without cerne showing them; they count the same:")
+		printAskedNotes(w, read)
+	}
+	fmt.Fprintln(w, "helped: the note changed what you did; noise: it had nothing to do with the task; leave out one that is neither, or that neither you nor a subagent of yours saw.")
+	command := "cerne note feedback " + id + " --helped N-x,N-y --noise N-z"
+	if learnings {
+		fmt.Fprintln(w, "one command answers both; leave --skip-learnings out if you recorded a learning:")
+		command += ` --skip-learnings "<why nothing is durable>"`
+	}
+	fmt.Fprintln(w, command)
+	fmt.Fprintln(w, "add --star N-x,N-y for a note without which you would have made a mistake or redone work: it counts more than a help. "+
+		"Leave it out when there is none. A note only a subagent used: answer by its report.")
+	fmt.Fprintln(w, `add --about "N-z=word,synonym" when the noise is about one subject: the note then shows only in cards that deal with it.`)
+}
+
+// printAskedNotes lists up to notesPromptMax notes of each group, each with how
+// the card got it, and counts the rest of them all.
+func printAskedNotes(w io.Writer, groups ...[]app.ShownNote) {
 	more := 0
-	for _, group := range [][]app.ShownNote{local, linked} {
+	for _, group := range groups {
 		for i, n := range group {
 			if i == notesPromptMax {
 				more += len(group) - i
@@ -192,16 +223,6 @@ func printCompleteNotes(w io.Writer, id string, local, linked []app.ShownNote, l
 	if more > 0 {
 		fmt.Fprintf(w, "  and %d more\n", more)
 	}
-	fmt.Fprintln(w, "helped: the note changed what you did; noise: it had nothing to do with the task; leave out one that is neither, or that neither you nor a subagent of yours saw.")
-	command := "cerne note feedback " + id + " --helped N-x,N-y --noise N-z"
-	if learnings {
-		fmt.Fprintln(w, "one command answers both; leave --skip-learnings out if you recorded a learning:")
-		command += ` --skip-learnings "<why nothing is durable>"`
-	}
-	fmt.Fprintln(w, command)
-	fmt.Fprintln(w, "add --star N-x,N-y for a note without which you would have made a mistake or redone work: it counts more than a help. "+
-		"Leave it out when there is none. A note only a subagent used: answer by its report.")
-	fmt.Fprintln(w, `add --about "N-z=word,synonym" when the noise is about one subject: the note then shows only in cards that deal with it.`)
 }
 
 // splitShown keeps the active notes of the project, and apart the linked

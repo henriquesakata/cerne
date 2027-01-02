@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -24,13 +25,15 @@ type ShownNote struct {
 	// SubagentsOnly: it came only by the file and command reminders, and only to
 	// subagents (F-0823), so who answers did not see it.
 	SubagentsOnly bool
-	Contexts      []string // why it reached the agent, sorted, no repeats
+	// Unshown: the card read it without cerne delivering it (F-0824).
+	Unshown  bool
+	Contexts []string // why it reached the agent, sorted, no repeats
 	NoteRow
 }
 
 // ShownNotes lists the notes this machine's delivery log gave to card id, and
-// the held ones its agent opened (F-0819), the read ones first and then the most
-// shown (F-0710). Only the sessions that ever
+// the ones it read with no delivery, a held one too (F-0819, F-0824), the read
+// ones first and then the most shown (F-0710). Only the sessions that ever
 // bound to the card count. A context delivery belongs to the card it names: it
 // is logged before the hook binds the session to it. Any other belongs to the
 // card its session was bound to at that instant, else to the next one it binds
@@ -47,7 +50,7 @@ func ShownNotes(cacheDir, repoDir, id string) ([]ShownNote, error) {
 	}
 	log := sessionNoteLog(cacheDir, sessions)
 	seen := shownTo(b, log, id, sessions)
-	addOpenedHeld(cacheDir, b, log, id, sessions, seen)
+	addUnshown(cacheDir, b, log, id, sessions, seen)
 	if len(seen) == 0 {
 		return nil, nil
 	}
@@ -55,8 +58,14 @@ func ShownNotes(cacheDir, repoDir, id string) ([]ShownNote, error) {
 	if err != nil {
 		return nil, err
 	}
+	born := b.FirstBind(id)
 	for _, x := range notes {
-		if n := seen[domain.CanonicalID(x.ID)]; n != nil {
+		key := domain.CanonicalID(x.ID)
+		switch n := seen[key]; {
+		case n == nil:
+		case n.Unshown && x.CreatedAt.After(born): // the card may have written it
+			delete(seen, key)
+		default:
 			n.Title, n.Active = x.Title, x.State == domain.NoteActive
 		}
 	}
@@ -75,6 +84,33 @@ func ShownNotes(cacheDir, repoDir, id string) ([]ShownNote, error) {
 		return cmp.Or(cmp.Compare(y.Shown, x.Shown), cmp.Compare(x.ID, y.ID))
 	})
 	return out, nil
+}
+
+// addUnshown adds the notes the card's sessions read and cerne did not deliver,
+// as found by search: a help in one is a note the card missed (F-0824). A base's
+// note comes with its base's name. A log that cannot be read adds none.
+func addUnshown(cacheDir string, b *cost.Binder, log []noteDelivery, id string, sessions []string, seen map[string]*ShownNote) {
+	add := func(read, session string, at time.Time) {
+		note := domain.CanonicalID(read)
+		bare := note
+		if _, inBase, ok := domain.SplitQualifiedID(note); ok {
+			bare = inBase
+		}
+		if seen[note] == nil && noteIDRe.MatchString(bare) && slices.Contains(sessions, session) && cardOf(b, "", session, "", at) == id {
+			seen[note] = &ShownNote{ID: note, Read: true, Unshown: true, Contexts: []string{contextSearch}}
+		}
+	}
+	reads, _ := decodeLines(filepath.Join(cacheDir, readLogFile), b.FirstBind(id).Add(-beforeFirstBind), loggedRead)
+	for _, r := range reads {
+		if r.Actor == "agent" {
+			add(r.ID, r.Session, r.TS)
+		}
+	}
+	for _, d := range log { // note show leaves only a use line
+		if d.Channel == DeliveryUse {
+			add(d.Note, d.Session, d.TS)
+		}
+	}
 }
 
 // cardOf is the card a log line of session belongs to (F-0710, F-0721): the
@@ -154,6 +190,9 @@ func deliveryContext(d noteDelivery) string {
 	}
 	return d.Channel
 }
+
+// contextSearch is the context of a note its card found on its own (F-0824).
+const contextSearch = "search"
 
 // ContextFeedback is what the cards answered about one note in one context.
 type ContextFeedback struct {

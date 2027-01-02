@@ -72,6 +72,8 @@ func TestShownNotesOfACard(t *testing.T) {
 	}
 	want := []ShownNote{
 		{ID: "N-0001", Title: "N-0001", Active: true, Shown: 1, Read: true, Contexts: []string{"prompt"}},
+		// F-0824 crit. 5: read and never delivered.
+		{ID: "N-0005", Title: "N-0005", Active: true, Read: true, Unshown: true, Contexts: []string{"search"}},
 		{ID: "N-0002", Title: "N-0002", Active: true, Shown: 3, Contexts: []string{"bash", "context", "path:a/b.go"}},
 		{ID: "N-0003", Title: "N-0003", Shown: 2, Contexts: []string{"context", "link"}},
 	}
