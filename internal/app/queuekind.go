@@ -51,7 +51,7 @@ func (r queued) writeFeedback(repoDir string) (string, error) {
 	if err := checkFeedbackCard(repoDir, r.Card); err != nil {
 		return "", err
 	}
-	ev, err := feedbackEvent(r.Card, r.Helped, r.Noise, r.Contexts, r.EventActor, r.At)
+	ev, err := feedbackEvent(r.Card, r.Helped, r.Noise, r.Star, r.Contexts, r.EventActor, r.At)
 	if err != nil {
 		return "", err
 	}
@@ -60,7 +60,11 @@ func (r queued) writeFeedback(repoDir string) (string, error) {
 
 // notesText is the answer about the notes a request carries.
 func (r queued) notesText() string {
-	return "helped " + orDash(r.Helped) + "; noise " + orDash(r.Noise)
+	text := "helped " + orDash(r.Helped)
+	if len(r.Star) > 0 {
+		text += "; star " + orDash(r.Star)
+	}
+	return text + "; noise " + orDash(r.Noise)
 }
 
 // writeAnswers writes a card's two answers, checking both before either.
@@ -71,7 +75,7 @@ func (r queued) writeAnswers(repoDir string) (string, error) {
 	if err := checkAnswerSkip(repoDir, r.Card); err != nil {
 		return "", err
 	}
-	a := cardAnswer{id: r.Card, helped: r.Helped, noise: r.Noise, skip: r.Reason, contexts: r.Contexts, actor: r.EventActor, at: r.At}
+	a := cardAnswer{id: r.Card, helped: r.Helped, noise: r.Noise, star: r.Star, skip: r.Reason, contexts: r.Contexts, actor: r.EventActor, at: r.At}
 	return a.message(), a.record(func(ev domain.Event) error { return r.appendEvent(repoDir, ev) })
 }
 

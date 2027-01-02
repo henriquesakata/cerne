@@ -21,8 +21,8 @@ import (
 // newNoteFeedbackCmd is local: what a card was shown is in this machine's
 // delivery log (F-0710).
 func newNoteFeedbackCmd(dir *string) *cobra.Command {
-	var helped, noise, skip string
-	var about []string
+	var helped, star, noise, about []string
+	var skip string
 	cmd := &cobra.Command{
 		Use:   "feedback <card-id>",
 		Short: "Say which notes helped on a concluded card and which were noise",
@@ -41,11 +41,13 @@ func newNoteFeedbackCmd(dir *string) *cobra.Command {
 			if cmd.Flags().Changed("skip-learnings") && skip == "" {
 				return errors.New("--skip-learnings wants the reason nothing is durable")
 			}
-			return runNoteFeedback(cmd, *dir, domain.CanonicalID(args[0]), splitInforms(helped), splitInforms(noise), skip, about)
+			list := func(v []string) []string { return splitInforms(strings.Join(v, ",")) }
+			return runNoteFeedback(cmd, *dir, domain.CanonicalID(args[0]), list(helped), list(noise), list(star), skip, about)
 		},
 	}
-	cmd.Flags().StringVar(&helped, "helped", "", "comma-separated N- ids that changed what you did (a linked base's with its name: plat:N-0136)")
-	cmd.Flags().StringVar(&noise, "noise", "", "comma-separated N- ids that had nothing to do with the task")
+	cmd.Flags().StringArrayVar(&helped, "helped", nil, "comma-separated N- ids that changed what you did (a linked base's with its name: plat:N-0136; repeatable)")
+	cmd.Flags().StringArrayVar(&star, "star", nil, "comma-separated N- ids without which you would have made a mistake or redone work; a star is a help too (repeatable)")
+	cmd.Flags().StringArrayVar(&noise, "noise", nil, "comma-separated N- ids that had nothing to do with the task (repeatable)")
 	cmd.Flags().StringVar(&skip, "skip-learnings", "", "also record, in the same commit, that nothing in the card's learnings is durable, and why")
 	cmd.Flags().StringArrayVar(&about, "about", nil, "N-x=word,synonym: the subject of a --noise note, which then shows only in cards that deal with it (repeatable)")
 	cmd.Flags().Bool("wait", false, waitHelp)
@@ -55,7 +57,7 @@ func newNoteFeedbackCmd(dir *string) *cobra.Command {
 // runNoteFeedback queues the answer when it can, and else writes it on the spot,
 // as it does with one that gives notes their subject: an older cerne draining
 // the queue would lose it.
-func runNoteFeedback(cmd *cobra.Command, dir, id string, helped, noise []string, skip string, about []string) error {
+func runNoteFeedback(cmd *cobra.Command, dir, id string, helped, noise, star []string, skip string, about []string) error {
 	words, err := subjectWords(about)
 	if err != nil {
 		return err
@@ -68,9 +70,9 @@ func runNoteFeedback(cmd *cobra.Command, dir, id string, helped, noise []string,
 	if len(words) == 0 {
 		var done bool
 		done, refusal = queueWrite(cmd, dir, what, func(ctx projCtx) string {
-			return app.WaitingNoteFeedback(ctx.repoDir, id, helped, noise, skip)
+			return app.WaitingNoteFeedback(ctx.repoDir, id, helped, noise, skip, star...)
 		}, func(ctx projCtx) (string, error) {
-			return app.EnqueueNoteFeedback(ctx.repoDir, ctx.projDir, filepath.Dir(ctx.repoDir), id, helped, noise, skip, time.Now())
+			return app.EnqueueNoteFeedback(ctx.repoDir, ctx.projDir, filepath.Dir(ctx.repoDir), id, helped, noise, skip, time.Now(), star...)
 		})
 		if done {
 			return refusal
@@ -80,15 +82,27 @@ func runNoteFeedback(cmd *cobra.Command, dir, id string, helped, noise []string,
 	if err != nil {
 		return err
 	}
-	nh, nn, changed, err := app.RecordNoteFeedback(ctx.repoDir, ctx.projDir, filepath.Dir(ctx.repoDir), id, helped, noise, skip, words, time.Now())
+	nh, nn, changed, err := app.RecordNoteFeedback(ctx.repoDir, ctx.projDir, filepath.Dir(ctx.repoDir), id, helped, noise, skip, words, time.Now(), star...)
 	if err != nil {
 		return refusedOr(refusal, err)
 	}
 	w := cmd.OutOrStdout()
-	fmt.Fprintf(w, "✓ note feedback recorded on %s: %d helped, %d noise%s\n", id, nh, nn, also)
+	fmt.Fprintf(w, "✓ note feedback recorded on %s: %d helped%s, %d noise%s\n", id, nh, starsGiven(star), nn, also)
 	printNoteWhen(w, ctx.repoDir, changed)
 	printSubjectNotes(w, ctx.repoDir, words)
 	return nil
+}
+
+// starsGiven says how many notes of star an answer gave one to; "" for none.
+func starsGiven(star []string) string {
+	given := map[string]bool{}
+	for _, n := range star {
+		given[domain.CanonicalID(n)] = true
+	}
+	if len(given) == 0 {
+		return ""
+	}
+	return fmt.Sprintf(" (%d with a star)", len(given))
 }
 
 // subjectWords reads the --about values: the subject words of each note.

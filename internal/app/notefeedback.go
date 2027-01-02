@@ -20,11 +20,11 @@ type ShownNote struct {
 	ID, Title string
 	Active    bool
 	Shown     int
-	Read      bool     // a delivery of the card was read afterwards
+	Read      bool // a delivery of the card was read afterwards
 	// SubagentsOnly: it came only by the file and command reminders, and only to
 	// subagents (F-0823), so who answers did not see it.
 	SubagentsOnly bool
-	Contexts  []string // why it reached the agent, sorted, no repeats
+	Contexts      []string // why it reached the agent, sorted, no repeats
 	NoteRow
 }
 
@@ -165,7 +165,7 @@ type ContextFeedback struct {
 var (
 	errNoteNotShown    = errors.New("the note was not shown to this card on this machine")
 	errNoteOnBothSides = errors.New("the note is on both sides")
-	errEmptyFeedback   = errors.New("name at least one note with --helped or --noise")
+	errEmptyFeedback   = errors.New("name at least one note with --helped, --star or --noise")
 	errFeedbackEpic    = errors.New("an epic takes no note feedback")
 	errFeedbackState   = errors.New("only an implemented or done card takes note feedback")
 )
@@ -183,9 +183,9 @@ const eventNoteFeedback = "feature.note_feedback"
 // Any refusal writes nothing and every one is reported. It returns how many
 // notes it recorded on each side (a repeated id counts once) and the ones whose
 // subject changed.
-func RecordNoteFeedback(repoDir, projDir, cacheDir, id string, helped, noise []string, skip string, about map[string][]string, now time.Time) (nHelped, nNoise int, changed []string, err error) {
+func RecordNoteFeedback(repoDir, projDir, cacheDir, id string, helped, noise []string, skip string, about map[string][]string, now time.Time, star ...string) (nHelped, nNoise int, changed []string, err error) {
 	id = domain.CanonicalID(id)
-	helped, noise = canonicalNotes(helped), canonicalNotes(noise)
+	helped, noise, star = answerSides(helped, noise, star)
 	err = MutateAndSnapshot(repoDir, projDir, func() (string, error) {
 		changed = nil
 		cited, refused := checkAnswers(repoDir, cacheDir, id, helped, noise, skip)
@@ -196,7 +196,7 @@ func RecordNoteFeedback(repoDir, projDir, cacheDir, id string, helped, noise []s
 		if err := errors.Join(refused, aboutErr); err != nil {
 			return "", err
 		}
-		a := cardAnswer{id: id, helped: helped, noise: noise, skip: skip, contexts: cited, actor: EventActor(), at: now}
+		a := cardAnswer{id: id, helped: helped, noise: noise, star: star, skip: skip, contexts: cited, actor: EventActor(), at: now}
 		if err := a.record(func(ev domain.Event) error { return store.AppendEvent(repoDir, ev) }); err != nil {
 			return "", err
 		}
@@ -257,12 +257,13 @@ func noneStored(err error) error {
 type cardAnswer struct {
 	id, skip, actor string
 	helped, noise   []string
+	star            []string // of helped (F-0824)
 	contexts        map[string][]string
 	at              time.Time
 }
 
 func (a cardAnswer) record(appendEvent func(domain.Event) error) error {
-	ev, err := feedbackEvent(a.id, a.helped, a.noise, a.contexts, a.actor, a.at)
+	ev, err := feedbackEvent(a.id, a.helped, a.noise, a.star, a.contexts, a.actor, a.at)
 	if err != nil {
 		return err
 	}
@@ -316,12 +317,21 @@ func citedContexts(repoDir, cacheDir, id string, helped, noise []string) (map[st
 }
 
 // feedbackEvent is the event of an answer given at the instant now.
-func feedbackEvent(id string, helped, noise []string, cited map[string][]string, actor string, now time.Time) (domain.Event, error) {
+func feedbackEvent(id string, helped, noise, star []string, cited map[string][]string, actor string, now time.Time) (domain.Event, error) {
 	raw, err := json.Marshal(cited)
-	ev := domain.NewEvent(id, eventNoteFeedback, map[string]string{
-		"helped": strings.Join(helped, ","), "noise": strings.Join(noise, ","), "contexts": string(raw)}, actor)
+	payload := map[string]string{"helped": strings.Join(helped, ","), "noise": strings.Join(noise, ","), "contexts": string(raw)}
+	if len(star) > 0 {
+		payload["star"] = strings.Join(star, ",")
+	}
+	ev := domain.NewEvent(id, eventNoteFeedback, payload, actor)
 	ev.At = now.UTC()
 	return ev, err
+}
+
+// answerSides are the sides of an answer in canonical form: a starred note is
+// a help too (F-0824), so helped brings it and an older cerne reads it as one.
+func answerSides(helped, noise, star []string) (h, n, s []string) {
+	return canonicalNotes(append(slices.Clone(helped), star...)), canonicalNotes(noise), canonicalNotes(star)
 }
 
 // canonicalNotes are the ids in canonical form, in order, without repeats.
