@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"encoding/json"
 	"fmt"
 	"path/filepath"
 	"slices"
@@ -154,5 +155,27 @@ func TestAReopenedNoteKeepsTheContextOfItsDelivery(t *testing.T) {
 	mustCerne(t, "note", "feedback", "F-0002", "--helped", "N-0001", "--wait", "--dir", projDir)
 	if got := lastFeedback(t, repoDir, "F-0002")["contexts"]; got != `{"N-0001":["link"]}` {
 		t.Errorf("contexts = %s", got)
+	}
+}
+
+// F-0824 crit. 5: only the first three sources of ask count as read.
+func TestOnlyTheFirstThreeSourcesOfAskCount(t *testing.T) {
+	projDir, _ := readingCard(t, 4)
+	var got struct {
+		Sources []struct {
+			Source string `json:"source"`
+		} `json:"sources"`
+	}
+	out := mustCerne(t, "ask", "boleto", "--json", "--dir", projDir)
+	if err := json.Unmarshal([]byte(out[strings.Index(out, "{"):]), &got); err != nil || len(got.Sources) != 4 {
+		t.Fatalf("sources: %v\n%s", err, out)
+	}
+	fourth := got.Sources[3].Source
+	asked := asksAbout(t, projDir)
+	if strings.Count(asked, "(read)") != 3 || strings.Contains(asked, "  "+fourth+"  ") {
+		t.Errorf("complete:\n%s", asked)
+	}
+	if _, err := execCerne(t, "note", "feedback", "F-0001", "--helped", fourth, "--wait", "--dir", projDir); err == nil || !strings.Contains(err.Error(), "not shown") {
+		t.Errorf("the fourth was taken: %v", err)
 	}
 }
