@@ -1832,24 +1832,26 @@ h2 {
 }
 /* F-0811: o relógio do card que espera, no mesmo canto da bolinha e maior que
    ela, para ser visto de relance. A caixa de 1.5rem (24px) é o alvo do clique. */
-.card:has(.wait-clock, .check-mark) { position: relative; }
-.card:has(.wait-clock, .check-mark) .card-meta { padding-right: 1.4rem; }
+.card:has(.wait-clock, .check-mark, .turn-mark) { position: relative; }
+.card:has(.wait-clock, .check-mark, .turn-mark) .card-meta { padding-right: 1.4rem; }
 /* F-0821: a lupa da conferência em andamento ocupa o mesmo canto. */
-.wait-clock, .check-mark {
+.wait-clock, .check-mark, .turn-mark {
   position: absolute; top: 0.3rem; right: 0.2rem; width: 1.5rem; height: 1.5rem;
   display: grid; place-items: center; cursor: pointer; color: var(--fg);
 }
 .clock { width: 1.15rem; height: 1.15rem; flex: none; }
 /* O texto aberto começa abaixo do relógio e pode usar a largura toda. O motivo,
    na primeira linha, é o que se veio ler: tinta cheia; o resto fica apagado. */
-.card:has(.wait-clock, .check-mark):focus-visible .planned-tip, .card:has(.wait-clock, .check-mark) .planned-tip.planned-tip-open { flex-basis: calc(100% + 1.4rem); margin: 0.15rem -1.4rem 0.3rem 0; }
+.card:has(.wait-clock, .check-mark, .turn-mark):focus-visible .planned-tip, .card:has(.wait-clock, .check-mark, .turn-mark) .planned-tip.planned-tip-open { flex-basis: calc(100% + 1.4rem); margin: 0.15rem -1.4rem 0.3rem 0; }
 .wait-line { display: block; }
 .wait-line + .wait-line { margin-top: 0.2rem; }
 .wait-line:first-child { color: var(--fg); }
-.wait-line::first-letter, .feature-wait p::first-letter, .feature-running p::first-letter { text-transform: uppercase; }
+.wait-line::first-letter, .feature-wait p::first-letter, .feature-running p::first-letter, .feature-turn p::first-letter { text-transform: uppercase; }
 /* Na página, a espera e a passagem por extenso ao lado do relógio. */
-.feature-wait, .feature-running { display: flex; gap: 0.5rem; align-items: flex-start; line-height: 1.45; overflow-wrap: anywhere; }
-.feature-wait p, .feature-running p { margin: 0; }
+.feature-wait, .feature-running, .feature-turn { display: flex; gap: 0.5rem; align-items: flex-start; line-height: 1.45; overflow-wrap: anywhere; }
+.feature-wait p, .feature-running p, .feature-turn p { margin: 0; }
+.feature-turn p { min-width: 0; }
+.feature-turn p:first-child { color: var(--fg); }
 .feature-wait p:first-child, .feature-running p, .wait-glyph { color: var(--fg); }
 .wait-glyph { display: grid; place-items: center; flex: none; width: 1.15rem; height: 1.15rem; margin-top: 0.1rem; }
 /* A lupa pulsa de leve; parada para quem pede menos movimento. */
@@ -1857,6 +1859,17 @@ h2 {
   .glass { animation: check-pulse 2s ease-in-out infinite; }
   @keyframes check-pulse { 50% { opacity: 0.4; } }
 }
+/* F-0831: the blink of the hand, the one exception to "motion means work in
+   progress" (ui/DESIGN.md). The symbol is an inked tile, which stands out still
+   by shape and contrast; it stops while its text is read. */
+.turn-mark svg, .feature-turn .wait-glyph svg { box-sizing: border-box; width: 1.35rem; height: 1.35rem; padding: 0.12rem; border-radius: 6px; background: var(--fg); color: var(--surface); }
+.feature-turn .wait-glyph svg { width: 1.15rem; height: 1.15rem; }
+@media (prefers-reduced-motion: no-preference) {
+  .turn-mark { animation: turn-blink 1.2s steps(1, end) infinite; }
+  @keyframes turn-blink { 50% { opacity: 0.15; } }
+  .card:focus-visible .turn-mark, .turn-mark.turn-mark-read { animation: none; }
+}
+/* F-0831: end */
 /* Na página da feature a mesma bolinha abre o rótulo escrito: é a legenda do
    símbolo do kanban (F-0674 crit. 13). */
 .badge-planned { display: inline-flex; align-items: center; gap: 0.35rem; color: var(--fg); background: var(--surface); border-color: var(--border-strong); }

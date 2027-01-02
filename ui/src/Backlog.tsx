@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { fetchState, type CardHandoff, type RunningCheck, type Feature, type HoldMark, type HoldState } from './api'
+import { fetchState, type CardHandoff, type PersonTurn, type RunningCheck, type Feature, type HoldMark, type HoldState } from './api'
 import { HoldBadge, HoldControl, useHold } from './Hold'
 import PlannedMark from './PlannedMark'
 import Tag from './Tag'
@@ -69,6 +69,7 @@ export default function Backlog() {
   const [holdMarks, setHoldMarks] = useState<Record<string, HoldMark>>({})
   const [handoffs, setHandoffs] = useState<Record<string, CardHandoff>>({})
   const [running, setRunning] = useState<Record<string, RunningCheck[]>>({})
+  const [turns, setTurns] = useState<Record<string, PersonTurn>>({})
   const [error, setError] = useState<string | null>(null)
   const [refreshKey, setRefreshKey] = useState(0)
   const version = useLiveVersion()
@@ -127,6 +128,7 @@ export default function Backlog() {
         setHoldMarks(s.hold_marks ?? {})
         setHandoffs(s.pending_handoffs ?? {})
         setRunning(s.running_checks ?? {})
+        setTurns(s.person_turns ?? {})
         setError(null)
       })
       .catch((e: unknown) => setError(e instanceof Error ? e.message : String(e)))
@@ -237,6 +239,7 @@ export default function Backlog() {
                   mark={holdMarks[f.id]}
                   handoff={handoffs[f.id]}
                   running={running[f.id]}
+                  turn={turns[f.id]}
                   holding={holding}
                   onRefine={() => chats.refineFeature(f.id)}
                 />
@@ -260,12 +263,14 @@ function BacklogCard({
   mark,
   handoff,
   running,
+  turn,
   holding,
   onRefine,
 }: {
   mark: HoldMark | undefined
   handoff: CardHandoff | undefined
   running: RunningCheck[] | undefined
+  turn: PersonTurn | undefined
   feature: Feature
   pending: number
   hold: HoldState | undefined
@@ -292,7 +297,9 @@ function BacklogCard({
           <span className="card-id">{feature.id}</span>
           {/* F-0811: the clock takes the place of the marked badge. */}
           <HoldBadge state={mark ? undefined : hold} />
-          {(mark || handoff || running) && <PlannedMark works={[]} mark={mark} handoff={handoff} running={running} />}
+          {(turn || mark || handoff || running) && (
+            <PlannedMark works={[]} mark={mark} handoff={handoff} running={running} turn={turn} issue={feature.mirror?.id} />
+          )}
           {pending > 0 && (
             <span className="badge badge-clarify" title={t.kanban.pendingClarifyTitle(pending)}>
               {t.kanban.pendingClarify(pending)}

@@ -1697,6 +1697,26 @@ const ptBR = {
       unsaid: 'Ninguém disse se deve esperar, então espera até ser liberado.',
     },
   },
+  // F-0831: o que a mão do card diz, quando é a vez da pessoa.
+  turn: {
+    approve: (reason: string) => `Espera a sua aprovação: ${reason}`,
+    answer: 'Espera a sua resposta',
+    stale: (reason: string) => `a spec mudou desde a aprovação; ${reason}`,
+    reasons: {
+      'agent-origin': 'a ideia foi de um agente',
+      'many-requests': 'o crítico pediu mudanças três vezes ou mais',
+      'verdicts-disagree': 'uma rodada aprovou este texto e outra pediu mudanças',
+      ready: 'a spec está pronta',
+      'bug-disputed': 'as conferências independentes não decidiram',
+      'approval-undone': 'a aprovação foi desfeita',
+    },
+    tracker: (issue: string, statuses: string[]) => `mova a issue ${issue} para ${statuses.join(' ou ')}`,
+    critic: (reversible: 'yes' | 'no', structural: 'yes' | 'no') =>
+      `o crítico respondeu que a mudança ${[reversible === 'no' && 'não pode ser desfeita', structural === 'yes' && 'é estrutural'].filter(Boolean).join(' e ')}`,
+    reversible: (answer: 'yes' | 'no') => `Dá para desfazer depois? ${answer === 'yes' ? 'Sim' : 'Não'}`,
+    structural: (answer: 'yes' | 'no') => `Muda a arquitetura ou a estrutura? ${answer === 'yes' ? 'Sim' : 'Não'}`,
+    why: (why: string) => `Motivo do crítico: ${why}`,
+  },
   // F-0811: o que o relógio do card diz.
   running: ({ kind, at, lost }: Running) => {
     const age = ageLabel(signalMinutes(at), 'pt-BR', 'agora')
@@ -5358,6 +5378,25 @@ const en: Messages = {
       marked: 'Put on hold: it stays a candidate until a person releases it.',
       unsaid: 'Nobody said whether it should wait, so it waits until it is released.',
     },
+  },
+  turn: {
+    approve: (reason: string) => `Waiting for your approval: ${reason}`,
+    answer: 'Waiting for your answer',
+    stale: (reason: string) => `the spec changed since approval; ${reason}`,
+    reasons: {
+      'agent-origin': 'the idea was an agent’s',
+      'many-requests': 'the critic asked for changes three times or more',
+      'verdicts-disagree': 'one round approved this text and another asked for changes',
+      ready: 'the spec is ready',
+      'bug-disputed': 'the independent checks did not settle it',
+      'approval-undone': 'the approval was undone',
+    },
+    tracker: (issue: string, statuses: string[]) => `move issue ${issue} to ${statuses.join(' or ')}`,
+    critic: (reversible: 'yes' | 'no', structural: 'yes' | 'no') =>
+      `the critic answered that the change ${[reversible === 'no' && 'cannot be undone', structural === 'yes' && 'is structural'].filter(Boolean).join(' and ')}`,
+    reversible: (answer: 'yes' | 'no') => `Can it be undone later? ${answer === 'yes' ? 'Yes' : 'No'}`,
+    structural: (answer: 'yes' | 'no') => `Does it change the architecture or the structure? ${answer === 'yes' ? 'Yes' : 'No'}`,
+    why: (why: string) => `The critic’s reason: ${why}`,
   },
   running: ({ kind, at, lost }: Running) => {
     const age = ageLabel(signalMinutes(at), 'en', 'now')

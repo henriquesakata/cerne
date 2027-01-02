@@ -175,6 +175,7 @@ export type StateResponse = {
   hold_marks?: Record<string, HoldMark> // F-0811 (ausente em servidor antigo)
   pending_handoffs?: Record<string, CardHandoff> // F-0811 (idem)
   running_checks?: Record<string, RunningCheck[]> // F-0821 (idem)
+  person_turns?: Record<string, PersonTurn> // F-0831 (idem)
   gauntlet?: 'on' | 'off' // F-0364: 'off' = modo leve; ausente em servidor antigo
   // T-0011: first steps of a new project; empty after the first accept.
   first_steps?: { key: 'ask' | 'approve' | 'accept' | 'note' | 'reference'; done: boolean }[]
@@ -256,6 +257,7 @@ export type FeatureDetail = {
   hold_mark?: HoldMark // F-0811
   pending_handoff?: CardHandoff // F-0811
   running_checks?: RunningCheck[] // F-0821
+  turn?: PersonTurn // F-0831: omitted when the card is not the person's turn
   base_refs?: BaseRefs
   feature: Feature
   active_work?: ActiveWorkItem[] // F-0674: os W- ativos deste card
@@ -335,6 +337,26 @@ export type RiskDecision = {
   facets: string[]
   at: string
   feedback?: RiskAnswer
+}
+
+// PersonTurn (F-0831): why a card waits for a person. The screen words the
+// code; questions and why are an agent's text, shown as text.
+export type PersonTurn = {
+  case: 'approve' | 'answer'
+  code:
+    | 'question'
+    | 'impact'
+    | 'agent-origin'
+    | 'many-requests'
+    | 'verdicts-disagree'
+    | 'ready'
+    | 'tracker'
+    | 'bug-disputed'
+    | 'approval-undone'
+  stale?: boolean
+  questions?: string[]
+  statuses?: string[] // tracker: the ones that approve the issue
+  critic?: { reversible: 'yes' | 'no'; structural: 'yes' | 'no'; why?: string }
 }
 
 // DocWrite (F-0375): uma escrita de spec, plano ou result — provedor e modelo

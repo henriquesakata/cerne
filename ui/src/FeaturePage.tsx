@@ -13,7 +13,7 @@ import Tag from './Tag'
 import DocAuthors from './DocAuthors'
 import GateBadges from './GateBadges'
 import { HoldBadge, HoldControl, useHold } from './Hold'
-import PlannedMark, { RunningNote, useRunning, WaitNote } from './PlannedMark'
+import PlannedMark, { RunningNote, TurnNote, useRunning, WaitNote } from './PlannedMark'
 import { AcceptModeControl, RiskFeedback } from './RiskFeedback'
 import {
   type RunningCheck,
@@ -532,6 +532,7 @@ function FeatureView({ id }: { id: string }) {
                 )
               }
               holdNotice={holding.notice}
+              turnNote={<TurnNote turn={detail.turn} issue={f.mirror?.id} />}
               onRefresh={load}
               onDone={(r: TransitionResult) => {
                 // F-0318: approve numa aprovada diz o que fez — "Aprovada →
@@ -1328,6 +1329,7 @@ function ActionsPanel({
   warnings = [],
   hold,
   holdNotice,
+  turnNote,
   onDone,
   onRefresh,
 }: {
@@ -1340,6 +1342,7 @@ function ActionsPanel({
   warnings?: string[]
   hold?: ReactNode // F-0810, F-0811: the hold control; its notice outlives it
   holdNotice?: ReactNode
+  turnNote?: ReactNode // F-0831: why the approval is a person's
   onDone: (r: TransitionResult) => void
   onRefresh: () => void
 }) {
@@ -1445,6 +1448,7 @@ function ActionsPanel({
   return (
     <section className="actions">
       <h2>{t.feature.actions}</h2>
+      {turnNote}
       <div className="action-buttons">
         {actions.map((a) => (
           <button

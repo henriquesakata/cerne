@@ -13,7 +13,7 @@ import {
 import {
   type CardHandoff,
   type HoldMark,
-  type RunningCheck,
+  type PersonTurn, RunningCheck,
   fetchLint,
   fetchState,
   postTransition,
@@ -116,7 +116,7 @@ export function capHistory(
   return { shown, hidden }
 }
 
-type Wait = { mark?: HoldMark; handoff?: CardHandoff; running?: RunningCheck[] }
+type Wait = { mark?: HoldMark; handoff?: CardHandoff; running?: RunningCheck[]; turn?: PersonTurn }
 
 // toggleIn returns a handler that adds/removes a value from a Set state,
 // always producing a fresh Set so React sees the change.
@@ -197,6 +197,7 @@ export default function Kanban() {
     mark: state.hold_marks?.[id],
     handoff: state.pending_handoffs?.[id],
     running: state.running_checks?.[id],
+    turn: state.person_turns?.[id],
   })
   // F-0318: aprovação vencida (spec mudou desde a aprovação), servida junto do
   // state. Servidor antigo não manda o campo — ausência é "nenhuma vencida".
@@ -979,7 +980,7 @@ function Card({
   onDragStart,
   ghost = false,
   hold,
-  wait: { mark, handoff, running } = {},
+  wait: { mark, handoff, running, turn } = {},
 }: {
   wait?: Wait
   hold?: HoldState
@@ -1050,8 +1051,8 @@ function Card({
             {t.kanban.pendingClarify(pending)}
           </span>
         )}
-        {(mark || handoff || running || (feature.state === 'approved' && activeWork.length > 0)) && (
-          <PlannedMark works={feature.state === 'approved' ? activeWork : []} mark={mark} handoff={handoff} running={running} />
+        {(turn || mark || handoff || running || (feature.state === 'approved' && activeWork.length > 0)) && (
+          <PlannedMark works={feature.state === 'approved' ? activeWork : []} mark={mark} handoff={handoff} running={running} turn={turn} issue={feature.mirror?.id} />
         )}
         {activeWork.length > 0 && feature.state !== 'approved' && !handoff && (
           <span
