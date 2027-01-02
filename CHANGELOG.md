@@ -11,6 +11,10 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
 
 ### Upgrading
 
+- **The way for notes with no condition is now the short pass, `cerne dream --notes --due`.** The
+  `note-unreachable` line of `cerne lint` and the line of `cerne next` point to it. Passes collected
+  by an older cerne still count: a whole one answers every note of its collected parts.
+
 - **A test mark in an always skipped test no longer proves a criterion.** For a card started after
   this release, `cerne lint`, `cerne feature complete`, the acceptance by risk and the epic coverage
   treat the criterion (or the bug) as untested and name the file and line of the mark: turn the test
@@ -49,6 +53,14 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
   ([#737](https://github.com/henriquesakata/cerne/pull/737))
 
 ### Changed
+
+- **The short pass of the dreaming gives a condition to the notes that have none, 15 at a time, and
+  goes on where it stopped.** `cerne dream --notes --due` takes the notes in the wrong place first,
+  then the notes with no condition, the ones more cards got first: run it again until none is left.
+  The request says why each note is there, each card with its title. Both passes may now propose an
+  `about:` subject, by the rules an agent already has for one, and the count of the cards a condition
+  would have fired on respects it. `--ingest` says the word it left out and the notes the answer said
+  nothing of. The whole pass stays for retiring, merging and shortening notes.
 
 - The spec critic and the delivery critic look for the attack path. Every
   `cerne gauntlet artifact` bundle asks for it when the diff takes outside data,
