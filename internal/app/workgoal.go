@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"slices"
 	"strings"
-	"unicode"
 	"unicode/utf8"
 
 	"github.com/henriquesakata/cerne/internal/domain"
@@ -20,8 +19,8 @@ const goalMax = 160
 // cleanGoal is a goal as stored, or why it is refused.
 func cleanGoal(goal string) (string, error) {
 	goal = strings.TrimSpace(goal)
-	if strings.ContainsFunc(goal, unicode.IsControl) {
-		return "", fmt.Errorf("%w: it must be one line, with no line break", ErrGoal)
+	if strings.ContainsFunc(goal, nameBreaking) {
+		return "", fmt.Errorf("%w: it must be one line, with no line break or control character", ErrGoal)
 	}
 	if n := utf8.RuneCountInString(goal); n > goalMax {
 		return "", fmt.Errorf("%w: it has %d characters, the limit is %d", ErrGoal, n, goalMax)

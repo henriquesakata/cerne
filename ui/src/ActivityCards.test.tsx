@@ -187,6 +187,27 @@ describe('Activity — one card per work (F-0835)', () => {
 describe('Activity — the age does not stand still (F-0835)', () => {
   const tick = () => act(async () => vi.advanceTimersByTime(60_000))
 
+  // F-0835 crit. 9
+  it('asks again when the tab comes back', async () => {
+    await show([[work('W-0001'), idle]])
+    Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true })
+    await act(async () => void document.dispatchEvent(new Event('visibilitychange')))
+    expect(api.fetchWorkReport).toHaveBeenCalledTimes(1)
+    Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true })
+    await act(async () => void document.dispatchEvent(new Event('visibilitychange')))
+    expect(api.fetchWorkReport).toHaveBeenCalledTimes(2)
+  })
+
+  // F-0835 crit. 4
+  it('stops saying "working" once the signal is 2 h old, even with the server gone', async () => {
+    await show([[work('W-0001'), { ...idle, working: true, last_signal: ago(5) }]])
+    expect(cardOf('W-0001')).toHaveTextContent('Trabalhando')
+    api.fetchWorkReport.mockRejectedValue(new Error('down'))
+    await act(async () => vi.advanceTimersByTime(118 * 60_000))
+    expect(cardOf('W-0001')).not.toHaveTextContent('Trabalhando')
+    expect(cardOf('W-0001')).toHaveTextContent('Sem sinal')
+  })
+
   it('asks again every 60 s while the tab is visible, and keeps the content on a failure', async () => {
     await show([[work('W-0001'), { ...idle, working: true, last_signal: ago(2) }]])
     expect(api.fetchWorkReport).toHaveBeenCalledTimes(1)

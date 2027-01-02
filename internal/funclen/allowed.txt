@@ -158,7 +158,7 @@ internal/cli/statuscmd.go - runStatus 136
 internal/cli/transitioncmd.go - runApproveCheck 95
 internal/cli/transitioncmd.go - runTransition 144
 internal/cli/uicmd.go - joinUI 100
-internal/cli/workcmd.go - runWorkStart 70
+internal/cli/workcmd.go - runWorkStart 66
 internal/compile/compile.go - Pages 67
 internal/cost/backfill.go - BackfillRoles 156
 internal/cost/codexturn.go - scanCodexTurn 61

@@ -21,6 +21,10 @@ const OPEN_SHOWN = 5
 
 const minutesSince = (iso: string) => (Date.now() - Date.parse(iso)) / 60000
 
+// The server says who is working, for a signal under 2 h. When it stops
+// answering, the signal goes on aging here.
+const isWorking = (a: WorkActivity) => a.working && minutesSince(a.last_signal ?? '') < 120
+
 export type ActiveWork = { work: Work; activity: WorkActivity }
 
 // Newest signal first, so who is working leads; the ones with none come last.
@@ -32,7 +36,7 @@ export function bySignal(a: ActiveWork, b: ActiveWork): number {
 export function ActivitySummary({ works }: { works: ActiveWork[] }) {
   const { t } = useT()
   const cards = [...new Map(works.flatMap((w) => w.activity.cards).map((c) => [c.id, c])).values()]
-  const working = works.filter((w) => w.activity.working).length
+  const working = works.filter((w) => isWorking(w.activity)).length
   const silent = works.filter((w) => !w.activity.last_signal).length
   const quiet = works.length - working - silent
   return (
@@ -118,7 +122,7 @@ function Mark({ kind }: { kind: 'working' | 'quiet' | 'silent' }) {
 
 function Situation({ activity }: { activity: WorkActivity }) {
   const { t } = useT()
-  const kind = activity.working ? 'working' : activity.last_signal ? 'quiet' : 'silent'
+  const kind = isWorking(activity) ? 'working' : activity.last_signal ? 'quiet' : 'silent'
   const min = minutesSince(activity.last_signal ?? '')
   return (
     <span className={`act-situation act-situation-${kind}`}>
@@ -130,12 +134,13 @@ function Situation({ activity }: { activity: WorkActivity }) {
 
 export function WorkCard({ work, activity }: ActiveWork) {
   const { t } = useT()
+  const titleId = useId()
   const { cards, last_entry, handoff } = activity
   const others = (work.refs ?? []).filter((r) => !isFeatureFamily(r))
   return (
-    <article className="act-card">
+    <article className="act-card" aria-labelledby={titleId}>
       <header>
-        <h3 title={work.goal ? work.title : undefined}>{work.goal || work.title}</h3>
+        <h3 id={titleId} title={work.goal ? work.title : undefined}>{work.goal || work.title}</h3>
         <p className="act-meta">
           <span className="card-id">{work.id}</span>
           <span>{work.actor}</span>

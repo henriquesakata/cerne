@@ -33,7 +33,7 @@ func TestStartWorkGoal(t *testing.T) {
 		t.Fatalf("goal = %q", got)
 	}
 	before, _ := gitback.HeadSHA(repoDir)
-	for _, bad := range []string{max + "a", "uma\nduas", "uma\rduas", "falar com fulano@example.com", "pessoa 12345678-1234-1234-1234-123456789abc"} {
+	for _, bad := range []string{max + "a", "uma\nduas", "uma\rduas", "uma\u2028duas", "a\u202eb", "falar com fulano@example.com", "pessoa 12345678-1234-1234-1234-123456789abc"} {
 		if _, err := StartWork(repoDir, projDir, "Outra tarefa distinta", nil, "x", false, nil, "", bad); !errors.Is(err, ErrGoal) {
 			t.Errorf("StartWork goal %q: err = %v, want ErrGoal", bad, err)
 		}

@@ -43,10 +43,15 @@ export default function Activity() {
 
   const { reload } = load
   useEffect(() => {
-    const timer = setInterval(() => {
+    const refresh = () => {
       if (document.visibilityState !== 'hidden') void reload()
-    }, REFRESH_MS)
-    return () => clearInterval(timer)
+    }
+    const timer = setInterval(refresh, REFRESH_MS)
+    document.addEventListener('visibilitychange', refresh)
+    return () => {
+      clearInterval(timer)
+      document.removeEventListener('visibilitychange', refresh)
+    }
   }, [reload])
 
   if (!load.data) return <LoadPending load={load} message={t.activity.loadError} />

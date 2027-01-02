@@ -64,6 +64,19 @@ func newWorkStartCmd(dir *string) *cobra.Command {
 	return cmd
 }
 
+// printAdopted says the start handed back the session's own work (F-0642):
+// nothing was written, but for a new goal (F-0835).
+func printAdopted(out io.Writer, w app.StartedWork, refs, paths []string, newGoal bool) {
+	fmt.Fprintf(out, "%s adopted (active) — %s (actor: %s)\n", w.ID, w.Title, w.Actor)
+	fmt.Fprintf(out, "%s was opened by this session and was not bound to it; nothing new was created.\n", w.ID)
+	if (refs != nil && !slices.Equal(refs, w.Refs)) || (paths != nil && !slices.Equal(paths, w.Paths)) {
+		fmt.Fprintf(out, "kept as it is — refs: %s; paths: %s\n", orNone(joinRefs(w.Refs)), orNone(joinRefs(w.Paths)))
+	}
+	if newGoal {
+		fmt.Fprintf(out, "%s: goal %s\n", w.ID, w.Goal)
+	}
+}
+
 func runWorkStart(cmd *cobra.Command, dir, title, ref, agent, paths, from, goal string, force bool) error {
 	ctx, err := resolveProject(dir)
 	if err != nil {
@@ -81,12 +94,8 @@ func runWorkStart(cmd *cobra.Command, dir, title, ref, agent, paths, from, goal 
 	if err != nil {
 		return err
 	}
-	if w.Adopted { // F-0642: nothing was written
-		fmt.Fprintf(cmd.OutOrStdout(), "%s adopted (active) — %s (actor: %s)\n", w.ID, w.Title, w.Actor)
-		fmt.Fprintf(cmd.OutOrStdout(), "%s was opened by this session and was not bound to it; nothing new was created.\n", w.ID)
-		if (ref != "" && !slices.Equal(splitInforms(ref), w.Refs)) || (declared != nil && !slices.Equal(declared, w.Paths)) {
-			fmt.Fprintf(cmd.OutOrStdout(), "kept as it is — refs: %s; paths: %s\n", orNone(joinRefs(w.Refs)), orNone(joinRefs(w.Paths)))
-		}
+	if w.Adopted {
+		printAdopted(cmd.OutOrStdout(), w, splitInforms(ref), declared, goal != "")
 	} else {
 		fmt.Fprintf(cmd.OutOrStdout(), "%s created (active) — %s (actor: %s)\n", w.ID, w.Title, w.Actor)
 	}
