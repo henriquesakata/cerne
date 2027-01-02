@@ -41,9 +41,9 @@ func TestGuideExplainsTheSecurityReview(t *testing.T) {
 	}
 	for _, want := range []string{
 		"1. Who writes each value it trusts?", "a model's answer are all outside data, whatever channel brings them",
-		"2. Who may do this, and is it checked on every path",
-		"3. Where does a secret or personal data end up",
-		"4. What is deleted or overwritten, and can someone swap the target",
+		"2. Who may do this, and is it checked on every path: each route, command, alias, flag and background job?",
+		"3. Where does a secret or personal data end up: log, error, file, URL, command line, a third party?",
+		"4. What is deleted or overwritten, and can someone swap the target (a symlink, `..`, a name they choose)?",
 		"5. How would someone misuse it on purpose? Is there a criterion, and a test, for the refusal?",
 		"A finding names who attacks, where they get in and what they gain.",
 		"Without that path it is not a finding: do not list generic advice.",
