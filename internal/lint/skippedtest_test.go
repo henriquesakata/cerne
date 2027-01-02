@@ -155,3 +155,17 @@ func TestSkippedMarks_NoneInThisRepository(t *testing.T) {
 		t.Fatalf("scanned %d test files (%v), want the whole repository", files, err)
 	}
 }
+
+// A skipped declaration under a condition is a conditional skip too.
+// F-0833 crit. 4
+func TestSkippedMarks_DeclaredInsideAnIfKeepTheProof(t *testing.T) {
+	checkSkipped(t, "a.test.ts", []string{
+		"if (ci) {", "  it.skip('a', () => {", "    " + mk("1"), "  })", "} else {", "  xit('b', () => {}) " + mk("2"), "}",
+		"it.skip('c', () => {}) " + mk("3"),
+	}, []int{3}, []int{1, 2})
+	checkSkipped(t, "test_a.py", []string{
+		"if X:", "    @pytest.mark.skip", "    def test_a(): pass  # F-9001 crit. 1",
+		"else:", "    def test_b():", `        pytest.skip("x")`, "        # F-9001 crit. 2", "    y = 1",
+		"@pytest.mark.skip", "def test_c(): pass  # F-9001 crit. 3",
+	}, []int{3}, []int{1, 2})
+}

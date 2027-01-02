@@ -40,6 +40,8 @@ var (
 	jsHeadRe      = regexp.MustCompile(`^(?:it|test|describe|xit|xtest|xdescribe)\b`)
 	pyHeadRe      = regexp.MustCompile(`^(?:async\s+def|def|class)\s`)
 	goHeadRe      = regexp.MustCompile(`^func\s+Test`)
+	// a line opening a branch: what is declared under it depends on a condition
+	branchRe = regexp.MustCompile(`^(?:\}\s*)?(?:if|elif|else)\b`)
 )
 
 func testLangOf(file string) (testLang, bool) {
@@ -111,6 +113,7 @@ func skippedLines(file, text string) []bool {
 	lines := strings.Split(text, "\n")
 	out := make([]bool, len(lines))
 	lead, marked := -1, false // the run of comments and decorators above
+	branchEnd := 0            // the line after the branch being walked
 	for i := 0; i < len(lines); i++ {
 		t := strings.TrimSpace(lines[i])
 		isComment := onlyComment(t, lang.comments)
@@ -124,7 +127,10 @@ func skippedLines(file, text string) []bool {
 			}
 			continue
 		}
-		if lang.head.MatchString(t) {
+		if branchRe.MatchString(t) {
+			branchEnd = max(branchEnd, blockEnd(lines, i))
+		}
+		if i >= branchEnd && lang.head.MatchString(t) {
 			if end := blockEnd(lines, i); lang.skips(lines[i:end], marked) {
 				from := i
 				if lead >= 0 {
