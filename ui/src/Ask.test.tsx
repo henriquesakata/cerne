@@ -90,3 +90,53 @@ describe('Ask (F-0414)', () => {
     expect(screen.getByText('Nenhuma fonte recuperada.')).toBeInTheDocument()
   })
 })
+
+// F-0828 crit. 2, 3, 9, 13
+describe('Ask model and spend (F-0828)', () => {
+  const show = () =>
+    render(
+      <I18nProvider>
+        <Ask />
+      </I18nProvider>,
+    )
+  const submit = () => {
+    fireEvent.change(screen.getByPlaceholderText(/SSO/), { target: { value: 'oi' } })
+    fireEvent.submit(screen.getByRole('button', { name: /Pergunt/ }).closest('form')!)
+  }
+  const answered = (usage: AskAnswer['usage']): AskAnswer => ({ answered: true, answer: 'Resposta.', sources: [], usage })
+
+  it('F-0828 crit. 13: the AI line names ask.model when set', async () => {
+    fetchLLMConfig.mockResolvedValue({ ...cfg, ask_model: 'gpt-5-mini' })
+    show()
+    expect(await screen.findByText('Assinatura — Codex CLI · gpt-5-mini')).toBeInTheDocument()
+  })
+
+  it('F-0828 crit. 13: without ask.model, claude-cli says the CLI default', async () => {
+    fetchLLMConfig.mockResolvedValue({ ...cfg, mode: 'claude-cli', model: '', clis: [{ name: 'claude', mode: 'claude-cli', found: true }] })
+    show()
+    expect(await screen.findByText('Assinatura — Claude Code · padrão do CLI')).toBeInTheDocument()
+  })
+
+  it('F-0828 crit. 2, 3: the model and tokens show with the answer', async () => {
+    ask.mockResolvedValue(answered({ model: 'claude-haiku-4-5-20260101', measured: true, input_tokens: 12345, output_tokens: 67 }))
+    show()
+    submit()
+    expect(await screen.findByText('Respondido por claude-haiku-4-5-20260101 · 12.345 tokens de entrada (com cache) · 67 de saída')).toBeInTheDocument()
+  })
+
+  it('F-0828 crit. 3: an unmeasured answer says so, never zero', async () => {
+    ask.mockResolvedValue(answered({ model: '', measured: false, input_tokens: 0, output_tokens: 0 }))
+    show()
+    submit()
+    expect(await screen.findByText('Respondido por modelo desconhecido · tokens não medidos')).toBeInTheDocument()
+    expect(screen.queryByText(/0 tokens/)).toBeNull()
+  })
+
+  it('F-0828 crit. 9: a failure with ask.model says where the model came from', async () => {
+    ask.mockRejectedValue(Object.assign(new Error('boom'), { askModel: 'nope-model' }))
+    show()
+    submit()
+    const alert = await screen.findByRole('alert')
+    expect(alert).toHaveTextContent('O modelo pedido, nope-model, vem da configuração ask.model, em Configurações › IA.')
+  })
+})

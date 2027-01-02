@@ -1525,3 +1525,66 @@ describe('Usage — where the agents wait (F-0805)', () => {
     expect(screen.queryByRole('heading', { name: /Onde os agentes esperam/ })).toBeNull()
   })
 })
+
+// F-0828: what the models of cerne ask spent, by model.
+// F-0828 crit. 5
+describe('Usage — models of ask (F-0828)', () => {
+  const long = 'claude-haiku-4-5-20260101-very-long-suffix-for-narrow-screens'
+  const row = (model: string, measured: number, unmeasured: number, input_tokens: number, output_tokens: number) => ({ model, measured, unmeasured, input_tokens, output_tokens })
+  const show = async (answers: UsageReport['answers']) => {
+    localStorage.setItem('cerne-lang', 'en')
+    reports[7] = report({}, { answers })
+    render(
+      <I18nProvider>
+        <Usage />
+      </I18nProvider>,
+    )
+    await screen.findByRole('heading', { level: 1 })
+    await screen.findByRole('heading', { level: 3, name: /Input tokens|Answers of cerne ask/ })
+  }
+
+  it('F-0828 crit. 5: two measured models: one bar each, value and count written, two named charts', async () => {
+    await show([row(long, 3, 1, 12000, 300), row('gpt-5', 1, 0, 500, 40)])
+    const input = screen.getByRole('list', { name: 'Input tokens of cerne ask, by model (with cache)' })
+    const output = screen.getByRole('list', { name: 'Output tokens of cerne ask, by model' })
+    expect(within(input).getAllByRole('listitem').map((li) => li.textContent)).toEqual([`${long}12,000 tokens · 3 questions`, 'gpt-5500 tokens · 1 question'])
+    expect(within(output).getAllByRole('listitem').map((li) => li.textContent)).toEqual([`${long}300 tokens · 3 questions`, 'gpt-540 tokens · 1 question'])
+    expect(screen.getByText(`Answers not measured, because the AI did not report the tokens: ${long} (1 question).`)).toBeInTheDocument()
+    // The long id wraps whole: the block opts out of the clipped label.
+    expect(input.closest('.usage-models')).not.toBeNull()
+  })
+
+  it('F-0828 crit. 5: the two charts share the last row, and the unmeasured answers come right after them', async () => {
+    await show([row('gpt-5', 1, 1, 500, 40)])
+    const items = [...document.querySelector('.usage-charts')!.children].map((e) => (e.querySelector('h3') ?? e).textContent)
+    expect(items.slice(-3)).toEqual([
+      'Input tokens of cerne ask, by model (with cache)',
+      'Output tokens of cerne ask, by model',
+      'Answers not measured, because the AI did not report the tokens: gpt-5 (1 question).',
+    ])
+    // Two columns: an odd number of charts before the pair would split it.
+    expect((items.length - 3) % 2).toBe(0)
+  })
+
+  it('F-0828 crit. 5: only unmeasured answers: a sentence in place of the charts, no empty bar', async () => {
+    await show([row('', 0, 2, 0, 0)])
+    expect(screen.getByText('No measured answer in the period.')).toBeInTheDocument()
+    expect(screen.getByText('Answers not measured, because the AI did not report the tokens: unknown model (2 questions).')).toBeInTheDocument()
+    expect(screen.queryByRole('list', { name: /tokens of cerne ask/ })).toBeNull()
+  })
+
+  it('F-0828 crit. 5: no answer at all: one sentence', async () => {
+    await show([])
+    expect(screen.getByText('No measured answer in the period.')).toBeInTheDocument()
+    expect(screen.queryByText(/Answers not measured/)).toBeNull()
+  })
+})
+
+// F-0828 crit. 5: one measured answer agrees in number.
+describe('Usage — one answer of ask (F-0828)', () => {
+  it('says "1 pergunta medida"', async () => {
+    reports[7] = report({}, { answers: [{ model: 'm', measured: 1, unmeasured: 0, input_tokens: 10, output_tokens: 2 }] })
+    render(<Usage />)
+    expect(await screen.findByText('10 tokens em 1 pergunta medida.')).toBeInTheDocument()
+  })
+})

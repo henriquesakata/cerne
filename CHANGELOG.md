@@ -11,6 +11,12 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
 
 ### Added
 
+- **`cerne ask` says which model answered and what it spent, and can have a model of its own.** The
+  terminal writes one line on stderr with the model and the input (with cache) and output tokens, and
+  the Ask screen shows the same; this machine records them, never the question or the answer, and
+  Agent usage charts them by model. The new `ask.model` setting (Settings, group AI; only a person
+  changes it) chooses the model `ask` alone requests, and switching the AI mode in Settings clears it.
+  On `claude-cli`, a failure now shows the reason the CLI gave in its JSON output.
 - **What each model and effort cost in each role.** The Costs screen compares, per role (builder,
   critic, judge, main thread) and within one level, the cards each model and effort did, next to their
   rework, agent time, critic findings and judge defeats; `cerne cost compare --role <role>` gives the

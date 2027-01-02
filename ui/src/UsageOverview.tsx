@@ -97,6 +97,8 @@ export function Charts({ rep }: { rep: UsageReport }) {
         <HooksChart rep={rep} />
         <ToolsChart rep={rep} />
         <KnowledgeChart rep={rep} />
+        {/* Last, so that its two charts share a row. */}
+        <AnswersCharts rep={rep} />
       </div>
     </>
   )
@@ -314,6 +316,57 @@ function ToolsChart({ rep }: { rep: UsageReport }) {
         />
       </div>
     </Chart>
+  )
+}
+
+// F-0828: what the models answering cerne ask spent. Input and output have a
+// scale each, since input counts the cache and would hide the output.
+function AnswersCharts({ rep }: { rep: UsageReport }) {
+  const { t } = useT()
+  const m = t.usage.charts
+  const { num } = useNumbers()
+  if (!rep.answers) return null // an older server
+  const measured = rep.answers.filter((a) => a.measured > 0)
+  const name = (model: string) => model || t.ai.unknownModel
+  const questions = (n: number) => m.questions(n, num(n))
+  const unmeasured = rep.answers
+    .filter((a) => a.unmeasured > 0)
+    .map((a) => `${name(a.model)} (${questions(a.unmeasured)})`)
+    .join(', ')
+  const chart = (title: string, of: (a: (typeof measured)[number]) => number) => {
+    const rows = [...measured].sort((a, b) => of(b) - of(a))
+    const total = rows.reduce((n, a) => n + of(a), 0)
+    const asked = rows.reduce((n, a) => n + a.measured, 0)
+    return (
+      <div className="usage-models">
+        <Chart title={title} empty={false} take={m.answersTake(m.tokens(total, num(total)), asked, questions(asked))}>
+          <Bars
+            name={title}
+            bars={rows.map((a) => ({
+              key: a.model,
+              label: <code>{name(a.model)}</code>,
+              value: of(a),
+              text: `${m.tokens(of(a), num(of(a)))} · ${questions(a.measured)}`,
+            }))}
+          />
+        </Chart>
+      </div>
+    )
+  }
+  return (
+    <>
+      {measured.length === 0 ? (
+        <Chart title={m.answers} empty={m.noAnswers}>
+          {null}
+        </Chart>
+      ) : (
+        <>
+          {chart(m.answersIn, (a) => a.input_tokens)}
+          {chart(m.answersOut, (a) => a.output_tokens)}
+        </>
+      )}
+      {unmeasured && <p className="muted usage-unmeasured">{m.unmeasuredAnswers(unmeasured)}</p>}
+    </>
   )
 }
 

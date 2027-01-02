@@ -171,6 +171,10 @@ func describeExitBase(name, state string, stdout, stderr []byte) string {
 	if msg := copilotSessionError(stdout); msg != "" {
 		return fmt.Sprintf("%q exited with %s: %s", name, state, msg)
 	}
+	// Claude Code in JSON mode puts the reason in the result field (F-0828).
+	if r, ok := claudeResult(stdout); ok && r.Result != "" {
+		return fmt.Sprintf("%q exited with %s (stdout): %s", name, state, tail([]byte(r.Result), maxOutputBytes))
+	}
 	if len(bytes.TrimSpace(stderr)) > 0 {
 		return fmt.Sprintf("%q exited with %s: %s", name, state, tail(stderr, maxOutputBytes))
 	}
@@ -274,7 +278,7 @@ func cliProduct(bin string) string {
 // byte, used by ask/compile/diagram.
 type cliProvider struct {
 	kind        string // ModeClaudeCLI (also ""), ModeCodexCLI, ModeGeminiCLI, ModeCursorCLI or ModeCopilotCLI
-	model       string // -m for codex/gemini; --model on the claude chat turn only (B-0007)
+	model       string // -m for codex/gemini; --model on the claude chat turn (B-0007) and with ask.model
 	effort      string // codex model_reasoning_effort / claude --effort for one chat turn (B-0006, B-0007)
 	bin         string
 	run         runner
@@ -295,6 +299,7 @@ func (p *cliProvider) AnsweredEffort() string { return p.effort }
 // claudeJSON is the part of `claude -p --output-format json` cerne reads.
 type claudeJSON struct {
 	Type       string `json:"type"`
+	IsError    bool   `json:"is_error"`
 	Result     string `json:"result"`
 	ModelUsage map[string]struct {
 		InputTokens         int `json:"inputTokens"`
@@ -304,12 +309,18 @@ type claudeJSON struct {
 	} `json:"modelUsage"`
 }
 
+// claudeResult is out as a `claude -p` JSON result; ok is false for anything else.
+func claudeResult(out []byte) (claudeJSON, bool) {
+	var r claudeJSON
+	return r, json.Unmarshal(out, &r) == nil && r.Type == "result"
+}
+
 // parseClaudeJSON reads the reply and the usage of a JSON result — Model is the
 // busiest model, the tokens are summed over every model; ok is false for
 // anything else (a CLI that ignored the format), kept as plain text.
 func parseClaudeJSON(out string) (reply string, u Usage, ok bool) {
-	var r claudeJSON
-	if json.Unmarshal([]byte(out), &r) != nil || r.Type != "result" {
+	r, ok := claudeResult([]byte(out))
+	if !ok {
 		return "", Usage{}, false
 	}
 	best := -1
@@ -379,9 +390,9 @@ func isUnknownFlag(err error) bool {
 // them as an argument fails with "The filename or extension is too long".
 // `claude -p` reads the prompt from stdin when no positional prompt is given.
 // It deliberately omits --bare (which would ignore the subscription token and
-// require an API key). --model/--effort go only on the agentic chat turn, from
-// the composer (B-0007); the one-shot never forces a model. Any failure becomes
-// an actionable ErrClaudeCLI.
+// require an API key). The one-shot gets --model only from ask.model
+// (NewAskProvider); --effort goes only on the agentic chat turn, with the
+// composer's model (B-0007). Any failure becomes an actionable ErrClaudeCLI.
 //
 // In agentic mode (agentTools set, F-0224) the allowlist travels as one
 // comma-joined --allowedTools argument, next to the isolation flags; otherwise
@@ -399,7 +410,11 @@ func (p *cliProvider) Complete(ctx context.Context, prompt string) (string, erro
 	case ModeCursorCLI:
 		return p.completeCursor(ctx, prompt)
 	case ModeCopilotCLI:
-		return p.completeCopilot(ctx, prompt)
+		s, model, err := p.completeCopilot(ctx, prompt)
+		if err == nil {
+			p.answered = model
+		}
+		return s, err
 	}
 	s, _, err := p.completeClaude(ctx, prompt, false)
 	return s, err
@@ -407,9 +422,13 @@ func (p *cliProvider) Complete(ctx context.Context, prompt string) (string, erro
 
 // CompleteUsage is Complete that also returns the tokens the call used
 // (F-0502). Usage travels with the call, not in the provider: a provider is
-// shared between goroutines. Only the claude CLI reports it, and asks for JSON
-// output to do so; the other CLIs answer with a zero Usage.
+// shared between goroutines. Only the claude CLI reports tokens, and asks for
+// JSON output to do so; of the others only Copilot names the model that ran.
 func (p *cliProvider) CompleteUsage(ctx context.Context, prompt string) (string, Usage, error) {
+	if p.kind == ModeCopilotCLI {
+		s, model, err := p.completeCopilot(ctx, prompt)
+		return s, Usage{Model: model}, err
+	}
 	if p.kind != "" {
 		s, err := p.Complete(ctx, prompt)
 		return s, Usage{}, err
@@ -452,6 +471,10 @@ func (p *cliProvider) completeClaude(ctx context.Context, prompt string, wantUsa
 		}
 	} else {
 		args = append(args, oneShotIsolation...)
+		if p.model != "" { // ask.model (F-0828); the retry for an old CLI keeps it
+			args = append(args, "--model", p.model)
+			base = append(base, "--model", p.model)
+		}
 	}
 	extra, _ := ctx.Value(envKey{}).([]string)
 	ctx = context.WithValue(ctx, envKey{}, append(slices.Clone(extra), claudeNoTitleEnv))
@@ -471,14 +494,29 @@ func (p *cliProvider) completeClaude(ctx context.Context, prompt string, wantUsa
 		log.Printf("claude-cli stderr: %s", truncate([]byte(s), maxOutputBytes))
 	}
 	if agentic || wantUsage {
-		if reply, u, ok := parseClaudeJSON(out); ok {
-			if agentic {
-				p.answered = u.Model
-			}
-			return strings.TrimSpace(reply), u, nil
-		}
+		return p.readClaudeReply(out, agentic)
 	}
 	return strings.TrimSpace(out), Usage{}, nil
+}
+
+// readClaudeReply reads the output of a call that asked for JSON; a CLI that
+// answered in plain text is kept as it is, and is_error fails with exit 0 too.
+func (p *cliProvider) readClaudeReply(out string, agentic bool) (string, Usage, error) {
+	reply, u, ok := parseClaudeJSON(out)
+	if !ok {
+		return strings.TrimSpace(out), Usage{}, nil
+	}
+	if r, _ := claudeResult([]byte(out)); r.IsError {
+		reason := tail([]byte(r.Result), maxOutputBytes)
+		if reason == "" {
+			reason = "no reason given"
+		}
+		return "", Usage{}, fmt.Errorf("%w: Claude Code (claude -p) reported an error: %s", ErrClaudeCLI, reason)
+	}
+	if agentic {
+		p.answered = u.Model
+	}
+	return strings.TrimSpace(reply), u, nil
 }
 
 // scratchDir is the empty directory the Codex and Gemini one-shots run in, so
@@ -757,16 +795,16 @@ const copilotNoTools = "cerne-no-tools"
 // no built-in MCP, no custom instruction, the folder never trusted. Denying
 // alone leaked a canary through a subagent once the main tools were hidden, so
 // the tool list itself is emptied.
-func (p *cliProvider) completeCopilot(ctx context.Context, prompt string) (string, error) {
+func (p *cliProvider) completeCopilot(ctx context.Context, prompt string) (string, string, error) {
 	dir, cleanup, err := scratchDir()
 	if err != nil {
-		return "", fmt.Errorf("%w: %w", ErrCopilotCLI, err)
+		return "", "", fmt.Errorf("%w: %w", ErrCopilotCLI, err)
 	}
 	defer cleanup()
 	work, home := filepath.Join(dir, "work"), filepath.Join(dir, "home")
 	for _, d := range []string{work, home} {
 		if err := os.Mkdir(d, 0o700); err != nil {
-			return "", fmt.Errorf("%w: %w", ErrCopilotCLI, err)
+			return "", "", fmt.Errorf("%w: %w", ErrCopilotCLI, err)
 		}
 	}
 	ctx = context.WithValue(ctx, fullEnvKey{}, copilotEnv(os.Environ(), home))
@@ -775,7 +813,7 @@ func (p *cliProvider) completeCopilot(ctx context.Context, prompt string) (strin
 		"--excluded-tools", "web_fetch", "--available-tools", copilotNoTools}
 	if p.model != "" {
 		if !copilotModelRE.MatchString(p.model) {
-			return "", fmt.Errorf("%w: %q is not a model id — choose a model from your Copilot plan", ErrCopilotCLI, p.model)
+			return "", "", fmt.Errorf("%w: %q is not a model id — choose a model from your Copilot plan", ErrCopilotCLI, p.model)
 		}
 		args = append(args, "--model", p.model)
 	}
@@ -789,12 +827,12 @@ func (p *cliProvider) completeCopilot(ctx context.Context, prompt string) (strin
 	out, _, err := p.run(ctx, work, p.bin, args, prompt)
 	if err != nil {
 		if strings.Contains(err.Error(), "invalid value") {
-			return "", fmt.Errorf("%w: the Copilot CLI refused a value cerne passed (check the model and effort in the AI settings): %w", ErrCopilotCLI, err)
+			return "", "", fmt.Errorf("%w: the Copilot CLI refused a value cerne passed (check the model and effort in the AI settings): %w", ErrCopilotCLI, err)
 		}
 		if rejectedFlag(err) {
-			return "", fmt.Errorf("%w: this GitHub Copilot CLI does not know an isolation flag cerne needs — update it (npm install -g @github/copilot); cerne will not run it with less isolation: %w", ErrCopilotCLI, err)
+			return "", "", fmt.Errorf("%w: this GitHub Copilot CLI does not know an isolation flag cerne needs — update it (npm install -g @github/copilot); cerne will not run it with less isolation: %w", ErrCopilotCLI, err)
 		}
-		return "", cliFailure(ctx, start, ErrCopilotCLI, "GitHub Copilot CLI (copilot)", err, copilotHint(err.Error()))
+		return "", "", cliFailure(ctx, start, ErrCopilotCLI, "GitHub Copilot CLI (copilot)", err, copilotHint(err.Error()))
 	}
 	// Prefer the last final_answer; without one, the last non-empty message.
 	answer, model, final := "", "", false
@@ -812,12 +850,11 @@ func (p *cliProvider) completeCopilot(ctx context.Context, prompt string) (strin
 	}
 	if strings.TrimSpace(answer) == "" {
 		if sessionErr != "" {
-			return "", cliFailure(ctx, start, ErrCopilotCLI, "GitHub Copilot CLI (copilot)", errors.New(sessionErr), copilotHint(sessionErr))
+			return "", "", cliFailure(ctx, start, ErrCopilotCLI, "GitHub Copilot CLI (copilot)", errors.New(sessionErr), copilotHint(sessionErr))
 		}
-		return "", fmt.Errorf("%w: copilot returned no answer — run 'copilot login', check --model (the model must be available to your plan) and the Copilot CLI version", ErrCopilotCLI)
+		return "", "", fmt.Errorf("%w: copilot returned no answer — run 'copilot login', check --model (the model must be available to your plan) and the Copilot CLI version", ErrCopilotCLI)
 	}
-	p.answered = model
-	return strings.TrimSpace(answer), nil
+	return strings.TrimSpace(answer), model, nil
 }
 
 // copilotHint names the fix for a failed call, by cause. Order matters: a

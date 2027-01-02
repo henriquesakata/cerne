@@ -147,6 +147,11 @@ var settingsRegistry = []Setting{
 		Description: "The address of the Ollama server that embeds the text of your sources for semantic search. With ask.semantic on, that text is sent to this address and nowhere else. Machine scope only: a project file never sets it, so a cloned repository cannot redirect your text. An agent cannot change this key through cerne settings: the address decides where the text goes.",
 	},
 	{
+		ID: "ask.model", Group: "ai", Title: "Ask model", Type: "string", Default: "", MaxLen: 256,
+		Scopes: []string{ScopeProject, ScopeHost}, HumanOnly: true,
+		Description: "The model cerne ask requests, in the terminal and on the Ask screen, in place of the project's own; compile, drafts, dreaming, link suggestions and the chat do not use it. It must exist in the AI mode of each person of the project, since a value in .cernerc applies to everyone. Empty keeps the model of the AI mode in use. Switching the AI mode in Settings clears it. An agent cannot change this key through cerne settings: which model spends your plan or key is the project owner's decision.",
+	},
+	{
 		ID: "ask.semantic", Group: "ai", Title: "Semantic search in ask", Type: "bool", Default: false,
 		Scopes: []string{ScopeProject, ScopeHost}, HumanOnly: true,
 		Description: "On, cerne ask also orders sources by the similarity of embeddings computed by a local Ollama model, so a question in one language finds a source in another. The first ask after many new sources is slow while the vectors are computed, and they stay in this machine's cache. Off, nothing leaves the machine and ask uses keywords only. A project that stores off (or a value that is not true) stays off whatever the machine scope says. An agent cannot change this key through cerne settings: it is the project owner's decision.",
@@ -322,7 +327,7 @@ var settingsRegistry = []Setting{
 	{
 		ID: "llm.model", Group: "ai", Title: "Model", Type: "string", Default: "", MaxLen: 256,
 		Scopes:      []string{ScopeProject, ScopeHost},
-		Description: "The model id sent to the CLI or the API. Empty uses the CLI's own default, or the catalog default for the anthropic provider.",
+		Description: "The model id sent to the CLI or the API. Empty uses the CLI's own default, or the catalog default for the anthropic provider. On claude-cli it applies only to the chat; ask.model chooses the model of cerne ask.",
 	},
 	{
 		ID: "llm.provider", Group: "ai", Title: "API provider", Type: "string", Default: "anthropic",
@@ -984,6 +989,10 @@ func checkSettingWrite(projDir, id, scope string, v any) (string, any, error) {
 	} else if !hasSettingType(s, v) {
 		return "", nil, fmt.Errorf("%s: %w %v: want %s", id, ErrInvalidSettingValue, v, settingWant(s))
 	}
+	// A CLI would read it as a flag (F-0828).
+	if str, ok := v.(string); ok && id == "ask.model" && strings.HasPrefix(str, "-") {
+		return "", nil, fmt.Errorf("%s: %w %q: a model id does not start with '-'", id, ErrInvalidSettingValue, str)
+	}
 	if str, ok := v.(string); ok && (strings.TrimSpace(str) == "" || strings.ContainsAny(str, "\r\n") || utf8.RuneCountInString(str) > maxLen(s)) {
 		return "", nil, fmt.Errorf("%s: %w %q: want one non-blank line of at most %d characters", id, ErrInvalidSettingValue, str, maxLen(s))
 	}
@@ -1423,4 +1432,17 @@ func NoteSuggestMax(projDir string) int {
 		}
 	}
 	return 3
+}
+
+// AskModel is ask.model (F-0828): the model `cerne ask` alone requests, ""
+// for the project's own. A value that starts with "-" reaches the caller, which
+// refuses it: skipping it here would fall back to the default without saying so.
+func AskModel(projDir string) string {
+	for _, s := range ResolveSettings(projDir).Settings {
+		if s.ID == "ask.model" {
+			v, _ := s.Value.(string)
+			return v
+		}
+	}
+	return ""
 }
