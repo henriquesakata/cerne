@@ -272,7 +272,7 @@ func TestRoomCredsCommandsUseStoredCredential(t *testing.T) {
 	}
 	t.Setenv("CERNE_ROOM_FACILITATOR", opened.FacilitatorID)
 	out, err = runRoom(t, append([]string{"pending", "R1"}, dirFlag...)...)
-	if err != nil || !strings.Contains(out, "usar postgres") || !strings.Contains(out, "by ana") {
+	if err != nil || !strings.Contains(out, "usar postgres") || !strings.Contains(out, "[proposal: ana]") {
 		t.Fatalf("pending = %q, %v; want ana's items", out, err)
 	}
 	out, err = runRoom(t, append([]string{"watch", "R1", "--once", "--since", "0"}, dirFlag...)...)
