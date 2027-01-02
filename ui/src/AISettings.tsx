@@ -39,14 +39,14 @@ const INSTALL: Record<string, string> = {
 }
 const KEY_ENV: Record<string, string> = { gemini: 'GEMINI_API_KEY', openrouter: 'OPENROUTER_API_KEY' }
 // A subscription CLI uses its own default model and endpoint: choosing one (or
-// going back to detection) drops what a byo-key setup left in the scope, and
-// ask.model, which names a model of the mode left behind (F-0828).
+// going back to detection) drops what a byo-key setup left in the scope.
 const RESET_CLI: [string, string | null][] = [
   ['llm.model', null],
   ['llm.provider', null],
   ['llm.base_url', null],
-  ['ask.model', null],
 ]
+// ask.model names a model of the mode left behind (F-0828).
+const DROP_ASK_MODEL: [string, string | null] = ['ask.model', null]
 const LOCAL_ENDPOINT = 'http://localhost:11434/v1'
 
 // The Settings page's group <h2>, which labels this region.
@@ -181,6 +181,11 @@ export default function AISettings({
   const originText =
     cfg.source === 'configured' ? (modeSetting?.project !== undefined ? ai.origin.project : ai.origin.host) : ai.origin[cfg.source]
   const active = pathOf(cfg)
+  // What the written scope runs: what it stores, else what is in force. Saving
+  // that again keeps ask.model (F-0828); another scope's value says nothing.
+  const inScope = (id: string, inForce: string) => (settings.find((s) => s.id === id)?.stored?.[scope] as string | undefined) ?? inForce
+  const scopeMode = inScope('llm.mode', cfg.mode)
+  const scopeProvider = inScope('llm.provider', cfg.provider)
   const sel = path ?? active
   const scopeName = scope === 'host' ? 'Host' : '.cernerc'
   // The first llm.* value Project stores: it wins over Host (F-0414).
@@ -275,7 +280,7 @@ export default function AISettings({
         ['llm.model', modelValue.trim() || null],
         ['llm.base_url', prov === 'compatible' ? baseValue.trim() || null : null],
         // Saving the same mode and provider again keeps the ask's model.
-        ...(cfg.mode === 'byo-key' && prov === cfg.provider ? [] : [['ask.model', null] as [string, null]]),
+        ...(scopeMode === 'byo-key' && prov === scopeProvider ? [] : [DROP_ASK_MODEL]),
         ['llm.mode', 'byo-key'],
       ],
       p,
@@ -338,7 +343,7 @@ export default function AISettings({
       <div className="ai-auto">
         {modeSetting?.[scope] !== undefined && (
           <>
-            <button type="button" className="settings-switch" aria-disabled={lockedAttr} onClick={busy ? undefined : () => write([...RESET_CLI, ['llm.mode', null]], 'auto', headId, undefined, ai.savedAuto)}>
+            <button type="button" className="settings-switch" aria-disabled={lockedAttr} onClick={busy ? undefined : () => write([...RESET_CLI, DROP_ASK_MODEL, ['llm.mode', null]], 'auto', headId, undefined, ai.savedAuto)}>
               {ai.autoDetect}
             </button>{' '}
             <span className="settings-hint">— {ai.wouldBe(wouldBeName)}</span>
@@ -404,7 +409,7 @@ export default function AISettings({
                               aria-label={ai.useNamed(name)}
                               aria-disabled={lock}
                               aria-describedby={c.found ? undefined : `${uid}-nf-${c.name}`}
-                              onClick={lock ? undefined : () => write([...RESET_CLI, ['llm.mode', c.mode]], row, testId(row))}
+                              onClick={lock ? undefined : () => write([...RESET_CLI, ...(c.mode === scopeMode ? [] : [DROP_ASK_MODEL]), ['llm.mode', c.mode]], row, testId(row))}
                             >
                               {ai.use}
                             </button>
