@@ -16,6 +16,7 @@ import (
 
 	"github.com/henriquesakata/cerne/internal/doclang"
 	"github.com/henriquesakata/cerne/internal/domain"
+	"github.com/henriquesakata/cerne/internal/lint"
 	"github.com/henriquesakata/cerne/internal/store"
 	"github.com/henriquesakata/cerne/internal/telemetry"
 )
@@ -91,9 +92,29 @@ func notesReviewed(events []domain.Event, notes []store.Note) map[string]time.Ti
 	return out
 }
 
-// dueNotes is the active notes that wait, the ones with most signals first. A
-// note with an open proposal waits for a person already.
+// dueNotes is the active notes that wait for their signals, the ones with most
+// first.
 func dueNotes(notes []store.Note, queue []store.DreamProposal, events []domain.Event, signs []missSign) []dueNote {
+	return bySignal(noteSignals(notes, queue, events, signs))
+}
+
+// bySignal is the notes of all whose signals make them wait.
+func bySignal(all map[string]*dueNote) []dueNote {
+	var due []dueNote
+	for _, d := range all {
+		if d.waits() {
+			due = append(due, *d)
+		}
+	}
+	slices.SortFunc(due, func(a, b dueNote) int {
+		return cmp.Or(cmp.Compare(b.signals(), a.signals()), cmp.Compare(a.note.ID, b.note.ID))
+	})
+	return due
+}
+
+// noteSignals is what the cards said, since its last review, of each active
+// note. A note with an open proposal waits for a person already, and is none.
+func noteSignals(notes []store.Note, queue []store.DreamProposal, events []domain.Event, signs []missSign) map[string]*dueNote {
 	reviewed := notesReviewed(events, notes)
 	since := func(note string, at time.Time) bool {
 		r, ok := reviewed[note]
@@ -131,19 +152,12 @@ func dueNotes(notes []store.Note, queue []store.DreamProposal, events []domain.E
 			d.noise = append(d.noise, card)
 		}
 	}
-	var due []dueNote
 	for _, d := range byID {
-		if d.waits() {
-			slices.Sort(d.noise)
-			slices.Sort(d.early)
-			slices.Sort(d.helped)
-			due = append(due, *d)
-		}
+		slices.Sort(d.noise)
+		slices.Sort(d.early)
+		slices.Sort(d.helped)
 	}
-	slices.SortFunc(due, func(a, b dueNote) int {
-		return cmp.Or(cmp.Compare(b.signals(), a.signals()), cmp.Compare(a.note.ID, b.note.ID))
-	})
-	return due
+	return byID
 }
 
 // beforeMoment reports noise about a note with a moment of its own (edit: or
@@ -179,29 +193,10 @@ func NotesDue(repoDir string) (int, error) {
 // path answer, and says how many notes are left for the next one. No note in
 // the pass means none waits. Nothing is written.
 func BuildDreamNotesDue(repoDir, projDir, cacheDir, focus, answer string, now time.Time) (pass DreamNotesPass, request string, waiting int, err error) {
-	events, err := store.ReadEvents(repoDir)
-	if err != nil {
+	due, signs, waiting, err := pickDue(repoDir, cacheDir)
+	if err != nil || len(due) == 0 {
 		return pass, "", 0, err
 	}
-	notes, err := store.LoadAllNotes(repoDir)
-	if err != nil {
-		return pass, "", 0, err
-	}
-	queue, err := store.LoadDreamProposals(repoDir)
-	if err != nil {
-		return pass, "", 0, err
-	}
-	cited, err := citedMissSigns(repoDir, cacheDir, events)
-	if err != nil {
-		return pass, "", 0, err
-	}
-	signs := append(eventMissSigns(events), cited...)
-	due := dueNotes(notes, queue, events, signs)
-	if len(due) == 0 {
-		return pass, "", 0, nil
-	}
-	waiting = max(len(due)-dreamNotesDueMax, 0)
-	due = due[:len(due)-waiting]
 	picked := make([]store.Note, len(due))
 	for i, d := range due {
 		picked[i] = d.note
@@ -219,6 +214,73 @@ func BuildDreamNotesDue(repoDir, projDir, cacheDir, focus, answer string, now ti
 	}
 	pass.Due, pass.Parts, pass.PartNotes = true, 1, [][]string{dreamBlockIDs(blocks)}
 	return pass, dreamNotesDuePrompt(store.DocsLanguage(repoDir), blocks, cardsErr != nil, slices.Sorted(maps.Keys(use)), focus, answer), waiting, nil
+}
+
+// pickDue is the notes of a short pass: the ones with signals first, then the
+// ones that wait for a condition (F-0820), and how many are left.
+func pickDue(repoDir, cacheDir string) (due []dueNote, signs []missSign, waiting int, err error) {
+	events, err := store.ReadEvents(repoDir)
+	if err != nil {
+		return nil, nil, 0, err
+	}
+	notes, err := store.LoadAllNotes(repoDir)
+	if err != nil {
+		return nil, nil, 0, err
+	}
+	queue, err := store.LoadDreamProposals(repoDir)
+	if err != nil {
+		return nil, nil, 0, err
+	}
+	cited, err := citedMissSigns(repoDir, cacheDir, events)
+	if err != nil {
+		return nil, nil, 0, err
+	}
+	signs = append(eventMissSigns(events), cited...)
+	all := noteSignals(notes, queue, events, signs)
+	due = bySignal(all)
+	bare, err := byReach(repoDir, lint.ConditionQueue(notes, queue, events), events)
+	if err != nil {
+		return nil, nil, 0, err
+	}
+	for _, n := range bare {
+		if d := all[n.ID]; d != nil && !d.waits() {
+			due = append(due, *d)
+		}
+	}
+	waiting = max(len(due)-dreamNotesDueMax, 0)
+	return due[:len(due)-waiting], signs, waiting, nil
+}
+
+// byReach sorts the notes that wait for a condition: the ones more cards got,
+// by the record of their complete, which every machine reads alike; then the
+// ones whose components more cards carry; then the newest.
+func byReach(repoDir string, notes []store.Note, events []domain.Event) ([]store.Note, error) {
+	features, err := store.LoadAllFeatures(repoDir)
+	if err != nil {
+		return nil, err
+	}
+	reach, use := map[string]int{}, map[string]int{}
+	for _, got := range cardGot(events) {
+		for id := range got {
+			reach[id]++
+		}
+	}
+	for _, f := range features {
+		for _, c := range f.Components {
+			use[c]++
+		}
+	}
+	weight := func(n store.Note) (sum int) {
+		for _, c := range n.Components {
+			sum += use[c]
+		}
+		return sum
+	}
+	slices.SortFunc(notes, func(a, b store.Note) int {
+		return cmp.Or(cmp.Compare(reach[b.ID], reach[a.ID]), cmp.Compare(weight(b), weight(a)),
+			b.CreatedAt.Compare(a.CreatedAt), cmp.Compare(b.ID, a.ID))
+	})
+	return notes, nil
 }
 
 // duePlaces is, per note, why it waits and where it showed up before.

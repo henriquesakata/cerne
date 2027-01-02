@@ -595,6 +595,26 @@ func (res DreamNotesIngest) payload(pass DreamNotesPass, answered []int, now tim
 	return payload
 }
 
+// dueAnswered is which notes of read a short pass answered: a queued proposal
+// gives it a condition, or one a person refused before did, or the answer left
+// it out saying why.
+func dueAnswered(read []string, answer []RawDreamNote, kept []store.DreamProposal, dropped map[string][]string) []string {
+	got := map[string]bool{}
+	for _, p := range kept {
+		if p.NewWhen != nil && len(domain.WithoutAbout(*p.NewWhen)) > 0 {
+			got[p.Target] = true
+		}
+	}
+	for _, r := range answer {
+		id := domain.CanonicalID(r.Target)
+		refused := len(domain.WithoutAbout(r.When)) > 0 && slices.Contains(dropped[DreamDropRejected], ClipExcerpt(oneLine(r.Target)))
+		if r.leftOut() && strings.TrimSpace(r.Reason) != "" || !r.leftOut() && refused {
+			got[id] = true
+		}
+	}
+	return slices.DeleteFunc(slices.Clone(read), func(id string) bool { return !got[id] })
+}
+
 // IngestDreamNotes filters the answer against the pass and queues what passes
 // in the project's queue, in one backend commit with a dream.notes_ingested
 // event: its own, so this pass never silences the reminder of the sessions'
@@ -642,6 +662,9 @@ func IngestDreamNotes(repoDir, projDir string, pass DreamNotesPass, answered []i
 			}
 		}
 		payload := res.payload(pass, answered, now)
+		if pass.Due { // which were answered, for the queue of the ones without a condition (F-0820)
+			payload["notes_answered"] = strings.Join(dueAnswered(pass.read(answered), answer, kept, dropped), ",")
+		}
 		run.payload(payload)
 		if err := store.AppendEvent(repoDir, domain.NewEvent("dream", "dream.notes_ingested", payload, EventActor())); err != nil {
 			return "", err

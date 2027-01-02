@@ -2,6 +2,7 @@ package lint
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/henriquesakata/cerne/internal/domain"
 	"github.com/henriquesakata/cerne/internal/store"
@@ -50,4 +51,39 @@ func noteReachFindings(notes []store.Note) []Finding {
 		"%d active notes have no trigger and no link, so they reach an agent only through a shared component, a file both cite or a search: %s — give one a trigger "+
 			"('cerne note when <id> edit:<path>|bash:<words>') or link it to the work it informs ('cerne note link <id> --informs <F-…>')",
 		len(ids), capNames(ids))}}
+}
+
+// ConditionQueue are the active notes that wait for a condition (F-0820), in
+// the order given: those with none, that no collected pass answered and no
+// open proposal holds. The short pass takes them and the lint counts them.
+func ConditionQueue(notes []store.Note, proposals []store.DreamProposal, events []domain.Event) []store.Note {
+	out := map[string]bool{} // answered, or waiting for a person
+	for _, e := range events {
+		if e.Type != "dream.notes_ingested" {
+			continue
+		}
+		// The short pass says which notes it answered; of a whole one, every note
+		// of a collected part was.
+		ids := e.Payload["notes_read"]
+		if e.Payload["due"] == "true" {
+			ids = e.Payload["notes_answered"]
+		}
+		for _, id := range strings.Split(ids, ",") {
+			out[domain.CanonicalID(id)] = true
+		}
+	}
+	for _, p := range proposals {
+		if p.Status == store.DreamOpen {
+			for _, id := range strings.Split(p.Target, ",") {
+				out[id] = true
+			}
+		}
+	}
+	var wait []store.Note
+	for _, n := range notes {
+		if n.State == domain.NoteActive && len(domain.WithoutAbout(n.When)) == 0 && !out[n.ID] {
+			wait = append(wait, n)
+		}
+	}
+	return wait
 }

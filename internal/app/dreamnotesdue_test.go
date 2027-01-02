@@ -69,12 +69,12 @@ func TestDueNotes(t *testing.T) {
 		queue  []store.DreamProposal
 		waits  bool
 	}{
-		"two cards called it noise":           {note: subject, events: two, waits: true},
-		"one card":                            {note: subject, events: two[:1]},
-		"as many helps as noises":             {note: subject, events: append(slices.Clone(two), helped(1, "F-0003", "link"), helped(1, "F-0004", "link"))},
-		"the same card twice":                 {note: subject, events: []domain.Event{noise(1, "F-0001"), noise(2, "F-0001")}},
-		"by component, with its own moment":   {note: edit, events: []domain.Event{noise(1, "F-0001", "component:cli"), noise(2, "F-0002", "component:cli")}},
-		"by component, with none":             {note: subject, events: []domain.Event{noise(1, "F-0001", "component:cli"), noise(2, "F-0002", "component:cli")}, waits: true},
+		"two cards called it noise":         {note: subject, events: two, waits: true},
+		"one card":                          {note: subject, events: two[:1]},
+		"as many helps as noises":           {note: subject, events: append(slices.Clone(two), helped(1, "F-0003", "link"), helped(1, "F-0004", "link"))},
+		"the same card twice":               {note: subject, events: []domain.Event{noise(1, "F-0001"), noise(2, "F-0001")}},
+		"by component, with its own moment": {note: edit, events: []domain.Event{noise(1, "F-0001", "component:cli"), noise(2, "F-0002", "component:cli")}},
+		"by component, with none":           {note: subject, events: []domain.Event{noise(1, "F-0001", "component:cli"), noise(2, "F-0002", "component:cli")}, waits: true},
 		// F-0825 crit. 4: noise before the moment does not make a note wait.
 		"by component and the file reminder":  {note: edit, events: []domain.Event{noise(1, "F-0001", "component:cli", "edit:a/x"), noise(2, "F-0002", "bash:make")}, waits: true},
 		"by the package alone":                {note: edit, events: []domain.Event{noise(1, "F-0001", "path:a/x"), noise(2, "F-0002", "path:a/x")}},
@@ -136,7 +136,7 @@ func dueFixture(t *testing.T) (repo, proj, cache string) {
 	seedNotes(t, repo, proj,
 		store.Note{ID: "N-0001", Title: "Alpha", Reason: "alpha body", Gist: "a", Components: []string{"cli"}, CreatedAt: dueT0},
 		store.Note{ID: "N-0002", Title: "Bravo", Reason: "bravo body", Gist: "b", When: []string{"bash:git tag"}, Components: []string{"app"}, CreatedAt: dueT0},
-		store.Note{ID: "N-0003", Title: "Charlie", Reason: "charlie body", Gist: "charlie gist", Components: []string{"ui"}, CreatedAt: dueT0})
+		store.Note{ID: "N-0003", Title: "Charlie", Reason: "charlie body", Gist: "charlie gist", When: []string{"edit:internal/cli/b.go"}, Components: []string{"ui"}, CreatedAt: dueT0})
 	if _, err := SetNoteWhen(repo, proj, "N-0001", []string{"edit:internal/cli/**"}); err != nil {
 		t.Fatal(err)
 	}
