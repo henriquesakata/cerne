@@ -159,7 +159,8 @@ func answerAsk(cmd *cobra.Command, ctx projCtx, prompt string) error {
 	// lose the sources already found — fall back to the delegation output.
 	var answer string
 	var usage llm.Usage
-	prov, err := llm.NewProvider(ctx.cfg.LLM)
+	model := project.AskModel(ctx.projDir)
+	prov, err := llm.NewAskProvider(ctx.cfg.LLM, model)
 	if err == nil {
 		answer, usage, err = llm.CompleteAsk(cmd.Context(), prov, ask.OneShotRule+prompt)
 	}
@@ -167,7 +168,11 @@ func answerAsk(cmd *cobra.Command, ctx projCtx, prompt string) error {
 		return err // Ctrl-C is not a model failure: scripts must see it
 	}
 	if err != nil {
-		fmt.Fprintf(cmd.ErrOrStderr(), "cerne ask: the model failed (%s); here are the sources to answer from\n", askFailureCause(err))
+		from := ""
+		if model != "" { // outside the cut: it may be why, cerne cannot tell
+			from = fmt.Sprintf("; the model asked for, %q, comes from ask.model", model)
+		}
+		fmt.Fprintf(cmd.ErrOrStderr(), "cerne ask: the model failed (%s)%s; here are the sources to answer from\n", askFailureCause(err), from)
 		fmt.Fprint(cmd.OutOrStdout(), prompt)
 		return nil
 	}
