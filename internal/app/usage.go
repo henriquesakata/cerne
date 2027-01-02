@@ -69,6 +69,8 @@ type UsageReport struct {
 	// CallTimes is where the agents' wait on cerne was, as `cerne stats --calls`
 	// says it (F-0805).
 	CallTimes CallTimes `json:"call_times"`
+	// Answers is what the models answering cerne ask spent (F-0828).
+	Answers []ModelAnswers `json:"answers"`
 	// Dream is the dreaming passes of the period, null while none ever ran
 	// (F-0731).
 	Dream *DreamReport `json:"dream"`
@@ -133,6 +135,7 @@ func Usage(repoDir, cacheDir string, now time.Time, days int) (UsageReport, erro
 	}
 	return UsageReport{
 		CallTimes: times,
+		Answers:   answerUsage(cacheDir, since),
 		Dream:     dream,
 		Days:      days,
 		Since:     since,

@@ -1,8 +1,10 @@
 package app
 
 import (
+	"cmp"
 	"encoding/json"
 	"path/filepath"
+	"slices"
 	"time"
 
 	"github.com/henriquesakata/cerne/internal/llm"
@@ -32,4 +34,45 @@ func RecordAnswer(cacheDir string, now time.Time, channel string, u llm.Usage) {
 		return
 	}
 	appendNDJSON(filepath.Join(cacheDir, answerLogFile), append(line, '\n'))
+}
+
+// ModelAnswers is what one model answered in the period: the measured answers
+// with their tokens, and the unmeasured ones, only counted. Model "" is
+// unknown.
+type ModelAnswers struct {
+	Model        string `json:"model"`
+	Measured     int    `json:"measured"`
+	Unmeasured   int    `json:"unmeasured"`
+	InputTokens  int    `json:"input_tokens"`
+	OutputTokens int    `json:"output_tokens"`
+}
+
+// answerUsage sums the answers from since on by model, most input first; never
+// nil.
+func answerUsage(cacheDir string, since time.Time) []ModelAnswers {
+	recs, _ := decodeLines(filepath.Join(cacheDir, answerLogFile), since, func(r answerRecord) bool { return r.Channel != "" })
+	by := map[string]*ModelAnswers{}
+	for _, r := range recs {
+		m := by[r.Model]
+		if m == nil {
+			m = &ModelAnswers{Model: r.Model}
+			by[r.Model] = m
+		}
+		if !r.Measured {
+			m.Unmeasured++
+			continue
+		}
+		m.Measured++
+		m.InputTokens += r.InputTokens
+		m.OutputTokens += r.OutputTokens
+	}
+	out := make([]ModelAnswers, 0, len(by))
+	for _, m := range by {
+		out = append(out, *m)
+	}
+	slices.SortFunc(out, func(a, b ModelAnswers) int {
+		// A named model comes before the unknown one on a tie.
+		return cmp.Or(cmp.Compare(b.InputTokens, a.InputTokens), cmp.Compare(b.Model, a.Model))
+	})
+	return out
 }
