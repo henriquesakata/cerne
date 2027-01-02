@@ -31,9 +31,14 @@ func orcaSession() bool {
 	return os.Getenv("CLAUDE_CODE_SESSION_ATTENDED") == "0" && os.Getenv("ORCA_STRUCTURED_SESSION") != "" && orcaTree()
 }
 
+// orcaWait bounds the walk: a hook never holds a session (N-0021).
+var orcaWait = 2 * time.Second // var: a test reads the tree under load (B-0206)
+
 // orcaTree walks the process tree once per process.
-var orcaTree = sync.OnceValue(func() bool {
-	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+var orcaTree = sync.OnceValue(walkOrca)
+
+func walkOrca() bool {
+	ctx, cancel := context.WithTimeout(context.Background(), orcaWait)
 	defer cancel()
 	// One ps per level: asking the whole table for the names costs far more on macOS.
 	return startedByOrca(func(pid int) (int, string) {
@@ -43,7 +48,7 @@ var orcaTree = sync.OnceValue(func() bool {
 		}
 		return psLine(string(out))
 	}, os.Getppid())
-})
+}
 
 // psLine reads the parent and the program name of one line of ps.
 func psLine(line string) (int, string) {
