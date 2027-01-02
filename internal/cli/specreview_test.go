@@ -197,7 +197,7 @@ func TestApproveCheckSpecReviewLine(t *testing.T) {
 		return reviewLine(out)
 	}
 	none := "Spec review: none recorded — " + app.AnnounceAsk(app.KindSpecReview, id) + ", then run a fresh-context spec critic and record it: cerne spec review " + id +
-		` --verdict approve|request-changes --file <findings.md> (how: cerne guide "spec review")`
+		` --verdict approve|request-changes --reversible yes|no --structural yes|no [--why "<reason>"] --file <findings.md> (how: cerne guide "spec review")`
 	if got := line(); got != none {
 		t.Errorf("line = %q, want %q", got, none)
 	}

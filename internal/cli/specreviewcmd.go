@@ -36,6 +36,9 @@ func newSpecReviewCmd() *cobra.Command {
 		},
 	}
 	cmd.Flags().StringVar(&round.Verdict, "verdict", "", "what the critic concluded (closed set: approve,request-changes)")
+	cmd.Flags().StringVar(&round.Reversible, "reversible", "", "the critic's answer: can the change be undone later? (closed set: yes,no)")
+	cmd.Flags().StringVar(&round.Structural, "structural", "", "the critic's answer: does it change the architecture or the project's structure? (closed set: yes,no)")
+	cmd.Flags().StringVar(&round.Why, "why", "", "the critic's reason, up to 300 characters; required when an answer leaves the approval to a person")
 	cmd.Flags().StringVar(&file, "file", "", "file with the critic's findings (defaults to piped stdin)")
 	cmd.Flags().BoolVar(&start, "start", false, "announce that you are starting the critic; takes no other option of the answer")
 	cmd.Flags().BoolVar(&round.Earlier, "spec-changed", false, "the critic read a text the spec no longer has")

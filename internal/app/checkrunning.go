@@ -126,7 +126,7 @@ func AnswerCommand(kind, id string) string {
 	if kind == KindBugCheck {
 		return verifyTemplate(id)
 	}
-	return "cerne spec review " + id + " --verdict approve|request-changes --file <findings.md>"
+	return "cerne spec review " + id + ` --verdict approve|request-changes --reversible yes|no --structural yes|no [--why "<reason>"] --file <findings.md>`
 }
 
 // startCommand is what announces the check or the read of kind on card id.
@@ -139,8 +139,12 @@ func startCommand(kind, id string) string {
 
 // AnnounceAsk tells whoever starts the agent of kind to announce it first.
 func AnnounceAsk(kind, id string) string {
-	return "announce it first, yourself, with '" + startCommand(kind, id) +
+	ask := "announce it first, yourself, with '" + startCommand(kind, id) +
 		"' (optional: the card then shows it running; if that fails, start the agent anyway)"
+	if kind == KindSpecReview {
+		ask += ", hand the critic '" + impactGuide + "' to answer"
+	}
+	return ask
 }
 
 // RunningOn is what is in progress on card f, read from the log of repoDir.
