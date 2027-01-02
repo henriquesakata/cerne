@@ -8,7 +8,6 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
-	"runtime"
 	"strconv"
 	"strings"
 	"testing"
@@ -219,12 +218,7 @@ func (tb *startTable) check(t *testing.T, r startRow, builder, sess, text string
 func claudeStart(t *testing.T, tb *startTable, sess, source string) (int, string) {
 	t.Helper()
 	t.Setenv("CLAUDE_PROJECT_DIR", tb.projDir)
-	if tb.orca {
-		t.Setenv("CLAUDE_CODE_SESSION_ATTENDED", "0")
-		t.Setenv("ORCA_STRUCTURED_SESSION", "1")
-	} else {
-		t.Setenv("CLAUDE_CODE_SESSION_ATTENDED", "1")
-	}
+	t.Setenv("CLAUDE_CODE_SESSION_ATTENDED", "1")
 	cfg, _, err := project.LoadConfig(tb.projDir)
 	if err != nil {
 		t.Fatal(err)
@@ -234,6 +228,14 @@ func claudeStart(t *testing.T, tb *startTable, sess, source string) (int, string
 		t.Fatal(err)
 	}
 	rules := hooks.SessionRules(true, doclang.PT, false) + linkedNoteRule(tb.projDir) + "\n"
+	if tb.orca { // the words InBackground adds in an Orca session
+		const wait = "running in the background"
+		orca := strings.Replace(rules, wait+", then stop", wait+" with the longest Bash `timeout`, then stop", 1)
+		if orca == rules {
+			t.Fatal("the rules have no wait at a human gate to fit to Orca")
+		}
+		rules = orca
+	}
 	if strings.Contains(string(script), "cerne hook command-names") {
 		if strings.Contains(string(script), "CERNE_HOOK_NAMES_BY_CHANNEL=1 cerne") {
 			t.Setenv("CERNE_HOOK_NAMES_BY_CHANNEL", "1")
@@ -360,18 +362,10 @@ func TestSessionStartTable(t *testing.T) {
 }
 
 // F-0813 crit. 1: an Orca session is told more at the gate. One row holds it to
-// the limit, the one of the table above with the least room left. A stand-in ps
-// answers cerne's walk up the process tree.
+// the limit, the one of the table above with the least room left.
+// B-0206: the line is added by hand, with no process read. That cerne says it
+// from the process tree is TestInBackgroundInAnOrcaSession, in internal/hooks.
 func TestSessionStartOrcaContract(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("no ps: always unattended on Windows")
-	}
-	fake := t.TempDir()
-	const ps = "#!/bin/sh\nfor a; do last=$a; done\nif [ \"$last\" = 424242 ]; then echo '1 orca-provider-exec'; else echo '424242 claude'; fi\n"
-	if err := os.WriteFile(filepath.Join(fake, "ps"), []byte(ps), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	t.Setenv("PATH", fake+string(os.PathListSeparator)+os.Getenv("PATH"))
 	releaseAhead(t)
 	tb := newStartTable(t, tableProject{large: true})
 	tb.orca = true
@@ -382,9 +376,6 @@ func TestSessionStartOrcaContract(t *testing.T) {
 	r := startRow{direction: 2000, notices: 30, oneOff: true}
 	tb.prepare(t, r, "orca", hooks.ProviderClaude)
 	total, text := claudeStart(t, tb, "orca", "startup")
-	if !strings.Contains(text, "longest Bash `timeout`") {
-		t.Fatalf("not an Orca start:\n%.1500s", text)
-	}
 	tb.check(t, r, "claude", "orca", text, total, false)
 	t.Logf("total %d", total)
 }
