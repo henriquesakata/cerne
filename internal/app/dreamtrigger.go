@@ -30,16 +30,6 @@ func (c dreamNotesCheck) place(p *store.DreamProposal, r RawDreamNote, id string
 	cards, miss := c.cards[id], c.misses[id]
 	p.WhenBefore, p.ComponentsBefore = n.When, n.Components
 	when, comps := n.When, n.Components
-	if r.When != nil {
-		to, reason := proposedWhen(n.When, r.When)
-		if reason != "" {
-			return reason
-		}
-		if !sameItems(to, when) {
-			when = to
-			p.NewWhen = &when
-		}
-	}
 	if r.Components != nil {
 		norm := domain.NormalizeComponents(r.Components)
 		if len(norm) == 0 && len(r.Components) > 0 {
@@ -48,6 +38,16 @@ func (c dreamNotesCheck) place(p *store.DreamProposal, r RawDreamNote, id string
 		if !sameItems(norm, comps) {
 			comps = append([]string{}, norm...)
 			p.NewComponents = &comps
+		}
+	}
+	if r.When != nil {
+		to, reason := c.proposedWhen(n, comps, r.When)
+		if reason != "" {
+			return reason
+		}
+		if !sameItems(to, when) {
+			when = to
+			p.NewWhen = &when
 		}
 	}
 	// Without noise, only a condition: for a note that has none, was missed on a
@@ -93,25 +93,6 @@ func (c dreamNotesCheck) place(p *store.DreamProposal, r RawDreamNote, id string
 	}
 	p.Missed, p.Relearned = miss.Missed, miss.Relearned
 	return ""
-}
-
-// proposedWhen is the conditions a proposal of raw leaves a note that has:
-// those of raw and the about: the note has, the one raw gives left out, since a
-// pass never chooses a subject (F-0816). The list is empty, never nil, when it
-// clears them: nil says "stays". The reason is "" when it holds.
-func proposedWhen(has, raw []string) ([]string, string) {
-	norm, err := domain.NormalizeNoteTriggers(raw)
-	if err != nil || len(norm) == 0 && len(raw) > 0 { // only [] clears
-		return nil, DreamDropTrigger
-	}
-	to := append([]string{}, domain.WithoutAbout(norm)...)
-	if words := domain.AboutWords(has); words != nil {
-		if slices.Contains(to, domain.TriggerAlways) || slices.Contains(to, domain.TriggerSubject) {
-			return nil, DreamDropAbout
-		}
-		to = append(to, domain.AboutTrigger(words))
-	}
-	return to, ""
 }
 
 func sameItems(a, b []string) bool {
@@ -206,7 +187,8 @@ func moveTakesHelped(repoDir, projDir string, p store.DreamProposal) bool {
 	if p.NewComponents != nil {
 		comps = *p.NewComponents
 	}
-	return takesHelped(cards[p.Target].Feedback, files, p.WhenBefore, when, p.ComponentsBefore, comps)
+	return takesHelped(cards[p.Target].Feedback, files, p.WhenBefore, when, p.ComponentsBefore, comps) ||
+		takesSubject(repoDir, p, cards[p.Target].HelpedCards)
 }
 
 // moveNote changes the triggers and components of an accepted "trigger"

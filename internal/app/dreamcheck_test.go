@@ -148,7 +148,7 @@ func TestFilterDreamNotes_Check(t *testing.T) {
 		"no reason":                 {map[string]any{"reason": ""}, DreamDropNoReason},
 		"two notes":                 {map[string]any{"target": "N-0001,N-0002"}, DreamDropTarget},
 	} {
-		kept, dropped, err := FilterDreamNotes(repo, proj, pass, nil, rawNotes(t, checkAnswer(t, c.over)))
+		kept, dropped, _, err := FilterDreamNotes(repo, proj, pass, nil, rawNotes(t, checkAnswer(t, c.over)))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -167,7 +167,7 @@ func TestFilterDreamNotes_Check(t *testing.T) {
 // F-0736 crit. 3: what the agent wrote goes to the shared backend redacted.
 func TestFilterDreamNotes_CheckIsRedacted(t *testing.T) {
 	repo, proj, _, pass := checkFixture(t)
-	kept, _, err := FilterDreamNotes(repo, proj, pass, nil, rawNotes(t, checkAnswer(t, map[string]any{"fails": "password = hunter2hunter2"})))
+	kept, _, _, err := FilterDreamNotes(repo, proj, pass, nil, rawNotes(t, checkAnswer(t, map[string]any{"fails": "password = hunter2hunter2"})))
 	if err != nil || len(kept) != 1 || strings.Contains(kept[0].Check.Fails, "hunter2") {
 		t.Fatalf("%+v %v", kept, err)
 	}
@@ -177,7 +177,7 @@ func TestFilterDreamNotes_CheckIsRedacted(t *testing.T) {
 // once it waits, was accepted or rejected; another rule of that note does.
 func TestFilterDreamNotes_CheckDoesNotComeBack(t *testing.T) {
 	repo, proj, _, pass := checkFixture(t)
-	first, _, err := FilterDreamNotes(repo, proj, pass, nil, rawNotes(t, checkAnswer(t, nil)))
+	first, _, _, err := FilterDreamNotes(repo, proj, pass, nil, rawNotes(t, checkAnswer(t, nil)))
 	if err != nil || len(first) != 1 {
 		t.Fatal(first, err)
 	}
@@ -186,11 +186,11 @@ func TestFilterDreamNotes_CheckDoesNotComeBack(t *testing.T) {
 	for status, reason := range map[string]string{store.DreamOpen: DreamDropAlready, store.DreamAccepted: DreamDropAlready, store.DreamRejected: DreamDropRejected} {
 		queue := []store.DreamProposal{first[0]}
 		queue[0].Status = status
-		kept, dropped, err := FilterDreamNotes(repo, proj, pass, queue, rawNotes(t, reworded))
+		kept, dropped, _, err := FilterDreamNotes(repo, proj, pass, queue, rawNotes(t, reworded))
 		if err != nil || len(kept) != 0 || len(dropped[reason]) != 1 {
 			t.Errorf("%s: kept %+v, dropped %v %v", status, kept, dropped, err)
 		}
-		if kept, dropped, err = FilterDreamNotes(repo, proj, pass, queue, rawNotes(t, other)); err != nil || len(kept) != 1 {
+		if kept, dropped, _, err = FilterDreamNotes(repo, proj, pass, queue, rawNotes(t, other)); err != nil || len(kept) != 1 {
 			t.Errorf("%s, another rule: kept %+v, dropped %v %v", status, kept, dropped, err)
 		}
 	}
@@ -363,7 +363,7 @@ func TestDreamCheck_TheCardHoldsTheNote(t *testing.T) {
 			}
 		}
 		for reason, answer := range map[string]string{DreamDropCheckWaits: retire, DreamDropCardOpen: other} {
-			kept, dropped, err := FilterDreamNotes(repo, proj, pass, nil, rawNotes(t, answer))
+			kept, dropped, _, err := FilterDreamNotes(repo, proj, pass, nil, rawNotes(t, answer))
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -453,7 +453,7 @@ func TestDreamCheck_FeatureFlowOff(t *testing.T) {
 			t.Errorf("the request still says %q", no)
 		}
 	}
-	kept, dropped, err := FilterDreamNotes(repo, proj, pass, nil, rawNotes(t, checkAnswer(t, nil)))
+	kept, dropped, _, err := FilterDreamNotes(repo, proj, pass, nil, rawNotes(t, checkAnswer(t, nil)))
 	if err != nil || len(kept) != 0 || len(dropped[DreamDropNoFlow]) != 1 {
 		t.Errorf("kept %+v, dropped %v %v", kept, dropped, err)
 	}
@@ -518,7 +518,7 @@ func holds(t *testing.T, repo, proj, cache, name, id, card string) {
 	}
 	answer := `[` + strings.Trim(checkAnswer(t, map[string]any{"target": id, "proof": []any{map[string]any{"note": id, "text": checkOther}}}), "[]") +
 		`,{"kind":"retire","target":"` + id + `","why":"in-code","proof":[{"file":"cmd/a.go","text":"package cmd\n// every file has one"}],"reason":"r"}]`
-	kept, dropped, err := FilterDreamNotes(repo, proj, pass, nil, rawNotes(t, answer))
+	kept, dropped, _, err := FilterDreamNotes(repo, proj, pass, nil, rawNotes(t, answer))
 	held := []string{id + " (" + card + ")"}
 	if err != nil || len(kept) != 0 || !slices.Equal(dropped[DreamDropCardOpen], held) || !slices.Equal(dropped[DreamDropCheckWaits], held) {
 		t.Errorf("%s: kept %+v, dropped %v %v", name, kept, dropped, err)
@@ -566,7 +566,7 @@ func TestDreamCheck_AnUnreadCardHolds(t *testing.T) {
 		if !errors.Is(err, ErrDreamStale) || !strings.Contains(err.Error(), "could not be read") || backendCommits(t, repo) != before {
 			t.Errorf("%s: accept: %v", name, err)
 		}
-		kept, dropped, err := FilterDreamNotes(repo, proj, pass, nil, rawNotes(t, other))
+		kept, dropped, _, err := FilterDreamNotes(repo, proj, pass, nil, rawNotes(t, other))
 		if err != nil || len(kept) != 0 || len(dropped[DreamDropCardOpen]) != 1 {
 			t.Errorf("%s: kept %+v, dropped %v %v", name, kept, dropped, err)
 		}
@@ -613,7 +613,7 @@ func TestAcceptDream_CheckTitleTakenWaits(t *testing.T) {
 // around it go.
 func TestFilterDreamNotes_CheckKeepsIndentation(t *testing.T) {
 	repo, proj, _, pass := checkFixture(t)
-	kept, _, err := FilterDreamNotes(repo, proj, pass, nil, rawNotes(t, checkAnswer(t, map[string]any{"passes": "\r\n\n    indented first\r\n\tsecond\n\n", "fails": "  \n  other"})))
+	kept, _, _, err := FilterDreamNotes(repo, proj, pass, nil, rawNotes(t, checkAnswer(t, map[string]any{"passes": "\r\n\n    indented first\r\n\tsecond\n\n", "fails": "  \n  other"})))
 	if err != nil || len(kept) != 1 || kept[0].Check.Passes != "    indented first\n\tsecond" || kept[0].Check.Fails != "  other" {
 		t.Fatalf("%+v %v", kept, err)
 	}
@@ -706,11 +706,11 @@ func TestDreamCheck_TwoRulesOfOneNote(t *testing.T) {
 // example of fences alone is a missing field.
 func TestFilterDreamNotes_CheckDropsFences(t *testing.T) {
 	repo, proj, _, pass := checkFixture(t)
-	kept, _, err := FilterDreamNotes(repo, proj, pass, nil, rawNotes(t, checkAnswer(t, map[string]any{"passes": "```sh\nkeep one\n```\n\n  ~~~~\nkeep two\n  ~~~~", "fails": "```` c++\nbad\n````"})))
+	kept, _, _, err := FilterDreamNotes(repo, proj, pass, nil, rawNotes(t, checkAnswer(t, map[string]any{"passes": "```sh\nkeep one\n```\n\n  ~~~~\nkeep two\n  ~~~~", "fails": "```` c++\nbad\n````"})))
 	if err != nil || len(kept) != 1 || kept[0].Check.Passes != "keep one\n\nkeep two" || kept[0].Check.Fails != "bad" {
 		t.Fatalf("%+v %v", kept, err)
 	}
-	_, dropped, err := FilterDreamNotes(repo, proj, pass, nil, rawNotes(t, checkAnswer(t, map[string]any{"fails": "```go\n\n```"})))
+	_, dropped, _, err := FilterDreamNotes(repo, proj, pass, nil, rawNotes(t, checkAnswer(t, map[string]any{"fails": "```go\n\n```"})))
 	if err != nil || len(dropped[DreamDropNoField]) != 1 {
 		t.Errorf("dropped %v %v", dropped, err)
 	}
@@ -720,7 +720,7 @@ func TestFilterDreamNotes_CheckDropsFences(t *testing.T) {
 // and the spaces around it; the accept asks the same.
 func TestDreamCheck_ACaseOnBothSides(t *testing.T) {
 	repo, proj, cache, pass := checkFixture(t)
-	_, dropped, err := FilterDreamNotes(repo, proj, pass, nil, rawNotes(t, checkAnswer(t, map[string]any{"passes": "keep\n\n  shared  ", "fails": "shared\nbad"})))
+	_, dropped, _, err := FilterDreamNotes(repo, proj, pass, nil, rawNotes(t, checkAnswer(t, map[string]any{"passes": "keep\n\n  shared  ", "fails": "shared\nbad"})))
 	if err != nil || len(dropped[DreamDropSameExamples]) != 1 {
 		t.Fatalf("dropped %v %v", dropped, err)
 	}
@@ -822,11 +822,11 @@ func TestDreamCheck_TheSuccessorDoesNotAskAgain(t *testing.T) {
 	answer := func(text string) []RawDreamNote {
 		return rawNotes(t, checkAnswer(t, map[string]any{"target": succ.ID, "proof": cite(text)}))
 	}
-	kept, dropped, err := FilterDreamNotes(repo, proj, pass, queue, answer(checkQuote))
+	kept, dropped, _, err := FilterDreamNotes(repo, proj, pass, queue, answer(checkQuote))
 	if err != nil || len(kept) != 0 || len(dropped[DreamDropAlready]) != 1 {
 		t.Errorf("the same rule: kept %+v, dropped %v %v", kept, dropped, err)
 	}
-	if kept, dropped, err = FilterDreamNotes(repo, proj, pass, queue, answer(checkOther)); err != nil || len(kept) != 1 {
+	if kept, dropped, _, err = FilterDreamNotes(repo, proj, pass, queue, answer(checkOther)); err != nil || len(kept) != 1 {
 		t.Errorf("another rule: kept %+v, dropped %v %v", kept, dropped, err)
 	}
 }

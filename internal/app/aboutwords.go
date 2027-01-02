@@ -35,18 +35,32 @@ const (
 // checkCommonSubject refuses a word in the title or spec of too many delivered
 // cards: it would hide the note from few of them.
 func checkCommonSubject(repoDir string, words []string) error {
-	features, err := store.LoadAllFeatures(repoDir)
+	texts, err := deliveredTexts(repoDir)
 	if err != nil {
 		return err
 	}
-	cards := deliveredCards(features)
-	if len(cards) < aboutCommonCards {
-		return nil
+	return commonSubject(texts, words)
+}
+
+// deliveredTexts is the title and spec of each delivered card.
+func deliveredTexts(repoDir string) ([]string, error) {
+	features, err := store.LoadAllFeatures(repoDir)
+	if err != nil {
+		return nil, err
 	}
+	cards := deliveredCards(features)
 	texts := make([]string, len(cards))
 	for i, c := range cards {
 		spec, _ := docsText(repoDir, c.ID, "spec") // an unread spec has no word
 		texts[i] = c.Title + "\n" + spec
+	}
+	return texts, nil
+}
+
+// commonSubject is checkCommonSubject over the texts already read.
+func commonSubject(texts, words []string) error {
+	if len(texts) < aboutCommonCards {
+		return nil
 	}
 	var refusals []error
 	for _, w := range words {
@@ -56,8 +70,8 @@ func checkCommonSubject(repoDir string, words []string) error {
 				n++
 			}
 		}
-		if n*100 > len(cards)*aboutCommonPercent {
-			refusals = append(refusals, fmt.Errorf("%w: %q is in %d of the %d delivered cards, more than %d%%", ErrAboutCommon, w, n, len(cards), aboutCommonPercent))
+		if n*100 > len(texts)*aboutCommonPercent {
+			refusals = append(refusals, fmt.Errorf("%w: %q is in %d of the %d delivered cards, more than %d%%", ErrAboutCommon, w, n, len(texts), aboutCommonPercent))
 		}
 	}
 	return errors.Join(refusals...)

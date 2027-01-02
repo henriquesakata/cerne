@@ -286,6 +286,7 @@ func byReach(repoDir string, notes []store.Note, events []domain.Event) ([]store
 // duePlaces is, per note, why it waits and where it showed up before.
 func duePlaces(repoDir string, due []dueNote) map[string][]string {
 	out := map[string][]string{}
+	titles := cardTitles(repoDir)
 	ids := make([]string, len(due))
 	for i, d := range due {
 		ids[i] = d.note.ID
@@ -303,10 +304,19 @@ func duePlaces(repoDir string, due []dueNote) map[string][]string {
 			cards []string
 		}{{atMoment, d.noise}, {"noise before its moment on", d.early}, {"helped on", d.helped}, {"missed on", d.miss.Missed}, {"learned again by", d.miss.Relearned}} {
 			if len(x.cards) > 0 {
-				said = append(said, x.what+" "+strings.Join(x.cards, ", "))
+				said = append(said, x.what+" "+strings.Join(titled(x.cards, titles), ", "))
 			}
 		}
-		out[d.note.ID] = []string{line + strings.Join(said, "; ")}
+		if len(said) > 0 {
+			out[d.note.ID] = []string{line + strings.Join(said, "; ")}
+		}
+		if len(domain.WithoutAbout(d.note.When)) == 0 {
+			ask := "It does not say when it holds yet: propose its condition in \"when\""
+			if d.note.Gist == "" {
+				ask += ", and its \"gist\""
+			}
+			out[d.note.ID] = append(out[d.note.ID], ask+".")
+		}
 	}
 	before, err := notePlacesBefore(repoDir, ids)
 	for _, id := range ids {
@@ -315,6 +325,27 @@ func duePlaces(repoDir string, due []dueNote) map[string][]string {
 			continue
 		}
 		out[id] = append(out[id], before[id]...)
+	}
+	return out
+}
+
+// cardTitles is the title of each card of the project; unread, none has one.
+func cardTitles(repoDir string) map[string]string {
+	features, _ := store.LoadAllFeatures(repoDir) // unread: the ids go alone (N-0021)
+	out := map[string]string{}
+	for _, f := range features {
+		out[f.ID] = RedactSecrets(oneLine(f.Title))
+	}
+	return out
+}
+
+// titled is cards, each with its title.
+func titled(cards []string, titles map[string]string) []string {
+	out := make([]string, len(cards))
+	for i, c := range cards {
+		if out[i] = c; titles[c] != "" {
+			out[i] = c + " (" + titles[c] + ")"
+		}
 	}
 	return out
 }
@@ -400,7 +431,8 @@ const dreamDueCriterion = `Read each note below whole and open the code it talks
 `
 
 // dreamDueReading is how to read what the request says of each note.
-const dreamDueReading = `- The line "Since its last review" is what put the note here, and it is about the place the note has now. Noise before its moment is listed there and did not put it here. An answer the "Cards:" line has and that one does not is about an earlier place, or was seen in that review.
+const dreamDueReading = `- The line "Since its last review" (or "Since it was written") says what the cards answered about the place the note has now. Noise before its moment is listed there and did not put it here. An answer the "Cards:" line has and that one does not is about an earlier place, or was seen in that review.
+- A note that "does not say when it holds yet" is here for that: give "when" with the moment of whoever needs it. When no moment fits, say why in left_out.
 - A note with no edit: or bash: condition has no moment: noise in a context means it showed up where it did not serve, so take that context out. Keep every context where it helped.
 - A card that missed the note, or learned again what it says, shows a moment the note does not cover: add it.
 - A line "Until <date> it showed up on" is a place the note already left. Do not propose to go back to it, unless the answers since then show that leaving it was the mistake, and then say so in "reason".
@@ -411,7 +443,7 @@ const dreamDueReading = `- The line "Since its last review" is what put the note
 // place needs.
 func dreamNotesDuePrompt(l doclang.Lang, notes []dreamNoteBlock, cardsUnread bool, components []string, focus, answer string) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "You are reviewing where %d notes of one project show up. A note is durable knowledge every agent of the project is shown when it matters. The delivered cards say that these ones arrive where they do not serve, or do not arrive where they are needed. For each one, say where it should show up. A person accepts or rejects each proposal, and no note changes before that.\n\n", len(notes))
+	fmt.Fprintf(&b, "You are reviewing where %d notes of one project show up. A note is durable knowledge every agent of the project is shown when it matters. Some are here because delivered cards say they arrive where they do not serve, or do not arrive where they are needed; the others do not say yet when they hold. For each one, say where it should show up. A person accepts or rejects each proposal, and no note changes before that.\n\n", len(notes))
 	b.WriteString(dreamDueCriterion + dreamCardsRead(cardsUnread) + dreamDueReading)
 	if focus = strings.TrimSpace(focus); focus != "" {
 		fmt.Fprintf(&b, "\nFocus of this project, from its owner:\n%s\n", focus)
@@ -421,10 +453,10 @@ func dreamNotesDuePrompt(l doclang.Lang, notes []dreamNoteBlock, cardsUnread boo
 	fmt.Fprintf(&b, `
 Answer with ONE JSON array, written to %s, and nothing else in it. Each element is one of:
 {"kind": "trigger", "target": "N-0001", "when": ["edit:path/from/the/root/**"], "components": ["name"], "gist": "", "reason": ""}
-{"kind": "left_out", "text": "N-0001: what you considered", "reason": "why its place stays"}
+{"kind": "left_out", "target": "N-0001", "text": "N-0001: what you considered", "reason": "why its place stays, or why no condition fits"}
 Give one element for each note. cerne drops any other kind.
 
-The notes, the ones with most signals first:
+The notes, the ones with signals first:
 
 `, answer)
 	for _, n := range notes {

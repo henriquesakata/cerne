@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 	"unicode"
 
@@ -110,6 +111,10 @@ type dreamNotesCheck struct {
 	misses           map[string]noteMiss // F-0748
 	checks           map[string]dreamCheckCard
 	checksErr        error
+	// The about: conditions left out of their proposals (F-0820), and the texts
+	// of the delivered cards they are weighed against, read once.
+	refused   *[]string
+	delivered func() ([]string, error)
 }
 
 // holder is the card that holds note id, "" when none does. With the log
@@ -142,12 +147,13 @@ func versionedFiles(projDir string) (map[string]bool, error) {
 // judge whether a note is useless: it checks that what the agent quotes exists,
 // that no note leaves for one that leaves too, and that a person did not decide
 // the same already. It writes nothing.
-func FilterDreamNotes(repoDir, projDir string, pass DreamNotesPass, queue []store.DreamProposal, raw []RawDreamNote) ([]store.DreamProposal, map[string][]string, error) {
+func FilterDreamNotes(repoDir, projDir string, pass DreamNotesPass, queue []store.DreamProposal, raw []RawDreamNote) ([]store.DreamProposal, map[string][]string, []string, error) {
 	files, err := versionedFiles(projDir)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
-	c := dreamNotesCheck{repoDir: repoDir, projDir: projDir, pass: pass, versioned: files}
+	c := dreamNotesCheck{repoDir: repoDir, projDir: projDir, pass: pass, versioned: files, refused: new([]string),
+		delivered: sync.OnceValues(func() ([]string, error) { return deliveredTexts(repoDir) })}
 	c.cards, c.cardsErr = noteCardCounts(repoDir)
 	if c.cardsErr == nil {
 		c.misses, c.cardsErr = noteMisses(repoDir, cacheOf(repoDir))
@@ -212,7 +218,7 @@ func FilterDreamNotes(repoDir, projDir string, pass DreamNotesPass, queue []stor
 		}
 		kept = append(kept, p)
 	}
-	return kept, dropped, nil
+	return kept, dropped, *c.refused, nil
 }
 
 // dreamNotesRepeated is why p is not queued again: the same action on the same
@@ -566,6 +572,9 @@ type DreamNotesIngest struct {
 	Dropped      map[string][]string // reason -> the targets
 	LeftOut      []DreamLeftOut
 	LeftOutTotal int
+	// Refused is the about: conditions left out of their proposals, and why
+	// (F-0820); Unanswered the notes of a short pass the answer said nothing of.
+	Refused, Unanswered []string
 }
 
 // payload is what the event of the collection says.
@@ -641,7 +650,7 @@ func IngestDreamNotes(repoDir, projDir string, pass DreamNotesPass, answered []i
 		if err != nil {
 			return "", err
 		}
-		kept, dropped, err := FilterDreamNotes(repoDir, projDir, pass, queue, raw)
+		kept, dropped, refused, err := FilterDreamNotes(repoDir, projDir, pass, queue, raw)
 		if err != nil {
 			return "", err
 		}
@@ -652,10 +661,10 @@ func IngestDreamNotes(repoDir, projDir string, pass DreamNotesPass, answered []i
 		for i := range kept {
 			kept[i].N, kept[i].CreatedAt = n+1+i, now.UTC()
 			if w := kept[i].NewWhen; w != nil {
-				kept[i].Fired = firedIn(*w, cards, acts)
+				kept[i].Fired = firedIn(repoDir, kept[i].Target, *w, cards, acts)
 			}
 		}
-		res = DreamNotesIngest{Received: len(raw), Queued: kept, Dropped: dropped, LeftOut: leftOut, LeftOutTotal: leftOutTotal}
+		res = DreamNotesIngest{Received: len(raw), Queued: kept, Dropped: dropped, LeftOut: leftOut, LeftOutTotal: leftOutTotal, Refused: refused}
 		if len(kept) > 0 {
 			if err := store.SaveDreamProposals(repoDir, append(queue, kept...)); err != nil {
 				return "", err

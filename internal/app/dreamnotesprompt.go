@@ -149,6 +149,7 @@ const dreamTriggerAnswer = `- trigger: the note is right and shows up in the wro
   - bash:<words> (the first words of a shell command, as "bash:git tag"): whoever runs that command needs it;
   - always: a rule of every card, whatever its subject. Rare: it costs every task;
   - subject: only who looks for its subject needs it, with no command or file that calls for it. It takes no other condition.
+  - about:<word>[,<synonym>…], beside edit: or bash: in "when": the note is about a subject narrower than its moment, so whoever touches the same file or runs the same command for another reason does not need it. It then shows up only for a card, file or command that holds one of the words. Give words few cards use, and none when the moment is enough. The about: a note has stays as it is, whatever you give, except on a note a card missed or learned again: there "when" swaps it, or takes it out by not repeating it.
   Noise at its moment (an "edit:<file>" or "bash:…" context: the file or the command reminder brought it) says the condition is too wide: narrow it. Noise before its moment (any other context of a note with an edit: or bash: condition) came before the condition could apply: change neither the condition nor the components for it.
   When the note has "Gist: (none)", give also "gist": the one line an agent reads when the note shows up, what to do or avoid, 160 characters at most. A component is one the project already uses. Never drop a context where the note helped: cerne refuses the proposal.
 `
