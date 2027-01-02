@@ -6,6 +6,7 @@ import (
 
 	"github.com/henriquesakata/cerne/internal/app"
 	"github.com/henriquesakata/cerne/internal/domain"
+	"github.com/henriquesakata/cerne/internal/hooks"
 	"github.com/henriquesakata/cerne/internal/store"
 )
 
@@ -149,5 +150,19 @@ func TestTheQuestionExplainsTheStar(t *testing.T) {
 	help := mustCerne(t, "note", "feedback", "--help")
 	if !strings.Contains(help, "neither you nor a subagent of yours saw") || strings.Contains(help, "or that you did not see") {
 		t.Errorf("help:\n%s", help)
+	}
+}
+
+// F-0824 crit. 4: a subagent is asked, in one sentence, to report the notes;
+// the judge born with the judging package open is not.
+func TestSubagentRulesAskForTheNotesInTheReport(t *testing.T) {
+	ask := "- In your final report, say which cerne notes helped you, which deserve a star (without one you would have made a mistake or redone work) and which were noise, before any last line your task fixes."
+	for _, rules := range []string{hooks.SubagentRules(), hooks.SubagentRulesCodex()} {
+		if strings.Count(rules, ask) != 1 {
+			t.Errorf("rules ask %d times:\n%s", strings.Count(rules, ask), rules)
+		}
+	}
+	if cut := withoutWorkList(hooks.SubagentRules()); strings.Contains(cut, "In your final report") {
+		t.Errorf("the judge is asked:\n%s", cut)
 	}
 }
