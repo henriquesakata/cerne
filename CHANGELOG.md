@@ -21,6 +21,11 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
 
 ### Added
 
+- **Follow the cards from the phone.** `cerne status --person` shows every open card in one group,
+  by whose turn it is, and `cerne status --person <id>` one card with the link to its spec or result
+  on GitHub, GitLab or Gitea. In Claude Code, a message that is only `cards`, `quadro`, `board` or a
+  card's id makes the agent run it. It only reads: approving and accepting are done as before. See
+  `cerne guide "approve from my phone"`.
 - **Costs shows where each model spent.** A flow chart on the Features tab goes from each model to the
   roles it worked in and to the level of the cards, with the thickness by weighted cost and a list of
   the same numbers under it. A card with a role not split by model stays out whole, and the block

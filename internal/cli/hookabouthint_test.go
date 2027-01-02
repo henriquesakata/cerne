@@ -38,6 +38,8 @@ func TestPromptSuggestsContextAbout(t *testing.T) {
 		"short":    "how do I rename a branch?",
 		"15 terms": strings.TrimSuffix(longRequest, " papa"),
 		"a note":   "webhook do cliente retorna timeout após deploy\n" + longRequest,
+		// F-0832 crit. 5: what the app puts before the person's text does not count.
+		"long only by a reminder": "<system-reminder>" + longRequest + "</system-reminder>\nhow do I rename a branch?",
 	} {
 		if out := promptHint(t, "sess-"+name, projDir, prompt); strings.Contains(out, "--about") {
 			t.Errorf("%s: %s", name, out)

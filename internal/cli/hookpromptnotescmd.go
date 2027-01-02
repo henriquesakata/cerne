@@ -60,7 +60,10 @@ func newHookPromptNotesCmd() *cobra.Command {
 			if layerGateAt(in.CWD, in, format) || !deliversContext(format) { // F-0625
 				return nil
 			}
-			notes, ids := promptNotesBlock(in.CWD, in.SessionID, in.Prompt)
+			notes, ids := shortRequestLine(in, format), []string(nil)
+			if notes == "" {
+				notes, ids = promptNotesBlock(in.CWD, in.SessionID, in.Prompt)
+			}
 			block := promptNotices(in, notes, format == "copilot")
 			if block == "" {
 				return nil
@@ -226,17 +229,57 @@ var injectedTurns = []string{"<task-notification", "Another Claude session sent 
 	"<cross-session-message", "<teammate-message", "<system-reminder>",
 	"<ci-monitor-event", "<scheduled-task", "<agent-message", "<bash-input>"}
 
-// injectedTurn reports a prompt the person did not write.
-func injectedTurn(prompt string) bool {
+// afterReminders is prompt without the <system-reminder> blocks at its start,
+// which the app puts before what the person wrote (F-0832). A block that is
+// never closed stays.
+func afterReminders(prompt string) string {
 	prompt = strings.TrimSpace(prompt)
-	return slices.ContainsFunc(injectedTurns, func(p string) bool { return strings.HasPrefix(prompt, p) })
+	for strings.HasPrefix(prompt, "<system-reminder>") {
+		_, rest, closed := strings.Cut(prompt, "</system-reminder>")
+		if !closed {
+			break
+		}
+		prompt = strings.TrimSpace(rest)
+	}
+	return prompt
+}
+
+// injectedTurn reports a prompt the person did not write: nothing but
+// reminders, or, after them, what a host or another session writes.
+func injectedTurn(prompt string) bool {
+	prompt = afterReminders(prompt)
+	return prompt == "" || slices.ContainsFunc(injectedTurns, func(p string) bool { return strings.HasPrefix(prompt, p) })
+}
+
+// shortRequestLine is the line for a message that is only a request for the
+// board or for a card (F-0832): Claude Code alone, under hooks.prompt_notes.
+// The message is read before anything else, so any other one costs nothing.
+func shortRequestLine(in hookInput, format string) string {
+	command := "cerne status --person"
+	switch said := afterReminders(in.Prompt); strings.ToLower(said) {
+	case "cards", "quadro", "board":
+	default:
+		id, ok := domain.SpokenCardID(said)
+		if !ok {
+			return ""
+		}
+		command += " " + id
+	}
+	// Codex and Droid run this hook in Claude's format.
+	if format != "claude" || in.codex() || os.Getenv("CLAUDECODE") != "1" {
+		return ""
+	}
+	if _, projDir, err := project.LoadConfig(in.CWD); err != nil || !project.PromptNotes(projDir) {
+		return ""
+	}
+	return "cerne: the person asked to see the cards: run `" + command + "` and pass its answer on, in the language of the conversation."
 }
 
 // aboutHint is the line for a long request no title matched, in a session
 // bound to no card, once per session (F-0774); "" otherwise. A missing index
 // is a search that did not run.
 func aboutHint(cacheDir, sess, prompt string, cfg project.Config, projDir string) string {
-	if injectedTurn(prompt) || !index.LongRequest(prompt) || app.SeenPromptNotes(cacheDir, sess)[aboutHintKey] {
+	if injectedTurn(prompt) || !index.LongRequest(afterReminders(prompt)) || app.SeenPromptNotes(cacheDir, sess)[aboutHintKey] {
 		return ""
 	}
 	if _, err := os.Stat(filepath.Join(cacheDir, "index.db")); err != nil {

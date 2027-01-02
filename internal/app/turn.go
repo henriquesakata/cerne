@@ -110,17 +110,24 @@ type turnBoard struct {
 	events                 []domain.Event
 }
 
-// waiting reports a card on hold, itself or a card above it, or one that does
-// not say.
-func (b turnBoard) waiting(f store.Feature) bool {
+// holder is the card whose hold keeps f waiting, f itself or one above it, and
+// what it says; "" when none does.
+func (b turnBoard) holder(f store.Feature) (store.Feature, string) {
 	seen := map[string]bool{}
 	for ok := true; ok && !seen[f.ID]; f, ok = b.cards[f.Parent] {
-		if QueueHold(b.gate, f) != "" {
-			return true
+		if state := QueueHold(b.gate, f); state != "" {
+			return f, state
 		}
 		seen[f.ID] = true
 	}
-	return false
+	return store.Feature{}, ""
+}
+
+// waiting reports a card on hold, itself or a card above it, or one that does
+// not say.
+func (b turnBoard) waiting(f store.Feature) bool {
+	_, state := b.holder(f)
+	return state != ""
 }
 
 func (b turnBoard) turn(f store.Feature) (Turn, bool) {

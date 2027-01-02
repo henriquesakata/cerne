@@ -2,6 +2,7 @@ package domain
 
 import (
 	"errors"
+	"regexp"
 	"strings"
 )
 
@@ -97,4 +98,17 @@ func CheckGate(id string, action Action, docs DocSet) error {
 		}
 	}
 	return nil
+}
+
+// spokenID is a card id as a phone writes it: dictation drops the hyphen or
+// puts a space in its place (F-0832). W- is the card the feature family lacks.
+var spokenID = regexp.MustCompile(`(?i)^(` + FeatureIDPrefix() + `|W)[- ]?([0-9]{4})$`)
+
+// SpokenCardID is s as a card id, when s is nothing but one.
+func SpokenCardID(s string) (id string, ok bool) {
+	m := spokenID.FindStringSubmatch(s)
+	if m == nil {
+		return "", false
+	}
+	return strings.ToUpper(m[1]) + "-" + m[2], true
 }

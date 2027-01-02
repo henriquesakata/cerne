@@ -25,5 +25,6 @@ cerne pull          # materializes the current state into .docs/ (what the agent
 # edit .docs/current/features/F-0001-.../spec.md
 cerne push          # sends your edits back to the backend
 cerne status        # open features by state (candidate → approved → in development → implemented); done ones are counted
+cerne status --person   # the same cards by whose turn it is, short: what a person reads from the phone
 cerne ui            # web dashboard at http://localhost:7717
 ```
