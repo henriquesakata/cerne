@@ -1,3 +1,5 @@
+//go:build !windows
+
 package e2e_test
 
 import (
@@ -5,7 +7,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"runtime"
 	"strconv"
 	"strings"
 	"syscall"
@@ -16,9 +17,6 @@ import (
 // F-0828 crit. 4: Ctrl-C while the model is answering leaves the query logged,
 // writes no answer record and ends the built binary by the signal.
 func TestAskInterruptedWritesNoAnswerRecord(t *testing.T) {
-	if runtime.GOOS == "windows" {
-		t.Skip("no SIGINT to send on Windows")
-	}
 	bin := filepath.Join(t.TempDir(), "cerne")
 	if out, err := exec.Command("go", "build", "-o", bin, "../cmd/cerne").CombinedOutput(); err != nil {
 		t.Fatalf("go build: %v\n%s", err, out)
