@@ -80,11 +80,9 @@ func EpicCoverage(repoDir, projDir, id string) (EpicCoverageReport, error) {
 	if err != nil {
 		cfg = project.Config{}
 	}
-	events, err := store.ReadEvents(repoDir)
-	if err != nil {
-		return EpicCoverageReport{}, err
-	}
-	// the epic is the card charged: its start decides for its children too
+	// The epic is the card charged: its start decides for its children too. An
+	// unreadable log never refuses the report: no card reads as started before.
+	events, _ := store.ReadEvents(repoDir)
 	idx := ScanProjectTests(projDir, cfg).ChargedTo(id, events)
 	kids := store.ChildrenByParent(all)[id]
 	rep := EpicCoverageReport{Epic: id, Criteria: []CoverageCriterion{}, Uncited: []string{}}

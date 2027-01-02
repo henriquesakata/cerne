@@ -575,7 +575,7 @@ func testsOf(repoDir string, env riskEnv, f store.Feature) (c RiskCheck, tested 
 	if !env.testsOn {
 		return RiskCheck{Found: "lint.criterion_tests is off: no criterion is checked against a test"}, ""
 	}
-	// unreadable events leave the card under today's rule for a skipped test
+	// with unreadable events no card reads as started before the skip rule
 	events, eventsErr := store.ReadEvents(repoDir)
 	idx := env.idx.ChargedTo(f.ID, events)
 	criteria, withTest, manual := lint.CriterionCoverage(repoDir, f.ID, idx)
