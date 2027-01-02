@@ -1091,7 +1091,12 @@ export type CostsReport = {
   // F-0703: the period's deliveries with no stamped cost; absent on an older server
   unstamped?: { id: string; title: string }[]
   role_models?: Record<string, RoleComparison> // F-0829; absent on an older server
+  flow?: { cards: number; weighted: number; rows: CostFlowRow[] } // F-0836; absent on an older server
 }
+
+// CostFlowRow is what one model cost in one role on the cards of one level
+// ("" with none), the costliest row first (F-0836).
+export type CostFlowRow = { model: string; role: string; level: string; weighted: number; cards: number }
 
 export type CostDetail = CostFeature & {
   // F-0705: the unattributed tokens, weighted; absent from an older server.
