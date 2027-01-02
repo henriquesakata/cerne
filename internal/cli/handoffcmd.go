@@ -81,9 +81,7 @@ func newHandoffTakeCmd(dir *string) *cobra.Command {
 					printHandoff(out, h)
 				}
 			}
-			if t := taskRef(r.Refs); t != "" { // E-0005 criterion 9: the session binds here
-				printTaskIndex(out, ctx.projDir, ctx.repoDir, t, r.ID, true, cardsAmong(r.Refs)...)
-			}
+			printOpened(out, ctx, r.Work)
 			return nil
 		},
 	}

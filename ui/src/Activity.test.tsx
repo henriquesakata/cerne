@@ -8,7 +8,12 @@ const api = vi.hoisted(() => ({
   fetchWork: vi.fn<() => Promise<Work[]>>(),
   fetchHandoffs: vi.fn<() => Promise<Handoff[]>>(),
 }))
-vi.mock('./api', () => ({ fetchWork: api.fetchWork, fetchHandoffs: api.fetchHandoffs }))
+// F-0835 crit. 11: every test of this file is a server with no activity key,
+// which keeps the plain list.
+vi.mock('./api', () => ({
+  fetchWorkReport: async () => ({ works: await api.fetchWork(), activity: null }),
+  fetchHandoffs: api.fetchHandoffs,
+}))
 
 // Versão ao vivo controlável (F-0300): a tela re-busca quando ela muda.
 const live = vi.hoisted(() => ({ version: 0 }))

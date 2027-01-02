@@ -981,14 +981,7 @@ func (r showResult) renderText(w io.Writer, linked ...string) {
 			fmt.Fprintf(w, "reason: %s\n", e.Reason)
 		}
 	case store.Work:
-		fmt.Fprintf(w, "%s  %s  [%s]  %s\n", e.ID, r.kind, e.State, e.Title)
-		fmt.Fprintf(w, "actor: %s\n", e.Actor)
-		if len(e.Refs) > 0 {
-			fmt.Fprintf(w, "refs: %s\n", joinRefs(e.Refs))
-		}
-		if e.Note != "" {
-			fmt.Fprintf(w, "note: %s\n", e.Note)
-		}
+		writeWorkMeta(w, r.kind, e)
 	case store.Handoff:
 		fmt.Fprintf(w, "%s  %s  [%s]  from %s\n", e.ID, r.kind, e.State, e.FromWork)
 		fmt.Fprintf(w, "actor: %s\n", e.Actor)
@@ -1117,6 +1110,21 @@ func (r showResult) renderText(w io.Writer, linked ...string) {
 		} else {
 			fmt.Fprintf(w, "\n%s\n", d.body)
 		}
+	}
+}
+
+// writeWorkMeta prints a work's own fields.
+func writeWorkMeta(w io.Writer, kind string, e store.Work) {
+	fmt.Fprintf(w, "%s  %s  [%s]  %s\n", e.ID, kind, e.State, e.Title)
+	fmt.Fprintf(w, "actor: %s\n", e.Actor)
+	if e.Goal != "" {
+		fmt.Fprintf(w, "goal: %s\n", e.Goal)
+	}
+	if len(e.Refs) > 0 {
+		fmt.Fprintf(w, "refs: %s\n", joinRefs(e.Refs))
+	}
+	if e.Note != "" {
+		fmt.Fprintf(w, "note: %s\n", e.Note)
 	}
 }
 
