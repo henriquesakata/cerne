@@ -464,6 +464,23 @@ an agent request is genuinely in flight. Audit test for any new motion: name the
 process it depicts, and show that the process is running. If you cannot, the
 motion is decoration.
 
+**The one exception: the hand of a person's turn** (F-0831, the owner's
+request of 2027-01-01, so that it stands out on the board). It depicts no work in
+progress: it says a card stops until a person acts. Its limits:
+
+- one symbol, `.turn-mark` (the raised hand), on one case: the card is a
+  person's turn. No other symbol, badge or state may borrow the blink;
+- at most once a second (`turn-blink`, 1.2 s, in hard steps): the inked tile goes
+  and comes whole over the same hand in ink, so neither half fades the symbol
+  into a disabled control. Only opacity moves, which keeps it off the main
+  thread on a board left open all day;
+- it stands still while its text is in view, opened by click or shown by
+  keyboard focus, and for whoever asks the system for less motion;
+- still, it stands out by shape and contrast (an inked tile, full `fg` with the
+  hand in `surface`), so nothing rests on the motion or on colour.
+
+A design pass keeps the blink: softening it into a pulse removes what was asked.
+
 Beyond that, motion belongs only inside the visualization surfaces that own their
 own runtime (React Flow, Mermaid, Excalidraw).
 
@@ -623,7 +640,8 @@ edge ink. The tab strip sits on a `1px solid rule-soft` baseline.
 - **Don't** introduce a brand accent colour, a gradient, or a coloured primary
   button. Full ink is the emphasis mechanism.
 - **Don't** write a literal colour value outside the two theme blocks.
-- **Don't** add `transition`, `animation`, or `@keyframes` to chrome.
+- **Don't** add `transition`, `animation`, or `@keyframes` to chrome (the one
+  exception is the hand of a person's turn, under The Still Frame Rule).
 - **Don't** put a shadow on anything that stays in the document flow.
 - **Don't** load a webfont or add an icon font. The bundle ships inside the
   distributed Go binary (`go:embed ui/dist`); system faces and inline SVG only.

@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useState } from 'react'
-import type { ActiveWorkItem, CardHandoff, HoldMark, RunningCheck } from './api'
+import type { ActiveWorkItem, CardHandoff, HoldMark, PersonTurn, RunningCheck } from './api'
 import { formatInstant } from './datetime'
 import { useT } from './i18n'
 
@@ -27,23 +27,31 @@ import { useT } from './i18n'
 //
 // F-0821: while a bug check or a spec read is in progress its symbol takes the
 // corner, a magnifying glass, and its line comes first.
+//
+// F-0831: a card that is a person's turn takes a raised hand, which blinks
+// until its text is read. One symbol in the corner: glass, hand, clock, dot.
 export default function PlannedMark({
   works,
   mark,
   handoff,
   running,
+  turn,
+  issue,
   detailed = false,
 }: {
   works: ActiveWorkItem[]
   mark?: HoldMark
   handoff?: CardHandoff
   running?: RunningCheck[]
+  turn?: PersonTurn
+  issue?: string // the linked issue's id, which a tracker turn names
   detailed?: boolean
 }) {
   const { t } = useT()
   const [open, setOpen] = useState(false)
   const wait = useWaitLines(mark, handoff)
   const live = useRunning(running)
+  const turnSays = useTurnLines()
   // A work that was handed off is said by the handoff itself.
   const planned = handoff ? works.filter((w) => !w.handoff) : works
   const waiting = planned.every((w) => w.handoff)
@@ -54,14 +62,16 @@ export default function PlannedMark({
       ? t.kanban.plannedQueued
       : t.kanban.plannedMark
   if (!detailed) {
-    const lines = [...live.map(t.running), ...wait.mark, ...wait.handoff]
+    const lines = [...live.map(t.running), ...(turn ? turnSays(turn, issue) : []), ...wait.mark, ...wait.handoff]
     const last = live[0] // the one started last gives the shape
     const boxed = lines.length > 0
     // What was running is over and the card says nothing else.
     if (!boxed && planned.length === 0) return null
     const symbol = last
       ? `check-mark${last.lost ? ' check-mark-lost' : ''}`
-      : boxed && !wait.queued
+      : turn
+        ? `turn-mark${open ? ' turn-mark-read' : ''}`
+        : boxed && !wait.queued
         ? `wait-clock${wait.overdue ? ' wait-clock-overdue' : ''}`
         : 'planned-dot'
     const title = [...lines, ...(planned.length > 0 ? [label, ...planned.map(t.kanban.plannedDetail)] : [])]
@@ -88,12 +98,12 @@ export default function PlannedMark({
             setOpen((o) => !o)
           }}
         >
-          {last ? <CheckGlyph lost={last.lost} /> : boxed && !wait.queued && <Clock overdue={wait.overdue} />}
+          {last ? <CheckGlyph lost={last.lost} /> : turn ? <><Hand /><Hand /></> : boxed && !wait.queued && <Clock overdue={wait.overdue} />}
         </span>
         <span className={`sr-only planned-tip${open ? ' planned-tip-open' : ''}`}>
           {boxed
-            ? [...lines.map((l) => [l, withCode(l, handoff?.id)] as const), ...(who ? [['planned', who] as const] : [])].map(([key, l]) => (
-                <Fragment key={key}>
+            ? [...lines.map((l) => withCode(l, handoff?.id)), ...(who ? [who] : [])].map((l, i) => (
+                <Fragment key={i}>
                   <span className="wait-line">{l}</span>{' '}
                 </Fragment>
               ))
@@ -122,6 +132,73 @@ export default function PlannedMark({
         </Fragment>
       ))}
     </>
+  )
+}
+
+// useTurnLines words whose turn a card is (F-0831): the case and the reason,
+// then what the agent wrote, which stays text.
+function useTurnLines() {
+  const { t } = useT()
+  return (turn: PersonTurn, issue = '') => {
+    if (turn.case === 'answer') return [t.turn.answer, ...(turn.questions ?? [])]
+    const { critic, code } = turn
+    const reason =
+      code === 'impact' && critic
+        ? t.turn.critic(critic.reversible, critic.structural)
+        : code === 'tracker'
+          ? t.turn.tracker(issue, turn.statuses ?? [])
+          : t.turn.reasons[code as keyof typeof t.turn.reasons]
+    return [
+      // A stale spec that waits for nothing else is not "ready" to its reader.
+      t.turn.approve(turn.stale ? t.turn.stale(code === 'ready' ? '' : reason) : reason),
+      ...(critic && code !== 'impact' ? [t.turn.critic(critic.reversible, critic.structural)] : []),
+      ...(critic?.why ? [t.turn.why(critic.why)] : []),
+    ]
+  }
+}
+
+// TurnNote is the card page's turn (F-0831 crit. 11), beside the approve
+// button, which it describes: why it is the person's, then the critic's answers
+// written out, which the sentence does not repeat.
+export function TurnNote({ turn, issue }: { turn: PersonTurn; issue?: string }) {
+  const { t } = useT()
+  const { critic } = turn
+  const [head, ...rest] = useTurnLines()({ ...turn, critic: undefined }, issue)
+  return (
+    <div className="feature-note feature-turn" id="turn-note">
+      <span className="wait-glyph">
+        <Hand />
+      </span>
+      <div>
+        <p>{head}</p>
+        {rest.map((l, i) => (
+          <p key={i}>{l}</p>
+        ))}
+        {critic?.reversible && (
+          <p>
+            {t.turn.reversible} <strong>{t.turn.said[critic.reversible]}</strong>
+          </p>
+        )}
+        {critic?.structural && (
+          <p>
+            {t.turn.structural} <strong>{t.turn.said[critic.structural]}</strong>
+          </p>
+        )}
+        {critic?.why && <p>{t.turn.why(critic.why)}</p>}
+      </div>
+    </div>
+  )
+}
+
+// Hand: a raised hand, never a figure of a person, which the kanban uses for an
+// agent at work. The corner takes two, one over the other: the inked tile of
+// the second blinks over the first, which is in ink alone.
+function Hand() {
+  return (
+    <svg className="hand" viewBox="0 0 16 16" aria-hidden="true" focusable="false">
+      <path d="M5.4 9V3.6M8 9V2M10.6 9V2.6M13.2 9.5V4.8M5.6 12 2.3 8.5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+      <path d="M4.65 8.4h9.3v1.9a4.8 4.8 0 0 1-4.8 4.8 4.9 4.9 0 0 1-3.7-1.7l-.8-1Z" fill="currentColor" />
+    </svg>
   )
 }
 

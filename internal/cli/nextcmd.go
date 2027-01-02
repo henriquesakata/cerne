@@ -794,7 +794,7 @@ func runNextByID(cmd *cobra.Command, dir, id string, asJSON bool) error {
 		}
 	}
 	if st.Actor == app.ActorAgent {
-		st.Turn = personTurn(ctx, domain.CanonicalID(id))
+		st.Turn = app.PersonTurn(ctx.repoDir, ctx.projDir, domain.CanonicalID(id))
 	}
 	out := cmd.OutOrStdout()
 	if asJSON {

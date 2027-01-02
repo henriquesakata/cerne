@@ -24,6 +24,7 @@ import type { ReviewVerdict, SpecReview,
   ActiveWorkItem,
   ApproveAdvice,
   ApproveImpediment,
+  CriticAnswer,
   FeatureState,
   GraphEdgeType,
   GraphKind,
@@ -1717,6 +1718,32 @@ const ptBR = {
       unsaid: 'Ninguém disse se deve esperar, então espera até ser liberado.',
     },
   },
+  // F-0831: o que a mão do card diz, quando é a vez da pessoa.
+  turn: {
+    approve: (reason: string) => `Espera a sua aprovação: ${reason}`,
+    answer: 'Espera a sua resposta',
+    stale: (reason: string) => `a spec mudou desde a aprovação${reason && `; ${reason}`}`,
+    reasons: {
+      impact: 'o que o crítico respondeu pede uma pessoa', // as respostas vêm embaixo
+      'agent-origin': 'a ideia foi de um agente',
+      'many-requests': 'o crítico pediu mudanças três vezes ou mais',
+      'verdicts-disagree': 'uma rodada aprovou este texto e outra pediu mudanças',
+      ready: 'a spec está pronta',
+      'bug-disputed': 'as conferências independentes não decidiram',
+      'approval-undone': 'a aprovação foi desfeita',
+    },
+    // Sem status configurado, mover a issue não aprova: a pessoa aprova aqui.
+    tracker: (issue: string, statuses: string[]) =>
+      statuses.length > 0
+        ? `mova a issue ${issue || 'ligada'} para ${statuses.join(' ou ')}`
+        : `nenhum status da issue ${issue || 'ligada'} aprova o card`,
+    critic: (reversible: CriticAnswer, structural: CriticAnswer) =>
+      `o crítico respondeu que a mudança ${[reversible === 'no' && 'não pode ser desfeita', structural === 'yes' && 'altera a arquitetura ou a estrutura do projeto'].filter(Boolean).join(' e ')}`,
+    reversible: 'A mudança pode ser desfeita depois?',
+    structural: 'Altera a arquitetura ou a estrutura do projeto?',
+    said: { yes: 'Sim', no: 'Não' },
+    why: (why: string) => `Motivo do crítico: ${why}`,
+  },
   // F-0811: o que o relógio do card diz.
   running: ({ kind, at, lost }: Running) => {
     const age = ageLabel(signalMinutes(at), 'pt-BR', 'agora')
@@ -2372,8 +2399,8 @@ const ptBR = {
         'many-requests': 'O crítico pediu mudanças três vezes ou mais: uma pessoa aprova',
         'verdicts-disagree': 'Uma rodada aprovou este texto e outra pediu mudanças: uma pessoa aprova',
         'changes-requested': 'O crítico pediu mudanças neste texto: corrija a spec e passe o crítico de novo',
-        impact: 'O crítico respondeu que a mudança não pode ser desfeita ou é estrutural: uma pessoa aprova',
-        'impact-unanswered': 'A rodada que aprova este texto não respondeu se a mudança pode ser desfeita e se é estrutural: pergunte a um crítico e grave de novo',
+        impact: 'O crítico respondeu que a mudança não pode ser desfeita, ou que altera a arquitetura ou a estrutura do projeto: uma pessoa aprova',
+        'impact-unanswered': 'A rodada que aprova este texto não diz se a mudança pode ser desfeita e se altera a arquitetura ou a estrutura do projeto: pergunte as duas coisas a um crítico e grave a rodada de novo',
         'incomplete-spec': 'Faltam seções do modelo na spec',
         'untagged': 'Card sem tag: ponha uma com cerne feature retag',
         'capability-missing': 'Card sem capacidade: ligue uma com cerne feature capability',
@@ -3436,7 +3463,7 @@ mergeDone: (id: string) => `Nota ${id} criada.`,
     change: 'Mudar',
     // F-0515: o que muda para o dono, dito na pergunta antes de gravar.
     consequence: {
-      'gates.approve:review': 'Daqui em diante, o card que uma pessoa pediu é aprovado sem ela quando uma rodada gravada do crítico aprova a spec e diz que a mudança pode ser desfeita e não é estrutural; o resto, o card em espera e a ideia do próprio agente continuam esperando por você.',
+      'gates.approve:review': 'Daqui em diante, o card que uma pessoa pediu é aprovado sem ela quando uma rodada gravada do crítico aprova a spec e diz que a mudança pode ser desfeita e não altera a arquitetura nem a estrutura do projeto. Qualquer outra mudança, o card em espera e a ideia do próprio agente continuam esperando por você.',
       'gates.approve:auto': 'Daqui em diante, um agente também aprova specs, e cada card que ele aprovar fica marcado como aprovado sem revisão humana.',
       // F-0567: a aprovação vem do tracker.
       'gates.approve:tracker': 'Daqui em diante, mover a issue do Jira ligada ao card para um dos status de aprovação do tracker aprova o card, e o cerne mirror sync registra a aprovação como sua. Um agente não aprova pelo comando, e um card sem issue ligada continua aprovado por uma pessoa.',
@@ -3540,8 +3567,8 @@ mergeDone: (id: string) => `Nota ${id} criada.`,
       'Bug check': 'Conferência de bug',
       "Who approves a bug an agent found. Automatic (on): an independent agent checks the report, a confirmed check approves the card and the agent that found it fixes it next. A not-a-bug asks for one more check, by another agent; two let the agent reject the bug, and checks that disagree, or stay unsure, go to a person. Each check spends the agent's tokens. With gates.accept set to auto, or to risk on a low-risk delivery, no person looks at that bug. Manual (off): there is no check and the bug follows gates.approve. Any stored value other than on counts as off. An agent cannot change this key through cerne settings: it is the project owner's decision.":
         'Quem aprova um bug que um agente achou. Automático (on): um agente independente confere o relato, a conferência que confirma aprova o card e o agente que achou o bug o corrige em seguida. Um not-a-bug pede mais uma conferência, de outro agente; dois deixam o agente rejeitar o bug, e conferências que divergem, ou seguem sem certeza, vão para uma pessoa. Cada conferência gasta tokens do agente. Com gates.accept em auto, ou em risk numa entrega de baixo risco, nenhuma pessoa olha esse bug. Manual (off): não há conferência e o bug segue gates.approve. Um valor gravado diferente de on vale off. Um agente não muda esta chave pelo cerne settings: é decisão do dono do projeto.',
-      "Who approves a spec. By the spec review, the default (review): a card a person asked for is approved with no human act once a recorded critic round approves the current spec and answers that the change can be undone and is not structural, no impediment is left and nobody put it on hold; a change that cannot be undone or is structural, an agent's own idea and a card on hold wait for a person. The critic pass spends the agent's tokens, and with gates.accept set to auto, or to risk on a low-risk delivery, no person looks at the card. A person (human): only a person approves; an agent is refused. Automatic (auto): an agent may approve too, and a card an agent approves is marked approved without human review. By the tracker (tracker): moving the linked Jira issue to one of the tracker's approved_statuses (Settings, Integrations, Issue trackers) is the approval, and cerne mirror sync records it as the person's, with the issue key and status; a card linked to no issue is still approved by a person. An agent cannot change this key through cerne settings: it is the project owner's decision. The guard stops the cerne settings command and asks in the Settings screen; an agent that edits .cernerc by hand or calls the local settings API of cerne ui still changes it.":
-        'Quem aprova uma spec. Pela revisão da spec, o padrão (review): o card que uma pessoa pediu é aprovado sem ato humano quando uma rodada gravada do crítico aprova a spec atual e responde que a mudança pode ser desfeita e não é estrutural, não resta impedimento e ninguém o pôs em espera; a mudança sem volta ou estrutural, a ideia do próprio agente e o card em espera esperam por uma pessoa. A passada do crítico gasta tokens do agente, e com gates.accept em auto, ou em risk numa entrega de baixo risco, nenhuma pessoa olha o card. Uma pessoa (human): só uma pessoa aprova; um agente é recusado. Automático (auto): um agente também pode aprovar, e o card que um agente aprova fica marcado como aprovado sem revisão humana. Pelo tracker (tracker): mover a issue do Jira ligada ao card para um dos approved_statuses do tracker (Configurações, Integrações, Trackers de issues) é a aprovação, e o cerne mirror sync a registra como da pessoa, com a chave e o status da issue; um card sem issue ligada continua aprovado por uma pessoa. Um agente não muda esta chave pelo cerne settings: a decisão é do dono do projeto. A trava para o comando cerne settings e pergunta na tela de Configurações; um agente que edita o .cernerc à mão ou chama a API local de configurações do cerne ui ainda muda o valor.',
+      "Who approves a spec. By the spec review, the default (review): a card a person asked for is approved with no human act once a recorded critic round approves the current spec and answers that the change can be undone and does not alter the architecture or the project's structure, no impediment is left and nobody put it on hold; any other change, an agent's own idea and a card on hold wait for a person. The critic pass spends the agent's tokens, and with gates.accept set to auto, or to risk on a low-risk delivery, no person looks at the card. A person (human): only a person approves; an agent is refused. Automatic (auto): an agent may approve too, and a card an agent approves is marked approved without human review. By the tracker (tracker): moving the linked Jira issue to one of the tracker's approved_statuses (Settings, Integrations, Issue trackers) is the approval, and cerne mirror sync records it as the person's, with the issue key and status; a card linked to no issue is still approved by a person. An agent cannot change this key through cerne settings: it is the project owner's decision. The guard stops the cerne settings command and asks in the Settings screen; an agent that edits .cernerc by hand or calls the local settings API of cerne ui still changes it.":
+        'Quem aprova uma spec. Pela revisão da spec, o padrão (review): o card que uma pessoa pediu é aprovado sem ato humano quando uma rodada gravada do crítico aprova a spec atual e responde que a mudança pode ser desfeita e não altera a arquitetura nem a estrutura do projeto, não resta impedimento e ninguém o pôs em espera; qualquer outra mudança, a ideia do próprio agente e o card em espera esperam por uma pessoa. A passada do crítico gasta tokens do agente, e com gates.accept em auto, ou em risk numa entrega de baixo risco, nenhuma pessoa olha o card. Uma pessoa (human): só uma pessoa aprova; um agente é recusado. Automático (auto): um agente também pode aprovar, e o card que um agente aprova fica marcado como aprovado sem revisão humana. Pelo tracker (tracker): mover a issue do Jira ligada ao card para um dos approved_statuses do tracker (Configurações, Integrações, Trackers de issues) é a aprovação, e o cerne mirror sync a registra como da pessoa, com a chave e o status da issue; um card sem issue ligada continua aprovado por uma pessoa. Um agente não muda esta chave pelo cerne settings: a decisão é do dono do projeto. A trava para o comando cerne settings e pergunta na tela de Configurações; um agente que edita o .cernerc à mão ou chama a API local de configurações do cerne ui ainda muda o valor.',
       'Feature flow': 'Fluxo de features',
       "Turns the feature flow on or off for this project. Off hides Kanban, Brainstorming, Pendings, Ideas, Mirror and Manage from the UI (a knowledge project keeps Ideas), drops the gates strip and the feature cards from the Dashboard, applies session rules without the feature flow and makes cerne feature new, epic new, task new, bug new, idea promote and pending promote refuse. Nothing is deleted: existing features stay open, searchable and shown, and turning the key on again brings every screen and command back. An agent cannot change this key through cerne settings: it is the project owner's decision.":
         'Desliga o fluxo de features neste projeto. Desligado, esconde Kanban, Brainstorming, Pendências, Ideias, Espelho e Gerenciar da interface (o projeto de conhecimento mantém Ideias), tira a faixa de gates e os cartões de features do Dashboard, aplica regras de sessão sem o fluxo de features e faz cerne feature new, epic new, task new, bug new, idea promote e pending promote recusarem. Nada é apagado: as features que existem continuam abertas, pesquisáveis e visíveis, e ligar a chave de novo traz de volta todas as telas e comandos. Um agente não pode mudar esta chave pelo cerne settings: a decisão é do dono do projeto.',
@@ -5399,6 +5426,30 @@ const en: Messages = {
       unsaid: 'Nobody said whether it should wait, so it waits until it is released.',
     },
   },
+  turn: {
+    approve: (reason: string) => `Waiting for your approval: ${reason}`,
+    answer: 'Waiting for your answer',
+    stale: (reason: string) => `the spec changed since approval${reason && `; ${reason}`}`,
+    reasons: {
+      impact: 'what the critic answered calls for a person',
+      'agent-origin': 'the idea was an agent’s',
+      'many-requests': 'the critic asked for changes three times or more',
+      'verdicts-disagree': 'one round approved this text and another asked for changes',
+      ready: 'the spec is ready',
+      'bug-disputed': 'the independent checks did not settle it',
+      'approval-undone': 'the approval was undone',
+    },
+    tracker: (issue: string, statuses: string[]) => {
+      const which = issue ? `issue ${issue}` : 'the linked issue'
+      return statuses.length > 0 ? `move ${which} to ${statuses.join(' or ')}` : `no status of ${which} approves the card`
+    },
+    critic: (reversible: CriticAnswer, structural: CriticAnswer) =>
+      `the critic answered that the change ${[reversible === 'no' && 'cannot be undone', structural === 'yes' && 'alters the architecture or the project’s structure'].filter(Boolean).join(' and ')}`,
+    reversible: 'Can the change be undone later?',
+    structural: 'Does it alter the architecture or the project’s structure?',
+    said: { yes: 'Yes', no: 'No' },
+    why: (why: string) => `The critic’s reason: ${why}`,
+  },
   running: ({ kind, at, lost }: Running) => {
     const age = ageLabel(signalMinutes(at), 'en', 'now')
     const bug = kind === 'bug_check'
@@ -6021,8 +6072,8 @@ const en: Messages = {
         'many-requests': 'The critic asked for changes three times or more: a person approves it',
         'verdicts-disagree': 'One round approved this text and another asked for changes: a person approves it',
         'changes-requested': 'The critic asked for changes on this text: fix the spec and run the critic again',
-        impact: 'The critic answered that the change cannot be undone or is structural: a person approves it',
-        'impact-unanswered': 'The round that approves this text did not answer whether the change can be undone and is structural: ask a critic and record it again',
+        impact: "The critic answered that the change cannot be undone, or that it alters the architecture or the project's structure: a person approves it",
+        'impact-unanswered': "The round that approves this text does not say whether the change can be undone and whether it alters the architecture or the project's structure: ask a critic both and record the round again",
         'incomplete-spec': 'The spec lacks sections of the template',
         'untagged': 'Card with no tag: set one with cerne feature retag',
         'capability-missing': 'Card with no capability: link one with cerne feature capability',
@@ -7071,7 +7122,7 @@ mergeDone: (id: string) => `Note ${id} created.`,
       `This key is the project owner's alone. Changing ${title} to ${value} writes to ${file}${versioned ? ', versioned — remember to commit' : ''}; you can change it back here.`,
     change: 'Change',
     consequence: {
-      'gates.approve:review': "From now on a card a person asked for is approved with no person once a recorded critic round approves its spec and says the change can be undone and is not structural; the rest, a card on hold and an agent's own idea still wait for you.",
+      'gates.approve:review': "From now on a card a person asked for is approved with no person once a recorded critic round approves its spec and says the change can be undone and does not alter the architecture or the project's structure. Any other change, a card on hold and an agent's own idea still wait for you.",
       'gates.approve:auto': 'From now on an agent may approve specs too, and each card it approves is marked approved without human review.',
       'gates.approve:tracker': "From now on moving the card's linked Jira issue to one of the tracker's approval statuses approves the card, and cerne mirror sync records the approval as yours. An agent cannot approve by command, and a card linked to no issue is still approved by a person.",
       'gates.bug_check:on': 'From now on an independent agent checks a bug an agent found, and its confirmation approves the card with no person.',

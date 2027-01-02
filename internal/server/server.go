@@ -172,6 +172,9 @@ type stateResponse struct {
 	// RunningChecks (F-0821) is, by id, the bug check and the spec read that
 	// are in progress, with when each was announced; the screen counts the age.
 	RunningChecks map[string][]app.RunningCheck `json:"running_checks"`
+	// PersonTurns (F-0831) is, by id, why a card waits for a person. Always
+	// present.
+	PersonTurns map[string]app.TurnScreen `json:"person_turns"`
 	// Gauntlet is "off" when the project runs in light mode (F-0364), "on"
 	// otherwise — the dashboard shows the choice.
 	Gauntlet string `json:"gauntlet"`
@@ -338,7 +341,7 @@ func handleState(w http.ResponseWriter, repoDir, projDir string) {
 	if proj.Modules == nil {
 		proj.Modules = []string{} // contract: modules is always a list
 	}
-	steps, running := fromLog(repoDir, features, knowledge)
+	steps, running, turns := fromLog(repoDir, projDir, features, knowledge)
 	writeJSON(w, http.StatusOK, stateResponse{
 		Project:            proj,
 		Features:           features,
@@ -356,19 +359,31 @@ func handleState(w http.ResponseWriter, repoDir, projDir string) {
 		ActiveWork:         activeWorkByRef(repoDir),
 		StaleApprovals:     staleApprovals(repoDir, features), OnHold: app.HoldStates(projDir, features), HoldMarks: app.HoldMarks(features), PendingHandoffs: cardHandoffs(repoDir, features),
 		Gauntlet:   gauntletMode(projDir),
-		FirstSteps: steps, RunningChecks: running,
+		FirstSteps: steps, RunningChecks: running, PersonTurns: turns,
 		Knowledge: knowledge, SetAsideWrites: setAsideWrites(repoDir), LocalBackend: localBackend(projDir),
 	})
 }
 
 // fromLog is what the board takes from the event log, read once (F-0821).
 // Best effort: unreadable, the board goes without.
-func fromLog(repoDir string, features []store.Feature, knowledge bool) ([]firstStep, map[string][]app.RunningCheck) {
+func fromLog(repoDir, projDir string, features []store.Feature, knowledge bool) ([]firstStep, map[string][]app.RunningCheck, map[string]app.TurnScreen) {
 	events, err := store.ReadEvents(repoDir)
 	if err != nil {
 		events = nil
 	}
-	return firstSteps(events, knowledge), app.RunningChecks(events, features, time.Now())
+	turns := map[string]app.TurnScreen{}
+	for id, t := range app.PersonTurns(repoDir, projDir, features, events) {
+		turns[id] = t.Screen
+	}
+	return firstSteps(events, knowledge), app.RunningChecks(events, features, time.Now()), turns
+}
+
+// screenTurn is this card's turn as the page words it.
+func screenTurn(repoDir, projDir, id string) *app.TurnScreen {
+	if t := app.PersonTurn(repoDir, projDir, id); t != nil {
+		return &t.Screen
+	}
+	return nil
 }
 
 // cardHandoff is a card's pending handoff as the screens draw it.
@@ -512,6 +527,8 @@ type featureDetailResponse struct {
 	cardWait
 	// RunningChecks is this card's entry of /api/state's running_checks.
 	RunningChecks []app.RunningCheck `json:"running_checks,omitempty"`
+	// Turn is this card's entry of /api/state's person_turns.
+	Turn *app.TurnScreen `json:"turn,omitempty"`
 	// Dreamed is set when an accepted proposal of the dreaming opened the card
 	// (B-0171). It is the backend's, so every computer reads it.
 	Dreamed *app.DreamOrigin `json:"dreamed,omitempty"`
@@ -738,7 +755,7 @@ func handleFeatureDetail(w http.ResponseWriter, repoDir, projDir, id string) {
 		dreamed = nil
 	}
 	activeWork := append([]activeWorkItem{}, activeWorkByRef(repoDir)[f.ID]...)
-	writeJSON(w, http.StatusOK, featureDetailResponse{cardWait: waitOf(repoDir, f, all), RunningChecks: app.RunningOn(repoDir, f), Level: specLevel(docs.Spec), BugVote: app.BugVote(repoDir, projDir, f), OnHold: app.HoldStates(projDir, []store.Feature{f})[f.ID], Dreamed: dreamed, ActiveWork: activeWork, RiskDecision: riskDecision, Feature: f, Docs: docs, DocsReal: real, PlanNotRequired: planNotRequired(repoDir, projDir, id), DocsUpdated: updated, DocsHash: hashes, Artifacts: artifacts, InformedBy: informedBy, Children: children, Errata: errata, BaseRefs: app.CitedBaseDocs(projDir, docs.Spec, docs.Plan, docs.Result, errata), SpecChangedAfterApproval: specChanged, ApprovalDelta: delta, DeliveryDelta: dd, SentBack: sb, ApprovalBaselineMissing: app.ApprovalBaselineMissing(repoDir, f), RoastRounds: rounds, ApproveReadiness: ap.readiness, SpecReview: ap.review, Bar: ap.bar, JudgeQuestion: ap.judgeQuestion, ApproveAdvice: ap.advice, Writes: writes})
+	writeJSON(w, http.StatusOK, featureDetailResponse{cardWait: waitOf(repoDir, f, all), RunningChecks: app.RunningOn(repoDir, f), Turn: screenTurn(repoDir, projDir, f.ID), Level: specLevel(docs.Spec), BugVote: app.BugVote(repoDir, projDir, f), OnHold: app.HoldStates(projDir, []store.Feature{f})[f.ID], Dreamed: dreamed, ActiveWork: activeWork, RiskDecision: riskDecision, Feature: f, Docs: docs, DocsReal: real, PlanNotRequired: planNotRequired(repoDir, projDir, id), DocsUpdated: updated, DocsHash: hashes, Artifacts: artifacts, InformedBy: informedBy, Children: children, Errata: errata, BaseRefs: app.CitedBaseDocs(projDir, docs.Spec, docs.Plan, docs.Result, errata), SpecChangedAfterApproval: specChanged, ApprovalDelta: delta, DeliveryDelta: dd, SentBack: sb, ApprovalBaselineMissing: app.ApprovalBaselineMissing(repoDir, f), RoastRounds: rounds, ApproveReadiness: ap.readiness, SpecReview: ap.review, Bar: ap.bar, JudgeQuestion: ap.judgeQuestion, ApproveAdvice: ap.advice, Writes: writes})
 }
 
 // specLevel is the spec's agent level, "" when it has no readable one.
