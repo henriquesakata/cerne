@@ -272,6 +272,13 @@ func printWaiting(w io.Writer, cards []nextWaiting) bool {
 	fmt.Fprintf(w, "WAITING FOR YOU (%d) — only a person moves these: tell them\n", len(cards))
 	for _, c := range cards {
 		fmt.Fprintf(w, "  %s  %s\n    %s\n", c.ID, c.Title, c.Turn.Text())
+		switch cmds := c.Turn.Commands; len(cmds) {
+		case 0:
+		case 1:
+			fmt.Fprintf(w, "    run: %s\n", cmds[0])
+		default:
+			fmt.Fprintf(w, "    run: '%s'\n", strings.Join(cmds, "' or '"))
+		}
 	}
 	fmt.Fprintln(w)
 	return true

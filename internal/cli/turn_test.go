@@ -224,6 +224,17 @@ func TestNextListsWhatWaitsForThePerson(t *testing.T) {
 			t.Errorf("group lacks %q:\n%s", w, block)
 		}
 	}
+	// F-0802 crit. 4: each card carries the commands next <id> gives a person;
+	// one that waits for an answer has no approve to run.
+	for id, want := range map[string]string{impact: "    run: cerne feature approve " + impact, question: "", stale: "    run: cerne feature approve " + stale} {
+		_, card, _ := strings.Cut(block, "  "+id+"  ")
+		if i := strings.Index(card, "\n  F-"); i >= 0 {
+			card = card[:i]
+		}
+		if got := strings.Contains(card, "run: "); got != (want != "") || !strings.Contains(card, want) {
+			t.Errorf("%s: %q, want the line %q", id, card, want)
+		}
+	}
 	rest := strings.Replace(out, block, "", 1)
 	if strings.Contains(rest, "Irreversible card") || strings.Contains(rest, "Stale card") || !strings.Contains(rest, free) || strings.Contains(rest, "WAITING FOR RE-APPROVAL") {
 		t.Errorf("the person's cards are still in the queue:\n%s", rest)

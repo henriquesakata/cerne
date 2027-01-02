@@ -24,6 +24,9 @@ const (
 type Turn struct {
 	Case   string `json:"case"`
 	Reason string `json:"reason"`
+	// Commands is what the person runs, as next <id> gives it; none while the
+	// card waits for an answer.
+	Commands []string `json:"commands,omitempty"`
 }
 
 // Text is the line the queue prints for t.
@@ -84,13 +87,13 @@ func (b turnBoard) turn(f store.Feature) (Turn, bool) {
 		if len(questions) < len(imps) {
 			return Turn{}, false // the agent's to fix
 		}
-		return Turn{TurnAnswer, strings.Join(questions, " | ")}, true
+		return Turn{Case: TurnAnswer, Reason: strings.Join(questions, " | ")}, true
 	}
 	if _, owes, err := owesReview(b.repoDir, b.projDir, f.ID); err != nil || owes {
 		return Turn{}, false
 	}
-	why := b.approval(f, stale)
-	return Turn{TurnApprove, why}, why != ""
+	why, commands := b.approval(f, stale)
+	return Turn{TurnApprove, why, commands}, why != ""
 }
 
 func openQuestions(imps []ApproveImpediment) []string {
@@ -103,25 +106,26 @@ func openQuestions(imps []ApproveImpediment) []string {
 	return out
 }
 
-// approval is why the approval of f, which has no impediment, is a person's;
-// "" when it is the agent's.
-func (b turnBoard) approval(f store.Feature, stale bool) string {
+// approval is why the approval of f, which has no impediment, is a person's
+// and what the person runs; "" when it is the agent's.
+func (b turnBoard) approval(f store.Feature, stale bool) (string, []string) {
+	approve := []string{"cerne feature approve " + f.ID}
 	if b.gate == project.GateReview && reviewKind(f.ID) {
 		s, err := reviewState(b.repoDir, b.projDir, f, b.events)
 		if err != nil {
-			return ""
+			return "", nil
 		}
-		return s.person()
+		return s.person(), approve
 	}
 	route, why := BugRouteNone, ""
 	if !stale {
 		var err error
 		route, why, err = routeBug(b.repoDir, b.projDir, f, func() ([]map[string]string, error) { return checksIn(b.events, f.ID), nil })
 		if err != nil || slices.Contains([]BugRoute{BugRouteCheck, BugRouteComplete, BugRouteSecondVote, BugRouteReject}, route) {
-			return ""
+			return "", nil
 		}
 		if route == BugRouteDisputed {
-			return why
+			return why, append(approve, "cerne feature reject "+f.ID+` --reason "…"`)
 		}
 	}
 	reason := "the spec is ready"
@@ -129,13 +133,13 @@ func (b turnBoard) approval(f store.Feature, stale bool) string {
 		reason = "the spec changed since approval"
 	}
 	if s, ok := trackerStep(b.projDir, f, Step{}, reason); ok {
-		return s.Step
+		return s.Step, []string{"cerne mirror sync"}
 	}
 	switch {
 	case route != BugRouteNone:
-		return why
+		return why, approve
 	case b.gate == project.GateAuto:
-		return ""
+		return "", nil
 	}
-	return reason
+	return reason, approve
 }
