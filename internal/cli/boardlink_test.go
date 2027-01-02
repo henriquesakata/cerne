@@ -19,6 +19,9 @@ func TestBoardLink(t *testing.T) {
 		{"http://tok@git.example.com/acme/docs", "", "gitea", "http://git.example.com/acme/docs/src/branch/main/" + doc},
 		{"git@git.example.com:acme/docs.git", "feat/a #1", "gitea", "https://git.example.com/acme/docs/src/branch/feat/a%20%231/" + doc},
 		{"git.example.com:acme/docs", "", "gitea", "https://git.example.com/acme/docs/src/branch/main/" + doc},
+		// The hosts that take ssh on port 443 are not the web's.
+		{"ssh://git@ssh.github.com:443/acme/docs.git", "", "", "https://github.com/acme/docs/blob/main/" + doc},
+		{"ssh://git@altssh.gitlab.com:443/acme/docs.git", "", "", "https://gitlab.com/acme/docs/-/blob/main/" + doc},
 		// No link: an unknown host, a local path, an address that may still hold a credential.
 		{"git@git.example.com:acme/docs.git", "", "", ""},
 		{"https://git.example.com/acme/docs", "", "github", ""},

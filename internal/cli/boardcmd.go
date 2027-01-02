@@ -8,6 +8,7 @@ import (
 
 	"github.com/henriquesakata/cerne/internal/app"
 	"github.com/henriquesakata/cerne/internal/domain"
+	"github.com/henriquesakata/cerne/internal/gitaddr"
 	"github.com/henriquesakata/cerne/internal/project"
 	"github.com/henriquesakata/cerne/internal/store"
 )
@@ -84,18 +85,21 @@ func printBoard(out io.Writer, cards []app.BoardCard) {
 }
 
 // boardLineOf is a card's one line: the reason on the person's turn and on a
-// hold, and the PR's link where its merge is the turn.
+// hold, and the links of the PRs where their merge is the turn.
 func boardLineOf(c app.BoardCard) string {
 	line := "  " + c.ID + "  " + capRunes(plain(c.Title), boardTitleMax)
 	if c.Group != app.BoardYourTurn && c.Group != app.BoardOnHold {
 		return line
 	}
 	line += " — " + app.CutLine(plain(c.Why))
-	if c.MR != "" {
-		line += " — " + plain(c.MR)
+	for _, mr := range c.MRs {
+		line += " — " + prLink(mr)
 	}
 	return line
 }
+
+// prLink is the address of a PR as the person gets it, with no credential.
+func prLink(mr string) string { return plain(gitaddr.Redact(mr)) }
 
 func printBoardCard(out io.Writer, ctx projCtx, c app.BoardCard) {
 	fmt.Fprintf(out, "%s  %s\n", c.ID, plain(c.Title))
@@ -116,8 +120,13 @@ func printBoardCard(out io.Writer, ctx projCtx, c app.BoardCard) {
 	fmt.Fprintf(out, "turn: %s\n", whose)
 	printBoardDoc(out, ctx.cfg, c)
 	switch {
-	case c.MR != "":
-		fmt.Fprintf(out, "PR: %s\nmerging it is the acceptance\n", plain(c.MR))
+	case len(c.MRs) > 0:
+		for _, mr := range c.MRs {
+			fmt.Fprintln(out, "PR: "+prLink(mr))
+		}
+		if len(c.MRs) == 1 {
+			fmt.Fprintln(out, "merging it is the acceptance")
+		}
 	case c.Group == app.BoardYourTurn:
 		fmt.Fprintf(out, "to decide: %s\n", howToDecide(c))
 	}

@@ -46,6 +46,12 @@ func boardLink(cfg project.Config, rel string) (link, unknownHost string) {
 			host = h // the port of ssh is not the web's
 		}
 		scheme = "https"
+		switch host { // where the two forges take ssh on port 443
+		case "ssh.github.com":
+			host = "github.com"
+		case "altssh.gitlab.com":
+			host = "gitlab.com"
+		}
 	}
 	var blob string
 	switch {

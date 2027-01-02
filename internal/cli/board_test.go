@@ -131,7 +131,7 @@ func TestStatusPersonPutsEveryOpenCardInOneGroup(t *testing.T) {
 						t.Fatal(err)
 					}
 					_, hand := turns[c.ID]
-					named := s.Actor == app.ActorHuman || hand || s.MergeURL != ""
+					named := s.Actor == app.ActorHuman || hand || s.AwaitsMerge
 					if named != (c.Group == "YOUR TURN") {
 						t.Errorf("%s: %s, but next %q %q, hand %v", c.ID, c.Group, s.Actor, s.Step, hand)
 					}
@@ -288,9 +288,117 @@ func TestStatusPersonOneCard(t *testing.T) {
 		}
 	}
 	for _, args := range [][]string{{"status", "--person", "F-9999"}, {"status", "--person", "W-9999"}, {"status", "F-0100"},
-		{"status", "--person", "--all"}, {"status", "--person", "--json"}, {"status", "--person", "--active"}} {
+		{"status", "--person", "--all"}, {"status", "--person", "--json"}, {"status", "--person", "--active"}, {"status", "--person", "--open"}} {
 		if out, err := execCerne(t, append(args, "--dir", projDir)...); err == nil {
 			t.Errorf("%v was not refused:\n%s", args, out)
+		}
+	}
+}
+
+// F-0832 crit. 1: a parent's hold keeps what was not started; a child being
+// built goes on, and a delivered one still waits for its merge.
+func TestStatusPersonChildrenOfAHeldCard(t *testing.T) {
+	projDir, _, repoDir := setupProject(t)
+	setSetting(t, projDir, "gates.accept", "merge")
+	child := func(n int, parent string, state domain.FeatureState) store.Feature {
+		f := store.Feature{ID: fmt.Sprintf("T-%04d", n), Title: "Child", State: state, Parent: parent}
+		if state == domain.StateImplemented {
+			f.DeliveryMRURL = fmt.Sprintf("https://example.com/pr/%d", n)
+			f.DeliveryMRURLs = []string{f.DeliveryMRURL}
+		}
+		return f
+	}
+	seedBoard(t, repoDir, []store.Feature{
+		{ID: "E-0001", Title: "Marked", State: domain.StateApproved, Hold: &store.Hold{On: true, Reason: "the vendor"}},
+		child(2, "E-0001", domain.StateApproved), child(3, "E-0001", domain.StateInDevelopment), child(4, "E-0001", domain.StateImplemented),
+		{ID: "E-0005", Title: "Unsaid", State: domain.StateCandidate},
+		child(6, "E-0005", domain.StateApproved), child(7, "E-0005", domain.StateImplemented),
+	}, nil)
+	for _, attended := range []string{"", "0"} {
+		t.Setenv("CLAUDE_CODE_SESSION_ATTENDED", attended)
+		out := execCerneOKOut(t, "status", "--person", "--dir", projDir)
+		got := boardGroupsOf(out)
+		for name, ids := range map[string][]string{"YOUR TURN": {"T-0004", "T-0007"}, "IN PROGRESS": {"T-0003"},
+			"ON HOLD": {"E-0001", "E-0005", "T-0002", "T-0006"}} {
+			if !slices.Equal(got[name], ids) {
+				t.Errorf("attended %q: %s = %v, want %v", attended, name, got[name], ids)
+			}
+		}
+		for _, want := range []string{"waits for E-0001: the vendor", "waits for E-0005: never released", "https://example.com/pr/4"} {
+			if !strings.Contains(out, want) {
+				t.Errorf("attended %q: lacks %q:\n%s", attended, want, out)
+			}
+		}
+	}
+}
+
+// F-0832 crit. 1, 3: every PR of the delivery has to merge (F-0554), so the
+// person sees them all, and no credential of an address.
+func TestStatusPersonShowsEveryPR(t *testing.T) {
+	projDir, _, repoDir := setupProject(t)
+	setSetting(t, projDir, "gates.accept", "merge")
+	prs := []string{"https://bot:s3cret@example.com/pr/1", "https://example.com/pr/2"}
+	seedBoard(t, repoDir, []store.Feature{{ID: "F-0001", Title: "Two PRs", State: domain.StateImplemented, DeliveryMRURL: prs[1], DeliveryMRURLs: prs}}, nil)
+	board := execCerneOKOut(t, "status", "--person", "--dir", projDir)
+	card := execCerneOKOut(t, "status", "--person", "F-0001", "--dir", projDir)
+	for name, out := range map[string]string{"board": board, "card": card} {
+		if !strings.Contains(out, "https://example.com/pr/1") || !strings.Contains(out, prs[1]) || strings.Contains(out, "s3cret") {
+			t.Errorf("%s:\n%s", name, out)
+		}
+	}
+	if !strings.Contains(card, "the acceptance needs all 2 merged") || strings.Contains(card, "merging it is the acceptance") {
+		t.Errorf("one merge is said to accept:\n%s", card)
+	}
+}
+
+// F-0832 crit. 1, 3: what the person is told to do is what works for that card.
+func TestStatusPersonHowToDecide(t *testing.T) {
+	projDir, _, repoDir := setupProject(t)
+	carrier := humanCard(t, projDir, "epic", "Carrier", reviewedSpecBody)
+	carried := humanCard(t, projDir, "task", "Goes with it", reviewedSpecBody, "--parent", carrier)
+	question := humanCard(t, projDir, "feature", "Question", questionBody)
+	linked := humanCard(t, projDir, "epic", "Linked", reviewedSpecBody)
+	linkedTask := humanCard(t, projDir, "task", "Goes with the linked", reviewedSpecBody, "--parent", linked)
+	linkIssue(t, projDir, repoDir, linked)
+	empty := newCardID.FindString(execCerneOKOut(t, "feature", "new", "Idea with no spec", "--context", "c", "--facet", "code", "--component", "store", "--origin", "agent", "--force", "--dir", projDir))
+	stale := humanCard(t, projDir, "feature", "Stale", reviewedSpecBody, "--force")
+	mustExec(t, projDir, "feature", "approve", stale)
+	writeDoc(t, repoDir, stale, "spec.md", "---\ncerne_id: "+stale+"\n---\n\n"+reviewedSpecBody+"\nOutro texto.\n")
+	commitBackend(t, repoDir)
+	rc := filepath.Join(projDir, ".cernerc")
+	data, err := os.ReadFile(rc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(rc, append(data, "\n[mirror]\ntrackers = [{name = \"jira\", kind = \"jira\", url = \"https://jira.example.com/browse/PROJ\", approved_statuses = \"Approved\"}]\n"...), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []struct{ gate, id, want, not string }{
+		{"human", carried, "`cerne feature approve " + carrier + "`", "approve " + carried},
+		{"human", stale, "`cerne feature approve " + stale + "`", "cerne mirror sync"},
+		{"human", question, "to decide: answer the question in this chat", "cerne feature approve"},
+		{"review", empty, "its spec is not finished", "cerne feature approve"},
+		{"tracker", linked, "a human moves jira", "cerne feature approve"},
+		{"tracker", linkedTask, "a human moves jira", "cerne feature approve"},
+	} {
+		setSetting(t, projDir, "gates.approve", c.gate)
+		out := execCerneOKOut(t, "status", "--person", c.id, "--dir", projDir)
+		if !strings.Contains(out, "turn: yours — ") || !strings.Contains(out, c.want) || strings.Contains(out, c.not) {
+			t.Errorf("%s gate, want %q and not %q:\n%s", c.gate, c.want, c.not, out)
+		}
+		if got := boardGroupsOf(execCerneOKOut(t, "status", "--person", "--dir", projDir)); !slices.Contains(got["YOUR TURN"], c.id) {
+			t.Errorf("%s gate: %s is not in YOUR TURN: %v", c.gate, c.id, got)
+		}
+	}
+}
+
+// F-0832 crit. 3: the command takes the id as the short request writes it.
+func TestStatusPersonTakesASpokenID(t *testing.T) {
+	projDir, _, repoDir := setupProject(t)
+	seedBoard(t, repoDir, []store.Feature{{ID: "F-0005", Title: "Ready one", State: domain.StateApproved}}, nil)
+	for _, id := range []string{"F0005", "f 0005", "f-0005"} {
+		if out := execCerneOKOut(t, "status", "--person", id, "--dir", projDir); !strings.HasPrefix(out, "F-0005  Ready one\n") {
+			t.Errorf("%q:\n%s", id, out)
 		}
 	}
 }

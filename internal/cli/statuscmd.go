@@ -101,7 +101,7 @@ func newStatusCmd() *cobra.Command {
 	cmd.Flags().BoolVar(&open, "open", false, "with --json: open cards and epics, the rest counted")
 	_ = cmd.Flags().MarkHidden("open")
 	cmd.Flags().BoolVar(&person, "person", false, "the open cards by whose turn it is, short, or one card with the link to its document")
-	for _, other := range []string{"all", "active", "json"} {
+	for _, other := range []string{"all", "active", "json", "open"} {
 		cmd.MarkFlagsMutuallyExclusive("person", other)
 	}
 	return cmd

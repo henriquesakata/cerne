@@ -70,10 +70,10 @@ type Step struct {
 	// Running is the check or read of the kind this step would start,
 	// announced less than 1 h ago (F-0821); the step then says to wait.
 	Running *RunningCheck `json:"running,omitempty"`
-	// MergeURL is the PR whose merge, by a person, is the acceptance the step
-	// waits for (F-0832); not part of the JSON contract.
-	MergeURL string `json:"-"`
-	opens    string // the kind of agent this step says to start
+	// AwaitsMerge reports a step that waits for a person to merge the card's
+	// PRs, which is the acceptance (F-0832); not part of the JSON contract.
+	AwaitsMerge bool   `json:"-"`
+	opens       string // the kind of agent this step says to start
 }
 
 // inline is the step with its command, on one line.
@@ -311,10 +311,10 @@ func NextStep(repoDir, projDir, id string) (Step, error) {
 			s.Step = "link the delivery PR: under the " + gates.AcceptGate() + " gate its merge is the acceptance; for a delivery with no PR, a human runs 'cerne feature accept " + id + "'"
 			s.Command = "cerne feature deliver " + id + " --mr <url>"
 		case gates.AcceptsOnMerge() && !epic && hooks.Unattended():
-			s.MergeURL, s.Step = mr, "the human's merge of " + mr + " into the default branch is the acceptance: " + hooks.NoWait + "; after the merge run 'cerne feature accept " + id + " --merged'"
+			s.AwaitsMerge, s.Step = true, "the human's merge of " + mr + " into the default branch is the acceptance: " + hooks.NoWait + "; after the merge run 'cerne feature accept " + id + " --merged'"
 		case gates.AcceptsOnMerge() && !epic:
 			s.Step = "the human's merge of " + mr + " into the default branch is the acceptance: leave '" + WaitDoneCommand(id) + "' " + hooks.InBackground() + ", it records the merge; if your harness does not wake you, run 'cerne feature accept " + id + " --merged' after the merge"
-			s.Command, s.MergeURL = WaitDoneCommand(id), mr
+			s.Command, s.AwaitsMerge = WaitDoneCommand(id), true
 		case epic:
 			return humanAct(gates.AcceptGate(), "accept", "cost is in and an epic has no PR of its own")
 		default:

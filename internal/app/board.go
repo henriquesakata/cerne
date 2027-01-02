@@ -37,10 +37,10 @@ type BoardCard struct {
 	Group string
 	// Why is the reason of the turn or of the wait.
 	Why string
-	// MR is the PR whose merge is the person's turn.
-	MR string
+	// MRs are the PRs whose merge, all of them, is the person's turn.
+	MRs []string
 	// Commands are what the person runs today to decide; none for a question,
-	// which Answer marks.
+	// which Answer marks, and where Why says another way.
 	Commands []string
 	Answer   bool
 }
@@ -78,6 +78,9 @@ func PersonBoard(repoDir, projDir string) ([]BoardCard, error) {
 
 // BoardCardOf is the card id alone, closed or open.
 func BoardCardOf(repoDir, projDir, id string) (BoardCard, error) {
+	if spoken, ok := domain.SpokenCardID(id); ok {
+		id = spoken
+	}
 	id = domain.CanonicalID(id)
 	missing := fmt.Errorf("%s is %w", id, ErrNotACard)
 	if strings.HasPrefix(id, "W-") {
@@ -140,7 +143,10 @@ const whyInProgress = "it is in progress"
 // place puts the open card f, whose turn is turn, in its group.
 func (b turnBoard) place(f store.Feature, turn *Turn) BoardCard {
 	c := BoardCard{ID: f.ID, Title: f.Title, State: string(f.State)}
-	if by, state := b.holder(f); state != "" {
+	// A hold above f keeps it from starting; what started goes on, and a
+	// delivered card waits for its merge (next <id> says the same).
+	started := f.State != domain.StateCandidate && f.State != domain.StateApproved
+	if by, state := b.holder(f); state != "" && (by.ID == f.ID || !started) {
 		c.Group, c.Why = BoardOnHold, holdReason(f, by, state)
 		return c
 	}
@@ -159,10 +165,17 @@ func (b turnBoard) place(f store.Feature, turn *Turn) BoardCard {
 	}
 	switch {
 	case s.Actor == ActorHuman:
-		c.Group, c.Why, c.Commands = BoardYourTurn, s.Step, b.decide(f)
+		c.Group, c.Commands = BoardYourTurn, b.decide(f)
+		c.Why, _, _ = strings.Cut(s.Step, ": a human runs '") // Commands say it
+		if f.State == domain.StateCandidate && b.unfinished(f) {
+			c.Why, c.Commands = c.Why+"; its spec is not finished, and the approval waits for the agent to finish it", nil
+		}
 		return c
-	case s.MergeURL != "":
-		c.Group, c.Why, c.MR = BoardYourTurn, "merge the PR: its merge is the acceptance", s.MergeURL
+	case s.AwaitsMerge:
+		c.Group, c.Why, c.MRs = BoardYourTurn, "merge the PR: its merge is the acceptance", f.DeliveryMRs()
+		if len(c.MRs) > 1 {
+			c.Why = fmt.Sprintf("merge the PRs: the acceptance needs all %d merged", len(c.MRs))
+		}
 		return c
 	}
 	switch f.State {
@@ -193,17 +206,27 @@ func (b turnBoard) step(f store.Feature) (Step, error) {
 	return NextStep(b.repoDir, b.projDir, f.ID)
 }
 
-// decide is what a person runs on the card next <id> gives them.
+// decide is what a person runs on the card next <id> gives them; none when the
+// move is on a tracker, which the step names.
 func (b turnBoard) decide(f store.Feature) []string {
-	switch f.State {
-	case domain.StateImplemented:
+	if f.State == domain.StateImplemented {
 		return []string{"cerne feature accept " + f.ID}
-	case domain.StateCandidate:
-		if p := ApprovalCarrier(b.repoDir, f); p != "" {
-			return []string{"cerne feature approve " + p}
-		}
+	}
+	if p, ok := b.cards[ApprovalCarrier(b.repoDir, f)]; ok {
+		f = p
+	}
+	if _, tracked := trackerStep(b.projDir, f, Step{}, ""); tracked && f.State == domain.StateCandidate {
+		return nil
 	}
 	return []string{"cerne feature approve " + f.ID}
+}
+
+// unfinished reports a candidate whose approve would refuse for what the agent
+// still has to write: next <id> names the person first where the origin of the
+// card is not human.
+func (b turnBoard) unfinished(f store.Feature) bool {
+	imps, err := approveReadiness(b.repoDir, f.ID, projectGates(b.projDir).GauntletEnabled())
+	return err == nil && len(openQuestions(imps)) < len(imps)
 }
 
 // holdReason is why f waits, by the hold of by, which is f or a card above it.
