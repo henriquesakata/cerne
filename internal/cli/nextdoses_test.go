@@ -377,6 +377,7 @@ func TestOwnedCountsSkipDowngraded(t *testing.T) {
 	}
 }
 
+// F-0820 crit. 9, 10
 // F-0783 crit. 3, 5: with 10 or more notes without a condition cerne next
 // suggests the pass; below that the reach of the notes stays out of the queue.
 func TestNextDosesNotesWithoutCondition(t *testing.T) {
@@ -412,7 +413,7 @@ func TestNextDosesNotesWithoutCondition(t *testing.T) {
 			line = l
 		}
 	}
-	if !strings.HasSuffix(line, " → cerne dream --notes") {
+	if !strings.HasSuffix(line, " → cerne dream --notes --due") {
 		t.Errorf("10 notes: line %q in:\n%s", line, out)
 	}
 	if out := next("--all"); !strings.Contains(out, "10 of 10 active notes have no condition") {

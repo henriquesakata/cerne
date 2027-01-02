@@ -21,7 +21,7 @@ func TestNoteReachFindings(t *testing.T) {
 		{ID: "N-0004", State: domain.NoteActive},
 		{ID: "N-0005", State: domain.NoteSuperseded},
 	}
-	got := noteReachFindings(notes)
+	got := noteReachFindings(notes, nil, nil)
 	if len(got) != 1 || got[0].Rule != RuleNoteUnreachable || !Advisory(got[0].Rule) {
 		t.Fatalf("findings = %+v, want one advisory %s", got, RuleNoteUnreachable)
 	}
@@ -30,7 +30,7 @@ func TestNoteReachFindings(t *testing.T) {
 			t.Errorf("detail %q lacks %q", got[0].Detail, want)
 		}
 	}
-	if got := noteReachFindings(notes[:2]); len(got) != 0 {
+	if got := noteReachFindings(notes[:2], nil, nil); len(got) != 0 {
 		t.Fatalf("every note reachable: %+v", got)
 	}
 }
@@ -55,10 +55,11 @@ func reachNotes(bare, linked, timed int) []store.Note {
 // F-0783 crit. 1, 2, 4: 10 or more active notes without a condition are one
 // line with both numbers, the pass and who accepts; a link does not take a note
 // out of the count, and a retired note is in neither number.
+// F-0820 crit. 9
 func TestNoteReachFindingsManyWithoutCondition(t *testing.T) {
 	line := func(bare, active int) string {
-		return fmt.Sprintf("%d of %d active notes have no condition, so no edit or command shows them: run 'cerne dream --notes' — "+
-			"it proposes a condition for each, and a person accepts them by group", bare, active)
+		return fmt.Sprintf("%d of %d active notes have no condition, so no edit or command shows them: run 'cerne dream --notes --due' — "+
+			"each pass takes 15 and proposes a condition for them, and a person accepts them by group", bare, active)
 	}
 	retired := []store.Note{
 		{ID: "N-0901", State: domain.NoteSuperseded},
@@ -73,7 +74,7 @@ func TestNoteReachFindingsManyWithoutCondition(t *testing.T) {
 		"10 all linked":         {reachNotes(10, 10, 1), line(10, 11)},
 		"retired left out":      {append(reachNotes(10, 0, 2), retired...), line(10, 12)},
 	} {
-		got := noteReachFindings(c.notes)
+		got := noteReachFindings(c.notes, nil, nil)
 		want := Finding{Rule: RuleNoteUnreachable, Fix: NoteReachPass, Detail: c.want}
 		if len(got) != 1 || got[0] != want {
 			t.Errorf("%s: %+v, want %+v", name, got, want)
@@ -87,10 +88,10 @@ func TestNoteReachFindingsFewWithoutCondition(t *testing.T) {
 		"so they reach an agent only through a shared component, a file both cite or a search: N-0006, N-0007, N-0008, N-0009 — give one a trigger " +
 		"('cerne note when <id> edit:<path>|bash:<words>') or link it to the work it informs ('cerne note link <id> --informs <F-…>')"}
 	// 9 without a condition, five of them linked: the four others are counted.
-	if got := noteReachFindings(reachNotes(9, 5, 3)); len(got) != 1 || got[0] != want {
+	if got := noteReachFindings(reachNotes(9, 5, 3), nil, nil); len(got) != 1 || got[0] != want {
 		t.Fatalf("%+v, want %+v", got, want)
 	}
-	if got := noteReachFindings(reachNotes(9, 9, 0)); len(got) != 0 {
+	if got := noteReachFindings(reachNotes(9, 9, 0), nil, nil); len(got) != 0 {
 		t.Fatalf("9 all linked: %+v", got)
 	}
 }
@@ -98,7 +99,22 @@ func TestNoteReachFindingsFewWithoutCondition(t *testing.T) {
 // F-0816 crit. 8: about: restricts and brings nothing.
 func TestNoteReachCountsAboutAloneAsNoCondition(t *testing.T) {
 	notes := []store.Note{{ID: "N-0001", State: domain.NoteActive, When: []string{"about:jira"}}}
-	if got := noteReachFindings(notes); len(got) != 1 {
+	if got := noteReachFindings(notes, nil, nil); len(got) != 1 {
 		t.Fatalf("findings = %v", got)
+	}
+}
+
+// F-0820 crit. 9: the line counts the queue, so a note a pass answered and one
+// with an open proposal are out of it, with 9 and with 10 left.
+func TestNoteReachFindingsCountsTheQueue(t *testing.T) {
+	answered := []domain.Event{{Type: "dream.notes_ingested", Payload: map[string]string{"notes_read": "N-0001,N-0002"}}}
+	open := []store.DreamProposal{{Target: "N-0003", Status: store.DreamOpen}}
+	got := noteReachFindings(reachNotes(13, 0, 2), open, answered)
+	if len(got) != 1 || got[0].Fix != NoteReachPass || !strings.HasPrefix(got[0].Detail, "10 of 15 active notes") {
+		t.Fatalf("10 in the queue: %+v", got)
+	}
+	got = noteReachFindings(reachNotes(12, 0, 2), open, answered)
+	if len(got) != 1 || got[0].Fix == NoteReachPass || !strings.Contains(got[0].Detail, "9 active notes have no trigger") || strings.Contains(got[0].Detail, "N-0001") {
+		t.Fatalf("9 in the queue: %+v", got)
 	}
 }

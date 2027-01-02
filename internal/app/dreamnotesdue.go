@@ -174,19 +174,26 @@ func beforeMoment(n store.Note, contexts []string) bool {
 // only the documents say take about a second to read, so they count when the
 // pass runs, not here.
 func NotesDue(repoDir string) (int, error) {
+	signal, _, err := NotesWaiting(repoDir)
+	return signal, err
+}
+
+// NotesWaiting is NotesDue and, apart, how many notes wait for a condition
+// (F-0820). One note may be in both.
+func NotesWaiting(repoDir string) (signal, bare int, err error) {
 	events, err := store.ReadEvents(repoDir)
 	if err != nil {
-		return 0, err
+		return 0, 0, err
 	}
 	notes, err := store.LoadAllNotes(repoDir)
 	if err != nil {
-		return 0, err
+		return 0, 0, err
 	}
 	queue, err := store.LoadDreamProposals(repoDir)
 	if err != nil {
-		return 0, err
+		return 0, 0, err
 	}
-	return len(dueNotes(notes, queue, events, eventMissSigns(events))), nil
+	return len(dueNotes(notes, queue, events, eventMissSigns(events))), len(lint.ConditionQueue(notes, queue, events)), nil
 }
 
 // DueCounts says why the notes of a short pass are in it, and how many are left

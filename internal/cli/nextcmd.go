@@ -247,22 +247,59 @@ type nextLocalBackend struct {
 }
 
 // dreamReminders is what the dreaming has to read. on is dream.enabled.
-func dreamReminders(ctx projCtx, on bool, events []domain.Event) []string {
+// shortPass says that the line of the short pass is among them.
+func dreamReminders(ctx projCtx, on bool, events []domain.Event) (out []string, shortPass bool) {
 	if !on {
-		return nil
+		return nil, false
 	}
-	var out []string
 	// F-0618: sessions piled up since the last pass; file times only.
 	if app.DreamDue(ctx.projDir, filepath.Dir(ctx.repoDir), on, project.DreamIntervalDays(ctx.projDir), events, cost.ClaudeRoots(), time.Now()) {
 		out = append(out, "The project has sessions that no dream pass has read: run 'cerne dream' to look for what repeats across them.")
 	}
-	// F-0801: notes in the wrong place, only where the pass that moves them runs.
-	if limit := project.DreamNotesDue(ctx.projDir); limit > 0 && dreamNotesRunIn(llm.ResolveMode(ctx.cfg.LLM.Mode)) {
-		if n, err := app.NotesDue(ctx.repoDir); err == nil && n >= limit {
-			out = append(out, fmt.Sprintf("The cards showed %d notes in the wrong place since their last review: run '%s' to propose where each should show up. It reads only those notes and spends tokens; a person accepts each change.", n, dreamPassCommand(true)))
-		}
+	if line := shortPassLine(ctx); line != "" {
+		out, shortPass = append(out, line), true
 	}
-	return out
+	return out, shortPass
+}
+
+// printDreamReminders prints the dreaming's lines, says whether there was any,
+// and takes out of findings the lint line the short pass's one already says.
+func printDreamReminders(out io.Writer, ctx projCtx, on bool, events []domain.Event, findings []lint.Finding) ([]lint.Finding, bool) {
+	lines, shortPass := dreamReminders(ctx, on, events)
+	for _, line := range lines {
+		fmt.Fprintln(out, line)
+	}
+	if shortPass {
+		findings = slices.DeleteFunc(findings, func(f lint.Finding) bool { return f.Rule == lint.RuleNoteUnreachable && f.Fix == lint.NoteReachPass })
+	}
+	return findings, len(lines) > 0
+}
+
+// shortPassLine is the one line about the notes the short pass takes, "" with
+// none to say: the ones with signals once they reach dream.notes_due (F-0801),
+// and the ones with no condition once they are many (F-0820). Only where the
+// pass runs, and not with the key at 0.
+func shortPassLine(ctx projCtx) string {
+	limit := project.DreamNotesDue(ctx.projDir)
+	if limit <= 0 || !dreamNotesRunIn(llm.ResolveMode(ctx.cfg.LLM.Mode)) {
+		return ""
+	}
+	signal, bare, err := app.NotesWaiting(ctx.repoDir)
+	if err != nil {
+		return ""
+	}
+	var said []string
+	if signal >= limit {
+		said = append(said, fmt.Sprintf("%d notes the cards showed in the wrong place since their last review", signal))
+	}
+	if bare >= lint.NoteReachMany {
+		said = append(said, fmt.Sprintf("%d notes with no condition yet", bare))
+	}
+	if len(said) == 0 {
+		return ""
+	}
+	return fmt.Sprintf("Notes wait for the short dreaming pass: %s. Run '%s' to propose where each should show up: it takes 15 at a time and spends tokens; a person accepts each change.",
+		strings.Join(said, "; "), dreamPassCommand(true))
 }
 
 // runNext consolidates `status --active` and `lint` into one agent-facing work
@@ -474,10 +511,9 @@ func runNext(cmd *cobra.Command, dir string, asJSON, all bool) error {
 		spoke = true
 		fmt.Fprintln(out, docsTrackedLine)
 	}
-	for _, line := range dreamReminders(ctx, dreamOn, events) {
-		spoke = true
-		fmt.Fprintln(out, line)
-	}
+	var reminded bool
+	findings, reminded = printDreamReminders(out, ctx, dreamOn, events, findings)
+	spoke = spoke || reminded
 	if spoke {
 		fmt.Fprintln(out)
 	}

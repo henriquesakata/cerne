@@ -249,3 +249,73 @@ func TestNext_SaysNotesWaitForAReview(t *testing.T) {
 		}
 	}
 }
+
+// F-0820 crit. 10: cerne next has one line for the short pass, with each count
+// named, and the lint finding is not said twice in the text; --json keeps it.
+func TestNext_OneLineForTheShortPass(t *testing.T) {
+	projDir, repoDir := dreamNotesProject(t, "delegation")
+	var ids []string
+	create := func() {
+		t.Helper()
+		n, err := app.CreateNote(repoDir, projDir, strings.Repeat(string(rune('a'+len(ids))), 6), "Body.", nil, nil, nil, nil, "", nil, true, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		ids = append(ids, n.ID)
+	}
+	for range 9 {
+		create()
+	}
+	next := func(args ...string) string {
+		t.Helper()
+		out, err := execCerne(t, append([]string{"next", "--dir", projDir}, args...)...)
+		if err != nil {
+			t.Fatalf("next: %v\n%s", err, out)
+		}
+		return out
+	}
+	set := func(id, v string) {
+		t.Helper()
+		if err := project.SetSetting(projDir, id, project.ScopeProject, v); err != nil {
+			t.Fatal(err)
+		}
+	}
+	check := func(step string, line, finding bool, has ...string) {
+		t.Helper()
+		out := next()
+		if got := strings.Count(out, "cerne dream --notes --due"); line && got != 1 || !line && strings.Contains(out, "dreaming pass") {
+			t.Errorf("%s: line %v, %d mentions:\n%s", step, line, got, out)
+		}
+		// --all lifts the three-line cap of the debts, which the finding competes in.
+		if all := next("--all"); strings.Contains(all, "NOTE-UNREACHABLE") != finding {
+			t.Errorf("%s: finding in text, want %v:\n%s", step, finding, all)
+		}
+		for _, w := range has {
+			if !strings.Contains(out, w) {
+				t.Errorf("%s: lacks %q:\n%s", step, w, out)
+			}
+		}
+		if strings.Contains(out, "reads only those notes") {
+			t.Errorf("%s: still says it reads only those", step)
+		}
+	}
+	check("9 in the queue", false, false) // the line of one note is the curator's
+	create()
+	check("10 in the queue", true, false, "10 notes with no condition yet")
+	noisyNotes(t, projDir, repoDir, ids[0], ids[1], ids[2], ids[3], ids[4])
+	check("both", true, false, "5 notes the cards showed in the wrong place", "10 notes with no condition yet")
+	if out := next("--json"); !strings.Contains(out, "note-unreachable") {
+		t.Errorf("--json lost the finding:\n%s", out)
+	}
+	set("dream.notes_due", "0")
+	check("key 0", false, true)
+	set("dream.notes_due", "5")
+	set("dream.enabled", "false")
+	check("dreaming off", false, true)
+	set("dream.enabled", "true")
+	set("llm.mode", "byo-key")
+	check("mode without the pass", false, true)
+	if n, err := app.NotesDue(repoDir); err != nil || n != 5 {
+		t.Errorf("NotesDue = %d, %v: the key and the screen count the signals alone", n, err)
+	}
+}

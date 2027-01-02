@@ -354,10 +354,11 @@ func healthFindings(c corpus) ([]Finding, error) {
 	if err != nil {
 		return nil, err
 	}
+	proposals, _ := store.LoadDreamProposals(c.repoDir) // unread: no note waits for a person
 	return slices.Concat(incomplete, preconditions, stalled,
 		untaggedLiveFindings(c.features, c.decisions, c.references, c.notes, c.runbooks),
 		componentTagFindings(componentUses(c.features, c.notes, c.decisions, c.references, c.runbooks, c.pendings), c.notes),
-		noteReachFindings(c.notes), capabilityOrphanFindings(c.features, c.capabilities)), nil
+		noteReachFindings(c.notes, proposals, c.events), capabilityOrphanFindings(c.features, c.capabilities)), nil
 }
 
 // historyFindings is the rules that read the event log or settled documents.
