@@ -1,6 +1,7 @@
 package lint
 
 import (
+	"cmp"
 	"fmt"
 	"io/fs"
 	"os"
@@ -22,6 +23,60 @@ import (
 // latest feature.started is after it are charged. Earlier ones were built
 // before the mark existed and flagging them would be retroactive noise.
 var criterionTestSince = time.Date(2026, 11, 21, 0, 0, 0, 0, time.UTC)
+
+// skippedTestSince is the release cutoff of the always skipped test (F-0833
+// crit. 7): a card whose latest start is not after it takes such a mark as before.
+var skippedTestSince = time.Date(2027, 1, 9, 0, 0, 0, 0, time.UTC)
+
+// ChargedTo is x as card id is charged for it, by the date the card started.
+func (x TestIndex) ChargedTo(id string, events []domain.Event) TestIndex {
+	if startedBeforeSkipRule(id, events) {
+		x.Marks = asRunning(x.Marks)
+	}
+	return x
+}
+
+func startedBeforeSkipRule(id string, events []domain.Event) bool {
+	at := lastStart(id, events)
+	return !at.IsZero() && !at.After(skippedTestSince)
+}
+
+// asRunning is marks with none taken as skipped, copied only when one is.
+func asRunning(marks []TestMark) []TestMark {
+	if !slices.ContainsFunc(marks, func(m TestMark) bool { return m.Skipped }) {
+		return marks
+	}
+	out := slices.Clone(marks)
+	for i := range out {
+		out[i].Skipped = false
+	}
+	return out
+}
+
+// SkippedMarkNote says where criterion n of id is marked in a test that is
+// always skipped (n 0: any mark of the id), "" when nowhere.
+func SkippedMarkNote(x TestIndex, id string, n int) string {
+	var at []string
+	for _, m := range x.Marks {
+		if m.Skipped && m.ID == id && (n == 0 || slices.Contains(m.Nums, n)) {
+			at = append(at, fmt.Sprintf("%s:%d", m.File, m.Line))
+		}
+	}
+	if len(at) == 0 {
+		return ""
+	}
+	return fmt.Sprintf("marked in an always skipped test (%s), which proves nothing", strings.Join(at, ", "))
+}
+
+// lastStart is the time of the latest feature.started of id, zero when none.
+func lastStart(id string, events []domain.Event) (last time.Time) {
+	for _, e := range events {
+		if e.EntityID == id && e.Type == "feature.started" && e.At.After(last) {
+			last = e.At
+		}
+	}
+	return last
+}
 
 // DefaultTestPatterns are the test-file name patterns used when .cernerc
 // declares none (F-0473 criterion 9).
@@ -264,13 +319,7 @@ func underCriterionRule(f store.Feature, events []domain.Event) bool {
 	default:
 		return false
 	}
-	var last time.Time
-	for _, e := range events {
-		if e.EntityID == f.ID && e.Type == "feature.started" && e.At.After(last) {
-			last = e.At
-		}
-	}
-	return last.After(criterionTestSince)
+	return lastStart(f.ID, events).After(criterionTestSince)
 }
 
 // specCriterionTexts returns the numbered criteria of a spec, in order, with
@@ -356,60 +405,84 @@ func criterionFindings(repoDir string, features, all []store.Feature, events []d
 	cite := doclang.Display(doclang.Criterion, store.DocsLanguage(repoDir))
 	var out []Finding
 	for _, f := range charged {
-		marks := byID[f.ID]
+		cidx, marks := idx.ChargedTo(f.ID, events), byID[f.ID]
+		if startedBeforeSkipRule(f.ID, events) {
+			marks = asRunning(marks)
+		}
 		if strings.HasPrefix(f.ID, "B-") {
-			if len(marks) == 0 {
-				out = append(out, Finding{Rule: RuleCriterionWithoutTest, Entity: f.ID,
-					Detail: fmt.Sprintf(`bug %s (%s) has no regression test marked "%s" — add a comment %s to the test that reproduces it`, f.ID, f.Title, f.ID, f.ID)})
-			}
+			out = append(out, bugFindings(f, marks, cidx)...)
 			continue
 		}
-		spec, err := os.ReadFile(filepath.Join(repoDir, "content", "features", f.ID, "spec.md"))
-		if err != nil {
-			continue
-		}
-		nums, text, dispensed := specCriterionTexts(spec)
-		dispensed = dispensedOf(repoDir, f.ID, dispensed)
-		if len(nums) == 0 {
-			continue // no numbered criteria = no contract to cross-check (as F-0272)
-		}
-		covered := map[int]bool{}
-		for _, m := range marks {
-			for _, n := range m.Nums {
-				if _, ok := text[n]; ok {
-					covered[n] = true
-					continue
-				}
-				out = append(out, Finding{Rule: RuleOrphanCriterionTest, Entity: f.ID, File: m.File, Line: m.Line,
-					Detail: fmt.Sprintf(`%s:%d marks "%s crit. %d" but the spec of %s has no %s %d — fix or remove the mark`, m.File, m.Line, f.ID, n, f.ID, cite, n)})
-			}
-		}
-		var kids []store.Feature
-		if IsEpic(f.ID, all) {
-			kids = childrenOf(f.ID, all)
-		}
-		if len(kids) > 0 {
-			out = append(out, epicMarkFindings(repoDir, f.ID, all, idx, cite)...)
-		}
-		for _, n := range nums {
-			if covered[n] || dispensed[n] {
+		out = append(out, specFindings(repoDir, f, all, marks, cidx, cite)...)
+	}
+	return out
+}
+
+// bugFindings charges a bug with one regression test that runs.
+func bugFindings(f store.Feature, marks []TestMark, idx TestIndex) []Finding {
+	if slices.ContainsFunc(marks, func(m TestMark) bool { return !m.Skipped }) {
+		return nil
+	}
+	detail := fmt.Sprintf(`bug %s (%s) has no regression test marked "%s" — add a comment %s to the test that reproduces it`, f.ID, f.Title, f.ID, f.ID)
+	if note := SkippedMarkNote(idx, f.ID, 0); note != "" {
+		detail = fmt.Sprintf(`bug %s (%s) has no regression test that runs: it is %s — turn that test on, or add a comment %s to one that runs`, f.ID, f.Title, note, f.ID)
+	}
+	return []Finding{{Rule: RuleCriterionWithoutTest, Entity: f.ID, Detail: detail}}
+}
+
+// specFindings cross-checks the numbered criteria of f with its marks; idx is
+// the index as f is charged for it, where an epic's children are proven.
+func specFindings(repoDir string, f store.Feature, all []store.Feature, marks []TestMark, idx TestIndex, cite string) []Finding {
+	spec, err := os.ReadFile(filepath.Join(repoDir, "content", "features", f.ID, "spec.md"))
+	if err != nil {
+		return nil
+	}
+	nums, text, dispensed := specCriterionTexts(spec)
+	dispensed = dispensedOf(repoDir, f.ID, dispensed)
+	if len(nums) == 0 {
+		return nil // no numbered criteria = no contract to cross-check (as F-0272)
+	}
+	var out []Finding
+	covered := map[int]bool{}
+	for _, m := range marks {
+		for _, n := range m.Nums {
+			if _, ok := text[n]; ok {
+				covered[n] = covered[n] || !m.Skipped
 				continue
 			}
-			why := ""
-			if len(kids) > 0 {
-				ok, reason := provenByChildren(repoDir, f.ID, specOf(repoDir, f.ID), n, kids, idx)
-				if ok {
-					continue
-				}
-				if reason != "" {
-					why = "; " + reason
-				} else {
-					why = EpicCiteHint(f.ID, all)
-				}
-			}
-			out = append(out, Finding{Rule: RuleCriterionWithoutTest, Entity: f.ID,
-				Detail: fmt.Sprintf(`%s %d of %s has no test marked "%s crit. %d" (%s) — comment the test that proves it, or, if it is not tested, end the criterion in the spec with "(manual verification)" / "(%s)", or put that mark on the result's Acceptance line that cites only that criterion%s`, cite, n, f.ID, f.ID, n, text[n], manualVerificationPT, why)})
+			out = append(out, Finding{Rule: RuleOrphanCriterionTest, Entity: f.ID, File: m.File, Line: m.Line,
+				Detail: fmt.Sprintf(`%s:%d marks "%s crit. %d" but the spec of %s has no %s %d — fix or remove the mark`, m.File, m.Line, f.ID, n, f.ID, cite, n)})
 		}
+	}
+	var kids []store.Feature
+	if IsEpic(f.ID, all) {
+		kids = childrenOf(f.ID, all)
+	}
+	if len(kids) > 0 {
+		out = append(out, epicMarkFindings(repoDir, f.ID, all, idx, cite)...)
+	}
+	for _, n := range nums {
+		if covered[n] || dispensed[n] {
+			continue
+		}
+		why := ""
+		if len(kids) > 0 {
+			ok, reason := provenByChildren(repoDir, f.ID, spec, n, kids, idx)
+			if ok {
+				continue
+			}
+			if reason != "" {
+				why = "; " + reason
+			} else {
+				why = EpicCiteHint(f.ID, all)
+			}
+		}
+		head := fmt.Sprintf(`%s %d of %s has no test marked "%s crit. %d"`, cite, n, f.ID, f.ID, n)
+		if note := SkippedMarkNote(idx, f.ID, n); note != "" {
+			head = fmt.Sprintf(`%s %d of %s has no test that runs: it is %s`, cite, n, f.ID, note)
+		}
+		out = append(out, Finding{Rule: RuleCriterionWithoutTest, Entity: f.ID,
+			Detail: fmt.Sprintf(`%s (%s) — comment the test that proves it, or, if it is not tested, end the criterion in the spec with "(manual verification)" / "(%s)", or put that mark on the result's Acceptance line that cites only that criterion%s`, head, text[n], manualVerificationPT, why)})
 	}
 	return out
 }
@@ -423,7 +496,7 @@ func CriterionCoverage(repoDir, id string, idx TestIndex) (criteria, tested, man
 	dispensed = dispensedOf(repoDir, id, dispensed)
 	marked := map[int]bool{}
 	for _, m := range idx.Marks {
-		if m.ID == id {
+		if m.ID == id && !m.Skipped {
 			for _, n := range m.Nums {
 				marked[n] = true
 			}
@@ -466,7 +539,7 @@ func EpicCoverage(repoDir string, epic store.Feature, all []store.Feature, idx T
 	for _, n := range nums {
 		c := EpicCriterion{N: n, Text: text[n], Cited: citedIDs(spec, n), Manual: dispensed[n]}
 		for _, m := range idx.Marks {
-			if m.ID == epic.ID && slices.Contains(m.Nums, n) {
+			if m.ID == epic.ID && !m.Skipped && slices.Contains(m.Nums, n) {
 				c.EpicMarks = append(c.EpicMarks, m)
 			}
 		}
@@ -474,12 +547,25 @@ func EpicCoverage(repoDir string, epic store.Feature, all []store.Feature, idx T
 		if !c.Covered && len(kids) > 0 {
 			c.Covered, c.Why = provenByChildren(repoDir, epic.ID, spec, n, kids, idx)
 		}
-		if !c.Covered && c.Why == "" {
-			c.Why = fmt.Sprintf("no test marked \"%s crit. %d\" and no child cited", epic.ID, n)
+		if !c.Covered {
+			c.Why = openWhy(idx, epic.ID, n, c.Why)
 		}
 		out = append(out, c)
 	}
 	return out
+}
+
+// openWhy is why criterion n of epic stays open: what the cited children lack
+// (childWhy), and the epic's own mark that proves nothing.
+func openWhy(idx TestIndex, epic string, n int, childWhy string) string {
+	note := SkippedMarkNote(idx, epic, n)
+	switch {
+	case note == "":
+		return cmp.Or(childWhy, fmt.Sprintf("no test marked \"%s crit. %d\" and no child cited", epic, n))
+	case childWhy == "":
+		return fmt.Sprintf("no test that runs and no child cited: \"%s crit. %d\" is %s", epic, n, note)
+	}
+	return childWhy + "; " + fmt.Sprintf("\"%s crit. %d\" is %s", epic, n, note)
 }
 
 // CheckCriterionTests returns the findings of ONE entity that block `complete`
@@ -549,7 +635,10 @@ func provenByChildren(repoDir, id string, spec []byte, n int, kids []store.Featu
 			return false, fmt.Sprintf("it cites %s, which is not a child of %s", cid, id)
 		case k.State != domain.StateImplemented && k.State != domain.StateDone:
 			return false, fmt.Sprintf("the child %s it cites is %s, not implemented yet", cid, k.State)
-		case !childProven(repoDir, k, idx):
+		}
+		if ok, note := childProven(repoDir, k, idx); !ok && note != "" {
+			return false, fmt.Sprintf("the child %s it cites still has a criterion with no test that runs: it is %s", cid, note)
+		} else if !ok {
 			return false, fmt.Sprintf("the child %s it cites still has a criterion with no test mark", cid)
 		}
 	}
@@ -557,27 +646,21 @@ func provenByChildren(repoDir, id string, spec []byte, n int, kids []store.Featu
 }
 
 // childProven reports whether every criterion of the child is marked or
-// dispensed; a bug is proven by any mark of its id.
-func childProven(repoDir string, f store.Feature, idx TestIndex) bool {
+// dispensed; a bug is proven by any mark of its id. A mark in an always
+// skipped test proves nothing: note says where, when that is what is missing.
+func childProven(repoDir string, f store.Feature, idx TestIndex) (ok bool, note string) {
 	if strings.HasPrefix(f.ID, "B-") {
-		for _, m := range idx.Marks {
-			if m.ID == f.ID {
-				return true
-			}
-		}
-		return false
+		ok = slices.ContainsFunc(idx.Marks, func(m TestMark) bool { return m.ID == f.ID && !m.Skipped })
+		return ok, SkippedMarkNote(idx, f.ID, 0)
 	}
 	criteria, tested, manual := CriterionCoverage(repoDir, f.ID, idx)
-	return coveredAll(criteria, tested, manual)
-}
-
-func coveredAll(criteria, tested, manual []int) bool {
+	ok = true
 	for _, n := range criteria {
 		if !slices.Contains(tested, n) && !slices.Contains(manual, n) {
-			return false
+			ok, note = false, cmp.Or(note, SkippedMarkNote(idx, f.ID, n))
 		}
 	}
-	return true
+	return ok, note
 }
 
 // citedIDs returns the ids a criterion cites with id-form wiki-links anywhere
@@ -719,6 +802,6 @@ func MarkedCriteria(repoDir string, f store.Feature, all []store.Feature, events
 	if !underCriterionRule(f, events) || idx.Files == 0 || IsEpic(f.ID, all) {
 		return nil
 	}
-	_, tested, _ := CriterionCoverage(repoDir, f.ID, idx)
+	_, tested, _ := CriterionCoverage(repoDir, f.ID, idx.ChargedTo(f.ID, events))
 	return tested
 }
