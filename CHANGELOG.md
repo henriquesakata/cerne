@@ -21,6 +21,14 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
 
 ### Added
 
+- **Activity says what each agent wants to deliver and how far it is.** Each active work of the
+  Activity screen is a card with its goal, the cards it delivered, the ones in progress, the ones
+  waiting for acceptance and the ones left (an epic counts as its children), the age of the
+  session's last signal, the last journal entry and a pending handoff; a summary above adds them up.
+  The screen reads the data again every minute while it is visible. The new `--goal "<sentence>"` of
+  `cerne work start` and `cerne work link` records the goal, a continuation inherits it, and a work
+  that carries two or more cards with none asks for it. An older cerne that writes the same work
+  drops its goal. See `cerne guide "give a work a goal"`.
 - **Approval by impact.** Under `gates.approve = review` the spec review now approves a feature or
   epic alone only when its critic answers that the change can be undone and does not change the
   architecture or the project's structure: `cerne spec review` gains `--reversible yes|no`,
