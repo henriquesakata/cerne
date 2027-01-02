@@ -281,6 +281,23 @@ func TestPersonTurnsUnderOtherGates(t *testing.T) {
 	same(got)
 }
 
+// F-0831 crit. 9: a linked bug is the person's even when its tracker has no
+// approving status. The screen gets none to name, and the person approves it.
+func TestTrackerTurnWithNoApprovingStatus(t *testing.T) {
+	projDir, _, repoDir := setupProject(t)
+	bug := agentBug(t, projDir, "Linked bug")
+	linkIssue(t, projDir, repoDir, bug)
+	setSetting(t, projDir, "gates.approve", "tracker")
+	got := turns(t, projDir, repoDir)
+	wantTurn(t, got, bug, app.TurnApprove, "AB-1")
+	wantCode(t, got, map[string]string{bug: "tracker"})
+	if st := got[bug].Screen.Statuses; len(st) != 0 {
+		t.Errorf("statuses = %v", st)
+	}
+	t.Setenv("CERNE_ACTOR", "human")
+	mustExec(t, projDir, "feature", "approve", bug)
+}
+
 // F-0831 crit. 9, 12: the queue lists the person's cards apart, out of the
 // groups an agent takes work from.
 func TestNextListsWhatWaitsForThePerson(t *testing.T) {

@@ -139,6 +139,26 @@ describe('the card that waits for a person', () => {
     }
   })
 
+  // F-0831 crit. 9: a linked bug waits for its issue even when the tracker has
+  // no approving status, and the sentence leaves no gap.
+  it.each<[string, string[] | undefined, string, string, string]>([
+    ['no approving status', undefined, 'PROJ-7', 'nenhum status da issue PROJ-7 aprova o card', 'no status of issue PROJ-7 approves the card'],
+    ['no issue id', ['Approved'], '', 'mova a issue ligada para Approved', 'move the linked issue to Approved'],
+    ['neither', undefined, '', 'nenhum status da issue ligada aprova o card', 'no status of the linked issue approves the card'],
+  ])('words a tracker turn with %s', async (_, statuses, id, pt, en) => {
+    const mirror = { tracker: 'jira', id, url: 'https://example.com' } as Feature['mirror']
+    for (const [lang, want] of [
+      ['pt-BR', `Espera a sua aprovação: ${pt}`],
+      ['en', `Waiting for your approval: ${en}`],
+    ] as const) {
+      cleanup()
+      board = state([feature('B-0001', { mirror })], { person_turns: { 'B-0001': { case: 'approve', code: 'tracker', statuses } } })
+      show(<Kanban />, lang)
+      await handOf('B-0001')
+      expect(lines('B-0001')).toEqual([want])
+    }
+  })
+
   it('asks for an answer, with the question as the agent wrote it', async () => {
     board = state([feature('F-0001')], { person_turns: { 'F-0001': question } })
     show(<Kanban />)

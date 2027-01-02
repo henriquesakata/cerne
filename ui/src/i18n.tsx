@@ -1711,7 +1711,11 @@ const ptBR = {
       'bug-disputed': 'as conferências independentes não decidiram',
       'approval-undone': 'a aprovação foi desfeita',
     },
-    tracker: (issue: string, statuses: string[]) => `mova a issue ${issue} para ${statuses.join(' ou ')}`,
+    // Sem status configurado, mover a issue não aprova: a pessoa aprova aqui.
+    tracker: (issue: string, statuses: string[]) =>
+      statuses.length > 0
+        ? `mova a issue ${issue || 'ligada'} para ${statuses.join(' ou ')}`
+        : `nenhum status da issue ${issue || 'ligada'} aprova o card`,
     critic: (reversible: CriticAnswer, structural: CriticAnswer) =>
       `o crítico respondeu que a mudança ${[reversible === 'no' && 'não pode ser desfeita', structural === 'yes' && 'é estrutural'].filter(Boolean).join(' e ')}`,
     reversible: (answer: 'yes' | 'no') => `Dá para desfazer depois? ${answer === 'yes' ? 'Sim' : 'Não'}`,
@@ -5392,7 +5396,10 @@ const en: Messages = {
       'bug-disputed': 'the independent checks did not settle it',
       'approval-undone': 'the approval was undone',
     },
-    tracker: (issue: string, statuses: string[]) => `move issue ${issue} to ${statuses.join(' or ')}`,
+    tracker: (issue: string, statuses: string[]) => {
+      const which = issue ? `issue ${issue}` : 'the linked issue'
+      return statuses.length > 0 ? `move ${which} to ${statuses.join(' or ')}` : `no status of ${which} approves the card`
+    },
     critic: (reversible: CriticAnswer, structural: CriticAnswer) =>
       `the critic answered that the change ${[reversible === 'no' && 'cannot be undone', structural === 'yes' && 'is structural'].filter(Boolean).join(' and ')}`,
     reversible: (answer: 'yes' | 'no') => `Can it be undone later? ${answer === 'yes' ? 'Yes' : 'No'}`,
