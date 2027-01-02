@@ -44,6 +44,7 @@ When the brief asks for a spec review instead of a diff review, you read one spe
 3. Every criterion: is it testable as written, and does it say what happens on the failure path? Every flow the feature must recognize: does the spec see the project's own native flow (for example a Gauntlet package passed by file, not inline)? Does it contradict another criterion, a decision in force or a card already delivered? Can the criterion and the bar be reached: look for a real case where the delivery, built as the spec asks, would still fail.
 4. What the spec leaves to the builder that will force a design decision mid-build (concurrency on the shared clone or index, a second caller of a changed function, a fixed timezone or locale in a tool used by the community).
 5. The other places the change reaches: search the code for the texts, warnings, screens, readers of the same data and tests that pin today's behavior, and point out the ones the spec does not cite. When the spec has a "Where else this shows up" list (pt-BR: "Onde mais aparece"), compare the search with it; without the list, the finding names the missing place.
+6. Security: `cerne guide "security review"`.
 
 Return the same shape below, with `file:line` pointing at the spec line or the code line the finding is about. Whoever records the round (`cerne spec review`) writes `request changes` as `--verdict request-changes`.
 

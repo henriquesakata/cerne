@@ -42,6 +42,7 @@ func TestHookSessionRules(t *testing.T) {
 
 // TestHookSessionContext_KnowledgeRules: F-0547 crit. 7 — session-context
 // (Cursor and the other providers) carries the same Go text.
+// F-0834 crit. 7: the security review adds nothing here; the limit is unchanged.
 func TestHookSessionContext_KnowledgeRules(t *testing.T) {
 	projDir, _, _ := setupProjectIn(t, "en")
 	markKnowledge(t, projDir)

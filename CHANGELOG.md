@@ -40,6 +40,13 @@ While cerne is below 1.0.0, a minor version may change behavior: read the
 
 ### Changed
 
+- The spec critic and the delivery critic look for the attack path. Every
+  `cerne gauntlet artifact` bundle asks for it when the diff takes outside data,
+  decides who may act, holds a secret or deletes, and `cerne guide "spec review"`
+  gains a seventh point that leads to `cerne guide "security review"`. A
+  security finding names who attacks, where they get in and what they gain. For the delivery
+  critic, the finding stands even when a criterion of the card asks for what
+  causes it.
 - **A note that was noise only because it came too early still arrives at its moment.** Noise from
   a card that the file or command reminder did not bring the note to (package, start list, prompt
   reminder, a search) now counts in the note's score only. It no longer stops the reminders, lists a
