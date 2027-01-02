@@ -49,7 +49,7 @@ func TestGauntletSettingDeclared(t *testing.T) {
 	// F-0763 crit. 4: and so is linking a base.
 	// F-0789 crit. 1: and so is who checks a bug an agent found.
 	// F-0785 crit. 9: and so is whether the spec review shows or holds.
-	humanOnly := []string{"ask.embed_model", "ask.embed_url", "ask.semantic", "dream.delivered_cards", "dream.enabled", "dream.share_digests", "features.enabled", "gates.accept", "gates.approve", "gates.bug_check", "gates.gauntlet", "gates.plan", "gates.risk_calibration", "gates.risk_human_facets", "gates.risk_human_paths", "gates.risk_relax_after", "gates.spec_review", "git.commit_as", "git.local_backend_ok", "knowledge.bases", "links.suggest", "mirror.enabled", "mirror.trackers", "references.archive", "usage.card_record"}
+	humanOnly := []string{"ask.embed_model", "ask.embed_url", "ask.model", "ask.semantic", "dream.delivered_cards", "dream.enabled", "dream.share_digests", "features.enabled", "gates.accept", "gates.approve", "gates.bug_check", "gates.gauntlet", "gates.plan", "gates.risk_calibration", "gates.risk_human_facets", "gates.risk_human_paths", "gates.risk_relax_after", "gates.spec_review", "git.commit_as", "git.local_backend_ok", "knowledge.bases", "links.suggest", "mirror.enabled", "mirror.trackers", "references.archive", "usage.card_record"}
 	for _, r := range settingsRegistry {
 		if r.HumanOnly != slices.Contains(humanOnly, r.ID) {
 			t.Errorf("%s: human-only = %v; want human-only exactly %v", r.ID, r.HumanOnly, humanOnly)

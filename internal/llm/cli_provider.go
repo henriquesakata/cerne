@@ -278,7 +278,7 @@ func cliProduct(bin string) string {
 // byte, used by ask/compile/diagram.
 type cliProvider struct {
 	kind        string // ModeClaudeCLI (also ""), ModeCodexCLI, ModeGeminiCLI, ModeCursorCLI or ModeCopilotCLI
-	model       string // -m for codex/gemini; --model on the claude chat turn only (B-0007)
+	model       string // -m for codex/gemini; --model on the claude chat turn (B-0007) and with ask.model
 	effort      string // codex model_reasoning_effort / claude --effort for one chat turn (B-0006, B-0007)
 	bin         string
 	run         runner
@@ -390,9 +390,9 @@ func isUnknownFlag(err error) bool {
 // them as an argument fails with "The filename or extension is too long".
 // `claude -p` reads the prompt from stdin when no positional prompt is given.
 // It deliberately omits --bare (which would ignore the subscription token and
-// require an API key). --model/--effort go only on the agentic chat turn, from
-// the composer (B-0007); the one-shot never forces a model. Any failure becomes
-// an actionable ErrClaudeCLI.
+// require an API key). The one-shot gets --model only from ask.model
+// (NewAskProvider); --effort goes only on the agentic chat turn, with the
+// composer's model (B-0007). Any failure becomes an actionable ErrClaudeCLI.
 //
 // In agentic mode (agentTools set, F-0224) the allowlist travels as one
 // comma-joined --allowedTools argument, next to the isolation flags; otherwise
@@ -463,6 +463,10 @@ func (p *cliProvider) completeClaude(ctx context.Context, prompt string, wantUsa
 		}
 	} else {
 		args = append(args, oneShotIsolation...)
+		if p.model != "" { // ask.model (F-0828); the retry for an old CLI keeps it
+			args = append(args, "--model", p.model)
+			base = append(base, "--model", p.model)
+		}
 	}
 	extra, _ := ctx.Value(envKey{}).([]string)
 	ctx = context.WithValue(ctx, envKey{}, append(slices.Clone(extra), claudeNoTitleEnv))
