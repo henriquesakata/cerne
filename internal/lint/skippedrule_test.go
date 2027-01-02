@@ -144,3 +144,28 @@ func TestSkippedRule_CutoffIsTheCardsLatestStart(t *testing.T) {
 		t.Error("ChargedTo changed the index it was given")
 	}
 }
+
+// A child bug marked only in a skipped test proves no criterion of the epic.
+// F-0833 crit. 1
+func TestSkippedRule_ChildBugDoesNotProveTheEpic(t *testing.T) {
+	repo := ctEpicRepo(t, map[string]string{"F-9010": ctHead + "1. QUANDO a O SISTEMA DEVE b, provado por [[B-9012]].\n"})
+	epic := ctFeat("F-9010", domain.StateInDevelopment)
+	bug := ctFeat("B-9012", domain.StateDone)
+	bug.Parent = "F-9010"
+	ev := []domain.Event{ctStarted("F-9010", skipNew)}
+	got := skipDetails(CheckCriterionTests(repo, epic, []store.Feature{epic, bug}, ev, ctIdx(skippedMark("B-9012", 4))))
+	if !strings.Contains(got, RuleCriterionWithoutTest) || !strings.Contains(got, "a_test.go:4") {
+		t.Errorf("findings = %q", got)
+	}
+}
+
+// A card started before the rule still owes no result line for the marked criterion.
+// F-0833 crit. 7
+func TestSkippedRule_OldCardKeepsItsMarkedCriteria(t *testing.T) {
+	repo := ctRepo(t, "F-9001", oneCriterion)
+	f := ctFeat("F-9001", domain.StateInDevelopment)
+	got := MarkedCriteria(repo, f, nil, []domain.Event{ctStarted("F-9001", skipOld)}, ctIdx(skippedMark("F-9001", 7, 1)))
+	if !slices.Equal(got, []int{1}) {
+		t.Errorf("marked = %v, want [1]", got)
+	}
+}

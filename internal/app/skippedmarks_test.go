@@ -154,3 +154,44 @@ func TestSkippedMark_EpicCoverage(t *testing.T) {
 		t.Errorf("old epic criterion 2 = %+v", c)
 	}
 }
+
+// A child bug's skipped mark is no regression test in the epic's coverage.
+// F-0833 crit. 2
+func TestSkippedMark_EpicCoverageChildBug(t *testing.T) {
+	proj, repo := epicCoverageFixture(t)
+	bug := store.Feature{ID: "B-0005", Title: "Bug", Parent: "E-0001", State: domain.StateDone}
+	if err := store.SaveFeature(repo, bug); err != nil {
+		t.Fatal(err)
+	}
+	riskWrite(t, repo, filepath.Join("content", "features", "E-0001", "spec.md"), covHead+"1. QUANDO a O SISTEMA DEVE b, provado por [[B-0005]].\n")
+	riskWrite(t, proj, "x_test.go", strings.Join([]string{"package x", "// B-0005", "func TestA(t *testing.T) {", "\tt.Skip()", "}"}, "\n"))
+	rep, err := EpicCoverage(repo, proj, "E-0001")
+	if err != nil {
+		t.Fatal(err)
+	}
+	k := rep.Criteria[0].Cited[0]
+	if !k.Bug || k.BugMarks != 0 {
+		t.Errorf("child bug = %+v", k)
+	}
+	wantSkipped(t, "child bug line", k.Skipped, "x_test.go:2")
+}
+
+// A card started before the rule keeps its acceptance by risk.
+// F-0833 crit. 7
+func TestSkippedMark_RiskOfAnOldCard(t *testing.T) {
+	repoDir, projDir, f := gateFixture(t, skippedBoth())
+	f.ID = "F-9002" // its own start, before the rule
+	riskWrite(t, repoDir, filepath.Join("content", "features", f.ID, "spec.md"), gateSpec)
+	riskWrite(t, projDir, "a_test.go", strings.ReplaceAll(skippedBoth(), "F-9001", f.ID))
+	ev := domain.NewEvent(f.ID, "feature.started", nil, "agent")
+	ev.At = time.Date(2027, 1, 1, 0, 0, 0, 0, time.UTC)
+	if err := store.AppendEvent(repoDir, ev); err != nil {
+		t.Fatal(err)
+	}
+	riskGit(t, projDir, "init", "-q", "-b", "main")
+	riskGit(t, projDir, "add", "-A")
+	riskGit(t, projDir, "commit", "-q", "-m", "the tree")
+	if c, tested := riskTests(repoDir, projDir, f); !c.Holds || tested != "2/2" {
+		t.Errorf("= holds %v, tested %q, found %q", c.Holds, tested, c.Found)
+	}
+}
