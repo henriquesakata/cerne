@@ -311,8 +311,7 @@ func NextStep(repoDir, projDir, id string) (Step, error) {
 			s.Step = "link the delivery PR: under the " + gates.AcceptGate() + " gate its merge is the acceptance; for a delivery with no PR, a human runs 'cerne feature accept " + id + "'"
 			s.Command = "cerne feature deliver " + id + " --mr <url>"
 		case gates.AcceptsOnMerge() && !epic && hooks.Unattended():
-			s.MergeURL = mr
-			s.Step = "the human's merge of " + mr + " into the default branch is the acceptance: " + hooks.NoWait + "; after the merge run 'cerne feature accept " + id + " --merged'"
+			s.MergeURL, s.Step = mr, "the human's merge of " + mr + " into the default branch is the acceptance: " + hooks.NoWait + "; after the merge run 'cerne feature accept " + id + " --merged'"
 		case gates.AcceptsOnMerge() && !epic:
 			s.Step = "the human's merge of " + mr + " into the default branch is the acceptance: leave '" + WaitDoneCommand(id) + "' " + hooks.InBackground() + ", it records the merge; if your harness does not wake you, run 'cerne feature accept " + id + " --merged' after the merge"
 			s.Command, s.MergeURL = WaitDoneCommand(id), mr
