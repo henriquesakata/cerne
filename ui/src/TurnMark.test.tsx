@@ -299,11 +299,20 @@ describe('the blink of the hand', () => {
     expect(moving).toMatch(/@media \(prefers-reduced-motion: no-preference\)/)
     const period = /animation: turn-blink ([\d.]+)s steps\(1, end\) infinite/.exec(moving)
     expect(Number(period?.[1])).toBeGreaterThanOrEqual(1)
-    expect(moving).toMatch(/\.card:focus-visible \.turn-mark, \.turn-mark\.turn-mark-read \{ animation: none; \}/)
+    expect(moving).toMatch(/\.card:focus-visible \.hand \+ \.hand, \.turn-mark-read \.hand \+ \.hand \{ animation: none; \}/)
     expect(css.match(/turn-blink/g)).toHaveLength(2) // declared and used once, inside the block
   })
 
   it('stands out still: an inked tile, by shape and contrast', () => {
-    expect(css).toMatch(/\.turn-mark svg[^{]*\{[^}]*background: var\(--fg\);[^}]*color: var\(--surface\)/s)
+    expect(css).toMatch(/\.hand \+ \.hand, \.wait-glyph \.hand \{[^}]*background: var\(--fg\);[^}]*color: var\(--surface\)/s)
+  })
+
+  // The tile goes and comes whole over a hand in ink: the symbol never fades
+  // into what looks like a disabled button, and only opacity moves.
+  it('shows a hand in full ink in both halves', async () => {
+    expect(moving).toMatch(/@keyframes turn-blink \{ 50% \{ opacity: 0; \} \}/)
+    board = state([feature('F-0001')], { person_turns: { 'F-0001': question } })
+    show(<Kanban />)
+    expect((await handOf('F-0001')).querySelectorAll('svg.hand')).toHaveLength(2)
   })
 })

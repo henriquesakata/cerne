@@ -1860,15 +1860,17 @@ h2 {
   @keyframes check-pulse { 50% { opacity: 0.4; } }
 }
 /* F-0831: the blink of the hand, the one exception to "motion means work in
-   progress" (ui/DESIGN.md). The symbol is an inked tile, which stands out still
-   by shape and contrast; it stops while its text is read. */
-.turn-mark svg, .feature-turn .wait-glyph svg { box-sizing: border-box; width: 1.35rem; height: 1.35rem; padding: 0.12rem; border-radius: 6px; background: var(--fg); color: var(--surface); }
-.feature-turn .wait-glyph svg { width: 1.15rem; height: 1.15rem; }
+   progress" (ui/DESIGN.md). Two hands share the cell: the second, an inked tile,
+   goes and comes whole over the first, in ink alone, so each half shows a hand
+   in full contrast and only opacity moves. It stops while its text is read. */
+.hand { grid-area: 1 / 1; box-sizing: border-box; width: 1.35rem; height: 1.35rem; padding: 0.12rem; border-radius: 6px; }
+.hand + .hand, .wait-glyph .hand { background: var(--fg); color: var(--surface); }
+.wait-glyph .hand { width: 1.15rem; height: 1.15rem; }
 .actions .feature-turn { margin: 0 0 0.7rem; }
 @media (prefers-reduced-motion: no-preference) {
-  .turn-mark { animation: turn-blink 1.2s steps(1, end) infinite; }
-  @keyframes turn-blink { 50% { opacity: 0.15; } }
-  .card:focus-visible .turn-mark, .turn-mark.turn-mark-read { animation: none; }
+  .hand + .hand { animation: turn-blink 1.2s steps(1, end) infinite; }
+  @keyframes turn-blink { 50% { opacity: 0; } }
+  .card:focus-visible .hand + .hand, .turn-mark-read .hand + .hand { animation: none; }
 }
 /* F-0831: end */
 /* Na página da feature a mesma bolinha abre o rótulo escrito: é a legenda do

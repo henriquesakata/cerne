@@ -98,7 +98,7 @@ export default function PlannedMark({
             setOpen((o) => !o)
           }}
         >
-          {last ? <CheckGlyph lost={last.lost} /> : turn ? <Hand /> : boxed && !wait.queued && <Clock overdue={wait.overdue} />}
+          {last ? <CheckGlyph lost={last.lost} /> : turn ? <><Hand /><Hand /></> : boxed && !wait.queued && <Clock overdue={wait.overdue} />}
         </span>
         <span className={`sr-only planned-tip${open ? ' planned-tip-open' : ''}`}>
           {boxed
@@ -190,12 +190,13 @@ export function TurnNote({ turn, issue }: { turn: PersonTurn; issue?: string }) 
 }
 
 // Hand: a raised hand, never a figure of a person, which the kanban uses for an
-// agent at work.
+// agent at work. The corner takes two, one over the other: the inked tile of
+// the second blinks over the first, which is in ink alone.
 function Hand() {
   return (
     <svg className="hand" viewBox="0 0 16 16" aria-hidden="true" focusable="false">
-      <path d="M5.2 8.5V3.9M7.5 8V2.6M9.8 8V3.1M12.1 8.8V4.8M5 10.8 2.9 8.7" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" />
-      <path d="M4.4 8h8.6v2.2a4.3 4.3 0 0 1-4.3 4.3 4.6 4.6 0 0 1-3.6-1.7L4.4 11.9Z" fill="currentColor" />
+      <path d="M5.4 9V3.6M8 9V2M10.6 9V2.6M13.2 9.5V4.8M5.6 12 2.3 8.5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+      <path d="M4.65 8.4h9.3v1.9a4.8 4.8 0 0 1-4.8 4.8 4.9 4.9 0 0 1-3.7-1.7l-.8-1Z" fill="currentColor" />
     </svg>
   )
 }

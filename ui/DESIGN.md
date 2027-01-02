@@ -470,7 +470,10 @@ progress: it says a card stops until a person acts. Its limits:
 
 - one symbol, `.turn-mark` (the raised hand), on one case: the card is a
   person's turn. No other symbol, badge or state may borrow the blink;
-- at most once a second (`turn-blink`, 1.2 s, in hard steps);
+- at most once a second (`turn-blink`, 1.2 s, in hard steps): the inked tile goes
+  and comes whole over the same hand in ink, so neither half fades the symbol
+  into a disabled control. Only opacity moves, which keeps it off the main
+  thread on a board left open all day;
 - it stands still while its text is in view, opened by click or shown by
   keyboard focus, and for whoever asks the system for less motion;
 - still, it stands out by shape and contrast (an inked tile, full `fg` with the
