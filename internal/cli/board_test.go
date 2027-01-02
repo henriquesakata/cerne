@@ -392,6 +392,23 @@ func TestStatusPersonHowToDecide(t *testing.T) {
 	}
 }
 
+// F-0832 crit. 1, 3: an approval the spec outgrew, which the agent takes to a
+// new critic, is not said to wait for a start.
+func TestStatusPersonStaleApprovalOfTheAgent(t *testing.T) {
+	projDir, _, repoDir := setupProject(t)
+	id := humanCard(t, projDir, "feature", "Stale", reviewedSpecBody)
+	mustExec(t, projDir, "feature", "approve", id)
+	page := func() string { return execCerneOKOut(t, "status", "--person", id, "--dir", projDir) }
+	if out := page(); !strings.Contains(out, "waits for an agent to start it") {
+		t.Errorf("current approval:\n%s", out)
+	}
+	writeDoc(t, repoDir, id, "spec.md", "---\ncerne_id: "+id+"\n---\n\n"+reviewedSpecBody+"\nOutro texto.\n")
+	commitBackend(t, repoDir)
+	if out := page(); !strings.Contains(out, "turn: the agent's — no spec review round on the current text") {
+		t.Errorf("stale approval:\n%s", out)
+	}
+}
+
 // F-0832 crit. 3: the command takes the id as the short request writes it.
 func TestStatusPersonTakesASpokenID(t *testing.T) {
 	projDir, _, repoDir := setupProject(t)
