@@ -54,7 +54,7 @@ const missTexts = (p: DreamProposal, t: Messages) => [
 
 // conditionFacts is what a note of a group is decided with, in one line.
 function conditionFacts(p: DreamProposal, t: Messages): string {
-  const answered = (p.notes ?? []).filter((n) => n.helped + n.noise > 0).map((n) => t.dream.answered(n.helped, n.noise))
+  const answered = (p.notes ?? []).filter((n) => n.helped + n.noise > 0).map((n) => t.dream.answered(n.helped, n.noise, n.starred))
   return [firedText(p, t), ...missTexts(p, t), ...answered, p.gist ? t.dream.newLine(p.gist) : ''].filter(Boolean).join(' · ')
 }
 
@@ -899,10 +899,10 @@ function CardAnswers({ p }: { p: DreamProposal }) {
       <ul className="dream-excerpts">
         {answered.map((n) => (
           <li key={n.id}>
-            <Entity id={n.id} />: {t.dream.cardsHelped(n.helped)}<Cards ids={n.helped_cards} />, {t.dream.cardsNoise(n.noise)}<Cards ids={n.noise_cards} />
+            <Entity id={n.id} />: {t.dream.cardsHelped(n.helped)}<Cards ids={n.helped_cards} />{t.dream.withStar(n.starred)}, {t.dream.cardsNoise(n.noise)}<Cards ids={n.noise_cards} />
             {!!n.feedback?.length && (
               <ul className="dream-contexts">
-                {n.feedback.map((f) => <li key={f.context}><Where context={f.context} />: {t.dream.cardsContext(f.helped, f.noise)}</li>)}
+                {n.feedback.map((f) => <li key={f.context}><Where context={f.context} />: {t.dream.cardsContext(f.helped, f.noise, f.starred)}</li>)}
               </ul>
             )}
           </li>
@@ -993,7 +993,7 @@ function Cards({ ids }: { ids?: string[] }) {
 // path, a component as cerne writes it.
 function Where({ context }: { context: string }) {
   const { t } = useT()
-  const labels: Record<string, string> = { ...t.notes.channelLabels, link: t.dream.cardsLink }
+  const labels: Record<string, string> = { ...t.notes.channelLabels, link: t.dream.cardsLink, search: t.dream.searched }
   return labels[context] ? <>{labels[context]}</> : <code>{context.replace(/^path:/, '')}</code>
 }
 
