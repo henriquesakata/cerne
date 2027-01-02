@@ -134,6 +134,12 @@ var testLangs = map[string]*testLang{
 // the opener keeps a string or a sentence that names one out.
 var silencerRe = regexp.MustCompile(`(?://|/\*|#|<!--)\s*(?:eslint-disable|@ts-ignore|@ts-nocheck|biome-ignore|nolint\b|noqa\b|type:\s*ignore|istanbul ignore|nosemgrep\b|gitleaks:allow)`)
 
+// stringRe is a string written on one line. What one says is no code: the
+// fixtures of a scanner name skips and silencers without using any.
+var stringRe = regexp.MustCompile(`"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|` + "`[^`]*`")
+
+func code(line string) string { return stringRe.ReplaceAllString(line, `""`) }
+
 var commentLineRe = regexp.MustCompile(`^\s*(?://|#|/\*|\*)`)
 
 // testCode is the language of a changed line that is code of a test file, else nil.
@@ -207,7 +213,7 @@ func lessChecked(changes []change, renamed map[string]string, patterns []string,
 	counts := map[string]*checkCount{}
 	for i, c := range changes {
 		l := testCode(c, patterns)
-		if l == nil || !l.check.MatchString(c.text) {
+		if l == nil || !l.check.MatchString(code(c.text)) {
 			continue
 		}
 		file := c.file
@@ -245,10 +251,10 @@ func addedSignals(changes []change, patterns []string) []signal {
 		if !c.added {
 			continue
 		}
-		if l := testCode(c, patterns); l != nil && l.skip.MatchString(c.text) {
+		if l := testCode(c, patterns); l != nil && l.skip.MatchString(code(c.text)) {
 			out = append(out, signal{skipAdded, i, at(c)})
 		}
-		if silencerRe.MatchString(c.text) {
+		if silencerRe.MatchString(code(c.text)) {
 			out = append(out, signal{checkerSilenced, i, at(c)})
 		}
 	}

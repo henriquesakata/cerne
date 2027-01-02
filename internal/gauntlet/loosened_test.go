@@ -214,3 +214,13 @@ func TestLoosenedAtMostTwenty(t *testing.T) {
 		t.Errorf("20 signals fit:\n%s", whole)
 	}
 }
+
+// F-0833 crit. 8: a test that writes a skip, a check or a silencer in a string,
+// as the fixtures of a scanner do, did not add or remove one.
+func TestLoosenedNotInsideAString(t *testing.T) {
+	wantSignals(t, fileDiff("a_test.go",
+		`+	src := "t.Skip()"`, "+	raw := `x() //nolint`", `+	re := "// eslint-disable"`, `-	want("t.Fatal(1)")`, `-	c := '"'; s := "assert.True(t)"`))
+	wantSignals(t, fileDiff("w.test.ts", `+const a = "it.skip('x')"`, `-const b = 'expect(1)'`))
+	// An apostrophe in a comment does not hide the silencer after it.
+	wantSignals(t, fileDiff("f.py", "+x = 1  # don't  # noqa"), "checker silenced: `f.py`:10")
+}
