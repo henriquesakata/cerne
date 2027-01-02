@@ -1187,20 +1187,24 @@ func handleAsk(w http.ResponseWriter, r *http.Request, repoDir, projDir, project
 		return
 	}
 	prompt := ask.OneShotRule + ask.BuildAskPrompt(store.DocsLanguage(repoDir), query, snips, true)
-	answerAsk(w, r, repoDir, cfg.LLM, prompt, askResponse{Answered: true, Sources: sources, Ideas: ideas})
+	answerAsk(w, r, repoDir, cfg.LLM, project.AskModel(projDir), prompt, askResponse{Answered: true, Sources: sources, Ideas: ideas})
 }
 
 // answerAsk calls the model for the Ask screen and answers resp with its reply
 // and what it spent, recorded on this machine only (F-0828).
-func answerAsk(w http.ResponseWriter, r *http.Request, repoDir string, cfg project.LLMConfig, prompt string, resp askResponse) {
-	prov, err := llm.NewProvider(cfg)
-	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, errorBody(err.Error()))
-		return
+func answerAsk(w http.ResponseWriter, r *http.Request, repoDir string, cfg project.LLMConfig, model, prompt string, resp askResponse) {
+	var answer string
+	var u llm.Usage
+	prov, err := llm.NewAskProvider(cfg, model)
+	if err == nil {
+		answer, u, err = llm.CompleteAsk(r.Context(), prov, prompt)
 	}
-	answer, u, err := llm.CompleteAsk(r.Context(), prov, prompt)
 	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, errorBody(err.Error()))
+		body := errorBody(err.Error())
+		if model != "" { // the screen says so apart from the cut error text
+			body["ask_model"] = model
+		}
+		writeJSON(w, http.StatusInternalServerError, body)
 		return
 	}
 	if !servedRemotely(r) {

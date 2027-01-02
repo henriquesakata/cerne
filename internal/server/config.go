@@ -48,11 +48,13 @@ type llmConfigResponse struct {
 	// Keys is every provider's key state; Key is the configured provider's.
 	// Both and CLIs describe the machine that serves the page: the remote
 	// `cerne serve` omits them.
-	Source   string               `json:"source"`
-	CLIs     []cliStatus          `json:"clis,omitempty"`
-	Provider string               `json:"provider"`
-	Model    string               `json:"model"`
-	BaseURL  string               `json:"base_url"`
+	Source   string      `json:"source"`
+	CLIs     []cliStatus `json:"clis,omitempty"`
+	Provider string      `json:"provider"`
+	Model    string      `json:"model"`
+	BaseURL  string      `json:"base_url"`
+	// AskModel is ask.model (F-0828), the model `ask` alone requests.
+	AskModel string               `json:"ask_model,omitempty"`
 	Key      *keyStatus           `json:"key,omitempty"`
 	Keys     map[string]keyStatus `json:"keys,omitempty"`
 }
@@ -218,7 +220,9 @@ func handleLLMConfigGet(w http.ResponseWriter, r *http.Request, projDir string) 
 	if errors.Is(err, project.ErrNoProject) {
 		// Serve/multiproject mode: the per-project dir holds only docs.lock, no
 		// .cernerc yet. Report the normalized default; a PUT seeds the .cernerc.
-		writeJSON(w, http.StatusOK, llmConfig(project.LLMConfig{}, remote))
+		resp := llmConfig(project.LLMConfig{}, remote)
+		resp.AskModel = project.AskModel(projDir)
+		writeJSON(w, http.StatusOK, resp)
 		return
 	}
 	if err != nil {
@@ -226,6 +230,7 @@ func handleLLMConfigGet(w http.ResponseWriter, r *http.Request, projDir string) 
 		return
 	}
 	resp := llmConfig(cfg.LLM, remote)
+	resp.AskModel = project.AskModel(projDir)
 	resp.LiveQuery = resp.LiveQuery || codexLiveQuery(projDir, resp.Mode, remote)
 	writeJSON(w, http.StatusOK, resp)
 }

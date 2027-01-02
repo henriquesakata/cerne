@@ -93,3 +93,43 @@ func TestAskEndpointNotMeasuredAndFailure(t *testing.T) {
 		t.Fatalf("failure: %d %s log %q", rec.Code, rec.Body.String(), uiAnswerLog(t, repoDir))
 	}
 }
+
+// F-0828 crit. 7, 9, 13: the Ask screen requests ask.model, a failure names
+// where it came from, and the config tells the screen which model that is.
+func TestAskEndpointUsesAskModel(t *testing.T) {
+	t.Setenv("CERNE_CONFIG_DIR", t.TempDir())
+	var sent string
+	repoDir, projDir := askUsageProject(t, 404, "unknown model")
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		raw, _ := io.ReadAll(r.Body)
+		sent = string(raw)
+		w.WriteHeader(http.StatusNotFound)
+	}))
+	defer srv.Close()
+	if err := project.SaveConfig(projDir, project.Config{ProjectID: "proj-ask", Backend: "unused",
+		LLM: project.LLMConfig{Mode: "byo-key", BaseURL: srv.URL, KeyEnv: "TEST_ASK_KEY"}}); err != nil {
+		t.Fatal(err)
+	}
+	h := New(repoDir, projDir, "proj-ask")
+	var cfg map[string]any
+	doJSON(t, h, http.MethodGet, "/api/config/llm", "", &cfg)
+	if _, ok := cfg["ask_model"]; ok {
+		t.Errorf("empty ask.model sent: %v", cfg["ask_model"])
+	}
+	var got map[string]any
+	doJSON(t, h, http.MethodPost, "/api/ask", `{"query":"boletos"}`, &got)
+	if _, ok := got["ask_model"]; ok {
+		t.Errorf("failure without ask.model names one: %v", got)
+	}
+	if err := project.SetSetting(projDir, "ask.model", project.ScopeProject, "cheap-model"); err != nil {
+		t.Fatal(err)
+	}
+	doJSON(t, h, http.MethodGet, "/api/config/llm", "", &cfg)
+	if cfg["ask_model"] != "cheap-model" {
+		t.Errorf("config = %v", cfg)
+	}
+	rec := doJSON(t, h, http.MethodPost, "/api/ask", `{"query":"boletos"}`, &got)
+	if rec.Code != 500 || got["ask_model"] != "cheap-model" || !strings.Contains(sent, `"model":"cheap-model"`) {
+		t.Errorf("ask = %d %v, sent %s", rec.Code, got, sent)
+	}
+}
