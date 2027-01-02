@@ -189,7 +189,7 @@ func goneTests(changes []change, patterns []string) []signal {
 		switch {
 		case name == "":
 		case c.added:
-			more[name]--
+			more[name] -= 1
 		default:
 			more[name]++
 			if _, ok := first[name]; !ok {

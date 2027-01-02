@@ -173,9 +173,9 @@ func runGauntletArtifact(cmd *cobra.Command, dir, id, base, notesPath, outPath, 
 		Plan:      readFeatureDoc(ctx.repoDir, id, "plan.md"),
 		Notes:     notes,
 		Diff:      diff.text,
-		Files:     diff.files, TestPatterns: ctx.cfg.TestPatterns,
+		Files:     diff.files,
 		Rules:     rules,
-		Evidence:  evidence,
+		Evidence:  evidence, TestPatterns: ctx.cfg.TestPatterns,
 	})
 	if err != nil {
 		return fmt.Errorf("%s: %w", id, err)
