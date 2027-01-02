@@ -167,8 +167,8 @@ func (b turnBoard) place(f store.Feature, turn *Turn) BoardCard {
 	case s.Actor == ActorHuman:
 		c.Group, c.Commands = BoardYourTurn, b.decide(f)
 		c.Why, _, _ = strings.Cut(s.Step, ": a human runs '") // Commands say it
-		if f.State == domain.StateCandidate && b.unfinished(f) {
-			c.Why, c.Commands = c.Why+"; its spec is not finished, and the approval waits for the agent to finish it", nil
+		if a := b.approved(f); a.State == domain.StateCandidate && b.unfinished(a) {
+			c.Why, c.Commands = c.Why+"; the approval waits for the agent to finish "+a.ID, nil
 		}
 		return c
 	case s.AwaitsMerge:
@@ -212,13 +212,20 @@ func (b turnBoard) decide(f store.Feature) []string {
 	if f.State == domain.StateImplemented {
 		return []string{"cerne feature accept " + f.ID}
 	}
-	if p, ok := b.cards[ApprovalCarrier(b.repoDir, f)]; ok {
-		f = p
-	}
+	f = b.approved(f)
 	if _, tracked := trackerStep(b.projDir, f, Step{}, ""); tracked && f.State == domain.StateCandidate {
 		return nil
 	}
 	return []string{"cerne feature approve " + f.ID}
+}
+
+// approved is the card whose approve opens f: f itself or the parent that takes
+// it along.
+func (b turnBoard) approved(f store.Feature) store.Feature {
+	if p, ok := b.cards[ApprovalCarrier(b.repoDir, f)]; ok {
+		return p
+	}
+	return f
 }
 
 // unfinished reports a candidate whose approve would refuse for what the agent

@@ -356,6 +356,8 @@ func TestStatusPersonHowToDecide(t *testing.T) {
 	projDir, _, repoDir := setupProject(t)
 	carrier := humanCard(t, projDir, "epic", "Carrier", reviewedSpecBody)
 	carried := humanCard(t, projDir, "task", "Goes with it", reviewedSpecBody, "--parent", carrier)
+	noBar := humanCard(t, projDir, "epic", "No bar yet", strings.Replace(reviewedSpecBody, "Barra:", "Nota:", 1))
+	early := humanCard(t, projDir, "task", "Goes with an unfinished epic", reviewedSpecBody, "--parent", noBar)
 	question := humanCard(t, projDir, "feature", "Question", questionBody)
 	linked := humanCard(t, projDir, "epic", "Linked", reviewedSpecBody)
 	linkedTask := humanCard(t, projDir, "task", "Goes with the linked", reviewedSpecBody, "--parent", linked)
@@ -377,7 +379,8 @@ func TestStatusPersonHowToDecide(t *testing.T) {
 		{"human", carried, "`cerne feature approve " + carrier + "`", "approve " + carried},
 		{"human", stale, "`cerne feature approve " + stale + "`", "cerne mirror sync"},
 		{"human", question, "to decide: answer the question in this chat", "cerne feature approve"},
-		{"review", empty, "its spec is not finished", "cerne feature approve"},
+		{"human", early, "the approval waits for the agent to finish " + noBar, "cerne feature approve"},
+		{"review", empty, "the approval waits for the agent to finish " + empty, "cerne feature approve"},
 		{"tracker", linked, "a human moves jira", "cerne feature approve"},
 		{"tracker", linkedTask, "a human moves jira", "cerne feature approve"},
 	} {
