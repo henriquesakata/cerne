@@ -194,6 +194,32 @@ describe('the card that waits for a person', () => {
     expect(lines('F-0003').at(-1)).toContain('W-1')
   })
 
+  // F-0831 crit. 8, 10: grouped by epic, a card with children is only the
+  // heading of its lane, which is where its symbol goes.
+  it('shows on the heading of the lane when the board is grouped by epic', async () => {
+    board = state(
+      [feature('E-0001'), feature('T-0001', { parent: 'E-0001' }), feature('E-0002'), feature('T-0002', { parent: 'E-0002' })],
+      {
+        person_turns: { 'E-0001': impact, 'E-0002': question },
+        running_checks: { 'E-0002': [{ kind: 'spec_review', at: new Date().toISOString() }] },
+      },
+    )
+    show(<Kanban />)
+    fireEvent.click(await screen.findByLabelText(/agrupar por épico/i))
+    const heading = (id: string) => screen.getByRole('link', { name: new RegExp(`^${id} — `) })
+    const mark = (id: string, symbol: string) => heading(id).closest('h2')!.querySelector(symbol) as HTMLElement
+    const hand = mark('E-0001', '.turn-mark')
+    expect(hand).toBeInTheDocument()
+    expect(heading('E-0001')).toHaveAccessibleName(expect.stringContaining('Espera a sua aprovação: o crítico respondeu'))
+    expect(fireEvent.click(hand)).toBe(false)
+    expect(hand).toHaveClass('turn-mark-read')
+    expect(mark('E-0001', '.planned-tip')).toHaveClass('planned-tip-open')
+    // The glass comes first there too, and the child takes nothing from its parent.
+    expect(mark('E-0002', '.check-mark')).toBeInTheDocument()
+    expect(mark('E-0002', '.turn-mark')).toBeNull()
+    expect(cardOf('T-0001').querySelector('.turn-mark')).toBeNull()
+  })
+
   // F-0831 crit. 11
   it('has the same symbol and click on the Backlog row', async () => {
     board = state([feature('F-0001')], { person_turns: { 'F-0001': question } })
@@ -300,8 +326,12 @@ describe('the blink of the hand', () => {
     expect(moving).toMatch(/@media \(prefers-reduced-motion: no-preference\)/)
     const period = /animation: turn-blink ([\d.]+)s steps\(1, end\) infinite/.exec(moving)
     expect(Number(period?.[1])).toBeGreaterThanOrEqual(1)
-    expect(moving).toMatch(/\.card:focus-visible \.hand \+ \.hand, \.turn-mark-read \.hand \+ \.hand \{ animation: none; \}/)
+    expect(moving).toMatch(/\.card:focus-visible \.hand \+ \.hand, h2:has\(a:focus-visible\) \.hand \+ \.hand, \.turn-mark-read \.hand \+ \.hand \{ animation: none; \}/)
     expect(css.match(/turn-blink/g)).toHaveLength(2) // declared and used once, inside the block
+  })
+
+  it('opens its text on a lane as it was written, not in the capitals of the heading', () => {
+    expect(css).toMatch(/\.epic-lane > h2 \.planned-tip-open, \.epic-lane > h2:has\(a:focus-visible\) \.planned-tip \{[^}]*text-transform: none;/)
   })
 
   it('stands out still: an inked tile, by shape and contrast', () => {

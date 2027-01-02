@@ -894,7 +894,8 @@ function EpicBoard({
           <section key={eid} className="epic-lane">
             <h2>
               {epic ? (
-                <a href={`#/f/${encodeURIComponent(eid)}`}>
+                // Named by its own text and by the symbol's, which opens under the heading.
+                <a id={`lane-${eid}`} aria-labelledby={`lane-${eid} lane-${eid}-wait`} href={`#/f/${encodeURIComponent(eid)}`}>
                   {eid} — {epic.title}
                 </a>
               ) : (
@@ -909,6 +910,11 @@ function EpicBoard({
                   title={t.kanban.childInDevTitle}
                 >
                   {t.kanban.childInDev}
+                </span>
+              )}
+              {epic && (
+                <span id={`lane-${eid}-wait`}>
+                  <CardMark feature={epic} wait={waitOf(eid)} activeWork={activeWorkFor(eid)} />
                 </span>
               )}
             </h2>
@@ -970,6 +976,15 @@ function EpicBoard({
   )
 }
 
+// CardMark is the one symbol of a card: in its corner or, grouped by epic, on
+// the heading of the lane a card with children becomes.
+function CardMark({ feature, wait, activeWork }: { feature: Feature; wait: Wait; activeWork: ActiveWorkItem[] }) {
+  const { mark, handoff, running, turn } = wait
+  const works = feature.state === 'approved' ? activeWork : []
+  if (!turn && !mark && !handoff && !running && works.length === 0) return null
+  return <PlannedMark works={works} mark={mark} handoff={handoff} running={running} turn={turn} issue={feature.mirror?.id} />
+}
+
 function Card({
   feature,
   isEpic,
@@ -981,7 +996,7 @@ function Card({
   onDragStart,
   ghost = false,
   hold,
-  wait: { mark, handoff, running, turn } = {},
+  wait = {},
 }: {
   wait?: Wait
   hold?: HoldState
@@ -996,6 +1011,7 @@ function Card({
   ghost?: boolean
 }) {
   const { t } = useT()
+  const { mark, handoff } = wait
   // Read-only chips: the whole card is an <a>, so a Tag button can't live here
   // (invalid nested interactive element). Filtering is driven by the top bar.
   const hasTags =
@@ -1052,9 +1068,7 @@ function Card({
             {t.kanban.pendingClarify(pending)}
           </span>
         )}
-        {(turn || mark || handoff || running || (feature.state === 'approved' && activeWork.length > 0)) && (
-          <PlannedMark works={feature.state === 'approved' ? activeWork : []} mark={mark} handoff={handoff} running={running} turn={turn} issue={feature.mirror?.id} />
-        )}
+        <CardMark feature={feature} wait={wait} activeWork={activeWork} />
         {activeWork.length > 0 && feature.state !== 'approved' && !handoff && (
           <span
             className="badge badge-work"
